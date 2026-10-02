@@ -1,0 +1,14 @@
+import SciLeanRebornTests
+
+/-! Run-time tests: `lake exe scileantests`. Each test module provides `run : IO Unit`, which
+throws on failure; `main` calls them all. -/
+
+open NumLean SciLeanReborn
+
+def main : IO UInt32 := do
+  let s := sumSq (⊞[1.0, 2, 3] : Float^[3])
+  unless s == 14.0 do
+    IO.eprintln s!"smoke: expected 14, got {s}"
+    return 1
+  IO.println "scileantests: all tests passed"
+  return 0

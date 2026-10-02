@@ -1,0 +1,60 @@
+"""Reference values quoted in ai/notes/scilean_reborn_plan.md (computed 2026-10-03,
+SciPy 1.16.2, NumPy 2.3.3). Phases split these into per-area scripts as they add tests.
+
+Run: python3 SciLeanRebornTests/reference/plan_values.py
+"""
+import numpy as np
+from scipy import integrate, interpolate, optimize
+
+np.set_printoptions(precision=17)
+
+# Quadrature
+x, w = np.polynomial.legendre.leggauss(5)
+print("Gauss-Legendre 5 nodes", repr(x), "weights", repr(w))
+print("int_0^1 e^x =", repr(np.e - 1))
+print("int_0^inf e^{-x^2} =", repr(np.sqrt(np.pi) / 2))
+print("int_-1^1 1/(1+25x^2) =", repr(2 * np.arctan(5) / 5))
+for f, name in [(np.sqrt, "sqrt"), (np.log, "log")]:
+    r = integrate.quad(f, 0, 1, full_output=1, epsabs=1e-12, epsrel=1e-12)
+    print(f"int_0^1 {name} =", repr(r[0]), "SciPy quad evaluations:", r[2]["neval"])
+
+# Root finding (brentq, xtol = 1e-15)
+print("x^3-2x-5:", repr(optimize.brentq(lambda t: t**3 - 2*t - 5, 2, 3, xtol=1e-15)))
+print("cos x - x:", repr(optimize.brentq(lambda t: np.cos(t) - t, 0, 1, xtol=1e-15)))
+print("Kepler e=0.5, M=1:", repr(optimize.brentq(lambda E: E - 0.5*np.sin(E) - 1, 0, 2, xtol=1e-15)))
+print("x^2+y^2=4, xy=1:", repr(np.sqrt(2 + np.sqrt(3))), repr(1 / np.sqrt(2 + np.sqrt(3))))
+
+# Interpolation
+xs = np.linspace(0, np.pi, 5)
+cs = interpolate.CubicSpline(xs, np.sin(xs), bc_type="natural")
+print("natural spline of sin, 5 points: s(1.0) =", repr(cs(1.0)), " s(2.5) =", repr(cs(2.5)))
+cs2 = interpolate.CubicSpline(xs, np.sin(xs), bc_type="not-a-knot")
+print("not-a-knot spline: s(1.0) =", repr(cs2(1.0)))
+n = 50
+k = np.arange(n + 1)
+xc = np.cos(np.pi * k / n)
+p = interpolate.BarycentricInterpolator(xc, 1 / (1 + 25 * xc**2))
+t = np.linspace(-1, 1, 10001)
+print("Chebyshev (51 nodes) Runge max error:", repr(np.max(np.abs(p(t) - 1 / (1 + 25 * t**2)))))
+
+# ODEs
+def rob(t, y):
+    return [-0.04*y[0] + 1e4*y[1]*y[2], 0.04*y[0] - 1e4*y[1]*y[2] - 3e7*y[1]**2, 3e7*y[1]**2]
+def robj(t, y):
+    return [[-0.04, 1e4*y[2], 1e4*y[1]], [0.04, -1e4*y[2] - 6e7*y[1], -1e4*y[1]], [0, 6e7*y[1], 0]]
+r = integrate.solve_ivp(rob, (0, 40), [1, 0, 0], method="Radau", jac=robj, rtol=1e-12, atol=1e-14)
+print("Robertson t=40:", repr(r.y[:, -1]))
+v = integrate.solve_ivp(lambda t, y: [y[1], (1 - y[0]**2)*y[1] - y[0]], (0, 2), [2, 0],
+                        method="DOP853", rtol=1e-13, atol=1e-14)
+print("Van der Pol mu=1, t=2:", repr(v.y[:, -1]))
+vs = integrate.solve_ivp(lambda t, y: [y[1], 1000*(1 - y[0]**2)*y[1] - y[0]], (0, 3000), [2, 0],
+                         method="Radau",
+                         jac=lambda t, y: [[0, 1], [-2000*y[0]*y[1] - 1, 1000*(1 - y[0]**2)]],
+                         rtol=1e-10, atol=1e-12)
+print("Van der Pol mu=1000, t=3000:", repr(vs.y[:, -1]))
+lo = integrate.solve_ivp(lambda t, y: [10*(y[1] - y[0]), y[0]*(28 - y[2]) - y[1], y[0]*y[1] - 8/3*y[2]],
+                         (0, 1), [1, 1, 1], method="DOP853", rtol=1e-13, atol=1e-13)
+print("Lorenz t=1:", repr(lo.y[:, -1]))
+lv = integrate.solve_ivp(lambda t, y: [1.5*y[0] - y[0]*y[1], -3*y[1] + y[0]*y[1]], (0, 10), [1, 1],
+                         method="DOP853", rtol=1e-13, atol=1e-13)
+print("Lotka-Volterra t=10:", repr(lv.y[:, -1]))

@@ -1,0 +1,996 @@
+# SciLeanReborn: design
+
+Written 2026-10-03. Status: design for the plan `ai/notes/scilean_reborn_plan.md`; nothing below is
+implemented yet beyond the project skeleton.
+
+SciLeanReborn is the "SciPy, but verified" layer of the vision in
+`~/Documents/MyLeanBlog/Blog/Posts/VisionForSciLean.lean`: basic numerical algorithms
+(quadrature, interpolation, ODE solvers, root finding, optimization, and the small amount of dense
+linear algebra they need), each with a **mathematical specification** on Mathlib types and a
+**fast implementation** on NumLean, connected by proved theorems. The five areas share one set of
+core abstractions so that they compose: implicit ODE steps call the nonlinear solver, dense output
+is an interpolant, quadrature integrates interpolants and ODE solutions, optimizers use line
+searches built from interpolation and bracketing, and every solver reports its result the same
+way.
+
+Contents
+
+1. Principles
+2. Layering: math, algorithm spec, implementation, and the theorems between them
+3. Scalars, states and values
+4. Core abstractions (with signatures)
+5. The areas (with signatures): linear solves, root finding, interpolation and domains,
+   quadrature, ODEs, optimization
+6. How the areas use each other
+7. Automatic differentiation
+8. Performance strategy
+9. What is proved, what is tested, and why
+10. Relation to Julia/SciPy libraries and to legacy SciLean
+11. Open design questions (with recommendations)
+12. NumLean gaps
+
+---
+
+## 1. Principles
+
+From the vision post, made operational:
+
+- **State the meaning first.** Every algorithm has a mathematical target (an integral, a root, a
+  minimizer, the solution of an IVP, the function being interpolated) stated with Mathlib
+  (`intervalIntegral`, `HasDerivAt`, `IsMinOn`, `Lagrange.interpolate`, …), and a clean
+  algorithm specification. The implementation is proved to compute the algorithm
+  specification, and the specification is proved to approximate the target.
+- **Engineering does not change the mathematics.** Logging, early stopping, residual tracking,
+  absolute/relative error estimates, buffers and callbacks live in the implementation. One
+  generic driver theorem says that whatever the callbacks and stopping rules do, the returned
+  state is an iterate of the specified step (§4.4). So the proofs about the mathematics are not
+  obscured by the engineering, and the engineering needs to be proved only once.
+- **Canonical domains plus transport.** Interpolation and quadrature are developed on canonical
+  domains (reference interval, integer grid) and transported to physical domains by maps
+  (affine, monotone piecewise linear, rational maps for infinite intervals) with change-of-variables
+  theorems (§5.3).
+- **One way to report results.** Shared `Tol`, `Retcode`, `Stats`, `Iteration`, callbacks and
+  traces. A user who learned one solver knows the others.
+- **Fast by construction, not by afterthought.** Allocation-free inner loops (`for_all_fast`),
+  in-place updates of uniquely owned tensors, batched BLAS-level operations, constants hoisted
+  out of loops; measured with compiled executables (§8). Lessons of the FMM project
+  (`~/Documents/FastMultipoleMethod/PERFORMANCE.md`) are binding.
+- **Ready for AD.** Generic scalars `{R : Type}`, derivatives as explicit oracles with stated
+  laws, so NumLeanAD can later fill the oracles and differentiate through the solvers (§7).
+- **Small scope per area, but complete vertical slices.** Each area ships few methods, each with
+  spec, implementation, transfer theorem and tests, rather than many unverified methods.
+
+## 2. Layering
+
+Three layers per algorithm, following the decision recorded in
+`PersonalManager/projects/NumLean.md` (2026-09-30): specs are hand-written on Mathlib types;
+container-polymorphic programs are rejected; per-operation commuting lemmas make `impl = spec`
+provable by `unfold; simp [transfer lemmas]`; imperative code needs a functional spec and `mvcgen`
+proofs.
+
+| Layer | What | Types | Example (backward Euler) |
+|---|---|---|---|
+| L1 math | the object approximated, and approximation theorems | Mathlib: `ℝ`, normed spaces `E`, `EuclideanSpace ℝ (Fin n)`, `Matrix` | `IsODESolution f t₀ x₀ x`; global error `O(h)` |
+| L2 algorithm spec | the clean algorithm: pure step functions, fixed iteration counts, exact arithmetic | Mathlib types, noncomputable allowed | `backwardEulerStepSpec f t h x := the fixed point of y ↦ x + h • f (t+h) y` |
+| L3 implementation | NumLean code: generic scalar `R`, tensors, buffers, tolerances, `Retcode`, `Stats`, callbacks | `{R : Type} [RealModelOps R Rs]`, `Tensor R I` | `ODE.solve prob (BackwardEuler.mk newton) opts` |
+
+Theorems:
+
+- **L3 → L2 (transfer).** The implementation instantiated at `R = ℝ` computes the L2 spec.
+  Two kinds:
+  - *structural*: the algorithm only uses `+`, `•`, `0`, norms on the state; at `ℝ`, NumLean's
+    `Tensor ℝ I` carries Mathlib's `NormedAddCommGroup`/`NormedSpace ℝ` instances whose
+    operations are NumLean's (checked: `x + y` via `AddCommGroup` is `rfl` to NumLean's `x + y`).
+    Then the L2 spec, stated for an abstract normed space `E`, is instantiated at
+    `E := Tensor ℝ I` directly; the proof is unfolding plus the lemmas for fused operations
+    (`axpy`, `lincomb`). No coordinate equivalence is needed.
+  - *coordinate*: the algorithm uses components, inner products, matrices (LU, gradients,
+    Jacobians). Transport through `Tensor.euclideanEquiv : Tensor ℝ I ≃ₗᵢ[ℝ] EuclideanSpace ℝ (Fin nI)`
+    and `Tensor.matrixEquiv`, with a `@[scilean_transfer]` simp set of per-operation commuting
+    lemmas (`euclideanEquiv_matVecMul` exists in NumLean; `rnorm`, `dot`, `axpy`, `ofFn`,
+    `getElem` lemmas are added here, see gap N2).
+- **Driver theorem.** `Iteration.run`/`runM` return `step^[k] s₀` with `k` the reported iteration
+  count, for every monad and callback (§4.4). With the transfer of `step`, the returned state is
+  `stepSpec^[k] s₀` at `ℝ`.
+- **L2 → L1 (mathematics).** Convergence orders, exactness degrees, bracket invariants, descent
+  conditions, under stated hypotheses (smoothness, Lipschitz constants).
+- Float behaviour (rounding, overflow) is **not** proved: out of scope, as in the FMM. Tests cover
+  it.
+
+**Two layers for imperative code.** Hot kernels written with `for_all_fast`, in-place `set`, or
+tail recursion (LU, tridiagonal solve, RK stage combination) get a functional spec in L3 itself
+(a fold or a `Tensor.ofFn` formula) proved by `mvcgen`/fold lemmas, and the functional spec is
+transferred to L2. NumLean's `for_all_fast` loops have `_eq_foldl` lemmas; FMM's
+`FMMImpl/ForAll.lean` (`forAllIn'_eq_foldl_range'`) shows the pattern (gap N12: upstream it).
+
+### 2.1 Directory layout and naming
+
+```
+SciLeanReborn/
+  Core/          Scalar, VecOps, Value, Tol, Retcode, Iteration, Algorithm, Oracle, Real, Transfer
+  Core/Spec/     Tol, Iteration (driver theorems), Oracle (Lawful predicates)
+  LinearAlgebra/ Dense LU, triangular, tridiagonal (+ Spec/, Transfer/)
+  Domain/        reference domains and maps (+ Spec/)
+  RootFinding/   Bracketing (bisection, Brent), Newton, secant, NewtonSystem (+ Spec/, Transfer/)
+  Interpolation/ Linear, Hermite, Spline, Barycentric, Grid (tensor product) (+ Spec/, Transfer/)
+  Quadrature/    Rule, Gauss–Legendre, Gauss–Kronrod, adaptive (+ Spec/, Transfer/)
+  ODE/           Problem, Tableau, ExplicitRK, StepControl, DenseOutput, Implicit, Events,
+                 Sensitivity (+ Spec/, Transfer/)
+  Optimization/  LineSearch, Univariate, GradientDescent, BFGS, LBFGS, Newton, NelderMead
+                 (+ Spec/, Transfer/)
+  Examples/      end-to-end examples (parameter fitting)
+SciLeanRebornTests/   compile-time tests (one module per area), Main.lean (run-time), Bench.lean
+```
+
+- `…/Spec/*.lean` import only Mathlib and other `Spec` modules (no NumLean): the mathematics is
+  independent of the implementation. `…/Transfer/*.lean` import both and hold the `impl = spec`
+  theorems at `ℝ`.
+- Implementation definitions: plain names in `SciLeanReborn.<Area>` (`ODE.rkStep`). L2 specs:
+  same name with suffix `Spec` (`ODE.rkStepSpec`). Transfer theorems: `<impl>_eq_<spec>`
+  (`rkStep_eq_rkStepSpec`). Math theorems: descriptive (`rkStepSpec_globalError_le`).
+- Hard theorems not proved yet are stated as **named `Prop` definitions** (`def NewtonKantorovich
+  : Prop := …`) with a docstring saying "stated, not proved"; never as `sorry`/`axiom`.
+- Module system: library files start with `module`, `public import …`, `@[expose] public section`
+  (NumLean's convention). Test files are ordinary (non-module) files, so `#eval`/`#guard_msgs`
+  work without `meta import`.
+
+## 3. Scalars, states and values
+
+**Scalar.** Every implementation is generic in
+`{R : Type} {Rs : ℕ → Type} [RealModelOps R Rs]` (no universe polymorphism; required by
+NumLeanAD and by `Nat`-indexed loops). It runs at `R = Float` (`RealModelOps Float64
+Float64Vector`, `Float64 = Float`) and is proved at `R = ℝ`. NumLean has no `RealModelOps ℝ`
+instance (gap N1), but `noncomputable instance : RealModelOps ℝ (Vector ℝ) where` and
+`LawfulRealModel ℝ := {}` elaborate with all fields inferred (probed 2026-10-03); Phase 2 adds them
+locally in `Core/Real.lean`, marked `GAP(N1)`.
+
+Scalar helpers (`Core/Scalar.lean`), because of NumLean gaps N3–N6:
+
+```lean
+@[inline] def rle (a b : R) : Bool :=   -- fast `a ≤ b` (gap N3: generic `≤` costs ~200 ns)
+  @decide (RCOps.le (R := R) (K := R) a b) (RCOps.decLe (R := R) (K := R) a b)
+@[inline] def rlt (a b : R) : Bool := …
+@[inline] def rabs (a : R) : R := if rlt a 0 then -a else a
+@[inline] def rmax (a b : R) : R := if rlt a b then b else a
+@[inline] def rmin (a b : R) : R := if rlt b a then b else a
+@[inline] def rsign (a : R) : R := …                  -- -1, 0, 1
+@[simp] theorem rle_eq (a b : R) : rle a b = decide (a ≤ b) := rfl
+```
+
+Literals: `Float` constants (Gauss–Kronrod nodes, Butcher coefficients, default tolerances) must
+be written generically. `OfScientific R` is missing (gap N4) and `RatCast Float` is not correctly
+rounded (`num.toInt64.toFloat / den.toFloat`: 1 ulp off for 17-digit constants, wraps around for
+numerators ≥ 2⁶³; probed). Decision: a scoped low-priority instance
+`SciLeanReborn.Literals.instOfScientific [RatCast R] : OfScientific R` (via `ℚ`) so that `1e-8 : R`
+works in generic code; constants are written with at most 17 significant digits and hoisted out of
+loops (precomputed tables built once per solve). At `ℝ` a simp lemma rewrites the literal to
+Mathlib's `OfScientific ℝ` value (both are the rational cast).
+
+**State.** ODE states, unknowns of nonlinear systems and optimization variables are
+`Tensor R I` with `{I : Type} {nI : ℕ} [IndexType I nI]` (so `R^[n]`, `R^[3, n]` for many
+particles, `R^[m, n]` for ensembles). Not an abstract vector type (container polymorphism was
+rejected): algorithms access components (error norms, LU, finite differences).
+
+**Values.** Integrands, interpolated data and dense-output values are either scalars `R` or
+tensors `Tensor R J`; algorithms only combine them linearly. A tiny local class captures this
+(open question Q9):
+
+```lean
+/-- Values that quadrature and interpolation combine linearly: `R` and `Tensor R J`. -/
+class ValueOps (Y : Type) (R : outParam Type) where
+  zero : Y
+  add : Y → Y → Y
+  smul : R → Y → Y
+  axpy : R → Y → Y → Y        -- `axpy a x y = y + a • x`, consumes `y`
+  norm : Y → R                -- Euclidean norm (`rnorm`)
+/-- At `ℝ`: the operations are those of a Mathlib normed space. -/
+class LawfulValueOps (Y : Type) [NormedAddCommGroup Y] [NormedSpace ℝ Y] [ValueOps Y ℝ] : Prop where
+  zero_eq : ValueOps.zero = (0 : Y)
+  add_eq : ∀ x y : Y, ValueOps.add x y = x + y
+  smul_eq : ∀ (a : ℝ) (x : Y), ValueOps.smul a x = a • x
+  axpy_eq : ∀ (a : ℝ) (x y : Y), ValueOps.axpy a x y = y + a • x
+  norm_eq : ∀ x : Y, ValueOps.norm x = ‖x‖
+```
+
+Instances: `ValueOps R R`, `ValueOps (Tensor R J) R`, and their lawful versions at `ℝ`.
+Collections of values are stored as `Tensor Y (Fin n)`: NumLean packs nested tensors flat
+(`HasFlatRepr (Tensor X I) Ks (nI * nX)`), so `Tensor (Tensor R J) (Fin n)` is one packed array and
+scalar and vector data share one representation.
+
+## 4. Core abstractions
+
+### 4.1 Tolerances
+
+One notion everywhere: accept an error `err` relative to a scale `s` when
+`err ≤ abs + rel · s` (sum, as in Hairer–Nørsett–Wanner and DifferentialEquations.jl; QuadGK uses
+`max(atol, rtol·s)`, which differs by at most a factor 2; open question Q7).
+
+```lean
+structure Tol (R : Type) where
+  abs : R
+  rel : R
+
+namespace Tol
+@[inline] def bound (t : Tol R) (scale : R) : R := t.abs + t.rel * scale
+@[inline] def accepts (t : Tol R) (err scale : R) : Bool := rle err (t.bound scale)
+/-- The meaning, over `ℝ`. -/
+def Accepts (t : Tol ℝ) (err scale : ℝ) : Prop := err ≤ t.abs + t.rel * scale
+theorem accepts_iff (t : Tol ℝ) (err scale : ℝ) : t.accepts err scale = true ↔ t.Accepts err scale
+end Tol
+
+/-- Weighted RMS norm of an error vector `e` for the states `u`, `v` (Hairer II.4):
+`√(1/n · ∑ᵢ (eᵢ / (abs + rel · max |uᵢ| |vᵢ|))²)`. Used by ODE step control and by Newton inside
+implicit ODE steps. -/
+def wrmsNorm (t : Tol R) (e u v : Tensor R I) : R
+noncomputable def wrmsNormSpec (t : Tol ℝ) (e u v : Fin n → ℝ) : ℝ
+```
+
+Per-area options name their tolerances by what they measure, all of type `Tol R`:
+`QuadOptions.tol` (integral), `ZeroOptions.xtol`/`ftol`, `ODEOptions.tol` (local error per step),
+`OptimOptions.xtol`/`ftol`/`gtol` (Optim.jl's `x_abstol/x_reltol`, … folded pairwise).
+
+**Spec meaning of tolerances and error estimates.** A tolerance is a stopping rule on a
+*computed estimate*; it is never a theorem about the true error. Three levels, kept apart in
+names and docstrings:
+
+1. `errEst` (computed, in every solution): heuristic; the only theorem is conditional, e.g.
+   "if the estimator is reliable on every segment, the true error is ≤ `errEst`"
+   (`Quadrature.integral_sub_le_of_reliable`).
+2. `…Bound` (proved a priori bounds, L1): need hypotheses on derivatives
+   (`|∫f − G_n f| ≤ c_n (b−a)^{2n+1} sup|f^{(2n)}|`, global ODE error `≤ C h^p`).
+3. Certified a posteriori bounds (intervals): out of scope.
+
+### 4.2 Return codes and statistics
+
+One return code type shared by all areas (as SciML's `ReturnCode`):
+
+```lean
+inductive Retcode where
+  | success            -- converged to the requested tolerance
+  | finished           -- ran to completion without a convergence test (fixed-step ODE, fixed rule)
+  | maxIters           -- iteration limit reached
+  | maxEvals           -- function-evaluation limit reached
+  | stalled            -- no progress (step or change below machine precision), tolerance not met
+  | nonFinite          -- NaN/Inf detected (needs gap N5)
+  | singular           -- singular matrix / zero derivative / zero pivot
+  | noBracket          -- f(a), f(b) do not have opposite signs
+  | lineSearchFailed
+  | stepTooSmall       -- ODE: dt < dtMin
+  | terminated         -- stopped by a callback
+  | failure (msg : String)
+  deriving Repr, BEq, Inhabited
+
+def Retcode.isSuccess : Retcode → Bool   -- success or finished
+
+structure Stats where
+  iters : ℕ := 0
+  fEvals : ℕ := 0        -- function / RHS evaluations
+  gEvals : ℕ := 0        -- derivatives / gradients
+  jEvals : ℕ := 0        -- Jacobians
+  hEvals : ℕ := 0        -- Hessians or Hessian-vector products
+  linSolves : ℕ := 0
+  factorizations : ℕ := 0
+  accepted : ℕ := 0      -- accepted steps / segments
+  rejected : ℕ := 0
+  deriving Repr, Inhabited
+instance : Add Stats      -- inner solvers' stats are added to the outer ones
+```
+
+### 4.3 Function oracles (derivatives as explicit data)
+
+Derivatives are explicit arguments, packaged with the function, with a law stated at `ℝ`. Methods
+that need a derivative take the structure that has it, so the requirement is in the type.
+
+```lean
+/-- Scalar function with derivative: `fdf x = (f x, f' x)`. -/
+structure DiffFn (R : Type) where
+  f : R → R
+  fdf : R → R × R
+
+/-- `F : Tensor R I → Tensor R J`. -/
+structure VecFn (R I J : Type) [IndexType I nI] [IndexType J nJ] where
+  f : Tensor R I → Tensor R J
+/-- With dense Jacobian `fjac x = (F x, ∂F x)`, `∂F x : Tensor R (J × I)`. -/
+structure JacFn (R I J) extends VecFn R I J where
+  fjac : Tensor R I → Tensor R J × Tensor R (J × I)
+
+structure Objective (R I) where
+  f : Tensor R I → R
+structure DiffObjective (R I) extends Objective R I where
+  fg : Tensor R I → R × Tensor R I               -- value and gradient
+structure HessObjective (R I) extends DiffObjective R I where
+  hess : Tensor R I → Tensor R (I × I)            -- dense Hessian (Newton)
+```
+
+Laws (`Core/Spec/Oracle.lean`, at `ℝ`, `toE := Tensor.euclideanEquiv`):
+
+```lean
+def DiffFn.Lawful (F : DiffFn ℝ) : Prop :=
+  ∀ x, (F.fdf x).1 = F.f x ∧ HasDerivAt F.f (F.fdf x).2 x
+def JacFn.Lawful (F : JacFn ℝ I J) : Prop :=
+  ∀ x, (F.fjac x).1 = F.f x ∧
+    HasFDerivAt (fun y => toE (F.f (toE.symm y)))
+      (Matrix.toEuclideanLin (Tensor.matrixEquiv (F.fjac x).2)).toContinuousLinearMap (toE x)
+def DiffObjective.Lawful (o : DiffObjective ℝ I) : Prop :=
+  ∀ x, (o.fg x).1 = o.f x ∧ HasGradientAt (o.f ∘ toE.symm) (toE (o.fg x).2) (toE x)
+```
+
+Constructors without laws, for tests and for users without AD: `DiffFn.ofCentralDiff f h`,
+`JacFn.ofForwardDiff F h`, `DiffObjective.ofCentralDiff f h` (documented as approximate; their
+convergence theorems do not apply). NumLeanAD will provide constructors with a `Lawful` proof (§7).
+
+### 4.4 Iterations, drivers, callbacks, traces
+
+Every iterative method is a pure state machine; one driver runs all of them.
+
+```lean
+/-- An iterative method: a pure step and a stopping test (checked before every step). -/
+structure Iteration (S : Type) where
+  step : S → S
+  stop : S → Option Retcode
+
+inductive Control where
+  | continue | halt
+  deriving BEq, Inhabited
+
+structure RunResult (S : Type) where
+  state : S
+  retcode : Retcode
+  iters : ℕ
+
+namespace Iteration
+/-- Tail recursive on the fuel; compiles to a loop. -/
+def run (it : Iteration S) (maxIters : ℕ) (s : S) : RunResult S
+/-- With a callback after every step; `halt` ends with `.terminated`. -/
+def runM {m : Type → Type} [Monad m] (it : Iteration S) (maxIters : ℕ)
+    (cb : ℕ → S → m Control) (s : S) : m (RunResult S)
+
+theorem run_state (it : Iteration S) (n : ℕ) (s : S) :
+    (it.run n s).state = it.step^[(it.run n s).iters] s
+theorem run_iters_le : (it.run n s).iters ≤ n
+theorem run_stop : (it.run n s).retcode ≠ .maxIters → it.stop (it.run n s).state = some (it.run n s).retcode
+theorem run_eq_runM : it.run n s = Id.run (it.runM n (fun _ _ => pure .continue) s)
+/-- The driver theorem: callbacks and early stopping never change what is computed. -/
+theorem runM_spec {m} [Monad m] [Std.Do.WPMonad m ps] (cb : ℕ → S → m Control) :
+    ⦃⌜True⌝⦄ it.runM n cb s ⦃⇓ r => ⌜r.state = it.step^[r.iters] s ∧ r.iters ≤ n⌝⦄
+/-- Invariants: if `P` is preserved by `step`, it holds for the result. -/
+theorem run_invariant (P : S → Prop) (h0 : P s) (hstep : ∀ s, P s → it.stop s = none → P (it.step s)) :
+    P (it.run n s).state
+end Iteration
+```
+
+Callbacks are values `ℕ → S → m Control` with combinators in `Core/Trace.lean`:
+`Callback.none`, `Callback.every k cb`, `Callback.andThen`, `Callback.record (proj : S → T) :
+ℕ → S → StateM (Array T) Control` (the trace is the state of `StateM`, exactly the `LogM` of the
+vision post's CG example), `Callback.print [ToString T] (proj) : … → IO Control`, and
+`Callback.haltWhen (p : S → Bool)`. A trace is therefore user-chosen data (`proj`), not a fixed
+record type; each area offers a `…State.summary` projection (iteration, value, residual, step) for
+the common case.
+
+### 4.5 Problems, algorithms, options, solutions
+
+Pattern (CommonSolve.jl / SciML, Optim.jl): a **problem** value (what), an **algorithm** value
+(how, with method parameters), **options** (shared per area: tolerances and limits), a
+**solution** (result, `errEst`, `Retcode`, `Stats`). The algorithm is a type with a class
+instance; composition is by type parameters (an implicit ODE method is parameterized by its
+nonlinear solver, L-BFGS by its line search), so everything specializes at compile time (no
+dynamic dispatch in loops).
+
+```lean
+structure SolveOptions where
+  maxIters : ℕ := 10000
+  maxEvals : ℕ := 1000000
+
+/-- An algorithm `A` for problems `P`, with per-area options `O`, state `S`, solution `Sol`. -/
+class Algorithm (A : Type) (P : Type) (O : outParam Type) (S : outParam Type) (Sol : outParam Type) where
+  init : A → P → O → S
+  iteration : A → P → O → Iteration S
+  maxIters : O → ℕ
+  finish : A → P → O → RunResult S → Sol
+
+def solve [Algorithm A P O S Sol] (p : P) (alg : A) (opts : O) : Sol
+def solveM [Monad m] [Algorithm A P O S Sol] (p : P) (alg : A) (opts : O)
+    (cb : ℕ → S → m Control) : m Sol
+theorem solveM_spec …     -- from `runM_spec`
+```
+
+Each area adds a named entry point with its options type fixed, so defaults work
+(`opts := {}`):
+
+| Area | Entry point | Default algorithm |
+|---|---|---|
+| Roots | `Roots.findZero (p : ZeroProblem R) (alg : A := Brent.mk) (opts : ZeroOptions R := {})` | Brent (bracket) |
+| Systems | `Roots.solveSystem (p : SystemProblem R I) (alg : A := Newton.mk) (opts : SystemOptions R := {})` | damped Newton + LU |
+| Interpolation | `Interp.fit (alg) (data) : T` + `Interp1D` class (§5.3) — not iterative | — |
+| Quadrature | `Quad.integrate (p : IntegralProblem R Y) (alg : A := QuadGK.mk 7) (opts : QuadOptions R := {})` | adaptive G7K15 |
+| ODE | `ODE.solve (p : ODEProblem R I) (alg : A) (opts : ODEOptions R := {})` | (explicit) DP5 |
+| Optimization | `Optim.minimize (p : OptimProblem R I) (alg : A := LBFGS.mk) (opts : OptimOptions R := {})` | L-BFGS + strong Wolfe |
+
+All entry points also have an `…M` version with a callback.
+
+## 5. The areas
+
+Signatures below are targets; the plan's planner may adjust binders, but not the structure.
+Binders omitted below are always `{R : Type} {Rs : ℕ → Type} [RealModelOps R Rs]` and
+`{I : Type} {nI : ℕ} [IndexType I nI]`.
+
+### 5.1 Dense linear solves (support)
+
+Needed by Newton for systems, implicit ODE steps (`W = I − hγJ`), Newton/Gauss–Newton
+optimization, cubic splines (tridiagonal). Not a full linear-algebra library (that is a later
+SciLean area); kept minimal.
+
+```lean
+structure LU (R : Type) (n : ℕ) where
+  lu : R^[n, n]            -- L (unit lower, strictly below diagonal) and U packed
+  perm : Array (Fin n)     -- row permutation (partial pivoting)
+def LU.factor (A : R^[n, n]) : Except Retcode (LU R n)       -- `.singular` on zero pivot
+def LU.solve (f : LU R n) (b : R^[n]) : R^[n]
+def Tridiag.solve (lower diag upper : R^[n]) (b : R^[n]) : Except Retcode R^[n]   -- Thomas
+def solveTriangularLower / solveTriangularUpper
+```
+
+Spec (L2): `Matrix.mulVec`, `Matrix.det`, `Matrix.inv` on `Matrix (Fin n) (Fin n) ℝ`. Theorems:
+`LU.factor_spec` (at `ℝ`: if `factor A = .ok f` then `P A = L U`), `LU.solve_spec`
+(`matrixEquiv A *ᵥ toE (f.solve b) = toE b`), `LU.factor_ok_of_det_ne_zero` (pivoting succeeds
+for nonsingular `A` at `ℝ`; with exact arithmetic any nonzero pivot works). Loops are
+`for_all_fast` over flat indices (gap N11: no product-index access in loops); proofs by fold
+lemmas. Performance target: within 3× of a naive C triple loop for `n ≤ 100` (no blocking);
+native LAPACK-style kernels are gap N9.
+
+### 5.2 Root finding
+
+**Problems.**
+
+```lean
+/-- Scalar zero of `f` in a bracket or from a starting point. -/
+structure ZeroProblem (R : Type) where
+  f : R → R
+  x0 : R                     -- starting point (open methods) / ignored by bracketing methods
+  bracket : Option (R × R)   -- `some (a, b)` for bracketing methods
+structure DiffZeroProblem (R) extends ZeroProblem R where
+  fdf : R → R × R            -- for Newton/Halley; laws via `DiffFn.Lawful`
+
+structure ZeroOptions (R : Type) extends SolveOptions where
+  xtol : Tol R := ⟨0, 4 * ε⟩     -- on the bracket width / step, relative to |x|
+  ftol : Tol R := ⟨0, 0⟩         -- on |f x|
+  eps : R                        -- machine precision used by stall tests (see Q3)
+
+structure ZeroSolution (R : Type) where
+  x : R
+  fx : R
+  bracket : Option (R × R)       -- final bracket (bracketing methods)
+  retcode : Retcode
+  stats : Stats
+```
+
+**Methods.** `Bisection`, `Brent` (Brent–Dekker: inverse quadratic interpolation / secant /
+bisection with Brent's safeguards; `Roots.jl` `Brent()`), `Newton`, `Secant`, `SafeNewton`
+(Newton step inside a maintained bracket, falling back to bisection: robust default when a
+derivative is available). Later: `ITP`, `Halley`.
+
+**Systems.**
+
+```lean
+structure SystemProblem (R I) where
+  F : JacFn R I I            -- or a matrix-free variant later
+  x0 : Tensor R I
+structure SystemOptions (R) extends SolveOptions where
+  tol : Tol R                -- on ‖F x‖ (wrms) and on the Newton step
+  maxDamping : ℕ := 10       -- backtracking halvings
+structure Newton where       -- damped Newton with LU and Armijo-type backtracking on ‖F‖²
+structure SimplifiedNewton where   -- Jacobian (and LU) frozen; used inside implicit ODE steps
+  maxIters : ℕ := 7
+  kappa : …                  -- Hairer's convergence-rate test θ_k = ‖Δ_k‖/‖Δ_{k-1}‖
+```
+
+`SimplifiedNewton` takes an externally owned factorization so the ODE solver can reuse it across
+stages and steps (`init` receives `LU R nI`); its `Stats` (factorizations, solves) are added to
+the ODE's.
+
+**Spec and theorems.**
+
+- L1: `IsRoot f x := f x = 0`; bracket `SignChange f a b := f a * f b ≤ 0`.
+- Bisection: invariant `SignChange f aₖ bₖ ∧ bₖ − aₖ = (b₀ − a₀)/2ᵏ` (proved); with `f`
+  continuous on `[a₀,b₀]` there is a root in `[aₖ,bₖ]` (IVT, `intermediate_value_Icc`), so the
+  returned midpoint is within `(b₀−a₀)/2^{k+1}` of a root (proved).
+- Brent: the bracket invariant (`SignChange`, nested intervals) is maintained by every step
+  (proved), termination by fuel; the returned point lies in a bracket of width ≤ the tolerance
+  when `retcode = success` (proved). No rate claimed.
+- Newton (scalar): local quadratic convergence, `f ∈ C²`, `f' x* ≠ 0`:
+  `|x_{k+1} − x*| ≤ (M/(2m)) |x_k − x*|²` near `x*` (proved via `taylor_mean_remainder_lagrange`;
+  phase target).
+- Newton (systems): exact Newton step `x − (DF x)⁻¹ F x` = impl step at `ℝ` (proved, via LU
+  spec); Newton–Kantorovich as a named `Prop` (stated, not proved).
+- Simplified Newton as a contraction (`ContractingWith`): if `‖I − J₀⁻¹ DF‖ ≤ θ < 1` on a ball, it
+  converges to the unique zero in the ball, error ≤ `θᵏ/(1−θ)·‖Δ₀‖` (proved; this is the theorem
+  the implicit ODE steps use).
+
+### 5.3 Interpolation, domains and grids
+
+**Domains and maps** (`Domain/`), the vision's second layer:
+
+```lean
+/-- A monotone C¹ map from a reference interval to a physical one, with derivative. -/
+structure IntervalMap (R : Type) where
+  toFun : R → R
+  deriv : R → R
+  -- spec: `StrictMonoOn`, `HasDerivAt toFun (deriv t) t` (stated at ℝ, `IntervalMap.Lawful`)
+def IntervalMap.affine (a b : R) : IntervalMap R              -- [-1,1] or [0,1] → [a,b]
+def IntervalMap.ofGrid (xs : R^[n+1]) : IntervalMap R          -- monotone piecewise linear: integer coordinates → nonuniform grid
+def IntervalMap.halfInfinite (a : R) : IntervalMap R           -- t ↦ a + t/(1−t),  [0,1) → [a,∞)
+def IntervalMap.infinite : IntervalMap R                       -- t ↦ t/(1−t²),     (−1,1) → ℝ (QuadGK's)
+```
+
+Theorems: change of variables for integrals (`intervalIntegral.integral_comp_mul_deriv`, improper
+versions via `MeasureTheory.integral_comp_…`), composition of interpolants with maps.
+
+**Interpolant interface** (shared by all 1D interpolants and by ODE dense output):
+
+```lean
+class Interp1D (T : Type) (R : outParam Type) (Y : outParam Type) where
+  domain : T → R × R
+  eval : T → R → Y
+  deriv : T → R → Y
+  /-- Exact `∫ x in a..b, eval t x` (all our interpolants are piecewise polynomial). -/
+  integral : T → R → R → Y
+
+/-- At ℝ: `deriv` is the derivative, `integral` is the integral (on the domain). -/
+class LawfulInterp1D (T Y) [Interp1D T ℝ Y] [NormedAddCommGroup Y] [NormedSpace ℝ Y] : Prop where
+  hasDerivAt : ∀ t x, x ∈ Set.Ioo (domain t).1 (domain t).2 → HasDerivAt (eval t) (deriv t x) x
+  integral_eq : ∀ t a b, … → integral t a b = ∫ x in a..b, eval t x
+```
+
+**Methods** (1D, data values `Y` with `[ValueOps Y R]`):
+
+| Interpolant | Data | Notes |
+|---|---|---|
+| `PiecewiseLinear R Y n` | grid `R^[n+1]` (or uniform: integer coordinates + `IntervalMap`), values | extrapolation `.flat`/`.linear`/`.throw` |
+| `CubicHermite R Y n` | grid, values, derivatives | dense output of ODEs; cubic step in line search |
+| `CubicSpline R n` | grid, values; BC natural / clamped / not-a-knot | tridiagonal solve (§5.1); scalar data first |
+| `Barycentric R n` | nodes (Chebyshev of 1st/2nd kind), values | barycentric formula of the 2nd kind |
+| `GridLinear R d` | `Tensor R (Fin n₁ × … )` on integer grid + per-axis `IntervalMap` | 2D bilinear first (vision's `interpolate (data : R^[nθ,nφ]) (x : R×R)`) |
+
+Interval lookup: uniform grids by `ROps.floor` (O(1)); nonuniform by binary search (`rlt`).
+`fit` functions do the precomputation (spline moments, barycentric weights) once.
+
+**Spec and theorems.**
+
+- L1 via Mathlib `Lagrange.interpolate`/`Lagrange.basis`; piecewise objects as functions `ℝ → E`.
+- All: interpolation conditions (`eval (fit xs ys) xs[i] = ys[i]`) proved at `ℝ`.
+- Barycentric: `eval = (Lagrange.interpolate s v r).eval` at `ℝ` off the nodes (proved; algebraic).
+- Hermite: values and derivatives at nodes (proved); `LawfulInterp1D` (proved).
+- Piecewise linear: error `≤ h²/8 · sup|f''|` (proved target; Rolle/Taylor).
+- Cubic spline: at `ℝ` the result is C² with the boundary conditions (proved from the tridiagonal
+  spec); `O(h⁴)` error bound as a named `Prop`.
+- `integral` of each interpolant equals the integral (proved; polynomial antiderivatives).
+
+### 5.4 Quadrature
+
+**Rules on the reference interval** `[-1, 1]`, transported by `IntervalMap`:
+
+```lean
+structure Rule (R : Type) (n : ℕ) where
+  nodes : R^[n]
+  weights : R^[n]
+/-- Gauss–Kronrod pair: `2n+1` Kronrod nodes, the Gauss nodes are the odd-indexed ones. -/
+structure KronrodRule (R : Type) (n : ℕ) where
+  nodes : R^[2*n+1]
+  kWeights : R^[2*n+1]
+  gWeights : R^[n]
+def Rule.apply [ValueOps Y R] (r : Rule R n) (f : R → Y) (a b : R) : Y      -- affine transport
+def Rule.applyBatch (r : Rule R n) (fb : R^[n] → Tensor R (Fin n × J)) …    -- batched integrand
+def gaussLegendre (n : ℕ) (opts : ZeroOptions R := {}) : Rule R n   -- nodes by Newton on the three-term recurrence
+def gaussKronrod7 : KronrodRule R 7                                  -- tables (17 digits)
+```
+
+`gaussLegendre n` computes nodes as roots of `Pₙ` by Newton's method on the Legendre three-term
+recurrence (`Roots` area, `SafeNewton` in the bracket between Chebyshev-like initial guesses), and
+weights `2/((1−x²) Pₙ'(x)²)`; built once per solve. Gauss–Kronrod nodes have no simple recurrence:
+tables of 17-digit constants (from QuadGK.jl's `kronrod(7)` output, cross-checked with SciPy/
+mpmath; the test pins them).
+
+**Problems, adaptivity.**
+
+```lean
+structure IntegralProblem (R Y : Type) where
+  f : R → Y
+  domain : Domain R          -- `.Icc a b | .Ici a | .Iic b | .univ` (infinite ends by `IntervalMap`)
+structure QuadOptions (R) extends SolveOptions where
+  tol : Tol R := ⟨0, √ε⟩     -- QuadGK default rtol = √eps, atol = 0
+  maxSegments : ℕ := 10000
+structure QuadSolution (R Y) where
+  value : Y
+  errEst : R
+  segments : ℕ
+  retcode : Retcode
+  stats : Stats
+structure QuadGK where order : ℕ := 7      -- adaptive Gauss–Kronrod, global error queue
+structure FixedRule (n : ℕ) where …        -- non-adaptive composite rule (fast path, also for tests)
+```
+
+QuadGK algorithm: segment store as an array-backed binary max-heap on the error estimate (Lean
+`Array` of small structures; segments are few), repeatedly bisect the worst segment, stop when
+`errEst ≤ tol.bound ‖value‖`. Vector-valued integrands use `Y = Tensor R J` and the norm of the
+error vector (QuadGK). `integrate` of an `Interp1D` value uses its exact `integral`.
+
+**Spec and theorems.**
+
+- `Rule.applySpec r f a b := ((b−a)/2) • ∑ᵢ wᵢ • f (a + (b−a)(xᵢ+1)/2)` over normed spaces.
+- `Rule.ExactFor r d : Prop` (exact on polynomials of degree ≤ d on `[-1,1]`); proved for
+  midpoint, trapezoid, Simpson, Gauss 2 and 3 point (explicit nodes with `√`) at `ℝ`; the
+  general **Gauss theorem**: an interpolatory rule whose nodes are the roots of a degree-`n`
+  polynomial orthogonal to all polynomials of degree `< n` is exact for degree `≤ 2n−1` (proved
+  abstractly, via `Lagrange.interpolate` and polynomial division). Legendre orthogonality for all
+  `n` (to apply it to `gaussLegendre n`) as a named `Prop` if it is too long.
+- Interpolatory weights: `wᵢ = ∫ Lagrange.basis s v i` (ties quadrature to interpolation).
+- Error bounds: trapezoid from Mathlib (`trapezoidal_error_le`); Gauss `n`-point Peano-kernel bound
+  as named `Prop`.
+- Adaptive: `QuadGK` result is `∑_{segments} Kronrod rule` and the segments partition `[a,b]`
+  (proved invariant: the heap stores disjoint segments covering the domain);
+  `integral_sub_le_of_reliable`: if on every final segment `|∫ − K| ≤ est`, then
+  `|∫ₐᵇ f − value| ≤ errEst` (proved). Transport: integrals over `[a,∞)` equal integrals of the
+  transformed integrand over `[0,1)` (proved from change of variables, integrability assumed).
+
+### 5.5 ODE solvers
+
+**Problems.**
+
+```lean
+structure ODEProblem (R I : Type) [IndexType I nI] where
+  f : R → Tensor R I → Tensor R I     -- out-of-place RHS (see Q6)
+  t0 : R
+  t1 : R
+  x0 : Tensor R I
+structure JacODEProblem (R I) extends ODEProblem R I where
+  jac : R → Tensor R I → Tensor R (I × I)        -- ∂ₓ f (implicit methods; else finite differences)
+/-- Parameterized, for sensitivities and fitting. -/
+structure ParamODEProblem (R I P : Type) where
+  f : R → Tensor R I → Tensor R P → Tensor R I
+  jacX : R → Tensor R I → Tensor R P → Tensor R (I × I)
+  jacP : R → Tensor R I → Tensor R P → Tensor R (I × P)
+  t0 t1 : R
+  x0 : Tensor R P → Tensor R I
+
+structure ODEOptions (R : Type) extends SolveOptions where
+  tol : Tol R := ⟨1e-6, 1e-3⟩     -- DifferentialEquations.jl defaults
+  dt : Option R := none           -- fixed step for fixed-step methods; initial step otherwise
+  dtMin : R := 0
+  dtMax : Option R := none
+  dense : Bool := true            -- keep stage data for dense output
+  saveAt : Array R := #[]         -- extra output times (filled from dense output)
+  safety : R := 0.9
+  facMin : R := 0.2
+  facMax : R := 10
+
+structure ODESolution (R I : Type) [IndexType I nI] where
+  ts : Array R
+  xs : Array (Tensor R I)
+  dxs : Array (Tensor R I)        -- f(tᵢ, xᵢ): cubic Hermite dense output
+  extra : Array (Tensor R (Fin k × I))   -- method-specific dense-output stages (DP5: 4th-order continuous extension)
+  retcode : Retcode
+  stats : Stats
+instance : Interp1D (ODESolution R I) R (Tensor R I)     -- dense output, derivative, integral
+```
+
+**Methods.**
+
+```lean
+/-- Butcher tableau; coefficients as rationals (spec, order conditions by `decide`/`norm_num`),
+converted once to `R` for the implementation. -/
+structure Tableau (s : ℕ) where
+  a : Fin s → Fin s → ℚ
+  b : Fin s → ℚ
+  c : Fin s → ℚ
+  bHat : Option (Fin s → ℚ)       -- embedded method (error estimate)
+  fsal : Bool
+```
+
+Fixed step: `Euler`, `Heun`, `RK4`, `ExplicitRK tab`. Adaptive embedded pairs: `BS3`
+(Bogacki–Shampine 3(2)), `DP5` (Dormand–Prince 5(4) with its 4th-order dense output); `Tsit5`
+later (its coefficients need 17-digit literals, N4). Stiff/implicit: `BackwardEuler NL`,
+`ImplicitMidpoint NL`, `Trapezoid NL`, `SDIRK2 NL` (L-stable, γ = 1 − 1/√2, embedded estimate),
+where `NL` is the nonlinear solver (`SimplifiedNewton` by default) solving
+`(I − hγJ) Δ = …` with one LU per step (reused across stages). Step control: PI controller
+(Hairer–Wanner IV.2 / Söderlind), initial step by Hairer's algorithm (II.4), error norm
+`wrmsNorm opts.tol`. Events: `ContinuousEvent g` located by `Brent` on the dense output.
+
+Performance: stages stored as one `Tensor R (Fin s × I)`; stage combinations
+`x + h • ∑ⱼ aᵢⱼ kⱼ` as one GEMV (`aᵢ *ᵥ K`, row vector times stage matrix) plus one `axpy`; FSAL
+reuse; no allocation in the step beyond the RHS output (out-of-place `f`).
+
+**Spec and theorems.**
+
+- L1: `IsODESolution f t₀ x₀ x : Prop := x t₀ = x₀ ∧ ∀ t ∈ Icc t₀ t₁, HasDerivWithinAt x (f t (x t)) (Icc t₀ t₁) t`;
+  existence/uniqueness from Mathlib (`IsPicardLindelof`, `ODE_solution_unique`).
+- L2 (over any normed space `E`): `rkStepSpec (tab) (f : ℝ → E → E) (t h : ℝ) (x : E) : E`,
+  `backwardEulerStepSpec` as the fixed point of a contraction when `h·L < 1`
+  (`ContractingWith.fixedPoint`), likewise for the SDIRK stages.
+- `Tableau.HasOrder tab p : Prop` (the order conditions up to `p`, as rational identities); proved
+  by `decide`/`norm_num` for Euler (1), Heun (2), RK4 (4), BS3 (3/2), DP5 (5/4).
+- **Convergence of one-step methods**: if the increment is Lipschitz and the local error is
+  `≤ C h^{p+1}`, the global error is `≤ C' hᵖ` on `[t₀,t₁]` (proved, from Mathlib's
+  `discrete_gronwall`; variable steps included). Local error order from `HasOrder` and
+  smoothness of `f`: proved for Euler and Heun, a named `Prop` in general (needs Butcher series).
+- Adaptive solver: every accepted step of the result is a spec step:
+  `∀ i, sol.xs[i+1] = rkStepSpec tab f sol.ts[i] (sol.ts[i+1] − sol.ts[i]) sol.xs[i]` at `ℝ`
+  (proved: driver invariant + transfer); so the convergence theorem applies on the actual mesh.
+- Implicit: an accepted step `y` satisfies the stage equation up to the Newton residual `r`, and
+  then `‖y − backwardEulerStepSpec f t h x‖ ≤ r / (1 − hL)` (proved; this is where the
+  root-finding tolerance meets the ODE tolerance).
+- Dense output: Hermite dense output interpolates `(tᵢ, xᵢ, f(tᵢ,xᵢ))` (from §5.3).
+
+### 5.6 Optimization
+
+Optim.jl's architecture, as ported to SciLean (`SciLean/Numerics/Optimization/Optimjl/`), kept;
+its representation changed (§10).
+
+```lean
+structure OptimProblem (R I) where
+  obj : DiffObjective R I         -- `Objective` for derivative-free methods
+  x0 : Tensor R I
+structure OptimOptions (R : Type) extends SolveOptions where
+  xtol : Tol R := ⟨0, 0⟩          -- ‖xₖ₊₁ − xₖ‖ ≤ abs + rel ‖xₖ‖
+  ftol : Tol R := ⟨0, 0⟩          -- |fₖ₊₁ − fₖ| ≤ abs + rel |fₖ|
+  gtol : Tol R := ⟨1e-8, 0⟩       -- ‖∇f‖∞ ≤ abs   (Optim.jl g_abstol = 1e-8)
+  allowFIncrease : Bool := false
+  successiveFTol : ℕ := 1
+structure OptimSolution (R I) where
+  x : Tensor R I
+  f : R
+  gNorm : R
+  xConverged fConverged gConverged : Bool
+  retcode : Retcode
+  stats : Stats
+
+/-- Line search on `φ(α) = f(x + α d)`, given `φ(0)`, `φ'(0) < 0` and an initial step. -/
+class LineSearch (LS : Type) (R : Type) where
+  search : LS → (φdφ : R → R × R) → (φ0 dφ0 α0 : R) → LineSearchResult R
+structure LineSearchResult (R) where
+  α : R
+  φα : R
+  dφα : R
+  evals : ℕ
+  ok : Bool
+structure BackTracking (R) where c₁ : R := 1e-4; ρHi : R := 0.5; ρLo : R := 0.1; maxIters : ℕ := 1000; order : ℕ := 3
+structure StrongWolfe (R) where c₁ : R := 1e-4; c₂ : R := 0.9; αMax : R := 65536; maxIters : ℕ := 30  -- Nocedal–Wright 3.5/3.6, cubic zoom
+
+structure GradientDescent (LS : Type) where linesearch : LS
+structure BFGS (LS : Type) where linesearch : LS              -- dense inverse Hessian
+structure LBFGS (LS : Type) where m : ℕ := 10; linesearch : LS  -- two-loop recursion, ring buffers `R^[m, n]`
+structure NewtonOpt (LS : Type) where linesearch : LS          -- `HessObjective`, LU (Cholesky later)
+structure NelderMead where …                                    -- `Objective` only
+structure BrentMin where …                                      -- univariate minimization (golden section + parabolic)
+```
+
+Univariate: `Optim.minimize1D (f : R → R) (a b : R)` with `BrentMin` (shares the bracketing
+skeleton and `Retcode`s with `Roots.Brent`), golden section.
+
+**Spec and theorems.**
+
+- L1: `IsMinOn`, `IsLocalMin`, stationarity `‖∇f x‖ ≤ g`.
+- Line search: on `ok = true` the result satisfies Armijo (`φ(α) ≤ φ(0) + c₁ α φ'(0)`) and, for
+  `StrongWolfe`, `|φ'(α)| ≤ c₂ |φ'(0)|` (proved: they are the acceptance tests).
+- Gradient descent with Armijo backtracking on an `L`-smooth function bounded below:
+  `∑ₖ ‖∇f xₖ‖² < ∞`, hence `liminf ‖∇f xₖ‖ = 0` (proved target; descent lemma from the mean
+  value theorem).
+- BFGS: the inverse-Hessian update preserves positive definiteness when `yᵀs > 0` (proved
+  target, `Matrix.PosDef`); with strong Wolfe `yᵀs > 0` holds (proved). L-BFGS two-loop
+  recursion equals applying the recursively defined `Hₖ` (named `Prop` or proved); descent
+  direction (follows).
+- Newton step equals `−(∇²f)⁻¹ ∇f` at `ℝ` (proved, via LU spec).
+- Driver theorem gives: the result is an iterate of the specified step (all methods).
+- Nelder–Mead: tested only.
+
+## 6. How the areas use each other
+
+| User | Uses | How |
+|---|---|---|
+| Quadrature | Root finding | Gauss–Legendre nodes = roots of `Pₙ` by `SafeNewton` |
+| Quadrature | Interpolation | interpolatory weights spec (`∫ Lagrange.basis`); exact `integral` of `Interp1D` values |
+| Quadrature | Domain | affine/infinite transports of rules |
+| Interpolation | Linear solves | spline moments by `Tridiag.solve` |
+| Interpolation | Root finding | inverse evaluation / crossing of an interpolant (events) |
+| Root finding | Interpolation | Brent's inverse quadratic interpolation is Lagrange interpolation of the inverse (spec) |
+| Root finding | Linear solves | Newton systems |
+| ODE | Root finding | implicit stages (`SimplifiedNewton`), event location (`Brent` on dense output) |
+| ODE | Linear solves | `W = I − hγJ` factorized once per step |
+| ODE | Interpolation | dense output (`CubicHermite`, DP5 continuous extension) → `ODESolution` is an `Interp1D` |
+| ODE | Quadrature | integrals of the solution via `Interp1D.integral` or `Quad.integrate` on dense output |
+| Optimization | Interpolation | cubic/quadratic interpolation steps in line searches (`CubicHermite` minimizer) |
+| Optimization | Root finding | `BrentMin` shares Brent's bracketing machinery; Newton via LU |
+| Optimization | ODE + Quadrature | objectives (parameter fitting, final phase) |
+| all | Core | `Tol`, `Retcode`, `Stats` (inner stats added to outer), `Iteration` driver, callbacks |
+
+Nested solvers report into the outer `Stats` (`stats := stats + inner.stats`) and translate inner
+failures into outer return codes (Newton `singular` inside an ODE step → step rejected with
+smaller `h`; repeated → `.singular`).
+
+## 7. Automatic differentiation
+
+NumLeanAD (being rebuilt on `SymM` data synthesis, `~/Documents/NumLeanAD/ai/notes/data_synth_symm_plan.md`)
+is not a dependency now. The design prepares three plug-in points:
+
+1. **Oracles.** `DiffFn`, `JacFn`, `DiffObjective`, `HessObjective`, `ParamODEProblem.jacX/jacP`
+   are plain fields. NumLeanAD will provide constructors such as
+   `DiffObjective.ofAD (f) (h : HasRevFDeriv … := by data_synth)` with a bridge theorem
+   `HasRevFDeriv … → DiffObjective.Lawful`; all convergence theorems take `Lawful` hypotheses, so
+   they apply to AD-generated oracles unchanged. Until then: hand-written derivatives (tests,
+   final example) or finite differences (no theorem).
+2. **Differentiating through solvers.** All implementations are generic in `R`, written as pure
+   code (no `IO`, no `ST` in the math), with comparisons only through `rle`/`rlt` and loops that
+   have fold specifications. So forward mode by a dual-number scalar (a `RealModelOps` instance for
+   duals, NumLeanAD's job) and source transformation both see ordinary Lean functions.
+   Adaptive control flow (step rejection, line-search branches) is piecewise; derivatives are
+   those of the executed branch, which is the standard (and documented) semantics.
+3. **Derivative rules of solution maps** (implicit differentiation instead of differentiating
+   iterations), stated in the spec layer so NumLeanAD can register them as rules later:
+   - root: `x*(θ)` with `F(x*(θ), θ) = 0`: `Dx* = −(∂ₓF)⁻¹ ∂_θF` (Mathlib's implicit function
+     theorem, `HasStrictFDerivAt.implicitFunction`);
+   - ODE: forward sensitivities `S' = ∂ₓf S + ∂ₚf`, `S(t₀) = ∂ₚx₀` (implemented in Phase 14 as an
+     augmented ODE using `ParamODEProblem`; adjoint method later);
+   - quadrature: differentiation under the integral (`hasDerivAt_integral_of_dominated_loc_of_deriv_le`);
+   - optimization: `∇ₚ min = ∂ₚf(x*, p)` (envelope theorem) and `Dx* = −(∇²ₓf)⁻¹ ∂ₚ∇ₓf`.
+   Phase 14 states them as named `Prop`s or theorems, with the forward-sensitivity ODE proved
+   against its spec.
+
+## 8. Performance strategy
+
+Binding rules (from FMM `PERFORMANCE.md`, measured there):
+
+- Hot loops: `for_all_fast i in a...b do` with ≤ 6 `let mut` scalars, or tail recursion with
+  scalar arguments; never core `for` with mutable tuples in hot code. `for_all_fast` is `Id`-only
+  and has no `break`: early exit loops (Newton, line search, step control) are outer loops over
+  BLAS-level operations, where per-iteration overhead does not matter, written as `Iteration`s.
+- Vector work through NumLean's tensor operations (`+`, `•`, `dot`, `*ᵥ` = GEMV/GEMM), which
+  mutate their left operand in place when it is unique (`x + y` writes into `x`). Local fused
+  helpers in `Core/VecOps.lean`: `axpy a x y` (= `y + a • x` without a temporary), `axpby`,
+  `lincomb` (GEMV over a stage matrix), `maxAbs`, `wrmsNorm` (one pass), with lemmas at lawful `R`
+  (gap N7: belong in NumLean).
+- Uniqueness: one owner per buffer; read sizes/values before passing a tensor on (FMM: reading
+  after passing forced copies); state structures updated with `{ s with … }` in tail position.
+- No product-index access `A[(i, j)]` in loops (gap N11): flat `Fin (m*n)` index and
+  `Tensor.reindex`.
+- Comparisons only via `rle`/`rlt` (gap N3). Literals hoisted (gap N4): constants in tables built at
+  `init`.
+- Batching: integrands may be given batched (`R^[k] → Tensor R (Fin k × J)`), evaluated once per
+  segment (15 nodes); ensembles of ODEs as one state `Tensor R (Fin m × I)`; Jacobians as dense
+  GEMM-friendly matrices; L-BFGS memory as `R^[m, n]` ring buffers (two GEMVs per two-loop instead
+  of `m` dots).
+- Allocation budget per step, stated per phase and checked by reading the generated C
+  (`.lake/build/ir/**.c`: `lean_alloc_ctor`, `lean_box_float`, `Float_ofScientific`,
+  `lean_apply_*` in the specialized copy).
+- Measurement: `lake exe scileanbench` (compiled; `#eval` cannot call NumLean's native kernels at
+  full speed), minimum of ≥ 3 runs, results forced, machine load checked (`uptime`). Reference
+  points: SciPy/NumPy on the same machine (available: SciPy 1.16.2) for the same problem, and
+  a hand-written Lean `Float` loop as the floor.
+
+## 9. What is proved, what is tested, and why
+
+| Kind of statement | Proved | Tested only | Why |
+|---|---|---|---|
+| impl at `ℝ` = L2 spec (steps, rules, factorizations) | ✓ | | the point of the project; finite per-op lemmas |
+| driver: result = iterate of step, invariants | ✓ (once) | | generic, cheap, reused everywhere |
+| invariants (brackets, partitions, accepted ODE steps, Armijo on success) | ✓ | | direct from the code's own checks |
+| exactness (quadrature degrees), interpolation conditions, order conditions | ✓ | | algebra (`norm_num`, `decide` at `ℚ`) |
+| convergence theorems (bisection, one-step methods via Gronwall, scalar Newton, contraction, GD) | ✓ (targets) | | Mathlib has the tools (IVT, Taylor, discrete Gronwall, Banach) |
+| hard analysis (Kantorovich, Butcher series in general, spline O(h⁴), Gauss error, L-BFGS superlinear) | named `Prop` | ✓ | long proofs; not needed to use the library |
+| Float rounding, overflow, NaN | | ✓ | out of scope (as FMM) |
+| heuristics (step control, line-search efficiency, error-estimate reliability) | | ✓ | not theorems; checked on standard test sets |
+| performance | | ✓ (bench) | measured, with allocation checks |
+| reference values | | ✓ | closed forms, DLMF/Abramowitz–Stegun tables, SciPy/Julia outputs, Hairer's test set |
+
+Tests state where each reference value comes from. Run-time tests are in
+`SciLeanRebornTests/<Area>.lean` as `run : IO Unit` (throws on failure) and are called from
+`SciLeanRebornTests/Main.lean`; compile-time checks (`example`, `#guard`) also live there.
+
+## 10. Relation to other libraries
+
+| Library | Kept | Changed / dropped |
+|---|---|---|
+| **Optim.jl** (and SciLean's port) | Method / Options / State / Result split; x/f/g convergence flags and counters; line searches as a separate abstraction (LineSearches.jl: BackTracking with quadratic/cubic interpolation, StrongWolfe); L-BFGS two-loop, BFGS; `successive_f_tol`, `allow_f_increases` | 30 option fields → `Tol` pairs + `SolveOptions`; `g!`-style mutation → pure functions on unique tensors; tracing/printing inside the algorithm → callbacks; `Except LineSearchError`/`panic!` → `Retcode`; SciLean's `AbstractOptimizer` class with 20 methods → `Iteration` + `Algorithm` |
+| **DifferentialEquations.jl** | Problem / Algorithm / Solution, `solve(prob, alg; opts)`; integrator interface (`init`/`step`) ≈ `Iteration`; `ReturnCode`; dense output as interpolation; abstol + reltol·max(|u|,|uprev|), RMS norm; PI control; FSAL; events by root finding on dense output | out-of-place RHS first (in-place later if measured); no ensemble/GPU machinery (ensembles are a bigger state tensor); Tsit5 later |
+| **QuadGK.jl** | adaptive Gauss–Kronrod (G7K15), global error heap, bisect the worst segment, rtol = √eps default, vector-valued integrands with norms, infinite intervals by `t/(1−t²)`, batched evaluation | segment buffer reuse is automatic (unique arrays); arbitrary precision rule generation later |
+| **Roots.jl** | `ZeroProblem` + `solve`, bracketing default, Bisection/Brent/Newton/Secant, xatol/xrtol/atol/rtol | Roots.jl's bit-level bisection for Float (later); A42/ITP later |
+| **Interpolations.jl** | integer-coordinate core (BSpline on `1…n`) + `scale` to physical coordinates = the vision's canonical domain + transport; extrapolation modes; `Gridded` nonuniform | B-splines of higher degree later; we start with linear, Hermite, natural/clamped spline, barycentric |
+| **SciPy** | breadth roadmap (integrate, interpolate, optimize, linalg) as in the vision | — |
+| **SciLean** (legacy, dormant) | ODE steppers `R → R → X → X` and `odeSolveFixedStep`; `IsOdeStepper` (consistency) idea; `odeSolve` as a noncomputable spec; `linearInterpolate1D (f : ℤ → X) (x : ℝ)` on integer coordinates; Newton with the inverse Jacobian as an argument; `solve x, f x = y` / `argmin` notation for specs | `sorry_proof` everywhere, `limit`-filter statements (replaced by explicit rates), container-polymorphic `VectorType X`, `RealScalar`/`AdjointSpace` hierarchy, `HasRevFDeriv` inside `ObjectiveFunction` (replaced by oracle + `Lawful`), `Axpby` simp-based fusion (fused helpers are explicit) |
+
+## 11. Open design questions (with recommendations)
+
+**Q1. Spec scalar: `ℝ` only, or any lawful `R`?** Power iteration (`NumLean/Power3.lean`) states
+specs over a lawful `R` with `inferRCLike`. Any lawful `R` is isomorphic to `ℝ` (`requiv`), and
+Mathlib's theorems are stated over `ℝ`. *Recommendation:* specs over `ℝ`; transfer theorems at
+`R = ℝ`. Generalize later only if a use appears.
+
+**Q2. State type.** *Recommendation:* `Tensor R I` with any `[IndexType I nI]`; tests mostly
+`R^[n]`. Not abstract vector types (rejected), not only `R^[n]` (ensembles and structured states
+need product indices).
+
+**Q3. Machine epsilon.** `MachinePrecision` has deliberately no `ℝ` instance. *Recommendation:*
+`eps` is an options field (default from `[MachinePrecision R]` through a `default` constructor at
+`Float`; at `ℝ` theorems take `eps` as a parameter, often `0`). Stall tests then make sense at
+both.
+
+**Q4. One generic `solve` or per-area entry points?** *Recommendation:* both: the generic
+`Algorithm` class with `solve`/`solveM` (for generic tooling and theorems), and per-area entry
+points with fixed options types (so `opts := {}` and default algorithms work).
+
+**Q5. Callbacks.** *Recommendation:* `ℕ → S → m Control` for any monad `m`; tracing with
+`StateM`, printing with `IO`, user-level only. Pure `solve` is `solveM` at `Id` (proved).
+
+**Q6. Out-of-place or in-place RHS.** In-place (`f! du u p t`) matters in Julia; in Lean an
+out-of-place `f` returning a fresh tensor costs one allocation of `n` floats per evaluation.
+*Recommendation:* out-of-place only, measure in the ODE benchmark (Lorenz `n = 3`, a heat
+equation `n = 1000`); add `fInto : R → X → X → X` (destination passing, law `fInto t x out = f t x`)
+only if the allocation dominates.
+
+**Q7. Tolerance combination.** *Recommendation:* `abs + rel·scale` everywhere (smooth,
+standard in ODEs); document the factor-2 difference from QuadGK's `max`.
+
+**Q8. Derivative oracles as `Option` fields or separate structures?** *Recommendation:*
+separate structures (`DiffObjective extends Objective`): the requirement is in the type, no run-time
+"gradient missing" failure, and `Lawful` predicates attach to exactly what exists.
+
+**Q9. Value types for quadrature/interpolation.** Integrands and interpolated data are `R` or
+`Tensor R J`. Options: (a) everything over `Tensor R J` (scalar = `J := Unit`, rank-0 tensors exist
+since NumLean's FMM-gaps Phase 3) – one code path, but an allocation per scalar evaluation;
+(b) a tiny `ValueOps Y R` class with two instances and a lawful class at `ℝ`.
+*Recommendation:* (b). It is not container polymorphism of the rejected kind: no component access,
+only linear combinations, two fixed instances, and the spec is over Mathlib normed spaces.
+
+**Q10. Module system.** *Recommendation:* library files use `module` + `public import` +
+`@[expose] public section` (NumLean's convention, NumLeanAD's new code); test files are plain
+files (no `meta import` needed for `#eval`).
+
+**Q11. Where dense linear algebra lives.** *Recommendation:* the minimal dense LU / triangular /
+tridiagonal solves live here (`LinearAlgebra/`), in Lean loops; native LAPACK-style kernels are a
+NumLean gap (N9). A full linear-algebra area (QR, Cholesky, eigenvalues, iterative solvers) is a
+later SciLean area, out of this plan.
+
+**Q12. Gauss nodes: spec vs computed.** Computed nodes are not exact roots, so "impl = spec" for
+`gaussLegendre n` cannot hold exactly at `ℝ` (finite Newton). *Recommendation:* theorems about
+quadrature algorithms are parametric in the rule (`Rule ℝ n`); exactness is proved for spec rules
+(explicit small rules, and the abstract Gauss theorem); for computed rules the test checks
+residuals `|Pₙ(xᵢ)|` and weights against tables; a perturbation bound (`|Δx|, |Δw| ≤ δ ⇒ error
+≤ …`) is a named `Prop`.
+
+**Q13. ODE solution storage.** *Recommendation:* `Array (Tensor R I)` per accepted step (one
+allocation per step, simple proofs); a packed growable buffer later if the benchmark shows the
+arrays matter (NumLean has no growable tensor; `DynTensor` idea, gap N15).
+
+**Q14. Error estimates in specs.** *Recommendation:* never call an estimate a bound; theorems about
+estimates are conditional on reliability (`integral_sub_le_of_reliable`) or a priori with
+hypotheses (§4.1).
+
+**Q15. Default algorithms.** *Recommendation:* roots: `Brent` for brackets, `SafeNewton` with a
+derivative; systems: damped `Newton`; quadrature: `QuadGK 7`; ODE: `DP5` (non-stiff), `SDIRK2`
+(stiff, user choice; no automatic stiffness detection); optimization: `LBFGS (StrongWolfe)`.
+
+**Q16. Forward sensitivities vs AD through the solver for fitting.** *Recommendation:* the final
+example uses forward sensitivities (augmented `ParamODEProblem`, hand-written `jacX`/`jacP`), which
+is AD-independent, provable against its spec, and the standard method for few parameters.
+
+## 12. NumLean gaps
+
+Found while designing (not worked around silently: each local workaround is marked
+`-- GAP(N<k>)` in the code and listed here; nothing in NumLean is edited from this project).
+
+| # | Gap | Why needed | Proposed API (in NumLean) | Local workaround |
+|---|---|---|---|---|
+| N1 | No `RealModelOps ℝ (Vector ℝ)` / `LawfulRealModel ℝ` instance (the blog post uses `omitted`) | instantiate implementations at `ℝ` for every transfer theorem | `noncomputable instance : RealModelOps ℝ (Vector ℝ) where` and `noncomputable instance : LawfulRealModel ℝ := {}` in `NumLean/Data/Scalars/Real/RealModel.lean` (probed: all fields are inferred) | the same two lines in `SciLeanReborn/Core/Real.lean`, plus diamond checks (`RingOps ℝ` from `ROps ℝ` vs from `Field ℝ`) |
+| N2 | No `@[numlean_transfer]` simp set; per-op lemmas missing for `RNorm.rnorm` (vs `‖euclideanEquiv x‖`), `Tensor.dot` (vs `inner`), `+`/`-`/`•`/`ofFn`/`getElem` under `euclideanEquiv`; `ofReal_norm`, `ofReal_inv` are `sorry` in `Power3.lean` | `impl = spec` by `simp` | `register_simp_attr numlean_transfer` + lemmas next to `euclideanEquiv_matVecMul` in `Data/Tensor/Algebra/Lawful.lean` | local `scilean_transfer` simp set in `Core/Transfer.lean`, lemmas proved here (to be upstreamed) |
+| N3 | Generic `≤`/`<` on `R` box floats and call the generic instance (FMM P1, ~200 ns vs 10 ns) | every comparison (brackets, step control, line search) | `@[inline]`/reducible `ROps.instDecidableLE/LT` | `rle`/`rlt` in `Core/Scalar.lean` (as `FMMImpl.Compare`) |
+| N4 | No `OfScientific R` for generic scalars; `RatCast Float` = `num.toInt64.toFloat / den.toFloat` is not correctly rounded (1 ulp off for 17-digit constants) and wraps around for numerators ≥ 2⁶³ (a 35-digit Gauss–Kronrod node gives `0.0`) | default tolerances, Butcher and Kronrod tables, step-control constants in generic code | `ROps.ofScientific` (or `OfScientific R` in `RealModelOps`) with law `= ((OfScientific.ofScientific m s e : ℚ) : ℝ)` via `ofReal`; correctly rounded `Rat → Float` (`Float.ofScientific` on the decimal) | scoped low-priority `OfScientific R` via `ℚ` in `Core/Scalar.lean`; constants with ≤ 17 significant digits, tested bitwise against Float literals |
+| N5 | No `isFinite`/`isNaN` on `ROps` | divergence detection (`Retcode.nonFinite`) | `ROps.isFinite : R → Bool`, law at `ℝ`: `isFinite x = true` | explicit check `x == x && rabs x < big` with `big` an option; documented |
+| N6 | `MachinePrecision` has no `ℝ` instance (deliberate) and is separate from `RealModelOps` | stall tests in generic code | none needed; design choice Q3 | `eps` in options |
+| N7 | No user-level fused `axpy`/`axpby`/linear combination on `Tensor` (only via `+` and `•`, which allocate the scaled temporary) | RK stage sums, line-search updates, L-BFGS | `Tensor.axpy (a : K) (x y : Tensor X I) : Tensor X I` (mutates `y`), `Tensor.axpby`, lemmas `axpy_eq : axpy a x y = y + a • x` at lawful `K` | local defs in `Core/VecOps.lean` on `TensorRingOps.tensorAxpy` with `Layout.id` (the same code as `instAdd`), lemmas proved here |
+| N8 | No `Tensor.map`/`zipWith`/`maxAbs` reductions on `Tensor` (only `Tensor.ofFn` and folds) | elementwise error norms, componentwise max | `Tensor.map`, `Tensor.zipWith`, `Tensor.foldl` with `for_all_fast` loops and `getElem` lemmas | local `for_all_fast` loops |
+| N9 | No dense factorizations / triangular solves (LAPACK `getrf/getrs/trsv/potrf`) as native kernels | Newton, implicit ODEs, Newton optimization | `TensorLinAlgOps` class (factor, solve) with `Vector` model laws, native `Float64` kernels | Lean loops in `LinearAlgebra/Dense/` (fine for `n ≲ 100`) |
+| N10 | No `abs`/`max`/`min` on `ROps` (only `rnorm`, generic `≤`) | everywhere | `ROps.abs/max/min` with laws | `rabs/rmax/rmin` in `Core/Scalar.lean` |
+| N11 | Product-index access `A[(i, j)]` goes through Mathlib's `finProdFinEquiv` at run time (FMM P2, ~60 ns per access) | LU, Jacobians, stage matrices | `@[inline]` `IndexType` for products with `i * n + j` / `divMod` | flat indices + `Tensor.reindex` |
+| N12 | `for_all_fast` reasoning lemma over `Nat` ranges (`forAllIn'_eq_foldl_range'`) lives in FMM, not NumLean | `mvcgen`/fold proofs of every loop | move `FMMImpl/ForAll.lean` into `NumLean/Meta/ForAll/` | copy into `Core/ForAll.lean` with attribution, marked `GAP(N12)` |
+| N13 | No growable tensor along a leading axis (`DynTensor` idea, `NDArray` is untyped) | ODE solution storage, quadrature segment store, traces | `DynTensor` / `push` on `NDArray` with typed views | `Array (Tensor R I)` (Q13) |
+
+Severity: N1, N2, N4 block proofs or correctness of constants (workarounds needed in Phases 1–2);
+N3, N7, N11 are performance; N9 limits problem size; N5 is robustness.
