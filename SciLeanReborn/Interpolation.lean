@@ -145,6 +145,10 @@ def span {n : ℕ} (xs : ℝ^[n]) (hn : 0 < n) : Set ℝ :=
 noncomputable def meshSize {n : ℕ} (xs : ℝ^[n]) : ℝ :=
   ⨆ i : Fin n, ⨆ j : Fin n, (if i.val + 1 = j.val then xs[j] - xs[i] else 0)
 
+/-- The values as a function of node and component. -/
+-- GAP(N14): `Nodes`/`Vals` keep `GetElem` out of the arithmetic of statements, see design.md §12.
+def Vals {n : ℕ} (ys : (ℝ^[J])^[n]) (i : Fin n) (k : J) : ℝ := ys[i][k]
+
 /-- The data `f xᵢ` sampled at the nodes. -/
 noncomputable def sample {n : ℕ} (f : ℝ → ℝ^[J]) (xs : ℝ^[n]) : (ℝ^[J])^[n] :=
   Tensor.ofFn fun i : Fin n => f xs[i]
@@ -159,7 +163,7 @@ theorem Interp1D.eval_node {n : ℕ} (p : Interp1D ℝ (ℝ^[J]) n) (hx : Strict
 theorem Interp1D.eval_linear {n : ℕ} (xs : ℝ^[n]) (ys : (ℝ^[J])^[n]) (hx : StrictMono (Nodes xs))
     (i j : Fin n) (hij : i.val + 1 = j.val) (x : ℝ) (hxi : xs[i] ≤ x) (hxj : x ≤ xs[j]) (k : J) :
     ((interp1D .linear xs ys).eval x)[k] =
-      ys[i][k] + (x - xs[i]) / (xs[j] - xs[i]) * (ys[j][k] - ys[i][k]) := by
+      Vals ys i k + (x - Nodes xs i) / (Nodes xs j - Nodes xs i) * (Vals ys j k - Vals ys i k) := by
   sorry
 
 /-- Piecewise linear interpolation error: `h² / 8 * M` for `‖f''‖ ≤ M`.
