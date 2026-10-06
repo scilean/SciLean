@@ -1,6 +1,10 @@
 module
 
 public import SciLeanReborn.Basic
+public import SciLeanReborn.RootFinding.Basic
+public import SciLeanReborn.RootFinding.Impl.Bracketing
+public import SciLeanReborn.RootFinding.Impl.Open
+public import SciLeanReborn.RootFinding.Impl.System
 public import Mathlib.Analysis.Calculus.Deriv.Basic
 public import Mathlib.Analysis.Calculus.Taylor
 public import Mathlib.Topology.Order.IntermediateValue
@@ -28,78 +32,35 @@ open NumLean
 
 variable {R : Type} {Rs : ℕ → Type} [RealModelOps R Rs]
 
-/-- Stopping tolerances and the iteration limit. The step/bracket test is
-`|Δx| ≤ xtol + rtol * |x|`; the residual test `|f x| ≤ ftol` is used by the open methods and by
-`newtonSystem` (with the Euclidean norm) and is ignored by the bracketing methods, so that their
-bracket guarantee holds unconditionally. -/
-structure Config (R : Type) {Rs : ℕ → Type} [RealModelOps R Rs] where
-  /-- Absolute tolerance on the root. -/
-  xtol : R := 0
-  /-- Relative tolerance on the root. -/
-  rtol : R := 1e-12
-  /-- Residual tolerance for the open methods and for systems. -/
-  ftol : R := 0
-  /-- Maximum number of iterations. -/
-  maxIter : ℕ := 100
-
-/-- Why a root finder stopped. -/
-inductive Status where
-  /-- The stopping test passed. -/
-  | converged
-  /-- `maxIter` iterations without passing the stopping test. -/
-  | maxIter
-  /-- The bracket is invalid: `f a * f b > 0`. -/
-  | noBracket
-  /-- A Newton or secant step hit a zero derivative (or a singular Jacobian). -/
-  | singular
-  deriving Repr, DecidableEq, Inhabited
-
-/-- The result of a root finder: the point, the residual there, why it stopped, and how much
-work it did. `X` is `R` for scalar equations and `R^[I]` for systems. -/
-structure Result (X : Type) where
-  /-- The computed root (or the last iterate). -/
-  x : X
-  /-- `f x`, the residual at `x`. -/
-  fx : X
-  /-- Why the method stopped. -/
-  status : Status
-  /-- Number of iterations taken. -/
-  iterations : ℕ
-  /-- Number of evaluations of `f` (and of the derivative, for the methods that use one). -/
-  evals : ℕ
-
-/-- Whether the method reports success. -/
-def Result.converged {X : Type} (r : Result X) : Bool := r.status = .converged
-
 /-! ## Bracketing methods -/
 
 /-- Bisection on `[a, b]` with `f a * f b ≤ 0`. Halves the bracket until its width is
 `≤ xtol + rtol * |x|`; returns the midpoint of the final bracket. Robust, linear convergence. -/
-def bisection (f : R → R) (a b : R) (cfg : Config R := {}) : Result R := by
-  sorry
+abbrev bisection (f : R → R) (a b : R) (cfg : Config R := {}) : Result R :=
+  Impl.Roots.bisection f a b cfg
 
 /-- Brent–Dekker on `[a, b]` with `f a * f b ≤ 0`: inverse quadratic interpolation and secant
 steps, falling back to bisection, with the bracket maintained throughout. Superlinear on smooth
 functions and never worse than bisection. The default scalar root finder. -/
-def brent (f : R → R) (a b : R) (cfg : Config R := {}) : Result R := by
-  sorry
+abbrev brent (f : R → R) (a b : R) (cfg : Config R := {}) : Result R :=
+  Impl.Roots.brent f a b cfg
 
 /-- Find a zero of `f` in the bracket `[a, b]`. Currently `brent`. -/
-@[inline] def findZero (f : R → R) (a b : R) (cfg : Config R := {}) : Result R :=
-  brent f a b cfg
+abbrev findZero (f : R → R) (a b : R) (cfg : Config R := {}) : Result R :=
+  Impl.Roots.brent f a b cfg
 
 /-! ## Open methods -/
 
 /-- Secant method from the two starting points `x0`, `x1`. Stops on `|f x| ≤ ftol` or on a step
 `≤ xtol + rtol * |x|`; `.singular` if two consecutive values coincide. -/
-def secant (f : R → R) (x0 x1 : R) (cfg : Config R := {}) : Result R := by
-  sorry
+abbrev secant (f : R → R) (x0 x1 : R) (cfg : Config R := {}) : Result R :=
+  Impl.Roots.secant f x0 x1 cfg
 
 /-- Newton's method from `x0`. `fdf x = (f x, f' x)` returns the value and the derivative
 together (this is what automatic differentiation produces). Stops on `|f x| ≤ ftol` or on a step
 `≤ xtol + rtol * |x|`; `.singular` on a zero derivative. -/
-def newton (fdf : R → R × R) (x0 : R) (cfg : Config R := {}) : Result R := by
-  sorry
+abbrev newton (fdf : R → R × R) (x0 : R) (cfg : Config R := {}) : Result R :=
+  Impl.Roots.newton fdf x0 cfg
 
 /-! ## Systems -/
 
@@ -108,10 +69,10 @@ and the dense Jacobian (row `i` is the gradient of component `i`). Each step sol
 `DF x • Δ = -F x` by LU and backtracks (halving `Δ` at most `maxDamping` times) until
 `‖F (x + Δ)‖` decreases. Stops on `‖F x‖ ≤ ftol` or on a step `≤ xtol + rtol * ‖x‖`;
 `.singular` if the LU factorization meets a zero pivot. -/
-def newtonSystem {I : Type} {nI : ℕ} [IndexType I nI]
+abbrev newtonSystem {I : Type} {nI : ℕ} [IndexType I nI]
     (fjac : R^[I] → R^[I] × R^[I, I]) (x0 : R^[I]) (cfg : Config R := {})
-    (maxDamping : ℕ := 10) : Result (R^[I]) := by
-  sorry
+    (maxDamping : ℕ := 10) : Result (R^[I]) :=
+  Impl.Roots.newtonSystem fjac x0 cfg maxDamping
 
 /-! ## Specification
 
