@@ -83,6 +83,21 @@ one sentence>).` or `Proof: hard (<why it is still worth stating>).` A `Proof: h
 `Theory/` may stay `sorry`; everything else is proved in the phase that introduces it. The base
 file keeps the tag of the theorem it delegates to.
 
+**Names.** `<Ns>` is `Roots`, `Quad`, `Interp`, `Optim` or `LinearAlgebra`. Impl declarations
+live in `SciLeanReborn.Impl.<Ns>` and mirror the base names (`Impl.Roots.brent`,
+`Impl.Quad.Rule.apply`, `Impl.Interp.Interp1D.eval`, `Impl.LinearAlgebra.LU.factor`). Theory
+theorems and new Theory definitions live in `SciLeanReborn.Theory.<Ns>`. Spec theorems live in
+`SciLeanReborn.Spec.<Ns>` under the base theorem's name. Definitions moved out of a base file
+keep their full names, so the base file re-exports them by `public import`: the Mathlib-only
+ones (`Roots.newtonStep`, `Optim.StrictUnimodalOn`) go to `<Area>/Theory/`; the ones typed on
+NumLean tensors (`Optim.gdStep`, `Interp.Nodes`, `Vals`, `span`, `meshSize`, `sample`) go to
+`<Area>/Spec/Defs.lean`, defined through a Mathlib-only Theory counterpart where one exists. A
+base entry point is an `abbrev` with its signature written out unchanged, e.g.
+`abbrev brent (f : R → R) (a b : R) (cfg : Config R := {}) : Result R := Impl.Roots.brent f a b cfg`,
+so the signature diff is empty. A base theorem's proof is a single term. `LinearAlgebra/Impl`
+reports failure with `Option`, because design §5.1's `Retcode` is superseded. The baseline for
+the "no API change" diff is commit `083c748` (PR #2 as merged plus `b4957a9`).
+
 ## What every phase delivers
 
 1. **Impl** of the area's algorithms with the signatures the base file already fixes, no `sorry`,

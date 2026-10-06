@@ -5,7 +5,6 @@ public import SciLeanReborn.RootFinding
 public import SciLeanReborn.Quadrature
 public import SciLeanReborn.Interpolation
 public import SciLeanReborn.Optimization
-public import SciLeanReborn.Examples
 
 /-!
 # SciLeanReborn (API proposal, 2026-10-06)
@@ -19,5 +18,6 @@ Four areas, one file each, public API only (bodies and proofs are `sorry`):
 | `Interp` | `interp1D`, `Interp1D.uniform`, `eval`/`deriv`/`integral`, `chebyshevNodes`, `Interp2D` | interpolates the data, `h²/8`, `5/384 h⁴`, Chebyshev bound, `= Lagrange.interpolate` |
 | `Optim` | `minimize` (`gradientDescent`/`bfgs`/`lbfgs` × line search), `minimizeNewton`, `nelderMead`, `minimize1D`, `goldenSection` | converged ⇒ `‖∇f‖ ≤ gtol`, monotone decrease, GD rate, unimodal 1D guarantee |
 
-Conventions: `SciLeanReborn/Basic.lean`. Usage: `SciLeanReborn/Examples.lean`.
+Conventions: `SciLeanReborn/Basic.lean`. Usage: `SciLeanReborn/Examples.lean`, which is built
+separately (`lake build SciLeanReborn.Examples`); nothing in the library imports it.
 -/
