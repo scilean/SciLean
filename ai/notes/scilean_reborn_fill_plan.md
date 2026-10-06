@@ -54,9 +54,12 @@ independent of each other. `Spec` may import both. An area's `Impl` may import a
 `Impl` (quadrature uses root finding for Gauss nodes; several use `LinearAlgebra/Impl`), never
 its base file. Nothing imports `Examples`.
 
-**The base file delegates everything.** Each entry point is an `abbrev` of its `Impl` function
-(`abbrev brent := Impl.Roots.brent`), so a `Spec` statement about `Impl.Roots.brent` proves the
-base theorem by `exact`. Each base theorem's proof is one application of a `Spec` theorem (for a
+**The base file delegates everything.** Each entry point is a `def` whose body is one call of its
+`Impl` function (`def brent … := Impl.Roots.brent f a b cfg`). It is not an `abbrev`, so users,
+`simp` and goal displays see only the base names and never the `Impl` namespace (review of PR #3).
+A `Spec` statement about `Impl.Roots.brent` still proves the base theorem as a single term,
+because the base `def` unfolds definitionally. Do not add `@[simp]`/`@[reducible]` to base entry
+points. Each base theorem's proof is one application of a `Spec` theorem (for a
 statement about a base function) or of a `Theory` theorem (for pure mathematics such as
 `newtonStep_quadratic`, `gdStep_rate`, `integral_univ_eq_transformed`). The base file contains no
 other definitions and no proof longer than one line. Its docstrings are the documentation of the
@@ -92,9 +95,10 @@ keep their full names, so the base file re-exports them by `public import`: the 
 ones (`Roots.newtonStep`, `Optim.StrictUnimodalOn`) go to `<Area>/Theory/`; the ones typed on
 NumLean tensors (`Optim.gdStep`, `Interp.Nodes`, `Vals`, `span`, `meshSize`, `sample`) go to
 `<Area>/Spec/Defs.lean`, defined through a Mathlib-only Theory counterpart where one exists. A
-base entry point is an `abbrev` with its signature written out unchanged, e.g.
-`abbrev brent (f : R → R) (a b : R) (cfg : Config R := {}) : Result R := Impl.Roots.brent f a b cfg`,
-so the signature diff is empty. A base theorem's proof is a single term. `LinearAlgebra/Impl`
+base entry point is a `def` with its signature written out unchanged, e.g.
+`def brent (f : R → R) (a b : R) (cfg : Config R := {}) : Result R := Impl.Roots.brent f a b cfg`.
+Its declaration header, attributes included (`@[inline]` on `findZero` and `interp1D`), is
+identical to `083c748`, so the signature diff is empty; `findZero` is `brent f a b cfg`. A base theorem's proof is a single term. `LinearAlgebra/Impl`
 reports failure with `Option`, because design §5.1's `Retcode` is superseded. The baseline for
 the "no API change" diff is commit `083c748` (PR #2 as merged plus `b4957a9`).
 
@@ -144,7 +148,7 @@ Set up the directories and the delegation pattern without changing the public AP
    `Quad.Interval`, `Interp.Method`, `Interp.BoundaryCondition`, `Optim.LineSearch`,
    `Optim.Method`) and `<Area>.lean` (entry points and theorems, as they are).
 2. Create `<Area>/Impl/` with one module per entry point family, each function with its final
-   signature and body `sorry`; turn every base entry point into an `abbrev` of it. Create
+   signature and body `sorry`; turn every base entry point into a one-line `def` calling it. Create
    `LinearAlgebra/Impl/LU.lean` and `Tridiagonal.lean` with signatures (design §5.1, GAP(N9)).
 3. Create `<Area>/Theory/` with the recurrences and specifications the base theorems mention
    (`newtonStep`, `gdStep`, `StrictUnimodalOn`, `Quad.Rule.apply`'s formula, `Interp.meshSize`,
@@ -159,7 +163,7 @@ Set up the directories and the delegation pattern without changing the public AP
    and `Bench.lean` reading the problem files, printing one JSON line per problem.
 
 Exit criterion: the general one, where `sorry` is still allowed everywhere in Impl, Theory and
-Spec (this is the only phase where it is); the base files contain only abbrevs, one-line proofs
+Spec (this is the only phase where it is); the base files contain only one-line `def`s, one-line proofs
 and re-exports; `git diff` of the base files against the merged PR #2 shows no changed
 signature, type, default or docstring.
 
@@ -197,11 +201,10 @@ signature, type, default or docstring.
   `composite`, `gaussLegendre`, `gaussKronrod`, `clenshawCurtis`, `trapezoid`, `simpson`,
   `integrate`, `integrateOn`, `interp1D`, `Interp1D.uniform`/`eval`/`deriv`/`integral`,
   `chebyshevNodes`, `Interp2D.eval`, `minimize`, `minimizeNewton`, `nelderMead`, `minimize1D`,
-  `goldenSection` are abbrevs of Impl; every theorem is one term on the line after `:=`, e.g.
-  `Spec.Roots.bisection_error_le f a b cfg hab hs hc`; no `sorry` in the base files. Only two
-  non-signature differences from `083c748`: `findZero` lost `@[inline]` (an abbrev), and
-  `minimizeNewton_step` carries `set_option linter.unusedVariables false in` (its existential
-  `αs` is unused in the statement). Every moved definition is re-exported by `public import`.
+  `goldenSection` are `def`s calling Impl (changed after the PR #3 review, which asked that Impl not be exposed to users); every theorem is one term on the line after `:=`, e.g.
+  `Spec.Roots.bisection_error_le f a b cfg hab hs hc`; no `sorry` in the base files. The only
+  non-signature difference from `083c748` is that `minimizeNewton_step` carries
+  `set_option linter.unusedVariables false in` (its existential `αs` is unused in the statement). Every moved definition is re-exported by `public import`.
 - `gdStep_rate` and `integral_univ_eq_transformed` delegate directly to the Theory theorem at
   `E := ℝ^[I]` / `ℝ^[J]`: the NumLean instance path typechecks with no specializing lemma.
 - Examples is imported by `SciLeanRebornTests/Smoke.lean`, not by the root. Empty scaffolds

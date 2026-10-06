@@ -27,7 +27,7 @@ clean specification.
 ## Design
 
 - `SciLeanReborn/<Area>.lean` and `<Area>/Basic.lean` are the public API; they delegate everything:
-  entry points are `abbrev`s of `<Area>/Impl/` functions, theorems are one-line applications of
+  entry points are `def`s that call the `<Area>/Impl/` functions (Impl is internal; users see only the base names), theorems are one-line applications of
   `<Area>/Spec/` or `<Area>/Theory/` theorems.
 - `Theory/`: mathematics on Mathlib types only (`ℝ`, `Matrix`, `EuclideanSpace`, …).
 - `Impl/`: NumLean implementation, generic in `[RealModelOps R Rs]`, runs at `Float`.
