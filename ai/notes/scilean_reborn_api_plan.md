@@ -20,8 +20,10 @@ decision for Tomáš (stop the run with a `decision`).
 
 The layout follows the FMM architecture plan (`FastMultipoleMethod/ai/notes/fmm_architecture_plan.md`):
 a human-readable public surface that delegates everything, **implementation-independent theory**
-under `Theory/` (Mathlib only), the **executable implementation** under `Impl/` (NumLean), and
-**conformance proofs** under `Spec/` (the implementation satisfies the theory, at `ℝ`).
+under `<Area>/Theory/` (Mathlib only), the **executable implementation** under `<Area>/Impl/`
+(NumLean), and **conformance proofs** under `<Area>/Spec/` (the implementation satisfies the
+theory, at `ℝ`). FMM has one area and puts the three directories at the top level; here they
+are grouped by area, because an area is the unit of review and of the dependency graph.
 
 `ai/notes/design.md` is still the reference for the algorithms themselves (§5 per-area choices,
 §6 how areas use each other, §8 performance rules, §12 NumLean gaps). Its §2.1 layout, §4 core
@@ -34,20 +36,23 @@ vocabulary, and an area's `Config`/`Status`/`Result` are the only option and res
 ```
 SciLeanReborn.lean                     root; imports Basic and the four area files (not Examples)
 SciLeanReborn/Basic.lean               scalar conventions: ℝ as a NumLean scalar, literals, ValueSpace
-SciLeanReborn/<Area>/Basic.lean        the area's Config, Status, Result (imported by Impl and Spec)
 SciLeanReborn/<Area>.lean              the area's entry points and theorems: the public API
-SciLeanReborn/Theory/<Area>/*.lean     mathematics on Mathlib types; imports neither NumLean nor Impl
-SciLeanReborn/Impl/<Area>/*.lean       NumLean implementation, generic in [RealModelOps R Rs]
-SciLeanReborn/Impl/LinearAlgebra/      dense LU, tridiagonal solve (shared by Impl of several areas)
-SciLeanReborn/Spec/<Area>/*.lean       Impl ↔ Theory at ℝ; proves the statements the base file exports
+SciLeanReborn/<Area>/Basic.lean        the area's Config, Status, Result (imported by Impl and Spec)
+SciLeanReborn/<Area>/Theory/*.lean     mathematics on Mathlib types; imports neither NumLean nor Impl
+SciLeanReborn/<Area>/Impl/*.lean       NumLean implementation, generic in [RealModelOps R Rs]
+SciLeanReborn/<Area>/Spec/*.lean       Impl ↔ Theory at ℝ; proves the statements the base file exports
+SciLeanReborn/LinearAlgebra/Impl/      dense LU, tridiagonal solve: an area of its own, used by the
+                                       Impl of other areas (Theory/Spec when it gets a public API)
 SciLeanReborn/Examples.lean            usage at Float; built explicitly, not imported by the root
 SciLeanRebornTests/<Area>.lean         runtime tests against SciPy reference values
 ```
 
 Areas: `RootFinding` (namespace `Roots`), `Quadrature` (`Quad`), `Interpolation` (`Interp`),
-`Optimization` (`Optim`). Dependency order: `Basic` → `<Area>/Basic` → `Impl`, `Theory` →
-`Spec` → `<Area>.lean` → root. `Theory` and `Impl` are independent of each other. `Spec` may
-import both. Nothing imports `Examples`.
+`Optimization` (`Optim`). Dependency order within an area: `Basic` → `<Area>/Basic` →
+`<Area>/Impl`, `<Area>/Theory` → `<Area>/Spec` → `<Area>.lean` → root. `Theory` and `Impl` are
+independent of each other. `Spec` may import both. An area's `Impl` may import another area's
+`Impl` (quadrature uses root finding for Gauss nodes; several use `LinearAlgebra/Impl`), never
+its base file. Nothing imports `Examples`.
 
 **The base file delegates everything.** Each entry point is an `abbrev` of its `Impl` function
 (`abbrev brent := Impl.Roots.brent`), so a `Spec` statement about `Impl.Roots.brent` proves the
@@ -60,7 +65,7 @@ library; keep them as they are unless they become wrong.
 **Theory is Mathlib only.** Statements on `ℝ`, `Fin n → ℝ`, `EuclideanSpace`, `Polynomial ℝ`,
 `Matrix`; recurrences as `noncomputable def`s (`bisectStep`, `newtonStep`, `brentStep`,
 `gaussLegendreNodes`, `splineMoments`, …); theorems about them. No NumLean, no `Impl`, no
-`sorry` outside theorems tagged `Proof: hard` (see below).
+`sorry` outside theorems tagged `Proof: hard` (see below). Every `Theory/` directory is Mathlib only.
 
 **Impl is NumLean.** Generic in `{R : Type} {Rs : ℕ → Type} [RealModelOps R Rs]`, runs at
 `Float`, follows design §8 (no allocation in inner loops, flat storage in hot loops, no generic
@@ -81,7 +86,7 @@ file keeps the tag of the theorem it delegates to.
 ## What every phase delivers
 
 1. **Impl** of the area's algorithms with the signatures the base file already fixes, no `sorry`,
-   plus whatever shared implementation it needs under `Impl/LinearAlgebra/`.
+   plus whatever shared implementation it needs under `LinearAlgebra/Impl/`.
 2. **Theory** definitions and theorems for every base theorem of the area, with proofs, except
    theorems tagged `Proof: hard`, which stay `sorry` and are listed in the phase's Findings.
 3. **Spec** abstraction lemmas and the proofs the base file delegates to, no `sorry` except by
@@ -101,8 +106,8 @@ file keeps the tag of the theorem it delegates to.
 Exit criterion of every phase: `lake build SciLeanReborn SciLeanRebornTests scileantests
 SciLeanReborn.Examples` succeeds; `lake exe scileantests` passes; stop immediately if a build
 starts compiling Mathlib; no warnings except `sorry` warnings on `Proof: hard` theorems and their
-one-line delegations; the base files of the phase's area contain no `sorry`; `Theory/` imports
-no NumLean; every public declaration has a docstring; a theorem-dependency audit (`#print axioms`)
+one-line delegations; the base files of the phase's area contain no `sorry`; no `Theory/`
+module imports NumLean; every public declaration has a docstring; a theorem-dependency audit (`#print axioms`)
 of the base theorems shows only standard axioms plus `sorryAx` from the listed hard theorems.
 The gate also judges whether the Impl matches the base docstrings (the docstring is the contract:
 stopping tests, status values, evaluation counts, defaults) and whether Theory states what the
@@ -116,14 +121,14 @@ Set up the directories and the delegation pattern without changing the public AP
    their helper defs such as `Result.converged`, and the area's small inductives:
    `Quad.Interval`, `Interp.Method`, `Interp.BoundaryCondition`, `Optim.LineSearch`,
    `Optim.Method`) and `<Area>.lean` (entry points and theorems, as they are).
-2. Create `Impl/<Area>/` with one module per entry point family, each function with its final
+2. Create `<Area>/Impl/` with one module per entry point family, each function with its final
    signature and body `sorry`; turn every base entry point into an `abbrev` of it. Create
-   `Impl/LinearAlgebra/LU.lean` and `Tridiagonal.lean` with signatures (design §5.1, GAP(N9)).
-3. Create `Theory/<Area>/` with the recurrences and specifications the base theorems mention
+   `LinearAlgebra/Impl/LU.lean` and `Tridiagonal.lean` with signatures (design §5.1, GAP(N9)).
+3. Create `<Area>/Theory/` with the recurrences and specifications the base theorems mention
    (`newtonStep`, `gdStep`, `StrictUnimodalOn`, `Quad.Rule.apply`'s formula, `Interp.meshSize`,
    `Interp.span`, `Interp.sample`, …) moved out of the base files where they are Mathlib-only,
    re-exported from the base file so that the base statements read as before.
-4. Create `Spec/<Area>/` with the base theorems restated about the `Impl` functions, `sorry`;
+4. Create `<Area>/Spec/` with the base theorems restated about the `Impl` functions, `sorry`;
    turn every base theorem's proof into a one-line delegation.
 5. `Examples.lean` is no longer imported by the root; it is a build target. `SciLeanRebornTests`
    imports it explicitly. `SciLeanRebornTests/<Area>.lean` scaffolds exist (empty).
@@ -141,7 +146,7 @@ Design §5.2 for the algorithms. Base file: `bisection`, `brent`, `findZero`, `s
 
 1. Impl: bisection; Brent–Dekker (inverse quadratic / secant / bisection with Brent's
    safeguards, as in `Roots.jl`); secant; Newton with the `fdf` oracle; damped Newton for systems
-   with dense LU (`Impl/LinearAlgebra/LU.lean`: partial pivoting, `factor`, `solve`, singular
+   with dense LU (`LinearAlgebra/Impl/LU.lean`: partial pivoting, `factor`, `solve`, singular
    pivot reported, flat storage) and backtracking on `‖F‖`. Status, evaluation counts and
    stopping tests exactly as the base docstrings say.
 2. Theory: `bisectStep` and its bracket/width invariants; IVT root in a bracket; Brent step as
@@ -162,7 +167,7 @@ Design §5.4. Base file: `Rule` constructors and `apply`/`composite`, `integrate
 
 1. Impl: `Rule.apply`, `Rule.composite` (one batch of nodes per subinterval, weighted sum with
    `ValueSpace`); `gaussLegendre n` by Newton iteration on the Legendre recurrence (reuses
-   `Impl/RootFinding`), `gaussKronrod n` (tabulated for `n = 7`, Laurie's algorithm otherwise or
+   `RootFinding/Impl`), `gaussKronrod n` (tabulated for `n = 7`, Laurie's algorithm otherwise or
    `n = 7` only with a documented restriction: decide in the planner, record in Findings),
    `clenshawCurtis n` by the DCT formula, `trapezoid`, `simpson`; adaptive Gauss–Kronrod with
    an array-backed max-heap of subintervals (GAP(N13) if NumLean lacks a sort/heap); `integrateOn`
@@ -190,7 +195,7 @@ Design §5.3. Base file: `interp1D`, `Interp1D.uniform`, `eval`, `deriv`, `integ
 
 1. Impl: interval search (binary search on the nodes); `nearest`, `linear`; cubic spline by the
    moment (tridiagonal) system with the four boundary conditions
-   (`Impl/LinearAlgebra/Tridiagonal.lean`, Thomas algorithm); barycentric Lagrange (weights
+   (`LinearAlgebra/Impl/Tridiagonal.lean`, Thomas algorithm); barycentric Lagrange (weights
    `O(n²)`, evaluation `O(n)`); `deriv` and `integral` of each piecewise polynomial;
    `chebyshevNodes`; `Interp2D.eval` by the column-then-row rule. The base `Interp1D` stores
    data only, so `eval` recomputes the spline system on every call: implement it that way (the
@@ -253,7 +258,7 @@ this plan.
    Lipschitz `f` (`Proof: planned (discrete Grönwall)`), converged ⇒ every accepted step met the
    error estimate test, dense output interpolates the accepted states.
 3. `Examples.lean`: the Lotka–Volterra example at Float; an ODE test scaffold.
-4. Everything `sorry`; no `Impl/ODE`, `Theory/ODE`, `Spec/ODE` yet.
+4. Everything `sorry`; no `ODE/Impl`, `ODE/Theory`, `ODE/Spec` yet.
 
 Exit criterion: the general one with `sorry` allowed in the new files; the gate judges the
 skeleton against the four existing base files for style and size (≤ 300 lines for `ODE.lean`
