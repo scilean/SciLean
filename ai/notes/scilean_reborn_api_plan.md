@@ -1,241 +1,277 @@
-# SciLeanReborn API: layout, signatures, specifications, theorem statements
+# SciLeanReborn: fill in the thin API (Theory / Impl / Spec)
 
-Workflow-allowed-paths: SciLeanReborn/, SciLeanReborn.lean, SciLeanRebornTests/, SciLeanRebornTests.lean, ai/notes/
+Workflow-allowed-paths: SciLeanReborn/, SciLeanReborn.lean, SciLeanRebornTests/, SciLeanRebornTests.lean, README.md, ai/notes/
 Workflow-allowed-escapes: sorry
 
 ## Status
 
-Written 2026-10-03, no phase started. This plan sets the library's API before anything is
-implemented: the directory layout, the types, the implementation signatures, the specifications
-and the statements of the main theorems. Tomáš reviews each phase on its PR before the next phase
-starts. The implementations and proofs come afterwards, in a separate plan that fills in this
-skeleton (`ai/notes/scilean_reborn_plan.md` will be rewritten for that).
+Rewritten 2026-10-06. The first version of this plan (seven phases of "layout, signatures,
+specs, theorem statements") ran to completion and produced PR #1: 166 files, 30 000 lines,
+unreviewable. It was closed unmerged; its branch `plan/scilean-reborn-api-plan` is a quarry for
+signatures and theorem statements, nothing more. The public API was then written by hand as a
+thin skeleton, PR #2 (`api/thin-proposal`, ~1 000 lines, every body and proof `sorry`): four
+base files, one per area, each with one `Config`, one `Status`, one `Result`, entry points with
+natural arguments, and theorems at `R := ℝ`.
 
-Sources:
-- **`ai/notes/design.md`**, the architecture. Read it first. Its §11 recommendations count as
-  decided unless a phase finds a problem with one; record that under the phase's *Questions for
-  review*.
-- **`ai/notes/scilean_reborn_plan.md`**, the full implementation plan. Its phase items list
-  the declarations of each area, and the phases below point to them. Its rules about proofs
-  (no `sorry`, named `Prop`s) and about tests and benchmarks do **not** apply to this plan.
-- **Branch `archive/scilean-reborn-v1`**, an earlier run of the implementation plan: Core is
-  implemented and passed its gate; dense LU is in progress. Read it for signatures that already
-  work (`git show archive/scilean-reborn-v1:<path>`), and reuse them where they fit. Do not copy
-  implementations or proofs into this plan: here they are `sorry`.
+**Start only after PR #2 is approved and merged into `master`.** Review comments on PR #2 may
+change names and signatures; this plan refers to the base files as merged. This plan does not
+change the public API: it fills it in. Any change to a base file's types or signatures is a
+decision for Tomáš (stop the run with a `decision`).
+
+The layout follows the FMM architecture plan (`FastMultipoleMethod/ai/notes/fmm_architecture_plan.md`):
+a human-readable public surface that delegates everything, **implementation-independent theory**
+under `Theory/` (Mathlib only), the **executable implementation** under `Impl/` (NumLean), and
+**conformance proofs** under `Spec/` (the implementation satisfies the theory, at `ℝ`).
+
+`ai/notes/design.md` is still the reference for the algorithms themselves (§5 per-area choices,
+§6 how areas use each other, §8 performance rules, §12 NumLean gaps). Its §2.1 layout, §4 core
+abstractions (`Algorithm`, `Iteration`, `Retcode`, `Stats`, `Tol`, oracles, traces) and §4.5
+problem/algorithm/options pattern are **superseded** by the base files: there is no shared solver
+vocabulary, and an area's `Config`/`Status`/`Result` are the only option and result types.
+
+## Layout
+
+```
+SciLeanReborn.lean                     root; imports Basic and the four area files (not Examples)
+SciLeanReborn/Basic.lean               scalar conventions: ℝ as a NumLean scalar, literals, ValueSpace
+SciLeanReborn/<Area>/Basic.lean        the area's Config, Status, Result (imported by Impl and Spec)
+SciLeanReborn/<Area>.lean              the area's entry points and theorems: the public API
+SciLeanReborn/Theory/<Area>/*.lean     mathematics on Mathlib types; imports neither NumLean nor Impl
+SciLeanReborn/Impl/<Area>/*.lean       NumLean implementation, generic in [RealModelOps R Rs]
+SciLeanReborn/Impl/LinearAlgebra/      dense LU, tridiagonal solve (shared by Impl of several areas)
+SciLeanReborn/Spec/<Area>/*.lean       Impl ↔ Theory at ℝ; proves the statements the base file exports
+SciLeanReborn/Examples.lean            usage at Float; built explicitly, not imported by the root
+SciLeanRebornTests/<Area>.lean         runtime tests against SciPy reference values
+```
+
+Areas: `RootFinding` (namespace `Roots`), `Quadrature` (`Quad`), `Interpolation` (`Interp`),
+`Optimization` (`Optim`). Dependency order: `Basic` → `<Area>/Basic` → `Impl`, `Theory` →
+`Spec` → `<Area>.lean` → root. `Theory` and `Impl` are independent of each other. `Spec` may
+import both. Nothing imports `Examples`.
+
+**The base file delegates everything.** Each entry point is an `abbrev` of its `Impl` function
+(`abbrev brent := Impl.Roots.brent`), so a `Spec` statement about `Impl.Roots.brent` proves the
+base theorem by `exact`. Each base theorem's proof is one application of a `Spec` theorem (for a
+statement about a base function) or of a `Theory` theorem (for pure mathematics such as
+`newtonStep_quadratic`, `gdStep_rate`, `integral_univ_eq_transformed`). The base file contains no
+other definitions and no proof longer than one line. Its docstrings are the documentation of the
+library; keep them as they are unless they become wrong.
+
+**Theory is Mathlib only.** Statements on `ℝ`, `Fin n → ℝ`, `EuclideanSpace`, `Polynomial ℝ`,
+`Matrix`; recurrences as `noncomputable def`s (`bisectStep`, `newtonStep`, `brentStep`,
+`gaussLegendreNodes`, `splineMoments`, …); theorems about them. No NumLean, no `Impl`, no
+`sorry` outside theorems tagged `Proof: hard` (see below).
+
+**Impl is NumLean.** Generic in `{R : Type} {Rs : ℕ → Type} [RealModelOps R Rs]`, runs at
+`Float`, follows design §8 (no allocation in inner loops, flat storage in hot loops, no generic
+`≤` on scalars in hot loops: use the direct comparison ops; see the `GAP(N<k>)` notes). Impl
+never states theorems. A missing NumLean API is a gap: a local workaround marked `GAP(N<k>)`,
+recorded in `design.md` §12; NumLean itself is never changed from here.
+
+**Spec connects them at ℝ.** The pattern per algorithm: (1) an abstraction lemma that the Impl
+iterate at `ℝ` equals the Theory recurrence (`Impl.Roots.bisection ... = ...bisectStep^[k] ...`,
+proved by unfolding the loop and NumLean's lawful tensor lemmas); (2) the base theorem, derived
+from (1) and the Theory theorem. Spec may use `sorry` only in the same place Theory may.
+
+**Proof tags.** Every theorem's docstring ends with `Proof: routine.`, `Proof: planned (<route in
+one sentence>).` or `Proof: hard (<why it is still worth stating>).` A `Proof: hard` theorem in
+`Theory/` may stay `sorry`; everything else is proved in the phase that introduces it. The base
+file keeps the tag of the theorem it delegates to.
 
 ## What every phase delivers
 
-1. **Layout.** The modules of the phase's area, as in design §2.1: implementation files,
-   `Spec/` files (Mathlib only, never NumLean) and `Transfer/` files (both). Every module starts
-   with a docstring saying what it holds and how it relates to the others. Every module is
-   imported by `SciLeanReborn.lean`.
-2. **Types in full.** Structures, classes, inductives and instances that make up the API:
-   problems, options with defaults, solutions, algorithm states, `Retcode`, oracles, and so on.
-   Written out completely, because they are the API. An instance whose fields are algorithms may
-   be `sorry` in those fields.
-3. **Implementations as signatures.** Every L3 function with its final signature and binders
-   (`{R : Type} {Rs : ℕ → Type} [RealModelOps R Rs]`, or the weakest class that suffices; no
-   universe polymorphism) and a docstring saying what it computes, its return codes and its
-   cost. The body is `sorry`. One-liners whose body is obvious (accessors, `Add` on `Stats`) may
-   be written out.
-4. **Specifications in full.** L1 targets (Mathlib objects: `IsODESolution`, `IsMinOn`,
-   integrals) and L2 algorithm specs (`bisectStepSpec`, `rkStepSpec`, `luSpec`, …) are written
-   out: they are what the theorems mean, and a `sorry` spec would make its statement impossible
-   to review. A long L2 spec, such as a whole Brent step, may be `sorry` only with a docstring
-   that defines it precisely. List every such spec under the phase's *Questions for review*.
-5. **Theorem statements.** The theorems listed for the phase, as ordinary `theorem`s with proof
-   `sorry`: transfer (`<impl>_eq_<spec>` at `ℝ`), driver and invariant theorems, and the
-   mathematics (L2 → L1). Hard analysis that the implementation plan made a named `Prop`
-   (Kantorovich, spline `O(h⁴)`, the Gauss error, and so on) is an ordinary theorem here too.
-   Every theorem's docstring ends with one tag:
-   - `Proof: routine.` Unfolding, simp, algebra.
-   - `Proof: planned.` A real proof with a known route; say the route in one sentence, e.g.
-     "discrete Gronwall" or "IVT".
-   - `Proof: hard.` It may stay `sorry` for a long time; say why it is still worth stating.
-6. **Names and conventions** follow design §2.1: implementation `foo`, L2 spec `fooSpec`,
-   transfer `foo_eq_fooSpec`, descriptive math names, a docstring on every public declaration,
-   and library files with `module` / `public import` / `@[expose] public section`.
-7. **No tests, no benchmarks, no performance work.** `SciLeanRebornTests` only changes as far as
-   the build needs it. Compile-time `example`s that show how the API is used are welcome in
-   `SciLeanRebornTests/<Area>.lean`, with `sorry` allowed.
-8. **One API per area; no structure without a job.** Each area has one entry point that does
-   not depend on the algorithm: the algorithm is a value passed to it, so switching algorithms
-   changes that argument and nothing else, except an input the new method really requires (for
-   example a derivative). The entry point is built on Core's `Algorithm` class, so it needs no
-   class of its own. The algorithm is always passed explicitly: a default `(alg : A := Brent.mk)`
-   does not typecheck for a generic `A`. Further rules:
-   - The inputs are plain data: the instance's problem type is the function and its starting
-     data as a pair. A problem structure only when several pieces of data travel together, as
-     for an ODE (`f`, `t0`, `t1`, `x0`). Never one that only wraps a function and a starting
-     point, and never fields that some algorithms ignore.
-   - One options structure and one solution type per area, shared by all its algorithms.
-     Parameters of one method live in that method's structure, not in the shared options.
-   - Callbacks: the `…M` entry point is the only implementation; the plain one is the same
-     function at `Id`.
-   - Reuse Core's types (oracles such as `DiffFn`, `JacFn`, and `Tol`) and don't wrap them again.
+1. **Impl** of the area's algorithms with the signatures the base file already fixes, no `sorry`,
+   plus whatever shared implementation it needs under `Impl/LinearAlgebra/`.
+2. **Theory** definitions and theorems for every base theorem of the area, with proofs, except
+   theorems tagged `Proof: hard`, which stay `sorry` and are listed in the phase's Findings.
+3. **Spec** abstraction lemmas and the proofs the base file delegates to, no `sorry` except by
+   delegation to a `Proof: hard` theorem.
+4. **Base file**: every `sorry` replaced by a one-line delegation. Signatures, binders, types,
+   defaults and docstrings unchanged; a needed change is a decision.
+5. **Tests** in `SciLeanRebornTests/<Area>.lean`: each entry point on at least the examples of
+   `Examples.lean`, compared with SciPy reference values from
+   `SciLeanRebornTests/reference/plan_values.py` (extend the script; record the values and the
+   SciPy version in the test file). Tolerances are documented per test. `lake exe scileantests`
+   must pass.
+6. **Findings** under the phase's heading (the plan updater writes them): the `Proof: hard`
+   theorems left `sorry` and why; every `GAP(N<k>)` used or added; measured Float accuracy
+   (never a theorem); any place where the base API turned out awkward (a question for Tomáš,
+   not a change).
 
-   The names the phases below list are candidates; this rule decides. Every structure or class a
-   phase adds goes under *Questions for review* with one line on its job.
-9. **Questions for review.** Each phase ends by adding a short list under its heading in this
-   note (the plan updater does this). The list covers every deviation from design.md, every spec
-   left `sorry`, every open choice the phase had to make, and every place where an earlier
-   phase's API turned out awkward. This list is what Tomáš reads first.
+Exit criterion of every phase: `lake build SciLeanReborn SciLeanRebornTests scileantests
+SciLeanReborn.Examples` succeeds; `lake exe scileantests` passes; stop immediately if a build
+starts compiling Mathlib; no warnings except `sorry` warnings on `Proof: hard` theorems and their
+one-line delegations; the base files of the phase's area contain no `sorry`; `Theory/` imports
+no NumLean; every public declaration has a docstring; a theorem-dependency audit (`#print axioms`)
+of the base theorems shows only standard axioms plus `sorryAx` from the listed hard theorems.
+The gate also judges whether the Impl matches the base docstrings (the docstring is the contract:
+stopping tests, status values, evaluation counts, defaults) and whether Theory states what the
+base theorem needs at the right generality.
 
-Exit criterion of every phase: `lake build` succeeds. `sorry` appears only in implementation
-bodies, proofs, and specs listed under *Questions for review*. No other warnings. Every listed
-declaration exists with its docstring and proof tag. The gate also judges whether the statements
-say what the area needs, at the right generality, and whether the areas fit together (design §6).
+## Phase 0: Layout
 
-## Phase 1: Core and dense linear algebra
+Set up the directories and the delegation pattern without changing the public API.
 
-The shared vocabulary and the linear solves the other areas use. Covers implementation-plan
-Phases 1–2 (design §3, §4, §5.1).
+1. Split each `SciLeanReborn/<Area>.lean` into `<Area>/Basic.lean` (Config, Status, Result,
+   their helper defs such as `Result.converged`, and the area's small inductives:
+   `Quad.Interval`, `Interp.Method`, `Interp.BoundaryCondition`, `Optim.LineSearch`,
+   `Optim.Method`) and `<Area>.lean` (entry points and theorems, as they are).
+2. Create `Impl/<Area>/` with one module per entry point family, each function with its final
+   signature and body `sorry`; turn every base entry point into an `abbrev` of it. Create
+   `Impl/LinearAlgebra/LU.lean` and `Tridiagonal.lean` with signatures (design §5.1, GAP(N9)).
+3. Create `Theory/<Area>/` with the recurrences and specifications the base theorems mention
+   (`newtonStep`, `gdStep`, `StrictUnimodalOn`, `Quad.Rule.apply`'s formula, `Interp.meshSize`,
+   `Interp.span`, `Interp.sample`, …) moved out of the base files where they are Mathlib-only,
+   re-exported from the base file so that the base statements read as before.
+4. Create `Spec/<Area>/` with the base theorems restated about the `Impl` functions, `sorry`;
+   turn every base theorem's proof into a one-line delegation.
+5. `Examples.lean` is no longer imported by the root; it is a build target. `SciLeanRebornTests`
+   imports it explicitly. `SciLeanRebornTests/<Area>.lean` scaffolds exist (empty).
+6. `README.md`: the layout above and the delegation rule, in ten lines.
 
-1. Core types and functions: `Core/Scalar` (`rle`, `rlt`, `rabs`, `rmax`, `rmin`, `rsign`,
-   `rclamp`, the `Literals` namespace), `Core/Tol`, `Core/Retcode` (`Retcode`, `Stats`),
-   `Core/Iteration` (`Iteration`, `Control`, `RunResult`, `run`, `runM`), `Core/Trace`,
-   `Core/Algorithm` (`SolveOptions`, class `Algorithm`, `solve`, `solveM`), `Core/Oracle`
-   (`DiffFn`, `VecFn`, `JacFn`, `Objective`, `DiffObjective`, `HessObjective`, the
-   finite-difference constructors), `Core/Value` (`ValueOps`).
-2. `Core/Real`: the `RealModelOps ℝ` and `LawfulRealModel ℝ` instances, written out (GAP(N1)),
-   with the diamond `example`s stated.
-3. `Core/VecOps`: signatures of `axpy`, `axpby`, `scal`, `lincomb`, `maxAbs`, `sumSq`,
-   `wrmsNorm`, `Tensor.mapR`, `Tensor.zipWithR`.
-4. Specs: `Core/Spec/Tol` (`Tol.Accepts`, `wrmsNormSpec`), `Core/Spec/Oracle` (the `Lawful`
-   predicates), `Core/Spec/Value` (`LawfulValueOps`), `LinearAlgebra/Spec/Dense`
-   (`solveLowerSpec`, `solveUpperSpec`, `luSpec`, `tridiagSpec`).
-5. Linear algebra signatures: `solveLower`, `solveUpper`, `LU R n`, `LU.factor`, `LU.solve`,
-   `LU.solveInPlace`, `Tridiag.solve`.
-6. Statements: `run_state`, `run_iters_le`, `run_stop`, `run_eq_runM`, `run_invariant`,
-   `runM_spec`, `solve_eq_solveM`, `solveM_spec`, `Tol.accepts_iff`; the `@[scilean_transfer]`
-   lemmas of implementation-plan Phase 2 item 4; `solveLower_eq_spec`, `solveUpper_eq_spec`,
-   `LU.factor_spec`, `LU.solve_spec`, `LU.factor_ok_of_det_ne_zero`, `Tridiag.solve_spec`,
-   `Tridiag.pivots_ne_zero_of_diagDominant`.
-7. Remove the skeleton placeholder `SciLeanReborn/Basic.lean` and its uses in the tests.
+Exit criterion: the general one, where `sorry` is still allowed everywhere in Impl, Theory and
+Spec (this is the only phase where it is); the base files contain only abbrevs, one-line proofs
+and re-exports; `git diff` of the base files against the merged PR #2 shows no changed
+signature, type, default or docstring.
 
-## Phase 2: Root finding
+## Phase 1: Root finding
 
-Scalar roots and nonlinear systems behind one API. Covers implementation-plan Phases 3–4
-(design §5.2), but replaces the problem structures and per-kind entry points of design §5.2 with
-the API below (rule 8).
+Design §5.2 for the algorithms. Base file: `bisection`, `brent`, `findZero`, `secant`,
+`newton`, `newtonSystem`.
 
-1. **The API.** Shared by scalar equations and systems:
-   - `ZeroOptions R` extends `SolveOptions`, with `xtol`, `ftol : Tol R` and `eps : R`. For
-     systems the tolerances apply to `wrmsNorm`; the docstring says so.
-   - `ZeroSolution X` has `x : X`, `fx : X`, `retcode : Retcode` and `stats : Stats`, for
-     `X = R` and `X = Tensor R I`.
-   - `Roots.findZeroM (alg : A) (f : F) (x0 : X0) (opts : ZeroOptions R) (cb)` and
-     `Roots.findZero` (the same function at `Id`), defined through `solve`/`solveM` with problem
-     type `F × X0`. The instance fixes `F` and `X0`:
+1. Impl: bisection; Brent–Dekker (inverse quadratic / secant / bisection with Brent's
+   safeguards, as in `Roots.jl`); secant; Newton with the `fdf` oracle; damped Newton for systems
+   with dense LU (`Impl/LinearAlgebra/LU.lean`: partial pivoting, `factor`, `solve`, singular
+   pivot reported, flat storage) and backtracking on `‖F‖`. Status, evaluation counts and
+   stopping tests exactly as the base docstrings say.
+2. Theory: `bisectStep` and its bracket/width invariants; IVT root in a bracket; Brent step as
+   a recurrence with its nested-bracket invariant; `newtonStep`, `newtonStep_quadratic` (Taylor
+   with Lagrange remainder); the Newton system step `x - (DF x)⁻¹ F x` on `Matrix`.
+3. Spec: `bisection_error_le`, `bisection_converged`, `brent_converged`, `brent_noBracket_iff`,
+   `newton_fx`, `newton_eq_iterate`, `newton_converged`, `newtonSystem_step` (through
+   `Tensor.matrixEquiv` and the LU correctness lemma `A *ᵥ solve A b = b`).
+4. Tests: `√2` by every scalar method, a function with a root at an endpoint, a bracket without
+   sign change (`noBracket`), Newton from a bad start (`maxIter`), the circle–line system; SciPy
+   `brentq`, `newton`, `fsolve` references.
 
-   | Algorithm | `F` | `X0` |
-   |---|---|---|
-   | `Bisection`, `Brent` | `R → R` | bracket `R × R` |
-   | `Secant` | `R → R` | two starting points `R × R` |
-   | `Newton` | `DiffFn R` | `R` |
-   | `SafeNewton` | `DiffFn R` | bracket `R × R` |
-   | `Newton` (systems) | `JacFn R I I` | `Tensor R I` |
+Exit criterion: the general one. Expected `Proof: hard`: none.
 
-   Switching between `Bisection` and `Brent` changes only `alg`. `Newton` is one structure,
-   holding the damping parameters (`maxDamping`, the Armijo factor), with a scalar instance and a
-   system instance.
-2. **Algorithms.** The algorithm structures and their state structures written out in full, the
-   `Algorithm` instances, and each step function (body `sorry`).
-3. **`SimplifiedNewton`** is a component of implicit ODE steps, not a user-facing method:
-   `SimplifiedNewton.solve (lu : LU R nI) (r : Tensor R I → Tensor R I) (x0 : Tensor R I)
-   (opts : ZeroOptions R) : ZeroSolution (Tensor R I)`, with `maxIters` and `kappa` in its
-   structure. Under *Questions for review*, say whether Phase 5 should instead make implicit
-   methods generic over their nonlinear solver (`BackwardEuler NL`, design §4.5), which would
-   need an instance here.
-4. **Specs.** `IsRoot`, `SignChange`, `bisectStepSpec`, `BrentInvariant`, `brentStepSpec`,
-   `newtonStepSpec`, `newtonSystemStepSpec`, the simplified-Newton map.
-5. **Statements.** `bisect_signChange`, `bisect_width`, `exists_root_mem_bracket`,
-   `bisect_error_le`; Brent invariant preservation and the `success` bracket width;
-   `newton_quadratic` and its convergence corollary; the simplified-Newton contraction theorem;
-   Newton–Kantorovich; the transfer theorems of implementation-plan Phase 3 item 6 and Phase 4
-   item 5; and the unified API's driver theorem: `findZero` returns the finished state of
-   `step^[k] (init …)` (from `solveM_spec`).
-6. **Usage examples** in `SciLeanRebornTests/RootFinding.lean` (compile-time only): the same
-   bracket problem solved with `Bisection` and with `Brent`; Newton on a scalar `DiffFn` and on a
-   2×2 system; a traced run through `findZeroM` with `Callback.record`.
+## Phase 2: Quadrature
 
-## Phase 3: Interpolation, domains and grids
+Design §5.4. Base file: `Rule` constructors and `apply`/`composite`, `integrate`, `integrateOn`.
 
-Covers implementation-plan Phases 5–6 (design §5.3). `Interp1D` is shared with ODE dense output
-and quadrature, so its shape matters most here.
+1. Impl: `Rule.apply`, `Rule.composite` (one batch of nodes per subinterval, weighted sum with
+   `ValueSpace`); `gaussLegendre n` by Newton iteration on the Legendre recurrence (reuses
+   `Impl/RootFinding`), `gaussKronrod n` (tabulated for `n = 7`, Laurie's algorithm otherwise or
+   `n = 7` only with a documented restriction: decide in the planner, record in Findings),
+   `clenshawCurtis n` by the DCT formula, `trapezoid`, `simpson`; adaptive Gauss–Kronrod with
+   an array-backed max-heap of subintervals (GAP(N13) if NumLean lacks a sort/heap); `integrateOn`
+   by the documented changes of variables.
+2. Theory: the rule formulas; Gauss–Legendre nodes as roots of `Pₙ` with positive weights summing
+   to `2`; exactness on degree `≤ 2n − 1`; the composite Gauss and trapezoid error bounds; the
+   adaptive partition invariant; the whole-line change of variables
+   (`integral_univ_eq_transformed`).
+3. Spec: `Rule.apply_eq`, `Rule.composite_eq`, `gaussLegendre_nodes_weights`,
+   `gaussLegendre_exact`, `gaussLegendre_composite_error_le`,
+   `trapezoid_composite_error_le`, `integrate_converged`, `integrate_value_eq`,
+   `integrateOn_univ`.
+4. Tests: `∫₋₁¹ e^{−x²}`, `∫ℝ e^{−x²} = √π`, polynomial exactness at Float (to `1e-14`), a
+   vector-valued integrand, an integrand with an integrable endpoint singularity (`x^{-1/2}`,
+   measured accuracy only); SciPy `quad`, `fixed_quad` references.
 
-1. `Interp1D` and `LawfulInterp1D`, `Extrapolation`, interval search, `PiecewiseLinear`,
-   `CubicHermite` (and `cubicHermiteMin`), `CubicSpline` with boundary conditions,
-   `Barycentric` (and `chebyshevNodes2`), `IntervalMap` with its constructors, `GridLinear2`,
-   `GridLinear3`.
-2. Specs: the interpolants as functions `ℝ → E`, `cubicSplineSpec`, Lagrange through Mathlib,
-   `IntervalMap.Lawful`, bilinear as a composition of 1D specs.
-3. Statements: interpolation conditions (all four), Hermite derivative conditions,
-   `piecewiseLinear_error_le`, `integral` = the integral (each), the cubic spline `O(h⁴)` error,
-   the search postcondition, change of variables (finite and improper, for `halfInfinite` and
-   `infinite`), reproduction of affine functions on grids, and the transfer theorems
-   (`eval` = spec, spline moments solve the spline system, barycentric = Lagrange off the
-   nodes).
+Exit criterion: the general one. Expected `Proof: hard`: `gaussLegendre_composite_error_le`
+(Peano kernel with the explicit constant), `gaussLegendre_nodes_weights` if Mathlib's Legendre
+polynomial API is insufficient; say which in Findings.
 
-## Phase 4: Quadrature
+## Phase 3: Interpolation
 
-Covers implementation-plan Phases 7–8 (design §5.4).
+Design §5.3. Base file: `interp1D`, `Interp1D.uniform`, `eval`, `deriv`, `integral`,
+`chebyshevNodes`, `Interp2D.eval`.
 
-1. `Rule`, `KronrodRule`, `Rule.apply`, `Rule.applyBatch`, `KronrodRule.applyWithError`; the
-   fixed rules (`midpoint`, `trapezoid`, `simpson`, `gauss2`, `gauss3`), `gaussLegendre`,
-   `gaussKronrod7`; `IntegralProblem`, `Domain` (`Icc`, `Ici`, `Iic`, `univ`), `QuadOptions`,
-   `QuadSolution`, `Quad.integrate`, `Quad.integrateInterp`, `Quad.integrateFn`; algorithms
-   `FixedRule`, `QuadGK`.
-2. Specs: `Rule.applySpec`, `Rule.ExactFor`, interpolatory weights, `Partition`, `adaptiveSpec`.
-3. Statements: interpolatory exactness, the Gauss theorem, `ExactFor` of each fixed rule,
-   composite trapezoid error, Legendre orthogonality, the Gauss error bound, a perturbation bound
-   for computed rules (design Q12), `integral_eq_sum_of_partition`,
-   `integral_sub_le_of_reliable`, the transport of infinite domains, the `QuadGK` state
-   invariant, and the transfer theorems.
+1. Impl: interval search (binary search on the nodes); `nearest`, `linear`; cubic spline by the
+   moment (tridiagonal) system with the four boundary conditions
+   (`Impl/LinearAlgebra/Tridiagonal.lean`, Thomas algorithm); barycentric Lagrange (weights
+   `O(n²)`, evaluation `O(n)`); `deriv` and `integral` of each piecewise polynomial;
+   `chebyshevNodes`; `Interp2D.eval` by the column-then-row rule. The base `Interp1D` stores
+   data only, so `eval` recomputes the spline system on every call: implement it that way (the
+   contract) and record the cost in Findings as a question for Tomáš (a fit/eval split is the
+   expected answer; it is an API change, so not in this plan).
+2. Theory: piecewise linear interpolation and its `h²/8` error; the spline moment system and
+   `C²`-ness; the clamped spline `5/384 h⁴` bound (Hall–Meyer); the barycentric formula equals
+   `Lagrange.interpolate`; Chebyshev nodes and the nodal polynomial bound `2 ((b−a)/4)ⁿ`; the
+   tensor-product rule.
+3. Spec: `eval_node`, `eval_linear`, `linear_error_le`, `cubicSpline_smooth`,
+   `cubicSpline_clamped_error_le`, `eval_lagrange`, `chebyshevNodes_eq`,
+   `lagrange_chebyshev_error_le`, `Interp2D.eval_eq`.
+4. Tests: node reproduction for every method, `sin` on 5/9/17 uniform nodes with the observed
+   convergence rates (measured), Runge's function at Chebyshev versus uniform nodes, spline
+   derivative and integral against closed forms, the 2D example; SciPy `interp1d`,
+   `CubicSpline`, `BarycentricInterpolator`, `RegularGridInterpolator` references.
 
-## Phase 5: ODEs
+Exit criterion: the general one. Expected `Proof: hard`: `cubicSpline_clamped_error_le`,
+possibly `lagrange_chebyshev_error_le`; say which in Findings.
 
-Explicit, adaptive and implicit solvers, dense output and events. Covers implementation-plan
-Phases 9–11 (design §5.5).
+## Phase 4: Optimization
 
-1. `ODEProblem`, `JacODEProblem`, `ODEOptions`, `ODESolution` (and `ODESolution.final`),
-   `ODE.solve`, `ODE.solveM`; `Tableau` over `ℚ`, `TableauR`, `Tableau.toR`, the six tableaux;
-   `rkStep`; algorithms `Euler`, `Heun`, `RK4`, `ExplicitRK`, `BS3`, `DP5`, `BackwardEuler`,
-   `Trapezoid`, `ImplicitMidpoint`, `SDIRK2`; step control; dense output and the
-   `Interp1D (ODESolution R I) R (Tensor R I)` instance; `ContinuousEvent`.
-2. Specs: `IsODESolution`, `rkStageSpec`, `rkStepSpec`, `Tableau.HasOrder`, the implicit stage
-   specs (`backwardEulerStepSpec`, …), the stability functions.
-3. Statements: `HasOrder` for each tableau, `globalError_le`, the Euler and Heun local errors,
-   the general RK local error, Lipschitz `rkStepSpec`, `rkStep_eq_rkStepSpec`,
-   `ODE.solve_accepted_steps`, dense output interpolation, event times as roots,
-   `implicit_step_near_spec`, the stability results (A- and L-stability), and the transfer of
-   implicit steps.
+Design §5.6. Base file: `minimize` (`gradientDescent`, `bfgs`, `lbfgs` × `fixed`,
+`backtracking`, `strongWolfe`), `minimizeNewton`, `nelderMead`, `minimize1D`, `goldenSection`.
 
-## Phase 6: Optimization
+1. Impl: the three line searches (backtracking with the Armijo test; strong Wolfe with bracketing
+   and zoom, Nocedal–Wright 3.5/3.6); gradient descent; BFGS with a dense inverse Hessian; L-BFGS
+   two-loop recursion with ring buffers `R^[m, n]` (no allocation per iteration); Newton with LU
+   and the descent-direction fallback; Nelder–Mead (standard reflection/expansion/contraction/
+   shrink coefficients, initial simplex as documented); Brent's `fminbnd` and golden section.
+   Stopping tests and `Status` exactly as the base docstrings say.
+2. Theory: `gdStep`; the descent lemma and `gdStep_rate` (Nesterov 2.1.14); Armijo acceptance
+   implies decrease; the Newton system step; `StrictUnimodalOn`, the golden-section bracket
+   invariant and shrink factor; Brent-minimization bracket invariant.
+3. Spec: `minimize_converged`, `minimize_f`, `minimize_antitone`,
+   `minimize_gradientDescent_fixed_eq`, `minimizeNewton_step`, `goldenSection_error_le`,
+   `minimize1D_converged`.
+4. Tests: Rosenbrock by every method and line search (iterations and evaluations recorded, not
+   asserted), a quadratic where BFGS/L-BFGS converge in `n` steps, Nelder–Mead on a nonsmooth
+   function, `minimize1D` on the example; SciPy `minimize` (`BFGS`, `L-BFGS-B` unbounded,
+   `Nelder-Mead`, `Newton-CG`), `minimize_scalar` references.
 
-Line searches, univariate and multivariate methods. Covers implementation-plan Phases 12–13
-(design §5.6).
+Exit criterion: the general one. Expected `Proof: hard`: `gdStep_rate` if Mathlib lacks the
+descent lemma for `LipschitzWith L (gradient f)`; `minimize1D_converged` (Brent's minimizer
+bracket invariant); say which in Findings.
 
-1. Class `LineSearch`, `LineSearchResult`, `BackTracking`, `StrongWolfe`, the initial-step
-   policies; `GoldenSection`, `BrentMin`, `Optim.minimize1D`; `OptimProblem`, `OptimOptions`,
-   `OptimSolution`, the convergence assessment, `Optim.minimize`, `Optim.minimizeM`;
-   `GradientDescent`, `BFGS`, `LBFGS`, `Newton`, `NelderMead`.
-2. Specs: `Armijo`, `StrongWolfeCond`, `gdStepSpec`, `bfgsUpdateSpec`, `lbfgsTwoLoopSpec`, the
-   stationarity and minimum targets.
-3. Statements: the acceptance theorems of the line searches, existence of strong-Wolfe steps,
-   `cubicHermiteMin` minimality, the `BrentMin` bracket invariant, the descent lemma, gradient
-   descent convergence (`∑ ‖∇f xₖ‖² < ∞`), BFGS keeping positive definiteness, strong Wolfe ⇒
-   `yᵀs > 0`, the two-loop recursion = `Hₖ g`, the Newton step, and the transfer theorems.
+## Phase 5: ODE public API skeleton
 
-## Phase 7: Sensitivities, AD bridge, the parameter-fit statement
+The fifth area, written in the same style as the four base files and **stopped for review**:
+this phase ends with a `decision` asking Tomáš to review the skeleton; it is not filled in by
+this plan.
 
-Covers implementation-plan Phases 14–15 (design §6, §7), without implementing the example.
+1. `SciLeanReborn/ODE/Basic.lean`: `Config` (`rtol`, `atol`, `maxSteps`, initial/min/max step),
+   `Status`, `Result` (final state, the accepted times and states, the step count), the problem
+   as plain arguments `(f : R → R^[I] → R^[I]) (t0 t1 : R) (x0 : R^[I])`, `Method` (`rk4` fixed
+   step, `dopri5`, `tsit5`; implicit methods listed as a question, not as constructors).
+2. `SciLeanReborn/ODE.lean`: `solve`, `solveFixed`, dense output `Result.eval (t : R)`, event
+   location `solveUntil (g : R → R^[I] → R)`; theorems at `ℝ`: the one-step map equals the
+   Butcher-tableau formula, the global error bound `O(h^p)` for the fixed-step method with a
+   Lipschitz `f` (`Proof: planned (discrete Grönwall)`), converged ⇒ every accepted step met the
+   error estimate test, dense output interpolates the accepted states.
+3. `Examples.lean`: the Lotka–Volterra example at Float; an ODE test scaffold.
+4. Everything `sorry`; no `Impl/ODE`, `Theory/ODE`, `Spec/ODE` yet.
 
-1. `ParamODEProblem`, `forwardSensitivity`, `ODESolution.sensitivities`.
-2. Specs and statements: the sensitivity equation (spec, transfer, and `SensitivityEquation`);
-   the derivative rules of solution maps (implicit root, parameter integral, envelope theorem);
-   the bridge statements for NumLeanAD (`HasFDerivAt` ⇒ `DiffObjective.Lawful`, and so on).
-3. `Examples/ParameterFit`: `ParameterFitProblem` and the statements connecting the computed
-   loss and gradient to the spec loss (implementation-plan Phase 15 item 3), with the
-   definitions of the example's data and loss as signatures. This phase shows whether the
-   areas compose. Put every friction it finds under *Questions for review*.
+Exit criterion: the general one with `sorry` allowed in the new files; the gate judges the
+skeleton against the four existing base files for style and size (≤ 300 lines for `ODE.lean`
+and `ODE/Basic.lean` together); the phase ends with the review `decision`.
+
+## Decisions pending (not in this plan)
+
+Raised on 2026-10-06, to be settled in the review of PR #2 or afterwards; each is an API change
+and therefore outside this plan until Tomáš decides:
+
+- `Quad.Rule` parametrized by the point type `X` with a `Domain` (reference domain, map,
+  Jacobian), `integrate` over a `Domain`, `Config.order` replaced by a `Method` (Gauss–Kronrod,
+  tanh-sinh, weighted rules). Needed for boxes, simplices, balls and singular integrands.
+- Interpolation split into fit and eval: fitting returns a piecewise-polynomial / B-spline object
+  with `eval`/`deriv`/`integral` defined once; nd grids by recursion on product index types.
+- `Optim.minimize` over an inner-product type `X` (so `R`, `R^[n]`, `R^[n, m]` all work), plus
+  `minimizeNewtonCG` with Hessian-vector products and nonlinear CG; later the stepper family
+  (Adam, SGD; needs an elementwise class) and the composite family (proximal gradient, FISTA,
+  ADMM; prox oracles, constraints as projections).
+
+## Findings
