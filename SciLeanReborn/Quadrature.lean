@@ -143,19 +143,20 @@ def integrateOn {Y : Type} [ValueSpace Y R] (f : R → Y) (d : Interval R) (cfg 
 
 /-! ## Specification
 
-All statements are at `R := ℝ`. Integrands take values in any real normed space `Y` (`ℝ`,
-`ℝ^[J]`, …): `instValueSpaceOfNormedSpace` makes the functions above apply to such a `Y`. -/
+All statements are at `R := ℝ`, with integrands valued in a tensor `ℝ^[J]` (`J := Unit` is the
+scalar case): `ℝ^[J]` is a real normed space (NumLean) and covers every storable value type; the
+same convention as in `Interpolation.lean`. -/
 
-variable {Y : Type} [NormedAddCommGroup Y] [NormedSpace ℝ Y]
+variable {J : Type} {nJ : ℕ} [IndexType J nJ]
 
 /-- What `Rule.apply` computes. Proof: by definition. -/
-theorem Rule.apply_eq {n : ℕ} (r : Rule ℝ n) (f : ℝ → Y) (a b : ℝ) :
+theorem Rule.apply_eq {n : ℕ} (r : Rule ℝ n) (f : ℝ → ℝ^[J]) (a b : ℝ) :
     r.apply f a b =
       ((b - a) / 2) • ∑ i : Fin n, r.weights[i] • f ((a + b) / 2 + (b - a) / 2 * r.nodes[i]) := by
   sorry
 
 /-- What `Rule.composite` computes. Proof: by definition. -/
-theorem Rule.composite_eq {n : ℕ} (r : Rule ℝ n) (m : ℕ) (f : ℝ → Y) (a b : ℝ) :
+theorem Rule.composite_eq {n : ℕ} (r : Rule ℝ n) (m : ℕ) (f : ℝ → ℝ^[J]) (a b : ℝ) :
     r.composite m f a b =
       ∑ k : Fin m, r.apply f (a + k * ((b - a) / m)) (a + (k + 1) * ((b - a) / m)) := by
   sorry
@@ -182,8 +183,8 @@ theorem Rule.gaussLegendre_exact (n : ℕ) (p : Polynomial ℝ) (hp : p.natDegre
 `f ∈ C^{2n}[a, b]` with `‖f^{(2n)}‖ ≤ M` there:
 `(b - a) * h^{2n} * (n!)⁴ / ((2n + 1) ((2n)!)³) * M`, `h = (b - a)/m`.
 Proof: Peano kernel / Hermite interpolation error on each subinterval, summed. -/
-theorem Rule.gaussLegendre_composite_error_le [CompleteSpace Y] (n m : ℕ) (hm : 0 < m)
-    (f : ℝ → Y) (a b : ℝ) (hab : a ≤ b) (hf : ContDiffOn ℝ (2 * n) f (Set.Icc a b)) (M : ℝ)
+theorem Rule.gaussLegendre_composite_error_le (n m : ℕ) (hm : 0 < m)
+    (f : ℝ → ℝ^[J]) (a b : ℝ) (hab : a ≤ b) (hf : ContDiffOn ℝ (2 * n) f (Set.Icc a b)) (M : ℝ)
     (hM : ∀ x ∈ Set.Icc a b, ‖iteratedDeriv (2 * n) f x‖ ≤ M) :
     ‖(Rule.gaussLegendre n).composite m f a b - ∫ x in a..b, f x‖ ≤
       (b - a) * ((b - a) / m) ^ (2 * n) *
@@ -192,7 +193,7 @@ theorem Rule.gaussLegendre_composite_error_le [CompleteSpace Y] (n m : ℕ) (hm 
 
 /-- Error of the composite trapezoid rule: `(b - a) * h² / 12 * M` with `‖f''‖ ≤ M`.
 Proof: linear interpolation error on each subinterval, integrated. -/
-theorem Rule.trapezoid_composite_error_le [CompleteSpace Y] (m : ℕ) (hm : 0 < m) (f : ℝ → Y)
+theorem Rule.trapezoid_composite_error_le (m : ℕ) (hm : 0 < m) (f : ℝ → ℝ^[J])
     (a b : ℝ) (hab : a ≤ b) (hf : ContDiffOn ℝ 2 f (Set.Icc a b)) (M : ℝ)
     (hM : ∀ x ∈ Set.Icc a b, ‖iteratedDeriv 2 f x‖ ≤ M) :
     ‖Rule.trapezoid.composite m f a b - ∫ x in a..b, f x‖ ≤
@@ -200,7 +201,7 @@ theorem Rule.trapezoid_composite_error_le [CompleteSpace Y] (m : ℕ) (hm : 0 < 
   sorry
 
 /-- A converged `integrate` has met its tolerance. Proof: the stopping test. -/
-theorem integrate_converged (f : ℝ → Y) (a b : ℝ) (cfg : Config ℝ)
+theorem integrate_converged (f : ℝ → ℝ^[J]) (a b : ℝ) (cfg : Config ℝ)
     (h : (integrate f a b cfg).status = .converged) :
     (integrate f a b cfg).errorEstimate ≤
       cfg.atol + cfg.rtol * ‖(integrate f a b cfg).value‖ := by
@@ -209,7 +210,7 @@ theorem integrate_converged (f : ℝ → Y) (a b : ℝ) (cfg : Config ℝ)
 /-- What `integrate` computes: the Kronrod rule summed over a partition of `[a, b]` into
 `subintervals` pieces, and the error estimate is the sum of `‖Kronrod - Gauss‖` over them.
 Proof: the partition is the final heap; invariant of the bisection loop. -/
-theorem integrate_value_eq (f : ℝ → Y) (a b : ℝ) (cfg : Config ℝ) (hab : a ≤ b) :
+theorem integrate_value_eq (f : ℝ → ℝ^[J]) (a b : ℝ) (cfg : Config ℝ) (hab : a ≤ b) :
     ∃ t : Fin ((integrate f a b cfg).subintervals + 1) → ℝ,
       StrictMono t ∧ t 0 = a ∧ t (Fin.last _) = b ∧
       (integrate f a b cfg).value =
@@ -222,7 +223,7 @@ theorem integrate_value_eq (f : ℝ → Y) (a b : ℝ) (cfg : Config ℝ) (hab :
   sorry
 
 /-- The whole-line integral is computed through `x = t / (1 - t²)`. Proof: by definition. -/
-theorem integrateOn_univ (f : ℝ → Y) (cfg : Config ℝ) :
+theorem integrateOn_univ (f : ℝ → ℝ^[J]) (cfg : Config ℝ) :
     integrateOn f .univ cfg =
       integrate (fun t => ((1 + t ^ 2) / (1 - t ^ 2) ^ 2) • f (t / (1 - t ^ 2))) (-1) 1 cfg := by
   sorry
@@ -231,7 +232,7 @@ theorem integrateOn_univ (f : ℝ → Y) (cfg : Config ℝ) :
 transformed integral over `(-1, 1)` equals `∫ x, f x`. Proof: `x = t / (1 - t²)` is a smooth
 increasing bijection `(-1, 1) → ℝ` with derivative `(1 + t²)/(1 - t²)²`;
 `intervalIntegral.integral_comp_mul_deriv` / `MeasureTheory.integral_image_eq_integral_abs_deriv_smul`. -/
-theorem integral_univ_eq_transformed [CompleteSpace Y] (f : ℝ → Y)
+theorem integral_univ_eq_transformed (f : ℝ → ℝ^[J])
     (hf : MeasureTheory.Integrable f) :
     ∫ x, f x = ∫ t in (-1 : ℝ)..1, ((1 + t ^ 2) / (1 - t ^ 2) ^ 2) • f (t / (1 - t ^ 2)) := by
   sorry

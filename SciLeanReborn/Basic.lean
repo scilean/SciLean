@@ -19,8 +19,11 @@ This file is deliberately small. The areas (`RootFinding`, `Optimization`, `Quad
    (NumLean gap N4); the low-priority instance below lets option defaults read `1e-8`.
    `Float` and `ℝ` keep their own instances.
 3. **Value spaces.** Integrands and interpolated data take values in `R` or in a tensor `R^[J]`.
-   `ValueSpace Y R` names exactly the operations quadrature and interpolation need. At `ℝ` every
-   real normed space is an instance, so the theorems are stated for a general `Y`.
+   `ValueSpace Y R` names exactly the operations quadrature and interpolation need. The theorems
+   are stated at `ℝ` with values in `ℝ^[J]` (`J := Unit` is the scalar case). A `ValueSpace`
+   derived from an arbitrary real normed space was tried and dropped: on `ℝ^[J]` its norm is
+   Mathlib's `Real.sqrt (∑ ‖xᵢ‖²)`, which is not definitionally NumLean's `rnorm` (gap N16), so
+   the two instances would form a non-defeq diamond.
 
 There is no shared problem/algorithm/options/result abstraction, no common return-code type and
 no common statistics record: each area has one small `Config`, one `Result` and one `Status`
@@ -61,11 +64,5 @@ instance instValueSpaceScalar {R : Type} {Rs : ℕ → Type} [RealModelOps R Rs]
 
 instance instValueSpaceTensor {R : Type} {Rs : ℕ → Type} [RealModelOps R Rs]
     {J : Type} {nJ : ℕ} [IndexType J nJ] : ValueSpace (R^[J]) R where
-
-/-- At `R := ℝ`, every real normed space is a value space, so the specifications can be stated
-for integrands and data in an arbitrary `[NormedAddCommGroup Y] [NormedSpace ℝ Y]`. Low priority:
-`ℝ` and `ℝ^[J]` keep NumLean's own instances above (definitionally the same operations). -/
-noncomputable instance (priority := 40) instValueSpaceOfNormedSpace {Y : Type}
-    [NormedAddCommGroup Y] [NormedSpace ℝ Y] : ValueSpace Y ℝ where
 
 end SciLeanReborn
