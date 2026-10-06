@@ -1,6 +1,6 @@
 # SciLeanReborn: fill in the thin API (Theory / Impl / Spec)
 
-Workflow-allowed-paths: SciLeanReborn/, SciLeanReborn.lean, SciLeanRebornTests/, SciLeanRebornTests.lean, README.md, COMPARISON.md, ai/notes/
+Workflow-allowed-paths: SciLeanReborn/, SciLeanReborn.lean, SciLeanRebornTests/, SciLeanRebornTests.lean, README.md, COMPARISON.md, comparison.json, docs/, scripts/, ai/notes/
 Workflow-allowed-escapes: sorry
 
 ## Status
@@ -98,7 +98,9 @@ file keeps the tag of the theorem it delegates to.
    `SciLeanRebornTests/reference/plan_values.py` (extend the script; record the values and the
    SciPy version in the test file). Tolerances are documented per test. `lake exe scileantests`
    must pass.
-6. **`COMPARISON.md`**: set the status of the rows the phase implements to ✅ and add their
+6. **Comparison table**: in `comparison.json` set the status of the rows the phase implements
+   to `done`, then run `python3 scripts/comparison_site.py` (regenerates `COMPARISON.md` and
+   the static site `docs/index.html`; both are committed, never edited by hand). Add the rows'
    benchmark problems to `SciLeanRebornTests/bench/problems/<id>.json`, with the Lean runner
    (`lake exe scileanbench`) and the SciPy runner only; Julia and GSL runners and the generated
    `bench/results.md` are outside this plan (see the Benchmarks section of `COMPARISON.md`).
