@@ -2,7 +2,7 @@
 
 Generated from `comparison.json` by `scripts/comparison_site.py`; edit the JSON, not this file.
 
-One row per piece of functionality, across SciLeanReborn, SciPy, Julia (the SciML, JuliaMath, JuliaApproximation and related packages) and the GNU Scientific Library; the rows cover what those three libraries offer in these areas, not only what SciLeanReborn has. Where one ecosystem has one function with a method setting and another has several functions, the row lists all of them. Links go to the reference documentation. The table is also the progress tracker: the status of a row is updated by every phase of ai/notes/scilean_reborn_api_plan.md, and rows with a benchmark name the problem in SciLeanRebornTests/bench/.
+One row per piece of functionality, across SciLeanReborn, SciPy, Julia (the SciML, JuliaMath, JuliaApproximation and related packages) and the GNU Scientific Library; the rows cover what those three libraries offer in these areas, not only what SciLeanReborn has. Where one ecosystem has one function with a method setting and another has several functions, the row lists all of them. Links go to the reference documentation. The table is also the progress tracker: the status of a row is updated by every phase of ai/notes/scilean_reborn_fill_plan.md, and rows with a benchmark name the problem in SciLeanRebornTests/bench/.
 
 Status: ✅ implemented and tested · 🟡 public API in place, body sorry · 📐 planned (named in the plan) · 💭 considered, decision pending · — not planned
 
