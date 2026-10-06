@@ -42,29 +42,29 @@ variable {R : Type} {Rs : ℕ → Type} [RealModelOps R Rs]
 variable {I : Type} {nI : ℕ} [IndexType I nI]
 
 /-- Minimize `f` from `x0` with a first-order method. `fg x = (f x, ∇f x)`. -/
-abbrev minimize (fg : R^[I] → R × R^[I]) (x0 : R^[I]) (method : Method R := .lbfgs)
+def minimize (fg : R^[I] → R × R^[I]) (x0 : R^[I]) (method : Method R := .lbfgs)
     (cfg : Config R := {}) : Result R (R^[I]) := Impl.Optim.minimize fg x0 method cfg
 
 /-- Newton's method with a line search. `fgh x = (f x, ∇f x, ∇²f x)`; each step solves
 `∇²f x *ᵥ d = -∇f x` by LU (Cholesky when positive definite later). If `d` is not a descent
 direction the step falls back to `-∇f x`. -/
-abbrev minimizeNewton (fgh : R^[I] → R × R^[I] × R^[I, I]) (x0 : R^[I])
+def minimizeNewton (fgh : R^[I] → R × R^[I] × R^[I, I]) (x0 : R^[I])
     (ls : LineSearch R := .backtracking) (cfg : Config R := {}) :
     Result R (R^[I]) := Impl.Optim.minimizeNewton fgh x0 ls cfg
 
 /-- Nelder–Mead simplex method (derivative-free). The initial simplex has `x0` as a vertex and
 edges `step` along each coordinate. Stops when the simplex diameter is `≤ cfg.xtol` and the
 spread of values `≤ cfg.ftol`; `cfg.gtol` is unused. -/
-abbrev nelderMead (f : R^[I] → R) (x0 : R^[I]) (step : R := 0.1) (cfg : Config R := {}) :
+def nelderMead (f : R^[I] → R) (x0 : R^[I]) (step : R := 0.1) (cfg : Config R := {}) :
     Result R (R^[I]) := Impl.Optim.nelderMead f x0 step cfg
 
 /-- Minimize `f : R → R` on `[a, b]` by Brent's method (golden section with parabolic
 interpolation; MATLAB's `fminbnd`). Stops when the bracket has width `≤ xtol + rtol * |x|`. -/
-abbrev minimize1D (f : R → R) (a b : R) (xtol : R := 1e-8) (rtol : R := 1e-8) (maxIter : ℕ := 500) :
+def minimize1D (f : R → R) (a b : R) (xtol : R := 1e-8) (rtol : R := 1e-8) (maxIter : ℕ := 500) :
     Result R R := Impl.Optim.minimize1D f a b xtol rtol maxIter
 
 /-- Golden-section search on `[a, b]`; every iteration shrinks the bracket by `1/φ`. -/
-abbrev goldenSection (f : R → R) (a b : R) (xtol : R := 1e-8) (rtol : R := 1e-8)
+def goldenSection (f : R → R) (a b : R) (xtol : R := 1e-8) (rtol : R := 1e-8)
     (maxIter : ℕ := 500) : Result R R := Impl.Optim.goldenSection f a b xtol rtol maxIter
 
 /-! ## Specification

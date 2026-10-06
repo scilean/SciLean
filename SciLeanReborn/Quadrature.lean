@@ -47,30 +47,30 @@ namespace Rule
 variable {n : ℕ}
 
 /-- Apply the rule on `[a, b]`: `(b - a)/2 • ∑ i, wᵢ • f ((a + b)/2 + (b - a)/2 * xᵢ)`. -/
-abbrev apply {Y : Type} [ValueSpace Y R] (r : Rule R n) (f : R → Y) (a b : R) :
+def apply {Y : Type} [ValueSpace Y R] (r : Rule R n) (f : R → Y) (a b : R) :
     Y := Impl.Quad.Rule.apply r f a b
 
 /-- Composite rule: `[a, b]` split into `m` equal subintervals, the rule applied on each. -/
-abbrev composite {Y : Type} [ValueSpace Y R] (r : Rule R n) (m : ℕ) (f : R → Y) (a b : R) :
+def composite {Y : Type} [ValueSpace Y R] (r : Rule R n) (m : ℕ) (f : R → Y) (a b : R) :
     Y := Impl.Quad.Rule.composite r m f a b
 
 /-- `n`-point Gauss–Legendre: nodes are the roots of the Legendre polynomial `Pₙ`; exact for
 polynomials of degree `≤ 2n - 1`. Computed by Newton iteration on `Pₙ` (not tabulated). -/
-abbrev gaussLegendre (n : ℕ) : Rule R n := Impl.Quad.Rule.gaussLegendre n
+def gaussLegendre (n : ℕ) : Rule R n := Impl.Quad.Rule.gaussLegendre n
 
 /-- Gauss–Kronrod pair: the `n`-point Gauss rule and its `2n + 1`-point Kronrod extension, which
 reuses the Gauss nodes. Their difference is the error estimate used by `integrate`. -/
-abbrev gaussKronrod (n : ℕ) : Rule R n × Rule R (2 * n + 1) := Impl.Quad.Rule.gaussKronrod n
+def gaussKronrod (n : ℕ) : Rule R n × Rule R (2 * n + 1) := Impl.Quad.Rule.gaussKronrod n
 
 /-- `n`-point Clenshaw–Curtis: Chebyshev extreme points, weights by the discrete cosine
 transform. Exact for degree `≤ n - 1`, in practice as good as Gauss; nested for `n ↦ 2n - 1`. -/
-abbrev clenshawCurtis (n : ℕ) : Rule R n := Impl.Quad.Rule.clenshawCurtis n
+def clenshawCurtis (n : ℕ) : Rule R n := Impl.Quad.Rule.clenshawCurtis n
 
 /-- The trapezoid rule, nodes `±1`, weights `1`. -/
-abbrev trapezoid : Rule R 2 := Impl.Quad.Rule.trapezoid
+def trapezoid : Rule R 2 := Impl.Quad.Rule.trapezoid
 
 /-- Simpson's rule, nodes `-1, 0, 1`, weights `1/3, 4/3, 1/3`. -/
-abbrev simpson : Rule R 3 := Impl.Quad.Rule.simpson
+def simpson : Rule R 3 := Impl.Quad.Rule.simpson
 
 end Rule
 
@@ -79,13 +79,13 @@ end Rule
 /-- Adaptive Gauss–Kronrod integration of `f` over `[a, b]` (`a > b` flips the sign). The
 subinterval with the largest error estimate is bisected until the total estimate meets the
 tolerance. -/
-abbrev integrate {Y : Type} [ValueSpace Y R] (f : R → Y) (a b : R) (cfg : Config R := {}) :
+def integrate {Y : Type} [ValueSpace Y R] (f : R → Y) (a b : R) (cfg : Config R := {}) :
     Result R Y := Impl.Quad.integrate f a b cfg
 
 /-- Integrate over a possibly unbounded interval. Half-lines use `x = a + t/(1 - t)` on
 `[0, 1)`, the whole line uses `x = t/(1 - t²)` on `(-1, 1)`; then `integrate`. The integrand
 must decay fast enough for the transformed integrand to be integrable near the endpoints. -/
-abbrev integrateOn {Y : Type} [ValueSpace Y R] (f : R → Y) (d : Interval R)
+def integrateOn {Y : Type} [ValueSpace Y R] (f : R → Y) (d : Interval R)
     (cfg : Config R := {}) :
     Result R Y := Impl.Quad.integrateOn f d cfg
 
