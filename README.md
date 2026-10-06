@@ -21,28 +21,29 @@ clean specification.
   optimization interface, ODE steppers, integer-coordinate interpolation) and dropping the
   `sorry`-based proofs and the container-polymorphic vector types.
 - **NumLeanAD** (not a dependency yet): automatic differentiation. Derivatives enter
-  SciLeanReborn as explicit oracles (`DiffFn`, `JacFn`, `DiffObjective`) with stated laws, so
-  NumLeanAD can fill them later and differentiate through the (generic, pure) solvers.
+  SciLeanReborn as plain value-and-derivative functions (`fdf`, `fg`, `fgh`), so NumLeanAD can
+  supply them later and differentiate through the (generic, pure) solvers.
 
 ## Design
 
-- Specifications on Mathlib types (`ℝ`, normed spaces, `EuclideanSpace`, `Matrix`), in
-  `SciLeanReborn/<Area>/Spec/`.
-- Implementations on NumLean in `SciLeanReborn/<Area>/`, proved equal to the specifications at
-  `R = ℝ` in `SciLeanReborn/<Area>/Transfer/`.
-- One set of core abstractions for all areas: `Tol` (absolute + relative tolerance), `Retcode`,
-  `Stats`, `Iteration` (every method is a pure state machine run by one driver, with callbacks and
-  traces), `Algorithm` (problem / algorithm / options / solution).
+- `SciLeanReborn/<Area>.lean` and `<Area>/Basic.lean` are the public API; they delegate everything:
+  entry points are `abbrev`s of `<Area>/Impl/` functions, theorems are one-line applications of
+  `<Area>/Spec/` or `<Area>/Theory/` theorems.
+- `Theory/`: mathematics on Mathlib types only (`ℝ`, `Matrix`, `EuclideanSpace`, …).
+- `Impl/`: NumLean implementation, generic in `[RealModelOps R Rs]`, runs at `Float`.
+- `Spec/`: proves at `ℝ` that `Impl` satisfies `Theory`. `LinearAlgebra/Impl/` (LU, tridiagonal) is shared.
+- `SciLeanReborn/Examples.lean` is built separately; tests live in `SciLeanRebornTests/<Area>.lean`.
+- Equivalents in SciPy/Julia/GSL and the benchmark problems: [`COMPARISON.md`](COMPARISON.md).
 
-Read [`ai/notes/design.md`](ai/notes/design.md) for the architecture and
-[`ai/notes/scilean_reborn_plan.md`](ai/notes/scilean_reborn_plan.md) for the phased plan.
+Read [`ai/notes/scilean_reborn_fill_plan.md`](ai/notes/scilean_reborn_fill_plan.md) for the plan
+and [`ai/notes/design.md`](ai/notes/design.md) for the algorithms (its §2.1 layout and §4 core
+abstractions are superseded).
 
 ## Status
 
-Project skeleton only (2026-10-03). The plan has 15 phases: core abstractions, the ℝ model and
-dense linear solves, scalar root finding, nonlinear systems, interpolation, domains and grids,
-quadrature rules, adaptive quadrature, explicit/adaptive/implicit ODE solvers, line searches,
-multivariate optimization, sensitivities, and an end-to-end parameter-fitting example.
+The thin public API is in place (PR #2: root finding, quadrature, interpolation, optimization),
+with `sorry` bodies and proofs. The fill plan completes it: Phase 0 the Theory/Impl/Spec layout,
+Phases 1–4 the four areas, Phase 5 the ODE public API skeleton.
 
 ## Build
 
@@ -50,7 +51,7 @@ Requires `../NumLean` (checked out next to this repository and built) and the Ma
 
 ```bash
 lake exe cache get        # Mathlib oleans; never build Mathlib from source
-lake build                # libraries SciLeanReborn and SciLeanRebornTests
+lake build SciLeanReborn SciLeanRebornTests scileantests SciLeanReborn.Examples
 lake exe scileantests     # run-time tests
 lake exe scileanbench     # benchmarks
 ```

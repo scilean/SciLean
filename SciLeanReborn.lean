@@ -9,7 +9,8 @@ public import SciLeanReborn.Optimization
 /-!
 # SciLeanReborn (API proposal, 2026-10-06)
 
-Four areas, one file each, public API only (bodies and proofs are `sorry`):
+Four areas, each with a base file that delegates to `Impl/`, `Spec/` and `Theory/`
+(`SciLeanReborn/<Area>.lean` is the public API, bodies and proofs are still `sorry` in places):
 
 | Area | Entry points | Guarantees (at `ℝ`) |
 |---|---|---|
