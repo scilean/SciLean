@@ -1,6 +1,6 @@
 # SciLeanReborn: fill in the thin API (Theory / Impl / Spec)
 
-Workflow-allowed-paths: SciLeanReborn/, SciLeanReborn.lean, SciLeanRebornTests/, SciLeanRebornTests.lean, README.md, ai/notes/
+Workflow-allowed-paths: SciLeanReborn/, SciLeanReborn.lean, SciLeanRebornTests/, SciLeanRebornTests.lean, README.md, COMPARISON.md, ai/notes/
 Workflow-allowed-escapes: sorry
 
 ## Status
@@ -98,7 +98,12 @@ file keeps the tag of the theorem it delegates to.
    `SciLeanRebornTests/reference/plan_values.py` (extend the script; record the values and the
    SciPy version in the test file). Tolerances are documented per test. `lake exe scileantests`
    must pass.
-6. **Findings** under the phase's heading (the plan updater writes them): the `Proof: hard`
+6. **`COMPARISON.md`**: set the status of the rows the phase implements to ✅ and add their
+   benchmark problems to `SciLeanRebornTests/bench/problems/<id>.json`, with the Lean runner
+   (`lake exe scileanbench`) and the SciPy runner only; Julia and GSL runners and the generated
+   `bench/results.md` are outside this plan (see the Benchmarks section of `COMPARISON.md`).
+   Timings are recorded in Findings, never asserted by tests.
+7. **Findings** under the phase's heading (the plan updater writes them): the `Proof: hard`
    theorems left `sorry` and why; every `GAP(N<k>)` used or added; measured Float accuracy
    (never a theorem); any place where the base API turned out awkward (a question for Tomáš,
    not a change).
@@ -132,7 +137,9 @@ Set up the directories and the delegation pattern without changing the public AP
    turn every base theorem's proof into a one-line delegation.
 5. `Examples.lean` is no longer imported by the root; it is a build target. `SciLeanRebornTests`
    imports it explicitly. `SciLeanRebornTests/<Area>.lean` scaffolds exist (empty).
-6. `README.md`: the layout above and the delegation rule, in ten lines.
+6. `README.md`: the layout above and the delegation rule, in ten lines; a link to
+   `COMPARISON.md`. `SciLeanRebornTests/bench/` scaffold: `problems/` (empty), `run_scipy.py`
+   and `Bench.lean` reading the problem files, printing one JSON line per problem.
 
 Exit criterion: the general one, where `sorry` is still allowed everywhere in Impl, Theory and
 Spec (this is the only phase where it is); the base files contain only abbrevs, one-line proofs
