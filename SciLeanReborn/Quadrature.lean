@@ -1,6 +1,11 @@
 module
 
 public import SciLeanReborn.Basic
+public import SciLeanReborn.Quadrature.Basic
+public import SciLeanReborn.Quadrature.Impl.Rule
+public import SciLeanReborn.Quadrature.Impl.Gauss
+public import SciLeanReborn.Quadrature.Impl.ClenshawCurtis
+public import SciLeanReborn.Quadrature.Impl.Adaptive
 public import Mathlib.Analysis.SpecialFunctions.Integrals.Basic
 public import Mathlib.Analysis.Calculus.IteratedDeriv.Defs
 public import Mathlib.Algebra.Polynomial.Eval.Defs
@@ -33,113 +38,52 @@ variable {R : Type} {Rs : ℕ → Type} [RealModelOps R Rs]
 
 /-! ## Rules -/
 
-/-- A quadrature rule on the reference interval `[-1, 1]`: `∫ x in -1..1, g x ≈ ∑ i, wᵢ g xᵢ`. -/
-structure Rule (R : Type) (n : ℕ) {Rs : ℕ → Type} [RealModelOps R Rs] where
-  /-- Nodes in `[-1, 1]`. -/
-  nodes : R^[n]
-  /-- Weights; they sum to `2`. -/
-  weights : R^[n]
-
 namespace Rule
 
 variable {n : ℕ}
 
 /-- Apply the rule on `[a, b]`: `(b - a)/2 • ∑ i, wᵢ • f ((a + b)/2 + (b - a)/2 * xᵢ)`. -/
-def apply {Y : Type} [ValueSpace Y R] (r : Rule R n) (f : R → Y) (a b : R) : Y := by
-  sorry
+abbrev apply {Y : Type} [ValueSpace Y R] (r : Rule R n) (f : R → Y) (a b : R) :
+    Y := Impl.Quad.Rule.apply r f a b
 
 /-- Composite rule: `[a, b]` split into `m` equal subintervals, the rule applied on each. -/
-def composite {Y : Type} [ValueSpace Y R] (r : Rule R n) (m : ℕ) (f : R → Y) (a b : R) : Y := by
-  sorry
+abbrev composite {Y : Type} [ValueSpace Y R] (r : Rule R n) (m : ℕ) (f : R → Y) (a b : R) :
+    Y := Impl.Quad.Rule.composite r m f a b
 
 /-- `n`-point Gauss–Legendre: nodes are the roots of the Legendre polynomial `Pₙ`; exact for
 polynomials of degree `≤ 2n - 1`. Computed by Newton iteration on `Pₙ` (not tabulated). -/
-def gaussLegendre (n : ℕ) : Rule R n := by
-  sorry
+abbrev gaussLegendre (n : ℕ) : Rule R n := Impl.Quad.Rule.gaussLegendre n
 
 /-- Gauss–Kronrod pair: the `n`-point Gauss rule and its `2n + 1`-point Kronrod extension, which
 reuses the Gauss nodes. Their difference is the error estimate used by `integrate`. -/
-def gaussKronrod (n : ℕ) : Rule R n × Rule R (2 * n + 1) := by
-  sorry
+abbrev gaussKronrod (n : ℕ) : Rule R n × Rule R (2 * n + 1) := Impl.Quad.Rule.gaussKronrod n
 
 /-- `n`-point Clenshaw–Curtis: Chebyshev extreme points, weights by the discrete cosine
 transform. Exact for degree `≤ n - 1`, in practice as good as Gauss; nested for `n ↦ 2n - 1`. -/
-def clenshawCurtis (n : ℕ) : Rule R n := by
-  sorry
+abbrev clenshawCurtis (n : ℕ) : Rule R n := Impl.Quad.Rule.clenshawCurtis n
 
 /-- The trapezoid rule, nodes `±1`, weights `1`. -/
-def trapezoid : Rule R 2 := by
-  sorry
+abbrev trapezoid : Rule R 2 := Impl.Quad.Rule.trapezoid
 
 /-- Simpson's rule, nodes `-1, 0, 1`, weights `1/3, 4/3, 1/3`. -/
-def simpson : Rule R 3 := by
-  sorry
+abbrev simpson : Rule R 3 := Impl.Quad.Rule.simpson
 
 end Rule
 
 /-! ## Adaptive integration -/
 
-/-- Tolerances and limits for `integrate`. Stops when the error estimate is
-`≤ atol + rtol * ‖value‖`. -/
-structure Config (R : Type) {Rs : ℕ → Type} [RealModelOps R Rs] where
-  /-- Absolute tolerance. -/
-  atol : R := 0
-  /-- Relative tolerance. -/
-  rtol : R := 1e-8
-  /-- Maximum number of subintervals (each bisection adds one). -/
-  maxSubintervals : ℕ := 200
-  /-- Gauss order `n` of the `gaussKronrod n` pair; `7` gives the classical G7K15. -/
-  order : ℕ := 7
-
-/-- Why `integrate` stopped. -/
-inductive Status where
-  /-- The error estimate meets the tolerance. -/
-  | converged
-  /-- `maxSubintervals` reached with the tolerance unmet; `value` is still the best estimate. -/
-  | maxSubintervals
-  deriving Repr, DecidableEq, Inhabited
-
-/-- The result of `integrate`. -/
-structure Result (R Y : Type) where
-  /-- The integral estimate. -/
-  value : Y
-  /-- The a posteriori error estimate (sum of the Gauss–Kronrod differences). It is an
-  estimate, not a bound. -/
-  errorEstimate : R
-  /-- Why integration stopped. -/
-  status : Status
-  /-- Number of subintervals in the final partition. -/
-  subintervals : ℕ
-  /-- Number of integrand evaluations. -/
-  evals : ℕ
-
-/-- Whether the tolerance was met. -/
-def Result.converged {R Y : Type} (r : Result R Y) : Bool := r.status = .converged
-
 /-- Adaptive Gauss–Kronrod integration of `f` over `[a, b]` (`a > b` flips the sign). The
 subinterval with the largest error estimate is bisected until the total estimate meets the
 tolerance. -/
-def integrate {Y : Type} [ValueSpace Y R] (f : R → Y) (a b : R) (cfg : Config R := {}) :
-    Result R Y := by
-  sorry
-
-/-- Integration domains for `integrateOn`. -/
-inductive Interval (R : Type) where
-  /-- `[a, b]`. -/
-  | Icc (a b : R)
-  /-- `[a, ∞)`. -/
-  | Ici (a : R)
-  /-- `(-∞, b]`. -/
-  | Iic (b : R)
-  /-- The whole line. -/
-  | univ
+abbrev integrate {Y : Type} [ValueSpace Y R] (f : R → Y) (a b : R) (cfg : Config R := {}) :
+    Result R Y := Impl.Quad.integrate f a b cfg
 
 /-- Integrate over a possibly unbounded interval. Half-lines use `x = a + t/(1 - t)` on
 `[0, 1)`, the whole line uses `x = t/(1 - t²)` on `(-1, 1)`; then `integrate`. The integrand
 must decay fast enough for the transformed integrand to be integrable near the endpoints. -/
-def integrateOn {Y : Type} [ValueSpace Y R] (f : R → Y) (d : Interval R) (cfg : Config R := {}) :
-    Result R Y := by
-  sorry
+abbrev integrateOn {Y : Type} [ValueSpace Y R] (f : R → Y) (d : Interval R)
+    (cfg : Config R := {}) :
+    Result R Y := Impl.Quad.integrateOn f d cfg
 
 /-! ## Specification
 
