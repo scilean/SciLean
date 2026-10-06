@@ -135,7 +135,7 @@ The gate also judges whether the Impl matches the base docstrings (the docstring
 stopping tests, status values, evaluation counts, defaults) and whether Theory states what the
 base theorem needs at the right generality.
 
-## Phase 0: Layout
+## Phase 0: Layout [done]
 
 Set up the directories and the delegation pattern without changing the public API.
 
@@ -162,6 +162,67 @@ Exit criterion: the general one, where `sorry` is still allowed everywhere in Im
 Spec (this is the only phase where it is); the base files contain only abbrevs, one-line proofs
 and re-exports; `git diff` of the base files against the merged PR #2 shows no changed
 signature, type, default or docstring.
+
+**Done (gate passed).** All six items are delivered; the state the later phases start from:
+
+- Per area `<Area>/Basic.lean` holds Config, Status, Result, `Result.converged` and the small
+  inductives, moved verbatim. Impl modules (all bodies `by sorry`, except `interp1D`, whose body
+  is the record `{ method, nodes := xs, values := ys }`; docstring of each ends "Implements
+  `<Ns>.<name>`; its docstring is the contract."):
+  `RootFinding/Impl/{Bracketing,Open,System}` (bisection, brent / secant, newton / newtonSystem),
+  `Quadrature/Impl/{Rule,Gauss,ClenshawCurtis,Adaptive}`,
+  `Interpolation/Impl/{Interp1D,Chebyshev,Interp2D}`,
+  `Optimization/Impl/{Minimize,Newton,NelderMead,Scalar}`,
+  `LinearAlgebra/Impl/{LU,Tridiagonal}` (`LU.factor`, `LU.solveLower`, `LU.solveUpper`,
+  `LU.solve`, `Tridiagonal.solve`; failure by `Option`; GAP(N9) in design §12).
+- Theory (Mathlib only): `RootFinding/Theory/Newton` (`newtonStep`, `newtonStep_quadratic`);
+  `Quadrature/Theory/{Rule,ChangeOfVariables}` (`ruleApply`, `ruleComposite`,
+  `integral_univ_eq_transformed` for a general `E`); `Interpolation/Theory/Mesh` (`span`,
+  `meshSize` on `Fin n → ℝ`); `Optimization/Theory/{GradientDescent,Unimodal}` (`gdStep`,
+  `gdStep_rate` on a general inner product space `E`; `Optim.StrictUnimodalOn`, moved verbatim and
+  keeping its full name, as `Roots.newtonStep` does). Phases 1–4 add the
+  rest of Theory; `newtonStep_quadratic`, `integral_univ_eq_transformed` and `gdStep_rate` are
+  `Proof: planned`, not yet proved. `Theory/Mesh.lean` imports
+  `Mathlib.Algebra.Order.Archimedean.Real.Basic` (`Mathlib.Data.Real.Archimedean` is deprecated).
+- Spec: one theorem per base theorem, in `SciLeanReborn.Spec.<Ns>` under the base name, stated
+  about the Impl functions at `ℝ`, body `sorry`, proof tag `routine` or `planned (...)`. Files:
+  `RootFinding/Spec/{Bracketing,Open,System}`, `Quadrature/Spec/{Rule,Adaptive}`,
+  `Interpolation/Spec/{Interp1D,Chebyshev,Interp2D}`, `Optimization/Spec/{Minimize,Newton,Scalar}`.
+  Spec statements keep the base phrasing (`Nodes`/`Vals`, no `GetElem` inside arithmetic).
+  `Interpolation/Spec/Defs.lean` holds `Nodes`, `Vals` (GAP(N14)), `sample`, and `span`,
+  `meshSize` (bodies `Theory.Interp.span (Nodes xs) hn`, `Theory.Interp.meshSize (Nodes xs)`);
+  `Optimization/Spec/Defs.lean` holds the tensor `Optim.gdStep` (body `Theory.Optim.gdStep f α x`).
+  `Nodes` and `Vals` stay plain `def`s.
+- Base files: `bisection`, `brent`, `findZero`, `secant`, `newton`, `newtonSystem`, `Rule.apply`,
+  `composite`, `gaussLegendre`, `gaussKronrod`, `clenshawCurtis`, `trapezoid`, `simpson`,
+  `integrate`, `integrateOn`, `interp1D`, `Interp1D.uniform`/`eval`/`deriv`/`integral`,
+  `chebyshevNodes`, `Interp2D.eval`, `minimize`, `minimizeNewton`, `nelderMead`, `minimize1D`,
+  `goldenSection` are abbrevs of Impl; every theorem is one term on the line after `:=`, e.g.
+  `Spec.Roots.bisection_error_le f a b cfg hab hs hc`; no `sorry` in the base files. Only two
+  non-signature differences from `083c748`: `findZero` lost `@[inline]` (an abbrev), and
+  `minimizeNewton_step` carries `set_option linter.unusedVariables false in` (its existential
+  `αs` is unused in the statement). Every moved definition is re-exported by `public import`.
+- `gdStep_rate` and `integral_univ_eq_transformed` delegate directly to the Theory theorem at
+  `E := ℝ^[I]` / `ℝ^[J]`: the NumLean instance path typechecks with no specializing lemma.
+- Examples is imported by `SciLeanRebornTests/Smoke.lean`, not by the root. Empty scaffolds
+  `SciLeanRebornTests/{RootFinding,Quadrature,Interpolation,Optimization}.lean`, each with
+  `SciLeanRebornTests.<Ns>.run : IO Unit := pure ()`, are called from `Main.lean`; a phase
+  fills its `run` and keeps the call.
+- README has the Design section (layout, delegation rule, link to `COMPARISON.md`, link to this
+  plan and `design.md`). The bench scaffold: `SciLeanRebornTests/bench/{README.md,run_scipy.py,
+  problems/.gitkeep}` and `SciLeanRebornTests/Bench.lean` (`lake exe scileanbench [dir]`). The
+  problem-file schema (required: `id`, `entry`, `function`, `args`, `config`, `output`,
+  `reference`, `tol`, `repetitions`) and the output line (`id`, `runner`, `status` ok /
+  unsupported / error, `median_s`, `min_s`, `evals`, `error`, `repetitions`; an unparsable
+  problem file gives `error` plus a `message`) are in `bench/README.md`. Both runners have an
+  empty catalogue keyed by (`entry`, `function`): a phase registers its entry points there. Their
+  timing helpers (`time_runs`, `timeRuns`) have not been executed yet.
+
+**Findings (Phase 0).** No `Proof: hard` theorems and no new GAP markers (GAP(N9) now points at
+`LinearAlgebra/Impl/LU.lean` and `Tridiagonal.lean`). No API question for Tomáš arose. Loose
+ends for the phases: a few Impl and Spec docstring lines exceed 100 columns (re-wrap when the
+file is touched); `lake exe scileantests` ran only with the empty scaffolds, so the first real
+test run is Phase 1.
 
 ## Phase 1: Root finding
 
@@ -304,3 +365,5 @@ and therefore outside this plan until Tomáš decides:
   ADMM; prox oracles, constraints as projections).
 
 ## Findings
+
+Phase 0's findings are at the end of its section above.
