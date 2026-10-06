@@ -1,3 +1,23 @@
 module
 
 public import SciLeanReborn.Basic
+public import SciLeanReborn.RootFinding
+public import SciLeanReborn.Quadrature
+public import SciLeanReborn.Interpolation
+public import SciLeanReborn.Optimization
+public import SciLeanReborn.Examples
+
+/-!
+# SciLeanReborn (API proposal, 2026-10-06)
+
+Four areas, one file each, public API only (bodies and proofs are `sorry`):
+
+| Area | Entry points | Guarantees (at `ℝ`) |
+|---|---|---|
+| `Roots` | `findZero`/`brent`, `bisection`, `secant`, `newton`, `newtonSystem` | bracket ⇒ root within tolerance; Newton = textbook iterate, quadratic locally |
+| `Quad` | `Rule` (`gaussLegendre`, `gaussKronrod`, `clenshawCurtis`, `trapezoid`, `simpson`), `integrate`, `integrateOn` | exactness on polynomials, composite error bounds, converged ⇒ estimate ≤ tol |
+| `Interp` | `interp1D`, `Interp1D.uniform`, `eval`/`deriv`/`integral`, `chebyshevNodes`, `Interp2D` | interpolates the data, `h²/8`, `5/384 h⁴`, Chebyshev bound, `= Lagrange.interpolate` |
+| `Optim` | `minimize` (`gradientDescent`/`bfgs`/`lbfgs` × line search), `minimizeNewton`, `nelderMead`, `minimize1D`, `goldenSection` | converged ⇒ `‖∇f‖ ≤ gtol`, monotone decrease, GD rate, unimodal 1D guarantee |
+
+Conventions: `SciLeanReborn/Basic.lean`. Usage: `SciLeanReborn/Examples.lean`.
+-/

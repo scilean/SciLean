@@ -1,11 +1,9 @@
 import SciLeanReborn
 
-/-! Compile-time smoke test of the skeleton. -/
+/-! Compile-time smoke test: the examples elaborate and the result types are what the docs say. -/
 
 open NumLean SciLeanReborn
 
-example : (2 : ℕ) + 2 = 4 := rfl
-
-/-- info: 14.000000 -/
-#guard_msgs in
-#eval sumSq (⊞[1.0, 2, 3] : Float^[3])
+example : Roots.Result Float := Examples.sqrt2
+example : Quad.Result Float (Float^[2]) := Examples.moments
+example : Optim.Result Float (Float^[2]) := Examples.rosenbrockMin
