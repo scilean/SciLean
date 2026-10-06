@@ -48,6 +48,24 @@ inductive Method (R : Type) {Rs : ℕ → Type} [RealModelOps R Rs] where
   /-- Limited-memory BFGS keeping the last `memory` pairs (two-loop recursion). -/
   | lbfgs (memory : ℕ := 10) (ls : LineSearch R := .strongWolfe)
 
+namespace LineSearch
+
+/-- Whether every step the line search accepts satisfies the Armijo (sufficient decrease)
+condition: true for `backtracking` and `strongWolfe`, false for `fixed`. -/
+def Armijo : LineSearch R → Prop
+  | .fixed _ => False
+  | .backtracking _ _ | .strongWolfe _ _ => True
+
+end LineSearch
+
+namespace Method
+
+/-- The line search a method uses. -/
+def lineSearch : Method R → LineSearch R
+  | .gradientDescent ls | .bfgs ls | .lbfgs _ ls => ls
+
+end Method
+
 /-- Stopping tests and the iteration limit. `converged` is reported when `‖∇f x‖ ≤ gtol`, or
 when a step changes `f` by at most `ftol * (1 + |f x|)`, or moves `x` by at most
 `xtol * (1 + ‖x‖)`; a tolerance of `0` disables that test. -/
@@ -142,14 +160,11 @@ theorem minimize_f (fg : ℝ^[I] → ℝ × ℝ^[I]) (x0 : ℝ^[I]) (method : Me
     (minimize fg x0 method cfg).f = (fg (minimize fg x0 method cfg).x).1 := by
   sorry
 
-/-- With a backtracking or strong-Wolfe line search, `f` decreases monotonically along the
-iterates (whatever the method), and the returned point is the last iterate. Proof: every
-accepted step satisfies the Armijo condition with `φ' 0 < 0`. -/
+/-- With an Armijo line search (`backtracking`, `strongWolfe`), `f` decreases monotonically
+along the iterates, whatever the method, and the returned point is the last iterate. Proof:
+every accepted step satisfies the Armijo condition with `φ' 0 < 0`. -/
 theorem minimize_antitone (fg : ℝ^[I] → ℝ × ℝ^[I]) (x0 : ℝ^[I]) (method : Method ℝ)
-    (cfg : Config ℝ)
-    (hls : match method with
-      | .gradientDescent (.fixed _) | .bfgs (.fixed _) | .lbfgs _ (.fixed _) => False
-      | _ => True) :
+    (cfg : Config ℝ) (hls : method.lineSearch.Armijo) :
     ∃ xs : ℕ → ℝ^[I], xs 0 = x0 ∧
       (∀ k < (minimize fg x0 method cfg).iterations, (fg (xs (k + 1))).1 ≤ (fg (xs k)).1) ∧
       (minimize fg x0 method cfg).x = xs (minimize fg x0 method cfg).iterations := by
