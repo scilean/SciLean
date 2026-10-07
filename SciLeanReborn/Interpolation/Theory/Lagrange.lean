@@ -6,6 +6,7 @@ public import Mathlib.Analysis.Calculus.Deriv.Polynomial
 public import Mathlib.Analysis.Calculus.ContDiff.Polynomial
 public import Mathlib.LinearAlgebra.Lagrange
 public import Mathlib.Data.Finset.Sort
+public import Mathlib.Analysis.Normed.Module.HahnBanach
 
 /-!
 # Interpolation: the generalized Rolle theorem and Cauchy's remainder
@@ -14,6 +15,10 @@ public import Mathlib.Data.Finset.Sort
 `k + 1` zeros has a `k`-th derivative zero strictly between the first and the last.
 `exists_lagrange_error_eq` is Cauchy's form of the interpolation error of
 `Lagrange.interpolate` on `n` nodes: `f x − p(x) = f⁽ⁿ⁾(ξ)/n! ∏ (x − vᵢ)` for some `ξ ∈ (a, b)`.
+`lagrangeVec` is the interpolant for values in a real normed space `E`, with the basis
+polynomials of `Lagrange.basis`; `apply_lagrangeVec` says that a continuous linear functional turns
+it into the scalar interpolant, and `norm_sub_lagrangeVec_le` is the error bound in norm, from the
+scalar Cauchy remainder applied to a norming functional of the error.
 Mathlib only: no NumLean, no `Impl`.
 
 The generalized Rolle theorem is proved through `rolle_step` (the zeros of `g⁽ʲ⁾` give, by
@@ -224,5 +229,67 @@ theorem exists_lagrange_error_eq {n : ℕ} (hn : 1 ≤ n) {a b : ℝ} (hab : a <
     linarith
   rw [← hNx, ← hKv, hK]
   field_simp
+
+/-! ### Values in a normed space -/
+
+section Vec
+
+variable {E : Type*} [NormedAddCommGroup E] [NormedSpace ℝ E]
+
+/-- The Lagrange interpolant of the values `y i` at the nodes `v i`, with values in `E`:
+`∑ᵢ ℓᵢ(t) • yᵢ`. -/
+noncomputable def lagrangeVec {n : ℕ} (v : Fin n → ℝ) (y : Fin n → E) (t : ℝ) : E :=
+  ∑ i, (Lagrange.basis Finset.univ v i).eval t • y i
+
+/-- A continuous linear functional turns `lagrangeVec` into the scalar Lagrange interpolant.
+Proof: routine (`Lagrange.interpolate_apply`, linearity of `φ`). -/
+theorem apply_lagrangeVec {n : ℕ} (φ : E →L[ℝ] ℝ) (v : Fin n → ℝ) (y : Fin n → E) (t : ℝ) :
+    φ (lagrangeVec v y t) = (Lagrange.interpolate Finset.univ v (φ ∘ y)).eval t := by
+  simp only [lagrangeVec, map_sum, map_smul, smul_eq_mul, Lagrange.interpolate_apply,
+    eval_finsetSum, eval_mul, eval_C, Function.comp_apply]
+  exact Finset.sum_congr rfl fun i _ => mul_comm _ _
+
+/-- The `n`-th iterated derivative commutes with a continuous linear functional.
+Proof: routine (`ContinuousLinearMap.iteratedFDeriv_comp_left`). -/
+theorem iteratedDeriv_clm_comp {n : ℕ} (φ : E →L[ℝ] ℝ) {f : ℝ → E} {ξ : ℝ}
+    (hf : ContDiffAt ℝ n f ξ) : iteratedDeriv n (φ ∘ f) ξ = φ (iteratedDeriv n f ξ) := by
+  rw [iteratedDeriv_eq_iteratedFDeriv, iteratedDeriv_eq_iteratedFDeriv,
+    φ.iteratedFDeriv_comp_left hf le_rfl]
+  rfl
+
+/-- Error of vector-valued Lagrange interpolation: if `‖f⁽ⁿ⁾‖ ≤ M` on `(a, b)`, then
+`‖f x − lagrangeVec v (f ∘ v) x‖ ≤ M / n! · |∏ (x − vᵢ)|`, for `f` that is `Cⁿ` on `[a, b]` and
+distinct nodes `vᵢ ∈ [a, b]`, `x ∈ [a, b]`.
+Proof: routine (a functional `φ` of norm `≤ 1` with `φ e = ‖e‖` for the error `e`; apply
+`exists_lagrange_error_eq` to `φ ∘ f`, whose `n`-th derivative is `φ (f⁽ⁿ⁾)` of norm `≤ M`). -/
+theorem norm_sub_lagrangeVec_le {n : ℕ} (hn : 1 ≤ n) {a b : ℝ} (hab : a < b) {f : ℝ → E}
+    (hf : ContDiffOn ℝ n f (Icc a b)) {v : Fin n → ℝ} (hv : Function.Injective v)
+    (hva : ∀ i, v i ∈ Icc a b) {x : ℝ} (hx : x ∈ Icc a b) {M : ℝ}
+    (hM : ∀ t ∈ Ioo a b, ‖iteratedDeriv n f t‖ ≤ M) :
+    ‖f x - lagrangeVec v (f ∘ v) x‖ ≤ M / n.factorial * |∏ i, (x - v i)| := by
+  obtain ⟨φ, hφ, hφe⟩ := exists_dual_vector'' ℝ (f x - lagrangeVec v (f ∘ v) x)
+  have hg : ContDiffOn ℝ n (φ ∘ f) (Icc a b) := φ.contDiff.comp_contDiffOn hf
+  obtain ⟨ξ, hξ, hξe⟩ := exists_lagrange_error_eq hn hab hg hv hva hx
+  have hξf : ContDiffAt ℝ n f ξ := hf.contDiffAt (Icc_mem_nhds hξ.1 hξ.2)
+  have hφe' : φ (f x - lagrangeVec v (f ∘ v) x) = ‖f x - lagrangeVec v (f ∘ v) x‖ := by
+    simpa using hφe
+  have hlhs : (φ ∘ f) x - (Lagrange.interpolate Finset.univ v ((φ ∘ f) ∘ v)).eval x =
+      ‖f x - lagrangeVec v (f ∘ v) x‖ := by
+    rw [← hφe', map_sub, apply_lagrangeVec]
+    rfl
+  rw [← hlhs, hξe, iteratedDeriv_clm_comp φ hξf]
+  have hD : |φ (iteratedDeriv n f ξ)| ≤ M :=
+    calc |φ (iteratedDeriv n f ξ)| = ‖φ (iteratedDeriv n f ξ)‖ := (Real.norm_eq_abs _).symm
+      _ ≤ ‖φ‖ * ‖iteratedDeriv n f ξ‖ := φ.le_opNorm _
+      _ ≤ 1 * M := mul_le_mul hφ (hM ξ hξ) (norm_nonneg _) zero_le_one
+      _ = M := one_mul M
+  have hfac : (0 : ℝ) < n.factorial := by exact_mod_cast n.factorial_pos
+  calc φ (iteratedDeriv n f ξ) / n.factorial * ∏ i, (x - v i)
+      ≤ |φ (iteratedDeriv n f ξ) / n.factorial * ∏ i, (x - v i)| := le_abs_self _
+    _ = |φ (iteratedDeriv n f ξ)| / n.factorial * |∏ i, (x - v i)| := by
+        rw [abs_mul, abs_div, abs_of_pos hfac]
+    _ ≤ M / n.factorial * |∏ i, (x - v i)| := by gcongr
+
+end Vec
 
 end SciLeanReborn.Theory.Interp
