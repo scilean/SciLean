@@ -77,30 +77,64 @@ def zeroMoments : Y^[n] :=
   letI : Inhabited Y := ⟨0⟩
   Tensor.ofFn fun _ => 0
 
+/-- The sub-diagonal of the natural system (the interior rows `1 … n - 2`, row `k` for node
+`k + 1`): `hₖ`. -/
+def naturalLower (xs : R^[n]) : R^[n - 2] :=
+  letI : Inhabited R := ⟨0⟩
+  Tensor.ofFn fun k : Fin (n - 2) => spacing xs k.1
+
+/-- The diagonal of the natural system: `2 (hₖ + hₖ₊₁)`. -/
+def naturalDiag (xs : R^[n]) : R^[n - 2] :=
+  letI : Inhabited R := ⟨0⟩
+  Tensor.ofFn fun k : Fin (n - 2) => 2 * (spacing xs k.1 + spacing xs (k.1 + 1))
+
+/-- The super-diagonal of the natural system: `hₖ₊₁`. -/
+def naturalUpper (xs : R^[n]) : R^[n - 2] :=
+  letI : Inhabited R := ⟨0⟩
+  Tensor.ofFn fun k : Fin (n - 2) => spacing xs (k.1 + 1)
+
+/-- The right-hand side of the natural system: `6 (δₖ₊₁ − δₖ)`. -/
+def naturalRhs (xs : R^[n]) (ys : Y^[n]) : Y^[n - 2] :=
+  letI : Inhabited Y := ⟨0⟩
+  Tensor.ofFn fun k : Fin (n - 2) => (6 : R) • (divDiff xs ys (k.1 + 1) - divDiff xs ys k.1)
+
 /-- Natural moments: `M₀ = Mₙ₋₁ = 0` and the interior rows by the Thomas algorithm. -/
 def naturalMoments (xs : R^[n]) (ys : Y^[n]) : Y^[n] :=
-  letI : Inhabited R := ⟨0⟩
   letI : Inhabited Y := ⟨0⟩
-  match Tridiagonal.solve (n := n - 2)
-      (Tensor.ofFn fun k : Fin (n - 2) => spacing xs k.1)
-      (Tensor.ofFn fun k : Fin (n - 2) => 2 * (spacing xs k.1 + spacing xs (k.1 + 1)))
-      (Tensor.ofFn fun k : Fin (n - 2) => spacing xs (k.1 + 1))
-      (Tensor.ofFn fun k : Fin (n - 2) =>
-        (6 : R) • (divDiff xs ys (k.1 + 1) - divDiff xs ys k.1)) with
+  match Tridiagonal.solve (naturalLower xs) (naturalDiag xs) (naturalUpper xs)
+      (naturalRhs xs ys) with
   | some z => Tensor.ofFn fun i : Fin n => if i.1 = 0 ∨ i.1 + 1 = n then 0 else valN z (i.1 - 1)
   | none => zeroMoments
 
+/-- The sub-diagonal of the clamped system (all `n` rows): the spacing to the left, `0` for the
+first node. -/
+def clampedLower (xs : R^[n]) : R^[n] :=
+  letI : Inhabited R := ⟨0⟩
+  Tensor.ofFn fun i : Fin n => hPrev xs i.1
+
+/-- The diagonal of the clamped system: `2 (hᵢ₋₁ + hᵢ)`, with the missing spacing `0` at the
+ends. -/
+def clampedDiag (xs : R^[n]) : R^[n] :=
+  letI : Inhabited R := ⟨0⟩
+  Tensor.ofFn fun i : Fin n => 2 * (hPrev xs i.1 + hNext xs i.1)
+
+/-- The super-diagonal of the clamped system: the spacing to the right, `0` for the last node. -/
+def clampedUpper (xs : R^[n]) : R^[n] :=
+  letI : Inhabited R := ⟨0⟩
+  Tensor.ofFn fun i : Fin n => hNext xs i.1
+
+/-- The right-hand side of the clamped system: `6 (δᵢ − δᵢ₋₁)`, with `δₙ₋₁ := dn` and
+`δ₋₁ := d0`. -/
+def clampedRhs (d0 dn : Y) (xs : R^[n]) (ys : Y^[n]) : Y^[n] :=
+  letI : Inhabited Y := ⟨0⟩
+  Tensor.ofFn fun i : Fin n =>
+    (6 : R) • ((if i.1 + 1 < n then divDiff xs ys i.1 else dn) -
+      (if i.1 = 0 then d0 else divDiff xs ys (i.1 - 1)))
+
 /-- Clamped moments with end slopes `d0`, `dn`: the full system. -/
 def clampedMoments (d0 dn : Y) (xs : R^[n]) (ys : Y^[n]) : Y^[n] :=
-  letI : Inhabited R := ⟨0⟩
-  letI : Inhabited Y := ⟨0⟩
-  match Tridiagonal.solve (n := n)
-      (Tensor.ofFn fun i : Fin n => hPrev xs i.1)
-      (Tensor.ofFn fun i : Fin n => 2 * (hPrev xs i.1 + hNext xs i.1))
-      (Tensor.ofFn fun i : Fin n => hNext xs i.1)
-      (Tensor.ofFn fun i : Fin n =>
-        (6 : R) • ((if i.1 + 1 < n then divDiff xs ys i.1 else dn) -
-          (if i.1 = 0 then d0 else divDiff xs ys (i.1 - 1)))) with
+  match Tridiagonal.solve (clampedLower xs) (clampedDiag xs) (clampedUpper xs)
+      (clampedRhs d0 dn xs ys) with
   | some z => z
   | none => zeroMoments
 
