@@ -24,8 +24,8 @@ Mathlib's shifted Legendre polynomial by `Pₙ(x) = P̃ₙ((1 - x)/2)`, with Bon
 recurrence (`legendre_succ_succ`, proved coefficient by coefficient for `P̃ₙ`), its derivative form,
 the leading coefficient, and orthogonality to lower degrees (`integral_legendre_mul_eq_zero`, from
 Rodrigues' formula and iterated integration by parts), and its `n` simple roots in `(-1, 1)`
-(`card_roots_toFinset_legendre`, by Rolle on Rodrigues' formula). Mathlib only: no NumLean, no
-`Impl`.
+(`card_roots_toFinset_legendre`, by Rolle on Rodrigues' formula), `Pₙ(-1) = (-1)ⁿ` and the norm
+`∫₋₁¹ Pₙ² = 2/(2n + 1)` (`integral_legendre_sq`). Mathlib only: no NumLean, no `Impl`.
 -/
 
 @[expose] public section
@@ -479,5 +479,93 @@ theorem mem_Ioo_of_isRoot_legendre {n : ℕ} {x : ℝ} (h : (legendre n).IsRoot 
   rw [hroots] at hx
   obtain ⟨i, -, rfl⟩ := Finset.mem_image.mp hx
   exact hI i
+
+/-! ### The value at `-1` and the norm -/
+
+/-- `Pₙ(-1) = (-1)ⁿ`. Proof: routine (induction with `legendre_succ_succ`). -/
+theorem eval_neg_one_legendre (n : ℕ) : (legendre n).eval (-1) = (-1) ^ n := by
+  have key : ∀ n, (legendre n).eval (-1) = (-1) ^ n ∧
+      (legendre (n + 1)).eval (-1) = (-1) ^ (n + 1) := by
+    intro n
+    induction n with
+    | zero => simp [legendre_zero, legendre_one]
+    | succ n ih =>
+      refine ⟨ih.2, ?_⟩
+      have h := congrArg (Polynomial.eval (-1 : ℝ)) (legendre_succ_succ n)
+      simp only [eval_smul, eval_sub, eval_mul, eval_X, smul_eq_mul, ih.1, ih.2] at h
+      have hn : ((n : ℝ) + 2) ≠ 0 := by positivity
+      apply mul_left_cancel₀ hn
+      rw [h]; ring
+  exact (key n).1
+
+/-- Bonnet's recurrence integrated against `q` on `[-1, 1]`. Proof: routine. -/
+private lemma integral_legendre_succ_succ_mul (m : ℕ) (q : Polynomial ℝ) :
+    ((m : ℝ) + 2) * ∫ x in (-1 : ℝ)..1, (legendre (m + 2)).eval x * q.eval x =
+      (2 * (m : ℝ) + 3) * (∫ x in (-1 : ℝ)..1, x * (legendre (m + 1)).eval x * q.eval x) -
+        ((m : ℝ) + 1) * ∫ x in (-1 : ℝ)..1, (legendre m).eval x * q.eval x := by
+  have h := congrArg (fun p : Polynomial ℝ => ∫ x in (-1 : ℝ)..1, (p * q).eval x)
+    (legendre_succ_succ m)
+  simp only [smul_mul_assoc, sub_mul, eval_sub, eval_smul, eval_mul, eval_X, smul_eq_mul] at h
+  rw [intervalIntegral.integral_sub, intervalIntegral.integral_const_mul,
+    intervalIntegral.integral_const_mul, intervalIntegral.integral_const_mul] at h
+  · rw [h]
+  all_goals exact (Continuous.intervalIntegrable (by fun_prop) _ _)
+
+/-- The norm of `Pₙ`: `∫₋₁¹ Pₙ² = 2 / (2n + 1)`. Proof: routine (Bonnet's recurrence against
+`Pₘ` and `Pₘ₊₂` with orthogonality gives `∫ Pₙ₊₂² = (2n + 3)/(2n + 5) ∫ Pₙ₊₁²`; induction from
+`∫ P₁² = 2/3`). -/
+theorem integral_legendre_sq (n : ℕ) :
+    ∫ x in (-1 : ℝ)..1, ((legendre n).eval x) ^ 2 = 2 / (2 * n + 1) := by
+  have horth : ∀ m, ∫ x in (-1 : ℝ)..1, (legendre (m + 2)).eval x * (legendre m).eval x = 0 :=
+    fun m => integral_legendre_mul_eq_zero _ _ (by rw [natDegree_legendre]; omega)
+  -- `∫ x Pₘ₊₁ Pₘ`, from the recurrence against `Pₘ`
+  have hA : ∀ m : ℕ, (2 * (m : ℝ) + 3) *
+      ∫ x in (-1 : ℝ)..1, x * (legendre (m + 1)).eval x * (legendre m).eval x =
+      ((m : ℝ) + 1) * ∫ x in (-1 : ℝ)..1, (legendre m).eval x * (legendre m).eval x := by
+    intro m
+    have h := integral_legendre_succ_succ_mul m (legendre m)
+    rw [horth, mul_zero] at h
+    linarith
+  -- `∫ x Pₘ₊₁ Pₘ₊₂`, from the recurrence against `Pₘ₊₂`
+  have hB : ∀ m : ℕ, ((m : ℝ) + 2) *
+      ∫ x in (-1 : ℝ)..1, (legendre (m + 2)).eval x * (legendre (m + 2)).eval x =
+      (2 * (m : ℝ) + 3) *
+        ∫ x in (-1 : ℝ)..1, x * (legendre (m + 1)).eval x * (legendre (m + 2)).eval x := by
+    intro m
+    have h := integral_legendre_succ_succ_mul m (legendre (m + 2))
+    have h0 : ∫ x in (-1 : ℝ)..1, (legendre m).eval x * (legendre (m + 2)).eval x = 0 := by
+      simp_rw [mul_comm ((legendre m).eval _)]; exact horth m
+    rw [h0, mul_zero, sub_zero] at h
+    exact h
+  simp_rw [sq]
+  -- the norms of `Pₖ₊₁`, by induction
+  have hsucc : ∀ k : ℕ, ∫ x in (-1 : ℝ)..1, (legendre (k + 1)).eval x * (legendre (k + 1)).eval x =
+      2 / (2 * ((k + 1 : ℕ) : ℝ) + 1) := by
+    intro k
+    induction k with
+    | zero =>
+      simp only [zero_add, legendre_one, eval_X]
+      rw [intervalIntegral.integral_eq_sub_of_hasDerivAt (f := fun x : ℝ => x ^ 3 / 3)
+        (fun x _ => by simpa [sq] using (hasDerivAt_pow 3 x).div_const 3)
+        (Continuous.intervalIntegrable (by fun_prop) _ _)]
+      norm_num
+    | succ k ih =>
+      have ha := hA (k + 1)
+      have hb := hB k
+      have hsym : ∫ x in (-1 : ℝ)..1, x * (legendre (k + 1 + 1)).eval x *
+          (legendre (k + 1)).eval x =
+          ∫ x in (-1 : ℝ)..1, x * (legendre (k + 1)).eval x * (legendre (k + 2)).eval x := by
+        congr 1; funext x; ring
+      rw [hsym, ih] at ha
+      push_cast at ha hb ⊢
+      have hk : (2 * (k : ℝ) + 3) ≠ 0 := by positivity
+      have hk2 : ((k : ℝ) + 2) ≠ 0 := by positivity
+      have hk5 : (2 * ((k : ℝ) + 1 + 1) + 1) ≠ 0 := by positivity
+      field_simp at ha hb ⊢
+      nlinarith [ha, hb]
+  rcases n with _ | k
+  · simp [legendre_zero]
+    norm_num
+  · exact hsucc k
 
 end SciLeanReborn.Theory.Quad

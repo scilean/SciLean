@@ -14,7 +14,8 @@ public import Mathlib.Topology.Order.IntermediateValue
 The exact `n`-point Gauss–Legendre rule on `[-1, 1]`: nodes are the roots of `Pₙ`, weights are the
 integrals of the Lagrange basis polynomials (interpolatory weights). The rule is exact on degree
 `< 2n` (`gaussLegendre_exact`), its nodes lie in `(-1, 1)` and its weights are positive and sum to
-`2` (`gaussLegendre_nodes_weights`). Mathlib only: no NumLean, no `Impl`.
+`2` (`gaussLegendre_nodes_weights`), and the weights are `2 / ((1 - xᵢ²) Pₙ'(xᵢ)²)`
+(`gaussLegendreWeights_eq_formula`). Mathlib only: no NumLean, no `Impl`.
 -/
 
 @[expose] public section
@@ -36,7 +37,7 @@ noncomputable def gaussLegendreWeights (n : ℕ) (i : Fin n) : ℝ :=
   ∫ x in (-1 : ℝ)..1, (Lagrange.basis Finset.univ (gaussLegendreNodes n) i).eval x
 
 /-- The classical weight formula `2 / ((1 - x²) Pₙ'(x)²)`, evaluated at any `x`. At the exact
-nodes it equals `gaussLegendreWeights`. -/
+nodes it equals `gaussLegendreWeights` (`gaussLegendreWeights_eq_formula`). -/
 noncomputable def gaussLegendreWeightFormula (n : ℕ) (x : ℝ) : ℝ :=
   2 / ((1 - x ^ 2) * ((Polynomial.derivative (legendre n)).eval x) ^ 2)
 
@@ -218,6 +219,77 @@ theorem gaussLegendre_nodes_weights (n : ℕ) (hn : 0 < n) :
     rw [h]
     simp
     norm_num
+
+/-! ### The weight formula -/
+
+/-- At the exact nodes the weights are given by the classical formula
+`wᵢ = 2 / ((1 - xᵢ²) Pₙ'(xᵢ)²)`. Proof: routine (with `q = Pₙ / (X - xᵢ)` of degree `n - 1`:
+`q(xⱼ) = 0` for `j ≠ i` and `q(xᵢ) = Pₙ'(xᵢ)`, so exactness on `Pₙ' q` gives
+`wᵢ Pₙ'(xᵢ)² = ∫ q Pₙ'`; integration by parts with `∫ q' Pₙ = 0` and `Pₙ(±1) = (±1)ⁿ` gives
+`q(1) - (-1)ⁿ q(-1) = 1/(1 - xᵢ) + 1/(1 + xᵢ) = 2/(1 - xᵢ²)`). -/
+theorem gaussLegendreWeights_eq_formula (n : ℕ) (hn : 0 < n) (i : Fin n) :
+    gaussLegendreWeights n i = gaussLegendreWeightFormula n (gaussLegendreNodes n i) := by
+  set P := legendre n with hPdef
+  set x := gaussLegendreNodes n i with hxdef
+  set q := P /ₘ (X - C x) with hqdef
+  have hPq : (X - C x) * q = P :=
+    mul_divByMonic_eq_iff_isRoot.mpr (eval_legendre_gaussLegendreNodes n i)
+  have hqdeg : q.natDegree < n := by
+    rw [hqdef, natDegree_divByMonic _ (monic_X_sub_C x), natDegree_X_sub_C, hPdef,
+      natDegree_legendre]
+    omega
+  -- `q(xᵢ) = Pₙ'(xᵢ)` and `q(xⱼ) = 0` for `j ≠ i`
+  have hqx : q.eval x = (derivative P).eval x := by
+    have h := congrArg (fun p => (derivative p).eval x) hPq
+    simpa [derivative_mul] using h
+  have hqj : ∀ j, j ≠ i → q.eval (gaussLegendreNodes n j) = 0 := by
+    intro j hj
+    have h := congrArg (eval (gaussLegendreNodes n j)) hPq
+    rw [eval_mul, eval_sub, eval_X, eval_C, hPdef, eval_legendre_gaussLegendreNodes] at h
+    have hne : gaussLegendreNodes n j - x ≠ 0 :=
+      sub_ne_zero.mpr ((gaussLegendreNodes_strictMono n).injective.ne hj)
+    exact (mul_eq_zero.mp h).resolve_left hne
+  -- exactness on `Pₙ' q`, of degree `2n - 2`
+  have hdeg : (derivative P * q).natDegree < 2 * n := by
+    refine natDegree_mul_le.trans_lt ?_
+    have h1 := natDegree_derivative_le P
+    have h2 : P.natDegree = n := natDegree_legendre n
+    omega
+  have hex := sum_weights_mul_eval_eq_integral n hn _ hdeg
+  rw [Finset.sum_eq_single i (fun j _ hj => by rw [eval_mul, hqj j hj, mul_zero, mul_zero])
+    (by simp), eval_mul, hqx] at hex
+  -- integration by parts: `∫ q Pₙ' = q(1) Pₙ(1) - q(-1) Pₙ(-1) - ∫ q' Pₙ`, and `∫ q' Pₙ = 0`
+  have hparts := intervalIntegral.integral_mul_deriv_eq_deriv_mul (a := (-1 : ℝ)) (b := 1)
+    (u := fun y => q.eval y) (v := fun y => P.eval y) (u' := fun y => (derivative q).eval y)
+    (v' := fun y => (derivative P).eval y) (fun y _ => q.hasDerivAt y)
+    (fun y _ => P.hasDerivAt y) ((derivative q).continuous.intervalIntegrable _ _)
+    ((derivative P).continuous.intervalIntegrable _ _)
+  have horth : ∫ y in (-1 : ℝ)..1, (derivative q).eval y * P.eval y = 0 := by
+    rw [show (fun y => (derivative q).eval y * P.eval y) =
+      fun y => P.eval y * (derivative q).eval y from funext fun y => mul_comm _ _]
+    exact integral_legendre_mul_eq_zero n _
+      ((natDegree_derivative_le q).trans_lt (by omega))
+  rw [horth, sub_zero, hPdef, eval_one_legendre, eval_neg_one_legendre] at hparts
+  simp only [eval_mul] at hex
+  rw [show (fun y => (derivative P).eval y * q.eval y) =
+    fun y => q.eval y * (derivative P).eval y from funext fun y => mul_comm _ _, hparts] at hex
+  -- `(1 - x) q(1) = 1` and `(-1 - x) q(-1) = (-1)ⁿ`
+  have h1 : (1 - x) * q.eval 1 = 1 := by
+    have h := congrArg (eval 1) hPq
+    rwa [eval_mul, eval_sub, eval_X, eval_C, hPdef, eval_one_legendre] at h
+  have h2 : (-1 - x) * q.eval (-1) = (-1) ^ n := by
+    have h := congrArg (eval (-1)) hPq
+    rwa [eval_mul, eval_sub, eval_X, eval_C, hPdef, eval_neg_one_legendre] at h
+  have hs : ((-1 : ℝ) ^ n) ^ 2 = 1 := by rw [← pow_mul, mul_comm, pow_mul]; norm_num
+  have hxI := gaussLegendreNodes_mem_Ioo n i
+  have hd := eval_derivative_legendre_gaussLegendreNodes_ne_zero n i
+  rw [← hxdef] at hxI hd hex
+  have hden : (1 - x ^ 2) * ((derivative P).eval x) ^ 2 ≠ 0 := by
+    have : 0 < 1 - x ^ 2 := by nlinarith [hxI.1, hxI.2]
+    positivity
+  unfold gaussLegendreWeightFormula
+  rw [← hPdef, eq_div_iff hden]
+  linear_combination (1 - x ^ 2) * hex + (1 + x) * h1 + (1 - x) * (-1) ^ n * h2 + (1 - x) * hs
 
 /-! ### Sign-changing brackets capture the roots -/
 
