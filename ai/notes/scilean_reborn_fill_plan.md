@@ -327,6 +327,20 @@ Design §5.4. Base file: `Rule` constructors and `apply`/`composite`, `integrate
    vector-valued integrand, an integrand with an integrable endpoint singularity (`x^{-1/2}`,
    measured accuracy only); SciPy `quad`, `fixed_quad` references.
 
+API change (Tomáš, 2026-10-07): option (A) plus a tolerance knob. `Rule.gaussLegendre n δ`
+returns a `CertifiedRule R n` (`rule : Rule R n`, `status : RuleStatus`, with `RuleStatus` =
+`success | uncertified`, both in `Quadrature/Basic.lean`). `status = .success` iff `0 < δ`, `Pₙ`
+changes sign on every `[xᵢ - δ, xᵢ + δ]`, these brackets are disjoint, increasing and inside
+`(-1, 1)`, and every weight denominator `(1 - xᵢ²) Pₙ'(xᵢ)²` is positive (without `0 < δ` and the
+positive denominators, positive weights would not follow from the check). The base theorems are
+now `Rule.gaussLegendre_certified` (checked nodes within `δ` of the exact roots, weights by the
+formula at the computed nodes), `gaussLegendre_nodes_weights` (`0 < n`; interior nodes and positive
+weights from the check, `|∑ wᵢ - 2| ≤ C δ` for `δ < δ₀`), `gaussLegendre_exact` (`0 < n`,
+`natDegree < 2n`; error `≤ C δ`) and `gaussLegendre_composite_error_le` (`0 < n`; the old bound plus
+`C δ`); `C`, `δ₀` are existential. `n = 0` gives the empty rule with a vacuous `.success`. The
+Spec statements live in `Quadrature/Spec/Gauss.lean` (skeletons, proved by later steps of this
+phase); this step is the new "no API change" baseline for these declarations.
+
 Exit criterion: the general one. Expected `Proof: hard`: `gaussLegendre_composite_error_le`
 (Peano kernel with the explicit constant), `gaussLegendre_nodes_weights` if Mathlib's Legendre
 polynomial API is insufficient; say which in Findings.

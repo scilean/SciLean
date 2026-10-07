@@ -7,8 +7,10 @@ public import SciLeanReborn.Quadrature.Impl.Gauss
 public import SciLeanReborn.Quadrature.Impl.ClenshawCurtis
 public import SciLeanReborn.Quadrature.Impl.Adaptive
 public import SciLeanReborn.Quadrature.Theory.Rule
+public import SciLeanReborn.Quadrature.Theory.Gauss
 public import SciLeanReborn.Quadrature.Theory.ChangeOfVariables
 public import SciLeanReborn.Quadrature.Spec.Rule
+public import SciLeanReborn.Quadrature.Spec.Gauss
 public import SciLeanReborn.Quadrature.Spec.Adaptive
 public import Mathlib.Analysis.SpecialFunctions.Integrals.Basic
 public import Mathlib.Analysis.Calculus.IteratedDeriv.Defs
@@ -54,9 +56,17 @@ def apply {Y : Type} [ValueSpace Y R] (r : Rule R n) (f : R → Y) (a b : R) :
 def composite {Y : Type} [ValueSpace Y R] (r : Rule R n) (m : ℕ) (f : R → Y) (a b : R) :
     Y := Impl.Quad.Rule.composite r m f a b
 
-/-- `n`-point Gauss–Legendre: nodes are the roots of the Legendre polynomial `Pₙ`; exact for
-polynomials of degree `≤ 2n - 1`. Computed by Newton iteration on `Pₙ` (not tabulated). -/
-def gaussLegendre (n : ℕ) : Rule R n := Impl.Quad.Rule.gaussLegendre n
+/-- `n`-point Gauss–Legendre rule with an a posteriori check of tolerance `δ`.
+* Each node is found by Newton's method on the Legendre polynomial `Pₙ` (three-term recurrence)
+  from the asymptotic guess `cos((i - 1/4)π/(n + 1/2))`.
+* Each weight is `2 / ((1 - x²) Pₙ'(x)²)` at the computed node `x`.
+* The nodes are increasing; nothing is clamped, rescaled or tabulated.
+* `status = .success` iff `0 < δ`, `Pₙ` changes sign on every `[xᵢ - δ, xᵢ + δ]`, these brackets
+  are disjoint, increasing and inside `(-1, 1)`, and every weight denominator
+  `(1 - xᵢ²) Pₙ'(xᵢ)²` is positive; otherwise `.uncertified` (the computed rule is still returned).
+* A checked rule is within `δ` of the exact rule (`Rule.gaussLegendre_certified`), which is exact
+  on degree `≤ 2n - 1` (`Theory.Quad.gaussLegendre_exact`). -/
+def gaussLegendre (n : ℕ) (δ : R) : CertifiedRule R n := Impl.Quad.Rule.gaussLegendre n δ
 
 /-- Gauss–Kronrod pair: the `n`-point Gauss rule and its `2n + 1`-point Kronrod extension, which
 reuses the Gauss nodes. Their difference is the error estimate used by `integrate`. -/
@@ -109,35 +119,54 @@ theorem Rule.composite_eq {n : ℕ} (r : Rule ℝ n) (m : ℕ) (f : ℝ → ℝ^
       ∑ k : Fin m, r.apply f (a + k * ((b - a) / m)) (a + (k + 1) * ((b - a) / m)) :=
     Spec.Quad.Rule.composite_eq r m f a b
 
-/-- Gauss–Legendre nodes lie in `(-1, 1)` and its weights are positive and sum to `2`.
-Proof: the nodes are the roots of `Pₙ`, which are simple and interior; positivity from the
-classical formula `wᵢ = 2 / ((1 - xᵢ²) Pₙ'(xᵢ)²)`. -/
-theorem Rule.gaussLegendre_nodes_weights (n : ℕ) :
-    (∀ i : Fin n, (Rule.gaussLegendre (R := ℝ) n).nodes[i] ∈ Set.Ioo (-1 : ℝ) 1) ∧
-    (∀ i : Fin n, 0 < (Rule.gaussLegendre (R := ℝ) n).weights[i]) ∧
-    ∑ i : Fin n, (Rule.gaussLegendre (R := ℝ) n).weights[i] = 2 :=
-    Spec.Quad.Rule.gaussLegendre_nodes_weights n
+/-- A checked Gauss–Legendre rule is within `δ` of the exact one: every node is within `δ` of the
+exact root of `Pₙ` and every weight is the classical formula at the computed node.
+Proof: routine (the brackets are disjoint and each contains a sign change, so they capture the
+`n` roots of `Pₙ` in order). -/
+theorem Rule.gaussLegendre_certified (n : ℕ) (δ : ℝ)
+    (h : (Rule.gaussLegendre (R := ℝ) n δ).status = .success) :
+    (∀ i : Fin n, |(Rule.gaussLegendre (R := ℝ) n δ).rule.nodes[i] -
+        Theory.Quad.gaussLegendreNodes n i| < δ) ∧
+    ∀ i : Fin n, (Rule.gaussLegendre (R := ℝ) n δ).rule.weights[i] =
+        Theory.Quad.gaussLegendreWeightFormula n (Rule.gaussLegendre (R := ℝ) n δ).rule.nodes[i] :=
+    Spec.Quad.Rule.gaussLegendre_certified n δ h
 
-/-- `n`-point Gauss–Legendre is exact on polynomials of degree `≤ 2n - 1` (scalar integrands;
-the vector-valued case follows from `Rule.apply_eq` componentwise).
-Proof: divide `p` by `Pₙ`; the quotient integrates to zero by orthogonality and the remainder is
-interpolated exactly at the nodes. -/
-theorem Rule.gaussLegendre_exact (n : ℕ) (p : Polynomial ℝ) (hp : p.natDegree ≤ 2 * n - 1)
-    (a b : ℝ) :
-    (Rule.gaussLegendre n).apply p.eval a b = ∫ x in a..b, p.eval x :=
-    Spec.Quad.Rule.gaussLegendre_exact n p hp a b
+/-- A checked Gauss–Legendre rule has interior nodes and positive weights, and its weights sum to
+`2` up to `C δ`, for small `δ`.
+Proof: planned (check + perturbation theorem). -/
+theorem Rule.gaussLegendre_nodes_weights (n : ℕ) (hn : 0 < n) :
+    (∀ δ : ℝ, (Rule.gaussLegendre (R := ℝ) n δ).status = .success →
+      (∀ i : Fin n, (Rule.gaussLegendre (R := ℝ) n δ).rule.nodes[i] ∈ Set.Ioo (-1 : ℝ) 1) ∧
+      ∀ i : Fin n, 0 < (Rule.gaussLegendre (R := ℝ) n δ).rule.weights[i]) ∧
+    ∃ C δ₀ : ℝ, 0 < δ₀ ∧ ∀ δ : ℝ, δ < δ₀ → (Rule.gaussLegendre (R := ℝ) n δ).status = .success →
+      |∑ i : Fin n, (Rule.gaussLegendre (R := ℝ) n δ).rule.weights[i] - 2| ≤ C * δ :=
+    Spec.Quad.Rule.gaussLegendre_nodes_weights n hn
+
+/-- A checked `n`-point Gauss–Legendre rule integrates polynomials of degree `< 2n` up to `C δ`
+(scalar integrands; the vector-valued case follows from `Rule.apply_eq` componentwise), where
+`C` and `δ₀` depend on `n`, `p`, `a`, `b`.
+Proof: planned (check + perturbation theorem: the exact rule is exact on degree `≤ 2n - 1`
+by `Theory.Quad.gaussLegendre_exact`, and the computed nodes and weights are within `δ` of it). -/
+theorem Rule.gaussLegendre_exact (n : ℕ) (hn : 0 < n) (p : Polynomial ℝ)
+    (hp : p.natDegree < 2 * n) (a b : ℝ) :
+    ∃ C δ₀ : ℝ, 0 < δ₀ ∧ ∀ δ : ℝ, δ < δ₀ → (Rule.gaussLegendre (R := ℝ) n δ).status = .success →
+      |(Rule.gaussLegendre (R := ℝ) n δ).rule.apply p.eval a b - ∫ x in a..b, p.eval x| ≤ C * δ :=
+    Spec.Quad.Rule.gaussLegendre_exact n hn p hp a b
 
 /-- Error of the composite `n`-point Gauss–Legendre rule with `m` subintervals, for
 `f ∈ C^{2n}[a, b]` with `‖f^{(2n)}‖ ≤ M` there:
-`(b - a) * h^{2n} * (n!)⁴ / ((2n + 1) ((2n)!)³) * M`, `h = (b - a)/m`.
-Proof: Peano kernel / Hermite interpolation error on each subinterval, summed. -/
-theorem Rule.gaussLegendre_composite_error_le (n m : ℕ) (hm : 0 < m)
+`(b - a) * h^{2n} * (n!)⁴ / ((2n + 1) ((2n)!)³) * M`, `h = (b - a)/m`, plus `C δ` for the
+tolerance `δ` of the check (small `δ`, checked rule).
+Proof: planned (Peano kernel / Hermite interpolation error on each subinterval, summed, for the
+exact rule; uses the `Proof: hard` exact-rule bound; plus the perturbation theorem). -/
+theorem Rule.gaussLegendre_composite_error_le (n m : ℕ) (hn : 0 < n) (hm : 0 < m)
     (f : ℝ → ℝ^[J]) (a b : ℝ) (hab : a ≤ b) (hf : ContDiffOn ℝ (2 * n) f (Set.Icc a b)) (M : ℝ)
     (hM : ∀ x ∈ Set.Icc a b, ‖iteratedDeriv (2 * n) f x‖ ≤ M) :
-    ‖(Rule.gaussLegendre n).composite m f a b - ∫ x in a..b, f x‖ ≤
-      (b - a) * ((b - a) / m) ^ (2 * n) *
-        ((n.factorial : ℝ) ^ 4 / ((2 * n + 1) * ((2 * n).factorial : ℝ) ^ 3)) * M :=
-    Spec.Quad.Rule.gaussLegendre_composite_error_le n m hm f a b hab hf M hM
+    ∃ C δ₀ : ℝ, 0 < δ₀ ∧ ∀ δ : ℝ, δ < δ₀ → (Rule.gaussLegendre (R := ℝ) n δ).status = .success →
+      ‖(Rule.gaussLegendre (R := ℝ) n δ).rule.composite m f a b - ∫ x in a..b, f x‖ ≤
+        (b - a) * ((b - a) / m) ^ (2 * n) *
+          ((n.factorial : ℝ) ^ 4 / ((2 * n + 1) * ((2 * n).factorial : ℝ) ^ 3)) * M + C * δ :=
+    Spec.Quad.Rule.gaussLegendre_composite_error_le n m hn hm f a b hab hf M hM
 
 /-- Error of the composite trapezoid rule: `(b - a) * h² / 12 * M` with `‖f''‖ ≤ M`.
 Proof: linear interpolation error on each subinterval, integrated. -/

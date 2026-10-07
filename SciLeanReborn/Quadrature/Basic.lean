@@ -5,7 +5,7 @@ public import SciLeanReborn.Basic
 /-!
 # Quadrature: shared types
 
-`Rule`, `Config`, `Status`, `Result` and `Interval`, imported by the `Impl` and `Spec` modules
+`Rule`, `RuleStatus`, `CertifiedRule`, `Config`, `Status`, `Result` and `Interval`, imported by the `Impl` and `Spec` modules
 and re-exported by `SciLeanReborn.Quadrature`.
 -/
 
@@ -21,6 +21,23 @@ structure Rule (R : Type) (n : ℕ) {Rs : ℕ → Type} [RealModelOps R Rs] wher
   nodes : R^[n]
   /-- Weights; they sum to `2`. -/
   weights : R^[n]
+
+/-- Whether the a posteriori check of `Rule.gaussLegendre` passed. -/
+inductive RuleStatus where
+  /-- The check passed: `0 < δ`, `Pₙ` changes sign on every `[xᵢ - δ, xᵢ + δ]`, these brackets are
+  disjoint, increasing and inside `(-1, 1)`, and every weight denominator `(1 - xᵢ²) Pₙ'(xᵢ)²`
+  is positive. -/
+  | success
+  /-- The check failed; the computed rule is still returned. -/
+  | uncertified
+  deriving Repr, DecidableEq, Inhabited
+
+/-- A rule together with the outcome of its a posteriori check. -/
+structure CertifiedRule (R : Type) (n : ℕ) {Rs : ℕ → Type} [RealModelOps R Rs] where
+  /-- The computed rule. -/
+  rule : Rule R n
+  /-- Whether the check passed. -/
+  status : RuleStatus
 
 /-- Tolerances and limits for `integrate`. Stops when the error estimate is
 `≤ atol + rtol * ‖value‖`. -/

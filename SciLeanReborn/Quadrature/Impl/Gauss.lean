@@ -19,7 +19,7 @@ variable {R : Type} {Rs : ℕ → Type} [RealModelOps R Rs]
 namespace Rule
 
 /-- `n`-point Gauss–Legendre rule. Implements `Quad.Rule.gaussLegendre`; its docstring is the contract. -/
-def gaussLegendre (n : ℕ) : Quad.Rule R n := by
+def gaussLegendre (n : ℕ) (δ : R) : Quad.CertifiedRule R n := by
   sorry
 
 /-- Gauss–Kronrod pair. Implements `Quad.Rule.gaussKronrod`; its docstring is the contract. -/
