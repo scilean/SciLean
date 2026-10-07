@@ -173,6 +173,48 @@ for npts in (5, 9, 17):
           "rate", None if prev is None else prev / err)
     prev = err
 
+# Interpolation: cubic splines (SciPy `CubicSpline`, `extrapolate=True`, so the end pieces are
+# extended also for the periodic condition). Data of `SciLeanRebornTests/Interpolation.lean`:
+# nodes are the first `n` of `SPL_X`, values `sin x + x^2 / 10` (the last value equal to the first
+# for `periodic`), clamped with the exact end slopes `cos x + x / 5`; the Lean side lists, per
+# boundary condition and `n`, the values and first derivatives at `SPL_Q` and the integrals over
+# `SPL_I` (`CubicSpline.__call__`, `.derivative()` and `.integrate(a, b)`).
+SPL_X = [0.0, 0.3, 0.7, 1.0, 1.6, 2.0, 2.2, 3.0, 3.5]
+SPL_Q = [-0.5, 0.1, 0.45, 0.85, 1.3, 1.9, 2.5, 3.2, 4.0]
+SPL_I = [(0.2, 1.4), (-0.5, 2.0), (0.0, 3.5), (1.0, 4.0)]
+
+
+def spl_data(bc, n):
+    xs = np.array(SPL_X[:n])
+    ys = np.sin(xs) + xs ** 2 / 10
+    if bc == "periodic":
+        ys[-1] = ys[0]
+    if bc == "clamped":
+        d = lambda t: np.cos(t) + t / 5
+        bct = ((1, d(xs[0])), (1, d(xs[-1])))
+    else:
+        bct = {"natural": "natural", "notAKnot": "not-a-knot", "periodic": "periodic"}[bc]
+    return xs, ys, interpolate.CubicSpline(xs, ys, bc_type=bct, extrapolate=True)
+
+
+for bc in ("natural", "clamped", "notAKnot", "periodic"):
+    for n in (2, 3, 4, 5, 9):
+        xs, ys, cs = spl_data(bc, n)
+        print(f'LEAN spline ("{bc}", {n}, {[float(v) for v in cs(SPL_Q)]}, '
+              f'{[float(v) for v in cs.derivative()(SPL_Q)]}, '
+              f'{[float(cs.integrate(a, b)) for a, b in SPL_I]})')
+for npts in (5, 9, 17):
+    gx = np.linspace(0, np.pi, npts)
+    dense = np.linspace(0, np.pi, 100001)
+    for name, bct in (("clamped", ((1, 1.0), (1, -1.0))), ("not-a-knot", "not-a-knot")):
+        cs = interpolate.CubicSpline(gx, np.sin(gx), bc_type=bct)
+        print(f"sin spline {name} {npts} nodes: max error",
+              repr(float(np.max(np.abs(cs(dense) - np.sin(dense))))))
+ex = interpolate.CubicSpline(np.array([0.0, 0.25, 0.5, 0.75, 1.0]), np.array([0.0, 1, 0, -1, 0]),
+                             bc_type="natural")
+print("Examples.spline natural: value and derivative at 0.3:", repr(float(ex(0.3))),
+      repr(float(ex.derivative()(0.3))))
+
 # Linear algebra: dense LU solves (numpy.linalg.solve)
 A = np.array([[0, 2, 1], [1, 1, 1], [2, 1, 3]], float)
 print("solve [[0,2,1],[1,1,1],[2,1,3]] x = [1,2,3]:", repr(np.linalg.solve(A, np.array([1.0, 2.0, 3.0])).tolist()))

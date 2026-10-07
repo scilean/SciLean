@@ -64,7 +64,7 @@ def moments : Quad.Result Float (Float^[2]) :=
 /-! ## Interpolation -/
 
 /-- Cubic spline through five points, evaluated at `0.3`, with its derivative. -/
-noncomputable def spline : Float × Float :=
+def spline : Float × Float :=
   let p := Interp.interp1D (.cubicSpline .natural) ⊞[0.0, 0.25, 0.5, 0.75, 1.0] ⊞[0.0, 1, 0, -1, 0]
   (p.eval 0.3, p.deriv 0.3)
 
