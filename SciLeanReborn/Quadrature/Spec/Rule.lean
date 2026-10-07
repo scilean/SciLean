@@ -5,6 +5,7 @@ public import SciLeanReborn.Quadrature.Impl.Rule
 public import SciLeanReborn.Quadrature.Impl.Gauss
 public import SciLeanReborn.Quadrature.Impl.ClenshawCurtis
 public import SciLeanReborn.Quadrature.Theory.Rule
+public import SciLeanReborn.Quadrature.Theory.Gauss
 public import Mathlib.Analysis.SpecialFunctions.Integrals.Basic
 public import Mathlib.Analysis.Calculus.IteratedDeriv.Defs
 public import Mathlib.Algebra.Polynomial.Eval.Defs
