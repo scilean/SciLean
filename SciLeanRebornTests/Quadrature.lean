@@ -1,11 +1,98 @@
 import SciLeanReborn
+import SciLeanRebornTests.Check
 
 /-!
 # Quadrature tests
 
-Scaffold (empty until the area's phase fills it). Entry points to test: `Quad.integrate`, `Quad.integrateOn`, `Quad.Rule.apply`, `Quad.Rule.composite`.
+Fixed rules: `Quad.Rule.apply`, `Quad.Rule.composite`, `Quad.Rule.trapezoid`, `Quad.Rule.simpson`.
+Adaptive integration and Gauss rules are tested by later steps of the phase.
 References: SciPy `quad`, `fixed_quad`.
 -/
 
+open SciLeanReborn SciLeanRebornTests
+
+namespace SciLeanRebornTests.Quad
+
+/-- Exactness on polynomials of degree `≤ 1` (trapezoid) and `≤ 3` (Simpson), on `[0, 1]` and
+`[-2, 3]`. The exact values are dyadic or sums of few terms, so the tolerance `1e-14` is rounding
+only. -/
+def testExactness : IO Unit := do
+  let tol := 1e-14
+  -- ∫₀¹ (2x + 1) = 2 and ∫₋₂³ (3x - 1) = 3 (9 - 4) / 2 - 5 = 5/2
+  let lin := fun x : Float => 2 * x + 1
+  let lin' := fun x : Float => 3 * x - 1
+  expectNear "trapezoid ∫₀¹ 2x+1" (Quad.Rule.trapezoid.apply lin 0 1) 2 tol
+  expectNear "trapezoid ∫₋₂³ 3x-1" (Quad.Rule.trapezoid.apply lin' (-2) 3) 2.5 tol
+  expectNear "simpson ∫₀¹ 2x+1" (Quad.Rule.simpson.apply lin 0 1) 2 tol
+  expectNear "simpson ∫₋₂³ 3x-1" (Quad.Rule.simpson.apply lin' (-2) 3) 2.5 tol
+  -- ∫₀¹ x³ = 1/4, ∫₋₂³ x³ = (81 - 16)/4, ∫₀¹ x² = 1/3, ∫₋₂³ x² = 35/3
+  let cube := fun x : Float => x * x * x
+  let sq := fun x : Float => x * x
+  expectNear "simpson ∫₀¹ x³" (Quad.Rule.simpson.apply cube 0 1) 0.25 tol
+  expectNear "simpson ∫₋₂³ x³" (Quad.Rule.simpson.apply cube (-2) 3) 16.25 tol
+  expectNear "simpson ∫₀¹ x²" (Quad.Rule.simpson.apply sq 0 1) (1 / 3) tol
+  expectNear "simpson ∫₋₂³ x²" (Quad.Rule.simpson.apply sq (-2) 3) (35 / 3) (10 * tol)
+  -- trapezoid is not exact on x²: ∫₀¹ x² ≈ 1/2, the error 1/6 is the expected size
+  expectNear "trapezoid ∫₀¹ x² (inexact)" (Quad.Rule.trapezoid.apply sq 0 1) 0.5 tol
+
+/-- Composite trapezoid and Simpson on `∫₀¹ eˣ = e - 1`, `m = 10, 100`. Errors must lie within the
+bounds `(b - a) h² / 12 · max |f''|` and `(b - a) h⁴ / 180 · max |f⁗|` with `h = (b - a)/m` and
+`max = e` (for Simpson this `h` is the subinterval length, so the bound is loose by the factor
+`16`); the slack `1e-15` covers rounding in the sum. Observed errors (`m = 10`, `m = 100`):
+trapezoid `1.4317e-3`, `1.4319e-5` (rate `99.98`, order 2); Simpson `5.96e-8`, `5.97e-12` (rate
+`≈ 9996`, order 4). The rates are checked within `±10%` of `100` and `10⁴`. -/
+def testComposite : IO Unit := do
+  let want := Float.exp 1 - 1
+  let slack := 1e-15
+  let e := Float.exp 1
+  let err {n : Nat} (r : Quad.Rule Float n) (m : Nat) : Float :=
+    ((r.composite m Float.exp 0 1) - want).abs
+  let trap10 := err Quad.Rule.trapezoid 10
+  let trap100 := err Quad.Rule.trapezoid 100
+  let simp10 := err Quad.Rule.simpson 10
+  let simp100 := err Quad.Rule.simpson 100
+  let bound2 (m : Float) := (1 / m) ^ 2 / 12 * e
+  let bound4 (m : Float) := (1 / m) ^ 4 / 180 * e
+  expect "trapezoid composite m=10 within bound" (trap10 ≤ bound2 10 + slack)
+    s!"{trap10} > {bound2 10}"
+  expect "trapezoid composite m=100 within bound" (trap100 ≤ bound2 100 + slack)
+    s!"{trap100} > {bound2 100}"
+  expect "simpson composite m=10 within bound" (simp10 ≤ bound4 10 + slack)
+    s!"{simp10} > {bound4 10}"
+  expect "simpson composite m=100 within bound" (simp100 ≤ bound4 100 + slack)
+    s!"{simp100} > {bound4 100}"
+  let rate2 := trap10 / trap100
+  expect "trapezoid rate ≈ 100" (rate2 ≥ 90 && rate2 ≤ 110) s!"rate {rate2}"
+  let rate4 := simp10 / simp100
+  expect "simpson rate ≈ 10⁴" (rate4 ≥ 9000 && rate4 ≤ 11000)
+    s!"rate {rate4} (errors {simp10}, {simp100})"
+
+/-- A vector-valued integrand `x ↦ (x, x²)` in `Float^[2]`: the first two moments on `[0, 1]`,
+`(1/2, 1/3)`, by the (exact on degree `≤ 3`) Simpson rule, tolerance `1e-14`; and the same by the
+composite trapezoid with `m = 1000`, tolerance `1e-6` (error `h² / 12 · 2 = 1.7e-7` in the second
+component). -/
+def testVector : IO Unit := do
+  let f : Float → Float^[2] := fun x => ⊞[x, x * x]
+  let v : Float^[2] := Quad.Rule.simpson.apply f 0 1
+  expectNear "simpson vector [0]" v[0] 0.5 1e-14
+  expectNear "simpson vector [1]" v[1] (1 / 3) 1e-14
+  let w : Float^[2] := Quad.Rule.trapezoid.composite 1000 f 0 1
+  expectNear "trapezoid composite vector [0]" w[0] 0.5 1e-6
+  expectNear "trapezoid composite vector [1]" w[1] (1 / 3) 1e-6
+
+/-- Edge cases: `m = 0` gives `0` (also on a nonempty interval) and the empty rule (`n = 0`) gives
+`0`; both are exact, tolerance `0`. -/
+def testEdge : IO Unit := do
+  expectNear "composite m = 0" (Quad.Rule.simpson.composite 0 Float.exp 0 1) 0 0
+  let empty : Quad.Rule Float 0 := { nodes := 0, weights := 0 }
+  expectNear "empty rule apply" (empty.apply Float.exp 0 1) 0 0
+  expectNear "empty rule composite" (empty.composite 5 Float.exp 0 1) 0 0
+
+end SciLeanRebornTests.Quad
+
 /-- Runs the Quadrature tests; throws on failure. -/
-def SciLeanRebornTests.Quad.run : IO Unit := pure ()
+def SciLeanRebornTests.Quad.run : IO Unit := do
+  testExactness
+  testComposite
+  testVector
+  testEdge
