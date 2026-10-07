@@ -3,6 +3,7 @@ module
 public import SciLeanReborn.RootFinding.Basic
 public import SciLeanReborn.RootFinding.Impl.System
 public import SciLeanReborn.RootFinding.Theory.Newton
+public import SciLeanReborn.LinearAlgebra.Spec.LU
 
 /-!
 # Spec: root finding for systems
