@@ -9,12 +9,12 @@ public import SciLeanReborn.Optimization
 # Examples
 
 What calling the API looks like at `Float`. The root-finding examples and the quadrature examples
-`gaussian`, `gl5` and `moments` are implemented and computable; `scileantests` runs the
-root-finding ones, `gaussian` and `moments`, and checks the results. The other examples only
-type-check (the bodies they call are still `sorry`), they are here so the reviewer sees the call
-sites, not just the signatures. They are `noncomputable` for the same reason: a closed `sorry`
-constant would be run at module initialisation and abort `scileantests`. Drop the modifier once the
-bodies an example calls are implemented (Phases 2–4).
+`gaussian`, `gaussianLine`, `gl5` and `moments` are implemented and computable; `scileantests`
+runs the root-finding ones, `gaussian`, `gaussianLine` and `moments`, and checks the results. The
+other examples only type-check (the bodies they call are still `sorry`), they are here so the
+reviewer sees the call sites, not just the signatures. They are `noncomputable` for the same
+reason: a closed `sorry` constant would be run at module initialisation and abort `scileantests`.
+Drop the modifier once the bodies an example calls are implemented (Phases 2–4).
 -/
 
 @[expose] public section
@@ -51,7 +51,7 @@ def gaussian : Quad.Result Float Float :=
   Quad.integrate (fun x => Float.exp (-x * x)) (-1) 1 { rtol := 1e-10 }
 
 /-- `∫ℝ exp (-x²) = √π` through the whole-line transformation. -/
-noncomputable def gaussianLine : Quad.Result Float Float :=
+def gaussianLine : Quad.Result Float Float :=
   Quad.integrateOn (fun x => Float.exp (-x * x)) .univ
 
 /-- A fixed 5-point Gauss–Legendre rule on `[0, 1]`, and its nodes for use elsewhere. -/

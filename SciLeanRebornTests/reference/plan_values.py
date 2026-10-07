@@ -53,6 +53,14 @@ print("quad(exp(-x^2), -1, 1, epsrel=1e-10) =", repr(r[0]), "abserr", r[1],
 r = integrate.quad(lambda x: x**-0.5, 0, 1, full_output=1)
 print("quad(x^-1/2, 0, 1) =", repr(r[0]), "abserr", r[1], "neval", r[2]["neval"],
       "subintervals", r[2]["last"])
+# improper integrals: SciPy `quad` with infinite limits (default tolerances), value / abserr /
+# neval / subintervals
+for name, f, lo, hi in [("int_R e^{-x^2}", lambda x: np.exp(-x * x), -np.inf, np.inf),
+                        ("int_0^inf e^{-x^2}", lambda x: np.exp(-x * x), 0, np.inf),
+                        ("int_-inf^0 e^x", np.exp, -np.inf, 0)]:
+    r = integrate.quad(f, lo, hi, full_output=1)
+    print(f"quad {name} =", repr(r[0]), "abserr", r[1], "neval", r[2]["neval"],
+          "subintervals", r[2]["last"])
 for f, name in [(np.sqrt, "sqrt"), (np.log, "log")]:
     r = integrate.quad(f, 0, 1, full_output=1, epsabs=1e-12, epsrel=1e-12)
     print(f"int_0^1 {name} =", repr(r[0]), "SciPy quad evaluations:", r[2]["neval"])

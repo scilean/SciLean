@@ -270,6 +270,43 @@ def testIntegrateSingular : IO Unit := do
   expectNear "integrate x^{-1/2} (measured accuracy)" r.value 2 1e-2
   expectEvals "integrate x^{-1/2}" r 15
 
+/-- `Quad.integrateOn` on improper domains against SciPy 1.16.2 `quad` with infinite limits (default
+tolerances; `reference/plan_values.py`), with the default configuration (`rtol = 1e-8`, G7K15).
+`Examples.gaussianLine` is `∫ℝ e^{−x²} = √π`: SciPy `1.7724538509055159` (270 evaluations, 5
+subintervals), tolerance `1e-7`. `∫₀^∞ e^{−x²} = √π/2`: SciPy `0.8862269254527579` (135
+evaluations, 5 subintervals). `∫_{−∞}^0 eˣ = 1`: SciPy `1.0000000000000002` (135 evaluations, 5
+subintervals). The tolerance is `1e-7` (the stopping test is the relative `1e-8` on an estimate, not
+an error bound). `.Icc` agrees exactly with `integrate`: same value, estimate, status and
+statistics. Each result also checks `evals = 15 · (2m − 1)` for `m` subintervals. Observed with the
+default configuration: `∫ℝ e^{−x²}`: error `-2.0e-15`, estimate `6.4e-9`, 8 subintervals, 225
+evaluations; `∫₀^∞ e^{−x²}`: error `0` (to the last digit), estimate `8.6e-9`, 5 subintervals, 135
+evaluations; `∫_{−∞}^0 eˣ`: error `2.2e-16`, estimate `4.5e-11`, 5 subintervals, 135 evaluations.
+SciPy's QUADPACK reports 270 evaluations for the whole line (21 points per subinterval). -/
+def testIntegrateOn : IO Unit := do
+  let line := Examples.gaussianLine
+  expect "integrateOn univ converged" (line.status == .converged)
+  expectNear "integrateOn ∫ℝ e^{-x²}" line.value 1.7724538509055159 1e-7
+  expectEvals "integrateOn univ" line 15
+  let half := Quad.integrateOn (fun x : Float => Float.exp (-x * x)) (.Ici 0)
+  expect "integrateOn Ici converged" (half.status == .converged)
+  expectNear "integrateOn ∫₀^∞ e^{-x²}" half.value 0.8862269254527579 1e-7
+  expectEvals "integrateOn Ici" half 15
+  let neg := Quad.integrateOn (fun x : Float => Float.exp x) (.Iic 0)
+  expect "integrateOn Iic converged" (neg.status == .converged)
+  expectNear "integrateOn ∫_{-∞}^0 eˣ" neg.value 1 1e-7
+  expectEvals "integrateOn Iic" neg 15
+  let direct := Quad.integrate (fun x : Float => Float.exp (-x * x)) (-1) 1
+  let icc := Quad.integrateOn (fun x : Float => Float.exp (-x * x)) (.Icc (-1) 1)
+  expect "integrateOn Icc = integrate"
+    (icc.value == direct.value && icc.errorEstimate == direct.errorEstimate &&
+      icc.status == direct.status && icc.subintervals == direct.subintervals &&
+      icc.evals == direct.evals)
+  -- shifted half-lines: `∫_a^∞ e^{-(x-a)} = 1` and `∫_{-∞}^b e^{x-b} = 1`
+  let shifted := Quad.integrateOn (fun x : Float => Float.exp (-(x - 2))) (.Ici 2)
+  expectNear "integrateOn ∫₂^∞ e^{-(x-2)}" shifted.value 1 1e-7
+  let shifted' := Quad.integrateOn (fun x : Float => Float.exp (x - 3)) (.Iic 3)
+  expectNear "integrateOn ∫_{-∞}^3 e^{x-3}" shifted'.value 1 1e-7
+
 /-- Edge cases. `a = b` gives exactly `0`, `.converged`, no segments and no evaluations. `a > b`
 negates the value of `[b, a]` and keeps its statistics: `∫₁⁰ eˣ = 1 - e`, tolerance `1e-14`.
 `maxSubintervals := 1` on the oscillating `sin (50 x)` over `[0, 1]` stops with
@@ -338,3 +375,4 @@ def SciLeanRebornTests.Quad.run : IO Unit := do
   testIntegrateSingular
   testIntegrateEdge
   testIntegrateOrder3
+  testIntegrateOn

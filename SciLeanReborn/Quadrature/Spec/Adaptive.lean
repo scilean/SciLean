@@ -515,8 +515,10 @@ theorem integrate_value_eq (f : ℝ → ℝ^[J]) (a b : ℝ) (cfg : Config ℝ) 
 /-- The whole-line integral is computed through `x = t / (1 - t²)`. Proof: routine. -/
 theorem integrateOn_univ (f : ℝ → ℝ^[J]) (cfg : Config ℝ) :
     Impl.Quad.integrateOn f .univ cfg =
-      Impl.Quad.integrate (fun t => ((1 + t ^ 2) / (1 - t ^ 2) ^ 2) • f (t / (1 - t ^ 2))) (-1) 1 cfg := by
-  sorry
+      Impl.Quad.integrate (fun t => ((1 + t ^ 2) / (1 - t ^ 2) ^ 2) • f (t / (1 - t ^ 2)))
+        (-1) 1 cfg := by
+  unfold Impl.Quad.integrateOn
+  simp only [sq]
 
 end SciLeanReborn.Spec.Quad
 
