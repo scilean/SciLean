@@ -128,14 +128,14 @@ theorem Interp1D.cubicSpline_smooth {n : ℕ} (bc : BoundaryCondition (ℝ^[J]))
         (interp1D (.cubicSpline bc) xs ys).eval x = c₀ + x • c₁ + x ^ 2 • c₂ + x ^ 3 • c₃ :=
     Spec.Interp.Interp1D.cubicSpline_smooth bc xs ys hx hn
 
-/-- Clamped cubic spline error with exact end slopes: `5/384 * h⁴ * M` for `‖f⁗‖ ≤ M`
+/-- Clamped cubic spline error with exact end slopes (one-sided end slopes within `[x₀, xₙ₋₁]`): `5/384 * h⁴ * M` for `‖f⁗‖ ≤ M`
 (Hall–Meyer 1976). Proof: via the bound on the spline's second-derivative error. -/
 theorem Interp1D.cubicSpline_clamped_error_le {n : ℕ} (xs : ℝ^[n]) (hx : StrictMono (Nodes xs))
     (hn : 2 ≤ n) (f : ℝ → ℝ^[J]) (hf : ContDiffOn ℝ 4 f (span xs (by omega))) (M : ℝ)
     (hM : ∀ x ∈ span xs (by omega), ‖iteratedDeriv 4 f x‖ ≤ M) (x : ℝ)
     (hxx : x ∈ span xs (by omega)) :
-    ‖f x - (interp1D (.cubicSpline (.clamped (_root_.deriv f xs[(⟨0, by omega⟩ : Fin n)])
-        (_root_.deriv f xs[(⟨n - 1, by omega⟩ : Fin n)]))) xs (sample f xs)).eval x‖ ≤
+    ‖f x - (interp1D (.cubicSpline (.clamped (derivWithin f (span xs (by omega)) xs[(⟨0, by omega⟩ : Fin n)])
+        (derivWithin f (span xs (by omega)) xs[(⟨n - 1, by omega⟩ : Fin n)]))) xs (sample f xs)).eval x‖ ≤
       5 / 384 * meshSize xs ^ 4 * M :=
     Spec.Interp.Interp1D.cubicSpline_clamped_error_le xs hx hn f hf M hM x hxx
 

@@ -427,6 +427,15 @@ Design §5.3. Base file: `interp1D`, `Interp1D.uniform`, `eval`, `deriv`, `integ
    derivative and integral against closed forms, the 2D example; SciPy `interp1d`,
    `CubicSpline`, `BarycentricInterpolator`, `RegularGridInterpolator` references.
 
+**API change (Tomáš, 2026-10-07).** `Interp1D.cubicSpline_clamped_error_le` (base file and Spec)
+now takes the clamped end slopes as `derivWithin f (span xs _) xs[0]` and
+`derivWithin f (span xs _) xs[n-1]` instead of `deriv f ...`: `f` is only `ContDiffOn ℝ 4` on the
+closed span, so `deriv` at an endpoint can be 0 and the old statement was false. `hM` keeps
+`iteratedDeriv` (true as stated: the proofs only use interior points). This is the new
+no-API-change baseline for this declaration. Second decision: NumLean `ROps`/`RCOps` lack
+`acos`/`atan` (high-priority gap N17); `chebyshevNodes` works around it locally, with no API
+change; NumLean is not updated now.
+
 Exit criterion: the general one. Expected `Proof: hard`: `cubicSpline_clamped_error_le`,
 possibly `lagrange_chebyshev_error_le`; say which in Findings.
 
