@@ -3,6 +3,7 @@ module
 public import SciLeanReborn.Interpolation.Impl.Interp1D
 public import SciLeanReborn.Interpolation.Spec.Defs
 public import SciLeanReborn.Interpolation.Spec.Piecewise
+public import SciLeanReborn.Interpolation.Theory.Lagrange
 public import SciLeanReborn.LinearAlgebra.Spec.Tridiagonal
 public import Mathlib.LinearAlgebra.Lagrange
 
@@ -223,5 +224,26 @@ theorem eval_node_lagrange (p : Interp1D ℝ (ℝ^[J]) n) (hx : StrictMono (Node
       simp only [hn, ↓reduceIte]
       rfl
     rw [he, evalWith_node xs ys _ hx i]
+
+/-- A component of a finite sum of tensors is the sum of the components.
+Proof: routine (induction on the finset). -/
+theorem getElem_finset_sum {ι : Type} (s : Finset ι) (g : ι → ℝ^[J]) (j : J) :
+    (∑ i ∈ s, g i)[j] = ∑ i ∈ s, (g i)[j] := by
+  classical
+  induction s using Finset.induction_on with
+  | empty => simp [Tensor.getElem_zero]
+  | insert a s ha ih => rw [Finset.sum_insert ha, Finset.sum_insert ha, Tensor.getElem_add, ih]
+
+/-- `lagrange` evaluates the vector-valued Lagrange interpolant of `Theory.Interp.lagrangeVec`.
+Proof: routine (extensionality over `J`; `eval_lagrange` and `Lagrange.interpolate_apply`). -/
+theorem eval_lagrange_vec (xs : ℝ^[n]) (ys : (ℝ^[J])^[n]) (hx : StrictMono (Nodes xs)) (x : ℝ) :
+    Impl.Interp.Interp1D.eval (Impl.Interp.interp1D .lagrange xs ys) x =
+      Theory.Interp.lagrangeVec (Nodes xs) (fun i => ys[i]) x := by
+  refine Tensor.ext fun j => ?_
+  rw [Interp1D.eval_lagrange xs ys hx x j]
+  simp only [Theory.Interp.lagrangeVec, getElem_finset_sum, Tensor.getElem_smul, smul_eq_mul,
+    Lagrange.interpolate_apply, Polynomial.eval_finsetSum, Polynomial.eval_mul,
+    Polynomial.eval_C]
+  exact Finset.sum_congr rfl fun i _ => mul_comm _ _
 
 end SciLeanReborn.Spec.Interp

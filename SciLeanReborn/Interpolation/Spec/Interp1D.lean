@@ -3,6 +3,7 @@ module
 public import SciLeanReborn.Interpolation.Basic
 public import SciLeanReborn.Interpolation.Impl.Interp1D
 public import SciLeanReborn.Interpolation.Impl.Chebyshev
+public import SciLeanReborn.Interpolation.Spec.Chebyshev
 public import SciLeanReborn.Interpolation.Spec.Defs
 public import SciLeanReborn.Interpolation.Spec.Piecewise
 public import SciLeanReborn.Interpolation.Theory.Linear
@@ -142,8 +143,9 @@ theorem Interp1D.cubicSpline_clamped_error_le {n : ℕ} (xs : ℝ^[n]) (hx : Str
 
 /-- Polynomial interpolation error at Chebyshev nodes:
 `(b - a)ⁿ / (2^(2n - 1) * n!) * M` for `‖f⁽ⁿ⁾‖ ≤ M` on `[a, b]`.
-Proof: planned (Cauchy's interpolation error `f⁽ⁿ⁾(ξ)/n! ∏ (x - xᵢ)` and
-`|∏ (x - xᵢ)| ≤ 2 ((b-a)/4)ⁿ` for the Chebyshev nodal polynomial). -/
+Proof: routine (`eval_lagrange_vec` and the Chebyshev nodes as `Theory.Interp.chebyshevNode`
+(`chebyshevNodes_eq`); then `Theory.Interp.lagrange_chebyshev_error_le`, Cauchy's interpolation
+error with the nodal bound `|∏ (x - xᵢ)| ≤ 2 ((b-a)/4)ⁿ`). -/
 theorem Interp1D.lagrange_chebyshev_error_le (n : ℕ) (hn : 1 ≤ n) (a b : ℝ) (hab : a < b)
     (f : ℝ → ℝ^[J]) (hf : ContDiffOn ℝ n f (Set.Icc a b)) (M : ℝ)
     (hM : ∀ x ∈ Set.Icc a b, ‖iteratedDeriv n f x‖ ≤ M) (x : ℝ) (hx : x ∈ Set.Icc a b) :
@@ -151,6 +153,18 @@ theorem Interp1D.lagrange_chebyshev_error_le (n : ℕ) (hn : 1 ≤ n) (a b : ℝ
         (Impl.Interp.interp1D .lagrange (Impl.Interp.chebyshevNodes n a b)
           (sample f (Impl.Interp.chebyshevNodes n a b))) x‖ ≤
       (b - a) ^ n / (2 ^ (2 * n - 1) * n.factorial) * M := by
-  sorry
+  have hnodes : Nodes (Impl.Interp.chebyshevNodes n a b) = Theory.Interp.chebyshevNode n a b := by
+    funext i
+    unfold Nodes Theory.Interp.chebyshevNode
+    exact chebyshevNodes_eq n a b i
+  have hy : (fun i => (sample f (Impl.Interp.chebyshevNodes n a b))[i]) =
+      f ∘ Theory.Interp.chebyshevNode n a b := by
+    funext i
+    simp only [sample, Tensor.getElem_ofFn, Function.comp]
+    rw [← hnodes]
+    rfl
+  rw [eval_lagrange_vec _ _ (chebyshevNodes_strictMono hab), hnodes, hy]
+  exact Theory.Interp.lagrange_chebyshev_error_le hn hab hf
+    (fun t ht => hM t ⟨ht.1.le, ht.2.le⟩) hx
 
 end SciLeanReborn.Spec.Interp
