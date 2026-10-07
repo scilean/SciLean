@@ -4,8 +4,8 @@ import SciLeanRebornTests.Check
 /-!
 # Quadrature tests
 
-Fixed rules: `Quad.Rule.apply`, `Quad.Rule.composite`, `Quad.Rule.trapezoid`, `Quad.Rule.simpson`.
-Adaptive integration and Gauss rules are tested by later steps of the phase.
+Fixed rules: `Quad.Rule.apply`, `Quad.Rule.composite`, `Quad.Rule.trapezoid`, `Quad.Rule.simpson`,
+`Quad.Rule.gaussLegendre`. Adaptive integration is tested by later steps of the phase.
 References: SciPy `quad`, `fixed_quad`.
 -/
 
@@ -88,6 +88,64 @@ def testEdge : IO Unit := do
   expectNear "empty rule apply" (empty.apply Float.exp 0 1) 0 0
   expectNear "empty rule composite" (empty.composite 5 Float.exp 0 1) 0 0
 
+/-- `Quad.Rule.gaussLegendre 5` against `numpy.polynomial.legendre.leggauss(5)` (NumPy 2.3.3,
+SciPy 1.16.2, `reference/plan_values.py`), tolerance `1e-15`: the nodes
+`-0.906179845938664, -0.5384693101056831, 0, 0.5384693101056831, 0.906179845938664` and the weights
+`0.23692688505618928, 0.4786286704993663, 0.5688888888888887, 0.4786286704993663,
+0.23692688505618928`; and `scipy.integrate.fixed_quad(np.exp, 0, 1, n=5) = 1.7182818284583916`
+(the exact value is `e - 1 = 1.718281828459045`), tolerance `1e-15`. -/
+def testGaussLegendre5 : IO Unit := do
+  let tol := 1e-15
+  let c := Quad.Rule.gaussLegendre 5 1e-12
+  expect "gaussLegendre 5 success" (decide (c.status = .success))
+  let xs : Array Float :=
+    #[-0.906179845938664, -0.5384693101056831, 0, 0.5384693101056831, 0.906179845938664]
+  let ws : Array Float :=
+    #[0.23692688505618928, 0.4786286704993663, 0.5688888888888887, 0.4786286704993663,
+      0.23692688505618928]
+  for j in [0:5] do
+    expectNear s!"gaussLegendre 5 node {j}" c.rule.nodes[j]! xs[j]! tol
+    expectNear s!"gaussLegendre 5 weight {j}" c.rule.weights[j]! ws[j]! tol
+  expectNear "fixed_quad(exp, 0, 1, n=5)" (c.rule.apply Float.exp 0 1) 1.7182818284583916 tol
+
+/-- `.success` at `δ = 1e-12` for `n = 1, …, 20, 50, 100`. -/
+def testGaussLegendreStatus : IO Unit := do
+  for n in (List.range 20).map (· + 1) ++ [50, 100] do
+    let c := Quad.Rule.gaussLegendre n 1e-12
+    expect s!"gaussLegendre {n} success" (decide (c.status = .success))
+  -- `δ = 0` and `δ < 0` fail the first condition `0 < δ`
+  expect "gaussLegendre 5 δ = 0 uncertified"
+    (decide ((Quad.Rule.gaussLegendre 5 (0 : Float)).status = .uncertified))
+  expect "gaussLegendre 5 δ < 0 uncertified"
+    (decide ((Quad.Rule.gaussLegendre 5 (-1e-3 : Float)).status = .uncertified))
+  -- `δ = 0.5`: the brackets `[xⱼ - δ, xⱼ + δ]` overlap and leave `(-1, 1)`
+  expect "gaussLegendre 5 δ = 0.5 uncertified"
+    (decide ((Quad.Rule.gaussLegendre 5 (0.5 : Float)).status = .uncertified))
+  -- `δ = 0.1`: the nodes `-0.906 … 0.906` give brackets reaching `-1.006 < -1`
+  expect "gaussLegendre 5 δ = 0.1 uncertified"
+    (decide ((Quad.Rule.gaussLegendre 5 (0.1 : Float)).status = .uncertified))
+
+/-- Exactness of `gaussLegendre n` on the monomials `xᵏ`, `k ≤ 2n - 1`, `n = 1, …, 20`, on
+`[-1, 1]` (`∫ = 0` for odd `k`, `2/(k+1)` for even `k`) and `[0, 1]` (`1/(k+1)`), tolerance
+`1e-14`. -/
+def testGaussLegendreExact : IO Unit := do
+  let tol := 1e-14
+  for n in [1:21] do
+    let r := (Quad.Rule.gaussLegendre n 1e-12).rule
+    for k in [0:2 * n] do
+      let f : Float → Float := fun x => Float.pow x k.toFloat
+      let kf := k.toFloat
+      let full := if k % 2 == 0 then 2 / (kf + 1) else 0
+      expectNear s!"gaussLegendre {n} ∫₋₁¹ x^{k}" (r.apply f (-1) 1) full tol
+      expectNear s!"gaussLegendre {n} ∫₀¹ x^{k}" (r.apply f 0 1) (1 / (kf + 1)) tol
+
+/-- `n = 0` gives the empty rule: it integrates everything to `0`, and the (vacuous) check
+passes. -/
+def testGaussLegendreEmpty : IO Unit := do
+  let c := Quad.Rule.gaussLegendre 0 1e-12
+  expect "gaussLegendre 0 success" (decide (c.status = .success))
+  expectNear "gaussLegendre 0 apply" (c.rule.apply Float.exp 0 1) 0 0
+
 end SciLeanRebornTests.Quad
 
 /-- Runs the Quadrature tests; throws on failure. -/
@@ -96,3 +154,7 @@ def SciLeanRebornTests.Quad.run : IO Unit := do
   testComposite
   testVector
   testEdge
+  testGaussLegendre5
+  testGaussLegendreStatus
+  testGaussLegendreExact
+  testGaussLegendreEmpty

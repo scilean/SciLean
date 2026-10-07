@@ -11,6 +11,9 @@ np.set_printoptions(precision=17)
 # Quadrature
 x, w = np.polynomial.legendre.leggauss(5)
 print("Gauss-Legendre 5 nodes", repr(x), "weights", repr(w))
+print("Gauss-Legendre 5 nodes (full precision)", x.tolist(), "weights", w.tolist())
+# fixed_quad(np.exp, 0, 1, n=5) is the 5-point Gauss-Legendre rule mapped to [0, 1]
+print("fixed_quad(exp, 0, 1, n=5) =", repr(integrate.fixed_quad(np.exp, 0, 1, n=5)[0]))
 print("int_0^1 e^x =", repr(np.e - 1))
 print("int_0^inf e^{-x^2} =", repr(np.sqrt(np.pi) / 2))
 print("int_-1^1 1/(1+25x^2) =", repr(2 * np.arctan(5) / 5))

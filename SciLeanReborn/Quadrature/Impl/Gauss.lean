@@ -1,26 +1,90 @@
 module
 
 public import SciLeanReborn.Quadrature.Basic
+public import SciLeanReborn.RootFinding.Impl.Open
+public import SciLeanReborn.LinearAlgebra.Impl.Scalar
 
 /-!
 # Gauss rules
 
-Implementations of `Rule.gaussLegendre` and `Rule.gaussKronrod`; see their docstrings for the contract.
+Implementations of `Rule.gaussLegendre` and `Rule.gaussKronrod`; see their docstrings for the
+contract.
 -/
 
 @[expose] public section
 
 namespace SciLeanReborn.Impl.Quad
 
-open NumLean SciLeanReborn.Quad
+open NumLean SciLeanReborn SciLeanReborn.Quad SciLeanReborn.Impl.LinearAlgebra
 
 variable {R : Type} {Rs : ℕ → Type} [RealModelOps R Rs]
 
+/-- The Legendre recurrence after `k` steps, with `fuel` steps left (structural recursion on `fuel`,
+so that `Spec` can unfold it). It carries `(pm, dm) = (Pₖ₋₁(x), P'ₖ₋₁(x))` and
+`(p, d) = (Pₖ(x), P'ₖ(x))` and takes the step
+`Pₖ₊₁ = ((2k + 1) x Pₖ - k Pₖ₋₁) / (k + 1)`,
+`P'ₖ₊₁ = ((2k + 1) (Pₖ + x P'ₖ) - k P'ₖ₋₁) / (k + 1)`. Scalar state only, no allocation. -/
+def legendreLoop (x : R) : (fuel k : ℕ) → R → R → R → R → R × R
+  | 0, _, _, _, p, d => (p, d)
+  | fuel + 1, k, pm, dm, p, d =>
+    let kR : R := (k : R)
+    let p' := ((2 * kR + 1) * x * p - kR * pm) / (kR + 1)
+    let d' := ((2 * kR + 1) * (p + x * d) - kR * dm) / (kR + 1)
+    legendreLoop x fuel (k + 1) p d p' d'
+
+/-- `(Pₙ(x), P'ₙ(x))` for the Legendre polynomial `Pₙ`, by the three-term recurrence
+`(k + 1) Pₖ₊₁ = (2k + 1) x Pₖ - k Pₖ₋₁` and its derivative
+`(k + 1) P'ₖ₊₁ = (2k + 1) (Pₖ + x P'ₖ) - k P'ₖ₋₁`, from `P₀ = 1, P₁ = x` and `P'₀ = 0, P'₁ = 1`.
+It does not divide by `x² - 1`, so it is valid at `x = ±1`. Cost `O(n)`, no allocation. -/
+def legendreEval (n : ℕ) (x : R) : R × R :=
+  match n with
+  | 0 => (1, 0)
+  | n + 1 => legendreLoop x n 1 1 0 x 1
+
 namespace Rule
 
-/-- `n`-point Gauss–Legendre rule. Implements `Quad.Rule.gaussLegendre`; its docstring is the contract. -/
-def gaussLegendre (n : ℕ) (δ : R) : Quad.CertifiedRule R n := by
-  sorry
+/-- The a posteriori check of `gaussLegendre` for the node `j` of `nodes`: `-1 < xⱼ - δ`,
+`xⱼ + δ < 1`, `Pₙ(xⱼ - δ) Pₙ(xⱼ + δ) < 0` and `0 < (1 - xⱼ²) P'ₙ(xⱼ)²`, and for `j + 1 < n` also
+`xⱼ + δ < xⱼ₊₁ - δ`. All comparisons are strict, through `rlt`. -/
+def gaussLegendreCheckNode (n : ℕ) (δ : R) (nodes : R^[n]) (j : ℕ) (hj : j < n) : Bool :=
+  let x : R := nodes.get ⟨j, hj⟩
+  let d : R := (legendreEval n x).2
+  rlt (-1) (x - δ) && rlt (x + δ) 1 &&
+    rlt ((legendreEval n (x - δ)).1 * (legendreEval n (x + δ)).1) 0 &&
+    rlt 0 ((1 - x * x) * (d * d)) &&
+    (if h : j + 1 < n then rlt (x + δ) (nodes.get ⟨j + 1, h⟩ - δ) else true)
+
+/-- The a posteriori check of `gaussLegendre`: `0 < δ` and `gaussLegendreCheckNode` for every
+node `j < n`. -/
+def gaussLegendreCheck (n : ℕ) (δ : R) (nodes : R^[n]) : Bool :=
+  rlt 0 δ && Nat.all n (gaussLegendreCheckNode n δ nodes)
+
+/-- `n`-point Gauss–Legendre rule with an a posteriori check of tolerance `δ`. Implements
+`Quad.Rule.gaussLegendre`; its docstring is the contract.
+
+Node `j` (increasing order) is the result `x` of `Roots.newton (legendreEval n) x0 cfg` from the
+asymptotic guess `x0 = cos((i - 1/4) π / (n + 1/2))` with `i = n - j`, with `cfg.xtol = 1e-15`,
+`cfg.rtol = 1e-14`, `cfg.ftol = 0` and `cfg.maxIter = 100`. The absolute `xtol` makes the step test
+pass also for a node at `0` (the middle node of odd `n`), where the relative threshold is `0`. The
+status of the Newton solves is not used: the check below decides. Weight `j` is
+`2 / ((1 - x²) P'ₙ(x)²)` at the computed node `x`. Nothing is clamped, rescaled or tabulated.
+The status is `.success` iff `gaussLegendreCheck` holds (`0 < δ` and, for every `j`, the bracket
+conditions of `gaussLegendreCheckNode`), and `.uncertified` otherwise. Cost: `n` Newton solves of
+`O(n)` per evaluation of `Pₙ`, so `O(n²)` for the nodes and the check. -/
+def gaussLegendre (n : ℕ) (δ : R) : Quad.CertifiedRule R n :=
+  letI : Inhabited R := ⟨0⟩
+  let pi : R := 3.141592653589793
+  let scale : R := pi / ((n : R) + 1 / 2)
+  let cfg : SciLeanReborn.Roots.Config R := { xtol := 1e-15, rtol := 1e-14 }
+  let nodes : R^[n] := Tensor.ofFn fun j : Fin n =>
+    let x0 : R := ROps.cos ((((n - j.1 : ℕ) : R) - 1 / 4) * scale)
+    (Roots.newton (legendreEval n) x0 cfg).x
+  let weights : R^[n] := Tensor.ofFn fun j : Fin n =>
+    let x : R := nodes.get j
+    let d : R := (legendreEval n x).2
+    2 / ((1 - x * x) * (d * d))
+  { rule := { nodes, weights }
+    status := if gaussLegendreCheck n δ nodes then .success else .uncertified }
 
 /-- Gauss–Kronrod pair. Implements `Quad.Rule.gaussKronrod`; its docstring is the contract. -/
 def gaussKronrod (n : ℕ) : Quad.Rule R n × Quad.Rule R (2 * n + 1) := by

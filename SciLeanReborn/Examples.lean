@@ -54,7 +54,7 @@ noncomputable def gaussianLine : Quad.Result Float Float :=
   Quad.integrateOn (fun x => Float.exp (-x * x)) .univ
 
 /-- A fixed 5-point Gauss–Legendre rule on `[0, 1]`, and its nodes for use elsewhere. -/
-noncomputable def gl5 : Float := (Quad.Rule.gaussLegendre 5 1e-12).rule.apply (fun x => x * x * x) 0 1
+def gl5 : Float := (Quad.Rule.gaussLegendre 5 1e-12).rule.apply (fun x => x * x * x) 0 1
 
 /-- A vector-valued integrand: the first two moments at once. -/
 noncomputable def moments : Quad.Result Float (Float^[2]) :=
