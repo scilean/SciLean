@@ -48,7 +48,9 @@ SciLeanReborn/LinearAlgebra/Impl/      dense LU, tridiagonal solve: an area of i
 SciLeanReborn/LinearAlgebra/Spec/      the at-ℝ facts about the shared kernels that other areas' Spec
                                        use: scalar helpers (`Spec/Scalar.lean`) and the dense LU
                                        (`Spec/LU.lean`: `factor_spec`, `solveLower_spec`,
-                                       `solveUpper_spec`, `mulVec_solve`)
+                                       `solveUpper_spec`, `mulVec_solve`) and the tridiagonal solves
+                                       (`Spec/Tridiagonal.lean`: `solve_spec`, `solveCyclic_spec`,
+                                       dominance ⇒ success)
 SciLeanReborn/Examples.lean            usage at Float; built explicitly, not imported by the root
 SciLeanRebornTests/<Area>.lean         runtime tests against SciPy reference values
 ```
@@ -300,7 +302,7 @@ theorems keep their statements, and the axioms of the nine base theorems (the ei
 
 The exit criterion is met for the root-finding area. The build's remaining `sorry` warnings are
 the Phase 2–4 skeletons and the Phase 3 `Impl.LinearAlgebra.Tridiagonal.solve` skeleton (see
-Findings).
+Findings; the skeleton was filled in Phase 3).
 
 Exit criterion: the general one. Expected `Proof: hard`: none.
 
@@ -402,7 +404,7 @@ the eleven base theorems are pinned by `#guard_msgs` in `SciLeanRebornTests/Quad
 Exit criterion: the general one. `Proof: hard`: `Theory.Quad.gaussLegendre_composite_error_le`
 (Peano kernel with the explicit constant) only; see Findings.
 
-## Phase 3: Interpolation
+## Phase 3: Interpolation [done]
 
 Design §5.3. Base file: `interp1D`, `Interp1D.uniform`, `eval`, `deriv`, `integral`,
 `chebyshevNodes`, `Interp2D.eval`.
@@ -436,8 +438,72 @@ no-API-change baseline for this declaration. Second decision: NumLean `ROps`/`RC
 `acos`/`atan` (high-priority gap N17); `chebyshevNodes` works around it locally, with no API
 change; NumLean is not updated now.
 
-Exit criterion: the general one. Expected `Proof: hard`: `cubicSpline_clamped_error_le`,
-possibly `lagrange_chebyshev_error_le`; say which in Findings.
+Done: all four items, and the benchmarks and comparison rows (`interp.linear`, `interp.spline`,
+`interp.lagrange`, `interp.calculus`, `interp.curves`, `interp.grid2d` are `done`). The axioms of
+nine base theorems and of `Spec.LinearAlgebra.Tridiagonal.solve_spec` are pinned by `#guard_msgs` in
+`SciLeanRebornTests/Interpolation.lean`: `propext`, `Classical.choice`, `Quot.sound`, plus `sorryAx`
+for `cubicSpline_clamped_error_le`.
+
+### Done / settled in the phase
+
+- **API change** (Tomáš, 2026-10-07): the clamped end slopes of `cubicSpline_clamped_error_le` are
+  `derivWithin f (span xs _) …` (paragraph above). Base diff against `4160d3e` (the phase base): this
+  change only. Three base lines are over 100 characters from it; left as they are.
+- **Tridiagonal** (`LinearAlgebra/Impl/Tridiagonal.lean`, `Spec/Tridiagonal.lean`): `solve` (Thomas)
+  returns `none` iff some pivot is exactly zero; new `solveCyclic` (bordered, two `solve`s; `m = 1`
+  one division). Spec: `solve_spec`/`solve_spec_real` and `solveCyclic_spec`/`_real` (value type
+  `ℝ^[J]` or `ℝ`, because the row functions `triApply`/`cycApply` use Mathlib's module operations),
+  `solve_isSome_of_dominant`, `solveCyclic_isSome_of_dominant` (generic over `ValueSpace`; strict row
+  dominance). Loop principles `forAllIn'_rco_result₂`/`₃` carry `forAllIn'_rco_result` (`Spec/LU.lean`)
+  to the 2- and 3-variable `for_all_fast` instances.
+- **Conventions** (the contract): `findInterval` returns the largest `i ≤ n−2` with `xᵢ ≤ x` (0 if
+  below, 0 for `n < 2`); `nearest` takes the left node on a tie (`x ≤ (xᵢ+xᵢ₊₁)/2`, as SciPy); outside
+  the span `nearest` takes the end values and `linear` extends the end slopes; derivatives are
+  right-sided at interior nodes and left-sided at the last node; `n = 0` gives 0 for every method and
+  `n = 1` the constant `y₀` (derivative 0, integral `(b−a)·y₀`); `uniform` has nodes
+  `lo + i (hi−lo)/(n−1)` and `lo` for `n ≤ 1`.
+- **Spline** (`Impl/Spline.lean`, `Theory/Spline.lean`, `Spec/Spline.lean`): moment form
+  (`momentCubic`, `splinePiece`, `splineEval`, `SplineMomentEq`, `ClampedMomentEq`); the assembled
+  systems are named defs (`naturalLower/Diag/Upper/Rhs`, `clamped…`, `notAKnot…`, `periodic…`) so
+  that Spec names them. Not-a-knot: zero moments for `n = 2`, the parabola for `n = 3`, reduced system
+  on `M₁…Mₙ₋₂` for `n ≥ 4`; periodic: zero moments for `n = 2`, cyclic system of size `n−1`
+  otherwise. If a solve returns `none` the moments are zero (the spline is the piecewise linear
+  interpolant). `splineMoments_{natural,clamped,notAKnot,periodic}_eq` (the last two prove only the
+  interior equations, all the base needs), `eval_cubicSpline_eq_splineEval`, `splineEval_contDiffOn`
+  (needs `StrictMono x`, `2 ≤ n`), `cubicSpline_smooth`, `eval_node_cubicSpline`. The moments are
+  recomputed on every call (the contract).
+- **Lagrange** (`Impl/Barycentric.lean`, `Theory/Lagrange.lean`, `Spec/Lagrange.lean`): weights
+  `1/∏_{j≠i}(xᵢ−xⱼ)` without a common factor (`baryWeights_eq_nodalWeight`), second barycentric form,
+  the node's value returned when `x` equals a node by `req`; `derivWith` subtracts the nearest node's
+  value inside the sum to avoid cancellation; `integral` is Gauss–Legendre with `(n+1)/2` points
+  (`δ = 1e-12`, status ignored) on the barycentric formula, so exact only up to rounding. Theory:
+  generalized Rolle, Cauchy's remainder `exists_lagrange_error_eq`, vector-valued `lagrangeVec` with
+  `norm_sub_lagrangeVec_le`.
+- **Errors**: `norm_sub_linear_le` (`Theory/Linear.lean`, `M h²/8`) gives `linear_error_le`;
+  `Theory/Chebyshev.lean` (`chebyshevNode`, `prod_sub_chebyshevNode` needs `a < b`,
+  `abs_prod_sub_chebyshevNode_le`, `lagrange_chebyshev_error_le`) gives the Spec
+  `lagrange_chebyshev_error_le` (proved, routine). `cubicSpline_clamped_error_le` is the one
+  `Proof: hard` (`Theory/SplineError.lean`, Hall–Meyer); the Spec `clamped_error_of_slopes` composes
+  it with the moment equations.
+- **`chebyshevNodes`** uses the local workaround `rcosPi` (`LinearAlgebra/Impl/Scalar.lean`, GAP(N17):
+  `ROps.pow (-1) t` gives `NaN` at Float for non-integer `t`, so the `cos` branch is taken);
+  `rcosPi_real`, `chebyshevNodes_eq`, `chebyshevNodes_strictMono`. N17 (high priority: `ROps`/`RCOps`
+  lack `acos`/`atan`/`atan2`) is in `design.md` §12. NumLean is not changed.
+- **`Interp2D.eval`**: the base column-then-row rule, with `letI : Inhabited Y := ⟨0⟩` (as in
+  Quadrature); `eval_eq` is `rfl`, `eval_grid` needs strictly increasing nodes in both directions.
+  SciPy's `RegularGridInterpolator(method='cubic')` is not the tensor not-a-knot spline, so the 2D
+  spline tests compare with `CubicSpline` over columns then rows.
+- **Impl refactor**: the `cubicSpline` and `lagrange` branches of `eval`/`deriv`/`integral` call
+  separate defs (`cubicSplineEval`, `lagrangeEval`, …), so unfolding `eval` for another method has no
+  `sorry` dependence.
+- **Elaboration traps** (N14 cost): `get_elem_tactic` on large hypotheses and tensor `[·]` in statements
+  make statements and proofs hit the heartbeat limit. Statements use plain functions
+  (`fun i => ys[i]`, `Nodes xs`), proofs use `Tensor.get`, the hypothesis `h` goes after the conclusion,
+  and long proofs are split into helper lemmas (`clamped_error_of_slopes`, `exists_splineEval_poly`,
+  `Interp2D.eval_grid_col`).
+
+Exit criterion: the general one. `Proof: hard`: `Theory.Interp.cubicSpline_clamped_error_le` only;
+`lagrange_chebyshev_error_le` turned out routine. See Findings.
 
 ## Phase 4: Optimization
 
@@ -511,10 +577,9 @@ Phase 0's findings are at the end of its section above.
 - `Proof: hard` theorems left `sorry`: none. All eight Spec theorems, `newtonStep_quadratic` (Theory) and all
   other Theory theorems of the area are proved. `factor_isSome_of_isUnit` (optional: a nonsingular matrix factors) was not
   proved.
-- Remaining `sorry` warnings in the build: Phases 2–4 skeletons and
-  `Impl.LinearAlgebra.Tridiagonal.solve` (Phase 0 skeleton of the Thomas algorithm, left for
-  Phase 3, which needs it for the spline systems), so "no warnings at all" holds for the root-finding
-  files, not for the whole build.
+- Remaining `sorry` warnings in the build (at the end of Phase 1): Phases 2–4 skeletons and
+  `Impl.LinearAlgebra.Tridiagonal.solve` (filled in Phase 3), so "no warnings at all" holds for the
+  root-finding files, not for the whole build.
 - GAP markers used: `GAP(N3)`, `GAP(N10)` (scalar helpers, now in `LinearAlgebra/Impl/Scalar.lean`),
   `GAP(N9)` and `GAP(N11)` (LU, flat storage, `Tensor.get`/`set` instead of bracket notation).
   N12 is closed: NumLean provides `forAllInRcoNatLoop_eq_foldl` and the `LawfulForAllIn'`
@@ -532,8 +597,8 @@ Phase 0's findings are at the end of its section above.
   system are not directly comparable. Never asserted by tests.
 - Tests use tolerance 1e-11 on roots; SciPy `bisect` needs `xtol > 0`, so its references use
   `xtol = 1e-15, rtol = 1e-12` rather than our default `xtol = 0`.
-- Loose ends: one over-long line remains at `Examples.lean:77` (the Phase-0 Chebyshev example,
-  not root finding); re-wrap when Phase 3 touches it.
+- Loose ends: one over-long line remained at `Examples.lean:77` (the Chebyshev example); re-wrapped
+  in Phase 3.
 
 **Phase 2 (quadrature).**
 
@@ -576,3 +641,38 @@ Phase 0's findings are at the end of its section above.
 - Loose ends: two lines over 100 characters remain (the module docstring of `Quadrature/Basic.lean`,
   a base file, and `Theory/Legendre.lean:81`); `Examples.gl5` has no test of its own (the rule it
   calls is tested).
+
+**Phase 3 (interpolation).**
+
+- `Proof: hard` theorems left `sorry`: only `Theory.Interp.cubicSpline_clamped_error_le` (clamped spline
+  `5/384 h⁴`, Hall–Meyer 1976, stated at the generality the base needs: `ContDiffOn ℝ 4`, `derivWithin`
+  end slopes, `ClampedMomentEq`), and so by delegation the base theorem (`#print axioms` pinned by
+  `#guard_msgs`; the other eight pinned base theorems and `solve_spec` show only standard axioms).
+  `lagrange_chebyshev_error_le` was routine. Everything else is proved, including the tridiagonal
+  correctness and dominance theorems. The remaining `sorry` warnings of the build are this theorem,
+  Phase 2's `Theory.Quad.gaussLegendre_composite_error_le`, and the Phase 4 skeletons.
+- GAP markers used: `GAP(N17)` (new, `rcosPi`; high priority, recorded in `design.md` §12),
+  `GAP(N9)` (extended in §12: `Tridiagonal.lean` holds `solve` and `solveCyclic`), `GAP(N14)`
+  (tensor `[·]` elaboration cost, see above), `GAP(N11)` (product-index read in `Interp2D.eval`).
+- Float accuracy (tests; never a theorem), `sin` on `[0, π]` with 5/9/17 uniform nodes, max errors
+  (all within 2–5 % of SciPy): `linear` 0.070378, 0.018846, 0.004792 (rates 3.73, 3.93); clamped
+  spline 1.124e-3, 6.32e-5, 3.89e-6 (rates ≈ 17.8, 16.3); not-a-knot 7.085e-3, 2.64e-4, 8.4e-6
+  (rates 26.8, 31.3); barycentric values 1.81e-3, 4.17e-7, 1.8e-13 and derivatives 1.80e-2, 9.35e-6,
+  7.3e-12. Runge at 10/20/40 nodes: Chebyshev 0.269, 0.0376, 7.07e-4 (decreasing); uniform 0.300,
+  8.58, 1.45e4 (growing). Tolerances: spline vs SciPy relative 1e-13; barycentric outside the span at
+  17 nodes needs 1e-9 (values) and 1e-5 (derivatives), rounding amplified by extrapolation.
+- Timings (Lean vs SciPy, `lake exe scileanbench`, median, error against `sin(1)`, or
+  `sin(1) sin(2)` for the grid; never asserted): `interp.linear` (100 nodes) 29.7 µs vs 13.6 µs;
+  `interp.spline` (100 nodes, not-a-knot) 73.6 µs vs 262 µs; `interp.lagrange` (20 Chebyshev nodes)
+  15.4 µs vs 302 µs; `interp.grid2d` (20×20, linear) 174 µs vs 186 µs; errors agree to all printed
+  digits. Each timed call samples, builds and evaluates once. In `interp.grid2d` the `y` coordinate is
+  read once before the timed loop (it could be hoisted).
+- Question for Tomáš (base API): `Interp1D` stores data only, so every `eval`, `deriv` and `integral`
+  recomputes the spline moments (O(n) tridiagonal solve) or the barycentric weights (O(n²)); `k`
+  evaluations cost O(k·n) for splines and O(k·n²) for Lagrange. A fit/eval split (an interpolant
+  that stores the moments or weights) would give O(n + k log n) and O(n² + k n). It is the first item
+  of "Decisions pending".
+- Loose ends: the Spec lemmas for periodic and not-a-knot moments prove only the interior moment
+  equations; the three over-long lines of the base `Interpolation.lean` (131, 137, 138);
+  `Examples.lean:77` (the Chebyshev example) was re-wrapped; the unmarked `letI : Inhabited`
+  workaround now also occurs in `Interp2D.eval` (still no §12 row, see Phase 2).
