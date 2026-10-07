@@ -5,7 +5,8 @@ import SciLeanRebornTests.Check
 # Quadrature tests
 
 Fixed rules: `Quad.Rule.apply`, `Quad.Rule.composite`, `Quad.Rule.trapezoid`, `Quad.Rule.simpson`,
-`Quad.Rule.gaussLegendre`. Adaptive integration is tested by later steps of the phase.
+`Quad.Rule.gaussLegendre`, `Quad.Rule.clenshawCurtis`. Adaptive integration is tested by later
+steps of the phase.
 References: SciPy `quad`, `fixed_quad`.
 -/
 
@@ -146,6 +147,47 @@ def testGaussLegendreEmpty : IO Unit := do
   expect "gaussLegendre 0 success" (decide (c.status = .success))
   expectNear "gaussLegendre 0 apply" (c.rule.apply Float.exp 0 1) 0 0
 
+/-- `Quad.Rule.clenshawCurtis` against the direct cosine-sum formula of
+`reference/plan_values.py` (SciPy has no Clenshaw–Curtis rule; same NumPy 2.3.3), tolerance
+`1e-14`: `n = 3` has Simpson's weights `1/3, 4/3, 1/3`, `n = 5` has the weights
+`1/15, 8/15, 4/5, 8/15, 1/15`; the weights sum to `2` and the nodes are symmetric for
+`n = 1, …, 20`; and `∫₋₁¹ eˣ = e - 1/e = 2.3504023872876028` with `n = 17`. -/
+def testClenshawCurtis : IO Unit := do
+  let tol := 1e-14
+  let r3 : Quad.Rule Float 3 := Quad.Rule.clenshawCurtis 3
+  let w3 : Array Float := #[1 / 3, 4 / 3, 1 / 3]
+  for j in [0:3] do
+    expectNear s!"clenshawCurtis 3 weight {j}" r3.weights[j]! w3[j]! tol
+  let r5 : Quad.Rule Float 5 := Quad.Rule.clenshawCurtis 5
+  let w5 : Array Float := #[1 / 15, 8 / 15, 4 / 5, 8 / 15, 1 / 15]
+  for j in [0:5] do
+    expectNear s!"clenshawCurtis 5 weight {j}" r5.weights[j]! w5[j]! tol
+  expectNear "clenshawCurtis 1 node" (Quad.Rule.clenshawCurtis 1 : Quad.Rule Float 1).nodes[0]! 0 0
+  expectNear "clenshawCurtis 1 weight"
+    (Quad.Rule.clenshawCurtis 1 : Quad.Rule Float 1).weights[0]! 2 0
+  for n in [2:21] do
+    let r := (Quad.Rule.clenshawCurtis n : Quad.Rule Float n)
+    let mut total : Float := 0
+    for j in [0:n] do
+      total := total + r.weights[j]!
+      expectNear s!"clenshawCurtis {n} node symmetry {j}" r.nodes[j]! (-r.nodes[n - 1 - j]!) tol
+    expectNear s!"clenshawCurtis {n} weights sum" total 2 tol
+  let r17 : Quad.Rule Float 17 := Quad.Rule.clenshawCurtis 17
+  expectNear "clenshawCurtis 17 ∫₋₁¹ eˣ" (r17.apply Float.exp (-1) 1) 2.3504023872876028 tol
+
+/-- Exactness of `clenshawCurtis n` on the monomials `xᵏ` for `k ≤ n - 1`, and `k = n` when `n` is
+odd, `n = 1, …, 20`, on `[-1, 1]` (`∫ = 0` for odd `k`, `2/(k+1)` for even `k`), tolerance
+`1e-14`. -/
+def testClenshawCurtisExact : IO Unit := do
+  let tol := 1e-14
+  for n in [1:21] do
+    let r := (Quad.Rule.clenshawCurtis n : Quad.Rule Float n)
+    let top := if n % 2 == 1 then n else n - 1
+    for k in [0:top + 1] do
+      let f : Float → Float := fun x => Float.pow x k.toFloat
+      let want := if k % 2 == 0 then 2 / (k.toFloat + 1) else 0
+      expectNear s!"clenshawCurtis {n} ∫₋₁¹ x^{k}" (r.apply f (-1) 1) want tol
+
 end SciLeanRebornTests.Quad
 
 /-- Runs the Quadrature tests; throws on failure. -/
@@ -158,3 +200,5 @@ def SciLeanRebornTests.Quad.run : IO Unit := do
   testGaussLegendreStatus
   testGaussLegendreExact
   testGaussLegendreEmpty
+  testClenshawCurtis
+  testClenshawCurtisExact

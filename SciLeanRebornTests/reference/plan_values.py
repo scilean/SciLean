@@ -14,6 +14,30 @@ print("Gauss-Legendre 5 nodes", repr(x), "weights", repr(w))
 print("Gauss-Legendre 5 nodes (full precision)", x.tolist(), "weights", w.tolist())
 # fixed_quad(np.exp, 0, 1, n=5) is the 5-point Gauss-Legendre rule mapped to [0, 1]
 print("fixed_quad(exp, 0, 1, n=5) =", repr(integrate.fixed_quad(np.exp, 0, 1, n=5)[0]))
+
+
+def clenshaw_curtis(n):
+    """Clenshaw-Curtis nodes (increasing) and weights by the direct cosine sum (Waldvogel 2006);
+    SciPy has no Clenshaw-Curtis rule, so this is the reference for `Quad.Rule.clenshawCurtis`."""
+    if n == 1:
+        return np.array([0.0]), np.array([2.0])
+    N = n - 1
+    j = np.arange(N + 1)
+    nodes = -np.cos(j * np.pi / N)
+    w = np.zeros(N + 1)
+    for jj in j:
+        c = 1.0 if jj in (0, N) else 2.0
+        s = sum((1.0 if 2 * k == N else 2.0) * np.cos(2 * k * jj * np.pi / N) / (4 * k * k - 1)
+                for k in range(1, N // 2 + 1))
+        w[jj] = c / N * (1 - s)
+    return nodes, w
+
+
+for n in (3, 5, 17):
+    xs, ws = clenshaw_curtis(n)
+    print(f"Clenshaw-Curtis {n}: weights", ws.tolist(), "sum", repr(ws.sum()))
+xs, ws = clenshaw_curtis(17)
+print("Clenshaw-Curtis 17: int_-1^1 e^x =", repr(float(ws @ np.exp(xs))), "exact", repr(np.e - 1 / np.e))
 print("int_0^1 e^x =", repr(np.e - 1))
 print("int_0^inf e^{-x^2} =", repr(np.sqrt(np.pi) / 2))
 print("int_-1^1 1/(1+25x^2) =", repr(2 * np.arctan(5) / 5))
