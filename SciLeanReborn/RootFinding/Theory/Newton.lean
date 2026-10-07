@@ -104,8 +104,8 @@ theorem newtonStep_quadratic (f : ℝ → ℝ) (z : ℝ) (hf : ContDiff ℝ 2 f)
       linarith
 
 open Matrix in
-/-- The Newton step for a system `F x = 0` on `ι → ℝ`: `x - (DF x)⁻¹ F x`, with the matrix inverse of
-the Jacobian `DF x` (junk if `DF x` is singular). -/
+/-- The Newton step for a system `F x = 0` on `ι → ℝ`: `x - (DF x)⁻¹ F x`, with the matrix inverse
+of the Jacobian `DF x` (junk if `DF x` is singular). -/
 noncomputable def newtonSystemStep {ι : Type*} [Fintype ι] [DecidableEq ι]
     (F : (ι → ℝ) → ι → ℝ) (DF : (ι → ℝ) → Matrix ι ι ℝ) (x : ι → ℝ) : ι → ℝ :=
   x - (DF x)⁻¹ *ᵥ F x

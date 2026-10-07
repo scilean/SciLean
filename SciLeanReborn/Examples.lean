@@ -8,10 +8,12 @@ public import SciLeanReborn.Optimization
 /-!
 # Examples
 
-What calling the API looks like at `Float`. These only type-check (the bodies are `sorry`),
-they are here so the reviewer sees the call sites, not just the signatures. They are
-`noncomputable` for the same reason: a closed `sorry` constant would be run at module
-initialisation and abort `scileantests`. Drop the modifier once the bodies it calls are implemented.
+What calling the API looks like at `Float`. The root-finding examples are implemented and
+computable, and `scileantests` runs them and checks the results. The examples of the other areas
+only type-check (the bodies they call are still `sorry`), they are here so the reviewer sees the
+call sites, not just the signatures. They are `noncomputable` for the same reason: a closed `sorry`
+constant would be run at module initialisation and abort `scileantests`. Drop the modifier once the
+bodies an example calls are implemented (Phases 2–4).
 -/
 
 @[expose] public section

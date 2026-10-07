@@ -41,9 +41,12 @@ abstractions are superseded).
 
 ## Status
 
-The thin public API is in place (PR #2: root finding, quadrature, interpolation, optimization),
-with `sorry` bodies and proofs. The fill plan completes it: Phase 0 the Theory/Impl/Spec layout,
-Phases 1–4 the four areas, Phase 5 the ODE public API skeleton.
+The thin public API is in place (PR #2: root finding, quadrature, interpolation, optimization).
+The fill plan completes it: Phase 0 the Theory/Impl/Spec layout, Phases 1–4 the four areas,
+Phase 5 the ODE public API skeleton. Phase 1 is done: root finding (`bisection`, `brent`,
+`findZero`, `secant`, `newton`, `newtonSystem`, with the dense LU it uses) is implemented and
+proved, tested against SciPy and benchmarked. Quadrature, interpolation and optimization still
+have `sorry` bodies and proofs.
 
 ## Build
 

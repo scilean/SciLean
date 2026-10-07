@@ -58,6 +58,73 @@ SciPy `fsolve` with `fprime`, `xtol = 1e-14` (`reference/plan_values.py`). Dampe
 
 open NumLean SciLeanReborn SciLeanRebornTests
 
+/-! ## Axiom audit
+
+The base theorems of the area depend only on the three standard axioms (no `sorryAx`). -/
+
+/--
+info: 'SciLeanReborn.Roots.bisection_error_le' depends on axioms:
+[propext, Classical.choice, Quot.sound]
+-/
+#guard_msgs (whitespace := lax) in
+#print axioms SciLeanReborn.Roots.bisection_error_le
+
+/--
+info: 'SciLeanReborn.Roots.bisection_converged' depends on axioms:
+[propext, Classical.choice, Quot.sound]
+-/
+#guard_msgs (whitespace := lax) in
+#print axioms SciLeanReborn.Roots.bisection_converged
+
+/--
+info: 'SciLeanReborn.Roots.brent_converged' depends on axioms:
+[propext, Classical.choice, Quot.sound]
+-/
+#guard_msgs (whitespace := lax) in
+#print axioms SciLeanReborn.Roots.brent_converged
+
+/--
+info: 'SciLeanReborn.Roots.brent_noBracket_iff' depends on axioms:
+[propext, Classical.choice, Quot.sound]
+-/
+#guard_msgs (whitespace := lax) in
+#print axioms SciLeanReborn.Roots.brent_noBracket_iff
+
+/--
+info: 'SciLeanReborn.Roots.newton_fx' depends on axioms:
+[propext, Classical.choice, Quot.sound]
+-/
+#guard_msgs (whitespace := lax) in
+#print axioms SciLeanReborn.Roots.newton_fx
+
+/--
+info: 'SciLeanReborn.Roots.newton_eq_iterate' depends on axioms:
+[propext, Classical.choice, Quot.sound]
+-/
+#guard_msgs (whitespace := lax) in
+#print axioms SciLeanReborn.Roots.newton_eq_iterate
+
+/--
+info: 'SciLeanReborn.Roots.newton_converged' depends on axioms:
+[propext, Classical.choice, Quot.sound]
+-/
+#guard_msgs (whitespace := lax) in
+#print axioms SciLeanReborn.Roots.newton_converged
+
+/--
+info: 'SciLeanReborn.Roots.newtonStep_quadratic' depends on axioms:
+[propext, Classical.choice, Quot.sound]
+-/
+#guard_msgs (whitespace := lax) in
+#print axioms SciLeanReborn.Roots.newtonStep_quadratic
+
+/--
+info: 'SciLeanReborn.Roots.newtonSystem_step' depends on axioms:
+[propext, Classical.choice, Quot.sound]
+-/
+#guard_msgs (whitespace := lax) in
+#print axioms SciLeanReborn.Roots.newtonSystem_step
+
 /-- Bisection tests against closed forms and SciPy references; throws on failure. -/
 def SciLeanRebornTests.Roots.bisectionTests : IO Unit := do
   let tol : Float := 1e-11
