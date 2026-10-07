@@ -131,6 +131,11 @@ for name, f, fp, x0, x1 in [("x^2-2", lambda t: t*t - 2, lambda t: 2*t, 1.0, 2.0
     print(f"newton {name} (secant {x0}, {x1}):", repr(float(optimize.newton(f, x0, x1=x1, tol=1e-14))))
     print(f"newton {name} from {x0} (no fprime):", repr(float(optimize.newton(f, x0, tol=1e-14))))
 
+# Interpolation: Chebyshev nodes (first kind) `(a + b)/2 - (b - a)/2 cos((2k + 1) pi / (2 n))`
+for n, a, b in [(5, -1, 1), (20, 0, 3)]:
+    k = np.arange(n)
+    print(f"chebyshevNodes {n} {a} {b}:", repr(((a + b) / 2 - (b - a) / 2 * np.cos((2 * k + 1) * np.pi / (2 * n))).tolist()))
+
 # Linear algebra: dense LU solves (numpy.linalg.solve)
 A = np.array([[0, 2, 1], [1, 1, 1], [2, 1, 3]], float)
 print("solve [[0,2,1],[1,1,1],[2,1,3]] x = [1,2,3]:", repr(np.linalg.solve(A, np.array([1.0, 2.0, 3.0])).tolist()))
