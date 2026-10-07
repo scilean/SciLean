@@ -5,12 +5,19 @@ public import SciLeanReborn.LinearAlgebra.Spec.Scalar
 public import Mathlib.Data.Matrix.Mul
 
 /-!
-# Spec: the triangular solves of a packed LU at `ℝ`
+# Spec: LU factorization with partial pivoting at `ℝ`
 
 For `f : Impl.LinearAlgebra.LU ℝ I`, `lower f` and `upper f` are the factors `L` and `U` packed in
 `f.lu`, read through `Tensor.matrixEquiv` as matrices indexed by `Fin nI`, and `rowPerm f` is the
 row map stored in `f.perm`. `solveLower_spec` says that `solveLower` solves `L y = P b`, and
 `solveUpper_spec` that `solveUpper` solves `U x = y` when the diagonal of `U` has no zero.
+`factor_spec` says that `factor A = some f` gives a bijective row map, a zero-free diagonal of `U`
+and `L * U = P A`; together they give the LU correctness lemma `mulVec_solve`,
+`A *ᵥ solve f b = b`.
+
+`factor` is proved through the invariant `FactorInv` of its column loop (the classical
+`P A = L_k · [U rows; Schur complement]`, written row by row), with `swapRows_ent` and
+`eliminate_ent` describing one column step entry by entry on the flat storage (`ent`).
 
 The `for_all_fast` loops are unfolded to NumLean's `forAllInRcoNatLoop` and handled by the
 invariant principle `forAllIn'_rco_induction` (induction on the loop counter). Each solve is
@@ -362,5 +369,512 @@ theorem solveUpper_spec (f : LU ℝ I) (y : ℝ^[I]) (hdiag : ∀ i, upper f i i
   refine solveUpper_of_loop f y hdiag _ fun r hr x => ⟨_, ?_, rfl⟩
   intro j hj acc
   rfl
+
+/-! ### Flat `n × n` matrices -/
+
+section Flat
+
+variable {n : ℕ}
+
+/-- In the `Id` monad, `pure x` is `x`.
+Proof: routine. -/
+theorem id_pure {α : Type} (x : α) : (pure x : Id α) = x := rfl
+
+/-- The entry `(i, j)` of a flat row-major `n × n` matrix, as stored by `LU`. -/
+def ent (a : ℝ^[n * n]) (i j : Fin n) : ℝ := a.get (LU.flatIdx n i j i.2 j.2)
+
+/-- A read at `flatIdx n i j` is `ent`.
+Proof: routine. -/
+theorem get_flatIdx (a : ℝ^[n * n]) (i j : ℕ) (hi : i < n) (hj : j < n) :
+    a.get (LU.flatIdx n i j hi hj) = ent a ⟨i, hi⟩ ⟨j, hj⟩ := rfl
+
+/-- `flatIdx n` is injective on `i < n`, `j < n`.
+Proof: routine (`i * n + j` with `j < n` determines `i` and `j`). -/
+theorem flatIdx_inj {i i' j j' : ℕ} (hi : i < n) (hj : j < n) (hi' : i' < n) (hj' : j' < n)
+    (h : LU.flatIdx n i j hi hj = LU.flatIdx n i' j' hi' hj') : i = i' ∧ j = j' := by
+  have h' : i * n + j = i' * n + j' := congrArg Fin.val h
+  have hii : i = i' := by
+    rcases lt_trichotomy i i' with h1 | h1 | h1
+    · have := Nat.mul_le_mul_right n (Nat.succ_le_of_lt h1)
+      rw [Nat.succ_mul] at this
+      omega
+    · exact h1
+    · have := Nat.mul_le_mul_right n (Nat.succ_le_of_lt h1)
+      rw [Nat.succ_mul] at this
+      omega
+  subst hii
+  exact ⟨rfl, by omega⟩
+
+/-- Reading a flat matrix after a write at `(i, j)`.
+Proof: routine (`flatIdx_inj`). -/
+theorem ent_set (a : ℝ^[n * n]) (i j : ℕ) (hi : i < n) (hj : j < n) (v : ℝ) (i' j' : Fin n) :
+    ent (a.set (LU.flatIdx n i j hi hj) v) i' j' =
+      if (i' : ℕ) = i ∧ (j' : ℕ) = j then v else ent a i' j' := by
+  unfold ent
+  split_ifs with h
+  · obtain ⟨h1, h2⟩ := h
+    subst h1 h2
+    exact get_set_self _ _ _
+  · apply get_set_of_ne
+    intro e
+    obtain ⟨h1, h2⟩ := flatIdx_inj hi hj i'.2 j'.2 e
+    exact h ⟨h1.symm, h2.symm⟩
+
+end Flat
+
+/-! ### More loop principles -/
+
+/-- `forAllIn'_rco_induction` with a final consequence: if the invariant `P hi` implies `Q`, the
+loop result satisfies `Q`. Stated so that `refine` can find the loop in the goal.
+Proof: routine. -/
+theorem forAllIn'_rco_result {β : Type} (lo hi : ℕ) (hle : lo ≤ hi) (init : β)
+    (f : (a : ℕ) → a ∈ (lo...hi : Std.Rco ℕ) → β → β) (P : ℕ → β → Prop) (Q : β → Prop)
+    (h0 : P lo init)
+    (hstep : ∀ k (hk : k ∈ (lo...hi : Std.Rco ℕ)) s, P k s → P (k + 1) (f k hk s))
+    (hQ : ∀ s, P hi s → Q s) :
+    Q (Meta.ForAll.ForAllIn'.forAllIn' (lo...hi : Std.Rco ℕ) init f) :=
+  hQ _ (forAllIn'_rco_induction lo hi hle init f P h0 hstep)
+
+/-- A property kept by every pass of a lawful `for_all_fast` loop holds for its result (through
+`LawfulForAllIn'.forAllIn'_eq_foldl`, so it also covers the `MProd` states of several mutable
+variables).
+Proof: routine (induction on the list of entries). -/
+theorem forAllIn'_inv {ρ α β : Type} {d : Membership α ρ} [Meta.ForAll.ForAllIn' ρ α β d]
+    [Meta.ForAll.LawfulForAllIn' ρ α β d] (xs : ρ) (init : β) (f : (a : α) → a ∈ xs → β → β)
+    (P : β → Prop) (h0 : P init) (hs : ∀ a (ha : a ∈ xs) s, P s → P (f a ha s)) :
+    P (Meta.ForAll.ForAllIn'.forAllIn' xs init f) := by
+  rw [Meta.ForAll.LawfulForAllIn'.forAllIn'_eq_foldl]
+  generalize Meta.ForAll.LawfulForAllIn'.entries β xs = l
+  induction l generalizing init with
+  | nil => exact h0
+  | cons x l ih => exact ih _ (hs _ _ _ h0)
+
+/-! ### Pivot search, row swap and elimination -/
+
+/-- The pivot row for column `k` is at or below row `k`.
+Proof: routine (`forAllIn'_inv`: the candidate starts at `k` and is only replaced by rows `> k`). -/
+theorem le_pivotRow (n : ℕ) (k : Fin n) (a : ℝ^[n * n]) : k ≤ LU.pivotRow n k a := by
+  unfold LU.pivotRow
+  simp only [Id.run]
+  refine forAllIn'_inv (P := fun s : MProd (Fin n) ℝ => k ≤ s.fst) _ _ _ le_rfl ?_
+  intro i hi s hs
+  split
+  · have h1 : (k : ℕ) + 1 ≤ i := (Std.Rco.mem_iff.mp hi).1
+    have h2 : i < n := (Std.Rco.mem_iff.mp hi).2
+    exact (show k ≤ (⟨i, h2⟩ : Fin n) by rw [Fin.le_def]; simp only; omega)
+  · exact hs
+
+/-- `swapRows n k p` exchanges the rows `k` and `p`: its row `i` is row `swap k p i` of `a`.
+Proof: routine (loop invariant: the columns `j < j₀` are swapped, the others untouched). -/
+theorem swapRows_ent (n : ℕ) (k p : Fin n) (a : ℝ^[n * n]) (i j : Fin n) :
+    ent (LU.swapRows n k p a) i j = ent a (Equiv.swap k p i) j := by
+  by_cases hpk : p = k
+  · subst hpk
+    unfold LU.swapRows
+    simp [Id.run, id_pure]
+  unfold LU.swapRows
+  simp only [Id.run, bind_pure, ne_eq, hpk, not_false_eq_true, ↓reduceIte]
+  refine forAllIn'_rco_result 0 n (Nat.zero_le _) a _
+    (fun j₀ s => ∀ i j : Fin n,
+      ent s i j = if (j : ℕ) < j₀ then ent a (Equiv.swap k p i) j else ent a i j)
+    (fun s => ent s i j = ent a (Equiv.swap k p i) j) (fun i j => by simp) ?_
+    (fun s hs => by simpa [j.2] using hs i j)
+  intro j₀ hj₀ s hs i j
+  simp only [id_pure, ent_set, get_flatIdx, hs]
+  have hkp : (k : ℕ) ≠ p := fun e => hpk (Fin.ext e).symm
+  by_cases hj : (j : ℕ) = j₀
+  · subst hj
+    by_cases hip : i = p
+    · subst hip
+      simp
+    · by_cases hik : i = k
+      · subst hik
+        simp [hkp]
+      · have h1 : (i : ℕ) ≠ p := fun e => hip (Fin.ext e)
+        have h2 : (i : ℕ) ≠ k := fun e => hik (Fin.ext e)
+        simp [h1, h2, Equiv.swap_apply_of_ne_of_ne hik hip]
+  · have h1 : ((j : ℕ) < j₀ + 1) ↔ (j : ℕ) < j₀ := by omega
+    simp [hj, h1]
+
+/-- Row `i > k` of the flat matrix `a` after the elimination of column `k`: the multiplier
+`a[i, k] / a[k, k]` in column `k`, `a[i, j] - l * a[k, j]` in the columns `j > k`, and the
+columns `j < k` unchanged. -/
+noncomputable def elimRow {n : ℕ} (a : ℝ^[n * n]) (k i j : Fin n) : ℝ :=
+  if j = k then ent a i k / ent a k k
+  else if (k : ℕ) < (j : ℕ) then ent a i j - ent a i k / ent a k k * ent a k j
+  else ent a i j
+
+/-- `eliminate n k a` changes only the rows `i > k`, which become `elimRow a k i`.
+Proof: routine (outer invariant: the rows `k < i < i₀` are done; inner invariant on row `i₀`:
+the multiplier is stored and the columns `k < j < j₀` are updated, reading only row `k` and the
+entry being overwritten). -/
+theorem eliminate_ent (n : ℕ) (k : Fin n) (a : ℝ^[n * n]) (i j : Fin n) :
+    ent (LU.eliminate n k a) i j =
+      if (k : ℕ) < (i : ℕ) then elimRow a k i j else ent a i j := by
+  unfold LU.eliminate
+  simp only [Id.run]
+  refine forAllIn'_rco_result ((k : ℕ) + 1) n k.2 a _
+    (fun i₀ s => ∀ i j : Fin n,
+      ent s i j = if (k : ℕ) < (i : ℕ) ∧ (i : ℕ) < i₀ then elimRow a k i j else ent a i j)
+    (fun s => ent s i j = if (k : ℕ) < (i : ℕ) then elimRow a k i j else ent a i j)
+    (fun i j => by simp)
+    ?_ (fun s hs => by simpa [i.2] using hs i j)
+  intro i₀ hi₀ s hs
+  have h1 : (k : ℕ) + 1 ≤ i₀ := (Std.Rco.mem_iff.mp hi₀).1
+  have h2 : i₀ < n := (Std.Rco.mem_iff.mp hi₀).2
+  have hsi : ∀ j : Fin n, ent s ⟨i₀, h2⟩ j = ent a ⟨i₀, h2⟩ j := fun j => by
+    simp [hs]
+  have hsk : ∀ j : Fin n, ent s k j = ent a k j := fun j => by
+    simp [hs]
+  refine forAllIn'_rco_result ((k : ℕ) + 1) n k.2 _ _
+    (fun j₀ t => ∀ i j : Fin n, ent t i j =
+      if (i : ℕ) = i₀ ∧ (k : ℕ) < (j : ℕ) ∧ (j : ℕ) < j₀ then
+        ent a i j - ent a i k / ent a k k * ent a k j
+      else if (i : ℕ) = i₀ ∧ j = k then ent a i k / ent a k k
+      else ent s i j)
+    (fun t => ∀ i j : Fin n, ent t i j =
+      if (k : ℕ) < (i : ℕ) ∧ (i : ℕ) < i₀ + 1 then elimRow a k i j else ent a i j)
+    ?_ ?_ ?_
+  · intro i j
+    simp only [ent_set, get_flatIdx, Fin.eta]
+    by_cases hi : (i : ℕ) = i₀
+    · have hi' : i = ⟨i₀, h2⟩ := Fin.ext hi
+      subst hi'
+      by_cases hj : j = k
+      · subst hj
+        simp [hsi]
+      · have hj' : (j : ℕ) ≠ k := fun e => hj (Fin.ext e)
+        simp [hj, hj']
+    · simp [hi]
+  · intro j₀ hj₀ t ht i j
+    have h3 : (k : ℕ) + 1 ≤ j₀ := (Std.Rco.mem_iff.mp hj₀).1
+    have h4 : j₀ < n := (Std.Rco.mem_iff.mp hj₀).2
+    have hki : (k : ℕ) ≠ i₀ := by omega
+    have ht1 : ent t ⟨i₀, h2⟩ ⟨j₀, h4⟩ = ent a ⟨i₀, h2⟩ ⟨j₀, h4⟩ := by
+      have hne : (⟨j₀, h4⟩ : Fin n) ≠ k := fun e => by
+        have := congrArg Fin.val e; simp only at this; omega
+      simp [ht, hne, hsi]
+    have ht2 : ent t k ⟨j₀, h4⟩ = ent a k ⟨j₀, h4⟩ := by
+      simp [ht, hki, hsk]
+    simp only [id_pure, ent_set, get_flatIdx, Fin.eta, ht1, ht2, hsi]
+    by_cases hi : (i : ℕ) = i₀
+    · have hi' : i = ⟨i₀, h2⟩ := Fin.ext hi
+      subst hi'
+      by_cases hj : (j : ℕ) = j₀
+      · have hj' : j = ⟨j₀, h4⟩ := Fin.ext hj
+        subst hj'
+        have : (k : ℕ) < j₀ := by omega
+        simp [this]
+      · have e1 : (k < j ∧ (j : ℕ) ≤ j₀) ↔ (k < j ∧ (j : ℕ) < j₀) := by
+          rw [Fin.lt_def]; omega
+        simp [hj, ht]
+        simp only [e1]
+    · simp [hi, ht]
+  · intro t ht i j
+    rw [ht i j]
+    by_cases hi : (i : ℕ) = i₀
+    · have hi' : i = ⟨i₀, h2⟩ := Fin.ext hi
+      subst hi'
+      have : (k : ℕ) < i₀ := by omega
+      unfold elimRow
+      by_cases hj : j = k
+      · subst hj
+        simp [this]
+      · by_cases hkj : (k : ℕ) < (j : ℕ)
+        · simp [hj, hkj, this, j.2]
+        · simp [hj, hkj, this, hs]
+    · have e1 : (k < i ∧ (i : ℕ) ≤ i₀) ↔ (k < i ∧ (i : ℕ) < i₀) := by
+        rw [Fin.lt_def]; omega
+      simp [hi, hs]
+      simp only [e1]
+
+/-! ### The factorization invariant -/
+
+section Factor
+
+variable {n : ℕ}
+
+/-- Row `m` of the upper factor read from a flat matrix: `a[m, j]` for `j ≥ m`, else `0`. -/
+noncomputable def uent (a : ℝ^[n * n]) (m j : Fin n) : ℝ :=
+  if (m : ℕ) ≤ (j : ℕ) then ent a m j else 0
+
+/-- The not-yet-factored part after `k` columns: the finished rows `i < k` of `U`, and for rows
+`i ≥ k` the Schur complement in the columns `j ≥ k` (`0` in the columns `j < k`, where the
+multipliers are stored). -/
+noncomputable def rest (k : ℕ) (a : ℝ^[n * n]) (i j : Fin n) : ℝ :=
+  if (i : ℕ) < k then uent a i j else if (j : ℕ) < k then 0 else ent a i j
+
+/-- The sum of `x m` over `m < t`. -/
+noncomputable def lsum (x : Fin n → ℝ) (t : ℕ) : ℝ :=
+  ∑ m : Fin n, if (m : ℕ) < t then x m else 0
+
+/-- The empty partial sum is `0`.
+Proof: routine. -/
+theorem lsum_zero (x : Fin n → ℝ) : lsum x 0 = 0 := by
+  simp [lsum]
+
+/-- Extending the partial sum by one index.
+Proof: routine (`sum_ite_Ico_succ`). -/
+theorem lsum_succ (x : Fin n → ℝ) (t : ℕ) (ht : t < n) :
+    lsum x (t + 1) = lsum x t + x ⟨t, ht⟩ := by
+  simpa [lsum] using sum_ite_Ico_succ x 0 t (Nat.zero_le _) ht
+
+/-- Partial sums agree when the summands agree below the bound.
+Proof: routine. -/
+theorem lsum_congr {x y : Fin n → ℝ} {t : ℕ} (h : ∀ m : Fin n, (m : ℕ) < t → x m = y m) :
+    lsum x t = lsum y t := by
+  unfold lsum
+  refine Finset.sum_congr rfl fun m _ => ?_
+  split_ifs with hm
+  · exact h m hm
+  · rfl
+
+/-- The invariant of `factorLoop` after `k` columns, for the original matrix `A₀`: `perm` is a
+permutation, the pivots of the first `k` columns are nonzero, and row `i` of the permuted `A₀` is
+`Σ_{m < min k i} a[i, m] * U[m, ·]` plus `rest k a i` (the classical
+`P A = L_k · [U rows; Schur complement]`). -/
+def FactorInv (A₀ : Fin n → Fin n → ℝ) (k : ℕ) (a : ℝ^[n * n]) (perm : Vector (Fin n) n) :
+    Prop :=
+  Function.Bijective (fun i : Fin n => perm[(i : ℕ)]) ∧
+    (∀ m : Fin n, (m : ℕ) < k → ent a m m ≠ 0) ∧
+    ∀ i j : Fin n, A₀ perm[(i : ℕ)] j =
+      lsum (fun m => ent a i m * uent a m j) (min k i) + rest k a i j
+
+/-- One column of `factorLoop` keeps the invariant: swapping the pivot row `p ≥ K` (with a nonzero
+pivot) into row `K` and eliminating column `K` takes `FactorInv … K` to `FactorInv … (K + 1)`.
+Proof: routine (`swapRows_ent`, `eliminate_ent`; rows `< K` are untouched, row `K` is the old row
+`p`, and for rows `> K` the new multiplier times the pivot row plus the new Schur complement
+gives back the old Schur complement). -/
+theorem factorInv_step (A₀ : Fin n → Fin n → ℝ) (K : Fin n) (a : ℝ^[n * n])
+    (perm : Vector (Fin n) n) (p : Fin n) (hkp : K ≤ p) (hpiv : ent a p K ≠ 0)
+    (h : FactorInv A₀ K a perm) :
+    FactorInv A₀ ((K : ℕ) + 1) (LU.eliminate n K (LU.swapRows n K p a))
+      (perm.swap K p K.2 p.2) := by
+  obtain ⟨hbij, hdiag, hrow⟩ := h
+  have hb : ∀ i j, ent (LU.swapRows n K p a) i j = ent a (Equiv.swap K p i) j :=
+    fun i j => swapRows_ent n K p a i j
+  generalize LU.swapRows n K p a = b at hb ⊢
+  have hc : ∀ i j, ent (LU.eliminate n K b) i j =
+      if (K : ℕ) < (i : ℕ) then elimRow b K i j else ent b i j :=
+    fun i j => eliminate_ent n K b i j
+  generalize LU.eliminate n K b = c at hc ⊢
+  have hperm : ∀ i : Fin n,
+      (perm.swap K p K.2 p.2)[(i : ℕ)] = perm[((Equiv.swap K p i : Fin n) : ℕ)] := by
+    intro i
+    simp only [Vector.getElem_swap, Equiv.swap_apply_def]
+    by_cases h1 : i = K
+    · subst h1; simp
+    · by_cases h2 : i = p
+      · subst h2
+        have h1' : (i : ℕ) ≠ K := by omega
+        simp [h1, h1']
+      · have h1' : (i : ℕ) ≠ K := by omega
+        have h2' : (i : ℕ) ≠ p := by omega
+        simp [h1, h1', h2, h2']
+  have hσlt : ∀ i : Fin n, (i : ℕ) < K → Equiv.swap K p i = i := fun i hi =>
+    Equiv.swap_apply_of_ne_of_ne (by omega) (by omega)
+  have hσge : ∀ i : Fin n, (K : ℕ) ≤ i → (K : ℕ) ≤ ((Equiv.swap K p i : Fin n) : ℕ) := by
+    intro i hi
+    rw [Equiv.swap_apply_def]
+    split_ifs
+    · exact hkp
+    · exact le_rfl
+    · exact hi
+  have hσK : Equiv.swap K p K = p := Equiv.swap_apply_left K p
+  -- rows `m < K` of `c` are those of `a`
+  have hcrow : ∀ m j : Fin n, (m : ℕ) < K → ent c m j = ent a m j := by
+    intro m j hm
+    rw [hc, hb, hσlt m hm]
+    simp [show ¬((K : ℕ) < m) by omega]
+  have hucol : ∀ m j : Fin n, (m : ℕ) < K → uent c m j = uent a m j := by
+    intro m j hm
+    simp only [uent, hcrow m j hm]
+  -- columns `m < K` of `c` are those of `a`, permuted
+  have hccol : ∀ i m : Fin n, (m : ℕ) < K → ent c i m = ent a (Equiv.swap K p i) m := by
+    intro i m hm
+    rw [hc, ← hb]
+    split_ifs
+    · simp [elimRow, show m ≠ K by omega, show ¬(K < m) by omega]
+    · rfl
+  refine ⟨?_, ?_, ?_⟩
+  · have : (fun i : Fin n => (perm.swap K p K.2 p.2)[(i : ℕ)]) =
+        (fun i : Fin n => perm[(i : ℕ)]) ∘ Equiv.swap K p := funext hperm
+    rw [this]
+    exact hbij.comp (Equiv.swap K p).bijective
+  · intro m hm
+    rcases Nat.lt_succ_iff_lt_or_eq.mp hm with hm | hm
+    · rw [hcrow m m hm]
+      exact hdiag m hm
+    · have hmK : m = K := Fin.ext hm
+      subst hmK
+      rw [hc, hb, hσK]
+      simpa using hpiv
+  · intro i j
+    rw [hperm, hrow]
+    rcases lt_trichotomy (i : ℕ) K with hi | hi | hi
+    · -- a finished row
+      rw [hσlt i hi, min_eq_right (by omega : (i : ℕ) ≤ K + 1), min_eq_right hi.le]
+      congr 1
+      · refine lsum_congr fun m hm => ?_
+        rw [hccol i m (by omega), hσlt i hi, hucol m j (by omega)]
+      · simp only [rest, hi, show (i : ℕ) < K + 1 by omega, ↓reduceIte, uent, hcrow i j hi]
+    · -- the pivot row
+      have hiK : i = K := Fin.ext hi
+      subst hiK
+      rw [hσK, min_eq_right (by omega : (i : ℕ) ≤ i + 1), min_eq_left (show (i : ℕ) ≤ p by omega)]
+      congr 1
+      · refine lsum_congr fun m hm => ?_
+        rw [hccol i m hm, hσK, hucol m j hm]
+      · have hj1 : ent c i j = ent a p j := by
+          rw [hc, hb, hσK]
+          simp
+        simp only [rest, uent, ↓reduceIte, show (i : ℕ) < i + 1 by omega, hj1,
+          show ¬((p : ℕ) < i) by omega]
+        by_cases hj : (j : ℕ) < i
+        · simp [hj, show ¬((i : ℕ) ≤ j) by omega]
+        · simp [hj, show (i : ℕ) ≤ j by omega]
+    · -- a row below the pivot
+      have hi' := hσge i hi.le
+      rw [min_eq_left (by omega : (K : ℕ) + 1 ≤ (i : ℕ)), min_eq_left hi', lsum_succ _ K K.2]
+      rw [lsum_congr (y := fun m => ent c i m * uent c m j) fun m hm => by
+        rw [hccol i m hm, hucol m j hm], add_assoc]
+      congr 1
+      have hcik : ent c i K = ent a (Equiv.swap K p i) K / ent a p K := by
+        rw [hc]
+        simp [hi, elimRow, hb, hσK]
+      have hcKj : ent c K j = ent a p j := by
+        rw [hc, hb, hσK]
+        simp
+      simp only [Fin.eta, rest, uent, show ¬((i : ℕ) < K + 1) by omega,
+        show ¬(((Equiv.swap K p i : Fin n) : ℕ) < K) by omega, ↓reduceIte, hcik, hcKj]
+      by_cases hj : (j : ℕ) < K
+      · simp [hj, show (j : ℕ) < K + 1 by omega, show ¬((K : ℕ) ≤ j) by omega]
+      · by_cases hjk : (j : ℕ) = K
+        · have hjK : j = K := Fin.ext hjk
+          subst hjK
+          simp only [le_refl, ↓reduceIte, lt_irrefl, show (j : ℕ) < j + 1 by omega, add_zero]
+          field_simp
+        · have hcij : ent c i j =
+              ent a (Equiv.swap K p i) j - ent a (Equiv.swap K p i) K / ent a p K * ent a p j := by
+            rw [hc]
+            simp [hi, elimRow, show j ≠ K by omega, show K < j by omega, hb, hσK]
+          simp only [show (K : ℕ) ≤ j by omega, ↓reduceIte, hj, show ¬((j : ℕ) < K + 1) by omega,
+            hcij]
+          ring
+
+/-- `factorLoop` started on a state satisfying the invariant, with `fuel + k = n`, returns (if it
+succeeds) a state satisfying the invariant for all `n` columns.
+Proof: routine (induction on the fuel with `le_pivotRow` and `factorInv_step`; a zero pivot
+returns `none`). -/
+theorem factorLoop_inv (A₀ : Fin n → Fin n → ℝ) :
+    ∀ (fuel k : ℕ) (a : ℝ^[n * n]) (perm : Vector (Fin n) n) (a' : ℝ^[n * n])
+      (perm' : Vector (Fin n) n), fuel + k = n → FactorInv A₀ k a perm →
+      LU.factorLoop n fuel k a perm = some (a', perm') → FactorInv A₀ n a' perm'
+  | 0, k, a, perm, a', perm', hfk, hinv, h => by
+    simp only [LU.factorLoop, Option.some.injEq, Prod.mk.injEq] at h
+    obtain ⟨rfl, rfl⟩ := h
+    have hkn : k = n := by omega
+    subst hkn
+    exact hinv
+  | fuel + 1, k, a, perm, a', perm', hfk, hinv, h => by
+    have hk : k < n := by omega
+    simp only [LU.factorLoop, hk, ↓reduceDIte] at h
+    split at h
+    · exact absurd h (by simp)
+    · rename_i hpv
+      have hpv' : ent a (LU.pivotRow n ⟨k, hk⟩ a) ⟨k, hk⟩ ≠ 0 := by
+        simpa [req_real, get_flatIdx] using hpv
+      exact factorLoop_inv A₀ fuel (k + 1) _ _ a' perm' (by omega)
+        (factorInv_step A₀ ⟨k, hk⟩ a perm _ (le_pivotRow n ⟨k, hk⟩ a) hpv' hinv) h
+
+end Factor
+
+/-! ### `factor` and the LU correctness lemma -/
+
+/-- The packed factor `f.lu` read as a matrix is the flat result of `factorLoop`.
+Proof: routine (`get_reindex_flatIdx`; reindexing twice is the identity on the storage). -/
+theorem matrixEquiv_reindex (a : ℝ^[nI * nI]) (i j : Fin nI) :
+    Tensor.matrixEquiv (K := ℝ) (a.reindex (J := I × I)) i j = ent a i j := by
+  rw [← get_reindex_flatIdx]
+  rfl
+
+/-- `factor` computes a pivoted LU factorization: if `factor A = some f`, then the row map of
+`f` is a bijection, the diagonal of `U` has no zero, and `L * U = P A`, i.e.
+`(L * U) i j = A (rowPerm f i) j`.
+Proof: routine (`factorLoop_inv` from the trivial invariant at column `0`; at column `nI`,
+`rest` is `U` and the `lsum` is the strictly lower part of `L * U`). -/
+theorem factor_spec (A : ℝ^[I, I]) (f : LU ℝ I) (h : LU.factor A = some f) :
+    Function.Bijective (rowPerm f) ∧ (∀ i, upper f i i ≠ 0) ∧
+      lower f * upper f = Matrix.of fun i j => Tensor.matrixEquiv (K := ℝ) A (rowPerm f i) j := by
+  unfold LU.factor at h
+  dsimp only at h
+  split at h
+  · exact absurd h (by simp)
+  · rename_i a' perm' hloop
+    simp only [Option.some.injEq] at h
+    have hlu : ∀ i j : Fin nI, Tensor.matrixEquiv (K := ℝ) f.lu i j = ent a' i j := by
+      intro i j
+      rw [← h, matrixEquiv_reindex]
+    have hperm : f.perm = perm' := by rw [← h]
+    have h0 : FactorInv (Tensor.matrixEquiv (K := ℝ) A) 0 (A.reindex (J := Fin (nI * nI)))
+        (Vector.ofFn fun i => i) := by
+      refine ⟨?_, fun m hm => absurd hm (Nat.not_lt_zero _), fun i j => ?_⟩
+      · simp
+      · simp [lsum_zero, rest, ent, get_reindex_flatIdx]
+    obtain ⟨hbij, hdiag, hrow⟩ := factorLoop_inv _ nI 0 _ _ a' perm' (by omega) h0 hloop
+    have hU : ∀ m j : Fin nI, upper f m j = uent a' m j := by
+      intro m j
+      simp [upper, uent, hlu]
+    have hσ : ∀ i : Fin nI, rowPerm f i = perm'[(i : ℕ)] := by
+      intro i
+      simp [rowPerm, hperm]
+    refine ⟨?_, fun i => ?_, ?_⟩
+    · have : rowPerm f = fun i : Fin nI => perm'[(i : ℕ)] := funext hσ
+      rw [this]
+      exact hbij
+    · rw [hU]
+      simpa [uent] using hdiag i i.2
+    · ext i j
+      rw [Matrix.mul_apply, Matrix.of_apply, hσ, hrow, min_eq_right i.2.le]
+      simp only [rest, i.2, ↓reduceIte]
+      have hpt : ∀ m : Fin nI, lower f i m * upper f m j =
+          (if (m : ℕ) < i then ent a' i m * uent a' m j else 0) +
+            (if m = i then uent a' i j else 0) := by
+        intro m
+        rw [hU]
+        by_cases hmi : (m : ℕ) < i
+        · simp [lower, hlu, hmi, show m < i by omega, show m ≠ i by omega]
+        · by_cases hm : m = i
+          · subst hm
+            simp [lower]
+          · simp [lower, hmi, hm, show ¬(m < i) by omega, show i ≠ m by omega]
+      rw [Finset.sum_congr rfl fun m _ => hpt m, Finset.sum_add_distrib, Finset.sum_ite_eq']
+      simp [lsum]
+
+/-- The LU correctness lemma: if `factor A = some f`, then `solve f b` solves `A x = b`.
+Proof: routine (`finvecEquiv_vecMatMul` moves to `Matrix`; `solveUpper_spec` and
+`solveLower_spec` give `L (U x) = P b`, `factor_spec` turns `L U` into `P A`, and `rowPerm f` is
+onto). -/
+theorem mulVec_solve (A : ℝ^[I, I]) (f : LU ℝ I) (h : LU.factor A = some f) (b : ℝ^[I]) :
+    A *ᵥ LU.solve f b = b := by
+  obtain ⟨hbij, hdiag, hLU⟩ := factor_spec A f h
+  apply (Tensor.finvecEquiv (K := ℝ) (I := I) (X := ℝ)).injective
+  rw [Tensor.finvecEquiv_vecMatMul]
+  have hU := solveUpper_spec f (LU.solveLower f b) hdiag
+  have hL := solveLower_spec f b
+  have hP : ∀ i, (Tensor.matrixEquiv (K := ℝ) A).mulVec
+      (Tensor.finvecEquiv (K := ℝ) (LU.solve f b)) (rowPerm f i) =
+      Tensor.finvecEquiv (K := ℝ) b (rowPerm f i) := by
+    intro i
+    have e := congrFun (Matrix.mulVec_mulVec
+      (Tensor.finvecEquiv (K := ℝ) (LU.solve f b)) (lower f) (upper f)) i
+    rw [LU.solve, hU, hL, hLU] at e
+    simp only at e
+    rw [e]
+    simp [Matrix.mulVec, dotProduct, LU.solve]
+  funext k
+  obtain ⟨i, rfl⟩ := hbij.2 k
+  exact hP i
+
 
 end SciLeanReborn.Spec.LinearAlgebra.LU
