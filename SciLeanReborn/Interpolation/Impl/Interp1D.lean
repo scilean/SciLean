@@ -1,6 +1,7 @@
 module
 
 public import SciLeanReborn.Interpolation.Basic
+public import SciLeanReborn.Interpolation.Impl.Barycentric
 public import SciLeanReborn.Interpolation.Impl.Piecewise
 public import SciLeanReborn.Interpolation.Impl.Spline
 public import SciLeanReborn.LinearAlgebra.Impl.Tridiagonal
@@ -14,9 +15,8 @@ see their docstrings for the contract.
 `eval`, `deriv` and `integral` dispatch on the method. For every method the cases `n ≤ 1` are the
 same: `n = 0` gives `0`, `n = 1` the constant `y₀` (derivative `0`, integral `(b − a) • y₀`). For
 `n ≥ 2`, `nearest` and `linear` are in `Impl/Piecewise.lean` (conventions there); `cubicSpline`
-is in `Impl/Spline.lean` (moments by the tridiagonal systems); `lagrange` is the skeletons
-`lagrangeEval`, … below (kept as separate definitions so that the lemmas about the other methods do
-not unfold a `sorry`).
+is in `Impl/Spline.lean` (moments by the tridiagonal systems); `lagrange` is in
+`Impl/Barycentric.lean` (barycentric formula, weights recomputed at every call).
 -/
 
 @[expose] public section
@@ -39,18 +39,6 @@ docstring is the contract. -/
 namespace Interp1D
 
 variable {n : ℕ}
-
-/-- Barycentric Lagrange value on `n ≥ 2` nodes. Phase 0 skeleton. -/
-def lagrangeEval (xs : R^[n]) (ys : Y^[n]) (x : R) : Y := by
-  sorry
-
-/-- Derivative of the Lagrange polynomial on `n ≥ 2` nodes. Phase 0 skeleton. -/
-def lagrangeDeriv (xs : R^[n]) (ys : Y^[n]) (x : R) : Y := by
-  sorry
-
-/-- Exact integral of the Lagrange polynomial over `[a, b]` on `n ≥ 2` nodes. Phase 0 skeleton. -/
-def lagrangeIntegral (xs : R^[n]) (ys : Y^[n]) (a b : R) : Y := by
-  sorry
 
 /-- Data on a uniform grid: the nodes are `lo + i * (hi − lo) / (n − 1)`, and `lo` for `n = 1`.
 Implements `Interp.Interp1D.uniform`; its docstring is the contract. -/

@@ -73,10 +73,10 @@ def uniformLinear : Float :=
   (Interp.Interp1D.uniform .linear 0 1 ⊞[0.0, 1, 4, 9, 16]).integral 0 1
 
 /-- Polynomial interpolation at Chebyshev nodes. -/
-noncomputable def chebyshev : Float :=
+def chebyshev : Float :=
   let xs := Interp.chebyshevNodes 20 (-1) 1
-  (Interp.interp1D .lagrange xs
-    (Tensor.ofFn fun i : Fin 20 => 1 / (1 + 25 * xs[i] * xs[i]))).eval 0.7
+  let ys : Float^[20] := Tensor.ofFn fun i : Fin 20 => 1 / (1 + 25 * xs[i] * xs[i])
+  (Interp.interp1D .lagrange xs ys).eval 0.7
 
 /-- A 4×3 grid of vector-valued data. -/
 noncomputable def grid2D (values : (Float^[3])^[4, 3]) : Float^[3] :=

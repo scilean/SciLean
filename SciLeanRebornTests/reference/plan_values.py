@@ -215,6 +215,33 @@ ex = interpolate.CubicSpline(np.array([0.0, 0.25, 0.5, 0.75, 1.0]), np.array([0.
 print("Examples.spline natural: value and derivative at 0.3:", repr(float(ex(0.3))),
       repr(float(ex.derivative()(0.3))))
 
+# Interpolation: barycentric Lagrange (SciPy `BarycentricInterpolator`, values and `.derivative`).
+# `sin` on `[0, pi]`, 5/9/17 uniform nodes, at `BRY_Q`; the max errors are on a dense grid.
+BRY_Q = [-0.3, 0.1, 0.77, 1.5, 2.2, 3.0, 3.5]
+for npts in (5, 9, 17):
+    gx = np.linspace(0, np.pi, npts)
+    bi = interpolate.BarycentricInterpolator(gx, np.sin(gx))
+    dense = np.linspace(0, np.pi, 2001)
+    print(f'LEAN bary ({npts}, {[float(v) for v in bi(BRY_Q)]}, '
+          f'{[float(v) for v in bi.derivative(np.array(BRY_Q))]}, '
+          f'{float(np.max(np.abs(bi(dense) - np.sin(dense))))}, '
+          f'{float(np.max(np.abs(bi.derivative(dense) - np.cos(dense))))})')
+# Runge `1/(1 + 25 x^2)` on `[-1, 1]`: max error on the grid `linspace(-1, 1, 2001)` of the
+# interpolant at Chebyshev nodes (first kind, `chebyshevNodes`) and at uniform nodes, and the
+# integral over `[-1, 1]` of the Chebyshev interpolant (`quad`, epsabs 1e-14)
+runge = lambda t: 1 / (1 + 25 * t * t)
+grid = np.linspace(-1, 1, 2001)
+for npts in (10, 20, 40):
+    k = np.arange(npts)
+    cx = -np.cos((2 * k + 1) * np.pi / (2 * npts))  # increasing, = chebyshevNodes npts -1 1
+    ux = np.linspace(-1, 1, npts)
+    ce = interpolate.BarycentricInterpolator(cx, runge(cx))
+    ue = interpolate.BarycentricInterpolator(ux, runge(ux))
+    ci = integrate.quad(lambda t: float(ce(t)), -1, 1, epsabs=1e-14, epsrel=1e-14, limit=200)[0]
+    print(f'LEAN runge ({npts}, {float(np.max(np.abs(ce(grid) - runge(grid))))}, '
+          f'{float(np.max(np.abs(ue(grid) - runge(grid))))}, {ci})')
+print("integral of the Runge function over [-1, 1] (exact, 2 atan(5) / 5):", repr(2 * np.arctan(5) / 5))
+
 # Linear algebra: dense LU solves (numpy.linalg.solve)
 A = np.array([[0, 2, 1], [1, 1, 1], [2, 1, 3]], float)
 print("solve [[0,2,1],[1,1,1],[2,1,3]] x = [1,2,3]:", repr(np.linalg.solve(A, np.array([1.0, 2.0, 3.0])).tolist()))
