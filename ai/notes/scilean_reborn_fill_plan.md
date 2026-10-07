@@ -42,7 +42,9 @@ SciLeanReborn/<Area>/Theory/*.lean     mathematics on Mathlib types; imports nei
 SciLeanReborn/<Area>/Impl/*.lean       NumLean implementation, generic in [RealModelOps R Rs]
 SciLeanReborn/<Area>/Spec/*.lean       Impl ↔ Theory at ℝ; proves the statements the base file exports
 SciLeanReborn/LinearAlgebra/Impl/      dense LU, tridiagonal solve: an area of its own, used by the
-                                       Impl of other areas (Theory/Spec when it gets a public API)
+                                       Impl of other areas (Theory/Spec when it gets a public API);
+                                       `Impl/Scalar.lean` holds the shared scalar comparison helpers
+                                       `rle`/`rlt`/`rabs`/`rmax`/`rmin`
 SciLeanReborn/Examples.lean            usage at Float; built explicitly, not imported by the root
 SciLeanRebornTests/<Area>.lean         runtime tests against SciPy reference values
 ```

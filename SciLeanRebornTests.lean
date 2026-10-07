@@ -1,3 +1,4 @@
+import SciLeanRebornTests.Check
 import SciLeanRebornTests.Smoke
 import SciLeanRebornTests.RootFinding
 import SciLeanRebornTests.Quadrature

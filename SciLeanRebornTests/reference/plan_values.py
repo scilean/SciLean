@@ -58,3 +58,10 @@ print("Lorenz t=1:", repr(lo.y[:, -1]))
 lv = integrate.solve_ivp(lambda t, y: [1.5*y[0] - y[0]*y[1], -3*y[1] + y[0]*y[1]], (0, 10), [1, 1],
                          method="DOP853", rtol=1e-13, atol=1e-13)
 print("Lotka-Volterra t=10:", repr(lv.y[:, -1]))
+
+# Root finding, bisection (SciPy `bisect` needs xtol > 0, so xtol = 1e-15, rtol = 1e-12, maxiter = 100)
+for name, f, a, b in [("x^2-2", lambda t: t*t - 2, 1, 2),
+                      ("x^3-2x-5", lambda t: t**3 - 2*t - 5, 2, 3),
+                      ("x-1", lambda t: t - 1, 1, 2)]:
+    r = optimize.bisect(f, a, b, xtol=1e-15, rtol=1e-12, maxiter=100, full_output=True)
+    print(f"bisect {name} on [{a}, {b}]:", repr(r[0]), "iterations:", r[1].iterations)
