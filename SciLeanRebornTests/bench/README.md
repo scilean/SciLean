@@ -75,7 +75,18 @@ catalogue has its `(entry, function)` pair.
 * `evals` is what each library counts: the Lean runner reports `Result.evals` (calls of `f`, of the
   combined `fdf` or of `fjac`); SciPy reports `function_calls` (`newton` with `fprime` counts `f`
   and `fprime` separately) or `nfev + njev` (`fsolve`), so the counts are not directly comparable
-  for Newton and the system.
+  for Newton and the system.| `interp.linear` | `Interp.interp1D.linear` | `sin_uniform` | `n` (100), `a`, `b`, `x` | `interp1D .linear` | `numpy.interp` |
+| `interp.spline` | `Interp.interp1D.cubicSpline` | `sin_uniform` | `n`, `a`, `b`, `x` | `interp1D (.cubicSpline .notAKnot)` | `CubicSpline` |
+| `interp.lagrange` | `Interp.interp1D.lagrange` | `sin_chebyshev` | `n` (20), `a`, `b`, `x` | `interp1D .lagrange` at `chebyshevNodes` | `BarycentricInterpolator` |
+| `interp.grid2d` | `Interp.Interp2D.eval` | `sin_sin_grid` | `n`, `m` (20), `a`, `b`, `x`, `y` | `Interp2D.eval` with `.linear` | `RegularGridInterpolator('linear')` |
+
+* Interpolation rows: the timed call samples `sin` (or `sin x sin y`) at the nodes, builds the
+  interpolant and evaluates it once at `x` (`(x, y)`), since the base `Interp1D` stores data only and
+  `eval` recomputes the spline system or the barycentric weights on every call; SciPy times the
+  same (samples, construction, one evaluation). `evals` is the number of samples (`n`, `n m`).
+  The error is against `sin x` (`sin x sin y`); the tolerances are the interpolation error of the
+  method (`h²/8` for `linear`), not rounding. Nodes are uniform on `[a, b]`; `interp.lagrange` uses
+  Chebyshev nodes (`(a+b)/2 - (b-a)/2 cos((2k+1)π/(2n))`).
 * `exp_neg_sq`: `f x = e^{-x²}`; `quad.adaptive` is `∫₋₁¹ = 1.493648265624854`, `quad.infinite` is
   `∫ℝ = √π`. `moments`: `f x = (x, x²)`, `∫₀¹ = (1/2, 1/3)` (max-norm error). `exp`: `f x = eˣ`,
   `∫₀¹ = e - 1`.

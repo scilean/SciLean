@@ -6,7 +6,9 @@ prints one JSON line per problem; the schema and the output line are documented 
 Only the standard library is imported at top level; scipy is imported inside the catalogue
 entries. The catalogue holds the five root-finding rows (`optimize.bisect`, `brentq`, `newton`
 without and with `fprime`, `fsolve`) and the five quadrature rows (`integrate.quad` finite and with
-infinite limits, `quad_vec`, `special.roots_legendre`, `integrate.trapezoid`/`simpson`); any other
+infinite limits, `quad_vec`, `special.roots_legendre`, `integrate.trapezoid`/`simpson`) and the four
+interpolation rows (`interp1d`/`numpy.interp`, `CubicSpline`, `BarycentricInterpolator`,
+`RegularGridInterpolator`); any other
 problem is reported as `unsupported`.
 """
 import json
@@ -185,6 +187,67 @@ def quad_composite(p):
     return {"median_s": median, "min_s": least, "evals": (m + 1) + (2 * m + 1), "error": err}
 
 
+def interp_measurement(p, evals, solve):
+    """Time `solve(a, b, x)`, which builds the interpolant from `sin` samples and evaluates it at
+    `x`; the error is against the scalar `reference`."""
+    a, b, x = p["args"]["a"], p["args"]["b"], p["args"]["x"]
+    median, least, last = time_runs(p["repetitions"], lambda: solve(a, b, x), float)
+    return {"median_s": median, "min_s": least, "evals": evals,
+            "error": abs(float(last) - p["reference"])}
+
+
+def interp_linear(p):
+    """`numpy.interp` on `n` uniform samples of `sin`, built and evaluated in the timed call (same
+    as the other interpolation rows; `interp1d(kind='linear')` gives the same value)."""
+    import numpy as np
+    n = p["args"]["n"]
+
+    def solve(a, b, x):
+        xs = np.linspace(a, b, n)
+        return np.interp(x, xs, np.sin(xs))
+    return interp_measurement(p, n, solve)
+
+
+def interp_spline(p):
+    """`CubicSpline` (not-a-knot) on `n` uniform samples of `sin`, built and evaluated."""
+    import numpy as np
+    from scipy.interpolate import CubicSpline
+    n = p["args"]["n"]
+
+    def solve(a, b, x):
+        xs = np.linspace(a, b, n)
+        return CubicSpline(xs, np.sin(xs))(x)
+    return interp_measurement(p, n, solve)
+
+
+def interp_lagrange(p):
+    """`BarycentricInterpolator` on `n` Chebyshev nodes (`(a+b)/2 - (b-a)/2 cos((2k+1)pi/(2n))`),
+    built and evaluated."""
+    import numpy as np
+    from scipy.interpolate import BarycentricInterpolator
+    n = p["args"]["n"]
+
+    def solve(a, b, x):
+        xs = (a + b) / 2 - (b - a) / 2 * np.cos((2 * np.arange(n) + 1) * np.pi / (2 * n))
+        return BarycentricInterpolator(xs, np.sin(xs))(x)
+    return interp_measurement(p, n, solve)
+
+
+def interp_grid2d(p):
+    """`RegularGridInterpolator(method='linear')` on an `n x m` grid of `sin x sin y`, built and
+    evaluated at `(x, y)`; `evals` is `n m`."""
+    import numpy as np
+    from scipy.interpolate import RegularGridInterpolator
+    n, m, y = p["args"]["n"], p["args"]["m"], p["args"]["y"]
+
+    def solve(a, b, x):
+        xs = np.linspace(a, b, n)
+        ys = np.linspace(a, b, m)
+        values = np.sin(xs)[:, None] * np.sin(ys)[None, :]
+        return RegularGridInterpolator((xs, ys), values, method="linear")([[x, y]])[0]
+    return interp_measurement(p, n * m, solve)
+
+
 # The runnable problems by (entry, function). Each entry takes the parsed problem and returns
 # {"median_s", "min_s", "evals", "error"}; it imports scipy itself. Tolerances: `bisect`, `brentq`
 # and `newton` take `xtol`/`rtol` (`newton`'s `tol` is the absolute one); `fsolve` has only a
@@ -200,6 +263,10 @@ CATALOGUE = {
     ("Quad.integrate", "moments"): quad_vector,
     ("Quad.Rule.gaussLegendre", "exp"): quad_gauss,
     ("Quad.Rule.composite", "exp"): quad_composite,
+    ("Interp.interp1D.linear", "sin_uniform"): interp_linear,
+    ("Interp.interp1D.cubicSpline", "sin_uniform"): interp_spline,
+    ("Interp.interp1D.lagrange", "sin_chebyshev"): interp_lagrange,
+    ("Interp.Interp2D.eval", "sin_sin_grid"): interp_grid2d,
 }
 
 

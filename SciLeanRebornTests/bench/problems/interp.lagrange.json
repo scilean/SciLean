@@ -1,0 +1,11 @@
+{
+  "id": "interp.lagrange",
+  "entry": "Interp.interp1D.lagrange",
+  "function": "sin_chebyshev",
+  "args": {"n": 20, "a": 0, "b": 3.141592653589793, "x": 1.0},
+  "config": {},
+  "output": "value",
+  "reference": 0.8414709848078965,
+  "tol": 1e-12,
+  "repetitions": 1000
+}

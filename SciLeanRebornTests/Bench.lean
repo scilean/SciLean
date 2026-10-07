@@ -12,7 +12,9 @@ problem. The problem-file schema and the output line are documented in
 The catalogue holds the five root-finding rows (`Roots.bisection`, `Roots.brent`, `Roots.secant`,
 `Roots.newton`, `Roots.newtonSystem`) on the closed-form functions `cos_minus_x` and `circle_line`,
 and the five quadrature rows (`Quad.integrate` on `exp_neg_sq` and `moments`, `Quad.integrateOn`
-on the whole line, `Quad.Rule.gaussLegendre`, `Quad.Rule.composite`), all at `Float`. A problem
+on the whole line, `Quad.Rule.gaussLegendre`, `Quad.Rule.composite`) and the four interpolation rows
+(`Interp.interp1D` with `linear`, `cubicSpline` and `lagrange`, `Interp.Interp2D.eval`), all at
+`Float`. A problem
 whose `entry`/`function` is not in the catalogue is reported as `unsupported`. Measure as in
 `ai/notes/design.md` §8: a warm-up call, the minimum and the median of `repetitions` calls,
 results forced.
@@ -194,6 +196,42 @@ def circleLine (x : Float^[2]) : Float^[2] × Float^[2, 2] :=
      | (0, 0) => 2 * x[0] | (0, 1) => 2 * x[1]
      | (1, 0) => 1        | (1, 1) => -1)
 
+/-- Build the data `sin` at `n` nodes of `[a, b]` (uniform, or Chebyshev if `cheb`) and evaluate the
+`method` interpolant at `x`: the work of one call, since `Interp1D` stores data only. -/
+def sinInterp (method : Interp.Method Float) (n : Nat) (a b x : Float) (cheb : Bool) : Float :=
+  let xs : Float^[n] :=
+    if cheb then Interp.chebyshevNodes n a b
+    else Tensor.ofFn fun i : Fin n => a + i.val.toFloat * (b - a) / (n - 1).toFloat
+  let ys : Float^[n] := Tensor.ofFn fun i : Fin n => Float.sin xs[i]
+  (Interp.interp1D method xs ys).eval x
+
+/-- The same for the `n × m` grid `sin x * sin y` on `[a, b]²`, evaluated at `(x, y)`. -/
+def sinGrid (method : Interp.Method Float) (n m : Nat) (a b x y : Float) : Float :=
+  let xs : Float^[n] := Tensor.ofFn fun i : Fin n => a + i.val.toFloat * (b - a) / (n - 1).toFloat
+  let ys : Float^[m] := Tensor.ofFn fun j : Fin m => a + j.val.toFloat * (b - a) / (m - 1).toFloat
+  let values : Float^[n, m] := Tensor.ofFn fun ij : Fin n × Fin m =>
+    Float.sin xs[ij.1] * Float.sin ys[ij.2]
+  (Interp.Interp2D.mk method xs ys values).eval x y
+
+/-- Time an interpolation row: `solve a b x` builds and evaluates; `evals` is the number of data
+values computed per call; the error is against the scalar `reference`. -/
+def timeInterp (p : Problem) (evals : Nat) (solve : Float → Float → Float → Float) :
+    IO Measurement := do
+  let ref ← scalarReference p
+  let a ← getFloat p.args "a"
+  let b ← getFloat p.args "b"
+  let x ← getFloat p.args "x"
+  let ga ← hide a
+  let gb ← hide b
+  let gx ← hide x
+  let run : IO Float := do
+    let a ← ga
+    let b ← gb
+    let x ← gx
+    pure (solve a b x)
+  let (median, least, r) ← timeRuns p.repetitions run id
+  return { medianS := median, minS := least, evals := evals, error := (r - ref).abs }
+
 /-- The runnable problems, by `(entry, function)`. Each entry builds the closed-form function named
 by `function`, runs the entry point at `Float` with `args` and `config`, and returns the timings,
 the evaluation count and the error against `reference` (the last call's, in the max norm for
@@ -298,7 +336,23 @@ def catalogue : List ((String × String) × (Problem → IO Measurement)) :=
           (Quad.Rule.simpson (R := Float)).composite m Float.exp a b)
       let (median, least, r) ← timeRuns p.repetitions run fun r => r.1 + r.2
       return { medianS := median, minS := least, evals := 2 * m + 3 * m,
-               error := max (r.1 - ref).abs (r.2 - ref).abs }) ]
+               error := max (r.1 - ref).abs (r.2 - ref).abs })
+  , (("Interp.interp1D.linear", "sin_uniform"), fun p => do
+      let n ← getNat p.args "n"
+      timeInterp p n fun a b x => sinInterp .linear n a b x false)
+  , (("Interp.interp1D.cubicSpline", "sin_uniform"), fun p => do
+      let n ← getNat p.args "n"
+      timeInterp p n fun a b x => sinInterp (.cubicSpline .notAKnot) n a b x false)
+  , (("Interp.interp1D.lagrange", "sin_chebyshev"), fun p => do
+      let n ← getNat p.args "n"
+      timeInterp p n fun a b x => sinInterp .lagrange n a b x true)
+  , (("Interp.Interp2D.eval", "sin_sin_grid"), fun p => do
+      let n ← getNat p.args "n"
+      let m ← getNat p.args "m"
+      let y ← getFloat p.args "y"
+      let gy ← hide y
+      let y ← gy
+      timeInterp p (n * m) fun a b x => sinGrid .linear n m a b x y) ]
 
 /-- A `Float` as a JSON number with 12 significant digits (`toJson` keeps only 6 decimals, which
 would print the errors `~1e-16` as `0`). Non-finite values become `null`. -/
