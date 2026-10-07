@@ -2,6 +2,7 @@ module
 
 public import Mathlib.Analysis.Calculus.Deriv.Basic
 public import Mathlib.Analysis.Calculus.Taylor
+public import Mathlib.LinearAlgebra.Matrix.NonsingularInverse
 
 /-!
 # Newton's method: the exact recurrence
@@ -101,5 +102,44 @@ theorem newtonStep_quadratic (f : ℝ → ℝ) (z : ℝ) (hf : ContDiff ℝ 2 f)
     _ ≤ M / |deriv f z| * |x - z| ^ 2 * (2 * |deriv f x|) := by
       gcongr
       linarith
+
+open Matrix in
+/-- The Newton step for a system `F x = 0` on `ι → ℝ`: `x - (DF x)⁻¹ F x`, with the matrix inverse of
+the Jacobian `DF x` (junk if `DF x` is singular). -/
+noncomputable def newtonSystemStep {ι : Type*} [Fintype ι] [DecidableEq ι]
+    (F : (ι → ℝ) → ι → ℝ) (DF : (ι → ℝ) → Matrix ι ι ℝ) (x : ι → ℝ) : ι → ℝ :=
+  x - (DF x)⁻¹ *ᵥ F x
+
+open Matrix in
+/-- The Newton system step solves the linearization `DF x *ᵥ (y - x) = -F x`.
+
+Proof: routine. -/
+theorem mulVec_newtonSystemStep_sub {ι : Type*} [Fintype ι] [DecidableEq ι]
+    (F : (ι → ℝ) → ι → ℝ) (DF : (ι → ℝ) → Matrix ι ι ℝ) (x : ι → ℝ) (h : IsUnit (DF x)) :
+    DF x *ᵥ (newtonSystemStep F DF x - x) = -F x := by
+  have h' : IsUnit (DF x).det := (Matrix.isUnit_iff_isUnit_det _).mp h
+  simp only [newtonSystemStep, sub_sub_cancel_left, Matrix.mulVec_neg, Matrix.mulVec_mulVec,
+    Matrix.mul_nonsing_inv _ h', Matrix.one_mulVec]
+
+open Matrix in
+/-- `y` solves the linearization `DF x *ᵥ (y - x) = -F x` iff it is the Newton system step.
+
+Proof: routine. -/
+theorem eq_newtonSystemStep_iff {ι : Type*} [Fintype ι] [DecidableEq ι]
+    (F : (ι → ℝ) → ι → ℝ) (DF : (ι → ℝ) → Matrix ι ι ℝ) (x y : ι → ℝ) (h : IsUnit (DF x)) :
+    DF x *ᵥ (y - x) = -F x ↔ y = newtonSystemStep F DF x := by
+  constructor
+  · intro e
+    have := mulVec_newtonSystemStep_sub F DF x h
+    have h2 : DF x *ᵥ (y - x - (newtonSystemStep F DF x - x)) = 0 := by
+      rw [Matrix.mulVec_sub, e, this, sub_self]
+    have h' : IsUnit (DF x).det := (Matrix.isUnit_iff_isUnit_det _).mp h
+    have h3 := congrArg (fun v => (DF x)⁻¹ *ᵥ v) h2
+    simp only [Matrix.mulVec_mulVec, Matrix.nonsing_inv_mul _ h', Matrix.one_mulVec,
+      Matrix.mulVec_zero] at h3
+    have := sub_eq_zero.mp h3
+    simpa using this
+  · rintro rfl
+    exact mulVec_newtonSystemStep_sub F DF x h
 
 end SciLeanReborn.Theory.Roots
