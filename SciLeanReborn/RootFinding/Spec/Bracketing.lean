@@ -4,6 +4,7 @@ public import SciLeanReborn.RootFinding.Basic
 public import SciLeanReborn.RootFinding.Impl.Bracketing
 public import SciLeanReborn.RootFinding.Theory.Newton
 public import SciLeanReborn.RootFinding.Theory.Bracketing
+public import SciLeanReborn.RootFinding.Theory.Brent
 public import SciLeanReborn.LinearAlgebra.Spec.Scalar
 
 /-!
