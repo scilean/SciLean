@@ -5,6 +5,7 @@ public import SciLeanReborn.Interpolation.Impl.Interp1D
 public import SciLeanReborn.Interpolation.Impl.Chebyshev
 public import SciLeanReborn.Interpolation.Spec.Defs
 public import SciLeanReborn.Interpolation.Spec.Piecewise
+public import SciLeanReborn.Interpolation.Theory.Lagrange
 public import Mathlib.LinearAlgebra.Lagrange
 public import Mathlib.Analysis.Calculus.IteratedDeriv.Defs
 
