@@ -3,6 +3,8 @@ module
 public import Mathlib.Algebra.Order.Archimedean.Real.Basic
 public import Mathlib.Data.Nat.Find
 public import Mathlib.Order.Fin.Basic
+public import Mathlib.Data.Set.Finite.Lattice
+public import Mathlib.Order.ConditionallyCompleteLattice.Indexed
 
 /-!
 # Interpolation: the mesh of a node set
@@ -33,6 +35,19 @@ noncomputable def pieceIndex {n : ℕ} (x : Fin n → ℝ) (t : ℝ) : ℕ :=
   Nat.findGreatest (fun i => ∃ h : i < n, x ⟨i, h⟩ ≤ t) (n - 2)
 
 variable {n : ℕ} {x : Fin n → ℝ} {t : ℝ}
+
+/-- Every node spacing is at most the mesh size.
+Proof: routine (`le_ciSup` for the two suprema over finite index types). -/
+theorem sub_le_meshSize (x : Fin n → ℝ) {i j : Fin n} (hij : i.val + 1 = j.val) :
+    x j - x i ≤ meshSize x := by
+  have hb : ∀ i : Fin n, BddAbove (Set.range fun j : Fin n =>
+      (if i.val + 1 = j.val then x j - x i else 0)) := fun i => Set.Finite.bddAbove (Set.finite_range _)
+  have hb' : BddAbove (Set.range fun i : Fin n => ⨆ j : Fin n,
+      (if i.val + 1 = j.val then x j - x i else 0)) := Set.Finite.bddAbove (Set.finite_range _)
+  unfold meshSize
+  refine le_trans ?_ (le_ciSup hb' i)
+  refine le_trans ?_ (le_ciSup (hb i) j)
+  simp [hij]
 
 /-- The piece index is at most `n - 2`.
 Proof: routine (`Nat.findGreatest_le`). -/

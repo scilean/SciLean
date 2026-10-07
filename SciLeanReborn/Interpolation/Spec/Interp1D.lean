@@ -5,6 +5,7 @@ public import SciLeanReborn.Interpolation.Impl.Interp1D
 public import SciLeanReborn.Interpolation.Impl.Chebyshev
 public import SciLeanReborn.Interpolation.Spec.Defs
 public import SciLeanReborn.Interpolation.Spec.Piecewise
+public import SciLeanReborn.Interpolation.Theory.Linear
 public import SciLeanReborn.Interpolation.Theory.Lagrange
 public import Mathlib.LinearAlgebra.Lagrange
 public import Mathlib.Analysis.Calculus.IteratedDeriv.Defs
@@ -41,14 +42,51 @@ theorem Interp1D.eval_linear {n : ℕ} (xs : ℝ^[n]) (ys : (ℝ^[J])^[n]) (hx :
   simp [Vals, Nodes, Tensor.getElem_eq_get]
 
 /-- Piecewise linear interpolation error: `h² / 8 * M` for `‖f''‖ ≤ M`.
-Proof: planned (on each piece, the error is `(x - xᵢ)(x - xᵢ₊₁) f''(ξ) / 2`). -/
+Proof: routine (the piece of `x` from `findInterval`; `eval_linear_vec` on `sample f xs`;
+`Theory.Interp.norm_sub_linear_le` on the piece, whose length is at most `meshSize`). -/
 theorem Interp1D.linear_error_le {n : ℕ} (xs : ℝ^[n]) (hx : StrictMono (Nodes xs)) (hn : 2 ≤ n)
     (f : ℝ → ℝ^[J]) (hf : ContDiffOn ℝ 2 f (span xs (by omega))) (M : ℝ)
     (hM : ∀ x ∈ span xs (by omega), ‖iteratedDeriv 2 f x‖ ≤ M) (x : ℝ)
     (hxx : x ∈ span xs (by omega)) :
     ‖f x - Impl.Interp.Interp1D.eval (Impl.Interp.interp1D .linear xs (sample f xs)) x‖ ≤
       meshSize xs ^ 2 / 8 * M := by
-  sorry
+  have hx0 : Nodes xs ⟨0, by omega⟩ ≤ x := hxx.1
+  have hx1 : x ≤ Nodes xs ⟨n - 1, by omega⟩ := hxx.2
+  have hple := Theory.Interp.pieceIndex_le (Nodes xs) x
+  set p := Theory.Interp.pieceIndex (Nodes xs) x with hp
+  have hpn : p + 1 < n := by omega
+  have hxi : Nodes xs ⟨p, by omega⟩ ≤ x := by
+    by_cases h0 : p = 0
+    · simpa [h0] using hx0
+    · exact Theory.Interp.pieceIndex_le_of_ne_zero hn h0
+  have hxj : x ≤ Nodes xs ⟨p + 1, hpn⟩ := by
+    by_cases h1 : p = n - 2
+    · have : (⟨p + 1, hpn⟩ : Fin n) = ⟨n - 1, by omega⟩ := Fin.ext (by simp; omega)
+      rw [this]
+      exact hx1
+    · exact (Theory.Interp.lt_pieceIndex_succ hn h1).le
+  have hlt : Nodes xs ⟨p, by omega⟩ < Nodes xs ⟨p + 1, hpn⟩ :=
+    hx (show (⟨p, by omega⟩ : Fin n) < ⟨p + 1, hpn⟩ from by simp [Fin.lt_def])
+  have hev := Interp1D.eval_linear_vec xs (sample f xs) hx ⟨p, by omega⟩ ⟨p + 1, hpn⟩ rfl x
+    (by simpa [Nodes, Tensor.getElem_eq_get] using hxi)
+    (by simpa [Nodes, Tensor.getElem_eq_get] using hxj)
+  have hs : ∀ i : Fin n, (sample f xs).get i = f (xs.get i) := fun i => by
+    simp [sample, ← Tensor.getElem_eq_get, Tensor.getElem_ofFn]
+  rw [hev, hs, hs]
+  have hmono : ∀ i j : Fin n, i ≤ j → Nodes xs i ≤ Nodes xs j := fun i j h => hx.monotone h
+  have hsub : Set.Icc (Nodes xs ⟨p, by omega⟩) (Nodes xs ⟨p + 1, hpn⟩) ⊆ span xs (by omega) := by
+    intro t ht
+    exact ⟨(hmono _ _ (by simp [Fin.le_def])).trans ht.1,
+      ht.2.trans (hmono _ _ (by simp [Fin.le_def]; omega))⟩
+  have hM0 : 0 ≤ M := (norm_nonneg _).trans (hM x hxx)
+  have key := Theory.Interp.norm_sub_linear_le (E := ℝ^[J]) hlt (f := f) (hf.mono hsub)
+    (M := M) (fun t ht => hM t (hsub ⟨ht.1.le, ht.2.le⟩)) (x := x) ⟨hxi, hxj⟩
+  have hmesh := Theory.Interp.sub_le_meshSize (Nodes xs) (i := ⟨p, by omega⟩) (j := ⟨p + 1, hpn⟩) rfl
+  have hd : 0 ≤ Nodes xs ⟨p + 1, hpn⟩ - Nodes xs ⟨p, by omega⟩ := by linarith
+  have hsq : (Nodes xs ⟨p + 1, hpn⟩ - Nodes xs ⟨p, by omega⟩) ^ 2 ≤ meshSize xs ^ 2 :=
+    pow_le_pow_left₀ hd hmesh 2
+  refine key.trans ?_
+  nlinarith
 
 /-- The cubic spline is `C²` on `[x₀, xₙ₋₁]` and a cubic polynomial on every piece.
 Proof: planned (by construction: the moments solve the tridiagonal continuity system). -/
