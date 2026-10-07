@@ -4,6 +4,7 @@ public import SciLeanReborn.Interpolation.Basic
 public import SciLeanReborn.Interpolation.Impl.Interp1D
 public import SciLeanReborn.Interpolation.Impl.Chebyshev
 public import SciLeanReborn.Interpolation.Spec.Defs
+public import SciLeanReborn.Interpolation.Spec.Piecewise
 public import Mathlib.LinearAlgebra.Lagrange
 public import Mathlib.Analysis.Calculus.IteratedDeriv.Defs
 
@@ -28,12 +29,15 @@ theorem Interp1D.eval_node {n : ℕ} (p : Interp1D ℝ (ℝ^[J]) n) (hx : Strict
     (i : Fin n) : Impl.Interp.Interp1D.eval p p.nodes[i] = p.values[i] := by
   sorry
 
-/-- What `linear` computes between two consecutive nodes, componentwise. Proof: routine. -/
+/-- What `linear` computes between two consecutive nodes, componentwise.
+Proof: routine (`eval_linear_vec`, then the components of `+`, `-` and `•`). -/
 theorem Interp1D.eval_linear {n : ℕ} (xs : ℝ^[n]) (ys : (ℝ^[J])^[n]) (hx : StrictMono (Nodes xs))
     (i j : Fin n) (hij : i.val + 1 = j.val) (x : ℝ) (hxi : xs[i] ≤ x) (hxj : x ≤ xs[j]) (k : J) :
     (Impl.Interp.Interp1D.eval (Impl.Interp.interp1D .linear xs ys) x)[k] =
       Vals ys i k + (x - Nodes xs i) / (Nodes xs j - Nodes xs i) * (Vals ys j k - Vals ys i k) := by
-  sorry
+  rw [Interp1D.eval_linear_vec xs ys hx i j hij x hxi hxj]
+  simp only [Tensor.getElem_add, Tensor.getElem_sub, Tensor.getElem_smul, smul_eq_mul]
+  simp [Vals, Nodes, Tensor.getElem_eq_get]
 
 /-- Piecewise linear interpolation error: `h² / 8 * M` for `‖f''‖ ≤ M`.
 Proof: planned (on each piece, the error is `(x - xᵢ)(x - xᵢ₊₁) f''(ξ) / 2`). -/
