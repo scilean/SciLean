@@ -312,7 +312,8 @@ theorem solveUpper_of_loop (f : LU ℝ I) (y : ℝ^[I]) (hdiag : ∀ i, upper f 
       (f.lu.reindex (J := Fin (nI * nI))).get (LU.flatIdx nI (nI - 1 - r) m hi m.2) * x.get m)
     g hg]
   have hxi := hP1 ⟨nI - 1 - r, hi⟩ (by simp only; omega)
-  have huii : (f.lu.reindex (J := Fin (nI * nI))).get (LU.flatIdx nI (nI - 1 - r) (nI - 1 - r) hi hi)
+  have huii : (f.lu.reindex (J := Fin (nI * nI))).get
+        (LU.flatIdx nI (nI - 1 - r) (nI - 1 - r) hi hi)
       = upper f ⟨nI - 1 - r, hi⟩ ⟨nI - 1 - r, hi⟩ := by
     simp [upper, get_reindex_flatIdx]
   rw [huii]
