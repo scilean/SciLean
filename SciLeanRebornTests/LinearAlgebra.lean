@@ -1,5 +1,6 @@
 import SciLeanReborn
 import SciLeanRebornTests.Check
+import SciLeanReborn.LinearAlgebra.Spec.Tridiagonal
 
 /-!
 # LinearAlgebra tests
