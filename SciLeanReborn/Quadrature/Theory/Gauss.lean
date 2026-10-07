@@ -2,6 +2,9 @@ module
 
 public import SciLeanReborn.Quadrature.Theory.Legendre
 public import SciLeanReborn.Quadrature.Theory.Rule
+public import Mathlib.Analysis.Calculus.ContDiff.Operations
+public import Mathlib.Analysis.Calculus.ContDiff.Polynomial
+public import Mathlib.Analysis.Calculus.ContDiff.RCLike
 public import Mathlib.LinearAlgebra.Lagrange
 public import Mathlib.MeasureTheory.Integral.IntervalIntegral.Basic
 public import Mathlib.Order.Interval.Finset.Fin
@@ -15,7 +18,10 @@ The exact `n`-point Gauss–Legendre rule on `[-1, 1]`: nodes are the roots of `
 integrals of the Lagrange basis polynomials (interpolatory weights). The rule is exact on degree
 `< 2n` (`gaussLegendre_exact`), its nodes lie in `(-1, 1)` and its weights are positive and sum to
 `2` (`gaussLegendre_nodes_weights`), and the weights are `2 / ((1 - xᵢ²) Pₙ'(xᵢ)²)`
-(`gaussLegendreWeights_eq_formula`). Mathlib only: no NumLean, no `Impl`.
+(`gaussLegendreWeights_eq_formula`). Nodes within `δ` of the exact ones with formula weights give
+an error `≤ C δ` for `δ < δ₀`, with existential constants (`gaussLegendre_perturb_sum`,
+`gaussLegendre_perturb_exact`, `gaussLegendre_perturb_composite`). Mathlib only: no NumLean,
+no `Impl`.
 -/
 
 @[expose] public section
@@ -290,6 +296,274 @@ theorem gaussLegendreWeights_eq_formula (n : ℕ) (hn : 0 < n) (i : Fin n) :
   unfold gaussLegendreWeightFormula
   rw [← hPdef, eq_div_iff hden]
   linear_combination (1 - x ^ 2) * hex + (1 + x) * h1 + (1 - x) * (-1) ^ n * h2 + (1 - x) * hs
+
+
+/-! ### Perturbation of the exact rule
+
+If the nodes are only known within `δ` of the exact ones and the weights are computed by the
+formula at those nodes, the rule is off by at most `C δ`, for `δ < δ₀`. The constants are
+existential: they come from local Lipschitz constants of the weight formula and a bound of the
+integrand on the interval. -/
+
+/-- The weight formula is smooth at the exact nodes (the denominator `(1 - x²) Pₙ'(x)²` does not
+vanish there). Proof: routine (`ContDiffAt.div`, `Polynomial.contDiff_aeval`). -/
+theorem contDiffAt_gaussLegendreWeightFormula (n : ℕ) (i : Fin n) :
+    ContDiffAt ℝ 1 (gaussLegendreWeightFormula n) (gaussLegendreNodes n i) := by
+  have hP : ContDiff ℝ 1 (fun x : ℝ => ((Polynomial.derivative (legendre n)).eval x)) := by
+    simpa using Polynomial.contDiff_aeval (𝕜 := ℝ) (Polynomial.derivative (legendre n)) 1
+  have hden : ContDiffAt ℝ 1 (fun x : ℝ => (1 - x ^ 2) *
+      ((Polynomial.derivative (legendre n)).eval x) ^ 2) (gaussLegendreNodes n i) :=
+    ((contDiff_const.sub (contDiff_id.pow 2)).mul (hP.pow 2)).contDiffAt
+  have hxI := gaussLegendreNodes_mem_Ioo n i
+  have h1 : 0 < 1 - gaussLegendreNodes n i ^ 2 := by nlinarith [hxI.1, hxI.2]
+  have hd := eval_derivative_legendre_gaussLegendreNodes_ne_zero n i
+  exact contDiffAt_const.div hden (by positivity)
+
+/-- Local control of the weight formula near the exact nodes: for `δ₀ > 0`, `L, W ≥ 0`, every
+`x` within `δ₀` of the `i`-th exact node lies in `(-1, 1)`, and the formula changes by at most
+`L |x - xᵢ|` from its value at the node, which is at most `W` in absolute value.
+Proof: routine (`ContDiffAt.exists_lipschitzOnWith` at each of the finitely many nodes). -/
+theorem exists_local_bounds_gaussLegendreWeightFormula (n : ℕ) (hn : 0 < n) :
+    ∃ δ₀ L W : ℝ, 0 < δ₀ ∧ 0 ≤ L ∧ 0 ≤ W ∧
+      (∀ i : Fin n, |gaussLegendreWeightFormula n (gaussLegendreNodes n i)| ≤ W) ∧
+      ∀ (i : Fin n) (x : ℝ),
+      |x - gaussLegendreNodes n i| < δ₀ → x ∈ Set.Ioo (-1 : ℝ) 1 ∧
+        |gaussLegendreWeightFormula n x - gaussLegendreWeightFormula n (gaussLegendreNodes n i)|
+          ≤ L * |x - gaussLegendreNodes n i| := by
+  have hloc : ∀ i : Fin n, ∃ (ε : ℝ) (K : NNReal), 0 < ε ∧ ∀ x : ℝ,
+      |x - gaussLegendreNodes n i| < ε → x ∈ Set.Ioo (-1 : ℝ) 1 ∧
+        |gaussLegendreWeightFormula n x - gaussLegendreWeightFormula n (gaussLegendreNodes n i)|
+          ≤ K * |x - gaussLegendreNodes n i| := by
+    intro i
+    obtain ⟨K, t, ht, hK⟩ := (contDiffAt_gaussLegendreWeightFormula n i).exists_lipschitzOnWith
+    obtain ⟨ε₁, hε₁, hball⟩ := Metric.mem_nhds_iff.mp ht
+    have hxI := gaussLegendreNodes_mem_Ioo n i
+    refine ⟨min ε₁ (min (gaussLegendreNodes n i + 1) (1 - gaussLegendreNodes n i)), K,
+      lt_min hε₁ (lt_min (by linarith [hxI.1]) (by linarith [hxI.2])), fun x hx => ?_⟩
+    have hx₁ : |x - gaussLegendreNodes n i| < ε₁ := hx.trans_le (min_le_left _ _)
+    have hx₂ : |x - gaussLegendreNodes n i| < gaussLegendreNodes n i + 1 :=
+      hx.trans_le ((min_le_right _ _).trans (min_le_left _ _))
+    have hx₃ : |x - gaussLegendreNodes n i| < 1 - gaussLegendreNodes n i :=
+      hx.trans_le ((min_le_right _ _).trans (min_le_right _ _))
+    refine ⟨⟨?_, ?_⟩, ?_⟩
+    · linarith [(abs_lt.mp hx₂).1]
+    · linarith [(abs_lt.mp hx₃).2]
+    · have hxt : x ∈ t := hball (by simpa [Real.dist_eq] using hx₁)
+      have hct : gaussLegendreNodes n i ∈ t := hball (by simpa using hε₁)
+      have := hK.dist_le_mul x hxt _ hct
+      simpa [Real.dist_eq] using this
+  choose ε K hε hK using hloc
+  have hne : (Finset.univ : Finset (Fin n)).Nonempty := ⟨⟨0, hn⟩, Finset.mem_univ _⟩
+  refine ⟨Finset.univ.inf' hne ε, ∑ i, (K i : ℝ),
+    ∑ i, |gaussLegendreWeightFormula n (gaussLegendreNodes n i)|,
+    (Finset.lt_inf'_iff hne).mpr fun i _ => hε i,
+    Finset.sum_nonneg fun i _ => (K i).coe_nonneg, Finset.sum_nonneg fun i _ => abs_nonneg _,
+    fun i => Finset.single_le_sum (f := fun j => |gaussLegendreWeightFormula n
+      (gaussLegendreNodes n j)|) (fun j _ => abs_nonneg _) (Finset.mem_univ i),
+    fun i x hx => ?_⟩
+  obtain ⟨hI, hL⟩ := hK i x (hx.trans_le (Finset.inf'_le _ (Finset.mem_univ i)))
+  refine ⟨hI, hL.trans (mul_le_mul_of_nonneg_right ?_ (abs_nonneg _))⟩
+  exact Finset.single_le_sum (f := fun j => (K j : ℝ)) (fun j _ => (K j).coe_nonneg)
+    (Finset.mem_univ i)
+
+/-- The sum of the formula weights at the exact nodes is `2`.
+Proof: routine (`gaussLegendreWeights_eq_formula`, `gaussLegendre_nodes_weights`). -/
+theorem sum_gaussLegendreWeightFormula_nodes (n : ℕ) (hn : 0 < n) :
+    ∑ i, gaussLegendreWeightFormula n (gaussLegendreNodes n i) = 2 := by
+  rw [← (gaussLegendre_nodes_weights n hn).2.2]
+  exact Finset.sum_congr rfl fun i _ => (gaussLegendreWeights_eq_formula n hn i).symm
+
+/-- A `C¹` function on a compact interval is bounded and Lipschitz there.
+Proof: routine (`ContDiffOn.exists_lipschitzOnWith`, `IsCompact.exists_bound_of_continuousOn`). -/
+theorem exists_bound_lipschitz_of_contDiffOn {E : Type*} [NormedAddCommGroup E]
+    [NormedSpace ℝ E] {f : ℝ → E} {a b : ℝ} (hf : ContDiffOn ℝ 1 f (Set.Icc a b)) :
+    ∃ M K : ℝ, 0 ≤ M ∧ 0 ≤ K ∧ (∀ y ∈ Set.Icc a b, ‖f y‖ ≤ M) ∧
+      ∀ y ∈ Set.Icc a b, ∀ y' ∈ Set.Icc a b, ‖f y - f y'‖ ≤ K * |y - y'| := by
+  obtain ⟨K, hK⟩ := hf.exists_lipschitzOnWith one_ne_zero (convex_Icc a b) isCompact_Icc
+  obtain ⟨M, hM⟩ := isCompact_Icc.exists_bound_of_continuousOn hf.continuousOn
+  refine ⟨max M 0, K, le_max_right _ _, K.coe_nonneg, fun y hy => (hM y hy).trans
+    (le_max_left _ _), fun y hy y' hy' => ?_⟩
+  have := hK.dist_le_mul y hy y' hy'
+  simpa [dist_eq_norm, Real.dist_eq] using this
+
+/-- The perturbation estimate for one application of the rule on `[a, b]`: with nodes within `δ`
+of the exact ones (`δ < δ₀`, `δ₀, L` as in `exists_local_bounds_gaussLegendreWeightFormula`) and
+formula weights, `f` bounded by `M` and `K`-Lipschitz on a set `T` containing the image of
+`(-1, 1)` under the affine map, the rule differs from the exact rule by at most
+`(|b - a|/2) * n * (L M + W K |b - a|/2) * δ`. Proof: routine (triangle inequality per node). -/
+theorem norm_ruleApply_perturb_le {E : Type*} [NormedAddCommGroup E] [NormedSpace ℝ E]
+    (n : ℕ) (δ δ₀ L W M K : ℝ) (hL : 0 ≤ L) (hW : 0 ≤ W) (hK : 0 ≤ K)
+    (hδ₀ : δ < δ₀)
+    (hloc : ∀ (i : Fin n) (x : ℝ), |x - gaussLegendreNodes n i| < δ₀ → x ∈ Set.Ioo (-1 : ℝ) 1 ∧
+      |gaussLegendreWeightFormula n x - gaussLegendreWeightFormula n (gaussLegendreNodes n i)|
+        ≤ L * |x - gaussLegendreNodes n i|)
+    (hWb : ∀ i, |gaussLegendreWeightFormula n (gaussLegendreNodes n i)| ≤ W)
+    (x : Fin n → ℝ) (hx : ∀ i, |x i - gaussLegendreNodes n i| ≤ δ)
+    (f : ℝ → E) (a b : ℝ) (T : Set ℝ)
+    (hT : ∀ t ∈ Set.Ioo (-1 : ℝ) 1, (a + b) / 2 + (b - a) / 2 * t ∈ T)
+    (hfM : ∀ y ∈ T, ‖f y‖ ≤ M)
+    (hfK : ∀ y ∈ T, ∀ y' ∈ T, ‖f y - f y'‖ ≤ K * |y - y'|) :
+    ‖ruleApply x (fun i => gaussLegendreWeightFormula n (x i)) f a b -
+        ruleApply (gaussLegendreNodes n) (fun i => gaussLegendreWeightFormula n
+          (gaussLegendreNodes n i)) f a b‖ ≤
+      |b - a| / 2 * (n * (L * M + W * K * (|b - a| / 2))) * δ := by
+  have hδ0 : ∀ i, 0 ≤ δ := fun i => (abs_nonneg _).trans (hx i)
+  set c := (b - a) / 2 with hc
+  have hterm : ∀ i : Fin n, ‖gaussLegendreWeightFormula n (x i) •
+        f ((a + b) / 2 + c * x i) -
+      gaussLegendreWeightFormula n (gaussLegendreNodes n i) •
+        f ((a + b) / 2 + c * gaussLegendreNodes n i)‖ ≤ (L * M + W * K * |c|) * δ := by
+    intro i
+    have hxd : |x i - gaussLegendreNodes n i| < δ₀ := lt_of_le_of_lt (hx i) hδ₀
+    obtain ⟨hxI, hFx⟩ := hloc i (x i) hxd
+    have hxsI := gaussLegendreNodes_mem_Ioo n i
+    have hy := hT _ hxI
+    have hy0 := hT _ hxsI
+    have hdi := hx i
+    set F₁ := gaussLegendreWeightFormula n (x i)
+    set F₀ := gaussLegendreWeightFormula n (gaussLegendreNodes n i)
+    set y₁ := (a + b) / 2 + c * x i
+    set y₀ := (a + b) / 2 + c * gaussLegendreNodes n i
+    have e : F₁ • f y₁ - F₀ • f y₀ = (F₁ - F₀) • f y₁ + F₀ • (f y₁ - f y₀) := by
+      rw [sub_smul, smul_sub]; abel
+    have hyy : |y₁ - y₀| ≤ |c| * δ := by
+      have : y₁ - y₀ = c * (x i - gaussLegendreNodes n i) := by simp only [y₁, y₀]; ring
+      rw [this, abs_mul]
+      exact mul_le_mul_of_nonneg_left hdi (abs_nonneg _)
+    rw [e]
+    refine (norm_add_le _ _).trans ?_
+    rw [norm_smul, norm_smul, Real.norm_eq_abs, Real.norm_eq_abs]
+    have h1 : |F₁ - F₀| * ‖f y₁‖ ≤ L * δ * M :=
+      mul_le_mul (hFx.trans (mul_le_mul_of_nonneg_left hdi hL)) (hfM _ hy) (norm_nonneg _)
+        (mul_nonneg hL (hδ0 i))
+    have h2 : |F₀| * ‖f y₁ - f y₀‖ ≤ W * (K * (|c| * δ)) :=
+      mul_le_mul (hWb i) ((hfK _ hy _ hy0).trans (mul_le_mul_of_nonneg_left hyy hK))
+        (norm_nonneg _) hW
+    nlinarith [h1, h2]
+  unfold ruleApply
+  rw [← hc, ← smul_sub, ← Finset.sum_sub_distrib, norm_smul, Real.norm_eq_abs,
+    show |b - a| / 2 = |c| by rw [hc, abs_div, abs_two]]
+  have hsum : ‖∑ i, (gaussLegendreWeightFormula n (x i) • f ((a + b) / 2 + c * x i) -
+        gaussLegendreWeightFormula n (gaussLegendreNodes n i) •
+          f ((a + b) / 2 + c * gaussLegendreNodes n i))‖ ≤ n * ((L * M + W * K * |c|) * δ) := by
+    refine (norm_sum_le _ _).trans ((Finset.sum_le_sum fun i _ => hterm i).trans_eq ?_)
+    rw [Finset.sum_const, Finset.card_univ, Fintype.card_fin, nsmul_eq_mul]
+  calc |c| * _ ≤ |c| * (n * ((L * M + W * K * |c|) * δ)) :=
+        mul_le_mul_of_nonneg_left hsum (abs_nonneg _)
+    _ = _ := by ring
+
+/-- The exact weights are the formula at the exact nodes, as functions.
+Proof: routine (`gaussLegendreWeights_eq_formula`). -/
+theorem gaussLegendreWeights_eq_formula_fun (n : ℕ) (hn : 0 < n) :
+    gaussLegendreWeights n = fun i => gaussLegendreWeightFormula n (gaussLegendreNodes n i) :=
+  funext (gaussLegendreWeights_eq_formula n hn)
+
+/-- A point of `(-1, 1)` is mapped by the affine map of `[a, b]` into `[min a b, max a b]`.
+Proof: routine. -/
+theorem affine_mem_Icc_min_max (a b t : ℝ) (ht : t ∈ Set.Ioo (-1 : ℝ) 1) :
+    (a + b) / 2 + (b - a) / 2 * t ∈ Set.Icc (min a b) (max a b) := by
+  obtain ⟨h1, h2⟩ := ht
+  rcases le_total a b with hab | hab
+  · rw [min_eq_left hab, max_eq_right hab]
+    constructor <;> nlinarith
+  · rw [min_eq_right hab, max_eq_left hab]
+    constructor <;> nlinarith
+
+/-- The weights computed by the formula at nodes within `δ` of the exact ones sum to `2` up to
+`C δ`, for `δ < δ₀` (existential `C`, `δ₀`).
+Proof: routine (local Lipschitz bound of the formula at each node, triangle inequality). -/
+theorem gaussLegendre_perturb_sum (n : ℕ) (hn : 0 < n) :
+    ∃ C δ₀ : ℝ, 0 < δ₀ ∧ ∀ δ : ℝ, δ < δ₀ → ∀ x : Fin n → ℝ,
+      (∀ i, |x i - gaussLegendreNodes n i| ≤ δ) →
+        |∑ i, gaussLegendreWeightFormula n (x i) - 2| ≤ C * δ := by
+  obtain ⟨δ₀, L, W, hδ₀, hL, hW, hWb, hloc⟩ := exists_local_bounds_gaussLegendreWeightFormula n hn
+  refine ⟨n * L, δ₀, hδ₀, fun δ hδ x hx => ?_⟩
+  rw [← sum_gaussLegendreWeightFormula_nodes n hn, ← Finset.sum_sub_distrib]
+  refine (Finset.abs_sum_le_sum_abs _ _).trans ?_
+  calc ∑ i, |gaussLegendreWeightFormula n (x i) -
+        gaussLegendreWeightFormula n (gaussLegendreNodes n i)|
+      ≤ ∑ _i : Fin n, L * δ := Finset.sum_le_sum fun i _ =>
+        (hloc i (x i) (lt_of_le_of_lt (hx i) hδ)).2.trans
+          (mul_le_mul_of_nonneg_left (hx i) hL)
+    _ = n * L * δ := by
+      rw [Finset.sum_const, Finset.card_univ, Fintype.card_fin, nsmul_eq_mul]; ring
+
+/-- The rule with nodes within `δ` of the exact ones and formula weights integrates a polynomial
+of degree `< 2n` up to `C δ`, for `δ < δ₀` (existential `C`, `δ₀`).
+Proof: routine (`norm_ruleApply_perturb_le` with `T = [min a b, max a b]`, and
+`gaussLegendre_exact` for the exact rule). -/
+theorem gaussLegendre_perturb_exact (n : ℕ) (hn : 0 < n) (p : Polynomial ℝ)
+    (hp : p.natDegree < 2 * n) (a b : ℝ) :
+    ∃ C δ₀ : ℝ, 0 < δ₀ ∧ ∀ δ : ℝ, δ < δ₀ → ∀ x : Fin n → ℝ,
+      (∀ i, |x i - gaussLegendreNodes n i| ≤ δ) →
+        |ruleApply x (fun i => gaussLegendreWeightFormula n (x i)) p.eval a b -
+          ∫ t in a..b, p.eval t| ≤ C * δ := by
+  obtain ⟨δ₀, L, W, hδ₀, hL, hW, hWb, hloc⟩ := exists_local_bounds_gaussLegendreWeightFormula n hn
+  have hpc : ContDiffOn ℝ 1 (fun y => p.eval y) (Set.Icc (min a b) (max a b)) := by
+    have : ContDiff ℝ 1 (fun y : ℝ => p.eval y) := by
+      simpa using Polynomial.contDiff_aeval (𝕜 := ℝ) p 1
+    exact this.contDiffOn
+  obtain ⟨M, K, hM, hK, hfM, hfK⟩ := exists_bound_lipschitz_of_contDiffOn hpc
+  refine ⟨|b - a| / 2 * (n * (L * M + W * K * (|b - a| / 2))), δ₀, hδ₀,
+    fun δ hδ x hx => ?_⟩
+  have hexact := gaussLegendre_exact n hn p hp a b
+  rw [gaussLegendreWeights_eq_formula_fun n hn] at hexact
+  rw [← hexact]
+  have := norm_ruleApply_perturb_le n δ δ₀ L W M K hL hW hK hδ
+    hloc hWb x hx (fun y => p.eval y) a b
+    (Set.Icc (min a b) (max a b)) (affine_mem_Icc_min_max a b) hfM hfK
+  simpa [Real.norm_eq_abs] using this
+
+/-- The `k`-th of `m` equal subintervals of `[a, b]` (`a ≤ b`) lies in `[a, b]`: the affine image
+of `(-1, 1)` stays inside. Proof: routine. -/
+theorem affine_subinterval_mem_Icc {a b : ℝ} (hab : a ≤ b) (m : ℕ) (k : Fin m)
+    (t : ℝ) (ht : t ∈ Set.Ioo (-1 : ℝ) 1) :
+    ((a + k * ((b - a) / m)) + (a + (k + 1) * ((b - a) / m))) / 2 +
+        ((a + (k + 1) * ((b - a) / m)) - (a + k * ((b - a) / m))) / 2 * t ∈ Set.Icc a b := by
+  obtain ⟨h1, h2⟩ := ht
+  have hm : (0 : ℝ) < m := by exact_mod_cast Nat.pos_of_ne_zero (by rintro rfl; exact k.elim0)
+  have hh : 0 ≤ (b - a) / m := div_nonneg (by linarith) hm.le
+  have hk : (k : ℝ) + 1 ≤ m := by exact_mod_cast k.isLt
+  have hk0 : (0 : ℝ) ≤ k := Nat.cast_nonneg _
+  have hmh : (m : ℝ) * ((b - a) / m) = b - a := by field_simp
+  set h := (b - a) / m
+  constructor
+  · nlinarith [mul_nonneg hk0 hh, mul_nonneg hh (by linarith : 0 ≤ 1 + t)]
+  · nlinarith [mul_nonneg hh (by linarith : 0 ≤ 1 - t), mul_nonneg hh (sub_nonneg.mpr hk)]
+
+/-- The composite rule with nodes within `δ` of the exact ones and formula weights differs from
+the composite exact rule by at most `C δ`, for `δ < δ₀` (existential `C`, `δ₀`), for a `C¹`
+integrand on `[a, b]`.
+Proof: routine (`norm_ruleApply_perturb_le` on each subinterval with `T = [a, b]`). -/
+theorem gaussLegendre_perturb_composite {E : Type*} [NormedAddCommGroup E] [NormedSpace ℝ E]
+    (n m : ℕ) (hn : 0 < n) (f : ℝ → E) (a b : ℝ) (hab : a ≤ b)
+    (hf : ContDiffOn ℝ 1 f (Set.Icc a b)) :
+    ∃ C δ₀ : ℝ, 0 < δ₀ ∧ ∀ δ : ℝ, δ < δ₀ → ∀ x : Fin n → ℝ,
+      (∀ i, |x i - gaussLegendreNodes n i| ≤ δ) →
+        ‖ruleComposite x (fun i => gaussLegendreWeightFormula n (x i)) m f a b -
+          ruleComposite (gaussLegendreNodes n) (gaussLegendreWeights n) m f a b‖ ≤ C * δ := by
+  obtain ⟨δ₀, L, W, hδ₀, hL, hW, hWb, hloc⟩ :=
+    exists_local_bounds_gaussLegendreWeightFormula n hn
+  obtain ⟨M, K, hM, hK, hfM, hfK⟩ := exists_bound_lipschitz_of_contDiffOn hf
+  set h := (b - a) / m with hh
+  have hh0 : 0 ≤ h := by
+    rcases Nat.eq_zero_or_pos m with rfl | hm
+    · simp [hh]
+    · exact div_nonneg (by linarith) (by exact_mod_cast hm.le)
+  refine ⟨m * (h / 2 * (n * (L * M + W * K * (h / 2)))), δ₀, hδ₀, fun δ hδ x hx => ?_⟩
+  rw [gaussLegendreWeights_eq_formula_fun n hn]
+  unfold ruleComposite
+  rw [← Finset.sum_sub_distrib]
+  refine (norm_sum_le _ _).trans ?_
+  calc ∑ k : Fin m, _ ≤ ∑ _k : Fin m, h / 2 * (n * (L * M + W * K * (h / 2))) * δ :=
+        Finset.sum_le_sum fun k _ => by
+          have hk : (a + (k + 1) * h) - (a + k * h) = h := by ring
+          have := norm_ruleApply_perturb_le n δ δ₀ L W M K hL hW hK hδ hloc hWb x hx f
+            (a + k * h) (a + (k + 1) * h) (Set.Icc a b)
+            (affine_subinterval_mem_Icc hab m k) hfM hfK
+          rwa [hk, abs_of_nonneg hh0] at this
+    _ = _ := by
+      rw [Finset.sum_const, Finset.card_univ, Fintype.card_fin, nsmul_eq_mul]; ring
 
 /-! ### Sign-changing brackets capture the roots -/
 
