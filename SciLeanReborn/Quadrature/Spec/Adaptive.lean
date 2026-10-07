@@ -5,6 +5,7 @@ public import SciLeanReborn.Quadrature.Impl.Rule
 public import SciLeanReborn.Quadrature.Impl.Gauss
 public import SciLeanReborn.Quadrature.Impl.Adaptive
 public import SciLeanReborn.Quadrature.Theory.ChangeOfVariables
+public import SciLeanReborn.Quadrature.Theory.Partition
 
 /-!
 # Spec: adaptive and improper integration
