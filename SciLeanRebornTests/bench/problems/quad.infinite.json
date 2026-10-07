@@ -1,0 +1,11 @@
+{
+  "id": "quad.infinite",
+  "entry": "Quad.integrateOn",
+  "function": "exp_neg_sq",
+  "args": {"domain": "univ"},
+  "config": {"atol": 0, "rtol": 1e-10},
+  "output": "value",
+  "reference": 1.7724538509055159,
+  "tol": 1e-9,
+  "repetitions": 1000
+}

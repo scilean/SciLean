@@ -61,6 +61,11 @@ catalogue has its `(entry, function)` pair.
 | `roots.secant` | `Roots.secant` | `cos_minus_x` | `x0`, `x1` | `Roots.secant` | `optimize.newton` (no `fprime`, with `x1`) |
 | `roots.newton` | `Roots.newton` | `cos_minus_x` | `x0` | `Roots.newton` with `fdf` | `optimize.newton` with `fprime` |
 | `roots.system` | `Roots.newtonSystem` | `circle_line` | `x0` (array) | `Roots.newtonSystem` with `fjac` | `optimize.fsolve` with `fprime` |
+| `quad.adaptive` | `Quad.integrate` | `exp_neg_sq` | `a`, `b` | `Quad.integrate` | `integrate.quad` |
+| `quad.infinite` | `Quad.integrateOn` | `exp_neg_sq` | `domain` (`"univ"`) | `Quad.integrateOn` with `.univ` | `integrate.quad` with `-inf, inf` |
+| `quad.vector` | `Quad.integrate` | `moments` | `a`, `b` | `Quad.integrate` at `Float^[2]` | `integrate.quad_vec` |
+| `quad.gauss` | `Quad.Rule.gaussLegendre` | `exp` | `n` (20), `a`, `b`, `delta` | `Quad.Rule.gaussLegendre 20 delta`, built and applied | `special.roots_legendre(20)`, applied |
+| `quad.composite` | `Quad.Rule.composite` | `exp` | `a`, `b`, `m` | `Rule.trapezoid` and `Rule.simpson` `.composite m` | `integrate.trapezoid` (`m + 1` points), `integrate.simpson` (`2m + 1` points) |
 
 * `cos_minus_x`: `f x = cos x - x`, `f' x = -sin x - 1`, root `0.7390851332151607`.
 * `circle_line`: `F (x, y) = (x² + y² - 1, x - y)`, `DF = [[2x, 2y], [1, -1]]`, root
@@ -71,3 +76,17 @@ catalogue has its `(entry, function)` pair.
   combined `fdf` or of `fjac`); SciPy reports `function_calls` (`newton` with `fprime` counts `f`
   and `fprime` separately) or `nfev + njev` (`fsolve`), so the counts are not directly comparable
   for Newton and the system.
+* `exp_neg_sq`: `f x = e^{-x²}`; `quad.adaptive` is `∫₋₁¹ = 1.493648265624854`, `quad.infinite` is
+  `∫ℝ = √π`. `moments`: `f x = (x, x²)`, `∫₀¹ = (1/2, 1/3)` (max-norm error). `exp`: `f x = eˣ`,
+  `∫₀¹ = e - 1`.
+* Quadrature tolerances: `atol`, `rtol` of `config` go to `Quad.Config` and to `epsabs`, `epsrel` of
+  `quad` and `quad_vec`. `quad.gauss` takes the check tolerance `delta` of `gaussLegendre` (the
+  runner fails if the rule is not `.success`) and is only defined for `n = 20`; Lean builds the
+  rule inside the timed call (Newton on `Pₙ`, check, weights), SciPy calls `roots_legendre`.
+* `quad.composite` times both composite rules in one call (`m = 1000`) and reports the larger of
+  their two errors (the trapezoid one, `~1.4e-7`; Simpson is `~1e-13`), so `tol` is `1e-6`. Lean's
+  `evals` is `2m + 3m` integrand calls (`Rule.trapezoid` has 2 nodes, `Rule.simpson` 3, per
+  subinterval); SciPy's is the number of sample points, `(m + 1) + (2m + 1)`: not comparable.
+* `evals` of the adaptive rows is `Result.evals` in Lean and `infodict['neval']` /
+  `info.neval` in SciPy; the two algorithms differ (Gauss–Kronrod with bisection against QUADPACK
+  with extrapolation), so the counts are not directly comparable either.

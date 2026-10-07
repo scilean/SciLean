@@ -631,7 +631,7 @@
    "id": "quad.adaptive",
    "area": "quad",
    "functionality": "Adaptive 1D, finite interval (Gauss–Kronrod)",
-   "status": "api",
+   "status": "done",
    "bench": true,
    "scilean": [
     {
@@ -700,7 +700,7 @@
    "id": "quad.infinite",
    "area": "quad",
    "functionality": "Infinite and half-infinite intervals",
-   "status": "api",
+   "status": "done",
    "bench": true,
    "scilean": [
     {
@@ -742,7 +742,7 @@
    "id": "quad.vector",
    "area": "quad",
    "functionality": "Vector-valued integrands",
-   "status": "api",
+   "status": "done",
    "bench": true,
    "scilean": [
     {
@@ -776,7 +776,7 @@
    "id": "quad.gauss",
    "area": "quad",
    "functionality": "Gauss–Legendre nodes and weights",
-   "status": "api",
+   "status": "done",
    "bench": true,
    "scilean": [
     {
@@ -820,7 +820,7 @@
    "id": "quad.kronrod",
    "area": "quad",
    "functionality": "Gauss–Kronrod pairs; non-adaptive Gauss–Kronrod",
-   "status": "api",
+   "status": "done",
    "bench": false,
    "scilean": [
     {
@@ -850,7 +850,7 @@
    "id": "quad.clenshaw-curtis",
    "area": "quad",
    "functionality": "Clenshaw–Curtis and Fejér rules",
-   "status": "api",
+   "status": "done",
    "bench": false,
    "scilean": [
     {
@@ -922,7 +922,7 @@
    "id": "quad.composite",
    "area": "quad",
    "functionality": "Composite Newton–Cotes on samples or functions",
-   "status": "api",
+   "status": "done",
    "bench": true,
    "scilean": [
     {

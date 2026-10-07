@@ -5,7 +5,9 @@ Reads every `*.json` in DIR (default `SciLeanRebornTests/bench/problems`), sorte
 prints one JSON line per problem; the schema and the output line are documented in `README.md`.
 Only the standard library is imported at top level; scipy is imported inside the catalogue
 entries. The catalogue holds the five root-finding rows (`optimize.bisect`, `brentq`, `newton`
-without and with `fprime`, `fsolve`); any other problem is reported as `unsupported`.
+without and with `fprime`, `fsolve`) and the five quadrature rows (`integrate.quad` finite and with
+infinite limits, `quad_vec`, `special.roots_legendre`, `integrate.trapezoid`/`simpson`); any other
+problem is reported as `unsupported`.
 """
 import json
 import math
@@ -108,6 +110,81 @@ def roots_system(p):
             "error": err}
 
 
+def quad_measurement(p, solve):
+    """Time `solve()`, which returns `(value, evals)`, and report the error against `reference`."""
+    median, least, last = time_runs(p["repetitions"], solve, lambda r: float(r[0]))
+    return {"median_s": median, "min_s": least, "evals": last[1],
+            "error": abs(float(last[0]) - p["reference"])}
+
+
+def quad_adaptive(p):
+    """`integrate.quad` (QUADPACK qags); `evals` is `infodict['neval']`."""
+    import numpy as np
+    from scipy.integrate import quad
+    a, b, c = p["args"]["a"], p["args"]["b"], p["config"]
+    return quad_measurement(
+        p, lambda: (lambda r: (r[0], r[2]["neval"]))(
+            quad(lambda x: np.exp(-x * x), a, b, epsabs=c["atol"], epsrel=c["rtol"],
+                 full_output=True)))
+
+
+def quad_infinite(p):
+    """`integrate.quad` with infinite limits (QUADPACK qagi); `evals` is `infodict['neval']`."""
+    import numpy as np
+    from scipy.integrate import quad
+    c = p["config"]
+    return quad_measurement(
+        p, lambda: (lambda r: (r[0], r[2]["neval"]))(
+            quad(lambda x: np.exp(-x * x), -np.inf, np.inf, epsabs=c["atol"], epsrel=c["rtol"],
+                 full_output=True)))
+
+
+def quad_vector(p):
+    """`integrate.quad_vec` on `(x, x^2)`; `evals` is `info.neval`, the error is the max norm."""
+    import numpy as np
+    from scipy.integrate import quad_vec
+    a, b, c = p["args"]["a"], p["args"]["b"], p["config"]
+    median, least, last = time_runs(
+        p["repetitions"],
+        lambda: quad_vec(lambda x: np.array([x, x * x]), a, b, epsabs=c["atol"],
+                         epsrel=c["rtol"], full_output=True),
+        lambda r: float(r[0][0]) + float(r[0][1]))
+    err = max(abs(float(last[0][i]) - p["reference"][i]) for i in range(2))
+    return {"median_s": median, "min_s": least, "evals": last[2].neval, "error": err}
+
+
+def quad_gauss(p):
+    """`special.roots_legendre(20)` (nodes and weights computed in the timed call, as in Lean)
+    applied to `exp` on `[a, b]`; `evals` is `n`."""
+    import numpy as np
+    from scipy.special import roots_legendre
+    n, a, b = p["args"]["n"], p["args"]["a"], p["args"]["b"]
+
+    def solve():
+        x, w = roots_legendre(n)
+        half = (b - a) / 2
+        return float(half * np.sum(w * np.exp((a + b) / 2 + half * x))), n
+    return quad_measurement(p, solve)
+
+
+def quad_composite(p):
+    """`integrate.trapezoid` on `m + 1` points and `integrate.simpson` on `2m + 1` points (the
+    composite Simpson rule with `m` panels), both timed in one call; `evals` is the number of
+    sample points (the Lean runner counts `2m + 3m` integrand calls); the error is the larger of
+    the two."""
+    import numpy as np
+    from scipy.integrate import simpson, trapezoid
+    a, b, m = p["args"]["a"], p["args"]["b"], p["args"]["m"]
+    x1 = np.linspace(a, b, m + 1)
+    x2 = np.linspace(a, b, 2 * m + 1)
+    median, least, last = time_runs(
+        p["repetitions"],
+        lambda: (float(trapezoid(np.exp(x1), x1)), float(simpson(np.exp(x2), x=x2))),
+        lambda r: r[0] + r[1])
+    err = max(abs(last[0] - p["reference"]), abs(last[1] - p["reference"]))
+    return {"median_s": median, "min_s": least, "evals": (m + 1) + (2 * m + 1), "error": err}
+
+
 # The runnable problems by (entry, function). Each entry takes the parsed problem and returns
 # {"median_s", "min_s", "evals", "error"}; it imports scipy itself. Tolerances: `bisect`, `brentq`
 # and `newton` take `xtol`/`rtol` (`newton`'s `tol` is the absolute one); `fsolve` has only a
@@ -118,6 +195,11 @@ CATALOGUE = {
     ("Roots.secant", "cos_minus_x"): roots_secant,
     ("Roots.newton", "cos_minus_x"): roots_newton,
     ("Roots.newtonSystem", "circle_line"): roots_system,
+    ("Quad.integrate", "exp_neg_sq"): quad_adaptive,
+    ("Quad.integrateOn", "exp_neg_sq"): quad_infinite,
+    ("Quad.integrate", "moments"): quad_vector,
+    ("Quad.Rule.gaussLegendre", "exp"): quad_gauss,
+    ("Quad.Rule.composite", "exp"): quad_composite,
 }
 
 

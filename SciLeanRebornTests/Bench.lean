@@ -11,9 +11,11 @@ problem. The problem-file schema and the output line are documented in
 
 The catalogue holds the five root-finding rows (`Roots.bisection`, `Roots.brent`, `Roots.secant`,
 `Roots.newton`, `Roots.newtonSystem`) on the closed-form functions `cos_minus_x` and `circle_line`,
-all at `Float`. A problem whose `entry`/`function` is not in the catalogue is reported as
-`unsupported`. Measure as in `ai/notes/design.md` §8: a warm-up call, the minimum and the median
-of `repetitions` calls, results forced.
+and the five quadrature rows (`Quad.integrate` on `exp_neg_sq` and `moments`, `Quad.integrateOn`
+on the whole line, `Quad.Rule.gaussLegendre`, `Quad.Rule.composite`), all at `Float`. A problem
+whose `entry`/`function` is not in the catalogue is reported as `unsupported`. Measure as in
+`ai/notes/design.md` §8: a warm-up call, the minimum and the median of `repetitions` calls,
+results forced.
 -/
 
 open Lean NumLean SciLeanReborn
@@ -142,6 +144,48 @@ def timeScalar (p : Problem) (a b : Float) (solve : Float → Float → Roots.Re
   let (median, least, r) ← timeRuns p.repetitions run (·.x)
   return { medianS := median, minS := least, evals := r.evals, error := (r.x - ref).abs }
 
+/-- The tolerances of a quadrature problem; absent fields keep the defaults of `Quad.Config`. -/
+def getQuadConfig (p : Problem) : Quad.Config Float :=
+  let get (key : String) (d : Float) : Float :=
+    match p.config.getObjVal? key >>= Json.getNum? with
+    | .ok n => n.toFloat
+    | .error _ => d
+  { atol := get "atol" 0, rtol := get "rtol" 1e-8 }
+
+/-- The reference value of a problem whose reference is an array. -/
+def arrayReference (p : Problem) : IO (Array Float) :=
+  match p.reference.getArr? with
+  | .ok a => a.mapM fun v => match v.getNum? with
+    | .ok n => pure n.toFloat
+    | .error e => throw (IO.userError s!"reference: {e}")
+  | .error e => throw (IO.userError s!"reference: {e}")
+
+/-- Read a required natural-number field of a JSON object. -/
+def getNat (j : Json) (key : String) : IO Nat :=
+  match j.getObjValAs? Nat key with
+  | .ok n => return n
+  | .error e => throw (IO.userError s!"{key}: {e}")
+
+/-- The closed-form integrand `e^{-x²}`. -/
+def expNegSq (x : Float) : Float := Float.exp (-(x * x))
+
+/-- The closed-form vector-valued integrand `(x, x²)`. -/
+def momentsFn (x : Float) : Float^[2] := ⊞[x, x * x]
+
+/-- Time an adaptive integration `solve : Float → Float → Quad.Result Float Float` of a scalar
+integrand; `a`, `b` are read back through references. `evals` is `Result.evals` of the last call. -/
+def timeQuadScalar (p : Problem) (a b : Float)
+    (solve : Float → Float → Quad.Result Float Float) : IO Measurement := do
+  let ref ← scalarReference p
+  let ga ← hide a
+  let gb ← hide b
+  let run : IO (Quad.Result Float Float) := do
+    let a ← ga
+    let b ← gb
+    pure (solve a b)
+  let (median, least, r) ← timeRuns p.repetitions run (·.value)
+  return { medianS := median, minS := least, evals := r.evals, error := (r.value - ref).abs }
+
 /-- The circle–line system `x² + y² = 1, x = y` with its Jacobian. -/
 def circleLine (x : Float^[2]) : Float^[2] × Float^[2, 2] :=
   (⊞[x[0] * x[0] + x[1] * x[1] - 1, x[0] - x[1]],
@@ -189,7 +233,72 @@ def catalogue : List ((String × String) × (Problem → IO Measurement)) :=
       let force (r : Roots.Result (Float^[2])) : Float := r.x[(0 : Fin 2)] + r.x[(1 : Fin 2)]
       let (median, least, r) ← timeRuns p.repetitions run force
       let err := max (r.x[(0 : Fin 2)] - ref[0]!).abs (r.x[(1 : Fin 2)] - ref[1]!).abs
-      return { medianS := median, minS := least, evals := r.evals, error := err }) ]
+      return { medianS := median, minS := least, evals := r.evals, error := err })
+  , (("Quad.integrate", "exp_neg_sq"), fun p => do
+      let a ← getFloat p.args "a"
+      let b ← getFloat p.args "b"
+      timeQuadScalar p a b fun a b => Quad.integrate expNegSq a b (getQuadConfig p))
+  , (("Quad.integrateOn", "exp_neg_sq"), fun p => do
+      let dom ← match p.args.getObjValAs? String "domain" with
+        | .ok d => pure d
+        | .error e => throw (IO.userError s!"domain: {e}")
+      unless dom == "univ" do throw (IO.userError "only domain \"univ\" is in the catalogue")
+      let cfg := getQuadConfig p
+      timeQuadScalar p 0 0 fun _ _ => Quad.integrateOn expNegSq Quad.Interval.univ cfg)
+  , (("Quad.integrate", "moments"), fun p => do
+      let a ← getFloat p.args "a"
+      let b ← getFloat p.args "b"
+      let ref ← arrayReference p
+      unless ref.size == 2 do throw (IO.userError "moments needs 2 components")
+      let ga ← hide a
+      let gb ← hide b
+      let run : IO (Quad.Result Float (Float^[2])) := do
+        let a ← ga
+        let b ← gb
+        pure (Quad.integrate momentsFn a b (getQuadConfig p))
+      let force (r : Quad.Result Float (Float^[2])) : Float :=
+        r.value[(0 : Fin 2)] + r.value[(1 : Fin 2)]
+      let (median, least, r) ← timeRuns p.repetitions run force
+      let err := max (r.value[(0 : Fin 2)] - ref[0]!).abs (r.value[(1 : Fin 2)] - ref[1]!).abs
+      return { medianS := median, minS := least, evals := r.evals, error := err })
+  , (("Quad.Rule.gaussLegendre", "exp"), fun p => do
+      let n ← getNat p.args "n"
+      unless n == 20 do throw (IO.userError "only n = 20 is in the catalogue")
+      let a ← getFloat p.args "a"
+      let b ← getFloat p.args "b"
+      let δ ← getFloat p.args "delta"
+      let ref ← scalarReference p
+      let ga ← hide a
+      let gb ← hide b
+      let gd ← hide δ
+      -- the rule is built inside the timed call, then applied
+      let run : IO (Float × Bool) := do
+        let a ← ga
+        let b ← gb
+        let δ ← gd
+        let r := Quad.Rule.gaussLegendre (R := Float) 20 δ
+        pure (r.rule.apply Float.exp a b, r.status == .success)
+      let (median, least, r) ← timeRuns p.repetitions run (·.1)
+      unless r.2 do throw (IO.userError "gaussLegendre 20 is not certified")
+      return { medianS := median, minS := least, evals := 20, error := (r.1 - ref).abs })
+  , (("Quad.Rule.composite", "exp"), fun p => do
+      let a ← getFloat p.args "a"
+      let b ← getFloat p.args "b"
+      let m ← getNat p.args "m"
+      let ref ← scalarReference p
+      let ga ← hide a
+      let gb ← hide b
+      let gm ← hide m
+      -- trapezoid and Simpson composite rules, both timed in one call
+      let run : IO (Float × Float) := do
+        let a ← ga
+        let b ← gb
+        let m ← gm
+        pure ((Quad.Rule.trapezoid (R := Float)).composite m Float.exp a b,
+          (Quad.Rule.simpson (R := Float)).composite m Float.exp a b)
+      let (median, least, r) ← timeRuns p.repetitions run fun r => r.1 + r.2
+      return { medianS := median, minS := least, evals := 2 * m + 3 * m,
+               error := max (r.1 - ref).abs (r.2 - ref).abs }) ]
 
 /-- A `Float` as a JSON number with 12 significant digits (`toJson` keeps only 6 decimals, which
 would print the errors `~1e-16` as `0`). Non-finite values become `null`. -/
