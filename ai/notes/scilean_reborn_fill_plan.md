@@ -46,8 +46,9 @@ SciLeanReborn/LinearAlgebra/Impl/      dense LU, tridiagonal solve: an area of i
                                        `Impl/Scalar.lean` holds the shared scalar comparison helpers
                                        `rle`/`rlt`/`rabs`/`rmax`/`rmin`
 SciLeanReborn/LinearAlgebra/Spec/      the at-ℝ facts about the shared kernels that other areas' Spec
-                                       use: scalar helpers (`Spec/Scalar.lean`), later `LU.solve`
-                                       correctness
+                                       use: scalar helpers (`Spec/Scalar.lean`) and the dense LU
+                                       (`Spec/LU.lean`: `factor_spec`, `solveLower_spec`,
+                                       `solveUpper_spec`, `mulVec_solve`)
 SciLeanReborn/Examples.lean            usage at Float; built explicitly, not imported by the root
 SciLeanRebornTests/<Area>.lean         runtime tests against SciPy reference values
 ```
@@ -232,7 +233,7 @@ ends for the phases: a few Impl and Spec docstring lines exceed 100 columns (re-
 file is touched); `lake exe scileantests` ran only with the empty scaffolds, so the first real
 test run is Phase 1.
 
-## Phase 1: Root finding
+## Phase 1: Root finding [done]
 
 Design §5.2 for the algorithms. Base file: `bisection`, `brent`, `findZero`, `secant`,
 `newton`, `newtonSystem`.
@@ -251,6 +252,55 @@ Design §5.2 for the algorithms. Base file: `bisection`, `brent`, `findZero`, `s
 4. Tests: `√2` by every scalar method, a function with a root at an endpoint, a bracket without
    sign change (`noBracket`), Newton from a bad start (`maxIter`), the circle–line system; SciPy
    `brentq`, `newton`, `fsolve` references.
+
+Done: all four items, and the benchmarks and comparison rows (`roots.bisection`, `roots.brent`,
+`roots.secant`, `roots.newton`, `roots.system` are `done`). No base file changed; the eight Spec
+theorems keep their statements, and the axioms of the nine base theorems (the eight plus
+`newtonStep_quadratic`, which delegates to Theory) are pinned to `propext`, `Classical.choice`,
+`Quot.sound` by `#guard_msgs` in `SciLeanRebornTests/RootFinding.lean`. Settled in the phase
+(later phases follow them):
+
+- **Scalar helpers** (`LinearAlgebra/Impl/Scalar.lean`, at ℝ in `Spec/Scalar.lean`): `rle`, `rlt`,
+  `rabs`, `rmax`, `rmin`, and `req a b := !(rlt a b || rlt b a)` (exact equality; write equality
+  this way in Impl). The Spec lemmas are `@[simp]` `rle_real`, `rlt_real`, `rabs_real`,
+  `rmax_real`, `rmin_real`, `req_real`. Impl loops recurse structurally on a `Nat` fuel and
+  compare only through these helpers. Test helpers `expect`/`expectNear` are in
+  `SciLeanRebornTests/Check.lean`.
+- **Evaluation counts** (as the base docstrings): bisection `iterations + 3` (`noBracket`: 0
+  iterations, 2 evals), Brent `iterations + 2`, secant `iterations + 2`, Newton `iterations + 1`,
+  `newtonSystem` counts `fjac` calls (`evals ≥ iterations + 1`). Exit order of each loop is in its
+  Impl docstring.
+- **Step test of the open methods** (`secant`, `newton`, `newtonSystem`): `0 < thr ∧ |Δx| ≤ thr`
+  with `thr := xtol + rtol * |x'|` (`‖·‖` instead of `|·|` for `newtonSystem`, on the damped step
+  `t`: `0 < thr ∧ ‖t‖ ≤ thr`, `thr := xtol + rtol * ‖x'‖`); zero tolerances switch it off (this is what `newton_converged`
+  needs).
+- **Theory**: `Theory/Bracketing.lean` (`bisectStep`, the iterate lemmas, IVT root
+  `exists_root_of_mul_nonpos(_uIcc)`, `bisectStep_iterate_error_le`), `Theory/Brent.lean`
+  (`brentCandidate`, `brentChoice`, `brentStep`, `BrentInv`, `brentStep_inv`, `brentInit_inv`,
+  `brentInv_exists_root`), `Theory/Newton.lean` (`newtonStep_quadratic` via
+  `taylor_mean_remainder_lagrange_iteratedDeriv`; `newtonSystemStep`, `mulVec_newtonSystemStep_sub`,
+  `eq_newtonSystemStep_iff`).
+- **Spec**: abstraction lemmas `bisectionLoop_eq_iterate`, `bisection_eq_iterate`,
+  `brentStateToTheory_*` with `brentLoop_spec`, `newtonLoop_fx`/`_converged`/`_maxIter`,
+  `newtonSystemSeq` with `newtonSystemLoop_seq` (witness sequence for `newtonSystem_step`). LU:
+  `lower`/`upper`/`rowPerm` through `Tensor.matrixEquiv` (`LinearAlgebra/Spec/LU.lean`), proved by an
+  invariant principle on `forAllInRcoNatLoop` (`forAllIn'_rco_induction`, `forAllIn'_rco_result`,
+  `forAllIn'_inv`) and the row-by-row invariant `FactorInv`. In Spec files write `Matrix.mulVec`
+  (not `*ᵥ`) for Mathlib matrices and `Nat.iterate f k x` (not `f^[k] x`) under `open NumLean`,
+  where those notations resolve to NumLean's.
+- **LU**: the structure `Impl.LinearAlgebra.LU` has fields `lu : R^[I, I]` and
+  `perm : Vector (Fin nI) nI` (`perm[i]` the original row now at row `i`); `factor` works on a
+  flat `R^[nI * nI]` copy (entry `(i, j)` at `i * nI + j`, `GAP(N11)`); `factor` returns `none` on
+  a zero pivot; pivot is the first row `i ≥ k` maximizing `|a[i,k]|`. Hot loops use `Tensor.get`/
+  `Tensor.set`, not `a[i]`/`a[i] := v` (the bracket notation made nested `for_all_fast` elaborate
+  in minutes; recorded in design N11).
+- **Bench**: problem files `roots.{bisection,brent,secant,newton,system}` (tol 1e-9), registered in
+  `Bench.lean` and `run_scipy.py`; `Bench.lean` has `floatJson` (full-precision Floats in the
+  output). `problems/.gitkeep` is removed.
+
+The exit criterion is met for the root-finding area. The build's remaining `sorry` warnings are
+the Phase 2–4 skeletons and the Phase 3 `Impl.LinearAlgebra.Tridiagonal.solve` skeleton (see
+Findings).
 
 Exit criterion: the general one. Expected `Proof: hard`: none.
 
@@ -375,3 +425,32 @@ and therefore outside this plan until Tomáš decides:
 ## Findings
 
 Phase 0's findings are at the end of its section above.
+
+**Phase 1 (root finding).**
+
+- `Proof: hard` theorems left `sorry`: none. All eight Spec theorems, `newtonStep_quadratic` (Theory) and all
+  other Theory theorems of the area are proved. `factor_isSome_of_isUnit` (optional: a nonsingular matrix factors) was not
+  proved.
+- Remaining `sorry` warnings in the build: Phases 2–4 skeletons and
+  `Impl.LinearAlgebra.Tridiagonal.solve` (Phase 0 skeleton of the Thomas algorithm, left for
+  Phase 3, which needs it for the spline systems), so "no warnings at all" holds for the root-finding
+  files, not for the whole build.
+- GAP markers used: `GAP(N3)`, `GAP(N10)` (scalar helpers, now in `LinearAlgebra/Impl/Scalar.lean`),
+  `GAP(N9)` and `GAP(N11)` (LU, flat storage, `Tensor.get`/`set` instead of bracket notation).
+  N12 is closed: NumLean provides `forAllInRcoNatLoop_eq_foldl` and the `LawfulForAllIn'`
+  instances, and the LU Spec reasons on `forAllInRcoNatLoop` directly. No new gap.
+- Question for Tomáš (base API): `Roots.newtonSystem_step` has the hypothesis `hinv` (the Jacobian
+  is invertible at every step), which the proof does not use: a step is taken only when
+  `LU.factor` succeeds and `mulVec_solve` gives the linear equation without it. The statement
+  carries `set_option linter.unusedVariables false in`. Drop `hinv`, or keep it for the reader?
+  (`newtonSystem_step_eq`, the corollary giving `Theory.Roots.newtonSystemStep`, does use it.)
+- Float accuracy and timings (Lean vs SciPy 1.16.2, `cos x - x` root `0.7390851332151607` and the
+  circle–line system; `lake exe scileanbench`, median seconds, evals): bisection 4.5e-6 / 43
+  evals vs 1.6e-4 / 42; Brent 2.1e-6 / 9 vs 3.5e-5 / 8; Newton 1.6e-6 / 5 vs 8.6e-5 / 9 (SciPy
+  counts only `f`, ours `fdf` calls); secant 1.6e-6 / 8 vs 1.5e-4 / 8; system 2.7e-5 / 8 vs
+  5.2e-5 / 13 (`nfev + njev`). All errors within the 1e-9 tolerance; counts for Newton and the
+  system are not directly comparable. Never asserted by tests.
+- Tests use tolerance 1e-11 on roots; SciPy `bisect` needs `xtol > 0`, so its references use
+  `xtol = 1e-15, rtol = 1e-12` rather than our default `xtol = 0`.
+- Loose ends: one over-long line remains at `Examples.lean:77` (the Phase-0 Chebyshev example,
+  not root finding); re-wrap when Phase 3 touches it.
