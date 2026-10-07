@@ -11,6 +11,7 @@ public import SciLeanReborn.Interpolation.Theory.SplineError
 public import SciLeanReborn.Interpolation.Spec.Spline
 public import SciLeanReborn.Interpolation.Spec.Lagrange
 public import SciLeanReborn.Interpolation.Theory.Lagrange
+public import SciLeanReborn.Interpolation.Theory.Chebyshev
 public import Mathlib.LinearAlgebra.Lagrange
 public import Mathlib.Analysis.Calculus.IteratedDeriv.Defs
 
