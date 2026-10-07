@@ -278,3 +278,48 @@ print("fsolve circle-line from [1, 0]:", [float(c) for c in cl], "1/sqrt(2) =", 
 cx = optimize.fsolve(lambda v: [v[0]**2 + v[1]**2 - 4, v[0]*v[1] - 1], [2.0, 0.5],
                      fprime=lambda v: [[2*v[0], 2*v[1]], [v[1], v[0]]], xtol=1e-14)
 print("fsolve x^2+y^2=4, xy=1 from [2, 0.5]:", [float(c) for c in cx])
+
+# Interp2D: SciPy RegularGridInterpolator (linear, and cubic = tensor not-a-knot splines) of
+# g(x, y) = (sin x + x y^2 / 3, cos x * y, x y), componentwise (SciLeanRebornTests/Interpolation.lean)
+from scipy.interpolate import RegularGridInterpolator
+
+
+def grid2d_g(x, y):
+    return np.array([np.sin(x) + x * y * y / 3, np.cos(x) * y, x * y])
+
+
+def grid2d_refs(xs, ys, method, queries):
+    vals = np.array([[grid2d_g(x, y) for y in ys] for x in xs])
+    out = []
+    for q in queries:
+        out.append([float(RegularGridInterpolator((xs, ys), vals[:, :, c], method=method)([q])[0])
+                    for c in range(3)])
+    return out
+
+
+G1X, G1Y = np.array([0.0, 1, 2, 3]), np.array([0.0, 1, 2])
+G1Q = [(1.5, 0.5), (0.3, 1.7), (2.9, 0.1), (1.0, 2.0), (0.0, 0.0), (2.2, 1.0)]
+G2X = np.array([0.0, 0.4, 1.1, 1.5, 2.6, 3.0])
+G2Y = np.array([-1.0, -0.2, 0.5, 1.3, 2.0])
+G2Q = [(0.2, -0.7), (1.3, 0.9), (2.8, 1.8), (1.5, 0.5), (0.9, 0.0), (2.0, -0.9)]
+print("grid2D linear G1:", repr(grid2d_refs(G1X, G1Y, "linear", G1Q)))
+print("grid2D linear G2:", repr(grid2d_refs(G2X, G2Y, "linear", G2Q)))
+# RegularGridInterpolator(method='cubic') is NOT the tensor not-a-knot spline (it reproduces x*y
+# only to ~5e-6), so the tensor spline reference is CubicSpline on the columns, then on the rows.
+from scipy.interpolate import CubicSpline
+
+
+def grid2d_spline_refs(xs, ys, bc, queries):
+    vals = np.array([[grid2d_g(x, y) for y in ys] for x in xs])
+    out = []
+    for q in queries:
+        row = []
+        for c in range(3):
+            col = [float(CubicSpline(xs, vals[:, j, c], bc_type=bc)(q[0])) for j in range(len(ys))]
+            row.append(float(CubicSpline(ys, col, bc_type=bc)(q[1])))
+        out.append(row)
+    return out
+
+
+print("grid2D not-a-knot G2:", repr(grid2d_spline_refs(G2X, G2Y, "not-a-knot", G2Q)))
+print("grid2D natural G2:", repr(grid2d_spline_refs(G2X, G2Y, "natural", G2Q)))

@@ -36,8 +36,13 @@ Chebyshev errors decrease, the uniform ones grow, both against SciPy); the integ
 interpolant against `quad`; polynomials of degree `n - 1` (`n = 3, 4, 5, 8`) with exact value,
 derivative and integral; `Float^[2]` values.
 
-Entry points still to test: `Interp2D.eval`.
-References: SciPy `RegularGridInterpolator`.
+`Interp2D.eval` on the vector-valued data `g(x, y) = (sin x + x y² / 3, cos x · y, x y)` (`Float^[3]`;
+the first component also as scalar `Float` data): `linear` against SciPy `RegularGridInterpolator`
+(`method='linear'`) on a 4×3 grid (the grid of `Examples.grid2D`) and on a non-uniform 6×5 grid; the
+tensor `notAKnot` and `natural` splines against `CubicSpline` applied to the columns and then to the
+rows (to `1e-13`); node reproduction. SciPy's `RegularGridInterpolator(method='cubic')` is not the
+tensor not-a-knot spline (it does not reproduce `x y`, error about `5e-6`), so it is no reference.
+The references are printed by `reference/plan_values.py`.
 -/
 
 open NumLean SciLeanReborn SciLeanRebornTests
@@ -440,6 +445,74 @@ def SciLeanRebornTests.Interp.runChebyshev : IO Unit := do
   let none : Float^[0] := Interp.chebyshevNodes 0 0.0 1.0
   expect "chebyshevNodes 0" (decide (none.size = 0))
 
+/-- The grid data of the 2D tests. -/
+def SciLeanRebornTests.Interp.g2 (x y : Float) : Float^[3] :=
+  ⊞[Float.sin x + x * y * y / 3, Float.cos x * y, x * y]
+
+/-- Checks `Interp2D.eval` with `method` on the grid `xs × ys` against the SciPy references. -/
+def SciLeanRebornTests.Interp.check2D {n m : ℕ} (name : String) (method : Interp.Method (Float^[3]))
+    (xs : Float^[n]) (ys : Float^[m]) (qs : List (Float × Float)) (refs : List (List Float))
+    (tol : Float) : IO Unit := do
+  let values : (Float^[3])^[n, m] := Tensor.ofFn fun ij : Fin n × Fin m =>
+    Interp.g2 xs[ij.1] ys[ij.2]
+  let p := Interp.Interp2D.mk method xs ys values
+  for ((qx, qy), ref) in List.zip qs refs do
+    let v := p.eval qx qy
+    expectNear s!"{name} ({qx}, {qy}) [0]" v[(0 : Fin 3)] ref[0]! (tol * (1 + ref[0]!.abs))
+    expectNear s!"{name} ({qx}, {qy}) [1]" v[(1 : Fin 3)] ref[1]! (tol * (1 + ref[1]!.abs))
+    expectNear s!"{name} ({qx}, {qy}) [2]" v[(2 : Fin 3)] ref[2]! (tol * (1 + ref[2]!.abs))
+  -- node reproduction
+  for i in List.finRange n do
+    for j in List.finRange m do
+      let v := p.eval xs[i] ys[j]
+      let w := values[i, j]
+      expectNear s!"{name} node ({i}, {j}) [0]" v[(0 : Fin 3)] w[(0 : Fin 3)] 1e-14
+      expectNear s!"{name} node ({i}, {j}) [1]" v[(1 : Fin 3)] w[(1 : Fin 3)] 1e-14
+      expectNear s!"{name} node ({i}, {j}) [2]" v[(2 : Fin 3)] w[(2 : Fin 3)] 1e-14
+
+/-- `Interp2D.eval` tests; throws on failure. -/
+def SciLeanRebornTests.Interp.run2D : IO Unit := do
+  let g1x : Float^[4] := ⊞[0.0, 1, 2, 3]
+  let g1y : Float^[3] := ⊞[0.0, 1, 2]
+  let g1q : List (Float × Float) :=
+    [(1.5, 0.5), (0.3, 1.7), (2.9, 0.1), (1.0, 2.0), (0.0, 0.0), (2.2, 1.0)]
+  let g1lin : List (List Float) :=
+    [[1.1253842058167893, 0.03103886733024934, 0.75], [0.562441295442369, 1.4655541759927513, 0.51],
+     [0.31460441660311544, -0.09326079305951152, 0.29], [2.1748043181412298, 1.0806046117362795, 2.0],
+     [0.0, 0.0, 0.0], [1.488995276405852, -0.5309159685578031, 2.2]]
+  Interp.check2D "grid 4x3 linear" .linear g1x g1y g1q g1lin 1e-13
+  let g2x : Float^[6] := ⊞[0.0, 0.4, 1.1, 1.5, 2.6, 3.0]
+  let g2y : Float^[5] := ⊞[-1.0, -0.2, 0.5, 1.3, 2.0]
+  let g2q : List (Float × Float) :=
+    [(0.2, -0.7), (1.3, 0.9), (2.8, 1.8), (1.5, 0.5), (0.9, 0.0), (2.0, -0.9)]
+  Interp.check2D "grid 6x5 linear" .linear g2x g2y g2q
+    [[0.23737583782099192, -0.6723713479010097, -0.14], [1.3646845066660784, 0.2359499953919761, 1.17],
+     [3.4456440232739993, -1.6621931249724533, 5.04], [1.1224949866040546, 0.03536860083385145, 0.75],
+     [0.7778390692749254, 0.0, 0.0], [1.365073646551362, 0.31581986374133336, -1.8]] 1e-13
+  Interp.check2D "grid 6x5 notAKnot" (.cubicSpline .notAKnot) g2x g2y g2q
+    [[0.23229828938052022, -0.6868832394644838, -0.14], [1.31528034129174, 0.24062037309448112, 1.17],
+     [3.3613722245428845, -1.6994182706537566, 5.04], [1.1224949866040546, 0.03536860083385145, 0.75],
+     [0.7822064679832095, 0.0, 0.0], [1.44226551267499, 0.37102602302856275, -1.8]] 1e-13
+  Interp.check2D "grid 6x5 natural" (.cubicSpline .natural) g2x g2y g2q
+    [[0.23553773410235343, -0.6804574735519204, -0.14], [1.310588189258338, 0.2405359906570281, 1.17],
+     [3.4008424189470032, -1.6812822915620265, 5.04], [1.1224949866040546, 0.03536860083385145, 0.75],
+     [0.7792295725000034, 0.0, 0.0], [1.4686366002597202, 0.3777553395810298, -1.8]] 1e-13
+  -- scalar values: the first component of the 6x5 grid
+  let vs : Float^[6, 5] := Tensor.ofFn fun ij : Fin 6 × Fin 5 =>
+    (Interp.g2 g2x[ij.1] g2y[ij.2])[(0 : Fin 3)]
+  let ps := Interp.Interp2D.mk (.linear : Interp.Method Float) g2x g2y vs
+  expectNear "scalar linear (0.2, -0.7)" (ps.eval 0.2 (-0.7)) 0.23737583782099192 1e-13
+  expectNear "scalar linear (2.8, 1.8)" (ps.eval 2.8 1.8) 3.4456440232739993 1e-13
+  let pc := Interp.Interp2D.mk (.cubicSpline .notAKnot : Interp.Method Float) g2x g2y vs
+  expectNear "scalar notAKnot (1.3, 0.9)" (pc.eval 1.3 0.9) 1.31528034129174 1e-13
+  -- `Examples.grid2D`: the 4x3 grid, bilinear at (1.5, 0.5)
+  let v1 : (Float^[3])^[4, 3] := Tensor.ofFn fun ij : Fin 4 × Fin 3 =>
+    Interp.g2 g1x[ij.1] g1y[ij.2]
+  let e := Examples.grid2D v1
+  expectNear "Examples.grid2D [0]" e[(0 : Fin 3)] 1.1253842058167893 1e-13
+  expectNear "Examples.grid2D [1]" e[(1 : Fin 3)] 0.03103886733024934 1e-13
+  expectNear "Examples.grid2D [2]" e[(2 : Fin 3)] 0.75 1e-13
+
 /-- Runs the Interpolation tests; throws on failure. -/
 def SciLeanRebornTests.Interp.run : IO Unit := do
   SciLeanRebornTests.Interp.runPiecewise
@@ -447,3 +520,4 @@ def SciLeanRebornTests.Interp.run : IO Unit := do
   SciLeanRebornTests.Interp.runBarycentric
   SciLeanRebornTests.Interp.runSmall
   SciLeanRebornTests.Interp.runChebyshev
+  SciLeanRebornTests.Interp.run2D

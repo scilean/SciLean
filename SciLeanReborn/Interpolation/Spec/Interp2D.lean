@@ -3,6 +3,7 @@ module
 public import SciLeanReborn.Interpolation.Basic
 public import SciLeanReborn.Interpolation.Impl.Interp1D
 public import SciLeanReborn.Interpolation.Impl.Interp2D
+public import SciLeanReborn.Interpolation.Spec.Interp1D
 
 /-!
 # Spec: two-dimensional interpolation
@@ -27,7 +28,28 @@ theorem Interp2D.eval_eq {n m : ℕ} (p : Interp2D ℝ (ℝ^[J]) n m) (x y : ℝ
           (Tensor.ofFn fun j : Fin m =>
             Impl.Interp.Interp1D.eval
               (Impl.Interp.interp1D p.method p.xs
-                (Tensor.ofFn fun i : Fin n => p.values[i, j])) x)) y := by
-  sorry
+                (Tensor.ofFn fun i : Fin n => p.values[i, j])) x)) y :=
+  rfl
+
+/-- The `x`-interpolant of a column reproduces the grid value at a node. Proof: `eval_node`. -/
+theorem Interp2D.eval_grid_col {n m : ℕ} (p : Interp2D ℝ (ℝ^[J]) n m)
+    (hx : StrictMono (Nodes p.xs)) (i : Fin n) (j' : Fin m) :
+    Impl.Interp.Interp1D.eval
+      (Impl.Interp.interp1D p.method p.xs (Tensor.ofFn fun i' : Fin n => p.values[i', j']))
+        p.xs[i] = p.values[i, j'] := by
+  have := Interp1D.eval_node (Impl.Interp.interp1D p.method p.xs
+    (Tensor.ofFn fun i' : Fin n => p.values[i', j'])) hx i
+  simpa [Impl.Interp.interp1D] using this
+
+/-- The tensor-product interpolant reproduces the grid values. Proof: `eval_node` twice. -/
+theorem Interp2D.eval_grid {n m : ℕ} (p : Interp2D ℝ (ℝ^[J]) n m)
+    (hx : StrictMono (Nodes p.xs)) (hy : StrictMono (Nodes p.ys)) (i : Fin n) (j : Fin m) :
+    Impl.Interp.Interp2D.eval p p.xs[i] p.ys[j] = p.values[i, j] := by
+  have hc := eval_grid_col p hx i
+  rw [eval_eq]
+  simp only [hc]
+  have := Interp1D.eval_node (Impl.Interp.interp1D p.method p.ys
+    (Tensor.ofFn fun j' : Fin m => p.values[i, j'])) hy j
+  simpa [Impl.Interp.interp1D] using this
 
 end SciLeanReborn.Spec.Interp
