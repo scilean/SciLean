@@ -23,17 +23,94 @@ open NumLean SciLeanReborn.Quad
 
 variable {J : Type} {nJ : ℕ} [IndexType J nJ]
 
+/-! ### `for_all_fast` loops over `0...m` -/
+
+/-- The loop of `forAllInRcoNatLoop (0...m)` from `i`, with a body that adds `c j` to the
+accumulator, returns the accumulator plus `∑ j ∈ [i, m), c j`.
+Proof: routine (induction on `m - i`). -/
+theorem rcoNatLoop_add_sum {β : Type} [AddCommMonoid β] (m : ℕ) (c : ℕ → β)
+    (g : (j : ℕ) → j ∈ (0...m : Std.Rco ℕ) → β → β) (hg : ∀ j hj acc, g j hj acc = acc + c j) :
+    ∀ (k i : ℕ) (hlo : 0 ≤ i), m - i = k → ∀ acc,
+      Meta.ForAll.forAllInRcoNatLoop (0...m : Std.Rco ℕ) i hlo acc g =
+        acc + ∑ j ∈ Finset.Ico i m, c j := by
+  intro k
+  induction k with
+  | zero =>
+    intro i hlo hk acc
+    unfold Meta.ForAll.forAllInRcoNatLoop
+    split
+    · rename_i h
+      change i < m at h
+      omega
+    · rw [Finset.Ico_eq_empty_of_le (by omega), Finset.sum_empty, add_zero]
+  | succ k ih =>
+    intro i hlo hk acc
+    unfold Meta.ForAll.forAllInRcoNatLoop
+    split
+    · rw [ih (i + 1) _ (by omega), hg, Finset.sum_eq_sum_Ico_succ_bot (by omega : i < m),
+        add_assoc]
+    · rename_i h
+      change ¬ i < m at h
+      omega
+
+/-- A `for_all_fast` loop over `0...m` whose body adds `c j` to the accumulator returns the
+initial value plus `∑ j < m, c j`.
+Proof: routine (`rcoNatLoop_add_sum`). -/
+theorem forAllIn'_add_sum {β : Type} [AddCommMonoid β] (m : ℕ) (init : β) (c : ℕ → β)
+    (g : (j : ℕ) → j ∈ (0...m : Std.Rco ℕ) → β → β) (hg : ∀ j hj acc, g j hj acc = acc + c j) :
+    Meta.ForAll.ForAllIn'.forAllIn' (0...m : Std.Rco ℕ) init g =
+      init + ∑ j ∈ Finset.range m, c j := by
+  rw [Finset.range_eq_Ico]
+  exact rcoNatLoop_add_sum m c g hg m 0 (Nat.zero_le _) (by omega) init
+
 /-- What `Rule.apply` computes. Proof: routine. -/
 theorem Rule.apply_eq {n : ℕ} (r : Rule ℝ n) (f : ℝ → ℝ^[J]) (a b : ℝ) :
     Impl.Quad.Rule.apply r f a b =
       ((b - a) / 2) • ∑ i : Fin n, r.weights[i] • f ((a + b) / 2 + (b - a) / 2 * r.nodes[i]) := by
-  sorry
+  unfold Impl.Quad.Rule.apply
+  simp only [Id.run, pure, bind]
+  congr 1
+  refine (forAllIn'_add_sum n _ (fun j => if h : j < n then
+      r.weights.get ⟨j, h⟩ • f ((a + b) / 2 + (b - a) / 2 * r.nodes.get ⟨j, h⟩) else 0) _ ?_).trans
+    ?_
+  · intro j hj acc
+    have hj' : j < n := (Std.Rco.mem_iff.mp hj).2
+    simp only [hj', dite_true]
+  · rw [Finset.sum_range]
+    simp only [Fin.is_lt, dite_true, zero_add, Tensor.getElem_eq_get]
 
 /-- What `Rule.composite` computes. Proof: routine. -/
 theorem Rule.composite_eq {n : ℕ} (r : Rule ℝ n) (m : ℕ) (f : ℝ → ℝ^[J]) (a b : ℝ) :
     Impl.Quad.Rule.composite r m f a b =
-      ∑ k : Fin m, Impl.Quad.Rule.apply r f (a + k * ((b - a) / m)) (a + (k + 1) * ((b - a) / m)) := by
-  sorry
+      ∑ k : Fin m,
+        Impl.Quad.Rule.apply r f (a + k * ((b - a) / m)) (a + (k + 1) * ((b - a) / m)) := by
+  unfold Impl.Quad.Rule.composite
+  simp only [Id.run, pure, bind]
+  refine (forAllIn'_add_sum m _ (fun j => if h : j < m then
+      Impl.Quad.Rule.apply r f (a + (j : ℝ) * ((b - a) / m))
+        (a + ((j : ℝ) + 1) * ((b - a) / m)) else 0) _ ?_).trans ?_
+  · intro j hj acc
+    have hj' : j < m := (Std.Rco.mem_iff.mp hj).2
+    simp only [hj', dite_true]
+  · rw [Finset.sum_range]
+    simp only [Fin.is_lt, dite_true, zero_add]
+
+/-- `Rule.apply` is the Theory formula `ruleApply` at the nodes and weights of the rule.
+Proof: routine (`Rule.apply_eq`). -/
+theorem Rule.apply_eq_ruleApply {n : ℕ} (r : Rule ℝ n) (f : ℝ → ℝ^[J]) (a b : ℝ) :
+    Impl.Quad.Rule.apply r f a b =
+      Theory.Quad.ruleApply (fun i : Fin n => r.nodes[i]) (fun i : Fin n => r.weights[i]) f a b :=
+  Rule.apply_eq r f a b
+
+/-- `Rule.composite` is the Theory formula `ruleComposite` at the nodes and weights of the rule.
+Proof: routine (`Rule.composite_eq`, `Rule.apply_eq_ruleApply`). -/
+theorem Rule.composite_eq_ruleComposite {n : ℕ} (r : Rule ℝ n) (m : ℕ) (f : ℝ → ℝ^[J])
+    (a b : ℝ) :
+    Impl.Quad.Rule.composite r m f a b =
+      Theory.Quad.ruleComposite (fun i : Fin n => r.nodes[i]) (fun i : Fin n => r.weights[i]) m f
+        a b := by
+  rw [Rule.composite_eq]
+  exact Finset.sum_congr rfl fun k _ => Rule.apply_eq_ruleApply r f _ _
 
 /-- Error of the composite trapezoid rule: `(b - a) * h² / 12 * M` with `‖f''‖ ≤ M`.
 Proof: planned (linear interpolation error on each subinterval, integrated). -/
