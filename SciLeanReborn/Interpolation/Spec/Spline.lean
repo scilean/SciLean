@@ -6,7 +6,7 @@ public import SciLeanReborn.Interpolation.Spec.Defs
 public import SciLeanReborn.LinearAlgebra.Spec.Tridiagonal
 
 /-!
-# Spec: the natural and clamped spline moments
+# Spec: the spline moments solve the moment equations
 
 At `ℝ` with values in `ℝ^[J]`, for strictly increasing nodes and `2 ≤ n`, the moments computed by
 `Impl.Interp.Spline.splineMoments` for `natural` and `clamped d0 dn` satisfy the moment equations of
@@ -14,6 +14,15 @@ At `ℝ` with values in `ℝ^[J]`, for strictly increasing nodes and `2 ≤ n`, 
 end equations of `ClampedMomentEq`). The assembled tridiagonal systems are strictly diagonally
 dominant (`2 (hᵢ₋₁ + hᵢ) > hᵢ₋₁ + hᵢ`; at the ends of the clamped system `2 h₀ > h₀`), so the Thomas
 solve succeeds (`solve_isSome_of_dominant`) and `solve_spec` gives the rows.
+
+`splineMoments_notAKnot_eq` and `splineMoments_periodic_eq` give the same for `notAKnot` and
+`periodic`. The reduced not-a-knot system (`n ≥ 4`) is strictly dominant
+(`(h₀+h₁)(h₀+2h₁) > |h₁² − h₀²|` and its mirror, `notAKnot_dominant`); its first and last rows
+are the moment equations at the nodes `1` and `n − 2` times `h₁`, `hₙ₋₃` once the eliminated `M₀`,
+`Mₙ₋₁` are substituted. For `n = 3` the moments are constant and for `n = 2` there is no equation.
+The periodic cyclic system (`n ≥ 3`, size `n − 1`) is strictly dominant, so
+`solveCyclic_isSome_of_dominant` applies, and its rows `1 … n − 2` (`solveCyclic_spec`, with
+`prev_mod`/`next_mod`) are the moment equations, the wrap-around column matching `Mₙ₋₁ = M₀`.
 
 The statements go through plain functions (`Nodes xs`, `fun i => ys[i]`; GAP(N14)). The proofs
 translate to the natural-index accessors `nodeN`, `valN` and `spacing` of `Impl/Spline.lean`
@@ -271,5 +280,236 @@ theorem splineMoments_clamped_eq (xs : ℝ^[n]) (ys : (ℝ^[J])^[n]) (d0 dn : �
     have c3 : n - 1 ≠ 0 := by omega
     simp only [hPrev, hNext, divDiff, one_div, c1, c2, c3, e, e2, ↓reduceDIte, ↓reduceIte] at this
     linear_combination (norm := module) this
+
+/-! ### Not-a-knot -/
+
+/-- The first row of the reduced not-a-knot system is strictly dominant:
+`|h₁² − h₀²| < (h₀ + h₁)(h₀ + 2h₁)` for positive spacings. Proof: routine. -/
+theorem abs_sq_sub_sq_lt {a b : ℝ} (ha : 0 < a) (hb : 0 < b) :
+    |b * b - a * a| < (a + b) * (a + 2 * b) := by
+  rw [abs_lt]
+  constructor <;> nlinarith [mul_pos ha hb, mul_pos ha ha, mul_pos hb hb]
+
+open SciLeanReborn.Spec.LinearAlgebra.Tridiagonal in
+/-- The reduced not-a-knot system (`n ≥ 4`) is strictly diagonally dominant. Proof: routine
+(`abs_sq_sub_sq_lt` in the first and last rows, `hₖ + hₖ₊₁ < 2 (hₖ + hₖ₊₁)` in the others). -/
+theorem notAKnot_dominant (xs : ℝ^[n]) (hx : StrictMono (Nodes xs)) (hn : 4 ≤ n) :
+    ∀ k : Fin (n - 2), (if 0 < (k : ℕ) then |(notAKnotLower xs)[k]| else 0) +
+      (if (k : ℕ) + 1 < n - 2 then |(notAKnotUpper xs)[k]| else 0) < |(notAKnotDiag xs)[k]| := by
+  intro k
+  have p0 := spacing_pos xs hx (show 0 + 1 < n by omega)
+  have p1 := spacing_pos xs hx (show 1 + 1 < n by omega)
+  have q0 := spacing_pos xs hx (show n - 3 + 1 < n by omega)
+  have q1 := spacing_pos xs hx (show n - 2 + 1 < n by omega)
+  simp only [notAKnotLower, notAKnotDiag, notAKnotUpper, Tensor.getElem_ofFn]
+  by_cases h0 : k.1 = 0
+  · have c1 : ¬0 < k.1 := by omega
+    have c2 : k.1 + 1 < n - 2 := by omega
+    simp only [eq_true h0, c1, c2, ↓reduceIte, zero_add]
+    have hd : 0 < (spacing xs 0 + spacing xs 1) * (spacing xs 0 + 2 * spacing xs 1) :=
+      mul_pos (by linarith) (by linarith)
+    rw [abs_of_pos hd]
+    exact abs_sq_sub_sq_lt p0 p1
+  · by_cases hl : k.1 + 1 = n - 2
+    · have c1 : 0 < k.1 := by omega
+      have c2 : ¬k.1 + 1 < n - 2 := by omega
+      simp only [h0, eq_true hl, c1, c2, ↓reduceIte, add_zero]
+      have hd : 0 < (spacing xs (n - 3) + spacing xs (n - 2)) *
+          (2 * spacing xs (n - 3) + spacing xs (n - 2)) := mul_pos (by linarith) (by linarith)
+      rw [abs_of_pos hd]
+      have := abs_sq_sub_sq_lt q1 q0
+      have e : (spacing xs (n - 2) + spacing xs (n - 3)) *
+            (spacing xs (n - 2) + 2 * spacing xs (n - 3)) =
+          (spacing xs (n - 3) + spacing xs (n - 2)) *
+            (2 * spacing xs (n - 3) + spacing xs (n - 2)) := by
+        ring
+      rw [e] at this
+      exact this
+    · have c1 : 0 < k.1 := by omega
+      have c2 : k.1 + 1 < n - 2 := by omega
+      have r0 := spacing_pos xs hx (show k.1 + 1 < n by omega)
+      have r1 := spacing_pos xs hx (show k.1 + 1 + 1 < n by omega)
+      simp only [h0, hl, c1, c2, ↓reduceIte]
+      rw [abs_of_pos r0, abs_of_pos r1, abs_of_pos (by linarith)]
+      linarith
+
+open SciLeanReborn.Spec.LinearAlgebra.Tridiagonal in
+/-- The not-a-knot spline moments satisfy the moment equations. For `n ≥ 4` the reduced system
+is strictly dominant (`notAKnot_dominant`), and its rows, after substituting the eliminated `M₀`
+and `Mₙ₋₁`, are the moment equations at the nodes `1` and `n − 2` (scaled by `h₁`, `hₙ₋₃`) and
+at the other interior nodes; for `n = 3` the moments are the constant `2 (δ₁ − δ₀)/(h₀ + h₁)`, and
+for `n = 2` there is no equation.
+Proof: routine (`solve_isSome_of_dominant`, `solve_spec`, cases on the row). -/
+theorem splineMoments_notAKnot_eq (xs : ℝ^[n]) (ys : (ℝ^[J])^[n]) (hx : StrictMono (Nodes xs))
+    (hn : 2 ≤ n) :
+    SplineMomentEq (Nodes xs) (fun i => ys[i]) (fun i => (splineMoments .notAKnot xs ys)[i]) := by
+  refine splineMomentEq_of_nat xs ys _ ?_
+  intro i h1 h2
+  by_cases h3 : n = 3
+  · subst h3
+    obtain rfl : i = 1 := by omega
+    have p0 := spacing_pos xs hx (show 0 + 1 < 3 by omega)
+    have p1 := spacing_pos xs hx (show 1 + 1 < 3 by omega)
+    have hM3 : splineMoments .notAKnot xs ys = Tensor.ofFn fun _ : Fin 3 =>
+        (2 / (spacing xs 0 + spacing xs 1)) • (divDiff xs ys 1 - divDiff xs ys 0) := by
+      simp only [splineMoments, notAKnotMoments, show ¬3 < 3 by omega, ↓reduceIte]
+      rfl
+    have hM : ∀ j, j < 3 → valN (splineMoments .notAKnot xs ys) j =
+        (2 / (spacing xs 0 + spacing xs 1)) • (divDiff xs ys 1 - divDiff xs ys 0) := by
+      intro j hj
+      rw [hM3, valN_ofFn _ hj]
+    rw [hM 0 (by omega), hM 1 (by omega), hM 2 (by omega)]
+    simp only [divDiff, Nat.sub_self, zero_add, Nat.reduceAdd, one_div]
+    match_scalars <;> (try field_simp) <;> ring
+  have h4 : 4 ≤ n := by omega
+  obtain ⟨z, hz⟩ := Option.isSome_iff_exists.mp
+    (solve_isSome_of_dominant (Y := ℝ^[J]) (notAKnotLower xs) (notAKnotDiag xs)
+      (notAKnotUpper xs) (notAKnotRhs xs ys) (notAKnot_dominant xs hx h4))
+  have hrow := solve_spec (notAKnotLower xs) (notAKnotDiag xs) (notAKnotUpper xs)
+    (notAKnotRhs xs ys) z hz
+  have hM : splineMoments .notAKnot xs ys = Tensor.ofFn fun i : Fin n =>
+      if i.1 = 0 then
+        (1 / spacing xs 1) • ((spacing xs 0 + spacing xs 1) • valN z 0 - spacing xs 0 • valN z 1)
+      else if i.1 + 1 = n then
+        (1 / spacing xs (n - 3)) • ((spacing xs (n - 3) + spacing xs (n - 2)) • valN z (n - 3) -
+          spacing xs (n - 2) • valN z (n - 4))
+      else valN z (i.1 - 1) := by
+    simp only [splineMoments, notAKnotMoments, show ¬n < 3 by omega, h3, ↓reduceIte, hz]
+    rfl
+  -- the moments at the nodes
+  have hMv : ∀ j, j < n → valN (splineMoments .notAKnot xs ys) j =
+      if j = 0 then
+        (1 / spacing xs 1) • ((spacing xs 0 + spacing xs 1) • valN z 0 - spacing xs 0 • valN z 1)
+      else if j + 1 = n then
+        (1 / spacing xs (n - 3)) • ((spacing xs (n - 3) + spacing xs (n - 2)) • valN z (n - 3) -
+          spacing xs (n - 2) • valN z (n - 4))
+      else valN z (j - 1) := by
+    intro j hj
+    rw [hM, valN_ofFn _ hj]
+  -- the rows of the reduced system
+  have hk : ∀ k : ℕ, k < n - 2 →
+      ((if h : 0 < k then (if k + 1 = n - 2 then spacing xs (n - 3) * spacing xs (n - 3) -
+          spacing xs (n - 2) * spacing xs (n - 2) else spacing xs k) • valN z (k - 1) else 0) +
+        (if k = 0 then (spacing xs 0 + spacing xs 1) * (spacing xs 0 + 2 * spacing xs 1)
+          else if k + 1 = n - 2 then
+            (spacing xs (n - 3) + spacing xs (n - 2)) *
+              (2 * spacing xs (n - 3) + spacing xs (n - 2))
+          else 2 * (spacing xs k + spacing xs (k + 1))) • valN z k +
+        if h : k + 1 < n - 2 then (if k = 0 then spacing xs 1 * spacing xs 1 -
+          spacing xs 0 * spacing xs 0 else spacing xs (k + 1)) • valN z (k + 1) else 0) =
+      (if k = 0 then spacing xs 1 • ((6 : ℝ) • (divDiff xs ys 1 - divDiff xs ys 0))
+        else if k + 1 = n - 2 then
+          spacing xs (n - 3) • ((6 : ℝ) • (divDiff xs ys (n - 2) - divDiff xs ys (n - 3)))
+        else (6 : ℝ) • (divDiff xs ys (k + 1) - divDiff xs ys k)) := by
+    intro k hk
+    have := hrow ⟨k, hk⟩
+    simp only [triApply, notAKnotLower, notAKnotDiag, notAKnotUpper, notAKnotRhs,
+      Tensor.getElem_ofFn, getElem_eq_valN] at this
+    exact this
+  have pi := spacing_pos xs hx (show i + 1 < n by omega)
+  have pim := spacing_pos xs hx (show i - 1 + 1 < n by omega)
+  have e1 : i - 1 + 1 = i := by omega
+  have hMfirst : valN (splineMoments .notAKnot xs ys) 0 = (1 / spacing xs 1) •
+      ((spacing xs 0 + spacing xs 1) • valN z 0 - spacing xs 0 • valN z 1) := by
+    rw [hMv 0 (by omega)]
+    split_ifs <;> first | rfl | (exfalso; omega)
+  have hMlast : valN (splineMoments .notAKnot xs ys) (n - 1) =
+      (1 / spacing xs (n - 3)) • ((spacing xs (n - 3) + spacing xs (n - 2)) • valN z (n - 3) -
+        spacing xs (n - 2) • valN z (n - 4)) := by
+    rw [hMv (n - 1) (by omega)]
+    split_ifs <;> first | rfl | (exfalso; omega)
+  have hMmid : ∀ j, j ≠ 0 → j + 1 ≠ n → j < n →
+      valN (splineMoments .notAKnot xs ys) j = valN z (j - 1) := by
+    intro j hj0 hj1 hj
+    rw [hMv j hj]
+    split_ifs <;> first | rfl | (exfalso; omega)
+  by_cases ha : i = 1
+  · subst ha
+    have r := hk 0 (by omega)
+    simp only [lt_irrefl, ↓reduceDIte, ↓reduceIte, zero_add, show 0 + 1 < n - 2 by omega] at r
+    have e0 : (1 : ℕ) - 1 = 0 := rfl
+    have e2 : (1 : ℕ) + 1 = 2 := rfl
+    have e3 : (2 : ℕ) - 1 = 1 := rfl
+    rw [e0, e2, hMfirst, hMmid 1 (by omega) (by omega) (by omega),
+      hMmid 2 (by omega) (by omega) (by omega), e0, e3]
+    simp only [divDiff, one_div, e2, zero_add] at r
+    linear_combination (norm := skip) (1 / spacing xs 1) • r
+    match_scalars <;> (try field_simp) <;> ring
+  by_cases hb : i + 2 = n
+  · have r := hk (n - 3) (by omega)
+    simp only [show 0 < n - 3 by omega, show n - 3 + 1 = n - 2 by omega, show ¬n - 3 = 0 by omega,
+      lt_irrefl, ↓reduceDIte, ↓reduceIte, add_zero] at r
+    have hMl : valN (splineMoments .notAKnot xs ys) (i + 1) =
+        (1 / spacing xs (n - 3)) • ((spacing xs (n - 3) + spacing xs (n - 2)) • valN z (n - 3) -
+          spacing xs (n - 2) • valN z (n - 4)) := by
+      rw [show i + 1 = n - 1 by omega]
+      exact hMlast
+    rw [hMl, hMmid i (by omega) (by omega) (by omega),
+      hMmid (i - 1) (by omega) (by omega) (by omega)]
+    simp only [show n - 3 = i - 1 by omega, show n - 2 = i by omega,
+      show n - 4 = i - 1 - 1 by omega] at r ⊢
+    simp only [divDiff, one_div, e1] at r ⊢
+    linear_combination (norm := skip) (1 / spacing xs (i - 1)) • r
+    match_scalars <;> (try field_simp) <;> ring
+  · have r := hk (i - 1) (by omega)
+    have c3 : ¬i - 1 = 0 := by omega
+    have c5 : ¬i = n - 2 := by omega
+    simp only [show 0 < i - 1 by omega, c3, e1, c5, show i < n - 2 by omega, ↓reduceDIte,
+      ↓reduceIte] at r
+    rw [hMmid i (by omega) (by omega) (by omega), hMmid (i - 1) (by omega) (by omega) (by omega),
+      hMmid (i + 1) (by omega) (by omega) h2, Nat.add_sub_cancel]
+    simp only [divDiff, one_div, e1] at r ⊢
+    linear_combination (norm := module) r
+
+/-! ### Periodic -/
+
+open SciLeanReborn.Spec.LinearAlgebra.Tridiagonal in
+/-- The periodic spline moments satisfy the moment equations. For `n ≥ 3` the cyclic system of size
+`n − 1` is strictly dominant (`2 (hₖ₋₁ + hₖ) > hₖ₋₁ + hₖ`), and its rows `1 … n − 2` are the
+moment equations, with `Mₙ₋₁ = M₀` matching the wrap-around column; for `n = 2` there is no
+equation.
+Proof: routine (`solveCyclic_isSome_of_dominant`, `solveCyclic_spec`, `prev_mod`, `next_mod`). -/
+theorem splineMoments_periodic_eq (xs : ℝ^[n]) (ys : (ℝ^[J])^[n]) (hx : StrictMono (Nodes xs))
+    (hn : 2 ≤ n) :
+    SplineMomentEq (Nodes xs) (fun i => ys[i]) (fun i => (splineMoments .periodic xs ys)[i]) := by
+  refine splineMomentEq_of_nat xs ys _ ?_
+  intro i h1 h2
+  have h3 : 3 ≤ n := by omega
+  have hdom : ∀ k : Fin (n - 1),
+      |(periodicLower xs)[k]| + |(periodicUpper xs)[k]| < |(periodicDiag xs)[k]| := by
+    intro k
+    have pl := spacing_pos xs hx
+      (show (if k.1 = 0 then n - 2 else k.1 - 1) + 1 < n by split_ifs <;> omega)
+    have pu := spacing_pos xs hx (show k.1 + 1 < n by omega)
+    simp only [periodicLower, periodicDiag, periodicUpper, Tensor.getElem_ofFn]
+    rw [abs_of_pos pl, abs_of_pos pu, abs_of_pos (by positivity)]
+    linarith
+  obtain ⟨z, hz⟩ := Option.isSome_iff_exists.mp
+    (solveCyclic_isSome_of_dominant (Y := ℝ^[J]) (periodicLower xs) (periodicDiag xs)
+      (periodicUpper xs) (periodicRhs xs ys) hdom)
+  have hM : splineMoments .periodic xs ys =
+      Tensor.ofFn fun i : Fin n => valN z (if i.1 + 1 = n then 0 else i.1) := by
+    simp only [splineMoments, periodicMoments, show ¬n < 3 by omega, ↓reduceIte, hz]
+    rfl
+  have hMv : ∀ j, j < n → valN (splineMoments .periodic xs ys) j =
+      valN z (if j + 1 = n then 0 else j) := by
+    intro j hj
+    rw [hM, valN_ofFn _ hj]
+  have hm : i < n - 1 := by omega
+  have r := solveCyclic_spec (periodicLower xs) (periodicDiag xs) (periodicUpper xs)
+    (periodicRhs xs ys) z ⟨i, hm⟩ hz
+  simp only [cycApply, periodicLower, periodicDiag, periodicUpper, periodicRhs,
+    Tensor.getElem_ofFn, getElem_eq_valN] at r
+  rw [prev_mod hm, next_mod hm] at r
+  have c1 : ¬i = 0 := by omega
+  simp only [c1, show 0 < i by omega, ↓reduceIte] at r
+  rw [hMv (i - 1) (by omega), hMv i (by omega), hMv (i + 1) h2]
+  have e1 : i - 1 + 1 = i := by omega
+  simp only [e1, show ¬i + 1 = n by omega, ↓reduceIte, show ¬i = n by omega]
+  have e2 : (if i + 1 + 1 = n then 0 else i + 1) = (if i + 1 < n - 1 then i + 1 else 0) := by
+    split_ifs <;> omega
+  rw [e2]
+  simp only [divDiff, one_div, e1] at r ⊢
+  linear_combination (norm := module) r
 
 end SciLeanReborn.Spec.Interp

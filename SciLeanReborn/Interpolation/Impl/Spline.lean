@@ -138,6 +138,42 @@ def clampedMoments (d0 dn : Y) (xs : R^[n]) (ys : Y^[n]) : Y^[n] :=
   | some z => z
   | none => zeroMoments
 
+/-- The sub-diagonal of the reduced not-a-knot system (`n ≥ 4`; row `k` for the node `k + 1`):
+`hₖ`, and `hₙ₋₃² − hₙ₋₂²` in the last row. -/
+def notAKnotLower (xs : R^[n]) : R^[n - 2] :=
+  letI : Inhabited R := ⟨0⟩
+  Tensor.ofFn fun k : Fin (n - 2) =>
+    if k.1 + 1 = n - 2 then spacing xs (n - 3) * spacing xs (n - 3) -
+      spacing xs (n - 2) * spacing xs (n - 2) else spacing xs k.1
+
+/-- The diagonal of the reduced not-a-knot system: `(h₀+h₁)(h₀+2h₁)` in the first row,
+`(hₙ₋₃+hₙ₋₂)(2hₙ₋₃+hₙ₋₂)` in the last, `2 (hₖ + hₖ₊₁)` otherwise. -/
+def notAKnotDiag (xs : R^[n]) : R^[n - 2] :=
+  letI : Inhabited R := ⟨0⟩
+  Tensor.ofFn fun k : Fin (n - 2) =>
+    if k.1 = 0 then (spacing xs 0 + spacing xs 1) * (spacing xs 0 + 2 * spacing xs 1)
+    else if k.1 + 1 = n - 2 then
+      (spacing xs (n - 3) + spacing xs (n - 2)) * (2 * spacing xs (n - 3) + spacing xs (n - 2))
+    else 2 * (spacing xs k.1 + spacing xs (k.1 + 1))
+
+/-- The super-diagonal of the reduced not-a-knot system: `h₁² − h₀²` in the first row, `hₖ₊₁`
+otherwise. -/
+def notAKnotUpper (xs : R^[n]) : R^[n - 2] :=
+  letI : Inhabited R := ⟨0⟩
+  Tensor.ofFn fun k : Fin (n - 2) =>
+    if k.1 = 0 then spacing xs 1 * spacing xs 1 - spacing xs 0 * spacing xs 0
+    else spacing xs (k.1 + 1)
+
+/-- The right-hand side of the reduced not-a-knot system: `6 (δₖ₊₁ − δₖ)`, scaled by `h₁` in the
+first row and by `hₙ₋₃` in the last. -/
+def notAKnotRhs (xs : R^[n]) (ys : Y^[n]) : Y^[n - 2] :=
+  letI : Inhabited Y := ⟨0⟩
+  Tensor.ofFn fun k : Fin (n - 2) =>
+    if k.1 = 0 then spacing xs 1 • ((6 : R) • (divDiff xs ys 1 - divDiff xs ys 0))
+    else if k.1 + 1 = n - 2 then
+      spacing xs (n - 3) • ((6 : R) • (divDiff xs ys (n - 2) - divDiff xs ys (n - 3)))
+    else (6 : R) • (divDiff xs ys (k.1 + 1) - divDiff xs ys k.1)
+
 /-- Not-a-knot moments: zero for `n < 3`, the parabola for `n = 3`, and for `n ≥ 4` the reduced
 system on `M₁ … Mₙ₋₂` with `M₀` and `Mₙ₋₁` eliminated. -/
 def notAKnotMoments (xs : R^[n]) (ys : Y^[n]) : Y^[n] :=
@@ -148,23 +184,8 @@ def notAKnotMoments (xs : R^[n]) (ys : Y^[n]) : Y^[n] :=
     Tensor.ofFn fun _ : Fin n =>
       (2 / (spacing xs 0 + spacing xs 1)) • (divDiff xs ys 1 - divDiff xs ys 0)
   else
-    match Tridiagonal.solve (n := n - 2)
-        (Tensor.ofFn fun k : Fin (n - 2) =>
-          if k.1 + 1 = n - 2 then spacing xs (n - 3) * spacing xs (n - 3) -
-            spacing xs (n - 2) * spacing xs (n - 2) else spacing xs k.1)
-        (Tensor.ofFn fun k : Fin (n - 2) =>
-          if k.1 = 0 then (spacing xs 0 + spacing xs 1) * (spacing xs 0 + 2 * spacing xs 1)
-          else if k.1 + 1 = n - 2 then
-            (spacing xs (n - 3) + spacing xs (n - 2)) * (2 * spacing xs (n - 3) + spacing xs (n - 2))
-          else 2 * (spacing xs k.1 + spacing xs (k.1 + 1)))
-        (Tensor.ofFn fun k : Fin (n - 2) =>
-          if k.1 = 0 then spacing xs 1 * spacing xs 1 - spacing xs 0 * spacing xs 0
-          else spacing xs (k.1 + 1))
-        (Tensor.ofFn fun k : Fin (n - 2) =>
-          if k.1 = 0 then spacing xs 1 • ((6 : R) • (divDiff xs ys 1 - divDiff xs ys 0))
-          else if k.1 + 1 = n - 2 then
-            spacing xs (n - 3) • ((6 : R) • (divDiff xs ys (n - 2) - divDiff xs ys (n - 3)))
-          else (6 : R) • (divDiff xs ys (k.1 + 1) - divDiff xs ys k.1)) with
+    match Tridiagonal.solve (notAKnotLower xs) (notAKnotDiag xs) (notAKnotUpper xs)
+        (notAKnotRhs xs ys) with
     | some z =>
       Tensor.ofFn fun i : Fin n =>
         if i.1 = 0 then
@@ -175,20 +196,37 @@ def notAKnotMoments (xs : R^[n]) (ys : Y^[n]) : Y^[n] :=
         else valN z (i.1 - 1)
     | none => zeroMoments
 
+/-- The sub-diagonal of the periodic cyclic system (size `n − 1`, row `k` for the node `k`): the
+spacing to the left, `hₙ₋₂` for row `0`. -/
+def periodicLower (xs : R^[n]) : R^[n - 1] :=
+  letI : Inhabited R := ⟨0⟩
+  Tensor.ofFn fun k : Fin (n - 1) => spacing xs (if k.1 = 0 then n - 2 else k.1 - 1)
+
+/-- The diagonal of the periodic cyclic system: `2 (hₖ₋₁ + hₖ)`, with `h₋₁ = hₙ₋₂`. -/
+def periodicDiag (xs : R^[n]) : R^[n - 1] :=
+  letI : Inhabited R := ⟨0⟩
+  Tensor.ofFn fun k : Fin (n - 1) =>
+    2 * (spacing xs (if k.1 = 0 then n - 2 else k.1 - 1) + spacing xs k.1)
+
+/-- The super-diagonal of the periodic cyclic system: `hₖ`. -/
+def periodicUpper (xs : R^[n]) : R^[n - 1] :=
+  letI : Inhabited R := ⟨0⟩
+  Tensor.ofFn fun k : Fin (n - 1) => spacing xs k.1
+
+/-- The right-hand side of the periodic cyclic system: `6 (δₖ − δₖ₋₁)`, with `δ₋₁ = δₙ₋₂`. -/
+def periodicRhs (xs : R^[n]) (ys : Y^[n]) : Y^[n - 1] :=
+  letI : Inhabited Y := ⟨0⟩
+  Tensor.ofFn fun k : Fin (n - 1) =>
+    (6 : R) • (divDiff xs ys k.1 - divDiff xs ys (if k.1 = 0 then n - 2 else k.1 - 1))
+
 /-- Periodic moments: zero for `n < 3`; otherwise the cyclic system of size `n - 1`, and
 `Mₙ₋₁ = M₀`. -/
 def periodicMoments (xs : R^[n]) (ys : Y^[n]) : Y^[n] :=
-  letI : Inhabited R := ⟨0⟩
   letI : Inhabited Y := ⟨0⟩
   if n < 3 then zeroMoments
   else
-    match Tridiagonal.solveCyclic (m := n - 1)
-        (Tensor.ofFn fun k : Fin (n - 1) => spacing xs (if k.1 = 0 then n - 2 else k.1 - 1))
-        (Tensor.ofFn fun k : Fin (n - 1) =>
-          2 * (spacing xs (if k.1 = 0 then n - 2 else k.1 - 1) + spacing xs k.1))
-        (Tensor.ofFn fun k : Fin (n - 1) => spacing xs k.1)
-        (Tensor.ofFn fun k : Fin (n - 1) =>
-          (6 : R) • (divDiff xs ys k.1 - divDiff xs ys (if k.1 = 0 then n - 2 else k.1 - 1))) with
+    match Tridiagonal.solveCyclic (periodicLower xs) (periodicDiag xs) (periodicUpper xs)
+        (periodicRhs xs ys) with
     | some z => Tensor.ofFn fun i : Fin n => valN z (if i.1 + 1 = n then 0 else i.1)
     | none => zeroMoments
 
