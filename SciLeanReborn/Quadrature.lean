@@ -69,7 +69,9 @@ def composite {Y : Type} [ValueSpace Y R] (r : Rule R n) (m : ℕ) (f : R → Y)
 def gaussLegendre (n : ℕ) (δ : R) : CertifiedRule R n := Impl.Quad.Rule.gaussLegendre n δ
 
 /-- Gauss–Kronrod pair: the `n`-point Gauss rule and its `2n + 1`-point Kronrod extension, which
-reuses the Gauss nodes. Their difference is the error estimate used by `integrate`. -/
+reuses the Gauss nodes. Their difference is the error estimate used by `integrate`. Tabulated for
+`n = 7` (G7K15, the default `Config.order`); for other `n` the second rule is the `(2n + 1)`-point
+Gauss–Legendre rule, which does not reuse the Gauss nodes. -/
 def gaussKronrod (n : ℕ) : Rule R n × Rule R (2 * n + 1) := Impl.Quad.Rule.gaussKronrod n
 
 /-- `n`-point Clenshaw–Curtis: Chebyshev extreme points, weights by the discrete cosine

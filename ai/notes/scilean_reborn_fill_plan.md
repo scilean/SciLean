@@ -341,6 +341,12 @@ weights from the check, `|∑ wᵢ - 2| ≤ C δ` for `δ < δ₀`), `gaussLegen
 Spec statements live in `Quadrature/Spec/Gauss.lean` (skeletons, proved by later steps of this
 phase); this step is the new "no API change" baseline for these declarations.
 
+`gaussKronrod` decision (item 1 of the phase, owner's guidance (5)): tabulated for `n = 7` only
+(G7K15 from QUADPACK `qk15`, 17-digit constants, Gauss nodes are the odd-indexed Kronrod nodes). For
+`n ≠ 7` it returns the `n`- and `(2n + 1)`-point Gauss–Legendre rules (internal `δ₀ = 1e-12`), which
+is not a nested Kronrod extension; the base docstring says so. Laurie's algorithm needs a symmetric
+tridiagonal eigensolver, which NumLean lacks (roadmap, with Golub–Welsch nodes for large `n`).
+
 Exit criterion: the general one. Expected `Proof: hard`: `gaussLegendre_composite_error_le`
 (Peano kernel with the explicit constant), `gaussLegendre_nodes_weights` if Mathlib's Legendre
 polynomial API is insufficient; say which in Findings.

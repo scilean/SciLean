@@ -11,6 +11,11 @@ np.set_printoptions(precision=17)
 # Quadrature
 x, w = np.polynomial.legendre.leggauss(5)
 print("Gauss-Legendre 5 nodes", repr(x), "weights", repr(w))
+x7, w7 = np.polynomial.legendre.leggauss(7)
+print("Gauss-Legendre 7 nodes", x7.tolist(), "weights", w7.tolist())
+# G7K15 (QUADPACK qk15): the classical constants are tabulated in Impl/Gauss.lean; their check is
+# that K15 is exact to degree 22 and that the odd-indexed Kronrod nodes and the G7 weights are
+# `leggauss(7)` (here to 2e-16, see the test)
 print("Gauss-Legendre 5 nodes (full precision)", x.tolist(), "weights", w.tolist())
 # fixed_quad(np.exp, 0, 1, n=5) is the 5-point Gauss-Legendre rule mapped to [0, 1]
 print("fixed_quad(exp, 0, 1, n=5) =", repr(integrate.fixed_quad(np.exp, 0, 1, n=5)[0]))

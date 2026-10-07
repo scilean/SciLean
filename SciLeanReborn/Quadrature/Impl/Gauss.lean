@@ -86,9 +86,37 @@ def gaussLegendre (n : ℕ) (δ : R) : Quad.CertifiedRule R n :=
   { rule := { nodes, weights }
     status := if gaussLegendreCheck n δ nodes then .success else .uncertified }
 
-/-- Gauss–Kronrod pair. Implements `Quad.Rule.gaussKronrod`; its docstring is the contract. -/
-def gaussKronrod (n : ℕ) : Quad.Rule R n × Quad.Rule R (2 * n + 1) := by
-  sorry
+/-- The classical G7K15 pair (QUADPACK `qk15`), tabulated. The Kronrod nodes `±xgk₀, …, ±xgk₆, 0`
+and weights are in increasing order of node (15 entries); the Gauss nodes are the odd-indexed
+Kronrod nodes (so the two coincide exactly), with the 7 Gauss weights. The constants have at most
+17 significant digits, so that they are the nearest `Float` to the exact values and hoisted as
+literals (GAP(N4): a generic literal goes through `RatCast`). -/
+def gaussKronrod7 : Quad.Rule R 7 × Quad.Rule R 15 :=
+  letI : Inhabited R := ⟨0⟩
+  let xk : R^[15] := ⊞[-0.9914553711208126, -0.9491079123427585, -0.8648644233597691,
+    -0.7415311855993945, -0.5860872354676911, -0.4058451513773972, -0.20778495500789848, 0,
+    0.20778495500789848, 0.4058451513773972, 0.5860872354676911, 0.7415311855993945,
+    0.8648644233597691, 0.9491079123427585, 0.9914553711208126]
+  let wk : R^[15] := ⊞[0.022935322010529224, 0.06309209262997856, 0.10479001032225019,
+    0.14065325971552592, 0.1690047266392679, 0.19035057806478542, 0.20443294007529889,
+    0.20948214108472782, 0.20443294007529889, 0.19035057806478542, 0.1690047266392679,
+    0.14065325971552592, 0.10479001032225019, 0.06309209262997856, 0.022935322010529224]
+  let wg : R^[7] := ⊞[0.1294849661688697, 0.27970539148927664, 0.3818300505051189,
+    0.4179591836734694, 0.3818300505051189, 0.27970539148927664, 0.1294849661688697]
+  let xg : R^[7] := Tensor.ofFn fun j : Fin 7 => xk.get ⟨2 * j.1 + 1, by omega⟩
+  ({ nodes := xg, weights := wg }, { nodes := xk, weights := wk })
+
+/-- Gauss–Kronrod pair. Implements `Quad.Rule.gaussKronrod`; its docstring is the contract.
+
+For `n = 7` (the default `Config.order`) it is the classical G7K15 pair `gaussKronrod7`, tabulated.
+For every other `n` it is `((gaussLegendre n δ₀).rule, (gaussLegendre (2n + 1) δ₀).rule)` with the
+fixed internal tolerance `δ₀ = 1e-12`; the status of the check is not used, and the second rule is
+not a Kronrod extension of the first (it does not reuse the Gauss nodes). Laurie's algorithm would
+give the Kronrod extension for every `n`; it needs a symmetric tridiagonal eigensolver, which is
+not in NumLean (roadmap). -/
+def gaussKronrod (n : ℕ) : Quad.Rule R n × Quad.Rule R (2 * n + 1) :=
+  if h : n = 7 then by subst h; exact gaussKronrod7
+  else ((gaussLegendre n 1e-12).rule, (gaussLegendre (2 * n + 1) 1e-12).rule)
 
 end Rule
 

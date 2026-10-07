@@ -5,8 +5,8 @@ import SciLeanRebornTests.Check
 # Quadrature tests
 
 Fixed rules: `Quad.Rule.apply`, `Quad.Rule.composite`, `Quad.Rule.trapezoid`, `Quad.Rule.simpson`,
-`Quad.Rule.gaussLegendre`, `Quad.Rule.clenshawCurtis`. Adaptive integration is tested by later
-steps of the phase.
+`Quad.Rule.gaussLegendre`, `Quad.Rule.clenshawCurtis`, `Quad.Rule.gaussKronrod`. Adaptive
+integration is tested by later steps of the phase.
 References: SciPy `quad`, `fixed_quad`.
 -/
 
@@ -188,6 +188,47 @@ def testClenshawCurtisExact : IO Unit := do
       let want := if k % 2 == 0 then 2 / (k.toFloat + 1) else 0
       expectNear s!"clenshawCurtis {n} ∫₋₁¹ x^{k}" (r.apply f (-1) 1) want tol
 
+/-- `Quad.Rule.gaussKronrod 7`, the tabulated G7K15 pair. Against `numpy.polynomial.legendre.
+leggauss(7)` (NumPy 2.3.3, `reference/plan_values.py`) and against `Quad.Rule.gaussLegendre 7`,
+tolerance `1e-15` (the tabulated constants and the Newton nodes differ by rounding, `≤ 5e-16`).
+The Gauss nodes are the odd-indexed Kronrod nodes, bitwise. K15 is exact for degree `≤ 22`
+(tolerance `1e-14`) and G7 for degree `≤ 13`; the weights sum to `2` and the nodes are
+symmetric (tolerance `1e-15`). -/
+def testGaussKronrod7 : IO Unit := do
+  let (g, k) := (Quad.Rule.gaussKronrod 7 : Quad.Rule Float 7 × Quad.Rule Float 15)
+  let xs : Array Float := #[-0.9491079123427586, -0.7415311855993945, -0.4058451513773972, 0,
+    0.4058451513773972, 0.7415311855993945, 0.9491079123427586]
+  let ws : Array Float := #[0.12948496616886973, 0.27970539148927687, 0.3818300505051187,
+    0.4179591836734693, 0.3818300505051187, 0.27970539148927687, 0.12948496616886973]
+  let gl := (Quad.Rule.gaussLegendre 7 (1e-12 : Float)).rule
+  for j in [0:7] do
+    expectNear s!"G7 node {j} vs leggauss" g.nodes[j]! xs[j]! 1e-15
+    expectNear s!"G7 weight {j} vs leggauss" g.weights[j]! ws[j]! 1e-15
+    expectNear s!"G7 node {j} vs gaussLegendre 7" g.nodes[j]! gl.nodes[j]! 1e-15
+    expectNear s!"G7 weight {j} vs gaussLegendre 7" g.weights[j]! gl.weights[j]! 1e-15
+    expect s!"Gauss node {j} is Kronrod node {2 * j + 1}" (g.nodes[j]! == k.nodes[2 * j + 1]!)
+  let mut total : Float := 0
+  for j in [0:15] do
+    total := total + k.weights[j]!
+    expectNear s!"K15 node symmetry {j}" k.nodes[j]! (-k.nodes[14 - j]!) 1e-15
+    expectNear s!"K15 weight symmetry {j}" k.weights[j]! k.weights[14 - j]! 1e-15
+  expectNear "K15 weights sum" total 2 1e-15
+  for d in [0:23] do
+    let f : Float → Float := fun x => Float.pow x d.toFloat
+    let want := if d % 2 == 0 then 2 / (d.toFloat + 1) else 0
+    expectNear s!"K15 ∫₋₁¹ x^{d}" (k.apply f (-1) 1) want 1e-14
+    if d ≤ 13 then expectNear s!"G7 ∫₋₁¹ x^{d}" (g.apply f (-1) 1) want 1e-14
+
+/-- The fallback of `Quad.Rule.gaussKronrod n` for `n ≠ 7`: `n = 3` gives the 3-point and the
+7-point Gauss–Legendre rules, exact to degree `5` and `13` respectively (tolerance `1e-14`). -/
+def testGaussKronrodFallback : IO Unit := do
+  let (g, k) := (Quad.Rule.gaussKronrod 3 : Quad.Rule Float 3 × Quad.Rule Float 7)
+  for d in [0:14] do
+    let f : Float → Float := fun x => Float.pow x d.toFloat
+    let want := if d % 2 == 0 then 2 / (d.toFloat + 1) else 0
+    expectNear s!"gaussKronrod 3 second rule ∫₋₁¹ x^{d}" (k.apply f (-1) 1) want 1e-14
+    if d ≤ 5 then expectNear s!"gaussKronrod 3 first rule ∫₋₁¹ x^{d}" (g.apply f (-1) 1) want 1e-14
+
 end SciLeanRebornTests.Quad
 
 /-- Runs the Quadrature tests; throws on failure. -/
@@ -202,3 +243,5 @@ def SciLeanRebornTests.Quad.run : IO Unit := do
   testGaussLegendreEmpty
   testClenshawCurtis
   testClenshawCurtisExact
+  testGaussKronrod7
+  testGaussKronrodFallback
