@@ -4,6 +4,7 @@ public import SciLeanReborn.Interpolation.Impl.Spline
 public import SciLeanReborn.Interpolation.Theory.Spline
 public import SciLeanReborn.Interpolation.Spec.Defs
 public import SciLeanReborn.Interpolation.Spec.Piecewise
+public import SciLeanReborn.Interpolation.Theory.SplineError
 public import SciLeanReborn.LinearAlgebra.Spec.Tridiagonal
 
 /-!
@@ -570,5 +571,28 @@ theorem eval_node_cubicSpline (p : Interp1D ℝ (ℝ^[J]) n) (hx : StrictMono (N
   · have hn2 : 2 ≤ n := by omega
     rw [eval_cubicSpline_eq_splineEval bc xs ys hx hn2]
     exact Theory.Interp.splineEval_node hx hn2 i
+
+/-- The clamped spline error for end slopes `d0`, `dn` given as variables with their defining
+equations (the form used by the base theorem; the proof is kept here, where the statement
+elaborates cheaply).
+Proof: composition (`splineMoments_clamped_eq` for the data `sample f xs`,
+`eval_cubicSpline_eq_splineEval`, `Theory.Interp.cubicSpline_clamped_error_le`). -/
+theorem clamped_error_of_slopes {n : ℕ} (xs : ℝ^[n]) (hx : StrictMono (Nodes xs)) (hn : 2 ≤ n)
+    (f : ℝ → ℝ^[J]) (d0 dn : ℝ^[J]) (hf : ContDiffOn ℝ 4 f (span xs (by omega))) (M : ℝ)
+    (hM : ∀ t ∈ span xs (by omega), ‖iteratedDeriv 4 f t‖ ≤ M)
+    (hd0 : d0 = derivWithin f (span xs (by omega)) (Nodes xs ⟨0, by omega⟩))
+    (hdn : dn = derivWithin f (span xs (by omega)) (Nodes xs ⟨n - 1, by omega⟩)) (x : ℝ)
+    (hxx : x ∈ span xs (by omega)) :
+    ‖f x - Impl.Interp.Interp1D.eval
+        (Impl.Interp.interp1D (.cubicSpline (.clamped d0 dn)) xs (sample f xs)) x‖ ≤
+      5 / 384 * meshSize xs ^ 4 * M := by
+  have hmom := splineMoments_clamped_eq xs (sample f xs) d0 dn hx hn
+  have hy : (fun i => (sample f xs)[i]) = f ∘ Nodes xs := funext fun i => by
+    simp [sample, Tensor.getElem_ofFn, Nodes]
+  rw [hy] at hmom
+  rw [eval_cubicSpline_eq_splineEval _ xs (sample f xs) hx hn x, hy]
+  subst hd0 hdn
+  exact Theory.Interp.cubicSpline_clamped_error_le hx hn hf
+    (fun t ht => hM t (Set.Ioo_subset_Icc_self ht)) hmom hxx
 
 end SciLeanReborn.Spec.Interp

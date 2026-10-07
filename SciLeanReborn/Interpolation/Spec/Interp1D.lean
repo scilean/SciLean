@@ -7,6 +7,7 @@ public import SciLeanReborn.Interpolation.Spec.Defs
 public import SciLeanReborn.Interpolation.Spec.Piecewise
 public import SciLeanReborn.Interpolation.Theory.Linear
 public import SciLeanReborn.Interpolation.Theory.Spline
+public import SciLeanReborn.Interpolation.Theory.SplineError
 public import SciLeanReborn.Interpolation.Spec.Spline
 public import SciLeanReborn.Interpolation.Theory.Lagrange
 public import Mathlib.LinearAlgebra.Lagrange
@@ -116,8 +117,12 @@ theorem Interp1D.cubicSpline_smooth {n : ℕ} (bc : BoundaryCondition (ℝ^[J]))
   exact ⟨c₀, c₁, c₂, c₃, fun x hxx => (eval_cubicSpline_eq_splineEval bc xs ys hx hn x).trans
     (hc x hxx)⟩
 
-/-- Clamped cubic spline error with exact end slopes (one-sided end slopes within `[x₀, xₙ₋₁]`): `5/384 * h⁴ * M` for `‖f⁗‖ ≤ M`
-(Hall–Meyer 1976). Proof: planned (via the bound on the spline's second-derivative error). -/
+/-- Clamped cubic spline error with exact end slopes (one-sided end slopes within `[x₀, xₙ₋₁]`):
+`5/384 * h⁴ * M` for `‖f⁗‖ ≤ M` (Hall–Meyer 1976).
+Proof: composition: the computed clamped moments solve the clamped moment equations
+(`splineMoments_clamped_eq` for the data `sample f xs`), `eval` is the moment-form spline
+(`eval_cubicSpline_eq_splineEval`), and the bound is `Theory.Interp.cubicSpline_clamped_error_le`,
+the one `Proof: hard` theorem of the phase. -/
 theorem Interp1D.cubicSpline_clamped_error_le {n : ℕ} (xs : ℝ^[n]) (hx : StrictMono (Nodes xs))
     (hn : 2 ≤ n) (f : ℝ → ℝ^[J]) (hf : ContDiffOn ℝ 4 f (span xs (by omega))) (M : ℝ)
     (hM : ∀ x ∈ span xs (by omega), ‖iteratedDeriv 4 f x‖ ≤ M) (x : ℝ)
@@ -126,7 +131,7 @@ theorem Interp1D.cubicSpline_clamped_error_le {n : ℕ} (xs : ℝ^[n]) (hx : Str
         (Impl.Interp.interp1D (.cubicSpline (.clamped (derivWithin f (span xs (by omega)) xs[(⟨0, by omega⟩ : Fin n)])
           (derivWithin f (span xs (by omega)) xs[(⟨n - 1, by omega⟩ : Fin n)]))) xs (sample f xs)) x‖ ≤
       5 / 384 * meshSize xs ^ 4 * M := by
-  sorry
+  exact clamped_error_of_slopes xs hx hn f _ _ hf M hM rfl rfl x hxx
 
 /-- `lagrange` evaluates Mathlib's Lagrange interpolation polynomial, componentwise.
 Proof: planned (the barycentric formula is an algebraic rewriting of `Lagrange.interpolate` away
