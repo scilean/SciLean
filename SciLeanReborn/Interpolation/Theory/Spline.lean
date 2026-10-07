@@ -8,6 +8,9 @@ public import Mathlib.Analysis.Calculus.Deriv.Comp
 public import Mathlib.Analysis.Normed.Module.Basic
 public import Mathlib.Tactic.Module
 public import Mathlib.Tactic.FieldSimp
+public import Mathlib.Analysis.Calculus.ContDiff.Deriv
+public import Mathlib.Analysis.Calculus.ContDiff.Operations
+public import Mathlib.Analysis.Calculus.FDeriv.Extend
 
 /-!
 # Interpolation: cubic spline pieces in moment form
@@ -24,6 +27,12 @@ NumLean.
 The derivatives are given in closed form: `momentCubic'` (first), `momentCubic''` (second,
 `A • Mₐ + B • M_b`, equal to `Mₐ`, `M_b` at the ends) and the third `(M_b − Mₐ)/h`. The coefficients
 of the monomial form are `momentCoef0` … `momentCoef3`.
+
+`splineEval_contDiffOn`: under the moment equations the spline is `C²` on the span. On the span it
+equals `splineTrunc`, the first piece plus `∑ₖ (t − xₖ)₊³ • κₖ` with the jumps
+`κₖ = (Mₖ₊₁ − Mₖ)/(6 hₖ) − (Mₖ − Mₖ₋₁)/(6 hₖ₋₁)` (`splineJump`), because consecutive pieces differ
+by `(t − xₖ)³ • κₖ` (`splinePiece_succ_sub`); the truncated cube is `C²`
+(`contDiff_two_truncCube`).
 -/
 
 @[expose] public section
@@ -341,5 +350,187 @@ theorem splineEval_eq_piece (hx : StrictMono x) {i : ℕ} (hi : i + 1 < n) {t : 
       splinePiece_right hx hi]
 
 end Pieces
+
+/-! ### `C²` on the span, through truncated cubes -/
+
+section Smooth
+
+/-- The truncated power `(t − c)₊^(k+1)` has derivative `(k + 1) (t − c)₊^k` everywhere (`1 ≤ k`).
+Proof: routine (it is `0` left of `c` and `(t − c)^(k+1)` right of `c`; at `c`,
+`hasDerivAt_of_hasDerivAt_of_ne'` from continuity of both sides). -/
+theorem hasDerivAt_truncPow (c : ℝ) {k : ℕ} (hk : 1 ≤ k) (t : ℝ) :
+    HasDerivAt (fun t => max (t - c) 0 ^ (k + 1)) ((k + 1 : ℝ) * max (t - c) 0 ^ k) t := by
+  refine hasDerivAt_of_hasDerivAt_of_ne' (f := fun t => max (t - c) 0 ^ (k + 1))
+    (g := fun t => (k + 1 : ℝ) * max (t - c) 0 ^ k) (x := c) (fun s hs => ?_) (by fun_prop)
+    (by fun_prop) t
+  rcases lt_or_gt_of_ne hs with h | h
+  · have hev : (fun t => max (t - c) 0 ^ (k + 1)) =ᶠ[nhds s] fun _ => (0 : ℝ) := by
+      filter_upwards [Iio_mem_nhds h] with u hu
+      rw [max_eq_right (by linarith [show u < c from hu])]
+      simp
+    rw [max_eq_right (by linarith), zero_pow (by omega), mul_zero]
+    exact (hasDerivAt_const s (0 : ℝ)).congr_of_eventuallyEq hev
+  · have hev : (fun t => max (t - c) 0 ^ (k + 1)) =ᶠ[nhds s] fun t => (t - c) ^ (k + 1) := by
+      filter_upwards [Ioi_mem_nhds h] with u hu
+      rw [max_eq_left (by linarith [show c < u from hu])]
+    rw [max_eq_left (by linarith)]
+    refine ((((hasDerivAt_id s).sub_const c).pow (k + 1)).congr_of_eventuallyEq hev).congr_deriv ?_
+    simp
+
+/-- The truncated cube `t ↦ (t − c)₊³` is `C²`; its derivatives are `3 (t − c)₊²` and
+`6 (t − c)₊`.
+Proof: routine (`contDiff_succ_iff_deriv` with `hasDerivAt_truncPow` twice). -/
+theorem contDiff_two_truncCube (c : ℝ) : ContDiff ℝ 2 fun t => max (t - c) 0 ^ 3 := by
+  have h2 : ∀ t, HasDerivAt (fun t => max (t - c) 0 ^ 3) (3 * max (t - c) 0 ^ 2) t := by
+    intro t
+    have := hasDerivAt_truncPow c (k := 2) (by norm_num) t
+    norm_num at this
+    exact this
+  have h1 : ∀ t, HasDerivAt (fun t => max (t - c) 0 ^ 2) (2 * max (t - c) 0) t := by
+    intro t
+    have := hasDerivAt_truncPow c (k := 1) le_rfl t
+    norm_num at this
+    exact this
+  have hC1 : ContDiff ℝ 1 fun t => max (t - c) 0 ^ 2 := by
+    rw [contDiff_one_iff_deriv]
+    refine ⟨fun t => (h1 t).differentiableAt, ?_⟩
+    rw [show deriv (fun t => max (t - c) 0 ^ 2) = fun t => 2 * max (t - c) 0 from
+      funext fun t => (h1 t).deriv]
+    fun_prop
+  rw [show (2 : WithTop ℕ∞) = 1 + 1 from rfl, contDiff_succ_iff_deriv]
+  refine ⟨fun t => (h2 t).differentiableAt, by simp, ?_⟩
+  rw [show deriv (fun t => max (t - c) 0 ^ 3) = fun t => 3 * max (t - c) 0 ^ 2 from
+    funext fun t => (h2 t).deriv]
+  exact contDiff_const.mul hC1
+
+variable {n : ℕ} {x : Fin n → ℝ} {y M : Fin n → E}
+
+/-- The node `x k` for a natural index (`0` past the end). -/
+noncomputable def nodeAt (x : Fin n → ℝ) (k : ℕ) : ℝ := if h : k < n then x ⟨k, h⟩ else 0
+
+/-- The jump `κₖ = (Mₖ₊₁ − Mₖ)/(6 hₖ) − (Mₖ − Mₖ₋₁)/(6 hₖ₋₁)` of the cubic coefficient at the
+interior node `k` (`1 ≤ k ≤ n − 2`; `0` otherwise). -/
+noncomputable def splineJump (x : Fin n → ℝ) (M : Fin n → E) (k : ℕ) : E :=
+  if h : 1 ≤ k ∧ k + 1 < n then
+    (1 / (6 * (x ⟨k + 1, h.2⟩ - x ⟨k, by omega⟩))) • (M ⟨k + 1, h.2⟩ - M ⟨k, by omega⟩) -
+      (1 / (6 * (x ⟨k, by omega⟩ - x ⟨k - 1, by omega⟩))) •
+        (M ⟨k, by omega⟩ - M ⟨k - 1, by omega⟩)
+  else 0
+
+/-- Under the moment equation at the node `j + 1`, consecutive pieces differ by a cube at that
+node: `piece (j + 1) t − piece j t = (t − x (j + 1))³ • κⱼ₊₁` (value, first and second derivative
+agree at the node; the third derivatives differ by `6 κⱼ₊₁`).
+Proof: routine (the moment equation times `−(t − x (j + 1))/6`; `match_scalars`, `field_simp`,
+`ring`). -/
+theorem splinePiece_succ_sub (hx : StrictMono x) (hmom : SplineMomentEq x y M) {j : ℕ}
+    (hj : j + 2 < n) (t : ℝ) :
+    splinePiece x y M (j + 1) hj t - splinePiece x y M j (by omega) t =
+      (t - x ⟨j + 1, by omega⟩) ^ 3 • splineJump x M (j + 1) := by
+  have hab : x ⟨j, by omega⟩ < x ⟨j + 1, by omega⟩ :=
+    hx (show (⟨j, by omega⟩ : Fin n) < ⟨j + 1, by omega⟩ from by simp [Fin.lt_def])
+  have hbc : x ⟨j + 1, by omega⟩ < x ⟨j + 1 + 1, hj⟩ :=
+    hx (show (⟨j + 1, by omega⟩ : Fin n) < ⟨j + 1 + 1, hj⟩ from by simp [Fin.lt_def])
+  have h1 : x ⟨j + 1, by omega⟩ - x ⟨j, by omega⟩ ≠ 0 := (sub_pos.mpr hab).ne'
+  have h2 : x ⟨j + 1 + 1, hj⟩ - x ⟨j + 1, by omega⟩ ≠ 0 := (sub_pos.mpr hbc).ne'
+  have e := hmom (j + 1) (by omega) hj
+  simp only [Nat.add_sub_cancel] at e
+  unfold splineJump
+  split_ifs with hc
+  · simp only [Nat.add_sub_cancel]
+    unfold splinePiece momentCubic
+    linear_combination (norm := skip) (-(t - x ⟨j + 1, by omega⟩) / 6) • e
+    match_scalars <;> field_simp <;> ring
+  · exact absurd ⟨by omega, hj⟩ hc
+
+/-- On the piece `i`, the spline is the first piece plus the cubes of the jumps at the nodes
+`1, …, i`.
+Proof: routine (induction on `i`, `splinePiece_succ_sub`). -/
+theorem splinePiece_eq_sum (hx : StrictMono x) (hmom : SplineMomentEq x y M) (hn : 2 ≤ n) :
+    ∀ (i : ℕ) (hi : i + 1 < n) (t : ℝ), splinePiece x y M i hi t =
+      splinePiece x y M 0 (by omega) t +
+        ∑ k ∈ Finset.range (i + 1), (t - nodeAt x k) ^ 3 • splineJump x M k := by
+  intro i
+  induction i with
+  | zero =>
+    intro hi t
+    simp [splineJump]
+  | succ i ih =>
+    intro hi t
+    have hs := splinePiece_succ_sub hx hmom hi t
+    have hnode : nodeAt x (i + 1) = x ⟨i + 1, by omega⟩ := by
+      simp [nodeAt, show i + 1 < n by omega]
+    rw [Finset.sum_range_succ, ← add_assoc, ← ih (by omega) t, hnode, ← hs]
+    abel
+
+/-- The spline as a first piece plus truncated cubes: `piece₀ t + ∑ₖ (t − xₖ)₊³ • κₖ`. -/
+noncomputable def splineTrunc (x : Fin n → ℝ) (y M : Fin n → E) (hn : 2 ≤ n) (t : ℝ) : E :=
+  splinePiece x y M 0 (by omega) t +
+    ∑ k ∈ Finset.range (n - 1), max (t - nodeAt x k) 0 ^ 3 • splineJump x M k
+
+/-- Every point of the span lies in some piece `[x i, x (i + 1)]`.
+Proof: routine (`pieceIndex` and its characterization lemmas). -/
+theorem exists_piece_of_mem_span (hn : 2 ≤ n) {t : ℝ} (ht : t ∈ span x (by omega)) :
+    ∃ (i : ℕ) (hi : i + 1 < n), t ∈ Set.Icc (x ⟨i, by omega⟩) (x ⟨i + 1, hi⟩) := by
+  have hple := pieceIndex_le x t
+  set p := pieceIndex x t with hp
+  have hpn : p + 1 < n := by omega
+  refine ⟨p, hpn, ?_, ?_⟩
+  · by_cases h0 : p = 0
+    · have : (⟨p, by omega⟩ : Fin n) = ⟨0, by omega⟩ := Fin.ext (by simp [h0])
+      rw [this]
+      exact ht.1
+    · exact pieceIndex_le_of_ne_zero hn h0
+  · by_cases h1 : p = n - 2
+    · have : (⟨p + 1, hpn⟩ : Fin n) = ⟨n - 1, by omega⟩ := Fin.ext (by simp; omega)
+      rw [this]
+      exact ht.2
+    · exact (lt_pieceIndex_succ hn h1).le
+
+/-- On the span, the spline equals its truncated-cube form.
+Proof: routine (on the piece `i` of `t`, `splineEval_eq_piece` and `splinePiece_eq_sum`; the
+truncation is inactive at the nodes `k ≤ i` and the cube vanishes at the nodes `k > i`). -/
+theorem splineEval_eq_trunc (hx : StrictMono x) (hmom : SplineMomentEq x y M) (hn : 2 ≤ n)
+    {t : ℝ} (ht : t ∈ span x (by omega)) : splineEval x y M t = splineTrunc x y M hn t := by
+  obtain ⟨i, hi, hti⟩ := exists_piece_of_mem_span hn ht
+  rw [splineEval_eq_piece hx hi hti, splinePiece_eq_sum hx hmom hn i hi t, splineTrunc,
+    ← Finset.sum_range_add_sum_Ico _ (show i + 1 ≤ n - 1 by omega),
+    Finset.sum_eq_zero (s := Finset.Ico (i + 1) (n - 1)), add_zero]
+  · congr 1
+    refine Finset.sum_congr rfl fun k hk => ?_
+    have hk' : k < i + 1 := Finset.mem_range.mp hk
+    have hxk : nodeAt x k ≤ t := by
+      simp only [nodeAt, show k < n by omega, ↓reduceDIte]
+      exact (hx.monotone (show (⟨k, by omega⟩ : Fin n) ≤ ⟨i, by omega⟩ from by
+        simp [Fin.le_def]; omega)).trans hti.1
+    rw [max_eq_left (sub_nonneg.mpr hxk)]
+  · intro k hk
+    have hk' := Finset.mem_Ico.mp hk
+    have hxk : t ≤ nodeAt x k := by
+      simp only [nodeAt, show k < n by omega, ↓reduceDIte]
+      exact hti.2.trans (hx.monotone (show (⟨i + 1, hi⟩ : Fin n) ≤ ⟨k, by omega⟩ from by
+        simp [Fin.le_def]; omega))
+    rw [max_eq_right (sub_nonpos.mpr hxk)]
+    simp
+
+/-- The truncated-cube form is `C²` on all of `ℝ`.
+Proof: routine (the first piece is a cubic polynomial, `splinePiece_eq_poly`; each truncated cube
+is `contDiff_two_truncCube`). -/
+theorem contDiff_splineTrunc (hx : StrictMono x) (hn : 2 ≤ n) :
+    ContDiff ℝ 2 (splineTrunc x y M hn) := by
+  unfold splineTrunc
+  refine ContDiff.add ?_ (ContDiff.sum fun k _ => (contDiff_two_truncCube _).smul contDiff_const)
+  rw [show splinePiece x y M 0 (by omega) = fun t => _ from
+    funext fun t => splinePiece_eq_poly hx (by omega) t]
+  fun_prop
+
+/-- A spline in moment form whose moments solve the moment equations is `C²` on the span.
+Proof: routine (`splineEval_eq_trunc` on the span and `contDiff_splineTrunc`, by
+`ContDiffOn.congr`). -/
+theorem splineEval_contDiffOn (hx : StrictMono x) (hn : 2 ≤ n) (hmom : SplineMomentEq x y M) :
+    ContDiffOn ℝ 2 (splineEval x y M) (span x (by omega)) :=
+  (contDiff_splineTrunc (y := y) (M := M) hx hn).contDiffOn.congr fun _ ht =>
+    splineEval_eq_trunc hx hmom hn ht
+
+end Smooth
 
 end SciLeanReborn.Theory.Interp
