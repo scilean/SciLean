@@ -9,13 +9,14 @@ import SciLeanReborn
 problem. The problem-file schema and the output line are documented in
 `SciLeanRebornTests/bench/README.md`.
 
-The catalogue of runnable problems is empty for now: the entry points are still `sorry` and would
-panic. A problem whose `entry`/`function` is not in the catalogue is reported as `unsupported`.
-Measure as in `ai/notes/design.md` §8: a warm-up call, the minimum and the median of `repetitions`
-calls, results forced.
+The catalogue holds the five root-finding rows (`Roots.bisection`, `Roots.brent`, `Roots.secant`,
+`Roots.newton`, `Roots.newtonSystem`) on the closed-form functions `cos_minus_x` and `circle_line`,
+all at `Float`. A problem whose `entry`/`function` is not in the catalogue is reported as
+`unsupported`. Measure as in `ai/notes/design.md` §8: a warm-up call, the minimum and the median
+of `repetitions` calls, results forced.
 -/
 
-open Lean
+open Lean NumLean SciLeanReborn
 
 namespace SciLeanRebornTests.Bench
 
@@ -87,10 +88,118 @@ def timeRuns {α : Type} (repetitions : Nat) (run : IO α) (force : α → Float
   let least := if sorted.isEmpty then 0.0 else sorted[0]!
   return (median, least, last)
 
-/-- The runnable problems, by `(entry, function)`. Empty until the entry points are implemented
-(Phases 1–4); each entry builds the closed-form function named by `function`, runs the entry point
-with `args` and `config`, and returns the timings and the error against `reference`. -/
-def catalogue : List ((String × String) × (Problem → IO Measurement)) := []
+/-- Read a required `Float` field of a JSON object. -/
+def getFloat (j : Json) (key : String) : IO Float := do
+  match j.getObjVal? key >>= Json.getNum? with
+  | .ok n => return n.toFloat
+  | .error e => throw (IO.userError s!"{key}: {e}")
+
+/-- Read a required array of `Float`s. -/
+def getFloats (j : Json) (key : String) : IO (Array Float) := do
+  match j.getObjVal? key >>= Json.getArr? with
+  | .ok a => a.mapM fun v => match v.getNum? with
+    | .ok n => pure n.toFloat
+    | .error e => throw (IO.userError s!"{key}: {e}")
+  | .error e => throw (IO.userError s!"{key}: {e}")
+
+/-- The tolerances of a problem as a root-finding `Config`; absent fields keep the defaults. -/
+def getConfig (p : Problem) : Roots.Config Float :=
+  let get (key : String) (d : Float) : Float :=
+    match p.config.getObjVal? key >>= Json.getNum? with
+    | .ok n => n.toFloat
+    | .error _ => d
+  { xtol := get "xtol" 0, rtol := get "rtol" 1e-12, ftol := get "ftol" 0 }
+
+/-- The reference value of a scalar problem. -/
+def scalarReference (p : Problem) : IO Float :=
+  match p.reference.getNum? with
+  | .ok n => return n.toFloat
+  | .error e => throw (IO.userError s!"reference: {e}")
+
+/-- The closed-form function `cos x - x` and its derivative. -/
+def cosMinusX (x : Float) : Float := Float.cos x - x
+/-- `d/dx (cos x - x)`. -/
+def cosMinusXDeriv (x : Float) : Float := -Float.sin x - 1
+
+/-- Opaque to the optimizer: reads back `x` from a reference, so that a benchmarked call that takes
+it as an argument cannot be hoisted out of the timed loop. -/
+def hide {α : Type} (x : α) : IO (IO α) := do
+  let r ← IO.mkRef x
+  return r.get
+
+/-- Time a scalar root finder `solve : Float → Float → Roots.Result Float`; `a`, `b` are the two
+arguments from `args` (`a`/`b` or `x0`/`x1`; `b` is ignored by `newton`). `evals` and the error
+against the reference are those of the last call. -/
+def timeScalar (p : Problem) (a b : Float) (solve : Float → Float → Roots.Result Float) :
+    IO Measurement := do
+  let ref ← scalarReference p
+  let ga ← hide a
+  let gb ← hide b
+  let run : IO (Roots.Result Float) := do
+    let a ← ga
+    let b ← gb
+    pure (solve a b)
+  let (median, least, r) ← timeRuns p.repetitions run (·.x)
+  return { medianS := median, minS := least, evals := r.evals, error := (r.x - ref).abs }
+
+/-- The circle–line system `x² + y² = 1, x = y` with its Jacobian. -/
+def circleLine (x : Float^[2]) : Float^[2] × Float^[2, 2] :=
+  (⊞[x[0] * x[0] + x[1] * x[1] - 1, x[0] - x[1]],
+   Tensor.ofFn fun ij : Fin 2 × Fin 2 =>
+     match ij with
+     | (0, 0) => 2 * x[0] | (0, 1) => 2 * x[1]
+     | (1, 0) => 1        | (1, 1) => -1)
+
+/-- The runnable problems, by `(entry, function)`. Each entry builds the closed-form function named
+by `function`, runs the entry point at `Float` with `args` and `config`, and returns the timings,
+the evaluation count and the error against `reference` (the last call's, in the max norm for
+systems). -/
+def catalogue : List ((String × String) × (Problem → IO Measurement)) :=
+  [ (("Roots.bisection", "cos_minus_x"), fun p => do
+      let a ← getFloat p.args "a"
+      let b ← getFloat p.args "b"
+      timeScalar p a b fun a b => Roots.bisection cosMinusX a b (getConfig p))
+  , (("Roots.brent", "cos_minus_x"), fun p => do
+      let a ← getFloat p.args "a"
+      let b ← getFloat p.args "b"
+      timeScalar p a b fun a b => Roots.brent cosMinusX a b (getConfig p))
+  , (("Roots.secant", "cos_minus_x"), fun p => do
+      let a ← getFloat p.args "x0"
+      let b ← getFloat p.args "x1"
+      timeScalar p a b fun a b => Roots.secant cosMinusX a b (getConfig p))
+  , (("Roots.newton", "cos_minus_x"), fun p => do
+      let a ← getFloat p.args "x0"
+      timeScalar p a 0 fun a _ =>
+        Roots.newton (fun x => (cosMinusX x, cosMinusXDeriv x)) a (getConfig p))
+  , (("Roots.newtonSystem", "circle_line"), fun p => do
+      let x0 ← getFloats p.args "x0"
+      let ref ← match p.reference.getArr? with
+        | .ok a => a.mapM fun v => match v.getNum? with
+          | .ok n => pure n.toFloat
+          | .error e => throw (IO.userError s!"reference: {e}")
+        | .error e => throw (IO.userError s!"reference: {e}")
+      unless x0.size == 2 && ref.size == 2 do
+        throw (IO.userError "circle_line needs 2 components")
+      let g0 ← hide x0[0]!
+      let g1 ← hide x0[1]!
+      let run : IO (Roots.Result (Float^[2])) := do
+        let u ← g0
+        let v ← g1
+        pure (Roots.newtonSystem circleLine ⊞[u, v] (getConfig p))
+      let force (r : Roots.Result (Float^[2])) : Float := r.x[(0 : Fin 2)] + r.x[(1 : Fin 2)]
+      let (median, least, r) ← timeRuns p.repetitions run force
+      let err := max (r.x[(0 : Fin 2)] - ref[0]!).abs (r.x[(1 : Fin 2)] - ref[1]!).abs
+      return { medianS := median, minS := least, evals := r.evals, error := err }) ]
+
+/-- A `Float` as a JSON number with 12 significant digits (`toJson` keeps only 6 decimals, which
+would print the errors `~1e-16` as `0`). Non-finite values become `null`. -/
+def floatJson (x : Float) : Json :=
+  if x == 0 then Json.num 0
+  else if x.isNaN || x.isInf then Json.null
+  else
+    let e : Int := (Float.log10 x.abs).floor.toInt64.toInt
+    let m : Int := (x / Float.pow 10 (e - 11).toFloat).round.toInt64.toInt
+    if e ≤ 11 then Json.num ⟨m, (11 - e).toNat⟩ else Json.num ⟨m * 10 ^ (e - 11).toNat, 0⟩
 
 /-- One output line (see `bench/README.md`). `message` is added for `error` lines only. -/
 def outputLine (id : String) (status : String) (repetitions : Option Nat)
@@ -98,8 +207,8 @@ def outputLine (id : String) (status : String) (repetitions : Option Nat)
   let num (f : Measurement → Json) : Json := match m with | some m => f m | none => Json.null
   Json.mkObj <|
     [ ("id", toJson id), ("runner", "scilean"), ("status", toJson status),
-      ("median_s", num (toJson ·.medianS)), ("min_s", num (toJson ·.minS)),
-      ("evals", num (toJson ·.evals)), ("error", num (toJson ·.error)),
+      ("median_s", num (floatJson ·.medianS)), ("min_s", num (floatJson ·.minS)),
+      ("evals", num (toJson ·.evals)), ("error", num (floatJson ·.error)),
       ("repetitions", toJson repetitions) ] ++
     (match message with | some s => [("message", toJson s)] | none => [])
 

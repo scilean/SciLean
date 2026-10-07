@@ -161,7 +161,7 @@
    "id": "roots.brent",
    "area": "roots",
    "functionality": "Bracketing, Brent–Dekker",
-   "status": "api",
+   "status": "done",
    "bench": true,
    "scilean": [
     {
@@ -204,7 +204,7 @@
    "id": "roots.bisection",
    "area": "roots",
    "functionality": "Bisection",
-   "status": "api",
+   "status": "done",
    "bench": true,
    "scilean": [
     {
@@ -273,7 +273,7 @@
    "id": "roots.secant",
    "area": "roots",
    "functionality": "Secant",
-   "status": "api",
+   "status": "done",
    "bench": true,
    "scilean": [
     {
@@ -329,7 +329,7 @@
    "id": "roots.newton",
    "area": "roots",
    "functionality": "Newton, one variable",
-   "status": "api",
+   "status": "done",
    "bench": true,
    "scilean": [
     {
@@ -507,7 +507,7 @@
    "id": "roots.system",
    "area": "roots",
    "functionality": "Square systems, Newton with a dense Jacobian",
-   "status": "api",
+   "status": "done",
    "bench": true,
    "scilean": [
     {

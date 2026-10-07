@@ -4,8 +4,7 @@ One problem per `comparison.json` row with `"bench": true` (see the Benchmarks s
 `COMPARISON.md`), defined once and run by every runner on the same machine with the same
 tolerances. Accuracy is reported next to time.
 
-* `problems/<id>.json`: the problem. Empty for now (`.gitkeep`); a phase that implements a row adds
-  its file.
+* `problems/<id>.json`: the problem; a phase that implements a row adds its file.
 * `../Bench.lean`: the Lean runner, `lake exe scileanbench [DIR]`.
 * `run_scipy.py`: the SciPy runner, `python3 run_scipy.py [DIR]`.
 
@@ -49,3 +48,26 @@ in every language); a problem whose `entry`/`function` pair is not in a runner's
   are `null`.
 * `error`: the problem file is malformed or the run failed; the measurements are `null` and an
   extra `message` field says why (`repetitions` is `null` if the file could not be read).
+
+## Catalogue
+
+The functions are closed-form and the same in every runner. A problem is run by the runner whose
+catalogue has its `(entry, function)` pair.
+
+| id | entry | function | args | Lean | SciPy |
+| --- | --- | --- | --- | --- | --- |
+| `roots.bisection` | `Roots.bisection` | `cos_minus_x` | `a`, `b` | `Roots.bisection` | `optimize.bisect` |
+| `roots.brent` | `Roots.brent` | `cos_minus_x` | `a`, `b` | `Roots.brent` | `optimize.brentq` |
+| `roots.secant` | `Roots.secant` | `cos_minus_x` | `x0`, `x1` | `Roots.secant` | `optimize.newton` (no `fprime`, with `x1`) |
+| `roots.newton` | `Roots.newton` | `cos_minus_x` | `x0` | `Roots.newton` with `fdf` | `optimize.newton` with `fprime` |
+| `roots.system` | `Roots.newtonSystem` | `circle_line` | `x0` (array) | `Roots.newtonSystem` with `fjac` | `optimize.fsolve` with `fprime` |
+
+* `cos_minus_x`: `f x = cos x - x`, `f' x = -sin x - 1`, root `0.7390851332151607`.
+* `circle_line`: `F (x, y) = (x² + y² - 1, x - y)`, `DF = [[2x, 2y], [1, -1]]`, root
+  `(1/√2, 1/√2)`; the error of a system is the max-norm of `x - reference`.
+* Tolerances: `xtol`, `rtol` (and `ftol` if present) of `config` go to `Roots.Config`; SciPy gets
+  `xtol`/`rtol` (`newton`: `tol := xtol`; `fsolve` has only a relative `xtol`, taken from `rtol`).
+* `evals` is what each library counts: the Lean runner reports `Result.evals` (calls of `f`, of the
+  combined `fdf` or of `fjac`); SciPy reports `function_calls` (`newton` with `fprime` counts `f`
+  and `fprime` separately) or `nfev + njev` (`fsolve`), so the counts are not directly comparable
+  for Newton and the system.

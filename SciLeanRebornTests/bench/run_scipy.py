@@ -4,9 +4,11 @@
 Reads every `*.json` in DIR (default `SciLeanRebornTests/bench/problems`), sorted by file name, and
 prints one JSON line per problem; the schema and the output line are documented in `README.md`.
 Only the standard library is imported at top level; scipy is imported inside the catalogue
-entries. The catalogue is empty for now, so every problem is reported as `unsupported`.
+entries. The catalogue holds the five root-finding rows (`optimize.bisect`, `brentq`, `newton`
+without and with `fprime`, `fsolve`); any other problem is reported as `unsupported`.
 """
 import json
+import math
 import statistics
 import sys
 import time
@@ -35,13 +37,88 @@ def time_runs(repetitions, run, force):
     return statistics.median(times), min(times), last
 
 
+def cos_minus_x(x):
+    return math.cos(x) - x
+
+
+def cos_minus_x_deriv(x):
+    return -math.sin(x) - 1.0
+
+
+def circle_line(x):
+    return [x[0] * x[0] + x[1] * x[1] - 1.0, x[0] - x[1]]
+
+
+def circle_line_jac(x):
+    return [[2.0 * x[0], 2.0 * x[1]], [1.0, -1.0]]
+
+
+def scalar_measurement(p, solve, root_of, evals_of):
+    """Time `solve()` and report the evaluations and the error of its root against `reference`."""
+    median, least, last = time_runs(p["repetitions"], solve, root_of)
+    return {"median_s": median, "min_s": least, "evals": evals_of(last),
+            "error": abs(root_of(last) - p["reference"])}
+
+
+def roots_bisection(p):
+    from scipy.optimize import bisect
+    a, b, c = p["args"]["a"], p["args"]["b"], p["config"]
+    return scalar_measurement(
+        p, lambda: bisect(cos_minus_x, a, b, xtol=c["xtol"], rtol=c["rtol"], full_output=True),
+        lambda r: r[0], lambda r: r[1].function_calls)
+
+
+def roots_brent(p):
+    from scipy.optimize import brentq
+    a, b, c = p["args"]["a"], p["args"]["b"], p["config"]
+    return scalar_measurement(
+        p, lambda: brentq(cos_minus_x, a, b, xtol=c["xtol"], rtol=c["rtol"], full_output=True),
+        lambda r: r[0], lambda r: r[1].function_calls)
+
+
+def roots_secant(p):
+    from scipy.optimize import newton
+    x0, x1, c = p["args"]["x0"], p["args"]["x1"], p["config"]
+    return scalar_measurement(
+        p, lambda: newton(cos_minus_x, x0, x1=x1, tol=c["xtol"], rtol=c["rtol"], full_output=True),
+        lambda r: r[0], lambda r: r[1].function_calls)
+
+
+def roots_newton(p):
+    from scipy.optimize import newton
+    x0, c = p["args"]["x0"], p["config"]
+    return scalar_measurement(
+        p, lambda: newton(cos_minus_x, x0, fprime=cos_minus_x_deriv, tol=c["xtol"],
+                          rtol=c["rtol"], full_output=True),
+        lambda r: r[0], lambda r: r[1].function_calls)
+
+
+def roots_system(p):
+    """`fsolve` with the analytic Jacobian; `evals` is `nfev + njev`, the calls of `F` and of `DF`
+    (the Lean `evals` counts calls of the combined `fjac`, so this is an upper bound on it)."""
+    from scipy.optimize import fsolve
+    x0, c = p["args"]["x0"], p["config"]
+    median, least, last = time_runs(
+        p["repetitions"],
+        lambda: fsolve(circle_line, x0, fprime=circle_line_jac, xtol=c["rtol"], full_output=True),
+        lambda r: float(r[0][0]) + float(r[0][1]))
+    x, info = last[0], last[1]
+    err = max(abs(float(x[i]) - p["reference"][i]) for i in range(2))
+    return {"median_s": median, "min_s": least, "evals": info["nfev"] + info.get("njev", 0),
+            "error": err}
+
+
 # The runnable problems by (entry, function). Each entry takes the parsed problem and returns
-# {"median_s", "min_s", "evals", "error"}; it imports scipy itself, e.g.
-#   def roots_brent(p):
-#       from scipy.optimize import brentq
-#       ...
-# Empty until the entry points are implemented (plan phases 1-4).
-CATALOGUE = {}
+# {"median_s", "min_s", "evals", "error"}; it imports scipy itself. Tolerances: `bisect`, `brentq`
+# and `newton` take `xtol`/`rtol` (`newton`'s `tol` is the absolute one); `fsolve` has only a
+# relative `xtol`, which gets the problem's `rtol`.
+CATALOGUE = {
+    ("Roots.bisection", "cos_minus_x"): roots_bisection,
+    ("Roots.brent", "cos_minus_x"): roots_brent,
+    ("Roots.secant", "cos_minus_x"): roots_secant,
+    ("Roots.newton", "cos_minus_x"): roots_newton,
+    ("Roots.newtonSystem", "circle_line"): roots_system,
+}
 
 
 def output_line(pid, status, repetitions=None, measurement=None, message=None):
