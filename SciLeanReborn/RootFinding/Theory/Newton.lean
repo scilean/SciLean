@@ -23,12 +23,83 @@ namespace SciLeanReborn.Theory.Roots
 
 open SciLeanReborn.Roots
 
+/-- The first-order Taylor polynomial of a differentiable `f` at `x`, evaluated at `z`, over the
+interval between them: `f x + f' x * (z - x)`.
+Proof: routine. -/
+theorem taylorWithinEval_one_uIcc (f : ℝ → ℝ) (x z : ℝ) (hx : x ≠ z)
+    (hd : DifferentiableAt ℝ f x) :
+    taylorWithinEval f 1 (Set.uIcc x z) x z = f x + deriv f x * (z - x) := by
+  have hu : UniqueDiffWithinAt ℝ (Set.uIcc x z) x :=
+    uniqueDiffOn_uIcc hx x Set.left_mem_uIcc
+  rw [taylorWithinEval_succ, taylor_within_zero_eval, iteratedDerivWithin_one,
+    hd.derivWithin hu]
+  simp [mul_comm]
+
+/-- The Newton step is the Lagrange-remainder identity: for a `C²` function `f` with `f z = 0`
+and `f' x ≠ 0`, `newtonStep f x - z = f''(ξ) * (z - x)² / (2 * f' x)` for some `ξ` strictly between
+`x` and `z`.
+Proof: routine (Taylor with Lagrange remainder of order one around `x`, evaluated at `z`). -/
+theorem newtonStep_sub_eq (f : ℝ → ℝ) (z x : ℝ) (hf : ContDiff ℝ 2 f) (h0 : f z = 0)
+    (hx : x ≠ z) (h1 : deriv f x ≠ 0) :
+    ∃ ξ ∈ Set.uIoo x z,
+      newtonStep f x - z = iteratedDeriv 2 f ξ * (z - x) ^ 2 / (2 * deriv f x) := by
+  have hd : DifferentiableAt ℝ f x := (hf.differentiable (by norm_num)) x
+  obtain ⟨ξ, hξ, h⟩ := taylor_mean_remainder_lagrange_iteratedDeriv (n := 1) hx
+    (hf.contDiffOn.mono (Set.subset_univ _))
+  rw [taylorWithinEval_one_uIcc f x z hx hd, h0] at h
+  refine ⟨ξ, hξ, ?_⟩
+  unfold newtonStep
+  norm_num [Nat.factorial] at h
+  field_simp
+  linarith
+
 /-- Local quadratic convergence of the Newton step at a simple root of a `C²` function:
 `|newtonStep f x - x*| ≤ C * |x - x*|²` near `x*`.
-Proof: planned (Taylor with Lagrange remainder around x, evaluated at the root). -/
+Proof: routine (Taylor with Lagrange remainder around x, evaluated at the root; `f'` stays away
+from zero and `f''` is bounded near the root). -/
 theorem newtonStep_quadratic (f : ℝ → ℝ) (z : ℝ) (hf : ContDiff ℝ 2 f) (h0 : f z = 0)
     (h1 : deriv f z ≠ 0) :
     ∃ δ > 0, ∃ C, ∀ x, |x - z| < δ → |newtonStep f x - z| ≤ C * |x - z| ^ 2 := by
-  sorry
+  have hpos : 0 < |deriv f z| := abs_pos.mpr h1
+  -- `f'` stays away from zero near `z`
+  have hc1 : Continuous (deriv f) := hf.continuous_deriv (by norm_num)
+  obtain ⟨δ₁, hδ₁, hd1⟩ := Metric.continuousAt_iff.mp hc1.continuousAt (|deriv f z| / 2)
+    (by positivity)
+  -- `f''` is bounded near `z`
+  have hc2 : Continuous (iteratedDeriv 2 f) := hf.continuous_iteratedDeriv 2 le_rfl
+  obtain ⟨M, hM⟩ := (isCompact_closedBall z 1).exists_bound_of_continuousOn hc2.continuousOn
+  refine ⟨min δ₁ 1, lt_min hδ₁ one_pos, M / |deriv f z|, fun x hx => ?_⟩
+  rcases eq_or_ne x z with rfl | hxz
+  · simp [newtonStep, h0]
+  have hxδ₁ : |x - z| < δ₁ := lt_of_lt_of_le hx (min_le_left _ _)
+  have hx1 : |x - z| < 1 := lt_of_lt_of_le hx (min_le_right _ _)
+  have hfx : |deriv f z| / 2 < |deriv f x| := by
+    have := hd1 (by simpa [Real.dist_eq] using hxδ₁)
+    rw [Real.dist_eq] at this
+    have h2 := abs_sub_abs_le_abs_sub (deriv f z) (deriv f x)
+    rw [abs_sub_comm] at this
+    linarith
+  have hfx0 : deriv f x ≠ 0 := by
+    intro h
+    rw [h, abs_zero] at hfx
+    linarith
+  obtain ⟨ξ, hξ, e⟩ := newtonStep_sub_eq f z x hf h0 hxz hfx0
+  have hξz : |ξ - z| ≤ 1 := by
+    rcases lt_or_gt_of_ne hxz with h | h
+    · rw [Set.uIoo_of_lt h] at hξ
+      rw [abs_le]; constructor <;> linarith [abs_lt.mp hx1, hξ.1, hξ.2]
+    · rw [Set.uIoo_of_gt h] at hξ
+      rw [abs_le]; constructor <;> linarith [abs_lt.mp hx1, hξ.1, hξ.2]
+  have hMξ : |iteratedDeriv 2 f ξ| ≤ M := by
+    simpa using hM ξ (by simpa [Metric.mem_closedBall, Real.dist_eq] using hξz)
+  rw [e, abs_div, abs_mul, abs_pow, abs_sub_comm z x, abs_mul, abs_two]
+  have hsq : 0 ≤ |x - z| ^ 2 := by positivity
+  have hM0 : 0 ≤ M := (abs_nonneg _).trans hMξ
+  rw [div_le_iff₀ (by positivity)]
+  calc |iteratedDeriv 2 f ξ| * |x - z| ^ 2 ≤ M * |x - z| ^ 2 := by gcongr
+    _ = M / |deriv f z| * |x - z| ^ 2 * |deriv f z| := by field_simp
+    _ ≤ M / |deriv f z| * |x - z| ^ 2 * (2 * |deriv f x|) := by
+      gcongr
+      linarith
 
 end SciLeanReborn.Theory.Roots
