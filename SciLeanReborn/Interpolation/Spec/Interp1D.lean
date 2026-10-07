@@ -91,7 +91,10 @@ theorem Interp1D.linear_error_le {n : ℕ} (xs : ℝ^[n]) (hx : StrictMono (Node
   nlinarith
 
 /-- The cubic spline is `C²` on `[x₀, xₙ₋₁]` and a cubic polynomial on every piece.
-Proof: planned (by construction: the moments solve the tridiagonal continuity system). -/
+Proof: the moments solve the tridiagonal continuity system (`splineMoments_momentEq`), so `eval` is
+the moment-form spline (`eval_cubicSpline_eq_splineEval`), which is `C²` on the span
+(`Theory.Interp.splineEval_contDiffOn`) and, on `[xᵢ, xᵢ₊₁]`, the piece `i` in its monomial form
+(`splineEval_eq_piece`, `splinePiece_eq_poly`). -/
 theorem Interp1D.cubicSpline_smooth {n : ℕ} (bc : BoundaryCondition (ℝ^[J])) (xs : ℝ^[n])
     (ys : (ℝ^[J])^[n]) (hx : StrictMono (Nodes xs)) (hn : 2 ≤ n) :
     ContDiffOn ℝ 2 (Impl.Interp.Interp1D.eval (Impl.Interp.interp1D (.cubicSpline bc) xs ys))
@@ -100,7 +103,18 @@ theorem Interp1D.cubicSpline_smooth {n : ℕ} (bc : BoundaryCondition (ℝ^[J]))
       ∀ x ∈ Set.Icc xs[i] xs[j],
         Impl.Interp.Interp1D.eval (Impl.Interp.interp1D (.cubicSpline bc) xs ys) x =
           c₀ + x • c₁ + x ^ 2 • c₂ + x ^ 3 • c₃ := by
-  sorry
+  have hmom := splineMoments_momentEq bc xs ys hx hn
+  refine ⟨(Theory.Interp.splineEval_contDiffOn hx hn hmom).congr fun x _ =>
+    eval_cubicSpline_eq_splineEval bc xs ys hx hn x, ?_⟩
+  intro i j hij
+  obtain ⟨iv, hiv⟩ := i
+  obtain ⟨jv, hjv⟩ := j
+  simp only at hij
+  subst hij
+  obtain ⟨c₀, c₁, c₂, c₃, hc⟩ := Theory.Interp.exists_splineEval_poly (x := Nodes xs)
+    (y := fun i => ys[i]) (M := fun i => (Impl.Interp.Spline.splineMoments bc xs ys)[i]) hx hjv
+  exact ⟨c₀, c₁, c₂, c₃, fun x hxx => (eval_cubicSpline_eq_splineEval bc xs ys hx hn x).trans
+    (hc x hxx)⟩
 
 /-- Clamped cubic spline error with exact end slopes (one-sided end slopes within `[x₀, xₙ₋₁]`): `5/384 * h⁴ * M` for `‖f⁗‖ ≤ M`
 (Hall–Meyer 1976). Proof: planned (via the bound on the spline's second-derivative error). -/

@@ -3,6 +3,7 @@ module
 public import SciLeanReborn.Interpolation.Impl.Spline
 public import SciLeanReborn.Interpolation.Theory.Spline
 public import SciLeanReborn.Interpolation.Spec.Defs
+public import SciLeanReborn.Interpolation.Spec.Piecewise
 public import SciLeanReborn.LinearAlgebra.Spec.Tridiagonal
 
 /-!
@@ -511,5 +512,63 @@ theorem splineMoments_periodic_eq (xs : ℝ^[n]) (ys : (ℝ^[J])^[n]) (hx : Stri
   rw [e2]
   simp only [divDiff, one_div, e1] at r ⊢
   linear_combination (norm := module) r
+
+/-! ### The spline of `eval`, smoothness and the node case -/
+
+/-- The moments of every boundary condition satisfy the moment equations (for strictly increasing
+nodes and `2 ≤ n`).
+Proof: routine (`splineMoments_natural_eq`, `splineMoments_clamped_eq`,
+`splineMoments_notAKnot_eq`, `splineMoments_periodic_eq`). -/
+theorem splineMoments_momentEq (bc : BoundaryCondition (ℝ^[J])) (xs : ℝ^[n]) (ys : (ℝ^[J])^[n])
+    (hx : StrictMono (Nodes xs)) (hn : 2 ≤ n) :
+    SplineMomentEq (Nodes xs) (fun i => ys[i]) (fun i => (splineMoments bc xs ys)[i]) := by
+  cases bc with
+  | notAKnot => exact splineMoments_notAKnot_eq xs ys hx hn
+  | natural => exact splineMoments_natural_eq xs ys hx hn
+  | clamped d0 dn => exact (splineMoments_clamped_eq xs ys d0 dn hx hn).1
+  | periodic => exact splineMoments_periodic_eq xs ys hx hn
+
+/-- `eval` of the cubic spline is the moment-form spline `Theory.Interp.splineEval` of the nodes,
+the data and the computed moments: the search finds the same piece (`findInterval_eq_pieceIndex`)
+and the piece formulas agree (`h * h = h ^ 2`, `A * A * A = A ^ 3`).
+Proof: routine. -/
+theorem eval_cubicSpline_eq_splineEval (bc : BoundaryCondition (ℝ^[J])) (xs : ℝ^[n])
+    (ys : (ℝ^[J])^[n]) (hx : StrictMono (Nodes xs)) (hn : 2 ≤ n) (x : ℝ) :
+    Impl.Interp.Interp1D.eval (Impl.Interp.interp1D (.cubicSpline bc) xs ys) x =
+      Theory.Interp.splineEval (Nodes xs) (fun i => ys[i])
+        (fun i => (splineMoments bc xs ys)[i]) x := by
+  have hple := Theory.Interp.pieceIndex_le (Nodes xs) x
+  have hp := piece_eq_some xs x (i := Theory.Interp.pieceIndex (Nodes xs) x) (by omega)
+    (findInterval_eq_pieceIndex xs hx hn x)
+  unfold Impl.Interp.Interp1D.eval
+  simp only [Impl.Interp.interp1D, show ¬n < 2 by omega, ↓reduceIte]
+  unfold Impl.Interp.Interp1D.cubicSplineEval splineEvalWith
+  rw [hp]
+  unfold Theory.Interp.splineEval
+  simp only [hn, ↓reduceDIte]
+  unfold Theory.Interp.splinePiece Theory.Interp.momentCubic
+  simp only [sq, pow_three', Nodes, Tensor.getElem_eq_get]
+
+/-- The `cubicSpline` case of `eval_node`: the spline interpolates the data at the nodes, for the
+computed moments of any boundary condition (the value at a node does not depend on the moments, so
+this also covers the zero-moment fallback).
+Proof: routine (`eval_cubicSpline_eq_splineEval`, `Theory.Interp.splineEval_node`; `n ≤ 1` is `y₀`). -/
+theorem eval_node_cubicSpline (p : Interp1D ℝ (ℝ^[J]) n) (hx : StrictMono (Nodes p.nodes))
+    (bc : BoundaryCondition (ℝ^[J])) (hm : p.method = .cubicSpline bc) (i : Fin n) :
+    Impl.Interp.Interp1D.eval p p.nodes[i] = p.values[i] := by
+  obtain ⟨m, xs, ys⟩ := p
+  simp only at hm hx ⊢
+  subst hm
+  simp only [Tensor.getElem_eq_get]
+  change Impl.Interp.Interp1D.eval (Impl.Interp.interp1D _ xs ys) _ = _
+  have hn0 : 0 < n := i.pos
+  by_cases hn : n < 2
+  · rw [eval_of_lt_two _ hn]
+    have : i = ⟨0, hn0⟩ := Fin.ext (by have := i.2; omega)
+    subst this
+    simp [Impl.Interp.firstValue, Impl.Interp.interp1D, hn0]
+  · have hn2 : 2 ≤ n := by omega
+    rw [eval_cubicSpline_eq_splineEval bc xs ys hx hn2]
+    exact Theory.Interp.splineEval_node hx hn2 i
 
 end SciLeanReborn.Spec.Interp

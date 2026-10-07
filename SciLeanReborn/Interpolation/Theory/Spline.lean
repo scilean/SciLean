@@ -349,6 +349,15 @@ theorem splineEval_eq_piece (hx : StrictMono x) {i : ℕ} (hi : i + 1 < n) {t : 
     rw [splineEval_of_pieceIndex_eq hn hi2 hp, hte, splinePiece_left hx hi2,
       splinePiece_right hx hi]
 
+/-- On `[x i, x (i + 1)]` the spline is a cubic polynomial in `t`: there are `c₀ … c₃` with
+`splineEval x y M t = c₀ + t • c₁ + t² • c₂ + t³ • c₃` (the coefficients of `splinePiece_eq_poly`).
+Proof: routine (`splineEval_eq_piece`, `splinePiece_eq_poly`). -/
+theorem exists_splineEval_poly (hx : StrictMono x) {i : ℕ} (hi : i + 1 < n) :
+    ∃ c₀ c₁ c₂ c₃ : E, ∀ t ∈ Set.Icc (x ⟨i, by omega⟩) (x ⟨i + 1, hi⟩),
+      splineEval x y M t = c₀ + t • c₁ + t ^ 2 • c₂ + t ^ 3 • c₃ :=
+  ⟨_, _, _, _, fun t ht =>
+    (splineEval_eq_piece hx hi ht).trans (splinePiece_eq_poly hx hi t)⟩
+
 end Pieces
 
 /-! ### `C²` on the span, through truncated cubes -/
