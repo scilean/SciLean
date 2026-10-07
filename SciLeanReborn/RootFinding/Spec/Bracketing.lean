@@ -3,6 +3,7 @@ module
 public import SciLeanReborn.RootFinding.Basic
 public import SciLeanReborn.RootFinding.Impl.Bracketing
 public import SciLeanReborn.RootFinding.Theory.Newton
+public import SciLeanReborn.RootFinding.Theory.Bracketing
 
 /-!
 # Spec: bracketing root finders
