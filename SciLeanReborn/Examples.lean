@@ -23,7 +23,7 @@ open NumLean SciLeanReborn
 /-! ## Root finding -/
 
 /-- `√2` by Brent in `[1, 2]`, default tolerances. -/
-noncomputable def sqrt2 : Roots.Result Float :=
+def sqrt2 : Roots.Result Float :=
   Roots.findZero (fun x => x * x - 2) 1 2
 
 /-- The same by Newton, value and derivative together. -/

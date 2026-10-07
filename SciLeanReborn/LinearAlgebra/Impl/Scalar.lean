@@ -31,6 +31,9 @@ variable {R : Type} {Rs : ℕ → Type} [RealModelOps R Rs]
 @[inline] def rlt (a b : R) : Bool :=
   @decide (RCOps.lt (R := R) (K := R) a b) (RCOps.decLt (R := R) (K := R) a b)
 
+/-- Exact equality `a = b` as a `Bool`, from two strict comparisons (`BEq` has no law at `ℝ`). -/
+@[inline] def req (a b : R) : Bool := !(rlt a b || rlt b a)
+
 /-- The absolute value `|a|`: `-a` if `a < 0`, else `a`. -/
 @[inline] def rabs (a : R) : R := if rlt a 0 then -a else a
 

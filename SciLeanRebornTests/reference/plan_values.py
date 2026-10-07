@@ -65,3 +65,13 @@ for name, f, a, b in [("x^2-2", lambda t: t*t - 2, 1, 2),
                       ("x-1", lambda t: t - 1, 1, 2)]:
     r = optimize.bisect(f, a, b, xtol=1e-15, rtol=1e-12, maxiter=100, full_output=True)
     print(f"bisect {name} on [{a}, {b}]:", repr(r[0]), "iterations:", r[1].iterations)
+
+# Root finding, brentq (xtol = 1e-15, rtol = 1e-12): root, iterations, function calls
+for name, f, a, b in [("x^2-2", lambda t: t*t - 2, 1, 2),
+                      ("x^3-2x-5", lambda t: t**3 - 2*t - 5, 2, 3),
+                      ("cos x - x", lambda t: np.cos(t) - t, 0, 1),
+                      ("Kepler e=0.5, M=1", lambda E: E - 0.5*np.sin(E) - 1, 0, 2),
+                      ("x-1", lambda t: t - 1, 1, 2)]:
+    r = optimize.brentq(f, a, b, xtol=1e-15, rtol=1e-12, full_output=True)
+    print(f"brentq {name} on [{a}, {b}]:", repr(r[0]), "iterations:", r[1].iterations,
+          "function_calls:", r[1].function_calls)

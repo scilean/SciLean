@@ -24,6 +24,15 @@ Proof: routine. -/
 Proof: routine. -/
 @[simp] theorem rlt_real (a b : ℝ) : rlt a b = decide (a < b) := rfl
 
+/-- At `ℝ`, `req` is `decide (a = b)`.
+Proof: routine. -/
+@[simp] theorem req_real (a b : ℝ) : req a b = decide (a = b) := by
+  unfold req
+  rcases lt_trichotomy a b with h | h | h
+  · simp [h, h.ne, not_lt.mpr h.le]
+  · simp [h]
+  · simp [h, h.ne', not_lt.mpr h.le]
+
 /-- At `ℝ`, `rabs` is the absolute value.
 Proof: routine. -/
 @[simp] theorem rabs_real (a : ℝ) : rabs a = |a| := by
