@@ -136,6 +136,30 @@ A = np.array([[0, 2, 1], [1, 1, 1], [2, 1, 3]], float)
 print("solve [[0,2,1],[1,1,1],[2,1,3]] x = [1,2,3]:", repr(np.linalg.solve(A, np.array([1.0, 2.0, 3.0])).tolist()))
 print("solve [[0,1],[1,0]] x = [3,5]:", repr(np.linalg.solve(np.array([[0.0, 1.0], [1.0, 0.0]]), np.array([3.0, 5.0])).tolist()))
 
+# Linear algebra: tridiagonal and cyclic tridiagonal solves (numpy.linalg.solve on the dense matrix),
+# the systems of `SciLeanRebornTests/LinearAlgebra.lean`: d_i = 4 + i%3, l_i = -1 + 0.1 (i%4),
+# u_i = -1.5 + 0.2 (i%3), b_i = i + 1
+def tri_system(n, cyclic):
+    d = np.array([4.0 + i % 3 for i in range(n)])
+    l = np.array([-1.0 + 0.1 * (i % 4) for i in range(n)])
+    u = np.array([-1.5 + 0.2 * (i % 3) for i in range(n)])
+    A = np.diag(d)
+    for i in range(n):
+        if cyclic:
+            A[i, (i - 1) % n] += l[i]
+            A[i, (i + 1) % n] += u[i]
+        else:
+            if i > 0:
+                A[i, i - 1] += l[i]
+            if i < n - 1:
+                A[i, i + 1] += u[i]
+    return A, np.array([i + 1.0 for i in range(n)])
+
+
+for n, cyc in [(5, False), (2, False), (3, True), (2, True), (10, True)]:
+    A, b = tri_system(n, cyc)
+    print(f"tridiagonal{' cyclic' if cyc else ''} n={n}:", repr(np.linalg.solve(A, b).tolist()))
+
 # Root finding, systems (fsolve with fprime, xtol = 1e-14)
 cl = optimize.fsolve(lambda v: [v[0]**2 + v[1]**2 - 1, v[0] - v[1]], [1.0, 0.0],
                      fprime=lambda v: [[2*v[0], 2*v[1]], [1.0, -1.0]], xtol=1e-14)

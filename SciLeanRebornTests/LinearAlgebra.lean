@@ -4,14 +4,19 @@ import SciLeanRebornTests.Check
 /-!
 # LinearAlgebra tests
 
-`LU.factor`, `LU.solve` (and `solveLower`, `solveUpper` through it) of
-`SciLeanReborn.Impl.LinearAlgebra` at `Float`.
+`LU.factor`, `LU.solve` (and `solveLower`, `solveUpper` through it), `Tridiagonal.solve` and
+`Tridiagonal.solveCyclic` of `SciLeanReborn.Impl.LinearAlgebra` at `Float`.
 
 Reference: `numpy.linalg.solve` (NumPy 2.3.3, `reference/plan_values.py`).
 
 * `[[0,2,1],[1,1,1],[2,1,3]] x = [1,2,3]` needs pivoting (zero leading entry); NumPy gives
   `[1.6666666666666667, 0.6666666666666666, -0.3333333333333333]`.
 * `[[0,1],[1,0]] x = [3,5]` gives `[5, 3]`.
+
+Tridiagonal systems: `d_i = 4 + i % 3`, `l_i = -1 + 0.1 (i % 4)`, `u_i = -1.5 + 0.2 (i % 3)`,
+`b_i = i + 1` (diagonally dominant). They are checked against `numpy.linalg.solve` of the dense
+matrix (`reference/plan_values.py`) and by residuals `‖A x - b‖∞ ≤ 1e-13` (sizes 1, 2, 5, 50 with
+scalar and `Float^[3]` values; cyclic sizes 1, 2, 3, 10, 50). A zero pivot gives `none`.
 
 Every residual is the maximum absolute entry of `A x - b`; the tolerance of each test is stated
 at the test. Conventions checked: `(P A)[i, j] = A[perm[i], j]` and `P A = L U` with `L` unit lower
@@ -38,6 +43,121 @@ def SciLeanRebornTests.LinearAlgebra.reconstructionError {n : ℕ} (A : Float^[n
         let u : Float := if k ≤ j then f.lu[(k, j)] else 0
         s + l * u) 0
       max m (s - A[(f.perm[i], j)]).abs) m) 0
+
+namespace SciLeanRebornTests.LinearAlgebra
+
+/-- The bands `l`, `d`, `u` and right-hand side `b` of the test systems. -/
+def triBands (n : ℕ) : Float^[n] × Float^[n] × Float^[n] × Float^[n] :=
+  (Tensor.ofFn fun i : Fin n => -1.0 + 0.1 * (i.val % 4 : ℕ).toFloat,
+   Tensor.ofFn fun i : Fin n => 4.0 + (i.val % 3 : ℕ).toFloat,
+   Tensor.ofFn fun i : Fin n => -1.5 + 0.2 * (i.val % 3 : ℕ).toFloat,
+   Tensor.ofFn fun i : Fin n => i.val.toFloat + 1.0)
+
+/-- Row `i` of `A x`, for the (cyclic if `cyclic`) tridiagonal matrix with bands `l`, `d`, `u`,
+for values in a type with `+` and scalar multiplication by `Float`. -/
+def triRow {n : ℕ} {Y : Type} {Rs : ℕ → Type} {nY : ℕ} [RealModelOps Float Rs]
+    [HasDefaultFlatRepr Y Rs] [HasFlatRepr Y Rs nY] [ValueSpace Y Float] (cyclic : Bool) (l d u : Float^[n]) (x : Y^[n]) (i : Fin n) : Y :=
+  letI : Inhabited Y := ⟨0⟩
+  let prev : Y :=
+    if h : 0 < i.val then x[(⟨i.val - 1, by omega⟩ : Fin n)]
+    else if cyclic then x[(⟨n - 1, by omega⟩ : Fin n)] else 0
+  let next : Y :=
+    if h : i.val + 1 < n then x[(⟨i.val + 1, h⟩ : Fin n)]
+    else if cyclic then x[(⟨0, by omega⟩ : Fin n)] else 0
+  d[i] • x[i] + l[i] • prev + u[i] • next
+
+/-- The maximum absolute entry of `A x - b` (scalar values). -/
+def triResidual {n : ℕ} (cyclic : Bool) (l d u : Float^[n]) (x b : Float^[n]) : Float :=
+  (List.finRange n).foldl (fun m i => max m (triRow cyclic l d u x i - b[i]).abs) 0
+
+/-- The maximum absolute entry of `A x - b` (values in `Float^[3]`). -/
+def triResidual3 {n : ℕ} (cyclic : Bool) (l d u : Float^[n]) (x b : (Float^[3])^[n]) : Float :=
+  (List.finRange n).foldl (fun m i =>
+    (List.finRange 3).foldl (fun m j =>
+      max m ((triRow cyclic l d u x i)[j] - (b[i])[j]).abs) m) 0
+
+/-- Right-hand sides with values in `Float^[3]`. -/
+def triVec (n : ℕ) : (Float^[3])^[n] :=
+  Tensor.ofFn fun i : Fin n => Tensor.ofFn fun j : Fin 3 =>
+    (i.val.toFloat + 1.0) * (j.val.toFloat + 1.0) - 0.5 * j.val.toFloat
+
+/-- Residual checks of the (cyclic) tridiagonal solve of size `n`, scalar and `Float^[3]` values. -/
+def checkTri (cyclic : Bool) (n : ℕ) : IO Unit := do
+  let name := s!"{if cyclic then "cyclic" else "tridiagonal"} n={n}"
+  let (l, d, u, b) := triBands n
+  match (if cyclic then Tridiagonal.solveCyclic l d u b else Tridiagonal.solve l d u b) with
+  | none => throw <| IO.userError s!"test failed: {name} reported failure"
+  | some x =>
+    let r := triResidual cyclic l d u x b
+    expect s!"{name} residual" (r ≤ 1e-13) s!"{r}"
+  let bv := triVec n
+  match (if cyclic then Tridiagonal.solveCyclic l d u bv else Tridiagonal.solve l d u bv) with
+  | none => throw <| IO.userError s!"test failed: {name} (Float^[3]) reported failure"
+  | some x =>
+    let r := triResidual3 cyclic l d u x bv
+    expect s!"{name} Float^[3] residual" (r ≤ 1e-13) s!"{r}"
+
+/-- Compares the solution `x` with the `numpy.linalg.solve` reference `ref`. -/
+def checkRef {n : ℕ} (name : String) (x : Float^[n]) (ref : List Float) : IO Unit :=
+  for h : i in 0...n do
+    expectNear s!"{name} x[{i}] (numpy)" x[(⟨i, (Std.Rco.mem_iff.mp h).2⟩ : Fin n)] ref[i]! 1e-14
+
+/-- Tridiagonal and cyclic tridiagonal tests; throws on failure. -/
+def runTridiagonal : IO Unit := do
+  -- references from `numpy.linalg.solve`
+  let (l, d, u, b) := triBands 5
+  match Tridiagonal.solve l d u b with
+  | none => throw <| IO.userError "test failed: tridiagonal n=5 reported a zero pivot"
+  | some x => checkRef "tridiagonal n=5" x [0.5231492866483206, 0.7283980977288549,
+      0.9008893312775273, 1.6569250086200726, 1.3313850017240143]
+  let (l, d, u, b) := triBands 2
+  match Tridiagonal.solve l d u b with
+  | none => throw <| IO.userError "test failed: tridiagonal n=2 reported a zero pivot"
+  | some x => checkRef "tridiagonal n=2" x [0.4289544235924933, 0.47721179624664883]
+  let (l, d, u, b) := triBands 3
+  match Tridiagonal.solveCyclic l d u b with
+  | none => throw <| IO.userError "test failed: cyclic m=3 failed"
+  | some x => checkRef "cyclic m=3" x [0.6984654088050315, 0.7137610062893083, 0.7232201257861635]
+  let (l, d, u, b) := triBands 2
+  match Tridiagonal.solveCyclic l d u b with
+  | none => throw <| IO.userError "test failed: cyclic m=2 failed"
+  | some x => checkRef "cyclic m=2" x [0.6896551724137931, 0.7034482758620689]
+  let (l, d, u, b) := triBands 10
+  match Tridiagonal.solveCyclic l d u b with
+  | none => throw <| IO.userError "test failed: cyclic m=10 failed"
+  | some x => checkRef "cyclic m=10" x [1.510196323389203, 0.9226951190385896,
+      0.9648453108789732, 1.864468881857243, 1.8549892065424605, 1.854213192965432,
+      3.141626247185797, 2.722089622913896, 2.624084416568786, 3.6567426149989277]
+  -- n = 1 is one division (`b_0 / d_0 = 1/4`); the cyclic m = 1 matrix is `d + l + u = 1.5`
+  let (l, d, u, b) := triBands 1
+  match Tridiagonal.solve l d u b with
+  | none => throw <| IO.userError "test failed: tridiagonal n=1 reported a zero pivot"
+  | some x => expectNear "tridiagonal n=1" x[(0 : Fin 1)] 0.25 1e-15
+  match Tridiagonal.solveCyclic l d u b with
+  | none => throw <| IO.userError "test failed: cyclic m=1 failed"
+  | some x => expectNear "cyclic m=1" x[(0 : Fin 1)] (2.0 / 3.0) 1e-15
+  -- n = 0
+  let e : Float^[0] := Tensor.ofFn fun i : Fin 0 => i.elim0
+  expect "tridiagonal n=0" (Tridiagonal.solve e e e e).isSome
+  expect "cyclic m=0" (Tridiagonal.solveCyclic e e e e).isSome
+  -- residuals, scalar and `Float^[3]` values
+  for n in [1, 2, 5, 50] do checkTri false n
+  for n in [1, 2, 3, 10, 50] do checkTri true n
+  -- a zero pivot gives `none`: `d = [1, 1, 1]`, `l = [0, 1, 1]`, `u = [1, 1, 0]` has `β₁ = 1 - 1 = 0`
+  let ones : Float^[3] := ⊞[1.0, 1.0, 1.0]
+  let l0 : Float^[3] := ⊞[0.0, 1.0, 1.0]
+  let u0 : Float^[3] := ⊞[1.0, 1.0, 0.0]
+  let b3 : Float^[3] := ⊞[1.0, 2.0, 3.0]
+  expect "tridiagonal zero pivot" (Tridiagonal.solve l0 ones u0 b3).isNone
+  expect "tridiagonal zero pivot (Float^[3] values)" (Tridiagonal.solve l0 ones u0 (triVec 3)).isNone
+  expect "tridiagonal zero first pivot" (Tridiagonal.solve l0 (0 : Float^[3]) u0 b3).isNone
+  -- cyclic: the singular matrix `[[1, 1], [1, 1]]` (`m = 2`, `d = 0`, `l = u = 1/2`), `m = 1` with `d + l + u = 0`
+  let half : Float^[2] := ⊞[0.5, 0.5]
+  expect "cyclic singular m=2" (Tridiagonal.solveCyclic half (0 : Float^[2]) half ⊞[1.0, 2.0]).isNone
+  expect "cyclic singular m=1"
+    (Tridiagonal.solveCyclic (⊞[-1.0] : Float^[1]) ⊞[3.0] ⊞[-2.0] ⊞[1.0]).isNone
+
+end SciLeanRebornTests.LinearAlgebra
 
 /-- LU tests at `Float`; throws on failure. -/
 def SciLeanRebornTests.LinearAlgebra.run : IO Unit := do
@@ -91,3 +211,4 @@ def SciLeanRebornTests.LinearAlgebra.run : IO Unit := do
     expect "LU 50×50 residual" (residual D w d ≤ 1e-12) s!"{residual D w d}"
     expect "LU 50×50 P A = L U" (reconstructionError D f ≤ 1e-12) s!"{reconstructionError D f}"
   let _ := n
+  runTridiagonal
