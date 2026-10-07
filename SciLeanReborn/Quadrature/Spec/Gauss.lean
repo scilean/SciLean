@@ -3,6 +3,7 @@ module
 public import SciLeanReborn.Quadrature.Basic
 public import SciLeanReborn.Quadrature.Impl.Rule
 public import SciLeanReborn.Quadrature.Impl.Gauss
+public import SciLeanReborn.Quadrature.Spec.Rule
 public import SciLeanReborn.Quadrature.Theory.Rule
 public import SciLeanReborn.Quadrature.Theory.Gauss
 public import SciLeanReborn.LinearAlgebra.Spec.Scalar
@@ -224,8 +225,19 @@ theorem Rule.gaussLegendre_weights_pos (n : ℕ) (δ : ℝ)
   rw [Rule.gaussLegendre_weights_eq]
   exact div_pos two_pos (hi i).2.2.2
 
+/-- The weights of a `.success` rule, as a function, are the weight formula at the computed nodes.
+Proof: routine (`Rule.gaussLegendre_certified`). -/
+theorem Rule.gaussLegendre_weights_fun (n : ℕ) (δ : ℝ)
+    (h : (Impl.Quad.Rule.gaussLegendre (R := ℝ) n δ).status = .success) :
+    (fun i : Fin n => (Impl.Quad.Rule.gaussLegendre (R := ℝ) n δ).rule.weights[i]) =
+      fun i => Theory.Quad.gaussLegendreWeightFormula n
+        ((Impl.Quad.Rule.gaussLegendre (R := ℝ) n δ).rule.nodes[i]) :=
+  funext (Rule.gaussLegendre_certified n δ h).2
+
 /-- A checked Gauss–Legendre rule has interior nodes and positive weights, and its weights sum to
-`2` up to `C δ`. Proof: planned (check + perturbation theorem). -/
+`2` up to `C δ`. Proof: routine (`Rule.gaussLegendre_nodes_mem_Ioo`,
+`Rule.gaussLegendre_weights_pos`; `Rule.gaussLegendre_certified` with
+`Theory.Quad.gaussLegendre_perturb_sum`). -/
 theorem Rule.gaussLegendre_nodes_weights (n : ℕ) (hn : 0 < n) :
     (∀ δ : ℝ, (Impl.Quad.Rule.gaussLegendre (R := ℝ) n δ).status = .success →
       (∀ i : Fin n, (Impl.Quad.Rule.gaussLegendre (R := ℝ) n δ).rule.nodes[i] ∈
@@ -234,21 +246,36 @@ theorem Rule.gaussLegendre_nodes_weights (n : ℕ) (hn : 0 < n) :
     ∃ C δ₀ : ℝ, 0 < δ₀ ∧ ∀ δ : ℝ, δ < δ₀ →
       (Impl.Quad.Rule.gaussLegendre (R := ℝ) n δ).status = .success →
       |∑ i : Fin n, (Impl.Quad.Rule.gaussLegendre (R := ℝ) n δ).rule.weights[i] - 2| ≤ C * δ := by
-  sorry
+  refine ⟨fun δ h => ⟨Rule.gaussLegendre_nodes_mem_Ioo n δ h, Rule.gaussLegendre_weights_pos n δ h⟩,
+    ?_⟩
+  obtain ⟨C, δ₀, hδ₀, hC⟩ := Theory.Quad.gaussLegendre_perturb_sum n hn
+  refine ⟨C, δ₀, hδ₀, fun δ hδ h => ?_⟩
+  obtain ⟨hnear, hw⟩ := Rule.gaussLegendre_certified n δ h
+  have := hC δ hδ (fun i => (Impl.Quad.Rule.gaussLegendre (R := ℝ) n δ).rule.nodes[i])
+    fun i => (hnear i).le
+  simpa only [← hw] using this
 
 /-- A checked `n`-point Gauss–Legendre rule integrates polynomials of degree `< 2n` up to `C δ`.
-Proof: planned (check + perturbation theorem). -/
+Proof: routine (`Rule.apply_eq_real`, `Rule.gaussLegendre_certified` with
+`Theory.Quad.gaussLegendre_perturb_exact`). -/
 theorem Rule.gaussLegendre_exact (n : ℕ) (hn : 0 < n) (p : Polynomial ℝ)
     (hp : p.natDegree < 2 * n) (a b : ℝ) :
     ∃ C δ₀ : ℝ, 0 < δ₀ ∧ ∀ δ : ℝ, δ < δ₀ →
       (Impl.Quad.Rule.gaussLegendre (R := ℝ) n δ).status = .success →
       |Impl.Quad.Rule.apply (Impl.Quad.Rule.gaussLegendre (R := ℝ) n δ).rule p.eval a b -
         ∫ x in a..b, p.eval x| ≤ C * δ := by
-  sorry
+  obtain ⟨C, δ₀, hδ₀, hC⟩ := Theory.Quad.gaussLegendre_perturb_exact n hn p hp a b
+  refine ⟨C, δ₀, hδ₀, fun δ hδ h => ?_⟩
+  obtain ⟨hnear, -⟩ := Rule.gaussLegendre_certified n δ h
+  have := hC δ hδ (fun i => (Impl.Quad.Rule.gaussLegendre (R := ℝ) n δ).rule.nodes[i])
+    fun i => (hnear i).le
+  rw [Spec.Quad.Rule.apply_eq_real, Rule.gaussLegendre_weights_fun n δ h]
+  exact this
 
 /-- Error of the composite `n`-point Gauss–Legendre rule with `m` subintervals, plus `C δ`.
-Proof: planned (Peano kernel / Hermite interpolation error on each subinterval, summed, for the
-exact rule; plus the perturbation theorem); uses the `Proof: hard` exact-rule bound. -/
+Proof: routine (`Rule.composite_eq_ruleComposite`, `Rule.gaussLegendre_certified`,
+`Theory.Quad.gaussLegendre_perturb_composite`, triangle inequality); depends on the
+`Proof: hard` exact-rule bound `Theory.Quad.gaussLegendre_composite_error_le`. -/
 theorem Rule.gaussLegendre_composite_error_le (n m : ℕ) (hn : 0 < n) (hm : 0 < m)
     (f : ℝ → ℝ^[J]) (a b : ℝ) (hab : a ≤ b) (hf : ContDiffOn ℝ (2 * n) f (Set.Icc a b)) (M : ℝ)
     (hM : ∀ x ∈ Set.Icc a b, ‖iteratedDeriv (2 * n) f x‖ ≤ M) :
@@ -258,6 +285,25 @@ theorem Rule.gaussLegendre_composite_error_le (n m : ℕ) (hn : 0 < n) (hm : 0 <
           ∫ x in a..b, f x‖ ≤
         (b - a) * ((b - a) / m) ^ (2 * n) *
           ((n.factorial : ℝ) ^ 4 / ((2 * n + 1) * ((2 * n).factorial : ℝ) ^ 3)) * M + C * δ := by
-  sorry
+  have hf1 : ContDiffOn ℝ 1 f (Set.Icc a b) := by
+    refine hf.of_le ?_
+    exact_mod_cast (by omega : 1 ≤ 2 * n)
+  obtain ⟨C, δ₀, hδ₀, hC⟩ := Theory.Quad.gaussLegendre_perturb_composite n m hn f a b hab hf1
+  refine ⟨C, δ₀, hδ₀, fun δ hδ h => ?_⟩
+  obtain ⟨hnear, -⟩ := Rule.gaussLegendre_certified n δ h
+  have hpert := hC δ hδ (fun i => (Impl.Quad.Rule.gaussLegendre (R := ℝ) n δ).rule.nodes[i])
+    fun i => (hnear i).le
+  have hexact := Theory.Quad.gaussLegendre_composite_error_le n m hn hm f a b hab hf M hM
+  rw [Spec.Quad.Rule.composite_eq_ruleComposite, Rule.gaussLegendre_weights_fun n δ h]
+  calc _ ≤ ‖Theory.Quad.ruleComposite
+          (fun i : Fin n => (Impl.Quad.Rule.gaussLegendre (R := ℝ) n δ).rule.nodes[i])
+          (fun i => Theory.Quad.gaussLegendreWeightFormula n
+            ((Impl.Quad.Rule.gaussLegendre (R := ℝ) n δ).rule.nodes[i])) m f a b -
+        Theory.Quad.ruleComposite (Theory.Quad.gaussLegendreNodes n)
+          (Theory.Quad.gaussLegendreWeights n) m f a b‖ +
+      ‖Theory.Quad.ruleComposite (Theory.Quad.gaussLegendreNodes n)
+          (Theory.Quad.gaussLegendreWeights n) m f a b - ∫ x in a..b, f x‖ :=
+        norm_sub_le_norm_sub_add_norm_sub _ _ _
+    _ ≤ _ := by linarith
 
 end SciLeanReborn.Spec.Quad

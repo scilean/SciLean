@@ -5,6 +5,7 @@ public import SciLeanReborn.Quadrature.Theory.Rule
 public import Mathlib.Analysis.Calculus.ContDiff.Operations
 public import Mathlib.Analysis.Calculus.ContDiff.Polynomial
 public import Mathlib.Analysis.Calculus.ContDiff.RCLike
+public import Mathlib.Analysis.Calculus.IteratedDeriv.Defs
 public import Mathlib.LinearAlgebra.Lagrange
 public import Mathlib.MeasureTheory.Integral.IntervalIntegral.Basic
 public import Mathlib.Order.Interval.Finset.Fin
@@ -564,6 +565,20 @@ theorem gaussLegendre_perturb_composite {E : Type*} [NormedAddCommGroup E] [Norm
           rwa [hk, abs_of_nonneg hh0] at this
     _ = _ := by
       rw [Finset.sum_const, Finset.card_univ, Fintype.card_fin, nsmul_eq_mul]; ring
+
+/-- Error of the composite exact `n`-point Gauss–Legendre rule with `m` subintervals, for an
+integrand in `C^{2n}[a, b]` with `‖f^{(2n)}‖ ≤ M`: `(b - a) h^{2n} (n!)⁴ / ((2n + 1) ((2n)!)³) M`,
+`h = (b - a)/m`. Proof: hard (Peano kernel of the Gauss rule, which does not change sign, with the
+explicit constant; worth stating as the classical bound the computed rule inherits). -/
+theorem gaussLegendre_composite_error_le {E : Type*} [NormedAddCommGroup E] [NormedSpace ℝ E]
+    [CompleteSpace E] (n m : ℕ) (hn : 0 < n) (hm : 0 < m) (f : ℝ → E) (a b : ℝ) (hab : a ≤ b)
+    (hf : ContDiffOn ℝ (2 * n) f (Set.Icc a b)) (M : ℝ)
+    (hM : ∀ x ∈ Set.Icc a b, ‖iteratedDeriv (2 * n) f x‖ ≤ M) :
+    ‖ruleComposite (gaussLegendreNodes n) (gaussLegendreWeights n) m f a b -
+        ∫ x in a..b, f x‖ ≤
+      (b - a) * ((b - a) / m) ^ (2 * n) *
+        ((n.factorial : ℝ) ^ 4 / ((2 * n + 1) * ((2 * n).factorial : ℝ) ^ 3)) * M := by
+  sorry
 
 /-! ### Sign-changing brackets capture the roots -/
 

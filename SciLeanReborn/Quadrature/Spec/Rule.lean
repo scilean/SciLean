@@ -113,6 +113,23 @@ theorem Rule.composite_eq_ruleComposite {n : ℕ} (r : Rule ℝ n) (m : ℕ) (f 
   rw [Rule.composite_eq]
   exact Finset.sum_congr rfl fun k _ => Rule.apply_eq_ruleApply r f _ _
 
+/-- What `Rule.apply` computes on a scalar integrand. Proof: routine (as `Rule.apply_eq`). -/
+theorem Rule.apply_eq_real {n : ℕ} (r : Rule ℝ n) (f : ℝ → ℝ) (a b : ℝ) :
+    Impl.Quad.Rule.apply r f a b =
+      Theory.Quad.ruleApply (fun i : Fin n => r.nodes[i]) (fun i : Fin n => r.weights[i]) f a
+        b := by
+  unfold Impl.Quad.Rule.apply Theory.Quad.ruleApply
+  simp only [Id.run, pure, bind]
+  congr 1
+  refine (forAllIn'_add_sum n _ (fun j => if h : j < n then
+      r.weights.get ⟨j, h⟩ • f ((a + b) / 2 + (b - a) / 2 * r.nodes.get ⟨j, h⟩) else 0) _ ?_).trans
+    ?_
+  · intro j hj acc
+    have hj' : j < n := (Std.Rco.mem_iff.mp hj).2
+    simp only [hj', dite_true]
+  · rw [Finset.sum_range]
+    simp only [Fin.is_lt, dite_true, zero_add, Tensor.getElem_eq_get]
+
 /-- The nodes of `Rule.trapezoid` at `ℝ` are `-1, 1`. Proof: by computation. -/
 theorem Rule.trapezoid_nodes :
     (fun i : Fin 2 => (Impl.Quad.Rule.trapezoid : Rule ℝ 2).nodes[i]) = ![-1, 1] := by

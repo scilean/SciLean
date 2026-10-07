@@ -135,7 +135,7 @@ theorem Rule.gaussLegendre_certified (n : ℕ) (δ : ℝ)
 
 /-- A checked Gauss–Legendre rule has interior nodes and positive weights, and its weights sum to
 `2` up to `C δ`, for small `δ`.
-Proof: planned (check + perturbation theorem). -/
+Proof: routine (`Rule.gaussLegendre_certified` with `Theory.Quad.gaussLegendre_perturb_sum`). -/
 theorem Rule.gaussLegendre_nodes_weights (n : ℕ) (hn : 0 < n) :
     (∀ δ : ℝ, (Rule.gaussLegendre (R := ℝ) n δ).status = .success →
       (∀ i : Fin n, (Rule.gaussLegendre (R := ℝ) n δ).rule.nodes[i] ∈ Set.Ioo (-1 : ℝ) 1) ∧
@@ -147,8 +147,9 @@ theorem Rule.gaussLegendre_nodes_weights (n : ℕ) (hn : 0 < n) :
 /-- A checked `n`-point Gauss–Legendre rule integrates polynomials of degree `< 2n` up to `C δ`
 (scalar integrands; the vector-valued case follows from `Rule.apply_eq` componentwise), where
 `C` and `δ₀` depend on `n`, `p`, `a`, `b`.
-Proof: planned (check + perturbation theorem: the exact rule is exact on degree `≤ 2n - 1`
-by `Theory.Quad.gaussLegendre_exact`, and the computed nodes and weights are within `δ` of it). -/
+Proof: routine (`Rule.gaussLegendre_certified` with `Theory.Quad.gaussLegendre_perturb_exact`:
+the exact rule is exact on degree `≤ 2n - 1` by `Theory.Quad.gaussLegendre_exact`, and the
+computed nodes and weights are within `δ` of it). -/
 theorem Rule.gaussLegendre_exact (n : ℕ) (hn : 0 < n) (p : Polynomial ℝ)
     (hp : p.natDegree < 2 * n) (a b : ℝ) :
     ∃ C δ₀ : ℝ, 0 < δ₀ ∧ ∀ δ : ℝ, δ < δ₀ → (Rule.gaussLegendre (R := ℝ) n δ).status = .success →
@@ -159,8 +160,10 @@ theorem Rule.gaussLegendre_exact (n : ℕ) (hn : 0 < n) (p : Polynomial ℝ)
 `f ∈ C^{2n}[a, b]` with `‖f^{(2n)}‖ ≤ M` there:
 `(b - a) * h^{2n} * (n!)⁴ / ((2n + 1) ((2n)!)³) * M`, `h = (b - a)/m`, plus `C δ` for the
 tolerance `δ` of the check (small `δ`, checked rule).
-Proof: planned (Peano kernel / Hermite interpolation error on each subinterval, summed, for the
-exact rule; uses the `Proof: hard` exact-rule bound; plus the perturbation theorem). -/
+Proof: routine given the `Proof: hard` exact-rule bound
+`Theory.Quad.gaussLegendre_composite_error_le` (Peano kernel of the Gauss rule with the explicit
+constant); the rest is `Theory.Quad.gaussLegendre_perturb_composite` and the triangle inequality.
+Depends on that unproved Theory theorem. -/
 theorem Rule.gaussLegendre_composite_error_le (n m : ℕ) (hn : 0 < n) (hm : 0 < m)
     (f : ℝ → ℝ^[J]) (a b : ℝ) (hab : a ≤ b) (hf : ContDiffOn ℝ (2 * n) f (Set.Icc a b)) (M : ℝ)
     (hM : ∀ x ∈ Set.Icc a b, ‖iteratedDeriv (2 * n) f x‖ ≤ M) :
