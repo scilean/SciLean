@@ -9,6 +9,7 @@ public import SciLeanReborn.Interpolation.Theory.Linear
 public import SciLeanReborn.Interpolation.Theory.Spline
 public import SciLeanReborn.Interpolation.Theory.SplineError
 public import SciLeanReborn.Interpolation.Spec.Spline
+public import SciLeanReborn.Interpolation.Spec.Lagrange
 public import SciLeanReborn.Interpolation.Theory.Lagrange
 public import Mathlib.LinearAlgebra.Lagrange
 public import Mathlib.Analysis.Calculus.IteratedDeriv.Defs
@@ -29,10 +30,15 @@ open NumLean SciLeanReborn.Interp
 variable {J : Type} {nJ : ℕ} [IndexType J nJ]
 
 /-- Every method interpolates the data.
-Proof: planned (case on the method; `lagrange` is `Lagrange.eval_interpolate_at_node`). -/
+Proof: routine (case on the method: `eval_node_nearest`, `eval_node_linear`, `eval_node_cubicSpline`
+and `eval_node_lagrange`, each including `n ≤ 1`). -/
 theorem Interp1D.eval_node {n : ℕ} (p : Interp1D ℝ (ℝ^[J]) n) (hx : StrictMono (Nodes p.nodes))
     (i : Fin n) : Impl.Interp.Interp1D.eval p p.nodes[i] = p.values[i] := by
-  sorry
+  cases hm : p.method with
+  | nearest => exact eval_node_nearest p hx hm i
+  | linear => exact eval_node_linear p hx hm i
+  | cubicSpline bc => exact eval_node_cubicSpline p hx bc hm i
+  | lagrange => exact eval_node_lagrange p hx hm i
 
 /-- What `linear` computes between two consecutive nodes, componentwise.
 Proof: routine (`eval_linear_vec`, then the components of `+`, `-` and `•`). -/
@@ -132,15 +138,6 @@ theorem Interp1D.cubicSpline_clamped_error_le {n : ℕ} (xs : ℝ^[n]) (hx : Str
           (derivWithin f (span xs (by omega)) xs[(⟨n - 1, by omega⟩ : Fin n)]))) xs (sample f xs)) x‖ ≤
       5 / 384 * meshSize xs ^ 4 * M := by
   exact clamped_error_of_slopes xs hx hn f _ _ hf M hM rfl rfl x hxx
-
-/-- `lagrange` evaluates Mathlib's Lagrange interpolation polynomial, componentwise.
-Proof: planned (the barycentric formula is an algebraic rewriting of `Lagrange.interpolate` away
-from the nodes (`Lagrange.eval_interpolate_not_at_node'`); at the nodes both give the data). -/
-theorem Interp1D.eval_lagrange {n : ℕ} (xs : ℝ^[n]) (ys : (ℝ^[J])^[n])
-    (hx : StrictMono (Nodes xs)) (x : ℝ) (j : J) :
-    (Impl.Interp.Interp1D.eval (Impl.Interp.interp1D .lagrange xs ys) x)[j] =
-      (Lagrange.interpolate Finset.univ (Nodes xs) (fun i => ys[i][j])).eval x := by
-  sorry
 
 /-- Polynomial interpolation error at Chebyshev nodes:
 `(b - a)ⁿ / (2^(2n - 1) * n!) * M` for `‖f⁽ⁿ⁾‖ ≤ M` on `[a, b]`.
