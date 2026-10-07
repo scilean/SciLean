@@ -23,7 +23,7 @@ namespace SciLeanReborn.Theory.Quad
 open Polynomial
 
 /-- The exact Gauss–Legendre nodes: the roots of `Pₙ` in increasing order. The `else` branch
-never happens: a later theorem proves that `Pₙ` has `n` distinct real roots. -/
+never happens: `card_roots_toFinset_legendre` proves that `Pₙ` has `n` distinct real roots. -/
 noncomputable def gaussLegendreNodes (n : ℕ) (i : Fin n) : ℝ :=
   if h : (legendre n).roots.toFinset.card = n then
     (legendre n).roots.toFinset.orderEmbOfFin h i
@@ -38,6 +38,57 @@ noncomputable def gaussLegendreWeights (n : ℕ) (i : Fin n) : ℝ :=
 nodes it equals `gaussLegendreWeights`. -/
 noncomputable def gaussLegendreWeightFormula (n : ℕ) (x : ℝ) : ℝ :=
   2 / ((1 - x ^ 2) * ((Polynomial.derivative (legendre n)).eval x) ^ 2)
+
+/-! ### The exact nodes -/
+
+/-- The nodes are the increasing enumeration of the `n` distinct roots of `Pₙ`.
+Proof: routine (`card_roots_toFinset_legendre`). -/
+theorem gaussLegendreNodes_eq (n : ℕ) :
+    gaussLegendreNodes n =
+      (legendre n).roots.toFinset.orderEmbOfFin (card_roots_toFinset_legendre n) := by
+  funext i
+  unfold gaussLegendreNodes
+  simp only [card_roots_toFinset_legendre, ↓reduceDIte]
+
+/-- The nodes are strictly increasing. Proof: routine (`gaussLegendreNodes_eq`). -/
+theorem gaussLegendreNodes_strictMono (n : ℕ) : StrictMono (gaussLegendreNodes n) := by
+  rw [gaussLegendreNodes_eq]
+  exact (Finset.orderEmbOfFin _ _).strictMono
+
+/-- The nodes are roots of `Pₙ`. Proof: routine (`gaussLegendreNodes_eq`). -/
+theorem eval_legendre_gaussLegendreNodes (n : ℕ) (i : Fin n) :
+    (legendre n).eval (gaussLegendreNodes n i) = 0 := by
+  rw [gaussLegendreNodes_eq]
+  have h := Finset.orderEmbOfFin_mem _ (card_roots_toFinset_legendre n) i
+  exact (Polynomial.mem_roots (legendre_ne_zero n)).mp (Multiset.mem_toFinset.mp h)
+
+/-- The nodes lie in `(-1, 1)`. Proof: routine (`mem_Ioo_of_isRoot_legendre`). -/
+theorem gaussLegendreNodes_mem_Ioo (n : ℕ) (i : Fin n) :
+    gaussLegendreNodes n i ∈ Set.Ioo (-1 : ℝ) 1 :=
+  mem_Ioo_of_isRoot_legendre (eval_legendre_gaussLegendreNodes n i)
+
+/-- The nodes are simple roots: `Pₙ'` does not vanish there.
+Proof: routine (`nodup_roots_legendre`: root multiplicity `1`). -/
+theorem eval_derivative_legendre_gaussLegendreNodes_ne_zero (n : ℕ) (i : Fin n) :
+    (Polynomial.derivative (legendre n)).eval (gaussLegendreNodes n i) ≠ 0 := by
+  classical
+  intro hd
+  have hlt : 1 < (legendre n).rootMultiplicity (gaussLegendreNodes n i) :=
+    (one_lt_rootMultiplicity_iff_isRoot (legendre_ne_zero n)).mpr
+      ⟨eval_legendre_gaussLegendreNodes n i, hd⟩
+  have hle := Multiset.nodup_iff_count_le_one.mp (nodup_roots_legendre n)
+    (gaussLegendreNodes n i)
+  rw [count_roots] at hle
+  omega
+
+/-- A strictly increasing enumeration of roots of `Pₙ` is the node sequence.
+Proof: routine (the increasing enumeration of a finset is unique). -/
+theorem eq_gaussLegendreNodes_of_strictMono {n : ℕ} (x : Fin n → ℝ) (hx : StrictMono x)
+    (hr : ∀ i, (legendre n).eval (x i) = 0) : x = gaussLegendreNodes n := by
+  rw [gaussLegendreNodes_eq]
+  exact Finset.orderEmbOfFin_unique (card_roots_toFinset_legendre n)
+    (fun i => Multiset.mem_toFinset.mpr ((Polynomial.mem_roots (legendre_ne_zero n)).mpr (hr i)))
+    hx
 
 /-! ### Sign-changing brackets capture the roots -/
 

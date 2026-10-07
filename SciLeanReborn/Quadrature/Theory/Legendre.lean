@@ -13,6 +13,8 @@ public import Mathlib.Algebra.Polynomial.FieldDivision
 public import Mathlib.Analysis.Calculus.Deriv.Polynomial
 public import Mathlib.Topology.Algebra.Polynomial
 public import Mathlib.MeasureTheory.Integral.IntervalIntegral.IntegrationByParts
+public import Mathlib.Analysis.Calculus.LocalExtr.Rolle
+public import Mathlib.Data.Finset.Sort
 
 /-!
 # Legendre polynomials
@@ -21,7 +23,9 @@ The Legendre polynomial `Pₙ` over `ℝ` in the standard normalization `Pₙ(1)
 Mathlib's shifted Legendre polynomial by `Pₙ(x) = P̃ₙ((1 - x)/2)`, with Bonnet's three-term
 recurrence (`legendre_succ_succ`, proved coefficient by coefficient for `P̃ₙ`), its derivative form,
 the leading coefficient, and orthogonality to lower degrees (`integral_legendre_mul_eq_zero`, from
-Rodrigues' formula and iterated integration by parts). Mathlib only: no NumLean, no `Impl`.
+Rodrigues' formula and iterated integration by parts), and its `n` simple roots in `(-1, 1)`
+(`card_roots_toFinset_legendre`, by Rolle on Rodrigues' formula). Mathlib only: no NumLean, no
+`Impl`.
 -/
 
 @[expose] public section
@@ -345,5 +349,135 @@ theorem integral_legendre_mul_eq_zero (n : ℕ) (q : Polynomial ℝ) (hq : q.nat
   rw [hcv, intervalIntegral.integral_const_mul, integral_iterate_derivative_mul le_rfl q',
     iterate_derivative_eq_zero hdeg]
   simp
+
+/-! ### The roots of `Pₙ` (Rolle on Rodrigues' formula) -/
+
+/-- `wₙ⁽ᵏ⁾` has at least `k` distinct roots in `(0, 1)` for `k ≤ n`.
+Proof: routine (induction on `k`; Rolle between consecutive points of `{0} ∪ roots ∪ {1}`, all
+roots of `wₙ⁽ᵏ⁾` when `k < n`). -/
+theorem exists_roots_iterate_derivative_rodriguesPoly (n : ℕ) :
+    ∀ k, k ≤ n → ∃ r : Fin k → ℝ, StrictMono r ∧ (∀ i, r i ∈ Set.Ioo (0 : ℝ) 1) ∧
+      ∀ i, (derivative^[k] (rodriguesPoly n)).eval (r i) = 0 := by
+  intro k
+  induction k with
+  | zero =>
+    intro _
+    exact ⟨Fin.elim0, fun i => i.elim0, fun i => i.elim0, fun i => i.elim0⟩
+  | succ k ih =>
+    intro hk
+    obtain ⟨r, hr, hrI, hr0⟩ := ih (by omega)
+    set p := derivative^[k] (rodriguesPoly n) with hp
+    set T : Finset ℝ := insert 0 (insert 1 (Finset.univ.image r)) with hT
+    have h1T : (1 : ℝ) ∉ Finset.univ.image r := by
+      simp only [Finset.mem_image, Finset.mem_univ, true_and, not_exists]
+      exact fun i h => (hrI i).2.ne h
+    have h0T : (0 : ℝ) ∉ insert 1 (Finset.univ.image r) := by
+      simp only [Finset.mem_insert, Finset.mem_image, Finset.mem_univ, true_and, not_or,
+        not_exists]
+      exact ⟨by norm_num, fun i h => (hrI i).1.ne' h⟩
+    have hcard : T.card = k + 2 := by
+      rw [hT, Finset.card_insert_of_notMem h0T, Finset.card_insert_of_notMem h1T,
+        Finset.card_image_of_injective _ hr.injective, Finset.card_univ, Fintype.card_fin]
+    set t := T.orderEmbOfFin hcard
+    have htT : ∀ i, t i ∈ T := Finset.orderEmbOfFin_mem T hcard
+    have htI : ∀ i, t i ∈ Set.Icc (0 : ℝ) 1 := by
+      intro i
+      rcases Finset.mem_insert.mp (htT i) with h | h
+      · rw [h]; norm_num
+      rcases Finset.mem_insert.mp h with h | h
+      · rw [h]; norm_num
+      obtain ⟨j, -, hj⟩ := Finset.mem_image.mp h
+      rw [← hj]
+      exact Set.Ioo_subset_Icc_self (hrI j)
+    have htroot : ∀ i, p.eval (t i) = 0 := by
+      intro i
+      rcases Finset.mem_insert.mp (htT i) with h | h
+      · rw [h]; exact eval_zero_iterate_derivative_rodriguesPoly (by omega)
+      rcases Finset.mem_insert.mp h with h | h
+      · rw [h]; exact eval_one_iterate_derivative_rodriguesPoly (by omega)
+      obtain ⟨j, -, hj⟩ := Finset.mem_image.mp h
+      rw [← hj]
+      exact hr0 j
+    have hrolle : ∀ i : Fin (k + 1), ∃ c ∈ Set.Ioo (t i.castSucc) (t i.succ),
+        deriv (fun x => p.eval x) c = 0 := fun i =>
+      exists_deriv_eq_zero (t.strictMono Fin.castSucc_lt_succ) p.continuous.continuousOn
+        (by rw [htroot, htroot])
+    choose c hc hc0 using hrolle
+    refine ⟨c, ?_, fun i => ?_, fun i => ?_⟩
+    · rw [Fin.strictMono_iff_lt_succ]
+      intro i
+      calc c i.castSucc < t i.castSucc.succ := (hc _).2
+        _ = t i.succ.castSucc := by rw [Fin.succ_castSucc]
+        _ < c i.succ := (hc _).1
+    · exact ⟨lt_of_le_of_lt (htI _).1 (hc i).1, lt_of_lt_of_le (hc i).2 (htI _).2⟩
+    · rw [Function.iterate_succ_apply', ← Polynomial.deriv]
+      exact hc0 i
+
+/-- `Pₙ(1 - 2y) = P̃ₙ(y)`. Proof: routine. -/
+theorem eval_legendre_one_sub_two_mul (n : ℕ) (y : ℝ) :
+    (legendre n).eval (1 - 2 * y) = ((shiftedLegendre n).map (Int.castRingHom ℝ)).eval y := by
+  simp only [legendre, eval_comp, eval_mul, eval_C, eval_sub, eval_one, eval_X]
+  congr 1
+  ring
+
+/-- `Pₙ` has `n` distinct roots in `(-1, 1)`, increasing, and they are all its roots.
+Proof: routine (`exists_roots_iterate_derivative_rodriguesPoly` at `k = n`, Rodrigues' formula,
+`x = 1 - 2y`; `Pₙ` has at most `n` roots). -/
+theorem exists_roots_legendre (n : ℕ) :
+    ∃ x : Fin n → ℝ, StrictMono x ∧ (∀ i, x i ∈ Set.Ioo (-1 : ℝ) 1) ∧
+      (legendre n).roots.toFinset = Finset.univ.image x := by
+  obtain ⟨r, hr, hrI, hr0⟩ := exists_roots_iterate_derivative_rodriguesPoly n n le_rfl
+  refine ⟨fun i => 1 - 2 * r (Fin.rev i), fun i j hij => ?_, fun i => ?_, ?_⟩
+  · have := hr (Fin.rev_lt_rev.mpr hij)
+    dsimp only
+    linarith
+  · have := hrI (Fin.rev i)
+    exact ⟨by linarith [this.2], by linarith [this.1]⟩
+  have hroot : ∀ i, (legendre n).eval (1 - 2 * r (Fin.rev i)) = 0 := by
+    intro i
+    rw [eval_legendre_one_sub_two_mul]
+    have h := hr0 (Fin.rev i)
+    rw [← factorial_mul_shiftedLegendre_real, eval_mul, eval_natCast] at h
+    exact (mul_eq_zero.mp h).resolve_left (by positivity)
+  have hinj : Function.Injective fun i => 1 - 2 * r (Fin.rev i) := by
+    intro i j hij
+    have : r (Fin.rev i) = r (Fin.rev j) := by dsimp only at hij; linarith
+    exact Fin.rev_injective (hr.injective this)
+  have hsub : Finset.univ.image (fun i => 1 - 2 * r (Fin.rev i)) ⊆
+      (legendre n).roots.toFinset := by
+    intro y hy
+    obtain ⟨i, -, rfl⟩ := Finset.mem_image.mp hy
+    exact Multiset.mem_toFinset.mpr ((Polynomial.mem_roots (legendre_ne_zero n)).mpr (hroot i))
+  have hcard : (legendre n).roots.toFinset.card ≤
+      (Finset.univ.image fun i => 1 - 2 * r (Fin.rev i)).card := by
+    rw [Finset.card_image_of_injective _ hinj, Finset.card_univ, Fintype.card_fin]
+    calc (legendre n).roots.toFinset.card ≤ (legendre n).roots.card :=
+          Multiset.toFinset_card_le _
+      _ ≤ (legendre n).natDegree := Polynomial.card_roots' _
+      _ = n := natDegree_legendre n
+  exact (Finset.eq_of_subset_of_card_le hsub hcard).symm
+
+/-- `Pₙ` has exactly `n` distinct roots. Proof: routine (`exists_roots_legendre`). -/
+theorem card_roots_toFinset_legendre (n : ℕ) : (legendre n).roots.toFinset.card = n := by
+  obtain ⟨x, hx, -, h⟩ := exists_roots_legendre n
+  rw [h, Finset.card_image_of_injective _ hx.injective, Finset.card_univ, Fintype.card_fin]
+
+/-- The roots of `Pₙ` are simple. Proof: routine (`n` distinct roots, at most `n` roots). -/
+theorem nodup_roots_legendre (n : ℕ) : (legendre n).roots.Nodup := by
+  rw [← Multiset.toFinset_card_eq_card_iff_nodup]
+  refine le_antisymm (Multiset.toFinset_card_le _) ?_
+  rw [card_roots_toFinset_legendre]
+  calc (legendre n).roots.card ≤ (legendre n).natDegree := Polynomial.card_roots' _
+    _ = n := natDegree_legendre n
+
+/-- Every root of `Pₙ` lies in `(-1, 1)`. Proof: routine (`exists_roots_legendre`). -/
+theorem mem_Ioo_of_isRoot_legendre {n : ℕ} {x : ℝ} (h : (legendre n).IsRoot x) :
+    x ∈ Set.Ioo (-1 : ℝ) 1 := by
+  obtain ⟨y, -, hI, hroots⟩ := exists_roots_legendre n
+  have hx : x ∈ (legendre n).roots.toFinset :=
+    Multiset.mem_toFinset.mpr ((Polynomial.mem_roots (legendre_ne_zero n)).mpr h)
+  rw [hroots] at hx
+  obtain ⟨i, -, rfl⟩ := Finset.mem_image.mp hx
+  exact hI i
 
 end SciLeanReborn.Theory.Quad
