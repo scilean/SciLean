@@ -11,6 +11,7 @@ def main : IO UInt32 := do
   unless s == 14.0 do
     IO.eprintln s!"smoke: expected 14, got {s}"
     return 1
+  SciLeanRebornTests.LinearAlgebra.run
   SciLeanRebornTests.Roots.run
   SciLeanRebornTests.Quad.run
   SciLeanRebornTests.Interp.run
