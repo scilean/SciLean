@@ -41,12 +41,9 @@ abstractions are superseded).
 
 ## Status
 
-The thin public API is in place (PR #2: root finding, quadrature, interpolation, optimization).
-The fill plan completes it: Phase 0 the Theory/Impl/Spec layout, Phases 1–4 the four areas,
-Phase 5 the ODE public API skeleton. Phase 1 (root finding, with dense LU) is implemented and
-proved: bisection, Brent, secant, Newton and damped Newton for systems have implementations,
-tests and benchmarks, and their Spec theorems are proved. The other areas still have `sorry`
-bodies and proofs.
+The thin public API is in place (PR #2: root finding, quadrature, interpolation, optimization),
+with `sorry` bodies and proofs. The fill plan completes it: Phase 0 the Theory/Impl/Spec layout,
+Phases 1–4 the four areas, Phase 5 the ODE public API skeleton.
 
 ## Build
 
