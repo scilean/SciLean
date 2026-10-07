@@ -22,6 +22,15 @@ dominance no pivot is zero: `|c'ᵢ| ≤ 1` and `|βᵢ| > |uᵢ|`) and `bwd_inv
 `xᵢ = g'ᵢ − c'ᵢ • xᵢ₊₁`, `xₙ₋₁ = g'ₙ₋₁`). These are stated for any `ValueSpace`; the final
 algebra (`triApply_eq_of_thomas`) is done in a Mathlib module, and the `ValueSpace` operations of
 `ℝ^[J]` and `ℝ` are those of the module by definition.
+
+The cyclic variant: `cycApply l d u x i` is row `i` of the cyclic matrix (`lᵢ` at column
+`(i - 1) mod m`, `uᵢ` at column `(i + 1) mod m`, the couplings adding when they meet).
+`solveCyclic_spec` and `solveCyclic_spec_real` say that a result `some x` of
+`Tridiagonal.solveCyclic` solves it, and `solveCyclic_isSome_of_dominant` that it succeeds when
+`|lᵢ| + |uᵢ| < |dᵢ|` in every row. The proof is the bordering identity `cyc_of_bordered` (with the
+solution `borderSol` and the coupling column `borderCol`) applied to the two block solves, plus the
+max-norm bound `abs_le_of_triApply_eq`, which gives `|wⱼ| < 1` (`border_abs_lt_one`) and so a
+nonzero bordering pivot (`alpha_ne_zero`).
 -/
 
 @[expose] public section
@@ -405,5 +414,360 @@ theorem solve_isSome_of_dominant {Y : Type} {nY : ℕ} [HasDefaultFlatRepr Y (Ve
   rw [ite_eq_left_of_eq_true _ _ (eq_true (fwd_ok lower diag upper b hdom _ ?_))]
   · rfl
   · exact fwd_body lower diag upper b
+
+/-! ### The cyclic variant -/
+
+/-- Max-norm bound for a tridiagonal system: if `triApply l d u w = r` and `|wₖ|` is maximal, then
+`|wₖ| (|dₖ| − |lₖ| − |uₖ|) ≤ |rₖ|`, where `lₖ` counts for `0 < k` and `uₖ` for `k + 1 < n`.
+Proof: routine (`|dₖ wₖ| ≤ |rₖ| + |lₖ wₖ₋₁| + |uₖ wₖ₊₁|`, and the neighbours are at most `|wₖ|`). -/
+theorem abs_le_of_triApply_eq (l d u : Fin n → ℝ) (w r : Fin n → ℝ)
+    (h : ∀ i, triApply l d u w i = r i) (k : Fin n) (hk : ∀ j, |w j| ≤ |w k|) :
+    |w k| * (|d k| - (if 0 < (k : ℕ) then |l k| else 0) -
+      (if (k : ℕ) + 1 < n then |u k| else 0)) ≤ |r k| := by
+  have hk' := h k
+  unfold triApply at hk'
+  simp only [smul_eq_mul] at hk'
+  set A : ℝ := (if h : 0 < (k : ℕ) then l k * w ⟨k - 1, by omega⟩ else 0) with hAdef
+  set B : ℝ := (if h : (k : ℕ) + 1 < n then u k * w ⟨k + 1, h⟩ else 0) with hBdef
+  have hA : |A| ≤ |w k| * (if 0 < (k : ℕ) then |l k| else 0) := by
+    by_cases h : 0 < (k : ℕ)
+    · simp only [hAdef, h, ↓reduceDIte, ↓reduceIte, abs_mul]
+      rw [mul_comm (|w k|)]
+      exact mul_le_mul_of_nonneg_left (hk _) (abs_nonneg _)
+    · simp [hAdef, h]
+  have hB : |B| ≤ |w k| * (if (k : ℕ) + 1 < n then |u k| else 0) := by
+    by_cases h : (k : ℕ) + 1 < n
+    · simp only [hBdef, h, ↓reduceDIte, ↓reduceIte, abs_mul]
+      rw [mul_comm (|w k|)]
+      exact mul_le_mul_of_nonneg_left (hk _) (abs_nonneg _)
+    · simp [hBdef, h]
+  have e : d k * w k = r k - A - B := by linarith
+  have e1 : |d k * w k| ≤ |r k| + |A| + |B| := by
+    rw [e]
+    calc |r k - A - B| ≤ |r k - A| + |B| := abs_sub _ _
+      _ ≤ |r k| + |A| + |B| := by linarith [abs_sub (r k) A]
+  rw [abs_mul, mul_comm] at e1
+  nlinarith
+
+
+/-- Row `i` of the cyclic tridiagonal matrix applied to `x`: `dᵢ • xᵢ` plus `lᵢ • x` at column
+`(i - 1) mod m` plus `uᵢ • x` at column `(i + 1) mod m` (the couplings add when they meet). -/
+def cycApply {m : ℕ} {Y : Type} [AddCommGroup Y] [Module ℝ Y] (l d u : Fin m → ℝ) (x : Fin m → Y)
+    (i : Fin m) : Y :=
+  l i • x ⟨((i : ℕ) + m - 1) % m, Nat.mod_lt _ i.pos⟩ + d i • x i +
+    u i • x ⟨((i : ℕ) + 1) % m, Nat.mod_lt _ i.pos⟩
+
+/-- The column `(i - 1) mod m`, as a natural number: `i - 1` for `0 < i` and `m - 1` for `i = 0`.
+Proof: routine. -/
+theorem prev_mod {m i : ℕ} (hi : i < m) :
+    (i + m - 1) % m = if 0 < i then i - 1 else m - 1 := by
+  split_ifs with h
+  · have : i + m - 1 = (i - 1) + m := by omega
+    rw [this, Nat.add_mod_right, Nat.mod_eq_of_lt (by omega)]
+  · have : i = 0 := by omega
+    subst this
+    rw [Nat.mod_eq_of_lt (by omega)]
+    omega
+
+/-- The column `(i + 1) mod m`, as a natural number: `i + 1` below `m` and `0` for `i = m - 1`.
+Proof: routine. -/
+theorem next_mod {m i : ℕ} (hi : i < m) :
+    (i + 1) % m = if i + 1 < m then i + 1 else 0 := by
+  split_ifs with h
+  · exact Nat.mod_eq_of_lt h
+  · have : i + 1 = m := by omega
+    rw [this, Nat.mod_self]
+
+/-- The solution of the bordered system: `x₀` at index `0` and `zⱼ − wⱼ • x₀` at index `j + 1`. -/
+def borderSol {k : ℕ} {Y : Type} [AddCommGroup Y] [Module ℝ Y] (z : Fin (k + 1) → Y)
+    (w : Fin (k + 1) → ℝ) (x0 : Y) (i : Fin (k + 2)) : Y :=
+  if h : (i : ℕ) = 0 then x0 else z ⟨i - 1, by omega⟩ - w ⟨i - 1, by omega⟩ • x0
+
+/-- The coupling column of the bordered system: `r = A[1…, 0]`. -/
+def borderCol {k : ℕ} (l u : Fin (k + 2) → ℝ) (j : Fin (k + 1)) : ℝ :=
+  (if (j : ℕ) = 0 then l j.succ else 0) + (if (j : ℕ) = k then u j.succ else 0)
+
+
+/-- The bordering identity: if `z` solves the block system `T z = b[1…]`, `w` solves `T w = r` for
+the coupling column `r` (`borderCol`), and `α • x₀ = b₀ − u₀ • z₁ − l₀ • z_{m-1}` with
+`α = d₀ − u₀ w₁ − l₀ w_{m-1}`, then `borderSol z w x₀` solves the cyclic system, every row.
+Proof: routine (rows `0`, and `j + 1` for the four cases `j = 0`, `j = k`, both, neither; each is
+`hz j − (hw j) • x₀` by `module`). -/
+theorem cyc_of_bordered {k : ℕ} {Y : Type} [AddCommGroup Y] [Module ℝ Y]
+    (l d u : Fin (k + 2) → ℝ) (b : Fin (k + 2) → Y) (z : Fin (k + 1) → Y) (w : Fin (k + 1) → ℝ)
+    (x0 : Y)
+    (hz : ∀ j, triApply (fun j => l j.succ) (fun j => d j.succ) (fun j => u j.succ) z j =
+      b j.succ)
+    (hw : ∀ j, triApply (fun j => l j.succ) (fun j => d j.succ) (fun j => u j.succ) w j =
+      borderCol l u j)
+    (hx0 : (d 0 - u 0 * w 0 - l 0 * w (Fin.last k)) • x0 =
+      b 0 - u 0 • z 0 - l 0 • z (Fin.last k)) (i : Fin (k + 2)) :
+    cycApply l d u (borderSol z w x0) i = b i := by
+  unfold cycApply borderSol
+  have hlast : ∀ h, (⟨k, h⟩ : Fin (k + 1)) = Fin.last k := fun _ => rfl
+  have hp := prev_mod i.2
+  have hn := next_mod i.2
+  simp only [hp, hn]
+  rcases Fin.eq_zero_or_eq_succ i with rfl | ⟨j, rfl⟩
+  · simp at hp hn ⊢
+    simp only [hlast]
+    linear_combination (norm := module) hx0
+  · have hzj := hz j
+    have hwj := hw j
+    unfold triApply at hzj hwj
+    unfold borderCol at hwj
+    simp only [Fin.val_succ]
+    by_cases hj0 : (j : ℕ) = 0
+    · obtain rfl : j = 0 := Fin.ext hj0
+      by_cases hk : k = 0
+      · subst hk
+        simp at hzj hwj ⊢
+        linear_combination (norm := module) hzj - hwj • x0
+      · have hk : 0 < k := Nat.pos_of_ne_zero hk
+        simp [hk, hk.ne] at hzj hwj ⊢
+        linear_combination (norm := module) hzj - hwj • x0
+    · by_cases hjk : (j : ℕ) = k
+      · obtain rfl : j = Fin.last k := Fin.ext hjk
+        have hk : 0 < k := by
+          rcases Nat.eq_zero_or_pos k with h | h
+          · subst h; simp at hj0
+          · exact h
+        simp [hk, hk.ne'] at hzj hwj ⊢
+        simp only [hlast] at hzj hwj ⊢
+        linear_combination (norm := module) hzj - hwj • x0
+      · have hj0' : 0 < (j : ℕ) := Nat.pos_of_ne_zero hj0
+        have hjk' : (j : ℕ) + 1 < k + 1 := by have := j.2; omega
+        simp [hj0, hjk, hj0', hjk'] at hzj hwj ⊢
+        linear_combination (norm := module) hzj - hwj • x0
+
+
+/-- Under strict dominance the block solution `w` of `T w = r` has `|wⱼ| < 1`: at a maximizing
+index, `abs_le_of_triApply_eq` gives `|wⱼ| (D + R) ≤ R` with `D = |dᵢ| − |lᵢ| − |uᵢ| > 0` and
+`R ≥ 0` the size of the coupling entry.
+Proof: routine (`abs_le_of_triApply_eq`, four cases by the position of the maximizing index). -/
+theorem border_abs_lt_one {k : ℕ} (l d u : Fin (k + 2) → ℝ) (hdom : ∀ i, |l i| + |u i| < |d i|)
+    (w : Fin (k + 1) → ℝ)
+    (hw : ∀ j, triApply (fun j => l j.succ) (fun j => d j.succ) (fun j => u j.succ) w j =
+      borderCol l u j) (j : Fin (k + 1)) : |w j| < 1 := by
+  obtain ⟨j0, hj0⟩ := Finite.exists_max (fun j => |w j|)
+  have h := abs_le_of_triApply_eq _ _ _ w _ hw j0 hj0
+  have hd := hdom j0.succ
+  have hr : |borderCol l u j0| ≤ (if (j0 : ℕ) = 0 then |l j0.succ| else 0) +
+      (if (j0 : ℕ) = k then |u j0.succ| else 0) := by
+    unfold borderCol
+    refine (abs_add_le _ _).trans (add_le_add ?_ ?_) <;> split_ifs <;> simp
+  refine lt_of_le_of_lt (hj0 j) ?_
+  by_contra hcon
+  rw [not_lt] at hcon
+  have w1 : 1 ≤ |w j0| := by linarith [hj0 j]
+  have ha := abs_nonneg (l j0.succ)
+  have hc := abs_nonneg (u j0.succ)
+  have hj := j0.2
+  by_cases h0 : (j0 : ℕ) = 0 <;> by_cases hk : (j0 : ℕ) = k
+  · have c1 : ¬0 < (j0 : ℕ) := by omega
+    have c2 : ¬(j0 : ℕ) + 1 < k + 1 := by omega
+    simp only [c1, c2, ↓reduceIte] at h
+    simp only [eq_true h0, eq_true hk, ↓reduceIte] at hr
+    nlinarith
+  · have c1 : ¬0 < (j0 : ℕ) := by omega
+    have c2 : (j0 : ℕ) + 1 < k + 1 := by omega
+    simp only [c1, c2, ↓reduceIte] at h
+    simp only [eq_true h0, eq_false hk, ↓reduceIte] at hr
+    nlinarith
+  · have c1 : 0 < (j0 : ℕ) := by omega
+    have c2 : ¬(j0 : ℕ) + 1 < k + 1 := by omega
+    simp only [c1, c2, ↓reduceIte] at h
+    simp only [eq_false h0, eq_true hk, ↓reduceIte] at hr
+    nlinarith
+  · have c1 : 0 < (j0 : ℕ) := by omega
+    have c2 : (j0 : ℕ) + 1 < k + 1 := by omega
+    simp only [c1, c2, ↓reduceIte] at h
+    simp only [eq_false h0, eq_false hk, ↓reduceIte] at hr
+    nlinarith
+
+
+/-- The bordering pivot is nonzero: `d − u a − l c ≠ 0` if `|l| + |u| < |d|` and `|a|, |c| ≤ 1`.
+Proof: routine (triangle inequality). -/
+theorem alpha_ne_zero (d u l a c : ℝ) (h : |l| + |u| < |d|) (ha : |a| ≤ 1) (hc : |c| ≤ 1) :
+    d - u * a - l * c ≠ 0 := by
+  intro e
+  have e1 : d = u * a + l * c := by linarith
+  have e2 : |u * a + l * c| ≤ |u| + |l| := by
+    refine (abs_add_le _ _).trans (add_le_add ?_ ?_)
+    · rw [abs_mul]; exact mul_le_of_le_one_right (abs_nonneg _) ha
+    · rw [abs_mul]; exact mul_le_of_le_one_right (abs_nonneg _) hc
+  rw [e1] at h
+  linarith
+
+/-- The `w`-block solve of `solveCyclic` (the tridiagonal block of rows and columns `1…m-1` with
+right-hand side the coupling column) is the system `T w = borderCol`, read through `Tensor.get`.
+Proof: routine (`solve_spec_real` and the entries of `Tensor.ofFn`). -/
+theorem border_eq {k : ℕ} (lower diag upper : ℝ^[k + 2]) (w : ℝ^[k + 1])
+    (h : Tridiagonal.solve (Tensor.ofFn fun i : Fin (k + 1) => lower.get ⟨i.1 + 1, by omega⟩)
+      (Tensor.ofFn fun i : Fin (k + 1) => diag.get ⟨i.1 + 1, by omega⟩)
+      (Tensor.ofFn fun i : Fin (k + 1) => upper.get ⟨i.1 + 1, by omega⟩)
+      (Tensor.ofFn fun i : Fin (k + 1) => (if i.1 = 0 then lower.get ⟨1, by omega⟩ else 0) +
+        (if i.1 = k then upper.get ⟨k + 1, by omega⟩ else 0)) = some w) (j : Fin (k + 1)) :
+    triApply (fun j => lower.get j.succ) (fun j => diag.get j.succ) (fun j => upper.get j.succ)
+      w.get j = borderCol lower.get upper.get j := by
+  have h1 := solve_spec_real _ _ _ _ w h j
+  simp only [Tensor.getElem_ofFn] at h1
+  unfold borderCol
+  refine h1.trans ?_
+  have hl : (j : ℕ) = 0 → lower.get ⟨1, by omega⟩ = lower.get j.succ := fun h0 =>
+    congrArg lower.get (Fin.ext (by simp only [Fin.val_succ]; omega))
+  have hu : (j : ℕ) = k → upper.get ⟨k + 1, by omega⟩ = upper.get j.succ := fun hk =>
+    congrArg upper.get (Fin.ext (by simp only [Fin.val_succ]; omega))
+  by_cases h0 : (j : ℕ) = 0 <;> by_cases hk : (j : ℕ) = k
+  · simp only [eq_true h0, eq_true hk, ↓reduceIte]
+    rw [hl h0, hu hk]
+  · simp only [eq_true h0, eq_false hk, ↓reduceIte]
+    rw [hl h0]
+  · simp only [eq_false h0, eq_true hk, ↓reduceIte]
+    rw [hu hk]
+  · simp only [eq_false h0, eq_false hk, ↓reduceIte]
+
+
+
+/-- A result `some x` of `Tridiagonal.solveCyclic` solves the cyclic tridiagonal system, for
+values in `ℝ^[J]`: every row of `cycApply` of `x` equals the right-hand side.
+Proof: routine (`m = 1` is one division; `m ≥ 2` is `cyc_of_bordered` with the two block solves
+given by `solve_spec` and `solve_spec_real`). -/
+theorem solveCyclic_spec {m : ℕ} {J : Type} {nJ : ℕ} [IndexType J nJ] (lower diag upper : ℝ^[m])
+    (b x : (ℝ^[J])^[m]) (i : Fin m) :
+    Tridiagonal.solveCyclic lower diag upper b = some x →
+      cycApply (lower[·]) (diag[·]) (upper[·]) (x[·]) i = b[i] := by
+  intro h
+  rcases m with _ | _ | k
+  · exact i.elim0
+  · unfold Tridiagonal.solveCyclic at h
+    simp only [Nat.zero_add, Nat.succ_ne_zero, dite_false, dite_true] at h
+    split at h
+    · simp at h
+    · rename_i hreq
+      simp only [req_real, decide_eq_true_eq] at hreq
+      obtain rfl := Option.some.inj h
+      obtain rfl : i = ⟨0, by omega⟩ := Fin.ext (by have := i.2; omega)
+      simp only [cycApply, Tensor.getElem_ofFn]
+      simp only [Tensor.getElem_eq_get]
+      rw [← add_smul, ← add_smul, smul_smul, show lower.get ⟨0, by omega⟩ + diag.get ⟨0, by omega⟩ +
+        upper.get ⟨0, by omega⟩ = diag.get ⟨0, by omega⟩ + lower.get ⟨0, by omega⟩ +
+        upper.get ⟨0, by omega⟩ by ring, mul_one_div_cancel hreq, one_smul]
+  · unfold Tridiagonal.solveCyclic at h
+    simp only [show k + 2 ≠ 0 by omega, show k + 2 ≠ 1 by omega, dite_false] at h
+    split at h
+    · rename_i z w hzs hws
+      split at h
+      · simp at h
+      · rename_i hreq
+        obtain rfl := Option.some.inj h
+        have hz := solve_spec _ _ _ _ z hzs
+        simp only [Tensor.getElem_ofFn] at hz ⊢
+        simp only [req_real, decide_eq_true_eq] at hreq
+        refine cyc_of_bordered lower.get diag.get upper.get b.get z.get w.get _ ?_ ?_ ?_ i
+        · intro j
+          exact hz j
+        · exact border_eq lower diag upper w hws
+        · have hmul : ∀ (a : ℝ) (v : ℝ^[J]), a ≠ 0 → a • (1 / a) • v = v := fun a v ha => by
+            rw [smul_smul, mul_one_div_cancel ha, one_smul]
+          exact (hmul _ _ hreq).trans rfl
+    · simp at h
+
+/-- A result `some x` of `Tridiagonal.solveCyclic` solves the cyclic tridiagonal system, for
+values in `ℝ`.
+Proof: routine (as `solveCyclic_spec`). -/
+theorem solveCyclic_spec_real {m : ℕ} (lower diag upper : ℝ^[m]) (b x : ℝ^[m]) (i : Fin m) :
+    Tridiagonal.solveCyclic lower diag upper b = some x →
+      cycApply (lower[·]) (diag[·]) (upper[·]) (x[·]) i = b[i] := by
+  intro h
+  rcases m with _ | _ | k
+  · exact i.elim0
+  · unfold Tridiagonal.solveCyclic at h
+    simp only [Nat.zero_add, Nat.succ_ne_zero, dite_false, dite_true] at h
+    split at h
+    · simp at h
+    · rename_i hreq
+      simp only [req_real, decide_eq_true_eq] at hreq
+      obtain rfl := Option.some.inj h
+      obtain rfl : i = ⟨0, by omega⟩ := Fin.ext (by have := i.2; omega)
+      simp only [cycApply, Tensor.getElem_ofFn]
+      simp only [Tensor.getElem_eq_get]
+      rw [← add_smul, ← add_smul, smul_smul, show lower.get ⟨0, by omega⟩ + diag.get ⟨0, by omega⟩ +
+        upper.get ⟨0, by omega⟩ = diag.get ⟨0, by omega⟩ + lower.get ⟨0, by omega⟩ +
+        upper.get ⟨0, by omega⟩ by ring, mul_one_div_cancel hreq, one_smul]
+  · unfold Tridiagonal.solveCyclic at h
+    simp only [show k + 2 ≠ 0 by omega, show k + 2 ≠ 1 by omega, dite_false] at h
+    split at h
+    · rename_i z w hzs hws
+      split at h
+      · simp at h
+      · rename_i hreq
+        obtain rfl := Option.some.inj h
+        have hz := solve_spec_real _ _ _ _ z hzs
+        simp only [Tensor.getElem_ofFn] at hz ⊢
+        simp only [req_real, decide_eq_true_eq] at hreq
+        refine cyc_of_bordered lower.get diag.get upper.get b.get z.get w.get _ ?_ ?_ ?_ i
+        · intro j
+          exact hz j
+        · exact border_eq lower diag upper w hws
+        · have hmul : ∀ (a v : ℝ), a ≠ 0 → a • (1 / a) • v = v := fun a v ha => by
+            rw [smul_smul, mul_one_div_cancel ha, one_smul]
+          exact (hmul _ _ hreq).trans rfl
+    · simp at h
+
+/-- `Tridiagonal.solveCyclic` succeeds on strictly row diagonally dominant cyclic systems
+(`|lᵢ| + |uᵢ| < |dᵢ|` for every row), for any value space.
+Proof: routine (`m = 1`: `|d₀| > |l₀ + u₀|`; `m ≥ 2`: the block is dominant, so both block solves
+succeed (`solve_isSome_of_dominant`), and `|wⱼ| < 1` (`border_abs_lt_one`) gives `α ≠ 0`
+(`alpha_ne_zero`)). -/
+theorem solveCyclic_isSome_of_dominant {m : ℕ} {Y : Type} {nY : ℕ} [HasDefaultFlatRepr Y (Vector ℝ)]
+    [HasFlatRepr Y (Vector ℝ) nY] [ValueSpace Y ℝ] (lower diag upper : ℝ^[m]) (b : Y^[m])
+    (hdom : ∀ i : Fin m, |lower[i]| + |upper[i]| < |diag[i]|) :
+    (Tridiagonal.solveCyclic lower diag upper b).isSome := by
+  rcases m with _ | _ | k
+  · simp [Tridiagonal.solveCyclic]
+  · have hd := hdom ⟨0, by omega⟩
+    simp only [Tensor.getElem_eq_get] at hd
+    unfold Tridiagonal.solveCyclic
+    simp only [Nat.zero_add, Nat.succ_ne_zero, dite_false, dite_true]
+    split
+    · rename_i hr
+      simp only [req_real, decide_eq_true_eq] at hr
+      have e : diag.get ⟨0, by omega⟩ = -(lower.get ⟨0, by omega⟩ + upper.get ⟨0, by omega⟩) := by
+        linarith
+      rw [e, abs_neg] at hd
+      linarith [abs_add_le (lower.get ⟨0, by omega⟩) (upper.get ⟨0, by omega⟩)]
+    · rfl
+  · unfold Tridiagonal.solveCyclic
+    simp only [show k + 1 + 1 ≠ 0 by omega, show k + 1 + 1 ≠ 1 by omega, dite_false]
+    have hblk : ∀ i : Fin (k + 1), (if 0 < (i : ℕ) then |lower.get ⟨i + 1, by omega⟩| else 0) +
+        (if (i : ℕ) + 1 < k + 1 then |upper.get ⟨i + 1, by omega⟩| else 0) <
+          |diag.get ⟨i + 1, by omega⟩| := by
+      intro i
+      have h := hdom ⟨i + 1, by omega⟩
+      simp only [Tensor.getElem_eq_get] at h
+      refine lt_of_le_of_lt ?_ h
+      refine add_le_add ?_ ?_ <;> split_ifs <;> simp
+    split
+    · rename_i z w hzs hws
+      have hw := border_eq lower diag upper w hws
+      have hlt := border_abs_lt_one lower.get diag.get upper.get
+        (fun i => by have := hdom i; simpa only [Tensor.getElem_eq_get] using this) w.get hw
+      have hα := alpha_ne_zero (diag.get ⟨0, by omega⟩) (upper.get ⟨0, by omega⟩)
+        (lower.get ⟨0, by omega⟩) (w.get ⟨0, by omega⟩) (w.get ⟨k, by omega⟩)
+        (by have := hdom ⟨0, by omega⟩; simpa only [Tensor.getElem_eq_get] using this)
+        (hlt _).le (hlt _).le
+      split
+      · rename_i hr
+        simp only [req_real, decide_eq_true_eq] at hr
+        exact absurd hr hα
+      · rfl
+    · rename_i hne
+      exfalso
+      refine hne _ _ (Option.eq_some_of_isSome (solve_isSome_of_dominant _ _ _ _ ?_))
+        (Option.eq_some_of_isSome (solve_isSome_of_dominant _ _ _ _ ?_)) <;>
+      · intro i
+        simp only [Tensor.getElem_ofFn]
+        exact hblk i
 
 end SciLeanReborn.Spec.LinearAlgebra.Tridiagonal
