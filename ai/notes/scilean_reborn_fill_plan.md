@@ -341,6 +341,20 @@ weights from the check, `|∑ wᵢ - 2| ≤ C δ` for `δ < δ₀`), `gaussLegen
 Spec statements live in `Quadrature/Spec/Gauss.lean` (skeletons, proved by later steps of this
 phase); this step is the new "no API change" baseline for these declarations.
 
+Design of the certified rule (same decision; binds later phases that need roots of orthogonal
+polynomials): (1) the exact rule lives in Theory (`gaussLegendreNodes`/`Weights`, `ruleApply`/
+`ruleComposite`), with `0 < n` and `p.natDegree < 2 * n` where needed. (2) Impl: node `i` by Newton
+on `Pₙ` from the asymptotic guess `cos((i − ¼)π/(n + ½))`, then certified a posteriori (sign change
+of `Pₙ` at `x̃ ± δ`, the `n` brackets disjoint and inside `(−1, 1)`), the outcome reported in the
+status; weights `2/((1 − x²) Pₙ'(x)²)` at the computed nodes; no clamping, rescaling or tabulation.
+(3) Theory: disjoint sign-changing brackets capture all `n` roots in order, and they are simple;
+the perturbation theorems about the exact rule have existential `C, δ₀` (explicit constants would
+be a separate `Proof: hard`). (4) Spec: the base theorems about the computed rule assume
+`status = .success` and compose the certificate with the perturbation theorem; the composite bound
+carries the extra `C δ` term. (5) Float accuracy is measured in tests only (exactness to `1e-14`).
+Roadmap, not in this plan: Golub–Welsch nodes for large `n` (symmetric tridiagonal eigensolver in
+NumLean, residual certificate via the spectral theorem).
+
 `gaussKronrod` decision (item 1 of the phase, owner's guidance (5)): tabulated for `n = 7` only
 (G7K15 from QUADPACK `qk15`, 17-digit constants, Gauss nodes are the odd-indexed Kronrod nodes). For
 `n ≠ 7` it returns the `n`- and `(2n + 1)`-point Gauss–Legendre rules (internal `δ₀ = 1e-12`), which
@@ -352,7 +366,7 @@ Done: all four items, and the benchmarks and comparison rows (`quad.adaptive`, `
 the eleven base theorems are pinned by `#guard_msgs` in `SciLeanRebornTests/Quadrature.lean`:
 `propext`, `Classical.choice`, `Quot.sound`, plus `sorryAx` for `gaussLegendre_composite_error_le`.
 
-### Done / settled in the phase (for the plan updater)
+### Done / settled in the phase
 
 - **API change** (Tomáš, 2026-10-07): `Rule.gaussLegendre n δ` returns a `CertifiedRule`; the three
   old Gauss–Legendre theorems became `gaussLegendre_certified`, `_nodes_weights`, `_exact`,
@@ -374,17 +388,19 @@ the eleven base theorems are pinned by `#guard_msgs` in `SciLeanRebornTests/Quad
 - **`Proof: hard`**: only `Theory.Quad.gaussLegendre_composite_error_le` (exact Peano-kernel bound).
   Explicit perturbation constants are not stated (`C, δ₀` existential). `gaussLegendre_nodes_weights`
   is proved (Mathlib's Legendre API was not needed; own `Theory/Legendre.lean`).
-- **GAP markers**: N3/N10 (`Inhabited R` for `⊞[…]` tables, `letI : Inhabited R := ⟨0⟩`), N4 (generic
-  literals via `RatCast`, hoisted constants), N13 (no sort/heap: array-backed segment heap), N16.
+- **GAP markers** (those that occur in `Quadrature/`): N4 (generic literals via `RatCast`, hoisted
+  constants), N13 (no sort/heap: array-backed segment heap), N16 (`rnorm_eq_norm_tensor`). The area
+  uses the N3 comparison helpers `rle`/`rlt` through `LinearAlgebra/Impl/Scalar.lean`, but carries no
+  N3/N10 marker. The `⊞[…]` rule tables need `Inhabited R`, which `RealModelOps` does not provide;
+  the workaround `letI : Inhabited R := ⟨0⟩` is unmarked and has no §12 row yet (see Findings).
 - **Measured Float accuracies** (tests): `gaussian` error 4.4e-16 (2 subintervals, 45 evals);
   whole line `∫ e^{-x²}` 2.0e-15 (8, 225); `x^{-1/2}` on `[0, 1]` 1.1e-8 (45 subintervals, 1335 evals,
   SciPy 231); polynomial exactness of Gauss–Legendre `n ≤ 20`, Clenshaw–Curtis, G7/K15 to 1e-14;
   `gaussLegendre 5` against `leggauss(5)` to 1e-15; composite trapezoid/Simpson rates ≈ 100 / 10⁴
   per decade of `m`.
 
-Exit criterion: the general one. Expected `Proof: hard`: `gaussLegendre_composite_error_le`
-(Peano kernel with the explicit constant), `gaussLegendre_nodes_weights` if Mathlib's Legendre
-polynomial API is insufficient; say which in Findings.
+Exit criterion: the general one. `Proof: hard`: `Theory.Quad.gaussLegendre_composite_error_le`
+(Peano kernel with the explicit constant) only; see Findings.
 
 ## Phase 3: Interpolation
 
@@ -509,3 +525,45 @@ Phase 0's findings are at the end of its section above.
   `xtol = 1e-15, rtol = 1e-12` rather than our default `xtol = 0`.
 - Loose ends: one over-long line remains at `Examples.lean:77` (the Phase-0 Chebyshev example,
   not root finding); re-wrap when Phase 3 touches it.
+
+**Phase 2 (quadrature).**
+
+- `Proof: hard` theorems left `sorry`: only `Theory.Quad.gaussLegendre_composite_error_le` (exact
+  composite Gauss bound by the Peano kernel, stated for a normed space `E`), and so by delegation the
+  base `Rule.gaussLegendre_composite_error_le` (`#print axioms` pinned by `#guard_msgs`; the other ten
+  base theorems show only standard axioms). Not stated: explicit constants for the perturbation
+  theorems (`C, δ₀` are existential). Everything else is proved, including `gaussLegendre_nodes_weights`
+  and `gaussLegendre_exact`, with Mathlib only and an own `Theory/Legendre.lean` (recurrence,
+  orthogonality, `∫ Pₙ² = 2/(2n+1)`, simple roots, weight formula).
+- GAP markers occurring in `Quadrature/`: `GAP(N4)` (`Impl/Gauss.lean`: generic literals, hoisted
+  constants), `GAP(N13)` (`Impl/Adaptive.lean`: no sort/heap, array-backed segment heap), `GAP(N16)`
+  (`LinearAlgebra/Spec/Norm.lean`: `rnorm_eq_norm_tensor`). N13 and N16 are recorded in `design.md`
+  §12. The area also uses the N3 helpers `rle`/`rlt` from `LinearAlgebra/Impl/Scalar.lean`, without
+  its own N3/N10 marker.
+- Float accuracy (tests; never a theorem): see the list in "Done / settled" above. Gauss–Legendre
+  `n = 1…20, 50, 100` is `.success` at `δ = 1e-12`; `δ = 0`, `δ < 0`, `δ = 0.5` and (for `n = 5`)
+  `δ = 0.1` give `.uncertified`. `x^{-1/2}` needs 45 subintervals and 1335 evaluations against
+  SciPy's 231 (no QAGS extrapolation).
+- Timings (Lean vs SciPy 1.16.2, `lake exe scileanbench`, error / evals / median seconds; never
+  asserted): adaptive 4.4e-16 / 45 / 3.6e-6 vs 0 / 21 / 1.6e-5; infinite 4.4e-16 / 465 / 3.2e-5 vs
+  2.2e-16 / 390 / 2.6e-4; vector 5.6e-17 / 15 / 9.7e-6 vs 1.1e-16 / 63 / 4.4e-4; gauss (n = 20)
+  4.4e-16 / 20 / 2.4e-4 vs 0 / 20 / 5.7e-5; composite 1.43e-7 / 5000 / 4.3e-4 vs 1.43e-7 / 3002 /
+  6.4e-5. `quad.composite` times trapezoid and Simpson together and reports the larger error; its
+  evaluation counts are not comparable. SciPy is faster on `quad.gauss` (5.7e-5 vs 2.4e-4 s) and on
+  `quad.composite` (6.4e-5 vs 4.3e-4 s); the causes were not investigated. (For `quad.gauss` the
+  Lean `gaussLegendre` computes the nodes by Newton and runs the certificate on every call, which is
+  a likely but unmeasured cost.)
+- Impl changes forced by Spec: `integrate` at `a = b` has status `.converged` iff `0 ≤ atol`,
+  else `.maxSubintervals`, so that `integrate_converged` holds.
+- Questions for Tomáš (base API): `Rule.gaussKronrod n` for `n ≠ 7` is not a Kronrod extension (the
+  `n`- and `(2n + 1)`-point Gauss–Legendre rules); either restrict the argument to `n = 7`,
+  or settle on Laurie's algorithm once NumLean has a symmetric tridiagonal eigensolver.
+  `integrate` re-sums the heap after every bisection (O(m) each); a running sum would be O(1) but
+  drifts, so a compensated sum is the alternative.
+- Loose end, NumLean gap without marker: the `⊞[…]` tensor literals (rule tables in `Impl/Rule.lean`,
+  `Impl/Gauss.lean`, `Impl/ClenshawCurtis.lean`) need `Inhabited R`, which `RealModelOps` does not
+  give, so they are built under `letI : Inhabited R := ⟨0⟩`. There is no `GAP(N<k>)` marker and no
+  `design.md` §12 row for it yet; add both when a phase next touches these files.
+- Loose ends: two lines over 100 characters remain (the module docstring of `Quadrature/Basic.lean`,
+  a base file, and `Theory/Legendre.lean:81`); `Examples.gl5` has no test of its own (the rule it
+  calls is tested).
