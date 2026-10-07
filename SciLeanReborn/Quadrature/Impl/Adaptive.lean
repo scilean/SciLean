@@ -173,7 +173,9 @@ def integrateOriented (f : R → Y) (a b : R) (cfg : Config R) : Result R Y :=
 /-- Adaptive Gauss–Kronrod integration over `[a, b]`. Implements `Quad.integrate`; its docstring is
 the contract.
 
-* `a = b` (`req`): value `0`, error estimate `0`, `.converged`, `0` subintervals, `0` evaluations.
+* `a = b` (`req`): value `0`, error estimate `0`, `0` subintervals, `0` evaluations; the status is
+  the stopping test below on these numbers, so `.converged` unless the tolerance
+  `cfg.atol + cfg.rtol * ‖0‖ = cfg.atol` is negative (then `.maxSubintervals`: it cannot be met).
 * `b < a`: `integrate f b a cfg` with the value negated.
 * Otherwise the pair `(G, K) := gaussKronrod cfg.order` is built once and `[a, b]` is the first
   segment. Every segment stores `K` and `‖K - G‖` on it. When the Gauss nodes are the odd-indexed
@@ -188,7 +190,12 @@ the contract.
 * The segments are a binary max-heap on the estimate in an `Array` (GAP(N13)). -/
 def integrate (f : R → Y) (a b : R) (cfg : Config R := {}) : Result R Y :=
   if req a b then
-    { value := 0, errorEstimate := 0, status := .converged, subintervals := 0, evals := 0 }
+    let value : Y := 0
+    let err : R := 0
+    { value, errorEstimate := err,
+      status := if rle err (cfg.atol + cfg.rtol * RNorm.rnorm value) then .converged
+        else .maxSubintervals,
+      subintervals := 0, evals := 0 }
   else if rlt b a then
     let res := integrateOriented f b a cfg
     { res with value := -res.value }
