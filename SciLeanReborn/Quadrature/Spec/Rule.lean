@@ -5,6 +5,7 @@ public import SciLeanReborn.Quadrature.Impl.Rule
 public import SciLeanReborn.Quadrature.Impl.Gauss
 public import SciLeanReborn.Quadrature.Impl.ClenshawCurtis
 public import SciLeanReborn.Quadrature.Theory.Rule
+public import SciLeanReborn.Quadrature.Theory.Trapezoid
 public import Mathlib.Analysis.SpecialFunctions.Integrals.Basic
 public import Mathlib.Analysis.Calculus.IteratedDeriv.Defs
 public import Mathlib.Algebra.Polynomial.Eval.Defs
@@ -112,13 +113,27 @@ theorem Rule.composite_eq_ruleComposite {n : ℕ} (r : Rule ℝ n) (m : ℕ) (f 
   rw [Rule.composite_eq]
   exact Finset.sum_congr rfl fun k _ => Rule.apply_eq_ruleApply r f _ _
 
+/-- The nodes of `Rule.trapezoid` at `ℝ` are `-1, 1`. Proof: by computation. -/
+theorem Rule.trapezoid_nodes :
+    (fun i : Fin 2 => (Impl.Quad.Rule.trapezoid : Rule ℝ 2).nodes[i]) = ![-1, 1] := by
+  funext i
+  fin_cases i <;> simp [Impl.Quad.Rule.trapezoid, Tensor.getElem_eq_get] <;> rfl
+
+/-- The weights of `Rule.trapezoid` at `ℝ` are `1, 1`. Proof: by computation. -/
+theorem Rule.trapezoid_weights :
+    (fun i : Fin 2 => (Impl.Quad.Rule.trapezoid : Rule ℝ 2).weights[i]) = ![1, 1] := by
+  funext i
+  fin_cases i <;> simp [Impl.Quad.Rule.trapezoid, Tensor.getElem_eq_get] <;> rfl
+
 /-- Error of the composite trapezoid rule: `(b - a) * h² / 12 * M` with `‖f''‖ ≤ M`.
-Proof: planned (linear interpolation error on each subinterval, integrated). -/
+Proof: routine (`Rule.composite_eq_ruleComposite`,
+`Theory.Quad.trapezoid_composite_error_le`). -/
 theorem Rule.trapezoid_composite_error_le (m : ℕ) (hm : 0 < m) (f : ℝ → ℝ^[J])
     (a b : ℝ) (hab : a ≤ b) (hf : ContDiffOn ℝ 2 f (Set.Icc a b)) (M : ℝ)
     (hM : ∀ x ∈ Set.Icc a b, ‖iteratedDeriv 2 f x‖ ≤ M) :
     ‖Impl.Quad.Rule.composite Impl.Quad.Rule.trapezoid m f a b - ∫ x in a..b, f x‖ ≤
       (b - a) * ((b - a) / m) ^ 2 / 12 * M := by
-  sorry
+  rw [Rule.composite_eq_ruleComposite, Rule.trapezoid_nodes, Rule.trapezoid_weights]
+  exact Theory.Quad.trapezoid_composite_error_le m hm f a b hab hf M hM
 
 end SciLeanReborn.Spec.Quad
