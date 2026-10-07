@@ -31,7 +31,7 @@ def sqrt2Newton : Roots.Result Float :=
   Roots.newton (fun x => (x * x - 2, 2 * x)) 1 { ftol := 1e-14 }
 
 /-- Intersection of the unit circle with the line `y = x`, as a 2×2 system. -/
-noncomputable def circleLine : Roots.Result (Float^[2]) :=
+def circleLine : Roots.Result (Float^[2]) :=
   Roots.newtonSystem
     (fun x =>
       (⊞[x[0] * x[0] + x[1] * x[1] - 1, x[0] - x[1]],

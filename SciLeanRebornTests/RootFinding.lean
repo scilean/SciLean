@@ -5,7 +5,7 @@ import SciLeanRebornTests.Check
 /-!
 # RootFinding tests
 
-Entry points still to test: `Roots.newtonSystem`. References: SciPy `brentq`, `newton`, `fsolve`.
+References: SciPy `brentq`, `newton`, `fsolve`.
 
 ## Bisection
 
@@ -44,9 +44,19 @@ of both methods (quadratic and superlinear convergence from these starts, defaul
 * `x² - 2`: Newton from `1` gives `1.414213562373095`, secant from `(1, 2)` gives
   `1.4142135623730951` (`Float.sqrt 2 = 1.4142135623730951`).
 * `cos x - x`: Newton from `1` and secant from `(0, 1)` both give `0.7390851332151607`.
+
+## Newton for systems
+
+SciPy `fsolve` with `fprime`, `xtol = 1e-14` (`reference/plan_values.py`). Damped Newton and
+`fsolve` converge to the same root; the tolerance of the root tests is `1e-11`.
+
+* Circle–line `x² + y² = 1, x = y` from `[1, 0]`: `[0.7071067811865475, 0.7071067811865475]`
+  (`1/√2`).
+* `x² + y² = 4, xy = 1` from `[2, 0.5]`: `[1.9318516525781366, 0.5176380902050415]`
+  (`√(2 + √3)` and its inverse).
 -/
 
-open SciLeanReborn SciLeanRebornTests
+open NumLean SciLeanReborn SciLeanRebornTests
 
 /-- Bisection tests against closed forms and SciPy references; throws on failure. -/
 def SciLeanRebornTests.Roots.bisectionTests : IO Unit := do
@@ -185,8 +195,63 @@ def SciLeanRebornTests.Roots.openTests : IO Unit := do
   expect "newton 3 iterations fx" (t.fx == x3 * x3 - 2)
   expect "newton 3 iterations count" (t.iterations == 3 && t.evals == 4)
 
+/-- Damped Newton for systems against closed forms and SciPy `fsolve`; throws on failure. -/
+def SciLeanRebornTests.Roots.systemTests : IO Unit := do
+  let tol : Float := 1e-11
+  let circle : Float^[2] → Float^[2] × Float^[2, 2] := fun x =>
+    (⊞[x[0] * x[0] + x[1] * x[1] - 1, x[0] - x[1]],
+     Tensor.ofFn fun ij : Fin 2 × Fin 2 =>
+       match ij with
+       | (0, 0) => 2 * x[0] | (0, 1) => 2 * x[1]
+       | (1, 0) => 1        | (1, 1) => -1)
+  -- circle–line from `[1, 0]`: `(1/√2, 1/√2)`
+  let r := Roots.newtonSystem circle ⊞[1.0, 0.0]
+  let s2 := 1 / Float.sqrt 2
+  expect "newtonSystem circle–line status" (r.status == .converged)
+  expectNear "newtonSystem circle–line x" r.x[(0 : Fin 2)] s2 tol
+  expectNear "newtonSystem circle–line y" r.x[(1 : Fin 2)] s2 tol
+  expectNear "newtonSystem circle–line x (SciPy fsolve)" r.x[(0 : Fin 2)] 0.7071067811865475 tol
+  expect "newtonSystem circle–line evals ≥ iterations + 1" (r.evals ≥ r.iterations + 1)
+  expect "newtonSystem circle–line fx"
+    (r.fx[(0 : Fin 2)] == (circle r.x).1[(0 : Fin 2)] &&
+      r.fx[(1 : Fin 2)] == (circle r.x).1[(1 : Fin 2)])
+  let e := Examples.circleLine
+  expect "Examples.circleLine status" (e.status == .converged)
+  expectNear "Examples.circleLine x" e.x[(0 : Fin 2)] s2 tol
+  expectNear "Examples.circleLine y" e.x[(1 : Fin 2)] s2 tol
+  -- `x² + y² = 4, xy = 1` from `[2, 0.5]`
+  let two : Float^[2] → Float^[2] × Float^[2, 2] := fun x =>
+    (⊞[x[0] * x[0] + x[1] * x[1] - 4, x[0] * x[1] - 1],
+     Tensor.ofFn fun ij : Fin 2 × Fin 2 =>
+       match ij with
+       | (0, 0) => 2 * x[0] | (0, 1) => 2 * x[1]
+       | (1, 0) => x[1]     | (1, 1) => x[0])
+  let q := Roots.newtonSystem two ⊞[2.0, 0.5]
+  expect "newtonSystem x²+y²=4 status" (q.status == .converged)
+  expectNear "newtonSystem x²+y²=4 x (SciPy fsolve)" q.x[(0 : Fin 2)] 1.9318516525781366 tol
+  expectNear "newtonSystem x²+y²=4 y (SciPy fsolve)" q.x[(1 : Fin 2)] 0.5176380902050415 tol
+  expect "newtonSystem x²+y²=4 evals ≥ iterations + 1" (q.evals ≥ q.iterations + 1)
+  -- singular Jacobian at `[0, 0]`
+  let sg := Roots.newtonSystem circle ⊞[0.0, 0.0]
+  expect "newtonSystem singular status" (sg.status == .singular)
+  expect "newtonSystem singular iterations" (sg.iterations == 0)
+  expect "newtonSystem singular evals" (sg.evals == 1)
+  expect "newtonSystem singular x" (sg.x[(0 : Fin 2)] == 0 && sg.x[(1 : Fin 2)] == 0)
+  expect "newtonSystem singular fx" (sg.fx[(0 : Fin 2)] == -1 && sg.fx[(1 : Fin 2)] == 0)
+  -- `maxDamping = 0`: every trial is the full step, one `fjac` call each
+  let u := Roots.newtonSystem circle ⊞[1.0, 0.0] {} 0
+  expect "newtonSystem undamped status" (u.status == .converged)
+  expectNear "newtonSystem undamped x" u.x[(0 : Fin 2)] s2 tol
+  expectNear "newtonSystem undamped y" u.x[(1 : Fin 2)] s2 tol
+  expect "newtonSystem undamped evals" (u.evals == u.iterations + 1)
+  -- iteration limit
+  let m := Roots.newtonSystem circle ⊞[1.0, 0.0] { maxIter := 1 }
+  expect "newtonSystem maxIter status" (m.status == .maxIter)
+  expect "newtonSystem maxIter iterations" (m.iterations == 1)
+
 /-- Runs the RootFinding tests; throws on failure. -/
 def SciLeanRebornTests.Roots.run : IO Unit := do
   SciLeanRebornTests.Roots.bisectionTests
   SciLeanRebornTests.Roots.brentTests
   SciLeanRebornTests.Roots.openTests
+  SciLeanRebornTests.Roots.systemTests

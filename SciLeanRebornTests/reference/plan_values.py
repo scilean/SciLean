@@ -88,3 +88,11 @@ for name, f, fp, x0, x1 in [("x^2-2", lambda t: t*t - 2, lambda t: 2*t, 1.0, 2.0
 A = np.array([[0, 2, 1], [1, 1, 1], [2, 1, 3]], float)
 print("solve [[0,2,1],[1,1,1],[2,1,3]] x = [1,2,3]:", repr(np.linalg.solve(A, np.array([1.0, 2.0, 3.0])).tolist()))
 print("solve [[0,1],[1,0]] x = [3,5]:", repr(np.linalg.solve(np.array([[0.0, 1.0], [1.0, 0.0]]), np.array([3.0, 5.0])).tolist()))
+
+# Root finding, systems (fsolve with fprime, xtol = 1e-14)
+cl = optimize.fsolve(lambda v: [v[0]**2 + v[1]**2 - 1, v[0] - v[1]], [1.0, 0.0],
+                     fprime=lambda v: [[2*v[0], 2*v[1]], [1.0, -1.0]], xtol=1e-14)
+print("fsolve circle-line from [1, 0]:", [float(c) for c in cl], "1/sqrt(2) =", repr(1 / np.sqrt(2)))
+cx = optimize.fsolve(lambda v: [v[0]**2 + v[1]**2 - 4, v[0]*v[1] - 1], [2.0, 0.5],
+                     fprime=lambda v: [[2*v[0], 2*v[1]], [v[1], v[0]]], xtol=1e-14)
+print("fsolve x^2+y^2=4, xy=1 from [2, 0.5]:", [float(c) for c in cx])
