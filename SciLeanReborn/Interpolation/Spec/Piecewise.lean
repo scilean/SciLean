@@ -109,7 +109,8 @@ theorem eval_of_lt_two (p : Interp1D ℝ (ℝ^[J]) n) (hn : n < 2) (x : ℝ) :
 Proof: routine (`eval_linear_vec` with the piece `(i, i + 1)`, or `(i - 1, i)` at the last node;
 `n = 1` is `y₀`). -/
 theorem eval_node_linear (p : Interp1D ℝ (ℝ^[J]) n) (hx : StrictMono (Nodes p.nodes))
-    (hm : p.method = .linear) (i : Fin n) : Impl.Interp.Interp1D.eval p p.nodes[i] = p.values[i] := by
+    (hm : p.method = .linear) (i : Fin n) : Impl.Interp.Interp1D.eval p p.nodes[i] = p.values[i] :=
+        by
   obtain ⟨m, xs, ys⟩ := p
   simp only at hm hx ⊢
   subst hm

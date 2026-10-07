@@ -41,7 +41,8 @@ Proof: routine (`le_ciSup` for the two suprema over finite index types). -/
 theorem sub_le_meshSize (x : Fin n → ℝ) {i j : Fin n} (hij : i.val + 1 = j.val) :
     x j - x i ≤ meshSize x := by
   have hb : ∀ i : Fin n, BddAbove (Set.range fun j : Fin n =>
-      (if i.val + 1 = j.val then x j - x i else 0)) := fun i => Set.Finite.bddAbove (Set.finite_range _)
+      (if i.val + 1 = j.val then x j - x i else 0)) := fun i => Set.Finite.bddAbove
+          (Set.finite_range _)
   have hb' : BddAbove (Set.range fun i : Fin n => ⨆ j : Fin n,
       (if i.val + 1 = j.val then x j - x i else 0)) := Set.Finite.bddAbove (Set.finite_range _)
   unfold meshSize

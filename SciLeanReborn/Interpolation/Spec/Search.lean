@@ -50,7 +50,8 @@ theorem findIntervalLoop_eq (xs : ℝ^[n]) (hx : StrictMono (Nodes xs)) (hn : 2 
       · simp only [hc, ↓reduceIte]
         refine ih _ _ (by omega) ?_ hhi hn1
         have := Nat.le_findGreatest (P := fun i => ∃ h : i < n, Nodes xs ⟨i, h⟩ ≤ x)
-          (m := (lo + hi) / 2) (n := n - 2) (by omega) ⟨hmid, by simpa [Nodes, Tensor.getElem_eq_get] using hc⟩
+          (m := (lo + hi) / 2) (n := n - 2) (by omega) ⟨hmid, by simpa [Nodes,
+              Tensor.getElem_eq_get] using hc⟩
         exact this
       · simp only [hc, ↓reduceIte]
         refine ih _ _ (by omega) hlo ?_ (by omega)
@@ -58,7 +59,8 @@ theorem findIntervalLoop_eq (xs : ℝ^[n]) (hx : StrictMono (Nodes xs)) (hn : 2 
         rw [not_lt] at hge
         have hr0 : pieceIndex (Nodes xs) x ≠ 0 := by omega
         have h1 := pieceIndex_le_of_ne_zero (x := Nodes xs) hn hr0
-        have h2 : Nodes xs ⟨(lo + hi) / 2, hmid⟩ ≤ Nodes xs ⟨pieceIndex (Nodes xs) x, pieceIndex_lt hn _ _⟩ :=
+        have h2 : Nodes xs ⟨(lo + hi) / 2, hmid⟩ ≤ Nodes xs ⟨pieceIndex (Nodes xs) x, pieceIndex_lt
+            hn _ _⟩ :=
           hx.monotone (by simp only [Fin.mk_le_mk]; omega)
         exact hc (by simpa [Nodes, Tensor.getElem_eq_get] using h2.trans h1)
 

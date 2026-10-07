@@ -36,7 +36,8 @@ variable {Y : Type} {nY : ℕ} [HasDefaultFlatRepr Y Rs] [HasFlatRepr Y Rs nY] [
 
 variable {n : ℕ}
 
-/-- The piece of `x`: the node indices `(i, i + 1)` of `findInterval xs x`; `none` unless `n ≥ 2`. -/
+/-- The piece of `x`: the node indices `(i, i + 1)` of `findInterval xs x`; `none` unless `n ≥
+2`. -/
 def piece (xs : R^[n]) (x : R) : Option (Fin n × Fin n) :=
   let i := findInterval xs x
   if h : i + 1 < n then some (⟨i, by omega⟩, ⟨i + 1, h⟩) else none

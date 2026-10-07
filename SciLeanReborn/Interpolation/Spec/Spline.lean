@@ -12,7 +12,8 @@ public import SciLeanReborn.LinearAlgebra.Spec.Tridiagonal
 
 At `ℝ` with values in `ℝ^[J]`, for strictly increasing nodes and `2 ≤ n`, the moments computed by
 `Impl.Interp.Spline.splineMoments` for `natural` and `clamped d0 dn` satisfy the moment equations of
-`Theory/Spline.lean` (`splineMoments_natural_eq`, `splineMoments_clamped_eq`, the latter with the two
+`Theory/Spline.lean` (`splineMoments_natural_eq`, `splineMoments_clamped_eq`, the latter with the
+two
 end equations of `ClampedMomentEq`). The assembled tridiagonal systems are strictly diagonally
 dominant (`2 (hᵢ₋₁ + hᵢ) > hᵢ₋₁ + hᵢ`; at the ends of the clamped system `2 h₀ > h₀`), so the Thomas
 solve succeeds (`solve_isSome_of_dominant`) and `solve_spec` gives the rows.
@@ -110,7 +111,8 @@ theorem splineMoments_natural_eq (xs : ℝ^[n]) (ys : (ℝ^[J])^[n]) (hx : Stric
   obtain ⟨z, hz⟩ := Option.isSome_iff_exists.mp
     (solve_isSome_of_dominant (Y := ℝ^[J]) (naturalLower xs) (naturalDiag xs) (naturalUpper xs)
       (naturalRhs xs ys) hdom)
-  have hrow := solve_spec (naturalLower xs) (naturalDiag xs) (naturalUpper xs) (naturalRhs xs ys) z hz
+  have hrow := solve_spec (naturalLower xs) (naturalDiag xs) (naturalUpper xs) (naturalRhs xs ys) z
+      hz
   have hM : splineMoments .natural xs ys = Tensor.ofFn fun i : Fin n =>
       if i.1 = 0 ∨ i.1 + 1 = n then 0 else valN z (i.1 - 1) := by
     simp only [splineMoments, naturalMoments, hz]
@@ -271,7 +273,8 @@ theorem splineMoments_clamped_eq (xs : ℝ^[n]) (ys : (ℝ^[J])^[n]) (d0 dn : �
     simp only [hPrev, hNext, divDiff, one_div, p, q, h2, e1, ↓reduceDIte, ↓reduceIte] at this
     linear_combination (norm := module) this
   · have := hk 0 (by omega)
-    simp only [hPrev, hNext, divDiff, one_div, show ¬0 < 0 from lt_irrefl 0, show 0 + 1 < n by omega,
+    simp only [hPrev, hNext, divDiff, one_div, show ¬0 < 0 from lt_irrefl 0, show 0 + 1 < n by
+        omega,
       ↓reduceDIte, ↓reduceIte, zero_add] at this
     linear_combination (norm := module) this
   · have := hk (n - 1) (by omega)
@@ -553,7 +556,8 @@ theorem eval_cubicSpline_eq_splineEval (bc : BoundaryCondition (ℝ^[J])) (xs : 
 /-- The `cubicSpline` case of `eval_node`: the spline interpolates the data at the nodes, for the
 computed moments of any boundary condition (the value at a node does not depend on the moments, so
 this also covers the zero-moment fallback).
-Proof: routine (`eval_cubicSpline_eq_splineEval`, `Theory.Interp.splineEval_node`; `n ≤ 1` is `y₀`). -/
+Proof: routine (`eval_cubicSpline_eq_splineEval`, `Theory.Interp.splineEval_node`; `n ≤ 1` is
+`y₀`). -/
 theorem eval_node_cubicSpline (p : Interp1D ℝ (ℝ^[J]) n) (hx : StrictMono (Nodes p.nodes))
     (bc : BoundaryCondition (ℝ^[J])) (hm : p.method = .cubicSpline bc) (i : Fin n) :
     Impl.Interp.Interp1D.eval p p.nodes[i] = p.values[i] := by

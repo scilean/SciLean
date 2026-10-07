@@ -59,7 +59,8 @@ Proof: routine. -/
   · simp [h, min_eq_right h.le]
   · simp [not_lt.mpr h, min_eq_left h]
 
-/-- At `ℝ`, `rcosPi t` is `cos (t π)` (GAP(N17)): `ROps.pow` is `Real.rpow`, and `(-1) ^ t = cos (t π)`.
+/-- At `ℝ`, `rcosPi t` is `cos (t π)` (GAP(N17)): `ROps.pow` is `Real.rpow`, and `(-1) ^ t = cos (t
+π)`.
 Proof: routine (`Real.rpow_def_of_neg`). -/
 theorem rcosPi_real (t : ℝ) : rcosPi t = Real.cos (t * Real.pi) := by
   have h : (NumLean.ROps.pow (-1 : ℝ) t : ℝ) = Real.cos (t * Real.pi) := by

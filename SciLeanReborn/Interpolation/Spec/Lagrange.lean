@@ -30,7 +30,8 @@ open SciLeanReborn.Spec.LinearAlgebra.LU (forAllIn'_rco_result)
 
 variable {J : Type} {nJ : ℕ} [IndexType J nJ] {n : ℕ}
 
-/-- `forAllIn'_rco_result` for a loop whose state is two mutable variables (an `MProd`; `for_all_fast`
+/-- `forAllIn'_rco_result` for a loop whose state is two mutable variables (an `MProd`;
+`for_all_fast`
 then uses its own `ForAllIn'` instance, which is the same fold).
 Proof: routine (both instances are `rcoNatEntries` folds). -/
 theorem forAllIn'_rco_result₂ {β γ : Type} (lo hi : ℕ) (hle : lo ≤ hi) (init : MProd β γ)
@@ -119,7 +120,8 @@ theorem evalWith_not_node (xs : ℝ^[n]) (ys : (ℝ^[J])^[n]) (w : ℝ^[n]) (x :
   unfold Bary.evalWith
   rw [hnone]
   simp only [Id.run]
-  have key : ∀ S : MProd (ℝ^[J]) ℝ, ((∀ k : J, S.fst[k] = ∑ i : Fin n, w.get i / (x - xs.get i) * (ys.get i)[k])
+  have key : ∀ S : MProd (ℝ^[J]) ℝ, ((∀ k : J, S.fst[k] = ∑ i : Fin n, w.get i / (x - xs.get i) *
+      (ys.get i)[k])
       ∧ S.snd = ∑ i : Fin n, w.get i / (x - xs.get i)) →
       ((1 / S.snd) • S.fst)[j] =
       (∑ i : Fin n, w.get i / (x - xs.get i) * (ys.get i)[j]) /
@@ -133,7 +135,8 @@ theorem evalWith_not_node (xs : ℝ^[n]) (ys : (ℝ^[J])^[n]) (w : ℝ^[n]) (x :
   refine forAllIn'_rco_result₂ 0 n (Nat.zero_le _) (⟨0, 0⟩ : MProd (ℝ^[J]) ℝ) _
     (fun (k : ℕ) (S : MProd (ℝ^[J]) ℝ) => (∀ l : J, S.fst[l] = ∑ i ∈ Finset.range k, g l i) ∧
       S.snd = ∑ i ∈ Finset.range k, c i)
-    (fun (S : MProd (ℝ^[J]) ℝ) => (∀ l : J, S.fst[l] = ∑ i : Fin n, w.get i / (x - xs.get i) * (ys.get i)[l]) ∧
+    (fun (S : MProd (ℝ^[J]) ℝ) => (∀ l : J, S.fst[l] = ∑ i : Fin n, w.get i / (x - xs.get i) *
+        (ys.get i)[l]) ∧
       S.snd = ∑ i : Fin n, w.get i / (x - xs.get i)) ?_ ?_ ?_
   · refine ⟨fun l => ?_, by simp⟩
     simp [Tensor.getElem_zero]

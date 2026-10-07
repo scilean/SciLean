@@ -16,7 +16,8 @@ divided differences `δᵢ = (yᵢ₊₁ − yᵢ)/hᵢ`, row `i` is
 `hᵢ₋₁ Mᵢ₋₁ + 2 (hᵢ₋₁ + hᵢ) Mᵢ + hᵢ Mᵢ₊₁ = 6 (δᵢ − δᵢ₋₁)`. The boundary conditions give
 (`splineMoments`):
 
-* `natural`: `M₀ = Mₙ₋₁ = 0`, and the interior rows `1 … n − 2` (size `n − 2`) by `Tridiagonal.solve`.
+* `natural`: `M₀ = Mₙ₋₁ = 0`, and the interior rows `1 … n − 2` (size `n − 2`) by
+  `Tridiagonal.solve`.
 * `clamped d0 dn`: all `n` rows, with the end rows `2 h₀ M₀ + h₀ M₁ = 6 (δ₀ − d0)` and
   `hₙ₋₂ Mₙ₋₂ + 2 hₙ₋₂ Mₙ₋₁ = 6 (dn − δₙ₋₂)` (the missing divided difference is replaced by the end
   slope).

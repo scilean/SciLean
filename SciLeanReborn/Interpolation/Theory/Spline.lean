@@ -15,7 +15,8 @@ public import Mathlib.Analysis.Calculus.FDeriv.Extend
 /-!
 # Interpolation: cubic spline pieces in moment form
 
-On `[a, b]` with `h = b - a`, `A = (b - t)/h`, `B = (t - a)/h`, the cubic with values `yₐ`, `y_b` and
+On `[a, b]` with `h = b - a`, `A = (b - t)/h`, `B = (t - a)/h`, the cubic with values `yₐ`, `y_b`
+and
 second derivatives `Mₐ`, `M_b` (the moments) at the ends is
 `momentCubic a b yₐ y_b Mₐ M_b t = A • yₐ + B • y_b + (h²/6) • ((A³ − A) • Mₐ + (B³ − B) • M_b)`.
 `splinePiece x y M i t` is this on the piece `[x i, x (i + 1)]`, and `splineEval` picks the piece of

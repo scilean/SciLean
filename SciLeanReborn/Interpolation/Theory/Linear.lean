@@ -40,7 +40,8 @@ theorem lagrangeVec_two {a b : ℝ} (hab : a ≠ b) (y : Fin 2 → E) (t : ℝ) 
 /-- Error of piecewise linear interpolation on one piece: for `f` that is `C²` on `[a, b]` with
 `‖f''‖ ≤ M` on `(a, b)` and `x ∈ [a, b]`,
 `‖f x − (f a + ((x − a)/(b − a)) • (f b − f a))‖ ≤ M (b − a)² / 8`.
-Proof: routine (`norm_sub_lagrangeVec_le` with the nodes `a`, `b`, and `|(x − a)(x − b)| ≤ (b − a)²/4`). -/
+Proof: routine (`norm_sub_lagrangeVec_le` with the nodes `a`, `b`, and `|(x − a)(x − b)| ≤ (b −
+a)²/4`). -/
 theorem norm_sub_linear_le {a b : ℝ} (hab : a < b) {f : ℝ → E} (hf : ContDiffOn ℝ 2 f (Icc a b))
     {M : ℝ} (hM : ∀ t ∈ Ioo a b, ‖iteratedDeriv 2 f t‖ ≤ M) {x : ℝ} (hx : x ∈ Icc a b) :
     ‖f x - (f a + ((x - a) / (b - a)) • (f b - f a))‖ ≤ M * (b - a) ^ 2 / 8 := by

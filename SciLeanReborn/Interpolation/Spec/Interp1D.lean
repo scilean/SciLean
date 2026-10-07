@@ -92,7 +92,8 @@ theorem Interp1D.linear_error_le {n : ℕ} (xs : ℝ^[n]) (hx : StrictMono (Node
   have hM0 : 0 ≤ M := (norm_nonneg _).trans (hM x hxx)
   have key := Theory.Interp.norm_sub_linear_le (E := ℝ^[J]) hlt (f := f) (hf.mono hsub)
     (M := M) (fun t ht => hM t (hsub ⟨ht.1.le, ht.2.le⟩)) (x := x) ⟨hxi, hxj⟩
-  have hmesh := Theory.Interp.sub_le_meshSize (Nodes xs) (i := ⟨p, by omega⟩) (j := ⟨p + 1, hpn⟩) rfl
+  have hmesh := Theory.Interp.sub_le_meshSize (Nodes xs) (i := ⟨p, by omega⟩) (j := ⟨p + 1, hpn⟩)
+      rfl
   have hd : 0 ≤ Nodes xs ⟨p + 1, hpn⟩ - Nodes xs ⟨p, by omega⟩ := by linarith
   have hsq : (Nodes xs ⟨p + 1, hpn⟩ - Nodes xs ⟨p, by omega⟩) ^ 2 ≤ meshSize xs ^ 2 :=
     pow_le_pow_left₀ hd hmesh 2
@@ -136,8 +137,10 @@ theorem Interp1D.cubicSpline_clamped_error_le {n : ℕ} (xs : ℝ^[n]) (hx : Str
     (hM : ∀ x ∈ span xs (by omega), ‖iteratedDeriv 4 f x‖ ≤ M) (x : ℝ)
     (hxx : x ∈ span xs (by omega)) :
     ‖f x - Impl.Interp.Interp1D.eval
-        (Impl.Interp.interp1D (.cubicSpline (.clamped (derivWithin f (span xs (by omega)) xs[(⟨0, by omega⟩ : Fin n)])
-          (derivWithin f (span xs (by omega)) xs[(⟨n - 1, by omega⟩ : Fin n)]))) xs (sample f xs)) x‖ ≤
+        (Impl.Interp.interp1D (.cubicSpline (.clamped (derivWithin f (span xs (by omega)) xs[(⟨0, by
+            omega⟩ : Fin n)])
+          (derivWithin f (span xs (by omega)) xs[(⟨n - 1, by omega⟩ : Fin n)]))) xs (sample f xs))
+              x‖ ≤
       5 / 384 * meshSize xs ^ 4 * M := by
   exact clamped_error_of_slopes xs hx hn f _ _ hf M hM rfl rfl x hxx
 

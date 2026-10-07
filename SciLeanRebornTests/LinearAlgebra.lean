@@ -57,7 +57,8 @@ def triBands (n : ℕ) : Float^[n] × Float^[n] × Float^[n] × Float^[n] :=
 /-- Row `i` of `A x`, for the (cyclic if `cyclic`) tridiagonal matrix with bands `l`, `d`, `u`,
 for values in a type with `+` and scalar multiplication by `Float`. -/
 def triRow {n : ℕ} {Y : Type} {Rs : ℕ → Type} {nY : ℕ} [RealModelOps Float Rs]
-    [HasDefaultFlatRepr Y Rs] [HasFlatRepr Y Rs nY] [ValueSpace Y Float] (cyclic : Bool) (l d u : Float^[n]) (x : Y^[n]) (i : Fin n) : Y :=
+    [HasDefaultFlatRepr Y Rs] [HasFlatRepr Y Rs nY] [ValueSpace Y Float] (cyclic : Bool) (l d u :
+        Float^[n]) (x : Y^[n]) (i : Fin n) : Y :=
   letI : Inhabited Y := ⟨0⟩
   let prev : Y :=
     if h : 0 < i.val then x[(⟨i.val - 1, by omega⟩ : Fin n)]
@@ -144,17 +145,21 @@ def runTridiagonal : IO Unit := do
   -- residuals, scalar and `Float^[3]` values
   for n in [1, 2, 5, 50] do checkTri false n
   for n in [1, 2, 3, 10, 50] do checkTri true n
-  -- a zero pivot gives `none`: `d = [1, 1, 1]`, `l = [0, 1, 1]`, `u = [1, 1, 0]` has `β₁ = 1 - 1 = 0`
+  -- a zero pivot gives `none`: `d = [1, 1, 1]`, `l = [0, 1, 1]`, `u = [1, 1, 0]` has `β₁ = 1 - 1 =
+  -- 0`
   let ones : Float^[3] := ⊞[1.0, 1.0, 1.0]
   let l0 : Float^[3] := ⊞[0.0, 1.0, 1.0]
   let u0 : Float^[3] := ⊞[1.0, 1.0, 0.0]
   let b3 : Float^[3] := ⊞[1.0, 2.0, 3.0]
   expect "tridiagonal zero pivot" (Tridiagonal.solve l0 ones u0 b3).isNone
-  expect "tridiagonal zero pivot (Float^[3] values)" (Tridiagonal.solve l0 ones u0 (triVec 3)).isNone
+  expect "tridiagonal zero pivot (Float^[3] values)" (Tridiagonal.solve l0 ones u0 (triVec
+      3)).isNone
   expect "tridiagonal zero first pivot" (Tridiagonal.solve l0 (0 : Float^[3]) u0 b3).isNone
-  -- cyclic: the singular matrix `[[1, 1], [1, 1]]` (`m = 2`, `d = 0`, `l = u = 1/2`), `m = 1` with `d + l + u = 0`
+  -- cyclic: the singular matrix `[[1, 1], [1, 1]]` (`m = 2`, `d = 0`, `l = u = 1/2`), `m = 1` with
+  -- `d + l + u = 0`
   let half : Float^[2] := ⊞[0.5, 0.5]
-  expect "cyclic singular m=2" (Tridiagonal.solveCyclic half (0 : Float^[2]) half ⊞[1.0, 2.0]).isNone
+  expect "cyclic singular m=2" (Tridiagonal.solveCyclic half (0 : Float^[2]) half ⊞[1.0,
+      2.0]).isNone
   expect "cyclic singular m=1"
     (Tridiagonal.solveCyclic (⊞[-1.0] : Float^[1]) ⊞[3.0] ⊞[-2.0] ⊞[1.0]).isNone
 
