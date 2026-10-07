@@ -75,3 +75,11 @@ for name, f, a, b in [("x^2-2", lambda t: t*t - 2, 1, 2),
     r = optimize.brentq(f, a, b, xtol=1e-15, rtol=1e-12, full_output=True)
     print(f"brentq {name} on [{a}, {b}]:", repr(r[0]), "iterations:", r[1].iterations,
           "function_calls:", r[1].function_calls)
+
+# Root finding, Newton and secant (SciPy `newton`, tol = 1e-14; with `fprime` it is Newton, with
+# `x1` the secant method, without both the secant method from x0 and x0 * (1 + 1e-4) + 1e-4)
+for name, f, fp, x0, x1 in [("x^2-2", lambda t: t*t - 2, lambda t: 2*t, 1.0, 2.0),
+                            ("cos x - x", lambda t: np.cos(t) - t, lambda t: -np.sin(t) - 1, 1.0, 0.0)]:
+    print(f"newton {name} from {x0} (fprime):", repr(float(optimize.newton(f, x0, fprime=fp, tol=1e-14))))
+    print(f"newton {name} (secant {x0}, {x1}):", repr(float(optimize.newton(f, x0, x1=x1, tol=1e-14))))
+    print(f"newton {name} from {x0} (no fprime):", repr(float(optimize.newton(f, x0, tol=1e-14))))

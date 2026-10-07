@@ -27,7 +27,7 @@ def sqrt2 : Roots.Result Float :=
   Roots.findZero (fun x => x * x - 2) 1 2
 
 /-- The same by Newton, value and derivative together. -/
-noncomputable def sqrt2Newton : Roots.Result Float :=
+def sqrt2Newton : Roots.Result Float :=
   Roots.newton (fun x => (x * x - 2, 2 * x)) 1 { ftol := 1e-14 }
 
 /-- Intersection of the unit circle with the line `y = x`, as a 2×2 system. -/

@@ -5,8 +5,7 @@ import SciLeanRebornTests.Check
 /-!
 # RootFinding tests
 
-Entry points still to test: `Roots.secant`, `Roots.newton`, `Roots.newtonSystem`.
-References: SciPy `brentq`, `newton`, `fsolve`.
+Entry points still to test: `Roots.newtonSystem`. References: SciPy `brentq`, `newton`, `fsolve`.
 
 ## Bisection
 
@@ -34,6 +33,17 @@ asserted, since the stopping tests differ slightly.
 * `cos x - x` on `[0, 1]`: `0.7390851332151559`.
 * Kepler `E - 0.5 sin E - 1` on `[0, 2]`: `1.4987011335178484`.
 * `x - 1` on `[1, 2]`: `1.0` (1 iteration, 2 calls in SciPy; 0 iterations here).
+
+## Secant and Newton
+
+SciPy `newton` with `tol = 1e-14` (`reference/plan_values.py`); with `fprime` it is Newton, with
+`x1` the secant method. All the roots below are compared to `1e-11`, far above the final step size
+of both methods (quadratic and superlinear convergence from these starts, default
+`xtol = 0, rtol = 1e-12`).
+
+* `x² - 2`: Newton from `1` gives `1.414213562373095`, secant from `(1, 2)` gives
+  `1.4142135623730951` (`Float.sqrt 2 = 1.4142135623730951`).
+* `cos x - x`: Newton from `1` and secant from `(0, 1)` both give `0.7390851332151607`.
 -/
 
 open SciLeanReborn SciLeanRebornTests
@@ -119,7 +129,64 @@ def SciLeanRebornTests.Roots.brentTests : IO Unit := do
   expectNear "Examples.sqrt2" Examples.sqrt2.x (Float.sqrt 2) tol
   expect "Examples.sqrt2 status" (Examples.sqrt2.status == .converged)
 
+/-- Secant and Newton tests against closed forms and SciPy `newton`; throws on failure. -/
+def SciLeanRebornTests.Roots.openTests : IO Unit := do
+  let tol : Float := 1e-11
+  let f2 := fun x : Float => x * x - 2
+  -- `√2` by secant from `(1, 2)` and by Newton from `1`
+  let s := Roots.secant f2 1 2
+  expectNear "secant √2" s.x (Float.sqrt 2) tol
+  expectNear "secant √2 (SciPy newton)" s.x 1.4142135623730951 tol
+  expect "secant √2 status" (s.status == .converged)
+  expect "secant √2 evals" (s.evals == s.iterations + 2)
+  expect "secant √2 fx" (s.fx == f2 s.x)
+  let n := Roots.newton (fun x : Float => (x * x - 2, 2 * x)) 1
+  expectNear "newton √2" n.x (Float.sqrt 2) tol
+  expectNear "newton √2 (SciPy newton)" n.x 1.414213562373095 tol
+  expect "newton √2 status" (n.status == .converged)
+  expect "newton √2 evals" (n.evals == n.iterations + 1)
+  expect "newton √2 fx" (n.fx == f2 n.x)
+  let e := Examples.sqrt2Newton
+  expectNear "Examples.sqrt2Newton" e.x (Float.sqrt 2) tol
+  expect "Examples.sqrt2Newton status" (e.status == .converged)
+  -- `cos x - x`
+  let g := fun x : Float => Float.cos x - x
+  let gs := Roots.secant g 0 1
+  expectNear "secant cos x - x (SciPy newton)" gs.x 0.7390851332151607 tol
+  expect "secant cos x - x status" (gs.status == .converged)
+  expect "secant cos x - x evals" (gs.evals == gs.iterations + 2)
+  let gn := Roots.newton (fun x : Float => (Float.cos x - x, -Float.sin x - 1)) 1
+  expectNear "newton cos x - x (SciPy newton)" gn.x 0.7390851332151607 tol
+  expect "newton cos x - x status" (gn.status == .converged)
+  expect "newton cos x - x evals" (gn.evals == gn.iterations + 1)
+  -- Newton from a bad start: `x³ - 2x + 2` from `0` cycles `0 ↔ 1` exactly
+  let cyc := Roots.newton (fun x : Float => (x * x * x - 2 * x + 2, 3 * x * x - 2)) 0
+  expect "newton cycle status" (cyc.status == .maxIter)
+  expect "newton cycle iterations" (cyc.iterations == 100)
+  expect "newton cycle evals" (cyc.evals == 101)
+  expect "newton cycle x" (cyc.x == 0 || cyc.x == 1) s!"x = {cyc.x}"
+  -- singular: zero derivative at the start, and equal values for the secant
+  let sg := Roots.newton (fun x : Float => (x * x - 2, 2 * x)) 0
+  expect "newton singular status" (sg.status == .singular)
+  expect "newton singular iterations" (sg.iterations == 0)
+  expect "newton singular evals" (sg.evals == 1)
+  expect "newton singular x" (sg.x == 0 && sg.fx == -2)
+  let sc := Roots.secant (fun _ : Float => 1) 0 1
+  expect "secant singular status" (sc.status == .singular)
+  expect "secant singular iterations" (sc.iterations == 0)
+  expect "secant singular evals" (sc.evals == 2)
+  -- tolerances off, `maxIter = 3`: the third Newton iterate of `x² - 2` from `1`, by hand
+  let step := fun x : Float => x - (x * x - 2) / (2 * x)
+  let x3 := step (step (step 1))
+  let t := Roots.newton (fun x : Float => (x * x - 2, 2 * x)) 1
+    { xtol := 0, rtol := 0, ftol := 0, maxIter := 3 }
+  expect "newton 3 iterations status" (t.status == .maxIter)
+  expect "newton 3 iterations x" (t.x == x3) s!"{t.x} vs {x3}"
+  expect "newton 3 iterations fx" (t.fx == x3 * x3 - 2)
+  expect "newton 3 iterations count" (t.iterations == 3 && t.evals == 4)
+
 /-- Runs the RootFinding tests; throws on failure. -/
 def SciLeanRebornTests.Roots.run : IO Unit := do
   SciLeanRebornTests.Roots.bisectionTests
   SciLeanRebornTests.Roots.brentTests
+  SciLeanRebornTests.Roots.openTests
