@@ -304,7 +304,7 @@ Findings).
 
 Exit criterion: the general one. Expected `Proof: hard`: none.
 
-## Phase 2: Quadrature
+## Phase 2: Quadrature [done]
 
 Design §5.4. Base file: `Rule` constructors and `apply`/`composite`, `integrate`, `integrateOn`.
 
@@ -346,6 +346,41 @@ phase); this step is the new "no API change" baseline for these declarations.
 `n ≠ 7` it returns the `n`- and `(2n + 1)`-point Gauss–Legendre rules (internal `δ₀ = 1e-12`), which
 is not a nested Kronrod extension; the base docstring says so. Laurie's algorithm needs a symmetric
 tridiagonal eigensolver, which NumLean lacks (roadmap, with Golub–Welsch nodes for large `n`).
+
+Done: all four items, and the benchmarks and comparison rows (`quad.adaptive`, `quad.infinite`,
+`quad.vector`, `quad.gauss`, `quad.composite`; the seven quadrature rows are `done`). The axioms of
+the eleven base theorems are pinned by `#guard_msgs` in `SciLeanRebornTests/Quadrature.lean`:
+`propext`, `Classical.choice`, `Quot.sound`, plus `sorryAx` for `gaussLegendre_composite_error_le`.
+
+### Done / settled in the phase (for the plan updater)
+
+- **API change** (Tomáš, 2026-10-07): `Rule.gaussLegendre n δ` returns a `CertifiedRule`; the three
+  old Gauss–Legendre theorems became `gaussLegendre_certified`, `_nodes_weights`, `_exact`,
+  `_composite_error_le` (statements in the paragraph above). Base diff against `083c748`: Phase 0
+  layout (definitions delegating to Impl), this change, and the `gaussKronrod` restriction sentence.
+- **`CertifiedRule` and `RuleStatus`** (`Quadrature/Basic.lean`): `.success` iff `0 < δ`, `Pₙ`
+  changes sign at `xᵢ ± δ`, the brackets are disjoint, increasing, inside `(-1, 1)`, and all weight
+  denominators `(1 - xᵢ²) Pₙ'(xᵢ)²` are positive. The theory side: brackets capture all roots
+  (`abs_sub_gaussLegendreNodes_lt_of_brackets`), perturbation theorems with existential `C, δ₀`
+  (`gaussLegendre_perturb_*`).
+- **Extra checks**: `a = b` in `integrate` gets status `.converged` iff `0 ≤ atol` (else
+  `.maxSubintervals`) so that `integrate_converged` holds; `rnorm_eq_norm_tensor`
+  (`LinearAlgebra/Spec/Norm.lean`, GAP(N16)); `Rule.apply_eq_real` scalar bridge; `integrateOn` is
+  a `match` calling `integrate` with the transformed integrand (singular endpoints never evaluated);
+  `integrate` re-sums the heap after each bisection (O(m)), evaluation count `15·(2m − 1)` at `n = 7`.
+- **`gaussKronrod` restriction**: tabulated for `n = 7` only (G7K15); other `n` return the `n`- and
+  `(2n + 1)`-point Gauss–Legendre rules (not nested). Laurie's algorithm and Golub–Welsch nodes
+  need a symmetric tridiagonal eigensolver in NumLean (roadmap).
+- **`Proof: hard`**: only `Theory.Quad.gaussLegendre_composite_error_le` (exact Peano-kernel bound).
+  Explicit perturbation constants are not stated (`C, δ₀` existential). `gaussLegendre_nodes_weights`
+  is proved (Mathlib's Legendre API was not needed; own `Theory/Legendre.lean`).
+- **GAP markers**: N3/N10 (`Inhabited R` for `⊞[…]` tables, `letI : Inhabited R := ⟨0⟩`), N4 (generic
+  literals via `RatCast`, hoisted constants), N13 (no sort/heap: array-backed segment heap), N16.
+- **Measured Float accuracies** (tests): `gaussian` error 4.4e-16 (2 subintervals, 45 evals);
+  whole line `∫ e^{-x²}` 2.0e-15 (8, 225); `x^{-1/2}` on `[0, 1]` 1.1e-8 (45 subintervals, 1335 evals,
+  SciPy 231); polynomial exactness of Gauss–Legendre `n ≤ 20`, Clenshaw–Curtis, G7/K15 to 1e-14;
+  `gaussLegendre 5` against `leggauss(5)` to 1e-15; composite trapezoid/Simpson rates ≈ 100 / 10⁴
+  per decade of `m`.
 
 Exit criterion: the general one. Expected `Proof: hard`: `gaussLegendre_composite_error_le`
 (Peano kernel with the explicit constant), `gaussLegendre_nodes_weights` if Mathlib's Legendre

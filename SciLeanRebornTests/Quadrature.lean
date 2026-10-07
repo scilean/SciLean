@@ -353,6 +353,89 @@ def testSegmentHeap : IO Unit := do
   let want : Array Float := (Array.range 31).reverse.map (·.toFloat)
   expect "segment heap pops in decreasing order" (got == want && heap.size == 0) s!"{got}"
 
+/-! ## Axiom audit
+
+The base theorems of the area depend only on the three standard axioms, except
+`Rule.gaussLegendre_composite_error_le`, which also depends on `sorryAx` through the one
+`Proof: hard` Theory bound (`Theory.Quad.gaussLegendre_composite_error_le`). -/
+
+/--
+info: 'SciLeanReborn.Quad.Rule.apply_eq' depends on axioms:
+[propext, Classical.choice, Quot.sound]
+-/
+#guard_msgs (whitespace := lax) in
+#print axioms SciLeanReborn.Quad.Rule.apply_eq
+
+/--
+info: 'SciLeanReborn.Quad.Rule.composite_eq' depends on axioms:
+[propext, Classical.choice, Quot.sound]
+-/
+#guard_msgs (whitespace := lax) in
+#print axioms SciLeanReborn.Quad.Rule.composite_eq
+
+/--
+info: 'SciLeanReborn.Quad.Rule.gaussLegendre_certified' depends on axioms:
+[propext, Classical.choice, Quot.sound]
+-/
+#guard_msgs (whitespace := lax) in
+#print axioms SciLeanReborn.Quad.Rule.gaussLegendre_certified
+
+/--
+info: 'SciLeanReborn.Quad.Rule.gaussLegendre_nodes_weights' depends on axioms:
+[propext, Classical.choice, Quot.sound]
+-/
+#guard_msgs (whitespace := lax) in
+#print axioms SciLeanReborn.Quad.Rule.gaussLegendre_nodes_weights
+
+/--
+info: 'SciLeanReborn.Quad.Rule.gaussLegendre_exact' depends on axioms:
+[propext, Classical.choice, Quot.sound]
+-/
+#guard_msgs (whitespace := lax) in
+#print axioms SciLeanReborn.Quad.Rule.gaussLegendre_exact
+
+/--
+info: 'SciLeanReborn.Quad.Rule.gaussLegendre_composite_error_le' depends on axioms:
+[propext, sorryAx, Classical.choice, Quot.sound]
+-/
+#guard_msgs (whitespace := lax) in
+#print axioms SciLeanReborn.Quad.Rule.gaussLegendre_composite_error_le
+
+/--
+info: 'SciLeanReborn.Quad.Rule.trapezoid_composite_error_le' depends on axioms:
+[propext, Classical.choice, Quot.sound]
+-/
+#guard_msgs (whitespace := lax) in
+#print axioms SciLeanReborn.Quad.Rule.trapezoid_composite_error_le
+
+/--
+info: 'SciLeanReborn.Quad.integrate_converged' depends on axioms:
+[propext, Classical.choice, Quot.sound]
+-/
+#guard_msgs (whitespace := lax) in
+#print axioms SciLeanReborn.Quad.integrate_converged
+
+/--
+info: 'SciLeanReborn.Quad.integrate_value_eq' depends on axioms:
+[propext, Classical.choice, Quot.sound]
+-/
+#guard_msgs (whitespace := lax) in
+#print axioms SciLeanReborn.Quad.integrate_value_eq
+
+/--
+info: 'SciLeanReborn.Quad.integrateOn_univ' depends on axioms:
+[propext, Classical.choice, Quot.sound]
+-/
+#guard_msgs (whitespace := lax) in
+#print axioms SciLeanReborn.Quad.integrateOn_univ
+
+/--
+info: 'SciLeanReborn.Quad.integral_univ_eq_transformed' depends on axioms:
+[propext, Classical.choice, Quot.sound]
+-/
+#guard_msgs (whitespace := lax) in
+#print axioms SciLeanReborn.Quad.integral_univ_eq_transformed
+
 end SciLeanRebornTests.Quad
 
 /-- Runs the Quadrature tests; throws on failure. -/

@@ -45,8 +45,11 @@ The thin public API is in place (PR #2: root finding, quadrature, interpolation,
 The fill plan completes it: Phase 0 the Theory/Impl/Spec layout, Phases 1–4 the four areas,
 Phase 5 the ODE public API skeleton. Phase 1 is done: root finding (`bisection`, `brent`,
 `findZero`, `secant`, `newton`, `newtonSystem`, with the dense LU it uses) is implemented and
-proved, tested against SciPy and benchmarked. Quadrature, interpolation and optimization still
-have `sorry` bodies and proofs.
+proved, tested against SciPy and benchmarked. Phase 2 is done: quadrature (`Rule` constructors with
+`apply`/`composite`, the checked `gaussLegendre`, `gaussKronrod`, `clenshawCurtis`, `trapezoid`,
+`simpson`, adaptive `integrate` and `integrateOn`) is implemented and proved except the exact
+Peano-kernel bound of the composite Gauss rule (the one `Proof: hard` `sorry`), tested against
+SciPy and benchmarked. Interpolation and optimization still have `sorry` bodies and proofs.
 
 ## Build
 

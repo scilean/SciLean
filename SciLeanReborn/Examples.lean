@@ -9,8 +9,8 @@ public import SciLeanReborn.Optimization
 # Examples
 
 What calling the API looks like at `Float`. The root-finding examples and the quadrature examples
-`gaussian`, `gaussianLine`, `gl5` and `moments` are implemented and computable; `scileantests`
-runs the root-finding ones, `gaussian`, `gaussianLine` and `moments`, and checks the results. The
+(`gaussian`, `gaussianLine`, `gl5`, `moments`) are implemented and computable; `scileantests`
+runs the root-finding ones and the quadrature ones and checks the results. The
 other examples only type-check (the bodies they call are still `sorry`), they are here so the
 reviewer sees the call sites, not just the signatures. They are `noncomputable` for the same
 reason: a closed `sorry` constant would be run at module initialisation and abort `scileantests`.
@@ -75,7 +75,8 @@ noncomputable def uniformLinear : Float :=
 /-- Polynomial interpolation at Chebyshev nodes. -/
 noncomputable def chebyshev : Float :=
   let xs := Interp.chebyshevNodes 20 (-1) 1
-  (Interp.interp1D .lagrange xs (Tensor.ofFn fun i : Fin 20 => 1 / (1 + 25 * xs[i] * xs[i]))).eval 0.7
+  (Interp.interp1D .lagrange xs
+    (Tensor.ofFn fun i : Fin 20 => 1 / (1 + 25 * xs[i] * xs[i]))).eval 0.7
 
 /-- A 4×3 grid of vector-valued data. -/
 noncomputable def grid2D (values : (Float^[3])^[4, 3]) : Float^[3] :=
