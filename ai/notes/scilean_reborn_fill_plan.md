@@ -45,6 +45,9 @@ SciLeanReborn/LinearAlgebra/Impl/      dense LU, tridiagonal solve: an area of i
                                        Impl of other areas (Theory/Spec when it gets a public API);
                                        `Impl/Scalar.lean` holds the shared scalar comparison helpers
                                        `rle`/`rlt`/`rabs`/`rmax`/`rmin`
+SciLeanReborn/LinearAlgebra/Spec/      the at-ℝ facts about the shared kernels that other areas' Spec
+                                       use: scalar helpers (`Spec/Scalar.lean`), later `LU.solve`
+                                       correctness
 SciLeanReborn/Examples.lean            usage at Float; built explicitly, not imported by the root
 SciLeanRebornTests/<Area>.lean         runtime tests against SciPy reference values
 ```
