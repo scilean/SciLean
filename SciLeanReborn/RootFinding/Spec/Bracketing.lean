@@ -19,6 +19,7 @@ public import SciLeanReborn.LinearAlgebra.Spec.Scalar
 namespace SciLeanReborn.Spec.Roots
 
 open NumLean SciLeanReborn.Roots SciLeanReborn.Theory.Roots SciLeanReborn.Spec.LinearAlgebra
+  SciLeanReborn.Impl.LinearAlgebra
 
 /-- The loop of `Impl.Roots.bisection` at `ℝ`, started with `k` halvings done on the bracket
 `(a, b)` (with the cached `f a`), ends after `j` more halvings: it reports `converged` or
@@ -117,22 +118,189 @@ theorem bisection_converged (f : ℝ → ℝ) (a b : ℝ) (cfg : Config ℝ) (ha
   rw [abs_of_nonneg hnn] at hw
   linarith
 
+/-! ### Brent–Dekker -/
+
+/-- An `Impl.Roots.BrentState` at `ℝ` as a `Theory.Roots.BrentState`, field by field. -/
+def brentStateToTheory (st : Impl.Roots.BrentState ℝ) : Theory.Roots.BrentState :=
+  { a := st.a, b := st.b, c := st.c, d := st.d, fa := st.fa, fb := st.fb, fc := st.fc,
+    mflag := st.mflag }
+
+/-- At `ℝ`, `Impl.Roots.BrentState.orient` is `Theory.Roots.BrentState.orient`.
+Proof: routine. -/
+theorem brentStateToTheory_orient (st : Impl.Roots.BrentState ℝ) :
+    brentStateToTheory st.orient = (brentStateToTheory st).orient := by
+  unfold Impl.Roots.BrentState.orient Theory.Roots.BrentState.orient
+  by_cases h : |st.fa| < |st.fb| <;> simp [h, brentStateToTheory]
+
+/-- At `ℝ`, `Impl.Roots.brentInit` is `Theory.Roots.brentInit`.
+Proof: routine. -/
+theorem brentStateToTheory_brentInit (a b fa fb : ℝ) :
+    brentStateToTheory (Impl.Roots.brentInit a b fa fb) = Theory.Roots.brentInit a b fa fb := by
+  unfold Impl.Roots.brentInit Theory.Roots.brentInit
+  by_cases h : |fa| < |fb| <;>
+    simp [h, brentStateToTheory, Impl.Roots.BrentState.orient, Theory.Roots.BrentState.orient]
+
+/-- At `ℝ`, the interpolation candidate of `Impl.Roots.brentStep` is
+`Theory.Roots.brentCandidate`.
+Proof: routine. -/
+theorem brentCandidate_toTheory (st : Impl.Roots.BrentState ℝ) :
+    brentCandidate (brentStateToTheory st) =
+      if (!req st.fa st.fc && !req st.fb st.fc) = true then
+        st.a * st.fb * st.fc / ((st.fa - st.fb) * (st.fa - st.fc)) +
+          st.b * st.fa * st.fc / ((st.fb - st.fa) * (st.fb - st.fc)) +
+          st.c * st.fa * st.fb / ((st.fc - st.fa) * (st.fc - st.fb))
+      else st.b - st.fb * (st.b - st.a) / (st.fb - st.fa) := by
+  simp [brentCandidate, brentStateToTheory]
+  rfl
+
+/-- At `ℝ`, `Theory.Roots.brentChoice` is the choice of the evaluated point in
+`Impl.Roots.brentStep`, written with the comparison helpers.
+Proof: routine (rewrite the helpers, then split on `mflag`). -/
+theorem brentChoice_toTheory (xtol rtol : ℝ) (st : Impl.Roots.BrentState ℝ) :
+    brentChoice xtol rtol (brentStateToTheory st) =
+      let s₀ := brentCandidate (brentStateToTheory st)
+      let u := (3 * st.a + st.b) / 4
+      let lo := rmin u st.b
+      let hi := rmax u st.b
+      let δ := xtol + rtol * rabs st.b
+      let bisect :=
+        !(rlt lo s₀ && rlt s₀ hi) ||
+        (st.mflag && rle (rabs (st.b - st.c) / 2) (rabs (s₀ - st.b))) ||
+        (!st.mflag && rle (rabs (st.c - st.d) / 2) (rabs (s₀ - st.b))) ||
+        (st.mflag && rle (rabs (st.b - st.c)) δ) ||
+        (!st.mflag && rle (rabs (st.c - st.d)) δ)
+      (if bisect then (st.a + st.b) / 2 else s₀, bisect) := by
+  obtain ⟨a, b, c, d, fa, fb, fc, _ | _⟩ := st <;>
+    simp only [brentChoice, brentStateToTheory, rle_real, rlt_real, rabs_real, rmin_real,
+      rmax_real, Bool.decide_or, Bool.decide_and, decide_not, Bool.decide_eq_true,
+      Bool.decide_eq_false, Bool.not_true, Bool.not_false, Bool.true_and, Bool.false_and,
+      Bool.or_false, Bool.false_or, decide_true, Bool.or_assoc]
+
+/-- At `ℝ`, `Impl.Roots.brentStep` is `Theory.Roots.brentStep` with the tolerances of `cfg`.
+Proof: routine (unfold both and rewrite the comparison helpers). -/
+theorem brentStateToTheory_brentStep (f : ℝ → ℝ) (cfg : Config ℝ)
+    (st : Impl.Roots.BrentState ℝ) :
+    brentStateToTheory (Impl.Roots.brentStep f cfg st) =
+      Theory.Roots.brentStep f cfg.xtol cfg.rtol (brentStateToTheory st) := by
+  unfold Impl.Roots.brentStep Theory.Roots.brentStep
+  rw [brentChoice_toTheory, brentCandidate_toTheory]
+  dsimp only
+  rw [brentStateToTheory_orient]
+  congr 1
+  simp only [brentStateToTheory, rlt_real, decide_eq_true_eq]
+  split_ifs <;> rfl
+
+
+/-- At `ℝ`, the Brent–Dekker loop started on a state whose Theory image satisfies `BrentInv`
+either reports `converged` at a reached state `s` satisfying `BrentInv`, with `x = s.b` and one of
+the two stopping tests (an exact zero with a nonnegative tolerance, or the bracket width), or
+reports `maxIter`.
+Proof: routine (induction on the fuel, with `brentStep_inv` for the invariant). -/
+theorem brentLoop_spec (f : ℝ → ℝ) (a₀ b₀ : ℝ) (cfg : Config ℝ) (fuel k : ℕ)
+    (st : Impl.Roots.BrentState ℝ) (h : BrentInv f a₀ b₀ (brentStateToTheory st)) :
+    ((Impl.Roots.brentLoop f cfg fuel k st).status = .converged ∧
+      ∃ s : Theory.Roots.BrentState, BrentInv f a₀ b₀ s ∧
+        (Impl.Roots.brentLoop f cfg fuel k st).x = s.b ∧
+        ((s.fb = 0 ∧ 0 ≤ cfg.xtol + cfg.rtol * |s.b|) ∨
+          |s.b - s.a| ≤ cfg.xtol + cfg.rtol * |s.b|)) ∨
+      (Impl.Roots.brentLoop f cfg fuel k st).status = .maxIter := by
+  induction fuel generalizing k st with
+  | zero =>
+    by_cases hz : st.fb = 0
+    · by_cases hδ : 0 ≤ cfg.xtol + cfg.rtol * |st.b|
+      · left
+        refine ⟨by simp [Impl.Roots.brentLoop, hz, hδ], brentStateToTheory st, h,
+          by simp [Impl.Roots.brentLoop, hz, brentStateToTheory], Or.inl ⟨hz, hδ⟩⟩
+      · right
+        simp [Impl.Roots.brentLoop, hz, hδ]
+    · by_cases hw : |st.b - st.a| ≤ cfg.xtol + cfg.rtol * |st.b|
+      · left
+        refine ⟨by simp [Impl.Roots.brentLoop, hz, hw], brentStateToTheory st, h,
+          by simp [Impl.Roots.brentLoop, hz, hw, brentStateToTheory], Or.inr hw⟩
+      · right
+        simp [Impl.Roots.brentLoop, hz, hw]
+  | succ n ih =>
+    by_cases hz : st.fb = 0
+    · by_cases hδ : 0 ≤ cfg.xtol + cfg.rtol * |st.b|
+      · left
+        refine ⟨by simp [Impl.Roots.brentLoop, hz, hδ], brentStateToTheory st, h,
+          by simp [Impl.Roots.brentLoop, hz, brentStateToTheory], Or.inl ⟨hz, hδ⟩⟩
+      · right
+        simp [Impl.Roots.brentLoop, hz, hδ]
+    · by_cases hw : |st.b - st.a| ≤ cfg.xtol + cfg.rtol * |st.b|
+      · left
+        refine ⟨by simp [Impl.Roots.brentLoop, hz, hw], brentStateToTheory st, h,
+          by simp [Impl.Roots.brentLoop, hz, hw, brentStateToTheory], Or.inr hw⟩
+      · have e : Impl.Roots.brentLoop f cfg (n + 1) k st =
+            Impl.Roots.brentLoop f cfg n (k + 1) (Impl.Roots.brentStep f cfg st) := by
+          simp [Impl.Roots.brentLoop, hz, hw]
+        rw [e]
+        apply ih
+        rw [brentStateToTheory_brentStep]
+        exact brentStep_inv f a₀ b₀ cfg.xtol cfg.rtol _ h hz
+
+/-- At `ℝ`, the Brent–Dekker loop never reports `noBracket`.
+Proof: routine (induction on the fuel). -/
+theorem brentLoop_ne_noBracket (f : ℝ → ℝ) (cfg : Config ℝ) (fuel k : ℕ)
+    (st : Impl.Roots.BrentState ℝ) :
+    (Impl.Roots.brentLoop f cfg fuel k st).status ≠ .noBracket := by
+  induction fuel generalizing k st with
+  | zero =>
+    simp only [Impl.Roots.brentLoop]
+    split_ifs <;> simp
+  | succ n ih =>
+    simp only [Impl.Roots.brentLoop]
+    split_ifs
+    · simp
+    · simp
+    · simp
+    · exact ih _ _
+
+/-- At `ℝ`, `Impl.Roots.brent` on a bracket with `f a * f b ≤ 0` is `Impl.Roots.brentLoop` from
+`Impl.Roots.brentInit`.
+Proof: routine. -/
+theorem brent_eq_brentLoop (f : ℝ → ℝ) (a b : ℝ) (cfg : Config ℝ) (hs : f a * f b ≤ 0) :
+    Impl.Roots.brent f a b cfg =
+      Impl.Roots.brentLoop f cfg cfg.maxIter 0 (Impl.Roots.brentInit a b (f a) (f b)) := by
+  simp [Impl.Roots.brent, not_lt.mpr hs]
+
 /-- Brent maintains a sign-changing bracket inside `[a, b]`, so a converged result is within the
 requested tolerance of a root.
-Proof: planned (bracket invariant of every Brent step: interpolation, secant and bisection all
-land inside the current bracket; then the intermediate value theorem). -/
+Proof: routine (`brentLoop_spec` from `brentInit_inv`: at the stopping state either `b` is an exact
+zero, or a root in the final bracket is within its width `|b - a|` of `b`). -/
 theorem brent_converged (f : ℝ → ℝ) (a b : ℝ) (cfg : Config ℝ) (hab : a ≤ b)
     (hs : f a * f b ≤ 0) (hc : ContinuousOn f (Set.Icc a b))
     (h : (Impl.Roots.brent f a b cfg).status = .converged) :
     ∃ x ∈ Set.Icc a b, f x = 0 ∧
       |(Impl.Roots.brent f a b cfg).x - x| ≤
         cfg.xtol + cfg.rtol * |(Impl.Roots.brent f a b cfg).x| := by
-  sorry
+  rw [brent_eq_brentLoop f a b cfg hs] at h ⊢
+  have hinv : BrentInv f a b (brentStateToTheory (Impl.Roots.brentInit a b (f a) (f b))) := by
+    rw [brentStateToTheory_brentInit]
+    exact brentInit_inv f a b hs
+  rcases brentLoop_spec f a b cfg cfg.maxIter 0 _ hinv with ⟨-, s, hsi, hx, hstop⟩ | hm
+  · rw [hx]
+    rcases hstop with ⟨hz, hδ⟩ | hw
+    · refine ⟨s.b, ?_, ?_, ?_⟩
+      · rw [← Set.uIcc_of_le hab]
+        exact hsi.2.2.2.2 Set.right_mem_uIcc
+      · rw [← hsi.2.1, hz]
+      · simpa using hδ
+    · rw [← Set.uIcc_of_le hab] at hc
+      obtain ⟨x, hxm, hfx⟩ := brentInv_exists_root hc hsi
+      refine ⟨x, ?_, hfx, (Set.abs_sub_right_of_mem_uIcc hxm).trans hw⟩
+      rw [← Set.uIcc_of_le hab]
+      exact hsi.2.2.2.2 hxm
+  · rw [hm] at h
+    exact absurd h (by decide)
 
 /-- Bracketing methods report `noBracket` exactly when the endpoint values have the same strict
 sign. Proof: routine. -/
 theorem brent_noBracket_iff (f : ℝ → ℝ) (a b : ℝ) (cfg : Config ℝ) :
     (Impl.Roots.brent f a b cfg).status = .noBracket ↔ 0 < f a * f b := by
-  sorry
+  by_cases hs : 0 < f a * f b
+  · simp [Impl.Roots.brent, hs]
+  · rw [brent_eq_brentLoop f a b cfg (not_lt.mp hs), iff_false_intro hs, iff_false]
+    exact brentLoop_ne_noBracket f cfg cfg.maxIter 0 _
 
 end SciLeanReborn.Spec.Roots
