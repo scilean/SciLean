@@ -136,6 +136,43 @@ for n, a, b in [(5, -1, 1), (20, 0, 3)]:
     k = np.arange(n)
     print(f"chebyshevNodes {n} {a} {b}:", repr(((a + b) / 2 - (b - a) / 2 * np.cos((2 * k + 1) * np.pi / (2 * n))).tolist()))
 
+# Interpolation: nearest and piecewise linear on non-uniform nodes (SciPy `interp1d`, extrapolating;
+# `numpy.interp` inside the span), their exact integrals and the slopes of the linear pieces
+ix = np.array([0.0, 0.5, 1.5, 2.0, 3.5])
+iy = np.array([1.0, 2.0, -1.0, 0.5, 3.0])
+iq = [-1.0, 0.0, 0.1, 0.25, 0.5, 1.0, 1.2, 1.5, 1.75, 2.0, 2.8, 3.5, 4.5]
+f_lin = interpolate.interp1d(ix, iy, kind="linear", fill_value="extrapolate")
+f_nn = interpolate.interp1d(ix, iy, kind="nearest", fill_value="extrapolate")
+print("interp1d linear at", iq, ":", [float(f_lin(q)) for q in iq])
+print("interp1d nearest at", iq, ":", [float(f_nn(q)) for q in iq])
+print("numpy.interp at the queries inside [0, 3.5]:",
+      [float(np.interp(q, ix, iy)) for q in iq if 0 <= q <= 3.5])
+
+
+def exact_integral(f, a, b, extra):
+    """Exact integral of a piecewise linear (or step) function with kinks/breaks at `extra`."""
+    pts = sorted(set([a, b] + [t for t in extra if a < t < b]))
+    total = 0.0
+    for lo, hi in zip(pts[:-1], pts[1:]):
+        total += (hi - lo) * float(f((lo + hi) / 2))  # exact for linear and for steps
+    return float(total)
+
+
+mids = [(ix[i] + ix[i + 1]) / 2 for i in range(len(ix) - 1)]
+for a, b in [(0.0, 3.5), (0.2, 2.9), (-1.0, 0.3), (3.0, 5.0), (-0.5, 4.5), (1.0, 1.0)]:
+    print(f"integral linear [{a}, {b}]:", repr(exact_integral(f_lin, a, b, list(ix))),
+          " nearest:", repr(exact_integral(f_nn, a, b, mids)))
+print("linear slopes of the pieces:", [float((iy[i + 1] - iy[i]) / (ix[i + 1] - ix[i])) for i in range(4)])
+# sin on [0, pi], uniform nodes, piecewise linear: max error on a dense grid
+dense = np.linspace(0, np.pi, 100001)
+prev = None
+for npts in (5, 9, 17):
+    gx = np.linspace(0, np.pi, npts)
+    err = float(np.max(np.abs(np.interp(dense, gx, np.sin(gx)) - np.sin(dense))))
+    print(f"sin linear {npts} nodes: max error", repr(err),
+          "rate", None if prev is None else prev / err)
+    prev = err
+
 # Linear algebra: dense LU solves (numpy.linalg.solve)
 A = np.array([[0, 2, 1], [1, 1, 1], [2, 1, 3]], float)
 print("solve [[0,2,1],[1,1,1],[2,1,3]] x = [1,2,3]:", repr(np.linalg.solve(A, np.array([1.0, 2.0, 3.0])).tolist()))

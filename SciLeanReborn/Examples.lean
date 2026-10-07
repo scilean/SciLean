@@ -69,7 +69,7 @@ noncomputable def spline : Float × Float :=
   (p.eval 0.3, p.deriv 0.3)
 
 /-- Samples on a uniform grid, linear interpolation, then its integral over `[0, 1]`. -/
-noncomputable def uniformLinear : Float :=
+def uniformLinear : Float :=
   (Interp.Interp1D.uniform .linear 0 1 ⊞[0.0, 1, 4, 9, 16]).integral 0 1
 
 /-- Polynomial interpolation at Chebyshev nodes. -/

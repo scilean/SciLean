@@ -1,6 +1,7 @@
 module
 
 public import SciLeanReborn.Interpolation.Basic
+public import SciLeanReborn.Interpolation.Impl.Piecewise
 public import SciLeanReborn.LinearAlgebra.Impl.Tridiagonal
 
 /-!
@@ -8,6 +9,11 @@ public import SciLeanReborn.LinearAlgebra.Impl.Tridiagonal
 
 Implementations of `Interp.interp1D`, `Interp.Interp1D.uniform`, `.eval`, `.deriv` and `.integral`;
 see their docstrings for the contract.
+
+`eval`, `deriv` and `integral` dispatch on the method. For every method the cases `n ≤ 1` are the
+same: `n = 0` gives `0`, `n = 1` the constant `y₀` (derivative `0`, integral `(b − a) • y₀`). For
+`n ≥ 2`, `nearest` and `linear` are in `Impl/Piecewise.lean` (conventions there); `cubicSpline`
+and `lagrange` are still skeletons.
 -/
 
 @[expose] public section
@@ -31,25 +37,43 @@ namespace Interp1D
 
 variable {n : ℕ}
 
-/-- Data on a uniform grid. Implements `Interp.Interp1D.uniform`; its docstring is the
-contract. -/
-def uniform (method : Method Y) (lo hi : R) (ys : Y^[n]) : Interp1D R Y n := by
-  sorry
+/-- Data on a uniform grid: the nodes are `lo + i * (hi − lo) / (n − 1)`, and `lo` for `n = 1`.
+Implements `Interp.Interp1D.uniform`; its docstring is the contract. -/
+def uniform (method : Method Y) (lo hi : R) (ys : Y^[n]) : Interp1D R Y n :=
+  letI : Inhabited R := ⟨0⟩
+  { method, values := ys
+    nodes := Tensor.ofFn fun i : Fin n =>
+      if n ≤ 1 then lo else lo + (((i : ℕ) : R) * (hi - lo)) / ((n : R) - 1) }
 
 /-- Evaluate the interpolant. Implements `Interp.Interp1D.eval`; its docstring is the
 contract. -/
-def eval (p : Interp1D R Y n) (x : R) : Y := by
-  sorry
+def eval (p : Interp1D R Y n) (x : R) : Y :=
+  if n < 2 then firstValue p.values
+  else match p.method with
+    | .nearest => nearestEval p.nodes p.values x
+    | .linear => linearEval p.nodes p.values x
+    | .cubicSpline _ => sorry
+    | .lagrange => sorry
 
 /-- Derivative of the interpolant. Implements `Interp.Interp1D.deriv`; its docstring is the
 contract. -/
-def deriv (p : Interp1D R Y n) (x : R) : Y := by
-  sorry
+def deriv (p : Interp1D R Y n) (x : R) : Y :=
+  if n < 2 then 0
+  else match p.method with
+    | .nearest => 0
+    | .linear => linearDeriv p.nodes p.values x
+    | .cubicSpline _ => sorry
+    | .lagrange => sorry
 
 /-- Exact integral of the interpolant. Implements `Interp.Interp1D.integral`; its docstring is
 the contract. -/
-def integral (p : Interp1D R Y n) (a b : R) : Y := by
-  sorry
+def integral (p : Interp1D R Y n) (a b : R) : Y :=
+  if n < 2 then (b - a) • firstValue p.values
+  else match p.method with
+    | .nearest => nearestAnti p.nodes p.values b - nearestAnti p.nodes p.values a
+    | .linear => linearAnti p.nodes p.values b - linearAnti p.nodes p.values a
+    | .cubicSpline _ => sorry
+    | .lagrange => sorry
 
 end Interp1D
 
