@@ -1,12 +1,13 @@
 import SciLeanReborn
 import SciLeanRebornTests.Check
+import SciLeanReborn.Examples
 
 /-!
 # Quadrature tests
 
 Fixed rules: `Quad.Rule.apply`, `Quad.Rule.composite`, `Quad.Rule.trapezoid`, `Quad.Rule.simpson`,
 `Quad.Rule.gaussLegendre`, `Quad.Rule.clenshawCurtis`, `Quad.Rule.gaussKronrod`. Adaptive
-integration is tested by later steps of the phase.
+integration: `Quad.integrate` (`integrateOn` is tested by a later step of the phase).
 References: SciPy `quad`, `fixed_quad`.
 -/
 
@@ -229,6 +230,92 @@ def testGaussKronrodFallback : IO Unit := do
     expectNear s!"gaussKronrod 3 second rule ∫₋₁¹ x^{d}" (k.apply f (-1) 1) want 1e-14
     if d ≤ 5 then expectNear s!"gaussKronrod 3 first rule ∫₋₁¹ x^{d}" (g.apply f (-1) 1) want 1e-14
 
+/-- The bookkeeping of a `Quad.integrate` result on `a < b` with `perSeg` evaluations per segment:
+`m` segments come from `m - 1` bisections, so `evals = perSeg * (2m - 1)`. -/
+def expectEvals {Y : Type} (name : String) (r : Quad.Result Float Y) (perSeg : Nat) : IO Unit :=
+  expect s!"{name} evals" (r.evals == perSeg * (2 * r.subintervals - 1))
+    s!"evals {r.evals}, subintervals {r.subintervals}"
+
+/-- `Examples.gaussian`: `∫₋₁¹ e^{−x²}` with `rtol = 1e-10` against SciPy 1.16.2
+`quad(lambda x: np.exp(-x*x), -1, 1, epsabs=0, epsrel=1e-10) = 1.493648265624854` (21 evaluations,
+1 subinterval: QUADPACK's G10K21; `reference/plan_values.py`), tolerance `1e-12`. Observed:
+error `4.4e-16`,
+estimate `1.58e-12`, `.converged`, 2 subintervals, 45 evaluations. -/
+def testIntegrateGaussian : IO Unit := do
+  let r := Examples.gaussian
+  expect "integrate e^{-x²} converged" (r.status == .converged)
+  expectNear "integrate e^{-x²}" r.value 1.493648265624854 1e-12
+  expect "integrate e^{-x²} estimate ≤ tolerance" (r.errorEstimate ≤ 1e-10 * r.value.abs)
+  expectEvals "integrate e^{-x²}" r 15
+
+/-- `Examples.moments`: the vector-valued integrand `x ↦ (x, x²)` on `[0, 1]` with the default
+configuration; K15 is exact on it, so one segment converges, tolerance `1e-14`. -/
+def testIntegrateMoments : IO Unit := do
+  let r := Examples.moments
+  expect "integrate moments converged" (r.status == .converged)
+  expectNear "integrate moments [0]" r.value[0] 0.5 1e-14
+  expectNear "integrate moments [1]" r.value[1] (1 / 3) 1e-14
+  expect "integrate moments one segment" (r.subintervals == 1 && r.evals == 15)
+    s!"subintervals {r.subintervals}, evals {r.evals}"
+
+/-- `∫₀¹ x^{−1/2} = 2`, an integrable endpoint singularity (the Kronrod nodes are interior, so
+`f 0` is never evaluated); measured accuracy only: the value must be finite and within `1e-2` of
+`2`. Observed with the default configuration (`rtol = 1e-8`, G7K15): error `1.09e-8`, estimate
+`1.68e-8`, `.converged`, 45 subintervals, 1335 evaluations. SciPy 1.16.2 `quad(lambda x: x**-0.5, 0,
+1)` gives `1.9999999999999991` in 231 evaluations (6 subintervals), using QUADPACK's QAGS
+extrapolation, which `integrate` does not have. -/
+def testIntegrateSingular : IO Unit := do
+  let r := Quad.integrate (fun x : Float => 1 / Float.sqrt x) 0 1
+  expect "integrate x^{-1/2} finite" (!r.value.isNaN && !r.value.isInf) s!"{r.value}"
+  expectNear "integrate x^{-1/2} (measured accuracy)" r.value 2 1e-2
+  expectEvals "integrate x^{-1/2}" r 15
+
+/-- Edge cases. `a = b` gives exactly `0`, `.converged`, no segments and no evaluations. `a > b`
+negates the value of `[b, a]` and keeps its statistics: `∫₁⁰ eˣ = 1 - e`, tolerance `1e-14`.
+`maxSubintervals := 1` on the oscillating `sin (50 x)` over `[0, 1]` stops with
+`.maxSubintervals` after the first segment (15 evaluations). -/
+def testIntegrateEdge : IO Unit := do
+  let z := Quad.integrate Float.exp 1 1
+  expect "integrate a = b" (z.value == 0 && z.errorEstimate == 0 && z.status == .converged &&
+    z.subintervals == 0 && z.evals == 0)
+  let fwd := Quad.integrate Float.exp 0 1
+  let bwd := Quad.integrate Float.exp 1 0
+  expectNear "integrate a > b" bwd.value (1 - Float.exp 1) 1e-14
+  expect "integrate a > b negates [b, a]" (bwd.value == -fwd.value &&
+    bwd.errorEstimate == fwd.errorEstimate && bwd.status == fwd.status &&
+    bwd.subintervals == fwd.subintervals && bwd.evals == fwd.evals)
+  let h := Quad.integrate (fun x : Float => Float.sin (50 * x)) 0 1 { maxSubintervals := 1 }
+  expect "integrate maxSubintervals := 1" (h.status == .maxSubintervals && h.subintervals == 1 &&
+    h.evals == 15) s!"subintervals {h.subintervals}, evals {h.evals}"
+
+/-- `order := 3`: the fallback pair (3- and 7-point Gauss–Legendre, no shared nodes, so `3n + 1 =
+10` evaluations per segment) still reaches `1e-10` on `∫₋₁¹ e^{−x²}` with `rtol = 1e-10`.
+Observed: error `< 2.2e-16`,
+estimate `1.38e-10`, `.converged`, 21 subintervals, 410 evaluations (the estimate `‖K - G‖` is
+the error of the 3-point rule, so it is pessimistic). -/
+def testIntegrateOrder3 : IO Unit := do
+  let r := Quad.integrate (fun x : Float => Float.exp (-x * x)) (-1) 1 { rtol := 1e-10, order := 3 }
+  expect "integrate order 3 converged" (r.status == .converged)
+  expectNear "integrate order 3 e^{-x²}" r.value 1.493648265624854 1e-10
+  expectEvals "integrate order 3" r 10
+
+
+/-- The segment heap of `integrate` (GAP(N13)): after pushing the estimates `(7 k) mod 31`,
+`k < 31` (a permutation of `0, …, 30`), the pops return them in decreasing order. -/
+def testSegmentHeap : IO Unit := do
+  let mut heap : Array (Impl.Quad.Segment Float Float) := #[]
+  for k in [0:31] do
+    heap := Impl.Quad.SegmentHeap.push heap
+      { l := 0, r := 1, K := 0, err := ((7 * k) % 31).toFloat }
+  let mut got : Array Float := #[]
+  for _ in [0:31] do
+    if h : 0 < heap.size then
+      let p := Impl.Quad.SegmentHeap.popMax heap h
+      got := got.push p.1.err
+      heap := p.2
+  let want : Array Float := (Array.range 31).reverse.map (·.toFloat)
+  expect "segment heap pops in decreasing order" (got == want && heap.size == 0) s!"{got}"
+
 end SciLeanRebornTests.Quad
 
 /-- Runs the Quadrature tests; throws on failure. -/
@@ -245,3 +332,9 @@ def SciLeanRebornTests.Quad.run : IO Unit := do
   testClenshawCurtisExact
   testGaussKronrod7
   testGaussKronrodFallback
+  testSegmentHeap
+  testIntegrateGaussian
+  testIntegrateMoments
+  testIntegrateSingular
+  testIntegrateEdge
+  testIntegrateOrder3

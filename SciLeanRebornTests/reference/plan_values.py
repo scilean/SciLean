@@ -46,6 +46,13 @@ print("Clenshaw-Curtis 17: int_-1^1 e^x =", repr(float(ws @ np.exp(xs))), "exact
 print("int_0^1 e^x =", repr(np.e - 1))
 print("int_0^inf e^{-x^2} =", repr(np.sqrt(np.pi) / 2))
 print("int_-1^1 1/(1+25x^2) =", repr(2 * np.arctan(5) / 5))
+# Adaptive integration (`Quad.integrate` tests): QUADPACK QAGS with its default G10K21 pair
+r = integrate.quad(lambda x: np.exp(-x * x), -1, 1, epsabs=0, epsrel=1e-10, full_output=1)
+print("quad(exp(-x^2), -1, 1, epsrel=1e-10) =", repr(r[0]), "abserr", r[1],
+      "neval", r[2]["neval"], "subintervals", r[2]["last"])
+r = integrate.quad(lambda x: x**-0.5, 0, 1, full_output=1)
+print("quad(x^-1/2, 0, 1) =", repr(r[0]), "abserr", r[1], "neval", r[2]["neval"],
+      "subintervals", r[2]["last"])
 for f, name in [(np.sqrt, "sqrt"), (np.log, "log")]:
     r = integrate.quad(f, 0, 1, full_output=1, epsabs=1e-12, epsrel=1e-12)
     print(f"int_0^1 {name} =", repr(r[0]), "SciPy quad evaluations:", r[2]["neval"])

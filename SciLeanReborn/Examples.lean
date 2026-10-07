@@ -8,10 +8,11 @@ public import SciLeanReborn.Optimization
 /-!
 # Examples
 
-What calling the API looks like at `Float`. The root-finding examples are implemented and
-computable, and `scileantests` runs them and checks the results. The examples of the other areas
-only type-check (the bodies they call are still `sorry`), they are here so the reviewer sees the
-call sites, not just the signatures. They are `noncomputable` for the same reason: a closed `sorry`
+What calling the API looks like at `Float`. The root-finding examples and the quadrature examples
+`gaussian`, `gl5` and `moments` are implemented and computable; `scileantests` runs the
+root-finding ones, `gaussian` and `moments`, and checks the results. The other examples only
+type-check (the bodies they call are still `sorry`), they are here so the reviewer sees the call
+sites, not just the signatures. They are `noncomputable` for the same reason: a closed `sorry`
 constant would be run at module initialisation and abort `scileantests`. Drop the modifier once the
 bodies an example calls are implemented (Phases 2–4).
 -/
@@ -46,7 +47,7 @@ def circleLine : Roots.Result (Float^[2]) :=
 /-! ## Quadrature -/
 
 /-- `∫₋₁¹ exp (-x²)` adaptively, to relative tolerance `1e-10`. -/
-noncomputable def gaussian : Quad.Result Float Float :=
+def gaussian : Quad.Result Float Float :=
   Quad.integrate (fun x => Float.exp (-x * x)) (-1) 1 { rtol := 1e-10 }
 
 /-- `∫ℝ exp (-x²) = √π` through the whole-line transformation. -/
@@ -57,7 +58,7 @@ noncomputable def gaussianLine : Quad.Result Float Float :=
 def gl5 : Float := (Quad.Rule.gaussLegendre 5 1e-12).rule.apply (fun x => x * x * x) 0 1
 
 /-- A vector-valued integrand: the first two moments at once. -/
-noncomputable def moments : Quad.Result Float (Float^[2]) :=
+def moments : Quad.Result Float (Float^[2]) :=
   Quad.integrate (fun x => ⊞[x, x * x]) 0 1
 
 /-! ## Interpolation -/
