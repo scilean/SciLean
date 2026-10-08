@@ -1,13 +1,12 @@
 module
 
 public import SciLeanReborn.Basic
-public import Mathlib.Data.Rat.Defs
 
 /-!
 # ODE: shared types
 
-`Tableau`, `Method`, `Config`, `Status` and `Result`, imported by the `Impl` and `Spec` modules
-and re-exported by `SciLeanReborn.ODE`.
+`Tableau`, `Method`, `Config`, `Status`, `Result` and `FinalResult`, imported by the `Impl` and
+`Spec` modules and re-exported by `SciLeanReborn.ODE`.
 
 The initial value problem `x' = f t x`, `x t0 = x0` is passed as plain arguments
 `(f : R → R^[I] → R^[I]) (t0 t1 : R) (x0 : R^[I])`: there is no problem record, and the
@@ -142,10 +141,30 @@ structure Result (R X : Type) where
   status : Status
   /-- Number of accepted steps; `ts.size = steps + 1`. -/
   steps : ℕ
-  /-- Number of evaluations of `f`. -/
+  /-- Number of evaluations of `f` that the integration needs (see `solve`). -/
   evals : ℕ
 
 /-- Whether the solver reached `t1`. -/
 def Result.succeeded {R X : Type} (r : Result R X) : Bool := r.status = .success
+
+/-- The result of a final-state solver: `Result` without the arrays, so memory is `O(state)`. -/
+structure FinalResult (R X : Type) where
+  /-- Final time. -/
+  t : R
+  /-- Final state. -/
+  x : X
+  /-- Why the solver stopped. -/
+  status : Status
+  /-- Number of accepted steps. -/
+  steps : ℕ
+  /-- Number of evaluations of `f` that the integration needs, as in `Result.evals`. -/
+  evals : ℕ
+
+/-- Whether the final-state solver reached `t1`. -/
+def FinalResult.succeeded {R X : Type} (r : FinalResult R X) : Bool := r.status = .success
+
+/-- A `Result` without its arrays. -/
+def Result.final {R X : Type} (r : Result R X) : FinalResult R X :=
+  { t := r.t, x := r.x, status := r.status, steps := r.steps, evals := r.evals }
 
 end SciLeanReborn.ODE

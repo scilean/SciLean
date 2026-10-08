@@ -735,8 +735,14 @@ Jacobian oracle later. `solve` estimates the error by the embedded pair when `bH
 `-1/(p + 1)`). The specification (all at ℝ, `sorry`) has the one-step formulas,
 `Method.incrementLipschitz` (the Grönwall rate `Λ`, not the Lipschitz constant of `f`), the global
 error of `solveFixed` and `solve`, convergence of `solve`, the dense output error, and the
-structure of the results (`ts`, `xs`, `dxs`). All bodies and proofs are `sorry` until the area is
-implemented.
+structure of the results (`ts`, `xs`, `dxs`). Storage-free solvers return a `FinalResult` (no
+arrays, memory `O(state)`): the in-place `solveFinalInPlace`, `solveFixedFinalInPlace`,
+`solveUntilFinalInPlace` take `f t x dx` that writes `f t x` into a solver-owned buffer (only these
+get an implementation), and `solveFinal`, `solveFixedFinal`, `solveUntilFinal` are defined from
+them, so the equality is definitional; `solveFinal_eq` etc. relate them to the storing solvers,
+which needs `evals` to count only the calls the integration needs (not the ones that fill the last
+`dxs` entry). All bodies and proofs (except the three in-place equalities) are `sorry` until the
+area is implemented.
 
 ### 5.6 Optimization
 

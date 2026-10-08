@@ -148,7 +148,7 @@
   {
    "id": "ode",
    "title": "Differential equations",
-   "note": "Public API skeleton in place (bodies sorry); awaits review."
+   "note": "Public API skeleton in place (bodies sorry); awaits review. Final-state solvers (FinalResult, in-place right-hand sides) keep memory O(state)."
   },
   {
    "id": "linalg",
@@ -2817,6 +2817,10 @@
     {
      "fn": "ODE.solve",
      "note": "heunEuler (Heun–Euler 2(1)), dopri5, tsit5, custom tableau with bHat"
+    },
+    {
+     "fn": "ODE.solveFinal",
+     "note": "final state only, memory O(state); solveFinalInPlace takes an in-place f"
     }
    ],
    "scipy": [
@@ -2857,6 +2861,10 @@
     {
      "fn": "ODE.solveFixed",
      "note": "euler, midpoint, heun, ralston, rk4, custom tableau"
+    },
+    {
+     "fn": "ODE.solveFixedFinal",
+     "note": "final state only, memory O(state)"
     },
     {
      "fn": "ODE.step"

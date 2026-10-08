@@ -654,8 +654,8 @@ Settled by the planner:
   polynomial of degree `< p`, under `∑ᵢ bᵢ cᵢ^(k−1) = 1/k` for `k ≤ p` (`hord`); the named methods
   with rational coefficients satisfy `hord` (`Method.quadrature_conditions`; not `tsit5`, whose
   decimal coefficients satisfy it only approximately; `custom` assumes `hord`).
-- Size: `ODE.lean` + `ODE/Basic.lean` are 432 lines, above the 300 of the exit criterion; the
-  guidance of 2026-10-08 (more specification) gives way.
+- Size: `ODE.lean` + `ODE/Basic.lean` are 542 lines (372 + 170), above the 300 of the exit
+  criterion; the guidance of 2026-10-08 (more specification, final-state solvers) gives way.
 
 Settled by the owner on 2026-10-08 (decision (B): accept the skeleton with these changes, then
 stop again for a review of the revised skeleton; bodies still `sorry`, no Impl):
@@ -673,9 +673,23 @@ stop again for a review of the revised skeleton; bodies still `sorry`, no Impl):
 - Corrections made to the owner's statements while implementing them: the Grönwall rate is the
   increment constant `Λ`, not `L` (above); "exact on polynomial solutions" holds only for `f`
   independent of `x` (`step_polynomial`, above).
-- Added later the same day (14:01, 14:21, 14:36), not covered by this record: final-state solvers
-  without the `ts`/`xs`/`dxs` arrays and in-place right-hand sides, and the rule that the public API
-  files carry no citations or library comparisons (done for `ODE.lean` and `ODE/Basic.lean`).
+- Final-state solvers (14:01, 14:21): `FinalResult R X` (`t`, `x`, `status`, `steps`, `evals`, no
+  arrays; `Result.final` drops the arrays) and the in-place entry points `solveFinalInPlace`,
+  `solveFixedFinalInPlace`, `solveUntilFinalInPlace` with `f : R → R^[I] → R^[I] → R^[I]`, where
+  `f t x dx` writes `f t x` into the scratch buffer `dx` owned by the solver (buffers allocated
+  once, `x0` consumed; memory `O(state)`); bodies `sorry`, to be implemented later. The pure
+  `solveFinal`, `solveFixedFinal`, `solveUntilFinal` are defined from them
+  (`fun t x _ => f t x`), so `solveFinalInPlace_eq` etc. are proved now (`funext`, `rfl`, at a
+  general `R`). `solveFinal_eq`, `solveFixedFinal_eq`, `solveUntilFinal_eq` relate them to the
+  storing solvers (`= (solve …).final`, `Proof: planned`).
+- Point for the review, the `evals` contract: for `solveFinal_eq` to be an equality on all five
+  fields, `evals` counts only the calls of `f` the integration needs (stages; the first stage of a
+  step is reused as the `dxs` entry; the initial step choice; rejected steps; the Hermite end
+  derivatives of event location). The calls made only to fill the last `dxs` entry (the end of a
+  non-FSAL method, `x0` without a step, the located event point) are not counted. The alternative
+  is to count every call and state the exact `evals` difference in the three theorems.
+- The rule (14:36) that the public API files carry no citations or library comparisons is applied
+  to `ODE.lean` and `ODE/Basic.lean`.
 
 Sources (for the future `ODE/Theory` and `ODE/Impl` files, which name them; the public API
 docstrings do not): Butcher tableaus and order conditions, Hairer–Nørsett–Wanner, *Solving

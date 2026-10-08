@@ -6,7 +6,6 @@ public import Mathlib.Algebra.BigOperators.Group.Finset.Basic
 public import Mathlib.Analysis.Calculus.Deriv.Basic
 public import Mathlib.Analysis.Calculus.IteratedDeriv.Defs
 public import Mathlib.Analysis.SpecialFunctions.Exp
-public import Mathlib.Data.Rat.Cast.Defs
 public import Mathlib.Topology.EMetricSpace.Lipschitz
 
 /-!
@@ -20,6 +19,10 @@ Initial value problems `x' = f t x`, `x t0 = x0` on `[t0, t1]`, states in `R^[I]
 * `solveFixed f t0 t1 x0 steps method`: equal steps, no error control.
 * `Result.eval r t`: dense output by cubic Hermite interpolation of the accepted points.
 * `solveUntil f t0 t1 x0 g`: `solve` stopped at the first sign change of `g t x`.
+* `solveFinal`, `solveFixedFinal`, `solveUntilFinal`: the same without the `ts`/`xs`/`dxs`
+  arrays, returning a `FinalResult` (memory `O(state)`, for large states and many steps).
+* `solveFinalInPlace`, `solveFixedFinalInPlace`, `solveUntilFinalInPlace`: the final-state
+  solvers for an in-place right-hand side `f t x dx`; the pure ones are defined from them.
 * `step`, `stepError`, `errorNorm`: one step, its error estimate and the acceptance test.
 
 Skeleton for review: every body and proof is `sorry`; there is no `Impl`, `Spec` or `Theory`.
@@ -64,17 +67,21 @@ Steps have the sign of `t1 - t0`; the bounds below are on `|h|`.
   (not `0 ^ (-1/q) = 0` of ℝ); the factor is `≤ 1` right after a rejection; then `h` is capped by
   `cfg.maxStep` if positive.
 * A step that would pass `t1` is shortened to end exactly at `t1`.
-* `dopri5`, `tsit5` are FSAL: the last stage is `f` at the new point, the next first stage and
-  the `dxs` entry; the other methods call `f` at each accepted point for `dxs`.
+* The first stage of a step is `f tᵢ xᵢ`, which is also the `dxs` entry of that point.
+  `dopri5`, `tsit5` are FSAL: their last stage is `f` at the new point, the next first stage; the
+  other methods compute it as the first stage of the next step.
 * Status: `.success` at `t1` (also for `t0 = t1`, with no step), `.maxSteps` after `cfg.maxSteps`
   attempted (accepted or rejected) steps, `.stepTooSmall` when `|h| < cfg.minStep` is asked for.
-* `evals` counts every call of `f`, in rejected steps and in the initial step choice too. -/
+* `evals` counts the calls of `f` the integration needs: the stages (a stage shared with the next
+  step or the `dxs` entry counts once), the initial step choice and the rejected steps. The calls
+  made only to fill the last `dxs` entry (the end point of a method that is not FSAL, `x0` when no
+  step is taken) are not counted, so that `solveFinal` reports the same `evals`. -/
 def solve (f : R → R^[I] → R^[I]) (t0 t1 : R) (x0 : R^[I]) (method : Method R := .dopri5)
     (cfg : Config R := {}) : Result R (R^[I]) := sorry
 
 /-- `steps` equal steps of `h = (t1 - t0) / steps`: `xₙ₊₁ = step method f tₙ h xₙ` with
 `tₙ = t0 + n * h`. The error estimate is not computed; `ts`, `xs`, `dxs` hold every node and the
-status is `.success`. `steps = 0` returns `x0` at `t0`. -/
+status is `.success`. `steps = 0` returns `x0` at `t0`. `evals` counts the stages, as in `solve`. -/
 def solveFixed (f : R → R^[I] → R^[I]) (t0 t1 : R) (x0 : R^[I]) (steps : ℕ)
     (method : Method R := .rk4) : Result R (R^[I]) := sorry
 
@@ -86,13 +93,55 @@ def Result.eval (r : Result R (R^[I])) (t : R) : R^[I] := sorry
 /-- `solve`, checking after each accepted step `(tᵢ, xᵢ) → (tᵢ₊₁, xᵢ₊₁)` for a sign change of the
 event function: `g tᵢ xᵢ ≠ 0` and `g tᵢ xᵢ * g tᵢ₊₁ xᵢ₊₁ ≤ 0`. Then it locates the root of
 `t ↦ g t (r.eval t)` on that step by Brent and stops with status `.event`, the located point being
-the last entry of `ts`/`xs` (and `t`, `x`). `evals` counts `f` only. -/
+the last entry of `ts`/`xs` (and `t`, `x`). `evals` counts as in `solve`, plus the end derivatives
+of the Hermite interpolant used for the location; the `dxs` entry of the located point is not
+counted. -/
 def solveUntil (f : R → R^[I] → R^[I]) (t0 t1 : R) (x0 : R^[I]) (g : R → R^[I] → R)
     (method : Method R := .dopri5) (cfg : Config R := {}) : Result R (R^[I]) := sorry
 
+/-- Final-state `solve`: the same step sequence, but only the final time, state, status and the
+counts are returned, in memory `O(state)`. `f t x dx` returns `f t x` written into the scratch
+buffer `dx`, which the solver owns: it allocates its buffers once (one per stage, one for the stage
+argument, one for the error estimate), and `x0` is consumed, so its buffer becomes the state. -/
+def solveFinalInPlace (f : R → R^[I] → R^[I] → R^[I]) (t0 t1 : R) (x0 : R^[I])
+    (method : Method R := .dopri5) (cfg : Config R := {}) : FinalResult R (R^[I]) := sorry
+
+/-- Final-state `solveFixed` for an in-place right-hand side: `f t x dx` returns `f t x` written
+into the scratch buffer `dx`, which the solver owns. The buffers (one per stage, one for the stage
+argument) are allocated once and `x0` is consumed, so its buffer becomes the state: memory
+`O(state)`, whatever `steps` is. -/
+def solveFixedFinalInPlace (f : R → R^[I] → R^[I] → R^[I]) (t0 t1 : R) (x0 : R^[I]) (steps : ℕ)
+    (method : Method R := .rk4) : FinalResult R (R^[I]) := sorry
+
+/-- Final-state `solveUntil` for an in-place right-hand side: `f t x dx` returns `f t x` written
+into the scratch buffer `dx`, which the solver owns. The buffers (one per stage, one for the stage
+argument, one for the error estimate) are allocated once and `x0` is consumed, so its buffer
+becomes the state: memory `O(state)`. -/
+def solveUntilFinalInPlace (f : R → R^[I] → R^[I] → R^[I]) (t0 t1 : R) (x0 : R^[I])
+    (g : R → R^[I] → R) (method : Method R := .dopri5) (cfg : Config R := {}) :
+    FinalResult R (R^[I]) := sorry
+
+/-- Final-state `solve` for a pure right-hand side, defined from `solveFinalInPlace` (which
+ignores `dx`): the same step sequence as `solve`, without the arrays. -/
+def solveFinal (f : R → R^[I] → R^[I]) (t0 t1 : R) (x0 : R^[I]) (method : Method R := .dopri5)
+    (cfg : Config R := {}) : FinalResult R (R^[I]) :=
+  solveFinalInPlace (fun t x _ => f t x) t0 t1 x0 method cfg
+
+/-- Final-state `solveFixed`: the same steps as `solveFixed`, without the arrays. -/
+def solveFixedFinal (f : R → R^[I] → R^[I]) (t0 t1 : R) (x0 : R^[I]) (steps : ℕ)
+    (method : Method R := .rk4) : FinalResult R (R^[I]) :=
+  solveFixedFinalInPlace (fun t x _ => f t x) t0 t1 x0 steps method
+
+/-- Final-state `solveUntil`: the same steps and event as `solveUntil`, without the arrays. -/
+def solveUntilFinal (f : R → R^[I] → R^[I]) (t0 t1 : R) (x0 : R^[I]) (g : R → R^[I] → R)
+    (method : Method R := .dopri5) (cfg : Config R := {}) : FinalResult R (R^[I]) :=
+  solveUntilFinalInPlace (fun t x _ => f t x) t0 t1 x0 g method cfg
+
 /-! ## Specification
 
-All statements are at `R := ℝ`; `ℝ^[I]` carries Mathlib's Euclidean norm. -/
+The statements are at `R := ℝ`, except `solveFinalInPlace_eq`, `solveFixedFinalInPlace_eq` and
+`solveUntilFinalInPlace_eq`, which hold at a general `R`. `ℝ^[I]` carries Mathlib's Euclidean
+norm. -/
 
 /-- The one-step map is the Butcher formula of `method.tableau`, which `step` reads only for
 `j < i` (a `custom` tableau may have other nonzero entries); the stage vector `k` is then unique.
@@ -277,5 +326,47 @@ theorem solve_eval_error_le (f : ℝ → ℝ^[I] → ℝ^[I]) (y : ℝ → ℝ^[
       (r.ts[i + 1]! - r.ts[i]!) * (4 / 27) * L *
         (‖r.xs[i]! - y r.ts[i]!‖ + ‖r.xs[i + 1]! - y r.ts[i + 1]!‖) +
       (r.ts[i + 1]! - r.ts[i]!) ^ 4 / 384 * M4 := sorry
+
+/-- An in-place right-hand side that ignores `dx` and computes `fp t x` gives `solveFinal fp`.
+Proof: routine (`funext`, then `rfl`). -/
+theorem solveFinalInPlace_eq (f : R → R^[I] → R^[I] → R^[I]) (fp : R → R^[I] → R^[I])
+    (hf : ∀ t x dx, f t x dx = fp t x) (t0 t1 : R) (x0 : R^[I]) (method : Method R)
+    (cfg : Config R) :
+    solveFinalInPlace f t0 t1 x0 method cfg = solveFinal fp t0 t1 x0 method cfg := by
+  obtain rfl : f = fun t x _ => fp t x := funext fun t => funext fun x => funext (hf t x)
+  rfl
+
+/-- As `solveFinalInPlace_eq`, for `solveFixedFinalInPlace`. Proof: routine. -/
+theorem solveFixedFinalInPlace_eq (f : R → R^[I] → R^[I] → R^[I]) (fp : R → R^[I] → R^[I])
+    (hf : ∀ t x dx, f t x dx = fp t x) (t0 t1 : R) (x0 : R^[I]) (steps : ℕ)
+    (method : Method R) :
+    solveFixedFinalInPlace f t0 t1 x0 steps method = solveFixedFinal fp t0 t1 x0 steps method := by
+  obtain rfl : f = fun t x _ => fp t x := funext fun t => funext fun x => funext (hf t x)
+  rfl
+
+/-- As `solveFinalInPlace_eq`, for `solveUntilFinalInPlace`. Proof: routine. -/
+theorem solveUntilFinalInPlace_eq (f : R → R^[I] → R^[I] → R^[I]) (fp : R → R^[I] → R^[I])
+    (hf : ∀ t x dx, f t x dx = fp t x) (t0 t1 : R) (x0 : R^[I]) (g : R → R^[I] → R)
+    (method : Method R) (cfg : Config R) :
+    solveUntilFinalInPlace f t0 t1 x0 g method cfg = solveUntilFinal fp t0 t1 x0 g method cfg := by
+  obtain rfl : f = fun t x _ => fp t x := funext fun t => funext fun x => funext (hf t x)
+  rfl
+
+/-- `solveFinal` is `solve` without the arrays: the same step sequence, so all five fields agree
+(`evals` counts only the calls the integration needs, see `solve`). Proof: planned (the loops
+are the same; the storing one appends to the arrays). -/
+theorem solveFinal_eq (f : ℝ → ℝ^[I] → ℝ^[I]) (t0 t1 : ℝ) (x0 : ℝ^[I]) (method : Method ℝ)
+    (cfg : Config ℝ) :
+    solveFinal f t0 t1 x0 method cfg = (solve f t0 t1 x0 method cfg).final := sorry
+
+/-- `solveFixedFinal` is `solveFixed` without the arrays. Proof: planned. -/
+theorem solveFixedFinal_eq (f : ℝ → ℝ^[I] → ℝ^[I]) (t0 t1 : ℝ) (x0 : ℝ^[I]) (steps : ℕ)
+    (method : Method ℝ) :
+    solveFixedFinal f t0 t1 x0 steps method = (solveFixed f t0 t1 x0 steps method).final := sorry
+
+/-- `solveUntilFinal` is `solveUntil` without the arrays. Proof: planned. -/
+theorem solveUntilFinal_eq (f : ℝ → ℝ^[I] → ℝ^[I]) (t0 t1 : ℝ) (x0 : ℝ^[I])
+    (g : ℝ → ℝ^[I] → ℝ) (method : Method ℝ) (cfg : Config ℝ) :
+    solveUntilFinal f t0 t1 x0 g method cfg = (solveUntil f t0 t1 x0 g method cfg).final := sorry
 
 end SciLeanReborn.ODE
