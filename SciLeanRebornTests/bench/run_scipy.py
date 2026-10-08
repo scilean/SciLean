@@ -8,8 +8,9 @@ entries. The catalogue holds the five root-finding rows (`optimize.bisect`, `bre
 without and with `fprime`, `fsolve`) and the five quadrature rows (`integrate.quad` finite and with
 infinite limits, `quad_vec`, `special.roots_legendre`, `integrate.trapezoid`/`simpson`) and the four
 interpolation rows (`interp1d`/`numpy.interp`, `CubicSpline`, `BarycentricInterpolator`,
-`RegularGridInterpolator`); any other
-problem is reported as `unsupported`.
+`RegularGridInterpolator`) and the optimization rows (`minimize_scalar` bounded, `minimize` with
+`Nelder-Mead`, `BFGS`, `L-BFGS-B` and `Newton-CG`); any other problem (in particular gradient
+descent, `optim.gd`) is reported as `unsupported`.
 """
 import json
 import math
@@ -248,6 +249,77 @@ def interp_grid2d(p):
     return interp_measurement(p, n * m, solve)
 
 
+def minimize_measurement(p, solve):
+    """Time `solve(x0)`, a SciPy `minimize` call returning an `OptimizeResult`, from the start point
+    `args.x0`; `evals` is `nfev`, the error is the max-norm distance of `x` to `reference`."""
+    import numpy as np
+    x0 = p["args"]["x0"]
+    median, least, last = time_runs(p["repetitions"], lambda: solve(np.array(x0, dtype=float)),
+                                    lambda r: float(r.x[0]) + float(r.x[1]))
+    err = max(abs(float(last.x[i]) - p["reference"][i]) for i in range(2))
+    return {"median_s": median, "min_s": least, "evals": int(last.nfev), "error": err}
+
+
+def optim_1d(p):
+    """`minimize_scalar(method='bounded')` on `(x - 1)^2 + sin x`; `xatol := xtol`."""
+    import math
+    from scipy.optimize import minimize_scalar
+    a, b, c = p["args"]["a"], p["args"]["b"], p["config"]
+    median, least, last = time_runs(
+        p["repetitions"],
+        lambda: minimize_scalar(lambda x: (x - 1) ** 2 + math.sin(x), bounds=(a, b),
+                                method="bounded", options={"xatol": c["xtol"]}),
+        lambda r: float(r.x))
+    return {"median_s": median, "min_s": least, "evals": int(last.nfev),
+            "error": abs(float(last.x) - p["reference"])}
+
+
+def optim_neldermead(p):
+    """`minimize(method='Nelder-Mead')` on Rosenbrock with the simplex of `Optim.nelderMead`
+    (`x0` and `x0 + step e_k`) and `xatol := xtol`, `fatol := ftol`."""
+    import numpy as np
+    from scipy.optimize import minimize, rosen
+    step, c = p["args"]["step"], p["config"]
+
+    def solve(x0):
+        simplex = np.array([x0] + [x0 + step * np.eye(2)[k] for k in range(2)])
+        return minimize(rosen, x0, method="Nelder-Mead",
+                        options={"initial_simplex": simplex, "xatol": c["xtol"],
+                                 "fatol": c["ftol"], "maxiter": c["maxIter"],
+                                 "maxfev": 10 * c["maxIter"]})
+    return minimize_measurement(p, solve)
+
+
+def optim_bfgs(p):
+    """`minimize(method='BFGS')` with the analytic gradient, `gtol` (max-norm) from the problem."""
+    from scipy.optimize import minimize, rosen, rosen_der
+    c = p["config"]
+    return minimize_measurement(
+        p, lambda x0: minimize(rosen, x0, jac=rosen_der, method="BFGS",
+                               options={"gtol": c["gtol"], "maxiter": c["maxIter"]}))
+
+
+def optim_lbfgs(p):
+    """`minimize(method='L-BFGS-B')` without bounds, `maxcor` = `memory`, `gtol` from the problem
+    and `ftol = 0` so that only `gtol` stops it."""
+    from scipy.optimize import minimize, rosen, rosen_der
+    m, c = p["args"]["memory"], p["config"]
+    return minimize_measurement(
+        p, lambda x0: minimize(rosen, x0, jac=rosen_der, method="L-BFGS-B",
+                               options={"maxcor": m, "gtol": c["gtol"], "ftol": 0.0,
+                                        "maxiter": c["maxIter"]}))
+
+
+def optim_newton(p):
+    """`minimize(method='Newton-CG')` with `jac` and `hess`; it has no gradient test, only the
+    step tolerance `xtol`, which gets the problem's `gtol`."""
+    from scipy.optimize import minimize, rosen, rosen_der, rosen_hess
+    c = p["config"]
+    return minimize_measurement(
+        p, lambda x0: minimize(rosen, x0, jac=rosen_der, hess=rosen_hess, method="Newton-CG",
+                               options={"xtol": c["gtol"], "maxiter": c["maxIter"]}))
+
+
 # The runnable problems by (entry, function). Each entry takes the parsed problem and returns
 # {"median_s", "min_s", "evals", "error"}; it imports scipy itself. Tolerances: `bisect`, `brentq`
 # and `newton` take `xtol`/`rtol` (`newton`'s `tol` is the absolute one); `fsolve` has only a
@@ -267,6 +339,11 @@ CATALOGUE = {
     ("Interp.interp1D.cubicSpline", "sin_uniform"): interp_spline,
     ("Interp.interp1D.lagrange", "sin_chebyshev"): interp_lagrange,
     ("Interp.Interp2D.eval", "sin_sin_grid"): interp_grid2d,
+    ("Optim.minimize1D", "quad_plus_sin"): optim_1d,
+    ("Optim.nelderMead", "rosenbrock"): optim_neldermead,
+    ("Optim.minimize.bfgs", "rosenbrock"): optim_bfgs,
+    ("Optim.minimize.lbfgs", "rosenbrock"): optim_lbfgs,
+    ("Optim.minimizeNewton", "rosenbrock"): optim_newton,
 }
 
 

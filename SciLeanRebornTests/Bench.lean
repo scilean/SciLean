@@ -13,8 +13,10 @@ The catalogue holds the five root-finding rows (`Roots.bisection`, `Roots.brent`
 `Roots.newton`, `Roots.newtonSystem`) on the closed-form functions `cos_minus_x` and `circle_line`,
 and the five quadrature rows (`Quad.integrate` on `exp_neg_sq` and `moments`, `Quad.integrateOn`
 on the whole line, `Quad.Rule.gaussLegendre`, `Quad.Rule.composite`) and the four interpolation rows
-(`Interp.interp1D` with `linear`, `cubicSpline` and `lagrange`, `Interp.Interp2D.eval`), all at
-`Float`. A problem
+(`Interp.interp1D` with `linear`, `cubicSpline` and `lagrange`, `Interp.Interp2D.eval`), and the six
+optimization rows (`Optim.minimize1D` on `quad_plus_sin`, `Optim.nelderMead`, `Optim.minimize` with
+`.bfgs` and `.lbfgs` and `Optim.minimizeNewton` on Rosenbrock, `Optim.minimize` with
+`.gradientDescent` on a convex quadratic), all at `Float`. A problem
 whose `entry`/`function` is not in the catalogue is reported as `unsupported`. Measure as in
 `ai/notes/design.md` §8: a warm-up call, the minimum and the median of `repetitions` calls,
 results forced.
@@ -232,6 +234,56 @@ def timeInterp (p : Problem) (evals : Nat) (solve : Float → Float → Float �
   let (median, least, r) ← timeRuns p.repetitions run id
   return { medianS := median, minS := least, evals := evals, error := (r - ref).abs }
 
+/-- The tolerances of an optimization problem as an `Optim.Config`; absent fields keep the defaults
+`gtol = 1e-8`, `ftol = xtol = 0`, `maxIter = 1000`. -/
+def getOptimConfig (p : Problem) : Optim.Config Float :=
+  let get (key : String) (d : Float) : Float :=
+    match p.config.getObjVal? key >>= Json.getNum? with
+    | .ok n => n.toFloat
+    | .error _ => d
+  { gtol := get "gtol" 1e-8, ftol := get "ftol" 0, xtol := get "xtol" 0,
+    maxIter := match p.config.getObjValAs? Nat "maxIter" with | .ok n => n | .error _ => 1000 }
+
+/-- The 1-D objective `(x - 1)² + sin x`. -/
+def quadPlusSin (x : Float) : Float := (x - 1) * (x - 1) + Float.sin x
+
+/-- The Rosenbrock function with its gradient. -/
+def rosenbrockFg (x : Float^[2]) : Float × Float^[2] :=
+  let a := 1 - x[0]
+  let b := x[1] - x[0] * x[0]
+  (a * a + 100 * b * b, ⊞[-2 * a - 400 * x[0] * b, 200 * b])
+
+/-- The Rosenbrock function with its gradient and exact Hessian. -/
+def rosenbrockFgh (x : Float^[2]) : Float × Float^[2] × Float^[2, 2] :=
+  let a := 1 - x[0]
+  let b := x[1] - x[0] * x[0]
+  (a * a + 100 * b * b, ⊞[-2 * a - 400 * x[0] * b, 200 * b],
+    ⊞[[2 - 400 * b + 800 * x[0] * x[0], -400 * x[0]], [-400 * x[0], 200]])
+
+/-- The convex quadratic `½ (x₀² + 4 x₁²) - x₀ - 2 x₁` with its gradient; the minimizer is
+`(1, 1/2)`. -/
+def quadratic2Fg (x : Float^[2]) : Float × Float^[2] :=
+  (0.5 * (x[0] * x[0] + 4 * x[1] * x[1]) - x[0] - 2 * x[1], ⊞[x[0] - 1, 4 * x[1] - 2])
+
+/-- Time a minimizer `solve : Float^[2] → Optim.Result Float (Float^[2])` started at `x0` from
+`args`; the start point goes through `hide`. `evals` is `Result.evals` of the last call, the error
+the max-norm distance of the result to the array `reference`. -/
+def timeMinimize2 (p : Problem) (solve : Float^[2] → Optim.Result Float (Float^[2])) :
+    IO Measurement := do
+  let x0 ← getFloats p.args "x0"
+  let ref ← arrayReference p
+  unless x0.size == 2 && ref.size == 2 do throw (IO.userError "needs 2 components")
+  let g0 ← hide x0[0]!
+  let g1 ← hide x0[1]!
+  let run : IO (Optim.Result Float (Float^[2])) := do
+    let u ← g0
+    let v ← g1
+    pure (solve ⊞[u, v])
+  let force (r : Optim.Result Float (Float^[2])) : Float := r.x[(0 : Fin 2)] + r.x[(1 : Fin 2)]
+  let (median, least, r) ← timeRuns p.repetitions run force
+  let err := max (r.x[(0 : Fin 2)] - ref[0]!).abs (r.x[(1 : Fin 2)] - ref[1]!).abs
+  return { medianS := median, minS := least, evals := r.evals, error := err }
+
 /-- The runnable problems, by `(entry, function)`. Each entry builds the closed-form function named
 by `function`, runs the entry point at `Float` with `args` and `config`, and returns the timings,
 the evaluation count and the error against `reference` (the last call's, in the max norm for
@@ -352,7 +404,41 @@ def catalogue : List ((String × String) × (Problem → IO Measurement)) :=
       let y ← getFloat p.args "y"
       let gy ← hide y
       let y ← gy
-      timeInterp p (n * m) fun a b x => sinGrid .linear n m a b x y) ]
+      timeInterp p (n * m) fun a b x => sinGrid .linear n m a b x y)
+  , (("Optim.minimize1D", "quad_plus_sin"), fun p => do
+      let a ← getFloat p.args "a"
+      let b ← getFloat p.args "b"
+      let ref ← scalarReference p
+      let cfg := getConfig p
+      let ga ← hide a
+      let gb ← hide b
+      let run : IO (Optim.Result Float Float) := do
+        let a ← ga
+        let b ← gb
+        pure (Optim.minimize1D quadPlusSin a b cfg.xtol cfg.rtol)
+      let (median, least, r) ← timeRuns p.repetitions run (·.x)
+      return { medianS := median, minS := least, evals := r.evals, error := (r.x - ref).abs })
+  , (("Optim.nelderMead", "rosenbrock"), fun p => do
+      let step ← getFloat p.args "step"
+      let cfg := getOptimConfig p
+      timeMinimize2 p fun x0 =>
+        Optim.nelderMead (fun x => (rosenbrockFg x).1) x0 step cfg)
+  , (("Optim.minimize.gradientDescent", "quadratic"), fun p => do
+      let cfg := getOptimConfig p
+      timeMinimize2 p fun x0 =>
+        Optim.minimize quadratic2Fg x0 (.gradientDescent .backtracking) cfg)
+  , (("Optim.minimize.bfgs", "rosenbrock"), fun p => do
+      let cfg := getOptimConfig p
+      timeMinimize2 p fun x0 => Optim.minimize rosenbrockFg x0 (.bfgs .strongWolfe) cfg)
+  , (("Optim.minimize.lbfgs", "rosenbrock"), fun p => do
+      let memory ← getNat p.args "memory"
+      let cfg := getOptimConfig p
+      timeMinimize2 p fun x0 =>
+        Optim.minimize rosenbrockFg x0 (.lbfgs memory .strongWolfe) cfg)
+  , (("Optim.minimizeNewton", "rosenbrock"), fun p => do
+      let cfg := getOptimConfig p
+      timeMinimize2 p fun x0 => Optim.minimizeNewton rosenbrockFgh x0 .backtracking cfg)
+  ]
 
 /-- A `Float` as a JSON number with 12 significant digits (`toJson` keeps only 6 decimals, which
 would print the errors `~1e-16` as `0`). Non-finite values become `null`. -/

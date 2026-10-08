@@ -2072,7 +2072,7 @@
    "id": "optim.1d",
    "area": "optim",
    "functionality": "One variable on an interval (Brent, golden section)",
-   "status": "api",
+   "status": "done",
    "bench": true,
    "scilean": [
     {
@@ -2126,7 +2126,7 @@
    "id": "optim.neldermead",
    "area": "optim",
    "functionality": "Derivative-free, several variables (Nelder–Mead, Powell)",
-   "status": "api",
+   "status": "done",
    "bench": true,
    "scilean": [
     {
@@ -2170,7 +2170,7 @@
    "id": "optim.gd",
    "area": "optim",
    "functionality": "Gradient descent, momentum, Nesterov acceleration",
-   "status": "api",
+   "status": "done",
    "bench": true,
    "scilean": [
     {
@@ -2228,7 +2228,7 @@
    "id": "optim.bfgs",
    "area": "optim",
    "functionality": "BFGS (dense), quasi-Newton updates (BFGS, SR1)",
-   "status": "api",
+   "status": "done",
    "bench": true,
    "scilean": [
     {
@@ -2272,7 +2272,7 @@
    "id": "optim.lbfgs",
    "area": "optim",
    "functionality": "L-BFGS",
-   "status": "api",
+   "status": "done",
    "bench": true,
    "scilean": [
     {
@@ -2303,7 +2303,7 @@
    "id": "optim.newton",
    "area": "optim",
    "functionality": "Newton with an explicit Hessian; trust regions",
-   "status": "api",
+   "status": "done",
    "bench": true,
    "scilean": [
     {
@@ -2359,7 +2359,7 @@
    "id": "optim.linesearch",
    "area": "optim",
    "functionality": "Line searches",
-   "status": "api",
+   "status": "done",
    "bench": false,
    "scilean": [
     {

@@ -66,6 +66,12 @@ catalogue has its `(entry, function)` pair.
 | `quad.vector` | `Quad.integrate` | `moments` | `a`, `b` | `Quad.integrate` at `Float^[2]` | `integrate.quad_vec` |
 | `quad.gauss` | `Quad.Rule.gaussLegendre` | `exp` | `n` (20), `a`, `b`, `delta` | `Quad.Rule.gaussLegendre 20 delta`, built and applied | `special.roots_legendre(20)`, applied |
 | `quad.composite` | `Quad.Rule.composite` | `exp` | `a`, `b`, `m` | `Rule.trapezoid` and `Rule.simpson` `.composite m` | `integrate.trapezoid` (`m + 1` points), `integrate.simpson` (`2m + 1` points) |
+| `optim.1d` | `Optim.minimize1D` | `quad_plus_sin` | `a`, `b` | `Optim.minimize1D` | `optimize.minimize_scalar(method='bounded')` |
+| `optim.neldermead` | `Optim.nelderMead` | `rosenbrock` | `x0` (array), `step` | `Optim.nelderMead` | `optimize.minimize(method='Nelder-Mead')` with the same initial simplex |
+| `optim.gd` | `Optim.minimize.gradientDescent` | `quadratic` | `x0` (array) | `Optim.minimize (.gradientDescent .backtracking)` | none (`unsupported`) |
+| `optim.bfgs` | `Optim.minimize.bfgs` | `rosenbrock` | `x0` (array) | `Optim.minimize (.bfgs .strongWolfe)` | `optimize.minimize(method='BFGS')` with `jac` |
+| `optim.lbfgs` | `Optim.minimize.lbfgs` | `rosenbrock` | `x0` (array), `memory` | `Optim.minimize (.lbfgs memory .strongWolfe)` | `optimize.minimize(method='L-BFGS-B')` with `jac`, `maxcor = memory` |
+| `optim.newton` | `Optim.minimizeNewton` | `rosenbrock` | `x0` (array) | `Optim.minimizeNewton` with the exact Hessian, `.backtracking` | `optimize.minimize(method='Newton-CG')` with `jac` and `hess` |
 
 * `cos_minus_x`: `f x = cos x - x`, `f' x = -sin x - 1`, root `0.7390851332151607`.
 * `circle_line`: `F (x, y) = (x² + y² - 1, x - y)`, `DF = [[2x, 2y], [1, -1]]`, root
@@ -75,7 +81,9 @@ catalogue has its `(entry, function)` pair.
 * `evals` is what each library counts: the Lean runner reports `Result.evals` (calls of `f`, of the
   combined `fdf` or of `fjac`); SciPy reports `function_calls` (`newton` with `fprime` counts `f`
   and `fprime` separately) or `nfev + njev` (`fsolve`), so the counts are not directly comparable
-  for Newton and the system.| `interp.linear` | `Interp.interp1D.linear` | `sin_uniform` | `n` (100), `a`, `b`, `x` | `interp1D .linear` | `numpy.interp` |
+  for Newton and the system.
+
+| `interp.linear` | `Interp.interp1D.linear` | `sin_uniform` | `n` (100), `a`, `b`, `x` | `interp1D .linear` | `numpy.interp` |
 | `interp.spline` | `Interp.interp1D.cubicSpline` | `sin_uniform` | `n`, `a`, `b`, `x` | `interp1D (.cubicSpline .notAKnot)` | `CubicSpline` |
 | `interp.lagrange` | `Interp.interp1D.lagrange` | `sin_chebyshev` | `n` (20), `a`, `b`, `x` | `interp1D .lagrange` at `chebyshevNodes` | `BarycentricInterpolator` |
 | `interp.grid2d` | `Interp.Interp2D.eval` | `sin_sin_grid` | `n`, `m` (20), `a`, `b`, `x`, `y` | `Interp2D.eval` with `.linear` | `RegularGridInterpolator('linear')` |
@@ -101,3 +109,17 @@ catalogue has its `(entry, function)` pair.
 * `evals` of the adaptive rows is `Result.evals` in Lean and `infodict['neval']` /
   `info.neval` in SciPy; the two algorithms differ (Gauss–Kronrod with bisection against QUADPACK
   with extrapolation), so the counts are not directly comparable either.
+
+* Optimization rows: `quad_plus_sin` is `f x = (x - 1)² + sin x` on `[0, 3]`, minimizer
+  `0.5824379427697453` (the root of `2 (x - 1) + cos x`); `rosenbrock` is
+  `(1 - x₀)² + 100 (x₁ - x₀²)²` from `(-1.2, 1)`, minimizer `(1, 1)`; `quadratic` is
+  `½ (x₀² + 4 x₁²) - x₀ - 2 x₁` from `(-3, 4)`, minimizer `(1, 1/2)`. The error is the distance of
+  `x` to `reference` (max norm for arrays). `config`: `xtol`, `rtol` (`optim.1d`), `xtol`, `ftol`
+  and `maxIter` (`optim.neldermead`), `gtol` and `maxIter` (the rest). SciPy gets `xatol := xtol`
+  (`bounded`), `xatol := xtol`, `fatol := ftol` (Nelder–Mead), the max-norm `gtol` (`BFGS`,
+  `L-BFGS-B` with `ftol = 0`) and `xtol := gtol` (`Newton-CG`, which has no gradient test). The
+  Lean tests are `‖g‖₂ ≤ gtol` (Euclidean); SciPy's `gtol` is the max norm, so the algorithms stop
+  at slightly different points. `evals` is `Result.evals` in Lean (calls of the combined oracle,
+  including line-search trials) and `nfev` in SciPy, so the counts are not directly comparable.
+  `optim.gd` has no SciPy counterpart (SciPy has no plain gradient descent) and is `unsupported`
+  there.

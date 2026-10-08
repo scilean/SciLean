@@ -1,0 +1,11 @@
+{
+  "id": "optim.1d",
+  "entry": "Optim.minimize1D",
+  "function": "quad_plus_sin",
+  "args": {"a": 0, "b": 3},
+  "config": {"xtol": 1e-08, "rtol": 1e-08},
+  "output": "x",
+  "reference": 0.5824379427697453,
+  "tol": 1e-07,
+  "repetitions": 1000
+}
