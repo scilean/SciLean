@@ -2,6 +2,7 @@ module
 
 public import SciLeanReborn.Optimization.Basic
 public import SciLeanReborn.Optimization.Impl.Scalar
+public import SciLeanReborn.Optimization.Theory.BrentMin
 public import SciLeanReborn.Optimization.Theory.Golden
 public import SciLeanReborn.Optimization.Theory.Unimodal
 public import SciLeanReborn.LinearAlgebra.Spec.Scalar
