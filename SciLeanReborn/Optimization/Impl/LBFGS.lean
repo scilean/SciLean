@@ -73,7 +73,8 @@ def LBFGSMem.empty (memory : ℕ) : LBFGSMem R I memory :=
   { S := 0, Y := 0, ρ := 0, α := 0, head := 0, count := 0, γ := 1 }
 
 /-- The two-loop recursion (Nocedal–Wright Algorithm 7.4): `d = -H g` with `H` built from the stored
-pairs (newest `count` of them) and `H₀ = γ 1`. The first loop runs from the newest pair to the oldest
+pairs (newest `count` of them) and `H₀ = γ 1`. The first loop runs from the newest pair to the
+oldest
 (`qᵢ₋₁ = qᵢ - αᵢ yᵢ`, `αᵢ = ρᵢ ⟪sᵢ, qᵢ⟫`), then `r = γ q`, then the second loop from the oldest to
 the newest (`r ← r + sᵢ (αᵢ - ρᵢ ⟪yᵢ, r⟫)`). With no pair (`memory = 0` or before the first update)
 `d = -γ g = -g`. Every step works on flat tensors in place: `q` (then `r`, then `d`) is one array
@@ -181,7 +182,8 @@ gives `.converged`; (2) no iteration left gives `.maxIter`; (3) a failed line se
 passes. `evals` is `1` plus all line-search trials. -/
 def lbfgs (fg : R^[I] → R × R^[I]) (x0 : R^[I]) (memory : ℕ) (ls : LineSearch R)
     (cfg : Config R) : Result R (R^[I]) :=
-  descentLoop fg Prod.fst Prod.snd (fun (m : LBFGSMem R I memory) _ o => some (lbfgsDirection m o.2))
+  descentLoop fg Prod.fst Prod.snd
+    (fun (m : LBFGSMem R I memory) _ o => some (lbfgsDirection m o.2))
     (fun m x o x' o' => lbfgsUpdate m x o.2 x' o'.2) ls cfg cfg.maxIter
     { x := x0, o := fg x0, mem := LBFGSMem.empty memory, iterations := 0, evals := 1 }
 

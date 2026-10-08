@@ -55,7 +55,8 @@ def brentTrial (gs tol1 a b x w v fx fw fv e d : R) : R × R × R :=
 /-- The bracket update of Brent's minimizer (`Theory.Optim.brentMinUpdate` at `ℝ`) on the bracket
 `[a, b]`, best point `x` and trial point `u`, with `fu = f u` and `fx = f x`: the new `a`, `b` and
 best point. A trial point with `f u ≤ f x` becomes the best point and `x` the endpoint on its side
-(`b` if `u < x`, else `a`); a worse one becomes the endpoint on its side (`a` if `u < x`, else `b`). -/
+(`b` if `u < x`, else `a`); a worse one becomes the endpoint on its side (`a` if `u < x`, else `b`).
+-/
 def brentBracket (a b x u fu fx : R) : R × R × R :=
   if rle fu fx then (if rlt u x then (a, x, u) else (x, b, u))
   else (if rlt u x then (u, b, x) else (a, u, x))

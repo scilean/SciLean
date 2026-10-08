@@ -129,7 +129,8 @@ calls of `f`. With the best, worst and second-worst vertices `xb`, `xw`, `x₂` 
 * else `fr < f₂`: the worst vertex becomes `xr` (1 call);
 * else `fr < fw`: outside contraction `xc = c + (xr - c) / 2`; it replaces the worst vertex if
   `fc ≤ fr`, else shrink (2 calls, or `2 + nI` on a shrink);
-* else: inside contraction `xcc = c + (xw - c) / 2`; it replaces the worst vertex if `fcc < fw`, else
+* else: inside contraction `xcc = c + (xw - c) / 2`; it replaces the worst vertex if `fcc < fw`,
+  else
   shrink (2 calls, or `2 + nI`). -/
 def nmStep (f : R^[I] → R) (V : R^[(nI + 1) * nI]) (fv : R^[nI + 1]) :
     R^[(nI + 1) * nI] × R^[nI + 1] × ℕ :=
@@ -163,7 +164,8 @@ def nmStep (f : R^[I] → R) (V : R^[(nI + 1) * nI]) (fv : R^[nI + 1]) :
     let fcc := ev xcc
     if rlt fcc fw then accept xcc fcc 2 else shrink 2
 
-/-- The Nelder–Mead loop on the simplex `(V, fv)` after `k` iterations and `evals` calls of `f`, with
+/-- The Nelder–Mead loop on the simplex `(V, fv)` after `k` iterations and `evals` calls of `f`,
+with
 `fuel = maxIter - k` iterations left (structural recursion on `fuel`). Each pass: if the diameter
 `nmDiameter V ≤ cfg.xtol` and the spread `nmSpread fv ≤ cfg.ftol`, stop with `.converged`; else if
 `fuel = 0`, stop with `.maxIter`; else take an iteration (`nmStep`). The result is the best vertex

@@ -50,7 +50,8 @@ def stepTest (ftol xtol f f' : R) (x x' : R^[I]) : Bool :=
   (rlt 0 ftol && rle (rabs (f' - f)) (ftol * (1 + rabs f'))) ||
   (rlt 0 xtol && rle (RNorm.rnorm (x' - x)) (xtol * (1 + RNorm.rnorm x')))
 
-/-- One step of the descent loop with the oracle `oracle` from the state `s`, returning the new state and, if the loop stops,
+/-- One step of the descent loop with the oracle `oracle` from the state `s`, returning the new
+state and, if the loop stops,
 the status. With `d := dir s.mem s.x s.o` and the line search `ls` on `φ α = f (x + α • d)` from
 `φ0 = val s.o` and `dφ0 = ⟪grad s.o, d⟫`:
 * `d = none` stops with `.singular` and the state unchanged;
@@ -73,7 +74,8 @@ def descentStep {O M : Type} (oracle : R^[I] → O) (val : O → R) (grad : O �
       let s' : DescentState R I O M :=
         { x := r.x', o := r.o', mem := upd s.mem s.x s.o r.x' r.o', iterations := s.iterations + 1,
           evals := s.evals + r.calls }
-      (s', if stepTest cfg.ftol cfg.xtol (val s.o) (val r.o') s.x r.x' then some .converged else none)
+      (s', if stepTest cfg.ftol cfg.xtol (val s.o) (val r.o') s.x r.x' then some .converged
+        else none)
     else ({ s with evals := s.evals + r.calls }, some .lineSearchFailed)
 
 /-- The descent loop from the state `s` with `fuel = maxIter - s.iterations` steps left

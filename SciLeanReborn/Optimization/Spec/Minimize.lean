@@ -69,7 +69,8 @@ theorem minimize_eq_descentLoop (fg : ℝ^[I] → ℝ × ℝ^[I]) (x0 : ℝ^[I])
       (s0 : Impl.Optim.DescentState ℝ I (ℝ × ℝ^[I]) M),
       s0.x = x0 ∧ s0.o = fg s0.x ∧ s0.iterations = 0 ∧
       Impl.Optim.minimize fg x0 method cfg =
-        Impl.Optim.descentLoop fg Prod.fst Prod.snd dir upd method.lineSearch cfg cfg.maxIter s0 := by
+        Impl.Optim.descentLoop fg Prod.fst Prod.snd dir upd method.lineSearch cfg cfg.maxIter
+          s0 := by
   cases method with
   | gradientDescent ls =>
     exact ⟨Unit, fun _ _ o => some (-o.2), fun m _ _ _ _ => m,
@@ -95,7 +96,8 @@ theorem minimize_converged (f : ℝ^[I] → ℝ) (x0 : ℝ^[I]) (method : Method
       .converged) :
     ‖gradient f (Impl.Optim.minimize (fun x => (f x, gradient f x)) x0 method cfg).x‖ ≤
       cfg.gtol := by
-  obtain ⟨M, dir, upd, s0, -, ho, -, he⟩ := minimize_eq_descentLoop (fun x => (f x, gradient f x)) x0
+  obtain ⟨M, dir, upd, s0, -, ho, -, he⟩ :=
+    minimize_eq_descentLoop (fun x => (f x, gradient f x)) x0
     method cfg
   rw [he] at h ⊢
   exact descentLoop_converged (fun x => (f x, gradient f x)) Prod.fst Prod.snd dir upd
@@ -110,7 +112,8 @@ theorem minimize_f (fg : ℝ^[I] → ℝ × ℝ^[I]) (x0 : ℝ^[I]) (method : Me
   rw [he]
   exact descentLoop_f fg Prod.fst Prod.snd dir upd method.lineSearch cfg cfg.maxIter s0 ho
 
-/-- With an Armijo line search (`backtracking`, `strongWolfe`), `f` decreases monotonically along the
+/-- With an Armijo line search (`backtracking`, `strongWolfe`), `f` decreases monotonically along
+the
 iterates, whatever the method, and the returned point is the last iterate. Proof: routine (every
 method is `descentLoop`, `minimize_eq_descentLoop`; then `descentLoop_antitone`, whose hypothesis
 `hls` rules out `.fixed`: every accepted step satisfies the Armijo condition). -/

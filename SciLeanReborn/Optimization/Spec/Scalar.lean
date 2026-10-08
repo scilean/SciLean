@@ -44,7 +44,8 @@ theorem goldenSectionLoop_eq_iterate (f : ℝ → ℝ) (xtol rtol : ℝ) (fuel k
     ∃ j, (Impl.Optim.goldenSectionLoop f invPhi xtol rtol fuel k a b c (f c) d (f d)).iterations
         = k + j ∧
       (Impl.Optim.goldenSectionLoop f invPhi xtol rtol fuel k a b c (f c) d (f d)).x ∈
-        Set.Icc (Nat.iterate (goldenStep f) j (a, b)).1 (Nat.iterate (goldenStep f) j (a, b)).2 := by
+        Set.Icc (Nat.iterate (goldenStep f) j (a, b)).1
+          (Nat.iterate (goldenStep f) j (a, b)).2 := by
   induction fuel generalizing k with
   | zero =>
     intro a b c d hab hc hd
@@ -147,7 +148,8 @@ theorem minimize1DLoop_converged {f : ℝ → ℝ} {a₀ b₀ z : ℝ} (hu : Str
       (Impl.Optim.minimize1DLoop f xtol rtol gs fuel k a b x w v fx fw fv e d).status
         = .converged →
       |(Impl.Optim.minimize1DLoop f xtol rtol gs fuel k a b x w v fx fw fv e d).x - z| ≤
-        xtol + rtol * |(Impl.Optim.minimize1DLoop f xtol rtol gs fuel k a b x w v fx fw fv e d).x| := by
+        xtol + rtol *
+          |(Impl.Optim.minimize1DLoop f xtol rtol gs fuel k a b x w v fx fw fv e d).x| := by
   induction fuel with
   | zero =>
     intro k a b x w v fx fw fv e d hinv hfx hst

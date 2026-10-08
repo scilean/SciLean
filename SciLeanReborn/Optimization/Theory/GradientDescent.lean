@@ -161,7 +161,8 @@ theorem gdStep_rate {E : Type*} [NormedAddCommGroup E] [InnerProductSpace ℝ E]
     (L : NNReal) (hL : LipschitzWith L (gradient f)) (α : ℝ) (hα₀ : 0 < α) (hα : α ≤ 1 / L)
     (z : E) (hz : ∀ x, f z ≤ f x) (x0 : E) (k : ℕ) (hk : 0 < k) :
     f (Nat.iterate (gdStep f α) k x0) - f z ≤ ‖x0 - z‖ ^ 2 / (2 * α * k) := by
-  -- `hz` (that `z` minimizes `f`) is not needed: convexity and the step lemmas already give the rate
+  -- `hz` (that `z` minimizes `f`) is not needed: convexity and the step lemmas already give the
+  -- rate
   -- for every `z`; it is kept for the statement of the base theorem.
   have _ := hz
   set x : ℕ → E := fun i => Nat.iterate (gdStep f α) i x0 with hx

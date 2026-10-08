@@ -16,7 +16,8 @@ SciPy 1.16.2, NumPy 2.3.3 (`reference/plan_values.py`). The stopping test is
 bracket, so the result is within the final bracket width of the minimizer: `≤ 2e-8` for the
 defaults `xtol = rtol = 1e-8` on these problems (the threshold is `1e-8 (1 + |x|) ≤ 2e-8`).
 Comparing values of a smooth function cannot resolve `x` better than about `√ε ≈ 1.5e-8` (the
-values differ by `f'' δ² / 2`, below `ε |f|` for `δ` below that), so near the minimum the bracket may drop the minimizer by that much: the
+values differ by `f'' δ² / 2`, below `ε |f|` for `δ` below that), so near the minimum the bracket
+may drop the minimizer by that much: the
 tolerance of the smooth test is `1e-7`. For a kink (`|x - 0.3|`) the values differ linearly and
 the tolerance is the bracket width, `2e-8`.
 
@@ -36,7 +37,8 @@ monotone function): recorded, not asserted.
 
 ## Brent's bounded minimizer
 
-SciPy 1.16.2 `minimize_scalar(method='bounded', options={'xatol': 1e-8})` (`reference/plan_values.py`);
+SciPy 1.16.2 `minimize_scalar(method='bounded', options={'xatol': 1e-8})`
+(`reference/plan_values.py`);
 the iterations and evaluations are recorded, not asserted (the stopping tests differ: SciPy's
 tolerance is `√ε |x| + xatol / 3`, ours `xtol + rtol |x|`).
 
@@ -59,7 +61,8 @@ Hessian `diag(1, 4)`) from `(-3, 4)`: with `‖g‖ ≤ 1e-8` the minimizer is f
 `x ↦ x - α • g` bitwise after `maxIter` steps. Every status is reached: the g-test, the f-test
 (`fixed 0.2`, as `backtracking` takes `α = 1/2` steps that flip `x₁` between two points of equal `f`
 and stops early), the x-test, `.maxIter`, and `.lineSearchFailed` (`-x` with strong Wolfe fails
-after 17 trials: 18 evaluations). `result.f` equals `f` at the returned point. `Examples.rosenbrockGD`
+after 17 trials: 18 evaluations). `result.f` equals `f` at the returned point.
+`Examples.rosenbrockGD`
 (backtracking, `gtol = 1e-6`, `maxIter = 10000`) is recorded, not asserted: it reaches the iteration
 limit.
 
@@ -96,7 +99,8 @@ converge in at most `n + 1` iterations.
 
 ## Newton
 
-`Optim.minimizeNewton` with the exact Hessian. SciPy 1.16.2 `minimize(method='Newton-CG', jac, hess)`
+`Optim.minimizeNewton` with the exact Hessian. SciPy 1.16.2 `minimize(method='Newton-CG', jac,
+hess)`
 on Rosenbrock from `(-1.2, 1)` (`reference/plan_values.py`; it solves the Newton systems by
 conjugate gradients with a line search) reaches `(0.9999826029055044, 0.9999651365136034)` at its
 default `xtol = 1e-5` (83 iterations, 105 function and gradient and 83 Hessian evaluations) and
@@ -115,8 +119,10 @@ takes `-g`, so `f` decreases. A singular Hessian (`f x = x₀²`, `H = diag(2, 0
 `xatol = fatol = 1e-4` (`reference/plan_values.py`) gives, for Rosenbrock from `(-1.2, 1)`,
 `(0.9999862124414387, 0.9999731337415796)` in 97 iterations and 176 evaluations; for
 `|x₀ - 1| + 2 |x₁ + 0.5|` from `(0, 0)`, `(1.0000233128912954, -0.4999553057377524)` in 35
-iterations and 68 evaluations; for `(x - 2)² + 1` from `0`, `2.0000000000000004` in 18 iterations and
-36 evaluations. Its stopping test is the same two-part test, but the counts depend on tie-breaking in
+iterations and 68 evaluations; for `(x - 2)² + 1` from `0`, `2.0000000000000004` in 18 iterations
+and
+36 evaluations. Its stopping test is the same two-part test, but the counts depend on tie-breaking
+in
 the sort and are recorded, not asserted. The stopping test bounds neither the distance to the
 minimizer in general nor the value, so the tolerances of the tests are the observed accuracy with a
 margin: `1e-3` for the point, which for the L1 function also follows from `f x ≤ 1e-3` (`‖x - x*‖∞ ≤
@@ -216,7 +222,8 @@ def SciLeanRebornTests.Optim.goldenTests : IO Unit := do
   expect "golden oneDim evals" (r.evals == r.iterations + 2)
   IO.println s!"golden oneDim: x {r.x}, {r.iterations} iterations, {r.evals} evaluations \
     (SciPy golden: 43, 48)"
-  -- the bracket shrinks by `1/φ`: `3 / φ ^ k ≤ 1.7e-8` and `1.5e-8 < 3 / φ ^ (k - 1)` (the threshold is
+  -- the bracket shrinks by `1/φ`: `3 / φ ^ k ≤ 1.7e-8` and `1.5e-8 < 3 / φ ^ (k - 1)` (the
+  -- threshold is
   -- `1e-8 (1 + |x|) ≈ 1.58e-8`)
   let phi : Float := (1 + Float.sqrt 5) / 2
   expect "golden oneDim iteration count"
@@ -349,7 +356,8 @@ def SciLeanRebornTests.Optim.lineSearchTests : IO Unit := do
   let up : Float^[2] := ⊞[r0.2[0], r0.2[1]]
   let upφ := Tensor.dot r0.2 up
   let ub := lsBacktracking Optim.rosen Prod.fst c₁ 0.5 xr up r0 r0.1 upφ
-  expect "ls ascent backtracking" (!ub.ok && ub.calls == 0 && ub.α == 0 && ub.x'[0] == xr[0] && ub.x'[1] == xr[1])
+  expect "ls ascent backtracking"
+    (!ub.ok && ub.calls == 0 && ub.α == 0 && ub.x'[0] == xr[0] && ub.x'[1] == xr[1])
   let uw := lsStrongWolfe Optim.rosen Prod.fst Prod.snd c₁ c₂ xr up r0 r0.1 upφ
   expect "ls ascent strongWolfe" (!uw.ok && uw.calls == 0 && uw.x'[0] == xr[0] && uw.x'[1] == xr[1])
   -- unbounded below: `-x` along `1`
@@ -389,7 +397,8 @@ def SciLeanRebornTests.Optim.descentTests : IO Unit := do
   expect "gd fixed = hand loop" (r.x[0] == y[0] && r.x[1] == y[1])
   expect "gd fixed status" (r.status == .maxIter && r.iterations == 25 && r.evals == 26)
   -- the f-test, the x-test
-  -- (backtracking would stop early here: its `α = 1/2` steps flip `x₁` between two points of equal `f`)
+  -- (backtracking would stop early here: its `α = 1/2` steps flip `x₁` between two points of equal
+  -- `f`)
   let rf := Optim.minimize q x0 (.gradientDescent (.fixed 0.2)) { gtol := 0, ftol := 1e-8 }
   IO.println s!"gd f-test: {repr rf.status} {rf.iterations} {rf.evals} {rf.x[0]} {rf.x[1]}"
   expect "gd f-test" (rf.status == .converged && rf.iterations < 1000)
@@ -539,7 +548,8 @@ def SciLeanRebornTests.Optim.newtonTests : IO Unit := do
     if r.status == .converged then
       expectNear s!"newton {name} x0" r.x[0] 1 1e-6
       expectNear s!"newton {name} x1" r.x[1] 1 1e-6
-  for (name, ls) in [("backtracking", Optim.LineSearch.backtracking), ("strongWolfe", .strongWolfe)] do
+  for (name, ls) in [("backtracking", Optim.LineSearch.backtracking),
+      ("strongWolfe", .strongWolfe)] do
     let r := Optim.minimizeNewton SciLeanRebornTests.Optim.rosenH x0 ls cfg
     expect s!"newton {name} converged" (r.status == .converged)
   -- a strictly convex quadratic `½ xᵀ A x - b · x`, `A = [[2, 1], [1, 3]]`, `b = (1, 2)`: one step

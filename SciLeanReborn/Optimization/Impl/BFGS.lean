@@ -85,7 +85,8 @@ def bfgsUpdate (m : BFGSMem R I) (x : R^[I]) (g : R^[I]) (x' : R^[I]) (g' : R^[I
     { H := bfgsRank2 H₀ s y, fresh := false }
   else m
 
-/-- BFGS with a dense inverse Hessian and the line search `ls`: the descent loop (`descentLoop`) with
+/-- BFGS with a dense inverse Hessian and the line search `ls`: the descent loop (`descentLoop`)
+with
 the memory `BFGSMem` (`H₀ = 1`) and the direction `d = -H g`, where `(f, g) = fg x`. After each
 accepted step `x → x'` with `s = x' - x`, `y = g' - g`, `sy = ⟪s, y⟫`:
 * if `sy > 0`, `H ← (1 - ρ s yᵀ) H (1 - ρ y sᵀ) + ρ s sᵀ` with `ρ = 1 / sy`, computed as a rank-2
