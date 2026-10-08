@@ -45,8 +45,56 @@ is a decision for Tomáš.
   Findings.
 - Event location reuses `Impl.Roots.brent`; dense output is the cubic Hermite interpolant the
   base docstring fixes.
+- **GAP(N18): no bare tolerances in guards.** NumLean cannot yet provide machine precision times
+  a scale to generic code (design §12, N18, high priority). Until it does, tests keep the exact
+  comparisons (`req`, the ℝ behaviour of the future fix), and every test that guards a division
+  or a breakdown (step-size or error ratios, controller denominators, zero error norms, root
+  brackets) carries `-- GAP(N18): <the scale it should use>`, e.g. `|err| ≤ machinePrec · ‖x‖`.
+  Never compare with a bare constant like `1e-12`. Tests that are correct as exact (point
+  identity, empty interval, exact node hit) are not marked. A new gap starts at N19. The area is
+  refactored around the field after NumLean adds it. Phase 1 had no such test.
+- **Where Phase 1 left the shared pieces** (later phases build on them, not around them).
+  `Impl/Vec.lean`: `axpy`, `copyInto` (one NumLean call each, GAP(N7)/N8). `Impl/Step.lean`:
+  `stages` (the in-place stage kernel, with a start index `i0` so FSAL can pass stage 0 as
+  given), `combine`, `stepWith` (allocates the stage buffers once and reuses the scratch buffer
+  as the destination of the combination), `step`. `Impl/Error.lean`: `stepErrorEmbedded`,
+  `stepErrorDoubling`, `stepError`, `errorNorm`. `Theory/RungeKutta.lean`: `rkStages`,
+  `rkIncrement`, `rkStep`. `Spec/Step.lean` states `step_eq` and the other base theorems for
+  `Impl.ODE.step`, because the Spec files cannot import `ODE.lean`; the base theorem is the
+  one-term delegation. The `for_all_fast` sum lemmas (`rcoNatLoop_add_sum`,
+  `forAllIn'_add_sum`) are local copies in `Spec/Step.lean`, so that ODE does not import the
+  Quadrature Spec.
 
-## Phase 1: Tableaux and the single step
+## Phase 1: Tableaux and the single step [done]
+
+**Done.** Everything below is implemented and proved without `sorry`; the eight Phase 1
+theorems (`step_eq`, `step_euler`, `step_midpoint`, `step_heun`, `step_ralston`,
+`step_heunEuler`, `step_polynomial`, `Method.quadrature_conditions`) depend only on `propext`,
+`Classical.choice`, `Quot.sound` (`#print axioms` audits under `guard_msgs` in
+`SciLeanRebornTests/ODE.lean`). Settled:
+
+- `Method.tableau` is a match with one arm per constructor over the docstringed tables in
+  `ODE/Impl/Tableau.lean`; rationals are integer quotients, the `tsit5` decimals are 17-digit
+  literals (GAP(N4)). `step` is `Impl.ODE.step`, built on the in-place `stages` kernel (GAP(N7),
+  N8, and N11 for the flat copy of `a`). `stepError` uses `b − bHat` when the tableau has `bHat`
+  and otherwise step doubling with factor `2ᵖ/(2ᵖ−1)` (`p = method.order`, so `16/15` for `rk4`;
+  a `custom` tableau without `bHat` needs order ≥ 1). `errorNorm` is one pass, `0` for `nI = 0`.
+- Theory: `rkStages` (well-founded recursion on the stage index, reads only `a i j` with `j < i`)
+  with `rkStages_eq`, `rkStages_unique`; `rkIncrement_zero`, `rkIncrement_zero_of_sum_eq_one`, `rkStep_zero`,
+  `rkStep_one`, `rkStep_two`; `rk_quadrature_pow` and `rkStep_polynomial`.
+- Spec: `stages_eq` (including the `i0` form FSAL needs), `stepWith_eq_rkStep`,
+  `step_eq_rkStep`, and the coefficient lemmas at ℝ in `Spec/Tableau.lean` for euler, midpoint,
+  heun, ralston, heunEuler, rk4, dopri5 (none for `tsit5`, as below). The coefficients enter
+  `stageArg_eq_theory` as a plain function `a` with `ha : a = fun i j => tab.a[i, j]`
+  (GAP(N14), elaboration timeout).
+- Tests (`SciLeanRebornTests/ODE.lean`): `testTableaux`, `testVec`, `testStep` (all nine
+  methods against closed formulas or an independent reference loop), `testStepError`,
+  `testErrorNorm`, `testStepErrorScaling`, `testObservedOrder` (every observed order within
+  ±0.15 of the expected one, on `x' = −x` and `x' = cos t`; the expected order on `cos t` is the
+  quadrature order of `(b, c)`). Tolerance 1e-14 for one-step comparisons (largest observed
+  difference ≈ 2e-16). Measured figures are in the test docstrings.
+
+Original text:
 
 Impl: `Method.tableau` for every method (`euler`, `midpoint`, `heun`, `ralston`, `heunEuler`,
 `rk4`, `dopri5`, `tsit5`, `custom`) as `R^[…]` data built from literals; `step`, `stepError`
@@ -109,3 +157,12 @@ Benchmarks against SciPy `solve_ivp` on the Phase 3 problems and the heat equati
 ODE area set to `done`. README status for the ODE area.
 
 ## Findings
+
+- Phase 1. Embedded-pair local error rates (`stepError` against the true local error):
+  heunEuler 2.000, dopri5 5.029, tsit5 5.026, BS3 `custom` 2.922. Step-doubling estimate over
+  the true local error at `h = 0.02`: euler 1.0067, midpoint/heun/ralston 1.0025, rk4 1.0006.
+  Observed orders on `x' = −x` and `x' = cos t` lie in 0.9989–5.0852 (ralston 2.998 on `cos t`;
+  `tsit5` 5.08 on `x' = −x`). The `tsit5` digits are copied from the step's goal, not re-checked
+  against OrdinaryDiffEq.jl; they agree with an independently typed copy within tolerance.
+  Not measured: whether `axpy`/`copyInto` and the stage kernel really run in place on unique
+  buffers (only the results are tested; the allocation test is Phase 5).
