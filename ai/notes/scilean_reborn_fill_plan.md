@@ -505,7 +505,7 @@ for `cubicSpline_clamped_error_le`.
 Exit criterion: the general one. `Proof: hard`: `Theory.Interp.cubicSpline_clamped_error_le` only;
 `lagrange_chebyshev_error_le` turned out routine. See Findings.
 
-## Phase 4: Optimization
+## Phase 4: Optimization [done]
 
 Design §5.6. Base file: `minimize` (`gradientDescent`, `bfgs`, `lbfgs` × `fixed`,
 `backtracking`, `strongWolfe`), `minimizeNewton`, `nelderMead`, `minimize1D`, `goldenSection`.
@@ -538,9 +538,67 @@ defaults `xtol = ftol = 0` its two-part stopping test (both conditions, literal 
 on a collapsed simplex; the Config rule that a zero tolerance disables a test does not apply
 to it. This is the new no-API-change baseline for `minimizeNewton` and `nelderMead`.
 
-Exit criterion: the general one. Expected `Proof: hard`: `gdStep_rate` if Mathlib lacks the
-descent lemma for `LipschitzWith L (gradient f)`; `minimize1D_converged` (Brent's minimizer
-bracket invariant); say which in Findings.
+Done: all four items, and the benchmarks and comparison rows (`optim.1d`, `optim.neldermead`,
+`optim.gd`, `optim.bfgs`, `optim.lbfgs`, `optim.newton`, `optim.linesearch` are `done`). No `sorry`
+is left in `Optimization/`. The axioms of the eight Phase 4 base theorems (the seven Spec ones and
+`gdStep_rate`) are pinned by `#guard_msgs` in `SciLeanRebornTests/Optimization.lean`: `propext`,
+`Classical.choice`, `Quot.sound` only.
+
+### Done / settled in the phase
+
+- **API change** (Tomáš, 2026-10-08): option (A) for `minimizeNewton` and the SciPy default
+  tolerances for `nelderMead` (paragraph above). Base diff against `17d2aa7` (the phase base): this
+  change only (docstrings, and the `nelderMead` default `cfg`).
+- **One descent loop** (`Impl/Descent.lean`): generic in the oracle output `O`, the method memory
+  `M`, a direction function returning `Option` (`none` is `.singular`) and a memory update.
+  `gradientDescent` (memory `Unit`, direction `-g`), `bfgs`, `lbfgs` and `minimizeNewton` are
+  instances. Exit order of a pass: `gtol` test (`0 < gtol`, Euclidean norm), fuel (`.maxIter`),
+  direction (`.singular`), line search (`.lineSearchFailed`, point kept), accept the step, then the
+  `ftol` and `xtol` tests (`.converged`). `iterations` counts accepted steps, `evals` is 1 plus all
+  line-search trials (oracle calls). `Spec/Descent.lean` proves the at-ℝ lemmas once (witness
+  sequence `descentSeq`, `descentLoop_f`, `_converged`, `_antitone`, `_fixed`, `_fixed_iterations`);
+  `Spec/Minimize.lean` bridges each method by `minimize_eq_descentLoop`.
+- **Line searches** (`Impl/LineSearch.lean`): `lsFixed`, `lsBacktracking` (ρ-halving trials, at most
+  1000), `lsStrongWolfe` (Nocedal–Wright 3.5 doubling capped at 65536, zoom 3.6 with the cubic
+  3.59 or bisection, at most 30 + 30 trials). Result `LSResult` has `α`, `x'`, `o'`, `calls`, `ok`;
+  every `ok = true` exit of an Armijo search passes `armijoOk c₁ φ0 dφ0 α φα` (Armijo and
+  `φα ≤ φ0`). Extra argument `o0` (the oracle output at `x`): with `dφ0 ≥ 0` the result is `α = 0`,
+  `ok = false`, `calls = 0`.
+- **BFGS** (`Impl/BFGS.lean`): dense inverse Hessian, rank-2 update in O(n²), first-update scaling
+  `sy / yy`, update skipped if `sy ≤ 0`. **L-BFGS** (`Impl/LBFGS.lean`): flat ring buffers, two-loop
+  recursion with `γ = sy / yy`, pairs with `sy ≤ 0` not stored, `memory = 0` is gradient descent
+  bitwise; in-place update checked in the generated C (not by a runtime allocation count); what
+  still allocates per iteration: the direction, the `O(memory)` `alpha` array. **Newton**
+  (`Impl/Newton.lean`): `newtonDirection` by `LU.factor`/`LU.solve`; `-g` fallback only for the
+  Armijo line searches (`newtonFallback`), `.singular` on a zero pivot.
+- **Nelder–Mead** (`Impl/NelderMead.lean`): flat simplex, reflection 1, expansion 2, contraction
+  and shrink 1/2 (non-adaptive, SciPy); stops on diameter ≤ `xtol` and value spread ≤ `ftol`, both
+  required. **`minimize1D`** (Brent's `fminbnd`; first point `a + (3 − √5)/2 (b − a)`, trial point
+  clamped, `u = x` leaves the state unchanged, `evals = iterations + 1`) and **`goldenSection`**
+  (`evals = iterations + 2`, one `f` call per step) are generic in `R` on `Nat` fuel; exit order
+  width test, then fuel.
+- **Theory**: `Theory/GradientDescent.lean` (`descent_lemma`, `convex_first_order`, `gdStep_le`,
+  `gdStep_sub_le`, `gdStep_rate`; Mathlib has no descent lemma for `LipschitzWith L (gradient f)`, so
+  it is proved locally), `LineSearch.lean` (`Armijo`), `Newton.lean` (`newtonMinStep`),
+  `Unimodal.lean`, `Golden.lean` (`invPhi`, `goldenStep`, bracket invariant, shrink `1/φ`),
+  `BrentMin.lean` (`brentMinUpdate`, `BrentMinInv`). Spec: `goldenSection_error_le` by an abstraction
+  lemma `goldenSectionLoop_eq_iterate`; `minimize1D_converged` by the invariant
+  `BrentMinInv` at every loop state, whatever the trial point (the Impl was written so that the
+  proof never follows Brent's trial-point logic).
+- **`Proof: hard`**: none. `gdStep_rate` and `minimize1D_converged` are both `Proof: routine`.
+  Unused hypotheses kept for the contract: `hinv` and `αs` in `minimizeNewton_step`, `hz` in
+  `gdStep_rate`.
+- **GAP markers** (those that occur in `Optimization/`): N11 (flat-index access in BFGS, L-BFGS,
+  Nelder–Mead), N16 (`rnorm_eq_norm_tensor` in the specs). `design.md` §5.6 has an "As built" note;
+  §12 rows N11 and N16 list the Optimization files.
+- **Measured Float accuracies** (tests, bench; never a theorem): Rosenbrock from (−1.2, 1), BFGS and
+  L-BFGS within 1e-4 of (1, 1) at `gtol 1e-6`, Newton within 1e-6 at `gtol 1e-8`, Nelder–Mead within
+  1e-3 (96 iterations, 176 evaluations); golden section and Brent 1e-7; bench errors 1d 7.3e-9,
+  neldermead 3.9e-7, bfgs 2.4e-11, lbfgs 1.3e-10, newton 1.2e-10. Iteration and evaluation counts
+  are recorded in the tests and `reference/plan_values.py`, not asserted.
+
+Exit criterion: the general one. `Proof: hard`: none; `gdStep_rate` and `minimize1D_converged`
+turned out routine, see Findings.
 
 ## Phase 5: ODE public API skeleton
 
@@ -687,3 +745,27 @@ Phase 0's findings are at the end of its section above.
   equations; the three over-long lines of the base `Interpolation.lean` (131, 137, 138);
   `Examples.lean:77` (the Chebyshev example) was re-wrapped; the unmarked `letI : Inhabited`
   workaround now also occurs in `Interp2D.eval` (still no §12 row, see Phase 2).
+
+**Phase 4 (optimization).**
+
+- `Proof: hard` theorems left `sorry`: none. Expected hard items turned out routine:
+  `gdStep_rate` (the descent lemma and first-order convexity were proved in `Theory/GradientDescent.lean`,
+  since Mathlib has none for `LipschitzWith L (gradient f)`) and `minimize1D_converged` (the Impl was
+  built so that the bracket-invariant proof does not follow Brent's trial point). All eight base
+  theorems show only the standard axioms (`#guard_msgs`). Remaining `sorry` warnings of the build:
+  Phase 2's `Gauss` and Phase 3's `SplineError` only.
+- GAP markers used: `GAP(N11)` (flat-index access) and `GAP(N16)` (norm bridge); no new gap.
+- Timings (Lean vs SciPy 1.16.2, `lake exe scileanbench`, error / evals / median; never asserted):
+  `optim.1d` 7.3e-9 / 18 / 5.3 µs vs 5.9e-10 / 11 / 171 µs; `optim.neldermead` 3.92e-7 / 205 /
+  346 µs vs 3.92e-7 / 203 / 7.6 ms; `optim.gd` 0 / 15 / 22.6 µs (no SciPy counterpart);
+  `optim.bfgs` 2.4e-11 / 51 / 268 µs vs 1.1e-12 / 41 / 8.6 ms; `optim.lbfgs` 1.3e-10 / 51 / 180 µs
+  vs 2.8e-11 / 46 / 4.6 ms; `optim.newton` 1.2e-10 / 29 / 118 µs vs 7.3e-10 / 107 / 25.8 ms. Lean's
+  `evals` count oracle calls including line-search trials, so counts are not comparable with
+  SciPy's `nfev`.
+- Questions for Tomáš (base API): `minimizeNewton_step` keeps `hinv` and `αs` unused and
+  `gdStep_rate` keeps `hz` unused (drop them, or keep them for the reader?); `Config`'s rule that a
+  zero tolerance disables a test does not fit Nelder–Mead (its two-part test needs positive
+  tolerances; the default `cfg` is now SciPy's).
+- Loose ends: the base `Optimization.lean` has lines over 100 characters (pre-existing; the base
+  file is not changed by a phase). `L-BFGS` still allocates the direction and an `O(memory)` array
+  per iteration; BFGS's in-place update was not verified (it goes through a flat copy of `H`).
