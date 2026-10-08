@@ -6,6 +6,7 @@ public import SciLeanReborn.ODE.Impl.Error
 public import SciLeanReborn.ODE.Impl.Step
 public import SciLeanReborn.ODE.Impl.Vec
 public import SciLeanReborn.ODE.Spec.Vec
+public import SciLeanReborn.ODE.Theory.Polynomial
 public import SciLeanReborn.ODE.Theory.RungeKutta
 public import Mathlib.Algebra.BigOperators.Group.Finset.Basic
 public import Mathlib.Analysis.Calculus.Deriv.Basic
