@@ -813,6 +813,65 @@ def testControl : IO Unit := do
   expect "initialStep interval" (initialStepOf Examples.lotkaVolterraRhs lv 5 0 1e-4 ⊞[10.0, 5.0]
     ≤ 1e-4)
 
+/-- The attempt kernels (`Impl/Attempt.lean`) against `ODE.step` and `ODE.stepError`, every
+comparison exact (`==`). The eight named methods and the tableaux `bsMethod` (embedded pair),
+`bsNoHat` (step doubling, order 3, `c₀ = 0`) and `lateEuler` (step doubling, `c₀ ≠ 0`, so no reuse
+of stage 0) from `(t, x) = (0.2, (0.5, -0.3))` of the forced pendulum, for the steps `0.1`, `0.05`,
+`-0.1` (backward), `0.3`, `-0.02`. The buffers (stage buffers, stage argument, error estimate and
+for the doubling path `aux`) of one call are passed to the next, and the calls alternate between
+`ks[0]` holding `f t x` (`i0 = 1`, `reuse`; only when `c₀ = 0`) and not (`i0 = 0`). Checked:
+the candidate against `ODE.step`, the estimate against `ODE.stepError`, `x` untouched, with
+`ks[0]` supplied it is `f t x` afterwards, and for the FSAL methods `dopri5`, `tsit5`, `bsMethod`
+the last stage `ks[s-1]` is `f (t + h) x'`. -/
+def testAttempt : IO Unit := do
+  let x0 : Float^[2] := ⊞[0.5, -0.3]
+  let t := 0.2
+  let steps : List Float := [0.1, 0.05, -0.1, 0.3, -0.02]
+  let methods : List (String × ODE.Method Float) :=
+    [("euler", .euler), ("midpoint", .midpoint), ("heun", .heun), ("ralston", .ralston),
+     ("heunEuler", .heunEuler), ("rk4", .rk4), ("dopri5", .dopri5), ("tsit5", .tsit5),
+     ("bs3", bsMethod), ("bs3NoHat", bsNoHat), ("lateEuler", lateEuler)]
+  for (name, m) in methods do
+    let tab := m.tableau
+    let canReuse := Impl.ODE.firstStageIsDerivative tab
+    let fsal := Impl.ODE.fsalReady tab
+    let mut ks := Vector.replicate m.stages (0 : Float^[2])
+    let mut arg : Float^[2] := 0
+    let mut err : Float^[2] := 0
+    let mut aux : Float^[2] := 0
+    let mut n := 0
+    for h in steps do
+      let reuse := canReuse && n % 2 == 0
+      let i0 := if reuse then 1 else 0
+      if hs : 0 < m.stages then
+        if reuse then ks := ks.set 0 (fTensor t x0) hs
+      let wantX := ODE.step m fTensor t h x0
+      let wantE := ODE.stepError m fTensor t h x0
+      let tag := s!"{name} h={h} reuse={reuse}"
+      match tab.bHat with
+      | some bHat =>
+        let (ks', xn, er) := Impl.ODE.attemptEmbedded tab (tab.b - bHat) fInPlace t h x0 i0 ks arg err
+        expect s!"attemptEmbedded {tag} x'" (eq2 xn wantX)
+        expect s!"attemptEmbedded {tag} estimate" (eq2 er wantE)
+        if hs : 0 < m.stages then
+          if reuse then expect s!"attemptEmbedded {tag} ks[0] = f t x" (eq2 ks'[0] (fTensor t x0))
+          if fsal then
+            let last : Fin m.stages := ⟨m.stages - 1, Nat.sub_lt hs Nat.one_pos⟩
+            expect s!"attemptEmbedded {tag} ks[s-1] = f (t + h) x'"
+              (eq2 (ks'.get last) (fTensor (t + h) xn))
+        ks := ks'; arg := xn; err := er
+      | none =>
+        let p2 : Float := ((2 ^ m.order : ℕ) : Float)
+        let (ks', xn, er, au) :=
+          Impl.ODE.attemptDoubling tab (p2 / (p2 - 1)) fInPlace t h x0 reuse ks arg err aux
+        expect s!"attemptDoubling {tag} x'" (eq2 xn wantX)
+        expect s!"attemptDoubling {tag} estimate" (eq2 er wantE)
+        if hs : 0 < m.stages then
+          if reuse then expect s!"attemptDoubling {tag} ks[0] = f t x" (eq2 ks'[0] (fTensor t x0))
+        ks := ks'; arg := xn; err := er; aux := au
+      expect s!"attempt {tag} x untouched" (eq2 x0 ⊞[0.5, -0.3])
+      n := n + 1
+
 /-- Runs the ODE tests. -/
 def run : IO Unit := do
   testTableaux
@@ -826,5 +885,6 @@ def run : IO Unit := do
   testFixedConvergence
   testLotkaVolterraRK4
   testControl
+  testAttempt
 
 end SciLeanRebornTests.ODE
