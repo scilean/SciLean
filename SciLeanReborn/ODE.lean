@@ -1,0 +1,129 @@
+module
+
+public import SciLeanReborn.Basic
+public import SciLeanReborn.ODE.Basic
+public import Mathlib.Algebra.BigOperators.Group.Finset.Basic
+public import Mathlib.Data.Rat.Cast.Defs
+public import Mathlib.Topology.EMetricSpace.Lipschitz
+
+/-!
+# ODE
+
+Initial value problems `x' = f t x`, `x t0 = x0` on `[t0, t1]`, states in `R^[I]`.
+
+* `solve f t0 t1 x0 method cfg`: adaptive explicit Runge–Kutta (`dopri5`, `tsit5`, or `rk4`
+  with step doubling), weighted RMS error control (`errorNorm`).
+* `solveFixed f t0 t1 x0 steps method`: equal steps, no error control.
+* `Result.eval r t`: dense output by cubic Hermite interpolation of the accepted points.
+* `solveUntil f t0 t1 x0 g`: `solve` stopped at the first sign change of `g t x`.
+* `step`, `stepError`, `errorNorm`: one step, its error estimate and the acceptance test.
+
+Skeleton for review: every body and proof is `sorry`; there is no `Impl`, `Spec` or `Theory`.
+-/
+
+@[expose] public section
+
+namespace SciLeanReborn.ODE
+
+open NumLean
+
+variable {R : Type} {Rs : ℕ → Type} [RealModelOps R Rs]
+
+variable {I : Type} {nI : ℕ} [IndexType I nI]
+
+/-- One step of `method` from `(t, x)` with step `h`, by the Butcher formula of `method.tableau`:
+`kᵢ = f (t + cᵢ h) (x + h • ∑ⱼ aᵢⱼ • kⱼ)`, result `x + h • ∑ᵢ bᵢ • kᵢ`. The map `solveFixed`
+iterates and the state `solve` accepts. -/
+def step (method : Method) (f : R → R^[I] → R^[I]) (t h : R) (x : R^[I]) : R^[I] := sorry
+
+/-- Local error estimate of `step method f t h x`. For `dopri5` and `tsit5` (embedded pairs) it
+is `h • ∑ᵢ (bᵢ - b̂ᵢ) • kᵢ`. For `rk4` it is step doubling,
+`(two steps of h/2 − one step of h) / 15`; the accepted state is still `step`. -/
+def stepError (method : Method) (f : R → R^[I] → R^[I]) (t h : R) (x : R^[I]) : R^[I] := sorry
+
+/-- Weighted RMS norm of the error `err` of a step from `x` to `x'`:
+`√(1/n ∑ᵢ (errᵢ / (atol + rtol * max |xᵢ| |x'ᵢ|))²)`, `n = nI` (`0` if `n = 0`). A step is
+accepted iff it is `≤ 1`. -/
+def errorNorm (cfg : Config R) (x x' err : R^[I]) : R := sorry
+
+/-- Adaptive solve of `x' = f t x`, `x t0 = x0` from `t0` to `t1`; `t1 < t0` integrates backwards
+(SciPy, Julia). Steps have the sign of `t1 - t0`; the bounds below are on `|h|`.
+* Initial step `cfg.initStep`, or if it is `0` Hairer–Nørsett–Wanner II.4 (one extra `f` call).
+* A step is accepted iff `errorNorm cfg x x' (stepError …) ≤ 1`, `x' = step …`; a rejected step
+  is retried from the same point. The next `h` is `h * clamp (0.9 * err ^ (-1/5)) 0.2 10`
+  (factor `≤ 1` right after a rejection), then capped by `cfg.maxStep` if positive.
+* A step that would pass `t1` is shortened to end exactly at `t1`.
+* `dopri5`, `tsit5` are FSAL: the last stage is `f` at the new point, the next first stage and
+  the `dxs` entry; `rk4` calls `f` at each accepted point for `dxs`.
+* Status: `.success` at `t1` (also for `t0 = t1`, with no step), `.maxSteps` after `cfg.maxSteps`
+  attempted (accepted or rejected) steps, `.stepTooSmall` when `|h| < cfg.minStep` is asked for.
+* `evals` counts every call of `f`, in rejected steps and in the initial step choice too. -/
+def solve (f : R → R^[I] → R^[I]) (t0 t1 : R) (x0 : R^[I]) (method : Method := .dopri5)
+    (cfg : Config R := {}) : Result R (R^[I]) := sorry
+
+/-- `steps` equal steps of `h = (t1 - t0) / steps`: `xₙ₊₁ = step method f tₙ h xₙ` with
+`tₙ = t0 + n * h`. The error estimate is not computed; `ts`, `xs`, `dxs` hold every node and the
+status is `.success`. `steps = 0` returns `x0` at `t0`. -/
+def solveFixed (f : R → R^[I] → R^[I]) (t0 t1 : R) (x0 : R^[I]) (steps : ℕ)
+    (method : Method := .rk4) : Result R (R^[I]) := sorry
+
+/-- Dense output: the cubic Hermite interpolant of `(tᵢ, xᵢ, dxsᵢ)` on the accepted interval
+containing `t` (at a node either neighbor gives `xᵢ`); outside `[ts[0], ts[last]]` the end
+interval is extended. With one point it is `xs[0]`, with none `0`. -/
+def Result.eval (r : Result R (R^[I])) (t : R) : R^[I] := sorry
+
+/-- `solve`, checking after each accepted step `(tᵢ, xᵢ) → (tᵢ₊₁, xᵢ₊₁)` for a sign change of the
+event function: `g tᵢ xᵢ ≠ 0` and `g tᵢ xᵢ * g tᵢ₊₁ xᵢ₊₁ ≤ 0`. Then it locates the root of
+`t ↦ g t (r.eval t)` on that step by Brent and stops with status `.event`, the located point being
+the last entry of `ts`/`xs` (and `t`, `x`). `evals` counts `f` only. -/
+def solveUntil (f : R → R^[I] → R^[I]) (t0 t1 : R) (x0 : R^[I]) (g : R → R^[I] → R)
+    (method : Method := .dopri5) (cfg : Config R := {}) : Result R (R^[I]) := sorry
+
+/-! ## Specification
+
+All statements are at `R := ℝ`; `ℝ^[I]` carries Mathlib's Euclidean norm. -/
+
+/-- The one-step map is the Butcher formula of `method.tableau`; the stage vector `k` is unique,
+the tableau being strictly lower triangular. Proof: routine. -/
+theorem step_eq (method : Method) (f : ℝ → ℝ^[I] → ℝ^[I]) (t h : ℝ) (x : ℝ^[I]) :
+    ∃ k : Fin method.stages → ℝ^[I],
+      (∀ i, k i = f (t + (method.tableau.c i : ℝ) * h)
+        (x + h • ∑ j, (method.tableau.a i j : ℝ) • k j)) ∧
+      step method f t h x = x + h • ∑ i, (method.tableau.b i : ℝ) • k i := sorry
+
+/-- Global error `O(hᵖ)`, `p = method.order`, of `solveFixed` for an `L`-Lipschitz `f`, given the
+local error bound `hloc` of order `p + 1` along `y`. `hloc` follows from the order conditions for
+a `C^p` right-hand side by Butcher series, a separate theorem not stated here. Proof: planned
+(discrete Grönwall: the increment of an explicit RK method with `L`-Lipschitz `f` is Lipschitz for
+bounded `h`; Mathlib's `discrete_gronwall`). -/
+theorem solveFixed_error_le (method : Method) (f : ℝ → ℝ^[I] → ℝ^[I]) (y : ℝ → ℝ^[I])
+    (t0 t1 : ℝ) (ht : t0 ≤ t1) (L : NNReal) (hL : ∀ t, LipschitzWith L (f t)) (C : ℝ)
+    (hloc : ∀ t h, t0 ≤ t → 0 ≤ h → t + h ≤ t1 →
+      ‖y (t + h) - step method f t h (y t)‖ ≤ C * h ^ (method.order + 1)) :
+    ∃ K : ℝ, ∀ steps : ℕ, 0 < steps →
+      ‖(solveFixed f t0 t1 (y t0) steps method).x - y t1‖ ≤
+        K * ((t1 - t0) / steps) ^ method.order := sorry
+
+/-- `solve` starts at `(t0, x0)`, and every accepted step is a `step` of the method from the
+previous accepted point that passed the error test; for every status. Proof: planned (loop
+invariant: a step is appended only after its error test passes). -/
+theorem solve_accepted (f : ℝ → ℝ^[I] → ℝ^[I]) (t0 t1 : ℝ) (x0 : ℝ^[I]) (method : Method)
+    (cfg : Config ℝ) :
+    (solve f t0 t1 x0 method cfg).ts[0]! = t0 ∧ (solve f t0 t1 x0 method cfg).xs[0]! = x0 ∧
+    ∀ i, i + 1 < (solve f t0 t1 x0 method cfg).ts.size →
+      (solve f t0 t1 x0 method cfg).xs[i + 1]! =
+        step method f (solve f t0 t1 x0 method cfg).ts[i]!
+          ((solve f t0 t1 x0 method cfg).ts[i + 1]! - (solve f t0 t1 x0 method cfg).ts[i]!)
+          (solve f t0 t1 x0 method cfg).xs[i]! ∧
+      errorNorm cfg (solve f t0 t1 x0 method cfg).xs[i]! (solve f t0 t1 x0 method cfg).xs[i + 1]!
+        (stepError method f (solve f t0 t1 x0 method cfg).ts[i]!
+          ((solve f t0 t1 x0 method cfg).ts[i + 1]! - (solve f t0 t1 x0 method cfg).ts[i]!)
+          (solve f t0 t1 x0 method cfg).xs[i]!) ≤ 1 := sorry
+
+/-- Dense output interpolates the accepted states. Proof: routine. -/
+theorem solve_eval_node (f : ℝ → ℝ^[I] → ℝ^[I]) (t0 t1 : ℝ) (x0 : ℝ^[I]) (method : Method)
+    (cfg : Config ℝ) (i : ℕ) (hi : i < (solve f t0 t1 x0 method cfg).ts.size) :
+    (solve f t0 t1 x0 method cfg).eval (solve f t0 t1 x0 method cfg).ts[i]! =
+      (solve f t0 t1 x0 method cfg).xs[i]! := sorry
+
+end SciLeanReborn.ODE
