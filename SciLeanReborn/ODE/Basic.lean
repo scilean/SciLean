@@ -20,48 +20,82 @@ namespace SciLeanReborn.ODE
 
 open NumLean
 
-/-- Butcher tableau of an explicit `s`-stage Runge–Kutta method, with exact rational coefficients.
-The stages are `kᵢ = f (t + cᵢ h) (x + h • ∑ⱼ aᵢⱼ • kⱼ)`, the step is `x + h • ∑ᵢ bᵢ • kᵢ` and the
-error estimate is `h • ∑ᵢ (bᵢ - b̂ᵢ) • kᵢ`. -/
-structure Tableau (s : ℕ) where
-  /-- Stage coefficients; strictly lower triangular (`aᵢⱼ = 0` for `j ≥ i`). -/
-  a : Fin s → Fin s → ℚ
+/-- Butcher tableau of an `s`-stage Runge–Kutta method, as data in the scalar type `R` (like
+`Quad.Rule`): built once per method from literals, so that `step` does no conversion. The stages
+are `kᵢ = f (t + cᵢ h) (x + h • ∑ⱼ<ᵢ aᵢⱼ • kⱼ)`, the step is `x + h • ∑ᵢ bᵢ • kᵢ` and the error
+estimate is `h • ∑ᵢ (bᵢ - b̂ᵢ) • kᵢ`. Only the entries `aᵢⱼ` with `j < i` are used, so the method is
+explicit whatever the other entries are. Users may build their own tableau (`Method.custom`). The
+exact rational coefficients appear only in a Theory statement of the order conditions. -/
+structure Tableau (R : Type) (s : ℕ) {Rs : ℕ → Type} [RealModelOps R Rs] where
+  /-- Stage coefficients `aᵢⱼ`; only `j < i` is read. -/
+  a : R^[s, s]
   /-- Weights of the propagated solution. -/
-  b : Fin s → ℚ
+  b : R^[s]
   /-- Nodes: the stage times are `t + cᵢ h`. -/
-  c : Fin s → ℚ
+  c : R^[s]
   /-- Weights `b̂` of the embedded solution, `none` when there is no embedded estimate. -/
-  bHat : Option (Fin s → ℚ)
+  bHat : Option (R^[s])
 
 /-- Explicit Runge–Kutta methods for `solve` and `solveFixed`. Implicit methods (backward Euler,
-SDIRK, Radau) are an open question for the review, not constructors: they need a Jacobian oracle
-and the LU factorization of `LinearAlgebra/Impl`. -/
-inductive Method where
-  /-- Classical 4th order Runge–Kutta, no embedded pair; `solve` estimates its error by step
-  doubling: `16/15` of the difference between two steps of `h/2` and one of `h`, the estimated
-  error of the accepted full step. -/
+SDIRK, Radau) are not constructors: they need a Jacobian oracle and the LU factorization of
+`LinearAlgebra/Impl`, so they get a separate entry point later. -/
+inductive Method (R : Type) {Rs : ℕ → Type} [RealModelOps R Rs] where
+  /-- Explicit (forward) Euler, order 1, one stage; no embedded pair. -/
+  | euler
+  /-- Explicit midpoint method, order 2, two stages; no embedded pair. -/
+  | midpoint
+  /-- Heun's method (explicit trapezoid), order 2, two stages; no embedded pair. -/
+  | heun
+  /-- Ralston's method (minimal error bound among 2nd order methods), order 2; no embedded
+  pair. -/
+  | ralston
+  /-- Heun–Euler 2(1): propagates Heun's method, the embedded solution is Euler's; the embedded
+  pair of the lowest order. -/
+  | heunEuler
+  /-- Classical 4th order Runge–Kutta, no embedded pair. -/
   | rk4
-  /-- Dormand–Prince 5(4), first same as last (SciPy `RK45`); the default. -/
+  /-- Dormand–Prince 5(4), first same as last (SciPy `RK45`); the default of `solve`. -/
   | dopri5
   /-- Tsitouras 5(4) (Julia's recommended default). -/
   | tsit5
-  deriving Repr, DecidableEq, Inhabited
+  /-- A user-supplied tableau with `s` stages and the given order of the propagated solution; if
+  `bHat` is present, the embedded solution has order `order - 1`. -/
+  | custom {s : ℕ} (tableau : Tableau R s) (order : ℕ)
+
+section Method
+
+variable {R : Type} {Rs : ℕ → Type} [RealModelOps R Rs]
 
 /-- Number of stages of a method. -/
-def Method.stages : Method → ℕ
+def Method.stages : Method R → ℕ
+  | .euler => 1
+  | .midpoint => 2
+  | .heun => 2
+  | .ralston => 2
+  | .heunEuler => 2
   | .rk4 => 4
   | .dopri5 => 7
   | .tsit5 => 7
+  | .custom (s := s) _ _ => s
 
 /-- Order of the propagated solution of a method. -/
-def Method.order : Method → ℕ
+def Method.order : Method R → ℕ
+  | .euler => 1
+  | .midpoint => 2
+  | .heun => 2
+  | .ralston => 2
+  | .heunEuler => 2
   | .rk4 => 4
   | .dopri5 => 5
   | .tsit5 => 5
+  | .custom _ p => p
 
-/-- The Butcher tableau of a method (Kutta 1901; Dormand–Prince 1980; Tsitouras 2011). The
-coefficients come with the implementation. -/
-def Method.tableau : (m : Method) → Tableau m.stages := sorry
+/-- The Butcher tableau of a method (Euler; Runge 1895; Heun 1900; Kutta 1901; Ralston 1962;
+Dormand–Prince 1980; Tsitouras 2011); `custom` returns its tableau. The coefficients of the named
+methods come with the implementation. `step` reads only the entries `aᵢⱼ` with `j < i`. -/
+def Method.tableau : (m : Method R) → Tableau R m.stages := sorry
+
+end Method
 
 /-- Tolerances, step bounds and the step budget of `solve`. A step is accepted when the weighted
 RMS error norm (`errorNorm` in the base file) is `≤ 1`; the step size controller has the fixed
