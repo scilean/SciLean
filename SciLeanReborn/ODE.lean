@@ -3,6 +3,8 @@ module
 public import SciLeanReborn.Basic
 public import SciLeanReborn.ODE.Basic
 public import Mathlib.Algebra.BigOperators.Group.Finset.Basic
+public import Mathlib.Analysis.Calculus.Deriv.Basic
+public import Mathlib.Analysis.SpecialFunctions.Exp
 public import Mathlib.Data.Rat.Cast.Defs
 public import Mathlib.Topology.EMetricSpace.Lipschitz
 
@@ -100,18 +102,32 @@ theorem step_eq (method : Method ℝ) (f : ℝ → ℝ^[I] → ℝ^[I]) (t h : �
         (x + h • ∑ j ∈ Finset.univ.filter (· < i), method.tableau.a[i, j] • k j)) ∧
       step method f t h x = x + h • ∑ i, method.tableau.b[i] • k i := sorry
 
-/-- Global error `O(hᵖ)`, `p = method.order`, of `solveFixed` for an `L`-Lipschitz `f`, given the
-local error bound `hloc` of order `p + 1` along `y`. `hloc` follows from the order conditions for
-a `C^p` right-hand side by Butcher series, a separate theorem not stated here. Proof: planned
-(discrete Grönwall: the increment of an explicit RK method with `L`-Lipschitz `f` is Lipschitz for
-bounded `h`; Mathlib's `discrete_gronwall`). -/
+/-- Lipschitz constant `Λ` of the increment `x ↦ ∑ᵢ bᵢ • kᵢ` of `method` for an `L`-Lipschitz `f`
+and `h * L ≤ 1`: `Λ = L * ∑ᵢ |bᵢ| * (1 + α) ^ (s - 1)`, `α = maxᵢ ∑ⱼ<ᵢ |aᵢⱼ|`, `s` the stages.
+(Induction: `‖kᵢ − kᵢ'‖ ≤ L (1 + α) ^ i ‖x − x'‖`.) So the step map is `(1 + Λ h)`-Lipschitz. -/
+noncomputable def Method.incrementLipschitz (method : Method ℝ) (L : ℝ) : ℝ :=
+  L * (∑ i : Fin method.stages, |method.tableau.b[i]|) *
+    (1 + ⨆ i : Fin method.stages, ∑ j ∈ Finset.univ.filter (· < i), |method.tableau.a[i, j]|) ^
+      (method.stages - 1)
+
+/-- Global error `O(hᵖ)`, `p = method.order`, `h = (t1 - t0) / steps`, of `solveFixed` along the
+solution `y` (`hy`) for an `L`-Lipschitz `f`, `h * L ≤ 1` and `Λ = method.incrementLipschitz L > 0`:
+`≤ C (e^{Λ (t1 − t0)} − 1) / Λ * hᵖ`. The Grönwall rate is `Λ`, not `L`: the step map is
+`(1 + Λ h)`-Lipschitz, and `Λ ≠ L` in general (rk4: `Λ ≈ L (1 + hL/2 + …)`). `hloc`, the local
+error `≤ C hᵖ⁺¹` along `y`, is the consistency assumption; deriving it from smoothness and the
+order conditions by Butcher series is a later theorem (`Proof: hard`). Proof: planned (discrete
+Grönwall: `Λ`-Lipschitz increment by induction over the stages; Mathlib's `discrete_gronwall`). -/
 theorem solveFixed_error_le (method : Method ℝ) (f : ℝ → ℝ^[I] → ℝ^[I]) (y : ℝ → ℝ^[I])
-    (t0 t1 : ℝ) (ht : t0 ≤ t1) (L : NNReal) (hL : ∀ t, LipschitzWith L (f t)) (C : ℝ)
+    (t0 t1 : ℝ) (ht : t0 ≤ t1)
+    (hy : ∀ t ∈ Set.Icc t0 t1, HasDerivWithinAt y (f t (y t)) (Set.Icc t0 t1) t)
+    (L : NNReal) (hL : ∀ t, LipschitzWith L (f t)) (hΛ : 0 < method.incrementLipschitz L)
+    (C : ℝ)
     (hloc : ∀ t h, t0 ≤ t → 0 ≤ h → t + h ≤ t1 →
-      ‖y (t + h) - step method f t h (y t)‖ ≤ C * h ^ (method.order + 1)) :
-    ∃ K : ℝ, ∀ steps : ℕ, 0 < steps →
-      ‖(solveFixed f t0 t1 (y t0) steps method).x - y t1‖ ≤
-        K * ((t1 - t0) / steps) ^ method.order := sorry
+      ‖y (t + h) - step method f t h (y t)‖ ≤ C * h ^ (method.order + 1))
+    (steps : ℕ) (hsteps : 0 < steps) (hh : (t1 - t0) / steps * L ≤ 1) :
+    ‖(solveFixed f t0 t1 (y t0) steps method).x - y t1‖ ≤
+      C * (Real.exp (method.incrementLipschitz L * (t1 - t0)) - 1) /
+        method.incrementLipschitz L * ((t1 - t0) / steps) ^ method.order := sorry
 
 /-- `solve` starts at `(t0, x0)`, and every accepted step is a `step` of the method from the
 previous accepted point that passed the error test; for every status. Proof: planned (loop

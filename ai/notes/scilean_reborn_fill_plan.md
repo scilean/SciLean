@@ -633,6 +633,11 @@ Settled by the planner:
 - `Status` is `success | event | maxSteps | stepTooSmall`.
 - `solve_accepted` is stated unconditionally.
 - The global-error theorem takes consistency of order `p` (`hloc`) as a hypothesis.
+- `solveFixed_error_le` takes `y` as the solution (`hy`) and `hloc` as the consistency assumption,
+  and gives the explicit Grönwall constant `C (e^{Λ (t1 − t0)} − 1) / Λ`. Correction: the rate is
+  the Lipschitz constant `Λ = Method.incrementLipschitz` of the increment, not that of `f`
+  (`Λ = L * ∑ᵢ |bᵢ| * (1 + maxᵢ ∑ⱼ<ᵢ |aᵢⱼ|) ^ (s - 1)`, valid for `h * L ≤ 1`); with `L` the
+  constant would be false for RK methods (rk4: `Λ ≈ L (1 + hL/2 + …)`). The theorem assumes `0 < Λ`.
 
 Questions for Tomáš:
 
