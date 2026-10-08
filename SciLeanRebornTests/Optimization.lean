@@ -108,6 +108,20 @@ rounding. On the saddle `x₀² - x₁²` from `(0.5, 1)` the Newton step `-H⁻
 saddle `(0, 0)` with `.fixed 1` (no fallback), whereas `backtracking` sees `⟪g, d⟫ = 1.5 ≥ 0` and
 takes `-g`, so `f` decreases. A singular Hessian (`f x = x₀²`, `H = diag(2, 0)`) gives `.singular`.
 
+## Nelder–Mead
+
+`Optim.nelderMead` with the default tolerances `xtol = ftol = 1e-4` and initial simplex
+`x0, x0 + 0.1 eₖ`. SciPy 1.16.2 `minimize(method='Nelder-Mead')` with the same initial simplex,
+`xatol = fatol = 1e-4` (`reference/plan_values.py`) gives, for Rosenbrock from `(-1.2, 1)`,
+`(0.9999862124414387, 0.9999731337415796)` in 97 iterations and 176 evaluations; for
+`|x₀ - 1| + 2 |x₁ + 0.5|` from `(0, 0)`, `(1.0000233128912954, -0.4999553057377524)` in 35
+iterations and 68 evaluations; for `(x - 2)² + 1` from `0`, `2.0000000000000004` in 18 iterations and
+36 evaluations. Its stopping test is the same two-part test, but the counts depend on tie-breaking in
+the sort and are recorded, not asserted. The stopping test bounds neither the distance to the
+minimizer in general nor the value, so the tolerances of the tests are the observed accuracy with a
+margin: `1e-3` for the point, which for the L1 function also follows from `f x ≤ 1e-3` (`‖x - x*‖∞ ≤
+‖x - x*‖₁ ≤ f x`). With zero tolerances the iteration limit is reached.
+
 ## Line searches
 
 `Impl.Optim.lsBacktracking`, `lsStrongWolfe`, `lsFixed` called directly on `φ α = f (x + α d)`,
@@ -549,6 +563,42 @@ def SciLeanRebornTests.Optim.newtonTests : IO Unit := do
   let sr := Optim.minimizeNewton sing ⊞[1.0, 1.0] .backtracking {}
   expect "newton singular" (sr.status == .singular && sr.iterations == 0 && sr.evals == 1)
 
+/-- Nelder–Mead tests; throws on failure. -/
+def SciLeanRebornTests.Optim.nelderMeadTests : IO Unit := do
+  -- `Examples.rosenbrockNM`
+  let r := Examples.rosenbrockNM
+  IO.println s!"Nelder-Mead Rosenbrock: status {repr r.status}, x ({r.x[0]}, {r.x[1]}), \
+    {r.iterations} iterations, {r.evals} evaluations (SciPy: 97 iterations, 176 evaluations)"
+  expect "nm rosenbrock status" (r.status == .converged)
+  expectNear "nm rosenbrock x0" r.x[0] 1 1e-3
+  expectNear "nm rosenbrock x1" r.x[1] 1 1e-3
+  expect "nm rosenbrock f = f x" (r.f == (Examples.rosenbrock r.x).1)
+  expect "nm rosenbrock evals" (r.evals ≥ r.iterations + 3 && r.evals ≤ 3 + 4 * r.iterations)
+  -- the nonsmooth `|x₀ - 1| + 2 |x₁ + 0.5|`
+  let l1 := fun x : Float^[2] => (x[0] - 1).abs + 2 * (x[1] + 0.5).abs
+  let a := Optim.nelderMead l1 ⊞[0.0, 0.0]
+  IO.println s!"Nelder-Mead L1: status {repr a.status}, x ({a.x[0]}, {a.x[1]}), \
+    {a.iterations} iterations, {a.evals} evaluations (SciPy: 35 iterations, 68 evaluations)"
+  expect "nm l1 status" (a.status == .converged)
+  expect "nm l1 f" (a.f ≤ 1e-3 && a.f == l1 a.x)
+  expectNear "nm l1 x0" a.x[0] 1 1e-3
+  expectNear "nm l1 x1" a.x[1] (-0.5) 1e-3
+  -- one variable
+  let q := fun x : Float^[1] => (x[0] - 2) * (x[0] - 2) + 1
+  let o := Optim.nelderMead q ⊞[0.0]
+  IO.println s!"Nelder-Mead one variable: status {repr o.status}, x {o.x[0]}, \
+    {o.iterations} iterations, {o.evals} evaluations (SciPy: 18 iterations, 36 evaluations)"
+  expect "nm 1d status" (o.status == .converged)
+  expectNear "nm 1d x" o.x[0] 2 1e-3
+  expectNear "nm 1d f" o.f 1 1e-6
+  -- zero tolerances: the iteration limit
+  let m := Optim.nelderMead l1 ⊞[0.0, 0.0] (cfg := { xtol := 0, ftol := 0, maxIter := 5 })
+  expect "nm maxIter" (m.status == .maxIter && m.iterations == 5)
+  expect "nm maxIter evals" (m.evals ≥ 3 + 5 && m.evals ≤ 3 + 5 * 4)
+  -- a start that is already flat: all vertices equal in value and the simplex tiny
+  let c := Optim.nelderMead (fun _ : Float^[2] => 1.0) ⊞[0.0, 0.0] (step := 1e-5)
+  expect "nm flat converged at once" (c.status == .converged && c.iterations == 0 && c.evals == 3)
+
 /-- Runs the Optimization tests; throws on failure. -/
 def SciLeanRebornTests.Optim.run : IO Unit := do
   SciLeanRebornTests.Optim.goldenTests
@@ -558,3 +608,4 @@ def SciLeanRebornTests.Optim.run : IO Unit := do
   SciLeanRebornTests.Optim.bfgsTests
   SciLeanRebornTests.Optim.lbfgsTests
   SciLeanRebornTests.Optim.newtonTests
+  SciLeanRebornTests.Optim.nelderMeadTests

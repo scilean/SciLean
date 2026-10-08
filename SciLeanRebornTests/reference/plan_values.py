@@ -400,3 +400,22 @@ for xt in (1e-5, 1e-8):
                           hess=optimize.rosen_hess, method="Newton-CG", options={"xtol": xt})
     print(f"minimize Newton-CG Rosenbrock xtol={xt}: x", r.x.tolist(), "fun", repr(float(r.fun)),
           "nit", r.nit, "nfev", r.nfev, "njev", r.njev, "nhev", r.nhev, "status", r.status)
+
+# Optimization: Nelder-Mead. SciPy `minimize(method='Nelder-Mead')` with the same initial simplex as
+# `Optim.nelderMead` (x0 and x0 + step * e_k, step = 0.1), xatol = fatol = 1e-4, no adaptive
+# coefficients: minimizer, iterations, function evaluations. Its stopping test is the same two-part
+# test (max coordinate distance to the best vertex, max value difference to the best vertex).
+def nm_simplex(x0, step=0.1):
+    x0 = np.array(x0, dtype=float)
+    return np.array([x0] + [x0 + step * np.eye(len(x0))[k] for k in range(len(x0))])
+
+
+for name, g, x0 in [("Rosenbrock", optimize.rosen, [-1.2, 1.0]),
+                    ("|x0 - 1| + 2 |x1 + 0.5|", lambda p: abs(p[0] - 1) + 2 * abs(p[1] + 0.5),
+                     [0.0, 0.0]),
+                    ("(x - 2)^2 + 1 (one variable)", lambda p: (p[0] - 2) ** 2 + 1, [0.0])]:
+    r = optimize.minimize(g, x0, method="Nelder-Mead",
+                          options={"initial_simplex": nm_simplex(x0), "xatol": 1e-4, "fatol": 1e-4,
+                                   "maxiter": 10000, "maxfev": 10000})
+    print(f"minimize Nelder-Mead {name}: x", r.x.tolist(), "fun", repr(float(r.fun)), "nit", r.nit,
+          "nfev", r.nfev, "status", r.status)

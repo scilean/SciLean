@@ -8,15 +8,8 @@ public import SciLeanReborn.Optimization
 /-!
 # Examples
 
-What calling the API looks like at `Float`. The root-finding examples and the quadrature examples
-(`gaussian`, `gaussianLine`, `gl5`, `moments`) and the interpolation examples (`spline`,
-`uniformLinear`, `chebyshev`, `grid2D`) and the optimization examples `oneDim`, `rosenbrock` and
-`rosenbrockGD` are implemented and computable; `scileantests` runs them
-and checks the results. The
-other examples only type-check (the bodies they call are still `sorry`), they are here so the
-reviewer sees the call sites, not just the signatures. They are `noncomputable` for the same
-reason: a closed `sorry` constant would be run at module initialisation and abort `scileantests`.
-Drop the modifier once the bodies an example calls are implemented (Phases 2–4).
+What calling the API looks like at `Float`. Every example is implemented and computable;
+`scileantests` runs them and checks the results.
 -/
 
 @[expose] public section
@@ -102,7 +95,7 @@ def rosenbrockGD : Optim.Result Float (Float^[2]) :=
     { gtol := 1e-6, maxIter := 10000 }
 
 /-- Derivative-free. -/
-noncomputable def rosenbrockNM : Optim.Result Float (Float^[2]) :=
+def rosenbrockNM : Optim.Result Float (Float^[2]) :=
   Optim.nelderMead (fun x => (rosenbrock x).1) ⊞[-1.2, 1.0]
 
 /-- One variable on an interval. -/
