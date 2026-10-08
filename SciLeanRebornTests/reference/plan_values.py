@@ -392,3 +392,11 @@ for gt in (1e-5, 1e-8):
 r = optimize.minimize(lambda x: 0.5 * x @ Aq @ x - bq @ x, np.zeros(5), jac=lambda x: Aq @ x - bq,
                       method="L-BFGS-B", options={"maxcor": 10, "gtol": 1e-8, "ftol": 0})
 print("minimize L-BFGS-B quadratic n=5: nit", r.nit, "nfev", r.nfev, "x", r.x.tolist())
+
+# Optimization: Newton. SciPy `minimize(method='Newton-CG', jac, hess)` on Rosenbrock from (-1.2, 1)
+# (line-search Newton with conjugate gradient inner solves; `xtol` is its default 1e-5)
+for xt in (1e-5, 1e-8):
+    r = optimize.minimize(optimize.rosen, [-1.2, 1.0], jac=optimize.rosen_der,
+                          hess=optimize.rosen_hess, method="Newton-CG", options={"xtol": xt})
+    print(f"minimize Newton-CG Rosenbrock xtol={xt}: x", r.x.tolist(), "fun", repr(float(r.fun)),
+          "nit", r.nit, "nfev", r.nfev, "njev", r.njev, "nhev", r.nhev, "status", r.status)

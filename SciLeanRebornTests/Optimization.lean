@@ -94,6 +94,20 @@ bitwise (asserted). On the quadratic with `memory ≥ n` and the near-exact line
 `.strongWolfe (c₂ := 1e-6)`, L-BFGS reproduces the conjugate-gradient iterates and is asserted to
 converge in at most `n + 1` iterations.
 
+## Newton
+
+`Optim.minimizeNewton` with the exact Hessian. SciPy 1.16.2 `minimize(method='Newton-CG', jac, hess)`
+on Rosenbrock from `(-1.2, 1)` (`reference/plan_values.py`; it solves the Newton systems by
+conjugate gradients with a line search) reaches `(0.9999826029055044, 0.9999651365136034)` at its
+default `xtol = 1e-5` (83 iterations, 105 function and gradient and 83 Hessian evaluations) and
+`(0.9999999996374518, 0.9999999992734544)` at `xtol = 1e-8` (85, 107, 107, 85). Ours solves by LU
+and counts one `fgh` call per trial; iterations and evaluations are recorded; the distance to
+`(1, 1)` of a converged run is asserted below `1e-6` at `gtol = 1e-8` (Hessian eigenvalue `≥ 0.4`
+there). A strictly convex quadratic is minimized by one `.fixed 1` step (the Newton step), to
+rounding. On the saddle `x₀² - x₁²` from `(0.5, 1)` the Newton step `-H⁻¹g = (-0.5, -1)` reaches the
+saddle `(0, 0)` with `.fixed 1` (no fallback), whereas `backtracking` sees `⟪g, d⟫ = 1.5 ≥ 0` and
+takes `-g`, so `f` decreases. A singular Hessian (`f x = x₀²`, `H = diag(2, 0)`) gives `.singular`.
+
 ## Line searches
 
 `Impl.Optim.lsBacktracking`, `lsStrongWolfe`, `lsFixed` called directly on `φ α = f (x + α d)`,
@@ -474,6 +488,60 @@ def SciLeanRebornTests.Optim.lbfgsTests : IO Unit := do
   IO.println s!"L-BFGS quadratic n = 5, m = 10, c₂ = 0.9: {dflt.iterations} iterations, \
     {dflt.evals} evaluations"
 
+/-- The Rosenbrock function with its gradient and exact Hessian. -/
+def SciLeanRebornTests.Optim.rosenH (x : Float^[2]) : Float × Float^[2] × Float^[2, 2] :=
+  let a := 1 - x[0]
+  let b := x[1] - x[0] * x[0]
+  (a * a + 100 * b * b, ⊞[-2 * a - 400 * x[0] * b, 200 * b],
+    ⊞[[2 - 400 * b + 800 * x[0] * x[0], -400 * x[0]], [-400 * x[0], 200]])
+
+/-- Newton tests; throws on failure. -/
+def SciLeanRebornTests.Optim.newtonTests : IO Unit := do
+  let x0 : Float^[2] := ⊞[-1.2, 1.0]
+  let cfg : Optim.Config Float := { gtol := 1e-8, maxIter := 1000 }
+  let lss : List (String × Optim.LineSearch Float) :=
+    [("fixed 1", .fixed 1), ("backtracking", .backtracking), ("strongWolfe", .strongWolfe)]
+  for (name, ls) in lss do
+    let r := Optim.minimizeNewton SciLeanRebornTests.Optim.rosenH x0 ls cfg
+    IO.println s!"Newton Rosenbrock {name}: status {repr r.status}, x ({r.x[0]}, {r.x[1]}), \
+      {r.iterations} iterations, {r.evals} evaluations \
+      (SciPy Newton-CG: 85 iterations, 107 evaluations, 85 Hessians at xtol 1e-8)"
+    expect s!"newton {name} f = f x" (r.f == (SciLeanRebornTests.Optim.rosenH r.x).1)
+    expect s!"newton {name} evals" (r.evals ≥ r.iterations + 1)
+    if r.status == .converged then
+      expectNear s!"newton {name} x0" r.x[0] 1 1e-6
+      expectNear s!"newton {name} x1" r.x[1] 1 1e-6
+  for (name, ls) in [("backtracking", Optim.LineSearch.backtracking), ("strongWolfe", .strongWolfe)] do
+    let r := Optim.minimizeNewton SciLeanRebornTests.Optim.rosenH x0 ls cfg
+    expect s!"newton {name} converged" (r.status == .converged)
+  -- a strictly convex quadratic `½ xᵀ A x - b · x`, `A = [[2, 1], [1, 3]]`, `b = (1, 2)`: one step
+  let quad := fun (x : Float^[2]) =>
+    (0.5 * (2 * x[0] * x[0] + 2 * x[0] * x[1] + 3 * x[1] * x[1]) - x[0] - 2 * x[1],
+      (⊞[2 * x[0] + x[1] - 1, x[0] + 3 * x[1] - 2] : Float^[2]),
+      (⊞[[2.0, 1.0], [1.0, 3.0]] : Float^[2, 2]))
+  let q := Optim.minimizeNewton quad ⊞[3.0, -2.0] (.fixed 1) {}
+  expect "newton quadratic status" (q.status == .converged && q.iterations == 1)
+  expectNear "newton quadratic x0" q.x[0] 0.2 1e-14
+  expectNear "newton quadratic x1" q.x[1] 0.6 1e-14
+  -- the saddle `x₀² - x₁²` from `(0.5, 1)`
+  let saddle := fun (x : Float^[2]) =>
+    (x[0] * x[0] - x[1] * x[1], (⊞[2 * x[0], -2 * x[1]] : Float^[2]),
+      (⊞[[2.0, 0.0], [0.0, -2.0]] : Float^[2, 2]))
+  let sx : Float^[2] := ⊞[0.5, 1.0]
+  let sf := Optim.minimizeNewton saddle sx (.fixed 1) {}
+  expect "newton saddle fixed" (sf.status == .converged && sf.iterations == 1)
+  expectNear "newton saddle fixed x0" sf.x[0] 0 1e-14
+  expectNear "newton saddle fixed x1" sf.x[1] 0 1e-14
+  let sb := Optim.minimizeNewton saddle sx .backtracking { maxIter := 5 }
+  IO.println s!"Newton saddle backtracking: status {repr sb.status}, f {sb.f}, \
+    {sb.iterations} iterations"
+  expect "newton saddle backtracking decreases" (sb.f < -0.75 && sb.iterations == 5)
+  -- a singular Hessian: `x₀²` in two variables
+  let sing := fun (x : Float^[2]) =>
+    (x[0] * x[0], (⊞[2 * x[0], 0] : Float^[2]), (⊞[[2.0, 0.0], [0.0, 0.0]] : Float^[2, 2]))
+  let sr := Optim.minimizeNewton sing ⊞[1.0, 1.0] .backtracking {}
+  expect "newton singular" (sr.status == .singular && sr.iterations == 0 && sr.evals == 1)
+
 /-- Runs the Optimization tests; throws on failure. -/
 def SciLeanRebornTests.Optim.run : IO Unit := do
   SciLeanRebornTests.Optim.goldenTests
@@ -482,3 +550,4 @@ def SciLeanRebornTests.Optim.run : IO Unit := do
   SciLeanRebornTests.Optim.descentTests
   SciLeanRebornTests.Optim.bfgsTests
   SciLeanRebornTests.Optim.lbfgsTests
+  SciLeanRebornTests.Optim.newtonTests
