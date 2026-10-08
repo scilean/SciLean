@@ -345,6 +345,67 @@ def testStepErrorScaling : IO Unit := do
     expectNear s!"stepError doubling {name} / true local error (est {est}, true {tru})"
       (est / tru) 1 0.02
 
+/-- The scalar test problem `x' = cos t`. -/
+def fCos (t : Float) (_ : Float^[1]) : Float^[1] := ⊞[Float.cos t]
+
+/-- Final value after `n` equal steps of `m` on `[0, 1]` from `x0`, by iterating `ODE.step`. -/
+def fixedSteps (m : ODE.Method Float) (f : Float → Float^[1] → Float^[1]) (x0 : Float) (n : ℕ) :
+    Float := Id.run do
+  let h : Float := 1 / n.toFloat
+  let mut x : Float^[1] := ⊞[x0]
+  for k in [0:n] do
+    x := ODE.step m f (k.toFloat * h) h x
+  return x[(0 : Fin 1)]
+
+/-- Observed order `log₂ (e_N / e_{2N})` of `m` on `f` (exact solution value `want` at `1`),
+with `N` steps and `2N` steps, together with the two errors. -/
+def observedOrder (m : ODE.Method Float) (f : Float → Float^[1] → Float^[1]) (x0 want : Float)
+    (n : ℕ) : Float × Float × Float :=
+  let e1 := (fixedSteps m f x0 n - want).abs
+  let e2 := (fixedSteps m f x0 (2 * n) - want).abs
+  (Float.log (e1 / e2) / Float.log 2, e1, e2)
+
+/-- Observed order `log₂ (e_N / e_{2N})` of every method (iterating `ODE.step` with equal steps) on
+`x' = -x`, `x(0) = 1` (exact `e⁻¹` at `1`) and `x' = cos t`, `x(0) = 0` (exact `sin 1`), within
+`±0.15` of the expected order.
+
+Expected orders. On `x' = -x`: `Method.order`. On `x' = cos t`, where the method is the quadrature
+rule `(b, c)`: the largest `q` with `∑ bᵢ cᵢ^(k-1) = 1/k` for all `k ≤ q` (checked by hand and
+by `testTableaux` up to `order`): euler 1; midpoint (`b = (0, 1)`, `c = (0, ½)`) fails at `k = 3`
+(`¼ ≠ ⅓`), so 2; heun and heunEuler (`b = (½, ½)`, `c = (0, 1)`) fail at `k = 3` (`½ ≠ ⅓`), so 2;
+ralston (`b = (¼, ¾)`, `c = (0, ⅔)`) has `¾ · 4/9 = ⅓` at `k = 3` and fails at `k = 4`
+(`2/9 ≠ ¼`), so 3 (the one case where the quadrature order exceeds the method order); rk4 fails
+at `k = 5` (`5/24 ≠ ⅕`), so 4; dopri5 and tsit5 5 (tsit5 has no order theorem, this test is its
+order check); the BS3 `custom` tableau (`c = (0, ½, ¾, 1)`, `b = (2/9, ⅓, 4/9, 0)`) satisfies
+`k ≤ 3` and fails at `k = 4` (`11/48 ≠ ¼`), so 3.
+
+`N` (steps; `2N` is also run) is chosen so that the errors are above rounding but the method is in
+its asymptotic regime. Measured `(N; order, e_N, e_2N)`; first on `x' = -x`, then on `x' = cos t`:
+- euler: (200; 1.0015, 9.2e-4, 4.6e-4); (200; 0.9989, 1.1e-3, 5.7e-4)
+- midpoint: (20; 2.0273, 1.6e-4, 3.9e-5); (20; 2.0001, 8.8e-5, 2.2e-5)
+- heun, heunEuler: (20; 2.0273, 1.6e-4, 3.9e-5); (20; 2.0000, 1.8e-4, 4.4e-5)
+- ralston: (20; 2.0273, 1.6e-4, 3.9e-5); (20; 2.9979, 2.7e-7, 3.3e-8)
+- rk4: (16; 4.0376, 4.9e-8, 3.0e-9); (16; 4.0001, 4.5e-9, 2.8e-10)
+- dopri5: (16; 5.0758, 1.1e-10, 3.2e-12); (16; 4.9621, 6.3e-13, 2.0e-14)
+- tsit5: (32; 5.0852, 5.6e-13, 1.6e-14); (16; 4.9323, 7.3e-13, 2.4e-14)
+- bs3: (10; 3.0578, 1.7e-5, 2.0e-6); (10; 2.9953, 1.6e-6, 2.0e-7)
+
+The high-order methods are pre-asymptotic for small `N` (dopri5 at `N = 8` gives 5.15 and 4.90,
+tsit5 at `N = 16` gives 5.21) and reach rounding for large `N` (tsit5 on `cos t` at `N = 32` has
+`e_2N = 4e-16`), hence the per-method `N`.
+The test is a convergence rate with a tolerance, not a guard of a division. -/
+def testObservedOrder : IO Unit := do
+  let rows : List (String × ODE.Method Float × ℕ × ℕ × ℕ × ℕ) :=
+    [("euler", .euler, 1, 1, 200, 200), ("midpoint", .midpoint, 2, 2, 20, 20), ("heun", .heun, 2, 2, 20, 20),
+     ("ralston", .ralston, 2, 3, 20, 20), ("heunEuler", .heunEuler, 2, 2, 20, 20),
+     ("rk4", .rk4, 4, 4, 16, 16), ("dopri5", .dopri5, 5, 5, 16, 16), ("tsit5", .tsit5, 5, 5, 32, 16),
+     ("bs3", bsMethod, 3, 3, 10, 10)]
+  for (name, m, pExp, qExp, n, nc) in rows do
+    let (o1, a1, a2) := observedOrder m fNeg 1 (Float.exp (-1)) n
+    let (o2, b1, b2) := observedOrder m fCos 0 (Float.sin 1) nc
+    expectNear s!"observed order {name} on x' = -x (e_N {a1}, e_2N {a2})" o1 pExp.toFloat 0.15
+    expectNear s!"observed order {name} on x' = cos t (e_N {b1}, e_2N {b2})" o2 qExp.toFloat 0.15
+
 /-- Runs the ODE tests. -/
 def run : IO Unit := do
   testTableaux
@@ -353,5 +414,6 @@ def run : IO Unit := do
   testStepError
   testErrorNorm
   testStepErrorScaling
+  testObservedOrder
 
 end SciLeanRebornTests.ODE
