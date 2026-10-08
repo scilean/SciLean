@@ -527,6 +527,17 @@ Design §5.6. Base file: `minimize` (`gradientDescent`, `bfgs`, `lbfgs` × `fixe
    function, `minimize1D` on the example; SciPy `minimize` (`BFGS`, `L-BFGS-B` unbounded,
    `Nelder-Mead`, `Newton-CG`), `minimize_scalar` references.
 
+API change (Tomáš, 2026-10-08). (1) `minimizeNewton`: the docstring said that a non-descent
+Newton direction always falls back to `-∇f x`, which contradicts `minimizeNewton_step`.
+Counterexample: for `f x = -x²/2`, `H = -1` is invertible but `d = -x₀` goes uphill, so an
+unconditional fallback breaks `H *ᵥ (x' - x) = -∇f x`. Decision (A): the fallback applies only
+with the Armijo line searches (`backtracking`, `strongWolfe`); with `fixed α` the step is always
+`x + α • d`. The statement of `minimizeNewton_step` is unchanged. (2) `nelderMead` now defaults
+to `cfg := { xtol := 1e-4, ftol := 1e-4 }` (SciPy's `xatol = fatol = 1e-4`): with `Config`'s
+defaults `xtol = ftol = 0` its two-part stopping test (both conditions, literal `≤`) passes only
+on a collapsed simplex; the Config rule that a zero tolerance disables a test does not apply
+to it. This is the new no-API-change baseline for `minimizeNewton` and `nelderMead`.
+
 Exit criterion: the general one. Expected `Proof: hard`: `gdStep_rate` if Mathlib lacks the
 descent lemma for `LipschitzWith L (gradient f)`; `minimize1D_converged` (Brent's minimizer
 bracket invariant); say which in Findings.

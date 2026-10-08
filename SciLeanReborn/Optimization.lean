@@ -47,15 +47,18 @@ def minimize (fg : R^[I] → R × R^[I]) (x0 : R^[I]) (method : Method R := .lbf
 
 /-- Newton's method with a line search. `fgh x = (f x, ∇f x, ∇²f x)`; each step solves
 `∇²f x *ᵥ d = -∇f x` by LU (Cholesky when positive definite later). If `d` is not a descent
-direction the step falls back to `-∇f x`. -/
+direction the step falls back to `-∇f x` (with `backtracking` or `strongWolfe`; with `fixed α`
+the step is always `x + α • d`). -/
 def minimizeNewton (fgh : R^[I] → R × R^[I] × R^[I, I]) (x0 : R^[I])
     (ls : LineSearch R := .backtracking) (cfg : Config R := {}) :
     Result R (R^[I]) := Impl.Optim.minimizeNewton fgh x0 ls cfg
 
 /-- Nelder–Mead simplex method (derivative-free). The initial simplex has `x0` as a vertex and
-edges `step` along each coordinate. Stops when the simplex diameter is `≤ cfg.xtol` and the
-spread of values `≤ cfg.ftol`; `cfg.gtol` is unused. -/
-def nelderMead (f : R^[I] → R) (x0 : R^[I]) (step : R := 0.1) (cfg : Config R := {}) :
+edges `step` along each coordinate. Stops when the simplex diameter (max norm) is `≤ cfg.xtol`
+and the spread of values (largest minus smallest) is `≤ cfg.ftol`; `cfg.gtol` is unused. The
+default tolerances are SciPy's `xatol = fatol = 1e-4`. -/
+def nelderMead (f : R^[I] → R) (x0 : R^[I]) (step : R := 0.1)
+    (cfg : Config R := { xtol := 1e-4, ftol := 1e-4 }) :
     Result R (R^[I]) := Impl.Optim.nelderMead f x0 step cfg
 
 /-- Minimize `f : R → R` on `[a, b]` by Brent's method (golden section with parabolic
