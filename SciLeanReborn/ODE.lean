@@ -2,6 +2,8 @@ module
 
 public import SciLeanReborn.Basic
 public import SciLeanReborn.ODE.Basic
+public import SciLeanReborn.ODE.Impl.Vec
+public import SciLeanReborn.ODE.Spec.Vec
 public import Mathlib.Algebra.BigOperators.Group.Finset.Basic
 public import Mathlib.Analysis.Calculus.Deriv.Basic
 public import Mathlib.Analysis.Calculus.IteratedDeriv.Defs

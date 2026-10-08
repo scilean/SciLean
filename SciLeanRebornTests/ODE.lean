@@ -65,8 +65,35 @@ def testTableaux : IO Unit := do
   checkFsal "dopri5" (ODE.Method.dopri5 : ODE.Method Float).tableau
   checkFsal "tsit5" (ODE.Method.tsit5 : ODE.Method Float).tableau
 
+/-- `ODE` vector helpers at `Float`: `axpy a x y` agrees with `y + a • x` (bitwise: the same
+products and sums), and `copyInto x dst` is `x` also when `dst` holds `NaN` and `∞` (the old
+contents are not read: `0 • dst` would not give `x`). Both are called on fresh (unique) buffers,
+where they work in place. -/
+def testVec : IO Unit := do
+  let nan : Float := 0.0 / 0.0
+  let inf : Float := 1.0 / 0.0
+  let mk (a b c d : Float) : Float^[Fin 4] := ⊞[a, b, c, d]
+  let x := mk 1.5 (-2.0) 0.25 4.0
+  let y := mk 0.5 3.0 (-1.0) 0.125
+  for a in [0.0, 1.0, -0.75, 3.0] do
+    let got := Impl.ODE.axpy a (mk 1.5 (-2.0) 0.25 4.0) (mk 0.5 3.0 (-1.0) 0.125)
+    let want := y + a • x
+    for i in List.finRange 4 do
+      expect s!"axpy {a} [{i}]" (got[i] == want[i]) s!"got {got[i]}, want {want[i]}"
+  -- `x` and `y` stay as they were (`x` is only read, `y` was shared here)
+  let shared := Impl.ODE.axpy 2.0 x y
+  for i in List.finRange 4 do
+    expect s!"axpy shared y [{i}]" (y[i] == (mk 0.5 3.0 (-1.0) 0.125)[i])
+    expect s!"axpy shared x [{i}]" (x[i] == (mk 1.5 (-2.0) 0.25 4.0)[i])
+    expect s!"axpy shared result [{i}]" (shared[i] == y[i] + 2.0 * x[i])
+  for dst in [mk nan nan nan nan, mk inf (-inf) nan 0.0, mk 7.0 8.0 9.0 10.0] do
+    let got := Impl.ODE.copyInto (mk 1.5 (-2.0) 0.25 4.0) dst
+    for i in List.finRange 4 do
+      expect s!"copyInto [{i}]" (got[i] == x[i]) s!"got {got[i]}, want {x[i]}"
+
 /-- Runs the ODE tests. -/
 def run : IO Unit := do
   testTableaux
+  testVec
 
 end SciLeanRebornTests.ODE
