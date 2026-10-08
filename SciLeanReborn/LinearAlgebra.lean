@@ -7,6 +7,10 @@ public import SciLeanReborn.LinearAlgebra.Impl.Tridiagonal
 public import SciLeanReborn.LinearAlgebra.Spec.LU
 public import SciLeanReborn.LinearAlgebra.Spec.Tridiagonal
 public import SciLeanReborn.LinearAlgebra.Theory.Householder
+public import SciLeanReborn.LinearAlgebra.Theory.Schur
+public import Mathlib.Basic.Complex.Basic
+public import Mathlib.LinearAlgebra.Matrix.Charpoly.Basic
+public import Mathlib.LinearAlgebra.UnitaryGroup
 public import Mathlib.LinearAlgebra.Matrix.Block
 public import Mathlib.LinearAlgebra.Matrix.Determinant.Basic
 public import Mathlib.LinearAlgebra.Matrix.PosDef
@@ -24,6 +28,12 @@ Dense matrices `R^[I, J]` and vectors `R^[I]`, over index types `I`, `J`.
 * **QR and least squares** (`QR.factor`, `QR.applyQT`, `QR.applyQ`, `QR.q`, `QR.r`, `givens`,
   `lstsq`): Householder QR in the compact form of `QR` with the implicit `Q`, Givens rotations,
   and least squares by QR. The reflectors are `householderMatrix` (`Theory/Householder.lean`).
+* **Schur form and eigenvalues** (`hessenberg`, `schur`, `Schur.eigenvalues`): Hessenberg
+  reduction by Householder similarities, the real Schur form by the Francis double-shift QR
+  algorithm with deflation, and the eigenvalues as real and imaginary parts read from its
+  diagonal blocks; real arithmetic only, no complex scalars. Schur's theorem (`schur_theorem`,
+  `schur_theorem_real`) and the shapes `IsUpperHessenberg`, `IsQuasiUpperTriangular`
+  (`Theory/Schur.lean`) are pure mathematics on Mathlib matrices.
 
 Skeleton for review: the bodies are `sorry` except those that delegate to an existing `Impl`
 (`LU.factor`, `LU.solve`, `solveUpperTriangular`, `solveTridiagonal`, `solveCyclicTridiagonal`),
@@ -176,6 +186,58 @@ unique), and for a wide matrix `nJ > nI`; the minimum-norm minimizer in that cas
 route. Cost `O(m n²)`. -/
 -- GAP(N18): the test `rⱼⱼ = 0` should be `|rⱼⱼ| ≤ machinePrec · ‖A‖` (a numerical rank test).
 def lstsq (A : R^[I, J]) (b : R^[I]) : Option (R^[J]) := sorry
+
+/-! ## Hessenberg reduction, real Schur form and eigenvalues -/
+
+/-- Hessenberg reduction `A = Q H Qᵀ` by Householder similarities (LAPACK `gehrd` and `orghr`):
+for each column `j < n - 2`, the reflector `Pⱼ = householderMatrix vⱼ` acting on the rows
+`j + 1, …, n - 1` zeroes column `j` below the first subdiagonal and is applied on both sides,
+`H ← Pⱼ H Pⱼ`; then `Q = P₀ ⋯ Pₙ₋₃` is formed. `H` is upper Hessenberg (`IsUpperHessenberg`,
+`Theory/Schur.lean`) and the entries below its first subdiagonal are exactly zero. Total: a column
+that is already zero below the subdiagonal gives `Pⱼ = 1`, as in `QR.factor`. Cost `O(n³)`. -/
+-- GAP(N18): the zero-column test `‖A[j+1.., j]‖ = 0` should be
+-- `‖A[j+1.., j]‖ ≤ machinePrec · ‖A‖`.
+def hessenberg (A : R^[I, I]) : Hessenberg R I := sorry
+
+/-- The real Schur form `A = Q T Qᵀ` (`Schur`) by the Francis double-shift QR algorithm (LAPACK
+`hseqr`/`lahqr`, Golub–Van Loan Alg. 7.5.2). First `hessenberg A` gives `Q` and `T := H`. Then,
+on an active window of rows and columns `l, …, m` (initially all of them):
+
+* **Deflation test.** A subdiagonal entry `t[i+1, i]` of the current iterate *deflates* when
+  `t[i+1, i] = 0 ∨ |t[i+1, i]| ≤ cfg.tol * (|t[i, i]| + |t[i+1, i+1]|)`, with the current
+  diagonal entries; it is then set to exactly `0`. Before every step the test is applied from
+  the bottom `i = m - 1` upwards to `i = l`; at the first entry that deflates, the window becomes
+  the rows and columns `i + 1, …, m` below it. With `cfg.tol ≤ 0` only exact zeros deflate, and
+  `A = Q T Qᵀ` stays exact (at `ℝ`).
+* **Blocks.** A window of size `1` is a finished `1 × 1` block; a window of size `2` is finished
+  by one rotation that splits it into two `1 × 1` blocks when its eigenvalues are real and
+  otherwise standardizes it to `[[a, b], [c, a]]` with `b c < 0` (LAPACK `lanv2`); then `m`
+  moves above the finished block and the window is reset.
+* **QR step.** Otherwise one Francis double-shift step (the shifts are the eigenvalues of the
+  trailing `2 × 2` block of the window, with an exceptional shift after every `10` steps without
+  deflation) is chased through the window. Every step is an orthogonal similarity applied to the
+  full rows and columns of `T` and accumulated into `Q`, and counts as one iteration.
+
+The status is `converged` when every block is finished, and `maxIter` when `cfg.maxIter` steps
+(`30 * n` for `cfg.maxIter = 0`) did not finish them. Every deflation changes `T` by its deflated
+entry: with `cfg.tol > 0`, `T` is the Schur form of a nearby matrix and `A = Q T Qᵀ` holds only up
+to those entries (`schur_spec`). Reads `cfg.tol` and `cfg.maxIter` only. Cost `O(n³)`. -/
+-- GAP(N18): the default `cfg.tol = 0` never deflates at `Float`; the test should be
+-- `|t[i+1, i]| ≤ max (cfg.tol, machinePrec) · (|t[i, i]| + |t[i+1, i+1]|)`, or
+-- `≤ machinePrec · ‖A‖` when both diagonal entries are zero. The real-eigenvalue test of the
+-- `2 × 2` blocks (`lanv2`: `δ ≥ 0`) should be `δ ≥ machinePrec · scale²`, `scale` the largest
+-- entry of the block.
+def schur (A : R^[I, I]) (cfg : Config R := {}) : Schur R I := sorry
+
+/-- The eigenvalues read from the diagonal blocks of `s.t`, as their real parts and imaginary
+parts (LAPACK `wr` and `wi`). The blocks are read from the top: at row `i`, a `2 × 2` block on
+the rows `i, i + 1` when `i + 1 < n` and `t[i+1, i] ≠ 0`, otherwise a `1 × 1` block. A `1 × 1`
+block gives `t[i, i]` with imaginary part `0`. A `2 × 2` block `[[a, b], [c, d]]` with
+`δ = ((a - d) / 2)² + b c < 0` gives the conjugate pair `(a + d) / 2 ± i √(-δ)`, adjacent, the
+one with positive imaginary part first; with `δ ≥ 0` (not produced by `schur` at `ℝ`) the two real
+eigenvalues `(a + d) / 2 ± √δ`. For a quasi-upper-triangular `s.t` these are the eigenvalues of
+`s.t` with multiplicity (`schur_eigenvalues`); after `maxIter` they are only estimates. -/
+def Schur.eigenvalues (s : Schur R I) : R^[I] × R^[I] := sorry
 
 /-! ## Specification
 
@@ -447,6 +509,106 @@ Proof: planned (`‖A y - b‖² = ‖A x - b‖² + ‖A (y - x)‖²` since `A
 range of `A`, and `A` is injective). -/
 theorem lstsq_unique (A : ℝ^[I, J]) (b : ℝ^[I]) (x : ℝ^[J]) (h : lstsq A b = some x)
     (y : ℝ^[J]) (hy : ‖A *ᵥ y - b‖ ≤ ‖A *ᵥ x - b‖) : y = x :=
+  sorry
+
+/-! ### Schur's theorem, Hessenberg reduction and the real Schur form
+
+Schur's theorem is pure mathematics on Mathlib matrices. Mathlib has the spectral theorem for
+Hermitian matrices (`Matrix.IsHermitian.spectral_theorem`, `Analysis/Matrix/Spectrum.lean`) and,
+for endomorphisms over an algebraically closed field, the existence of eigenvalues and the
+spanning generalized eigenspaces (`Module.End.exists_eigenvalue`,
+`Module.End.iSup_maxGenEigenspace_eq_top`, `LinearAlgebra/Eigenspace/Triangularizable.lean`), but
+no unitary triangularization of a matrix: the proofs below build on those.
+
+The computed form is exact only without inexact deflation: `schur_spec` bounds the deflated part
+`Qᵀ A Q - T` in the Frobenius norm for every status, and `schur_spec_exact` gives `A = Q T Qᵀ`
+for `cfg.tol ≤ 0`. -/
+
+/-- Schur's theorem: every complex square matrix is unitarily similar to an upper triangular
+matrix, `A = U T Uᴴ`.
+Proof: hard (not in Mathlib for matrices: induction on `n`, with a unit eigenvector from
+`Module.End.exists_eigenvalue` extended to an orthonormal basis
+(`Orthonormal.exists_orthonormalBasis_extension`) and the theorem for the compression to its
+orthogonal complement; the reindexing between `Fin (n + 1)` and `Fin 1 ⊕ Fin n` is the work). -/
+theorem schur_theorem {n : ℕ} (A : Matrix (Fin n) (Fin n) ℂ) :
+    ∃ U ∈ Matrix.unitaryGroup (Fin n) ℂ, ∃ T : Matrix (Fin n) (Fin n) ℂ,
+      T.IsUpperTriangular ∧ A = U * T * star U :=
+  sorry
+
+/-- Schur's theorem, real form: every real square matrix is orthogonally similar to a
+quasi-upper-triangular matrix, `A = Q T Qᵀ` (`IsQuasiUpperTriangular`, `Theory/Schur.lean`).
+Proof: hard (induction on `n` as `schur_theorem`, splitting off a real invariant subspace of
+dimension `1` (a real eigenvalue and eigenvector) or `2` (for a nonreal eigenvalue with
+eigenvector `u + i v`, the span of `u` and `v`), so that the diagonal blocks are `1 × 1` or
+`2 × 2`; it does not follow from `schur_theorem` directly, since `U` is complex). -/
+theorem schur_theorem_real {n : ℕ} (A : Matrix (Fin n) (Fin n) ℝ) :
+    ∃ Q ∈ Matrix.orthogonalGroup (Fin n) ℝ, ∃ T : Matrix (Fin n) (Fin n) ℝ,
+      IsQuasiUpperTriangular T ∧ A = Q * T * Matrix.transpose Q :=
+  sorry
+
+/-- `hessenberg` is an exact orthogonal similarity: `Q` is orthogonal, `H` is upper Hessenberg
+and `A = Q H Qᵀ` (a finite number of exact reflections at `ℝ`).
+Proof: planned (induction on the columns: each `Pⱼ` is `householderMatrix vⱼ` or `1`, symmetric
+and orthogonal by `householderMatrix_transpose` and `householderMatrix_orthogonal`; it acts on
+rows and columns `j + 1, …` only, so it keeps the zeros of the columns before `j`, and it zeroes
+column `j` below the subdiagonal). -/
+theorem hessenberg_spec (A : ℝ^[I, I]) :
+    Tensor.matrixEquiv (K := ℝ) (hessenberg A).q ∈ Matrix.orthogonalGroup (Fin nI) ℝ ∧
+      IsUpperHessenberg (Tensor.matrixEquiv (K := ℝ) (hessenberg A).h) ∧
+      Tensor.matrixEquiv (K := ℝ) A =
+        Tensor.matrixEquiv (K := ℝ) (hessenberg A).q *
+          Tensor.matrixEquiv (K := ℝ) (hessenberg A).h *
+          Matrix.transpose (Tensor.matrixEquiv (K := ℝ) (hessenberg A).q) :=
+  sorry
+
+/-- What `schur` computes, for every status: `Q` is orthogonal, `T` is upper Hessenberg, and the
+deflated part `E = Qᵀ A Q - T` is small in the Frobenius norm,
+`‖E‖_F² ≤ 2 n² tol² ‖A‖_F²`, so `T` is exactly the Schur form of the nearby matrix
+`A - Q E Qᵀ`. On `converged`, `T` is quasi-upper-triangular. `E` is not supported on the
+deflated subdiagonal entries: the later steps act on the blocks on both sides of a deflated
+entry and spread it over the block below the diagonal; only its Frobenius norm is kept.
+Proof: planned (loop invariants of the QR iteration: every step is an orthogonal similarity,
+which keeps `‖·‖_F`; a deflation of an entry `ε` adds `ε` to `E` and removes it from `T`, so
+`‖T‖_F² + ∑ ε² = ‖A‖_F²`, and the deflation test gives
+`|ε| ≤ tol (|tᵢᵢ| + |tᵢ₊₁ᵢ₊₁|) ≤ √2 tol ‖A‖_F`; a subdiagonal position deflates a nonzero entry at
+most once, so `‖E‖_F ≤ ∑ |ε| ≤ (n - 1) √2 tol ‖A‖_F`. On `converged` every block is finished
+and the `2 × 2` blocks are separated by zero subdiagonal entries). -/
+theorem schur_spec (A : ℝ^[I, I]) (cfg : Config ℝ) (s : Schur ℝ I) (hs : schur A cfg = s) :
+    Tensor.matrixEquiv (K := ℝ) s.q ∈ Matrix.orthogonalGroup (Fin nI) ℝ ∧
+      IsUpperHessenberg (Tensor.matrixEquiv (K := ℝ) s.t) ∧
+      (∑ i, ∑ j, (Matrix.transpose (Tensor.matrixEquiv (K := ℝ) s.q) *
+            Tensor.matrixEquiv (K := ℝ) A * Tensor.matrixEquiv (K := ℝ) s.q -
+          Tensor.matrixEquiv (K := ℝ) s.t) i j ^ 2 ≤
+        2 * (nI : ℝ) ^ 2 * cfg.tol ^ 2 * ∑ i, ∑ j, Tensor.matrixEquiv (K := ℝ) A i j ^ 2) ∧
+      (s.status = .converged → IsQuasiUpperTriangular (Tensor.matrixEquiv (K := ℝ) s.t)) :=
+  sorry
+
+/-- Without inexact deflation (`cfg.tol ≤ 0`, e.g. the default `0`), `schur` is an exact
+orthogonal similarity for every status: `A = Q T Qᵀ`. With `cfg.tol > 0` this is false in
+general (a deflated entry is set to zero), see `schur_spec`.
+Proof: planned (with `cfg.tol ≤ 0` only exact zeros deflate, so `E = 0` in the invariant of
+`schur_spec`; then `Q` orthogonal gives `A = Q T Qᵀ`). -/
+theorem schur_spec_exact (A : ℝ^[I, I]) (cfg : Config ℝ) (s : Schur ℝ I) (hs : schur A cfg = s)
+    (htol : cfg.tol ≤ 0) :
+    Tensor.matrixEquiv (K := ℝ) A =
+      Tensor.matrixEquiv (K := ℝ) s.q * Tensor.matrixEquiv (K := ℝ) s.t *
+        Matrix.transpose (Tensor.matrixEquiv (K := ℝ) s.q) :=
+  sorry
+
+/-- The eigenvalues read by `Schur.eigenvalues` are those of `A` with multiplicity: with
+`cfg.tol ≤ 0` and `converged`, the characteristic polynomial of `A`, mapped to `ℂ`, is
+`∏ᵢ (X - (re i + im i * I))` for `(re, im) = s.eigenvalues`. With `cfg.tol > 0` they are the
+eigenvalues of the nearby matrix of `schur_spec` instead.
+Proof: planned (`A = Q T Qᵀ` by `schur_spec_exact` with `Q` orthogonal, so `A` and `T` have the
+same characteristic polynomial; `T` is block triangular, so it is the product over the diagonal
+blocks by `Matrix.BlockTriangular.charpoly`; a `2 × 2` block `[[a, b], [c, d]]` has
+`X² - (a + d) X + (a d - b c) = (X - λ) (X - λ̄)` over `ℂ` with `λ` read as in
+`Schur.eigenvalues`). -/
+theorem schur_eigenvalues (A : ℝ^[I, I]) (cfg : Config ℝ) (s : Schur ℝ I) (hs : schur A cfg = s)
+    (htol : cfg.tol ≤ 0) (hc : s.status = .converged) :
+    (Tensor.matrixEquiv (K := ℝ) A).charpoly.map (algebraMap ℝ ℂ) =
+      ∏ i, (Polynomial.X - Polynomial.C (⟨Tensor.finvecEquiv (K := ℝ) s.eigenvalues.1 i,
+        Tensor.finvecEquiv (K := ℝ) s.eigenvalues.2 i⟩ : ℂ)) :=
   sorry
 
 end SciLeanReborn.LinearAlgebra

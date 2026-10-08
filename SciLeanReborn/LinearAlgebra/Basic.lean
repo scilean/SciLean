@@ -82,7 +82,9 @@ inductive Status where
 /-- A real Schur decomposition `A = Q T Qᵀ` of a square matrix `A`, with `Q` orthogonal and `T`
 quasi-upper-triangular: block upper triangular with `1 × 1` and `2 × 2` diagonal blocks, where
 each `2 × 2` block has a pair of complex conjugate eigenvalues. Only the real form is computed;
-there are no complex scalars. The eigenvalues of `A` are those of the diagonal blocks. -/
+there are no complex scalars. The eigenvalues of `A` are those of the diagonal blocks. The
+equation `A = Q T Qᵀ` is exact only for the deflation threshold `Config.tol = 0`: with a positive
+threshold, `T` is the Schur form of a nearby matrix (see `LinearAlgebra.schur_spec`). -/
 structure Schur (R : Type) {Rs : ℕ → Type} [RealModelOps R Rs] (I : Type) {nI : ℕ}
     [IndexType I nI] where
   /-- The orthogonal factor `Q`, formed explicitly. -/
@@ -90,7 +92,8 @@ structure Schur (R : Type) {Rs : ℕ → Type} [RealModelOps R Rs] (I : Type) {n
   /-- The quasi-upper-triangular factor `T`; the entries below the first subdiagonal are zero. -/
   t : R^[I, I]
   /-- `converged`, or `maxIter` if the QR iteration did not deflate within the budget (then
-  `q` and `t` are the last iterate, still `A = Q T Qᵀ` but `T` is not yet quasi-triangular). -/
+  `q` and `t` are the last iterate: `Q` is orthogonal and `T` upper Hessenberg, but `T` is not yet
+  quasi-triangular). -/
   status : Status
   /-- Number of QR iterations (shifted QR steps) taken. -/
   iterations : ℕ
@@ -163,10 +166,10 @@ structure Config (R : Type) {Rs : ℕ → Type} [RealModelOps R Rs] where
   iterations of `Schur`, or sweeps of `SVD`. `0` selects a default that depends on the size `n`
   of the problem: `10 * n` for `cg` and `gmres`, `30 * n` for `Schur` and `30` for `SVD`. -/
   maxIter : ℕ := 0
-  /-- The deflation threshold of the QR algorithm in `Schur` (a subdiagonal entry `|t[i+1, i]|`
-  is set to zero when it is at most `tol` times the sum of its two diagonal neighbours) and the
-  off-diagonal threshold of the `SVD` sweeps (a column pair is rotated only when its relative
-  inner product exceeds `tol`). At `ℝ`, `tol = 0` means exact. -/
+  /-- The deflation threshold of the QR algorithm in `Schur` (a subdiagonal entry `t[i+1, i]`
+  is set to zero when `|t[i+1, i]| ≤ tol * (|t[i, i]| + |t[i+1, i+1]|)`, see
+  `LinearAlgebra.schur`) and the off-diagonal threshold of the `SVD` sweeps (a column pair is
+  rotated only when its relative inner product exceeds `tol`). At `ℝ`, `tol = 0` means exact. -/
   tol : R := 0
 
 /-- The result of a Krylov solver. `X` is `R^[I]`. -/
