@@ -62,8 +62,13 @@ skeleton (`solve`, `solveFixed`, `Result.eval`, `solveUntil`, `step`, and the fi
 `O(state)`; the explicit methods `euler`,
 `midpoint`, `heun`, `ralston`, `heunEuler`, `rk4`, `dopri5`, `tsit5` and `custom` tableaus given as
 data `Tableau R s`; the error theorems and the specification claims at ℝ); the skeleton was revised
-after the owner's review of 2026-10-08, every body and proof is still `sorry`, and the work is again
-stopped for the owner's review.
+after the owner's review of 2026-10-08. ODE Phase 1 implemented `step`, `stepError` and `errorNorm`
+and proved the one-step theorems. ODE Phase 2 is done: the fixed-step solvers `solveFixed`,
+`solveFixedFinal` and `solveFixedFinalInPlace` are implemented and proved (`solveFixed_eq_iterate`,
+`solveFixed_sizes`, `solveFixedFinal_eq`, `solveFixed_error_le` with the discrete Grönwall bound),
+tested by convergence tables of every method and the Lotka–Volterra RK4 example against SciPy.
+`solve`, `Result.eval`, `solveUntil` and the other final-state solvers are still `sorry` (ODE
+Phases 3–4).
 
 ## Build
 

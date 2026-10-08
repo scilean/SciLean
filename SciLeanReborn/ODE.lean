@@ -37,10 +37,13 @@ Initial value problems `x' = f t x`, `x t0 = x0` on `[t0, t1]`, states in `R^[I]
   solvers for an in-place right-hand side `f t x dx`; the pure ones are defined from them.
 * `step`, `stepError`, `errorNorm`: one step, its error estimate and the acceptance test.
 
-Implemented: `Method.tableau`, `step`, `stepError` and `errorNorm`. Proved at `ℝ`: the one-step
+Implemented: `Method.tableau`, `step`, `stepError`, `errorNorm` and the fixed-step solvers
+`solveFixed`, `solveFixedFinal` and `solveFixedFinalInPlace`. Proved at `ℝ`: the one-step
 theorems (`step_eq`, the method formulas `step_euler` … `step_heunEuler`, `step_polynomial`,
-`Method.quadrature_conditions`). The solvers (`solve`, `solveFixed`, `Result.eval`, `solveUntil`
-and the final-state solvers) and their theorems are still `sorry` (ODE plan, Phases 2–4).
+`Method.quadrature_conditions`) and the fixed-step theorems `solveFixed_eq_iterate`,
+`solveFixed_sizes`, `solveFixedFinal_eq`, `solveFixedFinalInPlace_eq` and `solveFixed_error_le`.
+`solve`, `Result.eval`, `solveUntil`, the other final-state solvers and their theorems are still
+`sorry` (ODE plan, Phases 3–4).
 -/
 
 @[expose] public section

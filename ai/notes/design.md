@@ -741,8 +741,25 @@ arrays, memory `O(state)`): the in-place `solveFinalInPlace`, `solveFixedFinalIn
 get an implementation), and `solveFinal`, `solveFixedFinal`, `solveUntilFinal` are defined from
 them, so the equality is definitional; `solveFinal_eq` etc. relate them to the storing solvers,
 which needs `evals` to count only the calls the integration needs (not the ones that fill the last
-`dxs` entry). All bodies and proofs (except the three in-place equalities) are `sorry` until the
+`dxs` entry). All bodies and proofs not yet implemented are `sorry` until the
 area is implemented.
+
+*As built (Phase 2: fixed-step solvers).* `solveFixed`, `solveFixedFinal` and
+`solveFixedFinalInPlace` are implemented in `ODE/Impl/Fixed.lean`.
+- One in-place `fixedLoop` with a `record` observer: the unit observer for the final-state solver
+  and the storing one (`fixedStore`) for `solveFixed`; the state path is independent of the
+  observer, which is what `solveFixedFinal_eq` and `solveFixed_eq_iterate` use.
+- Buffers: one per stage, the stage argument, and `x0` as the state, updated in place by
+  `addCombination` (`combine` without the leading `copyInto`, same axpys in the same order);
+  allocated once.
+- Grid: node `tₙ = t0 + n h` computed from `n`, so the last node is exactly `t1` (`t` is `t0` for
+  `steps = 0`).
+- `dxs` rule: the first stage when `c₀ = 0` (first-stage-is-derivative), otherwise one extra call
+  of `f`; the extra calls are not counted in `evals = steps * stages`.
+- Grönwall route for `solveFixed_error_le`: `rkStep` is `(1 + hΛ)`-Lipschitz
+  (`rkStep_lipschitz`, with the constant `rkIncrementLipschitz`, `Theory/Lipschitz.lean`), the local error is `C h^(p+1)`, and
+  `iterate_error_le` (`Theory/Gronwall.lean`, a direct induction) gives the global bound.
+No new NumLean gap came up in this phase.
 
 ### 5.6 Optimization
 

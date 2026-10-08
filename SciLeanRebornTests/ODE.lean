@@ -5,10 +5,14 @@ import SciLeanRebornTests.Check
 /-!
 # ODE tests
 
-Entry points to test: `ODE.solve`, `ODE.solveFixed`, `ODE.Result.eval`, `ODE.solveUntil`,
-`ODE.step`.
-References: SciPy `solve_ivp` with `RK45`/`DOP853`, `dense_output` and `events`; the
-Lotka–Volterra system of `Examples.lotkaVolterra`; the observed convergence rate of `rk4`.
+Entry points tested so far: `ODE.step`, `ODE.solveFixed`, `ODE.solveFixedFinal` and
+`ODE.solveFixedFinalInPlace` (behaviour, bitwise agreement of the storing and final-state solvers,
+convergence tables of every method, `Examples.lotkaVolterraRK4`). To test in Phases 3–4:
+`ODE.solve`, `ODE.Result.eval`, `ODE.solveUntil`.
+References: SciPy `solve_ivp` with `RK45`/`DOP853`, `dense_output` and `events` (DOP853 at
+`rtol = atol = 1e-13` for the Lotka–Volterra value); the Lotka–Volterra system of
+`Examples.lotkaVolterra`; the observed convergence orders of every method on problems with known
+solutions.
 -/
 
 open SciLeanReborn SciLeanRebornTests
