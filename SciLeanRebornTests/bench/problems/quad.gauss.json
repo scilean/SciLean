@@ -1,0 +1,11 @@
+{
+  "id": "quad.gauss",
+  "entry": "Quad.Rule.gaussLegendre",
+  "function": "exp",
+  "args": {"n": 20, "a": 0, "b": 1, "delta": 1e-12},
+  "config": {},
+  "output": "value",
+  "reference": 1.718281828459045,
+  "tol": 1e-12,
+  "repetitions": 1000
+}

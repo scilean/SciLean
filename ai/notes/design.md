@@ -100,8 +100,8 @@ Theorems:
 **Two layers for imperative code.** Hot kernels written with `for_all_fast`, in-place `set`, or
 tail recursion (LU, tridiagonal solve, RK stage combination) get a functional spec in L3 itself
 (a fold or a `Tensor.ofFn` formula) proved by `mvcgen`/fold lemmas, and the functional spec is
-transferred to L2. NumLean's `for_all_fast` loops have `_eq_foldl` lemmas; FMM's
-`FMMImpl/ForAll.lean` (`forAllIn'_eq_foldl_range'`) shows the pattern (gap N12: upstream it).
+transferred to L2. NumLean's `for_all_fast` loops have `_eq_foldl` lemmas
+(`forAllInRcoNatLoop_eq_foldl`; gap N12 is closed).
 
 ### 2.1 Directory layout and naming
 
@@ -144,7 +144,7 @@ instance (gap N1), but `noncomputable instance : RealModelOps ℝ (Vector ℝ) w
 `LawfulRealModel ℝ := {}` elaborate with all fields inferred (probed 2026-10-03); Phase 2 adds them
 locally in `Core/Real.lean`, marked `GAP(N1)`.
 
-Scalar helpers (`Core/Scalar.lean`), because of NumLean gaps N3–N6:
+Scalar helpers (`LinearAlgebra/Impl/Scalar.lean`), because of NumLean gaps N3–N6:
 
 ```lean
 @[inline] def rle (a b : R) : Bool :=   -- fast `a ≤ b` (gap N3: generic `≤` costs ~200 ns)
@@ -720,6 +720,30 @@ reuse; no allocation in the step beyond the RHS output (out-of-place `f`).
   root-finding tolerance meets the ODE tolerance).
 - Dense output: Hermite dense output interpolates `(tᵢ, xᵢ, f(tᵢ,xᵢ))` (from §5.3).
 
+*As built (Phase 5 skeleton).* The base files `SciLeanReborn/ODE/Basic.lean` and
+`SciLeanReborn/ODE.lean` supersede `ODEProblem`, `ODEOptions`, `ODESolution`, `Retcode` and the
+`Interp1D` instance: the problem is passed as plain arguments `(f, t0, t1, x0)`, there is one
+`Config`/`Status`/`Result`, dense output is the cubic-Hermite `Result.eval`, and `Tableau` has
+data in the scalar type, like `Quad.Rule`: `Tableau R s` has `a : R^[s, s]`, `b c : R^[s]` and
+`bHat : Option (R^[s])`, built once per method from literals (exact ℚ coefficients appear only in
+a future Theory statement of the order conditions). `Method R` is explicit only: `euler`,
+`midpoint`, `heun`, `ralston`, `heunEuler` (Heun–Euler 2(1), embedded pair), `rk4`, `dopri5`,
+`tsit5`, and `custom (tableau : Tableau R s) (order : ℕ)` for a user-supplied tableau (`step` reads
+only `aᵢⱼ` with `j < i`). Implicit methods are decided to get a separate entry point with a
+Jacobian oracle later. `solve` estimates the error by the embedded pair when `bHat` is present
+(controller exponent `-1/p`) and by step doubling otherwise (factor `2ᵖ/(2ᵖ − 1)`, exponent
+`-1/(p + 1)`). The specification (all at ℝ, `sorry`) has the one-step formulas,
+`Method.incrementLipschitz` (the Grönwall rate `Λ`, not the Lipschitz constant of `f`), the global
+error of `solveFixed` and `solve`, convergence of `solve`, the dense output error, and the
+structure of the results (`ts`, `xs`, `dxs`). Storage-free solvers return a `FinalResult` (no
+arrays, memory `O(state)`): the in-place `solveFinalInPlace`, `solveFixedFinalInPlace`,
+`solveUntilFinalInPlace` take `f t x dx` that writes `f t x` into a solver-owned buffer (only these
+get an implementation), and `solveFinal`, `solveFixedFinal`, `solveUntilFinal` are defined from
+them, so the equality is definitional; `solveFinal_eq` etc. relate them to the storing solvers,
+which needs `evals` to count only the calls the integration needs (not the ones that fill the last
+`dxs` entry). All bodies and proofs (except the three in-place equalities) are `sorry` until the
+area is implemented.
+
 ### 5.6 Optimization
 
 Optim.jl's architecture, as ported to SciLean (`SciLean/Numerics/Optimization/Optimjl/`), kept;
@@ -781,6 +805,15 @@ skeleton and `Retcode`s with `Roots.Brent`), golden section.
 - Newton step equals `−(∇²f)⁻¹ ∇f` at `ℝ` (proved, via LU spec).
 - Driver theorem gives: the result is an iterate of the specified step (all methods).
 - Nelder–Mead: tested only.
+
+*As built (Phase 4).* The sketch above is superseded by the base file `SciLeanReborn/Optimization.lean`:
+a `Method`/`LineSearch`/`Config` interface, one generic descent loop (`Impl/Descent.lean`) for
+`gradientDescent`, `bfgs`, `lbfgs` and Newton, and no `OptimProblem`/`Retcode` records. The line-search
+parameters differ from the sketch: backtracking is pure halving-type trial steps `1, ρ, ρ², …` (at most
+1000 trials, accepted by `armijoOk`: Armijo and `φα ≤ φ0`, no `ρHi/ρLo/order` interpolation); strong
+Wolfe has `αMax = 65536` and at most 30 trials in each of the bracketing and zoom phases; `Config`
+tolerances are plain scalars. The proved statements are those of the Spec files (`gdStep_rate`
+and `minimize1D_converged` ended up `Proof: routine`).
 
 ## 6. How the areas use each other
 
@@ -980,21 +1013,24 @@ Found while designing (not worked around silently: each local workaround is mark
 |---|---|---|---|---|
 | N1 | No `RealModelOps ℝ (Vector ℝ)` / `LawfulRealModel ℝ` instance (the blog post uses `omitted`) | instantiate implementations at `ℝ` for every transfer theorem | `noncomputable instance : RealModelOps ℝ (Vector ℝ) where` and `noncomputable instance : LawfulRealModel ℝ := {}` in `NumLean/Data/Scalars/Real/RealModel.lean` (probed: all fields are inferred) | the same two lines in `SciLeanReborn/Core/Real.lean`, plus diamond checks (`RingOps ℝ` from `ROps ℝ` vs from `Field ℝ`) |
 | N2 | No `@[numlean_transfer]` simp set; per-op lemmas missing for `RNorm.rnorm` (vs `‖euclideanEquiv x‖`), `Tensor.dot` (vs `inner`), `+`/`-`/`•`/`ofFn`/`getElem` under `euclideanEquiv`; `ofReal_norm`, `ofReal_inv` are `sorry` in `Power3.lean` | `impl = spec` by `simp` | `register_simp_attr numlean_transfer` + lemmas next to `euclideanEquiv_matVecMul` in `Data/Tensor/Algebra/Lawful.lean` | local `scilean_transfer` simp set in `Core/Transfer.lean`, lemmas proved here (to be upstreamed) |
-| N3 | Generic `≤`/`<` on `R` box floats and call the generic instance (FMM P1, ~200 ns vs 10 ns) | every comparison (brackets, step control, line search) | `@[inline]`/reducible `ROps.instDecidableLE/LT` | `rle`/`rlt` in `Core/Scalar.lean` (as `FMMImpl.Compare`) |
+| N3 | Generic `≤`/`<` on `R` box floats and call the generic instance (FMM P1, ~200 ns vs 10 ns) | every comparison (brackets, step control, line search) | `@[inline]`/reducible `ROps.instDecidableLE/LT` | `rle`/`rlt` in `LinearAlgebra/Impl/Scalar.lean` (as `FMMImpl.Compare`) |
 | N4 | No `OfScientific R` for generic scalars; `RatCast Float` = `num.toInt64.toFloat / den.toFloat` is not correctly rounded (1 ulp off for 17-digit constants) and wraps around for numerators ≥ 2⁶³ (a 35-digit Gauss–Kronrod node gives `0.0`) | default tolerances, Butcher and Kronrod tables, step-control constants in generic code | `ROps.ofScientific` (or `OfScientific R` in `RealModelOps`) with law `= ((OfScientific.ofScientific m s e : ℚ) : ℝ)` via `ofReal`; correctly rounded `Rat → Float` (`Float.ofScientific` on the decimal) | scoped low-priority `OfScientific R` via `ℚ` in `Core/Scalar.lean`; constants with ≤ 17 significant digits, tested bitwise against Float literals |
 | N5 | No `isFinite`/`isNaN` on `ROps` | divergence detection (`Retcode.nonFinite`) | `ROps.isFinite : R → Bool`, law at `ℝ`: `isFinite x = true` | explicit check `x == x && rabs x < big` with `big` an option; documented |
 | N6 | `MachinePrecision` has no `ℝ` instance (deliberate) and is separate from `RealModelOps` | stall tests in generic code | none needed; design choice Q3 | `eps` in options |
 | N7 | No user-level fused `axpy`/`axpby`/linear combination on `Tensor` (only via `+` and `•`, which allocate the scaled temporary) | RK stage sums, line-search updates, L-BFGS | `Tensor.axpy (a : K) (x y : Tensor X I) : Tensor X I` (mutates `y`), `Tensor.axpby`, lemmas `axpy_eq : axpy a x y = y + a • x` at lawful `K` | local defs in `Core/VecOps.lean` on `TensorRingOps.tensorAxpy` with `Layout.id` (the same code as `instAdd`), lemmas proved here |
 | N8 | No `Tensor.map`/`zipWith`/`maxAbs` reductions on `Tensor` (only `Tensor.ofFn` and folds) | elementwise error norms, componentwise max | `Tensor.map`, `Tensor.zipWith`, `Tensor.foldl` with `for_all_fast` loops and `getElem` lemmas | local `for_all_fast` loops |
-| N9 | No dense factorizations / triangular solves (LAPACK `getrf/getrs/trsv/potrf`) as native kernels | Newton, implicit ODEs, Newton optimization | `TensorLinAlgOps` class (factor, solve) with `Vector` model laws, native `Float64` kernels | Lean loops in `LinearAlgebra/Dense/` (fine for `n ≲ 100`) |
-| N10 | No `abs`/`max`/`min` on `ROps` (only `rnorm`, generic `≤`) | everywhere | `ROps.abs/max/min` with laws | `rabs/rmax/rmin` in `Core/Scalar.lean` |
-| N11 | Product-index access `A[(i, j)]` goes through Mathlib's `finProdFinEquiv` at run time (FMM P2, ~60 ns per access) | LU, Jacobians, stage matrices | `@[inline]` `IndexType` for products with `i * n + j` / `divMod` | flat indices + `Tensor.reindex` |
-| N12 | `for_all_fast` reasoning lemma over `Nat` ranges (`forAllIn'_eq_foldl_range'`) lives in FMM, not NumLean | `mvcgen`/fold proofs of every loop | move `FMMImpl/ForAll.lean` into `NumLean/Meta/ForAll/` | copy into `Core/ForAll.lean` with attribution, marked `GAP(N12)` |
-| N13 | No growable tensor along a leading axis (`DynTensor` idea, `NDArray` is untyped) | ODE solution storage, quadrature segment store, traces | `DynTensor` / `push` on `NDArray` with typed views | `Array (Tensor R I)` (Q13) |
+| N9 | No dense factorizations / triangular solves (LAPACK `getrf/getrs/trsv/potrf`) as native kernels | Newton, implicit ODEs, Newton optimization | `TensorLinAlgOps` class (factor, solve) with `Vector` model laws, native `Float64` kernels | Lean loops in `LinearAlgebra/Impl/LU.lean` and `Tridiagonal.lean` (Thomas `solve` and the cyclic `solveCyclic` used by the splines) (fine for `n ≲ 100`; failure by `Option`) |
+| N10 | No `abs`/`max`/`min` on `ROps` (only `rnorm`, generic `≤`) | everywhere | `ROps.abs/max/min` with laws | `rabs/rmax/rmin` in `LinearAlgebra/Impl/Scalar.lean` |
+| N11 | Product-index access `A[(i, j)]` goes through Mathlib's `finProdFinEquiv` at run time (FMM P2, ~60 ns per access) | LU, Jacobians, stage matrices | `@[inline]` `IndexType` for products with `i * n + j` / `divMod` | flat indices + `Tensor.reindex` (`LinearAlgebra/Impl/LU.lean`, `Optimization/Impl/BFGS.lean`, `LBFGS.lean`, `NelderMead.lean`, marked `GAP(N11)`: `Tensor.get`/`set` on the flat copy, since `a[(i, j)]` and, inside nested `for_all_fast` loops, `a[idx]` with a `Fin`-index obligation are slow to elaborate) |
+| N12 | Closed: NumLean now provides the `for_all_fast` reasoning lemmas over `Nat` ranges (`forAllInRcoNatLoop_eq_foldl`, its `MProd` variants and the `LawfulForAllIn'` instances in `NumLean/Meta/ForAll/RcoNat.lean`), so FMM's `forAllIn'_eq_foldl_range'` is not needed | `mvcgen`/fold proofs of every loop | done upstream | no copy: `LinearAlgebra/Spec/LU.lean` proves an invariant principle `forAllIn'_rco_induction` directly on `forAllInRcoNatLoop` |
+| N13 | No growable tensor along a leading axis (`DynTensor` idea, `NDArray` is untyped), and no sort or priority queue | ODE solution storage, quadrature segment store, traces | `DynTensor` / `push` on `NDArray` with typed views; a binary heap keyed by an `R` field (`rlt`) | `Array (Tensor R I)` (Q13); the segments of `integrate` are an `Array (Segment R Y)` used as a binary max-heap on the error estimate, with local `siftUp`/`siftDown` built only from `Array.swap`, `push` and `pop` (`Quadrature/Impl/Adaptive.lean`, `SegmentHeap`) |
 | N14 | Elaboration of a statement at `ℝ` mixing `GetElem` on nested tensors with `+` and `•` hits the deterministic whnf timeout (200 000 heartbeats). Minimal failing statement, with `xs : ℝ^[n]`, `ys : (ℝ^[J])^[n]`, `i j : Fin n`, `x : ℝ`: `p.eval x = ys[i] + ((x - xs[i]) / (xs[j] - xs[i])) • (ys[j] - ys[i])`; also componentwise `ys[i][k] + (x - xs[i]) / (xs[j] - xs[i]) * (ys[j][k] - ys[i][k])` with `k : J`. `x • c` with `c : ℝ^[J]` a bound variable elaborates fine, so does `‖f x - p.eval x‖`. Suspects: the `binop%` max-type search over leaves whose types come from `GetElem` (`UntypedIndex` instance), or unifying two `Tensor ℝ J` whose instance arguments come from different paths (`RealModelOps ℝ` vs the Mathlib `NormedSpace` route). Not pinned down. | theorem statements about tensor-valued interpolation and quadrature (`Interpolation.lean`, `Interp1D.eval_linear`) | a NumLean test reproducing it, then either reducible `IndexType`/`UntypedIndex` instances or `@[default_instance]`/priority so that only one `SMul ℝ (ℝ^[J])` path is tried at `ℝ` | state through plain functions: `Nodes xs i := xs[i]`, `Vals ys i k := ys[i][k]`, no `GetElem` leaves inside the arithmetic |
-| N16 | The Mathlib norm on `Tensor ℝ I` (`NormedAddCommGroup` instance in `Data/Tensor/Algebra/Lawful.lean`) is `Real.sqrt (∑ i, ‖xs[i]‖²)`, not definitionally `RNorm.rnorm`; `+`, `-`, `-x`, `0`, `•` *are* definitionally the ops. So any instance that bundles a norm (here `ValueSpace Y R extends … RNorm Y R`) derived from the Mathlib structure forms a non-defeq diamond with the ops-derived one on `ℝ^[J]` (checked by `rfl` on 2026-10-06: all ops `rfl`, `rnorm` not). | stating specs for an abstract real normed space `Y` and applying them to `ℝ^[J]` | define the tensor `norm` as `requiv (rnorm xs)` (as for scalars, `rnorm_eq_norm := rfl`) and prove the sqrt-of-sum formula as a lemma | specs stated for `Y := ℝ^[J]` only; the relation `‖x‖ = rnorm x` is used in proofs via `rnorm_eq_norm` |
+| N16 | The Mathlib norm on `Tensor ℝ I` (`NormedAddCommGroup` instance in `Data/Tensor/Algebra/Lawful.lean`) is `Real.sqrt (∑ i, ‖xs[i]‖²)`, not definitionally `RNorm.rnorm`; `+`, `-`, `-x`, `0`, `•` *are* definitionally the ops. So any instance that bundles a norm (here `ValueSpace Y R extends … RNorm Y R`) derived from the Mathlib structure forms a non-defeq diamond with the ops-derived one on `ℝ^[J]` (checked by `rfl` on 2026-10-06: all ops `rfl`, `rnorm` not). | stating specs for an abstract real normed space `Y` and applying them to `ℝ^[J]` | define the tensor `norm` as `requiv (rnorm xs)` (as for scalars, `rnorm_eq_norm := rfl`) and prove the sqrt-of-sum formula as a lemma | specs stated for `Y := ℝ^[J]` only; the relation is proved locally as `Spec.LinearAlgebra.rnorm_eq_norm_tensor : RNorm.rnorm x = ‖x‖` for `x : ℝ^[J]` (`LinearAlgebra/Spec/Norm.lean`, marked `GAP(N16)`), used by the Quadrature and Optimization specs |
 | N15 | No `CompleteSpace (Tensor ℝ I)` instance (needed by Mathlib's `gradient` and the Bochner integral) | optimization and quadrature specs on `ℝ^[I]` | `instance : CompleteSpace (Tensor ℝ I)` from `euclideanEquiv`, next to the normed-space instances | `instCompleteSpaceTensorReal` in `SciLeanReborn/Basic.lean` |
+| N17 | `ROps`/`RCOps` have no `acos`/`atan`/`atan2`, hence no exact `π` in generic code (the only trigonometric function is `ROps.cos`, and `Real.pi` is not reachable from a generic `R`). **High priority.** | exact `π` and arc functions: `chebyshevNodes` needs `cos ((2i + 1) π / 2n)` at both `Float` and `ℝ`, and Phase 5 (angles, `atan2`-based tests) will need them too | `ROps.acos`, `ROps.atan` (and `ROps.atan2`) with laws such as `acos_eq_ofReal : acos x = ofReal (Real.arccos (toReal x))` (as `pow_eq_ofReal`), so `π = 2 * acos 0` and `cos (t * π)` are exact at `ℝ` | `rcosPi t = cos (t π)` in `LinearAlgebra/Impl/Scalar.lean` (marked `GAP(N17)`): `c := ROps.pow (-1) t` and `c` if `rle c c`, else `ROps.cos (t * 3.141592653589793)`. At `ℝ`, `ROps.pow` is `Real.rpow` and `(-1) ^ t = cos (t π)` exactly (`Spec.LinearAlgebra.rcosPi_real`, `Real.rpow_def_of_neg`); at `Float`, C `pow` of a negative base is `NaN` for non-integer `t` (`NaN ≤ NaN` is `false`) and `±1` for integer `t`, so the hoisted literal `π` is used exactly when needed. Used by `Impl.Interp.chebyshevNodes` |
 
 Severity: N1, N2, N4 block proofs or correctness of constants (workarounds needed in Phases 1–2);
 N3, N7, N11 are performance; N9 limits problem size; N5 is robustness; N14 shapes how theorem
-statements must be written (2026-10-06).
+statements must be written (2026-10-06). N17 is high priority (owner, 2026-10-07): without
+`acos`/`atan` there is no exact `π` in generic code, so every use of `π` needs the `rcosPi`-style
+workaround; it should be fixed in NumLean first.

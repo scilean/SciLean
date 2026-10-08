@@ -1,0 +1,11 @@
+{
+  "id": "optim.gd",
+  "entry": "Optim.minimize.gradientDescent",
+  "function": "quadratic",
+  "args": {"x0": [-3.0, 4.0]},
+  "config": {"gtol": 1e-08, "maxIter": 10000},
+  "output": "x",
+  "reference": [1.0, 0.5],
+  "tol": 1e-06,
+  "repetitions": 1000
+}
