@@ -2,6 +2,7 @@ module
 
 public import SciLeanReborn.Basic
 public import SciLeanReborn.ODE.Basic
+public import SciLeanReborn.ODE.Impl.Error
 public import SciLeanReborn.ODE.Impl.Step
 public import SciLeanReborn.ODE.Impl.Vec
 public import SciLeanReborn.ODE.Spec.Vec
@@ -53,12 +54,13 @@ def step (method : Method R) (f : R → R^[I] → R^[I]) (t h : R) (x : R^[I]) :
 `heun`, `ralston`, `rk4`, a `custom` tableau without `bHat`) it is step doubling,
 `2ᵖ/(2ᵖ − 1) · (two steps of h/2 − one step of h)`, `16/15` for `rk4` (extrapolation: the error of
 the one full step, which is the accepted state `step`; the two half steps only measure it). -/
-def stepError (method : Method R) (f : R → R^[I] → R^[I]) (t h : R) (x : R^[I]) : R^[I] := sorry
+def stepError (method : Method R) (f : R → R^[I] → R^[I]) (t h : R) (x : R^[I]) : R^[I] :=
+  Impl.ODE.stepError method f t h x
 
 /-- Weighted RMS norm of the error `err` of a step from `x` to `x'`:
 `√(1/n ∑ᵢ (errᵢ / (atol + rtol * max |xᵢ| |x'ᵢ|))²)`, `n = nI` (`0` if `n = 0`). A step is
 accepted iff it is `≤ 1`. -/
-def errorNorm (cfg : Config R) (x x' err : R^[I]) : R := sorry
+def errorNorm (cfg : Config R) (x x' err : R^[I]) : R := Impl.ODE.errorNorm cfg x x' err
 
 /-- Adaptive solve of `x' = f t x`, `x t0 = x0` from `t0` to `t1`; `t1 < t0` integrates backwards.
 Steps have the sign of `t1 - t0`; the bounds below are on `|h|`.

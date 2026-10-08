@@ -215,10 +215,143 @@ def testStep : IO Unit := do
   for (name, m) in closed ++ loops.map (fun (n, m, _) => (n, m)) do
     expectStep name m t 0 x x 0
 
+/-! ### Error estimates and the error norm -/
+
+/-- Reference embedded error estimate `h ∑ᵢ (bᵢ − b̂ᵢ) kᵢ` by the plain definition, coefficient
+arrays as in `refRK`. -/
+def refRKErr (a : Array (Array Float)) (b bh c : Array Float) (t h : Float) (x : V2) : V2 :=
+  Id.run do
+    let mut ks : Array V2 := #[]
+    for i in [0:b.size] do
+      let mut arg := x
+      for j in [0:i] do
+        arg := V2.axpy (h * (a[i]!)[j]!) ks[j]! arg
+      ks := ks.push (fPair (t + c[i]! * h) arg)
+    let mut res : V2 := (0, 0)
+    for i in [0:b.size] do
+      res := V2.axpy (h * (b[i]! - bh[i]!)) ks[i]! res
+    return res
+
+/-- Embedded weights `b̂` of the three 5(4) and 3(2) pairs, typed from the published tables
+(dopri5: rationals; tsit5: decimals; Bogacki–Shampine). -/
+def dopriBHat : Array Float :=
+  #[5179 / 57600, 0, 7571 / 16695, 393 / 640, -92097 / 339200, 187 / 2100, 1 / 40]
+
+def tsitBHat : Array Float :=
+  #[0.09468075576583945, 0.009183565540343254, 0.4877705284247616, 1.234297566930479,
+    -2.7077123499835256, 1.866628418170587, 0.015151515151515152]
+
+def bsBHat : Array Float := #[7 / 24, 1 / 4, 1 / 3, 1 / 8]
+
+/-- The Bogacki–Shampine 3(2) tableau without the embedded weights (so `stepError` uses step
+doubling, order 3). -/
+def bsNoHat : ODE.Method Float :=
+  .custom (s := 4)
+    { a := ⊞[[0, 0, 0, 0], [1 / 2, 0, 0, 0], [0, 3 / 4, 0, 0], [2 / 9, 1 / 3, 4 / 9, 0]]
+      b := ⊞[2 / 9, 1 / 3, 4 / 9, 0]
+      c := ⊞[0, 1 / 2, 3 / 4, 1]
+      bHat := none } 3
+
+/-- Checks that `ODE.stepError m fTensor t h x` is the pair `want`, within `tol`. -/
+def expectErr (name : String) (m : ODE.Method Float) (t h : Float) (x : V2) (want : V2)
+    (tol : Float) : IO Unit := do
+  let got := ODE.stepError m fTensor t h (⊞[x.1, x.2] : Float^[2])
+  expectNear s!"stepError {name} h={h} [0]" got[(0 : Fin 2)] want.1 tol
+  expectNear s!"stepError {name} h={h} [1]" got[(1 : Fin 2)] want.2 tol
+
+/-- Reference step doubling estimate, `fac · (two steps of h/2 − one step of h)`, built from
+`ODE.step` on the pair state. -/
+def refDoubling (m : ODE.Method Float) (fac t h : Float) (x : V2) : V2 :=
+  let st (t h : Float) (x : V2) : V2 :=
+    let r := ODE.step m fTensor t h (⊞[x.1, x.2] : Float^[2])
+    (r[(0 : Fin 2)], r[(1 : Fin 2)])
+  let half := h / 2
+  let two := st (t + half) half (st t half x)
+  let one := st t h x
+  (fac * (two.1 - one.1), fac * (two.2 - one.2))
+
+/-- `stepError` against references, from `(t, x) = (0.2, (0.5, -0.3))` of the forced pendulum,
+`h = 0.1` and `h = -0.1`: heunEuler is `(h/2) • (k₂ − k₁)` (`k₁ = f t x`,
+`k₂ = f (t + h) (x + h k₁)`); dopri5, tsit5 and the Bogacki–Shampine 3(2) `custom` tableau equal
+`h ∑ (bᵢ − b̂ᵢ) kᵢ` over independently typed arrays; euler, midpoint, heun, ralston, rk4 and the
+BS3 tableau without `b̂` equal `2ᵖ/(2ᵖ − 1)` times (two half steps − one step) of `ODE.step`
+(`p = 1, 2, 2, 2, 4, 3`). Tolerance `1e-14` (rounding-level; the estimates are `1e-3` to
+`1e-8`, so the doubling differences of two nearly equal values are well resolved). -/
+def testStepError : IO Unit := do
+  let t := 0.2
+  let x : V2 := (0.5, -0.3)
+  let tol := 1e-14
+  for h in [0.1, -0.1] do
+    let k1 := fPair t x
+    let k2 := fPair (t + h) (V2.axpy h k1 x)
+    expectErr "heunEuler" .heunEuler t h x ((h / 2) * (k2.1 - k1.1), (h / 2) * (k2.2 - k1.2)) tol
+    expectErr "dopri5" .dopri5 t h x (refRKErr dopriA dopriB dopriBHat dopriC t h x) tol
+    expectErr "tsit5" .tsit5 t h x (refRKErr tsitA tsitB tsitBHat tsitC t h x) tol
+    expectErr "bs3" bsMethod t h x (refRKErr bsA bsB bsBHat bsC t h x) tol
+    for (name, m, p) in [("euler", ODE.Method.euler, 1), ("midpoint", .midpoint, 2),
+        ("heun", .heun, 2), ("ralston", .ralston, 2), ("rk4", .rk4, 4), ("bs3NoHat", bsNoHat, 3)] do
+      let q : Float := (2 : Float) ^ (p : Float)
+      expectErr name m t h x (refDoubling m (q / (q - 1)) t h x) tol
+
+/-- The weighted RMS error norm against a hand computation. Three components with mixed signs,
+`atol = 1e-6`, `rtol = 1e-3`: `x = (1, -2, 0.5)`, `x' = (1.5, -1, -0.25)`,
+`err = (1e-3, -2e-3, 5e-4)`; the scales are `1e-6 + 1e-3 · (1.5, 2, 0.5)`
+`= (1.501e-3, 2.001e-3, 5.01e-4)`, the ratios `(0.66622…, -0.99950…, 0.99800…)` and the norm
+`√((0.66622² + 0.99950² + 0.99800²)/3) = 0.90164…` (value of the closed form below, relative
+tolerance `1e-13`). Also an empty state gives `0`, and `err = 0` gives `0` exactly. -/
+def testErrorNorm : IO Unit := do
+  let cfg : ODE.Config Float := { rtol := 1e-3, atol := 1e-6 }
+  let x : Float^[3] := ⊞[1.0, -2.0, 0.5]
+  let x' : Float^[3] := ⊞[1.5, -1.0, -0.25]
+  let err : Float^[3] := ⊞[1e-3, -2e-3, 5e-4]
+  let r1 := 1e-3 / (1e-6 + 1e-3 * 1.5)
+  let r2 := -2e-3 / (1e-6 + 1e-3 * 2.0)
+  let r3 := 5e-4 / (1e-6 + 1e-3 * 0.5)
+  let want := Float.sqrt ((r1 * r1 + r2 * r2 + r3 * r3) / 3)
+  expectNear "errorNorm 3 components" (ODE.errorNorm cfg x x' err) want 1e-13
+  expectNear "errorNorm 3 components (literal)" (ODE.errorNorm cfg x x' err) 0.9016402019834 1e-12
+  expectNear "errorNorm zero error" (ODE.errorNorm cfg x x' (0 : Float^[3])) 0 0
+  expectNear "errorNorm n = 0" (ODE.errorNorm cfg (0 : Float^[Fin 0]) (0 : Float^[Fin 0])
+    (0 : Float^[Fin 0])) 0 0
+
+/-- The scalar test problem `x' = -x`. -/
+def fNeg (_ : Float) (u : Float^[1]) : Float^[1] := ⊞[-u[(0 : Fin 1)]]
+
+/-- The local error estimate on `x' = -x`, `x = 1`, as a function of `h`. -/
+def errNeg (m : ODE.Method Float) (h : Float) : Float :=
+  (ODE.stepError m fNeg 0 h (⊞[1.0] : Float^[1]))[(0 : Fin 1)]
+
+/-- The true local error `e^{-h} - step`. -/
+def trueErrNeg (m : ODE.Method Float) (h : Float) : Float :=
+  Float.exp (-h) - (ODE.step m fNeg 0 h (⊞[1.0] : Float^[1]))[(0 : Fin 1)]
+
+/-- Scaling of the estimates on `x' = -x`, `x = 1`. The embedded estimates are `O(hᵖ)`:
+`log₂ (|err h| / |err (h/2)|)` is within `0.1` of `p` for `h = 0.1`, `0.05` (measured: heunEuler
+`2.000` with `p = 2`, dopri5 `5.029` and tsit5 `5.026` with `p = 5`, BS3 `2.922` with `p = 3`).
+The doubling estimates approach the true local error `e^{-h} − step` of the full step: the ratio
+is within `0.02` of `1` for `h = 0.02` (measured: euler `1.0067`, midpoint, heun and ralston
+`1.0025`, rk4 `1.0006`; the deviation is `O(h)`). -/
+def testStepErrorScaling : IO Unit := do
+  for (name, m, p) in [("heunEuler", ODE.Method.heunEuler, 2), ("dopri5", .dopri5, 5),
+      ("tsit5", .tsit5, 5), ("bs3", bsMethod, 3)] do
+    let e1 := errNeg m 0.1
+    let e2 := errNeg m 0.05
+    let rate := Float.log (e1.abs / e2.abs) / Float.log 2
+    expectNear s!"stepError rate {name} (err h = {e1}, err h/2 = {e2})" rate (p : Float) 0.1
+  for (name, m) in [("euler", ODE.Method.euler), ("midpoint", .midpoint), ("heun", .heun),
+      ("ralston", .ralston), ("rk4", .rk4)] do
+    let est := errNeg m 0.02
+    let tru := trueErrNeg m 0.02
+    expectNear s!"stepError doubling {name} / true local error (est {est}, true {tru})"
+      (est / tru) 1 0.02
+
 /-- Runs the ODE tests. -/
 def run : IO Unit := do
   testTableaux
   testVec
   testStep
+  testStepError
+  testErrorNorm
+  testStepErrorScaling
 
 end SciLeanRebornTests.ODE
