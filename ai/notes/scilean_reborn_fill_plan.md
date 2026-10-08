@@ -643,6 +643,18 @@ Settled by the planner:
   `solve_tendsto` (convergence as `rtol, atol → 0` with `maxSteps` large and `minStep = 0`;
   `Proof: hard`), `solve_eval_error_le` (dense output: node error `+ hᵢ (4/27) L (eᵢ + eᵢ₊₁) +
   hᵢ⁴/384 · M4`; `Proof: planned`).
+- Specification claims about what the functions return: the one-step formulas of `euler`,
+  `midpoint`, `heun`, `ralston` (`step_euler` …, `step_heunEuler = step_heun`; `Proof: routine`),
+  `solveFixed_eq_iterate` (the `steps`-fold iterate on the grid `t0 + n h`, ends at `t1`;
+  `Proof: planned`), `solve_success_end`, `solve_ts_strictMono`, `solve_sizes`, `solveFixed_sizes`
+  (`Proof: planned`). Correction: "every method is exact on polynomial solutions of degree ≤ its
+  order" is false for `x`-dependent `f` (midpoint, `f t x = 2t + (x − t²)`, `y = t²`: error
+  `h³/4`). The true statement is the quadrature case, `step_polynomial`: for `f t x = q t`, `q` a
+  polynomial of degree `< p`, under `∑ᵢ bᵢ cᵢ^(k−1) = 1/k` for `k ≤ p` (`hord`); the named methods
+  with rational coefficients satisfy `hord` (`Method.quadrature_conditions`; not `tsit5`, whose
+  decimal coefficients satisfy it only approximately; `custom` assumes `hord`).
+- Size: `ODE.lean` + `ODE/Basic.lean` are 432 lines, above the 300 of the exit criterion; the
+  guidance of 2026-10-08 (more specification) gives way.
 
 Questions for Tomáš:
 

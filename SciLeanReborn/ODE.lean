@@ -103,6 +103,47 @@ theorem step_eq (method : Method ℝ) (f : ℝ → ℝ^[I] → ℝ^[I]) (t h : �
         (x + h • ∑ j ∈ Finset.univ.filter (· < i), method.tableau.a[i, j] • k j)) ∧
       step method f t h x = x + h • ∑ i, method.tableau.b[i] • k i := sorry
 
+/-- The one-step formulas of the named methods. Proof: routine. -/
+theorem step_euler (f : ℝ → ℝ^[I] → ℝ^[I]) (t h : ℝ) (x : ℝ^[I]) :
+    step (.euler : Method ℝ) f t h x = x + h • f t x := sorry
+
+theorem step_midpoint (f : ℝ → ℝ^[I] → ℝ^[I]) (t h : ℝ) (x : ℝ^[I]) :
+    step (.midpoint : Method ℝ) f t h x = x + h • f (t + h / 2) (x + (h / 2) • f t x) := sorry
+
+theorem step_heun (f : ℝ → ℝ^[I] → ℝ^[I]) (t h : ℝ) (x : ℝ^[I]) :
+    step (.heun : Method ℝ) f t h x = x + (h / 2) • (f t x + f (t + h) (x + h • f t x)) := sorry
+
+theorem step_ralston (f : ℝ → ℝ^[I] → ℝ^[I]) (t h : ℝ) (x : ℝ^[I]) :
+    step (.ralston : Method ℝ) f t h x =
+      x + h • ((1 / 4 : ℝ) • f t x +
+        (3 / 4 : ℝ) • f (t + 2 * h / 3) (x + (2 * h / 3) • f t x)) := sorry
+
+theorem step_heunEuler (f : ℝ → ℝ^[I] → ℝ^[I]) (t h : ℝ) (x : ℝ^[I]) :
+    step (.heunEuler : Method ℝ) f t h x = step (.heun : Method ℝ) f t h x := sorry
+
+/-- A method integrates a polynomial right-hand side `f t x = q t` of degree `< p`,
+`p = method.order`, exactly: with `q s = ∑ₖ sᵏ • aₖ` and `y t = ∑ₖ tᵏ⁺¹/(k + 1) • aₖ`,
+`step method f t h (y t) = y (t + h)`. It needs the quadrature conditions
+`∑ᵢ bᵢ cᵢ^(k-1) = 1/k` for `k ≤ p` (`hord`); this is not exactness for polynomial solutions of
+an `x`-dependent `f` (the midpoint method has the error `h³/4` for `y = t²`, `y' = 2t + (y − t²)`).
+Proof: routine. -/
+theorem step_polynomial (method : Method ℝ)
+    (hord : ∀ k : ℕ, 1 ≤ k → k ≤ method.order →
+      ∑ i : Fin method.stages, method.tableau.b[i] * method.tableau.c[i] ^ (k - 1) = 1 / k)
+    (a : Fin method.order → ℝ^[I]) (t h : ℝ) :
+    step method (fun s _ => ∑ k : Fin method.order, s ^ (k : ℕ) • a k) t h
+        (∑ k : Fin method.order, (t ^ ((k : ℕ) + 1) / ((k : ℕ) + 1)) • a k) =
+      ∑ k : Fin method.order, ((t + h) ^ ((k : ℕ) + 1) / ((k : ℕ) + 1)) • a k := sorry
+
+/-- The conditions `hord` of `step_polynomial` hold for the named methods with rational
+coefficients (all but `tsit5` and `custom`; `tsit5` has decimal coefficients that satisfy them only
+approximately). Proof: routine. -/
+theorem Method.quadrature_conditions (method : Method ℝ)
+    (hm : method = .euler ∨ method = .midpoint ∨ method = .heun ∨ method = .ralston ∨
+      method = .heunEuler ∨ method = .rk4 ∨ method = .dopri5) (k : ℕ) (hk : 1 ≤ k)
+    (hkp : k ≤ method.order) :
+    ∑ i : Fin method.stages, method.tableau.b[i] * method.tableau.c[i] ^ (k - 1) = 1 / k := sorry
+
 /-- Lipschitz constant `Λ` of the increment `x ↦ ∑ᵢ bᵢ • kᵢ` of `method` for an `L`-Lipschitz `f`
 and `h * L ≤ 1`: `Λ = L * ∑ᵢ |bᵢ| * (1 + α) ^ (s - 1)`, `α = maxᵢ ∑ⱼ<ᵢ |aᵢⱼ|`, `s` the stages.
 (Induction: `‖kᵢ − kᵢ'‖ ≤ L (1 + α) ^ i ‖x − x'‖`.) So the step map is `(1 + Λ h)`-Lipschitz. -/
@@ -158,6 +199,22 @@ theorem solve_tendsto (method : Method ℝ) (f : ℝ → ℝ^[I] → ℝ^[I])
         (solve f t0 t1 (y t0) method { cfg with rtol, atol, maxSteps }).status = .success ∧
         ‖(solve f t0 t1 (y t0) method { cfg with rtol, atol, maxSteps }).x - y t1‖ < ε := sorry
 
+/-- `solveFixed` is the `steps`-fold iterate of `step` on the grid `tₙ = t0 + n h`, `h = (t1 − t0) /
+steps`: `ts[n]! = t0 + n h` and `xs[n]!` is the `n`-th iterate from `x0`, for `n ≤ steps`; it ends
+at `t1` with `x = xs[steps]!` and status `.success`. Proof: planned (induction on `n`). -/
+theorem solveFixed_eq_iterate (f : ℝ → ℝ^[I] → ℝ^[I]) (t0 t1 : ℝ) (x0 : ℝ^[I]) (steps : ℕ)
+    (method : Method ℝ) (hsteps : 0 < steps) (r : Result ℝ (ℝ^[I]))
+    (hr : r = solveFixed f t0 t1 x0 steps method) :
+    (∀ n, n ≤ steps → r.ts[n]! = t0 + n * ((t1 - t0) / steps) ∧
+      r.xs[n]! = Nat.rec (motive := fun _ => ℝ^[I]) x0
+        (fun k x => step method f (t0 + k * ((t1 - t0) / steps)) ((t1 - t0) / steps) x) n) ∧
+    r.t = t1 ∧ r.x = r.xs[steps]! ∧ r.status = .success := sorry
+
+/-- `ts`, `xs` and `dxs` of `solveFixed` have `steps + 1` entries. Proof: planned. -/
+theorem solveFixed_sizes (f : ℝ → ℝ^[I] → ℝ^[I]) (t0 t1 : ℝ) (x0 : ℝ^[I]) (steps : ℕ)
+    (method : Method ℝ) (r : Result ℝ (ℝ^[I])) (hr : r = solveFixed f t0 t1 x0 steps method) :
+    r.ts.size = steps + 1 ∧ r.xs.size = r.ts.size ∧ r.dxs.size = r.ts.size := sorry
+
 /-- `solve` starts at `(t0, x0)`, and every accepted step is a `step` of the method from the
 previous accepted point that passed the error test; for every status. Proof: planned (loop
 invariant: a step is appended only after its error test passes). -/
@@ -173,6 +230,26 @@ theorem solve_accepted (f : ℝ → ℝ^[I] → ℝ^[I]) (t0 t1 : ℝ) (x0 : ℝ
         (stepError method f (solve f t0 t1 x0 method cfg).ts[i]!
           ((solve f t0 t1 x0 method cfg).ts[i + 1]! - (solve f t0 t1 x0 method cfg).ts[i]!)
           (solve f t0 t1 x0 method cfg).xs[i]!) ≤ 1 := sorry
+
+/-- A `solve` that ends in `.success` ends exactly at `t1`, with the last accepted point. Proof:
+planned. -/
+theorem solve_success_end (f : ℝ → ℝ^[I] → ℝ^[I]) (t0 t1 : ℝ) (x0 : ℝ^[I]) (method : Method ℝ)
+    (cfg : Config ℝ) (r : Result ℝ (ℝ^[I])) (hr : r = solve f t0 t1 x0 method cfg)
+    (hsucc : r.status = .success) : r.t = t1 ∧ r.ts.back! = t1 ∧ r.x = r.xs.back! := sorry
+
+/-- The accepted times start at `t0`, lie between `t0` and `t1` and move strictly towards `t1`;
+for `t0 = t1` there is only `t0`. Proof: planned. -/
+theorem solve_ts_strictMono (f : ℝ → ℝ^[I] → ℝ^[I]) (t0 t1 : ℝ) (x0 : ℝ^[I])
+    (method : Method ℝ) (cfg : Config ℝ) (r : Result ℝ (ℝ^[I]))
+    (hr : r = solve f t0 t1 x0 method cfg) :
+    r.ts[0]! = t0 ∧ (∀ i, i < r.ts.size → r.ts[i]! ∈ Set.uIcc t0 t1) ∧
+    (∀ i, i + 1 < r.ts.size → 0 < (t1 - t0) * (r.ts[i + 1]! - r.ts[i]!)) ∧
+    (t0 = t1 → r.ts.size = 1) := sorry
+
+/-- `ts`, `xs` and `dxs` of `solve` have `steps + 1` entries. Proof: planned. -/
+theorem solve_sizes (f : ℝ → ℝ^[I] → ℝ^[I]) (t0 t1 : ℝ) (x0 : ℝ^[I]) (method : Method ℝ)
+    (cfg : Config ℝ) (r : Result ℝ (ℝ^[I])) (hr : r = solve f t0 t1 x0 method cfg) :
+    r.ts.size = r.steps + 1 ∧ r.xs.size = r.ts.size ∧ r.dxs.size = r.ts.size := sorry
 
 /-- Dense output interpolates the accepted states. Proof: routine. -/
 theorem solve_eval_node (f : ℝ → ℝ^[I] → ℝ^[I]) (t0 t1 : ℝ) (x0 : ℝ^[I]) (method : Method ℝ)
