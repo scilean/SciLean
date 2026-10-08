@@ -94,11 +94,13 @@ def solve (f : LU R I) (b : R^[I]) : R^[I] :=
 
 /-- The unit lower triangular factor `L` of `f` as a matrix: `1` on the diagonal, the multipliers
 of `f.lu` strictly below it and `0` above. -/
-def lower (f : LU R I) : R^[I, I] := sorry
+def lower (f : LU R I) : R^[I, I] :=
+  Impl.LinearAlgebra.LU.lower f
 
 /-- The upper triangular factor `U` of `f` as a matrix: the entries of `f.lu` on and above the
 diagonal and `0` below. -/
-def upper (f : LU R I) : R^[I, I] := sorry
+def upper (f : LU R I) : R^[I, I] :=
+  Impl.LinearAlgebra.LU.upper f
 
 /-- The determinant of the factored matrix: the sign of the permutation `f.perm` times the
 product of the diagonal of `U`. -/
@@ -486,7 +488,7 @@ general `R`. Matrices go through `Tensor.matrixEquiv (K := ℝ)`, which reads a
 /-- `LU.factor` computes a pivoted LU factorization: if `LU.factor A = some f`, then the row map
 of `f` is a bijection, `L` is unit lower triangular, `U` is upper triangular with a nonzero
 diagonal, and `L * U = P A`, i.e. `(L * U) i j = A (rowPerm f i) j`.
-Proof: planned (`Spec.LinearAlgebra.LU.factor_spec`, once `LU.lower` and `LU.upper` are
+Proof: routine (`Spec.LinearAlgebra.LU.factor_spec`, once `LU.lower` and `LU.upper` are
 implemented, since `matrixEquiv (LU.lower f)` is its `lower f`). -/
 theorem LU.factor_spec (A : ℝ^[I, I]) (f : LU ℝ I) (h : LU.factor A = some f) :
     Function.Bijective (LU.rowPerm f) ∧
@@ -496,7 +498,7 @@ theorem LU.factor_spec (A : ℝ^[I, I]) (f : LU ℝ I) (h : LU.factor A = some f
       (∀ i, Tensor.matrixEquiv (K := ℝ) (LU.upper f) i i ≠ 0) ∧
       Tensor.matrixEquiv (K := ℝ) (LU.lower f) * Tensor.matrixEquiv (K := ℝ) (LU.upper f) =
         Matrix.of fun i j => Tensor.matrixEquiv (K := ℝ) A (LU.rowPerm f i) j :=
-  sorry
+  Spec.LinearAlgebra.LU.factor_spec A f h
 
 /-- The LU correctness lemma: if `LU.factor A = some f`, then `LU.solve f b` solves `A x = b`.
 Proof: routine (`Spec.LinearAlgebra.LU.mulVec_solve`). -/

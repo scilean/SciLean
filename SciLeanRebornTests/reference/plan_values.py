@@ -247,6 +247,13 @@ A = np.array([[0, 2, 1], [1, 1, 1], [2, 1, 3]], float)
 print("solve [[0,2,1],[1,1,1],[2,1,3]] x = [1,2,3]:", repr(np.linalg.solve(A, np.array([1.0, 2.0, 3.0])).tolist()))
 print("solve [[0,1],[1,0]] x = [3,5]:", repr(np.linalg.solve(np.array([[0.0, 1.0], [1.0, 0.0]]), np.array([3.0, 5.0])).tolist()))
 
+# Linear algebra: unpacked LU factors (scipy.linalg.lu, SciPy 1.16.2): `A = P L U`, so our row map
+# `perm` (with `P_ours A = L U`) is `P_scipy^T`, here `perm = [2, 0, 1]`
+from scipy import linalg as sla
+Ps, Ls, Us = sla.lu(A)
+print("scipy.linalg.lu of [[0,2,1],[1,1,1],[2,1,3]]: L =", repr(Ls.tolist()), " U =", repr(Us.tolist()),
+      " perm =", [int(np.argmax(Ps[:, i])) for i in range(3)])
+
 # Linear algebra: tridiagonal and cyclic tridiagonal solves (numpy.linalg.solve on the dense matrix),
 # the systems of `SciLeanRebornTests/LinearAlgebra.lean`: d_i = 4 + i%3, l_i = -1 + 0.1 (i%4),
 # u_i = -1.5 + 0.2 (i%3), b_i = i + 1

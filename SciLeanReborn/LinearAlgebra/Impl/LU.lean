@@ -162,6 +162,25 @@ def solveUpper (f : LU R I) (y : R^[I]) : R^[I] :=
     return x
   x.reindex (J := I)
 
+/-- The unit lower triangular factor `L` of `f`: `1` on the diagonal, the entries of `f.lu` (the
+multipliers) strictly below it and `0` above. Built on the flat row-major copy of `f.lu`, entry
+`k` being the entry `(k / nI, k % nI)`. -/
+def lower (f : LU R I) : R^[I, I] :=
+  letI : Inhabited R := ⟨0⟩
+  let a : R^[nI * nI] := f.lu.reindex (J := Fin (nI * nI))
+  let l : R^[nI * nI] := Tensor.ofFn fun k : Fin (nI * nI) =>
+    if k.1 % nI < k.1 / nI then a.get k else if k.1 % nI = k.1 / nI then 1 else 0
+  l.reindex (J := I × I)
+
+/-- The upper triangular factor `U` of `f`: the entries of `f.lu` on and above the diagonal and `0`
+below. Built on the flat row-major copy of `f.lu`, entry `k` being the entry `(k / nI, k % nI)`. -/
+def upper (f : LU R I) : R^[I, I] :=
+  letI : Inhabited R := ⟨0⟩
+  let a : R^[nI * nI] := f.lu.reindex (J := Fin (nI * nI))
+  let u : R^[nI * nI] := Tensor.ofFn fun k : Fin (nI * nI) =>
+    if k.1 / nI ≤ k.1 % nI then a.get k else 0
+  u.reindex (J := I × I)
+
 /-- Solves `A x = b` from the factorization `f` of `A` (`solveLower` then `solveUpper`). Total:
 singularity was already reported by `factor`. -/
 def solve (f : LU R I) (b : R^[I]) : R^[I] :=

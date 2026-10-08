@@ -16,11 +16,16 @@ same systems by `runBase`. Still to be tested, when implemented, against SciPy:
 `svd` (and truncation), `scipy.sparse.linalg.cg`, `gmres` and `eigsh` (Arnoldi, Lanczos, Ritz
 values). No test may call an entry point whose body is still `sorry`: compiled `sorry` panics.
 
-Reference: `numpy.linalg.solve` (NumPy 2.3.3, `reference/plan_values.py`).
+Reference: `numpy.linalg.solve` (NumPy 2.3.3) and `scipy.linalg.lu` (SciPy 1.16.2),
+`reference/plan_values.py`.
 
 * `[[0,2,1],[1,1,1],[2,1,3]] x = [1,2,3]` needs pivoting (zero leading entry); NumPy gives
   `[1.6666666666666667, 0.6666666666666666, -0.3333333333333333]`.
 * `[[0,1],[1,0]] x = [3,5]` gives `[5, 3]`.
+
+* `scipy.linalg.lu` of the first matrix gives `A = P L U` with `L = [[1,0,0],[0,1,0],[.5,.25,1]]`
+  and `U = [[2,1,3],[0,2,1],[0,0,-.75]]`; our row map is `perm = [2, 0, 1]` (`P_ours = Pᵀ`), so
+  `LU.lower f` and `LU.upper f` are compared entry by entry with these `L` and `U`.
 
 Tridiagonal systems: `d_i = 4 + i % 3`, `l_i = -1 + 0.1 (i % 4)`, `u_i = -1.5 + 0.2 (i % 3)`,
 `b_i = i + 1` (diagonally dominant). They are checked against `numpy.linalg.solve` of the dense
@@ -54,6 +59,22 @@ def SciLeanRebornTests.LinearAlgebra.reconstructionError {n : ℕ} (A : Float^[n
       max m (s - A[(f.perm[i], j)]).abs) m) 0
 
 namespace SciLeanRebornTests.LinearAlgebra
+
+/-- The maximum absolute entry of `L U - P A`, for the unpacked factors `L`, `U` and
+`(P A)[i, j] = A[perm[i], j]`. -/
+def unpackedError {n : ℕ} (A : Float^[n, n]) (f : LU Float (Fin n)) (L U : Float^[n, n]) :
+    Float :=
+  (List.finRange n).foldl (fun m i =>
+    (List.finRange n).foldl (fun m j =>
+      let s := (List.finRange n).foldl (fun s k => s + L[(i, k)] * U[(k, j)]) (0 : Float)
+      max m (s - A[(f.perm[i], j)]).abs) m) 0
+
+/-- Whether `L` has exactly `1` on the diagonal and `0` above it, and `U` has exactly `0` below the
+diagonal. -/
+def unpackedShape {n : ℕ} (L U : Float^[n, n]) : Bool :=
+  (List.finRange n).all fun i => (List.finRange n).all fun j =>
+    (if i = j then L[(i, j)] == 1 else if i < j then L[(i, j)] == 0 else true) &&
+    (if j < i then U[(i, j)] == 0 else true)
 
 /-- The bands `l`, `d`, `u` and right-hand side `b` of the test systems. -/
 def triBands (n : ℕ) : Float^[n] × Float^[n] × Float^[n] × Float^[n] :=
@@ -241,6 +262,21 @@ def SciLeanRebornTests.LinearAlgebra.runBase : IO Unit := do
     expectNear "base LU 3×3 x[2] (numpy)" x[(2 : Fin 3)] (-0.3333333333333333) 1e-14
     expect "base LU 3×3 residual" (residual A x b ≤ 1e-14) s!"{residual A x b}"
     expect "base LU 3×3 rowPerm[0]" (SciLeanReborn.LinearAlgebra.LU.rowPerm f 0 == 2)
+    -- unpacked factors against `L` and `U` of `scipy.linalg.lu(A)` (SciPy 1.16.2); the entries are
+    -- dyadic rationals, exact in `Float`, so the tolerance is `1e-15`
+    let L := SciLeanReborn.LinearAlgebra.LU.lower f
+    let U := SciLeanReborn.LinearAlgebra.LU.upper f
+    let Lref : List (List Float) := [[1, 0, 0], [0, 1, 0], [0.5, 0.25, 1]]
+    let Uref : List (List Float) := [[2, 1, 3], [0, 2, 1], [0, 0, -0.75]]
+    for i in List.finRange 3 do
+      for j in List.finRange 3 do
+        expectNear s!"base LU 3×3 L[{i},{j}] (scipy)" L[(i, j)] (Lref[i.val]!)[j.val]! 1e-15
+        expectNear s!"base LU 3×3 U[{i},{j}] (scipy)" U[(i, j)] (Uref[i.val]!)[j.val]! 1e-15
+    expect "base LU 3×3 unit diagonal, zeros above L and below U" (unpackedShape L U)
+    -- `max |L U - P A|` of `L U` against the permuted `A`: tolerance `1e-14` (a few ulps of the
+    -- entries, which are at most 3)
+    expect "base LU 3×3 max |L U - P A|" (unpackedError A f L U ≤ 1e-14)
+      s!"{unpackedError A f L U}"
   let P : Float^[2, 2] := ⊞[[0.0, 1.0], [1.0, 0.0]]
   match SciLeanReborn.LinearAlgebra.LU.factor P with
   | none => throw <| IO.userError "test failed: base LU permutation factor reported singular"
@@ -270,3 +306,16 @@ def SciLeanRebornTests.LinearAlgebra.runBase : IO Unit := do
   expect "base tridiagonal zero pivot"
     (SciLeanReborn.LinearAlgebra.solveTridiagonal (⊞[0.0, 1.0, 1.0] : Float^[3]) ones
       ⊞[1.0, 1.0, 0.0] ⊞[1.0, 2.0, 3.0]).isNone
+  -- the 50×50 diagonally dominant matrix of `run`
+  let D : Float^[50, 50] := Tensor.ofFn fun ij : Fin 50 × Fin 50 =>
+    if ij.1 = ij.2 then 60.0
+    else (((ij.1.val * 7 + ij.2.val * 13) % 11 : ℕ).toFloat - 5.0) / 10.0
+  match SciLeanReborn.LinearAlgebra.LU.factor D with
+  | none => throw <| IO.userError "test failed: base LU 50×50 factor reported singular"
+  | some f =>
+    let L := SciLeanReborn.LinearAlgebra.LU.lower f
+    let U := SciLeanReborn.LinearAlgebra.LU.upper f
+    expect "base LU 50×50 unit diagonal, zeros above L and below U" (unpackedShape L U)
+    -- `max |L U - P A|` over 50 terms of size at most 60 with `|L| ≤ 1`: tolerance `1e-12`
+    expect "base LU 50×50 max |L U - P A|" (unpackedError D f L U ≤ 1e-12)
+      s!"{unpackedError D f L U}"

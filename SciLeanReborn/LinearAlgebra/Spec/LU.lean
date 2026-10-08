@@ -11,8 +11,10 @@ For `f : Impl.LinearAlgebra.LU ℝ I`, `lower f` and `upper f` are the factors `
 `f.lu`, read through `Tensor.matrixEquiv` as matrices indexed by `Fin nI`, and `rowPerm f` is the
 row map stored in `f.perm`. `solveLower_spec` says that `solveLower` solves `L y = P b`, and
 `solveUpper_spec` that `solveUpper` solves `U x = y` when the diagonal of `U` has no zero.
-`factor_spec` says that `factor A = some f` gives a bijective row map, a zero-free diagonal of `U`
-and `L * U = P A`; together they give the LU correctness lemma `mulVec_solve`,
+`factor_spec_packed` says that `factor A = some f` gives a bijective row map, a zero-free diagonal
+of `U` and `L * U = P A`, for the Mathlib matrices `lower f` and `upper f`; `matrixEquiv_lower` and
+`matrixEquiv_upper` say that the tensors `Impl.LinearAlgebra.LU.lower f` and `upper f` read through
+`Tensor.matrixEquiv` are these matrices, and `factor_spec` is the statement about the tensors; together they give the LU correctness lemma `mulVec_solve`,
 `A *ᵥ solve f b = b`.
 
 `factor` is proved through the invariant `FactorInv` of its column loop (the classical
@@ -804,7 +806,7 @@ theorem matrixEquiv_reindex (a : ℝ^[nI * nI]) (i j : Fin nI) :
 `(L * U) i j = A (rowPerm f i) j`.
 Proof: routine (`factorLoop_inv` from the trivial invariant at column `0`; at column `nI`,
 `rest` is `U` and the `lsum` is the strictly lower part of `L * U`). -/
-theorem factor_spec (A : ℝ^[I, I]) (f : LU ℝ I) (h : LU.factor A = some f) :
+theorem factor_spec_packed (A : ℝ^[I, I]) (f : LU ℝ I) (h : LU.factor A = some f) :
     Function.Bijective (rowPerm f) ∧ (∀ i, upper f i i ≠ 0) ∧
       lower f * upper f = Matrix.of fun i j => Tensor.matrixEquiv (K := ℝ) A (rowPerm f i) j := by
   unfold LU.factor at h
@@ -852,13 +854,84 @@ theorem factor_spec (A : ℝ^[I, I]) (f : LU ℝ I) (h : LU.factor A = some f) :
       rw [Finset.sum_congr rfl fun m _ => hpt m, Finset.sum_add_distrib, Finset.sum_ite_eq']
       simp [lsum]
 
+/-- The flat entry `(i, j)` of a tensor built by `Tensor.ofFn` over `Fin (nI * nI)` is the function
+at the flat index `i * nI + j`.
+Proof: routine (`Tensor.getElem_ofFn`). -/
+theorem ent_ofFn (g : Fin (nI * nI) → ℝ) (i j : Fin nI) :
+    ent (Tensor.ofFn g) i j = g (LU.flatIdx nI i j i.2 j.2) := by
+  exact (Tensor.getElem_eq_get (Tensor.ofFn g) _).symm.trans (Tensor.getElem_ofFn g _)
+
+/-- The flat index `i * nI + j` is the entry `(i, j)`: its division and remainder by `nI`.
+Proof: routine. -/
+theorem flatIdx_div_mod (i j : Fin nI) :
+    (LU.flatIdx nI i j i.2 j.2).1 / nI = i ∧ (LU.flatIdx nI i j i.2 j.2).1 % nI = j := by
+  have hn : 0 < nI := lt_of_le_of_lt (Nat.zero_le _) i.2
+  simp only [LU.flatIdx]
+  constructor
+  · rw [Nat.mul_comm, Nat.add_comm, Nat.add_mul_div_left _ _ hn, Nat.div_eq_of_lt j.2]; simp
+  · rw [Nat.mul_comm, Nat.add_comm, Nat.add_mul_mod_self_left]; exact Nat.mod_eq_of_lt j.2
+
+/-- The tensor `Impl.LinearAlgebra.LU.lower f`, read as a matrix, is the matrix `lower f`.
+Proof: routine (`matrixEquiv_reindex`, `ent_ofFn` and the division and remainder of the flat
+index). -/
+theorem matrixEquiv_lower (f : LU ℝ I) :
+    Tensor.matrixEquiv (K := ℝ) (Impl.LinearAlgebra.LU.lower f) = lower f := by
+  ext i j
+  obtain ⟨hd, hm⟩ := flatIdx_div_mod i j
+  simp only [Impl.LinearAlgebra.LU.lower, matrixEquiv_reindex, ent_ofFn, hd, hm, lower,
+    Matrix.of_apply, Fin.lt_def, Fin.ext_iff]
+  rw [get_reindex_flatIdx f.lu i j i.2 j.2]
+  by_cases h : (j : ℕ) < i
+  · simp [h]
+  · have : ((j : ℕ) = i) ↔ ((i : ℕ) = j) := eq_comm
+    simp [h, this]
+
+/-- The tensor `Impl.LinearAlgebra.LU.upper f`, read as a matrix, is the matrix `upper f`.
+Proof: routine (as `matrixEquiv_lower`). -/
+theorem matrixEquiv_upper (f : LU ℝ I) :
+    Tensor.matrixEquiv (K := ℝ) (Impl.LinearAlgebra.LU.upper f) = upper f := by
+  ext i j
+  obtain ⟨hd, hm⟩ := flatIdx_div_mod i j
+  simp only [Impl.LinearAlgebra.LU.upper, matrixEquiv_reindex, ent_ofFn, hd, hm, upper,
+    Matrix.of_apply, Fin.le_def]
+  split_ifs with h1
+  · have := get_reindex_flatIdx f.lu i j i.2 j.2
+    simpa using this
+  · rfl
+
+/-- `factor` computes a pivoted LU factorization, for the unpacked factors: if `factor A = some f`,
+then the row map of `f` is a bijection, `Impl.LinearAlgebra.LU.lower f` is unit lower triangular,
+`Impl.LinearAlgebra.LU.upper f` is upper triangular with a nonzero diagonal, and `L * U = P A`,
+i.e. `(L * U) i j = A (rowPerm f i) j`.
+Proof: routine (`factor_spec_packed` with `matrixEquiv_lower` and `matrixEquiv_upper`; the
+triangularity and the unit diagonal follow from the definitions of `lower` and `upper`). -/
+theorem factor_spec (A : ℝ^[I, I]) (f : LU ℝ I) (h : LU.factor A = some f) :
+    Function.Bijective (rowPerm f) ∧
+      (Tensor.matrixEquiv (K := ℝ) (Impl.LinearAlgebra.LU.lower f)).IsLowerTriangular ∧
+      (∀ i, Tensor.matrixEquiv (K := ℝ) (Impl.LinearAlgebra.LU.lower f) i i = 1) ∧
+      (Tensor.matrixEquiv (K := ℝ) (Impl.LinearAlgebra.LU.upper f)).IsUpperTriangular ∧
+      (∀ i, Tensor.matrixEquiv (K := ℝ) (Impl.LinearAlgebra.LU.upper f) i i ≠ 0) ∧
+      Tensor.matrixEquiv (K := ℝ) (Impl.LinearAlgebra.LU.lower f) *
+          Tensor.matrixEquiv (K := ℝ) (Impl.LinearAlgebra.LU.upper f) =
+        Matrix.of fun i j => Tensor.matrixEquiv (K := ℝ) A (rowPerm f i) j := by
+  obtain ⟨hbij, hdiag, hLU⟩ := factor_spec_packed A f h
+  rw [matrixEquiv_lower, matrixEquiv_upper]
+  refine ⟨hbij, ?_, fun i => ?_, ?_, hdiag, hLU⟩
+  · intro i j hij
+    have hij' : i < j := hij
+    simp [lower, hij'.not_gt, hij'.ne]
+  · simp [lower]
+  · intro i j hij
+    have hij' : j < i := hij
+    simp [upper, hij'.not_ge]
+
 /-- The LU correctness lemma: if `factor A = some f`, then `solve f b` solves `A x = b`.
 Proof: routine (`finvecEquiv_vecMatMul` moves to `Matrix`; `solveUpper_spec` and
-`solveLower_spec` give `L (U x) = P b`, `factor_spec` turns `L U` into `P A`, and `rowPerm f` is
+`solveLower_spec` give `L (U x) = P b`, `factor_spec_packed` turns `L U` into `P A`, and `rowPerm f` is
 onto). -/
 theorem mulVec_solve (A : ℝ^[I, I]) (f : LU ℝ I) (h : LU.factor A = some f) (b : ℝ^[I]) :
     A *ᵥ LU.solve f b = b := by
-  obtain ⟨hbij, hdiag, hLU⟩ := factor_spec A f h
+  obtain ⟨hbij, hdiag, hLU⟩ := factor_spec_packed A f h
   apply (Tensor.finvecEquiv (K := ℝ) (I := I) (X := ℝ)).injective
   rw [Tensor.finvecEquiv_vecMatMul]
   have hU := solveUpper_spec f (LU.solveLower f b) hdiag
