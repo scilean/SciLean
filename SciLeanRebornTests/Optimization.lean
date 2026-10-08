@@ -63,6 +63,22 @@ after 17 trials: 18 evaluations). `result.f` equals `f` at the returned point. `
 (backtracking, `gtol = 1e-6`, `maxIter = 10000`) is recorded, not asserted: it reaches the iteration
 limit.
 
+## BFGS
+
+`Optim.minimize` with `.bfgs ls`. SciPy 1.16.2 `minimize(rosen, [-1.2, 1], jac=rosen_der,
+method='BFGS')` (`reference/plan_values.py`; its `gtol` is the max-norm of the gradient) converges
+to `(0.9999999710014011, 0.9999999461190965)` at `gtol = 1e-5` (32 iterations, 39 function and 39
+gradient evaluations) and to `(0.999999999999463, 0.9999999999988877)` at `gtol = 1e-8` (34, 41,
+41). Ours stops on the Euclidean norm `‖g‖ ≤ gtol` and counts one oracle call per trial (function
+and gradient together); for the runs that converge, the distance to `(1, 1)` is asserted to be
+below `1e-4` with `gtol = 1e-6`: the Hessian of Rosenbrock at `(1, 1)` has smallest eigenvalue
+`≈ 0.4`, so `‖x - x*‖ ≲ gtol / 0.4`, with a wide margin for the quadratic remainder. The iterations
+and evaluations of every line search are recorded, not asserted. On the strictly convex
+quadratic `f x = ½ Σ (i+1) xᵢ² + ¼ (Σ x)² - b · x` (`n = 5`, `b = (1, ..., 5)`) with the
+near-exact line search `.strongWolfe (c₂ := 1e-6)`, BFGS converges in at most `n + 1` iterations
+(asserted: the theory is `n` steps for exact line searches); with the default `c₂ = 0.9` the count
+is recorded (SciPy BFGS needs 11 iterations and 15 evaluations at `gtol = 1e-8`).
+
 ## Line searches
 
 `Impl.Optim.lsBacktracking`, `lsStrongWolfe`, `lsFixed` called directly on `φ α = f (x + α d)`,
@@ -314,9 +330,58 @@ def SciLeanRebornTests.Optim.descentTests : IO Unit := do
     {rg.evals} evaluations, f {rg.f}, x ({rg.x[0]}, {rg.x[1]})"
   expect "rosenbrockGD f = f x" (rg.f == (Examples.rosenbrock rg.x).1)
 
+/-- A strictly convex quadratic on `ℝ⁵`, `½ Σ (i+1) xᵢ² + ¼ (Σ x)² - b · x` with `b = (1, ..., 5)`,
+and its gradient. -/
+def SciLeanRebornTests.Optim.quad5 (x : Float^[5]) : Float × Float^[5] :=
+  let sum := x[0] + x[1] + x[2] + x[3] + x[4]
+  let w : Fin 5 → Float := fun i => (i.1 + 1).toFloat
+  let f := 0.5 * (x[0] * x[0] * 1 + x[1] * x[1] * 2 + x[2] * x[2] * 3 + x[3] * x[3] * 4 +
+    x[4] * x[4] * 5) + 0.25 * sum * sum - (x[0] + 2 * x[1] + 3 * x[2] + 4 * x[3] + 5 * x[4])
+  (f, Tensor.ofFn fun i : Fin 5 => w i * x[i] + 0.5 * sum - w i)
+
+/-- BFGS tests; throws on failure. -/
+def SciLeanRebornTests.Optim.bfgsTests : IO Unit := do
+  let x0 : Float^[2] := ⊞[-1.2, 1.0]
+  let cfg : Optim.Config Float := { gtol := 1e-6, maxIter := 1000 }
+  let lss : List (String × Optim.LineSearch Float) :=
+    [("fixed 1", .fixed 1), ("backtracking", .backtracking), ("strongWolfe", .strongWolfe)]
+  for (name, ls) in lss do
+    let r := Optim.minimize Examples.rosenbrock x0 (.bfgs ls) cfg
+    IO.println s!"BFGS Rosenbrock {name}: status {repr r.status}, x ({r.x[0]}, {r.x[1]}), \
+      {r.iterations} iterations, {r.evals} evaluations \
+      (SciPy BFGS: 32 iterations, 39 evaluations at gtol 1e-5)"
+    expect s!"bfgs {name} f = f x" (r.f == (Examples.rosenbrock r.x).1)
+    expect s!"bfgs {name} evals" (r.evals ≥ r.iterations + 1)
+    if r.status == .converged then
+      expectNear s!"bfgs {name} x0" r.x[0] 1 1e-4
+      expectNear s!"bfgs {name} x1" r.x[1] 1 1e-4
+  -- the Armijo searches converge on Rosenbrock
+  for (name, ls) in [("backtracking", Optim.LineSearch.backtracking),
+      ("strongWolfe", .strongWolfe)] do
+    let r := Optim.minimize Examples.rosenbrock x0 (.bfgs ls) cfg
+    expect s!"bfgs {name} converged" (r.status == .converged)
+  -- `n = 5` quadratic, near-exact line search: at most `n + 1` iterations
+  let q := SciLeanRebornTests.Optim.quad5
+  let y0 : Float^[5] := 0
+  let exact := Optim.minimize q y0 (.bfgs (.strongWolfe (c₂ := 1e-6))) { gtol := 1e-8 }
+  expect "bfgs quad5 exact status" (exact.status == .converged)
+  expect "bfgs quad5 exact iterations" (exact.iterations ≤ 6)
+  let dflt := Optim.minimize q y0 (.bfgs .strongWolfe) { gtol := 1e-8 }
+  expect "bfgs quad5 default status" (dflt.status == .converged)
+  IO.println s!"BFGS quadratic n = 5: c₂ = 1e-6: {exact.iterations} iterations, {exact.evals} \
+    evaluations; c₂ = 0.9: {dflt.iterations} iterations, {dflt.evals} evaluations \
+    (SciPy BFGS: 11, 15)"
+  -- both reach the same minimizer (SciPy: `-0.1673151750972762, 0.4163424124513619, ...`)
+  let want : List Float := [-0.1673151750972762, 0.4163424124513619, 0.6108949416342411,
+    0.7081712062256809, 0.7665369649805447]
+  for i in [0:5] do
+    expectNear s!"bfgs quad5 x{i}" exact.x[i]! (want[i]!) 1e-7
+    expectNear s!"bfgs quad5 default x{i}" dflt.x[i]! (want[i]!) 1e-7
+
 /-- Runs the Optimization tests; throws on failure. -/
 def SciLeanRebornTests.Optim.run : IO Unit := do
   SciLeanRebornTests.Optim.goldenTests
   SciLeanRebornTests.Optim.brentTests
   SciLeanRebornTests.Optim.lineSearchTests
   SciLeanRebornTests.Optim.descentTests
+  SciLeanRebornTests.Optim.bfgsTests

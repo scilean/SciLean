@@ -363,3 +363,20 @@ print("line_search Rosenbrock (-1.2, 1) along -grad: alpha", repr(ls[0]), "fc", 
       "new_fval", repr(ls[3]), "old_fval", repr(ls[4]))
 print("Rosenbrock at start: f", repr(rosen(p0)), "grad", rosen_grad(p0).tolist(),
       "slope", repr(float(rosen_grad(p0) @ pk)))
+
+# Optimization: BFGS. SciPy `minimize(rosen, [-1.2, 1], jac=rosen_der, method='BFGS')` (strong Wolfe
+# line search, gtol is the max-norm of the gradient): minimizer, iterations, function and gradient
+# evaluations, at the default gtol = 1e-5 and at gtol = 1e-8
+for gt in (1e-5, 1e-8):
+    r = optimize.minimize(optimize.rosen, [-1.2, 1.0], jac=optimize.rosen_der, method="BFGS",
+                          options={"gtol": gt})
+    print(f"minimize BFGS Rosenbrock gtol={gt}: x", r.x.tolist(), "fun", repr(float(r.fun)),
+          "nit", r.nit, "nfev", r.nfev, "njev", r.njev, "status", r.status)
+# BFGS on the 5-dimensional quadratic of `SciLeanRebornTests/Optimization.lean`:
+# `f x = 1/2 sum_i (i+1) x_i^2 + 1/4 (sum x)^2 - b . x`, `b = (1, 2, 3, 4, 5)`, from the origin
+Aq = np.diag(np.arange(1.0, 6.0)) + 0.5 * np.ones((5, 5))
+bq = np.arange(1.0, 6.0)
+r = optimize.minimize(lambda x: 0.5 * x @ Aq @ x - bq @ x, np.zeros(5), jac=lambda x: Aq @ x - bq,
+                      method="BFGS", options={"gtol": 1e-8})
+print("minimize BFGS quadratic n=5: nit", r.nit, "nfev", r.nfev, "x", r.x.tolist(),
+      "exact", np.linalg.solve(Aq, bq).tolist())
