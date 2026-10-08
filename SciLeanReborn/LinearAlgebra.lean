@@ -50,6 +50,11 @@ Dense matrices `R^[I, J]` and vectors `R^[I]`, over index types `I`, `J`.
   its storage-free form with only `α` and `β`, both with an exact breakdown test and without
   reorthogonalization, and the Ritz values through `schur`. The Krylov spaces `krylov`
   (`Theory/Krylov.lean`) are pure mathematics.
+* **Krylov solvers** (`cgInPlace`, `cg`, `gmresInPlace`, `gmres`): preconditioned conjugate
+  gradients and restarted GMRES with right preconditioning, matrix-free, with in-place operators
+  writing into solver-owned buffers (memory `O(n)` and `O(restart · n)`) and the pure variants
+  defined from them; SciPy's stopping test. The energy norm `energyNorm` is in
+  `Theory/Krylov.lean`.
 
 Skeleton for review: the bodies are `sorry` except those that delegate to an existing `Impl`
 (`LU.factor`, `LU.solve`, `solveUpperTriangular`, `solveTridiagonal`, `solveCyclicTridiagonal`),
@@ -372,9 +377,82 @@ def LanczosCoeffs.ritzValues {k : ℕ} (c : LanczosCoeffs R k) (cfg : Config R :
 def Lanczos.ritzValues {k : ℕ} (l : Lanczos R I k) (cfg : Config R := {}) : R^[k] :=
   l.toLanczosCoeffs.ritzValues cfg
 
+/-! ## Krylov solvers: conjugate gradients and GMRES
+
+Matrix-free, in the API style of `ODE.solveFinalInPlace`: the operator and the preconditioner are
+given in place, `A x y` returns `A x` written into the scratch buffer `y` and `M r z` returns
+`M r` written into `z`; the solver owns these buffers, allocates all its buffers once, and
+consumes `x0`, whose buffer becomes the iterate. The pure `cg` and `gmres` are defined from the
+in-place ones, so their equality is definitional (`cgInPlace_eq`, `gmresInPlace_eq`).
+
+**Stopping test** (both, as SciPy): `‖r‖ ≤ max (cfg.rtol * ‖b‖) cfg.atol`, for the residual
+`r = b - A x` that the recurrence tracks (equal to the true residual at `ℝ`), checked for `x0`
+before the first step and after every step. `cfg.maxIter = 0` selects `10 * n`. The result
+(`Result`) has the recomputed `residualNorm = ‖b - A x‖`, the status, the number of steps in
+`iterations`, and in `matvecs` the applications of `A`, the initial and final residuals
+included; applications of `M` are not counted. Restarts, preconditioners and further solvers
+(MINRES, BiCGSTAB) are review questions; the recommendation is CG and restarted GMRES only. -/
+
+/-- Preconditioned conjugate gradients (Saad, Alg. 9.1) for a symmetric positive definite `A`,
+in place, with a symmetric positive definite preconditioner `M ≈ A⁻¹` (default: none). With
+`r₀ = b - A x₀`, `z₀ = M r₀`, `p₀ = z₀`, `ρ₀ = r₀ᵀ z₀`, one **iteration** is
+`q = A p`, `δ = pᵀ q`, `α = ρ / δ`, `x ← x + α p`, `r ← r - α q`, then the stopping test, then
+`z = M r`, `ρ' = rᵀ z`, `p ← z + (ρ' / ρ) p`. **Breakdown** (status `breakdown`, returning the
+current `x`) when `ρ₀ ≤ 0`, `δ ≤ 0` or `ρ' ≤ 0`, i.e. `A` or `M` is not positive definite on the
+current direction, or `r = 0` without passing a negative stopping threshold; it does not happen
+for symmetric positive definite `A` and `M` before `r = 0`. Status
+`converged` when the stopping test passes, `maxIter` after `cfg.maxIter` iterations.
+`matvecs = iterations + 2`. Buffers: `x` (from `x0`), `r`, `z`, `p`, `q`; memory `O(n)`.
+Cost per iteration: one `A`, one `M` and `O(n)`. -/
+-- GAP(N18): the breakdown tests should be `δ ≤ machinePrec · ‖p‖ ‖q‖` and
+-- `ρ ≤ machinePrec · ‖r‖ ‖z‖` (for `ρ₀` and `ρ'`).
+def cgInPlace (A : R^[I] → R^[I] → R^[I]) (b x0 : R^[I]) (cfg : Config R := {})
+    (M : R^[I] → R^[I] → R^[I] := fun r _ => r) : Result R (R^[I]) :=
+  sorry
+
+/-- Conjugate gradients for a pure operator and preconditioner, defined from `cgInPlace` (which
+then ignores its buffers). -/
+def cg (A : R^[I] → R^[I]) (b x0 : R^[I]) (cfg : Config R := {})
+    (M : R^[I] → R^[I] := fun r => r) : Result R (R^[I]) :=
+  cgInPlace (fun x _ => A x) b x0 cfg (fun r _ => M r)
+
+/-- Restarted GMRES(`restart`) (Saad, Alg. 6.9 and 9.5) with **right preconditioning**, in place:
+it solves `A M u = b` and returns `x = x₀ + M V y`, so the stopping test is on the true
+residual `b - A x` (the recommendation for the review; left preconditioning would test
+`M (b - A x)`). A **cycle** starts from `r₀ = b - A x`, `β = ‖r₀‖`, `v₀ = r₀ / β`; its step `j`
+(one **iteration**) is an Arnoldi step on `A M` with modified Gram–Schmidt (as `arnoldi`),
+`w = A (M vⱼ)`, `hᵢⱼ`, `hⱼ₊₁ⱼ = ‖w‖`; the earlier Givens rotations (`givens`) are applied to
+column `j` of `H̄`, a new one zeroes `hⱼ₊₁ⱼ` and updates `g = β e₀`, so that `|gⱼ₊₁|` is the
+residual norm of the least squares solution over the cycle's Krylov space. Then the stopping
+test with `‖r‖ = |gⱼ₊₁|`. A cycle ends when the test passes, after `restart` steps (`0` means no
+restart), at `cfg.maxIter` iterations in total, or when `hⱼ₊₁ⱼ = 0`; then `y` solves the
+triangular system by back substitution and `x ← x + M (V y)`. A step with `hⱼ₊₁ⱼ = 0` is a
+**lucky breakdown**: if the rotated diagonal `rⱼⱼ ≠ 0` the residual is zero and the status is
+`converged`; if `rⱼⱼ = 0` (`A M` singular on the Krylov space) the status is `breakdown` and `x`
+is the minimizer over the previous steps (which minimizes over this Krylov space too). A cycle
+with `β = 0` (possible only with a negative stopping threshold) takes no step and reports
+`converged`, since `x` is exact. Otherwise `converged` when the test passes and `maxIter` after
+`cfg.maxIter` iterations (counted over all cycles). `iterations` counts the Arnoldi steps, the
+breakdown step included; `matvecs = iterations + cycles + 1`, where every started cycle computes
+one residual. Buffers, allocated once: the basis of `restart + 1` vectors, `H̄` of size
+`(restart + 1) × restart`, the rotations, `g`, `w`, `z = M vⱼ` and `x` (from `x0`); memory
+`O(restart · n)`. -/
+-- GAP(N18): the breakdown tests should be `hⱼ₊₁ⱼ ≤ machinePrec · ‖A (M vⱼ)‖` and
+-- `|rⱼⱼ| ≤ machinePrec · ‖H̄‖`; the start test `β = 0` should be `β ≤ machinePrec · ‖b‖`.
+def gmresInPlace (A : R^[I] → R^[I] → R^[I]) (b x0 : R^[I]) (cfg : Config R := {})
+    (M : R^[I] → R^[I] → R^[I] := fun r _ => r) (restart : ℕ := 20) : Result R (R^[I]) :=
+  sorry
+
+/-- Restarted GMRES for a pure operator and preconditioner, defined from `gmresInPlace` (which
+then ignores its buffers). -/
+def gmres (A : R^[I] → R^[I]) (b x0 : R^[I]) (cfg : Config R := {})
+    (M : R^[I] → R^[I] := fun r => r) (restart : ℕ := 20) : Result R (R^[I]) :=
+  gmresInPlace (fun x _ => A x) b x0 cfg (fun r _ => M r) restart
+
 /-! ## Specification
 
-All statements are at `R := ℝ`. Matrices go through `Tensor.matrixEquiv (K := ℝ)`, which reads a
+All statements are at `R := ℝ`, except `cgInPlace_eq` and `gmresInPlace_eq`, which hold at a
+general `R`. Matrices go through `Tensor.matrixEquiv (K := ℝ)`, which reads a
 `ℝ^[I, I]` as a `Matrix (Fin nI) (Fin nI) ℝ`, and through Mathlib's predicates. -/
 
 /-! ### LU -/
@@ -932,6 +1010,92 @@ theorem lanczos_eq_arnoldi (A : ℝ^[I] →ₗ[ℝ] ℝ^[I]) (hA : A.IsSymmetric
         Tensor.matrixEquiv (K := ℝ) a.h j.castSucc i) ∧
       (∀ i j : Fin k, (i : ℕ) + 1 < j → Tensor.matrixEquiv (K := ℝ) a.h i.castSucc j = 0) ∧
       lanczosCoeffs A b k = l.toLanczosCoeffs :=
+  sorry
+
+/-! ### Krylov solvers
+
+The in-place solvers with buffer-ignoring operators are the pure ones, at a general `R`. The
+other statements are at `ℝ` in exact arithmetic, for a linear `A`, with `M` the identity, and
+about the iterate that the run actually returns (the stopping test may stop it early):
+`iterations` is the dimension of the Krylov space it is optimal over. `energyNorm A x` is
+`√⟪x, A x⟫` (`Theory/Krylov.lean`). -/
+
+/-- An in-place operator and preconditioner that ignore their buffers and compute `Ap` and `Mp`
+give `cg Ap b x0 cfg Mp`.
+Proof: routine (`funext`, then `rfl`). -/
+theorem cgInPlace_eq (A : R^[I] → R^[I] → R^[I]) (Ap : R^[I] → R^[I])
+    (hA : ∀ x y, A x y = Ap x) (M : R^[I] → R^[I] → R^[I]) (Mp : R^[I] → R^[I])
+    (hM : ∀ r z, M r z = Mp r) (b x0 : R^[I]) (cfg : Config R) :
+    cgInPlace A b x0 cfg M = cg Ap b x0 cfg Mp := by
+  obtain rfl : A = fun x _ => Ap x := funext fun x => funext (hA x)
+  obtain rfl : M = fun r _ => Mp r := funext fun r => funext (hM r)
+  rfl
+
+/-- As `cgInPlace_eq`, for `gmresInPlace`.
+Proof: routine (`funext`, then `rfl`). -/
+theorem gmresInPlace_eq (A : R^[I] → R^[I] → R^[I]) (Ap : R^[I] → R^[I])
+    (hA : ∀ x y, A x y = Ap x) (M : R^[I] → R^[I] → R^[I]) (Mp : R^[I] → R^[I])
+    (hM : ∀ r z, M r z = Mp r) (b x0 : R^[I]) (cfg : Config R) (restart : ℕ) :
+    gmresInPlace A b x0 cfg M restart = gmres Ap b x0 cfg Mp restart := by
+  obtain rfl : A = fun x _ => Ap x := funext fun x => funext (hA x)
+  obtain rfl : M = fun r _ => Mp r := funext fun r => funext (hM r)
+  rfl
+
+/-- CG is optimal in the energy norm: for a symmetric positive definite `A` with `A x⋆ = b`, the
+returned `x` lies in `x₀ + K_k(A, r₀)` with `k = iterations` and `r₀ = b - A x₀`, and minimizes
+`‖y - x⋆‖_A` over it. For every status: a breakdown happens only at `r = 0` here.
+Proof: planned (the residuals are orthogonal and the directions `A`-conjugate, by induction on
+the steps; `x - x⋆` is then `A`-orthogonal to `K_k(A, r₀)`, the Galerkin condition of the
+minimization). -/
+theorem cg_minimizes (A : ℝ^[I] →ₗ[ℝ] ℝ^[I]) (hA : A.IsSymmetric)
+    (hpos : ∀ x, x ≠ 0 → 0 < inner ℝ x (A x)) (b x0 xstar : ℝ^[I]) (hstar : A xstar = b)
+    (cfg : Config ℝ) (r : Result ℝ (ℝ^[I])) (hr : cg A b x0 cfg = r) :
+    r.x - x0 ∈ krylov A (b - A x0) r.iterations ∧
+      ∀ y ∈ krylov A (b - A x0) r.iterations,
+        energyNorm A (r.x - xstar) ≤ energyNorm A (x0 + y - xstar) :=
+  sorry
+
+/-- Finite termination of CG: for a symmetric positive definite `A`, with `rtol = atol = 0` and
+an iteration limit of at least `n = nI` (`cfg.maxIter = 0` selects `10 n`), the run converges in
+at most `n` iterations to the exact solution.
+Proof: planned (the nonzero residuals `r₀, r₁, …` are orthogonal, so `r_j = 0` for some
+`j ≤ n`, where the stopping test `‖r‖ ≤ 0` passes; no breakdown before, by `hpos`). -/
+theorem cg_finite_termination (A : ℝ^[I] →ₗ[ℝ] ℝ^[I]) (hA : A.IsSymmetric)
+    (hpos : ∀ x, x ≠ 0 → 0 < inner ℝ x (A x)) (b x0 : ℝ^[I]) (cfg : Config ℝ)
+    (hrtol : cfg.rtol = 0) (hatol : cfg.atol = 0) (hmax : cfg.maxIter = 0 ∨ nI ≤ cfg.maxIter)
+    (r : Result ℝ (ℝ^[I])) (hr : cg A b x0 cfg = r) :
+    r.status = .converged ∧ r.iterations ≤ nI ∧ A r.x = b :=
+  sorry
+
+/-- The condition-number bound of CG: if `μ ‖x‖² ≤ ⟪x, A x⟫ ≤ L ‖x‖²` with `0 < μ` and `A`
+symmetric, `A x⋆ = b` and `κ = L / μ`, then the returned `x` after `k = iterations` steps has
+`‖x - x⋆‖_A ≤ 2 ((√κ - 1) / (√κ + 1))ᵏ ‖x₀ - x⋆‖_A`.
+Proof: hard (from `cg_minimizes`, `x - x⋆ = p(A) (x₀ - x⋆)` minimized over the polynomials of
+degree `≤ k` with `p(0) = 1`; the spectral theorem for `A` reduces it to `max |p|` on `[μ, L]`,
+and the shifted Chebyshev polynomial bounds that by `1 / T_k ((κ + 1) / (κ - 1))`; Mathlib has
+`Polynomial.Chebyshev.T` but not this bound of `T_k` outside `[-1, 1]` nor the reduction). -/
+theorem cg_error_le (A : ℝ^[I] →ₗ[ℝ] ℝ^[I]) (hA : A.IsSymmetric) (μ L : ℝ) (hμ : 0 < μ)
+    (hlow : ∀ x, μ * ‖x‖ ^ 2 ≤ inner ℝ x (A x)) (hup : ∀ x, inner ℝ x (A x) ≤ L * ‖x‖ ^ 2)
+    (b x0 xstar : ℝ^[I]) (hstar : A xstar = b) (cfg : Config ℝ) (r : Result ℝ (ℝ^[I]))
+    (hr : cg A b x0 cfg = r) :
+    energyNorm A (r.x - xstar) ≤
+      2 * ((Real.sqrt (L / μ) - 1) / (Real.sqrt (L / μ) + 1)) ^ r.iterations *
+        energyNorm A (x0 - xstar) :=
+  sorry
+
+/-- GMRES minimizes the residual: for a linear `A`, without preconditioning and without a
+restart within the run (`restart = 0` or `iterations ≤ restart`), the returned `x` lies in
+`x₀ + K_k(A, r₀)` with `k = iterations` and `r₀ = b - A x₀`, and minimizes `‖b - A y‖` over it.
+For every status (after a breakdown `x` minimizes over the smaller space, which gives the same
+minimum).
+Proof: planned (`arnoldi_relation`: for `y = x₀ + V_k z`, `b - A y = V_{k+1} (β e₀ - H̄_k z)`
+with orthonormal `V_{k+1}`; the Givens rotations solve that small least squares problem
+exactly, `lstsq_isMin`-style). -/
+theorem gmres_minimizes (A : ℝ^[I] →ₗ[ℝ] ℝ^[I]) (b x0 : ℝ^[I]) (cfg : Config ℝ) (restart : ℕ)
+    (r : Result ℝ (ℝ^[I])) (hr : gmres A b x0 cfg (fun v => v) restart = r)
+    (hrestart : restart = 0 ∨ r.iterations ≤ restart) :
+    r.x - x0 ∈ krylov A (b - A x0) r.iterations ∧
+      ∀ y ∈ krylov A (b - A x0) r.iterations, ‖b - A r.x‖ ≤ ‖b - A (x0 + y)‖ :=
   sorry
 
 end SciLeanReborn.LinearAlgebra
