@@ -608,8 +608,9 @@ this plan.
 
 1. `SciLeanReborn/ODE/Basic.lean`: `Config` (`rtol`, `atol`, `maxSteps`, initial/min/max step),
    `Status`, `Result` (final state, the accepted times and states, the step count), the problem
-   as plain arguments `(f : R → R^[I] → R^[I]) (t0 t1 : R) (x0 : R^[I])`, `Method` (`rk4` fixed
-   step, `dopri5`, `tsit5`; implicit methods listed as a question, not as constructors).
+   as plain arguments `(f : R → R^[I] → R^[I]) (t0 t1 : R) (x0 : R^[I])`, `Method R` (explicit
+   only: `euler`, `midpoint`, `heun`, `ralston`, `heunEuler`, `rk4`, `dopri5`, `tsit5`, `custom`;
+   revised on 2026-10-08, see below), `Tableau R s` as data.
 2. `SciLeanReborn/ODE.lean`: `solve`, `solveFixed`, dense output `Result.eval (t : R)`, event
    location `solveUntil (g : R → R^[I] → R)`; theorems at `ℝ`: the one-step map equals the
    Butcher-tableau formula, the global error bound `O(h^p)` for the fixed-step method with a
@@ -656,15 +657,39 @@ Settled by the planner:
 - Size: `ODE.lean` + `ODE/Basic.lean` are 432 lines, above the 300 of the exit criterion; the
   guidance of 2026-10-08 (more specification) gives way.
 
-Questions for Tomáš:
+Settled by the owner on 2026-10-08 (decision (B): accept the skeleton with these changes, then
+stop again for a review of the revised skeleton; bodies still `sorry`, no Impl):
 
-- Implicit methods: constructors of `Method` with a Jacobian oracle, or a separate entry point?
-- Dense output: cubic Hermite, or the dopri5/tsit5 continuous extensions (stage storage in `Result`)?
-- A constructor for a user-supplied tableau?
-- Does `Tableau` belong in the public API?
+- Methods: explicit only. Added `euler`, `midpoint`, `heun`, `ralston` and `heunEuler` (Heun–Euler
+  2(1), the lowest embedded pair for `solve`) to `rk4`, `dopri5`, `tsit5`. Implicit methods come
+  later as a separate entry point with a Jacobian oracle; `Method` stays explicit-only.
+- `Tableau R s` is public data in the scalar type (`a : R^[s, s]`, `b c : R^[s]`,
+  `bHat : Option (R^[s])`), built once per method from literals; `Method.custom` takes a
+  user-supplied tableau. Exact ℚ coefficients appear only in a future Theory statement of the order
+  conditions.
+- Dense output is cubic Hermite; backward integration (`t1 < t0`) is kept.
+- Consistency (`hloc`) stays a hypothesis of the error theorems; deriving it from smoothness and the
+  order conditions by Butcher series is a later `Proof: hard` theorem.
+- Corrections made to the owner's statements while implementing them: the Grönwall rate is the
+  increment constant `Λ`, not `L` (above); "exact on polynomial solutions" holds only for `f`
+  independent of `x` (`step_polynomial`, above).
+- Added later the same day (14:01, 14:21, 14:36), not covered by this record: final-state solvers
+  without the `ts`/`xs`/`dxs` arrays and in-place right-hand sides, and the rule that the public API
+  files carry no citations or library comparisons (done for `ODE.lean` and `ODE/Basic.lean`).
+
+Sources (for the future `ODE/Theory` and `ODE/Impl` files, which name them; the public API
+docstrings do not): Butcher tableaus and order conditions, Hairer–Nørsett–Wanner, *Solving
+Ordinary Differential Equations I*, II.1–II.2 and II.4 (initial step); step-size control, the same
+book II.4 and Hairer–Wanner, *Solving ODEs II*, IV.2; Dormand–Prince 5(4), Dormand and Prince, J.
+Comput. Appl. Math. 6 (1980); Tsitouras 5(4), Tsitouras, Comput. Math. Appl. 62 (2011); Heun's,
+midpoint, Ralston's and Euler's methods, Ralston, Math. Comp. 16 (1962); step doubling and
+extrapolation, HNW I II.4 and II.9; cubic Hermite interpolation and its remainder, Peano kernel
+(any numerical analysis text); discrete Grönwall, Mathlib `discrete_gronwall`. Reference values
+come from running SciPy, Julia packages and GSL as black boxes only; their source is not read.
+
+Still open for the review:
+
 - `Array` storage per step (design Q13, N13) and the out-of-place `f` (Q6).
-- State the order-condition ⇒ consistency theorem (Butcher series, `Proof: hard`)?
-- Backward integration (`t1 < t0`): keep?
 - Tsit5's 17-digit constants (N4).
 - The docstring of the base file `SciLeanReborn/Basic.lean` still names four areas; left unchanged.
 

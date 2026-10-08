@@ -42,11 +42,10 @@ def step (method : Method R) (f : R → R^[I] → R^[I]) (t h : R) (x : R^[I]) :
 
 /-- Local error estimate of `step method f t h x`, `p = method.order`. With an embedded solution
 (`bHat` of the tableau: `heunEuler`, `dopri5`, `tsit5`, a `custom` tableau with `bHat`) it is
-`h • ∑ᵢ (bᵢ - b̂ᵢ) • kᵢ`, which assumes embedded order `p - 1` (SciPy's
-`error_estimator_order + 1`). Without (`euler`, `midpoint`, `heun`, `ralston`, `rk4`, a `custom`
-tableau without `bHat`) it is step doubling, `2ᵖ/(2ᵖ − 1) · (two steps of h/2 − one step of h)`,
-`16/15` for `rk4` (Richardson: the error of the one full step, which is the accepted state `step`;
-the two half steps only measure it). -/
+`h • ∑ᵢ (bᵢ - b̂ᵢ) • kᵢ`, which assumes embedded order `p - 1`. Without (`euler`, `midpoint`,
+`heun`, `ralston`, `rk4`, a `custom` tableau without `bHat`) it is step doubling,
+`2ᵖ/(2ᵖ − 1) · (two steps of h/2 − one step of h)`, `16/15` for `rk4` (extrapolation: the error of
+the one full step, which is the accepted state `step`; the two half steps only measure it). -/
 def stepError (method : Method R) (f : R → R^[I] → R^[I]) (t h : R) (x : R^[I]) : R^[I] := sorry
 
 /-- Weighted RMS norm of the error `err` of a step from `x` to `x'`:
@@ -54,15 +53,16 @@ def stepError (method : Method R) (f : R → R^[I] → R^[I]) (t h : R) (x : R^[
 accepted iff it is `≤ 1`. -/
 def errorNorm (cfg : Config R) (x x' err : R^[I]) : R := sorry
 
-/-- Adaptive solve of `x' = f t x`, `x t0 = x0` from `t0` to `t1`; `t1 < t0` integrates backwards
-(SciPy, Julia). Steps have the sign of `t1 - t0`; the bounds below are on `|h|`.
-* Initial step `cfg.initStep`, or if it is `0` Hairer–Nørsett–Wanner II.4 (one extra `f` call).
+/-- Adaptive solve of `x' = f t x`, `x t0 = x0` from `t0` to `t1`; `t1 < t0` integrates backwards.
+Steps have the sign of `t1 - t0`; the bounds below are on `|h|`.
+* Initial step `cfg.initStep`, or if it is `0` chosen from the scale of `x0` and `f t0 x0` (one
+  extra `f` call).
 * A step is accepted iff `errorNorm cfg x x' (stepError …) ≤ 1`, `x' = step …`; a rejected step
   is retried from the same point. The next `h` is `h * clamp (0.9 * err ^ (-1/q)) 0.2 10`, with
   `q = p` for a method with an embedded solution and `q = p + 1` for step doubling (`-1/5` for
   `dopri5`, `tsit5`, `rk4`), `p = method.order`; `err = 0` (an exact step) gives the factor `10`
-  as in SciPy (not `0 ^ (-1/q) = 0` of ℝ); the factor is `≤ 1` right after a rejection; then `h`
-  is capped by `cfg.maxStep` if positive.
+  (not `0 ^ (-1/q) = 0` of ℝ); the factor is `≤ 1` right after a rejection; then `h` is capped by
+  `cfg.maxStep` if positive.
 * A step that would pass `t1` is shortened to end exactly at `t1`.
 * `dopri5`, `tsit5` are FSAL: the last stage is `f` at the new point, the next first stage and
   the `dxs` entry; the other methods call `f` at each accepted point for `dxs`.

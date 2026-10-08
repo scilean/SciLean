@@ -57,9 +57,11 @@ and benchmarked. Phase 4 is done: optimization (`minimize` with `gradientDescent
 × `fixed`, `backtracking`, `strongWolfe`, `minimizeNewton`, `nelderMead`, `minimize1D`,
 `goldenSection`) is implemented and proved, including the `gdStep_rate` bound (Nesterov 2.1.14),
 with no `sorry` left, tested against SciPy and benchmarked. Phase 5 wrote the ODE public API
-skeleton (`solve`, `solveFixed`, `Result.eval`, `solveUntil`, `step` with `rk4`/`dopri5`/`tsit5`;
-four theorems at ℝ); every body and proof is `sorry`, and the work is stopped for the owner's
-review.
+skeleton (`solve`, `solveFixed`, `Result.eval`, `solveUntil`, `step`; the explicit methods `euler`,
+`midpoint`, `heun`, `ralston`, `heunEuler`, `rk4`, `dopri5`, `tsit5` and `custom` tableaus given as
+data `Tableau R s`; the error theorems and the specification claims at ℝ); the skeleton was revised
+after the owner's review of 2026-10-08, every body and proof is still `sorry`, and the work is again
+stopped for the owner's review.
 
 ## Build
 

@@ -2816,7 +2816,7 @@
    "scilean": [
     {
      "fn": "ODE.solve",
-     "note": "dopri5, tsit5"
+     "note": "heunEuler (Heun–Euler 2(1)), dopri5, tsit5, custom tableau with bHat"
     }
    ],
    "scipy": [
@@ -2856,7 +2856,7 @@
    "scilean": [
     {
      "fn": "ODE.solveFixed",
-     "note": "rk4"
+     "note": "euler, midpoint, heun, ralston, rk4, custom tableau"
     },
     {
      "fn": "ODE.step"
@@ -2921,7 +2921,7 @@
    "bench": false,
    "scilean": [
     {
-     "note": "implicit methods are a question for the review"
+     "note": "not implemented; decided 2026-10-08: a separate entry point with a Jacobian oracle, Method stays explicit-only"
     }
    ],
    "scipy": [

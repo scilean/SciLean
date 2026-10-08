@@ -724,7 +724,19 @@ reuse; no allocation in the step beyond the RHS output (out-of-place `f`).
 `SciLeanReborn/ODE.lean` supersede `ODEProblem`, `ODEOptions`, `ODESolution`, `Retcode` and the
 `Interp1D` instance: the problem is passed as plain arguments `(f, t0, t1, x0)`, there is one
 `Config`/`Status`/`Result`, dense output is the cubic-Hermite `Result.eval`, and `Tableau` has
-coefficients over ℚ. All bodies and proofs are `sorry` until the area is implemented.
+data in the scalar type, like `Quad.Rule`: `Tableau R s` has `a : R^[s, s]`, `b c : R^[s]` and
+`bHat : Option (R^[s])`, built once per method from literals (exact ℚ coefficients appear only in
+a future Theory statement of the order conditions). `Method R` is explicit only: `euler`,
+`midpoint`, `heun`, `ralston`, `heunEuler` (Heun–Euler 2(1), embedded pair), `rk4`, `dopri5`,
+`tsit5`, and `custom (tableau : Tableau R s) (order : ℕ)` for a user-supplied tableau (`step` reads
+only `aᵢⱼ` with `j < i`). Implicit methods are decided to get a separate entry point with a
+Jacobian oracle later. `solve` estimates the error by the embedded pair when `bHat` is present
+(controller exponent `-1/p`) and by step doubling otherwise (factor `2ᵖ/(2ᵖ − 1)`, exponent
+`-1/(p + 1)`). The specification (all at ℝ, `sorry`) has the one-step formulas,
+`Method.incrementLipschitz` (the Grönwall rate `Λ`, not the Lipschitz constant of `f`), the global
+error of `solveFixed` and `solve`, convergence of `solve`, the dense output error, and the
+structure of the results (`ts`, `xs`, `dxs`). All bodies and proofs are `sorry` until the area is
+implemented.
 
 ### 5.6 Optimization
 

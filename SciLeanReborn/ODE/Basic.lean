@@ -36,9 +36,9 @@ structure Tableau (R : Type) (s : ℕ) {Rs : ℕ → Type} [RealModelOps R Rs] w
   /-- Weights `b̂` of the embedded solution, `none` when there is no embedded estimate. -/
   bHat : Option (R^[s])
 
-/-- Explicit Runge–Kutta methods for `solve` and `solveFixed`. Implicit methods (backward Euler,
-SDIRK, Radau) are not constructors: they need a Jacobian oracle and the LU factorization of
-`LinearAlgebra/Impl`, so they get a separate entry point later. -/
+/-- Explicit Runge–Kutta methods for `solve` and `solveFixed`; the family is explicit only.
+Implicit methods (backward Euler, SDIRK, Radau) need a Jacobian oracle and a linear solver, so
+they will get a separate entry point with its own method type, not constructors here. -/
 inductive Method (R : Type) {Rs : ℕ → Type} [RealModelOps R Rs] where
   /-- Explicit (forward) Euler, order 1, one stage; no embedded pair. -/
   | euler
@@ -54,9 +54,9 @@ inductive Method (R : Type) {Rs : ℕ → Type} [RealModelOps R Rs] where
   | heunEuler
   /-- Classical 4th order Runge–Kutta, no embedded pair. -/
   | rk4
-  /-- Dormand–Prince 5(4), first same as last (SciPy `RK45`); the default of `solve`. -/
+  /-- Dormand–Prince 5(4), first same as last; the default of `solve`. -/
   | dopri5
-  /-- Tsitouras 5(4) (Julia's recommended default). -/
+  /-- Tsitouras 5(4), first same as last. -/
   | tsit5
   /-- A user-supplied tableau with `s` stages and the given order of the propagated solution; if
   `bHat` is present, the embedded solution has order `order - 1`. -/
@@ -90,8 +90,7 @@ def Method.order : Method R → ℕ
   | .tsit5 => 5
   | .custom _ p => p
 
-/-- The Butcher tableau of a method (Euler; Runge 1895; Heun 1900; Kutta 1901; Ralston 1962;
-Dormand–Prince 1980; Tsitouras 2011); `custom` returns its tableau. The coefficients of the named
+/-- The Butcher tableau of a method; `custom` returns its tableau. The coefficients of the named
 methods come with the implementation. `step` reads only the entries `aᵢⱼ` with `j < i`. -/
 def Method.tableau : (m : Method R) → Tableau R m.stages := sorry
 
@@ -101,13 +100,14 @@ end Method
 RMS error norm (`errorNorm` in the base file) is `≤ 1`; the step size controller has the fixed
 safety factor `0.9` and changes `h` by a factor in `[0.2, 10]`. -/
 structure Config (R : Type) {Rs : ℕ → Type} [RealModelOps R Rs] where
-  /-- Relative tolerance (SciPy and MATLAB default). -/
+  /-- Relative tolerance. -/
   rtol : R := 1e-3
-  /-- Absolute tolerance (SciPy and MATLAB default). -/
+  /-- Absolute tolerance. -/
   atol : R := 1e-6
   /-- Maximum number of steps, accepted plus rejected. -/
   maxSteps : ℕ := 100000
-  /-- Initial step size; `0` selects it automatically (Hairer–Nørsett–Wanner II.4). -/
+  /-- Initial step size; `0` selects it automatically from the
+  scale of `x0` and `f t0 x0`. -/
   initStep : R := 0
   /-- Smallest step size the controller may ask for. -/
   minStep : R := 0
