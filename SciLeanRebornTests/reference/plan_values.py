@@ -323,3 +323,16 @@ def grid2d_spline_refs(xs, ys, bc, queries):
 
 print("grid2D not-a-knot G2:", repr(grid2d_spline_refs(G2X, G2Y, "not-a-knot", G2Q)))
 print("grid2D natural G2:", repr(grid2d_spline_refs(G2X, G2Y, "natural", G2Q)))
+
+# Optimization: scalar minimization. Reference minimizer of (x-1)^2 + sin x on [0, 3]: the root of
+# its derivative 2(x-1) + cos x (`brentq`, xtol = 1e-15). SciPy `minimize_scalar(method='golden')`
+# takes `bracket` as a starting pair for a downhill bracketing search, not as the interval, and
+# `tol` is a relative tolerance; `nit` and `nfev` below include that bracketing and are recorded in
+# the tests, not asserted. A monotone function has no downhill bracket, so SciPy fails on it.
+zr = optimize.brentq(lambda t: 2 * (t - 1) + np.cos(t), 0, 3, xtol=1e-15)
+print("argmin (x-1)^2 + sin x on [0, 3]:", repr(zr), " value:", repr(float((zr - 1) ** 2 + np.sin(zr))))
+for name, g, br in [("(x-1)^2 + sin x", lambda t: (t - 1) ** 2 + np.sin(t), (0, 3)),
+                    ("|x - 0.3|", lambda t: abs(t - 0.3), (0, 1))]:
+    r = optimize.minimize_scalar(g, bracket=br, method="golden", tol=1e-8)
+    print(f"minimize_scalar golden {name}, bracket {br}:", repr(float(r.x)), "fun", repr(float(r.fun)),
+          "nit", r.nit, "nfev", r.nfev)
