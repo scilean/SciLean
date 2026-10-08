@@ -37,8 +37,9 @@ iterates and the state `solve` accepts. -/
 def step (method : Method) (f : R → R^[I] → R^[I]) (t h : R) (x : R^[I]) : R^[I] := sorry
 
 /-- Local error estimate of `step method f t h x`. For `dopri5` and `tsit5` (embedded pairs) it
-is `h • ∑ᵢ (bᵢ - b̂ᵢ) • kᵢ`. For `rk4` it is step doubling,
-`(two steps of h/2 − one step of h) / 15`; the accepted state is still `step`. -/
+is `h • ∑ᵢ (bᵢ - b̂ᵢ) • kᵢ`. For `rk4` it is step doubling, `16/15 · (two steps of h/2 − one
+step of h)` (Richardson: the error of the one full step, which is the accepted state `step`; the
+two half steps only measure it). -/
 def stepError (method : Method) (f : R → R^[I] → R^[I]) (t h : R) (x : R^[I]) : R^[I] := sorry
 
 /-- Weighted RMS norm of the error `err` of a step from `x` to `x'`:
@@ -50,8 +51,9 @@ def errorNorm (cfg : Config R) (x x' err : R^[I]) : R := sorry
 (SciPy, Julia). Steps have the sign of `t1 - t0`; the bounds below are on `|h|`.
 * Initial step `cfg.initStep`, or if it is `0` Hairer–Nørsett–Wanner II.4 (one extra `f` call).
 * A step is accepted iff `errorNorm cfg x x' (stepError …) ≤ 1`, `x' = step …`; a rejected step
-  is retried from the same point. The next `h` is `h * clamp (0.9 * err ^ (-1/5)) 0.2 10`
-  (factor `≤ 1` right after a rejection), then capped by `cfg.maxStep` if positive.
+  is retried from the same point. The next `h` is `h * clamp (0.9 * err ^ (-1/5)) 0.2 10`, where
+  `err = 0` (an exact step) gives the factor `10` as in SciPy (not `0 ^ (-1/5) = 0` of ℝ); the
+  factor is `≤ 1` right after a rejection; then `h` is capped by `cfg.maxStep` if positive.
 * A step that would pass `t1` is shortened to end exactly at `t1`.
 * `dopri5`, `tsit5` are FSAL: the last stage is `f` at the new point, the next first stage and
   the `dxs` entry; `rk4` calls `f` at each accepted point for `dxs`.

@@ -38,7 +38,8 @@ SDIRK, Radau) are an open question for the review, not constructors: they need a
 and the LU factorization of `LinearAlgebra/Impl`. -/
 inductive Method where
   /-- Classical 4th order Runge–Kutta, no embedded pair; `solve` estimates its error by step
-  doubling (GSL `rk4` convention). -/
+  doubling: `16/15` of the difference between two steps of `h/2` and one of `h`, the estimated
+  error of the accepted full step. -/
   | rk4
   /-- Dormand–Prince 5(4), first same as last (SciPy `RK45`); the default. -/
   | dopri5
