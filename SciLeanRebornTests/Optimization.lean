@@ -37,6 +37,17 @@ monotone function): recorded, not asserted.
 
 open NumLean SciLeanReborn SciLeanRebornTests
 
+/-! ## Axiom audit
+
+The proved base theorems of the area depend only on the three standard axioms (no `sorryAx`). -/
+
+/--
+info: 'SciLeanReborn.Optim.goldenSection_error_le' depends on axioms:
+[propext, Classical.choice, Quot.sound]
+-/
+#guard_msgs (whitespace := lax) in
+#print axioms SciLeanReborn.Optim.goldenSection_error_le
+
 /-- Golden-section tests against closed forms and SciPy references; throws on failure. -/
 def SciLeanRebornTests.Optim.goldenTests : IO Unit := do
   -- `(x - 1)² + sin x` on `[0, 3]`
