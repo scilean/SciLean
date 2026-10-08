@@ -64,6 +64,17 @@ is a decision for Tomáš.
   one-term delegation. The `for_all_fast` sum lemmas (`rcoNatLoop_add_sum`,
   `forAllIn'_add_sum`) are local copies in `Spec/Step.lean`, so that ODE does not import the
   Quadrature Spec.
+- **Where Phase 2 left the shared pieces.** `Impl/Fixed.lean`: the single in-place loop with an
+  observer (`fixedLoop`), whose final-state and storing instances are the pattern for the
+  adaptive loop of Phase 3. `Impl/Step.lean` also has `addCombination`. `Spec/Fixed.lean` proves
+  that the loop state is the observer-independent iterate of `step`. Phase 3 reuses
+  `Theory/Lipschitz.lean` (`rkStep_lipschitz`, `rkIncrementLipschitz`; the constant is the same
+  `Method.incrementLipschitz`, and the step bound needs `0 ≤ h` and `h L ≤ 1`, matching the
+  `hh` hypothesis of `solve_error_le`). `iterate_error_le` (`Theory/Gronwall.lean`) covers only
+  equal steps, with one `q` and one `δ`; `solve_error_le` has variable steps `tᵢ₊₁ − tᵢ` and a
+  sum of per-step local errors weighted by `exp(Λ(t1 − tᵢ₊₁))`, so Phase 3 needs a variable-step
+  Grönwall lemma (per-step `qₖ`, `δₖ`) added to `Theory/Gronwall.lean`. In a Spec proof, state a local constant with
+  `generalize`, not `set` (GAP(N14)).
 
 ## Phase 1: Tableaux and the single step [done]
 
@@ -111,7 +122,54 @@ the Gauss–Legendre rule's, is later work.
 Tests: one step of each method against the hand-computed formula; observed order of each
 method on `x' = -x` and `x' = cos t`.
 
-## Phase 2: Fixed-step solvers
+## Phase 2: Fixed-step solvers [done]
+
+**Done.** Everything below is implemented and proved without `sorry`; the five Phase 2 base
+theorems (`solveFixed_eq_iterate`, `solveFixed_sizes`, `solveFixedFinal_eq`,
+`solveFixed_error_le`, and `solveFixedFinalInPlace_eq`, still `rfl`) depend only on `propext`,
+`Classical.choice`, `Quot.sound` (`#print axioms` audits under `guard_msgs` in
+`SciLeanRebornTests/ODE.lean`). `solveFixed`, `solveFixedFinalInPlace` and the five proofs in
+`ODE.lean` are one-term delegations; signatures, docstrings and `ODE/Basic.lean` are unchanged.
+Settled:
+
+- Impl (`ODE/Impl/Fixed.lean`): one in-place `fixedLoop` (structural recursion on the fuel; the
+  node `tₙ = t0 + n*h` is computed from `n`, not accumulated; the observer sees node, state and
+  stages before the state is overwritten; buffers threaded uniquely). `solveFixedFinalInPlace`
+  uses the unit observer, allocates the buffers once and consumes `x0`; `t` is `t0` for
+  `steps = 0` and else exactly `t1`; `evals = steps * stages`. `solveFixed` uses the named
+  observer `fixedStore`; `dxs` comes from the first stage when `firstStageIsDerivative` and else
+  from one extra `f` call that is not counted in `evals`; the end node is pushed after the loop.
+  `Impl.ODE.addCombination` (in `Impl/Step.lean`) is `combine` without the leading `copyInto`
+  (same axpys, same order).
+- Theory: `Theory/Lipschitz.lean` has `rkIncrementLipschitz a b L` (the body of
+  `Method.incrementLipschitz`; `incrementLipschitz` unfolds to it by `rfl` once the tableau
+  entries are written as `fun (i j : Fin method.stages) => method.tableau.a[i, j]`),
+  `rkStages_lipschitz`, `rkIncrement_lipschitz`, `rkStep_lipschitz` (`rkStep` is
+  `(1 + hΛ)`-Lipschitz for `0 ≤ h` and `h L ≤ 1`, the hypothesis `hhL` that `rkStages_lipschitz` and `rkIncrement_lipschitz` also need), over a general normed space. `Theory/Gronwall.lean` has
+  `geom_sum_one_add_le_exp` and `iterate_error_le` (`‖Nat.rec (y 0) Φ n − y n‖ ≤ δ/q · (exp(nq) − 1)`
+  from the recursion `e(k+1) ≤ (1+q)·e k + δ`), proved directly, not through Mathlib's
+  `discrete_gronwall`.
+- Spec (`ODE/Spec/Fixed.lean`, imports only `Impl/Fixed` and `Spec/Step`): `fixedLoop_fst_record`
+  (general `R`), `fixedLoop_step_eq`, `fixedLoop_fst_eq` (the `Nat.rec` iterate; independent of
+  the observer), `solveFixedFinal_eq`, the storing invariant `fixedLoop_fixedStore` (the `dxs`
+  values are not tracked, only their count), `solveFixed_sizes`, `solveFixed_eq_iterate`,
+  `solveFixed_error_le` (the base statement with the constant `rkIncrementLipschitz …`; `_hy` is
+  unused; the case `h = 0` is covered, every step being the identity). Proof with the local
+  constant `Λ`: `generalize hΛdef : rkIncrementLipschitz _ _ L = Λ`, not `set` (GAP(N14),
+  timeout).
+- Tests: `testSolveFixed` (steps = 0, backward integration, the `c₀ ≠ 0` derivative path, exact
+  `==`), `testFixedConvergence` (all nine methods on P1 `x' = −x` on [0, 1], P2 the harmonic
+  oscillator on [0, 5], P3 `x' = −2 t x²` on [0, 2]; `N, 2N, 4N, 8N` steps; `solveFixed.x` equals
+  `solveFixedFinal.x` bitwise; errors strictly decrease; three observed orders within `tol` of
+  `Method.order`, `tol = 0.2` except `dopri5`/P3 0.4, `tsit5`/P1 0.4, `tsit5`/P3 0.45),
+  `testLotkaVolterraRK4` (`Examples.lotkaVolterraRK4`, now computable, against SciPy DOP853 at
+  `rtol = atol = 1e-13` from `plan_values.py`, error below `1e-6`). The Lotka–Volterra order
+  between 1500 and 3000 steps is pre-asymptotic (3.38), so that step is only required to lie in
+  [3.2, 4.2] and order 4 ± 0.2 is checked between 6000 and 12000 steps. Measured tables are in
+  the test docstrings.
+- Not done here: the comparison-table rows and the allocation test (Phase 5). No new GAP.
+
+Original text:
 
 Impl: the fixed-step loop, in place, with the two observers: `solveFixedFinalInPlace` and
 `solveFixed`. Theory: the discrete Grönwall argument for a Lipschitz increment. Spec:
@@ -166,3 +224,10 @@ ODE area set to `done`. README status for the ODE area.
   against OrdinaryDiffEq.jl; they agree with an independently typed copy within tolerance.
   Not measured: whether `axpy`/`copyInto` and the stage kernel really run in place on unique
   buffers (only the results are tested; the allocation test is Phase 5).
+- Phase 2. Fixed-step convergence: the observed orders of all nine methods on P1–P3 agree with
+  `Method.order` within 0.2, except the three pre-asymptotic rows above (`dopri5`/P3,
+  `tsit5`/P1, `tsit5`/P3). Lotka–Volterra RK4 on [0, 15] from (10, 5): error against DOP853
+  (SciPy 1.16.2, `rtol = atol = 1e-13`, `u(15) = (0.7137513780977714, 0.07540779624079567)`,
+  good to about `1e-12`) is 2.9e-7 at 750 steps, 3.2e-7 at 1500; observed order 3.38 (1500→3000),
+  3.77 (3000→6000), 3.90 (6000→12000). The 1500-step run is pre-asymptotic (confirmed against
+  numpy RK4, Radau and LSODA).
