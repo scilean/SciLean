@@ -638,6 +638,11 @@ Settled by the planner:
   the Lipschitz constant `Λ = Method.incrementLipschitz` of the increment, not that of `f`
   (`Λ = L * ∑ᵢ |bᵢ| * (1 + maxᵢ ∑ⱼ<ᵢ |aᵢⱼ|) ^ (s - 1)`, valid for `h * L ≤ 1`); with `L` the
   constant would be false for RK methods (rk4: `Λ ≈ L (1 + hL/2 + …)`). The theorem assumes `0 < Λ`.
+- Error theorems for `solve` (tolerance-driven; `Λ` as above): `solve_error_le` (global error ≤
+  `∑ᵢ e^{Λ (t1 − tᵢ₊₁)} ·` true local error of accepted step `i`; `Proof: planned (Grönwall)`),
+  `solve_tendsto` (convergence as `rtol, atol → 0` with `maxSteps` large and `minStep = 0`;
+  `Proof: hard`), `solve_eval_error_le` (dense output: node error `+ hᵢ (4/27) L (eᵢ + eᵢ₊₁) +
+  hᵢ⁴/384 · M4`; `Proof: planned`).
 
 Questions for Tomáš:
 

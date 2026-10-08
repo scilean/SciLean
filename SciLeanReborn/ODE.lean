@@ -4,6 +4,7 @@ public import SciLeanReborn.Basic
 public import SciLeanReborn.ODE.Basic
 public import Mathlib.Algebra.BigOperators.Group.Finset.Basic
 public import Mathlib.Analysis.Calculus.Deriv.Basic
+public import Mathlib.Analysis.Calculus.IteratedDeriv.Defs
 public import Mathlib.Analysis.SpecialFunctions.Exp
 public import Mathlib.Data.Rat.Cast.Defs
 public import Mathlib.Topology.EMetricSpace.Lipschitz
@@ -129,6 +130,34 @@ theorem solveFixed_error_le (method : Method ℝ) (f : ℝ → ℝ^[I] → ℝ^[
       C * (Real.exp (method.incrementLipschitz L * (t1 - t0)) - 1) /
         method.incrementLipschitz L * ((t1 - t0) / steps) ^ method.order := sorry
 
+/-- Global error of `solve` along the solution `y` with `y t0 = x0`, for an `L`-Lipschitz `f`:
+if it ends in `.success` and every accepted step `hᵢ = tᵢ₊₁ − tᵢ` has `hᵢ * L ≤ 1`, then
+`‖r.x − y t1‖ ≤ ∑ᵢ e^{Λ (t1 − tᵢ₊₁)} * ‖y tᵢ₊₁ − step … tᵢ hᵢ (y tᵢ)‖`, `Λ` as in
+`solveFixed_error_le`: the true local errors of the accepted steps, propagated by Grönwall
+(`eᵢ₊₁ ≤ (1 + Λ hᵢ) eᵢ + δᵢ`, `∏ⱼ>ᵢ (1 + Λ hⱼ) ≤ e^{Λ (t1 − tᵢ₊₁)}`). Proof: planned (Grönwall). -/
+theorem solve_error_le (f : ℝ → ℝ^[I] → ℝ^[I]) (y : ℝ → ℝ^[I]) (t0 t1 : ℝ) (ht : t0 ≤ t1)
+    (hy : ∀ t ∈ Set.Icc t0 t1, HasDerivWithinAt y (f t (y t)) (Set.Icc t0 t1) t)
+    (method : Method ℝ) (cfg : Config ℝ) (r : Result ℝ (ℝ^[I]))
+    (hr : r = solve f t0 t1 (y t0) method cfg) (hsucc : r.status = .success)
+    (L : NNReal) (hL : ∀ t, LipschitzWith L (f t))
+    (hh : ∀ i, i < r.steps → (r.ts[i + 1]! - r.ts[i]!) * L ≤ 1) :
+    ‖r.x - y t1‖ ≤ ∑ i ∈ Finset.range r.steps,
+      Real.exp (method.incrementLipschitz L * (t1 - r.ts[i + 1]!)) *
+        ‖y r.ts[i + 1]! - step method f r.ts[i]! (r.ts[i + 1]! - r.ts[i]!) (y r.ts[i]!)‖ := sorry
+
+/-- Convergence of `solve` to the solution `y` (with `y t0 = x0`) of `x' = f t x` as the
+tolerances go to `0` with an unlimited step budget (`maxSteps` is a ℕ, so: large enough) and
+`minStep = 0`, for a `C^{p+1}` right-hand side, `p = method.order`. Proof: hard (the error
+estimator controls the local error, `solve_error_le` sums it; the step count stays finite). -/
+theorem solve_tendsto (method : Method ℝ) (f : ℝ → ℝ^[I] → ℝ^[I])
+    (hf : ContDiff ℝ (method.order + 1) f.uncurry) (y : ℝ → ℝ^[I]) (t0 t1 : ℝ) (ht : t0 ≤ t1)
+    (hy : ∀ t ∈ Set.Icc t0 t1, HasDerivWithinAt y (f t (y t)) (Set.Icc t0 t1) t)
+    (cfg : Config ℝ) (hmin : cfg.minStep = 0) :
+    ∀ ε > 0, ∃ δ > 0, ∀ rtol atol : ℝ, 0 < rtol → rtol < δ → 0 < atol → atol < δ →
+      ∃ N : ℕ, ∀ maxSteps ≥ N,
+        (solve f t0 t1 (y t0) method { cfg with rtol, atol, maxSteps }).status = .success ∧
+        ‖(solve f t0 t1 (y t0) method { cfg with rtol, atol, maxSteps }).x - y t1‖ < ε := sorry
+
 /-- `solve` starts at `(t0, x0)`, and every accepted step is a `step` of the method from the
 previous accepted point that passed the error test; for every status. Proof: planned (loop
 invariant: a step is appended only after its error test passes). -/
@@ -150,5 +179,26 @@ theorem solve_eval_node (f : ℝ → ℝ^[I] → ℝ^[I]) (t0 t1 : ℝ) (x0 : �
     (cfg : Config ℝ) (i : ℕ) (hi : i < (solve f t0 t1 x0 method cfg).ts.size) :
     (solve f t0 t1 x0 method cfg).eval (solve f t0 t1 x0 method cfg).ts[i]! =
       (solve f t0 t1 x0 method cfg).xs[i]! := sorry
+
+
+/-- Error of the dense output on a step `[tᵢ, tᵢ₊₁]`, `hᵢ = tᵢ₊₁ − tᵢ`, `eⱼ = ‖xⱼ − y tⱼ‖`, `M4`
+a bound of `‖y⁗‖` there: the node error plus the cubic Hermite remainder,
+`‖r.eval t − y t‖ ≤ max eᵢ eᵢ₊₁ + hᵢ (4/27) L (eᵢ + eᵢ₊₁) + hᵢ⁴/384 M4`. (The Hermite basis has
+`H₀₀, H₀₁ ≥ 0` with sum `1` and `|H₁₀|, |H₁₁| ≤ 4/27`, `dxsⱼ = f tⱼ xⱼ` is `L eⱼ` away from
+`y' tⱼ`, and the remainder is `s²(1 − s)²/24 ≤ 1/384` times `hᵢ⁴ M4`; any norm.)
+Proof: planned (Peano kernel of the Hermite remainder). -/
+theorem solve_eval_error_le (f : ℝ → ℝ^[I] → ℝ^[I]) (y : ℝ → ℝ^[I]) (t0 t1 : ℝ) (ht : t0 ≤ t1)
+    (hy : ∀ t ∈ Set.Icc t0 t1, HasDerivWithinAt y (f t (y t)) (Set.Icc t0 t1) t)
+    (method : Method ℝ) (cfg : Config ℝ) (x0 : ℝ^[I]) (r : Result ℝ (ℝ^[I]))
+    (hr : r = solve f t0 t1 x0 method cfg) (L : NNReal) (hL : ∀ t, LipschitzWith L (f t))
+    (i : ℕ) (hi : i + 1 < r.ts.size) (hy4 : ContDiffOn ℝ 4 y (Set.Icc r.ts[i]! r.ts[i + 1]!))
+    (M4 : ℝ) (hM : ∀ s ∈ Set.Icc r.ts[i]! r.ts[i + 1]!,
+      ‖iteratedDerivWithin 4 y (Set.Icc r.ts[i]! r.ts[i + 1]!) s‖ ≤ M4)
+    (t : ℝ) (htm : t ∈ Set.Icc r.ts[i]! r.ts[i + 1]!) :
+    ‖r.eval t - y t‖ ≤
+      max ‖r.xs[i]! - y r.ts[i]!‖ ‖r.xs[i + 1]! - y r.ts[i + 1]!‖ +
+      (r.ts[i + 1]! - r.ts[i]!) * (4 / 27) * L *
+        (‖r.xs[i]! - y r.ts[i]!‖ + ‖r.xs[i + 1]! - y r.ts[i + 1]!‖) +
+      (r.ts[i + 1]! - r.ts[i]!) ^ 4 / 384 * M4 := sorry
 
 end SciLeanReborn.ODE
