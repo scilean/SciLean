@@ -1038,3 +1038,7 @@ workaround; it should be fixed in NumLean first.
 N18 is high priority (owner, 2026-10-08): zero tests need machine precision **times a scale**;
 `machinePrec` should be a field of `RCOps` with the value `0` at `ℝ`, and the rule "compare with
 `machinePrec · scale`, never with `0` or with bare `machinePrec`" belongs in the NumLean manual.
+**Downstream refactor of SciLeanReborn** once NumLean has the field: every `GAP(N18)` site gets its
+scaled test; `Config`s whose stopping or breakdown tests depend on it gain no new fields (the scale
+comes from the data); the Spec proofs carry over because `machinePrec = 0` at `ℝ`; tests at Float
+check near-singular inputs (tiny pivots, flat derivatives) that the exact tests let through.
