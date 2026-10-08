@@ -16,7 +16,7 @@ same systems by `runBase`. Still to be tested, when implemented, against SciPy:
 `svd` (and truncation), `scipy.sparse.linalg.cg`, `gmres` and `eigsh` (Arnoldi, Lanczos, Ritz
 values). No test may call an entry point whose body is still `sorry`: compiled `sorry` panics.
 
-Reference: `numpy.linalg.solve` (NumPy 2.3.3) and `scipy.linalg.lu` (SciPy 1.16.2),
+Reference: `numpy.linalg.solve` and `numpy.linalg.det` (NumPy 2.3.3) and `scipy.linalg.lu` (SciPy 1.16.2),
 `reference/plan_values.py`.
 
 * `[[0,2,1],[1,1,1],[2,1,3]] x = [1,2,3]` needs pivoting (zero leading entry); NumPy gives
@@ -26,6 +26,11 @@ Reference: `numpy.linalg.solve` (NumPy 2.3.3) and `scipy.linalg.lu` (SciPy 1.16.
 * `scipy.linalg.lu` of the first matrix gives `A = P L U` with `L = [[1,0,0],[0,1,0],[.5,.25,1]]`
   and `U = [[2,1,3],[0,2,1],[0,0,-.75]]`; our row map is `perm = [2, 0, 1]` (`P_ours = Pᵀ`), so
   `LU.lower f` and `LU.upper f` are compared entry by entry with these `L` and `U`.
+
+* `numpy.linalg.det` gives `-2.9999999999999996` (exact `-3`) for the first matrix, `-1` for
+  `[[0,1],[1,0]]`, `4` for `[[4]]` and `8.092699806830437e88` for the 50×50 matrix (`slogdet`:
+  sign `1`, `log |det| = 204.71845058036087`); `LU.det` is compared with relative tolerance
+  `1e-12` (`1e-10` for the 50×50 matrix, whose `det` is a product of 50 pivots).
 
 Tridiagonal systems: `d_i = 4 + i % 3`, `l_i = -1 + 0.1 (i % 4)`, `u_i = -1.5 + 0.2 (i % 3)`,
 `b_i = i + 1` (diagonally dominant). They are checked against `numpy.linalg.solve` of the dense
@@ -75,6 +80,10 @@ def unpackedShape {n : ℕ} (L U : Float^[n, n]) : Bool :=
   (List.finRange n).all fun i => (List.finRange n).all fun j =>
     (if i = j then L[(i, j)] == 1 else if i < j then L[(i, j)] == 0 else true) &&
     (if j < i then U[(i, j)] == 0 else true)
+
+/-- Checks `|got - want| ≤ rtol · |want|` (relative error); throws naming the test and the values. -/
+def expectRel (name : String) (got want rtol : Float) : IO Unit :=
+  expect name ((got - want).abs ≤ rtol * want.abs) s!"got {got}, want {want} (rel {rtol})"
 
 /-- The bands `l`, `d`, `u` and right-hand side `b` of the test systems. -/
 def triBands (n : ℕ) : Float^[n] × Float^[n] × Float^[n] × Float^[n] :=
@@ -277,6 +286,8 @@ def SciLeanRebornTests.LinearAlgebra.runBase : IO Unit := do
     -- entries, which are at most 3)
     expect "base LU 3×3 max |L U - P A|" (unpackedError A f L U ≤ 1e-14)
       s!"{unpackedError A f L U}"
+    -- `numpy.linalg.det` gives -2.9999999999999996; relative tolerance 1e-12
+    expectRel "base LU 3×3 det (numpy)" (SciLeanReborn.LinearAlgebra.LU.det f) (-3) 1e-12
   let P : Float^[2, 2] := ⊞[[0.0, 1.0], [1.0, 0.0]]
   match SciLeanReborn.LinearAlgebra.LU.factor P with
   | none => throw <| IO.userError "test failed: base LU permutation factor reported singular"
@@ -284,8 +295,14 @@ def SciLeanRebornTests.LinearAlgebra.runBase : IO Unit := do
     let y := SciLeanReborn.LinearAlgebra.LU.solve f ⊞[3.0, 5.0]
     expectNear "base LU permutation y[0] (numpy)" y[(0 : Fin 2)] 5 1e-14
     expectNear "base LU permutation y[1] (numpy)" y[(1 : Fin 2)] 3 1e-14
+    -- one transposition: `numpy.linalg.det` gives -1
+    expectRel "base LU permutation det (numpy)" (SciLeanReborn.LinearAlgebra.LU.det f) (-1) 1e-12
   expect "base LU singular 2×2"
     (SciLeanReborn.LinearAlgebra.LU.factor (⊞[[1.0, 2.0], [2.0, 4.0]] : Float^[2, 2])).isNone
+  -- 1×1: `numpy.linalg.det` gives 4
+  match SciLeanReborn.LinearAlgebra.LU.factor (⊞[[4.0]] : Float^[1, 1]) with
+  | none => throw <| IO.userError "test failed: base LU 1×1 factor reported singular"
+  | some f => expectRel "base LU 1×1 det (numpy)" (SciLeanReborn.LinearAlgebra.LU.det f) 4 1e-12
   -- `U x = c` for the upper triangle `[[2, 1], [0, 4]]` (the lower entry is not read): `x = [1, 2]`
   let U : Float^[2, 2] := ⊞[[2.0, 1.0], [99.0, 4.0]]
   let z := SciLeanReborn.LinearAlgebra.solveUpperTriangular U ⊞[4.0, 8.0]
@@ -319,3 +336,6 @@ def SciLeanRebornTests.LinearAlgebra.runBase : IO Unit := do
     -- `max |L U - P A|` over 50 terms of size at most 60 with `|L| ≤ 1`: tolerance `1e-12`
     expect "base LU 50×50 max |L U - P A|" (unpackedError D f L U ≤ 1e-12)
       s!"{unpackedError D f L U}"
+    -- `numpy.linalg.det` gives 8.092699806830437e88; relative tolerance 1e-10
+    expectRel "base LU 50×50 det (numpy)" (SciLeanReborn.LinearAlgebra.LU.det f)
+      8.092699806830437e88 1e-10

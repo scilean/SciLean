@@ -254,6 +254,15 @@ Ps, Ls, Us = sla.lu(A)
 print("scipy.linalg.lu of [[0,2,1],[1,1,1],[2,1,3]]: L =", repr(Ls.tolist()), " U =", repr(Us.tolist()),
       " perm =", [int(np.argmax(Ps[:, i])) for i in range(3)])
 
+# Linear algebra: determinants (numpy.linalg.det): the 3x3 pivoting matrix, the 2x2 permutation
+# matrix, a 1x1 matrix, and the 50x50 diagonally dominant matrix of `SciLeanRebornTests/LinearAlgebra.lean`
+# (60 on the diagonal, `(((7 i + 13 j) % 11) - 5) / 10` off it)
+print("det [[0,2,1],[1,1,1],[2,1,3]] =", repr(float(np.linalg.det(A))), "(exact -3)")
+print("det [[0,1],[1,0]] =", repr(float(np.linalg.det(np.array([[0.0, 1.0], [1.0, 0.0]])))))
+print("det [[4]] =", repr(float(np.linalg.det(np.array([[4.0]])))))
+D50 = np.fromfunction(lambda i, j: np.where(i == j, 60.0, (((7 * i + 13 * j) % 11) - 5.0) / 10.0), (50, 50))
+print("det 50x50 =", repr(float(np.linalg.det(D50))), " slogdet:", [float(v) for v in np.linalg.slogdet(D50)])
+
 # Linear algebra: tridiagonal and cyclic tridiagonal solves (numpy.linalg.solve on the dense matrix),
 # the systems of `SciLeanRebornTests/LinearAlgebra.lean`: d_i = 4 + i%3, l_i = -1 + 0.1 (i%4),
 # u_i = -1.5 + 0.2 (i%3), b_i = i + 1

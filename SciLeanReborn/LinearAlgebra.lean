@@ -6,6 +6,7 @@ public import SciLeanReborn.LinearAlgebra.Impl.LU
 public import SciLeanReborn.LinearAlgebra.Impl.Tridiagonal
 public import SciLeanReborn.LinearAlgebra.Spec.LU
 public import SciLeanReborn.LinearAlgebra.Spec.Tridiagonal
+public import SciLeanReborn.LinearAlgebra.Theory.LU
 public import SciLeanReborn.LinearAlgebra.Theory.Householder
 public import SciLeanReborn.LinearAlgebra.Theory.Schur
 public import SciLeanReborn.LinearAlgebra.Theory.SVD
@@ -104,7 +105,8 @@ def upper (f : LU R I) : R^[I, I] :=
 
 /-- The determinant of the factored matrix: the sign of the permutation `f.perm` times the
 product of the diagonal of `U`. -/
-def det (f : LU R I) : R := sorry
+def det (f : LU R I) : R :=
+  Impl.LinearAlgebra.LU.det f
 
 /-- The row map of `f`: `rowPerm f i = f.perm[i]` is the original row now at row `i`, so that
 `(P A) i j = A (rowPerm f i) j`. -/
@@ -518,11 +520,12 @@ theorem LU.factor_isSome_iff (A : ℝ^[I, I]) :
 
 /-- The determinant of the factored matrix: if `LU.factor A = some f`, then `LU.det f` is the
 determinant of `A`.
-Proof: planned (`Matrix.det_mul`, `Matrix.det_of_isUpperTriangular` and `LU.factor_spec`, plus
-the determinant of the permutation matrix of `rowPerm f`). -/
+Proof: routine (`Spec.LinearAlgebra.LU.det_eq`: `LU.factor_spec` and `Matrix.det_mul`,
+`Matrix.det_of_isUpperTriangular` in `Theory.LinearAlgebra.LU.det_eq_of_lu`, plus the sign of
+`rowPerm f`). -/
 theorem LU.det_eq (A : ℝ^[I, I]) (f : LU ℝ I) (h : LU.factor A = some f) :
     LU.det f = (Tensor.matrixEquiv (K := ℝ) A).det :=
-  sorry
+  Spec.LinearAlgebra.LU.det_eq A f h
 
 /-! ### Triangular systems -/
 

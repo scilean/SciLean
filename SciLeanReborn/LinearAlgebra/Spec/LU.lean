@@ -1,6 +1,7 @@
 module
 
 public import SciLeanReborn.LinearAlgebra.Impl.LU
+public import SciLeanReborn.LinearAlgebra.Theory.LU
 public import SciLeanReborn.LinearAlgebra.Spec.Scalar
 public import Mathlib.Data.Matrix.Mul
 
@@ -16,6 +17,10 @@ of `U` and `L * U = P A`, for the Mathlib matrices `lower f` and `upper f`; `mat
 `matrixEquiv_upper` say that the tensors `Impl.LinearAlgebra.LU.lower f` and `upper f` read through
 `Tensor.matrixEquiv` are these matrices, and `factor_spec` is the statement about the tensors; together they give the LU correctness lemma `mulVec_solve`,
 `A *ᵥ solve f b = b`.
+
+`det_eq` says that `Impl.LinearAlgebra.LU.det f` (the sign of the row map, counted by inversions,
+times the diagonal of `U`) is the determinant of `A`; it combines `factor_spec` with
+`Theory.LinearAlgebra.LU.det_eq_of_lu`.
 
 `factor` is proved through the invariant `FactorInv` of its column loop (the classical
 `P A = L_k · [U rows; Schur complement]`, written row by row), with `swapRows_ent` and
@@ -169,6 +174,42 @@ theorem forAllIn'_sub_sum {n : ℕ} (lo hi : ℕ) (hle : lo ≤ hi) (hhi : hi �
   · intro k hk acc hacc
     have hk' := Std.Rco.mem_iff.mp hk
     rw [hg, hacc, sum_ite_Ico_succ c lo k hk'.1 (lt_of_lt_of_le hk'.2 hhi)]
+    ring
+
+/-- Splitting the last index off a product over `lo ≤ m < k + 1`.
+Proof: routine. -/
+theorem prod_ite_Ico_succ {n : ℕ} (c : Fin n → ℝ) (lo k : ℕ) (hlo : lo ≤ k) (hk : k < n) :
+    (∏ m : Fin n, if lo ≤ (m : ℕ) ∧ (m : ℕ) < k + 1 then c m else 1) =
+      (∏ m : Fin n, if lo ≤ (m : ℕ) ∧ (m : ℕ) < k then c m else 1) * c ⟨k, hk⟩ := by
+  have h : ∀ m : Fin n, (if lo ≤ (m : ℕ) ∧ (m : ℕ) < k + 1 then c m else 1) =
+      (if lo ≤ (m : ℕ) ∧ (m : ℕ) < k then c m else 1) * (if m = ⟨k, hk⟩ then c m else 1) := by
+    intro m
+    by_cases hm : m = ⟨k, hk⟩
+    · subst hm
+      simp [hlo]
+    · have hm' : (m : ℕ) ≠ k := fun e => hm (Fin.ext e)
+      simp only [hm, ↓reduceIte, mul_one]
+      split_ifs <;> first | rfl | omega
+  rw [Finset.prod_congr rfl fun m _ => h m, Finset.prod_mul_distrib, Finset.prod_ite_eq']
+  simp
+
+/-- A `for_all_fast` loop over `lo...hi` that multiplies an accumulator by `c j` at every `j`
+returns `init` times the product of `c` over `lo ≤ j < hi`.
+Proof: routine (`forAllIn'_rco_induction`). -/
+theorem forAllIn'_mul_prod {n : ℕ} (lo hi : ℕ) (hle : lo ≤ hi) (hhi : hi ≤ n) (init : ℝ)
+    (c : Fin n → ℝ) (g : (j : ℕ) → j ∈ (lo...hi : Std.Rco ℕ) → ℝ → ℝ)
+    (hg : ∀ j (hj : j ∈ (lo...hi : Std.Rco ℕ)) acc,
+      g j hj acc = acc * c ⟨j, lt_of_lt_of_le (Std.Rco.mem_iff.mp hj).2 hhi⟩) :
+    Meta.ForAll.ForAllIn'.forAllIn' (lo...hi : Std.Rco ℕ) init g =
+      init * ∏ m : Fin n, if lo ≤ (m : ℕ) ∧ (m : ℕ) < hi then c m else 1 := by
+  refine forAllIn'_rco_induction lo hi hle init g
+    (fun k acc => acc = init * ∏ m : Fin n, if lo ≤ (m : ℕ) ∧ (m : ℕ) < k then c m else 1)
+    ?_ ?_
+  · have : ∀ m : Fin n, ¬(lo ≤ (m : ℕ) ∧ (m : ℕ) < lo) := fun m h => by omega
+    simp [this]
+  · intro k hk acc hacc
+    have hk' := Std.Rco.mem_iff.mp hk
+    rw [hg, hacc, prod_ite_Ico_succ c lo k hk'.1 (lt_of_lt_of_le hk'.2 hhi)]
     ring
 
 /-! ### The factors of a packed LU -/
@@ -924,6 +965,88 @@ theorem factor_spec (A : ℝ^[I, I]) (f : LU ℝ I) (h : LU.factor A = some f) :
   · intro i j hij
     have hij' : j < i := hij
     simp [upper, hij'.not_ge]
+
+/-! ### The determinant -/
+
+/-- `permSign` computes the sign of the permutation `σ` whose row map is `perm`: the loops
+multiply `-1` for every inversion `i < j`, `σ j < σ i`, and by injectivity an inversion is a pair
+with `¬ σ i < σ j`, which is Mathlib's `Equiv.Perm.sign_eq_prod_prod_Ioi`.
+Proof: routine (`forAllIn'_mul_prod` for the inner and the outer loop). -/
+theorem permSign_eq (σ : Equiv.Perm (Fin nI)) (perm : Vector (Fin nI) nI)
+    (h : ∀ i : Fin nI, perm[(i : ℕ)] = σ i) :
+    (LU.permSign nI perm : ℝ) = ((Equiv.Perm.sign σ : ℤ) : ℝ) := by
+  unfold LU.permSign
+  simp only [Id.run, bind_pure]
+  have hinner : ∀ (i : ℕ) (hi : i ∈ (0...nI : Std.Rco ℕ)) (acc : ℝ),
+      Meta.ForAll.ForAllIn'.forAllIn' ((i + 1)...nI : Std.Rco ℕ) acc
+        (fun j hj (s : ℝ) => (pure (if perm[j] < perm[i] then -s else s) : Id ℝ)) =
+      acc * ∏ m : Fin nI, if i + 1 ≤ (m : ℕ) ∧ (m : ℕ) < nI then
+        (if σ ⟨i, (Std.Rco.mem_iff.mp hi).2⟩ < σ m then 1 else -1) else 1 := by
+    intro i hi acc
+    have hi' : i < nI := (Std.Rco.mem_iff.mp hi).2
+    refine forAllIn'_mul_prod (i + 1) nI (by omega) le_rfl acc _ _ ?_
+    intro j hj s
+    have hj' : j < nI := (Std.Rco.mem_iff.mp hj).2
+    have e1 : perm[j] = σ ⟨j, hj'⟩ := h ⟨j, hj'⟩
+    have e2 : perm[i] = σ ⟨i, hi'⟩ := h ⟨i, hi'⟩
+    have hne : (⟨j, hj'⟩ : Fin nI) ≠ ⟨i, hi'⟩ := fun e => by
+      have := congrArg Fin.val e
+      have := (Std.Rco.mem_iff.mp hj).1
+      simp_all
+    show (if perm[j] < perm[i] then -s else s) = _
+    rw [e1, e2]
+    by_cases hlt : σ ⟨j, hj'⟩ < σ ⟨i, hi'⟩
+    · have : ¬ σ ⟨i, hi'⟩ < σ ⟨j, hj'⟩ := not_lt.mpr hlt.le
+      simp [hlt, this]
+    · have : σ ⟨i, hi'⟩ < σ ⟨j, hj'⟩ := lt_of_le_of_ne (not_lt.mp hlt)
+        (fun e => hne (σ.injective e).symm)
+      simp [hlt, this]
+  rw [forAllIn'_mul_prod 0 nI (Nat.zero_le _) le_rfl 1
+    (fun i : Fin nI => ∏ m : Fin nI, if (i : ℕ) + 1 ≤ (m : ℕ) ∧ (m : ℕ) < nI then
+        (if σ i < σ m then (1 : ℝ) else -1) else 1) _ ?_]
+  · rw [Equiv.Perm.sign_eq_prod_prod_Ioi, one_mul]
+    push_cast
+    refine Finset.prod_congr rfl fun i _ => ?_
+    simp only [Nat.zero_le, Fin.is_lt, and_true]
+    rw [← Finset.prod_filter]
+    refine Finset.prod_congr ?_ fun m _ => by split_ifs <;> simp
+    ext m
+    simp only [Finset.mem_Ioi, Finset.mem_filter, Finset.mem_univ, true_and]
+    rw [Fin.lt_def]
+    omega
+  · intro i hi acc
+    exact hinner i hi acc
+
+/-- `Impl.LinearAlgebra.LU.det f` is the sign of the permutation `σ` of the row map of `f` times
+the product of the diagonal of `upper f`.
+Proof: routine (`permSign_eq` for the starting value and `forAllIn'_mul_prod` for the product
+loop, whose factor `i` is the entry `(i, i)` of the flat copy of `f.lu`). -/
+theorem det_eq_sign_mul (f : LU ℝ I) (σ : Equiv.Perm (Fin nI)) (h : ∀ i, rowPerm f i = σ i) :
+    LU.det f = ((Equiv.Perm.sign σ : ℤ) : ℝ) * ∏ i, upper f i i := by
+  unfold LU.det
+  simp only [Id.run, bind_pure]
+  rw [forAllIn'_mul_prod 0 nI (Nat.zero_le _) le_rfl (LU.permSign nI f.perm)
+    (fun i : Fin nI => upper f i i) _ ?_]
+  · rw [permSign_eq σ f.perm h]
+    simp
+  · intro i hi acc
+    have hi' : i < nI := (Std.Rco.mem_iff.mp hi).2
+    show acc * (f.lu.reindex (J := Fin (nI * nI))).get (LU.flatIdx nI i i hi' hi') = _
+    rw [get_reindex_flatIdx]
+    simp [upper]
+
+/-- `LU.det` computes the determinant: if `factor A = some f`, then `LU.det f` is the determinant
+of `A`.
+Proof: routine (`factor_spec` gives the bijective row map and `L U = P A`, `det_eq_sign_mul`
+the formula for `LU.det f`, and `Theory.LinearAlgebra.LU.det_eq_of_lu` the determinant of `A`). -/
+theorem det_eq (A : ℝ^[I, I]) (f : LU ℝ I) (h : LU.factor A = some f) :
+    LU.det f = (Tensor.matrixEquiv (K := ℝ) A).det := by
+  obtain ⟨hbij, hL, hL1, hU, hdiag, hLU⟩ := factor_spec A f h
+  rw [matrixEquiv_lower] at hL hL1 hLU
+  rw [matrixEquiv_upper] at hU hLU
+  let σ : Equiv.Perm (Fin nI) := Equiv.ofBijective (rowPerm f) hbij
+  rw [det_eq_sign_mul f σ (fun i => rfl),
+    Theory.LinearAlgebra.LU.det_eq_of_lu σ _ (lower f) (upper f) hL hL1 hU hLU]
 
 /-- The LU correctness lemma: if `factor A = some f`, then `solve f b` solves `A x = b`.
 Proof: routine (`finvecEquiv_vecMatMul` moves to `Matrix`; `solveUpper_spec` and

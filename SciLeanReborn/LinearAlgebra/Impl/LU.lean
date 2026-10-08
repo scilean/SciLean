@@ -181,6 +181,31 @@ def upper (f : LU R I) : R^[I, I] :=
     if k.1 / nI ≤ k.1 % nI then a.get k else 0
   u.reindex (J := I × I)
 
+/-- The sign `±1` of the row map `perm` of an `n × n` factorization: `(-1)` to the number
+of inversions, i.e. of pairs `i < j` with `perm[j] < perm[i]`. Counted by two nested `for_all_fast`
+loops, `O(n²)` comparisons, flipping the sign at each inversion (Mathlib's
+`Equiv.Perm.sign_eq_prod_prod_Ioi`). -/
+def permSign (n : ℕ) (perm : Vector (Fin n) n) : R := Id.run do
+  let mut s : R := 1
+  for_all_fast hi : i in 0...n do
+    have hi' : i < n := (Std.Rco.mem_iff.mp hi).2
+    for_all_fast hj : j in (i + 1)...n do
+      have hj' : j < n := (Std.Rco.mem_iff.mp hj).2
+      s := if perm[j] < perm[i] then -s else s
+  return s
+
+/-- The determinant of the factored matrix: the sign of the row map `f.perm` times the product of
+the diagonal of `U`, read from the flat copy of `f.lu`. The sign is `permSign` (`O(n²)`
+comparisons), the product `O(n)` multiplications. -/
+def det (f : LU R I) : R :=
+  let a : R^[nI * nI] := f.lu.reindex (J := Fin (nI * nI))
+  Id.run do
+    let mut d : R := permSign nI f.perm
+    for_all_fast hi : i in 0...nI do
+      have hi' : i < nI := (Std.Rco.mem_iff.mp hi).2
+      d := d * a.get (flatIdx nI i i hi' hi')
+    return d
+
 /-- Solves `A x = b` from the factorization `f` of `A` (`solveLower` then `solveUpper`). Total:
 singularity was already reported by `factor`. -/
 def solve (f : LU R I) (b : R^[I]) : R^[I] :=
