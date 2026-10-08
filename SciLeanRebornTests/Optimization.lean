@@ -134,6 +134,34 @@ info: 'SciLeanReborn.Optim.minimize1D_converged' depends on axioms:
 #guard_msgs (whitespace := lax) in
 #print axioms SciLeanReborn.Optim.minimize1D_converged
 
+/--
+info: 'SciLeanReborn.Optim.minimize_f' depends on axioms:
+[propext, Classical.choice, Quot.sound]
+-/
+#guard_msgs (whitespace := lax) in
+#print axioms SciLeanReborn.Optim.minimize_f
+
+/--
+info: 'SciLeanReborn.Optim.minimize_converged' depends on axioms:
+[propext, Classical.choice, Quot.sound]
+-/
+#guard_msgs (whitespace := lax) in
+#print axioms SciLeanReborn.Optim.minimize_converged
+
+/--
+info: 'SciLeanReborn.Optim.minimize_antitone' depends on axioms:
+[propext, Classical.choice, Quot.sound]
+-/
+#guard_msgs (whitespace := lax) in
+#print axioms SciLeanReborn.Optim.minimize_antitone
+
+/--
+info: 'SciLeanReborn.Optim.minimize_gradientDescent_fixed_eq' depends on axioms:
+[propext, Classical.choice, Quot.sound]
+-/
+#guard_msgs (whitespace := lax) in
+#print axioms SciLeanReborn.Optim.minimize_gradientDescent_fixed_eq
+
 /-- Golden-section tests against closed forms and SciPy references; throws on failure. -/
 def SciLeanRebornTests.Optim.goldenTests : IO Unit := do
   -- `(x - 1)² + sin x` on `[0, 3]`
