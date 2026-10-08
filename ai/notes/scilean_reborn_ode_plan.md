@@ -51,10 +51,10 @@ step as a recurrence on the stages, consistency, polynomial exactness. Spec: `st
 `step_euler`, `step_midpoint`, `step_heun`, `step_ralston`, `step_heunEuler`,
 `step_polynomial`, `Method.quadrature_conditions`.
 
-Check first: the Tsitouras 5(4) coefficients are published as decimals, so the order and
-quadrature conditions may hold only to rounding at `ℝ`. If a stated condition is false for the
-decimal literals, stop with a decision (exact rational coefficients, a tolerance in the
-statement, or excluding `tsit5`) instead of weakening the theorem.
+`tsit5` gets no order guarantee in this plan (Tomáš, 2026-10-08): it stays excluded from
+`Method.quadrature_conditions`, as the base file states, and no theorem about its coefficients is
+added. Its decimal coefficients are only tested (observed order 5). A certified treatment, like
+the Gauss–Legendre rule's, is later work.
 
 Tests: one step of each method against the hand-computed formula; observed order of each
 method on `x' = -x` and `x' = cos t`.
