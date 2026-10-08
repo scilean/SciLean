@@ -6,6 +6,7 @@ public import SciLeanReborn.LinearAlgebra.Impl.LU
 public import SciLeanReborn.LinearAlgebra.Impl.Tridiagonal
 public import SciLeanReborn.LinearAlgebra.Spec.LU
 public import SciLeanReborn.LinearAlgebra.Spec.Tridiagonal
+public import SciLeanReborn.LinearAlgebra.Theory.Householder
 public import Mathlib.LinearAlgebra.Matrix.Block
 public import Mathlib.LinearAlgebra.Matrix.Determinant.Basic
 public import Mathlib.LinearAlgebra.Matrix.PosDef
@@ -20,6 +21,9 @@ Dense matrices `R^[I, J]` and vectors `R^[I]`, over index types `I`, `J`.
   pivoting. `solveUpperTriangular`, `solveLowerTriangular`: substitution. `solveTridiagonal`,
   `solveCyclicTridiagonal`: the Thomas algorithm and its cyclic variant, for values in any value
   space. `Cholesky.factor`, `Cholesky.solve`: for symmetric positive definite matrices.
+* **QR and least squares** (`QR.factor`, `QR.applyQT`, `QR.applyQ`, `QR.q`, `QR.r`, `givens`,
+  `lstsq`): Householder QR in the compact form of `QR` with the implicit `Q`, Givens rotations,
+  and least squares by QR. The reflectors are `householderMatrix` (`Theory/Householder.lean`).
 
 Skeleton for review: the bodies are `sorry` except those that delegate to an existing `Impl`
 (`LU.factor`, `LU.solve`, `solveUpperTriangular`, `solveTridiagonal`, `solveCyclicTridiagonal`),
@@ -37,6 +41,7 @@ open NumLean
 
 variable {R : Type} {Rs : ℕ → Type} [RealModelOps R Rs]
 variable {I : Type} {nI : ℕ} [IndexType I nI]
+variable {J : Type} {nJ : ℕ} [IndexType J nJ]
 
 /-! ## LU factorization -/
 
@@ -123,6 +128,54 @@ back substitution with `Lᵀ`. Total: indefiniteness was already reported by `fa
 def solve (c : Cholesky R I) (b : R^[I]) : R^[I] := sorry
 
 end Cholesky
+
+/-! ## QR factorization and least squares -/
+
+namespace QR
+
+/-- Householder QR of `A : R^[I, J]` in the compact form of `QR` (LAPACK `geqrf`): for each
+column `j` the reflector `Hⱼ = 1 - τⱼ vⱼ vⱼᵀ` zeroes the entries of column `j` below the diagonal
+and is applied to the later columns, `vⱼ` is stored below the diagonal with the leading entry
+`vⱼ[j] = 1` implicit, and `τⱼ = 2 / vⱼᵀ vⱼ`, so that `Hⱼ = householderMatrix vⱼ`. Then
+`A = Q R` with `Q = H₀ ⋯ Hₙ₋₁`. Total: a column that is already zero below the diagonal gives
+`τⱼ = 0` (`Hⱼ = 1`). The intended case is `nJ ≤ nI`; for a wide matrix, see `QR`.
+Cost `O(m n²)`. -/
+-- GAP(N18): the zero-column test `‖A[j.., j]‖ = 0` should be `‖A[j.., j]‖ ≤ machinePrec · ‖A‖`.
+def factor (A : R^[I, J]) : QR R I J := sorry
+
+/-- `Qᵀ b` for the implicit full `Q = H₀ ⋯ Hₙ₋₁` of `f`, a vector in `R^[I]`: the reflectors
+`H₀, H₁, …` applied in this order to `b`. Cost `O(m n)` and no matrix is formed. -/
+def applyQT (f : QR R I J) (b : R^[I]) : R^[I] := sorry
+
+/-- `Q b` for the implicit full `Q` of `f`: the reflectors `Hₙ₋₁, …, H₀` applied in this order to
+`b`. Cost `O(m n)`. -/
+def applyQ (f : QR R I J) (b : R^[I]) : R^[I] := sorry
+
+/-- The thin `Q` of `f`, the first `nJ` columns of the full `Q`, as a matrix `R^[I, J]` with
+`Qᵀ Q = 1`: column `j` is `Q eⱼ`. Meant for `nJ ≤ nI`. Cost `O(m n²)`. -/
+def q (f : QR R I J) : R^[I, J] := sorry
+
+/-- The factor `R` of `f`, upper triangular and square, `R^[J, J]`: the entries of `f.qr` on and
+above the diagonal (rows `j < nJ`), `0` below. Meant for `nJ ≤ nI`. -/
+def r (f : QR R I J) : R^[J, J] := sorry
+
+end QR
+
+/-- The Givens rotation of `(a, b)`: returns `(c, s)` such that the rotation
+`[[c, s], [-s, c]]` maps `(a, b)` to `(r, 0)` with `r = √(a² + b²) ≥ 0`. Sign convention:
+`r` is nonnegative, so `c = a / r` and `s = b / r` (`c` has the sign of `a`). For `a = b = 0` the
+result is `(1, 0)`. Computed without overflow of `a²` and `b²`. -/
+-- GAP(N18): the test `r = 0` should be `r ≤ machinePrec · scale`, with `scale` the norm of the
+-- column that `(a, b)` comes from.
+def givens (a b : R) : R × R := sorry
+
+/-- Least squares `min_x ‖A x - b‖` by QR: `QR.factor A`, then `Qᵀ b` (`QR.applyQT`), then back
+substitution with `R` on the first `nJ` entries. Reads all of `A` and `b`. The result is `none`
+when `R` has an exactly zero diagonal entry (`A` is rank deficient, then the minimizer is not
+unique), and for a wide matrix `nJ > nI`; the minimum-norm minimizer in that case is the SVD
+route. Cost `O(m n²)`. -/
+-- GAP(N18): the test `rⱼⱼ = 0` should be `|rⱼⱼ| ≤ machinePrec · ‖A‖` (a numerical rank test).
+def lstsq (A : R^[I, J]) (b : R^[I]) : Option (R^[J]) := sorry
 
 /-! ## Specification
 
@@ -302,6 +355,98 @@ Proof: routine (`Cholesky.factor_spec` and the triangular solves of `L` and `L�
 theorem Cholesky.mulVec_solve (A : ℝ^[I, I]) (c : Cholesky ℝ I)
     (hA : (Tensor.matrixEquiv (K := ℝ) A).IsSymm) (h : Cholesky.factor A = some c) (b : ℝ^[I]) :
     A *ᵥ Cholesky.solve c b = b :=
+  sorry
+
+/-! ### QR and least squares
+
+`QR.q f` is the thin `Q` and `QR.applyQT f` applies the implicit full `Qᵀ`: they are related
+through the index map `Fin.castLE h : Fin nJ → Fin nI` (for `h : nJ ≤ nI`), which sends column `j`
+of the thin `Q` to the entry `j` of a vector in `R^[I]`: the first `nJ` entries of `Qᵀ b`
+(`applyQT`) are `(thin Q)ᵀ b`. -/
+
+/-- The Householder reflector is symmetric.
+Proof: routine (`Matrix.transpose_sub`, `Matrix.vecMulVec` is symmetric in `v v`). -/
+theorem householderMatrix_transpose {n : ℕ} (v : Fin n → ℝ) :
+    Matrix.transpose (householderMatrix v) = householderMatrix v :=
+  sorry
+
+/-- The Householder reflector of a nonzero vector is orthogonal: `Hᵀ H = 1`.
+Proof: routine (`H² = 1` from `(v vᵀ)² = (vᵀ v) v vᵀ`, and `Hᵀ = H`). -/
+theorem householderMatrix_orthogonal {n : ℕ} (v : Fin n → ℝ) (hv : v ≠ 0) :
+    Matrix.transpose (householderMatrix v) * householderMatrix v = 1 :=
+  sorry
+
+/-- `QR.factor` computes a QR factorization: for `nJ ≤ nI`, the thin `Q` and `R` of
+`QR.factor A` satisfy `Q * R = A`, `Qᵀ * Q = 1`, and `R` is upper triangular.
+Proof: planned (induction on the columns: `Hⱼ` is `householderMatrix vⱼ`, orthogonal by
+`householderMatrix_orthogonal`, and zeroes column `j` below the diagonal; `Q = H₀ ⋯ Hₙ₋₁`). -/
+theorem QR.factor_spec (A : ℝ^[I, J]) (h : nJ ≤ nI) :
+    Tensor.matrixEquiv (K := ℝ) (QR.q (QR.factor A)) *
+        Tensor.matrixEquiv (K := ℝ) (QR.r (QR.factor A)) = Tensor.matrixEquiv (K := ℝ) A ∧
+      Matrix.transpose (Tensor.matrixEquiv (K := ℝ) (QR.q (QR.factor A))) *
+        Tensor.matrixEquiv (K := ℝ) (QR.q (QR.factor A)) = 1 ∧
+      (Tensor.matrixEquiv (K := ℝ) (QR.r (QR.factor A))).IsUpperTriangular :=
+  sorry
+
+/-- The implicit `Q` of a factorization computed by `QR.factor` is orthogonal: `QR.applyQ` and
+`QR.applyQT` are inverse to each other. This is about `QR.factor A`, not about an arbitrary
+`f : QR ℝ I J`: a hand-built `tau` other than `0` or `2 / vⱼᵀ vⱼ` makes `Hⱼ` non-orthogonal.
+Proof: routine (the reflectors are applied in opposite orders, and each is an involution by
+`householderMatrix_orthogonal`; a `τ = 0` reflector is the identity). -/
+theorem QR.applyQ_applyQT (A : ℝ^[I, J]) (b : ℝ^[I]) :
+    QR.applyQ (QR.factor A) (QR.applyQT (QR.factor A) b) = b ∧
+      QR.applyQT (QR.factor A) (QR.applyQ (QR.factor A) b) = b :=
+  sorry
+
+/-- The implicit `Q` of `QR.factor A` preserves the Euclidean norm (as for
+`QR.applyQ_applyQT`, not for an arbitrary `f : QR ℝ I J`).
+Proof: routine (each reflector `Hⱼ = householderMatrix vⱼ` or `1` is orthogonal by
+`householderMatrix_orthogonal`). -/
+theorem QR.applyQT_norm (A : ℝ^[I, J]) (b : ℝ^[I]) :
+    ‖QR.applyQT (QR.factor A) b‖ = ‖b‖ :=
+  sorry
+
+/-- The link between the implicit and the formed `Q`: for `nJ ≤ nI`, the first `nJ` entries of
+`QR.applyQT f b` (through `Fin.castLE h`) are `(thin Q)ᵀ b`. This holds for every `f : QR ℝ I J`,
+whatever `tau` is, since each `Hⱼ = 1 - τⱼ vⱼ vⱼᵀ` is symmetric.
+Proof: planned (`QR.q f` is `Q` applied to the first `nJ` unit vectors, so
+`(thin Q)ᵀ b` has entries `eⱼᵀ Qᵀ b`). -/
+theorem QR.applyQT_eq_q (f : QR ℝ I J) (h : nJ ≤ nI) (b : ℝ^[I]) (j : Fin nJ) :
+    Tensor.finvecEquiv (K := ℝ) (QR.applyQT f b) (Fin.castLE h j) =
+      Matrix.mulVec (Matrix.transpose (Tensor.matrixEquiv (K := ℝ) (QR.q f)))
+        (Tensor.finvecEquiv (K := ℝ) b) j :=
+  sorry
+
+/-- `givens a b = (c, s)` is a rotation that maps `(a, b)` to `(r, 0)`: `c² + s² = 1`,
+`c a + s b = √(a² + b²)` and `-s a + c b = 0`.
+Proof: routine (cases `a = b = 0` and otherwise `c = a / r`, `s = b / r`). -/
+theorem givens_spec (a b : ℝ) :
+    (givens a b).1 ^ 2 + (givens a b).2 ^ 2 = 1 ∧
+      (givens a b).1 * a + (givens a b).2 * b = Real.sqrt (a ^ 2 + b ^ 2) ∧
+      -(givens a b).2 * a + (givens a b).1 * b = 0 :=
+  sorry
+
+/-- The result of `lstsq` is a least squares solution: it minimizes `‖A x - b‖`.
+Proof: planned (`‖A y - b‖² = ‖R y - (Qᵀ b)₁‖² + ‖(Qᵀ b)₂‖²` by `QR.applyQT_norm`, minimal
+when `R y = (Qᵀ b)₁`, which back substitution solves). -/
+theorem lstsq_isMin (A : ℝ^[I, J]) (b : ℝ^[I]) (x : ℝ^[J]) (h : lstsq A b = some x)
+    (y : ℝ^[J]) : ‖A *ᵥ x - b‖ ≤ ‖A *ᵥ y - b‖ :=
+  sorry
+
+/-- `lstsq` succeeds iff `A` has full column rank, i.e. `x ↦ A x` is injective (this needs
+`nJ ≤ nI`, and `lstsq` returns `none` for a wide matrix).
+Proof: planned (`R` has a nonzero diagonal iff `A = Q R` is injective; for `nJ > nI` a
+nontrivial kernel). -/
+theorem lstsq_isSome_iff (A : ℝ^[I, J]) (b : ℝ^[I]) :
+    (lstsq A b).isSome ↔ Function.Injective (Tensor.matrixEquiv (K := ℝ) A).mulVec :=
+  sorry
+
+/-- With full column rank (which `lstsq A b = some x` implies, by `lstsq_isSome_iff`), the least
+squares solution is the unique minimizer.
+Proof: planned (`‖A y - b‖² = ‖A x - b‖² + ‖A (y - x)‖²` since `A x - b` is orthogonal to the
+range of `A`, and `A` is injective). -/
+theorem lstsq_unique (A : ℝ^[I, J]) (b : ℝ^[I]) (x : ℝ^[J]) (h : lstsq A b = some x)
+    (y : ℝ^[J]) (hy : ‖A *ᵥ y - b‖ ≤ ‖A *ᵥ x - b‖) : y = x :=
   sorry
 
 end SciLeanReborn.LinearAlgebra
