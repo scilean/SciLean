@@ -133,6 +133,21 @@ theorem combine_eq {s : ℕ} (w : ℝ^[s]) (h : ℝ) (ks : Vector (ℝ^[I]) s) (
   · rw [Finset.sum_range, Finset.smul_sum]
     simp only [Fin.is_lt, dite_true, smul_smul, Tensor.getElem_eq_get, Fin.getElem_fin]
 
+/-- `addCombination w h ks x` is `x + h • ∑ᵢ wᵢ • ksᵢ`.
+Proof: routine (`axpy_eq`, `forAllIn'_add_sum`, `Finset.smul_sum`; as `combine_eq` without the
+`copyInto`). -/
+theorem addCombination_eq {s : ℕ} (w : ℝ^[s]) (h : ℝ) (ks : Vector (ℝ^[I]) s) (x : ℝ^[I]) :
+    Impl.ODE.addCombination w h ks x = x + h • ∑ i : Fin s, w[i] • ks[i] := by
+  unfold Impl.ODE.addCombination
+  simp only [Id.run, pure, bind]
+  refine (forAllIn'_add_sum s x
+    (fun j => if hj : j < s then (h * w.get ⟨j, hj⟩) • ks[j] else 0) _ ?_).trans ?_
+  · intro j hj acc
+    have hj' : j < s := (Std.Rco.mem_iff.mp hj).2
+    simp only [hj', dite_true, axpy_eq]
+  · rw [Finset.sum_range, Finset.smul_sum]
+    simp only [Fin.is_lt, dite_true, smul_smul, Tensor.getElem_eq_get, Fin.getElem_fin]
+
 /-! ### The stages -/
 
 /-- `swapAt` returns the old entry and the vector with the new one in its place.

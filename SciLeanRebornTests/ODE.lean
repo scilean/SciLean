@@ -73,6 +73,20 @@ info: 'SciLeanReborn.ODE.Method.quadrature_conditions' depends on axioms:
 #guard_msgs (whitespace := lax) in
 #print axioms SciLeanReborn.ODE.Method.quadrature_conditions
 
+/--
+info: 'SciLeanReborn.ODE.solveFixedFinal_eq' depends on axioms:
+[propext, Classical.choice, Quot.sound]
+-/
+#guard_msgs (whitespace := lax) in
+#print axioms SciLeanReborn.ODE.solveFixedFinal_eq
+
+/--
+info: 'SciLeanReborn.ODE.solveFixedFinalInPlace_eq' depends on axioms:
+[propext, Classical.choice, Quot.sound]
+-/
+#guard_msgs (whitespace := lax) in
+#print axioms SciLeanReborn.ODE.solveFixedFinalInPlace_eq
+
 namespace SciLeanRebornTests.ODE
 
 /-- Sum of `g i` over `Fin s`. -/

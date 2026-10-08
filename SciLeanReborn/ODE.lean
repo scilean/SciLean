@@ -6,6 +6,7 @@ public import SciLeanReborn.ODE.Impl.Error
 public import SciLeanReborn.ODE.Impl.Fixed
 public import SciLeanReborn.ODE.Impl.Step
 public import SciLeanReborn.ODE.Impl.Vec
+public import SciLeanReborn.ODE.Spec.Fixed
 public import SciLeanReborn.ODE.Spec.Step
 public import SciLeanReborn.ODE.Spec.Tableau
 public import SciLeanReborn.ODE.Spec.Vec
@@ -386,7 +387,8 @@ theorem solveFinal_eq (f : ℝ → ℝ^[I] → ℝ^[I]) (t0 t1 : ℝ) (x0 : ℝ^
 /-- `solveFixedFinal` is `solveFixed` without the arrays. Proof: planned. -/
 theorem solveFixedFinal_eq (f : ℝ → ℝ^[I] → ℝ^[I]) (t0 t1 : ℝ) (x0 : ℝ^[I]) (steps : ℕ)
     (method : Method ℝ) :
-    solveFixedFinal f t0 t1 x0 steps method = (solveFixed f t0 t1 x0 steps method).final := sorry
+    solveFixedFinal f t0 t1 x0 steps method = (solveFixed f t0 t1 x0 steps method).final :=
+  Spec.ODE.solveFixedFinal_eq f t0 t1 x0 steps method
 
 /-- `solveUntilFinal` is `solveUntil` without the arrays. Proof: planned. -/
 theorem solveUntilFinal_eq (f : ℝ → ℝ^[I] → ℝ^[I]) (t0 t1 : ℝ) (x0 : ℝ^[I])
