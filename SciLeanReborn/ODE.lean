@@ -282,12 +282,14 @@ theorem solveFixed_eq_iterate (f : ℝ → ℝ^[I] → ℝ^[I]) (t0 t1 : ℝ) (x
     (∀ n, n ≤ steps → r.ts[n]! = t0 + n * ((t1 - t0) / steps) ∧
       r.xs[n]! = Nat.rec (motive := fun _ => ℝ^[I]) x0
         (fun k x => step method f (t0 + k * ((t1 - t0) / steps)) ((t1 - t0) / steps) x) n) ∧
-    r.t = t1 ∧ r.x = r.xs[steps]! ∧ r.status = .success := sorry
+    r.t = t1 ∧ r.x = r.xs[steps]! ∧ r.status = .success :=
+  Spec.ODE.solveFixed_eq_iterate f t0 t1 x0 steps method hsteps r hr
 
 /-- `ts`, `xs` and `dxs` of `solveFixed` have `steps + 1` entries. Proof: planned. -/
 theorem solveFixed_sizes (f : ℝ → ℝ^[I] → ℝ^[I]) (t0 t1 : ℝ) (x0 : ℝ^[I]) (steps : ℕ)
     (method : Method ℝ) (r : Result ℝ (ℝ^[I])) (hr : r = solveFixed f t0 t1 x0 steps method) :
-    r.ts.size = steps + 1 ∧ r.xs.size = r.ts.size ∧ r.dxs.size = r.ts.size := sorry
+    r.ts.size = steps + 1 ∧ r.xs.size = r.ts.size ∧ r.dxs.size = r.ts.size :=
+  Spec.ODE.solveFixed_sizes f t0 t1 x0 steps method r hr
 
 /-- `solve` starts at `(t0, x0)`, and every accepted step is a `step` of the method from the
 previous accepted point that passed the error test; for every status. Proof: planned (loop

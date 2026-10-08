@@ -86,7 +86,149 @@ theorem fixedLoop_fst_eq {σ : Type} (method : Method ℝ) (f : ℝ → ℝ^[I] 
     rw [fixedLoop_step_eq method f fp hf]
     exact (ih (n + 1) _ _ _).trans (by rw [show n + 1 + m = n + (m + 1) by omega])
 
+/-- Reading an earlier entry of an array after a `push`. Proof: routine. -/
+theorem push_getElem!_lt {α : Type} [Inhabited α] (a : Array α) (x : α) (k : ℕ)
+    (hk : k < a.size) : (a.push x)[k]! = a[k]! := by
+  simp [getElem!_def, Array.getElem?_push, hk.ne]
+
+/-- Reading the pushed entry. Proof: routine. -/
+theorem push_getElem!_size {α : Type} [Inhabited α] (a : Array α) (x : α) :
+    (a.push x)[a.size]! = x := by
+  simp
+
+/-- Reading the pushed entry at a known size. Proof: routine. -/
+theorem push_getElem!_eq {α : Type} [Inhabited α] (a : Array α) (x : α) (n : ℕ)
+    (h : a.size = n) : (a.push x)[n]! = x := by
+  subst h; exact push_getElem!_size a x
+
+/-- The invariant of the storing observer `fixedStore`: if the observer state holds the nodes
+`0 … n − 1` (`ts`, `xs`, `dxs` of size `n`, `tₖ = t0 + k * h`, `xₖ` the `k`-th iterate of
+`F k u = step method f (t0 + k * h) h u` from `x0`), then after `m` more steps of `fixedLoop` from
+the `n`-th iterate it holds the nodes `0 … n + m − 1`. The values of `dxs` are not tracked.
+Proof: routine (induction on `m`; `fixedLoop_step_eq` for the state, `push_getElem!_*`). -/
+theorem fixedLoop_fixedStore (method : Method ℝ) (f : ℝ → ℝ^[I] → ℝ^[I]) (useFirst : Bool)
+    (t0 h : ℝ) (x0 : ℝ^[I]) (m n : ℕ) (ks : Vector (ℝ^[I]) method.stages) (arg : ℝ^[I])
+    (acc : Array ℝ × Array (ℝ^[I]) × Array (ℝ^[I]))
+    (hs1 : acc.1.size = n) (hs2 : acc.2.1.size = n) (hs3 : acc.2.2.size = n)
+    (hts : ∀ k, k < n → acc.1[k]! = t0 + k * h)
+    (hxs : ∀ k, k < n → acc.2.1[k]! = Nat.rec (motive := fun _ => ℝ^[I]) x0
+      (fun k u => Impl.ODE.step method f (t0 + k * h) h u) k) :
+    let r := (Impl.ODE.fixedLoop method.tableau (fun t x _ => f t x)
+      (Impl.ODE.fixedStore f useFirst) t0 h m n
+      (Nat.rec (motive := fun _ => ℝ^[I]) x0
+        (fun k u => Impl.ODE.step method f (t0 + k * h) h u) n) ks arg acc).2
+    r.1.size = n + m ∧ r.2.1.size = n + m ∧ r.2.2.size = n + m ∧
+    (∀ k, k < n + m → r.1[k]! = t0 + k * h) ∧
+    (∀ k, k < n + m → r.2.1[k]! = Nat.rec (motive := fun _ => ℝ^[I]) x0
+      (fun k u => Impl.ODE.step method f (t0 + k * h) h u) k) := by
+  induction m generalizing n ks arg acc with
+  | zero => exact ⟨hs1, hs2, hs3, hts, hxs⟩
+  | succ m ih =>
+    simp only [Impl.ODE.fixedLoop]
+    rw [fixedLoop_step_eq method (fun t x _ => f t x) f (fun _ _ _ => rfl)]
+    rw [show n + (m + 1) = n + 1 + m by omega]
+    refine ih (n + 1) _ _ _ ?_ ?_ ?_ ?_ ?_
+    · simp [Impl.ODE.fixedStore, hs1]
+    · simp [Impl.ODE.fixedStore, hs2]
+    · simp [Impl.ODE.fixedStore, hs3]
+    · intro k hk
+      simp only [Impl.ODE.fixedStore]
+      rcases Nat.lt_succ_iff_lt_or_eq.mp hk with hk | rfl
+      · rw [push_getElem!_lt _ _ _ (by omega), hts k hk]
+      · rw [← hs1, push_getElem!_size]
+    · intro k hk
+      simp only [Impl.ODE.fixedStore]
+      rcases Nat.lt_succ_iff_lt_or_eq.mp hk with hk | rfl
+      · rw [push_getElem!_lt _ _ _ (by omega), hxs k hk]
+      · rw [← hs2, push_getElem!_size]
+
 end Real
+
+/-- `Impl.ODE.solveFixed` in terms of the projections of its loop result. Proof: `rfl`. -/
+theorem solveFixed_eq_loop {I : Type} {nI : ℕ} [IndexType I nI] (f : ℝ → ℝ^[I] → ℝ^[I])
+    (t0 t1 : ℝ) (x0 : ℝ^[I]) (steps : ℕ) (method : Method ℝ) :
+    Impl.ODE.solveFixed f t0 t1 x0 steps method =
+      let L := Impl.ODE.fixedLoop method.tableau (fun t x _ => f t x)
+        (Impl.ODE.fixedStore f (Impl.ODE.firstStageIsDerivative method.tableau)) t0
+        ((t1 - t0) / (steps : ℝ)) steps 0 x0 (Vector.replicate method.stages (0 : ℝ^[I]))
+        (0 : ℝ^[I])
+        (Array.emptyWithCapacity (steps + 1), Array.emptyWithCapacity (steps + 1),
+          Array.emptyWithCapacity (steps + 1))
+      { t := Impl.ODE.fixedEndTime t0 t1 steps, x := L.1,
+        ts := L.2.1.push (Impl.ODE.fixedEndTime t0 t1 steps),
+        xs := L.2.2.1.push L.1,
+        dxs := L.2.2.2.push (f (Impl.ODE.fixedEndTime t0 t1 steps) L.1),
+        status := .success, steps, evals := steps * method.stages } := rfl
+
+/-- The nodes `0 … steps − 1` held by the storing observer after the loop of `solveFixed`, and the
+final state. Proof: routine (`fixedLoop_fixedStore`, `fixedLoop_fst_eq` from `n = 0`). -/
+theorem solveFixed_loop {I : Type} {nI : ℕ} [IndexType I nI] (f : ℝ → ℝ^[I] → ℝ^[I])
+    (t0 t1 : ℝ) (x0 : ℝ^[I]) (steps : ℕ) (method : Method ℝ) :
+    let h := (t1 - t0) / (steps : ℝ)
+    let L := Impl.ODE.fixedLoop method.tableau (fun t x _ => f t x)
+        (Impl.ODE.fixedStore f (Impl.ODE.firstStageIsDerivative method.tableau)) t0 h steps 0 x0
+        (Vector.replicate method.stages (0 : ℝ^[I])) (0 : ℝ^[I])
+        (Array.emptyWithCapacity (steps + 1), Array.emptyWithCapacity (steps + 1),
+          Array.emptyWithCapacity (steps + 1))
+    L.2.1.size = steps ∧ L.2.2.1.size = steps ∧ L.2.2.2.size = steps ∧
+    (∀ k, k < steps → L.2.1[k]! = t0 + k * h) ∧
+    (∀ k, k < steps → L.2.2.1[k]! = Nat.rec (motive := fun _ => ℝ^[I]) x0
+      (fun k u => Impl.ODE.step method f (t0 + k * h) h u) k) ∧
+    L.1 = Nat.rec (motive := fun _ => ℝ^[I]) x0
+      (fun k u => Impl.ODE.step method f (t0 + k * h) h u) steps := by
+  intro h L
+  have key := fixedLoop_fixedStore method f (Impl.ODE.firstStageIsDerivative method.tableau)
+    t0 h x0 steps 0 (Vector.replicate method.stages (0 : ℝ^[I])) (0 : ℝ^[I])
+    (Array.emptyWithCapacity (steps + 1), Array.emptyWithCapacity (steps + 1),
+      Array.emptyWithCapacity (steps + 1))
+    (by simp) (by simp) (by simp) (fun k hk => absurd hk (Nat.not_lt_zero _))
+    (fun k hk => absurd hk (Nat.not_lt_zero _))
+  have hx := fixedLoop_fst_eq method (fun t x _ => f t x) f (fun _ _ _ => rfl)
+    (Impl.ODE.fixedStore f (Impl.ODE.firstStageIsDerivative method.tableau)) t0 h x0 steps 0
+    (Vector.replicate method.stages (0 : ℝ^[I])) (0 : ℝ^[I])
+    (Array.emptyWithCapacity (steps + 1), Array.emptyWithCapacity (steps + 1),
+      Array.emptyWithCapacity (steps + 1))
+  obtain ⟨k1, k2, k3, k4, k5⟩ := key
+  rw [Nat.zero_add] at k1 k2 k3 k4 k5 hx
+  exact ⟨k1, k2, k3, k4, k5, hx⟩
+
+/-- `ts`, `xs` and `dxs` of `solveFixed` have `steps + 1` entries (also for `steps = 0`).
+Proof: routine (`solveFixed_loop`, `Array.size_push`). -/
+theorem solveFixed_sizes {I : Type} {nI : ℕ} [IndexType I nI] (f : ℝ → ℝ^[I] → ℝ^[I])
+    (t0 t1 : ℝ) (x0 : ℝ^[I]) (steps : ℕ) (method : Method ℝ) (r : Result ℝ (ℝ^[I]))
+    (hr : r = Impl.ODE.solveFixed f t0 t1 x0 steps method) :
+    r.ts.size = steps + 1 ∧ r.xs.size = r.ts.size ∧ r.dxs.size = r.ts.size := by
+  obtain ⟨h1, h2, h3, -⟩ := solveFixed_loop f t0 t1 x0 steps method
+  subst hr
+  rw [solveFixed_eq_loop]
+  simp only [Array.size_push, h1, h2, h3, and_self]
+
+/-- `solveFixed` is the `steps`-fold iterate of `step` on the grid `tₙ = t0 + n h`: `ts[n]!` and
+`xs[n]!` for `n ≤ steps`, ending at `t1` with `x = xs[steps]!` and status `.success`. Proof:
+routine (`solveFixed_loop`, the `push` lemmas, and `t1 = t0 + steps * h` for `steps ≠ 0`). -/
+theorem solveFixed_eq_iterate {I : Type} {nI : ℕ} [IndexType I nI] (f : ℝ → ℝ^[I] → ℝ^[I])
+    (t0 t1 : ℝ) (x0 : ℝ^[I]) (steps : ℕ) (method : Method ℝ) (hsteps : 0 < steps)
+    (r : Result ℝ (ℝ^[I])) (hr : r = Impl.ODE.solveFixed f t0 t1 x0 steps method) :
+    (∀ n, n ≤ steps → r.ts[n]! = t0 + n * ((t1 - t0) / steps) ∧
+      r.xs[n]! = Nat.rec (motive := fun _ => ℝ^[I]) x0
+        (fun k x => Impl.ODE.step method f (t0 + k * ((t1 - t0) / steps)) ((t1 - t0) / steps) x)
+        n) ∧
+    r.t = t1 ∧ r.x = r.xs[steps]! ∧ r.status = .success := by
+  obtain ⟨h1, h2, h3, h4, h5, h6⟩ := solveFixed_loop f t0 t1 x0 steps method
+  have hne : (steps : ℝ) ≠ 0 := by exact_mod_cast hsteps.ne'
+  have hend : Impl.ODE.fixedEndTime t0 t1 steps = t1 := by
+    simp [Impl.ODE.fixedEndTime, hsteps.ne']
+  have ht1 : t1 = t0 + steps * ((t1 - t0) / steps) := by field_simp; ring
+  subst hr
+  rw [solveFixed_eq_loop]
+  simp only [hend]
+  refine ⟨fun n hn => ?_, trivial, ?_, trivial⟩
+  · rcases Nat.lt_or_eq_of_le hn with hn | rfl
+    · rw [push_getElem!_lt _ _ _ (by omega), push_getElem!_lt _ _ _ (by omega)]
+      exact ⟨h4 n hn, h5 n hn⟩
+    · rw [push_getElem!_eq _ _ _ h1, push_getElem!_eq _ _ _ h2, h6]
+      exact ⟨ht1, rfl⟩
+  · rw [push_getElem!_eq _ _ _ h2]
 
 /-- The final-state fixed-step solver is the storing one without its arrays: all five fields
 agree. Proof: routine (`fixedLoop_fst_record` for `x`; the other fields by unfolding). -/
