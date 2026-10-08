@@ -27,6 +27,9 @@ is a decision for Tomáš.
   `[RealModelOps R Rs]`, `ODE/Spec/` connecting them at `ℝ`, base entry points delegate in one
   line, proof tags as in the base file, tests against SciPy `solve_ivp` reference values, the
   comparison table, Findings, and the general exit criterion.
+- **Import exception.** `ODE/Basic.lean` imports the data-only `ODE/Impl/Tableau.lean` (which
+  imports only `SciLeanReborn.Basic`): the one exception to the Basic → Impl order, because
+  `Method.tableau` lives in the base types file.
 - **One loop per solver family.** Implement each adaptive and fixed-step loop once, in place
   and generic in what it records about accepted steps (nothing, for the final-state solvers;
   the arrays, for the storing ones). Then the `…Final_eq` theorems are about one loop with two
