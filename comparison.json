@@ -148,7 +148,7 @@
   {
    "id": "ode",
    "title": "Differential equations",
-   "note": "Area planned; its public API is not written yet (plan phase 5)."
+   "note": "Public API skeleton in place (bodies sorry); awaits review."
   },
   {
    "id": "linalg",
@@ -2811,7 +2811,7 @@
    "id": "ode.explicit",
    "area": "ode",
    "functionality": "Explicit adaptive Runge–Kutta",
-   "status": "planned",
+   "status": "api",
    "bench": true,
    "scilean": [
     {
@@ -2851,12 +2851,15 @@
    "id": "ode.fixed",
    "area": "ode",
    "functionality": "Fixed-step methods",
-   "status": "planned",
+   "status": "api",
    "bench": false,
    "scilean": [
     {
      "fn": "ODE.solveFixed",
      "note": "rk4"
+    },
+    {
+     "fn": "ODE.step"
     }
    ],
    "scipy": [],
@@ -2883,7 +2886,7 @@
    "id": "ode.step-control",
    "area": "ode",
    "functionality": "Adaptive step control (tolerances, PI/PID controllers)",
-   "status": "planned",
+   "status": "api",
    "bench": false,
    "scilean": [
     {
@@ -2918,7 +2921,7 @@
    "bench": false,
    "scilean": [
     {
-     "note": "later"
+     "note": "implicit methods are a question for the review"
     }
    ],
    "scipy": [
@@ -3026,7 +3029,7 @@
    "id": "ode.dense",
    "area": "ode",
    "functionality": "Dense output",
-   "status": "planned",
+   "status": "api",
    "bench": false,
    "scilean": [
     {
@@ -3054,7 +3057,7 @@
    "id": "ode.events",
    "area": "ode",
    "functionality": "Events and callbacks",
-   "status": "planned",
+   "status": "api",
    "bench": false,
    "scilean": [
     {

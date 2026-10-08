@@ -720,6 +720,12 @@ reuse; no allocation in the step beyond the RHS output (out-of-place `f`).
   root-finding tolerance meets the ODE tolerance).
 - Dense output: Hermite dense output interpolates `(tᵢ, xᵢ, f(tᵢ,xᵢ))` (from §5.3).
 
+*As built (Phase 5 skeleton).* The base files `SciLeanReborn/ODE/Basic.lean` and
+`SciLeanReborn/ODE.lean` supersede `ODEProblem`, `ODEOptions`, `ODESolution`, `Retcode` and the
+`Interp1D` instance: the problem is passed as plain arguments `(f, t0, t1, x0)`, there is one
+`Config`/`Status`/`Result`, dense output is the cubic-Hermite `Result.eval`, and `Tableau` has
+coefficients over ℚ. All bodies and proofs are `sorry` until the area is implemented.
+
 ### 5.6 Optimization
 
 Optim.jl's architecture, as ported to SciLean (`SciLean/Numerics/Optimization/Optimjl/`), kept;

@@ -34,7 +34,7 @@ vocabulary, and an area's `Config`/`Status`/`Result` are the only option and res
 ## Layout
 
 ```
-SciLeanReborn.lean                     root; imports Basic and the four area files (not Examples)
+SciLeanReborn.lean                     root; imports Basic and the area files (not Examples)
 SciLeanReborn/Basic.lean               scalar conventions: ℝ as a NumLean scalar, literals, ValueSpace
 SciLeanReborn/<Area>.lean              the area's entry points and theorems: the public API
 SciLeanReborn/<Area>/Basic.lean        the area's Config, Status, Result (imported by Impl and Spec)
@@ -56,7 +56,7 @@ SciLeanRebornTests/<Area>.lean         runtime tests against SciPy reference val
 ```
 
 Areas: `RootFinding` (namespace `Roots`), `Quadrature` (`Quad`), `Interpolation` (`Interp`),
-`Optimization` (`Optim`). Dependency order within an area: `Basic` → `<Area>/Basic` →
+`Optimization` (`Optim`), `ODE` (`ODE`; skeleton only, no Impl/Theory/Spec yet). Dependency order within an area: `Basic` → `<Area>/Basic` →
 `<Area>/Impl`, `<Area>/Theory` → `<Area>/Spec` → `<Area>.lean` → root. `Theory` and `Impl` are
 independent of each other. `Spec` may import both. An area's `Impl` may import another area's
 `Impl` (quadrature uses root finding for Gauss nodes; several use `LinearAlgebra/Impl`), never
@@ -621,6 +621,30 @@ this plan.
 Exit criterion: the general one with `sorry` allowed in the new files; the gate judges the
 skeleton against the four existing base files for style and size (≤ 300 lines for `ODE.lean`
 and `ODE/Basic.lean` together); the phase ends with the review `decision`.
+
+### Skeleton: settled details and questions for the review
+
+Settled by the planner:
+
+- `step`, `stepError` and `errorNorm` are in the public API.
+- `rk4` is error-estimated by step doubling in `solve`.
+- `solveFixed` takes a step count.
+- The `Config` defaults are SciPy's `rtol`/`atol`.
+- `Status` is `success | event | maxSteps | stepTooSmall`.
+- `solve_accepted` is stated unconditionally.
+- The global-error theorem takes consistency of order `p` (`hloc`) as a hypothesis.
+
+Questions for Tomáš:
+
+- Implicit methods: constructors of `Method` with a Jacobian oracle, or a separate entry point?
+- Dense output: cubic Hermite, or the dopri5/tsit5 continuous extensions (stage storage in `Result`)?
+- A constructor for a user-supplied tableau?
+- Does `Tableau` belong in the public API?
+- `Array` storage per step (design Q13, N13) and the out-of-place `f` (Q6).
+- State the order-condition ⇒ consistency theorem (Butcher series, `Proof: hard`)?
+- Backward integration (`t1 < t0`): keep?
+- Tsit5's 17-digit constants (N4).
+- The docstring of the base file `SciLeanReborn/Basic.lean` still names four areas; left unchanged.
 
 ## Decisions pending (not in this plan)
 

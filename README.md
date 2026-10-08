@@ -56,7 +56,10 @@ clamped spline bound `5/384 h⁴` (Hall–Meyer; the one `Proof: hard` `sorry`),
 and benchmarked. Phase 4 is done: optimization (`minimize` with `gradientDescent`, `bfgs`, `lbfgs`
 × `fixed`, `backtracking`, `strongWolfe`, `minimizeNewton`, `nelderMead`, `minimize1D`,
 `goldenSection`) is implemented and proved, including the `gdStep_rate` bound (Nesterov 2.1.14),
-with no `sorry` left, tested against SciPy and benchmarked.
+with no `sorry` left, tested against SciPy and benchmarked. Phase 5 wrote the ODE public API
+skeleton (`solve`, `solveFixed`, `Result.eval`, `solveUntil`, `step` with `rk4`/`dopri5`/`tsit5`;
+four theorems at ℝ); every body and proof is `sorry`, and the work is stopped for the owner's
+review.
 
 ## Build
 
