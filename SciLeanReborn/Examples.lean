@@ -93,7 +93,7 @@ def rosenbrock (x : Float^[2]) : Float × Float^[2] :=
   (a * a + 100 * b * b, ⊞[-2 * a - 400 * x[0] * b, 200 * b])
 
 /-- L-BFGS from `(-1.2, 1)`, default (strong Wolfe) line search. -/
-noncomputable def rosenbrockMin : Optim.Result Float (Float^[2]) :=
+def rosenbrockMin : Optim.Result Float (Float^[2]) :=
   Optim.minimize rosenbrock ⊞[-1.2, 1.0]
 
 /-- Gradient descent with backtracking, custom tolerances. -/

@@ -3,6 +3,7 @@ module
 public import SciLeanReborn.Optimization.Basic
 public import SciLeanReborn.Optimization.Impl.BFGS
 public import SciLeanReborn.Optimization.Impl.Descent
+public import SciLeanReborn.Optimization.Impl.LBFGS
 public import SciLeanReborn.Optimization.Impl.LineSearch
 
 /-!
@@ -37,13 +38,12 @@ def gradientDescent (fg : R^[I] → R × R^[I]) (x0 : R^[I]) (ls : LineSearch R)
     cfg.maxIter { x := x0, o := fg x0, mem := (), iterations := 0, evals := 1 }
 
 /-- Minimize `f` from `x0` with a first-order method. Implements `Optim.minimize`; its docstring is
-the contract. `.gradientDescent ls` is `gradientDescent`, `.bfgs ls` is `bfgs`; `.lbfgs` is not implemented
-yet. -/
+the contract. `.gradientDescent ls` is `gradientDescent`, `.bfgs ls` is `bfgs`, `.lbfgs memory ls` is `lbfgs`. -/
 def minimize (fg : R^[I] → R × R^[I]) (x0 : R^[I]) (method : Method R := .lbfgs)
     (cfg : Config R := {}) : Result R (R^[I]) :=
   match method with
   | .gradientDescent ls => gradientDescent fg x0 ls cfg
   | .bfgs ls => bfgs fg x0 ls cfg
-  | .lbfgs _ _ => sorry
+  | .lbfgs memory ls => lbfgs fg x0 memory ls cfg
 
 end SciLeanReborn.Impl.Optim

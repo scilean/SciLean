@@ -79,6 +79,21 @@ near-exact line search `.strongWolfe (c₂ := 1e-6)`, BFGS converges in at most 
 (asserted: the theory is `n` steps for exact line searches); with the default `c₂ = 0.9` the count
 is recorded (SciPy BFGS needs 11 iterations and 15 evaluations at `gtol = 1e-8`).
 
+## L-BFGS
+
+`Optim.minimize` with `.lbfgs memory ls` (`Examples.rosenbrockMin` is the default). SciPy 1.16.2
+`minimize(method='L-BFGS-B')` without bounds, `maxcor = 10` (`reference/plan_values.py`; `gtol` is
+the max-norm of the projected gradient, `ftol = 0`): Rosenbrock from `(-1.2, 1)` reaches
+`(1.0000000040039272, 1.0000000081090235)` at `gtol = 1e-5` (37 iterations, 45 function and 45
+gradient evaluations) and `(0.9999999999864378, 0.9999999999717799)` at `gtol = 1e-8` (38, 46, 46);
+the 5-dimensional quadratic of the BFGS section takes 13 iterations and 31 evaluations at
+`gtol = 1e-8`. Ours counts one oracle call per trial. For converged runs the distance to `(1, 1)` is
+asserted below `1e-4` at `gtol = 1e-6` (as for BFGS); iterations and evaluations are recorded.
+`memory = 0` is steepest descent: the result equals `gradientDescent` with the same line search,
+bitwise (asserted). On the quadratic with `memory ≥ n` and the near-exact line search
+`.strongWolfe (c₂ := 1e-6)`, L-BFGS reproduces the conjugate-gradient iterates and is asserted to
+converge in at most `n + 1` iterations.
+
 ## Line searches
 
 `Impl.Optim.lsBacktracking`, `lsStrongWolfe`, `lsFixed` called directly on `φ α = f (x + α d)`,
@@ -378,6 +393,59 @@ def SciLeanRebornTests.Optim.bfgsTests : IO Unit := do
     expectNear s!"bfgs quad5 x{i}" exact.x[i]! (want[i]!) 1e-7
     expectNear s!"bfgs quad5 default x{i}" dflt.x[i]! (want[i]!) 1e-7
 
+/-- L-BFGS tests; throws on failure. -/
+def SciLeanRebornTests.Optim.lbfgsTests : IO Unit := do
+  let x0 : Float^[2] := ⊞[-1.2, 1.0]
+  let cfg : Optim.Config Float := { gtol := 1e-6, maxIter := 1000 }
+  let lss : List (String × Optim.LineSearch Float) :=
+    [("fixed 0.001", .fixed 0.001), ("backtracking", .backtracking), ("strongWolfe", .strongWolfe)]
+  for memory in [0, 1, 10] do
+    for (name, ls) in lss do
+      let r := Optim.minimize Examples.rosenbrock x0 (.lbfgs memory ls) cfg
+      IO.println s!"L-BFGS Rosenbrock m = {memory} {name}: status {repr r.status}, \
+        x ({r.x[0]}, {r.x[1]}), {r.iterations} iterations, {r.evals} evaluations \
+        (SciPy L-BFGS-B m = 10: 37 iterations, 45 evaluations at gtol 1e-5)"
+      expect s!"lbfgs {memory} {name} f = f x" (r.f == (Examples.rosenbrock r.x).1)
+      expect s!"lbfgs {memory} {name} evals" (r.evals ≥ r.iterations + 1)
+      if r.status == .converged then
+        expectNear s!"lbfgs {memory} {name} x0" r.x[0] 1 1e-4
+        expectNear s!"lbfgs {memory} {name} x1" r.x[1] 1 1e-4
+      -- memory 0 is gradient descent
+      if memory == 0 then
+        let g := Optim.minimize Examples.rosenbrock x0 (.gradientDescent ls) cfg
+        expect s!"lbfgs 0 {name} = gradient descent"
+          (r.x[0] == g.x[0] && r.x[1] == g.x[1] && r.iterations == g.iterations &&
+            r.evals == g.evals && r.status == g.status)
+  -- the Armijo searches converge with memory 10
+  for (name, ls) in [("backtracking", Optim.LineSearch.backtracking),
+      ("strongWolfe", .strongWolfe)] do
+    let r := Optim.minimize Examples.rosenbrock x0 (.lbfgs 10 ls) cfg
+    expect s!"lbfgs 10 {name} converged" (r.status == .converged)
+  -- the default method is `Examples.rosenbrockMin`: L-BFGS (memory 10, strong Wolfe)
+  let d := Examples.rosenbrockMin
+  IO.println s!"rosenbrockMin: status {repr d.status}, x ({d.x[0]}, {d.x[1]}), \
+    {d.iterations} iterations, {d.evals} evaluations"
+  expect "rosenbrockMin converged" (d.status == .converged)
+  expectNear "rosenbrockMin x0" d.x[0] 1 1e-6
+  expectNear "rosenbrockMin x1" d.x[1] 1 1e-6
+  -- `n = 5` quadratic, `memory ≥ n`, near-exact line search: at most `n + 1` iterations
+  let q := SciLeanRebornTests.Optim.quad5
+  let y0 : Float^[5] := 0
+  let want : List Float := [-0.1673151750972762, 0.4163424124513619, 0.6108949416342411,
+    0.7081712062256809, 0.7665369649805447]
+  for memory in [5, 10] do
+    let e := Optim.minimize q y0 (.lbfgs memory (.strongWolfe (c₂ := 1e-6))) { gtol := 1e-8 }
+    IO.println s!"L-BFGS quadratic n = 5, m = {memory}, c₂ = 1e-6: {e.iterations} iterations, \
+      {e.evals} evaluations (SciPy L-BFGS-B: 13, 31)"
+    expect s!"lbfgs quad5 m = {memory} status" (e.status == .converged)
+    expect s!"lbfgs quad5 m = {memory} iterations" (e.iterations ≤ 6)
+    for i in [0:5] do
+      expectNear s!"lbfgs quad5 m = {memory} x{i}" e.x[i]! (want[i]!) 1e-7
+  let dflt := Optim.minimize q y0 (.lbfgs 10 .strongWolfe) { gtol := 1e-8 }
+  expect "lbfgs quad5 default status" (dflt.status == .converged)
+  IO.println s!"L-BFGS quadratic n = 5, m = 10, c₂ = 0.9: {dflt.iterations} iterations, \
+    {dflt.evals} evaluations"
+
 /-- Runs the Optimization tests; throws on failure. -/
 def SciLeanRebornTests.Optim.run : IO Unit := do
   SciLeanRebornTests.Optim.goldenTests
@@ -385,3 +453,4 @@ def SciLeanRebornTests.Optim.run : IO Unit := do
   SciLeanRebornTests.Optim.lineSearchTests
   SciLeanRebornTests.Optim.descentTests
   SciLeanRebornTests.Optim.bfgsTests
+  SciLeanRebornTests.Optim.lbfgsTests

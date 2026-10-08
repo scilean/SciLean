@@ -380,3 +380,15 @@ r = optimize.minimize(lambda x: 0.5 * x @ Aq @ x - bq @ x, np.zeros(5), jac=lamb
                       method="BFGS", options={"gtol": 1e-8})
 print("minimize BFGS quadratic n=5: nit", r.nit, "nfev", r.nfev, "x", r.x.tolist(),
       "exact", np.linalg.solve(Aq, bq).tolist())
+
+# Optimization: L-BFGS. SciPy `minimize(method='L-BFGS-B')` without bounds, `maxcor = 10` (the
+# default), on Rosenbrock from (-1.2, 1) and on the 5-dimensional quadratic of the BFGS section;
+# `gtol` is the max-norm of the projected gradient; also with `ftol = 0` so that only `gtol` stops it
+for gt in (1e-5, 1e-8):
+    r = optimize.minimize(optimize.rosen, [-1.2, 1.0], jac=optimize.rosen_der, method="L-BFGS-B",
+                          options={"maxcor": 10, "gtol": gt, "ftol": 0})
+    print(f"minimize L-BFGS-B Rosenbrock gtol={gt}: x", r.x.tolist(), "fun", repr(float(r.fun)),
+          "nit", r.nit, "nfev", r.nfev, "njev", r.njev, "status", r.status)
+r = optimize.minimize(lambda x: 0.5 * x @ Aq @ x - bq @ x, np.zeros(5), jac=lambda x: Aq @ x - bq,
+                      method="L-BFGS-B", options={"maxcor": 10, "gtol": 1e-8, "ftol": 0})
+print("minimize L-BFGS-B quadratic n=5: nit", r.nit, "nfev", r.nfev, "x", r.x.tolist())
