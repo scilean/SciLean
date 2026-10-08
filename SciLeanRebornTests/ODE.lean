@@ -91,9 +91,134 @@ def testVec : IO Unit := do
     for i in List.finRange 4 do
       expect s!"copyInto [{i}]" (got[i] == x[i]) s!"got {got[i]}, want {x[i]}"
 
+/-! ### One step against hand-written formulas -/
+
+/-- A state of the test system as a plain pair, for the reference formulas (independent of
+`Tensor`). -/
+abbrev V2 := Float × Float
+
+/-- Reference `x + s • y`. -/
+def V2.axpy (s : Float) (y x : V2) : V2 := (x.1 + s * y.1, x.2 + s * y.2)
+
+/-- The test system, the forced pendulum `u₀' = u₁`, `u₁' = -sin u₀ + cos t`, on pairs. -/
+def fPair (t : Float) (u : V2) : V2 := (u.2, -Float.sin u.1 + Float.cos t)
+
+/-- The same system as an out-of-place right-hand side on `Float^[2]`. -/
+def fTensor (t : Float) (u : Float^[2]) : Float^[2] :=
+  ⊞[u[(1 : Fin 2)], -Float.sin u[(0 : Fin 2)] + Float.cos t]
+
+/-- Reference explicit Runge–Kutta step by the plain definition, with the coefficients as arrays
+of rows (`a[i][j]`, `j < i` read), `b` and `c`. -/
+def refRK (a : Array (Array Float)) (b c : Array Float) (t h : Float) (x : V2) : V2 := Id.run do
+  let mut ks : Array V2 := #[]
+  for i in [0:b.size] do
+    let mut arg := x
+    for j in [0:i] do
+      arg := V2.axpy (h * (a[i]!)[j]!) ks[j]! arg
+    ks := ks.push (fPair (t + c[i]! * h) arg)
+  let mut res := x
+  for i in [0:b.size] do
+    res := V2.axpy (h * b[i]!) ks[i]! res
+  return res
+
+/-- Euler, midpoint, Heun, Ralston and classical Runge–Kutta 4, as the closed formulas of the
+base theorems `step_euler`, `step_midpoint`, `step_heun`, `step_ralston` and the textbook rk4. -/
+def closedStep (name : String) (t h : Float) (x : V2) : V2 :=
+  let k1 := fPair t x
+  match name with
+  | "euler" => V2.axpy h k1 x
+  | "midpoint" => V2.axpy h (fPair (t + h / 2) (V2.axpy (h / 2) k1 x)) x
+  | "heun" | "heunEuler" =>
+    V2.axpy (h / 2) (k1.1 + (fPair (t + h) (V2.axpy h k1 x)).1,
+      k1.2 + (fPair (t + h) (V2.axpy h k1 x)).2) x
+  | "ralston" =>
+    let k2 := fPair (t + 2 * h / 3) (V2.axpy (2 * h / 3) k1 x)
+    V2.axpy h (0.25 * k1.1 + 0.75 * k2.1, 0.25 * k1.2 + 0.75 * k2.2) x
+  | _ =>
+    let k2 := fPair (t + h / 2) (V2.axpy (h / 2) k1 x)
+    let k3 := fPair (t + h / 2) (V2.axpy (h / 2) k2 x)
+    let k4 := fPair (t + h) (V2.axpy h k3 x)
+    V2.axpy (h / 6) (k1.1 + 2 * k2.1 + 2 * k3.1 + k4.1, k1.2 + 2 * k2.2 + 2 * k3.2 + k4.2) x
+
+/-- Dormand–Prince 5(4) coefficients, typed from the published table (rational numbers as
+quotients), rows of `a`. -/
+def dopriA : Array (Array Float) :=
+  #[#[], #[1 / 5], #[3 / 40, 9 / 40], #[44 / 45, -56 / 15, 32 / 9],
+    #[19372 / 6561, -25360 / 2187, 64448 / 6561, -212 / 729],
+    #[9017 / 3168, -355 / 33, 46732 / 5247, 49 / 176, -5103 / 18656],
+    #[35 / 384, 0, 500 / 1113, 125 / 192, -2187 / 6784, 11 / 84]]
+
+def dopriB : Array Float := #[35 / 384, 0, 500 / 1113, 125 / 192, -2187 / 6784, 11 / 84, 0]
+
+def dopriC : Array Float := #[0, 1 / 5, 3 / 10, 4 / 5, 8 / 9, 1, 1]
+
+/-- Tsitouras 5(4) coefficients, typed from the published decimals. -/
+def tsitA : Array (Array Float) :=
+  #[#[], #[0.161], #[-0.008480655492356989, 0.335480655492357],
+    #[2.8971530571054935, -6.359448489975075, 4.3622954328695815],
+    #[5.325864828439257, -11.748883564062828, 7.4955393428898365, -0.09249506636175525],
+    #[5.86145544294642, -12.92096931784711, 8.159367898576159, -0.071584973281401,
+      -0.028269050394068383],
+    #[0.09646076681806523, 0.01, 0.4798896504144996, 1.379008574103742, -3.290069515436081,
+      2.324710524099774]]
+
+def tsitB : Array Float :=
+  #[0.09646076681806523, 0.01, 0.4798896504144996, 1.379008574103742, -3.290069515436081,
+    2.324710524099774, 0]
+
+def tsitC : Array Float := #[0, 0.161, 0.327, 0.9, 0.9800255409045097, 1, 1]
+
+/-- Bogacki–Shampine 3(2) coefficients, rows of `a`. -/
+def bsA : Array (Array Float) := #[#[], #[1 / 2], #[0, 3 / 4], #[2 / 9, 1 / 3, 4 / 9]]
+
+def bsB : Array Float := #[2 / 9, 1 / 3, 4 / 9, 0]
+
+def bsC : Array Float := #[0, 1 / 2, 3 / 4, 1]
+
+/-- The Bogacki–Shampine 3(2) tableau as a `custom` method (order 3, embedded weights `b̂`). -/
+def bsMethod : ODE.Method Float :=
+  .custom (s := 4)
+    { a := ⊞[[0, 0, 0, 0], [1 / 2, 0, 0, 0], [0, 3 / 4, 0, 0], [2 / 9, 1 / 3, 4 / 9, 0]]
+      b := ⊞[2 / 9, 1 / 3, 4 / 9, 0]
+      c := ⊞[0, 1 / 2, 3 / 4, 1]
+      bHat := some ⊞[7 / 24, 1 / 4, 1 / 3, 1 / 8] } 3
+
+/-- Checks that `ODE.step m fTensor t h x` is the pair `want`, within `tol`. -/
+def expectStep (name : String) (m : ODE.Method Float) (t h : Float) (x : V2) (want : V2)
+    (tol : Float) : IO Unit := do
+  let got := ODE.step m fTensor t h (⊞[x.1, x.2] : Float^[2])
+  expectNear s!"step {name} h={h} [0]" got[(0 : Fin 2)] want.1 tol
+  expectNear s!"step {name} h={h} [1]" got[(1 : Fin 2)] want.2 tol
+
+/-- One step of every method from `(t, x) = (0.2, (0.5, -0.3))` of the forced pendulum, with
+`h = 0.1`, `h = -0.1` (backward) and `h = 0`. `euler`, `midpoint`, `heun`, `heunEuler`, `ralston`
+and `rk4` are compared with closed formulas; `dopri5`, `tsit5` and the `custom` Bogacki–Shampine
+tableau with a plain explicit Runge–Kutta loop over independently typed coefficient arrays. The
+two sides differ only by the order of floating-point operations: the tolerance `1e-14` is 50
+times the largest observed difference (`≤ 2e-16`, checked by running with that tolerance), far
+below the differences between methods. With `h = 0` the step is exactly `x`. -/
+def testStep : IO Unit := do
+  let t := 0.2
+  let x : V2 := (0.5, -0.3)
+  let tol := 1e-14
+  let closed : List (String × ODE.Method Float) :=
+    [("euler", .euler), ("midpoint", .midpoint), ("heun", .heun), ("ralston", .ralston),
+     ("heunEuler", .heunEuler), ("rk4", .rk4)]
+  let loops : List (String × ODE.Method Float × Array (Array Float) × Array Float × Array Float) :=
+    [("dopri5", .dopri5, dopriA, dopriB, dopriC), ("tsit5", .tsit5, tsitA, tsitB, tsitC),
+     ("bs3", bsMethod, bsA, bsB, bsC)]
+  for h in [0.1, -0.1] do
+    for (name, m) in closed do
+      expectStep name m t h x (closedStep name t h x) tol
+    for (name, m, a, b, c) in loops do
+      expectStep name m t h x (refRK a b c t h x) tol
+  for (name, m) in closed ++ loops.map (fun (n, m, _) => (n, m)) do
+    expectStep name m t 0 x x 0
+
 /-- Runs the ODE tests. -/
 def run : IO Unit := do
   testTableaux
   testVec
+  testStep
 
 end SciLeanRebornTests.ODE

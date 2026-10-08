@@ -2,6 +2,7 @@ module
 
 public import SciLeanReborn.Basic
 public import SciLeanReborn.ODE.Basic
+public import SciLeanReborn.ODE.Impl.Step
 public import SciLeanReborn.ODE.Impl.Vec
 public import SciLeanReborn.ODE.Spec.Vec
 public import Mathlib.Algebra.BigOperators.Group.Finset.Basic
@@ -43,7 +44,8 @@ variable {I : Type} {nI : ℕ} [IndexType I nI]
 /-- One step of `method` from `(t, x)` with step `h`, by the Butcher formula of `method.tableau`:
 `kᵢ = f (t + cᵢ h) (x + h • ∑ⱼ<ᵢ aᵢⱼ • kⱼ)` (only `j < i` is read), result `x + h • ∑ᵢ bᵢ • kᵢ`.
 The map `solveFixed` iterates and the state `solve` accepts. -/
-def step (method : Method R) (f : R → R^[I] → R^[I]) (t h : R) (x : R^[I]) : R^[I] := sorry
+def step (method : Method R) (f : R → R^[I] → R^[I]) (t h : R) (x : R^[I]) : R^[I] :=
+  Impl.ODE.step method f t h x
 
 /-- Local error estimate of `step method f t h x`, `p = method.order`. With an embedded solution
 (`bHat` of the tableau: `heunEuler`, `dopri5`, `tsit5`, a `custom` tableau with `bHat`) it is
