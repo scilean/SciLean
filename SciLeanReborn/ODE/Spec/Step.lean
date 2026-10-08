@@ -3,6 +3,7 @@ module
 public import SciLeanReborn.ODE.Impl.Step
 public import SciLeanReborn.ODE.Spec.Tableau
 public import SciLeanReborn.ODE.Spec.Vec
+public import SciLeanReborn.ODE.Theory.Polynomial
 public import SciLeanReborn.ODE.Theory.RungeKutta
 
 /-!
@@ -295,5 +296,65 @@ step: both are `stepWith` of tableaux with the same `a`, `b`, `c`). -/
 theorem step_heunEuler (f : ℝ → ℝ^[I] → ℝ^[I]) (t h : ℝ) (x : ℝ^[I]) :
     Impl.ODE.step (.heunEuler : Method ℝ) f t h x = Impl.ODE.step (.heun : Method ℝ) f t h x :=
   rfl
+
+/-- Transport of a sum `∑ᵢ Bᵢ Cᵢ^e` along equalities of the coefficient functions. -/
+theorem quad_sum_congr {n : ℕ} (B C b c : Fin n → ℝ) (hb : B = b) (hc : C = c) (e : ℕ) :
+    ∑ i, B i * C i ^ e = ∑ i, b i * c i ^ e := by
+  subst hb hc; rfl
+
+/-- The base `ODE.step_polynomial` (for `Impl.ODE.step`): a method with the quadrature conditions
+integrates a polynomial right-hand side of degree `< order` exactly. Proof: routine
+(`step_eq_rkStep`, `Theory.ODE.rkStep_polynomial`). -/
+theorem step_polynomial (method : Method ℝ)
+    (hord : ∀ k : ℕ, 1 ≤ k → k ≤ method.order →
+      ∑ i : Fin method.stages, method.tableau.b[i] * method.tableau.c[i] ^ (k - 1) = 1 / k)
+    (a : Fin method.order → ℝ^[I]) (t h : ℝ) :
+    Impl.ODE.step method (fun s _ => ∑ k : Fin method.order, s ^ (k : ℕ) • a k) t h
+        (∑ k : Fin method.order, (t ^ ((k : ℕ) + 1) / ((k : ℕ) + 1)) • a k) =
+      ∑ k : Fin method.order, ((t + h) ^ ((k : ℕ) + 1) / ((k : ℕ) + 1)) • a k := by
+  rw [step_eq_rkStep]
+  exact Theory.ODE.rkStep_polynomial _ _ _ method.order hord a t h
+
+/-- The base `ODE.Method.quadrature_conditions`: the named methods with rational coefficients
+satisfy `∑ᵢ bᵢ cᵢ^(k-1) = 1/k` up to their order. Proof: routine (the coefficient lemmas of
+`Spec/Tableau.lean`, `interval_cases k`, `Fin.sum_univ_succ`, `norm_num`; `heunEuler` has heun's
+`b` and `c`). -/
+theorem quadrature_conditions (method : Method ℝ)
+    (hm : method = .euler ∨ method = .midpoint ∨ method = .heun ∨ method = .ralston ∨
+      method = .heunEuler ∨ method = .rk4 ∨ method = .dopri5) (k : ℕ) (hk : 1 ≤ k)
+    (hkp : k ≤ method.order) :
+    ∑ i : Fin method.stages, method.tableau.b[i] * method.tableau.c[i] ^ (k - 1) = 1 / k := by
+  rcases hm with rfl | rfl | rfl | rfl | rfl | rfl | rfl
+  · refine (quad_sum_congr _ _ _ _ euler_b euler_c (k - 1)).trans ?_
+    show ∑ i : Fin 1, _ = _
+    have hk' : k ≤ 1 := hkp
+    interval_cases k
+    simp
+  · refine (quad_sum_congr _ _ _ _ midpoint_b midpoint_c (k - 1)).trans ?_
+    show ∑ i : Fin 2, _ = _
+    have hk' : k ≤ 2 := hkp
+    interval_cases k <;> simp [Fin.sum_univ_succ]
+  · refine (quad_sum_congr _ _ _ _ heun_b heun_c (k - 1)).trans ?_
+    show ∑ i : Fin 2, _ = _
+    have hk' : k ≤ 2 := hkp
+    interval_cases k <;> simp [Fin.sum_univ_succ]
+    all_goals norm_num
+  · refine (quad_sum_congr _ _ _ _ ralston_b ralston_c (k - 1)).trans ?_
+    show ∑ i : Fin 2, _ = _
+    have hk' : k ≤ 2 := hkp
+    interval_cases k <;> simp [Fin.sum_univ_succ] <;> norm_num
+  · refine (quad_sum_congr _ _ _ _ heun_b heun_c (k - 1)).trans ?_
+    show ∑ i : Fin 2, _ = _
+    have hk' : k ≤ 2 := hkp
+    interval_cases k <;> simp [Fin.sum_univ_succ]
+    all_goals norm_num
+  · refine (quad_sum_congr _ _ _ _ rk4_b rk4_c (k - 1)).trans ?_
+    show ∑ i : Fin 4, _ = _
+    have hk' : k ≤ 4 := hkp
+    interval_cases k <;> simp [Fin.sum_univ_succ] <;> norm_num
+  · refine (quad_sum_congr _ _ _ _ dopri5_b dopri5_c (k - 1)).trans ?_
+    show ∑ i : Fin 7, _ = _
+    have hk' : k ≤ 5 := hkp
+    interval_cases k <;> simp [Fin.sum_univ_succ] <;> norm_num
 
 end SciLeanReborn.Spec.ODE

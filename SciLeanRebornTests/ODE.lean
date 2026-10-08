@@ -59,6 +59,20 @@ info: 'SciLeanReborn.ODE.step_heunEuler' depends on axioms:
 #guard_msgs (whitespace := lax) in
 #print axioms SciLeanReborn.ODE.step_heunEuler
 
+/--
+info: 'SciLeanReborn.ODE.step_polynomial' depends on axioms:
+[propext, Classical.choice, Quot.sound]
+-/
+#guard_msgs (whitespace := lax) in
+#print axioms SciLeanReborn.ODE.step_polynomial
+
+/--
+info: 'SciLeanReborn.ODE.Method.quadrature_conditions' depends on axioms:
+[propext, Classical.choice, Quot.sound]
+-/
+#guard_msgs (whitespace := lax) in
+#print axioms SciLeanReborn.ODE.Method.quadrature_conditions
+
 namespace SciLeanRebornTests.ODE
 
 /-- Sum of `g i` over `Fin s`. -/

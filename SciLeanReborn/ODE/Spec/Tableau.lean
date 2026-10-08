@@ -7,8 +7,9 @@ public import SciLeanReborn.ODE.Basic
 
 The weights `b`, nodes `c` and the used entry `a₁₀` of the two-stage methods, read off
 `Method.tableau` at `ℝ`, for the one-step formulas `step_euler`, `step_midpoint`, `step_heun`,
-`step_ralston`, `step_heunEuler`. `heunEuler` has the tensors of `heun` (it differs by `bHat`
-only).
+`step_ralston`, `step_heunEuler`; and `b`, `c` of `rk4` and `dopri5`, for the quadrature
+conditions. `heunEuler` has the tensors of `heun` (it differs by `bHat` only). `tsit5` has no
+lemma: its coefficients get no theorem.
 -/
 
 @[expose] public section
@@ -143,6 +144,50 @@ theorem ralston_a (i j : Fin (Method.ralston : Method ℝ).stages) (hi : i.val =
   unfold Impl.ODE.ralstonA
   rw [Tensor.getElem_eq_get, Tensor.get_ofVector]
   rfl
+
+/-- The weights `b = 1/6, 1/3, 1/3, 1/6` of the classical Runge–Kutta method at `ℝ`. Proof: by computation. -/
+theorem rk4_b :
+    (fun i : Fin (Method.rk4 : Method ℝ).stages => (Method.rk4 : Method ℝ).tableau.b[i]) =
+      ![1 / 6, 1 / 3, 1 / 3, 1 / 6] := by
+  funext ⟨i, hi⟩
+  have hi' : i < 4 := hi
+  show (Impl.ODE.rk4B : ℝ^[4])[(⟨i, hi'⟩ : Fin 4)] = _
+  unfold Impl.ODE.rk4B
+  rw [Tensor.getElem_eq_get, Tensor.get_ofVector]
+  interval_cases i <;> rfl
+
+/-- The nodes `c = 0, 1/2, 1/2, 1` of the classical Runge–Kutta method at `ℝ`. Proof: by computation. -/
+theorem rk4_c :
+    (fun i : Fin (Method.rk4 : Method ℝ).stages => (Method.rk4 : Method ℝ).tableau.c[i]) =
+      ![0, 1 / 2, 1 / 2, 1] := by
+  funext ⟨i, hi⟩
+  have hi' : i < 4 := hi
+  show (Impl.ODE.rk4C : ℝ^[4])[(⟨i, hi'⟩ : Fin 4)] = _
+  unfold Impl.ODE.rk4C
+  rw [Tensor.getElem_eq_get, Tensor.get_ofVector]
+  interval_cases i <;> rfl
+
+/-- The weights `b` of Dormand–Prince 5(4) at `ℝ`. Proof: by computation. -/
+theorem dopri5_b :
+    (fun i : Fin (Method.dopri5 : Method ℝ).stages => (Method.dopri5 : Method ℝ).tableau.b[i]) =
+      ![35 / 384, 0, 500 / 1113, 125 / 192, -2187 / 6784, 11 / 84, 0] := by
+  funext ⟨i, hi⟩
+  have hi' : i < 7 := hi
+  show (Impl.ODE.dopri5B : ℝ^[7])[(⟨i, hi'⟩ : Fin 7)] = _
+  unfold Impl.ODE.dopri5B
+  rw [Tensor.getElem_eq_get, Tensor.get_ofVector]
+  interval_cases i <;> rfl
+
+/-- The nodes `c` of Dormand–Prince 5(4) at `ℝ`. Proof: by computation. -/
+theorem dopri5_c :
+    (fun i : Fin (Method.dopri5 : Method ℝ).stages => (Method.dopri5 : Method ℝ).tableau.c[i]) =
+      ![0, 1 / 5, 3 / 10, 4 / 5, 8 / 9, 1, 1] := by
+  funext ⟨i, hi⟩
+  have hi' : i < 7 := hi
+  show (Impl.ODE.dopri5C : ℝ^[7])[(⟨i, hi'⟩ : Fin 7)] = _
+  unfold Impl.ODE.dopri5C
+  rw [Tensor.getElem_eq_get, Tensor.get_ofVector]
+  interval_cases i <;> rfl
 
 /-- Heun–Euler has the matrix, weights and nodes of Heun's method (only `bHat` differs).
 Proof: `rfl` (`Method.tableau` uses the same tensors). -/

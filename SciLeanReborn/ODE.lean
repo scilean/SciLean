@@ -33,7 +33,10 @@ Initial value problems `x' = f t x`, `x t0 = x0` on `[t0, t1]`, states in `R^[I]
   solvers for an in-place right-hand side `f t x dx`; the pure ones are defined from them.
 * `step`, `stepError`, `errorNorm`: one step, its error estimate and the acceptance test.
 
-Skeleton for review: every body and proof is `sorry`; there is no `Impl`, `Spec` or `Theory`.
+Implemented: `Method.tableau`, `step`, `stepError` and `errorNorm`. Proved at `ℝ`: the one-step
+theorems (`step_eq`, the method formulas `step_euler` … `step_heunEuler`, `step_polynomial`,
+`Method.quadrature_conditions`). The solvers (`solve`, `solveFixed`, `Result.eval`, `solveUntil`
+and the final-state solvers) and their theorems are still `sorry` (ODE plan, Phases 2–4).
 -/
 
 @[expose] public section
@@ -198,7 +201,8 @@ theorem step_polynomial (method : Method ℝ)
     (a : Fin method.order → ℝ^[I]) (t h : ℝ) :
     step method (fun s _ => ∑ k : Fin method.order, s ^ (k : ℕ) • a k) t h
         (∑ k : Fin method.order, (t ^ ((k : ℕ) + 1) / ((k : ℕ) + 1)) • a k) =
-      ∑ k : Fin method.order, ((t + h) ^ ((k : ℕ) + 1) / ((k : ℕ) + 1)) • a k := sorry
+      ∑ k : Fin method.order, ((t + h) ^ ((k : ℕ) + 1) / ((k : ℕ) + 1)) • a k :=
+  Spec.ODE.step_polynomial method hord a t h
 
 /-- The conditions `hord` of `step_polynomial` hold for the named methods with rational
 coefficients (all but `tsit5` and `custom`; `tsit5` has decimal coefficients that satisfy them only
@@ -207,7 +211,8 @@ theorem Method.quadrature_conditions (method : Method ℝ)
     (hm : method = .euler ∨ method = .midpoint ∨ method = .heun ∨ method = .ralston ∨
       method = .heunEuler ∨ method = .rk4 ∨ method = .dopri5) (k : ℕ) (hk : 1 ≤ k)
     (hkp : k ≤ method.order) :
-    ∑ i : Fin method.stages, method.tableau.b[i] * method.tableau.c[i] ^ (k - 1) = 1 / k := sorry
+    ∑ i : Fin method.stages, method.tableau.b[i] * method.tableau.c[i] ^ (k - 1) = 1 / k :=
+  Spec.ODE.quadrature_conditions method hm k hk hkp
 
 /-- Lipschitz constant `Λ` of the increment `x ↦ ∑ᵢ bᵢ • kᵢ` of `method` for an `L`-Lipschitz `f`
 and `h * L ≤ 1`: `Λ = L * ∑ᵢ |bᵢ| * (1 + α) ^ (s - 1)`, `α = maxᵢ ∑ⱼ<ᵢ |aᵢⱼ|`, `s` the stages.

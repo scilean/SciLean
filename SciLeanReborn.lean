@@ -19,7 +19,7 @@ Five areas, each with a base file that delegates to `Impl/`, `Spec/` and `Theory
 | `Quad` | `Rule` (`gaussLegendre`, `gaussKronrod`, `clenshawCurtis`, `trapezoid`, `simpson`), `integrate`, `integrateOn` | exactness on polynomials, composite error bounds, converged ⇒ estimate ≤ tol |
 | `Interp` | `interp1D`, `Interp1D.uniform`, `eval`/`deriv`/`integral`, `chebyshevNodes`, `Interp2D` | interpolates the data, `h²/8`, `5/384 h⁴`, Chebyshev bound, `= Lagrange.interpolate` |
 | `Optim` | `minimize` (`gradientDescent`/`bfgs`/`lbfgs` × line search), `minimizeNewton`, `nelderMead`, `minimize1D`, `goldenSection` | converged ⇒ `‖∇f‖ ≤ gtol`, monotone decrease, GD rate, unimodal 1D guarantee |
-| `ODE` | `solve`, `solveFixed`, `Result.eval`, `solveUntil`, `step` (skeleton, all `sorry`) | step = Butcher formula, `O(hᵖ)` with Lipschitz `f`, accepted steps pass the error test, dense output interpolates |
+| `ODE` | `solve`, `solveFixed`, `Result.eval`, `solveUntil`, `step` (step, error estimate, error norm and one-step theorems done; solvers still `sorry`) | step = Butcher formula, `O(hᵖ)` with Lipschitz `f`, accepted steps pass the error test, dense output interpolates |
 
 Conventions: `SciLeanReborn/Basic.lean`. Usage: `SciLeanReborn/Examples.lean`, which is built
 separately (`lake build SciLeanReborn.Examples`); nothing in the library imports it.
