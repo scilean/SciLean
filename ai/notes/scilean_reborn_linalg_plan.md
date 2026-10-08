@@ -133,6 +133,18 @@ Settled by the planner:
 - Zero tests that guard a division or a breakdown (pivots, the Cholesky diagonal, Householder
   and Givens norms, Jacobi and `rcond` tests, Arnoldi/Lanczos breakdown, the CG and GMRES
   denominators) are exact tests, each marked `GAP(N18)` with the scale it should use.
+- The Ritz values keep their return types (`Arnoldi.ritzValues : R^[k] × R^[k]`,
+  `LanczosCoeffs.ritzValues : R^[k]`) and do not return the status of the inner `schur`. Their
+  specification goes through the public accessors `Arnoldi.ritzBlock` and
+  `LanczosCoeffs.ritzBlock` (the leading `m × m` block, `m = ritzSize = min (steps + 1) k`):
+  `ritzValues_spec` says that the first `m` entries are the eigenvalues of `schur ritzBlock cfg`
+  (sorted, for Lanczos), `ritzValues_charpoly` that they are the roots of the block's
+  characteristic polynomial when `cfg.tol ≤ 0` and `(schur ritzBlock cfg).status = .converged`
+  (the hypothesis states the status that the entry point drops), and
+  `Arnoldi.ritzValues_exact_of_breakdown` / `Lanczos.ritzValues_exact_of_breakdown` that after a
+  breakdown they are eigenvalues of `A` (the plan's "Ritz values exact"). The alternative, to
+  return the Schur `Status` with the values (as Q2 does for the iterative methods), is open for
+  the review; it would change the return type and `Examples.ritzValues`.
 - Already delegating: `LU.factor`, `LU.solve`, `solveUpperTriangular` (through the new
   `Impl.LinearAlgebra.LU.solveUpperTriangular`), `solveTridiagonal`, `solveCyclicTridiagonal`;
   `LU.rowPerm`, `Arnoldi.vec`, `Lanczos.vec`, `cg` and `gmres` (defined from the in-place forms)

@@ -356,20 +356,39 @@ def Lanczos.vec {k : ℕ} (l : Lanczos R I k) (j : Fin (k + 1)) : R^[I] :=
   have : Inhabited R := ⟨0⟩
   l.basis.curry[j]
 
-/-- The Ritz values of `a`: the eigenvalues of the leading `m × m` block of `a.h`, with
-`m = min (a.steps + 1) k` (`Hₖ` without a breakdown, the invariant block `H_{steps+1}` after
-one), computed by `schur` of that block with `cfg` and read by `Schur.eigenvalues` as real and
-imaginary parts `(re, im)`, in its order (conjugate pairs adjacent). The entries from `m` on are
-`0`. The status of the Schur iteration is not returned; on `maxIter` the values are estimates.
-Cost `O(m³)`. -/
+/-- The size `m = min (a.steps + 1) k` of the Ritz block of `a`: `k` without a breakdown
+(`Hₖ`), `steps + 1` after one (the invariant block). -/
+def Arnoldi.ritzSize {k : ℕ} (a : Arnoldi R I k) : ℕ := min (a.steps + 1) k
+
+/-- The Ritz block of `a`: the leading `m × m` block of `a.h`, `m = a.ritzSize`, entry
+`(i, j)` is `a.h[i, j]`. It is square because `m ≤ k`; after a breakdown it is the matrix of `A`
+on the invariant Krylov space. -/
+def Arnoldi.ritzBlock {k : ℕ} (a : Arnoldi R I k) : R^[a.ritzSize, a.ritzSize] := sorry
+
+/-- The size `m = min (c.steps + 1) k` of the Ritz block of `c`, as for `Arnoldi.ritzSize`. -/
+def LanczosCoeffs.ritzSize {k : ℕ} (c : LanczosCoeffs R k) : ℕ := min (c.steps + 1) k
+
+/-- The Ritz block of `c`: the leading `m × m` block of the symmetric tridiagonal `Tₖ`,
+`m = c.ritzSize`, with `α₀, …, α_{m-1}` on the diagonal and `β₀, …, β_{m-2}` on the sub- and
+superdiagonal. -/
+def LanczosCoeffs.ritzBlock {k : ℕ} (c : LanczosCoeffs R k) : R^[c.ritzSize, c.ritzSize] :=
+  sorry
+
+/-- The Ritz values of `a`: the eigenvalues of `a.ritzBlock`, the leading `m × m` block of `a.h`
+with `m = a.ritzSize`, computed by `schur` of that block with `cfg` and read by
+`Schur.eigenvalues` as real and imaginary parts `(re, im)`, in its order (conjugate pairs
+adjacent). The entries from `m` on are `0`. The status of the Schur iteration is not returned;
+on `maxIter` the values are estimates, and the theorems below that need the exact values state
+the status of `schur a.ritzBlock cfg` as a hypothesis. Cost `O(m³)`. -/
 def Arnoldi.ritzValues {k : ℕ} (a : Arnoldi R I k) (cfg : Config R := {}) : R^[k] × R^[k] :=
   sorry
 
-/-- The Ritz values of the coefficients `c`: the eigenvalues of the leading `m × m` block of the
-symmetric tridiagonal `Tₖ`, with `m = min (c.steps + 1) k`, which are real; computed by `schur`
-of the formed block with `cfg` (the symmetric tridiagonal QR algorithm, LAPACK `steqr`, is the
-`O(m²)` alternative), in ascending order in the entries `0, …, m - 1`; the entries from `m` on
-are `0`. The status of the Schur iteration is not returned. Cost `O(m³)`. -/
+/-- The Ritz values of the coefficients `c`: the eigenvalues of `c.ritzBlock`, the leading
+`m × m` block of the symmetric tridiagonal `Tₖ` with `m = c.ritzSize`, which are real; computed
+by `schur` of that block with `cfg` (the symmetric tridiagonal QR algorithm, LAPACK `steqr`, is
+the `O(m²)` alternative), sorted in ascending order in the entries `0, …, m - 1`; the entries
+from `m` on are `0`. The status of the Schur iteration is not returned, as for
+`Arnoldi.ritzValues`. Cost `O(m³)`. -/
 def LanczosCoeffs.ritzValues {k : ℕ} (c : LanczosCoeffs R k) (cfg : Config R := {}) : R^[k] :=
   sorry
 
@@ -1010,6 +1029,93 @@ theorem lanczos_eq_arnoldi (A : ℝ^[I] →ₗ[ℝ] ℝ^[I]) (hA : A.IsSymmetric
         Tensor.matrixEquiv (K := ℝ) a.h j.castSucc i) ∧
       (∀ i j : Fin k, (i : ℕ) + 1 < j → Tensor.matrixEquiv (K := ℝ) a.h i.castSucc j = 0) ∧
       lanczosCoeffs A b k = l.toLanczosCoeffs :=
+  sorry
+
+/-- The Ritz values of `a` are those of its Ritz block: the entries `i < m` of
+`a.ritzValues cfg` are the real and imaginary parts of `(schur a.ritzBlock cfg).eigenvalues`
+(the entries of `Fin m` sent into `Fin k` by `Fin.castLE`), and the entries from `m` on are `0`.
+Proof: routine (by unfolding `Arnoldi.ritzValues`, once its body is implemented). -/
+theorem Arnoldi.ritzValues_spec {k : ℕ} (a : Arnoldi ℝ I k) (cfg : Config ℝ) :
+    (∀ i : Fin a.ritzSize,
+      Tensor.finvecEquiv (K := ℝ) (a.ritzValues cfg).1 (Fin.castLE (min_le_right _ _) i) =
+        Tensor.finvecEquiv (K := ℝ) (schur a.ritzBlock cfg).eigenvalues.1 i ∧
+      Tensor.finvecEquiv (K := ℝ) (a.ritzValues cfg).2 (Fin.castLE (min_le_right _ _) i) =
+        Tensor.finvecEquiv (K := ℝ) (schur a.ritzBlock cfg).eigenvalues.2 i) ∧
+    ∀ i : Fin k, a.ritzSize ≤ i →
+      Tensor.finvecEquiv (K := ℝ) (a.ritzValues cfg).1 i = 0 ∧
+        Tensor.finvecEquiv (K := ℝ) (a.ritzValues cfg).2 i = 0 :=
+  sorry
+
+/-- The Ritz values of `a` are the eigenvalues of its Ritz block, with multiplicity: with
+`cfg.tol ≤ 0` and a converged Schur iteration of the block, the characteristic polynomial of the
+block, mapped to `ℂ`, is `∏ᵢ (X - (re i + im i * I))` over the first `m` Ritz values.
+Proof: planned (`Arnoldi.ritzValues_spec` and `schur_eigenvalues` for the block). -/
+theorem Arnoldi.ritzValues_charpoly {k : ℕ} (a : Arnoldi ℝ I k) (cfg : Config ℝ)
+    (htol : cfg.tol ≤ 0) (hc : (schur a.ritzBlock cfg).status = .converged) :
+    (Tensor.matrixEquiv (K := ℝ) a.ritzBlock).charpoly.map (algebraMap ℝ ℂ) =
+      ∏ i : Fin a.ritzSize, (Polynomial.X - Polynomial.C
+        (⟨Tensor.finvecEquiv (K := ℝ) (a.ritzValues cfg).1 (Fin.castLE (min_le_right _ _) i),
+          Tensor.finvecEquiv (K := ℝ) (a.ritzValues cfg).2 (Fin.castLE (min_le_right _ _) i)⟩
+          : ℂ)) :=
+  sorry
+
+/-- The Ritz values of the coefficients `c` are the sorted eigenvalues of its Ritz block: the
+entries `i < m` of `c.ritzValues cfg` are a permutation of the real parts of
+`(schur c.ritzBlock cfg).eigenvalues`, in ascending order, and the entries from `m` on are `0`.
+Proof: routine (by unfolding `LanczosCoeffs.ritzValues`, once its body is implemented). -/
+theorem LanczosCoeffs.ritzValues_spec {k : ℕ} (c : LanczosCoeffs ℝ k) (cfg : Config ℝ) :
+    (∃ σ : Equiv.Perm (Fin c.ritzSize), ∀ i : Fin c.ritzSize,
+      Tensor.finvecEquiv (K := ℝ) (c.ritzValues cfg) (Fin.castLE (min_le_right _ _) i) =
+        Tensor.finvecEquiv (K := ℝ) (schur c.ritzBlock cfg).eigenvalues.1 (σ i)) ∧
+    Monotone (fun i : Fin c.ritzSize =>
+      Tensor.finvecEquiv (K := ℝ) (c.ritzValues cfg) (Fin.castLE (min_le_right _ _) i)) ∧
+    ∀ i : Fin k, c.ritzSize ≤ i → Tensor.finvecEquiv (K := ℝ) (c.ritzValues cfg) i = 0 :=
+  sorry
+
+/-- The Ritz values of the coefficients `c` are the real eigenvalues of its Ritz block, with
+multiplicity: with `cfg.tol ≤ 0` and a converged Schur iteration of the block (a symmetric
+matrix, so the imaginary parts are zero), the characteristic polynomial of the block, mapped to
+`ℂ`, is `∏ᵢ (X - ritzᵢ)` over the first `m` Ritz values.
+Proof: planned (`LanczosCoeffs.ritzValues_spec`, `schur_eigenvalues` for the block, and
+`schur_spec_exact`: the Schur form of a symmetric matrix is symmetric and quasi-triangular, so
+diagonal, and the imaginary parts vanish). -/
+theorem LanczosCoeffs.ritzValues_charpoly {k : ℕ} (c : LanczosCoeffs ℝ k) (cfg : Config ℝ)
+    (htol : cfg.tol ≤ 0) (hc : (schur c.ritzBlock cfg).status = .converged) :
+    (Tensor.matrixEquiv (K := ℝ) c.ritzBlock).charpoly.map (algebraMap ℝ ℂ) =
+      ∏ i : Fin c.ritzSize, (Polynomial.X - Polynomial.C (algebraMap ℝ ℂ
+        (Tensor.finvecEquiv (K := ℝ) (c.ritzValues cfg) (Fin.castLE (min_le_right _ _) i)))) :=
+  sorry
+
+/-- Ritz values exact at a breakdown, for Arnoldi: if the recurrence breaks down (`steps < k`,
+`b ≠ 0`), `cfg.tol ≤ 0` and the Schur iteration of the block converged, every Ritz value
+`re + im * I` of `a` (the first `m = steps + 1` entries) is an eigenvalue of `A`, i.e. a root of
+its characteristic polynomial mapped to `ℂ`.
+Proof: planned (`Arnoldi.ritzValues_charpoly`, then `arnoldi_breakdown`: the characteristic
+polynomial of the block, which is the leading block of `H̄ₖ` there, divides that of `A`, and
+the mapped polynomials keep the divisibility). -/
+theorem Arnoldi.ritzValues_exact_of_breakdown (A : ℝ^[I] →ₗ[ℝ] ℝ^[I]) (b : ℝ^[I]) (hb : b ≠ 0)
+    (k : ℕ) (a : Arnoldi ℝ I k) (ha : arnoldi A b k = a) (hs : a.steps < k) (cfg : Config ℝ)
+    (htol : cfg.tol ≤ 0) (hc : (schur a.ritzBlock cfg).status = .converged)
+    (i : Fin a.ritzSize) :
+    (((Tensor.finvecEquiv (K := ℝ) (I := I) (X := ℝ)).conj A).charpoly.map
+      (algebraMap ℝ ℂ)).IsRoot
+        ⟨Tensor.finvecEquiv (K := ℝ) (a.ritzValues cfg).1 (Fin.castLE (min_le_right _ _) i),
+          Tensor.finvecEquiv (K := ℝ) (a.ritzValues cfg).2 (Fin.castLE (min_le_right _ _) i)⟩ :=
+  sorry
+
+/-- Ritz values exact at a breakdown, for Lanczos: for a symmetric `A`, if the recurrence breaks
+down (`steps < k`, `b ≠ 0`), `cfg.tol ≤ 0` and the Schur iteration of the block converged, every
+Ritz value of `l` (the first `m = steps + 1` entries) is an eigenvalue of `A`.
+Proof: planned (`lanczos_eq_arnoldi` identifies the Ritz block with that of `arnoldi`, then
+`Arnoldi.ritzValues_exact_of_breakdown` with `LanczosCoeffs.ritzValues_charpoly`; the roots are
+real). -/
+theorem Lanczos.ritzValues_exact_of_breakdown (A : ℝ^[I] →ₗ[ℝ] ℝ^[I]) (hA : A.IsSymmetric)
+    (b : ℝ^[I]) (hb : b ≠ 0) (k : ℕ) (l : Lanczos ℝ I k) (hl : lanczos A b k = l)
+    (hs : l.steps < k) (cfg : Config ℝ) (htol : cfg.tol ≤ 0)
+    (hc : (schur l.toLanczosCoeffs.ritzBlock cfg).status = .converged)
+    (i : Fin l.toLanczosCoeffs.ritzSize) :
+    ((Tensor.finvecEquiv (K := ℝ) (I := I) (X := ℝ)).conj A).charpoly.IsRoot
+      (Tensor.finvecEquiv (K := ℝ) (l.ritzValues cfg) (Fin.castLE (min_le_right _ _) i)) :=
   sorry
 
 /-! ### Krylov solvers
