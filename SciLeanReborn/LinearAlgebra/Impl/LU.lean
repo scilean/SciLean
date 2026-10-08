@@ -103,6 +103,7 @@ def factorLoop (n : ℕ) : (fuel k : ℕ) → R^[n * n] → Vector (Fin n) n →
       let k' : Fin n := ⟨k, hk⟩
       let p := pivotRow n k' a
       let pv : R := a.get (flatIdx n p k p.2 hk)
+      -- GAP(N18): the pivot test should be `|pv| ≤ machinePrec · ‖A‖`.
       if req pv 0 then none
       else
         let a := eliminate n k' (swapRows n k' p a)

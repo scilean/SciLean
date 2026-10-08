@@ -82,6 +82,7 @@ namespace LU
 all of `A`. The result is `none` when a pivot is exactly zero, i.e. (at `ℝ`) exactly when `A` is
 singular; at `Float`, only an exactly zero pivot gives `none`, so a nearly singular matrix is
 factored with a large growth. -/
+-- GAP(N18): the pivot test `pivot = 0` should be `|pivot| ≤ machinePrec · ‖A‖`.
 def factor (A : R^[I, I]) : Option (LU R I) :=
   Impl.LinearAlgebra.LU.factor A
 
@@ -129,6 +130,7 @@ def solveLowerTriangular (L : R^[I, I]) (b : R^[I]) (unitDiagonal : Bool := fals
 right-hand side `b` has values in a value space `Y` (`R`, or vectors `R^[J]` for the spline
 moments). `none` when a pivot of the forward sweep is exactly zero; this does not happen for
 strictly row diagonally dominant systems. -/
+-- GAP(N18): the pivot test `βᵢ = 0` should be `|βᵢ| ≤ machinePrec · (|lᵢ| |c'ᵢ₋₁| + |dᵢ|)`.
 def solveTridiagonal {n : ℕ} {Y : Type} {nY : ℕ} [HasDefaultFlatRepr Y Rs]
     [HasFlatRepr Y Rs nY] [ValueSpace Y R] (lower diag upper : R^[n]) (b : Y^[n]) :
     Option (Y^[n]) :=
@@ -138,6 +140,9 @@ def solveTridiagonal {n : ℕ} {Y : Type} {nY : ℕ} [HasDefaultFlatRepr Y Rs]
 `lower i` and `upper i` added at the columns `(i - 1) mod m` and `(i + 1) mod m` (periodic
 splines). `none` when a block solve or the bordering pivot has an exactly zero pivot; this does
 not happen when `|lower i| + |upper i| < |diag i|` in every row. -/
+-- GAP(N18): the block pivot tests as in `solveTridiagonal`; for `m = 1` the test `s = 0` should
+-- be `|s| ≤ machinePrec · (|d₀| + |l₀| + |u₀|)`, and the bordering pivot test `α = 0` should be
+-- `|α| ≤ machinePrec · (|d₀| + |u₀ w₁| + |l₀ w_{m-1}|)`.
 def solveCyclicTridiagonal {m : ℕ} {Y : Type} {nY : ℕ} [HasDefaultFlatRepr Y Rs]
     [HasFlatRepr Y Rs nY] [ValueSpace Y R] (lower diag upper : R^[m]) (b : Y^[m]) :
     Option (Y^[m]) :=
@@ -152,6 +157,8 @@ lower triangle of `A` (the diagonal included), so `A` is taken to be the symmetr
 that lower triangle. The result is `none` when a pivot `Aᵢᵢ - ∑ⱼ<ᵢ Lᵢⱼ²` is not positive, i.e.
 (at `ℝ`) exactly when that matrix is not positive definite; at `Float`, the same test on the
 computed pivots. -/
+-- GAP(N18): the pivot test `pivot ≤ 0` guards the square root and the divisions by `Lⱼⱼ`; it
+-- should be `pivot ≤ machinePrec · Aᵢᵢ`.
 def factor (A : R^[I, I]) : Option (Cholesky R I) := sorry
 
 /-- Solves `A x = b` from the Cholesky factor `c` of `A`: forward substitution with `L`, then
