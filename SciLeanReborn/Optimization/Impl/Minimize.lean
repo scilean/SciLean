@@ -1,6 +1,7 @@
 module
 
 public import SciLeanReborn.Optimization.Basic
+public import SciLeanReborn.Optimization.Impl.LineSearch
 
 /-!
 # First-order minimization

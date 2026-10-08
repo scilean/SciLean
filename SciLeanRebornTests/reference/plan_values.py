@@ -345,3 +345,21 @@ for name, g, bnds in [("(x-1)^2 + sin x", lambda t: (t - 1) ** 2 + np.sin(t), (0
     r = optimize.minimize_scalar(g, bounds=bnds, method="bounded", options={"xatol": 1e-8})
     print(f"minimize_scalar bounded {name} on {bnds}:", repr(float(r.x)), "fun", repr(float(r.fun)),
           "nit", r.nit, "nfev", r.nfev)
+
+# Optimization: line search. SciPy `optimize.line_search` (Wolfe, MINPACK-2 `dcsrch`) on Rosenbrock
+# from (-1.2, 1) along -grad, c1 = 1e-4, c2 = 0.9: step, function evaluations, gradient evaluations
+def rosen(p):
+    return (1 - p[0]) ** 2 + 100 * (p[1] - p[0] ** 2) ** 2
+
+
+def rosen_grad(p):
+    return np.array([-2 * (1 - p[0]) - 400 * p[0] * (p[1] - p[0] ** 2), 200 * (p[1] - p[0] ** 2)])
+
+
+p0 = np.array([-1.2, 1.0])
+pk = -rosen_grad(p0)
+ls = optimize.line_search(rosen, rosen_grad, p0, pk, c1=1e-4, c2=0.9)
+print("line_search Rosenbrock (-1.2, 1) along -grad: alpha", repr(ls[0]), "fc", ls[1], "gc", ls[2],
+      "new_fval", repr(ls[3]), "old_fval", repr(ls[4]))
+print("Rosenbrock at start: f", repr(rosen(p0)), "grad", rosen_grad(p0).tolist(),
+      "slope", repr(float(rosen_grad(p0) @ pk)))

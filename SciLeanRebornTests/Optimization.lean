@@ -50,6 +50,25 @@ The width test is the contract: a converged result is within the final bracket w
 `xtol + rtol |x|` of the minimizer, plus the `√ε` slack of comparing values (the golden-section
 discussion above): the tolerance of the smooth tests is `1e-7`; for the kink and the endpoint it is
 the bracket width, `2e-8`.
+
+## Line searches
+
+`Impl.Optim.lsBacktracking`, `lsStrongWolfe`, `lsFixed` called directly on `φ α = f (x + α d)`,
+with the oracle `x ↦ (f x, ∇f x)`. All tolerances are exact arithmetic up to rounding (`1e-12`).
+
+* `f x = (x - 3)²` from `x = 0` along `-∇f = 6`: `φ α = (6 α - 3)²`, `φ0 = 9`, `dφ0 = -36`. At
+  `α = 1` the Armijo test fails (`9 > 9 - 36e-4`). Backtracking tries `1, 0.5` and accepts `0.5`
+  (2 calls). Strong Wolfe brackets at `α = 1` (Armijo fails) and zooms on `(0, 1)`: the cubic
+  through the ends is exact for a quadratic and its minimizer is `0.5`, where `φ' = 0` (2 calls).
+* Rosenbrock from `(-1.2, 1)` along `-∇f = (215.6, 88)`: `φ0 = 24.2`, `dφ0 = -54227.36`; the
+  accepted step satisfies Armijo and (strong Wolfe) the curvature condition, and the number of
+  calls is within the limits (`≤ 1000`, `≤ 60`); the step is recorded. SciPy 1.16.2
+  `optimize.line_search` (MINPACK-2) with the same `c₁ = 1e-4`, `c₂ = 0.9` gives
+  `α = 0.00093831027587526` after 11 function evaluations; the zoom interpolation differs, so it is
+  recorded here, not asserted.
+* An ascent direction gives `ok = false` with 0 calls, for both Armijo searches.
+* `f x = -x` along `d = 1` is unbounded below: strong Wolfe doubles `1, 2, …, 65536` (17 trials, the
+  curvature condition `|φ'| = 1 ≤ 0.9` never holds) and fails.
 -/
 
 open NumLean SciLeanReborn SciLeanRebornTests
@@ -163,7 +182,71 @@ def SciLeanRebornTests.Optim.brentTests : IO Unit := do
   expectNear "brent quadratic x" q.x 0.7 1e-7
   expect "brent quadratic fast" (q.iterations ≤ 10)
 
+/-- The Rosenbrock function with its gradient. -/
+def SciLeanRebornTests.Optim.rosen (x : Float^[2]) : Float × Float^[2] :=
+  let a := 1 - x[0]
+  let b := x[1] - x[0] * x[0]
+  (a * a + 100 * b * b, ⊞[-2 * a - 400 * x[0] * b, 200 * b])
+
+open SciLeanReborn.Impl.Optim in
+/-- Line-search tests; throws on failure. -/
+def SciLeanRebornTests.Optim.lineSearchTests : IO Unit := do
+  let c₁ : Float := 1e-4
+  let c₂ : Float := 0.9
+  -- `(x - 3)²` from `0` along `6`
+  let quad := fun x : Float^[1] => ((x[0] - 3) * (x[0] - 3), (⊞[2 * (x[0] - 3)] : Float^[1]))
+  let x0 : Float^[1] := ⊞[0.0]
+  let d0 : Float^[1] := ⊞[6.0]
+  let q0 := quad x0
+  let dq0 := Tensor.dot q0.2 d0
+  expectNear "ls quad φ0" q0.1 9 1e-12
+  expectNear "ls quad dφ0" dq0 (-36) 1e-12
+  let bt := lsBacktracking quad Prod.fst c₁ 0.5 x0 d0 q0 q0.1 dq0
+  expect "ls quad backtracking" (bt.ok && bt.calls == 2)
+  expectNear "ls quad backtracking α" bt.α 0.5 1e-12
+  expectNear "ls quad backtracking x'" bt.x'[0] 3 1e-12
+  expect "ls quad backtracking Armijo" (armijoOk c₁ q0.1 dq0 bt.α bt.o'.1)
+  let sw := lsStrongWolfe quad Prod.fst Prod.snd c₁ c₂ x0 d0 q0 q0.1 dq0
+  expect "ls quad strongWolfe" (sw.ok && sw.calls == 2)
+  expectNear "ls quad strongWolfe α" sw.α 0.5 1e-12
+  let fx := lsFixed quad x0 d0 0.25
+  expect "ls fixed" (fx.ok && fx.calls == 1 && fx.α == 0.25)
+  expectNear "ls fixed x'" fx.x'[0] 1.5 1e-12
+  let dispatch := lineSearch quad Prod.fst Prod.snd (.backtracking c₁ 0.5) x0 d0 q0 q0.1 dq0
+  expect "ls dispatch" (dispatch.α == bt.α && dispatch.calls == bt.calls)
+  -- Rosenbrock from `(-1.2, 1)` along `-∇f`
+  let xr : Float^[2] := ⊞[-1.2, 1.0]
+  let r0 := Optim.rosen xr
+  let dr : Float^[2] := ⊞[-r0.2[0], -r0.2[1]]
+  let drφ := Tensor.dot r0.2 dr
+  expectNear "ls rosenbrock φ0" r0.1 24.2 1e-12
+  expectNear "ls rosenbrock dφ0" drφ (-54227.36) 1e-8
+  let rb := lsBacktracking Optim.rosen Prod.fst c₁ 0.5 xr dr r0 r0.1 drφ
+  expect "ls rosenbrock backtracking ok" (rb.ok && rb.calls ≤ 1000)
+  expect "ls rosenbrock backtracking Armijo" (armijoOk c₁ r0.1 drφ rb.α rb.o'.1)
+  let rw := lsStrongWolfe Optim.rosen Prod.fst Prod.snd c₁ c₂ xr dr r0 r0.1 drφ
+  expect "ls rosenbrock strongWolfe ok" (rw.ok && rw.calls ≤ 60)
+  expect "ls rosenbrock strongWolfe Armijo" (armijoOk c₁ r0.1 drφ rw.α rw.o'.1)
+  expect "ls rosenbrock strongWolfe curvature"
+    ((Tensor.dot rw.o'.2 dr).abs ≤ c₂ * drφ.abs)
+  expect "ls rosenbrock x'" (rw.x'[0] == xr[0] + rw.α * dr[0] && rw.x'[1] == xr[1] + rw.α * dr[1])
+  IO.println s!"line search Rosenbrock: backtracking α {rb.α} ({rb.calls} calls), strong Wolfe α \
+    {rw.α} ({rw.calls} calls); SciPy line_search: α 0.00093831027587526 (11 evaluations)"
+  -- an ascent direction: no trial
+  let up : Float^[2] := ⊞[r0.2[0], r0.2[1]]
+  let upφ := Tensor.dot r0.2 up
+  let ub := lsBacktracking Optim.rosen Prod.fst c₁ 0.5 xr up r0 r0.1 upφ
+  expect "ls ascent backtracking" (!ub.ok && ub.calls == 0 && ub.α == 0 && ub.x'[0] == xr[0] && ub.x'[1] == xr[1])
+  let uw := lsStrongWolfe Optim.rosen Prod.fst Prod.snd c₁ c₂ xr up r0 r0.1 upφ
+  expect "ls ascent strongWolfe" (!uw.ok && uw.calls == 0 && uw.x'[0] == xr[0] && uw.x'[1] == xr[1])
+  -- unbounded below: `-x` along `1`
+  let lin := fun x : Float^[1] => (-x[0], (⊞[-1.0] : Float^[1]))
+  let l0 := lin x0
+  let ul := lsStrongWolfe lin Prod.fst Prod.snd c₁ c₂ x0 ⊞[1.0] l0 l0.1 (-1)
+  expect "ls unbounded strongWolfe" (!ul.ok && ul.calls == 17 && ul.α == 65536)
+
 /-- Runs the Optimization tests; throws on failure. -/
 def SciLeanRebornTests.Optim.run : IO Unit := do
   SciLeanRebornTests.Optim.goldenTests
   SciLeanRebornTests.Optim.brentTests
+  SciLeanRebornTests.Optim.lineSearchTests
