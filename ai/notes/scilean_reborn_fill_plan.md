@@ -600,11 +600,16 @@ is left in `Optimization/`. The axioms of the eight Phase 4 base theorems (the s
 Exit criterion: the general one. `Proof: hard`: none; `gdStep_rate` and `minimize1D_converged`
 turned out routine, see Findings.
 
-## Phase 5: ODE public API skeleton
+## Phase 5: ODE public API skeleton [done]
 
 The fifth area, written in the same style as the four base files and **stopped for review**:
 this phase ends with a `decision` asking Tomáš to review the skeleton; it is not filled in by
 this plan.
+
+Status: done (skeleton only; every body is `sorry` except the three `*InPlace_eq` theorems and the
+pure final-state solvers, which are proved or defined). The revised skeleton was reviewed and
+accepted by Tomáš on 2026-10-08 (PR #4 and PR #5 merged); no `ODE/Impl`, `ODE/Theory` or `ODE/Spec`
+yet, they are the next ODE plan.
 
 1. `SciLeanReborn/ODE/Basic.lean`: `Config` (`rtol`, `atol`, `maxSteps`, initial/min/max step),
    `Status`, `Result` (final state, the accepted times and states, the step count), the problem
@@ -615,7 +620,10 @@ this plan.
    location `solveUntil (g : R → R^[I] → R)`; theorems at `ℝ`: the one-step map equals the
    Butcher-tableau formula, the global error bound `O(h^p)` for the fixed-step method with a
    Lipschitz `f` (`Proof: planned (discrete Grönwall)`), converged ⇒ every accepted step met the
-   error estimate test, dense output interpolates the accepted states.
+   error estimate test, dense output interpolates the accepted states. Added on 2026-10-08: the
+   error theorems for `solve` and dense output, the specification claims, and the storage-free
+   final-state entry points (`solveFinal`, `solveFixedFinal`, `solveUntilFinal` and their
+   `…InPlace` loops, returning `FinalResult`).
 3. `Examples.lean`: the Lotka–Volterra example at Float; an ODE test scaffold.
 4. Everything `sorry`; no `ODE/Impl`, `ODE/Theory`, `ODE/Spec` yet.
 
@@ -682,26 +690,14 @@ stop again for a review of the revised skeleton; bodies still `sorry`, no Impl):
   (`fun t x _ => f t x`), so `solveFinalInPlace_eq` etc. are proved now (`funext`, `rfl`, at a
   general `R`). `solveFinal_eq`, `solveFixedFinal_eq`, `solveUntilFinal_eq` relate them to the
   storing solvers (`= (solve …).final`, `Proof: planned`).
-- Point for the review, the `evals` contract: for `solveFinal_eq` to be an equality on all five
+- The `evals` contract (accepted with the skeleton): for `solveFinal_eq` to be an equality on all five
   fields, `evals` counts only the calls of `f` the integration needs (stages; the first stage of a
   step is reused as the `dxs` entry; the initial step choice; rejected steps; the Hermite end
   derivatives of event location). The calls made only to fill the last `dxs` entry (the end of a
   non-FSAL method, `x0` without a step, the located event point) are not counted. The alternative
-  is to count every call and state the exact `evals` difference in the three theorems.
-- The rule (14:36) that the public API files carry no citations or library comparisons is applied
-  to `ODE.lean` and `ODE/Basic.lean`.
+  was to count every call and state the exact `evals` difference in the three theorems.
 
-Sources (for the future `ODE/Theory` and `ODE/Impl` files, which name them; the public API
-docstrings do not): Butcher tableaus and order conditions, Hairer–Nørsett–Wanner, *Solving
-Ordinary Differential Equations I*, II.1–II.2 and II.4 (initial step); step-size control, the same
-book II.4 and Hairer–Wanner, *Solving ODEs II*, IV.2; Dormand–Prince 5(4), Dormand and Prince, J.
-Comput. Appl. Math. 6 (1980); Tsitouras 5(4), Tsitouras, Comput. Math. Appl. 62 (2011); Heun's,
-midpoint, Ralston's and Euler's methods, Ralston, Math. Comp. 16 (1962); step doubling and
-extrapolation, HNW I II.4 and II.9; cubic Hermite interpolation and its remainder, Peano kernel
-(any numerical analysis text); discrete Grönwall, Mathlib `discrete_gronwall`. Reference values
-come from running SciPy, Julia packages and GSL as black boxes only; their source is not read.
-
-Still open for the review:
+Still open (carried to the ODE Impl plan):
 
 - `Array` storage per step (design Q13, N13) and the out-of-place `f` (Q6).
 - Tsit5's 17-digit constants (N4).
