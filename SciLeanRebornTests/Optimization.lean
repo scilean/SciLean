@@ -197,6 +197,13 @@ info: 'SciLeanReborn.Optim.minimizeNewton_step' depends on axioms:
 #guard_msgs (whitespace := lax) in
 #print axioms SciLeanReborn.Optim.minimizeNewton_step
 
+/--
+info: 'SciLeanReborn.Optim.gdStep_rate' depends on axioms:
+[propext, Classical.choice, Quot.sound]
+-/
+#guard_msgs (whitespace := lax) in
+#print axioms SciLeanReborn.Optim.gdStep_rate
+
 /-- Golden-section tests against closed forms and SciPy references; throws on failure. -/
 def SciLeanRebornTests.Optim.goldenTests : IO Unit := do
   -- `(x - 1)² + sin x` on `[0, 3]`

@@ -153,12 +153,56 @@ theorem gdStep_sub_le (f : E → ℝ) (hconv : ConvexOn ℝ Set.univ f) (hdiff :
 
 /-- Sublinear rate of gradient descent on a convex `L`-smooth function with step `α ≤ 1/L`:
 `f (xₖ) - f z ≤ ‖x₀ - z‖² / (2 α k)` for any minimizer `z`.
-Proof: planned (descent lemma, convexity, telescoping; Nesterov Theorem 2.1.14). -/
+Proof: routine (Nesterov Theorem 2.1.14: `gdStep_le` makes the values decrease along the iterates,
+telescoping `gdStep_sub_le` gives `∑ᵢ<k (f xᵢ₊₁ - f z) ≤ ‖x₀ - z‖² / (2α)`, and since the values
+decrease `k (f xₖ - f z)` is at most that sum). -/
 theorem gdStep_rate {E : Type*} [NormedAddCommGroup E] [InnerProductSpace ℝ E] [CompleteSpace E]
     (f : E → ℝ) (hconv : ConvexOn ℝ Set.univ f) (hdiff : Differentiable ℝ f)
     (L : NNReal) (hL : LipschitzWith L (gradient f)) (α : ℝ) (hα₀ : 0 < α) (hα : α ≤ 1 / L)
     (z : E) (hz : ∀ x, f z ≤ f x) (x0 : E) (k : ℕ) (hk : 0 < k) :
     f (Nat.iterate (gdStep f α) k x0) - f z ≤ ‖x0 - z‖ ^ 2 / (2 * α * k) := by
-  sorry
+  -- `hz` (that `z` minimizes `f`) is not needed: convexity and the step lemmas already give the rate
+  -- for every `z`; it is kept for the statement of the base theorem.
+  have _ := hz
+  set x : ℕ → E := fun i => Nat.iterate (gdStep f α) i x0 with hx
+  have hstep : ∀ i, x (i + 1) = gdStep f α (x i) := fun i => by
+    simp only [hx]; rw [Function.iterate_succ_apply']
+  have hanti : Antitone (fun i => f (x i)) := by
+    refine antitone_nat_of_succ_le fun i => ?_
+    have := gdStep_le f hdiff L hL α hα₀ hα (x i)
+    rw [hstep]
+    have : 0 ≤ α / 2 * ‖gradient f (x i)‖ ^ 2 := by positivity
+    linarith
+  have htel : ∀ n, ∑ i ∈ Finset.range n, (f (x (i + 1)) - f z) ≤
+      (‖x 0 - z‖ ^ 2 - ‖x n - z‖ ^ 2) / (2 * α) := by
+    intro n
+    induction n with
+    | zero => simp
+    | succ n ih =>
+      rw [Finset.sum_range_succ]
+      have h := gdStep_sub_le f hconv hdiff L hL α hα₀ hα (x n) z
+      rw [← hstep] at h
+      have : (‖x 0 - z‖ ^ 2 - ‖x n - z‖ ^ 2) / (2 * α) +
+          (‖x n - z‖ ^ 2 - ‖x (n + 1) - z‖ ^ 2) / (2 * α) =
+          (‖x 0 - z‖ ^ 2 - ‖x (n + 1) - z‖ ^ 2) / (2 * α) := by ring
+      linarith
+  have hsum : (k : ℝ) * (f (x k) - f z) ≤ ‖x 0 - z‖ ^ 2 / (2 * α) := by
+    have h1 : (k : ℝ) * (f (x k) - f z) ≤ ∑ i ∈ Finset.range k, (f (x (i + 1)) - f z) := by
+      have : ∑ i ∈ Finset.range k, (f (x k) - f z) ≤
+          ∑ i ∈ Finset.range k, (f (x (i + 1)) - f z) :=
+        Finset.sum_le_sum fun i hi => by
+          have := hanti (Nat.succ_le_of_lt (Finset.mem_range.1 hi))
+          linarith
+      rwa [Finset.sum_const, Finset.card_range, nsmul_eq_mul] at this
+    have h2 := htel k
+    have h3 : 0 ≤ ‖x k - z‖ ^ 2 / (2 * α) := by positivity
+    have h4 : (‖x 0 - z‖ ^ 2 - ‖x k - z‖ ^ 2) / (2 * α) ≤ ‖x 0 - z‖ ^ 2 / (2 * α) := by
+      rw [sub_div]; linarith
+    linarith
+  have hk' : (0 : ℝ) < k := by exact_mod_cast hk
+  rw [le_div_iff₀ (by positivity : (0 : ℝ) < 2 * α * k)]
+  have h := (le_div_iff₀ (by positivity : (0 : ℝ) < 2 * α)).1 hsum
+  calc _ = (k : ℝ) * (f (x k) - f z) * (2 * α) := by ring
+    _ ≤ _ := h
 
 end SciLeanReborn.Theory.Optim
