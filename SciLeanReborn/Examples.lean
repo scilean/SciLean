@@ -10,7 +10,8 @@ public import SciLeanReborn.Optimization
 
 What calling the API looks like at `Float`. The root-finding examples and the quadrature examples
 (`gaussian`, `gaussianLine`, `gl5`, `moments`) and the interpolation examples (`spline`,
-`uniformLinear`, `chebyshev`, `grid2D`) are implemented and computable; `scileantests` runs them
+`uniformLinear`, `chebyshev`, `grid2D`) and the optimization examples `oneDim`, `rosenbrock` and
+`rosenbrockGD` are implemented and computable; `scileantests` runs them
 and checks the results. The
 other examples only type-check (the bodies they call are still `sorry`), they are here so the
 reviewer sees the call sites, not just the signatures. They are `noncomputable` for the same
@@ -86,7 +87,7 @@ def grid2D (values : (Float^[3])^[4, 3]) : Float^[3] :=
 /-! ## Optimization -/
 
 /-- The Rosenbrock function with its gradient. -/
-noncomputable def rosenbrock (x : Float^[2]) : Float × Float^[2] :=
+def rosenbrock (x : Float^[2]) : Float × Float^[2] :=
   let a := 1 - x[0]
   let b := x[1] - x[0] * x[0]
   (a * a + 100 * b * b, ⊞[-2 * a - 400 * x[0] * b, 200 * b])
@@ -96,7 +97,7 @@ noncomputable def rosenbrockMin : Optim.Result Float (Float^[2]) :=
   Optim.minimize rosenbrock ⊞[-1.2, 1.0]
 
 /-- Gradient descent with backtracking, custom tolerances. -/
-noncomputable def rosenbrockGD : Optim.Result Float (Float^[2]) :=
+def rosenbrockGD : Optim.Result Float (Float^[2]) :=
   Optim.minimize rosenbrock ⊞[-1.2, 1.0] (.gradientDescent (.backtracking (c₁ := 1e-4)))
     { gtol := 1e-6, maxIter := 10000 }
 

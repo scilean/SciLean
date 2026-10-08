@@ -51,6 +51,18 @@ The width test is the contract: a converged result is within the final bracket w
 discussion above): the tolerance of the smooth tests is `1e-7`; for the kink and the endpoint it is
 the bracket width, `2e-8`.
 
+## Gradient descent
+
+`Optim.minimize` with `.gradientDescent ls` on the convex quadratic `quad2` (minimizer `(1, 0.5)`,
+Hessian `diag(1, 4)`) from `(-3, 4)`: with `‖g‖ ≤ 1e-8` the minimizer is found to `1e-7` for `fixed
+0.2`, `backtracking` and `strongWolfe`. `.fixed α` with all tests off is the hand-written loop
+`x ↦ x - α • g` bitwise after `maxIter` steps. Every status is reached: the g-test, the f-test
+(`fixed 0.2`, as `backtracking` takes `α = 1/2` steps that flip `x₁` between two points of equal `f`
+and stops early), the x-test, `.maxIter`, and `.lineSearchFailed` (`-x` with strong Wolfe fails
+after 17 trials: 18 evaluations). `result.f` equals `f` at the returned point. `Examples.rosenbrockGD`
+(backtracking, `gtol = 1e-6`, `maxIter = 10000`) is recorded, not asserted: it reaches the iteration
+limit.
+
 ## Line searches
 
 `Impl.Optim.lsBacktracking`, `lsStrongWolfe`, `lsFixed` called directly on `φ α = f (x + α d)`,
@@ -245,8 +257,66 @@ def SciLeanRebornTests.Optim.lineSearchTests : IO Unit := do
   let ul := lsStrongWolfe lin Prod.fst Prod.snd c₁ c₂ x0 ⊞[1.0] l0 l0.1 (-1)
   expect "ls unbounded strongWolfe" (!ul.ok && ul.calls == 17 && ul.α == 65536)
 
+/-- A convex quadratic `½ xᵀ diag(1, 4) x - (1, 2) · x` with its gradient; the minimizer is
+`(1, 0.5)`, the minimum value `-1`. -/
+def SciLeanRebornTests.Optim.quad2 (x : Float^[2]) : Float × Float^[2] :=
+  (0.5 * (x[0] * x[0] + 4 * x[1] * x[1]) - x[0] - 2 * x[1], ⊞[x[0] - 1, 4 * x[1] - 2])
+
+/-- Gradient-descent tests; throws on failure. -/
+def SciLeanRebornTests.Optim.descentTests : IO Unit := do
+  let x0 : Float^[2] := ⊞[-3.0, 4.0]
+  let q := SciLeanRebornTests.Optim.quad2
+  let near := fun (name : String) (r : Optim.Result Float (Float^[2])) (tol : Float) => do
+    expectNear s!"{name} x0" r.x[0] 1 tol
+    expectNear s!"{name} x1" r.x[1] 0.5 tol
+    expect s!"{name} f = f x" (r.f == (q r.x).1)
+  -- each line search on the quadratic, `‖g‖ ≤ 1e-8`: the minimizer to `1e-7`
+  let lss : List (String × Optim.LineSearch Float) :=
+    [("fixed", .fixed 0.2), ("backtracking", .backtracking), ("strongWolfe", .strongWolfe)]
+  for (name, ls) in lss do
+    let r := Optim.minimize q x0 (.gradientDescent ls) { gtol := 1e-8, maxIter := 10000 }
+    expect s!"gd {name} status" (r.status == .converged)
+    expect s!"gd {name} evals" (r.evals ≥ r.iterations + 1)
+    IO.println s!"gradient descent {name}: {r.iterations} iterations, {r.evals} evaluations"
+    near s!"gd {name}" r 1e-7
+  -- `.fixed α` with the tests off is the loop `x ↦ x - α • g`, bitwise
+  let α : Float := 0.1
+  let r := Optim.minimize q x0 (.gradientDescent (.fixed α)) { gtol := 0, maxIter := 25 }
+  let mut y := x0
+  for _ in [0:25] do
+    y := y - α • (q y).2
+  expect "gd fixed = hand loop" (r.x[0] == y[0] && r.x[1] == y[1])
+  expect "gd fixed status" (r.status == .maxIter && r.iterations == 25 && r.evals == 26)
+  -- the f-test, the x-test
+  -- (backtracking would stop early here: its `α = 1/2` steps flip `x₁` between two points of equal `f`)
+  let rf := Optim.minimize q x0 (.gradientDescent (.fixed 0.2)) { gtol := 0, ftol := 1e-8 }
+  IO.println s!"gd f-test: {repr rf.status} {rf.iterations} {rf.evals} {rf.x[0]} {rf.x[1]}"
+  expect "gd f-test" (rf.status == .converged && rf.iterations < 1000)
+  near "gd f-test" rf 1e-3
+  let rx := Optim.minimize q x0 (.gradientDescent (.fixed 0.2)) { gtol := 0, xtol := 1e-9 }
+  expect "gd x-test" (rx.status == .converged && rx.iterations < 1000)
+  near "gd x-test" rx 1e-6
+  -- the iteration limit
+  let rm := Optim.minimize q x0 (.gradientDescent .backtracking) { gtol := 0, maxIter := 3 }
+  expect "gd maxIter" (rm.status == .maxIter && rm.iterations == 3 && rm.evals ≥ 4)
+  -- the starting point is the minimizer: the gradient test at once
+  let rz := Optim.minimize q ⊞[1.0, 0.5] (.gradientDescent .backtracking) {}
+  expect "gd start at minimizer"
+    (rz.status == .converged && rz.iterations == 0 && rz.evals == 1 && rz.f == -1)
+  -- unbounded below, strong Wolfe: `-x` along `1` fails after 17 trials
+  let lin := fun x : Float^[1] => (-x[0], (⊞[-1.0] : Float^[1]))
+  let rl := Optim.minimize lin ⊞[0.0] (.gradientDescent .strongWolfe) {}
+  expect "gd lineSearchFailed"
+    (rl.status == .lineSearchFailed && rl.iterations == 0 && rl.evals == 18 && rl.x[0] == 0)
+  -- Rosenbrock, `Examples.rosenbrockGD`: recorded, not asserted
+  let rg := Examples.rosenbrockGD
+  IO.println s!"rosenbrockGD: status {repr rg.status}, {rg.iterations} iterations, \
+    {rg.evals} evaluations, f {rg.f}, x ({rg.x[0]}, {rg.x[1]})"
+  expect "rosenbrockGD f = f x" (rg.f == (Examples.rosenbrock rg.x).1)
+
 /-- Runs the Optimization tests; throws on failure. -/
 def SciLeanRebornTests.Optim.run : IO Unit := do
   SciLeanRebornTests.Optim.goldenTests
   SciLeanRebornTests.Optim.brentTests
   SciLeanRebornTests.Optim.lineSearchTests
+  SciLeanRebornTests.Optim.descentTests
