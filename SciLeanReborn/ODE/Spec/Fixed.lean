@@ -2,6 +2,8 @@ module
 
 public import SciLeanReborn.ODE.Impl.Fixed
 public import SciLeanReborn.ODE.Spec.Step
+public import SciLeanReborn.ODE.Theory.Gronwall
+public import SciLeanReborn.ODE.Theory.Lipschitz
 
 /-!
 # Spec: the fixed-step loop at `ℝ`
@@ -14,6 +16,9 @@ the observer records.
 * `fixedLoop_fst_eq`: the state after `m` more steps is the `(n + m)`-th iterate (`Nat.rec` form of
   `solveFixed_eq_iterate`).
 * `solveFixedFinal_eq`: the final-state solver is the storing solver without its arrays.
+* `solveFixed_eq_iterate`, `solveFixed_sizes`: the storing solver's nodes and array sizes.
+* `solveFixed_error_le`: the global error bound, from the Lipschitz bound of the step
+  (`rkStep_lipschitz`) and the discrete Grönwall bound (`iterate_error_le`).
 -/
 
 @[expose] public section
@@ -240,5 +245,85 @@ theorem solveFixedFinal_eq {I : Type} {nI : ℕ} [IndexType I nI] (f : ℝ → �
   simp only
   congr 1
   exact fixedLoop_fst_record _ _ _ _ _ _ _ _ _ _ _ _ _
+
+/-- Global error `≤ C (e^{Λ (t1 − t0)} − 1) / Λ * hᵖ` of `solveFixed` along a solution `y`, for an
+`L`-Lipschitz `f`, `h * L ≤ 1`, `Λ = rkIncrementLipschitz … L > 0` and the local error bound
+`hloc`. The coefficients enter `Λ` as plain functions (GAP(N14)); the base
+`Method.incrementLipschitz` unfolds to this. Consistency is carried by `hloc`, so `_hy` is unused.
+Proof: planned (`solveFixed_eq_iterate`, `rkStep_lipschitz` with `q = h Λ`, `iterate_error_le`
+with `δ = C hᵖ⁺¹`; `h = 0` is the identity step). -/
+theorem solveFixed_error_le {I : Type} {nI : ℕ} [IndexType I nI] (method : Method ℝ)
+    (f : ℝ → ℝ^[I] → ℝ^[I]) (y : ℝ → ℝ^[I]) (t0 t1 : ℝ) (ht : t0 ≤ t1)
+    (_hy : ∀ t ∈ Set.Icc t0 t1, HasDerivWithinAt y (f t (y t)) (Set.Icc t0 t1) t)
+    (L : NNReal) (hL : ∀ t, LipschitzWith L (f t))
+    (hΛ : 0 < Theory.ODE.rkIncrementLipschitz
+      (fun i j : Fin method.stages => method.tableau.a[i, j])
+      (fun i : Fin method.stages => method.tableau.b[i]) L)
+    (C : ℝ)
+    (hloc : ∀ t h, t0 ≤ t → 0 ≤ h → t + h ≤ t1 →
+      ‖y (t + h) - Impl.ODE.step method f t h (y t)‖ ≤ C * h ^ (method.order + 1))
+    (steps : ℕ) (hsteps : 0 < steps) (hh : (t1 - t0) / steps * L ≤ 1) :
+    ‖(Impl.ODE.solveFixed f t0 t1 (y t0) steps method).x - y t1‖ ≤
+      C * (Real.exp (Theory.ODE.rkIncrementLipschitz
+          (fun i j : Fin method.stages => method.tableau.a[i, j])
+          (fun i : Fin method.stages => method.tableau.b[i]) L * (t1 - t0)) - 1) /
+        Theory.ODE.rkIncrementLipschitz (fun i j : Fin method.stages => method.tableau.a[i, j])
+          (fun i : Fin method.stages => method.tableau.b[i]) L *
+        ((t1 - t0) / steps) ^ method.order := by
+  generalize hΛdef : Theory.ODE.rkIncrementLipschitz _ _ L = Λ at hΛ ⊢
+  set h : ℝ := (t1 - t0) / steps with hhdef
+  have hne : (steps : ℝ) ≠ 0 := by exact_mod_cast hsteps.ne'
+  have hs : (steps : ℝ) * h = t1 - t0 := by rw [hhdef]; field_simp
+  have h0 : 0 ≤ h := div_nonneg (by linarith) (Nat.cast_nonneg _)
+  obtain ⟨-, -, hxx, -⟩ := solveFixed_eq_iterate f t0 t1 (y t0) steps method hsteps _ rfl
+  have hit := (solveFixed_eq_iterate f t0 t1 (y t0) steps method hsteps _ rfl).1 steps le_rfl
+  rw [← hhdef] at hit
+  rw [hxx, hit.2]
+  rcases h0.eq_or_lt with h00 | hpos
+  · -- `h = 0`: every step is the identity
+    have hF : ∀ k : ℕ, ∀ u : ℝ^[I], Impl.ODE.step method f (t0 + k * h) h u = u := by
+      intro k u
+      rw [← h00, step_eq_rkStep, Theory.ODE.rkStep_zero]
+    have hrec : ∀ n : ℕ, Nat.rec (motive := fun _ => ℝ^[I]) (y t0)
+        (fun k x => Impl.ODE.step method f (t0 + k * h) h x) n = y t0 := by
+      intro n
+      induction n with
+      | zero => rfl
+      | succ n ih => exact (hF n _).trans ih
+    have h1 : t1 = t0 := by
+      have := hs; rw [← h00] at this; linarith
+    rw [hrec, h1, sub_self, norm_zero]
+    simp
+  · have hq : 0 < h * Λ := mul_pos hpos hΛ
+    have hlip : ∀ k < steps, ∀ u v : ℝ^[I],
+        ‖Impl.ODE.step method f (t0 + k * h) h u - Impl.ODE.step method f (t0 + k * h) h v‖ ≤
+          (1 + h * Λ) * ‖u - v‖ := by
+      intro k _ u v
+      rw [step_eq_rkStep, step_eq_rkStep]
+      rw [← hΛdef]
+      exact Theory.ODE.rkStep_lipschitz _ _ _ f _ h u v L hL h0 hh
+    have hloc' : ∀ k < steps, ‖y (t0 + ((k + 1 : ℕ) : ℝ) * h) -
+        Impl.ODE.step method f (t0 + k * h) h (y (t0 + k * h))‖ ≤ C * h ^ (method.order + 1) := by
+      intro k hk
+      have hk' : (k + 1 : ℝ) ≤ steps := by exact_mod_cast hk
+      have hk0 : (0 : ℝ) ≤ k := Nat.cast_nonneg k
+      have e : t0 + ((k + 1 : ℕ) : ℝ) * h = t0 + k * h + h := by push_cast; ring
+      have hle1 : t0 ≤ t0 + k * h := by have := mul_nonneg hk0 h0; linarith
+      have hle2 : t0 + k * h + h ≤ t1 := by
+        have := mul_le_mul_of_nonneg_right hk' h0
+        linarith
+      rw [e]
+      exact hloc (t0 + k * h) h hle1 h0 hle2
+    have key := Theory.ODE.iterate_error_le
+      (fun k u => Impl.ODE.step method f (t0 + k * h) h u) (fun k : ℕ => y (t0 + k * h)) steps
+      (h * Λ) (C * h ^ (method.order + 1)) hq hlip hloc'
+    have e0 : y (t0 + ((0 : ℕ) : ℝ) * h) = y t0 := by simp
+    have e1 : y (t0 + (steps : ℝ) * h) = y t1 := by rw [hs]; congr 1; ring
+    rw [e0, e1] at key
+    refine key.trans (le_of_eq ?_)
+    have : (steps : ℝ) * (h * Λ) = Λ * (t1 - t0) := by rw [← hs]; ring
+    rw [this]
+    field_simp
+    ring
 
 end SciLeanReborn.Spec.ODE

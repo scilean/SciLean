@@ -245,7 +245,8 @@ theorem solveFixed_error_le (method : Method ℝ) (f : ℝ → ℝ^[I] → ℝ^[
     (steps : ℕ) (hsteps : 0 < steps) (hh : (t1 - t0) / steps * L ≤ 1) :
     ‖(solveFixed f t0 t1 (y t0) steps method).x - y t1‖ ≤
       C * (Real.exp (method.incrementLipschitz L * (t1 - t0)) - 1) /
-        method.incrementLipschitz L * ((t1 - t0) / steps) ^ method.order := sorry
+        method.incrementLipschitz L * ((t1 - t0) / steps) ^ method.order :=
+  Spec.ODE.solveFixed_error_le method f y t0 t1 ht hy L hL hΛ C hloc steps hsteps hh
 
 /-- Global error of `solve` along the solution `y` with `y t0 = x0`, for an `L`-Lipschitz `f`:
 if it ends in `.success` and every accepted step `hᵢ = tᵢ₊₁ − tᵢ` has `hᵢ * L ≤ 1`, then

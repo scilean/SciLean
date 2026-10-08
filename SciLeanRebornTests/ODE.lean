@@ -101,6 +101,13 @@ info: 'SciLeanReborn.ODE.solveFixed_sizes' depends on axioms:
 #guard_msgs (whitespace := lax) in
 #print axioms SciLeanReborn.ODE.solveFixed_sizes
 
+/--
+info: 'SciLeanReborn.ODE.solveFixed_error_le' depends on axioms:
+[propext, Classical.choice, Quot.sound]
+-/
+#guard_msgs (whitespace := lax) in
+#print axioms SciLeanReborn.ODE.solveFixed_error_le
+
 namespace SciLeanRebornTests.ODE
 
 /-- Sum of `g i` over `Fin s`. -/
