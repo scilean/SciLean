@@ -5,6 +5,7 @@ public import SciLeanReborn.LinearAlgebra.Basic
 public import SciLeanReborn.LinearAlgebra.Impl.LU
 public import SciLeanReborn.LinearAlgebra.Impl.Tridiagonal
 public import SciLeanReborn.LinearAlgebra.Spec.LU
+public import SciLeanReborn.LinearAlgebra.Spec.Triangular
 public import SciLeanReborn.LinearAlgebra.Spec.Tridiagonal
 public import SciLeanReborn.LinearAlgebra.Theory.LU
 public import SciLeanReborn.LinearAlgebra.Theory.Householder
@@ -125,7 +126,7 @@ def solveUpperTriangular (U : R^[I, I]) (b : R^[I]) : R^[I] :=
 /-- Solves `L x = b` by forward substitution for a lower triangular `L`. Reads only the lower
 triangle of `L`; with `unitDiagonal`, the diagonal is not read and taken to be `1`. -/
 def solveLowerTriangular (L : R^[I, I]) (b : R^[I]) (unitDiagonal : Bool := false) : R^[I] :=
-  sorry
+  Impl.LinearAlgebra.LU.solveLowerTriangular L b unitDiagonal
 
 /-! ## Tridiagonal systems -/
 
@@ -530,41 +531,33 @@ theorem LU.det_eq (A : ℝ^[I, I]) (f : LU ℝ I) (h : LU.factor A = some f) :
 /-! ### Triangular systems -/
 
 /-- `solveUpperTriangular` solves `U x = b` for an upper triangular `U` with a nonzero diagonal.
-Proof: routine (`Spec.LinearAlgebra.LU.solveUpper_spec` for the packed factor with
-`perm = id`, whose `upper` is `U`). -/
+Proof: routine (`Spec.LinearAlgebra.solveUpperTriangular_spec`:
+`Spec.LinearAlgebra.LU.solveUpper_spec` for the packed factor with `perm = id`, whose `upper`
+is `U`). -/
 theorem solveUpperTriangular_spec (U : ℝ^[I, I]) (b : ℝ^[I])
     (hU : (Tensor.matrixEquiv (K := ℝ) U).IsUpperTriangular)
     (hd : ∀ i, Tensor.matrixEquiv (K := ℝ) U i i ≠ 0) :
-    U *ᵥ solveUpperTriangular U b = b := by
-  let f : LU ℝ I := ⟨U, Vector.ofFn fun i => i⟩
-  have hup : Spec.LinearAlgebra.LU.upper f = Tensor.matrixEquiv (K := ℝ) U := by
-    ext i j
-    simp only [Spec.LinearAlgebra.LU.upper, Matrix.of_apply]
-    split_ifs with hij
-    · rfl
-    · exact (hU (lt_of_not_ge hij)).symm
-  have h := Spec.LinearAlgebra.LU.solveUpper_spec f b (fun i => by rw [hup]; exact hd i)
-  rw [hup] at h
-  apply (Tensor.finvecEquiv (K := ℝ) (I := I) (X := ℝ)).injective
-  rw [Tensor.finvecEquiv_vecMatMul]
-  exact h
+    U *ᵥ solveUpperTriangular U b = b :=
+  Spec.LinearAlgebra.solveUpperTriangular_spec U b hU hd
 
 /-- `solveLowerTriangular` solves `L x = b` for a lower triangular `L` with a nonzero diagonal.
-Proof: routine (induction on the row, as `Spec.LinearAlgebra.LU.solveLower_spec`). -/
+Proof: routine (`Spec.LinearAlgebra.solveLowerTriangular_spec`: induction on the row, as
+`Spec.LinearAlgebra.LU.solveLower_spec`). -/
 theorem solveLowerTriangular_spec (L : ℝ^[I, I]) (b : ℝ^[I])
     (hL : (Tensor.matrixEquiv (K := ℝ) L).IsLowerTriangular)
     (hd : ∀ i, Tensor.matrixEquiv (K := ℝ) L i i ≠ 0) :
     L *ᵥ solveLowerTriangular L b = b :=
-  sorry
+  Spec.LinearAlgebra.solveLowerTriangular_spec L b hL hd
 
 /-- With `unitDiagonal`, `solveLowerTriangular` solves `L x = b` for a unit lower triangular `L`
 (ones on the diagonal), without reading the diagonal.
-Proof: routine (as `solveLowerTriangular_spec`). -/
+Proof: routine (`Spec.LinearAlgebra.solveLowerTriangular_unit_spec`: `solveLower_spec` for the
+packed factor with `perm = id`, whose `lower` is `L`). -/
 theorem solveLowerTriangular_unit_spec (L : ℝ^[I, I]) (b : ℝ^[I])
     (hL : (Tensor.matrixEquiv (K := ℝ) L).IsLowerTriangular)
     (hd : ∀ i, Tensor.matrixEquiv (K := ℝ) L i i = 1) :
     L *ᵥ solveLowerTriangular L b true = b :=
-  sorry
+  Spec.LinearAlgebra.solveLowerTriangular_unit_spec L b hL hd
 
 /-! ### Tridiagonal systems
 

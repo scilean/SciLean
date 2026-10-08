@@ -16,7 +16,7 @@ same systems by `runBase`. Still to be tested, when implemented, against SciPy:
 `svd` (and truncation), `scipy.sparse.linalg.cg`, `gmres` and `eigsh` (Arnoldi, Lanczos, Ritz
 values). No test may call an entry point whose body is still `sorry`: compiled `sorry` panics.
 
-Reference: `numpy.linalg.solve` and `numpy.linalg.det` (NumPy 2.3.3) and `scipy.linalg.lu` (SciPy 1.16.2),
+Reference: `numpy.linalg.solve` and `numpy.linalg.det` (NumPy 2.3.3) and `scipy.linalg.lu` and `scipy.linalg.solve_triangular` (SciPy 1.16.2),
 `reference/plan_values.py`.
 
 * `[[0,2,1],[1,1,1],[2,1,3]] x = [1,2,3]` needs pivoting (zero leading entry); NumPy gives
@@ -31,6 +31,12 @@ Reference: `numpy.linalg.solve` and `numpy.linalg.det` (NumPy 2.3.3) and `scipy.
   `[[0,1],[1,0]]`, `4` for `[[4]]` and `8.092699806830437e88` for the 50×50 matrix (`slogdet`:
   sign `1`, `log |det| = 204.71845058036087`); `LU.det` is compared with relative tolerance
   `1e-12` (`1e-10` for the 50×50 matrix, whose `det` is a product of 50 pivots).
+
+* `scipy.linalg.solve_triangular(L, b, lower=True)` (with and without `unit_diagonal=True`) on a 3×3
+  and a 4×4 system gives the values quoted at the tests in `runBase`; the entries above the
+  diagonal (and on it for the unit variant) of the matrices passed to `solveLowerTriangular` are
+  garbage (`99`), which must not be read. A 50×50 lower triangular system is checked by its
+  residual and by the sum of the solution.
 
 Tridiagonal systems: `d_i = 4 + i % 3`, `l_i = -1 + 0.1 (i % 4)`, `u_i = -1.5 + 0.2 (i % 3)`,
 `b_i = i + 1` (diagonally dominant). They are checked against `numpy.linalg.solve` of the dense
@@ -339,3 +345,46 @@ def SciLeanRebornTests.LinearAlgebra.runBase : IO Unit := do
     -- `numpy.linalg.det` gives 8.092699806830437e88; relative tolerance 1e-10
     expectRel "base LU 50×50 det (numpy)" (SciLeanReborn.LinearAlgebra.LU.det f)
       8.092699806830437e88 1e-10
+  -- lower triangular solves against `scipy.linalg.solve_triangular(L, b, lower=True)`; the entries
+  -- above the diagonal are garbage (99) and, for `unitDiagonal`, so is the diagonal
+  let L3 : Float^[3, 3] := ⊞[[2.0, 99.0, 99.0], [1.0, 3.0, 99.0], [-1.0, 2.0, 4.0]]
+  let b3 : Float^[3] := ⊞[2.0, 7.0, 3.0]
+  let x3 := SciLeanReborn.LinearAlgebra.solveLowerTriangular L3 b3
+  checkRef "base solveLowerTriangular 3×3" x3 [1.0, 2.0, 0.0]
+  let L3u : Float^[3, 3] := ⊞[[99.0, 99.0, 99.0], [1.0, 99.0, 99.0], [-1.0, 2.0, 99.0]]
+  checkRef "base solveLowerTriangular unit 3×3"
+    (SciLeanReborn.LinearAlgebra.solveLowerTriangular L3u b3 true) [2.0, 5.0, -5.0]
+  let L4 : Float^[4, 4] := ⊞[[4.0, 99.0, 99.0, 99.0], [1.0, -2.0, 99.0, 99.0],
+    [0.5, 3.0, 5.0, 99.0], [2.0, -1.0, 1.0, 0.5]]
+  let b4 : Float^[4] := ⊞[8.0, 1.0, 4.0, 3.0]
+  checkRef "base solveLowerTriangular 4×4" (SciLeanReborn.LinearAlgebra.solveLowerTriangular L4 b4)
+    [2.0, 0.5, 0.3, -1.5999999999999996]
+  let L4u : Float^[4, 4] := ⊞[[99.0, 99.0, 99.0, 99.0], [1.0, 99.0, 99.0, 99.0],
+    [0.5, 3.0, 99.0, 99.0], [2.0, -1.0, 1.0, 99.0]]
+  checkRef "base solveLowerTriangular unit 4×4"
+    (SciLeanReborn.LinearAlgebra.solveLowerTriangular L4u b4 true) [8.0, -7.0, 21.0, -41.0]
+  -- 50×50: strict lower part of `D`, diagonal 60 (`Lc`; `Lg` has garbage above the diagonal)
+  let strictLower : Fin 50 × Fin 50 → Float := fun ij =>
+    (((ij.1.val * 7 + ij.2.val * 13) % 11 : ℕ).toFloat - 5.0) / 10.0
+  let Lc : Float^[50, 50] := Tensor.ofFn fun ij : Fin 50 × Fin 50 =>
+    if ij.1 = ij.2 then 60.0 else if ij.2 < ij.1 then strictLower ij else 0.0
+  let Lg : Float^[50, 50] := Tensor.ofFn fun ij : Fin 50 × Fin 50 =>
+    if ij.1 = ij.2 then 60.0 else if ij.2 < ij.1 then strictLower ij else 99.0
+  let d50 : Float^[50] := Tensor.ofFn fun i : Fin 50 => i.val.toFloat - 20.0
+  let x50 := SciLeanReborn.LinearAlgebra.solveLowerTriangular Lg d50
+  -- residual of a well-conditioned system with entries of size at most 60: tolerance `1e-12`
+  expect "base solveLowerTriangular 50×50 residual" (residual Lc x50 d50 ≤ 1e-12)
+    s!"{residual Lc x50 d50}"
+  let sum50 := (List.finRange 50).foldl (fun s i => s + x50[i]) (0 : Float)
+  expectRel "base solveLowerTriangular 50×50 sum (scipy)" sum50 3.7481788339354525 1e-10
+  -- unit diagonal: the matrix is the strict lower part of `D` with ones on the diagonal; the
+  -- solution grows (sum about 282), so the residual is compared with `1e-9`
+  let Lcu : Float^[50, 50] := Tensor.ofFn fun ij : Fin 50 × Fin 50 =>
+    if ij.1 = ij.2 then 1.0 else if ij.2 < ij.1 then strictLower ij else 0.0
+  let Lgu : Float^[50, 50] := Tensor.ofFn fun ij : Fin 50 × Fin 50 =>
+    if ij.1 = ij.2 then 99.0 else if ij.2 < ij.1 then strictLower ij else 99.0
+  let x50u := SciLeanReborn.LinearAlgebra.solveLowerTriangular Lgu d50 true
+  expect "base solveLowerTriangular unit 50×50 residual" (residual Lcu x50u d50 ≤ 1e-9)
+    s!"{residual Lcu x50u d50}"
+  let sum50u := (List.finRange 50).foldl (fun s i => s + x50u[i]) (0 : Float)
+  expectRel "base solveLowerTriangular unit 50×50 sum (scipy)" sum50u 281.64748293106396 1e-8

@@ -263,6 +263,26 @@ print("det [[4]] =", repr(float(np.linalg.det(np.array([[4.0]])))))
 D50 = np.fromfunction(lambda i, j: np.where(i == j, 60.0, (((7 * i + 13 * j) % 11) - 5.0) / 10.0), (50, 50))
 print("det 50x50 =", repr(float(np.linalg.det(D50))), " slogdet:", [float(v) for v in np.linalg.slogdet(D50)])
 
+# Linear algebra: triangular solves (scipy.linalg.solve_triangular, SciPy 1.16.2), lower=True, with
+# and without unit_diagonal; the test matrices hold garbage (99) above the diagonal, and on the
+# diagonal for the unit variant, which must not be read
+from scipy.linalg import solve_triangular as sla_st
+L3 = np.array([[2.0, 0, 0], [1, 3, 0], [-1, 2, 4]])
+b3 = np.array([2.0, 7, 3])
+print("solve_triangular 3x3 lower:", sla_st(L3, b3, lower=True).tolist(),
+      " unit_diagonal:", sla_st(L3, b3, lower=True, unit_diagonal=True).tolist())
+L4 = np.array([[4.0, 0, 0, 0], [1, -2, 0, 0], [0.5, 3, 5, 0], [2, -1, 1, 0.5]])
+b4 = np.array([8.0, 1, 4, 3])
+print("solve_triangular 4x4 lower:", repr(sla_st(L4, b4, lower=True).tolist()),
+      " unit_diagonal:", sla_st(L4, b4, lower=True, unit_diagonal=True).tolist())
+# 50x50: strict lower part of the 50x50 matrix above (`(((7 i + 13 j) % 11) - 5) / 10`), diagonal 60,
+# right-hand side `b_i = i - 20`; sum of the solution
+L50 = np.tril(D50, -1) + 60.0 * np.eye(50)
+b50 = np.arange(50) - 20.0
+print("solve_triangular 50x50 lower: sum x =", repr(float(sla_st(L50, b50, lower=True).sum())),
+      " unit_diagonal: sum x =",
+      repr(float(sla_st(np.tril(D50, -1) + np.eye(50), b50, lower=True, unit_diagonal=True).sum())))
+
 # Linear algebra: tridiagonal and cyclic tridiagonal solves (numpy.linalg.solve on the dense matrix),
 # the systems of `SciLeanRebornTests/LinearAlgebra.lean`: d_i = 4 + i%3, l_i = -1 + 0.1 (i%4),
 # u_i = -1.5 + 0.2 (i%3), b_i = i + 1

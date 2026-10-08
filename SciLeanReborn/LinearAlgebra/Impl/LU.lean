@@ -217,6 +217,36 @@ factor `{ lu := U, perm := identity }`: back substitution reads only the upper t
 def solveUpperTriangular (U : R^[I, I]) (y : R^[I]) : R^[I] :=
   solveUpper (⟨U, Vector.ofFn fun i => i⟩ : LU R I) y
 
+/-- Forward substitution with a lower triangular matrix `L` that has a diagonal:
+`x[i] = (b[i] - Σ_{j<i} L[i, j] x[j]) / L[i, i]`, for `i` from `0` up. It reads the strict lower
+triangle and the diagonal of the flat row-major copy of `L`, and writes `x` in place (no
+allocation in the inner loop). -/
+def solveLowerDiag (L : R^[I, I]) (b : R^[I]) : R^[I] :=
+  let a : R^[nI * nI] := L.reindex (J := Fin (nI * nI))
+  let b : R^[nI] := b.reindex (J := Fin nI)
+  let x : R^[nI] := Id.run do
+    let mut x : R^[nI] := b
+    for_all_fast hi : i in 0...nI do
+      have hi' : i < nI := (Std.Rco.mem_iff.mp hi).2
+      let mut acc : R := x.get ⟨i, hi'⟩
+      for_all_fast hj : j in 0...i do
+        have hj' : j < nI := lt_trans (Std.Rco.mem_iff.mp hj).2 hi'
+        let lij : R := a.get (flatIdx nI i j hi' hj')
+        let xj : R := x.get ⟨j, hj'⟩
+        acc := acc - lij * xj
+      let lii : R := a.get (flatIdx nI i i hi' hi')
+      x := x.set ⟨i, hi'⟩ (acc / lii)
+    return x
+  x.reindex (J := I)
+
+/-- Forward substitution with the lower triangular matrix `L`. With `unitDiagonal`, it is
+`solveLower` on the packed factor `{ lu := L, perm := identity }`, which reads only the strict
+lower triangle of `L` and takes the diagonal to be `1`; otherwise it is `solveLowerDiag`, which
+also reads the diagonal. -/
+def solveLowerTriangular (L : R^[I, I]) (b : R^[I]) (unitDiagonal : Bool := false) : R^[I] :=
+  if unitDiagonal then solveLower (⟨L, Vector.ofFn fun i => i⟩ : LU R I) b
+  else solveLowerDiag L b
+
 end LU
 
 end SciLeanReborn.Impl.LinearAlgebra
