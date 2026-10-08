@@ -65,6 +65,13 @@ info: 'SciLeanReborn.Optim.goldenSection_error_le' depends on axioms:
 #guard_msgs (whitespace := lax) in
 #print axioms SciLeanReborn.Optim.goldenSection_error_le
 
+/--
+info: 'SciLeanReborn.Optim.minimize1D_converged' depends on axioms:
+[propext, Classical.choice, Quot.sound]
+-/
+#guard_msgs (whitespace := lax) in
+#print axioms SciLeanReborn.Optim.minimize1D_converged
+
 /-- Golden-section tests against closed forms and SciPy references; throws on failure. -/
 def SciLeanRebornTests.Optim.goldenTests : IO Unit := do
   -- `(x - 1)² + sin x` on `[0, 3]`
