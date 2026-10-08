@@ -8,6 +8,14 @@ import SciLeanReborn.LinearAlgebra.Spec.Tridiagonal
 `LU.factor`, `LU.solve` (and `solveLower`, `solveUpper` through it), `Tridiagonal.solve` and
 `Tridiagonal.solveCyclic` of `SciLeanReborn.Impl.LinearAlgebra` at `Float`.
 
+The base entry points `LinearAlgebra.LU.factor`, `LU.solve`, `solveUpperTriangular`,
+`solveTridiagonal` and `solveCyclicTridiagonal` (which delegate to the above) are tested on the
+same systems by `runBase`. Still to be tested, when implemented, against SciPy:
+`scipy.linalg.lu_factor` (LU, `det`), `cho_factor` (Cholesky), `qr` (Householder QR, `givens`),
+`lstsq` (least squares by QR, and minimum-norm by SVD), `schur` (with `hessenberg`, eigenvalues),
+`svd` (and truncation), `scipy.sparse.linalg.cg`, `gmres` and `eigsh` (Arnoldi, Lanczos, Ritz
+values). No test may call an entry point whose body is still `sorry`: compiled `sorry` panics.
+
 Reference: `numpy.linalg.solve` (NumPy 2.3.3, `reference/plan_values.py`).
 
 * `[[0,2,1],[1,1,1],[2,1,3]] x = [1,2,3]` needs pivoting (zero leading entry); NumPy gives
@@ -218,3 +226,47 @@ def SciLeanRebornTests.LinearAlgebra.run : IO Unit := do
     expect "LU 50×50 P A = L U" (reconstructionError D f ≤ 1e-12) s!"{reconstructionError D f}"
   let _ := n
   runTridiagonal
+
+/-- Tests of the base entry points that delegate to `Impl`; throws on failure. The values are the
+NumPy references of `run` and `runTridiagonal`. -/
+def SciLeanRebornTests.LinearAlgebra.runBase : IO Unit := do
+  let A : Float^[3, 3] := ⊞[[0.0, 2.0, 1.0], [1.0, 1.0, 1.0], [2.0, 1.0, 3.0]]
+  let b : Float^[3] := ⊞[1.0, 2.0, 3.0]
+  match SciLeanReborn.LinearAlgebra.LU.factor A with
+  | none => throw <| IO.userError "test failed: base LU 3×3 factor reported singular"
+  | some f =>
+    let x := SciLeanReborn.LinearAlgebra.LU.solve f b
+    expectNear "base LU 3×3 x[0] (numpy)" x[(0 : Fin 3)] 1.6666666666666667 1e-14
+    expectNear "base LU 3×3 x[1] (numpy)" x[(1 : Fin 3)] 0.6666666666666666 1e-14
+    expectNear "base LU 3×3 x[2] (numpy)" x[(2 : Fin 3)] (-0.3333333333333333) 1e-14
+    expect "base LU 3×3 residual" (residual A x b ≤ 1e-14) s!"{residual A x b}"
+    expect "base LU 3×3 rowPerm[0]" (SciLeanReborn.LinearAlgebra.LU.rowPerm f 0 == 2)
+  let P : Float^[2, 2] := ⊞[[0.0, 1.0], [1.0, 0.0]]
+  match SciLeanReborn.LinearAlgebra.LU.factor P with
+  | none => throw <| IO.userError "test failed: base LU permutation factor reported singular"
+  | some f =>
+    let y := SciLeanReborn.LinearAlgebra.LU.solve f ⊞[3.0, 5.0]
+    expectNear "base LU permutation y[0] (numpy)" y[(0 : Fin 2)] 5 1e-14
+    expectNear "base LU permutation y[1] (numpy)" y[(1 : Fin 2)] 3 1e-14
+  expect "base LU singular 2×2"
+    (SciLeanReborn.LinearAlgebra.LU.factor (⊞[[1.0, 2.0], [2.0, 4.0]] : Float^[2, 2])).isNone
+  -- `U x = c` for the upper triangle `[[2, 1], [0, 4]]` (the lower entry is not read): `x = [1, 2]`
+  let U : Float^[2, 2] := ⊞[[2.0, 1.0], [99.0, 4.0]]
+  let z := SciLeanReborn.LinearAlgebra.solveUpperTriangular U ⊞[4.0, 8.0]
+  expectNear "base solveUpperTriangular z[0]" z[(0 : Fin 2)] 1 1e-15
+  expectNear "base solveUpperTriangular z[1]" z[(1 : Fin 2)] 2 1e-15
+  -- tridiagonal and cyclic, numpy references of `runTridiagonal`
+  let (l, d, u, b) := triBands 5
+  match SciLeanReborn.LinearAlgebra.solveTridiagonal l d u b with
+  | none => throw <| IO.userError "test failed: base tridiagonal n=5 reported a zero pivot"
+  | some x => checkRef "base tridiagonal n=5" x [0.5231492866483206, 0.7283980977288549,
+      0.9008893312775273, 1.6569250086200726, 1.3313850017240143]
+  let (l, d, u, b) := triBands 3
+  match SciLeanReborn.LinearAlgebra.solveCyclicTridiagonal l d u b with
+  | none => throw <| IO.userError "test failed: base cyclic m=3 failed"
+  | some x => checkRef "base cyclic m=3" x [0.6984654088050315, 0.7137610062893083,
+      0.7232201257861635]
+  let ones : Float^[3] := ⊞[1.0, 1.0, 1.0]
+  expect "base tridiagonal zero pivot"
+    (SciLeanReborn.LinearAlgebra.solveTridiagonal (⊞[0.0, 1.0, 1.0] : Float^[3]) ones
+      ⊞[1.0, 1.0, 0.0] ⊞[1.0, 2.0, 3.0]).isNone

@@ -12,6 +12,7 @@ def main : IO UInt32 := do
     IO.eprintln s!"smoke: expected 14, got {s}"
     return 1
   SciLeanRebornTests.LinearAlgebra.run
+  SciLeanRebornTests.LinearAlgebra.runBase
   SciLeanRebornTests.Roots.run
   SciLeanRebornTests.Quad.run
   SciLeanRebornTests.Interp.run

@@ -5,13 +5,15 @@ public import SciLeanReborn.Quadrature
 public import SciLeanReborn.Interpolation
 public import SciLeanReborn.Optimization
 public import SciLeanReborn.ODE
+public import SciLeanReborn.LinearAlgebra
 
 /-!
 # Examples
 
 What calling the API looks like at `Float`. Every example is implemented and computable,
-except the ODE ones, which are `noncomputable` until that area is implemented; `scileantests`
-runs the computable ones and checks the results.
+except the ODE ones and the linear algebra ones whose entry point is still `sorry` (only the LU
+and tridiagonal solves are computable), which are `noncomputable` until that area is
+implemented; `scileantests` runs the computable ones and checks the results.
 -/
 
 @[expose] public section
@@ -103,6 +105,82 @@ def rosenbrockNM : Optim.Result Float (Float^[2]) :=
 /-- One variable on an interval. -/
 def oneDim : Optim.Result Float Float :=
   Optim.minimize1D (fun x => (x - 1) * (x - 1) + Float.sin x) 0 3
+
+/-! ## Linear algebra -/
+
+/-- LU solve of a 3×3 system whose leading entry is zero, so it needs pivoting; the solution is
+`(5/3, 2/3, -1/3)`. -/
+def luSolve : Option (Float^[3]) :=
+  (LinearAlgebra.LU.factor
+    (⊞[[0.0, 2.0, 1.0], [1.0, 1.0, 1.0], [2.0, 1.0, 3.0]] : Float^[3, 3])).map
+      fun f => LinearAlgebra.LU.solve f ⊞[1.0, 2.0, 3.0]
+
+/-- A tridiagonal system of size 4 (the 1D Laplacian with a doubled diagonal). -/
+def tridiagonal : Option (Float^[4]) :=
+  LinearAlgebra.solveTridiagonal ⊞[0.0, -1, -1, -1] ⊞[2.0, 2, 2, 2] ⊞[-1.0, -1, -1, 0]
+    ⊞[1.0, 0, 0, 1]
+
+-- `noncomputable` on the constants below: drop it when the area is implemented (the bodies are
+-- `sorry`, and a closed constant would run at module initialization).
+/-- Cholesky factorization of a 3×3 symmetric positive definite matrix. -/
+noncomputable def cholesky : Option (LinearAlgebra.Cholesky Float (Fin 3)) :=
+  LinearAlgebra.Cholesky.factor
+    (⊞[[4.0, 2.0, 2.0], [2.0, 5.0, 3.0], [2.0, 3.0, 6.0]] : Float^[3, 3])
+
+/-- Householder QR of a 4×3 matrix. -/
+noncomputable def qr : LinearAlgebra.QR Float (Fin 4) (Fin 3) :=
+  LinearAlgebra.QR.factor
+    (⊞[[1.0, 0.0, 1.0], [1.0, 1.0, 0.0], [1.0, 2.0, 1.0], [1.0, 3.0, 3.0]] : Float^[4, 3])
+
+/-- Fit of a line `y = c₀ + c₁ t` through four points by QR: the design matrix has columns
+`1` and `t`. -/
+noncomputable def lineFit : Option (Float^[2]) :=
+  LinearAlgebra.lstsq
+    (⊞[[1.0, 0.0], [1.0, 1.0], [1.0, 2.0], [1.0, 3.0]] : Float^[4, 2]) ⊞[1.0, 2.0, 2.0, 4.0]
+
+/-- The same fit as the minimum-norm minimizer by SVD (`rcond = 0`: every singular value is
+kept). -/
+noncomputable def lineFitMinNorm : LinearAlgebra.Result Float (Float^[2]) :=
+  LinearAlgebra.lstsqMinNorm
+    (⊞[[1.0, 0.0], [1.0, 1.0], [1.0, 2.0], [1.0, 3.0]] : Float^[4, 2]) ⊞[1.0, 2.0, 2.0, 4.0] 0
+
+/-- Real Schur form of a 3×3 matrix with a complex pair of eigenvalues (a rotation by `90°`
+in the first two coordinates, and the eigenvalue `2`). -/
+noncomputable def schur : LinearAlgebra.Schur Float (Fin 3) :=
+  LinearAlgebra.schur
+    (⊞[[0.0, -1.0, 0.0], [1.0, 0.0, 0.0], [0.0, 0.0, 2.0]] : Float^[3, 3])
+
+/-- Its eigenvalues, real and imaginary parts: `±i` and `2`. -/
+noncomputable def schurEigenvalues : Float^[3] × Float^[3] := schur.eigenvalues
+
+/-- SVD of a 3×2 matrix. -/
+noncomputable def svd : LinearAlgebra.SVD Float (Fin 3) (Fin 2) :=
+  LinearAlgebra.svd (⊞[[3.0, 0.0], [0.0, 2.0], [0.0, 0.0]] : Float^[3, 2])
+
+/-- The 1D Laplacian `tridiag(-1, 2, -1)` of size `n`, as an operator. -/
+def laplacian1D (n : ℕ) (x : Float^[n]) : Float^[n] :=
+  Tensor.ofFn fun i : Fin n =>
+    2 * x[i] - (if h : 0 < i.val then x[(⟨i.val - 1, by omega⟩ : Fin n)] else 0)
+      - (if h : i.val + 1 < n then x[(⟨i.val + 1, h⟩ : Fin n)] else 0)
+
+/-- Lanczos Ritz values of the 1D Laplacian of size 20 after 5 steps; the extreme ones
+approximate the extreme eigenvalues. -/
+noncomputable def ritzValues : Float^[5] :=
+  (LinearAlgebra.lanczos (laplacian1D 20) (Tensor.ofFn fun _ : Fin 20 => 1) 5).ritzValues
+
+/-- Conjugate gradients on the 1D Laplacian given matrix-free. -/
+noncomputable def cgLaplacian : LinearAlgebra.Result Float (Float^[20]) :=
+  LinearAlgebra.cg (fun x => laplacian1D 20 x) (Tensor.ofFn fun _ : Fin 20 => 1) 0
+    { rtol := 1e-10 }
+
+/-- GMRES on a small nonsymmetric operator: the 1D convection–diffusion stencil
+`tridiag(-1.5, 2, -0.5)`. -/
+noncomputable def gmresConvection : LinearAlgebra.Result Float (Float^[10]) :=
+  LinearAlgebra.gmres
+    (fun x => Tensor.ofFn fun i : Fin 10 =>
+      2 * x[i] - 1.5 * (if h : 0 < i.val then x[(⟨i.val - 1, by omega⟩ : Fin 10)] else 0)
+        - 0.5 * (if h : i.val + 1 < 10 then x[(⟨i.val + 1, h⟩ : Fin 10)] else 0))
+    (Tensor.ofFn fun _ : Fin 10 => 1) 0 { rtol := 1e-10 }
 
 /-! ## ODE -/
 
