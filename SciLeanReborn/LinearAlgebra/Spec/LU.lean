@@ -9,22 +9,29 @@ public import Mathlib.Data.Matrix.Mul
 # Spec: LU factorization with partial pivoting at `ℝ`
 
 For `f : Impl.LinearAlgebra.LU ℝ I`, `lower f` and `upper f` are the factors `L` and `U` packed in
-`f.lu`, read through `Tensor.matrixEquiv` as matrices indexed by `Fin nI`, and `rowPerm f` is the
-row map stored in `f.perm`. `solveLower_spec` says that `solveLower` solves `L y = P b`, and
-`solveUpper_spec` that `solveUpper` solves `U x = y` when the diagonal of `U` has no zero.
+`f.lu`, read through `Tensor.matrixEquiv` as matrices indexed by `Fin nI` (they are
+`Theory.LinearAlgebra.LU.lower` and `upper` of that matrix), and `rowPerm f` is the row map stored
+in `f.perm`. `solveLower_spec` says that `solveLower` solves `L y = P b`, and `solveUpper_spec`
+that `solveUpper` solves `U x = y` when the diagonal of `U` has no zero.
 `factor_spec_packed` says that `factor A = some f` gives a bijective row map, a zero-free diagonal
 of `U` and `L * U = P A`, for the Mathlib matrices `lower f` and `upper f`; `matrixEquiv_lower` and
 `matrixEquiv_upper` say that the tensors `Impl.LinearAlgebra.LU.lower f` and `upper f` read through
-`Tensor.matrixEquiv` are these matrices, and `factor_spec` is the statement about the tensors; together they give the LU correctness lemma `mulVec_solve`,
-`A *ᵥ solve f b = b`.
+`Tensor.matrixEquiv` are these matrices, and `factor_spec` is the statement about the tensors.
+Together with `solveLower_spec` and `solveUpper_spec` they give the LU correctness lemma
+`mulVec_solve`, `A *ᵥ solve f b = b`.
 
 `det_eq` says that `Impl.LinearAlgebra.LU.det f` (the sign of the row map, counted by inversions,
 times the diagonal of `U`) is the determinant of `A`; it combines `factor_spec` with
 `Theory.LinearAlgebra.LU.det_eq_of_lu`.
 
-`factor` is proved through the invariant `FactorInv` of its column loop (the classical
-`P A = L_k · [U rows; Schur complement]`, written row by row), with `swapRows_ent` and
-`eliminate_ent` describing one column step entry by entry on the flat storage (`ent`).
+The elimination algebra is in `Theory/LU.lean`: Gaussian elimination with partial pivoting as a
+recurrence on packed matrices (`swapRows`, `eliminate`, the invariant `Inv` with `inv_zero`,
+`inv_step`, `inv_final`). Here, `swapRows_ent` and `eliminate_ent` describe one column step of the
+`Impl` loop entry by entry on the flat storage (`ent`); `mat_swapRows` and `mat_eliminate` say that
+the flat state read as a matrix (`mat`) follows the Theory steps, and `rmap_swap` that the row map
+follows `σ ∘ Equiv.swap k p`. So `FactorInv` is Theory's `Inv` of these readings, `factorInv_step`
+is `Theory…inv_step`, `factorLoop_inv` is the induction on the fuel, and `factor_spec_packed` is
+`Theory…inv_final`.
 
 The `for_all_fast` loops are unfolded to NumLean's `forAllInRcoNatLoop` and handled by the
 invariant principle `forAllIn'_rco_induction` (induction on the loop counter). Each solve is
@@ -632,185 +639,85 @@ theorem eliminate_ent (n : ℕ) (k : Fin n) (a : ℝ^[n * n]) (i j : Fin n) :
       simp [hi, hs]
       simp only [e1]
 
-/-! ### The factorization invariant -/
+/-! ### The loop follows the Theory recurrence -/
 
 section Factor
 
 variable {n : ℕ}
 
-/-- Row `m` of the upper factor read from a flat matrix: `a[m, j]` for `j ≥ m`, else `0`. -/
-noncomputable def uent (a : ℝ^[n * n]) (m j : Fin n) : ℝ :=
-  if (m : ℕ) ≤ (j : ℕ) then ent a m j else 0
+/-- The flat row-major state `a`, read as a matrix. -/
+def mat (a : ℝ^[n * n]) : Matrix (Fin n) (Fin n) ℝ := Matrix.of (ent a)
 
-/-- The not-yet-factored part after `k` columns: the finished rows `i < k` of `U`, and for rows
-`i ≥ k` the Schur complement in the columns `j ≥ k` (`0` in the columns `j < k`, where the
-multipliers are stored). -/
-noncomputable def rest (k : ℕ) (a : ℝ^[n * n]) (i j : Fin n) : ℝ :=
-  if (i : ℕ) < k then uent a i j else if (j : ℕ) < k then 0 else ent a i j
+/-- The row map of a permutation vector: `rmap perm i = perm[i]`. -/
+def rmap (perm : Vector (Fin n) n) : Fin n → Fin n := fun i => perm[(i : ℕ)]
 
-/-- The sum of `x m` over `m < t`. -/
-noncomputable def lsum (x : Fin n → ℝ) (t : ℕ) : ℝ :=
-  ∑ m : Fin n, if (m : ℕ) < t then x m else 0
-
-/-- The empty partial sum is `0`.
+/-- Reading the flat state `a` as a matrix, entry by entry.
 Proof: routine. -/
-theorem lsum_zero (x : Fin n → ℝ) : lsum x 0 = 0 := by
-  simp [lsum]
+theorem mat_apply (a : ℝ^[n * n]) (i j : Fin n) : mat a i j = ent a i j := rfl
 
-/-- Extending the partial sum by one index.
-Proof: routine (`sum_ite_Ico_succ`). -/
-theorem lsum_succ (x : Fin n → ℝ) (t : ℕ) (ht : t < n) :
-    lsum x (t + 1) = lsum x t + x ⟨t, ht⟩ := by
-  simpa [lsum] using sum_ite_Ico_succ x 0 t (Nat.zero_le _) ht
+/-- One row swap of the flat state is `Theory.LinearAlgebra.LU.swapRows` of its reading.
+Proof: routine (`swapRows_ent`). -/
+theorem mat_swapRows (n : ℕ) (k p : Fin n) (a : ℝ^[n * n]) :
+    mat (LU.swapRows n k p a) = Theory.LinearAlgebra.LU.swapRows (mat a) k p := by
+  ext i j
+  simp [mat_apply, swapRows_ent, Theory.LinearAlgebra.LU.swapRows]
 
-/-- Partial sums agree when the summands agree below the bound.
-Proof: routine. -/
-theorem lsum_congr {x y : Fin n → ℝ} {t : ℕ} (h : ∀ m : Fin n, (m : ℕ) < t → x m = y m) :
-    lsum x t = lsum y t := by
-  unfold lsum
-  refine Finset.sum_congr rfl fun m _ => ?_
-  split_ifs with hm
-  · exact h m hm
-  · rfl
+/-- The flat `elimRow` is `Theory.LinearAlgebra.LU.elimRow` of the reading.
+Proof: routine (unfold both). -/
+theorem elimRow_eq (a : ℝ^[n * n]) (k i j : Fin n) :
+    elimRow a k i j = Theory.LinearAlgebra.LU.elimRow (mat a) k i j := by
+  simp only [elimRow, Theory.LinearAlgebra.LU.elimRow, mat_apply, Fin.lt_def]
 
-/-- The invariant of `factorLoop` after `k` columns, for the original matrix `A₀`: `perm` is a
-permutation, the pivots of the first `k` columns are nonzero, and row `i` of the permuted `A₀` is
-`Σ_{m < min k i} a[i, m] * U[m, ·]` plus `rest k a i` (the classical
-`P A = L_k · [U rows; Schur complement]`). -/
-def FactorInv (A₀ : Fin n → Fin n → ℝ) (k : ℕ) (a : ℝ^[n * n]) (perm : Vector (Fin n) n) :
-    Prop :=
-  Function.Bijective (fun i : Fin n => perm[(i : ℕ)]) ∧
-    (∀ m : Fin n, (m : ℕ) < k → ent a m m ≠ 0) ∧
-    ∀ i j : Fin n, A₀ perm[(i : ℕ)] j =
-      lsum (fun m => ent a i m * uent a m j) (min k i) + rest k a i j
+/-- One elimination step of the flat state is `Theory.LinearAlgebra.LU.eliminate` of its reading.
+Proof: routine (`eliminate_ent` and `elimRow_eq`). -/
+theorem mat_eliminate (n : ℕ) (k : Fin n) (a : ℝ^[n * n]) :
+    mat (LU.eliminate n k a) = Theory.LinearAlgebra.LU.eliminate (mat a) k := by
+  ext i j
+  simp only [mat_apply, eliminate_ent, elimRow_eq, Theory.LinearAlgebra.LU.eliminate,
+    Matrix.of_apply, Fin.lt_def]
+
+/-- The row map of `perm.swap k p` is the row map of `perm` after `Equiv.swap k p`.
+Proof: routine (`Vector.getElem_swap`). -/
+theorem rmap_swap (perm : Vector (Fin n) n) (k p : Fin n) :
+    rmap (perm.swap k p k.2 p.2) = rmap perm ∘ Equiv.swap k p := by
+  funext i
+  simp only [rmap, Function.comp_apply, Vector.getElem_swap, Equiv.swap_apply_def]
+  by_cases h1 : i = k
+  · subst h1; simp
+  · by_cases h2 : i = p
+    · subst h2
+      have h1' : (i : ℕ) ≠ k := fun e => h1 (Fin.ext e)
+      simp [h1, h1']
+    · have h1' : (i : ℕ) ≠ k := fun e => h1 (Fin.ext e)
+      have h2' : (i : ℕ) ≠ p := fun e => h2 (Fin.ext e)
+      simp [h1, h1', h2, h2']
+
+/-- The invariant of `factorLoop` after `k` columns, for the original matrix `A₀`: Theory's `Inv`
+for the reading of the flat state and the row map of `perm` (`perm` is a permutation, the pivots
+of the first `k` columns are nonzero, and row `i` of the permuted `A₀` is
+`Σ_{m < min k i} a[i, m] * U[m, ·]` plus the not-yet-factored part). -/
+def FactorInv (A₀ : Matrix (Fin n) (Fin n) ℝ) (k : ℕ) (a : ℝ^[n * n])
+    (perm : Vector (Fin n) n) : Prop :=
+  Theory.LinearAlgebra.LU.Inv A₀ k (mat a) (rmap perm)
 
 /-- One column of `factorLoop` keeps the invariant: swapping the pivot row `p ≥ K` (with a nonzero
 pivot) into row `K` and eliminating column `K` takes `FactorInv … K` to `FactorInv … (K + 1)`.
-Proof: routine (`swapRows_ent`, `eliminate_ent`; rows `< K` are untouched, row `K` is the old row
-`p`, and for rows `> K` the new multiplier times the pivot row plus the new Schur complement
-gives back the old Schur complement). -/
-theorem factorInv_step (A₀ : Fin n → Fin n → ℝ) (K : Fin n) (a : ℝ^[n * n])
+Proof: routine (`mat_swapRows`, `mat_eliminate` and `rmap_swap` turn the step into
+`Theory.LinearAlgebra.LU.inv_step`). -/
+theorem factorInv_step (A₀ : Matrix (Fin n) (Fin n) ℝ) (K : Fin n) (a : ℝ^[n * n])
     (perm : Vector (Fin n) n) (p : Fin n) (hkp : K ≤ p) (hpiv : ent a p K ≠ 0)
     (h : FactorInv A₀ K a perm) :
     FactorInv A₀ ((K : ℕ) + 1) (LU.eliminate n K (LU.swapRows n K p a))
       (perm.swap K p K.2 p.2) := by
-  obtain ⟨hbij, hdiag, hrow⟩ := h
-  have hb : ∀ i j, ent (LU.swapRows n K p a) i j = ent a (Equiv.swap K p i) j :=
-    fun i j => swapRows_ent n K p a i j
-  generalize LU.swapRows n K p a = b at hb ⊢
-  have hc : ∀ i j, ent (LU.eliminate n K b) i j =
-      if (K : ℕ) < (i : ℕ) then elimRow b K i j else ent b i j :=
-    fun i j => eliminate_ent n K b i j
-  generalize LU.eliminate n K b = c at hc ⊢
-  have hperm : ∀ i : Fin n,
-      (perm.swap K p K.2 p.2)[(i : ℕ)] = perm[((Equiv.swap K p i : Fin n) : ℕ)] := by
-    intro i
-    simp only [Vector.getElem_swap, Equiv.swap_apply_def]
-    by_cases h1 : i = K
-    · subst h1; simp
-    · by_cases h2 : i = p
-      · subst h2
-        have h1' : (i : ℕ) ≠ K := by omega
-        simp [h1, h1']
-      · have h1' : (i : ℕ) ≠ K := by omega
-        have h2' : (i : ℕ) ≠ p := by omega
-        simp [h1, h1', h2, h2']
-  have hσlt : ∀ i : Fin n, (i : ℕ) < K → Equiv.swap K p i = i := fun i hi =>
-    Equiv.swap_apply_of_ne_of_ne (by omega) (by omega)
-  have hσge : ∀ i : Fin n, (K : ℕ) ≤ i → (K : ℕ) ≤ ((Equiv.swap K p i : Fin n) : ℕ) := by
-    intro i hi
-    rw [Equiv.swap_apply_def]
-    split_ifs
-    · exact hkp
-    · exact le_rfl
-    · exact hi
-  have hσK : Equiv.swap K p K = p := Equiv.swap_apply_left K p
-  -- rows `m < K` of `c` are those of `a`
-  have hcrow : ∀ m j : Fin n, (m : ℕ) < K → ent c m j = ent a m j := by
-    intro m j hm
-    rw [hc, hb, hσlt m hm]
-    simp [show ¬((K : ℕ) < m) by omega]
-  have hucol : ∀ m j : Fin n, (m : ℕ) < K → uent c m j = uent a m j := by
-    intro m j hm
-    simp only [uent, hcrow m j hm]
-  -- columns `m < K` of `c` are those of `a`, permuted
-  have hccol : ∀ i m : Fin n, (m : ℕ) < K → ent c i m = ent a (Equiv.swap K p i) m := by
-    intro i m hm
-    rw [hc, ← hb]
-    split_ifs
-    · simp [elimRow, show m ≠ K by omega, show ¬(K < m) by omega]
-    · rfl
-  refine ⟨?_, ?_, ?_⟩
-  · have : (fun i : Fin n => (perm.swap K p K.2 p.2)[(i : ℕ)]) =
-        (fun i : Fin n => perm[(i : ℕ)]) ∘ Equiv.swap K p := funext hperm
-    rw [this]
-    exact hbij.comp (Equiv.swap K p).bijective
-  · intro m hm
-    rcases Nat.lt_succ_iff_lt_or_eq.mp hm with hm | hm
-    · rw [hcrow m m hm]
-      exact hdiag m hm
-    · have hmK : m = K := Fin.ext hm
-      subst hmK
-      rw [hc, hb, hσK]
-      simpa using hpiv
-  · intro i j
-    rw [hperm, hrow]
-    rcases lt_trichotomy (i : ℕ) K with hi | hi | hi
-    · -- a finished row
-      rw [hσlt i hi, min_eq_right (by omega : (i : ℕ) ≤ K + 1), min_eq_right hi.le]
-      congr 1
-      · refine lsum_congr fun m hm => ?_
-        rw [hccol i m (by omega), hσlt i hi, hucol m j (by omega)]
-      · simp only [rest, hi, show (i : ℕ) < K + 1 by omega, ↓reduceIte, uent, hcrow i j hi]
-    · -- the pivot row
-      have hiK : i = K := Fin.ext hi
-      subst hiK
-      rw [hσK, min_eq_right (by omega : (i : ℕ) ≤ i + 1), min_eq_left (show (i : ℕ) ≤ p by omega)]
-      congr 1
-      · refine lsum_congr fun m hm => ?_
-        rw [hccol i m hm, hσK, hucol m j hm]
-      · have hj1 : ent c i j = ent a p j := by
-          rw [hc, hb, hσK]
-          simp
-        simp only [rest, uent, ↓reduceIte, show (i : ℕ) < i + 1 by omega, hj1,
-          show ¬((p : ℕ) < i) by omega]
-        by_cases hj : (j : ℕ) < i
-        · simp [hj, show ¬((i : ℕ) ≤ j) by omega]
-        · simp [hj, show (i : ℕ) ≤ j by omega]
-    · -- a row below the pivot
-      have hi' := hσge i hi.le
-      rw [min_eq_left (by omega : (K : ℕ) + 1 ≤ (i : ℕ)), min_eq_left hi', lsum_succ _ K K.2]
-      rw [lsum_congr (y := fun m => ent c i m * uent c m j) fun m hm => by
-        rw [hccol i m hm, hucol m j hm], add_assoc]
-      congr 1
-      have hcik : ent c i K = ent a (Equiv.swap K p i) K / ent a p K := by
-        rw [hc]
-        simp [hi, elimRow, hb, hσK]
-      have hcKj : ent c K j = ent a p j := by
-        rw [hc, hb, hσK]
-        simp
-      simp only [Fin.eta, rest, uent, show ¬((i : ℕ) < K + 1) by omega,
-        show ¬(((Equiv.swap K p i : Fin n) : ℕ) < K) by omega, ↓reduceIte, hcik, hcKj]
-      by_cases hj : (j : ℕ) < K
-      · simp [hj, show (j : ℕ) < K + 1 by omega, show ¬((K : ℕ) ≤ j) by omega]
-      · by_cases hjk : (j : ℕ) = K
-        · have hjK : j = K := Fin.ext hjk
-          subst hjK
-          simp only [le_refl, ↓reduceIte, lt_irrefl, show (j : ℕ) < j + 1 by omega, add_zero]
-          field_simp
-        · have hcij : ent c i j =
-              ent a (Equiv.swap K p i) j - ent a (Equiv.swap K p i) K / ent a p K * ent a p j := by
-            rw [hc]
-            simp [hi, elimRow, show j ≠ K by omega, show K < j by omega, hb, hσK]
-          simp only [show (K : ℕ) ≤ j by omega, ↓reduceIte, hj, show ¬((j : ℕ) < K + 1) by omega,
-            hcij]
-          ring
+  unfold FactorInv at h ⊢
+  rw [mat_eliminate, mat_swapRows, rmap_swap]
+  exact Theory.LinearAlgebra.LU.inv_step A₀ K (mat a) (rmap perm) p hkp hpiv h
 
 /-- `factorLoop` started on a state satisfying the invariant, with `fuel + k = n`, returns (if it
 succeeds) a state satisfying the invariant for all `n` columns.
 Proof: routine (induction on the fuel with `le_pivotRow` and `factorInv_step`; a zero pivot
 returns `none`). -/
-theorem factorLoop_inv (A₀ : Fin n → Fin n → ℝ) :
+theorem factorLoop_inv (A₀ : Matrix (Fin n) (Fin n) ℝ) :
     ∀ (fuel k : ℕ) (a : ℝ^[n * n]) (perm : Vector (Fin n) n) (a' : ℝ^[n * n])
       (perm' : Vector (Fin n) n), fuel + k = n → FactorInv A₀ k a perm →
       LU.factorLoop n fuel k a perm = some (a', perm') → FactorInv A₀ n a' perm'
@@ -845,8 +752,8 @@ theorem matrixEquiv_reindex (a : ℝ^[nI * nI]) (i j : Fin nI) :
 /-- `factor` computes a pivoted LU factorization: if `factor A = some f`, then the row map of
 `f` is a bijection, the diagonal of `U` has no zero, and `L * U = P A`, i.e.
 `(L * U) i j = A (rowPerm f i) j`.
-Proof: routine (`factorLoop_inv` from the trivial invariant at column `0`; at column `nI`,
-`rest` is `U` and the `lsum` is the strictly lower part of `L * U`). -/
+Proof: routine (`factorLoop_inv` from `Theory.LinearAlgebra.LU.inv_zero`, then
+`Theory.LinearAlgebra.LU.inv_final`). -/
 theorem factor_spec_packed (A : ℝ^[I, I]) (f : LU ℝ I) (h : LU.factor A = some f) :
     Function.Bijective (rowPerm f) ∧ (∀ i, upper f i i ≠ 0) ∧
       lower f * upper f = Matrix.of fun i j => Tensor.matrixEquiv (K := ℝ) A (rowPerm f i) j := by
@@ -862,38 +769,28 @@ theorem factor_spec_packed (A : ℝ^[I, I]) (f : LU ℝ I) (h : LU.factor A = so
     have hperm : f.perm = perm' := by rw [← h]
     have h0 : FactorInv (Tensor.matrixEquiv (K := ℝ) A) 0 (A.reindex (J := Fin (nI * nI)))
         (Vector.ofFn fun i => i) := by
-      refine ⟨?_, fun m hm => absurd hm (Nat.not_lt_zero _), fun i j => ?_⟩
-      · simp
-      · simp [lsum_zero, rest, ent, get_reindex_flatIdx]
-    obtain ⟨hbij, hdiag, hrow⟩ := factorLoop_inv _ nI 0 _ _ a' perm' (by omega) h0 hloop
-    have hU : ∀ m j : Fin nI, upper f m j = uent a' m j := by
-      intro m j
-      simp [upper, uent, hlu]
-    have hσ : ∀ i : Fin nI, rowPerm f i = perm'[(i : ℕ)] := by
-      intro i
-      simp [rowPerm, hperm]
-    refine ⟨?_, fun i => ?_, ?_⟩
-    · have : rowPerm f = fun i : Fin nI => perm'[(i : ℕ)] := funext hσ
-      rw [this]
-      exact hbij
-    · rw [hU]
-      simpa [uent] using hdiag i i.2
-    · ext i j
-      rw [Matrix.mul_apply, Matrix.of_apply, hσ, hrow, min_eq_right i.2.le]
-      simp only [rest, i.2, ↓reduceIte]
-      have hpt : ∀ m : Fin nI, lower f i m * upper f m j =
-          (if (m : ℕ) < i then ent a' i m * uent a' m j else 0) +
-            (if m = i then uent a' i j else 0) := by
-        intro m
-        rw [hU]
-        by_cases hmi : (m : ℕ) < i
-        · simp [lower, hlu, hmi, show m < i by omega, show m ≠ i by omega]
-        · by_cases hm : m = i
-          · subst hm
-            simp [lower]
-          · simp [lower, hmi, hm, show ¬(m < i) by omega, show i ≠ m by omega]
-      rw [Finset.sum_congr rfl fun m _ => hpt m, Finset.sum_add_distrib, Finset.sum_ite_eq']
-      simp [lsum]
+      have e1 : mat (A.reindex (J := Fin (nI * nI))) = Tensor.matrixEquiv (K := ℝ) A := by
+        ext i j
+        exact get_reindex_flatIdx A i j i.2 j.2
+      have e2 : rmap (Vector.ofFn fun i : Fin nI => i) = id := by
+        funext i
+        simp [rmap]
+      unfold FactorInv
+      rw [e1, e2]
+      exact Theory.LinearAlgebra.LU.inv_zero _
+    have hfin := factorLoop_inv _ nI 0 _ _ a' perm' (by omega) h0 hloop
+    obtain ⟨hbij, hdiag, -, -, -, hLU⟩ := Theory.LinearAlgebra.LU.inv_final _ _ _ hfin
+    have hlow : lower f = Theory.LinearAlgebra.LU.lower (mat a') := by
+      ext i j
+      simp [lower, Theory.LinearAlgebra.LU.lower, hlu, mat_apply]
+    have hup : upper f = Theory.LinearAlgebra.LU.upper (mat a') := by
+      ext i j
+      simp [upper, Theory.LinearAlgebra.LU.upper, hlu, mat_apply]
+    have hrow : rowPerm f = rmap perm' := by
+      funext i
+      simp [rowPerm, rmap, hperm]
+    rw [hlow, hup, hrow]
+    exact ⟨hbij, hdiag, hLU⟩
 
 /-- The flat entry `(i, j)` of a tensor built by `Tensor.ofFn` over `Fin (nI * nI)` is the function
 at the flat index `i * nI + j`.
