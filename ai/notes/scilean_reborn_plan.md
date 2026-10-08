@@ -1,5 +1,7 @@
 # SciLeanReborn: basic numerical algorithms with specifications
 
+Workflow-archived: 2026-10-08, superseded by the API-first plans (`scilean_reborn_fill_plan.md`); its run (Phase 1 Core done, Phase 2 LU to step s27) is tagged `archive/scilean-reborn-v1`. Kept as design input.
+
 Workflow-allowed-paths: SciLeanReborn/, SciLeanReborn.lean, SciLeanRebornTests/, SciLeanRebornTests.lean, README.md, ai/notes/
 
 ## Status
