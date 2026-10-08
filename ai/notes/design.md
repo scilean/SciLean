@@ -438,6 +438,31 @@ for nonsingular `A` at `ℝ`; with exact arithmetic any nonzero pivot works). Lo
 lemmas. Performance target: within 3× of a naive C triple loop for `n ≤ 100` (no blocking);
 native LAPACK-style kernels are gap N9.
 
+*As built (linear algebra Phase 1 skeleton).* The dense linear solves are now a public area:
+`SciLeanReborn/LinearAlgebra/Basic.lean` and `SciLeanReborn/LinearAlgebra.lean` supersede the
+sketch above, with `Theory/` (`Householder`, `Schur`, `SVD`, `Krylov`, Mathlib only), `Impl/` (LU
+and tridiagonal, still shared with `RootFinding`, `Interpolation` and `Optimization`) and `Spec/`.
+The packed `LU` structure moved to `Basic.lean` as `LinearAlgebra.LU`; `Impl.LinearAlgebra.LU` is
+an alias, so the other areas did not change. Factorizations are structures with packed storage
+(`LU`, `Cholesky`, `QR` in the `geqrf` form with an implicit `Q`, `Hessenberg`, `Schur`, `SVD`);
+the Krylov decompositions are `Arnoldi`, `Lanczos` and the storage-free `LanczosCoeffs`; the
+iterative methods share one `Config`, `Status` (`converged`, `maxIter`, `breakdown`) and
+`Result R X`. Matrices are `R^[I, J]` with `nJ ≤ nI` for the tall factorizations, and `Fin`/`ℕ`
+sizes appear only for counts such as the Krylov dimension. Failure of the direct factorizations
+is an `Option` (`LU.factor`, `Cholesky.factor`, `lstsq`, the tridiagonal solves); the iterative
+methods and the Schur and SVD sweeps report a `Status`. Entry points: `LU.factor`/`solve`/`lower`/
+`upper`/`det`, `solveUpperTriangular`/`solveLowerTriangular`, `solveTridiagonal`,
+`solveCyclicTridiagonal`, `Cholesky.factor`/`solve`, `QR.factor`/`applyQT`/`applyQ`/`q`/`r`,
+`givens`, `lstsq`, `hessenberg`, `schur`, `Schur.eigenvalues`, `svd` (one-sided Jacobi),
+`SVD.truncate`, `lstsqMinNorm`, `arnoldi`, `lanczos`, `lanczosCoeffs`, the `ritzValues`, and the
+matrix-free `cg`/`gmres` with the in-place `cgInPlace`/`gmresInPlace` they are defined from. Only
+`LU.factor`, `LU.solve`, `solveUpperTriangular` and the two tridiagonal solves have a body (they
+delegate); the others are `sorry`. The theorems are at `ℝ` with a proof tag each; those that
+exist in `Spec/` are one-term delegations, the Schur and SVD theorems have a backward-error form
+that is exact only at `tol = 0`. Zero tests that guard a division or a breakdown are marked
+`GAP(N18)`. The skeleton awaits the owner's review (`scilean_reborn_linalg_plan.md`, Phase 1);
+the remaining phases are revised after it.
+
 ### 5.2 Root finding
 
 **Problems.**
@@ -978,8 +1003,9 @@ files (no `meta import` needed for `#eval`).
 
 **Q11. Where dense linear algebra lives.** *Recommendation:* the minimal dense LU / triangular /
 tridiagonal solves live here (`LinearAlgebra/`), in Lean loops; native LAPACK-style kernels are a
-NumLean gap (N9). A full linear-algebra area (QR, Cholesky, eigenvalues, iterative solvers) is a
-later SciLean area, out of this plan.
+NumLean gap (N9). *Update:* the full area (QR, Cholesky, Schur, SVD, Krylov methods, CG, GMRES) is
+now planned in `scilean_reborn_linalg_plan.md`, and its public API skeleton is in place (see the
+*As built* note at the end of §5.1).
 
 **Q12. Gauss nodes: spec vs computed.** Computed nodes are not exact roots, so "impl = spec" for
 `gaussLegendre n` cannot hold exactly at `ℝ` (finite Newton). *Recommendation:* theorems about
