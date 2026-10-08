@@ -148,7 +148,7 @@
   {
    "id": "ode",
    "title": "Differential equations",
-   "note": "Area planned; its public API is not written yet (plan phase 5)."
+   "note": "Public API skeleton in place (bodies sorry); awaits review. Final-state solvers (FinalResult, in-place right-hand sides) keep memory O(state)."
   },
   {
    "id": "linalg",
@@ -2811,12 +2811,16 @@
    "id": "ode.explicit",
    "area": "ode",
    "functionality": "Explicit adaptive Runge–Kutta",
-   "status": "planned",
+   "status": "api",
    "bench": true,
    "scilean": [
     {
      "fn": "ODE.solve",
-     "note": "dopri5, tsit5"
+     "note": "heunEuler (Heun–Euler 2(1)), dopri5, tsit5, custom tableau with bHat"
+    },
+    {
+     "fn": "ODE.solveFinal",
+     "note": "final state only, memory O(state); solveFinalInPlace takes an in-place f"
     }
    ],
    "scipy": [
@@ -2851,12 +2855,19 @@
    "id": "ode.fixed",
    "area": "ode",
    "functionality": "Fixed-step methods",
-   "status": "planned",
+   "status": "api",
    "bench": false,
    "scilean": [
     {
      "fn": "ODE.solveFixed",
-     "note": "rk4"
+     "note": "euler, midpoint, heun, ralston, rk4, custom tableau"
+    },
+    {
+     "fn": "ODE.solveFixedFinal",
+     "note": "final state only, memory O(state)"
+    },
+    {
+     "fn": "ODE.step"
     }
    ],
    "scipy": [],
@@ -2883,7 +2894,7 @@
    "id": "ode.step-control",
    "area": "ode",
    "functionality": "Adaptive step control (tolerances, PI/PID controllers)",
-   "status": "planned",
+   "status": "api",
    "bench": false,
    "scilean": [
     {
@@ -2918,7 +2929,7 @@
    "bench": false,
    "scilean": [
     {
-     "note": "later"
+     "note": "not implemented; decided 2026-10-08: a separate entry point with a Jacobian oracle, Method stays explicit-only"
     }
    ],
    "scipy": [
@@ -3026,7 +3037,7 @@
    "id": "ode.dense",
    "area": "ode",
    "functionality": "Dense output",
-   "status": "planned",
+   "status": "api",
    "bench": false,
    "scilean": [
     {
@@ -3054,7 +3065,7 @@
    "id": "ode.events",
    "area": "ode",
    "functionality": "Events and callbacks",
-   "status": "planned",
+   "status": "api",
    "bench": false,
    "scilean": [
     {

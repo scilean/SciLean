@@ -16,5 +16,6 @@ def main : IO UInt32 := do
   SciLeanRebornTests.Quad.run
   SciLeanRebornTests.Interp.run
   SciLeanRebornTests.Optim.run
+  SciLeanRebornTests.ODE.run
   IO.println "scileantests: all tests passed"
   return 0

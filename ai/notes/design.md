@@ -720,6 +720,30 @@ reuse; no allocation in the step beyond the RHS output (out-of-place `f`).
   root-finding tolerance meets the ODE tolerance).
 - Dense output: Hermite dense output interpolates `(tᵢ, xᵢ, f(tᵢ,xᵢ))` (from §5.3).
 
+*As built (Phase 5 skeleton).* The base files `SciLeanReborn/ODE/Basic.lean` and
+`SciLeanReborn/ODE.lean` supersede `ODEProblem`, `ODEOptions`, `ODESolution`, `Retcode` and the
+`Interp1D` instance: the problem is passed as plain arguments `(f, t0, t1, x0)`, there is one
+`Config`/`Status`/`Result`, dense output is the cubic-Hermite `Result.eval`, and `Tableau` has
+data in the scalar type, like `Quad.Rule`: `Tableau R s` has `a : R^[s, s]`, `b c : R^[s]` and
+`bHat : Option (R^[s])`, built once per method from literals (exact ℚ coefficients appear only in
+a future Theory statement of the order conditions). `Method R` is explicit only: `euler`,
+`midpoint`, `heun`, `ralston`, `heunEuler` (Heun–Euler 2(1), embedded pair), `rk4`, `dopri5`,
+`tsit5`, and `custom (tableau : Tableau R s) (order : ℕ)` for a user-supplied tableau (`step` reads
+only `aᵢⱼ` with `j < i`). Implicit methods are decided to get a separate entry point with a
+Jacobian oracle later. `solve` estimates the error by the embedded pair when `bHat` is present
+(controller exponent `-1/p`) and by step doubling otherwise (factor `2ᵖ/(2ᵖ − 1)`, exponent
+`-1/(p + 1)`). The specification (all at ℝ, `sorry`) has the one-step formulas,
+`Method.incrementLipschitz` (the Grönwall rate `Λ`, not the Lipschitz constant of `f`), the global
+error of `solveFixed` and `solve`, convergence of `solve`, the dense output error, and the
+structure of the results (`ts`, `xs`, `dxs`). Storage-free solvers return a `FinalResult` (no
+arrays, memory `O(state)`): the in-place `solveFinalInPlace`, `solveFixedFinalInPlace`,
+`solveUntilFinalInPlace` take `f t x dx` that writes `f t x` into a solver-owned buffer (only these
+get an implementation), and `solveFinal`, `solveFixedFinal`, `solveUntilFinal` are defined from
+them, so the equality is definitional; `solveFinal_eq` etc. relate them to the storing solvers,
+which needs `evals` to count only the calls the integration needs (not the ones that fill the last
+`dxs` entry). All bodies and proofs (except the three in-place equalities) are `sorry` until the
+area is implemented.
+
 ### 5.6 Optimization
 
 Optim.jl's architecture, as ported to SciLean (`SciLean/Numerics/Optimization/Optimjl/`), kept;

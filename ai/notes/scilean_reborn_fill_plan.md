@@ -34,7 +34,7 @@ vocabulary, and an area's `Config`/`Status`/`Result` are the only option and res
 ## Layout
 
 ```
-SciLeanReborn.lean                     root; imports Basic and the four area files (not Examples)
+SciLeanReborn.lean                     root; imports Basic and the area files (not Examples)
 SciLeanReborn/Basic.lean               scalar conventions: ℝ as a NumLean scalar, literals, ValueSpace
 SciLeanReborn/<Area>.lean              the area's entry points and theorems: the public API
 SciLeanReborn/<Area>/Basic.lean        the area's Config, Status, Result (imported by Impl and Spec)
@@ -56,7 +56,7 @@ SciLeanRebornTests/<Area>.lean         runtime tests against SciPy reference val
 ```
 
 Areas: `RootFinding` (namespace `Roots`), `Quadrature` (`Quad`), `Interpolation` (`Interp`),
-`Optimization` (`Optim`). Dependency order within an area: `Basic` → `<Area>/Basic` →
+`Optimization` (`Optim`), `ODE` (`ODE`; skeleton only, no Impl/Theory/Spec yet). Dependency order within an area: `Basic` → `<Area>/Basic` →
 `<Area>/Impl`, `<Area>/Theory` → `<Area>/Spec` → `<Area>.lean` → root. `Theory` and `Impl` are
 independent of each other. `Spec` may import both. An area's `Impl` may import another area's
 `Impl` (quadrature uses root finding for Gauss nodes; several use `LinearAlgebra/Impl`), never
@@ -608,8 +608,9 @@ this plan.
 
 1. `SciLeanReborn/ODE/Basic.lean`: `Config` (`rtol`, `atol`, `maxSteps`, initial/min/max step),
    `Status`, `Result` (final state, the accepted times and states, the step count), the problem
-   as plain arguments `(f : R → R^[I] → R^[I]) (t0 t1 : R) (x0 : R^[I])`, `Method` (`rk4` fixed
-   step, `dopri5`, `tsit5`; implicit methods listed as a question, not as constructors).
+   as plain arguments `(f : R → R^[I] → R^[I]) (t0 t1 : R) (x0 : R^[I])`, `Method R` (explicit
+   only: `euler`, `midpoint`, `heun`, `ralston`, `heunEuler`, `rk4`, `dopri5`, `tsit5`, `custom`;
+   revised on 2026-10-08, see below), `Tableau R s` as data.
 2. `SciLeanReborn/ODE.lean`: `solve`, `solveFixed`, dense output `Result.eval (t : R)`, event
    location `solveUntil (g : R → R^[I] → R)`; theorems at `ℝ`: the one-step map equals the
    Butcher-tableau formula, the global error bound `O(h^p)` for the fixed-step method with a
@@ -621,6 +622,90 @@ this plan.
 Exit criterion: the general one with `sorry` allowed in the new files; the gate judges the
 skeleton against the four existing base files for style and size (≤ 300 lines for `ODE.lean`
 and `ODE/Basic.lean` together); the phase ends with the review `decision`.
+
+### Skeleton: settled details and questions for the review
+
+Settled by the planner:
+
+- `step`, `stepError` and `errorNorm` are in the public API.
+- `rk4` is error-estimated by step doubling in `solve`.
+- `solveFixed` takes a step count.
+- The `Config` defaults are SciPy's `rtol`/`atol`.
+- `Status` is `success | event | maxSteps | stepTooSmall`.
+- `solve_accepted` is stated unconditionally.
+- The global-error theorem takes consistency of order `p` (`hloc`) as a hypothesis.
+- `solveFixed_error_le` takes `y` as the solution (`hy`) and `hloc` as the consistency assumption,
+  and gives the explicit Grönwall constant `C (e^{Λ (t1 − t0)} − 1) / Λ`. Correction: the rate is
+  the Lipschitz constant `Λ = Method.incrementLipschitz` of the increment, not that of `f`
+  (`Λ = L * ∑ᵢ |bᵢ| * (1 + maxᵢ ∑ⱼ<ᵢ |aᵢⱼ|) ^ (s - 1)`, valid for `h * L ≤ 1`); with `L` the
+  constant would be false for RK methods (rk4: `Λ ≈ L (1 + hL/2 + …)`). The theorem assumes `0 < Λ`.
+- Error theorems for `solve` (tolerance-driven; `Λ` as above): `solve_error_le` (global error ≤
+  `∑ᵢ e^{Λ (t1 − tᵢ₊₁)} ·` true local error of accepted step `i`; `Proof: planned (Grönwall)`),
+  `solve_tendsto` (convergence as `rtol, atol → 0` with `maxSteps` large and `minStep = 0`;
+  `Proof: hard`), `solve_eval_error_le` (dense output: node error `+ hᵢ (4/27) L (eᵢ + eᵢ₊₁) +
+  hᵢ⁴/384 · M4`; `Proof: planned`).
+- Specification claims about what the functions return: the one-step formulas of `euler`,
+  `midpoint`, `heun`, `ralston` (`step_euler` …, `step_heunEuler = step_heun`; `Proof: routine`),
+  `solveFixed_eq_iterate` (the `steps`-fold iterate on the grid `t0 + n h`, ends at `t1`;
+  `Proof: planned`), `solve_success_end`, `solve_ts_strictMono`, `solve_sizes`, `solveFixed_sizes`
+  (`Proof: planned`). Correction: "every method is exact on polynomial solutions of degree ≤ its
+  order" is false for `x`-dependent `f` (midpoint, `f t x = 2t + (x − t²)`, `y = t²`: error
+  `h³/4`). The true statement is the quadrature case, `step_polynomial`: for `f t x = q t`, `q` a
+  polynomial of degree `< p`, under `∑ᵢ bᵢ cᵢ^(k−1) = 1/k` for `k ≤ p` (`hord`); the named methods
+  with rational coefficients satisfy `hord` (`Method.quadrature_conditions`; not `tsit5`, whose
+  decimal coefficients satisfy it only approximately; `custom` assumes `hord`).
+- Size: `ODE.lean` + `ODE/Basic.lean` are 542 lines (372 + 170), above the 300 of the exit
+  criterion; the guidance of 2026-10-08 (more specification, final-state solvers) gives way.
+
+Settled by the owner on 2026-10-08 (decision (B): accept the skeleton with these changes, then
+stop again for a review of the revised skeleton; bodies still `sorry`, no Impl):
+
+- Methods: explicit only. Added `euler`, `midpoint`, `heun`, `ralston` and `heunEuler` (Heun–Euler
+  2(1), the lowest embedded pair for `solve`) to `rk4`, `dopri5`, `tsit5`. Implicit methods come
+  later as a separate entry point with a Jacobian oracle; `Method` stays explicit-only.
+- `Tableau R s` is public data in the scalar type (`a : R^[s, s]`, `b c : R^[s]`,
+  `bHat : Option (R^[s])`), built once per method from literals; `Method.custom` takes a
+  user-supplied tableau. Exact ℚ coefficients appear only in a future Theory statement of the order
+  conditions.
+- Dense output is cubic Hermite; backward integration (`t1 < t0`) is kept.
+- Consistency (`hloc`) stays a hypothesis of the error theorems; deriving it from smoothness and the
+  order conditions by Butcher series is a later `Proof: hard` theorem.
+- Corrections made to the owner's statements while implementing them: the Grönwall rate is the
+  increment constant `Λ`, not `L` (above); "exact on polynomial solutions" holds only for `f`
+  independent of `x` (`step_polynomial`, above).
+- Final-state solvers (14:01, 14:21): `FinalResult R X` (`t`, `x`, `status`, `steps`, `evals`, no
+  arrays; `Result.final` drops the arrays) and the in-place entry points `solveFinalInPlace`,
+  `solveFixedFinalInPlace`, `solveUntilFinalInPlace` with `f : R → R^[I] → R^[I] → R^[I]`, where
+  `f t x dx` writes `f t x` into the scratch buffer `dx` owned by the solver (buffers allocated
+  once, `x0` consumed; memory `O(state)`); bodies `sorry`, to be implemented later. The pure
+  `solveFinal`, `solveFixedFinal`, `solveUntilFinal` are defined from them
+  (`fun t x _ => f t x`), so `solveFinalInPlace_eq` etc. are proved now (`funext`, `rfl`, at a
+  general `R`). `solveFinal_eq`, `solveFixedFinal_eq`, `solveUntilFinal_eq` relate them to the
+  storing solvers (`= (solve …).final`, `Proof: planned`).
+- Point for the review, the `evals` contract: for `solveFinal_eq` to be an equality on all five
+  fields, `evals` counts only the calls of `f` the integration needs (stages; the first stage of a
+  step is reused as the `dxs` entry; the initial step choice; rejected steps; the Hermite end
+  derivatives of event location). The calls made only to fill the last `dxs` entry (the end of a
+  non-FSAL method, `x0` without a step, the located event point) are not counted. The alternative
+  is to count every call and state the exact `evals` difference in the three theorems.
+- The rule (14:36) that the public API files carry no citations or library comparisons is applied
+  to `ODE.lean` and `ODE/Basic.lean`.
+
+Sources (for the future `ODE/Theory` and `ODE/Impl` files, which name them; the public API
+docstrings do not): Butcher tableaus and order conditions, Hairer–Nørsett–Wanner, *Solving
+Ordinary Differential Equations I*, II.1–II.2 and II.4 (initial step); step-size control, the same
+book II.4 and Hairer–Wanner, *Solving ODEs II*, IV.2; Dormand–Prince 5(4), Dormand and Prince, J.
+Comput. Appl. Math. 6 (1980); Tsitouras 5(4), Tsitouras, Comput. Math. Appl. 62 (2011); Heun's,
+midpoint, Ralston's and Euler's methods, Ralston, Math. Comp. 16 (1962); step doubling and
+extrapolation, HNW I II.4 and II.9; cubic Hermite interpolation and its remainder, Peano kernel
+(any numerical analysis text); discrete Grönwall, Mathlib `discrete_gronwall`. Reference values
+come from running SciPy, Julia packages and GSL as black boxes only; their source is not read.
+
+Still open for the review:
+
+- `Array` storage per step (design Q13, N13) and the out-of-place `f` (Q6).
+- Tsit5's 17-digit constants (N4).
+- The docstring of the base file `SciLeanReborn/Basic.lean` still names four areas; left unchanged.
 
 ## Decisions pending (not in this plan)
 
