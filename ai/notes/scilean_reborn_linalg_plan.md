@@ -48,13 +48,10 @@ eigenproblems, matrix functions.
   `[RealModelOps R Rs]`, `Spec/` connects them at `ℝ`, proof tags, names (`<Ns>` is
   `LinearAlgebra`), tests against SciPy reference values, comparison table, Findings, and the
   general exit criterion.
-- **Sources** (project rule): implementations follow books and papers, not other libraries'
-  code. `Theory/` files cite the theory they follow, `Impl/` files the pseudocode and where they
-  deviate; the base files carry no citations. Standard references: Golub and Van Loan,
-  *Matrix Computations*; Trefethen and Bau, *Numerical Linear Algebra*; Demmel, *Applied
-  Numerical Linear Algebra*; Higham, *Accuracy and Stability of Numerical Algorithms*; Saad,
-  *Iterative Methods for Sparse Linear Systems* and *Numerical Methods for Large Eigenvalue
-  Problems*. Cite edition and section, algorithm or theorem numbers.
+- **References**: Golub and Van Loan, *Matrix Computations*; Trefethen and Bau, *Numerical
+  Linear Algebra*; Demmel, *Applied Numerical Linear Algebra*; Higham, *Accuracy and Stability
+  of Numerical Algorithms*; Saad, *Iterative Methods for Sparse Linear Systems* and *Numerical
+  Methods for Large Eigenvalue Problems*.
 - **API style settled for ODE on 2026-10-08**: write function types in full, no abbreviations
   for operator types; large problems get storage-free variants and in-place,
   destination-passing variants, and the pure variants are defined from the in-place ones so
