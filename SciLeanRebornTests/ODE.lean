@@ -7,7 +7,8 @@ import SciLeanRebornTests.Check
 
 Entry points tested so far: `ODE.step`, `ODE.solveFixed`, `ODE.solveFixedFinal` and
 `ODE.solveFixedFinalInPlace` (behaviour, bitwise agreement of the storing and final-state solvers,
-convergence tables of every method, `Examples.lotkaVolterraRK4`). To test in Phases 3–4:
+convergence tables of every method, `Examples.lotkaVolterraRK4`), `ODE.solveFinal` and
+`ODE.solveFinalInPlace` (bitwise against a reference adaptive loop). To test in Phases 3–4:
 `ODE.solve`, `ODE.Result.eval`, `ODE.solveUntil`.
 References: SciPy `solve_ivp` with `RK45`/`DOP853`, `dense_output` and `events` (DOP853 at
 `rtol = atol = 1e-13` for the Lotka–Volterra value); the Lotka–Volterra system of
@@ -872,6 +873,248 @@ def testAttempt : IO Unit := do
       expect s!"attempt {tag} x untouched" (eq2 x0 ⊞[0.5, -0.3])
       n := n + 1
 
+/-! ### The adaptive solver -/
+
+/-- What the reference adaptive loop reports: the end point, the status, the accepted and rejected
+attempts, the points from which an attempt was made, and the start time, start state and step of
+every accepted step. -/
+structure RefRun (k : ℕ) where
+  t : Float
+  x : Float^[k]
+  status : ODE.Status := .maxSteps
+  accepted : ℕ := 0
+  rejected : ℕ := 0
+  points : ℕ := 0
+  ts : Array Float := #[]
+  xs : Array (Float^[k]) := #[]
+  hs : Array Float := #[]
+
+/-- The step size factor of the `ODE.solve` docstring, written out: `10` for `err = 0`, else
+`clamp (0.9 err^(-1/q)) 0.2 10`, at most `1` after a rejection. -/
+def refFactor (q : ℕ) (rejected : Bool) (err : Float) : Float :=
+  let fac := if err == 0 then 10 else min (max (0.9 * err ^ (-1 / q.toFloat)) 0.2) 10
+  if rejected then min 1 fac else fac
+
+/-- `|h|` capped by a positive `cfg.maxStep`. -/
+def refCap (cfg : ODE.Config Float) (h : Float) : Float :=
+  if 0 < cfg.maxStep then min h cfg.maxStep else h
+
+/-- SciPy's `select_initial_step` (Hairer–Nørsett–Wanner I, §II.4), written out with `ODE.errorNorm`
+and the tensor `+`, `-`, `•` (the `ODE.solve` docstring's initial step). -/
+def refInitialStep {k : ℕ} (f : Float → Float^[k] → Float^[k]) (cfg : ODE.Config Float) (q : ℕ)
+    (t0 t1 : Float) (x0 : Float^[k]) : Float :=
+  let f0 := f t0 x0
+  let span := (t1 - t0).abs
+  let d0 := ODE.errorNorm cfg x0 x0 x0
+  let d1 := ODE.errorNorm cfg x0 x0 f0
+  let h0 := if d0 < 1e-5 || d1 < 1e-5 then 1e-6 else 0.01 * d0 / d1
+  let h0 := min h0 span
+  let dh := (if t0 < t1 then 1 else -1) * h0
+  let f1 := f (t0 + dh) (x0 + dh • f0)
+  let d2 := ODE.errorNorm cfg x0 x0 (f1 - f0) / h0
+  -- GAP(N18): max d1 d2 ≤ machinePrec
+  let h1 := if d1 == 0 && d2 == 0 then max 1e-6 (h0 * 1e-3) else (0.01 / max d1 d2) ^ (1 / q.toFloat)
+  refCap cfg (min (min (100 * h0) h1) span)
+
+/-- The reference adaptive loop: plain structural recursion on the attempts left, on `ODE.step`,
+`ODE.stepError` and `ODE.errorNorm`, with the rules of the `ODE.solve` docstring (the `|h|` of a
+shortened last step is `|t1 − t|`, as in SciPy). `newPoint` says whether the point has had no
+attempt yet. -/
+def refLoop {k : ℕ} (m : ODE.Method Float) (f : Float → Float^[k] → Float^[k])
+    (cfg : ODE.Config Float) (q : ℕ) (t1 dir : Float) :
+    ℕ → Float → Float^[k] → Float → Bool → Bool → RefRun k → RefRun k
+  | 0, t, x, _, _, _, o => { o with t, x, status := .maxSteps }
+  | fuel + 1, t, x, habs, rejected, newPoint, o =>
+    if habs < cfg.minStep then { o with t, x, status := .stepTooSmall }
+    else
+      let h := dir * habs
+      let last := 0 ≤ dir * (t + h - t1)
+      let h := if last then t1 - t else h
+      let o := if newPoint then { o with points := o.points + 1 } else o
+      let xNew := ODE.step m f t h x
+      let err := ODE.errorNorm cfg x xNew (ODE.stepError m f t h x)
+      let habs := refCap cfg (h.abs * refFactor q rejected err)
+      if err ≤ 1 then
+        let o := { o with
+          accepted := o.accepted + 1
+          ts := o.ts.push t
+          xs := o.xs.push x
+          hs := o.hs.push h }
+        if last then { o with t := t1, x := xNew, status := .success }
+        else refLoop m f cfg q t1 dir fuel (t + h) xNew habs false true o
+      else refLoop m f cfg q t1 dir fuel t x habs true false { o with rejected := o.rejected + 1 }
+
+/-- The reference solve from `t0 ≠ t1`: the initial step (`refInitialStep` with
+`q = p` for an embedded pair and `p + 1` for step doubling, or `|cfg.initStep|` capped) and
+`refLoop` with `cfg.maxSteps` attempts. -/
+def refSolve {k : ℕ} (m : ODE.Method Float) (f : Float → Float^[k] → Float^[k]) (t0 t1 : Float)
+    (x0 : Float^[k]) (cfg : ODE.Config Float) : RefRun k :=
+  let q := if m.tableau.bHat.isSome then m.order else m.order + 1
+  let habs := if cfg.initStep == 0 then refInitialStep f cfg q t0 t1 x0 else refCap cfg cfg.initStep.abs
+  refLoop m f cfg q t1 (if t0 < t1 then 1 else -1) cfg.maxSteps t0 x0 habs false true
+    { t := t0, x := x0 }
+
+/-- How a method counts in the `evals` rule: stages, whether stage 0 is reused (`c₀ = 0`), whether
+it is FSAL, whether it has an embedded pair. -/
+structure EvalShape where
+  s : ℕ
+  reuse : Bool
+  fsal : Bool
+  embedded : Bool
+
+/-- The documented `evals` of a run with the reference counts `o`: 2 for the automatic initial
+step; per attempt `s − 1` or `s` (embedded), `3s − 2` or `3s` (doubling), with and without reuse
+of stage 0; and with reuse, one call `f tᵢ xᵢ` per point with an attempt that neither FSAL nor the
+initial step provided (for FSAL only `t0` with a given initial step). -/
+def evalsFormula {k : ℕ} (sh : EvalShape) (auto : Bool) (o : RefRun k) : ℕ :=
+  let kernel :=
+    if sh.embedded then (if sh.reuse then sh.s - 1 else sh.s)
+    else (if sh.reuse then 3 * sh.s - 2 else 3 * sh.s)
+  let init := if auto then 2 else 0
+  let firsts :=
+    if !sh.reuse || o.points = 0 then 0
+    else if sh.fsal then (if auto then 0 else 1)
+    else if auto then o.points - 1 else o.points
+  init + kernel * (o.accepted + o.rejected) + firsts
+
+/-- The checks of `testSolveFinal` for one run: `ODE.solveFinal` against the reference loop, the
+same `t` and `x` bitwise, the same status, `steps` the accepted count and `evals` the documented
+formula. Returns the reference run. -/
+def checkAdaptive {k : ℕ} (tag : String) (m : ODE.Method Float) (sh : EvalShape)
+    (f : Float → Float^[k] → Float^[k]) (t0 t1 : Float) (x0 : Float^[k])
+    (cfg : ODE.Config Float) : IO (RefRun k) := do
+  let r := ODE.solveFinal f t0 t1 x0 m cfg
+  let o := refSolve m f t0 t1 x0 cfg
+  let want := evalsFormula sh (cfg.initStep == 0) o
+  expect s!"solveFinal {tag} t" (r.t == o.t) s!"{r.t} vs {o.t}"
+  expect s!"solveFinal {tag} x" (sameState r.x o.x)
+  expect s!"solveFinal {tag} status" (r.status == o.status)
+  expect s!"solveFinal {tag} steps" (r.steps == o.accepted) s!"{r.steps} vs {o.accepted}"
+  expect s!"solveFinal {tag} evals" (r.evals == want)
+    s!"{r.evals} vs {want} (accepted {o.accepted}, rejected {o.rejected}, points {o.points})"
+  return o
+
+/-- `fNeg` as an in-place right-hand side. -/
+def fNegInPlace (t : Float) (x dx : Float^[1]) : Float^[1] :=
+  Impl.ODE.copyInto (fNeg t x) dx
+
+/-- A `custom` tableau without stages and with an embedded pair (`x' = x`, estimate `0`). -/
+def noStages : ODE.Method Float :=
+  .custom (s := 0) { a := 0, b := 0, c := 0, bHat := some 0 } 1
+
+/-- A `custom` tableau without stages and without `b̂` (step doubling). -/
+def noStagesDoubling : ODE.Method Float :=
+  .custom (s := 0) { a := 0, b := 0, c := 0, bHat := none } 1
+
+/-- `ODE.solveFinal` and `ODE.solveFinalInPlace` (`Impl/Adaptive.lean`).
+
+(a) Against the reference loop `refSolve` (plain recursion on `ODE.step`, `ODE.stepError`,
+`ODE.errorNorm`, the docstring's controller rules and the `initialStep` formula written out), for
+`dopri5`, `tsit5`, `heunEuler`, `rk4` (step doubling) and `bsMethod` (embedded, FSAL-shaped but not
+FSAL), on the forced pendulum on `[0, 10]` from `(0.5, -0.3)` and on `x' = −x` on `[0, 5]` from
+`1`. Configurations: the defaults, `rtol = atol = 1e-6`, and `rtol = atol = 1e-6` with the given
+`initStep = 1` (several rejections at the start). Agreement: `t` and `x` bitwise (`==`), the same
+status, `steps` the accepted count and `evals` the documented formula `evalsFormula` on the
+reference counts. So `dopri5` and `tsit5` have `evals = 2 + 6 · (accepted + rejected)` with the
+automatic initial step and `1 + 6 · (accepted + rejected)` with a given one (no probe). Measured:
+all 30 runs agree bitwise (no tolerance is needed: the attempt kernels give bitwise `ODE.step` and
+`ODE.stepError`, and the controller and the initial step make the same operations), with 120
+rejected attempts in total, at least one in every `initStep = 1` run; `dopri5` on the pendulum
+takes 12 accepted and 4 rejected steps at the defaults, 37 and 3 at `1e-6`, 36 and 4 with
+`initStep = 1`, on the decay 7 and 0, 16 and 0, 15 and 1. The tableaux without stages (embedded and doubling) take the
+step `x' = x` with estimate `0` and reach `t1` with `evals = 2`.
+(b) Status: `t0 = t1` gives `x0`, `.success`, 0 steps, 0 evals; `maxSteps = 0` gives `.maxSteps`
+with `x0`, 0 steps and the 2 calls of the initial step; `maxSteps = 3` stops with `.maxSteps`
+after 3 attempts; a large `minStep` (`0.5`) stops at once with `.stepTooSmall`, and `minStep =
+0.15` with `initStep = 1` and `rtol = atol = 1e-8` after rejections; all as the reference.
+(c) `maxStep = 0.05` on `[0, 10]`: every accepted step of the reference has `|h| ≤ 0.05`, the
+times seen by an observer of `Impl.ODE.adaptiveSolve` are bitwise the reference's accepted start
+times (so the solver takes the same steps), there are at least 200 steps, and at every accepted
+step the observer's `ks[0]` is `f tᵢ xᵢ` (the reused or FSAL first stage) and `xᵢ` is the
+reference state.
+(d) Backward integration from `10` to `-2` ends exactly at `t1 = -2` (`==`), as the reference.
+(e) `ODE.solveFinal fTensor` and `ODE.solveFinalInPlace fInPlace` (an in-place right-hand side that
+writes into the solver's buffer) agree on all five fields for every method of (a). -/
+def testSolveFinal : IO Unit := do
+  let methods : List (String × ODE.Method Float × EvalShape) :=
+    [("dopri5", .dopri5, ⟨7, true, true, true⟩), ("tsit5", .tsit5, ⟨7, true, true, true⟩),
+     ("heunEuler", .heunEuler, ⟨2, true, false, true⟩), ("rk4", .rk4, ⟨4, true, false, false⟩),
+     ("bs3", bsMethod, ⟨4, true, false, true⟩)]
+  let cfgs : List (String × ODE.Config Float) :=
+    [("default", {}), ("1e-6", { rtol := 1e-6, atol := 1e-6 }),
+     ("1e-6 initStep 1", { rtol := 1e-6, atol := 1e-6, initStep := 1 })]
+  let x0 : Float^[2] := ⊞[0.5, -0.3]
+  let mut rejected := 0
+  let mut runs := 0
+  -- (a)
+  for (name, m, sh) in methods do
+    for (cname, cfg) in cfgs do
+      let o ← checkAdaptive s!"{name} pendulum {cname}" m sh fTensor 0 10 x0 cfg
+      expect s!"solveFinal {name} pendulum {cname} success" (o.status == .success)
+      let o' ← checkAdaptive s!"{name} decay {cname}" m sh fNeg 0 5 (⊞[1.0] : Float^[1]) cfg
+      expect s!"solveFinal {name} decay {cname} success" (o'.status == .success)
+      if name == "dopri5" then
+        IO.println s!"solveFinal dopri5 {cname}: pendulum accepted {o.accepted}, rejected {o.rejected}; decay accepted {o'.accepted}, rejected {o'.rejected}"
+      if cfg.initStep == 1 then
+        expect s!"solveFinal {name} {cname} rejects" (0 < o.rejected && 0 < o'.rejected)
+      rejected := rejected + o.rejected + o'.rejected
+      runs := runs + 2
+  for (name, m) in [("noStages", noStages), ("noStagesDoubling", noStagesDoubling)] do
+    let o ← checkAdaptive name m ⟨0, false, false, m.tableau.bHat.isSome⟩ fTensor 0 10 x0 {}
+    let r := ODE.solveFinal fTensor 0 10 x0 m {}
+    expect s!"solveFinal {name}" (r.status == .success && r.t == 10 && sameState r.x x0 &&
+      r.evals == 2 && o.status == .success)
+  IO.println s!"solveFinal: {runs} runs against the reference loop, {rejected} rejected attempts"
+  -- (b)
+  for (name, m, sh) in methods do
+    let r := ODE.solveFinal fTensor 0.3 0.3 x0 m {}
+    expect s!"solveFinal {name} t0 = t1" (r.status == .success && r.t == 0.3 &&
+      sameState r.x x0 && r.steps == 0 && r.evals == 0)
+    let r := ODE.solveFinal fTensor 0 10 x0 m { maxSteps := 0 }
+    expect s!"solveFinal {name} maxSteps = 0" (r.status == .maxSteps && r.t == 0 &&
+      sameState r.x x0 && r.steps == 0 && r.evals == 2)
+    let o ← checkAdaptive s!"{name} maxSteps = 3" m sh fTensor 0 10 x0 { maxSteps := 3 }
+    expect s!"solveFinal {name} maxSteps = 3" (o.status == .maxSteps &&
+      o.accepted + o.rejected == 3)
+    let o ← checkAdaptive s!"{name} minStep 0.5" m sh fTensor 0 10 x0 { minStep := 0.5 }
+    expect s!"solveFinal {name} minStep 0.5" (o.status == .stepTooSmall && o.accepted == 0)
+    let o ← checkAdaptive s!"{name} minStep 0.15" m sh fTensor 0 10 x0
+      { rtol := 1e-8, atol := 1e-8, initStep := 1, minStep := 0.15 }
+    expect s!"solveFinal {name} minStep 0.15" (o.status == .stepTooSmall && 0 < o.rejected)
+      s!"{repr o.status}, accepted {o.accepted}, rejected {o.rejected}, steps {o.hs.toList.take 5}"
+  -- (c)
+  let cfgMax : ODE.Config Float := { maxStep := 0.05 }
+  for (name, m, sh) in methods do
+    let o ← checkAdaptive s!"{name} maxStep" m sh fTensor 0 10 x0 cfgMax
+    expect s!"solveFinal {name} maxStep bounds the reference steps" (o.hs.all (·.abs ≤ 0.05))
+    let (r, seen) := Impl.ODE.adaptiveSolve fInPlace 0 10 x0 m cfgMax
+      (fun (acc : Array (Float × Float^[2] × Bool)) t x ks =>
+        if hs : 0 < m.stages then acc.push (t, x, eq2 ks[0] (fTensor t x)) else acc)
+      #[]
+    expect s!"adaptiveSolve {name} maxStep steps" (200 ≤ r.steps && r.steps == seen.size &&
+      seen.size == o.ts.size)
+    for i in [0:seen.size] do
+      let (t, x, k0) := seen[i]!
+      expect s!"adaptiveSolve {name} observer t [{i}]" (t == o.ts[i]!)
+      expect s!"adaptiveSolve {name} observer x [{i}]" (eq2 x o.xs[i]!)
+      expect s!"adaptiveSolve {name} observer ks[0] = f t x [{i}]" k0
+  -- (d)
+  for (name, m, sh) in methods do
+    let o ← checkAdaptive s!"{name} backward" m sh fTensor 10 (-2) x0 {}
+    let r := ODE.solveFinal fTensor 10 (-2) x0 m {}
+    expect s!"solveFinal {name} backward ends at t1" (o.status == .success && r.t == -2)
+  -- (e)
+  for (name, m, _) in methods do
+    for (cname, cfg) in cfgs do
+      let a := ODE.solveFinal fTensor 0 10 x0 m cfg
+      let b := ODE.solveFinalInPlace fInPlace 0 10 x0 m cfg
+      expect s!"solveFinalInPlace {name} {cname}" (a.t == b.t && sameState a.x b.x &&
+        a.status == b.status && a.steps == b.steps && a.evals == b.evals)
+      let a := ODE.solveFinal fNeg 0 5 (⊞[1.0] : Float^[1]) m cfg
+      let b := ODE.solveFinalInPlace fNegInPlace 0 5 (⊞[1.0] : Float^[1]) m cfg
+      expect s!"solveFinalInPlace {name} decay {cname}" (a.t == b.t && sameState a.x b.x &&
+        a.status == b.status && a.steps == b.steps && a.evals == b.evals)
+
 /-- Runs the ODE tests. -/
 def run : IO Unit := do
   testTableaux
@@ -886,5 +1129,6 @@ def run : IO Unit := do
   testLotkaVolterraRK4
   testControl
   testAttempt
+  testSolveFinal
 
 end SciLeanRebornTests.ODE

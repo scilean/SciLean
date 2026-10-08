@@ -2,6 +2,7 @@ module
 
 public import SciLeanReborn.Basic
 public import SciLeanReborn.ODE.Basic
+public import SciLeanReborn.ODE.Impl.Adaptive
 public import SciLeanReborn.ODE.Impl.Attempt
 public import SciLeanReborn.ODE.Impl.Control
 public import SciLeanReborn.ODE.Impl.Error
@@ -127,7 +128,8 @@ counts are returned, in memory `O(state)`. `f t x dx` returns `f t x` written in
 buffer `dx`, which the solver owns: it allocates its buffers once (one per stage, one for the stage
 argument, one for the error estimate), and `x0` is consumed, so its buffer becomes the state. -/
 def solveFinalInPlace (f : R → R^[I] → R^[I] → R^[I]) (t0 t1 : R) (x0 : R^[I])
-    (method : Method R := .dopri5) (cfg : Config R := {}) : FinalResult R (R^[I]) := sorry
+    (method : Method R := .dopri5) (cfg : Config R := {}) : FinalResult R (R^[I]) :=
+  Impl.ODE.solveFinalInPlace f t0 t1 x0 method cfg
 
 /-- Final-state `solveFixed` for an in-place right-hand side: `f t x dx` returns `f t x` written
 into the scratch buffer `dx`, which the solver owns. The buffers (one per stage, one for the stage

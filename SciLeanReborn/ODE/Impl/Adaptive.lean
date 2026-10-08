@@ -1,0 +1,218 @@
+module
+
+public import SciLeanReborn.ODE.Impl.Control
+public import SciLeanReborn.ODE.Impl.Attempt
+public import SciLeanReborn.ODE.Impl.Fixed
+
+/-!
+# ODE: the adaptive loop
+
+One in-place loop, `adaptiveLoop`, serves the adaptive solvers. It implements the rules of the
+`ODE.solve` docstring. It is generic in the attempt kernel (`attemptEmbedded` or `attemptDoubling`,
+with their scratch: `Unit` or the extra buffer `aux`) and in an observer of the accepted steps,
+with the signature of `fixedLoop`'s observer, so that `fixedStore` can serve as the storing one.
+`adaptiveRun` chooses the initial step and runs the loop, `adaptiveSolve` chooses the kernel and
+allocates the buffers, and `solveFinalInPlace` runs it with the unit observer.
+
+One iteration of `adaptiveLoop` from `(t, x)` with the controller's step size `|h|`:
+1. No attempt left (fuel `0`): stop with `.maxSteps`.
+2. `|h| < cfg.minStep`: stop with `.stepTooSmall`. The test is on the controller's `|h|`, before
+   the last step is shortened, as in SciPy.
+3. `h = dir · |h|`. If `t + h` reaches or passes `t1` in the direction (`dir · (t + h − t1) ≥ 0`),
+   `h = t1 − t` and the step is the last one.
+4. If stage 0 is reused (`c₀ = 0`) and `ks[0]` is stale, `ks[0] := f t x`.
+5. The attempt gives `x'` and the estimate `e`; `err = errorNorm cfg x x' e`.
+6. Accepted iff `err ≤ 1`. The observer sees `t`, `x` and the stages. `steps + 1`. The new time is
+   `t1` for the last step (which stops with `.success`) and `t + h` otherwise. `x := x'` by
+   swapping buffers: the old state becomes the stage-argument buffer. FSAL methods swap `ks[0]`
+   and `ks[s-1]`, so `ks[0]` is `f` at the new point; for the others `ks[0]` is stale. The next
+   `|h|` is `capStep cfg (|h| · stepFactor ctl rejected err)` and the rejection flag is cleared.
+7. Rejected: the same point is retried with `|h| := capStep cfg (|h| · stepFactor ctl rejected
+   err)`, and the rejection flag is set.
+
+In 6 and 7, `|h|` is the size of the attempted step, `|t1 − t|` for a shortened last step, as in
+SciPy's `RK45`. Phase 4 adds the event test of `solveUntil` to the acceptance branch.
+
+## The `evals` rule
+
+`solve` and `solveFinal` count the calls of `f` as follows:
+* `t0 = t1`: no call.
+* Otherwise, if `cfg.initStep = 0`: `f t0 x0` and the probe of `initialStep`, 2 calls, even when
+  `cfg.maxSteps = 0`. When `c₀ = 0`, `f t0 x0` is `ks[0]` of the first attempt.
+* `f tᵢ xᵢ` once for each point from which an attempt is made, when stage 0 is reused (`c₀ = 0`)
+  and neither FSAL nor the initial step provided it. A retry after a rejection reuses it.
+* Per attempt, the kernel's count: embedded `s − 1` with reuse and `s` without; doubling `3s − 2`
+  with reuse and `3s` without.
+* Calls made only for `dxs` are never counted.
+
+So `dopri5` with the automatic initial step has `evals = 2 + 6 · (accepted + rejected)`, which is
+SciPy RK45's `nfev`.
+
+## Buffers
+
+`solveFinalInPlace` allocates the buffers once: one per stage, the stage argument and the error
+estimate, plus `aux` on the doubling path; `x0` is consumed as the state. The only other
+allocation is `f t0 x0` for a tableau without stages (`s = 0`) and the automatic initial step.
+The loop threads the buffers uniquely, so the steps allocate nothing beyond what `f` allocates.
+-/
+
+@[expose] public section
+
+namespace SciLeanReborn.Impl.ODE
+
+open NumLean
+open SciLeanReborn.ODE (Tableau Method Config FinalResult Status)
+open SciLeanReborn.Impl.LinearAlgebra (req rle rlt rabs)
+
+variable {R : Type} {Rs : ℕ → Type} [RealModelOps R Rs]
+
+variable {I : Type} {nI : ℕ} [IndexType I nI]
+
+/-- `ks[0] := f t x`, computed into the buffer of slot `0` (the stage vector is unchanged when
+`s = 0`). The buffer is taken out of `ks` while `f` writes into it, as in `stagesLoop`, so that it
+stays unique. One call of `f` when `0 < s`. -/
+def evalFirst {s : ℕ} (f : R → R^[I] → R^[I] → R^[I]) (t : R) (x : R^[I])
+    (ks : Vector (R^[I]) s) : Vector (R^[I]) s :=
+  if hs : 0 < s then
+    let (k0, ks) := ks.swapAt 0 x hs
+    ks.set 0 (f t x k0) hs
+  else ks
+
+/-- Swaps the buffers `ks[0]` and `ks[s-1]`: after an accepted step of an FSAL method, the last
+stage `f (t + h) x'` becomes the first stage of the next step. -/
+def swapFirstLast {s : ℕ} (ks : Vector (R^[I]) s) : Vector (R^[I]) s :=
+  if hs : 0 < s then ks.swap 0 (s - 1) hs (Nat.sub_lt hs Nat.one_pos) else ks
+
+/-- The adaptive loop, at most `fuel` attempts left, implementing the module docstring's
+iteration and the rules of the `ODE.solve` docstring. The constants are the in-place right-hand
+side `f t x dx`, the attempt kernel `attempt t h x ks arg err scratch`, which returns
+`(ks, x', e, scratch)` with `x'` in the buffer `arg`, its count of `f` calls `attemptEvals`, the
+observer `record`, `cfg`, the controller `ctl`, the end `t1`, the direction `dir`, whether stage 0
+is reused (`reuse`: `c₀ = 0`, the kernel then expects `ks[0] = f t x`) and whether the method is
+FSAL (`fsal`). The state is the point `(t, x)`, the controller's step size `habs` (positive), the
+stage buffers `ks`, the stage-argument buffer `arg`, the error buffer `err`, the kernel's
+`scratch`, whether `ks[0]` holds `f t x` (`fresh`), whether a step was rejected since the last
+accepted one (`rejected`), the counts `steps` and `evals`, and the observer state `acc`. The
+observer `record acc t x ks` is called on each accepted step with its start point and its stages,
+before the state is replaced; nothing else depends on it. Returns the result (the time, the state,
+the status and the counts) and the observer state. -/
+def adaptiveLoop {s : ℕ} {α σ : Type} (f : R → R^[I] → R^[I] → R^[I])
+    (attempt : R → R → R^[I] → Vector (R^[I]) s → R^[I] → R^[I] → α →
+      Vector (R^[I]) s × R^[I] × R^[I] × α)
+    (attemptEvals : ℕ) (record : σ → R → R^[I] → Vector (R^[I]) s → σ) (cfg : Config R)
+    (ctl : Controller R) (t1 dir : R) (reuse fsal : Bool) :
+    (fuel : ℕ) → (t : R) → (x : R^[I]) → (habs : R) → Vector (R^[I]) s → (arg err : R^[I]) → α →
+      (fresh rejected : Bool) → (steps evals : ℕ) → σ → FinalResult R (R^[I]) × σ
+  | 0, t, x, _, _, _, _, _, _, _, steps, evals, acc =>
+    ({ t, x, status := .maxSteps, steps, evals }, acc)
+  | fuel + 1, t, x, habs, ks, arg, err, scratch, fresh, rejected, steps, evals, acc =>
+    if rlt habs cfg.minStep then
+      ({ t, x, status := .stepTooSmall, steps, evals }, acc)
+    else
+      let h : R := dir * habs
+      let last : Bool := rle 0 (dir * (t + h - t1))
+      let h : R := if last then t1 - t else h
+      let (ks, evals) :=
+        if reuse && !fresh then (evalFirst f t x ks, evals + 1) else (ks, evals)
+      let (ks, xNew, err, scratch) := attempt t h x ks arg err scratch
+      let evals := evals + attemptEvals
+      let errn : R := errorNorm cfg x xNew err
+      let habs := capStep cfg (rabs h * stepFactor ctl rejected errn)
+      if rle errn 1 then
+        let acc := record acc t x ks
+        let steps := steps + 1
+        if last then
+          ({ t := t1, x := xNew, status := .success, steps, evals }, acc)
+        else
+          let ks := if fsal then swapFirstLast ks else ks
+          adaptiveLoop f attempt attemptEvals record cfg ctl t1 dir reuse fsal fuel (t + h) xNew
+            habs ks x err scratch fsal false steps evals acc
+      else
+        adaptiveLoop f attempt attemptEvals record cfg ctl t1 dir reuse fsal fuel t x habs ks
+          xNew err scratch reuse true steps evals acc
+
+/-- The adaptive solve from `t0 ≠ t1` with the given attempt kernel and observer: chooses the
+initial step and runs `adaptiveLoop` with `cfg.maxSteps` attempts. With `cfg.initStep = 0` it is
+`initialStep` (controller order `q`), from `f t0 x0` computed into `ks[0]` (into a new buffer when
+`s = 0`) and the buffers `arg` and `err`, 2 calls of `f`; `ks[0]` then holds `f t0 x0`, which the
+first attempt reuses when `reuse`. Otherwise it is `capStep cfg |cfg.initStep|`, with no call.
+The buffers `ks`, `arg`, `err`, `scratch` and the state `x0` are passed on uniquely. -/
+def adaptiveRun {s : ℕ} {α σ : Type} (f : R → R^[I] → R^[I] → R^[I])
+    (attempt : R → R → R^[I] → Vector (R^[I]) s → R^[I] → R^[I] → α →
+      Vector (R^[I]) s × R^[I] × R^[I] × α)
+    (attemptEvals : ℕ) (record : σ → R → R^[I] → Vector (R^[I]) s → σ) (cfg : Config R)
+    (q : ℕ) (t0 t1 : R) (x0 : R^[I]) (reuse fsal : Bool) (ks : Vector (R^[I]) s)
+    (arg err : R^[I]) (scratch : α) (acc : σ) : FinalResult R (R^[I]) × σ :=
+  let ctl : Controller R := Controller.ofOrder q
+  let dir : R := stepDir t0 t1
+  if req cfg.initStep 0 then
+    let ks := evalFirst f t0 x0 ks
+    let f0 : R^[I] := if hs : 0 < s then ks[0] else f t0 x0 0
+    let (habs, arg, err) := initialStep f cfg q t0 t1 x0 f0 arg err
+    adaptiveLoop f attempt attemptEvals record cfg ctl t1 dir reuse fsal cfg.maxSteps t0 x0 habs
+      ks arg err scratch reuse false 0 2 acc
+  else
+    let habs := capStep cfg (rabs cfg.initStep)
+    adaptiveLoop f attempt attemptEvals record cfg ctl t1 dir reuse fsal cfg.maxSteps t0 x0 habs
+      ks arg err scratch false false 0 0 acc
+
+/-- The calls of `f` per attempt of an embedded pair with `s` stages: `s − 1` when stage 0 is
+reused, else `s`. -/
+def embeddedEvals (s : ℕ) (reuse : Bool) : ℕ := if reuse then s - 1 else s
+
+/-- The calls of `f` per attempt of step doubling with `s` stages: `3s − 2` when stage 0 is
+reused, else `3s`. -/
+def doublingEvals (s : ℕ) (reuse : Bool) : ℕ := if reuse then 3 * s - 2 else 3 * s
+
+/-- The factor `2ᵖ / (2ᵖ − 1)` of the step doubling estimate of order `p`, as `stepErrorDoubling`
+computes it. -/
+def doublingFactor (p : ℕ) : R :=
+  let p2 : R := (((2 : ℕ) ^ p : ℕ) : R)
+  p2 / (p2 - 1)
+
+/-- The adaptive solve from `t0 ≠ t1` for the in-place right-hand side `f t x dx`, with the
+observer `record` and its initial state `acc`: chooses the attempt kernel and runs `adaptiveRun`.
+The buffers are allocated once: one per stage, the stage argument and the error estimate, and
+`aux` for step doubling; `x0` is consumed as the state. The constants (the controller order, the
+weights `e = b − b̂` or the doubling factor, whether stage 0 is reused, whether the method is FSAL,
+the kernel's count of `f` calls) are computed once. The embedded pair is used when the tableau
+has `bHat`, step doubling otherwise. `solveFinalInPlace` runs it with the unit observer; the
+storing solver is meant to run it with `fixedStore`. -/
+def adaptiveSolve {σ : Type} (f : R → R^[I] → R^[I] → R^[I]) (t0 t1 : R) (x0 : R^[I])
+    (method : Method R) (cfg : Config R)
+    (record : σ → R → R^[I] → Vector (R^[I]) method.stages → σ) (acc : σ) :
+    FinalResult R (R^[I]) × σ :=
+  let tab := method.tableau
+  let reuse : Bool := firstStageIsDerivative tab
+  let fsal : Bool := isFsal method
+  let q : ℕ := controlOrder method
+  let ks : Vector (R^[I]) method.stages := Vector.replicate method.stages 0
+  match tab.bHat with
+  | some bHat =>
+    let e : R^[method.stages] := tab.b - bHat
+    let i0 : ℕ := if reuse then 1 else 0
+    let attempt := fun (t h : R) (x : R^[I]) ks arg err (u : Unit) =>
+      let (ks, xNew, err) := attemptEmbedded tab e f t h x i0 ks arg err
+      (ks, xNew, err, u)
+    adaptiveRun f attempt (embeddedEvals method.stages reuse) record cfg q t0 t1 x0 reuse fsal
+      ks 0 0 () acc
+  | none =>
+    let fac : R := doublingFactor method.order
+    let attempt := fun (t h : R) (x : R^[I]) ks arg err (aux : R^[I]) =>
+      attemptDoubling tab fac f t h x reuse ks arg err aux
+    adaptiveRun f attempt (doublingEvals method.stages reuse) record cfg q t0 t1 x0 reuse fsal
+      ks 0 0 (0 : R^[I]) acc
+
+/-- Final-state adaptive solve for an in-place right-hand side: the implementation of
+`ODE.solveFinalInPlace`, whose docstring is the contract (with the rules of `ODE.solve` and the
+`evals` rule of the module docstring). `t0 = t1` returns `x0` at `t0` with `.success`, no step and
+no call. Otherwise it is `adaptiveSolve` with the unit observer: the buffers are allocated once,
+`x0` is consumed as the state and the constants are computed once. -/
+def solveFinalInPlace (f : R → R^[I] → R^[I] → R^[I]) (t0 t1 : R) (x0 : R^[I])
+    (method : Method R) (cfg : Config R) : FinalResult R (R^[I]) :=
+  if req t0 t1 then { t := t0, x := x0, status := .success, steps := 0, evals := 0 }
+  else
+    (adaptiveSolve f t0 t1 x0 method cfg
+      (fun (acc : Unit) (_ : R) (_ : R^[I]) (_ : Vector (R^[I]) method.stages) => acc) ()).1
+
+end SciLeanReborn.Impl.ODE
