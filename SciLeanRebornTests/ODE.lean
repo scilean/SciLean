@@ -595,6 +595,144 @@ def testSolveFixed : IO Unit := do
     expect s!"solveFixed lateEuler xs[{n}]" (eq2 r.xs[n]! ref[n]!)
     expect s!"solveFixed lateEuler dxs[{n}]" (eq2 r.dxs[n]! (fTensor tn r.xs[n]!))
 
+/-! ### Convergence tables of the fixed-step solvers -/
+
+/-- `x` in scientific notation with three significant digits (`0` for `0`), for the tables. -/
+def sci (x : Float) : String :=
+  if x == 0 then "0" else
+    let e := Float.floor (Float.log10 x.abs)
+    let m := Float.round (x / Float.pow 10 e * 100) / 100
+    s!"{m}e{e.toInt64.toInt}"
+
+/-- The largest componentwise error `|xᵢ − wantᵢ|`. -/
+def maxAbsErr {k : ℕ} (x : Float^[k]) (want : List Float) : Float :=
+  (List.finRange k).foldl (fun m i => max m (x[i] - want[i]!).abs) 0
+
+/-- Bitwise (`==`) equality of two states. -/
+def sameState {k : ℕ} (a b : Float^[k]) : Bool := (List.finRange k).all fun i => a[i] == b[i]
+
+/-- The harmonic oscillator `u₀' = u₁`, `u₁' = −u₀`. -/
+def fOsc (_ : Float) (u : Float^[2]) : Float^[2] := ⊞[u[(1 : Fin 2)], -u[(0 : Fin 2)]]
+
+/-- The nonlinear, time-dependent problem `x' = −2 t x²` (solution `1/(1 + t²)`). -/
+def fRat (t : Float) (u : Float^[1]) : Float^[1] := ⊞[-2 * t * u[(0 : Fin 1)] * u[(0 : Fin 1)]]
+
+/-- One row of a convergence table: the final-state error of `m` with `n, 2n, 4n, 8n` steps on
+`[t0, t1]` from `x0` against the exact end state `want`. The `x` of `ODE.solveFixed` is bitwise
+that of `ODE.solveFixedFinal` at each count, the errors decrease strictly, and the three observed
+orders `log₂ (e_N / e_2N)` are within `tol` of `m.order`. -/
+def checkConvergence {k : ℕ} (pname mname : String) (f : Float → Float^[k] → Float^[k])
+    (t0 t1 : Float) (x0 : Float^[k]) (want : List Float) (m : ODE.Method Float) (n : ℕ)
+    (tol : Float) : IO Unit := do
+  let counts := [n, 2 * n, 4 * n, 8 * n]
+  let mut errs : Array Float := #[]
+  for c in counts do
+    let fin := ODE.solveFixedFinal f t0 t1 x0 c m
+    let full := ODE.solveFixed f t0 t1 x0 c m
+    expect s!"{mname} {pname} N={c}: solveFixed x = solveFixedFinal x" (sameState fin.x full.x)
+    errs := errs.push (maxAbsErr fin.x want)
+  let mut line := s!"{mname} {pname} N={n}:"
+  for i in [0:3] do
+    expect s!"{mname} {pname} errors decrease at N={n}" (errs[i + 1]! < errs[i]!)
+      s!"{errs[i]!} then {errs[i + 1]!}"
+    let o := Float.log (errs[i]! / errs[i + 1]!) / Float.log 2
+    expectNear s!"{mname} {pname} observed order at N={n}·2^{i} (errors {sci errs[i]!}, {sci errs[i + 1]!})"
+      o m.order.toFloat tol
+    line := line ++ s!" {sci errs[i]!} ({Float.round (o * 100) / 100})"
+  IO.println (line ++ s!" {sci errs[3]!}")
+
+/-- Convergence tables (error against step count, `N, 2N, 4N, 8N` steps) of every method on three
+problems with known solutions: P1 `x' = −x`, `x(0) = 1` on `[0, 1]` (exact `e⁻¹`); P2 the harmonic
+oscillator `u(0) = (1, 0)` on `[0, 5]` (exact `(cos 5, −sin 5)`); P3 `x' = −2 t x²`, `x(0) = 1` on
+`[0, 2]` (exact `1/(1 + t²)`, `0.2` at the end). Errors are the maximum over components of the
+final state of `solveFixedFinal`; at each step count the `x` of `solveFixed` is bitwise that of
+`solveFixedFinal`. Each row checks that the errors decrease strictly and that the observed orders
+`log₂ (e_N / e_2N)` are within `tol` of `Method.order` (`±0.2`, except the three rows marked
+below, where the high-order method is still pre-asymptotic on that problem). `N` is chosen per
+method and problem like `testObservedOrder`: errors above rounding, the method in its asymptotic
+regime. This tests a convergence rate, not a guard of a division.
+
+Measured (`N`; the errors at `N, 2N, 4N, 8N`; the three observed orders). The tolerance is `0.4` for
+`dopri5` on P3 (orders `5.37, 5.20, 5.12`) and `tsit5` on P1 (`5.37, 5.21, 5.09`), and `0.45` for
+`tsit5` on P3 (`5.41, 5.24, 5.12`): these are the asymptotic-regime orders approached from above,
+and the next step count is already at rounding level (`1e-14`).
+
+- euler P1, N = 128: 1.44e-3, 7.2e-4, 3.6e-4, 1.8e-4; orders 1.00, 1.00, 1.00
+- euler P2, N = 128: 9.91e-2, 4.82e-2, 2.37e-2, 1.18e-2; orders 1.04, 1.02, 1.01
+- euler P3, N = 128: 9.91e-4, 4.93e-4, 2.46e-4, 1.23e-4; orders 1.01, 1.00, 1.00
+- midpoint P1, N = 16: 2.51e-4, 6.13e-5, 1.51e-5, 3.76e-6; orders 2.03, 2.02, 2.01
+- midpoint P2, N = 16: 8.16e-2, 2e-2, 4.95e-3, 1.23e-3; orders 2.03, 2.02, 2.01
+- midpoint P3, N = 16: 5.83e-4, 1.37e-4, 3.31e-5, 8.13e-6; orders 2.09, 2.05, 2.02
+- heun P1, N = 16: 2.51e-4, 6.13e-5, 1.51e-5, 3.76e-6; orders 2.03, 2.02, 2.01
+- heun P2, N = 16: 8.16e-2, 2e-2, 4.95e-3, 1.23e-3; orders 2.03, 2.02, 2.01
+- heun P3, N = 16: 1.11e-3, 2.64e-4, 6.46e-5, 1.6e-5; orders 2.07, 2.03, 2.02
+- ralston P1, N = 16: 2.51e-4, 6.13e-5, 1.51e-5, 3.76e-6; orders 2.03, 2.02, 2.01
+- ralston P2, N = 16: 8.16e-2, 2e-2, 4.95e-3, 1.23e-3; orders 2.03, 2.02, 2.01
+- ralston P3, N = 16: 7.65e-4, 1.8e-4, 4.37e-5, 1.08e-5; orders 2.09, 2.04, 2.02
+- heunEuler P1, N = 16: 2.51e-4, 6.13e-5, 1.51e-5, 3.76e-6; orders 2.03, 2.02, 2.01
+- heunEuler P2, N = 16: 8.16e-2, 2e-2, 4.95e-3, 1.23e-3; orders 2.03, 2.02, 2.01
+- heunEuler P3, N = 16: 1.11e-3, 2.64e-4, 6.46e-5, 1.6e-5; orders 2.07, 2.03, 2.02
+- rk4 P1, N = 8: 8.31e-7, 4.93e-8, 3e-9, 1.85e-10; orders 4.08, 4.04, 4.02
+- rk4 P2, N = 16: 3.97e-4, 2.45e-5, 1.51e-6, 9.39e-8; orders 4.02, 4.02, 4.01
+- rk4 P3, N = 8: 2.71e-5, 1.62e-6, 9.77e-8, 5.99e-9; orders 4.07, 4.05, 4.03
+- dopri5 P1, N = 8: 3.84e-9, 1.08e-10, 3.21e-12, 9.79e-14; orders 5.15, 5.08, 5.04
+- dopri5 P2, N = 16: 4.15e-6, 1.3e-7, 4e-9, 1.23e-10; orders 4.99, 5.03, 5.02
+- dopri5 P3, N = 32: 6.74e-10, 1.63e-11, 4.42e-13, 1.27e-14; orders 5.37, 5.20, 5.12
+- tsit5 P1, N = 8: 8.62e-10, 2.08e-11, 5.6e-13, 1.65e-14; orders 5.37, 5.21, 5.09
+- tsit5 P2, N = 32: 2.22e-8, 6.66e-10, 2e-11, 6.09e-13; orders 5.06, 5.06, 5.04
+- tsit5 P3, N = 32: 1.86e-10, 4.36e-12, 1.16e-13, 3.33e-15; orders 5.41, 5.24, 5.12
+- bs3 P1, N = 16: 3.93e-6, 4.8e-7, 5.92e-8, 7.35e-9; orders 3.04, 3.02, 3.01
+- bs3 P2, N = 16: 6.33e-3, 7.84e-4, 9.68e-5, 1.2e-5; orders 3.01, 3.02, 3.01
+- bs3 P3, N = 16: 4.06e-5, 4.76e-6, 5.77e-7, 7.09e-8; orders 3.09, 3.05, 3.02 -/
+def testFixedConvergence : IO Unit := do
+  let rows : List (String × ODE.Method Float × (ℕ × Float) × (ℕ × Float) × (ℕ × Float)) :=
+    [("euler", .euler, (128, 0.2), (128, 0.2), (128, 0.2)),
+     ("midpoint", .midpoint, (16, 0.2), (16, 0.2), (16, 0.2)),
+     ("heun", .heun, (16, 0.2), (16, 0.2), (16, 0.2)),
+     ("ralston", .ralston, (16, 0.2), (16, 0.2), (16, 0.2)),
+     ("heunEuler", .heunEuler, (16, 0.2), (16, 0.2), (16, 0.2)),
+     ("rk4", .rk4, (8, 0.2), (16, 0.2), (8, 0.2)),
+     ("dopri5", .dopri5, (8, 0.2), (16, 0.2), (32, 0.4)),
+     ("tsit5", .tsit5, (8, 0.4), (32, 0.2), (32, 0.45)),
+     ("bs3", bsMethod, (16, 0.2), (16, 0.2), (16, 0.2))]
+  for (name, m, (n1, t1'), (n2, t2'), (n3, t3')) in rows do
+    checkConvergence "P1" name fNeg 0 1 (⊞[1.0] : Float^[1]) [Float.exp (-1)] m n1 t1'
+    checkConvergence "P2" name fOsc 0 5 (⊞[1.0, 0.0] : Float^[2]) [Float.cos 5, -Float.sin 5] m n2 t2'
+    checkConvergence "P3" name fRat 0 2 (⊞[1.0] : Float^[1]) [0.2] m n3 t3'
+
+/-- `Examples.lotkaVolterraRK4` (classical RK4, 1500 steps on `[0, 15]` from `(10, 5)`) against
+SciPy `solve_ivp`.
+SciPy 1.16.2 `solve_ivp(…, method='DOP853', rtol=1e-13, atol=1e-13)` (script
+`reference/plan_values.py`) gives `u(15) = (0.7137513780977714, 0.07540779624079567)` with 435 steps
+and 5738 evaluations; at `rtol = atol = 1e-14` the first component is `0.7137513780977112`, and
+Radau at `1e-13` agrees to `3e-13`, so the reference is good to about `1e-12`. Checked: `t = 15`,
+`steps = 1500`, `evals = 6000` (4 stages), `ts`/`xs`/`dxs` have 1501 entries, `x = xs[1500]`, and
+the error against the reference is below `1e-6` (measured `3.2e-7`, maximum over components).
+Observed order. The error at 1500 steps is still pre-asymptotic (`h = 0.01`; at 750 steps it is
+`2.9e-7`, so the error does not yet decrease): measured errors at 1500, 3000, 6000, 12000 steps are
+`3.2e-7`, `3.07e-8`, `2.26e-9`, `1.52e-10`, the orders `3.38` (1500 → 3000), `3.77`, `3.90`
+(6000 → 12000). So the order between 1500 and 3000 is only checked to lie in `[3.2, 4.2]`, and the
+asymptotic order `4` is checked between 6000 and 12000 (`±0.2`). -/
+def testLotkaVolterraRK4 : IO Unit := do
+  let ref : List Float := [0.7137513780977714, 0.07540779624079567]
+  let r := Examples.lotkaVolterraRK4
+  expect "LV rk4 t" (r.t == 15)
+  expect "LV rk4 steps, evals, status" (r.steps == 1500 && r.evals == 6000 && r.status == .success)
+  expect "LV rk4 sizes" (r.ts.size == 1501 && r.xs.size == 1501 && r.dxs.size == 1501)
+  let err (n : ℕ) : Float :=
+    maxAbsErr (ODE.solveFixedFinal Examples.lotkaVolterraRhs 0 15 (⊞[10.0, 5.0] : Float^[2]) n .rk4).x ref
+  expect "LV rk4 x = last node" (sameState r.x r.xs[1500]!)
+  expectNear "LV rk4 1500 steps against SciPy DOP853" (maxAbsErr r.x ref) 0 1e-6
+  let e1 := err 1500
+  let e2 := err 3000
+  let e3 := err 6000
+  let e4 := err 12000
+  let o12 := Float.log (e1 / e2) / Float.log 2
+  let o34 := Float.log (e3 / e4) / Float.log 2
+  IO.println s!"LV rk4 errors 1500: {sci e1}, 3000: {sci e2}, 6000: {sci e3}, 12000: {sci e4}; orders {o12}, {o34}"
+  expect "LV rk4 order 1500 → 3000 is between 3.2 and 4.2" (3.2 ≤ o12 && o12 ≤ 4.2) s!"{o12}"
+  expectNear "LV rk4 order 6000 → 12000" o34 4 0.2
+
 /-- Runs the ODE tests. -/
 def run : IO Unit := do
   testTableaux
@@ -605,5 +743,7 @@ def run : IO Unit := do
   testStepErrorScaling
   testObservedOrder
   testSolveFixed
+  testFixedConvergence
+  testLotkaVolterraRK4
 
 end SciLeanRebornTests.ODE

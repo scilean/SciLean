@@ -419,3 +419,18 @@ for name, g, x0 in [("Rosenbrock", optimize.rosen, [-1.2, 1.0]),
                                    "maxiter": 10000, "maxfev": 10000})
     print(f"minimize Nelder-Mead {name}: x", r.x.tolist(), "fun", repr(float(r.fun)), "nit", r.nit,
           "nfev", r.nfev, "status", r.status)
+
+# ODE: the Lotka-Volterra system of `Examples.lotkaVolterra` from (10, 5) on [0, 15]. SciPy
+# `solve_ivp` with DOP853 at rtol = atol = 1e-13 is the high-accuracy reference of the fixed-step RK4
+# example (`Examples.lotkaVolterraRK4`, 1500 steps).
+import scipy
+
+
+def lotka_volterra(t, u):
+    return [1.5 * u[0] - u[0] * u[1], u[0] * u[1] - 3 * u[1]]
+
+
+sol = integrate.solve_ivp(lotka_volterra, (0, 15), [10.0, 5.0], method="DOP853", rtol=1e-13,
+                          atol=1e-13)
+print(f"solve_ivp DOP853 Lotka-Volterra (SciPy {scipy.__version__}) u(15) =", sol.y[:, -1].tolist(),
+      "nfev", sol.nfev, "steps", len(sol.t) - 1, "status", sol.status)
