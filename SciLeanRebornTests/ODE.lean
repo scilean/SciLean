@@ -466,6 +466,100 @@ def testObservedOrder : IO Unit := do
     expectNear s!"observed order {name} on x' = -x (e_N {a1}, e_2N {a2})" o1 pExp.toFloat 0.15
     expectNear s!"observed order {name} on x' = cos t (e_N {b1}, e_2N {b2})" o2 qExp.toFloat 0.15
 
+/-! ### Fixed-step solvers -/
+
+/-- Bitwise (`==`) equality of two states of `Float^[2]`. -/
+def eq2 (a b : Float^[2]) : Bool :=
+  a[(0 : Fin 2)] == b[(0 : Fin 2)] && a[(1 : Fin 2)] == b[(1 : Fin 2)]
+
+/-- The `n`-fold iteration of `ODE.step` on the grid `tₙ = t0 + n h`, `h = (t1 - t0) / steps`, as
+the list `[x₀, …, x_steps]`. -/
+def refIterates (m : ODE.Method Float) (f : Float → Float^[2] → Float^[2]) (t0 t1 : Float)
+    (x0 : Float^[2]) (steps : ℕ) : Array (Float^[2]) := Id.run do
+  let h := (t1 - t0) / steps.toFloat
+  let mut xs : Array (Float^[2]) := #[x0]
+  for n in [0:steps] do
+    xs := xs.push (ODE.step m f (t0 + n.toFloat * h) h xs[n]!)
+  return xs
+
+/-- The checks of `testSolveFixed` (a) for one method and one interval: sizes, counts, status, the
+grid `ts`, the nodes `xs` against the reference iteration of `ODE.step`, `x = xs[steps]` and
+`dxs[n] = fTensor tₙ xₙ`, all exactly. -/
+def checkSolveFixed (name : String) (m : ODE.Method Float) (t0 t1 : Float) (x0 : Float^[2])
+    (steps : ℕ) : IO Unit := do
+  let r := ODE.solveFixed fTensor t0 t1 x0 steps m
+  let h := (t1 - t0) / steps.toFloat
+  let ref := refIterates m fTensor t0 t1 x0 steps
+  expect s!"solveFixed {name} sizes" (r.ts.size == steps + 1 && r.xs.size == steps + 1 &&
+    r.dxs.size == steps + 1)
+  expect s!"solveFixed {name} steps" (r.steps == steps)
+  expect s!"solveFixed {name} evals" (r.evals == steps * m.stages)
+  expect s!"solveFixed {name} status" (r.status == .success)
+  expect s!"solveFixed {name} t" (r.t == t1)
+  for n in [0:steps] do
+    expect s!"solveFixed {name} ts[{n}]" (r.ts[n]! == t0 + n.toFloat * h)
+  expect s!"solveFixed {name} ts[{steps}]" (r.ts[steps]! == t1)
+  for n in [0:steps + 1] do
+    expect s!"solveFixed {name} xs[{n}]" (eq2 r.xs[n]! ref[n]!)
+    expect s!"solveFixed {name} dxs[{n}]" (eq2 r.dxs[n]! (fTensor r.ts[n]! r.xs[n]!))
+  expect s!"solveFixed {name} x" (eq2 r.x r.xs[steps]!)
+
+/-- A one-stage `custom` tableau `c = (1)`, `b = (1)` (the explicit Euler step at the node
+`t + h`): the first stage is `f (tₙ + h) xₙ`, not `f tₙ xₙ`, so `dxs` needs the extra call. -/
+def lateEuler : ODE.Method Float :=
+  .custom (s := 1) { a := ⊞[[0]], b := ⊞[1], c := ⊞[1], bHat := none } 1
+
+/-- `fTensor` as an in-place right-hand side: `f t x` is written into `dx` (`copyInto`). -/
+def fInPlace (t : Float) (x dx : Float^[2]) : Float^[2] :=
+  Impl.ODE.copyInto (fTensor t x) dx
+
+/-- `ODE.solveFixed` and `ODE.solveFixedFinal(InPlace)` on the forced pendulum, all checks exact
+(`==` on every component, no tolerance).
+(a) The eight named methods and `bsMethod` from `t0 = 0.2` to `t1 = 1.4` with 7 steps: sizes,
+`evals = 7 * stages`, `ts` the grid and `t1`, `xs` the iteration of `ODE.step`, `dxs = f` at each
+node. (b) `steps = 0` returns `x0` at `t0`. (c) Backward integration (`t1 < t0`) is the iteration
+with negative `h`. (d) A one-stage tableau with `c = (1)` takes `dxs` from the extra call of `f`,
+not from the first stage. (e) `solveFixedFinal` is `(solveFixed …).final` on all five fields, and
+`solveFixedFinalInPlace` with an in-place right-hand side gives the same `t`, `x`, `steps`, `evals`. -/
+def testSolveFixed : IO Unit := do
+  let x0 : Float^[2] := ⊞[0.5, -0.3]
+  let methods : List (String × ODE.Method Float) :=
+    [("euler", .euler), ("midpoint", .midpoint), ("heun", .heun), ("ralston", .ralston),
+     ("heunEuler", .heunEuler), ("rk4", .rk4), ("dopri5", .dopri5), ("tsit5", .tsit5),
+     ("bs3", bsMethod)]
+  for (name, m) in methods do
+    checkSolveFixed name m 0.2 1.4 x0 7
+    checkSolveFixed s!"{name} backward" m 1.4 0.2 x0 7
+    -- (b)
+    let r := ODE.solveFixed fTensor 0.2 1.4 x0 0 m
+    expect s!"solveFixed {name} steps = 0: t, x" (r.t == 0.2 && eq2 r.x x0)
+    expect s!"solveFixed {name} steps = 0: sizes" (r.ts.size == 1 && r.xs.size == 1 &&
+      r.dxs.size == 1)
+    expect s!"solveFixed {name} steps = 0: arrays" (r.ts[0]! == 0.2 && eq2 r.xs[0]! x0 &&
+      eq2 r.dxs[0]! (fTensor 0.2 x0))
+    expect s!"solveFixed {name} steps = 0: counts" (r.steps == 0 && r.evals == 0 &&
+      r.status == .success)
+    let rf := ODE.solveFixedFinalInPlace fInPlace 0.2 1.4 x0 0 m
+    expect s!"solveFixedFinalInPlace {name} steps = 0" (rf.t == 0.2 && eq2 rf.x x0 &&
+      rf.steps == 0 && rf.evals == 0)
+    -- (e)
+    let fin := ODE.solveFixedFinal fTensor 0.2 1.4 x0 7 m
+    let full := (ODE.solveFixed fTensor 0.2 1.4 x0 7 m).final
+    expect s!"solveFixedFinal {name} = final" (fin.t == full.t && eq2 fin.x full.x &&
+      fin.status == full.status && fin.steps == full.steps && fin.evals == full.evals)
+    let inp := ODE.solveFixedFinalInPlace fInPlace 0.2 1.4 x0 7 m
+    expect s!"solveFixedFinalInPlace {name} = final" (inp.t == full.t && eq2 inp.x full.x &&
+      inp.steps == full.steps && inp.evals == full.evals && inp.status == .success)
+  -- (d)
+  let r := ODE.solveFixed fTensor 0.2 1.4 x0 7 lateEuler
+  let ref := refIterates lateEuler fTensor 0.2 1.4 x0 7
+  let h := (1.4 - 0.2) / (7 : Float)
+  expect "solveFixed lateEuler evals" (r.evals == 7 && r.dxs.size == 8)
+  for n in [0:8] do
+    let tn := if n == 7 then 1.4 else 0.2 + n.toFloat * h
+    expect s!"solveFixed lateEuler xs[{n}]" (eq2 r.xs[n]! ref[n]!)
+    expect s!"solveFixed lateEuler dxs[{n}]" (eq2 r.dxs[n]! (fTensor tn r.xs[n]!))
+
 /-- Runs the ODE tests. -/
 def run : IO Unit := do
   testTableaux
@@ -475,5 +569,6 @@ def run : IO Unit := do
   testErrorNorm
   testStepErrorScaling
   testObservedOrder
+  testSolveFixed
 
 end SciLeanRebornTests.ODE

@@ -3,6 +3,7 @@ module
 public import SciLeanReborn.Basic
 public import SciLeanReborn.ODE.Basic
 public import SciLeanReborn.ODE.Impl.Error
+public import SciLeanReborn.ODE.Impl.Fixed
 public import SciLeanReborn.ODE.Impl.Step
 public import SciLeanReborn.ODE.Impl.Vec
 public import SciLeanReborn.ODE.Spec.Step
@@ -96,7 +97,8 @@ def solve (f : R → R^[I] → R^[I]) (t0 t1 : R) (x0 : R^[I]) (method : Method 
 `tₙ = t0 + n * h`. The error estimate is not computed; `ts`, `xs`, `dxs` hold every node and the
 status is `.success`. `steps = 0` returns `x0` at `t0`. `evals` counts the stages, as in `solve`. -/
 def solveFixed (f : R → R^[I] → R^[I]) (t0 t1 : R) (x0 : R^[I]) (steps : ℕ)
-    (method : Method R := .rk4) : Result R (R^[I]) := sorry
+    (method : Method R := .rk4) : Result R (R^[I]) :=
+  Impl.ODE.solveFixed f t0 t1 x0 steps method
 
 /-- Dense output: the cubic Hermite interpolant of `(tᵢ, xᵢ, dxsᵢ)` on the accepted interval
 containing `t` (at a node either neighbor gives `xᵢ`); outside `[ts[0], ts[last]]` the end
@@ -124,7 +126,8 @@ into the scratch buffer `dx`, which the solver owns. The buffers (one per stage,
 argument) are allocated once and `x0` is consumed, so its buffer becomes the state: memory
 `O(state)`, whatever `steps` is. -/
 def solveFixedFinalInPlace (f : R → R^[I] → R^[I] → R^[I]) (t0 t1 : R) (x0 : R^[I]) (steps : ℕ)
-    (method : Method R := .rk4) : FinalResult R (R^[I]) := sorry
+    (method : Method R := .rk4) : FinalResult R (R^[I]) :=
+  Impl.ODE.solveFixedFinalInPlace f t0 t1 x0 steps method
 
 /-- Final-state `solveUntil` for an in-place right-hand side: `f t x dx` returns `f t x` written
 into the scratch buffer `dx`, which the solver owns. The buffers (one per stage, one for the stage
