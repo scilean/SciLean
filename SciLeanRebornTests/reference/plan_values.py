@@ -336,3 +336,12 @@ for name, g, br in [("(x-1)^2 + sin x", lambda t: (t - 1) ** 2 + np.sin(t), (0, 
     r = optimize.minimize_scalar(g, bracket=br, method="golden", tol=1e-8)
     print(f"minimize_scalar golden {name}, bracket {br}:", repr(float(r.x)), "fun", repr(float(r.fun)),
           "nit", r.nit, "nfev", r.nfev)
+
+# Optimization: Brent's bounded minimizer, SciPy `minimize_scalar(method='bounded')` (its default
+# `xatol = 1e-5`; ours stops at `xtol + rtol |x|`, so the reference uses `xatol = 1e-8`)
+for name, g, bnds in [("(x-1)^2 + sin x", lambda t: (t - 1) ** 2 + np.sin(t), (0, 3)),
+                      ("|x - 0.3|", lambda t: abs(t - 0.3), (0, 1)),
+                      ("x", lambda t: t, (0, 1))]:
+    r = optimize.minimize_scalar(g, bounds=bnds, method="bounded", options={"xatol": 1e-8})
+    print(f"minimize_scalar bounded {name} on {bnds}:", repr(float(r.x)), "fun", repr(float(r.fun)),
+          "nit", r.nit, "nfev", r.nfev)

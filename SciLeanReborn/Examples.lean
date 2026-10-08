@@ -105,7 +105,7 @@ noncomputable def rosenbrockNM : Optim.Result Float (Float^[2]) :=
   Optim.nelderMead (fun x => (rosenbrock x).1) ⊞[-1.2, 1.0]
 
 /-- One variable on an interval. -/
-noncomputable def oneDim : Optim.Result Float Float :=
+def oneDim : Optim.Result Float Float :=
   Optim.minimize1D (fun x => (x - 1) * (x - 1) + Float.sin x) 0 3
 
 end SciLeanReborn.Examples

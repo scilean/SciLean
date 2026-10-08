@@ -33,6 +33,23 @@ monotone function): recorded, not asserted.
 * `(x - 1)² + sin x`: `x = 0.5824379531280883`, 43 iterations, 48 evaluations (ours: see the
   printed counts; the bracket `[0, 3]` has width `3` and shrinks by `1/φ ≈ 0.618` per iteration).
 * `|x - 0.3|`: `x = 0.3000000007908762`, 42 iterations, 47 evaluations.
+
+## Brent's bounded minimizer
+
+SciPy 1.16.2 `minimize_scalar(method='bounded', options={'xatol': 1e-8})` (`reference/plan_values.py`);
+the iterations and evaluations are recorded, not asserted (the stopping tests differ: SciPy's
+tolerance is `√ε |x| + xatol / 3`, ours `xtol + rtol |x|`).
+
+* `(x - 1)² + sin x` on `[0, 3]` (`Examples.oneDim`): `x = 0.5824379433557981`, 11 iterations, 11
+  evaluations; the reference minimizer is `0.5824379427697453` (SciPy `brentq`).
+* `|x - 0.3|` on `[0, 1]`: `x = 0.29999999506774133`, 21 iterations, 21 evaluations.
+* `x` on `[0, 1]` (minimizer at the endpoint `0`): `x = 3.737685985848599e-09`, 40 iterations, 40
+  evaluations.
+
+The width test is the contract: a converged result is within the final bracket width
+`xtol + rtol |x|` of the minimizer, plus the `√ε` slack of comparing values (the golden-section
+discussion above): the tolerance of the smooth tests is `1e-7`; for the kink and the endpoint it is
+the bracket width, `2e-8`.
 -/
 
 open NumLean SciLeanReborn SciLeanRebornTests
@@ -93,6 +110,53 @@ def SciLeanRebornTests.Optim.goldenTests : IO Unit := do
   let five := Optim.goldenSection g 0 3 (maxIter := 5)
   expect "golden maxIter 5" (five.status == .maxIter && five.iterations == 5 && five.evals == 7)
 
+/-- Brent minimizer tests against closed forms and SciPy references; throws on failure. -/
+def SciLeanRebornTests.Optim.brentTests : IO Unit := do
+  -- `Examples.oneDim`: `(x - 1)² + sin x` on `[0, 3]`
+  let r := Examples.oneDim
+  expectNear "brent oneDim x (SciPy brentq)" r.x 0.5824379427697453 1e-7
+  expectNear "brent oneDim x (SciPy bounded)" r.x 0.5824379433557981 1e-7
+  expectNear "brent oneDim f" r.f 0.7244196258725679 1e-12
+  expect "brent oneDim status" (r.status == .converged)
+  expect "brent oneDim evals" (r.evals == r.iterations + 1)
+  IO.println s!"brent oneDim: x {r.x}, {r.iterations} iterations, {r.evals} evaluations \
+    (SciPy bounded: 11, 11)"
+  -- `|x - 0.3|` on `[0, 1]`
+  let a := Optim.minimize1D (fun x : Float => (x - 0.3).abs) 0 1
+  expectNear "brent abs x" a.x 0.3 2e-8
+  expect "brent abs status" (a.status == .converged)
+  expect "brent abs evals" (a.evals == a.iterations + 1)
+  IO.println s!"brent |x - 0.3|: x {a.x}, {a.iterations} iterations, {a.evals} evaluations \
+    (SciPy bounded: 21, 21)"
+  -- minimizer at the endpoint `0`
+  let m := Optim.minimize1D (fun x : Float => x) 0 1
+  expectNear "brent monotone x" m.x 0 2e-8
+  expect "brent monotone status" (m.status == .converged)
+  IO.println s!"brent x on [0, 1]: x {m.x}, {m.iterations} iterations, {m.evals} evaluations \
+    (SciPy bounded: 40, 40)"
+  -- minimizer at the right endpoint
+  let n := Optim.minimize1D (fun x : Float => -x) 0 1
+  expectNear "brent monotone decreasing x" n.x 1 2e-8
+  expect "brent monotone decreasing status" (n.status == .converged)
+  -- the endpoints are ordered first
+  let s := Optim.minimize1D (fun x : Float => (x - 0.3).abs) 1 0
+  expect "brent swapped endpoints" (s.x == a.x && s.iterations == a.iterations)
+  -- `a = b`: converged at once, the first point is the endpoint
+  let e := Optim.minimize1D (fun x : Float => (x - 1) * (x - 1)) 2 2
+  expect "brent a = b" (e.status == .converged && e.iterations == 0 && e.evals == 1 && e.x == 2)
+  -- `maxIter = 0`: `.maxIter` with the first point `a + c (b - a)`, `c = (3 - √5) / 2`
+  let z := Optim.minimize1D (fun x : Float => (x - 1) * (x - 1) + Float.sin x) 0 3 (maxIter := 0)
+  expect "brent maxIter 0 status" (z.status == .maxIter && z.iterations == 0 && z.evals == 1)
+  expectNear "brent maxIter 0 x" z.x (3 * ((3 - Float.sqrt 5) / 2)) 1e-15
+  -- `maxIter = 3`: three iterations, then `.maxIter`
+  let t := Optim.minimize1D (fun x : Float => (x - 1) * (x - 1) + Float.sin x) 0 3 (maxIter := 3)
+  expect "brent maxIter 3" (t.status == .maxIter && t.iterations == 3 && t.evals == 4)
+  -- a quadratic is minimized by the parabolic step within a few iterations
+  let q := Optim.minimize1D (fun x : Float => (x - 0.7) * (x - 0.7)) 0 2
+  expectNear "brent quadratic x" q.x 0.7 1e-7
+  expect "brent quadratic fast" (q.iterations ≤ 10)
+
 /-- Runs the Optimization tests; throws on failure. -/
 def SciLeanRebornTests.Optim.run : IO Unit := do
   SciLeanRebornTests.Optim.goldenTests
+  SciLeanRebornTests.Optim.brentTests
