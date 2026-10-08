@@ -1,0 +1,11 @@
+{
+  "id": "interp.grid2d",
+  "entry": "Interp.Interp2D.eval",
+  "function": "sin_sin_grid",
+  "args": {"n": 20, "m": 20, "a": 0, "b": 3.141592653589793, "x": 1.0, "y": 2.0},
+  "config": {},
+  "output": "value",
+  "reference": 0.7651474012342926,
+  "tol": 0.01,
+  "repetitions": 200
+}

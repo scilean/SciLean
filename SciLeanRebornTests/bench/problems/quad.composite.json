@@ -1,0 +1,11 @@
+{
+  "id": "quad.composite",
+  "entry": "Quad.Rule.composite",
+  "function": "exp",
+  "args": {"a": 0, "b": 1, "m": 1000},
+  "config": {},
+  "output": "value",
+  "reference": 1.718281828459045,
+  "tol": 1e-6,
+  "repetitions": 1000
+}

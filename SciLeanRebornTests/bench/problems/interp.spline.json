@@ -1,0 +1,11 @@
+{
+  "id": "interp.spline",
+  "entry": "Interp.interp1D.cubicSpline",
+  "function": "sin_uniform",
+  "args": {"n": 100, "a": 0, "b": 3.141592653589793, "x": 1.0},
+  "config": {},
+  "output": "value",
+  "reference": 0.8414709848078965,
+  "tol": 1e-07,
+  "repetitions": 1000
+}

@@ -1,0 +1,125 @@
+# Benchmarks
+
+One problem per `comparison.json` row with `"bench": true` (see the Benchmarks section of
+`COMPARISON.md`), defined once and run by every runner on the same machine with the same
+tolerances. Accuracy is reported next to time.
+
+* `problems/<id>.json`: the problem; a phase that implements a row adds its file.
+* `../Bench.lean`: the Lean runner, `lake exe scileanbench [DIR]`.
+* `run_scipy.py`: the SciPy runner, `python3 run_scipy.py [DIR]`.
+
+`DIR` defaults to `SciLeanRebornTests/bench/problems`. Each runner reads every `*.json` in `DIR`,
+sorted by file name, and prints one JSON line per problem. With no problem files it prints nothing
+and exits 0.
+
+## Problem file
+
+One file `<id>.json` per benchmark row id, e.g. `roots.brent.json`:
+
+| field | meaning |
+| --- | --- |
+| `id` | the row id in `comparison.json`, e.g. `"roots.brent"` |
+| `entry` | the SciLeanReborn entry point, e.g. `"Roots.brent"` |
+| `function` | a name from the fixed closed-form catalogue shared by all runners, e.g. `"cos_minus_x"` |
+| `args` | object: bracket, starting point, interval, … (`{"a": 0, "b": 1}`) |
+| `config` | object of tolerances (`{"xtol": 1e-12, "rtol": 1e-12}`) |
+| `output` | the result field compared with `reference`, e.g. `"x"` or `"value"` |
+| `reference` | the accepted value: a number or an array of numbers |
+| `tol` | the tolerance of the comparison with `reference` |
+| `repetitions` | number of timed calls (after one warm-up call) |
+
+All fields are required. The catalogue of functions is defined in each runner (the same function
+in every language); a problem whose `entry`/`function` pair is not in a runner's catalogue is
+`unsupported` there.
+
+## Output line
+
+```
+{"id": "roots.brent", "runner": "scilean", "status": "ok", "median_s": 1.2e-6, "min_s": 1.1e-6,
+ "evals": 9, "error": 3.1e-13, "repetitions": 20}
+```
+
+(one line per problem). `runner` is `scilean` or `scipy`. `status`:
+
+* `ok`: ran; `median_s` and `min_s` are wall times in seconds of one call over `repetitions` timed
+  calls after a warm-up call, `evals` the number of function evaluations, `error` the achieved
+  error of `output` against `reference`.
+* `unsupported`: the `entry`/`function` pair is not in this runner's catalogue; the measurements
+  are `null`.
+* `error`: the problem file is malformed or the run failed; the measurements are `null` and an
+  extra `message` field says why (`repetitions` is `null` if the file could not be read).
+
+## Catalogue
+
+The functions are closed-form and the same in every runner. A problem is run by the runner whose
+catalogue has its `(entry, function)` pair.
+
+| id | entry | function | args | Lean | SciPy |
+| --- | --- | --- | --- | --- | --- |
+| `roots.bisection` | `Roots.bisection` | `cos_minus_x` | `a`, `b` | `Roots.bisection` | `optimize.bisect` |
+| `roots.brent` | `Roots.brent` | `cos_minus_x` | `a`, `b` | `Roots.brent` | `optimize.brentq` |
+| `roots.secant` | `Roots.secant` | `cos_minus_x` | `x0`, `x1` | `Roots.secant` | `optimize.newton` (no `fprime`, with `x1`) |
+| `roots.newton` | `Roots.newton` | `cos_minus_x` | `x0` | `Roots.newton` with `fdf` | `optimize.newton` with `fprime` |
+| `roots.system` | `Roots.newtonSystem` | `circle_line` | `x0` (array) | `Roots.newtonSystem` with `fjac` | `optimize.fsolve` with `fprime` |
+| `quad.adaptive` | `Quad.integrate` | `exp_neg_sq` | `a`, `b` | `Quad.integrate` | `integrate.quad` |
+| `quad.infinite` | `Quad.integrateOn` | `exp_neg_sq` | `domain` (`"univ"`) | `Quad.integrateOn` with `.univ` | `integrate.quad` with `-inf, inf` |
+| `quad.vector` | `Quad.integrate` | `moments` | `a`, `b` | `Quad.integrate` at `Float^[2]` | `integrate.quad_vec` |
+| `quad.gauss` | `Quad.Rule.gaussLegendre` | `exp` | `n` (20), `a`, `b`, `delta` | `Quad.Rule.gaussLegendre 20 delta`, built and applied | `special.roots_legendre(20)`, applied |
+| `quad.composite` | `Quad.Rule.composite` | `exp` | `a`, `b`, `m` | `Rule.trapezoid` and `Rule.simpson` `.composite m` | `integrate.trapezoid` (`m + 1` points), `integrate.simpson` (`2m + 1` points) |
+| `optim.1d` | `Optim.minimize1D` | `quad_plus_sin` | `a`, `b` | `Optim.minimize1D` | `optimize.minimize_scalar(method='bounded')` |
+| `optim.neldermead` | `Optim.nelderMead` | `rosenbrock` | `x0` (array), `step` | `Optim.nelderMead` | `optimize.minimize(method='Nelder-Mead')` with the same initial simplex |
+| `optim.gd` | `Optim.minimize.gradientDescent` | `quadratic` | `x0` (array) | `Optim.minimize (.gradientDescent .backtracking)` | none (`unsupported`) |
+| `optim.bfgs` | `Optim.minimize.bfgs` | `rosenbrock` | `x0` (array) | `Optim.minimize (.bfgs .strongWolfe)` | `optimize.minimize(method='BFGS')` with `jac` |
+| `optim.lbfgs` | `Optim.minimize.lbfgs` | `rosenbrock` | `x0` (array), `memory` | `Optim.minimize (.lbfgs memory .strongWolfe)` | `optimize.minimize(method='L-BFGS-B')` with `jac`, `maxcor = memory` |
+| `optim.newton` | `Optim.minimizeNewton` | `rosenbrock` | `x0` (array) | `Optim.minimizeNewton` with the exact Hessian, `.backtracking` | `optimize.minimize(method='Newton-CG')` with `jac` and `hess` |
+
+* `cos_minus_x`: `f x = cos x - x`, `f' x = -sin x - 1`, root `0.7390851332151607`.
+* `circle_line`: `F (x, y) = (x² + y² - 1, x - y)`, `DF = [[2x, 2y], [1, -1]]`, root
+  `(1/√2, 1/√2)`; the error of a system is the max-norm of `x - reference`.
+* Tolerances: `xtol`, `rtol` (and `ftol` if present) of `config` go to `Roots.Config`; SciPy gets
+  `xtol`/`rtol` (`newton`: `tol := xtol`; `fsolve` has only a relative `xtol`, taken from `rtol`).
+* `evals` is what each library counts: the Lean runner reports `Result.evals` (calls of `f`, of the
+  combined `fdf` or of `fjac`); SciPy reports `function_calls` (`newton` with `fprime` counts `f`
+  and `fprime` separately) or `nfev + njev` (`fsolve`), so the counts are not directly comparable
+  for Newton and the system.
+
+| `interp.linear` | `Interp.interp1D.linear` | `sin_uniform` | `n` (100), `a`, `b`, `x` | `interp1D .linear` | `numpy.interp` |
+| `interp.spline` | `Interp.interp1D.cubicSpline` | `sin_uniform` | `n`, `a`, `b`, `x` | `interp1D (.cubicSpline .notAKnot)` | `CubicSpline` |
+| `interp.lagrange` | `Interp.interp1D.lagrange` | `sin_chebyshev` | `n` (20), `a`, `b`, `x` | `interp1D .lagrange` at `chebyshevNodes` | `BarycentricInterpolator` |
+| `interp.grid2d` | `Interp.Interp2D.eval` | `sin_sin_grid` | `n`, `m` (20), `a`, `b`, `x`, `y` | `Interp2D.eval` with `.linear` | `RegularGridInterpolator('linear')` |
+
+* Interpolation rows: the timed call samples `sin` (or `sin x sin y`) at the nodes, builds the
+  interpolant and evaluates it once at `x` (`(x, y)`), since the base `Interp1D` stores data only and
+  `eval` recomputes the spline system or the barycentric weights on every call; SciPy times the
+  same (samples, construction, one evaluation). `evals` is the number of samples (`n`, `n m`).
+  The error is against `sin x` (`sin x sin y`); the tolerances are the interpolation error of the
+  method (`h²/8` for `linear`), not rounding. Nodes are uniform on `[a, b]`; `interp.lagrange` uses
+  Chebyshev nodes (`(a+b)/2 - (b-a)/2 cos((2k+1)π/(2n))`).
+* `exp_neg_sq`: `f x = e^{-x²}`; `quad.adaptive` is `∫₋₁¹ = 1.493648265624854`, `quad.infinite` is
+  `∫ℝ = √π`. `moments`: `f x = (x, x²)`, `∫₀¹ = (1/2, 1/3)` (max-norm error). `exp`: `f x = eˣ`,
+  `∫₀¹ = e - 1`.
+* Quadrature tolerances: `atol`, `rtol` of `config` go to `Quad.Config` and to `epsabs`, `epsrel` of
+  `quad` and `quad_vec`. `quad.gauss` takes the check tolerance `delta` of `gaussLegendre` (the
+  runner fails if the rule is not `.success`) and is only defined for `n = 20`; Lean builds the
+  rule inside the timed call (Newton on `Pₙ`, check, weights), SciPy calls `roots_legendre`.
+* `quad.composite` times both composite rules in one call (`m = 1000`) and reports the larger of
+  their two errors (the trapezoid one, `~1.4e-7`; Simpson is `~1e-13`), so `tol` is `1e-6`. Lean's
+  `evals` is `2m + 3m` integrand calls (`Rule.trapezoid` has 2 nodes, `Rule.simpson` 3, per
+  subinterval); SciPy's is the number of sample points, `(m + 1) + (2m + 1)`: not comparable.
+* `evals` of the adaptive rows is `Result.evals` in Lean and `infodict['neval']` /
+  `info.neval` in SciPy; the two algorithms differ (Gauss–Kronrod with bisection against QUADPACK
+  with extrapolation), so the counts are not directly comparable either.
+
+* Optimization rows: `quad_plus_sin` is `f x = (x - 1)² + sin x` on `[0, 3]`, minimizer
+  `0.5824379427697453` (the root of `2 (x - 1) + cos x`); `rosenbrock` is
+  `(1 - x₀)² + 100 (x₁ - x₀²)²` from `(-1.2, 1)`, minimizer `(1, 1)`; `quadratic` is
+  `½ (x₀² + 4 x₁²) - x₀ - 2 x₁` from `(-3, 4)`, minimizer `(1, 1/2)`. The error is the distance of
+  `x` to `reference` (max norm for arrays). `config`: `xtol`, `rtol` (`optim.1d`), `xtol`, `ftol`
+  and `maxIter` (`optim.neldermead`), `gtol` and `maxIter` (the rest). SciPy gets `xatol := xtol`
+  (`bounded`), `xatol := xtol`, `fatol := ftol` (Nelder–Mead), the max-norm `gtol` (`BFGS`,
+  `L-BFGS-B` with `ftol = 0`) and `xtol := gtol` (`Newton-CG`, which has no gradient test). The
+  Lean tests are `‖g‖₂ ≤ gtol` (Euclidean); SciPy's `gtol` is the max norm, so the algorithms stop
+  at slightly different points. `evals` is `Result.evals` in Lean (calls of the combined oracle,
+  including line-search trials) and `nfev` in SciPy, so the counts are not directly comparable.
+  `optim.gd` has no SciPy counterpart (SciPy has no plain gradient descent) and is `unsupported`
+  there.

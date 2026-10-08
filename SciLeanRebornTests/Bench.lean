@@ -1,7 +1,492 @@
+import Lean.Data.Json
 import SciLeanReborn
 
-/-! Benchmarks: `lake exe scileanbench`. See `ai/notes/design.md` § Performance for how to
-measure (minimum of ≥ 3 runs, force results, read the generated C). -/
+/-!
+# Benchmarks
 
-def main : IO Unit := do
-  IO.println "scileanbench: no benchmarks yet"
+`lake exe scileanbench [DIR]` reads every `*.json` problem file in `DIR` (default
+`SciLeanRebornTests/bench/problems`), sorted by file name, runs it and prints one JSON line per
+problem. The problem-file schema and the output line are documented in
+`SciLeanRebornTests/bench/README.md`.
+
+The catalogue holds the five root-finding rows (`Roots.bisection`, `Roots.brent`, `Roots.secant`,
+`Roots.newton`, `Roots.newtonSystem`) on the closed-form functions `cos_minus_x` and `circle_line`,
+and the five quadrature rows (`Quad.integrate` on `exp_neg_sq` and `moments`, `Quad.integrateOn`
+on the whole line, `Quad.Rule.gaussLegendre`, `Quad.Rule.composite`) and the four interpolation rows
+(`Interp.interp1D` with `linear`, `cubicSpline` and `lagrange`, `Interp.Interp2D.eval`), and the six
+optimization rows (`Optim.minimize1D` on `quad_plus_sin`, `Optim.nelderMead`, `Optim.minimize` with
+`.bfgs` and `.lbfgs` and `Optim.minimizeNewton` on Rosenbrock, `Optim.minimize` with
+`.gradientDescent` on a convex quadratic), all at `Float`. A problem
+whose `entry`/`function` is not in the catalogue is reported as `unsupported`. Measure as in
+`ai/notes/design.md` §8: a warm-up call, the minimum and the median of `repetitions` calls,
+results forced.
+-/
+
+open Lean NumLean SciLeanReborn
+
+namespace SciLeanRebornTests.Bench
+
+/-- A problem file (see `bench/README.md`). -/
+structure Problem where
+  /-- The `comparison.json` benchmark row id, e.g. `roots.brent`. -/
+  id : String
+  /-- The SciLeanReborn entry point, e.g. `Roots.brent`. -/
+  entry : String
+  /-- The name of the closed-form function, from the catalogue shared by all runners. -/
+  function : String
+  /-- Bracket, start point, interval, … -/
+  args : Json
+  /-- Tolerances. -/
+  config : Json
+  /-- The result field compared with `reference`. -/
+  output : String
+  /-- The accepted reference value: a number or an array. -/
+  reference : Json
+  /-- The tolerance of the comparison with `reference`. -/
+  tol : Json
+  /-- Number of timed calls. -/
+  repetitions : Nat
+
+/-- Parse a problem file; every field of the schema is required. -/
+def Problem.ofJson (j : Json) : Except String Problem := do
+  return {
+    id := ← j.getObjValAs? String "id"
+    entry := ← j.getObjValAs? String "entry"
+    function := ← j.getObjValAs? String "function"
+    args := ← j.getObjVal? "args"
+    config := ← j.getObjVal? "config"
+    output := ← j.getObjValAs? String "output"
+    reference := ← j.getObjVal? "reference"
+    tol := ← j.getObjVal? "tol"
+    repetitions := ← j.getObjValAs? Nat "repetitions" }
+
+/-- What a catalogue entry reports: times in seconds, evaluations of the function, achieved
+error against `reference`. -/
+structure Measurement where
+  /-- Median wall time of one call. -/
+  medianS : Float
+  /-- Minimum wall time of one call. -/
+  minS : Float
+  /-- Number of function evaluations in one call. -/
+  evals : Nat
+  /-- Achieved error against the reference. -/
+  error : Float
+
+/-- Time `run`: one warm-up call, then `repetitions` timed calls. Every result is passed through
+`force` (a cheap summary of the result, e.g. the root as a `Float`) before the clock is read, so
+that the computation cannot be dropped or deferred. Returns the median and the minimum in
+seconds, and the last result. -/
+def timeRuns {α : Type} (repetitions : Nat) (run : IO α) (force : α → Float) :
+    IO (Float × Float × α) := do
+  let warm ← run
+  if (force warm).isNaN then IO.eprintln "scileanbench: warm-up result is NaN"
+  let mut times : Array Float := #[]
+  let mut last := warm
+  for _ in [0:repetitions] do
+    let t0 ← IO.monoNanosNow
+    let r ← run
+    if (force r).isNaN then IO.eprintln "scileanbench: result is NaN"
+    let t1 ← IO.monoNanosNow
+    times := times.push ((t1 - t0).toFloat / 1.0e9)
+    last := r
+  let sorted := times.qsort (· < ·)
+  let median := if sorted.isEmpty then 0.0 else sorted[sorted.size / 2]!
+  let least := if sorted.isEmpty then 0.0 else sorted[0]!
+  return (median, least, last)
+
+/-- Read a required `Float` field of a JSON object. -/
+def getFloat (j : Json) (key : String) : IO Float := do
+  match j.getObjVal? key >>= Json.getNum? with
+  | .ok n => return n.toFloat
+  | .error e => throw (IO.userError s!"{key}: {e}")
+
+/-- Read a required array of `Float`s. -/
+def getFloats (j : Json) (key : String) : IO (Array Float) := do
+  match j.getObjVal? key >>= Json.getArr? with
+  | .ok a => a.mapM fun v => match v.getNum? with
+    | .ok n => pure n.toFloat
+    | .error e => throw (IO.userError s!"{key}: {e}")
+  | .error e => throw (IO.userError s!"{key}: {e}")
+
+/-- The tolerances of a problem as a root-finding `Config`; absent fields keep the defaults. -/
+def getConfig (p : Problem) : Roots.Config Float :=
+  let get (key : String) (d : Float) : Float :=
+    match p.config.getObjVal? key >>= Json.getNum? with
+    | .ok n => n.toFloat
+    | .error _ => d
+  { xtol := get "xtol" 0, rtol := get "rtol" 1e-12, ftol := get "ftol" 0 }
+
+/-- The reference value of a scalar problem. -/
+def scalarReference (p : Problem) : IO Float :=
+  match p.reference.getNum? with
+  | .ok n => return n.toFloat
+  | .error e => throw (IO.userError s!"reference: {e}")
+
+/-- The closed-form function `cos x - x` and its derivative. -/
+def cosMinusX (x : Float) : Float := Float.cos x - x
+/-- `d/dx (cos x - x)`. -/
+def cosMinusXDeriv (x : Float) : Float := -Float.sin x - 1
+
+/-- Opaque to the optimizer: reads back `x` from a reference, so that a benchmarked call that takes
+it as an argument cannot be hoisted out of the timed loop. -/
+def hide {α : Type} (x : α) : IO (IO α) := do
+  let r ← IO.mkRef x
+  return r.get
+
+/-- Time a scalar root finder `solve : Float → Float → Roots.Result Float`; `a`, `b` are the two
+arguments from `args` (`a`/`b` or `x0`/`x1`; `b` is ignored by `newton`). `evals` and the error
+against the reference are those of the last call. -/
+def timeScalar (p : Problem) (a b : Float) (solve : Float → Float → Roots.Result Float) :
+    IO Measurement := do
+  let ref ← scalarReference p
+  let ga ← hide a
+  let gb ← hide b
+  let run : IO (Roots.Result Float) := do
+    let a ← ga
+    let b ← gb
+    pure (solve a b)
+  let (median, least, r) ← timeRuns p.repetitions run (·.x)
+  return { medianS := median, minS := least, evals := r.evals, error := (r.x - ref).abs }
+
+/-- The tolerances of a quadrature problem; absent fields keep the defaults of `Quad.Config`. -/
+def getQuadConfig (p : Problem) : Quad.Config Float :=
+  let get (key : String) (d : Float) : Float :=
+    match p.config.getObjVal? key >>= Json.getNum? with
+    | .ok n => n.toFloat
+    | .error _ => d
+  { atol := get "atol" 0, rtol := get "rtol" 1e-8 }
+
+/-- The reference value of a problem whose reference is an array. -/
+def arrayReference (p : Problem) : IO (Array Float) :=
+  match p.reference.getArr? with
+  | .ok a => a.mapM fun v => match v.getNum? with
+    | .ok n => pure n.toFloat
+    | .error e => throw (IO.userError s!"reference: {e}")
+  | .error e => throw (IO.userError s!"reference: {e}")
+
+/-- Read a required natural-number field of a JSON object. -/
+def getNat (j : Json) (key : String) : IO Nat :=
+  match j.getObjValAs? Nat key with
+  | .ok n => return n
+  | .error e => throw (IO.userError s!"{key}: {e}")
+
+/-- The closed-form integrand `e^{-x²}`. -/
+def expNegSq (x : Float) : Float := Float.exp (-(x * x))
+
+/-- The closed-form vector-valued integrand `(x, x²)`. -/
+def momentsFn (x : Float) : Float^[2] := ⊞[x, x * x]
+
+/-- Time an adaptive integration `solve : Float → Float → Quad.Result Float Float` of a scalar
+integrand; `a`, `b` are read back through references. `evals` is `Result.evals` of the last call. -/
+def timeQuadScalar (p : Problem) (a b : Float)
+    (solve : Float → Float → Quad.Result Float Float) : IO Measurement := do
+  let ref ← scalarReference p
+  let ga ← hide a
+  let gb ← hide b
+  let run : IO (Quad.Result Float Float) := do
+    let a ← ga
+    let b ← gb
+    pure (solve a b)
+  let (median, least, r) ← timeRuns p.repetitions run (·.value)
+  return { medianS := median, minS := least, evals := r.evals, error := (r.value - ref).abs }
+
+/-- The circle–line system `x² + y² = 1, x = y` with its Jacobian. -/
+def circleLine (x : Float^[2]) : Float^[2] × Float^[2, 2] :=
+  (⊞[x[0] * x[0] + x[1] * x[1] - 1, x[0] - x[1]],
+   Tensor.ofFn fun ij : Fin 2 × Fin 2 =>
+     match ij with
+     | (0, 0) => 2 * x[0] | (0, 1) => 2 * x[1]
+     | (1, 0) => 1        | (1, 1) => -1)
+
+/-- Build the data `sin` at `n` nodes of `[a, b]` (uniform, or Chebyshev if `cheb`) and evaluate the
+`method` interpolant at `x`: the work of one call, since `Interp1D` stores data only. -/
+def sinInterp (method : Interp.Method Float) (n : Nat) (a b x : Float) (cheb : Bool) : Float :=
+  let xs : Float^[n] :=
+    if cheb then Interp.chebyshevNodes n a b
+    else Tensor.ofFn fun i : Fin n => a + i.val.toFloat * (b - a) / (n - 1).toFloat
+  let ys : Float^[n] := Tensor.ofFn fun i : Fin n => Float.sin xs[i]
+  (Interp.interp1D method xs ys).eval x
+
+/-- The same for the `n × m` grid `sin x * sin y` on `[a, b]²`, evaluated at `(x, y)`. -/
+def sinGrid (method : Interp.Method Float) (n m : Nat) (a b x y : Float) : Float :=
+  let xs : Float^[n] := Tensor.ofFn fun i : Fin n => a + i.val.toFloat * (b - a) / (n - 1).toFloat
+  let ys : Float^[m] := Tensor.ofFn fun j : Fin m => a + j.val.toFloat * (b - a) / (m - 1).toFloat
+  let values : Float^[n, m] := Tensor.ofFn fun ij : Fin n × Fin m =>
+    Float.sin xs[ij.1] * Float.sin ys[ij.2]
+  (Interp.Interp2D.mk method xs ys values).eval x y
+
+/-- Time an interpolation row: `solve a b x` builds and evaluates; `evals` is the number of data
+values computed per call; the error is against the scalar `reference`. -/
+def timeInterp (p : Problem) (evals : Nat) (solve : Float → Float → Float → Float) :
+    IO Measurement := do
+  let ref ← scalarReference p
+  let a ← getFloat p.args "a"
+  let b ← getFloat p.args "b"
+  let x ← getFloat p.args "x"
+  let ga ← hide a
+  let gb ← hide b
+  let gx ← hide x
+  let run : IO Float := do
+    let a ← ga
+    let b ← gb
+    let x ← gx
+    pure (solve a b x)
+  let (median, least, r) ← timeRuns p.repetitions run id
+  return { medianS := median, minS := least, evals := evals, error := (r - ref).abs }
+
+/-- The tolerances of an optimization problem as an `Optim.Config`; absent fields keep the defaults
+`gtol = 1e-8`, `ftol = xtol = 0`, `maxIter = 1000`. -/
+def getOptimConfig (p : Problem) : Optim.Config Float :=
+  let get (key : String) (d : Float) : Float :=
+    match p.config.getObjVal? key >>= Json.getNum? with
+    | .ok n => n.toFloat
+    | .error _ => d
+  { gtol := get "gtol" 1e-8, ftol := get "ftol" 0, xtol := get "xtol" 0,
+    maxIter := match p.config.getObjValAs? Nat "maxIter" with | .ok n => n | .error _ => 1000 }
+
+/-- The 1-D objective `(x - 1)² + sin x`. -/
+def quadPlusSin (x : Float) : Float := (x - 1) * (x - 1) + Float.sin x
+
+/-- The Rosenbrock function with its gradient. -/
+def rosenbrockFg (x : Float^[2]) : Float × Float^[2] :=
+  let a := 1 - x[0]
+  let b := x[1] - x[0] * x[0]
+  (a * a + 100 * b * b, ⊞[-2 * a - 400 * x[0] * b, 200 * b])
+
+/-- The Rosenbrock function with its gradient and exact Hessian. -/
+def rosenbrockFgh (x : Float^[2]) : Float × Float^[2] × Float^[2, 2] :=
+  let a := 1 - x[0]
+  let b := x[1] - x[0] * x[0]
+  (a * a + 100 * b * b, ⊞[-2 * a - 400 * x[0] * b, 200 * b],
+    ⊞[[2 - 400 * b + 800 * x[0] * x[0], -400 * x[0]], [-400 * x[0], 200]])
+
+/-- The convex quadratic `½ (x₀² + 4 x₁²) - x₀ - 2 x₁` with its gradient; the minimizer is
+`(1, 1/2)`. -/
+def quadratic2Fg (x : Float^[2]) : Float × Float^[2] :=
+  (0.5 * (x[0] * x[0] + 4 * x[1] * x[1]) - x[0] - 2 * x[1], ⊞[x[0] - 1, 4 * x[1] - 2])
+
+/-- Time a minimizer `solve : Float^[2] → Optim.Result Float (Float^[2])` started at `x0` from
+`args`; the start point goes through `hide`. `evals` is `Result.evals` of the last call, the error
+the max-norm distance of the result to the array `reference`. -/
+def timeMinimize2 (p : Problem) (solve : Float^[2] → Optim.Result Float (Float^[2])) :
+    IO Measurement := do
+  let x0 ← getFloats p.args "x0"
+  let ref ← arrayReference p
+  unless x0.size == 2 && ref.size == 2 do throw (IO.userError "needs 2 components")
+  let g0 ← hide x0[0]!
+  let g1 ← hide x0[1]!
+  let run : IO (Optim.Result Float (Float^[2])) := do
+    let u ← g0
+    let v ← g1
+    pure (solve ⊞[u, v])
+  let force (r : Optim.Result Float (Float^[2])) : Float := r.x[(0 : Fin 2)] + r.x[(1 : Fin 2)]
+  let (median, least, r) ← timeRuns p.repetitions run force
+  let err := max (r.x[(0 : Fin 2)] - ref[0]!).abs (r.x[(1 : Fin 2)] - ref[1]!).abs
+  return { medianS := median, minS := least, evals := r.evals, error := err }
+
+/-- The runnable problems, by `(entry, function)`. Each entry builds the closed-form function named
+by `function`, runs the entry point at `Float` with `args` and `config`, and returns the timings,
+the evaluation count and the error against `reference` (the last call's, in the max norm for
+systems). -/
+def catalogue : List ((String × String) × (Problem → IO Measurement)) :=
+  [ (("Roots.bisection", "cos_minus_x"), fun p => do
+      let a ← getFloat p.args "a"
+      let b ← getFloat p.args "b"
+      timeScalar p a b fun a b => Roots.bisection cosMinusX a b (getConfig p))
+  , (("Roots.brent", "cos_minus_x"), fun p => do
+      let a ← getFloat p.args "a"
+      let b ← getFloat p.args "b"
+      timeScalar p a b fun a b => Roots.brent cosMinusX a b (getConfig p))
+  , (("Roots.secant", "cos_minus_x"), fun p => do
+      let a ← getFloat p.args "x0"
+      let b ← getFloat p.args "x1"
+      timeScalar p a b fun a b => Roots.secant cosMinusX a b (getConfig p))
+  , (("Roots.newton", "cos_minus_x"), fun p => do
+      let a ← getFloat p.args "x0"
+      timeScalar p a 0 fun a _ =>
+        Roots.newton (fun x => (cosMinusX x, cosMinusXDeriv x)) a (getConfig p))
+  , (("Roots.newtonSystem", "circle_line"), fun p => do
+      let x0 ← getFloats p.args "x0"
+      let ref ← match p.reference.getArr? with
+        | .ok a => a.mapM fun v => match v.getNum? with
+          | .ok n => pure n.toFloat
+          | .error e => throw (IO.userError s!"reference: {e}")
+        | .error e => throw (IO.userError s!"reference: {e}")
+      unless x0.size == 2 && ref.size == 2 do
+        throw (IO.userError "circle_line needs 2 components")
+      let g0 ← hide x0[0]!
+      let g1 ← hide x0[1]!
+      let run : IO (Roots.Result (Float^[2])) := do
+        let u ← g0
+        let v ← g1
+        pure (Roots.newtonSystem circleLine ⊞[u, v] (getConfig p))
+      let force (r : Roots.Result (Float^[2])) : Float := r.x[(0 : Fin 2)] + r.x[(1 : Fin 2)]
+      let (median, least, r) ← timeRuns p.repetitions run force
+      let err := max (r.x[(0 : Fin 2)] - ref[0]!).abs (r.x[(1 : Fin 2)] - ref[1]!).abs
+      return { medianS := median, minS := least, evals := r.evals, error := err })
+  , (("Quad.integrate", "exp_neg_sq"), fun p => do
+      let a ← getFloat p.args "a"
+      let b ← getFloat p.args "b"
+      timeQuadScalar p a b fun a b => Quad.integrate expNegSq a b (getQuadConfig p))
+  , (("Quad.integrateOn", "exp_neg_sq"), fun p => do
+      let dom ← match p.args.getObjValAs? String "domain" with
+        | .ok d => pure d
+        | .error e => throw (IO.userError s!"domain: {e}")
+      unless dom == "univ" do throw (IO.userError "only domain \"univ\" is in the catalogue")
+      let cfg := getQuadConfig p
+      timeQuadScalar p 0 0 fun _ _ => Quad.integrateOn expNegSq Quad.Interval.univ cfg)
+  , (("Quad.integrate", "moments"), fun p => do
+      let a ← getFloat p.args "a"
+      let b ← getFloat p.args "b"
+      let ref ← arrayReference p
+      unless ref.size == 2 do throw (IO.userError "moments needs 2 components")
+      let ga ← hide a
+      let gb ← hide b
+      let run : IO (Quad.Result Float (Float^[2])) := do
+        let a ← ga
+        let b ← gb
+        pure (Quad.integrate momentsFn a b (getQuadConfig p))
+      let force (r : Quad.Result Float (Float^[2])) : Float :=
+        r.value[(0 : Fin 2)] + r.value[(1 : Fin 2)]
+      let (median, least, r) ← timeRuns p.repetitions run force
+      let err := max (r.value[(0 : Fin 2)] - ref[0]!).abs (r.value[(1 : Fin 2)] - ref[1]!).abs
+      return { medianS := median, minS := least, evals := r.evals, error := err })
+  , (("Quad.Rule.gaussLegendre", "exp"), fun p => do
+      let n ← getNat p.args "n"
+      unless n == 20 do throw (IO.userError "only n = 20 is in the catalogue")
+      let a ← getFloat p.args "a"
+      let b ← getFloat p.args "b"
+      let δ ← getFloat p.args "delta"
+      let ref ← scalarReference p
+      let ga ← hide a
+      let gb ← hide b
+      let gd ← hide δ
+      -- the rule is built inside the timed call, then applied
+      let run : IO (Float × Bool) := do
+        let a ← ga
+        let b ← gb
+        let δ ← gd
+        let r := Quad.Rule.gaussLegendre (R := Float) 20 δ
+        pure (r.rule.apply Float.exp a b, r.status == .success)
+      let (median, least, r) ← timeRuns p.repetitions run (·.1)
+      unless r.2 do throw (IO.userError "gaussLegendre 20 is not certified")
+      return { medianS := median, minS := least, evals := 20, error := (r.1 - ref).abs })
+  , (("Quad.Rule.composite", "exp"), fun p => do
+      let a ← getFloat p.args "a"
+      let b ← getFloat p.args "b"
+      let m ← getNat p.args "m"
+      let ref ← scalarReference p
+      let ga ← hide a
+      let gb ← hide b
+      let gm ← hide m
+      -- trapezoid and Simpson composite rules, both timed in one call
+      let run : IO (Float × Float) := do
+        let a ← ga
+        let b ← gb
+        let m ← gm
+        pure ((Quad.Rule.trapezoid (R := Float)).composite m Float.exp a b,
+          (Quad.Rule.simpson (R := Float)).composite m Float.exp a b)
+      let (median, least, r) ← timeRuns p.repetitions run fun r => r.1 + r.2
+      return { medianS := median, minS := least, evals := 2 * m + 3 * m,
+               error := max (r.1 - ref).abs (r.2 - ref).abs })
+  , (("Interp.interp1D.linear", "sin_uniform"), fun p => do
+      let n ← getNat p.args "n"
+      timeInterp p n fun a b x => sinInterp .linear n a b x false)
+  , (("Interp.interp1D.cubicSpline", "sin_uniform"), fun p => do
+      let n ← getNat p.args "n"
+      timeInterp p n fun a b x => sinInterp (.cubicSpline .notAKnot) n a b x false)
+  , (("Interp.interp1D.lagrange", "sin_chebyshev"), fun p => do
+      let n ← getNat p.args "n"
+      timeInterp p n fun a b x => sinInterp .lagrange n a b x true)
+  , (("Interp.Interp2D.eval", "sin_sin_grid"), fun p => do
+      let n ← getNat p.args "n"
+      let m ← getNat p.args "m"
+      let y ← getFloat p.args "y"
+      let gy ← hide y
+      let y ← gy
+      timeInterp p (n * m) fun a b x => sinGrid .linear n m a b x y)
+  , (("Optim.minimize1D", "quad_plus_sin"), fun p => do
+      let a ← getFloat p.args "a"
+      let b ← getFloat p.args "b"
+      let ref ← scalarReference p
+      let cfg := getConfig p
+      let ga ← hide a
+      let gb ← hide b
+      let run : IO (Optim.Result Float Float) := do
+        let a ← ga
+        let b ← gb
+        pure (Optim.minimize1D quadPlusSin a b cfg.xtol cfg.rtol)
+      let (median, least, r) ← timeRuns p.repetitions run (·.x)
+      return { medianS := median, minS := least, evals := r.evals, error := (r.x - ref).abs })
+  , (("Optim.nelderMead", "rosenbrock"), fun p => do
+      let step ← getFloat p.args "step"
+      let cfg := getOptimConfig p
+      timeMinimize2 p fun x0 =>
+        Optim.nelderMead (fun x => (rosenbrockFg x).1) x0 step cfg)
+  , (("Optim.minimize.gradientDescent", "quadratic"), fun p => do
+      let cfg := getOptimConfig p
+      timeMinimize2 p fun x0 =>
+        Optim.minimize quadratic2Fg x0 (.gradientDescent .backtracking) cfg)
+  , (("Optim.minimize.bfgs", "rosenbrock"), fun p => do
+      let cfg := getOptimConfig p
+      timeMinimize2 p fun x0 => Optim.minimize rosenbrockFg x0 (.bfgs .strongWolfe) cfg)
+  , (("Optim.minimize.lbfgs", "rosenbrock"), fun p => do
+      let memory ← getNat p.args "memory"
+      let cfg := getOptimConfig p
+      timeMinimize2 p fun x0 =>
+        Optim.minimize rosenbrockFg x0 (.lbfgs memory .strongWolfe) cfg)
+  , (("Optim.minimizeNewton", "rosenbrock"), fun p => do
+      let cfg := getOptimConfig p
+      timeMinimize2 p fun x0 => Optim.minimizeNewton rosenbrockFgh x0 .backtracking cfg)
+  ]
+
+/-- A `Float` as a JSON number with 12 significant digits (`toJson` keeps only 6 decimals, which
+would print the errors `~1e-16` as `0`). Non-finite values become `null`. -/
+def floatJson (x : Float) : Json :=
+  if x == 0 then Json.num 0
+  else if x.isNaN || x.isInf then Json.null
+  else
+    let e : Int := (Float.log10 x.abs).floor.toInt64.toInt
+    let m : Int := (x / Float.pow 10 (e - 11).toFloat).round.toInt64.toInt
+    if e ≤ 11 then Json.num ⟨m, (11 - e).toNat⟩ else Json.num ⟨m * 10 ^ (e - 11).toNat, 0⟩
+
+/-- One output line (see `bench/README.md`). `message` is added for `error` lines only. -/
+def outputLine (id : String) (status : String) (repetitions : Option Nat)
+    (m : Option Measurement) (message : Option String := none) : Json :=
+  let num (f : Measurement → Json) : Json := match m with | some m => f m | none => Json.null
+  Json.mkObj <|
+    [ ("id", toJson id), ("runner", "scilean"), ("status", toJson status),
+      ("median_s", num (floatJson ·.medianS)), ("min_s", num (floatJson ·.minS)),
+      ("evals", num (toJson ·.evals)), ("error", num (floatJson ·.error)),
+      ("repetitions", toJson repetitions) ] ++
+    (match message with | some s => [("message", toJson s)] | none => [])
+
+/-- Run one problem file and return its output line. -/
+def runFile (file : System.FilePath) : IO Json := do
+  let stem := file.fileStem.getD file.toString
+  let text ← IO.FS.readFile file
+  match Json.parse text >>= Problem.ofJson with
+  | .error e => return outputLine stem "error" none none (some e)
+  | .ok p =>
+    match catalogue.lookup (p.entry, p.function) with
+    | none => return outputLine p.id "unsupported" (some p.repetitions) none
+    | some run =>
+      try
+        let m ← run p
+        return outputLine p.id "ok" (some p.repetitions) (some m)
+      catch e =>
+        return outputLine p.id "error" (some p.repetitions) none (some (toString e))
+
+end SciLeanRebornTests.Bench
+
+open SciLeanRebornTests.Bench in
+def main (args : List String) : IO UInt32 := do
+  let dir : System.FilePath := args.head?.getD "SciLeanRebornTests/bench/problems"
+  unless ← dir.isDir do
+    IO.eprintln s!"scileanbench: {dir} is not a directory"
+    return 1
+  let files := (← dir.readDir).filter (·.path.extension == some "json")
+  let files := files.qsort (·.fileName < ·.fileName)
+  for f in files do
+    IO.println (← runFile f.path).compress
+  return 0

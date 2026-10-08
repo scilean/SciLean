@@ -21,28 +21,49 @@ clean specification.
   optimization interface, ODE steppers, integer-coordinate interpolation) and dropping the
   `sorry`-based proofs and the container-polymorphic vector types.
 - **NumLeanAD** (not a dependency yet): automatic differentiation. Derivatives enter
-  SciLeanReborn as explicit oracles (`DiffFn`, `JacFn`, `DiffObjective`) with stated laws, so
-  NumLeanAD can fill them later and differentiate through the (generic, pure) solvers.
+  SciLeanReborn as plain value-and-derivative functions (`fdf`, `fg`, `fgh`), so NumLeanAD can
+  supply them later and differentiate through the (generic, pure) solvers.
 
 ## Design
 
-- Specifications on Mathlib types (`ℝ`, normed spaces, `EuclideanSpace`, `Matrix`), in
-  `SciLeanReborn/<Area>/Spec/`.
-- Implementations on NumLean in `SciLeanReborn/<Area>/`, proved equal to the specifications at
-  `R = ℝ` in `SciLeanReborn/<Area>/Transfer/`.
-- One set of core abstractions for all areas: `Tol` (absolute + relative tolerance), `Retcode`,
-  `Stats`, `Iteration` (every method is a pure state machine run by one driver, with callbacks and
-  traces), `Algorithm` (problem / algorithm / options / solution).
+- `SciLeanReborn/<Area>.lean` and `<Area>/Basic.lean` are the public API; they delegate everything:
+  entry points are `def`s that call the `<Area>/Impl/` functions (Impl is internal; users see only the base names), theorems are one-line applications of
+  `<Area>/Spec/` or `<Area>/Theory/` theorems.
+- `Theory/`: mathematics on Mathlib types only (`ℝ`, `Matrix`, `EuclideanSpace`, …).
+- `Impl/`: NumLean implementation, generic in `[RealModelOps R Rs]`, runs at `Float`.
+- `Spec/`: proves at `ℝ` that `Impl` satisfies `Theory`. `LinearAlgebra/Impl/` (LU, tridiagonal) is shared.
+- `SciLeanReborn/Examples.lean` is built separately; tests live in `SciLeanRebornTests/<Area>.lean`.
+- Equivalents in SciPy/Julia/GSL and the benchmark problems: [`COMPARISON.md`](COMPARISON.md).
 
-Read [`ai/notes/design.md`](ai/notes/design.md) for the architecture and
-[`ai/notes/scilean_reborn_plan.md`](ai/notes/scilean_reborn_plan.md) for the phased plan.
+Read [`ai/notes/scilean_reborn_fill_plan.md`](ai/notes/scilean_reborn_fill_plan.md) for the plan
+and [`ai/notes/design.md`](ai/notes/design.md) for the algorithms (its §2.1 layout and §4 core
+abstractions are superseded).
 
 ## Status
 
-Project skeleton only (2026-10-03). The plan has 15 phases: core abstractions, the ℝ model and
-dense linear solves, scalar root finding, nonlinear systems, interpolation, domains and grids,
-quadrature rules, adaptive quadrature, explicit/adaptive/implicit ODE solvers, line searches,
-multivariate optimization, sensitivities, and an end-to-end parameter-fitting example.
+The thin public API is in place (PR #2: root finding, quadrature, interpolation, optimization).
+The fill plan completes it: Phase 0 the Theory/Impl/Spec layout, Phases 1–4 the four areas,
+Phase 5 the ODE public API skeleton. Phase 1 is done: root finding (`bisection`, `brent`,
+`findZero`, `secant`, `newton`, `newtonSystem`, with the dense LU it uses) is implemented and
+proved, tested against SciPy and benchmarked. Phase 2 is done: quadrature (`Rule` constructors with
+`apply`/`composite`, the checked `gaussLegendre`, `gaussKronrod`, `clenshawCurtis`, `trapezoid`,
+`simpson`, adaptive `integrate` and `integrateOn`) is implemented and proved except the exact
+Peano-kernel bound of the composite Gauss rule (the one `Proof: hard` `sorry`), tested against
+SciPy and benchmarked. Phase 3 is done: interpolation (`nearest`, `linear`, the cubic spline with
+its four boundary conditions by the Thomas tridiagonal solves, barycentric Lagrange,
+`chebyshevNodes`, `deriv`, `integral`, `Interp2D.eval`) is implemented and proved except the
+clamped spline bound `5/384 h⁴` (Hall–Meyer; the one `Proof: hard` `sorry`), tested against SciPy
+and benchmarked. Phase 4 is done: optimization (`minimize` with `gradientDescent`, `bfgs`, `lbfgs`
+× `fixed`, `backtracking`, `strongWolfe`, `minimizeNewton`, `nelderMead`, `minimize1D`,
+`goldenSection`) is implemented and proved, including the `gdStep_rate` bound (Nesterov 2.1.14),
+with no `sorry` left, tested against SciPy and benchmarked. Phase 5 wrote the ODE public API
+skeleton (`solve`, `solveFixed`, `Result.eval`, `solveUntil`, `step`, and the final-state solvers
+`solveFinal`, `solveFixedFinal`, `solveUntilFinal` with in-place variants that keep memory
+`O(state)`; the explicit methods `euler`,
+`midpoint`, `heun`, `ralston`, `heunEuler`, `rk4`, `dopri5`, `tsit5` and `custom` tableaus given as
+data `Tableau R s`; the error theorems and the specification claims at ℝ); the skeleton was revised
+after the owner's review of 2026-10-08, every body and proof is still `sorry`, and the work is again
+stopped for the owner's review.
 
 ## Build
 
@@ -50,7 +71,7 @@ Requires `../NumLean` (checked out next to this repository and built) and the Ma
 
 ```bash
 lake exe cache get        # Mathlib oleans; never build Mathlib from source
-lake build                # libraries SciLeanReborn and SciLeanRebornTests
+lake build SciLeanReborn SciLeanRebornTests scileantests SciLeanReborn.Examples
 lake exe scileantests     # run-time tests
 lake exe scileanbench     # benchmarks
 ```

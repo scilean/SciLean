@@ -1,0 +1,11 @@
+{
+  "id": "quad.vector",
+  "entry": "Quad.integrate",
+  "function": "moments",
+  "args": {"a": 0, "b": 1},
+  "config": {"atol": 0, "rtol": 1e-10},
+  "output": "value",
+  "reference": [0.5, 0.3333333333333333],
+  "tol": 1e-9,
+  "repetitions": 1000
+}

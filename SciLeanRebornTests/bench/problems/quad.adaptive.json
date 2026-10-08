@@ -1,0 +1,11 @@
+{
+  "id": "quad.adaptive",
+  "entry": "Quad.integrate",
+  "function": "exp_neg_sq",
+  "args": {"a": -1, "b": 1},
+  "config": {"atol": 0, "rtol": 1e-10},
+  "output": "value",
+  "reference": 1.493648265624854,
+  "tol": 1e-9,
+  "repetitions": 1000
+}
