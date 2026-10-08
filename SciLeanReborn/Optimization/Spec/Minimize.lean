@@ -4,6 +4,7 @@ public import SciLeanReborn.Optimization.Basic
 public import SciLeanReborn.Optimization.Impl.Minimize
 public import SciLeanReborn.Optimization.Spec.Defs
 public import SciLeanReborn.Optimization.Theory.LineSearch
+public import SciLeanReborn.Optimization.Spec.Descent
 public import Mathlib.Analysis.Calculus.Gradient.Basic
 
 /-!
