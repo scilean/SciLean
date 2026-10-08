@@ -1,6 +1,7 @@
 module
 
 public import SciLeanReborn.ODE.Impl.Step
+public import SciLeanReborn.ODE.Spec.Tableau
 public import SciLeanReborn.ODE.Spec.Vec
 public import SciLeanReborn.ODE.Theory.RungeKutta
 
@@ -13,7 +14,8 @@ tableau; `step_eq` is the base statement.
 
 * `stageArg_eq`, `combine_eq`: the two loops at `ℝ` (`axpy_eq`, `copyInto_eq`).
 * `stages_eq`: the invariant form, stages below `i0` given (Phase 3 uses it with `i0 = 1`).
-* `stepWith_eq_rkStep`, `step_eq_rkStep`, `step_eq`.
+* `stepWith_eq_rkStep`, `step_eq_rkStep`, `step_eq`, and the formulas `step_euler`, `step_midpoint`,
+  `step_heun`, `step_ralston`, `step_heunEuler` (coefficients in `Spec/Tableau.lean`).
 
 The loop lemmas `rcoNatLoop_add_sum` and `forAllIn'_add_sum` are those of `Spec.Quad`, restated
 here so that the ODE area does not import the quadrature specs.
@@ -244,5 +246,54 @@ theorem step_eq (method : Method ℝ) (f : ℝ → ℝ^[I] → ℝ^[I]) (t h : �
   ⟨Theory.ODE.rkStages (fun i j : Fin method.stages => method.tableau.a[i, j])
       (fun i : Fin method.stages => method.tableau.c[i]) f t h x,
     fun i => Theory.ODE.rkStages_eq _ _ f t h x i, step_eq_rkStep method f t h x⟩
+
+/-- The one-step formula of Euler's method. Proof: routine (`step_eq_rkStep`, `rkStep_one`, the
+coefficients `euler_b`, `euler_c`). -/
+theorem step_euler (f : ℝ → ℝ^[I] → ℝ^[I]) (t h : ℝ) (x : ℝ^[I]) :
+    Impl.ODE.step (.euler : Method ℝ) f t h x = x + h • f t x := by
+  rw [step_eq_rkStep, euler_b, euler_c]
+  refine Eq.trans (Theory.ODE.rkStep_one _ _ _ f t h x) ?_
+  simp
+
+/-- The one-step formula of the midpoint method. Proof: routine (`step_eq_rkStep`, `rkStep_two`,
+the coefficients `midpoint_b`, `midpoint_c`, `midpoint_a`). -/
+theorem step_midpoint (f : ℝ → ℝ^[I] → ℝ^[I]) (t h : ℝ) (x : ℝ^[I]) :
+    Impl.ODE.step (.midpoint : Method ℝ) f t h x =
+      x + h • f (t + h / 2) (x + (h / 2) • f t x) := by
+  rw [step_eq_rkStep, midpoint_b, midpoint_c]
+  refine Eq.trans (Theory.ODE.rkStep_two _ _ _ f t h x) ?_
+  erw [midpoint_a _ _ rfl rfl]
+  simp [smul_smul]
+  rw [show t + 2⁻¹ * h = t + h / 2 by ring, show h * 2⁻¹ = h / 2 by ring]
+
+/-- The one-step formula of Heun's method. Proof: routine (`step_eq_rkStep`, `rkStep_two`, the
+coefficients `heun_b`, `heun_c`, `heun_a`). -/
+theorem step_heun (f : ℝ → ℝ^[I] → ℝ^[I]) (t h : ℝ) (x : ℝ^[I]) :
+    Impl.ODE.step (.heun : Method ℝ) f t h x =
+      x + (h / 2) • (f t x + f (t + h) (x + h • f t x)) := by
+  rw [step_eq_rkStep, heun_b, heun_c]
+  refine Eq.trans (Theory.ODE.rkStep_two _ _ _ f t h x) ?_
+  erw [heun_a _ _ rfl rfl]
+  simp [smul_smul]
+  rw [show h * 2⁻¹ = h / 2 by ring]
+
+/-- The one-step formula of Ralston's method. Proof: routine (`step_eq_rkStep`, `rkStep_two`, the
+coefficients `ralston_b`, `ralston_c`, `ralston_a`). -/
+theorem step_ralston (f : ℝ → ℝ^[I] → ℝ^[I]) (t h : ℝ) (x : ℝ^[I]) :
+    Impl.ODE.step (.ralston : Method ℝ) f t h x =
+      x + h • ((1 / 4 : ℝ) • f t x +
+        (3 / 4 : ℝ) • f (t + 2 * h / 3) (x + (2 * h / 3) • f t x)) := by
+  rw [step_eq_rkStep, ralston_b, ralston_c]
+  refine Eq.trans (Theory.ODE.rkStep_two _ _ _ f t h x) ?_
+  erw [ralston_a _ _ rfl rfl]
+  simp [smul_smul]
+  rw [show t + 2 / 3 * h = t + 2 * h / 3 by ring, show h * (2 / 3) = 2 * h / 3 by ring]
+
+/-- Heun–Euler takes the same step as Heun's method: the step reads only `a`, `b`, `c`, which
+`heunEuler_tableau` shows equal (only `bHat` differs). Proof: routine (`rfl` after unfolding the
+step: both are `stepWith` of tableaux with the same `a`, `b`, `c`). -/
+theorem step_heunEuler (f : ℝ → ℝ^[I] → ℝ^[I]) (t h : ℝ) (x : ℝ^[I]) :
+    Impl.ODE.step (.heunEuler : Method ℝ) f t h x = Impl.ODE.step (.heun : Method ℝ) f t h x :=
+  rfl
 
 end SciLeanReborn.Spec.ODE

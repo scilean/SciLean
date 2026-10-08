@@ -6,6 +6,7 @@ public import SciLeanReborn.ODE.Impl.Error
 public import SciLeanReborn.ODE.Impl.Step
 public import SciLeanReborn.ODE.Impl.Vec
 public import SciLeanReborn.ODE.Spec.Step
+public import SciLeanReborn.ODE.Spec.Tableau
 public import SciLeanReborn.ODE.Spec.Vec
 public import SciLeanReborn.ODE.Theory.Polynomial
 public import SciLeanReborn.ODE.Theory.RungeKutta
@@ -164,21 +165,26 @@ theorem step_eq (method : Method ℝ) (f : ℝ → ℝ^[I] → ℝ^[I]) (t h : �
 
 /-- The one-step formulas of the named methods. Proof: routine. -/
 theorem step_euler (f : ℝ → ℝ^[I] → ℝ^[I]) (t h : ℝ) (x : ℝ^[I]) :
-    step (.euler : Method ℝ) f t h x = x + h • f t x := sorry
+    step (.euler : Method ℝ) f t h x = x + h • f t x :=
+  Spec.ODE.step_euler f t h x
 
 theorem step_midpoint (f : ℝ → ℝ^[I] → ℝ^[I]) (t h : ℝ) (x : ℝ^[I]) :
-    step (.midpoint : Method ℝ) f t h x = x + h • f (t + h / 2) (x + (h / 2) • f t x) := sorry
+    step (.midpoint : Method ℝ) f t h x = x + h • f (t + h / 2) (x + (h / 2) • f t x) :=
+  Spec.ODE.step_midpoint f t h x
 
 theorem step_heun (f : ℝ → ℝ^[I] → ℝ^[I]) (t h : ℝ) (x : ℝ^[I]) :
-    step (.heun : Method ℝ) f t h x = x + (h / 2) • (f t x + f (t + h) (x + h • f t x)) := sorry
+    step (.heun : Method ℝ) f t h x = x + (h / 2) • (f t x + f (t + h) (x + h • f t x)) :=
+  Spec.ODE.step_heun f t h x
 
 theorem step_ralston (f : ℝ → ℝ^[I] → ℝ^[I]) (t h : ℝ) (x : ℝ^[I]) :
     step (.ralston : Method ℝ) f t h x =
       x + h • ((1 / 4 : ℝ) • f t x +
-        (3 / 4 : ℝ) • f (t + 2 * h / 3) (x + (2 * h / 3) • f t x)) := sorry
+        (3 / 4 : ℝ) • f (t + 2 * h / 3) (x + (2 * h / 3) • f t x)) :=
+  Spec.ODE.step_ralston f t h x
 
 theorem step_heunEuler (f : ℝ → ℝ^[I] → ℝ^[I]) (t h : ℝ) (x : ℝ^[I]) :
-    step (.heunEuler : Method ℝ) f t h x = step (.heun : Method ℝ) f t h x := sorry
+    step (.heunEuler : Method ℝ) f t h x = step (.heun : Method ℝ) f t h x :=
+  Spec.ODE.step_heunEuler f t h x
 
 /-- A method integrates a polynomial right-hand side `f t x = q t` of degree `< p`,
 `p = method.order`, exactly: with `q s = ∑ₖ sᵏ • aₖ` and `y t = ∑ₖ tᵏ⁺¹/(k + 1) • aₖ`,

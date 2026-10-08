@@ -24,6 +24,41 @@ info: 'SciLeanReborn.ODE.step_eq' depends on axioms:
 #guard_msgs (whitespace := lax) in
 #print axioms SciLeanReborn.ODE.step_eq
 
+/--
+info: 'SciLeanReborn.ODE.step_euler' depends on axioms:
+[propext, Classical.choice, Quot.sound]
+-/
+#guard_msgs (whitespace := lax) in
+#print axioms SciLeanReborn.ODE.step_euler
+
+/--
+info: 'SciLeanReborn.ODE.step_midpoint' depends on axioms:
+[propext, Classical.choice, Quot.sound]
+-/
+#guard_msgs (whitespace := lax) in
+#print axioms SciLeanReborn.ODE.step_midpoint
+
+/--
+info: 'SciLeanReborn.ODE.step_heun' depends on axioms:
+[propext, Classical.choice, Quot.sound]
+-/
+#guard_msgs (whitespace := lax) in
+#print axioms SciLeanReborn.ODE.step_heun
+
+/--
+info: 'SciLeanReborn.ODE.step_ralston' depends on axioms:
+[propext, Classical.choice, Quot.sound]
+-/
+#guard_msgs (whitespace := lax) in
+#print axioms SciLeanReborn.ODE.step_ralston
+
+/--
+info: 'SciLeanReborn.ODE.step_heunEuler' depends on axioms:
+[propext, Classical.choice, Quot.sound]
+-/
+#guard_msgs (whitespace := lax) in
+#print axioms SciLeanReborn.ODE.step_heunEuler
+
 namespace SciLeanRebornTests.ODE
 
 /-- Sum of `g i` over `Fin s`. -/
