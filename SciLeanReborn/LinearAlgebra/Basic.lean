@@ -117,36 +117,45 @@ structure SVD (R : Type) {Rs : ℕ → Type} [RealModelOps R Rs] (I J : Type) {n
   /-- Number of sweeps (one-sided Jacobi sweeps over all column pairs). -/
   iterations : ℕ
 
-/-- An Arnoldi decomposition of dimension `k`, started at a vector `b`: `A Vₖ = Vₖ₊₁ H̄ₖ`, where
-`Vₖ` has the orthonormal columns `v₀ = b / ‖b‖, …, vₖ₋₁`. After `steps` steps the recurrence has
-produced `v₀, …, v_steps`. If `steps < k` the recurrence broke down at step `steps` (`A v_{steps-1}`
-lies in the span of the earlier vectors, an invariant subspace), and the rows of `basis` from
-`steps` on and the columns of `h` from `steps` on are zero. -/
+/-- An Arnoldi decomposition of dimension `k`, started at a vector `b ≠ 0`: `A Vₖ = Vₖ₊₁ H̄ₖ`,
+where `Vₖ` has the orthonormal columns `v₀ = b / ‖b‖, …, vₖ₋₁`. Step `j` (`j < k`) computes
+column `j` of `H̄ₖ` from `A vⱼ` and, unless it breaks down, the next vector `vⱼ₊₁`. After `steps`
+steps the recurrence has produced `v₀, …, v_steps`, both without and with a breakdown:
+* without a breakdown, `steps = k` and the vectors are `v₀, …, vₖ`;
+* with a breakdown at step `steps < k`, `h[steps + 1, steps] = 0`: `A v_steps` lies in the span
+  of `v₀, …, v_steps`, which is then an invariant subspace (the Krylov space `K_{steps+1}`).
+  Column `steps` of `h` still holds the coefficients of `A v_steps`; the rows of `basis` after
+  `steps` and the columns of `h` after `steps` are zero.
+For `b = 0` everything is zero and `steps = 0`. -/
 structure Arnoldi (R : Type) {Rs : ℕ → Type} [RealModelOps R Rs] (I : Type) {nI : ℕ}
     [IndexType I nI] (k : ℕ) where
-  /-- The basis vectors, one per row: row `j` is `vⱼ`, for `j ≤ steps` (`j < steps` after a
-  breakdown), so that `basis` is `Vₖ₊₁ᵀ`. -/
+  /-- The basis vectors, one per row: row `j` is `vⱼ` for `j ≤ steps` and zero after, so that
+  `basis` is `Vₖ₊₁ᵀ`. -/
   basis : R^[k + 1, I]
   /-- The upper Hessenberg matrix `H̄ₖ` of size `(k + 1) × k`: column `j` holds the coefficients
   of `A vⱼ = ∑ᵢ≤ⱼ₊₁ h[i, j] vᵢ`, so `h[j + 1, j] = ‖wⱼ‖` is the norm of the new vector before
   normalization. -/
   h : R^[k + 1, k]
-  /-- Number of completed steps, `steps ≤ k`; `steps < k` iff the recurrence broke down. -/
+  /-- Number of steps that produced a new vector, `steps ≤ k`; `steps < k` iff the recurrence
+  broke down, at step `steps`. -/
   steps : ℕ
 
 /-- The coefficients of a Lanczos decomposition of dimension `k` of a symmetric matrix, without
-the basis: the memory is `O(k)` and the storage-free form of `Lanczos`. The tridiagonal matrix
-`Tₖ` has diagonal `alpha[0..k)` and sub/superdiagonal `beta[0..k-1)`, and the recurrence is
-`A vⱼ = βⱼ₋₁ vⱼ₋₁ + αⱼ vⱼ + βⱼ vⱼ₊₁` with `αⱼ = vⱼᵀ A vⱼ`; `beta[k - 1]` is the norm of the
-last residual vector (the coupling to `v_k`) and is not part of `Tₖ`. -/
+the basis: the storage-free form of `Lanczos`, with memory `O(k)` for the result and `O(n)` for
+the recurrence. The tridiagonal matrix `Tₖ` has diagonal `alpha[0..k)` and sub/superdiagonal
+`beta[0..k-1)`, and the recurrence is `A vⱼ = βⱼ₋₁ vⱼ₋₁ + αⱼ vⱼ + βⱼ vⱼ₊₁` with
+`αⱼ = vⱼᵀ A vⱼ`; `beta[k - 1]` is the norm of the last residual vector (the coupling to `v_k`)
+and is not part of `Tₖ`. -/
 structure LanczosCoeffs (R : Type) {Rs : ℕ → Type} [RealModelOps R Rs] (k : ℕ) where
-  /-- The diagonal `αⱼ`; zero from index `steps` on. -/
+  /-- The diagonal `αⱼ`; zero after index `steps` (`α_steps` is computed also at a
+  breakdown). -/
   alpha : R^[k]
-  /-- The off-diagonal `βⱼ`; zero from index `steps` on. -/
+  /-- The off-diagonal `βⱼ`; zero from index `steps` on (`β_steps = 0` is the breakdown). -/
   beta : R^[k]
-  /-- Number of completed steps, `steps ≤ k`; `steps < k` iff the recurrence broke down
-  (`βⱼ = 0`: an invariant subspace, and the Ritz values of the leading `steps × steps` block
-  of `Tₖ` are exact eigenvalues). -/
+  /-- Number of steps that produced a new vector, `steps ≤ k`, as in `Arnoldi.steps`;
+  `steps < k` iff the recurrence broke down at step `steps` (`β_steps = 0`: an invariant
+  subspace, and the Ritz values of the leading `(steps + 1) × (steps + 1)` block of `Tₖ` are
+  exact eigenvalues). -/
   steps : ℕ
 
 /-- A Lanczos decomposition `A Vₖ = Vₖ₊₁ T̄ₖ` of dimension `k` of a symmetric matrix `A`: the

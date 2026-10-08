@@ -9,6 +9,9 @@ public import SciLeanReborn.LinearAlgebra.Spec.Tridiagonal
 public import SciLeanReborn.LinearAlgebra.Theory.Householder
 public import SciLeanReborn.LinearAlgebra.Theory.Schur
 public import SciLeanReborn.LinearAlgebra.Theory.SVD
+public import SciLeanReborn.LinearAlgebra.Theory.Krylov
+public import Mathlib.LinearAlgebra.Charpoly.Basic
+public import Mathlib.Analysis.InnerProductSpace.Symmetric
 public import Mathlib.Analysis.CStarAlgebra.Matrix
 public import Mathlib.Analysis.InnerProductSpace.SingularValues
 public import Mathlib.Basic.Complex.Basic
@@ -41,6 +44,12 @@ Dense matrices `R^[I, J]` and vectors `R^[I]`, over index types `I`, `J`.
   Jacobi sweeps, its truncation (Eckart–Young, `eckart_young`), and the minimum-norm least
   squares solution with a relative rank threshold `rcond`. The predicate `IsSVD` and the
   truncation `svdTruncate` (`Theory/SVD.lean`) are pure mathematics on Mathlib matrices.
+* **Krylov subspaces** (`arnoldi`, `lanczos`, `lanczosCoeffs`, `Arnoldi.vec`, `Lanczos.vec`,
+  `Arnoldi.ritzValues`, `Lanczos.ritzValues`): matrix-free on operators `R^[I] → R^[I]`; the
+  Arnoldi process with modified Gram–Schmidt, the Lanczos recurrence for symmetric operators and
+  its storage-free form with only `α` and `β`, both with an exact breakdown test and without
+  reorthogonalization, and the Ritz values through `schur`. The Krylov spaces `krylov`
+  (`Theory/Krylov.lean`) are pure mathematics.
 
 Skeleton for review: the bodies are `sorry` except those that delegate to an existing `Impl`
 (`LU.factor`, `LU.solve`, `solveUpperTriangular`, `solveTridiagonal`, `solveCyclicTridiagonal`),
@@ -296,6 +305,72 @@ not the minimizer. Cost: that of `svd A cfg`, plus `O(m n)`. -/
 def lstsqMinNorm (A : R^[I, J]) (b : R^[I]) (rcond : R) (cfg : Config R := {}) :
     Result R (R^[J]) :=
   sorry
+
+/-! ## Krylov subspaces: Arnoldi, Lanczos and Ritz values
+
+The operator is a function `A : R^[I] → R^[I]` (matrix-free); at `ℝ` the theorems take a linear
+map `A : ℝ^[I] →ₗ[ℝ] ℝ^[I]` applied as a function. -/
+
+/-- The Arnoldi process with modified Gram–Schmidt (Saad, *Iterative Methods for Sparse Linear
+Systems*, Alg. 6.2): `v₀ = b / ‖b‖`; for `j = 0, …, k - 1`: `w = A vⱼ`, then for `i = 0, …, j`
+`hᵢⱼ = vᵢᵀ w` and `w ← w - hᵢⱼ vᵢ`, then `hⱼ₊₁ⱼ = ‖w‖`. **Breakdown test**: exact,
+`hⱼ₊₁ⱼ = 0`, with no tolerance (there is no `cfg`); then `steps = j` and the process stops,
+otherwise `vⱼ₊₁ = w / hⱼ₊₁ⱼ`. Without a breakdown `steps = k`. The layout of the result, also
+at a breakdown, is that of `Arnoldi`; for `b = 0` the result is zero with `steps = 0`.
+**No reorthogonalization**: one Gram–Schmidt pass per step (the recommendation for the review;
+a second pass, "twice is enough", would be an option). `k` applications of `A`; memory
+`O((k + 1) n)`, cost `O(k² n)` plus the applications. -/
+-- GAP(N18): the breakdown test `hⱼ₊₁ⱼ = 0` should be `hⱼ₊₁ⱼ ≤ machinePrec · ‖A vⱼ‖`.
+def arnoldi (A : R^[I] → R^[I]) (b : R^[I]) (k : ℕ) : Arnoldi R I k := sorry
+
+/-- The Lanczos three-term recurrence for a symmetric `A` (Saad, Alg. 6.15, Paige's ordering):
+`v₀ = b / ‖b‖`, `v₋₁ = 0`, `β₋₁ = 0`; for `j = 0, …, k - 1`: `w = A vⱼ - βⱼ₋₁ vⱼ₋₁`,
+`αⱼ = vⱼᵀ w`, `w ← w - αⱼ vⱼ`, `βⱼ = ‖w‖`. **Breakdown test**: exact, `βⱼ = 0`; then
+`steps = j` and the process stops, otherwise `vⱼ₊₁ = w / βⱼ`. The layout is that of `Lanczos`
+(as `Arnoldi`); for `b = 0` the result is zero with `steps = 0`. **No reorthogonalization** (the
+recommendation for the review: at `Float` the basis loses orthogonality as Ritz values converge,
+which later phases measure; full or selective reorthogonalization against the stored basis
+would be an option of `lanczos` only). `A` is not checked to be symmetric. `k` applications of
+`A`, cost `O(k n)` plus the applications, memory `O((k + 1) n)` for the basis. -/
+-- GAP(N18): the breakdown test `βⱼ = 0` should be `βⱼ ≤ machinePrec · ‖A vⱼ‖`.
+def lanczos (A : R^[I] → R^[I]) (b : R^[I]) (k : ℕ) : Lanczos R I k := sorry
+
+/-- The storage-free Lanczos recurrence: the `α` and `β` of `lanczos A b k` (the same recurrence
+and breakdown test) without the basis, keeping only `vⱼ₋₁`, `vⱼ` and `w`. Memory `O(n)` for the
+recurrence and `O(k)` for the result, the form for eigenvalue estimates of large operators. -/
+-- GAP(N18): the breakdown test `βⱼ = 0` should be `βⱼ ≤ machinePrec · ‖A vⱼ‖`.
+def lanczosCoeffs (A : R^[I] → R^[I]) (b : R^[I]) (k : ℕ) : LanczosCoeffs R k := sorry
+
+/-- The vector `vⱼ` of `a`, row `j` of `a.basis` (zero for `j > a.steps`). -/
+def Arnoldi.vec {k : ℕ} (a : Arnoldi R I k) (j : Fin (k + 1)) : R^[I] :=
+  have : Inhabited R := ⟨0⟩
+  a.basis.curry[j]
+
+/-- The vector `vⱼ` of `l`, row `j` of `l.basis` (zero for `j > l.steps`). -/
+def Lanczos.vec {k : ℕ} (l : Lanczos R I k) (j : Fin (k + 1)) : R^[I] :=
+  have : Inhabited R := ⟨0⟩
+  l.basis.curry[j]
+
+/-- The Ritz values of `a`: the eigenvalues of the leading `m × m` block of `a.h`, with
+`m = min (a.steps + 1) k` (`Hₖ` without a breakdown, the invariant block `H_{steps+1}` after
+one), computed by `schur` of that block with `cfg` and read by `Schur.eigenvalues` as real and
+imaginary parts `(re, im)`, in its order (conjugate pairs adjacent). The entries from `m` on are
+`0`. The status of the Schur iteration is not returned; on `maxIter` the values are estimates.
+Cost `O(m³)`. -/
+def Arnoldi.ritzValues {k : ℕ} (a : Arnoldi R I k) (cfg : Config R := {}) : R^[k] × R^[k] :=
+  sorry
+
+/-- The Ritz values of the coefficients `c`: the eigenvalues of the leading `m × m` block of the
+symmetric tridiagonal `Tₖ`, with `m = min (c.steps + 1) k`, which are real; computed by `schur`
+of the formed block with `cfg` (the symmetric tridiagonal QR algorithm, LAPACK `steqr`, is the
+`O(m²)` alternative), in ascending order in the entries `0, …, m - 1`; the entries from `m` on
+are `0`. The status of the Schur iteration is not returned. Cost `O(m³)`. -/
+def LanczosCoeffs.ritzValues {k : ℕ} (c : LanczosCoeffs R k) (cfg : Config R := {}) : R^[k] :=
+  sorry
+
+/-- The Ritz values of `l`, those of its coefficients (`LanczosCoeffs.ritzValues`). -/
+def Lanczos.ritzValues {k : ℕ} (l : Lanczos R I k) (cfg : Config R := {}) : R^[k] :=
+  l.toLanczosCoeffs.ritzValues cfg
 
 /-! ## Specification
 
@@ -776,6 +851,87 @@ theorem lstsqMinNorm_spec (A : ℝ^[I, J]) (b : ℝ^[I]) (rcond : ℝ) (cfg : Co
     (hrcond : rcond ≤ 0) (htol : cfg.tol ≤ 0) :
     (∀ y : ℝ^[J], ‖A *ᵥ r.x - b‖ ≤ ‖A *ᵥ y - b‖) ∧
       ∀ y : ℝ^[J], ‖A *ᵥ y - b‖ ≤ ‖A *ᵥ r.x - b‖ → ‖r.x‖ ≤ ‖y‖ :=
+  sorry
+
+/-! ### Krylov subspaces: Arnoldi and Lanczos
+
+Exact arithmetic at `ℝ` only: the loss of orthogonality at `Float` is measured in tests, never
+stated. `krylov A b j` (`Theory/Krylov.lean`) is `span {b, A b, …, Aʲ⁻¹ b}`. The indexing at a
+breakdown is that of `Arnoldi`: `v₀, …, v_steps` exist in both cases, and `steps < k` means that
+step `steps` broke down, `h[steps + 1, steps] = 0`. The characteristic polynomial of `A` is
+taken in the coordinates of `ℝ^[I]` (`LinearEquiv.conj` by `Tensor.finvecEquiv`), since `ℝ^[I]`
+has no `Module.Finite` instance. -/
+
+/-- The Arnoldi vectors `v₀, …, v_steps` are orthonormal (for `b ≠ 0`), `steps ≤ k`, and the
+rows after `steps` are zero.
+Proof: planned (induction on the steps: `w` is orthogonal to `v₀, …, vⱼ` after the
+modified Gram–Schmidt pass, which in exact arithmetic subtracts the projections `(vᵢᵀ A vⱼ) vᵢ`;
+`vⱼ₊₁ = w / ‖w‖` with `‖w‖ > 0`). -/
+theorem arnoldi_orthonormal (A : ℝ^[I] →ₗ[ℝ] ℝ^[I]) (b : ℝ^[I]) (hb : b ≠ 0) (k : ℕ)
+    (a : Arnoldi ℝ I k) (ha : arnoldi A b k = a) :
+    a.steps ≤ k ∧
+      Orthonormal ℝ (fun j : {j : Fin (k + 1) // (j : ℕ) ≤ a.steps} => a.vec j) ∧
+      ∀ j : Fin (k + 1), a.steps < (j : ℕ) → a.vec j = 0 :=
+  sorry
+
+/-- The Arnoldi vectors span the Krylov spaces: `span {v₀, …, vⱼ} = K_{j+1}(A, b)` for
+`j ≤ steps`.
+Proof: planned (induction on `j`: `vⱼ₊₁ ∈ span {A vⱼ, v₀, …, vⱼ}` and, as `hⱼ₊₁ⱼ ≠ 0`,
+`A vⱼ ∈ span {v₀, …, vⱼ₊₁}`; `A Kⱼ₊₁ ⊆ Kⱼ₊₂`). -/
+theorem arnoldi_span (A : ℝ^[I] →ₗ[ℝ] ℝ^[I]) (b : ℝ^[I]) (k : ℕ) (a : Arnoldi ℝ I k)
+    (ha : arnoldi A b k = a) (j : Fin (k + 1)) (hj : (j : ℕ) ≤ a.steps) :
+    Submodule.span ℝ (a.vec '' Set.Iic j) = krylov A b ((j : ℕ) + 1) :=
+  sorry
+
+/-- The Arnoldi relation `A Vₖ = Vₖ₊₁ H̄ₖ`, column by column: `A vⱼ = ∑ᵢ hᵢⱼ vᵢ` for every
+`j < k`, with `H̄ₖ` upper Hessenberg (`hᵢⱼ = 0` for `i > j + 1`) and a positive subdiagonal
+before the breakdown. After a breakdown the relation still holds: at `j = steps` because
+`h[steps + 1, steps] = 0`, and for `j > steps` because `vⱼ = 0` and column `j` is zero.
+Proof: planned (the Gram–Schmidt step gives `‖w‖ vⱼ₊₁ = A vⱼ - ∑ᵢ≤ⱼ hᵢⱼ vᵢ`; `A 0 = 0`). -/
+theorem arnoldi_relation (A : ℝ^[I] →ₗ[ℝ] ℝ^[I]) (b : ℝ^[I]) (k : ℕ) (a : Arnoldi ℝ I k)
+    (ha : arnoldi A b k = a) :
+    (∀ j : Fin k, A (a.vec j.castSucc) =
+        ∑ i : Fin (k + 1), Tensor.matrixEquiv (K := ℝ) a.h i j • a.vec i) ∧
+      (∀ (i : Fin (k + 1)) (j : Fin k), (j : ℕ) + 1 < i → Tensor.matrixEquiv (K := ℝ) a.h i j = 0) ∧
+      ∀ j : Fin k, (j : ℕ) < a.steps → 0 < Tensor.matrixEquiv (K := ℝ) a.h j.succ j :=
+  sorry
+
+/-- A breakdown (`steps < k`, for `b ≠ 0`) means an invariant subspace, and the Ritz values of
+the invariant block are exact: `h[steps + 1, steps] = 0`, the Krylov space `K_{steps+1}(A, b)`
+is `A`-invariant, and the characteristic polynomial of the leading
+`(steps + 1) × (steps + 1)` block of `H̄ₖ` divides that of `A`, so its eigenvalues (the Ritz
+values of `Arnoldi.ritzValues`) are eigenvalues of `A` with multiplicity.
+Proof: planned (invariance from `arnoldi_relation` and `arnoldi_span`; the block is the matrix
+of `A` restricted to `K_{steps+1}` in the orthonormal basis `v₀, …, v_steps`, and in a basis
+that extends it the matrix of `A` is block upper triangular, so `Matrix.BlockTriangular.charpoly`
+and `LinearMap.charpoly_toMatrix` give the divisibility). -/
+theorem arnoldi_breakdown (A : ℝ^[I] →ₗ[ℝ] ℝ^[I]) (b : ℝ^[I]) (hb : b ≠ 0) (k : ℕ)
+    (a : Arnoldi ℝ I k) (ha : arnoldi A b k = a) (hs : a.steps < k) :
+    Tensor.matrixEquiv (K := ℝ) a.h (Fin.succ ⟨a.steps, hs⟩) ⟨a.steps, hs⟩ = 0 ∧
+      (∀ x ∈ krylov A b (a.steps + 1), A x ∈ krylov A b (a.steps + 1)) ∧
+      (Matrix.submatrix (Tensor.matrixEquiv (K := ℝ) a.h) (Fin.castLE (Nat.le_succ_of_le hs))
+          (Fin.castLE (Nat.succ_le_of_lt hs))).charpoly ∣
+        ((Tensor.finvecEquiv (K := ℝ) (I := I) (X := ℝ)).conj A).charpoly :=
+  sorry
+
+/-- For a symmetric `A`, Lanczos is Arnoldi: the same `steps` and basis, `α` is the diagonal and
+`β` the subdiagonal of `H̄ₖ`, and the square block `Hₖ` of `H̄ₖ` is symmetric and tridiagonal.
+The storage-free `lanczosCoeffs` gives the same `α`, `β` and `steps` as `lanczos`.
+Proof: planned (by induction on the steps, with `arnoldi_orthonormal` and `arnoldi_relation`:
+`hᵢⱼ = vᵢᵀ A vⱼ = (A vᵢ)ᵀ vⱼ = 0` for `i + 1 < j`, since `A vᵢ ∈ span {v₀, …, vᵢ₊₁}`;
+`hⱼ₋₁ⱼ = hⱼⱼ₋₁ = βⱼ₋₁`; so the Gram–Schmidt pass reduces to the three-term recurrence;
+`lanczosCoeffs` runs the same recurrence). -/
+theorem lanczos_eq_arnoldi (A : ℝ^[I] →ₗ[ℝ] ℝ^[I]) (hA : A.IsSymmetric) (b : ℝ^[I]) (k : ℕ)
+    (l : Lanczos ℝ I k) (hl : lanczos A b k = l) (a : Arnoldi ℝ I k) (ha : arnoldi A b k = a) :
+    l.steps = a.steps ∧ l.basis = a.basis ∧
+      (∀ j : Fin k, Tensor.finvecEquiv (K := ℝ) l.alpha j =
+        Tensor.matrixEquiv (K := ℝ) a.h j.castSucc j) ∧
+      (∀ j : Fin k, Tensor.finvecEquiv (K := ℝ) l.beta j =
+        Tensor.matrixEquiv (K := ℝ) a.h j.succ j) ∧
+      (∀ i j : Fin k, Tensor.matrixEquiv (K := ℝ) a.h i.castSucc j =
+        Tensor.matrixEquiv (K := ℝ) a.h j.castSucc i) ∧
+      (∀ i j : Fin k, (i : ℕ) + 1 < j → Tensor.matrixEquiv (K := ℝ) a.h i.castSucc j = 0) ∧
+      lanczosCoeffs A b k = l.toLanczosCoeffs :=
   sorry
 
 end SciLeanReborn.LinearAlgebra
