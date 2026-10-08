@@ -5,6 +5,7 @@ public import SciLeanReborn.RootFinding
 public import SciLeanReborn.Quadrature
 public import SciLeanReborn.Interpolation
 public import SciLeanReborn.Optimization
+public import SciLeanReborn.ODE.Basic
 
 /-!
 # SciLeanReborn (API proposal, 2026-10-06)
