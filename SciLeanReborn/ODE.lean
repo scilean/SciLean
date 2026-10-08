@@ -5,6 +5,7 @@ public import SciLeanReborn.ODE.Basic
 public import SciLeanReborn.ODE.Impl.Error
 public import SciLeanReborn.ODE.Impl.Step
 public import SciLeanReborn.ODE.Impl.Vec
+public import SciLeanReborn.ODE.Spec.Step
 public import SciLeanReborn.ODE.Spec.Vec
 public import SciLeanReborn.ODE.Theory.Polynomial
 public import SciLeanReborn.ODE.Theory.RungeKutta
@@ -158,7 +159,8 @@ theorem step_eq (method : Method ℝ) (f : ℝ → ℝ^[I] → ℝ^[I]) (t h : �
     ∃ k : Fin method.stages → ℝ^[I],
       (∀ i, k i = f (t + method.tableau.c[i] * h)
         (x + h • ∑ j ∈ Finset.univ.filter (· < i), method.tableau.a[i, j] • k j)) ∧
-      step method f t h x = x + h • ∑ i, method.tableau.b[i] • k i := sorry
+      step method f t h x = x + h • ∑ i, method.tableau.b[i] • k i :=
+  Spec.ODE.step_eq method f t h x
 
 /-- The one-step formulas of the named methods. Proof: routine. -/
 theorem step_euler (f : ℝ → ℝ^[I] → ℝ^[I]) (t h : ℝ) (x : ℝ^[I]) :

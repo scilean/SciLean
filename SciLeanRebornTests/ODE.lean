@@ -13,6 +13,17 @@ Lotka–Volterra system of `Examples.lotkaVolterra`; the observed convergence ra
 
 open SciLeanReborn SciLeanRebornTests
 
+/-! ## Axiom audit
+
+The proved base theorems of the area depend only on the three standard axioms (no `sorryAx`). -/
+
+/--
+info: 'SciLeanReborn.ODE.step_eq' depends on axioms:
+[propext, Classical.choice, Quot.sound]
+-/
+#guard_msgs (whitespace := lax) in
+#print axioms SciLeanReborn.ODE.step_eq
+
 namespace SciLeanRebornTests.ODE
 
 /-- Sum of `g i` over `Fin s`. -/
