@@ -98,11 +98,15 @@ structure Schur (R : Type) {Rs : ℕ → Type} [RealModelOps R Rs] (I : Type) {n
   /-- Number of QR iterations (shifted QR steps) taken. -/
   iterations : ℕ
 
-/-- A thin singular value decomposition `A = U Σ Vᵀ` of `A : R^[I, J]` with `nJ ≤ nI`. A wide
-matrix is not accepted: take the SVD of `Aᵀ` and swap the factors. -/
+/-- A thin singular value decomposition `A = U Σ Vᵀ` of `A : R^[I, J]`, meant for `nJ ≤ nI`. A
+wide matrix is factored by the same sweeps, with at least `nJ - nI` zero singular values and zero
+columns of `U`; the SVD of `Aᵀ` with the factors swapped is cheaper. -/
 structure SVD (R : Type) {Rs : ℕ → Type} [RealModelOps R Rs] (I J : Type) {nI nJ : ℕ}
     [IndexType I nI] [IndexType J nJ] where
-  /-- The left singular vectors as columns: `Uᵀ U = 1`. -/
+  /-- The left singular vectors as columns. A column with `σⱼ > 0` is a unit vector, and these
+  columns are orthonormal on `converged` (exactly at `Config.tol = 0`, at `ℝ`); a column with
+  `σⱼ = 0` is zero, so for a rank-deficient `A` only the first `rank A` columns are orthonormal
+  and `Uᵀ U ≠ 1`. -/
   u : R^[I, J]
   /-- The singular values `σ₀ ≥ σ₁ ≥ ⋯ ≥ 0`, nonnegative and nonincreasing. -/
   sigma : R^[J]
@@ -168,8 +172,9 @@ structure Config (R : Type) {Rs : ℕ → Type} [RealModelOps R Rs] where
   maxIter : ℕ := 0
   /-- The deflation threshold of the QR algorithm in `Schur` (a subdiagonal entry `t[i+1, i]`
   is set to zero when `|t[i+1, i]| ≤ tol * (|t[i, i]| + |t[i+1, i+1]|)`, see
-  `LinearAlgebra.schur`) and the off-diagonal threshold of the `SVD` sweeps (a column pair is
-  rotated only when its relative inner product exceeds `tol`). At `ℝ`, `tol = 0` means exact. -/
+  `LinearAlgebra.schur`) and the off-diagonal threshold of the `SVD` sweeps (a column pair
+  `wᵢ, wⱼ` is rotated only when `|wᵢᵀ wⱼ| > tol ‖wᵢ‖ ‖wⱼ‖`, see `LinearAlgebra.svd`). At `ℝ`,
+  `tol = 0` means exact. -/
   tol : R := 0
 
 /-- The result of a Krylov solver. `X` is `R^[I]`. -/

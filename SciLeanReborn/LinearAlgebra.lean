@@ -8,6 +8,9 @@ public import SciLeanReborn.LinearAlgebra.Spec.LU
 public import SciLeanReborn.LinearAlgebra.Spec.Tridiagonal
 public import SciLeanReborn.LinearAlgebra.Theory.Householder
 public import SciLeanReborn.LinearAlgebra.Theory.Schur
+public import SciLeanReborn.LinearAlgebra.Theory.SVD
+public import Mathlib.Analysis.CStarAlgebra.Matrix
+public import Mathlib.Analysis.InnerProductSpace.SingularValues
 public import Mathlib.Basic.Complex.Basic
 public import Mathlib.LinearAlgebra.Matrix.Charpoly.Basic
 public import Mathlib.LinearAlgebra.UnitaryGroup
@@ -34,6 +37,10 @@ Dense matrices `R^[I, J]` and vectors `R^[I]`, over index types `I`, `J`.
   diagonal blocks; real arithmetic only, no complex scalars. Schur's theorem (`schur_theorem`,
   `schur_theorem_real`) and the shapes `IsUpperHessenberg`, `IsQuasiUpperTriangular`
   (`Theory/Schur.lean`) are pure mathematics on Mathlib matrices.
+* **Singular value decomposition** (`svd`, `SVD.truncate`, `lstsqMinNorm`): the SVD by one-sided
+  Jacobi sweeps, its truncation (Eckart–Young, `eckart_young`), and the minimum-norm least
+  squares solution with a relative rank threshold `rcond`. The predicate `IsSVD` and the
+  truncation `svdTruncate` (`Theory/SVD.lean`) are pure mathematics on Mathlib matrices.
 
 Skeleton for review: the bodies are `sorry` except those that delegate to an existing `Impl`
 (`LU.factor`, `LU.solve`, `solveUpperTriangular`, `solveTridiagonal`, `solveCyclicTridiagonal`),
@@ -238,6 +245,57 @@ one with positive imaginary part first; with `δ ≥ 0` (not produced by `schur`
 eigenvalues `(a + d) / 2 ± √δ`. For a quasi-upper-triangular `s.t` these are the eigenvalues of
 `s.t` with multiplicity (`schur_eigenvalues`); after `maxIter` they are only estimates. -/
 def Schur.eigenvalues (s : Schur R I) : R^[I] × R^[I] := sorry
+
+/-! ## Singular value decomposition and minimum-norm least squares -/
+
+/-- The singular value decomposition `A = U Σ Vᵀ` (`SVD`) by one-sided Jacobi (Hestenes; Demmel,
+*Applied Numerical Linear Algebra*, Alg. 5.11; LAPACK `gesvj` without its preconditioning), the
+recommendation for the review; the alternative is Golub–Kahan bidiagonalization followed by
+implicit QR on the bidiagonal (LAPACK `gesvd`), faster for large matrices but with a
+backward-error statement only. Start with `W := A` and `V := 1`; a sweep visits the column pairs
+`(i, j)`, `i < j`, in the row-cyclic order `(0, 1), (0, 2), …, (0, n-1), (1, 2), …`. For a pair,
+with `α = ‖wᵢ‖²`, `β = ‖wⱼ‖²`, `γ = wᵢᵀ wⱼ`:
+
+* **Stopping test.** The pair is skipped when `γ = 0 ∨ |γ| ≤ cfg.tol * √(α β)`, i.e.
+  `|wᵢᵀ wⱼ| ≤ tol ‖wᵢ‖ ‖wⱼ‖`; with `cfg.tol ≤ 0`, only exactly orthogonal pairs are skipped.
+* **Rotation.** Otherwise `ζ = (β - α) / (2 γ)`, `t = sign ζ / (|ζ| + √(1 + ζ²))` (`sign 0 = 1`),
+  `c = 1 / √(1 + t²)`, `s = c t`, and `(wᵢ, wⱼ) ← (c wᵢ - s wⱼ, s wᵢ + c wⱼ)`, the same rotation
+  of the columns `vᵢ, vⱼ` of `V`. At `ℝ` this makes `wᵢᵀ wⱼ = 0` exactly.
+
+The status is `converged` after a sweep that rotates no pair (so every pair passes the test at
+the final `W`), and `maxIter` after `cfg.maxIter` sweeps (`30` for `cfg.maxIter = 0`) that all
+rotated; `iterations` counts the sweeps, the final rotation-free one included. Then, for every
+status, `σⱼ = ‖wⱼ‖`, the columns of `W` and `V` are permuted (stably) so that `σ` is
+**nonincreasing**, `σ₀ ≥ σ₁ ≥ ⋯ ≥ 0`, and `uⱼ = wⱼ / σⱼ` for `σⱼ > 0`, `uⱼ = 0` for `σⱼ = 0`.
+Since every rotation is exact at `ℝ`, `W = A V` with `V` orthogonal throughout, so
+`A = U Σ Vᵀ` holds for every status and every `cfg.tol`; the tolerance only bounds the loss of
+orthogonality of `U`, `|uᵢᵀ uⱼ| ≤ cfg.tol` on `converged` (`svd_spec`). Meant for `nJ ≤ nI` (see
+`SVD`). Reads `cfg.tol` and `cfg.maxIter` only. Cost `O(m n²)` per sweep. -/
+-- GAP(N18): the default `cfg.tol = 0` never stops at `Float`; the test should be
+-- `|γ| ≤ max cfg.tol (machinePrec · √nI) · √(α β)` (LAPACK `gesvj`). The zero test `σⱼ = 0` before
+-- `uⱼ = wⱼ / σⱼ` should be `σⱼ ≤ machinePrec · σ₀`.
+def svd (A : R^[I, J]) (cfg : Config R := {}) : SVD R I J := sorry
+
+/-- The truncation `∑_{i < k} σᵢ uᵢ vᵢᵀ` of `s` to its first `k` terms, a matrix of rank at most
+`k` (`svdTruncate`, `Theory/SVD.lean`). For a converged SVD at `cfg.tol = 0` it is a best
+approximation of `A` of rank at most `k` in the spectral norm (`SVD.truncate_isMin`). For
+`k ≥ nJ` it is `U Σ Vᵀ`. Cost `O(m n k)`. -/
+def SVD.truncate (s : SVD R I J) (k : ℕ) : R^[I, J] := sorry
+
+/-- The minimum-norm least squares solution `x = ∑ᵢ (uᵢᵀ b / σᵢ) vᵢ` through `s := svd A cfg`
+(LAPACK `gelss`, NumPy `lstsq`), where the sum runs over the singular values kept by the rank
+test `0 < σᵢ ∧ rcond * σ₀ < σᵢ`; the others are treated as zero. With `rcond ≤ 0` every positive
+singular value is kept, and `x` is the pseudoinverse solution `A⁺ b`. Accepts every shape, rank
+deficient and wide matrices included.
+The result is a `Result` so that it carries the status of the SVD: `x`, the recomputed
+`residualNorm = ‖b - A x‖`, `status = s.status` and `iterations = s.iterations` (sweeps), and
+`matvecs = 1` (the residual). On `maxIter` the `x` is computed from the unconverged `s` and is
+not the minimizer. Cost: that of `svd A cfg`, plus `O(m n)`. -/
+-- GAP(N18): the rank test `rcond * σ₀ < σᵢ` guards the division by `σᵢ`; the threshold should
+-- be at least `machinePrec · max nI nJ · σ₀` (the NumPy default `rcond`).
+def lstsqMinNorm (A : R^[I, J]) (b : R^[I]) (rcond : R) (cfg : Config R := {}) :
+    Result R (R^[J]) :=
+  sorry
 
 /-! ## Specification
 
@@ -609,6 +667,115 @@ theorem schur_eigenvalues (A : ℝ^[I, I]) (cfg : Config ℝ) (s : Schur ℝ I) 
     (Tensor.matrixEquiv (K := ℝ) A).charpoly.map (algebraMap ℝ ℂ) =
       ∏ i, (Polynomial.X - Polynomial.C (⟨Tensor.finvecEquiv (K := ℝ) s.eigenvalues.1 i,
         Tensor.finvecEquiv (K := ℝ) s.eigenvalues.2 i⟩ : ℂ)) :=
+  sorry
+
+/-! ### Singular value decomposition, Eckart–Young and minimum-norm least squares
+
+`IsSVD A U σ V` (`Theory/SVD.lean`) is a thin SVD `A = U diag σ Vᵀ` in which only the columns of
+`U` with `σᵢ > 0` are constrained (orthonormal), so that it covers rank-deficient and wide `A`.
+One-sided Jacobi keeps `A = U Σ Vᵀ` exactly at `ℝ` for every status and every `cfg.tol`; what
+the tolerance relaxes is the orthogonality of `U`, so the exact `IsSVD` and everything that
+follows from it (singular values, Eckart–Young, the minimum-norm solution) is claimed only for
+`cfg.tol ≤ 0` (e.g. the default `0`) and `converged`. -/
+
+/-- What `svd` computes. For every status: `V` is orthogonal, `A = U Σ Vᵀ`, `σ` is nonnegative
+and nonincreasing, a column of `U` with `σⱼ = 0` is zero and one with `σⱼ > 0` is a unit vector.
+On `converged`, the columns are orthogonal up to the stopping test, `|uᵢᵀ uⱼ| ≤ cfg.tol` for
+`i ≠ j`. On `converged` with `cfg.tol ≤ 0`, it is an exact `IsSVD`: for a rank-deficient `A` of
+rank `r`, `σᵢ > 0` exactly for `i < r`, the first `r` columns of `U` are orthonormal and the
+others are zero (so `Uᵀ U ≠ 1` unless `r = nJ`). No shape assumption is needed (see `SVD`).
+Proof: planned (loop invariant of the sweeps: `W = A V` and `V` orthogonal, since every
+rotation is orthogonal and applied to both; the final permutation keeps it; `σⱼ uⱼ = wⱼ` in both
+cases of `uⱼ`; on `converged` every pair passes the stopping test at the final `W`, and
+`uᵢᵀ uⱼ = wᵢᵀ wⱼ / (σᵢ σⱼ)`). -/
+theorem svd_spec (A : ℝ^[I, J]) (cfg : Config ℝ) (s : SVD ℝ I J) (hs : svd A cfg = s) :
+    Tensor.matrixEquiv (K := ℝ) s.v ∈ Matrix.orthogonalGroup (Fin nJ) ℝ ∧
+      Tensor.matrixEquiv (K := ℝ) A =
+        Tensor.matrixEquiv (K := ℝ) s.u * Matrix.diagonal (Tensor.finvecEquiv (K := ℝ) s.sigma) *
+          Matrix.transpose (Tensor.matrixEquiv (K := ℝ) s.v) ∧
+      (∀ j, 0 ≤ Tensor.finvecEquiv (K := ℝ) s.sigma j) ∧
+      Antitone (Tensor.finvecEquiv (K := ℝ) s.sigma) ∧
+      (∀ j, Tensor.finvecEquiv (K := ℝ) s.sigma j = 0 →
+        ∀ i, Tensor.matrixEquiv (K := ℝ) s.u i j = 0) ∧
+      (∀ j, 0 < Tensor.finvecEquiv (K := ℝ) s.sigma j →
+        (Matrix.transpose (Tensor.matrixEquiv (K := ℝ) s.u) * Tensor.matrixEquiv (K := ℝ) s.u)
+          j j = 1) ∧
+      (s.status = .converged → ∀ i j, i ≠ j →
+        |(Matrix.transpose (Tensor.matrixEquiv (K := ℝ) s.u) * Tensor.matrixEquiv (K := ℝ) s.u)
+          i j| ≤ max cfg.tol 0) ∧
+      (s.status = .converged → cfg.tol ≤ 0 →
+        IsSVD (Tensor.matrixEquiv (K := ℝ) A) (Tensor.matrixEquiv (K := ℝ) s.u)
+          (Tensor.finvecEquiv (K := ℝ) s.sigma) (Tensor.matrixEquiv (K := ℝ) s.v)) :=
+  sorry
+
+/-- The diagonal of an `IsSVD` is unique: it is the sequence of singular values of `A` as a
+linear map between Euclidean spaces (Mathlib's `LinearMap.singularValues`, the square roots of
+the eigenvalues of `Aᵀ A` in nonincreasing order).
+Proof: planned (`Aᵀ A = V diag (σ²) Vᵀ` by `IsSVD.orthonormal`, since the columns of `U` with
+`σᵢ = 0` are multiplied by `0`; so `σᵢ²` are the eigenvalues of `Aᵀ A` with multiplicity, sorted
+as in `LinearMap.sq_singularValues_fin`). -/
+theorem IsSVD.sigma_eq_singularValues {m n : ℕ} {A U : Matrix (Fin m) (Fin n) ℝ}
+    {σ : Fin n → ℝ} {V : Matrix (Fin n) (Fin n) ℝ} (h : IsSVD A U σ V) (i : Fin n) :
+    σ i = (Matrix.toEuclideanLin A).singularValues i :=
+  sorry
+
+/-- The singular values computed by `svd` on `converged` with `cfg.tol ≤ 0` are those of `A`.
+Proof: routine (`svd_spec` and `IsSVD.sigma_eq_singularValues`). -/
+theorem svd_sigma_eq_singularValues (A : ℝ^[I, J]) (cfg : Config ℝ) (s : SVD ℝ I J)
+    (hs : svd A cfg = s) (hc : s.status = .converged) (htol : cfg.tol ≤ 0) (i : Fin nJ) :
+    Tensor.finvecEquiv (K := ℝ) s.sigma i =
+      (Matrix.toEuclideanLin (Tensor.matrixEquiv (K := ℝ) A)).singularValues i :=
+  sorry
+
+open scoped Matrix.Norms.L2Operator in
+/-- **Eckart–Young** (Eckart–Young–Mirsky), in the **spectral norm** `‖·‖₂` (Mathlib's
+`Matrix.l2OpNorm` through the scoped instances of `Matrix.Norms.L2Operator`): for an SVD
+`A = U diag σ Vᵀ`, the truncation `svdTruncate U σ V k` is a best approximation of `A` among the
+matrices of rank at most `k`. Pure mathematics on Mathlib matrices.
+Proof: planned (`‖A - Aₖ‖₂ = σₖ` (or `0` for `k ≥ n`), since `A - Aₖ = ∑_{i ≥ k} σᵢ uᵢ vᵢᵀ`
+with orthonormal `uᵢ`, `vᵢ` for `σᵢ > 0`; for `rank B ≤ k`, the kernel of `B` has dimension at
+least `n - k` and meets the span of `v₀, …, vₖ` in a unit `x`, and
+`‖(A - B) x‖ = ‖A x‖ ≥ σₖ`, by `LinearMap.finrank_range_add_finrank_ker` and
+`Submodule.finrank_add_eq_of_isCompl`-type dimension counting). -/
+theorem eckart_young {m n : ℕ} {A U : Matrix (Fin m) (Fin n) ℝ} {σ : Fin n → ℝ}
+    {V : Matrix (Fin n) (Fin n) ℝ} (h : IsSVD A U σ V) (k : ℕ) (B : Matrix (Fin m) (Fin n) ℝ)
+    (hB : B.rank ≤ k) : ‖A - svdTruncate U σ V k‖ ≤ ‖A - B‖ :=
+  sorry
+
+/-- `SVD.truncate s k` is `svdTruncate` of the factors of `s`, so it has rank at most `k`; this
+holds for every `s : SVD ℝ I J`.
+Proof: routine (entrywise `∑_{l < k} σₗ uᵢₗ vⱼₗ`; the rank by `Matrix.rank_mul_le` and the
+diagonal with at most `k` nonzero entries). -/
+theorem SVD.truncate_spec (s : SVD ℝ I J) (k : ℕ) :
+    Tensor.matrixEquiv (K := ℝ) (SVD.truncate s k) =
+        svdTruncate (Tensor.matrixEquiv (K := ℝ) s.u) (Tensor.finvecEquiv (K := ℝ) s.sigma)
+          (Tensor.matrixEquiv (K := ℝ) s.v) k ∧
+      (Tensor.matrixEquiv (K := ℝ) (SVD.truncate s k)).rank ≤ k :=
+  sorry
+
+open scoped Matrix.Norms.L2Operator in
+/-- Eckart–Young for `svd`: on `converged` with `cfg.tol ≤ 0`, `SVD.truncate s k` is a best
+approximation of `A` of rank at most `k` in the spectral norm (as `eckart_young`).
+Proof: routine (`svd_spec`, `SVD.truncate_spec` and `eckart_young`). -/
+theorem SVD.truncate_isMin (A : ℝ^[I, J]) (cfg : Config ℝ) (s : SVD ℝ I J) (hs : svd A cfg = s)
+    (hc : s.status = .converged) (htol : cfg.tol ≤ 0) (k : ℕ)
+    (B : Matrix (Fin nI) (Fin nJ) ℝ) (hB : B.rank ≤ k) :
+    ‖Tensor.matrixEquiv (K := ℝ) A - Tensor.matrixEquiv (K := ℝ) (SVD.truncate s k)‖ ≤
+      ‖Tensor.matrixEquiv (K := ℝ) A - B‖ :=
+  sorry
+
+/-- `lstsqMinNorm` with `rcond ≤ 0`, `cfg.tol ≤ 0` and a converged SVD returns the minimum-norm
+least squares solution: `x` minimizes `‖A x - b‖`, and every other minimizer has a norm at
+least `‖x‖`. Any shape and any rank. With `rcond > 0` it is the minimum-norm solution for the
+truncated matrix instead, and with `cfg.tol > 0` only approximately.
+Proof: planned (by `svd_spec`, `x = V Σ⁺ Uᵀ b`; then `Aᵀ (A x - b) = 0`, the normal equations,
+so `x` is a minimizer, and `x` lies in the span of the `vᵢ` with `σᵢ > 0`, the orthogonal
+complement of the kernel of `A`, so it is the minimizer of least norm). -/
+theorem lstsqMinNorm_spec (A : ℝ^[I, J]) (b : ℝ^[I]) (rcond : ℝ) (cfg : Config ℝ)
+    (r : Result ℝ (ℝ^[J])) (hr : lstsqMinNorm A b rcond cfg = r) (hc : r.status = .converged)
+    (hrcond : rcond ≤ 0) (htol : cfg.tol ≤ 0) :
+    (∀ y : ℝ^[J], ‖A *ᵥ r.x - b‖ ≤ ‖A *ᵥ y - b‖) ∧
+      ∀ y : ℝ^[J], ‖A *ᵥ y - b‖ ≤ ‖A *ᵥ r.x - b‖ → ‖r.x‖ ≤ ‖y‖ :=
   sorry
 
 end SciLeanReborn.LinearAlgebra
