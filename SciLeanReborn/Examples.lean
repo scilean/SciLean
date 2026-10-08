@@ -4,12 +4,14 @@ public import SciLeanReborn.RootFinding
 public import SciLeanReborn.Quadrature
 public import SciLeanReborn.Interpolation
 public import SciLeanReborn.Optimization
+public import SciLeanReborn.ODE
 
 /-!
 # Examples
 
-What calling the API looks like at `Float`. Every example is implemented and computable;
-`scileantests` runs them and checks the results.
+What calling the API looks like at `Float`. Every example is implemented and computable,
+except the ODE ones, which are `noncomputable` until that area is implemented; `scileantests`
+runs the computable ones and checks the results.
 -/
 
 @[expose] public section
@@ -101,5 +103,29 @@ def rosenbrockNM : Optim.Result Float (Float^[2]) :=
 /-- One variable on an interval. -/
 def oneDim : Optim.Result Float Float :=
   Optim.minimize1D (fun x => (x - 1) * (x - 1) + Float.sin x) 0 3
+
+/-! ## ODE -/
+
+/-- The Lotka–Volterra predator–prey system of SciPy's `solve_ivp` documentation:
+`u = (prey, predators)`. -/
+def lotkaVolterraRhs (_t : Float) (u : Float^[2]) : Float^[2] :=
+  ⊞[1.5 * u[0] - u[0] * u[1], u[0] * u[1] - 3 * u[1]]
+
+-- `noncomputable` on the four constants: drop it when the ODE area is implemented (the bodies
+-- are `sorry`, and a closed constant would run at module initialization).
+/-- Adaptive Dormand–Prince on `[0, 15]` from `(10, 5)`. -/
+noncomputable def lotkaVolterra : ODE.Result Float (Float^[2]) :=
+  ODE.solve lotkaVolterraRhs 0 15 ⊞[10.0, 5.0] .dopri5 { rtol := 1e-8, atol := 1e-8 }
+
+/-- Dense output of the solution at `t = 7.5`. -/
+noncomputable def lotkaVolterraAt : Float^[2] := lotkaVolterra.eval 7.5
+
+/-- Classical RK4 with 1500 fixed steps. -/
+noncomputable def lotkaVolterraRK4 : ODE.Result Float (Float^[2]) :=
+  ODE.solveFixed lotkaVolterraRhs 0 15 ⊞[10.0, 5.0] 1500 .rk4
+
+/-- Stop when the predators reach 10. -/
+noncomputable def lotkaVolterraEvent : ODE.Result Float (Float^[2]) :=
+  ODE.solveUntil lotkaVolterraRhs 0 15 ⊞[10.0, 5.0] (fun _ u => u[1] - 10)
 
 end SciLeanReborn.Examples
