@@ -2,6 +2,7 @@ module
 
 public import SciLeanReborn.Optimization.Basic
 public import SciLeanReborn.Optimization.Impl.Newton
+public import SciLeanReborn.Optimization.Theory.Newton
 
 /-!
 # Spec: Newton minimization
