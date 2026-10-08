@@ -434,3 +434,22 @@ sol = integrate.solve_ivp(lotka_volterra, (0, 15), [10.0, 5.0], method="DOP853",
                           atol=1e-13)
 print(f"solve_ivp DOP853 Lotka-Volterra (SciPy {scipy.__version__}) u(15) =", sol.y[:, -1].tolist(),
       "nfev", sol.nfev, "steps", len(sol.t) - 1, "status", sol.status)
+
+# ODE Phase 3: the initial step of the adaptive solver. SciPy's `select_initial_step` (Hairer,
+# Norsett, Wanner I, Sec. II.4) is called directly, with `order` the SciPy error estimator order
+# (4 for RK45, so `q = 5` in `Impl.ODE.initialStep`), `max_step = inf`: the value is `|h|`.
+from scipy.integrate._ivp.common import select_initial_step
+
+
+def van_der_pol(t, u):
+    return [u[1], (1 - u[0] ** 2) * u[1] - u[0]]
+
+
+for name, fun, t0, t1, u0, order, rtol, atol in [
+        ("Lotka-Volterra [0, 15]", lotka_volterra, 0.0, 15.0, [10.0, 5.0], 4, 1e-8, 1e-8),
+        ("Van der Pol mu=1 [0, 20]", van_der_pol, 0.0, 20.0, [2.0, 0.0], 4, 1e-3, 1e-6),
+        ("Lotka-Volterra backward [15, 0]", lotka_volterra, 15.0, 0.0, [10.0, 5.0], 4, 1e-8, 1e-8)]:
+    u0 = np.array(u0)
+    h = select_initial_step(fun, t0, u0, t1, np.inf, np.array(fun(t0, u0)),
+                            1.0 if t1 > t0 else -1.0, order, rtol, atol)
+    print(f"select_initial_step {name} (SciPy {scipy.__version__}):", repr(float(h)))

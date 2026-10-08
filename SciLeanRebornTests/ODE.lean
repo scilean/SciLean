@@ -737,6 +737,82 @@ def testLotkaVolterraRK4 : IO Unit := do
   expect "LV rk4 order 1500 → 3000 is between 3.2 and 4.2" (3.2 ≤ o12 && o12 ≤ 4.2) s!"{o12}"
   expectNear "LV rk4 order 6000 → 12000" o34 4 0.2
 
+/-- The Van der Pol oscillator `u'' = (1 - u²) u' - u` (`μ = 1`) as a first order system. -/
+def fVdP (_ : Float) (u : Float^[2]) : Float^[2] :=
+  ⊞[u[(1 : Fin 2)], (1 - u[(0 : Fin 2)] * u[(0 : Fin 2)]) * u[(1 : Fin 2)] - u[(0 : Fin 2)]]
+
+/-- `Impl.ODE.initialStep` for the out-of-place `f`, with fresh buffers: the value `|h|`. -/
+def initialStepOf (f : Float → Float^[2] → Float^[2]) (cfg : ODE.Config Float) (q : ℕ)
+    (t0 t1 : Float) (x0 : Float^[2]) : Float :=
+  (Impl.ODE.initialStep (fun t x _ => f t x) cfg q t0 t1 x0 (f t0 x0) (0 : Float^[2])
+    (0 : Float^[2])).1
+
+/-- The pieces of the step size control (`Impl/Control.lean`).
+`isFsal` is true for `dopri5` and `tsit5` and false for the other named methods and for
+`bsMethod`, whose tableau is FSAL-shaped (`fsalReady` is true: `c₀ = 0`, `c₃ = 1`, `b₃ = 0` and the
+last row of `a` is `b`); `controlOrder` is 5 for `dopri5`, `tsit5`, `rk4`, 2 for `heunEuler` and 2
+for `euler` (step doubling, `1 + 1`). `stepFactor` at `err = 0` is 10 exactly, at `1` it is `0.9`, at
+`1e-30` it is clamped to 10, at `1e6` to `0.2`, and after a rejection it is at most `1`. `capStep`
+caps by a positive `maxStep` only, and `stepDir` is the sign of `t1 - t0`.
+
+`initialStep` against SciPy 1.16.2 `scipy.integrate._ivp.common.select_initial_step` called
+directly (`reference/plan_values.py`, `max_step = inf`, `order = q - 1`):
+Lotka–Volterra on `[0, 15]` from `(10, 5)` at `rtol = atol = 1e-8` (`q = 5`)
+`0.00570601029626643`; Van der Pol `μ = 1` from `(2, 0)` on `[0, 20]` at the default tolerances
+`rtol = 1e-3`, `atol = 1e-6` (`q = 5`) `0.0004997501249375312`; Lotka–Volterra backward on
+`[15, 0]` at `1e-8` `0.005670920275557105`. The tolerance is relative `1e-12`; measured: bitwise
+agreement for Van der Pol and the backward case, one ulp (`8.7e-19`) for Lotka–Volterra. -/
+def testControl : IO Unit := do
+  expect "isFsal dopri5, tsit5" (Impl.ODE.isFsal (ODE.Method.dopri5 (R := Float)) &&
+    Impl.ODE.isFsal (ODE.Method.tsit5 (R := Float)))
+  for (name, m) in [("euler", ODE.Method.euler), ("midpoint", .midpoint), ("heun", .heun),
+      ("ralston", .ralston), ("heunEuler", .heunEuler), ("rk4", .rk4), ("bs3", bsMethod)] do
+    expect s!"isFsal {name} is false" (!Impl.ODE.isFsal m)
+  expect "fsalReady bs3 (FSAL-shaped)" (Impl.ODE.fsalReady bsMethod.tableau)
+  expect "fsalReady dopri5, tsit5" (Impl.ODE.fsalReady (ODE.Method.dopri5 (R := Float)).tableau &&
+    Impl.ODE.fsalReady (ODE.Method.tsit5 (R := Float)).tableau)
+  expect "fsalReady heunEuler, rk4, euler are false"
+    (!Impl.ODE.fsalReady (ODE.Method.heunEuler (R := Float)).tableau &&
+      !Impl.ODE.fsalReady (ODE.Method.rk4 (R := Float)).tableau &&
+      !Impl.ODE.fsalReady (ODE.Method.euler (R := Float)).tableau)
+  for (name, m, q) in [("dopri5", ODE.Method.dopri5, 5), ("tsit5", .tsit5, 5), ("rk4", .rk4, 5),
+      ("heunEuler", .heunEuler, 2), ("euler", .euler, 2), ("bs3", bsMethod, 3)] do
+    expect s!"controlOrder {name}" (Impl.ODE.controlOrder m == q)
+  let ctl : Impl.ODE.Controller Float := Impl.ODE.Controller.ofOrder 5
+  expect "controller constants" (ctl.safety == 0.9 && ctl.facMin == 0.2 && ctl.facMax == 10 &&
+    ctl.expo == -1 / 5)
+  expect "stepFactor 0" (Impl.ODE.stepFactor ctl false 0 == 10)
+  expectNear "stepFactor 1" (Impl.ODE.stepFactor ctl false 1) 0.9 0
+  expect "stepFactor 1e-30" (Impl.ODE.stepFactor ctl false 1e-30 == 10)
+  expect "stepFactor 1e6" (Impl.ODE.stepFactor ctl false 1e6 == 0.2)
+  expectNear "stepFactor 0.5" (Impl.ODE.stepFactor ctl false 0.5) (0.9 * Float.pow 0.5 (-1 / 5)) 1e-15
+  expect "stepFactor rejected 0" (Impl.ODE.stepFactor ctl true 0 == 1)
+  expectNear "stepFactor rejected 1" (Impl.ODE.stepFactor ctl true 1) 0.9 0
+  expect "stepFactor rejected 1e6" (Impl.ODE.stepFactor ctl true 1e6 == 0.2)
+  expectNear "stepFactor rejected 0.5" (Impl.ODE.stepFactor ctl true 0.5) 1 0
+  let cap : ODE.Config Float := { maxStep := 0.1 }
+  expect "capStep above" (Impl.ODE.capStep cap 0.5 == 0.1)
+  expect "capStep below" (Impl.ODE.capStep cap 0.05 == 0.05)
+  expect "capStep maxStep = 0 is no cap" (Impl.ODE.capStep ({} : ODE.Config Float) 5 == 5)
+  expect "stepDir" (Impl.ODE.stepDir (0 : Float) 1 == 1 && Impl.ODE.stepDir (1 : Float) 0 == -1)
+  let tol := 1e-12
+  let lv : ODE.Config Float := { rtol := 1e-8, atol := 1e-8 }
+  let near (name : String) (got want : Float) : IO Unit :=
+    expect s!"initialStep {name}" (Float.abs (got - want) ≤ tol * Float.abs want)
+      s!"{got} vs {want}"
+  let h1 := initialStepOf Examples.lotkaVolterraRhs lv 5 0 15 ⊞[10.0, 5.0]
+  let h2 := initialStepOf fVdP {} 5 0 20 ⊞[2.0, 0.0]
+  let h3 := initialStepOf Examples.lotkaVolterraRhs lv 5 15 0 ⊞[10.0, 5.0]
+  IO.println s!"initialStep minus SciPy: LV {sci (h1 - 0.00570601029626643)}, VdP {sci (h2 - 0.0004997501249375312)}, LV backward {sci (h3 - 0.005670920275557105)}"
+  near "Lotka–Volterra" h1 0.00570601029626643
+  near "Van der Pol" h2 0.0004997501249375312
+  near "Lotka–Volterra backward" h3 0.005670920275557105
+  -- the cap and the interval length
+  expect "initialStep maxStep" (initialStepOf Examples.lotkaVolterraRhs { lv with maxStep := 1e-3 } 5
+    0 15 ⊞[10.0, 5.0] == 1e-3)
+  expect "initialStep interval" (initialStepOf Examples.lotkaVolterraRhs lv 5 0 1e-4 ⊞[10.0, 5.0]
+    ≤ 1e-4)
+
 /-- Runs the ODE tests. -/
 def run : IO Unit := do
   testTableaux
@@ -749,5 +825,6 @@ def run : IO Unit := do
   testSolveFixed
   testFixedConvergence
   testLotkaVolterraRK4
+  testControl
 
 end SciLeanRebornTests.ODE

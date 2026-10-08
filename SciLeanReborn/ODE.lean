@@ -2,6 +2,7 @@ module
 
 public import SciLeanReborn.Basic
 public import SciLeanReborn.ODE.Basic
+public import SciLeanReborn.ODE.Impl.Control
 public import SciLeanReborn.ODE.Impl.Error
 public import SciLeanReborn.ODE.Impl.Fixed
 public import SciLeanReborn.ODE.Impl.Step
