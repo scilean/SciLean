@@ -6,6 +6,7 @@ public import SciLeanReborn.Quadrature
 public import SciLeanReborn.Interpolation
 public import SciLeanReborn.Optimization
 public import SciLeanReborn.ODE
+public import SciLeanReborn.LinearAlgebra
 
 /-!
 # SciLeanReborn (API proposal, 2026-10-06)

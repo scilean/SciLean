@@ -166,6 +166,12 @@ singularity was already reported by `factor`. -/
 def solve (f : LU R I) (b : R^[I]) : R^[I] :=
   solveUpper f (solveLower f b)
 
+/-- Back substitution with the upper triangular matrix `U`, which is `solveUpper` on the packed
+factor `{ lu := U, perm := identity }`: back substitution reads only the upper triangle of `U`
+(the diagonal included) and never `perm`. -/
+def solveUpperTriangular (U : R^[I, I]) (y : R^[I]) : R^[I] :=
+  solveUpper (⟨U, Vector.ofFn fun i => i⟩ : LU R I) y
+
 end LU
 
 end SciLeanReborn.Impl.LinearAlgebra
