@@ -13,13 +13,19 @@ places (root imports, `Examples.lean`, test registration, `plan_values.py`, `REA
 `design.md`, `comparison.json` and its generated files): keep additions local to the area's own entries so that the second PR merges with small conflicts, and do not treat
 timings measured while the other plan runs as final.
 
-`LinearAlgebra` exists only as support code for the other areas: `LinearAlgebra/Impl/LU.lean`
+**State after Phase 1 (2026-10-08):** the public API skeleton exists and the owner has reviewed
+and merged it (review PR #7), accepting the recommendations for Q1–Q9 below. The API is
+`LinearAlgebra/Basic.lean` (types), `LinearAlgebra.lean` (entry points and theorems) and the
+Mathlib-only `LinearAlgebra/Theory/{Householder,Schur,SVD,Krylov}.lean` (definitions only).
+Phases 2–7 replace the `sorry` bodies and prove the `sorry` theorems; the base files are the
+contract and change only by a `decision`. Before Phase 1, `LinearAlgebra` was only support code
+for the other areas: `LinearAlgebra/Impl/LU.lean`
 (dense LU with partial pivoting, triangular solves, failure by `Option`),
 `LinearAlgebra/Impl/Tridiagonal.lean` (Thomas `solve`, cyclic `solveCyclic`),
 `LinearAlgebra/Impl/Scalar.lean` (scalar helpers), and their `Spec/` proofs (`factor_spec`,
-`mulVec_solve`, `solve_spec`, `solveCyclic_spec`). There is no base file: the fill plan left a
-full linear algebra area for later (design §11 Q11). This plan gives the area a public API,
-first as a reviewed skeleton (Phase 1), then fills it in, one topic per phase.
+`mulVec_solve`, `solve_spec`, `solveCyclic_spec`). The fill plan left a full linear algebra area
+for later (design §11 Q11). This plan gave the area a public API, first as a reviewed skeleton
+(Phase 1, done), and fills it in, one topic per phase.
 
 ## Scope
 
@@ -66,13 +72,23 @@ eigenproblems, matrix functions.
   Findings, never stated as a theorem.
 - Other areas' Impl keep calling `Impl.LinearAlgebra.LU` and `Tridiagonal`; their names and
   behaviour do not change.
+- **Zero tests and NumLean gap N18** (owner guidance, 2026-10-08). NumLean cannot yet give
+  generic code machine precision times a scale, so zero tests that guard a division or a
+  breakdown (pivots, the Cholesky diagonal, Householder and Givens norms, Lanczos/Arnoldi
+  breakdown, CG/GMRES denominators, step-size or error ratios) stay exact (`req`, the `ℝ`
+  behaviour of the future fix) and are each marked `-- GAP(N18): <the scale it should use>`,
+  e.g. `|pivot| ≤ machinePrec · ‖A‖`. Never compare with a bare constant like `1e-12`. Exact tests
+  that are correct as exact (point identity, empty interval, exact node hit) are not marked.
+  A new gap starts at N19. Every implementation in Phases 2–7 follows this; the area is
+  refactored around the NumLean field once it exists. The Phase 1 marks are in `LinearAlgebra.lean`,
+  `Impl/LU.lean` and `Impl/Tridiagonal.lean`.
 - Before stating a Theory theorem, check Mathlib (Schur triangulation, spectral theorem,
   Gram–Schmidt, positive definite matrices) and reuse it instead of restating it.
 
-## Phase 1: Public API skeleton
+## Phase 1: Public API skeleton [done]
 
-Written in the style of the existing base files and **stopped for review**: the phase ends with a
-`decision` asking Tomáš to review the skeleton.
+Done. Written in the style of the existing base files and stopped for review; the owner has
+reviewed and merged it (PR #7). All four items below exist.
 
 1. `SciLeanReborn/LinearAlgebra/Basic.lean`: the area's types: factorization structures (LU,
    Cholesky, QR, Schur, SVD), `Config`, `Status`, `Result` for the iterative methods.
@@ -109,12 +125,15 @@ the Krylov methods; performance targets given N9 (Lean loops, fine for `n ≲ 10
 Exit criterion: the general one with `sorry` allowed in the new entry points and theorems; the
 gate judges the skeleton against the existing base files for style; the phase ends with the
 review `decision`. After the review, the remaining phases are revised to match the decided API.
+Met: the owner reviewed and merged the skeleton (PR #7), and Phases 2–7 below were revised to
+match the decided API.
 
 ### Skeleton: settled details and questions for the review
 
 The skeleton is `LinearAlgebra/Basic.lean` (types), `LinearAlgebra.lean` (entry points and
 theorems), and the Mathlib-only `LinearAlgebra/Theory/{Householder,Schur,SVD,Krylov}.lean`
-(definitions, no theorems). Phase 1 is not done until the owner has reviewed it.
+(definitions, no theorems). The owner reviewed and accepted it (PR #7); Q1–Q9 below are decided
+as recommended. The review also kept the Ritz-value return types (see the settled details).
 
 Settled by the planner:
 
@@ -142,9 +161,11 @@ Settled by the planner:
   characteristic polynomial when `cfg.tol ≤ 0` and `(schur ritzBlock cfg).status = .converged`
   (the hypothesis states the status that the entry point drops), and
   `Arnoldi.ritzValues_exact_of_breakdown` / `Lanczos.ritzValues_exact_of_breakdown` that after a
-  breakdown they are eigenvalues of `A` (the plan's "Ritz values exact"). The alternative, to
-  return the Schur `Status` with the values (as Q2 does for the iterative methods), is open for
-  the review; it would change the return type and `Examples.ritzValues`.
+  breakdown they are eigenvalues of `A` (the plan's "Ritz values exact"). The review kept
+  these return types: `ritzValues` does not return the Schur status, and the theorems take it as a
+  hypothesis. Returning the `Status` with the values (as Q2 does for the iterative methods) would
+  change the return type and `Examples.ritzValues`; it is only a possible later change and needs
+  a `decision`. Phase 6 implements the current types.
 - Already delegating: `LU.factor`, `LU.solve`, `solveUpperTriangular` (through the new
   `Impl.LinearAlgebra.LU.solveUpperTriangular`), `solveTridiagonal`, `solveCyclicTridiagonal`;
   `LU.rowPerm`, `Arnoldi.vec`, `Lanczos.vec`, `cg` and `gmres` (defined from the in-place forms)
@@ -155,7 +176,7 @@ Settled by the planner:
   a proof tag; `Cholesky.factor_isSome_iff`, `schur_theorem`, `schur_theorem_real` and
   `cg_error_le` are `Proof: hard`.
 
-Questions for the review (each with options and a recommendation):
+Questions answered by the review (each with options; the recommendation is the decision):
 
 - **Q1. Factorizations: structures with accessors, or tuples?** Options: (a) structures with
   packed storage (`LU`, `Cholesky`, `QR`, `Hessenberg`, `Schur`, `SVD`) and accessors that unpack
@@ -209,45 +230,107 @@ Questions for the review (each with options and a recommendation):
   works storage-free (`lanczosCoeffs`). The loss of orthogonality is a numerical effect, so the
   theorems hold at `ℝ`; (b) can be added as an option of `lanczos` (it needs the basis).
 
-The remaining phases (2 to 7) are revised after the review to match the decided API.
+Conventions fixed by the skeleton, which Phases 2–7 keep:
+
+- Theorem statements go through `matrixEquiv` / `finvecEquiv`; no `GetElem` inside arithmetic.
+  Nested tensors (bases) are read through the `Arnoldi.vec` / `Lanczos.vec` accessors.
+- Stopping tests of the iterative methods are the exact formulas in the docstrings (Schur
+  deflation, Jacobi `|wᵢᵀwⱼ| ≤ tol‖wᵢ‖‖wⱼ‖`, CG/GMRES `‖r‖ ≤ max (rtol ‖b‖) atol`);
+  `maxIter = 0` selects `10n` (CG, GMRES), `30n` (Schur), 30 sweeps (SVD); `Result.residualNorm`
+  is recomputed and `matvecs` counts applications of `A`, not of the preconditioner.
+- Krylov indexing: `steps` counts the steps that produced a new vector, so `v₀ … v_steps` exist;
+  a breakdown at `steps < k` means `h[steps+1, steps] = 0`; rows and columns after `steps` are 0.
+- `cgInPlace_eq` and `gmresInPlace_eq` are proved at a general `R`; their `#print axioms` shows
+  `sorryAx` only because the bodies of `cgInPlace` and `gmresInPlace` are `sorry`. Phase 7 removes it.
+- `Proof: hard` theorems: `Cholesky.factor_isSome_iff`, `schur_theorem`, `schur_theorem_real`,
+  `cg_error_le`; they may stay `sorry` with the plan's reason if the phase cannot prove them.
+
+The remaining phases (2 to 7) below were revised after the review to match this API: each
+phase implements the `sorry` bodies of its topic in `Impl/`, states the algorithm in `Theory/`,
+proves the topic's `sorry` theorems in `Spec/`, makes the base theorems one-line delegations,
+adds the tests against SciPy values (the scaffold is `SciLeanRebornTests/LinearAlgebra.lean`,
+with `runBase` for the base names), and updates `Examples.lean` (the `noncomputable` examples
+become computable), the comparison row and Findings.
 
 ## Phase 2: Direct methods: Gaussian elimination, LU, Cholesky, triangular solves
 
-Theory: Gaussian elimination with partial pivoting as a recurrence, existence of `P A = L U`,
-determinant from the factors; Cholesky existence and uniqueness for SPD matrices (Mathlib's
-positive definiteness). Impl: the existing LU made public; Cholesky (outer-product or
-row-oriented form, as the cited pseudocode); triangular solves. Spec: the base theorems.
+Already done: `LU` is public (`Basic.lean`), and `LU.factor`, `LU.solve`, `LU.rowPerm`,
+`solveUpperTriangular`, `solveTridiagonal`, `solveCyclicTridiagonal` delegate, with
+`LU.mulVec_solve`, the tridiagonal theorems and `solveUpperTriangular_spec` proved.
+To do (`sorry` now): `LU.lower`, `LU.upper`, `LU.det`, `solveLowerTriangular`, `Cholesky.factor`,
+`Cholesky.solve`; theorems `LU.factor_spec`, `LU.factor_isSome_iff`, `LU.det_eq`,
+`solveLowerTriangular_spec`, `solveLowerTriangular_unit_spec`, `Cholesky.factor_spec`,
+`Cholesky.factor_isSome_iff` (hard), `Cholesky.mulVec_solve`. Theory: Gaussian elimination with
+partial pivoting as a recurrence, existence of `P A = L U`, determinant from the factors;
+Cholesky existence and uniqueness for SPD matrices (Mathlib's positive definiteness); the
+Cholesky statements assume a symmetric `A` (`factor` reads the lower triangle). Impl: Cholesky
+(outer-product or row-oriented form, as the cited pseudocode, the pivot test marked `GAP(N18)`),
+lower-triangular solves. Spec: the base theorems.
 
 ## Phase 3: Orthogonal transformations, QR and full-rank least squares
 
-Theory: Householder reflections and Givens rotations, existence of QR, least squares by QR
-(normal equations, uniqueness with full rank). Impl: Householder QR with implicit `Q`, applying
-`Qᵀ`, forming `Q`; least squares by QR. Spec: the base theorems.
+`Theory/Householder.lean` has `householderMatrix v = 1 - (2 / v·v) • vecMulVec v v`. To do
+(`sorry` now): `QR.factor` (compact `geqrf` form, `tau`, implicit `Q`; wide input allowed),
+`QR.applyQT`, `QR.applyQ`, `QR.q` (thin), `QR.r`, `givens` (`r ≥ 0`, `(1, 0)` at `a = b = 0`),
+`lstsq` (`none` for `nJ > nI`); theorems `householderMatrix_transpose`,
+`householderMatrix_orthogonal`, `QR.factor_spec`, `QR.applyQ_applyQT`, `QR.applyQT_norm` (both
+for `QR.factor A`), `QR.applyQT_eq_q`, `givens_spec`, `lstsq_isMin`, `lstsq_isSome_iff`,
+`lstsq_unique`. Theory: existence of QR, least squares by QR (normal equations, uniqueness with
+full rank). Impl: Householder QR with implicit `Q`, applying `Qᵀ`, forming `Q`; least squares
+by QR; the zero-column, `r = 0` and zero-diagonal tests keep their `GAP(N18)` marks. Spec: the
+base theorems.
 
 ## Phase 4: Schur's theorem and eigenvalues
 
-Theory: Schur's theorem (from Mathlib if present), real Schur form, Hessenberg reduction by
-similarity. Impl: Hessenberg reduction and the shifted QR algorithm (deflation, double shifts
-for real matrices) with an iteration limit and a `Status`. Spec: the computed form is an
-orthogonal similarity on success; convergence of the QR algorithm is `Proof: hard` at most.
+`Theory/Schur.lean` has `IsUpperHessenberg` and `IsQuasiUpperTriangular` (Mathlib has no
+Hessenberg shape or matrix triangularization). To do (`sorry` now): `hessenberg`, `schur`
+(Francis double shift, the deflation test `t[i+1,i] = 0 ∨ |t[i+1,i]| ≤ cfg.tol (|t[i,i]| +
+|t[i+1,i+1]|)`, `lanv2` for `2 × 2` blocks), `Schur.eigenvalues` (conjugate pairs adjacent,
+positive imaginary part first); theorems `schur_theorem` (over `ℂ`, hard), `schur_theorem_real`
+(hard), `hessenberg_spec`, `schur_spec` (Frobenius backward-error bound; `Qᵀ A Q - T` is not
+supported on the deflated entries), `schur_spec_exact` (`tol ≤ 0`), `schur_eigenvalues`. Impl:
+Hessenberg reduction and the shifted QR algorithm with an iteration limit and a `Status`.
+Spec: the computed form is an orthogonal similarity; convergence of the QR algorithm is
+`Proof: hard` at most. The Ritz values of Phase 6 use `schur`.
 
 ## Phase 5: Singular value decomposition and rank-deficient least squares
 
-Theory: existence of the SVD, Eckart–Young, minimum-norm least squares through the
-pseudoinverse. Impl: Golub–Kahan bidiagonalization and implicit QR on the bidiagonal (or
-one-sided Jacobi, as decided in Phase 1). Spec: the factorization identities on success.
+Decided in Phase 1 (Q8): one-sided Jacobi (Hestenes), Golub–Kahan stays the alternative.
+`Theory/SVD.lean` has `IsSVD A U σ V` (thin, covers rank-deficient and wide `A`) and
+`svdTruncate`. To do (`sorry` now): `svd` (row-cyclic pairs, Rutishauser rotations, final stable
+sort), `SVD.truncate`, `lstsqMinNorm`; theorems `svd_spec` (`A = U Σ Vᵀ` for every `tol`;
+`IsSVD` only for `tol ≤ 0` and converged), `IsSVD.sigma_eq_singularValues`,
+`svd_sigma_eq_singularValues`, `eckart_young` (spectral norm), `SVD.truncate_spec`,
+`SVD.truncate_isMin`, `lstsqMinNorm_spec`. Theory: existence of the SVD, Eckart–Young,
+minimum-norm least squares through the pseudoinverse. Impl: Jacobi sweeps; the Jacobi test, the
+`σⱼ = 0` guard and the `rcond` rank test keep their `GAP(N18)` marks. Spec: the factorization
+identities on success.
 
 ## Phase 6: Krylov subspaces: Arnoldi, Lanczos, Ritz values
 
-Theory: Krylov spaces, the Arnoldi relation, Lanczos as Arnoldi for symmetric `A`, Ritz
-values and the breakdown theorem. Impl: Arnoldi with modified Gram–Schmidt, Lanczos with the
-three-term recurrence (reorthogonalization as decided in Phase 1), eigenvalue approximation by
-the eigenvalues of `Hₖ` or `Tₖ` (Phase 4's QR algorithm, or Phase 2's tridiagonal tools).
+`Theory/Krylov.lean` has `krylov A b k` (and `energyNorm`, used in Phase 7). Decided in Phase 1
+(Q9): no reorthogonalization, exact breakdown tests (`GAP(N18)` marks). `Arnoldi.vec` and
+`Lanczos.vec` are done. To do (`sorry` now): `arnoldi` (modified Gram–Schmidt, one pass),
+`lanczos` (three-term recurrence, Paige ordering), `lanczosCoeffs` (storage-free),
+`Arnoldi.ritzSize`, `LanczosCoeffs.ritzSize`, `Arnoldi.ritzBlock`, `LanczosCoeffs.ritzBlock`,
+`Arnoldi.ritzValues`, `LanczosCoeffs.ritzValues` (`Lanczos.ritzValues` delegates); theorems
+`arnoldi_orthonormal`, `arnoldi_span`, `arnoldi_relation`, `arnoldi_breakdown`,
+`lanczos_eq_arnoldi`, `ritzValues_spec`, `ritzValues_charpoly`, `ritzValues_exact_of_breakdown`
+(Arnoldi and Lanczos). Theory: the Arnoldi relation, Lanczos as Arnoldi for symmetric `A`, Ritz
+values and the breakdown theorem. Impl: as above; Ritz values are the eigenvalues of the leading
+block of `Hₖ` or `Tₖ` through `schur` (Phase 4). Spec: the base theorems.
 
 ## Phase 7: Krylov solvers: conjugate gradients and GMRES
 
-Theory: CG's optimality over `x₀ + Kₖ`, finite termination, the convergence bound; GMRES's
-residual minimization. Impl: CG and preconditioned CG, GMRES with restarts, matrix-free on
-operators, with the in-place variants decided in Phase 1. Spec: the base theorems at `ℝ`.
+`cg` and `gmres` are defined from `cgInPlace` and `gmresInPlace`, and `cgInPlace_eq`,
+`gmresInPlace_eq` are proved. To do (`sorry` now): the bodies of `cgInPlace` (preconditioned CG,
+breakdown on `ρ₀ ≤ 0`, `pᵀAp ≤ 0`, `ρ' ≤ 0`, `matvecs = iterations + 2`, buffers `x, r, z, p, q`)
+and `gmresInPlace` (right preconditioning, modified Gram–Schmidt, Givens rotations,
+`matvecs = iterations + cycles + 1`, memory `O(restart · n)`); theorems `cg_minimizes`,
+`cg_finite_termination`, `cg_error_le` (hard: Chebyshev bound), `gmres_minimizes` (no restart
+within the run). Theory: CG's optimality over `x₀ + Kₖ`, finite termination, the convergence
+bound; GMRES's residual minimization. Impl: the in-place bodies, matrix-free on operators, the
+denominators and breakdown tests marked `GAP(N18)`. Spec: the base theorems at `ℝ`; `sorryAx`
+disappears from `#print axioms` of `cgInPlace_eq` and `gmresInPlace_eq`.
 
 ## Findings
