@@ -8,6 +8,8 @@ Workflow-allowed-escapes: sorry
 Written 2026-10-08. **Start only after the fill plan (`ai/notes/scilean_reborn_fill_plan.md`,
 PR #3) is merged into `master`.** This plan builds on its layout and on its linear algebra
 support code.
+Do not run it at the same time as the ODE plan (`ai/notes/scilean_reborn_ode_plan.md`): both
+edit `comparison.json`, `COMPARISON.md`, `README.md` and `design.md`.
 
 `LinearAlgebra` exists only as support code for the other areas: `LinearAlgebra/Impl/LU.lean`
 (dense LU with partial pivoting, triangular solves, failure by `Option`),
