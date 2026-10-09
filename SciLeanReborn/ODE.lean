@@ -10,6 +10,7 @@ public import SciLeanReborn.ODE.Impl.Fixed
 public import SciLeanReborn.ODE.Impl.Step
 public import SciLeanReborn.ODE.Impl.Vec
 public import SciLeanReborn.ODE.Spec.Adaptive
+public import SciLeanReborn.ODE.Spec.Attempt
 public import SciLeanReborn.ODE.Spec.Fixed
 public import SciLeanReborn.ODE.Spec.Step
 public import SciLeanReborn.ODE.Spec.Tableau
