@@ -26,6 +26,13 @@ The flat row-major storage of `Impl.LinearAlgebra.Schur` is read through `Spec�
   counters); `deflationIndex_real` (`negligible_real`), `scan_real`, `finishBlock_real`,
   `finishPair_real` and `qrStep_real` say that each event is its Theory mirror.
 
+The loops and `schur`: `inner_real`, `outer_real` and `iterate_real` (every `fuel`) say that the
+Impl loops, read through `stateT`, are `innerT`, `outerT` and `iterateT`; `matrixEquiv_schur` reads
+`schur A cfg` through `Tensor.matrixEquiv`, with `Hessenberg.reduce_eq` for the start, as
+`Theory…schurT (matrixEquiv A) cfg.tol cfg.maxIter` (`Q`, `T`, `status = converged ↔ conv`,
+`iterations = its`). `Spec.LinearAlgebra.schur_spec` and `schur_spec_exact` have exactly the base
+statements, from `schurT_structure`, `schurT_backward` and `schurT_exact`.
+
 The comparisons are `rlt_real`, `rle_real`, `req_real`; the Impl's literals and operations at `ℝ`
 are Mathlib's up to instance unfolding, so the scalar tests are settled by `by_cases` on the
 Theory form and `simp`.
@@ -43,7 +50,7 @@ open SciLeanReborn.Spec.LinearAlgebra.Hessenberg (vecOn mat_reflectRows mat_refl
 open SciLeanReborn.Theory.LinearAlgebra.Schur (rotAt rotAt_transpose_mul_apply mul_rotAt_apply
   scaledNorm givensT blockDisc lanv2T bulgeVec chaseT bulgeT chaseLoop francisStepT
   chaseLoop_of_le QRState negligibleT subNegl deflSearch deflationIndexT scanT finishBlockT
-  finishPairT qrStepT setEnt)
+  finishPairT qrStepT setEnt outerT innerT iterateT)
 
 variable {n : ℕ}
 
@@ -566,4 +573,151 @@ theorem qrStep_real (s : Schur.State ℝ n) (h : s.lo + 3 ≤ s.hi) :
   · exact congrArg Prod.fst e
   · exact congrArg Prod.snd e
 
+/-! ### The loops and `schur` -/
+
+/-- The inner loop at `ℝ` is `innerT`, for every fuel.
+Proof: routine (induction on the fuel; `scan_real`, `finishBlock_real`, `finishPair_real`). -/
+theorem inner_real (tol : ℝ) (fuel : ℕ) :
+    ∀ s : Schur.State ℝ n, stateT (Schur.inner n tol fuel s) = innerT tol fuel (stateT s) := by
+  induction fuel with
+  | zero => intro s; rfl
+  | succ fuel ih =>
+    intro s
+    have e := scan_real tol s
+    simp only [Schur.inner, innerT]
+    rw [← e]
+    generalize Schur.scan n tol s = s1
+    have h1 : (stateT s1).hi = s1.hi := rfl
+    have hl : (stateT s1).lo = s1.lo := rfl
+    simp only [h1, hl]
+    by_cases h0 : s1.hi = 0
+    · simp only [h0, ↓reduceIte]
+    · by_cases ha : s1.hi - s1.lo = 1
+      · simp only [h0, eq_true ha, ↓reduceIte]
+        rw [ih, finishBlock_real]
+      · by_cases hb : s1.hi - s1.lo = 2
+        · simp only [h0, eq_false ha, eq_true hb, ↓reduceIte, ↓reduceDIte]
+          rw [ih, finishPair_real s1 hb]
+        · simp only [h0, eq_false ha, eq_false hb, ↓reduceIte, ↓reduceDIte]
+
+/-- The outer loop at `ℝ` is `outerT`, for every fuel.
+Proof: routine (induction on the fuel; `inner_real`, `qrStep_real`; `hi ≤ n` is the field `hhi`). -/
+theorem outer_real (tol : ℝ) (maxIt fuel : ℕ) :
+    ∀ s : Schur.State ℝ n,
+      stateT (Schur.outer n tol maxIt fuel s) = outerT tol maxIt fuel (stateT s) := by
+  induction fuel with
+  | zero => intro s; rfl
+  | succ fuel ih =>
+    intro s
+    have e := inner_real tol (n + 1) s
+    simp only [Schur.outer, outerT]
+    rw [← e]
+    generalize Schur.inner n tol (n + 1) s = s1
+    have h1 : (stateT s1).hi = s1.hi := rfl
+    have hl : (stateT s1).lo = s1.lo := rfl
+    have hits : (stateT s1).its = s1.its := rfl
+    simp only [h1, hl, hits]
+    by_cases h0 : s1.hi = 0
+    · simp only [h0, ↓reduceIte]
+      rfl
+    · by_cases hit : s1.its = maxIt
+      · simp only [h0, hit, ↓reduceIte]
+      · by_cases hlo : s1.lo + 3 ≤ s1.hi
+        · have hh : s1.lo + 3 ≤ s1.hi ∧ s1.hi ≤ n := ⟨hlo, s1.hhi⟩
+          simp only [h0, hit, ↓reduceIte, hlo, hh, ↓reduceDIte, and_self]
+          rw [ih, qrStep_real s1 hlo]
+        · have hh : ¬ (s1.lo + 3 ≤ s1.hi ∧ s1.hi ≤ n) := fun h => hlo h.1
+          simp only [h0, hit, ↓reduceIte, eq_false hlo, false_and, ↓reduceDIte]
+
+/-- The iteration at `ℝ`, from the flat `t`, `q`, is `iterateT` from `mat t`, `mat q`.
+Proof: routine (`outer_real`; the initial states agree). -/
+theorem iterate_real (tol : ℝ) (maxIt : ℕ) (t q : ℝ^[n * n]) :
+    stateT (Schur.iterate n tol maxIt t q) = iterateT tol maxIt (mat t) (mat q) := by
+  unfold Schur.iterate iterateT
+  rw [outer_real]
+  rfl
+
 end SciLeanReborn.Spec.LinearAlgebra.Schur
+
+namespace SciLeanReborn.Spec.LinearAlgebra
+
+open NumLean SciLeanReborn.Impl.LinearAlgebra SciLeanReborn.LinearAlgebra
+open SciLeanReborn.Spec.LinearAlgebra.QR (ent mat)
+open SciLeanReborn.Theory.LinearAlgebra.Schur (schurT iterateT maxItersT QRState)
+
+variable {I : Type} {nI : ℕ} [IndexType I nI]
+
+/-- `schur A cfg` at `ℝ`, read through `matrixEquiv`, is the Theory iteration `schurT` on
+`matrixEquiv A`: `Q`, `T`, the status (`converged` iff the flag `conv`) and the iteration count.
+Proof: routine (`Hessenberg.reduce_eq` for the start, `QR.mat_reindex`, `Hessenberg.mat_identity`;
+`Schur.iterate_real`; `QR.matrixEquiv_reindex` for the results). -/
+theorem matrixEquiv_schur (A : ℝ^[I, I]) (cfg : Config ℝ) :
+    Tensor.matrixEquiv (K := ℝ) (Impl.LinearAlgebra.schur A cfg).q =
+        (schurT (Tensor.matrixEquiv (K := ℝ) A) cfg.tol cfg.maxIter).Q ∧
+      Tensor.matrixEquiv (K := ℝ) (Impl.LinearAlgebra.schur A cfg).t =
+        (schurT (Tensor.matrixEquiv (K := ℝ) A) cfg.tol cfg.maxIter).T ∧
+      ((Impl.LinearAlgebra.schur A cfg).status = .converged ↔
+        (schurT (Tensor.matrixEquiv (K := ℝ) A) cfg.tol cfg.maxIter).conv = true) ∧
+      (Impl.LinearAlgebra.schur A cfg).iterations =
+        (schurT (Tensor.matrixEquiv (K := ℝ) A) cfg.tol cfg.maxIter).its := by
+  have hred := Hessenberg.reduce_eq (A.reindex (J := Fin (nI * nI))) (Hessenberg.identity nI) 0
+  rw [QR.mat_reindex, Hessenberg.mat_identity] at hred
+  unfold Impl.LinearAlgebra.schur
+  dsimp only
+  generalize Hessenberg.reduce nI (A.reindex (J := Fin (nI * nI))) (Hessenberg.identity nI) 0 = r
+    at hred ⊢
+  obtain ⟨h, q⟩ := r
+  obtain ⟨h1, h2⟩ := Prod.ext_iff.mp hred
+  dsimp only at h1 h2
+  have hit := Schur.iterate_real cfg.tol (Schur.maxIters nI cfg.maxIter) h q
+  generalize Schur.iterate nI cfg.tol (Schur.maxIters nI cfg.maxIter) h q = s at hit ⊢
+  have hS : Schur.stateT s = schurT (Tensor.matrixEquiv (K := ℝ) A) cfg.tol cfg.maxIter := by
+    rw [hit, h1, h2]
+    rfl
+  rw [← hS]
+  refine ⟨?_, ?_, ?_, rfl⟩
+  · ext i j
+    exact QR.matrixEquiv_reindex (I := I) (J := I) s.q i j
+  · ext i j
+    exact QR.matrixEquiv_reindex (I := I) (J := I) s.t i j
+  · cases hcv : s.conv <;> simp [Schur.stateT, hcv]
+
+/-- What `schur` computes, for every status: `Q` is orthogonal, `T` is upper Hessenberg, the
+deflated part `E = Qᵀ A Q - T` has `‖E‖_F² ≤ 2 n² tol² ‖A‖_F²`, and on `converged` `T` is
+quasi-upper-triangular.
+Proof: routine (`matrixEquiv_schur`: the Impl iteration is the Theory recurrence `schurT`;
+`Theory.LinearAlgebra.Schur.schurT_structure` and `schurT_backward`). -/
+theorem schur_spec (A : ℝ^[I, I]) (cfg : Config ℝ) (s : SciLeanReborn.LinearAlgebra.Schur ℝ I)
+    (hs : Impl.LinearAlgebra.schur A cfg = s) :
+    Tensor.matrixEquiv (K := ℝ) s.q ∈ Matrix.orthogonalGroup (Fin nI) ℝ ∧
+      IsUpperHessenberg (Tensor.matrixEquiv (K := ℝ) s.t) ∧
+      (∑ i, ∑ j, (Matrix.transpose (Tensor.matrixEquiv (K := ℝ) s.q) *
+            Tensor.matrixEquiv (K := ℝ) A * Tensor.matrixEquiv (K := ℝ) s.q -
+          Tensor.matrixEquiv (K := ℝ) s.t) i j ^ 2 ≤
+        2 * (nI : ℝ) ^ 2 * cfg.tol ^ 2 * ∑ i, ∑ j, Tensor.matrixEquiv (K := ℝ) A i j ^ 2) ∧
+      (s.status = .converged → IsQuasiUpperTriangular (Tensor.matrixEquiv (K := ℝ) s.t)) := by
+  subst hs
+  obtain ⟨hq, ht, hc, -⟩ := matrixEquiv_schur A cfg
+  obtain ⟨h1, h2, h3⟩ := Theory.LinearAlgebra.Schur.schurT_structure
+    (Tensor.matrixEquiv (K := ℝ) A) cfg.tol cfg.maxIter
+  have hb := Theory.LinearAlgebra.Schur.schurT_backward
+    (Tensor.matrixEquiv (K := ℝ) A) cfg.tol cfg.maxIter
+  rw [hq, ht]
+  exact ⟨h1, h2, hb, fun hconv => h3 (hc.mp hconv)⟩
+
+/-- Without inexact deflation (`cfg.tol ≤ 0`), `schur` is an exact orthogonal similarity for every
+status: `A = Q T Qᵀ`.
+Proof: routine (`matrixEquiv_schur`, `Theory.LinearAlgebra.Schur.schurT_exact`). -/
+theorem schur_spec_exact (A : ℝ^[I, I]) (cfg : Config ℝ)
+    (s : SciLeanReborn.LinearAlgebra.Schur ℝ I) (hs : Impl.LinearAlgebra.schur A cfg = s)
+    (htol : cfg.tol ≤ 0) :
+    Tensor.matrixEquiv (K := ℝ) A =
+      Tensor.matrixEquiv (K := ℝ) s.q * Tensor.matrixEquiv (K := ℝ) s.t *
+        Matrix.transpose (Tensor.matrixEquiv (K := ℝ) s.q) := by
+  subst hs
+  obtain ⟨hq, ht, -, -⟩ := matrixEquiv_schur A cfg
+  rw [hq, ht]
+  exact Theory.LinearAlgebra.Schur.schurT_exact (Tensor.matrixEquiv (K := ℝ) A) cfg.tol cfg.maxIter
+    htol
+
+end SciLeanReborn.Spec.LinearAlgebra

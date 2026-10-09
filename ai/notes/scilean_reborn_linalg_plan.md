@@ -609,6 +609,13 @@ Spec: the computed form is an orthogonal similarity; convergence of the QR algor
   up to instances) and close the rest by `rfl`. To make the loop lemma statable, the reflector
   loop of `Impl…Schur.francisStep` was moved into `Schur.chaseAll` (behaviour unchanged; the
   shift data is now `let sp := …; let s := sp.1; let p := sp.2`, as in `francisStepT`).
+- `Spec/Schur.lean`, the loops: `inner_real`/`outer_real` (induction on the fuel) and
+  `iterate_real` say that the Impl loops, read through `stateT`, are `innerT`, `outerT`, `iterateT`;
+  `matrixEquiv_schur` reads `schur A cfg` through `matrixEquiv` as `schurT (matrixEquiv A) cfg.tol
+  cfg.maxIter` (`Q`, `T`, `status = converged ↔ conv`, `iterations = its`), the start by
+  `Hessenberg.reduce_eq`. `Spec.LinearAlgebra.schur_spec` and `schur_spec_exact` are the base
+  statements (hypothesis `Impl.LinearAlgebra.schur A cfg = s`, defeq to the base `schur`), from
+  `schurT_structure`, `schurT_backward`, `schurT_exact`; the base theorems are one-term delegations.
 
 ## Phase 5: Singular value decomposition and rank-deficient least squares
 

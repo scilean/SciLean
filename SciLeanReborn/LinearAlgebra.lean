@@ -844,7 +844,8 @@ deflated part `E = Qᵀ A Q - T` is small in the Frobenius norm,
 `A - Q E Qᵀ`. On `converged`, `T` is quasi-upper-triangular. `E` is not supported on the
 deflated subdiagonal entries: the later steps act on the blocks on both sides of a deflated
 entry and spread it over the block below the diagonal; only its Frobenius norm is kept.
-Proof: planned (loop invariants of the QR iteration: every step is an orthogonal similarity,
+Proof: routine (`Spec.LinearAlgebra.schur_spec`: the Impl iteration is the Theory recurrence
+`Theory.LinearAlgebra.Schur.schurT`, whose invariants give: every step is an orthogonal similarity,
 which keeps `‖·‖_F`; a deflation of an entry `ε` adds `ε` to `E` and removes it from `T`, so
 `‖T‖_F² + ∑ ε² = ‖A‖_F²`, and the deflation test gives
 `|ε| ≤ tol (|tᵢᵢ| + |tᵢ₊₁ᵢ₊₁|) ≤ √2 tol ‖A‖_F`; a subdiagonal position deflates a nonzero entry at
@@ -858,19 +859,19 @@ theorem schur_spec (A : ℝ^[I, I]) (cfg : Config ℝ) (s : Schur ℝ I) (hs : s
           Tensor.matrixEquiv (K := ℝ) s.t) i j ^ 2 ≤
         2 * (nI : ℝ) ^ 2 * cfg.tol ^ 2 * ∑ i, ∑ j, Tensor.matrixEquiv (K := ℝ) A i j ^ 2) ∧
       (s.status = .converged → IsQuasiUpperTriangular (Tensor.matrixEquiv (K := ℝ) s.t)) :=
-  sorry
+  Spec.LinearAlgebra.schur_spec A cfg s hs
 
 /-- Without inexact deflation (`cfg.tol ≤ 0`, e.g. the default `0`), `schur` is an exact
 orthogonal similarity for every status: `A = Q T Qᵀ`. With `cfg.tol > 0` this is false in
 general (a deflated entry is set to zero), see `schur_spec`.
-Proof: planned (with `cfg.tol ≤ 0` only exact zeros deflate, so `E = 0` in the invariant of
-`schur_spec`; then `Q` orthogonal gives `A = Q T Qᵀ`). -/
+Proof: routine (`Spec.LinearAlgebra.schur_spec_exact`: with `cfg.tol ≤ 0` only exact zeros
+deflate, so `E = 0` in the invariant of `schur_spec`; then `Q` orthogonal gives `A = Q T Qᵀ`). -/
 theorem schur_spec_exact (A : ℝ^[I, I]) (cfg : Config ℝ) (s : Schur ℝ I) (hs : schur A cfg = s)
     (htol : cfg.tol ≤ 0) :
     Tensor.matrixEquiv (K := ℝ) A =
       Tensor.matrixEquiv (K := ℝ) s.q * Tensor.matrixEquiv (K := ℝ) s.t *
         Matrix.transpose (Tensor.matrixEquiv (K := ℝ) s.q) :=
-  sorry
+  Spec.LinearAlgebra.schur_spec_exact A cfg s hs htol
 
 /-- The eigenvalues read by `Schur.eigenvalues` are those of `A` with multiplicity: with
 `cfg.tol ≤ 0` and `converged`, the characteristic polynomial of `A`, mapped to `ℂ`, is
