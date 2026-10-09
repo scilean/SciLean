@@ -205,4 +205,29 @@ never fire). -/
 def lotkaVolterraEvent : ODE.Result Float (Float^[2]) :=
   ODE.solveUntil lotkaVolterraRhs 0 15 ⊞[10.0, 5.0] (fun _ u => u[1] - 9)
 
+/-- The run of `lotkaVolterra` without the arrays: the final-state solver, `O(state)` memory. -/
+def lotkaVolterraFinal : ODE.FinalResult Float (Float^[2]) :=
+  ODE.solveFinal lotkaVolterraRhs 0 15 ⊞[10.0, 5.0] .dopri5 { rtol := 1e-8, atol := 1e-8 }
+
+/-- The run of `lotkaVolterraRK4` without the arrays. -/
+def lotkaVolterraRK4Final : ODE.FinalResult Float (Float^[2]) :=
+  ODE.solveFixedFinal lotkaVolterraRhs 0 15 ⊞[10.0, 5.0] 1500 .rk4
+
+/-- The run of `lotkaVolterraEvent` without the arrays. -/
+def lotkaVolterraEventFinal : ODE.FinalResult Float (Float^[2]) :=
+  ODE.solveUntilFinal lotkaVolterraRhs 0 15 ⊞[10.0, 5.0] (fun _ u => u[1] - 9)
+
+/-- One Dormand–Prince step of size `0.01` from `(10, 5)`. -/
+def lotkaVolterraStep : Float^[2] :=
+  ODE.step .dopri5 lotkaVolterraRhs 0 0.01 ⊞[10.0, 5.0]
+
+/-- The embedded error estimate of that step. -/
+def lotkaVolterraStepError : Float^[2] :=
+  ODE.stepError .dopri5 lotkaVolterraRhs 0 0.01 ⊞[10.0, 5.0]
+
+/-- The scaled error norm of that step at the default tolerances: the step is accepted iff it is
+at most `1`. -/
+def lotkaVolterraErrorNorm : Float :=
+  ODE.errorNorm {} ⊞[10.0, 5.0] lotkaVolterraStep lotkaVolterraStepError
+
 end SciLeanReborn.Examples

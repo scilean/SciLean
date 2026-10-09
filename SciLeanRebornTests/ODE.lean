@@ -15,7 +15,9 @@ known solutions, `Examples.lotkaVolterraAt` against SciPy `DOP853` dense output)
 and `ODE.solveUntilFinal(InPlace)` (`testSolveUntil`: a bouncing ball with closed-form impact
 times, `x' = −x` against `ln 2`, equality with `solve` without an event, the `evals` rule against
 a reference loop, backward integration, `Examples.lotkaVolterraEvent` against SciPy `solve_ivp`
-events).
+events), and the pure examples `lotkaVolterraFinal`, `lotkaVolterraRK4Final`,
+`lotkaVolterraEventFinal` (bitwise against the storing examples' `.final`), `lotkaVolterraStep`,
+`lotkaVolterraStepError` and `lotkaVolterraErrorNorm` (`testExamples`, against SciPy `rk_step`).
 References: SciPy `solve_ivp` with `RK45`/`DOP853`, `dense_output` and `events` (DOP853 at
 `rtol = atol = 1e-13` for the Lotka–Volterra value); the Lotka–Volterra system of
 `Examples.lotkaVolterra`; the observed convergence orders of every method on problems with known
@@ -1910,6 +1912,45 @@ def testSolveUntil : IO Unit := do
   testUntilBackward
   testUntilLotkaVolterra
 
+/-- The pure examples of `Examples.lean`.
+* `lotkaVolterraFinal`, `lotkaVolterraRK4Final` and `lotkaVolterraEventFinal` equal the `.final` of
+  `lotkaVolterra`, `lotkaVolterraRK4` and `lotkaVolterraEvent` on all five fields, bitwise; their
+  states are compared with the DOP853 references of the storing tests (same tolerances).
+* `lotkaVolterraStep`, `lotkaVolterraStepError`, `lotkaVolterraErrorNorm` against SciPy 1.16.2
+  `rk_step` with the RK45 tableau (= dopri5) from `y = (10, 5)`, `h = 0.01` (`reference/plan_values.py`,
+  'ODE Phase 5'): new state `(9.639071142310344, 5.352967608956604)`, error `h K.T @ E =
+  (5.389088543195087e-09, -2.0896565267047863e-09)` (SciPy's `E = b̂ − b`, so SciPy's estimate is
+  `h ∑ (b̂ᵢ − bᵢ) kᵢ` and ours, `h ∑ (bᵢ − b̂ᵢ) kᵢ`, has the **opposite sign**: the test compares
+  with the negated SciPy values), norm `4.7047805490282536e-07` at `rtol = 1e-3`, `atol = 1e-6`.
+  The step agrees to relative `1e-13` (measured `4e-16`). The error estimate is a difference of
+  terms of size `h·|k| ≈ 0.2` that cancel to `5e-9`, so the summation order shows: measured
+  absolute difference `1.2e-17`, relative `2e-9` (also in the norm); tolerance relative `1e-7`. -/
+def testExamples : IO Unit := do
+  expect "lotkaVolterraFinal = lotkaVolterra.final"
+    (sameFinalK Examples.lotkaVolterraFinal Examples.lotkaVolterra.final)
+  expect "lotkaVolterraRK4Final = lotkaVolterraRK4.final"
+    (sameFinalK Examples.lotkaVolterraRK4Final Examples.lotkaVolterraRK4.final)
+  expect "lotkaVolterraEventFinal = lotkaVolterraEvent.final"
+    (sameFinalK Examples.lotkaVolterraEventFinal Examples.lotkaVolterraEvent.final)
+  let rk4 := Examples.lotkaVolterraRK4Final
+  expectNear "lotkaVolterraRK4Final against SciPy DOP853"
+    (maxAbsErr rk4.x [0.7137513780977714, 0.07540779624079567]) 0 1e-6
+  let ev := Examples.lotkaVolterraEventFinal
+  expect "lotkaVolterraEventFinal status" (ev.status == .event)
+  expectNear "lotkaVolterraEventFinal time" ev.t 0.1399393840096231 5e-3
+  expectNear "lotkaVolterraEventFinal state" (maxAbsErr ev.x [4.458077733105842, 9.0]) 0 1e-1
+  let rel (name : String) (got want : Float) : IO Unit :=
+    expectNear name got want (1e-13 * want.abs)
+  let s := Examples.lotkaVolterraStep
+  rel "lotkaVolterraStep [0]" s[(0 : Fin 2)] 9.639071142310344
+  rel "lotkaVolterraStep [1]" s[(1 : Fin 2)] 5.352967608956604
+  let e := Examples.lotkaVolterraStepError
+  let relC (name : String) (got want : Float) : IO Unit :=
+    expectNear name got want (1e-7 * want.abs)
+  relC "lotkaVolterraStepError [0] (= −SciPy)" e[(0 : Fin 2)] (-5.389088543195087e-09)
+  relC "lotkaVolterraStepError [1] (= −SciPy)" e[(1 : Fin 2)] 2.0896565267047863e-09
+  relC "lotkaVolterraErrorNorm" Examples.lotkaVolterraErrorNorm 4.7047805490282536e-07
+
 /-- Runs the ODE tests. -/
 def run : IO Unit := do
   testTableaux
@@ -1929,5 +1970,6 @@ def run : IO Unit := do
   testSolveSciPy
   testEval
   testSolveUntil
+  testExamples
 
 end SciLeanRebornTests.ODE

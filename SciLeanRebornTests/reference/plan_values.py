@@ -510,3 +510,24 @@ for method, rtol, atol in [("DOP853", 1e-13, 1e-13), ("RK45", 1e-3, 1e-6), ("RK4
                              atol=atol, events=lv_event)
     print(f"Lotka-Volterra event u1 = 9 (SciPy {scipy.__version__}, {method} rtol={rtol} atol={atol}):",
           "t", repr(float(ev.t_events[0][0])), "y", ev.y_events[0][0].tolist(), "steps", len(ev.t) - 1)
+
+
+# ODE Phase 5: one step of `Examples.lotkaVolterraStep`, `lotkaVolterraStepError` and
+# `lotkaVolterraErrorNorm`. SciPy's `rk_step` with the RK45 tableau (= dopri5) from t = 0,
+# y = (10, 5), h = 0.01. SciPy's error estimate is `h * K.T @ E` for the 7 stages
+# (the last row of K is f(t + h, y_new)). SciPy's `E = bhat - b` (RK45.E[0] = -0.0012326), so its
+# estimate is `h ∑ (b̂ᵢ − bᵢ) kᵢ`, the opposite sign of our `stepError`, `h ∑ (bᵢ − b̂ᵢ) kᵢ`.
+# The norm is `‖err / (atol + rtol · max(|y|, |y_new|))‖₂ / √n` at rtol = 1e-3,
+# atol = 1e-6 (the defaults of `ODE.Config`).
+from scipy.integrate._ivp.rk import RK45, rk_step
+
+y0 = np.array([10.0, 5.0])
+h = 0.01
+K = np.empty((RK45.n_stages + 1, 2))
+f0 = np.array(lotka_volterra(0.0, y0))
+y1, f1 = rk_step(lambda t, y: np.array(lotka_volterra(t, y)), 0.0, y0, f0, h, RK45.A, RK45.B,
+                 RK45.C, K)
+err = h * (K.T @ RK45.E)
+scale = 1e-6 + 1e-3 * np.maximum(np.abs(y0), np.abs(y1))
+print(f"Lotka-Volterra rk_step RK45 (SciPy {scipy.__version__}) h = 0.01: y_new", y1.tolist(),
+      "error", err.tolist(), "norm", repr(float(np.linalg.norm(err / scale) / np.sqrt(2))))
