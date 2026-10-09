@@ -34,6 +34,16 @@ for later (design §11 Q11). This plan gave the area a public API, first as a re
 `linalg.tridiag` and `linalg.cholesky` comparison rows are `done`, and there is a `linalg.lu`
 benchmark. Phases 3–7 still have `sorry` bodies and theorems.
 
+**State after Phase 3:** orthogonal transformations and full-rank least squares are complete.
+`QR` (`factor` in compact `geqrf` form with `tau` and an implicit `Q`, wide input allowed,
+`applyQT`, `applyQ`, `q`, `r`), `givens` and `lstsq` (`none` for wide or exactly rank-deficient
+`R`) are implemented, and the ten base theorems (`householderMatrix_transpose`,
+`householderMatrix_orthogonal`, `QR.factor_spec`, `QR.applyQ_applyQT`, `QR.applyQT_norm`,
+`QR.applyQT_eq_q`, `givens_spec`, `lstsq_isMin`, `lstsq_isSome_iff`, `lstsq_unique`) are
+one-line delegations without `sorry`, with `Theory/QR.lean` and `Theory/LeastSquares.lean`
+(Mathlib only). The `linalg.qr` comparison row is updated and there is a `linalg.qr` benchmark.
+Phases 4–7 still have `sorry` bodies and theorems.
+
 ## Scope
 
 Topics, each with a proposed shape (Phase 1 settles names and signatures):
@@ -334,18 +344,19 @@ need a base-file `decision` to refresh: the `LU.factor_spec` docstring ("once `L
 `LinearAlgebra.lean`. The Higham §10.1 Algorithm 10.2 citation in `Impl/Cholesky.lean` was written
 from memory and is unchecked (step s7).
 
-## Phase 3: Orthogonal transformations, QR and full-rank least squares
+## Phase 3: Orthogonal transformations, QR and full-rank least squares [done]
 
-`Theory/Householder.lean` has `householderMatrix v = 1 - (2 / v·v) • vecMulVec v v`. To do
-(`sorry` now): `QR.factor` (compact `geqrf` form, `tau`, implicit `Q`; wide input allowed),
-`QR.applyQT`, `QR.applyQ`, `QR.q` (thin), `QR.r`, `givens` (`r ≥ 0`, `(1, 0)` at `a = b = 0`),
-`lstsq` (`none` for `nJ > nI`); theorems `householderMatrix_transpose`,
-`householderMatrix_orthogonal`, `QR.factor_spec`, `QR.applyQ_applyQT`, `QR.applyQT_norm` (both
-for `QR.factor A`), `QR.applyQT_eq_q`, `givens_spec`, `lstsq_isMin`, `lstsq_isSome_iff`,
-`lstsq_unique`. Theory: existence of QR, least squares by QR (normal equations, uniqueness with
-full rank). Impl: Householder QR with implicit `Q`, applying `Qᵀ`, forming `Q`; least squares
-by QR; the zero-column, `r = 0` and zero-diagonal tests keep their `GAP(N18)` marks. Spec: the
-base theorems.
+All of this is done (see the settled details below). The original scope: `Theory/Householder.lean`
+had `householderMatrix v = 1 - (2 / v·v) • vecMulVec v v`. Done in the phase (were `sorry`):
+`QR.factor` (compact `geqrf` form, `tau`, implicit `Q`; wide input allowed), `QR.applyQT`,
+`QR.applyQ`, `QR.q` (thin), `QR.r`, `givens` (`r ≥ 0`, `(1, 0)` at `a = b = 0`), `lstsq` (`none`
+for `nJ > nI`); theorems `householderMatrix_transpose`, `householderMatrix_orthogonal`,
+`QR.factor_spec`, `QR.applyQ_applyQT`, `QR.applyQT_norm` (both for `QR.factor A`),
+`QR.applyQT_eq_q`, `givens_spec`, `lstsq_isMin`, `lstsq_isSome_iff`, `lstsq_unique`. Theory:
+existence of QR, least squares by QR (normal equations, uniqueness with full rank). Impl:
+Householder QR with implicit `Q`, applying `Qᵀ`, forming `Q`; least squares by QR; the
+zero-column, `r = 0` and zero-diagonal tests keep their `GAP(N18)` marks. Spec: the base
+theorems.
 
 ### Phase 3: settled details
 
@@ -381,6 +392,7 @@ base theorems.
   and the base theorems are assembled from these (`factor_spec`, `applyQ_applyQT`, `applyQT_norm`,
   `applyQT_eq_q`, `lstsq_isMin`, `lstsq_isSome_iff`, `lstsq_unique`). `applyQT_eq_q` and
   `matrixEquiv_q` hold for every `f`, `matrixEquiv_q` without the hypothesis `nJ ≤ nI`.
+- Theory/Householder: `reflector`, `reflector_transpose` (no hypothesis on `τ`), `reflector_orthogonal`; `householderMatrix` is `reflector (2 / v·v) v`.
 - Tests compare with SciPy (`qr` raw, full and economic) and NumPy (`lstsq`); `plan_values.py`
   holds the values. Benchmark `linalg.qr` (200×50 `lstsq`, `Float`).
 
