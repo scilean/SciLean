@@ -153,7 +153,7 @@
   {
    "id": "linalg",
    "title": "Linear algebra",
-   "note": "Support for the areas above; no public API of its own yet. Rows are by family, not by function."
+   "note": "Public API skeleton in place (bodies sorry except the LU and tridiagonal delegations); awaits review. Rows are by family, not by function."
   }
  ],
  "rows": [
@@ -2456,7 +2456,16 @@
    "functionality": "Linear least squares (unconstrained, bounded, non-negative, weighted, regularized, robust)",
    "status": "none",
    "bench": false,
-   "scilean": [],
+   "scilean": [
+    {
+     "fn": "LinearAlgebra.lstsq",
+     "note": "unconstrained, by QR (body sorry); the area is Linear algebra"
+    },
+    {
+     "fn": "LinearAlgebra.lstsqMinNorm",
+     "note": "minimum-norm by SVD (body sorry); bounds, non-negative, weighted, regularized and robust are not covered"
+    }
+   ],
    "scipy": [
     {
      "fn": "linalg.lstsq"
@@ -3198,11 +3207,28 @@
    "id": "linalg.lu",
    "area": "linalg",
    "functionality": "Dense LU and triangular solves",
-   "status": "planned",
+   "status": "api",
    "bench": true,
    "scilean": [
     {
-     "fn": "LinearAlgebra/Impl/LU"
+     "fn": "LinearAlgebra.LU.factor",
+     "note": "partial pivoting, none on an exactly zero pivot; delegates to the Impl"
+    },
+    {
+     "fn": "LinearAlgebra.LU.solve",
+     "note": "delegates to the Impl"
+    },
+    {
+     "fn": "LinearAlgebra.LU.lower, upper, det",
+     "note": "unpacked factors and determinant (body sorry)"
+    },
+    {
+     "fn": "LinearAlgebra.solveUpperTriangular",
+     "note": "delegates to the Impl"
+    },
+    {
+     "fn": "LinearAlgebra.solveLowerTriangular",
+     "note": "body sorry"
     }
    ],
    "scipy": [
@@ -3248,11 +3274,16 @@
    "id": "linalg.tridiag",
    "area": "linalg",
    "functionality": "Tridiagonal and banded solves",
-   "status": "planned",
+   "status": "api",
    "bench": false,
    "scilean": [
     {
-     "fn": "LinearAlgebra/Impl/Tridiagonal"
+     "fn": "LinearAlgebra.solveTridiagonal",
+     "note": "Thomas algorithm, values in a value space; delegates to the Impl"
+    },
+    {
+     "fn": "LinearAlgebra.solveCyclicTridiagonal",
+     "note": "cyclic variant (periodic splines); delegates to the Impl"
     }
    ],
    "scipy": [
@@ -3289,9 +3320,18 @@
    "id": "linalg.cholesky",
    "area": "linalg",
    "functionality": "Cholesky, LDLᵀ, Bunch–Kaufman",
-   "status": "none",
+   "status": "api",
    "bench": false,
-   "scilean": [],
+   "scilean": [
+    {
+     "fn": "LinearAlgebra.Cholesky.factor",
+     "note": "symmetric positive definite, none on a non-positive pivot (body sorry)"
+    },
+    {
+     "fn": "LinearAlgebra.Cholesky.solve",
+     "note": "body sorry"
+    }
+   ],
    "scipy": [
     {
      "fn": "linalg.cholesky"
@@ -3332,9 +3372,22 @@
    "id": "linalg.qr",
    "area": "linalg",
    "functionality": "QR, LQ, complete orthogonal decompositions",
-   "status": "none",
+   "status": "api",
    "bench": false,
-   "scilean": [],
+   "scilean": [
+    {
+     "fn": "LinearAlgebra.QR.factor",
+     "note": "Householder, compact geqrf form (body sorry)"
+    },
+    {
+     "fn": "LinearAlgebra.QR.applyQT, applyQ, q, r",
+     "note": "implicit Q applied in O(m n); thin Q and R on request"
+    },
+    {
+     "fn": "LinearAlgebra.givens",
+     "note": "Givens rotation"
+    }
+   ],
    "scipy": [
     {
      "fn": "linalg.qr"
@@ -3368,9 +3421,18 @@
    "id": "linalg.svd",
    "area": "linalg",
    "functionality": "SVD, pseudo-inverse, null space",
-   "status": "none",
+   "status": "api",
    "bench": false,
-   "scilean": [],
+   "scilean": [
+    {
+     "fn": "LinearAlgebra.svd",
+     "note": "one-sided Jacobi, thin SVD (body sorry)"
+    },
+    {
+     "fn": "LinearAlgebra.SVD.truncate",
+     "note": "best rank-k approximation (Eckart–Young)"
+    }
+   ],
    "scipy": [
     {
      "fn": "linalg.svd"
@@ -3406,9 +3468,22 @@
    "id": "linalg.eigen",
    "area": "linalg",
    "functionality": "Dense eigenproblems, Schur and Hessenberg forms",
-   "status": "none",
+   "status": "api",
    "bench": false,
-   "scilean": [],
+   "scilean": [
+    {
+     "fn": "LinearAlgebra.hessenberg",
+     "note": "Householder similarity (body sorry)"
+    },
+    {
+     "fn": "LinearAlgebra.schur",
+     "note": "real Schur form by Francis double-shift QR"
+    },
+    {
+     "fn": "LinearAlgebra.Schur.eigenvalues",
+     "note": "(re, im) from the diagonal blocks"
+    }
+   ],
    "scipy": [
     {
      "fn": "linalg.eig"
@@ -3458,9 +3533,18 @@
    "id": "linalg.iterative",
    "area": "linalg",
    "functionality": "Iterative (Krylov) solvers for linear systems",
-   "status": "none",
+   "status": "api",
    "bench": false,
-   "scilean": [],
+   "scilean": [
+    {
+     "fn": "LinearAlgebra.cg",
+     "note": "preconditioned CG, matrix-free; cgInPlace is the in-place form (body sorry)"
+    },
+    {
+     "fn": "LinearAlgebra.gmres",
+     "note": "restarted GMRES with right preconditioning; gmresInPlace is the in-place form"
+    }
+   ],
    "scipy": [
     {
      "fn": "sparse.linalg.cg"
@@ -3543,9 +3627,18 @@
    "id": "linalg.eigen-iterative",
    "area": "linalg",
    "functionality": "Iterative eigenproblems and partial SVD",
-   "status": "none",
+   "status": "api",
    "bench": false,
-   "scilean": [],
+   "scilean": [
+    {
+     "fn": "LinearAlgebra.arnoldi, lanczos",
+     "note": "Krylov decompositions; lanczosCoeffs is the storage-free form (body sorry)"
+    },
+    {
+     "fn": "LinearAlgebra.Arnoldi.ritzValues, Lanczos.ritzValues",
+     "note": "Ritz values; no restarted eigensolver or partial SVD yet"
+    }
+   ],
    "scipy": [
     {
      "fn": "sparse.linalg.eigs"

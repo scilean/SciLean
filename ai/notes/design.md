@@ -438,6 +438,31 @@ for nonsingular `A` at `ℝ`; with exact arithmetic any nonzero pivot works). Lo
 lemmas. Performance target: within 3× of a naive C triple loop for `n ≤ 100` (no blocking);
 native LAPACK-style kernels are gap N9.
 
+*As built (linear algebra Phase 1 skeleton).* The dense linear solves are now a public area:
+`SciLeanReborn/LinearAlgebra/Basic.lean` and `SciLeanReborn/LinearAlgebra.lean` supersede the
+sketch above, with `Theory/` (`Householder`, `Schur`, `SVD`, `Krylov`, Mathlib only), `Impl/` (LU
+and tridiagonal, still shared with `RootFinding`, `Interpolation` and `Optimization`) and `Spec/`.
+The packed `LU` structure moved to `Basic.lean` as `LinearAlgebra.LU`; `Impl.LinearAlgebra.LU` is
+an alias, so the other areas did not change. Factorizations are structures with packed storage
+(`LU`, `Cholesky`, `QR` in the `geqrf` form with an implicit `Q`, `Hessenberg`, `Schur`, `SVD`);
+the Krylov decompositions are `Arnoldi`, `Lanczos` and the storage-free `LanczosCoeffs`; the
+iterative methods share one `Config`, `Status` (`converged`, `maxIter`, `breakdown`) and
+`Result R X`. Matrices are `R^[I, J]` with `nJ ≤ nI` for the tall factorizations, and `Fin`/`ℕ`
+sizes appear only for counts such as the Krylov dimension. Failure of the direct factorizations
+is an `Option` (`LU.factor`, `Cholesky.factor`, `lstsq`, the tridiagonal solves); the iterative
+methods and the Schur and SVD sweeps report a `Status`. Entry points: `LU.factor`/`solve`/`lower`/
+`upper`/`det`, `solveUpperTriangular`/`solveLowerTriangular`, `solveTridiagonal`,
+`solveCyclicTridiagonal`, `Cholesky.factor`/`solve`, `QR.factor`/`applyQT`/`applyQ`/`q`/`r`,
+`givens`, `lstsq`, `hessenberg`, `schur`, `Schur.eigenvalues`, `svd` (one-sided Jacobi),
+`SVD.truncate`, `lstsqMinNorm`, `arnoldi`, `lanczos`, `lanczosCoeffs`, the `ritzValues`, and the
+matrix-free `cg`/`gmres` with the in-place `cgInPlace`/`gmresInPlace` they are defined from. Only
+`LU.factor`, `LU.solve`, `solveUpperTriangular` and the two tridiagonal solves have a body (they
+delegate); the others are `sorry`. The theorems are at `ℝ` with a proof tag each; those that
+exist in `Spec/` are one-term delegations, the Schur and SVD theorems have a backward-error form
+that is exact only at `tol = 0`. Zero tests that guard a division or a breakdown are marked
+`GAP(N18)`. The skeleton awaits the owner's review (`scilean_reborn_linalg_plan.md`, Phase 1);
+the remaining phases are revised after it.
+
 ### 5.2 Root finding
 
 **Problems.**
@@ -995,8 +1020,9 @@ files (no `meta import` needed for `#eval`).
 
 **Q11. Where dense linear algebra lives.** *Recommendation:* the minimal dense LU / triangular /
 tridiagonal solves live here (`LinearAlgebra/`), in Lean loops; native LAPACK-style kernels are a
-NumLean gap (N9). A full linear-algebra area (QR, Cholesky, eigenvalues, iterative solvers) is a
-later SciLean area, out of this plan.
+NumLean gap (N9). *Update:* the full area (QR, Cholesky, Schur, SVD, Krylov methods, CG, GMRES) is
+now planned in `scilean_reborn_linalg_plan.md`, and its public API skeleton is in place (see the
+*As built* note at the end of §5.1).
 
 **Q12. Gauss nodes: spec vs computed.** Computed nodes are not exact roots, so "impl = spec" for
 `gaussLegendre n` cannot hold exactly at `ℝ` (finite Newton). *Recommendation:* theorems about
@@ -1045,9 +1071,17 @@ Found while designing (not worked around silently: each local workaround is mark
 | N16 | The Mathlib norm on `Tensor ℝ I` (`NormedAddCommGroup` instance in `Data/Tensor/Algebra/Lawful.lean`) is `Real.sqrt (∑ i, ‖xs[i]‖²)`, not definitionally `RNorm.rnorm`; `+`, `-`, `-x`, `0`, `•` *are* definitionally the ops. So any instance that bundles a norm (here `ValueSpace Y R extends … RNorm Y R`) derived from the Mathlib structure forms a non-defeq diamond with the ops-derived one on `ℝ^[J]` (checked by `rfl` on 2026-10-06: all ops `rfl`, `rnorm` not). | stating specs for an abstract real normed space `Y` and applying them to `ℝ^[J]` | define the tensor `norm` as `requiv (rnorm xs)` (as for scalars, `rnorm_eq_norm := rfl`) and prove the sqrt-of-sum formula as a lemma | specs stated for `Y := ℝ^[J]` only; the relation is proved locally as `Spec.LinearAlgebra.rnorm_eq_norm_tensor : RNorm.rnorm x = ‖x‖` for `x : ℝ^[J]` (`LinearAlgebra/Spec/Norm.lean`, marked `GAP(N16)`), used by the Quadrature and Optimization specs |
 | N15 | No `CompleteSpace (Tensor ℝ I)` instance (needed by Mathlib's `gradient` and the Bochner integral) | optimization and quadrature specs on `ℝ^[I]` | `instance : CompleteSpace (Tensor ℝ I)` from `euclideanEquiv`, next to the normed-space instances | `instCompleteSpaceTensorReal` in `SciLeanReborn/Basic.lean` |
 | N17 | `ROps`/`RCOps` have no `acos`/`atan`/`atan2`, hence no exact `π` in generic code (the only trigonometric function is `ROps.cos`, and `Real.pi` is not reachable from a generic `R`). **High priority.** | exact `π` and arc functions: `chebyshevNodes` needs `cos ((2i + 1) π / 2n)` at both `Float` and `ℝ`, and Phase 5 (angles, `atan2`-based tests) will need them too | `ROps.acos`, `ROps.atan` (and `ROps.atan2`) with laws such as `acos_eq_ofReal : acos x = ofReal (Real.arccos (toReal x))` (as `pow_eq_ofReal`), so `π = 2 * acos 0` and `cos (t * π)` are exact at `ℝ` | `rcosPi t = cos (t π)` in `LinearAlgebra/Impl/Scalar.lean` (marked `GAP(N17)`): `c := ROps.pow (-1) t` and `c` if `rle c c`, else `ROps.cos (t * 3.141592653589793)`. At `ℝ`, `ROps.pow` is `Real.rpow` and `(-1) ^ t = cos (t π)` exactly (`Spec.LinearAlgebra.rcosPi_real`, `Real.rpow_def_of_neg`); at `Float`, C `pow` of a negative base is `NaN` for non-integer `t` (`NaN ≤ NaN` is `false`) and `±1` for integer `t`, so the hoisted literal `π` is used exactly when needed. Used by `Impl.Interp.chebyshevNodes` |
+| N18 | No machine precision reachable from generic code, and no scale-aware zero tests. `NumLean.MachinePrecision` exists (Float `2.22e-16`, Float32 `1.19e-7`; its docstring wrongly says `1e-12`/`1e-6`) but is not part of `ROps`/`RCOps`/`RealModelOps` and has no `ℝ` instance, so code generic in `[RealModelOps R Rs]` cannot use it. Exact tests `x = 0` are not robust, and a bare `|x| ≤ machinePrec` is wrong too: the threshold must be relative to the quantity's natural scale. **High priority** (owner, 2026-10-08). | every test before a division or a breakdown: LU and tridiagonal pivots (`req pv 0`, `req beta 0`, `req s 0`, `req alpha 0`), Newton `f′ = 0`, secant `f(x) = f(x_prev)`, BFGS/L-BFGS curvature `0 < sᵀy`, Brent's interpolation choice; and the new LU/Cholesky/QR/Krylov breakdown tests of the linear algebra plan | `machinePrec : R` as a field of `RCOps R K` (real-valued, so complex `K` works; inherited by `ROps` and `RealModelOps`), law `0 ≤ machinePrec` in the lawful class; instances Float `2.22e-16`, Float32 `1.19e-7`, `ℝ` **`0`** (so `|x| ≤ machinePrec · scale` is exactly `x = 0` at `ℝ` and the Spec proofs keep working); the `MachinePrecision` class removed (owner, 2026-10-08: proofs in the limit `prec → 0₊` were not a good idea; `0` at `ℝ` replaces them; nothing uses the class); documented rule: compare with `machinePrec · scale`, e.g. `|pivot| ≤ machinePrec · ‖A‖`, `sᵀy ≤ machinePrec · ‖s‖ ‖y‖`, `|f′(x)| ≤ machinePrec · |f(x)| / tol`-style scales per algorithm | none yet: the exact tests stay (`req`, which is the `ℝ` behaviour of the fix); each such site is marked `-- GAP(N18): <the scale it should use>` so the fix is mechanical; exact tests that are correct as exact (point identity in Brent's minimizer, the empty interval `a = b`, the barycentric node hit, Brent's `f = 0` stop) are not marked |
 
 Severity: N1, N2, N4 block proofs or correctness of constants (workarounds needed in Phases 1–2);
 N3, N7, N11 are performance; N9 limits problem size; N5 is robustness; N14 shapes how theorem
 statements must be written (2026-10-06). N17 is high priority (owner, 2026-10-07): without
 `acos`/`atan` there is no exact `π` in generic code, so every use of `π` needs the `rcosPi`-style
 workaround; it should be fixed in NumLean first.
+N18 is high priority (owner, 2026-10-08): zero tests need machine precision **times a scale**;
+`machinePrec` should be a field of `RCOps` with the value `0` at `ℝ`, and the rule "compare with
+`machinePrec · scale`, never with `0` or with bare `machinePrec`" belongs in the NumLean manual.
+**Downstream refactor of SciLeanReborn** once NumLean has the field: every `GAP(N18)` site gets its
+scaled test; `Config`s whose stopping or breakdown tests depend on it gain no new fields (the scale
+comes from the data); the Spec proofs carry over because `machinePrec = 0` at `ℝ`; tests at Float
+check near-singular inputs (tiny pivots, flat derivatives) that the exact tests let through.

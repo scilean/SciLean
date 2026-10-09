@@ -31,7 +31,7 @@ clean specification.
   `<Area>/Spec/` or `<Area>/Theory/` theorems.
 - `Theory/`: mathematics on Mathlib types only (`ℝ`, `Matrix`, `EuclideanSpace`, …).
 - `Impl/`: NumLean implementation, generic in `[RealModelOps R Rs]`, runs at `Float`.
-- `Spec/`: proves at `ℝ` that `Impl` satisfies `Theory`. `LinearAlgebra/Impl/` (LU, tridiagonal) is shared.
+- `Spec/`: proves at `ℝ` that `Impl` satisfies `Theory`. `LinearAlgebra/` is a public area (`LinearAlgebra.lean`, `LinearAlgebra/Basic.lean`) with Theory/Impl/Spec of its own; its `Impl/` (LU, tridiagonal) is still shared with root finding, interpolation and optimization.
 - `SciLeanReborn/Examples.lean` is built separately; tests live in `SciLeanRebornTests/<Area>.lean`.
 - Equivalents in SciPy/Julia/GSL and the benchmark problems: [`COMPARISON.md`](COMPARISON.md).
 
@@ -69,6 +69,17 @@ and proved the one-step theorems. ODE Phase 2 is done: the fixed-step solvers `s
 tested by convergence tables of every method and the Lotka–Volterra RK4 example against SciPy.
 `solve`, `Result.eval`, `solveUntil` and the other final-state solvers are still `sorry` (ODE
 Phases 3–4).
+
+The linear algebra plan (`ai/notes/scilean_reborn_linalg_plan.md`) wrote the public API skeleton of
+the area, stopped for the owner's review: `LinearAlgebra/Basic.lean` (the factorization structures
+`LU`, `Cholesky`, `QR`, `Hessenberg`, `Schur`, `SVD`, the Krylov decompositions `Arnoldi` and
+`Lanczos`, and `Config`/`Status`/`Result`) and `LinearAlgebra.lean` (LU, triangular and
+tridiagonal solves, Cholesky, Householder QR and least squares, Hessenberg and real Schur form,
+SVD and minimum-norm least squares, Arnoldi, Lanczos and Ritz values, and the matrix-free `cg` and
+`gmres` with in-place variants), with the specification theorems at ℝ. Bodies and proofs are
+`sorry` except the LU, upper triangular and tridiagonal solves, which delegate to the existing
+`Impl`, and the theorems that follow from the existing `Spec`. The questions for the review are in
+the plan note; the remaining phases are revised after it.
 
 ## Build
 
