@@ -596,6 +596,19 @@ Spec: the computed form is an orthogonal similarity; convergence of the QR algor
   `frobSq_eq_zero_iff` are in `Theory/Rotation.lean`. Results: `schurT_backward` (the base
   `schur_spec` sum form, `2 n² tol²`, via `Z ≤ n - 1 ≤ n`, `max tol 0 ² ≤ tol²`) and
   `schurT_exact` (`tol ≤ 0` gives `A = Q T Qᵀ`).
+- `Spec/Schur.lean` (namespace `Spec.LinearAlgebra.Schur`; imports `Impl/Schur`,
+  `Theory/QRAlgorithm`, `Spec/Hessenberg`, `Spec/Givens`; no `sorry`): `mat_rotateRows`,
+  `mat_rotateCols`, `givens_real`, `scaledNorm_real`, `lanv2_real`, `chase_real` (needs
+  `r = 3 ∨ z = 0`), `bulge_real`, `chaseAll_real`, `francisStep_real`, and for the control flow
+  `stateT` (Impl state → `QRState`), `deflationIndex_real` (`(deflationIndex …).map Subtype.val =
+  deflationIndexT …`), `scan_real`, `finishBlock_real`, `finishPair_real`, `qrStep_real`. The
+  Impl's literals are `instOfScientificOfRatCast` (`ofScientific_real` rewrites them) and its
+  `2`, `1`, `0` and operations go through NumLean's instances: they are Mathlib's only up to
+  instance unfolding, so `split_ifs` does not see Impl and Theory conditions as equal; the proofs
+  use `by_cases` on the Theory-form condition with `simp only [h, ↓reduceIte]` (which matches
+  up to instances) and close the rest by `rfl`. To make the loop lemma statable, the reflector
+  loop of `Impl…Schur.francisStep` was moved into `Schur.chaseAll` (behaviour unchanged; the
+  shift data is now `let sp := …; let s := sp.1; let p := sp.2`, as in `francisStepT`).
 
 ## Phase 5: Singular value decomposition and rank-deficient least squares
 

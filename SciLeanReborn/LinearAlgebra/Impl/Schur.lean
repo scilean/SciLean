@@ -238,47 +238,11 @@ def bulge (n lo hi : ℕ) (h : lo + 3 ≤ hi ∧ hi ≤ n) (k : ℕ) (hk : lo �
     let y : R := t.get (QR.flatIdx n n (k + 1) (k - 1) (by omega) (by omega))
     chase n k 2 ⟨by omega, by omega, by omega⟩ true x y 0 t q v
 
-/-- One Francis double-shift QR step (Golub–Van Loan Alg. 7.5.1, as used in Alg. 7.5.2; LAPACK
-`dlahqr`) on the window rows and columns `[lo, hi)` of the flat `n × n` upper Hessenberg matrix
-`t` (`T`), accumulated into `q` (`Q`), with the work vector `v`; `m = hi - 1`.
-
-* Shifts, as their sum `s` and product `p`: the eigenvalues of the trailing `2 × 2` block of the
-  window, `s = t[m-1, m-1] + t[m, m]`, `p = t[m-1, m-1] t[m, m] - t[m-1, m] t[m, m-1]`; or, for
-  `exc`, the `dlahqr` exceptional shift: with `w = |t[m, m-1]| + |t[m-1, m-2]|` and
-  `h = 0.75 w + t[m, m]`, `s = 2 h` and `p = h² + 0.4375 w²`.
-* The first column of `(T - σ₁)(T - σ₂)`: `x = t[lo, lo]² + t[lo, lo+1] t[lo+1, lo] - s t[lo, lo] + p`,
-  `y = t[lo+1, lo] (t[lo, lo] + t[lo+1, lo+1] - s)`, `z = t[lo+1, lo] t[lo+2, lo+1]`.
-* The bulge chase: the reflectors `k = lo, …, hi - 2` (`bulge`, `chase`), each applied to the full
-  rows and columns of `T` (`T ← Pₖ T Pₖ`) and to `Q` (`Q ← Q Pₖ`).
-
-At `ℝ` the result is an orthogonal similarity of `T`, upper Hessenberg in the window, with exact
-zeros written below the subdiagonal. -/
-def francisStep (n lo hi : ℕ) (h : lo + 3 ≤ hi ∧ hi ≤ n) (exc : Bool) (t q : R^[n * n])
+/-- The bulge chase of `francisStep` on the window `[lo, hi)`: the reflectors `k = lo, …, hi - 2`
+(`bulge`), from the first column `(x₀, y₀, z₀)` of the shift polynomial, each applied to the full
+rows and columns of `t` and to `q`, with the work vector `v`. -/
+def chaseAll (n lo hi : ℕ) (h : lo + 3 ≤ hi ∧ hi ≤ n) (x0 y0 z0 : R) (t q : R^[n * n])
     (v : R^[n]) : R^[n * n] × R^[n * n] × R^[n] := Id.run do
-  have hm : hi - 1 < n := by omega
-  have hm1 : hi - 2 < n := by omega
-  have hm2 : hi - 3 < n := by omega
-  let tmm : R := t.get (QR.flatIdx n n (hi - 1) (hi - 1) hm hm)
-  let tmm1 : R := t.get (QR.flatIdx n n (hi - 1) (hi - 2) hm hm1)
-  let tm1m1 : R := t.get (QR.flatIdx n n (hi - 2) (hi - 2) hm1 hm1)
-  let tm1m : R := t.get (QR.flatIdx n n (hi - 2) (hi - 1) hm1 hm)
-  let (s, p) : R × R :=
-    if exc then
-      let w : R := rabs tmm1 + rabs (t.get (QR.flatIdx n n (hi - 2) (hi - 3) hm1 hm2))
-      let hh : R := (0.75 : R) * w + tmm
-      (hh + hh, hh * hh + (0.4375 : R) * (w * w))
-    else (tm1m1 + tmm, tm1m1 * tmm - tm1m * tmm1)
-  have h0 : lo < n := by omega
-  have h1 : lo + 1 < n := by omega
-  have h2 : lo + 2 < n := by omega
-  let t00 : R := t.get (QR.flatIdx n n lo lo h0 h0)
-  let t01 : R := t.get (QR.flatIdx n n lo (lo + 1) h0 h1)
-  let t10 : R := t.get (QR.flatIdx n n (lo + 1) lo h1 h0)
-  let t11 : R := t.get (QR.flatIdx n n (lo + 1) (lo + 1) h1 h1)
-  let t21 : R := t.get (QR.flatIdx n n (lo + 2) (lo + 1) h2 h1)
-  let x0 : R := t00 * t00 + t01 * t10 - s * t00 + p
-  let y0 : R := t10 * (t00 + t11 - s)
-  let z0 : R := t10 * t21
   let mut t := t
   let mut q := q
   let mut v := v
@@ -291,6 +255,51 @@ def francisStep (n lo hi : ℕ) (h : lo + 3 ≤ hi ∧ hi ≤ n) (exc : Bool) (t
     q := q'
     v := v'
   return (t, q, v)
+
+/-- One Francis double-shift QR step (Golub–Van Loan Alg. 7.5.1, as used in Alg. 7.5.2; LAPACK
+`dlahqr`) on the window rows and columns `[lo, hi)` of the flat `n × n` upper Hessenberg matrix
+`t` (`T`), accumulated into `q` (`Q`), with the work vector `v`; `m = hi - 1`.
+
+* Shifts, as their sum `s` and product `p`: the eigenvalues of the trailing `2 × 2` block of the
+  window, `s = t[m-1, m-1] + t[m, m]`, `p = t[m-1, m-1] t[m, m] - t[m-1, m] t[m, m-1]`; or, for
+  `exc`, the `dlahqr` exceptional shift: with `w = |t[m, m-1]| + |t[m-1, m-2]|` and
+  `h = 0.75 w + t[m, m]`, `s = 2 h` and `p = h² + 0.4375 w²`.
+* The first column of `(T - σ₁)(T - σ₂)`: `x = t[lo, lo]² + t[lo, lo+1] t[lo+1, lo] - s t[lo, lo] + p`,
+  `y = t[lo+1, lo] (t[lo, lo] + t[lo+1, lo+1] - s)`, `z = t[lo+1, lo] t[lo+2, lo+1]`.
+* The bulge chase `chaseAll`: the reflectors `k = lo, …, hi - 2` (`bulge`, `chase`), each applied
+  to the full rows and columns of `T` (`T ← Pₖ T Pₖ`) and to `Q` (`Q ← Q Pₖ`).
+
+At `ℝ` the result is an orthogonal similarity of `T`, upper Hessenberg in the window, with exact
+zeros written below the subdiagonal. -/
+def francisStep (n lo hi : ℕ) (h : lo + 3 ≤ hi ∧ hi ≤ n) (exc : Bool) (t q : R^[n * n])
+    (v : R^[n]) : R^[n * n] × R^[n * n] × R^[n] :=
+  have hm : hi - 1 < n := by omega
+  have hm1 : hi - 2 < n := by omega
+  have hm2 : hi - 3 < n := by omega
+  let tmm : R := t.get (QR.flatIdx n n (hi - 1) (hi - 1) hm hm)
+  let tmm1 : R := t.get (QR.flatIdx n n (hi - 1) (hi - 2) hm hm1)
+  let tm1m1 : R := t.get (QR.flatIdx n n (hi - 2) (hi - 2) hm1 hm1)
+  let tm1m : R := t.get (QR.flatIdx n n (hi - 2) (hi - 1) hm1 hm)
+  let sp : R × R :=
+    if exc then
+      let w : R := rabs tmm1 + rabs (t.get (QR.flatIdx n n (hi - 2) (hi - 3) hm1 hm2))
+      let hh : R := (0.75 : R) * w + tmm
+      (hh + hh, hh * hh + (0.4375 : R) * (w * w))
+    else (tm1m1 + tmm, tm1m1 * tmm - tm1m * tmm1)
+  let s : R := sp.1
+  let p : R := sp.2
+  have h0 : lo < n := by omega
+  have h1 : lo + 1 < n := by omega
+  have h2 : lo + 2 < n := by omega
+  let t00 : R := t.get (QR.flatIdx n n lo lo h0 h0)
+  let t01 : R := t.get (QR.flatIdx n n lo (lo + 1) h0 h1)
+  let t10 : R := t.get (QR.flatIdx n n (lo + 1) lo h1 h0)
+  let t11 : R := t.get (QR.flatIdx n n (lo + 1) (lo + 1) h1 h1)
+  let t21 : R := t.get (QR.flatIdx n n (lo + 2) (lo + 1) h2 h1)
+  let x0 : R := t00 * t00 + t01 * t10 - s * t00 + p
+  let y0 : R := t10 * (t00 + t11 - s)
+  let z0 : R := t10 * t21
+  chaseAll n lo hi h x0 y0 z0 t q v
 
 /-- The state of the QR iteration of `schur` on flat `n × n` storage: `T` (`t`), `Q` (`q`), the
 work vector `v` of the reflectors, the active window `[lo, hi)` (the rows `hi, …, n - 1` are

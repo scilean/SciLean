@@ -15,6 +15,7 @@ public import SciLeanReborn.LinearAlgebra.Spec.Hessenberg
 public import SciLeanReborn.LinearAlgebra.Spec.LeastSquares
 public import SciLeanReborn.LinearAlgebra.Spec.LU
 public import SciLeanReborn.LinearAlgebra.Spec.QR
+public import SciLeanReborn.LinearAlgebra.Spec.Schur
 public import SciLeanReborn.LinearAlgebra.Spec.Triangular
 public import SciLeanReborn.LinearAlgebra.Spec.Tridiagonal
 public import SciLeanReborn.LinearAlgebra.Theory.Cholesky

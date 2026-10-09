@@ -1,0 +1,569 @@
+module
+
+public import SciLeanReborn.LinearAlgebra.Impl.Schur
+public import SciLeanReborn.LinearAlgebra.Theory.QRAlgorithm
+public import SciLeanReborn.LinearAlgebra.Spec.Hessenberg
+public import SciLeanReborn.LinearAlgebra.Spec.Givens
+
+/-!
+# Spec: the Schur kernels at `ℝ` are the Theory recurrences
+
+The flat row-major storage of `Impl.LinearAlgebra.Schur` is read through `Spec…QR.ent`/`mat`/`vec`
+(`m = n`). Every kernel at `ℝ` is its Theory mirror, with no hypothesis on the data:
+
+* `mat_rotateRows : mat (rotateRows …) = (rotAt n i cs sn)ᵀ * mat a` and
+  `mat_rotateCols : mat (rotateCols …) = mat a * rotAt n i cs sn`;
+* `givens_real : givens a b = givensT a b`, and `scaledNorm_real` (the scaled radius of `givens`
+  and of the `τ` of `lanv2` is `√(x² + y²)`, `scaled_radius`);
+* `lanv2_real : lanv2 … = lanv2T …` (the writes by `mat_meanWrite`, `mat_zeroWrite`);
+* `francisStep_real : francisStep … = francisStepT …`, through `chase_real` (the buffer on
+  `[k, k + r)` is `houseVec` of the embedded vector, `vecOn_chaseBuf`; the test `s₂ = 0` is
+  `belowSq = 0`, `belowSq_bulgeVec`; the column write is `mat_setBulge`; the reflectors are
+  `Spec…Hessenberg.mat_reflectRows`/`mat_reflectCols`), `bulge_real` and `chaseAll_real` (the
+  loop is `chaseLoop`); the shift scalars and the literals `0.75`, `0.4375` are Mathlib's at `ℝ`
+  (`ofScientific_real`, `rabs_real`);
+* the control flow: `stateT` reads the Impl state as `QRState` (`mat t`, `mat q`, the window and
+  counters); `deflationIndex_real` (`negligible_real`), `scan_real`, `finishBlock_real`,
+  `finishPair_real` and `qrStep_real` say that each event is its Theory mirror.
+
+The comparisons are `rlt_real`, `rle_real`, `req_real`; the Impl's literals and operations at `ℝ`
+are Mathlib's up to instance unfolding, so the scalar tests are settled by `by_cases` on the
+Theory form and `simp`.
+-/
+
+@[expose] public section
+
+namespace SciLeanReborn.Spec.LinearAlgebra.Schur
+
+open NumLean SciLeanReborn.Impl.LinearAlgebra SciLeanReborn.Theory.LinearAlgebra.QR
+  SciLeanReborn.Theory.LinearAlgebra.Householder Matrix
+open SciLeanReborn.Spec.LinearAlgebra.QR (ent mat vec get_flatIdx ent_set mat_apply)
+open SciLeanReborn.Spec.LinearAlgebra.Hessenberg (vecOn mat_reflectRows mat_reflectCols
+  forAllIn'_rco_result₃)
+open SciLeanReborn.Theory.LinearAlgebra.Schur (rotAt rotAt_transpose_mul_apply mul_rotAt_apply
+  scaledNorm givensT blockDisc lanv2T bulgeVec chaseT bulgeT chaseLoop francisStepT
+  chaseLoop_of_le QRState negligibleT subNegl deflSearch deflationIndexT scanT finishBlockT
+  finishPairT qrStepT setEnt)
+
+variable {n : ℕ}
+
+/-! ### Literals and scalars -/
+
+/-- A scientific literal of the generic Impl code (through `ℚ`, `instOfScientificOfRatCast`) is
+Mathlib's literal at `ℝ`.
+Proof: routine (`Rat.cast_ofScientific`). -/
+@[simp] theorem ofScientific_real (m : ℕ) (s : Bool) (e : ℕ) :
+    @OfScientific.ofScientific ℝ SciLeanReborn.instOfScientificOfRatCast m s e =
+      (OfScientific.ofScientific m s e : ℝ) := by
+  show ((OfScientific.ofScientific m s e : ℚ) : ℝ) = _
+  exact Rat.cast_ofScientific m s e
+
+/-- `givens` at `ℝ` is `givensT`.
+Proof: routine (`rmax_real`, `rabs_real`, `req_real`; `scaledNorm` is the Impl's scaled radius
+`m √((a/m)² + (b/m)²)`). -/
+theorem givens_real (a b : ℝ) : givens a b = givensT a b := by
+  unfold givens givensT scaledNorm
+  simp only [rmax_real, rabs_real, req_real, decide_eq_true_eq]
+  rfl
+
+/-- The scaled radius `m √((x/m)² + (y/m)²)`, `m = max (|x|, |y|) > 0`, of `givens` and of the
+`τ` of `lanv2` is `√(x² + y²)`.
+Proof: routine (`scaled_radius`). -/
+theorem scaledNorm_real (x y : ℝ) (hm : 0 < max |x| |y|) :
+    scaledNorm x y = Real.sqrt (x ^ 2 + y ^ 2) :=
+  scaled_radius x y _ hm
+
+/-! ### Rotations -/
+
+/-- `rotateRows` at `ℝ` is `Gᵀ a` for `G = rotAt n i cs sn`, for every `cs`, `sn`, `a`.
+Proof: routine (`LU.forAllIn'_rco_result` over the columns; invariant: the columns `< c₀` are
+those of `Gᵀ a`; `rotAt_transpose_mul_apply`). -/
+theorem mat_rotateRows (i : ℕ) (hi : i + 1 < n) (cs sn : ℝ) (a : ℝ^[n * n]) :
+    mat (Schur.rotateRows n i hi cs sn a) = (rotAt n i cs sn)ᵀ * mat a := by
+  unfold Schur.rotateRows
+  simp only [Id.run, bind_pure]
+  refine LU.forAllIn'_rco_result 0 n (Nat.zero_le _) _ _
+    (fun c₀ s => ∀ (r c : Fin n), ent s r c =
+       if (c : ℕ) < c₀ then ((rotAt n i cs sn)ᵀ * mat a) r c else ent a r c)
+    (fun s => mat s = (rotAt n i cs sn)ᵀ * mat a) ?_ ?_ ?_
+  · intro r c; simp
+  · intro c₀ hc₀ s hs r c
+    have hc₀' : c₀ < n := (Std.Rco.mem_iff.mp hc₀).2
+    simp only [LU.id_pure, ent_set, get_flatIdx]
+    have hx : ent s ⟨i, by omega⟩ ⟨c₀, hc₀'⟩ = ent a ⟨i, by omega⟩ ⟨c₀, hc₀'⟩ := by
+      rw [hs]; simp
+    have hy : ent s ⟨i + 1, hi⟩ ⟨c₀, hc₀'⟩ = ent a ⟨i + 1, hi⟩ ⟨c₀, hc₀'⟩ := by
+      rw [hs]; simp
+    rw [hx, hy, rotAt_transpose_mul_apply i hi]
+    by_cases hc : (c : ℕ) = c₀
+    · have hc' : c = ⟨c₀, hc₀'⟩ := Fin.ext hc
+      subst hc'
+      by_cases h1 : (r : ℕ) = i + 1
+      · simp only [h1, and_self, ↓reduceIte, show i + 1 ≠ i by omega, lt_add_one]
+        simp only [mat_apply]
+        ring
+      · by_cases h2 : (r : ℕ) = i
+        · simp only [h2, and_self, ↓reduceIte, lt_add_one, mat_apply,
+            show ¬(i = i + 1) by omega, and_true]
+        · simp only [h1, h2, false_and, ↓reduceIte, lt_add_one, mat_apply, hs r ⟨c₀, hc₀'⟩,
+            lt_self_iff_false]
+    · have e : (c : ℕ) < c₀ + 1 ↔ (c : ℕ) < c₀ := by omega
+      simp only [hc, and_false, ↓reduceIte, e, hs r c, rotAt_transpose_mul_apply i hi]
+  · intro s hs
+    ext r c
+    rw [mat_apply, hs r c]
+    simp [c.2]
+
+/-- `rotateCols` at `ℝ` is `a G` for `G = rotAt n i cs sn`, for every `cs`, `sn`, `a`.
+Proof: routine (as `mat_rotateRows`, over the rows; `mul_rotAt_apply`). -/
+theorem mat_rotateCols (i : ℕ) (hi : i + 1 < n) (cs sn : ℝ) (a : ℝ^[n * n]) :
+    mat (Schur.rotateCols n i hi cs sn a) = mat a * rotAt n i cs sn := by
+  unfold Schur.rotateCols
+  simp only [Id.run, bind_pure]
+  refine LU.forAllIn'_rco_result 0 n (Nat.zero_le _) _ _
+    (fun r₀ s => ∀ (r c : Fin n), ent s r c =
+       if (r : ℕ) < r₀ then (mat a * rotAt n i cs sn) r c else ent a r c)
+    (fun s => mat s = mat a * rotAt n i cs sn) ?_ ?_ ?_
+  · intro r c; simp
+  · intro r₀ hr₀ s hs r c
+    have hr₀' : r₀ < n := (Std.Rco.mem_iff.mp hr₀).2
+    simp only [LU.id_pure, ent_set, get_flatIdx]
+    have hx : ent s ⟨r₀, hr₀'⟩ ⟨i, by omega⟩ = ent a ⟨r₀, hr₀'⟩ ⟨i, by omega⟩ := by
+      rw [hs]; simp
+    have hy : ent s ⟨r₀, hr₀'⟩ ⟨i + 1, hi⟩ = ent a ⟨r₀, hr₀'⟩ ⟨i + 1, hi⟩ := by
+      rw [hs]; simp
+    rw [hx, hy, mul_rotAt_apply i hi]
+    by_cases hr : (r : ℕ) = r₀
+    · have hr' : r = ⟨r₀, hr₀'⟩ := Fin.ext hr
+      subst hr'
+      by_cases h1 : (c : ℕ) = i + 1
+      · simp only [h1, and_self, ↓reduceIte, show i + 1 ≠ i by omega, lt_add_one]
+        simp only [mat_apply]
+        ring
+      · by_cases h2 : (c : ℕ) = i
+        · simp only [h2, and_self, ↓reduceIte, lt_add_one, mat_apply,
+            show ¬(i = i + 1) by omega, and_false]
+        · simp only [h1, h2, and_false, ↓reduceIte, lt_add_one, mat_apply, hs ⟨r₀, hr₀'⟩ c,
+            lt_self_iff_false]
+    · have e : (r : ℕ) < r₀ + 1 ↔ (r : ℕ) < r₀ := by omega
+      simp only [hr, false_and, ↓reduceIte, e, hs r c, mul_rotAt_apply i hi]
+  · intro s hs
+    ext r c
+    rw [mat_apply, hs r c]
+    simp [r.2]
+
+/-! ### `lanv2` -/
+
+/-- A write into the flat storage, read through `mat`.
+Proof: routine (`ent_set`). -/
+theorem mat_set (a : ℝ^[n * n]) (i j : ℕ) (hi : i < n) (hj : j < n) (x : ℝ) :
+    mat (a.set (QR.flatIdx n n i j hi hj) x) =
+      Matrix.of fun (r c : Fin n) => if (r : ℕ) = i ∧ (c : ℕ) = j then x else mat a r c := by
+  ext r c
+  simp only [mat_apply, ent_set, Matrix.of_apply]
+
+/-- The write of the complex branch of `lanv2`: both diagonal entries of the block set to their
+mean.
+Proof: routine (`ent_set` twice). -/
+theorem mat_meanWrite (i : ℕ) (hi : i + 1 < n) (a : ℝ^[n * n]) :
+    mat ((a.set (QR.flatIdx n n i i (by omega) (by omega))
+        ((ent a ⟨i, by omega⟩ ⟨i, by omega⟩ + ent a ⟨i + 1, hi⟩ ⟨i + 1, hi⟩) / 2)).set
+          (QR.flatIdx n n (i + 1) (i + 1) hi hi)
+        ((ent a ⟨i, by omega⟩ ⟨i, by omega⟩ + ent a ⟨i + 1, hi⟩ ⟨i + 1, hi⟩) / 2)) =
+      Matrix.of fun r s =>
+        if (r = ⟨i, by omega⟩ ∧ s = ⟨i, by omega⟩) ∨ (r = ⟨i + 1, hi⟩ ∧ s = ⟨i + 1, hi⟩) then
+          (mat a ⟨i, by omega⟩ ⟨i, by omega⟩ + mat a ⟨i + 1, hi⟩ ⟨i + 1, hi⟩) / 2
+        else mat a r s := by
+  ext r c
+  simp only [mat_apply, ent_set, Matrix.of_apply, Fin.ext_iff]
+  by_cases h1 : (r : ℕ) = i + 1 ∧ (c : ℕ) = i + 1
+  · simp [h1]
+  · by_cases h2 : (r : ℕ) = i ∧ (c : ℕ) = i
+    · simp [h2]
+    · simp only [h1, h2, ↓reduceIte, or_self]
+
+/-- The write of the real branch of `lanv2`: the entry `(i+1, i)` set to `0`.
+Proof: routine (`ent_set`). -/
+theorem mat_zeroWrite (i : ℕ) (hi : i + 1 < n) (a : ℝ^[n * n]) :
+    mat (a.set (QR.flatIdx n n (i + 1) i hi (by omega)) 0) =
+      Matrix.of fun r s => if r = ⟨i + 1, hi⟩ ∧ s = ⟨i, by omega⟩ then 0 else mat a r s := by
+  ext r c
+  simp only [mat_apply, ent_set, Matrix.of_apply, Fin.ext_iff]
+
+/-- `lanv2` at `ℝ`, read through `mat`, is `lanv2T`, for every `t` and `q`.
+Proof: routine (the branch tests are the same at `ℝ`, `rlt_real`, `req_real`; `givens_real`;
+the scaled `τ` is `scaledNorm`; the rotations are `mat_rotateRows`, `mat_rotateCols`; the writes
+by `mat_set`). -/
+theorem lanv2_real (i : ℕ) (hi : i + 1 < n) (t q : ℝ^[n * n]) :
+    (mat (Schur.lanv2 n i hi t q).1, mat (Schur.lanv2 n i hi t q).2) =
+      lanv2T (mat t) (mat q) i hi := by
+  have hi0 : i < n := by omega
+  unfold Schur.lanv2 lanv2T scaledNorm givensT
+  simp only [rlt_real, req_real, rmax_real, rabs_real, decide_eq_true_eq, get_flatIdx,
+    givens_real, givensT, scaledNorm]
+  by_cases h1 : blockDisc (mat t) i hi < 0
+  · have h1' := h1
+    simp only [blockDisc, mat_apply] at h1'
+    simp only [h1', h1, ↓reduceIte]
+    by_cases h2 : ent t ⟨i, hi0⟩ ⟨i, hi0⟩ = ent t ⟨i + 1, hi⟩ ⟨i + 1, hi⟩
+    · simp only [mat_apply]
+      simp only [eq_true h2, ↓reduceIte]
+    · simp only [mat_apply]
+      simp only [eq_false h2, ↓reduceIte]
+      by_cases hσ : ent t ⟨i, hi0⟩ ⟨i + 1, hi⟩ + ent t ⟨i + 1, hi⟩ ⟨i, hi0⟩ < 0
+      · simp only [hσ, ↓reduceIte]
+        rw [mat_meanWrite, mat_rotateCols, mat_rotateCols, mat_rotateRows]
+        rfl
+      · simp only [hσ, ↓reduceIte]
+        rw [mat_meanWrite, mat_rotateCols, mat_rotateCols, mat_rotateRows]
+        rfl
+  · have h1' := h1
+    simp only [blockDisc, mat_apply] at h1'
+    simp only [h1', h1, ↓reduceIte]
+    by_cases hp : (ent t ⟨i, hi0⟩ ⟨i, hi0⟩ - ent t ⟨i + 1, hi⟩ ⟨i + 1, hi⟩) / 2 < 0
+    · simp only [mat_apply, hp, ↓reduceIte]
+      rw [mat_zeroWrite, mat_rotateCols, mat_rotateCols, mat_rotateRows]
+      rfl
+    · simp only [mat_apply, hp, ↓reduceIte]
+      rw [mat_zeroWrite, mat_rotateCols, mat_rotateCols, mat_rotateRows]
+      rfl
+
+/-! ### The Francis step -/
+
+/-- A write into a flat vector, read through `vec`.
+Proof: routine (`LU.get_set_self`, `LU.get_set_of_ne`). -/
+theorem vec_set (v : ℝ^[n]) (j : Fin n) (x : ℝ) (i : Fin n) :
+    vec (v.set j x) i = if i = j then x else vec v i := by
+  unfold vec
+  by_cases h : i = j
+  · subst h; simp [LU.get_set_self]
+  · simp [h, LU.get_set_of_ne _ _ (Ne.symm h)]
+
+/-- `setBulge` writes `β` at row `k` and `0` at the rows `k < i < k + r` of column `j`.
+Proof: routine (`ent_set`; `LU.forAllIn'_rco_result` over the zeros). -/
+theorem mat_setBulge (j k r : ℕ) (h : j < n ∧ k < k + r ∧ k + r ≤ n) (β : ℝ) (t : ℝ^[n * n]) :
+    mat (Schur.setBulge n j k r h β t) = Matrix.of fun (i c : Fin n) =>
+      if (c : ℕ) = j ∧ k ≤ (i : ℕ) ∧ (i : ℕ) < k + r then (if (i : ℕ) = k then β else 0)
+      else mat t i c := by
+  unfold Schur.setBulge
+  simp only [Id.run]
+  refine LU.forAllIn'_rco_result (k + 1) (k + r) (by omega) _ _
+    (fun i₀ s => ∀ (i c : Fin n), ent s i c =
+      if (c : ℕ) = j ∧ k ≤ (i : ℕ) ∧ (i : ℕ) < i₀ then (if (i : ℕ) = k then β else 0)
+      else ent t i c)
+    (fun s => mat s = _) ?_ ?_ ?_
+  · intro i c
+    simp only [ent_set]
+    by_cases h1 : (i : ℕ) = k ∧ (c : ℕ) = j
+    · simp [h1.1, h1.2]
+    · have e : ¬((c : ℕ) = j ∧ k ≤ (i : ℕ) ∧ (i : ℕ) < k + 1) := by omega
+      simp only [h1, e, ↓reduceIte]
+  · intro i₀ hi₀ s hs i c
+    have h1 : k + 1 ≤ i₀ := (Std.Rco.mem_iff.mp hi₀).1
+    have h2 : i₀ < k + r := (Std.Rco.mem_iff.mp hi₀).2
+    simp only [LU.id_pure, ent_set, hs]
+    by_cases hh : (i : ℕ) = i₀ ∧ (c : ℕ) = j
+    · simp [hh.1, hh.2, show i₀ ≠ k by omega, show k ≤ i₀ by omega]
+    · by_cases hin : (c : ℕ) = j ∧ k ≤ (i : ℕ) ∧ (i : ℕ) < i₀
+      · have hii : (i : ℕ) ≠ i₀ := fun e => hh ⟨e, hin.1⟩
+        simp only [hii, hin, ↓reduceIte, show (i : ℕ) < i₀ + 1 by omega, and_self, false_and]
+      · have : ¬((c : ℕ) = j ∧ k ≤ (i : ℕ) ∧ (i : ℕ) < i₀ + 1) := by omega
+        simp only [hh, hin, this, ↓reduceIte]
+  · intro s hs
+    ext i c
+    rw [mat_apply, hs i c, Matrix.of_apply, mat_apply]
+
+/-- The embedded vector at its pivot is `x`.
+Proof: routine (unfold). -/
+theorem bulgeVec_self (k : ℕ) (hk : k < n) (x y z : ℝ) : bulgeVec n k x y z ⟨k, hk⟩ = x := by
+  simp [bulgeVec]
+
+/-- The part of the embedded vector below its pivot has `belowSq = y² + z²` (the row `k + 2`
+exists, or `z = 0`).
+Proof: routine (the terms are `y²` at row `k + 1`, `z²` at row `k + 2`, `0` elsewhere). -/
+theorem belowSq_bulgeVec (k : ℕ) (hk : k + 1 < n) (x y z : ℝ) (hz : k + 2 < n ∨ z = 0) :
+    belowSq (bulgeVec n k x y z) ⟨k, by omega⟩ = y * y + z * z := by
+  have key : ∀ i : Fin n, (if (⟨k, by omega⟩ : Fin n) < i then bulgeVec n k x y z i ^ 2 else 0) =
+      (if i = (⟨k + 1, hk⟩ : Fin n) then y * y else 0) +
+        (if (i : ℕ) = k + 2 then z * z else 0) := by
+    intro i
+    simp only [bulgeVec, Fin.lt_def, Fin.ext_iff]
+    by_cases h1 : (i : ℕ) = k + 1
+    · simp [h1, sq]
+    · by_cases h2 : (i : ℕ) = k + 2
+      · simp [h2, sq]
+      · by_cases h3 : k < (i : ℕ)
+        · simp [h1, h2, h3, show (i : ℕ) ≠ k by omega]
+        · simp [h1, h2, h3]
+  unfold belowSq
+  simp_rw [key]
+  rw [Finset.sum_add_distrib, Finset.sum_ite_eq' Finset.univ]
+  simp only [Finset.mem_univ, ↓reduceIte]
+  by_cases hk2 : k + 2 < n
+  · have : ∀ i : Fin n, (if (i : ℕ) = k + 2 then z * z else 0) =
+        if i = (⟨k + 2, hk2⟩ : Fin n) then z * z else 0 := fun i => by simp [Fin.ext_iff]
+    simp_rw [this]
+    rw [Finset.sum_ite_eq' Finset.univ]
+    simp
+  · have hz0 : z = 0 := hz.resolve_left hk2
+    simp [hz0]
+
+/-- The work vector of `chase`, restricted to `[k, k + r)`, is `houseVec` of the embedded vector
+(`r = 3`, or `r = 2` with `z = 0`), when `y² + z² ≠ 0`.
+Proof: routine (`vec_set`; the cases `i < k`, `i = k`, `k + 1`, `k + 2`, `i ≥ k + r`). -/
+theorem vecOn_chaseBuf (k r : ℕ) (h : 2 ≤ r ∧ r ≤ 3 ∧ k + r ≤ n) (x y z : ℝ)
+    (hz : r = 3 ∨ z = 0) (v : ℝ^[n]) (hs : ¬ y * y + z * z = 0) :
+    vecOn k (k + r) (if h3 : r = 3 then
+        ((v.set ⟨k, by omega⟩ 1).set ⟨k + 1, by omega⟩
+          (y / (x - houseBeta (bulgeVec n k x y z) ⟨k, by omega⟩))).set ⟨k + 2, by omega⟩
+          (z / (x - houseBeta (bulgeVec n k x y z) ⟨k, by omega⟩))
+      else (v.set ⟨k, by omega⟩ 1).set ⟨k + 1, by omega⟩
+          (y / (x - houseBeta (bulgeVec n k x y z) ⟨k, by omega⟩))) =
+      houseVec (bulgeVec n k x y z) ⟨k, by omega⟩ := by
+  have hk1 : k + 1 < n := by omega
+  have hz' : k + 2 < n ∨ z = 0 := by
+    rcases hz with h3 | h3
+    · left; omega
+    · right; exact h3
+  have hbs := belowSq_bulgeVec k hk1 x y z hz'
+  funext i
+  have hi := i.2
+  by_cases h3 : r = 3
+  · subst h3
+    simp only [↓reduceDIte]
+    unfold vecOn houseVec
+    simp only [vec_set, Fin.ext_iff, Fin.lt_def, hbs, hs, ↓reduceIte]
+    by_cases e0 : (i : ℕ) < k
+    · simp [e0, show ¬(k ≤ (i : ℕ)) by omega]
+    · by_cases e1 : (i : ℕ) = k
+      · simp [e1]
+      · by_cases e2 : (i : ℕ) = k + 1
+        · simp [e2, bulgeVec]
+        · by_cases e3 : (i : ℕ) = k + 2
+          · simp [e3, bulgeVec]
+          · have : ¬((i : ℕ) < k + 3) := by omega
+            simp [e0, e1, e2, e3, this, bulgeVec]
+  · have hr2 : r = 2 := by omega
+    have hz0 : z = 0 := hz.resolve_left h3
+    subst hr2 hz0
+    simp only [show ¬((2 : ℕ) = 3) by omega, ↓reduceDIte]
+    unfold vecOn houseVec
+    simp only [vec_set, Fin.ext_iff, Fin.lt_def, hbs, hs, ↓reduceIte]
+    by_cases e0 : (i : ℕ) < k
+    · simp [e0, show ¬(k ≤ (i : ℕ)) by omega]
+    · by_cases e1 : (i : ℕ) = k
+      · simp [e1]
+      · by_cases e2 : (i : ℕ) = k + 1
+        · simp [e2, bulgeVec]
+        · have : ¬((i : ℕ) < k + 2) := by omega
+          simp [e0, e1, e2, this, bulgeVec]
+
+/-- `chase` at `ℝ`, read through `mat`, is `chaseT`, for every `write`, `x`, `y`, `z`, `t`, `q`,
+`v` (`r = 3`, or `z = 0`).
+Proof: routine (the test `s₂ = 0` is `belowSq = 0` by `belowSq_bulgeVec`; `β` is `houseBeta`,
+`τ` is `houseTau`, the buffer is `houseVec` (`vecOn_chaseBuf`); `mat_reflectRows`,
+`mat_setBulge`, `mat_reflectCols`). -/
+theorem chase_real (k r : ℕ) (h : 2 ≤ r ∧ r ≤ 3 ∧ k + r ≤ n) (write : Bool) (x y z : ℝ)
+    (hz : r = 3 ∨ z = 0) (t q : ℝ^[n * n]) (v : ℝ^[n]) :
+    (mat (Schur.chase n k r h write x y z t q v).1,
+      mat (Schur.chase n k r h write x y z t q v).2.1) =
+      chaseT (mat t) (mat q) k r h write x y z := by
+  have hk1 : k + 1 < n := by omega
+  have hk : k < n := by omega
+  have hz' : k + 2 < n ∨ z = 0 := by
+    rcases hz with h3 | h3
+    · left; omega
+    · right; exact h3
+  have hbs := belowSq_bulgeVec k hk1 x y z hz'
+  have hux := bulgeVec_self (n := n) k hk x y z
+  unfold Schur.chase chaseT
+  dsimp only
+  simp only [req_real, rlt_real, decide_eq_true_eq, hbs]
+  by_cases hs : y * y + z * z = 0
+  · simp only [hs, ↓reduceIte]
+  · simp only [hs, ↓reduceIte]
+    have hτ : houseTau (bulgeVec n k x y z) ⟨k, hk⟩ =
+        (houseBeta (bulgeVec n k x y z) ⟨k, hk⟩ - x) / houseBeta (bulgeVec n k x y z) ⟨k, hk⟩ := by
+      simp [houseTau, hbs, hs, hux]
+    have hβ : (if x < 0 then ROps.sqrt (x * x + (y * y + z * z))
+        else -ROps.sqrt (x * x + (y * y + z * z))) = houseBeta (bulgeVec n k x y z) ⟨k, hk⟩ := by
+      simp only [houseBeta, hux, hbs, sq]
+      rfl
+    rw [hβ, ← hτ]
+    by_cases hw : write = true ∧ 0 < k
+    · have hw' : (write = true ∧ 0 < k) = True := eq_true hw
+      simp only [hw', ↓reduceDIte, ↓reduceIte]
+      rw [mat_reflectCols, mat_setBulge, mat_reflectRows, mat_reflectCols,
+        vecOn_chaseBuf k r h x y z hz v hs]
+      refine Prod.ext ?_ rfl
+      refine congrArg (· * _) (congrArg Matrix.of ?_)
+      funext i c
+      exact if_congr (by omega) rfl rfl
+    · have hw' : (write = true ∧ 0 < k) = False := eq_false hw
+      simp only [hw', ↓reduceDIte, ↓reduceIte]
+      rw [mat_reflectCols, mat_reflectRows, mat_reflectCols, vecOn_chaseBuf k r h x y z hz v hs]
+
+/-- `bulge` at `ℝ`, read through `mat`, is `bulgeT`, for every first column `(x₀, y₀, z₀)`.
+Proof: routine (`chase_real` in the three cases; the entries read from `t` are `mat t`). -/
+theorem bulge_real (lo hi : ℕ) (h : lo + 3 ≤ hi ∧ hi ≤ n) (k : ℕ) (hk : lo ≤ k ∧ k + 2 ≤ hi)
+    (x0 y0 z0 : ℝ) (t q : ℝ^[n * n]) (v : ℝ^[n]) :
+    (mat (Schur.bulge n lo hi h k hk x0 y0 z0 t q v).1,
+      mat (Schur.bulge n lo hi h k hk x0 y0 z0 t q v).2.1) =
+      bulgeT (mat t) (mat q) lo hi h k hk x0 y0 z0 := by
+  unfold Schur.bulge bulgeT
+  split_ifs with h3 hkl
+  · exact chase_real _ _ _ _ _ _ _ (Or.inl rfl) _ _ _
+  · exact chase_real _ _ _ _ _ _ _ (Or.inl rfl) _ _ _
+  · exact chase_real _ _ _ _ _ _ _ (Or.inr rfl) _ _ _
+
+/-- The bulge chase `chaseAll` at `ℝ`, read through `mat`, is `chaseLoop … (hi - 1)`, for every
+first column `(x₀, y₀, z₀)`.
+Proof: routine (`forAllIn'_rco_result₃` from `lo`, invariant `(mat t, mat q) = chaseLoop … k`;
+`chaseLoop_of_le` at `lo`, `bulge_real` for a pass). -/
+theorem chaseAll_real (lo hi : ℕ) (h : lo + 3 ≤ hi ∧ hi ≤ n) (x0 y0 z0 : ℝ)
+    (t q : ℝ^[n * n]) (v : ℝ^[n]) :
+    (mat (Schur.chaseAll n lo hi h x0 y0 z0 t q v).1,
+      mat (Schur.chaseAll n lo hi h x0 y0 z0 t q v).2.1) =
+      chaseLoop (mat t) (mat q) lo hi h x0 y0 z0 (hi - 1) := by
+  unfold Schur.chaseAll
+  simp only [Id.run]
+  refine forAllIn'_rco_result₃ lo (hi - 1) (by omega) _ _
+    (fun k (s : MProd (ℝ^[n * n]) (MProd (ℝ^[n * n]) (ℝ^[n]))) =>
+      (mat s.fst, mat s.snd.fst) = chaseLoop (mat t) (mat q) lo hi h x0 y0 z0 k)
+    (fun s : MProd (ℝ^[n * n]) (MProd (ℝ^[n * n]) (ℝ^[n])) =>
+      (mat (s.fst, s.snd.fst, s.snd.snd).1, mat (s.fst, s.snd.fst, s.snd.snd).2.1) =
+        chaseLoop (mat t) (mat q) lo hi h x0 y0 z0 (hi - 1)) ?_ ?_ fun s hs => hs
+  · rw [chaseLoop_of_le _ _ _ _ _ _ _ _ lo le_rfl]
+  · intro k hk s hs
+    have hk0 : lo ≤ k := (Std.Rco.mem_iff.mp hk).1
+    have hk1 : k < hi - 1 := (Std.Rco.mem_iff.mp hk).2
+    have hk' : lo ≤ k ∧ k + 2 ≤ hi := ⟨hk0, by omega⟩
+    simp only [LU.id_pure]
+    rw [chaseLoop]
+    simp only [hk', and_self, ↓reduceDIte]
+    rw [← hs]
+    exact bulge_real lo hi h k hk' x0 y0 z0 _ _ _
+
+/-- `francisStep` at `ℝ`, read through `mat`, is `francisStepT`, for every `exc`, `t`, `q`, `v`.
+Proof: routine (`chaseAll_real`; the shift data and the first column are the same scalars at `ℝ`:
+`rabs_real`, `ofScientific_real`, `get_flatIdx`). -/
+theorem francisStep_real (lo hi : ℕ) (h : lo + 3 ≤ hi ∧ hi ≤ n) (exc : Bool)
+    (t q : ℝ^[n * n]) (v : ℝ^[n]) :
+    (mat (Schur.francisStep n lo hi h exc t q v).1,
+      mat (Schur.francisStep n lo hi h exc t q v).2.1) =
+      francisStepT (mat t) (mat q) lo hi h exc := by
+  unfold Schur.francisStep francisStepT
+  dsimp only
+  rw [chaseAll_real]
+  cases exc
+  · simp only [Bool.false_eq_true, ↓reduceIte]
+    rfl
+  · simp only [↓reduceIte, rabs_real, ofScientific_real]
+    rfl
+
+/-! ### The scan and the finished blocks -/
+
+/-- The Impl state at `ℝ` read as the Theory state: the flat `t` and `q` through `mat`, the
+window and the counters as they are (the work vector and the proof fields are dropped).
+Proof: not applicable (definition). -/
+def stateT (s : Schur.State ℝ n) : QRState n :=
+  ⟨mat s.t, mat s.q, s.lo, s.hi, s.its, s.kdefl, s.conv⟩
+
+/-- The deflation test at `ℝ` is `negligibleT`.
+Proof: routine (`req_real`, `rle_real`, `rabs_real`). -/
+theorem negligible_real (tol a c d : ℝ) :
+    Schur.negligible tol a c d = true ↔ negligibleT tol a c d := by
+  unfold Schur.negligible negligibleT
+  simp [req_real, rle_real, rabs_real]
+
+/-- The Theory entry `ent T i j` of `mat t` in range is the flat entry.
+Proof: routine (unfold). -/
+theorem entT_mat (t : ℝ^[n * n]) {i j : ℕ} (hi : i < n) (hj : j < n) :
+    SciLeanReborn.Theory.LinearAlgebra.Schur.ent (mat t) i j = ent t ⟨i, hi⟩ ⟨j, hj⟩ := by
+  simp [SciLeanReborn.Theory.LinearAlgebra.Schur.ent, hi, hj, mat_apply]
+
+/-- `deflationIndex` at `ℝ` is `deflationIndexT` (forgetting the bound proofs).
+Proof: routine (`LU.forAllIn'_rco_result` over the passes `j`; invariant: the found value is
+`deflSearch … j`; `negligible_real`). -/
+theorem deflationIndex_real (tol : ℝ) (t : ℝ^[n * n]) (lo hi : ℕ) (hhi : hi ≤ n) :
+    (Schur.deflationIndex n tol t lo hi hhi).map Subtype.val = deflationIndexT tol (mat t) lo hi := by
+  unfold Schur.deflationIndex deflationIndexT
+  simp only [Id.run]
+  refine LU.forAllIn'_rco_result 0 (hi - lo - 1) (Nat.zero_le _) _ _
+    (fun j (f : Option {i : ℕ // lo ≤ i ∧ i + 2 ≤ hi}) =>
+      f.map Subtype.val = deflSearch tol (mat t) hi j)
+    (fun (f : Option {i : ℕ // lo ≤ i ∧ i + 2 ≤ hi}) =>
+      f.map Subtype.val = deflSearch tol (mat t) hi (hi - lo - 1)) rfl ?_ fun f hf => hf
+  intro j hj f hf
+  have hj' : j < hi - lo - 1 := (Std.Rco.mem_iff.mp hj).2
+  rw [deflSearch]
+  rcases f with _ | ⟨i, hi'⟩
+  · simp only [Option.map_none] at hf
+    rw [← hf]
+    have e : subNegl tol (mat t) (hi - 2 - j) ↔ Schur.negligible tol
+        (ent t ⟨hi - 2 - j, by omega⟩ ⟨hi - 2 - j, by omega⟩)
+        (ent t ⟨hi - 1 - j, by omega⟩ ⟨hi - 2 - j, by omega⟩)
+        (ent t ⟨hi - 1 - j, by omega⟩ ⟨hi - 1 - j, by omega⟩) = true := by
+      rw [negligible_real]
+      unfold subNegl
+      rw [entT_mat t (by omega) (by omega), entT_mat t (by omega) (by omega),
+        entT_mat t (by omega) (by omega)]
+      have e1 : hi - 2 - j + 1 = hi - 1 - j := by omega
+      simp only [e1]
+    by_cases hn : subNegl tol (mat t) (hi - 2 - j)
+    · simp [hn, e.mp hn, get_flatIdx, LU.id_pure]
+    · have hn' : ¬ Schur.negligible tol _ _ _ = true := fun h => hn (e.mpr h)
+      simp [hn, hn', get_flatIdx, LU.id_pure]
+  · simp only [Option.map_some] at hf
+    rw [← hf]
+    simp [LU.id_pure]
+
+/-- The scan at `ℝ` is `scanT`.
+Proof: routine (`deflationIndex_real`; the write is `setEnt` by `mat_set`). -/
+theorem scan_real (tol : ℝ) (s : Schur.State ℝ n) :
+    stateT (Schur.scan n tol s) = scanT tol (stateT s) := by
+  obtain ⟨t, q, v, lo, hi, hlo, hhi, its, kdefl, conv⟩ := s
+  have e := deflationIndex_real tol t lo hi hhi
+  unfold Schur.scan scanT
+  simp only [stateT]
+  rcases hd : Schur.deflationIndex n tol t lo hi hhi with _ | ⟨i, hi'⟩
+  · rw [hd] at e
+    simp only [Option.map_none] at e
+    simp only [← e]
+  · rw [hd] at e
+    simp only [Option.map_some] at e
+    simp only [← e, mat_set, setEnt]
+
+/-- Finishing a `1 × 1` block at `ℝ` is `finishBlockT`.
+Proof: routine (unfold). -/
+theorem finishBlock_real (s : Schur.State ℝ n) :
+    stateT (Schur.finishBlock n s) = finishBlockT (stateT s) := by
+  obtain ⟨t, q, v, lo, hi, hlo, hhi, its, kdefl, conv⟩ := s
+  rfl
+
+/-- Finishing a `2 × 2` block at `ℝ` is `finishPairT`.
+Proof: routine (`lanv2_real`). -/
+theorem finishPair_real (s : Schur.State ℝ n) (h : s.hi - s.lo = 2) :
+    stateT (Schur.finishPair n s h) = finishPairT (stateT s) := by
+  obtain ⟨t, q, v, lo, hi, hlo, hhi, its, kdefl, conv⟩ := s
+  simp only at h
+  have hl : lo + 1 < n := by omega
+  unfold Schur.finishPair finishPairT
+  simp only [stateT, hl, ↓reduceDIte]
+  have e := lanv2_real lo hl t q
+  rw [← e]
+  rfl
+
+/-- One QR step at `ℝ` is `qrStepT`.
+Proof: routine (`francisStep_real`). -/
+theorem qrStep_real (s : Schur.State ℝ n) (h : s.lo + 3 ≤ s.hi) :
+    stateT (Schur.qrStep n s h) = qrStepT (stateT s) ⟨h, s.hhi⟩ := by
+  obtain ⟨t, q, v, lo, hi, hlo, hhi, its, kdefl, conv⟩ := s
+  unfold Schur.qrStep qrStepT
+  simp only [stateT]
+  have e := francisStep_real lo hi ⟨h, hhi⟩ (decide (0 < kdefl ∧ kdefl % 10 = 0)) t q v
+  congr 1
+  · exact congrArg Prod.fst e
+  · exact congrArg Prod.snd e
+
+end SciLeanReborn.Spec.LinearAlgebra.Schur
