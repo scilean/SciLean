@@ -419,3 +419,162 @@ for name, g, x0 in [("Rosenbrock", optimize.rosen, [-1.2, 1.0]),
                                    "maxiter": 10000, "maxfev": 10000})
     print(f"minimize Nelder-Mead {name}: x", r.x.tolist(), "fun", repr(float(r.fun)), "nit", r.nit,
           "nfev", r.nfev, "status", r.status)
+
+# ODE: the Lotka-Volterra system of `Examples.lotkaVolterra` from (10, 5) on [0, 15]. SciPy
+# `solve_ivp` with DOP853 at rtol = atol = 1e-13 is the high-accuracy reference of the fixed-step RK4
+# example (`Examples.lotkaVolterraRK4`, 1500 steps).
+import scipy
+
+
+def lotka_volterra(t, u):
+    return [1.5 * u[0] - u[0] * u[1], u[0] * u[1] - 3 * u[1]]
+
+
+sol = integrate.solve_ivp(lotka_volterra, (0, 15), [10.0, 5.0], method="DOP853", rtol=1e-13,
+                          atol=1e-13)
+print(f"solve_ivp DOP853 Lotka-Volterra (SciPy {scipy.__version__}) u(15) =", sol.y[:, -1].tolist(),
+      "nfev", sol.nfev, "steps", len(sol.t) - 1, "status", sol.status)
+
+# ODE Phase 3: the initial step of the adaptive solver. SciPy's `select_initial_step` (Hairer,
+# Norsett, Wanner I, Sec. II.4) is called directly, with `order` the SciPy error estimator order
+# (4 for RK45, so `q = 5` in `Impl.ODE.initialStep`), `max_step = inf`: the value is `|h|`.
+from scipy.integrate._ivp.common import select_initial_step
+
+
+def van_der_pol(t, u):
+    return [u[1], (1 - u[0] ** 2) * u[1] - u[0]]
+
+
+for name, fun, t0, t1, u0, order, rtol, atol in [
+        ("Lotka-Volterra [0, 15]", lotka_volterra, 0.0, 15.0, [10.0, 5.0], 4, 1e-8, 1e-8),
+        ("Van der Pol mu=1 [0, 20]", van_der_pol, 0.0, 20.0, [2.0, 0.0], 4, 1e-3, 1e-6),
+        ("Lotka-Volterra backward [15, 0]", lotka_volterra, 15.0, 0.0, [10.0, 5.0], 4, 1e-8, 1e-8)]:
+    u0 = np.array(u0)
+    h = select_initial_step(fun, t0, u0, t1, np.inf, np.array(fun(t0, u0)),
+                            1.0 if t1 > t0 else -1.0, order, rtol, atol)
+    print(f"select_initial_step {name} (SciPy {scipy.__version__}):", repr(float(h)))
+
+# ODE Phase 3: `solve` against `solve_ivp`. RK45 is `dopri5` (same method, controller, acceptance and
+# initial step); its `nfev = 2 + 6 * attempts` with the automatic first step (1 for the first
+# `f(t0, y0)` of `__init__`, 1 for the probe of `select_initial_step`, 6 per attempt thanks to FSAL), so
+# rejected = (nfev - 2) / 6 - accepted. RK23 is the Bogacki-Shampine pair (`bsMethod` of the tests,
+# the same tableau and the same order-2 estimate, controller exponent -1/3); its `nfev = 2 + 3 *
+# attempts` the same way. The reference is DOP853 at rtol = atol = 1e-13, or the exact solution.
+def x_decay(t, u):
+    return [-2 * t * u[0] ** 2]
+
+
+problems = [
+    ("Lotka-Volterra [0, 15] rtol=atol=1e-8", lotka_volterra, 0.0, 15.0, [10.0, 5.0], 1e-8, 1e-8),
+    ("Lotka-Volterra [0, 15] defaults", lotka_volterra, 0.0, 15.0, [10.0, 5.0], 1e-3, 1e-6),
+    ("Lotka-Volterra backward [15, 0] rtol=atol=1e-8", lotka_volterra, 15.0, 0.0, [10.0, 5.0], 1e-8, 1e-8),
+    ("Van der Pol mu=1 [0, 20] defaults", van_der_pol, 0.0, 20.0, [2.0, 0.0], 1e-3, 1e-6),
+    ("Van der Pol mu=1 [0, 20] rtol=1e-6 atol=1e-9", van_der_pol, 0.0, 20.0, [2.0, 0.0], 1e-6, 1e-9),
+    ("x' = -2 t x^2 [0, 2] defaults", x_decay, 0.0, 2.0, [1.0], 1e-3, 1e-6),
+    ("x' = -2 t x^2 [0, 2] rtol=1e-8 atol=1e-10", x_decay, 0.0, 2.0, [1.0], 1e-8, 1e-10)]
+for name, fun, t0, t1, u0, rtol, atol in problems:
+    ref = integrate.solve_ivp(fun, (t0, t1), u0, method="DOP853", rtol=1e-13, atol=1e-13)
+    print(f"solve_ivp DOP853 rtol=atol=1e-13 {name} (SciPy {scipy.__version__}): y(t1) =",
+          ref.y[:, -1].tolist(), "nfev", ref.nfev)
+    for method, per in [("RK45", 6), ("RK23", 3)]:
+        r = integrate.solve_ivp(fun, (t0, t1), u0, method=method, rtol=rtol, atol=atol)
+        acc = len(r.t) - 1
+        rej = (r.nfev - 2) // per - acc
+        print(f"solve_ivp {method} {name}: y(t1) =", r.y[:, -1].tolist(), "nfev", r.nfev,
+              "accepted", acc, "rejected", rej, "status", r.status)
+print("exact x' = -2 t x^2, x(0) = 1: x(2) = 1/(1 + 4) =", repr(1 / 5))
+
+
+# ODE Phase 4: dense output. `Examples.lotkaVolterraAt` is the dopri5 solution (rtol = atol = 1e-8) on
+# [0, 15] from (10, 5), evaluated at t = 7.5 by the cubic Hermite dense output; the reference is the
+# DOP853 dense output (rtol = atol = 1e-13), SciPy 1.16.2.
+lvd = integrate.solve_ivp(lotka_volterra, (0, 15), [10.0, 5.0], method="DOP853", rtol=1e-13,
+                          atol=1e-13, dense_output=True)
+print(f"Lotka-Volterra dense output t=7.5 (SciPy {scipy.__version__}, DOP853 1e-13):",
+      lvd.sol(7.5).tolist())
+
+
+# ODE Phase 4: events. `Examples.lotkaVolterraEvent` is `solveUntil` (dopri5, default tolerances) on
+# [0, 15] from (10, 5) with the event g = u[1] - 9 (the predators peak at 9.32, so the threshold 10
+# of the first version of the example never fires). The reference is `solve_ivp` with a terminal
+# event, DOP853 at rtol = atol = 1e-13 (SciPy 1.16.2: event time 0.1399393840096231, state
+# [4.458077733105842, 9.0]); RK45 at its default tolerances locates the event with its own dense
+# output at 0.13971068247238316 (2 steps), and at rtol = atol = 1e-8 at 0.13993938730580074.
+def lv_event(t, y):
+    return y[1] - 9
+
+
+lv_event.terminal = True
+for method, rtol, atol in [("DOP853", 1e-13, 1e-13), ("RK45", 1e-3, 1e-6), ("RK45", 1e-8, 1e-8)]:
+    ev = integrate.solve_ivp(lotka_volterra, (0, 15), [10.0, 5.0], method=method, rtol=rtol,
+                             atol=atol, events=lv_event)
+    print(f"Lotka-Volterra event u1 = 9 (SciPy {scipy.__version__}, {method} rtol={rtol} atol={atol}):",
+          "t", repr(float(ev.t_events[0][0])), "y", ev.y_events[0][0].tolist(), "steps", len(ev.t) - 1)
+
+
+# ODE Phase 5: one step of `Examples.lotkaVolterraStep`, `lotkaVolterraStepError` and
+# `lotkaVolterraErrorNorm`. SciPy's `rk_step` with the RK45 tableau (= dopri5) from t = 0,
+# y = (10, 5), h = 0.01. SciPy's error estimate is `h * K.T @ E` for the 7 stages
+# (the last row of K is f(t + h, y_new)). SciPy's `E = bhat - b` (RK45.E[0] = -0.0012326), so its
+# estimate is `h ∑ (b̂ᵢ − bᵢ) kᵢ`, the opposite sign of our `stepError`, `h ∑ (bᵢ − b̂ᵢ) kᵢ`.
+# The norm is `‖err / (atol + rtol · max(|y|, |y_new|))‖₂ / √n` at rtol = 1e-3,
+# atol = 1e-6 (the defaults of `ODE.Config`).
+from scipy.integrate._ivp.rk import RK45, rk_step
+
+y0 = np.array([10.0, 5.0])
+h = 0.01
+K = np.empty((RK45.n_stages + 1, 2))
+f0 = np.array(lotka_volterra(0.0, y0))
+y1, f1 = rk_step(lambda t, y: np.array(lotka_volterra(t, y)), 0.0, y0, f0, h, RK45.A, RK45.B,
+                 RK45.C, K)
+err = h * (K.T @ RK45.E)
+scale = 1e-6 + 1e-3 * np.maximum(np.abs(y0), np.abs(y1))
+print(f"Lotka-Volterra rk_step RK45 (SciPy {scipy.__version__}) h = 0.01: y_new", y1.tolist(),
+      "error", err.tolist(), "norm", repr(float(np.linalg.norm(err / scale) / np.sqrt(2))))
+
+
+# ODE Phase 5: the heat equation u_t = u_xx on (0, 1), zero Dirichlet values, by the method of lines
+# (`Examples.heatRhs`, `heatInit`, `heat`, `heatFixed`, `heatUntil`): n interior nodes
+# x_i = (i+1) dx, dx = 1/(n+1), u' = (u_{i-1} - 2 u_i + u_{i+1}) / dx^2. The initial value
+# sin(pi x) + sin(3 pi x) / 2 is a sum of two eigenvectors of the discrete Laplacian, so the
+# semi-discrete solution is exp(-l1 t) sin(pi x) + exp(-l3 t) sin(3 pi x) / 2,
+# l_k = 4 / dx^2 sin^2(k pi dx / 2). `heat` = RK45 (rtol = 1e-6, atol = 1e-9) on n = 2001, t1 = 1e-5.
+def heat_setup(n):
+    dx = 1.0 / (n + 1)
+    xs = (np.arange(n) + 1) * dx
+    lam = lambda k: 4.0 / dx**2 * np.sin(k * np.pi * dx / 2) ** 2
+    u0 = np.sin(np.pi * xs) + 0.5 * np.sin(3 * np.pi * xs)
+
+    def rhs(t, u):
+        p = np.zeros(n + 2)
+        p[1:-1] = u
+        return (p[:-2] - 2 * u + p[2:]) / dx**2
+
+    def exact(t):
+        return np.exp(-lam(1) * t) * np.sin(np.pi * xs) + 0.5 * np.exp(-lam(3) * t) * np.sin(3 * np.pi * xs)
+
+    return dx, xs, lam, u0, rhs, exact
+
+
+n_heat, t1_heat = 2001, 1e-5
+dx, xs, lam, u0, rhs, exact = heat_setup(n_heat)
+r = integrate.solve_ivp(rhs, (0.0, t1_heat), u0, method="RK45", rtol=1e-6, atol=1e-9)
+acc = len(r.t) - 1
+rej = (r.nfev - 2) // 6 - acc
+print(f"heat n={n_heat} t1={t1_heat} RK45 rtol=1e-6 atol=1e-9 (SciPy {scipy.__version__}):",
+      "accepted", acc, "rejected", rej, "nfev", r.nfev, "status", r.status,
+      "middle value", repr(float(r.y[n_heat // 2, -1])),
+      "max error vs exact", float(np.max(np.abs(r.y[:, -1] - exact(t1_heat)))))
+# the event u_mid = 1/4: the root of exp(-l1 t) - exp(-l3 t) / 2 = 1/4 (n = 51 for `heatUntil`)
+n_ev = 51
+dx, xs, lam, u0, rhs, exact = heat_setup(n_ev)
+t_ev = optimize.brentq(lambda t: np.exp(-lam(1) * t) - 0.5 * np.exp(-lam(3) * t) - 0.25, 0.0, 1.0,
+                       xtol=1e-16, rtol=1e-15)
+print(f"heat n={n_ev} event middle value = 1/4: t =", repr(t_ev))
+def heat_event(t, u):
+    return u[n_ev // 2] - 0.25
+heat_event.terminal = True
+r = integrate.solve_ivp(rhs, (0.0, 1.0), u0, method="RK45", rtol=1e-6, atol=1e-9, events=heat_event)
+acc = len(r.t) - 1
+print(f"heat n={n_ev} RK45 rtol=1e-6 atol=1e-9 terminal event (SciPy {scipy.__version__}):",
+      "t", repr(float(r.t_events[0][0])), "accepted", acc, "nfev", r.nfev)
