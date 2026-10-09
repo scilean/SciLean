@@ -5,6 +5,9 @@ Workflow-allowed-escapes: sorry
 
 ## Status
 
+Phases 1–5 are done; what is left of the ODE area is `solve_tendsto` (`Proof: hard`) and the rows of
+`comparison.json` outside this plan (`ode.stiff`, multistep and the rest).
+
 Written 2026-10-08. **Start only after the fill plan (`ai/notes/scilean_reborn_fill_plan.md`,
 PR #3) is merged into `master`.** It runs in parallel with the linear algebra plan (`ai/notes/scilean_reborn_linalg_plan.md`). Both append to the same
 places (root imports, `Examples.lean`, test registration, `plan_values.py`, `README.md`,
@@ -105,6 +108,14 @@ is a decision for Tomáš.
   has the `LoopPreserves` stop clause and `solve_dxs` (`StoreDxs`); `Spec/Dense.lean` the dense
   output theorems; `Spec/Event.lean` `solveUntilFinal_eq`. `Theory/Hermite.lean` has the
   interpolant and its error bounds (Mathlib only).
+
+- **Where Phase 5 left the shared pieces** (for later areas, e.g. `ode.stiff`). `Examples.lean`
+  (`## ODE`) has the pure final-state and one-step examples and the heat equation; its heat
+  examples are functions of `n`, never closed constants (the test executable imports `Examples`).
+  `SciLeanRebornTests/Main.lean`'s `main` takes `List String` and hands `--ode-heat-memory`
+  arguments to `heatMemoryProbe`: a measurement that needs a fresh process goes there. Run-time
+  allocations are counted as page faults, not with `IO.getNumHeartbeats` (design §8, the note on counting allocations). A benchmark
+  row may have several problem files, `<row id>.<problem>.json`, and `id` is the file stem.
 
 ## Phase 1: Tableaux and the single step [done]
 
@@ -451,21 +462,6 @@ ODE area set to `done`. README status for the ODE area.
   docstring says cubic Hermite, so this would change the contract. (b) `solveUntil` stops at the
   first sign change; an exact zero at the start (`g t0 x0 = 0`) never fires until `g` leaves zero
   and changes sign again, as with SciPy.
-- Phase 5. Memory of the final-state in-place path (`testHeatMemory`, heat equation, child
-  processes, `/proc`). The peak resident set grows by `2048 kB` (`116`–`308 kB` without huge
-  pages) for RK4 with `1000` and `10⁴` steps and Dormand–Prince with `464` and `4812` steps at
-  `n = 4000`, against `65544 kB` for the storing `solveFixed` with `1000` steps. Buffers per step:
-  `IO.getNumHeartbeats` does not count arrays or `FloatArray`s of any size (they come from
-  `lean_alloc_object`, a plain `mi_malloc`), so buffers are counted as page faults with mimalloc's
-  arenas off (`258.25` faults per `1 MiB` buffer). Result: `0` buffers per RK4 step and per
-  accepted or rejected Dormand–Prince attempt (at most one fault of noise), `5` per storing RK4 step
-  (the positive control). This answers the Phase 1 Finding: `axpy`, `copyInto`, the stage kernel and
-  the buffer swaps run in place on unique buffers; no Impl change was needed. Small allocations
-  remain (not buffers): `99` per RK4 step, `286`/`283` per accepted/rejected attempt, `6` of them per
-  `axpy`/`copyInto` (a `Layout` constructor here and the shape and stride vectors NumLean's kernels
-  build per call). The observer, the attempt kernel and the event check stay closures with boxed
-  float arguments in the specialized loops.
-
 - Phase 5. Benchmarks (`lake exe scileanbench`, `python3 SciLeanRebornTests/bench/run_scipy.py`,
   SciPy 1.16.2 `solve_ivp(method='RK45')`, dopri5 on the Lean side, Float, one machine, 18 logical
   CPUs). **Not final**: `uptime` showed a load average of 6.6 → 5.9 (the other plans were
@@ -496,20 +492,25 @@ ODE area set to `done`. README status for the ODE area.
   rejected, `evals` 224 at `t1 = 1e-5` and `evals` 33776 at `t1 = 1e-3`, equal to RK45's `nfev` (so
   `dopri5` reproduces RK45's step sequence on a 2001-dimensional state, as on the Phase 3 rows); at
   `t1 = 1e-5` the middle value differs from RK45's by 4.0e-9 (sums of the stages in a different
-  order, amplified by the stiff modes). The step is limited by stability (`h ≲ 3.3 / λmax ≈ 2·10⁻⁷`): `t1 = 1e-4` takes
-  465 accepted steps. The event `u_mid = 1/4` at `n = 51`: 448 steps, time error against the root of
+  order, amplified by the stiff modes). The step is limited by stability
+  (`h ≲ 3.3 / λmax ≈ 2·10⁻⁷`): `t1 = 1e-4` takes 465 accepted steps. The event `u_mid = 1/4` at `n = 51`: 448 steps, time error against the root of
   `e^{−λ₁ t} − ½ e^{−λ₃ t} = 1/4` (`Roots.brent` at `Float`) 5.2e-8, RK45's event time has error
   3.5e-8 with the same 448 accepted steps.
-- Phase 5. Memory and allocation (`testHeatMemory`, closing the Phase 1 "not measured" item). The
-  final-state in-place path runs in place on unique buffers: peak growth `2048 kB` for RK4 with 1000
-  and 10⁴ steps and Dormand–Prince with 464 and 4812 steps at `n = 4000` (116–308 kB without huge
-  pages), against `65544 kB` for the storing `solveFixed` with the out-of-place right-hand side; `0`
+- Phase 5. Memory and allocation (`testHeatMemory`, heat equation, child processes, `/proc`; closing
+  the Phase 1 "not measured" item). The final-state in-place path runs in place on unique buffers:
+  peak growth `2048 kB` for RK4 with 1000 and 10⁴ steps and Dormand–Prince with 464 and 4812 steps
+  at `n = 4000` (116–308 kB without huge pages), against `65544 kB` for the storing `solveFixed`
+  with the out-of-place right-hand side. `IO.getNumHeartbeats` does not count arrays or
+  `FloatArray`s of any size (they come from `lean_alloc_object`, a plain `mi_malloc`), so buffers
+  are counted as page faults with mimalloc's arenas off (`258.25` faults per `1 MiB` buffer): `0`
   buffers per RK4 step and per accepted or rejected attempt (at most one fault of noise, below
-  `0.001` buffers), `5.00` per storing step. Small allocations, printed not asserted: `99` per RK4
-  step, `286` per accepted and `283` per rejected Dormand–Prince attempt, `96` per storing step; six
-  of them per `axpy`/`copyInto` (a `Layout` constructor in `Impl/Vec.lean` and five shape and stride
-  objects in NumLean's kernels). The `testHeatMemory` run adds 2.4–4.0 s (under load) to the run of
-  `lake exe scileantests`, `testHeat` about `0.1 s`.
+  `0.001` buffers), `5.00` per storing step. So `axpy`, `copyInto`, the stage kernel and the buffer
+  swaps run in place; no Impl change was needed. Small allocations, printed not asserted: `99` per
+  RK4 step, `286` per accepted and `283` per rejected Dormand–Prince attempt, `96` per storing step;
+  six of them per `axpy`/`copyInto` (a `Layout` constructor in `Impl/Vec.lean` and five shape and
+  stride objects in NumLean's kernels). The observer, the attempt kernel and the event check stay
+  closures with boxed float arguments in the specialized loops. The `testHeatMemory` run adds
+  2.4–4.0 s (under load) to the run of `lake exe scileantests`, `testHeat` about `0.1 s`.
 - Phase 5. In-place against out-of-place on the heat benchmark (Q6). One temporary runner entry
   (`ODE.solveFinal` with a `Tensor.ofFn` right-hand side, not kept), same problem, same machine
   under load, five invocations: in place 0.60–1.54 s, out of place 2.02–4.30 s per call (minimum
