@@ -24,6 +24,12 @@ The kernels work on a flat row-major copy of the matrix (the entry `(i, j)` at `
 `rlt`/`req`. Each column is its own `step`, with the dot product and the update as separate simple
 loops.
 
+`applyQT`, `applyQ` and `q` apply the reflectors `Hⱼ = 1 - τⱼ vⱼ vⱼᵀ` of the compact form to a
+vector (`Q` is never formed by `applyQT`/`applyQ`): `w = x[j] + Σ_{i>j} vⱼ[i] x[i]`, then
+`x[j] -= τⱼ w` and `x[i] -= τⱼ w vⱼ[i]`, with `vⱼ` read from column `j` of `f.qr`. The scalar `τⱼ`
+is never tested for zero (`τⱼ = 0` is exactly the identity). `q` applies `applyQ` to the unit
+vectors, column by column.
+
 -- GAP(N9): NumLean has no factorization kernels, so these are Lean loops over flat storage, fine
 for matrices up to `≈ 100 × 100`.
 
@@ -163,6 +169,96 @@ def r (f : QR R I J) : R^[J, J] :=
       a.get (flatIdx nI nJ (k.1 / nJ) (k.1 % nJ) h.2 hj)
     else 0
   u.reindex (J := J × J)
+
+/-- The dot product `x[j] + Σ_{i>j} vⱼ[i] x[i]` of the Householder vector `vⱼ` (the leading `1`
+implicit, the rest in column `j` of the flat `m × n` matrix `qr`) with `x`. -/
+def vecDot (m n j : ℕ) (hjm : j < m) (hjn : j < n) (qr : R^[m * n]) (x : R^[m]) : R := Id.run do
+  let mut w : R := x.get ⟨j, hjm⟩
+  for_all_fast hi : i in (j + 1)...m do
+    have hi' : i < m := (Std.Rco.mem_iff.mp hi).2
+    let vi : R := qr.get (flatIdx m n i j hi' hjn)
+    let xi : R := x.get ⟨i, hi'⟩
+    w := w + vi * xi
+  return w
+
+/-- `x - tw · vⱼ`: `x[j] -= tw` and `x[i] -= tw vⱼ[i]` for `i > j`, with `vⱼ` read from column `j`
+of the flat `m × n` matrix `qr`. -/
+def vecUpdate (m n j : ℕ) (hjm : j < m) (hjn : j < n) (tw : R) (qr : R^[m * n]) (x : R^[m]) :
+    R^[m] := Id.run do
+  let mut x := x
+  let xj : R := x.get ⟨j, hjm⟩
+  x := x.set ⟨j, hjm⟩ (xj - tw)
+  for_all_fast hi : i in (j + 1)...m do
+    have hi' : i < m := (Std.Rco.mem_iff.mp hi).2
+    let vi : R := qr.get (flatIdx m n i j hi' hjn)
+    let xi : R := x.get ⟨i, hi'⟩
+    x := x.set ⟨i, hi'⟩ (xi - tw * vi)
+  return x
+
+/-- The reflector `Hⱼ = 1 - τⱼ vⱼ vⱼᵀ` applied to `x`: `x - τⱼ (vⱼᵀ x) vⱼ`. -/
+def applyReflector (m n j : ℕ) (hjm : j < m) (hjn : j < n) (qr : R^[m * n]) (tau : R^[n])
+    (x : R^[m]) : R^[m] :=
+  vecUpdate m n j hjm hjn (tau.get ⟨j, hjn⟩ * vecDot m n j hjm hjn qr x) qr x
+
+/-- `Qᵀ x = Hₖ₋₁ ⋯ H₀ x` for the flat `m × n` matrix `qr` and `tau`: the reflectors `H₀, H₁, …`
+applied in this order, for `j < min m n` (`k = min m n`). -/
+def applyQTLoop (m n : ℕ) (qr : R^[m * n]) (tau : R^[n]) (x : R^[m]) : R^[m] := Id.run do
+  let mut x := x
+  for_all_fast hj : j in 0...(min m n) do
+    have hj' : j < min m n := (Std.Rco.mem_iff.mp hj).2
+    x := applyReflector m n j (lt_of_lt_of_le hj' (min_le_left _ _))
+      (lt_of_lt_of_le hj' (min_le_right _ _)) qr tau x
+  return x
+
+/-- `Q x = H₀ ⋯ Hₖ₋₁ x`: the reflectors in the order `Hₖ₋₁, …, H₀`, for `k = min m n`. -/
+def applyQLoop (m n : ℕ) (qr : R^[m * n]) (tau : R^[n]) (x : R^[m]) : R^[m] := Id.run do
+  let mut x := x
+  for_all_fast hr : r in 0...(min m n) do
+    have hr' : r < min m n := (Std.Rco.mem_iff.mp hr).2
+    -- `j = min m n - 1 - r` runs from `min m n - 1` down to `0`
+    let j : ℕ := min m n - 1 - r
+    have hj : j < min m n := by omega
+    x := applyReflector m n j (lt_of_lt_of_le hj (min_le_left _ _))
+      (lt_of_lt_of_le hj (min_le_right _ _)) qr tau x
+  return x
+
+/-- The thin `Q` on flat storage: the flat row-major `m × n` matrix whose column `c < m` is
+`Q e_c` (`applyQLoop` of the unit vector) and whose columns `c ≥ m` are zero. -/
+def thinQ (m n : ℕ) (qr : R^[m * n]) (tau : R^[n]) : R^[m * n] :=
+  letI : Inhabited R := ⟨0⟩
+  Id.run do
+    let mut out : R^[m * n] := 0
+    for_all_fast hc : c in 0...n do
+      have hc' : c < n := (Std.Rco.mem_iff.mp hc).2
+      if c < m then
+        let e : R^[m] := Tensor.ofFn fun i : Fin m => if i.1 = c then 1 else 0
+        let x := applyQLoop m n qr tau e
+        for_all_fast hi : i in 0...m do
+          have hi' : i < m := (Std.Rco.mem_iff.mp hi).2
+          out := out.set (flatIdx m n i c hi' hc') (x.get ⟨i, hi'⟩)
+    return out
+
+/-- `Qᵀ b` for the implicit full `Q = H₀ ⋯ Hₖ₋₁` of `f` (`k = min nI nJ`): the reflectors
+`H₀, H₁, …` applied in this order to `b`. `τⱼ` is not tested for zero. Cost `O(m n)`. -/
+def applyQT (f : QR R I J) (b : R^[I]) : R^[I] :=
+  let a : R^[nI * nJ] := f.qr.reindex (J := Fin (nI * nJ))
+  let tau : R^[nJ] := f.tau.reindex (J := Fin nJ)
+  (applyQTLoop nI nJ a tau (b.reindex (J := Fin nI))).reindex (J := I)
+
+/-- `Q b` for the implicit full `Q` of `f`: the reflectors `Hₖ₋₁, …, H₀` applied in this order to
+`b`. Cost `O(m n)`. -/
+def applyQ (f : QR R I J) (b : R^[I]) : R^[I] :=
+  let a : R^[nI * nJ] := f.qr.reindex (J := Fin (nI * nJ))
+  let tau : R^[nJ] := f.tau.reindex (J := Fin nJ)
+  (applyQLoop nI nJ a tau (b.reindex (J := Fin nI))).reindex (J := I)
+
+/-- The thin `Q` of `f`, `R^[I, J]`: column `c` is `Q e_c`, i.e. `applyQ f e_c`, for `c < nI`. For
+`c ≥ nI` (only possible for a wide `f`, outside the intended use `nJ ≤ nI`) the column is zero.
+Formed column by column with the same reflector kernel as `applyQ`, `O(m n min(m, n))`. -/
+def q (f : QR R I J) : R^[I, J] :=
+  let a : R^[nI * nJ] := f.qr.reindex (J := Fin (nI * nJ))
+  let tau : R^[nJ] := f.tau.reindex (J := Fin nJ)
+  (thinQ nI nJ a tau).reindex (J := I × J)
 
 end QR
 

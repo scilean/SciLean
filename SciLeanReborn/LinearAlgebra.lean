@@ -195,15 +195,18 @@ def factor (A : R^[I, J]) : QR R I J :=
 
 /-- `Qᵀ b` for the implicit full `Q = H₀ ⋯ Hₙ₋₁` of `f`, a vector in `R^[I]`: the reflectors
 `H₀, H₁, …` applied in this order to `b`. Cost `O(m n)` and no matrix is formed. -/
-def applyQT (f : QR R I J) (b : R^[I]) : R^[I] := sorry
+def applyQT (f : QR R I J) (b : R^[I]) : R^[I] :=
+  Impl.LinearAlgebra.QR.applyQT f b
 
 /-- `Q b` for the implicit full `Q` of `f`: the reflectors `Hₙ₋₁, …, H₀` applied in this order to
 `b`. Cost `O(m n)`. -/
-def applyQ (f : QR R I J) (b : R^[I]) : R^[I] := sorry
+def applyQ (f : QR R I J) (b : R^[I]) : R^[I] :=
+  Impl.LinearAlgebra.QR.applyQ f b
 
 /-- The thin `Q` of `f`, the first `nJ` columns of the full `Q`, as a matrix `R^[I, J]` with
 `Qᵀ Q = 1`: column `j` is `Q eⱼ`. Meant for `nJ ≤ nI`. Cost `O(m n²)`. -/
-def q (f : QR R I J) : R^[I, J] := sorry
+def q (f : QR R I J) : R^[I, J] :=
+  Impl.LinearAlgebra.QR.q f
 
 /-- The factor `R` of `f`, upper triangular and square, `R^[J, J]`: the entries of `f.qr` on and
 above the diagonal (rows `j < nJ`), `0` below. Meant for `nJ ≤ nI`. -/

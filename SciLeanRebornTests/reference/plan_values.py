@@ -514,3 +514,33 @@ print("qr 50x30: qr[0,0]", repr(float(q50[0, 0])), " qr[29,29]", repr(float(q50[
 print("qr 50x30: sum R", repr(float(R50.sum())), " sum |R|", repr(float(np.abs(R50).sum())),
       " trace R", repr(float(np.trace(R50))), " ||R||_F", repr(float(np.linalg.norm(R50))),
       " ||A||_F", repr(float(np.linalg.norm(Q50))))
+
+# Linear algebra: the implicit Q (`QR.applyQT`, `QR.applyQ`, `QR.q`): `Q_full.T @ b` and `Q_full @ b`
+# from the full `scipy.linalg.qr(A)` (an m x m `Q` formed by LAPACK `orgqr` from the same reflectors),
+# and the thin `Q` of `mode='economic'` (m x min(m, n); ours is m x n, with zero columns `c >= m` for
+# a wide matrix)
+def qmul_refs(M, b):
+    M = np.array(M, dtype=float)
+    Qf, _ = sla.qr(M)
+    Qe, _ = sla.qr(M, mode="economic")
+    b = np.array(b, dtype=float)
+    return Qf.T @ b, Qf @ b, Qe
+
+for name, M, b in [("Examples.qr 4x3", [[1.0, 0.0, 1.0], [1.0, 1.0, 0.0], [1.0, 2.0, 1.0], [1.0, 3.0, 3.0]],
+                    [1.0, 2.0, 3.0, 4.0]),
+                   ("wide 2x3", [[1.0, 2.0, 3.0], [4.0, 5.0, 6.0]], [1.0, -2.0]),
+                   ("[[2,1],[0,3],[0,4]]", [[2.0, 1.0], [0.0, 3.0], [0.0, 4.0]], [1.0, 2.0, 3.0])]:
+    qtb, qb, Qe = qmul_refs(M, b)
+    print(f"Q {name}: b =", b, " Q^T b =", repr(qtb.tolist()), " Q b =", repr(qb.tolist()),
+          " thin Q =", repr(Qe.tolist()))
+
+# 50x30 matrix `Q50` above with `b_i = i - 20`
+b50 = np.array([i - 20.0 for i in range(50)])
+qtb50, qb50, Qe50 = qmul_refs(Q50, b50)
+print("Q 50x30: ||b||", repr(float(np.linalg.norm(b50))))
+for nm, v in [("Q^T b", qtb50), ("Q b", qb50)]:
+    print(f"Q 50x30 {nm}: sum", repr(float(v.sum())), " sum |.|", repr(float(np.abs(v).sum())),
+          " entries 0, 10, 29, 30, 49:", [repr(float(v[k])) for k in (0, 10, 29, 30, 49)])
+print("Q 50x30 thin Q: sum", repr(float(Qe50.sum())), " sum |Q|", repr(float(np.abs(Qe50).sum())),
+      " Q[0,0]", repr(float(Qe50[0, 0])), " Q[49,29]", repr(float(Qe50[49, 29])),
+      " Q[10,3]", repr(float(Qe50[10, 3])), " Q[25,17]", repr(float(Qe50[25, 17])))

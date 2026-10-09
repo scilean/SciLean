@@ -7,16 +7,17 @@ import SciLeanReborn.LinearAlgebra.Spec.Tridiagonal
 # LinearAlgebra tests
 
 `LU.factor`, `LU.solve`, `Cholesky.factor`, `Cholesky.solve` (and `solveLower`, `solveUpper` through it), `Tridiagonal.solve` and
-`Tridiagonal.solveCyclic`, `QR.factor` and `QR.r` of `SciLeanReborn.Impl.LinearAlgebra` at `Float`.
+`Tridiagonal.solveCyclic`, `QR.factor`, `QR.r`, `QR.applyQT`, `QR.applyQ` and `QR.q` of `SciLeanReborn.Impl.LinearAlgebra` at `Float`.
 
 The base entry points `LinearAlgebra.LU.factor`, `LU.solve`, `LU.lower`, `LU.upper`, `LU.det`,
 `LU.rowPerm`, `solveUpperTriangular`, `solveLowerTriangular`, `Cholesky.factor`, `Cholesky.solve`,
-`solveTridiagonal`, `solveCyclicTridiagonal`, `QR.factor` and `QR.r` (which delegate to the above) are tested on the
+`solveTridiagonal`, `solveCyclicTridiagonal`, `QR.factor`, `QR.r`, `QR.applyQT`, `QR.applyQ` and
+`QR.q` (which delegate to the above) are tested on the
 same systems by `runBase`, which also checks `Examples.luSolve`, `Examples.tridiagonal` and
 `Examples.cholesky` and `Examples.qr`. Phase 2 (LU, Cholesky, triangular and tridiagonal solves) is fully tested; the
 theorems of the base entry points have no runtime content. Still to be tested, when implemented,
 against SciPy:
-`QR.applyQT`, `QR.applyQ`, `QR.q`, `givens`,
+`givens`,
 `lstsq` (least squares by QR, and minimum-norm by SVD), `schur` (with `hessenberg`, eigenvalues),
 `svd` (and truncation), `scipy.sparse.linalg.cg`, `gmres` and `eigsh` (Arnoldi, Lanczos, Ritz
 values). No test may call an entry point whose body is still `sorry`: compiled `sorry` panics.
@@ -70,6 +71,17 @@ Reference: `numpy.linalg.solve` and `numpy.linalg.det` (NumPy 2.3.3) and `scipy.
   entry at absolute tolerance `1e-14` (`1e-12` for the 3×3, entries up to 175), the 50×30 values
   at relative `1e-10` (`1e-9` for the small entries `qr[49,29]` and `qr[10,3]`; absolute `4.3e-8` and
   `3.1e-8` for the two sums that cancel to `O(1)` against terms summing to `≈ 400`).
+
+* The implicit `Q`: `Q_full.T @ b` and `Q_full @ b` for the full `Q` of `scipy.linalg.qr(A)` (SciPy
+  1.16.2) and the thin `Q` of `mode='economic'`, on `Examples.qr` with `b = [1, 2, 3, 4]` (`Qᵀ b =
+  [-5, -2.236…, -6.7e-16, -4.4e-16]`), the wide 2×3 matrix with `b = [1, -2]`, `[[2,1],[0,3],[0,4]]`
+  with `b = [1, 2, 3]` (`Qᵀ b = [1, -3.6, 0.2]`) and the 50×30 matrix with `b_i = i - 20`
+  (`‖b‖ = 106.88779163215975`; sums and entries of `Qᵀ b`, `Q b` and the thin `Q`). The values are
+  compared at absolute `1e-13` (the small cases) or relative `1e-10` (the 50×30 sums; absolute
+  `1.8e-8` for the sum of the thin `Q`, which is 1.51 against `Σ|Q| = 172.9`). The identities
+  `max |Q R - A|`, `max |Qᵀ Q - I|`, the two round trips and `|‖Qᵀ b‖ - ‖b‖|` are checked at
+  `1e-12` (the small cases) and `1e-13` (`Q R - A`, `Qᵀ Q - I`) or `1e-12` (round trips, norm) for
+  the 50×30 case. The wide matrix has a zero third column in our thin `Q`, checked exactly.
 
 Tridiagonal systems: `d_i = 4 + i % 3`, `l_i = -1 + 0.1 (i % 4)`, `u_i = -1.5 + 0.2 (i % 3)`,
 `b_i = i + 1` (diagonally dominant). They are checked against `numpy.linalg.solve` of the dense
@@ -452,6 +464,166 @@ def checkQRWith (pre : String)
   -- `Q` is orthogonal, so `‖R‖_F = ‖A‖_F = 22.265875235435953`
   expectRel s!"{pre} 50×30 ‖R‖_F (scipy)" normR.sqrt 22.265875235435953 1e-12
 
+/-- Checks the vector `v` against the reference `ref` entry by entry at the absolute tolerance
+`tol`. -/
+def checkVecNear {n : ℕ} (name : String) (v : Float^[n]) (ref : List Float) (tol : Float) :
+    IO Unit :=
+  for i in List.finRange n do
+    expectNear s!"{name}[{i}] (scipy)" v[i] ref[i.val]! tol
+
+/-- The Euclidean norm of a vector. -/
+def vecNorm {n : ℕ} (v : Float^[n]) : Float :=
+  ((List.finRange n).foldl (fun s i => s + v[i] * v[i]) (0 : Float)).sqrt
+
+/-- The maximum absolute entry of `u - v`. -/
+def vecDiff {n : ℕ} (u v : Float^[n]) : Float :=
+  (List.finRange n).foldl (fun m i => max m (u[i] - v[i]).abs) 0
+
+/-- The maximum absolute entry of `Q R - A` for the thin `Q : m × n` and `R : n × n`. -/
+def qrReconError {m n : ℕ} (Q : Float^[Fin m, Fin n]) (R : Float^[Fin n, Fin n])
+    (A : Float^[Fin m, Fin n]) : Float :=
+  (List.finRange m).foldl (fun e i =>
+    (List.finRange n).foldl (fun e j =>
+      let s := (List.finRange n).foldl (fun s k => s + Q[(i, k)] * R[(k, j)]) (0 : Float)
+      max e (s - A[(i, j)]).abs) e) 0
+
+/-- The maximum absolute entry of `Qᵀ Q - I` over the first `min m n` columns of the thin `Q`
+(the other columns of a wide `Q` are zero). -/
+def qOrthError {m n : ℕ} (Q : Float^[Fin m, Fin n]) : Float :=
+  (List.finRange n).foldl (fun e c =>
+    (List.finRange n).foldl (fun e d =>
+      if c.val < m ∧ d.val < m then
+        let s := (List.finRange m).foldl (fun s i => s + Q[(i, c)] * Q[(i, d)]) (0 : Float)
+        max e (s - if c = d then 1 else 0).abs
+      else e) e) 0
+
+/-- Implicit-`Q` tests of one case, for the entry points `fac`, `apQT`, `apQ`, `qq`, `rr` (the Impl
+or the base ones): `Qᵀ b` and `Q b` against the references (`Q_full.T @ b`, `Q_full @ b` for
+`scipy.linalg.qr(A)`), the thin `Q` against `scipy.linalg.qr(A, mode='economic')` (the columns
+`c ≥ qRef[0].length` of a wide `Q` must be exactly `0`), and the reconstruction, orthogonality,
+round-trip and norm checks, all at the absolute tolerance `tol` (`tol` is for the references; the
+identities are checked at `10 · tol`). -/
+def checkQCase {m n : ℕ} (pre : String)
+    (fac : {m n : ℕ} → Float^[Fin m, Fin n] → SciLeanReborn.LinearAlgebra.QR Float (Fin m) (Fin n))
+    (apQT apQ : {m n : ℕ} → SciLeanReborn.LinearAlgebra.QR Float (Fin m) (Fin n) → Float^[m] →
+      Float^[m])
+    (qq : {m n : ℕ} → SciLeanReborn.LinearAlgebra.QR Float (Fin m) (Fin n) → Float^[Fin m, Fin n])
+    (rr : {m n : ℕ} → SciLeanReborn.LinearAlgebra.QR Float (Fin m) (Fin n) → Float^[Fin n, Fin n])
+    (A : Float^[m, n]) (b : Float^[m]) (qtbRef qbRef : List Float) (qRef : List (List Float))
+    (tol : Float) : IO Unit := do
+  let f := fac A
+  let qtb := apQT f b
+  let qb := apQ f b
+  checkVecNear s!"{pre} Qᵀ b" qtb qtbRef tol
+  checkVecNear s!"{pre} Q b" qb qbRef tol
+  let Q := qq f
+  for i in List.finRange m do
+    for c in List.finRange n do
+      if c.val < (qRef[0]!).length then
+        expectNear s!"{pre} thin Q[{i},{c}] (scipy)" Q[(i, c)] (qRef[i.val]!)[c.val]! tol
+      else expect s!"{pre} thin Q[{i},{c}] = 0" (Q[(i, c)] == 0) s!"{Q[(i, c)]}"
+  let rec_ := qrReconError Q (rr f) A
+  expect s!"{pre} max |Q R - A|" (rec_ ≤ 10 * tol) s!"{rec_}"
+  let orth := qOrthError Q
+  expect s!"{pre} max |Qᵀ Q - I|" (orth ≤ 10 * tol) s!"{orth}"
+  let rt1 := vecDiff (apQ f qtb) b
+  let rt2 := vecDiff (apQT f qb) b
+  expect s!"{pre} max |Q (Qᵀ b) - b|" (rt1 ≤ 10 * tol) s!"{rt1}"
+  expect s!"{pre} max |Qᵀ (Q b) - b|" (rt2 ≤ 10 * tol) s!"{rt2}"
+  let dn := (vecNorm qtb - vecNorm b).abs
+  expect s!"{pre} |‖Qᵀ b‖ - ‖b‖|" (dn ≤ 10 * tol) s!"{dn}"
+
+/-- The vector `b_i = i - 20` of the 50×30 implicit-`Q` tests. -/
+def qrB50 : Float^[50] := Tensor.ofFn fun i : Fin 50 => i.val.toFloat - 20.0
+
+/-- Implicit-`Q` tests of one set of entry points (the Impl or the base ones); throws on failure.
+References: `scipy.linalg.qr(A)` (full `Q`) and `mode='economic'` (SciPy 1.16.2), computed by
+`reference/plan_values.py`. -/
+def checkQWith (pre : String)
+    (fac : {m n : ℕ} → Float^[Fin m, Fin n] → SciLeanReborn.LinearAlgebra.QR Float (Fin m) (Fin n))
+    (apQT apQ : {m n : ℕ} → SciLeanReborn.LinearAlgebra.QR Float (Fin m) (Fin n) → Float^[m] →
+      Float^[m])
+    (qq : {m n : ℕ} → SciLeanReborn.LinearAlgebra.QR Float (Fin m) (Fin n) → Float^[Fin m, Fin n])
+    (rr : {m n : ℕ} → SciLeanReborn.LinearAlgebra.QR Float (Fin m) (Fin n) → Float^[Fin n, Fin n]) :
+    IO Unit := do
+  -- `Examples.qr`'s 4×3 matrix and `b = [1, 2, 3, 4]`; entries of size at most 5, references
+  -- compared at `1e-13` (`Qᵀ b` has two entries at the `1e-16` level, which SciPy computes as
+  -- `-6.7e-16` and `-4.4e-16`), the identities at `1e-12`
+  checkQCase s!"{pre} 4×3" fac apQT apQ qq rr
+    (⊞[[1.0, 0.0, 1.0], [1.0, 1.0, 0.0], [1.0, 2.0, 1.0], [1.0, 3.0, 3.0]] : Float^[4, 3])
+    ⊞[1.0, 2.0, 3.0, 4.0]
+    [-5.0, -2.23606797749979, -6.661338147750939e-16, -4.440892098500626e-16]
+    [3.0139217472693502, -4.1921849811470215, 0.8147406754855684, -1.6364774416078987]
+    [[-0.5, 0.6708203932499368, 0.5275043787166296],
+      [-0.5, 0.22360679774997894, -0.5934424260562084],
+      [-0.5, -0.223606797749979, -0.3956282840374722],
+      [-0.5, -0.6708203932499369, 0.46156633137705083]] 1e-13
+  -- the wide 2×3 matrix, `b = [1, -2]`: `Q` is 2×2 (our thin `Q` has a zero third column)
+  checkQCase s!"{pre} wide 2×3" fac apQT apQ qq rr (⊞[[1.0, 2.0, 3.0], [4.0, 5.0, 6.0]] :
+      Float^[2, 3]) ⊞[1.0, -2.0]
+    [1.697749375254331, -1.4552137502179976] [1.697749375254331, -1.4552137502179976]
+    [[-0.24253562503633308, -0.970142500145332], [-0.970142500145332, 0.24253562503633286]] 1e-13
+  -- `[[2,1],[0,3],[0,4]]` (`τ₀ = 0`, so `H₀ = 1`), `b = [1, 2, 3]`
+  checkQCase s!"{pre} zero subcolumn" fac apQT apQ qq rr (⊞[[2.0, 1.0], [0.0, 3.0], [0.0, 4.0]] :
+      Float^[3, 2]) ⊞[1.0, 2.0, 3.0]
+    [1.0, -3.6000000000000005, 0.19999999999999984]
+    [1.0, -3.6000000000000005, 0.19999999999999973]
+    [[1.0, 0.0], [0.0, -0.6000000000000001], [0.0, -0.8]] 1e-13
+  -- the 50×30 matrix with `b_i = i - 20` (`‖b‖ = 106.88779163215975`): sums and some entries
+  let f := fac qrA50
+  let qtb := apQT f qrB50
+  let qb := apQ f qrB50
+  let Q := qq f
+  let sumv {k : ℕ} (v : Float^[k]) := (List.finRange k).foldl (fun s i => s + v[i]) (0 : Float)
+  let sumabsv {k : ℕ} (v : Float^[k]) :=
+    (List.finRange k).foldl (fun s i => s + v[i].abs) (0 : Float)
+  -- entries of size up to 35, sums of 50 of them, condition number 7.44: relative `1e-10`
+  expectRel s!"{pre} 50×30 sum Qᵀ b (scipy)" (sumv qtb) 255.72834385037834 1e-10
+  expectRel s!"{pre} 50×30 sum |Qᵀ b| (scipy)" (sumabsv qtb) 648.7462988279635 1e-10
+  expectRel s!"{pre} 50×30 sum Q b (scipy)" (sumv qb) 148.3402970972415 1e-10
+  expectRel s!"{pre} 50×30 sum |Q b| (scipy)" (sumabsv qb) 557.9440266246785 1e-10
+  for (k, want) in [((0 : Fin 50), 11.345328457293402), (10, 30.189898185092204),
+      (29, 33.33335731661997), (30, -17.000660681048274), (49, 23.997641920267707)] do
+    expectRel s!"{pre} 50×30 (Qᵀ b)[{k}] (scipy)" qtb[k] want 1e-10
+  for (k, want) in [((0 : Fin 50), 9.400060861202963), (10, 9.946726578360064),
+      (29, 8.512236807240463), (30, -2.706910233316849), (49, 2.2430380105462726)] do
+    expectRel s!"{pre} 50×30 (Q b)[{k}] (scipy)" qb[k] want 1e-10
+  -- the thin `Q`: entries at absolute `1e-12`; the sum (1.51, against `Σ|Q| = 172.9`) at the scale
+  -- of `Σ|Q|`, absolute `1e-10 · 172.9`
+  let mut sumQ : Float := 0
+  let mut sumAbsQ : Float := 0
+  for i in List.finRange 50 do
+    for c in List.finRange 30 do
+      sumQ := sumQ + Q[(i, c)]
+      sumAbsQ := sumAbsQ + Q[(i, c)].abs
+  expectNear s!"{pre} 50×30 sum thin Q (scipy)" sumQ 1.5085855564898316 1.8e-8
+  expectRel s!"{pre} 50×30 sum |thin Q| (scipy)" sumAbsQ 172.8854745535868 1e-10
+  expectNear s!"{pre} 50×30 Q[0,0] (scipy)" Q[((0 : Fin 50), (0 : Fin 30))]
+    (-0.23874849447166246) 1e-12
+  expectNear s!"{pre} 50×30 Q[49,29] (scipy)" Q[((49 : Fin 50), (29 : Fin 30))]
+    (-0.01697987355674338) 1e-12
+  expectNear s!"{pre} 50×30 Q[10,3] (scipy)" Q[((10 : Fin 50), (3 : Fin 30))]
+    0.06918678456864581 1e-12
+  expectNear s!"{pre} 50×30 Q[25,17] (scipy)" Q[((25 : Fin 50), (17 : Fin 30))]
+    (-0.30932413928975727) 1e-12
+  -- identities: `Q R - A` and `Qᵀ Q - I` are sums of 30 terms of size at most 1 (tolerance
+  -- `1e-13`); the round trips and the norm involve entries of size up to 35 (`1e-12`)
+  let rec_ := qrReconError Q (rr f) qrA50
+  expect s!"{pre} 50×30 max |Q R - A|" (rec_ ≤ 1e-13) s!"{rec_}"
+  let orth := qOrthError Q
+  expect s!"{pre} 50×30 max |Qᵀ Q - I|" (orth ≤ 1e-13) s!"{orth}"
+  let rt1 := vecDiff (apQ f qtb) qrB50
+  let rt2 := vecDiff (apQT f qb) qrB50
+  expect s!"{pre} 50×30 max |Q (Qᵀ b) - b|" (rt1 ≤ 1e-12) s!"{rt1}"
+  expect s!"{pre} 50×30 max |Qᵀ (Q b) - b|" (rt2 ≤ 1e-12) s!"{rt2}"
+  let dn := (vecNorm qtb - vecNorm qrB50).abs
+  expect s!"{pre} 50×30 |‖Qᵀ b‖ - ‖b‖|" (dn ≤ 1e-12) s!"{dn}"
+  -- column 2 of the thin `Q` is `Q e₂` (exactly the same kernel: tolerance `1e-15`)
+  let e2 : Float^[50] := Tensor.ofFn fun i : Fin 50 => if i.val = 2 then 1.0 else 0.0
+  let qe2 := apQ f e2
+  for i in List.finRange 50 do
+    expectNear s!"{pre} 50×30 Q e₂ = thin Q column 2, entry {i}" qe2[i] Q[(i, (2 : Fin 30))] 1e-15
+
 end SciLeanRebornTests.LinearAlgebra
 
 /-- LU tests at `Float`; throws on failure. -/
@@ -509,6 +681,8 @@ def SciLeanRebornTests.LinearAlgebra.run : IO Unit := do
   checkCholeskyWith "Cholesky" (fun A => Cholesky.factor A) (fun c b => Cholesky.solve c b)
   runTridiagonal
   checkQRWith "QR" (fun A => QR.factor A) (fun f => QR.r f)
+  checkQWith "QR" (fun A => QR.factor A) (fun f b => QR.applyQT f b) (fun f b => QR.applyQ f b)
+    (fun f => QR.q f) (fun f => QR.r f)
 
 /-- Tests of the base entry points that delegate to `Impl`; throws on failure. The values are the
 NumPy references of `run` and `runTridiagonal`. -/
@@ -596,6 +770,10 @@ def SciLeanRebornTests.LinearAlgebra.runBase : IO Unit := do
     (fun c b => SciLeanReborn.LinearAlgebra.Cholesky.solve c b)
   checkQRWith "base QR" (fun A => SciLeanReborn.LinearAlgebra.QR.factor A)
     (fun f => SciLeanReborn.LinearAlgebra.QR.r f)
+  checkQWith "base QR" (fun A => SciLeanReborn.LinearAlgebra.QR.factor A)
+    (fun f b => SciLeanReborn.LinearAlgebra.QR.applyQT f b)
+    (fun f b => SciLeanReborn.LinearAlgebra.QR.applyQ f b)
+    (fun f => SciLeanReborn.LinearAlgebra.QR.q f) (fun f => SciLeanReborn.LinearAlgebra.QR.r f)
   -- `Examples.qr` is the 4×3 matrix above (`geqrf` output of `scipy.linalg.qr(A, mode='raw')`)
   checkQRResult "Examples.qr" Examples.qr (SciLeanReborn.LinearAlgebra.QR.r Examples.qr)
     [[-2.0, -3.0, -2.4999999999999996],
