@@ -11,8 +11,11 @@ convergence tables of every method, `Examples.lotkaVolterraRK4`), `ODE.solveFina
 `ODE.solveFinalInPlace` (bitwise against a reference adaptive loop), `ODE.solve` (invariants of the
 arrays, and step counts, `evals` and errors against SciPy `RK45`/`RK23`/`DOP853`), `ODE.Result.eval`
 (`testEval`: nodes bitwise, end pieces, exact cubics, the error bound of `solve_eval_error_le` on
-known solutions, `Examples.lotkaVolterraAt` against SciPy `DOP853` dense output). To test in
-Phase 4: `ODE.solveUntil`.
+known solutions, `Examples.lotkaVolterraAt` against SciPy `DOP853` dense output), `ODE.solveUntil`
+and `ODE.solveUntilFinal(InPlace)` (`testSolveUntil`: a bouncing ball with closed-form impact
+times, `x' = −x` against `ln 2`, equality with `solve` without an event, the `evals` rule against
+a reference loop, backward integration, `Examples.lotkaVolterraEvent` against SciPy `solve_ivp`
+events).
 References: SciPy `solve_ivp` with `RK45`/`DOP853`, `dense_output` and `events` (DOP853 at
 `rtol = atol = 1e-13` for the Lotka–Volterra value); the Lotka–Volterra system of
 `Examples.lotkaVolterra`; the observed convergence orders of every method on problems with known
@@ -1605,6 +1608,294 @@ def testEval : IO Unit := do
   testEvalError
   testEvalLotkaVolterra
 
+/-! ## Events -/
+
+/-- Bitwise (`==`) equality of two arrays of states. -/
+def sameStates {k : ℕ} (a b : Array (Float^[k])) : Bool :=
+  a.size == b.size && (List.range a.size).all fun i => sameState a[i]! b[i]!
+
+/-- All fields of two results, bitwise (`==`). -/
+def sameResult {k : ℕ} (a b : ODE.Result Float (Float^[k])) : Bool :=
+  a.t == b.t && sameState a.x b.x && a.ts == b.ts && sameStates a.xs b.xs &&
+    sameStates a.dxs b.dxs && a.status == b.status && a.steps == b.steps && a.evals == b.evals
+
+/-- The five fields of two final results, bitwise (`==`). -/
+def sameFinalK {k : ℕ} (a b : ODE.FinalResult Float (Float^[k])) : Bool :=
+  a.t == b.t && sameState a.x b.x && a.status == b.status && a.steps == b.steps &&
+    a.evals == b.evals
+
+/-- The bouncing ball `u = (height, velocity)`, `u' = (u₁, −9.81)`. -/
+def fBall (_ : Float) (u : Float^[2]) : Float^[2] := ⊞[u[(1 : Fin 2)], -9.81]
+
+/-- The event function `g = u₀` (height) of the bouncing ball. -/
+def gHeight (_ : Float) (u : Float^[2]) : Float := u[(0 : Fin 2)]
+
+/-- `fBall` as an in-place right-hand side. -/
+def fBallInPlace (t : Float) (x dx : Float^[2]) : Float^[2] := Impl.ODE.copyInto (fBall t x) dx
+
+/-- The reference loop of `refLoop` with an event: after an accepted step to `(tNew, xNew)` it stops
+(status `.event`, `t` and `x` the end of that step, not the located point) if `gPrev ≠ 0` and
+`gPrev * g tNew xNew ≤ 0`; `gPrev` is `g` at the old point. -/
+def refLoopUntil {k : ℕ} (m : ODE.Method Float) (f : Float → Float^[k] → Float^[k])
+    (g : Float → Float^[k] → Float) (cfg : ODE.Config Float) (q : ℕ) (t1 dir : Float) :
+    ℕ → Float → Float^[k] → Float → Float → Bool → Bool → RefRun k → RefRun k
+  | 0, t, x, _, _, _, _, o => { o with t, x, status := .maxSteps }
+  | fuel + 1, t, x, habs, gPrev, rejected, newPoint, o =>
+    if habs < cfg.minStep then { o with t, x, status := .stepTooSmall }
+    else
+      let h := dir * habs
+      let last := 0 ≤ dir * (t + h - t1)
+      let h := if last then t1 - t else h
+      let o := if newPoint then { o with points := o.points + 1 } else o
+      let xNew := ODE.step m f t h x
+      let err := ODE.errorNorm cfg x xNew (ODE.stepError m f t h x)
+      let habs := refCap cfg (h.abs * refFactor q rejected err)
+      if err ≤ 1 then
+        let o := { o with
+          accepted := o.accepted + 1
+          ts := o.ts.push t
+          xs := o.xs.push x
+          hs := o.hs.push h }
+        let tNew := if last then t1 else t + h
+        let gNew := g tNew xNew
+        if gPrev != 0 && gPrev * gNew ≤ 0 then { o with t := tNew, x := xNew, status := .event }
+        else if last then { o with t := t1, x := xNew, status := .success }
+        else refLoopUntil m f g cfg q t1 dir fuel (t + h) xNew habs gNew false true o
+      else
+        refLoopUntil m f g cfg q t1 dir fuel t x habs gPrev true false
+          { o with rejected := o.rejected + 1 }
+
+/-- The reference run of `ODE.solveUntil` up to the event (`refSolve` with `refLoopUntil`). -/
+def refUntil {k : ℕ} (m : ODE.Method Float) (f : Float → Float^[k] → Float^[k])
+    (g : Float → Float^[k] → Float) (t0 t1 : Float) (x0 : Float^[k]) (cfg : ODE.Config Float) :
+    RefRun k :=
+  let q := if m.tableau.bHat.isSome then m.order else m.order + 1
+  let habs := if cfg.initStep == 0 then refInitialStep f cfg q t0 t1 x0 else refCap cfg cfg.initStep.abs
+  refLoopUntil m f g cfg q t1 (if t0 < t1 then 1 else -1) cfg.maxSteps t0 x0 habs (g t0 x0) false
+    true { t := t0, x := x0 }
+
+/-- (a) Bouncing ball from height `10` at rest, event `g = height`, three bounces: each run
+restarts from the located time with height exactly `0` (so `g = 0` at the start does not stop) and
+velocity `−0.9 v`, on `[t, 100]`. The impact times are `T₁ = √(2·10/9.81)`, `T₂ = T₁ + 1.8 T₁`,
+`T₃ = T₂ + 1.62 T₁` and the impact velocities `−9.81 T₁`, `−0.9 · 9.81 T₁`, `−0.81 · 9.81 T₁`.
+The solution is quadratic, so dopri5 and the cubic Hermite interpolant are exact up to rounding.
+Measured: time errors ≤ 1.8e-14, height at the located point ≤ 3.6e-15, velocity errors
+≤ 6.4e-14; each run takes 6 steps and 38 evals. The tolerances are `1e-10` (time), `1e-9` (height,
+velocity). -/
+def testBouncingBall : IO Unit := do
+  let t1 := Float.sqrt (2 * 10 / 9.81)
+  let times := [t1, t1 + 1.8 * t1, t1 + 1.8 * t1 + 1.62 * t1]
+  let vels := [-9.81 * t1, -0.9 * 9.81 * t1, -0.81 * 9.81 * t1]
+  let mut t : Float := 0
+  let mut x : Float^[2] := ⊞[10.0, 0.0]
+  let mut worstT : Float := 0
+  let mut worstH : Float := 0
+  let mut worstV : Float := 0
+  for k in [0:3] do
+    let r := ODE.solveUntil fBall t 100 x gHeight .dopri5 {}
+    expect s!"bounce {k} status" (r.status == .event)
+    let eT := (r.t - times[k]!).abs
+    let eH := r.x[(0 : Fin 2)].abs
+    let eV := (r.x[(1 : Fin 2)] - vels[k]!).abs
+    IO.println s!"bounce {k + 1}: steps {r.steps}, evals {r.evals}, t = {r.t} (exact {times[k]!}), |dt| {sci eT}, height {sci eH}, |dv| {sci eV}"
+    expect s!"bounce {k} time" (eT ≤ 1e-10) s!"{eT}"
+    expect s!"bounce {k} height" (eH ≤ 1e-9) s!"{eH}"
+    expect s!"bounce {k} velocity" (eV ≤ 1e-9) s!"{eV}"
+    expect s!"bounce {k} last entry" (r.ts[r.steps]! == r.t && sameState r.xs[r.steps]! r.x)
+    worstT := max worstT eT
+    worstH := max worstH eH
+    worstV := max worstV eV
+    t := r.t
+    x := ⊞[0.0, -0.9 * r.x[(1 : Fin 2)]]
+  IO.println s!"bouncing ball: max time error {sci worstT}, height {sci worstH}, velocity {sci worstV}"
+
+/-- The decay `x' = −x`. -/
+def fDecay (t : Float) (u : Float^[1]) : Float^[1] := fNeg t u
+
+/-- The event function `x − c`. -/
+def gLevel (c : Float) (_ : Float) (u : Float^[1]) : Float := u[(0 : Fin 1)] - c
+
+/-- (b) `x' = −x` from `1` with the event `x = 1/2`: the located time against `ln 2` and the state
+against `1/2`, for dopri5, tsit5, rk4 and heunEuler at the default tolerances (`rtol = 1e-3`,
+`atol = 1e-6`) and at `rtol = 1e-8`, `atol = 1e-10`. The state `x(tE)` is `1/2` to `6e-17` by
+construction (Brent's residual on the interpolant). The time error comes from the cubic Hermite
+interpolant of a step of a few tenths, amplified by `1/|x'| = 2`. Measured `|t − ln 2|` (default,
+`1e-8`): dopri5 1.5e-3, 1.4e-7; tsit5 2.4e-3, 3.3e-7; rk4 9.8e-4, 4.2e-8; heunEuler 1.9e-4, 1.9e-9
+(steps 2, 9; 2, 8; 3, 13; 19, 5409). The tolerances are `5e-3` at the defaults (`rtol = 1e-3`, so
+the event time is as accurate as a few `rtol`) and `1e-6` at `1e-8`. -/
+def testUntilDecay : IO Unit := do
+  let ln2 := Float.log 2
+  for (name, m) in [("dopri5", ODE.Method.dopri5), ("tsit5", .tsit5), ("rk4", .rk4),
+      ("heunEuler", .heunEuler)] do
+    for (cname, cfg, tol) in [("default", ({} : ODE.Config Float), 5e-3),
+        ("1e-8", { rtol := 1e-8, atol := 1e-10 }, 1e-6)] do
+      let r := ODE.solveUntil fDecay 0 5 ⊞[1.0] (gLevel 0.5) m cfg
+      let eT := (r.t - ln2).abs
+      let eX := (r.x[(0 : Fin 1)] - 0.5).abs
+      IO.println s!"until x' = -x {name} {cname}: steps {r.steps}, t = {r.t}, |t - ln 2| {sci eT}, |x - 1/2| {sci eX}"
+      expect s!"until decay {name} {cname} status" (r.status == .event)
+      expect s!"until decay {name} {cname} time" (eT ≤ tol) s!"{eT}"
+      expect s!"until decay {name} {cname} state" (eX ≤ tol) s!"{eX}"
+
+/-- (c) No sign change: `solveUntil` is `solve` on all fields, bitwise, with `.success`, for
+the event functions `x + 1` (never zero) and `x − 1` (zero at the start only, `x` stays below),
+for dopri5, tsit5, rk4, heunEuler and `lateEuler`, and for the pendulum with `u₀ + 5`; the
+final-state variants are `solve`'s `final`. -/
+def testUntilNoEvent : IO Unit := do
+  let mut runs := 0
+  for (name, m) in [("dopri5", ODE.Method.dopri5), ("tsit5", .tsit5), ("rk4", .rk4),
+      ("heunEuler", .heunEuler), ("lateEuler", lateEuler)] do
+    for (gname, c) in [("x + 1", -1.0), ("x - 1", 1.0)] do
+      let a := ODE.solveUntil fDecay 0 5 ⊞[1.0] (gLevel c) m {}
+      let b := ODE.solve fDecay 0 5 ⊞[1.0] m {}
+      expect s!"until no event {name} {gname}" (sameResult a b && a.status == .success)
+      expect s!"until final no event {name} {gname}"
+        (sameFinalK (ODE.solveUntilFinal fDecay 0 5 ⊞[1.0] (gLevel c) m {}) b.final)
+      runs := runs + 1
+    let a := ODE.solveUntil fTensor 0 10 (⊞[0.5, -0.3] : Float^[2])
+      (fun _ u => u[(0 : Fin 2)] + 5) m {}
+    let b := ODE.solve fTensor 0 10 (⊞[0.5, -0.3] : Float^[2]) m {}
+    expect s!"until no event {name} pendulum" (sameResult a b && a.status == .success)
+    runs := runs + 1
+  IO.println s!"until without an event: {runs} runs equal solve bitwise"
+
+/-- (d) At an event (`x' = −x`, `g = x − 1/2`, and the pendulum with `g = u₀ − 0.2`): the located
+point is the last entry of `ts`/`xs` and equals `t`/`x`, `ts.size = steps + 1` (also for `xs`,
+`dxs`), the status is `.event`, the times are strictly increasing up to the located time, the
+last `dxs` entry is `f tE xE` (uncounted); `solveUntilFinal` and `solveUntilFinalInPlace` (with an
+in-place `f`) equal `(solveUntil …).final` on all five fields. -/
+def testUntilEvent : IO Unit := do
+  let mut runs := 0
+  for (name, m) in [("dopri5", ODE.Method.dopri5), ("tsit5", .tsit5), ("rk4", .rk4),
+      ("heunEuler", .heunEuler), ("bs3", bsMethod), ("lateEuler", lateEuler)] do
+    for (cname, cfg) in [("default", ({} : ODE.Config Float)),
+        ("1e-6", { rtol := 1e-6, atol := 1e-6 })] do
+      let tag := s!"{name} {cname}"
+      let r := ODE.solveUntil fDecay 0 5 ⊞[1.0] (gLevel 0.5) m cfg
+      expect s!"until event {tag} status" (r.status == .event)
+      expect s!"until event {tag} sizes" (r.ts.size == r.steps + 1 && r.xs.size == r.steps + 1 &&
+        r.dxs.size == r.steps + 1)
+      expect s!"until event {tag} last entry" (r.ts[r.steps]! == r.t && sameState r.xs[r.steps]! r.x)
+      expect s!"until event {tag} last dxs" (sameState r.dxs[r.steps]! (fDecay r.t r.x))
+      expect s!"until event {tag} increasing"
+        ((List.range r.steps).all fun i => r.ts[i]! < r.ts[i + 1]!)
+      expect s!"until event {tag} final" (sameFinalK (ODE.solveUntilFinal fDecay 0 5 ⊞[1.0]
+        (gLevel 0.5) m cfg) r.final)
+      expect s!"until event {tag} final in place" (sameFinalK (ODE.solveUntilFinalInPlace
+        fNegInPlace 0 5 ⊞[1.0] (gLevel 0.5) m cfg) r.final)
+      let x0 : Float^[2] := ⊞[0.5, -0.3]
+      let g (_ : Float) (u : Float^[2]) : Float := u[(0 : Fin 2)] - 0.2
+      let r := ODE.solveUntil fTensor 0 10 x0 g m cfg
+      expect s!"until event pendulum {tag} status" (r.status == .event)
+      expect s!"until event pendulum {tag} last entry"
+        (r.ts[r.steps]! == r.t && sameState r.xs[r.steps]! r.x && r.ts.size == r.steps + 1 &&
+          sameState r.dxs[r.steps]! (fTensor r.t r.x))
+      expect s!"until event pendulum {tag} final" (sameFinalK (ODE.solveUntilFinal fTensor 0 10 x0 g
+        m cfg) r.final)
+      expect s!"until event pendulum {tag} final in place" (sameFinalK (ODE.solveUntilFinalInPlace
+        fInPlace 0 10 x0 g m cfg) r.final)
+      expectNear s!"until event pendulum {tag} g at the located point" (g r.t r.x) 0 1e-3
+      runs := runs + 2
+  let b := ODE.solveUntil fBall 0 100 (⊞[10.0, 0.0] : Float^[2]) gHeight .dopri5 {}
+  expect "until event ball final in place" (sameFinalK (ODE.solveUntilFinalInPlace fBallInPlace 0 100
+    (⊞[10.0, 0.0] : Float^[2]) gHeight .dopri5 {}) b.final)
+  IO.println s!"until at an event: {runs} runs, sizes, last entry, final-state variants checked"
+
+/-- (e) The `evals` rule: for a stop at the accepted step number `steps`, `evals` is `solve`'s count
+for the same attempts (the formula `evalsFormula` on the counts of the reference loop `refUntil`)
+plus the end-derivative calls: `0` for dopri5 and tsit5 (stage 0 reused, FSAL), `1` for
+heunEuler, rk4 and bs3 (the end of the step is not a stage), `2` for `lateEuler` (neither). Also
+the steps, rejected attempts and status of the reference; `x' = −x` with `g = x − 1/2` and the
+pendulum with `g = u₀ − 0.2`, at the defaults and at `1e-6`. -/
+def testUntilEvals : IO Unit := do
+  let methods : List (String × ODE.Method Float × EvalShape) :=
+    [("dopri5", .dopri5, ⟨7, true, true, true⟩), ("tsit5", .tsit5, ⟨7, true, true, true⟩),
+     ("heunEuler", .heunEuler, ⟨2, true, false, true⟩), ("rk4", .rk4, ⟨4, true, false, false⟩),
+     ("bs3", bsMethod, ⟨4, true, false, true⟩), ("lateEuler", lateEuler, ⟨1, false, false, false⟩)]
+  let mut runs := 0
+  for (name, m, sh) in methods do
+    let extra := (if sh.reuse then 0 else 1) + (if sh.fsal then 0 else 1)
+    for (cname, cfg) in [("default", ({} : ODE.Config Float)),
+        ("1e-6", { rtol := 1e-6, atol := 1e-6 })] do
+      let tag := s!"{name} {cname}"
+      let g1 := gLevel 0.5
+      let r := ODE.solveUntil fDecay 0 5 ⊞[1.0] g1 m cfg
+      let o := refUntil m fDecay g1 0 5 ⊞[1.0] cfg
+      let want := evalsFormula sh (cfg.initStep == 0) o + extra
+      expect s!"until evals {tag} decay status" (o.status == .event && r.status == .event)
+      expect s!"until evals {tag} decay steps" (r.steps == o.accepted) s!"{r.steps} vs {o.accepted}"
+      expect s!"until evals {tag} decay" (r.evals == want)
+        s!"{r.evals} vs {want} (accepted {o.accepted}, rejected {o.rejected}, extra {extra})"
+      let x0 : Float^[2] := ⊞[0.5, -0.3]
+      let g2 (_ : Float) (u : Float^[2]) : Float := u[(0 : Fin 2)] - 0.2
+      let r := ODE.solveUntil fTensor 0 10 x0 g2 m cfg
+      let o := refUntil m fTensor g2 0 10 x0 cfg
+      let want := evalsFormula sh (cfg.initStep == 0) o + extra
+      expect s!"until evals {tag} pendulum status" (o.status == .event && r.status == .event)
+      expect s!"until evals {tag} pendulum steps" (r.steps == o.accepted)
+        s!"{r.steps} vs {o.accepted}"
+      expect s!"until evals {tag} pendulum" (r.evals == want)
+        s!"{r.evals} vs {want} (accepted {o.accepted}, rejected {o.rejected}, extra {extra})"
+      expect s!"until evals {tag} pendulum t" (sameState r.xs[r.steps - 1]! o.xs[o.accepted - 1]!)
+      runs := runs + 2
+  IO.println s!"until evals: {runs} runs against the reference loop"
+
+/-- (f) Backward integration with an event: `x' = −x` from `1` on `[0, −5]` with `g = x − 3` locates
+`−ln 3`; the harmonic oscillator `(cos t, −sin t)` from `(1, 0)` on `[0, −5]` with `g = u₀` locates
+`−π/2` with the state `(0, 1)`. At the default tolerances. Measured: dopri5 `|t + ln 3|` 8.8e-5 (3
+steps), oscillator `|t + π/2|` 3.5e-4 and state error 4.3e-4 (5 steps); on the decay tsit5 6.8e-5,
+rk4 1.2e-3, heunEuler 3.0e-4. Tolerances `1e-3` (dopri5, oscillator) and `3e-3` (the other
+methods). -/
+def testUntilBackward : IO Unit := do
+  let pi : Float := 3.141592653589793
+  let r := ODE.solveUntil fDecay 0 (-5) ⊞[1.0] (gLevel 3) .dopri5 {}
+  let eT := (r.t + Float.log 3).abs
+  IO.println s!"until backward x' = -x: steps {r.steps}, t = {r.t}, |t + ln 3| {sci eT}, |x - 3| {sci (r.x[(0 : Fin 1)] - 3).abs}"
+  expect "until backward decay" (r.status == .event && eT ≤ 1e-3 && r.ts[r.steps]! == r.t &&
+    (List.range r.steps).all fun i => r.ts[i + 1]! < r.ts[i]!)
+  let r := ODE.solveUntil fOsc 0 (-5) ⊞[1.0, 0.0] (fun _ u => u[(0 : Fin 2)]) .dopri5 {}
+  let eT := (r.t + pi / 2).abs
+  IO.println s!"until backward oscillator: steps {r.steps}, t = {r.t}, |t + pi/2| {sci eT}, |u - (0, 1)| {sci (maxAbsErr r.x [0, 1])}"
+  expect "until backward oscillator" (r.status == .event && eT ≤ 1e-3 && maxAbsErr r.x [0, 1] ≤ 1e-3)
+  for (name, m) in [("tsit5", ODE.Method.tsit5), ("rk4", .rk4), ("heunEuler", .heunEuler)] do
+    let r := ODE.solveUntil fDecay 0 (-5) ⊞[1.0] (gLevel 3) m {}
+    let eT := (r.t + Float.log 3).abs
+    IO.println s!"until backward x' = -x {name}: steps {r.steps}, |t + ln 3| {sci eT}"
+    expect s!"until backward decay {name}" (r.status == .event && eT ≤ 3e-3)
+
+/-- (g) `Examples.lotkaVolterraEvent` (dopri5, default tolerances, `g = u₁ − 9`) against SciPy 1.16.2
+`solve_ivp` with a terminal event, DOP853 at `rtol = atol = 1e-13` (`reference/plan_values.py`,
+'ODE Phase 4'): event time `0.1399393840096231`, state `(4.458077733105842, 9)`. SciPy's `RK45` at
+the default tolerances locates the event (with its own dense output, after the same 2 steps) at
+`0.13971068247238316`, state `(4.461630895757456, 9)`. Measured: after 2 steps, `t = 0.142195`, so
+`|t − t_DOP853| = 2.3e-3` (SciPy's RK45 is off by 2.3e-4 after the same steps: its dense output is
+of order 4, the cubic Hermite interpolant of order 3 is less accurate on the two long first steps)
+and the state differs by 4.8e-2, which is the time error times `|u₀'| ≈ 21` (the prey falls
+steeply). The tolerances are `5e-3` in time and `1e-1` in the state: a few `rtol` in time, as
+for `x' = −x`. -/
+def testUntilLotkaVolterra : IO Unit := do
+  let r := Examples.lotkaVolterraEvent
+  let dT := (r.t - 0.1399393840096231).abs
+  let dX := maxAbsErr r.x [4.458077733105842, 9.0]
+  IO.println s!"lotkaVolterraEvent: steps {r.steps}, t = {r.t} (SciPy DOP853 0.1399393840096231, RK45 0.13971068247238316), |dt| {sci dT}, state ({r.x[(0 : Fin 2)]}, {r.x[(1 : Fin 2)]}), |dx| {sci dX}"
+  expect "lotkaVolterraEvent status" (r.status == .event)
+  expect "lotkaVolterraEvent time" (dT ≤ 5e-3) s!"{dT}"
+  expect "lotkaVolterraEvent state" (dX ≤ 1e-1) s!"{dX}"
+  expect "lotkaVolterraEvent last entry" (r.ts[r.steps]! == r.t && sameState r.xs[r.steps]! r.x)
+
+/-- `ODE.solveUntil`, `ODE.solveUntilFinal` and `ODE.solveUntilFinalInPlace` (`Impl/Event.lean`):
+the bouncing ball, `x' = −x` against `ln 2`, no sign change (equal to `solve`), the invariants at an
+event, the `evals` rule against the reference loop, backward integration and
+`Examples.lotkaVolterraEvent` against SciPy. -/
+def testSolveUntil : IO Unit := do
+  testBouncingBall
+  testUntilDecay
+  testUntilNoEvent
+  testUntilEvent
+  testUntilEvals
+  testUntilBackward
+  testUntilLotkaVolterra
+
 /-- Runs the ODE tests. -/
 def run : IO Unit := do
   testTableaux
@@ -1623,5 +1914,6 @@ def run : IO Unit := do
   testSolve
   testSolveSciPy
   testEval
+  testSolveUntil
 
 end SciLeanRebornTests.ODE

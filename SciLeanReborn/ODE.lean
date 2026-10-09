@@ -7,6 +7,7 @@ public import SciLeanReborn.ODE.Impl.Attempt
 public import SciLeanReborn.ODE.Impl.Control
 public import SciLeanReborn.ODE.Impl.Dense
 public import SciLeanReborn.ODE.Impl.Error
+public import SciLeanReborn.ODE.Impl.Event
 public import SciLeanReborn.ODE.Impl.Fixed
 public import SciLeanReborn.ODE.Impl.Step
 public import SciLeanReborn.ODE.Impl.Vec
@@ -47,16 +48,18 @@ Initial value problems `x' = f t x`, `x t0 = x0` on `[t0, t1]`, states in `R^[I]
 * `step`, `stepError`, `errorNorm`: one step, its error estimate and the acceptance test.
 
 Implemented: `Method.tableau`, `step`, `stepError`, `errorNorm`, the fixed-step solvers
-`solveFixed`, `solveFixedFinal` and `solveFixedFinalInPlace`, and the adaptive solvers `solve`,
-`solveFinal` and `solveFinalInPlace`. Proved at `ℝ`: the one-step
+`solveFixed`, `solveFixedFinal` and `solveFixedFinalInPlace`, the adaptive solvers `solve`,
+`solveFinal` and `solveFinalInPlace`, and the event solvers `solveUntil` and
+`solveUntilFinalInPlace` (`solveUntilFinal` is defined from it). Proved at `ℝ`: the one-step
 theorems (`step_eq`, the method formulas `step_euler` … `step_heunEuler`, `step_polynomial`,
 `Method.quadrature_conditions`), the fixed-step theorems `solveFixed_eq_iterate`,
 `solveFixed_sizes`, `solveFixedFinal_eq`, `solveFixedFinalInPlace_eq` and `solveFixed_error_le`,
 and the adaptive ones `solve_sizes`, `solve_success_end`, `solve_accepted`, `solve_ts_strictMono`,
 `solve_error_le`, `solveFinal_eq` and `solveFinalInPlace_eq`, and the dense output theorems
 `solve_eval_node` and `solve_eval_error_le`.
-`solve_tendsto` stays `sorry` (`Proof: hard`). `Result.eval` is implemented (`Impl/Dense.lean`);
-`solveUntil`, the other final-state solvers and their theorems are still `sorry` (ODE plan, Phase 4).
+`solve_tendsto` stays `sorry` (`Proof: hard`). `Result.eval` is in `Impl/Dense.lean` and the event
+check in `Impl/Event.lean`; the other final-state solvers and their theorems are still `sorry` (ODE
+plan, Phase 4).
 -/
 
 @[expose] public section
@@ -132,7 +135,8 @@ the last entry of `ts`/`xs` (and `t`, `x`). `evals` counts as in `solve`, plus t
 of the Hermite interpolant used for the location; the `dxs` entry of the located point is not
 counted. -/
 def solveUntil (f : R → R^[I] → R^[I]) (t0 t1 : R) (x0 : R^[I]) (g : R → R^[I] → R)
-    (method : Method R := .dopri5) (cfg : Config R := {}) : Result R (R^[I]) := sorry
+    (method : Method R := .dopri5) (cfg : Config R := {}) : Result R (R^[I]) :=
+  Impl.ODE.solveUntil f t0 t1 x0 g method cfg
 
 /-- Final-state `solve`: the same step sequence, but only the final time, state, status and the
 counts are returned, in memory `O(state)`. `f t x dx` returns `f t x` written into the scratch
@@ -156,7 +160,8 @@ argument, one for the error estimate) are allocated once and `x0` is consumed, s
 becomes the state: memory `O(state)`. -/
 def solveUntilFinalInPlace (f : R → R^[I] → R^[I] → R^[I]) (t0 t1 : R) (x0 : R^[I])
     (g : R → R^[I] → R) (method : Method R := .dopri5) (cfg : Config R := {}) :
-    FinalResult R (R^[I]) := sorry
+    FinalResult R (R^[I]) :=
+  Impl.ODE.solveUntilFinalInPlace f t0 t1 x0 g method cfg
 
 /-- Final-state `solve` for a pure right-hand side, defined from `solveFinalInPlace` (which
 ignores `dx`): the same step sequence as `solve`, without the arrays. -/

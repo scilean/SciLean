@@ -492,3 +492,21 @@ lvd = integrate.solve_ivp(lotka_volterra, (0, 15), [10.0, 5.0], method="DOP853",
                           atol=1e-13, dense_output=True)
 print(f"Lotka-Volterra dense output t=7.5 (SciPy {scipy.__version__}, DOP853 1e-13):",
       lvd.sol(7.5).tolist())
+
+
+# ODE Phase 4: events. `Examples.lotkaVolterraEvent` is `solveUntil` (dopri5, default tolerances) on
+# [0, 15] from (10, 5) with the event g = u[1] - 9 (the predators peak at 9.32, so the threshold 10
+# of the first version of the example never fires). The reference is `solve_ivp` with a terminal
+# event, DOP853 at rtol = atol = 1e-13 (SciPy 1.16.2: event time 0.1399393840096231, state
+# [4.458077733105842, 9.0]); RK45 at its default tolerances locates the event with its own dense
+# output at 0.13971068247238316 (2 steps), and at rtol = atol = 1e-8 at 0.13993938730580074.
+def lv_event(t, y):
+    return y[1] - 9
+
+
+lv_event.terminal = True
+for method, rtol, atol in [("DOP853", 1e-13, 1e-13), ("RK45", 1e-3, 1e-6), ("RK45", 1e-8, 1e-8)]:
+    ev = integrate.solve_ivp(lotka_volterra, (0, 15), [10.0, 5.0], method=method, rtol=rtol,
+                             atol=atol, events=lv_event)
+    print(f"Lotka-Volterra event u1 = 9 (SciPy {scipy.__version__}, {method} rtol={rtol} atol={atol}):",
+          "t", repr(float(ev.t_events[0][0])), "y", ev.y_events[0][0].tolist(), "steps", len(ev.t) - 1)

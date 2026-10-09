@@ -11,9 +11,8 @@ public import SciLeanReborn.LinearAlgebra
 # Examples
 
 What calling the API looks like at `Float`. Every example is implemented and computable,
-except the ODE one that calls `solveUntil` (`lotkaVolterra`, `lotkaVolterraAt` and
-`lotkaVolterraRK4` are computable) and the linear algebra ones whose entry point is still `sorry` (only the LU and
-tridiagonal solves are computable), which are `noncomputable` until those are implemented;
+except the linear algebra ones whose entry point is still `sorry` (only the LU and tridiagonal
+solves are computable), which are `noncomputable` until those are implemented;
 `scileantests` runs the computable ones and checks the results.
 -/
 
@@ -190,8 +189,6 @@ noncomputable def gmresConvection : LinearAlgebra.Result Float (Float^[10]) :=
 def lotkaVolterraRhs (_t : Float) (u : Float^[2]) : Float^[2] :=
   ⊞[1.5 * u[0] - u[0] * u[1], u[0] * u[1] - 3 * u[1]]
 
--- `noncomputable` on `lotkaVolterraEvent`: drop it when `solveUntil` is implemented (Phase 4; its
--- body is `sorry`, and a closed constant would run at module initialization).
 /-- Adaptive Dormand–Prince on `[0, 15]` from `(10, 5)`. -/
 def lotkaVolterra : ODE.Result Float (Float^[2]) :=
   ODE.solve lotkaVolterraRhs 0 15 ⊞[10.0, 5.0] .dopri5 { rtol := 1e-8, atol := 1e-8 }
@@ -203,8 +200,9 @@ def lotkaVolterraAt : Float^[2] := lotkaVolterra.eval 7.5
 def lotkaVolterraRK4 : ODE.Result Float (Float^[2]) :=
   ODE.solveFixed lotkaVolterraRhs 0 15 ⊞[10.0, 5.0] 1500 .rk4
 
-/-- Stop when the predators reach 10. -/
-noncomputable def lotkaVolterraEvent : ODE.Result Float (Float^[2]) :=
-  ODE.solveUntil lotkaVolterraRhs 0 15 ⊞[10.0, 5.0] (fun _ u => u[1] - 10)
+/-- Stop when the predators reach 9 (they peak at 9.32 on `[0, 15]`, so a threshold of 10 would
+never fire). -/
+def lotkaVolterraEvent : ODE.Result Float (Float^[2]) :=
+  ODE.solveUntil lotkaVolterraRhs 0 15 ⊞[10.0, 5.0] (fun _ u => u[1] - 9)
 
 end SciLeanReborn.Examples
