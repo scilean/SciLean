@@ -283,6 +283,26 @@ print("solve_triangular 50x50 lower: sum x =", repr(float(sla_st(L50, b50, lower
       " unit_diagonal: sum x =",
       repr(float(sla_st(np.tril(D50, -1) + np.eye(50), b50, lower=True, unit_diagonal=True).sum())))
 
+# Linear algebra: Cholesky (scipy.linalg.cholesky(A, lower=True), SciPy 1.16.2): the 3x3 matrix of
+# `Examples.cholesky`, and the symmetric strictly diagonally dominant 50x50 matrix of
+# `SciLeanRebornTests/LinearAlgebra.lean` (60 on the diagonal, `(((7 (i + j) + i j) % 11) - 5) / 10`
+# off it): sum and trace of `L`, and max |L L^T - A|; indefinite, zero and negative-diagonal matrices
+# raise LinAlgError (our `factor` gives `none`)
+Ac = np.array([[4.0, 2, 2], [2, 5, 3], [2, 3, 6]])
+print("cholesky 3x3 lower:", sla.cholesky(Ac, lower=True).tolist())
+C50 = np.fromfunction(lambda i, j: np.where(i == j, 60.0, (((7 * (i + j) + i * j) % 11) - 5.0) / 10.0), (50, 50))
+assert (C50 == C50.T).all()
+Lc50 = sla.cholesky(C50, lower=True)
+print("cholesky 50x50 lower: sum L =", repr(float(Lc50.sum())), " trace L =", repr(float(np.trace(Lc50))),
+      " max |L L^T - A| =", float(np.abs(Lc50 @ Lc50.T - C50).max()))
+for M in ([[1.0, 2], [2, 1]], [[0.0, 0], [0, 0]], [[-1.0, 0], [0, 1]]):
+    try:
+        sla.cholesky(np.array(M), lower=True)
+        print("cholesky", M, "succeeds")
+    except np.linalg.LinAlgError:
+        print("cholesky", M, "raises LinAlgError (not positive definite)")
+print("cholesky [[4]]:", sla.cholesky(np.array([[4.0]]), lower=True).tolist())
+
 # Linear algebra: tridiagonal and cyclic tridiagonal solves (numpy.linalg.solve on the dense matrix),
 # the systems of `SciLeanRebornTests/LinearAlgebra.lean`: d_i = 4 + i%3, l_i = -1 + 0.1 (i%4),
 # u_i = -1.5 + 0.2 (i%3), b_i = i + 1

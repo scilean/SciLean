@@ -11,8 +11,8 @@ public import SciLeanReborn.LinearAlgebra
 # Examples
 
 What calling the API looks like at `Float`. Every example is implemented and computable,
-except the ODE ones and the linear algebra ones whose entry point is still `sorry` (only the LU
-and tridiagonal solves are computable), which are `noncomputable` until that area is
+except the ODE ones and the linear algebra ones whose entry point is still `sorry` (the LU,
+Cholesky and tridiagonal solves are computable), which are `noncomputable` until that area is
 implemented; `scileantests` runs the computable ones and checks the results.
 -/
 
@@ -123,7 +123,7 @@ def tridiagonal : Option (Float^[4]) :=
 -- `noncomputable` on the constants below: drop it when the area is implemented (the bodies are
 -- `sorry`, and a closed constant would run at module initialization).
 /-- Cholesky factorization of a 3×3 symmetric positive definite matrix. -/
-noncomputable def cholesky : Option (LinearAlgebra.Cholesky Float (Fin 3)) :=
+def cholesky : Option (LinearAlgebra.Cholesky Float (Fin 3)) :=
   LinearAlgebra.Cholesky.factor
     (⊞[[4.0, 2.0, 2.0], [2.0, 5.0, 3.0], [2.0, 3.0, 6.0]] : Float^[3, 3])
 

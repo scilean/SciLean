@@ -1,17 +1,18 @@
 import SciLeanReborn
+import SciLeanReborn.Examples
 import SciLeanRebornTests.Check
 import SciLeanReborn.LinearAlgebra.Spec.Tridiagonal
 
 /-!
 # LinearAlgebra tests
 
-`LU.factor`, `LU.solve` (and `solveLower`, `solveUpper` through it), `Tridiagonal.solve` and
+`LU.factor`, `LU.solve`, `Cholesky.factor` (and `solveLower`, `solveUpper` through it), `Tridiagonal.solve` and
 `Tridiagonal.solveCyclic` of `SciLeanReborn.Impl.LinearAlgebra` at `Float`.
 
 The base entry points `LinearAlgebra.LU.factor`, `LU.solve`, `solveUpperTriangular`,
 `solveTridiagonal` and `solveCyclicTridiagonal` (which delegate to the above) are tested on the
 same systems by `runBase`. Still to be tested, when implemented, against SciPy:
-`scipy.linalg.lu_factor` (LU, `det`), `cho_factor` (Cholesky), `qr` (Householder QR, `givens`),
+`qr` (Householder QR, `givens`),
 `lstsq` (least squares by QR, and minimum-norm by SVD), `schur` (with `hessenberg`, eigenvalues),
 `svd` (and truncation), `scipy.sparse.linalg.cg`, `gmres` and `eigsh` (Arnoldi, Lanczos, Ritz
 values). No test may call an entry point whose body is still `sorry`: compiled `sorry` panics.
@@ -22,6 +23,13 @@ Reference: `numpy.linalg.solve` and `numpy.linalg.det` (NumPy 2.3.3) and `scipy.
 * `[[0,2,1],[1,1,1],[2,1,3]] x = [1,2,3]` needs pivoting (zero leading entry); NumPy gives
   `[1.6666666666666667, 0.6666666666666666, -0.3333333333333333]`.
 * `[[0,1],[1,0]] x = [3,5]` gives `[5, 3]`.
+
+* `scipy.linalg.cholesky(A, lower=True)` (SciPy 1.16.2) of `[[4,2,2],[2,5,3],[2,3,6]]` (`Examples.cholesky`)
+  gives `L = [[2,0,0],[1,2,0],[1,1,2]]` (exact in `Float`, tolerance `1e-15`). For the symmetric
+  strictly diagonally dominant 50×50 matrix (60 on the diagonal, `(((7 (i + j) + i j) % 11) - 5) / 10`
+  off it) the sum of `L` is `388.75966547384655` and its trace `387.1805807010493` (relative `1e-10`),
+  and `max |L Lᵀ - A|` is checked at `1e-12` (SciPy: `1.4e-14`). The indefinite `[[1,2],[2,1]]`, the
+  zero matrix and `[[-1,0],[0,1]]` raise `LinAlgError`; ours give `none`.
 
 * `scipy.linalg.lu` of the first matrix gives `A = P L U` with `L = [[1,0,0],[0,1,0],[.5,.25,1]]`
   and `U = [[2,1,3],[0,2,1],[0,0,-.75]]`; our row map is `perm = [2, 0, 1]` (`P_ours = Pᵀ`), so
@@ -90,6 +98,80 @@ def unpackedShape {n : ℕ} (L U : Float^[n, n]) : Bool :=
 /-- Checks `|got - want| ≤ rtol · |want|` (relative error); throws naming the test and the values. -/
 def expectRel (name : String) (got want rtol : Float) : IO Unit :=
   expect name ((got - want).abs ≤ rtol * want.abs) s!"got {got}, want {want} (rel {rtol})"
+
+/-- The maximum absolute entry of `L Lᵀ - A`. -/
+def choleskyError {n : ℕ} (A L : Float^[n, n]) : Float :=
+  (List.finRange n).foldl (fun m i =>
+    (List.finRange n).foldl (fun m j =>
+      let s := (List.finRange n).foldl (fun s k => s + L[(i, k)] * L[(j, k)]) (0 : Float)
+      max m (s - A[(i, j)]).abs) m) 0
+
+/-- Whether `L` has exactly `0` above the diagonal and a positive diagonal. -/
+def choleskyShape {n : ℕ} (L : Float^[n, n]) : Bool :=
+  (List.finRange n).all fun i => (List.finRange n).all fun j =>
+    (if i < j then L[(i, j)] == 0 else true) && (if i = j then 0 < L[(i, j)] else true)
+
+/-- The symmetric strictly diagonally dominant 50×50 matrix of the Cholesky tests: 60 on the
+diagonal and `(((7 (i + j) + i j) % 11) - 5) / 10` off it (each row's off-diagonal sum is at most
+`49 / 2 < 60`, so it is positive definite). -/
+def choleskyD50 : Float^[50, 50] := Tensor.ofFn fun ij : Fin 50 × Fin 50 =>
+  if ij.1 = ij.2 then 60.0
+  else (((7 * (ij.1.val + ij.2.val) + ij.1.val * ij.2.val) % 11 : ℕ).toFloat - 5.0) / 10.0
+
+/-- Checks a Cholesky factorization `c` (of `Examples.cholesky`'s matrix, with any entries above
+the diagonal) against `scipy.linalg.cholesky(A, lower=True)`; `pre` prefixes the test names. -/
+def checkCholesky3 (pre : String) (c : SciLeanReborn.LinearAlgebra.Cholesky Float (Fin 3)) :
+    IO Unit := do
+  let Lref : List (List Float) := [[2, 0, 0], [1, 2, 0], [1, 1, 2]]
+  for i in List.finRange 3 do
+    for j in List.finRange 3 do
+      expectNear s!"{pre} L[{i},{j}] (scipy)" c.l[(i, j)] (Lref[i.val]!)[j.val]! 1e-15
+
+/-- Cholesky tests of one entry point `fac` (the Impl or the base one); throws on failure. -/
+def checkCholeskyWith (pre : String)
+    (fac : {n : ℕ} → Float^[Fin n, Fin n] → Option (SciLeanReborn.LinearAlgebra.Cholesky Float (Fin n))) :
+    IO Unit := do
+  -- `Examples.cholesky`'s matrix, and the same with garbage above the diagonal (not read)
+  let A : Float^[3, 3] := ⊞[[4.0, 2.0, 2.0], [2.0, 5.0, 3.0], [2.0, 3.0, 6.0]]
+  match fac A with
+  | none => throw <| IO.userError s!"test failed: {pre} 3×3 reported not positive definite"
+  | some c =>
+    checkCholesky3 s!"{pre} 3×3" c
+    expect s!"{pre} 3×3 zeros above the diagonal" (choleskyShape c.l)
+    -- tolerance `1e-14`: a few ulps of entries at most 6
+    expect s!"{pre} 3×3 max |L Lᵀ - A|" (choleskyError A c.l ≤ 1e-14) s!"{choleskyError A c.l}"
+  let G : Float^[3, 3] := ⊞[[4.0, 99.0, -7.0], [2.0, 5.0, 99.0], [2.0, 3.0, 6.0]]
+  match fac G with
+  | none => throw <| IO.userError s!"test failed: {pre} 3×3 with garbage reported failure"
+  | some c => checkCholesky3 s!"{pre} 3×3 garbage above" c
+  -- not positive definite: `[[1, 2], [2, 1]]` (pivot `1 - 4 < 0`), the zero matrix (pivot `0`),
+  -- a negative diagonal entry
+  expect s!"{pre} indefinite" (fac (⊞[[1.0, 2.0], [2.0, 1.0]] : Float^[2, 2])).isNone
+  expect s!"{pre} zero matrix" (fac (⊞[[0.0, 0.0], [0.0, 0.0]] : Float^[2, 2])).isNone
+  expect s!"{pre} negative diagonal" (fac (⊞[[-1.0, 0.0], [0.0, 1.0]] : Float^[2, 2])).isNone
+  expect s!"{pre} negative last diagonal" (fac (⊞[[1.0, 0.0], [0.0, -1.0]] : Float^[2, 2])).isNone
+  -- n = 0 (an empty factor) and n = 1 (`√4 = 2`)
+  let e : Float^[0, 0] := Tensor.ofFn fun ij : Fin 0 × Fin 0 => ij.1.elim0
+  expect s!"{pre} n=0" (fac e).isSome
+  match fac (⊞[[4.0]] : Float^[1, 1]) with
+  | none => throw <| IO.userError s!"test failed: {pre} 1×1 reported not positive definite"
+  | some c => expectNear s!"{pre} n=1 (scipy)" c.l[((0 : Fin 1), (0 : Fin 1))] 2 1e-15
+  expect s!"{pre} n=1 negative" (fac (⊞[[-4.0]] : Float^[1, 1])).isNone
+  expect s!"{pre} n=1 zero" (fac (⊞[[0.0]] : Float^[1, 1])).isNone
+  -- the 50×50 symmetric strictly diagonally dominant matrix
+  match fac choleskyD50 with
+  | none => throw <| IO.userError s!"test failed: {pre} 50×50 reported not positive definite"
+  | some c =>
+    expect s!"{pre} 50×50 zeros above the diagonal" (choleskyShape c.l)
+    -- `max |L Lᵀ - A|` over 50 terms with entries of size at most 8: tolerance `1e-12` (SciPy
+    -- gets `1.4e-14`)
+    expect s!"{pre} 50×50 max |L Lᵀ - A|" (choleskyError choleskyD50 c.l ≤ 1e-12)
+      s!"{choleskyError choleskyD50 c.l}"
+    let sumL := (List.finRange 50).foldl (fun s i =>
+      (List.finRange 50).foldl (fun s j => s + c.l[(i, j)]) s) (0 : Float)
+    let trL := (List.finRange 50).foldl (fun s i => s + c.l[(i, i)]) (0 : Float)
+    expectRel s!"{pre} 50×50 sum L (scipy)" sumL 388.75966547384655 1e-10
+    expectRel s!"{pre} 50×50 trace L (scipy)" trL 387.1805807010493 1e-10
 
 /-- The bands `l`, `d`, `u` and right-hand side `b` of the test systems. -/
 def triBands (n : ℕ) : Float^[n] × Float^[n] × Float^[n] × Float^[n] :=
@@ -261,6 +343,7 @@ def SciLeanRebornTests.LinearAlgebra.run : IO Unit := do
     expect "LU 50×50 residual" (residual D w d ≤ 1e-12) s!"{residual D w d}"
     expect "LU 50×50 P A = L U" (reconstructionError D f ≤ 1e-12) s!"{reconstructionError D f}"
   let _ := n
+  checkCholeskyWith "Cholesky" fun A => Cholesky.factor A
   runTridiagonal
 
 /-- Tests of the base entry points that delegate to `Impl`; throws on failure. The values are the
@@ -345,6 +428,11 @@ def SciLeanRebornTests.LinearAlgebra.runBase : IO Unit := do
     -- `numpy.linalg.det` gives 8.092699806830437e88; relative tolerance 1e-10
     expectRel "base LU 50×50 det (numpy)" (SciLeanReborn.LinearAlgebra.LU.det f)
       8.092699806830437e88 1e-10
+  checkCholeskyWith "base Cholesky" fun A => SciLeanReborn.LinearAlgebra.Cholesky.factor A
+  -- `Examples.cholesky` is the 3×3 matrix above
+  match Examples.cholesky with
+  | none => throw <| IO.userError "test failed: Examples.cholesky reported not positive definite"
+  | some c => checkCholesky3 "Examples.cholesky" c
   -- lower triangular solves against `scipy.linalg.solve_triangular(L, b, lower=True)`; the entries
   -- above the diagonal are garbage (99) and, for `unitDiagonal`, so is the diagonal
   let L3 : Float^[3, 3] := ⊞[[2.0, 99.0, 99.0], [1.0, 3.0, 99.0], [-1.0, 2.0, 4.0]]

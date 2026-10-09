@@ -2,6 +2,7 @@ module
 
 public import SciLeanReborn.Basic
 public import SciLeanReborn.LinearAlgebra.Basic
+public import SciLeanReborn.LinearAlgebra.Impl.Cholesky
 public import SciLeanReborn.LinearAlgebra.Impl.LU
 public import SciLeanReborn.LinearAlgebra.Impl.Tridiagonal
 public import SciLeanReborn.LinearAlgebra.Spec.LU
@@ -164,7 +165,8 @@ that lower triangle. The result is `none` when a pivot `Aᵢᵢ - ∑ⱼ<ᵢ L�
 computed pivots. -/
 -- GAP(N18): the pivot test `pivot ≤ 0` guards the square root and the divisions by `Lⱼⱼ`; it
 -- should be `pivot ≤ machinePrec · Aᵢᵢ`.
-def factor (A : R^[I, I]) : Option (Cholesky R I) := sorry
+def factor (A : R^[I, I]) : Option (Cholesky R I) :=
+  Impl.LinearAlgebra.Cholesky.factor A
 
 /-- Solves `A x = b` from the Cholesky factor `c` of `A`: forward substitution with `L`, then
 back substitution with `Lᵀ`. Total: indefiniteness was already reported by `factor`. -/
