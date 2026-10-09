@@ -627,6 +627,14 @@ Spec: the computed form is an orthogonal similarity; convergence of the QR algor
   subtype block, `2 × 2` reindexed to `Fin 2` by `Equiv.ofBijective ![xa, xb]`);
   `charpoly_map_eq_prod_blockEigs` and `charpoly_eq_of_orthogonal_conj` (unit `⟨Q, Qᵀ, …⟩`,
   `Matrix.charpoly_units_conj`) are the results for `schur_eigenvalues`.
+- `Spec/Schur.lean`, the eigenvalues: `eigenvaluesFlat_spec` runs the skip-flag loop with the
+  invariant `EigInv` (flag = `secondRow T k`; entries `< k` are `blockEigs`; the second row of a
+  started block is written with its start) and `eigenvalues_eq` reads it through `finvecEquiv`.
+  `Spec.LinearAlgebra.schur_eigenvalues` (hypothesis `Impl.LinearAlgebra.schur A cfg = s`) is the
+  base statement: `schur_spec_exact` gives `A = Q T Qᵀ`, `charpoly_eq_of_orthogonal_conj` the
+  equal characteristic polynomials, `schur_spec` the quasi-triangular `T` on `converged`, and
+  `charpoly_map_eq_prod_blockEigs` the product; the base theorem is a one-term delegation, and the
+  Phase 4 topic has no `sorry` left in the base file.
 
 ## Phase 5: Singular value decomposition and rank-deficient least squares
 

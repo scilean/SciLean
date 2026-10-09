@@ -877,17 +877,17 @@ theorem schur_spec_exact (A : ℝ^[I, I]) (cfg : Config ℝ) (s : Schur ℝ I) (
 `cfg.tol ≤ 0` and `converged`, the characteristic polynomial of `A`, mapped to `ℂ`, is
 `∏ᵢ (X - (re i + im i * I))` for `(re, im) = s.eigenvalues`. With `cfg.tol > 0` they are the
 eigenvalues of the nearby matrix of `schur_spec` instead.
-Proof: planned (`A = Q T Qᵀ` by `schur_spec_exact` with `Q` orthogonal, so `A` and `T` have the
-same characteristic polynomial; `T` is block triangular, so it is the product over the diagonal
-blocks by `Matrix.BlockTriangular.charpoly`; a `2 × 2` block `[[a, b], [c, d]]` has
-`X² - (a + d) X + (a d - b c) = (X - λ) (X - λ̄)` over `ℂ` with `λ` read as in
-`Schur.eigenvalues`). -/
+Proof: routine (`Spec.LinearAlgebra.schur_eigenvalues`: `A = Q T Qᵀ` by `schur_spec_exact` with
+`Q` orthogonal, so `A` and `T` have the same characteristic polynomial; `T` is block triangular, so
+it is the product over the diagonal blocks by `Matrix.BlockTriangular.charpoly`; a `2 × 2` block
+`[[a, b], [c, d]]` has `X² - (a + d) X + (a d - b c) = (X - λ) (X - λ̄)` over `ℂ` with `λ` read as
+in `Schur.eigenvalues`, `Theory.LinearAlgebra.Schur.charpoly_map_eq_prod_blockEigs`). -/
 theorem schur_eigenvalues (A : ℝ^[I, I]) (cfg : Config ℝ) (s : Schur ℝ I) (hs : schur A cfg = s)
     (htol : cfg.tol ≤ 0) (hc : s.status = .converged) :
     (Tensor.matrixEquiv (K := ℝ) A).charpoly.map (algebraMap ℝ ℂ) =
       ∏ i, (Polynomial.X - Polynomial.C (⟨Tensor.finvecEquiv (K := ℝ) s.eigenvalues.1 i,
         Tensor.finvecEquiv (K := ℝ) s.eigenvalues.2 i⟩ : ℂ)) :=
-  sorry
+  Spec.LinearAlgebra.schur_eigenvalues A cfg s hs htol hc
 
 /-! ### Singular value decomposition, Eckart–Young and minimum-norm least squares
 

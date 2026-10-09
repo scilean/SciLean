@@ -33,6 +33,14 @@ Impl loops, read through `stateT`, are `innerT`, `outerT` and `iterateT`; `matri
 `iterations = its`). `Spec.LinearAlgebra.schur_spec` and `schur_spec_exact` have exactly the base
 statements, from `schurT_structure`, `schurT_backward` and `schurT_exact`.
 
+The eigenvalues: `eigenvaluesFlat_spec` (the skip-flag loop of `Schur.eigenvaluesFlat` reads
+`blockEigs`; invariant `EigInv`, with `eigInv_single` for a `1 × 1` block and `blockEigs_single`,
+`blockEigs_start`, `blockEigs_second` for the flat entries) and `eigenvalues_eq` (entry `i` of
+`Schur.eigenvalues s`, as a complex number, is `blockEigs (matrixEquiv s.t) i`).
+`Spec.LinearAlgebra.schur_eigenvalues` has exactly the base statement, from `schur_spec`
+(`converged` gives quasi-triangular), `schur_spec_exact`, `charpoly_eq_of_orthogonal_conj` and
+`charpoly_map_eq_prod_blockEigs`.
+
 The comparisons are `rlt_real`, `rle_real`, `req_real`; the Impl's literals and operations at `ℝ`
 are Mathlib's up to instance unfolding, so the scalar tests are settled by `by_cases` on the
 Theory form and `simp`.
@@ -639,11 +647,262 @@ theorem iterate_real (tol : ℝ) (maxIt : ℕ) (t q : ℝ^[n * n]) :
 
 end SciLeanReborn.Spec.LinearAlgebra.Schur
 
+namespace SciLeanReborn.Spec.LinearAlgebra.Schur
+
+open NumLean SciLeanReborn.Impl.LinearAlgebra
+open SciLeanReborn.Spec.LinearAlgebra.QR (ent mat vec get_flatIdx ent_set mat_apply)
+open SciLeanReborn.Theory.LinearAlgebra.Schur (blockEigs secondRow)
+open SciLeanReborn.Spec.LinearAlgebra.Hessenberg (forAllIn'_rco_result₃)
+
+variable {n : ℕ}
+
+/-! ### The eigenvalues -/
+
+/-- The invariant of the loop of `Schur.eigenvaluesFlat` after `k` rows, at `T = mat t`: the skip
+flag is `secondRow T k`; the entries `j < k` of `(re, im)` are `blockEigs T j`; the entry `k` is
+`blockEigs T k` when `k` is a second row (it was written with its block start); every other
+imaginary part is still `0`. -/
+def EigInv (T : Matrix (Fin n) (Fin n) ℝ) (k : ℕ)
+    (s : MProd (ℝ^[n]) (MProd (ℝ^[n]) Bool)) : Prop :=
+  (s.snd.snd = true ↔ secondRow T k) ∧
+  (∀ j : Fin n, (j : ℕ) < k →
+    s.fst.get j = (blockEigs T j).re ∧ s.snd.fst.get j = (blockEigs T j).im) ∧
+  (∀ j : Fin n, k ≤ (j : ℕ) → ¬ ((j : ℕ) = k ∧ secondRow T k) → s.snd.fst.get j = 0) ∧
+  (∀ j : Fin n, (j : ℕ) = k → secondRow T k →
+    s.fst.get j = (blockEigs T j).re ∧ s.snd.fst.get j = (blockEigs T j).im)
+
+/-- A row that is neither a second row nor a block start is a `1 × 1` block: `blockEigs` is
+`⟨t[i, i], 0⟩`.
+Proof: routine (unfold `blockEigs`, `entT_mat`). -/
+theorem blockEigs_single (t : ℝ^[n * n]) (i : ℕ) (hi : i < n)
+    (h1 : ¬ secondRow (mat t) i)
+    (h2 : ¬ (i + 1 < n ∧ SciLeanReborn.Theory.LinearAlgebra.Schur.ent (mat t) (i + 1) i ≠ 0)) :
+    blockEigs (mat t) ⟨i, hi⟩ = ⟨ent t ⟨i, hi⟩ ⟨i, hi⟩, 0⟩ := by
+  unfold blockEigs
+  simp only [h1, h2, ↓reduceIte]
+  rfl
+
+/-- A block start: `blockEigs` is the first value of `blockVal` of the block `[[a, b], [c, d]]`
+read from the flat entries.
+Proof: routine (unfold `blockEigs`, `entT_mat`). -/
+theorem blockEigs_start (t : ℝ^[n * n]) (i : ℕ) (hi : i + 1 < n)
+    (h1 : ¬ secondRow (mat t) i)
+    (h2 : SciLeanReborn.Theory.LinearAlgebra.Schur.ent (mat t) (i + 1) i ≠ 0) :
+    blockEigs (mat t) ⟨i, by omega⟩ =
+      SciLeanReborn.Theory.LinearAlgebra.Schur.blockVal (ent t ⟨i, by omega⟩ ⟨i, by omega⟩)
+        (ent t ⟨i, by omega⟩ ⟨i + 1, hi⟩) (ent t ⟨i + 1, hi⟩ ⟨i, by omega⟩)
+        (ent t ⟨i + 1, hi⟩ ⟨i + 1, hi⟩) true := by
+  unfold blockEigs
+  split_ifs with c1 c2
+  · exact absurd c1 h1
+  · rw [entT_mat t (by omega) (by omega), entT_mat t (by omega) hi,
+      entT_mat t hi (by omega), entT_mat t hi hi]
+  · exact absurd ⟨hi, h2⟩ c2
+
+/-- A second row: `blockEigs` is the second value of `blockVal` of the block starting one row
+above.
+Proof: routine (unfold `blockEigs`, `entT_mat`). -/
+theorem blockEigs_second (t : ℝ^[n * n]) (i : ℕ) (hi : i + 1 < n)
+    (h : secondRow (mat t) (i + 1)) :
+    blockEigs (mat t) ⟨i + 1, hi⟩ =
+      SciLeanReborn.Theory.LinearAlgebra.Schur.blockVal (ent t ⟨i, by omega⟩ ⟨i, by omega⟩)
+        (ent t ⟨i, by omega⟩ ⟨i + 1, hi⟩) (ent t ⟨i + 1, hi⟩ ⟨i, by omega⟩)
+        (ent t ⟨i + 1, hi⟩ ⟨i + 1, hi⟩) false := by
+  unfold blockEigs
+  split_ifs with c1
+  · simp only [Nat.add_sub_cancel]
+    rw [entT_mat t (by omega) (by omega), entT_mat t (by omega) hi,
+      entT_mat t hi (by omega), entT_mat t hi hi]
+  · exact absurd h c1
+
+/-- A `1 × 1` block step of the loop: writing `t[i, i]` at `re[i]`, with the flag cleared, keeps
+the invariant at `i + 1`, when row `i` is neither a second row nor a block start.
+Proof: routine (`blockEigs_single`, `LU.get_set_self`, `LU.get_set_of_ne`). -/
+theorem eigInv_single (t : ℝ^[n * n]) (i : ℕ) (hi' : i < n)
+    (s : MProd (ℝ^[n]) (MProd (ℝ^[n]) Bool)) (hs : EigInv (mat t) i s)
+    (hnsec : ¬ secondRow (mat t) i)
+    (hno : ¬ (i + 1 < n ∧ SciLeanReborn.Theory.LinearAlgebra.Schur.ent (mat t) (i + 1) i ≠ 0)) :
+    EigInv (mat t) (i + 1)
+      ⟨s.fst.set ⟨i, hi'⟩ (t.get (QR.flatIdx n n i i hi' hi')), s.snd.fst, false⟩ := by
+  obtain ⟨hD, hA, hB, hC⟩ := hs
+  have hnext : ¬ secondRow (mat t) (i + 1) := fun h => hno ⟨h.2.1, h.2.2⟩
+  refine ⟨⟨fun h => absurd h (by simp), fun h => absurd h hnext⟩, fun j hj => ?_,
+    fun j hj hj' => hB j (by omega) (by omega), fun j _ h => absurd h hnext⟩
+  by_cases hji : (j : ℕ) = i
+  · have hj' : j = ⟨i, hi'⟩ := Fin.ext hji
+    subst hj'
+    rw [blockEigs_single t i hi' hnsec hno]
+    refine ⟨?_, ?_⟩
+    · exact LU.get_set_self _ _ _
+    · exact hB _ le_rfl (fun h => hnsec h.2)
+  · have hne : (⟨i, hi'⟩ : Fin n) ≠ j := fun e => hji (by rw [← e])
+    exact ⟨by rw [LU.get_set_of_ne _ _ hne]; exact (hA j (by omega)).1, (hA j (by omega)).2⟩
+
+/-- The loop of `Schur.eigenvaluesFlat` reads the blocks as `blockEigs`: entry `j` of `re`, `im`
+is the real and imaginary part of `blockEigs (mat t) j`, for every flat `t`.
+Proof: routine (`forAllIn'_rco_result₃` with the invariant `EigInv`: a skipped row keeps the
+state, a block start writes both rows of its block with the formulas of `blockVal`, a `1 × 1`
+block writes `t[i, i]`; `secondRow` is the skip flag). -/
+theorem eigenvaluesFlat_spec (t : ℝ^[n * n]) (j : Fin n) :
+    (Schur.eigenvaluesFlat n t).1.get j = (blockEigs (mat t) j).re ∧
+      (Schur.eigenvaluesFlat n t).2.get j = (blockEigs (mat t) j).im := by
+  unfold Schur.eigenvaluesFlat
+  simp only [Id.run]
+  refine forAllIn'_rco_result₃ 0 n (Nat.zero_le _) _ _
+    (fun k s => EigInv (mat t) k s)
+    (fun s : MProd (ℝ^[n]) (MProd (ℝ^[n]) Bool) =>
+      (s.fst, s.snd.fst).1.get j = (blockEigs (mat t) j).re ∧
+        (s.fst, s.snd.fst).2.get j = (blockEigs (mat t) j).im) ?_ ?_ ?_
+  · refine ⟨by simp [secondRow], fun j hj => absurd hj (Nat.not_lt_zero _), ?_,
+      fun j hj hsec => absurd hsec (by simp [secondRow])⟩
+    intro j _ _
+    exact congrFun (Spec.LinearAlgebra.QR.vec_zero (n := n)) j
+  · intro i hi s hs
+    have hi' : i < n := (Std.Rco.mem_iff.mp hi).2
+    obtain ⟨hD, hA, hB, hC⟩ := hs
+    simp only [LU.id_pure]
+    by_cases hsk : s.snd.snd = true
+    · simp only [hsk, ↓reduceIte]
+      have hsec : secondRow (mat t) i := hD.mp hsk
+      have hns : ¬ secondRow (mat t) (i + 1) := fun h => h.1 hsec
+      refine ⟨by simp [hns], fun j hj => ?_, fun j hj hj' => hB j (by omega) (by omega),
+        fun j _ h => absurd h hns⟩
+      by_cases hji : (j : ℕ) = i
+      · exact hC j hji hsec
+      · exact hA j (by omega)
+    · simp only [hsk]
+      have hnsec : ¬ secondRow (mat t) i := fun h => hsk (hD.mpr h)
+      have hsk' : s.snd.snd = false := by simpa using hsk
+      by_cases h : i + 1 < n
+      · simp only [h, ↓reduceDIte, req_real, decide_eq_true_eq]
+        have hce : SciLeanReborn.Theory.LinearAlgebra.Schur.ent (mat t) (i + 1) i =
+            t.get (QR.flatIdx n n (i + 1) i h hi') := entT_mat t h hi'
+        by_cases hc : t.get (QR.flatIdx n n (i + 1) i h hi') = 0
+        · simp only [hc, ↓reduceIte, Bool.false_eq_true]
+          refine eigInv_single t i hi' s ⟨hD, hA, hB, hC⟩ hnsec ?_
+          rintro ⟨-, hne⟩
+          exact hne (by rw [hce]; exact hc)
+        · simp only [hc, ↓reduceIte, Bool.false_eq_true]
+          have hne : SciLeanReborn.Theory.LinearAlgebra.Schur.ent (mat t) (i + 1) i ≠ 0 := by
+            rw [hce]; exact hc
+          have hnext : secondRow (mat t) (i + 1) := ⟨hnsec, h, hne⟩
+          have hstart := blockEigs_start t i h hnsec hne
+          have hsecond := blockEigs_second t i h hnext
+          set a : ℝ := t.get (QR.flatIdx n n i i hi' hi') with ha
+          set b : ℝ := t.get (QR.flatIdx n n i (i + 1) hi' h) with hb
+          set c : ℝ := t.get (QR.flatIdx n n (i + 1) i h hi') with hcc
+          set d : ℝ := t.get (QR.flatIdx n n (i + 1) (i + 1) h h) with hd
+          have hstart' : blockEigs (mat t) ⟨i, hi'⟩ =
+              SciLeanReborn.Theory.LinearAlgebra.Schur.blockVal a b c d true := hstart
+          have hsecond' : blockEigs (mat t) ⟨i + 1, h⟩ =
+              SciLeanReborn.Theory.LinearAlgebra.Schur.blockVal a b c d false := hsecond
+          have hne1 : ∀ j : Fin n, (j : ℕ) ≠ i → (⟨i, hi'⟩ : Fin n) ≠ j :=
+            fun j hj e => hj (by rw [← e])
+          have hne2 : ∀ j : Fin n, (j : ℕ) ≠ i + 1 → (⟨i + 1, h⟩ : Fin n) ≠ j :=
+            fun j hj e => hj (by rw [← e])
+          have hne12 : (⟨i + 1, h⟩ : Fin n) ≠ ⟨i, hi'⟩ := fun e => by
+            have := congrArg Fin.val e; simp at this
+          simp only [rlt_real, decide_eq_true_eq]
+          by_cases hδ : (a - d) / 2 * ((a - d) / 2) + b * c < 0
+          · simp only [hδ, ↓reduceIte]
+            have hbv : ∀ first : Bool,
+                SciLeanReborn.Theory.LinearAlgebra.Schur.blockVal a b c d first =
+                  ⟨(a + d) / 2, if first then Real.sqrt (-((a - d) / 2 * ((a - d) / 2) + b * c))
+                    else -Real.sqrt (-((a - d) / 2 * ((a - d) / 2) + b * c))⟩ := by
+              intro first
+              unfold SciLeanReborn.Theory.LinearAlgebra.Schur.blockVal
+              dsimp only
+              simp only [hδ, ↓reduceIte]
+            refine ⟨⟨fun _ => hnext, fun _ => rfl⟩, fun j hj => ?_, fun j hj hj' => ?_,
+              fun j hj _ => ?_⟩
+            · by_cases hji : (j : ℕ) = i
+              · have hj' : j = ⟨i, hi'⟩ := Fin.ext hji
+                subst hj'
+                rw [hstart', hbv]
+                refine ⟨?_, ?_⟩
+                · show ((s.fst.set ⟨i, hi'⟩ ((a + d) / 2)).set ⟨i + 1, h⟩ ((a + d) / 2)).get
+                    ⟨i, hi'⟩ = _
+                  rw [LU.get_set_of_ne _ _ hne12, LU.get_set_self]
+                · show ((s.snd.fst.set ⟨i, hi'⟩ (ROps.sqrt _)).set ⟨i + 1, h⟩ _).get ⟨i, hi'⟩ = _
+                  rw [LU.get_set_of_ne _ _ hne12, LU.get_set_self]
+                  rfl
+              · have hjl : (j : ℕ) < i := by omega
+                have h1 := hA j hjl
+                refine ⟨?_, ?_⟩
+                · show ((s.fst.set ⟨i, hi'⟩ _).set ⟨i + 1, h⟩ _).get j = _
+                  rw [LU.get_set_of_ne _ _ (hne2 j (by omega)),
+                    LU.get_set_of_ne _ _ (hne1 j hji)]
+                  exact h1.1
+                · show ((s.snd.fst.set ⟨i, hi'⟩ _).set ⟨i + 1, h⟩ _).get j = _
+                  rw [LU.get_set_of_ne _ _ (hne2 j (by omega)),
+                    LU.get_set_of_ne _ _ (hne1 j hji)]
+                  exact h1.2
+            · have hj1 : (j : ℕ) ≠ i + 1 := fun e => hj' ⟨e, hnext⟩
+              have hj0 : (j : ℕ) ≠ i := by omega
+              show ((s.snd.fst.set ⟨i, hi'⟩ _).set ⟨i + 1, h⟩ _).get j = 0
+              rw [LU.get_set_of_ne _ _ (hne2 j hj1), LU.get_set_of_ne _ _ (hne1 j hj0)]
+              exact hB j (by omega) (fun h' => hj0 h'.1)
+            · have hj' : j = ⟨i + 1, h⟩ := Fin.ext hj
+              subst hj'
+              rw [hsecond', hbv]
+              refine ⟨?_, ?_⟩
+              · show ((s.fst.set ⟨i, hi'⟩ _).set ⟨i + 1, h⟩ ((a + d) / 2)).get ⟨i + 1, h⟩ = _
+                rw [LU.get_set_self]
+              · show ((s.snd.fst.set ⟨i, hi'⟩ _).set ⟨i + 1, h⟩ _).get ⟨i + 1, h⟩ = _
+                rw [LU.get_set_self]
+                rfl
+          · simp only [hδ, ↓reduceIte]
+            have hbv : ∀ first : Bool,
+                SciLeanReborn.Theory.LinearAlgebra.Schur.blockVal a b c d first =
+                  ⟨if first then (a + d) / 2 + Real.sqrt ((a - d) / 2 * ((a - d) / 2) + b * c)
+                    else (a + d) / 2 - Real.sqrt ((a - d) / 2 * ((a - d) / 2) + b * c), 0⟩ := by
+              intro first
+              unfold SciLeanReborn.Theory.LinearAlgebra.Schur.blockVal
+              dsimp only
+              simp only [hδ, ↓reduceIte]
+            refine ⟨⟨fun _ => hnext, fun _ => rfl⟩, fun j hj => ?_, fun j hj hj' => ?_,
+              fun j hj _ => ?_⟩
+            · by_cases hji : (j : ℕ) = i
+              · have hj' : j = ⟨i, hi'⟩ := Fin.ext hji
+                subst hj'
+                rw [hstart', hbv]
+                refine ⟨?_, ?_⟩
+                · show ((s.fst.set ⟨i, hi'⟩ _).set ⟨i + 1, h⟩ _).get ⟨i, hi'⟩ = _
+                  rw [LU.get_set_of_ne _ _ hne12, LU.get_set_self]
+                  rfl
+                · exact hB _ le_rfl (fun h' => hnsec h'.2)
+              · have hjl : (j : ℕ) < i := by omega
+                have h1 := hA j hjl
+                refine ⟨?_, h1.2⟩
+                show ((s.fst.set ⟨i, hi'⟩ _).set ⟨i + 1, h⟩ _).get j = _
+                rw [LU.get_set_of_ne _ _ (hne2 j (by omega)), LU.get_set_of_ne _ _ (hne1 j hji)]
+                exact h1.1
+            · have hj0 : (j : ℕ) ≠ i := by
+                intro e
+                have : (j : ℕ) = i := e
+                exact hj' ⟨by omega, hnext⟩ |>.elim
+              exact hB j (by omega) (fun h' => hj0 h'.1)
+            · have hj' : j = ⟨i + 1, h⟩ := Fin.ext hj
+              subst hj'
+              rw [hsecond', hbv]
+              refine ⟨?_, ?_⟩
+              · show ((s.fst.set ⟨i, hi'⟩ _).set ⟨i + 1, h⟩ _).get ⟨i + 1, h⟩ = _
+                rw [LU.get_set_self]
+                rfl
+              · exact hB _ (by simp) (fun h' => by simp at h')
+      · simp only [h, ↓reduceDIte, Bool.false_eq_true, ↓reduceIte]
+        exact eigInv_single t i hi' s ⟨hD, hA, hB, hC⟩ hnsec (fun h' => h h'.1)
+  · intro s hs
+    exact (hs.2.1 j j.2) |> fun h => by simpa using ⟨h.1, h.2⟩
+
+end SciLeanReborn.Spec.LinearAlgebra.Schur
+
 namespace SciLeanReborn.Spec.LinearAlgebra
 
 open NumLean SciLeanReborn.Impl.LinearAlgebra SciLeanReborn.LinearAlgebra
 open SciLeanReborn.Spec.LinearAlgebra.QR (ent mat)
-open SciLeanReborn.Theory.LinearAlgebra.Schur (schurT iterateT maxItersT QRState)
+open SciLeanReborn.Theory.LinearAlgebra.Schur (schurT iterateT maxItersT QRState blockEigs
+  charpoly_eq_of_orthogonal_conj charpoly_map_eq_prod_blockEigs)
 
 variable {I : Type} {nI : ℕ} [IndexType I nI]
 
@@ -719,5 +978,48 @@ theorem schur_spec_exact (A : ℝ^[I, I]) (cfg : Config ℝ)
   rw [hq, ht]
   exact Theory.LinearAlgebra.Schur.schurT_exact (Tensor.matrixEquiv (K := ℝ) A) cfg.tol cfg.maxIter
     htol
+
+/-- `Schur.eigenvalues` at `ℝ` is the block reading: entry `i` of `(re, im)`, as a complex number, is
+`blockEigs (matrixEquiv s.t) i`, for every `s`.
+Proof: routine (`Schur.eigenvaluesFlat_spec` on the flat copy of `s.t`, `QR.mat_reindex`,
+`LU.finvecEquiv_reindex`). -/
+theorem eigenvalues_eq (s : SciLeanReborn.LinearAlgebra.Schur ℝ I) (i : Fin nI) :
+    (⟨Tensor.finvecEquiv (K := ℝ) (Impl.LinearAlgebra.Schur.eigenvalues s).1 i,
+        Tensor.finvecEquiv (K := ℝ) (Impl.LinearAlgebra.Schur.eigenvalues s).2 i⟩ : ℂ) =
+      blockEigs (Tensor.matrixEquiv (K := ℝ) s.t) i := by
+  have h := Schur.eigenvaluesFlat_spec (s.t.reindex (J := Fin (nI * nI))) i
+  rw [QR.mat_reindex] at h
+  unfold Impl.LinearAlgebra.Schur.eigenvalues
+  dsimp only
+  refine Complex.ext ?_ ?_
+  · show Tensor.finvecEquiv (K := ℝ) ((Impl.LinearAlgebra.Schur.eigenvaluesFlat nI
+      (s.t.reindex (J := Fin (nI * nI)))).1.reindex (J := I)) i = _
+    rw [LU.finvecEquiv_reindex]
+    exact h.1
+  · show Tensor.finvecEquiv (K := ℝ) ((Impl.LinearAlgebra.Schur.eigenvaluesFlat nI
+      (s.t.reindex (J := Fin (nI * nI)))).2.reindex (J := I)) i = _
+    rw [LU.finvecEquiv_reindex]
+    exact h.2
+
+/-- The eigenvalues read by `Schur.eigenvalues` are those of `A` with multiplicity: with
+`cfg.tol ≤ 0` and `converged`, the characteristic polynomial of `A`, mapped to `ℂ`, is
+`∏ᵢ (X - (re i + im i * I))` for `(re, im) = s.eigenvalues`.
+Proof: routine (`schur_spec_exact`: `A = Q T Qᵀ` with `Q` orthogonal, so `A` and `T` have the same
+characteristic polynomial, `charpoly_eq_of_orthogonal_conj`; `T` is quasi-upper-triangular on
+`converged` (`schur_spec`), so `charpoly_map_eq_prod_blockEigs`; `eigenvalues_eq`). -/
+theorem schur_eigenvalues (A : ℝ^[I, I]) (cfg : Config ℝ)
+    (s : SciLeanReborn.LinearAlgebra.Schur ℝ I) (hs : Impl.LinearAlgebra.schur A cfg = s)
+    (htol : cfg.tol ≤ 0) (hc : s.status = .converged) :
+    (Tensor.matrixEquiv (K := ℝ) A).charpoly.map (algebraMap ℝ ℂ) =
+      ∏ i, (Polynomial.X - Polynomial.C (⟨Tensor.finvecEquiv (K := ℝ)
+        (Impl.LinearAlgebra.Schur.eigenvalues s).1 i,
+        Tensor.finvecEquiv (K := ℝ) (Impl.LinearAlgebra.Schur.eigenvalues s).2 i⟩ : ℂ)) := by
+  obtain ⟨hq, -, -, hquasi⟩ := schur_spec A cfg s hs
+  have hex := schur_spec_exact A cfg s hs htol
+  have hcp : (Tensor.matrixEquiv (K := ℝ) A).charpoly =
+      (Tensor.matrixEquiv (K := ℝ) s.t).charpoly := charpoly_eq_of_orthogonal_conj hq hex
+  rw [hcp, charpoly_map_eq_prod_blockEigs (hquasi hc)]
+  refine Finset.prod_congr rfl fun i _ => ?_
+  rw [eigenvalues_eq s i]
 
 end SciLeanReborn.Spec.LinearAlgebra
