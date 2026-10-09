@@ -634,15 +634,18 @@ where this is the whole matrix. -/
 
 /-- `Cholesky.factor` computes `A = L Lᵀ`: if `Cholesky.factor A = some c` for a symmetric `A`,
 then `L` is lower triangular with a positive diagonal and `L * Lᵀ = A`.
-Proof: planned (induction on the columns: `Lⱼⱼ = √(Aⱼⱼ - ∑ₖ<ⱼ Lⱼₖ²)` and
-`Lᵢⱼ = (Aᵢⱼ - ∑ₖ<ⱼ Lᵢₖ Lⱼₖ) / Lⱼⱼ`, a loop invariant like `Spec.LinearAlgebra.LU.FactorInv`). -/
+Proof: routine (`Spec.LinearAlgebra.Cholesky.factor_spec`: the loop invariant
+`Spec.LinearAlgebra.Cholesky.FactorInv` says that the finished rows satisfy
+`Theory.LinearAlgebra.Cholesky.RowsInv`, `Lᵢⱼ = (Aᵢⱼ - ∑ₖ<ⱼ Lᵢₖ Lⱼₖ) / Lⱼⱼ` and
+`Lᵢᵢ = √(Aᵢᵢ - ∑ₖ<ᵢ Lᵢₖ²)`, through `factorInv_step`, `row_fst` and `row_snd`; then
+`Theory.LinearAlgebra.Cholesky.factor_of_rowsInv`). -/
 theorem Cholesky.factor_spec (A : ℝ^[I, I]) (c : Cholesky ℝ I)
     (hA : (Tensor.matrixEquiv (K := ℝ) A).IsSymm) (h : Cholesky.factor A = some c) :
     (Tensor.matrixEquiv (K := ℝ) c.l).IsLowerTriangular ∧
       (∀ i, 0 < Tensor.matrixEquiv (K := ℝ) c.l i i) ∧
       Tensor.matrixEquiv (K := ℝ) c.l * Matrix.transpose (Tensor.matrixEquiv (K := ℝ) c.l) =
         Tensor.matrixEquiv (K := ℝ) A :=
-  sorry
+  Spec.LinearAlgebra.Cholesky.factor_spec A c hA h
 
 /-- For a symmetric `A`, `Cholesky.factor A` succeeds iff `A` is positive definite.
 Proof: hard (`⇒` is `Cholesky.factor_spec` and `Matrix.PosDef.mul_conjTranspose_self`-type
@@ -655,11 +658,13 @@ theorem Cholesky.factor_isSome_iff (A : ℝ^[I, I])
 
 /-- The Cholesky solve: if `Cholesky.factor A = some c` for a symmetric `A`, then
 `Cholesky.solve c b` solves `A x = b`.
-Proof: routine (`Cholesky.factor_spec` and the triangular solves of `L` and `Lᵀ`). -/
+Proof: routine (`Spec.LinearAlgebra.Cholesky.mulVec_solve`: `A = L Lᵀ` by
+`Spec.LinearAlgebra.Cholesky.factor_spec`, then `Spec.LinearAlgebra.solveLowerTriangular_spec`
+for `L y = b` and `Spec.LinearAlgebra.Cholesky.solveTransposed_spec` for `Lᵀ x = y`). -/
 theorem Cholesky.mulVec_solve (A : ℝ^[I, I]) (c : Cholesky ℝ I)
     (hA : (Tensor.matrixEquiv (K := ℝ) A).IsSymm) (h : Cholesky.factor A = some c) (b : ℝ^[I]) :
     A *ᵥ Cholesky.solve c b = b :=
-  sorry
+  Spec.LinearAlgebra.Cholesky.mulVec_solve A c hA h b
 
 /-! ### QR and least squares
 
