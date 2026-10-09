@@ -679,13 +679,13 @@ of the thin `Q` to the entry `j` of a vector in `R^[I]`: the first `nJ` entries 
 Proof: routine (`Matrix.transpose_sub`, `Matrix.vecMulVec` is symmetric in `v v`). -/
 theorem householderMatrix_transpose {n : ℕ} (v : Fin n → ℝ) :
     Matrix.transpose (householderMatrix v) = householderMatrix v :=
-  sorry
+  Theory.LinearAlgebra.Householder.householderMatrix_transpose v
 
 /-- The Householder reflector of a nonzero vector is orthogonal: `Hᵀ H = 1`.
 Proof: routine (`H² = 1` from `(v vᵀ)² = (vᵀ v) v vᵀ`, and `Hᵀ = H`). -/
 theorem householderMatrix_orthogonal {n : ℕ} (v : Fin n → ℝ) (hv : v ≠ 0) :
     Matrix.transpose (householderMatrix v) * householderMatrix v = 1 :=
-  sorry
+  Theory.LinearAlgebra.Householder.householderMatrix_orthogonal v hv
 
 /-- `QR.factor` computes a QR factorization: for `nJ ≤ nI`, the thin `Q` and `R` of
 `QR.factor A` satisfy `Q * R = A`, `Qᵀ * Q = 1`, and `R` is upper triangular.
