@@ -75,6 +75,24 @@ is a decision for Tomáš.
   sum of per-step local errors weighted by `exp(Λ(t1 − tᵢ₊₁))`, so Phase 3 needs a variable-step
   Grönwall lemma (per-step `qₖ`, `δₖ`) added to `Theory/Gronwall.lean`. In a Spec proof, state a local constant with
   `generalize`, not `set` (GAP(N14)).
+- **Where Phase 3 left the shared pieces** (Phase 4 builds on them, not around them).
+  `Impl/Adaptive.lean`: `adaptiveLoop` (structural recursion on the fuel; generic in the attempt
+  kernel with its scratch, and in an observer with `fixedLoop`'s signature, called with the
+  step's start point, state and stages before the state is overwritten). Its acceptance branch,
+  `rle err 1`, is the single place for the event test: the observer has already seen the step
+  there, and the state is replaced only after it. `adaptiveRun` chooses the initial step,
+  `adaptiveSolve` allocates the buffers and returns `AdaptiveEnd` (result, observer state, `ks`,
+  the `fresh` flag). `solveFinalInPlace` uses the unit observer, `solve` uses `fixedStore`.
+  `Impl/Attempt.lean`: `attemptEmbedded`, `attemptDoubling`; `Impl/Control.lean`: `isFsal`,
+  `Controller`, `stepFactor`, `capStep`, `stepDir`, `initialStep`. `Spec/Attempt.lean`: the
+  contracts `attemptEmbedded_contract` and `attemptDoubling_contract` (candidate `= step`, estimate
+  `= stepError`, stage 0 kept, FSAL post-condition). `Spec/Adaptive.lean`: observer independence
+  (`adaptiveLoop_record`), the invariant principle `adaptiveLoop_inv`, and the induction
+  principles `LoopPreserves`/`adaptiveLoop_induct` and `LoopPreservesUntil`/
+  `adaptiveLoop_induct_until` (a separate predicate for the end state), with the examples
+  `StoreChain` (`AcceptedChain`) and `TimeChain`. A Phase 4 event test adds a stopping branch
+  there; a stop inside the loop needs a new `LoopPreservesUntil` case, not a new induction.
+  `Theory/Gronwall.lean` has the variable-step `chain_error_le` and `chain_error_le_times`.
 
 ## Phase 1: Tableaux and the single step [done]
 
@@ -180,7 +198,49 @@ base file states).
 Tests: convergence tables (error against step count) for every method on problems with known
 solutions; agreement of the storing and final-state solvers to the bit.
 
-## Phase 3: Adaptive solver
+## Phase 3: Adaptive solver [done]
+
+**Done.** Everything below is implemented and proved without `sorry`, except `solve_tendsto`
+(`Proof: hard`, a direct `sorry` in the base file, see Findings). The proved base theorems
+`solveFinal_eq`, `solve_sizes`, `solve_success_end`, `solve_accepted`, `solve_ts_strictMono`,
+`solve_error_le` and `solveFinalInPlace_eq` depend only on `propext`, `Classical.choice`,
+`Quot.sound` (`#print axioms` audits under `guard_msgs` in `SciLeanRebornTests/ODE.lean`). `solve`,
+`solveFinalInPlace` and the proofs in `ODE.lean` are one-term delegations; signatures, docstrings
+and `ODE/Basic.lean` are unchanged.
+
+Modules: `ODE/Impl/Control.lean` (FSAL check, controller, cap, direction, initial step),
+`ODE/Impl/Attempt.lean` (embedded and step-doubling attempt kernels), `ODE/Impl/Adaptive.lean`
+(`adaptiveLoop`, `adaptiveRun`, `adaptiveSolve`, `solveFinalInPlace`, `solve`),
+`ODE/Spec/Control.lean` (positivity of the controller), `ODE/Spec/Attempt.lean` (kernels compute
+`step` and `stepError`), `ODE/Spec/Adaptive.lean` (the induction principles and the seven
+theorems), and the variable-step lemma `chain_error_le` in `ODE/Theory/Gronwall.lean`.
+
+Settled:
+
+- FSAL for `dopri5` and `tsit5` is behind the run-time check `fsalReady` (exact `req` tests of
+  `c₀`, `c_{s-1}`, `b_{s-1}` and the last row of `a` against `b`); `isFsal` is that check and the
+  method being `dopri5` or `tsit5`. There is no theorem about `tsit5` coefficients; the Spec only
+  reads the shape off the run-time check (`fsalReady_spec`).
+- The initial step is SciPy's `select_initial_step`, with Hairer's constants kept. The exact
+  `d1 = d2 = 0` test is marked GAP(N18).
+- The zero error norm test in `stepFactor` is marked GAP(N18).
+- `minStep` is checked on the controller's `|h|` before the step is shortened; `maxStep` caps the
+  initial step and every step.
+- The `evals` rule is the one in `Impl/Adaptive.lean`'s module docstring; `dopri5` gives
+  `2 + 6 (accepted + rejected)`, SciPy RK45's `nfev`.
+- Stage 0 is shared across retries and by the first half step of step doubling.
+- The `dxs` rule: the first stage when it is `f t x`, else one uncounted extra call; the FSAL end
+  point's derivative is the last stage taken at `t + h ≈ t1`.
+- Observer independence is a general-`R` theorem; the Spec theorems at ℝ use `req_real` and
+  `rle_real`.
+- `solve_error_le` is proved in two theorems: `solve_error_le_of_lipschitz` (abstract rate
+  `Λ ≥ 0`) and the base statement. One theorem with `generalize` timed out on heartbeats.
+- Tests: `testControl`, `testAttempt`, `testSolveFinal` (an independent reference loop, bitwise),
+  `testSolve`, `testSolveSciPy` (against SciPy 1.16.2 `solve_ivp`).
+- Not done here: `solve_tendsto`, the comparison-table rows and benchmarks (Phase 5). The GAP(N18)
+  sites are in `Impl/Control.lean`; no new GAP number.
+
+Original text:
 
 Impl: the adaptive loop, in place, with the two observers: initial step choice, acceptance by
 `errorNorm`, the step-size controller and its clamps, shortening the last step to `t1`, FSAL for
@@ -231,3 +291,27 @@ ODE area set to `done`. README status for the ODE area.
   good to about `1e-12`) is 2.9e-7 at 750 steps, 3.2e-7 at 1500; observed order 3.38 (1500→3000),
   3.77 (3000→6000), 3.90 (6000→12000). The 1500-step run is pre-asymptotic (confirmed against
   numpy RK4, Radau and LSODA).
+- Phase 3. Measured against SciPy 1.16.2 `solve_ivp` (`testSolveSciPy`), rows
+  `RK45 accepted/rejected/nfev; RK23 accepted/rejected/nfev`: LV `[0,15]` `1e-8`: 406/20/2558;
+  5338/0/16016. LV defaults: 56/22/470; 170/27/593. LV backward `[15,0]` `1e-8`: 398/18/2498;
+  5172/0/15518. VdP `μ = 1` `[0,20]` defaults: 52/20/434; 130/37/503. VdP `rtol = 1e-6`,
+  `atol = 1e-9`: 176/63/1436; 1320/41/4085. `x' = −2tx²` `[0,2]` defaults: 8/1/56; 11/1/38; at
+  `rtol = 1e-8`, `atol = 1e-10`: 32/3/212; 336/5/1025. `dopri5` reproduces RK45's accepted
+  count, rejected count and `evals` exactly on all seven rows, and `bsMethod` RK23's
+  (`evals = nfev + accepted − 1`, since the `custom` tableau is not FSAL). Final states differ from
+  SciPy's by at most 1.5e-11 (VdP defaults; at most 6e-13 elsewhere). Errors against DOP853 or the
+  exact solution, in units of `atol + rtol · max|ref|`: `dopri5` 0.6–185 (185 on LV defaults),
+  `tsit5` 0.4–22, `rk4` (doubling) 1–513, `heunEuler` 0.6–8.4 (236274 steps at LV `1e-8`). The
+  initial step agrees with `select_initial_step` bitwise on VdP and the backward case, to 1 ulp on
+  LV.
+- Phase 3, GAP(N18) sites (both in `Impl/Control.lean`; `design.md` §12 is not changed here, N18 is
+  defined by the linalg plan): the `err = 0` test in `stepFactor` (should be
+  `err ≤ machinePrec`) and the `d1 = 0 ∧ d2 = 0` test in `initialStep` (`max d1 d2 ≤ machinePrec`).
+- Phase 3, questions for Tomáš (not changes):
+  (a) Step doubling needs one buffer more (`aux`) than the `solveFinalInPlace` docstring lists.
+  (b) At `Float`, a step below the resolution of `t` (SciPy's 10-ulp `min_step`) is not detected,
+  because the docstring defines `.stepTooSmall` by `cfg.minStep` only; such a run stalls until
+  `maxSteps`. The N18 fix could give it a `machinePrec · |t|` floor.
+  (c) A `NaN` error norm is rejected until `maxSteps` (N5).
+  (d) `solve_tendsto` stays a direct `sorry` in the base file (`Proof: hard`): its statement is
+  about `solve` and has no Theory form.

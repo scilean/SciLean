@@ -786,6 +786,22 @@ area is implemented.
   `iterate_error_le` (`Theory/Gronwall.lean`, a direct induction) gives the global bound.
 No new NumLean gap came up in this phase.
 
+*As built (Phase 3: adaptive solver).* `solve`, `solveFinal` and `solveFinalInPlace` are implemented
+in `ODE/Impl/Adaptive.lean` on one in-place `adaptiveLoop` with an observer (unit for the
+final-state solvers, `fixedStore` for `solve`); the result does not depend on the observer.
+- Attempt kernels (`Impl/Attempt.lean`): the embedded pair, and step doubling for methods without
+  `bHat` (one scratch buffer more than the embedded path). Stage 0 is shared across retries and by
+  the first half step. FSAL (`dopri5`, `tsit5`) is behind a run-time check `fsalReady`.
+- Control (`Impl/Control.lean`): SciPy's controller (0.9, 0.2, 10, exponent `−1/q`), the initial
+  step of `select_initial_step`, `minStep` checked on the controller's `|h|` before shortening,
+  `maxStep` capping every step. Two exact zero tests are marked GAP(N18).
+- `evals` as in the module docstring (`dopri5`: SciPy's `nfev`); `dxs` from the first stage, else
+  one uncounted `f` call.
+- Spec: `solve_accepted`, `solve_ts_strictMono` (via induction principles over the loop),
+  `solve_error_le` (the variable-step Grönwall lemma `chain_error_le`). `solve_tendsto` stays
+  `sorry` (`Proof: hard`).
+No new NumLean gap came up in this phase.
+
 ### 5.6 Optimization
 
 Optim.jl's architecture, as ported to SciLean (`SciLean/Numerics/Optimization/Optimjl/`), kept;

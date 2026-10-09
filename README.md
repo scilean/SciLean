@@ -67,8 +67,11 @@ and proved the one-step theorems. ODE Phase 2 is done: the fixed-step solvers `s
 `solveFixedFinal` and `solveFixedFinalInPlace` are implemented and proved (`solveFixed_eq_iterate`,
 `solveFixed_sizes`, `solveFixedFinal_eq`, `solveFixed_error_le` with the discrete Grönwall bound),
 tested by convergence tables of every method and the Lotka–Volterra RK4 example against SciPy.
-`solve`, `Result.eval`, `solveUntil` and the other final-state solvers are still `sorry` (ODE
-Phases 3–4).
+ODE Phase 3 is done: the adaptive solver `solve` with `solveFinal` and `solveFinalInPlace`
+(initial step, error control, FSAL, step doubling) is implemented and proved (`solve_accepted`,
+`solve_ts_strictMono`, `solve_sizes`, `solve_success_end`, `solve_error_le`), tested against SciPy
+`solve_ivp`; `solve_tendsto` stays `sorry`. Phase 4 remains: `Result.eval`, `solveUntil` and their
+final-state variants.
 
 The linear algebra plan (`ai/notes/scilean_reborn_linalg_plan.md`) wrote the public API skeleton of
 the area, stopped for the owner's review: `LinearAlgebra/Basic.lean` (the factorization structures
