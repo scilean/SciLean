@@ -21,6 +21,14 @@ is `houseBeta`), `vecOn_setVector` and `vecOn_setVector_eq_houseVec` (the vector
 buffer `v` is `houseVec` on `[p, n)`), and `ent_setColumn` (the write of the exact column `j`). The
 `for_all_fast` loops are handled by `Spec.LinearAlgebra.LU.forAllIn'_rco_result` and
 `forAllIn'_sub_sum`.
+
+The reduction follows the Theory recurrence: `mat_step` says that the column step `Hessenberg.step`,
+read through `mat`, is `Theory.LinearAlgebra.Hessenberg.hessStep` (`mat_setColumn_reflect`: the
+write of the exact column is a no-op at `ℝ`), `reduce_eq` that the flat loop is `hessLoop … (n - 2)`
+from `(mat a, mat q)` (the three mutable variables by `forAllIn'_rco_result₃`),
+`matrixEquiv_hessenberg` reads `hessenberg A` through `Tensor.matrixEquiv` (`mat_identity`,
+`QR.mat_reindex`, `QR.matrixEquiv_reindex`), and `Spec.LinearAlgebra.hessenberg_spec` is the base
+statement (`Q` orthogonal, `H` upper Hessenberg, `A = Q H Qᵀ`) from `hessLoop_final`.
 -/
 
 @[expose] public section
@@ -28,7 +36,8 @@ buffer `v` is `houseVec` on `[p, n)`), and `ent_setColumn` (the write of the exa
 namespace SciLeanReborn.Spec.LinearAlgebra.Hessenberg
 
 open NumLean SciLeanReborn.Impl.LinearAlgebra SciLeanReborn.Theory.LinearAlgebra.QR
-  SciLeanReborn.Theory.LinearAlgebra.Householder Matrix
+  SciLeanReborn.Theory.LinearAlgebra.Householder SciLeanReborn.Theory.LinearAlgebra.Hessenberg
+  Matrix
 open SciLeanReborn.Spec.LinearAlgebra.QR (ent mat vec get_flatIdx ent_set mat_apply)
 
 variable {n : ℕ}
@@ -387,3 +396,169 @@ theorem ent_setColumn (j : ℕ) (hj : j + 1 < n) (β : ℝ) (a : ℝ^[n * n]) (i
     by_cases hc : (c : ℕ) = j ∧ j + 1 ≤ (i : ℕ)
     · simp [this]
     · simp
+
+/-! ### The column step and the loop follow the Theory recurrence -/
+
+/-- `forAllIn'_rco_result` for a loop whose state is three mutable variables (a nested `MProd`;
+`for_all_fast` then uses its own `ForAllIn'` instance, which is the same fold).
+Proof: routine (both instances are `rcoNatEntries` folds). -/
+theorem forAllIn'_rco_result₃ {β γ δ : Type} (lo hi : ℕ) (hle : lo ≤ hi)
+    (init : MProd β (MProd γ δ))
+    (f : (a : ℕ) → a ∈ (lo...hi : Std.Rco ℕ) → MProd β (MProd γ δ) → MProd β (MProd γ δ))
+    (P : ℕ → MProd β (MProd γ δ) → Prop) (Q : MProd β (MProd γ δ) → Prop) (h0 : P lo init)
+    (hstep : ∀ k (hk : k ∈ (lo...hi : Std.Rco ℕ)) s, P k s → P (k + 1) (f k hk s))
+    (hQ : ∀ s, P hi s → Q s) :
+    Q (Meta.ForAll.ForAllIn'.forAllIn' (lo...hi : Std.Rco ℕ) init f) := by
+  have h := LU.forAllIn'_rco_result lo hi hle init f P Q h0 hstep hQ
+  rw [(Meta.ForAll.instLawfulForAllIn'RcoNat (β := MProd β (MProd γ δ))).forAllIn'_eq_foldl] at h
+  rw [(Meta.ForAll.instLawfulForAllIn'RcoNatMProd3 (β := β) (γ := γ) (δ := δ)).forAllIn'_eq_foldl]
+  exact h
+
+/-- After the left reflector, the write of the exact column `j` (`β` at the pivot, `0` below it) changes
+nothing at `ℝ`: it gives the same matrix `P * mat a`.
+Proof: routine (`ent_setColumn`; column `j` of `P * mat a` is `P *ᵥ x`, `reflector_house_mulVec`
+with `houseDiag x p = houseBeta x p` for `belowSq x p ≠ 0`). -/
+theorem mat_setColumn_reflect (j : ℕ) (hj : j + 1 < n) (a a₁ : ℝ^[n * n])
+    (h0 : belowSq (fun i => mat a i ⟨j, by omega⟩) ⟨j + 1, hj⟩ ≠ 0)
+    (h1 : mat a₁ = reflector (houseTau (fun i => mat a i ⟨j, by omega⟩) ⟨j + 1, hj⟩)
+      (houseVec (fun i => mat a i ⟨j, by omega⟩) ⟨j + 1, hj⟩) * mat a) :
+    mat (Hessenberg.setColumn n j hj (houseBeta (fun i => mat a i ⟨j, by omega⟩) ⟨j + 1, hj⟩) a₁) =
+      reflector (houseTau (fun i => mat a i ⟨j, by omega⟩) ⟨j + 1, hj⟩)
+        (houseVec (fun i => mat a i ⟨j, by omega⟩) ⟨j + 1, hj⟩) * mat a := by
+  have hj0 : j < n := by omega
+  ext i c
+  rw [mat_apply, ent_setColumn]
+  by_cases hc : (c : ℕ) = j ∧ j + 1 ≤ (i : ℕ)
+  · have hc' : c = ⟨j, hj0⟩ := Fin.ext hc.1
+    subst hc'
+    rw [mul_apply_eq_mulVec, reflector_house_mulVec]
+    have hd : houseDiag (fun i => mat a i ⟨j, by omega⟩) ⟨j + 1, hj⟩ =
+        houseBeta (fun i => mat a i ⟨j, by omega⟩) ⟨j + 1, hj⟩ := by simp [houseDiag, h0]
+    have h3 : ¬ i < (⟨j + 1, hj⟩ : Fin n) := by simp only [Fin.lt_def]; omega
+    by_cases h4 : (i : ℕ) = j + 1
+    · have h5 : i = ⟨j + 1, hj⟩ := Fin.ext h4
+      simp [h5, hd]
+    · have h5 : ¬ i = (⟨j + 1, hj⟩ : Fin n) := fun e => h4 (by rw [e])
+      simp [hc, h4, h3, h5]
+  · simp only [hc, ↓reduceIte]
+    rw [← mat_apply, h1]
+
+/-- The column step of the Impl at `ℝ`, with the flat matrices read through `mat`, is
+`Theory.LinearAlgebra.Hessenberg.hessStep`.
+Proof: routine (`subColumnSq_eq` for `s`, `step_beta` for `β`; then `mat_reflectRows` with
+`vecOn_setVector_eq_houseVec` for the left product, `mat_setColumn_reflect` for the write (the
+exact values `houseDiag` at the pivot and `0` below), and `mat_reflectCols` for `H` and for `Q`). -/
+theorem mat_step (j : ℕ) (hj : j + 2 < n) (a q : ℝ^[n * n]) (v : ℝ^[n]) :
+    (mat (Hessenberg.step n j hj a q v).1, mat (Hessenberg.step n j hj a q v).2.1) =
+      hessStep (mat a) (mat q) j hj := by
+  have hp : j + 1 < n := by omega
+  have hs := subColumnSq_eq j hp a
+  by_cases h0 : belowSq (fun i => mat a i ⟨j, by omega⟩) ⟨j + 1, hp⟩ = 0
+  · rw [hessStep_of_eq _ _ _ _ h0]
+    unfold Hessenberg.step
+    simp [hs, h0]
+  · rw [hessStep_of_ne _ _ _ _ h0]
+    unfold Hessenberg.step
+    simp only [req_real, rlt_real, hs, h0, decide_false, Bool.false_eq_true, ↓reduceIte,
+      step_beta]
+    have hvv : vecOn (j + 1) n (Hessenberg.setVector n j hp
+          (a.get (QR.flatIdx n n (j + 1) j hp (by omega)) -
+            houseBeta (fun i => mat a i ⟨j, by omega⟩) ⟨j + 1, hp⟩) a v) =
+        houseVec (fun i => mat a i ⟨j, by omega⟩) ⟨j + 1, hp⟩ :=
+      vecOn_setVector_eq_houseVec j hp a v h0
+    have hτ : (houseBeta (fun i => mat a i ⟨j, by omega⟩) ⟨j + 1, hp⟩ -
+          a.get (QR.flatIdx n n (j + 1) j hp (by omega))) /
+        houseBeta (fun i => mat a i ⟨j, by omega⟩) ⟨j + 1, hp⟩ =
+        houseTau (fun i => mat a i ⟨j, by omega⟩) ⟨j + 1, hp⟩ := by
+      simp only [houseTau, h0, ↓reduceIte]
+      rfl
+    rw [hτ]
+    refine Prod.ext ?_ ?_
+    · show mat (Hessenberg.reflectCols _ _ _ _ _ _ _) = _
+      rw [mat_reflectCols, mat_setColumn_reflect j hp a _ h0, hvv]
+      rw [mat_reflectRows, hvv]
+    · show mat (Hessenberg.reflectCols _ _ _ _ _ _ _) = _
+      rw [mat_reflectCols, hvv]
+
+/-- The flat loop `Hessenberg.reduce` at `ℝ`, read through `mat`, is
+`Theory.LinearAlgebra.Hessenberg.hessLoop` over the columns `0, …, n - 3`, from `(mat a, mat q)`.
+Proof: routine (`forAllIn'_rco_result₃` for the three mutable variables, with the invariant
+`(mat a', mat q') = hessLoop … k` and `mat_step`). -/
+theorem reduce_eq (a q : ℝ^[n * n]) (v : ℝ^[n]) :
+    (mat (Hessenberg.reduce n a q v).1, mat (Hessenberg.reduce n a q v).2) =
+      hessLoop (mat a) (mat q) (n - 2) := by
+  unfold Hessenberg.reduce
+  simp only [Id.run]
+  refine forAllIn'_rco_result₃ 0 (n - 2) (Nat.zero_le _) _ _
+    (fun k (s : MProd (ℝ^[n * n]) (MProd (ℝ^[n * n]) (ℝ^[n]))) =>
+      (mat s.fst, mat s.snd.fst) = hessLoop (mat a) (mat q) k)
+    (fun s : MProd (ℝ^[n * n]) (MProd (ℝ^[n * n]) (ℝ^[n])) =>
+      (mat (s.fst, s.snd.fst).1, mat (s.fst, s.snd.fst).2) = hessLoop (mat a) (mat q) (n - 2))
+    rfl ?_ fun s hs => hs
+  intro k hk s hs
+  have hk' : k < n - 2 := (Std.Rco.mem_iff.mp hk).2
+  have h : k + 2 < n := by omega
+  simp only [LU.id_pure, hessLoop, h, ↓reduceDIte]
+  rw [← hs]
+  exact mat_step k h _ _ _
+
+/-- The flat identity matrix `Hessenberg.identity n`, read through `mat`, is `1`.
+Proof: routine (`ent_ofFn`, `flatIdx_div_mod`). -/
+theorem mat_identity : mat (Hessenberg.identity (R := ℝ) n) = 1 := by
+  ext i j
+  rw [mat_apply]
+  unfold Hessenberg.identity
+  rw [SciLeanReborn.Spec.LinearAlgebra.QR.ent_ofFn]
+  obtain ⟨hd, hm⟩ := SciLeanReborn.Spec.LinearAlgebra.QR.flatIdx_div_mod i j
+  simp only [hd, hm, Matrix.one_apply, Fin.ext_iff]
+
+variable {I : Type} {nI : ℕ} [IndexType I nI]
+
+/-- `hessenberg A` at `ℝ`, read through `matrixEquiv`, is `hessLoop` from `(matrixEquiv A, 1)`
+over the columns `0, …, nI - 3`: `(H, Q)`.
+Proof: routine (`reduce_eq` on the flat copy, `QR.mat_reindex`, `mat_identity`, and
+`QR.matrixEquiv_reindex` for the results). -/
+theorem matrixEquiv_hessenberg (A : ℝ^[I, I]) :
+    (Tensor.matrixEquiv (K := ℝ) (hessenberg A).h, Tensor.matrixEquiv (K := ℝ) (hessenberg A).q) =
+      hessLoop (Tensor.matrixEquiv (K := ℝ) A) 1 (nI - 2) := by
+  have h := reduce_eq (A.reindex (J := Fin (nI * nI))) (Hessenberg.identity nI) 0
+  rw [SciLeanReborn.Spec.LinearAlgebra.QR.mat_reindex, mat_identity] at h
+  rw [← h]
+  unfold hessenberg
+  dsimp only
+  generalize Hessenberg.reduce nI (A.reindex (J := Fin (nI * nI))) (Hessenberg.identity nI) 0 = L
+  obtain ⟨a, b⟩ := L
+  refine Prod.ext ?_ ?_
+  · ext i j
+    exact SciLeanReborn.Spec.LinearAlgebra.QR.matrixEquiv_reindex (I := I) (J := I) a i j
+  · ext i j
+    exact SciLeanReborn.Spec.LinearAlgebra.QR.matrixEquiv_reindex (I := I) (J := I) b i j
+
+end SciLeanReborn.Spec.LinearAlgebra.Hessenberg
+
+namespace SciLeanReborn.Spec.LinearAlgebra
+
+open NumLean SciLeanReborn.Impl.LinearAlgebra SciLeanReborn.LinearAlgebra
+
+variable {I : Type} {nI : ℕ} [IndexType I nI]
+
+/-- `hessenberg` is an exact orthogonal similarity: `Q` is orthogonal, `H` is upper Hessenberg and
+`A = Q H Qᵀ` (a finite number of exact reflections at `ℝ`).
+Proof: routine (`Hessenberg.matrixEquiv_hessenberg`: the Impl column loop is the recurrence
+`Theory.LinearAlgebra.Hessenberg.hessLoop`, whose invariant `hessLoop_inv` gives the three
+statements, `hessLoop_final`). -/
+theorem hessenberg_spec (A : ℝ^[I, I]) :
+    Tensor.matrixEquiv (K := ℝ) (hessenberg A).q ∈ Matrix.orthogonalGroup (Fin nI) ℝ ∧
+      IsUpperHessenberg (Tensor.matrixEquiv (K := ℝ) (hessenberg A).h) ∧
+      Tensor.matrixEquiv (K := ℝ) A =
+        Tensor.matrixEquiv (K := ℝ) (hessenberg A).q *
+          Tensor.matrixEquiv (K := ℝ) (hessenberg A).h *
+          Matrix.transpose (Tensor.matrixEquiv (K := ℝ) (hessenberg A).q) := by
+  obtain ⟨h1, h2⟩ := Prod.ext_iff.mp (Hessenberg.matrixEquiv_hessenberg A)
+  dsimp only at h1 h2
+  rw [h1, h2]
+  obtain ⟨hH, hQ, hA, -⟩ := Theory.LinearAlgebra.Hessenberg.hessLoop_final
+    (Tensor.matrixEquiv (K := ℝ) A)
+  exact ⟨hQ, hH, hA⟩
+
+end SciLeanReborn.Spec.LinearAlgebra

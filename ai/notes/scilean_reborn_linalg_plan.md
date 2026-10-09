@@ -456,6 +456,20 @@ Spec: the computed form is an orthogonal similarity; convergence of the QR algor
 - Tests: `scipy.linalg.hessenberg(A, calc_q=True)` (`dgehrd`/`dorghr`, the same `dlarfg` signs): `H`
   and `Q` agree entry by entry (5×5 generic, 5×5 with a zero column), 1×1, 2×2, and a 50×50
   matrix (identities, sums). Values in `reference/plan_values.py`.
+- `Theory/Hessenberg.lean`: `hessStep` mirrors `Hessenberg.step` formula by formula (reflector `P` of
+  the column at the pivot `p = j + 1`, `P * H`, the write of column `j` from `p` down, `· * P`,
+  `Q * P`), `hessLoop` runs the columns `j + 2 < n`; the write is a no-op (`writeCol_noop`), so a
+  step is `(P * H * P, Q * P)`. The invariant `HessInv A k H Q` (`Qᵀ Q = 1`, `A = Q H Qᵀ`, zeros
+  below the subdiagonal in the columns `< k`) gives `hessLoop_final` and `exists_hessenberg`.
+- `Spec/Hessenberg.lean`: `mat_reflectRows`/`mat_reflectCols` hold for every `τ`, `v`, `a` (the
+  Theory reflector of `vecOn k0 k1 v`); `mat_step` is `hessStep` (the buffer `v` is not part of
+  the statement: only its entries on `[p, n)` are read, and `setVector` rewrites them each step);
+  `reduce_eq` is `hessLoop … (n - 2)`; `Spec.LinearAlgebra.hessenberg_spec` is the base statement,
+  from `hessLoop_final`. The three-variable loop uses `forAllIn'_rco_result₃`.
+- Stale base text for the Findings: the `GAP(N18)` comment of the base `hessenberg` (in
+  `LinearAlgebra.lean`) names `‖A[j+1.., j]‖`, while the docstring and the Impl test the entries
+  below the subdiagonal, `‖A[j+2.., j]‖` (`Σ_{i>p} a[i, j]²` with `p = j + 1`). A base-file
+  `decision` fixes the text; the Impl and its test carry the correct mark.
 
 ## Phase 5: Singular value decomposition and rank-deficient least squares
 

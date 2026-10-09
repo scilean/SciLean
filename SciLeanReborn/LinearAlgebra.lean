@@ -818,10 +818,10 @@ theorem schur_theorem_real {n : ℕ} (A : Matrix (Fin n) (Fin n) ℝ) :
 
 /-- `hessenberg` is an exact orthogonal similarity: `Q` is orthogonal, `H` is upper Hessenberg
 and `A = Q H Qᵀ` (a finite number of exact reflections at `ℝ`).
-Proof: planned (induction on the columns: each `Pⱼ` is `householderMatrix vⱼ` or `1`, symmetric
-and orthogonal by `householderMatrix_transpose` and `householderMatrix_orthogonal`; it acts on
-rows and columns `j + 1, …` only, so it keeps the zeros of the columns before `j`, and it zeroes
-column `j` below the subdiagonal). -/
+Proof: routine (`Spec.LinearAlgebra.hessenberg_spec`: the Impl column loop is the recurrence
+`Theory.LinearAlgebra.Hessenberg.hessLoop`, whose invariant gives `A = Q H Qᵀ` with `Q = P₀ ⋯ Pₙ₋₃`
+orthogonal (each `Pⱼ` symmetric, `Pⱼ Pⱼ = 1`, `houseTau_orth`) and the zeros of the finished
+columns kept, since `Pⱼ` fixes `e_c` for `c ≤ j` and acts on rows `> j` only; `hessLoop_final`). -/
 theorem hessenberg_spec (A : ℝ^[I, I]) :
     Tensor.matrixEquiv (K := ℝ) (hessenberg A).q ∈ Matrix.orthogonalGroup (Fin nI) ℝ ∧
       IsUpperHessenberg (Tensor.matrixEquiv (K := ℝ) (hessenberg A).h) ∧
@@ -829,7 +829,7 @@ theorem hessenberg_spec (A : ℝ^[I, I]) :
         Tensor.matrixEquiv (K := ℝ) (hessenberg A).q *
           Tensor.matrixEquiv (K := ℝ) (hessenberg A).h *
           Matrix.transpose (Tensor.matrixEquiv (K := ℝ) (hessenberg A).q) :=
-  sorry
+  Spec.LinearAlgebra.hessenberg_spec A
 
 /-- What `schur` computes, for every status: `Q` is orthogonal, `T` is upper Hessenberg, and the
 deflated part `E = Qᵀ A Q - T` is small in the Frobenius norm,
