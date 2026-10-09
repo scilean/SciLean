@@ -2,6 +2,7 @@ import SciLeanReborn
 import SciLeanReborn.Examples
 import SciLeanRebornTests.Check
 import SciLeanReborn.LinearAlgebra.Spec.Tridiagonal
+import SciLeanReborn.LinearAlgebra.Impl.SVD
 
 /-!
 # LinearAlgebra tests
@@ -9,8 +10,9 @@ import SciLeanReborn.LinearAlgebra.Spec.Tridiagonal
 `LU.factor`, `LU.solve`, `Cholesky.factor`, `Cholesky.solve` (and `solveLower`, `solveUpper`
 through it), `Tridiagonal.solve`, `Tridiagonal.solveCyclic`, the Householder QR (`QR.factor`,
 `QR.r`, `QR.applyQT`, `QR.applyQ`, `QR.q`), `QR.lstsq`, `givens`, `hessenberg`, `Schur.eigenvalues`,
-`schur` and the QR algorithm kernels `Schur.lanv2`, `Schur.francisStep` of
-`SciLeanReborn.Impl.LinearAlgebra` at `Float`.
+`schur`, the QR algorithm kernels `Schur.lanv2`, `Schur.francisStep` and the kernels of one-sided
+Jacobi `SVD.colDots`, `SVD.skip`, `SVD.rotation`, `SVD.rotateCols`, `SVD.pair`, `SVD.sweep` and
+`SVD.iterate` of `SciLeanReborn.Impl.LinearAlgebra` at `Float`.
 
 The base entry points `LinearAlgebra.LU.factor`, `LU.solve`, `LU.lower`, `LU.upper`, `LU.det`,
 `LU.rowPerm`, `solveUpperTriangular`, `solveLowerTriangular`, `Cholesky.factor`, `Cholesky.solve`,
@@ -1305,6 +1307,118 @@ def checkSchurWith (pre : String)
     ((List.finRange 5).all fun i => (List.finRange 5).all fun j =>
       i.val ≤ j.val + 1 || s1.t[(i, j)] == 0)
 
+/-- The flat row-major copy of the `m × n` matrix `A`. -/
+def rectFlat {m n : ℕ} (A : Float^[Fin m, Fin n]) : Float^[m * n] := A.reindex (J := Fin (m * n))
+
+/-- The entry `(i, j)` of the flat row-major `m × n` matrix `a` (`0` out of range). -/
+def fentM {m n : ℕ} (a : Float^[m * n]) (i j : ℕ) : Float :=
+  if h : i < m ∧ j < n then a.get (QR.flatIdx m n i j h.1 h.2) else 0
+
+/-- The inner product `wᵢᵀ wⱼ` of the columns `i, j` of the flat `m × n` matrix `w`. -/
+def colInner {m n : ℕ} (w : Float^[m * n]) (i j : ℕ) : Float :=
+  (List.range m).foldl (fun s r => s + fentM w r i * fentM w r j) 0
+
+/-- The maximum absolute entry of `W - A V`, for the flat `m × n` matrices `a`, `w` and the flat
+`n × n` matrix `v`. -/
+def svdFactorError {m n : ℕ} (a w : Float^[m * n]) (v : Float^[n * n]) : Float :=
+  (List.range m).foldl (fun e r =>
+    (List.range n).foldl (fun e c =>
+      let s := (List.range n).foldl (fun s k => s + fentM a r k * fentM v k c) (0 : Float)
+      max e (fentM w r c - s).abs) e) 0
+
+/-- Whether `|wᵢᵀ wⱼ| ≤ tol ‖wᵢ‖ ‖wⱼ‖` for every pair `i < j` of columns of the flat `m × n`
+matrix `w`. -/
+def pairsOrthogonal {m n : ℕ} (w : Float^[m * n]) (tol : Float) : Bool :=
+  (List.range n).all fun i => (List.range n).all fun j =>
+    j ≤ i || (colInner w i j).abs ≤
+      tol * (Float.sqrt (colInner w i i) * Float.sqrt (colInner w j j))
+
+/-- The generic 5×3 matrix of the Jacobi kernel tests (full rank). -/
+def svdA53 : Float^[5, 3] :=
+  ⊞[[1.0, 2.0, 0.5], [0.3, -1.0, 4.0], [2.5, 1.5, -0.5], [-1.0, 0.7, 2.0], [0.2, 3.0, 1.0]]
+
+/-- Tests of the kernels of one-sided Jacobi (`SVD.colDots`, `skip`, `rotation`, `rotateCols`,
+`pair`, `sweep`, `maxSweeps`, `iterate`; Impl only); throws on failure.
+
+The identities `W = A V` (`max |W - A V| ≤ 1e-13`) and `Vᵀ V = 1` (`max |Vᵀ V - I| ≤ 1e-14`) are
+checked after one `sweep` and after `iterate` from `W = A`, `V = 1` on a generic 5×3 matrix. The
+stopping tolerance is `tol = 2.220446049250313e-16`, the plan's recommendation; the measured
+sweep count at that `tol` (3, the final rotation-free sweep included) is stated at the test. -/
+def checkSVDKernels : IO Unit := do
+  -- `colDots` on the 3×2 matrix `[[1, 2], [3, 4], [5, 6]]`: `(35, 56, 44)`, exact in `Float`
+  let w32 : Float^[3 * 2] := rectFlat (⊞[[1.0, 2.0], [3.0, 4.0], [5.0, 6.0]] : Float^[3, 2])
+  let (al, be, ga) := SVD.colDots 3 2 0 1 (by decide) (by decide) w32
+  expect "svd colDots (α, β, γ)" (al == 35 && be == 56 && ga == 44) s!"{al}, {be}, {ga}"
+  -- `rotation` then `rotateCols` makes `wᵢᵀ wⱼ` zero (relative `1e-15`), the other data are intact
+  let (c, s) := SVD.rotation al be ga
+  expectNear "svd rotation c² + s²" (c * c + s * s) 1 1e-15
+  let wr := SVD.rotateCols 3 2 0 1 (by decide) (by decide) c s w32
+  let (al', be', ga') := SVD.colDots 3 2 0 1 (by decide) (by decide) wr
+  expect "svd rotation makes wᵢᵀ wⱼ zero" (ga'.abs ≤ 1e-15 * Float.sqrt (al' * be'))
+    s!"{ga'}, {Float.sqrt (al' * be')}"
+  expectNear "svd rotation keeps α + β" (al' + be') (al + be) 1e-13
+  -- `α = β`: `ζ = 0`, `sign 0 = 1`, `t = 1`, `c = s = √½`; `γ < 0` gives the same rotation
+  let (c1, s1) := SVD.rotation 2.0 2.0 (-3.0)
+  expectNear "svd rotation α = β c" c1 0.7071067811865476 1e-15
+  expectNear "svd rotation α = β s" s1 0.7071067811865476 1e-15
+  -- `rotateCols` on a matrix with other columns: only the columns `0` and `2` change
+  let w33 : Float^[3 * 3] := rectFlat
+    (⊞[[1.0, 7.0, 2.0], [3.0, 8.0, 4.0], [5.0, 9.0, 6.0]] : Float^[3, 3])
+  let r33 := SVD.rotateCols 3 3 0 2 (by decide) (by decide) 0.6 0.8 w33
+  expect "svd rotateCols other column intact"
+    ((List.range 3).all fun r => fentM r33 r 1 == fentM w33 r 1)
+  expectNear "svd rotateCols [1,0]" (fentM r33 1 0) (0.6 * 3.0 - 0.8 * 4.0) 1e-15
+  expectNear "svd rotateCols [1,2]" (fentM r33 1 2) (0.8 * 3.0 + 0.6 * 4.0) 1e-15
+  -- `skip`: `γ = 0` always, and `|γ| ≤ tol √(α β)` otherwise (`√(4 · 9) = 6`)
+  expect "svd skip γ = 0 (tol = 0)" (SVD.skip (0 : Float) 4 9 0)
+  expect "svd skip γ ≠ 0 (tol = 0)" (!SVD.skip (0 : Float) 4 9 1e-300)
+  expect "svd skip below" (SVD.skip (1e-3 : Float) 4 9 0.005)
+  expect "svd skip above" (!SVD.skip (1e-3 : Float) 4 9 0.01)
+  expect "svd skip zero column" (SVD.skip (0 : Float) 0 9 0)
+  expect "svd maxSweeps 0" (SVD.maxSweeps 0 == 30)
+  expect "svd maxSweeps 7" (SVD.maxSweeps 7 == 7)
+  -- one sweep on the generic 5×3 matrix, from `W = A`, `V = 1`
+  let tol : Float := 2.220446049250313e-16
+  let a53 : Float^[5 * 3] := rectFlat svdA53
+  let (w1, v1, rot1) := SVD.sweep 5 3 tol a53 (Hessenberg.identity 3)
+  expect "svd sweep rotated" rot1
+  let e1 := svdFactorError a53 w1 v1
+  let o1 := flatOrthError 3 v1
+  expect "svd sweep max |W - A V|" (e1 ≤ 1e-13) s!"{e1}"
+  expect "svd sweep max |Vᵀ V - I|" (o1 ≤ 1e-14) s!"{o1}"
+  -- `iterate`, with `tol = eps` (the plan's recommendation; it converges here, so `√nI · eps` is
+  -- not needed): converged after 3 sweeps (measured: 2 rotating sweeps and the final
+  -- rotation-free one, which is counted), and every pair passes the test at the final `W`
+  let (w, v, its, conv) := SVD.iterate 5 3 tol (SVD.maxSweeps 0) 0 a53 (Hessenberg.identity 3)
+  expect "svd iterate converged" conv s!"{its}"
+  expect "svd iterate sweeps (measured)" (its == 3) s!"{its}"
+  let e := svdFactorError a53 w v
+  let o := flatOrthError 3 v
+  expect "svd iterate max |W - A V|" (e ≤ 1e-13) s!"{e}"
+  expect "svd iterate max |Vᵀ V - I|" (o ≤ 1e-14) s!"{o}"
+  expect "svd iterate |wᵢᵀ wⱼ| ≤ tol ‖wᵢ‖ ‖wⱼ‖" (pairsOrthogonal w tol)
+  -- the sweep limit: one sweep from `W = A` rotates, so fuel `1` ends in `maxIter` with `its = 1`
+  let (_, _, its1, conv1) := SVD.iterate 5 3 tol 1 0 a53 (Hessenberg.identity 3)
+  expect "svd iterate fuel 1 status" (!conv1 && its1 == 1) s!"{its1}, {conv1}"
+  let (_, _, its0, conv0) := SVD.iterate 5 3 tol 0 0 a53 (Hessenberg.identity 3)
+  expect "svd iterate fuel 0" (!conv0 && its0 == 0)
+  -- an already orthogonal `W`: one (rotation-free) sweep, `V = 1` and `W` unchanged, exactly
+  let wo : Float^[3 * 2] := rectFlat (⊞[[3.0, 0.0], [0.0, 2.0], [0.0, 0.0]] : Float^[3, 2])
+  let (wo', vo, itso, convo) := SVD.iterate 3 2 tol (SVD.maxSweeps 0) 0 wo (Hessenberg.identity 2)
+  expect "svd iterate orthogonal W converges in 1 sweep" (convo && itso == 1) s!"{itso}, {convo}"
+  expect "svd iterate orthogonal W V = 1"
+    ((List.range 2).all fun i => (List.range 2).all fun j =>
+      fentM vo i j == if i = j then 1 else 0)
+  expect "svd iterate orthogonal W unchanged"
+    ((List.range 3).all fun i => (List.range 2).all fun j => fentM wo' i j == fentM wo i j)
+  -- `n = 1` (no pair) and `m = 0` (empty columns, `γ = 0`): one rotation-free sweep
+  let (w11, v11, its11, conv11) := SVD.iterate 3 1 tol 30 0
+    (rectFlat (⊞[[1.0], [2.0], [3.0]] : Float^[3, 1])) (Hessenberg.identity 1)
+  expect "svd iterate n = 1" (conv11 && its11 == 1 && fentM v11 0 0 == 1 && fentM w11 2 0 == 3)
+  let (_, v00, its00, conv00) := SVD.iterate 0 2 tol 30 0 (0 : Float^[0 * 2])
+    (Hessenberg.identity 2)
+  expect "svd iterate m = 0" (conv00 && its00 == 1 && fentM v00 1 1 == 1 && fentM v00 0 1 == 0)
+
 end SciLeanRebornTests.LinearAlgebra
 
 /-- LU tests at `Float`; throws on failure. -/
@@ -1369,6 +1483,7 @@ def SciLeanRebornTests.LinearAlgebra.run : IO Unit := do
   checkHessenbergWith "Impl" (fun A => hessenberg A)
   checkEigenvaluesWith "Impl" (fun s => Schur.eigenvalues s)
   checkSchurKernels
+  checkSVDKernels
   checkSchurWith "Impl" (fun A cfg => SciLeanReborn.Impl.LinearAlgebra.schur A cfg)
     (fun s => Schur.eigenvalues s)
   -- the default `tol = 0` at `Float` (GAP(N18)): only exact zeros deflate. The real 3×3 matrix
