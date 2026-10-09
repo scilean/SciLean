@@ -732,13 +732,13 @@ theorem QR.applyQT_norm (A : ℝ^[I, J]) (b : ℝ^[I]) :
 /-- The link between the implicit and the formed `Q`: for `nJ ≤ nI`, the first `nJ` entries of
 `QR.applyQT f b` (through `Fin.castLE h`) are `(thin Q)ᵀ b`. This holds for every `f : QR ℝ I J`,
 whatever `tau` is, since each `Hⱼ = 1 - τⱼ vⱼ vⱼᵀ` is symmetric.
-Proof: planned (`QR.q f` is `Q` applied to the first `nJ` unit vectors, so
-`(thin Q)ᵀ b` has entries `eⱼᵀ Qᵀ b`). -/
+Proof: routine (`Spec.LinearAlgebra.QR.applyQT_eq_q`: `QR.q f` is `Q` applied to the first `nJ`
+unit vectors, so `(thin Q)ᵀ b` has entries `eⱼᵀ Qᵀ b`). -/
 theorem QR.applyQT_eq_q (f : QR ℝ I J) (h : nJ ≤ nI) (b : ℝ^[I]) (j : Fin nJ) :
     Tensor.finvecEquiv (K := ℝ) (QR.applyQT f b) (Fin.castLE h j) =
       Matrix.mulVec (Matrix.transpose (Tensor.matrixEquiv (K := ℝ) (QR.q f)))
         (Tensor.finvecEquiv (K := ℝ) b) j :=
-  sorry
+  Spec.LinearAlgebra.QR.applyQT_eq_q f h b j
 
 /-- `givens a b = (c, s)` is a rotation that maps `(a, b)` to `(r, 0)`: `c² + s² = 1`,
 `c a + s b = √(a² + b²)` and `-s a + c b = 0`.

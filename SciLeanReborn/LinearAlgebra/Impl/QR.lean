@@ -227,21 +227,28 @@ def applyQLoop (m n : ℕ) (qr : R^[m * n]) (tau : R^[n]) (x : R^[m]) : R^[m] :=
       (lt_of_lt_of_le hj (min_le_right _ _)) qr tau x
   return x
 
+/-- The unit vector `e_c` of `R^[m]`: `1` at `c`, `0` elsewhere. -/
+def unitVec (m c : ℕ) : R^[m] :=
+  letI : Inhabited R := ⟨0⟩
+  Tensor.ofFn fun i : Fin m => if i.1 = c then 1 else 0
+
+/-- Writes the vector `x` into column `c` of the flat row-major `m × n` matrix `out`. -/
+def setColumn (m n c : ℕ) (hcn : c < n) (x : R^[m]) (out : R^[m * n]) : R^[m * n] := Id.run do
+  let mut out := out
+  for_all_fast hi : i in 0...m do
+    have hi' : i < m := (Std.Rco.mem_iff.mp hi).2
+    out := out.set (flatIdx m n i c hi' hcn) (x.get ⟨i, hi'⟩)
+  return out
+
 /-- The thin `Q` on flat storage: the flat row-major `m × n` matrix whose column `c < m` is
 `Q e_c` (`applyQLoop` of the unit vector) and whose columns `c ≥ m` are zero. -/
-def thinQ (m n : ℕ) (qr : R^[m * n]) (tau : R^[n]) : R^[m * n] :=
-  letI : Inhabited R := ⟨0⟩
-  Id.run do
-    let mut out : R^[m * n] := 0
-    for_all_fast hc : c in 0...n do
-      have hc' : c < n := (Std.Rco.mem_iff.mp hc).2
-      if c < m then
-        let e : R^[m] := Tensor.ofFn fun i : Fin m => if i.1 = c then 1 else 0
-        let x := applyQLoop m n qr tau e
-        for_all_fast hi : i in 0...m do
-          have hi' : i < m := (Std.Rco.mem_iff.mp hi).2
-          out := out.set (flatIdx m n i c hi' hc') (x.get ⟨i, hi'⟩)
-    return out
+def thinQ (m n : ℕ) (qr : R^[m * n]) (tau : R^[n]) : R^[m * n] := Id.run do
+  let mut out : R^[m * n] := 0
+  for_all_fast hc : c in 0...n do
+    have hc' : c < n := (Std.Rco.mem_iff.mp hc).2
+    if c < m then
+      out := setColumn m n c hc' (applyQLoop m n qr tau (unitVec m c)) out
+  return out
 
 /-- `Qᵀ b` for the implicit full `Q = H₀ ⋯ Hₖ₋₁` of `f` (`k = min nI nJ`): the reflectors
 `H₀, H₁, …` applied in this order to `b`. `τⱼ` is not tested for zero. Cost `O(m n)`. -/

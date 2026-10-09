@@ -281,4 +281,192 @@ theorem finvecEquiv_applyQ (f : QR ℝ I J) (b : ℝ^[I]) :
   show vec _ k = _
   rw [vec_applyQLoop, mat_reindex, vec_reindex, vec_reindex]
 
+/-! ### The thin `Q` and the factor `R` -/
+
+section ThinQ
+
+variable {m n : ℕ}
+
+/-- The flat zero matrix is zero entrywise.
+Proof: routine (`Tensor.getElem_zero`). -/
+theorem ent_zero (i : Fin m) (j : Fin n) : ent (0 : ℝ^[m * n]) i j = 0 :=
+  (Tensor.getElem_eq_get (0 : ℝ^[m * n]) _).symm.trans (Tensor.getElem_zero _)
+
+/-- A flat matrix built by `Tensor.ofFn` reads `g` at the flat index `i * n + j`.
+Proof: routine (`Tensor.getElem_ofFn`). -/
+theorem ent_ofFn (g : Fin (m * n) → ℝ) (i : Fin m) (j : Fin n) :
+    ent (Tensor.ofFn g) i j = g (QR.flatIdx m n i j i.2 j.2) :=
+  (Tensor.getElem_eq_get (Tensor.ofFn g) _).symm.trans (Tensor.getElem_ofFn g _)
+
+/-- The unit vector `e_c`, read as a function.
+Proof: routine (`Tensor.getElem_ofFn`). -/
+theorem vec_unitVec (c : ℕ) :
+    vec (QR.unitVec (R := ℝ) m c) = fun i : Fin m => if (i : ℕ) = c then (1 : ℝ) else 0 := by
+  funext i
+  exact (Tensor.getElem_eq_get (QR.unitVec (R := ℝ) m c) i).symm.trans (Tensor.getElem_ofFn _ i)
+
+/-- `setColumn` writes the vector `x` into column `c` and leaves the other columns.
+Proof: routine (`LU.forAllIn'_rco_result`; invariant: after the rows `< i₀` the entries
+`(i, c)`, `i < i₀`, are `x i`, everything else is untouched; `ent_set`). -/
+theorem ent_setColumn (c : ℕ) (hcn : c < n) (x : ℝ^[m]) (out : ℝ^[m * n]) (i : Fin m)
+    (j : Fin n) :
+    ent (QR.setColumn m n c hcn x out) i j = if (j : ℕ) = c then x.get i else ent out i j := by
+  unfold QR.setColumn
+  simp only [Id.run]
+  refine LU.forAllIn'_rco_result 0 m (Nat.zero_le _) _ _
+    (fun i₀ s => ∀ (i : Fin m) (j : Fin n), ent s i j =
+      if (j : ℕ) = c ∧ (i : ℕ) < i₀ then x.get i else ent out i j)
+    (fun s => ent s i j = if (j : ℕ) = c then x.get i else ent out i j) ?_ ?_ ?_
+  · intro i j
+    simp
+  · intro i₀ hi₀ s hs i j
+    have h2 : i₀ < m := (Std.Rco.mem_iff.mp hi₀).2
+    simp only [LU.id_pure, ent_set, hs]
+    by_cases h : (i : ℕ) = i₀ ∧ (j : ℕ) = c
+    · obtain ⟨h1, h2'⟩ := h
+      have hi : i = ⟨i₀, h2⟩ := Fin.ext h1
+      subst hi
+      simp [h2']
+    · by_cases h3 : (j : ℕ) = c
+      · have h4 : (i : ℕ) ≠ i₀ := fun e => h ⟨e, h3⟩
+        have e : (i : ℕ) < i₀ + 1 ↔ (i : ℕ) < i₀ := by omega
+        simp [h3, h4, e]
+      · simp [h3]
+  · intro s hs
+    rw [hs i j]
+    have := i.2
+    by_cases h : (j : ℕ) = c <;> simp [h, this]
+
+end ThinQ
+
+section ThinQ'
+
+variable {I J : Type} {nI nJ : ℕ} [IndexType I nI] [IndexType J nJ]
+
+/-- The flat thin `Q` (`thinQ`), read as a matrix, is `Q * E`: column `c` is `Q e_c`.
+Proof: routine (`LU.forAllIn'_rco_result` over the columns with the invariant that the columns
+`< c` hold `(Q * E) i c'` and the others are `0`; one column is `ent_setColumn` with
+`vec_applyQLoop` and `vec_unitVec`; for `c ≥ m` the column of `E` is zero). -/
+theorem mat_thinQ (qr : ℝ^[nI * nJ]) (tau : ℝ^[nJ]) :
+    mat (QR.thinQ nI nJ qr tau) =
+      qAcc (mat qr) (vec tau) (min nI nJ) * idCols nI nJ := by
+  unfold QR.thinQ
+  simp only [Id.run]
+  ext i c'
+  refine LU.forAllIn'_rco_result 0 nJ (Nat.zero_le _) _ _
+    (fun c s => ∀ (i : Fin nI) (c' : Fin nJ), ent s i c' =
+      if (c' : ℕ) < c then (qAcc (mat qr) (vec tau) (min nI nJ) * idCols nI nJ) i c' else 0)
+    (fun s => ent s i c' = (qAcc (mat qr) (vec tau) (min nI nJ) * idCols nI nJ) i c') ?_ ?_ ?_
+  · intro i c'
+    simp [ent_zero]
+  · intro c hc s hs i c''
+    have hc' : c < nJ := (Std.Rco.mem_iff.mp hc).2
+    by_cases hm : c < nI
+    · simp only [LU.id_pure, hm, ↓reduceIte, ent_setColumn, hs]
+      by_cases h : (c'' : ℕ) = c
+      · have hcc : c'' = ⟨c, hc'⟩ := Fin.ext h
+        subst hcc
+        simp only [↓reduceIte, lt_add_iff_pos_right, Nat.lt_one_iff]
+        change vec (QR.applyQLoop nI nJ qr tau (QR.unitVec nI c)) i = _
+        rw [vec_applyQLoop, vec_unitVec]
+        simp [Matrix.mulVec, dotProduct, Matrix.mul_apply, idCols]
+      · have e : (c'' : ℕ) < c + 1 ↔ (c'' : ℕ) < c := by omega
+        simp [h, e]
+    · simp only [LU.id_pure, hm, ↓reduceIte, hs]
+      by_cases h : (c'' : ℕ) = c
+      · have h1 : ¬ ((c'' : ℕ) < c) := by omega
+        have h2 : (c'' : ℕ) < c + 1 := by omega
+        simp only [h1, h2, ↓reduceIte]
+        rw [Matrix.mul_apply]
+        refine (Finset.sum_eq_zero fun k _ => ?_).symm
+        have : (k : ℕ) ≠ c'' := by have := k.2; omega
+        simp [idCols, this]
+      · have e : (c'' : ℕ) < c + 1 ↔ (c'' : ℕ) < c := by omega
+        simp [e]
+  · intro s hs
+    rw [hs i c']
+    simp [c'.2]
+
+end ThinQ'
+
+section Final
+
+variable {I J : Type} {nI nJ : ℕ} [IndexType I nI] [IndexType J nJ]
+
+/-- The thin `Q` of `f`, read as a matrix, is `Q * E` with `Q = qAcc … (min nI nJ)` and `E` the
+first `nJ` columns of the identity (`idCols`): column `c` is `Q e_c`, and zero for `c ≥ nI`. It
+holds for every `f`.
+Proof: routine (`mat_thinQ`, `mat_reindex`, `vec_reindex`). -/
+theorem matrixEquiv_q (f : QR ℝ I J) :
+    Tensor.matrixEquiv (K := ℝ) (QR.q f) =
+      qAcc (Tensor.matrixEquiv (K := ℝ) f.qr) (Tensor.finvecEquiv (K := ℝ) f.tau) (min nI nJ) *
+        idCols nI nJ := by
+  unfold QR.q
+  ext i c
+  rw [matrixEquiv_reindex, ← mat_apply, mat_thinQ, mat_reindex, vec_reindex]
+
+/-- The flat index `i * n + j` of the square `n × n` matrix is the entry `(i, j)`: its division and
+remainder by `n`.
+Proof: routine. -/
+theorem flatIdx_div_mod (i j : Fin nJ) :
+    (QR.flatIdx nJ nJ i j i.2 j.2).1 / nJ = i ∧ (QR.flatIdx nJ nJ i j i.2 j.2).1 % nJ = j := by
+  have hn : 0 < nJ := lt_of_le_of_lt (Nat.zero_le _) i.2
+  simp only [QR.flatIdx]
+  constructor
+  · rw [Nat.mul_comm, Nat.add_comm, Nat.add_mul_div_left _ _ hn, Nat.div_eq_of_lt j.2]; simp
+  · rw [Nat.mul_comm, Nat.add_comm, Nat.add_mul_mod_self_left]; exact Nat.mod_eq_of_lt j.2
+
+/-- The factor `R` of `f`, read as a matrix: the entries `(i, j)` of `f.qr` with `i ≤ j` and
+`i < nI`, and `0` elsewhere. It holds for every `f` (also for a wide matrix, where the rows
+`i ≥ nI` are zero).
+Proof: routine (`matrixEquiv_reindex`, `ent_ofFn` and the division and remainder of the flat
+index, as `Spec.LinearAlgebra.LU.matrixEquiv_upper`). -/
+theorem matrixEquiv_r (f : QR ℝ I J) :
+    Tensor.matrixEquiv (K := ℝ) (QR.r f) =
+      Matrix.of fun (i j : Fin nJ) =>
+        if h : i ≤ j ∧ (i : ℕ) < nI then Tensor.matrixEquiv (K := ℝ) f.qr ⟨i, h.2⟩ j else 0 := by
+  ext i j
+  obtain ⟨hd, hm⟩ := flatIdx_div_mod i j
+  simp only [QR.r, matrixEquiv_reindex, ent_ofFn, hd, hm, Matrix.of_apply, Fin.le_def]
+  split_ifs with h1
+  · have := get_reindex_flatIdx f.qr i j h1.2 j.2
+    simpa using this
+  · rfl
+
+/-- For `nJ ≤ nI`, `R` is the top block `rTop` of `upper (matrixEquiv f.qr)`, the form used by
+`Theory.LinearAlgebra.QR.inv_final_thin`.
+Proof: routine (`matrixEquiv_r`; `i ≤ j` iff `¬ j < castLE i`). -/
+theorem matrixEquiv_r_eq_rTop (f : QR ℝ I J) (hnm : nJ ≤ nI) :
+    Tensor.matrixEquiv (K := ℝ) (QR.r f) = rTop hnm (Tensor.matrixEquiv (K := ℝ) f.qr) := by
+  rw [matrixEquiv_r]
+  ext i j
+  have hi : (i : ℕ) < nI := lt_of_lt_of_le i.2 hnm
+  simp only [rTop, upper, Matrix.of_apply, Fin.val_castLE, hi, and_true]
+  by_cases h : i ≤ j
+  · have h' : ¬ (j : ℕ) < i := not_lt.mpr h
+    simp [h, h']
+    rfl
+  · have h' : (j : ℕ) < i := not_le.mp h
+    simp [h, h']
+
+/-- `QR.applyQT f b` at the first `nJ` entries is `(thin Q)ᵀ b`; this holds for every `f`,
+whatever `tau` is.
+Proof: routine (`finvecEquiv_applyQT`, `matrixEquiv_q`, `Matrix.transpose_mul`: `(Q E)ᵀ b =
+Eᵀ (Qᵀ b)`, and `Eᵀ` selects the entries `Fin.castLE h j`). -/
+theorem applyQT_eq_q (f : QR ℝ I J) (h : nJ ≤ nI) (b : ℝ^[I]) (j : Fin nJ) :
+    Tensor.finvecEquiv (K := ℝ) (QR.applyQT f b) (Fin.castLE h j) =
+      Matrix.mulVec (Matrix.transpose (Tensor.matrixEquiv (K := ℝ) (QR.q f)))
+        (Tensor.finvecEquiv (K := ℝ) b) j := by
+  rw [finvecEquiv_applyQT, matrixEquiv_q, Matrix.transpose_mul, ← Matrix.mulVec_mulVec]
+  generalize (qAcc (Tensor.matrixEquiv (K := ℝ) f.qr) (Tensor.finvecEquiv (K := ℝ) f.tau)
+    (min nI nJ))ᵀ *ᵥ Tensor.finvecEquiv (K := ℝ) b = w
+  rw [Matrix.mulVec, dotProduct, Finset.sum_eq_single (Fin.castLE h j)]
+  · simp [idCols]
+  · intro k _ hk
+    have : (k : ℕ) ≠ j := fun e => hk (Fin.ext e)
+    simp [idCols, this]
+  · simp
+
+end Final
+
 end SciLeanReborn.Spec.LinearAlgebra.QR
