@@ -3,6 +3,7 @@ module
 public import SciLeanReborn.LinearAlgebra.Impl.QR
 public import SciLeanReborn.LinearAlgebra.Theory.QR
 public import SciLeanReborn.LinearAlgebra.Spec.LU
+public import SciLeanReborn.LinearAlgebra.Spec.Norm
 
 /-!
 # Spec: Householder QR at `ℝ`
@@ -838,5 +839,52 @@ theorem factor_spec (A : ℝ^[I, J]) (h : nJ ≤ nI) :
   exact inv_final_thin h (factor_inv A)
 
 end FactorSpec
+
+section Orthogonal
+
+variable {I J : Type} {nI nJ : ℕ} [IndexType I nI] [IndexType J nJ]
+
+/-- The implicit `Q` of `QR.factor A` is orthogonal: `Qᵀ Q = 1` and `Q Qᵀ = 1`, with
+`Q = qAcc (matrixEquiv (factor A).qr) (finvecEquiv (factor A).tau) (min nI nJ)`. Wide included.
+Proof: routine (`factor_inv`, `Theory.LinearAlgebra.QR.qAcc_orthogonal`). -/
+theorem qAcc_factor_orthogonal (A : ℝ^[I, J]) :
+    (qAcc (Tensor.matrixEquiv (K := ℝ) (QR.factor A).qr)
+        (Tensor.finvecEquiv (K := ℝ) (QR.factor A).tau) (min nI nJ))ᵀ *
+      qAcc (Tensor.matrixEquiv (K := ℝ) (QR.factor A).qr)
+        (Tensor.finvecEquiv (K := ℝ) (QR.factor A).tau) (min nI nJ) = 1 ∧
+    qAcc (Tensor.matrixEquiv (K := ℝ) (QR.factor A).qr)
+        (Tensor.finvecEquiv (K := ℝ) (QR.factor A).tau) (min nI nJ) *
+      (qAcc (Tensor.matrixEquiv (K := ℝ) (QR.factor A).qr)
+        (Tensor.finvecEquiv (K := ℝ) (QR.factor A).tau) (min nI nJ))ᵀ = 1 :=
+  qAcc_orthogonal _ _ _ (factor_inv A).2.1
+
+/-- `applyQ` and `applyQT` are inverse to each other for the factorization `QR.factor A`, for
+every shape.
+Proof: routine (`finvecEquiv_applyQ`, `finvecEquiv_applyQT`, `qAcc_factor_orthogonal`,
+injectivity of `finvecEquiv`). -/
+theorem applyQ_applyQT (A : ℝ^[I, J]) (b : ℝ^[I]) :
+    QR.applyQ (QR.factor A) (QR.applyQT (QR.factor A) b) = b ∧
+      QR.applyQT (QR.factor A) (QR.applyQ (QR.factor A) b) = b := by
+  obtain ⟨h1, h2⟩ := qAcc_factor_orthogonal A
+  constructor
+  · apply (Tensor.finvecEquiv (K := ℝ)).injective
+    rw [finvecEquiv_applyQ, finvecEquiv_applyQT, Matrix.mulVec_mulVec, h2, Matrix.one_mulVec]
+  · apply (Tensor.finvecEquiv (K := ℝ)).injective
+    rw [finvecEquiv_applyQT, finvecEquiv_applyQ, Matrix.mulVec_mulVec, h1, Matrix.one_mulVec]
+
+/-- `applyQT` for the factorization `QR.factor A` preserves the Euclidean norm, for every shape.
+Proof: routine (`norm_sq_eq_dotProduct`; `(Qᵀ x) ⬝ᵥ (Qᵀ x) = x ⬝ᵥ (Q (Qᵀ x)) = x ⬝ᵥ x` by
+`Matrix.dotProduct_mulVec`, `Matrix.vecMul_transpose` and `qAcc_factor_orthogonal`). -/
+theorem applyQT_norm (A : ℝ^[I, J]) (b : ℝ^[I]) :
+    ‖QR.applyQT (QR.factor A) b‖ = ‖b‖ := by
+  obtain ⟨-, h2⟩ := qAcc_factor_orthogonal A
+  have h : ‖QR.applyQT (QR.factor A) b‖ ^ 2 = ‖b‖ ^ 2 := by
+    rw [norm_sq_eq_dotProduct, norm_sq_eq_dotProduct, finvecEquiv_applyQT]
+    generalize hx : Tensor.finvecEquiv (K := ℝ) b = x
+    rw [Matrix.dotProduct_mulVec, Matrix.vecMul_transpose]
+    rw [Matrix.mulVec_mulVec, h2, Matrix.one_mulVec]
+  exact (sq_eq_sq₀ (norm_nonneg _) (norm_nonneg _)).mp h
+
+end Orthogonal
 
 end SciLeanReborn.Spec.LinearAlgebra.QR

@@ -715,20 +715,21 @@ theorem QR.factor_spec (A : ℝ^[I, J]) (h : nJ ≤ nI) :
 /-- The implicit `Q` of a factorization computed by `QR.factor` is orthogonal: `QR.applyQ` and
 `QR.applyQT` are inverse to each other. This is about `QR.factor A`, not about an arbitrary
 `f : QR ℝ I J`: a hand-built `tau` other than `0` or `2 / vⱼᵀ vⱼ` makes `Hⱼ` non-orthogonal.
-Proof: routine (the reflectors are applied in opposite orders, and each is an involution by
-`householderMatrix_orthogonal`; a `τ = 0` reflector is the identity). -/
+Proof: routine (`Spec.LinearAlgebra.QR.applyQ_applyQT`: the reflectors are applied in opposite
+orders, and each is an involution by `householderMatrix_orthogonal`; a `τ = 0` reflector is the
+identity). -/
 theorem QR.applyQ_applyQT (A : ℝ^[I, J]) (b : ℝ^[I]) :
     QR.applyQ (QR.factor A) (QR.applyQT (QR.factor A) b) = b ∧
       QR.applyQT (QR.factor A) (QR.applyQ (QR.factor A) b) = b :=
-  sorry
+  Spec.LinearAlgebra.QR.applyQ_applyQT A b
 
 /-- The implicit `Q` of `QR.factor A` preserves the Euclidean norm (as for
 `QR.applyQ_applyQT`, not for an arbitrary `f : QR ℝ I J`).
-Proof: routine (each reflector `Hⱼ = householderMatrix vⱼ` or `1` is orthogonal by
-`householderMatrix_orthogonal`). -/
+Proof: routine (`Spec.LinearAlgebra.QR.applyQT_norm`: each reflector `Hⱼ = householderMatrix vⱼ`
+or `1` is orthogonal by `householderMatrix_orthogonal`). -/
 theorem QR.applyQT_norm (A : ℝ^[I, J]) (b : ℝ^[I]) :
     ‖QR.applyQT (QR.factor A) b‖ = ‖b‖ :=
-  sorry
+  Spec.LinearAlgebra.QR.applyQT_norm A b
 
 /-- The link between the implicit and the formed `Q`: for `nJ ≤ nI`, the first `nJ` entries of
 `QR.applyQT f b` (through `Fin.castLE h`) are `(thin Q)ᵀ b`. This holds for every `f : QR ℝ I J`,

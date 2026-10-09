@@ -42,4 +42,19 @@ theorem rnorm_eq_norm_tensor (x : ℝ^[J]) : RNorm.rnorm x = ‖x‖ := by
     _ = _ := Fintype.sum_congr _ _ fun i => by
           simp only [g, show (i : ℕ) < nJ * 1 by simp, dite_true]
 
+/-- The squared Mathlib norm of a real tensor is the dot product of its `Fin nJ`-indexed vector
+with itself (the norm of `Fin nJ → ℝ` is the sup norm, so this is the way to use the Euclidean
+norm).
+Proof: routine (`Tensor.norm_eq_sqrt_sum`, `Real.sq_sqrt`, reindexing through
+`IndexType.equivFin`). -/
+theorem norm_sq_eq_dotProduct (x : ℝ^[J]) :
+    ‖x‖ ^ 2 = Tensor.finvecEquiv (K := ℝ) x ⬝ᵥ Tensor.finvecEquiv (K := ℝ) x := by
+  rw [Tensor.norm_eq_sqrt_sum, Real.sq_sqrt (Finset.sum_nonneg fun i _ => sq_nonneg _)]
+  unfold dotProduct
+  rw [← Equiv.sum_comp (IndexType.equivFin (I := J)).symm]
+  refine Fintype.sum_congr _ _ fun k => ?_
+  simp only [IndexType.equivFin, Equiv.coe_fn_symm_mk, Tensor.finvecEquiv, LinearEquiv.coe_mk,
+    LinearMap.coe_mk, AddHom.coe_mk, Real.norm_eq_abs]
+  rw [sq_abs, pow_two]
+
 end SciLeanReborn.Spec.LinearAlgebra
