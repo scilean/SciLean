@@ -17,6 +17,7 @@ public import SciLeanReborn.ODE.Spec.Step
 public import SciLeanReborn.ODE.Spec.Tableau
 public import SciLeanReborn.ODE.Spec.Vec
 public import SciLeanReborn.ODE.Theory.Gronwall
+public import SciLeanReborn.ODE.Theory.Hermite
 public import SciLeanReborn.ODE.Theory.Lipschitz
 public import SciLeanReborn.ODE.Theory.Polynomial
 public import SciLeanReborn.ODE.Theory.RungeKutta
