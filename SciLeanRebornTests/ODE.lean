@@ -9,8 +9,10 @@ Entry points tested so far: `ODE.step`, `ODE.solveFixed`, `ODE.solveFixedFinal` 
 `ODE.solveFixedFinalInPlace` (behaviour, bitwise agreement of the storing and final-state solvers,
 convergence tables of every method, `Examples.lotkaVolterraRK4`), `ODE.solveFinal` and
 `ODE.solveFinalInPlace` (bitwise against a reference adaptive loop), `ODE.solve` (invariants of the
-arrays, and step counts, `evals` and errors against SciPy `RK45`/`RK23`/`DOP853`). To test in
-Phase 4: `ODE.Result.eval`, `ODE.solveUntil`.
+arrays, and step counts, `evals` and errors against SciPy `RK45`/`RK23`/`DOP853`), `ODE.Result.eval`
+(`testEval`: nodes bitwise, end pieces, exact cubics, the error bound of `solve_eval_error_le` on
+known solutions, `Examples.lotkaVolterraAt` against SciPy `DOP853` dense output). To test in
+Phase 4: `ODE.solveUntil`.
 References: SciPy `solve_ivp` with `RK45`/`DOP853`, `dense_output` and `events` (DOP853 at
 `rtol = atol = 1e-13` for the Lotka–Volterra value); the Lotka–Volterra system of
 `Examples.lotkaVolterra`; the observed convergence orders of every method on problems with known
@@ -1413,6 +1415,182 @@ def testSolveSciPy : IO Unit := do
   let a := ODE.solveFinal Examples.lotkaVolterraRhs 0 15 (⊞[10.0, 5.0] : Float^[2]) .dopri5 { rtol := 1e-8, atol := 1e-8 }
   expect "solveFinal = Examples.lotkaVolterra.final" (sameFinal a Examples.lotkaVolterra.final)
 
+/-! ## Dense output -/
+
+/-- The Euclidean norm of `x - want`. -/
+def euclid {k : ℕ} (x : Float^[k]) (want : List Float) : Float :=
+  Float.sqrt ((List.finRange k).foldl (fun m i => m + (x[i] - want[i]!) * (x[i] - want[i]!)) 0)
+
+/-- The interpolant `Impl.ODE.hermite` of the piece `[ts[i], ts[i+1]]` of `r` at `t`. -/
+def pieceAt {k : ℕ} (r : ODE.Result Float (Float^[k])) (i : ℕ) (t : Float) : Float^[k] :=
+  Impl.ODE.hermite r.ts[i]! r.ts[i+1]! r.xs[i]! r.xs[i+1]! r.dxs[i]! r.dxs[i+1]! t
+
+/-- `Impl.ODE.findStep` on increasing and decreasing times (including two points and one point),
+and `Result.eval` on results with no, one and two points. -/
+def testFindStep : IO Unit := do
+  let inc : Array Float := #[0, 1, 2, 3]
+  for (t, want) in [(-1.0, 0), (0.0, 0), (0.5, 0), (1.0, 1), (1.5, 1), (2.0, 2), (2.5, 2), (3.0, 2),
+      (10.0, 2)] do
+    expect s!"findStep inc {t}" (Impl.ODE.findStep inc t == want) s!"{Impl.ODE.findStep inc t}"
+  let dec : Array Float := #[3, 2, 1, 0]
+  for (t, want) in [(4.0, 0), (3.0, 0), (2.5, 0), (2.0, 1), (1.5, 1), (1.0, 2), (0.5, 2), (0.0, 2),
+      (-1.0, 2)] do
+    expect s!"findStep dec {t}" (Impl.ODE.findStep dec t == want) s!"{Impl.ODE.findStep dec t}"
+  for (ts, t, want) in [((#[0, 1] : Array Float), -1.0, 0), (#[0, 1], 0.5, 0), (#[0, 1], 1.0, 0),
+      (#[0, 1], 5.0, 0), (#[1, 0], 5.0, 0), (#[1, 0], 0.5, 0), (#[1, 0], -5.0, 0), (#[2], 3.0, 0),
+      (#[], 3.0, 0)] do
+    expect s!"findStep {ts} {t}" (Impl.ODE.findStep ts t == want) s!"{Impl.ODE.findStep ts t}"
+  -- many nodes: the largest index with `ts[i] ≤ t` (capped at `n - 2`), both directions
+  let big : Array Float := (Array.range 101).map fun i => 0.25 * i.toFloat + 0.001 * i.toFloat ^ 2
+  let bigDec := big.reverse
+  for j in [0:3000] do
+    let t := -2 + 0.0173 * j.toFloat
+    let wantInc := (List.range 100).foldl (fun m i => if big[i]! ≤ t then i else m) 0
+    expect s!"findStep big inc {t}" (Impl.ODE.findStep big t == wantInc) s!"{Impl.ODE.findStep big t} vs {wantInc}"
+    let wantDec := (List.range 100).foldl (fun m i => if t ≤ bigDec[i]! then i else m) 0
+    expect s!"findStep big dec {t}" (Impl.ODE.findStep bigDec t == wantDec)
+      s!"{Impl.ODE.findStep bigDec t} vs {wantDec}"
+  -- results with 0, 1 and 2 points
+  let empty : ODE.Result Float (Float^[2]) :=
+    { t := 0, x := ⊞[0.0, 0.0], ts := #[], xs := #[], dxs := #[], status := .success, steps := 0,
+      evals := 0 }
+  expect "eval: no points" (eq2 (empty.eval 1.5) ⊞[0.0, 0.0])
+  let one : ODE.Result Float (Float^[2]) :=
+    { t := 0.3, x := ⊞[1.0, 2.0], ts := #[0.3], xs := #[⊞[1.0, 2.0]], dxs := #[⊞[5.0, 6.0]],
+      status := .success, steps := 0, evals := 0 }
+  for t in [-1.0, 0.3, 0.7, 100.0] do
+    expect s!"eval: one point at {t}" (eq2 (one.eval t) ⊞[1.0, 2.0])
+  let r0 := ODE.solve fTensor 0.3 0.3 (⊞[0.5, -0.3] : Float^[2]) .dopri5
+  expect "eval: solve with t0 = t1" (eq2 (r0.eval 0.3) ⊞[0.5, -0.3] && eq2 (r0.eval 2) ⊞[0.5, -0.3])
+  let two : ODE.Result Float (Float^[2]) :=
+    { t := 1, x := ⊞[3.0, 4.0], ts := #[0, 1], xs := #[⊞[1.0, 2.0], ⊞[3.0, 4.0]],
+      dxs := #[⊞[0.0, 0.0], ⊞[0.0, 0.0]], status := .success, steps := 1, evals := 0 }
+  expect "eval: two points, ends" (eq2 (two.eval 0) ⊞[1.0, 2.0] && eq2 (two.eval 1) ⊞[3.0, 4.0])
+  -- zero end slopes: the smoothstep `h01`
+  let mid := two.eval 0.5
+  expect "eval: two points, middle" (eq2 mid ⊞[2.0, 3.0]) s!"{mid[(0 : Fin 2)]}, {mid[(1 : Fin 2)]}"
+  IO.println "findStep, eval on 0, 1, 2 points: passed"
+
+/-- The cubic `p` and its derivative on the nodes `ts`: `Result.eval` reproduces it up to rounding
+inside and beyond the nodes, for increasing and for decreasing `ts`. -/
+def testEvalCubic : IO Unit := do
+  let p (t : Float) : Float^[2] := ⊞[1 + 2 * t - 3 * t ^ 2 + 0.5 * t ^ 3, -1 + t + 0.25 * t ^ 3]
+  let dp (t : Float) : Float^[2] := ⊞[2 - 6 * t + 1.5 * t ^ 2, 1 + 0.75 * t ^ 2]
+  let mk (ts : Array Float) : ODE.Result Float (Float^[2]) :=
+    { t := ts.back!, x := p ts.back!, ts := ts, xs := ts.map p, dxs := ts.map dp,
+      status := .success, steps := ts.size - 1, evals := 0 }
+  let mut worst : Float := 0
+  for (name, ts) in [("increasing", (#[0, 0.7, 1.5, 3] : Array Float)), ("decreasing", #[3, 1.5, 0.7, 0])] do
+    let r := mk ts
+    for j in [0:81] do
+      let t := -1 + 0.075 * j.toFloat
+      let got := r.eval t
+      let want := p t
+      let e := max (got[(0 : Fin 2)] - want[(0 : Fin 2)]).abs (got[(1 : Fin 2)] - want[(1 : Fin 2)]).abs
+      worst := max worst e
+      expect s!"eval cubic {name} t = {t}" (e ≤ 1e-12) s!"error {e}"
+  IO.println s!"eval of a cubic: max error {sci worst} (both orders, inside and beyond the nodes)"
+
+/-- `Result.eval` at the nodes of `solve` results (forward and backward, eight methods and the
+test tableaux, several configurations) is bitwise the stored state, and outside the nodes it is the
+end piece. -/
+def testEvalNodes : IO Unit := do
+  let x0 : Float^[2] := ⊞[0.5, -0.3]
+  let mut runs := 0
+  let mut nodes := 0
+  for (name, m) in [("heunEuler", ODE.Method.heunEuler), ("rk4", .rk4), ("dopri5", .dopri5),
+      ("tsit5", .tsit5), ("bs3", bsMethod), ("lateEuler", lateEuler)] do
+    for (t0, t1, dname) in [(0.0, 10.0, "forward"), (10.0, -2.0, "backward")] do
+      for (cname, cfg) in [("default", ({} : ODE.Config Float)), ("initStep 1", { initStep := 1 }),
+          ("rtol 1e-8", { rtol := 1e-8, atol := 1e-8 })] do
+        let tag := s!"{name} {dname} {cname}"
+        let r := ODE.solve fTensor t0 t1 x0 m cfg
+        runs := runs + 1
+        for i in [0:r.ts.size] do
+          nodes := nodes + 1
+          expect s!"eval node {i} {tag}" (eq2 (r.eval r.ts[i]!) r.xs[i]!)
+        if 2 ≤ r.ts.size then
+          let n := r.ts.size
+          let dir : Float := if t0 < t1 then 1 else -1
+          for d in [0.5, 7.0, 1000.0] do
+            let tl := r.ts[0]! - dir * d
+            expect s!"eval before the start {tag} {d}" (eq2 (r.eval tl) (pieceAt r 0 tl))
+            let tr := r.ts[n-1]! + dir * d
+            expect s!"eval beyond the end {tag} {d}" (eq2 (r.eval tr) (pieceAt r (n - 2) tr))
+          -- inside a piece it is that piece
+          for i in [0:n - 1] do
+            let tm := 0.5 * (r.ts[i]! + r.ts[i+1]!)
+            expect s!"eval mid-piece {i} {tag}" (eq2 (r.eval tm) (pieceAt r i tm))
+  IO.println s!"eval: {runs} runs, {nodes} nodes bitwise, end pieces extended"
+
+/-- Dense output against the exact solution `y`: for each accepted step of `solve`, at 11 points
+`tᵢ + k/10 (tᵢ₊₁ − tᵢ)`, the Euclidean error is at most the bound of `solve_eval_error_le`,
+`max eᵢ eᵢ₊₁ + |h| (4/27) L (eᵢ + eᵢ₊₁) + h⁴/384 M4` (`L = 1`, `M4` a bound of `‖y⁗‖` on the step,
+`m4 a b`), computed from the measured node errors `eⱼ`, plus the slack `1e-13` (the rounding of the
+data and of `y`). It prints the largest error and the largest ratio error / bound over the points
+whose bound is at least `1e-9` (below that, with the first steps of size `10⁻³`, the bound is at the
+rounding level and the ratio only measures the rounding; the slack is not in the ratio). -/
+def checkDense {k : ℕ} (tag : String) (f : Float → Float^[k] → Float^[k]) (t0 t1 : Float)
+    (x0 : Float^[k]) (cfg : ODE.Config Float) (y : Float → List Float) (m4 : Float → Float → Float) :
+    IO Unit := do
+  let r := ODE.solve f t0 t1 x0 .dopri5 cfg
+  expect s!"dense {tag} success" (r.status == .success)
+  let mut worst : Float := 0
+  let mut ratio : Float := 0
+  let mut points := 0
+  for i in [0:r.ts.size - 1] do
+    let a := r.ts[i]!
+    let b := r.ts[i+1]!
+    let h := (b - a).abs
+    let ea := euclid r.xs[i]! (y a)
+    let eb := euclid r.xs[i+1]! (y b)
+    let bound := max ea eb + h * (4 / 27) * (ea + eb) + h ^ 4 / 384 * m4 a b
+    for j in [0:11] do
+      let t := a + j.toFloat / 10 * (b - a)
+      let e := euclid (r.eval t) (y t)
+      worst := max worst e
+      if 1e-9 ≤ bound then ratio := max ratio (e / bound)
+      points := points + 1
+      expect s!"dense {tag} step {i} t = {t}" (e ≤ bound + 1e-13) s!"error {e} > bound {bound}"
+  IO.println s!"dense {tag}: {r.steps} steps, {points} points, max error {sci worst}, max error/bound {ratio}"
+
+/-- `Result.eval` of `solve` (dopri5) against the exact solution of `x' = −x` on `[0, 5]` (and
+backward on `[5, 0]`) and of the harmonic oscillator `(cos t, −sin t)` on `[0, 5]`, with the default
+configuration and `rtol = atol = 1e-8`, at 11 points per step (`checkDense`). Measured (maximum
+error, maximum error / bound over bounds ≥ 1e-9; the bound is nearly attained, as the remainder
+term dominates): `x' = -x` default 9.7e-4, 0.95; 1e-8 3.3e-7, 0.95; backward default 4.0e-3, 0.95;
+backward 1e-8 2.9e-7, 0.98; oscillator default 2.6e-3, 0.9993; 1e-8 4.3e-7, 0.9993. -/
+def testEvalError : IO Unit := do
+  let decay (_ : Float) (u : Float^[1]) : Float^[1] := ⊞[-u[(0 : Fin 1)]]
+  let m4Decay (a b : Float) : Float := Float.exp (-(min a b))
+  let m4Osc (_ _ : Float) : Float := 1
+  let tight : ODE.Config Float := { rtol := 1e-8, atol := 1e-8 }
+  checkDense "x' = -x default" decay 0 5 ⊞[1.0] {} (fun t => [Float.exp (-t)]) m4Decay
+  checkDense "x' = -x 1e-8" decay 0 5 ⊞[1.0] tight (fun t => [Float.exp (-t)]) m4Decay
+  checkDense "oscillator default" fOsc 0 5 ⊞[1.0, 0.0] {} (fun t => [Float.cos t, -Float.sin t]) m4Osc
+  checkDense "oscillator 1e-8" fOsc 0 5 ⊞[1.0, 0.0] tight (fun t => [Float.cos t, -Float.sin t]) m4Osc
+  checkDense "x' = -x backward default" decay 5 0 ⊞[Float.exp (-5)] {} (fun t => [Float.exp (-t)]) m4Decay
+  checkDense "x' = -x backward 1e-8" decay 5 0 ⊞[Float.exp (-5)] tight (fun t => [Float.exp (-t)]) m4Decay
+
+/-- `Examples.lotkaVolterraAt` (`Result.eval` of the dopri5 solution at `rtol = atol = 1e-8`, at
+`t = 7.5`) against SciPy 1.16.2 DOP853 (`rtol = atol = 1e-13`, `dense_output=True`), from
+`reference/plan_values.py` (`Lotka-Volterra dense output t=7.5`). Measured difference `1.3e-7`, the
+error of the `rtol = atol = 1e-8` run; the tolerance is `1e-6`. -/
+def testEvalLotkaVolterra : IO Unit := do
+  let got := Examples.lotkaVolterraAt
+  let want : List Float := [3.553506174033078, 0.019462172970013444]
+  let d := maxAbsErr got want
+  IO.println s!"lotkaVolterraAt = ({got[(0 : Fin 2)]}, {got[(1 : Fin 2)]}), |x - SciPy DOP853| {sci d}"
+  expect "lotkaVolterraAt vs SciPy DOP853" (d ≤ 1e-6) s!"{d}"
+
+/-- Runs the dense output tests. -/
+def testEval : IO Unit := do
+  testFindStep
+  testEvalCubic
+  testEvalNodes
+  testEvalError
+  testEvalLotkaVolterra
+
 /-- Runs the ODE tests. -/
 def run : IO Unit := do
   testTableaux
@@ -1430,5 +1608,6 @@ def run : IO Unit := do
   testSolveFinal
   testSolve
   testSolveSciPy
+  testEval
 
 end SciLeanRebornTests.ODE

@@ -5,6 +5,7 @@ public import SciLeanReborn.ODE.Basic
 public import SciLeanReborn.ODE.Impl.Adaptive
 public import SciLeanReborn.ODE.Impl.Attempt
 public import SciLeanReborn.ODE.Impl.Control
+public import SciLeanReborn.ODE.Impl.Dense
 public import SciLeanReborn.ODE.Impl.Error
 public import SciLeanReborn.ODE.Impl.Fixed
 public import SciLeanReborn.ODE.Impl.Step
@@ -52,8 +53,8 @@ theorems (`step_eq`, the method formulas `step_euler` … `step_heunEuler`, `ste
 `solveFixed_sizes`, `solveFixedFinal_eq`, `solveFixedFinalInPlace_eq` and `solveFixed_error_le`,
 and the adaptive ones `solve_sizes`, `solve_success_end`, `solve_accepted`, `solve_ts_strictMono`,
 `solve_error_le`, `solveFinal_eq` and `solveFinalInPlace_eq`.
-`solve_tendsto` stays `sorry` (`Proof: hard`). `Result.eval`, `solveUntil`, the other final-state
-solvers and their theorems are still `sorry` (ODE plan, Phase 4).
+`solve_tendsto` stays `sorry` (`Proof: hard`). `Result.eval` is implemented (`Impl/Dense.lean`);
+`solveUntil`, the other final-state solvers and their theorems are still `sorry` (ODE plan, Phase 4).
 -/
 
 @[expose] public section
@@ -120,7 +121,7 @@ def solveFixed (f : R → R^[I] → R^[I]) (t0 t1 : R) (x0 : R^[I]) (steps : ℕ
 /-- Dense output: the cubic Hermite interpolant of `(tᵢ, xᵢ, dxsᵢ)` on the accepted interval
 containing `t` (at a node either neighbor gives `xᵢ`); outside `[ts[0], ts[last]]` the end
 interval is extended. With one point it is `xs[0]`, with none `0`. -/
-def Result.eval (r : Result R (R^[I])) (t : R) : R^[I] := sorry
+def Result.eval (r : Result R (R^[I])) (t : R) : R^[I] := Impl.ODE.Result.eval r t
 
 /-- `solve`, checking after each accepted step `(tᵢ, xᵢ) → (tᵢ₊₁, xᵢ₊₁)` for a sign change of the
 event function: `g tᵢ xᵢ ≠ 0` and `g tᵢ xᵢ * g tᵢ₊₁ xᵢ₊₁ ≤ 0`. Then it locates the root of

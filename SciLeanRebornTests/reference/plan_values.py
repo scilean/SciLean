@@ -483,3 +483,12 @@ for name, fun, t0, t1, u0, rtol, atol in problems:
         print(f"solve_ivp {method} {name}: y(t1) =", r.y[:, -1].tolist(), "nfev", r.nfev,
               "accepted", acc, "rejected", rej, "status", r.status)
 print("exact x' = -2 t x^2, x(0) = 1: x(2) = 1/(1 + 4) =", repr(1 / 5))
+
+
+# ODE Phase 4: dense output. `Examples.lotkaVolterraAt` is the dopri5 solution (rtol = atol = 1e-8) on
+# [0, 15] from (10, 5), evaluated at t = 7.5 by the cubic Hermite dense output; the reference is the
+# DOP853 dense output (rtol = atol = 1e-13), SciPy 1.16.2.
+lvd = integrate.solve_ivp(lotka_volterra, (0, 15), [10.0, 5.0], method="DOP853", rtol=1e-13,
+                          atol=1e-13, dense_output=True)
+print(f"Lotka-Volterra dense output t=7.5 (SciPy {scipy.__version__}, DOP853 1e-13):",
+      lvd.sol(7.5).tolist())
