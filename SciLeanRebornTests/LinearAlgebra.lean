@@ -8,8 +8,9 @@ import SciLeanReborn.LinearAlgebra.Spec.Tridiagonal
 
 `LU.factor`, `LU.solve`, `Cholesky.factor`, `Cholesky.solve` (and `solveLower`, `solveUpper`
 through it), `Tridiagonal.solve`, `Tridiagonal.solveCyclic`, the Householder QR (`QR.factor`,
-`QR.r`, `QR.applyQT`, `QR.applyQ`, `QR.q`), `QR.lstsq`, `givens`, `hessenberg` and `Schur.eigenvalues` of
-`SciLeanReborn.Impl.LinearAlgebra` at `Float`.
+`QR.r`, `QR.applyQT`, `QR.applyQ`, `QR.q`), `QR.lstsq`, `givens`, `hessenberg`, `Schur.eigenvalues` and
+the QR algorithm kernels `Schur.lanv2`, `Schur.francisStep` of `SciLeanReborn.Impl.LinearAlgebra` at
+`Float`.
 
 The base entry points `LinearAlgebra.LU.factor`, `LU.solve`, `LU.lower`, `LU.upper`, `LU.det`,
 `LU.rowPerm`, `solveUpperTriangular`, `solveLowerTriangular`, `Cholesky.factor`, `Cholesky.solve`,
@@ -120,6 +121,17 @@ Reference: `numpy.linalg.solve`, `numpy.linalg.det` and `numpy.linalg.lstsq` (Nu
   first, absolute `1e-15`), a 4×4 with a complex block between two 1×1 blocks, a real 2×2 block
   `[[1, 2], [3, 4]]` (`δ = 8.25`, `2.5 ± √8.25`; ours has `+√δ` first, NumPy the smaller one
   first) and the 1×1 and 0×0 cases. `schur` itself is not tested (`sorry`).
+
+* The kernels of the QR algorithm (`Schur.lanv2`, `Schur.francisStep`, Impl only,
+  `checkSchurKernels`): `lanv2` on 2×2 blocks against `scipy.linalg.schur(B, output='real')` (SciPy
+  1.16.2; for `n = 2` LAPACK computes the form by `dlanv2` alone), `T` and `Z` at absolute `1e-14`,
+  `t[1,0] = 0` exactly in the real case and an equal diagonal with `b c < 0` in the complex case;
+  an already standard block is unchanged; two 4×4 cases (the block at rows 1, 2) check that the
+  rest of `T` and `Q` is rotated (references `G4ᵀ T4 G4` and `Q4 G4` from SciPy's `Z`). Francis
+  steps on two 6×6 upper Hessenberg matrices, on the full window: after every step
+  `max |Qᵀ A Q - T| ≤ 1e-12`, `max |Qᵀ Q - I| ≤ 1e-13` and exact zeros below the subdiagonal (also
+  with exceptional shifts); the bottom deflates within 10 steps, to the complex pair
+  `0.926 ± 0.691 i` and to the real eigenvalue `-5.0213` of `numpy.linalg.eigvals` (`1e-12`).
 
 Tridiagonal systems: `d_i = 4 + i % 3`, `l_i = -1 + 0.1 (i % 4)`, `u_i = -1.5 + 0.2 (i % 3)`,
 `b_i = i + 1` (diagonally dominant). They are checked against `numpy.linalg.solve` of the dense
@@ -932,6 +944,163 @@ def checkEigenvaluesWith (pre : String)
   let e0 := eig (handSchur (0 : Float^[Fin 0, Fin 0]) .converged)
   expect s!"{pre} eigenvalues 0×0" ((List.finRange 0).all fun i => e0.1[i] == 0 && e0.2[i] == 0)
 
+/-- The entry `(i, j)` of the flat row-major `n × n` matrix `a` (`0` out of range). -/
+def fent {n : ℕ} (a : Float^[n * n]) (i j : ℕ) : Float :=
+  if h : i < n ∧ j < n then a.get (QR.flatIdx n n i j h.1 h.2) else 0
+
+/-- The flat row-major copy of `A`. -/
+def flatOf {n : ℕ} (A : Float^[Fin n, Fin n]) : Float^[n * n] := A.reindex (J := Fin (n * n))
+
+/-- The maximum absolute entry of `Qᵀ A Q - T`, for flat `n × n` matrices. -/
+def flatSimError (n : ℕ) (a t q : Float^[n * n]) : Float :=
+  let aq : ℕ → ℕ → Float := fun i j =>
+    (List.range n).foldl (fun s k => s + fent a i k * fent q k j) 0
+  (List.range n).foldl (fun e i =>
+    (List.range n).foldl (fun e j =>
+      let s := (List.range n).foldl (fun s k => s + fent q k i * aq k j) (0 : Float)
+      max e (s - fent t i j).abs) e) 0
+
+/-- The maximum absolute entry of `Qᵀ Q - I`, for a flat `n × n` matrix. -/
+def flatOrthError (n : ℕ) (q : Float^[n * n]) : Float :=
+  (List.range n).foldl (fun e c =>
+    (List.range n).foldl (fun e d =>
+      let s := (List.range n).foldl (fun s i => s + fent q i c * fent q i d) (0 : Float)
+      max e (s - if c = d then 1 else 0).abs) e) 0
+
+/-- Whether the entries below the first subdiagonal of the flat `n × n` matrix `t` are exactly `0`. -/
+def flatBelowZero (n : ℕ) (t : Float^[n * n]) : Bool :=
+  (List.range n).all fun i => (List.range n).all fun j => i ≤ j + 1 || fent t i j == 0
+
+/-- Compares the flat `n × n` matrix `a` with `ref` entry by entry at the absolute tolerance `tol`. -/
+def checkFlat (pre : String) (n : ℕ) (a : Float^[n * n]) (ref : List (List Float)) (tol : Float) :
+    IO Unit := do
+  for i in List.range n do
+    for j in List.range n do
+      expectNear s!"{pre}[{i},{j}]" (fent a i j) ((ref[i]!)[j]!) tol
+
+/-- `lanv2` on the `2 × 2` matrix `B` against `scipy.linalg.schur(B, output='real')` (`T` and `Z`,
+absolute `tol`); `real` says which branch: `t[1,0] = 0` exactly, or an equal diagonal with
+`b c < 0`. -/
+def checkLanv2 (pre : String) (B : Float^[2, 2]) (Tref Zref : List (List Float)) (real : Bool)
+    (tol : Float) : IO Unit := do
+  let r := Schur.lanv2 2 0 (by decide) (flatOf B) (Hessenberg.identity 2)
+  checkFlat s!"{pre} T (scipy)" 2 r.1 Tref tol
+  checkFlat s!"{pre} Z (scipy)" 2 r.2 Zref tol
+  if real then
+    expect s!"{pre} t[1,0] = 0" (fent r.1 1 0 == 0) s!"{fent r.1 1 0}"
+  else
+    expect s!"{pre} t[0,0] = t[1,1]" (fent r.1 0 0 == fent r.1 1 1)
+      s!"{fent r.1 0 0}, {fent r.1 1 1}"
+    expect s!"{pre} b c < 0" (fent r.1 0 1 * fent r.1 1 0 < 0)
+
+/-- Runs `steps` Francis steps on the full window of the 6×6 upper Hessenberg matrix `A` from
+`Q = 1` (`exc it` chooses the exceptional shift at step `it`), checking after every step
+`max |Qᵀ A Q - T| ≤ 1e-12`, `max |Qᵀ Q - I| ≤ 1e-13` and exact zeros below the subdiagonal.
+Returns the final `T` and the first step after which `|t[5,4]|` or `|t[4,3]|` is below `1e-12`. -/
+def runFrancis (pre : String) (A : Float^[6, 6]) (exc : ℕ → Bool) (steps : ℕ) :
+    IO (Float^[6 * 6] × Option ℕ) := do
+  let a := flatOf A
+  let mut t := a
+  let mut q : Float^[6 * 6] := Hessenberg.identity 6
+  let mut v : Float^[6] := 0
+  let mut first : Option ℕ := none
+  for it in List.range steps do
+    let r := Schur.francisStep 6 0 6 ⟨by decide, by decide⟩ (exc it) t q v
+    t := r.1
+    q := r.2.1
+    v := r.2.2
+    let sim := flatSimError 6 a t q
+    let orth := flatOrthError 6 q
+    expect s!"{pre} step {it + 1} max |Qᵀ A Q - T|" (sim ≤ 1e-12) s!"{sim}"
+    expect s!"{pre} step {it + 1} max |Qᵀ Q - I|" (orth ≤ 1e-13) s!"{orth}"
+    expect s!"{pre} step {it + 1} zeros below the subdiagonal" (flatBelowZero 6 t)
+    if first.isNone && ((fent t 5 4).abs < 1e-12 || (fent t 4 3).abs < 1e-12) then
+      first := some (it + 1)
+  return (t, first)
+
+/-- The upper Hessenberg 6×6 matrix `F1` of the Francis tests: its trailing entries converge to a
+complex pair (`0.926 ± 0.691 i`). -/
+def francisF1 : Float^[6, 6] := ⊞[[4.0, 1.0, -2.0, 3.0, 0.5, 1.0], [3.0, 2.0, 1.0, -1.0, 2.0, 0.0],
+  [0.0, -1.0, 3.0, 2.0, 1.0, 1.0], [0.0, 0.0, 2.0, -2.0, 1.0, 3.0], [0.0, 0.0, 0.0, 1.5, 1.0, -1.0],
+  [0.0, 0.0, 0.0, 0.0, 2.0, -3.0]]
+
+/-- The upper Hessenberg 6×6 matrix `F2` of the Francis tests: real eigenvalues, `t[5,5]` converges
+to `-5.0213`. -/
+def francisF2 : Float^[6, 6] := ⊞[[2.0, 1.0, 0.5, -1.0, 0.25, 1.0], [1.0, 3.0, 1.0, 0.5, -1.0, 2.0],
+  [0.0, 1.0, -1.0, 2.0, 1.0, 0.5], [0.0, 0.0, 1.0, 4.0, -1.0, 1.0], [0.0, 0.0, 0.0, 0.5, 6.0, 1.0],
+  [0.0, 0.0, 0.0, 0.0, 0.25, -5.0]]
+
+/-- The 4×4 orthogonal `Q` of the `lanv2` 4×4 tests (`0.6`, `0.8` rotations). -/
+def lanv2Q4 : Float^[4, 4] := ⊞[[0.6, 0.0, 0.8, 0.0], [0.0, 0.6, 0.0, -0.8], [-0.8, 0.0, 0.6, 0.0],
+  [0.0, 0.8, 0.0, 0.6]]
+
+/-- Tests of the kernels of the QR algorithm (`Schur.lanv2`, `Schur.francisStep`, Impl only);
+throws on failure. The `lanv2` references are `scipy.linalg.schur(B, output='real')` (SciPy 1.16.2),
+which computes `n = 2` by `dlanv2`; the Francis steps are checked by their identities, and the
+converged trailing entries against `numpy.linalg.eigvals` (NumPy 2.3.3), `reference/plan_values.py`. -/
+def checkSchurKernels : IO Unit := do
+  -- `lanv2` on 2×2 blocks, both signs of `p` (real) and of `σ` (complex), at `1e-14`
+  checkLanv2 "lanv2 real p<0" ⊞[[1.0, 2.0], [3.0, 4.0]]
+    [[-0.3722813232690143, -1.0], [0.0, 5.372281323269014]]
+    [[-0.8245648401323938, -0.5657674649689923], [0.5657674649689923, -0.8245648401323938]] true 1e-14
+  checkLanv2 "lanv2 real p>0" ⊞[[4.0, 1.0], [-0.5, -1.0]]
+    [[3.8979157616563596, 1.5], [0.0, -0.8979157616563598]]
+    [[0.9948297791265112, 0.10155644028370174], [-0.10155644028370174, 0.9948297791265112]] true 1e-14
+  checkLanv2 "lanv2 complex σ<0" ⊞[[4.0, -5.0], [2.0, 1.5]]
+    [[2.75, -5.452562418976663], [1.5474375810233363, 2.75]]
+    [[0.9402715776831116, -0.3404252637530183], [0.3404252637530183, 0.9402715776831116]] false 1e-14
+  checkLanv2 "lanv2 complex σ>0" ⊞[[-2.0, 3.0], [-1.0, 0.5]]
+    [[-0.75, 3.6007810593582126], [-0.3992189406417878, -0.75]]
+    [[0.9013032363068559, -0.4331887304891343], [0.4331887304891343, 0.9013032363068559]] false 1e-14
+  -- an already standard complex block (`a = d`, `b c < 0`): unchanged, exactly
+  checkLanv2 "lanv2 standard" ⊞[[0.5, -1.25], [3.0, 0.5]] [[0.5, -1.25], [3.0, 0.5]]
+    [[1.0, 0.0], [0.0, 1.0]] false 0
+  -- 4×4 with the block at rows 1, 2: the rest of `T` (`G4ᵀ T4 G4`) and `Q` (`Q4 G4`) is rotated too
+  let r := Schur.lanv2 4 1 (by decide) (flatOf (⊞[[2.0, 1.0, -1.0, 0.5], [1.5, 1.0, 2.0, 1.0],
+    [0.0, 3.0, 4.0, -2.0], [0.0, 0.0, 0.75, -1.0]] : Float^[4, 4])) (flatOf lanv2Q4)
+  checkFlat "lanv2 4×4 real T (scipy)" 4 r.1
+    [[2.0, -1.3903323051013863, 0.2587973751634015, 0.5],
+      [-1.2368472601985907, -0.3722813232690143, -1.0, -1.9560997700703786],
+      [-0.8486511974534885, 0.0, 5.372281323269014, 1.0833622152957953],
+      [0.0, 0.42432559872674425, -0.6184236300992954, -1.0]] 1e-14
+  checkFlat "lanv2 4×4 real Q (scipy)" 4 r.2
+    [[0.6, 0.4526139719751939, -0.6596518721059151, 0.0],
+      [0.0, -0.49473890407943627, -0.33946047898139536, -0.8],
+      [-0.8, 0.33946047898139536, -0.49473890407943627, 0.0],
+      [0.0, -0.6596518721059151, -0.4526139719751939, 0.6]] 1e-14
+  expect "lanv2 4×4 real t[2,1] = 0" (fent r.1 2 1 == 0) s!"{fent r.1 2 1}"
+  let r := Schur.lanv2 4 1 (by decide) (flatOf (⊞[[2.0, 1.0, -1.0, 0.5], [1.5, 4.0, -5.0, 1.0],
+    [0.0, 2.0, 1.5, -2.0], [0.0, 0.0, 0.75, -1.0]] : Float^[4, 4])) (flatOf lanv2Q4)
+  checkFlat "lanv2 4×4 complex T (scipy)" 4 r.1
+    [[2.0, 0.5998463139300934, -1.28069684143613, 0.5],
+      [1.4104073665246675, 2.75, -5.452562418976663, 0.25942105017707506],
+      [-0.5106378956295274, 1.5474375810233363, 2.75, -2.2209684191192416],
+      [0.0, 0.2553189478147637, 0.7052036832623337, -1.0]] 1e-14
+  checkFlat "lanv2 4×4 complex Q (scipy)" 4 r.2
+    [[0.6, 0.2723402110024146, 0.7522172621464893, 0.0],
+      [0.0, 0.564162946609867, -0.20425515825181098, -0.8],
+      [-0.8, 0.20425515825181098, 0.564162946609867, 0.0],
+      [0.0, 0.7522172621464893, -0.2723402110024146, 0.6]] 1e-14
+  expect "lanv2 4×4 complex t[1,1] = t[2,2]" (fent r.1 1 1 == fent r.1 2 2)
+  -- Francis steps on the full window: `F1` converges to a complex pair at the bottom (`t[4,3] → 0`)
+  let (t1, first1) ← runFrancis "francis F1" francisF1 (fun _ => false) 12
+  expect "francis F1 deflates within 10 steps" (first1.any (· ≤ 10)) s!"{first1}"
+  let a := fent t1 4 4
+  let d := fent t1 5 5
+  let p := (a - d) / 2
+  let delta := p * p + fent t1 4 5 * fent t1 5 4
+  expect "francis F1 trailing block complex" (delta < 0) s!"{delta}"
+  expectNear "francis F1 trailing pair re (numpy)" ((a + d) / 2) 0.9263299397232154 1e-12
+  expectNear "francis F1 trailing pair im (numpy)" (Float.sqrt (-delta)) 0.6914872041433828 1e-12
+  -- `F2` converges to a real eigenvalue at the bottom (`t[5,4] → 0`)
+  let (t2, first2) ← runFrancis "francis F2" francisF2 (fun _ => false) 10
+  expect "francis F2 deflates within 10 steps" (first2.any (· ≤ 10)) s!"{first2}"
+  expect "francis F2 t[5,4] → 0" ((fent t2 5 4).abs < 1e-12) s!"{fent t2 5 4}"
+  expectNear "francis F2 t[5,5] (numpy)" (fent t2 5 5) (-5.021297604305184) 1e-12
+  -- the exceptional shift (at steps 1 and 6) keeps the similarity too
+  let _ ← runFrancis "francis F1 exc" francisF1 (fun it => it == 0 || it == 5) 10
+  let _ ← runFrancis "francis F2 exc" francisF2 (fun it => it == 0) 6
+
 end SciLeanRebornTests.LinearAlgebra
 
 /-- LU tests at `Float`; throws on failure. -/
@@ -995,6 +1164,7 @@ def SciLeanRebornTests.LinearAlgebra.run : IO Unit := do
     (fun f => QR.q f) (fun f => QR.r f)
   checkHessenbergWith "Impl" (fun A => hessenberg A)
   checkEigenvaluesWith "Impl" (fun s => Schur.eigenvalues s)
+  checkSchurKernels
 
 /-- Tests of the base entry points that delegate to `Impl`; throws on failure. The values are the
 NumPy references of `run` and `runTridiagonal`. -/

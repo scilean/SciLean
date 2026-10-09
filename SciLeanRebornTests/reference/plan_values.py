@@ -608,3 +608,42 @@ for name, M in [("upper triangular 3x3", [[2.0, 1.0, 3.0], [0.0, -1.0, 4.0], [0.
                 ("1x1", [[7.0]])]:
     w = np.linalg.eigvals(np.array(M))
     print(f"schur eigenvalues {name}: re =", repr(w.real.tolist()), " im =", repr(w.imag.tolist()))
+
+# Linear algebra: the kernels of the QR algorithm (`Impl/Schur.lean`). `Schur.lanv2` on a 2x2 block
+# against `scipy.linalg.schur(B, output='real')` (SciPy 1.16.2): for n = 2, LAPACK `dgees` -> `dhseqr`
+# -> `dlahqr` goes straight to `dlanv2` (no QR step), so `T` and `Z` are the `dlanv2` standardization
+# `T = G^T B G`, `Z = G`. In the real case `T[1,0] = 0`; in the complex case `T[0,0] = T[1,1]` and
+# `T[0,1] T[1,0] < 0`.
+lanv2_blocks = [("real p<0", [[1.0, 2.0], [3.0, 4.0]]),
+                ("real p>0", [[4.0, 1.0], [-0.5, -1.0]]),
+                ("complex sigma<0", [[4.0, -5.0], [2.0, 1.5]]),
+                ("complex sigma>0", [[-2.0, 3.0], [-1.0, 0.5]]),
+                ("standard [[0.5,-1.25],[3,0.5]]", [[0.5, -1.25], [3.0, 0.5]])]
+for name, B in lanv2_blocks:
+    T, Z = sla.schur(np.array(B), output='real')
+    print(f"lanv2 2x2 {name}: T =", repr(T.tolist()), " Z =", repr(Z.tolist()))
+
+# the 4x4 cases: the block at rows and columns 1, 2 of `T4`, with `Q4` orthogonal; the expected result
+# is `G4^T T4 G4` and `Q4 G4`, `G4` the identity with the 2x2 `Z` of SciPy at 1, 2, and the block
+# itself replaced by SciPy's `T` (exact zero below it in the real case)
+Q4 = np.array([[0.6, 0.0, 0.8, 0.0], [0.0, 0.6, 0.0, -0.8], [-0.8, 0.0, 0.6, 0.0], [0.0, 0.8, 0.0, 0.6]])
+for name, blk in [("real", [[1.0, 2.0], [3.0, 4.0]]), ("complex", [[4.0, -5.0], [2.0, 1.5]])]:
+    T4 = np.array([[2.0, 1.0, -1.0, 0.5], [1.5, 0.0, 0.0, 1.0], [0.0, 0.0, 0.0, -2.0], [0.0, 0.0, 0.75, -1.0]])
+    T4[1:3, 1:3] = blk
+    T2, Z2 = sla.schur(np.array(blk), output='real')
+    G4 = np.eye(4); G4[1:3, 1:3] = Z2
+    Tr = G4.T @ T4 @ G4; Tr[1:3, 1:3] = T2
+    print(f"lanv2 4x4 {name}: T4 =", repr(T4.tolist()), " T =", repr(Tr.tolist()), " Q =", repr((Q4 @ G4).tolist()))
+
+# `Schur.francisStep` on the full window of two 6x6 upper Hessenberg matrices (tested by its
+# identities: `Q^T A Q = T`, `Q^T Q = I`, exact zeros below the subdiagonal). The eigenvalues
+# (numpy.linalg.eigvals, NumPy 2.3.3) the trailing entries converge to: a complex pair for `F1`
+# (`t[4,3] -> 0`, the trailing 2x2 block has the pair 0.926 +- 0.691 i), a real eigenvalue for `F2`
+# (`t[5,4] -> 0`, `t[5,5]` the eigenvalue).
+F1 = np.array([[4.0, 1, -2, 3, 0.5, 1], [3, 2, 1, -1, 2, 0], [0, -1, 3, 2, 1, 1], [0, 0, 2, -2, 1, 3],
+               [0, 0, 0, 1.5, 1, -1], [0, 0, 0, 0, 2, -3]])
+F2 = np.array([[2.0, 1, 0.5, -1, 0.25, 1], [1, 3, 1, 0.5, -1, 2], [0, 1, -1, 2, 1, 0.5], [0, 0, 1, 4, -1, 1],
+               [0, 0, 0, 0.5, 6, 1], [0, 0, 0, 0, 0.25, -5]])
+for name, F in [("F1", F1), ("F2", F2)]:
+    w = np.linalg.eigvals(F)
+    print(f"francis {name}: eigenvalues re =", repr(w.real.tolist()), " im =", repr(w.imag.tolist()))

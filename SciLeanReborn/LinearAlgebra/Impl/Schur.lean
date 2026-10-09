@@ -7,7 +7,7 @@ public import SciLeanReborn.LinearAlgebra.Impl.Hessenberg
 public import SciLeanReborn.LinearAlgebra.Impl.Scalar
 
 /-!
-# Real Schur form: eigenvalues of the diagonal blocks
+# Real Schur form: the kernels of the QR algorithm, eigenvalues of the diagonal blocks
 
 Design §5.1 and §8. `Schur.eigenvalues s` reads the eigenvalues of a quasi-upper-triangular `s.t`
 as real and imaginary parts `(re, im)` (LAPACK `wr` and `wi`), on the flat row-major copy of `s.t`
@@ -20,6 +20,23 @@ entries; it is not a `GAP(N18)` site), otherwise a `1 × 1` block giving `(t[i, 
 `[[a, b], [c, d]]` let `p = (a - d) / 2`, `δ = p² + b c` and `mid = (a + d) / 2`: if `δ < 0` the
 eigenvalues are `(mid, √(-δ))` then `(mid, -√(-δ))` (the conjugate pair adjacent, the positive
 imaginary part first), and if `δ ≥ 0` they are `(mid + √δ, 0)` then `(mid - √δ, 0)`.
+
+The kernels of the Francis double-shift QR algorithm (Golub–Van Loan, *Matrix Computations*
+(4th ed.), Alg. 7.5.1 and 7.5.2; LAPACK `dlahqr` and `dlanv2`) work on the same flat storage, with
+`for_all_fast` loops that allocate nothing in the inner loops:
+
+* `Schur.rotateRows` and `Schur.rotateCols` apply a rotation `G` (the identity with
+  `[[cs, -sn], [sn, cs]]` at `i, i + 1`) as `Gᵀ a` and `a G` on full rows and columns.
+* `Schur.lanv2` standardizes a `2 × 2` diagonal block by one rotation (LAPACK `dlanv2`): to
+  upper triangular for real eigenvalues, to an equal diagonal with `b c < 0` for a complex pair.
+* `Schur.francisStep` does one double-shift step on a window `[lo, hi)`: the first column of the
+  shift polynomial, then the bulge chase by `3 × 3` (and finally `2 × 2`) Householder reflectors,
+  through the shared kernels `Hessenberg.reflectRows` and `Hessenberg.reflectCols` acting on full
+  rows and columns.
+
+The only direct writes into `T` are values that are exact at `ℝ` (the zeros below the
+subdiagonal after a reflector, `t[i+1, i] = 0` and the equal diagonal of `lanv2`), so that at `ℝ`
+every kernel is an exact orthogonal similarity.
 
 -- GAP(N9): NumLean has no factorization kernels, so these are Lean loops over flat storage.
 
@@ -78,6 +95,202 @@ def eigenvaluesFlat (n : ℕ) (t : R^[n * n]) : R^[n] × R^[n] := Id.run do
     else
       re := re.set ⟨i, hi'⟩ (t.get (QR.flatIdx n n i i hi' hi'))
   return (re, im)
+
+/-- The rotation `Gᵀ a` of the rows `i, i + 1` of the flat `n × n` matrix `a`, where `G` is the
+identity with the block `[[cs, -sn], [sn, cs]]` on the rows and columns `i, i + 1`: for every column
+`c < n`, `(a[i, c], a[i+1, c]) ← (cs a[i, c] + sn a[i+1, c], -sn a[i, c] + cs a[i+1, c])`. The
+other rows are untouched (Golub–Van Loan §5.1.8; LAPACK `drot`). -/
+def rotateRows (n i : ℕ) (hi : i + 1 < n) (cs sn : R) (a : R^[n * n]) : R^[n * n] := Id.run do
+  let mut a := a
+  for_all_fast hc : c in 0...n do
+    have hc' : c < n := (Std.Rco.mem_iff.mp hc).2
+    let x : R := a.get (QR.flatIdx n n i c (by omega) hc')
+    let y : R := a.get (QR.flatIdx n n (i + 1) c hi hc')
+    a := a.set (QR.flatIdx n n i c (by omega) hc') (cs * x + sn * y)
+    a := a.set (QR.flatIdx n n (i + 1) c hi hc') (cs * y - sn * x)
+  return a
+
+/-- The rotation `a G` of the columns `i, i + 1` of the flat `n × n` matrix `a`, with `G` as in
+`rotateRows`: for every row `r < n`,
+`(a[r, i], a[r, i+1]) ← (cs a[r, i] + sn a[r, i+1], -sn a[r, i] + cs a[r, i+1])`. The other
+columns are untouched. -/
+def rotateCols (n i : ℕ) (hi : i + 1 < n) (cs sn : R) (a : R^[n * n]) : R^[n * n] := Id.run do
+  let mut a := a
+  for_all_fast hr : r in 0...n do
+    have hr' : r < n := (Std.Rco.mem_iff.mp hr).2
+    let x : R := a.get (QR.flatIdx n n r i hr' (by omega))
+    let y : R := a.get (QR.flatIdx n n r (i + 1) hr' hi)
+    a := a.set (QR.flatIdx n n r i hr' (by omega)) (cs * x + sn * y)
+    a := a.set (QR.flatIdx n n r (i + 1) hr' hi) (cs * y - sn * x)
+  return a
+
+/-- The standardization of the `2 × 2` block on the rows and columns `i, i + 1` of the flat
+`n × n` matrices `t` (`T`) and `q` (`Q`), by one rotation `G` (`rotateRows`): `T ← Gᵀ T G` on the
+full rows and columns and `Q ← Q G` (LAPACK `dlanv2`, as called by `dlahqr`; Golub–Van Loan
+§7.4.1). With the block `[[a, b], [c, d]]` (`c ≠ 0` when called), `p = (a - d) / 2` and
+`δ = p² + b c`:
+
+* `δ ≥ 0` (real eigenvalues): `z = p + sign(p) √δ` (`sign 0 = +1`) and `(cs, sn) = givens z c`, so
+  that `(cs, sn)` is proportional to `(z, c)`, an eigenvector of the block for `d + z`; after the
+  rotation `t[i+1, i] := 0`, its exact value at `ℝ`.
+* `δ < 0` (a complex pair): nothing changes if `a = d`. Otherwise `σ = b + c`,
+  `τ = √(σ² + (a - d)²)` (scaled by `max (|σ|, |a - d|)` as in `givens`),
+  `cs = √((1 + |σ| / τ) / 2)` and `sn = -(p / (τ cs)) sign(σ)`; after the rotation the diagonal
+  entries are equal at `ℝ`, and both are set to their mean `(t[i, i] + t[i+1, i+1]) / 2`, so
+  that the block is `[[a', b'], [c', a']]` with `b' c' < 0`.
+
+The block is updated by the rotation kernels and the only direct writes are values that are
+exact at `ℝ`, so that at `ℝ` the result is `(Gᵀ T G, Q G)`. -/
+def lanv2 (n i : ℕ) (hi : i + 1 < n) (t q : R^[n * n]) : R^[n * n] × R^[n * n] :=
+  have hi0 : i < n := by omega
+  let a : R := t.get (QR.flatIdx n n i i hi0 hi0)
+  let b : R := t.get (QR.flatIdx n n i (i + 1) hi0 hi)
+  let c : R := t.get (QR.flatIdx n n (i + 1) i hi hi0)
+  let d : R := t.get (QR.flatIdx n n (i + 1) (i + 1) hi hi)
+  let p : R := (a - d) / 2
+  let delta : R := p * p + b * c
+  -- GAP(N18): δ ≥ machinePrec · scale², scale the largest entry of the block
+  if rlt delta 0 then
+    if req a d then (t, q)
+    else
+      let sigma : R := b + c
+      let e : R := a - d
+      let m : R := rmax (rabs sigma) (rabs e)
+      let x : R := sigma / m
+      let y : R := e / m
+      let tau : R := m * ROps.sqrt (x * x + y * y)
+      let cs : R := ROps.sqrt ((1 + rabs sigma / tau) / 2)
+      let sn : R := if rlt sigma 0 then p / (tau * cs) else -(p / (tau * cs))
+      let t := rotateRows n i hi cs sn t
+      let t := rotateCols n i hi cs sn t
+      let q := rotateCols n i hi cs sn q
+      let mid : R := (t.get (QR.flatIdx n n i i hi0 hi0) +
+        t.get (QR.flatIdx n n (i + 1) (i + 1) hi hi)) / 2
+      let t := t.set (QR.flatIdx n n i i hi0 hi0) mid
+      let t := t.set (QR.flatIdx n n (i + 1) (i + 1) hi hi) mid
+      (t, q)
+  else
+    let w : R := ROps.sqrt delta
+    let z : R := if rlt p 0 then p - w else p + w
+    let g := givens z c
+    let t := rotateRows n i hi g.1 g.2 t
+    let t := rotateCols n i hi g.1 g.2 t
+    let t := t.set (QR.flatIdx n n (i + 1) i hi hi0) 0
+    let q := rotateCols n i hi g.1 g.2 q
+    (t, q)
+
+/-- Writes the exact value of column `j` after the left reflector of a bulge-chasing step on the
+rows `[k, k + r)`: `t[k, j] := β` and `t[i, j] := 0` for `k < i < k + r`. -/
+def setBulge (n j k r : ℕ) (h : j < n ∧ k < k + r ∧ k + r ≤ n) (beta : R) (t : R^[n * n]) :
+    R^[n * n] := Id.run do
+  let mut t := t
+  t := t.set (QR.flatIdx n n k j (by omega) h.1) beta
+  for_all_fast hi : i in (k + 1)...(k + r) do
+    have hi1 : i < k + r := (Std.Rco.mem_iff.mp hi).2
+    have hi' : i < n := by omega
+    t := t.set (QR.flatIdx n n i j hi' h.1) 0
+  return t
+
+/-- One reflector of the bulge chase, on the rows and columns `[k, k + r)` (`r = 3`, or `r = 2` at
+the bottom of the window), from the vector `(x, y, z)` (`z = 0` for `r = 2`), with the `dlarfg`
+conventions of `Hessenberg.step`: `s₂ = y² + z²`; if `s₂ = 0` nothing changes. Otherwise
+`β = -sign(x) √(x² + s₂)` (`sign 0 = +1`), `τ = (β - x) / β` and `v = (1, y / (x - β), z / (x - β))`
+written into the work vector at `[k, k + r)`; then, in this order, `t := reflectRows`, for
+`write` (the steps `k > lo`) the write of column `k - 1` (`setBulge`: `β` at row `k`, zeros below,
+the exact values of the left product at `ℝ`), `t := reflectCols` and `q := reflectCols`. Every
+reflector acts on full rows and columns. -/
+def chase (n k r : ℕ) (h : 2 ≤ r ∧ r ≤ 3 ∧ k + r ≤ n) (write : Bool) (x y z : R)
+    (t q : R^[n * n]) (v : R^[n]) : R^[n * n] × R^[n * n] × R^[n] :=
+  let s2 : R := y * y + z * z
+  -- GAP(N18): ‖(y, z)‖ ≤ machinePrec · ‖T‖
+  if req s2 0 then (t, q, v)
+  else
+    let nrm : R := ROps.sqrt (x * x + s2)
+    let beta : R := if rlt x 0 then nrm else -nrm
+    let tau : R := (beta - x) / beta
+    let dd : R := x - beta
+    let v := v.set ⟨k, by omega⟩ 1
+    let v := v.set ⟨k + 1, by omega⟩ (y / dd)
+    let v := if h3 : r = 3 then v.set ⟨k + 2, by omega⟩ (z / dd) else v
+    let hk : k ≤ k + r ∧ k + r ≤ n := ⟨by omega, h.2.2⟩
+    let t := Hessenberg.reflectRows n k (k + r) hk v tau t
+    let t := if hw : write = true ∧ 0 < k then
+      setBulge n (k - 1) k r ⟨by omega, by omega, h.2.2⟩ beta t else t
+    let t := Hessenberg.reflectCols n k (k + r) hk v tau t
+    let q := Hessenberg.reflectCols n k (k + r) hk v tau q
+    (t, q, v)
+
+/-- The reflector `k` of the bulge chase of `francisStep` on the window rows `[lo, hi)`: `r = 3`
+for `k ≤ hi - 3` and `r = 2` for `k = hi - 2`. At `k = lo` the vector is the first column
+`(x₀, y₀, z₀)` of the shift polynomial and nothing is written; for `k > lo` it is
+`(t[k, k-1], t[k+1, k-1], t[k+2, k-1])` (`z = 0` for `r = 2`), and column `k - 1` is written. -/
+def bulge (n lo hi : ℕ) (h : lo + 3 ≤ hi ∧ hi ≤ n) (k : ℕ) (hk : lo ≤ k ∧ k + 2 ≤ hi)
+    (x0 y0 z0 : R) (t q : R^[n * n]) (v : R^[n]) : R^[n * n] × R^[n * n] × R^[n] :=
+  if h3 : k + 3 ≤ hi then
+    if k = lo then chase n k 3 ⟨by omega, by omega, by omega⟩ false x0 y0 z0 t q v
+    else
+      let x : R := t.get (QR.flatIdx n n k (k - 1) (by omega) (by omega))
+      let y : R := t.get (QR.flatIdx n n (k + 1) (k - 1) (by omega) (by omega))
+      let z : R := t.get (QR.flatIdx n n (k + 2) (k - 1) (by omega) (by omega))
+      chase n k 3 ⟨by omega, by omega, by omega⟩ true x y z t q v
+  else
+    let x : R := t.get (QR.flatIdx n n k (k - 1) (by omega) (by omega))
+    let y : R := t.get (QR.flatIdx n n (k + 1) (k - 1) (by omega) (by omega))
+    chase n k 2 ⟨by omega, by omega, by omega⟩ true x y 0 t q v
+
+/-- One Francis double-shift QR step (Golub–Van Loan Alg. 7.5.1, as used in Alg. 7.5.2; LAPACK
+`dlahqr`) on the window rows and columns `[lo, hi)` of the flat `n × n` upper Hessenberg matrix
+`t` (`T`), accumulated into `q` (`Q`), with the work vector `v`; `m = hi - 1`.
+
+* Shifts, as their sum `s` and product `p`: the eigenvalues of the trailing `2 × 2` block of the
+  window, `s = t[m-1, m-1] + t[m, m]`, `p = t[m-1, m-1] t[m, m] - t[m-1, m] t[m, m-1]`; or, for
+  `exc`, the `dlahqr` exceptional shift: with `w = |t[m, m-1]| + |t[m-1, m-2]|` and
+  `h = 0.75 w + t[m, m]`, `s = 2 h` and `p = h² + 0.4375 w²`.
+* The first column of `(T - σ₁)(T - σ₂)`: `x = t[lo, lo]² + t[lo, lo+1] t[lo+1, lo] - s t[lo, lo] + p`,
+  `y = t[lo+1, lo] (t[lo, lo] + t[lo+1, lo+1] - s)`, `z = t[lo+1, lo] t[lo+2, lo+1]`.
+* The bulge chase: the reflectors `k = lo, …, hi - 2` (`bulge`, `chase`), each applied to the full
+  rows and columns of `T` (`T ← Pₖ T Pₖ`) and to `Q` (`Q ← Q Pₖ`).
+
+At `ℝ` the result is an orthogonal similarity of `T`, upper Hessenberg in the window, with exact
+zeros written below the subdiagonal. -/
+def francisStep (n lo hi : ℕ) (h : lo + 3 ≤ hi ∧ hi ≤ n) (exc : Bool) (t q : R^[n * n])
+    (v : R^[n]) : R^[n * n] × R^[n * n] × R^[n] := Id.run do
+  have hm : hi - 1 < n := by omega
+  have hm1 : hi - 2 < n := by omega
+  have hm2 : hi - 3 < n := by omega
+  let tmm : R := t.get (QR.flatIdx n n (hi - 1) (hi - 1) hm hm)
+  let tmm1 : R := t.get (QR.flatIdx n n (hi - 1) (hi - 2) hm hm1)
+  let tm1m1 : R := t.get (QR.flatIdx n n (hi - 2) (hi - 2) hm1 hm1)
+  let tm1m : R := t.get (QR.flatIdx n n (hi - 2) (hi - 1) hm1 hm)
+  let (s, p) : R × R :=
+    if exc then
+      let w : R := rabs tmm1 + rabs (t.get (QR.flatIdx n n (hi - 2) (hi - 3) hm1 hm2))
+      let hh : R := (0.75 : R) * w + tmm
+      (hh + hh, hh * hh + (0.4375 : R) * (w * w))
+    else (tm1m1 + tmm, tm1m1 * tmm - tm1m * tmm1)
+  have h0 : lo < n := by omega
+  have h1 : lo + 1 < n := by omega
+  have h2 : lo + 2 < n := by omega
+  let t00 : R := t.get (QR.flatIdx n n lo lo h0 h0)
+  let t01 : R := t.get (QR.flatIdx n n lo (lo + 1) h0 h1)
+  let t10 : R := t.get (QR.flatIdx n n (lo + 1) lo h1 h0)
+  let t11 : R := t.get (QR.flatIdx n n (lo + 1) (lo + 1) h1 h1)
+  let t21 : R := t.get (QR.flatIdx n n (lo + 2) (lo + 1) h2 h1)
+  let x0 : R := t00 * t00 + t01 * t10 - s * t00 + p
+  let y0 : R := t10 * (t00 + t11 - s)
+  let z0 : R := t10 * t21
+  let mut t := t
+  let mut q := q
+  let mut v := v
+  for_all_fast hk : k in lo...(hi - 1) do
+    have hk0 : lo ≤ k := (Std.Rco.mem_iff.mp hk).1
+    have hk1 : k < hi - 1 := (Std.Rco.mem_iff.mp hk).2
+    have hk' : lo ≤ k ∧ k + 2 ≤ hi := ⟨hk0, by omega⟩
+    let (t', q', v') := bulge n lo hi h k hk' x0 y0 z0 t q v
+    t := t'
+    q := q'
+    v := v'
+  return (t, q, v)
 
 end Schur
 

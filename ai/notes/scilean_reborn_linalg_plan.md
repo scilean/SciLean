@@ -479,6 +479,40 @@ Spec: the computed form is an orthogonal similarity; convergence of the QR algor
   `(mid + √δ, 0)` then `(mid - √δ, 0)` (NumPy lists the smaller real eigenvalue first). Tested on
   hand-made `Schur` values against `numpy.linalg.eigvals`. `Examples.schurEigenvalues` stays
   `noncomputable` (it calls `schur`).
+- QR algorithm kernels in `Impl/Schur.lean`, namespace `Impl.LinearAlgebra.Schur`, on flat
+  row-major `n × n` storage. Rotations: `G` is the identity with the block `[[cs, -sn], [sn, cs]]`
+  at `i, i + 1`; `rotateRows n i hi cs sn a` is `Gᵀ a` (for every column,
+  `(xᵢ, xᵢ₊₁) ← (cs xᵢ + sn xᵢ₊₁, cs xᵢ₊₁ - sn xᵢ)`), `rotateCols` is `a G` (the same formula on
+  the columns `i, i + 1` of every row).
+- `lanv2 n i hi t q` returns `(Gᵀ T G, Q G)` at `ℝ` for the block `[[a, b], [c, d]]` at `i, i + 1`,
+  `p = (a - d)/2`, `δ = p² + b c`. The `if` is `rlt δ 0` (complex) first, `GAP(N18)`. Real
+  (`δ ≥ 0`): `z = p + sign(p) √δ` (`sign 0 = +1`), `(cs, sn) = givens z c`, rotate the rows and
+  columns of `t` (rows first), write `t[i+1, i] := 0`, then rotate the columns of `q`. Complex:
+  `req a d` changes nothing; otherwise `σ = b + c`, `τ = m √((σ/m)² + ((a - d)/m)²)` with
+  `m = max(|σ|, |a - d|)` (`> 0`), `cs = √((1 + |σ|/τ)/2)`, `sn = -(p/(τ cs)) sign(σ)`
+  (`sign 0 = +1`); rotate `t` (rows, columns) and `q`, then `t[i,i] = t[i+1,i+1] := ` the mean of
+  the rotated diagonal. It assumes `c ≠ 0` and does not test it (the caller does). These are
+  the `dlanv2` decisions and rotations, without its intermediate cases (`c = 0`, `b = 0`, a
+  second rotation for `δ ≈ 0`): `scipy.linalg.schur(B, output='real')` of a 2×2 matrix is
+  `dlanv2` (`dlahqr` does no QR step for `n = 2`), and `T` and `Z` agree to `1e-14`.
+- `francisStep n lo hi (h : lo + 3 ≤ hi ∧ hi ≤ n) exc t q v` returns `(t, q, v)`. The shift data
+  `(s, p)` are read from the input `t`, with the exceptional shift `h = 0.75 w + t[m,m]`,
+  `s = h + h`, `p = h² + 0.4375 w²`. The first column `(x₀, y₀, z₀)` is GVL 7.5.1. The loop
+  `k ∈ [lo, hi - 1)` calls `bulge`, which reads `(x, y, z)` from column `k - 1` for `k > lo`
+  (`z = 0` for `r = 2`, at `k = hi - 2`) and calls `chase n k r h write x y z t q v`. `chase`
+  tests `req (y² + z²) 0` (`GAP(N18)`, nothing changes), then uses the `dlarfg` signs of
+  `Hessenberg.step`, writes `v` at `[k, k + r)`, and does `reflectRows`, then `setBulge n (k-1) k r β`
+  (only for `write`, i.e. `k > lo`: `β` at row `k`, zeros at rows `(k, k + r)` of column `k - 1`),
+  then `reflectCols` on `t`, then `reflectCols` on `q`. All on full rows and columns, so entries
+  outside the window that are exactly zero stay exactly zero at `Float` too.
+- Tests (`checkSchurKernels`, Impl only): `lanv2` against SciPy on four generic 2×2 blocks (both
+  signs of `p` and `σ`), an already standard block (unchanged, exactly), and two 4×4 cases (block
+  at rows 1, 2, with `Q` orthogonal: the full `G4ᵀ T4 G4` and `Q4 G4`, references from SciPy's
+  `Z`). Francis steps on two 6×6 upper Hessenberg matrices, on the full window: the similarity
+  (`1e-12`), the orthogonality (`1e-13`) and the exact zeros are checked after every step. `F1`
+  deflates a complex pair (`t[4,3] < 1e-12` within 10 steps, the trailing block's eigenvalues
+  equal to NumPy's to `1e-12`), and `F2` a real eigenvalue (`t[5,4]`). The same is checked with
+  exceptional shifts at some steps.
 
 ## Phase 5: Singular value decomposition and rank-deficient least squares
 
