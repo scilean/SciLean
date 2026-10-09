@@ -8,18 +8,18 @@ import SciLeanReborn.LinearAlgebra.Spec.Tridiagonal
 
 `LU.factor`, `LU.solve`, `Cholesky.factor`, `Cholesky.solve` (and `solveLower`, `solveUpper`
 through it), `Tridiagonal.solve`, `Tridiagonal.solveCyclic`, the Householder QR (`QR.factor`,
-`QR.r`, `QR.applyQT`, `QR.applyQ`, `QR.q`), `QR.lstsq` and `givens` of
+`QR.r`, `QR.applyQT`, `QR.applyQ`, `QR.q`), `QR.lstsq`, `givens` and `hessenberg` of
 `SciLeanReborn.Impl.LinearAlgebra` at `Float`.
 
 The base entry points `LinearAlgebra.LU.factor`, `LU.solve`, `LU.lower`, `LU.upper`, `LU.det`,
 `LU.rowPerm`, `solveUpperTriangular`, `solveLowerTriangular`, `Cholesky.factor`, `Cholesky.solve`,
 `solveTridiagonal`, `solveCyclicTridiagonal`, `QR.factor`, `QR.r`, `QR.applyQT`, `QR.applyQ`,
-`QR.q`, `lstsq` and `givens` (which delegate to the above) are tested on the same systems by
+`QR.q`, `lstsq`, `givens` and `hessenberg` (which delegate to the above) are tested on the same systems by
 `runBase`, which also checks `Examples.luSolve`, `Examples.tridiagonal`, `Examples.cholesky`,
 `Examples.qr` and `Examples.lineFit`. Phases 2 and 3 (LU, Cholesky, triangular and tridiagonal
 solves; Householder QR, Givens rotations and full-rank least squares) are fully tested; the
 theorems of the base entry points have no runtime content. Still to be tested, when implemented,
-against SciPy: `lstsqMinNorm` (minimum-norm least squares by SVD), `schur` (with `hessenberg`,
+against SciPy: `lstsqMinNorm` (minimum-norm least squares by SVD), `schur` (with
 eigenvalues), `svd` (and truncation), `scipy.sparse.linalg.cg`, `gmres` and `eigsh` (Arnoldi,
 Lanczos, Ritz values). No test may call an entry point whose body is still `sorry`: compiled
 `sorry` panics.
@@ -102,6 +102,16 @@ Reference: `numpy.linalg.solve`, `numpy.linalg.det` and `numpy.linalg.lstsq` (Nu
   `Float` the computed diagonal of `R` is a rounding-level nonzero there, so the exact test
   `rⱼⱼ = 0` does not fire and `lstsq` returns `some` of a meaningless solution; the numerical rank
   test `|rⱼⱼ| ≤ machinePrec · ‖A‖` needs the machine precision of NumLean (GAP(N18)).
+
+* Hessenberg reduction: `scipy.linalg.hessenberg(A, calc_q=True)` (SciPy 1.16.2, LAPACK `dgehrd`
+  and `dorghr`) uses the `dlarfg` convention of `Hessenberg.step`, so `H` and `Q` agree entry by
+  entry. Cases: a generic 5×5 matrix (absolute `1e-13`); a 5×5 matrix whose first column is zero
+  below the subdiagonal (`P₀ = 1`; `Q` has the first two columns of the identity; marked
+  `GAP(N18)`, the exact test `s = 0`); the 1×1 and 2×2 matrices (`H = A`, `Q = 1`, exactly); and
+  the 50×50 matrix `((37 i + 91 j + 17 i j + 5 i² j) % 101 - 50) / 50` (nonsymmetric, condition
+  number 1589): `max |Q H Qᵀ - A|` and `max |Qᵀ Q - I|` at `1e-12` (SciPy: `1.8e-15`, `7.8e-16`),
+  exact zeros below the subdiagonal, sums of `|H|` (`723.6`) and `|Q|` (`275.7`) at relative
+  `1e-10`, the sums of `H` (`-34.38`) and `Q` (`2.68`) at absolute `1e-10 · Σ|·|`, the trace of `H` and a few entries. `reference/plan_values.py`.
 
 Tridiagonal systems: `d_i = 4 + i % 3`, `l_i = -1 + 0.1 (i % 4)`, `u_i = -1.5 + 0.2 (i % 3)`,
 `b_i = i + 1` (diagonally dominant). They are checked against `numpy.linalg.solve` of the dense
@@ -747,6 +757,128 @@ def checkLstsqWith (pre : String)
   -- GAP(N18): collinear nonzero columns are not tested for `none`: the computed `R` diagonal is a
   -- rounding-level nonzero at `Float`, so `lstsq` returns `some` (garbage), not `none`
 
+/-- Compares a Hessenberg reduction `h` with `scipy.linalg.hessenberg(A, calc_q=True)`, entry by
+entry at the absolute tolerance `tol`; the entries below the first subdiagonal of `H` must be
+exactly `0`. -/
+def checkHessResult {n : ℕ} (pre : String)
+    (h : SciLeanReborn.LinearAlgebra.Hessenberg Float (Fin n)) (Href Qref : List (List Float))
+    (tol : Float) : IO Unit := do
+  for i in List.finRange n do
+    for j in List.finRange n do
+      expectNear s!"{pre} H[{i},{j}] (scipy)" h.h[(i, j)] (Href[i.val]!)[j.val]! tol
+      expectNear s!"{pre} Q[{i},{j}] (scipy)" h.q[(i, j)] (Qref[i.val]!)[j.val]! tol
+      if i.val > j.val + 1 then
+        expect s!"{pre} H[{i},{j}] = 0 below the subdiagonal" (h.h[(i, j)] == 0) s!"{h.h[(i, j)]}"
+
+/-- The maximum absolute entry of `Q H Qᵀ - A`. -/
+def hessReconError {n : ℕ} (Q H A : Float^[Fin n, Fin n]) : Float :=
+  let qh : Fin n → Fin n → Float := fun i j =>
+    (List.finRange n).foldl (fun s k => s + Q[(i, k)] * H[(k, j)]) 0
+  (List.finRange n).foldl (fun e i =>
+    (List.finRange n).foldl (fun e j =>
+      let s := (List.finRange n).foldl (fun s k => s + qh i k * Q[(j, k)]) (0 : Float)
+      max e (s - A[(i, j)]).abs) e) 0
+
+/-- The maximum absolute entry of `Qᵀ Q - I`. -/
+def hessOrthError {n : ℕ} (Q : Float^[Fin n, Fin n]) : Float :=
+  (List.finRange n).foldl (fun e c =>
+    (List.finRange n).foldl (fun e d =>
+      let s := (List.finRange n).foldl (fun s i => s + Q[(i, c)] * Q[(i, d)]) (0 : Float)
+      max e (s - if c = d then 1 else 0).abs) e) 0
+
+/-- The 50×50 matrix of the Hessenberg tests, `((37 i + 91 j + 17 i j + 5 i² j) % 101 - 50) / 50`
+(nonsymmetric, full rank, condition number 1589). -/
+def hessA50 : Float^[50, 50] := Tensor.ofFn fun ij : Fin 50 × Fin 50 =>
+  let i := ij.1.val
+  let j := ij.2.val
+  (((37 * i + 91 * j + 17 * i * j + 5 * i * i * j) % 101 : ℕ).toFloat - 50.0) / 50.0
+
+/-- Hessenberg reduction tests of one entry point (the Impl or the base one); throws on failure.
+The references are `scipy.linalg.hessenberg(A, calc_q=True)` (SciPy 1.16.2), computed by
+`reference/plan_values.py`; `dgehrd` and `hessenberg` use the same `dlarfg` convention, so the
+signs agree. -/
+def checkHessenbergWith (pre : String)
+    (hess : {n : ℕ} → Float^[Fin n, Fin n] → SciLeanReborn.LinearAlgebra.Hessenberg Float (Fin n)) :
+    IO Unit := do
+  -- a generic 5×5 matrix: entries of size at most 6, tolerance `1e-13`
+  checkHessResult s!"{pre} 5×5" (hess (⊞[[1.0, 2.0, 3.0, 4.0, 5.0], [2.0, -1.0, 0.0, 3.0, 1.0],
+      [4.0, 1.0, 2.0, -2.0, 0.0], [0.5, 3.0, -1.0, 1.0, 2.0], [3.0, 0.0, 2.0, 1.0, -4.0]] :
+      Float^[5, 5]))
+    [[1.0, -6.101702158477519, -0.8137575728259553, -3.549792534733593, 1.872432199640037],
+      [-5.408326913195984, 1.1880341880341876, 2.1564752607409714, -1.6067438506660574,
+        0.9231954895618864],
+      [0.0, 2.1119587211536155, -3.2484357734120266, 2.6516513086812847, 0.823452724854919],
+      [0.0, 0.0, 1.8319638555126345, 3.017145221757015, -0.19869795298867796],
+      [0.0, 0.0, 0.0, 1.5941045049384255, -2.9567436363791764]]
+    [[1.0, 0.0, 0.0, 0.0, 0.0],
+      [0.0, -0.3698001308168193, -0.010850100971012596, -0.37389384361400363, -0.8504901717623369],
+      [0.0, -0.7396002616336387, -0.371896564316782, 0.5548840705494765, 0.08238972442768755],
+      [0.0, -0.09245003270420483, -0.6921616136680546, -0.6359187581697429, 0.32859188216582363],
+      [0.0, -0.554700196225229, 0.6184557553477269, -0.38459640529500905, 0.40237516824367053]]
+    1e-13
+  -- GAP(N18): a column that is zero below the subdiagonal (`Pⱼ = 1`, here `j = 0`), tested by
+  -- the exact test `s = 0`; `Q` keeps its first two columns (SciPy has `-0` entries, equal to `0`)
+  checkHessResult s!"{pre} 5×5 zero column" (hess (⊞[[1.0, 2.0, 3.0, 4.0, 5.0],
+      [2.0, -1.0, 0.0, 3.0, 1.0], [0.0, 1.0, 2.0, -2.0, 0.0], [0.0, 3.0, -1.0, 1.0, 2.0],
+      [0.0, 0.0, 2.0, 1.0, -4.0]] : Float^[5, 5]))
+    [[1.0, 2.0, -4.743416490252569, -2.6952873670596595, 4.498380376198594],
+      [2.0, -1.0, -2.846049894151541, -1.3775913209416033, -0.047351372381037704],
+      [0.0, -3.1622776601683795, 0.19999999999999996, 1.6857088567649465, -0.9583243971767681],
+      [0.0, 0.0, 2.1118712081942874, -1.4825112107623322, 2.210758238655831],
+      [0.0, 0.0, 0.0, 4.424352600773697, 0.28251121076233177]]
+    [[1.0, 0.0, 0.0, 0.0, 0.0], [0.0, 1.0, 0.0, 0.0, 0.0],
+      [0.0, 0.0, -0.316227766016838, 0.6289003856472537, 0.7102705857155676],
+      [0.0, 0.0, -0.9486832980505138, -0.209633461882418, -0.2367568619051892],
+      [0.0, 0.0, 0.0, -0.7486909352943497, 0.6629192133345297]]
+    1e-13
+  -- 1×1 and 2×2: no reflector, `H = A` and `Q = 1` exactly
+  checkHessResult s!"{pre} 1×1" (hess (⊞[[3.0]] : Float^[1, 1])) [[3.0]] [[1.0]] 0
+  checkHessResult s!"{pre} 2×2" (hess (⊞[[1.0, 2.0], [3.0, 4.0]] : Float^[2, 2]))
+    [[1.0, 2.0], [3.0, 4.0]] [[1.0, 0.0], [0.0, 1.0]] 0
+  -- the 50×50 matrix: identities at `1e-12` (SciPy: `1.8e-15` and `7.8e-16`), sums at relative
+  -- `1e-10` (the sums of `H` and `Q` cancel to `-34.4` and `2.68` against `Σ|·| = 724` and `276`,
+  -- so they are compared at absolute `1e-10 · Σ|·|`), a few entries
+  let hs := hess hessA50
+  let mut sumH : Float := 0
+  let mut sumAbsH : Float := 0
+  let mut sumQ : Float := 0
+  let mut sumAbsQ : Float := 0
+  for i in List.finRange 50 do
+    for j in List.finRange 50 do
+      sumH := sumH + hs.h[(i, j)]
+      sumAbsH := sumAbsH + hs.h[(i, j)].abs
+      sumQ := sumQ + hs.q[(i, j)]
+      sumAbsQ := sumAbsQ + hs.q[(i, j)].abs
+      if i.val > j.val + 1 then
+        expect s!"{pre} 50×50 H[{i},{j}] = 0 below the subdiagonal" (hs.h[(i, j)] == 0)
+          s!"{hs.h[(i, j)]}"
+  let recon := hessReconError hs.q hs.h hessA50
+  let orth := hessOrthError hs.q
+  expect s!"{pre} 50×50 max |Q H Qᵀ - A|" (recon ≤ 1e-12) s!"{recon}"
+  expect s!"{pre} 50×50 max |Qᵀ Q - I|" (orth ≤ 1e-12) s!"{orth}"
+  expectNear s!"{pre} 50×50 sum H (scipy)" sumH (-34.37921508977087) 7.3e-8
+  expectRel s!"{pre} 50×50 sum |H| (scipy)" sumAbsH 723.6065706735003 1e-10
+  expectNear s!"{pre} 50×50 sum Q (scipy)" sumQ 2.6764414174599125 2.8e-8
+  expectRel s!"{pre} 50×50 sum |Q| (scipy)" sumAbsQ 275.6713510836668 1e-10
+  let trH := (List.finRange 50).foldl (fun s i => s + hs.h[(i, i)]) (0 : Float)
+  expectNear s!"{pre} 50×50 trace H (scipy)" trH (-5.4599999999999955) 1e-12
+  expectNear s!"{pre} 50×50 H[1,0] (scipy)" hs.h[((1 : Fin 50), (0 : Fin 50))] 4.067382450667751
+    1e-12
+  expectNear s!"{pre} 50×50 H[10,9] (scipy)" hs.h[((10 : Fin 50), (9 : Fin 50))]
+    (-3.061098671074922) 1e-11
+  expectNear s!"{pre} 50×50 H[49,49] (scipy)" hs.h[((49 : Fin 50), (49 : Fin 50))]
+    (-0.607045227081644) 1e-11
+  expectNear s!"{pre} 50×50 H[0,49] (scipy)" hs.h[((0 : Fin 50), (49 : Fin 50))]
+    0.18362084494795017 1e-11
+  expectNear s!"{pre} 50×50 H[49,48] (scipy)" hs.h[((49 : Fin 50), (48 : Fin 50))]
+    0.14207135795492917 1e-11
+  expectNear s!"{pre} 50×50 Q[1,1] (scipy)" hs.q[((1 : Fin 50), (1 : Fin 50))]
+    (-0.06392317495427924) 1e-12
+  expectNear s!"{pre} 50×50 Q[25,10] (scipy)" hs.q[((25 : Fin 50), (10 : Fin 50))]
+    (-0.03559662495420661) 1e-12
+  expectNear s!"{pre} 50×50 Q[49,49] (scipy)" hs.q[((49 : Fin 50), (49 : Fin 50))]
+    (-0.03054211325760335) 1e-12
+
 end SciLeanRebornTests.LinearAlgebra
 
 /-- LU tests at `Float`; throws on failure. -/
@@ -808,6 +940,7 @@ def SciLeanRebornTests.LinearAlgebra.run : IO Unit := do
   checkQRWith "QR" (fun A => QR.factor A) (fun f => QR.r f)
   checkQWith "QR" (fun A => QR.factor A) (fun f b => QR.applyQT f b) (fun f b => QR.applyQ f b)
     (fun f => QR.q f) (fun f => QR.r f)
+  checkHessenbergWith "Impl" (fun A => hessenberg A)
 
 /-- Tests of the base entry points that delegate to `Impl`; throws on failure. The values are the
 NumPy references of `run` and `runTridiagonal`. -/
@@ -905,6 +1038,7 @@ def SciLeanRebornTests.LinearAlgebra.runBase : IO Unit := do
     (fun f b => SciLeanReborn.LinearAlgebra.QR.applyQT f b)
     (fun f b => SciLeanReborn.LinearAlgebra.QR.applyQ f b)
     (fun f => SciLeanReborn.LinearAlgebra.QR.q f) (fun f => SciLeanReborn.LinearAlgebra.QR.r f)
+  checkHessenbergWith "base" (fun A => SciLeanReborn.LinearAlgebra.hessenberg A)
   -- `Examples.qr` is the 4×3 matrix above (`geqrf` output of `scipy.linalg.qr(A, mode='raw')`)
   checkQRResult "Examples.qr" Examples.qr (SciLeanReborn.LinearAlgebra.QR.r Examples.qr)
     [[-2.0, -3.0, -2.4999999999999996],

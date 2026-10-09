@@ -4,6 +4,7 @@ public import SciLeanReborn.Basic
 public import SciLeanReborn.LinearAlgebra.Basic
 public import SciLeanReborn.LinearAlgebra.Impl.Cholesky
 public import SciLeanReborn.LinearAlgebra.Impl.Givens
+public import SciLeanReborn.LinearAlgebra.Impl.Hessenberg
 public import SciLeanReborn.LinearAlgebra.Impl.LU
 public import SciLeanReborn.LinearAlgebra.Impl.QR
 public import SciLeanReborn.LinearAlgebra.Impl.Tridiagonal
@@ -249,7 +250,8 @@ for each column `j < n - 2`, the reflector `Pⱼ = householderMatrix vⱼ` actin
 that is already zero below the subdiagonal gives `Pⱼ = 1`, as in `QR.factor`. Cost `O(n³)`. -/
 -- GAP(N18): the zero-column test `‖A[j+1.., j]‖ = 0` should be
 -- `‖A[j+1.., j]‖ ≤ machinePrec · ‖A‖`.
-def hessenberg (A : R^[I, I]) : Hessenberg R I := sorry
+def hessenberg (A : R^[I, I]) : Hessenberg R I :=
+  Impl.LinearAlgebra.hessenberg A
 
 /-- The real Schur form `A = Q T Qᵀ` (`Schur`) by the Francis double-shift QR algorithm (LAPACK
 `hseqr`/`lahqr`, Golub–Van Loan Alg. 7.5.2). First `hessenberg A` gives `Q` and `T := H`. Then,

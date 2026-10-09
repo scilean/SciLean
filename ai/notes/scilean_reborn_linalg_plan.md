@@ -432,6 +432,31 @@ Hessenberg reduction and the shifted QR algorithm with an iteration limit and a 
 Spec: the computed form is an orthogonal similarity; convergence of the QR algorithm is
 `Proof: hard` at most. The Ritz values of Phase 6 use `schur`.
 
+### Phase 4: settled details
+
+- `Impl/Hessenberg.lean` (imports `Impl/QR.lean` for `QR.flatIdx`): flat row-major `n × n`
+  storage, `for_all_fast` loops, no allocation in inner loops, `abbrev Hessenberg R I`.
+- Shared kernels in `Impl.LinearAlgebra.Hessenberg` (reused by `schur`): `reflectRows n k0 k1 h v τ a`
+  applies `1 - τ v vᵀ` from the left: for every column `c < n`, `w = Σ_{i∈[k0,k1)} v[i] a[i, c]`,
+  then `a[i, c] -= τ w v[i]`; `reflectCols` from the right: for every row `r < n`,
+  `w = Σ_{i∈[k0,k1)} a[r, i] v[i]`, then `a[r, i] -= τ w v[i]`. `v` is read only on `[k0, k1)`.
+  Both act on full rows and columns, with no skipped ranges, so at `ℝ` each is exactly a matrix
+  product, with no zero-pattern hypothesis.
+- Column step `Hessenberg.step n j (hj : j + 2 < n) a q v`: pivot `p = j + 1`, `α = a[p, j]`,
+  `s = Σ_{i>p} a[i, j]²`. `s = 0` (`req`, `GAP(N18)`) changes nothing (`Pⱼ = 1`). Otherwise the
+  `dlarfg` conventions of `QR.step` (`β = -sign(α) √(α² + s)`, `sign 0 = +1`, `τ = (β - α)/β`,
+  `v[p] = 1`, `v[i] = a[i, j]/(α - β)` for `i > p`); then in this order `a := reflectRows p n v τ a`,
+  the write `a[p, j] := β`, `a[i, j] := 0` for `i > p` (the exact values of the left product at `ℝ`;
+  it must come after `reflectRows`), `a := reflectCols p n v τ a`, `q := reflectCols p n v τ q`.
+  The Householder vector lives in a work vector `v : R^[n]` passed through the steps (zero at the
+  start, entries outside `[p, n)` stale and never read).
+- `Hessenberg.reduce n a q v` runs the columns `j < n - 2` from `q = 1` (`Hessenberg.identity`) and
+  is the flat core `schur` reuses; `hessenberg A` reindexes to flat storage, calls `reduce` and
+  reindexes back. `n ≤ 2` gives `H = A`, `Q = 1`.
+- Tests: `scipy.linalg.hessenberg(A, calc_q=True)` (`dgehrd`/`dorghr`, the same `dlarfg` signs): `H`
+  and `Q` agree entry by entry (5×5 generic, 5×5 with a zero column), 1×1, 2×2, and a 50×50
+  matrix (identities, sums). Values in `reference/plan_values.py`.
+
 ## Phase 5: Singular value decomposition and rank-deficient least squares
 
 Decided in Phase 1 (Q8): one-sided Jacobi (Hestenes), Golub–Kahan stays the alternative.

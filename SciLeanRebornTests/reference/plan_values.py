@@ -561,3 +561,38 @@ print("lstsq 50x10: cond", repr(float(np.linalg.cond(A50))), " rank", int(rk50),
 # a square nonsingular system: the pivoting 3x3 matrix of the LU tests
 print("lstsq 3x3:", repr(np.linalg.lstsq(np.array([[0.0, 2.0, 1.0], [1.0, 1.0, 1.0], [2.0, 1.0, 3.0]]),
                                          np.array([1.0, 2.0, 3.0]), rcond=None)[0].tolist()))
+
+# Linear algebra: Hessenberg reduction `hessenberg` (SciPy 1.16.2, NumPy 2.3.3):
+# `scipy.linalg.hessenberg(A, calc_q=True)` is LAPACK `dgehrd` + `dorghr` with the `dlarfg` signs of
+# `QR.step`, so `H` and `Q` agree entry by entry. `A = Q H Q^T`.
+def hess_refs(M):
+    M = np.array(M, dtype=float)
+    H, Q = sla.hessenberg(M, calc_q=True)
+    return H, Q
+
+for name, M in [("generic 5x5", [[1.0, 2.0, 3.0, 4.0, 5.0], [2.0, -1.0, 0.0, 3.0, 1.0],
+                                  [4.0, 1.0, 2.0, -2.0, 0.0], [0.5, 3.0, -1.0, 1.0, 2.0],
+                                  [3.0, 0.0, 2.0, 1.0, -4.0]]),
+                ("zero column 5x5", [[1.0, 2.0, 3.0, 4.0, 5.0], [2.0, -1.0, 0.0, 3.0, 1.0],
+                                      [0.0, 1.0, 2.0, -2.0, 0.0], [0.0, 3.0, -1.0, 1.0, 2.0],
+                                      [0.0, 0.0, 2.0, 1.0, -4.0]]),
+                ("1x1", [[3.0]]),
+                ("2x2", [[1.0, 2.0], [3.0, 4.0]])]:
+    H, Q = hess_refs(M)
+    print(f"hessenberg {name}: H =", repr(H.tolist()), " Q =", repr(Q.tolist()))
+
+# the 50x50 nonsymmetric matrix `A[i, j] = (((37 i + 91 j + 17 i j + 5 i^2 j) % 101) - 50) / 50`
+# (the first 50 columns of the 50x30 QR matrix pattern; full rank)
+Hs50 = np.array([[(((37 * i + 91 * j + 17 * i * j + 5 * i * i * j) % 101) - 50) / 50
+                  for j in range(50)] for i in range(50)])
+print("hessenberg 50x50: cond", repr(float(np.linalg.cond(Hs50))), " rank", int(np.linalg.matrix_rank(Hs50)))
+H50, Qh50 = hess_refs(Hs50)
+print("hessenberg 50x50: sum H", repr(float(H50.sum())), " sum |H|", repr(float(np.abs(H50).sum())),
+      " sum Q", repr(float(Qh50.sum())), " sum |Q|", repr(float(np.abs(Qh50).sum())),
+      " trace H", repr(float(np.trace(H50))), " ||H||_F", repr(float(np.linalg.norm(H50))),
+      " ||A||_F", repr(float(np.linalg.norm(Hs50))),
+      " max |Q H Q^T - A|", repr(float(np.abs(Qh50 @ H50 @ Qh50.T - Hs50).max())),
+      " max |Q^T Q - I|", repr(float(np.abs(Qh50.T @ Qh50 - np.eye(50)).max())),
+      " H[0,0], H[1,0], H[10,9], H[49,49], H[0,49], H[49,48]:",
+      [repr(float(H50[a, b])) for a, b in [(0, 0), (1, 0), (10, 9), (49, 49), (0, 49), (49, 48)]],
+      " Q[1,1], Q[25,10], Q[49,49]:", [repr(float(Qh50[a, b])) for a, b in [(1, 1), (25, 10), (49, 49)]])
