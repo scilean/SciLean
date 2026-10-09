@@ -1,0 +1,11 @@
+{
+  "id": "ode.explicit.heat",
+  "entry": "ODE.solveFinalInPlace",
+  "function": "heat1d",
+  "args": {"n": 2001, "t0": 0, "t1": 1e-3, "method": "dopri5"},
+  "config": {"rtol": 1e-06, "atol": 1e-09},
+  "output": "x_mid",
+  "reference": 0.5326766831053885,
+  "tol": 2e-07,
+  "repetitions": 3
+}

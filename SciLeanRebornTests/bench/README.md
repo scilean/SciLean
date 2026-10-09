@@ -1,10 +1,12 @@
 # Benchmarks
 
-One problem per `comparison.json` row with `"bench": true` (see the Benchmarks section of
+One or more problems per `comparison.json` row with `"bench": true` (see the Benchmarks section of
 `COMPARISON.md`), defined once and run by every runner on the same machine with the same
 tolerances. Accuracy is reported next to time.
 
-* `problems/<id>.json`: the problem; a phase that implements a row adds its file.
+* `problems/<id>.json`: the problem; a phase that implements a row adds its file. A row may have
+  several problem files, `<row id>.json` and `<row id>.<problem>.json` (e.g. `ode.explicit.json`,
+  `ode.explicit.vdp.json`); the `id` of a problem and of its output line is the file stem.
 * `../Bench.lean`: the Lean runner, `lake exe scileanbench [DIR]`.
 * `run_scipy.py`: the SciPy runner, `python3 run_scipy.py [DIR]`.
 
@@ -14,11 +16,12 @@ and exits 0.
 
 ## Problem file
 
-One file `<id>.json` per benchmark row id, e.g. `roots.brent.json`:
+One file `<id>.json` per problem, `<id>` the benchmark row id (e.g. `roots.brent.json`) or, for a
+row with more than one problem, the row id and a problem name (`ode.explicit.vdp.json`):
 
 | field | meaning |
 | --- | --- |
-| `id` | the row id in `comparison.json`, e.g. `"roots.brent"` |
+| `id` | the file stem: the row id in `comparison.json`, e.g. `"roots.brent"`, or the row id followed by `.<problem>` for an additional problem of the row, e.g. `"ode.explicit.vdp"` |
 | `entry` | the SciLeanReborn entry point, e.g. `"Roots.brent"` |
 | `function` | a name from the fixed closed-form catalogue shared by all runners, e.g. `"cos_minus_x"` |
 | `args` | object: bracket, starting point, interval, … (`{"a": 0, "b": 1}`) |
@@ -72,6 +75,10 @@ catalogue has its `(entry, function)` pair.
 | `optim.bfgs` | `Optim.minimize.bfgs` | `rosenbrock` | `x0` (array) | `Optim.minimize (.bfgs .strongWolfe)` | `optimize.minimize(method='BFGS')` with `jac` |
 | `optim.lbfgs` | `Optim.minimize.lbfgs` | `rosenbrock` | `x0` (array), `memory` | `Optim.minimize (.lbfgs memory .strongWolfe)` | `optimize.minimize(method='L-BFGS-B')` with `jac`, `maxcor = memory` |
 | `optim.newton` | `Optim.minimizeNewton` | `rosenbrock` | `x0` (array) | `Optim.minimizeNewton` with the exact Hessian, `.backtracking` | `optimize.minimize(method='Newton-CG')` with `jac` and `hess` |
+| `ode.explicit` | `ODE.solve` | `lotka_volterra` | `t0`, `t1`, `x0` (array), `method` (`"dopri5"`) | `ODE.solve … .dopri5` | `integrate.solve_ivp(method='RK45')` |
+| `ode.explicit.vdp` | `ODE.solve` | `van_der_pol` | `t0`, `t1`, `x0` (array), `method` | `ODE.solve … .dopri5` | `integrate.solve_ivp(method='RK45')` |
+| `ode.explicit.decay` | `ODE.solve` | `decay` | `t0`, `t1`, `x0` (array), `method` | `ODE.solve … .dopri5` | `integrate.solve_ivp(method='RK45')` |
+| `ode.explicit.heat` | `ODE.solveFinalInPlace` | `heat1d` | `n` (odd), `t0`, `t1`, `method` | `ODE.solveFinalInPlace (heat1dRhs n) … .dopri5` | `integrate.solve_ivp(method='RK45')`, vectorized right-hand side |
 
 * `cos_minus_x`: `f x = cos x - x`, `f' x = -sin x - 1`, root `0.7390851332151607`.
 * `circle_line`: `F (x, y) = (x² + y² - 1, x - y)`, `DF = [[2x, 2y], [1, -1]]`, root
@@ -123,3 +130,24 @@ catalogue has its `(entry, function)` pair.
   including line-search trials) and `nfev` in SciPy, so the counts are not directly comparable.
   `optim.gd` has no SciPy counterpart (SciPy has no plain gradient descent) and is `unsupported`
   there.
+
+* ODE rows: `lotka_volterra` is `u' = (1.5 u₀ - u₀ u₁, u₀ u₁ - 3 u₁)` on `[0, 15]` from `(10, 5)`,
+  `van_der_pol` is `u' = (u₁, (1 - u₀²) u₁ - u₀)` (`μ = 1`) on `[0, 20]` from `(2, 0)`, `decay` is
+  `x' = -2 t x²` on `[0, 2]` from `1` (`x(2) = 1/5`). The references of the first two are SciPy's
+  DOP853 at `rtol = atol = 1e-13` (`reference/plan_values.py`); the error is the max-norm distance
+  of the final state. `config`: `rtol`, `atol` go to `ODE.Config` and to `rtol`, `atol` of
+  `solve_ivp`. Only `method = "dopri5"` is in the catalogue (any other method is `error`), the
+  counterpart of SciPy's `RK45`: the same tableau, error estimate and step control, so the two take
+  the same steps (Phase 3: identical accepted and rejected counts) and `evals` (`Result.evals`
+  against `nfev`) is comparable for these rows. `run_scipy.py` has no entries for the ODE rows yet
+  (`unsupported` there). The Lean timed call is `ODE.solve`, which stores
+  every step (`ts`, `xs`, `dxs`), as SciPy's `solve_ivp` does; `t0`, `t1`, `x0` go through `hide`.
+* `ode.explicit.heat`: the 1D heat equation `u_t = u_xx` on `(0, 1)` with zero Dirichlet values on
+  `n = 2001` interior nodes (`Δx = 1/(n+1)`, `duᵢ = (uᵢ₋₁ - 2 uᵢ + uᵢ₊₁)/Δx²`), initial value
+  `sin πx + ½ sin 3πx`, `t1 = 1e-3`. The right-hand side is in place (`du` written element by
+  element, the formula of `Examples.heatRhs`) and the entry is the final-state solver
+  `ODE.solveFinalInPlace`; the initial state is built inside the timed call because the solver
+  consumes it. The output `x_mid` is the middle node (`x = 1/2`); the reference is the exact
+  semi-discrete value `e^{-λ₁ t1} - ½ e^{-λ₃ t1}`, `λₖ = (4/Δx²) sin²(kπΔx/2)`
+  (`0.5326766831053885`), so the error is the absolute error of that one value. The system is stiff
+  (`4/Δx² = 1.6e7`): the step is limited by stability, about `5000` steps and `3.4e4` evaluations.

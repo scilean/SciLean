@@ -1,0 +1,11 @@
+{
+  "id": "ode.explicit.decay",
+  "entry": "ODE.solve",
+  "function": "decay",
+  "args": {"t0": 0, "t1": 2, "x0": [1], "method": "dopri5"},
+  "config": {"rtol": 1e-08, "atol": 1e-10},
+  "output": "x",
+  "reference": [0.2],
+  "tol": 1e-08,
+  "repetitions": 2000
+}
