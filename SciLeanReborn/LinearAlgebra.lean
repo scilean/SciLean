@@ -648,13 +648,15 @@ theorem Cholesky.factor_spec (A : ℝ^[I, I]) (c : Cholesky ℝ I)
   Spec.LinearAlgebra.Cholesky.factor_spec A c hA h
 
 /-- For a symmetric `A`, `Cholesky.factor A` succeeds iff `A` is positive definite.
-Proof: hard (`⇒` is `Cholesky.factor_spec` and `Matrix.PosDef.mul_conjTranspose_self`-type
-lemmas; `⇐` needs that every pivot of a positive definite matrix is positive, through the Schur
-complement of a positive definite matrix being positive definite). -/
+Proof: routine (`Spec.LinearAlgebra.Cholesky.factor_isSome_iff`: `⇒` from
+`Spec.LinearAlgebra.Cholesky.factor_spec` and `Theory.LinearAlgebra.Cholesky.posDef_of_factor`;
+`⇐` by `Spec.LinearAlgebra.Cholesky.factorLoop_isSome`, since every pivot of a positive definite
+matrix is positive, `Theory.LinearAlgebra.Cholesky.pivot_pos_of_posDef`, through
+`Spec.LinearAlgebra.Cholesky.row_pivot_pos`). -/
 theorem Cholesky.factor_isSome_iff (A : ℝ^[I, I])
     (hA : (Tensor.matrixEquiv (K := ℝ) A).IsSymm) :
     (Cholesky.factor A).isSome ↔ (Tensor.matrixEquiv (K := ℝ) A).PosDef :=
-  sorry
+  Spec.LinearAlgebra.Cholesky.factor_isSome_iff A hA
 
 /-- The Cholesky solve: if `Cholesky.factor A = some c` for a symmetric `A`, then
 `Cholesky.solve c b` solves `A x = b`.

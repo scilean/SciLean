@@ -28,6 +28,11 @@ induction on the fuel (a pivot `≤ 0` returns `none`). `RowsInv` reads only the
 matrix with the lower triangle of `A`) by `Theory…factor_of_rowsInv`, for any `A`; `factor_spec`
 is the symmetric case. `mulVec_solve` combines `factor_spec`,
 `Spec.LinearAlgebra.solveLowerTriangular_spec` and `solveTransposed_spec`.
+
+`factor_isSome_iff`: for a symmetric `A`, `factor A` succeeds iff `A` is positive definite. `⇒` is
+`factor_spec` with `Theory…posDef_of_factor`; for `⇐`, `row_pivot_pos` shows with
+`Theory…pivot_pos_of_posDef` that every pivot is positive on a state satisfying the invariant, so
+the test `rle pivot 0` fails, and `factorLoop_isSome` is the induction on the fuel.
 -/
 
 @[expose] public section
@@ -433,9 +438,67 @@ theorem factorLoop_inv (a : ℝ^[n * n]) :
       exact factorLoop_inv a fuel (i + 1) _ l' (by omega)
         (factorInv_step a l ⟨i, hi⟩ hinv hp') h
 
+/-- For a positive definite matrix of `a`, the pivot of `row` is positive on a state satisfying
+the invariant.
+Proof: routine (`row_fst` gives the rows `< i` unchanged (`rowsInv_congr_rows`) and the row
+formula for row `i`, `row_snd` the pivot; then
+`Theory.LinearAlgebra.Cholesky.pivot_pos_of_posDef`). -/
+theorem row_pivot_pos (a l : ℝ^[n * n]) (I : Fin n) (hA : (mat a).PosDef)
+    (h : FactorInv a I l) : 0 < (Impl.LinearAlgebra.Cholesky.row n I I.2 a l).2 := by
+  obtain ⟨hR, -⟩ := h
+  have hsnd := row_snd I a l
+  obtain ⟨h1, -, h3⟩ := row_fst I a l _ rfl
+  generalize (Impl.LinearAlgebra.Cholesky.row n I I.2 a l).2 = p at hsnd ⊢
+  generalize (Impl.LinearAlgebra.Cholesky.row n I I.2 a l).1 = l1 at h1 h3 hsnd ⊢
+  have hR1 : Theory.LinearAlgebra.Cholesky.RowsInv (mat a) (mat l1) I :=
+    rowsInv_congr_rows (fun r hr j => by
+      have hne : r ≠ I := fun e => by subst e; exact lt_irrefl _ hr
+      simp only [mat_apply, h1 r j hne]) hR
+  have hpiv := Theory.LinearAlgebra.Cholesky.pivot_pos_of_posDef hA I hR1 fun j hj => by
+    simp only [mat_apply]
+    rw [h3 j hj, h1 j j (ne_of_lt hj)]
+    congr 2
+    refine Finset.sum_congr rfl fun k _ => ?_
+    rw [h1 j k (ne_of_lt hj)]
+  rw [hsnd]
+  simpa only [Theory.LinearAlgebra.Cholesky.pivot, mat_apply] using hpiv
+
+/-- `factorLoop` succeeds on a positive definite matrix of `a`, started on a state satisfying the
+invariant with `fuel + i = n`.
+Proof: routine (induction on the fuel; `row_pivot_pos` shows that the test `rle pivot 0` fails,
+and `factorInv_step` keeps the invariant). -/
+theorem factorLoop_isSome (a : ℝ^[n * n]) (hA : (mat a).PosDef) :
+    ∀ (fuel i : ℕ) (l : ℝ^[n * n]), fuel + i = n → FactorInv a i l →
+      (Impl.LinearAlgebra.Cholesky.factorLoop n fuel i a l).isSome
+  | 0, i, l, _, _ => by simp [Impl.LinearAlgebra.Cholesky.factorLoop]
+  | fuel + 1, i, l, hfi, hinv => by
+    have hi : i < n := by omega
+    have hp := row_pivot_pos a l ⟨i, hi⟩ hA hinv
+    simp only [Impl.LinearAlgebra.Cholesky.factorLoop, hi, ↓reduceDIte]
+    split
+    · rename_i hle
+      exfalso
+      have hle' : (Impl.LinearAlgebra.Cholesky.row n (⟨i, hi⟩ : Fin n) hi a l).2 ≤ 0 := by
+        simpa [rle_real] using hle
+      linarith
+    · exact factorLoop_isSome a hA fuel (i + 1) _ (by omega)
+        (factorInv_step a l ⟨i, hi⟩ hinv hp)
+
 end Factor
 
 /-! ### `factor` and the Cholesky solve -/
+
+/-- The flat copy of `A`, read as a matrix, is `matrixEquiv A`.
+Proof: routine (`get_reindex_flatIdx`). -/
+theorem mat_reindex (A : ℝ^[I, I]) :
+    mat (A.reindex (J := Fin (nI * nI))) = Tensor.matrixEquiv (K := ℝ) A := by
+  ext i j
+  exact get_reindex_flatIdx A i j i.2 j.2
+
+/-- The invariant holds at the start of `factor`: no row is done and the factor is zero.
+Proof: routine (`ent_zero`). -/
+theorem factorInv_zero (A : ℝ^[I, I]) : FactorInv (A.reindex (J := Fin (nI * nI))) 0 0 :=
+  ⟨fun _ hi => absurd hi (Nat.not_lt_zero _), fun r _ j => ent_zero r j⟩
 
 /-- `factor` computes a Cholesky factor of the symmetric matrix with the lower triangle of `A`
 (the diagonal included), for any `A`: if `factor A = some c`, then `L` is lower triangular with a
@@ -454,12 +517,8 @@ theorem factor_spec_symmLower (A : ℝ^[I, I]) (c : Impl.LinearAlgebra.Cholesky 
   · exact absurd h (by simp)
   · rename_i l' hloop
     simp only [Option.some.injEq] at h
-    have h0 : FactorInv (A.reindex (J := Fin (nI * nI))) 0 0 :=
-      ⟨fun i hi => absurd hi (Nat.not_lt_zero _), fun r _ j => ent_zero r j⟩
-    have hfin := factorLoop_inv _ nI 0 0 l' (by omega) h0 hloop
-    have hmat : mat (A.reindex (J := Fin (nI * nI))) = Tensor.matrixEquiv (K := ℝ) A := by
-      ext i j
-      exact get_reindex_flatIdx A i j i.2 j.2
+    have hfin := factorLoop_inv _ nI 0 0 l' (by omega) (factorInv_zero A) hloop
+    have hmat := mat_reindex A
     have hl : Tensor.matrixEquiv (K := ℝ) c.l = mat l' := by
       ext i j
       rw [← h]
@@ -483,6 +542,29 @@ theorem factor_spec (A : ℝ^[I, I]) (c : Impl.LinearAlgebra.Cholesky ℝ I)
         Tensor.matrixEquiv (K := ℝ) A := by
   have h' := factor_spec_symmLower A c h
   rwa [symmLower_of_isSymm hA] at h'
+
+/-- For a symmetric `A`, `factor A` succeeds iff `A` is positive definite.
+Proof: routine (`⇒`: `factor_spec` and `Theory.LinearAlgebra.Cholesky.posDef_of_factor`; `⇐`:
+`factorLoop_isSome` from `factorInv_zero`, whose pivots are positive by `row_pivot_pos`, through
+`Theory.LinearAlgebra.Cholesky.pivot_pos_of_posDef`). -/
+theorem factor_isSome_iff (A : ℝ^[I, I]) (hA : (Tensor.matrixEquiv (K := ℝ) A).IsSymm) :
+    (Impl.LinearAlgebra.Cholesky.factor A).isSome ↔ (Tensor.matrixEquiv (K := ℝ) A).PosDef := by
+  constructor
+  · intro h
+    obtain ⟨c, hc⟩ := Option.isSome_iff_exists.mp h
+    obtain ⟨hL, hd, hLL⟩ := factor_spec A c hA hc
+    rw [← hLL]
+    exact Theory.LinearAlgebra.Cholesky.posDef_of_factor hL hd
+  · intro hP
+    have h := factorLoop_isSome (A.reindex (J := Fin (nI * nI))) (by rw [mat_reindex]; exact hP)
+      nI 0 0 (by omega) (factorInv_zero A)
+    unfold Impl.LinearAlgebra.Cholesky.factor
+    dsimp only
+    split
+    · rename_i hnone
+      rw [hnone] at h
+      exact absurd h (by simp)
+    · simp
 
 /-- The Cholesky solve: if `factor A = some c` for a symmetric `A`, then `solve c b` solves
 `A x = b`.
