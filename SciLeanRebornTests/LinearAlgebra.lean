@@ -9,27 +9,30 @@ import SciLeanReborn.LinearAlgebra.Spec.Tridiagonal
 `LU.factor`, `LU.solve`, `Cholesky.factor`, `Cholesky.solve` (and `solveLower`, `solveUpper`
 through it), `Tridiagonal.solve`, `Tridiagonal.solveCyclic`, the Householder QR (`QR.factor`,
 `QR.r`, `QR.applyQT`, `QR.applyQ`, `QR.q`), `QR.lstsq`, `givens`, `hessenberg`, `Schur.eigenvalues`,
-`schur` and the QR algorithm kernels `Schur.lanv2`, `Schur.francisStep` of `SciLeanReborn.Impl.LinearAlgebra` at
-`Float`.
+`schur` and the QR algorithm kernels `Schur.lanv2`, `Schur.francisStep` of
+`SciLeanReborn.Impl.LinearAlgebra` at `Float`.
 
 The base entry points `LinearAlgebra.LU.factor`, `LU.solve`, `LU.lower`, `LU.upper`, `LU.det`,
 `LU.rowPerm`, `solveUpperTriangular`, `solveLowerTriangular`, `Cholesky.factor`, `Cholesky.solve`,
 `solveTridiagonal`, `solveCyclicTridiagonal`, `QR.factor`, `QR.r`, `QR.applyQT`, `QR.applyQ`,
-`QR.q`, `lstsq`, `givens`, `hessenberg`, `schur` and `Schur.eigenvalues` (which delegate to the above) are tested on the same systems by
-`runBase`, which also checks `Examples.luSolve`, `Examples.tridiagonal`, `Examples.cholesky`,
-`Examples.qr`, `Examples.lineFit`, `Examples.schur` and `Examples.schurEigenvalues`. Phases 2 and 3 (LU, Cholesky, triangular and tridiagonal
-solves; Householder QR, Givens rotations and full-rank least squares), the Hessenberg reduction
-`Schur.eigenvalues` (on hand-made factors) and `schur` (with its kernels) are fully tested; the theorems of the base entry
+`QR.q`, `lstsq`, `givens`, `hessenberg`, `schur` and `Schur.eigenvalues` (which delegate to the
+above) are tested on the same systems by `runBase`, which also checks `Examples.luSolve`,
+`Examples.tridiagonal`, `Examples.cholesky`, `Examples.qr`, `Examples.lineFit`, `Examples.schur` and
+`Examples.schurEigenvalues`. Phases 2 to 4 are fully tested: LU, Cholesky, triangular and
+tridiagonal solves; Householder QR, Givens rotations and full-rank least squares; the Hessenberg
+reduction, `schur` (with its kernels) and `Schur.eigenvalues`. The theorems of the base entry
 points have no runtime content. Still to be tested, when implemented, against SciPy:
-`lstsqMinNorm` (minimum-norm least squares by SVD), `svd` (and truncation), `scipy.sparse.linalg.cg`, `gmres` and `eigsh` (Arnoldi,
-Lanczos, Ritz values). No test may call an entry point whose body is still `sorry`: compiled
-`sorry` panics.
+`lstsqMinNorm` (minimum-norm least squares by SVD), `svd` (and truncation),
+`scipy.sparse.linalg.cg`, `gmres` and `eigsh` (Arnoldi, Lanczos, Ritz values). No test may call an
+entry point whose body is still `sorry`: compiled `sorry` panics.
 
 Reference: `numpy.linalg.solve`, `numpy.linalg.det` and `numpy.linalg.lstsq` (NumPy 2.3.3) and
 `scipy.linalg.lu`, `scipy.linalg.solve_triangular`, `scipy.linalg.cholesky`,
 `scipy.linalg.cho_solve` and `scipy.linalg.qr` (`mode='raw'`, full and `'economic'`) (SciPy
-1.16.2), `reference/plan_values.py`. The `linalg.lu` and `linalg.qr` benchmarks
-(`bench/problems/linalg.lu.json`, `linalg.qr.json`) use NumPy 2.3.3 and SciPy 1.16.2 as well.
+1.16.2), `numpy.linalg.eigvals` and `scipy.linalg.hessenberg`, `scipy.linalg.schur`,
+`reference/plan_values.py`. The `linalg.lu`, `linalg.qr` and `linalg.eigen` benchmarks
+(`bench/problems/linalg.lu.json`, `linalg.qr.json`, `linalg.eigen.json`) use NumPy 2.3.3 and SciPy
+1.16.2 as well.
 
 * `[[0,2,1],[1,1,1],[2,1,3]] x = [1,2,3]` needs pivoting (zero leading entry); NumPy gives
   `[1.6666666666666667, 0.6666666666666666, -0.3333333333333333]`.
@@ -147,7 +150,10 @@ Reference: `numpy.linalg.solve`, `numpy.linalg.det` and `numpy.linalg.lstsq` (Nu
   exactly; NumPy has `2 ± 2.1e-8`, so the reference is exact), a symmetric 5×5 7, the cyclic
   permutation 15 (zero shifts: the standard step stalls; the exceptional shift after 10 steps
   without deflation makes it converge, and without it the model does not converge in 90 steps),
-  and the 50×50 matrix of the Hessenberg tests 100 (2 steps per eigenvalue; 22 complex pairs).
+  the 50×50 matrix of the Hessenberg tests 100 (2 steps per eigenvalue; 22 complex pairs), and
+  the 100×100 matrix of the `linalg.eigen` benchmark 190 (`max |Q T Qᵀ - A| ≤ 1e-11`,
+  `max |Qᵀ Q - I| ≤ 1e-12`, and the checksum `Σ re + Σ |im|` against `scipy.linalg.eigvals`,
+  `249.9637704578003`, at `1e-9`).
   `maxIter := 1` on the symmetric 5×5 gives `maxIter` with 1 iteration, `Q` orthogonal and `T`
   upper Hessenberg. `Examples.schur` (default config) is `converged` in 0 steps with `T = A` and
   eigenvalues `(0, ±1)`, `(2, 0)`.
@@ -1181,6 +1187,21 @@ def checkSchurCase {n : ℕ} (pre : String)
 def schurSym5 : Float^[5, 5] := ⊞[[4.0, 1.0, 0.0, 2.0, 1.0], [1.0, 3.0, 1.0, 0.0, 0.0],
   [0.0, 1.0, 2.0, 1.0, 0.0], [2.0, 0.0, 1.0, 5.0, 1.0], [1.0, 0.0, 0.0, 1.0, 1.0]]
 
+/-- `max |Q T Qᵀ - A|` in `O(n³)` (the product `Q T` is formed once). -/
+def hessReconError3 {n : ℕ} (Q T A : Float^[Fin n, Fin n]) : Float :=
+  let QT : Float^[Fin n, Fin n] := Tensor.ofFn fun ij : Fin n × Fin n =>
+    (List.finRange n).foldl (fun s k => s + Q[(ij.1, k)] * T[(k, ij.2)]) (0 : Float)
+  (List.finRange n).foldl (fun e i => (List.finRange n).foldl (fun e j =>
+    max e (((List.finRange n).foldl (fun s k => s + QT[(i, k)] * Q[(j, k)]) (0 : Float)) -
+      A[(i, j)]).abs) e) 0
+
+/-- The 100×100 matrix of the `linalg.eigen` benchmark,
+`(((13 i + 29 j + 7 i j + 3 i² + 11 j²) % 103) - 51) / 51` (full rank, condition number 1034). -/
+def schurA100 : Float^[100, 100] := Tensor.ofFn fun ij : Fin 100 × Fin 100 =>
+  let i := ij.1.val
+  let j := ij.2.val
+  (((13 * i + 29 * j + 7 * i * j + 3 * i * i + 11 * j * j) % 103 : ℕ).toFloat - 51.0) / 51.0
+
 /-- `schur` tests of one entry point (the Impl or the base one, with the matching `eig`); throws on
 failure. The tolerance `tol = 2.220446049250313e-16` (the `Float` machine precision) is given
 explicitly: the default `tol = 0` deflates only exact zeros, see the module docstring. The
@@ -1258,6 +1279,19 @@ def checkSchurWith (pre : String)
       -2.008486601707287, 2.008486601707287, -2.469525374829067, 2.469525374829067,
       -1.1793670946524768, 1.1793670946524768, -0.7428172075743983, 0.7428172075743983,
       -2.150827278124405, 2.150827278124405, 0.0, 0.0, -0.8020702904996501, 0.8020702904996501] 1e-10
+  -- the 100×100 matrix of the `linalg.eigen` benchmark: the checksum `Σ re + Σ |im|` against
+  -- `scipy.linalg.eigvals` (`249.9637704578003`), and the identities (checked in `O(n³)`)
+  let s100 := sch schurA100 cfg
+  expect s!"{pre} schur 100×100 converged" (s100.status == .converged) s!"{repr s100.status}"
+  expect s!"{pre} schur 100×100 iterations" (s100.iterations == 190) s!"{s100.iterations}, want 190"
+  let rec100 := hessReconError3 s100.q s100.t schurA100
+  let orth100 := hessOrthError s100.q
+  expect s!"{pre} schur 100×100 max |Q T Qᵀ - A|" (rec100 ≤ 1e-11) s!"{rec100}"
+  expect s!"{pre} schur 100×100 max |Qᵀ Q - I|" (orth100 ≤ 1e-12) s!"{orth100}"
+  expect s!"{pre} schur 100×100 T quasi-upper-triangular" (quasiTriangular s100.t)
+  let e100 := eig s100
+  let chk100 := (List.finRange 100).foldl (fun a i => a + e100.1[i] + e100.2[i].abs) (0 : Float)
+  expectNear s!"{pre} schur 100×100 eigenvalue checksum (scipy)" chk100 249.9637704578003 1e-9
   -- `maxIter := 1` on the symmetric 5×5 matrix, which needs 7 steps: status `maxIter` after one
   -- step, `Q` orthogonal, `T` upper Hessenberg, `Q T Qᵀ = A`
   let s1 := sch schurSym5 { cfg with maxIter := 1 }

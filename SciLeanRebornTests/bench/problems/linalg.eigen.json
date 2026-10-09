@@ -1,0 +1,11 @@
+{
+  "id": "linalg.eigen",
+  "entry": "LinearAlgebra.schur",
+  "function": "dense_nonsymmetric",
+  "args": {"n": 100},
+  "config": {"tol": 2.220446049250313e-16},
+  "output": "eig_checksum",
+  "reference": 249.9637704578003,
+  "tol": 1e-8,
+  "repetitions": 20
+}

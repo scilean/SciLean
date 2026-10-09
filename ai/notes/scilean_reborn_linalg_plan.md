@@ -44,6 +44,16 @@ one-line delegations without `sorry`, with `Theory/QR.lean` and `Theory/LeastSqu
 (Mathlib only). The `linalg.qr` comparison row is updated and there is a `linalg.qr` benchmark.
 Phases 4–7 still have `sorry` bodies and theorems.
 
+**State after Phase 4:** the Schur form and the eigenvalues are complete. `hessenberg` (Householder
+similarities, `Q` formed explicitly), `schur` (Francis double-shift QR with deflation, `lanv2`,
+exceptional shifts, an iteration limit and a `Status`) and `Schur.eigenvalues` (`(re, im)` from the
+blocks) are implemented, and the base theorems `hessenberg_spec`, `schur_spec`, `schur_spec_exact`
+and `schur_eigenvalues` are one-line delegations without `sorry`, with `Theory/Hessenberg.lean`,
+`Theory/Rotation.lean`, `Theory/Francis.lean`, `Theory/QRAlgorithm.lean` and the extended
+`Theory/Schur.lean` (Mathlib only). `schur_theorem` and `schur_theorem_real` are stated and left
+`sorry` (`Proof: hard`). The `linalg.eigen` comparison row is `done` and there is a `linalg.eigen`
+benchmark. Phases 5–7 still have `sorry` bodies and theorems.
+
 ## Scope
 
 Topics, each with a proposed shape (Phase 1 settles names and signatures):
@@ -419,10 +429,11 @@ sketches that the Spec proved differently (`lstsq_isMin` goes through the normal
 of `qAcc`, not the `Householder` lemmas one by one); (3) the 'Skeleton for review' paragraph of the
 module docstring of `LinearAlgebra.lean`.
 
-## Phase 4: Schur's theorem and eigenvalues
+## Phase 4: Schur's theorem and eigenvalues [done]
 
-`Theory/Schur.lean` has `IsUpperHessenberg` and `IsQuasiUpperTriangular` (Mathlib has no
-Hessenberg shape or matrix triangularization). To do (`sorry` now): `hessenberg`, `schur`
+All of this is done except the two `Proof: hard` theorems (see the settled details below, and the
+Findings). The original scope: `Theory/Schur.lean` has `IsUpperHessenberg` and `IsQuasiUpperTriangular` (Mathlib has no
+Hessenberg shape or matrix triangularization). Done in the phase (were `sorry`): `hessenberg`, `schur`
 (Francis double shift, the deflation test `t[i+1,i] = 0 ∨ |t[i+1,i]| ≤ cfg.tol (|t[i,i]| +
 |t[i+1,i+1]|)`, `lanv2` for `2 × 2` blocks), `Schur.eigenvalues` (conjugate pairs adjacent,
 positive imaginary part first); theorems `schur_theorem` (over `ℂ`, hard), `schur_theorem_real`
@@ -434,6 +445,14 @@ Spec: the computed form is an orthogonal similarity; convergence of the QR algor
 
 ### Phase 4: settled details
 
+- File layout: `Theory/Hessenberg.lean`, `Theory/Rotation.lean`, `Theory/Francis.lean`,
+  `Theory/QRAlgorithm.lean` (Mathlib only; `Theory/Schur.lean` extended with the block reading and
+  the characteristic polynomial), `Impl/Hessenberg.lean` (imports `Impl/QR.lean`), `Impl/Schur.lean`
+  (imports `Impl/Hessenberg.lean` and `Impl/Givens.lean`), `Spec/Hessenberg.lean` (imports
+  `Spec/QR.lean`) and `Spec/Schur.lean` (imports `Spec/Hessenberg.lean`, `Spec/Givens.lean`). The
+  route is Impl → Theory mirror (`hessStep`/`hessLoop`, `lanv2T`, `francisStepT`, `schurT`, one
+  definition per Impl function, formula by formula) → Spec (the kernels at `ℝ` are the mirrors, the
+  loops follow by induction) → base delegation; the base statements are unchanged.
 - `Impl/Hessenberg.lean` (imports `Impl/QR.lean` for `QR.flatIdx`): flat row-major `n × n`
   storage, `for_all_fast` loops, no allocation in inner loops, `abbrev Hessenberg R I`.
 - Shared kernels in `Impl.LinearAlgebra.Hessenberg` (reused by `schur`): `reflectRows n k0 k1 h v τ a`
@@ -635,6 +654,68 @@ Spec: the computed form is an orthogonal similarity; convergence of the QR algor
   equal characteristic polynomials, `schur_spec` the quasi-triangular `T` on `converged`, and
   `charpoly_map_eq_prod_blockEigs` the product; the base theorem is a one-term delegation, and the
   Phase 4 topic has no `sorry` left in the base file.
+- Benchmark `linalg.eigen` (`bench/problems/linalg.eigen.json`; Lean runner entry
+  `("LinearAlgebra.schur", "dense_nonsymmetric")`, SciPy runner `linalg_eigen`): `schur` with
+  `tol = 2.220446049250313e-16` and `Schur.eigenvalues` on the 100×100 matrix
+  `(((13 i + 29 j + 7 i j + 3 i² + 11 j²) % 103) - 51) / 51` (full rank, condition number 1034,
+  largest eigenvalue condition number 12, 45 complex pairs); the output is the checksum
+  `Σ re + Σ |im|`, reference `249.9637704578003` from `scipy.linalg.eigvals`. The SciPy runner
+  times `schur(output='real')` (which forms `Z`, as ours forms `Q`) and the block reading. The same
+  matrix is a test (`schurA100`: 190 QR steps, `max |Q T Qᵀ - A| ≤ 1e-11`, `max |Qᵀ Q - I| ≤
+  1e-12`, the checksum at `1e-9`). The comparison row is `done` with `bench: true`.
+
+**Findings (Phase 4).** Two `Proof: hard` theorems are left `sorry`: `schur_theorem` (over `ℂ`) and
+`schur_theorem_real`, since Mathlib has no unitary or orthogonal triangularization of a matrix
+(only the spectral theorem for Hermitian matrices and the triangularizable generalized eigenspaces
+of an endomorphism over an algebraically closed field; the induction needs a unit eigenvector
+extended to an orthonormal basis and the reindexing between `Fin (n + 1)` and `Fin 1 ⊕ Fin n`).
+Every other base theorem of the topic (`hessenberg_spec`, `schur_spec`, `schur_spec_exact`,
+`schur_eigenvalues`) is a one-line delegation, proved without `sorry`, and `#print axioms` shows
+only propext, Classical.choice and Quot.sound; `Theory/Hessenberg.lean`, `Theory/Rotation.lean`,
+`Theory/Francis.lean` and `Theory/QRAlgorithm.lean` have no `sorry`, and `schur_theorem`,
+`schur_theorem_real` show `sorryAx`. No `Theory/` module imports NumLean. Gaps used: N18 (the
+Hessenberg zero column `req s 0`, the bulge reflector test `s₂ = 0`, the `lanv2` test `δ ≥ 0`,
+and the deflation test with the default `tol = 0`; all in design §12), N9 (flat Lean loops), N11
+(flat indices), N3 (`rlt`/`rle`) and N4 (the exceptional-shift literals `0.75`, `0.4375`, which
+the Spec reads through `ofScientific_real`); no new gap. Timings of benchmark `linalg.eigen`
+(100×100, 190 QR steps, `tol = 2.22e-16`, 20 repetitions, each call including the matrix
+construction): on a quiet machine Lean `Float` median 0.066 s (min 0.065 s) and SciPy 1.16.2
+`schur(output='real')` plus the block reading median 0.0061 s (min 0.0061 s), checksum error 2.3e-13
+(Lean) and 2.8e-14 (SciPy); Lean is about 11 times slower than LAPACK (N9). Under load (average 3
+to 5) Lean took a median 0.12 to 0.19 s (min 0.10 to 0.16 s) and SciPy 0.02 to 0.15 s (min 0.016 to
+0.114 s), so the timings are noisy when other work runs on the machine. Measured `Float` accuracy (never a theorem): `hessenberg` 5×5 within 1e-13
+of SciPy, 50×50 `max |Q H Qᵀ - A|` and `max |Qᵀ Q - I|` within 1e-12 (SciPy: 1.8e-15, 7.8e-16) and
+sums within relative 1e-10; `lanv2` within 1e-14 of `scipy.linalg.schur` of a 2×2 block; every
+`schur` test case `max |Q T Qᵀ - A| ≤ 1e-12 · max |A|`, `max |Qᵀ Q - I| ≤ 1e-13`, the sorted
+eigenvalues within 1e-10 of the largest `|λ|` of NumPy's. QR step counts (`tol = 2.22e-16`): 0 for
+`Examples.schur`, 1 for a real 3×3, 4 for a complex 4×4, 2 for a repeated eigenvalue, 0 for the
+repeated symmetric 3×3, 0 for a defective 2×2, 7 for a symmetric 5×5, 15 for the cyclic
+permutation (it needs the exceptional shift), 100 for the 50×50 matrix of the Hessenberg tests
+and 190 for the 100×100 benchmark matrix (about 2 per eigenvalue).
+
+Question for Tomáš (default threshold). With the default `cfg.tol = 0` only exact zeros deflate,
+which at `Float` does not end in `converged` on general inputs: the iteration runs to `maxIter`
+(`30 n` steps) unless a subdiagonal entry underflows to an exact `0`, which depends on rounding
+(the real 3×3 test matrix: 11 steps in Lean, `maxIter` in a NumPy model of the same iteration).
+The converged entries keep shrinking into the underflow range, where the unscaled norm of the
+bulge reflector (`Schur.chase`, the `dlarfg` formula without its rescaling) loses precision and
+`Q` stops being orthogonal (`max |Qᵀ Q - I| = 0.12` for the 50×50 test matrix after 1500 steps,
+4.5 minutes). This also affects the Ritz values of Phase 6 (`ritzValues` calls `schur` on the
+Ritz block with the caller's `cfg`): the default config would give estimates only. Options:
+(1) the N18 fix `max (cfg.tol, machinePrec) (|a| + |d|)` in `negligible` once NumLean has
+`machinePrec` (no API change; recommended; the `ℝ` behaviour is unchanged since `machinePrec = 0`
+there); (2) additionally a scaled reflector norm in `chase`, as in `givens`, so that `Q` stays
+orthogonal on the long run; (3) change the default of `Config.tol` (a base-file `decision`, which
+also changes the `SVD` off-diagonal threshold). Until then the tests and the benchmark pass
+`tol = 2.220446049250313e-16`.
+
+Stale base texts that need a base-file `decision` (statements and signatures are unchanged; these
+two texts were not touched): (1) the `GAP(N18)` comment of `hessenberg` names `‖A[j+1.., j]‖`, while the
+docstring and the Impl test the entries below the subdiagonal (`‖A[j+2.., j]‖`, exactly zero);
+(2) the 'Skeleton for review' paragraph of the module docstring of `LinearAlgebra.lean`. The proof
+tags of the four proved theorems were updated to the routes the Spec took (`hessLoop`,
+`schurT`, `blockEigs`); the Spec proved them through the Theory recurrences, not by the sketches of
+the skeleton, and nothing else in the base text of the topic is stale.
 
 ## Phase 5: Singular value decomposition and rank-deficient least squares
 

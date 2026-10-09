@@ -11,7 +11,7 @@ interpolation rows (`interp1d`/`numpy.interp`, `CubicSpline`, `BarycentricInterp
 `RegularGridInterpolator`) and the optimization rows (`minimize_scalar` bounded, `minimize` with
 `Nelder-Mead`, `BFGS`, `L-BFGS-B` and `Newton-CG`) and the dense LU solve
 (`linalg.lu_factor` and `lu_solve`) and the dense least squares solve (`linalg.qr` plus
-`solve_triangular`); any other problem (in particular gradient
+`solve_triangular`) and the real Schur form with its eigenvalues (`linalg.schur`); any other problem (in particular gradient
 descent, `optim.gd`) is reported as `unsupported`.
 """
 import json
@@ -364,6 +364,31 @@ def linalg_qr(p):
             "error": abs(float(last.sum()) - p["reference"])}
 
 
+def linalg_eigen(p):
+    """A like-for-like real Schur form and eigenvalue reading: `schur(a, output='real')` (Hessenberg
+    reduction, Francis QR iteration, `T` and `Z`, as `LinearAlgebra.schur` computes `Q`), then the
+    eigenvalues from the diagonal blocks of `T` (not `linalg.eigvals`, which skips `Z`): the real
+    parts are `diag(T)` and each `2 x 2` block `[[a, b], [c, a]]` has the imaginary parts
+    `± sqrt(-b c)`. The matrix `A i j = (((13 i + 29 j + 7 i j + 3 i² + 11 j²) % 103) - 51) / 51`
+    is built inside the timed call (as in the Lean runner); the reported value is the checksum
+    `Σ re + Σ |im|`; `evals` is 1."""
+    import numpy as np
+    from scipy.linalg import schur
+    n = p["args"]["n"]
+    ii = np.arange(n)[:, None]
+    jj = np.arange(n)[None, :]
+
+    def solve():
+        a = (((13 * ii + 29 * jj + 7 * ii * jj + 3 * ii * ii + 11 * jj * jj) % 103) - 51) / 51.0
+        t, _ = schur(a, output="real")
+        idx = np.nonzero(np.diag(t, -1))[0]
+        im = np.sqrt(np.abs(t[idx, idx + 1] * t[idx + 1, idx]))
+        return float(np.trace(t)) + 2.0 * float(im.sum())
+    median, least, last = time_runs(p["repetitions"], solve, lambda x: x)
+    return {"median_s": median, "min_s": least, "evals": 1,
+            "error": abs(last - p["reference"])}
+
+
 # The runnable problems by (entry, function). Each entry takes the parsed problem and returns
 # {"median_s", "min_s", "evals", "error"}; it imports scipy itself. Tolerances: `bisect`, `brentq`
 # and `newton` take `xtol`/`rtol` (`newton`'s `tol` is the absolute one); `fsolve` has only a
@@ -381,6 +406,7 @@ CATALOGUE = {
     ("Quad.Rule.composite", "exp"): quad_composite,
     ("LinearAlgebra.LU.factor", "diag_dominant"): linalg_lu,
     ("LinearAlgebra.lstsq", "diag_dominant_tall"): linalg_qr,
+    ("LinearAlgebra.schur", "dense_nonsymmetric"): linalg_eigen,
     ("Interp.interp1D.linear", "sin_uniform"): interp_linear,
     ("Interp.interp1D.cubicSpline", "sin_uniform"): interp_spline,
     ("Interp.interp1D.lagrange", "sin_chebyshev"): interp_lagrange,

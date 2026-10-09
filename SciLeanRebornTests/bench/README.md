@@ -89,6 +89,7 @@ catalogue has its `(entry, function)` pair.
 | `interp.grid2d` | `Interp.Interp2D.eval` | `sin_sin_grid` | `n`, `m` (20), `a`, `b`, `x`, `y` | `Interp2D.eval` with `.linear` | `RegularGridInterpolator('linear')` |
 | `linalg.lu` | `LinearAlgebra.LU.factor` | `diag_dominant` | `n` (100), `diag` (20) | `LU.factor` then `LU.solve` | `linalg.lu_factor` then `lu_solve` |
 | `linalg.qr` | `LinearAlgebra.lstsq` | `diag_dominant_tall` | `m` (200), `n` (50), `diag` (10) | `lstsq` (Householder QR, `Qᵀ b`, back substitution) | `linalg.qr(mode='economic')` then `solve_triangular` |
+| `linalg.eigen` | `LinearAlgebra.schur` | `dense_nonsymmetric` | `n` (100); `config.tol` | `schur` (Hessenberg, Francis QR, `Q`) then `Schur.eigenvalues` | `linalg.schur(output='real')` then the blocks of `T` |
 
 * Interpolation rows: the timed call samples `sin` (or `sin x sin y`) at the nodes, builds the
   interpolant and evaluates it once at `x` (`(x, y)`), since the base `Interp1D` stores data only and
@@ -104,6 +105,16 @@ catalogue has its `(entry, function)` pair.
   (`i < m`, `j < n`), `b i = i + 1`; the timed call builds `A` and `b` and solves the least squares
   problem; `output` is `x_sum`, the sum of the solution (`reference` from `numpy.linalg.lstsq`),
   `evals` is 1. The SciPy runner times a QR solve, not the SVD-based `linalg.lstsq`.
+* `dense_nonsymmetric` (`linalg.eigen`): `A i j = (((13 i + 29 j + 7 i j + 3 i² + 11 j²) % 103) - 51) / 51`
+  (`n × n`, `n = 100`; full rank, condition number 1034, largest eigenvalue condition number 12);
+  the timed call builds `A`, runs `schur` with `cfg.tol := config.tol` (`2.220446049250313e-16`, the
+  machine precision: with the default `tol = 0` only exact zeros deflate, which at `Float` does not
+  end in `converged` on general inputs, see the Findings of the linear algebra plan) and reads the
+  eigenvalues; `output` is `eig_checksum`, the sum of the real parts (the trace) plus the sum of
+  the absolute imaginary parts (`reference` from `scipy.linalg.eigvals`, `249.9637704578003`:
+  `-1.8627450980393332 + 251.82651555583965`), `evals` is 1. The Lean runner reports NaN if the
+  iteration does not converge. The SciPy runner times `schur(output='real')` (which also forms
+  `Z`, as `LinearAlgebra.schur` forms `Q`) and the block reading, not `eigvals` (`geev`, no `Z`).
 * `exp_neg_sq`: `f x = e^{-x²}`; `quad.adaptive` is `∫₋₁¹ = 1.493648265624854`, `quad.infinite` is
   `∫ℝ = √π`. `moments`: `f x = (x, x²)`, `∫₀¹ = (1/2, 1/3)` (max-norm error). `exp`: `f x = eˣ`,
   `∫₀¹ = e - 1`.

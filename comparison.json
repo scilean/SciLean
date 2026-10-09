@@ -3468,20 +3468,20 @@
    "id": "linalg.eigen",
    "area": "linalg",
    "functionality": "Dense eigenproblems, Schur and Hessenberg forms",
-   "status": "api",
-   "bench": false,
+   "status": "done",
+   "bench": true,
    "scilean": [
     {
      "fn": "LinearAlgebra.hessenberg",
-     "note": "Householder similarity"
+     "note": "Householder similarity with LAPACK dlarfg signs, Q formed explicitly; a column zero below the subdiagonal gives the identity; A = Q H Qᵀ with Q orthogonal and H upper Hessenberg proved at ℝ; no balancing"
     },
     {
      "fn": "LinearAlgebra.schur",
-     "note": "real Schur form by Francis double-shift QR"
+     "note": "real Schur form by Francis double-shift QR with deflation, lanv2 standardization of 2 × 2 blocks and exceptional shifts, an iteration limit and a status; Q orthogonal, T upper Hessenberg and quasi-upper-triangular on convergence, Frobenius backward-error bound and A = Q T Qᵀ for tol ≤ 0 proved at ℝ; at Float the default tol = 0 only deflates exact zeros, so pass tol = machine precision; no eigenvectors, no complex input, no reordering"
     },
     {
      "fn": "LinearAlgebra.Schur.eigenvalues",
-     "note": "(re, im) from the diagonal blocks"
+     "note": "(re, im) from the diagonal blocks, conjugate pairs adjacent with the positive imaginary part first; the characteristic polynomial is the product over them (proved at ℝ); no eigenvectors, no symmetric (eigh), banded or generalized solver"
     }
    ],
    "scipy": [
