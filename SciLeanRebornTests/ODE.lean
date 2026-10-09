@@ -1149,7 +1149,7 @@ def testSolveFinal : IO Unit := do
     let e := Impl.ODE.adaptiveSolve fInPlace 0 10 x0 m cfgMax
       (fun (acc : Array (Float × Float^[2] × Bool)) t x ks =>
         if hs : 0 < m.stages then acc.push (t, x, eq2 ks[0] (fTensor t x)) else acc)
-      #[]
+      #[] Impl.ODE.noEvent ()
     let r := e.result
     let seen := e.acc
     expect s!"adaptiveSolve {name} maxStep steps" (200 ≤ r.steps && r.steps == seen.size &&
