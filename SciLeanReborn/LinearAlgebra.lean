@@ -511,13 +511,15 @@ theorem LU.mulVec_solve (A : ℝ^[I, I]) (f : LU ℝ I) (h : LU.factor A = some 
 
 /-- Partial pivoting fails only for singular matrices: `LU.factor A` succeeds iff `A` is
 invertible.
-Proof: planned (`⇒` from `LU.factor_spec`: `L` and `U` have nonzero diagonals, so `P A` is
-invertible; `⇐` by the loop invariant of `Spec.LinearAlgebra.LU.factorLoop_inv`: when the
-remaining Schur complement is invertible, its column `k` has a nonzero entry, so the pivot is
-nonzero). -/
+Proof: routine (`Spec.LinearAlgebra.LU.factor_isSome_iff`: `⇒` from
+`Spec.LinearAlgebra.LU.factor_spec` and `Theory.LinearAlgebra.LU.det_eq_of_lu`, as
+`det A = ±∏ U i i ≠ 0`; `⇐` by `Spec.LinearAlgebra.LU.factorLoop_isSome`: the pivot is a partial
+pivot (`Spec.LinearAlgebra.LU.pivotRow_isPartialPivot`), and by
+`Theory.LinearAlgebra.LU.exists_pivot_of_isUnit` the column of an invertible matrix has a nonzero
+entry at or below the diagonal). -/
 theorem LU.factor_isSome_iff (A : ℝ^[I, I]) :
     (LU.factor A).isSome ↔ IsUnit (Tensor.matrixEquiv (K := ℝ) A) :=
-  sorry
+  Spec.LinearAlgebra.LU.factor_isSome_iff A
 
 /-- The determinant of the factored matrix: if `LU.factor A = some f`, then `LU.det f` is the
 determinant of `A`.

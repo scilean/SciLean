@@ -33,6 +33,12 @@ follows `σ ∘ Equiv.swap k p`. So `FactorInv` is Theory's `Inv` of these readi
 is `Theory…inv_step`, `factorLoop_inv` is the induction on the fuel, and `factor_spec_packed` is
 `Theory…inv_final`.
 
+`factor_isSome_iff` says that `factor A` succeeds iff `A` is invertible. `⇒` is `factor_spec` with
+`Theory…det_eq_of_lu`. For `⇐`, `pivotRow_isPartialPivot` says that `pivotRow` returns a row of
+maximal modulus at or below the diagonal, so a zero pivot would make the whole column vanish
+there, which `Theory…exists_pivot_of_isUnit` excludes; `factorLoop_isSome` is the induction on the
+fuel.
+
 The `for_all_fast` loops are unfolded to NumLean's `forAllInRcoNatLoop` and handled by the
 invariant principle `forAllIn'_rco_induction` (induction on the loop counter). Each solve is
 first proved for an abstract loop body with the right one-step equation (`solveLower_of_loop`,
@@ -500,6 +506,17 @@ theorem forAllIn'_inv {ρ α β : Type} {d : Membership α ρ} [Meta.ForAll.ForA
   | nil => exact h0
   | cons x l ih => exact ih _ (hs _ _ _ h0)
 
+/-- A `for_all_fast` loop over `lo...hi` with two mutable variables (NumLean's `MProd` instance)
+is the plain loop on the `MProd` state, so `forAllIn'_rco_induction` applies to it.
+Proof: routine (both are the fold over `rcoNatEntries`). -/
+theorem forAllIn'_rco_mprod {β γ : Type} (xs : Std.Rco ℕ) (init : MProd β γ)
+    (f : (a : ℕ) → a ∈ xs → MProd β γ → MProd β γ) :
+    @Meta.ForAll.ForAllIn'.forAllIn' _ _ _ _ Meta.ForAll.instForAllIn'RcoNatMProd2 xs init f =
+      @Meta.ForAll.ForAllIn'.forAllIn' _ _ _ _ Meta.ForAll.instForAllIn'RcoNat xs init f := by
+  show Meta.ForAll.forAllInRcoNatMProd2Loop xs _ _ init.fst init.snd f =
+    Meta.ForAll.forAllInRcoNatLoop xs _ _ init f
+  rw [Meta.ForAll.forAllInRcoNatMProd2Loop_eq_foldl, Meta.ForAll.forAllInRcoNatLoop_eq_foldl]
+
 /-! ### Pivot search, row swap and elimination -/
 
 /-- The pivot row for column `k` is at or below row `k`.
@@ -692,6 +709,51 @@ theorem rmap_swap (perm : Vector (Fin n) n) (k p : Fin n) :
       have h2' : (i : ℕ) ≠ p := fun e => h2 (Fin.ext e)
       simp [h1, h1', h2, h2']
 
+/-- The pivot row for column `k` is a partial pivot: it is at or below row `k`, and no row at or
+below `k` has a larger absolute entry in column `k`.
+Proof: routine (`forAllIn'_rco_result`; invariant after the rows `< i₀`: the candidate is at or
+below `k`, the best value is its absolute entry, and it bounds the rows `k ≤ i < i₀`). -/
+theorem pivotRow_isPartialPivot (n : ℕ) (k : Fin n) (a : ℝ^[n * n]) :
+    Theory.LinearAlgebra.LU.IsPartialPivot (mat a) k (LU.pivotRow n k a) := by
+  unfold LU.pivotRow
+  simp only [Id.run]
+  rw [forAllIn'_rco_mprod]
+  refine forAllIn'_rco_result ((k : ℕ) + 1) n k.2 _ _
+    (fun i₀ (s : MProd (Fin n) ℝ) => k ≤ s.fst ∧ s.snd = |ent a s.fst k| ∧
+      ∀ i : Fin n, k ≤ i → (i : ℕ) < i₀ → |ent a i k| ≤ s.snd)
+    (fun s : MProd (Fin n) ℝ => Theory.LinearAlgebra.LU.IsPartialPivot (mat a) k s.fst) ?_ ?_ ?_
+  · refine ⟨le_rfl, by simp [get_flatIdx], fun i hi hi' => ?_⟩
+    have : i = k := le_antisymm (by rw [Fin.le_def]; omega) hi
+    subst this
+    simp [get_flatIdx]
+  · intro i₀ hi₀ s ⟨hs1, hs2, hs3⟩
+    have h1 : (k : ℕ) + 1 ≤ i₀ := (Std.Rco.mem_iff.mp hi₀).1
+    have h2 : i₀ < n := (Std.Rco.mem_iff.mp hi₀).2
+    have hcase : ∀ i : Fin n, (i : ℕ) < i₀ + 1 → (i : ℕ) < i₀ ∨ i = ⟨i₀, h2⟩ := fun i hi => by
+      rcases Nat.lt_succ_iff_lt_or_eq.mp hi with h | h
+      · exact Or.inl h
+      · exact Or.inr (Fin.ext h)
+    simp only [rlt_real, rabs_real, get_flatIdx, id_pure, decide_eq_true_eq]
+    split_ifs with hlt
+    · refine ⟨?_, rfl, fun i hi hi' => ?_⟩
+      · show k ≤ (⟨i₀, h2⟩ : Fin n)
+        rw [Fin.le_def]
+        simp only
+        omega
+      · rcases hcase i hi' with h | h
+        · exact (hs3 i hi h).trans hlt.le
+        · subst h
+          exact le_rfl
+    · refine ⟨hs1, hs2, fun i hi hi' => ?_⟩
+      rcases hcase i hi' with h | h
+      · exact hs3 i hi h
+      · subst h
+        exact not_lt.mp hlt
+  · intro s ⟨hs1, hs2, hs3⟩
+    refine ⟨hs1, fun i hi => ?_⟩
+    rw [mat_apply, mat_apply, ← hs2]
+    exact hs3 i hi i.2
+
 /-- The invariant of `factorLoop` after `k` columns, for the original matrix `A₀`: Theory's `Inv`
 for the reading of the flat state and the row map of `perm` (`perm` is a permutation, the pivots
 of the first `k` columns are nonzero, and row `i` of the permuted `A₀` is
@@ -738,6 +800,33 @@ theorem factorLoop_inv (A₀ : Matrix (Fin n) (Fin n) ℝ) :
       exact factorLoop_inv A₀ fuel (k + 1) _ _ a' perm' (by omega)
         (factorInv_step A₀ ⟨k, hk⟩ a perm _ (le_pivotRow n ⟨k, hk⟩ a) hpv' hinv) h
 
+/-- `factorLoop` on an invertible `A₀`, started on a state satisfying the invariant with
+`fuel + k = n`, succeeds.
+Proof: routine (induction on the fuel as `factorLoop_inv`: a zero pivot would be a zero partial
+pivot (`pivotRow_isPartialPivot`), so column `k` would vanish at and below the diagonal, against
+`Theory.LinearAlgebra.LU.exists_pivot_of_isUnit`). -/
+theorem factorLoop_isSome (A₀ : Matrix (Fin n) (Fin n) ℝ) (hA : IsUnit A₀) :
+    ∀ (fuel k : ℕ) (a : ℝ^[n * n]) (perm : Vector (Fin n) n), fuel + k = n →
+      FactorInv A₀ k a perm → (LU.factorLoop n fuel k a perm).isSome
+  | 0, k, a, perm, _, _ => by simp [LU.factorLoop]
+  | fuel + 1, k, a, perm, hfk, hinv => by
+    have hk : k < n := by omega
+    simp only [LU.factorLoop, hk, ↓reduceDIte]
+    split
+    · rename_i hz
+      exfalso
+      have hz' : ent a (LU.pivotRow n ⟨k, hk⟩ a) ⟨k, hk⟩ = 0 := by
+        simpa [req_real, get_flatIdx] using hz
+      obtain ⟨i, hi, hne⟩ := Theory.LinearAlgebra.LU.exists_pivot_of_isUnit ⟨k, hk⟩ hinv hA
+      have hle := (pivotRow_isPartialPivot n ⟨k, hk⟩ a).2 i hi
+      rw [mat_apply, mat_apply, hz', abs_zero] at hle
+      exact hne (by rw [mat_apply]; exact abs_nonpos_iff.mp hle)
+    · rename_i hpv
+      have hpv' : ent a (LU.pivotRow n ⟨k, hk⟩ a) ⟨k, hk⟩ ≠ 0 := by
+        simpa [req_real, get_flatIdx] using hpv
+      exact factorLoop_isSome A₀ hA fuel (k + 1) _ _ (by omega)
+        (factorInv_step A₀ ⟨k, hk⟩ a perm _ (le_pivotRow n ⟨k, hk⟩ a) hpv' hinv)
+
 end Factor
 
 /-! ### `factor` and the LU correctness lemma -/
@@ -749,10 +838,27 @@ theorem matrixEquiv_reindex (a : ℝ^[nI * nI]) (i j : Fin nI) :
   rw [← get_reindex_flatIdx]
   rfl
 
+/-- The invariant holds for the starting state of `factor`: the flat copy of `A` and the identity
+permutation.
+Proof: routine (the flat copy read as a matrix is `matrixEquiv A`, then
+`Theory.LinearAlgebra.LU.inv_zero`). -/
+theorem factorInv_zero (A : ℝ^[I, I]) :
+    FactorInv (Tensor.matrixEquiv (K := ℝ) A) 0 (A.reindex (J := Fin (nI * nI)))
+      (Vector.ofFn fun i => i) := by
+  have e1 : mat (A.reindex (J := Fin (nI * nI))) = Tensor.matrixEquiv (K := ℝ) A := by
+    ext i j
+    exact get_reindex_flatIdx A i j i.2 j.2
+  have e2 : rmap (Vector.ofFn fun i : Fin nI => i) = id := by
+    funext i
+    simp [rmap]
+  unfold FactorInv
+  rw [e1, e2]
+  exact Theory.LinearAlgebra.LU.inv_zero _
+
 /-- `factor` computes a pivoted LU factorization: if `factor A = some f`, then the row map of
 `f` is a bijection, the diagonal of `U` has no zero, and `L * U = P A`, i.e.
 `(L * U) i j = A (rowPerm f i) j`.
-Proof: routine (`factorLoop_inv` from `Theory.LinearAlgebra.LU.inv_zero`, then
+Proof: routine (`factorLoop_inv` from `factorInv_zero`, then
 `Theory.LinearAlgebra.LU.inv_final`). -/
 theorem factor_spec_packed (A : ℝ^[I, I]) (f : LU ℝ I) (h : LU.factor A = some f) :
     Function.Bijective (rowPerm f) ∧ (∀ i, upper f i i ≠ 0) ∧
@@ -767,18 +873,7 @@ theorem factor_spec_packed (A : ℝ^[I, I]) (f : LU ℝ I) (h : LU.factor A = so
       intro i j
       rw [← h, matrixEquiv_reindex]
     have hperm : f.perm = perm' := by rw [← h]
-    have h0 : FactorInv (Tensor.matrixEquiv (K := ℝ) A) 0 (A.reindex (J := Fin (nI * nI)))
-        (Vector.ofFn fun i => i) := by
-      have e1 : mat (A.reindex (J := Fin (nI * nI))) = Tensor.matrixEquiv (K := ℝ) A := by
-        ext i j
-        exact get_reindex_flatIdx A i j i.2 j.2
-      have e2 : rmap (Vector.ofFn fun i : Fin nI => i) = id := by
-        funext i
-        simp [rmap]
-      unfold FactorInv
-      rw [e1, e2]
-      exact Theory.LinearAlgebra.LU.inv_zero _
-    have hfin := factorLoop_inv _ nI 0 _ _ a' perm' (by omega) h0 hloop
+    have hfin := factorLoop_inv _ nI 0 _ _ a' perm' (by omega) (factorInv_zero A) hloop
     obtain ⟨hbij, hdiag, -, -, -, hLU⟩ := Theory.LinearAlgebra.LU.inv_final _ _ _ hfin
     have hlow : lower f = Theory.LinearAlgebra.LU.lower (mat a') := by
       ext i j
@@ -944,6 +1039,33 @@ theorem det_eq (A : ℝ^[I, I]) (f : LU ℝ I) (h : LU.factor A = some f) :
   let σ : Equiv.Perm (Fin nI) := Equiv.ofBijective (rowPerm f) hbij
   rw [det_eq_sign_mul f σ (fun i => rfl),
     Theory.LinearAlgebra.LU.det_eq_of_lu σ _ (lower f) (upper f) hL hL1 hU hLU]
+
+/-- Partial pivoting fails only for singular matrices: `factor A` succeeds iff `A` is invertible.
+Proof: routine (`⇒`: `factor_spec` and `Theory.LinearAlgebra.LU.det_eq_of_lu` give
+`det A = ±∏ U i i ≠ 0`; `⇐`: `factorLoop_isSome` from `factorInv_zero`, which uses
+`pivotRow_isPartialPivot` and `Theory.LinearAlgebra.LU.exists_pivot_of_isUnit`). -/
+theorem factor_isSome_iff (A : ℝ^[I, I]) :
+    (LU.factor A).isSome ↔ IsUnit (Tensor.matrixEquiv (K := ℝ) A) := by
+  constructor
+  · intro h
+    obtain ⟨f, hf⟩ := Option.isSome_iff_exists.mp h
+    obtain ⟨hbij, hL, hL1, hU, hdiag, hLU⟩ := factor_spec A f hf
+    rw [matrixEquiv_lower] at hL hL1 hLU
+    rw [matrixEquiv_upper] at hU hLU hdiag
+    let σ : Equiv.Perm (Fin nI) := Equiv.ofBijective (rowPerm f) hbij
+    rw [Matrix.isUnit_iff_isUnit_det,
+      Theory.LinearAlgebra.LU.det_eq_of_lu σ _ (lower f) (upper f) hL hL1 hU hLU,
+      isUnit_iff_ne_zero]
+    exact mul_ne_zero (by simp) (Finset.prod_ne_zero_iff.mpr fun i _ => hdiag i)
+  · intro hA
+    have h := factorLoop_isSome _ hA nI 0 _ _ (by omega) (factorInv_zero A)
+    unfold LU.factor
+    dsimp only
+    split
+    · rename_i hnone
+      rw [hnone] at h
+      exact absurd h (by simp)
+    · simp
 
 /-- The LU correctness lemma: if `factor A = some f`, then `solve f b` solves `A x = b`.
 Proof: routine (`finvecEquiv_vecMatMul` moves to `Matrix`; `solveUpper_spec` and

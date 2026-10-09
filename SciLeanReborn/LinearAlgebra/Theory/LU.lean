@@ -5,6 +5,7 @@ public import Mathlib.LinearAlgebra.Matrix.Block
 public import Mathlib.GroupTheory.Perm.Sign
 public import Mathlib.Basic.Real.Basic
 public import Mathlib.Data.Matrix.Mul
+public import Mathlib.LinearAlgebra.Matrix.NonsingularInverse
 
 /-!
 # Theory: the determinant from an LU factorization
@@ -21,7 +22,15 @@ after `k` columns, the classical `P A = L_k · [U rows; Schur complement]` writt
 `inv_zero` starts it, `inv_step` takes one column, and `inv_final` reads off the factorization.
 `factorLoop_spec`: whenever `factorLoop piv n 0 A id = some (M, σ)` and `piv` chooses rows at or
 below the column, `σ` is bijective, `lower M * upper M = P A` (`(P A) i j = A (σ i) j`), and the
-diagonal of `upper M` has no zero. Mathlib only: no NumLean.
+diagonal of `upper M` has no zero.
+
+Partial pivoting fails only for singular matrices. `Inv.mul_eq` writes the invariant as
+`P A = lowerAt k M * rest k M` with a unit lower `lowerAt k M`, so `rest k M` is invertible when
+`A` is (`det_rest_ne_zero`); it is block upper triangular for the split `i < k` / `i ≥ k`, so its
+column `k` has a nonzero entry at or below the diagonal (`exists_pivot_of_isUnit`). Hence
+`factorLoop piv` with a partial pivot at every column succeeds on invertible matrices
+(`factorLoop_isSome_of_isUnit`), and every invertible matrix has a pivoted LU factorization
+(`exists_lu`, with the classical pivot choice `partialPivot`). Mathlib only: no NumLean.
 -/
 
 @[expose] public section
@@ -353,5 +362,144 @@ theorem factorLoop_spec_of_partialPivot (piv : Matrix (Fin n) (Fin n) ℝ → Fi
       (∀ i, lower M i i = 1) ∧ (upper M).IsUpperTriangular ∧
       lower M * upper M = Matrix.of fun i j => A (σ i) j :=
   factorLoop_spec piv (fun M k => (hpiv M k).1) A M σ h
+
+/-! ### Partial pivoting fails only for singular matrices -/
+
+/-- The unit lower factor after `k` columns: the multipliers `M i m` for `m < min k i`, `1` on
+the diagonal, `0` elsewhere. -/
+noncomputable def lowerAt (k : ℕ) (M : Matrix (Fin n) (Fin n) ℝ) : Matrix (Fin n) (Fin n) ℝ :=
+  Matrix.of fun i m => if (m : ℕ) < min k i then M i m else if i = m then 1 else 0
+
+/-- The invariant as a matrix identity: `P A = lowerAt k M * rest k M`.
+Proof: routine (the rows `m < k` of `rest k M` are `uent M m`; split the diagonal off the
+sum). -/
+theorem Inv.mul_eq {A : Matrix (Fin n) (Fin n) ℝ} {k : ℕ} {M : Matrix (Fin n) (Fin n) ℝ}
+    {σ : Fin n → Fin n} (h : Inv A k M σ) :
+    lowerAt k M * Matrix.of (rest k M) = Matrix.of fun i j => A (σ i) j := by
+  obtain ⟨-, -, hrow⟩ := h
+  ext i j
+  rw [Matrix.mul_apply, Matrix.of_apply, hrow]
+  have hpt : ∀ m : Fin n, lowerAt k M i m * Matrix.of (rest k M) m j =
+      (if (m : ℕ) < min k i then M i m * uent M m j else 0) +
+        (if m = i then rest k M i j else 0) := by
+    intro m
+    by_cases hm : (m : ℕ) < min k i
+    · have hmk : (m : ℕ) < k := lt_of_lt_of_le hm (min_le_left _ _)
+      have hmi : m ≠ i := fun e => by subst e; omega
+      simp only [lowerAt, rest, Matrix.of_apply, hm, hmk, hmi, ↓reduceIte, add_zero]
+    · by_cases hmi : m = i
+      · subst hmi
+        simp [lowerAt, hm]
+      · have him : ¬i = m := Ne.symm hmi
+        simp only [lowerAt, Matrix.of_apply, hm, hmi, him, ↓reduceIte, zero_mul, add_zero]
+  rw [Finset.sum_congr rfl fun m _ => hpt m, Finset.sum_add_distrib, Finset.sum_ite_eq']
+  simp [lsum]
+
+/-- `lowerAt k M` is lower triangular with ones on the diagonal, so its determinant is `1`.
+Proof: routine (`Matrix.det_of_lowerTriangular`). -/
+theorem det_lowerAt (k : ℕ) (M : Matrix (Fin n) (Fin n) ℝ) : (lowerAt k M).det = 1 := by
+  have hL : (lowerAt k M).IsLowerTriangular := by
+    intro i m him
+    have him' : i < m := him
+    have h1 : ¬((m : ℕ) < min k i) := fun h => by
+      have := lt_of_lt_of_le h (min_le_right _ _); rw [Fin.lt_def] at him'; omega
+    simp only [lowerAt, Matrix.of_apply, h1, him'.ne, ↓reduceIte]
+  rw [Matrix.det_of_isLowerTriangular _ hL]
+  simp [lowerAt]
+
+/-- After `k` columns of an invertible `A`, the not-yet-factored part `rest k M` is invertible.
+Proof: routine (`Inv.mul_eq`, `det_lowerAt`, `Matrix.det_permute` for the bijective row map). -/
+theorem det_rest_ne_zero {A : Matrix (Fin n) (Fin n) ℝ} {k : ℕ} {M : Matrix (Fin n) (Fin n) ℝ}
+    {σ : Fin n → Fin n} (h : Inv A k M σ) (hA : IsUnit A) :
+    (Matrix.of (rest k M)).det ≠ 0 := by
+  have hdA : A.det ≠ 0 := ((Matrix.isUnit_iff_isUnit_det A).mp hA).ne_zero
+  have e := congrArg Matrix.det h.mul_eq
+  rw [Matrix.det_mul, det_lowerAt, one_mul] at e
+  have hP : (Matrix.of fun i j => A (σ i) j) = A.submatrix (Equiv.ofBijective σ h.1) id := by
+    ext i j
+    simp
+  rw [e, hP, Matrix.det_permute]
+  exact mul_ne_zero (by simp) hdA
+
+/-- An invertible matrix always has a nonzero pivot: if `Inv A K M σ` holds for an invertible `A`,
+some row `i ≥ K` has `M i K ≠ 0`.
+Proof: routine (by contradiction: `rest K M` is invertible by `det_rest_ne_zero`, and it is block
+upper triangular for the split `i < K` / `i ≥ K` (`Matrix.twoBlockTriangular_det`); a zero
+column `K` in the rows `≥ K` makes the lower-right block singular). -/
+theorem exists_pivot_of_isUnit {A : Matrix (Fin n) (Fin n) ℝ} (K : Fin n)
+    {M : Matrix (Fin n) (Fin n) ℝ} {σ : Fin n → Fin n} (h : Inv A K M σ) (hA : IsUnit A) :
+    ∃ i, K ≤ i ∧ M i K ≠ 0 := by
+  by_contra hcon
+  push Not at hcon
+  apply det_rest_ne_zero h hA
+  rw [Matrix.twoBlockTriangular_det _ (fun i : Fin n => (i : ℕ) < K)]
+  · refine mul_eq_zero_of_right _ (Matrix.det_eq_zero_of_column_eq_zero
+      ⟨K, lt_irrefl _⟩ fun i => ?_)
+    have h2 : ¬((i : Fin n) : ℕ) < K := i.2
+    have hi : K ≤ (i : Fin n) := by rw [Fin.le_def]; omega
+    simp [Matrix.toSquareBlockProp, Matrix.toBlock, rest, hcon i hi, h2]
+  · intro i hi j hj
+    simp [rest, hi, hj]
+
+/-- `factorLoop` with a partial pivot at every column, started on a state satisfying the
+invariant for an invertible `A`, with `fuel + k = n`, succeeds.
+Proof: routine (induction on the fuel: a zero partial pivot would make the whole column `k` at or
+below the diagonal zero, against `exists_pivot_of_isUnit`; `inv_step` keeps the invariant). -/
+theorem factorLoop_isSome_of_inv (piv : Matrix (Fin n) (Fin n) ℝ → Fin n → Fin n)
+    (hpiv : ∀ M k, IsPartialPivot M k (piv M k)) (A : Matrix (Fin n) (Fin n) ℝ)
+    (hA : IsUnit A) :
+    ∀ (fuel k : ℕ) (M : Matrix (Fin n) (Fin n) ℝ) (σ : Fin n → Fin n), fuel + k = n →
+      Inv A k M σ → (factorLoop piv fuel k M σ).isSome
+  | 0, k, M, σ, _, _ => by simp [factorLoop]
+  | fuel + 1, k, M, σ, hfk, hinv => by
+    have hk : k < n := by omega
+    simp only [factorLoop, hk, ↓reduceDIte]
+    split
+    · rename_i hz
+      exfalso
+      obtain ⟨i, hi, hne⟩ := exists_pivot_of_isUnit ⟨k, hk⟩ hinv hA
+      have hle := (hpiv M ⟨k, hk⟩).2 i hi
+      rw [hz, abs_zero] at hle
+      exact hne (abs_nonpos_iff.mp hle)
+    · rename_i hpv
+      exact factorLoop_isSome_of_inv piv hpiv A hA fuel (k + 1) _ _ (by omega)
+        (inv_step A ⟨k, hk⟩ M σ _ (hpiv M ⟨k, hk⟩).1 hpv hinv)
+
+/-- Gaussian elimination with partial pivoting succeeds on every invertible matrix.
+Proof: routine (`factorLoop_isSome_of_inv` from `inv_zero`). -/
+theorem factorLoop_isSome_of_isUnit (piv : Matrix (Fin n) (Fin n) ℝ → Fin n → Fin n)
+    (hpiv : ∀ M k, IsPartialPivot M k (piv M k)) (A : Matrix (Fin n) (Fin n) ℝ)
+    (hA : IsUnit A) : (factorLoop piv n 0 A id).isSome :=
+  factorLoop_isSome_of_inv piv hpiv A hA n 0 A id (by omega) (inv_zero A)
+
+/-- A partial pivot for column `k` of `M`, chosen classically: a row `i ≥ k` maximizing
+`|M i k|`. -/
+noncomputable def partialPivot (M : Matrix (Fin n) (Fin n) ℝ) (k : Fin n) : Fin n :=
+  Classical.choose (Finset.exists_max_image (Finset.univ.filter fun i : Fin n => k ≤ i)
+    (fun i => |M i k|) ⟨k, by simp⟩)
+
+/-- `partialPivot` chooses a partial pivot.
+Proof: routine (`Finset.exists_max_image`). -/
+theorem partialPivot_isPartialPivot (M : Matrix (Fin n) (Fin n) ℝ) (k : Fin n) :
+    IsPartialPivot M k (partialPivot M k) := by
+  have h := Classical.choose_spec (Finset.exists_max_image
+    (Finset.univ.filter fun i : Fin n => k ≤ i) (fun i => |M i k|) ⟨k, by simp⟩)
+  unfold partialPivot
+  exact ⟨by simpa using h.1, fun i hi => h.2 i (by simpa using hi)⟩
+
+/-- Every invertible matrix has a pivoted LU factorization `P A = L U`: a bijective row map `σ`,
+a unit lower triangular `L` and an upper triangular `U` with a nonzero diagonal such that
+`(L * U) i j = A (σ i) j`.
+Proof: routine (`factorLoop_isSome_of_isUnit` with `partialPivot`, then
+`factorLoop_spec_of_partialPivot`). -/
+theorem exists_lu (A : Matrix (Fin n) (Fin n) ℝ) (hA : IsUnit A) :
+    ∃ (σ : Fin n → Fin n) (L U : Matrix (Fin n) (Fin n) ℝ), Function.Bijective σ ∧
+      L.IsLowerTriangular ∧ (∀ i, L i i = 1) ∧ U.IsUpperTriangular ∧ (∀ i, U i i ≠ 0) ∧
+      L * U = Matrix.of fun i j => A (σ i) j := by
+  obtain ⟨⟨M, σ⟩, hMσ⟩ := Option.isSome_iff_exists.mp
+    (factorLoop_isSome_of_isUnit partialPivot partialPivot_isPartialPivot A hA)
+  obtain ⟨hbij, hdiag, hL, hL1, hU, hLU⟩ :=
+    factorLoop_spec_of_partialPivot partialPivot partialPivot_isPartialPivot A M σ hMσ
+  exact ⟨σ, lower M, upper M, hbij, hL, hL1, hU, hdiag, hLU⟩
 
 end Elimination
