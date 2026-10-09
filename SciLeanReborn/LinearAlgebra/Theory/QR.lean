@@ -29,8 +29,9 @@ their leading `1` implicit) and the scalars `τ : Fin n → ℝ`. `packedVec M j
 stored in column `j`, `reflAt M τ j = 1 - τⱼ vⱼ vⱼᵀ` its reflector `Hⱼ`, and
 `qAcc M τ k = H₀ ⋯ Hₖ₋₁` (`qAcc_transpose`: its transpose is the reversed product `qAccT`, what
 `applyQT` computes; `qTail` builds it from the right as `applyQ` does, `qTail_self`). `qrStep` is
-the Impl's column step formula by formula, `qrLoop` runs it over the columns `0, …, k-1`. `rPart k M` is `M` with the stored vectors of the columns `< k` replaced
-by `0`, and `upper M` is `M` with everything below the diagonal set to `0`.
+the Impl's column step formula by formula, `qrLoop` runs it over the columns `0, …, k-1`.
+`rPart k M` is `M` with the stored vectors of the columns `< k` replaced by `0`, and `upper M` is
+`M` with everything below the diagonal set to `0`.
 
 `Inv A k M τ` is the invariant after `k` columns: `A = qAcc M τ k * rPart k M`, every reflector
 `Hⱼ` with `j < k` is orthogonal (`τⱼ = 0` or `τⱼ vⱼᵀ vⱼ = 2`), and `τⱼ = 0` for `j ≥ k`.

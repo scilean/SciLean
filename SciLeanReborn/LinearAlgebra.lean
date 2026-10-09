@@ -701,15 +701,16 @@ theorem householderMatrix_orthogonal {n : ℕ} (v : Fin n → ℝ) (hv : v ≠ 0
 
 /-- `QR.factor` computes a QR factorization: for `nJ ≤ nI`, the thin `Q` and `R` of
 `QR.factor A` satisfy `Q * R = A`, `Qᵀ * Q = 1`, and `R` is upper triangular.
-Proof: planned (induction on the columns: `Hⱼ` is `householderMatrix vⱼ`, orthogonal by
-`householderMatrix_orthogonal`, and zeroes column `j` below the diagonal; `Q = H₀ ⋯ Hₙ₋₁`). -/
+Proof: routine (`Spec.LinearAlgebra.QR.factor_spec`: the Impl column loop is the recurrence
+`Theory.LinearAlgebra.QR.qrLoop`, whose invariant gives `A = Q R` with `Q = H₀ ⋯ Hₖ₋₁`
+orthogonal, `Theory.LinearAlgebra.QR.inv_final_thin`). -/
 theorem QR.factor_spec (A : ℝ^[I, J]) (h : nJ ≤ nI) :
     Tensor.matrixEquiv (K := ℝ) (QR.q (QR.factor A)) *
         Tensor.matrixEquiv (K := ℝ) (QR.r (QR.factor A)) = Tensor.matrixEquiv (K := ℝ) A ∧
       Matrix.transpose (Tensor.matrixEquiv (K := ℝ) (QR.q (QR.factor A))) *
         Tensor.matrixEquiv (K := ℝ) (QR.q (QR.factor A)) = 1 ∧
       (Tensor.matrixEquiv (K := ℝ) (QR.r (QR.factor A))).IsUpperTriangular :=
-  sorry
+  Spec.LinearAlgebra.QR.factor_spec A h
 
 /-- The implicit `Q` of a factorization computed by `QR.factor` is orthogonal: `QR.applyQ` and
 `QR.applyQT` are inverse to each other. This is about `QR.factor A`, not about an arbitrary
