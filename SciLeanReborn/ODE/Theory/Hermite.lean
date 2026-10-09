@@ -7,6 +7,8 @@ public import Mathlib.Analysis.Calculus.Deriv.Pow
 public import Mathlib.Analysis.Calculus.Deriv.Slope
 public import Mathlib.Analysis.Normed.Module.Basic
 public import Mathlib.Analysis.Normed.Operator.Basic
+public import Mathlib.Tactic.ComputeDegree
+public import SciLeanReborn.Interpolation.Theory.Lagrange
 
 /-!
 # Theory: the cubic Hermite interpolant
@@ -24,6 +26,23 @@ output of the ODE solvers. Everything is over a real normed space `E`. Mathlib o
   `abs_hermite11_le`: the bounds on the basis.
 * `norm_hermite_sub_hermite_le`: the bound for the difference of two interpolants (perturbed data).
 * `sub_sq_mul_sub_sq_le`: `(t − a)² (b − t)² ≤ (b − a)⁴ / 16` on `[a, b]`.
+* `hermite_eq_eval`: the scalar interpolant is a polynomial of degree at most `3`.
+* `exists_hermite_error_eq`: the remainder `g t − hermite … t = g⁗(ξ)/24 (t − a)² (t − b)²`.
+* `norm_sub_hermite_le`, `norm_sub_hermite_le'`: the remainder in norm, `≤ M/24 (t − a)² (b − t)²`
+  and `≤ (b − a)⁴/384 M` for `‖y⁗‖ ≤ M` on `[a, b]`.
+* `norm_hermite_error_le`: the dense-output bound, perturbed data plus remainder (the shape of the
+  base theorem `solve_eval_error_le`).
+
+The interpolation error is proved by Cauchy's remainder, not by integrating the Peano kernel: the
+kernel of the cubic Hermite remainder does not change sign, so both give the same bound, and this
+route needs no integration. `F = g − hermite − K (τ − a)² (τ − b)²` vanishes at `a < t < b`; its
+derivative within `[a, b]` vanishes at `a`, `b` (double zeros) and, by Rolle, at some
+`c₁ ∈ (a, t)`, `c₂ ∈ (t, b)`. The generalized Rolle theorem
+`Theory.Interp.exists_iteratedDeriv_eq_zero_of_zeros` with `k = 3` on `derivWithin F [a, b]` gives
+`F⁗(ξ) = 0`, and `hermite⁗ = 0`, `((τ − a)² (τ − b)²)⁗ = 24` give `K = g⁗(ξ)/24`. The vector form
+applies this to `φ ∘ y` for a norming functional `φ` of the error, as
+`Theory.Interp.norm_sub_lagrangeVec_le` does. The Interpolation Theory module imported for this is
+Mathlib only.
 -/
 
 @[expose] public section
@@ -244,5 +263,227 @@ theorem sub_sq_mul_sub_sq_le {a b t : ℝ} (ht : t ∈ Set.Icc a b) :
     _ = (b - a) ^ 4 / 16 := by ring
 
 end Interpolant
+
+section Remainder
+
+open Polynomial Set
+
+/-- The scalar interpolant is the evaluation of a polynomial of degree at most `3`.
+Proof: routine (the basis in `s = C (1 / (b − a)) * (X − C a)`; `compute_degree`, `ring`). -/
+theorem hermite_eq_eval (a b ya yb da db : ℝ) :
+    ∃ p : ℝ[X], p.natDegree ≤ 3 ∧ hermite a b ya yb da db = fun τ => p.eval τ := by
+  set S : ℝ[X] := C (1 / (b - a)) * (X - C a)
+  refine ⟨C ya * ((1 + 2 * S) * (1 - S) ^ 2) + C yb * (S ^ 2 * (3 - 2 * S)) +
+    C ((b - a) * da) * (S * (1 - S) ^ 2) + C ((b - a) * db) * (S ^ 2 * (S - 1)), ?_, ?_⟩
+  · simp only [S]; compute_degree
+  · funext τ
+    simp [S, hermite, hermite00, hermite01, hermite10, hermite11, div_eq_inv_mul]
+    ring
+
+/-- The derivative of the weight `(τ − a)² (τ − b)²`. Proof: routine (product and power rules). -/
+private theorem hasDerivAt_weight (a b τ : ℝ) :
+    HasDerivAt (fun τ : ℝ => (τ - a) ^ 2 * (τ - b) ^ 2)
+      (2 * (τ - a) * (τ - b) ^ 2 + (τ - a) ^ 2 * (2 * (τ - b))) τ := by
+  have := (((hasDerivAt_id' τ).sub_const a).fun_pow 2).fun_mul
+    (((hasDerivAt_id' τ).sub_const b).fun_pow 2)
+  convert this using 1
+  simp
+
+/-- Cauchy's form of the cubic Hermite remainder: for `g` of class `C⁴` on `[a, b]` with
+derivatives `da`, `db` within `[a, b]` at the ends and `t ∈ [a, b]`, there is `ξ ∈ (a, b)` with
+`g t − hermite a b (g a) (g b) da db t = g⁗(ξ)/24 · (t − a)² (t − b)²`.
+Proof: planned (trivial at `t = a`, `t = b`; otherwise `F = g − hermite − K (τ − a)² (τ − b)²`
+vanishes at `a < t < b`, `derivWithin F [a, b]` vanishes at `a`, `b` and by Rolle at
+`c₁ ∈ (a, t)`, `c₂ ∈ (t, b)`; the generalized Rolle theorem with `k = 3` gives `F⁗(ξ) = 0`, and
+`hermite⁗ = 0`, `((τ − a)² (τ − b)²)⁗ = 4! = 24`). -/
+theorem exists_hermite_error_eq {g : ℝ → ℝ} {a b : ℝ} (hab : a < b)
+    (hg : ContDiffOn ℝ 4 g (Icc a b)) {da db : ℝ} (hda : HasDerivWithinAt g da (Icc a b) a)
+    (hdb : HasDerivWithinAt g db (Icc a b) b) {t : ℝ} (ht : t ∈ Icc a b) :
+    ∃ ξ ∈ Ioo a b, g t - hermite a b (g a) (g b) da db t =
+      iteratedDeriv 4 g ξ / 24 * ((t - a) ^ 2 * (t - b) ^ 2) := by
+  have hne : a ≠ b := hab.ne
+  rcases eq_or_ne t a with rfl | hta
+  · exact ⟨(t + b) / 2, ⟨by linarith, by linarith⟩, by simp [hermite_left hne]⟩
+  rcases eq_or_ne t b with rfl | htb
+  · exact ⟨(a + t) / 2, ⟨by linarith, by linarith⟩, by simp [hermite_right hne]⟩
+  have hat : a < t := lt_of_le_of_ne ht.1 (Ne.symm hta)
+  have htb' : t < b := lt_of_le_of_ne ht.2 htb
+  obtain ⟨p, hpdeg, hpH⟩ := hermite_eq_eval a b (g a) (g b) da db
+  set Wp : ℝ[X] := (X - C a) ^ 2 * (X - C b) ^ 2 with hWp
+  have hWe : ∀ τ, Wp.eval τ = (τ - a) ^ 2 * (τ - b) ^ 2 := fun τ => by simp [hWp]
+  have hWt : Wp.eval t ≠ 0 := by
+    rw [hWe]
+    exact mul_ne_zero (pow_ne_zero _ (sub_ne_zero.mpr hta)) (pow_ne_zero _ (sub_ne_zero.mpr htb))
+  set K := (g t - p.eval t) / Wp.eval t with hK
+  set F : ℝ → ℝ := fun τ => g τ - p.eval τ - K * Wp.eval τ with hF
+  have hH : ∀ τ, hermite a b (g a) (g b) da db τ = p.eval τ := fun τ => by rw [hpH]
+  -- the zeros of `F`
+  have hFa : F a = 0 := by simp only [hF, ← hH, hermite_left hne, hWe]; ring
+  have hFb : F b = 0 := by simp only [hF, ← hH, hermite_right hne, hWe]; ring
+  have hFt : F t = 0 := by simp only [hF, hK]; field_simp; ring
+  have hFc : ContDiffOn ℝ 4 F (Icc a b) :=
+    (hg.sub (Interp.contDiff_eval p 4).contDiffOn).sub
+      ((contDiff_const.mul (Interp.contDiff_eval Wp 4)).contDiffOn)
+  -- the derivative of `F` within `[a, b]` vanishes at the ends
+  have hW' : ∀ τ, HasDerivAt (fun τ => Wp.eval τ)
+      (2 * (τ - a) * (τ - b) ^ 2 + (τ - a) ^ 2 * (2 * (τ - b))) τ := fun τ => by
+    have : (fun τ => Wp.eval τ) = fun τ : ℝ => (τ - a) ^ 2 * (τ - b) ^ 2 := funext hWe
+    rw [this]; exact hasDerivAt_weight a b τ
+  have hp' : ∀ {τ d}, HasDerivAt (hermite a b (g a) (g b) da db) d τ →
+      HasDerivAt (fun τ => p.eval τ) d τ := fun h => by rwa [hpH] at h
+  have hFa' : HasDerivWithinAt F 0 (Icc a b) a := by
+    have := (hda.sub (hp' (hasDerivAt_hermite_left hne (g a) (g b) da db)).hasDerivWithinAt).sub
+      (((hW' a).const_mul K).hasDerivWithinAt)
+    convert this using 1; simp
+  have hFb' : HasDerivWithinAt F 0 (Icc a b) b := by
+    have := (hdb.sub (hp' (hasDerivAt_hermite_right hne (g a) (g b) da db)).hasDerivWithinAt).sub
+      (((hW' b).const_mul K).hasDerivWithinAt)
+    convert this using 1; simp
+  have hU := uniqueDiffOn_Icc hab
+  set G := derivWithin F (Icc a b) with hG
+  have hGa : G a = 0 := hFa'.derivWithin (hU a ⟨le_rfl, hab.le⟩)
+  have hGb : G b = 0 := hFb'.derivWithin (hU b ⟨hab.le, le_rfl⟩)
+  have hGint : ∀ c ∈ Ioo a b, G c = deriv F c := fun c hc =>
+    derivWithin_of_mem_nhds (Icc_mem_nhds hc.1 hc.2)
+  -- Rolle on `[a, t]` and `[t, b]`
+  obtain ⟨c₁, hc₁, hc₁z⟩ := exists_deriv_eq_zero hat
+    (hFc.continuousOn.mono (Icc_subset_Icc le_rfl htb'.le)) (hFa.trans hFt.symm)
+  obtain ⟨c₂, hc₂, hc₂z⟩ := exists_deriv_eq_zero htb'
+    (hFc.continuousOn.mono (Icc_subset_Icc hat.le le_rfl)) (hFt.trans hFb.symm)
+  have hc₁ab : c₁ ∈ Ioo a b := ⟨hc₁.1, hc₁.2.trans htb'⟩
+  have hc₂ab : c₂ ∈ Ioo a b := ⟨hat.trans hc₂.1, hc₂.2⟩
+  -- the generalized Rolle theorem on `G`, with zeros `a < c₁ < c₂ < b`
+  have hGc : ContDiffOn ℝ 3 G (Icc a b) := hFc.derivWithin hU (by norm_num)
+  set v : Fin 4 → ℝ := ![a, c₁, c₂, b] with hv
+  have hvm : StrictMono v := by
+    refine Fin.strictMono_iff_lt_succ.mpr fun i => ?_
+    fin_cases i
+    · exact hc₁.1
+    · exact hc₁.2.trans hc₂.1
+    · exact hc₂.2
+  have hva : ∀ i, v i ∈ Icc a b := by
+    intro i; fin_cases i
+    · exact ⟨le_rfl, hab.le⟩
+    · exact Ioo_subset_Icc_self hc₁ab
+    · exact Ioo_subset_Icc_self hc₂ab
+    · exact ⟨hab.le, le_rfl⟩
+  have hvz : ∀ i, G (v i) = 0 := by
+    intro i; fin_cases i
+    · exact hGa
+    · simp only [hv]; exact (hGint c₁ hc₁ab).trans hc₁z
+    · simp only [hv]; exact (hGint c₂ hc₂ab).trans hc₂z
+    · exact hGb
+  obtain ⟨ξ, hξ, hξz⟩ :=
+    Interp.exists_iteratedDeriv_eq_zero_of_zeros (by norm_num) hGc hvm hva hvz
+  have hξab : ξ ∈ Ioo a b := by simpa [hv] using hξ
+  refine ⟨ξ, hξab, ?_⟩
+  -- `G` is `deriv F` near `ξ`, so `G‴(ξ) = F⁗(ξ)`
+  have hGF : iteratedDeriv 3 G ξ = iteratedDeriv 4 F ξ := by
+    have hev : G =ᶠ[nhds ξ] deriv F :=
+      Filter.eventually_of_mem (Ioo_mem_nhds hξab.1 hξab.2) hGint
+    rw [iteratedDeriv_succ' (n := 3) (f := F)]
+    exact Filter.EventuallyEq.iteratedDeriv_eq (f := G) (g := deriv F) 3 hev
+  -- `F⁗(ξ) = g⁗(ξ) − 24 K`
+  have hgξ : ContDiffAt ℝ 4 g ξ := hg.contDiffAt (Icc_mem_nhds hξab.1 hξab.2)
+  have hpn : derivative^[4] p = 0 := iterate_derivative_eq_zero (by omega)
+  have hWn : derivative^[4] Wp = C ((4 : ℕ).factorial : ℝ) := by
+    refine Interp.iterate_derivative_monic (((monic_X_sub_C a).pow 2).mul
+      ((monic_X_sub_C b).pow 2)) ?_
+    rw [hWp, natDegree_mul (pow_ne_zero _ (X_sub_C_ne_zero a)) (pow_ne_zero _ (X_sub_C_ne_zero b)),
+      natDegree_pow, natDegree_pow, natDegree_X_sub_C, natDegree_X_sub_C]
+  have hFξ : iteratedDeriv 4 F ξ = iteratedDeriv 4 g ξ - K * 24 := by
+    have e1 : F = (fun τ => g τ - p.eval τ) - fun τ => K * Wp.eval τ := rfl
+    have e2 : (fun τ => g τ - p.eval τ) = g - fun τ => p.eval τ := rfl
+    rw [e1, iteratedDeriv_sub (hgξ.sub (Interp.contDiff_eval p 4).contDiffAt)
+      (contDiff_const.mul (Interp.contDiff_eval Wp 4)).contDiffAt, e2,
+      iteratedDeriv_sub hgξ (Interp.contDiff_eval p 4).contDiffAt, iteratedDeriv_const_mul_field,
+      Interp.iteratedDeriv_eval, Interp.iteratedDeriv_eval, hpn, hWn]
+    simp [Nat.factorial]
+  rw [hξz, hFξ] at hGF
+  have hKv : K = iteratedDeriv 4 g ξ / 24 := by linarith
+  rw [hH, ← hWe, ← hKv, hK]
+  field_simp
+
+variable {E : Type*} [NormedAddCommGroup E] [NormedSpace ℝ E]
+
+/-- The cubic Hermite remainder in norm: for `y` of class `C⁴` on `[a, b]` with derivatives `da`,
+`db` within `[a, b]` at the ends, `‖y⁗‖ ≤ M` on `[a, b]` and `t ∈ [a, b]`,
+`‖y t − hermite a b (y a) (y b) da db t‖ ≤ M/24 · (t − a)² (b − t)²`.
+Proof: planned (`exists_hermite_error_eq` for `φ ∘ y`, `φ` a norming functional of the error from
+`exists_dual_vector''`; `apply_hermite`, `(φ ∘ y)⁗ = φ (y⁗)`, and at the interior point `ξ`
+`iteratedDerivWithin` on `[a, b]` is `iteratedDeriv`). -/
+theorem norm_sub_hermite_le {y : ℝ → E} {a b : ℝ} (hab : a < b)
+    (hy : ContDiffOn ℝ 4 y (Icc a b)) {da db : E} (hda : HasDerivWithinAt y da (Icc a b) a)
+    (hdb : HasDerivWithinAt y db (Icc a b) b) {M : ℝ}
+    (hM : ∀ s ∈ Icc a b, ‖iteratedDerivWithin 4 y (Icc a b) s‖ ≤ M) {t : ℝ} (ht : t ∈ Icc a b) :
+    ‖y t - hermite a b (y a) (y b) da db t‖ ≤ M / 24 * ((t - a) ^ 2 * (b - t) ^ 2) := by
+  obtain ⟨φ, hφ, hφe⟩ := exists_dual_vector'' ℝ (y t - hermite a b (y a) (y b) da db t)
+  have hg : ContDiffOn ℝ 4 (φ ∘ y) (Icc a b) := φ.contDiff.comp_contDiffOn hy
+  obtain ⟨ξ, hξ, hξe⟩ := exists_hermite_error_eq hab hg
+    (φ.hasFDerivAt.comp_hasDerivWithinAt a hda) (φ.hasFDerivAt.comp_hasDerivWithinAt b hdb) ht
+  have hξy : ContDiffAt ℝ 4 y ξ := hy.contDiffAt (Icc_mem_nhds hξ.1 hξ.2)
+  have hφe' : φ (y t - hermite a b (y a) (y b) da db t) =
+      ‖y t - hermite a b (y a) (y b) da db t‖ := by simpa using hφe
+  have hlhs : (φ ∘ y) t - hermite a b ((φ ∘ y) a) ((φ ∘ y) b) (φ da) (φ db) t =
+      ‖y t - hermite a b (y a) (y b) da db t‖ := by
+    rw [← hφe', map_sub, apply_hermite]
+    rfl
+  rw [← hlhs, hξe, Interp.iteratedDeriv_clm_comp φ hξy,
+    ← iteratedDerivWithin_eq_iteratedDeriv (uniqueDiffOn_Icc hab) hξy (Ioo_subset_Icc_self hξ)]
+  have hD : |φ (iteratedDerivWithin 4 y (Icc a b) ξ)| ≤ M :=
+    calc |φ (iteratedDerivWithin 4 y (Icc a b) ξ)|
+        = ‖φ (iteratedDerivWithin 4 y (Icc a b) ξ)‖ := (Real.norm_eq_abs _).symm
+      _ ≤ ‖φ‖ * ‖iteratedDerivWithin 4 y (Icc a b) ξ‖ := φ.le_opNorm _
+      _ ≤ 1 * M := mul_le_mul hφ (hM ξ (Ioo_subset_Icc_self hξ)) (norm_nonneg _) zero_le_one
+      _ = M := one_mul M
+  have hW : (t - a) ^ 2 * (t - b) ^ 2 = (t - a) ^ 2 * (b - t) ^ 2 := by ring
+  rw [hW]
+  calc φ (iteratedDerivWithin 4 y (Icc a b) ξ) / 24 * ((t - a) ^ 2 * (b - t) ^ 2)
+      ≤ |φ (iteratedDerivWithin 4 y (Icc a b) ξ)| / 24 * ((t - a) ^ 2 * (b - t) ^ 2) := by
+        gcongr; exact le_abs_self _
+    _ ≤ M / 24 * ((t - a) ^ 2 * (b - t) ^ 2) := by gcongr
+
+/-- The cubic Hermite remainder in norm, uniformly on `[a, b]`: `≤ (b − a)⁴/384 · M`.
+Proof: planned (`norm_sub_hermite_le` and `sub_sq_mul_sub_sq_le`; `M ≥ 0` from the bound at `a`). -/
+theorem norm_sub_hermite_le' {y : ℝ → E} {a b : ℝ} (hab : a < b)
+    (hy : ContDiffOn ℝ 4 y (Icc a b)) {da db : E} (hda : HasDerivWithinAt y da (Icc a b) a)
+    (hdb : HasDerivWithinAt y db (Icc a b) b) {M : ℝ}
+    (hM : ∀ s ∈ Icc a b, ‖iteratedDerivWithin 4 y (Icc a b) s‖ ≤ M) {t : ℝ} (ht : t ∈ Icc a b) :
+    ‖y t - hermite a b (y a) (y b) da db t‖ ≤ (b - a) ^ 4 / 384 * M := by
+  have hM0 : 0 ≤ M := (norm_nonneg _).trans (hM a ⟨le_rfl, hab.le⟩)
+  calc ‖y t - hermite a b (y a) (y b) da db t‖ ≤ M / 24 * ((t - a) ^ 2 * (b - t) ^ 2) :=
+        norm_sub_hermite_le hab hy hda hdb hM ht
+    _ ≤ M / 24 * ((b - a) ^ 4 / 16) := by gcongr; exact sub_sq_mul_sub_sq_le ht
+    _ = (b - a) ^ 4 / 384 * M := by ring
+
+/-- The dense-output bound, in the shape of the base theorem `solve_eval_error_le`: the interpolant
+of data `xa`, `xb`, `dxa`, `dxb` with `‖dxa − da‖ ≤ L ‖xa − y a‖`, `‖dxb − db‖ ≤ L ‖xb − y b‖` is
+within `max eₐ e_b + (b − a)(4/27) L (eₐ + e_b) + (b − a)⁴/384 M` of `y` on `[a, b]`, where
+`eₐ = ‖xa − y a‖`, `e_b = ‖xb − y b‖`.
+Proof: planned (triangle inequality through `hermite a b (y a) (y b) da db t`;
+`norm_hermite_sub_hermite_le` for the data and `norm_sub_hermite_le'` for the remainder). -/
+theorem norm_hermite_error_le {y : ℝ → E} {a b : ℝ} (hab : a < b)
+    (hy : ContDiffOn ℝ 4 y (Icc a b)) {da db : E} (hda : HasDerivWithinAt y da (Icc a b) a)
+    (hdb : HasDerivWithinAt y db (Icc a b) b) {M : ℝ}
+    (hM : ∀ s ∈ Icc a b, ‖iteratedDerivWithin 4 y (Icc a b) s‖ ≤ M) (xa xb dxa dxb : E) {L : ℝ}
+    (hLa : ‖dxa - da‖ ≤ L * ‖xa - y a‖) (hLb : ‖dxb - db‖ ≤ L * ‖xb - y b‖) {t : ℝ}
+    (ht : t ∈ Icc a b) :
+    ‖hermite a b xa xb dxa dxb t - y t‖ ≤
+      max ‖xa - y a‖ ‖xb - y b‖ + (b - a) * (4 / 27) * L * (‖xa - y a‖ + ‖xb - y b‖) +
+        (b - a) ^ 4 / 384 * M := by
+  have h1 := norm_hermite_sub_hermite_le hab xa xb dxa dxb (y a) (y b) da db ht
+  have h2 := norm_sub_hermite_le' hab hy hda hdb hM ht
+  rw [norm_sub_rev] at h2
+  have hc : 0 ≤ (b - a) * (4 / 27) := by nlinarith
+  have h3 : (b - a) * (4 / 27) * (‖dxa - da‖ + ‖dxb - db‖) ≤
+      (b - a) * (4 / 27) * L * (‖xa - y a‖ + ‖xb - y b‖) := by
+    rw [mul_assoc _ L, mul_add L]
+    exact mul_le_mul_of_nonneg_left (add_le_add hLa hLb) hc
+  calc ‖hermite a b xa xb dxa dxb t - y t‖
+      ≤ ‖hermite a b xa xb dxa dxb t - hermite a b (y a) (y b) da db t‖ +
+          ‖hermite a b (y a) (y b) da db t - y t‖ := norm_sub_le_norm_sub_add_norm_sub _ _ _
+    _ ≤ _ := by linarith
+
+end Remainder
 
 end SciLeanReborn.Theory.ODE
