@@ -284,7 +284,8 @@ to those entries (`schur_spec`). Reads `cfg.tol` and `cfg.maxIter` only. Cost `O
 -- `≤ machinePrec · ‖A‖` when both diagonal entries are zero. The real-eigenvalue test of the
 -- `2 × 2` blocks (`lanv2`: `δ ≥ 0`) should be `δ ≥ machinePrec · scale²`, `scale` the largest
 -- entry of the block.
-def schur (A : R^[I, I]) (cfg : Config R := {}) : Schur R I := sorry
+def schur (A : R^[I, I]) (cfg : Config R := {}) : Schur R I :=
+  Impl.LinearAlgebra.schur A cfg
 
 /-- The eigenvalues read from the diagonal blocks of `s.t`, as their real parts and imaginary
 parts (LAPACK `wr` and `wi`). The blocks are read from the top: at row `i`, a `2 × 2` block on

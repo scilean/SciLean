@@ -8,20 +8,20 @@ import SciLeanReborn.LinearAlgebra.Spec.Tridiagonal
 
 `LU.factor`, `LU.solve`, `Cholesky.factor`, `Cholesky.solve` (and `solveLower`, `solveUpper`
 through it), `Tridiagonal.solve`, `Tridiagonal.solveCyclic`, the Householder QR (`QR.factor`,
-`QR.r`, `QR.applyQT`, `QR.applyQ`, `QR.q`), `QR.lstsq`, `givens`, `hessenberg`, `Schur.eigenvalues` and
-the QR algorithm kernels `Schur.lanv2`, `Schur.francisStep` of `SciLeanReborn.Impl.LinearAlgebra` at
+`QR.r`, `QR.applyQT`, `QR.applyQ`, `QR.q`), `QR.lstsq`, `givens`, `hessenberg`, `Schur.eigenvalues`,
+`schur` and the QR algorithm kernels `Schur.lanv2`, `Schur.francisStep` of `SciLeanReborn.Impl.LinearAlgebra` at
 `Float`.
 
 The base entry points `LinearAlgebra.LU.factor`, `LU.solve`, `LU.lower`, `LU.upper`, `LU.det`,
 `LU.rowPerm`, `solveUpperTriangular`, `solveLowerTriangular`, `Cholesky.factor`, `Cholesky.solve`,
 `solveTridiagonal`, `solveCyclicTridiagonal`, `QR.factor`, `QR.r`, `QR.applyQT`, `QR.applyQ`,
-`QR.q`, `lstsq`, `givens`, `hessenberg` and `Schur.eigenvalues` (which delegate to the above) are tested on the same systems by
+`QR.q`, `lstsq`, `givens`, `hessenberg`, `schur` and `Schur.eigenvalues` (which delegate to the above) are tested on the same systems by
 `runBase`, which also checks `Examples.luSolve`, `Examples.tridiagonal`, `Examples.cholesky`,
-`Examples.qr` and `Examples.lineFit`. Phases 2 and 3 (LU, Cholesky, triangular and tridiagonal
+`Examples.qr`, `Examples.lineFit`, `Examples.schur` and `Examples.schurEigenvalues`. Phases 2 and 3 (LU, Cholesky, triangular and tridiagonal
 solves; Householder QR, Givens rotations and full-rank least squares), the Hessenberg reduction
-and `Schur.eigenvalues` (on hand-made factors) are fully tested; the theorems of the base entry
+`Schur.eigenvalues` (on hand-made factors) and `schur` (with its kernels) are fully tested; the theorems of the base entry
 points have no runtime content. Still to be tested, when implemented, against SciPy:
-`lstsqMinNorm` (minimum-norm least squares by SVD), `schur`, `svd` (and truncation), `scipy.sparse.linalg.cg`, `gmres` and `eigsh` (Arnoldi,
+`lstsqMinNorm` (minimum-norm least squares by SVD), `svd` (and truncation), `scipy.sparse.linalg.cg`, `gmres` and `eigsh` (Arnoldi,
 Lanczos, Ritz values). No test may call an entry point whose body is still `sorry`: compiled
 `sorry` panics.
 
@@ -120,7 +120,7 @@ Reference: `numpy.linalg.solve`, `numpy.linalg.det` and `numpy.linalg.lstsq` (Nu
   exactly `0`), the standardized block `[[1, -5], [2, 1]]` (`1 ± i √10`, positive imaginary part
   first, absolute `1e-15`), a 4×4 with a complex block between two 1×1 blocks, a real 2×2 block
   `[[1, 2], [3, 4]]` (`δ = 8.25`, `2.5 ± √8.25`; ours has `+√δ` first, NumPy the smaller one
-  first) and the 1×1 and 0×0 cases. `schur` itself is not tested (`sorry`).
+  first) and the 1×1 and 0×0 cases.
 
 * The kernels of the QR algorithm (`Schur.lanv2`, `Schur.francisStep`, Impl only,
   `checkSchurKernels`): `lanv2` on 2×2 blocks against `scipy.linalg.schur(B, output='real')` (SciPy
@@ -132,6 +132,39 @@ Reference: `numpy.linalg.solve`, `numpy.linalg.det` and `numpy.linalg.lstsq` (Nu
   `max |Qᵀ A Q - T| ≤ 1e-12`, `max |Qᵀ Q - I| ≤ 1e-13` and exact zeros below the subdiagonal (also
   with exceptional shifts); the bottom deflates within 10 steps, to the complex pair
   `0.926 ± 0.691 i` and to the real eigenvalue `-5.0213` of `numpy.linalg.eigvals` (`1e-12`).
+
+* `schur` (`checkSchurWith`, Impl and base) with `tol = 2.220446049250313e-16` given explicitly.
+  `T` and `Q` are not compared with `scipy.linalg.schur`: `dhseqr` takes other shifts, so its
+  blocks come in another order. Each case checks status `converged`, the iteration count,
+  `max |Q T Qᵀ - A| ≤ 1e-12 · max |A|`, `max |Qᵀ Q - I| ≤ 1e-13`, `T` exactly quasi-upper-triangular
+  (zeros below the subdiagonal, no two consecutive nonzero subdiagonal entries, each `2 × 2` block
+  with an equal diagonal and `b c < 0`), and the eigenvalues (`Schur.eigenvalues`), sorted by
+  `(re, im)`, against `numpy.linalg.eigvals` (NumPy 2.3.3) sorted the same way, at `1e-10` times the
+  largest `|λ|`. Measured iteration counts (QR steps), equal to a NumPy model of the same control
+  flow: `Examples.schur`'s matrix 0, a real 3×3 1, a complex 4×4 (two pairs) 4, a repeated
+  eigenvalue `S diag(2, 2, -1, 3) S⁻¹` 2, the repeated symmetric `[[2,1,1],[1,2,1],[1,1,2]]` 0 (the
+  Hessenberg reduction already splits it), the defective `[[3, 1], [-1, 1]]` 0 (`lanv2` gives `2, 2`
+  exactly; NumPy has `2 ± 2.1e-8`, so the reference is exact), a symmetric 5×5 7, the cyclic
+  permutation 15 (zero shifts: the standard step stalls; the exceptional shift after 10 steps
+  without deflation makes it converge, and without it the model does not converge in 90 steps),
+  and the 50×50 matrix of the Hessenberg tests 100 (2 steps per eigenvalue; 22 complex pairs).
+  `maxIter := 1` on the symmetric 5×5 gives `maxIter` with 1 iteration, `Q` orthogonal and `T`
+  upper Hessenberg. `Examples.schur` (default config) is `converged` in 0 steps with `T = A` and
+  eigenvalues `(0, ±1)`, `(2, 0)`.
+
+  The default `tol = 0` at `Float` (GAP(N18)): only exact zeros deflate. That is enough for
+  `Examples.schur` (its zeros are exact), but on a generic matrix the converged subdiagonal entries
+  keep shrinking and deflate only if they underflow to an exact `0`. Whether and when that happens
+  depends on rounding: in Lean the real 3×3 matrix converges after 11 steps instead of 1 (Impl
+  test; `Q` orthogonal, `Q T Qᵀ = A` to `1e-13`), while a NumPy model of the same iteration (whose
+  Hessenberg reduction rounds differently) runs to the limit `30 n = 90` with status `maxIter`.
+  **Finding:** on larger matrices the long run without deflation drives subdiagonal entries into
+  the underflow range (`≈ 1e-160` and below), where the unscaled norm `√(x² + y² + z²)` of the bulge
+  reflector (`Schur.chase`) loses its precision and every step is slow (subnormal arithmetic):
+  measured once in Lean, the 50×50 matrix with `tol = 0` gives `maxIter` after 1500 steps with
+  `max |Qᵀ Q - I| = 0.12`, in about 4.5 minutes (not kept as a test); the NumPy model of the same
+  iteration gives `0.025` there and `0.11` for the symmetric 5×5 (150 steps). A positive `tol`
+  (the N18 fix) deflates long before.
 
 Tridiagonal systems: `d_i = 4 + i % 3`, `l_i = -1 + 0.1 (i % 4)`, `u_i = -1.5 + 0.2 (i % 3)`,
 `b_i = i + 1` (diagonally dominant). They are checked against `numpy.linalg.solve` of the dense
@@ -1101,6 +1134,143 @@ def checkSchurKernels : IO Unit := do
   let _ ← runFrancis "francis F1 exc" francisF1 (fun it => it == 0 || it == 5) 10
   let _ ← runFrancis "francis F2 exc" francisF2 (fun it => it == 0) 6
 
+/-- Whether the `n × n` matrix `T` is exactly upper Hessenberg and quasi-upper-triangular in the
+standard form of `schur`: no two consecutive nonzero subdiagonal entries, and every `2 × 2` block
+(`t[i+1, i] ≠ 0`) has an equal diagonal and `t[i, i+1] t[i+1, i] < 0`. -/
+def quasiTriangular {n : ℕ} (T : Float^[Fin n, Fin n]) : Bool :=
+  (List.finRange n).all fun i => (List.finRange n).all fun j =>
+    if i.val > j.val + 1 then T[(i, j)] == 0
+    else if i.val = j.val + 1 && T[(i, j)] != 0 then
+      T[(j, j)] == T[(i, i)] && T[(j, i)] * T[(i, j)] < 0 &&
+        (List.finRange n).all fun k => !(k.val = i.val + 1 && T[(k, i)] != 0)
+    else true
+
+/-- The eigenvalues `(re, im)` sorted by `re`, then `im`. -/
+def sortedEigs {n : ℕ} (e : Float^[n] × Float^[n]) : List (Float × Float) :=
+  ((List.finRange n).map fun i => (e.1[i], e.2[i])).mergeSort
+    fun a b => a.1 < b.1 || (a.1 == b.1 && a.2 ≤ b.2)
+
+/-- Runs `sch` on `A` with `cfg` and checks: status `converged`, `iterations = its` (measured),
+`max |Q T Qᵀ - A| ≤ 1e-12 · max |A|`, `max |Qᵀ Q - I| ≤ 1e-13`, `T` exactly upper Hessenberg and
+quasi-upper-triangular, and the eigenvalues read by `eig`, sorted by `(re, im)`, against `re`, `im`
+(`numpy.linalg.eigvals`, sorted the same way) at `etol` times the largest `|λ|`. -/
+def checkSchurCase {n : ℕ} (pre : String)
+    (sch : {n : ℕ} → Float^[Fin n, Fin n] → SciLeanReborn.LinearAlgebra.Config Float →
+      SciLeanReborn.LinearAlgebra.Schur Float (Fin n))
+    (eig : {n : ℕ} → SciLeanReborn.LinearAlgebra.Schur Float (Fin n) → Float^[Fin n] × Float^[Fin n])
+    (A : Float^[Fin n, Fin n]) (cfg : SciLeanReborn.LinearAlgebra.Config Float) (its : ℕ)
+    (re im : List Float) (etol : Float) : IO Unit := do
+  let s := sch A cfg
+  expect s!"{pre} converged" (s.status == .converged) s!"{repr s.status}"
+  expect s!"{pre} iterations" (s.iterations == its) s!"{s.iterations}, want {its}"
+  let scale := (List.finRange n).foldl (fun m i =>
+    (List.finRange n).foldl (fun m j => max m A[(i, j)].abs) m) (0 : Float)
+  let recon := hessReconError s.q s.t A
+  let orth := hessOrthError s.q
+  expect s!"{pre} max |Q T Qᵀ - A|" (recon ≤ 1e-12 * scale) s!"{recon}"
+  expect s!"{pre} max |Qᵀ Q - I|" (orth ≤ 1e-13) s!"{orth}"
+  expect s!"{pre} T quasi-upper-triangular" (quasiTriangular s.t)
+  let e := sortedEigs (eig s)
+  let lmax := re.zip im |>.foldl (fun m (a, b) => max m (Float.sqrt (a * a + b * b))) (0 : Float)
+  for k in List.range n do
+    let (a, b) := e[k]!
+    expectNear s!"{pre} sorted eigenvalue {k} re (numpy)" a re[k]! (etol * lmax)
+    expectNear s!"{pre} sorted eigenvalue {k} im (numpy)" b im[k]! (etol * lmax)
+
+/-- The symmetric 5×5 matrix of the `schur` tests. -/
+def schurSym5 : Float^[5, 5] := ⊞[[4.0, 1.0, 0.0, 2.0, 1.0], [1.0, 3.0, 1.0, 0.0, 0.0],
+  [0.0, 1.0, 2.0, 1.0, 0.0], [2.0, 0.0, 1.0, 5.0, 1.0], [1.0, 0.0, 0.0, 1.0, 1.0]]
+
+/-- `schur` tests of one entry point (the Impl or the base one, with the matching `eig`); throws on
+failure. The tolerance `tol = 2.220446049250313e-16` (the `Float` machine precision) is given
+explicitly: the default `tol = 0` deflates only exact zeros, see the module docstring. The
+iteration counts are the measured ones. -/
+def checkSchurWith (pre : String)
+    (sch : {n : ℕ} → Float^[Fin n, Fin n] → SciLeanReborn.LinearAlgebra.Config Float →
+      SciLeanReborn.LinearAlgebra.Schur Float (Fin n))
+    (eig : {n : ℕ} → SciLeanReborn.LinearAlgebra.Schur Float (Fin n) → Float^[Fin n] × Float^[Fin n]) :
+    IO Unit := do
+  let cfg : SciLeanReborn.LinearAlgebra.Config Float := { tol := 2.220446049250313e-16 }
+  -- `Examples.schur`'s matrix with the default config: already upper Hessenberg with `t[2,1] = 0`
+  -- exactly and a standard block, so `converged` with 0 steps and `T = A` exactly
+  let E : Float^[3, 3] := ⊞[[0.0, -1.0, 0.0], [1.0, 0.0, 0.0], [0.0, 0.0, 2.0]]
+  let se := sch E {}
+  expect s!"{pre} schur Examples default converged" (se.status == .converged)
+  expect s!"{pre} schur Examples default 0 iterations" (se.iterations == 0) s!"{se.iterations}"
+  expect s!"{pre} schur Examples default T = A"
+    ((List.finRange 3).all fun i => (List.finRange 3).all fun j => se.t[(i, j)] == E[(i, j)])
+  checkSchurCase s!"{pre} schur Examples" sch eig E cfg 0 [0.0, 0.0, 2.0]
+    [-1.0, 1.0, 0.0] 1e-15
+  -- real, complex and repeated eigenvalues
+  checkSchurCase s!"{pre} schur real 3×3" sch eig
+    (⊞[[4.0, 1.0, 2.0], [1.0, 3.0, 0.0], [2.0, -1.0, 1.0]] : Float^[3, 3]) cfg 1
+    [-0.19258240356725276, 3.0, 5.192582403567252] [0.0, 0.0, 0.0] 1e-10
+  checkSchurCase s!"{pre} schur complex 4×4" sch eig
+    (⊞[[1.0, 2.0, 0.0, -1.0], [-3.0, 1.0, 1.0, 2.0], [0.0, 1.0, 2.0, 1.0], [1.0, 0.0, -1.0, 3.0]] :
+      Float^[4, 4]) cfg 4
+    [0.8877629364651186, 0.8877629364651186, 2.6122370635348804, 2.6122370635348804]
+    [-2.4757223161207187, 2.4757223161207187, -0.9913145418727516, 0.9913145418727516] 1e-10
+  checkSchurCase s!"{pre} schur repeated 4×4" sch eig
+    (⊞[[2.25, -0.5, -0.25, 0.75], [0.75, 0.5, -0.75, -0.75], [0.75, -1.5, 1.25, -0.75],
+      [1.0, -2.0, -1.0, 2.0]] : Float^[4, 4]) cfg 2
+    [-1.0000000000000004, 1.9999999999999998, 2.0, 3.0000000000000004] [0.0, 0.0, 0.0, 0.0] 1e-10
+  checkSchurCase s!"{pre} schur repeated symmetric 3×3" sch eig
+    (⊞[[2.0, 1.0, 1.0], [1.0, 2.0, 1.0], [1.0, 1.0, 2.0]] : Float^[3, 3]) cfg 0
+    [0.9999999999999993, 0.9999999999999998, 3.999999999999999] [0.0, 0.0, 0.0] 1e-10
+  -- a defective double eigenvalue `2` (a Jordan block): `lanv2` gives `δ = 0` and `2, 2` exactly;
+  -- numpy has `2 ± 2.1e-8` (the `√eps` sensitivity of a defective eigenvalue), so the reference is
+  -- the exact value
+  checkSchurCase s!"{pre} schur defective 2×2" sch eig (⊞[[3.0, 1.0], [-1.0, 1.0]] : Float^[2, 2])
+    cfg 0 [2.0, 2.0] [0.0, 0.0] 1e-15
+  -- a symmetric matrix: real eigenvalues, `T` diagonal
+  checkSchurCase s!"{pre} schur symmetric 5×5" sch eig schurSym5 cfg 7
+    [0.626700928868278, 0.8154135918178672, 2.8366164078863685, 3.5685479413257517,
+      7.152721130101742]
+    [0.0, 0.0, 0.0, 0.0, 0.0] 1e-10
+  -- the cyclic permutation: zero shifts, the standard step stalls; the exceptional shift (after 10
+  -- steps) makes it converge
+  checkSchurCase s!"{pre} schur cyclic 3×3" sch eig
+    (⊞[[0.0, 0.0, 1.0], [1.0, 0.0, 0.0], [0.0, 1.0, 0.0]] : Float^[3, 3]) cfg 15
+    [-0.5, -0.5, 0.9999999999999998] [-0.8660254037844389, 0.8660254037844389, 0.0] 1e-10
+  -- the 50×50 matrix of the Hessenberg tests (`max |A| = 1`)
+  checkSchurCase s!"{pre} schur 50×50" sch eig hessA50 cfg 100
+    [-3.4423282324927484, -3.4423282324927484, -3.0711695441760796, -3.0711695441760796,
+      -2.8842381722046877, -2.4688236186199166, -2.4688236186199166, -2.389478668960804,
+      -2.198134922112569, -2.198134922112569, -1.8898854841278472, -1.8262460848032473,
+      -1.8262460848032473, -1.7036323282362704, -1.7036323282362704, -1.5737290700946345,
+      -1.5737290700946345, -1.0200018436416132, -1.0200018436416132, -0.9848187054467399,
+      -0.9848187054467399, -0.7115069918833834, -0.7115069918833834, -0.3989312379846702,
+      -0.3989312379846702, -0.18743658763256793, -0.18743658763256793, -0.04113039352097476,
+      0.30896246945843325, 0.30896246945843325, 0.6050524054438178, 0.6050524054438178,
+      0.7804149973055999, 0.7804149973055999, 0.878910810060071, 0.878910810060071,
+      1.1203878753391672, 1.1203878753391672, 1.6265239538851386, 1.6265239538851386,
+      2.6538115640443585, 2.6538115640443585, 2.7221772502363084, 2.7221772502363084,
+      2.8546708798936398, 2.8546708798936398, 3.1728643705271544, 3.389449489309978,
+      3.627056390946488, 3.627056390946488]
+    [-1.1223200518986927, 1.1223200518986927, -2.068387162050016, 2.068387162050016, 0.0,
+      -1.1463755199188979, 1.1463755199188979, 0.0, -3.0072129017218896, 3.0072129017218896,
+      0.0, -1.9186624685541798, 1.9186624685541798, -3.016976290697861, 3.016976290697861,
+      -2.675200801107558, 2.675200801107558, -0.4744948951041932, 0.4744948951041932,
+      -1.8213527865114403, 1.8213527865114403, -3.5515952981158114, 3.5515952981158114,
+      -0.14928047186057009, 0.14928047186057009, -1.1618710481398562, 1.1618710481398562, 0.0,
+      -3.810772731424084, 3.810772731424084, -3.0636411725051667, 3.0636411725051667,
+      -0.17212684783413768, 0.17212684783413768, -3.61145650693939, 3.61145650693939,
+      -2.008486601707287, 2.008486601707287, -2.469525374829067, 2.469525374829067,
+      -1.1793670946524768, 1.1793670946524768, -0.7428172075743983, 0.7428172075743983,
+      -2.150827278124405, 2.150827278124405, 0.0, 0.0, -0.8020702904996501, 0.8020702904996501] 1e-10
+  -- `maxIter := 1` on the symmetric 5×5 matrix, which needs 7 steps: status `maxIter` after one
+  -- step, `Q` orthogonal, `T` upper Hessenberg, `Q T Qᵀ = A`
+  let s1 := sch schurSym5 { cfg with maxIter := 1 }
+  expect s!"{pre} schur maxIter 1 status" (s1.status == .maxIter) s!"{repr s1.status}"
+  expect s!"{pre} schur maxIter 1 iterations" (s1.iterations == 1) s!"{s1.iterations}"
+  expect s!"{pre} schur maxIter 1 max |Qᵀ Q - I|" (hessOrthError s1.q ≤ 1e-13)
+    s!"{hessOrthError s1.q}"
+  expect s!"{pre} schur maxIter 1 max |Q T Qᵀ - A|" (hessReconError s1.q s1.t schurSym5 ≤ 5e-12)
+    s!"{hessReconError s1.q s1.t schurSym5}"
+  expect s!"{pre} schur maxIter 1 T upper Hessenberg"
+    ((List.finRange 5).all fun i => (List.finRange 5).all fun j =>
+      i.val ≤ j.val + 1 || s1.t[(i, j)] == 0)
+
 end SciLeanRebornTests.LinearAlgebra
 
 /-- LU tests at `Float`; throws on failure. -/
@@ -1165,6 +1335,19 @@ def SciLeanRebornTests.LinearAlgebra.run : IO Unit := do
   checkHessenbergWith "Impl" (fun A => hessenberg A)
   checkEigenvaluesWith "Impl" (fun s => Schur.eigenvalues s)
   checkSchurKernels
+  checkSchurWith "Impl" (fun A cfg => SciLeanReborn.Impl.LinearAlgebra.schur A cfg)
+    (fun s => Schur.eigenvalues s)
+  -- the default `tol = 0` at `Float` (GAP(N18)): only exact zeros deflate. The real 3×3 matrix
+  -- (1 step with `tol = eps`) converges only when its converged subdiagonal entry underflows to an
+  -- exact `0`, after 11 steps; `Q` stays orthogonal and `Q T Qᵀ = A` holds (see the module
+  -- docstring for larger matrices)
+  let R3 : Float^[3, 3] := ⊞[[4.0, 1.0, 2.0], [1.0, 3.0, 0.0], [2.0, -1.0, 1.0]]
+  let s0 := SciLeanReborn.Impl.LinearAlgebra.schur R3
+  expect "schur real 3×3 tol = 0 status" (s0.status == .converged) s!"{repr s0.status}"
+  expect "schur real 3×3 tol = 0 iterations" (s0.iterations == 11) s!"{s0.iterations}"
+  expect "schur real 3×3 tol = 0 max |Qᵀ Q - I|" (hessOrthError s0.q ≤ 1e-13) s!"{hessOrthError s0.q}"
+  expect "schur real 3×3 tol = 0 max |Q T Qᵀ - A|" (hessReconError s0.q s0.t R3 ≤ 1e-13)
+    s!"{hessReconError s0.q s0.t R3}"
 
 /-- Tests of the base entry points that delegate to `Impl`; throws on failure. The values are the
 NumPy references of `run` and `runTridiagonal`. -/
@@ -1264,6 +1447,17 @@ def SciLeanRebornTests.LinearAlgebra.runBase : IO Unit := do
     (fun f => SciLeanReborn.LinearAlgebra.QR.q f) (fun f => SciLeanReborn.LinearAlgebra.QR.r f)
   checkHessenbergWith "base" (fun A => SciLeanReborn.LinearAlgebra.hessenberg A)
   checkEigenvaluesWith "base" (fun s => SciLeanReborn.LinearAlgebra.Schur.eigenvalues s)
+  checkSchurWith "base" (fun A cfg => SciLeanReborn.LinearAlgebra.schur A cfg)
+    (fun s => SciLeanReborn.LinearAlgebra.Schur.eigenvalues s)
+  -- `Examples.schur` (the default config) and `Examples.schurEigenvalues`: `converged` with 0 steps,
+  -- `T = A` exactly, eigenvalues `(0, 1)`, `(0, -1)` (positive imaginary part first) and `(2, 0)`
+  expect "Examples.schur converged" (Examples.schur.status == .converged)
+  expect "Examples.schur 0 iterations" (Examples.schur.iterations == 0)
+  let EA : Float^[3, 3] := ⊞[[0.0, -1.0, 0.0], [1.0, 0.0, 0.0], [0.0, 0.0, 2.0]]
+  expect "Examples.schur T = A" ((List.finRange 3).all fun i => (List.finRange 3).all fun j =>
+    Examples.schur.t[(i, j)] == EA[(i, j)])
+  checkVecNear "Examples.schurEigenvalues re" Examples.schurEigenvalues.1 [0.0, 0.0, 2.0] 0
+  checkVecNear "Examples.schurEigenvalues im" Examples.schurEigenvalues.2 [1.0, -1.0, 0.0] 0
   -- `Examples.qr` is the 4×3 matrix above (`geqrf` output of `scipy.linalg.qr(A, mode='raw')`)
   checkQRResult "Examples.qr" Examples.qr (SciLeanReborn.LinearAlgebra.QR.r Examples.qr)
     [[-2.0, -3.0, -2.4999999999999996],

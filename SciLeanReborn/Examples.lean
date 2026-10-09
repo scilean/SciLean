@@ -120,8 +120,10 @@ def tridiagonal : Option (Float^[4]) :=
   LinearAlgebra.solveTridiagonal ⊞[0.0, -1, -1, -1] ⊞[2.0, 2, 2, 2] ⊞[-1.0, -1, -1, 0]
     ⊞[1.0, 0, 0, 1]
 
--- `noncomputable` on the constants below: drop it when the area is implemented (the bodies are
--- `sorry`, and a closed constant would run at module initialization).
+-- `noncomputable` on the constants below whose entry point is still `sorry` (`lstsqMinNorm`,
+-- `svd`, the Krylov ones): drop it when that entry point is implemented (a closed constant would
+-- run at module initialization). The direct solvers, `qr`, `lineFit`, `schur` and
+-- `schurEigenvalues` are computable.
 /-- Cholesky factorization of a 3×3 symmetric positive definite matrix. -/
 def cholesky : Option (LinearAlgebra.Cholesky Float (Fin 3)) :=
   LinearAlgebra.Cholesky.factor
@@ -145,13 +147,15 @@ noncomputable def lineFitMinNorm : LinearAlgebra.Result Float (Float^[2]) :=
     (⊞[[1.0, 0.0], [1.0, 1.0], [1.0, 2.0], [1.0, 3.0]] : Float^[4, 2]) ⊞[1.0, 2.0, 2.0, 4.0] 0
 
 /-- Real Schur form of a 3×3 matrix with a complex pair of eigenvalues (a rotation by `90°`
-in the first two coordinates, and the eigenvalue `2`). -/
-noncomputable def schur : LinearAlgebra.Schur Float (Fin 3) :=
+in the first two coordinates, and the eigenvalue `2`). The matrix is already upper Hessenberg
+with an exact zero at `t[2, 1]`, so even the default `tol = 0` deflates it: `converged` with `0`
+QR steps and `T = A` (the block `[[0, -1], [1, 0]]` is already standard). -/
+def schur : LinearAlgebra.Schur Float (Fin 3) :=
   LinearAlgebra.schur
     (⊞[[0.0, -1.0, 0.0], [1.0, 0.0, 0.0], [0.0, 0.0, 2.0]] : Float^[3, 3])
 
 /-- Its eigenvalues, real and imaginary parts: `±i` and `2`. -/
-noncomputable def schurEigenvalues : Float^[3] × Float^[3] := schur.eigenvalues
+def schurEigenvalues : Float^[3] × Float^[3] := schur.eigenvalues
 
 /-- SVD of a 3×2 matrix. -/
 noncomputable def svd : LinearAlgebra.SVD Float (Fin 3) (Fin 2) :=

@@ -477,8 +477,8 @@ Spec: the computed form is an orthogonal similarity; convergence of the QR algor
   GAP(N18) site), else `(t[i,i], 0)`. A block `[[a, b], [c, d]]`: `p = (a - d)/2`, `δ = p² + b c`,
   `mid = (a + d)/2`; `δ < 0` gives `(mid, √(-δ))` then `(mid, -√(-δ))`, `δ ≥ 0` gives
   `(mid + √δ, 0)` then `(mid - √δ, 0)` (NumPy lists the smaller real eigenvalue first). Tested on
-  hand-made `Schur` values against `numpy.linalg.eigvals`. `Examples.schurEigenvalues` stays
-  `noncomputable` (it calls `schur`).
+  hand-made `Schur` values against `numpy.linalg.eigvals`. `Examples.schurEigenvalues` stayed
+  `noncomputable` until `schur` was implemented (s8).
 - QR algorithm kernels in `Impl/Schur.lean`, namespace `Impl.LinearAlgebra.Schur`, on flat
   row-major `n × n` storage. Rotations: `G` is the identity with the block `[[cs, -sn], [sn, cs]]`
   at `i, i + 1`; `rotateRows n i hi cs sn a` is `Gᵀ a` (for every column,
@@ -513,6 +513,37 @@ Spec: the computed form is an orthogonal similarity; convergence of the QR algor
   deflates a complex pair (`t[4,3] < 1e-12` within 10 steps, the trailing block's eigenvalues
   equal to NumPy's to `1e-12`), and `F2` a real eigenvalue (`t[5,4]`). The same is checked with
   exceptional shifts at some steps.
+- `schur` control flow (`Impl/Schur.lean`, each event its own function for the Theory mirror).
+  `Schur.State R n`: `t`, `q`, `v`, the window `lo ≤ hi ≤ n` (proofs `hlo`, `hhi` in the
+  structure; `hi` is the number of unfinished leading rows), `its`, `kdefl`, `conv`. Start:
+  `(H, Q)` of `Hessenberg.reduce` (the core of `hessenberg`), `v = 0`, `[0, n)`, `its = kdefl = 0`,
+  `conv = false`; `maxIt = Schur.maxIters n cfg.maxIter` (`30 n` for `0`).
+  - `negligible tol a c d = req c 0 || rle |c| (tol (|a| + |d|))` (the base `GAP(N18)` comment is
+    repeated there); `deflationIndex` scans `i = hi - 2` down to `lo` (a `for_all_fast` loop over
+    `j`, `i = hi - 2 - j`, keeping the first hit) and returns `Option {i // lo ≤ i ∧ i + 2 ≤ hi}`;
+    `scan` writes `t[i+1, i] := 0`, `lo := i + 1`, `kdefl := 0` (nothing if `none`).
+  - `finishBlock`: `hi := lo`, `lo := 0`, `kdefl := 0`. `finishPair s (h : s.hi - s.lo = 2)`:
+    `lanv2` at row `lo` (`t[lo+1, lo] ≠ 0` there, since the scan did not deflate it), then
+    `finishBlock`.
+  - `inner tol fuel s` (fuel `n + 1`): `scan`; `hi = 0` returns; `hi - lo = 1` → `finishBlock` and
+    recurse; `hi - lo = 2` → `finishPair` and recurse; otherwise return.
+  - `qrStep s (h : s.lo + 3 ≤ s.hi)`: `francisStep` with `exc = decide (0 < kdefl ∧ kdefl % 10 = 0)`,
+    then `its + 1`, `kdefl + 1`.
+  - `outer tol maxIt fuel s` (fuel `maxIt + 1`): `inner … (n + 1)`; `hi = 0` → return with
+    `conv := true`; `its = maxIt` → return; `lo + 3 ≤ hi` → `qrStep` and recurse; else return
+    (unreachable). `iterate n tol maxIt t q` starts it; `schur A cfg` reindexes and sets
+    `status = if conv then converged else maxIter`, `iterations = its`. The base `schur` is
+    `Impl.LinearAlgebra.schur A cfg`.
+  - The structure fields are destructured before the arrays are updated, so `t`, `q`, `v` stay
+    unique (no copies).
+- `schur` tests (Impl and base, `tol = 2.220446049250313e-16`): convergence, the measured
+  iteration counts, `Q T Qᵀ = A` and `Qᵀ Q = I`, exact quasi-triangular shape, and sorted
+  eigenvalues against `numpy.linalg.eigvals`; the cyclic permutation needs the exceptional shift
+  (without it, a NumPy model of the iteration does not converge in `90` steps). `Examples.schur`
+  converges with the default `tol = 0` in 0 steps (exact zeros); at `Float`, `tol = 0` does not
+  deflate a generic matrix until an entry underflows to an exact `0`, which depends on rounding
+  (the real 3×3 test matrix converges in 11 steps instead of 1, tested; a NumPy model runs it to
+  `maxIter`); see the Findings for what happens on larger matrices.
 
 ## Phase 5: Singular value decomposition and rank-deficient least squares
 
@@ -555,3 +586,15 @@ denominators and breakdown tests marked `GAP(N18)`. Spec: the base theorems at `
 disappears from `#print axioms` of `cgInPlace_eq` and `gmresInPlace_eq`.
 
 ## Findings
+
+- Phase 4 (s8), `schur` with the default `cfg.tol = 0` at `Float` (`GAP(N18)`): nothing deflates
+  but exact zeros, so a generic matrix converges only where entries underflow to an exact `0`
+  (rounding-dependent: the real 3×3 test matrix takes 11 steps instead of 1) and otherwise runs to
+  `maxIter` (`30 n` steps). The converged subdiagonal entries keep shrinking into the underflow range (`≈ 1e-160` and below), where the unscaled norm
+  `√(x² + y² + z²)` of the bulge reflector (`Schur.chase`, the `dlarfg` formula without its
+  rescaling) loses precision. `Q` then stops being orthogonal: `max |Qᵀ Q - I| = 0.12` for the
+  50×50 test matrix (measured in Lean: 1500 steps, about 4.5 minutes, because of the subnormal
+  arithmetic), and `0.11` for a symmetric 5×5 matrix in a NumPy model. With a positive `tol`
+  (e.g. `2.22e-16`) every test matrix converges well before that. The fix is the N18 deflation
+  threshold `max (cfg.tol, machinePrec)`; a scaled reflector norm (as in `givens`) would also
+  keep `Q` orthogonal. Both change settled conventions, so the owner decides.

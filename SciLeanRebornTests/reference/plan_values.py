@@ -647,3 +647,36 @@ F2 = np.array([[2.0, 1, 0.5, -1, 0.25, 1], [1, 3, 1, 0.5, -1, 2], [0, 1, -1, 2, 
 for name, F in [("F1", F1), ("F2", F2)]:
     w = np.linalg.eigvals(F)
     print(f"francis {name}: eigenvalues re =", repr(w.real.tolist()), " im =", repr(w.imag.tolist()))
+
+# Linear algebra: `schur` (the Francis double-shift QR iteration). Its `T` and `Q` are not
+# compared with `scipy.linalg.schur` (`dhseqr` takes other shifts, so the blocks come in another
+# order); the tests check `Q T Q^T = A`, `Q^T Q = I`, the shape of `T` and the eigenvalues read from
+# `T` (`Schur.eigenvalues`) against numpy.linalg.eigvals (NumPy 2.3.3), both sorted by `(re, im)`.
+def sorted_eigs(M):
+    w = np.linalg.eigvals(np.array(M, dtype=float))
+    w = sorted(w.tolist() if np.iscomplexobj(w) else [complex(x) for x in w], key=lambda z: (z.real, z.imag))
+    return [z.real for z in w], [z.imag for z in w]
+
+schur_cases = [
+    ("Examples.schur", [[0.0, -1.0, 0.0], [1.0, 0.0, 0.0], [0.0, 0.0, 2.0]]),
+    ("real 3x3", [[4.0, 1.0, 2.0], [1.0, 3.0, 0.0], [2.0, -1.0, 1.0]]),
+    ("complex 4x4", [[1.0, 2.0, 0.0, -1.0], [-3.0, 1.0, 1.0, 2.0], [0.0, 1.0, 2.0, 1.0], [1.0, 0.0, -1.0, 3.0]]),
+    # S diag(2, 2, -1, 3) S^-1 with S = [[1,2,0,1],[0,1,1,0],[1,0,1,0],[0,0,1,1]] (det 4): dyadic entries
+    ("repeated 4x4", [[2.25, -0.5, -0.25, 0.75], [0.75, 0.5, -0.75, -0.75], [0.75, -1.5, 1.25, -0.75],
+                      [1.0, -2.0, -1.0, 2.0]]),
+    ("repeated symmetric 3x3", [[2.0, 1.0, 1.0], [1.0, 2.0, 1.0], [1.0, 1.0, 2.0]]),
+    # defective: the double eigenvalue 2 of a Jordan block; numpy gets 2 +- 2.1e-8 (sqrt(eps) sensitivity)
+    ("defective 2x2", [[3.0, 1.0], [-1.0, 1.0]]),
+    ("symmetric 5x5", [[4.0, 1.0, 0.0, 2.0, 1.0], [1.0, 3.0, 1.0, 0.0, 0.0], [0.0, 1.0, 2.0, 1.0, 0.0],
+                       [2.0, 0.0, 1.0, 5.0, 1.0], [1.0, 0.0, 0.0, 1.0, 1.0]]),
+    # the cyclic permutation: zero shifts, the standard Francis step stalls; needs the exceptional shift
+    ("cyclic 3x3", [[0.0, 0.0, 1.0], [1.0, 0.0, 0.0], [0.0, 1.0, 0.0]]),
+]
+for name, M in schur_cases:
+    re, im = sorted_eigs(M)
+    print(f"schur {name}: sorted eigenvalues re =", repr(re), " im =", repr(im))
+# the 50x50 matrix of the Hessenberg tests
+re50, im50 = sorted_eigs(Hs50)
+print("schur 50x50: sorted eigenvalues re =", repr(re50), " im =", repr(im50),
+      " max |lambda|", repr(float(np.abs(np.linalg.eigvals(Hs50)).max())),
+      " complex pairs", sum(1 for x in im50 if x > 0))

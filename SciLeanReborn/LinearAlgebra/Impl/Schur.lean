@@ -292,9 +292,137 @@ def francisStep (n lo hi : ℕ) (h : lo + 3 ≤ hi ∧ hi ≤ n) (exc : Bool) (t
     v := v'
   return (t, q, v)
 
+/-- The state of the QR iteration of `schur` on flat `n × n` storage: `T` (`t`), `Q` (`q`), the
+work vector `v` of the reflectors, the active window `[lo, hi)` (the rows `hi, …, n - 1` are
+finished blocks), `its` (QR steps taken), `kdefl` (QR steps since the last deflation or finished
+block) and `conv` (the iteration converged). -/
+structure State (R : Type) {Rs : ℕ → Type} [RealModelOps R Rs] (n : ℕ) where
+  /-- The current `T`, flat row-major. -/
+  t : R^[n * n]
+  /-- The accumulated `Q`, flat row-major. -/
+  q : R^[n * n]
+  /-- The work vector of the reflectors. -/
+  v : R^[n]
+  /-- The first row of the active window. -/
+  lo : ℕ
+  /-- The number of unfinished leading rows: the active window is `[lo, hi)`. -/
+  hi : ℕ
+  hlo : lo ≤ hi
+  hhi : hi ≤ n
+  /-- QR steps taken. -/
+  its : ℕ
+  /-- QR steps since the last deflation or finished block. -/
+  kdefl : ℕ
+  /-- The iteration converged (`hi = 0` was reached). -/
+  conv : Bool
+
+/-- The deflation test of a subdiagonal entry `c = t[i+1, i]` between the diagonal entries
+`a = t[i, i]` and `d = t[i+1, i+1]`: `c = 0 ∨ |c| ≤ tol (|a| + |d|)`. -/
+@[inline] def negligible (tol a c d : R) : Bool :=
+  -- GAP(N18): the default `cfg.tol = 0` never deflates at `Float`; the test should be
+  -- `|t[i+1, i]| ≤ max (cfg.tol, machinePrec) · (|t[i, i]| + |t[i+1, i+1]|)`, or
+  -- `≤ machinePrec · ‖A‖` when both diagonal entries are zero.
+  req c 0 || rle (rabs c) (tol * (rabs a + rabs d))
+
+/-- The largest `i ∈ [lo, hi - 1)` whose subdiagonal entry `t[i+1, i]` is `negligible`, scanning
+from the bottom `i = hi - 2` upwards (`none` if there is none). -/
+def deflationIndex (n : ℕ) (tol : R) (t : R^[n * n]) (lo hi : ℕ) (hhi : hi ≤ n) :
+    Option {i : ℕ // lo ≤ i ∧ i + 2 ≤ hi} := Id.run do
+  let mut found : Option {i : ℕ // lo ≤ i ∧ i + 2 ≤ hi} := none
+  for_all_fast hj : j in 0...(hi - lo - 1) do
+    have hj' : j < hi - lo - 1 := (Std.Rco.mem_iff.mp hj).2
+    if found.isNone then
+      have hi' : lo ≤ hi - 2 - j ∧ hi - 2 - j + 2 ≤ hi := ⟨by omega, by omega⟩
+      let a : R := t.get (QR.flatIdx n n (hi - 2 - j) (hi - 2 - j) (by omega) (by omega))
+      let c : R := t.get (QR.flatIdx n n (hi - 1 - j) (hi - 2 - j) (by omega) (by omega))
+      let d : R := t.get (QR.flatIdx n n (hi - 1 - j) (hi - 1 - j) (by omega) (by omega))
+      if negligible tol a c d then
+        found := some ⟨hi - 2 - j, hi'⟩
+  return found
+
+/-- The deflation scan: at the largest `i ∈ [lo, hi - 1)` whose subdiagonal entry `t[i+1, i]` is
+`negligible` (`deflationIndex`, from the bottom), `t[i+1, i] := 0`, `lo := i + 1` and
+`kdefl := 0`. Otherwise nothing changes. -/
+def scan (n : ℕ) (tol : R) : State R n → State R n
+  | ⟨t, q, v, lo, hi, hlo, hhi, its, kdefl, conv⟩ =>
+    match deflationIndex n tol t lo hi hhi with
+    | none => ⟨t, q, v, lo, hi, hlo, hhi, its, kdefl, conv⟩
+    | some ⟨i, hi'⟩ =>
+      let t := t.set (QR.flatIdx n n (i + 1) i (by omega) (by omega)) 0
+      ⟨t, q, v, i + 1, hi, by omega, hhi, its, 0, conv⟩
+
+/-- A finished `1 × 1` block `[lo, hi)` (`hi - lo = 1`), or the end of `finishPair`: the window is
+reset to the unfinished rows above it, `hi := lo`, `lo := 0`, `kdefl := 0`. -/
+def finishBlock (n : ℕ) : State R n → State R n
+  | ⟨t, q, v, lo, _, _, hhi, its, _, conv⟩ => ⟨t, q, v, 0, lo, Nat.zero_le _, by omega, its, 0, conv⟩
+
+/-- A finished `2 × 2` block `[lo, hi)` (`hi - lo = 2`): `lanv2` at row `lo` (a split into two
+`1 × 1` blocks for real eigenvalues, the standard form for a complex pair), then `finishBlock`. -/
+def finishPair (n : ℕ) : (s : State R n) → s.hi - s.lo = 2 → State R n
+  | ⟨t, q, v, lo, hi, hlo, hhi, its, kdefl, conv⟩, h =>
+    let r := lanv2 n lo (by simp only at h; omega) t q
+    finishBlock n ⟨r.1, r.2, v, lo, hi, hlo, hhi, its, kdefl, conv⟩
+
+/-- The inner loop of `schur`, with fuel: a round is `scan`, then `hi = 0` (converged) leaves,
+a finished `1 × 1` (`finishBlock`) or `2 × 2` (`finishPair`) block continues with the next
+round, and a window of `hi - lo ≥ 3` rows leaves. Every round that continues lowers `hi`, so the
+fuel `n + 1` is enough. -/
+def inner (n : ℕ) (tol : R) : ℕ → State R n → State R n
+  | 0, s => s
+  | fuel + 1, s =>
+    let s := scan n tol s
+    if s.hi = 0 then s
+    else if s.hi - s.lo = 1 then inner n tol fuel (finishBlock n s)
+    else if h2 : s.hi - s.lo = 2 then inner n tol fuel (finishPair n s h2)
+    else s
+
+/-- One QR step of `schur` on the window `[lo, hi)` (`hi - lo ≥ 3`): `francisStep`, with the
+exceptional shift when `kdefl > 0 ∧ kdefl % 10 = 0` (after every `10` steps without deflation),
+then `its := its + 1` and `kdefl := kdefl + 1`. -/
+def qrStep (n : ℕ) : (s : State R n) → s.lo + 3 ≤ s.hi → State R n
+  | ⟨t, q, v, lo, hi, hlo, hhi, its, kdefl, conv⟩, h =>
+    let exc : Bool := decide (0 < kdefl ∧ kdefl % 10 = 0)
+    let r := francisStep n lo hi ⟨h, hhi⟩ exc t q v
+    ⟨r.1, r.2.1, r.2.2, lo, hi, hlo, hhi, its + 1, kdefl + 1, conv⟩
+
+/-- The outer loop of `schur`, with fuel: a round is the inner loop (`inner` with fuel `n + 1`),
+then `hi = 0` stops with `conv := true`, `its = maxIt` stops (the status `maxIter`), and
+otherwise one `qrStep` on the window continues. The inner loop leaves with `hi = 0` or
+`hi - lo ≥ 3`, so the last case is never taken; with the fuel `maxIt + 1` every run stops by one
+of the first two. -/
+def outer (n : ℕ) (tol : R) (maxIt : ℕ) : ℕ → State R n → State R n
+  | 0, s => s
+  | fuel + 1, s =>
+    let s := inner n tol (n + 1) s
+    if s.hi = 0 then { s with conv := true }
+    else if s.its = maxIt then s
+    else if h : s.lo + 3 ≤ s.hi then outer n tol maxIt fuel (qrStep n s h)
+    else s
+
+/-- The iteration limit of `schur`: `cfg.maxIter`, or `30 * n` for `cfg.maxIter = 0`. -/
+def maxIters (n maxIter : ℕ) : ℕ := if maxIter = 0 then 30 * n else maxIter
+
+/-- The QR iteration of `schur` from the flat upper Hessenberg `t` and `q` (`Hessenberg.reduce`):
+`outer` with fuel `maxIt + 1` from the window `[0, n)`, `its = kdefl = 0` and a zero work
+vector. -/
+def iterate (n : ℕ) (tol : R) (maxIt : ℕ) (t q : R^[n * n]) : State R n :=
+  outer n tol maxIt (maxIt + 1) ⟨t, q, 0, 0, n, Nat.zero_le _, le_refl _, 0, 0, false⟩
+
 end Schur
 
 variable {I : Type} {nI : ℕ} [IndexType I nI]
+
+/-- The real Schur form `A = Q T Qᵀ` by the Francis double-shift QR algorithm (Golub–Van Loan
+Alg. 7.5.2; LAPACK `dhseqr`/`dlahqr`): `Hessenberg.reduce` gives the flat `T := H` and `Q`, then
+`Schur.iterate` with `cfg.tol` and the limit `Schur.maxIters n cfg.maxIter` (`30 n` for
+`cfg.maxIter = 0`). The status is `converged` when every block is finished and `maxIter`
+otherwise; `iterations` is the number of QR steps. -/
+def schur (A : R^[I, I]) (cfg : SciLeanReborn.LinearAlgebra.Config R := {}) : Schur R I :=
+  let a : R^[nI * nI] := A.reindex (J := Fin (nI * nI))
+  let (h, q) := Hessenberg.reduce nI a (Hessenberg.identity nI) 0
+  let s := Schur.iterate nI cfg.tol (Schur.maxIters nI cfg.maxIter) h q
+  { q := s.q.reindex (J := I × I), t := s.t.reindex (J := I × I),
+    status := if s.conv then .converged else .maxIter, iterations := s.its }
 
 /-- The eigenvalues of `s.t` as `(re, im)`, read from its diagonal blocks (LAPACK `wr`, `wi`): a
 `2 × 2` block with `t[i+1, i] ≠ 0` gives the conjugate pair adjacent, positive imaginary part
