@@ -1087,10 +1087,12 @@ def testSolveFinal : IO Unit := do
   for (name, m, sh) in methods do
     let o ← checkAdaptive s!"{name} maxStep" m sh fTensor 0 10 x0 cfgMax
     expect s!"solveFinal {name} maxStep bounds the reference steps" (o.hs.all (·.abs ≤ 0.05))
-    let (r, seen) := Impl.ODE.adaptiveSolve fInPlace 0 10 x0 m cfgMax
+    let e := Impl.ODE.adaptiveSolve fInPlace 0 10 x0 m cfgMax
       (fun (acc : Array (Float × Float^[2] × Bool)) t x ks =>
         if hs : 0 < m.stages then acc.push (t, x, eq2 ks[0] (fTensor t x)) else acc)
       #[]
+    let r := e.result
+    let seen := e.acc
     expect s!"adaptiveSolve {name} maxStep steps" (200 ≤ r.steps && r.steps == seen.size &&
       seen.size == o.ts.size)
     for i in [0:seen.size] do
@@ -1115,6 +1117,99 @@ def testSolveFinal : IO Unit := do
       expect s!"solveFinalInPlace {name} decay {cname}" (a.t == b.t && sameState a.x b.x &&
         a.status == b.status && a.steps == b.steps && a.evals == b.evals)
 
+/-- The five fields of two final results, bitwise (`==`). -/
+def sameFinal (a b : ODE.FinalResult Float (Float^[2])) : Bool :=
+  a.t == b.t && eq2 a.x b.x && a.status == b.status && a.steps == b.steps && a.evals == b.evals
+
+/-- The checks of `testSolve` for one run of `ODE.solve fTensor t0 t1 x0 m cfg`; returns the result.
+* `(solve …).final` equals `solveFinal …` and `solveFinalInPlace fInPlace …` on all five fields,
+  bitwise.
+* `ts`, `xs`, `dxs` have `steps + 1` entries, start at `(t0, x0)` and end at `(t, x)`; on success
+  `t = t1 = ts.back`.
+* `ts` moves strictly towards `t1` and stays inside the interval.
+* `dxs[i] = f ts[i] xs[i]` bitwise, except the end point of an FSAL method after a step (where the
+  derivative is the last stage `f (t + h) x'` at `t + h ≈ t1`, not `f t1 x'`): there to `1e-9`.
+* Each accepted step agrees with `ODE.step f ts[i] (ts[i+1] − ts[i]) xs[i]` to `1e-10` in each
+  component (the loop's `h` and `ts[i+1] − ts[i]` differ by rounding, a few ulps of `t`, relative
+  `1e-14` of `h`) and its `errorNorm` is `≤ 1 + 1e-6` (it is `≤ 1` in the loop, the margin covers the
+  same rounding). -/
+def checkSolve (tag : String) (m : ODE.Method Float) (t0 t1 : Float) (x0 : Float^[2])
+    (cfg : ODE.Config Float) : IO (ODE.Result Float (Float^[2])) := do
+  let r := ODE.solve fTensor t0 t1 x0 m cfg
+  expect s!"solve {tag} final = solveFinal" (sameFinal r.final (ODE.solveFinal fTensor t0 t1 x0 m cfg))
+  expect s!"solve {tag} final = solveFinalInPlace"
+    (sameFinal r.final (ODE.solveFinalInPlace fInPlace t0 t1 x0 m cfg))
+  expect s!"solve {tag} sizes" (r.ts.size == r.steps + 1 && r.xs.size == r.steps + 1 &&
+    r.dxs.size == r.steps + 1) s!"{r.ts.size}, {r.xs.size}, {r.dxs.size}, steps {r.steps}"
+  expect s!"solve {tag} start" (r.ts[0]! == t0 && eq2 r.xs[0]! x0)
+  expect s!"solve {tag} end" (r.ts[r.steps]! == r.t && eq2 r.xs[r.steps]! r.x)
+  if r.status == .success then
+    expect s!"solve {tag} success: t = t1" (r.t == t1)
+  else
+    expect s!"solve {tag} no success: t short of t1" (r.t != t1)
+  let dir : Float := if t0 < t1 then 1 else -1
+  let fsalEnd := Impl.ODE.isFsal m && 0 < r.steps
+  for i in [0:r.steps + 1] do
+    expect s!"solve {tag} ts[{i}] inside" (0 ≤ dir * (r.ts[i]! - t0) && 0 ≤ dir * (t1 - r.ts[i]!))
+    if i < r.steps then
+      expect s!"solve {tag} ts[{i}] strictly monotone" (0 < dir * (r.ts[i+1]! - r.ts[i]!))
+        s!"{r.ts[i]!}, {r.ts[i+1]!}"
+      let h := r.ts[i+1]! - r.ts[i]!
+      let xn := ODE.step m fTensor r.ts[i]! h r.xs[i]!
+      let d := xn - r.xs[i+1]!
+      expect s!"solve {tag} step {i} agrees with ODE.step"
+        (d[(0 : Fin 2)].abs ≤ 1e-10 && d[(1 : Fin 2)].abs ≤ 1e-10) s!"{d[(0 : Fin 2)]}, {d[(1 : Fin 2)]}"
+      let err := ODE.errorNorm cfg r.xs[i]! xn (ODE.stepError m fTensor r.ts[i]! h r.xs[i]!)
+      expect s!"solve {tag} step {i} accepted" (err ≤ 1 + 1e-6) s!"{err}"
+    let want := fTensor r.ts[i]! r.xs[i]!
+    if i == r.steps && fsalEnd then
+      let d := r.dxs[i]! - want
+      expect s!"solve {tag} dxs[{i}] (FSAL end)"
+        (d[(0 : Fin 2)].abs ≤ 1e-9 && d[(1 : Fin 2)].abs ≤ 1e-9)
+    else
+      expect s!"solve {tag} dxs[{i}] = f ts[{i}] xs[{i}]" (eq2 r.dxs[i]! want)
+  return r
+
+/-- `ODE.solve` (`Impl/Adaptive.lean`) on the forced pendulum from `(0.5, -0.3)`: forward on
+`[0, 10]` and backward on `[10, -2]`, for the eight named methods and the test tableaux `bsMethod`,
+`bsNoHat` (embedded `b̂` dropped: step doubling) and `lateEuler` (`c₀ ≠ 0`: no reuse of stage 0, so
+the extra calls for `dxs`). The configurations are the defaults, `initStep = 1` (rejections at the
+start), `maxSteps = 3` and `maxSteps = 1` with `initStep = 1` (stops with `.maxSteps` after a
+rejection or a few steps) and `minStep = 0.5` (`.stepTooSmall` at once). All checks of `checkSolve`
+for every run; `t0 = t1` gives the one-point arrays, `.success`, no step and no call. Measured: all
+110 runs pass (6389 stored points), the interior `dxs` entries are bitwise `f` at the point (also
+for FSAL, whose first stage is the previous last stage at the same `t + h`). -/
+def testSolve : IO Unit := do
+  let x0 : Float^[2] := ⊞[0.5, -0.3]
+  let methods : List (String × ODE.Method Float) :=
+    [("euler", .euler), ("midpoint", .midpoint), ("heun", .heun), ("ralston", .ralston),
+     ("heunEuler", .heunEuler), ("rk4", .rk4), ("dopri5", .dopri5), ("tsit5", .tsit5),
+     ("bs3", bsMethod), ("bsNoHat", bsNoHat), ("lateEuler", lateEuler)]
+  let cfgs : List (String × ODE.Config Float) :=
+    [("default", {}), ("initStep 1", { initStep := 1 }), ("maxSteps 3", { maxSteps := 3 }),
+     ("initStep 1, maxSteps 1", { initStep := 1, maxSteps := 1 }), ("minStep 0.5", { minStep := 0.5 })]
+  let mut runs := 0
+  let mut points := 0
+  for (name, m) in methods do
+    for (t0, t1, dname) in [(0.0, 10.0, "forward"), (10.0, -2.0, "backward")] do
+      for (cname, cfg) in cfgs do
+        let r ← checkSolve s!"{name} {dname} {cname}" m t0 t1 x0 cfg
+        runs := runs + 1
+        points := points + r.ts.size
+        if cname == "default" then
+          expect s!"solve {name} {dname} success" (r.status == .success && 0 < r.steps)
+        if cname == "maxSteps 3" then
+          expect s!"solve {name} {dname} maxSteps" (r.status == .maxSteps)
+        if cname == "minStep 0.5" then
+          expect s!"solve {name} {dname} minStep" (r.status == .stepTooSmall && r.steps == 0 &&
+            r.ts.size == 1)
+    -- `t0 = t1`
+    let r := ODE.solve fTensor 0.3 0.3 x0 m {}
+    expect s!"solve {name} t0 = t1" (r.t == 0.3 && eq2 r.x x0 && r.ts == #[0.3] && r.xs.size == 1 &&
+      eq2 r.xs[0]! x0 && r.dxs.size == 1 && eq2 r.dxs[0]! (fTensor 0.3 x0) && r.status == .success &&
+      r.steps == 0 && r.evals == 0)
+  IO.println s!"solve: {runs} runs, {points} stored points"
+
 /-- Runs the ODE tests. -/
 def run : IO Unit := do
   testTableaux
@@ -1130,5 +1225,6 @@ def run : IO Unit := do
   testControl
   testAttempt
   testSolveFinal
+  testSolve
 
 end SciLeanRebornTests.ODE

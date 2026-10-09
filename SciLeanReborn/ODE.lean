@@ -100,7 +100,8 @@ Steps have the sign of `t1 - t0`; the bounds below are on `|h|`.
   made only to fill the last `dxs` entry (the end point of a method that is not FSAL, `x0` when no
   step is taken) are not counted, so that `solveFinal` reports the same `evals`. -/
 def solve (f : R → R^[I] → R^[I]) (t0 t1 : R) (x0 : R^[I]) (method : Method R := .dopri5)
-    (cfg : Config R := {}) : Result R (R^[I]) := sorry
+    (cfg : Config R := {}) : Result R (R^[I]) :=
+  Impl.ODE.solve f t0 t1 x0 method cfg
 
 /-- `steps` equal steps of `h = (t1 - t0) / steps`: `xₙ₊₁ = step method f tₙ h xₙ` with
 `tₙ = t0 + n * h`. The error estimate is not computed; `ts`, `xs`, `dxs` hold every node and the
