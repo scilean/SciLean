@@ -25,7 +25,7 @@ The in-place kernels of `Impl/Attempt.lean` compute the Theory step and its erro
   embedded solution.
 * `swapFirst_eq`, `attemptDoubling_eq`, `attemptDoubling_contract`: the step doubling kernel
   returns the Theory step and `fac • (two half steps − the full step)`, with and without reuse of
-  stage 0, and keeps stage 0 in `ks[0]`.
+  stage 0, and keeps stage 0 in `ks[0]`; `attemptDoubling_fsal` is its FSAL post-condition.
 * `rcoNatLoop_add_sum_from`, `forAllIn'_add_sum_from`, `rcoNatLoop_and`, `forAllIn'_and`: the loop
   lemmas the above need for ranges `a...m` and for `&&` accumulators.
 -/
@@ -463,6 +463,25 @@ theorem attemptDoubling_eq {s : ℕ} (tab : Tableau ℝ s) (fac : ℝ)
   refine ⟨f6, f7, ?_⟩
   simp only [axpy_eq]
   rw [f7, f5, f2]
+
+/-- The FSAL post-condition of the step doubling kernel: when `fsalReady tab`, the last returned
+stage is `fp (t + h)` of the candidate, because the returned stages are those of the full step
+(read off the run-time test by `fsalReady_spec`, as for `attemptEmbedded_fsal`).
+Proof: routine (`attemptDoubling_eq`, `thStages_last`). -/
+theorem attemptDoubling_fsal {s : ℕ} (tab : Tableau ℝ s) (fac : ℝ)
+    (f : ℝ → ℝ^[I] → ℝ^[I] → ℝ^[I]) (fp : ℝ → ℝ^[I] → ℝ^[I])
+    (hf : ∀ t x dx, f t x dx = fp t x) (t h : ℝ) (x : ℝ^[I]) (reuse : Bool)
+    (ks : Vector (ℝ^[I]) s) (arg err aux : ℝ^[I])
+    (hreuse : reuse = true → ∀ hs : 0 < s, tab.c[(⟨0, hs⟩ : Fin s)] = 0 ∧ ks[0]'hs = fp t x)
+    (hfsal : Impl.ODE.fsalReady tab = true) (hs : 0 < s) :
+    let r := Impl.ODE.attemptDoubling tab fac f t h x reuse ks arg err aux
+    (r.1)[s - 1]' (by omega) = fp (t + h) r.2.1 := by
+  obtain ⟨hs', hc, hb, ha⟩ := fsalReady_spec tab hfsal
+  obtain ⟨hk, hx, -⟩ := attemptDoubling_eq tab fac f fp hf t h x reuse ks arg err aux hreuse
+  show (Impl.ODE.attemptDoubling tab fac f t h x reuse ks arg err aux).1[
+    (⟨s - 1, by omega⟩ : Fin s).val] = _
+  rw [hk ⟨s - 1, by omega⟩, hx]
+  exact thStages_last tab fp hs hc hb ha t h x
 
 /-- What the adaptive loop needs of `attemptDoubling`, for a method without an embedded solution
 (`method.tableau.bHat = none`), `fac = 2ᵖ / (2ᵖ − 1)` as `stepErrorDoubling` computes it, and

@@ -318,7 +318,8 @@ theorem solve_accepted (f : ℝ → ℝ^[I] → ℝ^[I]) (t0 t1 : ℝ) (x0 : ℝ
       errorNorm cfg (solve f t0 t1 x0 method cfg).xs[i]! (solve f t0 t1 x0 method cfg).xs[i + 1]!
         (stepError method f (solve f t0 t1 x0 method cfg).ts[i]!
           ((solve f t0 t1 x0 method cfg).ts[i + 1]! - (solve f t0 t1 x0 method cfg).ts[i]!)
-          (solve f t0 t1 x0 method cfg).xs[i]!) ≤ 1 := sorry
+          (solve f t0 t1 x0 method cfg).xs[i]!) ≤ 1 :=
+  Spec.ODE.solve_accepted f t0 t1 x0 method cfg
 
 /-- A `solve` that ends in `.success` ends exactly at `t1`, with the last accepted point. Proof:
 planned. -/

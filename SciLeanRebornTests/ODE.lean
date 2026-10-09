@@ -136,6 +136,13 @@ info: 'SciLeanReborn.ODE.solve_success_end' depends on axioms:
 #print axioms SciLeanReborn.ODE.solve_success_end
 
 /--
+info: 'SciLeanReborn.ODE.solve_accepted' depends on axioms:
+[propext, Classical.choice, Quot.sound]
+-/
+#guard_msgs (whitespace := lax) in
+#print axioms SciLeanReborn.ODE.solve_accepted
+
+/--
 info: 'SciLeanReborn.ODE.solveFinalInPlace_eq' depends on axioms:
 [propext, Classical.choice, Quot.sound]
 -/
