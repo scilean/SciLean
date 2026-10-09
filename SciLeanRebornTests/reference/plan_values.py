@@ -531,3 +531,50 @@ err = h * (K.T @ RK45.E)
 scale = 1e-6 + 1e-3 * np.maximum(np.abs(y0), np.abs(y1))
 print(f"Lotka-Volterra rk_step RK45 (SciPy {scipy.__version__}) h = 0.01: y_new", y1.tolist(),
       "error", err.tolist(), "norm", repr(float(np.linalg.norm(err / scale) / np.sqrt(2))))
+
+
+# ODE Phase 5: the heat equation u_t = u_xx on (0, 1), zero Dirichlet values, by the method of lines
+# (`Examples.heatRhs`, `heatInit`, `heat`, `heatFixed`, `heatUntil`): n interior nodes
+# x_i = (i+1) dx, dx = 1/(n+1), u' = (u_{i-1} - 2 u_i + u_{i+1}) / dx^2. The initial value
+# sin(pi x) + sin(3 pi x) / 2 is a sum of two eigenvectors of the discrete Laplacian, so the
+# semi-discrete solution is exp(-l1 t) sin(pi x) + exp(-l3 t) sin(3 pi x) / 2,
+# l_k = 4 / dx^2 sin^2(k pi dx / 2). `heat` = RK45 (rtol = 1e-6, atol = 1e-9) on n = 2001, t1 = 1e-5.
+def heat_setup(n):
+    dx = 1.0 / (n + 1)
+    xs = (np.arange(n) + 1) * dx
+    lam = lambda k: 4.0 / dx**2 * np.sin(k * np.pi * dx / 2) ** 2
+    u0 = np.sin(np.pi * xs) + 0.5 * np.sin(3 * np.pi * xs)
+
+    def rhs(t, u):
+        p = np.zeros(n + 2)
+        p[1:-1] = u
+        return (p[:-2] - 2 * u + p[2:]) / dx**2
+
+    def exact(t):
+        return np.exp(-lam(1) * t) * np.sin(np.pi * xs) + 0.5 * np.exp(-lam(3) * t) * np.sin(3 * np.pi * xs)
+
+    return dx, xs, lam, u0, rhs, exact
+
+
+n_heat, t1_heat = 2001, 1e-5
+dx, xs, lam, u0, rhs, exact = heat_setup(n_heat)
+r = integrate.solve_ivp(rhs, (0.0, t1_heat), u0, method="RK45", rtol=1e-6, atol=1e-9)
+acc = len(r.t) - 1
+rej = (r.nfev - 2) // 6 - acc
+print(f"heat n={n_heat} t1={t1_heat} RK45 rtol=1e-6 atol=1e-9 (SciPy {scipy.__version__}):",
+      "accepted", acc, "rejected", rej, "nfev", r.nfev, "status", r.status,
+      "middle value", repr(float(r.y[n_heat // 2, -1])),
+      "max error vs exact", float(np.max(np.abs(r.y[:, -1] - exact(t1_heat)))))
+# the event u_mid = 1/4: the root of exp(-l1 t) - exp(-l3 t) / 2 = 1/4 (n = 51 for `heatUntil`)
+n_ev = 51
+dx, xs, lam, u0, rhs, exact = heat_setup(n_ev)
+t_ev = optimize.brentq(lambda t: np.exp(-lam(1) * t) - 0.5 * np.exp(-lam(3) * t) - 0.25, 0.0, 1.0,
+                       xtol=1e-16, rtol=1e-15)
+print(f"heat n={n_ev} event middle value = 1/4: t =", repr(t_ev))
+def heat_event(t, u):
+    return u[n_ev // 2] - 0.25
+heat_event.terminal = True
+r = integrate.solve_ivp(rhs, (0.0, 1.0), u0, method="RK45", rtol=1e-6, atol=1e-9, events=heat_event)
+acc = len(r.t) - 1
+print(f"heat n={n_ev} RK45 rtol=1e-6 atol=1e-9 terminal event (SciPy {scipy.__version__}):",
+      "t", repr(float(r.t_events[0][0])), "accepted", acc, "nfev", r.nfev)

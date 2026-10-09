@@ -15,7 +15,9 @@ known solutions, `Examples.lotkaVolterraAt` against SciPy `DOP853` dense output)
 and `ODE.solveUntilFinal(InPlace)` (`testSolveUntil`: a bouncing ball with closed-form impact
 times, `x' = −x` against `ln 2`, equality with `solve` without an event, the `evals` rule against
 a reference loop, backward integration, `Examples.lotkaVolterraEvent` against SciPy `solve_ivp`
-events), and the pure examples `lotkaVolterraFinal`, `lotkaVolterraRK4Final`,
+events), the method-of-lines heat equation `heatRhs`, `heatInit`, `heat`, `heatFixed`, `heatUntil`
+(`testHeat`: in-place right-hand side against `Tensor.ofFn`, the exact semi-discrete solution, the
+event root, SciPy `RK45` counts), and the pure examples `lotkaVolterraFinal`, `lotkaVolterraRK4Final`,
 `lotkaVolterraEventFinal` (bitwise against the storing examples' `.final`), `lotkaVolterraStep`,
 `lotkaVolterraStepError` and `lotkaVolterraErrorNorm` (`testExamples`, against SciPy `rk_step`).
 References: SciPy `solve_ivp` with `RK45`/`DOP853`, `dense_output` and `events` (DOP853 at
@@ -1951,6 +1953,121 @@ def testExamples : IO Unit := do
   relC "lotkaVolterraStepError [1] (= −SciPy)" e[(1 : Fin 2)] 2.0896565267047863e-09
   relC "lotkaVolterraErrorNorm" Examples.lotkaVolterraErrorNorm 4.7047805490282536e-07
 
+/-! ## The heat equation -/
+
+/-- The out-of-place right-hand side of `Examples.heatRhs`: the same arithmetic, built by
+`Tensor.ofFn` (it allocates a new tensor). -/
+def heatPure (n : ℕ) (_t : Float) (u : Float^[n]) : Float^[n] :=
+  let c := ((n + 1).toFloat) ^ 2
+  NumLean.Tensor.ofFn fun i : Fin n =>
+    let left := if h : 0 < i.val then u[(⟨i.val - 1, by omega⟩ : Fin n)] else 0
+    let right := if h : i.val + 1 < n then u[(⟨i.val + 1, h⟩ : Fin n)] else 0
+    (left - 2 * u[i] + right) * c
+
+/-- `λₖ = (4/Δx²) sin²(kπΔx/2)`, `Δx = 1/(n+1)`: the eigenvalue of the discrete Laplacian. -/
+def heatLambda (n : ℕ) (k : Float) : Float :=
+  let dx := 1 / (n + 1).toFloat
+  4 / (dx * dx) * (Float.sin (k * 3.141592653589793 * dx / 2)) ^ 2
+
+/-- The exact solution of the semi-discrete system at time `t`, node `i`:
+`e^{−λ₁ t} sin(π xᵢ) + ½ e^{−λ₃ t} sin(3π xᵢ)`. -/
+def heatExact (n : ℕ) (t : Float) (i : Fin n) : Float :=
+  let x := (i.val + 1).toFloat / (n + 1).toFloat
+  Float.exp (-heatLambda n 1 * t) * Float.sin (3.141592653589793 * x) +
+    0.5 * Float.exp (-heatLambda n 3 * t) * Float.sin (3 * 3.141592653589793 * x)
+
+/-- Max-norm distance of `u` from the exact semi-discrete solution at time `t`; `NaN` if any entry
+is (`max` would drop it). -/
+def heatError {n : ℕ} (t : Float) (u : Float^[n]) : Float :=
+  (List.finRange n).foldl (fun m i =>
+    let d := (u[i] - heatExact n t i).abs
+    if m.isNaN || d.isNaN then 0.0 / 0.0 else max m d) 0
+
+/-- The method-of-lines heat equation (`Examples.heatRhs`, `heatInit`, `heat`, `heatFixed`,
+`heatUntil`) with an in-place right-hand side, at `n = 2001` unknowns and `t1 = 1e-5`. The system
+is stiff (`4/Δx² = 1.6e7`), so `heat` is limited by stability, `h ≲ 2e-7`, and a step of the
+final-state solver costs about `1 ms` at this size: a run to `t1 = 1e-4` takes `465` steps and
+`0.5 s`, and this test needs three runs of `heat` and two of `heatFixed`. `t1 = 1e-5` keeps the whole
+test at about `0.12 s` (`testHeat: … ms` is printed).
+* (a) `heatRhs` equals the out-of-place `heatPure` (`Tensor.ofFn`), bitwise, on `heatInit` and on a
+  second vector, also when the scratch `du` holds `NaN`s (the old contents are never read).
+* (b) `heat` (dopri5, `rtol = 1e-6`, `atol = 1e-9`): status `.success`, `t = t1`, max-norm error
+  against the exact semi-discrete solution at most `3e-7` (measured `1.44e-7`; SciPy's RK45 has `1.33e-7`); on all five fields bitwise equal to `ODE.solveFinal heatPure` and to
+  `(ODE.solve heatPure …).final`.
+* (c) `heatFixed` with 100 RK4 steps (`h = 1e-7`, `h · 4/Δx² = 1.6 ≤ 2.78`): error at most `1e-12`
+  (measured `1.3e-15`: the RK4 error is at rounding level); bitwise equal to `(ODE.solveFixed heatPure …).final`.
+  With 20 steps (`h · 4/Δx² = 8 > 2.78`) the roundoff in the high modes grows and the error is
+  huge.
+* (d) `heatUntil` at `n = 51` (`m = 25`; at `n = 2001` the stability limit would need `7e5` steps to
+  reach the event at `t ≈ 0.14`): status `.event`; the event time against the root of
+  `e^{−λ₁ t} − ½ e^{−λ₃ t} = 1/4` (`Roots.brent` at `Float`; SciPy `brentq` `0.1405029197909462`)
+  within `1e-6` (measured `5.2e-8`: the event is located on the cubic Hermite interpolant of the
+  last step); bitwise equal to `ODE.solveUntilFinal heatPure …`.
+* (e) SciPy 1.16.2 `solve_ivp(method='RK45')` on the same problem (`reference/plan_values.py`,
+  'ODE Phase 5'): accepted 30, rejected 7, `nfev` 224, middle value `0.5003452406764048`. As in
+  Phase 3 `heat` reproduces the counts exactly: `steps` 30, rejected `(evals − 2) / 6 − steps = 7`,
+  `evals = nfev = 224` (asserted); the middle value agrees within `2e-8` (measured
+  `4.0e-9`: the sums of the stages are taken in different orders and the stiff modes amplify the
+  rounding). -/
+def testHeat : IO Unit := do
+  let start ← IO.monoMsNow
+  -- (a)
+  let n := 2001
+  let u0 : Float^[n] := Examples.heatInit n
+  let nans : Float^[n] := NumLean.Tensor.ofFn fun _ => 0.0 / 0.0
+  expect "heatRhs = heatPure on heatInit" (sameState (Examples.heatRhs n 0 u0 u0) (heatPure n 0 u0))
+  expect "heatRhs ignores du" (sameState (Examples.heatRhs n 0 u0 nans) (heatPure n 0 u0))
+  let v : Float^[n] := NumLean.Tensor.ofFn fun i : Fin n => Float.sin (i.val.toFloat * 0.37) + i.val.toFloat / 1000
+  expect "heatRhs = heatPure on a second vector" (sameState (Examples.heatRhs n 3 v nans) (heatPure n 3 v))
+  expect "heatInit exact at t = 0" (heatError 0 u0 ≤ 1e-15) s!"{heatError 0 u0}"
+  -- (b)
+  let t1 := 1e-5
+  let r := Examples.heat n t1
+  let e := heatError t1 r.x
+  IO.println s!"heat n = {n}: steps {r.steps}, evals {r.evals}, middle {r.x[(⟨1000, by omega⟩ : Fin n)]}, max error {sci e}"
+  expect "heat status" (r.status == .success)
+  expect "heat t = t1" (r.t == t1)
+  expect "heat error" (e ≤ 3e-7) s!"{e}"
+  expect "heat = solveFinal heatPure"
+    (sameFinalK r (ODE.solveFinal (heatPure n) 0 t1 u0 .dopri5 { rtol := 1e-6, atol := 1e-9 }))
+  expect "heat = (solve heatPure).final"
+    (sameFinalK r (ODE.solve (heatPure n) 0 t1 u0 .dopri5 { rtol := 1e-6, atol := 1e-9 }).final)
+  -- (c)
+  let steps := 100
+  let rf := Examples.heatFixed n t1 steps
+  let ef := heatError t1 rf.x
+  IO.println s!"heatFixed n = {n}, {steps} steps: max error {sci ef}"
+  expect "heatFixed status" (rf.status == .success)
+  expect "heatFixed steps" (rf.steps == steps)
+  expect "heatFixed error" (ef ≤ 1e-12) s!"{ef}"
+  expect "heatFixed = (solveFixed heatPure).final"
+    (sameFinalK rf (ODE.solveFixed (heatPure n) 0 t1 u0 steps .rk4).final)
+  let unstable := heatError t1 (Examples.heatFixed n t1 20).x
+  expect "heatFixed unstable at 20 steps" (unstable > 1e3 || unstable.isNaN) s!"{unstable}"
+  -- (d)
+  let m := 25
+  let nE := 2 * m + 1
+  let ru := Examples.heatUntil m 1
+  let want := (Roots.brent (fun t => Float.exp (-heatLambda nE 1 * t) -
+    0.5 * Float.exp (-heatLambda nE 3 * t) - 0.25) 0 1).x
+  IO.println s!"heatUntil n = {nE}: steps {ru.steps}, t = {ru.t}, brent {want}, |dt| {sci (ru.t - want).abs}"
+  expect "heatUntil status" (ru.status == .event)
+  expectNear "heatUntil time" ru.t want 1e-6
+  expectNear "heatUntil time (SciPy brentq)" ru.t 0.1405029197909462 1e-6
+  expectNear "heatUntil middle value" ru.x[(⟨m, by omega⟩ : Fin nE)] 0.25 1e-6
+  expect "heatUntil = solveUntilFinal heatPure"
+    (sameFinalK ru (ODE.solveUntilFinal (heatPure nE) 0 1 (Examples.heatInit nE)
+      (fun _ u => u[(⟨m, by omega⟩ : Fin nE)] - 0.25) .dopri5 { rtol := 1e-6, atol := 1e-9 }))
+  -- (e)
+  expect "heat steps = SciPy RK45 accepted" (r.steps == 30) s!"{r.steps}"
+  expect "heat evals = SciPy RK45 nfev" (r.evals == 224) s!"{r.evals}"
+  expect "heat rejected = SciPy RK45 rejected" ((r.evals - 2) / 6 - r.steps == 7)
+  let dMid := (r.x[(⟨1000, by omega⟩ : Fin n)] - 0.5003452406764048).abs
+  IO.println s!"heat middle value minus SciPy RK45: {sci dMid}"
+  expect "heat middle value = SciPy RK45" (dMid ≤ 2e-8) s!"{dMid}"
+  let stop ← IO.monoMsNow
+  IO.println s!"testHeat: {stop - start} ms"
+
 /-- Runs the ODE tests. -/
 def run : IO Unit := do
   testTableaux
@@ -1971,5 +2088,6 @@ def run : IO Unit := do
   testEval
   testSolveUntil
   testExamples
+  testHeat
 
 end SciLeanRebornTests.ODE
