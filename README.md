@@ -74,7 +74,14 @@ ODE Phase 3 is done: the adaptive solver `solve` with `solveFinal` and `solveFin
 with the error bound `solve_eval_error_le`) and the event solvers `solveUntil` and
 `solveUntilFinalInPlace` (Brent on the interpolant) are implemented and proved (`solve_eval_node`,
 `solve_eval_error_le`, `solveUntilFinalInPlace_eq`, `solveUntilFinal_eq`), tested against the exact
-solution and SciPy. Phase 5 remains: large states, examples and benchmarks.
+solution and SciPy. ODE Phase 5 is done, and with it the ODE plan: examples for every entry point
+(`Examples.lean`), the method-of-lines heat equation with an in-place right-hand side on `n = 2001`
+unknowns (exact semi-discrete solution, bitwise agreement with the out-of-place and storing solvers,
+RK45's counts), a test that the final-state in-place path keeps its memory independent of the step
+count and allocates no state-sized buffer per step, and benchmarks against SciPy `solve_ivp` on the
+Lotka–Volterra, Van der Pol, decay and heat problems (the storing `solve` is about 4 times faster
+than SciPy's on the small ones, with identical step counts). Everything in the ODE area is
+implemented and proved at ℝ except `solve_tendsto`, which stays `sorry` (`Proof: hard`).
 
 The linear algebra plan (`ai/notes/scilean_reborn_linalg_plan.md`) wrote the public API skeleton of
 the area, stopped for the owner's review: `LinearAlgebra/Basic.lean` (the factorization structures

@@ -818,6 +818,29 @@ the step (the interpolant), so a coarse step locates worse than a method with a 
 continuous extension (SciPy RK45's is order 4). Spec: `solve_eval_node`, `solve_eval_error_le`,
 `solveUntilFinalInPlace_eq`, `solveUntilFinal_eq`. No new NumLean gap came up in this phase.
 
+*As built (Phase 5: large states, examples and benchmarks).* No change to the implementation: the
+final-state in-place path was already `O(state)`, and the tests now measure it. The method-of-lines
+heat equation in 1D (`Examples.heatRhs`, `heatInit`, `heat`, `heatFixed`, `heatUntil`) is the large
+state: `n = 2001` unknowns, an in-place right-hand side that writes `du` element by element, and
+an exact semi-discrete solution (two eigenvectors of the discrete Laplacian) as the reference.
+Findings:
+- The in-place solvers agree bitwise with the out-of-place and storing ones on all five fields, and
+  `dopri5` reproduces SciPy RK45's accepted count, rejected count and `nfev` on this state too.
+- Memory is independent of the step count (`2048 kB` of peak growth for 10³ and 10⁴ RK4 steps at
+  `n = 4000`, against `65544 kB` for the storing solver), and no state-sized buffer is allocated per
+  step (`0` per RK4 step and per accepted or rejected attempt; `5` per storing step). Small objects
+  remain: `99` per RK4 step, `6` per `axpy`/`copyInto` (a `Layout` constructor and NumLean's shape
+  and stride objects). Method: §8.
+- The problem is stiff (`4/Δx² = 1.6e7`): explicit steps are limited by stability, `~5000` steps for
+  `t1 = 1e-3`, which is why the tests use `t1 = 1e-5` and `heatUntil` is tested at `n = 51`.
+- Benchmarks (`bench/problems/ode.explicit*.json`, Lean and SciPy RK45 runners): same steps and
+  `evals` as RK45 on all four problems; the storing `solve` is about 4 times faster than `solve_ivp`
+  on the three small ones and equal on the heat equation (timings in the ODE plan note, taken under
+  load, not final).
+The pure examples (`lotkaVolterraFinal`, `lotkaVolterraRK4Final`, `lotkaVolterraEventFinal`,
+`lotkaVolterraStep`, `lotkaVolterraStepError`, `lotkaVolterraErrorNorm`) cover the entry points that
+had none. No new NumLean gap came up in this phase.
+
 ### 5.6 Optimization
 
 Optim.jl's architecture, as ported to SciLean (`SciLean/Numerics/Optimization/Optimjl/`), kept;
@@ -976,6 +999,10 @@ Binding rules (from FMM `PERFORMANCE.md`, measured there):
   fresh pages on every allocation. Peak memory is `VmHWM` after `5` is written to
   `/proc/self/clear_refs`, measured in a fresh process, because memory freed earlier in the same
   process hides growth.
+- Measured (ODE Phase 5, heat equation `n = 2001`, `t1 = 1e-3`, `dopri5`, ≈ 33 µs per evaluation of
+  `f` including all solver work, 33776 evaluations): the in-place right-hand side is 1.6–3.7 times
+  faster than the `Tensor.ofFn` one at the same `evals`, and it is as fast as SciPy RK45 with a
+  vectorized numpy right-hand side (taken under load; not final). Memory and allocations: above.
 - Measurement: `lake exe scileanbench` (compiled; `#eval` cannot call NumLean's native kernels at
   full speed), minimum of ≥ 3 runs, results forced, machine load checked (`uptime`). Reference
   points: SciPy/NumPy on the same machine (available: SciPy 1.16.2) for the same problem, and
@@ -1040,6 +1067,13 @@ out-of-place `f` returning a fresh tensor costs one allocation of `n` floats per
 *Recommendation:* out-of-place only, measure in the ODE benchmark (Lorenz `n = 3`, a heat
 equation `n = 1000`); add `fInto : R → X → X → X` (destination passing, law `fInto t x out = f t x`)
 only if the allocation dominates.
+*Measured (ODE Phase 5).* The in-place entry points are part of the base API, and the heat benchmark
+(`n = 2001`) shows the allocation does dominate on a large state: 1.6–3.7 times slower out of place
+(0.60–1.54 s against 2.02–4.30 s per call under load, same steps and `evals`), and the storing
+out-of-place solver allocates 5 state-sized buffers per RK4 step (4 right-hand side results and the
+stored state) against 0 for the in-place final-state solver. For small states (`n = 2`, the
+Lotka–Volterra rows) the out-of-place right-hand side is fast (about 4 times faster than
+`solve_ivp`), so the pure entry points stay the default and the in-place ones are for large states.
 
 **Q7. Tolerance combination.** *Recommendation:* `abs + rel·scale` everywhere (smooth,
 standard in ODEs); document the factor-2 difference from QuadGK's `max`.

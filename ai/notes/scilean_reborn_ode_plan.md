@@ -333,7 +333,59 @@ error (Peano kernel). Spec: `solve_eval_node`, `solve_eval_error_le` (`Proof: pl
 Tests: a bouncing ball or projectile with a known impact time; dense output against the exact
 solution between nodes.
 
-## Phase 5: Large states, examples and benchmarks
+## Phase 5: Large states, examples and benchmarks [done]
+
+**Done.** Documentation, examples, tests and benchmarks only: no definition or theorem of the
+ODE area changed (the memory test found nothing to fix), and `ODE/Basic.lean` and `ODE.lean` are
+untouched. In `ODE.lean` the only `sorry` left is `solve_tendsto`.
+
+Added:
+
+- `Examples.lean` (`## ODE`): the pure final-state and one-step entry points on Lotka–Volterra
+  (`lotkaVolterraFinal`, `lotkaVolterraRK4Final`, `lotkaVolterraEventFinal`, `lotkaVolterraStep`,
+  `lotkaVolterraStepError`, `lotkaVolterraErrorNorm`) and the heat equation by the method of lines
+  with an in-place right-hand side (`heatRhs`, `heatInit`, `heat`, `heatFixed`, `heatUntil`), with
+  Smoke `example`s. Tests: `testExamples` (bitwise against the storing examples' `.final`, SciPy
+  `rk_step`), `testHeat` (`n = 2001`; `heatRhs` bitwise against `Tensor.ofFn`, the exact
+  semi-discrete solution, the event root, bitwise against the out-of-place and storing solvers,
+  RK45's counts) and `testHeatMemory` (memory and buffer allocation, child processes).
+- Benchmarks: `bench/problems/ode.explicit.json` (Lotka–Volterra), `ode.explicit.vdp.json`,
+  `ode.explicit.decay.json`, `ode.explicit.heat.json`; catalogue entries in `Bench.lean` and
+  `bench/run_scipy.py` (SciPy `RK45`); timings in Findings.
+- The comparison rows `ode.explicit`, `ode.fixed`, `ode.step-control`, `ode.dense` and `ode.events`
+  are `done` (`ode.fixed`'s note on `solveFixedFinalInPlace` now says what `testHeatMemory`
+  measured); README status, `design.md` §5.5 and §8, and the root module table are updated.
+
+Settled:
+
+- The heat examples are functions of `n` (and `t1`), not closed constants: `Examples` is imported by
+  the test executable, and a closed constant with a few thousand unknowns would be computed when
+  that executable starts. `heatUntil m t1` has `n = 2m + 1` nodes, so that the middle node (index
+  `m`, `x = 1/2`) has its index proof without a hypothesis. The right-hand side writes `du` element
+  by element (`Tensor.set` in a `for_all_fast` loop), reads only `u` and allocates nothing on a
+  unique `du`.
+- Test sizes: a step of the final-state solver costs about `1 ms` at `n = 2001` and the system is
+  stiff (`4/Δx² = 1.6e7`), so `testHeat` uses `t1 = 1e-5` (30 accepted steps, 7 rejected, `evals`
+  224, `0.1 s` for the whole test); `t1 = 1e-4` takes 465 steps. `heatUntil` is tested at `n = 51`,
+  because at `n = 2001` the event at `t ≈ 0.14` would need about `7·10⁵` steps. `heatFixed` uses
+  100 RK4 steps (`h · 4/Δx² = 1.6 ≤ 2.78`); 20 steps blow up, as the stability condition says.
+- Memory and allocation test (`testHeatMemory`, `Main.lean` hands the `--ode-heat-memory`
+  arguments to a child process of the test executable): every measurement runs in a fresh child,
+  because in-process measurements are masked (memory freed by an earlier run hides growth). Memory
+  is `VmHWM` after `5` is written to `/proc/self/clear_refs`, minus `VmRSS` before; the bound is
+  8 states plus 8 MiB, and the `N` and `10N` runs must agree within the slack. Buffers are page
+  faults with `MIMALLOC_DISALLOW_ARENA_ALLOC=1 MIMALLOC_ALLOW_THP=0` (calibrated: `258.25` faults
+  per `1 MiB` buffer), per step as the difference of `2m` and `m` steps after a warm-up. Positive
+  controls: the storing `solveFixed` with the out-of-place `heatOut` grows by `65544 kB` (at least
+  half of `steps·n·16` bytes is asserted) and allocates `5.00` buffers per step (within `0.1`).
+  The test fails with a message naming the files it needs if `/proc` cannot be used.
+- Multi-problem benchmark naming: a row may have several problem files, `<row id>.json` and
+  `<row id>.<problem>.json`, and `id` is the file stem (`bench/README.md`); the Lean and SciPy
+  runners print the stem. `dopri5` is the only method in the catalogue (it is RK45), so `evals`
+  and `nfev` are comparable.
+- Impl fix from the memory test: none. No new GAP.
+
+Original text:
 
 The final-state in-place path on a large state: the method-of-lines heat equation in 1D (a
 few thousand unknowns), with an in-place right-hand side; a test that the solver's memory does
@@ -413,6 +465,73 @@ ODE area set to `done`. README status for the ODE area.
   `axpy`/`copyInto` (a `Layout` constructor here and the shape and stride vectors NumLean's kernels
   build per call). The observer, the attempt kernel and the event check stay closures with boxed
   float arguments in the specialized loops.
+
+- Phase 5. Benchmarks (`lake exe scileanbench`, `python3 SciLeanRebornTests/bench/run_scipy.py`,
+  SciPy 1.16.2 `solve_ivp(method='RK45')`, dopri5 on the Lean side, Float, one machine, 18 logical
+  CPUs). **Not final**: `uptime` showed a load average of 6.6 → 5.9 (the other plans were
+  running), and the heat row moved by a factor 2–3 between invocations. Median seconds per call
+  (minimum in brackets), `evals` / `nfev`, error against the reference. The error is the max-norm
+  distance of the final state from DOP853 at `1e-13` for the first three rows, and for the heat
+  row the absolute error of the middle node `x_mid` alone against the exact semi-discrete value
+  (the benchmark's output; the max-norm figures are in the next Finding):
+
+  | problem | repetitions | Lean median (min) | SciPy median (min) | evals Lean / SciPy | error Lean / SciPy |
+  | --- | --- | --- | --- | --- | --- |
+  | `ode.explicit` (Lotka–Volterra, `1e-8`) | 100 | 8.5e-3 (7.4e-3) | 3.8e-2 (3.0e-2) | 2558 / 2558 | 1.44e-7 / 1.44e-7 |
+  | `ode.explicit.vdp` (`μ = 1`, `1e-6`, `1e-9`) | 300 | 5.1e-3 (3.9e-3) | 2.1e-2 (2.0e-2) | 1436 / 1436 | 8.46e-6 / 8.46e-6 |
+  | `ode.explicit.decay` (`1e-8`, `1e-10`) | 2000 | 6.2e-4 (5.6e-4) | 2.5e-3 (1.9e-3) | 212 / 212 | 1.16e-9 / 1.16e-9 |
+  | `ode.explicit.heat` (`n = 2001`, `t1 = 1e-3`) | 3 | 1.10 (1.09) | 1.14 (1.12) | 33776 / 33776 | 4.0e-8 / 4.7e-8 |
+
+  On the three small problems the storing `ODE.solve` is about 4 times faster than SciPy's
+  `solve_ivp` (per-step Python overhead against compiled code), with the same steps and the same
+  counts. On the heat problem the two are equal, because there SciPy's cost is vectorized numpy on
+  `2001` elements (about `33 µs` per evaluation of `f`, all costs included, in both). The accuracy
+  of the three small rows is that of Phase 3 (errors against DOP853 agree to 7 digits).
+- Phase 5. Heat equation (`testHeat`, `n = 2001`, `rtol = 1e-6`, `atol = 1e-9`). Maximum error over
+  all nodes against the exact semi-discrete solution `e^{−λ₁ t} sin πx + ½ e^{−λ₃ t} sin 3πx`:
+  1.44e-7 at `t1 = 1e-5` (RK45: 1.33e-7), 1.00e-7 at `t1 = 1e-3` (RK45: 1.18e-7, 4822 accepted
+  steps; the Lean figure was measured once with a temporary max-norm error in the runner, not kept).
+  The error of the middle node alone, the benchmark's `x_mid`, at `t1 = 1e-3` is 4.0e-8 (RK45:
+  4.7e-8); RK4 with 100 steps at `t1 = 1e-5`: 1.3e-15 (rounding level). Counts: 30 accepted, 7
+  rejected, `evals` 224 at `t1 = 1e-5` and `evals` 33776 at `t1 = 1e-3`, equal to RK45's `nfev` (so
+  `dopri5` reproduces RK45's step sequence on a 2001-dimensional state, as on the Phase 3 rows); at
+  `t1 = 1e-5` the middle value differs from RK45's by 4.0e-9 (sums of the stages in a different
+  order, amplified by the stiff modes). The step is limited by stability (`h ≲ 3.3 / λmax ≈ 2·10⁻⁷`): `t1 = 1e-4` takes
+  465 accepted steps. The event `u_mid = 1/4` at `n = 51`: 448 steps, time error against the root of
+  `e^{−λ₁ t} − ½ e^{−λ₃ t} = 1/4` (`Roots.brent` at `Float`) 5.2e-8, RK45's event time has error
+  3.5e-8 with the same 448 accepted steps.
+- Phase 5. Memory and allocation (`testHeatMemory`, closing the Phase 1 "not measured" item). The
+  final-state in-place path runs in place on unique buffers: peak growth `2048 kB` for RK4 with 1000
+  and 10⁴ steps and Dormand–Prince with 464 and 4812 steps at `n = 4000` (116–308 kB without huge
+  pages), against `65544 kB` for the storing `solveFixed` with the out-of-place right-hand side; `0`
+  buffers per RK4 step and per accepted or rejected attempt (at most one fault of noise, below
+  `0.001` buffers), `5.00` per storing step. Small allocations, printed not asserted: `99` per RK4
+  step, `286` per accepted and `283` per rejected Dormand–Prince attempt, `96` per storing step; six
+  of them per `axpy`/`copyInto` (a `Layout` constructor in `Impl/Vec.lean` and five shape and stride
+  objects in NumLean's kernels). The `testHeatMemory` run adds 2.4–4.0 s (under load) to the run of
+  `lake exe scileantests`, `testHeat` about `0.1 s`.
+- Phase 5. In-place against out-of-place on the heat benchmark (Q6). One temporary runner entry
+  (`ODE.solveFinal` with a `Tensor.ofFn` right-hand side, not kept), same problem, same machine
+  under load, five invocations: in place 0.60–1.54 s, out of place 2.02–4.30 s per call (minimum
+  of 3), a factor 1.6–3.7 within an invocation; same `evals` and the same error to all printed
+  digits. The out-of-place right-hand side allocates one state-sized tensor per `f` call, which is
+  what the `5.00` buffers per step above measure for the storing solver.
+- Phase 5, GAP: none used or added. The standing sites are GAP(N7)/(N8) (`axpy`, `copyInto` are
+  one NumLean call each, `Impl/Vec.lean`; the per-call `Layout` constructor above is theirs) and
+  the three GAP(N18) sites of Phases 3 and 4 (`stepFactor`, `initialStep`, the event bracket);
+  `design.md` §12 is not changed.
+- Phase 5, questions for Tomáš (not changes): (a) `testHeatMemory` reads `/proc/self/status`,
+  `/proc/self/stat` and `/proc/self/clear_refs` and sets mimalloc environment variables, so it is
+  Linux-only and fails (with a message) where `/proc` is missing. Should it skip with a notice
+  instead, if another platform is ever tested? (b) Q6: the benchmark says an in-place right-hand
+  side is worth 2–4 times at `n = 2001`, and the base API already has the in-place entry points;
+  is the pure `solveFinal` (defined from `solveFinalInPlace` with an ignored `dx`) enough for
+  small states, as the plan has it? (c) The remaining small allocations (`99` per RK4 step) are
+  NumLean's per-call shape objects and boxed floats in closures: not state-sized, so left, but they
+  are a NumLean gap if a kernel without them is wanted. (d) The heat problem is stiff, so the
+  explicit solver takes `~5000` steps for `t1 = 1e-3` on a smooth solution; the `ode.stiff` row
+  (implicit methods with a Jacobian oracle, as decided in the skeleton) is the next area, not
+  this plan.
 
 - Phase 3, questions for Tomáš (not changes):
   (a) Step doubling needs one buffer more (`aux`) than the `solveFinalInPlace` docstring lists.

@@ -5,27 +5,27 @@ import SciLeanRebornTests.Check
 /-!
 # ODE tests
 
-Entry points tested so far: `ODE.step`, `ODE.solveFixed`, `ODE.solveFixedFinal` and
-`ODE.solveFixedFinalInPlace` (behaviour, bitwise agreement of the storing and final-state solvers,
-convergence tables of every method, `Examples.lotkaVolterraRK4`), `ODE.solveFinal` and
-`ODE.solveFinalInPlace` (bitwise against a reference adaptive loop), `ODE.solve` (invariants of the
-arrays, and step counts, `evals` and errors against SciPy `RK45`/`RK23`/`DOP853`), `ODE.Result.eval`
-(`testEval`: nodes bitwise, end pieces, exact cubics, the error bound of `solve_eval_error_le` on
-known solutions, `Examples.lotkaVolterraAt` against SciPy `DOP853` dense output), `ODE.solveUntil`
-and `ODE.solveUntilFinal(InPlace)` (`testSolveUntil`: a bouncing ball with closed-form impact
-times, `x' = −x` against `ln 2`, equality with `solve` without an event, the `evals` rule against
-a reference loop, backward integration, `Examples.lotkaVolterraEvent` against SciPy `solve_ivp`
-events), the method-of-lines heat equation `heatRhs`, `heatInit`, `heat`, `heatFixed`, `heatUntil`
-(`testHeat`: in-place right-hand side against `Tensor.ofFn`, the exact semi-discrete solution, the
-event root, SciPy `RK45` counts), and the pure examples `lotkaVolterraFinal`, `lotkaVolterraRK4Final`,
-`lotkaVolterraEventFinal` (bitwise against the storing examples' `.final`), `lotkaVolterraStep`,
-`lotkaVolterraStepError` and `lotkaVolterraErrorNorm` (`testExamples`, against SciPy `rk_step`),
-and the memory of the final-state in-place path (`testHeatMemory`: peak memory independent of the
-step count and no buffer allocated per step, measured in child processes through `/proc`).
-References: SciPy `solve_ivp` with `RK45`/`DOP853`, `dense_output` and `events` (DOP853 at
-`rtol = atol = 1e-13` for the Lotka–Volterra value); the Lotka–Volterra system of
-`Examples.lotkaVolterra`; the observed convergence orders of every method on problems with known
-solutions.
+Entry points tested: `ODE.step`, `ODE.stepError`, `ODE.errorNorm`, `ODE.solveFixed`,
+`ODE.solveFixedFinal` and `ODE.solveFixedFinalInPlace` (behaviour, bitwise agreement of the storing
+and final-state solvers, convergence tables of every method, `Examples.lotkaVolterraRK4`),
+`ODE.solveFinal` and `ODE.solveFinalInPlace` (bitwise against a reference adaptive loop),
+`ODE.solve` (invariants of the arrays, and step counts, `evals` and errors against SciPy
+`RK45`/`RK23`/`DOP853`), `ODE.Result.eval` (`testEval`: nodes bitwise, end pieces, exact cubics, the
+error bound of `solve_eval_error_le` on known solutions, `Examples.lotkaVolterraAt` against SciPy
+`DOP853` dense output), `ODE.solveUntil` and `ODE.solveUntilFinal(InPlace)` (`testSolveUntil`: a
+bouncing ball with closed-form impact times, `x' = −x` against `ln 2`, equality with `solve` without
+an event, the `evals` rule against a reference loop, backward integration,
+`Examples.lotkaVolterraEvent` against SciPy `solve_ivp` events), the method-of-lines heat equation
+`heatRhs`, `heatInit`, `heat`, `heatFixed`, `heatUntil` (`testHeat`: in-place right-hand side
+against `Tensor.ofFn`, the exact semi-discrete solution, the event root, SciPy `RK45` counts), and
+the pure examples `lotkaVolterraFinal`, `lotkaVolterraRK4Final`, `lotkaVolterraEventFinal` (bitwise
+against the storing examples' `.final`), `lotkaVolterraStep`, `lotkaVolterraStepError` and
+`lotkaVolterraErrorNorm` (`testExamples`, against SciPy `rk_step`), and the memory of the
+final-state in-place path (`testHeatMemory`: peak memory independent of the step count and no buffer
+allocated per step, measured in child processes through `/proc`). References: SciPy `solve_ivp` with
+`RK45`/`DOP853`, `dense_output` and `events` (DOP853 at `rtol = atol = 1e-13` for the Lotka–Volterra
+value); the Lotka–Volterra system of `Examples.lotkaVolterra`; the observed convergence orders of
+every method on problems with known solutions.
 -/
 
 open SciLeanReborn SciLeanRebornTests
