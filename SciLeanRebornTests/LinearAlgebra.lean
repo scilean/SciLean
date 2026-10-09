@@ -9,16 +9,22 @@ import SciLeanReborn.LinearAlgebra.Spec.Tridiagonal
 `LU.factor`, `LU.solve`, `Cholesky.factor`, `Cholesky.solve` (and `solveLower`, `solveUpper` through it), `Tridiagonal.solve` and
 `Tridiagonal.solveCyclic` of `SciLeanReborn.Impl.LinearAlgebra` at `Float`.
 
-The base entry points `LinearAlgebra.LU.factor`, `LU.solve`, `solveUpperTriangular`,
+The base entry points `LinearAlgebra.LU.factor`, `LU.solve`, `LU.lower`, `LU.upper`, `LU.det`,
+`LU.rowPerm`, `solveUpperTriangular`, `solveLowerTriangular`, `Cholesky.factor`, `Cholesky.solve`,
 `solveTridiagonal` and `solveCyclicTridiagonal` (which delegate to the above) are tested on the
-same systems by `runBase`. Still to be tested, when implemented, against SciPy:
+same systems by `runBase`, which also checks `Examples.luSolve`, `Examples.tridiagonal` and
+`Examples.cholesky`. Phase 2 (LU, Cholesky, triangular and tridiagonal solves) is fully tested; the
+theorems of the base entry points have no runtime content. Still to be tested, when implemented,
+against SciPy:
 `qr` (Householder QR, `givens`),
 `lstsq` (least squares by QR, and minimum-norm by SVD), `schur` (with `hessenberg`, eigenvalues),
 `svd` (and truncation), `scipy.sparse.linalg.cg`, `gmres` and `eigsh` (Arnoldi, Lanczos, Ritz
 values). No test may call an entry point whose body is still `sorry`: compiled `sorry` panics.
 
-Reference: `numpy.linalg.solve` and `numpy.linalg.det` (NumPy 2.3.3) and `scipy.linalg.lu` and `scipy.linalg.solve_triangular` (SciPy 1.16.2),
-`reference/plan_values.py`.
+Reference: `numpy.linalg.solve` and `numpy.linalg.det` (NumPy 2.3.3) and `scipy.linalg.lu`,
+`scipy.linalg.solve_triangular`, `scipy.linalg.cholesky` and `scipy.linalg.cho_solve` (SciPy 1.16.2),
+`reference/plan_values.py`. The `linalg.lu` benchmark (`bench/problems/linalg.lu.json`) uses NumPy
+2.3.3 and SciPy 1.16.2 as well.
 
 * `[[0,2,1],[1,1,1],[2,1,3]] x = [1,2,3]` needs pivoting (zero leading entry); NumPy gives
   `[1.6666666666666667, 0.6666666666666666, -0.3333333333333333]`.
@@ -450,6 +456,15 @@ def SciLeanRebornTests.LinearAlgebra.runBase : IO Unit := do
       8.092699806830437e88 1e-10
   checkCholeskyWith "base Cholesky" (fun A => SciLeanReborn.LinearAlgebra.Cholesky.factor A)
     (fun c b => SciLeanReborn.LinearAlgebra.Cholesky.solve c b)
+  -- `Examples.luSolve` is the pivoting 3×3 system above (numpy), `Examples.tridiagonal` has the
+  -- solution `[1, 1, 1, 1]` (exact: `[[2,-1,0,0],[-1,2,-1,0],[0,-1,2,-1],[0,0,-1,2]] x = [1,0,0,1]`)
+  match Examples.luSolve with
+  | none => throw <| IO.userError "test failed: Examples.luSolve reported singular"
+  | some x => checkRef "Examples.luSolve" x [1.6666666666666667, 0.6666666666666666,
+      -0.3333333333333333]
+  match Examples.tridiagonal with
+  | none => throw <| IO.userError "test failed: Examples.tridiagonal reported a zero pivot"
+  | some x => checkRef "Examples.tridiagonal" x [1.0, 1.0, 1.0, 1.0]
   -- `Examples.cholesky` is the 3×3 matrix above
   match Examples.cholesky with
   | none => throw <| IO.userError "test failed: Examples.cholesky reported not positive definite"

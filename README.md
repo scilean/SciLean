@@ -72,9 +72,14 @@ the area, stopped for the owner's review: `LinearAlgebra/Basic.lean` (the factor
 tridiagonal solves, Cholesky, Householder QR and least squares, Hessenberg and real Schur form,
 SVD and minimum-norm least squares, Arnoldi, Lanczos and Ritz values, and the matrix-free `cg` and
 `gmres` with in-place variants), with the specification theorems at ℝ. Bodies and proofs are
-`sorry` except the LU, upper triangular and tridiagonal solves, which delegate to the existing
-`Impl`, and the theorems that follow from the existing `Spec`. The questions for the review are in
-the plan note; the remaining phases are revised after it.
+`sorry` except the direct solvers of Phase 2, which are implemented, proved and tested (and
+benchmarked against SciPy): LU with partial pivoting (`LU.factor`, `solve`, `lower`, `upper`,
+`det`, `factor_spec`, `factor_isSome_iff`, `det_eq`), the lower and upper triangular solves,
+Cholesky (`factor`, `solve`, `factor_spec`, `factor_isSome_iff`, `mulVec_solve`) and the
+tridiagonal solves. Phase 2 is done and no `Proof: hard` theorem of it is left `sorry`
+(`Cholesky.factor_isSome_iff` turned out routine and is proved); the later phases are still
+`sorry`. The questions for the review are in the plan note; the remaining phases are revised
+after it.
 
 ## Build
 

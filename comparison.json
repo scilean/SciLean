@@ -153,7 +153,7 @@
   {
    "id": "linalg",
    "title": "Linear algebra",
-   "note": "Public API skeleton in place (bodies sorry except the LU and tridiagonal delegations); awaits review. Rows are by family, not by function."
+   "note": "LU, triangular, tridiagonal and Cholesky solvers implemented and proved (Phase 2); the other families are still skeleton (bodies sorry). Rows are by family, not by function."
   }
  ],
  "rows": [
@@ -2459,11 +2459,11 @@
    "scilean": [
     {
      "fn": "LinearAlgebra.lstsq",
-     "note": "unconstrained, by QR (body sorry); the area is Linear algebra"
+     "note": "unconstrained, by QR; the area is Linear algebra"
     },
     {
      "fn": "LinearAlgebra.lstsqMinNorm",
-     "note": "minimum-norm by SVD (body sorry); bounds, non-negative, weighted, regularized and robust are not covered"
+     "note": "minimum-norm by SVD; bounds, non-negative, weighted, regularized and robust are not covered"
     }
    ],
    "scipy": [
@@ -3207,7 +3207,7 @@
    "id": "linalg.lu",
    "area": "linalg",
    "functionality": "Dense LU and triangular solves",
-   "status": "api",
+   "status": "done",
    "bench": true,
    "scilean": [
     {
@@ -3220,7 +3220,7 @@
     },
     {
      "fn": "LinearAlgebra.LU.lower, upper, det",
-     "note": "unpacked factors and determinant (body sorry)"
+     "note": "unpacked factors and determinant"
     },
     {
      "fn": "LinearAlgebra.solveUpperTriangular",
@@ -3228,7 +3228,7 @@
     },
     {
      "fn": "LinearAlgebra.solveLowerTriangular",
-     "note": "body sorry"
+     "note": "forward substitution with L, back substitution with Lᵀ without a copy"
     }
    ],
    "scipy": [
@@ -3274,7 +3274,7 @@
    "id": "linalg.tridiag",
    "area": "linalg",
    "functionality": "Tridiagonal and banded solves",
-   "status": "api",
+   "status": "done",
    "bench": false,
    "scilean": [
     {
@@ -3320,16 +3320,16 @@
    "id": "linalg.cholesky",
    "area": "linalg",
    "functionality": "Cholesky, LDLᵀ, Bunch–Kaufman",
-   "status": "api",
+   "status": "done",
    "bench": false,
    "scilean": [
     {
      "fn": "LinearAlgebra.Cholesky.factor",
-     "note": "symmetric positive definite, none on a non-positive pivot (body sorry)"
+     "note": "symmetric positive definite, none on a non-positive pivot"
     },
     {
      "fn": "LinearAlgebra.Cholesky.solve",
-     "note": "body sorry"
+     "note": "forward substitution with L, back substitution with Lᵀ without a copy"
     }
    ],
    "scipy": [
@@ -3377,7 +3377,7 @@
    "scilean": [
     {
      "fn": "LinearAlgebra.QR.factor",
-     "note": "Householder, compact geqrf form (body sorry)"
+     "note": "Householder, compact geqrf form"
     },
     {
      "fn": "LinearAlgebra.QR.applyQT, applyQ, q, r",
@@ -3426,7 +3426,7 @@
    "scilean": [
     {
      "fn": "LinearAlgebra.svd",
-     "note": "one-sided Jacobi, thin SVD (body sorry)"
+     "note": "one-sided Jacobi, thin SVD"
     },
     {
      "fn": "LinearAlgebra.SVD.truncate",
@@ -3473,7 +3473,7 @@
    "scilean": [
     {
      "fn": "LinearAlgebra.hessenberg",
-     "note": "Householder similarity (body sorry)"
+     "note": "Householder similarity"
     },
     {
      "fn": "LinearAlgebra.schur",
@@ -3538,7 +3538,7 @@
    "scilean": [
     {
      "fn": "LinearAlgebra.cg",
-     "note": "preconditioned CG, matrix-free; cgInPlace is the in-place form (body sorry)"
+     "note": "preconditioned CG, matrix-free; cgInPlace is the in-place form"
     },
     {
      "fn": "LinearAlgebra.gmres",
@@ -3632,7 +3632,7 @@
    "scilean": [
     {
      "fn": "LinearAlgebra.arnoldi, lanczos",
-     "note": "Krylov decompositions; lanczosCoeffs is the storage-free form (body sorry)"
+     "note": "Krylov decompositions; lanczosCoeffs is the storage-free form"
     },
     {
      "fn": "LinearAlgebra.Arnoldi.ritzValues, Lanczos.ritzValues",

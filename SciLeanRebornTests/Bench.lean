@@ -16,7 +16,8 @@ on the whole line, `Quad.Rule.gaussLegendre`, `Quad.Rule.composite`) and the fou
 (`Interp.interp1D` with `linear`, `cubicSpline` and `lagrange`, `Interp.Interp2D.eval`), and the six
 optimization rows (`Optim.minimize1D` on `quad_plus_sin`, `Optim.nelderMead`, `Optim.minimize` with
 `.bfgs` and `.lbfgs` and `Optim.minimizeNewton` on Rosenbrock, `Optim.minimize` with
-`.gradientDescent` on a convex quadratic), all at `Float`. A problem
+`.gradientDescent` on a convex quadratic), and the dense solve `LinearAlgebra.LU.factor` with
+`LU.solve` on a 100×100 diagonally dominant matrix, all at `Float`. A problem
 whose `entry`/`function` is not in the catalogue is reported as `unsupported`. Measure as in
 `ai/notes/design.md` §8: a warm-up call, the minimum and the median of `repetitions` calls,
 results forced.
@@ -169,6 +170,19 @@ def getNat (j : Json) (key : String) : IO Nat :=
   match j.getObjValAs? Nat key with
   | .ok n => return n
   | .error e => throw (IO.userError s!"{key}: {e}")
+
+/-- The closed-form diagonally dominant matrix `A i i = diag`, `A i j = 1 / (1 + |i - j|)`
+(`i ≠ j`) and right-hand side `b i = i + 1`; returns the sum of `x` from `LU.factor` and
+`LU.solve` (NaN if the factorization fails). -/
+def luSolveSum (n : Nat) (diag : Float) : Float :=
+  let A : Float^[n, n] := Tensor.ofFn fun ij : Fin n × Fin n =>
+    if ij.1 = ij.2 then diag else 1 / (1 + ((ij.1.val : Int) - ij.2.val).natAbs.toFloat)
+  let b : Float^[n] := Tensor.ofFn fun i : Fin n => (i.val + 1).toFloat
+  match LinearAlgebra.LU.factor A with
+  | none => Float.ofScientific 0 true 0 / 0
+  | some f =>
+    let x := LinearAlgebra.LU.solve f b
+    (List.finRange n).foldl (fun s i => s + x[i]) 0
 
 /-- The closed-form integrand `e^{-x²}`. -/
 def expNegSq (x : Float) : Float := Float.exp (-(x * x))
@@ -389,6 +403,16 @@ def catalogue : List ((String × String) × (Problem → IO Measurement)) :=
       let (median, least, r) ← timeRuns p.repetitions run fun r => r.1 + r.2
       return { medianS := median, minS := least, evals := 2 * m + 3 * m,
                error := max (r.1 - ref).abs (r.2 - ref).abs })
+  , (("LinearAlgebra.LU.factor", "diag_dominant"), fun p => do
+      let n ← getNat p.args "n"
+      let diag ← getFloat p.args "diag"
+      let ref ← scalarReference p
+      let gd ← hide diag
+      let run : IO Float := do
+        let d ← gd
+        pure (luSolveSum n d)
+      let (median, least, r) ← timeRuns p.repetitions run id
+      return { medianS := median, minS := least, evals := 1, error := (r - ref).abs })
   , (("Interp.interp1D.linear", "sin_uniform"), fun p => do
       let n ← getNat p.args "n"
       timeInterp p n fun a b x => sinInterp .linear n a b x false)

@@ -9,7 +9,8 @@ without and with `fprime`, `fsolve`) and the five quadrature rows (`integrate.qu
 infinite limits, `quad_vec`, `special.roots_legendre`, `integrate.trapezoid`/`simpson`) and the four
 interpolation rows (`interp1d`/`numpy.interp`, `CubicSpline`, `BarycentricInterpolator`,
 `RegularGridInterpolator`) and the optimization rows (`minimize_scalar` bounded, `minimize` with
-`Nelder-Mead`, `BFGS`, `L-BFGS-B` and `Newton-CG`); any other problem (in particular gradient
+`Nelder-Mead`, `BFGS`, `L-BFGS-B` and `Newton-CG`) and the dense LU solve
+(`linalg.lu_factor` and `lu_solve`); any other problem (in particular gradient
 descent, `optim.gd`) is reported as `unsupported`.
 """
 import json
@@ -320,6 +321,25 @@ def optim_newton(p):
                                options={"xtol": c["gtol"], "maxiter": c["maxIter"]}))
 
 
+def linalg_lu(p):
+    """`lu_factor` and `lu_solve` on the diagonally dominant matrix `A i i = diag`,
+    `A i j = 1 / (1 + |i - j|)`, `b i = i + 1`; the matrix is built inside the timed call (as in the
+    Lean runner), the reported value is the sum of `x`; `evals` is 1."""
+    import numpy as np
+    from scipy.linalg import lu_factor, lu_solve
+    n, diag = p["args"]["n"], p["args"]["diag"]
+    idx = np.arange(n)
+    b = idx + 1.0
+
+    def solve():
+        a = 1.0 / (1.0 + np.abs(idx[:, None] - idx[None, :]))
+        a[idx, idx] = diag
+        return lu_solve(lu_factor(a), b)
+    median, least, last = time_runs(p["repetitions"], solve, lambda x: float(x.sum()))
+    return {"median_s": median, "min_s": least, "evals": 1,
+            "error": abs(float(last.sum()) - p["reference"])}
+
+
 # The runnable problems by (entry, function). Each entry takes the parsed problem and returns
 # {"median_s", "min_s", "evals", "error"}; it imports scipy itself. Tolerances: `bisect`, `brentq`
 # and `newton` take `xtol`/`rtol` (`newton`'s `tol` is the absolute one); `fsolve` has only a
@@ -335,6 +355,7 @@ CATALOGUE = {
     ("Quad.integrate", "moments"): quad_vector,
     ("Quad.Rule.gaussLegendre", "exp"): quad_gauss,
     ("Quad.Rule.composite", "exp"): quad_composite,
+    ("LinearAlgebra.LU.factor", "diag_dominant"): linalg_lu,
     ("Interp.interp1D.linear", "sin_uniform"): interp_linear,
     ("Interp.interp1D.cubicSpline", "sin_uniform"): interp_spline,
     ("Interp.interp1D.lagrange", "sin_chebyshev"): interp_lagrange,

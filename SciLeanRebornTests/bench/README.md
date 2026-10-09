@@ -87,6 +87,7 @@ catalogue has its `(entry, function)` pair.
 | `interp.spline` | `Interp.interp1D.cubicSpline` | `sin_uniform` | `n`, `a`, `b`, `x` | `interp1D (.cubicSpline .notAKnot)` | `CubicSpline` |
 | `interp.lagrange` | `Interp.interp1D.lagrange` | `sin_chebyshev` | `n` (20), `a`, `b`, `x` | `interp1D .lagrange` at `chebyshevNodes` | `BarycentricInterpolator` |
 | `interp.grid2d` | `Interp.Interp2D.eval` | `sin_sin_grid` | `n`, `m` (20), `a`, `b`, `x`, `y` | `Interp2D.eval` with `.linear` | `RegularGridInterpolator('linear')` |
+| `linalg.lu` | `LinearAlgebra.LU.factor` | `diag_dominant` | `n` (100), `diag` (20) | `LU.factor` then `LU.solve` | `linalg.lu_factor` then `lu_solve` |
 
 * Interpolation rows: the timed call samples `sin` (or `sin x sin y`) at the nodes, builds the
   interpolant and evaluates it once at `x` (`(x, y)`), since the base `Interp1D` stores data only and
@@ -95,6 +96,9 @@ catalogue has its `(entry, function)` pair.
   The error is against `sin x` (`sin x sin y`); the tolerances are the interpolation error of the
   method (`h²/8` for `linear`), not rounding. Nodes are uniform on `[a, b]`; `interp.lagrange` uses
   Chebyshev nodes (`(a+b)/2 - (b-a)/2 cos((2k+1)π/(2n))`).
+* `diag_dominant` (`linalg.lu`): `A i i = diag`, `A i j = 1 / (1 + |i - j|)` for `i ≠ j`, `b i = i + 1`
+  (`i = 0, …, n - 1`); the timed call builds `A` and `b`, factors and solves; `output` is `x_sum`, the
+  sum of the solution (`reference` from `numpy.linalg.solve`), `evals` is 1.
 * `exp_neg_sq`: `f x = e^{-x²}`; `quad.adaptive` is `∫₋₁¹ = 1.493648265624854`, `quad.infinite` is
   `∫ℝ = √π`. `moments`: `f x = (x, x²)`, `∫₀¹ = (1/2, 1/3)` (max-norm error). `exp`: `f x = eˣ`,
   `∫₀¹ = e - 1`.

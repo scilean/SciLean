@@ -267,6 +267,21 @@ Cholesky statements assume a symmetric `A` (`factor` reads the lower triangle). 
 (outer-product or row-oriented form, as the cited pseudocode, the pivot test marked `GAP(N18)`),
 lower-triangular solves. Spec: the base theorems.
 
+### Phase 2: settled details
+
+- File layout: `Theory/LU.lean`, `Theory/Cholesky.lean` (Mathlib only), `Impl/Cholesky.lean`,
+  `Spec/Triangular.lean`, `Spec/Cholesky.lean`; `Impl/LU.lean` and `Spec/LU.lean` are extended.
+- The packed Spec theorem of the old `LU.factor_spec` is renamed
+  `Spec.LinearAlgebra.LU.factor_spec_packed`; `Spec.LinearAlgebra.LU.factor_spec` states the base
+  theorem with `LU.lower` and `LU.upper`. The Spec LU loop is proved through the Theory recurrence.
+- `LU.det` takes the sign of the row permutation by an inversion count, `O(n²)`, and multiplies the
+  diagonal of `U`.
+- `Cholesky.factor` is the row-oriented (dot-product) form; the pivot test is marked `GAP(N18)`.
+- `Cholesky.solve` does forward substitution with `L`, then back substitution with `Lᵀ` in place
+  on `L`, without a transposed copy.
+- `Cholesky.factor_isSome_iff` turned out routine and is proved; no `Proof: hard` theorem of this
+  phase is left `sorry`.
+
 ## Phase 3: Orthogonal transformations, QR and full-rank least squares
 
 `Theory/Householder.lean` has `householderMatrix v = 1 - (2 / v·v) • vecMulVec v v`. To do
