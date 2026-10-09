@@ -28,8 +28,8 @@ The column loop of `Impl.LinearAlgebra.QR.factor` acts on a packed matrix
 their leading `1` implicit) and the scalars `τ : Fin n → ℝ`. `packedVec M j` is the vector `vⱼ`
 stored in column `j`, `reflAt M τ j = 1 - τⱼ vⱼ vⱼᵀ` its reflector `Hⱼ`, and
 `qAcc M τ k = H₀ ⋯ Hₖ₋₁` (`qAcc_transpose`: its transpose is the reversed product `qAccT`, what
-`applyQT` computes). `qrStep` is the Impl's column step formula by formula, `qrLoop` runs it over
-the columns `0, …, k-1`. `rPart k M` is `M` with the stored vectors of the columns `< k` replaced
+`applyQT` computes; `qTail` builds it from the right as `applyQ` does, `qTail_self`). `qrStep` is
+the Impl's column step formula by formula, `qrLoop` runs it over the columns `0, …, k-1`. `rPart k M` is `M` with the stored vectors of the columns `< k` replaced
 by `0`, and `upper M` is `M` with everything below the diagonal set to `0`.
 
 `Inv A k M τ` is the invariant after `k` columns: `A = qAcc M τ k * rPart k M`, every reflector
@@ -304,6 +304,34 @@ theorem reflAt_mul_self {M : Matrix (Fin m) (Fin n) ℝ} {τ : Fin n → ℝ} {k
   split_ifs with hk
   · exact reflector_mul_self (h _ rfl)
   · exact Matrix.one_mul 1
+
+/-- The last `r` of the first `K` reflectors, `qTail M τ K r = H_{K-r} ⋯ H_{K-1}`, built from the
+right as `applyQ` applies them (first `H_{K-1}`).
+Proof: not applicable (definition). -/
+noncomputable def qTail (M : Matrix (Fin m) (Fin n) ℝ) (τ : Fin n → ℝ) (K : ℕ) :
+    ℕ → Matrix (Fin m) (Fin m) ℝ
+  | 0 => 1
+  | r + 1 => reflAt M τ (K - 1 - r) * qTail M τ K r
+
+/-- Splitting the accumulated factor: `qAcc (K - r) * qTail K r = qAcc K` for `r ≤ K`.
+Proof: routine (induction on `r`, `qAcc (K - r) = qAcc (K - 1 - r) * H_{K-1-r}`). -/
+theorem qAcc_mul_qTail (M : Matrix (Fin m) (Fin n) ℝ) (τ : Fin n → ℝ) (K : ℕ) :
+    ∀ r, r ≤ K → qAcc M τ (K - r) * qTail M τ K r = qAcc M τ K
+  | 0, _ => by simp [qTail]
+  | r + 1, h => by
+    have e : qAcc M τ (K - 1 - r) * reflAt M τ (K - 1 - r) = qAcc M τ (K - r) := by
+      rw [show K - r = K - 1 - r + 1 by omega]
+      rfl
+    rw [qTail, ← Matrix.mul_assoc, show K - (r + 1) = K - 1 - r by omega, e,
+      qAcc_mul_qTail M τ K r (by omega)]
+
+/-- All `K` reflectors applied from the right are the accumulated factor:
+`qTail K K = qAcc K = H₀ ⋯ H_{K-1}`.
+Proof: routine (`qAcc_mul_qTail` at `r = K`, `qAcc 0 = 1`). -/
+theorem qTail_self (M : Matrix (Fin m) (Fin n) ℝ) (τ : Fin n → ℝ) (K : ℕ) :
+    qTail M τ K K = qAcc M τ K := by
+  have h := qAcc_mul_qTail M τ K K le_rfl
+  rwa [Nat.sub_self, qAcc, Matrix.one_mul] at h
 
 /-- The accumulated factor only depends on the first `k` columns and `τ`s.
 Proof: routine (induction on `k`). -/
