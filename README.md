@@ -70,8 +70,11 @@ tested by convergence tables of every method and the Lotka–Volterra RK4 exampl
 ODE Phase 3 is done: the adaptive solver `solve` with `solveFinal` and `solveFinalInPlace`
 (initial step, error control, FSAL, step doubling) is implemented and proved (`solve_accepted`,
 `solve_ts_strictMono`, `solve_sizes`, `solve_success_end`, `solve_error_le`), tested against SciPy
-`solve_ivp`; `solve_tendsto` stays `sorry`. Phase 4 remains: `Result.eval`, `solveUntil` and their
-final-state variants.
+`solve_ivp`; `solve_tendsto` stays `sorry`. ODE Phase 4 is done: the dense output `Result.eval` (cubic Hermite,
+with the error bound `solve_eval_error_le`) and the event solvers `solveUntil` and
+`solveUntilFinalInPlace` (Brent on the interpolant) are implemented and proved (`solve_eval_node`,
+`solve_eval_error_le`, `solveUntilFinalInPlace_eq`, `solveUntilFinal_eq`), tested against the exact
+solution and SciPy. Phase 5 remains: large states, examples and benchmarks.
 
 The linear algebra plan (`ai/notes/scilean_reborn_linalg_plan.md`) wrote the public API skeleton of
 the area, stopped for the owner's review: `LinearAlgebra/Basic.lean` (the factorization structures

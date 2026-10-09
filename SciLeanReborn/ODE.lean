@@ -50,7 +50,7 @@ Initial value problems `x' = f t x`, `x t0 = x0` on `[t0, t1]`, states in `R^[I]
 
 Implemented: `Method.tableau`, `step`, `stepError`, `errorNorm`, the fixed-step solvers
 `solveFixed`, `solveFixedFinal` and `solveFixedFinalInPlace`, the adaptive solvers `solve`,
-`solveFinal` and `solveFinalInPlace`, and the event solvers `solveUntil` and
+`solveFinal` and `solveFinalInPlace`, the dense output `Result.eval`, and the event solvers `solveUntil` and
 `solveUntilFinalInPlace` (`solveUntilFinal` is defined from it). Proved at `ℝ`: the one-step
 theorems (`step_eq`, the method formulas `step_euler` … `step_heunEuler`, `step_polynomial`,
 `Method.quadrature_conditions`), the fixed-step theorems `solveFixed_eq_iterate`,
@@ -58,8 +58,8 @@ theorems (`step_eq`, the method formulas `step_euler` … `step_heunEuler`, `ste
 and the adaptive ones `solve_sizes`, `solve_success_end`, `solve_accepted`, `solve_ts_strictMono`,
 `solve_error_le`, `solveFinal_eq` and `solveFinalInPlace_eq`, the dense output theorems
 `solve_eval_node` and `solve_eval_error_le`, and `solveUntilFinal_eq` (`Spec/Event.lean`).
-`solve_tendsto` stays `sorry` (`Proof: hard`). `Result.eval` is in `Impl/Dense.lean` and the event
-check in `Impl/Event.lean`.
+`solve_tendsto` stays `sorry` (`Proof: hard`), the only `sorry` here. `Result.eval` is in
+`Impl/Dense.lean` and the event check in `Impl/Event.lean`.
 -/
 
 @[expose] public section

@@ -94,6 +94,18 @@ is a decision for Tomáš.
   there; a stop inside the loop needs a new `LoopPreservesUntil` case, not a new induction.
   `Theory/Gronwall.lean` has the variable-step `chain_error_le` and `chain_error_le_times`.
 
+- **Where Phase 4 left the shared pieces** (Phase 5 builds on them, not around them).
+  `Impl/Adaptive.lean`: the loop, `adaptiveRun` and `adaptiveSolve` take an event check (a constant
+  `check : ε → R → R^[I] → R → R^[I] → Vector (R^[I]) s → EventStep R (R^[I]) ε`) and an event
+  state; `noEvent` is the check that always continues. `solveWith` and `solveFinalInPlaceWith`
+  are the two wrappers (the storing body and the unit-observer body); `solve` and
+  `solveFinalInPlace` are their `noEvent ()` instances, `solveUntil` and `solveUntilFinalInPlace`
+  (`Impl/Event.lean`) their `eventCheck` instances. A Phase 5 variant with another stop rule is a new
+  check, not a new loop. `Impl/Dense.lean`: `hermite`, `findStep`, `Result.eval`. `Spec/Adaptive.lean`
+  has the `LoopPreserves` stop clause and `solve_dxs` (`StoreDxs`); `Spec/Dense.lean` the dense
+  output theorems; `Spec/Event.lean` `solveUntilFinal_eq`. `Theory/Hermite.lean` has the
+  interpolant and its error bounds (Mathlib only).
+
 ## Phase 1: Tableaux and the single step [done]
 
 **Done.** Everything below is implemented and proved without `sorry`; the eight Phase 1
@@ -254,7 +266,63 @@ Tests: Lotka–Volterra, the Van der Pol oscillator at a non-stiff parameter, an
 known solution, against SciPy `solve_ivp` (`RK45`, and `DOP853` as a high-accuracy reference)
 at matching tolerances: errors, accepted and rejected step counts, `evals`.
 
-## Phase 4: Dense output and events
+## Phase 4: Dense output and events [done]
+
+**Done.** Everything below is implemented and proved without `sorry`. The proved base theorems
+`solve_eval_node`, `solve_eval_error_le`, `solveUntilFinalInPlace_eq` and `solveUntilFinal_eq`
+depend only on `propext`, `Classical.choice`, `Quot.sound` (`#print axioms` audits under
+`guard_msgs` in `SciLeanRebornTests/ODE.lean`); `solveUntilFinalInPlace_eq` keeps its Phase 2
+proof, which needs no loop. In `ODE.lean` the only `sorry` left is `solve_tendsto`. `Result.eval`,
+`solveUntil`, `solveUntilFinalInPlace` and the proofs are one-term delegations; signatures,
+docstrings and `ODE/Basic.lean` are unchanged.
+
+Modules: `ODE/Theory/Hermite.lean` (the interpolant, basis bounds, the remainder),
+`ODE/Impl/Dense.lean` (`hermite`, `findStep`, `Result.eval`), `ODE/Impl/Event.lean`
+(`eventCheck`, `solveUntil`, `solveUntilFinalInPlace`), `ODE/Impl/Adaptive.lean` (the event hook:
+`EventStep`, `noEvent`, `solveWith`, `solveFinalInPlaceWith`), `ODE/Spec/Dense.lean`
+(`hermite_eq`, `findStep_spec`, `eval_eq_hermite`, `eval_node`, `solve_eval_node`,
+`solve_eval_error_le`), `ODE/Spec/Event.lean` (`solveUntilFinal_eq` and the `_of_ne/_of_eq`
+lemmas), and `solve_dxs` in `ODE/Spec/Adaptive.lean`.
+
+Settled:
+
+- Hermite form: the cubic on `[a, b]` in the basis of `s = (t − a)/(b − a)`:
+  `h00 = (1 + 2s)(1 − s)²`, `h01 = s²(3 − 2s)`, `h10 = s(1 − s)²`, `h11 = s²(s − 1)`, with the
+  derivative terms scaled by `h = b − a`. `Impl.hermite` uses the factored basis and fills one result
+  buffer by `axpy`; it has no guard on `h = 0` (the docstring says why).
+- `findStep` is a direction-aware binary search (structural recursion on fuel): the largest
+  `i ≤ n − 2` with `dir·tᵢ ≤ dir·t`, and `0` before the first node, so backward runs work and the
+  two end pieces extend beyond the nodes. `Result.eval` is `0` with no points and `x₀` with one.
+  At a shared node both neighbouring pieces give the stored state.
+- Event hook: the check is called in the single acceptance branch of `adaptiveLoop`, after
+  `record` and `steps + 1` and before the FSAL swap and the `last` test, as
+  `check ev t x (if last then t1 else t + h) xNew ks` (the stages of the attempt). `.stop tE xE n`
+  returns status `.event`, `evals + n` and `fresh := false`; `.continue ev'` is the old code.
+  The end point's `dx` rule is unchanged, so after a stop it is one uncounted `f tE xE`.
+- The event state is `g` at the current point. A sign change is `g_prev ≠ 0` and
+  `g_prev · g_new ≤ 0` (exact tests, GAP(N18) in `Impl/Event.lean`; an exact zero at `tNew` is
+  located at `tNew`).
+- Derivative and `evals` rule of the location: the end derivatives of the step's Hermite
+  interpolant are `ks[0]` when stage 0 is reused and `ks[s − 1]` for an FSAL method; otherwise one
+  counted call of `f` each, into a new buffer; the count is added to `evals`. The check allocates
+  only at an event.
+- The event time is Brent (`Impl.Roots.brent`, the default `Roots.Config`: `xtol = 0`,
+  `rtol = 1e-12`, `maxIter = 100`) on `τ ↦ g τ (hermite … τ)` over `[t, tNew]`; the state is the
+  interpolant at that time, and the located point is the last entry of `ts`, `xs` and `dxs`.
+- Remainder: the proof of the Hermite error `M₄/24 (t − a)²(b − t)²` goes through Cauchy's
+  remainder (generalized Rolle with double zeros and a norming functional), not an integral Peano
+  kernel. The bound is the same, because the kernel has one sign, and no integration is needed.
+- `solve_dxs`: the `dxs` of `solve` are `f` at the stored points. It is proved with a separate
+  predicate `StoreDxs` beside `StoreChain` (a new conjunct would have changed the statements of
+  `adaptiveRun_storeChain` and `adaptiveSolve_storeChain`); `solve_eval_error_le` needs it.
+- `Examples.lotkaVolterraEvent` has the threshold 9, not 10: the predators peak at 9.32 on
+  `[0, 15]` and `u₁ − 10` never fires (SciPy agrees).
+- Tests: `testEval`, `testEvalError` (dense output against the exact solution and against the
+  theorem's bound), `testSolveUntil` (bouncing ball, `ln 2`, backward runs, equality with `solve`
+  when no event, `evals` against a reference loop, Lotka–Volterra against SciPy).
+- GAP: the exact zero test of the bracket (`req gPrev 0`) is GAP(N18); no new GAP number.
+
+Original text:
 
 Impl: `Result.eval` (cubic Hermite on the accepted interval, the extension rules of the
 docstring), `solveUntil` and the in-place final-state event solver (sign change test, Brent on
@@ -307,6 +375,31 @@ ODE area set to `done`. README status for the ODE area.
 - Phase 3, GAP(N18) sites (both in `Impl/Control.lean`; `design.md` §12 is not changed here, N18 is
   defined by the linalg plan): the `err = 0` test in `stepFactor` (should be
   `err ≤ machinePrec`) and the `d1 = 0 ∧ d2 = 0` test in `initialStep` (`max d1 d2 ≤ machinePrec`).
+- Phase 4. Dense output against the exact solution at 11 points per step (`testEvalError`),
+  maximum errors 9.7e-4 (`x' = −x`, defaults), 3.3e-7 (`rtol = atol = 1e-8`), 4.0e-3 and 2.9e-7
+  (oscillator), 2.6e-3 and 4.3e-7; the ratio to the `solve_eval_error_le` bound (`L = 1`,
+  `M₄ = max|y⁗|`) is 0.95–0.9993, so the bound is nearly attained. It is compared only where the
+  bound is at least 1e-9; below that, in the first tiny steps, it is at the rounding level (slack
+  1e-13). `eval` at every node is bitwise the stored state (36 runs, 233055 nodes);
+  `lotkaVolterraAt` differs from DOP853 (`1e-13`) by 1.3e-7 at `t = 7.5`.
+- Phase 4. Event times: the bouncing ball (three bounces, restarted from height 0) has time errors
+  ≤ 1.8e-14, height ≤ 3.6e-15, velocity ≤ 6.4e-14 (a quadratic is reproduced exactly by the cubic).
+  `x' = −x` against `ln 2`: 1.9e-4 to 2.4e-3 at the defaults for `dopri5`, `tsit5`, `rk4`,
+  `heunEuler`, ≤ 3.3e-7 at `rtol = 1e-8`. Backward runs agree with `−ln 3` and `−π/2` within
+  tolerance. Lotka–Volterra `u₁ = 9`: DOP853 at `1e-13` gives `t = 0.1399393840096231`, ours after 2
+  steps `0.142195` (`|dt| = 2.3e-3`, state error 4.8e-2, about the time error times `|u₀'| ≈ 21`),
+  SciPy's RK45 at the defaults `0.13971068247238316` (error 2.3e-4 after the same 2 steps). SciPy's
+  RK45 dense output is of order 4 and the cubic Hermite interpolant of order 3, so for a coarse step
+  the located time is worse than SciPy's; a higher-order continuous extension (`dopri5`'s) would
+  close it.
+- Phase 4, GAP: the exact bracket test `g tᵢ ≠ 0` in `Impl/Event.lean` is GAP(N18) (should compare
+  with `machinePrec` times the scale of `g`); `design.md` §12 is not changed.
+- Phase 4, questions for Tomáš (not changes): (a) Should `Result.eval` get the order-4 continuous
+  extension of `dopri5` (as SciPy), at the cost of storing extra stage data per step? The base
+  docstring says cubic Hermite, so this would change the contract. (b) `solveUntil` stops at the
+  first sign change; an exact zero at the start (`g t0 x0 = 0`) never fires until `g` leaves zero
+  and changes sign again, as with SciPy.
+
 - Phase 3, questions for Tomáš (not changes):
   (a) Step doubling needs one buffer more (`aux`) than the `solveFinalInPlace` docstring lists.
   (b) At `Float`, a step below the resolution of `t` (SciPy's 10-ulp `min_step`) is not detected,

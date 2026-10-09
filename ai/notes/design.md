@@ -802,6 +802,22 @@ final-state solvers, `fixedStore` for `solve`); the result does not depend on th
   `sorry` (`Proof: hard`).
 No new NumLean gap came up in this phase.
 
+*As built (Phase 4: dense output and events).* `Result.eval` is the cubic Hermite interpolant of
+the accepted points and `dxs` (`ODE/Impl/Dense.lean`), with a direction-aware binary search for the
+piece (`findStep`); outside the nodes the end pieces extend. Its error on an accepted step is
+the sum of the remainder `M₄/24 (t − a)²(b − t)²` and a term for the data error: the stored
+derivatives are `f` at the stored points (`solve_dxs`), so the data error is `L` times the state
+error (`norm_hermite_error_le`), proved by Cauchy's remainder with Rolle and a norming functional, not an integral Peano kernel.
+Events are one more argument of the single adaptive loop (`EventStep`, `noEvent`, `solveWith`,
+`solveFinalInPlaceWith`): the check runs in the acceptance branch, after the observer.
+`solveUntil` and `solveUntilFinalInPlace` (`ODE/Impl/Event.lean`) test `g` for a sign change between
+accepted points and locate the root by Brent (default `Roots.Config`) on `g` along the step's Hermite
+interpolant; the stages give the end derivatives, otherwise one counted `f` call each. The located
+point is the last entry. The exact bracket test is marked GAP(N18). Event times are third order in
+the step (the interpolant), so a coarse step locates worse than a method with a higher-order
+continuous extension (SciPy RK45's is order 4). Spec: `solve_eval_node`, `solve_eval_error_le`,
+`solveUntilFinalInPlace_eq`, `solveUntilFinal_eq`. No new NumLean gap came up in this phase.
+
 ### 5.6 Optimization
 
 Optim.jl's architecture, as ported to SciLean (`SciLean/Numerics/Optimization/Optimjl/`), kept;
