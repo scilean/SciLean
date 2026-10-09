@@ -24,6 +24,7 @@ public import SciLeanReborn.LinearAlgebra.Theory.Hessenberg
 public import SciLeanReborn.LinearAlgebra.Theory.Householder
 public import SciLeanReborn.LinearAlgebra.Theory.LeastSquares
 public import SciLeanReborn.LinearAlgebra.Theory.QR
+public import SciLeanReborn.LinearAlgebra.Theory.QRAlgorithm
 public import SciLeanReborn.LinearAlgebra.Theory.Rotation
 public import SciLeanReborn.LinearAlgebra.Theory.Schur
 public import SciLeanReborn.LinearAlgebra.Theory.SVD

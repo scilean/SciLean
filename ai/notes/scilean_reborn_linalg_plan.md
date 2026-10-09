@@ -573,6 +573,21 @@ Spec: the computed form is an orthogonal similarity; convergence of the QR algor
   `francisStepT_similar` (`∃ P, Pᵀ P = 1 ∧ francisStepT = (Pᵀ T P, Q P)`) and `francisStep_spec`
   (upper Hessenberg, the two boundary entries `0`, subdiagonal entries with `p + 1 < lo` or
   `p ≥ hi` unchanged), for an upper Hessenberg `T` with the two boundary entries `0`.
+- `Theory/QRAlgorithm.lean` (namespace `Theory.LinearAlgebra.Schur`; imports `Theory/Francis` and
+  `Theory/Hessenberg`; no NumLean, no `sorry`): `QRState n` (`T`, `Q`, `lo`, `hi`, `its`, `kdefl`,
+  `conv : Bool`; no work vector, no proof fields), `ent T i j` (`0` out of range), `setEnt`,
+  `negligibleT tol a c d` (`c = 0 ∨ |c| ≤ tol (|a| + |d|)`), `subNegl tol T m` (the test of
+  `t[m+1, m]` through `ent`), `deflSearch tol T hi k` (the Impl loop with its found flag as an
+  `Option`; pass `j` tests `m = hi - 2 - j`, the Impl's `hi - 1 - j` is `m + 1`),
+  `deflationIndexT = deflSearch … (hi - lo - 1)`, `scanT`, `finishBlockT`, `finishPairT` (a `dite`
+  on `lo + 1 < n` around `lanv2T`), `innerT`, `qrStepT s (h : lo + 3 ≤ hi ∧ hi ≤ n)`, `outerT` (its
+  `dite` tests `lo + 3 ≤ hi ∧ hi ≤ n` where the Impl tests `lo + 3 ≤ hi`; equal under the
+  invariant), `maxItersT`, `iterateT`, `schurT A tol maxIter` (from `hessLoop A 1 (n - 2)`).
+  `SchurInv`: `Qᵀ Q = 1`, upper Hessenberg, `lo ≤ hi ≤ n`, `T[lo, lo-1] = T[hi, hi-1] = 0`, the
+  finished part quasi-triangular (from row `hi`), `conv → hi = 0`. `scanT_inv` also gives that the
+  window left by the scan has no negligible subdiagonal entry (`deflSearch_spec`), which supplies
+  the `T[lo+1, lo] ≠ 0` of `lanv2T_eq_conj` in `finishPairT_inv`. `schurT_structure`: `Q` orthogonal,
+  `T` upper Hessenberg, `conv → IsQuasiUpperTriangular T`, for every `tol` and `maxIter`.
 
 ## Phase 5: Singular value decomposition and rank-deficient least squares
 
