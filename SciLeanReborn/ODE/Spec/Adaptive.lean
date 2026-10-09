@@ -937,4 +937,92 @@ theorem solve_ts_strictMono {I : Type} {nI : ℕ} [IndexType I nI] (f : ℝ → 
       (Impl.ODE.firstStageIsDerivative method.tableau)
     exact ⟨h0, h1, h2, fun heq => absurd heq ht⟩
 
+/-! ### The global error -/
+
+/-- The chain bound of `solve_error_le` for an abstract rate `Λ ≥ 0`: if on every accepted step
+`hᵢ = tᵢ₊₁ − tᵢ ≥ 0` the step map `u ↦ step … tᵢ hᵢ u` is `(1 + Λ hᵢ)`-Lipschitz, then
+`‖r.x − y t1‖ ≤ ∑ᵢ e^{Λ (t1 − tᵢ₊₁)} * ‖y tᵢ₊₁ − step … tᵢ hᵢ (y tᵢ)‖`. The accepted points form the
+chain `xᵢ₊₁ = step … tᵢ hᵢ xᵢ` (`solve_accepted`) from `x₀ = y t0` to `r.x` at the time `t1`
+(`solve_success_end`, `solve_sizes`), with increasing times (`solve_ts_strictMono`), so
+`chain_error_le_times` applies with `τ i = tsᵢ`; `t0 = t1` has no step, an empty sum, and
+`r.x = y t0 = y t1`. Proof: routine (those theorems). -/
+theorem solve_error_le_of_lipschitz {I : Type} {nI : ℕ} [IndexType I nI]
+    (f : ℝ → ℝ^[I] → ℝ^[I]) (y : ℝ → ℝ^[I]) (t0 t1 : ℝ) (ht : t0 ≤ t1)
+    (method : Method ℝ) (cfg : Config ℝ) (r : Result ℝ (ℝ^[I]))
+    (hr : r = Impl.ODE.solve f t0 t1 (y t0) method cfg) (hsucc : r.status = .success)
+    (Λ : ℝ) (hΛ0 : 0 ≤ Λ)
+    (hlip : ∀ k, k < r.steps → 0 ≤ r.ts[k + 1]! - r.ts[k]! → ∀ u v,
+      ‖Impl.ODE.step method f r.ts[k]! (r.ts[k + 1]! - r.ts[k]!) u -
+          Impl.ODE.step method f r.ts[k]! (r.ts[k + 1]! - r.ts[k]!) v‖ ≤
+        (1 + Λ * (r.ts[k + 1]! - r.ts[k]!)) * ‖u - v‖) :
+    ‖r.x - y t1‖ ≤ ∑ i ∈ Finset.range r.steps,
+      Real.exp (Λ * (t1 - r.ts[i + 1]!)) *
+        ‖y r.ts[i + 1]! - Impl.ODE.step method f r.ts[i]! (r.ts[i + 1]! - r.ts[i]!)
+          (y r.ts[i]!)‖ := by
+  obtain ⟨hsz1, hsz2, -⟩ := solve_sizes f t0 t1 (y t0) method cfg r hr
+  obtain ⟨-, hend1, hend2⟩ := solve_success_end f t0 t1 (y t0) method cfg r hr hsucc
+  obtain ⟨hts0, -, hmono, hsingle⟩ := solve_ts_strictMono f t0 t1 (y t0) method cfg r hr
+  obtain ⟨-, hxs0, hacc⟩ := solve_accepted f t0 t1 (y t0) method cfg
+  rw [← hr] at hxs0 hacc
+  have hback_ts : r.ts.back! = r.ts[r.steps]! := by simp [Array.back!, hsz1]
+  have hback_xs : r.xs.back! = r.xs[r.steps]! := by simp [Array.back!, hsz2, hsz1]
+  rcases ht.eq_or_lt with h01 | h01
+  · -- no step: `t0 = t1`
+    subst h01
+    have hn : r.steps = 0 := by have := hsingle rfl; omega
+    rw [hn]
+    simp only [Finset.range_zero, Finset.sum_empty]
+    have : r.x = y t0 := by rw [hend2, hback_xs, hn, hxs0]
+    rw [this, sub_self, norm_zero]
+  · -- the chain
+    have hpos : ∀ k, k < r.steps → 0 < r.ts[k + 1]! - r.ts[k]! := by
+      intro k hk
+      have := hmono k (by omega)
+      have h01' : 0 < t1 - t0 := sub_pos.mpr h01
+      exact pos_of_mul_pos_right this h01'.le
+    have key := Theory.ODE.chain_error_le_times
+      (fun k u => Impl.ODE.step method f r.ts[k]! (r.ts[k + 1]! - r.ts[k]!) u)
+      (fun k => r.ts[k]!) Λ r.steps hΛ0 (fun k hk => sub_nonneg.mp (hpos k hk).le)
+      (fun k hk u v => hlip k hk (hpos k hk).le u v)
+      (fun k => r.xs[k]!) (fun k => y r.ts[k]!)
+      (by show r.xs[0]! = y r.ts[0]!; rw [hxs0, hts0])
+      (fun k hk => (hacc k (by omega)).1)
+    rw [← hback_ts, hend1, ← hback_xs, ← hend2] at key
+    exact key
+
+/-- Global error of `solve` along the solution `y` with `y t0 = x0`, for an `L`-Lipschitz `f`: if
+it ends in `.success` and every accepted step `hᵢ = tᵢ₊₁ − tᵢ` has `hᵢ L ≤ 1`, then
+`‖r.x − y t1‖ ≤ ∑ᵢ e^{Λ (t1 − tᵢ₊₁)} * ‖y tᵢ₊₁ − step … tᵢ hᵢ (y tᵢ)‖`, with
+`Λ = rkIncrementLipschitz … L` (the coefficients enter as plain functions, GAP(N14); the base
+`Method.incrementLipschitz` unfolds to this). Each step is `(1 + hᵢ Λ)`-Lipschitz
+(`rkStep_lipschitz` through `step_eq_rkStep`, `Λ ≥ 0` by `rk_iSup_nonneg`), so
+`solve_error_le_of_lipschitz` applies. `hy` is unused (consistency is not needed: the local errors
+are the terms of the sum).
+Proof: routine (`solve_error_le_of_lipschitz`, `rkStep_lipschitz`). -/
+theorem solve_error_le {I : Type} {nI : ℕ} [IndexType I nI] (f : ℝ → ℝ^[I] → ℝ^[I])
+    (y : ℝ → ℝ^[I]) (t0 t1 : ℝ) (ht : t0 ≤ t1)
+    (_hy : ∀ t ∈ Set.Icc t0 t1, HasDerivWithinAt y (f t (y t)) (Set.Icc t0 t1) t)
+    (method : Method ℝ) (cfg : Config ℝ) (r : Result ℝ (ℝ^[I]))
+    (hr : r = Impl.ODE.solve f t0 t1 (y t0) method cfg) (hsucc : r.status = .success)
+    (L : NNReal) (hL : ∀ t, LipschitzWith L (f t))
+    (hh : ∀ i, i < r.steps → (r.ts[i + 1]! - r.ts[i]!) * L ≤ 1) :
+    ‖r.x - y t1‖ ≤ ∑ i ∈ Finset.range r.steps,
+      Real.exp (Theory.ODE.rkIncrementLipschitz
+          (fun i j : Fin method.stages => method.tableau.a[i, j])
+          (fun i : Fin method.stages => method.tableau.b[i]) L * (t1 - r.ts[i + 1]!)) *
+        ‖y r.ts[i + 1]! - Impl.ODE.step method f r.ts[i]! (r.ts[i + 1]! - r.ts[i]!)
+          (y r.ts[i]!)‖ := by
+  have hΛ0 : 0 ≤ Theory.ODE.rkIncrementLipschitz
+      (fun i j : Fin method.stages => method.tableau.a[i, j])
+      (fun i : Fin method.stages => method.tableau.b[i]) L := by
+    unfold Theory.ODE.rkIncrementLipschitz
+    have hα := Theory.ODE.rk_iSup_nonneg (fun i j : Fin method.stages => method.tableau.a[i, j])
+    have hL0 : (0 : ℝ) ≤ L := L.2
+    positivity
+  refine solve_error_le_of_lipschitz f y t0 t1 ht method cfg r hr hsucc _ hΛ0
+    (fun k hk hk0 u v => ?_)
+  simp only [step_eq_rkStep]
+  refine (Theory.ODE.rkStep_lipschitz _ _ _ f _ _ u v L hL hk0 (hh k hk)).trans (le_of_eq ?_)
+  ring
+
 end SciLeanReborn.Spec.ODE

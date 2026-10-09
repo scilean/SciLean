@@ -272,7 +272,8 @@ theorem solve_error_le (f : ℝ → ℝ^[I] → ℝ^[I]) (y : ℝ → ℝ^[I]) (
     (hh : ∀ i, i < r.steps → (r.ts[i + 1]! - r.ts[i]!) * L ≤ 1) :
     ‖r.x - y t1‖ ≤ ∑ i ∈ Finset.range r.steps,
       Real.exp (method.incrementLipschitz L * (t1 - r.ts[i + 1]!)) *
-        ‖y r.ts[i + 1]! - step method f r.ts[i]! (r.ts[i + 1]! - r.ts[i]!) (y r.ts[i]!)‖ := sorry
+        ‖y r.ts[i + 1]! - step method f r.ts[i]! (r.ts[i + 1]! - r.ts[i]!) (y r.ts[i]!)‖ :=
+  Spec.ODE.solve_error_le f y t0 t1 ht hy method cfg r hr hsucc L hL hh
 
 /-- Convergence of `solve` to the solution `y` (with `y t0 = x0`) of `x' = f t x` as the
 tolerances go to `0` with an unlimited step budget (`maxSteps` is a ℕ, so: large enough) and
