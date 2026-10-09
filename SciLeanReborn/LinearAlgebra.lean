@@ -799,7 +799,7 @@ orthogonal complement; the reindexing between `Fin (n + 1)` and `Fin 1 ⊕ Fin n
 theorem schur_theorem {n : ℕ} (A : Matrix (Fin n) (Fin n) ℂ) :
     ∃ U ∈ Matrix.unitaryGroup (Fin n) ℂ, ∃ T : Matrix (Fin n) (Fin n) ℂ,
       T.IsUpperTriangular ∧ A = U * T * star U :=
-  sorry
+  Theory.LinearAlgebra.Schur.schur_theorem A
 
 /-- Schur's theorem, real form: every real square matrix is orthogonally similar to a
 quasi-upper-triangular matrix, `A = Q T Qᵀ` (`IsQuasiUpperTriangular`, `Theory/Schur.lean`).
@@ -810,7 +810,7 @@ eigenvector `u + i v`, the span of `u` and `v`), so that the diagonal blocks are
 theorem schur_theorem_real {n : ℕ} (A : Matrix (Fin n) (Fin n) ℝ) :
     ∃ Q ∈ Matrix.orthogonalGroup (Fin n) ℝ, ∃ T : Matrix (Fin n) (Fin n) ℝ,
       IsQuasiUpperTriangular T ∧ A = Q * T * Matrix.transpose Q :=
-  sorry
+  Theory.LinearAlgebra.Schur.schur_theorem_real A
 
 /-- `hessenberg` is an exact orthogonal similarity: `Q` is orthogonal, `H` is upper Hessenberg
 and `A = Q H Qᵀ` (a finite number of exact reflections at `ℝ`).
