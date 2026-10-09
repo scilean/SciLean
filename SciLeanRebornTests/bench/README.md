@@ -139,8 +139,10 @@ catalogue has its `(entry, function)` pair.
   `solve_ivp`. Only `method = "dopri5"` is in the catalogue (any other method is `error`), the
   counterpart of SciPy's `RK45`: the same tableau, error estimate and step control, so the two take
   the same steps (Phase 3: identical accepted and rejected counts) and `evals` (`Result.evals`
-  against `nfev`) is comparable for these rows. `run_scipy.py` has no entries for the ODE rows yet
-  (`unsupported` there). The Lean timed call is `ODE.solve`, which stores
+  against `nfev`) is comparable for these rows. `run_scipy.py` calls
+  `solve_ivp(fun, (t0, t1), x0, method='RK45', rtol, atol)` with the same closed forms, and
+  `evals` is `nfev`. Measured: `nfev` equals the Lean `evals` on all four ODE problems (2558,
+  1436, 212 and, for the heat equation, 33776), as in Phase 3. The Lean timed call is `ODE.solve`, which stores
   every step (`ts`, `xs`, `dxs`), as SciPy's `solve_ivp` does; `t0`, `t1`, `x0` go through `hide`.
 * `ode.explicit.heat`: the 1D heat equation `u_t = u_xx` on `(0, 1)` with zero Dirichlet values on
   `n = 2001` interior nodes (`Δx = 1/(n+1)`, `duᵢ = (uᵢ₋₁ - 2 uᵢ + uᵢ₊₁)/Δx²`), initial value
@@ -149,5 +151,7 @@ catalogue has its `(entry, function)` pair.
   `ODE.solveFinalInPlace`; the initial state is built inside the timed call because the solver
   consumes it. The output `x_mid` is the middle node (`x = 1/2`); the reference is the exact
   semi-discrete value `e^{-λ₁ t1} - ½ e^{-λ₃ t1}`, `λₖ = (4/Δx²) sin²(kπΔx/2)`
-  (`0.5326766831053885`), so the error is the absolute error of that one value. The system is stiff
+  (`0.5326766831053885`), so the error is the absolute error of that one value. The SciPy side uses a vectorized numpy
+  right-hand side (`du[1:-1] = u[:-2] - 2u[1:-1] + u[2:]`, the boundary rows with the zero Dirichlet
+  value left out, divided by `Δx²`) and `t_eval = [t1]`; it reports the middle node. The system is stiff
   (`4/Δx² = 1.6e7`): the step is limited by stability, about `5000` steps and `3.4e4` evaluations.
