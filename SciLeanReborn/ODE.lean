@@ -53,8 +53,8 @@ theorems (`step_eq`, the method formulas `step_euler` … `step_heunEuler`, `ste
 `Method.quadrature_conditions`), the fixed-step theorems `solveFixed_eq_iterate`,
 `solveFixed_sizes`, `solveFixedFinal_eq`, `solveFixedFinalInPlace_eq` and `solveFixed_error_le`,
 and the adaptive ones `solve_sizes`, `solve_success_end`, `solve_accepted`, `solve_ts_strictMono`,
-`solve_error_le`, `solveFinal_eq` and `solveFinalInPlace_eq`, and the dense output theorem
-`solve_eval_node`.
+`solve_error_le`, `solveFinal_eq` and `solveFinalInPlace_eq`, and the dense output theorems
+`solve_eval_node` and `solve_eval_error_le`.
 `solve_tendsto` stays `sorry` (`Proof: hard`). `Result.eval` is implemented (`Impl/Dense.lean`);
 `solveUntil`, the other final-state solvers and their theorems are still `sorry` (ODE plan, Phase 4).
 -/
@@ -379,7 +379,8 @@ theorem solve_eval_error_le (f : ℝ → ℝ^[I] → ℝ^[I]) (y : ℝ → ℝ^[
       max ‖r.xs[i]! - y r.ts[i]!‖ ‖r.xs[i + 1]! - y r.ts[i + 1]!‖ +
       (r.ts[i + 1]! - r.ts[i]!) * (4 / 27) * L *
         (‖r.xs[i]! - y r.ts[i]!‖ + ‖r.xs[i + 1]! - y r.ts[i + 1]!‖) +
-      (r.ts[i + 1]! - r.ts[i]!) ^ 4 / 384 * M4 := sorry
+      (r.ts[i + 1]! - r.ts[i]!) ^ 4 / 384 * M4 :=
+  Spec.ODE.solve_eval_error_le f y t0 t1 ht hy method cfg x0 r hr L hL i hi hy4 M4 hM t htm
 
 /-- An in-place right-hand side that ignores `dx` and computes `fp t x` gives `solveFinal fp`.
 Proof: routine (`funext`, then `rfl`). -/

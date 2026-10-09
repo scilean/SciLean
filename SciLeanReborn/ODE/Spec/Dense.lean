@@ -21,6 +21,8 @@ base statement, from `solve_ts_strictMono` and `solve_sizes`.
 * `findStepLoop_spec`, `findStep_spec`: the invariant of the search and its contract.
 * `eval_eq_hermite`, `eval_node`: `Result.eval` on a result with strictly monotone times.
 * `solve_eval_node`: `solve`'s dense output interpolates the accepted states.
+* `solve_eval_error_le`: the error of the dense output on a step, from `solve_dxs` and
+  `Theory.ODE.norm_hermite_error_le`.
 -/
 
 @[expose] public section
@@ -297,5 +299,65 @@ theorem solve_eval_node (f : ℝ → ℝ^[I] → ℝ^[I]) (t0 t1 : ℝ) (x0 : �
     nlinarith
 
 end Solve
+
+section Error
+
+variable {I : Type} {nI : ℕ} [IndexType I nI]
+
+/-- Error of the dense output of `solve` on a step: the implementation of the base theorem
+`ODE.solve_eval_error_le`, whose docstring is the contract. Proof: routine (`solve_ts_strictMono`
+gives `t0 < t1` and the points of the step in `[t0, t1]`; `eval_eq_hermite` turns the dense output
+into `Theory.ODE.hermite`; `solve_dxs` and `hL` bound the derivative data by `L` times the node
+errors; `HasDerivWithinAt.mono` restricts `hy` to the step; then `Theory.ODE.norm_hermite_error_le`). -/
+theorem solve_eval_error_le (f : ℝ → ℝ^[I] → ℝ^[I])
+    (y : ℝ → ℝ^[I]) (t0 t1 : ℝ) (ht : t0 ≤ t1)
+    (hy : ∀ t ∈ Set.Icc t0 t1, HasDerivWithinAt y (f t (y t)) (Set.Icc t0 t1) t)
+    (method : SciLeanReborn.ODE.Method ℝ) (cfg : SciLeanReborn.ODE.Config ℝ) (x0 : ℝ^[I])
+    (r : Result ℝ (ℝ^[I])) (hr : r = Impl.ODE.solve f t0 t1 x0 method cfg) (L : NNReal)
+    (hL : ∀ t, LipschitzWith L (f t))
+    (i : ℕ) (hi : i + 1 < r.ts.size) (hy4 : ContDiffOn ℝ 4 y (Set.Icc r.ts[i]! r.ts[i + 1]!))
+    (M4 : ℝ) (hM : ∀ s ∈ Set.Icc r.ts[i]! r.ts[i + 1]!,
+      ‖iteratedDerivWithin 4 y (Set.Icc r.ts[i]! r.ts[i + 1]!) s‖ ≤ M4)
+    (t : ℝ) (htm : t ∈ Set.Icc r.ts[i]! r.ts[i + 1]!) :
+    ‖Impl.ODE.Result.eval r t - y t‖ ≤
+      max ‖r.xs[i]! - y r.ts[i]!‖ ‖r.xs[i + 1]! - y r.ts[i + 1]!‖ +
+      (r.ts[i + 1]! - r.ts[i]!) * (4 / 27) * L *
+        (‖r.xs[i]! - y r.ts[i]!‖ + ‖r.xs[i + 1]! - y r.ts[i + 1]!‖) +
+      (r.ts[i + 1]! - r.ts[i]!) ^ 4 / 384 * M4 := by
+  obtain ⟨hs, hxs, hdxs⟩ := solve_sizes f t0 t1 x0 method cfg r hr
+  obtain ⟨-, hmem, hmono, hone⟩ := solve_ts_strictMono f t0 t1 x0 method cfg r hr
+  have hdx := solve_dxs f t0 t1 x0 method cfg
+  rw [← hr] at hdx
+  have hlt : t0 < t1 := by
+    rcases ht.lt_or_eq with h | h
+    · exact h
+    · have := hone h; omega
+  have hstep : r.ts[i]! < r.ts[i + 1]! := by
+    have := hmono i hi
+    have h1 : 0 < t1 - t0 := by linarith
+    by_contra hc
+    nlinarith
+  have ha : r.ts[i]! ∈ Set.Icc t0 t1 := by
+    simpa [Set.uIcc_of_le ht] using hmem i (by omega)
+  have hb : r.ts[i + 1]! ∈ Set.Icc t0 t1 := by
+    simpa [Set.uIcc_of_le ht] using hmem (i + 1) hi
+  have hsub : Set.Icc r.ts[i]! r.ts[i + 1]! ⊆ Set.Icc t0 t1 :=
+    Set.Icc_subset_Icc ha.1 hb.2
+  have hLip : ∀ j, j < r.ts.size →
+      ‖r.dxs[j]! - f r.ts[j]! (y r.ts[j]!)‖ ≤ L * ‖r.xs[j]! - y r.ts[j]!‖ := by
+    intro j hj
+    rw [hdx j hj, ← dist_eq_norm, ← dist_eq_norm]
+    exact (hL _).dist_le_mul _ _
+  have hdir : (1 : ℝ) = 1 ∨ (1 : ℝ) = -1 := Or.inl rfl
+  have hts1 : ∀ k, k + 1 < r.ts.size → 0 < 1 * (r.ts[k + 1]! - r.ts[k]!) := by
+    intro k hk
+    have := hmono k hk
+    have h1 : 0 < t1 - t0 := by linarith
+    by_contra hc
+    nlinarith
+  rw [eval_eq_hermite r 1 hdir hxs hdxs hts1 hi (by rwa [Set.uIcc_of_le hstep.le])]
+  exact Theory.ODE.norm_hermite_error_le hstep hy4 ((hy _ ha).mono hsub) ((hy _ hb).mono hsub) hM
+    _ _ _ _ (hLip i (by omega)) (hLip (i + 1) hi) htm
+end Error
 
 end SciLeanReborn.Spec.ODE

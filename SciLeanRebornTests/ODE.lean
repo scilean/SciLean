@@ -172,6 +172,13 @@ info: 'SciLeanReborn.ODE.solve_eval_node' depends on axioms:
 #guard_msgs (whitespace := lax) in
 #print axioms SciLeanReborn.ODE.solve_eval_node
 
+/--
+info: 'SciLeanReborn.ODE.solve_eval_error_le' depends on axioms:
+[propext, Classical.choice, Quot.sound]
+-/
+#guard_msgs (whitespace := lax) in
+#print axioms SciLeanReborn.ODE.solve_eval_error_le
+
 namespace SciLeanRebornTests.ODE
 
 /-- Sum of `g i` over `Fin s`. -/
