@@ -27,6 +27,13 @@ for the other areas: `LinearAlgebra/Impl/LU.lean`
 for later (design §11 Q11). This plan gave the area a public API, first as a reviewed skeleton
 (Phase 1, done), and fills it in, one topic per phase.
 
+**State after Phase 2:** the direct methods are complete. `LU` (`factor`, `solve`, `lower`, `upper`,
+`det`, `rowPerm`), `solveUpperTriangular`, `solveLowerTriangular`, the tridiagonal solves and
+`Cholesky` (`factor`, `solve`) are implemented, and all their theorems are proved without
+`sorry`, with `Theory/LU.lean` and `Theory/Cholesky.lean` (Mathlib only). The `linalg.lu`,
+`linalg.tridiag` and `linalg.cholesky` comparison rows are `done`, and there is a `linalg.lu`
+benchmark. Phases 3–7 still have `sorry` bodies and theorems.
+
 ## Scope
 
 Topics, each with a proposed shape (Phase 1 settles names and signatures):
@@ -174,7 +181,8 @@ Settled by the planner:
   `_spec` and `_isSome_of_dominant` theorems (from `Spec.LinearAlgebra.Tridiagonal`),
   `solveUpperTriangular_spec`, `cgInPlace_eq` and `gmresInPlace_eq`. The others are `sorry` with
   a proof tag; `Cholesky.factor_isSome_iff`, `schur_theorem`, `schur_theorem_real` and
-  `cg_error_le` are `Proof: hard`.
+  `cg_error_le` were tagged `Proof: hard` (Phase 2 proved `Cholesky.factor_isSome_iff`; the
+  other three remain).
 
 Questions answered by the review (each with options; the recommendation is the decision):
 
@@ -242,8 +250,9 @@ Conventions fixed by the skeleton, which Phases 2–7 keep:
   a breakdown at `steps < k` means `h[steps+1, steps] = 0`; rows and columns after `steps` are 0.
 - `cgInPlace_eq` and `gmresInPlace_eq` are proved at a general `R`; their `#print axioms` shows
   `sorryAx` only because the bodies of `cgInPlace` and `gmresInPlace` are `sorry`. Phase 7 removes it.
-- `Proof: hard` theorems: `Cholesky.factor_isSome_iff`, `schur_theorem`, `schur_theorem_real`,
-  `cg_error_le`; they may stay `sorry` with the plan's reason if the phase cannot prove them.
+- `Proof: hard` theorems: `schur_theorem`, `schur_theorem_real`, `cg_error_le` (and
+  `Cholesky.factor_isSome_iff`, proved in Phase 2); they may stay `sorry` with the plan's reason
+  if the phase cannot prove them.
 
 The remaining phases (2 to 7) below were revised after the review to match this API: each
 phase implements the `sorry` bodies of its topic in `Impl/`, states the algorithm in `Theory/`,
@@ -252,15 +261,17 @@ adds the tests against SciPy values (the scaffold is `SciLeanRebornTests/LinearA
 with `runBase` for the base names), and updates `Examples.lean` (the `noncomputable` examples
 become computable), the comparison row and Findings.
 
-## Phase 2: Direct methods: Gaussian elimination, LU, Cholesky, triangular solves
+## Phase 2: Direct methods: Gaussian elimination, LU, Cholesky, triangular solves [done]
 
-Already done: `LU` is public (`Basic.lean`), and `LU.factor`, `LU.solve`, `LU.rowPerm`,
+All of this is done (see the settled details below). The original scope:
+
+Already done before the phase: `LU` is public (`Basic.lean`), and `LU.factor`, `LU.solve`, `LU.rowPerm`,
 `solveUpperTriangular`, `solveTridiagonal`, `solveCyclicTridiagonal` delegate, with
 `LU.mulVec_solve`, the tridiagonal theorems and `solveUpperTriangular_spec` proved.
-To do (`sorry` now): `LU.lower`, `LU.upper`, `LU.det`, `solveLowerTriangular`, `Cholesky.factor`,
+Done in the phase (were `sorry`): `LU.lower`, `LU.upper`, `LU.det`, `solveLowerTriangular`, `Cholesky.factor`,
 `Cholesky.solve`; theorems `LU.factor_spec`, `LU.factor_isSome_iff`, `LU.det_eq`,
 `solveLowerTriangular_spec`, `solveLowerTriangular_unit_spec`, `Cholesky.factor_spec`,
-`Cholesky.factor_isSome_iff` (hard), `Cholesky.mulVec_solve`. Theory: Gaussian elimination with
+`Cholesky.factor_isSome_iff` (tagged hard, proved), `Cholesky.mulVec_solve`. Theory: Gaussian elimination with
 partial pivoting as a recurrence, existence of `P A = L U`, determinant from the factors;
 Cholesky existence and uniqueness for SPD matrices (Mathlib's positive definiteness); the
 Cholesky statements assume a symmetric `A` (`factor` reads the lower triangle). Impl: Cholesky
@@ -279,8 +290,49 @@ lower-triangular solves. Spec: the base theorems.
 - `Cholesky.factor` is the row-oriented (dot-product) form; the pivot test is marked `GAP(N18)`.
 - `Cholesky.solve` does forward substitution with `L`, then back substitution with `Lᵀ` in place
   on `L`, without a transposed copy.
-- `Cholesky.factor_isSome_iff` turned out routine and is proved; no `Proof: hard` theorem of this
-  phase is left `sorry`.
+- `Cholesky.factor_isSome_iff` turned out routine and is proved (its proof tag is `routine`; the
+  Phase 1 notes above that call it hard are superseded); no `Proof: hard` theorem of this phase is
+  left `sorry`.
+- Theory (Mathlib only):
+  - `Theory/LU.lean` has `factorLoop piv fuel k M σ` (swap, `eliminate`, `none` on a zero pivot),
+    the invariant `Inv A k M σ` with `inv_zero`, `inv_step`, `inv_final`, `factorLoop_spec` (any
+    `piv` with `k ≤ piv M k`) and `factorLoop_spec_of_partialPivot`, `exists_pivot_of_isUnit`,
+    `factorLoop_isSome_of_isUnit`, `exists_lu` and `det_eq_of_lu`.
+  - `Theory/Cholesky.lean` has `pivot`, `RowsInv A L m` (the row formulas), `posDef_of_factor`,
+    `factor_of_rowsInv`, `rowsInv_of_factor`, `factor_unique`, `pivot_pos_of_posDef`, `chol` and
+    `exists_factor`.
+- Spec: the Impl LU loop is shown to follow the Theory recurrence (`FactorInv` is Theory's `Inv`
+  of the flat state read as a matrix, with `rmap perm` as the row map), so no invariant algebra is
+  duplicated. `Cholesky.factor_spec_symmLower` holds for any `A` (the factor is that of the
+  symmetric matrix built from the lower triangle); `Cholesky.factor_spec` is the symmetric case.
+  Two-variable `for_all_fast` loops use a different NumLean instance and are tied to the plain loop
+  by `forAllIn'_rco_mprod`.
+- Triangular solves: `solveLowerTriangular L b unitDiagonal` is `solveLower` on `⟨L, id⟩` when the
+  flag is set (the diagonal is never read) and the in-place `solveLowerDiag` otherwise; the entries
+  above the diagonal are never read.
+- `Cholesky.factor` reads only `j ≤ i` and returns `L` with zeros above the diagonal.
+- Tests compare with SciPy (`lu`, `det`, `solve_triangular`, `cholesky`, `cho_solve`) with the
+  tolerances stated at each check; `plan_values.py` holds the values. Benchmark `linalg.lu`
+  (100×100, `Float`): Lean is about 33× slower than SciPy's LAPACK (N9).
+- Stale base texts: see the Findings below.
+
+**Findings (Phase 2).** No `Proof: hard` theorem is left `sorry`: `Cholesky.factor_isSome_iff`
+(tagged hard) is proved and now tagged `routine`. GAPs used: N18 for the exact LU pivot test and
+the Cholesky pivot test `rle pivot 0` (design §12 lists the Cholesky site) and N9 for performance;
+no new gap was added. Timings of benchmark `linalg.lu` (100×100, diagonal 20, off-diagonal
+`1/(1+|i-j|)`, `b_i = i+1`, 100 repetitions, each call including the matrix construction): Lean
+`Float` median 11.9 ms (min 8.0 ms); SciPy 1.16.2 `lu_factor`/`lu_solve` median 0.357 ms (min
+0.348 ms); Lean is about 33× slower (N9). They were measured while the ODE plan may have been
+running, so they are not final (see Status). Measured `Float` accuracy (never a theorem): benchmark
+error 5.7e-14 against NumPy; 50×50 `max |L U - P A|` within 1e-12; 50×50 `det` within relative
+1e-10 of NumPy; 50×50 lower triangular residual within 1e-12, and 1e-9 for the unit-diagonal
+variant (garbage on the diagonal); 50×50 Cholesky `max |L Lᵀ - A|` within 1e-12 and the
+`Cholesky.solve` residual within 1e-12 (SciPy reaches 1.1e-14); the 3×3 dyadic cases match SciPy
+exactly at 1e-15/1e-14. Awkward base API and open questions for Tomáš: two base texts are stale and
+need a base-file `decision` to refresh: the `LU.factor_spec` docstring ("once `LU.lower` and
+`LU.upper` are implemented") and the 'Skeleton for review' paragraph of the module docstring of
+`LinearAlgebra.lean`. The Higham §10.1 Algorithm 10.2 citation in `Impl/Cholesky.lean` was written
+from memory and is unchecked (step s7).
 
 ## Phase 3: Orthogonal transformations, QR and full-rank least squares
 
