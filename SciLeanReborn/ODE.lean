@@ -9,6 +9,7 @@ public import SciLeanReborn.ODE.Impl.Error
 public import SciLeanReborn.ODE.Impl.Fixed
 public import SciLeanReborn.ODE.Impl.Step
 public import SciLeanReborn.ODE.Impl.Vec
+public import SciLeanReborn.ODE.Spec.Adaptive
 public import SciLeanReborn.ODE.Spec.Fixed
 public import SciLeanReborn.ODE.Spec.Step
 public import SciLeanReborn.ODE.Spec.Tableau
@@ -322,7 +323,8 @@ theorem solve_accepted (f : ℝ → ℝ^[I] → ℝ^[I]) (t0 t1 : ℝ) (x0 : ℝ
 planned. -/
 theorem solve_success_end (f : ℝ → ℝ^[I] → ℝ^[I]) (t0 t1 : ℝ) (x0 : ℝ^[I]) (method : Method ℝ)
     (cfg : Config ℝ) (r : Result ℝ (ℝ^[I])) (hr : r = solve f t0 t1 x0 method cfg)
-    (hsucc : r.status = .success) : r.t = t1 ∧ r.ts.back! = t1 ∧ r.x = r.xs.back! := sorry
+    (hsucc : r.status = .success) : r.t = t1 ∧ r.ts.back! = t1 ∧ r.x = r.xs.back! :=
+  Spec.ODE.solve_success_end f t0 t1 x0 method cfg r hr hsucc
 
 /-- The accepted times start at `t0`, lie between `t0` and `t1` and move strictly towards `t1`;
 for `t0 = t1` there is only `t0`. Proof: planned. -/
@@ -336,7 +338,8 @@ theorem solve_ts_strictMono (f : ℝ → ℝ^[I] → ℝ^[I]) (t0 t1 : ℝ) (x0 
 /-- `ts`, `xs` and `dxs` of `solve` have `steps + 1` entries. Proof: planned. -/
 theorem solve_sizes (f : ℝ → ℝ^[I] → ℝ^[I]) (t0 t1 : ℝ) (x0 : ℝ^[I]) (method : Method ℝ)
     (cfg : Config ℝ) (r : Result ℝ (ℝ^[I])) (hr : r = solve f t0 t1 x0 method cfg) :
-    r.ts.size = r.steps + 1 ∧ r.xs.size = r.ts.size ∧ r.dxs.size = r.ts.size := sorry
+    r.ts.size = r.steps + 1 ∧ r.xs.size = r.ts.size ∧ r.dxs.size = r.ts.size :=
+  Spec.ODE.solve_sizes f t0 t1 x0 method cfg r hr
 
 /-- Dense output interpolates the accepted states. Proof: routine. -/
 theorem solve_eval_node (f : ℝ → ℝ^[I] → ℝ^[I]) (t0 t1 : ℝ) (x0 : ℝ^[I]) (method : Method ℝ)
@@ -395,7 +398,8 @@ theorem solveUntilFinalInPlace_eq (f : R → R^[I] → R^[I] → R^[I]) (fp : R 
 are the same; the storing one appends to the arrays). -/
 theorem solveFinal_eq (f : ℝ → ℝ^[I] → ℝ^[I]) (t0 t1 : ℝ) (x0 : ℝ^[I]) (method : Method ℝ)
     (cfg : Config ℝ) :
-    solveFinal f t0 t1 x0 method cfg = (solve f t0 t1 x0 method cfg).final := sorry
+    solveFinal f t0 t1 x0 method cfg = (solve f t0 t1 x0 method cfg).final :=
+  Spec.ODE.solveFinal_eq f t0 t1 x0 method cfg
 
 /-- `solveFixedFinal` is `solveFixed` without the arrays. Proof: planned. -/
 theorem solveFixedFinal_eq (f : ℝ → ℝ^[I] → ℝ^[I]) (t0 t1 : ℝ) (x0 : ℝ^[I]) (steps : ℕ)
