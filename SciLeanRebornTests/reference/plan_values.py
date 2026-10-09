@@ -680,3 +680,29 @@ re50, im50 = sorted_eigs(Hs50)
 print("schur 50x50: sorted eigenvalues re =", repr(re50), " im =", repr(im50),
       " max |lambda|", repr(float(np.abs(np.linalg.eigvals(Hs50)).max())),
       " complex pairs", sum(1 for x in im50 if x > 0))
+
+# Linear algebra: `svd` (one-sided Jacobi). Singular values are compared with
+# `scipy.linalg.svdvals` (SciPy 1.16.2, LAPACK `gesdd`), singular vectors with
+# `numpy.linalg.svd(A, full_matrices=False)` (NumPy 2.3.3) up to the sign of each column pair
+# `(u_k, v_k)` (the tests fix it by the sign of `u_k . u_np_k`); only for simple singular values.
+import scipy.linalg as sla
+
+svd_a53 = np.array([[1.0, 2.0, 0.5], [0.3, -1.0, 4.0], [2.5, 1.5, -0.5], [-1.0, 0.7, 2.0], [0.2, 3.0, 1.0]])
+svd_rank = np.array([[1.0, 2.0, 3.0], [0.0, 1.0, 1.0], [2.0, -1.0, 1.0], [1.0, 1.0, 2.0]])  # col 2 = col 0 + col 1
+svd_zcol = np.array([[1.0, 0.0, 2.0], [2.0, 0.0, -1.0], [0.0, 0.0, 3.0], [1.0, 0.0, 1.0]])  # zero column 1
+svd_wide = np.array([[1.0, 2.0, 3.0], [4.0, 5.0, 6.0]])
+svd_ties = np.array([[2.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 2.0]])
+svd_1x1 = np.array([[-4.0]])
+svd_a50 = np.array([[((37 * i + 91 * j + 17 * i * j + 5 * i * i * j) % 101 - 50) / 50 for j in range(30)]
+                    for i in range(50)])
+for name, M in [("5x3", svd_a53), ("rank-deficient 4x3", svd_rank), ("zero column 4x3", svd_zcol),
+                ("wide 2x3", svd_wide), ("ties 3x3", svd_ties), ("1x1", svd_1x1)]:
+    U, s, Vt = np.linalg.svd(M, full_matrices=False)
+    print(f"svd {name}: svdvals =", repr(sla.svdvals(M).tolist()))
+    print(f"svd {name}: U =", repr(U.tolist()))
+    print(f"svd {name}: V =", repr(Vt.T.tolist()))
+s50 = sla.svdvals(svd_a50)
+print("svd 50x30: sum sigma =", repr(float(s50.sum())), " sigma_0 =", repr(float(s50[0])),
+      " sigma_29 =", repr(float(s50[-1])), " sum sigma^2 =", repr(float((s50 ** 2).sum())),
+      " ||A||_F^2 =", repr(float((svd_a50 ** 2).sum())), " cond =", repr(float(s50[0] / s50[-1])))
+print("svd 50x30: sigma[:5] =", repr(s50[:5].tolist()), " sigma[-3:] =", repr(s50[-3:].tolist()))

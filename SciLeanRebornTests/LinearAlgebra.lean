@@ -10,21 +10,22 @@ import SciLeanReborn.LinearAlgebra.Impl.SVD
 `LU.factor`, `LU.solve`, `Cholesky.factor`, `Cholesky.solve` (and `solveLower`, `solveUpper`
 through it), `Tridiagonal.solve`, `Tridiagonal.solveCyclic`, the Householder QR (`QR.factor`,
 `QR.r`, `QR.applyQT`, `QR.applyQ`, `QR.q`), `QR.lstsq`, `givens`, `hessenberg`, `Schur.eigenvalues`,
-`schur`, the QR algorithm kernels `Schur.lanv2`, `Schur.francisStep` and the kernels of one-sided
-Jacobi `SVD.colDots`, `SVD.skip`, `SVD.rotation`, `SVD.rotateCols`, `SVD.pair`, `SVD.sweep` and
-`SVD.iterate` of `SciLeanReborn.Impl.LinearAlgebra` at `Float`.
+`schur`, the QR algorithm kernels `Schur.lanv2`, `Schur.francisStep`, the kernels of one-sided
+Jacobi `SVD.colDots`, `SVD.skip`, `SVD.rotation`, `SVD.rotateCols`, `SVD.pair`, `SVD.sweep`,
+`SVD.iterate` and `svd` itself of `SciLeanReborn.Impl.LinearAlgebra` at `Float`.
 
 The base entry points `LinearAlgebra.LU.factor`, `LU.solve`, `LU.lower`, `LU.upper`, `LU.det`,
 `LU.rowPerm`, `solveUpperTriangular`, `solveLowerTriangular`, `Cholesky.factor`, `Cholesky.solve`,
 `solveTridiagonal`, `solveCyclicTridiagonal`, `QR.factor`, `QR.r`, `QR.applyQT`, `QR.applyQ`,
-`QR.q`, `lstsq`, `givens`, `hessenberg`, `schur` and `Schur.eigenvalues` (which delegate to the
-above) are tested on the same systems by `runBase`, which also checks `Examples.luSolve`,
-`Examples.tridiagonal`, `Examples.cholesky`, `Examples.qr`, `Examples.lineFit`, `Examples.schur` and
-`Examples.schurEigenvalues`. Phases 2 to 4 are fully tested: LU, Cholesky, triangular and
-tridiagonal solves; Householder QR, Givens rotations and full-rank least squares; the Hessenberg
-reduction, `schur` (with its kernels) and `Schur.eigenvalues`. The theorems of the base entry
-points have no runtime content. Still to be tested, when implemented, against SciPy:
-`lstsqMinNorm` (minimum-norm least squares by SVD), `svd` (and truncation),
+`QR.q`, `lstsq`, `givens`, `hessenberg`, `schur`, `Schur.eigenvalues` and `svd` (which delegate to
+the above) are tested on the same systems by `runBase`, which also checks `Examples.luSolve`,
+`Examples.tridiagonal`, `Examples.cholesky`, `Examples.qr`, `Examples.lineFit`, `Examples.schur`,
+`Examples.schurEigenvalues` and `Examples.svd`. Phases 2 to 4 are fully tested: LU, Cholesky,
+triangular and tridiagonal solves; Householder QR, Givens rotations and full-rank least squares;
+the Hessenberg reduction, `schur` (with its kernels) and `Schur.eigenvalues`; Phase 5 so far `svd`
+(with its kernels). The theorems of the base entry points have no runtime content. Still to be
+tested, when implemented, against SciPy: `lstsqMinNorm` (minimum-norm least squares by SVD),
+`SVD.truncate`,
 `scipy.sparse.linalg.cg`, `gmres` and `eigsh` (Arnoldi, Lanczos, Ritz values). No test may call an
 entry point whose body is still `sorry`: compiled `sorry` panics.
 
@@ -173,6 +174,38 @@ Reference: `numpy.linalg.solve`, `numpy.linalg.det` and `numpy.linalg.lstsq` (Nu
   `max |Qᵀ Q - I| = 0.12`, in about 4.5 minutes (not kept as a test); the NumPy model of the same
   iteration gives `0.025` there and `0.11` for the symmetric 5×5 (150 steps). A positive `tol`
   (the N18 fix) deflates long before.
+
+* `svd` (one-sided Jacobi): `scipy.linalg.svdvals` (SciPy 1.16.2) and `numpy.linalg.svd(A,
+  full_matrices=False)` (NumPy 2.3.3), `reference/plan_values.py`; the explicit
+  `tol = 2.220446049250313e-16` (the default `tol = 0` stops only on exact zeros at `Float`,
+  GAP(N18)). Checks per case: `σ` nonnegative and nonincreasing, `σ` against SciPy at relative
+  `1e-12` (plus an absolute `1e-14` for the rounding-level ones), `max |U Σ Vᵀ - A| ≤ 1e-13 ‖A‖∞`,
+  `max |Vᵀ V - I| ≤ 1e-14`, unit columns of `U` and `|uᵢᵀ uⱼ| ≤ tol` (`+ 1e-15`) for `i ≠ j` with
+  both `σ > 0`, and the singular vectors against NumPy at `1e-12` up to the sign of each pair
+  `(uₖ, vₖ)` (simple singular values only). Measured (the sweep count includes the final
+  rotation-free sweep): the generic 5×3 `A` (`svdA53`; `σ = [4.652…, 4.399…, 2.373…]`) 3 sweeps
+  (`max |U Σ Vᵀ - A| = 9e-16`, `max |Vᵀ V - I| = 4e-16`); the rank-deficient 4×3
+  `[[1,2,3],[0,1,1],[2,-1,1],[1,1,2]]` (column 2 = column 0 + column 1; `σ = [4.748…, 2.336…,
+  4.1e-16]`, ours `2.1e-16`) 6 sweeps; the 4×3 matrix with the zero column 1 (`σ₂ = 0` exactly, its
+  column of `U` exactly `0`, `v₂ = e₁` exactly) 2 sweeps; the ties `diag(2, 1, 2)` 1 sweep with
+  `σ = [2, 2, 1]` and the stable order `π = (0, 2, 1)` (NumPy has other equally valid vectors), `U`
+  and `V` exact; the 1×1 `[[-4]]` 1 sweep, `σ = 4`, `u = -1`, `v = 1` exactly (NumPy has the signs
+  the other way); the 50×30 `qrA50` (`Σσ = 111.45731116114659`, `σ₀ = 6.626993734593848`,
+  `σ₂₉ = 0.8903052161486511`, `Σσ² = ‖A‖_F² = 495.7692`, condition number 7.44) 9 sweeps
+  (`max |U Σ Vᵀ - A| = 8e-15`, `max |Vᵀ V - I| = 8e-15`). `Examples.svd` (default config) is
+  `converged` in 1 sweep with `σ = [3, 2]`, `U = [[1,0],[0,1],[0,0]]` and `V = 1`, exact.
+  `maxIter := 1` gives status `maxIter` after one sweep with `A = U Σ Vᵀ` still. At the default
+  `tol = 0` the generic 5×3 runs the 30 sweeps to `maxIter` (a rotation with `γ` at the rounding
+  level every time), with `A = U Σ Vᵀ` and `V` orthogonal to rounding.
+  **Finding (GAP(N18)):** the wide 2×3 `[[1,2,3],[4,5,6]]` ends in `maxIter` after the 30 sweeps,
+  for every `tol` tried (`1`, `√2`, `2`, `4`, `10` and `100` times `eps`): three columns in `ℝ²`
+  have `σ₂ = 0`, the third column shrinks by `eps` per rotation until `‖wⱼ‖² = α` underflows to `0`,
+  and then `|γ| ≤ tol √(α β) = 0` fails for the nonzero `γ` of its denormal entries, while the
+  rotation (`ζ² = ∞` makes `t = 0`) does nothing and also never clears them; an overflow-safe `t`
+  does not help either (the entries stay at the denormal floor). Everything else is right
+  (`σ₂ = 0` exactly, its column of `U` `0`, `A = U Σ Vᵀ`, `V` orthogonal, `σ₀`, `σ₁`, the first
+  two singular vectors as NumPy). The test checks `maxIter`; the fix is an absolute floor in the
+  Jacobi test (N18, as in `gesvj`).
 
 Tridiagonal systems: `d_i = 4 + i % 3`, `l_i = -1 + 0.1 (i % 4)`, `u_i = -1.5 + 0.2 (i % 3)`,
 `b_i = i + 1` (diagonally dominant). They are checked against `numpy.linalg.solve` of the dense
@@ -1419,6 +1452,193 @@ def checkSVDKernels : IO Unit := do
     (Hessenberg.identity 2)
   expect "svd iterate m = 0" (conv00 && its00 == 1 && fentM v00 1 1 == 1 && fentM v00 0 1 == 0)
 
+/-- `max |U Σ Vᵀ - A|`. -/
+def svdReconError {m n : ℕ} (s : SciLeanReborn.LinearAlgebra.SVD Float (Fin m) (Fin n))
+    (A : Float^[Fin m, Fin n]) : Float :=
+  (List.finRange m).foldl (fun e r =>
+    (List.finRange n).foldl (fun e c =>
+      let t := (List.finRange n).foldl
+        (fun acc k => acc + s.u[(r, k)] * s.sigma[k] * s.v[(c, k)]) (0 : Float)
+      max e (t - A[(r, c)]).abs) e) 0
+
+/-- The measures of the columns of `U` with `σₖ > 0`: the largest `|‖uₖ‖² - 1|` and the largest
+`|uᵢᵀ uⱼ|`, `i ≠ j`. -/
+def svdUDefect {m n : ℕ} (s : SciLeanReborn.LinearAlgebra.SVD Float (Fin m) (Fin n)) :
+    Float × Float :=
+  let pos := (List.finRange n).filter fun k => s.sigma[k] > 0
+  let dot : Fin n → Fin n → Float := fun i j =>
+    (List.finRange m).foldl (fun acc r => acc + s.u[(r, i)] * s.u[(r, j)]) 0
+  (pos.foldl (fun e k => max e (dot k k - 1).abs) 0,
+    pos.foldl (fun e i => pos.foldl (fun e j => if i = j then e else max e (dot i j).abs) e) 0)
+
+/-- The singular values of `s` as a list. -/
+def svdSigmas {m n : ℕ} (s : SciLeanReborn.LinearAlgebra.SVD Float (Fin m) (Fin n)) : List Float :=
+  (List.finRange n).map fun k => s.sigma[k]
+
+/-- Checks the singular vectors `k ∈ ks` of `s` (simple singular values) against `numpy.linalg.svd`
+(`Uref`, `Vref` as lists of rows) entry by entry at absolute `tol`, up to the sign of the pair
+`(uₖ, vₖ)`, which is fixed by the sign of `uₖ · Uref[:, k]`. -/
+def checkSVDVectors {m n : ℕ} (pre : String)
+    (s : SciLeanReborn.LinearAlgebra.SVD Float (Fin m) (Fin n))
+    (Uref Vref : List (List Float)) (ks : List ℕ) (tol : Float) : IO Unit := do
+  for k in ks do
+    if hk : k < n then
+      let kf : Fin n := ⟨k, hk⟩
+      let dot := (List.finRange m).foldl
+        (fun acc r => acc + s.u[(r, kf)] * (Uref[r.val]!)[k]!) (0 : Float)
+      let sg : Float := if dot < 0 then -1 else 1
+      for r in List.finRange m do
+        expectNear s!"{pre} u[{r},{k}] (numpy, up to sign)" s.u[(r, kf)]
+          (sg * (Uref[r.val]!)[k]!) tol
+      for r in List.finRange n do
+        expectNear s!"{pre} v[{r},{k}] (numpy, up to sign)" s.v[(r, kf)]
+          (sg * (Vref[r.val]!)[k]!) tol
+
+/-- Runs `svd` on `A` with `cfg` and checks: the status `converged` and the sweep count `its`
+(measured), `σ` nonnegative and nonincreasing, the first `sigmaRef.length` singular values against
+`scipy.linalg.svdvals` (`sigmaRef`) at relative `1e-12` plus the absolute `atol`,
+`max |U Σ Vᵀ - A| ≤ rtol · max |A|`, `max |Vᵀ V - I| ≤ vtol`, and for the columns of `U` with
+`σₖ > 0` unit norm (`‖uₖ‖² - 1 ≤ 1e-14`) and pairwise `|uᵢᵀ uⱼ| ≤ cfg.tol` (plus `1e-15`, the
+rounding of the dot product). The status is `converged` unless `status` says otherwise. Returns the
+result. -/
+def checkSVDCase {m n : ℕ} (pre : String)
+    (svd : {m n : ℕ} → Float^[Fin m, Fin n] → SciLeanReborn.LinearAlgebra.Config Float →
+      SciLeanReborn.LinearAlgebra.SVD Float (Fin m) (Fin n))
+    (A : Float^[Fin m, Fin n]) (cfg : SciLeanReborn.LinearAlgebra.Config Float)
+    (sigmaRef : List Float) (atol : Float) (its : ℕ)
+    (status : SciLeanReborn.LinearAlgebra.Status := .converged) (rtol : Float := 1e-13)
+    (vtol : Float := 1e-14) :
+    IO (SciLeanReborn.LinearAlgebra.SVD Float (Fin m) (Fin n)) := do
+  let s := svd A cfg
+  expect s!"{pre} status" (s.status == status) s!"{repr s.status}"
+  expect s!"{pre} sweeps" (s.iterations == its) s!"{s.iterations}, want {its}"
+  let sig := svdSigmas s
+  expect s!"{pre} σ nonnegative" (sig.all (0 ≤ ·)) s!"{sig}"
+  expect s!"{pre} σ nonincreasing" ((sig.zip sig.tail).all fun (a, b) => b ≤ a) s!"{sig}"
+  for k in List.range sigmaRef.length do
+    expectNear s!"{pre} σ[{k}] (scipy)" sig[k]! sigmaRef[k]! (1e-12 * sigmaRef[k]!.abs + atol)
+  let scale := (List.finRange m).foldl (fun e i =>
+    (List.finRange n).foldl (fun e j => max e A[(i, j)].abs) e) (0 : Float)
+  let recon := svdReconError s A
+  expect s!"{pre} max |U Σ Vᵀ - A|" (recon ≤ rtol * scale) s!"{recon}"
+  let vo := hessOrthError s.v
+  expect s!"{pre} max |Vᵀ V - I|" (vo ≤ vtol) s!"{vo}"
+  let (unit, ortho) := svdUDefect s
+  expect s!"{pre} unit columns of U" (unit ≤ 1e-14) s!"{unit}"
+  expect s!"{pre} |uᵢᵀ uⱼ| ≤ tol" (ortho ≤ cfg.tol + 1e-15) s!"{ortho}"
+  return s
+
+/-- The 4×3 rank-deficient matrix of the `svd` tests (column 2 is column 0 plus column 1). -/
+def svdRank43 : Float^[4, 3] :=
+  ⊞[[1.0, 2.0, 3.0], [0.0, 1.0, 1.0], [2.0, -1.0, 1.0], [1.0, 1.0, 2.0]]
+
+/-- The 4×3 matrix of the `svd` tests with the exactly zero column 1. -/
+def svdZcol43 : Float^[4, 3] :=
+  ⊞[[1.0, 0.0, 2.0], [2.0, 0.0, -1.0], [0.0, 0.0, 3.0], [1.0, 0.0, 1.0]]
+
+/-- `svd` tests of one entry point (the Impl or the base one); throws on failure. The references
+are `scipy.linalg.svdvals` and `numpy.linalg.svd(full_matrices=False)` (SciPy 1.16.2, NumPy
+2.3.3), computed by `reference/plan_values.py`. The tolerance `tol = 2.220446049250313e-16` is
+given explicitly (the default `tol = 0` stops only on exact zeros at `Float`, GAP(N18)), the
+sweep counts are the measured ones, the final rotation-free sweep included. -/
+def checkSVDWith (pre : String)
+    (svd : {m n : ℕ} → Float^[Fin m, Fin n] → SciLeanReborn.LinearAlgebra.Config Float →
+      SciLeanReborn.LinearAlgebra.SVD Float (Fin m) (Fin n)) : IO Unit := do
+  let cfg : SciLeanReborn.LinearAlgebra.Config Float := { tol := 2.220446049250313e-16 }
+  -- generic 5×3: singular values at relative `1e-12`, vectors at `1e-12`
+  let s53 ← checkSVDCase s!"{pre} svd 5×3" svd svdA53 cfg
+    [4.652040001233575, 4.398783664649178, 2.3725990176467366] 0 3
+  checkSVDVectors s!"{pre} svd 5×3" s53
+    [[0.1049763001271132, 0.5086802107842507, -0.029115955819088813],
+     [0.8422651987398673, -0.1715150441554798, -0.4555285716384648],
+     [-0.14084448593986768, 0.5551274831277704, -0.6471981889685333],
+     [0.45223718794989803, 0.044959700658218416, 0.4266743266927792],
+     [0.23497588816475773, 0.6337500576550542, 0.4367258919217813]]
+    [[-0.08591872926964407, 0.4380380721413582, -0.8948411140059288],
+     [0.038244376363183286, 0.898950472518162, 0.43637760670772774],
+     [0.9955678478322207, 0.003270369100763476, -0.09398917516748395]] [0, 1, 2] 1e-12
+  -- rank-deficient 4×3: `σ₂` is rounding-level (NumPy `4.1e-16`), checked absolutely
+  let s43 ← checkSVDCase s!"{pre} svd rank-deficient 4×3" svd svdRank43 cfg
+    [4.748052626637319, 2.3358074095872, 4.102320397618271e-16] 1e-14 6
+  checkSVDVectors s!"{pre} svd rank-deficient 4×3" s43
+    [[-0.7804006542174002, -0.22251158231181467], [-0.2651717737252255, -0.27572702775399427],
+     [-0.23494243980867324, 0.9336119741463424], [-0.5152288804921746, 0.05321544544217974]]
+    [[-0.3718396894807166, 0.7269125889634538], [-0.443604923632708, -0.6854789117073447],
+     [-0.8154446131134248, 0.041433677256109025]] [0, 1] 1e-12
+  -- exactly zero column: `σ₂ = 0` and its column of `U` are exactly `0`, `v₂ = e₁` exactly
+  let sz ← checkSVDCase s!"{pre} svd zero column 4×3" svd svdZcol43 cfg
+    [3.887129047079147, 2.426979145224275, 0.0] 0 2
+  expect s!"{pre} svd zero column σ₂ = 0" (sz.sigma[(2 : Fin 3)] == 0)
+  expect s!"{pre} svd zero column U[:, 2] = 0"
+    ((List.finRange 4).all fun r => sz.u[(r, (2 : Fin 3))] == 0)
+  expect s!"{pre} svd zero column V[:, 2] = e₁"
+    ((List.finRange 3).all fun r => sz.v[(r, (2 : Fin 3))] == if r.val = 1 then 1 else 0)
+  checkSVDVectors s!"{pre} svd zero column 4×3" sz
+    [[0.5395176293364884, 0.3196547428107829], [-0.19958056063426677, 0.8641090520006697],
+     [0.7671694915843459, -0.13487973982746226], [0.2837944654750396, 0.3646146560866037]]
+    [[0.109116771891509, 0.9940289382568177], [0.0, 0.0], [0.9940289382568177, -0.109116771891509]]
+    [0, 1] 1e-12
+  -- wide 2×3: three columns in `ℝ²`, so `σ₂ = 0`. **Finding (GAP(N18)):** the status is `maxIter`
+  -- after the 30 sweeps, also for `tol` up to `100 eps`: the third (smallest) column is driven to
+  -- the denormal range, `α = ‖wᵢ‖²` underflows to `0` and the test `|γ| ≤ tol √(α β)` can no longer
+  -- hold while `γ ≠ 0`. Every other output is right: `σ₂` is exactly `0` (so is its column of `U`),
+  -- `A = U Σ Vᵀ` and `V` is orthogonal to rounding, the first two singular vectors agree with NumPy
+  let sw ← checkSVDCase s!"{pre} svd wide 2×3" svd
+    (⊞[[1.0, 2.0, 3.0], [4.0, 5.0, 6.0]] : Float^[2, 3]) cfg
+    [9.508032000695724, 0.7728696356734843, 0.0] 1e-14 30 .maxIter
+  expect s!"{pre} svd wide σ₂ = 0" (sw.sigma[(2 : Fin 3)] == 0)
+  expect s!"{pre} svd wide U[:, 2] = 0" ((List.finRange 2).all fun r => sw.u[(r, (2 : Fin 3))] == 0)
+  checkSVDVectors s!"{pre} svd wide 2×3" sw
+    [[-0.38631770311861147, -0.9223657800770585], [-0.9223657800770585, 0.38631770311861147]]
+    [[-0.4286671335486261, 0.8059639085892976], [-0.5663069188480352, 0.11238241409659372],
+     [-0.7039467041474442, -0.58119908039611]] [0, 1] 1e-12
+  -- ties `σ = (2, 1, 2)`: the stable order keeps the column order of equal values, so
+  -- `σ = (2, 2, 1)` and `π = (0, 2, 1)`, exactly (NumPy has other, equally valid, vectors)
+  let st ← checkSVDCase s!"{pre} svd ties 3×3" svd
+    (⊞[[2.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 2.0]] : Float^[3, 3]) cfg
+    [2.0, 2.0, 1.0] 0 1
+  let P : List (List Float) := [[1.0, 0.0, 0.0], [0.0, 0.0, 1.0], [0.0, 1.0, 0.0]]
+  expect s!"{pre} svd ties σ exact" (svdSigmas st == [2.0, 2.0, 1.0])
+  expect s!"{pre} svd ties U exact" ((List.finRange 3).all fun r => (List.finRange 3).all fun k =>
+    st.u[(r, k)] == (P[r.val]!)[k.val]!)
+  expect s!"{pre} svd ties V exact" ((List.finRange 3).all fun r => (List.finRange 3).all fun k =>
+    st.v[(r, k)] == (P[r.val]!)[k.val]!)
+  -- 1×1: `σ = 4`, `u = -1`, `v = 1` (NumPy has the signs the other way), exactly
+  let s11 ← checkSVDCase s!"{pre} svd 1×1" svd (⊞[[-4.0]] : Float^[1, 1]) cfg [4.0] 0 1
+  expect s!"{pre} svd 1×1 exact" (s11.sigma[(0 : Fin 1)] == 4 && s11.u[((0 : Fin 1), (0 : Fin 1))] == -1
+    && s11.v[((0 : Fin 1), (0 : Fin 1))] == 1)
+  -- 50×30 (`qrA50`, full rank, condition number 7.44): `Σσ`, `Σσ² = ‖A‖_F²` and some values
+  let s50 ← checkSVDCase s!"{pre} svd 50×30" svd qrA50 cfg
+    [6.626993734593848, 6.599653271083626, 6.235728922840563, 5.963893173078054,
+      5.717187706496199] 0 9 .converged 1e-13 1e-13
+  let sig50 := svdSigmas s50
+  expectNear s!"{pre} svd 50×30 Σσ (scipy)" (sig50.foldl (· + ·) 0) 111.45731116114659
+    (1e-12 * 111.45731116114659)
+  expectNear s!"{pre} svd 50×30 σ₂₉ (scipy)" sig50[29]! 0.8903052161486511 (1e-12 * 0.89)
+  expectNear s!"{pre} svd 50×30 σ₂₈ (scipy)" sig50[28]! 1.2281961247638888 (1e-12 * 1.23)
+  expectNear s!"{pre} svd 50×30 σ₂₇ (scipy)" sig50[27]! 1.3209056555118968 (1e-12 * 1.32)
+  expectNear s!"{pre} svd 50×30 Σσ² = ‖A‖_F²" (sig50.foldl (fun a x => a + x * x) 0) 495.7692 1e-10
+  -- `maxIter := 1` on the generic 5×3: one rotating sweep, status `maxIter`, `A = U Σ Vᵀ` still
+  let s1 := svd svdA53 { cfg with maxIter := 1 }
+  expect s!"{pre} svd maxIter 1 status" (s1.status == .maxIter) s!"{repr s1.status}"
+  expect s!"{pre} svd maxIter 1 sweeps" (s1.iterations == 1) s!"{s1.iterations}"
+  expect s!"{pre} svd maxIter 1 max |U Σ Vᵀ - A|" (svdReconError s1 svdA53 ≤ 1e-13)
+    s!"{svdReconError s1 svdA53}"
+  expect s!"{pre} svd maxIter 1 max |Vᵀ V - I|" (hessOrthError s1.v ≤ 1e-14)
+    s!"{hessOrthError s1.v}"
+  expect s!"{pre} svd maxIter 1 σ nonincreasing"
+    (((svdSigmas s1).zip (svdSigmas s1).tail).all fun (a, b) => b ≤ a)
+  -- the default `tol = 0` (GAP(N18)) on the generic 5×3: only exact zeros stop the sweeps, so
+  -- `maxIter` after the 30 sweeps; `A = U Σ Vᵀ` and the orthogonality of `V` still hold
+  let s0 := svd svdA53 {}
+  expect s!"{pre} svd default tol status" (s0.status == .maxIter) s!"{repr s0.status}"
+  expect s!"{pre} svd default tol sweeps" (s0.iterations == 30) s!"{s0.iterations}"
+  expect s!"{pre} svd default tol max |U Σ Vᵀ - A|" (svdReconError s0 svdA53 ≤ 1e-13)
+    s!"{svdReconError s0 svdA53}"
+  expect s!"{pre} svd default tol max |Vᵀ V - I|" (hessOrthError s0.v ≤ 1e-14)
+    s!"{hessOrthError s0.v}"
+  expectNear s!"{pre} svd default tol σ₀ (scipy)" (svdSigmas s0)[0]! 4.652040001233575 1e-12
+
 end SciLeanRebornTests.LinearAlgebra
 
 /-- LU tests at `Float`; throws on failure. -/
@@ -1484,6 +1704,7 @@ def SciLeanRebornTests.LinearAlgebra.run : IO Unit := do
   checkEigenvaluesWith "Impl" (fun s => Schur.eigenvalues s)
   checkSchurKernels
   checkSVDKernels
+  checkSVDWith "Impl" (fun A cfg => SciLeanReborn.Impl.LinearAlgebra.svd A cfg)
   checkSchurWith "Impl" (fun A cfg => SciLeanReborn.Impl.LinearAlgebra.schur A cfg)
     (fun s => Schur.eigenvalues s)
   -- the default `tol = 0` at `Float` (GAP(N18)): only exact zeros deflate. The real 3×3 matrix
@@ -1596,6 +1817,16 @@ def SciLeanRebornTests.LinearAlgebra.runBase : IO Unit := do
     (fun f => SciLeanReborn.LinearAlgebra.QR.q f) (fun f => SciLeanReborn.LinearAlgebra.QR.r f)
   checkHessenbergWith "base" (fun A => SciLeanReborn.LinearAlgebra.hessenberg A)
   checkEigenvaluesWith "base" (fun s => SciLeanReborn.LinearAlgebra.Schur.eigenvalues s)
+  checkSVDWith "base" (fun A cfg => SciLeanReborn.LinearAlgebra.svd A cfg)
+  -- `Examples.svd` (the default config): `converged` in 1 (rotation-free) sweep, exactly
+  -- `σ = (3, 2)`, `U = [[1, 0], [0, 1], [0, 0]]` and `V = 1`
+  expect "Examples.svd converged" (Examples.svd.status == .converged)
+  expect "Examples.svd 1 sweep" (Examples.svd.iterations == 1) s!"{Examples.svd.iterations}"
+  expect "Examples.svd σ" (svdSigmas Examples.svd == [3.0, 2.0]) s!"{svdSigmas Examples.svd}"
+  expect "Examples.svd U" ((List.finRange 3).all fun r => (List.finRange 2).all fun k =>
+    Examples.svd.u[(r, k)] == if r.val = k.val then 1 else 0)
+  expect "Examples.svd V" ((List.finRange 2).all fun r => (List.finRange 2).all fun k =>
+    Examples.svd.v[(r, k)] == if r = k then 1 else 0)
   checkSchurWith "base" (fun A cfg => SciLeanReborn.LinearAlgebra.schur A cfg)
     (fun s => SciLeanReborn.LinearAlgebra.Schur.eigenvalues s)
   -- `Examples.schur` (the default config) and `Examples.schurEigenvalues`: `converged` with 0 steps,

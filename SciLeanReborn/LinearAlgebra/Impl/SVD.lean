@@ -24,6 +24,10 @@ formula:
   `ζ = (β - α) / (2 γ)`, `t = sign ζ / (|ζ| + √(1 + ζ²))`, `c = 1 / √(1 + t²)`, `s = c t`.
 * `SVD.rotateCols` applies it to the columns `i, j` of a flat matrix with any number of rows (to
   `W` with `m` rows and to `V` with `n` rows).
+* `SVD.colNorms` is `σⱼ = √(Σ_r w[r, j]²)`, one loop per column.
+* `SVD.order` is the stable descending sort of `σ` (`List.mergeSort`, which is stable), and
+  `SVD.finish` permutes the columns of `W` and `V` by it and forms `U`: `u[r, k] = w[r, πk] / σ[πk]`,
+  and `0` if `σ[πk] = 0`.
 * `SVD.pair` is one pair (`colDots`, then `skip`, or `rotation` and two `rotateCols`),
   `SVD.sweep` is the row-cyclic loop over the pairs, and `SVD.iterate` is the sweep loop with
   fuel, `SVD.maxSweeps` the default fuel.
@@ -148,6 +152,72 @@ def iterate (m n : ℕ) (tol : R) :
     let (w, v, rot) := sweep m n tol w v
     if rot then iterate m n tol fuel (its + 1) w v else (w, v, its + 1, true)
 
+/-- The column norms `σⱼ = √(Σ_r w[r, j]²)` of the flat row-major `m × n` matrix `w`, one loop per
+column. -/
+def colNorms (m n : ℕ) (w : R^[m * n]) : R^[n] := Id.run do
+  let mut sigma : R^[n] := 0
+  for_all_fast hj : j in 0...n do
+    have hj' : j < n := (Std.Rco.mem_iff.mp hj).2
+    let mut acc : R := 0
+    for_all_fast hr : r in 0...m do
+      have hr' : r < m := (Std.Rco.mem_iff.mp hr).2
+      let x : R := w.get (QR.flatIdx m n r j hr' hj')
+      acc := acc + x * x
+    sigma := sigma.set ⟨j, hj'⟩ (ROps.sqrt acc)
+  return sigma
+
+/-- The indices `0, …, n - 1` stably sorted by `σ` in nonincreasing order: `a` comes before `b`
+when `σ[b] ≤ σ[a]`, and equal values keep their order (`List.mergeSort` is stable). -/
+def order (n : ℕ) (sigma : R^[n]) : List (Fin n) :=
+  (List.finRange n).mergeSort (fun a b => rle (sigma.get b) (sigma.get a))
+
+theorem length_order (n : ℕ) (sigma : R^[n]) : (order n sigma).length = n := by
+  simp [order, List.length_mergeSort]
+
+/-- The `k`-th index `π k` of `order n sigma`. -/
+def perm (n : ℕ) (sigma : R^[n]) (k : Fin n) : Fin n :=
+  have h : k.1 < (order n sigma).length := by rw [length_order]; exact k.2
+  (order n sigma)[k.1]
+
+/-- The last step of `svd`, from the rotated `W` (`w`, `m × n`) and `V` (`v`, `n × n`): `σ = colNorms`,
+then, with `π k` the `k`-th index of `order σ`, the sorted `σ'[k] = σ[π k]`, `V'[r, k] = V[r, π k]`
+and `U'[r, k] = W[r, π k] / σ[π k]`, `0` for `σ[π k] = 0`. Returns `(U', σ', V')`. -/
+def finish (m n : ℕ) (w : R^[m * n]) (v : R^[n * n]) : R^[m * n] × R^[n] × R^[n * n] := Id.run do
+  let sigma : R^[n] := colNorms m n w
+  let mut u : R^[m * n] := 0
+  let mut sigma' : R^[n] := 0
+  let mut v' : R^[n * n] := 0
+  for_all_fast hk : k in 0...n do
+    have hk' : k < n := (Std.Rco.mem_iff.mp hk).2
+    let j : Fin n := perm n sigma ⟨k, hk'⟩
+    let sj : R := sigma.get j
+    sigma' := sigma'.set ⟨k, hk'⟩ sj
+    -- GAP(N18): the zero test σⱼ = 0 before uⱼ = wⱼ / σⱼ should be σⱼ ≤ machinePrec · σ₀.
+    let zero : Bool := req sj 0
+    for_all_fast hr : r in 0...m do
+      have hr' : r < m := (Std.Rco.mem_iff.mp hr).2
+      let x : R := w.get (QR.flatIdx m n r j.1 hr' j.2)
+      u := u.set (QR.flatIdx m n r k hr' hk') (if zero then 0 else x / sj)
+    for_all_fast hr : r in 0...n do
+      have hr' : r < n := (Std.Rco.mem_iff.mp hr).2
+      v' := v'.set (QR.flatIdx n n r k hr' hk') (v.get (QR.flatIdx n n r j.1 hr' j.2))
+  return (u, sigma', v')
+
 end SVD
+
+variable {I J : Type} {nI nJ : ℕ} [IndexType I nI] [IndexType J nJ]
+
+/-- The singular value decomposition `A = U Σ Vᵀ` by one-sided Jacobi (see the module docstring):
+`W := A` and `V := 1` in flat storage, `SVD.iterate` with `cfg.tol` and the sweep limit
+`SVD.maxSweeps cfg.maxIter` (`30` for `cfg.maxIter = 0`), then `SVD.finish`. The status is
+`converged` after a rotation-free sweep and `maxIter` otherwise; `iterations` is the number of
+sweeps, the final rotation-free one included. -/
+def svd (A : R^[I, J]) (cfg : SciLeanReborn.LinearAlgebra.Config R := {}) : SVD R I J :=
+  let a : R^[nI * nJ] := A.reindex (J := Fin (nI * nJ))
+  let (w, v, its, conv) :=
+    SVD.iterate nI nJ cfg.tol (SVD.maxSweeps cfg.maxIter) 0 a (Hessenberg.identity nJ)
+  let (u, sigma, v) := SVD.finish nI nJ w v
+  { u := u.reindex (J := I × J), sigma := sigma.reindex (J := J), v := v.reindex (J := J × J),
+    status := if conv then .converged else .maxIter, iterations := its }
 
 end SciLeanReborn.Impl.LinearAlgebra

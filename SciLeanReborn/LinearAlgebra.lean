@@ -8,6 +8,7 @@ public import SciLeanReborn.LinearAlgebra.Impl.Hessenberg
 public import SciLeanReborn.LinearAlgebra.Impl.LU
 public import SciLeanReborn.LinearAlgebra.Impl.QR
 public import SciLeanReborn.LinearAlgebra.Impl.Schur
+public import SciLeanReborn.LinearAlgebra.Impl.SVD
 public import SciLeanReborn.LinearAlgebra.Impl.Tridiagonal
 public import SciLeanReborn.LinearAlgebra.Spec.Cholesky
 public import SciLeanReborn.LinearAlgebra.Spec.Givens
@@ -330,7 +331,8 @@ orthogonality of `U`, `|uᵢᵀ uⱼ| ≤ cfg.tol` on `converged` (`svd_spec`). 
 -- GAP(N18): the default `cfg.tol = 0` never stops at `Float`; the test should be
 -- `|γ| ≤ max cfg.tol (machinePrec · √nI) · √(α β)` (LAPACK `gesvj`). The zero test `σⱼ = 0` before
 -- `uⱼ = wⱼ / σⱼ` should be `σⱼ ≤ machinePrec · σ₀`.
-def svd (A : R^[I, J]) (cfg : Config R := {}) : SVD R I J := sorry
+def svd (A : R^[I, J]) (cfg : Config R := {}) : SVD R I J :=
+  Impl.LinearAlgebra.svd A cfg
 
 /-- The truncation `∑_{i < k} σᵢ uᵢ vᵢᵀ` of `s` to its first `k` terms, a matrix of rank at most
 `k` (`svdTruncate`, `Theory/SVD.lean`). For a converged SVD at `cfg.tol = 0` it is a best

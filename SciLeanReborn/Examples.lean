@@ -120,10 +120,10 @@ def tridiagonal : Option (Float^[4]) :=
   LinearAlgebra.solveTridiagonal ⊞[0.0, -1, -1, -1] ⊞[2.0, 2, 2, 2] ⊞[-1.0, -1, -1, 0]
     ⊞[1.0, 0, 0, 1]
 
--- `noncomputable` on the constants below whose entry point is still `sorry` (`lstsqMinNorm`,
--- `svd`, the Krylov ones): drop it when that entry point is implemented (a closed constant would
--- run at module initialization). The direct solvers, `qr`, `lineFit`, `schur` and
--- `schurEigenvalues` are computable.
+-- `noncomputable` on the constants below whose entry point is still `sorry` (`lstsqMinNorm`, the
+-- Krylov ones): drop it when that entry point is implemented (a closed constant would run at
+-- module initialization). The direct solvers, `qr`, `lineFit`, `schur`, `schurEigenvalues` and
+-- `svd` are computable.
 /-- Cholesky factorization of a 3×3 symmetric positive definite matrix. -/
 def cholesky : Option (LinearAlgebra.Cholesky Float (Fin 3)) :=
   LinearAlgebra.Cholesky.factor
@@ -157,8 +157,9 @@ def schur : LinearAlgebra.Schur Float (Fin 3) :=
 /-- Its eigenvalues, real and imaginary parts: `±i` and `2`. -/
 def schurEigenvalues : Float^[3] × Float^[3] := schur.eigenvalues
 
-/-- SVD of a 3×2 matrix. -/
-noncomputable def svd : LinearAlgebra.SVD Float (Fin 3) (Fin 2) :=
+/-- SVD of a 3×2 matrix with orthogonal columns: with the default config it is `converged` in one
+(rotation-free) sweep, `σ = (3, 2)`, `U = [[1, 0], [0, 1], [0, 0]]` and `V = 1`. -/
+def svd : LinearAlgebra.SVD Float (Fin 3) (Fin 2) :=
   LinearAlgebra.svd (⊞[[3.0, 0.0], [0.0, 2.0], [0.0, 0.0]] : Float^[3, 2])
 
 /-- The 1D Laplacian `tridiag(-1, 2, -1)` of size `n`, as an operator. -/
