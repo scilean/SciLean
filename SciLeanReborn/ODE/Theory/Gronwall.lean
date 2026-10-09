@@ -4,15 +4,22 @@ public import Mathlib.Analysis.SpecialFunctions.Exp
 public import Mathlib.Analysis.Normed.Group.Basic
 
 /-!
-# Theory: the discrete Grönwall bound for a one-step method with equal steps
+# Theory: the discrete Grönwall bound for a one-step method
 
 If every step map is `(1 + q)`-Lipschitz and the reference sequence has local error at most `δ`
 per step, then the iterates end within `δ / q * (exp (n q) − 1)` of the reference after `n` steps
 (`iterate_error_le`). With `q = h Λ` and `δ = C hᵖ⁺¹` this is the global error bound of
-`solveFixed_error_le`. Mathlib only: no NumLean.
+`solveFixed_error_le`. For variable steps (the accepted steps of an adaptive solver) the step maps
+`Φ k` are `(1 + q k)`-Lipschitz with their own `q k` and the local errors `δ k` are their own too:
+the error is at most `∑ₖ<ₙ exp (∑ⱼ∈[k+1,n) q j) * δ k` (`chain_error_le`), and with
+`q k = Λ (τ (k + 1) − τ k)` the weights are `exp (Λ (τ n − τ (k + 1)))` (`chain_error_le_times`).
+Mathlib only: no NumLean.
 
 * `geom_sum_one_add_le_exp`: `q ∑ₖ<ₙ (1 + q)ᵏ ≤ exp (n q) − 1`.
 * `iterate_error_le`: the error recursion `eₖ₊₁ ≤ (1 + q) eₖ + δ` summed to the bound above.
+* `chain_error_le`: the same recursion with a `q k` and a local error `δ k` per step.
+* `sum_Ico_sub_telescope`: the telescoping sum used by the time form.
+* `chain_error_le_times`: the time form of `chain_error_le`.
 -/
 
 @[expose] public section
@@ -78,5 +85,86 @@ theorem iterate_error_le {E : Type*} [NormedAddCommGroup E] (Φ : ℕ → E → 
     calc δ * ∑ j ∈ Finset.range (n + 1), (1 + q) ^ j
         = δ / q * (q * ∑ j ∈ Finset.range (n + 1), (1 + q) ^ j) := by field_simp
       _ ≤ δ / q * (Real.exp ((n + 1 : ℕ) * q) - 1) := by gcongr
+
+/-- The error of a chain `x (k + 1) = Φ k (x k)` of maps that are `(1 + q k)`-Lipschitz (with
+`0 ≤ q k`) against a reference sequence `y` started at the same point is at most
+`∑ₖ<ₙ exp (∑ⱼ∈[k+1,n) q j) * ‖y (k + 1) − Φ k (y k)‖`: each local error is carried to the end by
+the later Lipschitz constants. Proof: routine (induction on `n` with the recursion
+`eₖ₊₁ ≤ (1 + qₖ) eₖ + δₖ`, `1 + q ≤ exp q`, and `Finset.sum_Ico_succ_top` to extend the weights by
+`q n`). -/
+theorem chain_error_le {E : Type*} [NormedAddCommGroup E] (Φ : ℕ → E → E) (q : ℕ → ℝ) (n : ℕ)
+    (hq : ∀ k < n, 0 ≤ q k)
+    (hlip : ∀ k < n, ∀ u v, ‖Φ k u - Φ k v‖ ≤ (1 + q k) * ‖u - v‖) (x y : ℕ → E)
+    (h0 : x 0 = y 0) (hx : ∀ k < n, x (k + 1) = Φ k (x k)) :
+    ‖x n - y n‖ ≤ ∑ k ∈ Finset.range n,
+      Real.exp (∑ j ∈ Finset.Ico (k + 1) n, q j) * ‖y (k + 1) - Φ k (y k)‖ := by
+  induction n with
+  | zero => simp [h0]
+  | succ n ih =>
+    have ih' := ih (fun k hk => hq k (by omega)) (fun k hk => hlip k (by omega))
+      (fun k hk => hx k (by omega))
+    have hqn : 0 ≤ q n := hq n (by omega)
+    have hnonneg : 0 ≤ ∑ k ∈ Finset.range n,
+        Real.exp (∑ j ∈ Finset.Ico (k + 1) n, q j) * ‖y (k + 1) - Φ k (y k)‖ :=
+      Finset.sum_nonneg fun k _ => mul_nonneg (Real.exp_pos _).le (norm_nonneg _)
+    have hstep : ‖x (n + 1) - y (n + 1)‖ ≤ (1 + q n) * ‖x n - y n‖ + ‖y (n + 1) - Φ n (y n)‖ := by
+      calc ‖x (n + 1) - y (n + 1)‖
+          = ‖(Φ n (x n) - Φ n (y n)) + (Φ n (y n) - y (n + 1))‖ := by
+            rw [hx n (by omega)]; congr 1; abel
+        _ ≤ ‖Φ n (x n) - Φ n (y n)‖ + ‖Φ n (y n) - y (n + 1)‖ := norm_add_le _ _
+        _ ≤ (1 + q n) * ‖x n - y n‖ + ‖y (n + 1) - Φ n (y n)‖ := by
+          gcongr
+          · exact hlip n (by omega) _ _
+          · rw [norm_sub_rev]
+    refine hstep.trans ?_
+    rw [Finset.sum_range_succ]
+    simp only [Finset.Ico_self, Finset.sum_empty, Real.exp_zero, one_mul]
+    have hexp : 1 + q n ≤ Real.exp (q n) := by linarith [Real.add_one_le_exp (q n)]
+    calc (1 + q n) * ‖x n - y n‖ + ‖y (n + 1) - Φ n (y n)‖
+        ≤ Real.exp (q n) * ∑ k ∈ Finset.range n,
+            Real.exp (∑ j ∈ Finset.Ico (k + 1) n, q j) * ‖y (k + 1) - Φ k (y k)‖ +
+          ‖y (n + 1) - Φ n (y n)‖ := by
+          have h1 : (1 + q n) * ‖x n - y n‖ ≤ (1 + q n) * ∑ k ∈ Finset.range n,
+              Real.exp (∑ j ∈ Finset.Ico (k + 1) n, q j) * ‖y (k + 1) - Φ k (y k)‖ :=
+            mul_le_mul_of_nonneg_left ih' (by linarith)
+          have h2 := mul_le_mul_of_nonneg_right hexp hnonneg
+          linarith
+      _ = ∑ k ∈ Finset.range n,
+            Real.exp (∑ j ∈ Finset.Ico (k + 1) (n + 1), q j) * ‖y (k + 1) - Φ k (y k)‖ +
+          ‖y (n + 1) - Φ n (y n)‖ := by
+          rw [Finset.mul_sum]
+          congr 1
+          refine Finset.sum_congr rfl fun k hk => ?_
+          have hk' : k + 1 ≤ n := Finset.mem_range.mp hk
+          rw [Finset.sum_Ico_succ_top hk', Real.exp_add]
+          ring
+
+/-- The telescoping sum `∑ⱼ∈[m,n) (τ (j + 1) − τ j) = τ n − τ m` for `m ≤ n`.
+Proof: routine (`Nat.le_induction`, `Finset.sum_Ico_succ_top`). -/
+theorem sum_Ico_sub_telescope (τ : ℕ → ℝ) {m n : ℕ} (hmn : m ≤ n) :
+    ∑ j ∈ Finset.Ico m n, (τ (j + 1) - τ j) = τ n - τ m := by
+  induction n, hmn using Nat.le_induction with
+  | base => simp
+  | succ n hmn ih =>
+    rw [Finset.sum_Ico_succ_top hmn, ih]
+    ring
+
+/-- The time form of `chain_error_le`: with `q k = Λ (τ (k + 1) − τ k)`, `0 ≤ Λ` and `τ`
+nondecreasing on `k < n` (the times of the accepted steps), the weights are
+`exp (Λ (τ n − τ (k + 1)))`, the usual Grönwall factor from the time of the local error to the end:
+`‖x n − y n‖ ≤ ∑ₖ<ₙ exp (Λ (τ n − τ (k + 1))) * ‖y (k + 1) − Φ k (y k)‖` for maps `Φ k` that are
+`(1 + Λ (τ (k + 1) − τ k))`-Lipschitz. Proof: routine (`chain_error_le` with this `q`, the sum of
+the weights telescopes by `sum_Ico_sub_telescope`). -/
+theorem chain_error_le_times {E : Type*} [NormedAddCommGroup E] (Φ : ℕ → E → E) (τ : ℕ → ℝ)
+    (Λ : ℝ) (n : ℕ) (hΛ : 0 ≤ Λ) (hτ : ∀ k < n, τ k ≤ τ (k + 1))
+    (hlip : ∀ k < n, ∀ u v, ‖Φ k u - Φ k v‖ ≤ (1 + Λ * (τ (k + 1) - τ k)) * ‖u - v‖)
+    (x y : ℕ → E) (h0 : x 0 = y 0) (hx : ∀ k < n, x (k + 1) = Φ k (x k)) :
+    ‖x n - y n‖ ≤ ∑ k ∈ Finset.range n,
+      Real.exp (Λ * (τ n - τ (k + 1))) * ‖y (k + 1) - Φ k (y k)‖ := by
+  refine (chain_error_le Φ (fun k => Λ * (τ (k + 1) - τ k)) n
+    (fun k hk => mul_nonneg hΛ (sub_nonneg.mpr (hτ k hk))) hlip x y h0 hx).trans_eq ?_
+  refine Finset.sum_congr rfl fun k hk => ?_
+  have hk' : k + 1 ≤ n := Finset.mem_range.mp hk
+  rw [← Finset.mul_sum, sum_Ico_sub_telescope τ hk']
 
 end SciLeanReborn.Theory.ODE
