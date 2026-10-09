@@ -15,6 +15,7 @@ public import SciLeanReborn.ODE.Spec.Adaptive
 public import SciLeanReborn.ODE.Spec.Attempt
 public import SciLeanReborn.ODE.Spec.Control
 public import SciLeanReborn.ODE.Spec.Dense
+public import SciLeanReborn.ODE.Spec.Event
 public import SciLeanReborn.ODE.Spec.Fixed
 public import SciLeanReborn.ODE.Spec.Step
 public import SciLeanReborn.ODE.Spec.Tableau
@@ -55,11 +56,10 @@ theorems (`step_eq`, the method formulas `step_euler` … `step_heunEuler`, `ste
 `Method.quadrature_conditions`), the fixed-step theorems `solveFixed_eq_iterate`,
 `solveFixed_sizes`, `solveFixedFinal_eq`, `solveFixedFinalInPlace_eq` and `solveFixed_error_le`,
 and the adaptive ones `solve_sizes`, `solve_success_end`, `solve_accepted`, `solve_ts_strictMono`,
-`solve_error_le`, `solveFinal_eq` and `solveFinalInPlace_eq`, and the dense output theorems
-`solve_eval_node` and `solve_eval_error_le`.
+`solve_error_le`, `solveFinal_eq` and `solveFinalInPlace_eq`, the dense output theorems
+`solve_eval_node` and `solve_eval_error_le`, and `solveUntilFinal_eq` (`Spec/Event.lean`).
 `solve_tendsto` stays `sorry` (`Proof: hard`). `Result.eval` is in `Impl/Dense.lean` and the event
-check in `Impl/Event.lean`; the other final-state solvers and their theorems are still `sorry` (ODE
-plan, Phase 4).
+check in `Impl/Event.lean`.
 -/
 
 @[expose] public section
@@ -429,6 +429,7 @@ theorem solveFixedFinal_eq (f : ℝ → ℝ^[I] → ℝ^[I]) (t0 t1 : ℝ) (x0 :
 /-- `solveUntilFinal` is `solveUntil` without the arrays. Proof: planned. -/
 theorem solveUntilFinal_eq (f : ℝ → ℝ^[I] → ℝ^[I]) (t0 t1 : ℝ) (x0 : ℝ^[I])
     (g : ℝ → ℝ^[I] → ℝ) (method : Method ℝ) (cfg : Config ℝ) :
-    solveUntilFinal f t0 t1 x0 g method cfg = (solveUntil f t0 t1 x0 g method cfg).final := sorry
+    solveUntilFinal f t0 t1 x0 g method cfg = (solveUntil f t0 t1 x0 g method cfg).final :=
+  Spec.ODE.solveUntilFinal_eq f t0 t1 x0 g method cfg
 
 end SciLeanReborn.ODE

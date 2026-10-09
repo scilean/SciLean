@@ -182,6 +182,20 @@ info: 'SciLeanReborn.ODE.solve_eval_error_le' depends on axioms:
 #guard_msgs (whitespace := lax) in
 #print axioms SciLeanReborn.ODE.solve_eval_error_le
 
+/--
+info: 'SciLeanReborn.ODE.solveUntilFinal_eq' depends on axioms:
+[propext, Classical.choice, Quot.sound]
+-/
+#guard_msgs (whitespace := lax) in
+#print axioms SciLeanReborn.ODE.solveUntilFinal_eq
+
+/--
+info: 'SciLeanReborn.ODE.solveUntilFinalInPlace_eq' depends on axioms:
+[propext, Classical.choice, Quot.sound]
+-/
+#guard_msgs (whitespace := lax) in
+#print axioms SciLeanReborn.ODE.solveUntilFinalInPlace_eq
+
 namespace SciLeanRebornTests.ODE
 
 /-- Sum of `g i` over `Fin s`. -/
