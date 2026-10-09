@@ -654,7 +654,7 @@ Spec: the computed form is an orthogonal similarity; convergence of the QR algor
   equal characteristic polynomials, `schur_spec` the quasi-triangular `T` on `converged`, and
   `charpoly_map_eq_prod_blockEigs` the product; the base theorem is a one-term delegation, and the
   Phase 4 topic has no `sorry` left in the base file.
-- Benchmark `linalg.eigen` (`bench/problems/linalg.eigen.json`; Lean runner entry
+- Benchmark `linalg.eigen` (`SciLeanRebornTests/bench/problems/linalg.eigen.json`; Lean runner entry
   `("LinearAlgebra.schur", "dense_nonsymmetric")`, SciPy runner `linalg_eigen`): `schur` with
   `tol = 2.220446049250313e-16` and `Schur.eigenvalues` on the 100×100 matrix
   `(((13 i + 29 j + 7 i j + 3 i² + 11 j²) % 103) - 51) / 51` (full rank, condition number 1034,
@@ -729,6 +729,14 @@ sort), `SVD.truncate`, `lstsqMinNorm`; theorems `svd_spec` (`A = U Σ Vᵀ` for 
 minimum-norm least squares through the pseudoinverse. Impl: Jacobi sweeps; the Jacobi test, the
 `σⱼ = 0` guard and the `rcond` rank test keep their `GAP(N18)` marks. Spec: the factorization
 identities on success.
+From Phase 4: `Config.tol` is shared with `schur` and defaults to `0`, which at `Float` only stops
+on exact zeros (Phase 4 Findings, option 3 changes the default for both). Recommendation, not a
+settled rule: the Phase 5 tests and benchmark pass an explicit `tol = 2.220446049250313e-16` until
+the N18 fix, as the Phase 4 ones do. The exactness theorems that take `htol : cfg.tol ≤ 0`
+(`svd_sigma_eq_singularValues`, `SVD.truncate_isMin`, `lstsqMinNorm_spec`) hold at `ℝ`; such tests
+check them only numerically. The Frobenius-norm lemmas `frobSq`, `frobSq_conj` and
+`frobSq_eq_zero_iff` of `Theory/Rotation.lean` are for square `Matrix (Fin n) (Fin n) ℝ`, not for
+the rectangular `m × n` matrices of `svd`.
 
 ## Phase 6: Krylov subspaces: Arnoldi, Lanczos, Ritz values
 
@@ -743,6 +751,13 @@ identities on success.
 (Arnoldi and Lanczos). Theory: the Arnoldi relation, Lanczos as Arnoldi for symmetric `A`, Ritz
 values and the breakdown theorem. Impl: as above; Ritz values are the eigenvalues of the leading
 block of `Hₖ` or `Tₖ` through `schur` (Phase 4). Spec: the base theorems.
+From Phase 4: `schur` with the default `cfg.tol = 0` runs to `maxIter` on a generic block at
+`Float`, so the Ritz value tests pass `tol = 2.220446049250313e-16`, and the default config gives
+estimates only until the Phase 4 Findings question is settled. `ritzValues_spec` has no `tol`
+hypothesis and holds for every `cfg`. The charpoly and eigenvalue statements (`schur_eigenvalues`,
+`ritzValues_charpoly`, `ritzValues_exact_of_breakdown`) assume `cfg.tol ≤ 0` and `converged`, which
+at `Float` the default rarely reaches: they stay valid at `ℝ`, but the `tol = 2.22e-16` tests check
+them only numerically.
 
 ## Phase 7: Krylov solvers: conjugate gradients and GMRES
 
