@@ -88,6 +88,7 @@ catalogue has its `(entry, function)` pair.
 | `interp.lagrange` | `Interp.interp1D.lagrange` | `sin_chebyshev` | `n` (20), `a`, `b`, `x` | `interp1D .lagrange` at `chebyshevNodes` | `BarycentricInterpolator` |
 | `interp.grid2d` | `Interp.Interp2D.eval` | `sin_sin_grid` | `n`, `m` (20), `a`, `b`, `x`, `y` | `Interp2D.eval` with `.linear` | `RegularGridInterpolator('linear')` |
 | `linalg.lu` | `LinearAlgebra.LU.factor` | `diag_dominant` | `n` (100), `diag` (20) | `LU.factor` then `LU.solve` | `linalg.lu_factor` then `lu_solve` |
+| `linalg.qr` | `LinearAlgebra.lstsq` | `diag_dominant_tall` | `m` (200), `n` (50), `diag` (10) | `lstsq` (Householder QR, `Qᵀ b`, back substitution) | `linalg.qr(mode='economic')` then `solve_triangular` |
 
 * Interpolation rows: the timed call samples `sin` (or `sin x sin y`) at the nodes, builds the
   interpolant and evaluates it once at `x` (`(x, y)`), since the base `Interp1D` stores data only and
@@ -99,6 +100,10 @@ catalogue has its `(entry, function)` pair.
 * `diag_dominant` (`linalg.lu`): `A i i = diag`, `A i j = 1 / (1 + |i - j|)` for `i ≠ j`, `b i = i + 1`
   (`i = 0, …, n - 1`); the timed call builds `A` and `b`, factors and solves; `output` is `x_sum`, the
   sum of the solution (`reference` from `numpy.linalg.solve`), `evals` is 1.
+* `diag_dominant_tall` (`linalg.qr`): `A i i = diag`, `A i j = 1 / (1 + |i - j|)` for `i ≠ j`
+  (`i < m`, `j < n`), `b i = i + 1`; the timed call builds `A` and `b` and solves the least squares
+  problem; `output` is `x_sum`, the sum of the solution (`reference` from `numpy.linalg.lstsq`),
+  `evals` is 1. The SciPy runner times a QR solve, not the SVD-based `linalg.lstsq`.
 * `exp_neg_sq`: `f x = e^{-x²}`; `quad.adaptive` is `∫₋₁¹ = 1.493648265624854`, `quad.infinite` is
   `∫ℝ = √π`. `moments`: `f x = (x, x²)`, `∫₀¹ = (1/2, 1/3)` (max-norm error). `exp`: `f x = eˣ`,
   `∫₀¹ = e - 1`.

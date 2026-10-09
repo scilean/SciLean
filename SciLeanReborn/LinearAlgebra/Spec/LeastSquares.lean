@@ -28,6 +28,10 @@ open NumLean SciLeanReborn.Impl.LinearAlgebra SciLeanReborn.Theory.LinearAlgebra
 
 variable {I J : Type} {nI nJ : ℕ} [IndexType I nI] [IndexType J nJ]
 
+/-- `hasZeroDiag` is true iff some diagonal entry `a[j, j]`, `j < n`, of the flat `m × n` matrix is
+zero.
+Proof: routine (`LU.forAllIn'_rco_result` with the invariant `z = true` iff a zero was found among
+the columns `< k`; `req_real`). -/
 theorem hasZeroDiag_eq (m n : ℕ) (hle : n ≤ m) (a : ℝ^[m * n]) :
     QR.hasZeroDiag m n hle a = true ↔
       ∃ j : Fin n, ent a ⟨j, lt_of_lt_of_le j.2 hle⟩ j = 0 := by

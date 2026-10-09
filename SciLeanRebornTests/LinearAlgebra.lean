@@ -6,25 +6,29 @@ import SciLeanReborn.LinearAlgebra.Spec.Tridiagonal
 /-!
 # LinearAlgebra tests
 
-`LU.factor`, `LU.solve`, `Cholesky.factor`, `Cholesky.solve` (and `solveLower`, `solveUpper` through it), `Tridiagonal.solve` and
-`Tridiagonal.solveCyclic`, `QR.factor`, `QR.r`, `QR.applyQT`, `QR.applyQ`, `QR.q`, `QR.lstsq` and `givens` of `SciLeanReborn.Impl.LinearAlgebra` at `Float`.
+`LU.factor`, `LU.solve`, `Cholesky.factor`, `Cholesky.solve` (and `solveLower`, `solveUpper`
+through it), `Tridiagonal.solve`, `Tridiagonal.solveCyclic`, the Householder QR (`QR.factor`,
+`QR.r`, `QR.applyQT`, `QR.applyQ`, `QR.q`), `QR.lstsq` and `givens` of
+`SciLeanReborn.Impl.LinearAlgebra` at `Float`.
 
 The base entry points `LinearAlgebra.LU.factor`, `LU.solve`, `LU.lower`, `LU.upper`, `LU.det`,
 `LU.rowPerm`, `solveUpperTriangular`, `solveLowerTriangular`, `Cholesky.factor`, `Cholesky.solve`,
 `solveTridiagonal`, `solveCyclicTridiagonal`, `QR.factor`, `QR.r`, `QR.applyQT`, `QR.applyQ`,
-`QR.q`, `lstsq` and `givens` (which delegate to the above) are tested on the
-same systems by `runBase`, which also checks `Examples.luSolve`, `Examples.tridiagonal` and
-`Examples.cholesky`, `Examples.qr` and `Examples.lineFit`. Phase 2 (LU, Cholesky, triangular and tridiagonal solves) is fully tested; the
+`QR.q`, `lstsq` and `givens` (which delegate to the above) are tested on the same systems by
+`runBase`, which also checks `Examples.luSolve`, `Examples.tridiagonal`, `Examples.cholesky`,
+`Examples.qr` and `Examples.lineFit`. Phases 2 and 3 (LU, Cholesky, triangular and tridiagonal
+solves; Householder QR, Givens rotations and full-rank least squares) are fully tested; the
 theorems of the base entry points have no runtime content. Still to be tested, when implemented,
-against SciPy:
-`lstsqMinNorm` (minimum-norm least squares by SVD), `schur` (with `hessenberg`, eigenvalues),
-`svd` (and truncation), `scipy.sparse.linalg.cg`, `gmres` and `eigsh` (Arnoldi, Lanczos, Ritz
-values). No test may call an entry point whose body is still `sorry`: compiled `sorry` panics.
+against SciPy: `lstsqMinNorm` (minimum-norm least squares by SVD), `schur` (with `hessenberg`,
+eigenvalues), `svd` (and truncation), `scipy.sparse.linalg.cg`, `gmres` and `eigsh` (Arnoldi,
+Lanczos, Ritz values). No test may call an entry point whose body is still `sorry`: compiled
+`sorry` panics.
 
-Reference: `numpy.linalg.solve` and `numpy.linalg.det` (NumPy 2.3.3) and `scipy.linalg.lu`,
-`scipy.linalg.solve_triangular`, `scipy.linalg.cholesky` and `scipy.linalg.cho_solve` (SciPy 1.16.2),
-`reference/plan_values.py`. The `linalg.lu` benchmark (`bench/problems/linalg.lu.json`) uses NumPy
-2.3.3 and SciPy 1.16.2 as well.
+Reference: `numpy.linalg.solve`, `numpy.linalg.det` and `numpy.linalg.lstsq` (NumPy 2.3.3) and
+`scipy.linalg.lu`, `scipy.linalg.solve_triangular`, `scipy.linalg.cholesky`,
+`scipy.linalg.cho_solve` and `scipy.linalg.qr` (`mode='raw'`, full and `'economic'`) (SciPy
+1.16.2), `reference/plan_values.py`. The `linalg.lu` and `linalg.qr` benchmarks
+(`bench/problems/linalg.lu.json`, `linalg.qr.json`) use NumPy 2.3.3 and SciPy 1.16.2 as well.
 
 * `[[0,2,1],[1,1,1],[2,1,3]] x = [1,2,3]` needs pivoting (zero leading entry); NumPy gives
   `[1.6666666666666667, 0.6666666666666666, -0.3333333333333333]`.

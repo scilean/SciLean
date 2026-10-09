@@ -153,7 +153,7 @@
   {
    "id": "linalg",
    "title": "Linear algebra",
-   "note": "LU, triangular, tridiagonal and Cholesky solvers implemented and proved (Phase 2); the other families are still skeleton (bodies sorry). Rows are by family, not by function."
+   "note": "LU, triangular, tridiagonal and Cholesky solvers (Phase 2) and Householder QR with Givens rotations and full-rank least squares (Phase 3) implemented and proved; the other families are still skeleton (bodies sorry). Rows are by family, not by function."
   }
  ],
  "rows": [
@@ -2454,16 +2454,16 @@
    "id": "optim.linear-lsq",
    "area": "optim",
    "functionality": "Linear least squares (unconstrained, bounded, non-negative, weighted, regularized, robust)",
-   "status": "none",
+   "status": "done",
    "bench": false,
    "scilean": [
     {
      "fn": "LinearAlgebra.lstsq",
-     "note": "unconstrained, by QR; the area is Linear algebra"
+     "note": "unconstrained full-rank least squares by QR (none for a wide or exactly rank-deficient R); this is the only variant covered; the area is Linear algebra"
     },
     {
      "fn": "LinearAlgebra.lstsqMinNorm",
-     "note": "minimum-norm by SVD; bounds, non-negative, weighted, regularized and robust are not covered"
+     "note": "minimum-norm by SVD (Phase 5); bounds, non-negative, weighted, regularized and robust are not covered"
     }
    ],
    "scipy": [
@@ -3372,20 +3372,20 @@
    "id": "linalg.qr",
    "area": "linalg",
    "functionality": "QR, LQ, complete orthogonal decompositions",
-   "status": "api",
-   "bench": false,
+   "status": "done",
+   "bench": true,
    "scilean": [
     {
      "fn": "LinearAlgebra.QR.factor",
-     "note": "Householder, compact geqrf form"
+     "note": "Householder, compact geqrf form with LAPACK dlarfg signs; a column zero below the diagonal gives tau 0; wide input allowed; Q orthogonal and A = Q R proved at ℝ; no pivoting, LQ or complete orthogonal decomposition"
     },
     {
      "fn": "LinearAlgebra.QR.applyQT, applyQ, q, r",
-     "note": "implicit Q applied in O(m n); thin Q and R on request"
+     "note": "implicit Q applied in O(m n) without forming it; thin Q (O(m n min(m, n))) and R on request"
     },
     {
      "fn": "LinearAlgebra.givens",
-     "note": "Givens rotation"
+     "note": "Givens rotation with r ≥ 0, (1, 0) at a = b = 0, computed without overflow"
     }
    ],
    "scipy": [

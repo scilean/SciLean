@@ -10,7 +10,8 @@ infinite limits, `quad_vec`, `special.roots_legendre`, `integrate.trapezoid`/`si
 interpolation rows (`interp1d`/`numpy.interp`, `CubicSpline`, `BarycentricInterpolator`,
 `RegularGridInterpolator`) and the optimization rows (`minimize_scalar` bounded, `minimize` with
 `Nelder-Mead`, `BFGS`, `L-BFGS-B` and `Newton-CG`) and the dense LU solve
-(`linalg.lu_factor` and `lu_solve`); any other problem (in particular gradient
+(`linalg.lu_factor` and `lu_solve`) and the dense least squares solve (`linalg.qr` plus
+`solve_triangular`); any other problem (in particular gradient
 descent, `optim.gd`) is reported as `unsupported`.
 """
 import json
@@ -340,6 +341,29 @@ def linalg_lu(p):
             "error": abs(float(last.sum()) - p["reference"])}
 
 
+def linalg_qr(p):
+    """A like-for-like QR solve of the tall least squares problem: `qr(A, mode='economic')` and
+    `solve_triangular` (`x = R^{-1} Qᵀ b`, as `LinearAlgebra.lstsq` does), not `linalg.lstsq` (which
+    is SVD based, `gelsd`). The matrix `A i i = diag`, `A i j = 1 / (1 + |i - j|)` (`m × n`) and
+    `b i = i + 1` are built inside the timed call (as in the Lean runner); the reported value is
+    the sum of `x`; `evals` is 1."""
+    import numpy as np
+    from scipy.linalg import qr, solve_triangular
+    m, n, diag = p["args"]["m"], p["args"]["n"], p["args"]["diag"]
+    ii = np.arange(m)
+    jj = np.arange(n)
+    b = ii + 1.0
+
+    def solve():
+        a = 1.0 / (1.0 + np.abs(ii[:, None] - jj[None, :]))
+        a[jj, jj] = diag
+        q, r = qr(a, mode="economic")
+        return solve_triangular(r, q.T @ b)
+    median, least, last = time_runs(p["repetitions"], solve, lambda x: float(x.sum()))
+    return {"median_s": median, "min_s": least, "evals": 1,
+            "error": abs(float(last.sum()) - p["reference"])}
+
+
 # The runnable problems by (entry, function). Each entry takes the parsed problem and returns
 # {"median_s", "min_s", "evals", "error"}; it imports scipy itself. Tolerances: `bisect`, `brentq`
 # and `newton` take `xtol`/`rtol` (`newton`'s `tol` is the absolute one); `fsolve` has only a
@@ -356,6 +380,7 @@ CATALOGUE = {
     ("Quad.Rule.gaussLegendre", "exp"): quad_gauss,
     ("Quad.Rule.composite", "exp"): quad_composite,
     ("LinearAlgebra.LU.factor", "diag_dominant"): linalg_lu,
+    ("LinearAlgebra.lstsq", "diag_dominant_tall"): linalg_qr,
     ("Interp.interp1D.linear", "sin_uniform"): interp_linear,
     ("Interp.interp1D.cubicSpline", "sin_uniform"): interp_spline,
     ("Interp.interp1D.lagrange", "sin_chebyshev"): interp_lagrange,

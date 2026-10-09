@@ -72,12 +72,17 @@ the area, stopped for the owner's review: `LinearAlgebra/Basic.lean` (the factor
 tridiagonal solves, Cholesky, Householder QR and least squares, Hessenberg and real Schur form,
 SVD and minimum-norm least squares, Arnoldi, Lanczos and Ritz values, and the matrix-free `cg` and
 `gmres` with in-place variants), with the specification theorems at ℝ. Bodies and proofs are
-`sorry` except the direct solvers of Phase 2, which are implemented, proved and tested (and
-benchmarked against SciPy): LU with partial pivoting (`LU.factor`, `solve`, `lower`, `upper`,
+`sorry` except the direct solvers of Phase 2 and the orthogonal transformations of Phase 3, which
+are implemented, proved and tested (and benchmarked against SciPy): LU with partial pivoting (`LU.factor`, `solve`, `lower`, `upper`,
 `det`, `factor_spec`, `factor_isSome_iff`, `det_eq`), the lower and upper triangular solves,
 Cholesky (`factor`, `solve`, `factor_spec`, `factor_isSome_iff`, `mulVec_solve`) and the
 tridiagonal solves. Phase 2 is done and no `Proof: hard` theorem of it is left `sorry`
-(`Cholesky.factor_isSome_iff` turned out routine and is proved); the later phases are still
+(`Cholesky.factor_isSome_iff` turned out routine and is proved). Phase 3 is done: Householder QR in
+the compact `geqrf` form (`QR.factor`, `QR.applyQT`, `QR.applyQ`, `QR.q`, `QR.r`), `givens` and
+full-rank least squares by QR (`lstsq`) are implemented, proved (`householderMatrix_transpose`,
+`householderMatrix_orthogonal`, `QR.factor_spec`, `QR.applyQ_applyQT`, `QR.applyQT_norm`,
+`QR.applyQT_eq_q`, `givens_spec`, `lstsq_isMin`, `lstsq_isSome_iff`, `lstsq_unique`, none `Proof:
+hard`), tested against SciPy and NumPy and benchmarked (`linalg.qr`); the later phases are still
 `sorry`. The questions for the review are in the plan note; the remaining phases are revised
 after it.
 

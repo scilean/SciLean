@@ -17,7 +17,8 @@ on the whole line, `Quad.Rule.gaussLegendre`, `Quad.Rule.composite`) and the fou
 optimization rows (`Optim.minimize1D` on `quad_plus_sin`, `Optim.nelderMead`, `Optim.minimize` with
 `.bfgs` and `.lbfgs` and `Optim.minimizeNewton` on Rosenbrock, `Optim.minimize` with
 `.gradientDescent` on a convex quadratic), and the dense solve `LinearAlgebra.LU.factor` with
-`LU.solve` on a 100×100 diagonally dominant matrix, all at `Float`. A problem
+`LU.solve` on a 100×100 diagonally dominant matrix and the least squares solve `LinearAlgebra.lstsq`
+(Householder QR) on a 200×50 matrix, all at `Float`. A problem
 whose `entry`/`function` is not in the catalogue is reported as `unsupported`. Measure as in
 `ai/notes/design.md` §8: a warm-up call, the minimum and the median of `repetitions` calls,
 results forced.
@@ -183,6 +184,18 @@ def luSolveSum (n : Nat) (diag : Float) : Float :=
   | some f =>
     let x := LinearAlgebra.LU.solve f b
     (List.finRange n).foldl (fun s i => s + x[i]) 0
+
+/-- The closed-form tall matrix `A i i = diag`, `A i j = 1 / (1 + |i - j|)` (`i ≠ j`) of size
+`m × n` and right-hand side `b i = i + 1`; returns the sum of the least squares solution `x` from
+`LinearAlgebra.lstsq` (NaN if it returns `none`). -/
+def lstsqSum (m n : Nat) (diag : Float) : Float :=
+  let A : Float^[m, n] := Tensor.ofFn fun ij : Fin m × Fin n =>
+    if ij.1.val = ij.2.val then diag
+    else 1 / (1 + ((ij.1.val : Int) - ij.2.val).natAbs.toFloat)
+  let b : Float^[m] := Tensor.ofFn fun i : Fin m => (i.val + 1).toFloat
+  match LinearAlgebra.lstsq A b with
+  | none => Float.ofScientific 0 true 0 / 0
+  | some x => (List.finRange n).foldl (fun s i => s + x[i]) 0
 
 /-- The closed-form integrand `e^{-x²}`. -/
 def expNegSq (x : Float) : Float := Float.exp (-(x * x))
@@ -411,6 +424,17 @@ def catalogue : List ((String × String) × (Problem → IO Measurement)) :=
       let run : IO Float := do
         let d ← gd
         pure (luSolveSum n d)
+      let (median, least, r) ← timeRuns p.repetitions run id
+      return { medianS := median, minS := least, evals := 1, error := (r - ref).abs })
+  , (("LinearAlgebra.lstsq", "diag_dominant_tall"), fun p => do
+      let m ← getNat p.args "m"
+      let n ← getNat p.args "n"
+      let diag ← getFloat p.args "diag"
+      let ref ← scalarReference p
+      let gd ← hide diag
+      let run : IO Float := do
+        let d ← gd
+        pure (lstsqSum m n d)
       let (median, least, r) ← timeRuns p.repetitions run id
       return { medianS := median, minS := least, evals := 1, error := (r - ref).abs })
   , (("Interp.interp1D.linear", "sin_uniform"), fun p => do

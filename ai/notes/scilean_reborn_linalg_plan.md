@@ -347,6 +347,66 @@ full rank). Impl: Householder QR with implicit `Q`, applying `Qᵀ`, forming `Q`
 by QR; the zero-column, `r = 0` and zero-diagonal tests keep their `GAP(N18)` marks. Spec: the
 base theorems.
 
+### Phase 3: settled details
+
+- File layout: `Theory/Householder.lean` (extended with the general reflector `1 - τ v vᵀ`),
+  `Theory/QR.lean`, `Theory/LeastSquares.lean` (Mathlib only), `Impl/QR.lean`, `Impl/Givens.lean`,
+  `Spec/QR.lean`, `Spec/Givens.lean`, `Spec/LeastSquares.lean`; `Spec/Norm.lean` is extended with
+  `norm_sq_eq_dotProduct`. `Impl/QR.lean` imports `Impl/LU.lean` (for `solveUpperTriangular`).
+- Conventions (`Impl/QR.lean`, LAPACK `dgeqr2`/`dlarfg`): `β = -sign(α) √(α² + s)` with `sign 0 = +1`
+  (`α = 0` gives `-√…`), `τⱼ = (β - α) / β`, `vⱼ = (1, a[j+1.., j] / (α - β))`, the diagonal becomes
+  `β`. A column that is exactly zero below the diagonal changes nothing, `τⱼ = 0` and the diagonal
+  keeps its sign. `τⱼ = 0` for `j ≥ min nI nJ`, so a wide matrix is accepted and `QR.factor` is
+  total with an orthogonal `Q` for every shape. `applyQT`/`applyQ` never test `τ` for zero.
+- `QR.q` forms column `c < nI` as `applyQ` of the unit vector `e_c` (shared kernel, helpers
+  `unitVec` and `setColumn`), not by the `dorg2r` backward accumulation on an identity buffer; this
+  makes `Spec.matrixEquiv_q` (`q = Q * E`) immediate; it does redundant work for the reflectors `j > c`, which leave `e_c` unchanged.
+  Columns `c ≥ nI` (wide `f`) are zero.
+- `QR.r` is built with `Tensor.ofFn` over a flat index and reads `i ≤ j`, `i < nI`.
+  `lstsq` is `none` for `nI < nJ` and for an exactly zero diagonal entry of `R`
+  (`hasZeroDiag`, `GAP(N18)`), otherwise `LU.solveUpperTriangular (r f) c` with `c` the first `nJ`
+  entries of `applyQT f b` (no new back substitution).
+- `givens` computes `r = m √((a/m)² + (b/m)²)` with `m = max(|a|, |b|)` (no overflow of `a²`, `b²`
+  for `1e300`); `m = 0` gives `(1, 0)` (`GAP(N18)`).
+- Theory recurrence: `qrStep`/`qrLoop` on packed matrices, the invariant `Inv A k M τ`
+  (`A = qAcc M τ k * rPart k M`, the τ condition for `j < k`, and `τ j = 0` for `j ≥ k`),
+  `qAcc`, `qAccT`, `qTail`, `qAcc_orthogonal`, `inv_final` and `inv_final_thin`, `exists_qr`. The
+  per-column algebra is `houseBeta`, `houseTau`, `houseVec` with `houseTau_orth` and
+  `reflector_house_mulVec`. Least squares: `normal_of_qr`, `isMin_of_normal`,
+  `eq_of_normal_of_injective`, `injective_iff_diag_ne_zero`, `not_injective_of_lt`.
+- Spec route: the Impl loop is shown to follow the Theory recurrence on flat storage
+  (`subColumnSq_eq`, `reflectorDot_eq`, `ent_scaleColumn`, `ent_reflectorUpdate`, `mat_step`,
+  `stepLoop_eq`, `factor_inv`), the vector kernels follow the reflector products
+  (`vec_applyQTLoop`, `vec_applyQLoop`), `matrixEquiv_q`/`matrixEquiv_r` read the thin `Q` and `R`,
+  and the base theorems are assembled from these (`factor_spec`, `applyQ_applyQT`, `applyQT_norm`,
+  `applyQT_eq_q`, `lstsq_isMin`, `lstsq_isSome_iff`, `lstsq_unique`). `applyQT_eq_q` and
+  `matrixEquiv_q` hold for every `f`, `matrixEquiv_q` without the hypothesis `nJ ≤ nI`.
+- Tests compare with SciPy (`qr` raw, full and economic) and NumPy (`lstsq`); `plan_values.py`
+  holds the values. Benchmark `linalg.qr` (200×50 `lstsq`, `Float`).
+
+**Findings (Phase 3).** No `Proof: hard` theorem is left `sorry`; all ten base theorems of the
+topic are routine and `#print axioms` shows only propext, Classical.choice and Quot.sound. GAPs
+used: N18 (the QR zero-column test `req s 0`, the Givens test `max(|a|, |b|) = 0`, the `lstsq`
+diagonal test; listed in design §12), N9 (flat Lean loops) and N11 (flat indices); no new gap.
+Collinear nonzero columns give a rounding-level nonzero `R` diagonal at `Float`, so `lstsq`
+returns `some` of a meaningless solution instead of `none` (N18; the test is not asserted).
+Timings of benchmark `linalg.qr` (200×50, diagonal 10, off-diagonal `1/(1+|i-j|)`, `b_i = i+1`,
+100 repetitions, each call including the matrix construction), several runs on a shared machine
+(load average 6.5 to 7.2): Lean `Float` median 5.1 to 12.6 ms (min 4.9 to 11.4 ms), SciPy 1.16.2
+`qr(mode='economic')` plus `solve_triangular` median 0.44 ms (min 0.40 ms), error 5.7e-14 for
+both; Lean is about 11 to 28 times slower than LAPACK (N9). The timings are noisy because other
+work runs on the machine. Measured `Float` accuracy (never a theorem): 4×3 and 3×3 `qr`/`tau`/`R`
+within 1e-14 and 1e-12 of SciPy; 50×30 `max |Q R - A|` and `max |Qᵀ Q - I|` within 1e-13, round
+trips and `|‖Qᵀ b‖ - ‖b‖|` within 1e-12, sums of `qr`, `tau`, `R` within relative 1e-10; 50×10
+`lstsq` within 1e-12 of NumPy and `max |Aᵀ (A x - b)|` within 1e-12 (NumPy 9.7e-15). Awkward base
+API and open questions for Tomáš: three base texts are stale and need a base-file `decision`:
+(1) the `GAP(N18)` comment of `QR.factor` names `‖A[j.., j]‖`, while the docstring and the Impl
+test the entries strictly below the diagonal (`‖A[j+1.., j]‖`, exactly zero); (2) the base proof
+sketches that the Spec proved differently (`lstsq_isMin` goes through the normal equations,
+`lstsq_unique` through `eq_of_normal_of_injective`, `QR.applyQ_applyQT` through the orthogonality
+of `qAcc`, not the `Householder` lemmas one by one); (3) the 'Skeleton for review' paragraph of the
+module docstring of `LinearAlgebra.lean`.
+
 ## Phase 4: Schur's theorem and eigenvalues
 
 `Theory/Schur.lean` has `IsUpperHessenberg` and `IsQuasiUpperTriangular` (Mathlib has no
