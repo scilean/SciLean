@@ -7,16 +7,16 @@ import SciLeanReborn.LinearAlgebra.Spec.Tridiagonal
 # LinearAlgebra tests
 
 `LU.factor`, `LU.solve`, `Cholesky.factor`, `Cholesky.solve` (and `solveLower`, `solveUpper` through it), `Tridiagonal.solve` and
-`Tridiagonal.solveCyclic` of `SciLeanReborn.Impl.LinearAlgebra` at `Float`.
+`Tridiagonal.solveCyclic`, `QR.factor` and `QR.r` of `SciLeanReborn.Impl.LinearAlgebra` at `Float`.
 
 The base entry points `LinearAlgebra.LU.factor`, `LU.solve`, `LU.lower`, `LU.upper`, `LU.det`,
 `LU.rowPerm`, `solveUpperTriangular`, `solveLowerTriangular`, `Cholesky.factor`, `Cholesky.solve`,
-`solveTridiagonal` and `solveCyclicTridiagonal` (which delegate to the above) are tested on the
+`solveTridiagonal`, `solveCyclicTridiagonal`, `QR.factor` and `QR.r` (which delegate to the above) are tested on the
 same systems by `runBase`, which also checks `Examples.luSolve`, `Examples.tridiagonal` and
-`Examples.cholesky`. Phase 2 (LU, Cholesky, triangular and tridiagonal solves) is fully tested; the
+`Examples.cholesky` and `Examples.qr`. Phase 2 (LU, Cholesky, triangular and tridiagonal solves) is fully tested; the
 theorems of the base entry points have no runtime content. Still to be tested, when implemented,
 against SciPy:
-`qr` (Householder QR, `givens`),
+`QR.applyQT`, `QR.applyQ`, `QR.q`, `givens`,
 `lstsq` (least squares by QR, and minimum-norm by SVD), `schur` (with `hessenberg`, eigenvalues),
 `svd` (and truncation), `scipy.sparse.linalg.cg`, `gmres` and `eigsh` (Arnoldi, Lanczos, Ritz
 values). No test may call an entry point whose body is still `sorry`: compiled `sorry` panics.
@@ -54,6 +54,22 @@ Reference: `numpy.linalg.solve` and `numpy.linalg.det` (NumPy 2.3.3) and `scipy.
   diagonal (and on it for the unit variant) of the matrices passed to `solveLowerTriangular` are
   garbage (`99`), which must not be read. A 50×50 lower triangular system is checked by its
   residual and by the sum of the solution.
+
+* Householder QR: `scipy.linalg.qr(A, mode='raw')` (SciPy 1.16.2) gives the LAPACK `geqrf` output
+  (`qr` with `R` on and above the diagonal and `v` below, `tau`), `mode='economic'` gives `R`. The
+  `dlarfg` convention (`β = -sign(α) ‖·‖`, `τ = 0` for a column that is zero below the diagonal) is
+  the one of `QR.factor`, so the signs agree. Cases: `Examples.qr` (4×3: `tau = [1.5, 1,
+  1.227431845914922]`), the classical 3×3 `[[12,-51,4],[6,167,-68],[-4,24,-41]]` (`tau = [1.857…,
+  1.994…, 0]`: the last column has an empty subcolumn), the wide 2×3 `[[1,2,3],[4,5,6]]` (`tau =
+  [1.2425…, 0]` and `τ₂ = 0` in ours, `R` upper trapezoidal), `[[2,1],[0,3],[0,4]]` (`τ₀ = 0`,
+  `R₀₀ = 2`, `τ₁ = 1.6`, `R₁₁ = -5`, `qr[2,1] = 0.5`), and the 50×30 matrix `((37 i + 91 j + 17 i j
+  + 5 i² j) % 101 - 50) / 50` (full rank, condition number 7.44): sum of `qr` `-5.737688341863776`,
+  sum of `|qr|` `432.26498620839163`, sum of `tau` `33.94569283158793`, sum of `R`
+  `0.7237394572413329`, sum of `|R|` `304.8515239472807`, trace of `R` `-10.692194350037456`,
+  `‖R‖_F = ‖A‖_F = 22.265875235435953`, and some entries. The small cases are compared entry by
+  entry at absolute tolerance `1e-14` (`1e-12` for the 3×3, entries up to 175), the 50×30 values
+  at relative `1e-10` (`1e-9` for the small entries `qr[49,29]` and `qr[10,3]`; absolute `4.3e-8` and
+  `3.1e-8` for the two sums that cancel to `O(1)` against terms summing to `≈ 400`).
 
 Tridiagonal systems: `d_i = 4 + i % 3`, `l_i = -1 + 0.1 (i % 4)`, `u_i = -1.5 + 0.2 (i % 3)`,
 `b_i = i + 1` (diagonally dominant). They are checked against `numpy.linalg.solve` of the dense
@@ -315,6 +331,127 @@ def runTridiagonal : IO Unit := do
   expect "cyclic singular m=1"
     (Tridiagonal.solveCyclic (⊞[-1.0] : Float^[1]) ⊞[3.0] ⊞[-2.0] ⊞[1.0]).isNone
 
+/-- Compares a QR factorization `f` and its factor `R` with the `geqrf` output
+(`scipy.linalg.qr(A, mode='raw')`) and `R` of `scipy.linalg.qr(A, mode='economic')`, entry by entry
+at the absolute tolerance `tol`. `tauRef` and `Rref` may have fewer entries than `tau` and than the
+rows of `R` (a wide matrix): the rest must be exactly `0`, and `R` must be exactly upper
+triangular. -/
+def checkQRResult {m n : ℕ} (pre : String) (f : SciLeanReborn.LinearAlgebra.QR Float (Fin m) (Fin n))
+    (R : Float^[Fin n, Fin n]) (qrRef : List (List Float)) (tauRef : List Float)
+    (Rref : List (List Float)) (tol : Float) : IO Unit := do
+  for i in List.finRange m do
+    for j in List.finRange n do
+      expectNear s!"{pre} qr[{i},{j}] (scipy)" f.qr[(i, j)] (qrRef[i.val]!)[j.val]! tol
+  for j in List.finRange n do
+    if j.val < tauRef.length then
+      expectNear s!"{pre} tau[{j}] (scipy)" f.tau[j] tauRef[j.val]! tol
+    else expect s!"{pre} tau[{j}] = 0" (f.tau[j] == 0) s!"{f.tau[j]}"
+  for i in List.finRange n do
+    for j in List.finRange n do
+      if i.val < Rref.length then
+        expectNear s!"{pre} R[{i},{j}] (scipy)" R[(i, j)] (Rref[i.val]!)[j.val]! tol
+      else expect s!"{pre} R[{i},{j}] = 0" (R[(i, j)] == 0) s!"{R[(i, j)]}"
+      if j < i then expect s!"{pre} R[{i},{j}] = 0 below the diagonal" (R[(i, j)] == 0)
+
+/-- `checkQRResult` for `fac A` and `rr (fac A)`, the Impl or the base entry points. -/
+def checkQRCase {m n : ℕ} (pre : String)
+    (fac : {m n : ℕ} → Float^[Fin m, Fin n] → SciLeanReborn.LinearAlgebra.QR Float (Fin m) (Fin n))
+    (rr : {m n : ℕ} → SciLeanReborn.LinearAlgebra.QR Float (Fin m) (Fin n) → Float^[Fin n, Fin n])
+    (A : Float^[m, n]) (qrRef : List (List Float)) (tauRef : List Float) (Rref : List (List Float))
+    (tol : Float) : IO Unit :=
+  checkQRResult pre (fac A) (rr (fac A)) qrRef tauRef Rref tol
+
+/-- The 50×30 matrix of the QR tests, `((37 i + 91 j + 17 i j + 5 i² j) % 101 - 50) / 50` (full
+rank, condition number 7.44). -/
+def qrA50 : Float^[50, 30] := Tensor.ofFn fun ij : Fin 50 × Fin 30 =>
+  let i := ij.1.val
+  let j := ij.2.val
+  (((37 * i + 91 * j + 17 * i * j + 5 * i * i * j) % 101 : ℕ).toFloat - 50.0) / 50.0
+
+/-- Householder QR tests of one pair of entry points (the Impl or the base ones); throws on
+failure. The references are `scipy.linalg.qr` (SciPy 1.16.2) `mode='raw'` and `'economic'`, computed
+by `reference/plan_values.py`; `geqrf` and `QR.factor` use the same `dlarfg` convention, so the
+signs agree. -/
+def checkQRWith (pre : String)
+    (fac : {m n : ℕ} → Float^[Fin m, Fin n] → SciLeanReborn.LinearAlgebra.QR Float (Fin m) (Fin n))
+    (rr : {m n : ℕ} → SciLeanReborn.LinearAlgebra.QR Float (Fin m) (Fin n) → Float^[Fin n, Fin n]) :
+    IO Unit := do
+  -- `Examples.qr`'s 4×3 matrix: entries of size at most 3, tolerance `1e-14`
+  checkQRCase s!"{pre} 4×3" fac rr
+    (⊞[[1.0, 0.0, 1.0], [1.0, 1.0, 0.0], [1.0, 2.0, 1.0], [1.0, 3.0, 3.0]] : Float^[4, 3])
+    [[-2.0, -3.0, -2.4999999999999996],
+      [0.3333333333333333, -2.23606797749979, -1.5652475842498528],
+      [0.3333333333333333, 0.4472135954999579, 1.5165750888103098],
+      [0.3333333333333333, 0.8944271909999159, -0.7933589174573134]]
+    [1.5, 1.0, 1.227431845914922]
+    [[-2.0, -3.0, -2.4999999999999996], [0.0, -2.23606797749979, -1.5652475842498528],
+      [0.0, 0.0, 1.5165750888103098]] 1e-14
+  -- a 3×3 matrix (the classical example) with entries up to 175: tolerance `1e-12`; the last
+  -- column has an empty subcolumn, so `τ₂ = 0`
+  checkQRCase s!"{pre} 3×3" fac rr
+    (⊞[[12.0, -51.0, 4.0], [6.0, 167.0, -68.0], [-4.0, 24.0, -41.0]] : Float^[3, 3])
+    [[-14.0, -21.0, 14.000000000000002],
+      [0.23076923076923078, -175.00000000000003, 70.00000000000001],
+      [-0.15384615384615385, 0.055555555555555546, -35.0]]
+    [1.8571428571428572, 1.9938461538461538, 0.0]
+    [[-14.0, -21.0, 14.000000000000002], [0.0, -175.00000000000003, 70.00000000000001],
+      [0.0, 0.0, -35.0]] 1e-12
+  -- a wide 2×3 matrix: `τ₀` from `geqrf`, `τ₁ = τ₂ = 0`, `R` upper trapezoidal (our `R` is 3×3
+  -- with the last row zero); tolerance `1e-14`
+  checkQRCase s!"{pre} wide 2×3" fac rr (⊞[[1.0, 2.0, 3.0], [4.0, 5.0, 6.0]] : Float^[2, 3])
+    [[-4.123105625617661, -5.335783750799326, -6.5484618759809905],
+      [0.7807764064044151, -0.7276068751089992, -1.4552137502179985]]
+    [1.242535625036333, 0.0]
+    [[-4.123105625617661, -5.335783750799326, -6.5484618759809905],
+      [0.0, -0.7276068751089992, -1.4552137502179985]] 1e-14
+  -- a column that is zero below the diagonal: `τ₀ = 0`, `R₀₀ = 2` keeps its sign, `v₁ = (1, 1/2)`,
+  -- `τ₁ = 1.6`, `R₁₁ = -5`; tolerance `1e-14`
+  checkQRCase s!"{pre} zero subcolumn" fac rr (⊞[[2.0, 1.0], [0.0, 3.0], [0.0, 4.0]] :
+      Float^[3, 2])
+    [[2.0, 1.0], [0.0, -5.0], [0.0, 0.5]] [0.0, 1.6] [[2.0, 1.0], [0.0, -5.0]] 1e-14
+  -- the 50×30 matrix: `qr`, `tau` and `R` are checked by sums and a few entries
+  let f := fac qrA50
+  let R := rr f
+  let mut sumQR : Float := 0
+  let mut sumAbsQR : Float := 0
+  for i in List.finRange 50 do
+    for j in List.finRange 30 do
+      sumQR := sumQR + f.qr[(i, j)]
+      sumAbsQR := sumAbsQR + f.qr[(i, j)].abs
+  let sumTau := (List.finRange 30).foldl (fun s j => s + f.tau[j]) (0 : Float)
+  -- sums of 1500 entries of size at most 4 with condition number 7.44: relative tolerance
+  -- `1e-10` (the sum of `qr` is 5.74 against `Σ|qr| = 432`, so cancellation is accounted for by
+  -- comparing at the scale of `Σ|qr|`: absolute `1e-10 · 432`, which is still far below the
+  -- values)
+  expectNear s!"{pre} 50×30 sum qr (scipy)" sumQR (-5.737688341863776) 4.3e-8
+  expectRel s!"{pre} 50×30 sum |qr| (scipy)" sumAbsQR 432.26498620839163 1e-10
+  expectRel s!"{pre} 50×30 sum tau (scipy)" sumTau 33.94569283158793 1e-10
+  expectRel s!"{pre} 50×30 qr[0,0] (scipy)" f.qr[((0 : Fin 50), (0 : Fin 30))] 4.188508087613059
+    1e-10
+  expectRel s!"{pre} 50×30 qr[29,29] (scipy)" f.qr[((29 : Fin 50), (29 : Fin 30))]
+    (-3.0831736940350134) 1e-10
+  expectRel s!"{pre} 50×30 qr[49,29] (scipy)" f.qr[((49 : Fin 50), (29 : Fin 30))]
+    (-0.06090845634239607) 1e-9
+  expectRel s!"{pre} 50×30 qr[10,3] (scipy)" f.qr[((10 : Fin 50), (3 : Fin 30))]
+    (-0.05727896677340801) 1e-9
+  expectRel s!"{pre} 50×30 tau[0] (scipy)" f.tau[(0 : Fin 30)] 1.2387484944716625 1e-10
+  expectRel s!"{pre} 50×30 tau[29] (scipy)" f.tau[(29 : Fin 30)] 1.0413366871646919 1e-10
+  let mut sumR : Float := 0
+  let mut sumAbsR : Float := 0
+  let mut normR : Float := 0
+  for i in List.finRange 30 do
+    for j in List.finRange 30 do
+      sumR := sumR + R[(i, j)]
+      sumAbsR := sumAbsR + R[(i, j)].abs
+      normR := normR + R[(i, j)] * R[(i, j)]
+      if j < i then expect s!"{pre} 50×30 R[{i},{j}] = 0 below the diagonal" (R[(i, j)] == 0)
+  let trR := (List.finRange 30).foldl (fun s i => s + R[(i, i)]) (0 : Float)
+  expectNear s!"{pre} 50×30 sum R (scipy)" sumR 0.7237394572413329 3.1e-8
+  expectRel s!"{pre} 50×30 sum |R| (scipy)" sumAbsR 304.8515239472807 1e-10
+  expectRel s!"{pre} 50×30 trace R (scipy)" trR (-10.692194350037456) 1e-10
+  -- `Q` is orthogonal, so `‖R‖_F = ‖A‖_F = 22.265875235435953`
+  expectRel s!"{pre} 50×30 ‖R‖_F (scipy)" normR.sqrt 22.265875235435953 1e-12
+
 end SciLeanRebornTests.LinearAlgebra
 
 /-- LU tests at `Float`; throws on failure. -/
@@ -371,6 +508,7 @@ def SciLeanRebornTests.LinearAlgebra.run : IO Unit := do
   let _ := n
   checkCholeskyWith "Cholesky" (fun A => Cholesky.factor A) (fun c b => Cholesky.solve c b)
   runTridiagonal
+  checkQRWith "QR" (fun A => QR.factor A) (fun f => QR.r f)
 
 /-- Tests of the base entry points that delegate to `Impl`; throws on failure. The values are the
 NumPy references of `run` and `runTridiagonal`. -/
@@ -456,6 +594,17 @@ def SciLeanRebornTests.LinearAlgebra.runBase : IO Unit := do
       8.092699806830437e88 1e-10
   checkCholeskyWith "base Cholesky" (fun A => SciLeanReborn.LinearAlgebra.Cholesky.factor A)
     (fun c b => SciLeanReborn.LinearAlgebra.Cholesky.solve c b)
+  checkQRWith "base QR" (fun A => SciLeanReborn.LinearAlgebra.QR.factor A)
+    (fun f => SciLeanReborn.LinearAlgebra.QR.r f)
+  -- `Examples.qr` is the 4×3 matrix above (`geqrf` output of `scipy.linalg.qr(A, mode='raw')`)
+  checkQRResult "Examples.qr" Examples.qr (SciLeanReborn.LinearAlgebra.QR.r Examples.qr)
+    [[-2.0, -3.0, -2.4999999999999996],
+      [0.3333333333333333, -2.23606797749979, -1.5652475842498528],
+      [0.3333333333333333, 0.4472135954999579, 1.5165750888103098],
+      [0.3333333333333333, 0.8944271909999159, -0.7933589174573134]]
+    [1.5, 1.0, 1.227431845914922]
+    [[-2.0, -3.0, -2.4999999999999996], [0.0, -2.23606797749979, -1.5652475842498528],
+      [0.0, 0.0, 1.5165750888103098]] 1e-14
   -- `Examples.luSolve` is the pivoting 3×3 system above (numpy), `Examples.tridiagonal` has the
   -- solution `[1, 1, 1, 1]` (exact: `[[2,-1,0,0],[-1,2,-1,0],[0,-1,2,-1],[0,0,-1,2]] x = [1,0,0,1]`)
   match Examples.luSolve with

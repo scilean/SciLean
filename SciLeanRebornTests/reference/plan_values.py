@@ -480,3 +480,37 @@ for name, g, x0 in [("Rosenbrock", optimize.rosen, [-1.2, 1.0]),
                                    "maxiter": 10000, "maxfev": 10000})
     print(f"minimize Nelder-Mead {name}: x", r.x.tolist(), "fun", repr(float(r.fun)), "nit", r.nit,
           "nfev", r.nfev, "status", r.status)
+
+# Linear algebra: Householder QR (scipy.linalg.qr, SciPy 1.16.2): `mode='raw'` returns the LAPACK
+# `geqrf` output (`qr` with `R` on and above the diagonal and the reflector vectors below, `tau`),
+# `mode='economic'` the thin `Q` and `R`. Same `dlarfg` conventions as `QR.factor`: a column that is
+# zero below the diagonal gives `tau = 0`, and `beta = -sign(alpha) norm` with `sign 0 = +1`.
+def qr_refs(M):
+    M = np.array(M, dtype=float)
+    qrm, tau = sla.qr(M, mode="raw")[0]
+    Rm = sla.qr(M, mode="economic")[1]
+    return qrm, tau, Rm
+
+
+for name, M in [("Examples.qr 4x3", [[1.0, 0.0, 1.0], [1.0, 1.0, 0.0], [1.0, 2.0, 1.0], [1.0, 3.0, 3.0]]),
+                ("3x3", [[12.0, -51.0, 4.0], [6.0, 167.0, -68.0], [-4.0, 24.0, -41.0]]),
+                ("wide 2x3", [[1.0, 2.0, 3.0], [4.0, 5.0, 6.0]]),
+                ("[[2,1],[0,3],[0,4]]", [[2.0, 1.0], [0.0, 3.0], [0.0, 4.0]])]:
+    qrm, tau, Rm = qr_refs(M)
+    print(f"qr {name}: qr =", repr(qrm.tolist()), " tau =", repr(tau.tolist()), " R =", repr(Rm.tolist()))
+
+# The 50x30 matrix `((37 i + 91 j + 17 i j + 5 i^2 j) % 101 - 50) / 50`, i < 50, j < 30 (full rank,
+# cond below): entry sums and a few entries of `qr`, `tau`, `R`
+Q50 = np.array([[(((37 * i + 91 * j + 17 * i * j + 5 * i * i * j) % 101) - 50) / 50 for j in range(30)]
+                for i in range(50)])
+q50, t50, R50 = qr_refs(Q50)
+print("qr 50x30: cond", repr(float(np.linalg.cond(Q50))), " rank", int(np.linalg.matrix_rank(Q50)))
+print("qr 50x30: sum qr", repr(float(q50.sum())), " sum |qr|", repr(float(np.abs(q50).sum())),
+      " sum tau", repr(float(t50.sum())), " max tau", repr(float(t50.max())),
+      " min tau", repr(float(t50.min())))
+print("qr 50x30: qr[0,0]", repr(float(q50[0, 0])), " qr[29,29]", repr(float(q50[29, 29])),
+      " qr[49,29]", repr(float(q50[49, 29])), " qr[10,3]", repr(float(q50[10, 3])),
+      " tau[0]", repr(float(t50[0])), " tau[29]", repr(float(t50[29])))
+print("qr 50x30: sum R", repr(float(R50.sum())), " sum |R|", repr(float(np.abs(R50).sum())),
+      " trace R", repr(float(np.trace(R50))), " ||R||_F", repr(float(np.linalg.norm(R50))),
+      " ||A||_F", repr(float(np.linalg.norm(Q50))))

@@ -128,7 +128,7 @@ def cholesky : Option (LinearAlgebra.Cholesky Float (Fin 3)) :=
     (⊞[[4.0, 2.0, 2.0], [2.0, 5.0, 3.0], [2.0, 3.0, 6.0]] : Float^[3, 3])
 
 /-- Householder QR of a 4×3 matrix. -/
-noncomputable def qr : LinearAlgebra.QR Float (Fin 4) (Fin 3) :=
+def qr : LinearAlgebra.QR Float (Fin 4) (Fin 3) :=
   LinearAlgebra.QR.factor
     (⊞[[1.0, 0.0, 1.0], [1.0, 1.0, 0.0], [1.0, 2.0, 1.0], [1.0, 3.0, 3.0]] : Float^[4, 3])
 

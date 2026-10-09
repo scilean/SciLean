@@ -4,6 +4,7 @@ public import SciLeanReborn.Basic
 public import SciLeanReborn.LinearAlgebra.Basic
 public import SciLeanReborn.LinearAlgebra.Impl.Cholesky
 public import SciLeanReborn.LinearAlgebra.Impl.LU
+public import SciLeanReborn.LinearAlgebra.Impl.QR
 public import SciLeanReborn.LinearAlgebra.Impl.Tridiagonal
 public import SciLeanReborn.LinearAlgebra.Spec.Cholesky
 public import SciLeanReborn.LinearAlgebra.Spec.LU
@@ -189,7 +190,8 @@ and is applied to the later columns, `vⱼ` is stored below the diagonal with th
 `τⱼ = 0` (`Hⱼ = 1`). The intended case is `nJ ≤ nI`; for a wide matrix, see `QR`.
 Cost `O(m n²)`. -/
 -- GAP(N18): the zero-column test `‖A[j.., j]‖ = 0` should be `‖A[j.., j]‖ ≤ machinePrec · ‖A‖`.
-def factor (A : R^[I, J]) : QR R I J := sorry
+def factor (A : R^[I, J]) : QR R I J :=
+  Impl.LinearAlgebra.QR.factor A
 
 /-- `Qᵀ b` for the implicit full `Q = H₀ ⋯ Hₙ₋₁` of `f`, a vector in `R^[I]`: the reflectors
 `H₀, H₁, …` applied in this order to `b`. Cost `O(m n)` and no matrix is formed. -/
@@ -205,7 +207,8 @@ def q (f : QR R I J) : R^[I, J] := sorry
 
 /-- The factor `R` of `f`, upper triangular and square, `R^[J, J]`: the entries of `f.qr` on and
 above the diagonal (rows `j < nJ`), `0` below. Meant for `nJ ≤ nI`. -/
-def r (f : QR R I J) : R^[J, J] := sorry
+def r (f : QR R I J) : R^[J, J] :=
+  Impl.LinearAlgebra.QR.r f
 
 end QR
 
