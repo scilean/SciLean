@@ -83,11 +83,6 @@ structure QRState (n : ℕ) where
   /-- The iteration converged. -/
   conv : Bool
 
-/-- The entry `(i, j)` of `T`, `0` out of range.
-Proof: not applicable (definition). -/
-noncomputable def ent (T : Matrix (Fin n) (Fin n) ℝ) (i j : ℕ) : ℝ :=
-  if h : i < n ∧ j < n then T ⟨i, h.1⟩ ⟨j, h.2⟩ else 0
-
 /-- `T` with the entry `(i, j)` set to `x` (unchanged if out of range).
 Proof: not applicable (definition). -/
 noncomputable def setEnt (T : Matrix (Fin n) (Fin n) ℝ) (i j : ℕ) (x : ℝ) :

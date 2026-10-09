@@ -616,6 +616,17 @@ Spec: the computed form is an orthogonal similarity; convergence of the QR algor
   `Hessenberg.reduce_eq`. `Spec.LinearAlgebra.schur_spec` and `schur_spec_exact` are the base
   statements (hypothesis `Impl.LinearAlgebra.schur A cfg = s`, defeq to the base `schur`), from
   `schurT_structure`, `schurT_backward`, `schurT_exact`; the base theorems are one-term delegations.
+- `Theory/Schur.lean` eigenvalues (no `sorry`; imports `Mathlib.LinearAlgebra.Matrix.Charpoly.Coeff`,
+  `Mathlib.Analysis.Real.Sqrt`, `Mathlib.LinearAlgebra.Complex.Module`): `ent` moved here from
+  `Theory/QRAlgorithm.lean` (same namespace and name). `secondRow T : ℕ → Prop` is the skip flag
+  of `eigenvaluesFlat` (`secondRow (i+1) ↔ ¬secondRow i ∧ i + 1 < n ∧ ent T (i+1) i ≠ 0`),
+  `blockVal a b c d first : ℂ` the `2 × 2` values (`first` = the `+` one), `blockEigs T i` the
+  reading (`blockVal … false` on a second row with the block at `i - 1`, `blockVal … true` on a
+  block start, `⟨t[i, i], 0⟩` otherwise). `blockIdx T i` (`i - 1` on a second row, else `i`) gives
+  `Matrix.BlockTriangular`; `charpoly_block` handles one block (`1 × 1` as an upper triangular
+  subtype block, `2 × 2` reindexed to `Fin 2` by `Equiv.ofBijective ![xa, xb]`);
+  `charpoly_map_eq_prod_blockEigs` and `charpoly_eq_of_orthogonal_conj` (unit `⟨Q, Qᵀ, …⟩`,
+  `Matrix.charpoly_units_conj`) are the results for `schur_eigenvalues`.
 
 ## Phase 5: Singular value decomposition and rank-deficient least squares
 
