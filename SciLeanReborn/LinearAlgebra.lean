@@ -3,10 +3,12 @@ module
 public import SciLeanReborn.Basic
 public import SciLeanReborn.LinearAlgebra.Basic
 public import SciLeanReborn.LinearAlgebra.Impl.Cholesky
+public import SciLeanReborn.LinearAlgebra.Impl.Givens
 public import SciLeanReborn.LinearAlgebra.Impl.LU
 public import SciLeanReborn.LinearAlgebra.Impl.QR
 public import SciLeanReborn.LinearAlgebra.Impl.Tridiagonal
 public import SciLeanReborn.LinearAlgebra.Spec.Cholesky
+public import SciLeanReborn.LinearAlgebra.Spec.Givens
 public import SciLeanReborn.LinearAlgebra.Spec.LU
 public import SciLeanReborn.LinearAlgebra.Spec.Triangular
 public import SciLeanReborn.LinearAlgebra.Spec.Tridiagonal
@@ -221,7 +223,8 @@ end QR
 result is `(1, 0)`. Computed without overflow of `a²` and `b²`. -/
 -- GAP(N18): the test `r = 0` should be `r ≤ machinePrec · scale`, with `scale` the norm of the
 -- column that `(a, b)` comes from.
-def givens (a b : R) : R × R := sorry
+def givens (a b : R) : R × R :=
+  Impl.LinearAlgebra.givens a b
 
 /-- Least squares `min_x ‖A x - b‖` by QR: `QR.factor A`, then `Qᵀ b` (`QR.applyQT`), then back
 substitution with `R` on the first `nJ` entries. Reads all of `A` and `b`. The result is `none`
@@ -736,12 +739,13 @@ theorem QR.applyQT_eq_q (f : QR ℝ I J) (h : nJ ≤ nI) (b : ℝ^[I]) (j : Fin 
 
 /-- `givens a b = (c, s)` is a rotation that maps `(a, b)` to `(r, 0)`: `c² + s² = 1`,
 `c a + s b = √(a² + b²)` and `-s a + c b = 0`.
-Proof: routine (cases `a = b = 0` and otherwise `c = a / r`, `s = b / r`). -/
+Proof: routine (`Spec.LinearAlgebra.givens_spec`: cases `a = b = 0` and otherwise `c = a / r`,
+`s = b / r`). -/
 theorem givens_spec (a b : ℝ) :
     (givens a b).1 ^ 2 + (givens a b).2 ^ 2 = 1 ∧
       (givens a b).1 * a + (givens a b).2 * b = Real.sqrt (a ^ 2 + b ^ 2) ∧
       -(givens a b).2 * a + (givens a b).1 * b = 0 :=
-  sorry
+  Spec.LinearAlgebra.givens_spec a b
 
 /-- The result of `lstsq` is a least squares solution: it minimizes `‖A x - b‖`.
 Proof: planned (`‖A y - b‖² = ‖R y - (Qᵀ b)₁‖² + ‖(Qᵀ b)₂‖²` by `QR.applyQT_norm`, minimal

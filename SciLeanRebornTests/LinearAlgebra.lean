@@ -7,17 +7,16 @@ import SciLeanReborn.LinearAlgebra.Spec.Tridiagonal
 # LinearAlgebra tests
 
 `LU.factor`, `LU.solve`, `Cholesky.factor`, `Cholesky.solve` (and `solveLower`, `solveUpper` through it), `Tridiagonal.solve` and
-`Tridiagonal.solveCyclic`, `QR.factor`, `QR.r`, `QR.applyQT`, `QR.applyQ` and `QR.q` of `SciLeanReborn.Impl.LinearAlgebra` at `Float`.
+`Tridiagonal.solveCyclic`, `QR.factor`, `QR.r`, `QR.applyQT`, `QR.applyQ`, `QR.q` and `givens` of `SciLeanReborn.Impl.LinearAlgebra` at `Float`.
 
 The base entry points `LinearAlgebra.LU.factor`, `LU.solve`, `LU.lower`, `LU.upper`, `LU.det`,
 `LU.rowPerm`, `solveUpperTriangular`, `solveLowerTriangular`, `Cholesky.factor`, `Cholesky.solve`,
-`solveTridiagonal`, `solveCyclicTridiagonal`, `QR.factor`, `QR.r`, `QR.applyQT`, `QR.applyQ` and
-`QR.q` (which delegate to the above) are tested on the
+`solveTridiagonal`, `solveCyclicTridiagonal`, `QR.factor`, `QR.r`, `QR.applyQT`, `QR.applyQ`,
+`QR.q` and `givens` (which delegate to the above) are tested on the
 same systems by `runBase`, which also checks `Examples.luSolve`, `Examples.tridiagonal` and
 `Examples.cholesky` and `Examples.qr`. Phase 2 (LU, Cholesky, triangular and tridiagonal solves) is fully tested; the
 theorems of the base entry points have no runtime content. Still to be tested, when implemented,
 against SciPy:
-`givens`,
 `lstsq` (least squares by QR, and minimum-norm by SVD), `schur` (with `hessenberg`, eigenvalues),
 `svd` (and truncation), `scipy.sparse.linalg.cg`, `gmres` and `eigsh` (Arnoldi, Lanczos, Ritz
 values). No test may call an entry point whose body is still `sorry`: compiled `sorry` panics.
@@ -82,6 +81,12 @@ Reference: `numpy.linalg.solve` and `numpy.linalg.det` (NumPy 2.3.3) and `scipy.
   `max |Q R - A|`, `max |Qᵀ Q - I|`, the two round trips and `|‖Qᵀ b‖ - ‖b‖|` are checked at
   `1e-12` (the small cases) and `1e-13` (`Q R - A`, `Qᵀ Q - I`) or `1e-12` (round trips, norm) for
   the 50×30 case. The wide matrix has a zero third column in our thin `Q`, checked exactly.
+
+* Givens rotations: closed forms (`(3, 4) → (0.6, 0.8)`, `(-3, 4) → (-0.6, 0.8)`, `(0, 0) → (1, 0)`,
+  `(0, -2) → (0, -1)`, `(-5, 0) → (-1, 0)`, `(±1e300, 1e300)` and `(1e-300, 1e-300)` →
+  `(±√½, √½)` with `a² + b²` over- or underflowing), at absolute `1e-15`; and on Pythagorean pairs
+  `c² + s² = 1` (`1e-15`), `c a + s b` equal to the hypotenuse (relative `2e-15`),
+  `-s a + c b = 0` (`1e-15` times the hypotenuse).
 
 Tridiagonal systems: `d_i = 4 + i % 3`, `l_i = -1 + 0.1 (i % 4)`, `u_i = -1.5 + 0.2 (i % 3)`,
 `b_i = i + 1` (diagonally dominant). They are checked against `numpy.linalg.solve` of the dense
@@ -624,6 +629,38 @@ def checkQWith (pre : String)
   for i in List.finRange 50 do
     expectNear s!"{pre} 50×30 Q e₂ = thin Q column 2, entry {i}" qe2[i] Q[(i, (2 : Fin 30))] 1e-15
 
+/-- Givens rotation tests of one entry point `g` (the Impl or the base one); throws on failure.
+The values are closed forms. -/
+def checkGivensWith (pre : String) (g : Float → Float → Float × Float) : IO Unit := do
+  -- exact cases: `3 / 5` and `4 / 5` are correctly rounded, so tolerance `1e-15`
+  let cs (name : String) (a b c s : Float) (tol : Float) : IO Unit := do
+    let (c', s') := g a b
+    expectNear s!"{pre} givens {name} c" c' c tol
+    expectNear s!"{pre} givens {name} s" s' s tol
+  cs "(3, 4)" 3 4 0.6 0.8 1e-15
+  cs "(-3, 4)" (-3) 4 (-0.6) 0.8 1e-15
+  cs "(-3, -4)" (-3) (-4) (-0.6) (-0.8) 1e-15
+  -- `(0, 0)` gives exactly `(1, 0)`; `(0, -2)` and `(-5, 0)` are exact (`r ≥ 0` keeps the signs)
+  expect s!"{pre} givens (0, 0)" (g 0 0 == (1, 0))
+  expect s!"{pre} givens (0, -2)" (g 0 (-2) == (0, -1)) s!"{g 0 (-2)}"
+  expect s!"{pre} givens (-5, 0)" (g (-5) 0 == (-1, 0)) s!"{g (-5) 0}"
+  -- `a² + b²` would overflow (`2e600`) or underflow (`2e-600`): `(√½, √½)` to `1e-15`
+  cs "(1e300, 1e300)" 1e300 1e300 0.7071067811865476 0.7071067811865476 1e-15
+  cs "(1e-300, 1e-300)" 1e-300 1e-300 0.7071067811865476 0.7071067811865476 1e-15
+  cs "(-1e300, 1e300)" (-1e300) 1e300 (-0.7071067811865476) 0.7071067811865476 1e-15
+  -- `c² + s² = 1` (`1e-15`), `c a + s b` = the hypotenuse (relative `2e-15`) and
+  -- `-s a + c b = 0` (`1e-15` times the hypotenuse), for pairs with a known hypotenuse
+  for (a, b, h) in [(5.0, 12.0, 13.0), (-8.0, 15.0, 17.0), (20.0, -21.0, 29.0), (0.0, 5.0, 5.0),
+      (3e150, 4e150, 5e150), (-3e-150, 4e-150, 5e-150), (1.0, 2.0, Float.sqrt 5.0),
+      (1e-5, 1e-5, 1e-5 * Float.sqrt 2.0)] do
+    let (c, s) := g a b
+    expect s!"{pre} givens ({a}, {b}) c² + s² = 1" ((c * c + s * s - 1).abs ≤ 1e-15)
+      s!"{c * c + s * s - 1}"
+    expectRel s!"{pre} givens ({a}, {b}) c a + s b" (c * a + s * b) h 2e-15
+    expect s!"{pre} givens ({a}, {b}) -s a + c b = 0" ((-s * a + c * b).abs ≤ 1e-15 * h)
+      s!"{-s * a + c * b}"
+    expect s!"{pre} givens ({a}, {b}) c a + s b ≥ 0" (0 ≤ c * a + s * b)
+
 end SciLeanRebornTests.LinearAlgebra
 
 /-- LU tests at `Float`; throws on failure. -/
@@ -680,6 +717,7 @@ def SciLeanRebornTests.LinearAlgebra.run : IO Unit := do
   let _ := n
   checkCholeskyWith "Cholesky" (fun A => Cholesky.factor A) (fun c b => Cholesky.solve c b)
   runTridiagonal
+  checkGivensWith "Impl" (fun a b => givens a b)
   checkQRWith "QR" (fun A => QR.factor A) (fun f => QR.r f)
   checkQWith "QR" (fun A => QR.factor A) (fun f b => QR.applyQT f b) (fun f b => QR.applyQ f b)
     (fun f => QR.q f) (fun f => QR.r f)
@@ -768,6 +806,7 @@ def SciLeanRebornTests.LinearAlgebra.runBase : IO Unit := do
       8.092699806830437e88 1e-10
   checkCholeskyWith "base Cholesky" (fun A => SciLeanReborn.LinearAlgebra.Cholesky.factor A)
     (fun c b => SciLeanReborn.LinearAlgebra.Cholesky.solve c b)
+  checkGivensWith "base" (fun a b => SciLeanReborn.LinearAlgebra.givens a b)
   checkQRWith "base QR" (fun A => SciLeanReborn.LinearAlgebra.QR.factor A)
     (fun f => SciLeanReborn.LinearAlgebra.QR.r f)
   checkQWith "base QR" (fun A => SciLeanReborn.LinearAlgebra.QR.factor A)
