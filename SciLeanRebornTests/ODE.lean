@@ -165,6 +165,13 @@ info: 'SciLeanReborn.ODE.solveFinalInPlace_eq' depends on axioms:
 #guard_msgs (whitespace := lax) in
 #print axioms SciLeanReborn.ODE.solveFinalInPlace_eq
 
+/--
+info: 'SciLeanReborn.ODE.solve_eval_node' depends on axioms:
+[propext, Classical.choice, Quot.sound]
+-/
+#guard_msgs (whitespace := lax) in
+#print axioms SciLeanReborn.ODE.solve_eval_node
+
 namespace SciLeanRebornTests.ODE
 
 /-- Sum of `g i` over `Fin s`. -/

@@ -13,6 +13,7 @@ public import SciLeanReborn.ODE.Impl.Vec
 public import SciLeanReborn.ODE.Spec.Adaptive
 public import SciLeanReborn.ODE.Spec.Attempt
 public import SciLeanReborn.ODE.Spec.Control
+public import SciLeanReborn.ODE.Spec.Dense
 public import SciLeanReborn.ODE.Spec.Fixed
 public import SciLeanReborn.ODE.Spec.Step
 public import SciLeanReborn.ODE.Spec.Tableau
@@ -52,7 +53,8 @@ theorems (`step_eq`, the method formulas `step_euler` … `step_heunEuler`, `ste
 `Method.quadrature_conditions`), the fixed-step theorems `solveFixed_eq_iterate`,
 `solveFixed_sizes`, `solveFixedFinal_eq`, `solveFixedFinalInPlace_eq` and `solveFixed_error_le`,
 and the adaptive ones `solve_sizes`, `solve_success_end`, `solve_accepted`, `solve_ts_strictMono`,
-`solve_error_le`, `solveFinal_eq` and `solveFinalInPlace_eq`.
+`solve_error_le`, `solveFinal_eq` and `solveFinalInPlace_eq`, and the dense output theorem
+`solve_eval_node`.
 `solve_tendsto` stays `sorry` (`Proof: hard`). `Result.eval` is implemented (`Impl/Dense.lean`);
 `solveUntil`, the other final-state solvers and their theorems are still `sorry` (ODE plan, Phase 4).
 -/
@@ -355,7 +357,8 @@ theorem solve_sizes (f : ℝ → ℝ^[I] → ℝ^[I]) (t0 t1 : ℝ) (x0 : ℝ^[I
 theorem solve_eval_node (f : ℝ → ℝ^[I] → ℝ^[I]) (t0 t1 : ℝ) (x0 : ℝ^[I]) (method : Method ℝ)
     (cfg : Config ℝ) (i : ℕ) (hi : i < (solve f t0 t1 x0 method cfg).ts.size) :
     (solve f t0 t1 x0 method cfg).eval (solve f t0 t1 x0 method cfg).ts[i]! =
-      (solve f t0 t1 x0 method cfg).xs[i]! := sorry
+      (solve f t0 t1 x0 method cfg).xs[i]! :=
+  Spec.ODE.solve_eval_node f t0 t1 x0 method cfg i hi
 
 
 /-- Error of the dense output on a step `[tᵢ, tᵢ₊₁]`, `hᵢ = tᵢ₊₁ − tᵢ`, `eⱼ = ‖xⱼ − y tⱼ‖`, `M4`
