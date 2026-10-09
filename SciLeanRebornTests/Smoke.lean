@@ -11,5 +11,17 @@ example : Roots.Result Float := Examples.sqrt2
 example : Quad.Result Float (Float^[2]) := Examples.moments
 example : Optim.Result Float (Float^[2]) := Examples.rosenbrockMin
 example : ODE.Result Float (Float^[2]) := Examples.lotkaVolterra
+example : Option (Float^[3]) := Examples.luSolve
+example : Option (Float^[4]) := Examples.tridiagonal
+example : Option (LinearAlgebra.Cholesky Float (Fin 3)) := Examples.cholesky
+example : LinearAlgebra.QR Float (Fin 4) (Fin 3) := Examples.qr
+example : Option (Float^[2]) := Examples.lineFit
+example : LinearAlgebra.Result Float (Float^[2]) := Examples.lineFitMinNorm
+example : LinearAlgebra.Schur Float (Fin 3) := Examples.schur
+example : Float^[3] × Float^[3] := Examples.schurEigenvalues
+example : LinearAlgebra.SVD Float (Fin 3) (Fin 2) := Examples.svd
+example : Float^[5] := Examples.ritzValues
+example : LinearAlgebra.Result Float (Float^[20]) := Examples.cgLaplacian
+example : LinearAlgebra.Result Float (Float^[10]) := Examples.gmresConvection
 
 end

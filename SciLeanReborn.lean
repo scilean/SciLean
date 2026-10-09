@@ -6,6 +6,7 @@ public import SciLeanReborn.Quadrature
 public import SciLeanReborn.Interpolation
 public import SciLeanReborn.Optimization
 public import SciLeanReborn.ODE
+public import SciLeanReborn.LinearAlgebra
 
 /-!
 # SciLeanReborn (API proposal, 2026-10-06)
@@ -20,6 +21,7 @@ Five areas, each with a base file that delegates to `Impl/`, `Spec/` and `Theory
 | `Interp` | `interp1D`, `Interp1D.uniform`, `eval`/`deriv`/`integral`, `chebyshevNodes`, `Interp2D` | interpolates the data, `h²/8`, `5/384 h⁴`, Chebyshev bound, `= Lagrange.interpolate` |
 | `Optim` | `minimize` (`gradientDescent`/`bfgs`/`lbfgs` × line search), `minimizeNewton`, `nelderMead`, `minimize1D`, `goldenSection` | converged ⇒ `‖∇f‖ ≤ gtol`, monotone decrease, GD rate, unimodal 1D guarantee |
 | `ODE` | `solve`, `solveFixed`, `Result.eval`, `solveUntil`, `step` (step, error estimate, error norm, the fixed-step solvers `solveFixed`/`solveFixedFinal` and their theorems done; `solve`, `Result.eval`, `solveUntil` still `sorry`) | step = Butcher formula, `O(hᵖ)` with Lipschitz `f`, accepted steps pass the error test, dense output interpolates |
+| `LinearAlgebra` | `LU.factor`/`solve`/`det`, `solveUpperTriangular`, `solveTridiagonal`, `Cholesky.factor`, `QR.factor`/`applyQT`, `lstsq`, `schur`, `svd`, `lstsqMinNorm`, `arnoldi`/`lanczos`, `cg`, `gmres` (skeleton; bodies `sorry` except the LU and tridiagonal delegations) | `P A = L U`, `A x = b` after a successful solve, `A = Q R`, `A = Q T Qᵀ`, `A = U Σ Vᵀ`, Arnoldi relation, CG minimizes the `A`-norm error, GMRES the residual |
 
 Conventions: `SciLeanReborn/Basic.lean`. Usage: `SciLeanReborn/Examples.lean`, which is built
 separately (`lake build SciLeanReborn.Examples`); nothing in the library imports it.

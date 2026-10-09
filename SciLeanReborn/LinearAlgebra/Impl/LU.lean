@@ -1,6 +1,7 @@
 module
 
 public import SciLeanReborn.Basic
+public import SciLeanReborn.LinearAlgebra.Basic
 public import SciLeanReborn.LinearAlgebra.Impl.Scalar
 
 /-!
@@ -32,15 +33,10 @@ open NumLean
 
 variable {R : Type} {Rs : ℕ → Type} [RealModelOps R Rs]
 
-/-- A packed LU factorization `P A = L U`: `lu` holds the unit lower factor `L` strictly below
-the diagonal and `U` on and above it; `perm` is the row permutation from partial pivoting, with
-`(P A)[i, j] = A[perm[i], j]`. -/
-structure LU (R : Type) {Rs : ℕ → Type} [RealModelOps R Rs] (I : Type) {nI : ℕ}
-    [IndexType I nI] where
-  /-- `L` (unit, strictly below the diagonal) and `U`, packed. -/
-  lu : R^[I, I]
-  /-- The row permutation from partial pivoting: `perm[i]` is the original row now at row `i`. -/
-  perm : Vector (Fin nI) nI
+/-- The packed LU factorization: the public type `SciLeanReborn.LinearAlgebra.LU`, declared in
+`SciLeanReborn/LinearAlgebra/Basic.lean`. -/
+abbrev LU (R : Type) {Rs : ℕ → Type} [RealModelOps R Rs] (I : Type) {nI : ℕ}
+    [IndexType I nI] := SciLeanReborn.LinearAlgebra.LU R I
 
 namespace LU
 
@@ -107,6 +103,7 @@ def factorLoop (n : ℕ) : (fuel k : ℕ) → R^[n * n] → Vector (Fin n) n →
       let k' : Fin n := ⟨k, hk⟩
       let p := pivotRow n k' a
       let pv : R := a.get (flatIdx n p k p.2 hk)
+      -- GAP(N18): the pivot test should be `|pv| ≤ machinePrec · ‖A‖`.
       if req pv 0 then none
       else
         let a := eliminate n k' (swapRows n k' p a)
@@ -169,6 +166,12 @@ def solveUpper (f : LU R I) (y : R^[I]) : R^[I] :=
 singularity was already reported by `factor`. -/
 def solve (f : LU R I) (b : R^[I]) : R^[I] :=
   solveUpper f (solveLower f b)
+
+/-- Back substitution with the upper triangular matrix `U`, which is `solveUpper` on the packed
+factor `{ lu := U, perm := identity }`: back substitution reads only the upper triangle of `U`
+(the diagonal included) and never `perm`. -/
+def solveUpperTriangular (U : R^[I, I]) (y : R^[I]) : R^[I] :=
+  solveUpper (⟨U, Vector.ofFn fun i => i⟩ : LU R I) y
 
 end LU
 

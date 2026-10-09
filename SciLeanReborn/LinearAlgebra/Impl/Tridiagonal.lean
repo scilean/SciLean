@@ -51,6 +51,7 @@ def solve {n : ℕ} {Y : Type} {nY : ℕ} [HasDefaultFlatRepr Y Rs] [HasFlatRepr
       let beta : R :=
         if h : 0 < i then diag.get ⟨i, hi'⟩ - l * c.get ⟨i - 1, by omega⟩
         else diag.get ⟨i, hi'⟩
+      -- GAP(N18): the pivot test should be `|beta| ≤ machinePrec · (|l| * |c'ᵢ₋₁| + |dᵢ|)`.
       if req beta 0 then ok := false
       let inv : R := 1 / beta
       let prev : Y :=
@@ -82,6 +83,7 @@ def solveCyclic {m : ℕ} {Y : Type} {nY : ℕ} [HasDefaultFlatRepr Y Rs] [HasFl
   if h0 : m = 0 then some (Tensor.ofFn fun i : Fin m => absurd i.2 (by omega))
   else if h1 : m = 1 then
     let s : R := diag.get ⟨0, by omega⟩ + lower.get ⟨0, by omega⟩ + upper.get ⟨0, by omega⟩
+    -- GAP(N18): the test should be `|s| ≤ machinePrec · (|d₀| + |l₀| + |u₀|)`.
     if req s 0 then none
     else some (Tensor.ofFn fun _ : Fin m => (1 / s) • b.get ⟨0, by omega⟩)
   else
@@ -102,6 +104,8 @@ def solveCyclic {m : ℕ} {Y : Type} {nY : ℕ} [HasDefaultFlatRepr Y Rs] [HasFl
       let l0 : R := lower.get ⟨0, by omega⟩
       let u0 : R := upper.get ⟨0, by omega⟩
       let alpha : R := diag.get ⟨0, by omega⟩ - u0 * w.get first - l0 * w.get last
+      -- GAP(N18): the bordering pivot test should be
+      -- `|alpha| ≤ machinePrec · (|d₀| + |u₀ w₁| + |l₀ w_{m-1}|)`.
       if req alpha 0 then none
       else
         let x0 : Y := (1 / alpha) • (b.get ⟨0, by omega⟩ - u0 • z.get first - l0 • z.get last)

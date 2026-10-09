@@ -110,6 +110,107 @@ Exit criterion: the general one with `sorry` allowed in the new entry points and
 gate judges the skeleton against the existing base files for style; the phase ends with the
 review `decision`. After the review, the remaining phases are revised to match the decided API.
 
+### Skeleton: settled details and questions for the review
+
+The skeleton is `LinearAlgebra/Basic.lean` (types), `LinearAlgebra.lean` (entry points and
+theorems), and the Mathlib-only `LinearAlgebra/Theory/{Householder,Schur,SVD,Krylov}.lean`
+(definitions, no theorems). Phase 1 is not done until the owner has reviewed it.
+
+Settled by the planner:
+
+- The public `LU` structure moved from `Impl` to `Basic.lean` as `SciLeanReborn.LinearAlgebra.LU`;
+  `Impl.LinearAlgebra.LU` is an `abbrev` of it, so `RootFinding`, `Optimization`, their `Spec`
+  files and the tests did not change.
+- Shapes: matrices are `R^[I, J]` with index types; the tall factorizations (`QR`, `SVD`,
+  `lstsq`) are meant for `nJ ≤ nI`; `Fin` and `ℕ` appear only for counts (the Krylov dimension
+  `k`, `restart`). `QR.factor` accepts a wide matrix (`tau j = 0` for `j ≥ nI`), `svd` accepts every
+  shape, `lstsq` returns `none` for `nJ > nI`.
+- The Schur and SVD theorems have a backward-error form: `Qᵀ A Q - T` and `A - U Σ Vᵀ` are
+  bounded in terms of `cfg.tol`, and the exact identities (`A = Q T Qᵀ`, `IsSVD`, Eckart–Young,
+  the minimum-norm solution) are claimed only at `tol ≤ 0` and `converged`. The statement that
+  only the deflated subdiagonal entries of `Qᵀ A Q - T` are nonzero is false, because the later QR
+  steps spread a deflated entry (see the docstring of `schur_spec`).
+- Zero tests that guard a division or a breakdown (pivots, the Cholesky diagonal, Householder
+  and Givens norms, Jacobi and `rcond` tests, Arnoldi/Lanczos breakdown, the CG and GMRES
+  denominators) are exact tests, each marked `GAP(N18)` with the scale it should use.
+- The Ritz values keep their return types (`Arnoldi.ritzValues : R^[k] × R^[k]`,
+  `LanczosCoeffs.ritzValues : R^[k]`) and do not return the status of the inner `schur`. Their
+  specification goes through the public accessors `Arnoldi.ritzBlock` and
+  `LanczosCoeffs.ritzBlock` (the leading `m × m` block, `m = ritzSize = min (steps + 1) k`):
+  `ritzValues_spec` says that the first `m` entries are the eigenvalues of `schur ritzBlock cfg`
+  (sorted, for Lanczos), `ritzValues_charpoly` that they are the roots of the block's
+  characteristic polynomial when `cfg.tol ≤ 0` and `(schur ritzBlock cfg).status = .converged`
+  (the hypothesis states the status that the entry point drops), and
+  `Arnoldi.ritzValues_exact_of_breakdown` / `Lanczos.ritzValues_exact_of_breakdown` that after a
+  breakdown they are eigenvalues of `A` (the plan's "Ritz values exact"). The alternative, to
+  return the Schur `Status` with the values (as Q2 does for the iterative methods), is open for
+  the review; it would change the return type and `Examples.ritzValues`.
+- Already delegating: `LU.factor`, `LU.solve`, `solveUpperTriangular` (through the new
+  `Impl.LinearAlgebra.LU.solveUpperTriangular`), `solveTridiagonal`, `solveCyclicTridiagonal`;
+  `LU.rowPerm`, `Arnoldi.vec`, `Lanczos.vec`, `cg` and `gmres` (defined from the in-place forms)
+  have bodies. Every other entry point is `sorry`.
+- Theorems that already hold by one term or a short proof: `LU.mulVec_solve`, the tridiagonal
+  `_spec` and `_isSome_of_dominant` theorems (from `Spec.LinearAlgebra.Tridiagonal`),
+  `solveUpperTriangular_spec`, `cgInPlace_eq` and `gmresInPlace_eq`. The others are `sorry` with
+  a proof tag; `Cholesky.factor_isSome_iff`, `schur_theorem`, `schur_theorem_real` and
+  `cg_error_le` are `Proof: hard`.
+
+Questions for the review (each with options and a recommendation):
+
+- **Q1. Factorizations: structures with accessors, or tuples?** Options: (a) structures with
+  packed storage (`LU`, `Cholesky`, `QR`, `Hessenberg`, `Schur`, `SVD`) and accessors that unpack
+  (`LU.lower`, `QR.q`, `QR.r`); (b) tuples of the unpacked matrices. *Recommendation:* (a). It is
+  the form LAPACK computes (`getrf`, `geqrf`), it keeps the storage of the Impl, the status and
+  the iteration count travel with the factors, and the unpacked matrices are formed only when
+  asked for.
+- **Q2. Failure: `Option` or `Status`?** *Recommendation:* `Option` for the direct factorizations
+  and solves (`LU.factor`, `Cholesky.factor`, `lstsq`, the tridiagonal solves), as the existing
+  LU does: failure is a property of the input (a zero pivot, a non-positive pivot, a rank
+  deficient `R`) and there is no partial result. `Status` for the iterative methods (`schur`,
+  `svd`, `cg`, `gmres`, `lstsqMinNorm`), where there is always a best iterate and the reason for
+  stopping (`converged`, `maxIter`, `breakdown`) is information.
+- **Q3. Real Schur form only, or complex scalars?** Options: (a) real Schur form, with
+  eigenvalues as `(re, im)` vectors read from the `1 × 1` and `2 × 2` blocks (`Schur.eigenvalues`);
+  (b) a complex scalar type. *Recommendation:* (a). All the generic code is over a real scalar
+  `[RealModelOps R Rs]` (NumLean has `Complex64` types, but no class that the area's algorithms
+  and their `ℝ` specifications could share with `R`), the real algorithm (Francis double shift)
+  stays in `R`, and `Float` and `ℝ` are covered by the same code. Schur's theorem is stated in both forms in `Theory` (`schur_theorem` over `ℂ`,
+  `schur_theorem_real`), so (b) can be added later without changing (a).
+- **Q4. Rectangular index types, and how is `Q` represented?** Options: (a) implicit reflectors
+  (`QR.qr`, `QR.tau`) with `applyQ`/`applyQT` in `O(m n)` and a thin `q` formed on request;
+  (b) always form `Q`. *Recommendation:* (a), with the index types `I`, `J` and `nJ ≤ nI` for the
+  tall case. Least squares needs only `Qᵀ b`, and forming `Q` costs `O(m n²)` and `m n` storage.
+  The link between the two is `QR.applyQT_eq_q` (first `nJ` entries through `Fin.castLE`).
+- **Q5. Which Krylov solvers, restarts and preconditioners?** *Recommendation:* CG (with an SPD
+  preconditioner) and GMRES(restart) with right preconditioning now, which is what the skeleton
+  has (`cg`, `gmres`; the preconditioner is an argument, default none). Right preconditioning
+  keeps the stopping test on the true residual. MINRES, BiCGSTAB, LSQR and flexible variants
+  only if asked.
+- **Q6. In-place and storage-free variants.** The skeleton has `cgInPlace` and `gmresInPlace`
+  (the operator `A x y` writes into a solver-owned buffer, as `ODE.solveFinalInPlace`; the pure
+  `cg`, `gmres` are defined from them, so the equalities are definitional) and the storage-free
+  `lanczosCoeffs` (`LanczosCoeffs`: only `α`, `β`, `steps`, memory `O(k)`, next to the
+  storing `lanczos`). *Recommendation:* keep all three. They are the form large problems need,
+  and CG and GMRES use one body.
+- **Q7. Performance targets (N9).** There are no native kernels: Lean loops over flat storage.
+  *Recommendation:* dense factorizations (LU, Cholesky, QR, Schur, SVD) for `n ≲ 100`, within a
+  small factor of a naive C triple loop; a Krylov iteration costs `O(n)` plus the operator and
+  the preconditioner, with memory `O(n)` (`O(restart · n)` for GMRES). Native LAPACK-style
+  kernels stay NumLean gap N9.
+- **Q8. SVD algorithm (left to Phase 1 by Phase 5).** Options: (a) one-sided Jacobi (Hestenes);
+  (b) Golub–Kahan bidiagonalization with implicit QR. *Recommendation:* (a), which the skeleton
+  documents (row-cyclic pairs, the stopping test `|wᵢᵀwⱼ| ≤ tol‖wᵢ‖‖wⱼ‖`, 30 sweeps by default):
+  it is short, has the same loops as the rest of the area, is accurate for small singular values,
+  and its factorization `A = U Σ Vᵀ` holds for every `tol`. It is slower than (b) for large
+  `n`, which does not matter for `n ≲ 100`.
+- **Q9. Lanczos reorthogonalization (left to Phase 1 by Phase 6).** Options: (a) none; (b) full
+  reorthogonalization against the stored basis; (c) selective. *Recommendation:* (a) now, with an
+  exact breakdown test: it is the three-term recurrence of the theorems and the only form that
+  works storage-free (`lanczosCoeffs`). The loss of orthogonality is a numerical effect, so the
+  theorems hold at `ℝ`; (b) can be added as an option of `lanczos` (it needs the basis).
+
+The remaining phases (2 to 7) are revised after the review to match the decided API.
+
 ## Phase 2: Direct methods: Gaussian elimination, LU, Cholesky, triangular solves
 
 Theory: Gaussian elimination with partial pivoting as a recurrence, existence of `P A = L U`,
