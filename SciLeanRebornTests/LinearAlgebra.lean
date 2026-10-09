@@ -7,17 +7,17 @@ import SciLeanReborn.LinearAlgebra.Spec.Tridiagonal
 # LinearAlgebra tests
 
 `LU.factor`, `LU.solve`, `Cholesky.factor`, `Cholesky.solve` (and `solveLower`, `solveUpper` through it), `Tridiagonal.solve` and
-`Tridiagonal.solveCyclic`, `QR.factor`, `QR.r`, `QR.applyQT`, `QR.applyQ`, `QR.q` and `givens` of `SciLeanReborn.Impl.LinearAlgebra` at `Float`.
+`Tridiagonal.solveCyclic`, `QR.factor`, `QR.r`, `QR.applyQT`, `QR.applyQ`, `QR.q`, `QR.lstsq` and `givens` of `SciLeanReborn.Impl.LinearAlgebra` at `Float`.
 
 The base entry points `LinearAlgebra.LU.factor`, `LU.solve`, `LU.lower`, `LU.upper`, `LU.det`,
 `LU.rowPerm`, `solveUpperTriangular`, `solveLowerTriangular`, `Cholesky.factor`, `Cholesky.solve`,
 `solveTridiagonal`, `solveCyclicTridiagonal`, `QR.factor`, `QR.r`, `QR.applyQT`, `QR.applyQ`,
-`QR.q` and `givens` (which delegate to the above) are tested on the
+`QR.q`, `lstsq` and `givens` (which delegate to the above) are tested on the
 same systems by `runBase`, which also checks `Examples.luSolve`, `Examples.tridiagonal` and
-`Examples.cholesky` and `Examples.qr`. Phase 2 (LU, Cholesky, triangular and tridiagonal solves) is fully tested; the
+`Examples.cholesky`, `Examples.qr` and `Examples.lineFit`. Phase 2 (LU, Cholesky, triangular and tridiagonal solves) is fully tested; the
 theorems of the base entry points have no runtime content. Still to be tested, when implemented,
 against SciPy:
-`lstsq` (least squares by QR, and minimum-norm by SVD), `schur` (with `hessenberg`, eigenvalues),
+`lstsqMinNorm` (minimum-norm least squares by SVD), `schur` (with `hessenberg`, eigenvalues),
 `svd` (and truncation), `scipy.sparse.linalg.cg`, `gmres` and `eigsh` (Arnoldi, Lanczos, Ritz
 values). No test may call an entry point whose body is still `sorry`: compiled `sorry` panics.
 
@@ -87,6 +87,17 @@ Reference: `numpy.linalg.solve` and `numpy.linalg.det` (NumPy 2.3.3) and `scipy.
   `(±√½, √½)` with `a² + b²` over- or underflowing), at absolute `1e-15`; and on Pythagorean pairs
   `c² + s² = 1` (`1e-15`), `c a + s b` equal to the hypotenuse (relative `2e-15`),
   `-s a + c b = 0` (`1e-15` times the hypotenuse).
+
+* Least squares by QR: `numpy.linalg.lstsq` (NumPy 2.3.3) on a line fit (`Examples.lineFit`, exact
+  answer `(0.9, 0.9)`, absolute `1e-14`), on a 50×10 problem (`A[i, j] = (((13 i + 29 j + 7 i j + 3
+  i²) % 31) - 15) / 15`, `b_i = (((5 i + 3) % 17) - 8) / 4`, condition number 2.62: `x` entry by
+  entry at absolute `1e-12`, its sum at relative `1e-10`, `‖A x - b‖ = 8.106089974653637` at
+  relative `1e-12`, and `max |Aᵀ (A x - b)| ≤ 1e-12`, NumPy gets `9.7e-15`) and on the pivoting 3×3
+  system (agreeing with `LU.solve` at `1e-13`). A wide matrix, a zero column and the zero matrix
+  give `none`. **Finding (GAP(N18)):** `lstsq` is not tested for collinear nonzero columns: at
+  `Float` the computed diagonal of `R` is a rounding-level nonzero there, so the exact test
+  `rⱼⱼ = 0` does not fire and `lstsq` returns `some` of a meaningless solution; the numerical rank
+  test `|rⱼⱼ| ≤ machinePrec · ‖A‖` needs the machine precision of NumLean (GAP(N18)).
 
 Tridiagonal systems: `d_i = 4 + i % 3`, `l_i = -1 + 0.1 (i % 4)`, `u_i = -1.5 + 0.2 (i % 3)`,
 `b_i = i + 1` (diagonally dominant). They are checked against `numpy.linalg.solve` of the dense
@@ -661,6 +672,77 @@ def checkGivensWith (pre : String) (g : Float → Float → Float × Float) : IO
       s!"{-s * a + c * b}"
     expect s!"{pre} givens ({a}, {b}) c a + s b ≥ 0" (0 ≤ c * a + s * b)
 
+/-- The 50×10 least squares matrix `(((13 i + 29 j + 7 i j + 3 i²) % 31) - 15) / 15` (full rank,
+condition number 2.62). -/
+def lstsqA50 : Float^[50, 10] := Tensor.ofFn fun ij : Fin 50 × Fin 10 =>
+  let i := ij.1.val
+  let j := ij.2.val
+  (((13 * i + 29 * j + 7 * i * j + 3 * i * i) % 31 : ℕ).toFloat - 15.0) / 15.0
+
+/-- The right-hand side `(((5 i + 3) % 17) - 8) / 4` of the 50×10 least squares problem. -/
+def lstsqB50 : Float^[50] := Tensor.ofFn fun i : Fin 50 =>
+  (((5 * i.val + 3) % 17 : ℕ).toFloat - 8.0) / 4.0
+
+/-- The maximum absolute entry of the normal-equation residual `Aᵀ (A x - b)`. -/
+def normalResidual {m n : ℕ} (A : Float^[m, n]) (x : Float^[n]) (b : Float^[m]) : Float :=
+  let r : List Float := (List.finRange m).map fun i =>
+    (List.finRange n).foldl (fun s j => s + A[(i, j)] * x[j]) (0 : Float) - b[i]
+  (List.finRange n).foldl (fun e j =>
+    max e ((List.finRange m).foldl (fun s i => s + A[(i, j)] * r[i.val]!) (0 : Float)).abs) 0
+
+/-- Least squares tests of one entry point `ls` (the Impl or the base one); throws on failure.
+References: `numpy.linalg.lstsq` (NumPy 2.3.3), computed by `reference/plan_values.py`. -/
+def checkLstsqWith (pre : String)
+    (ls : {m n : ℕ} → Float^[Fin m, Fin n] → Float^[m] → Option (Float^[n])) : IO Unit := do
+  -- a line through (0, 1), (1, 2), (2, 2), (3, 4): the exact answer is (0.9, 0.9); tolerance
+  -- `1e-14` (entries of size 4)
+  let L : Float^[4, 2] := ⊞[[1.0, 0.0], [1.0, 1.0], [1.0, 2.0], [1.0, 3.0]]
+  match ls L ⊞[1.0, 2.0, 2.0, 4.0] with
+  | none => throw <| IO.userError s!"test failed: {pre} lstsq line fit returned none"
+  | some x => checkVecNear s!"{pre} lstsq line fit x" x [0.9, 0.9] 1e-14
+  -- the 50×10 problem: `x` entry by entry at absolute `1e-12` (condition number 2.62, `x` of size
+  -- below 0.6), the sum at relative `1e-10`, `‖A x - b‖` at relative `1e-12`, and the
+  -- normal-equation residual `max |Aᵀ (A x - b)|` at `1e-12` (NumPy gets `9.7e-15`; sums of 50
+  -- terms of size at most 8)
+  match ls lstsqA50 lstsqB50 with
+  | none => throw <| IO.userError s!"test failed: {pre} lstsq 50×10 returned none"
+  | some x =>
+    checkVecNear s!"{pre} lstsq 50×10 x" x [0.01635556150606756, -0.24070867096883342,
+      -0.07188259273690653, -0.15759868566143467, 0.014595605580144944, 0.07953209797660891,
+      0.08095168774447396, 0.5298601996107511, -0.23618751292266868, 0.24013973783434883] 1e-12
+    expectRel s!"{pre} lstsq 50×10 sum x (numpy)"
+      ((List.finRange 10).foldl (fun s j => s + x[j]) (0 : Float)) 0.25505742796255193 1e-10
+    let res := (List.finRange 50).foldl (fun s i =>
+      let r := (List.finRange 10).foldl (fun s j => s + lstsqA50[(i, j)] * x[j]) (0 : Float) -
+        lstsqB50[i]
+      s + r * r) (0 : Float)
+    expectRel s!"{pre} lstsq 50×10 ‖A x - b‖ (numpy)" res.sqrt 8.106089974653637 1e-12
+    let nr := normalResidual lstsqA50 x lstsqB50
+    expect s!"{pre} lstsq 50×10 max |Aᵀ (A x - b)|" (nr ≤ 1e-12) s!"{nr}"
+  -- a square nonsingular system (the pivoting 3×3 matrix of the LU tests): numpy gives
+  -- `[1.6667, 0.6667, -0.3333]` with rounding errors of `1e-15`; it must agree with `LU.solve`
+  let S : Float^[3, 3] := ⊞[[0.0, 2.0, 1.0], [1.0, 1.0, 1.0], [2.0, 1.0, 3.0]]
+  let sb : Float^[3] := ⊞[1.0, 2.0, 3.0]
+  match ls S sb, LU.factor S with
+  | some x, some f =>
+    checkVecNear s!"{pre} lstsq 3×3 x" x [1.6666666666666667, 0.6666666666666661,
+      -0.333333333333334] 1e-13
+    let y := LU.solve f sb
+    expect s!"{pre} lstsq 3×3 agrees with LU.solve" (vecDiff x y ≤ 1e-13) s!"{vecDiff x y}"
+  | _, _ => throw <| IO.userError s!"test failed: {pre} lstsq 3×3 returned none"
+  -- a wide matrix gives `none`
+  expect s!"{pre} lstsq wide 2×3" (ls (⊞[[1.0, 2.0, 3.0], [4.0, 5.0, 6.0]] : Float^[2, 3])
+    ⊞[1.0, 2.0]).isNone
+  -- a zero column gives an exactly zero `R` diagonal entry, so `none` (also the zero matrix)
+  expect s!"{pre} lstsq zero column" (ls (⊞[[1.0, 0.0], [2.0, 0.0], [3.0, 0.0]] : Float^[3, 2])
+    ⊞[1.0, 2.0, 3.0]).isNone
+  expect s!"{pre} lstsq zero first column" (ls (⊞[[0.0, 1.0], [0.0, 2.0], [0.0, 4.0]] :
+    Float^[3, 2]) ⊞[1.0, 2.0, 3.0]).isNone
+  expect s!"{pre} lstsq zero matrix" (ls (⊞[[0.0, 0.0], [0.0, 0.0]] : Float^[2, 2])
+    ⊞[1.0, 2.0]).isNone
+  -- GAP(N18): collinear nonzero columns are not tested for `none`: the computed `R` diagonal is a
+  -- rounding-level nonzero at `Float`, so `lstsq` returns `some` (garbage), not `none`
+
 end SciLeanRebornTests.LinearAlgebra
 
 /-- LU tests at `Float`; throws on failure. -/
@@ -718,6 +800,7 @@ def SciLeanRebornTests.LinearAlgebra.run : IO Unit := do
   checkCholeskyWith "Cholesky" (fun A => Cholesky.factor A) (fun c b => Cholesky.solve c b)
   runTridiagonal
   checkGivensWith "Impl" (fun a b => givens a b)
+  checkLstsqWith "Impl" (fun A b => QR.lstsq A b)
   checkQRWith "QR" (fun A => QR.factor A) (fun f => QR.r f)
   checkQWith "QR" (fun A => QR.factor A) (fun f b => QR.applyQT f b) (fun f b => QR.applyQ f b)
     (fun f => QR.q f) (fun f => QR.r f)
@@ -807,6 +890,11 @@ def SciLeanRebornTests.LinearAlgebra.runBase : IO Unit := do
   checkCholeskyWith "base Cholesky" (fun A => SciLeanReborn.LinearAlgebra.Cholesky.factor A)
     (fun c b => SciLeanReborn.LinearAlgebra.Cholesky.solve c b)
   checkGivensWith "base" (fun a b => SciLeanReborn.LinearAlgebra.givens a b)
+  checkLstsqWith "base" (fun A b => SciLeanReborn.LinearAlgebra.lstsq A b)
+  -- `Examples.lineFit` is the line fit above: the exact answer is `(0.9, 0.9)`
+  match Examples.lineFit with
+  | none => throw <| IO.userError "test failed: Examples.lineFit returned none"
+  | some x => checkVecNear "Examples.lineFit x" x [0.9, 0.9] 1e-14
   checkQRWith "base QR" (fun A => SciLeanReborn.LinearAlgebra.QR.factor A)
     (fun f => SciLeanReborn.LinearAlgebra.QR.r f)
   checkQWith "base QR" (fun A => SciLeanReborn.LinearAlgebra.QR.factor A)

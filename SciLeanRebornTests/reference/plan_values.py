@@ -544,3 +544,20 @@ for nm, v in [("Q^T b", qtb50), ("Q b", qb50)]:
 print("Q 50x30 thin Q: sum", repr(float(Qe50.sum())), " sum |Q|", repr(float(np.abs(Qe50).sum())),
       " Q[0,0]", repr(float(Qe50[0, 0])), " Q[49,29]", repr(float(Qe50[49, 29])),
       " Q[10,3]", repr(float(Qe50[10, 3])), " Q[25,17]", repr(float(Qe50[25, 17])))
+
+# Linear algebra: least squares by QR (numpy.linalg.lstsq, NumPy 2.3.3). `Examples.lineFit`: a line
+# through (0, 1), (1, 2), (2, 2), (3, 4); exact answer (0.9, 0.9) (normal equations
+# 4 c0 + 6 c1 = 9, 6 c0 + 14 c1 = 18).
+Al = np.array([[1.0, 0.0], [1.0, 1.0], [1.0, 2.0], [1.0, 3.0]])
+print("lstsq lineFit:", repr(np.linalg.lstsq(Al, np.array([1.0, 2.0, 2.0, 4.0]), rcond=None)[0].tolist()))
+# the 50x10 problem `A[i, j] = (((13 i + 29 j + 7 i j + 3 i^2) % 31) - 15) / 15`, `b_i = (((5 i + 3) % 17) - 8) / 4`
+A50 = np.array([[(((13 * i + 29 * j + 7 * i * j + 3 * i * i) % 31) - 15) / 15 for j in range(10)]
+                for i in range(50)])
+b50l = np.array([(((5 * i + 3) % 17) - 8) / 4 for i in range(50)])
+x50, res50, rk50, sv50 = np.linalg.lstsq(A50, b50l, rcond=None)
+print("lstsq 50x10: cond", repr(float(np.linalg.cond(A50))), " rank", int(rk50), " x =", repr(x50.tolist()),
+      " sum x", repr(float(x50.sum())), " ||A x - b||", repr(float(np.linalg.norm(A50 @ x50 - b50l))),
+      " max |A^T (A x - b)|", repr(float(np.abs(A50.T @ (A50 @ x50 - b50l)).max())))
+# a square nonsingular system: the pivoting 3x3 matrix of the LU tests
+print("lstsq 3x3:", repr(np.linalg.lstsq(np.array([[0.0, 2.0, 1.0], [1.0, 1.0, 1.0], [2.0, 1.0, 3.0]]),
+                                         np.array([1.0, 2.0, 3.0]), rcond=None)[0].tolist()))

@@ -2,6 +2,7 @@ module
 
 public import SciLeanReborn.Basic
 public import SciLeanReborn.LinearAlgebra.Basic
+public import SciLeanReborn.LinearAlgebra.Impl.LU
 public import SciLeanReborn.LinearAlgebra.Impl.Scalar
 
 /-!
@@ -29,6 +30,10 @@ vector (`Q` is never formed by `applyQT`/`applyQ`): `w = x[j] + Σ_{i>j} vⱼ[i]
 `x[j] -= τⱼ w` and `x[i] -= τⱼ w vⱼ[i]`, with `vⱼ` read from column `j` of `f.qr`. The scalar `τⱼ`
 is never tested for zero (`τⱼ = 0` is exactly the identity). `q` applies `applyQ` to the unit
 vectors, column by column.
+
+`lstsq` is least squares by QR: `none` for a wide matrix and for an exactly zero diagonal entry of
+`R`; otherwise back substitution (`LU.solveUpperTriangular`) with `R` on the first `nJ` entries of
+`Qᵀ b`.
 
 -- GAP(N9): NumLean has no factorization kernels, so these are Lean loops over flat storage, fine
 for matrices up to `≈ 100 × 100`.
@@ -259,6 +264,33 @@ def q (f : QR R I J) : R^[I, J] :=
   let a : R^[nI * nJ] := f.qr.reindex (J := Fin (nI * nJ))
   let tau : R^[nJ] := f.tau.reindex (J := Fin nJ)
   (thinQ nI nJ a tau).reindex (J := I × J)
+
+/-- Whether some diagonal entry `a[j, j]`, `j < n`, of the flat `m × n` matrix `a` (with
+`n ≤ m`) is exactly zero. -/
+def hasZeroDiag (m n : ℕ) (hle : n ≤ m) (a : R^[m * n]) : Bool := Id.run do
+  let mut z : Bool := false
+  for_all_fast hj : j in 0...n do
+    have hj' : j < n := (Std.Rco.mem_iff.mp hj).2
+    -- GAP(N18): |rⱼⱼ| ≤ machinePrec · ‖A‖ (a numerical rank test)
+    if req (a.get (flatIdx m n j j (lt_of_lt_of_le hj' hle) hj')) 0 then z := true
+  return z
+
+/-- Least squares `min_x ‖A x - b‖` by QR. `none` if `nI < nJ` (a wide matrix) or if some diagonal
+entry `f.qr[j, j]`, `j < nJ`, of `f := factor A` is exactly zero (`R` is singular). Otherwise
+`some x`, where `x` solves `R x = c` by back substitution (`LU.solveUpperTriangular`) and `c` holds
+the first `nJ` entries of `Qᵀ b` (`applyQT`). Cost `O(m n²)`. -/
+def lstsq (A : R^[I, J]) (b : R^[I]) : Option (R^[J]) :=
+  if h : nI < nJ then none
+  else
+    have hle : nJ ≤ nI := Nat.le_of_not_lt h
+    let f : QR R I J := factor A
+    let a : R^[nI * nJ] := f.qr.reindex (J := Fin (nI * nJ))
+    if hasZeroDiag nI nJ hle a then none
+    else
+      letI : Inhabited R := ⟨0⟩
+      let qtb : R^[nI] := (applyQT f b).reindex (J := Fin nI)
+      let c : R^[nJ] := Tensor.ofFn fun j : Fin nJ => qtb.get (Fin.castLE hle j)
+      some (LU.solveUpperTriangular (r f) (c.reindex (J := J)))
 
 end QR
 

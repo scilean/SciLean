@@ -232,7 +232,8 @@ when `R` has an exactly zero diagonal entry (`A` is rank deficient, then the min
 unique), and for a wide matrix `nJ > nI`; the minimum-norm minimizer in that case is the SVD
 route. Cost `O(m n²)`. -/
 -- GAP(N18): the test `rⱼⱼ = 0` should be `|rⱼⱼ| ≤ machinePrec · ‖A‖` (a numerical rank test).
-def lstsq (A : R^[I, J]) (b : R^[I]) : Option (R^[J]) := sorry
+def lstsq (A : R^[I, J]) (b : R^[I]) : Option (R^[J]) :=
+  Impl.LinearAlgebra.QR.lstsq A b
 
 /-! ## Hessenberg reduction, real Schur form and eigenvalues -/
 

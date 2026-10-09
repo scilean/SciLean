@@ -134,7 +134,7 @@ def qr : LinearAlgebra.QR Float (Fin 4) (Fin 3) :=
 
 /-- Fit of a line `y = c₀ + c₁ t` through four points by QR: the design matrix has columns
 `1` and `t`. -/
-noncomputable def lineFit : Option (Float^[2]) :=
+def lineFit : Option (Float^[2]) :=
   LinearAlgebra.lstsq
     (⊞[[1.0, 0.0], [1.0, 1.0], [1.0, 2.0], [1.0, 3.0]] : Float^[4, 2]) ⊞[1.0, 2.0, 2.0, 4.0]
 
