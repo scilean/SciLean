@@ -544,6 +544,17 @@ Spec: the computed form is an orthogonal similarity; convergence of the QR algor
   deflate a generic matrix until an entry underflows to an exact `0`, which depends on rounding
   (the real 3×3 test matrix converges in 11 steps instead of 1, tested; a NumPy model runs it to
   `maxIter`); see the Findings for what happens on larger matrices.
+- `Theory/Rotation.lean` (Mathlib only; namespace `Theory.LinearAlgebra.Schur`): `rotAt n i cs sn`
+  is the identity with `[[cs, -sn], [sn, cs]]` at rows and columns `i, i + 1` (the identity if
+  `i + 1 ≥ n`), `Gᵀ * M` and `M * G` are the entries of `rotateRows`/`rotateCols`
+  (`rotAt_transpose_mul_apply`, `mul_rotAt_apply`), `blockOf_rotConj` the `2 × 2` product inside the
+  block, and `rotConj_isUpperHessenberg` (hypotheses `T[i, i-1] = 0`, `T[i+2, i+1] = 0`) with
+  `rotConj_zero_left`/`rotConj_zero_right`/`rotConj_subdiag_unchanged`. `frobSq` with `frobSq_conj`
+  and the triangle inequality for `√frobSq`. `lanv2T` mirrors `Schur.lanv2` formula by formula
+  (`blockDisc`, `scaledNorm`, `givensT` through `Real.sqrt`); `lanv2T_real` (`(z, c)` is an
+  eigenvector, the rotated `(i+1, i)` entry is exactly `0`) and `lanv2T_complex` (`cs² + sn² = 1`,
+  equal rotated diagonal entries) make both exact writes no-ops: `lanv2T_eq_conj` says
+  `lanv2T T Q i = (Gᵀ T G, Q G)` for an orthogonal `G`, the real branch needing `T[i+1, i] ≠ 0`.
 
 ## Phase 5: Singular value decomposition and rank-deficient least squares
 
