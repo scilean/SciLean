@@ -9,6 +9,7 @@ public import SciLeanReborn.LinearAlgebra.Impl.QR
 public import SciLeanReborn.LinearAlgebra.Impl.Tridiagonal
 public import SciLeanReborn.LinearAlgebra.Spec.Cholesky
 public import SciLeanReborn.LinearAlgebra.Spec.Givens
+public import SciLeanReborn.LinearAlgebra.Spec.LeastSquares
 public import SciLeanReborn.LinearAlgebra.Spec.LU
 public import SciLeanReborn.LinearAlgebra.Spec.QR
 public import SciLeanReborn.LinearAlgebra.Spec.Triangular
@@ -754,27 +755,27 @@ theorem givens_spec (a b : ℝ) :
   Spec.LinearAlgebra.givens_spec a b
 
 /-- The result of `lstsq` is a least squares solution: it minimizes `‖A x - b‖`.
-Proof: planned (`‖A y - b‖² = ‖R y - (Qᵀ b)₁‖² + ‖(Qᵀ b)₂‖²` by `QR.applyQT_norm`, minimal
-when `R y = (Qᵀ b)₁`, which back substitution solves). -/
+Proof: routine (`Spec.LinearAlgebra.QR.lstsq_isMin`: `R x = (Qᵀ b)₁` gives the normal equations,
+which minimize the residual). -/
 theorem lstsq_isMin (A : ℝ^[I, J]) (b : ℝ^[I]) (x : ℝ^[J]) (h : lstsq A b = some x)
     (y : ℝ^[J]) : ‖A *ᵥ x - b‖ ≤ ‖A *ᵥ y - b‖ :=
-  sorry
+  Spec.LinearAlgebra.QR.lstsq_isMin A b x h y
 
 /-- `lstsq` succeeds iff `A` has full column rank, i.e. `x ↦ A x` is injective (this needs
 `nJ ≤ nI`, and `lstsq` returns `none` for a wide matrix).
-Proof: planned (`R` has a nonzero diagonal iff `A = Q R` is injective; for `nJ > nI` a
-nontrivial kernel). -/
+Proof: routine (`Spec.LinearAlgebra.QR.lstsq_isSome_iff`: `R` has a nonzero diagonal iff
+`A = Q R` is injective; for `nJ > nI` a nontrivial kernel). -/
 theorem lstsq_isSome_iff (A : ℝ^[I, J]) (b : ℝ^[I]) :
     (lstsq A b).isSome ↔ Function.Injective (Tensor.matrixEquiv (K := ℝ) A).mulVec :=
-  sorry
+  Spec.LinearAlgebra.QR.lstsq_isSome_iff A b
 
 /-- With full column rank (which `lstsq A b = some x` implies, by `lstsq_isSome_iff`), the least
 squares solution is the unique minimizer.
-Proof: planned (`‖A y - b‖² = ‖A x - b‖² + ‖A (y - x)‖²` since `A x - b` is orthogonal to the
-range of `A`, and `A` is injective). -/
+Proof: routine (`Spec.LinearAlgebra.QR.lstsq_unique`: `‖A y - b‖² = ‖A x - b‖² + ‖A (y - x)‖²`
+since `A x - b` is orthogonal to the range of `A`, and `A` is injective). -/
 theorem lstsq_unique (A : ℝ^[I, J]) (b : ℝ^[I]) (x : ℝ^[J]) (h : lstsq A b = some x)
     (y : ℝ^[J]) (hy : ‖A *ᵥ y - b‖ ≤ ‖A *ᵥ x - b‖) : y = x :=
-  sorry
+  Spec.LinearAlgebra.QR.lstsq_unique A b x h y hy
 
 /-! ### Schur's theorem, Hessenberg reduction and the real Schur form
 
