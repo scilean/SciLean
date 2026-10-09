@@ -15,6 +15,7 @@ public import SciLeanReborn.LinearAlgebra.Spec.Tridiagonal
 public import SciLeanReborn.LinearAlgebra.Theory.Cholesky
 public import SciLeanReborn.LinearAlgebra.Theory.LU
 public import SciLeanReborn.LinearAlgebra.Theory.Householder
+public import SciLeanReborn.LinearAlgebra.Theory.QR
 public import SciLeanReborn.LinearAlgebra.Theory.Schur
 public import SciLeanReborn.LinearAlgebra.Theory.SVD
 public import SciLeanReborn.LinearAlgebra.Theory.Krylov
