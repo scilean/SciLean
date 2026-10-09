@@ -2,6 +2,7 @@ module
 
 public import SciLeanReborn.ODE.Impl.Adaptive
 public import SciLeanReborn.ODE.Spec.Attempt
+public import SciLeanReborn.ODE.Spec.Control
 public import SciLeanReborn.ODE.Spec.Fixed
 public import SciLeanReborn.ODE.Spec.Step
 public import SciLeanReborn.LinearAlgebra.Spec.Scalar
@@ -11,7 +12,8 @@ public import SciLeanReborn.LinearAlgebra.Spec.Scalar
 
 What `Impl.ODE.adaptiveLoop` does: the loop returns the same result whatever its observer does,
 the storing observer adds one entry to each array per accepted step, `.success` is only returned
-at the time `t1`, and at `ℝ` every accepted step is a `step` that passed the error test.
+at the time `t1`, and at `ℝ` every accepted step is a `step` that passed the error test and the
+accepted times move strictly from `t0` towards `t1`.
 
 * `adaptiveLoop_record`: the result, the stage buffers and the `fresh` flag do not depend on the
   observer or its state (induction on the fuel, like `fixedLoop_fst_record`); `adaptiveRun_record`
@@ -34,6 +36,14 @@ at the time `t1`, and at `ℝ` every accepted step is a `step` that passed the e
   for a kernel with the contract of `Spec/Attempt.lean`. `adaptiveRun_storeChain` and
   `adaptiveSolve_storeChain` lift it (both kernels meet the contract), and `solve_accepted` is the
   base statement.
+* `LoopPreservesUntil`, `adaptiveLoop_induct_until`, `adaptiveRun_induct_until`: the induction
+  principle with a separate end predicate, for invariants that hold only while the loop runs
+  (`LoopPreserves` is the special case `loopPreservesUntil_of_loopPreserves`).
+* `TimeChain`, `time_step`, `loopPreservesUntil_time`: at `ℝ`, while the loop runs the step size is
+  positive (`Spec/Control.lean`), the time is strictly before `t1` in the direction `stepDir t0 t1`
+  and the stored times followed by it start at `t0`, lie in `Set.uIcc t0 t1` and move strictly
+  towards `t1`; `adaptiveRun_timeChain`, `adaptiveSolve_timeChain` lift it and
+  `solve_ts_strictMono` is the base statement.
 -/
 
 @[expose] public section
@@ -346,10 +356,124 @@ def LoopPreserves {s : ℕ} {α σ : Type} (f : R → R^[I] → R^[I] → R^[I])
         (if fsal then Impl.ODE.swapFirstLast r.1 else r.1) fsal (record acc t x r.1)) ∧
     (rle errn 1 = false → P t x habs' r.1 reuse acc)
 
+/-- The variant of `LoopPreserves` with a separate predicate `Q` for the end of the loop (without
+the step size): `P` implies `Q` (the loop may stop at any `P`-state), an accepted step that is
+not the last one leads from `P` to `P` at `t + h`, an accepted last step leads from `P` to `Q` at
+`t1`, and a rejected step leads from `P` to `P` at the same point. So `P` may say that the loop is
+still before `t1`, which the end state need not satisfy. -/
+def LoopPreservesUntil {s : ℕ} {α σ : Type} (f : R → R^[I] → R^[I] → R^[I])
+    (attempt : R → R → R^[I] → Vector (R^[I]) s → R^[I] → R^[I] → α →
+      Vector (R^[I]) s × R^[I] × R^[I] × α)
+    (record : σ → R → R^[I] → Vector (R^[I]) s → σ) (cfg : Config R)
+    (ctl : Impl.ODE.Controller R) (t1 dir : R) (reuse fsal : Bool)
+    (P : R → R^[I] → R → Vector (R^[I]) s → Bool → σ → Prop)
+    (Q : R → R^[I] → Vector (R^[I]) s → Bool → σ → Prop) : Prop :=
+  (∀ t x habs ks fresh acc, P t x habs ks fresh acc → Q t x ks fresh acc) ∧
+  ∀ t x habs ks fresh acc (rejected : Bool) (arg err : R^[I]) (scratch : α),
+    P t x habs ks fresh acc → ¬ rlt habs cfg.minStep = true →
+    let last : Bool := rle 0 (dir * (t + dir * habs - t1))
+    let h : R := if last then t1 - t else dir * habs
+    let ks₁ := if (reuse && !fresh) = true then Impl.ODE.evalFirst f t x ks else ks
+    let r := attempt t h x ks₁ arg err scratch
+    let errn : R := Impl.ODE.errorNorm cfg x r.2.1 r.2.2.1
+    let habs' := Impl.ODE.capStep cfg (rabs h * Impl.ODE.stepFactor ctl rejected errn)
+    let ks' := if fsal then Impl.ODE.swapFirstLast r.1 else r.1
+    (rle errn 1 = true → last = true → Q t1 r.2.1 ks' fsal (record acc t x r.1)) ∧
+    (rle errn 1 = true → last = false → P (t + h) r.2.1 habs' ks' fsal (record acc t x r.1)) ∧
+    (rle errn 1 = false → P t x habs' r.1 reuse acc)
+
+/-- The induction principle of `adaptiveLoop` with an end predicate (`LoopPreservesUntil`): from
+a `P`-state the loop ends in a `Q`-state.
+Proof: routine (induction on the fuel; the stopping branches use `P → Q`). -/
+theorem adaptiveLoop_induct_until {s : ℕ} {α σ : Type} (f : R → R^[I] → R^[I] → R^[I])
+    (attempt : R → R → R^[I] → Vector (R^[I]) s → R^[I] → R^[I] → α →
+      Vector (R^[I]) s × R^[I] × R^[I] × α)
+    (attemptEvals : ℕ) (record : σ → R → R^[I] → Vector (R^[I]) s → σ) (cfg : Config R)
+    (ctl : Impl.ODE.Controller R) (t1 dir : R) (reuse fsal : Bool)
+    (P : R → R^[I] → R → Vector (R^[I]) s → Bool → σ → Prop)
+    (Q : R → R^[I] → Vector (R^[I]) s → Bool → σ → Prop)
+    (hP : LoopPreservesUntil f attempt record cfg ctl t1 dir reuse fsal P Q)
+    (fuel : ℕ) (t : R) (x : R^[I]) (habs : R) (ks : Vector (R^[I]) s) (arg err : R^[I])
+    (scratch : α) (fresh rejected : Bool) (steps evals : ℕ) (acc : σ)
+    (h0 : P t x habs ks fresh acc) :
+    let a := Impl.ODE.adaptiveLoop f attempt attemptEvals record cfg ctl t1 dir reuse fsal fuel t x
+      habs ks arg err scratch fresh rejected steps evals acc
+    Q a.result.t a.result.x a.ks a.fresh a.acc := by
+  obtain ⟨hPQ, hstep⟩ := hP
+  induction fuel generalizing t x habs ks arg err scratch fresh rejected steps evals acc with
+  | zero => simpa [Impl.ODE.adaptiveLoop] using hPQ _ _ _ _ _ _ h0
+  | succ fuel ih =>
+    simp only [Impl.ODE.adaptiveLoop]
+    by_cases hmin : rlt habs cfg.minStep = true
+    · simpa [hmin] using hPQ _ _ _ _ _ _ h0
+    · have hk : (if (reuse && !fresh) = true then (Impl.ODE.evalFirst f t x ks, evals + 1)
+          else (ks, evals)).1 = if (reuse && !fresh) = true then Impl.ODE.evalFirst f t x ks
+          else ks := by split <;> rfl
+      obtain ⟨hL, hN, hR⟩ := hstep t x habs ks fresh acc rejected arg err scratch h0 hmin
+      simp only [hmin, Bool.false_eq_true, ↓reduceIte, hk]
+      generalize rle 0 (dir * (t + dir * habs - t1)) = last at hL hN hR ⊢
+      generalize (if (reuse && !fresh) = true then Impl.ODE.evalFirst f t x ks else ks) = ks₁
+        at hL hN hR ⊢
+      generalize attempt t (if last = true then t1 - t else dir * habs) x ks₁ arg err scratch = r
+        at hL hN hR ⊢
+      generalize rle (Impl.ODE.errorNorm cfg x r.2.1 r.2.2.1) 1 = b at hL hN hR ⊢
+      cases b <;> cases last <;> simp only [Bool.false_eq_true, ↓reduceIte] at hL hN hR ⊢
+      · exact ih _ _ _ _ _ _ _ _ _ _ _ _ (hR trivial)
+      · exact ih _ _ _ _ _ _ _ _ _ _ _ _ (hR trivial)
+      · exact ih _ _ _ _ _ _ _ _ _ _ _ _ (hN trivial trivial)
+      · exact hL trivial trivial
+
+/-- The induction principle of `adaptiveRun` with an end predicate: `adaptiveRun_induct` for
+`LoopPreservesUntil`. Proof: routine (`adaptiveLoop_induct_until` in both branches). -/
+theorem adaptiveRun_induct_until {s : ℕ} {α σ : Type} (f : R → R^[I] → R^[I] → R^[I])
+    (attempt : R → R → R^[I] → Vector (R^[I]) s → R^[I] → R^[I] → α →
+      Vector (R^[I]) s × R^[I] × R^[I] × α)
+    (attemptEvals : ℕ) (record : σ → R → R^[I] → Vector (R^[I]) s → σ) (cfg : Config R) (q : ℕ)
+    (t0 t1 : R) (x0 : R^[I]) (reuse fsal : Bool) (ks : Vector (R^[I]) s) (arg err : R^[I])
+    (scratch : α) (acc : σ) (P : R → R^[I] → R → Vector (R^[I]) s → Bool → σ → Prop)
+    (Q : R → R^[I] → Vector (R^[I]) s → Bool → σ → Prop)
+    (hP : LoopPreservesUntil f attempt record cfg (Impl.ODE.Controller.ofOrder q) t1
+      (Impl.ODE.stepDir t0 t1) reuse fsal P Q)
+    (hauto : req cfg.initStep 0 = true →
+      P t0 x0 (Impl.ODE.initialStep f cfg q t0 t1 x0
+        (if hs : 0 < s then (Impl.ODE.evalFirst f t0 x0 ks)[0] else f t0 x0 0) arg err).1
+        (Impl.ODE.evalFirst f t0 x0 ks) reuse acc)
+    (hgiven : req cfg.initStep 0 = false →
+      P t0 x0 (Impl.ODE.capStep cfg (rabs cfg.initStep)) ks false acc) :
+    let a := Impl.ODE.adaptiveRun f attempt attemptEvals record cfg q t0 t1 x0 reuse fsal ks arg err
+      scratch acc
+    Q a.result.t a.result.x a.ks a.fresh a.acc := by
+  simp only [Impl.ODE.adaptiveRun]
+  cases h : req cfg.initStep 0
+  · simp only [Bool.false_eq_true, ↓reduceIte]
+    exact adaptiveLoop_induct_until _ _ _ _ _ _ _ _ _ _ P Q hP _ _ _ _ _ _ _ _ _ _ _ _ _
+      (hgiven h)
+  · simp only [↓reduceIte]
+    exact adaptiveLoop_induct_until _ _ _ _ _ _ _ _ _ _ P Q hP _ _ _ _ _ _ _ _ _ _ _ _ _
+      (hauto h)
+
+/-- A predicate that every iteration preserves (`LoopPreserves`) is preserved until the end with
+`Q = ∃ habs, P` (`LoopPreservesUntil`). Proof: routine. -/
+theorem loopPreservesUntil_of_loopPreserves {s : ℕ} {α σ : Type} (f : R → R^[I] → R^[I] → R^[I])
+    (attempt : R → R → R^[I] → Vector (R^[I]) s → R^[I] → R^[I] → α →
+      Vector (R^[I]) s × R^[I] × R^[I] × α)
+    (record : σ → R → R^[I] → Vector (R^[I]) s → σ) (cfg : Config R)
+    (ctl : Impl.ODE.Controller R) (t1 dir : R) (reuse fsal : Bool)
+    (P : R → R^[I] → R → Vector (R^[I]) s → Bool → σ → Prop)
+    (hP : LoopPreserves f attempt record cfg ctl t1 dir reuse fsal P) :
+    LoopPreservesUntil f attempt record cfg ctl t1 dir reuse fsal P
+      (fun t x ks fresh acc => ∃ habs, P t x habs ks fresh acc) := by
+  refine ⟨fun _ _ habs _ _ _ hp => ⟨habs, hp⟩,
+    fun t x habs ks fresh acc rejected arg err scratch hp hmin => ?_⟩
+  obtain ⟨hA, hR⟩ := hP t x habs ks fresh acc rejected arg err scratch hp hmin
+  dsimp only at hA hR ⊢
+  refine ⟨fun hb hl => ⟨_, by simpa [hl] using hA hb⟩, fun hb hl => by simpa [hl] using hA hb,
+    hR⟩
+
 /-- The induction principle of `adaptiveLoop`: a predicate that every iteration preserves
 (`LoopPreserves`) holds at the end, for the returned point, stage buffers, `fresh` flag and
 observer state (and some step size).
-Proof: routine (induction on the fuel; the stopping branches return the current state). -/
+Proof: routine (`adaptiveLoop_induct_until` with `Q = ∃ habs, P`). -/
 theorem adaptiveLoop_induct {s : ℕ} {α σ : Type} (f : R → R^[I] → R^[I] → R^[I])
     (attempt : R → R → R^[I] → Vector (R^[I]) s → R^[I] → R^[I] → α →
       Vector (R^[I]) s × R^[I] × R^[I] × α)
@@ -362,36 +486,17 @@ theorem adaptiveLoop_induct {s : ℕ} {α σ : Type} (f : R → R^[I] → R^[I] 
     (h0 : P t x habs ks fresh acc) :
     let a := Impl.ODE.adaptiveLoop f attempt attemptEvals record cfg ctl t1 dir reuse fsal fuel t x
       habs ks arg err scratch fresh rejected steps evals acc
-    ∃ habs', P a.result.t a.result.x habs' a.ks a.fresh a.acc := by
-  induction fuel generalizing t x habs ks arg err scratch fresh rejected steps evals acc with
-  | zero => exact ⟨habs, by simpa [Impl.ODE.adaptiveLoop] using h0⟩
-  | succ fuel ih =>
-    simp only [Impl.ODE.adaptiveLoop]
-    by_cases hmin : rlt habs cfg.minStep = true
-    · exact ⟨habs, by simpa [hmin] using h0⟩
-    · have hk : (if (reuse && !fresh) = true then (Impl.ODE.evalFirst f t x ks, evals + 1)
-          else (ks, evals)).1 = if (reuse && !fresh) = true then Impl.ODE.evalFirst f t x ks
-          else ks := by split <;> rfl
-      obtain ⟨hA, hR⟩ := hP t x habs ks fresh acc rejected arg err scratch h0 hmin
-      simp only [hmin, Bool.false_eq_true, ↓reduceIte, hk]
-      generalize rle 0 (dir * (t + dir * habs - t1)) = last at hA hR ⊢
-      generalize (if (reuse && !fresh) = true then Impl.ODE.evalFirst f t x ks else ks) = ks₁
-        at hA hR ⊢
-      generalize attempt t (if last = true then t1 - t else dir * habs) x ks₁ arg err scratch = r
-        at hA hR ⊢
-      generalize rle (Impl.ODE.errorNorm cfg x r.2.1 r.2.2.1) 1 = b at hA hR ⊢
-      cases b <;> cases last <;> simp only [Bool.false_eq_true, ↓reduceIte] at hA hR ⊢
-      · exact ih _ _ _ _ _ _ _ _ _ _ _ _ (hR trivial)
-      · exact ih _ _ _ _ _ _ _ _ _ _ _ _ (hR trivial)
-      · exact ih _ _ _ _ _ _ _ _ _ _ _ _ (hA trivial)
-      · exact ⟨_, hA trivial⟩
+    ∃ habs', P a.result.t a.result.x habs' a.ks a.fresh a.acc :=
+  adaptiveLoop_induct_until f attempt attemptEvals record cfg ctl t1 dir reuse fsal P _
+    (loopPreservesUntil_of_loopPreserves f attempt record cfg ctl t1 dir reuse fsal P hP) fuel t x
+    habs ks arg err scratch fresh rejected steps evals acc h0
 
 /-- The induction principle of `adaptiveRun`: a predicate that every iteration of its loop
 preserves (with the controller `Controller.ofOrder q` and the direction `stepDir t0 t1`) and that
 holds at the start of the loop holds at the end. The start is `(t0, x0)` with the initial step of
 `initialStep` and the stages `evalFirst f t0 x0 ks`, `fresh = reuse`, when `cfg.initStep = 0`, and
 with `capStep cfg |cfg.initStep|`, the stages `ks` and `fresh = false` otherwise.
-Proof: routine (`adaptiveLoop_induct` in both branches). -/
+Proof: routine (`adaptiveRun_induct_until` with `Q = ∃ habs, P`). -/
 theorem adaptiveRun_induct {s : ℕ} {α σ : Type} (f : R → R^[I] → R^[I] → R^[I])
     (attempt : R → R → R^[I] → Vector (R^[I]) s → R^[I] → R^[I] → α →
       Vector (R^[I]) s × R^[I] × R^[I] × α)
@@ -408,13 +513,11 @@ theorem adaptiveRun_induct {s : ℕ} {α σ : Type} (f : R → R^[I] → R^[I] �
       P t0 x0 (Impl.ODE.capStep cfg (rabs cfg.initStep)) ks false acc) :
     let a := Impl.ODE.adaptiveRun f attempt attemptEvals record cfg q t0 t1 x0 reuse fsal ks arg err
       scratch acc
-    ∃ habs', P a.result.t a.result.x habs' a.ks a.fresh a.acc := by
-  simp only [Impl.ODE.adaptiveRun]
-  cases h : req cfg.initStep 0
-  · simp only [Bool.false_eq_true, ↓reduceIte]
-    exact adaptiveLoop_induct _ _ _ _ _ _ _ _ _ _ P hP _ _ _ _ _ _ _ _ _ _ _ _ _ (hgiven h)
-  · simp only [↓reduceIte]
-    exact adaptiveLoop_induct _ _ _ _ _ _ _ _ _ _ P hP _ _ _ _ _ _ _ _ _ _ _ _ _ (hauto h)
+    ∃ habs', P a.result.t a.result.x habs' a.ks a.fresh a.acc :=
+  adaptiveRun_induct_until f attempt attemptEvals record cfg q t0 t1 x0 reuse fsal ks arg err
+    scratch acc P _
+    (loopPreservesUntil_of_loopPreserves f attempt record cfg _ t1 _ reuse fsal P hP)
+    hauto hgiven
 
 /-! ### The accepted steps at `ℝ` -/
 
@@ -659,5 +762,179 @@ theorem solve_accepted {I : Type} {nI : ℕ} [IndexType I nI] (f : ℝ → ℝ^[
     obtain ⟨-, h0, h1, hl⟩ := adaptiveSolve_storeChain f t0 t1 x0 method cfg
       (Impl.ODE.firstStageIsDerivative method.tableau)
     exact ⟨h0, h1, hl⟩
+
+/-! ### The accepted times at `ℝ` -/
+
+/-- The times `ts` start at `t0`, lie in `Set.uIcc t0 t1` and move strictly towards `t1`. -/
+def TimeChain (t0 t1 : ℝ) (ts : Array ℝ) : Prop :=
+  ts[0]! = t0 ∧ (∀ i, i < ts.size → ts[i]! ∈ Set.uIcc t0 t1) ∧
+    ∀ i, i + 1 < ts.size → 0 < (t1 - t0) * (ts[i + 1]! - ts[i]!)
+
+/-- The one-point chain `#[t0]`. Proof: routine. -/
+theorem timeChain_single (t0 t1 : ℝ) : TimeChain t0 t1 #[t0] := by
+  refine ⟨by simp, fun i hi => ?_, fun i hi => absurd hi (by simp)⟩
+  have hi0 : i = 0 := by simpa using hi
+  subst hi0
+  simp
+
+/-- The last time of a chain lies in `Set.uIcc t0 t1`. Proof: routine. -/
+theorem TimeChain.last_mem {t0 t1 t : ℝ} {ts : Array ℝ} (hc : TimeChain t0 t1 (ts.push t)) :
+    t ∈ Set.uIcc t0 t1 := by
+  have := hc.2.1 ts.size (by simp)
+  rwa [getElem!_push_size] at this
+
+/-- A chain that ends at `t` extends by a time `t'` of `Set.uIcc t0 t1` further towards `t1`.
+Proof: routine (`getElem!_push_lt` for the old pairs). -/
+theorem TimeChain.push {t0 t1 t t' : ℝ} {ts : Array ℝ} (hc : TimeChain t0 t1 (ts.push t))
+    (hmem : t' ∈ Set.uIcc t0 t1) (hlt : 0 < (t1 - t0) * (t' - t)) :
+    TimeChain t0 t1 ((ts.push t).push t') := by
+  obtain ⟨h0, hm, hl⟩ := hc
+  have e1 : ((ts.push t).push t')[ts.size + 1]! = t' := by
+    simpa using getElem!_push_size (ts.push t) t'
+  refine ⟨by rw [getElem!_push_lt _ _ _ (by simp)]; exact h0, fun i hi => ?_, fun i hi => ?_⟩
+  · simp only [Array.size_push] at hi
+    rcases Nat.lt_or_ge i (ts.size + 1) with h | h
+    · rw [getElem!_push_lt _ _ _ (by simpa using h)]
+      exact hm i (by simpa using h)
+    · have hi' : i = ts.size + 1 := by omega
+      subst hi'
+      rw [e1]
+      exact hmem
+  · simp only [Array.size_push] at hi
+    have hT : ((ts.push t).push t')[i]! = (ts.push t)[i]! :=
+      getElem!_push_lt _ _ _ (by simp; omega)
+    rw [hT]
+    rcases Nat.lt_or_ge (i + 1) (ts.size + 1) with h | h
+    · rw [getElem!_push_lt _ _ _ (by simpa using h)]
+      exact hl i (by simpa using h)
+    · have hi' : i = ts.size := by omega
+      subst hi'
+      rw [e1, getElem!_push_size]
+      exact hlt
+
+/-- One step towards `t1` in the direction `dir = ±1` (with `0 < (t1 − t0) · dir`) from a time
+`t` of `Set.uIcc t0 t1`, not past `t1`, stays in `Set.uIcc t0 t1` and moves towards `t1`.
+Proof: routine (cases on `dir`, `linarith`). -/
+theorem time_step (t0 t1 dir t t' : ℝ) (hdir : dir = 1 ∨ dir = -1) (hd : 0 < (t1 - t0) * dir)
+    (ht : t ∈ Set.uIcc t0 t1) (h1 : 0 < (t' - t) * dir) (h2 : 0 ≤ (t1 - t') * dir) :
+    t' ∈ Set.uIcc t0 t1 ∧ 0 < (t1 - t0) * (t' - t) := by
+  rw [Set.mem_uIcc] at ht ⊢
+  rcases hdir with rfl | rfl
+  · simp only [mul_one] at hd h1 h2
+    exact ⟨Or.inl ⟨by rcases ht with ⟨_, _⟩ | ⟨_, _⟩ <;> linarith, by linarith⟩, mul_pos hd h1⟩
+  · simp only [mul_neg, mul_one, neg_pos, Left.nonneg_neg_iff] at hd h1 h2
+    refine ⟨Or.inr ⟨by linarith, by rcases ht with ⟨_, _⟩ | ⟨_, _⟩ <;> linarith⟩, ?_⟩
+    exact mul_pos_of_neg_of_neg (by linarith) (by linarith)
+
+/-- The time invariant of the storing loop at `ℝ`, for the direction `dir = ±1` towards `t1`
+(`0 < (t1 − t0) · dir`) and the controller `Controller.ofOrder q`: while the loop runs, the step
+size is positive, the current time is strictly before `t1` in the direction, and the stored times
+followed by the current one form a `TimeChain`; at the end only the `TimeChain` is kept. An
+accepted step that is not the last one moves by `h = dir · |h|` and stays before `t1` (the test
+`dir · (t + h − t1) ≥ 0` failed); the last one moves to `t1`. The next step size is positive by
+`capStep_pos` and `stepFactor_pos`, since `h ≠ 0`. Any kernel and right-hand side.
+Proof: routine (`time_step`, `TimeChain.push`). -/
+theorem loopPreservesUntil_time {I : Type} {nI : ℕ} [IndexType I nI] {s : ℕ} {α : Type}
+    (f : ℝ → ℝ^[I] → ℝ^[I] → ℝ^[I])
+    (attempt : ℝ → ℝ → ℝ^[I] → Vector (ℝ^[I]) s → ℝ^[I] → ℝ^[I] → α →
+      Vector (ℝ^[I]) s × ℝ^[I] × ℝ^[I] × α)
+    (fp : ℝ → ℝ^[I] → ℝ^[I]) (useFirst : Bool) (cfg : Config ℝ) (q : ℕ) (t0 t1 dir : ℝ)
+    (reuse fsal : Bool) (hdir : dir = 1 ∨ dir = -1) (hd : 0 < (t1 - t0) * dir) :
+    LoopPreservesUntil f attempt (Impl.ODE.fixedStore fp useFirst) cfg
+      (Impl.ODE.Controller.ofOrder q) t1 dir reuse fsal
+      (fun t _ habs _ _ acc => 0 < habs ∧ 0 < (t1 - t) * dir ∧ TimeChain t0 t1 (acc.1.push t))
+      (fun t _ _ _ acc => TimeChain t0 t1 (acc.1.push t)) := by
+  refine ⟨fun _ _ _ _ _ _ hp => hp.2.2,
+    fun t x habs ks fresh acc rejected arg err scratch ⟨hpos, hbefore, hch⟩ _ => ?_⟩
+  have ht := hch.last_mem
+  have hdne : dir ≠ 0 := by rcases hdir with rfl | rfl <;> norm_num
+  have hdd : dir * dir = 1 := by rcases hdir with rfl | rfl <;> norm_num
+  dsimp only
+  generalize hlast : rle 0 (dir * (t + dir * habs - t1)) = last
+  have hh : (if last = true then t1 - t else dir * habs) ≠ 0 := by
+    cases last
+    · simpa using mul_ne_zero hdne hpos.ne'
+    · simp only [↓reduceIte]
+      intro h0
+      rw [h0, zero_mul] at hbefore
+      exact lt_irrefl _ hbefore
+  have hpos' : ∀ (rej : Bool) (e : ℝ), 0 < Impl.ODE.capStep cfg
+      (rabs (if last = true then t1 - t else dir * habs) *
+        Impl.ODE.stepFactor (Impl.ODE.Controller.ofOrder q) rej e) := fun rej e =>
+    capStep_pos cfg _ (mul_pos (by rw [Spec.LinearAlgebra.rabs_real]; exact abs_pos.mpr hh)
+      (stepFactor_pos q rej e))
+  refine ⟨fun _ hl => ?_, fun _ hl => ⟨hpos' _ _, ?_⟩, fun _ => ⟨hpos' _ _, hbefore, hch⟩⟩
+  · subst hl
+    obtain ⟨hmem, hlt⟩ := time_step t0 t1 dir t t1 hdir hd ht (by linarith) (by simp)
+    exact hch.push hmem hlt
+  · subst hl
+    simp only [Bool.false_eq_true, ↓reduceIte]
+    have hnl : dir * (t + dir * habs - t1) < 0 := by
+      simpa [Spec.LinearAlgebra.rle_real] using hlast
+    have h1 : 0 < (t + dir * habs - t) * dir := by
+      have : (t + dir * habs - t) * dir = habs := by
+        calc (t + dir * habs - t) * dir = (dir * dir) * habs := by ring
+          _ = habs := by rw [hdd, one_mul]
+      rw [this]; exact hpos
+    have h2 : 0 < (t1 - (t + dir * habs)) * dir := by nlinarith
+    obtain ⟨hmem, hlt⟩ := time_step t0 t1 dir t _ hdir hd ht h1 h2.le
+    exact ⟨h2, hch.push hmem hlt⟩
+
+/-- The storing `adaptiveRun` at `ℝ` from `t0 ≠ t1`: the stored times followed by the returned
+time form a `TimeChain`. The loop starts at `t0` with a positive step size (`initialStep_pos`, or
+`capStep_initStep_pos` for a given `cfg.initStep ≠ 0`) in the direction `stepDir t0 t1`
+(`stepDir_eq`, `stepDir_mul_pos`). Any kernel and right-hand side.
+Proof: routine (`adaptiveRun_induct_until` with `loopPreservesUntil_time`). -/
+theorem adaptiveRun_timeChain {I : Type} {nI : ℕ} [IndexType I nI] {s : ℕ} {α : Type}
+    (f : ℝ → ℝ^[I] → ℝ^[I] → ℝ^[I])
+    (attempt : ℝ → ℝ → ℝ^[I] → Vector (ℝ^[I]) s → ℝ^[I] → ℝ^[I] → α →
+      Vector (ℝ^[I]) s × ℝ^[I] × ℝ^[I] × α)
+    (attemptEvals : ℕ) (fp : ℝ → ℝ^[I] → ℝ^[I]) (useFirst : Bool) (cfg : Config ℝ) (q : ℕ)
+    (t0 t1 : ℝ) (ht : t0 ≠ t1) (x0 : ℝ^[I]) (reuse fsal : Bool) (ks : Vector (ℝ^[I]) s)
+    (arg err : ℝ^[I]) (scratch : α) :
+    let a := Impl.ODE.adaptiveRun f attempt attemptEvals (Impl.ODE.fixedStore fp useFirst) cfg q
+      t0 t1 x0 reuse fsal ks arg err scratch
+      ((#[], #[], #[]) : Array ℝ × Array (ℝ^[I]) × Array (ℝ^[I]))
+    TimeChain t0 t1 (a.acc.1.push a.result.t) := by
+  have hd := stepDir_mul_pos t0 t1 ht
+  exact adaptiveRun_induct_until f attempt attemptEvals (Impl.ODE.fixedStore fp useFirst) cfg q
+    t0 t1 x0 reuse fsal ks arg err scratch _ _ _
+    (loopPreservesUntil_time f attempt fp useFirst cfg q t0 t1 _ reuse fsal (stepDir_eq t0 t1) hd)
+    (fun _ => ⟨initialStep_pos f cfg q t0 t1 ht x0 _ arg err, hd, timeChain_single t0 t1⟩)
+    (fun h => ⟨capStep_initStep_pos cfg (by simpa [Spec.LinearAlgebra.req_real] using h), hd,
+      timeChain_single t0 t1⟩)
+
+/-- The storing `adaptiveSolve` at `ℝ` from `t0 ≠ t1`: the stored times followed by the returned
+time form a `TimeChain`. Proof: routine (`adaptiveRun_timeChain` for both kernels). -/
+theorem adaptiveSolve_timeChain {I : Type} {nI : ℕ} [IndexType I nI] (fp : ℝ → ℝ^[I] → ℝ^[I])
+    (t0 t1 : ℝ) (ht : t0 ≠ t1) (x0 : ℝ^[I]) (method : Method ℝ) (cfg : Config ℝ)
+    (useFirst : Bool) :
+    let e := Impl.ODE.adaptiveSolve (fun t x _ => fp t x) t0 t1 x0 method cfg
+      (Impl.ODE.fixedStore fp useFirst) ((#[], #[], #[]) : Array ℝ × Array (ℝ^[I]) × Array (ℝ^[I]))
+    TimeChain t0 t1 (e.acc.1.push e.result.t) := by
+  unfold Impl.ODE.adaptiveSolve
+  dsimp only
+  split <;> exact adaptiveRun_timeChain _ _ _ fp useFirst cfg _ t0 t1 ht x0 _ _ _ _ _ _
+
+/-- The accepted times start at `t0`, lie between `t0` and `t1` and move strictly towards `t1`;
+for `t0 = t1` there is only `t0`. The stored times of the loop followed by its end time form a
+`TimeChain` (`adaptiveSolve_timeChain`), and `solve` pushes that end time.
+Proof: routine (`adaptiveSolve_timeChain`, `solve_of_ne`, `solve_of_eq`, `req_real`). -/
+theorem solve_ts_strictMono {I : Type} {nI : ℕ} [IndexType I nI] (f : ℝ → ℝ^[I] → ℝ^[I])
+    (t0 t1 : ℝ) (x0 : ℝ^[I]) (method : Method ℝ) (cfg : Config ℝ) (r : Result ℝ (ℝ^[I]))
+    (hr : r = Impl.ODE.solve f t0 t1 x0 method cfg) :
+    r.ts[0]! = t0 ∧ (∀ i, i < r.ts.size → r.ts[i]! ∈ Set.uIcc t0 t1) ∧
+    (∀ i, i + 1 < r.ts.size → 0 < (t1 - t0) * (r.ts[i + 1]! - r.ts[i]!)) ∧
+    (t0 = t1 → r.ts.size = 1) := by
+  subst hr
+  by_cases h : req t0 t1 = true
+  · rw [solve_of_eq _ _ _ _ _ _ h]
+    obtain ⟨h0, h1, h2⟩ := timeChain_single t0 t1
+    exact ⟨h0, h1, h2, fun _ => rfl⟩
+  · have ht : t0 ≠ t1 := fun heq => h (by simp [Spec.LinearAlgebra.req_real, heq])
+    rw [solve_of_ne _ _ _ _ _ _ h]
+    obtain ⟨h0, h1, h2⟩ := adaptiveSolve_timeChain f t0 t1 ht x0 method cfg
+      (Impl.ODE.firstStageIsDerivative method.tableau)
+    exact ⟨h0, h1, h2, fun heq => absurd heq ht⟩
 
 end SciLeanReborn.Spec.ODE

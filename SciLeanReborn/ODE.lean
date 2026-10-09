@@ -336,7 +336,8 @@ theorem solve_ts_strictMono (f : ℝ → ℝ^[I] → ℝ^[I]) (t0 t1 : ℝ) (x0 
     (hr : r = solve f t0 t1 x0 method cfg) :
     r.ts[0]! = t0 ∧ (∀ i, i < r.ts.size → r.ts[i]! ∈ Set.uIcc t0 t1) ∧
     (∀ i, i + 1 < r.ts.size → 0 < (t1 - t0) * (r.ts[i + 1]! - r.ts[i]!)) ∧
-    (t0 = t1 → r.ts.size = 1) := sorry
+    (t0 = t1 → r.ts.size = 1) :=
+  Spec.ODE.solve_ts_strictMono f t0 t1 x0 method cfg r hr
 
 /-- `ts`, `xs` and `dxs` of `solve` have `steps + 1` entries. Proof: planned. -/
 theorem solve_sizes (f : ℝ → ℝ^[I] → ℝ^[I]) (t0 t1 : ℝ) (x0 : ℝ^[I]) (method : Method ℝ)
