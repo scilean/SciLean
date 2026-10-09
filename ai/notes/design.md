@@ -967,6 +967,15 @@ Binding rules (from FMM `PERFORMANCE.md`, measured there):
 - Allocation budget per step, stated per phase and checked by reading the generated C
   (`.lake/build/ir/**.c`: `lean_alloc_ctor`, `lean_box_float`, `Float_ofScientific`,
   `lean_apply_*` in the specialized copy).
+- Counting allocations at run time (measured, ODE Phase 5, `testHeatMemory`):
+  `IO.getNumHeartbeats` counts only the small objects that compiled code allocates inline
+  (constructors, closures, boxed scalars). Arrays and `FloatArray`s of any size come from
+  `lean_alloc_object`, a plain `mi_malloc` without a heartbeat. So buffer allocations are counted
+  as minor page faults (`/proc/self/stat`) in a child process with
+  `MIMALLOC_DISALLOW_ARENA_ALLOC=1 MIMALLOC_ALLOW_THP=0`: there, a buffer of `1 MiB` or more gets
+  fresh pages on every allocation. Peak memory is `VmHWM` after `5` is written to
+  `/proc/self/clear_refs`, measured in a fresh process, because memory freed earlier in the same
+  process hides growth.
 - Measurement: `lake exe scileanbench` (compiled; `#eval` cannot call NumLean's native kernels at
   full speed), minimum of ≥ 3 runs, results forced, machine load checked (`uptime`). Reference
   points: SciPy/NumPy on the same machine (available: SciPy 1.16.2) for the same problem, and

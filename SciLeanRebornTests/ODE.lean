@@ -19,7 +19,9 @@ events), the method-of-lines heat equation `heatRhs`, `heatInit`, `heat`, `heatF
 (`testHeat`: in-place right-hand side against `Tensor.ofFn`, the exact semi-discrete solution, the
 event root, SciPy `RK45` counts), and the pure examples `lotkaVolterraFinal`, `lotkaVolterraRK4Final`,
 `lotkaVolterraEventFinal` (bitwise against the storing examples' `.final`), `lotkaVolterraStep`,
-`lotkaVolterraStepError` and `lotkaVolterraErrorNorm` (`testExamples`, against SciPy `rk_step`).
+`lotkaVolterraStepError` and `lotkaVolterraErrorNorm` (`testExamples`, against SciPy `rk_step`),
+and the memory of the final-state in-place path (`testHeatMemory`: peak memory independent of the
+step count and no buffer allocated per step, measured in child processes through `/proc`).
 References: SciPy `solve_ivp` with `RK45`/`DOP853`, `dense_output` and `events` (DOP853 at
 `rtol = atol = 1e-13` for the Lotka–Volterra value); the Lotka–Volterra system of
 `Examples.lotkaVolterra`; the observed convergence orders of every method on problems with known
@@ -2068,6 +2070,308 @@ def testHeat : IO Unit := do
   let stop ← IO.monoMsNow
   IO.println s!"testHeat: {stop - start} ms"
 
+/-- `Examples.heatRhs` as an out-of-place right-hand side, for the storing controls of
+`testHeatMemory`: the result is written into a new zero buffer, so each call allocates one
+buffer. -/
+def heatOut (n : ℕ) (t : Float) (u : Float^[n]) : Float^[n] := Examples.heatRhs n t u 0
+
+/-- The step of the memory tests, `h = 0.4 Δx²` with `Δx = 1/(n+1)`: `h · 4/Δx² = 1.6`, inside the
+stability limits of RK4 (`2.78`) and Dormand–Prince (`3.3`). -/
+def heatMemStep (n : ℕ) : Float := 0.4 / ((n + 1).toFloat * (n + 1).toFloat)
+
+/-- The value in kB of the field `key` (`VmRSS`, `VmHWM`) of `/proc/self/status`. -/
+def procStatusKB (key : String) : IO ℕ := do
+  let txt ← IO.FS.readFile "/proc/self/status"
+  for line in txt.splitOn "\n" do
+    if line.startsWith (key ++ ":") then
+      let num := ((line.drop (key.length + 1)).toString.trimAscii.toString.splitOn " ").head!
+      if let some v := num.toNat? then return v
+  throw <| IO.userError s!"/proc/self/status has no {key} field"
+
+/-- The minor page faults of this process so far (field 10 of `/proc/self/stat`). -/
+def procMinorFaults : IO ℕ := do
+  let txt ← IO.FS.readFile "/proc/self/stat"
+  -- the fields after the command name, which is in parentheses and may contain spaces
+  let rest := (txt.splitOn ")").getLast!
+  match ((rest.trimAscii.toString.splitOn " ").drop 7).head? >>= String.toNat? with
+  | some v => return v
+  | none => throw <| IO.userError "/proc/self/stat has no minflt field"
+
+/-- The command-line flag with which `main` runs `heatMemoryProbe` instead of the tests. -/
+def heatMemoryFlag : String := "--ode-heat-memory"
+
+/-- What one run of `heatMemoryRun` measured. -/
+structure HeatMemory where
+  /-- The growth of the peak resident set during the run, `VmHWM − VmRSS`, in kB. -/
+  growthKB : ℕ
+  /-- The minor page faults during the run. -/
+  faults : ℕ
+  /-- The small-object allocations during the run (`IO.getNumHeartbeats`). -/
+  smallAllocs : ℕ
+  /-- What the run counts (`heatMemorySolve`): steps, attempts or buffers. -/
+  units : ℕ
+  /-- The accepted steps of the solve. -/
+  steps : ℕ
+  /-- The `evals` of the solve. -/
+  evals : ℕ
+deriving Inhabited
+
+/-- The solve of one memory run, from `u0` with `n` unknowns and the size parameter `m`. Returns
+`(units, steps, evals)`. The kinds:
+* `fixed`: `ODE.solveFixedFinalInPlace (Examples.heatRhs n)`, RK4, `m` steps of `heatMemStep n`;
+  the units are the steps.
+* `adaptive`: `ODE.solveFinalInPlace (Examples.heatRhs n)`, Dormand–Prince with the tolerances of
+  `Examples.heat`, to `t1 = m · heatMemStep n`; the units are the accepted steps.
+* `storing`: `ODE.solveFixed heatOut`, RK4, `m` steps; the units are the steps.
+* `accepted`: `ODE.solveFinalInPlace (Examples.heatRhs n)`, Dormand–Prince with
+  `initStep = maxStep = h` and `rtol = atol = 1`, to `(m + ½) h`. Every attempt is accepted:
+  `m + 1` steps, checked by `evals = 1 + 6 · steps` (the first stage at `t0`, then FSAL). The units
+  are the attempts.
+* `rejected`: the same with `rtol = 0`, `atol = 1e-300`, `initStep = 1e-7` and
+  `minStep = 1e-7 · 0.2ᵐ / 2`, to `t1 = 1`. The error norm is huge, so every attempt is rejected and
+  shrinks the step by `facMin = 0.2`, and the run stops with `.stepTooSmall` after `m + 1` attempts
+  (checked). The units are the attempts.
+* `calibrate`: `m` calls of `heatOut n`, each allocating one buffer; the units are the buffers. -/
+def heatMemorySolve (kind : String) (n m : ℕ) (u0 : Float^[n]) : IO (ℕ × ℕ × ℕ) := do
+  let h := heatMemStep n
+  match kind with
+  | "fixed" =>
+    let r ← IO.lazyPure fun _ =>
+      ODE.solveFixedFinalInPlace (Examples.heatRhs n) 0 (m.toFloat * h) u0 m .rk4
+    return (r.steps, r.steps, r.evals)
+  | "adaptive" =>
+    let r ← IO.lazyPure fun _ =>
+      ODE.solveFinalInPlace (Examples.heatRhs n) 0 (m.toFloat * h) u0 .dopri5
+        { rtol := 1e-6, atol := 1e-9 }
+    unless r.status == .success do throw <| IO.userError "adaptive: the solve failed"
+    return (r.steps, r.steps, r.evals)
+  | "storing" =>
+    let r ← IO.lazyPure fun _ => ODE.solveFixed (heatOut n) 0 (m.toFloat * h) u0 m .rk4
+    unless r.xs.size == m + 1 && r.dxs.size == m + 1 do
+      throw <| IO.userError "storing: wrong array sizes"
+    return (r.steps, r.steps, r.evals)
+  | "accepted" =>
+    let r ← IO.lazyPure fun _ =>
+      ODE.solveFinalInPlace (Examples.heatRhs n) 0 ((m.toFloat + 0.5) * h) u0 .dopri5
+        { rtol := 1, atol := 1, initStep := h, maxStep := h }
+    unless r.status == .success && r.steps == m + 1 && r.evals == 1 + 6 * r.steps do
+      throw <| IO.userError s!"accepted: a rejection or a failure ({r.steps} steps, {r.evals} evals)"
+    return (r.steps, r.steps, r.evals)
+  | "rejected" =>
+    let r ← IO.lazyPure fun _ =>
+      ODE.solveFinalInPlace (Examples.heatRhs n) 0 1 u0 .dopri5
+        { rtol := 0, atol := 1e-300, initStep := 1e-7,
+          minStep := 1e-7 * Float.pow 0.2 m.toFloat / 2 }
+    unless r.status == .stepTooSmall && r.steps == 0 && r.evals == 1 + 6 * (m + 1) do
+      throw <| IO.userError s!"rejected: unexpected run ({r.steps} steps, {r.evals} evals)"
+    return (m + 1, r.steps, r.evals)
+  | "calibrate" =>
+    let sum ← IO.lazyPure fun _ => Id.run do
+      let mut acc : Float := 0
+      for i in [0:m] do
+        let b := heatOut n i.toFloat u0
+        acc := acc + (if hn : 0 < n then b.get ⟨0, hn⟩ else 0)
+      return acc
+    unless sum == sum do throw <| IO.userError "calibrate: NaN"
+    return (m, 0, 0)
+  | _ => throw <| IO.userError s!"{heatMemoryFlag}: unknown kind {kind}"
+
+/-- One measured run of `heatMemorySolve kind n m` in the current process. It builds
+`Examples.heatInit n` first, then resets the peak resident set (`5` written to
+`/proc/self/clear_refs`) and reads `VmRSS`, the minor page faults and the heartbeats before the solve,
+and `VmHWM`, the faults and the heartbeats after it. -/
+def heatMemoryRun (kind : String) (n m : ℕ) : IO HeatMemory := do
+  let u0 ← IO.lazyPure fun _ => Examples.heatInit n
+  IO.FS.writeFile "/proc/self/clear_refs" "5"
+  let rss ← procStatusKB "VmRSS"
+  let flt0 ← procMinorFaults
+  let hb0 ← IO.getNumHeartbeats
+  let (units, steps, evals) ← heatMemorySolve kind n m u0
+  let hb1 ← IO.getNumHeartbeats
+  let flt1 ← procMinorFaults
+  let hwm ← procStatusKB "VmHWM"
+  return ⟨hwm - rss, flt1 - flt0, hb1 - hb0, units, steps, evals⟩
+
+/-- The child side of `testHeatMemory`. With the arguments `[heatMemoryFlag, n, kind₁, m₁, kind₂,
+m₂, …]` it runs `heatMemoryRun kindᵢ n mᵢ` in order, prints one line with the six fields of each
+result and returns the exit code `0` (`1`, with the error on stderr, if `/proc` cannot be used).
+For any other arguments it returns `none`, and `main` runs the tests. -/
+def heatMemoryProbe (args : List String) : IO (Option UInt32) := do
+  match args with
+  | flag :: n :: runs =>
+    if flag != heatMemoryFlag then return none
+    try
+      let rec go : List String → IO Unit
+        | kind :: m :: rest => do
+          let r ← heatMemoryRun kind n.toNat! m.toNat!
+          IO.println s!"{r.growthKB} {r.faults} {r.smallAllocs} {r.units} {r.steps} {r.evals}"
+          go rest
+        | _ => pure ()
+      go runs
+      return some 0
+    catch e =>
+      IO.eprintln s!"{heatMemoryFlag}: {e}"
+      return some 1
+  | _ => return none
+
+/-- The environment of the buffer-allocation runs: mimalloc takes no memory from its arenas, so a
+large buffer gets fresh pages from the OS and returns them when it is freed, and every allocation
+of one shows up as minor page faults; transparent huge pages are off, so that the faults count
+base pages. -/
+def osPagesEnv : Array (String × Option String) :=
+  #[("MIMALLOC_DISALLOW_ARENA_ALLOC", some "1"), ("MIMALLOC_ALLOW_THP", some "0")]
+
+/-- Runs `heatMemoryRun kind n m` for each `(kind, m)` of `runs`, in order, in one fresh child
+process of the test executable (`IO.appPath` with `heatMemoryFlag`, in the environment `env`), so
+that memory freed by the earlier tests cannot hide growth. -/
+def heatMemoryChild (n : ℕ) (runs : List (String × ℕ))
+    (env : Array (String × Option String) := #[]) : IO (Array HeatMemory) := do
+  let app ← IO.appPath
+  let args := #[heatMemoryFlag, toString n] ++ (runs.flatMap fun (k, m) => [k, toString m]).toArray
+  let out ← IO.Process.output { cmd := app.toString, args, env }
+  unless out.exitCode == 0 do
+    throw <| IO.userError <| "testHeatMemory needs Linux /proc/self/status (VmRSS, VmHWM), " ++
+      s!"/proc/self/stat and /proc/self/clear_refs; the child process failed: {out.stderr}"
+  let lines := (out.stdout.splitOn "\n").filter (· ≠ "")
+  let rs ← lines.toArray.mapM fun line =>
+    match (line.splitOn " ").map String.toNat? with
+    | [some growthKB, some faults, some smallAllocs, some units, some steps, some evals] =>
+      pure ({ growthKB, faults, smallAllocs, units, steps, evals } : HeatMemory)
+    | _ => throw <| IO.userError s!"testHeatMemory: unexpected output of the child: {line}"
+  unless rs.size == runs.length do
+    throw <| IO.userError s!"testHeatMemory: {rs.size} results for {runs.length} runs"
+  return rs
+
+/-- Starts `heatMemoryChild n runs env` as a task on a dedicated thread. -/
+def heatMemoryTask (n : ℕ) (runs : List (String × ℕ))
+    (env : Array (String × Option String) := #[]) : IO (Task (Except IO.Error (Array HeatMemory))) :=
+  IO.asTask (prio := .dedicated) (heatMemoryChild n runs env)
+
+/-- The result of a `heatMemoryTask`. -/
+def awaitMemory (t : Task (Except IO.Error (Array HeatMemory))) : IO (Array HeatMemory) := do
+  IO.ofExcept (← IO.wait t)
+
+/-- The kinds of the buffer-allocation runs, in the order of `bufferRuns`. -/
+def bufferKinds : List String := ["calibrate", "fixed", "accepted", "rejected", "storing"]
+
+/-- The runs of the buffer-allocation child: for each kind, a warm-up run with `m` (code pages and
+other first-use costs), then the measured runs with `m` and `2m`. -/
+def bufferRuns (m : ℕ) : List (String × ℕ) :=
+  bufferKinds.flatMap fun k => [(k, m), (k, m), (k, 2 * m)]
+
+/-- Minor page faults and small allocations per unit (step, attempt or buffer) from the two
+measured runs `a` (size `m`) and `b` (size `2m`): their differences divided by the difference of
+their units, so that the fixed costs of a run cancel. -/
+def perUnit (a b : HeatMemory) : Float × Float :=
+  let du := (b.units - a.units).toFloat
+  ((b.faults.toFloat - a.faults.toFloat) / du, (b.smallAllocs.toFloat - a.smallAllocs.toFloat) / du)
+
+/-- Memory and buffer allocations of the final-state in-place solvers on the method-of-lines heat
+equation (`Examples.heatRhs`, `Examples.heatInit`): `ODE.solveFixedFinalInPlace` (RK4) and
+`ODE.solveFinalInPlace` (Dormand–Prince). The plan's rule is "in place means unique buffers": the
+buffers are allocated once per solve and no step allocates one. Every measurement runs in a fresh
+child process of the test executable (`heatMemoryChild`, Linux `/proc` only; without it the test
+fails and names the files it needs). In-process the measurement is masked: after the earlier tests,
+and after one storing run, a second storing run of 1000 steps showed `0 kB` of growth, because it
+reuses memory the first one freed. The six children run in parallel, and the test takes
+`2.4`–`3.7 s`.
+
+* (a) Memory does not grow with the number of steps (asserted), at `n = 4000` unknowns (a state of
+  `32 kB`) with the step `h = 0.4 Δx²` (`heatMemStep`). The peak resident set is reset by writing `5`
+  to `/proc/self/clear_refs`. The growth is `VmHWM` after the solve minus `VmRSS` before it. The runs
+  are RK4 with `1000` and `10⁴` steps (storing `10⁴` states would cost `320 MB`), and Dormand–Prince
+  with the tolerances of `Examples.heat` to `1000 h` and `10⁴ h` (`464` and `4812` accepted steps,
+  `154 MB` of states, twice that with the derivatives `ODE.solve` keeps). Each growth must be at most
+  `8` states plus an allocator slack of `8 MiB`, and the growths for `N` and `10 N` must agree within
+  that slack. The slack covers mimalloc's arena commits and the `2 MiB` transparent huge pages,
+  which make the growth jump in `2 MiB` units. Measured: `2048 kB` for all four runs (`116`–`308 kB`
+  when the children run one after the other, without huge pages). The positive control is the
+  storing `ODE.solveFixed heatOut` (an out-of-place right-hand side), RK4, `1000` steps. It must grow
+  by at least half of `steps · n · 8 B · 2` (`xs` and `dxs`, `62500 kB`). Measured: `65544 kB`.
+* (b) No buffer is allocated per step (asserted). Not as the plan expected: `IO.getNumHeartbeats`
+  counts only the small objects that compiled code allocates inline (`lean_alloc_small_object`:
+  constructors, closures, boxed scalars). An array or `FloatArray` of any size comes from the
+  runtime's `lean_alloc_object`, a plain `mi_malloc` without a heartbeat (checked in the toolchain's
+  `libleanshared.so`). So the heartbeat difference between `n = 64` and `n = 4000` is `0` whether or
+  not buffers are allocated: the storing control also showed `96` at both sizes. Buffers are counted
+  by page faults instead. The child runs with `MIMALLOC_DISALLOW_ARENA_ALLOC=1` and
+  `MIMALLOC_ALLOW_THP=0` (`osPagesEnv`): a buffer of `1 MiB` (`n = 2¹⁷`) then gets fresh pages from
+  the OS when it is allocated and returns them when it is freed, so each allocation of one costs a
+  fixed number of minor page faults (`/proc/self/stat`). The calibration (`m` calls of `heatOut`,
+  one buffer each) measured `258.25` faults per buffer (`256` pages and the header). Faults per step
+  (per attempt for the adaptive solver) are the difference between runs with `2m` and `m` steps
+  (`m = 4`, after a warm-up run), divided by the faults per buffer. The kinds are `fixed`, plus
+  `accepted` (`initStep = maxStep = h`, `rtol = atol = 1`: every attempt is accepted) and `rejected`
+  (`atol = 1e-300`, `rtol = 0`: every attempt is rejected, then `.stepTooSmall`), which cover both
+  branches of `adaptiveLoop`. All three must be below `0.1` buffers per step. Measured: at most `1`
+  fault in the whole difference (`±0.25` per step, below `0.001` buffers) in three runs. The positive control is the storing `ODE.solveFixed heatOut` in the same
+  measurement. It must show `5` buffers per step (within `0.1`): the `4` results of the out-of-place
+  right-hand side and the per-step copy of the state, because `xs` keeps the old state while
+  `addCombination` writes the new one. Measured: `1291.25` faults per step, `5.00` buffers. So
+  `axpy`, `copyInto`, the stage kernel `stages`, `combine`, `addCombination`, `embeddedEstimate` and
+  the buffer swaps of both loops run in place on unique buffers, which answers the Phase 1 Finding.
+  No Impl change was needed.
+* Small allocations per step (heartbeats, printed, not asserted; the same at `n = 64`, `4000` and
+  `2¹⁷`): RK4 `fixed` `99`, Dormand–Prince `286` per accepted and `283` per rejected attempt,
+  storing RK4 `96`. Each `axpy`/`copyInto` makes `6`: the `Layout` constructor of `Impl/Vec.lean`
+  and `5` in NumLean's `tensorAxpyImpl`/`copySliceImpl`, the shape and stride vectors they build per
+  call (measured on the kernels alone). Each `heatRhs` call makes `1`, its loop range. The RK4 step
+  is `4 · (6 + 1 + 1 + 1)` for the stages (`copyInto`, the `stageArg` range, the boxed stage time
+  passed to the closure `f`, `heatRhs`), plus `6 · 6` for the `axpy`s of the stage arguments, plus
+  `4 · 6 + 1` for `addCombination` and `2` in `fixedLoop` (the boxed `tₙ` for the observer and the
+  pair `stages` returns): `99`. The generated C (`.lake/build/ir/SciLeanReborn/Examples.c`, the
+  specializations of `fixedLoop` for `Examples.heatFixed` and of `adaptiveLoop` for `Examples.heat`)
+  shows that the observer, the attempt kernel and the event check stay closures (`lean_apply_4`,
+  `lean_apply_7`, `lean_apply_6`) with boxed float arguments. The `3` extra allocations of an
+  accepted attempt are the boxed `t` for the observer and `t`, `tNew` for the event check. -/
+def testHeatMemory : IO Unit := do
+  let start ← IO.monoMsNow
+  let n := 4000
+  let nb := 131072
+  let mb := 4
+  let tb ← heatMemoryTask nb (bufferRuns mb) osPagesEnv
+  let runsA : List (String × ℕ) :=
+    [("fixed", 1000), ("fixed", 10000), ("adaptive", 1000), ("adaptive", 10000), ("storing", 1000)]
+  let ta ← runsA.mapM fun (k, m) => heatMemoryTask n [(k, m)]
+  let ra ← ta.mapM fun t => return (← awaitMemory t)[0]!
+  -- (a)
+  let stateKB := n * 8 / 1024
+  let slackKB := 8192
+  let boundKB := 8 * stateKB + slackKB
+  for i in [0:2] do
+    let kind := runsA[2 * i]!.1
+    let a := ra[2 * i]!
+    let b := ra[2 * i + 1]!
+    IO.println s!"heat memory {kind} n = {n}: {a.steps} steps +{a.growthKB} kB, {b.steps} steps +{b.growthKB} kB (states {b.steps * n * 8 / 1000000} MB)"
+    expect s!"heat memory {kind}: {b.steps} steps are about 10 × {a.steps}"
+      (b.steps ≥ 8 * a.steps)
+    expect s!"heat memory {kind}: growth for {a.steps} steps ≤ {boundKB} kB" (a.growthKB ≤ boundKB)
+      s!"{a.growthKB} kB"
+    expect s!"heat memory {kind}: growth for {b.steps} steps ≤ {boundKB} kB" (b.growthKB ≤ boundKB)
+      s!"{b.growthKB} kB"
+    expect s!"heat memory {kind}: the same growth for {a.steps} and {b.steps} steps"
+      (((a.growthKB : Int) - b.growthKB).natAbs ≤ slackKB) s!"{a.growthKB} and {b.growthKB} kB"
+  let c := ra[4]!
+  let storedKB := c.steps * n * 8 * 2 / 1024
+  IO.println s!"heat memory storing control n = {n}: {c.steps} steps +{c.growthKB} kB (xs, dxs {storedKB} kB)"
+  expect "heat memory storing control: the stored states are seen" (2 * c.growthKB ≥ storedKB)
+    s!"{c.growthKB} kB, stored {storedKB} kB"
+  -- (b)
+  let rb ← awaitMemory tb
+  let per (k : String) : Float × Float :=
+    let i := bufferKinds.idxOf k
+    perUnit rb[3 * i + 1]! rb[3 * i + 2]!
+  let (fBuf, _) := per "calibrate"
+  IO.println s!"heat buffers n = {nb}: {fBuf} faults per buffer"
+  expect "heat buffers: a buffer is seen as page faults" (fBuf ≥ 64) s!"{fBuf} faults per buffer"
+  for (k, want) in [("fixed", 0.0), ("accepted", 0.0), ("rejected", 0.0), ("storing", 5.0)] do
+    let (faults, small) := per k
+    let buffers := faults / fBuf
+    IO.println s!"heat buffers {k}: {faults} faults, {buffers} buffers, {small} small allocations per step"
+    expect s!"heat buffers {k}: {want} buffers per step" ((buffers - want).abs < 0.1) s!"{buffers}"
+  let stop ← IO.monoMsNow
+  IO.println s!"testHeatMemory: {stop - start} ms"
+
 /-- Runs the ODE tests. -/
 def run : IO Unit := do
   testTableaux
@@ -2089,5 +2393,6 @@ def run : IO Unit := do
   testSolveUntil
   testExamples
   testHeat
+  testHeatMemory
 
 end SciLeanRebornTests.ODE

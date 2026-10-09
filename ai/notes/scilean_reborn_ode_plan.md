@@ -399,6 +399,20 @@ ODE area set to `done`. README status for the ODE area.
   docstring says cubic Hermite, so this would change the contract. (b) `solveUntil` stops at the
   first sign change; an exact zero at the start (`g t0 x0 = 0`) never fires until `g` leaves zero
   and changes sign again, as with SciPy.
+- Phase 5. Memory of the final-state in-place path (`testHeatMemory`, heat equation, child
+  processes, `/proc`). The peak resident set grows by `2048 kB` (`116`–`308 kB` without huge
+  pages) for RK4 with `1000` and `10⁴` steps and Dormand–Prince with `464` and `4812` steps at
+  `n = 4000`, against `65544 kB` for the storing `solveFixed` with `1000` steps. Buffers per step:
+  `IO.getNumHeartbeats` does not count arrays or `FloatArray`s of any size (they come from
+  `lean_alloc_object`, a plain `mi_malloc`), so buffers are counted as page faults with mimalloc's
+  arenas off (`258.25` faults per `1 MiB` buffer). Result: `0` buffers per RK4 step and per
+  accepted or rejected Dormand–Prince attempt (at most one fault of noise), `5` per storing RK4 step
+  (the positive control). This answers the Phase 1 Finding: `axpy`, `copyInto`, the stage kernel and
+  the buffer swaps run in place on unique buffers; no Impl change was needed. Small allocations
+  remain (not buffers): `99` per RK4 step, `286`/`283` per accepted/rejected attempt, `6` of them per
+  `axpy`/`copyInto` (a `Layout` constructor here and the shape and stride vectors NumLean's kernels
+  build per call). The observer, the attempt kernel and the event check stay closures with boxed
+  float arguments in the specialized loops.
 
 - Phase 3, questions for Tomáš (not changes):
   (a) Step doubling needs one buffer more (`aux`) than the `solveFinalInPlace` docstring lists.
