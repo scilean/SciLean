@@ -288,6 +288,43 @@ theorem sqrt_frobSq_sub_le (M N : Matrix (Fin n) (Fin n) ℝ) :
   have := sqrt_frobSq_add_le M (-N)
   rwa [frobSq_neg] at this
 
+/-- `frobSq M = 0` exactly when `M = 0`.
+Proof: routine (a sum of squares vanishes iff every term does). -/
+theorem frobSq_eq_zero_iff (M : Matrix (Fin n) (Fin n) ℝ) : frobSq M = 0 ↔ M = 0 := by
+  constructor
+  · intro h
+    ext i j
+    have h1 := (Finset.sum_eq_zero_iff_of_nonneg
+      (fun i _ => Finset.sum_nonneg fun j _ => sq_nonneg (M i j))).mp h i (Finset.mem_univ _)
+    have h2 := (Finset.sum_eq_zero_iff_of_nonneg (fun j _ => sq_nonneg (M i j))).mp h1 j
+      (Finset.mem_univ _)
+    simpa using h2
+  · rintro rfl
+    simp [frobSq]
+
+/-- Two diagonal entries are bounded by the Frobenius norm: `|M p p| + |M q q| ≤ √2 √frobSq M`
+for `p ≠ q`.
+Proof: routine (`M p p² + M q q² ≤ frobSq M` as two terms of the sum, and
+`(|a| + |b|)² ≤ 2 (a² + b²)`). -/
+theorem abs_add_abs_diag_le (M : Matrix (Fin n) (Fin n) ℝ) {p q : Fin n} (hpq : p ≠ q) :
+    |M p p| + |M q q| ≤ Real.sqrt 2 * Real.sqrt (frobSq M) := by
+  have hrow : ∀ r : Fin n, 0 ≤ ∑ c, M r c ^ 2 := fun r => Finset.sum_nonneg fun c _ => sq_nonneg _
+  have h1 : ∑ r ∈ ({p, q} : Finset (Fin n)), ∑ c, M r c ^ 2 ≤ frobSq M :=
+    Finset.sum_le_sum_of_subset_of_nonneg (Finset.subset_univ _) (fun r _ _ => hrow r)
+  rw [Finset.sum_pair hpq] at h1
+  have h2 : M p p ^ 2 ≤ ∑ c, M p c ^ 2 :=
+    Finset.single_le_sum (f := fun c => M p c ^ 2) (fun _ _ => sq_nonneg _) (Finset.mem_univ _)
+  have h3 : M q q ^ 2 ≤ ∑ c, M q c ^ 2 :=
+    Finset.single_le_sum (f := fun c => M q c ^ 2) (fun _ _ => sq_nonneg _) (Finset.mem_univ _)
+  have hab : |M p p| + |M q q| ≤ Real.sqrt (2 * (M p p ^ 2 + M q q ^ 2)) := by
+    apply Real.le_sqrt_of_sq_le
+    nlinarith [sq_abs (M p p), sq_abs (M q q), sq_nonneg (|M p p| - |M q q|)]
+  calc |M p p| + |M q q| ≤ Real.sqrt (2 * (M p p ^ 2 + M q q ^ 2)) := hab
+    _ = Real.sqrt 2 * Real.sqrt (M p p ^ 2 + M q q ^ 2) := Real.sqrt_mul (by norm_num) _
+    _ ≤ Real.sqrt 2 * Real.sqrt (frobSq M) := by
+      gcongr
+      linarith
+
 /-! ### Entries of `Gᵀ T G` -/
 
 section Entries

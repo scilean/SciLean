@@ -588,6 +588,14 @@ Spec: the computed form is an orthogonal similarity; convergence of the QR algor
   window left by the scan has no negligible subdiagonal entry (`deflSearch_spec`), which supplies
   the `T[lo+1, lo] ≠ 0` of `lanv2T_eq_conj` in `finishPairT_inv`. `schurT_structure`: `Q` orthogonal,
   `T` upper Hessenberg, `conv → IsQuasiUpperTriangular T`, for every `tol` and `maxIter`.
+  Backward error (same file): `zeroCount T` (`Z`, zero subdiagonal entries among `p < n - 1`, read
+  through `ent`), `ErrBound A tol T Q` (`√frobSq (Qᵀ A Q - T) ≤ Z · √2 · max tol 0 · √frobSq A`
+  and `frobSq T ≤ frobSq A`), kept separately from `SchurInv` and not stored in `QRState`; the
+  "window nonzero after a scan" fact is the post-condition `WinOK` of `innerT_err` (proved from
+  the fuel `n + 1 > hi`), which `qrStepT_err` needs. `abs_add_abs_diag_le` and
+  `frobSq_eq_zero_iff` are in `Theory/Rotation.lean`. Results: `schurT_backward` (the base
+  `schur_spec` sum form, `2 n² tol²`, via `Z ≤ n - 1 ≤ n`, `max tol 0 ² ≤ tol²`) and
+  `schurT_exact` (`tol ≤ 0` gives `A = Q T Qᵀ`).
 
 ## Phase 5: Singular value decomposition and rank-deficient least squares
 
