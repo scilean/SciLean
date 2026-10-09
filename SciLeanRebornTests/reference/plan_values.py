@@ -596,3 +596,15 @@ print("hessenberg 50x50: sum H", repr(float(H50.sum())), " sum |H|", repr(float(
       " H[0,0], H[1,0], H[10,9], H[49,49], H[0,49], H[49,48]:",
       [repr(float(H50[a, b])) for a, b in [(0, 0), (1, 0), (10, 9), (49, 49), (0, 49), (49, 48)]],
       " Q[1,1], Q[25,10], Q[49,49]:", [repr(float(Qh50[a, b])) for a, b in [(1, 1), (25, 10), (49, 49)]])
+
+# Linear algebra: `Schur.eigenvalues` reads (re, im) from the diagonal blocks of a quasi-upper-
+# triangular factor. numpy.linalg.eigvals (NumPy 2.3.3, LAPACK dgeev) of the same matrices; for a
+# real 2x2 block we output `mid + sqrt(delta)` first, numpy has the smaller one first.
+for name, M in [("upper triangular 3x3", [[2.0, 1.0, 3.0], [0.0, -1.0, 4.0], [0.0, 0.0, 5.0]]),
+                ("complex block [[1,-5],[2,1]]", [[1.0, -5.0], [2.0, 1.0]]),
+                ("4x4 complex block between 1x1 blocks",
+                 [[3.0, 1.0, 2.0, 1.0], [0.0, 1.0, -5.0, 2.0], [0.0, 2.0, 1.0, 0.5], [0.0, 0.0, 0.0, -2.0]]),
+                ("real 2x2 block [[1,2],[3,4]]", [[1.0, 2.0], [3.0, 4.0]]),
+                ("1x1", [[7.0]])]:
+    w = np.linalg.eigvals(np.array(M))
+    print(f"schur eigenvalues {name}: re =", repr(w.real.tolist()), " im =", repr(w.imag.tolist()))

@@ -470,6 +470,15 @@ Spec: the computed form is an orthogonal similarity; convergence of the QR algor
   `LinearAlgebra.lean`) names `‖A[j+1.., j]‖`, while the docstring and the Impl test the entries
   below the subdiagonal, `‖A[j+2.., j]‖` (`Σ_{i>p} a[i, j]²` with `p = j + 1`). A base-file
   `decision` fixes the text; the Impl and its test carry the correct mark.
+- `Impl/Schur.lean` (imports `Impl/Hessenberg.lean` and `Impl/Givens.lean`): `Schur.eigenvalues`
+  reads `(re, im)` from the blocks of the flat copy of `s.t` through `Schur.eigenvaluesFlat`, a
+  `for_all_fast` loop with a skip flag over the rows: a `2 × 2` block at row `i` when `i + 1 < n`
+  and `t[i+1, i] ≠ 0` (`req`: an exact test by design, since `schur` writes exact zeros; not a
+  GAP(N18) site), else `(t[i,i], 0)`. A block `[[a, b], [c, d]]`: `p = (a - d)/2`, `δ = p² + b c`,
+  `mid = (a + d)/2`; `δ < 0` gives `(mid, √(-δ))` then `(mid, -√(-δ))`, `δ ≥ 0` gives
+  `(mid + √δ, 0)` then `(mid - √δ, 0)` (NumPy lists the smaller real eigenvalue first). Tested on
+  hand-made `Schur` values against `numpy.linalg.eigvals`. `Examples.schurEigenvalues` stays
+  `noncomputable` (it calls `schur`).
 
 ## Phase 5: Singular value decomposition and rank-deficient least squares
 

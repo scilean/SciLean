@@ -7,6 +7,7 @@ public import SciLeanReborn.LinearAlgebra.Impl.Givens
 public import SciLeanReborn.LinearAlgebra.Impl.Hessenberg
 public import SciLeanReborn.LinearAlgebra.Impl.LU
 public import SciLeanReborn.LinearAlgebra.Impl.QR
+public import SciLeanReborn.LinearAlgebra.Impl.Schur
 public import SciLeanReborn.LinearAlgebra.Impl.Tridiagonal
 public import SciLeanReborn.LinearAlgebra.Spec.Cholesky
 public import SciLeanReborn.LinearAlgebra.Spec.Givens
@@ -293,7 +294,8 @@ block gives `t[i, i]` with imaginary part `0`. A `2 × 2` block `[[a, b], [c, d]
 one with positive imaginary part first; with `δ ≥ 0` (not produced by `schur` at `ℝ`) the two real
 eigenvalues `(a + d) / 2 ± √δ`. For a quasi-upper-triangular `s.t` these are the eigenvalues of
 `s.t` with multiplicity (`schur_eigenvalues`); after `maxIter` they are only estimates. -/
-def Schur.eigenvalues (s : Schur R I) : R^[I] × R^[I] := sorry
+def Schur.eigenvalues (s : Schur R I) : R^[I] × R^[I] :=
+  Impl.LinearAlgebra.Schur.eigenvalues s
 
 /-! ## Singular value decomposition and minimum-norm least squares -/
 

@@ -8,19 +8,19 @@ import SciLeanReborn.LinearAlgebra.Spec.Tridiagonal
 
 `LU.factor`, `LU.solve`, `Cholesky.factor`, `Cholesky.solve` (and `solveLower`, `solveUpper`
 through it), `Tridiagonal.solve`, `Tridiagonal.solveCyclic`, the Householder QR (`QR.factor`,
-`QR.r`, `QR.applyQT`, `QR.applyQ`, `QR.q`), `QR.lstsq`, `givens` and `hessenberg` of
+`QR.r`, `QR.applyQT`, `QR.applyQ`, `QR.q`), `QR.lstsq`, `givens`, `hessenberg` and `Schur.eigenvalues` of
 `SciLeanReborn.Impl.LinearAlgebra` at `Float`.
 
 The base entry points `LinearAlgebra.LU.factor`, `LU.solve`, `LU.lower`, `LU.upper`, `LU.det`,
 `LU.rowPerm`, `solveUpperTriangular`, `solveLowerTriangular`, `Cholesky.factor`, `Cholesky.solve`,
 `solveTridiagonal`, `solveCyclicTridiagonal`, `QR.factor`, `QR.r`, `QR.applyQT`, `QR.applyQ`,
-`QR.q`, `lstsq`, `givens` and `hessenberg` (which delegate to the above) are tested on the same systems by
+`QR.q`, `lstsq`, `givens`, `hessenberg` and `Schur.eigenvalues` (which delegate to the above) are tested on the same systems by
 `runBase`, which also checks `Examples.luSolve`, `Examples.tridiagonal`, `Examples.cholesky`,
 `Examples.qr` and `Examples.lineFit`. Phases 2 and 3 (LU, Cholesky, triangular and tridiagonal
-solves; Householder QR, Givens rotations and full-rank least squares) are fully tested; the
-theorems of the base entry points have no runtime content. Still to be tested, when implemented,
-against SciPy: `lstsqMinNorm` (minimum-norm least squares by SVD), `schur` (with
-eigenvalues), `svd` (and truncation), `scipy.sparse.linalg.cg`, `gmres` and `eigsh` (Arnoldi,
+solves; Householder QR, Givens rotations and full-rank least squares), the Hessenberg reduction
+and `Schur.eigenvalues` (on hand-made factors) are fully tested; the theorems of the base entry
+points have no runtime content. Still to be tested, when implemented, against SciPy:
+`lstsqMinNorm` (minimum-norm least squares by SVD), `schur`, `svd` (and truncation), `scipy.sparse.linalg.cg`, `gmres` and `eigsh` (Arnoldi,
 Lanczos, Ritz values). No test may call an entry point whose body is still `sorry`: compiled
 `sorry` panics.
 
@@ -112,6 +112,14 @@ Reference: `numpy.linalg.solve`, `numpy.linalg.det` and `numpy.linalg.lstsq` (Nu
   number 1589): `max |Q H Qᵀ - A|` and `max |Qᵀ Q - I|` at `1e-12` (SciPy: `1.8e-15`, `7.8e-16`),
   exact zeros below the subdiagonal, sums of `|H|` (`723.6`) and `|Q|` (`275.7`) at relative
   `1e-10`, the sums of `H` (`-34.38`) and `Q` (`2.68`) at absolute `1e-10 · Σ|·|`, the trace of `H` and a few entries. `reference/plan_values.py`.
+
+* `Schur.eigenvalues`: `numpy.linalg.eigvals` (NumPy 2.3.3) of the quasi-triangular matrices, which
+  are given to `eigenvalues` as hand-made `Schur` values (`q` and `t` the same matrix, `status`
+  and `iterations` arbitrary). Cases: an upper triangular 3×3 (the diagonal, imaginary parts
+  exactly `0`), the standardized block `[[1, -5], [2, 1]]` (`1 ± i √10`, positive imaginary part
+  first, absolute `1e-15`), a 4×4 with a complex block between two 1×1 blocks, a real 2×2 block
+  `[[1, 2], [3, 4]]` (`δ = 8.25`, `2.5 ± √8.25`; ours has `+√δ` first, NumPy the smaller one
+  first) and the 1×1 and 0×0 cases. `schur` itself is not tested (`sorry`).
 
 Tridiagonal systems: `d_i = 4 + i % 3`, `l_i = -1 + 0.1 (i % 4)`, `u_i = -1.5 + 0.2 (i % 3)`,
 `b_i = i + 1` (diagonally dominant). They are checked against `numpy.linalg.solve` of the dense
@@ -879,6 +887,51 @@ def checkHessenbergWith (pre : String)
   expectNear s!"{pre} 50×50 Q[49,49] (scipy)" hs.q[((49 : Fin 50), (49 : Fin 50))]
     (-0.03054211325760335) 1e-12
 
+/-- A `Schur` value built by hand from `t` (the other fields are arbitrary). -/
+def handSchur {n : ℕ} (t : Float^[Fin n, Fin n]) (st : SciLeanReborn.LinearAlgebra.Status) :
+    SciLeanReborn.LinearAlgebra.Schur Float (Fin n) :=
+  { q := t, t := t, status := st, iterations := 7 }
+
+/-- Compares the eigenvalues `(re, im)` read by `eig` from the hand-made factor `t` with the
+reference lists, at the absolute tolerance `tol`. -/
+def checkEigs {n : ℕ} (pre : String)
+    (eig : {n : ℕ} → SciLeanReborn.LinearAlgebra.Schur Float (Fin n) → Float^[Fin n] × Float^[Fin n])
+    (t : Float^[Fin n, Fin n]) (st : SciLeanReborn.LinearAlgebra.Status) (re im : List Float)
+    (tol : Float) : IO Unit := do
+  let e := eig (handSchur t st)
+  checkVecNear s!"{pre} re" e.1 re tol
+  checkVecNear s!"{pre} im" e.2 im tol
+
+/-- `Schur.eigenvalues` tests of one entry point (the Impl or the base one); throws on failure. The
+references are `numpy.linalg.eigvals` (NumPy 2.3.3) of the same matrices, `reference/plan_values.py`;
+the factors are built by hand, with `status` and `iterations` arbitrary. For a real `2 × 2` block
+NumPy lists the smaller eigenvalue first, ours is `mid + √δ` first. -/
+def checkEigenvaluesWith (pre : String)
+    (eig : {n : ℕ} → SciLeanReborn.LinearAlgebra.Schur Float (Fin n) → Float^[Fin n] × Float^[Fin n]) :
+    IO Unit := do
+  -- an upper triangular 3×3: the diagonal, imaginary parts exactly `0`
+  checkEigs s!"{pre} eigenvalues triangular 3×3" eig
+    (⊞[[2.0, 1.0, 3.0], [0.0, -1.0, 4.0], [0.0, 0.0, 5.0]] : Float^[3, 3]) .converged
+    [2.0, -1.0, 5.0] [0.0, 0.0, 0.0] 0
+  -- the standardized complex block: `1 ± i √10`, positive imaginary part first
+  checkEigs s!"{pre} eigenvalues complex block" eig
+    (⊞[[1.0, -5.0], [2.0, 1.0]] : Float^[2, 2]) .converged
+    [1.0, 1.0] [3.1622776601683795, -3.1622776601683795] 1e-15
+  -- a 4×4 with a complex block between two 1×1 blocks (the entries above the blocks and the
+  -- zero below the first subdiagonal entries are not read)
+  checkEigs s!"{pre} eigenvalues 4×4" eig
+    (⊞[[3.0, 1.0, 2.0, 1.0], [0.0, 1.0, -5.0, 2.0], [0.0, 2.0, 1.0, 0.5], [0.0, 0.0, 0.0, -2.0]] :
+      Float^[4, 4]) .maxIter
+    [3.0, 1.0, 1.0, -2.0] [0.0, 3.1622776601683795, -3.1622776601683795, 0.0] 1e-15
+  -- a 2×2 block with `δ = 8.25 ≥ 0`: `2.5 ± √8.25`, the larger first (NumPy has the other order)
+  checkEigs s!"{pre} eigenvalues real 2×2 block" eig
+    (⊞[[1.0, 2.0], [3.0, 4.0]] : Float^[2, 2]) .converged
+    [5.372281323269014, -0.3722813232690143] [0.0, 0.0] 1e-14
+  -- the 1×1 and 0×0 cases
+  checkEigs s!"{pre} eigenvalues 1×1" eig (⊞[[7.0]] : Float^[1, 1]) .converged [7.0] [0.0] 0
+  let e0 := eig (handSchur (0 : Float^[Fin 0, Fin 0]) .converged)
+  expect s!"{pre} eigenvalues 0×0" ((List.finRange 0).all fun i => e0.1[i] == 0 && e0.2[i] == 0)
+
 end SciLeanRebornTests.LinearAlgebra
 
 /-- LU tests at `Float`; throws on failure. -/
@@ -941,6 +994,7 @@ def SciLeanRebornTests.LinearAlgebra.run : IO Unit := do
   checkQWith "QR" (fun A => QR.factor A) (fun f b => QR.applyQT f b) (fun f b => QR.applyQ f b)
     (fun f => QR.q f) (fun f => QR.r f)
   checkHessenbergWith "Impl" (fun A => hessenberg A)
+  checkEigenvaluesWith "Impl" (fun s => Schur.eigenvalues s)
 
 /-- Tests of the base entry points that delegate to `Impl`; throws on failure. The values are the
 NumPy references of `run` and `runTridiagonal`. -/
@@ -1039,6 +1093,7 @@ def SciLeanRebornTests.LinearAlgebra.runBase : IO Unit := do
     (fun f b => SciLeanReborn.LinearAlgebra.QR.applyQ f b)
     (fun f => SciLeanReborn.LinearAlgebra.QR.q f) (fun f => SciLeanReborn.LinearAlgebra.QR.r f)
   checkHessenbergWith "base" (fun A => SciLeanReborn.LinearAlgebra.hessenberg A)
+  checkEigenvaluesWith "base" (fun s => SciLeanReborn.LinearAlgebra.Schur.eigenvalues s)
   -- `Examples.qr` is the 4×3 matrix above (`geqrf` output of `scipy.linalg.qr(A, mode='raw')`)
   checkQRResult "Examples.qr" Examples.qr (SciLeanReborn.LinearAlgebra.QR.r Examples.qr)
     [[-2.0, -3.0, -2.4999999999999996],
