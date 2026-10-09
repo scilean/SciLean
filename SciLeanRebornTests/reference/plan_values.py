@@ -302,6 +302,11 @@ for M in ([[1.0, 2], [2, 1]], [[0.0, 0], [0, 0]], [[-1.0, 0], [0, 1]]):
     except np.linalg.LinAlgError:
         print("cholesky", M, "raises LinAlgError (not positive definite)")
 print("cholesky [[4]]:", sla.cholesky(np.array([[4.0]]), lower=True).tolist())
+# cho_solve (SciPy 1.16.2): the 3x3 matrix with b = [1, 2, 3], and the 50x50 matrix with b_i = i - 20
+print("cho_solve 3x3:", repr(sla.cho_solve(sla.cho_factor(Ac, lower=True), np.array([1.0, 2, 3])).tolist()))
+b50c = np.arange(50) - 20.0
+x50c = sla.cho_solve(sla.cho_factor(C50, lower=True), b50c)
+print("cho_solve 50x50: sum x =", repr(float(x50c.sum())), " max |A x - b| =", float(np.abs(C50 @ x50c - b50c).max()))
 
 # Linear algebra: tridiagonal and cyclic tridiagonal solves (numpy.linalg.solve on the dense matrix),
 # the systems of `SciLeanRebornTests/LinearAlgebra.lean`: d_i = 4 + i%3, l_i = -1 + 0.1 (i%4),

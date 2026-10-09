@@ -5,6 +5,7 @@ public import SciLeanReborn.LinearAlgebra.Basic
 public import SciLeanReborn.LinearAlgebra.Impl.Cholesky
 public import SciLeanReborn.LinearAlgebra.Impl.LU
 public import SciLeanReborn.LinearAlgebra.Impl.Tridiagonal
+public import SciLeanReborn.LinearAlgebra.Spec.Cholesky
 public import SciLeanReborn.LinearAlgebra.Spec.LU
 public import SciLeanReborn.LinearAlgebra.Spec.Triangular
 public import SciLeanReborn.LinearAlgebra.Spec.Tridiagonal
@@ -170,7 +171,8 @@ def factor (A : R^[I, I]) : Option (Cholesky R I) :=
 
 /-- Solves `A x = b` from the Cholesky factor `c` of `A`: forward substitution with `L`, then
 back substitution with `Lᵀ`. Total: indefiniteness was already reported by `factor`. -/
-def solve (c : Cholesky R I) (b : R^[I]) : R^[I] := sorry
+def solve (c : Cholesky R I) (b : R^[I]) : R^[I] :=
+  Impl.LinearAlgebra.Cholesky.solve c b
 
 end Cholesky
 

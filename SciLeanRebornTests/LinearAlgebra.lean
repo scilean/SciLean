@@ -6,7 +6,7 @@ import SciLeanReborn.LinearAlgebra.Spec.Tridiagonal
 /-!
 # LinearAlgebra tests
 
-`LU.factor`, `LU.solve`, `Cholesky.factor` (and `solveLower`, `solveUpper` through it), `Tridiagonal.solve` and
+`LU.factor`, `LU.solve`, `Cholesky.factor`, `Cholesky.solve` (and `solveLower`, `solveUpper` through it), `Tridiagonal.solve` and
 `Tridiagonal.solveCyclic` of `SciLeanReborn.Impl.LinearAlgebra` at `Float`.
 
 The base entry points `LinearAlgebra.LU.factor`, `LU.solve`, `solveUpperTriangular`,
@@ -30,6 +30,9 @@ Reference: `numpy.linalg.solve` and `numpy.linalg.det` (NumPy 2.3.3) and `scipy.
   off it) the sum of `L` is `388.75966547384655` and its trace `387.1805807010493` (relative `1e-10`),
   and `max |L Lᵀ - A|` is checked at `1e-12` (SciPy: `1.4e-14`). The indefinite `[[1,2],[2,1]]`, the
   zero matrix and `[[-1,0],[0,1]]` raise `LinAlgError`; ours give `none`.
+  `scipy.linalg.cho_solve` with `b = [1,2,3]` gives `x = [-3/64, 5/32, 7/16]` (exact in `Float`,
+  tolerance `1e-14`) for the 3×3 matrix; for the 50×50 matrix with `b_i = i - 20` the sum of `x` is
+  `3.717165360356095` (relative `1e-10`) and the residual is checked at `1e-12` (SciPy: `1.1e-14`).
 
 * `scipy.linalg.lu` of the first matrix gives `A = P L U` with `L = [[1,0,0],[0,1,0],[.5,.25,1]]`
   and `U = [[2,1,3],[0,2,1],[0,0,-.75]]`; our row map is `perm = [2, 0, 1]` (`P_ours = Pᵀ`), so
@@ -129,7 +132,8 @@ def checkCholesky3 (pre : String) (c : SciLeanReborn.LinearAlgebra.Cholesky Floa
 
 /-- Cholesky tests of one entry point `fac` (the Impl or the base one); throws on failure. -/
 def checkCholeskyWith (pre : String)
-    (fac : {n : ℕ} → Float^[Fin n, Fin n] → Option (SciLeanReborn.LinearAlgebra.Cholesky Float (Fin n))) :
+    (fac : {n : ℕ} → Float^[Fin n, Fin n] → Option (SciLeanReborn.LinearAlgebra.Cholesky Float (Fin n)))
+    (slv : {n : ℕ} → SciLeanReborn.LinearAlgebra.Cholesky Float (Fin n) → Float^[n] → Float^[n]) :
     IO Unit := do
   -- `Examples.cholesky`'s matrix, and the same with garbage above the diagonal (not read)
   let A : Float^[3, 3] := ⊞[[4.0, 2.0, 2.0], [2.0, 5.0, 3.0], [2.0, 3.0, 6.0]]
@@ -140,6 +144,14 @@ def checkCholeskyWith (pre : String)
     expect s!"{pre} 3×3 zeros above the diagonal" (choleskyShape c.l)
     -- tolerance `1e-14`: a few ulps of entries at most 6
     expect s!"{pre} 3×3 max |L Lᵀ - A|" (choleskyError A c.l ≤ 1e-14) s!"{choleskyError A c.l}"
+    -- `scipy.linalg.cho_solve` for `b = [1, 2, 3]` gives `[-3/64, 5/32, 7/16]` (dyadic, exact in
+    -- `Float`); tolerance `1e-14`
+    let x := slv c ⊞[1.0, 2.0, 3.0]
+    expectNear s!"{pre} solve 3×3 x[0] (scipy)" x[(0 : Fin 3)] (-0.046875) 1e-14
+    expectNear s!"{pre} solve 3×3 x[1] (scipy)" x[(1 : Fin 3)] 0.15625 1e-14
+    expectNear s!"{pre} solve 3×3 x[2] (scipy)" x[(2 : Fin 3)] 0.4375 1e-14
+    expect s!"{pre} solve 3×3 residual" (residual A x ⊞[1.0, 2.0, 3.0] ≤ 1e-14)
+      s!"{residual A x ⊞[1.0, 2.0, 3.0]}"
   let G : Float^[3, 3] := ⊞[[4.0, 99.0, -7.0], [2.0, 5.0, 99.0], [2.0, 3.0, 6.0]]
   match fac G with
   | none => throw <| IO.userError s!"test failed: {pre} 3×3 with garbage reported failure"
@@ -172,6 +184,14 @@ def checkCholeskyWith (pre : String)
     let trL := (List.finRange 50).foldl (fun s i => s + c.l[(i, i)]) (0 : Float)
     expectRel s!"{pre} 50×50 sum L (scipy)" sumL 388.75966547384655 1e-10
     expectRel s!"{pre} 50×50 trace L (scipy)" trL 387.1805807010493 1e-10
+    -- `cho_solve` with `b_i = i - 20`: residual `‖A x - b‖∞ ≤ 1e-12` (entries of size at most 60;
+    -- SciPy gets `1.1e-14`) and the sum of `x` against SciPy at relative `1e-10`
+    let d50 : Float^[50] := Tensor.ofFn fun i : Fin 50 => i.val.toFloat - 20.0
+    let x50 := slv c d50
+    expect s!"{pre} solve 50×50 residual" (residual choleskyD50 x50 d50 ≤ 1e-12)
+      s!"{residual choleskyD50 x50 d50}"
+    let sumx := (List.finRange 50).foldl (fun s i => s + x50[i]) (0 : Float)
+    expectRel s!"{pre} solve 50×50 sum x (scipy)" sumx 3.717165360356095 1e-10
 
 /-- The bands `l`, `d`, `u` and right-hand side `b` of the test systems. -/
 def triBands (n : ℕ) : Float^[n] × Float^[n] × Float^[n] × Float^[n] :=
@@ -343,7 +363,7 @@ def SciLeanRebornTests.LinearAlgebra.run : IO Unit := do
     expect "LU 50×50 residual" (residual D w d ≤ 1e-12) s!"{residual D w d}"
     expect "LU 50×50 P A = L U" (reconstructionError D f ≤ 1e-12) s!"{reconstructionError D f}"
   let _ := n
-  checkCholeskyWith "Cholesky" fun A => Cholesky.factor A
+  checkCholeskyWith "Cholesky" (fun A => Cholesky.factor A) (fun c b => Cholesky.solve c b)
   runTridiagonal
 
 /-- Tests of the base entry points that delegate to `Impl`; throws on failure. The values are the
@@ -428,7 +448,8 @@ def SciLeanRebornTests.LinearAlgebra.runBase : IO Unit := do
     -- `numpy.linalg.det` gives 8.092699806830437e88; relative tolerance 1e-10
     expectRel "base LU 50×50 det (numpy)" (SciLeanReborn.LinearAlgebra.LU.det f)
       8.092699806830437e88 1e-10
-  checkCholeskyWith "base Cholesky" fun A => SciLeanReborn.LinearAlgebra.Cholesky.factor A
+  checkCholeskyWith "base Cholesky" (fun A => SciLeanReborn.LinearAlgebra.Cholesky.factor A)
+    (fun c b => SciLeanReborn.LinearAlgebra.Cholesky.solve c b)
   -- `Examples.cholesky` is the 3×3 matrix above
   match Examples.cholesky with
   | none => throw <| IO.userError "test failed: Examples.cholesky reported not positive definite"

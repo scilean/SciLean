@@ -93,6 +93,36 @@ def factor (A : R^[I, I]) : Option (Cholesky R I) :=
   | none => none
   | some l => some { l := l.reindex (J := I × I) }
 
+/-- Back substitution with the transpose `Lᵀ` of a lower triangular `L`:
+`x[i] = (y[i] - Σ_{j>i} L[j, i] x[j]) / L[i, i]`, for `i` from `nI - 1` down to `0`. It reads
+`L[j, i]` (`j ≥ i`) directly from the flat row-major copy of `L`, so no transposed copy is made,
+and writes `x` in place (no allocation in the inner loop). -/
+def solveTransposed (L : R^[I, I]) (y : R^[I]) : R^[I] :=
+  let a : R^[nI * nI] := L.reindex (J := Fin (nI * nI))
+  let y : R^[nI] := y.reindex (J := Fin nI)
+  let x : R^[nI] := Id.run do
+    let mut x : R^[nI] := y
+    for_all_fast hr : r in 0...nI do
+      have hr' : r < nI := (Std.Rco.mem_iff.mp hr).2
+      -- `i = nI - 1 - r` runs from `nI - 1` down to `0`
+      let i : Fin nI := ⟨nI - 1 - r, by omega⟩
+      let mut acc : R := x.get i
+      for_all_fast hj : j in (i.1 + 1)...nI do
+        have hj' : j < nI := (Std.Rco.mem_iff.mp hj).2
+        let lji : R := a.get (LU.flatIdx nI j i.1 hj' i.2)
+        let xj : R := x.get ⟨j, hj'⟩
+        acc := acc - lji * xj
+      let lii : R := a.get (LU.flatIdx nI i i i.2 i.2)
+      x := x.set i (acc / lii)
+    return x
+  x.reindex (J := I)
+
+/-- Solves `A x = b` from the Cholesky factor `c` of `A`: forward substitution with `L`
+(`LU.solveLowerTriangular`), then back substitution with `Lᵀ` (`solveTransposed`). Total:
+indefiniteness was already reported by `factor`. -/
+def solve (c : Cholesky R I) (b : R^[I]) : R^[I] :=
+  solveTransposed c.l (LU.solveLowerTriangular c.l b)
+
 end Cholesky
 
 end SciLeanReborn.Impl.LinearAlgebra
