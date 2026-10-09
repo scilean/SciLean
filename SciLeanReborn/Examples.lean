@@ -11,8 +11,8 @@ public import SciLeanReborn.LinearAlgebra
 # Examples
 
 What calling the API looks like at `Float`. Every example is implemented and computable,
-except the ODE ones that call `solve`, `Result.eval` or `solveUntil` (`lotkaVolterraRK4` is
-computable) and the linear algebra ones whose entry point is still `sorry` (only the LU and
+except the ODE ones that call `Result.eval` or `solveUntil` (`lotkaVolterra` and
+`lotkaVolterraRK4` are computable) and the linear algebra ones whose entry point is still `sorry` (only the LU and
 tridiagonal solves are computable), which are `noncomputable` until those are implemented;
 `scileantests` runs the computable ones and checks the results.
 -/
@@ -190,11 +190,11 @@ noncomputable def gmresConvection : LinearAlgebra.Result Float (Float^[10]) :=
 def lotkaVolterraRhs (_t : Float) (u : Float^[2]) : Float^[2] :=
   ⊞[1.5 * u[0] - u[0] * u[1], u[0] * u[1] - 3 * u[1]]
 
--- `noncomputable` on `lotkaVolterra`, `lotkaVolterraAt` and `lotkaVolterraEvent`: drop it when
--- `solve`, `Result.eval` and `solveUntil` are implemented (Phases 3–4; their bodies are `sorry`,
--- and a closed constant would run at module initialization). `solveFixed` is implemented.
+-- `noncomputable` on `lotkaVolterraAt` and `lotkaVolterraEvent`: drop it when `Result.eval` and
+-- `solveUntil` are implemented (Phase 4; their bodies are `sorry`, and a closed constant would run
+-- at module initialization). `solve` and `solveFixed` are implemented.
 /-- Adaptive Dormand–Prince on `[0, 15]` from `(10, 5)`. -/
-noncomputable def lotkaVolterra : ODE.Result Float (Float^[2]) :=
+def lotkaVolterra : ODE.Result Float (Float^[2]) :=
   ODE.solve lotkaVolterraRhs 0 15 ⊞[10.0, 5.0] .dopri5 { rtol := 1e-8, atol := 1e-8 }
 
 /-- Dense output of the solution at `t = 7.5`. -/

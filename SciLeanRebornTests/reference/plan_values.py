@@ -453,3 +453,33 @@ for name, fun, t0, t1, u0, order, rtol, atol in [
     h = select_initial_step(fun, t0, u0, t1, np.inf, np.array(fun(t0, u0)),
                             1.0 if t1 > t0 else -1.0, order, rtol, atol)
     print(f"select_initial_step {name} (SciPy {scipy.__version__}):", repr(float(h)))
+
+# ODE Phase 3: `solve` against `solve_ivp`. RK45 is `dopri5` (same method, controller, acceptance and
+# initial step); its `nfev = 2 + 6 * attempts` with the automatic first step (1 for the first
+# `f(t0, y0)` of `__init__`, 1 for the probe of `select_initial_step`, 6 per attempt thanks to FSAL), so
+# rejected = (nfev - 2) / 6 - accepted. RK23 is the Bogacki-Shampine pair (`bsMethod` of the tests,
+# the same tableau and the same order-2 estimate, controller exponent -1/3); its `nfev = 2 + 3 *
+# attempts` the same way. The reference is DOP853 at rtol = atol = 1e-13, or the exact solution.
+def x_decay(t, u):
+    return [-2 * t * u[0] ** 2]
+
+
+problems = [
+    ("Lotka-Volterra [0, 15] rtol=atol=1e-8", lotka_volterra, 0.0, 15.0, [10.0, 5.0], 1e-8, 1e-8),
+    ("Lotka-Volterra [0, 15] defaults", lotka_volterra, 0.0, 15.0, [10.0, 5.0], 1e-3, 1e-6),
+    ("Lotka-Volterra backward [15, 0] rtol=atol=1e-8", lotka_volterra, 15.0, 0.0, [10.0, 5.0], 1e-8, 1e-8),
+    ("Van der Pol mu=1 [0, 20] defaults", van_der_pol, 0.0, 20.0, [2.0, 0.0], 1e-3, 1e-6),
+    ("Van der Pol mu=1 [0, 20] rtol=1e-6 atol=1e-9", van_der_pol, 0.0, 20.0, [2.0, 0.0], 1e-6, 1e-9),
+    ("x' = -2 t x^2 [0, 2] defaults", x_decay, 0.0, 2.0, [1.0], 1e-3, 1e-6),
+    ("x' = -2 t x^2 [0, 2] rtol=1e-8 atol=1e-10", x_decay, 0.0, 2.0, [1.0], 1e-8, 1e-10)]
+for name, fun, t0, t1, u0, rtol, atol in problems:
+    ref = integrate.solve_ivp(fun, (t0, t1), u0, method="DOP853", rtol=1e-13, atol=1e-13)
+    print(f"solve_ivp DOP853 rtol=atol=1e-13 {name} (SciPy {scipy.__version__}): y(t1) =",
+          ref.y[:, -1].tolist(), "nfev", ref.nfev)
+    for method, per in [("RK45", 6), ("RK23", 3)]:
+        r = integrate.solve_ivp(fun, (t0, t1), u0, method=method, rtol=rtol, atol=atol)
+        acc = len(r.t) - 1
+        rej = (r.nfev - 2) // per - acc
+        print(f"solve_ivp {method} {name}: y(t1) =", r.y[:, -1].tolist(), "nfev", r.nfev,
+              "accepted", acc, "rejected", rej, "status", r.status)
+print("exact x' = -2 t x^2, x(0) = 1: x(2) = 1/(1 + 4) =", repr(1 / 5))

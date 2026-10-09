@@ -8,8 +8,9 @@ import SciLeanRebornTests.Check
 Entry points tested so far: `ODE.step`, `ODE.solveFixed`, `ODE.solveFixedFinal` and
 `ODE.solveFixedFinalInPlace` (behaviour, bitwise agreement of the storing and final-state solvers,
 convergence tables of every method, `Examples.lotkaVolterraRK4`), `ODE.solveFinal` and
-`ODE.solveFinalInPlace` (bitwise against a reference adaptive loop). To test in Phases 3–4:
-`ODE.solve`, `ODE.Result.eval`, `ODE.solveUntil`.
+`ODE.solveFinalInPlace` (bitwise against a reference adaptive loop), `ODE.solve` (invariants of the
+arrays, and step counts, `evals` and errors against SciPy `RK45`/`RK23`/`DOP853`). To test in
+Phase 4: `ODE.Result.eval`, `ODE.solveUntil`.
 References: SciPy `solve_ivp` with `RK45`/`DOP853`, `dense_output` and `events` (DOP853 at
 `rtol = atol = 1e-13` for the Lotka–Volterra value); the Lotka–Volterra system of
 `Examples.lotkaVolterra`; the observed convergence orders of every method on problems with known
@@ -1210,6 +1211,159 @@ def testSolve : IO Unit := do
       r.steps == 0 && r.evals == 0)
   IO.println s!"solve: {runs} runs, {points} stored points"
 
+/-- The right-hand side `x' = −2 t x²` (solution `1 / (1 + t²)` from `x(0) = 1`). -/
+def fQuadDecay (t : Float) (u : Float^[1]) : Float^[1] := ⊞[-2 * t * u[(0 : Fin 1)] * u[(0 : Fin 1)]]
+
+/-- One row of `testSolveSciPy`: the problem (`f`, `[t0, t1]`, `x0`, `cfg`), the reference (DOP853 at
+`rtol = atol = 1e-13`, or the exact solution), and SciPy's `solve_ivp` runs of `RK45` and `RK23` at
+the same tolerances: final state, accepted steps `len(t) − 1`, rejected steps and `nfev`. -/
+structure SciPyRow (k : ℕ) where
+  name : String
+  f : Float → Float^[k] → Float^[k]
+  t0 : Float
+  t1 : Float
+  x0 : Float^[k]
+  cfg : ODE.Config Float
+  ref : List Float
+  rk45 : List Float
+  acc45 : ℕ
+  rej45 : ℕ
+  nfev45 : ℕ
+  rk23 : List Float
+  acc23 : ℕ
+  rej23 : ℕ
+  nfev23 : ℕ
+
+/-- Checks of one `SciPyRow`, with `scale = atol + rtol · max |ref|`: (1) `dopri5` against RK45:
+`.success`, `steps` = accepted, rejected `(evals − 2) / 6 − steps` and `evals` = `nfev`, all exactly;
+the final state within `stateTol` (componentwise, absolute) of RK45's; the error against the
+reference below `mult · scale`. (2) `bsMethod` (the Bogacki–Shampine tableau, not FSAL here) against
+RK23: accepted and rejected steps exactly, with `evals = nfev + accepted − 1` (our `custom` tableau
+recomputes the first stage `f tᵢ xᵢ` of every step but the first, which RK23's FSAL gets from the
+previous step: the `evals` rule of `Impl/Adaptive.lean`), the state within `stateTol`. (3) `tsit5`,
+`rk4` (step doubling) and `heunEuler` (with `maxSteps = 500000`) succeed, with the error against the
+reference below `mult · scale`. -/
+def checkSciPyRow {k : ℕ} (row : SciPyRow k) (stateTol mult : Float) : IO Unit := do
+  let n := row.name
+  let scale := row.cfg.atol + row.cfg.rtol * (row.ref.foldl (fun m v => max m v.abs) 0)
+  -- (1)
+  let r := ODE.solveFinal row.f row.t0 row.t1 row.x0 .dopri5 row.cfg
+  let rej := (r.evals - 2) / 6 - r.steps
+  let dS := maxAbsErr r.x row.rk45
+  let eOurs := maxAbsErr r.x row.ref
+  IO.println s!"{n}: dopri5 steps {r.steps} (RK45 {row.acc45}), rejected {rej} ({row.rej45}), evals {r.evals} ({row.nfev45}), |x - RK45| {sci dS}, error {sci eOurs}/{sci scale}"
+  expect s!"{n} dopri5 success" (r.status == .success && r.t == row.t1)
+  expect s!"{n} dopri5 steps" (r.steps == row.acc45) s!"{r.steps} vs {row.acc45}"
+  expect s!"{n} dopri5 rejected" (rej == row.rej45) s!"{rej} vs {row.rej45}"
+  expect s!"{n} dopri5 evals" (r.evals == row.nfev45) s!"{r.evals} vs {row.nfev45}"
+  expect s!"{n} dopri5 state vs RK45" (dS ≤ stateTol) s!"{dS}"
+  expect s!"{n} dopri5 error below {mult} tolerances" (eOurs ≤ mult * scale) s!"{eOurs} vs {mult} * {scale}"
+  -- (2)
+  let r := ODE.solveFinal row.f row.t0 row.t1 row.x0 bsMethod row.cfg
+  let nfev := r.evals + 1 - r.steps
+  let rej := (nfev - 2) / 3 - r.steps
+  let dS := maxAbsErr r.x row.rk23
+  IO.println s!"{n}: bs3 steps {r.steps} (RK23 {row.acc23}), rejected {rej} ({row.rej23}), evals {r.evals} (nfev {row.nfev23} + accepted - 1 = {row.nfev23 + row.acc23 - 1}), |x - RK23| {sci dS}"
+  expect s!"{n} bs3 success" (r.status == .success)
+  expect s!"{n} bs3 steps" (r.steps == row.acc23) s!"{r.steps} vs {row.acc23}"
+  expect s!"{n} bs3 rejected" (rej == row.rej23) s!"{rej} vs {row.rej23}"
+  expect s!"{n} bs3 evals" (r.evals + 1 == row.nfev23 + row.acc23) s!"{r.evals} vs {row.nfev23} + {row.acc23} - 1"
+  expect s!"{n} bs3 state vs RK23" (dS ≤ stateTol) s!"{dS}"
+  -- (3)
+  for (mname, m) in [("tsit5", ODE.Method.tsit5), ("rk4", .rk4), ("heunEuler", .heunEuler)] do
+    let r := ODE.solveFinal row.f row.t0 row.t1 row.x0 m { row.cfg with maxSteps := 500000 }
+    let e := maxAbsErr r.x row.ref
+    IO.println s!"{n}: {mname} steps {r.steps}, evals {r.evals}, error {sci e} = {sci (e / scale)} tol"
+    expect s!"{n} {mname} success" (r.status == .success && r.t == row.t1)
+    expect s!"{n} {mname} error" (e ≤ mult * scale) s!"{e} vs {mult} * {scale}"
+
+/-- `ODE.solve` and `ODE.solveFinal` against SciPy 1.16.2 `solve_ivp` (values from the 'ODE Phase 3'
+section of `reference/plan_values.py`; RK45 is `dopri5`, RK23 is `bsMethod`, the reference is DOP853
+at `rtol = atol = 1e-13` or the exact solution), on seven problems (Lotka–Volterra `Examples.lotkaVolterraRhs`
+from `(10, 5)`, Van der Pol `μ = 1` from `(2, 0)`, `x' = −2 t x²`, `x(0) = 1`, exact `x(2) = 1/5`).
+Rows `(name: RK45 accepted/rejected/nfev; RK23 accepted/rejected/nfev)`:
+* LV `[0,15]` `rtol = atol = 1e-8`: 406/20/2558; 5338/0/16016. State RK45 `(0.7137515225617398,
+  0.07540778536723701)`, RK23 `(0.7137477173109702, 0.07540807413832076)`, reference (DOP853, Phase 2)
+  `(0.7137513780977714, 0.07540779624079567)`.
+* LV `[0,15]` defaults (`1e-3`, `1e-6`): 56/22/470; 170/27/593. RK45 `(0.5820213744817322,
+  0.09165411804634419)`, RK23 `(0.6221306849235737, 0.08328439213208733)`.
+* LV backward `[15,0]` `1e-8`: 398/18/2498; 5172/0/15518. RK45 `(0.7997678710111579,
+  0.06308395849012316)`, RK23 `(0.7997716894198759, 0.06308312214857471)`, DOP853 `(0.7997686339576189,
+  0.06308379562255731)`.
+* VdP `[0,20]` defaults: 52/20/434; 130/37/503. RK45 `(2.0093526974628224, 0.02919124864433592)`, RK23
+  `(2.0069434259138617, -0.04763838613301539)`, DOP853 `(2.0081497621749382, -0.042508875273136626)`.
+* VdP `[0,20]` `rtol = 1e-6`, `atol = 1e-9`: 176/63/1436; 1320/41/4085. RK45 `(2.008149233804052,
+  -0.04251733298404667)`, RK23 `(2.008148822568585, -0.04251126059201142)`, same DOP853.
+* `x' = −2 t x²` `[0,2]` defaults: 8/1/56; 11/1/38. RK45 `0.20075019814252082`, RK23
+  `0.19729124846149015`, exact `0.2` (DOP853 `0.19999999999999712`).
+* The same at `rtol = 1e-8`, `atol = 1e-10`: 32/3/212; 336/5/1025. RK45 `0.20000000115674751`, RK23
+  `0.1999999906295731`.
+
+Measured (no implementation change was needed): every accepted count, rejected count and `evals` of
+`dopri5` equal RK45's and those of `bsMethod` equal RK23's (with `evals = nfev + accepted − 1`);
+the SciPy and Lean step sequences coincide, including the rejections. Final states differ from SciPy's
+by at most `1.5e-11` (VdP defaults; at most `6e-13` elsewhere; the sums of the stages are taken in
+different orders), so `stateTol = 1e-9`. Errors against the reference, as multiples of
+`atol + rtol · max |ref|`: `dopri5` 0.6 to 185 (185 on LV defaults, 42 on LV backward, 36 on VdP
+defaults, 8 on LV `1e-8`: the global error exceeds the local tolerance on the oscillating
+problems), `tsit5` 0.4 to 22, `rk4` (step doubling) 1 to 513 (LV backward; its global error grows
+with the steps), `heunEuler` 0.6 to 8.4 (at the tight tolerances it takes up to 236274 steps). So
+`mult = 600` bounds all of them. `Examples.lotkaVolterra` is computable (`solve` is implemented) and
+`ODE.solveFinal` on its data equals `Examples.lotkaVolterra.final` bitwise. -/
+def testSolveSciPy : IO Unit := do
+  let lv : ODE.Config Float := { rtol := 1e-8, atol := 1e-8 }
+  checkSciPyRow ({
+    name := "LV 1e-8",
+    f := Examples.lotkaVolterraRhs,
+    t0 := 0, t1 := 15, x0 := (⊞[10.0, 5.0] : Float^[2]), cfg := lv,
+    ref := [0.7137513780977714, 0.07540779624079567],
+    rk45 := [0.7137515225617398, 0.07540778536723701], acc45 := 406, rej45 := 20, nfev45 := 2558,
+    rk23 := [0.7137477173109702, 0.07540807413832076], acc23 := 5338, rej23 := 0, nfev23 := 16016 } : SciPyRow 2) 1e-9 600
+  checkSciPyRow ({
+    name := "LV defaults",
+    f := Examples.lotkaVolterraRhs,
+    t0 := 0, t1 := 15, x0 := (⊞[10.0, 5.0] : Float^[2]), cfg := {},
+    ref := [0.7137513780977714, 0.07540779624079567],
+    rk45 := [0.5820213744817322, 0.09165411804634419], acc45 := 56, rej45 := 22, nfev45 := 470,
+    rk23 := [0.6221306849235737, 0.08328439213208733], acc23 := 170, rej23 := 27, nfev23 := 593 } : SciPyRow 2) 1e-9 600
+  checkSciPyRow ({
+    name := "LV backward 1e-8",
+    f := Examples.lotkaVolterraRhs,
+    t0 := 15, t1 := 0, x0 := (⊞[10.0, 5.0] : Float^[2]), cfg := lv,
+    ref := [0.7997686339576189, 0.06308379562255731],
+    rk45 := [0.7997678710111579, 0.06308395849012316], acc45 := 398, rej45 := 18, nfev45 := 2498,
+    rk23 := [0.7997716894198759, 0.06308312214857471], acc23 := 5172, rej23 := 0, nfev23 := 15518 } : SciPyRow 2) 1e-9 600
+  checkSciPyRow ({
+    name := "VdP defaults",
+    f := fVdP,
+    t0 := 0, t1 := 20, x0 := (⊞[2.0, 0.0] : Float^[2]), cfg := {},
+    ref := [2.0081497621749382, -0.042508875273136626],
+    rk45 := [2.0093526974628224, 0.02919124864433592], acc45 := 52, rej45 := 20, nfev45 := 434,
+    rk23 := [2.0069434259138617, -0.04763838613301539], acc23 := 130, rej23 := 37, nfev23 := 503 } : SciPyRow 2) 1e-9 600
+  checkSciPyRow ({
+    name := "VdP 1e-6/1e-9",
+    f := fVdP,
+    t0 := 0, t1 := 20, x0 := (⊞[2.0, 0.0] : Float^[2]), cfg := { rtol := 1e-6, atol := 1e-9 },
+    ref := [2.0081497621749382, -0.042508875273136626],
+    rk45 := [2.008149233804052, -0.04251733298404667], acc45 := 176, rej45 := 63, nfev45 := 1436,
+    rk23 := [2.008148822568585, -0.04251126059201142], acc23 := 1320, rej23 := 41, nfev23 := 4085 } : SciPyRow 2) 1e-9 600
+  checkSciPyRow ({
+    name := "quad decay defaults",
+    f := fQuadDecay,
+    t0 := 0, t1 := 2, x0 := (⊞[1.0] : Float^[1]), cfg := {},
+    ref := [0.2],
+    rk45 := [0.20075019814252082], acc45 := 8, rej45 := 1, nfev45 := 56,
+    rk23 := [0.19729124846149015], acc23 := 11, rej23 := 1, nfev23 := 38 } : SciPyRow 1) 1e-9 600
+  checkSciPyRow ({
+    name := "quad decay 1e-8/1e-10",
+    f := fQuadDecay,
+    t0 := 0, t1 := 2, x0 := (⊞[1.0] : Float^[1]), cfg := { rtol := 1e-8, atol := 1e-10 },
+    ref := [0.2],
+    rk45 := [0.20000000115674751], acc45 := 32, rej45 := 3, nfev45 := 212,
+    rk23 := [0.1999999906295731], acc23 := 336, rej23 := 5, nfev23 := 1025 } : SciPyRow 1) 1e-9 600
+  let a := ODE.solveFinal Examples.lotkaVolterraRhs 0 15 (⊞[10.0, 5.0] : Float^[2]) .dopri5 { rtol := 1e-8, atol := 1e-8 }
+  expect "solveFinal = Examples.lotkaVolterra.final" (sameFinal a Examples.lotkaVolterra.final)
+
 /-- Runs the ODE tests. -/
 def run : IO Unit := do
   testTableaux
@@ -1226,5 +1380,6 @@ def run : IO Unit := do
   testAttempt
   testSolveFinal
   testSolve
+  testSolveSciPy
 
 end SciLeanRebornTests.ODE
