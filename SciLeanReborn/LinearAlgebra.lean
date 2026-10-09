@@ -10,6 +10,7 @@ public import SciLeanReborn.LinearAlgebra.Impl.QR
 public import SciLeanReborn.LinearAlgebra.Impl.Tridiagonal
 public import SciLeanReborn.LinearAlgebra.Spec.Cholesky
 public import SciLeanReborn.LinearAlgebra.Spec.Givens
+public import SciLeanReborn.LinearAlgebra.Spec.Hessenberg
 public import SciLeanReborn.LinearAlgebra.Spec.LeastSquares
 public import SciLeanReborn.LinearAlgebra.Spec.LU
 public import SciLeanReborn.LinearAlgebra.Spec.QR
