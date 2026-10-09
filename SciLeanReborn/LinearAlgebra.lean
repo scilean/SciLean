@@ -18,6 +18,7 @@ public import SciLeanReborn.LinearAlgebra.Spec.QR
 public import SciLeanReborn.LinearAlgebra.Spec.Triangular
 public import SciLeanReborn.LinearAlgebra.Spec.Tridiagonal
 public import SciLeanReborn.LinearAlgebra.Theory.Cholesky
+public import SciLeanReborn.LinearAlgebra.Theory.Francis
 public import SciLeanReborn.LinearAlgebra.Theory.LU
 public import SciLeanReborn.LinearAlgebra.Theory.Hessenberg
 public import SciLeanReborn.LinearAlgebra.Theory.Householder

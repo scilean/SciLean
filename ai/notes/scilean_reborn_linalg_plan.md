@@ -555,6 +555,24 @@ Spec: the computed form is an orthogonal similarity; convergence of the QR algor
   eigenvector, the rotated `(i+1, i)` entry is exactly `0`) and `lanv2T_complex` (`cs² + sn² = 1`,
   equal rotated diagonal entries) make both exact writes no-ops: `lanv2T_eq_conj` says
   `lanv2T T Q i = (Gᵀ T G, Q G)` for an orthogonal `G`, the real branch needing `T[i+1, i] ≠ 0`.
+- `Theory/Francis.lean` (namespace `Theory.LinearAlgebra.Schur`; imports `Theory/QR`,
+  `Theory/Rotation`, `Theory/Schur`; no NumLean, no `sorry`): `bulgeVec n k x y z` (the vector at
+  rows `k, k+1, k+2`), `chaseT` (mirror of `chase`: `belowSq (bulgeVec …) k = 0` changes nothing;
+  else `P * T`, the write of column `k - 1` on rows `[k, k + r)` when `write ∧ 0 < k`, `· * P`,
+  `Q * P`, with `P = reflector (houseTau u k) (houseVec u k)`), `bulgeT` (mirror of `bulge`),
+  `chaseLoop … k` (state after the loop indices `< k`; an index `j` runs `bulgeT` iff
+  `lo ≤ j ∧ j + 2 ≤ hi`, so the Spec loop induction starts at `lo` with
+  `chaseLoop_of_le`), `francisStepT` (shift data with `|·|` and the literals `0.75`, `0.4375`, the
+  first column, `chaseLoop … (hi - 1)`). The proofs hold for every first column:
+  `chaseRefl` is the reflector (`chaseRefl_orth`), `chaseT_eq` the write no-op (needs column
+  `k - 1` equal to `bulgeVec` from row `k` down), `ChaseInv lo hi k T` the bulge invariant
+  (`InBulge`: `(k+1, k-1)`, `(k+2, k-1)`, `(k+2, k)` for `k > lo` in rows `< hi`, plus
+  `T[lo, lo-1] = T[hi, hi-1] = 0`), `chaseInv_conj` its preservation (pure index reasoning through
+  the support lemmas `reflector_mul_apply_out`, `mul_reflector_apply_out`,
+  `reflector_mul_apply_colZero`, `mul_reflector_apply_rowZero`), `chaseLoop_spec`,
+  `francisStepT_similar` (`∃ P, Pᵀ P = 1 ∧ francisStepT = (Pᵀ T P, Q P)`) and `francisStep_spec`
+  (upper Hessenberg, the two boundary entries `0`, subdiagonal entries with `p + 1 < lo` or
+  `p ≥ hi` unchanged), for an upper Hessenberg `T` with the two boundary entries `0`.
 
 ## Phase 5: Singular value decomposition and rank-deficient least squares
 
