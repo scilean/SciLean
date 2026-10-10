@@ -615,6 +615,17 @@ recomputed `residualNorm` of `cgInPlace (fun x _ => A x) b x0 cfg (fun r _ => M 
 `cgT … (CG.maxIters nI cfg.maxIter)`, with no hypothesis on `A`, `M`, `b` or `x0` (GAP(N16):
 `dot_eq_inner_tensor`, `rnorm_eq_norm_tensor`). Both proved, standard axioms only.
 
+*Phase 7, the GMRES cycle Theory mirror.* `Theory/GMRES.lean` (Mathlib only; imports
+`Theory/Arnoldi.lean`, `Theory/Rotation.lean` and `Theory/CG.lean` for `CGOutcome`): `GMRESStoreT`
+(basis `ℕ → E`, Hessenberg `ℕ → ℕ → ℝ` by `setEntry`, `cs sn g : ℕ → ℝ` by `Function.update`),
+`startT`, `applyRotationsT` (fold of `rotPassStepT`), `rotateT` (with `givensT`), `gmresStepT`
+(`mgsT`, step operator `A (M v)`), `cycleT`, `backSolveT` (fold of `backStepT`) and `combineT`, one
+per Impl kernel. `Spec/GMRES.lean`: the storage is read by `storeN` (`basisN`, `hN`, `vecN`) and
+`zero_real`, `start_real`, `applyRotations_real`, `rotate_real`, `step_real`, `cycle_real`,
+`backSolve_real`, `combine_real` hold for buffer-ignoring operators with no hypothesis on the data
+(the loops through `LU.forAllIn'_rco_result` and a local `forAllIn'_range'_foldl`; the outcomes
+through `CG.statusOf`). The driver `GMRES.outer` and `gmresInPlace` are not mirrored yet.
+
 *As built (linear algebra Phase 7, the GMRES cycle).* `Impl/GMRES.lean`: one cycle of restarted
 GMRES with right preconditioning, one function per event. The storage `GMRES.Storage R I m` holds
 the basis as a nested tensor `Tensor (Tensor R I) (Fin (m + 1))` (rows read and written whole,

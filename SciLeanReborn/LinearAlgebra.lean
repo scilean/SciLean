@@ -19,6 +19,7 @@ public import SciLeanReborn.LinearAlgebra.Spec.Arnoldi
 public import SciLeanReborn.LinearAlgebra.Spec.CG
 public import SciLeanReborn.LinearAlgebra.Spec.Cholesky
 public import SciLeanReborn.LinearAlgebra.Spec.Givens
+public import SciLeanReborn.LinearAlgebra.Spec.GMRES
 public import SciLeanReborn.LinearAlgebra.Spec.Hessenberg
 public import SciLeanReborn.LinearAlgebra.Spec.Lanczos
 public import SciLeanReborn.LinearAlgebra.Spec.LeastSquares
@@ -36,6 +37,7 @@ public import SciLeanReborn.LinearAlgebra.Theory.Chebyshev
 public import SciLeanReborn.LinearAlgebra.Theory.Cholesky
 public import SciLeanReborn.LinearAlgebra.Theory.EckartYoung
 public import SciLeanReborn.LinearAlgebra.Theory.Francis
+public import SciLeanReborn.LinearAlgebra.Theory.GMRES
 public import SciLeanReborn.LinearAlgebra.Theory.LU
 public import SciLeanReborn.LinearAlgebra.Theory.Lanczos
 public import SciLeanReborn.LinearAlgebra.Theory.Hessenberg
