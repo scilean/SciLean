@@ -1,4 +1,6 @@
-# SciLeanReborn
+# SciLean
+
+(Repository and Lean namespace are still called `SciLeanReborn`; the name is going to be dropped.)
 
 Basic numerical algorithms in Lean 4, each with a **mathematical specification** and a **fast
 implementation**, connected by proved theorems: quadrature, interpolation, ODE solvers, root
@@ -149,3 +151,27 @@ lake exe scileanbench     # benchmarks
 
 Toolchain `leanprover/lean4:v4.34.1`, Mathlib `v4.34.1`. The executables link NumLean's native
 library (`../NumLean/.lake/build/lib/libNumLeanNative.so`).
+
+## Website and API documentation
+
+The site (landing page, capability comparison, API docs) is built by
+`.github/workflows/pages.yml` and published to GitHub Pages:
+
+| Path | Source |
+|---|---|
+| `/` | `site/index.html` |
+| `/comparison/` | `docs/index.html`, generated from `comparison.json` by `scripts/comparison_site.py` |
+| `/api/` | doc-gen4, built in the separate `docbuild/` project |
+
+`docbuild/` is a second Lake project that requires this package and `doc-gen4` (the layout of
+Mathlib's `docbuild`), so `doc-gen4` is not a dependency of the library. Locally:
+
+```bash
+cd docbuild
+lake build SciLeanReborn:docs          # hours the first time: it also documents Mathlib's imports
+cd .. && scripts/build_site.sh         # assembles _site/ (use --no-api to skip the API docs)
+python3 -m http.server -d _site        # preview
+```
+
+One-time GitHub setup: Settings → Pages → Source "GitHub Actions"; while `scilean/NumLean` is
+private, a repository secret `NUMLEAN_TOKEN` (read access to that repository) for the checkout.

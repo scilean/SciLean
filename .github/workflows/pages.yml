@@ -1,0 +1,72 @@
+name: Site and docs
+
+# Landing page + capability comparison + doc-gen4 API documentation, published to GitHub Pages.
+# One-time setup: Settings -> Pages -> Source: "GitHub Actions". NumLean is a private path
+# dependency (`../NumLean`): add a repository secret NUMLEAN_TOKEN (a fine-grained token with
+# read access to scilean/NumLean) as long as that repository is private.
+
+on:
+  push:
+    branches: [master]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    steps:
+      - name: Check out SciLean
+        uses: actions/checkout@v4
+        with:
+          path: SciLean
+
+      - name: Check out NumLean (path dependency ../NumLean)
+        uses: actions/checkout@v4
+        with:
+          repository: scilean/NumLean
+          token: ${{ secrets.NUMLEAN_TOKEN }}
+          path: NumLean
+
+      - name: Install elan
+        run: |
+          curl -sSfL https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh | sh -s -- -y --default-toolchain none
+          echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+
+      - name: Fetch the Mathlib cache
+        working-directory: SciLean
+        run: lake exe cache get
+
+      - name: Build the library
+        working-directory: SciLean
+        run: lake build SciLeanReborn
+
+      - name: Generate the API documentation (doc-gen4)
+        working-directory: SciLean/docbuild
+        run: lake build SciLeanReborn:docs
+
+      - name: Assemble the site
+        working-directory: SciLean
+        run: scripts/build_site.sh
+
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: SciLean/_site
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4

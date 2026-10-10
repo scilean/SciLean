@@ -203,7 +203,7 @@ JS = """
 def render_html(fragment: bool) -> str:
     rows = data["rows"]
     counts = {k: sum(1 for r in rows if r["status"] == k) for k in STATUS}
-    head = ('<title>SciLeanReborn Equivalents</title>\n'
+    head = ('<title>SciLean Equivalents</title>\n'
             '<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;600&family=IBM+Plex+Mono:wght@400;500&display=swap">\n'
             f'<style>{CSS}</style>\n')
     legend = "".join(f'<button class="chip" data-status="{k}" aria-pressed="true" type="button">{s["glyph"]} <span class="pill-text">{esc(s["label"])}</span> <b>{counts[k]}</b></button>'
@@ -213,7 +213,7 @@ def render_html(fragment: bool) -> str:
          f'<div class="counts"><span><b>{len(rows)}</b> rows</span><span><b>{len(data["areas"])}</b> areas</span>'
          f'<span><b>{sum(1 for r in rows if r["bench"])}</b> with a benchmark</span><span>Source: <code>comparison.json</code></span></div>',
          "</header>",
-         f'<div class="bar"><div class="filters">{legend}<button class="chip" id="only" type="button">SciLeanReborn has it</button><button class="chip" id="all" type="button">reset</button></div>'
+         f'<div class="bar"><div class="filters">{legend}<button class="chip" id="only" type="button">SciLean has it</button><button class="chip" id="all" type="button">reset</button></div>'
          f'<input id="q" type="search" placeholder="Search (e.g. spline, brent, qag)" aria-label="Search rows"><nav class="areas">{nav}</nav></div>']
     thead = "<tr><th>Functionality</th>" + "".join(f'<th><a href="{esc(e["url"])}" target="_blank" rel="noopener">{esc(e["name"])}</a></th>' for e in ECOS) + "<th>Status</th><th>Bench</th></tr>"
     for a in data["areas"]:
@@ -231,7 +231,7 @@ def render_html(fragment: bool) -> str:
     b = data["benchmarks"]
     P.append('<section class="notes" id="benchmarks"><h2>Benchmarks</h2>' + f"<p>{esc(b['intro'])}</p><ul>" + "".join(f"<li>{esc(x)}</li>" for x in b["items"]) + f"</ul><p>{esc(b['rules'])}</p><p>{esc(b['scope'])}</p></section>")
     P.append('<section class="notes" id="updating"><h2>Updating this table</h2><ul>' + "".join(f"<li>{esc(x)}</li>" for x in data["updating"]) + "</ul></section>")
-    P.append('<footer>Generated from <code>comparison.json</code> in the SciLeanReborn repository by <code>scripts/comparison_site.py</code>.</footer></div>')
+    P.append('<footer>Generated from <code>comparison.json</code> in the SciLean repository by <code>scripts/comparison_site.py</code>.</footer></div>')
     P.append(f"<script>{JS}</script>")
     body = "\n".join(P)
     if fragment: return body
