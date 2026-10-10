@@ -1263,14 +1263,16 @@ theorem cg_minimizes (A : ℝ^[I] →ₗ[ℝ] ℝ^[I]) (hA : A.IsSymmetric)
 /-- Finite termination of CG: for a symmetric positive definite `A`, with `rtol = atol = 0` and
 an iteration limit of at least `n = nI` (`cfg.maxIter = 0` selects `10 n`), the run converges in
 at most `n` iterations to the exact solution.
-Proof: planned (the nonzero residuals `r₀, r₁, …` are orthogonal, so `r_j = 0` for some
-`j ≤ n`, where the stopping test `‖r‖ ≤ 0` passes; no breakdown before, by `hpos`). -/
+Proof: medium (`Spec.LinearAlgebra.cg_finite_termination`: `cg` at `ℝ` is the Mathlib-only
+recurrence `cgT` (`cg_real`); while the loop runs the residual is nonzero and orthogonal to `Kⱼ`
+(`CGInv`), so the Krylov spaces grow strictly and `Kₙ = ⊤`, where the residual is `0` and the
+stopping test `‖r‖ ≤ 0` passes; no breakdown before, by `hpos` (`cgT_finite_termination`)). -/
 theorem cg_finite_termination (A : ℝ^[I] →ₗ[ℝ] ℝ^[I]) (hA : A.IsSymmetric)
     (hpos : ∀ x, x ≠ 0 → 0 < inner ℝ x (A x)) (b x0 : ℝ^[I]) (cfg : Config ℝ)
     (hrtol : cfg.rtol = 0) (hatol : cfg.atol = 0) (hmax : cfg.maxIter = 0 ∨ nI ≤ cfg.maxIter)
     (r : Result ℝ (ℝ^[I])) (hr : cg A b x0 cfg = r) :
     r.status = .converged ∧ r.iterations ≤ nI ∧ A r.x = b :=
-  sorry
+  Spec.LinearAlgebra.cg_finite_termination A hA hpos b x0 cfg hrtol hatol hmax r hr
 
 /-- The condition-number bound of CG: if `μ ‖x‖² ≤ ⟪x, A x⟫ ≤ L ‖x‖²` with `0 < μ` and `A`
 symmetric, `A x⋆ = b` and `κ = L / μ`, then the returned `x` after `k = iterations` steps has

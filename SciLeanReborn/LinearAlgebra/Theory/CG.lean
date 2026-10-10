@@ -31,7 +31,9 @@ proves the Galerkin condition for every outcome (`CGInv`, `cgInv_init`, `CGInv.u
 `CGInv.step`, `cgLoopT_galerkin`, `cgT_galerkin`), that there is no breakdown with a nonnegative
 threshold (`CGInv.delta_pos`, `cgT_ne_breakdown`) and that the Krylov spaces grow strictly while
 the residual is nonzero (`CGResInv.krylov_lt`), and that the result minimizes the energy norm of
-the error over `x₀ + Kₖ` (`energyNorm_le_add_of_orth`, `cgT_minimizes`).
+the error over `x₀ + Kₖ` (`energyNorm_le_add_of_orth`, `cgT_minimizes`), and, in finite dimension
+`n` with the threshold `0` and `n ≤ maxIt`, converges in at most `n` iterations to a solution
+(`cgLoopT_finite`, `cgT_finite_termination`).
 -/
 
 @[expose] public section
@@ -450,5 +452,97 @@ theorem cgT_minimizes (hsym : A.IsSymmetric) (hpos : ∀ y, y ≠ 0 → 0 < inne
   rw [hz]
   refine energyNorm_le_add_of_orth A hsym hnn _ _ ?_
   rw [he, inner_neg_left, horth _ hd, neg_zero]
+
+/-! ### Finite termination -/
+
+section FiniteTermination
+
+variable [FiniteDimensional ℝ E] {j : ℕ} {x r p : E} {ρ : ℝ}
+
+/-- The dimension count of the Krylov spaces of a CG run: at a state with `CGResInv` after `j`
+iterations and a nonzero residual, `j ≤ dim Kⱼ` gives `j + 1 ≤ dim Kⱼ₊₁`, since the spaces grow
+strictly (`CGResInv.krylov_lt`).
+Proof: routine (`Submodule.finrank_lt_finrank_of_lt`). -/
+theorem CGResInv.succ_le_finrank (h : CGResInv A b x₀ j x r) (hr : r ≠ 0)
+    (hj : j ≤ Module.finrank ℝ (krylov (⇑A) (b - A x₀) j)) :
+    j + 1 ≤ Module.finrank ℝ (krylov (⇑A) (b - A x₀) (j + 1)) :=
+  Nat.succ_le_of_lt (lt_of_le_of_lt hj (Submodule.finrank_lt_finrank_of_lt (h.krylov_lt hr)))
+
+/-- The dimension count at a continuing state (`ρ > 0`, so `r ≠ 0`): `j + 1 ≤ dim Kⱼ₊₁`, hence
+`j + 1 ≤ n = finrank E`.
+Proof: routine (`CGResInv.succ_le_finrank`, `Submodule.finrank_le`). -/
+theorem CGInv.succ_le_finrank (h : CGInv A b x₀ j x r p ρ) (hρ : 0 < ρ)
+    (hj : j ≤ Module.finrank ℝ (krylov (⇑A) (b - A x₀) j)) :
+    j + 1 ≤ Module.finrank ℝ (krylov (⇑A) (b - A x₀) (j + 1)) := by
+  refine h.toCGResInv.succ_le_finrank (fun hr => ?_) hj
+  rw [h.rho_eq, hr, inner_zero_left] at hρ
+  exact lt_irrefl _ hρ
+
+/-- The loop `cgLoopT A id 0` (zero threshold) from a state that satisfies the invariant after
+`j` iterations with `ρ > 0`, `j ≤ dim Kⱼ` and at least `n - j` iterations of fuel left, where
+`n = finrank E`, converges in at most `n` iterations to a solution of `A x = b`.
+Proof: medium. Induction on the fuel. A continuing state has `j + 1 ≤ dim Kⱼ₊₁ ≤ n`
+(`CGInv.succ_le_finrank`), so there is fuel for the step and the count `j + 1` is at most `n`; the
+update has `CGResInv` (`CGInv.update`): `r' = 0` passes the stopping test `‖r'‖ ≤ 0` and gives
+`A x' = b`; `r' ≠ 0` has `j + 2 ≤ dim Kⱼ₊₂ ≤ n`, so the budget is not used up, `ρ' = ‖r'‖² > 0`
+and the invariant continues (`CGInv.step`). -/
+theorem cgLoopT_finite (hsym : A.IsSymmetric) (hpos : ∀ y, y ≠ 0 → 0 < inner ℝ y (A y)) :
+    ∀ (fuel j : ℕ) (x r p : E) (ρ : ℝ), CGInv A b x₀ j x r p ρ → 0 < ρ →
+      j ≤ Module.finrank ℝ (krylov (⇑A) (b - A x₀) j) → Module.finrank ℝ E ≤ j + fuel →
+      (cgLoopT (⇑A) id 0 fuel j x r p ρ).2.1 = .converged ∧
+        (cgLoopT (⇑A) id 0 fuel j x r p ρ).2.2 ≤ Module.finrank ℝ E ∧
+        A (cgLoopT (⇑A) id 0 fuel j x r p ρ).1 = b := by
+  intro fuel
+  induction fuel with
+  | zero =>
+    intro j x r p ρ h hρ hj hn
+    have h1 := (h.succ_le_finrank hρ hj).trans (Submodule.finrank_le _)
+    omega
+  | succ fuel ih =>
+    intro j x r p ρ h hρ hj hn
+    have hδ := h.delta_pos hpos hρ
+    have hu := h.update hsym hpos hρ
+    have hs := h.step hsym hpos hρ
+    have hj1 := h.succ_le_finrank hρ hj
+    have hjn : j + 1 ≤ Module.finrank ℝ E := hj1.trans (Submodule.finrank_le _)
+    simp only [cgLoopT, id]
+    split_ifs with h0 h1 h2 h3
+    · exact absurd h0 (not_le.mpr hδ)
+    · refine ⟨rfl, hjn, ?_⟩
+      have hr0 : r - (ρ / inner ℝ p (A p)) • A p = 0 := norm_le_zero_iff.mp h1
+      have := hu.res
+      rw [hr0] at this
+      exact (sub_eq_zero.mp this.symm).symm
+    · exfalso
+      have hr' : r - (ρ / inner ℝ p (A p)) • A p ≠ 0 := fun h0 => h1 (by rw [h0, norm_zero])
+      have := (hu.succ_le_finrank hr' hj1).trans (Submodule.finrank_le _)
+      omega
+    · exfalso
+      exact h1 (by rw [real_inner_self_nonpos.mp h3, norm_zero])
+    · exact ih _ _ _ _ _ hs (lt_of_not_ge h3) hj1 (by omega)
+
+/-- **Finite termination of CG**: for a linear, symmetric, positive definite `A` on a
+finite-dimensional `E` of dimension `n`, with `M = id`, the threshold `0` (`rtol = atol = 0`) and
+`n ≤ maxIt`, the run `cgT A id b x₀ 0 0 maxIt` converges in at most `n` iterations to a solution
+of `A x = b`.
+Proof: medium. The stops at `x₀` (`r₀ = 0`, which passes the stopping test; `ρ₀ ≤ 0` means
+`r₀ = 0`) have `0` iterations; otherwise `cgInv_init` and `cgLoopT_finite` (the nonzero residuals
+are orthogonal to the Krylov spaces, which grow strictly until they fill `E`). -/
+theorem cgT_finite_termination (hsym : A.IsSymmetric)
+    (hpos : ∀ y, y ≠ 0 → 0 < inner ℝ y (A y)) (maxIt : ℕ)
+    (hn : Module.finrank ℝ E ≤ maxIt) :
+    (cgT (⇑A) id b x₀ 0 0 maxIt).2.1 = .converged ∧
+      (cgT (⇑A) id b x₀ 0 0 maxIt).2.2 ≤ Module.finrank ℝ E ∧
+      A (cgT (⇑A) id b x₀ 0 0 maxIt).1 = b := by
+  simp only [cgT, id, cgThresholdT, zero_mul, max_self]
+  split_ifs with h1 h2
+  · refine ⟨rfl, Nat.zero_le _, ?_⟩
+    have hr0 : b - A x₀ = 0 := norm_le_zero_iff.mp h1
+    exact (sub_eq_zero.mp hr0).symm
+  · exact absurd (by rw [real_inner_self_nonpos.mp h2, norm_zero]) h1
+  · exact cgLoopT_finite hsym hpos maxIt 0 x₀ _ _ _ cgInv_init (lt_of_not_ge h2)
+      (Nat.zero_le _) (by omega)
+
+end FiniteTermination
 
 end SciLeanReborn.Theory.LinearAlgebra.Krylov

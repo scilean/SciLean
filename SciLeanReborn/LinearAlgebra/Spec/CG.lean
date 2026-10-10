@@ -142,4 +142,47 @@ theorem cg_minimizes (A : ℝ^[I] →ₗ[ℝ] ℝ^[I]) (hA : A.IsSymmetric)
   rw [hx, hi]
   exact ⟨(cgT_galerkin hA hpos' _ _ _).1, cgT_minimizes hA hpos' xstar hstar _ _ _⟩
 
+/-- `ℝ^[I]` is finite dimensional of dimension `nI`, through `Tensor.finvecEquiv` (NumLean has no
+global `Module.Finite` instance for tensors). A local instance of the proofs below.
+Proof: routine (`Module.Finite.equiv`, `LinearEquiv.finrank_eq`). -/
+theorem finrank_tensor_real : Module.finrank ℝ (ℝ^[I]) = nI := by
+  rw [LinearEquiv.finrank_eq (Tensor.finvecEquiv (K := ℝ) (I := I) (X := ℝ))]
+  simp
+
+/-- **Finite termination of CG** at `ℝ` (the statement of the base `cg_finite_termination`, with
+`cg A b x0 cfg` unfolded to `cgInPlace (fun x _ => A x) b x0 cfg (fun r _ => r)`): for a symmetric
+positive definite `A`, with `rtol = atol = 0` and an iteration limit of at least `n = nI`
+(`cfg.maxIter = 0` selects `10 n`), the run converges in at most `n` iterations to the exact
+solution. GAP(N16): `hpos` is stated with NumLean's `Tensor.dot` as the inner product.
+Proof: routine (`cg_real` with `M = id`; `dot_eq_inner_tensor` turns `hpos` into the
+`InnerProductSpace` form; `FiniteDimensional ℝ ℝ^[I]` with `finrank = nI` through
+`Tensor.finvecEquiv`; then `cgT_finite_termination`). -/
+theorem cg_finite_termination (A : ℝ^[I] →ₗ[ℝ] ℝ^[I]) (hA : A.IsSymmetric)
+    (hpos : ∀ x, x ≠ 0 → 0 < inner ℝ x (A x)) (b x0 : ℝ^[I])
+    (cfg : SciLeanReborn.LinearAlgebra.Config ℝ)
+    (hrtol : cfg.rtol = 0) (hatol : cfg.atol = 0) (hmax : cfg.maxIter = 0 ∨ nI ≤ cfg.maxIter)
+    (r : SciLeanReborn.LinearAlgebra.Result ℝ (ℝ^[I]))
+    (hr : Impl.LinearAlgebra.cgInPlace (fun x _ => A x) b x0 cfg (fun r _ => r) = r) :
+    r.status = .converged ∧ r.iterations ≤ nI ∧ A r.x = b := by
+  have : FiniteDimensional ℝ (ℝ^[I]) :=
+    Module.Finite.equiv (Tensor.finvecEquiv (K := ℝ) (I := I) (X := ℝ)).symm
+  have hpos' : ∀ x : ℝ^[I], x ≠ 0 → 0 < @inner ℝ _ InnerProductSpace.toInner x (A x) :=
+    fun x hx => by rw [← dot_eq_inner_tensor]; exact hpos x hx
+  have hn : Module.finrank ℝ (ℝ^[I]) ≤ Impl.LinearAlgebra.CG.maxIters nI cfg.maxIter := by
+    rw [finrank_tensor_real]
+    unfold Impl.LinearAlgebra.CG.maxIters
+    split_ifs with h0
+    · omega
+    · omega
+  have h := cg_real (⇑A) id b x0 cfg
+  simp only [id] at h
+  rw [hr] at h
+  obtain ⟨hx, hs, hi, -, -⟩ := h
+  rw [hrtol, hatol] at hi hs hx
+  have hf := cgT_finite_termination (A := A) (b := b) (x₀ := x0) hA hpos' _ hn
+  rw [hs, hi, hx]
+  refine ⟨?_, ?_, hf.2.2⟩
+  · rw [hf.1]; rfl
+  · exact hf.2.1.trans finrank_tensor_real.le
+
 end SciLeanReborn.Spec.LinearAlgebra
