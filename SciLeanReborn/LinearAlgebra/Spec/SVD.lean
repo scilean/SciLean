@@ -37,7 +37,8 @@ colNormsT (mat w)`, `order_real : order n σ = orderT (vec σ)` (the comparators
 its two row loops, `ent_colWrite`). `Spec.LinearAlgebra.matrixEquiv_svd` reads `svd A cfg` through
 `Tensor.matrixEquiv`/`finvecEquiv` as `svdT (matrixEquiv A) cfg.tol cfg.maxIter` (`U`, `σ`, `V`,
 `status = converged ↔ conv`, `iterations = its`), and `Spec.LinearAlgebra.svd_spec` has exactly
-the base statement, from `svdT_spec`.
+the base statement, from `svdT_spec`; `Spec.LinearAlgebra.svd_sigma_eq_singularValues` follows
+from its last clause and `Theory.LinearAlgebra.SVD.sigma_eq_singularValues`.
 -/
 
 @[expose] public section
@@ -474,5 +475,16 @@ theorem svd_spec (A : ℝ^[I, J]) (cfg : Config ℝ) (s : SciLeanReborn.LinearAl
       T.2.2.2.2 rfl
   rw [hu, hσ, hv]
   exact ⟨h1, h2, h3, h4, h5, h6, fun hcv => h7 (hc.mp hcv), fun hcv => h8 (hc.mp hcv)⟩
+
+/-- The singular values computed by `svd` on `converged` with `cfg.tol ≤ 0` are those of `A` (the
+base `svd_sigma_eq_singularValues`).
+Proof: routine (the last clause of `svd_spec` gives an `IsSVD`;
+`Theory.LinearAlgebra.SVD.sigma_eq_singularValues`). -/
+theorem svd_sigma_eq_singularValues (A : ℝ^[I, J]) (cfg : Config ℝ)
+    (s : SciLeanReborn.LinearAlgebra.SVD ℝ I J) (hs : Impl.LinearAlgebra.svd A cfg = s)
+    (hc : s.status = .converged) (htol : cfg.tol ≤ 0) (i : Fin nJ) :
+    Tensor.finvecEquiv (K := ℝ) s.sigma i =
+      (Matrix.toEuclideanLin (Tensor.matrixEquiv (K := ℝ) A)).singularValues i :=
+  Theory.LinearAlgebra.SVD.sigma_eq_singularValues ((svd_spec A cfg s hs).2.2.2.2.2.2.2 hc htol) i
 
 end SciLeanReborn.Spec.LinearAlgebra

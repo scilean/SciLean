@@ -938,21 +938,22 @@ theorem svd_spec (A : ℝ^[I, J]) (cfg : Config ℝ) (s : SVD ℝ I J) (hs : svd
 /-- The diagonal of an `IsSVD` is unique: it is the sequence of singular values of `A` as a
 linear map between Euclidean spaces (Mathlib's `LinearMap.singularValues`, the square roots of
 the eigenvalues of `Aᵀ A` in nonincreasing order).
-Proof: planned (`Aᵀ A = V diag (σ²) Vᵀ` by `IsSVD.orthonormal`, since the columns of `U` with
-`σᵢ = 0` are multiplied by `0`; so `σᵢ²` are the eigenvalues of `Aᵀ A` with multiplicity, sorted
-as in `LinearMap.sq_singularValues_fin`). -/
+Proof: routine (`Theory.LinearAlgebra.SVD.sigma_eq_singularValues`: `Aᵀ A = V diag (σ²) Vᵀ` by
+`IsSVD.orthonormal`, since the columns of `U` with `σᵢ = 0` are multiplied by `0`; so `σᵢ²` are the
+eigenvalues of `Aᵀ A` with multiplicity, sorted as in `LinearMap.sq_singularValues_fin`). -/
 theorem IsSVD.sigma_eq_singularValues {m n : ℕ} {A U : Matrix (Fin m) (Fin n) ℝ}
     {σ : Fin n → ℝ} {V : Matrix (Fin n) (Fin n) ℝ} (h : IsSVD A U σ V) (i : Fin n) :
     σ i = (Matrix.toEuclideanLin A).singularValues i :=
-  sorry
+  Theory.LinearAlgebra.SVD.sigma_eq_singularValues h i
 
 /-- The singular values computed by `svd` on `converged` with `cfg.tol ≤ 0` are those of `A`.
-Proof: routine (`svd_spec` and `IsSVD.sigma_eq_singularValues`). -/
+Proof: routine (`Spec.LinearAlgebra.svd_sigma_eq_singularValues`: `svd_spec` and
+`IsSVD.sigma_eq_singularValues`). -/
 theorem svd_sigma_eq_singularValues (A : ℝ^[I, J]) (cfg : Config ℝ) (s : SVD ℝ I J)
     (hs : svd A cfg = s) (hc : s.status = .converged) (htol : cfg.tol ≤ 0) (i : Fin nJ) :
     Tensor.finvecEquiv (K := ℝ) s.sigma i =
       (Matrix.toEuclideanLin (Tensor.matrixEquiv (K := ℝ) A)).singularValues i :=
-  sorry
+  Spec.LinearAlgebra.svd_sigma_eq_singularValues A cfg s hs hc htol i
 
 open scoped Matrix.Norms.L2Operator in
 /-- **Eckart–Young** (Eckart–Young–Mirsky), in the **spectral norm** `‖·‖₂` (Mathlib's
