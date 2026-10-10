@@ -16,13 +16,16 @@ on the whole line, `Quad.Rule.gaussLegendre`, `Quad.Rule.composite`) and the fou
 (`Interp.interp1D` with `linear`, `cubicSpline` and `lagrange`, `Interp.Interp2D.eval`), and the six
 optimization rows (`Optim.minimize1D` on `quad_plus_sin`, `Optim.nelderMead`, `Optim.minimize` with
 `.bfgs` and `.lbfgs` and `Optim.minimizeNewton` on Rosenbrock, `Optim.minimize` with
-`.gradientDescent` on a convex quadratic), and the dense solve `LinearAlgebra.LU.factor` with
+`.gradientDescent` on a convex quadratic), the ODE rows (`ODE.solve` with `.dopri5` on
+`lotka_volterra`, `van_der_pol` and `decay`, `ODE.solveFinalInPlace` with `.dopri5` and an in-place
+right-hand side on the method-of-lines `heat1d`), and the dense solve `LinearAlgebra.LU.factor` with
 `LU.solve` on a 100×100 diagonally dominant matrix and the least squares solve `LinearAlgebra.lstsq`
 (Householder QR) on a 200×50 matrix, `LinearAlgebra.schur` with `Schur.eigenvalues` on a 100×100
 dense nonsymmetric matrix, `LinearAlgebra.svd` (one-sided Jacobi, `U`, `σ` and `V` formed) on a
 100×50 dense matrix, `LinearAlgebra.lanczosCoeffs` with `LanczosCoeffs.ritzValues` (60 steps on
 the matrix-free 1D Laplacian of size 2000) and `LinearAlgebra.cg` (conjugate gradients on the
-matrix-free 1D Laplacian of size 1000 with `b = 1`), all at `Float`. A problem
+matrix-free 1D Laplacian of size 1000 with `b = 1`), all at `Float`. A row may have several problem
+files, `<row id>.json` and `<row id>.<problem>.json`; the `id` of a line is the file stem. A problem
 whose `entry`/`function` is not in the catalogue is reported as `unsupported`. Measure as in
 `ai/notes/design.md` §8: a warm-up call, the minimum and the median of `repetitions` calls,
 results forced.
@@ -371,6 +374,108 @@ def timeMinimize2 (p : Problem) (solve : Float^[2] → Optim.Result Float (Float
   let err := max (r.x[(0 : Fin 2)] - ref[0]!).abs (r.x[(1 : Fin 2)] - ref[1]!).abs
   return { medianS := median, minS := least, evals := r.evals, error := err }
 
+/-- The Lotka–Volterra system `u' = (1.5 u₀ - u₀ u₁, u₀ u₁ - 3 u₁)` (`lotka_volterra`). -/
+def lotkaVolterraFn (_t : Float) (u : Float^[2]) : Float^[2] :=
+  ⊞[1.5 * u[0] - u[0] * u[1], u[0] * u[1] - 3 * u[1]]
+
+/-- The Van der Pol oscillator `u'' = (1 - u²) u' - u` (`μ = 1`) as a system (`van_der_pol`). -/
+def vanDerPolFn (_t : Float) (u : Float^[2]) : Float^[2] :=
+  ⊞[u[1], (1 - u[0] * u[0]) * u[1] - u[0]]
+
+/-- The scalar equation `x' = -2 t x²` (`decay`), `x t = 1 / (1 + t²)` from `x 0 = 1`. -/
+def decayFn (t : Float) (u : Float^[1]) : Float^[1] := ⊞[-2 * t * u[0] * u[0]]
+
+/-- The right-hand side of the 1D heat equation `u_t = u_xx` on `(0, 1)` with zero Dirichlet values on
+`n` interior nodes (`heat1d`), in place: written into `du` element by element, with the formula of
+`Examples.heatRhs` (`Bench` does not import `Examples`). -/
+def heat1dRhs (n : Nat) (_t : Float) (u du : Float^[n]) : Float^[n] := Id.run do
+  let c := ((n + 1).toFloat) ^ 2
+  let mut du := du
+  for_all_fast hi : i in 0...n do
+    have hi' : i < n := (Std.Rco.mem_iff.mp hi).2
+    let left := if h : 0 < i then u.get ⟨i - 1, by omega⟩ else 0
+    let right := if h : i + 1 < n then u.get ⟨i + 1, h⟩ else 0
+    du := du.set ⟨i, hi'⟩ ((left - 2 * u.get ⟨i, hi'⟩ + right) * c)
+  return du
+
+/-- The initial value of `heat1d`: `uᵢ = sin(π xᵢ) + ½ sin(3π xᵢ)`, `xᵢ = (i+1)/(n+1)`. -/
+def heat1dInit (n : Nat) : Float^[n] :=
+  Tensor.ofFn fun i : Fin n =>
+    let x := (i.val + 1).toFloat / (n + 1).toFloat
+    Float.sin (3.141592653589793 * x) + 0.5 * Float.sin (3 * 3.141592653589793 * x)
+
+/-- The tolerances of an ODE problem as an `ODE.Config`; absent fields keep the defaults. -/
+def getODEConfig (p : Problem) : ODE.Config Float :=
+  let get (key : String) (d : Float) : Float :=
+    match p.config.getObjVal? key >>= Json.getNum? with
+    | .ok n => n.toFloat
+    | .error _ => d
+  { rtol := get "rtol" 1e-3, atol := get "atol" 1e-6 }
+
+/-- The method of an ODE problem: only `dopri5` is in the catalogue. -/
+def checkDopri5 (p : Problem) : IO Unit :=
+  match p.args.getObjValAs? String "method" with
+  | .ok "dopri5" => pure ()
+  | .ok m => throw (IO.userError s!"method {m}: only \"dopri5\" is in the catalogue")
+  | .error e => throw (IO.userError s!"method: {e}")
+
+/-- Time an ODE run `run`, which returns the final state, `evals` and whether the solver reached
+`t1`; every component is forced. The error is `error` of the final state of the last call. -/
+def timeODE {k : Nat} (p : Problem) (run : IO (Float^[k] × Nat × Bool))
+    (error : Float^[k] → Float) : IO Measurement := do
+  let force (r : Float^[k] × Nat × Bool) : Float :=
+    (List.finRange k).foldl (fun s i => s + r.1[i]) 0
+  let (median, least, r) ← timeRuns p.repetitions run force
+  unless r.2.2 do throw (IO.userError "the solver did not reach t1")
+  return { medianS := median, minS := least, evals := r.2.1, error := error r.1 }
+
+/-- Time `ODE.solve f t0 t1 x0 .dopri5 cfg` (the storing solver) on the system `f` of dimension
+`k`; `t0`, `t1` and `x0` are read back through references, the state tensor is built inside the
+timed call. The error is the max-norm distance of the final state to the array `reference`. -/
+def timeODESolve {k : Nat} (p : Problem) (f : Float → Float^[k] → Float^[k]) :
+    IO Measurement := do
+  checkDopri5 p
+  let t0 ← getFloat p.args "t0"
+  let t1 ← getFloat p.args "t1"
+  let x0 ← getFloats p.args "x0"
+  let ref ← arrayReference p
+  unless x0.size == k && ref.size == k do throw (IO.userError s!"needs {k} components")
+  let cfg := getODEConfig p
+  let g0 ← hide t0
+  let g1 ← hide t1
+  let gx ← hide x0
+  let run : IO (Float^[k] × Nat × Bool) := do
+    let t0 ← g0
+    let t1 ← g1
+    let x0 ← gx
+    let r := ODE.solve f t0 t1 (Tensor.ofFn fun i : Fin k => x0[i.val]!) .dopri5 cfg
+    pure (r.x, r.evals, r.status == .success)
+  timeODE p run fun x =>
+    (List.finRange k).foldl (fun m i => max m (x[i] - ref[i.val]!).abs) 0
+
+/-- Time `ODE.solveFinalInPlace (heat1dRhs n) t0 t1 (heat1dInit n) .dopri5 cfg` (`n` nodes). The
+solver consumes its initial state, so `heat1dInit n` is built inside the timed call (`n` is read
+from the problem file, not a literal, so it is not shared between calls); `t0`, `t1` are read back
+through references. The error is that of the middle node (`x = 1/2`, `n` odd) against the scalar
+`reference`. -/
+def timeHeat (p : Problem) : IO Measurement := do
+  checkDopri5 p
+  let n ← getNat p.args "n"
+  unless n % 2 == 1 do throw (IO.userError "n must be odd (the middle node is x = 1/2)")
+  let t0 ← getFloat p.args "t0"
+  let t1 ← getFloat p.args "t1"
+  let ref ← scalarReference p
+  let cfg := getODEConfig p
+  let g0 ← hide t0
+  let g1 ← hide t1
+  let run : IO (Float^[n] × Nat × Bool) := do
+    let t0 ← g0
+    let t1 ← g1
+    let r := ODE.solveFinalInPlace (heat1dRhs n) t0 t1 (heat1dInit n) .dopri5 cfg
+    pure (r.x, r.evals, r.status == .success)
+  timeODE p run fun x =>
+    if h : n / 2 < n then (x[(⟨n / 2, h⟩ : Fin n)] - ref).abs else Float.nan
+
 /-- The runnable problems, by `(entry, function)`. Each entry builds the closed-form function named
 by `function`, runs the entry point at `Float` with `args` and `config`, and returns the timings,
 the evaluation count and the error against `reference` (the last call's, in the max norm for
@@ -588,6 +693,10 @@ def catalogue : List ((String × String) × (Problem → IO Measurement)) :=
   , (("Optim.minimizeNewton", "rosenbrock"), fun p => do
       let cfg := getOptimConfig p
       timeMinimize2 p fun x0 => Optim.minimizeNewton rosenbrockFgh x0 .backtracking cfg)
+  , (("ODE.solve", "lotka_volterra"), fun p => timeODESolve (k := 2) p lotkaVolterraFn)
+  , (("ODE.solve", "van_der_pol"), fun p => timeODESolve (k := 2) p vanDerPolFn)
+  , (("ODE.solve", "decay"), fun p => timeODESolve (k := 1) p decayFn)
+  , (("ODE.solveFinalInPlace", "heat1d"), timeHeat)
   ]
 
 /-- A `Float` as a JSON number with 12 significant digits (`toJson` keeps only 6 decimals, which

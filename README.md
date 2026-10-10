@@ -62,8 +62,26 @@ skeleton (`solve`, `solveFixed`, `Result.eval`, `solveUntil`, `step`, and the fi
 `O(state)`; the explicit methods `euler`,
 `midpoint`, `heun`, `ralston`, `heunEuler`, `rk4`, `dopri5`, `tsit5` and `custom` tableaus given as
 data `Tableau R s`; the error theorems and the specification claims at ℝ); the skeleton was revised
-after the owner's review of 2026-10-08, every body and proof is still `sorry`, and the work is again
-stopped for the owner's review.
+after the owner's review of 2026-10-08. ODE Phase 1 implemented `step`, `stepError` and `errorNorm`
+and proved the one-step theorems. ODE Phase 2 is done: the fixed-step solvers `solveFixed`,
+`solveFixedFinal` and `solveFixedFinalInPlace` are implemented and proved (`solveFixed_eq_iterate`,
+`solveFixed_sizes`, `solveFixedFinal_eq`, `solveFixed_error_le` with the discrete Grönwall bound),
+tested by convergence tables of every method and the Lotka–Volterra RK4 example against SciPy.
+ODE Phase 3 is done: the adaptive solver `solve` with `solveFinal` and `solveFinalInPlace`
+(initial step, error control, FSAL, step doubling) is implemented and proved (`solve_accepted`,
+`solve_ts_strictMono`, `solve_sizes`, `solve_success_end`, `solve_error_le`), tested against SciPy
+`solve_ivp`; `solve_tendsto` stays `sorry`. ODE Phase 4 is done: the dense output `Result.eval` (cubic Hermite,
+with the error bound `solve_eval_error_le`) and the event solvers `solveUntil` and
+`solveUntilFinalInPlace` (Brent on the interpolant) are implemented and proved (`solve_eval_node`,
+`solve_eval_error_le`, `solveUntilFinalInPlace_eq`, `solveUntilFinal_eq`), tested against the exact
+solution and SciPy. ODE Phase 5 is done, and with it the ODE plan: examples for every entry point
+(`Examples.lean`), the method-of-lines heat equation with an in-place right-hand side on `n = 2001`
+unknowns (exact semi-discrete solution, bitwise agreement with the out-of-place and storing solvers,
+RK45's counts), a test that the final-state in-place path keeps its memory independent of the step
+count and allocates no state-sized buffer per step, and benchmarks against SciPy `solve_ivp` on the
+Lotka–Volterra, Van der Pol, decay and heat problems (the storing `solve` is about 4 times faster
+than SciPy's on the small ones, with identical step counts). Everything in the ODE area is
+implemented and proved at ℝ except `solve_tendsto`, which stays `sorry` (`Proof: hard`).
 
 The linear algebra plan (`ai/notes/scilean_reborn_linalg_plan.md`) wrote the public API skeleton of
 the area, stopped for the owner's review: `LinearAlgebra/Basic.lean` (the factorization structures

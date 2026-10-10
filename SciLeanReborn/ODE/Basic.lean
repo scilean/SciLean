@@ -1,6 +1,7 @@
 module
 
 public import SciLeanReborn.Basic
+public import SciLeanReborn.ODE.Impl.Tableau
 
 /-!
 # ODE: shared types
@@ -91,7 +92,17 @@ def Method.order : Method R → ℕ
 
 /-- The Butcher tableau of a method; `custom` returns its tableau. The coefficients of the named
 methods come with the implementation. `step` reads only the entries `aᵢⱼ` with `j < i`. -/
-def Method.tableau : (m : Method R) → Tableau R m.stages := sorry
+def Method.tableau : (m : Method R) → Tableau R m.stages
+  | .euler => ⟨Impl.ODE.eulerA, Impl.ODE.eulerB, Impl.ODE.eulerC, none⟩
+  | .midpoint => ⟨Impl.ODE.midpointA, Impl.ODE.midpointB, Impl.ODE.midpointC, none⟩
+  | .heun => ⟨Impl.ODE.heunA, Impl.ODE.heunB, Impl.ODE.heunC, none⟩
+  | .ralston => ⟨Impl.ODE.ralstonA, Impl.ODE.ralstonB, Impl.ODE.ralstonC, none⟩
+  | .heunEuler =>
+    ⟨Impl.ODE.heunA, Impl.ODE.heunB, Impl.ODE.heunC, some Impl.ODE.heunEulerBHat⟩
+  | .rk4 => ⟨Impl.ODE.rk4A, Impl.ODE.rk4B, Impl.ODE.rk4C, none⟩
+  | .dopri5 => ⟨Impl.ODE.dopri5A, Impl.ODE.dopri5B, Impl.ODE.dopri5C, some Impl.ODE.dopri5BHat⟩
+  | .tsit5 => ⟨Impl.ODE.tsit5A, Impl.ODE.tsit5B, Impl.ODE.tsit5C, some Impl.ODE.tsit5BHat⟩
+  | .custom tab _ => tab
 
 end Method
 

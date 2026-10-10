@@ -11,9 +11,8 @@ public import SciLeanReborn.LinearAlgebra
 # Examples
 
 What calling the API looks like at `Float`. Every example is implemented and computable,
-except the ODE ones and the linear algebra ones whose entry point is still `sorry` (the LU,
-Cholesky and tridiagonal solves are computable), which are `noncomputable` until that area is
-implemented; `scileantests` runs the computable ones and checks the results.
+except the linear algebra ones whose entry point is still `sorry` (the LU, Cholesky and
+tridiagonal solves are computable), which are `noncomputable` until that area is implemented; `scileantests` runs the computable ones and checks the results.
 -/
 
 @[expose] public section
@@ -194,21 +193,91 @@ def gmresConvection : LinearAlgebra.Result Float (Float^[10]) :=
 def lotkaVolterraRhs (_t : Float) (u : Float^[2]) : Float^[2] :=
   ⊞[1.5 * u[0] - u[0] * u[1], u[0] * u[1] - 3 * u[1]]
 
--- `noncomputable` on the four constants: drop it when the ODE area is implemented (the bodies
--- are `sorry`, and a closed constant would run at module initialization).
 /-- Adaptive Dormand–Prince on `[0, 15]` from `(10, 5)`. -/
-noncomputable def lotkaVolterra : ODE.Result Float (Float^[2]) :=
+def lotkaVolterra : ODE.Result Float (Float^[2]) :=
   ODE.solve lotkaVolterraRhs 0 15 ⊞[10.0, 5.0] .dopri5 { rtol := 1e-8, atol := 1e-8 }
 
 /-- Dense output of the solution at `t = 7.5`. -/
-noncomputable def lotkaVolterraAt : Float^[2] := lotkaVolterra.eval 7.5
+def lotkaVolterraAt : Float^[2] := lotkaVolterra.eval 7.5
 
 /-- Classical RK4 with 1500 fixed steps. -/
-noncomputable def lotkaVolterraRK4 : ODE.Result Float (Float^[2]) :=
+def lotkaVolterraRK4 : ODE.Result Float (Float^[2]) :=
   ODE.solveFixed lotkaVolterraRhs 0 15 ⊞[10.0, 5.0] 1500 .rk4
 
-/-- Stop when the predators reach 10. -/
-noncomputable def lotkaVolterraEvent : ODE.Result Float (Float^[2]) :=
-  ODE.solveUntil lotkaVolterraRhs 0 15 ⊞[10.0, 5.0] (fun _ u => u[1] - 10)
+/-- Stop when the predators reach 9 (they peak at 9.32 on `[0, 15]`, so a threshold of 10 would
+never fire). -/
+def lotkaVolterraEvent : ODE.Result Float (Float^[2]) :=
+  ODE.solveUntil lotkaVolterraRhs 0 15 ⊞[10.0, 5.0] (fun _ u => u[1] - 9)
+
+/-- The run of `lotkaVolterra` without the arrays: the final-state solver, `O(state)` memory. -/
+def lotkaVolterraFinal : ODE.FinalResult Float (Float^[2]) :=
+  ODE.solveFinal lotkaVolterraRhs 0 15 ⊞[10.0, 5.0] .dopri5 { rtol := 1e-8, atol := 1e-8 }
+
+/-- The run of `lotkaVolterraRK4` without the arrays. -/
+def lotkaVolterraRK4Final : ODE.FinalResult Float (Float^[2]) :=
+  ODE.solveFixedFinal lotkaVolterraRhs 0 15 ⊞[10.0, 5.0] 1500 .rk4
+
+/-- The run of `lotkaVolterraEvent` without the arrays. -/
+def lotkaVolterraEventFinal : ODE.FinalResult Float (Float^[2]) :=
+  ODE.solveUntilFinal lotkaVolterraRhs 0 15 ⊞[10.0, 5.0] (fun _ u => u[1] - 9)
+
+/-- One Dormand–Prince step of size `0.01` from `(10, 5)`. -/
+def lotkaVolterraStep : Float^[2] :=
+  ODE.step .dopri5 lotkaVolterraRhs 0 0.01 ⊞[10.0, 5.0]
+
+/-- The embedded error estimate of that step. -/
+def lotkaVolterraStepError : Float^[2] :=
+  ODE.stepError .dopri5 lotkaVolterraRhs 0 0.01 ⊞[10.0, 5.0]
+
+/-- The scaled error norm of that step at the default tolerances: the step is accepted iff it is
+at most `1`. -/
+def lotkaVolterraErrorNorm : Float :=
+  ODE.errorNorm {} ⊞[10.0, 5.0] lotkaVolterraStep lotkaVolterraStepError
+
+/-- The 1D heat equation `u_t = u_xx` on `(0, 1)` with zero Dirichlet boundary values, by the
+method of lines on `n` interior nodes `xᵢ = (i+1) Δx`, `Δx = 1/(n+1)`:
+`duᵢ = (uᵢ₋₁ − 2 uᵢ + uᵢ₊₁) / Δx²` with `u₋₁ = uₙ = 0`.
+
+An in-place right-hand side: `du` is the scratch buffer the solver owns and the result is written
+into it element by element, `Tensor.set` in a `for_all_fast` loop. It reads only `u` (never the old
+contents of `du`) and allocates nothing when `du` is unique. -/
+def heatRhs (n : ℕ) (_t : Float) (u du : Float^[n]) : Float^[n] := Id.run do
+  let c := ((n + 1).toFloat) ^ 2
+  let mut du := du
+  for_all_fast hi : i in 0...n do
+    have hi' : i < n := (Std.Rco.mem_iff.mp hi).2
+    let left := if h : 0 < i then u.get ⟨i - 1, by omega⟩ else 0
+    let right := if h : i + 1 < n then u.get ⟨i + 1, h⟩ else 0
+    du := du.set ⟨i, hi'⟩ ((left - 2 * u.get ⟨i, hi'⟩ + right) * c)
+  return du
+
+/-- The initial value of the heat equation, `uᵢ = sin(π xᵢ) + ½ sin(3π xᵢ)` at `xᵢ = (i+1) Δx`,
+`Δx = 1/(n+1)`. These are two eigenvectors of the discrete Laplacian with eigenvalues
+`−λₖ`, `λₖ = (4/Δx²) sin²(kπΔx/2)`, so the exact solution of the semi-discrete system
+`u' = heatRhs n t u` is `uᵢ(t) = e^{−λ₁ t} sin(π xᵢ) + ½ e^{−λ₃ t} sin(3π xᵢ)`. -/
+def heatInit (n : ℕ) : Float^[n] :=
+  Tensor.ofFn fun i : Fin n =>
+    let x := (i.val + 1).toFloat / (n + 1).toFloat
+    Float.sin (3.141592653589793 * x) + 0.5 * Float.sin (3 * 3.141592653589793 * x)
+
+/-- Adaptive Dormand–Prince on the heat equation from `heatInit n` to `t1`, with the in-place
+right-hand side `heatRhs n`: the final-state solver, memory `O(n)`. The system is stiff (the
+eigenvalues reach `4/Δx²`), so the step is limited by stability, not accuracy. -/
+def heat (n : ℕ) (t1 : Float) : ODE.FinalResult Float (Float^[n]) :=
+  ODE.solveFinalInPlace (heatRhs n) 0 t1 (heatInit n) .dopri5 { rtol := 1e-6, atol := 1e-9 }
+
+/-- Classical RK4 with `steps` fixed steps on the heat equation, final-state solver with the
+in-place right-hand side `heatRhs n`. RK4 is stable for `h · λ ≤ 2.78`, so the step must satisfy
+`h · 4/Δx² ≤ 2.78`, `Δx = 1/(n+1)`, i.e. `steps ≥ t1 · 4 (n+1)² / 2.78`. -/
+def heatFixed (n : ℕ) (t1 : Float) (steps : ℕ) : ODE.FinalResult Float (Float^[n]) :=
+  ODE.solveFixedFinalInPlace (heatRhs n) 0 t1 (heatInit n) steps .rk4
+
+/-- The heat equation on `n = 2m + 1` nodes, stopped when the value at the middle node
+(`x = 1/2`, index `m`) drops to `1/4`: the event `u_m − 1/4 = 0`, Dormand–Prince, in-place
+right-hand side. By the exact semi-discrete solution the middle value is
+`e^{−λ₁ t} − ½ e^{−λ₃ t}`; it starts at `1/2` (the sign change is the first one). -/
+def heatUntil (m : ℕ) (t1 : Float) : ODE.FinalResult Float (Float^[2 * m + 1]) :=
+  ODE.solveUntilFinalInPlace (heatRhs (2 * m + 1)) 0 t1 (heatInit (2 * m + 1))
+    (fun _ u => u.get ⟨m, by omega⟩ - 0.25) .dopri5 { rtol := 1e-6, atol := 1e-9 }
 
 end SciLeanReborn.Examples

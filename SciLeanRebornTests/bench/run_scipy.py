@@ -9,12 +9,14 @@ without and with `fprime`, `fsolve`) and the five quadrature rows (`integrate.qu
 infinite limits, `quad_vec`, `special.roots_legendre`, `integrate.trapezoid`/`simpson`) and the four
 interpolation rows (`interp1d`/`numpy.interp`, `CubicSpline`, `BarycentricInterpolator`,
 `RegularGridInterpolator`) and the optimization rows (`minimize_scalar` bounded, `minimize` with
-`Nelder-Mead`, `BFGS`, `L-BFGS-B` and `Newton-CG`) and the dense LU solve
-(`linalg.lu_factor` and `lu_solve`) and the dense least squares solve (`linalg.qr` plus
-`solve_triangular`) and the real Schur form with its eigenvalues (`linalg.schur`) and the thin SVD
-(`linalg.svd`) and the Lanczos Ritz values (`linalg.eigen-iterative`, see `linalg_eigen_iterative`)
-and conjugate gradients (`sparse.linalg.cg`, `linalg.iterative`); any other problem (in particular
-gradient descent, `optim.gd`) is reported as `unsupported`.
+`Nelder-Mead`, `BFGS`, `L-BFGS-B` and `Newton-CG`) and the four ODE problems (`integrate.solve_ivp`
+with `RK45`: Lotka-Volterra, van der Pol, `x' = -2 t x^2` and the 1D heat equation by the method
+of lines) and the dense LU solve (`linalg.lu_factor` and `lu_solve`) and the dense least squares
+solve (`linalg.qr` plus `solve_triangular`) and the real Schur form with its eigenvalues
+(`linalg.schur`) and the thin SVD (`linalg.svd`) and the Lanczos Ritz values
+(`linalg.eigen-iterative`, see `linalg_eigen_iterative`) and conjugate gradients
+(`sparse.linalg.cg`, `linalg.iterative`); any other problem (in particular gradient descent,
+`optim.gd`) is reported as `unsupported`.
 """
 import json
 import math
@@ -324,6 +326,72 @@ def optim_newton(p):
                                options={"xtol": c["gtol"], "maxiter": c["maxIter"]}))
 
 
+def lotka_volterra_rhs(t, u):
+    return [1.5 * u[0] - u[0] * u[1], u[0] * u[1] - 3.0 * u[1]]
+
+
+def van_der_pol_rhs(t, u):
+    return [u[1], (1.0 - u[0] * u[0]) * u[1] - u[0]]
+
+
+def decay_rhs(t, u):
+    return [-2.0 * t * u[0] * u[0]]
+
+
+def ode_measurement(p, rhs):
+    """Time `solve_ivp(rhs, (t0, t1), x0, method='RK45', rtol, atol)`; `evals` is `nfev` and the
+    error is the max-norm distance of the final state to `reference` (a list), as in the Lean
+    runner. A run that does not succeed is an error."""
+    import numpy as np
+    from scipy.integrate import solve_ivp
+    a, c = p["args"], p["config"]
+    x0 = np.array(a["x0"], dtype=float)
+
+    def solve():
+        r = solve_ivp(rhs, (a["t0"], a["t1"]), x0, method="RK45", rtol=c["rtol"], atol=c["atol"])
+        if r.status != 0:
+            raise RuntimeError("solve_ivp: " + r.message)
+        return r
+    median, least, last = time_runs(p["repetitions"], solve, lambda r: float(r.y[0, -1]))
+    final = last.y[:, -1]
+    err = max(abs(float(final[i]) - p["reference"][i]) for i in range(len(final)))
+    return {"median_s": median, "min_s": least, "evals": int(last.nfev), "error": err}
+
+
+def ode_explicit(rhs):
+    return lambda p: ode_measurement(p, rhs)
+
+
+def ode_heat(p):
+    """The 1D heat equation `u_t = u_xx` on `(0, 1)`, `n` interior nodes, `dx = 1 / (n + 1)`,
+    zero Dirichlet values, initial value `sin(pi x) + sin(3 pi x) / 2`, vectorized right-hand
+    side `(u[i-1] - 2 u[i] + u[i+1]) / dx^2`, `t_eval = [t1]`. The output is the middle node."""
+    import numpy as np
+    from scipy.integrate import solve_ivp
+    a, c = p["args"], p["config"]
+    n = a["n"]
+    dx = 1.0 / (n + 1)
+    x = (np.arange(n) + 1) * dx
+    x0 = np.sin(np.pi * x) + 0.5 * np.sin(3 * np.pi * x)
+
+    def rhs(t, u):
+        du = np.empty_like(u)
+        du[1:-1] = u[:-2] - 2.0 * u[1:-1] + u[2:]
+        du[0] = -2.0 * u[0] + u[1]
+        du[-1] = u[-2] - 2.0 * u[-1]
+        return du / (dx * dx)
+
+    def solve():
+        r = solve_ivp(rhs, (a["t0"], a["t1"]), x0, method="RK45", rtol=c["rtol"], atol=c["atol"],
+                      t_eval=[a["t1"]])
+        if r.status != 0:
+            raise RuntimeError("solve_ivp: " + r.message)
+        return r
+    median, least, last = time_runs(p["repetitions"], solve, lambda r: float(r.y[n // 2, -1]))
+    return {"median_s": median, "min_s": least, "evals": int(last.nfev),
+            "error": abs(float(last.y[n // 2, -1]) - p["reference"])}
+
+
 def linalg_lu(p):
     """`lu_factor` and `lu_solve` on the diagonally dominant matrix `A i i = diag`,
     `A i j = 1 / (1 + |i - j|)`, `b i = i + 1`; the matrix is built inside the timed call (as in the
@@ -511,6 +579,10 @@ CATALOGUE = {
     ("Optim.minimize.bfgs", "rosenbrock"): optim_bfgs,
     ("Optim.minimize.lbfgs", "rosenbrock"): optim_lbfgs,
     ("Optim.minimizeNewton", "rosenbrock"): optim_newton,
+    ("ODE.solve", "lotka_volterra"): ode_explicit(lotka_volterra_rhs),
+    ("ODE.solve", "van_der_pol"): ode_explicit(van_der_pol_rhs),
+    ("ODE.solve", "decay"): ode_explicit(decay_rhs),
+    ("ODE.solveFinalInPlace", "heat1d"): ode_heat,
 }
 
 

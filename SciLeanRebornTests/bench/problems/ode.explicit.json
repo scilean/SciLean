@@ -1,0 +1,11 @@
+{
+  "id": "ode.explicit",
+  "entry": "ODE.solve",
+  "function": "lotka_volterra",
+  "args": {"t0": 0, "t1": 15, "x0": [10, 5], "method": "dopri5"},
+  "config": {"rtol": 1e-08, "atol": 1e-08},
+  "output": "x",
+  "reference": [0.7137513780977714, 0.07540779624079567],
+  "tol": 1e-06,
+  "repetitions": 100
+}

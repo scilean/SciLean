@@ -2820,16 +2820,16 @@
    "id": "ode.explicit",
    "area": "ode",
    "functionality": "Explicit adaptive Runge–Kutta",
-   "status": "api",
+   "status": "done",
    "bench": true,
    "scilean": [
     {
      "fn": "ODE.solve",
-     "note": "heunEuler (Heun–Euler 2(1)), dopri5, tsit5, custom tableau with bHat"
+     "note": "heunEuler (Heun–Euler 2(1)), dopri5, tsit5, custom tableau with bHat; step doubling for methods without bHat. Benchmarked on Lotka–Volterra, Van der Pol, x' = −2 t x² and the 1D heat equation (n = 2001)"
     },
     {
      "fn": "ODE.solveFinal",
-     "note": "final state only, memory O(state); solveFinalInPlace takes an in-place f"
+     "note": "final state only, memory O(state); solveFinalInPlace takes an in-place f (heat equation, n = 2001)"
     }
    ],
    "scipy": [
@@ -2864,16 +2864,20 @@
    "id": "ode.fixed",
    "area": "ode",
    "functionality": "Fixed-step methods",
-   "status": "api",
+   "status": "done",
    "bench": false,
    "scilean": [
     {
      "fn": "ODE.solveFixed",
-     "note": "euler, midpoint, heun, ralston, rk4, custom tableau"
+     "note": "every Method: euler, midpoint, heun, ralston, rk4, heunEuler, dopri5, tsit5, custom tableau"
     },
     {
      "fn": "ODE.solveFixedFinal",
      "note": "final state only, memory O(state)"
+    },
+    {
+     "fn": "ODE.solveFixedFinalInPlace",
+     "note": "final state only, in-place f, no buffer allocated per step"
     },
     {
      "fn": "ODE.step"
@@ -2903,11 +2907,11 @@
    "id": "ode.step-control",
    "area": "ode",
    "functionality": "Adaptive step control (tolerances, PI/PID controllers)",
-   "status": "api",
+   "status": "done",
    "bench": false,
    "scilean": [
     {
-     "note": "Config rtol, atol, step limits"
+     "note": "Config rtol, atol, step limits; SciPy's controller (safety 0.9, factor clamps 0.2 to 10, exponent −1/q, no PI/PID) and Hairer's initial step"
     }
    ],
    "scipy": [
@@ -3046,7 +3050,7 @@
    "id": "ode.dense",
    "area": "ode",
    "functionality": "Dense output",
-   "status": "api",
+   "status": "done",
    "bench": false,
    "scilean": [
     {
@@ -3074,11 +3078,16 @@
    "id": "ode.events",
    "area": "ode",
    "functionality": "Events and callbacks",
-   "status": "api",
+   "status": "done",
    "bench": false,
    "scilean": [
     {
-     "fn": "ODE.solveUntil"
+     "fn": "ODE.solveUntil",
+     "note": "first sign change of g, located on the cubic Hermite dense output"
+    },
+    {
+     "fn": "ODE.solveUntilFinal",
+     "note": "final state only; solveUntilFinalInPlace takes an in-place f"
     }
    ],
    "scipy": [
@@ -3736,7 +3745,7 @@
   }
  ],
  "benchmarks": {
-  "intro": "Every row with a benchmark has one problem, defined once and run in all four ecosystems on the same machine with the same tolerances, so the numbers are comparable.",
+  "intro": "Every row with a benchmark has one or more problems (files `<id>.json` and `<id>.<problem>.json`), each defined once and run in all four ecosystems on the same machine with the same tolerances, so the numbers are comparable.",
   "items": [
    "SciLeanRebornTests/bench/problems/<id>.json: the problem (function by name from a fixed catalogue, domain or starting point, tolerances, output to check) and the accepted reference value with its tolerance.",
    "Runners: SciLeanRebornTests/Bench.lean (lake exe scileanbench), bench/run_scipy.py, bench/run_julia.jl, bench/run_gsl.c. Each prints one JSON line per problem: id, median and minimum wall time over N repetitions after warm-up, number of function evaluations, achieved error against the reference.",

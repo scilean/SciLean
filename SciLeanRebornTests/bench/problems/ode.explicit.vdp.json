@@ -1,0 +1,11 @@
+{
+  "id": "ode.explicit.vdp",
+  "entry": "ODE.solve",
+  "function": "van_der_pol",
+  "args": {"t0": 0, "t1": 20, "x0": [2, 0], "method": "dopri5"},
+  "config": {"rtol": 1e-06, "atol": 1e-09},
+  "output": "x",
+  "reference": [2.0081497621749382, -0.042508875273136626],
+  "tol": 1e-04,
+  "repetitions": 300
+}
