@@ -25,6 +25,7 @@ public import SciLeanReborn.LinearAlgebra.Theory.LU
 public import SciLeanReborn.LinearAlgebra.Theory.Hessenberg
 public import SciLeanReborn.LinearAlgebra.Theory.Householder
 public import SciLeanReborn.LinearAlgebra.Theory.Jacobi
+public import SciLeanReborn.LinearAlgebra.Theory.JacobiFinish
 public import SciLeanReborn.LinearAlgebra.Theory.LeastSquares
 public import SciLeanReborn.LinearAlgebra.Theory.QR
 public import SciLeanReborn.LinearAlgebra.Theory.QRAlgorithm
