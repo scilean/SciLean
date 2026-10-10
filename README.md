@@ -73,7 +73,7 @@ tridiagonal solves, Cholesky, Householder QR and least squares, Hessenberg and r
 SVD and minimum-norm least squares, Arnoldi, Lanczos and Ritz values, and the matrix-free `cg` and
 `gmres` with in-place variants), with the specification theorems at ℝ. Bodies and proofs are
 `sorry` except the direct solvers of Phase 2, the orthogonal transformations of Phase 3 and the
-Schur form and eigenvalues of Phase 4, which are implemented, proved and tested (and benchmarked against SciPy): LU with partial pivoting (`LU.factor`, `solve`, `lower`, `upper`,
+Schur form and eigenvalues of Phase 4 and the SVD of Phase 5, which are implemented, proved and tested (and benchmarked against SciPy): LU with partial pivoting (`LU.factor`, `solve`, `lower`, `upper`,
 `det`, `factor_spec`, `factor_isSome_iff`, `det_eq`), the lower and upper triangular solves,
 Cholesky (`factor`, `solve`, `factor_spec`, `factor_isSome_iff`, `mulVec_solve`) and the
 tridiagonal solves. Phase 2 is done and no `Proof: hard` theorem of it is left `sorry`
@@ -87,8 +87,13 @@ Hessenberg reduction (`hessenberg`), the real Schur form by the Francis double-s
 (`schur`, with deflation, `2 × 2` standardization, exceptional shifts and an iteration limit) and
 `Schur.eigenvalues` are implemented, proved (`hessenberg_spec`, `schur_spec`, `schur_spec_exact`,
 `schur_eigenvalues`), tested against SciPy and NumPy and benchmarked (`linalg.eigen`);
-`schur_theorem` and `schur_theorem_real` are stated and left `sorry` (`Proof: hard`); the later
-phases are still `sorry`. The questions for the review are in the plan note; the remaining phases are revised
+`schur_theorem` and `schur_theorem_real` are stated and left `sorry` (`Proof: hard`). Phase 5 is
+done: the thin SVD by one-sided Jacobi (`svd`, row-cyclic sweeps with Rutishauser rotations and a
+final stable sort), the truncation `SVD.truncate` and the minimum-norm least squares `lstsqMinNorm`
+are implemented, proved (`svd_spec`, `IsSVD.sigma_eq_singularValues`,
+`svd_sigma_eq_singularValues`, `eckart_young` in the spectral norm, `SVD.truncate_spec`,
+`SVD.truncate_isMin`, `lstsqMinNorm_spec`; none `Proof: hard`, no `sorry` left), tested against
+SciPy and NumPy and benchmarked (`linalg.svd`); the Krylov phases are still `sorry`. The questions for the review are in the plan note; the remaining phases are revised
 after it.
 
 ## Build

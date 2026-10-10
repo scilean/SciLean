@@ -743,3 +743,13 @@ b53 = np.array([1.0, -1.0, 2.0, 0.5, 3.0])
 minnorm(svd_a53, b53, "5x3", 0.0)
 minnorm(svd_a53, b53, "5x3 cut sigma_2", 0.6)
 minnorm(svd_zcol, np.array([1.0, 2.0, 3.0, 4.0]), "zero column 4x3", 0.0)
+
+# Benchmark `linalg.svd` (`bench/problems/linalg.svd.json`) and its test (`svdA100`): the 100x50
+# matrix `A i j = (((13 i + 29 j + 7 i j + 3 i^2 + 11 j^2) % 103) - 51) / 51`; the checksum is
+# `sum(sigma)` from `scipy.linalg.svdvals` (SciPy 1.16.2).
+svd_a100 = np.array([[(((13 * i + 29 * j + 7 * i * j + 3 * i * i + 11 * j * j) % 103) - 51) / 51
+                      for j in range(50)] for i in range(100)])
+s100 = sla.svdvals(svd_a100)
+print("svd 100x50: sum sigma =", repr(float(s100.sum())), " sigma[:3] =", repr(s100[:3].tolist()),
+      " sigma_49 =", repr(float(s100[-1])), " sum sigma^2 =", repr(float((s100 ** 2).sum())),
+      " cond =", repr(float(s100[0] / s100[-1])))

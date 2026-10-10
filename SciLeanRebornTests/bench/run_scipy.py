@@ -11,8 +11,9 @@ interpolation rows (`interp1d`/`numpy.interp`, `CubicSpline`, `BarycentricInterp
 `RegularGridInterpolator`) and the optimization rows (`minimize_scalar` bounded, `minimize` with
 `Nelder-Mead`, `BFGS`, `L-BFGS-B` and `Newton-CG`) and the dense LU solve
 (`linalg.lu_factor` and `lu_solve`) and the dense least squares solve (`linalg.qr` plus
-`solve_triangular`) and the real Schur form with its eigenvalues (`linalg.schur`); any other problem (in particular gradient
-descent, `optim.gd`) is reported as `unsupported`.
+`solve_triangular`) and the real Schur form with its eigenvalues (`linalg.schur`) and the thin SVD
+(`linalg.svd`); any other problem (in particular gradient descent, `optim.gd`) is reported as
+`unsupported`.
 """
 import json
 import math
@@ -389,6 +390,28 @@ def linalg_eigen(p):
             "error": abs(last - p["reference"])}
 
 
+def linalg_svd(p):
+    """A like-for-like thin SVD: `svd(a, full_matrices=False)` forms `U`, `s` and `Vh`, as
+    `LinearAlgebra.svd` forms `U`, `σ` and `V` (not `svdvals`, which skips the vectors). LAPACK
+    `gesdd` is a bidiagonalization with divide and conquer, the Lean one is one-sided Jacobi. The
+    matrix `A i j = (((13 i + 29 j + 7 i j + 3 i² + 11 j²) % 103) - 51) / 51` (`m × n`) is built
+    inside the timed call (as in the Lean runner); the reported value is the checksum `Σ σ`;
+    `evals` is 1."""
+    import numpy as np
+    from scipy.linalg import svd
+    m, n = p["args"]["m"], p["args"]["n"]
+    ii = np.arange(m)[:, None]
+    jj = np.arange(n)[None, :]
+
+    def solve():
+        a = (((13 * ii + 29 * jj + 7 * ii * jj + 3 * ii * ii + 11 * jj * jj) % 103) - 51) / 51.0
+        u, s, vh = svd(a, full_matrices=False)
+        return float(s.sum())
+    median, least, last = time_runs(p["repetitions"], solve, lambda x: x)
+    return {"median_s": median, "min_s": least, "evals": 1,
+            "error": abs(last - p["reference"])}
+
+
 # The runnable problems by (entry, function). Each entry takes the parsed problem and returns
 # {"median_s", "min_s", "evals", "error"}; it imports scipy itself. Tolerances: `bisect`, `brentq`
 # and `newton` take `xtol`/`rtol` (`newton`'s `tol` is the absolute one); `fsolve` has only a
@@ -407,6 +430,7 @@ CATALOGUE = {
     ("LinearAlgebra.LU.factor", "diag_dominant"): linalg_lu,
     ("LinearAlgebra.lstsq", "diag_dominant_tall"): linalg_qr,
     ("LinearAlgebra.schur", "dense_nonsymmetric"): linalg_eigen,
+    ("LinearAlgebra.svd", "dense_rect"): linalg_svd,
     ("Interp.interp1D.linear", "sin_uniform"): interp_linear,
     ("Interp.interp1D.cubicSpline", "sin_uniform"): interp_spline,
     ("Interp.interp1D.lagrange", "sin_chebyshev"): interp_lagrange,

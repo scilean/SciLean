@@ -153,7 +153,7 @@
   {
    "id": "linalg",
    "title": "Linear algebra",
-   "note": "LU, triangular, tridiagonal and Cholesky solvers (Phase 2) and Householder QR with Givens rotations and full-rank least squares (Phase 3) implemented and proved; the other families are still skeleton (bodies sorry). Rows are by family, not by function."
+   "note": "LU, triangular, tridiagonal and Cholesky solvers (Phase 2), Householder QR with Givens rotations and full-rank least squares (Phase 3), the Hessenberg reduction, real Schur form and eigenvalues (Phase 4) and the SVD with truncation and minimum-norm least squares (Phase 5) implemented and proved; the Krylov families are still skeleton (bodies sorry). Rows are by family, not by function."
   }
  ],
  "rows": [
@@ -2463,7 +2463,7 @@
     },
     {
      "fn": "LinearAlgebra.lstsqMinNorm",
-     "note": "minimum-norm by SVD (Phase 5); bounds, non-negative, weighted, regularized and robust are not covered"
+     "note": "minimum-norm by SVD (rank-deficient and wide systems); bounds, non-negative, weighted, regularized and robust are not covered"
     }
    ],
    "scipy": [
@@ -3421,16 +3421,20 @@
    "id": "linalg.svd",
    "area": "linalg",
    "functionality": "SVD, pseudo-inverse, null space",
-   "status": "api",
-   "bench": false,
+   "status": "done",
+   "bench": true,
    "scilean": [
     {
      "fn": "LinearAlgebra.svd",
-     "note": "one-sided Jacobi, thin SVD"
+     "note": "thin SVD A = U Σ Vᵀ by one-sided Jacobi (Hestenes, row-cyclic sweeps, Rutishauser rotations), σ sorted nonincreasing by a stable sort, any shape (rank-deficient and wide included); V orthogonal and A = U Σ Vᵀ for every status, the orthonormality of U up to cfg.tol on convergence, and the IsSVD (and σ equal to Mathlib's singular values) for tol ≤ 0, proved at ℝ; at Float the default tol = 0 stops only on exact zeros, so pass tol = machine precision; the wide 2×3 test (exactly dependent columns, a zero singular value whose column underflows) ends in maxIter for every tol tried, while the rank-deficient 4×3 test converges; the exact trigger is not established beyond the wide case (GAP(N18))"
     },
     {
      "fn": "LinearAlgebra.SVD.truncate",
-     "note": "best rank-k approximation (Eckart–Young)"
+     "note": "best rank-k approximation (Eckart–Young): the truncation is svdTruncate and has rank at most k, and it is a best rank-k approximation in the spectral norm for tol ≤ 0, proved at ℝ"
+    },
+    {
+     "fn": "LinearAlgebra.lstsqMinNorm",
+     "note": "minimum-norm least squares x = V Σ⁺ Uᵀ b with the rank test rcond · σ₀ < σᵢ (the pseudo-inverse applied to b; proved at ℝ for rcond ≤ 0, tol ≤ 0); no pinv or null_space function, no orth"
     }
    ],
    "scipy": [

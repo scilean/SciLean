@@ -23,8 +23,8 @@ also checks `Examples.luSolve`, `Examples.tridiagonal`, `Examples.cholesky`, `Ex
 `Examples.lineFit`, `Examples.schur`, `Examples.schurEigenvalues`, `Examples.svd` and
 `Examples.lineFitMinNorm`. Phases 2 to 4 are fully tested: LU, Cholesky,
 triangular and tridiagonal solves; Householder QR, Givens rotations and full-rank least squares;
-the Hessenberg reduction, `schur` (with its kernels) and `Schur.eigenvalues`; Phase 5 so far `svd`
-(with its kernels), `SVD.truncate` and `lstsqMinNorm`. The theorems of the base entry points have
+the Hessenberg reduction, `schur` (with its kernels) and `Schur.eigenvalues`; Phase 5: `svd` (with
+its kernels), `SVD.truncate` and `lstsqMinNorm`. The theorems of the base entry points have
 no runtime content. Still to be tested, when implemented, against SciPy:
 `scipy.sparse.linalg.cg`, `gmres` and `eigsh` (Arnoldi, Lanczos, Ritz values). No test may call an
 entry point whose body is still `sorry`: compiled `sorry` panics.
@@ -192,7 +192,10 @@ Reference: `numpy.linalg.solve`, `numpy.linalg.det` and `numpy.linalg.lstsq` (Nu
   and `V` exact; the 1×1 `[[-4]]` 1 sweep, `σ = 4`, `u = -1`, `v = 1` exactly (NumPy has the signs
   the other way); the 50×30 `qrA50` (`Σσ = 111.45731116114659`, `σ₀ = 6.626993734593848`,
   `σ₂₉ = 0.8903052161486511`, `Σσ² = ‖A‖_F² = 495.7692`, condition number 7.44) 9 sweeps
-  (`max |U Σ Vᵀ - A| = 8e-15`, `max |Vᵀ V - I| = 8e-15`). `Examples.svd` (default config) is
+  (`max |U Σ Vᵀ - A| = 8e-15`, `max |Vᵀ V - I| = 8e-15`); the 100×50 matrix `svdA100` of the
+  `linalg.svd` benchmark (`Σσ = 275.5999045529858` from `scipy.linalg.svdvals`, condition number
+  4.06) 10 sweeps (`max |U Σ Vᵀ - A| = 1.3e-14`, `max |Vᵀ V - I| = 1.2e-14`). `Examples.svd`
+  (default config) is
   `converged` in 1 sweep with `σ = [3, 2]`, `U = [[1,0],[0,1],[0,0]]` and `V = 1`, exact.
   `maxIter := 1` gives status `maxIter` after one sweep with `A = U Σ Vᵀ` still. At the default
   `tol = 0` the generic 5×3 runs the 30 sweeps to `maxIter` (a rotation with `γ` at the rounding
@@ -1384,6 +1387,14 @@ def pairsOrthogonal {m n : ℕ} (w : Float^[m * n]) (tol : Float) : Bool :=
     j ≤ i || (colInner w i j).abs ≤
       tol * (Float.sqrt (colInner w i i) * Float.sqrt (colInner w j j))
 
+/-- The 100×50 matrix of the `linalg.svd` benchmark,
+`(((13 i + 29 j + 7 i j + 3 i² + 11 j²) % 103) - 51) / 51` (full column rank, condition number
+4.06). -/
+def svdA100 : Float^[100, 50] := Tensor.ofFn fun ij : Fin 100 × Fin 50 =>
+  let i := ij.1.val
+  let j := ij.2.val
+  (((13 * i + 29 * j + 7 * i * j + 3 * i * i + 11 * j * j) % 103 : ℕ).toFloat - 51.0) / 51.0
+
 /-- The generic 5×3 matrix of the Jacobi kernel tests (full rank). -/
 def svdA53 : Float^[5, 3] :=
   ⊞[[1.0, 2.0, 0.5], [0.3, -1.0, 4.0], [2.5, 1.5, -0.5], [-1.0, 0.7, 2.0], [0.2, 3.0, 1.0]]
@@ -1636,6 +1647,17 @@ def checkSVDWith (pre : String)
   expectNear s!"{pre} svd 50×30 σ₂₈ (scipy)" sig50[28]! 1.2281961247638888 (1e-12 * 1.23)
   expectNear s!"{pre} svd 50×30 σ₂₇ (scipy)" sig50[27]! 1.3209056555118968 (1e-12 * 1.32)
   expectNear s!"{pre} svd 50×30 Σσ² = ‖A‖_F²" (sig50.foldl (fun a x => a + x * x) 0) 495.7692 1e-10
+  -- the 100×50 matrix of the `linalg.svd` benchmark (`svdA100`, full column rank, condition number
+  -- 4.06): `Σσ = 275.5999045529858` and the extreme values from `scipy.linalg.svdvals`; 10 sweeps
+  -- (measured), `max |U Σ Vᵀ - A| = 1.3e-14` and `max |Vᵀ V - I| = 1.2e-14`
+  let s100 ← checkSVDCase s!"{pre} svd 100×50" svd svdA100 cfg
+    [8.933952449677768, 8.624358405704813, 8.532666712479802] 0 10 .converged 1e-13 1e-13
+  let sig100 := svdSigmas s100
+  expectNear s!"{pre} svd 100×50 Σσ (scipy)" (sig100.foldl (· + ·) 0) 275.5999045529858
+    (1e-12 * 275.6)
+  expectNear s!"{pre} svd 100×50 σ₄₉ (scipy)" sig100[49]! 2.2018771607722485 (1e-12 * 2.2)
+  expectNear s!"{pre} svd 100×50 Σσ² = ‖A‖_F²" (sig100.foldl (fun a x => a + x * x) 0)
+    1701.4698193002691 1e-9
   -- `maxIter := 1` on the generic 5×3: one rotating sweep, status `maxIter`, `A = U Σ Vᵀ` still
   let s1 := svd svdA53 { cfg with maxIter := 1 }
   expect s!"{pre} svd maxIter 1 status" (s1.status == .maxIter) s!"{repr s1.status}"

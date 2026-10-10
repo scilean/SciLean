@@ -1,0 +1,11 @@
+{
+  "id": "linalg.svd",
+  "entry": "LinearAlgebra.svd",
+  "function": "dense_rect",
+  "args": {"m": 100, "n": 50},
+  "config": {"tol": 2.220446049250313e-16},
+  "output": "sigma_sum",
+  "reference": 275.5999045529858,
+  "tol": 1e-8,
+  "repetitions": 20
+}

@@ -171,6 +171,8 @@ when `σ[b] ≤ σ[a]`, and equal values keep their order (`List.mergeSort` is s
 def order (n : ℕ) (sigma : R^[n]) : List (Fin n) :=
   (List.finRange n).mergeSort (fun a b => rle (sigma.get b) (sigma.get a))
 
+/-- `order n sigma` is a list of `n` indices (a permutation of `Fin n`), so `perm` is total.
+Proof: routine (`List.length_mergeSort`, `List.length_finRange`). -/
 theorem length_order (n : ℕ) (sigma : R^[n]) : (order n sigma).length = n := by
   simp [order, List.length_mergeSort]
 

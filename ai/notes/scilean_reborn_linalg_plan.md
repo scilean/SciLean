@@ -54,6 +54,17 @@ and `schur_eigenvalues` are one-line delegations without `sorry`, with `Theory/H
 `sorry` (`Proof: hard`). The `linalg.eigen` comparison row is `done` and there is a `linalg.eigen`
 benchmark. Phases 5–7 still have `sorry` bodies and theorems.
 
+**State after Phase 5:** the SVD and minimum-norm least squares are complete. `svd` (one-sided
+Jacobi, thin, any shape, stable descending sort, a `Status` and the sweep count), `SVD.truncate`
+and `lstsqMinNorm` are implemented, and the seven base theorems `svd_spec`,
+`IsSVD.sigma_eq_singularValues`, `svd_sigma_eq_singularValues`, `eckart_young`,
+`SVD.truncate_spec`, `SVD.truncate_isMin` and `lstsqMinNorm_spec` are one-line delegations
+without `sorry`, with `Theory/Jacobi.lean`, `Theory/JacobiFinish.lean`, `Theory/EckartYoung.lean`,
+`Theory/MinNorm.lean` and the extended `Theory/SVD.lean` and `Theory/LeastSquares.lean` (Mathlib
+only); no `Proof: hard` theorem is left `sorry`. `Examples.svd` and `Examples.lineFitMinNorm` are
+computable. The `linalg.svd` comparison row is `done` and there is a `linalg.svd` benchmark.
+Phases 6–7 still have `sorry` bodies and theorems.
+
 ## Scope
 
 Topics, each with a proposed shape (Phase 1 settles names and signatures):
@@ -717,9 +728,10 @@ tags of the four proved theorems were updated to the routes the Spec took (`hess
 `schurT`, `blockEigs`); the Spec proved them through the Theory recurrences, not by the sketches of
 the skeleton, and nothing else in the base text of the topic is stale.
 
-## Phase 5: Singular value decomposition and rank-deficient least squares
+## Phase 5: Singular value decomposition and rank-deficient least squares [done]
 
-Decided in Phase 1 (Q8): one-sided Jacobi (Hestenes), Golub–Kahan stays the alternative.
+All of this is done and no `Proof: hard` theorem is left `sorry` (see the settled details below,
+and the Findings). The original scope: decided in Phase 1 (Q8): one-sided Jacobi (Hestenes), Golub–Kahan stays the alternative.
 `Theory/SVD.lean` has `IsSVD A U σ V` (thin, covers rank-deficient and wide `A`) and
 `svdTruncate`. To do (`sorry` now): `svd` (row-cyclic pairs, Rutishauser rotations, final stable
 sort), `SVD.truncate`, `lstsqMinNorm`; theorems `svd_spec` (`A = U Σ Vᵀ` for every `tol`;
@@ -737,6 +749,135 @@ the N18 fix, as the Phase 4 ones do. The exactness theorems that take `htol : cf
 check them only numerically. The Frobenius-norm lemmas `frobSq`, `frobSq_conj` and
 `frobSq_eq_zero_iff` of `Theory/Rotation.lean` are for square `Matrix (Fin n) (Fin n) ℝ`, not for
 the rectangular `m × n` matrices of `svd`.
+
+### Phase 5: settled details
+
+- File layout: `Theory/Jacobi.lean` (imports `Theory/SVD.lean`), `Theory/JacobiFinish.lean`
+  (imports `Theory/Jacobi.lean`), `Theory/EckartYoung.lean` (imports `Theory/SVD.lean`),
+  `Theory/MinNorm.lean` (imports `Theory/SVD.lean` and `Theory/LeastSquares.lean`), all Mathlib only
+  in the namespace `Theory.LinearAlgebra.SVD`; `Theory/SVD.lean` extended (`exists_isSVD`,
+  `sigma_eq_singularValues`, `svdTruncate_apply`, `rank_svdTruncate_le`) and
+  `Theory/LeastSquares.lean` (`minNorm_of_normal_of_eq_transpose_mulVec`); `Impl/SVD.lean` (imports
+  `Impl/QR.lean` for `QR.flatIdx`, `Impl/Hessenberg.lean` for `Hessenberg.identity`,
+  `Impl/Scalar.lean`) and `Spec/SVD.lean` (imports `Spec/QR.lean`, `Spec/Hessenberg.lean`,
+  `Spec/Schur.lean`, `Spec/LeastSquares.lean`, `Spec/Norm.lean`). Base `LinearAlgebra.lean`:
+  `svd`, `SVD.truncate`, `lstsqMinNorm` delegate to `Impl`, the seven theorems to `Theory` or
+  `Spec`; the import lines of the four new Theory modules and of `Impl/SVD` were added.
+- Flat storage and kernels (`Impl/SVD.lean`, namespace `SVD`): `W : R^[m * n]` and `V : R^[n * n]`
+  row-major (`QR.flatIdx`), `for_all_fast` loops that allocate nothing in the inner loops, scalars
+  compared only through `req`/`rle`/`rlt`/`rabs`. One function per event: `colDots` (the three
+  accumulators `α, β, γ` in one row loop), `skip`, `rotation`, `rotateCols` (for `W` with `m` rows
+  and for `V` with `n` rows), `pair`, `sweep` (the nested loops `i ∈ [0, n)`, `j ∈ [i + 1, n)`),
+  `maxSweeps` (`30` for `cfg.maxIter = 0`), `iterate` (structural recursion on the fuel; the count
+  includes the final rotation-free sweep, and fuel `0` gives `(w, v, its, false)`); then
+  `colNorms`, `order`, `perm`, `finish`; `truncateFlat`, `minNorm`, `residual`. The `svd` reindexes
+  `A` in and the results out as `schur` does.
+- The order: `SVD.order n σ = (List.finRange n).mergeSort (fun a b => rle σ[b] σ[a])`: Lean core's
+  `List.mergeSort` is stable and has `List.pairwise_mergeSort` and `List.mergeSort_perm`
+  (`Array.qsort` is not stable), so equal singular values keep the column order; `perm` reads the
+  `k`-th element with the length proof `length_order`. The Theory copy `orderT` / `sortPerm`
+  (`List.Nodup.getEquivOfForallMemList`) is an `Equiv`, which makes `V.submatrix id π` orthogonal
+  by `submatrix_transpose_mul_self`.
+- The Theory copy and the Spec route: `Theory/Jacobi.lean` mirrors each kernel on
+  `Matrix (Fin m) (Fin n) ℝ` (`colDotsT`, `skipT`, `rotationT`, `rotateColsT`, `pairT`, with the
+  loop step `pairAtT` on `ℕ` indices and a bounds `dite`, `sweepRowT`, `sweepT` as folds over
+  `List.range` and `List.range'`, `iterateT`) and proves the invariant `W = A V ∧ Vᵀ V = 1`
+  (`JacInv`, with `rotateColsT_eq_mul` and `jacobiRot_orthogonal`), the no-rotation fact
+  `sweepT_rot_false` through the flat fold over `pairsT`, and `iterateT_conv`; `Theory/JacobiFinish`
+  adds `finishT`, `svdT` and `svdT_spec` (the eight clauses of the base `svd_spec`). The Spec
+  proves each Impl kernel equal to its copy with no hypothesis on the data (`colDots_real`,
+  `skip_real`, `rotation_real`, `mat_rotateColsT`, `pair_real`, `sweep_real`, `iterate_real`,
+  `colNorms_real`, `perm_real`, `finish_real`, `ent_addLoop`/`truncateFlat_real`,
+  `minNorm_cLoop`/`minNorm_xLoop`/`minNorm_real`) with the Phase 4 technique (`by_cases` on the
+  Theory-form condition, then `simp only [h, ↓reduceIte]`); `matrixEquiv_svd` and
+  `finvecEquiv_lstsqMinNorm` read the results through `matrixEquiv`/`finvecEquiv`. Existence
+  (`exists_isSVD`) goes through the spectral theorem for `Aᵀ A`, Eckart–Young through the
+  dimension count `rank (B W) ≤ k < k + 1` for the first `k + 1` columns `W` of `V`, minimum norm
+  through `x = Aᵀ z` and Pythagoras.
+- The test tolerance: every `svd`, `SVD.truncate` and `lstsqMinNorm` test passes
+  `tol = 2.220446049250313e-16` (the plan's recommendation) and converges with it; the
+  fallback `√nI · 2.22e-16` was not needed for any converging case (Jacobi's attainable
+  orthogonality `|uᵢᵀ uⱼ|` is `≤ 1.2 eps` on the 50×30 and 100×50 matrices, within the `+ 1e-15`
+  allowance of the test) and did not help the wide 2×3, which ends in `maxIter` for every `tol`
+  tried (see the Findings). The default `tol = 0` is tested separately (`Examples.svd`,
+  `Examples.lineFitMinNorm`, and a generic 5×3 that runs 30 sweeps).
+- Benchmark `linalg.svd` (`SciLeanRebornTests/bench/problems/linalg.svd.json`; Lean runner entry
+  `("LinearAlgebra.svd", "dense_rect")`, SciPy runner `linalg_svd`): `svd` with
+  `tol = 2.220446049250313e-16` on the 100×50 matrix
+  `(((13 i + 29 j + 7 i j + 3 i² + 11 j²) % 103) - 51) / 51` (the leading block of the `linalg.eigen`
+  matrix; full column rank, condition number 4.06); the output is the checksum `Σ σ`, reference
+  `275.5999045529858` from `scipy.linalg.svdvals`. The SciPy runner times
+  `svd(a, full_matrices=False)` (which forms `U` and `Vh`, as ours forms `U` and `V`). The same
+  matrix is a test (`svdA100`: 10 sweeps, `max |U Σ Vᵀ - A| = 1.3e-14`, `max |Vᵀ V - I| =
+  1.2e-14`, the checksum at relative `1e-12`). The comparison row is `done` with `bench: true`.
+
+**Findings (Phase 5).** No `Proof: hard` theorem is left `sorry`: all seven base theorems of the
+topic (`svd_spec`, `IsSVD.sigma_eq_singularValues`, `svd_sigma_eq_singularValues`, `eckart_young`,
+`SVD.truncate_spec`, `SVD.truncate_isMin`, `lstsqMinNorm_spec`) are one-line delegations, proved
+without `sorry`, and `#print axioms` shows only propext, Classical.choice and Quot.sound for each.
+The existence of the SVD (`exists_isSVD`) and Eckart–Young, expected to be hard, were routine
+through Mathlib's spectral theorem for the symmetric `T* T` and `LinearMap.singularValues`. The
+Theory modules have no `sorry` and no NumLean import; every new public declaration has a docstring
+with a `Proof:` tag. Gaps used: N18 (the Jacobi test `SVD.skip`, the `σⱼ = 0` guard of
+`SVD.finish`, the `rcond` test of `lstsqMinNorm`; all in design §12), N9 (flat Lean loops), N11
+(flat indices), N3 (`rlt`/`rle`) and N10 (`rabs`); no new gap. Timings of benchmark `linalg.svd`
+(100×50, 10 sweeps, `tol = 2.22e-16`, 20 repetitions, each call including the matrix
+construction; load average 1.6): Lean `Float` median 0.0120 s (min 0.0117 s) and SciPy 1.16.2
+`svd(full_matrices=False)` (`gesdd`) median 0.00185 s (min 0.00168 s), checksum error 1.1e-13
+(Lean) and 5.7e-14 (SciPy): Lean is about 6.5 times slower than LAPACK (N9). Measured `Float`
+accuracy (never a theorem): every `svd` test case has `σ` within relative 1e-12 of
+`scipy.linalg.svdvals`, `max |U Σ Vᵀ - A| ≤ 1.3e-14` and `max |Vᵀ V - I| ≤ 1.2e-14` (`9e-16`
+and `4e-16` on the 5×3), unit columns of `U` within `8e-16` and `|uᵢᵀ uⱼ| ≤ 1.2 eps`; the singular
+vectors agree with NumPy to `1e-12` up to the sign of each pair; `SVD.truncate` agrees with
+`U[:, :k] diag(s[:k]) Vh[:k]` to `1e-12`; `lstsqMinNorm` agrees with `numpy.linalg.lstsq` and
+`scipy.linalg.pinv` to `1e-12`. Sweep counts (`tol = 2.22e-16`, the final rotation-free sweep
+included): 1 for an orthogonal `W` (`Examples.svd`) and for the ties `diag(2, 1, 2)`, 2 for a zero
+column, 3 for the generic 5×3, 6 for the rank-deficient 4×3, 8 for the 50×10 least squares matrix,
+9 for the 50×30, 10 for the 100×50 benchmark matrix (about `n / 5`).
+
+What Jacobi does at `Float` with the default `tol = 0` (`GAP(N18)`): the test `γ = 0 ∨ |γ| ≤ 0`
+is exact, so a generic matrix never stops on it and runs to `maxIter` (`30` sweeps; the generic
+5×3), but the rotations are orthogonal at every sweep, so `A = U Σ Vᵀ` and `Vᵀ V = I` stay at
+rounding level after any number of sweeps (checked at 30): unlike the Francis iteration there is
+no loss of orthogonality, only a wasted tail of sweeps. `Examples.svd` (`W` already orthogonal:
+`γ = 0` exactly) and `Examples.lineFitMinNorm` (one column pair: the second sweep finds an exact
+`0`) converge in 1 and 2 sweeps, so the default threshold does not hurt the examples. This bears
+on the Phase 4 default-threshold question as follows: `cfg.tol` is shared, and option 1 (the N18
+test `max (cfg.tol, machinePrec · √nI)` of `gesvj`) fixes both `schur` and `svd`; option 3 (a
+default `tol = eps`) would make every generic SVD test converge in 3 to 10 sweeps, as the tests
+with explicit `tol` do. **New finding:** a relative threshold is not enough for the wide 2×3
+test matrix `[[1,2,3],[4,5,6]]`, which ends in `maxIter` after 30 sweeps for `tol` from 1 to 100
+times eps (the only input found with this behaviour): three columns in `ℝ²` have `σ₂ = 0`, the dependent column is
+shrunk by about `eps` per rotation until `α = ‖wⱼ‖²` underflows to `0`, so that the threshold
+`tol √(α β)` is `0` while `γ` of its denormal entries is not; the rotation then is the identity
+(`ζ²` overflows, `t = 0`) and an overflow-safe `t` does not clear them either (tried in a scratch
+copy). Every output other than
+the status is right (`σ₂ = 0` exactly, its column of `U` exactly `0`, `A = U Σ Vᵀ`, `V`
+orthogonal, the first two singular vectors as NumPy's, and `lstsqMinNorm` returns the correct
+minimum-norm solution with status `maxIter`). The rank-deficient 4×3 (column 2 = column 0 +
+column 1) does converge with `tol = eps`, in 6 sweeps, and the 4×3 with an exactly zero column in
+2; why the wide case differs, and which other inputs with an exactly zero singular value behave
+like it, was not investigated, so the exact trigger is not established beyond the wide 2×3 case.
+The likely fix (not tried) is an absolute floor as in `gesvj` (a column with
+`‖wⱼ‖ ≤ machinePrec · ‖A‖` is treated as zero and skipped); that is part of the N18 refactor, not
+of this phase. Related: at `rcond = 0` the `rcond` test of
+`lstsqMinNorm` keeps the rounding-level `σ₂` of the rank-deficient 4×3 test matrix (`x ≈ 3e15`,
+tested), which is why the tests pass NumPy's default `rcond = max(m, n) · eps` (`machinePrec · max nI nJ · σ₀`,
+the N18 threshold); `lstsqMinNorm` needs no default of its own as `rcond` is an argument.
+
+Stale base texts that need a base-file `decision` (statements and signatures are unchanged; these
+texts were not touched): (1) the 'Skeleton for review' paragraph of the module docstring of
+`LinearAlgebra.lean` (it lists the bodies that delegate as of Phase 1 and says the proofs are
+`sorry`); (2) the docstring of `svd_spec` states the orthogonality bound as `|uᵢᵀ uⱼ| ≤ cfg.tol`
+while the statement has `max cfg.tol 0` (the same for `cfg.tol ≥ 0`); (3) the `SVD.status`
+docstring (`maxIter` "if the off-diagonal threshold `Config.tol` was not reached") does not say
+that at `Float` an input with an exactly zero singular value can end in `maxIter` also for a positive
+`tol` (the wide 2×3 test; the rank-deficient 4×3 test converges) (N18).
+The proof tags of the seven theorems were updated to the routes the Spec took (`svdT`,
+`pinvSolve`, `exists_ker_mem_span_cols`); the sketches differed in the dimension count of
+`eckart_young` (done with `rank (B W) ≤ k`, not by intersecting two subspaces) and in
+`sigma_eq_singularValues` (through the characteristic polynomial and `sort_roots_charpoly_eq_eigenvalues`),
+and nothing else in the base text of the topic is stale.
 
 ## Phase 6: Krylov subspaces: Arnoldi, Lanczos, Ritz values
 
@@ -774,6 +915,13 @@ disappears from `#print axioms` of `cgInPlace_eq` and `gmresInPlace_eq`.
 
 ## Findings
 
+- Phase 5, `svd` with the default `cfg.tol = 0` at `Float` (`GAP(N18)`): the Jacobi test stops only
+  on exact zeros, so a generic matrix runs the `30` sweeps to `maxIter`, with `A = U Σ Vᵀ` and
+  `Vᵀ V = I` at rounding level (no loss of orthogonality, unlike Phase 4's long run). The wide 2×3
+  test matrix ends in `maxIter` also with `tol = eps`: its dependent column underflows (`α = 0`
+  makes the threshold `0`), so the N18 fix probably needs an absolute floor, not only a relative
+  `max (cfg.tol, machinePrec · √nI)`; the rank-deficient 4×3 test converges, and the exact trigger
+  was not established beyond the wide case. See the Phase 5 Findings above.
 - Phase 4 (s8), `schur` with the default `cfg.tol = 0` at `Float` (`GAP(N18)`): nothing deflates
   but exact zeros, so a generic matrix converges only where entries underflow to an exact `0`
   (rounding-dependent: the real 3×3 test matrix takes 11 steps instead of 1) and otherwise runs to

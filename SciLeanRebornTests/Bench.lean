@@ -18,8 +18,9 @@ optimization rows (`Optim.minimize1D` on `quad_plus_sin`, `Optim.nelderMead`, `O
 `.bfgs` and `.lbfgs` and `Optim.minimizeNewton` on Rosenbrock, `Optim.minimize` with
 `.gradientDescent` on a convex quadratic), and the dense solve `LinearAlgebra.LU.factor` with
 `LU.solve` on a 100×100 diagonally dominant matrix and the least squares solve `LinearAlgebra.lstsq`
-(Householder QR) on a 200×50 matrix, and `LinearAlgebra.schur` with `Schur.eigenvalues` on a 100×100
-dense nonsymmetric matrix, all at `Float`. A problem
+(Householder QR) on a 200×50 matrix, `LinearAlgebra.schur` with `Schur.eigenvalues` on a 100×100
+dense nonsymmetric matrix, and `LinearAlgebra.svd` (one-sided Jacobi, `U`, `σ` and `V` formed) on a
+100×50 dense matrix, all at `Float`. A problem
 whose `entry`/`function` is not in the catalogue is reported as `unsupported`. Measure as in
 `ai/notes/design.md` §8: a warm-up call, the minimum and the median of `repetitions` calls,
 results forced.
@@ -211,6 +212,18 @@ def eigenChecksum (n : Nat) (tol : Float) : Float :=
   if s.status == .converged then
     let e := s.eigenvalues
     (List.finRange n).foldl (fun acc i => acc + e.1[i] + e.2[i].abs) 0
+  else Float.ofScientific 0 true 0 / 0
+
+/-- The closed-form dense rectangular matrix `A i j = (((13 i + 29 j + 7 i j + 3 i² + 11 j²) % 103)
+- 51) / 51` (`m × n`); returns the checksum of `LinearAlgebra.svd A cfg` with `cfg.tol := tol`: the
+sum of the singular values (NaN if the sweeps do not converge). -/
+def svdChecksum (m n : Nat) (tol : Float) : Float :=
+  let A : Float^[m, n] := Tensor.ofFn fun ij : Fin m × Fin n =>
+    let i := ij.1.val
+    let j := ij.2.val
+    (((13 * i + 29 * j + 7 * i * j + 3 * i * i + 11 * j * j) % 103 : Nat).toFloat - 51.0) / 51.0
+  let s := LinearAlgebra.svd A { tol := tol }
+  if s.status == .converged then (List.finRange n).foldl (fun acc j => acc + s.sigma[j]) 0
   else Float.ofScientific 0 true 0 / 0
 
 /-- The closed-form integrand `e^{-x²}`. -/
@@ -461,6 +474,17 @@ def catalogue : List ((String × String) × (Problem → IO Measurement)) :=
       let run : IO Float := do
         let t ← gt
         pure (eigenChecksum n t)
+      let (median, least, r) ← timeRuns p.repetitions run id
+      return { medianS := median, minS := least, evals := 1, error := (r - ref).abs })
+  , (("LinearAlgebra.svd", "dense_rect"), fun p => do
+      let m ← getNat p.args "m"
+      let n ← getNat p.args "n"
+      let tol ← getFloat p.config "tol"
+      let ref ← scalarReference p
+      let gt ← hide tol
+      let run : IO Float := do
+        let t ← gt
+        pure (svdChecksum m n t)
       let (median, least, r) ← timeRuns p.repetitions run id
       return { medianS := median, minS := least, evals := 1, error := (r - ref).abs })
   , (("Interp.interp1D.linear", "sin_uniform"), fun p => do

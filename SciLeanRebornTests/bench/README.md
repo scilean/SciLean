@@ -90,6 +90,7 @@ catalogue has its `(entry, function)` pair.
 | `linalg.lu` | `LinearAlgebra.LU.factor` | `diag_dominant` | `n` (100), `diag` (20) | `LU.factor` then `LU.solve` | `linalg.lu_factor` then `lu_solve` |
 | `linalg.qr` | `LinearAlgebra.lstsq` | `diag_dominant_tall` | `m` (200), `n` (50), `diag` (10) | `lstsq` (Householder QR, `Qᵀ b`, back substitution) | `linalg.qr(mode='economic')` then `solve_triangular` |
 | `linalg.eigen` | `LinearAlgebra.schur` | `dense_nonsymmetric` | `n` (100); `config.tol` | `schur` (Hessenberg, Francis QR, `Q`) then `Schur.eigenvalues` | `linalg.schur(output='real')` then the blocks of `T` |
+| `linalg.svd` | `LinearAlgebra.svd` | `dense_rect` | `m` (100), `n` (50); `config.tol` | `svd` (one-sided Jacobi, `U`, `σ`, `V`) | `linalg.svd(full_matrices=False)` |
 
 * Interpolation rows: the timed call samples `sin` (or `sin x sin y`) at the nodes, builds the
   interpolant and evaluates it once at `x` (`(x, y)`), since the base `Interp1D` stores data only and
@@ -115,6 +116,15 @@ catalogue has its `(entry, function)` pair.
   `-1.8627450980393332 + 251.82651555583965`), `evals` is 1. The Lean runner reports NaN if the
   iteration does not converge. The SciPy runner times `schur(output='real')` (which also forms
   `Z`, as `LinearAlgebra.schur` forms `Q`) and the block reading, not `eigvals` (`geev`, no `Z`).
+* `dense_rect` (`linalg.svd`): the same entries `A i j = (((13 i + 29 j + 7 i j + 3 i² + 11 j²) % 103) - 51) / 51`
+  as a 100×50 matrix (`m × n`; full column rank, condition number 4.06); the timed call builds `A`
+  and runs `svd` with `cfg.tol := config.tol` (`2.220446049250313e-16`, the machine precision: with
+  the default `tol = 0` the sweeps stop only on exact zeros, which at `Float` ends in `maxIter`, see
+  the Findings of the linear algebra plan); `output` is `sigma_sum`, the sum of the singular values
+  (`reference` from `scipy.linalg.svdvals`, `275.5999045529858`), `evals` is 1. The Lean runner
+  reports NaN if the sweeps do not converge (10 sweeps are needed). The SciPy runner times
+  `svd(a, full_matrices=False)`, which forms `U` and `Vh` as `LinearAlgebra.svd` forms `U` and
+  `V`, not `svdvals`.
 * `exp_neg_sq`: `f x = e^{-x²}`; `quad.adaptive` is `∫₋₁¹ = 1.493648265624854`, `quad.infinite` is
   `∫ℝ = √π`. `moments`: `f x = (x, x²)`, `∫₀¹ = (1/2, 1/3)` (max-norm error). `exp`: `f x = eˣ`,
   `∫₀¹ = e - 1`.
