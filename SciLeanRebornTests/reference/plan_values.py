@@ -1318,3 +1318,23 @@ for name, Ab, kw in [("cyclic shift", shift3g, {}), ("nilpotent shift", nil3g, {
                      ("cyclic shift restart 3", shift3g, {"restart": 3}),
                      ("cyclic shift restart 2 (stagnates)", shift3g, {"restart": 2})]:
     gmres_report(name, Ab, e0g, np.zeros(3), idx=(0, 1, 2), **kw)
+
+# Benchmark `linalg.iterative` (`bench/problems/linalg.iterative.json`): `LinearAlgebra.cg` on the
+# matrix-free 1D Laplacian `tridiag(-1, 2, -1)` of size `n = 1000` with `b = 1`, `x0 = 0`,
+# `rtol = 1e-10`, `atol = 0` (`scipy.sparse.linalg.cg`, SciPy 1.16.2, and `cg_model` of this
+# script). With `b = 1` the Krylov space has dimension `n / 2`, so CG terminates exactly after 500
+# iterations and, the data being dyadic, returns the exact integers `x_i = (i + 1)(n - i) / 2`:
+# the largest entry is `125250.0` (error `0.0` in float64) whatever `rtol` is. The tracked and the
+# recomputed residual norms agree at every iteration (they are `566.39…`, `354.26…`, `142.13…`, `2.0`
+# after 100, 250, 400, 499 iterations and exactly `0` at 500).
+import scipy.sparse as sp_bench
+
+n_it = 1000
+a_it = sp_bench.diags([-np.ones(n_it - 1), 2.0 * np.ones(n_it), -np.ones(n_it - 1)], [-1, 0, 1],
+                      format="csr")
+b_it = np.ones(n_it)
+x_it, info_it = sp_cg(a_it, b_it, rtol=1e-10, atol=0.0)
+xe_it = np.array([(i + 1) * (n_it - i) / 2 for i in range(n_it)])
+print("benchmark linalg.iterative: n = 1000, rtol = 1e-10: scipy info", info_it,
+      " x_max", repr(float(x_it.max())), " |x - exact|_max", float(np.abs(x_it - xe_it).max()),
+      " exact max", repr(float(xe_it.max())))

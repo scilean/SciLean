@@ -79,6 +79,20 @@ is left `sorry`. `Examples.ritzValues` is computable. The `linalg.eigen-iterativ
 is `done` and there is a `linalg.eigen-iterative` benchmark. Phase 7 still has `sorry` bodies and
 theorems (the Krylov solvers `cgInPlace`, `gmresInPlace` and their theorems).
 
+**State after Phase 7:** the Krylov solvers are complete and the plan is done. `cgInPlace`
+(preconditioned CG on in-place operators, buffers `x, r, z, p, q`, `matvecs = iterations + 2`) and
+`gmresInPlace` (restarted GMRES with right preconditioning, modified Gram–Schmidt, Givens
+rotations, `matvecs = iterations + cycles + 1`) are implemented, `cg` and `gmres` are defined from
+them, and `cgInPlace_eq`, `gmresInPlace_eq`, `cg_minimizes`, `cg_finite_termination`,
+`cg_error_le` and `gmres_minimizes` are proved (one-line delegations without `sorry`; `#print
+axioms` shows only `propext`, `Classical.choice` and `Quot.sound`), with `Theory/CG.lean`,
+`Theory/Chebyshev.lean`, `Theory/CGBound.lean` and `Theory/GMRES.lean` (Mathlib only), `Impl/CG.lean`,
+`Impl/GMRES.lean`, `Spec/CG.lean` and `Spec/GMRES.lean`. No `Proof: hard` theorem of the phase is
+left `sorry` (`cg_error_le` was proved from Mathlib's Chebyshev polynomials); the only `sorry`
+left in the area are the two `Proof: hard` Schur theorems of Phase 4. `Examples.cgLaplacian` and
+`Examples.gmresConvection` are computable. The `linalg.iterative` comparison row is `done` and there
+is a `linalg.iterative` benchmark.
+
 ## Scope
 
 Topics, each with a proposed shape (Phase 1 settles names and signatures):
@@ -1031,9 +1045,10 @@ them only numerically.
   same recurrence with NumPy vector operations and `eigh_tridiagonal` (no fixed-`k` Lanczos in
   SciPy). The comparison row keeps the note that there is no restarted eigensolver or partial SVD.
 
-## Phase 7: Krylov solvers: conjugate gradients and GMRES
+## Phase 7: Krylov solvers: conjugate gradients and GMRES [done]
 
-`cg` and `gmres` are defined from `cgInPlace` and `gmresInPlace`, and `cgInPlace_eq`,
+All of this is done and no `Proof: hard` theorem is left `sorry` (see the settled details below,
+and the Findings). The original scope: `cg` and `gmres` are defined from `cgInPlace` and `gmresInPlace`, and `cgInPlace_eq`,
 `gmresInPlace_eq` are proved. To do (`sorry` now): the bodies of `cgInPlace` (preconditioned CG,
 breakdown on `ρ₀ ≤ 0`, `pᵀAp ≤ 0`, `ρ' ≤ 0`, `matvecs = iterations + 2`, buffers `x, r, z, p, q`)
 and `gmresInPlace` (right preconditioning, modified Gram–Schmidt, Givens rotations,
@@ -1052,8 +1067,156 @@ From Phase 6, to reuse: GMRES's modified Gram–Schmidt is `Impl.LinearAlgebra.A
 lemmas of `Spec/Arnoldi.lean` (`GAP(N19)`); `Lanczos`-style breakdown tests are the exact `req β 0`
 (`GAP(N18)`), and a `b = 0` start is an exact test that applies no operator.
 
+### Phase 7: settled details
+
+- File layout. Mathlib only: `Theory/CG.lean` (imports `Theory/Krylov.lean`; the mirror `cgT`, the
+  invariant, the Galerkin theorem, minimization, finite termination), `Theory/Chebyshev.lean`
+  (Mathlib's Chebyshev polynomials only), `Theory/CGBound.lean` (imports `Theory/CG.lean` and
+  `Theory/Chebyshev.lean`), `Theory/GMRES.lean` (imports `Theory/Arnoldi.lean`, `Theory/CG.lean` for
+  `CGOutcome`, `Theory/Rotation.lean` for `givensT`); `Impl/CG.lean`, `Impl/GMRES.lean` (imports
+  `Impl/Arnoldi.lean` for `Arnoldi.mgs`, `Impl/Givens.lean`, `Impl/QR.lean` for `flatIdx`);
+  `Spec/CG.lean` (imports `Impl/CG.lean`, `Theory/CG.lean`, `Theory/CGBound.lean`,
+  `Spec/Norm.lean`, `Spec/Scalar.lean`) and `Spec/GMRES.lean` (imports `Spec/Arnoldi.lean`,
+  `Spec/Lanczos.lean`, `Spec/Schur.lean` for `givens_real`, `Spec/CG.lean` for `CG.statusOf`).
+  The base `LinearAlgebra.lean` has the import lines and the bodies of `cgInPlace` and
+  `gmresInPlace` delegate to `Impl`, the six theorems to `Spec`; statements, signatures and
+  docstrings are unchanged, only the `Proof:` tags (the `Proof: hard` of `cg_error_le` and the
+  `planned` ones now name their routes).
+- The buffer protocol: `A x y` returns `A x` written into `y`, `M r z` returns `M r` written into
+  `z`, and the solvers pass their own buffers (`q` and `z` for CG, `w` and `z` for GMRES), so an
+  operator that really writes into its buffer is tested equal to the pure one; at `ℝ` the Spec
+  reads operators that ignore their buffers (`fun x _ => A x`), which is the base `cg` and `gmres`.
+- CG, the order of the tests (`Impl/CG.lean`; `CG.threshold` is `max (rtol ‖b‖) atol`, the stopping
+  test `‖r‖ ≤ thr`, `CG.maxIters` `10 n` for `maxIter = 0`): the stopping test for `x₀`
+  (`converged`, 0 iterations); `z₀ = M r₀`, `ρ₀ ≤ 0` (`breakdown`, 0 iterations); per iteration
+  `q = A p`, `δ = pᵀ q`, `δ ≤ 0` (`breakdown`, the iteration counted, `x` unchanged), `α = ρ / δ`,
+  `x`, `r` updated, the iteration counted, the stopping test (`converged`), the budget (`maxIter`,
+  before any `M`), `z = M r`, `ρ' ≤ 0` (`breakdown`), `p`. The stopping test always precedes a
+  breakdown test, so a zero residual with a nonnegative threshold is `converged` (this is what the
+  finite termination proof uses). `residualNorm = ‖b - A x‖` is recomputed with one more `A` into
+  the `q` buffer and `matvecs = iterations + 2` (including the initial and the final residual).
+- GMRES, the order (`Impl/GMRES.lean`): one cycle is `start` (`v₀ = r₀ / β`, `g = β e₀`, `g` reset
+  on a restart), then steps `z = M vⱼ`, `w = A z`, `Arnoldi.mgs` (the modified Gram–Schmidt of
+  Phase 6, reused), `hⱼ₊₁ⱼ = ‖w‖`, the earlier rotations on the column (`applyRotations`), the new
+  one (`rotate`: `givens`, `h[j, j] = rⱼⱼ`, `h[j + 1, j] = 0`, `g[j + 1] = -s gⱼ`, `g[j] = c gⱼ`);
+  `hⱼ₊₁ⱼ = 0` is a lucky breakdown (`converged` if `rⱼⱼ ≠ 0`, `breakdown` with one solution
+  column fewer if `rⱼⱼ = 0`), otherwise `vⱼ₊₁ = w / hⱼ₊₁ⱼ` and the stopping test `|gⱼ₊₁| ≤ thr`.
+  The driver (`GMRES.outer`, fuel `maxIt + 1` cycles) computes the true residual of `x` at every
+  cycle start, counts the cycle, and tests `β ≤ thr` (`converged`), `β = 0` (`converged`, only with
+  a negative threshold), `maxIt ≤ its` (`maxIter`), then runs the cycle with the budget
+  `maxIt - its`, `backSolve`, `z ← M (V y)`, `x ← x + z`; only a full cycle with budget left is
+  followed by another, and the budget wins over a restart (so a run that uses the budget exactly
+  at the end of a cycle starts no further cycle). The cycle length is `restart`, `maxIt` for
+  `restart = 0`; the storage (basis `(m + 1)` nested vectors, flat `h`, `cs`, `sn`, `g`, buffers)
+  is allocated once; `matvecs = iterations + cycles + 1` where `cycles` counts the started cycles,
+  each of which computes one residual, and the final residual is the `+ 1`.
+- Theory mirrors: `cgThresholdT`, `cgLoopT`, `cgT` with `CGOutcome` (`converged`, `breakdown`,
+  `maxIter`, the local copy of `Status`); `GMRESStoreT` (basis `ℕ → E`, `H : ℕ → ℕ → ℝ` by
+  `setEntry`, `cs sn g : ℕ → ℝ` by `Function.update`), `startT`, `rotPassStepT`/`applyRotationsT`
+  (a fold over `List.range j`), `rotateT`, `gmresStepT` (`mgsT`, the step operator `A (M v)`),
+  `cycleT`, `backStepT`/`backSolveT`, `combineT`, `gmresOuterT`, `gmresT`; the operator buffers do
+  not exist in the mirror.
+- Spec route: `CG.loop_real` and `cg_real` (induction on the fuel; `dot_eq_inner_tensor`,
+  `rnorm_eq_norm_tensor`, `rle_real`, `rmax_real`); for GMRES the storage is read by `storeN`
+  (`basisN`, `hN`, `vecN`), the loops through `LU.forAllIn'_rco_result` and the local
+  `forAllIn'_range'_foldl` (the inner loop of the back substitution and the combination are
+  `List.range'` folds), then `step_real`, `cycle_real`, `outer_real` (any storage: the cycle
+  reuses it) and `gmres_real` from the zero storage. The status is `CG.statusOf` of the outcome.
+- Theory route of each theorem. `cg_minimizes`: the CG invariant `CGInv` (`x - x₀ ∈ Kⱼ`,
+  `r = b - A x ∈ Kⱼ₊₁`, `r ⊥ Kⱼ`, `p ∈ Kⱼ₊₁`, `p` `A`-conjugate to `Kⱼ`, `ρ = ‖r‖²`) is carried
+  through the loop for every outcome (`cgLoopT_galerkin`: breakdown only at `r = 0`, so also the
+  breakdown stops satisfy it), so `x - x⋆` is `A`-orthogonal to `Kₖ` and Pythagoras
+  (`energyNorm_le_add_of_orth`) gives the minimum. `cg_finite_termination`: while `r ≠ 0` the
+  Krylov spaces grow strictly (`CGResInv.krylov_lt`, `r ∈ Kⱼ₊₁` orthogonal to `Kⱼ`), so after at
+  most `n` iterations `Kₙ = ⊤` and `r = 0`, where the zero threshold passes; the dimension is
+  `finrank ℝ ℝ^[I] = nI` through a local `FiniteDimensional` instance. `cg_error_le`:
+  `exists_poly_chebyshev_bound` (`Chebyshev.T` composed with the affine map of `[μ, L]` to
+  `[-1, 1]`, `|T_k| ≤ 1` there, and `T_k((L + μ)/(L - μ)) ≥ ((√κ + 1)/(√κ - 1))ᵏ / 2` through
+  `cosh (k θ)`, `θ = log ((s + 1)/(s - 1))`), the spectral reduction `energyNorm_aeval_le` on the
+  eigenvector basis of the symmetric `A` (the bounds `μ ≤ λᵢ ≤ L` from the two hypotheses at the
+  unit eigenvectors), `aeval_mem_krylov` (`deg < k` gives `p(A) b ∈ Kₖ`) and `p = (divX p) X + 1`.
+  `gmres_minimizes`: the rotation algebra (a Givens rotation of the coefficients and of the basis
+  pair keeps `Σ aₗ Uₗ`, orthonormality and span), the first-cycle invariant `GmresInv` (the Arnoldi
+  relation in the rotated basis `U = rotBasisUpTo`: `A vₗ = Σ_{i ≤ l} Rᵢₗ Uᵢ`, `R` upper
+  triangular with positive diagonal, `r₀ = Σ gᵢ Uᵢ`), `cycleT_post` for every outcome,
+  `backSolveT_spec` (`R y = g`), so the residual is `gₜ Uₜ` (zero after a lucky breakdown with
+  `rⱼⱼ ≠ 0`), orthogonal to `A Kₖ`, and Pythagoras (`GmresPost.minimizes`); a run without a
+  restart within the run (`restart = 0 ∨ iterations ≤ restart`) is the first cycle
+  (`gmresT_minimizes`). The theorem is for `M = id`, as the base statement.
+- Tests (`SciLeanRebornTests/LinearAlgebra.lean`; references in `reference/plan_values.py`):
+  `checkCGWith` on the Impl and the base `cgInPlace`, `checkCGPure` (the base `cg` equal to
+  `cgInPlace` bit for bit), `checkGMRESCycle`, `checkGMRESWith`, `checkGMRESPure`,
+  `Examples.cgLaplacian` and `Examples.gmresConvection`; cases and tolerances are documented at
+  each check (CG and GMRES entries and sums within `1.3e-15` / `3.6e-15` of the NumPy models,
+  tolerance `1e-13`; the exact lucky breakdowns of the cyclic and nilpotent shifts; the three CG
+  breakdowns on dyadic data; GMRES(2) stagnating on the cyclic shift).
+- Benchmark `linalg.iterative`: `LinearAlgebra.cg` on the matrix-free 1D Laplacian of size 1000
+  with `b = 1`, `rtol = 1e-10`, `atol = 0` (`laplacian1d` in the catalogue of both runners),
+  output the largest entry `125250.0` (error `0`: CG terminates exactly after `n / 2 = 500`
+  iterations on this dyadic data), `evals` the applications of `A` (`502` in Lean with the two
+  residuals, `500` in SciPy); the SciPy runner is `scipy.sparse.linalg.cg` on a `sparse.diags`
+  matrix.
+
 ## Findings
 
+- Phase 7, nothing is `Proof: hard` left `sorry`: the one hard theorem of the phase, `cg_error_le`,
+  is proved (a Chebyshev polynomial bound from Mathlib's `Chebyshev.T` and a spectral reduction on
+  the eigenvector basis), and `#print axioms` of `cgInPlace_eq`, `gmresInPlace_eq`, `cg_minimizes`,
+  `cg_finite_termination`, `cg_error_le` and `gmres_minimizes` shows only `propext`,
+  `Classical.choice` and `Quot.sound`; the base files have no `sorry` of their own
+  (`schur_theorem` and `schur_theorem_real` delegate to the two `Proof: hard` `sorry`s of
+  `Theory/Schur.lean`, Phase 4), no `Theory/` module imports NumLean and every public declaration of the
+  phase has a docstring. NumLean gaps used: `GAP(N18)` (the three CG breakdown tests `δ ≤ 0`,
+  `ρ₀ ≤ 0`, `ρ' ≤ 0`; the GMRES lucky breakdown tests `hⱼ₊₁ⱼ = 0` and `rⱼⱼ = 0`, and the start test
+  `β = 0`; all exact), `GAP(N16)` (the inner product in `hpos`, and no `Module.Finite` instance
+  for `ℝ^[I]`: a local one from `Tensor.finvecEquiv`), `GAP(N19)` (the GMRES basis is a nested
+  tensor, read through `basisN`; `basisN_curry_zero` is local), `GAP(N9)` (Lean loops, no Krylov
+  kernels), `GAP(N7)` (three temporaries per CG iteration: `α • p`, `α • q`, `β • p`; `(1/β) • r₀`,
+  `(1/hⱼ₊₁ⱼ) • w`, `yᵢ • vᵢ` and `x + z` in GMRES) and `GAP(N11)` (the rotated Hessenberg storage
+  is flat). No new gap.
+- Phase 7, what the theorems do not say. `cg_minimizes`, `cg_finite_termination` and `cg_error_le`
+  are for `M = id` (the base statements); a symmetric positive definite preconditioner needs the
+  same proofs in the `M`-inner product, not done. `gmres_minimizes` is without preconditioner and
+  without a restart within the run; for the restarted run no convergence statement is made (GMRES(m)
+  can stagnate: the cyclic shift with `restart = 2` returns `x = 0` after every cycle and ends in
+  `maxIter`, tested) and right preconditioning is the same theorem for `A M`, not stated. At `Float`
+  the exact breakdown tests only fire on exactly dependent data: an `A` that is positive definite
+  only in exact arithmetic or nearly singular continues with a rounding-level `δ`, `ρ'` or
+  `hⱼ₊₁ⱼ`.
+- Phase 7, measured `Float` behaviour (NumPy models of the recurrences, the same arithmetic as the
+  Lean code to the order of summation). CG, tracked against recomputed residual: at the stopping
+  iteration of the 50×50 tests the tracked `‖r‖` and the recomputed `‖b - A x‖` agree to `1.8e-15`
+  (`choleskyD50`, 8 iterations, `3.4e-10`), `7e-17` (`cgScaled50`, 21 iterations, `4.9e-9`) and
+  `2e-16` (Jacobi, 8 iterations, `3.8e-10`); when the iteration is continued past convergence the
+  tracked residual goes to `1e-57` while the recomputed one stagnates at `2.4e-14`, `3.9e-14` and
+  `2.3e-14` (the attainable accuracy); on the benchmark (the 1D Laplacian of size 1000, `b = 1`) the
+  two agree at every iteration (`566.39…`, `354.26…`, `142.13…`, `2.0` after 100, 250, 400, 499
+  iterations) and both are exactly `0` after 500, with the exact integers as the solution (so the
+  default iteration limit `10 n` and `rtol` do not matter there). The Laplacian of size 20 (10
+  iterations) and the generic tests give the same iteration counts in Lean, the NumPy model and
+  SciPy's callback (8, 21 and 8 for the three 50×50 CG cases, 27 and 32 for the two unpreconditioned
+  GMRES ones, 10 for the convection stencil). GMRES with modified Gram–Schmidt: on the diagonally
+  dominant nonsymmetric `gmresA50` the basis loses orthogonality as the residual converges,
+  `max |Vᵀ V - I|` is `6e-13`, `4e-9`, `6e-5` and `0.6` after 10, 20, 30 and 40 steps (the
+  residual `|g|` is `1e-2`, `2e-6`, `2e-10`, `9e-15`), but the least squares residual `|gⱼ₊₁|`
+  and the solution stay right (the true residual of `x = V y` equals `|g|` to rounding, and the
+  stopping test fires at step 27); on `hessA50` (condition number 1589) the loss is `7e-14` after 49
+  steps, and on the nonnormal convection stencil of size 200 it is `1e-14` for cycles of 50, 100
+  and 150 steps; the Arnoldi relation residual stays at `1e-15` to `6e-14`. The Lean code
+  agrees with the model to `3.6e-15` in entries and sums.
+- Phase 7, benchmark `linalg.iterative` (`n = 1000`, `rtol = 1e-10`, 20 repetitions after a warm-up
+  call, eleven runs of each runner on this machine, `uptime` load average `1.3` to `1.9`): in the
+  three quiet runs Lean has minimum `8.8` to `9.0 ms` (medians `9.5` to `9.7 ms`) and
+  `scipy.sparse.linalg.cg` `6.1` to `6.7 ms`, so Lean is about 1.5 times slower; in eight later
+  runs with other plans running both were noisy, Lean `9.3` to `16.7 ms` and SciPy `11.1` to
+  `13.8 ms` (minima), which is parity within the noise; errors `0` for both. Not final.
+- Stale base texts that need a base-file `decision` (statements and signatures are unchanged; not
+  touched), in addition to the two of Phase 6 below: (3) the docstring of `gmresInPlace` calls the
+  right preconditioning and the true-residual stopping test "the recommendation for the review",
+  and the module docstring of the Krylov solvers section (and the docstring of `cg`) calls restarts,
+  preconditioners and further solvers "review questions"; all of it is now the implemented and
+  tested behaviour; (4) the 'Skeleton for review' paragraph of the module docstring (1 below) still
+  says that the Krylov bodies and proofs are `sorry`.
 - Phase 6, nothing is `Proof: hard`: all eleven base theorems of the phase are proved at `ℝ` and
   `#print axioms` of each shows only `propext`, `Classical.choice` and `Quot.sound`. NumLean gaps
   used: `GAP(N18)` (the two exact breakdown tests, and `schur`'s deflation test inherited by the

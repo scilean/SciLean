@@ -20,8 +20,9 @@ optimization rows (`Optim.minimize1D` on `quad_plus_sin`, `Optim.nelderMead`, `O
 `LU.solve` on a 100×100 diagonally dominant matrix and the least squares solve `LinearAlgebra.lstsq`
 (Householder QR) on a 200×50 matrix, `LinearAlgebra.schur` with `Schur.eigenvalues` on a 100×100
 dense nonsymmetric matrix, `LinearAlgebra.svd` (one-sided Jacobi, `U`, `σ` and `V` formed) on a
-100×50 dense matrix, and `LinearAlgebra.lanczosCoeffs` with `LanczosCoeffs.ritzValues` (60 steps on
-the matrix-free 1D Laplacian of size 2000), all at `Float`. A problem
+100×50 dense matrix, `LinearAlgebra.lanczosCoeffs` with `LanczosCoeffs.ritzValues` (60 steps on
+the matrix-free 1D Laplacian of size 2000) and `LinearAlgebra.cg` (conjugate gradients on the
+matrix-free 1D Laplacian of size 1000 with `b = 1`), all at `Float`. A problem
 whose `entry`/`function` is not in the catalogue is reported as `unsupported`. Measure as in
 `ai/notes/design.md` §8: a warm-up call, the minimum and the median of `repetitions` calls,
 results forced.
@@ -244,6 +245,17 @@ def lanczosRitzMax (n k : Nat) (tol : Float) : Float :=
     (List.finRange k).foldl (fun m i => if m < r[i] then r[i] else m)
       (-1.0e300)
   else Float.ofScientific 0 true 0 / 0
+
+/-- `LinearAlgebra.cg` on the matrix-free 1D Laplacian `laplacian1d n` with `b = 1`, `x₀ = 0` and
+`cfg.rtol := rtol` (`atol = 0`, the default iteration limit `10 n`, no preconditioner); returns the
+largest entry of the solution (NaN unless the status is `converged`) and `matvecs`, the applications
+of `A` including those of the initial and the final residual. -/
+def cgLaplacianMax (n : Nat) (rtol : Float) : Float × Nat :=
+  let b : Float^[n] := Tensor.ofFn fun _ : Fin n => 1
+  let r := LinearAlgebra.cg (laplacian1d n) b 0 { rtol := rtol }
+  if r.status == .converged then
+    ((List.finRange n).foldl (fun m i => if m < r.x[i] then r.x[i] else m) (-1.0e300), r.matvecs)
+  else (Float.ofScientific 0 true 0 / 0, r.matvecs)
 
 /-- The closed-form integrand `e^{-x²}`. -/
 def expNegSq (x : Float) : Float := Float.exp (-(x * x))
@@ -517,6 +529,16 @@ def catalogue : List ((String × String) × (Problem → IO Measurement)) :=
         pure (lanczosRitzMax n k t)
       let (median, least, r) ← timeRuns p.repetitions run id
       return { medianS := median, minS := least, evals := k, error := (r - ref).abs })
+  , (("LinearAlgebra.cg", "laplacian1d"), fun p => do
+      let n ← getNat p.args "n"
+      let rtol ← getFloat p.config "rtol"
+      let ref ← scalarReference p
+      let gr ← hide rtol
+      let run : IO (Float × Nat) := do
+        let t ← gr
+        pure (cgLaplacianMax n t)
+      let (median, least, r) ← timeRuns p.repetitions run (·.1)
+      return { medianS := median, minS := least, evals := r.2, error := (r.1 - ref).abs })
   , (("Interp.interp1D.linear", "sin_uniform"), fun p => do
       let n ← getNat p.args "n"
       timeInterp p n fun a b x => sinInterp .linear n a b x false)

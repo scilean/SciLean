@@ -92,6 +92,7 @@ catalogue has its `(entry, function)` pair.
 | `linalg.eigen` | `LinearAlgebra.schur` | `dense_nonsymmetric` | `n` (100); `config.tol` | `schur` (Hessenberg, Francis QR, `Q`) then `Schur.eigenvalues` | `linalg.schur(output='real')` then the blocks of `T` |
 | `linalg.svd` | `LinearAlgebra.svd` | `dense_rect` | `m` (100), `n` (50); `config.tol` | `svd` (one-sided Jacobi, `U`, `σ`, `V`) | `linalg.svd(full_matrices=False)` |
 | `linalg.eigen-iterative` | `LinearAlgebra.lanczosCoeffs` | `laplacian1d` | `n` (2000), `k` (60); `config.tol` | `lanczosCoeffs` then `LanczosCoeffs.ritzValues` | the same `k`-step recurrence (NumPy, `sparse.diags`) then `linalg.eigh_tridiagonal` (SciPy has no fixed-`k` Lanczos: `eigsh` restarts) |
+| `linalg.iterative` | `LinearAlgebra.cg` | `laplacian1d` | `n` (1000); `config.rtol` | `cg` (matrix-free, unpreconditioned, `atol = 0`) | `sparse.linalg.cg` on a `sparse.diags` matrix (`rtol`, `atol = 0`) |
 
 * Interpolation rows: the timed call samples `sin` (or `sin x sin y`) at the nodes, builds the
   interpolant and evaluates it once at `x` (`(x, y)`), since the base `Interp1D` stores data only and
@@ -139,6 +140,18 @@ catalogue has its `(entry, function)` pair.
   Lanczos** (`sparse.linalg.eigsh` is ARPACK, which restarts and reorthogonalizes, so it is not a
   like-for-like row): the SciPy runner times the same recurrence written with NumPy vector
   operations on a `sparse.diags` matrix, followed by `eigh_tridiagonal(eigvals_only=True)`.
+* `laplacian1d` (`linalg.iterative`): the same matrix-free 1D Laplacian of size `n = 1000` with
+  `b = 1` and `x₀ = 0`; the timed call runs `LinearAlgebra.cg` with `cfg.rtol := config.rtol`
+  (`1e-10`; `atol = 0`, no preconditioner, the default iteration limit `10 n`) and `output` is
+  `x_max`, the largest entry of the solution (`reference` `125250.0`, the maximum of the exact
+  solution `xᵢ = (i + 1)(n - i) / 2`, which float64 CG reproduces exactly: with `b = 1` the Krylov
+  space has dimension `n / 2`, CG terminates exactly after 500 iterations and the data are
+  dyadic, so the error is `0` and the iteration count does not depend on `rtol`). `evals` is the
+  number of applications of `A`: Lean's `matvecs = iterations + 2 = 502` (the initial and the
+  recomputed final residual included), the SciPy runner's count is one per iteration, `500`, from
+  an untimed run with a callback (SciPy skips `A x₀` for `x₀ = 0`). The Lean runner reports NaN
+  unless the status is `converged`. The SciPy runner times `scipy.sparse.linalg.cg` on a
+  `sparse.diags` matrix built inside the timed call.
 * `exp_neg_sq`: `f x = e^{-x²}`; `quad.adaptive` is `∫₋₁¹ = 1.493648265624854`, `quad.infinite` is
   `∫ℝ = √π`. `moments`: `f x = (x, x²)`, `∫₀¹ = (1/2, 1/3)` (max-norm error). `exp`: `f x = eˣ`,
   `∫₀¹ = e - 1`.

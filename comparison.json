@@ -153,7 +153,7 @@
   {
    "id": "linalg",
    "title": "Linear algebra",
-   "note": "LU, triangular, tridiagonal and Cholesky solvers (Phase 2), Householder QR with Givens rotations and full-rank least squares (Phase 3), the Hessenberg reduction, real Schur form and eigenvalues (Phase 4), the SVD with truncation and minimum-norm least squares (Phase 5) and the Arnoldi and Lanczos decompositions with Ritz values (Phase 6) implemented and proved; the Krylov solvers (cg, gmres) are still skeleton (bodies sorry). Rows are by family, not by function."
+   "note": "LU, triangular, tridiagonal and Cholesky solvers (Phase 2), Householder QR with Givens rotations and full-rank least squares (Phase 3), the Hessenberg reduction, real Schur form and eigenvalues (Phase 4), the SVD with truncation and minimum-norm least squares (Phase 5) and the Arnoldi and Lanczos decompositions with Ritz values (Phase 6) and the Krylov solvers cg and gmres (Phase 7) implemented and proved; the only sorry left in the area are the proofs of the two Schur theorems for general matrices (complex and real, Phase 4, Proof: hard). Rows are by family, not by function."
   }
  ],
  "rows": [
@@ -3537,16 +3537,16 @@
    "id": "linalg.iterative",
    "area": "linalg",
    "functionality": "Iterative (Krylov) solvers for linear systems",
-   "status": "api",
-   "bench": false,
+   "status": "done",
+   "bench": true,
    "scilean": [
     {
      "fn": "LinearAlgebra.cg",
-     "note": "preconditioned CG, matrix-free; cgInPlace is the in-place form"
+     "note": "preconditioned CG, matrix-free; cgInPlace is the in-place form (buffers x, r, z, p, q allocated once, matvecs = iterations + 2, the stopping test before every breakdown test); proved at ℝ for a symmetric positive definite A: the iterate lies in x₀ + K_k and minimizes the error in the energy norm over it (cg_minimizes), it converges in at most n iterations to the exact solution with a zero threshold (cg_finite_termination), and the A-norm error is at most 2((√κ - 1)/(√κ + 1))ᵏ times the initial one (cg_error_le, from a Chebyshev polynomial bound proved here); the three breakdown tests are exact sign tests (GAP(N18)), so a breakdown of a generic matrix at Float is not detected before the residual underflows"
     },
     {
      "fn": "LinearAlgebra.gmres",
-     "note": "restarted GMRES with right preconditioning; gmresInPlace is the in-place form"
+     "note": "restarted GMRES with right preconditioning, modified Gram–Schmidt and Givens rotations; gmresInPlace is the in-place form (memory O(restart · n), matvecs = iterations + cycles + 1); proved at ℝ without a restart within the run: the iterate minimizes the residual over x₀ + K_k, also after a lucky breakdown (gmres_minimizes); the lucky breakdown tests are exact (GAP(N18)); restarted GMRES can stagnate (tested on the cyclic shift) and no convergence bound for it is claimed; no MINRES, BiCGSTAB or LSQR"
     }
    ],
    "scipy": [

@@ -29,14 +29,20 @@ triangular and tridiagonal solves; Householder QR, Givens rotations and full-ran
 the Hessenberg reduction, `schur` (with its kernels) and `Schur.eigenvalues`; Phase 5: `svd` (with
 its kernels), `SVD.truncate` and `lstsqMinNorm`; Phase 6: `arnoldi`, `lanczos`, `lanczosCoeffs`,
 the Ritz blocks and the Ritz values (`checkArnoldiWith`, `checkLanczosWith`, `checkRitzWith`). The
-theorems of the base entry points have no runtime content. Phase 7 so far: `cgInPlace` and `cg`
-(`checkCGWith`, `checkCGPure`) and `Examples.cgLaplacian`, and the kernels of one GMRES cycle
+theorems of the base entry points have no runtime content. Phase 7 is fully tested: the
+preconditioned conjugate gradients `cgInPlace` and `cg` on the Impl and the base names
+(`checkCGWith`, `checkCGPure`, `Examples.cgLaplacian`), against `scipy.sparse.linalg.cg` (SciPy
+1.16.2) and the NumPy model `cg_model` of exactly this recurrence in `reference/plan_values.py`
+(statuses, `iterations`, `matvecs = iterations + 2`); the kernels of one GMRES cycle
 (`GMRES.start`, `GMRES.cycle` with `GMRES.step`, `GMRES.applyRotations` and `GMRES.rotate`,
-`GMRES.backSolve`, `GMRES.combine`; `checkGMRESCycle`) against the NumPy model `gmres_cycle_model`
-of `reference/plan_values.py`, and `gmresInPlace` and `gmres` (`checkGMRESWith`, `checkGMRESPure`)
-and `Examples.gmresConvection` against `scipy.sparse.linalg.gmres` and the NumPy model
-`gmres_model`. No test may call an entry point whose body is still `sorry`: compiled `sorry`
-panics.
+`GMRES.backSolve`, `GMRES.combine`; `checkGMRESCycle`) against the NumPy model `gmres_cycle_model`;
+and restarted GMRES `gmresInPlace` and `gmres` (`checkGMRESWith`, `checkGMRESPure`,
+`Examples.gmresConvection`) against `scipy.sparse.linalg.gmres` (compared by `x` only,
+unpreconditioned: SciPy's `maxiter` counts restart cycles and its `M` is a left preconditioner) and
+the NumPy model `gmres_model` (statuses, `iterations`, cycles, `matvecs = iterations + cycles +
+1`). SciPy reports no iteration count for `cg` and `gmres` (the callback counts them: 8 and 21 for
+the two 50×50 CG cases, 27 and 32 for the two GMRES ones, as in the models). No test may call an
+entry point whose body is still `sorry`: compiled `sorry` panics.
 
 Reference: `numpy.linalg.solve`, `numpy.linalg.det` and `numpy.linalg.lstsq` (NumPy 2.3.3) and
 `scipy.linalg.lu`, `scipy.linalg.solve_triangular`, `scipy.linalg.cholesky`,
@@ -46,10 +52,12 @@ Reference: `numpy.linalg.solve`, `numpy.linalg.det` and `numpy.linalg.lstsq` (Nu
 and `eigsh` call ARPACK, which restarts and reorthogonalizes), so the Phase 6 references are the
 NumPy 2.3.3 models of the same recurrences in `reference/plan_values.py` (`arnoldi_model`,
 `lanczos_model`) and `numpy.linalg.eigvals`/`eigvalsh` of the Ritz blocks. The `linalg.lu`,
-`linalg.qr`, `linalg.eigen`, `linalg.svd` and `linalg.eigen-iterative` benchmarks
-(`bench/problems/linalg.lu.json`, `linalg.qr.json`, `linalg.eigen.json`, `linalg.svd.json`,
-`linalg.eigen-iterative.json`) use NumPy 2.3.3 and SciPy 1.16.2 as well; the last one runs 60
-Lanczos steps and the Ritz values on the 1D Laplacian of size 2000.
+`linalg.qr`, `linalg.eigen`, `linalg.svd`, `linalg.eigen-iterative` and `linalg.iterative`
+benchmarks (`bench/problems/linalg.lu.json`, `linalg.qr.json`, `linalg.eigen.json`,
+`linalg.svd.json`, `linalg.eigen-iterative.json`, `linalg.iterative.json`) use NumPy 2.3.3 and SciPy
+1.16.2 as well; the last two run 60 Lanczos steps and the Ritz values on the 1D Laplacian of size
+2000, and conjugate gradients (`rtol = 1e-10`, 500 iterations to the exact solution) on the 1D
+Laplacian of size 1000 with `b = 1`.
 
 * `[[0,2,1],[1,1,1],[2,1,3]] x = [1,2,3]` needs pivoting (zero leading entry); NumPy gives
   `[1.6666666666666667, 0.6666666666666666, -0.3333333333333333]`.

@@ -73,7 +73,7 @@ tridiagonal solves, Cholesky, Householder QR and least squares, Hessenberg and r
 SVD and minimum-norm least squares, Arnoldi, Lanczos and Ritz values, and the matrix-free `cg` and
 `gmres` with in-place variants), with the specification theorems at ℝ. Bodies and proofs are
 `sorry` except the direct solvers of Phase 2, the orthogonal transformations of Phase 3 and the
-Schur form and eigenvalues of Phase 4, the SVD of Phase 5 and the Krylov subspaces of Phase 6, which are implemented, proved and tested (and benchmarked against SciPy): LU with partial pivoting (`LU.factor`, `solve`, `lower`, `upper`,
+Schur form and eigenvalues of Phase 4, the SVD of Phase 5, the Krylov subspaces of Phase 6 and the Krylov solvers of Phase 7, which are implemented, proved and tested (and benchmarked against SciPy): LU with partial pivoting (`LU.factor`, `solve`, `lower`, `upper`,
 `det`, `factor_spec`, `factor_isSome_iff`, `det_eq`), the lower and upper triangular solves,
 Cholesky (`factor`, `solve`, `factor_spec`, `factor_isSome_iff`, `mulVec_solve`) and the
 tridiagonal solves. Phase 2 is done and no `Proof: hard` theorem of it is left `sorry`
@@ -103,9 +103,20 @@ operators with an exact breakdown test and no reorthogonalization, proved at ℝ
 no `sorry` left in the Krylov subspaces section), tested against NumPy models of the same
 recurrences and `eigvals`/`eigvalsh` of the Ritz blocks, and benchmarked (`linalg.eigen-iterative`:
 60 Lanczos steps and the Ritz values on the 1D Laplacian of size 2000, against the same recurrence
-in NumPy, since SciPy has no fixed-`k` Lanczos); `Examples.ritzValues` is computable. The Krylov
-solvers `cg` and `gmres` (Phase 7) are still `sorry`. The questions for the review are in the plan
-note; the remaining phase is revised after it.
+in NumPy, since SciPy has no fixed-`k` Lanczos); `Examples.ritzValues` is computable. Phase 7 is
+done: preconditioned conjugate gradients (`cgInPlace`, and `cg` defined from it) and restarted
+GMRES with right preconditioning (`gmresInPlace` and `gmres`; modified Gram–Schmidt, Givens
+rotations) are implemented on matrix-free in-place operators, with the stopping tests, breakdown
+statuses and counts (`matvecs = iterations + 2`, `iterations + cycles + 1`) of their docstrings,
+proved at ℝ (`cgInPlace_eq`, `gmresInPlace_eq`; `cg_minimizes` (optimality in the energy norm),
+`cg_finite_termination`, `cg_error_le` (the condition-number bound, through a Chebyshev polynomial
+bound proved from Mathlib's Chebyshev polynomials) and `gmres_minimizes` (without a restart within
+the run); none `Proof: hard` is left `sorry`), tested against `scipy.sparse.linalg.cg` and `gmres`
+and NumPy models of the same recurrences, and benchmarked (`linalg.iterative`: CG on the 1D
+Laplacian of size 1000); `Examples.cgLaplacian` and `Examples.gmresConvection` are computable. The
+only `sorry` left in the linear algebra area is the two `Proof: hard` Schur theorems of Phase 4
+(`schur_theorem`, `schur_theorem_real`, in `Theory/Schur.lean`). The questions for the review are in
+the plan note.
 
 ## Build
 
