@@ -309,7 +309,9 @@ Conventions fixed by the skeleton, which Phases 2–7 keep:
 - Krylov indexing: `steps` counts the steps that produced a new vector, so `v₀ … v_steps` exist;
   a breakdown at `steps < k` means `h[steps+1, steps] = 0`; rows and columns after `steps` are 0.
 - `cgInPlace_eq` and `gmresInPlace_eq` are proved at a general `R`; their `#print axioms` shows
-  `sorryAx` only because the bodies of `cgInPlace` and `gmresInPlace` are `sorry`. Phase 7 removes it.
+  `sorryAx` only because the bodies of `cgInPlace` and `gmresInPlace` are `sorry`. Phase 7 removed
+  it (the bodies are implemented; `#print axioms` shows only `propext`, `Classical.choice`,
+  `Quot.sound`).
 - `Proof: hard` theorems: `schur_theorem`, `schur_theorem_real`, `cg_error_le` (and
   `Cholesky.factor_isSome_iff`, proved in Phase 2); they may stay `sorry` with the plan's reason
   if the phase cannot prove them.
@@ -1108,8 +1110,10 @@ lemmas of `Spec/Arnoldi.lean` (`GAP(N19)`); `Lanczos`-style breakdown tests are 
   followed by another, and the budget wins over a restart (so a run that uses the budget exactly
   at the end of a cycle starts no further cycle). The cycle length is `restart`, `maxIt` for
   `restart = 0`; the storage (basis `(m + 1)` nested vectors, flat `h`, `cs`, `sn`, `g`, buffers)
-  is allocated once; `matvecs = iterations + cycles + 1` where `cycles` counts the started cycles,
-  each of which computes one residual, and the final residual is the `+ 1`.
+  is allocated once, at the full cycle length (so `restart = 0` on a problem of size `n` allocates
+  a flat `h` of `(10 n + 1) · 10 n` entries up front, see the Findings); `matvecs = iterations +
+  cycles + 1` where `cycles` counts the started cycles, each of which computes one residual, and
+  the final residual is the `+ 1`.
 - Theory mirrors: `cgThresholdT`, `cgLoopT`, `cgT` with `CGOutcome` (`converged`, `breakdown`,
   `maxIter`, the local copy of `Status`); `GMRESStoreT` (basis `ℕ → E`, `H : ℕ → ℕ → ℝ` by
   `setEntry`, `cs sn g : ℕ → ℝ` by `Function.update`), `startT`, `rotPassStepT`/`applyRotationsT`
@@ -1204,6 +1208,17 @@ lemmas of `Spec/Arnoldi.lean` (`GAP(N19)`); `Lanczos`-style breakdown tests are 
   steps, and on the nonnormal convection stencil of size 200 it is `1e-14` for cycles of 50, 100
   and 150 steps; the Arnoldi relation residual stays at `1e-15` to `6e-14`. The Lean code
   agrees with the model to `3.6e-15` in entries and sums.
+- Phase 7, memory of `gmresInPlace` with `restart = 0` (not blocking, not changed): the cycle
+  length is then `maxIt`, which is `10 n` for `maxIter = 0`, and the storage is allocated once at
+  that length, whatever number of steps the run needs. The flat Hessenberg `h` has `(m + 1) · m`
+  entries and the basis `(m + 1) · n`: for `n = 1000`, `m = 10000` that is about `1e8` entries
+  (about 800 MB) for `h` and `1e7` (80 MB) for the basis, even when the run converges in a few
+  steps. The documented contract is memory `O(restart · n)`, which the call meets only when
+  `restart` is given (a sensible `restart` is `20` to `50`); with `restart = 0` the caller should
+  set a small `cfg.maxIter` too. Fixes that keep the base statements: size the storage by
+  `min m n` (in exact arithmetic a cycle breaks down after at most `n` steps; at `Float` the
+  exact test may not fire, so the cycle would then have to end as a full one), or grow it by
+  doubling; both change the settled storage protocol, so the owner decides.
 - Phase 7, benchmark `linalg.iterative` (`n = 1000`, `rtol = 1e-10`, 20 repetitions after a warm-up
   call, eleven runs of each runner on this machine, `uptime` load average `1.3` to `1.9`): in the
   three quiet runs Lean has minimum `8.8` to `9.0 ms` (medians `9.5` to `9.7 ms`) and
