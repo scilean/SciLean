@@ -21,6 +21,7 @@ public import SciLeanReborn.LinearAlgebra.Spec.Lanczos
 public import SciLeanReborn.LinearAlgebra.Spec.LeastSquares
 public import SciLeanReborn.LinearAlgebra.Spec.LU
 public import SciLeanReborn.LinearAlgebra.Spec.QR
+public import SciLeanReborn.LinearAlgebra.Spec.Ritz
 public import SciLeanReborn.LinearAlgebra.Spec.Schur
 public import SciLeanReborn.LinearAlgebra.Spec.SVD
 public import SciLeanReborn.LinearAlgebra.Spec.Triangular
@@ -1115,7 +1116,8 @@ theorem lanczos_eq_arnoldi (A : ℝ^[I] →ₗ[ℝ] ℝ^[I]) (hA : A.IsSymmetric
 /-- The Ritz values of `a` are those of its Ritz block: the entries `i < m` of
 `a.ritzValues cfg` are the real and imaginary parts of `(schur a.ritzBlock cfg).eigenvalues`
 (the entries of `Fin m` sent into `Fin k` by `Fin.castLE`), and the entries from `m` on are `0`.
-Proof: routine (by unfolding `Arnoldi.ritzValues`, once its body is implemented). -/
+Proof: routine (`Spec/Ritz.lean`: unfold `Arnoldi.ritzValues`; the entries `i < m` are read
+through the padding, the others are `0`; no hypothesis on `cfg`). -/
 theorem Arnoldi.ritzValues_spec {k : ℕ} (a : Arnoldi ℝ I k) (cfg : Config ℝ) :
     (∀ i : Fin a.ritzSize,
       Tensor.finvecEquiv (K := ℝ) (a.ritzValues cfg).1 (Fin.castLE (min_le_right _ _) i) =
@@ -1125,7 +1127,7 @@ theorem Arnoldi.ritzValues_spec {k : ℕ} (a : Arnoldi ℝ I k) (cfg : Config �
     ∀ i : Fin k, a.ritzSize ≤ i →
       Tensor.finvecEquiv (K := ℝ) (a.ritzValues cfg).1 i = 0 ∧
         Tensor.finvecEquiv (K := ℝ) (a.ritzValues cfg).2 i = 0 :=
-  sorry
+  Spec.LinearAlgebra.Arnoldi.ritzValues_spec a cfg
 
 /-- The Ritz values of `a` are the eigenvalues of its Ritz block, with multiplicity: with
 `cfg.tol ≤ 0` and a converged Schur iteration of the block, the characteristic polynomial of the
@@ -1143,7 +1145,9 @@ theorem Arnoldi.ritzValues_charpoly {k : ℕ} (a : Arnoldi ℝ I k) (cfg : Confi
 /-- The Ritz values of the coefficients `c` are the sorted eigenvalues of its Ritz block: the
 entries `i < m` of `c.ritzValues cfg` are a permutation of the real parts of
 `(schur c.ritzBlock cfg).eigenvalues`, in ascending order, and the entries from `m` on are `0`.
-Proof: routine (by unfolding `LanczosCoeffs.ritzValues`, once its body is implemented). -/
+Proof: routine (`Spec/Ritz.lean`: unfold `LanczosCoeffs.ritzValues`; the sort is `SVD.perm` of
+the negated values, that is `sortPerm` (Phase 5's `perm_real`), whose sorted values are
+monotone (`sortPerm_antitone`); the entries from `m` on are `0`; no hypothesis on `cfg`). -/
 theorem LanczosCoeffs.ritzValues_spec {k : ℕ} (c : LanczosCoeffs ℝ k) (cfg : Config ℝ) :
     (∃ σ : Equiv.Perm (Fin c.ritzSize), ∀ i : Fin c.ritzSize,
       Tensor.finvecEquiv (K := ℝ) (c.ritzValues cfg) (Fin.castLE (min_le_right _ _) i) =
@@ -1151,7 +1155,7 @@ theorem LanczosCoeffs.ritzValues_spec {k : ℕ} (c : LanczosCoeffs ℝ k) (cfg :
     Monotone (fun i : Fin c.ritzSize =>
       Tensor.finvecEquiv (K := ℝ) (c.ritzValues cfg) (Fin.castLE (min_le_right _ _) i)) ∧
     ∀ i : Fin k, c.ritzSize ≤ i → Tensor.finvecEquiv (K := ℝ) (c.ritzValues cfg) i = 0 :=
-  sorry
+  Spec.LinearAlgebra.LanczosCoeffs.ritzValues_spec c cfg
 
 /-- The Ritz values of the coefficients `c` are the real eigenvalues of its Ritz block, with
 multiplicity: with `cfg.tol ≤ 0` and a converged Schur iteration of the block (a symmetric
