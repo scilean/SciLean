@@ -30,7 +30,8 @@ For a linear, symmetric, positive definite `A` and `M = id`, the section on the 
 proves the Galerkin condition for every outcome (`CGInv`, `cgInv_init`, `CGInv.update`,
 `CGInv.step`, `cgLoopT_galerkin`, `cgT_galerkin`), that there is no breakdown with a nonnegative
 threshold (`CGInv.delta_pos`, `cgT_ne_breakdown`) and that the Krylov spaces grow strictly while
-the residual is nonzero (`CGResInv.krylov_lt`).
+the residual is nonzero (`CGResInv.krylov_lt`), and that the result minimizes the energy norm of
+the error over `x₀ + Kₖ` (`energyNorm_le_add_of_orth`, `cgT_minimizes`).
 -/
 
 @[expose] public section
@@ -113,7 +114,7 @@ the update `x + α p`, `r - α A p` of an iteration (`CGInv.update`), before the
 there is no breakdown. `CGResInv.krylov_lt`: the Krylov spaces grow strictly while `r ≠ 0`. -/
 
 open SciLeanReborn.LinearAlgebra (krylov krylov_zero krylov_mono krylov_succ mem_krylov_self
-  mem_krylov_iterate map_mem_krylov_succ)
+  mem_krylov_iterate map_mem_krylov_succ energyNorm)
 
 /-- An inner product `⟪v, ·⟫` that vanishes on `K` and at `w` vanishes on `K ⊔ span {w}`.
 Proof: routine (`Submodule.mem_sup`, `Submodule.mem_span_singleton`). -/
@@ -403,5 +404,51 @@ theorem cgT_ne_breakdown (hsym : A.IsSymmetric) (hpos : ∀ y, y ≠ 0 → 0 < i
     rw [real_inner_self_nonpos.mp h2, norm_zero]
     exact hthr
   · exact (cgLoopT_galerkin hsym hpos _ maxIt 0 x₀ _ _ _ cgInv_init (lt_of_not_ge h2)).2 hthr
+
+/-! ### Optimality in the energy norm -/
+
+/-- The Galerkin step of a minimization in the energy norm: for a symmetric `A` with
+`⟪d, A d⟫ ≥ 0`, if `A e ⊥ d` then `‖e‖_A ≤ ‖e + d‖_A` (the Pythagorean identity
+`⟪e + d, A (e + d)⟫ = ⟪e, A e⟫ + ⟪d, A d⟫`).
+Proof: routine (expand `⟪e + d, A (e + d)⟫`; the cross terms `⟪e, A d⟫ = ⟪A e, d⟫` and
+`⟪d, A e⟫` vanish by symmetry and `horth`; `Real.sqrt_le_sqrt`). -/
+theorem energyNorm_le_add_of_orth (A : E →ₗ[ℝ] E) (hsym : A.IsSymmetric)
+    (hnn : ∀ d, 0 ≤ inner ℝ d (A d)) (e d : E) (horth : inner ℝ (A e) d = 0) :
+    energyNorm A e ≤ energyNorm A (e + d) := by
+  unfold energyNorm
+  refine Real.sqrt_le_sqrt ?_
+  have h1 : inner ℝ e (A d) = 0 := by rw [← hsym e d]; exact horth
+  have h2 : inner ℝ d (A e) = 0 := by rw [real_inner_comm]; exact horth
+  rw [map_add, inner_add_left, inner_add_right, inner_add_right, h1, h2]
+  linarith [hnn d]
+
+/-- **CG minimizes the energy norm of the error** over the Krylov space: for a linear, symmetric,
+positive definite `A` with `A x⋆ = b` and `M = id`, the result `x` and the iteration count `k` of
+`cgT A id b x₀ rtol atol maxIt` satisfy `‖x - x⋆‖_A ≤ ‖x₀ + y - x⋆‖_A` for every
+`y ∈ Kₖ = krylov A (b - A x₀) k`, whatever the outcome. The membership `x - x₀ ∈ Kₖ` is
+`cgT_galerkin`.
+Proof: medium. With `e = x - x⋆`, `d = x₀ + y - x ∈ Kₖ` (`cgT_galerkin`): `A e = -(b - A x)` is
+orthogonal to `Kₖ`, so `energyNorm_le_add_of_orth` (positive definiteness gives `⟪d, A d⟫ ≥ 0`). -/
+theorem cgT_minimizes (hsym : A.IsSymmetric) (hpos : ∀ y, y ≠ 0 → 0 < inner ℝ y (A y))
+    (xs : E) (hxs : A xs = b) (rtol atol : ℝ) (maxIt : ℕ) :
+    ∀ y ∈ krylov (⇑A) (b - A x₀) (cgT (⇑A) id b x₀ rtol atol maxIt).2.2,
+      energyNorm A ((cgT (⇑A) id b x₀ rtol atol maxIt).1 - xs) ≤
+        energyNorm A (x₀ + y - xs) := by
+  intro y hy
+  obtain ⟨hmem, horth⟩ := cgT_galerkin (A := A) (b := b) (x₀ := x₀) hsym hpos rtol atol maxIt
+  generalize (cgT (⇑A) id b x₀ rtol atol maxIt).1 = x at hmem horth ⊢
+  have hd : x₀ + y - x ∈ krylov (⇑A) (b - A x₀) (cgT (⇑A) id b x₀ rtol atol maxIt).2.2 := by
+    have : x₀ + y - x = y - (x - x₀) := by abel
+    rw [this]
+    exact Submodule.sub_mem _ hy hmem
+  have hnn : ∀ d : E, 0 ≤ inner ℝ d (A d) := fun d => by
+    by_cases hd0 : d = 0
+    · simp [hd0]
+    · exact (hpos d hd0).le
+  have he : A (x - xs) = -(b - A x) := by rw [map_sub, hxs]; abel
+  have hz : x₀ + y - xs = (x - xs) + (x₀ + y - x) := by abel
+  rw [hz]
+  refine energyNorm_le_add_of_orth A hsym hnn _ _ ?_
+  rw [he, inner_neg_left, horth _ hd, neg_zero]
 
 end SciLeanReborn.Theory.LinearAlgebra.Krylov

@@ -1248,16 +1248,17 @@ theorem gmresInPlace_eq (A : R^[I] → R^[I] → R^[I]) (Ap : R^[I] → R^[I])
 /-- CG is optimal in the energy norm: for a symmetric positive definite `A` with `A x⋆ = b`, the
 returned `x` lies in `x₀ + K_k(A, r₀)` with `k = iterations` and `r₀ = b - A x₀`, and minimizes
 `‖y - x⋆‖_A` over it. For every status: a breakdown happens only at `r = 0` here.
-Proof: planned (the residuals are orthogonal and the directions `A`-conjugate, by induction on
-the steps; `x - x⋆` is then `A`-orthogonal to `K_k(A, r₀)`, the Galerkin condition of the
-minimization). -/
+Proof: medium (`Spec.LinearAlgebra.cg_minimizes`: `cg` at `ℝ` is the Mathlib-only recurrence
+`cgT` (`cg_real`); its residuals are orthogonal and its directions `A`-conjugate, by induction on
+the steps (`CGInv`), so `x - x⋆` is `A`-orthogonal to `K_k(A, r₀)`, the Galerkin condition
+(`cgT_galerkin`), and `cgT_minimizes` expands `⟪e + d, A (e + d)⟫`). -/
 theorem cg_minimizes (A : ℝ^[I] →ₗ[ℝ] ℝ^[I]) (hA : A.IsSymmetric)
     (hpos : ∀ x, x ≠ 0 → 0 < inner ℝ x (A x)) (b x0 xstar : ℝ^[I]) (hstar : A xstar = b)
     (cfg : Config ℝ) (r : Result ℝ (ℝ^[I])) (hr : cg A b x0 cfg = r) :
     r.x - x0 ∈ krylov A (b - A x0) r.iterations ∧
       ∀ y ∈ krylov A (b - A x0) r.iterations,
         energyNorm A (r.x - xstar) ≤ energyNorm A (x0 + y - xstar) :=
-  sorry
+  Spec.LinearAlgebra.cg_minimizes A hA hpos b x0 xstar hstar cfg r hr
 
 /-- Finite termination of CG: for a symmetric positive definite `A`, with `rtol = atol = 0` and
 an iteration limit of at least `n = nI` (`cfg.maxIter = 0` selects `10 n`), the run converges in

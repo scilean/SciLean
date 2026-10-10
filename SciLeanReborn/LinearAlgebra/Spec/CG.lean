@@ -117,4 +117,29 @@ theorem cg_real (A M : ℝ^[I] → ℝ^[I]) (b x0 : ℝ^[I])
       subst h1 h2 h3
       simp [CG.statusOf]
 
+/-- **CG is optimal in the energy norm** at `ℝ` (the statement of the base `cg_minimizes`, with
+`cg A b x0 cfg` unfolded to `cgInPlace (fun x _ => A x) b x0 cfg (fun r _ => r)`): for a symmetric
+positive definite `A` with `A x⋆ = b`, the returned `x` lies in `x₀ + K_k(A, r₀)` with
+`k = iterations` and `r₀ = b - A x₀`, and minimizes `‖y - x⋆‖_A` over it. GAP(N16): `hpos` is stated
+with NumLean's `Tensor.dot` as the inner product, `IsSymmetric` and `energyNorm` use that of
+`InnerProductSpace`.
+Proof: routine (`cg_real` with `M = id`: the result is `cgT`; `dot_eq_inner_tensor` turns `hpos`
+into the `InnerProductSpace` form; then `cgT_galerkin` and `cgT_minimizes`). -/
+theorem cg_minimizes (A : ℝ^[I] →ₗ[ℝ] ℝ^[I]) (hA : A.IsSymmetric)
+    (hpos : ∀ x, x ≠ 0 → 0 < inner ℝ x (A x)) (b x0 xstar : ℝ^[I]) (hstar : A xstar = b)
+    (cfg : SciLeanReborn.LinearAlgebra.Config ℝ) (r : SciLeanReborn.LinearAlgebra.Result ℝ (ℝ^[I]))
+    (hr : Impl.LinearAlgebra.cgInPlace (fun x _ => A x) b x0 cfg (fun r _ => r) = r) :
+    r.x - x0 ∈ SciLeanReborn.LinearAlgebra.krylov A (b - A x0) r.iterations ∧
+      ∀ y ∈ SciLeanReborn.LinearAlgebra.krylov A (b - A x0) r.iterations,
+        SciLeanReborn.LinearAlgebra.energyNorm A (r.x - xstar) ≤
+          SciLeanReborn.LinearAlgebra.energyNorm A (x0 + y - xstar) := by
+  have hpos' : ∀ x : ℝ^[I], x ≠ 0 → 0 < @inner ℝ _ InnerProductSpace.toInner x (A x) :=
+    fun x hx => by rw [← dot_eq_inner_tensor]; exact hpos x hx
+  have h := cg_real (⇑A) id b x0 cfg
+  simp only [id] at h
+  rw [hr] at h
+  obtain ⟨hx, -, hi, -, -⟩ := h
+  rw [hx, hi]
+  exact ⟨(cgT_galerkin hA hpos' _ _ _).1, cgT_minimizes hA hpos' xstar hstar _ _ _⟩
+
 end SciLeanReborn.Spec.LinearAlgebra
