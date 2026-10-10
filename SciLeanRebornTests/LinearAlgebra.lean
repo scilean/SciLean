@@ -12,22 +12,24 @@ through it), `Tridiagonal.solve`, `Tridiagonal.solveCyclic`, the Householder QR 
 `QR.r`, `QR.applyQT`, `QR.applyQ`, `QR.q`), `QR.lstsq`, `givens`, `hessenberg`, `Schur.eigenvalues`,
 `schur`, the QR algorithm kernels `Schur.lanv2`, `Schur.francisStep`, the kernels of one-sided
 Jacobi `SVD.colDots`, `SVD.skip`, `SVD.rotation`, `SVD.rotateCols`, `SVD.pair`, `SVD.sweep`,
-`SVD.iterate` and `svd` itself of `SciLeanReborn.Impl.LinearAlgebra` at `Float`.
+`SVD.iterate` and `svd` itself, and the Arnoldi process `arnoldi` of
+`SciLeanReborn.Impl.LinearAlgebra` at `Float`.
 
 The base entry points `LinearAlgebra.LU.factor`, `LU.solve`, `LU.lower`, `LU.upper`, `LU.det`,
 `LU.rowPerm`, `solveUpperTriangular`, `solveLowerTriangular`, `Cholesky.factor`, `Cholesky.solve`,
 `solveTridiagonal`, `solveCyclicTridiagonal`, `QR.factor`, `QR.r`, `QR.applyQT`, `QR.applyQ`,
 `QR.q`, `lstsq`, `givens`, `hessenberg`, `schur`, `Schur.eigenvalues`, `svd`, `SVD.truncate` and
-`lstsqMinNorm` (which delegate to the above) are tested on the same systems by `runBase`, which
+`lstsqMinNorm` and `arnoldi` (which delegate to the above) are tested on the same systems by
+`runBase`, which
 also checks `Examples.luSolve`, `Examples.tridiagonal`, `Examples.cholesky`, `Examples.qr`,
 `Examples.lineFit`, `Examples.schur`, `Examples.schurEigenvalues`, `Examples.svd` and
 `Examples.lineFitMinNorm`. Phases 2 to 4 are fully tested: LU, Cholesky,
 triangular and tridiagonal solves; Householder QR, Givens rotations and full-rank least squares;
 the Hessenberg reduction, `schur` (with its kernels) and `Schur.eigenvalues`; Phase 5: `svd` (with
-its kernels), `SVD.truncate` and `lstsqMinNorm`. The theorems of the base entry points have
-no runtime content. Still to be tested, when implemented, against SciPy:
-`scipy.sparse.linalg.cg`, `gmres` and `eigsh` (Arnoldi, Lanczos, Ritz values). No test may call an
-entry point whose body is still `sorry`: compiled `sorry` panics.
+its kernels), `SVD.truncate` and `lstsqMinNorm`; Phase 6: `arnoldi` (so far). The theorems of the
+base entry points have no runtime content. Still to be tested, when implemented, against SciPy:
+`scipy.sparse.linalg.cg`, `gmres` and `eigsh` (Lanczos, Ritz values). No test may call an entry
+point whose body is still `sorry`: compiled `sorry` panics.
 
 Reference: `numpy.linalg.solve`, `numpy.linalg.det` and `numpy.linalg.lstsq` (NumPy 2.3.3) and
 `scipy.linalg.lu`, `scipy.linalg.solve_triangular`, `scipy.linalg.cholesky`,
@@ -227,6 +229,22 @@ Reference: `numpy.linalg.solve`, `numpy.linalg.det` and `numpy.linalg.lstsq` (Nu
   the 4×3 with the zero column (`x₁ = 0` exactly, 2 sweeps, kept out by `0 < σ₂` alone); and the
   wide 2×3 with `b = [1, -2]` at `rcond = 3 eps` (`maxIter`, see the finding above, but with `σ₂ = 0`
   exactly, so `x = [-1.833…, -0.333…, 1.167…]` is the minimum-norm solution).
+
+* `arnoldi` (modified Gram–Schmidt, one pass, exact breakdown test; `checkArnoldiWith`, Impl and
+  base). SciPy has no fixed-`k` Arnoldi (`scipy.sparse.linalg.eigs` calls ARPACK, which restarts and
+  reorthogonalizes), so the references are the NumPy 2.3.3 model of the same recurrence in
+  `reference/plan_values.py`: `h` and `v₀, …, v₄` of the generic nonsymmetric 6×6 `arnoldiA6` with
+  `k = 4` entry by entry at `1e-12`; on the 50×50 `hessA50` with `k = 20` the Arnoldi relation
+  `max |A Vₖ - Vₖ₊₁ H̄ₖ|` and the orthogonality `max |Vᵀ V - I|` at `1e-12` (the model: `8.9e-16`,
+  `4.4e-16`) and a few entries and the sum of `h` against the model at relative `1e-10`. The exact
+  breakdowns at `Float` are exact: the cyclic shift of size 3 with `b = e₀`, `k = 4` gives `steps =
+  2` with `h[3, 2] = 0`, and a diagonal `A` with `b = e₀` gives `steps = 0`, with the rows of the
+  basis and the columns of `h` after `steps` exactly zero. `b = 0` and `k = 0` apply no `A` (the
+  operator of those tests returns `NaN`). A mathematical breakdown from a generic matrix (`k` above
+  the dimension of the Krylov space) is not tested: at `Float` the residual norm is at the rounding
+  level, not exactly zero, so the exact test does not fire (GAP(N18)); the NumPy model on the
+  generic 3×3 `[[4,1,2],[1,3,0],[2,-1,1]]` with `b = [1,2,3]` and `k = 4` has `steps = 4` and
+  `h[3, 2] = 1.0e-15`.
 
 Tridiagonal systems: `d_i = 4 + i % 3`, `l_i = -1 + 0.1 (i % 4)`, `u_i = -1.5 + 0.2 (i % 3)`,
 `b_i = i + 1` (diagonally dominant). They are checked against `numpy.linalg.solve` of the dense
@@ -1828,6 +1846,161 @@ def checkMinNormWith (pre : String)
     s!"{repr r1.status}, {r1.iterations}"
   expect s!"{pre} lstsqMinNorm maxIter 1 matvecs" (r1.matvecs == 1)
 
+/-- The matrix-vector product `A x` of a dense matrix (the operator of the Arnoldi tests). -/
+def matVec {n : ℕ} (A : Float^[n, n]) (x : Float^[n]) : Float^[n] :=
+  Tensor.ofFn fun i : Fin n => (List.finRange n).foldl (fun s j => s + A[(i, j)] * x[j]) (0 : Float)
+
+/-- The generic nonsymmetric 6×6 matrix of the Arnoldi tests,
+`(((5 i + 11 j + 3 i j + 2 i²) % 13) - 6) / 4` (`reference/plan_values.py`). -/
+def arnoldiA6 : Float^[6, 6] := Tensor.ofFn fun ij : Fin 6 × Fin 6 =>
+  let i := ij.1.val
+  let j := ij.2.val
+  (((5 * i + 11 * j + 3 * i * j + 2 * i * i) % 13 : ℕ).toFloat - 6.0) / 4.0
+
+/-- The Arnoldi relation residual `max |A Vₖ - Vₖ₊₁ H̄ₖ|`: over the columns `j < k` with
+`j ≤ steps` (the others are zero), the largest entry of `A vⱼ - Σᵢ h[i, j] vᵢ`. -/
+def arnoldiRelErr {n k : ℕ} (A : Float^[n] → Float^[n])
+    (a : SciLeanReborn.LinearAlgebra.Arnoldi Float (Fin n) k) : Float :=
+  (List.finRange k).foldl (fun e j =>
+    if j.val ≤ a.steps then
+      let w : Float^[n] := A (a.vec ⟨j.val, by omega⟩)
+      (List.finRange n).foldl (fun e r =>
+        let s := (List.finRange (k + 1)).foldl (fun s i => s + a.h[(i, j)] * (a.vec i)[r]) (0 : Float)
+        max e (w[r] - s).abs) e
+    else e) 0
+
+/-- The orthogonality defect `max |Vᵀ V - I|` over the vectors `v₀, …, v_steps` that exist. -/
+def arnoldiOrthErr {n k : ℕ} (a : SciLeanReborn.LinearAlgebra.Arnoldi Float (Fin n) k) : Float :=
+  (List.finRange (k + 1)).foldl (fun e i =>
+    (List.finRange (k + 1)).foldl (fun e j =>
+      if i.val ≤ a.steps && j.val ≤ a.steps then
+        let s := (List.finRange n).foldl (fun s r => s + (a.vec i)[r] * (a.vec j)[r]) (0 : Float)
+        max e (s - if i = j then 1 else 0).abs
+      else e) e) 0
+
+/-- Whether the layout of `Arnoldi` holds exactly: the rows of the basis after `steps` are zero, the
+columns of `h` after `steps` are zero, and `h` is upper Hessenberg (zero below the subdiagonal). -/
+def arnoldiLayout {n k : ℕ} (a : SciLeanReborn.LinearAlgebra.Arnoldi Float (Fin n) k) : Bool :=
+  (List.finRange (k + 1)).all (fun i => i.val ≤ a.steps ||
+    (List.finRange n).all fun r => (a.vec i)[r] == 0) &&
+  (List.finRange (k + 1)).all fun i => (List.finRange k).all fun j =>
+    (j.val ≤ a.steps || a.h[(i, j)] == 0) && (i.val ≤ j.val + 1 || a.h[(i, j)] == 0)
+
+/-- Compares `a.h` (`(k + 1) × k`) and the vectors `v₀, …, vₖ` of `a` with the reference lists
+(`H` by rows, `V` one vector per row) entry by entry at the absolute tolerance `tol`. -/
+def checkArnoldiRef {n k : ℕ} (pre : String)
+    (a : SciLeanReborn.LinearAlgebra.Arnoldi Float (Fin n) k) (Href Vref : List (List Float))
+    (tol : Float) : IO Unit := do
+  for i in List.finRange (k + 1) do
+    for j in List.finRange k do
+      expectNear s!"{pre} h[{i},{j}] (numpy model)" a.h[(i, j)] ((Href[i.val]!)[j.val]!) tol
+  for i in List.finRange (k + 1) do
+    for r in List.finRange n do
+      expectNear s!"{pre} v{i}[{r}] (numpy model)" (a.vec i)[r] ((Vref[i.val]!)[r.val]!) tol
+
+/-- `arnoldi` tests of one entry point `arn` (the Impl or the base one); throws on failure.
+
+SciPy has no fixed-`k` Arnoldi (`scipy.sparse.linalg.eigs` calls ARPACK, which restarts and
+reorthogonalizes), so the references are the NumPy 2.3.3 model of the same recurrence in
+`reference/plan_values.py` (modified Gram–Schmidt, one pass, exact breakdown test).
+
+* the generic nonsymmetric 6×6 `arnoldiA6` with `b = [1, -2, 0.5, 3, -1, 2]` and `k = 4`: `steps =
+  4`, `h` and `v₀, …, v₄` against the model at absolute `1e-12` (entries at most 3; the two agree to
+  a few ulps), the relation and the orthogonality at `1e-13` (the model: `4.4e-16`, `2.2e-16`);
+* the 50×50 matrix `hessA50` (nonsymmetric, condition number 1589) with `b_i = i - 20` and
+  `k = 20`: `steps = 20`, `max |A Vₖ - Vₖ₊₁ H̄ₖ| ≤ 1e-12` and `max |Vᵀ V - I| ≤ 1e-12` (the model:
+  `8.9e-16` and `4.4e-16`; one pass without reorthogonalization loses orthogonality only slowly on
+  20 vectors), and `h` against the model at relative `1e-10` for a few entries and the sum;
+* the exact breakdown at `Float`: the cyclic shift of size 3 with `b = e₀` and `k = 4` gives
+  `steps = 2`, the shift as `H̄` (`h[3, 2] = 0`, `h[0, 2] = 1`), `v₀, v₁, v₂ = e₀, e₁, e₂` and zero
+  rows and columns after, all exactly (the entries are `0` and `1`); the diagonal `diag(2, 3, 5)`
+  with `b = e₀` breaks down at once (`steps = 0`, `h[0, 0] = 2`, `h[1, 0] = 0`) exactly;
+* `b = 0` gives the all-zero result with `steps = 0`, and `A` is not applied (the operator in this
+  test returns `NaN`, which would show in `h`); `k = 0` gives `v₀ = b / ‖b‖` and `steps = 0`
+  without applying `A` either. -/
+def checkArnoldiWith (pre : String)
+    (arn : {n : ℕ} → (Float^[n] → Float^[n]) → Float^[n] → (k : ℕ) →
+      SciLeanReborn.LinearAlgebra.Arnoldi Float (Fin n) k) : IO Unit := do
+  -- the generic 6×6 matrix against the NumPy model
+  let b6 : Float^[6] := ⊞[1.0, -2.0, 0.5, 3.0, -1.0, 2.0]
+  let A6 : Float^[6] → Float^[6] := matVec arnoldiA6
+  let a6 := arn A6 b6 4
+  expect s!"{pre} 6×6 steps" (a6.steps == 4) s!"{a6.steps}"
+  checkArnoldiRef s!"{pre} 6×6" a6
+    [[-0.6363636363636364, -1.36434431691433, 0.3490251411577814, -0.2770546587739289],
+      [1.5985207521459712, -0.7618214108511261, 2.153006029957691, 1.0236718172842556],
+      [0.0, 2.929809066848024, 0.8628144427359236, 0.8417061368614431],
+      [0.0, 0.0, 1.1979506538878986, -0.055888815351047644],
+      [0.0, 0.0, 0.0, 1.5408513428004311]]
+    [[0.2279211529192759, -0.4558423058385518, 0.11396057645963795, 0.6837634587578276,
+        -0.2279211529192759, 0.4558423058385518],
+      [-0.4974186422344934, 0.44232993267106413, -0.1685066410175483, -0.04860768490890808,
+        -0.25113970536269214, 0.6805075887247141],
+      [0.22012747423517218, 0.1173147934337989, 0.5650426032972309, -0.17604893589306814,
+        0.6256065223574132, 0.44286707051021384],
+      [0.4250058409128989, 0.762361581716071, 0.07179965652977104, 0.435671341733727,
+        -0.10980622942339338, -0.17650138018510836],
+      [0.6806943970999485, -0.039126122414930145, -0.290221920277581, -0.509278119000296,
+        -0.3226642498907213, 0.29566721265957385]] 1e-12
+  expect s!"{pre} 6×6 layout" (arnoldiLayout a6)
+  expect s!"{pre} 6×6 max |A Vₖ - Vₖ₊₁ H̄ₖ|" (arnoldiRelErr A6 a6 ≤ 1e-13) s!"{arnoldiRelErr A6 a6}"
+  expect s!"{pre} 6×6 max |Vᵀ V - I|" (arnoldiOrthErr a6 ≤ 1e-13) s!"{arnoldiOrthErr a6}"
+  -- the 50×50 matrix, `k = 20`
+  let b50 : Float^[50] := Tensor.ofFn fun i : Fin 50 => i.val.toFloat - 20.0
+  let A50 : Float^[50] → Float^[50] := matVec hessA50
+  let a50 := arn A50 b50 20
+  expect s!"{pre} 50×50 steps" (a50.steps == 20) s!"{a50.steps}"
+  expect s!"{pre} 50×50 layout" (arnoldiLayout a50)
+  expect s!"{pre} 50×50 max |A Vₖ - Vₖ₊₁ H̄ₖ|" (arnoldiRelErr A50 a50 ≤ 1e-12)
+    s!"{arnoldiRelErr A50 a50}"
+  expect s!"{pre} 50×50 max |Vᵀ V - I|" (arnoldiOrthErr a50 ≤ 1e-12) s!"{arnoldiOrthErr a50}"
+  -- numpy model: `h[1,0]`, `h[20,19]`, `h[0,0]`, `h[19,19]` and the sum of `h`
+  expectRel s!"{pre} 50×50 h[1,0] (numpy model)" a50.h[((1 : Fin 21), (0 : Fin 20))]
+    4.669021441840743 1e-10
+  expectRel s!"{pre} 50×50 h[20,19] (numpy model)" a50.h[((20 : Fin 21), (19 : Fin 20))]
+    2.779198755676346 1e-10
+  expectRel s!"{pre} 50×50 h[0,0] (numpy model)" a50.h[((0 : Fin 21), (0 : Fin 20))]
+    0.6745575492341356 1e-10
+  expectRel s!"{pre} 50×50 h[19,19] (numpy model)" a50.h[((19 : Fin 21), (19 : Fin 20))]
+    (-0.33452483003801065) 1e-10
+  let sumH := (List.finRange 21).foldl (fun s i =>
+    (List.finRange 20).foldl (fun s j => s + a50.h[(i, j)]) s) (0 : Float)
+  expectRel s!"{pre} 50×50 Σ h (numpy model)" sumH 64.83272683891605 1e-9
+  -- the exact breakdown: the cyclic shift of size 3, `b = e₀`, `k = 4`
+  let shift3 : Float^[3, 3] := ⊞[[0.0, 0.0, 1.0], [1.0, 0.0, 0.0], [0.0, 1.0, 0.0]]
+  let e0 : Float^[3] := ⊞[1.0, 0.0, 0.0]
+  let ash := arn (matVec shift3) e0 4
+  expect s!"{pre} shift steps" (ash.steps == 2) s!"{ash.steps}"
+  expect s!"{pre} shift h[3,2] = 0" (ash.h[((3 : Fin 5), (2 : Fin 4))] == 0)
+  expect s!"{pre} shift h[0,2] = 1" (ash.h[((0 : Fin 5), (2 : Fin 4))] == 1)
+  expect s!"{pre} shift layout" (arnoldiLayout ash)
+  checkArnoldiRef s!"{pre} shift" ash
+    [[0.0, 0.0, 1.0, 0.0], [1.0, 0.0, 0.0, 0.0], [0.0, 1.0, 0.0, 0.0], [0.0, 0.0, 0.0, 0.0],
+      [0.0, 0.0, 0.0, 0.0]]
+    [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0], [0.0, 0.0, 0.0], [0.0, 0.0, 0.0]] 0
+  expect s!"{pre} shift relation" (arnoldiRelErr (matVec shift3) ash == 0)
+  -- a diagonal matrix with `b = e₀`: breakdown at step 0
+  let diag3 : Float^[3, 3] := ⊞[[2.0, 0.0, 0.0], [0.0, 3.0, 0.0], [0.0, 0.0, 5.0]]
+  let adg := arn (matVec diag3) e0 3
+  expect s!"{pre} diagonal steps" (adg.steps == 0) s!"{adg.steps}"
+  expect s!"{pre} diagonal layout" (arnoldiLayout adg)
+  checkArnoldiRef s!"{pre} diagonal" adg
+    [[2.0, 0.0, 0.0], [0.0, 0.0, 0.0], [0.0, 0.0, 0.0], [0.0, 0.0, 0.0]]
+    [[1.0, 0.0, 0.0], [0.0, 0.0, 0.0], [0.0, 0.0, 0.0], [0.0, 0.0, 0.0]] 0
+  -- `b = 0` and `k = 0`, with an operator that would show if it were applied
+  let nan : Float := 0.0 / 0.0
+  let bad : Float^[3] → Float^[3] := fun _ => ⊞[nan, nan, nan]
+  let a0 := arn bad (0 : Float^[3]) 3
+  expect s!"{pre} b = 0 steps" (a0.steps == 0) s!"{a0.steps}"
+  expect s!"{pre} b = 0 zero" ((List.finRange 4).all fun i => (List.finRange 3).all fun r =>
+    (a0.vec i)[r] == 0 && (List.finRange 3).all fun j => a0.h[(i, j)] == 0)
+  let ak := arn bad ⊞[3.0, 0.0, 4.0] 0
+  expect s!"{pre} k = 0 steps" (ak.steps == 0) s!"{ak.steps}"
+  -- `v₀ = b / ‖b‖ = [0.6, 0, 0.8]` (the scaling is by `1 / ‖b‖`: a rounding error of an ulp)
+  expectNear s!"{pre} k = 0 v₀[0]" (ak.vec 0)[(0 : Fin 3)] 0.6 1e-15
+  expect s!"{pre} k = 0 v₀[1]" ((ak.vec 0)[(1 : Fin 3)] == 0)
+  expectNear s!"{pre} k = 0 v₀[2]" (ak.vec 0)[(2 : Fin 3)] 0.8 1e-15
+
 end SciLeanRebornTests.LinearAlgebra
 
 /-- LU tests at `Float`; throws on failure. -/
@@ -1900,6 +2073,7 @@ def SciLeanRebornTests.LinearAlgebra.run : IO Unit := do
     SciLeanReborn.Impl.LinearAlgebra.lstsqMinNorm A b rcond cfg)
   checkSchurWith "Impl" (fun A cfg => SciLeanReborn.Impl.LinearAlgebra.schur A cfg)
     (fun s => Schur.eigenvalues s)
+  checkArnoldiWith "Impl" (fun A b k => SciLeanReborn.Impl.LinearAlgebra.arnoldi A b k)
   -- the default `tol = 0` at `Float` (GAP(N18)): only exact zeros deflate. The real 3×3 matrix
   -- (1 step with `tol = eps`) converges only when its converged subdiagonal entry underflows to an
   -- exact `0`, after 11 steps; `Q` stays orthogonal and `Q T Qᵀ = A` holds (see the module
@@ -2041,6 +2215,7 @@ def SciLeanRebornTests.LinearAlgebra.runBase : IO Unit := do
     Examples.svd.v[(r, k)] == if r = k then 1 else 0)
   checkSchurWith "base" (fun A cfg => SciLeanReborn.LinearAlgebra.schur A cfg)
     (fun s => SciLeanReborn.LinearAlgebra.Schur.eigenvalues s)
+  checkArnoldiWith "base" (fun A b k => SciLeanReborn.LinearAlgebra.arnoldi A b k)
   -- `Examples.schur` (the default config) and `Examples.schurEigenvalues`: `converged` with 0 steps,
   -- `T = A` exactly, eigenvalues `(0, 1)`, `(0, -1)` (positive imaginary part first) and `(2, 0)`
   expect "Examples.schur converged" (Examples.schur.status == .converged)

@@ -753,3 +753,67 @@ s100 = sla.svdvals(svd_a100)
 print("svd 100x50: sum sigma =", repr(float(s100.sum())), " sigma[:3] =", repr(s100[:3].tolist()),
       " sigma_49 =", repr(float(s100[-1])), " sum sigma^2 =", repr(float((s100 ** 2).sum())),
       " cond =", repr(float(s100[0] / s100[-1])))
+
+# Linear algebra: `arnoldi` (modified Gram-Schmidt, one pass, exact breakdown test). SciPy has no
+# fixed-`k` Arnoldi (`scipy.sparse.linalg.eigs` calls ARPACK, which restarts and reorthogonalizes),
+# so the reference is this NumPy 2.3.3 model of the same recurrence: `v_0 = b / ||b||`; for
+# `j = 0..k-1`, `w = A v_j`, `h[i, j] = v_i . w` and `w -= h[i, j] v_i` for `i = 0..j` (the next
+# product uses the updated `w`), `h[j+1, j] = ||w||`; `h[j+1, j] == 0` stops with `steps = j`,
+# otherwise `v_{j+1} = w / h[j+1, j]`. `b = 0` gives the zero result with `steps = 0`.
+def arnoldi_model(A, b, k):
+    n = len(b)
+    V = np.zeros((k + 1, n))
+    H = np.zeros((k + 1, k))
+    nb = np.linalg.norm(b)
+    if nb == 0:
+        return V, H, 0
+    V[0] = b / nb
+    steps = k
+    for j in range(k):
+        w = A @ V[j]
+        for i in range(j + 1):
+            H[i, j] = V[i] @ w
+            w = w - H[i, j] * V[i]
+        H[j + 1, j] = np.linalg.norm(w)
+        if H[j + 1, j] == 0:
+            steps = j
+            break
+        V[j + 1] = w / H[j + 1, j]
+    return V, H, steps
+
+
+def arnoldi_checks(A, V, H, k, name):
+    # `A V_k = V_{k+1} H_k` and `V^T V = I`, over the vectors that exist
+    print(name, "max |A V_k - V_{k+1} H_k| =", repr(float(np.abs(A @ V[:k].T - V.T @ H).max())),
+          " max |V^T V - I| =", repr(float(np.abs(V @ V.T - np.eye(k + 1)).max())))
+
+
+# the generic nonsymmetric 6x6 matrix `A[i, j] = (((5 i + 11 j + 3 i j + 2 i^2) % 13) - 6) / 4`
+# with `b = [1, -2, 0.5, 3, -1, 2]` and `k = 4`
+ar_a6 = np.array([[(((5 * i + 11 * j + 3 * i * j + 2 * i * i) % 13) - 6) / 4 for j in range(6)]
+                  for i in range(6)])
+ar_b6 = np.array([1.0, -2.0, 0.5, 3.0, -1.0, 2.0])
+V6, H6, st6 = arnoldi_model(ar_a6, ar_b6, 4)
+print("arnoldi 6x6 k=4: steps", st6, " H =", repr(H6.tolist()))
+print("arnoldi 6x6 k=4: V =", repr(V6.tolist()))
+arnoldi_checks(ar_a6, V6, H6, 4, "arnoldi 6x6 k=4:")
+# the 50x50 matrix of the Hessenberg tests (`Hs50`) with `b_i = i - 20` and `k = 20`
+ar_b50 = np.array([i - 20.0 for i in range(50)])
+V50, H50a, st50 = arnoldi_model(Hs50, ar_b50, 20)
+print("arnoldi 50x50 k=20: steps", st50, " sum H", repr(float(H50a.sum())),
+      " sum |V|", repr(float(np.abs(V50).sum())), " H[1,0], H[20,19], H[0,0], H[19,19]:",
+      [repr(float(H50a[a, b])) for a, b in [(1, 0), (20, 19), (0, 0), (19, 19)]])
+arnoldi_checks(Hs50, V50, H50a, 20, "arnoldi 50x50 k=20:")
+# exact breakdowns: the cyclic shift of size 3 with `b = e_0` and `k = 4` (steps 2, `h[3, 2] = 0`,
+# `h[0, 2] = 1`); a diagonal matrix with `b = e_0` (steps 0, `h[0, 0] = d_0`)
+shift3 = np.array([[0.0, 0.0, 1.0], [1.0, 0.0, 0.0], [0.0, 1.0, 0.0]])
+Vs, Hs_, sts = arnoldi_model(shift3, np.array([1.0, 0.0, 0.0]), 4)
+print("arnoldi shift3 k=4: steps", sts, " H =", repr(Hs_.tolist()), " V =", repr(Vs.tolist()))
+Vd, Hd, std_ = arnoldi_model(np.diag([2.0, 3.0, 5.0]), np.array([1.0, 0.0, 0.0]), 3)
+print("arnoldi diag(2,3,5) b=e_0 k=3: steps", std_, " H =", repr(Hd.tolist()))
+# a mathematical breakdown of a generic matrix is not exact at Float (GAP(N18)): the Krylov space of
+# a 3x3 matrix has dimension 3, and with `k = 4` the model has `h[3, 2]` at the rounding level
+V3, H3, st3 = arnoldi_model(np.array([[4.0, 1.0, 2.0], [1.0, 3.0, 0.0], [2.0, -1.0, 1.0]]),
+                            np.array([1.0, 2.0, 3.0]), 4)
+print("arnoldi generic 3x3 k=4: steps", st3, " h[3,2] =", repr(float(H3[3, 2])),
+      " h[4,3] =", repr(float(H3[4, 3])))

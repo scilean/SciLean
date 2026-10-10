@@ -2,6 +2,7 @@ module
 
 public import SciLeanReborn.Basic
 public import SciLeanReborn.LinearAlgebra.Basic
+public import SciLeanReborn.LinearAlgebra.Impl.Arnoldi
 public import SciLeanReborn.LinearAlgebra.Impl.Cholesky
 public import SciLeanReborn.LinearAlgebra.Impl.Givens
 public import SciLeanReborn.LinearAlgebra.Impl.Hessenberg
@@ -376,7 +377,8 @@ at a breakdown, is that of `Arnoldi`; for `b = 0` the result is zero with `steps
 a second pass, "twice is enough", would be an option). `k` applications of `A`; memory
 `O((k + 1) n)`, cost `O(k² n)` plus the applications. -/
 -- GAP(N18): the breakdown test `hⱼ₊₁ⱼ = 0` should be `hⱼ₊₁ⱼ ≤ machinePrec · ‖A vⱼ‖`.
-def arnoldi (A : R^[I] → R^[I]) (b : R^[I]) (k : ℕ) : Arnoldi R I k := sorry
+def arnoldi (A : R^[I] → R^[I]) (b : R^[I]) (k : ℕ) : Arnoldi R I k :=
+  Impl.LinearAlgebra.arnoldi A b k
 
 /-- The Lanczos three-term recurrence for a symmetric `A` (Saad, Alg. 6.15, Paige's ordering):
 `v₀ = b / ‖b‖`, `v₋₁ = 0`, `β₋₁ = 0`; for `j = 0, …, k - 1`: `w = A vⱼ - βⱼ₋₁ vⱼ₋₁`,
