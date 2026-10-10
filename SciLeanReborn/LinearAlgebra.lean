@@ -1000,15 +1000,16 @@ theorem SVD.truncate_isMin (A : ℝ^[I, J]) (cfg : Config ℝ) (s : SVD ℝ I J)
 least squares solution: `x` minimizes `‖A x - b‖`, and every other minimizer has a norm at
 least `‖x‖`. Any shape and any rank. With `rcond > 0` it is the minimum-norm solution for the
 truncated matrix instead, and with `cfg.tol > 0` only approximately.
-Proof: planned (by `svd_spec`, `x = V Σ⁺ Uᵀ b`; then `Aᵀ (A x - b) = 0`, the normal equations,
-so `x` is a minimizer, and `x` lies in the span of the `vᵢ` with `σᵢ > 0`, the orthogonal
-complement of the kernel of `A`, so it is the minimizer of least norm). -/
+Proof: routine (`Spec.LinearAlgebra.lstsqMinNorm_spec`: `x = V Σ⁺ Uᵀ b` is `pinvSolve` of the
+`IsSVD` given by `svd_spec`; then `Aᵀ (A x - b) = 0`, the normal equations, so `x` is a
+minimizer, and `x` lies in the span of the `vᵢ` with `σᵢ > 0`, the row space of `A`, so it is the
+minimizer of least norm: `Theory.LinearAlgebra.SVD.IsSVD.pinvSolve_isMinNorm`). -/
 theorem lstsqMinNorm_spec (A : ℝ^[I, J]) (b : ℝ^[I]) (rcond : ℝ) (cfg : Config ℝ)
     (r : Result ℝ (ℝ^[J])) (hr : lstsqMinNorm A b rcond cfg = r) (hc : r.status = .converged)
     (hrcond : rcond ≤ 0) (htol : cfg.tol ≤ 0) :
     (∀ y : ℝ^[J], ‖A *ᵥ r.x - b‖ ≤ ‖A *ᵥ y - b‖) ∧
       ∀ y : ℝ^[J], ‖A *ᵥ y - b‖ ≤ ‖A *ᵥ r.x - b‖ → ‖r.x‖ ≤ ‖y‖ :=
-  sorry
+  Spec.LinearAlgebra.lstsqMinNorm_spec A b rcond cfg r hr hc hrcond htol
 
 /-! ### Krylov subspaces: Arnoldi and Lanczos
 

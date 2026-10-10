@@ -4,6 +4,9 @@ public import SciLeanReborn.LinearAlgebra.Impl.SVD
 public import SciLeanReborn.LinearAlgebra.Theory.Jacobi
 public import SciLeanReborn.LinearAlgebra.Theory.JacobiFinish
 public import SciLeanReborn.LinearAlgebra.Theory.EckartYoung
+public import SciLeanReborn.LinearAlgebra.Theory.MinNorm
+public import SciLeanReborn.LinearAlgebra.Spec.LeastSquares
+public import SciLeanReborn.LinearAlgebra.Spec.Norm
 public import SciLeanReborn.LinearAlgebra.Spec.QR
 public import SciLeanReborn.LinearAlgebra.Spec.Hessenberg
 public import SciLeanReborn.LinearAlgebra.Spec.Scalar
@@ -42,6 +45,14 @@ the base statement, from `svdT_spec`; `Spec.LinearAlgebra.svd_sigma_eq_singularV
 from its last clause and `Theory.LinearAlgebra.SVD.sigma_eq_singularValues`, and
 `Spec.LinearAlgebra.SVD.truncate_isMin` from it, `SVD.truncate_spec` and
 `Theory.LinearAlgebra.SVD.eckart_young`.
+
+The minimum-norm solve: `minNorm_cLoop` (the coefficients `(Σ_r u[r, i] b[r]) / σᵢ` of the kept
+singular values) and `minNorm_xLoop` (`x = V *ᵥ c`) give `minNorm_real : vec (minNorm …) =
+pinvSolve (mat u) (vec σ) (mat v) thr (vec b)` with `thr = rcond σ₀` (`0` for `n = 0`);
+`Spec.LinearAlgebra.finvecEquiv_lstsqMinNorm` reads `lstsqMinNorm A b rcond cfg` through
+`finvecEquiv` as `pinvSolve` of the factors of `svd A cfg` (and its `status` is that of the SVD),
+and `Spec.LinearAlgebra.lstsqMinNorm_spec` has exactly the base statement, from the last clause of
+`svd_spec` and `Theory.LinearAlgebra.SVD.IsSVD.pinvSolve_isMinNorm`.
 -/
 
 @[expose] public section
@@ -50,6 +61,7 @@ namespace SciLeanReborn.Spec.LinearAlgebra.SVD
 
 open NumLean SciLeanReborn.Impl.LinearAlgebra SciLeanReborn.Theory.LinearAlgebra.SVD Matrix
 open SciLeanReborn.LinearAlgebra (svdTruncate)
+open SciLeanReborn.Theory.LinearAlgebra.SVD (pinvSolve)
 open SciLeanReborn.Spec.LinearAlgebra.QR (ent mat vec get_flatIdx ent_set mat_apply)
 open SciLeanReborn.Spec.LinearAlgebra.Hessenberg (forAllIn'_rco_result₃)
 
@@ -491,13 +503,127 @@ theorem truncateFlat_real (k : ℕ) (u : ℝ^[m * n]) (sigma : ℝ^[n]) (v : ℝ
     · simp [h, l.2]
     · simp [h]
 
+/-! ### The minimum-norm solve -/
+
+/-- The coefficient loop of `minNorm`: entry `k` is `(Σ_r u[r, k] b[r]) / σₖ` if `0 < σₖ ∧ thr < σₖ`
+and `0` otherwise.
+Proof: routine (`LU.forAllIn'_rco_result` over `i`, invariant: the entries `< i₀` are the
+coefficients, the others `0`; the inner sum loop by `Hessenberg.forAllIn'_add_sum`; `vec_set`;
+`rlt_real`). -/
+theorem minNorm_cLoop (thr : ℝ) (u : ℝ^[m * n]) (sigma : ℝ^[n]) (b : ℝ^[m])
+    (f : (i : ℕ) → i ∈ (0...n : Std.Rco ℕ) → ℝ^[n] → ℝ^[n])
+    (hf : ∀ i (hi : i ∈ (0...n : Std.Rco ℕ)) (s : ℝ^[n]), f i hi s =
+      if (rlt 0 (sigma.get ⟨i, (Std.Rco.mem_iff.mp hi).2⟩) &&
+          rlt thr (sigma.get ⟨i, (Std.Rco.mem_iff.mp hi).2⟩)) = true then
+        s.set ⟨i, (Std.Rco.mem_iff.mp hi).2⟩
+          ((Meta.ForAll.ForAllIn'.forAllIn' (0...m : Std.Rco ℕ) (0 : ℝ) fun r hr acc =>
+            acc + u.get (QR.flatIdx m n r i (Std.Rco.mem_iff.mp hr).2 (Std.Rco.mem_iff.mp hi).2) *
+              b.get ⟨r, (Std.Rco.mem_iff.mp hr).2⟩) / sigma.get ⟨i, (Std.Rco.mem_iff.mp hi).2⟩)
+      else s) (k : Fin n) :
+    vec (Meta.ForAll.ForAllIn'.forAllIn' (0...n : Std.Rco ℕ) (0 : ℝ^[n]) f) k =
+      if 0 < vec sigma k ∧ thr < vec sigma k then
+        (∑ r : Fin m, mat u r k * vec b r) / vec sigma k else 0 := by
+  refine LU.forAllIn'_rco_result 0 n (Nat.zero_le _) 0 f
+    (fun i₀ s => ∀ k : Fin n, vec s k =
+      if (k : ℕ) < i₀ then
+        (if 0 < vec sigma k ∧ thr < vec sigma k then
+          (∑ r : Fin m, mat u r k * vec b r) / vec sigma k else 0) else 0)
+    (fun s => vec s k =
+      if 0 < vec sigma k ∧ thr < vec sigma k then
+        (∑ r : Fin m, mat u r k * vec b r) / vec sigma k else 0) ?_ ?_ ?_
+  · intro k; simp [QR.vec_zero]
+  · intro i hi s hs k
+    have hi' : i < n := (Std.Rco.mem_iff.mp hi).2
+    rw [hf i hi s]
+    have e : ∀ k : Fin n, (k : ℕ) ≠ i → ((k : ℕ) < i + 1 ↔ (k : ℕ) < i) := fun k hk => by omega
+    by_cases hc : (rlt 0 (sigma.get ⟨i, hi'⟩) && rlt thr (sigma.get ⟨i, hi'⟩)) = true
+    · simp only [hc, ↓reduceIte]
+      rw [Schur.vec_set, hs k]
+      by_cases hk : k = ⟨i, hi'⟩
+      · subst hk
+        have hc' : 0 < vec sigma ⟨i, hi'⟩ ∧ thr < vec sigma ⟨i, hi'⟩ := by
+          simp only [Bool.and_eq_true, rlt_real, decide_eq_true_eq] at hc
+          exact hc
+        rw [Hessenberg.forAllIn'_add_sum 0 m (Nat.zero_le _) le_rfl 0
+          (fun r => mat u r ⟨i, hi'⟩ * vec b r)
+          (fun r hr acc => acc + u.get (QR.flatIdx m n r i (Std.Rco.mem_iff.mp hr).2 hi') *
+            b.get ⟨r, (Std.Rco.mem_iff.mp hr).2⟩) (fun r hr acc => rfl)]
+        simp only [↓reduceIte, lt_add_one, hc', and_self, zero_add, Nat.zero_le, true_and]
+        simp [Fin.is_lt]
+        rfl
+      · have hk' : (k : ℕ) ≠ i := fun e' => hk (Fin.ext e')
+        simp only [hk, ↓reduceIte, e k hk']
+    · simp only [hc, Bool.false_eq_true, ↓reduceIte]
+      rw [hs k]
+      have hc' : ¬ (0 < vec sigma ⟨i, hi'⟩ ∧ thr < vec sigma ⟨i, hi'⟩) := by
+        simp only [Bool.and_eq_true, rlt_real, decide_eq_true_eq] at hc
+        exact hc
+      by_cases hk : (k : ℕ) = i
+      · have : k = ⟨i, hi'⟩ := Fin.ext hk
+        subst this
+        simp [hc']
+      · simp only [e k hk]
+  · intro s hs
+    rw [hs k]
+    simp [k.2]
+
+/-- The solve loop of `minNorm`: `x[j] = Σ_i v[j, i] c[i]`, that is `V *ᵥ c`.
+Proof: routine (`LU.forAllIn'_rco_result` over `j`, `Hessenberg.forAllIn'_add_sum` for the inner
+sum, `vec_set`). -/
+theorem minNorm_xLoop (v : ℝ^[n * n]) (c : ℝ^[n])
+    (f : (j : ℕ) → j ∈ (0...n : Std.Rco ℕ) → ℝ^[n] → ℝ^[n])
+    (hf : ∀ j (hj : j ∈ (0...n : Std.Rco ℕ)) (x : ℝ^[n]), f j hj x =
+      x.set ⟨j, (Std.Rco.mem_iff.mp hj).2⟩
+        (Meta.ForAll.ForAllIn'.forAllIn' (0...n : Std.Rco ℕ) (0 : ℝ) fun i hi acc =>
+          acc + v.get (QR.flatIdx n n j i (Std.Rco.mem_iff.mp hj).2 (Std.Rco.mem_iff.mp hi).2) *
+            c.get ⟨i, (Std.Rco.mem_iff.mp hi).2⟩)) :
+    vec (Meta.ForAll.ForAllIn'.forAllIn' (0...n : Std.Rco ℕ) (0 : ℝ^[n]) f) = mat v *ᵥ vec c := by
+  refine LU.forAllIn'_rco_result 0 n (Nat.zero_le _) 0 f
+    (fun j₀ x => ∀ k : Fin n, vec x k = if (k : ℕ) < j₀ then (mat v *ᵥ vec c) k else 0)
+    (fun x => vec x = mat v *ᵥ vec c) ?_ ?_ ?_
+  · intro k; simp [QR.vec_zero]
+  · intro j hj x hx k
+    have hj' : j < n := (Std.Rco.mem_iff.mp hj).2
+    rw [hf j hj x, Schur.vec_set, hx k,
+      Hessenberg.forAllIn'_add_sum 0 n (Nat.zero_le _) le_rfl 0
+        (fun i => mat v ⟨j, hj'⟩ i * vec c i)
+        (fun i hi acc => acc + v.get (QR.flatIdx n n j i hj' (Std.Rco.mem_iff.mp hi).2) *
+          c.get ⟨i, (Std.Rco.mem_iff.mp hi).2⟩) (fun i hi acc => rfl)]
+    by_cases hk : k = ⟨j, hj'⟩
+    · subst hk
+      simp only [↓reduceIte, lt_add_one, zero_add, Nat.zero_le, true_and, Fin.is_lt]
+      simp [Matrix.mulVec, dotProduct]
+    · have hk' : (k : ℕ) ≠ j := fun e => hk (Fin.ext e)
+      have e : (k : ℕ) < j + 1 ↔ (k : ℕ) < j := by omega
+      simp only [hk, ↓reduceIte, e]
+  · intro x hx
+    funext k
+    rw [hx k]
+    simp [k.2]
+
+/-- `minNorm` at `ℝ` is `pinvSolve` of the flat factors, with the threshold `rcond σ₀`.
+Proof: routine (`minNorm_xLoop` and `minNorm_cLoop`; `Uᵀ *ᵥ b` is the sum over the rows). -/
+theorem minNorm_real (rcond : ℝ) (u : ℝ^[m * n]) (sigma : ℝ^[n]) (v : ℝ^[n * n]) (b : ℝ^[m]) :
+    vec (SVD.minNorm m n rcond u sigma v b) =
+      pinvSolve (mat u) (vec sigma) (mat v)
+        (if h : 0 < n then rcond * vec sigma ⟨0, h⟩ else 0) (vec b) := by
+  unfold SVD.minNorm
+  simp only [Id.run, bind, LU.id_pure]
+  refine (minNorm_xLoop v _ _ (fun j hj x => rfl)).trans ?_
+  unfold pinvSolve
+  congr 1
+  funext k
+  refine (minNorm_cLoop _ u sigma b _ (fun i hi s => rfl) k).trans ?_
+  simp [Matrix.mulVec, dotProduct, Matrix.transpose_apply]
+  rfl
+
 end SciLeanReborn.Spec.LinearAlgebra.SVD
 
 namespace SciLeanReborn.Spec.LinearAlgebra
 
-open NumLean SciLeanReborn.Impl.LinearAlgebra SciLeanReborn.LinearAlgebra
+open NumLean SciLeanReborn.Impl.LinearAlgebra SciLeanReborn.LinearAlgebra Matrix
 open SciLeanReborn.Spec.LinearAlgebra.QR (ent mat vec)
-open SciLeanReborn.Theory.LinearAlgebra.SVD (svdT svdT_spec iterateT maxSweepsT finishT)
+open SciLeanReborn.Theory.LinearAlgebra.SVD (svdT svdT_spec iterateT maxSweepsT finishT pinvSolve)
 
 variable {I J : Type} {nI nJ : ℕ} [IndexType I nI] [IndexType J nJ]
 
@@ -632,5 +758,74 @@ theorem SVD.truncate_isMin (A : ℝ^[I, J]) (cfg : Config ℝ)
       ‖Tensor.matrixEquiv (K := ℝ) A - B‖ := by
   rw [(SVD.truncate_spec s k).1]
   exact Theory.LinearAlgebra.SVD.eckart_young ((svd_spec A cfg s hs).2.2.2.2.2.2.2 hc htol) k B hB
+
+/-- `lstsqMinNorm` at `ℝ`, read through `finvecEquiv`, is `pinvSolve` of the factors of
+`s = svd A cfg` with the threshold `rcond σ₀` (`0` for `nJ = 0`), and its `status` is that of `s`.
+Proof: routine (`SVD.minNorm_real` on the flat copies; `QR.mat_reindex`, `QR.vec_reindex` and
+`LU.finvecEquiv_reindex` for the reindexing in and out). -/
+theorem finvecEquiv_lstsqMinNorm (A : ℝ^[I, J]) (b : ℝ^[I]) (rcond : ℝ) (cfg : Config ℝ) :
+    Tensor.finvecEquiv (K := ℝ) (Impl.LinearAlgebra.lstsqMinNorm A b rcond cfg).x =
+        pinvSolve (Tensor.matrixEquiv (K := ℝ) (Impl.LinearAlgebra.svd A cfg).u)
+          (Tensor.finvecEquiv (K := ℝ) (Impl.LinearAlgebra.svd A cfg).sigma)
+          (Tensor.matrixEquiv (K := ℝ) (Impl.LinearAlgebra.svd A cfg).v)
+          (if h : 0 < nJ then
+            rcond * Tensor.finvecEquiv (K := ℝ) (Impl.LinearAlgebra.svd A cfg).sigma ⟨0, h⟩
+            else 0)
+          (Tensor.finvecEquiv (K := ℝ) b) ∧
+      (Impl.LinearAlgebra.lstsqMinNorm A b rcond cfg).status =
+        (Impl.LinearAlgebra.svd A cfg).status := by
+  have h := SVD.minNorm_real (m := nI) (n := nJ) rcond
+    ((Impl.LinearAlgebra.svd A cfg).u.reindex (J := Fin (nI * nJ)))
+    ((Impl.LinearAlgebra.svd A cfg).sigma.reindex (J := Fin nJ))
+    ((Impl.LinearAlgebra.svd A cfg).v.reindex (J := Fin (nJ * nJ))) (b.reindex (J := Fin nI))
+  rw [QR.mat_reindex, QR.vec_reindex, QR.mat_reindex, QR.vec_reindex] at h
+  refine ⟨?_, rfl⟩
+  funext k
+  unfold Impl.LinearAlgebra.lstsqMinNorm
+  dsimp only
+  rw [LU.finvecEquiv_reindex (I := J)]
+  exact congrFun h k
+
+/-- What `lstsqMinNorm` computes (the base `lstsqMinNorm_spec`): on `converged` with `rcond ≤ 0`
+and `cfg.tol ≤ 0`, `x` minimizes `‖A x - b‖` and every other minimizer has at least its norm.
+Proof: routine (`finvecEquiv_lstsqMinNorm`; the last clause of `svd_spec` gives an `IsSVD`;
+`rcond σ₀ ≤ 0`; `Theory.LinearAlgebra.SVD.IsSVD.pinvSolve_isMinNorm`; squares to norms by
+`norm_sq_resid`, `norm_sq_eq_dotProduct` and `sq_le_sq₀`). -/
+theorem lstsqMinNorm_spec (A : ℝ^[I, J]) (b : ℝ^[I]) (rcond : ℝ) (cfg : Config ℝ)
+    (r : Result ℝ (ℝ^[J])) (hr : Impl.LinearAlgebra.lstsqMinNorm A b rcond cfg = r)
+    (hc : r.status = .converged) (hrcond : rcond ≤ 0) (htol : cfg.tol ≤ 0) :
+    (∀ y : ℝ^[J], ‖A *ᵥ r.x - b‖ ≤ ‖A *ᵥ y - b‖) ∧
+      ∀ y : ℝ^[J], ‖A *ᵥ y - b‖ ≤ ‖A *ᵥ r.x - b‖ → ‖r.x‖ ≤ ‖y‖ := by
+  subst hr
+  obtain ⟨hx, hst⟩ := finvecEquiv_lstsqMinNorm A b rcond cfg
+  generalize hs : Impl.LinearAlgebra.svd A cfg = s at hx hst
+  have hconv : s.status = .converged := by rw [← hst]; exact hc
+  have hspec := svd_spec A cfg s hs
+  have hIsSVD := hspec.2.2.2.2.2.2.2 hconv htol
+  have hσ0 : ∀ h : 0 < nJ, 0 ≤ Tensor.finvecEquiv (K := ℝ) s.sigma ⟨0, h⟩ := fun h => hspec.2.2.1 _
+  have hthr : (if h : 0 < nJ then rcond * Tensor.finvecEquiv (K := ℝ) s.sigma ⟨0, h⟩ else 0) ≤ 0 := by
+    split_ifs with h
+    · exact mul_nonpos_of_nonpos_of_nonneg hrcond (hσ0 h)
+    · exact le_rfl
+  obtain ⟨h1, h2⟩ := Theory.LinearAlgebra.SVD.IsSVD.pinvSolve_isMinNorm hIsSVD hthr
+    (Tensor.finvecEquiv (K := ℝ) b)
+  rw [← hx] at h1 h2
+  refine ⟨fun y => ?_, fun y hy => ?_⟩
+  · have := h1 (Tensor.finvecEquiv (K := ℝ) y)
+    rw [← QR.norm_sq_resid, ← QR.norm_sq_resid] at this
+    exact (sq_le_sq₀ (norm_nonneg _) (norm_nonneg _)).mp this
+  · have hy' : (Tensor.matrixEquiv (K := ℝ) A *ᵥ Tensor.finvecEquiv (K := ℝ) y -
+          Tensor.finvecEquiv (K := ℝ) b) ⬝ᵥ
+        (Tensor.matrixEquiv (K := ℝ) A *ᵥ Tensor.finvecEquiv (K := ℝ) y -
+          Tensor.finvecEquiv (K := ℝ) b) ≤
+        (Tensor.matrixEquiv (K := ℝ) A *ᵥ Tensor.finvecEquiv (K := ℝ)
+            (Impl.LinearAlgebra.lstsqMinNorm A b rcond cfg).x - Tensor.finvecEquiv (K := ℝ) b) ⬝ᵥ
+        (Tensor.matrixEquiv (K := ℝ) A *ᵥ Tensor.finvecEquiv (K := ℝ)
+            (Impl.LinearAlgebra.lstsqMinNorm A b rcond cfg).x - Tensor.finvecEquiv (K := ℝ) b) := by
+      rw [← QR.norm_sq_resid, ← QR.norm_sq_resid]
+      exact pow_le_pow_left₀ (norm_nonneg _) hy 2
+    have := h2 (Tensor.finvecEquiv (K := ℝ) y) hy'
+    rw [← norm_sq_eq_dotProduct, ← norm_sq_eq_dotProduct] at this
+    exact (sq_le_sq₀ (norm_nonneg _) (norm_nonneg _)).mp this
 
 end SciLeanReborn.Spec.LinearAlgebra
