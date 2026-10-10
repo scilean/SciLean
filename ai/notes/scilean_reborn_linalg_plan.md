@@ -794,6 +794,25 @@ the rectangular `m × n` matrices of `svd`.
   (`exists_isSVD`) goes through the spectral theorem for `Aᵀ A`, Eckart–Young through the
   dimension count `rank (B W) ≤ k < k + 1` for the first `k + 1` columns `W` of `V`, minimum norm
   through `x = Aᵀ z` and Pythagoras.
+- Theory names and shapes (all Mathlib only, no `sorry`): `exists_isSVD A : ∃ U V, IsSVD A U
+  (fun i => (toEuclideanLin A).singularValues i) V`; `sigma_eq_singularValues` (through
+  `charpoly (T* T) = charpoly (diagonal σ²)` and `sort_roots_charpoly_eq_eigenvalues`);
+  `transpose_mul_self_of_orthonormal` (general in `V`, reused by Eckart–Young) and
+  `IsSVD.transpose_mul_self`; `opNorm_sub_svdTruncate_le` and `le_opNorm_sub_of_rank_le` (under
+  `open scoped Matrix.Norms.L2Operator`, the norm of the base `eckart_young`) with the helpers
+  `svdTail`, `tailBound`; `pinvSolve U σ V thr b = V *ᵥ c` with `cᵢ = (Uᵀ b)ᵢ / σᵢ` if
+  `0 < σᵢ ∧ thr < σᵢ` (what `lstsqMinNorm` computes with `thr = rcond · σ₀`) and
+  `IsSVD.pinvSolve_isMinNorm` for `thr ≤ 0`. The `IsSVD.*` lemmas live in the namespace
+  `Theory.LinearAlgebra.SVD`, so call them as `IsSVD.normal_pinvSolve h hthr b`; the dot
+  notation `h.normal_pinvSolve` does not resolve. `IsSVD.pinvSolve_eq_transpose_mulVec` holds for
+  every `thr` (its `thr ≤ 0` argument is unused). Spec: `matrixEquiv_svd`, `svd_spec`,
+  `svd_sigma_eq_singularValues`, `finvecEquiv_lstsqMinNorm` and `lstsqMinNorm_spec` in
+  `Spec.LinearAlgebra`, `SVD.truncate_spec` and `SVD.truncate_isMin` in
+  `Spec.LinearAlgebra.SVD`, with the base statement and `hs : Impl.LinearAlgebra.svd A cfg = s`
+  (`svd_spec`, `svd_sigma_eq_singularValues`, `SVD.truncate_isMin`) or
+  `hr : Impl.LinearAlgebra.lstsqMinNorm A b rcond cfg = r` (`lstsqMinNorm_spec`);
+  `SVD.truncate_spec` holds for every `s`, and `matrixEquiv_svd` and `finvecEquiv_lstsqMinNorm`
+  are about the Impl calls directly.
 - The test tolerance: every `svd`, `SVD.truncate` and `lstsqMinNorm` test passes
   `tol = 2.220446049250313e-16` (the plan's recommendation) and converges with it; the
   fallback `√nI · 2.22e-16` was not needed for any converging case (Jacobi's attainable
