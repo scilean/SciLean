@@ -44,6 +44,12 @@ Hessenberg storage, positive subdiagonal for `c < j`) is carried through the loo
 the base theorems: `arnoldiT_orthonormal` (for `b ≠ 0`; no hypothesis on `A`),
 `arnoldiT_relation` (for a linear `A`, every column `j < k`, also at and after a breakdown and
 for `b = 0`), `arnoldiT_hessenberg` and `arnoldiT_subdiag_pos`.
+
+With the Krylov lemmas (`Theory/Krylov.lean`) the vectors span the Krylov spaces:
+`ArnoldiPost.span_eq_krylov` (on `ℕ`-indexed storage) and `arnoldiT_span`
+(`span {v₀, …, vⱼ} = K_{j+1}(A, b)` for `j ≤ steps`, for every `b`: `b = 0` gives `⊥` on both
+sides), and a breakdown gives an invariant Krylov space: `arnoldiT_invariant` (`steps < k`,
+`b ≠ 0`: `A` maps `K_{steps+1}(A, b)` into itself).
 -/
 
 @[expose] public section
@@ -746,5 +752,176 @@ theorem arnoldiT_relation (A : E →ₗ[ℝ] E) (b : E) (k : ℕ) (j : Fin k) :
   · push Not at hjs
     rw [Fin.val_castSucc, hp.vec_zero j hjs, map_zero]
     exact (Finset.sum_eq_zero fun i _ => by rw [hp.col_zero i j hjs, zero_smul]).symm
+
+/-! ### The Arnoldi vectors span the Krylov spaces -/
+
+open SciLeanReborn.LinearAlgebra (krylov krylov_zero krylov_succ krylov_mono mem_krylov_iterate
+  map_mem_krylov_succ)
+
+/-- After the loop, `A vᶜ` lies in the span of `v₀, …, v_{c+1}`, for `c ≤ s`, `c < k`.
+Proof: routine (the Arnoldi relation is a sum of multiples of `vᵢ`, `i ≤ c + 1`). -/
+theorem ArnoldiPost.apply_mem {A : E → E} {k s : ℕ} {V : ℕ → E} {H : ℕ → ℕ → ℝ}
+    (hp : ArnoldiPost A k s V H) {c : ℕ} (hc : c ≤ s) (hck : c < k) :
+    A (V c) ∈ Submodule.span ℝ (V '' Set.Iic (c + 1)) := by
+  rw [hp.rel c hc hck]
+  refine Submodule.sum_mem _ fun i hi => Submodule.smul_mem _ _ (Submodule.subset_span ⟨i, ?_, rfl⟩)
+  have := Finset.mem_range.mp hi
+  exact Set.mem_Iic.mpr (by omega)
+
+/-- After the loop, the vectors after `s` are zero, so `span {v₀, …, v_m} ≤ span {v₀, …, v_s}`
+for `s ≤ m`.
+Proof: routine (`Submodule.span_le`; a vector with index above `s` is `0`). -/
+theorem ArnoldiPost.span_Iic_le {A : E → E} {k s : ℕ} {V : ℕ → E} {H : ℕ → ℕ → ℝ}
+    (hp : ArnoldiPost A k s V H) {m : ℕ} :
+    Submodule.span ℝ (V '' Set.Iic m) ≤ Submodule.span ℝ (V '' Set.Iic s) := by
+  refine Submodule.span_le.mpr ?_
+  rintro _ ⟨i, hi, rfl⟩
+  by_cases his : i ≤ s
+  · exact Submodule.subset_span ⟨i, his, rfl⟩
+  · rw [hp.vec_zero i (by omega)]
+    exact Submodule.zero_mem _
+
+/-- The Arnoldi vectors span the Krylov spaces, on `ℕ`-indexed storage: for a linear `A`, `b ≠ 0`,
+`v₀ = b / ‖b‖` and the shape `ArnoldiPost A k s`, `span {v₀, …, vⱼ} = K_{j+1}(A, b)` for
+`j ≤ s`.
+Proof: routine (induction on `j`: `H (j + 1) j • vⱼ₊₁ = A vⱼ - Σ_{i ≤ j} H i j • vᵢ` with
+`H (j + 1) j > 0` gives `vⱼ₊₁ ∈ K_{j+2}` by `map_mem_krylov_succ`; conversely `A Kⱼ₊₁ ⊆
+span {v₀, …, vⱼ₊₁}` by the relation, and `krylov_succ`). -/
+theorem ArnoldiPost.span_eq_krylov (A : E →ₗ[ℝ] E) {b : E} (hb : b ≠ 0) {k s : ℕ} {V : ℕ → E}
+    {H : ℕ → ℕ → ℝ} (hp : ArnoldiPost (A : E → E) k s V H) (hsk : s ≤ k)
+    (hV0 : V 0 = (1 / ‖b‖) • b) :
+    ∀ j, j ≤ s → Submodule.span ℝ (V '' Set.Iic j) = krylov (A : E → E) b (j + 1) := by
+  have hn : ‖b‖ ≠ 0 := norm_ne_zero_iff.mpr hb
+  intro j
+  induction j with
+  | zero =>
+    intro _
+    have himg : V '' Set.Iic 0 = {V 0} := by
+      ext x
+      constructor
+      · rintro ⟨i, hi, rfl⟩
+        obtain rfl : i = 0 := Nat.le_zero.mp hi
+        rfl
+      · rintro rfl
+        exact ⟨0, Set.mem_Iic.mpr le_rfl, rfl⟩
+    rw [himg, krylov_succ, krylov_zero, bot_sup_eq, hV0, Function.iterate_zero, id_eq]
+    exact Submodule.span_singleton_smul_eq (IsUnit.mk0 _ (by simpa using hn)) b
+  | succ j ih =>
+    intro hj
+    have ih' := ih (by omega)
+    have hjk : j < k := by omega
+    have hjs : j < s := by omega
+    have hpos : 0 < H (j + 1) j := hp.subdiag j hjs
+    apply le_antisymm
+    · refine Submodule.span_le.mpr ?_
+      rintro _ ⟨i, hi, rfl⟩
+      by_cases hij : i ≤ j
+      · have : V i ∈ Submodule.span ℝ (V '' Set.Iic j) := Submodule.subset_span ⟨i, hij, rfl⟩
+        rw [ih'] at this
+        exact krylov_mono (Nat.le_succ _) this
+      · obtain rfl : i = j + 1 := by have := Set.mem_Iic.mp hi; omega
+        have hVj : V j ∈ krylov (A : E → E) b (j + 1) := by
+          rw [← ih']; exact Submodule.subset_span ⟨j, Set.mem_Iic.mpr le_rfl, rfl⟩
+        have hA : A (V j) ∈ krylov (A : E → E) b (j + 2) := map_mem_krylov_succ A b hVj
+        have hsum : ∑ i ∈ Finset.range (j + 1), H i j • V i ∈ krylov (A : E → E) b (j + 2) := by
+          refine Submodule.sum_mem _ fun i hi => Submodule.smul_mem _ _ ?_
+          have hi' := Finset.mem_range.mp hi
+          have : V i ∈ Submodule.span ℝ (V '' Set.Iic j) :=
+            Submodule.subset_span ⟨i, Set.mem_Iic.mpr (by omega), rfl⟩
+          rw [ih'] at this
+          exact krylov_mono (Nat.le_succ _) this
+        have hrel := hp.rel j (by omega) hjk
+        rw [Finset.sum_range_succ] at hrel
+        have hy : H (j + 1) j • V (j + 1) ∈ krylov (A : E → E) b (j + 2) := by
+          have : H (j + 1) j • V (j + 1) =
+              A (V j) - ∑ i ∈ Finset.range (j + 1), H i j • V i := by
+            rw [hrel]; abel
+          rw [this]
+          exact Submodule.sub_mem _ hA hsum
+        have hv : V (j + 1) = (H (j + 1) j)⁻¹ • (H (j + 1) j • V (j + 1)) := by
+          rw [smul_smul, inv_mul_cancel₀ hpos.ne', one_smul]
+        rw [hv]
+        exact Submodule.smul_mem _ _ hy
+    · rw [krylov_succ]
+      refine sup_le ?_ ?_
+      · rw [← ih']
+        exact Submodule.span_mono (Set.image_mono (Set.Iic_subset_Iic.mpr (Nat.le_succ _)))
+      · refine Submodule.span_singleton_le_iff_mem _ _ |>.mpr ?_
+        rw [Function.iterate_succ_apply']
+        have hx : A^[j] b ∈ Submodule.span ℝ (V '' Set.Iic j) := by
+          rw [ih']; exact mem_krylov_iterate (Nat.lt_succ_self j)
+        have hmap : (Submodule.span ℝ (V '' Set.Iic j)).map A ≤
+            Submodule.span ℝ (V '' Set.Iic (j + 1)) := by
+          refine (Submodule.map_span_le A _ _).mpr ?_
+          rintro _ ⟨i, hi, rfl⟩
+          have hi' : i ≤ j := Set.mem_Iic.mp hi
+          have := hp.apply_mem (A := (A : E → E)) (by omega) (by omega : i < k)
+          exact Submodule.span_mono (Set.image_mono (Set.Iic_subset_Iic.mpr (by omega))) this
+        exact hmap (Submodule.mem_map_of_mem hx)
+
+/-- `v₀ = b / ‖b‖` in `ℕ`-indexed storage, for the process result.
+Proof: routine (`arnoldiT_basis_zero_eq`). -/
+theorem arnoldiT_post_zero (A : E → E) {b : E} (hb : b ≠ 0) (k : ℕ) {V : ℕ → E}
+    (hV : ∀ i : Fin (k + 1), (arnoldiT A b k).basis i = V i) : V 0 = (1 / ‖b‖) • b := by
+  have := hV 0
+  rw [arnoldiT_basis_zero_eq A hb k] at this
+  simpa using this.symm
+
+/-- **The Arnoldi vectors span the Krylov spaces**: for a linear `A` and every `b` (the case `b = 0`
+has all vectors zero and `steps = 0`), `span {v₀, …, vⱼ} = K_{j+1}(A, b)` for `j ≤ steps`.
+Proof: routine (`ArnoldiPost.span_eq_krylov` from `arnoldiT_post`; for `b = 0` both sides are
+`⊥`). -/
+theorem arnoldiT_span (A : E →ₗ[ℝ] E) (b : E) (k : ℕ) (j : Fin (k + 1))
+    (hj : (j : ℕ) ≤ (arnoldiT A b k).steps) :
+    Submodule.span ℝ ((arnoldiT A b k).basis '' Set.Iic j) =
+      krylov (A : E → E) b ((j : ℕ) + 1) := by
+  by_cases hb : b = 0
+  · subst hb
+    have hbot : krylov (A : E → E) 0 ((j : ℕ) + 1) = ⊥ := by
+      have hst : (arnoldiT (A : E → E) 0 k).steps = 0 := by rw [arnoldiT_zero]
+      have hj0 : (j : ℕ) = 0 := by omega
+      rw [hj0, zero_add, krylov_succ, krylov_zero, bot_sup_eq, Function.iterate_zero, id_eq,
+        Submodule.span_zero_singleton]
+    rw [hbot]
+    refine le_antisymm (Submodule.span_le.mpr ?_) bot_le
+    rintro _ ⟨i, _, rfl⟩
+    simp [arnoldiT_zero]
+  · obtain ⟨V, H, hp, hV, -⟩ := arnoldiT_post (A : E → E) hb k
+    have himg : (arnoldiT A b k).basis '' Set.Iic j = V '' Set.Iic (j : ℕ) := by
+      ext x
+      constructor
+      · rintro ⟨i, hi, rfl⟩
+        exact ⟨i, Fin.le_def.mp (Set.mem_Iic.mp hi), (hV i).symm⟩
+      · rintro ⟨n, hn, rfl⟩
+        have hn' : n < k + 1 := lt_of_le_of_lt (Set.mem_Iic.mp hn) j.2
+        exact ⟨⟨n, hn'⟩, Fin.le_def.mpr (Set.mem_Iic.mp hn), hV ⟨n, hn'⟩⟩
+    rw [himg]
+    exact hp.span_eq_krylov A hb (arnoldiT_steps_le (A : E → E) b k)
+      (arnoldiT_post_zero (A : E → E) hb k hV) j hj
+
+/-- **A breakdown gives an invariant Krylov space**: for a linear `A`, `b ≠ 0` and `steps < k`,
+`A` maps `K_{steps+1}(A, b)` into itself.
+Proof: routine (`K_{steps+1} = span {v₀, …, v_steps}` by `ArnoldiPost.span_eq_krylov`; by the
+relation `A vᵢ ∈ span {v₀, …, v_{i+1}}` and `v_{steps+1} = 0`, so `A` maps the span into
+itself; `Submodule.map_span_le`). -/
+theorem arnoldiT_invariant (A : E →ₗ[ℝ] E) {b : E} (hb : b ≠ 0) (k : ℕ)
+    (hs : (arnoldiT A b k).steps < k) :
+    ∀ x ∈ krylov (A : E → E) b ((arnoldiT A b k).steps + 1),
+      A x ∈ krylov (A : E → E) b ((arnoldiT A b k).steps + 1) := by
+  obtain ⟨V, H, hp, hV, -⟩ := arnoldiT_post (A : E → E) hb k
+  set s := (arnoldiT A b k).steps with hsdef
+  have hspan := hp.span_eq_krylov A hb (arnoldiT_steps_le (A : E → E) b k)
+    (arnoldiT_post_zero (A : E → E) hb k hV) s le_rfl
+  rw [← hspan]
+  intro x hx
+  have hmap : (Submodule.span ℝ (V '' Set.Iic s)).map A ≤ Submodule.span ℝ (V '' Set.Iic s) := by
+    refine (Submodule.map_span_le A _ _).mpr ?_
+    rintro _ ⟨i, hi, rfl⟩
+    have hi' : i ≤ s := Set.mem_Iic.mp hi
+    have h1 := hp.apply_mem (A := (A : E → E)) hi' (by omega : i < k)
+    by_cases hlt : i + 1 ≤ s
+    · exact Submodule.span_mono (Set.image_mono (Set.Iic_subset_Iic.mpr hlt)) h1
+    · exact hp.span_Iic_le h1
+  exact hmap (Submodule.mem_map_of_mem hx)
 
 end SciLeanReborn.Theory.LinearAlgebra.Krylov
