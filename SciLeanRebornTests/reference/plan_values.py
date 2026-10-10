@@ -706,3 +706,40 @@ print("svd 50x30: sum sigma =", repr(float(s50.sum())), " sigma_0 =", repr(float
       " sigma_29 =", repr(float(s50[-1])), " sum sigma^2 =", repr(float((s50 ** 2).sum())),
       " ||A||_F^2 =", repr(float((svd_a50 ** 2).sum())), " cond =", repr(float(s50[0] / s50[-1])))
 print("svd 50x30: sigma[:5] =", repr(s50[:5].tolist()), " sigma[-3:] =", repr(s50[-3:].tolist()))
+
+# Linear algebra: `SVD.truncate` (`U[:, :k] @ diag(s[:k]) @ Vh[:k]`, NumPy 2.3.3) and `lstsqMinNorm`
+# (`numpy.linalg.lstsq(A, b, rcond=...)` and `scipy.linalg.pinv(A, rtol=...) @ b`, SciPy 1.16.2).
+# `lstsq` treats `s <= rcond * s.max()` as zero, `pinv` keeps `s > rtol * s.max()`: the same rule as
+# `lstsqMinNorm` (kept iff `rcond * sigma_0 < sigma_i`).
+def truncations(M, name, ks):
+    U, s, Vt = np.linalg.svd(M, full_matrices=False)
+    for k in ks:
+        T = U[:, :k] @ np.diag(s[:k]) @ Vt[:k]
+        print(f"svd truncate {name} k={k}:", repr(T.tolist()), " ||A - T||_2 =", repr(float(np.linalg.norm(M - T, 2))))
+
+truncations(svd_a53, "5x3", [0, 1, 2, 3])
+truncations(svd_wide, "wide 2x3", [0, 1, 2])
+truncations(svd_rank, "rank-deficient 4x3", [1, 2])
+
+def minnorm(M, b, name, rcond):
+    x, res, rank, sv = np.linalg.lstsq(M, b, rcond=rcond)
+    x2 = sla.pinv(M, rtol=rcond) @ b
+    assert np.allclose(x, x2, rtol=1e-12, atol=1e-13), (x, x2)
+    print(f"lstsqMinNorm {name} (rcond={rcond!r}): x =", repr(x.tolist()), " rank", int(rank),
+          " ||b - A x|| =", repr(float(np.linalg.norm(b - M @ x))), " sv =", repr(sv.tolist()))
+
+eps_ = float(np.finfo(float).eps)
+Al = np.array([[1.0, 0.0], [1.0, 1.0], [1.0, 2.0], [1.0, 3.0]])
+bl = np.array([1.0, 2.0, 2.0, 4.0])
+minnorm(Al, bl, "Examples.lineFitMinNorm", 0.0)
+A50l = np.array([[(((13 * i + 29 * j + 7 * i * j + 3 * i * i) % 31) - 15) / 15 for j in range(10)]
+                 for i in range(50)])
+b50l = np.array([(((5 * i + 3) % 17) - 8) / 4 for i in range(50)])
+minnorm(A50l, b50l, "50x10", 0.0)
+b_rank = np.array([1.0, 2.0, 3.0, 4.0])
+minnorm(svd_rank, b_rank, "rank-deficient 4x3", 4 * eps_)
+minnorm(svd_wide, np.array([1.0, -2.0]), "wide 2x3", 3 * eps_)
+b53 = np.array([1.0, -1.0, 2.0, 0.5, 3.0])
+minnorm(svd_a53, b53, "5x3", 0.0)
+minnorm(svd_a53, b53, "5x3 cut sigma_2", 0.6)
+minnorm(svd_zcol, np.array([1.0, 2.0, 3.0, 4.0]), "zero column 4x3", 0.0)

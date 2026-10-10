@@ -203,6 +203,66 @@ def finish (m n : ℕ) (w : R^[m * n]) (v : R^[n * n]) : R^[m * n] × R^[n] × R
       v' := v'.set (QR.flatIdx n n r k hr' hk') (v.get (QR.flatIdx n n r j.1 hr' j.2))
   return (u, sigma', v')
 
+/-- The truncation `T[i, j] = Σ_{l < min k n} σₗ u[i, l] v[j, l]` on flat row-major storage
+(`u` and `T` are `m × n`, `v` is `n × n`), the terms added in the order `l = 0, 1, …`: for every
+`l < min k n` and row `i`, `T[i, ·] += (σₗ u[i, l]) v[·, l]`. Cost `O(m n k)`; `k = 0` gives `0`
+and `k ≥ n` gives `U Σ Vᵀ`. -/
+def truncateFlat (m n k : ℕ) (u : R^[m * n]) (sigma : R^[n]) (v : R^[n * n]) : R^[m * n] :=
+  Id.run do
+    let mut t : R^[m * n] := 0
+    for_all_fast hl : l in 0...(min k n) do
+      have hl' : l < n := Nat.lt_of_lt_of_le (Std.Rco.mem_iff.mp hl).2 (Nat.min_le_right k n)
+      let sl : R := sigma.get ⟨l, hl'⟩
+      for_all_fast hi : i in 0...m do
+        have hi' : i < m := (Std.Rco.mem_iff.mp hi).2
+        let ul : R := sl * u.get (QR.flatIdx m n i l hi' hl')
+        for_all_fast hj : j in 0...n do
+          have hj' : j < n := (Std.Rco.mem_iff.mp hj).2
+          let tij : R := t.get (QR.flatIdx m n i j hi' hj')
+          t := t.set (QR.flatIdx m n i j hi' hj') (tij + ul * v.get (QR.flatIdx n n j l hj' hl'))
+    return t
+
+/-- The minimum-norm solution `x = V c` of the flat factors `u` (`m × n`), `sigma` and `v`
+(`n × n`) for the right-hand side `b`, over the kept singular values: with `thr = rcond σ₀`
+(`0` if `n = 0`), `cᵢ = (Σ_r u[r, i] b[r]) / σᵢ` if `0 < σᵢ ∧ thr < σᵢ` and `cᵢ = 0` otherwise,
+and `x[j] = Σ_i v[j, i] cᵢ`. This is `V Σ⁺ Uᵀ b`. -/
+def minNorm (m n : ℕ) (rcond : R) (u : R^[m * n]) (sigma : R^[n]) (v : R^[n * n]) (b : R^[m]) :
+    R^[n] := Id.run do
+  let thr : R := if h : 0 < n then rcond * sigma.get ⟨0, h⟩ else 0
+  let mut c : R^[n] := 0
+  for_all_fast hi : i in 0...n do
+    have hi' : i < n := (Std.Rco.mem_iff.mp hi).2
+    let si : R := sigma.get ⟨i, hi'⟩
+    -- GAP(N18): the rank test rcond * σ₀ < σᵢ guards the division by σᵢ; the threshold should be
+    -- at least machinePrec · max nI nJ · σ₀ (the NumPy default rcond).
+    if rlt 0 si && rlt thr si then
+      let mut acc : R := 0
+      for_all_fast hr : r in 0...m do
+        have hr' : r < m := (Std.Rco.mem_iff.mp hr).2
+        acc := acc + u.get (QR.flatIdx m n r i hr' hi') * b.get ⟨r, hr'⟩
+      c := c.set ⟨i, hi'⟩ (acc / si)
+  let mut x : R^[n] := 0
+  for_all_fast hj : j in 0...n do
+    have hj' : j < n := (Std.Rco.mem_iff.mp hj).2
+    let mut acc : R := 0
+    for_all_fast hi : i in 0...n do
+      have hi' : i < n := (Std.Rco.mem_iff.mp hi).2
+      acc := acc + v.get (QR.flatIdx n n j i hj' hi') * c.get ⟨i, hi'⟩
+    x := x.set ⟨j, hj'⟩ acc
+  return x
+
+/-- The residual `b - A x` of the flat row-major `m × n` matrix `a`. -/
+def residual (m n : ℕ) (a : R^[m * n]) (x : R^[n]) (b : R^[m]) : R^[m] := Id.run do
+  let mut r : R^[m] := 0
+  for_all_fast hi : i in 0...m do
+    have hi' : i < m := (Std.Rco.mem_iff.mp hi).2
+    let mut acc : R := 0
+    for_all_fast hj : j in 0...n do
+      have hj' : j < n := (Std.Rco.mem_iff.mp hj).2
+      acc := acc + a.get (QR.flatIdx m n i j hi' hj') * x.get ⟨j, hj'⟩
+    r := r.set ⟨i, hi'⟩ (b.get ⟨i, hi'⟩ - acc)
+  return r
+
 end SVD
 
 variable {I J : Type} {nI nJ : ℕ} [IndexType I nI] [IndexType J nJ]
@@ -219,5 +279,31 @@ def svd (A : R^[I, J]) (cfg : SciLeanReborn.LinearAlgebra.Config R := {}) : SVD 
   let (u, sigma, v) := SVD.finish nI nJ w v
   { u := u.reindex (J := I × J), sigma := sigma.reindex (J := J), v := v.reindex (J := J × J),
     status := if conv then .converged else .maxIter, iterations := its }
+
+/-- The truncation `Σ_{l < k} σₗ uₗ vₗᵀ` of `s` to its first `k` terms (`SVD.truncateFlat` on the
+flat copies), reindexed to `I × J`. `k = 0` gives the zero matrix and `k ≥ nJ` gives `U Σ Vᵀ`. -/
+def SVD.truncate (s : SVD R I J) (k : ℕ) : R^[I, J] :=
+  let u : R^[nI * nJ] := s.u.reindex (J := Fin (nI * nJ))
+  let sigma : R^[nJ] := s.sigma.reindex (J := Fin nJ)
+  let v : R^[nJ * nJ] := s.v.reindex (J := Fin (nJ * nJ))
+  (SVD.truncateFlat nI nJ k u sigma v).reindex (J := I × J)
+
+/-- The minimum-norm least squares solution through `s := svd A cfg`: `x = V Σ⁺ Uᵀ b` over the
+singular values kept by the rank test `0 < σᵢ ∧ rcond σ₀ < σᵢ` (`SVD.minNorm`); `residualNorm` is
+`‖b - A x‖`, recomputed from `A` and `x` (`SVD.residual`); `status` and `iterations` are those of
+`s`, and `matvecs = 1` (the residual). -/
+def lstsqMinNorm (A : R^[I, J]) (b : R^[I]) (rcond : R)
+    (cfg : SciLeanReborn.LinearAlgebra.Config R := {}) :
+    SciLeanReborn.LinearAlgebra.Result R (R^[J]) :=
+  let s := svd A cfg
+  let u : R^[nI * nJ] := s.u.reindex (J := Fin (nI * nJ))
+  let sigma : R^[nJ] := s.sigma.reindex (J := Fin nJ)
+  let v : R^[nJ * nJ] := s.v.reindex (J := Fin (nJ * nJ))
+  let a : R^[nI * nJ] := A.reindex (J := Fin (nI * nJ))
+  let bf : R^[nI] := b.reindex (J := Fin nI)
+  let x : R^[nJ] := SVD.minNorm nI nJ rcond u sigma v bf
+  { x := x.reindex (J := J), residualNorm := RNorm.rnorm (SVD.residual nI nJ a x bf),
+    status := s.status, iterations := s.iterations, matvecs := 1 }
+
 
 end SciLeanReborn.Impl.LinearAlgebra

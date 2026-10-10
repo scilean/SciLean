@@ -338,7 +338,8 @@ def svd (A : R^[I, J]) (cfg : Config R := {}) : SVD R I J :=
 `k` (`svdTruncate`, `Theory/SVD.lean`). For a converged SVD at `cfg.tol = 0` it is a best
 approximation of `A` of rank at most `k` in the spectral norm (`SVD.truncate_isMin`). For
 `k ≥ nJ` it is `U Σ Vᵀ`. Cost `O(m n k)`. -/
-def SVD.truncate (s : SVD R I J) (k : ℕ) : R^[I, J] := sorry
+def SVD.truncate (s : SVD R I J) (k : ℕ) : R^[I, J] :=
+  Impl.LinearAlgebra.SVD.truncate s k
 
 /-- The minimum-norm least squares solution `x = ∑ᵢ (uᵢᵀ b / σᵢ) vᵢ` through `s := svd A cfg`
 (LAPACK `gelss`, NumPy `lstsq`), where the sum runs over the singular values kept by the rank
@@ -353,7 +354,7 @@ not the minimizer. Cost: that of `svd A cfg`, plus `O(m n)`. -/
 -- be at least `machinePrec · max nI nJ · σ₀` (the NumPy default `rcond`).
 def lstsqMinNorm (A : R^[I, J]) (b : R^[I]) (rcond : R) (cfg : Config R := {}) :
     Result R (R^[J]) :=
-  sorry
+  Impl.LinearAlgebra.lstsqMinNorm A b rcond cfg
 
 /-! ## Krylov subspaces: Arnoldi, Lanczos and Ritz values
 

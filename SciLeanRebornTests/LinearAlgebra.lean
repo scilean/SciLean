@@ -17,15 +17,15 @@ Jacobi `SVD.colDots`, `SVD.skip`, `SVD.rotation`, `SVD.rotateCols`, `SVD.pair`, 
 The base entry points `LinearAlgebra.LU.factor`, `LU.solve`, `LU.lower`, `LU.upper`, `LU.det`,
 `LU.rowPerm`, `solveUpperTriangular`, `solveLowerTriangular`, `Cholesky.factor`, `Cholesky.solve`,
 `solveTridiagonal`, `solveCyclicTridiagonal`, `QR.factor`, `QR.r`, `QR.applyQT`, `QR.applyQ`,
-`QR.q`, `lstsq`, `givens`, `hessenberg`, `schur`, `Schur.eigenvalues` and `svd` (which delegate to
-the above) are tested on the same systems by `runBase`, which also checks `Examples.luSolve`,
-`Examples.tridiagonal`, `Examples.cholesky`, `Examples.qr`, `Examples.lineFit`, `Examples.schur`,
-`Examples.schurEigenvalues` and `Examples.svd`. Phases 2 to 4 are fully tested: LU, Cholesky,
+`QR.q`, `lstsq`, `givens`, `hessenberg`, `schur`, `Schur.eigenvalues`, `svd`, `SVD.truncate` and
+`lstsqMinNorm` (which delegate to the above) are tested on the same systems by `runBase`, which
+also checks `Examples.luSolve`, `Examples.tridiagonal`, `Examples.cholesky`, `Examples.qr`,
+`Examples.lineFit`, `Examples.schur`, `Examples.schurEigenvalues`, `Examples.svd` and
+`Examples.lineFitMinNorm`. Phases 2 to 4 are fully tested: LU, Cholesky,
 triangular and tridiagonal solves; Householder QR, Givens rotations and full-rank least squares;
 the Hessenberg reduction, `schur` (with its kernels) and `Schur.eigenvalues`; Phase 5 so far `svd`
-(with its kernels). The theorems of the base entry points have no runtime content. Still to be
-tested, when implemented, against SciPy: `lstsqMinNorm` (minimum-norm least squares by SVD),
-`SVD.truncate`,
+(with its kernels), `SVD.truncate` and `lstsqMinNorm`. The theorems of the base entry points have
+no runtime content. Still to be tested, when implemented, against SciPy:
 `scipy.sparse.linalg.cg`, `gmres` and `eigsh` (Arnoldi, Lanczos, Ritz values). No test may call an
 entry point whose body is still `sorry`: compiled `sorry` panics.
 
@@ -206,6 +206,24 @@ Reference: `numpy.linalg.solve`, `numpy.linalg.det` and `numpy.linalg.lstsq` (Nu
   (`σ₂ = 0` exactly, its column of `U` `0`, `A = U Σ Vᵀ`, `V` orthogonal, `σ₀`, `σ₁`, the first
   two singular vectors as NumPy). The test checks `maxIter`; the fix is an absolute floor in the
   Jacobi test (N18, as in `gesvj`).
+
+* `SVD.truncate`: `U[:, :k] @ diag(s[:k]) @ Vh[:k]` of `numpy.linalg.svd` (NumPy 2.3.3), entry by
+  entry at `1e-12`, for `k = 0` (exactly zero), `1`, `2`, and `k ≥ nJ` (`≈ A` at `1e-13`, and equal
+  to `k = nJ` exactly), on the generic 5×3, the wide 2×3 and the rank-deficient 4×3.
+* `lstsqMinNorm`: `numpy.linalg.lstsq(A, b, rcond=…)` and `scipy.linalg.pinv(A, rtol=…) @ b`
+  (NumPy 2.3.3, SciPy 1.16.2; both rules keep `σᵢ > rcond σ₀`, as `lstsqMinNorm` does; the script
+  asserts that they agree), `x` entry by entry at `1e-12`, `‖b - A x‖` at relative `1e-12`, and
+  `status`, the sweep count, `matvecs = 1`. Cases (explicit `tol = 2.220446049250313e-16`, sweeps
+  measured): the line fit of `Examples.lineFit` and `Examples.lineFitMinNorm` with the default
+  config (`tol = 0`: `converged` after 2 sweeps, `x = (0.9, 0.9)`, so the default threshold is not
+  the problem here); the 50×10 problem of the QR least squares tests (8 sweeps); the generic 5×3
+  with `b = [1, -1, 2, 0.5, 3]` (3 sweeps), at `rcond = 0` and at `rcond = 0.6`, which cuts
+  `σ₂ = 2.37 < 0.6 σ₀` (rank 2); the rank-deficient 4×3 with `b = [1, 2, 3, 4]` at NumPy's default
+  `rcond = 4 eps` (6 sweeps; `x` orthogonal to the null vector `(1, 1, -1)`); the same 4×3 at
+  `rcond = 0`, where the rounding-level `σ₂ = 2.1e-16` is kept (GAP(N18)) and `x ≈ 3e15 (1, 1, -1)`;
+  the 4×3 with the zero column (`x₁ = 0` exactly, 2 sweeps, kept out by `0 < σ₂` alone); and the
+  wide 2×3 with `b = [1, -2]` at `rcond = 3 eps` (`maxIter`, see the finding above, but with `σ₂ = 0`
+  exactly, so `x = [-1.833…, -0.333…, 1.167…]` is the minimum-norm solution).
 
 Tridiagonal systems: `d_i = 4 + i % 3`, `l_i = -1 + 0.1 (i % 4)`, `u_i = -1.5 + 0.2 (i % 3)`,
 `b_i = i + 1` (diagonally dominant). They are checked against `numpy.linalg.solve` of the dense
@@ -1639,6 +1657,155 @@ def checkSVDWith (pre : String)
     s!"{hessOrthError s0.v}"
   expectNear s!"{pre} svd default tol σ₀ (scipy)" (svdSigmas s0)[0]! 4.652040001233575 1e-12
 
+/-- Compares the `m × n` matrix `T` with `ref` (a list of rows) entry by entry at the absolute
+tolerance `tol`. -/
+def checkMatNear {m n : ℕ} (name : String) (T : Float^[Fin m, Fin n]) (ref : List (List Float))
+    (tol : Float) : IO Unit := do
+  for i in List.finRange m do
+    for j in List.finRange n do
+      expectNear s!"{name}[{i},{j}]" T[(i, j)] ((ref[i.val]!)[j.val]!) tol
+
+/-- `SVD.truncate` tests of one pair of entry points (the Impl or the base ones); throws on failure.
+The references are `U[:, :k] @ diag(s[:k]) @ Vh[:k]` of `numpy.linalg.svd` (NumPy 2.3.3), computed
+by `reference/plan_values.py`, at absolute `1e-12` (entries of size at most 4): the truncation is
+independent of the signs of the singular vectors. `k = 0` is exactly zero, and `k ≥ nJ` is `U Σ Vᵀ`
+(equal to `A` at `1e-13`, and exactly equal to the result for any larger `k`). -/
+def checkTruncateWith (pre : String)
+    (svd : {m n : ℕ} → Float^[Fin m, Fin n] → SciLeanReborn.LinearAlgebra.Config Float →
+      SciLeanReborn.LinearAlgebra.SVD Float (Fin m) (Fin n))
+    (tr : {m n : ℕ} → SciLeanReborn.LinearAlgebra.SVD Float (Fin m) (Fin n) → ℕ →
+      Float^[Fin m, Fin n]) : IO Unit := do
+  let cfg : SciLeanReborn.LinearAlgebra.Config Float := { tol := 2.220446049250313e-16 }
+  -- generic 5×3
+  let s53 := svd svdA53 cfg
+  checkMatNear s!"{pre} truncate 5×3 k=0" (tr s53 0) (List.replicate 5 [0.0, 0.0, 0.0]) 0
+  checkMatNear s!"{pre} truncate 5×3 k=1 (numpy)" (tr s53 1)
+    [[-0.04195875059208836, 0.01867679216177279, 0.48618948836633996],
+     [-0.3366511809192076, 0.14985108108126027, 3.900885109765306],
+     [0.05629516996375319, -0.025058257795763452, -0.6523101735859159],
+     [-0.18075801256741214, 0.08045949378038052, 2.094501013689323],
+     [-0.09391924343610074, 0.04180558679403927, 1.0882723691625262]] 1e-12
+  checkMatNear s!"{pre} truncate 5×3 k=2 (numpy)" (tr s53 2)
+    [[0.9381839390061107, 2.0301451780996635, 0.4935071818963369],
+     [-0.6671323223536773, -0.528368911985886, 3.8984177550259136],
+     [1.125934076387627, 2.1700760501719953, -0.6443243060300606],
+     [-0.09412810050785601, 0.2582431279732861, 2.0951477880352525],
+     [1.1272123690663105, 2.5478362491508486, 1.0973892732571198]] 1e-12
+  let a53 : List (List Float) := [[1.0, 2.0, 0.5], [0.3, -1.0, 4.0], [2.5, 1.5, -0.5],
+    [-1.0, 0.7, 2.0], [0.2, 3.0, 1.0]]
+  checkMatNear s!"{pre} truncate 5×3 k=3 = A (numpy)" (tr s53 3) a53 1e-13
+  checkMatNear s!"{pre} truncate 5×3 k=8 = A" (tr s53 8) a53 1e-13
+  expect s!"{pre} truncate 5×3 k=8 equals k=3"
+    ((List.finRange 5).all fun i => (List.finRange 3).all fun j => (tr s53 8)[(i, j)] == (tr s53 3)[(i, j)])
+  -- wide 2×3 (`σ₂ = 0`, status `maxIter` at `Float`, see `checkSVDWith`)
+  let sw := svd (⊞[[1.0, 2.0, 3.0], [4.0, 5.0, 6.0]] : Float^[2, 3]) cfg
+  checkMatNear s!"{pre} truncate wide k=0" (tr sw 0) (List.replicate 2 [0.0, 0.0, 0.0]) 0
+  checkMatNear s!"{pre} truncate wide k=1 (numpy)" (tr sw 1)
+    [[1.5745462861211417, 2.080113883458557, 2.585681480795972],
+     [3.7593607586232176, 4.966445620474954, 6.17353048232669]] 1e-12
+  checkMatNear s!"{pre} truncate wide k=2 = A (numpy)" (tr sw 2)
+    [[1.0, 2.0, 3.0], [4.0, 5.0, 6.0]] 1e-13
+  checkMatNear s!"{pre} truncate wide k=3 = A" (tr sw 3) [[1.0, 2.0, 3.0], [4.0, 5.0, 6.0]] 1e-13
+  -- rank-deficient 4×3: `k = 1` against NumPy, `k = 2` already reproduces `A`
+  let sr := svd svdRank43 cfg
+  checkMatNear s!"{pre} truncate rank-deficient k=1 (numpy)" (tr sr 1)
+    [[1.3778086039709798, 1.6437263095787173, 3.0215349135496976],
+     [0.4681645887845225, 0.5585205735980651, 1.0266851623825877],
+     [0.41479426401934777, 0.49484975116711005, 0.909644015186458],
+     [0.9096440151864572, 1.0852057359806522, 1.9948497511671097]] 1e-12
+  checkMatNear s!"{pre} truncate rank-deficient k=2 = A (numpy)" (tr sr 2)
+    [[1.0, 2.0, 3.0], [0.0, 1.0, 1.0], [2.0, -1.0, 1.0], [1.0, 1.0, 2.0]] 1e-13
+
+/-- Runs `ls A b rcond cfg` and checks: the status and the sweep count `its` (measured),
+`matvecs = 1`, `x` entry by entry against `xRef` (`numpy.linalg.lstsq(A, b, rcond)`, which agrees
+with `scipy.linalg.pinv(A, rtol=rcond) @ b` to `1e-13`, `reference/plan_values.py`) at absolute
+`1e-12`, `‖b - A x‖` at relative `1e-12` plus absolute `1e-14` against `resRef`, and
+`residualNorm` against the residual recomputed here at `1e-13`. -/
+def checkMinNormCase {m n : ℕ} (pre : String)
+    (ls : {m n : ℕ} → Float^[Fin m, Fin n] → Float^[Fin m] → Float →
+      SciLeanReborn.LinearAlgebra.Config Float →
+      SciLeanReborn.LinearAlgebra.Result Float (Float^[Fin n]))
+    (A : Float^[Fin m, Fin n]) (b : Float^[Fin m]) (rcond : Float)
+    (cfg : SciLeanReborn.LinearAlgebra.Config Float) (xRef : List Float) (resRef : Float)
+    (status : SciLeanReborn.LinearAlgebra.Status) (its : ℕ) :
+    IO (SciLeanReborn.LinearAlgebra.Result Float (Float^[Fin n])) := do
+  let r := ls A b rcond cfg
+  expect s!"{pre} status" (r.status == status) s!"{repr r.status}"
+  expect s!"{pre} iterations" (r.iterations == its) s!"{r.iterations}, want {its}"
+  expect s!"{pre} matvecs" (r.matvecs == 1) s!"{r.matvecs}"
+  for j in List.finRange n do
+    expectNear s!"{pre} x[{j}] (numpy)" r.x[j] (xRef[j.val]!) 1e-12
+  expectNear s!"{pre} ‖b - A x‖ (numpy)" r.residualNorm resRef (1e-12 * resRef + 1e-14)
+  let res := Float.sqrt ((List.finRange m).foldl (fun acc i =>
+    let t := (List.finRange n).foldl (fun s j => s + A[(i, j)] * r.x[j]) (0 : Float) - b[i]
+    acc + t * t) 0)
+  expectNear s!"{pre} residualNorm recomputed" r.residualNorm res 1e-13
+  return r
+
+/-- `lstsqMinNorm` tests of one entry point (the Impl or the base one); throws on failure. The
+references are `numpy.linalg.lstsq(A, b, rcond=…)` and `scipy.linalg.pinv(A, rtol=…) @ b` (NumPy
+2.3.3, SciPy 1.16.2). The explicit `tol = 2.220446049250313e-16` is used for the SVD, as in
+`checkSVDWith`; the sweep counts are the measured ones.
+
+**Rank decisions at `Float` (GAP(N18)):** the zero singular values of the rank-deficient 4×3 (and
+of the wide 2×3, where the sweeps do not converge, see `checkSVDWith`) are rounding-level
+nonzeros, so `σᵢ > 0` does not fire there; the tests pass NumPy's default
+`rcond = max(m, n) · eps`. With `rcond = 0` the 4×3 gives `x ≈ 3 · 10¹⁵ (1, 1, -1)`, checked here. -/
+def checkMinNormWith (pre : String)
+    (ls : {m n : ℕ} → Float^[Fin m, Fin n] → Float^[Fin m] → Float →
+      SciLeanReborn.LinearAlgebra.Config Float →
+      SciLeanReborn.LinearAlgebra.Result Float (Float^[Fin n])) : IO Unit := do
+  let eps : Float := 2.220446049250313e-16
+  let cfg : SciLeanReborn.LinearAlgebra.Config Float := { tol := eps }
+  -- the line fit of `Examples.lineFit`, `rcond = 0`, with the default config (`tol = 0`): the
+  -- single column pair is orthogonalized by one rotation, so `converged` after 2 sweeps (the
+  -- rotating one and the final rotation-free one); `x = (0.9, 0.9)`
+  let L : Float^[4, 2] := ⊞[[1.0, 0.0], [1.0, 1.0], [1.0, 2.0], [1.0, 3.0]]
+  let _ ← checkMinNormCase s!"{pre} lstsqMinNorm line fit" ls L ⊞[1.0, 2.0, 2.0, 4.0] 0 {}
+    [0.9000000000000001, 0.9000000000000001] 0.8366600265340753 .converged 2
+  -- the 50×10 problem of the QR least squares tests (condition number 2.62): same `x` as `lstsq`
+  let r50 ← checkMinNormCase s!"{pre} lstsqMinNorm 50×10" ls lstsqA50 lstsqB50 0 cfg
+    [0.01635556150606756, -0.24070867096883342, -0.07188259273690653, -0.15759868566143467,
+      0.014595605580144944, 0.07953209797660891, 0.08095168774447396, 0.5298601996107511,
+      -0.23618751292266868, 0.24013973783434883] 8.106089974653637 .converged 8
+  let nr := normalResidual lstsqA50 r50.x lstsqB50
+  expect s!"{pre} lstsqMinNorm 50×10 max |Aᵀ (A x - b)|" (nr ≤ 1e-12) s!"{nr}"
+  -- the generic 5×3, full rank, `rcond = 0`
+  let b53 : Float^[5] := ⊞[1.0, -1.0, 2.0, 0.5, 3.0]
+  let _ ← checkMinNormCase s!"{pre} lstsqMinNorm 5×3" ls svdA53 b53 0 cfg
+    [0.12425035749684932, 0.8788875077442779, -0.0420250649959551] 1.0086685035955176 .converged 3
+  -- `rcond = 0.6` cuts `σ₂ = 2.37 < 0.6 σ₀ = 2.79` (`σ₁ = 4.40` is kept): NumPy's rank is 2
+  let _ ← checkMinNormCase s!"{pre} lstsqMinNorm 5×3 rcond 0.6" ls svdA53 b53 0.6 cfg
+    [0.371488156568633, 0.7583196914493329, -0.016056570208145104] 1.2029684713451985 .converged 3
+  -- rank-deficient 4×3 (column 2 = column 0 + column 1), NumPy's default `rcond = 4 eps`: the
+  -- rounding-level `σ₂ = 2.1e-16` is cut, and `x` is the minimum-norm solution, orthogonal to the
+  -- null vector `(1, 1, -1)`
+  let b4 : Float^[4] := ⊞[1.0, 2.0, 3.0, 4.0]
+  let rr ← checkMinNormCase s!"{pre} lstsqMinNorm rank-deficient 4×3" ls svdRank43 b4 (4 * eps) cfg
+    [1.0162601626016259, -0.27642276422764245, 0.7398373983739835] 2.8923785468946805 .converged 6
+  expectNear s!"{pre} lstsqMinNorm rank-deficient x ⟂ null vector"
+    (rr.x[(0 : Fin 3)] + rr.x[(1 : Fin 3)] - rr.x[(2 : Fin 3)]) 0 1e-12
+  -- `rcond = 0` keeps that `σ₂` (GAP(N18)): `u₂ᵀ b / σ₂` is a rounding-level quotient
+  let rg := ls svdRank43 b4 0 cfg
+  expect s!"{pre} lstsqMinNorm rank-deficient rcond 0 blows up" (rg.x[(0 : Fin 3)].abs > 1e12)
+    s!"{rg.x[(0 : Fin 3)]}"
+  -- exactly zero column: `σ₂ = 0` exactly is guarded by `0 < σ₂` already at `rcond = 0`, and
+  -- `x₁ = 0` exactly
+  let rz ← checkMinNormCase s!"{pre} lstsqMinNorm zero column 4×3" ls svdZcol43 b4 0 cfg
+    [1.3707865168539333, 0.0, 0.7752808988764045] 2.7539552761294708 .converged 2
+  expect s!"{pre} lstsqMinNorm zero column x₁ = 0" (rz.x[(1 : Fin 3)] == 0)
+  -- wide 2×3: the minimum-norm solution of an underdetermined system, `NumPy rcond = 3 eps`;
+  -- the sweeps end in `maxIter` (see `checkSVDWith`) with `σ₂ = 0` exactly, so the solution is
+  -- right while the status reports the unconverged sweeps
+  let _ ← checkMinNormCase s!"{pre} lstsqMinNorm wide 2×3" ls
+    (⊞[[1.0, 2.0, 3.0], [4.0, 5.0, 6.0]] : Float^[2, 3]) ⊞[1.0, -2.0] (3 * eps) cfg
+    [-1.8333333333333333, -0.33333333333333315, 1.166666666666666] 0 .maxIter 30
+  -- `maxIter := 1`: status `maxIter`, `matvecs = 1`, the residual is still recomputed
+  let r1 := ls svdA53 b53 0 { cfg with maxIter := 1 }
+  expect s!"{pre} lstsqMinNorm maxIter 1 status" (r1.status == .maxIter && r1.iterations == 1)
+    s!"{repr r1.status}, {r1.iterations}"
+  expect s!"{pre} lstsqMinNorm maxIter 1 matvecs" (r1.matvecs == 1)
+
 end SciLeanRebornTests.LinearAlgebra
 
 /-- LU tests at `Float`; throws on failure. -/
@@ -1705,6 +1872,10 @@ def SciLeanRebornTests.LinearAlgebra.run : IO Unit := do
   checkSchurKernels
   checkSVDKernels
   checkSVDWith "Impl" (fun A cfg => SciLeanReborn.Impl.LinearAlgebra.svd A cfg)
+  checkTruncateWith "Impl" (fun A cfg => SciLeanReborn.Impl.LinearAlgebra.svd A cfg)
+    (fun s k => SciLeanReborn.Impl.LinearAlgebra.SVD.truncate s k)
+  checkMinNormWith "Impl" (fun A b rcond cfg =>
+    SciLeanReborn.Impl.LinearAlgebra.lstsqMinNorm A b rcond cfg)
   checkSchurWith "Impl" (fun A cfg => SciLeanReborn.Impl.LinearAlgebra.schur A cfg)
     (fun s => Schur.eigenvalues s)
   -- the default `tol = 0` at `Float` (GAP(N18)): only exact zeros deflate. The real 3×3 matrix
@@ -1818,6 +1989,25 @@ def SciLeanRebornTests.LinearAlgebra.runBase : IO Unit := do
   checkHessenbergWith "base" (fun A => SciLeanReborn.LinearAlgebra.hessenberg A)
   checkEigenvaluesWith "base" (fun s => SciLeanReborn.LinearAlgebra.Schur.eigenvalues s)
   checkSVDWith "base" (fun A cfg => SciLeanReborn.LinearAlgebra.svd A cfg)
+  checkTruncateWith "base" (fun A cfg => SciLeanReborn.LinearAlgebra.svd A cfg)
+    (fun s k => SciLeanReborn.LinearAlgebra.SVD.truncate s k)
+  checkMinNormWith "base" (fun A b rcond cfg =>
+    SciLeanReborn.LinearAlgebra.lstsqMinNorm A b rcond cfg)
+  -- `Examples.lineFitMinNorm` (the default config, `tol = 0`): `converged` after 2 sweeps, `x` is
+  -- the line of `Examples.lineFit` and NumPy (`0.9000000000000001` twice), `‖b - A x‖ = 0.83666…`
+  expect "Examples.lineFitMinNorm status"
+    (Examples.lineFitMinNorm.status == .converged && Examples.lineFitMinNorm.iterations == 2)
+    s!"{repr Examples.lineFitMinNorm.status}, {Examples.lineFitMinNorm.iterations}"
+  expect "Examples.lineFitMinNorm matvecs" (Examples.lineFitMinNorm.matvecs == 1)
+  checkVecNear "Examples.lineFitMinNorm x" Examples.lineFitMinNorm.x
+    [0.9000000000000001, 0.9000000000000001] 1e-14
+  match Examples.lineFit with
+  | none => throw <| IO.userError "test failed: Examples.lineFit returned none"
+  | some xq =>
+    let d := vecDiff Examples.lineFitMinNorm.x xq
+    expect "Examples.lineFitMinNorm agrees with Examples.lineFit" (d ≤ 1e-14) s!"{d}"
+  expectNear "Examples.lineFitMinNorm ‖b - A x‖ (numpy)" Examples.lineFitMinNorm.residualNorm
+    0.8366600265340753 1e-14
   -- `Examples.svd` (the default config): `converged` in 1 (rotation-free) sweep, exactly
   -- `σ = (3, 2)`, `U = [[1, 0], [0, 1], [0, 0]]` and `V = 1`
   expect "Examples.svd converged" (Examples.svd.status == .converged)

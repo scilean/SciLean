@@ -120,10 +120,10 @@ def tridiagonal : Option (Float^[4]) :=
   LinearAlgebra.solveTridiagonal ⊞[0.0, -1, -1, -1] ⊞[2.0, 2, 2, 2] ⊞[-1.0, -1, -1, 0]
     ⊞[1.0, 0, 0, 1]
 
--- `noncomputable` on the constants below whose entry point is still `sorry` (`lstsqMinNorm`, the
--- Krylov ones): drop it when that entry point is implemented (a closed constant would run at
--- module initialization). The direct solvers, `qr`, `lineFit`, `schur`, `schurEigenvalues` and
--- `svd` are computable.
+-- `noncomputable` on the constants below whose entry point is still `sorry` (the Krylov ones):
+-- drop it when that entry point is implemented (a closed constant would run at module
+-- initialization). The direct solvers, `qr`, `lineFit`, `lineFitMinNorm`, `schur`,
+-- `schurEigenvalues` and `svd` are computable.
 /-- Cholesky factorization of a 3×3 symmetric positive definite matrix. -/
 def cholesky : Option (LinearAlgebra.Cholesky Float (Fin 3)) :=
   LinearAlgebra.Cholesky.factor
@@ -142,7 +142,7 @@ def lineFit : Option (Float^[2]) :=
 
 /-- The same fit as the minimum-norm minimizer by SVD (`rcond = 0`: every singular value is
 kept). -/
-noncomputable def lineFitMinNorm : LinearAlgebra.Result Float (Float^[2]) :=
+def lineFitMinNorm : LinearAlgebra.Result Float (Float^[2]) :=
   LinearAlgebra.lstsqMinNorm
     (⊞[[1.0, 0.0], [1.0, 1.0], [1.0, 2.0], [1.0, 3.0]] : Float^[4, 2]) ⊞[1.0, 2.0, 2.0, 4.0] 0
 
