@@ -5,6 +5,8 @@ public import SciLeanReborn.LinearAlgebra.Spec.SVD
 public import SciLeanReborn.LinearAlgebra.Spec.Schur
 public import SciLeanReborn.LinearAlgebra.Spec.QR
 public import SciLeanReborn.LinearAlgebra.Theory.Ritz
+public import SciLeanReborn.LinearAlgebra.Spec.Arnoldi
+public import SciLeanReborn.LinearAlgebra.Spec.Lanczos
 
 /-!
 # Spec: Ritz blocks and Ritz values at `ℝ`
@@ -31,7 +33,16 @@ The Impl of `Impl/Ritz.lean` read through `matrixEquiv` and `finvecEquiv`:
   symmetric (`isSymm_lanczos_ritzBlock`), so `T = Qᵀ B Q` is symmetric (`schur_spec_exact`,
   `isSymm_of_orthogonal_conj`) and every `blockEigs` reading is real
   (`blockEigs_im_of_isSymm`); the product over the real parts is reindexed by the sort permutation
-  (`Equiv.prod_comp`).
+  (`Equiv.prod_comp`);
+* `Spec.LinearAlgebra.Arnoldi.ritzValues_exact_of_breakdown` and
+  `Spec.LinearAlgebra.Lanczos.ritzValues_exact_of_breakdown`: at a breakdown (`steps < k`) the Ritz
+  block is the submatrix of `arnoldi_breakdown` up to the size cast `min (steps + 1) k = steps + 1`
+  (`charpoly_arnoldi_ritzBlock`, by `Matrix.charpoly_reindex`; for Lanczos
+  `charpoly_lanczos_ritzBlock`, the entries of the tridiagonal block being those of the
+  symmetric tridiagonal `H̄` by `lanczos_eq_arnoldi` and the Hessenberg zeros of
+  `arnoldi_relation`). Its characteristic polynomial divides that of `A`, so every Ritz value is
+  a root of the characteristic polynomial of `A` over `ℂ` (a real root for Lanczos,
+  `Polynomial.isRoot_map_iff`).
 -/
 
 @[expose] public section
@@ -320,3 +331,186 @@ theorem ritzValues_charpoly {k : ℕ} (c : SciLeanReborn.LinearAlgebra.LanczosCo
     _ = _ := Finset.prod_congr rfl fun i _ => by rw [hσ i]
 
 end SciLeanReborn.Spec.LinearAlgebra.LanczosCoeffs
+
+/-! ### Ritz values at a breakdown are eigenvalues of `A` -/
+
+namespace SciLeanReborn.Spec.LinearAlgebra.Ritz
+
+open NumLean SciLeanReborn.Impl.LinearAlgebra
+
+variable {I : Type} {nI : ℕ} [IndexType I nI] {k : ℕ}
+
+/-- Roots transport along divisibility: a root of `p` is a root of `q` when `p ∣ q`.
+Proof: routine (`Polynomial.eval_dvd`). -/
+theorem isRoot_of_dvd {p q : Polynomial ℂ} (h : p ∣ q) {z : ℂ} (hz : p.IsRoot z) :
+    q.IsRoot z := by
+  have h' := Polynomial.eval_dvd (x := z) h
+  rw [Polynomial.IsRoot.def] at hz ⊢
+  rw [hz] at h'
+  exact zero_dvd_iff.mp h'
+
+/-- Each `z j` is a root of `∏ᵢ (X - z i)`.
+Proof: routine (`Finset.prod_eq_zero`). -/
+theorem isRoot_prod_X_sub_C {n : ℕ} (z : Fin n → ℂ) (j : Fin n) :
+    (∏ i, (Polynomial.X - Polynomial.C (z i))).IsRoot (z j) := by
+  rw [Polynomial.IsRoot.def, Polynomial.eval_prod]
+  exact Finset.prod_eq_zero (Finset.mem_univ j) (by simp)
+
+/-- After a breakdown the Ritz size is `steps + 1`.
+Proof: routine (`min`). -/
+theorem size_eq_of_lt {steps k : ℕ} (hs : steps < k) : Ritz.size steps k = steps + 1 := by
+  unfold Ritz.size
+  omega
+
+/-- At a breakdown the characteristic polynomial of the Arnoldi Ritz block is that of the
+submatrix of `arnoldi_breakdown` (the leading `(steps + 1) × (steps + 1)` block of `H̄ₖ`).
+Proof: routine (the block is that submatrix reindexed by `finCongr` along
+`min (steps + 1) k = steps + 1`; `Matrix.charpoly_reindex`). -/
+theorem charpoly_arnoldi_ritzBlock (a : SciLeanReborn.LinearAlgebra.Arnoldi ℝ I k)
+    (hs : a.steps < k) :
+    (Tensor.matrixEquiv (K := ℝ) (Impl.LinearAlgebra.Arnoldi.ritzBlock a)).charpoly =
+      (Matrix.submatrix (Tensor.matrixEquiv (K := ℝ) a.h) (Fin.castLE (Nat.le_succ_of_le hs))
+        (Fin.castLE (Nat.succ_le_of_lt hs))).charpoly := by
+  have hsz := size_eq_of_lt hs
+  have h : Tensor.matrixEquiv (K := ℝ) (Impl.LinearAlgebra.Arnoldi.ritzBlock a) =
+      Matrix.reindex (finCongr hsz.symm) (finCongr hsz.symm)
+        (Matrix.submatrix (Tensor.matrixEquiv (K := ℝ) a.h) (Fin.castLE (Nat.le_succ_of_le hs))
+          (Fin.castLE (Nat.succ_le_of_lt hs))) := by
+    ext i j
+    rw [matrixEquiv_arnoldi_ritzBlock]
+    simp only [Matrix.reindex_apply, Matrix.submatrix_apply]
+    congr 1
+  rw [h, Matrix.charpoly_reindex]
+
+/-- At a breakdown, for a symmetric `A`, the characteristic polynomial of the Lanczos Ritz block
+is that of the same submatrix of `H̄ₖ`.
+Proof: routine (the block is that submatrix reindexed by `finCongr`; entry by entry
+`matrixEquiv_lanczos_ritzBlock`, `lanczos_eq_arnoldi` (`α` is the diagonal, `β` the subdiagonal,
+`H̄` symmetric and tridiagonal) and the Hessenberg zeros of `arnoldi_relation`;
+`Matrix.charpoly_reindex`). -/
+theorem charpoly_lanczos_ritzBlock (A : ℝ^[I] →ₗ[ℝ] ℝ^[I]) (hA : A.IsSymmetric) (b : ℝ^[I])
+    (l : SciLeanReborn.LinearAlgebra.Lanczos ℝ I k) (hl : Impl.LinearAlgebra.lanczos A b k = l)
+    (a : SciLeanReborn.LinearAlgebra.Arnoldi ℝ I k) (ha : Impl.LinearAlgebra.arnoldi A b k = a)
+    (hs : a.steps < k) :
+    (Tensor.matrixEquiv (K := ℝ)
+        (Impl.LinearAlgebra.LanczosCoeffs.ritzBlock l.toLanczosCoeffs)).charpoly =
+      (Matrix.submatrix (Tensor.matrixEquiv (K := ℝ) a.h) (Fin.castLE (Nat.le_succ_of_le hs))
+        (Fin.castLE (Nat.succ_le_of_lt hs))).charpoly := by
+  obtain ⟨hst, -, hα, hβ, hsym, htri, -⟩ :=
+    SciLeanReborn.Spec.LinearAlgebra.lanczos_eq_arnoldi A hA b k l hl a ha
+  obtain ⟨-, hhess, -⟩ := SciLeanReborn.Spec.LinearAlgebra.arnoldi_relation A b k a ha
+  have hsz : Ritz.size l.toLanczosCoeffs.steps k = a.steps + 1 := by
+    show Ritz.size l.steps k = _
+    rw [hst]
+    exact size_eq_of_lt hs
+  have h : Tensor.matrixEquiv (K := ℝ)
+        (Impl.LinearAlgebra.LanczosCoeffs.ritzBlock l.toLanczosCoeffs) =
+      Matrix.reindex (finCongr hsz.symm) (finCongr hsz.symm)
+        (Matrix.submatrix (Tensor.matrixEquiv (K := ℝ) a.h) (Fin.castLE (Nat.le_succ_of_le hs))
+          (Fin.castLE (Nat.succ_le_of_lt hs))) := by
+    ext i j
+    rw [matrixEquiv_lanczos_ritzBlock]
+    simp only [Matrix.reindex_apply, Matrix.submatrix_apply]
+    have hi : (i : ℕ) < k := lt_of_lt_of_le i.2 (Ritz.size_le _ _)
+    have hj : (j : ℕ) < k := lt_of_lt_of_le j.2 (Ritz.size_le _ _)
+    let ik : Fin k := ⟨i, hi⟩
+    let jk : Fin k := ⟨j, hj⟩
+    have e1 : Fin.castLE (Nat.le_succ_of_le hs) ((finCongr hsz.symm).symm i) = ik.castSucc :=
+      Fin.ext (by simp [ik])
+    have e2 : Fin.castLE (Nat.succ_le_of_lt hs) ((finCongr hsz.symm).symm j) = jk :=
+      Fin.ext (by simp [jk])
+    have e3 : Fin.castLE (Ritz.size_le l.toLanczosCoeffs.steps k) i = ik := Fin.ext rfl
+    have e4 : Fin.castLE (Ritz.size_le l.toLanczosCoeffs.steps k) j = jk := Fin.ext rfl
+    rw [e1, e2, e3, e4]
+    split_ifs with h1 h2 h3
+    · have : jk = ik := Fin.ext h1.symm
+      rw [this]
+      exact hα ik
+    · have h' : ik.succ = jk.castSucc := Fin.ext (by simp [ik, jk]; omega)
+      rw [hβ ik, hsym ik jk, h']
+    · have h' : jk.succ = ik.castSucc := Fin.ext (by simp [ik, jk]; omega)
+      rw [hβ jk, h']
+    · by_cases h4 : (j : ℕ) + 1 < i
+      · exact (hhess ik.castSucc jk (by simpa [ik, jk] using h4)).symm
+      · have h5 : (i : ℕ) + 1 < j := by omega
+        exact (htri ik jk (by simpa [ik, jk] using h5)).symm
+  rw [h, Matrix.charpoly_reindex]
+
+end SciLeanReborn.Spec.LinearAlgebra.Ritz
+
+namespace SciLeanReborn.Spec.LinearAlgebra.Arnoldi
+
+open NumLean SciLeanReborn.Impl.LinearAlgebra
+
+variable {I : Type} {nI : ℕ} [IndexType I nI]
+
+/-- The base `Arnoldi.ritzValues_exact_of_breakdown`: at a breakdown (`steps < k`, `b ≠ 0`) with
+`cfg.tol ≤ 0` and a converged Schur iteration of the block, every Ritz value `re + im * I` of `a`
+(the first `m = steps + 1` entries) is a root over `ℂ` of the characteristic polynomial of `A`.
+Proof: routine (`ritzValues_charpoly`: it is a root of the mapped block polynomial;
+`charpoly_arnoldi_ritzBlock` and the divisibility of `arnoldi_breakdown`, mapped to `ℂ`). -/
+theorem ritzValues_exact_of_breakdown (A : ℝ^[I] →ₗ[ℝ] ℝ^[I]) (b : ℝ^[I]) (hb : b ≠ 0) (k : ℕ)
+    (a : SciLeanReborn.LinearAlgebra.Arnoldi ℝ I k) (ha : Impl.LinearAlgebra.arnoldi A b k = a)
+    (hs : a.steps < k) (cfg : SciLeanReborn.LinearAlgebra.Config ℝ) (htol : cfg.tol ≤ 0)
+    (hc : (Impl.LinearAlgebra.schur (Impl.LinearAlgebra.Arnoldi.ritzBlock a) cfg).status =
+      .converged)
+    (i : Fin (Ritz.size a.steps k)) :
+    (((Tensor.finvecEquiv (K := ℝ) (I := I) (X := ℝ)).conj A).charpoly.map
+      (algebraMap ℝ ℂ)).IsRoot
+        ⟨Tensor.finvecEquiv (K := ℝ) (Impl.LinearAlgebra.Arnoldi.ritzValues a cfg).1
+            (Fin.castLE (Ritz.size_le a.steps k) i),
+          Tensor.finvecEquiv (K := ℝ) (Impl.LinearAlgebra.Arnoldi.ritzValues a cfg).2
+            (Fin.castLE (Ritz.size_le a.steps k) i)⟩ := by
+  have hch := ritzValues_charpoly a cfg htol hc
+  have hroot := Ritz.isRoot_prod_X_sub_C (fun i : Fin (Ritz.size a.steps k) =>
+    (⟨Tensor.finvecEquiv (K := ℝ) (Impl.LinearAlgebra.Arnoldi.ritzValues a cfg).1
+          (Fin.castLE (Ritz.size_le a.steps k) i),
+        Tensor.finvecEquiv (K := ℝ) (Impl.LinearAlgebra.Arnoldi.ritzValues a cfg).2
+          (Fin.castLE (Ritz.size_le a.steps k) i)⟩ : ℂ)) i
+  rw [← hch] at hroot
+  obtain ⟨-, -, hdvd⟩ := SciLeanReborn.Spec.LinearAlgebra.arnoldi_breakdown A b hb k a ha hs
+  rw [Ritz.charpoly_arnoldi_ritzBlock a hs] at hroot
+  exact Ritz.isRoot_of_dvd (Polynomial.map_dvd _ hdvd) hroot
+
+end SciLeanReborn.Spec.LinearAlgebra.Arnoldi
+
+namespace SciLeanReborn.Spec.LinearAlgebra.Lanczos
+
+open NumLean SciLeanReborn.Impl.LinearAlgebra
+
+variable {I : Type} {nI : ℕ} [IndexType I nI]
+
+/-- The base `Lanczos.ritzValues_exact_of_breakdown`: for a symmetric `A`, at a breakdown
+(`steps < k`, `b ≠ 0`) with `cfg.tol ≤ 0` and a converged Schur iteration of the block, every Ritz
+value of `l` (the first `m = steps + 1` entries) is a (real) root of the characteristic polynomial
+of `A`.
+Proof: routine (`LanczosCoeffs.ritzValues_charpoly`: it is a root of the mapped block polynomial;
+`charpoly_lanczos_ritzBlock` and the divisibility of `arnoldi_breakdown`, mapped to `ℂ`; a root
+over `ℂ` of a mapped real polynomial at a real point is a real root,
+`Polynomial.isRoot_map_iff`). -/
+theorem ritzValues_exact_of_breakdown (A : ℝ^[I] →ₗ[ℝ] ℝ^[I]) (hA : A.IsSymmetric) (b : ℝ^[I])
+    (hb : b ≠ 0) (k : ℕ) (l : SciLeanReborn.LinearAlgebra.Lanczos ℝ I k)
+    (hl : Impl.LinearAlgebra.lanczos A b k = l) (hs : l.steps < k)
+    (cfg : SciLeanReborn.LinearAlgebra.Config ℝ) (htol : cfg.tol ≤ 0)
+    (hc : (Impl.LinearAlgebra.schur (Impl.LinearAlgebra.LanczosCoeffs.ritzBlock
+      l.toLanczosCoeffs) cfg).status = .converged)
+    (i : Fin (Ritz.size l.toLanczosCoeffs.steps k)) :
+    ((Tensor.finvecEquiv (K := ℝ) (I := I) (X := ℝ)).conj A).charpoly.IsRoot
+      (Tensor.finvecEquiv (K := ℝ)
+        (Impl.LinearAlgebra.LanczosCoeffs.ritzValues l.toLanczosCoeffs cfg)
+        (Fin.castLE (Ritz.size_le l.toLanczosCoeffs.steps k) i)) := by
+  obtain ⟨a, ha⟩ : ∃ a, Impl.LinearAlgebra.arnoldi A b k = a := ⟨_, rfl⟩
+  have hst := (SciLeanReborn.Spec.LinearAlgebra.lanczos_eq_arnoldi A hA b k l hl a ha).1
+  have hs' : a.steps < k := by rw [← hst]; exact hs
+  have hch := LanczosCoeffs.ritzValues_charpoly l.toLanczosCoeffs cfg htol hc
+  have hroot := Ritz.isRoot_prod_X_sub_C (fun i : Fin (Ritz.size l.toLanczosCoeffs.steps k) =>
+    algebraMap ℝ ℂ (Tensor.finvecEquiv (K := ℝ)
+      (Impl.LinearAlgebra.LanczosCoeffs.ritzValues l.toLanczosCoeffs cfg)
+      (Fin.castLE (Ritz.size_le l.toLanczosCoeffs.steps k) i))) i
+  rw [← hch] at hroot
+  obtain ⟨-, -, hdvd⟩ := SciLeanReborn.Spec.LinearAlgebra.arnoldi_breakdown A b hb k a ha hs'
+  rw [Ritz.charpoly_lanczos_ritzBlock A hA b l hl a ha hs'] at hroot
+  exact (Polynomial.isRoot_map_iff (algebraMap ℝ ℂ).injective).mp
+    (Ritz.isRoot_of_dvd (Polynomial.map_dvd _ hdvd) hroot)
+
+end SciLeanReborn.Spec.LinearAlgebra.Lanczos

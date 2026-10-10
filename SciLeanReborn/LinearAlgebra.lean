@@ -1178,9 +1178,11 @@ theorem LanczosCoeffs.ritzValues_charpoly {k : ℕ} (c : LanczosCoeffs ℝ k) (c
 `b ≠ 0`), `cfg.tol ≤ 0` and the Schur iteration of the block converged, every Ritz value
 `re + im * I` of `a` (the first `m = steps + 1` entries) is an eigenvalue of `A`, i.e. a root of
 its characteristic polynomial mapped to `ℂ`.
-Proof: planned (`Arnoldi.ritzValues_charpoly`, then `arnoldi_breakdown`: the characteristic
-polynomial of the block, which is the leading block of `H̄ₖ` there, divides that of `A`, and
-the mapped polynomials keep the divisibility). -/
+Proof: routine (`Spec/Ritz.lean`: `Arnoldi.ritzValues_charpoly` makes the Ritz value a root of
+the mapped characteristic polynomial of the block, which at a breakdown (`steps < k`, so
+`min (steps + 1) k = steps + 1`) is that of the leading block of `H̄ₖ`
+(`charpoly_arnoldi_ritzBlock`, `Matrix.charpoly_reindex`); by `arnoldi_breakdown` it divides that of
+`A`, and the mapped polynomials keep the divisibility). -/
 theorem Arnoldi.ritzValues_exact_of_breakdown (A : ℝ^[I] →ₗ[ℝ] ℝ^[I]) (b : ℝ^[I]) (hb : b ≠ 0)
     (k : ℕ) (a : Arnoldi ℝ I k) (ha : arnoldi A b k = a) (hs : a.steps < k) (cfg : Config ℝ)
     (htol : cfg.tol ≤ 0) (hc : (schur a.ritzBlock cfg).status = .converged)
@@ -1189,14 +1191,18 @@ theorem Arnoldi.ritzValues_exact_of_breakdown (A : ℝ^[I] →ₗ[ℝ] ℝ^[I]) 
       (algebraMap ℝ ℂ)).IsRoot
         ⟨Tensor.finvecEquiv (K := ℝ) (a.ritzValues cfg).1 (Fin.castLE (min_le_right _ _) i),
           Tensor.finvecEquiv (K := ℝ) (a.ritzValues cfg).2 (Fin.castLE (min_le_right _ _) i)⟩ :=
-  sorry
+  Spec.LinearAlgebra.Arnoldi.ritzValues_exact_of_breakdown A b hb k a ha hs cfg htol hc i
 
 /-- Ritz values exact at a breakdown, for Lanczos: for a symmetric `A`, if the recurrence breaks
 down (`steps < k`, `b ≠ 0`), `cfg.tol ≤ 0` and the Schur iteration of the block converged, every
 Ritz value of `l` (the first `m = steps + 1` entries) is an eigenvalue of `A`.
-Proof: planned (`lanczos_eq_arnoldi` identifies the Ritz block with that of `arnoldi`, then
-`Arnoldi.ritzValues_exact_of_breakdown` with `LanczosCoeffs.ritzValues_charpoly`; the roots are
-real). -/
+Proof: routine (`Spec/Ritz.lean`: `LanczosCoeffs.ritzValues_charpoly` makes the Ritz value a root
+of the mapped characteristic polynomial of the block; `lanczos_eq_arnoldi` (`α` and `β` are the
+diagonal and subdiagonal of the symmetric tridiagonal `H̄ₖ`) with the Hessenberg zeros of
+`arnoldi_relation` identify the block, at a breakdown, with the leading block of `H̄ₖ`
+(`charpoly_lanczos_ritzBlock`), whose polynomial divides that of `A` by `arnoldi_breakdown`; a
+root over `ℂ` of a mapped real polynomial at a real point is a real root,
+`Polynomial.isRoot_map_iff`). -/
 theorem Lanczos.ritzValues_exact_of_breakdown (A : ℝ^[I] →ₗ[ℝ] ℝ^[I]) (hA : A.IsSymmetric)
     (b : ℝ^[I]) (hb : b ≠ 0) (k : ℕ) (l : Lanczos ℝ I k) (hl : lanczos A b k = l)
     (hs : l.steps < k) (cfg : Config ℝ) (htol : cfg.tol ≤ 0)
@@ -1204,7 +1210,7 @@ theorem Lanczos.ritzValues_exact_of_breakdown (A : ℝ^[I] →ₗ[ℝ] ℝ^[I]) 
     (i : Fin l.toLanczosCoeffs.ritzSize) :
     ((Tensor.finvecEquiv (K := ℝ) (I := I) (X := ℝ)).conj A).charpoly.IsRoot
       (Tensor.finvecEquiv (K := ℝ) (l.ritzValues cfg) (Fin.castLE (min_le_right _ _) i)) :=
-  sorry
+  Spec.LinearAlgebra.Lanczos.ritzValues_exact_of_breakdown A hA b hb k l hl hs cfg htol hc i
 
 /-! ### Krylov solvers
 
