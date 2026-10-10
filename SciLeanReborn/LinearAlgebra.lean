@@ -31,6 +31,7 @@ public import SciLeanReborn.LinearAlgebra.Spec.Triangular
 public import SciLeanReborn.LinearAlgebra.Spec.Tridiagonal
 public import SciLeanReborn.LinearAlgebra.Theory.Arnoldi
 public import SciLeanReborn.LinearAlgebra.Theory.CG
+public import SciLeanReborn.LinearAlgebra.Theory.Chebyshev
 public import SciLeanReborn.LinearAlgebra.Theory.Cholesky
 public import SciLeanReborn.LinearAlgebra.Theory.EckartYoung
 public import SciLeanReborn.LinearAlgebra.Theory.Francis
