@@ -4,6 +4,7 @@ public import SciLeanReborn.LinearAlgebra.Impl.Ritz
 public import SciLeanReborn.LinearAlgebra.Spec.SVD
 public import SciLeanReborn.LinearAlgebra.Spec.Schur
 public import SciLeanReborn.LinearAlgebra.Spec.QR
+public import SciLeanReborn.LinearAlgebra.Theory.Ritz
 
 /-!
 # Spec: Ritz blocks and Ritz values at `ℝ`
@@ -22,7 +23,15 @@ The Impl of `Impl/Ritz.lean` read through `matrixEquiv` and `finvecEquiv`:
   are the base theorems (stated with `Impl.LinearAlgebra.…` for the base accessors, which are
   their one-line delegations): the first `m` Ritz values are the eigenvalues of the block as read
   by `Schur.eigenvalues` (unchanged for Arnoldi, sorted through a permutation for Lanczos), the
-  rest are `0`. No `tol` hypothesis and no hypothesis on `a`, `c` or `cfg`.
+  rest are `0`. No `tol` hypothesis and no hypothesis on `a`, `c` or `cfg`;
+* `Spec.LinearAlgebra.Arnoldi.ritzValues_charpoly` (from `schur_eigenvalues` of the block and the
+  first clause of `ritzValues_spec`) and `Spec.LinearAlgebra.LanczosCoeffs.ritzValues_charpoly`: with
+  `cfg.tol ≤ 0` and a converged Schur iteration the characteristic polynomial of the block, mapped
+  to `ℂ`, is the product of `X - λ` over the first `m` Ritz values. For Lanczos the block is
+  symmetric (`isSymm_lanczos_ritzBlock`), so `T = Qᵀ B Q` is symmetric (`schur_spec_exact`,
+  `isSymm_of_orthogonal_conj`) and every `blockEigs` reading is real
+  (`blockEigs_im_of_isSymm`); the product over the real parts is reindexed by the sort permutation
+  (`Equiv.prod_comp`).
 -/
 
 @[expose] public section
@@ -222,5 +231,92 @@ theorem ritzValues_spec {k : ℕ} (c : SciLeanReborn.LinearAlgebra.LanczosCoeffs
     simpa [Fin.val_castLE, i.2, j.2] using h
   · intro i hi
     simp [Nat.not_lt.mpr hi]
+
+end SciLeanReborn.Spec.LinearAlgebra.LanczosCoeffs
+
+/-! ### The characteristic polynomial of the block -/
+
+namespace SciLeanReborn.Spec.LinearAlgebra.Arnoldi
+
+open NumLean SciLeanReborn.Impl.LinearAlgebra
+
+variable {I : Type} {nI : ℕ} [IndexType I nI]
+
+/-- The base `Arnoldi.ritzValues_charpoly`: with `cfg.tol ≤ 0` and a converged Schur iteration of
+the block, the characteristic polynomial of the Ritz block, mapped to `ℂ`, is
+`∏ᵢ (X - (re i + im i * I))` over the first `m` Ritz values.
+Proof: routine (`schur_eigenvalues` for the block, then the first clause of `ritzValues_spec`
+rewrites the eigenvalues as the Ritz values). -/
+theorem ritzValues_charpoly {k : ℕ} (a : SciLeanReborn.LinearAlgebra.Arnoldi ℝ I k)
+    (cfg : SciLeanReborn.LinearAlgebra.Config ℝ) (htol : cfg.tol ≤ 0)
+    (hc : (Impl.LinearAlgebra.schur (Impl.LinearAlgebra.Arnoldi.ritzBlock a) cfg).status =
+      .converged) :
+    (Tensor.matrixEquiv (K := ℝ) (Impl.LinearAlgebra.Arnoldi.ritzBlock a)).charpoly.map
+        (algebraMap ℝ ℂ) =
+      ∏ i : Fin (Ritz.size a.steps k), (Polynomial.X - Polynomial.C
+        (⟨Tensor.finvecEquiv (K := ℝ) (Impl.LinearAlgebra.Arnoldi.ritzValues a cfg).1
+            (Fin.castLE (Ritz.size_le a.steps k) i),
+          Tensor.finvecEquiv (K := ℝ) (Impl.LinearAlgebra.Arnoldi.ritzValues a cfg).2
+            (Fin.castLE (Ritz.size_le a.steps k) i)⟩ : ℂ)) := by
+  rw [SciLeanReborn.Spec.LinearAlgebra.schur_eigenvalues _ cfg _ rfl htol hc]
+  refine Finset.prod_congr rfl fun i _ => ?_
+  obtain ⟨h1, h2⟩ := (ritzValues_spec a cfg).1 i
+  rw [h1, h2]
+
+end SciLeanReborn.Spec.LinearAlgebra.Arnoldi
+
+namespace SciLeanReborn.Spec.LinearAlgebra.LanczosCoeffs
+
+open NumLean SciLeanReborn.Impl.LinearAlgebra
+
+/-- The base `LanczosCoeffs.ritzValues_charpoly`: with `cfg.tol ≤ 0` and a converged Schur
+iteration of the (symmetric) block, the characteristic polynomial of the Ritz block, mapped to
+`ℂ`, is `∏ᵢ (X - ritzᵢ)` over the first `m` (real) Ritz values.
+Proof: routine (`schur_eigenvalues` for the block; the Schur factor `T = Qᵀ B Q` of the
+symmetric block is symmetric, so every `blockEigs` reading is real, `blockEigs_im_of_isSymm`;
+the sort permutation of `ritzValues_spec` does not change the product, `Equiv.prod_comp`). -/
+theorem ritzValues_charpoly {k : ℕ} (c : SciLeanReborn.LinearAlgebra.LanczosCoeffs ℝ k)
+    (cfg : SciLeanReborn.LinearAlgebra.Config ℝ) (htol : cfg.tol ≤ 0)
+    (hc : (Impl.LinearAlgebra.schur (Impl.LinearAlgebra.LanczosCoeffs.ritzBlock c) cfg).status =
+      .converged) :
+    (Tensor.matrixEquiv (K := ℝ) (Impl.LinearAlgebra.LanczosCoeffs.ritzBlock c)).charpoly.map
+        (algebraMap ℝ ℂ) =
+      ∏ i : Fin (Ritz.size c.steps k), (Polynomial.X - Polynomial.C (algebraMap ℝ ℂ
+        (Tensor.finvecEquiv (K := ℝ) (Impl.LinearAlgebra.LanczosCoeffs.ritzValues c cfg)
+          (Fin.castLE (Ritz.size_le c.steps k) i)))) := by
+  set B := Impl.LinearAlgebra.LanczosCoeffs.ritzBlock c with hB
+  set s := Impl.LinearAlgebra.schur B cfg with hs
+  rw [SciLeanReborn.Spec.LinearAlgebra.schur_eigenvalues B cfg s rfl htol hc]
+  obtain ⟨σ, hσ⟩ := (ritzValues_spec c cfg).1
+  -- the Schur factor is symmetric, so every eigenvalue is real
+  have hsymm : (Tensor.matrixEquiv (K := ℝ) s.t).IsSymm := by
+    refine SciLeanReborn.Theory.LinearAlgebra.Schur.isSymm_of_orthogonal_conj
+      (SciLeanReborn.Spec.LinearAlgebra.Ritz.isSymm_lanczos_ritzBlock c)
+      (SciLeanReborn.Spec.LinearAlgebra.schur_spec B cfg s rfl).1 ?_
+    exact SciLeanReborn.Spec.LinearAlgebra.schur_spec_exact B cfg s rfl htol
+  have him : ∀ i, Tensor.finvecEquiv (K := ℝ) (Impl.LinearAlgebra.Schur.eigenvalues s).2 i = 0 := by
+    intro i
+    have h := SciLeanReborn.Spec.LinearAlgebra.eigenvalues_eq s i
+    have h0 := SciLeanReborn.Theory.LinearAlgebra.Schur.blockEigs_im_of_isSymm hsymm i
+    rw [← h] at h0
+    exact h0
+  have hre : ∀ i, (⟨Tensor.finvecEquiv (K := ℝ) (Impl.LinearAlgebra.Schur.eigenvalues s).1 i,
+        Tensor.finvecEquiv (K := ℝ) (Impl.LinearAlgebra.Schur.eigenvalues s).2 i⟩ : ℂ) =
+      algebraMap ℝ ℂ (Tensor.finvecEquiv (K := ℝ) (Impl.LinearAlgebra.Schur.eigenvalues s).1 i) := by
+    intro i
+    refine Complex.ext ?_ ?_
+    · rfl
+    · simp [him i]
+  calc ∏ i, (Polynomial.X - Polynomial.C (⟨Tensor.finvecEquiv (K := ℝ)
+          (Impl.LinearAlgebra.Schur.eigenvalues s).1 i,
+          Tensor.finvecEquiv (K := ℝ) (Impl.LinearAlgebra.Schur.eigenvalues s).2 i⟩ : ℂ))
+      = ∏ i, (Polynomial.X - Polynomial.C (algebraMap ℝ ℂ
+          (Tensor.finvecEquiv (K := ℝ) (Impl.LinearAlgebra.Schur.eigenvalues s).1 i))) :=
+        Finset.prod_congr rfl fun i _ => by rw [hre i]
+    _ = ∏ i, (Polynomial.X - Polynomial.C (algebraMap ℝ ℂ
+          (Tensor.finvecEquiv (K := ℝ) (Impl.LinearAlgebra.Schur.eigenvalues s).1 (σ i)))) :=
+        (Equiv.prod_comp σ (fun j => Polynomial.X - Polynomial.C (algebraMap ℝ ℂ
+          (Tensor.finvecEquiv (K := ℝ) (Impl.LinearAlgebra.Schur.eigenvalues s).1 j)))).symm
+    _ = _ := Finset.prod_congr rfl fun i _ => by rw [hσ i]
 
 end SciLeanReborn.Spec.LinearAlgebra.LanczosCoeffs

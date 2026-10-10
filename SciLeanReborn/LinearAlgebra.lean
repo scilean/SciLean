@@ -1132,7 +1132,8 @@ theorem Arnoldi.ritzValues_spec {k : ℕ} (a : Arnoldi ℝ I k) (cfg : Config �
 /-- The Ritz values of `a` are the eigenvalues of its Ritz block, with multiplicity: with
 `cfg.tol ≤ 0` and a converged Schur iteration of the block, the characteristic polynomial of the
 block, mapped to `ℂ`, is `∏ᵢ (X - (re i + im i * I))` over the first `m` Ritz values.
-Proof: planned (`Arnoldi.ritzValues_spec` and `schur_eigenvalues` for the block). -/
+Proof: routine (`Spec/Ritz.lean`: `schur_eigenvalues` for the block, and the first clause of
+`Arnoldi.ritzValues_spec` rewrites the eigenvalues as the Ritz values). -/
 theorem Arnoldi.ritzValues_charpoly {k : ℕ} (a : Arnoldi ℝ I k) (cfg : Config ℝ)
     (htol : cfg.tol ≤ 0) (hc : (schur a.ritzBlock cfg).status = .converged) :
     (Tensor.matrixEquiv (K := ℝ) a.ritzBlock).charpoly.map (algebraMap ℝ ℂ) =
@@ -1140,7 +1141,7 @@ theorem Arnoldi.ritzValues_charpoly {k : ℕ} (a : Arnoldi ℝ I k) (cfg : Confi
         (⟨Tensor.finvecEquiv (K := ℝ) (a.ritzValues cfg).1 (Fin.castLE (min_le_right _ _) i),
           Tensor.finvecEquiv (K := ℝ) (a.ritzValues cfg).2 (Fin.castLE (min_le_right _ _) i)⟩
           : ℂ)) :=
-  sorry
+  Spec.LinearAlgebra.Arnoldi.ritzValues_charpoly a cfg htol hc
 
 /-- The Ritz values of the coefficients `c` are the sorted eigenvalues of its Ritz block: the
 entries `i < m` of `c.ritzValues cfg` are a permutation of the real parts of
@@ -1161,15 +1162,17 @@ theorem LanczosCoeffs.ritzValues_spec {k : ℕ} (c : LanczosCoeffs ℝ k) (cfg :
 multiplicity: with `cfg.tol ≤ 0` and a converged Schur iteration of the block (a symmetric
 matrix, so the imaginary parts are zero), the characteristic polynomial of the block, mapped to
 `ℂ`, is `∏ᵢ (X - ritzᵢ)` over the first `m` Ritz values.
-Proof: planned (`LanczosCoeffs.ritzValues_spec`, `schur_eigenvalues` for the block, and
-`schur_spec_exact`: the Schur form of a symmetric matrix is symmetric and quasi-triangular, so
-diagonal, and the imaginary parts vanish). -/
+Proof: routine (`Spec/Ritz.lean`: `schur_eigenvalues` for the block; the block is symmetric
+(`isSymm_lanczos_ritzBlock`), so its Schur factor `T = Qᵀ B Q` (`schur_spec_exact`) is symmetric
+and quasi-triangular, and every `blockEigs` reading is real (`blockEigs_im_of_isSymm`: a `2 × 2`
+block has `b = c`, so `δ = p² + c² ≥ 0`); the sort permutation of `LanczosCoeffs.ritzValues_spec`
+does not change the product, `Equiv.prod_comp`). -/
 theorem LanczosCoeffs.ritzValues_charpoly {k : ℕ} (c : LanczosCoeffs ℝ k) (cfg : Config ℝ)
     (htol : cfg.tol ≤ 0) (hc : (schur c.ritzBlock cfg).status = .converged) :
     (Tensor.matrixEquiv (K := ℝ) c.ritzBlock).charpoly.map (algebraMap ℝ ℂ) =
       ∏ i : Fin c.ritzSize, (Polynomial.X - Polynomial.C (algebraMap ℝ ℂ
         (Tensor.finvecEquiv (K := ℝ) (c.ritzValues cfg) (Fin.castLE (min_le_right _ _) i)))) :=
-  sorry
+  Spec.LinearAlgebra.LanczosCoeffs.ritzValues_charpoly c cfg htol hc
 
 /-- Ritz values exact at a breakdown, for Arnoldi: if the recurrence breaks down (`steps < k`,
 `b ≠ 0`), `cfg.tol ≤ 0` and the Schur iteration of the block converged, every Ritz value

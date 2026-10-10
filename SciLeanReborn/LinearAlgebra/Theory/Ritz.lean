@@ -8,6 +8,8 @@ public import Mathlib.LinearAlgebra.Basis.VectorSpace
 public import Mathlib.LinearAlgebra.Matrix.Block
 public import Mathlib.LinearAlgebra.Matrix.Charpoly.Basic
 public import Mathlib.Algebra.Polynomial.Div
+public import Mathlib.LinearAlgebra.UnitaryGroup
+public import SciLeanReborn.LinearAlgebra.Theory.Schur
 
 /-!
 # Theory: the characteristic polynomial on an invariant span
@@ -26,6 +28,12 @@ vectors `v₀, …, v_{m-1}` satisfy `A vⱼ = Σᵢ Hᵢⱼ vᵢ`, then `H.char
   `ℝ^[I] ≃ₗ (Fin n → ℝ)`).
 * `charpoly_map_dvd`, `isRoot_of_charpoly_dvd`, `rootMultiplicity_le_of_charpoly_dvd`: over `ℂ`,
   every root of `H.charpoly` is a root of `A.charpoly`, with multiplicity.
+
+The Ritz values of a symmetric tridiagonal block are real (`Theory.LinearAlgebra.Schur`):
+`isSymm_of_orthogonal_conj` (`B = Q T Qᵀ` with `Q` orthogonal and `B` symmetric gives `T`
+symmetric), `blockVal_im_of_eq` (a `2 × 2` block with `b = c` has `δ = p² + c² ≥ 0`, so its
+`blockVal` has imaginary part `0`) and `blockEigs_im_of_isSymm` (every `blockEigs` of a symmetric
+matrix is real).
 -/
 
 @[expose] public section
@@ -124,3 +132,62 @@ theorem rootMultiplicity_le_of_charpoly_dvd {M : Type*} [AddCommGroup M] [Module
     ((LinearMap.charpoly_monic A).map _).ne_zero (charpoly_map_dvd A v hv H hA) z
 
 end SciLeanReborn.Theory.LinearAlgebra.Krylov
+
+namespace SciLeanReborn.Theory.LinearAlgebra.Schur
+
+open Matrix SciLeanReborn.LinearAlgebra
+
+variable {n : ℕ}
+
+/-- `B = Q T Qᵀ` with `Q` orthogonal and `B` symmetric gives `T` symmetric.
+Proof: routine (`T = Qᵀ B Q`, so `Tᵀ = Qᵀ Bᵀ Q = T`). -/
+theorem isSymm_of_orthogonal_conj {B Q T : Matrix (Fin n) (Fin n) ℝ} (hB : B.IsSymm)
+    (hQ : Q ∈ Matrix.orthogonalGroup (Fin n) ℝ) (h : B = Q * T * Matrix.transpose Q) :
+    T.IsSymm := by
+  have h1 : Matrix.transpose Q * Q = 1 := by
+    have := (Matrix.mem_orthogonalGroup_iff' (Fin n) ℝ).mp hQ
+    simpa [Matrix.star_eq_conjTranspose, Matrix.conjTranspose_eq_transpose_of_trivial] using this
+  have hT : T = Matrix.transpose Q * B * Q := by
+    rw [h]
+    calc T = (Matrix.transpose Q * Q) * T * (Matrix.transpose Q * Q) := by rw [h1]; simp
+      _ = Matrix.transpose Q * (Q * T * Matrix.transpose Q) * Q := by simp only [Matrix.mul_assoc]
+  have hB' : Matrix.transpose B = B := hB
+  show Matrix.transpose T = T
+  have h2 : Matrix.transpose T = Matrix.transpose Q * B * Q := by
+    conv_lhs => rw [hT]
+    rw [Matrix.transpose_mul, Matrix.transpose_mul, Matrix.transpose_transpose, hB']
+    simp only [Matrix.mul_assoc]
+  rw [h2, ← hT]
+
+/-- A `2 × 2` block with equal off-diagonal entries has real eigenvalues: `δ = p² + b b ≥ 0`.
+Proof: routine (`blockVal`, `¬ δ < 0`). -/
+theorem blockVal_im_of_eq (a b d : ℝ) (first : Bool) : (blockVal a b b d first).im = 0 := by
+  unfold blockVal
+  have h : ¬ ((a - d) / 2 * ((a - d) / 2) + b * b < 0) := by
+    push Not; nlinarith [mul_self_nonneg ((a - d) / 2), mul_self_nonneg b]
+  simp [h]
+
+/-- The entry reader of a symmetric matrix is symmetric.
+Proof: routine (`ent_eq`, out of range both are `0`). -/
+theorem ent_symm {T : Matrix (Fin n) (Fin n) ℝ} (hT : T.IsSymm) (i j : ℕ) : ent T i j = ent T j i := by
+  unfold ent
+  by_cases h : i < n ∧ j < n
+  · simp only [h, and_self, ↓reduceDIte]
+    exact (congrFun (congrFun hT ⟨i, h.1⟩) ⟨j, h.2⟩).symm
+  · have h' : ¬ (j < n ∧ i < n) := fun e => h ⟨e.2, e.1⟩
+    simp [h, h']
+
+/-- Every eigenvalue read from the diagonal blocks of a symmetric matrix is real.
+Proof: routine (`blockEigs`; the `2 × 2` blocks have `b = c` by `ent_symm`, so `blockVal_im_of_eq`;
+a `1 × 1` block is real). -/
+theorem blockEigs_im_of_isSymm {T : Matrix (Fin n) (Fin n) ℝ} (hT : T.IsSymm) (i : Fin n) :
+    (blockEigs T i).im = 0 := by
+  unfold blockEigs
+  split_ifs with h1 h2
+  · rw [ent_symm hT (i - 1) i]
+    exact blockVal_im_of_eq _ _ _ _
+  · rw [ent_symm hT i (i + 1)]
+    exact blockVal_im_of_eq _ _ _ _
+  · rfl
+
+end SciLeanReborn.Theory.LinearAlgebra.Schur
