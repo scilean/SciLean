@@ -630,7 +630,10 @@ true residual, the tests `β ≤ thr`, `β = 0`, `maxIt ≤ its`, `startT` with 
 `outer_real` (induction on the fuel, any storage) and `gmres_real` say that `gmresInPlace` at `ℝ`,
 for buffer-ignoring operators, has the iterate, status, iterations, `matvecs = iterations + cycles
 + 1` and `residualNorm` of `gmresT`. The base theorem `gmres_minimizes` (Phase 7's next step)
-builds on these.
+builds on these. `Theory/GMRES.lean` also holds the algebra of the rotations for it: the
+`givensT` facts (`c² + s² = 1`, `c a + s b = √(a² + b²)`, `-s a + c b = 0`), and a rotation as a
+change of basis (`rotCoef`/`rotBasis` keep `Σ aₗ • Uₗ`, orthonormality and the span; the iterated
+`rotBasisUpTo`, and `applyRotationsT` on a column is `rotCoefUpTo`).
 
 *As built (linear algebra Phase 7, the GMRES cycle).* `Impl/GMRES.lean`: one cycle of restarted
 GMRES with right preconditioning, one function per event. The storage `GMRES.Storage R I m` holds
