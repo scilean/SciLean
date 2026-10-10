@@ -919,6 +919,22 @@ hypothesis and holds for every `cfg`. The charpoly and eigenvalue statements (`s
 at `Float` the default rarely reaches: they stay valid at `ℝ`, but the `tol = 2.22e-16` tests check
 them only numerically.
 
+### Phase 6: settled details
+
+- The Arnoldi base theorems (`arnoldi_orthonormal`, `arnoldi_span`, `arnoldi_relation`,
+  `arnoldi_breakdown`) delegate to `Spec/Arnoldi.lean`, which reads `arnoldi` at `ℝ` as the
+  Mathlib-only mirror `arnoldiT` (`Theory/Arnoldi.lean`) on `E := ℝ^[I]`. Their `Proof:` tags now
+  name that route. Two places differ from the skeleton sketches: the invariance in
+  `arnoldi_breakdown` uses `arnoldi_relation` and `arnoldi_span` as sketched, but the divisibility
+  goes through `Matrix.charpoly_fromBlocks_zero₂₁` on a `Basis.sumExtend` of the orthonormal
+  vectors (`charpoly_dvd_of_invariant`, `Theory/Ritz.lean`), not through
+  `Matrix.BlockTriangular.charpoly`; and it is applied on `Fin nI → ℝ` to `finvecEquiv.conj A`
+  directly, since `ℝ^[I]` has no `Module.Finite` instance.
+- Two NumLean gaps are used by the Spec: `GAP(N16)` now also covers the inner product
+  (`Spec.LinearAlgebra.dot_eq_inner_tensor`, `Tensor.dot` is not definitionally the
+  `InnerProductSpace` inner), and the new `GAP(N19)` (no `curry`/`uncurry` lemmas) is worked around
+  by `curry_uncurry`, `curry_zero` and `get_zero_nested` in `Spec/Arnoldi.lean`.
+
 ## Phase 7: Krylov solvers: conjugate gradients and GMRES
 
 `cg` and `gmres` are defined from `cgInPlace` and `gmresInPlace`, and `cgInPlace_eq`,
