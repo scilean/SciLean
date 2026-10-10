@@ -73,6 +73,33 @@ theorem eq_of_normal_of_injective {A : Matrix (Fin m) (Fin n) ℝ} {b : Fin m �
   have h2 : y - x = 0 := hA (by rw [h1, Matrix.mulVec_zero])
   exact sub_eq_zero.mp h2
 
+/-- Among the minimizers of the squared residual, a solution `x` of the normal equations that lies
+in the row space of `A` (`x = Aᵀ z`) has the least norm: every `y` whose squared residual is at
+most that of `x` has `x ⬝ᵥ x ≤ y ⬝ᵥ y`.
+Proof: routine (`sq_eq_of_normal` gives `A (y - x) = 0`; then `x ⬝ᵥ (y - x) = z ⬝ᵥ A (y - x) = 0`
+and the Pythagorean identity `y ⬝ᵥ y = x ⬝ᵥ x + (y - x) ⬝ᵥ (y - x)`). -/
+theorem minNorm_of_normal_of_eq_transpose_mulVec {A : Matrix (Fin m) (Fin n) ℝ}
+    {b : Fin m → ℝ} {x y : Fin n → ℝ} {z : Fin m → ℝ}
+    (hx : Aᵀ *ᵥ (A *ᵥ x - b) = 0) (hxz : x = Aᵀ *ᵥ z)
+    (hy : (A *ᵥ y - b) ⬝ᵥ (A *ᵥ y - b) ≤ (A *ᵥ x - b) ⬝ᵥ (A *ᵥ x - b)) :
+    x ⬝ᵥ x ≤ y ⬝ᵥ y := by
+  have h := sq_eq_of_normal hx y
+  have h0 : (A *ᵥ (y - x)) ⬝ᵥ (A *ᵥ (y - x)) = 0 :=
+    le_antisymm (by linarith) (dotProduct_self_nonneg' _)
+  have h1 : A *ᵥ (y - x) = 0 := dotProduct_self_eq_zero.mp h0
+  have h2 : x ⬝ᵥ (y - x) = 0 := by
+    have e : (Aᵀ *ᵥ z) ⬝ᵥ (y - x) = z ⬝ᵥ (A *ᵥ (y - x)) := by
+      rw [Matrix.mulVec_transpose, Matrix.dotProduct_mulVec]
+    rw [← hxz] at e
+    rw [e, h1, dotProduct_zero]
+  have h3 : y ⬝ᵥ y = x ⬝ᵥ x + 2 * (x ⬝ᵥ (y - x)) + (y - x) ⬝ᵥ (y - x) := by
+    have e : y = x + (y - x) := by abel
+    conv_lhs => rw [e]
+    rw [add_dotProduct, dotProduct_add, dotProduct_add, dotProduct_comm (y - x) x]
+    ring
+  rw [h3, h2]
+  linarith [dotProduct_self_nonneg' (y - x)]
+
 /-- A thin QR factorization turns the triangular system `R x = Qᵀ b` into the normal equations:
 `A = Q R` with `Qᵀ Q = 1` and `R x = Qᵀ b` give `Aᵀ (A x - b) = 0`.
 Proof: routine (`A x = Q (R x) = Q Qᵀ b` and `Aᵀ = Rᵀ Qᵀ`, so
