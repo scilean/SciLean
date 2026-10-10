@@ -29,6 +29,7 @@ public import SciLeanReborn.LinearAlgebra.Theory.Cholesky
 public import SciLeanReborn.LinearAlgebra.Theory.EckartYoung
 public import SciLeanReborn.LinearAlgebra.Theory.Francis
 public import SciLeanReborn.LinearAlgebra.Theory.LU
+public import SciLeanReborn.LinearAlgebra.Theory.Lanczos
 public import SciLeanReborn.LinearAlgebra.Theory.Hessenberg
 public import SciLeanReborn.LinearAlgebra.Theory.Householder
 public import SciLeanReborn.LinearAlgebra.Theory.Jacobi
