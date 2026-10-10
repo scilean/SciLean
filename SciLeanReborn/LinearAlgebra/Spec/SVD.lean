@@ -46,6 +46,7 @@ from its last clause and `Theory.LinearAlgebra.SVD.sigma_eq_singularValues`.
 namespace SciLeanReborn.Spec.LinearAlgebra.SVD
 
 open NumLean SciLeanReborn.Impl.LinearAlgebra SciLeanReborn.Theory.LinearAlgebra.SVD Matrix
+open SciLeanReborn.LinearAlgebra (svdTruncate)
 open SciLeanReborn.Spec.LinearAlgebra.QR (ent mat vec get_flatIdx ent_set mat_apply)
 open SciLeanReborn.Spec.LinearAlgebra.Hessenberg (forAllIn'_rco_result₃)
 
@@ -387,6 +388,106 @@ theorem finish_real (w : ℝ^[m * n]) (v : ℝ^[n * n]) :
     · funext c; show vec S.snd.fst c = _; rw [hS.2.1 c]; simp [c.2]
     · ext r c; show mat S.snd.snd r c = _; rw [mat_apply, hS.2.2 r c]; simp [c.2]
 
+/-! ### The truncation -/
+
+/-- A double loop over the rows `i < p` and columns `j < q` that adds `G i j` to the entry
+`(i, j)` of a flat `p × q` matrix adds `G` entry-wise.
+Proof: routine (`LU.forAllIn'_rco_result` over the rows, and over the columns of the row `i₀`;
+invariants: the entries of the rows `< i₀` (and of the row `i₀` for columns `< j₀`) have the
+term added; `ent_set`). -/
+theorem ent_addLoop {p q : ℕ} (G : Fin p → Fin q → ℝ) (a : ℝ^[p * q])
+    (f : (i : ℕ) → i ∈ (0...p : Std.Rco ℕ) → ℝ^[p * q] → ℝ^[p * q])
+    (hf : ∀ i (hi : i ∈ (0...p : Std.Rco ℕ)) (b : ℝ^[p * q]),
+      f i hi b = Meta.ForAll.ForAllIn'.forAllIn' (0...q : Std.Rco ℕ) b
+        (fun j (hj : j ∈ (0...q : Std.Rco ℕ)) t =>
+          t.set (QR.flatIdx p q i j (Std.Rco.mem_iff.mp hi).2 (Std.Rco.mem_iff.mp hj).2)
+            (t.get (QR.flatIdx p q i j (Std.Rco.mem_iff.mp hi).2 (Std.Rco.mem_iff.mp hj).2) +
+              G ⟨i, (Std.Rco.mem_iff.mp hi).2⟩ ⟨j, (Std.Rco.mem_iff.mp hj).2⟩)))
+    (r : Fin p) (c : Fin q) :
+    ent (Meta.ForAll.ForAllIn'.forAllIn' (0...p : Std.Rco ℕ) a f) r c = ent a r c + G r c := by
+  refine LU.forAllIn'_rco_result 0 p (Nat.zero_le _) a f
+    (fun i₀ b => ∀ (r : Fin p) (c : Fin q),
+      ent b r c = ent a r c + if (r : ℕ) < i₀ then G r c else 0)
+    (fun b => ent b r c = ent a r c + G r c) ?_ ?_ ?_
+  · intro r c; simp
+  · intro i₀ hi₀ b hb r c
+    have hi₀' : i₀ < p := (Std.Rco.mem_iff.mp hi₀).2
+    rw [hf i₀ hi₀ b]
+    have key : ∀ (r : Fin p) (c : Fin q),
+        ent (Meta.ForAll.ForAllIn'.forAllIn' (0...q : Std.Rco ℕ) b
+          (fun j (hj : j ∈ (0...q : Std.Rco ℕ)) t =>
+            t.set (QR.flatIdx p q i₀ j hi₀' (Std.Rco.mem_iff.mp hj).2)
+              (t.get (QR.flatIdx p q i₀ j hi₀' (Std.Rco.mem_iff.mp hj).2) +
+                G ⟨i₀, hi₀'⟩ ⟨j, (Std.Rco.mem_iff.mp hj).2⟩))) r c =
+          ent b r c + if (r : ℕ) = i₀ then G r c else 0 := by
+      intro r c
+      refine LU.forAllIn'_rco_result 0 q (Nat.zero_le _) b _
+        (fun j₀ t => ∀ (r : Fin p) (c : Fin q),
+          ent t r c = ent b r c + if (r : ℕ) = i₀ ∧ (c : ℕ) < j₀ then G r c else 0)
+        (fun t => ent t r c = ent b r c + if (r : ℕ) = i₀ then G r c else 0) ?_ ?_ ?_
+      · intro r c; simp
+      · intro j₀ hj₀ t ht r' c'
+        have hj₀' : j₀ < q := (Std.Rco.mem_iff.mp hj₀).2
+        simp only [ent_set, get_flatIdx]
+        by_cases h : (r' : ℕ) = i₀ ∧ (c' : ℕ) = j₀
+        · obtain ⟨h1, h2⟩ := h
+          have e1 : r' = ⟨i₀, hi₀'⟩ := Fin.ext h1
+          have e2 : c' = ⟨j₀, hj₀'⟩ := Fin.ext h2
+          subst e1 e2
+          simp only [and_self, ↓reduceIte]
+          rw [ht]
+          simp
+        · simp only [h, ↓reduceIte]
+          rw [ht]
+          have : ((r' : ℕ) = i₀ ∧ (c' : ℕ) < j₀ + 1) ↔ ((r' : ℕ) = i₀ ∧ (c' : ℕ) < j₀) := by
+            constructor
+            · rintro ⟨h1, h2⟩
+              exact ⟨h1, by omega⟩
+            · rintro ⟨h1, h2⟩
+              exact ⟨h1, by omega⟩
+          simp only [this]
+      · intro t ht
+        rw [ht r c]
+        simp [c.2]
+    rw [key r c, hb r c]
+    by_cases h1 : (r : ℕ) < i₀
+    · have : (r : ℕ) ≠ i₀ := by omega
+      simp [h1, this, show (r : ℕ) < i₀ + 1 by omega]
+    · by_cases h2 : (r : ℕ) = i₀
+      · simp [h2]
+      · simp [h1, h2, show ¬ (r : ℕ) < i₀ + 1 by omega]
+  · intro b hb
+    rw [hb r c]
+    simp [r.2]
+
+/-- `truncateFlat` at `ℝ` is `svdTruncate` of the flat factors: the terms `l < min k n` are added
+in order.
+Proof: routine (`LU.forAllIn'_rco_result` over `l`; invariant: the entries are `psum l` of the
+terms; `ent_addLoop` for the row and column loops; `psum_succ`, `psum_zero`). -/
+theorem truncateFlat_real (k : ℕ) (u : ℝ^[m * n]) (sigma : ℝ^[n]) (v : ℝ^[n * n]) :
+    mat (SVD.truncateFlat m n k u sigma v) = svdTruncate (mat u) (vec sigma) (mat v) k := by
+  unfold SVD.truncateFlat
+  simp only [Id.run]
+  refine LU.forAllIn'_rco_result 0 (min k n) (Nat.zero_le _) _ _
+    (fun l₀ t => ∀ (r : Fin m) (c : Fin n),
+      ent t r c = psum l₀ (fun l => vec sigma l * mat u r l * mat v c l))
+    (fun t => mat t = svdTruncate (mat u) (vec sigma) (mat v) k) ?_ ?_ ?_
+  · intro r c
+    rw [psum_zero]
+    exact QR.ent_zero r c
+  · intro l₀ hl₀ t ht r c
+    have hl' : l₀ < n := lt_of_lt_of_le (Std.Rco.mem_iff.mp hl₀).2 (Nat.min_le_right k n)
+    refine (ent_addLoop (fun i j => vec sigma ⟨l₀, hl'⟩ * mat u i ⟨l₀, hl'⟩ * mat v j ⟨l₀, hl'⟩)
+      t _ (fun i hi b => rfl) r c).trans ?_
+    rw [ht r c, psum_succ _ l₀ hl']
+  · intro t ht
+    ext r c
+    rw [mat_apply, ht r c, svdTruncate_apply, psum]
+    refine Finset.sum_congr rfl fun l _ => ?_
+    by_cases h : (l : ℕ) < k
+    · simp [h, l.2]
+    · simp [h]
+
 end SciLeanReborn.Spec.LinearAlgebra.SVD
 
 namespace SciLeanReborn.Spec.LinearAlgebra
@@ -486,5 +587,32 @@ theorem svd_sigma_eq_singularValues (A : ℝ^[I, J]) (cfg : Config ℝ)
     Tensor.finvecEquiv (K := ℝ) s.sigma i =
       (Matrix.toEuclideanLin (Tensor.matrixEquiv (K := ℝ) A)).singularValues i :=
   Theory.LinearAlgebra.SVD.sigma_eq_singularValues ((svd_spec A cfg s hs).2.2.2.2.2.2.2 hc htol) i
+
+/-- `SVD.truncate` at `ℝ` is `svdTruncate` of the factors of `s`, read through `matrixEquiv` and
+`finvecEquiv`, for every `s`.
+Proof: routine (`SVD.truncateFlat_real`; `QR.mat_reindex`, `LU.vec_reindex`, `QR.matrixEquiv_reindex`
+for the reindexing in and out). -/
+theorem matrixEquiv_truncate (s : SciLeanReborn.LinearAlgebra.SVD ℝ I J) (k : ℕ) :
+    Tensor.matrixEquiv (K := ℝ) (Impl.LinearAlgebra.SVD.truncate s k) =
+      svdTruncate (Tensor.matrixEquiv (K := ℝ) s.u) (Tensor.finvecEquiv (K := ℝ) s.sigma)
+        (Tensor.matrixEquiv (K := ℝ) s.v) k := by
+  have h := SVD.truncateFlat_real (m := nI) (n := nJ) k (s.u.reindex (J := Fin (nI * nJ)))
+    (s.sigma.reindex (J := Fin nJ)) (s.v.reindex (J := Fin (nJ * nJ)))
+  rw [QR.mat_reindex, QR.vec_reindex, QR.mat_reindex] at h
+  unfold Impl.LinearAlgebra.SVD.truncate
+  ext i j
+  rw [QR.matrixEquiv_reindex, ← h]
+  rfl
+
+/-- What `SVD.truncate` computes (the base `SVD.truncate_spec`): `svdTruncate` of the factors of
+`s`, which has rank at most `k`; this holds for every `s : SVD ℝ I J`.
+Proof: routine (`matrixEquiv_truncate`; `Theory.LinearAlgebra.SVD.rank_svdTruncate_le`). -/
+theorem SVD.truncate_spec (s : SciLeanReborn.LinearAlgebra.SVD ℝ I J) (k : ℕ) :
+    Tensor.matrixEquiv (K := ℝ) (Impl.LinearAlgebra.SVD.truncate s k) =
+        svdTruncate (Tensor.matrixEquiv (K := ℝ) s.u) (Tensor.finvecEquiv (K := ℝ) s.sigma)
+          (Tensor.matrixEquiv (K := ℝ) s.v) k ∧
+      (Tensor.matrixEquiv (K := ℝ) (Impl.LinearAlgebra.SVD.truncate s k)).rank ≤ k := by
+  rw [matrixEquiv_truncate]
+  exact ⟨rfl, Theory.LinearAlgebra.SVD.rank_svdTruncate_le _ _ _ k⟩
 
 end SciLeanReborn.Spec.LinearAlgebra

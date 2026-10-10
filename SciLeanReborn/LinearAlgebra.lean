@@ -972,14 +972,16 @@ theorem eckart_young {m n : ℕ} {A U : Matrix (Fin m) (Fin n) ℝ} {σ : Fin n 
 
 /-- `SVD.truncate s k` is `svdTruncate` of the factors of `s`, so it has rank at most `k`; this
 holds for every `s : SVD ℝ I J`.
-Proof: routine (entrywise `∑_{l < k} σₗ uᵢₗ vⱼₗ`; the rank by `Matrix.rank_mul_le` and the
+Proof: routine (`matrixEquiv_truncate`: the flat loops of `Impl` are the entrywise
+`∑_{l < k} σₗ uᵢₗ vⱼₗ`, `Theory.LinearAlgebra.SVD.svdTruncate_apply`; the rank by
+`Theory.LinearAlgebra.SVD.rank_svdTruncate_le`, from `Matrix.rank_mul_le_left`, `_right` and a
 diagonal with at most `k` nonzero entries). -/
 theorem SVD.truncate_spec (s : SVD ℝ I J) (k : ℕ) :
     Tensor.matrixEquiv (K := ℝ) (SVD.truncate s k) =
         svdTruncate (Tensor.matrixEquiv (K := ℝ) s.u) (Tensor.finvecEquiv (K := ℝ) s.sigma)
           (Tensor.matrixEquiv (K := ℝ) s.v) k ∧
       (Tensor.matrixEquiv (K := ℝ) (SVD.truncate s k)).rank ≤ k :=
-  sorry
+  Spec.LinearAlgebra.SVD.truncate_spec s k
 
 open scoped Matrix.Norms.L2Operator in
 /-- Eckart–Young for `svd`: on `converged` with `cfg.tol ≤ 0`, `SVD.truncate s k` is a best

@@ -7,6 +7,7 @@ public import Mathlib.Analysis.InnerProductSpace.SingularValues
 public import Mathlib.Analysis.InnerProductSpace.Spectrum
 public import Mathlib.Analysis.InnerProductSpace.Adjoint
 public import Mathlib.LinearAlgebra.Charpoly.ToMatrix
+public import Mathlib.LinearAlgebra.Matrix.Rank
 public import SciLeanReborn.LinearAlgebra.Theory.Schur
 
 /-!
@@ -224,5 +225,40 @@ theorem exists_isSVD (A : Matrix (Fin m) (Fin n) ℝ) :
       rw [← hσ2, sq]
       exact div_self (mul_ne_zero hi' hi')
     · exact zero_div _
+
+/-! ### The truncation -/
+
+/-- The entry `(i, j)` of the truncation is `∑ₗ [l < k] σₗ Uᵢₗ Vⱼₗ`.
+Proof: routine (`Matrix.mul_apply`, `Matrix.mul_diagonal`). -/
+theorem svdTruncate_apply (U : Matrix (Fin m) (Fin n) ℝ) (σ : Fin n → ℝ)
+    (V : Matrix (Fin n) (Fin n) ℝ) (k : ℕ) (i : Fin m) (j : Fin n) :
+    svdTruncate U σ V k i j =
+      ∑ l : Fin n, (if (l : ℕ) < k then σ l else 0) * U i l * V j l := by
+  unfold svdTruncate
+  rw [Matrix.mul_apply]
+  refine Finset.sum_congr rfl fun l _ => ?_
+  rw [Matrix.mul_diagonal, Matrix.transpose_apply]
+  ring
+
+/-- The truncation to `k` terms has rank at most `k`: its diagonal factor has at most `k` nonzero
+entries.
+Proof: routine (`Matrix.rank_mul_le_left`, `Matrix.rank_mul_le_right`, `Matrix.rank_diagonal`; the
+nonzero entries are indexed by `l < k`, an injection into `Fin k`). -/
+theorem rank_svdTruncate_le (U : Matrix (Fin m) (Fin n) ℝ) (σ : Fin n → ℝ)
+    (V : Matrix (Fin n) (Fin n) ℝ) (k : ℕ) : (svdTruncate U σ V k).rank ≤ k := by
+  unfold svdTruncate
+  refine (Matrix.rank_mul_le_left _ _).trans ((Matrix.rank_mul_le_right _ _).trans ?_)
+  rw [Matrix.rank_diagonal]
+  have hlt : ∀ i : Fin n, (if (i : ℕ) < k then σ i else 0) ≠ 0 → (i : ℕ) < k := by
+    intro i hi
+    by_contra h
+    exact hi (by simp [h])
+  let f : {i : Fin n // (if (i : ℕ) < k then σ i else 0) ≠ 0} → Fin k :=
+    fun x => ⟨x.1.1, hlt x.1 x.2⟩
+  have hf : Function.Injective f := fun x y hxy => by
+    apply Subtype.ext
+    apply Fin.ext
+    simpa [f] using congrArg Fin.val hxy
+  simpa using Fintype.card_le_of_injective f hf
 
 end SciLeanReborn.Theory.LinearAlgebra.SVD
