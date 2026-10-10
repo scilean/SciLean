@@ -17,6 +17,7 @@ public import SciLeanReborn.LinearAlgebra.Spec.Arnoldi
 public import SciLeanReborn.LinearAlgebra.Spec.Cholesky
 public import SciLeanReborn.LinearAlgebra.Spec.Givens
 public import SciLeanReborn.LinearAlgebra.Spec.Hessenberg
+public import SciLeanReborn.LinearAlgebra.Spec.Lanczos
 public import SciLeanReborn.LinearAlgebra.Spec.LeastSquares
 public import SciLeanReborn.LinearAlgebra.Spec.LU
 public import SciLeanReborn.LinearAlgebra.Spec.QR
@@ -1093,10 +1094,11 @@ theorem arnoldi_breakdown (A : ℝ^[I] →ₗ[ℝ] ℝ^[I]) (b : ℝ^[I]) (hb : 
 /-- For a symmetric `A`, Lanczos is Arnoldi: the same `steps` and basis, `α` is the diagonal and
 `β` the subdiagonal of `H̄ₖ`, and the square block `Hₖ` of `H̄ₖ` is symmetric and tridiagonal.
 The storage-free `lanczosCoeffs` gives the same `α`, `β` and `steps` as `lanczos`.
-Proof: planned (by induction on the steps, with `arnoldi_orthonormal` and `arnoldi_relation`:
-`hᵢⱼ = vᵢᵀ A vⱼ = (A vᵢ)ᵀ vⱼ = 0` for `i + 1 < j`, since `A vᵢ ∈ span {v₀, …, vᵢ₊₁}`;
-`hⱼ₋₁ⱼ = hⱼⱼ₋₁ = βⱼ₋₁`; so the Gram–Schmidt pass reduces to the three-term recurrence;
-`lanczosCoeffs` runs the same recurrence). -/
+Proof: routine (`Theory/Lanczos.lean`, `lanczosT_eq_arnoldiT`: along the Arnoldi invariant,
+`hᵢⱼ = vᵢᵀ A vⱼ = (A vᵢ)ᵀ vⱼ = 0` for `i + 1 < j`, since `A vᵢ ∈ span {v₀, …, vᵢ₊₁}`, and
+`hⱼ₋₁ⱼ = hⱼⱼ₋₁ = βⱼ₋₁`, so the Gram–Schmidt pass is the three-term recurrence; `Spec/Lanczos.lean`
+transfers `lanczos` and `lanczosCoeffs` at `ℝ` to `lanczosT` and `lanczosCoeffsT`, and the
+storage-free recurrence gives the same coefficients). -/
 theorem lanczos_eq_arnoldi (A : ℝ^[I] →ₗ[ℝ] ℝ^[I]) (hA : A.IsSymmetric) (b : ℝ^[I]) (k : ℕ)
     (l : Lanczos ℝ I k) (hl : lanczos A b k = l) (a : Arnoldi ℝ I k) (ha : arnoldi A b k = a) :
     l.steps = a.steps ∧ l.basis = a.basis ∧
@@ -1108,7 +1110,7 @@ theorem lanczos_eq_arnoldi (A : ℝ^[I] →ₗ[ℝ] ℝ^[I]) (hA : A.IsSymmetric
         Tensor.matrixEquiv (K := ℝ) a.h j.castSucc i) ∧
       (∀ i j : Fin k, (i : ℕ) + 1 < j → Tensor.matrixEquiv (K := ℝ) a.h i.castSucc j = 0) ∧
       lanczosCoeffs A b k = l.toLanczosCoeffs :=
-  sorry
+  Spec.LinearAlgebra.lanczos_eq_arnoldi A hA b k l hl a ha
 
 /-- The Ritz values of `a` are those of its Ritz block: the entries `i < m` of
 `a.ritzValues cfg` are the real and imaginary parts of `(schur a.ritzBlock cfg).eigenvalues`
