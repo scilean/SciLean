@@ -6,6 +6,7 @@ public import SciLeanReborn.LinearAlgebra.Impl.Arnoldi
 public import SciLeanReborn.LinearAlgebra.Impl.Cholesky
 public import SciLeanReborn.LinearAlgebra.Impl.Givens
 public import SciLeanReborn.LinearAlgebra.Impl.Hessenberg
+public import SciLeanReborn.LinearAlgebra.Impl.Lanczos
 public import SciLeanReborn.LinearAlgebra.Impl.LU
 public import SciLeanReborn.LinearAlgebra.Impl.QR
 public import SciLeanReborn.LinearAlgebra.Impl.Schur
@@ -390,13 +391,15 @@ which later phases measure; full or selective reorthogonalization against the st
 would be an option of `lanczos` only). `A` is not checked to be symmetric. `k` applications of
 `A`, cost `O(k n)` plus the applications, memory `O((k + 1) n)` for the basis. -/
 -- GAP(N18): the breakdown test `βⱼ = 0` should be `βⱼ ≤ machinePrec · ‖A vⱼ‖`.
-def lanczos (A : R^[I] → R^[I]) (b : R^[I]) (k : ℕ) : Lanczos R I k := sorry
+def lanczos (A : R^[I] → R^[I]) (b : R^[I]) (k : ℕ) : Lanczos R I k :=
+  Impl.LinearAlgebra.lanczos A b k
 
 /-- The storage-free Lanczos recurrence: the `α` and `β` of `lanczos A b k` (the same recurrence
 and breakdown test) without the basis, keeping only `vⱼ₋₁`, `vⱼ` and `w`. Memory `O(n)` for the
 recurrence and `O(k)` for the result, the form for eigenvalue estimates of large operators. -/
 -- GAP(N18): the breakdown test `βⱼ = 0` should be `βⱼ ≤ machinePrec · ‖A vⱼ‖`.
-def lanczosCoeffs (A : R^[I] → R^[I]) (b : R^[I]) (k : ℕ) : LanczosCoeffs R k := sorry
+def lanczosCoeffs (A : R^[I] → R^[I]) (b : R^[I]) (k : ℕ) : LanczosCoeffs R k :=
+  Impl.LinearAlgebra.lanczosCoeffs A b k
 
 /-- The vector `vⱼ` of `a`, row `j` of `a.basis` (zero for `j > a.steps`). -/
 def Arnoldi.vec {k : ℕ} (a : Arnoldi R I k) (j : Fin (k + 1)) : R^[I] :=

@@ -12,23 +12,23 @@ through it), `Tridiagonal.solve`, `Tridiagonal.solveCyclic`, the Householder QR 
 `QR.r`, `QR.applyQT`, `QR.applyQ`, `QR.q`), `QR.lstsq`, `givens`, `hessenberg`, `Schur.eigenvalues`,
 `schur`, the QR algorithm kernels `Schur.lanv2`, `Schur.francisStep`, the kernels of one-sided
 Jacobi `SVD.colDots`, `SVD.skip`, `SVD.rotation`, `SVD.rotateCols`, `SVD.pair`, `SVD.sweep`,
-`SVD.iterate` and `svd` itself, and the Arnoldi process `arnoldi` of
-`SciLeanReborn.Impl.LinearAlgebra` at `Float`.
+`SVD.iterate` and `svd` itself, the Arnoldi process `arnoldi` and the Lanczos recurrence `lanczos`
+and `lanczosCoeffs` of `SciLeanReborn.Impl.LinearAlgebra` at `Float`.
 
 The base entry points `LinearAlgebra.LU.factor`, `LU.solve`, `LU.lower`, `LU.upper`, `LU.det`,
 `LU.rowPerm`, `solveUpperTriangular`, `solveLowerTriangular`, `Cholesky.factor`, `Cholesky.solve`,
 `solveTridiagonal`, `solveCyclicTridiagonal`, `QR.factor`, `QR.r`, `QR.applyQT`, `QR.applyQ`,
 `QR.q`, `lstsq`, `givens`, `hessenberg`, `schur`, `Schur.eigenvalues`, `svd`, `SVD.truncate` and
-`lstsqMinNorm` and `arnoldi` (which delegate to the above) are tested on the same systems by
-`runBase`, which
+`lstsqMinNorm`, `arnoldi`, `lanczos` and `lanczosCoeffs` (which delegate to the above) are tested
+on the same systems by `runBase`, which
 also checks `Examples.luSolve`, `Examples.tridiagonal`, `Examples.cholesky`, `Examples.qr`,
 `Examples.lineFit`, `Examples.schur`, `Examples.schurEigenvalues`, `Examples.svd` and
 `Examples.lineFitMinNorm`. Phases 2 to 4 are fully tested: LU, Cholesky,
 triangular and tridiagonal solves; Householder QR, Givens rotations and full-rank least squares;
 the Hessenberg reduction, `schur` (with its kernels) and `Schur.eigenvalues`; Phase 5: `svd` (with
-its kernels), `SVD.truncate` and `lstsqMinNorm`; Phase 6: `arnoldi` (so far). The theorems of the
-base entry points have no runtime content. Still to be tested, when implemented, against SciPy:
-`scipy.sparse.linalg.cg`, `gmres` and `eigsh` (Lanczos, Ritz values). No test may call an entry
+its kernels), `SVD.truncate` and `lstsqMinNorm`; Phase 6: `arnoldi`, `lanczos` and `lanczosCoeffs` (so far). The
+theorems of the base entry points have no runtime content. Still to be tested, when implemented,
+against SciPy: `scipy.sparse.linalg.cg`, `gmres` and `eigsh` (Ritz values). No test may call an entry
 point whose body is still `sorry`: compiled `sorry` panics.
 
 Reference: `numpy.linalg.solve`, `numpy.linalg.det` and `numpy.linalg.lstsq` (NumPy 2.3.3) and
@@ -245,6 +245,20 @@ Reference: `numpy.linalg.solve`, `numpy.linalg.det` and `numpy.linalg.lstsq` (Nu
   level, not exactly zero, so the exact test does not fire (GAP(N18)); the NumPy model on the
   generic 3×3 `[[4,1,2],[1,3,0],[2,-1,1]]` with `b = [1,2,3]` and `k = 4` has `steps = 4` and
   `h[3, 2] = 1.0e-15`.
+
+* `lanczos` and `lanczosCoeffs` (three-term recurrence in Paige's ordering, exact breakdown test;
+  `checkLanczosWith`, Impl and base). SciPy has no fixed-`k` Lanczos (`scipy.sparse.linalg.eigsh`
+  calls ARPACK), so the references are the NumPy 2.3.3 model of the same recurrence in
+  `reference/plan_values.py`: `α`, `β` and `v₀, …, v₅` of the symmetric 8×8 `lanczosSym 8 11 5 4`
+  with `k = 5` entry by entry at `1e-12`; on the symmetric 50×50 `lanczosSym 50 101 50 50` with
+  `k = 20` the Lanczos relation `max |A Vₖ - Vₖ₊₁ T̄ₖ|` at `1e-12` (the model: `1.3e-15`), the
+  orthogonality `max |Vᵀ V - I|` at `1e-11` (the model: `5.7e-14`), a few values and the sums of
+  `α` and `β` against the model, and agreement with `arnoldi` (`α = diag H`, `β = subdiag H`, `H`
+  tridiagonal) at `1e-11` (the model: `3.1e-15`). `lanczosCoeffs` is exactly (bit for bit) the
+  coefficients of `lanczos` in every case. The exact breakdown is dyadic: `diag(1, 1, 3, 3)` with
+  `b = (1, 1, 1, 1)` and `k = 4` gives `steps = 1`, `α = [2, 2, 0, 0]`, `β = [1, 0, 0, 0]`; a
+  diagonal `A` with `b = e₀` gives `steps = 0`. `b = 0` and `k = 0` apply no `A`. A mathematical
+  breakdown from a generic matrix is not tested (GAP(N18), as for `arnoldi`).
 
 Tridiagonal systems: `d_i = 4 + i % 3`, `l_i = -1 + 0.1 (i % 4)`, `u_i = -1.5 + 0.2 (i % 3)`,
 `b_i = i + 1` (diagonally dominant). They are checked against `numpy.linalg.solve` of the dense
@@ -2001,6 +2015,246 @@ def checkArnoldiWith (pre : String)
   expect s!"{pre} k = 0 v₀[1]" ((ak.vec 0)[(1 : Fin 3)] == 0)
   expectNear s!"{pre} k = 0 v₀[2]" (ak.vec 0)[(2 : Fin 3)] 0.8 1e-15
 
+/-- The symmetric matrix `(((7 (i + j) + 3 i j + (i + j)²) % m) - c) / d` of the Lanczos tests
+(`reference/plan_values.py`, `lan_sym`). -/
+def lanczosSym (n m : ℕ) (c d : Float) : Float^[n, n] := Tensor.ofFn fun ij : Fin n × Fin n =>
+  let i := ij.1.val
+  let j := ij.2.val
+  (((7 * (i + j) + 3 * i * j + (i + j) * (i + j)) % m : ℕ).toFloat - c) / d
+
+/-- The Lanczos relation residual `max |A Vₖ - Vₖ₊₁ T̄ₖ|`: over the columns `j < k` with
+`j ≤ steps`, the largest entry of `A vⱼ - βⱼ₋₁ vⱼ₋₁ - αⱼ vⱼ - βⱼ vⱼ₊₁` (no `vⱼ₋₁` term for
+`j = 0`). -/
+def lanczosRelErr {n k : ℕ} (A : Float^[n] → Float^[n])
+    (l : SciLeanReborn.LinearAlgebra.Lanczos Float (Fin n) k) : Float :=
+  (List.finRange k).foldl (fun e j =>
+    if j.val ≤ l.steps then
+      let w : Float^[n] := A (l.vec ⟨j.val, by omega⟩)
+      (List.finRange n).foldl (fun e r =>
+        let prev : Float :=
+          if 0 < j.val then l.beta[(⟨j.val - 1, by omega⟩ : Fin k)] *
+            (l.vec ⟨j.val - 1, by omega⟩)[r] else 0
+        let s := prev + l.alpha[j] * (l.vec ⟨j.val, by omega⟩)[r] +
+          l.beta[j] * (l.vec ⟨j.val + 1, by omega⟩)[r]
+        max e (w[r] - s).abs) e
+    else e) 0
+
+/-- The orthogonality defect `max |Vᵀ V - I|` over the vectors `v₀, …, v_steps` that exist. -/
+def lanczosOrthErr {n k : ℕ} (l : SciLeanReborn.LinearAlgebra.Lanczos Float (Fin n) k) : Float :=
+  (List.finRange (k + 1)).foldl (fun e i =>
+    (List.finRange (k + 1)).foldl (fun e j =>
+      if i.val ≤ l.steps && j.val ≤ l.steps then
+        let s := (List.finRange n).foldl (fun s r => s + (l.vec i)[r] * (l.vec j)[r]) (0 : Float)
+        max e (s - if i = j then 1 else 0).abs
+      else e) e) 0
+
+/-- Whether the layout of `Lanczos` holds exactly: the rows of the basis after `steps` are zero,
+`α` is zero after index `steps` and `β` from index `steps` on. -/
+def lanczosLayout {n k : ℕ} (l : SciLeanReborn.LinearAlgebra.Lanczos Float (Fin n) k) : Bool :=
+  (List.finRange (k + 1)).all (fun i => i.val ≤ l.steps ||
+    (List.finRange n).all fun r => (l.vec i)[r] == 0) &&
+  (List.finRange k).all fun j =>
+    (j.val ≤ l.steps || l.alpha[j] == 0) && (j.val < l.steps || l.beta[j] == 0)
+
+/-- Whether `c` is exactly the coefficients of `l`: the same `steps`, `α` and `β`, entry by entry
+(bit for bit; no entry is `NaN` in the tests). -/
+def lanczosCoeffsEq {k : ℕ} (c l : SciLeanReborn.LinearAlgebra.LanczosCoeffs Float k) : Bool :=
+  c.steps == l.steps && (List.finRange k).all fun j => c.alpha[j] == l.alpha[j] &&
+    c.beta[j] == l.beta[j]
+
+/-- The largest deviation of the Lanczos result `l` from the Arnoldi result `a` of the same
+operator and `b`: `|αⱼ - h[j, j]|`, `|βⱼ - h[j + 1, j]|`, `|βⱼ₋₁ - h[j - 1, j]|` (symmetry) and
+`|h[i, j]|` for `i + 1 < j` (`H` is tridiagonal). -/
+def lanczosArnoldiDiff {n k : ℕ} (l : SciLeanReborn.LinearAlgebra.Lanczos Float (Fin n) k)
+    (a : SciLeanReborn.LinearAlgebra.Arnoldi Float (Fin n) k) : Float :=
+  (List.finRange k).foldl (fun e j =>
+    let e := max e (l.alpha[j] - a.h[((⟨j.val, by omega⟩ : Fin (k + 1)), j)]).abs
+    let e := max e (l.beta[j] - a.h[((⟨j.val + 1, by omega⟩ : Fin (k + 1)), j)]).abs
+    let e := if 0 < j.val then
+      max e (l.beta[(⟨j.val - 1, by omega⟩ : Fin k)] - a.h[((⟨j.val - 1, by omega⟩ : Fin (k + 1)), j)]).abs
+      else e
+    (List.finRange (k + 1)).foldl (fun e i =>
+      if i.val + 1 < j.val then max e (a.h[(i, j)]).abs else e) e) 0
+
+/-- The largest entry of `Vₗ - Vₐ` over the rows `0, …, k` of the Lanczos and Arnoldi bases. -/
+def lanczosBasisDiff {n k : ℕ} (l : SciLeanReborn.LinearAlgebra.Lanczos Float (Fin n) k)
+    (a : SciLeanReborn.LinearAlgebra.Arnoldi Float (Fin n) k) : Float :=
+  (List.finRange (k + 1)).foldl (fun e i =>
+    (List.finRange n).foldl (fun e r => max e ((l.vec i)[r] - (a.vec i)[r]).abs) e) 0
+
+/-- The 8×8 case of `checkLanczosWith`. -/
+def checkLanczos8 (pre : String)
+    (lan : {n : ℕ} → (Float^[n] → Float^[n]) → Float^[n] → (k : ℕ) →
+      SciLeanReborn.LinearAlgebra.Lanczos Float (Fin n) k)
+    (lanC : {n : ℕ} → (Float^[n] → Float^[n]) → Float^[n] → (k : ℕ) →
+      SciLeanReborn.LinearAlgebra.LanczosCoeffs Float k) : IO Unit := do
+  -- the symmetric 8×8 matrix against the NumPy model
+  let b8 : Float^[8] := ⊞[1.0, -1.0, 2.0, 0.5, -2.0, 1.0, 3.0, -0.5]
+  let A8 : Float^[8] → Float^[8] := matVec (lanczosSym 8 11 5.0 4.0)
+  let l8 := lan A8 b8 5
+  expect s!"{pre} 8×8 steps" (l8.steps == 5) s!"{l8.steps}"
+  let alphaRef : List Float := [-0.027439024390243892, -1.4793735156715238, 1.237355295308586,
+    -0.8772138719338611, 0.09416014042091173]
+  let betaRef : List Float := [1.9969512195121952, 1.802571602242141, 1.2647428833382532,
+    1.3107599938477499, 1.5795170933868192]
+  checkVecNear s!"{pre} 8×8 α" l8.alpha alphaRef 1e-12
+  checkVecNear s!"{pre} 8×8 β" l8.beta betaRef 1e-12
+  let Vref : List (List Float) :=
+    [[0.22086305214969307, -0.22086305214969307, 0.44172610429938614, 0.11043152607484653,
+        -0.44172610429938614, 0.22086305214969307, 0.6625891564490792, -0.11043152607484653],
+      [-0.1905154571978269, -0.14128491427591053, -0.31190583700529173, -0.579133270331447,
+        -0.6281952155036309, -0.2872905655443336, -0.032370767948657314, -0.18124258096253437],
+      [-0.32728627070462135, -0.4754416314668705, -0.2823353624750484, -0.10411501331924068,
+        0.5203750114649887, -0.10906822248218473, 0.5080826441953015, -0.18828636734745158],
+      [-0.6422250338678557, 0.08624706900156089, 0.34866237466210376, -0.03137221488856688,
+        -0.014802691225039404, 0.4265713725960166, -0.21614475521772317, -0.4781819431931292],
+      [0.38584758915283424, -0.3345491188687097, -0.17815994605563082, -0.4127859815540168,
+        0.1125678818382295, 0.6941753049466564, -0.20444109491351256, 0.026800163325857333],
+      [-0.14509999335026372, -0.33568669375841864, 0.6258507085025495, -0.3842341087103289,
+        0.14418166002081678, -0.23843285651275717, -0.1624357857839791, 0.4721350583035336]]
+  for i in List.finRange 6 do
+    for r in List.finRange 8 do
+      expectNear s!"{pre} 8×8 v{i}[{r}] (numpy model)" (l8.vec i)[r] ((Vref[i.val]!)[r.val]!) 1e-12
+  expect s!"{pre} 8×8 layout" (lanczosLayout l8)
+  expect s!"{pre} 8×8 max |A Vₖ - Vₖ₊₁ T̄ₖ|" (lanczosRelErr A8 l8 ≤ 1e-13) s!"{lanczosRelErr A8 l8}"
+  expect s!"{pre} 8×8 max |Vᵀ V - I|" (lanczosOrthErr l8 ≤ 1e-13) s!"{lanczosOrthErr l8}"
+  expect s!"{pre} 8×8 lanczosCoeffs = lanczos" (lanczosCoeffsEq (lanC A8 b8 5) l8.toLanczosCoeffs)
+
+/-- The 50×50 case of `checkLanczosWith`. -/
+def checkLanczos50 (pre : String)
+    (lan : {n : ℕ} → (Float^[n] → Float^[n]) → Float^[n] → (k : ℕ) →
+      SciLeanReborn.LinearAlgebra.Lanczos Float (Fin n) k)
+    (lanC : {n : ℕ} → (Float^[n] → Float^[n]) → Float^[n] → (k : ℕ) →
+      SciLeanReborn.LinearAlgebra.LanczosCoeffs Float k)
+    (arn : {n : ℕ} → (Float^[n] → Float^[n]) → Float^[n] → (k : ℕ) →
+      SciLeanReborn.LinearAlgebra.Arnoldi Float (Fin n) k) : IO Unit := do
+  -- the symmetric 50×50 matrix, `k = 20`
+  let b50 : Float^[50] := Tensor.ofFn fun i : Fin 50 => i.val.toFloat - 20.0
+  let A50 : Float^[50] → Float^[50] := matVec (lanczosSym 50 101 50.0 50.0)
+  let l50 := lan A50 b50 20
+  expect s!"{pre} 50×50 steps" (l50.steps == 20) s!"{l50.steps}"
+  expect s!"{pre} 50×50 layout" (lanczosLayout l50)
+  expect s!"{pre} 50×50 max |A Vₖ - Vₖ₊₁ T̄ₖ|" (lanczosRelErr A50 l50 ≤ 1e-12)
+    s!"{lanczosRelErr A50 l50}"
+  expect s!"{pre} 50×50 max |Vᵀ V - I|" (lanczosOrthErr l50 ≤ 1e-11) s!"{lanczosOrthErr l50}"
+  let sumA := (List.finRange 20).foldl (fun s j => s + l50.alpha[j]) (0 : Float)
+  let sumB := (List.finRange 20).foldl (fun s j => s + l50.beta[j]) (0 : Float)
+  -- the sum of `α` is a cancellation (`-1.56` against `Σ|α| ≈ 10`): absolute `1e-11`
+  expectNear s!"{pre} 50×50 Σ α (numpy model)" sumA (-1.5554891932159776) 1e-11
+  expectRel s!"{pre} 50×50 Σ β (numpy model)" sumB 71.81371295623393 1e-10
+  expectRel s!"{pre} 50×50 α[0] (numpy model)" l50.alpha[(0 : Fin 20)] (-1.2429286652078777) 1e-10
+  expectRel s!"{pre} 50×50 α[19] (numpy model)" l50.alpha[(19 : Fin 20)] 0.1406651949211706 1e-9
+  expectRel s!"{pre} 50×50 β[0] (numpy model)" l50.beta[(0 : Fin 20)] 4.566884890420512 1e-10
+  expectRel s!"{pre} 50×50 β[19] (numpy model)" l50.beta[(19 : Fin 20)] 2.7953530267514854 1e-10
+  expect s!"{pre} 50×50 lanczosCoeffs = lanczos"
+    (lanczosCoeffsEq (lanC A50 b50 20) l50.toLanczosCoeffs)
+  let a50 := arn A50 b50 20
+  expect s!"{pre} 50×50 same steps as arnoldi" (l50.steps == a50.steps)
+  expect s!"{pre} 50×50 α, β, T against arnoldi" (lanczosArnoldiDiff l50 a50 ≤ 1e-11)
+    s!"{lanczosArnoldiDiff l50 a50}"
+  expect s!"{pre} 50×50 basis against arnoldi" (lanczosBasisDiff l50 a50 ≤ 1e-10)
+    s!"{lanczosBasisDiff l50 a50}"
+
+/-- The exact breakdown cases of `checkLanczosWith`. -/
+def checkLanczosBreakdown (pre : String)
+    (lan : {n : ℕ} → (Float^[n] → Float^[n]) → Float^[n] → (k : ℕ) →
+      SciLeanReborn.LinearAlgebra.Lanczos Float (Fin n) k)
+    (lanC : {n : ℕ} → (Float^[n] → Float^[n]) → Float^[n] → (k : ℕ) →
+      SciLeanReborn.LinearAlgebra.LanczosCoeffs Float k) : IO Unit := do
+  -- the exact breakdown: `diag(1, 1, 3, 3)`, `b = (1, 1, 1, 1)`, `k = 4`
+  let D4 : Float^[4, 4] := ⊞[[1.0, 0.0, 0.0, 0.0], [0.0, 1.0, 0.0, 0.0], [0.0, 0.0, 3.0, 0.0],
+    [0.0, 0.0, 0.0, 3.0]]
+  let ones4 : Float^[4] := ⊞[1.0, 1.0, 1.0, 1.0]
+  let lb := lan (matVec D4) ones4 4
+  expect s!"{pre} breakdown steps" (lb.steps == 1) s!"{lb.steps}"
+  let alphaB : List Float := [2.0, 2.0, 0.0, 0.0]
+  let betaB : List Float := [1.0, 0.0, 0.0, 0.0]
+  expect s!"{pre} breakdown α" ((List.finRange 4).all fun j => lb.alpha[j] == alphaB[j.val]!)
+  expect s!"{pre} breakdown β" ((List.finRange 4).all fun j => lb.beta[j] == betaB[j.val]!)
+  expect s!"{pre} breakdown layout" (lanczosLayout lb)
+  expect s!"{pre} breakdown v₀, v₁" ((List.finRange 4).all fun r =>
+    (lb.vec 0)[r] == 0.5 && (lb.vec 1)[r] == if r.val < 2 then -0.5 else 0.5)
+  expect s!"{pre} breakdown relation" (lanczosRelErr (matVec D4) lb == 0)
+  expect s!"{pre} breakdown lanczosCoeffs = lanczos"
+    (lanczosCoeffsEq (lanC (matVec D4) ones4 4) lb.toLanczosCoeffs)
+  -- `diag(2, 3, 5)` with `b = e₀`: breakdown at step 0
+  let D3 : Float^[3, 3] := ⊞[[2.0, 0.0, 0.0], [0.0, 3.0, 0.0], [0.0, 0.0, 5.0]]
+  let e0 : Float^[3] := ⊞[1.0, 0.0, 0.0]
+  let ld := lan (matVec D3) e0 3
+  expect s!"{pre} diagonal steps" (ld.steps == 0) s!"{ld.steps}"
+  expect s!"{pre} diagonal α" (ld.alpha[(0 : Fin 3)] == 2 && ld.alpha[(1 : Fin 3)] == 0 &&
+    ld.alpha[(2 : Fin 3)] == 0)
+  expect s!"{pre} diagonal β" ((List.finRange 3).all fun j => ld.beta[j] == 0)
+  expect s!"{pre} diagonal layout" (lanczosLayout ld)
+  expect s!"{pre} diagonal v₀" ((List.finRange 3).all fun r => (ld.vec 0)[r] == e0[r])
+  expect s!"{pre} diagonal lanczosCoeffs = lanczos"
+    (lanczosCoeffsEq (lanC (matVec D3) e0 3) ld.toLanczosCoeffs)
+
+/-- The `b = 0` and `k = 0` cases of `checkLanczosWith`. -/
+def checkLanczosDegenerate (pre : String)
+    (lan : {n : ℕ} → (Float^[n] → Float^[n]) → Float^[n] → (k : ℕ) →
+      SciLeanReborn.LinearAlgebra.Lanczos Float (Fin n) k)
+    (lanC : {n : ℕ} → (Float^[n] → Float^[n]) → Float^[n] → (k : ℕ) →
+      SciLeanReborn.LinearAlgebra.LanczosCoeffs Float k) : IO Unit := do
+  -- `b = 0` and `k = 0`, with an operator that would show if it were applied
+  let nan : Float := 0.0 / 0.0
+  let bad : Float^[3] → Float^[3] := fun _ => ⊞[nan, nan, nan]
+  let l0 := lan bad (0 : Float^[3]) 3
+  expect s!"{pre} b = 0 steps" (l0.steps == 0) s!"{l0.steps}"
+  expect s!"{pre} b = 0 zero" (((List.finRange 4).all fun i => (List.finRange 3).all fun r =>
+    (l0.vec i)[r] == 0) && (List.finRange 3).all fun j => l0.alpha[j] == 0 && l0.beta[j] == 0)
+  let c0 := lanC bad (0 : Float^[3]) 3
+  expect s!"{pre} b = 0 lanczosCoeffs" (c0.steps == 0 && (List.finRange 3).all fun j =>
+    c0.alpha[j] == 0 && c0.beta[j] == 0)
+  let b34 : Float^[3] := ⊞[3.0, 0.0, 4.0]
+  let lk := lan bad b34 0
+  expect s!"{pre} k = 0 steps" (lk.steps == 0) s!"{lk.steps}"
+  -- `v₀ = b / ‖b‖ = [0.6, 0, 0.8]` (the scaling is by `1 / ‖b‖`: a rounding error of an ulp)
+  expectNear s!"{pre} k = 0 v₀[0]" (lk.vec 0)[(0 : Fin 3)] 0.6 1e-15
+  expect s!"{pre} k = 0 v₀[1]" ((lk.vec 0)[(1 : Fin 3)] == 0)
+  expectNear s!"{pre} k = 0 v₀[2]" (lk.vec 0)[(2 : Fin 3)] 0.8 1e-15
+  expect s!"{pre} k = 0 lanczosCoeffs" ((lanC bad b34 0).steps == 0)
+
+/-- `lanczos` and `lanczosCoeffs` tests of one pair of entry points (the Impl or the base ones;
+`arn` is the matching `arnoldi`); throws on failure.
+
+SciPy has no fixed-`k` Lanczos (`scipy.sparse.linalg.eigsh` calls ARPACK, which restarts and
+reorthogonalizes), so the references are the NumPy 2.3.3 model of the same recurrence in
+`reference/plan_values.py` (Paige's ordering, exact breakdown test, no reorthogonalization).
+
+* the symmetric 8×8 matrix `lanczosSym 8 11 5 4` with `b = [1, -1, 2, 0.5, -2, 1, 3, -0.5]` and
+  `k = 5`: `steps = 5`, `α`, `β` and `v₀, …, v₅` against the model entry by entry at absolute
+  `1e-12` (entries at most 2; the model: relation `4.4e-16`, orthogonality `2.7e-15`), the relation
+  at `1e-13` and the orthogonality at `1e-13`, and the layout; `lanczosCoeffs` gives exactly the
+  coefficients of `lanczos` (bit for bit);
+* the symmetric 50×50 matrix `lanczosSym 50 101 50 50` with `b_i = i - 20` and `k = 20`: the
+  relation at `1e-12` (the model `1.3e-15`) and the orthogonality at `1e-11` (the model `5.7e-14`:
+  without reorthogonalization it is lost only slowly on 20 vectors), `α` and `β` against the model
+  at relative `1e-10` for the sums and four entries, `lanczosCoeffs` equal to the coefficients of
+  `lanczos`, and agreement with `arnoldi` on the same operator: `steps`, `α = diag H`,
+  `β = subdiag H`, `H` tridiagonal and symmetric (`|h[j - 1, j] - βⱼ₋₁|`) at `1e-11` and the bases at
+  `1e-10` (the model: `3.1e-15`, `3.4e-14`; the two recurrences differ by rounding, which the loss of
+  orthogonality grows, so the tolerance holds only for moderate `k`);
+* the exact breakdown at `Float`: `A = diag(1, 1, 3, 3)` with `b = (1, 1, 1, 1)` and `k = 4` (all
+  arithmetic is dyadic: `v₀ = ½ (1, 1, 1, 1)`, `α₀ = 2`, `β₀ = 1`, `v₁ = ½ (-1, -1, 1, 1)`, `α₁ = 2`,
+  `β₁ = 0`) gives `steps = 1`, `α = [2, 2, 0, 0]`, `β = [1, 0, 0, 0]`, the two vectors and zero rows
+  after, exactly; `diag(2, 3, 5)` with `b = e₀` breaks down at once (`steps = 0`, `α₀ = 2`,
+  `β₀ = 0`), also exactly; `lanczosCoeffs` gives the same;
+* `b = 0` gives the all-zero result with `steps = 0`, and `A` is not applied (the operator in this
+  test returns `NaN`, which would show in `α`); `k = 0` gives `v₀ = b / ‖b‖` and `steps = 0`
+  without applying `A` either, for both forms. -/
+def checkLanczosWith (pre : String)
+    (lan : {n : ℕ} → (Float^[n] → Float^[n]) → Float^[n] → (k : ℕ) →
+      SciLeanReborn.LinearAlgebra.Lanczos Float (Fin n) k)
+    (lanC : {n : ℕ} → (Float^[n] → Float^[n]) → Float^[n] → (k : ℕ) →
+      SciLeanReborn.LinearAlgebra.LanczosCoeffs Float k)
+    (arn : {n : ℕ} → (Float^[n] → Float^[n]) → Float^[n] → (k : ℕ) →
+      SciLeanReborn.LinearAlgebra.Arnoldi Float (Fin n) k) : IO Unit := do
+  checkLanczos8 pre lan lanC
+  checkLanczos50 pre lan lanC arn
+  checkLanczosBreakdown pre lan lanC
+  checkLanczosDegenerate pre lan lanC
+
 end SciLeanRebornTests.LinearAlgebra
 
 /-- LU tests at `Float`; throws on failure. -/
@@ -2074,6 +2328,9 @@ def SciLeanRebornTests.LinearAlgebra.run : IO Unit := do
   checkSchurWith "Impl" (fun A cfg => SciLeanReborn.Impl.LinearAlgebra.schur A cfg)
     (fun s => Schur.eigenvalues s)
   checkArnoldiWith "Impl" (fun A b k => SciLeanReborn.Impl.LinearAlgebra.arnoldi A b k)
+  checkLanczosWith "Impl" (fun A b k => SciLeanReborn.Impl.LinearAlgebra.lanczos A b k)
+    (fun A b k => SciLeanReborn.Impl.LinearAlgebra.lanczosCoeffs A b k)
+    (fun A b k => SciLeanReborn.Impl.LinearAlgebra.arnoldi A b k)
   -- the default `tol = 0` at `Float` (GAP(N18)): only exact zeros deflate. The real 3×3 matrix
   -- (1 step with `tol = eps`) converges only when its converged subdiagonal entry underflows to an
   -- exact `0`, after 11 steps; `Q` stays orthogonal and `Q T Qᵀ = A` holds (see the module
@@ -2216,6 +2473,9 @@ def SciLeanRebornTests.LinearAlgebra.runBase : IO Unit := do
   checkSchurWith "base" (fun A cfg => SciLeanReborn.LinearAlgebra.schur A cfg)
     (fun s => SciLeanReborn.LinearAlgebra.Schur.eigenvalues s)
   checkArnoldiWith "base" (fun A b k => SciLeanReborn.LinearAlgebra.arnoldi A b k)
+  checkLanczosWith "base" (fun A b k => SciLeanReborn.LinearAlgebra.lanczos A b k)
+    (fun A b k => SciLeanReborn.LinearAlgebra.lanczosCoeffs A b k)
+    (fun A b k => SciLeanReborn.LinearAlgebra.arnoldi A b k)
   -- `Examples.schur` (the default config) and `Examples.schurEigenvalues`: `converged` with 0 steps,
   -- `T = A` exactly, eigenvalues `(0, 1)`, `(0, -1)` (positive imaginary part first) and `(2, 0)`
   expect "Examples.schur converged" (Examples.schur.status == .converged)

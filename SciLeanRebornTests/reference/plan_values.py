@@ -817,3 +817,84 @@ V3, H3, st3 = arnoldi_model(np.array([[4.0, 1.0, 2.0], [1.0, 3.0, 0.0], [2.0, -1
                             np.array([1.0, 2.0, 3.0]), 4)
 print("arnoldi generic 3x3 k=4: steps", st3, " h[3,2] =", repr(float(H3[3, 2])),
       " h[4,3] =", repr(float(H3[4, 3])))
+
+# Linear algebra: `lanczos` and `lanczosCoeffs` (the three-term recurrence in Paige's ordering, exact
+# breakdown test, no reorthogonalization). SciPy has no fixed-`k` Lanczos (`eigsh` calls ARPACK),
+# so the reference is this NumPy 2.3.3 model of the same recurrence: `v_0 = b / ||b||`, `v_{-1} = 0`,
+# `beta_{-1} = 0`; for `j = 0..k-1`, `w = A v_j - beta_{j-1} v_{j-1}`, `alpha_j = v_j . w`,
+# `w -= alpha_j v_j`, `beta_j = ||w||`; `beta_j == 0` stops with `steps = j`, otherwise
+# `v_{j+1} = w / beta_j`. `b = 0` gives the zero result with `steps = 0`.
+def lanczos_model(A, b, k):
+    n = len(b)
+    V = np.zeros((k + 1, n))
+    alpha = np.zeros(k)
+    beta = np.zeros(k)
+    nb = np.linalg.norm(b)
+    if nb == 0:
+        return V, alpha, beta, 0
+    V[0] = b / nb
+    vprev = np.zeros(n)
+    bprev = 0.0
+    steps = k
+    for j in range(k):
+        w = A @ V[j] - bprev * vprev
+        alpha[j] = V[j] @ w
+        w = w - alpha[j] * V[j]
+        beta[j] = np.linalg.norm(w)
+        if beta[j] == 0:
+            steps = j
+            break
+        V[j + 1] = w / beta[j]
+        vprev = V[j]
+        bprev = beta[j]
+    return V, alpha, beta, steps
+
+
+def lanczos_checks(A, V, alpha, beta, k, name):
+    # `A V_k = V_{k+1} T_k` with `T_k` tridiagonal (`beta_{k-1}` couples to `v_k`), `V^T V = I`
+    T = np.zeros((k + 1, k))
+    for j in range(k):
+        T[j, j] = alpha[j]
+        T[j + 1, j] = beta[j]
+        if j > 0:
+            T[j - 1, j] = beta[j - 1]
+    print(name, "max |A V_k - V_{k+1} T_k| =", repr(float(np.abs(A @ V[:k].T - V.T @ T).max())),
+          " max |V^T V - I| =", repr(float(np.abs(V @ V.T - np.eye(k + 1)).max())))
+
+
+# the symmetric matrices `S[i, j] = (((7 (i + j) + 3 i j + (i + j)^2) % m) - c) / d`: 8x8 with
+# `(m, c, d) = (11, 5, 4)`, 50x50 with `(101, 50, 50)`
+def lan_sym(n, m, c, d):
+    return np.array([[(((7 * (i + j) + 3 * i * j + (i + j) ** 2) % m) - c) / d for j in range(n)]
+                     for i in range(n)])
+
+
+lan_a8 = lan_sym(8, 11, 5, 4)
+lan_b8 = np.array([1.0, -1.0, 2.0, 0.5, -2.0, 1.0, 3.0, -0.5])
+Vl8, al8, be8, stl8 = lanczos_model(lan_a8, lan_b8, 5)
+print("lanczos 8x8 k=5: steps", stl8, " alpha =", repr(al8.tolist()), " beta =", repr(be8.tolist()))
+print("lanczos 8x8 k=5: V =", repr(Vl8.tolist()))
+lanczos_checks(lan_a8, Vl8, al8, be8, 5, "lanczos 8x8 k=5:")
+lan_a50 = lan_sym(50, 101, 50, 50)
+lan_b50 = np.array([i - 20.0 for i in range(50)])
+Vl50, al50, be50, stl50 = lanczos_model(lan_a50, lan_b50, 20)
+print("lanczos 50x50 k=20: steps", stl50, " sum alpha", repr(float(al50.sum())),
+      " sum beta", repr(float(be50.sum())), " alpha[0], alpha[19], beta[0], beta[19]:",
+      [repr(float(x)) for x in (al50[0], al50[19], be50[0], be50[19])])
+lanczos_checks(lan_a50, Vl50, al50, be50, 20, "lanczos 50x50 k=20:")
+# against the Arnoldi model on the same matrix: `alpha = diag H`, `beta = subdiag H`, `H` tridiagonal
+Va50, Ha50, sta50 = arnoldi_model(lan_a50, lan_b50, 20)
+print("lanczos vs arnoldi 50x50 k=20: max |alpha - diag H| =",
+      repr(float(np.abs(al50 - np.diag(Ha50[:20])).max())),
+      " max |beta - subdiag H| =", repr(float(np.abs(be50 - Ha50[np.arange(1, 21), np.arange(20)]).max())),
+      " max |H above the superdiagonal| =",
+      repr(float(max(abs(Ha50[i, j]) for i in range(21) for j in range(20) if j > i + 0 and i < j - 1))),
+      " max |H[j-1,j] - beta[j-1]| =",
+      repr(float(max(abs(Ha50[j - 1, j] - be50[j - 1]) for j in range(1, 20)))),
+      " max |V_lanczos - V_arnoldi| =", repr(float(np.abs(Vl50 - Va50).max())))
+# exact breakdown (dyadic arithmetic): `A = diag(1, 1, 3, 3)`, `b = (1, 1, 1, 1)`, `k = 4`:
+# `v_0 = (1/2)(1,1,1,1)`, `alpha_0 = 2`, `beta_0 = 1`, `v_1 = (1/2)(-1,-1,1,1)`, `alpha_1 = 2`,
+# `beta_1 = 0`: `steps = 1`
+Vb, alb, beb, stb = lanczos_model(np.diag([1.0, 1.0, 3.0, 3.0]), np.ones(4), 4)
+print("lanczos diag(1,1,3,3) b=1 k=4: steps", stb, " alpha =", repr(alb.tolist()),
+      " beta =", repr(beb.tolist()), " V =", repr(Vb.tolist()))
