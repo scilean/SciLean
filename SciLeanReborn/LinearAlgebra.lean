@@ -6,6 +6,7 @@ public import SciLeanReborn.LinearAlgebra.Impl.Arnoldi
 public import SciLeanReborn.LinearAlgebra.Impl.CG
 public import SciLeanReborn.LinearAlgebra.Impl.Cholesky
 public import SciLeanReborn.LinearAlgebra.Impl.Givens
+public import SciLeanReborn.LinearAlgebra.Impl.GMRES
 public import SciLeanReborn.LinearAlgebra.Impl.Hessenberg
 public import SciLeanReborn.LinearAlgebra.Impl.Lanczos
 public import SciLeanReborn.LinearAlgebra.Impl.LU

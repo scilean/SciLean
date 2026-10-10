@@ -30,8 +30,11 @@ the Hessenberg reduction, `schur` (with its kernels) and `Schur.eigenvalues`; Ph
 its kernels), `SVD.truncate` and `lstsqMinNorm`; Phase 6: `arnoldi`, `lanczos`, `lanczosCoeffs`,
 the Ritz blocks and the Ritz values (`checkArnoldiWith`, `checkLanczosWith`, `checkRitzWith`). The
 theorems of the base entry points have no runtime content. Phase 7 so far: `cgInPlace` and `cg`
-(`checkCGWith`, `checkCGPure`) and `Examples.cgLaplacian`; still to be tested, when implemented,
-against SciPy: `scipy.sparse.linalg.gmres`. No test may call an entry point whose body is still
+(`checkCGWith`, `checkCGPure`) and `Examples.cgLaplacian`, and the kernels of one GMRES cycle
+(`GMRES.start`, `GMRES.cycle` with `GMRES.step`, `GMRES.applyRotations` and `GMRES.rotate`,
+`GMRES.backSolve`, `GMRES.combine`; `checkGMRESCycle`) against the NumPy model `gmres_cycle_model`
+of `reference/plan_values.py`; still to be tested, when implemented, against SciPy:
+`gmresInPlace` and `gmres` (`scipy.sparse.linalg.gmres`). No test may call an entry point whose body is still
 `sorry`: compiled `sorry` panics.
 
 Reference: `numpy.linalg.solve`, `numpy.linalg.det` and `numpy.linalg.lstsq` (NumPy 2.3.3) and
@@ -296,6 +299,12 @@ Lanczos steps and the Ritz values on the 1D Laplacian of size 2000.
   Laplacian is exact (`x` equal to the integers, `residualNorm = 0`); the 50×50 cases end with
   true residuals `3.4e-10`, `4.9e-9` and `3.8e-10` (threshold `1.07e-8`) and entries and sums
   within `1.3e-15` of the model.
+* one GMRES cycle (`checkGMRESCycle`, Impl only: `gmresInPlace` is still `sorry`): on `arnoldiA6`
+  with `m = 4` the rotated `h`, `g`, the rotations and the basis against the NumPy model
+  `gmres_cycle_model` at `1e-12`, `|g[4]|` against `numpy.linalg.lstsq`, `backSolve` against
+  `scipy.linalg.solve_triangular`, `combine` against the model and the direct sum, the stopping
+  test and the budget; the exact lucky breakdowns of the cyclic shift (`converged`) and of the
+  nilpotent shift (`breakdown`, one solution column fewer), GAP(N18).
 
 Tridiagonal systems: `d_i = 4 + i % 3`, `l_i = -1 + 0.1 (i % 4)`, `u_i = -1.5 + 0.2 (i % 3)`,
 `b_i = i + 1` (diagonally dominant). They are checked against `numpy.linalg.solve` of the dense
@@ -2716,6 +2725,173 @@ def checkCGPure (pre : String)
   expect s!"{pre} breakdown" (rb.status == .breakdown && rb.iterations == 1 && rb.matvecs == 3)
     s!"{repr rb.status}, {rb.iterations}, {rb.matvecs}"
 
+/-- The dense operator `x ↦ A x` written into its buffer entry by entry (`y.set`), with the
+arithmetic of `matVec`. -/
+def matVecInPlace {n : ℕ} (A : Float^[n, n]) (x y : Float^[n]) : Float^[n] := Id.run do
+  let mut y := y
+  for i in List.finRange n do
+    y := y.set i ((List.finRange n).foldl (fun s j => s + A[(i, j)] * x[j]) (0 : Float))
+  return y
+
+/-- One GMRES cycle of length `m` on the in-place operator `A` without preconditioner (`M` returns
+its argument), from the residual `r₀`: `GMRES.start` on the zero storage with
+`β = ‖r₀‖`, then `GMRES.cycle` from `j = 0` with the threshold `thr` and the budget `fuel`. -/
+def gmresCycleOf {n : ℕ} (A : Float^[n] → Float^[n] → Float^[n]) (r0 : Float^[n]) (m : ℕ)
+    (thr : Float) (fuel : ℕ) :
+    GMRES.Storage Float (Fin n) m × ℕ × ℕ × Option SciLeanReborn.LinearAlgebra.Status :=
+  let s := GMRES.start (GMRES.Storage.zero (I := Fin n) m) r0 (RNorm.rnorm r0)
+  GMRES.cycle A (fun r _ => r) thr fuel 0 s
+
+/-- Compares the storage of a cycle with the reference lists of the NumPy model (`h` by rows, `g`,
+`cs`, `sn`, and the basis one vector per row) entry by entry at the absolute tolerance `tol`. -/
+def checkGMRESStorage {n m : ℕ} (pre : String) (s : GMRES.Storage Float (Fin n) m)
+    (Href : List (List Float)) (gRef csRef snRef : List Float) (Vref : List (List Float))
+    (tol : Float) : IO Unit := do
+  for i in List.finRange (m + 1) do
+    for j in List.finRange m do
+      expectNear s!"{pre} rotated h[{i},{j}] (numpy model)" (fentM s.h i.val j.val)
+        ((Href[i.val]!)[j.val]!) tol
+  for i in List.finRange (m + 1) do
+    expectNear s!"{pre} g[{i}] (numpy model)" s.g[i] gRef[i.val]! tol
+  for j in List.finRange m do
+    expectNear s!"{pre} cs[{j}] (numpy model)" s.cs[j] csRef[j.val]! tol
+    expectNear s!"{pre} sn[{j}] (numpy model)" s.sn[j] snRef[j.val]! tol
+  for i in List.finRange (m + 1) do
+    for r in List.finRange n do
+      expectNear s!"{pre} v{i}[{r}] (numpy model)" (s.basis.get i)[r] ((Vref[i.val]!)[r.val]!) tol
+
+/-- The kernels of one GMRES cycle (`Impl/GMRES.lean`); throws on failure.
+
+The reference is the NumPy 2.3.3 model `gmres_cycle_model` of `reference/plan_values.py`: the same
+cycle (modified Gram–Schmidt Arnoldi on `A M`, the earlier rotations, the new rotation by the scaled
+`givens` formula, the lucky breakdown test and the stopping test `|gⱼ₊₁| ≤ thr`), with the same
+arithmetic up to the order of summation of the dot products and norms.
+
+* the generic nonsymmetric 6×6 `arnoldiA6`, `r₀ = [1, -2, 0.5, 3, -1, 2]` (the `b` of the Arnoldi
+  test, so `v₀` is the same), `m = 4`, no preconditioner and the threshold `-1`: a full cycle
+  (`steps = 4`, `4` solution columns, outcome `none`); the rotated `h`, `g`, the rotations `cs`,
+  `sn` and the basis against the model at absolute `1e-12` (entries at most `3.4`; the model's
+  unrotated `H̄` equals that of `arnoldi_model` to `1.2e-15`). `|g[4]|` against
+  `min_y ‖β e₀ - H̄ y‖ = 2.284179941403655` of `numpy.linalg.lstsq` (relative `1e-12`), `backSolve`
+  against `scipy.linalg.solve_triangular` of the leading `4 × 4` block of the rotated `h` with
+  `g[0..4)` (SciPy 1.16.2, `1e-12`; it agrees with the `lstsq` solution to `6.7e-16`), and
+  `combine` against the model's `V₄ᵀ y` (`1e-12`) and against the direct sum `Σᵢ yᵢ vᵢ` of the
+  Lean values (bit for bit: the same order of summation); the operator written into its buffer
+  gives the bit-identical cycle;
+* the stopping test in the middle of the cycle: with `thr = 3` the residuals `4.08, 3.60, 2.35`
+  after the steps `0, 1, 2` stop it after step `2` (`steps = 3`, outcome `converged`, `|g[3]| =
+  2.348657597006919`); the budget: with `fuel = 2` it stops after step `1` with outcome `maxIter`
+  and `steps = 2` (`g[2] = 3.6034962558220425`), with `fuel = 0` without a step;
+* `backSolve` with `c < m` leaves the entries after `c` zero (`c = 2` of the full 6×6 cycle);
+* two exact lucky breakdowns at `Float` (entries `0` and `±1`, all exact; GAP(N18): the tests are
+  the exact `hⱼ₊₁ⱼ = 0` and `rⱼⱼ = 0`): the cyclic shift of size 3 (`e₀ → e₁ → e₂ → e₀`) with
+  `r₀ = e₀`, `m = 4`: `h[3, 2] = ‖w‖ = 0` at step `2` and `r₂₂ = 1`, so the outcome is `converged`
+  with `steps = 3` and `3` solution columns, `g = [0, -0, 1, -0, 0]`, `y = [0, -0, 1]`, `V y = e₂`
+  and `A (V y) = e₀`; the nilpotent shift `e₀ → e₁ → e₂ → 0` with `r₀ = e₀`: `w = 0` at step `2`, so
+  column `2` is zero and `r₂₂ = 0`, the outcome is `breakdown` with `steps = 3` and `2` solution
+  columns, and `y = 0` (the minimizer over `span(e₀, e₁)`, residual `|g[2]| = 1`). -/
+def checkGMRESCycle : IO Unit := do
+  let b6 : Float^[6] := ⊞[1.0, -2.0, 0.5, 3.0, -1.0, 2.0]
+  let A6 : Float^[6] → Float^[6] → Float^[6] := fun x _ => matVec arnoldiA6 x
+  let (s, steps, cols, out) := gmresCycleOf A6 b6 4 (-1) 10
+  expect "GMRES cycle 6×6 steps" (steps == 4 && cols == 4) s!"{steps}, {cols}"
+  expect "GMRES cycle 6×6 outcome" (out == none) s!"{repr out}"
+  checkGMRESStorage "GMRES cycle 6×6" s
+    [[1.720531101935467, -0.20317460318952985, 1.871234938299906, 1.0535515175550225],
+      [0.0, 3.314258367407602, 0.23886865371502508, 0.6874044722651151],
+      [0.0, 0.0, 1.8379906468468912, 0.343263407645361],
+      [0.0, 0.0, 0.0, 1.584346375926351], [0.0, 0.0, 0.0, 0.0]]
+    [-1.6227745724098237, -1.9056278286739643, 2.73294580219681, 0.5465478051072088,
+      2.2841799414036554]
+    [-0.369864651471732, 0.46748423368297776, 0.7584150525427313, -0.23270646423885633]
+    [0.9290856470701151, 0.8840014090813653, 0.6517718988086293, 0.9725470176302274]
+    [[0.2279211529192759, -0.4558423058385518, 0.11396057645963795, 0.6837634587578276,
+        -0.2279211529192759, 0.4558423058385518],
+      [-0.49741864223449345, 0.44232993267106413, -0.1685066410175483, -0.04860768490890808,
+        -0.2511397053626922, 0.6805075887247142],
+      [0.22012747423517212, 0.11731479343379889, 0.5650426032972308, -0.1760489358930681,
+        0.6256065223574132, 0.4428670705102139],
+      [0.425005840912899, 0.7623615817160708, 0.07179965652977142, 0.4356713417337269,
+        -0.10980622942339324, -0.17650138018510866],
+      [0.6806943970999486, -0.039126122414930097, -0.29022192027758104, -0.5092781190002957,
+        -0.32266424989072096, 0.29566721265957374]] 1e-12
+  -- the rotated entries below the diagonal are exact zeros
+  expect "GMRES cycle 6×6 R̄ upper triangular" ((List.range 5).all fun i =>
+    (List.range 4).all fun j => j ≥ i || fentM s.h i j == 0)
+  expectRel "GMRES cycle 6×6 |g[4]| = min ‖β e₀ - H̄ y‖ (numpy lstsq)" s.g[(4 : Fin 5)].abs
+    2.284179941403655 1e-12
+  -- the rotations are rotations: `c² + s² = 1`
+  for j in List.finRange 4 do
+    expectNear s!"GMRES cycle 6×6 c{j}² + s{j}² = 1" (s.cs[j] * s.cs[j] + s.sn[j] * s.sn[j]) 1 1e-15
+  let y := GMRES.backSolve 4 (by omega) s.h s.g
+  checkVecNear "GMRES cycle 6×6 backSolve y (solve_triangular)" y
+    [-2.789966764748442, -0.7490512066187442, 1.42249424998901, 0.3449673716630607] 1e-12
+  let x := GMRES.combine 4 (by omega) s.basis y
+  checkVecNear "GMRES cycle 6×6 combine V y (numpy model)" x
+    [0.19644280677778558, 1.3703266036647197, 0.6368122749520204, -1.97140388120959,
+      1.6760510554123498, -1.2124312696104165] 1e-12
+  let direct : Float^[6] := (List.finRange 4).foldl (fun u i =>
+    u + y[i] • s.basis.get i.castSucc) 0
+  expect "GMRES cycle 6×6 combine = Σ yᵢ vᵢ" (vecDiff x direct == 0) s!"{vecDiff x direct}"
+  -- the residual of `V y` is `|g[4]|`
+  expectNear "GMRES cycle 6×6 ‖b - A V y‖ = |g[4]|" (RNorm.rnorm (b6 - matVec arnoldiA6 x))
+    s.g[(4 : Fin 5)].abs 1e-13
+  -- the operator written into its buffer gives the same cycle
+  let (s', steps', _, out') := gmresCycleOf (matVecInPlace arnoldiA6) b6 4 (-1) 10
+  expect "GMRES cycle 6×6 in place" (steps' == 4 && out' == none &&
+    vecDiff s'.h s.h == 0
+    && vecDiff s'.g s.g == 0 && vecDiff s'.cs s.cs == 0 && vecDiff s'.sn s.sn == 0 &&
+    (List.finRange 5).all fun i => vecDiff (s'.basis.get i) (s.basis.get i) == 0)
+  -- `backSolve` with `c = 2 < m`: the entries after `c` are zero
+  let y2 := GMRES.backSolve 2 (by omega) s.h s.g
+  expect "GMRES cycle 6×6 backSolve c = 2 zeros" (y2[(2 : Fin 4)] == 0 && y2[(3 : Fin 4)] == 0)
+  expectNear "GMRES cycle 6×6 backSolve c = 2 y[1]" y2[(1 : Fin 4)]
+    (s.g[(1 : Fin 5)] / fentM s.h 1 1) 0
+  -- the stopping test in the middle of the cycle
+  let (st, stepsT, colsT, outT) := gmresCycleOf A6 b6 4 3 10
+  expect "GMRES cycle 6×6 thr = 3" (stepsT == 3 && colsT == 3 && outT == some .converged)
+    s!"{stepsT}, {colsT}, {repr outT}"
+  expectRel "GMRES cycle 6×6 thr = 3 |g[3]| (numpy model)" st.g[(3 : Fin 5)].abs
+    2.348657597006919 1e-12
+  -- the budget
+  let (sf, stepsF, colsF, outF) := gmresCycleOf A6 b6 4 (-1) 2
+  expect "GMRES cycle 6×6 fuel 2" (stepsF == 2 && colsF == 2 && outF == some .maxIter)
+    s!"{stepsF}, {colsF}, {repr outF}"
+  expectNear "GMRES cycle 6×6 fuel 2 g[2] (numpy model)" sf.g[(2 : Fin 5)] 3.6034962558220425 1e-12
+  let (_, steps0, cols0, out0) := gmresCycleOf A6 b6 4 (-1) 0
+  expect "GMRES cycle 6×6 fuel 0" (steps0 == 0 && cols0 == 0 && out0 == some .maxIter)
+    s!"{steps0}, {cols0}, {repr out0}"
+  -- GAP(N18): exact lucky breakdown, `hⱼ₊₁ⱼ = 0` with `rⱼⱼ ≠ 0`: the cyclic shift of size 3
+  let shift3 : Float^[3, 3] := ⊞[[0.0, 0.0, 1.0], [1.0, 0.0, 0.0], [0.0, 1.0, 0.0]]
+  let e0 : Float^[3] := ⊞[1.0, 0.0, 0.0]
+  let (sc, stepsC, colsC, outC) := gmresCycleOf (fun x _ => matVec shift3 x) e0 4 (-1) 10
+  expect "GMRES cycle shift outcome" (stepsC == 3 && colsC == 3 && outC == some .converged)
+    s!"{stepsC}, {colsC}, {repr outC}"
+  expect "GMRES cycle shift r₂₂ = 1" (fentM sc.h 2 2 == 1)
+  checkGMRESStorage "GMRES cycle shift" sc
+    [[1.0, 0.0, 0.0, 0.0], [0.0, 1.0, 0.0, 0.0], [0.0, 0.0, 1.0, 0.0], [0.0, 0.0, 0.0, 0.0],
+      [0.0, 0.0, 0.0, 0.0]]
+    [0.0, 0.0, 1.0, 0.0, 0.0] [0.0, 0.0, 1.0, 0.0] [1.0, 1.0, 0.0, 0.0]
+    [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0], [0.0, 0.0, 0.0], [0.0, 0.0, 0.0]] 0
+  let yc := GMRES.backSolve 3 (by omega) sc.h sc.g
+  let xc := GMRES.combine 3 (by omega) sc.basis yc
+  checkVecNear "GMRES cycle shift V y" xc [0.0, 0.0, 1.0] 0
+  checkVecNear "GMRES cycle shift A V y = b" (matVec shift3 xc) [1.0, 0.0, 0.0] 0
+  -- GAP(N18): exact lucky breakdown with `rⱼⱼ = 0`: the nilpotent shift `e₀ → e₁ → e₂ → 0`
+  let nil3 : Float^[3, 3] := ⊞[[0.0, 0.0, 0.0], [1.0, 0.0, 0.0], [0.0, 1.0, 0.0]]
+  let (sz, stepsN, colsN, outN) := gmresCycleOf (fun x _ => matVec nil3 x) e0 4 (-1) 10
+  expect "GMRES cycle nilpotent outcome" (stepsN == 3 && colsN == 2 && outN == some .breakdown)
+    s!"{stepsN}, {colsN}, {repr outN}"
+  expect "GMRES cycle nilpotent column 2 zero" ((List.range 5).all fun i => fentM sz.h i 2 == 0)
+  checkGMRESStorage "GMRES cycle nilpotent" sz
+    [[1.0, 0.0, 0.0, 0.0], [0.0, 1.0, 0.0, 0.0], [0.0, 0.0, 0.0, 0.0], [0.0, 0.0, 0.0, 0.0],
+      [0.0, 0.0, 0.0, 0.0]]
+    [0.0, 0.0, 1.0, 0.0, 0.0] [0.0, 0.0, 1.0, 0.0] [1.0, 1.0, 0.0, 0.0]
+    [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0], [0.0, 0.0, 0.0], [0.0, 0.0, 0.0]] 0
+  let yn := GMRES.backSolve 2 (by omega) sz.h sz.g
+  checkVecNear "GMRES cycle nilpotent y" yn [0.0, 0.0, 0.0, 0.0] 0
+  expect "GMRES cycle nilpotent residual |g[2]| = 1" (sz.g[(2 : Fin 5)].abs == 1)
+
 end SciLeanRebornTests.LinearAlgebra
 
 /-- LU tests at `Float`; throws on failure. -/
@@ -2800,6 +2976,7 @@ def SciLeanRebornTests.LinearAlgebra.run : IO Unit := do
     (fun l cfg => SciLeanReborn.Impl.LinearAlgebra.LanczosCoeffs.ritzValues l.toLanczosCoeffs cfg)
     (fun c cfg => SciLeanReborn.Impl.LinearAlgebra.LanczosCoeffs.ritzValues c cfg)
   checkCGWith "Impl" (fun A b x0 cfg M => SciLeanReborn.Impl.LinearAlgebra.cgInPlace A b x0 cfg M)
+  checkGMRESCycle
   -- the iteration limit `10 n` for `maxIter = 0`
   expect "CG.maxIters default" (CG.maxIters 5 0 == 50) s!"{CG.maxIters 5 0}"
   expect "CG.maxIters explicit" (CG.maxIters 5 3 == 3) s!"{CG.maxIters 5 3}"

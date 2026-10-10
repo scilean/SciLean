@@ -1096,3 +1096,116 @@ for name, Am, Mi in [("choleskyD50", cho50, None), ("scaled50", cgs50, None),
     xm_, _, its_, _ = cg_model(Am, b50, np.zeros(n50), 1e-10, Minv=Mi)
     print(f"cg {name} (its {its_}): x[0], x[17], x[49] =", repr(xm_[[0, 17, 49]].tolist()),
           " sum", repr(float(xm_.sum())), " sum|x|", repr(float(np.abs(xm_).sum())))
+
+# Phase 7: one GMRES cycle (`Impl/GMRES.lean`, `GMRES.cycle`, `checkGMRESCycle`). `gmres_cycle_model`
+# is the cycle event by event in NumPy 2.3.3 (the same arithmetic as the Lean code up to the order
+# of summation of the dot products and norms): from `v_0 = (1 / beta) r_0`, `g = beta e_0`, step `j`
+# is `z = M v_j`, `w = A z`, modified Gram-Schmidt `h[i, j] = v_i . w`, `w -= h[i, j] v_i` for
+# `i = 0..j`, `h[j+1, j] = ||w||`; the earlier rotations `i = 0..j-1` map
+# `(a, b) = (h[i, j], h[i+1, j])` to `(c_i a + s_i b, -s_i a + c_i b)`; the new rotation is
+# `givens(h[j, j], h[j+1, j])` (scaled as `Impl/Givens.lean`), `h[j, j] = c a + s b`,
+# `h[j+1, j] = 0`, `g[j+1] = -s g[j]`, `g[j] = c g[j]`. A step with `||w|| == 0` is a lucky
+# breakdown (`converged` if `r_jj != 0`, `breakdown` with one solution column fewer if
+# `r_jj == 0`); otherwise `v_{j+1} = (1 / ||w||) w` and the stopping test `|g[j+1]| <= thr`.
+# `fuel` is the iteration budget (`maxIter` when it runs out); a full cycle returns `None`.
+def givens_model(a, b):
+    m = max(abs(a), abs(b))
+    if m == 0:
+        return 1.0, 0.0
+    x, y = a / m, b / m
+    r = m * np.sqrt(x * x + y * y)
+    return a / r, b / r
+
+
+def gmres_cycle_model(A, r0, m, thr=-1.0, fuel=None, Minv=None):
+    n = len(r0)
+    M = Minv if Minv is not None else (lambda v: v.copy())
+    fuel = m + 1 if fuel is None else fuel
+    V = np.zeros((m + 1, n))
+    H = np.zeros((m + 1, m))      # rotated in place
+    Hu = np.zeros((m + 1, m))     # the unrotated H-bar, for the least squares check
+    cs, sn, g = np.zeros(m), np.zeros(m), np.zeros(m + 1)
+    beta = np.linalg.norm(r0)
+    V[0] = (1 / beta) * r0
+    g[0] = beta
+    j, out = 0, None
+    while True:
+        if fuel == 0:
+            return V, H, Hu, cs, sn, g, j, j, "maxIter"
+        if j >= m:
+            return V, H, Hu, cs, sn, g, j, j, None
+        fuel -= 1
+        w = A @ M(V[j])
+        for i in range(j + 1):
+            H[i, j] = V[i] @ w
+            w = w - H[i, j] * V[i]
+        bnorm = np.linalg.norm(w)
+        H[j + 1, j] = bnorm
+        Hu[:, j] = H[:, j]
+        for i in range(j):
+            a, b = H[i, j], H[i + 1, j]
+            H[i, j], H[i + 1, j] = cs[i] * a + sn[i] * b, -sn[i] * a + cs[i] * b
+        a, b = H[j, j], H[j + 1, j]
+        c, s = givens_model(a, b)
+        H[j, j] = c * a + s * b
+        H[j + 1, j] = 0.0
+        g[j + 1] = -s * g[j]
+        g[j] = c * g[j]
+        cs[j], sn[j] = c, s
+        if bnorm == 0:
+            if H[j, j] == 0:
+                return V, H, Hu, cs, sn, g, j + 1, j, "breakdown"
+            return V, H, Hu, cs, sn, g, j + 1, j + 1, "converged"
+        V[j + 1] = (1 / bnorm) * w
+        if abs(g[j + 1]) <= thr:
+            return V, H, Hu, cs, sn, g, j + 1, j + 1, "converged"
+        j += 1
+
+
+from scipy.linalg import solve_triangular
+
+# the generic nonsymmetric 6x6 `ar_a6` with `r_0 = ar_b6` (so `v_0` is that of the Arnoldi test)
+# and `m = 4`, no preconditioner, threshold -1 (never passes)
+Vg, Hg, Hug, csg, sng, gg, stg, colg, outg = gmres_cycle_model(ar_a6, ar_b6, 4)
+print("gmres cycle 6x6 m=4: steps", stg, " columns", colg, " outcome", outg)
+print("gmres cycle 6x6 m=4: unrotated H-bar equals the Arnoldi model:",
+      np.abs(Hug - H6).max(), " basis:", np.abs(Vg - V6).max())
+print("gmres cycle 6x6 m=4: rotated h =", repr(Hg.tolist()))
+print("gmres cycle 6x6 m=4: g =", repr(gg.tolist()))
+print("gmres cycle 6x6 m=4: cs =", repr(csg.tolist()), " sn =", repr(sng.tolist()))
+print("gmres cycle 6x6 m=4: V =", repr(Vg.tolist()))
+beta6 = np.linalg.norm(ar_b6)
+e0b = np.zeros(5)
+e0b[0] = beta6
+ylq = np.linalg.lstsq(Hug, e0b, rcond=None)[0]
+print("gmres cycle 6x6 m=4: min_y ||beta e_0 - H y|| (lstsq) =", repr(float(np.linalg.norm(e0b - Hug @ ylq))),
+      " |g[4]| =", repr(float(abs(gg[4]))))
+yg = solve_triangular(Hg[:4, :4], gg[:4], lower=False)
+print("gmres cycle 6x6 m=4: y (solve_triangular) =", repr(yg.tolist()),
+      " |y - y_lstsq| =", np.abs(yg - ylq).max())
+xg = Vg[:4].T @ yg
+print("gmres cycle 6x6 m=4: V y =", repr(xg.tolist()),
+      " ||b - A V y|| =", repr(float(np.linalg.norm(ar_b6 - ar_a6 @ xg))))
+# stopping test in the middle of the cycle: |g| after each step, and the budget
+# (the residual after step `j` is `|g[j+1]|` at that time, `beta |s_0 ... s_j|`; the final `g[j+1]`
+# is that value times `c_{j+1}`)
+print("gmres cycle 6x6 m=4: residual after each step =",
+      repr([float(beta6 * np.prod(np.abs(sng[:j + 1]))) for j in range(4)]))
+r = gmres_cycle_model(ar_a6, ar_b6, 4, thr=3.0)
+print("gmres cycle 6x6 m=4 thr = 3: steps", r[6], " columns", r[7], " outcome", r[8],
+      " |g[3]| =", repr(float(abs(r[5][3]))))
+r = gmres_cycle_model(ar_a6, ar_b6, 4, fuel=2)
+print("gmres cycle 6x6 m=4 fuel 2: steps", r[6], " columns", r[7], " outcome", r[8],
+      " g[0..3) =", repr(r[5][:3].tolist()))
+# exact lucky breakdowns: the cyclic shift of size 3 and the nilpotent shift, b = e_0, m = 4
+for name, Ab in [("cyclic shift", shift3),
+                 ("nilpotent shift", np.array([[0.0, 0, 0], [1, 0, 0], [0, 1, 0]]))]:
+    Vb, Hb, Hub, csb, snb, gb, stb, colb, outb = gmres_cycle_model(Ab, np.array([1.0, 0, 0]), 4)
+    yb = solve_triangular(Hb[:colb, :colb], gb[:colb], lower=False) if colb > 0 else np.zeros(0)
+    xb = Vb[:colb].T @ yb
+    print(f"gmres cycle {name} m=4: steps {stb} columns {colb} outcome {outb}"
+          f" h[3,2] unrotated {Hub[3, 2]} r22 {Hb[2, 2]}")
+    print(f"gmres cycle {name} m=4: rotated h =", repr(Hb.tolist()), " g =", repr(gb.tolist()),
+          " cs =", repr(csb.tolist()), " sn =", repr(snb.tolist()))
+    print(f"gmres cycle {name} m=4: y =", repr(yb.tolist()), " x = V y =", repr(xb.tolist()),
+          " ||b - A x|| =", np.linalg.norm(np.array([1.0, 0, 0]) - Ab @ xb))
