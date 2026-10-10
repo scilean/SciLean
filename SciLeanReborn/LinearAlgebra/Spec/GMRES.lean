@@ -24,7 +24,12 @@ their buffers (`fun x _ => A x`, `fun r _ => M r`), is its mirror, with no hypot
   `req_real`; GAP(N16)), the outcome through `CG.statusOf`;
 * `cycle_real`: `GMRES.cycle` is `cycleT` (induction on the fuel);
 * `backSolve_real` and `combine_real`: back substitution (the nested `for_all_fast` loops are the
-  folds of `backStepT`) and the basis combination.
+  folds of `backStepT`) and the basis combination;
+* `outer_real`: the loop over the cycles `GMRES.outer` is `gmresOuterT` for every storage (a later
+  cycle reuses it, `start_real` with `g` reset), by induction on the fuel;
+* `gmres_real`: `gmresInPlace` at `ℝ` for operators that ignore their buffers has the iterate, the
+  status (through `CG.statusOf`), the iterations, `matvecs = iterations + cycles + 1` and the
+  recomputed `residualNorm` of `gmresT`, from the zero storage (`zero_real`).
 -/
 
 @[expose] public section
@@ -255,4 +260,127 @@ theorem combine_real [Inhabited ℝ] (c : ℕ) (hc : c ≤ m) (basis : Tensor (�
   have ha' : a < c := (Std.Rco.mem_iff.mp ha).2
   simp only [vecN_get, basisN, show a < m + 1 by omega, ↓reduceDIte]
 
+/-- The loop over the cycles at `ℝ` is `gmresOuterT`, for every operator, preconditioner,
+threshold, budget, fuel, counters, iterate and storage (a later cycle reuses the storage as the
+Impl does): the iterate, the status (through `CG.statusOf`), the iterations and the cycles.
+Proof: routine (induction on the fuel; `start_real` on the storage with `g` reset (`vecN_zero`),
+`cycle_real`, `backSolve_real`, `combine_real`; `rnorm_eq_norm_tensor`, `rle_real`, `req_real`;
+`by_cases` on the three tests and on the outcome of the cycle). -/
+theorem outer_real [Inhabited ℝ] (A M : ℝ^[I] → ℝ^[I]) (b : ℝ^[I]) (thr : ℝ) (maxIt : ℕ) :
+    ∀ (fuel its cycles : ℕ) (x : ℝ^[I]) (s : Impl.LinearAlgebra.GMRES.Storage ℝ I m),
+      ((Impl.LinearAlgebra.GMRES.outer (fun x _ => A x) (fun r _ => M r) b thr maxIt fuel its
+            cycles x s).1,
+          (Impl.LinearAlgebra.GMRES.outer (fun x _ => A x) (fun r _ => M r) b thr maxIt fuel its
+            cycles x s).2.2.1,
+          (Impl.LinearAlgebra.GMRES.outer (fun x _ => A x) (fun r _ => M r) b thr maxIt fuel its
+            cycles x s).2.2.2.1,
+          (Impl.LinearAlgebra.GMRES.outer (fun x _ => A x) (fun r _ => M r) b thr maxIt fuel its
+            cycles x s).2.2.2.2) =
+        ((gmresOuterT A M b thr maxIt m fuel its cycles x (storeN s)).1,
+          CG.statusOf (gmresOuterT A M b thr maxIt m fuel its cycles x (storeN s)).2.1,
+          (gmresOuterT A M b thr maxIt m fuel its cycles x (storeN s)).2.2.1,
+          (gmresOuterT A M b thr maxIt m fuel its cycles x (storeN s)).2.2.2) := by
+  intro fuel
+  induction fuel with
+  | zero =>
+    intro its cycles x s
+    rfl
+  | succ fuel ih =>
+    intro its cycles x s
+    obtain ⟨basis, h, cs, sn, g, w, z⟩ := s
+    unfold Impl.LinearAlgebra.GMRES.outer gmresOuterT
+    simp only [rnorm_eq_norm_tensor, Spec.LinearAlgebra.rle_real, Spec.LinearAlgebra.req_real,
+      decide_eq_true_eq]
+    by_cases h1 : ‖b - A x‖ ≤ thr
+    · simp [h1, CG.statusOf]
+    by_cases h2 : ‖b - A x‖ = 0
+    · simp [h2, CG.statusOf]
+    by_cases h3 : maxIt ≤ its
+    · simp [h1, h2, h3, CG.statusOf]
+    simp only [h1, h2, h3, ↓reduceIte]
+    have e0 : storeN (⟨basis, h, cs, sn, 0, A x, z⟩ : Impl.LinearAlgebra.GMRES.Storage ℝ I m) =
+        { storeN (⟨basis, h, cs, sn, g, w, z⟩ : Impl.LinearAlgebra.GMRES.Storage ℝ I m) with
+          g := fun _ => 0 } := by
+      simp [storeN, vecN_zero]
+    have hcr := cycle_real A M thr (maxIt - its) 0
+      (Impl.LinearAlgebra.GMRES.start ⟨basis, h, cs, sn, 0, A x, z⟩ (b - A x) ‖b - A x‖)
+    rw [start_real, e0] at hcr
+    obtain ⟨hs1, hs2, hs3, hs4⟩ := hcr
+    rw [← hs1, ← hs2, ← hs3]
+    have hy := backSolve_real (m := m) (min (Impl.LinearAlgebra.GMRES.cycle (fun x _ => A x) (fun r _ => M r) thr (maxIt - its) 0
+        (Impl.LinearAlgebra.GMRES.start ⟨basis, h, cs, sn, 0, A x, z⟩ (b - A x) ‖b - A x‖)).2.2.1 m) (Nat.min_le_right _ m)
+      (Impl.LinearAlgebra.GMRES.cycle (fun x _ => A x) (fun r _ => M r) thr (maxIt - its) 0
+        (Impl.LinearAlgebra.GMRES.start ⟨basis, h, cs, sn, 0, A x, z⟩ (b - A x) ‖b - A x‖)).1.h (Impl.LinearAlgebra.GMRES.cycle (fun x _ => A x) (fun r _ => M r) thr (maxIt - its) 0
+        (Impl.LinearAlgebra.GMRES.start ⟨basis, h, cs, sn, 0, A x, z⟩ (b - A x) ‖b - A x‖)).1.g
+    have hu := combine_real (m := m) (min (Impl.LinearAlgebra.GMRES.cycle (fun x _ => A x) (fun r _ => M r) thr (maxIt - its) 0
+        (Impl.LinearAlgebra.GMRES.start ⟨basis, h, cs, sn, 0, A x, z⟩ (b - A x) ‖b - A x‖)).2.2.1 m) (Nat.min_le_right _ m)
+      (Impl.LinearAlgebra.GMRES.cycle (fun x _ => A x) (fun r _ => M r) thr (maxIt - its) 0
+        (Impl.LinearAlgebra.GMRES.start ⟨basis, h, cs, sn, 0, A x, z⟩ (b - A x) ‖b - A x‖)).1.basis
+      (Impl.LinearAlgebra.GMRES.backSolve (min (Impl.LinearAlgebra.GMRES.cycle (fun x _ => A x) (fun r _ => M r) thr (maxIt - its) 0
+        (Impl.LinearAlgebra.GMRES.start ⟨basis, h, cs, sn, 0, A x, z⟩ (b - A x) ‖b - A x‖)).2.2.1 m) (Nat.min_le_right _ m)
+        (Impl.LinearAlgebra.GMRES.cycle (fun x _ => A x) (fun r _ => M r) thr (maxIt - its) 0
+        (Impl.LinearAlgebra.GMRES.start ⟨basis, h, cs, sn, 0, A x, z⟩ (b - A x) ‖b - A x‖)).1.h (Impl.LinearAlgebra.GMRES.cycle (fun x _ => A x) (fun r _ => M r) thr (maxIt - its) 0
+        (Impl.LinearAlgebra.GMRES.start ⟨basis, h, cs, sn, 0, A x, z⟩ (b - A x) ‖b - A x‖)).1.g)
+    rw [hy] at hu
+    generalize ht : (cycleT A M m thr (maxIt - its) 0
+      (startT { storeN (⟨basis, h, cs, sn, g, w, z⟩ : Impl.LinearAlgebra.GMRES.Storage ℝ I m) with
+        g := fun _ => 0 } (b - A x) ‖b - A x‖)).2.2.2 = t4 at hs4 ⊢
+    rcases t4 with _ | st
+    · rw [Option.map_none] at hs4
+      rw [hs4]
+      dsimp only [storeN] at hu ⊢
+      rw [← hu]
+      exact ih _ _ _ _
+    · rw [Option.map_some] at hs4
+      rw [hs4]
+      dsimp only [storeN] at hu ⊢
+      rw [← hu]
+
 end SciLeanReborn.Spec.LinearAlgebra.GMRES
+
+namespace SciLeanReborn.Spec.LinearAlgebra
+
+open NumLean SciLeanReborn.Theory.LinearAlgebra.Krylov
+
+variable {I : Type} {nI : ℕ} [IndexType I nI]
+
+/-- Restarted GMRES at `ℝ` is `gmresT`: for operators that ignore their buffers (the base `gmres`),
+`gmresInPlace` has the iterate, the status (through `CG.statusOf`) and the iterations of
+`gmresT A M b x0 cfg.rtol cfg.atol maxIt m`, `maxIt = GMRES.maxIters nI cfg.maxIter` and
+`m = if restart = 0 then maxIt else restart`; `matvecs` is the iterations plus the cycles plus `1`
+and `residualNorm` is `‖b - A x‖` of that iterate, for every operator, preconditioner and data.
+Proof: routine (`GMRES.outer_real` from the zero storage (`zero_real`); `cgThresholdT` is
+`CG.threshold`; `rnorm_eq_norm_tensor`). -/
+theorem gmres_real (A M : ℝ^[I] → ℝ^[I]) (b x0 : ℝ^[I])
+    (cfg : SciLeanReborn.LinearAlgebra.Config ℝ) (restart : ℕ) :
+    let r := Impl.LinearAlgebra.gmresInPlace (fun x _ => A x) b x0 cfg (fun r _ => M r) restart
+    let maxIt := Impl.LinearAlgebra.GMRES.maxIters nI cfg.maxIter
+    let t := gmresT A M b x0 cfg.rtol cfg.atol maxIt (if restart = 0 then maxIt else restart)
+    r.x = t.1 ∧ r.status = CG.statusOf t.2.1 ∧ r.iterations = t.2.2.1 ∧
+      r.matvecs = t.2.2.1 + t.2.2.2 + 1 ∧ r.residualNorm = ‖b - A t.1‖ := by
+  intro r maxIt t
+  let _ : Inhabited ℝ := ⟨0⟩
+  have h := GMRES.outer_real (m := if restart = 0 then maxIt else restart) A M b
+    (max (cfg.rtol * ‖b‖) cfg.atol) maxIt (maxIt + 1) 0 0 x0
+    (Impl.LinearAlgebra.GMRES.Storage.zero (R := ℝ) (I := I) (if restart = 0 then maxIt else restart))
+  rw [GMRES.zero_real] at h
+  simp only [r, t, maxIt, Impl.LinearAlgebra.gmresInPlace, gmresT, cgThresholdT, rmax_real,
+    rnorm_eq_norm_tensor] at h ⊢
+  generalize Impl.LinearAlgebra.GMRES.outer (fun x _ => A x) (fun r _ => M r) b
+    (max (cfg.rtol * ‖b‖) cfg.atol) (Impl.LinearAlgebra.GMRES.maxIters nI cfg.maxIter)
+    (Impl.LinearAlgebra.GMRES.maxIters nI cfg.maxIter + 1) 0 0 x0
+    (Impl.LinearAlgebra.GMRES.Storage.zero
+      (if restart = 0 then Impl.LinearAlgebra.GMRES.maxIters nI cfg.maxIter else restart)) = o
+    at h ⊢
+  generalize gmresOuterT A M b (max (cfg.rtol * ‖b‖) cfg.atol)
+    (Impl.LinearAlgebra.GMRES.maxIters nI cfg.maxIter)
+    (if restart = 0 then Impl.LinearAlgebra.GMRES.maxIters nI cfg.maxIter else restart)
+    (Impl.LinearAlgebra.GMRES.maxIters nI cfg.maxIter + 1) 0 0 x0 GMRESStoreT.zero = ot at h ⊢
+  obtain ⟨ox, ow, os, oi, oc⟩ := o
+  obtain ⟨tx, ts, ti, tc⟩ := ot
+  simp only [Prod.mk.injEq] at h
+  obtain ⟨h1, h2, h3, h4⟩ := h
+  subst h1 h2 h3 h4
+  exact ⟨rfl, rfl, rfl, rfl, rfl⟩
+
+end SciLeanReborn.Spec.LinearAlgebra

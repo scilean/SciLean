@@ -624,7 +624,13 @@ per Impl kernel. `Spec/GMRES.lean`: the storage is read by `storeN` (`basisN`, `
 `zero_real`, `start_real`, `applyRotations_real`, `rotate_real`, `step_real`, `cycle_real`,
 `backSolve_real`, `combine_real` hold for buffer-ignoring operators with no hypothesis on the data
 (the loops through `LU.forAllIn'_rco_result` and a local `forAllIn'_range'_foldl`; the outcomes
-through `CG.statusOf`). The driver `GMRES.outer` and `gmresInPlace` are not mirrored yet.
+through `CG.statusOf`). The driver is mirrored by `gmresOuterT` (the loop over the cycles: the
+true residual, the tests `β ≤ thr`, `β = 0`, `maxIt ≤ its`, `startT` with `g` reset, `cycleT`,
+`backSolveT` of `min c m` columns, `x ← x + M (V y)`) and `gmresT` (outcome, iterations and cycles);
+`outer_real` (induction on the fuel, any storage) and `gmres_real` say that `gmresInPlace` at `ℝ`,
+for buffer-ignoring operators, has the iterate, status, iterations, `matvecs = iterations + cycles
++ 1` and `residualNorm` of `gmresT`. The base theorem `gmres_minimizes` (Phase 7's next step)
+builds on these.
 
 *As built (linear algebra Phase 7, the GMRES cycle).* `Impl/GMRES.lean`: one cycle of restarted
 GMRES with right preconditioning, one function per event. The storage `GMRES.Storage R I m` holds

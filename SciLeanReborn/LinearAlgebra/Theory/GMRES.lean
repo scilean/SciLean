@@ -161,4 +161,45 @@ Proof: not applicable (definition). -/
 noncomputable def combineT (c : ℕ) (V : ℕ → E) (y : ℕ → ℝ) : E :=
   (List.range c).foldl (fun u i => u + y i • V i) 0
 
+/-- The mirror of `GMRES.outer`: the loop over the cycles with `fuel` cycles left, the iteration
+count `its`, the number of started cycles `cycles`, the iterate `x` and the storage `s` (the cycle
+reuses it, the buffers do not exist here). A cycle computes `r = b - A x`, `β = ‖r‖` and counts
+itself; then `β ≤ thr` is `converged`; `β = 0` (only with a negative threshold) is `converged`;
+`maxIt ≤ its` is `maxIter`; otherwise `startT` (with `g` reset to zero), `cycleT` with the budget
+`maxIt - its`, `backSolveT` of its `min c m` columns, `x ← x + M (V y)`, and `its` increased by the
+steps of the cycle. The run stops with the outcome of the cycle; a full cycle (`none`) is followed
+by the next one. Returns `x`, the outcome, the iterations and the cycles; with no fuel left the
+outcome is `maxIter`.
+Proof: not applicable (definition). -/
+noncomputable def gmresOuterT (A M : E → E) (b : E) (thr : ℝ) (maxIt m : ℕ) :
+    (fuel its cycles : ℕ) → E → GMRESStoreT E → E × CGOutcome × ℕ × ℕ
+  | 0, its, cycles, x, _ => (x, .maxIter, its, cycles)
+  | fuel + 1, its, cycles, x, s =>
+    let r : E := b - A x
+    let beta : ℝ := ‖r‖
+    let cycles := cycles + 1
+    if beta ≤ thr then (x, .converged, its, cycles)
+    else if beta = 0 then (x, .converged, its, cycles)
+    else if maxIt ≤ its then (x, .maxIter, its, cycles)
+    else
+      let s0 : GMRESStoreT E := startT { s with g := fun _ => 0 } r beta
+      let cr := cycleT A M m thr (maxIt - its) 0 s0
+      let c' : ℕ := min cr.2.2.1 m
+      let y : ℕ → ℝ := backSolveT c' cr.1.h cr.1.g
+      let u : E := combineT c' cr.1.basis y
+      let x' : E := x + M u
+      let its' := its + cr.2.1
+      match cr.2.2.2 with
+      | some st => (x', st, its', cycles)
+      | none => gmresOuterT A M b thr maxIt m fuel its' cycles x' cr.1
+
+/-- The mirror of `Impl.LinearAlgebra.gmresInPlace` for operators that ignore their buffers: the
+threshold `max (rtol * ‖b‖) atol`, `gmresOuterT` with `maxIt + 1` cycles from `x₀` and the zero
+storage, the cycle length `m` (the caller passes `maxIt` for `restart = 0`). Returns `x`, the
+outcome, the iterations and the cycles.
+Proof: not applicable (definition). -/
+noncomputable def gmresT (A M : E → E) (b x₀ : E) (rtol atol : ℝ) (maxIt m : ℕ) :
+    E × CGOutcome × ℕ × ℕ :=
+  gmresOuterT A M b (cgThresholdT b rtol atol) maxIt m (maxIt + 1) 0 0 x₀ GMRESStoreT.zero
+
 end SciLeanReborn.Theory.LinearAlgebra.Krylov
