@@ -605,6 +605,16 @@ allocate a temporary, `GAP(N7)`. `Examples.cgLaplacian` is computable (10 iterat
 integers). The base `cgInPlace` is a one-line delegation and `cgInPlace_eq` is proved by `rfl`
 (`#print axioms` has no `sorryAx`).
 
+*Phase 7, the CG Theory mirror.* `Theory/CG.lean` (Mathlib only; imports `Theory/Krylov.lean`):
+`CGOutcome` (`converged`, `breakdown`, `maxIter`, the local copy of `Status`), `cgThresholdT`,
+`cgLoopT` (the loop with fuel, without the buffers `z`, `q`: an in-place operator that ignores its
+buffer is a function `E → E`) and `cgT A M b x₀ rtol atol maxIt`, definition by definition the
+Impl `CG.threshold`, `CG.loop` and `cgInPlace`. `Spec/CG.lean`: `CG.loop_real` (induction on the
+fuel) and `cg_real`: the iterate, the status (`CG.statusOf`), the iterations, `matvecs` and the
+recomputed `residualNorm` of `cgInPlace (fun x _ => A x) b x0 cfg (fun r _ => M r)` are those of
+`cgT … (CG.maxIters nI cfg.maxIter)`, with no hypothesis on `A`, `M`, `b` or `x0` (GAP(N16):
+`dot_eq_inner_tensor`, `rnorm_eq_norm_tensor`). Both proved, standard axioms only.
+
 *As built (linear algebra Phase 7, the GMRES cycle).* `Impl/GMRES.lean`: one cycle of restarted
 GMRES with right preconditioning, one function per event. The storage `GMRES.Storage R I m` holds
 the basis as a nested tensor `Tensor (Tensor R I) (Fin (m + 1))` (rows read and written whole,

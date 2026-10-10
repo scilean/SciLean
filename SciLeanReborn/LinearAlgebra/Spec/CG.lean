@@ -1,0 +1,120 @@
+module
+
+public import SciLeanReborn.LinearAlgebra.Impl.CG
+public import SciLeanReborn.LinearAlgebra.Theory.CG
+public import SciLeanReborn.LinearAlgebra.Spec.Norm
+public import SciLeanReborn.LinearAlgebra.Spec.Scalar
+
+/-!
+# Spec: conjugate gradients at `ℝ` is the Theory recurrence
+
+`Impl.LinearAlgebra.cgInPlace` with operators that ignore their buffers (the base `cg`) at `ℝ`
+computes `cgT` of `Theory/CG.lean` on `E := ℝ^[I]`, with no hypothesis on `A`, `M` or the data:
+
+* `CG.loop_real`: `CG.loop` is `cgLoopT` (induction on the fuel; `dot_eq_inner_tensor`,
+  `rnorm_eq_norm_tensor`, `rle_real`; GAP(N16));
+* `cg_real`: the iterate, the status (through `CG.statusOf`), the iterations, `matvecs` and the
+  recomputed `residualNorm` of `cgInPlace (fun x _ => A x) b x0 cfg (fun r _ => M r)` are those
+  of `cgT A M b x0 cfg.rtol cfg.atol (CG.maxIters nI cfg.maxIter)`.
+
+-- GAP(N16): `Tensor.dot` and `RNorm.rnorm` of a real tensor are not definitionally the
+-- `InnerProductSpace` inner product and norm of `ℝ^[I]`.
+-/
+
+@[expose] public section
+
+namespace SciLeanReborn.Spec.LinearAlgebra.CG
+
+open NumLean SciLeanReborn.Theory.LinearAlgebra.Krylov
+
+variable {I : Type} {nI : ℕ} [IndexType I nI]
+
+/-- The `Status` of the base file for an outcome of the Theory recurrence.
+Proof: not applicable (definition). -/
+def statusOf : CGOutcome → SciLeanReborn.LinearAlgebra.Status
+  | .converged => .converged
+  | .breakdown => .breakdown
+  | .maxIter => .maxIter
+
+/-- The loop at `ℝ` is `cgLoopT`, for every operator, preconditioner, threshold, fuel and state (the
+buffers `z` and `q` are ignored by the operators): the iterate, the status and the iterations.
+Proof: routine (induction on the fuel; `dot_eq_inner_tensor`, `rnorm_eq_norm_tensor`, `rle_real`;
+`by_cases` on the three tests and on `fuel = 0`). -/
+theorem loop_real (A M : ℝ^[I] → ℝ^[I]) (thr : ℝ) :
+    ∀ (fuel its : ℕ) (x r z p q : ℝ^[I]) (rho : ℝ),
+      ((Impl.LinearAlgebra.CG.loop (fun x _ => A x) (fun r _ => M r) thr fuel its x r z p q rho).1,
+          (Impl.LinearAlgebra.CG.loop (fun x _ => A x) (fun r _ => M r) thr fuel its x r z p q
+            rho).2.2.1,
+          (Impl.LinearAlgebra.CG.loop (fun x _ => A x) (fun r _ => M r) thr fuel its x r z p q
+            rho).2.2.2) =
+        ((cgLoopT A M thr fuel its x r p rho).1, statusOf (cgLoopT A M thr fuel its x r p rho).2.1,
+          (cgLoopT A M thr fuel its x r p rho).2.2)
+  | 0, its, x, r, z, p, q, rho => rfl
+  | fuel + 1, its, x, r, z, p, q, rho => by
+    unfold Impl.LinearAlgebra.CG.loop cgLoopT
+    simp only [dot_eq_inner_tensor, SciLeanReborn.Spec.LinearAlgebra.rle_real, Impl.LinearAlgebra.CG.converged,
+      rnorm_eq_norm_tensor]
+    by_cases hd : @inner ℝ _ InnerProductSpace.toInner p (A p) ≤ 0
+    · simp only [hd, decide_true, ↓reduceIte, statusOf]
+    · simp only [hd, decide_false, Bool.false_eq_true, ↓reduceIte]
+      by_cases hc : ‖r - (rho / @inner ℝ _ InnerProductSpace.toInner p (A p)) • A p‖ ≤ thr
+      · simp only [hc, decide_true, ↓reduceIte, statusOf]
+      · simp only [hc, decide_false, Bool.false_eq_true, ↓reduceIte]
+        by_cases hf : fuel = 0
+        · simp only [hf, ↓reduceIte, statusOf]
+        · simp only [hf, ↓reduceIte]
+          by_cases hr : @inner ℝ _ InnerProductSpace.toInner
+              (r - (rho / @inner ℝ _ InnerProductSpace.toInner p (A p)) • A p)
+              (M (r - (rho / @inner ℝ _ InnerProductSpace.toInner p (A p)) • A p)) ≤ 0
+          · simp only [hr, decide_true, ↓reduceIte, statusOf]
+          · simp only [hr, decide_false, Bool.false_eq_true, ↓reduceIte]
+            exact loop_real A M thr fuel _ _ _ _ _ _ _
+
+end SciLeanReborn.Spec.LinearAlgebra.CG
+
+namespace SciLeanReborn.Spec.LinearAlgebra
+
+open NumLean SciLeanReborn.Theory.LinearAlgebra.Krylov
+
+variable {I : Type} {nI : ℕ} [IndexType I nI]
+
+/-- Conjugate gradients at `ℝ` is `cgT`: for operators that ignore their buffers (the base `cg`),
+`cgInPlace` has the iterate, the status, the iterations of `cgT A M b x0 cfg.rtol cfg.atol
+(CG.maxIters nI cfg.maxIter)`, `matvecs` is the iterations plus `2` and `residualNorm` is
+`‖b - A x‖` of that iterate, for every operator, preconditioner and data.
+Proof: routine (`CG.loop_real`; `dot_eq_inner_tensor`, `rnorm_eq_norm_tensor`, `rle_real`,
+`rmax_real`; `by_cases` on the stopping test and on `ρ₀ ≤ 0`). -/
+theorem cg_real (A M : ℝ^[I] → ℝ^[I]) (b x0 : ℝ^[I])
+    (cfg : SciLeanReborn.LinearAlgebra.Config ℝ) :
+    let r := Impl.LinearAlgebra.cgInPlace (fun x _ => A x) b x0 cfg (fun r _ => M r)
+    let t := cgT A M b x0 cfg.rtol cfg.atol (Impl.LinearAlgebra.CG.maxIters nI cfg.maxIter)
+    r.x = t.1 ∧ r.status = CG.statusOf t.2.1 ∧ r.iterations = t.2.2 ∧ r.matvecs = t.2.2 + 2 ∧
+      r.residualNorm = ‖b - A t.1‖ := by
+  intro r t
+  simp only [r, t, Impl.LinearAlgebra.cgInPlace, cgT, Impl.LinearAlgebra.CG.threshold,
+    cgThresholdT, Impl.LinearAlgebra.CG.converged, rnorm_eq_norm_tensor, rle_real, rmax_real]
+  by_cases h0 : ‖b - A x0‖ ≤ max (cfg.rtol * ‖b‖) cfg.atol
+  · simp [h0, CG.statusOf]
+  · simp only [h0, decide_false, Bool.false_eq_true, ↓reduceIte, dot_eq_inner_tensor]
+    by_cases hr : @inner ℝ _ InnerProductSpace.toInner (b - A x0) (M (b - A x0)) ≤ 0
+    · simp [hr, CG.statusOf]
+    · simp only [hr, decide_false, Bool.false_eq_true, ↓reduceIte]
+      have h := CG.loop_real A M (max (cfg.rtol * ‖b‖) cfg.atol)
+        (Impl.LinearAlgebra.CG.maxIters nI cfg.maxIter) 0 x0 (b - A x0) (M (b - A x0))
+        (M (b - A x0)) (A x0)
+        (@inner ℝ _ InnerProductSpace.toInner (b - A x0) (M (b - A x0)))
+      generalize Impl.LinearAlgebra.CG.loop (fun x _ => A x) (fun r _ => M r)
+        (max (cfg.rtol * ‖b‖) cfg.atol) (Impl.LinearAlgebra.CG.maxIters nI cfg.maxIter) 0 x0
+        (b - A x0) (M (b - A x0)) (M (b - A x0)) (A x0)
+        (@inner ℝ _ InnerProductSpace.toInner (b - A x0) (M (b - A x0))) = a at h ⊢
+      generalize cgLoopT A M (max (cfg.rtol * ‖b‖) cfg.atol)
+        (Impl.LinearAlgebra.CG.maxIters nI cfg.maxIter) 0 x0 (b - A x0)
+        (M (b - A x0)) (@inner ℝ _ InnerProductSpace.toInner (b - A x0) (M (b - A x0))) = t at h ⊢
+      obtain ⟨a1, a2, a3, a4⟩ := a
+      obtain ⟨t1, t2, t3⟩ := t
+      simp only [Prod.mk.injEq] at h
+      obtain ⟨h1, h2, h3⟩ := h
+      subst h1 h2 h3
+      simp [CG.statusOf]
+
+end SciLeanReborn.Spec.LinearAlgebra
