@@ -120,10 +120,10 @@ def tridiagonal : Option (Float^[4]) :=
   LinearAlgebra.solveTridiagonal ⊞[0.0, -1, -1, -1] ⊞[2.0, 2, 2, 2] ⊞[-1.0, -1, -1, 0]
     ⊞[1.0, 0, 0, 1]
 
--- `noncomputable` on the constants below whose entry point is still `sorry` (the Krylov ones):
+-- `noncomputable` on the constants below whose entry point is still `sorry` (`gmresConvection`):
 -- drop it when that entry point is implemented (a closed constant would run at module
 -- initialization). The direct solvers, `qr`, `lineFit`, `lineFitMinNorm`, `schur`,
--- `schurEigenvalues` and `svd` are computable.
+-- `schurEigenvalues`, `svd`, `ritzValues` and `cgLaplacian` are computable.
 /-- Cholesky factorization of a 3×3 symmetric positive definite matrix. -/
 def cholesky : Option (LinearAlgebra.Cholesky Float (Fin 3)) :=
   LinearAlgebra.Cholesky.factor
@@ -174,7 +174,7 @@ def ritzValues : Float^[5] :=
   (LinearAlgebra.lanczos (laplacian1D 20) (Tensor.ofFn fun _ : Fin 20 => 1) 5).ritzValues
 
 /-- Conjugate gradients on the 1D Laplacian given matrix-free. -/
-noncomputable def cgLaplacian : LinearAlgebra.Result Float (Float^[20]) :=
+def cgLaplacian : LinearAlgebra.Result Float (Float^[20]) :=
   LinearAlgebra.cg (fun x => laplacian1D 20 x) (Tensor.ofFn fun _ : Fin 20 => 1) 0
     { rtol := 1e-10 }
 

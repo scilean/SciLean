@@ -3,6 +3,7 @@ module
 public import SciLeanReborn.Basic
 public import SciLeanReborn.LinearAlgebra.Basic
 public import SciLeanReborn.LinearAlgebra.Impl.Arnoldi
+public import SciLeanReborn.LinearAlgebra.Impl.CG
 public import SciLeanReborn.LinearAlgebra.Impl.Cholesky
 public import SciLeanReborn.LinearAlgebra.Impl.Givens
 public import SciLeanReborn.LinearAlgebra.Impl.Hessenberg
@@ -490,7 +491,7 @@ Cost per iteration: one `A`, one `M` and `O(n)`. -/
 -- `ρ ≤ machinePrec · ‖r‖ ‖z‖` (for `ρ₀` and `ρ'`).
 def cgInPlace (A : R^[I] → R^[I] → R^[I]) (b x0 : R^[I]) (cfg : Config R := {})
     (M : R^[I] → R^[I] → R^[I] := fun r _ => r) : Result R (R^[I]) :=
-  sorry
+  Impl.LinearAlgebra.cgInPlace A b x0 cfg M
 
 /-- Conjugate gradients for a pure operator and preconditioner, defined from `cgInPlace` (which
 then ignores its buffers). -/

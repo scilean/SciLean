@@ -960,3 +960,139 @@ def lanczos_ritz_max(n, k):
 rmax, rmin = lanczos_ritz_max(2000, 60)
 print("benchmark linalg.eigen-iterative: n = 2000, k = 60: largest Ritz value", repr(rmax),
       " smallest", repr(rmin), " lambda_max(A) =", repr(2 - 2 * np.cos(2000 * np.pi / 2001)))
+
+# Phase 7: conjugate gradients (`LinearAlgebra.cgInPlace`, `Impl/CG.lean`, `checkCGWith`).
+# `cg_model` is the recurrence of `cgInPlace`, event by event, in NumPy 2.3.3 (the same arithmetic
+# as the Lean code up to the order of summation of the dot products and norms). Order of the tests:
+# the stopping test `||r|| <= max(rtol ||b||, atol)` for `x0`, then the breakdown `rho0 <= 0`; each
+# iteration `q = A p`, `delta = p.q`, breakdown `delta <= 0` (counted, `x` unchanged),
+# `x += alpha p`, `r -= alpha q`, the iteration is counted, stopping test, budget (`maxIter`),
+# `z = M r`, `rho' = r.z`, breakdown `rho' <= 0`, `p = z + (rho'/rho) p`; then
+# `matvecs = iterations + 2`. `scipy.sparse.linalg.cg` (SciPy 1.16.2) stops on `||r|| <
+# max(atol, rtol ||b||)` at the start of the next iteration and reports no iteration count, so it
+# is compared by `x` only.
+from scipy.sparse.linalg import cg as sp_cg, LinearOperator
+
+
+def cg_model(A, b, x0, rtol=1e-5, atol=0.0, maxiter=0, Minv=None):
+    n = len(b)
+    A = np.asarray(A)
+    mv = (lambda v: A @ v) if not callable(A) else A
+    M = Minv if Minv is not None else (lambda r: r.copy())
+    thr = max(rtol * np.linalg.norm(b), atol)
+    budget = maxiter if maxiter != 0 else 10 * n
+    x = x0.copy()
+    r = b - mv(x)
+    if np.linalg.norm(r) <= thr:
+        return x, "converged", 0, 2
+    z = M(r)
+    rho = r @ z
+    if rho <= 0:
+        return x, "breakdown", 0, 2
+    p = z.copy()
+    its = 0
+    status = "maxIter"
+    while its < budget:
+        q = mv(p)
+        delta = p @ q
+        if delta <= 0:
+            its += 1
+            status = "breakdown"
+            break
+        alpha = rho / delta
+        x = x + alpha * p
+        r = r - alpha * q
+        its += 1
+        if np.linalg.norm(r) <= thr:
+            status = "converged"
+            break
+        if its == budget:
+            status = "maxIter"
+            break
+        z = M(r)
+        rho2 = r @ z
+        if rho2 <= 0:
+            status = "breakdown"
+            break
+        p = z + (rho2 / rho) * p
+        rho = rho2
+    return x, status, its, its + 2
+
+
+def cg_scipy(A, b, x0, rtol=1e-5, atol=0.0, maxiter=None, Minv=None):
+    n = len(b)
+    M = None if Minv is None else LinearOperator((n, n), matvec=Minv)
+    x, info = sp_cg(A, b, x0=x0, rtol=rtol, atol=atol, maxiter=maxiter, M=M)
+    return x, info
+
+
+def cg_report(name, A, b, x0, rtol, atol=0.0, maxiter=0, Minv=None, scipy_maxiter=None):
+    xm, st, its, mv = cg_model(A, b, x0, rtol, atol, maxiter, Minv)
+    xs, info = cg_scipy(A, b, x0, rtol, atol, scipy_maxiter, Minv)
+    res = np.linalg.norm(b - A @ xm)
+    print(f"cg {name}: model status {st} iterations {its} matvecs {mv} residual {res!r}"
+          f" |x_model - x_scipy|_max {np.abs(xm - xs).max()!r} scipy info {info}")
+    print(f"cg {name}: x_model sum {float(xm.sum())!r} sum|x| {float(np.abs(xm).sum())!r}"
+          f" x_scipy sum {float(xs.sum())!r}")
+    return xm, xs
+
+
+lap20c = 2 * np.eye(20) - np.eye(20, k=1) - np.eye(20, k=-1)
+ones20 = np.ones(20)
+xex20 = np.array([(i + 1) * (20 - i) / 2 for i in range(20)])
+print("cg laplacian20: exact solution error of A x*=b:", np.abs(lap20c @ xex20 - ones20).max())
+xm, xs = cg_report("laplacian20 rtol 1e-10", lap20c, ones20, np.zeros(20), 1e-10)
+print("cg laplacian20: |x_model - exact| =", np.abs(xm - xex20).max(), " |x_scipy - exact| =",
+      np.abs(xs - xex20).max(), " ||b - A x_model|| =", np.linalg.norm(ones20 - lap20c @ xm))
+print("cg laplacian20: x_model =", repr(xm.tolist()))
+for mi in (3, 7):
+    xm, xs = cg_report(f"laplacian20 maxIter {mi}", lap20c, ones20, np.zeros(20), 1e-10,
+                       maxiter=mi, scipy_maxiter=mi)
+    print(f"cg laplacian20 maxIter {mi}: x_model =", repr(xm.tolist()))
+
+n50 = 50
+cho50 = np.array([[60.0 if i == j else (((7 * (i + j) + i * j) % 11) - 5.0) / 10.0
+                   for j in range(n50)] for i in range(n50)])
+b50 = np.array([i - 20.0 for i in range(n50)])
+print("cg cholD50: symmetric", np.abs(cho50 - cho50.T).max(), " min eig",
+      np.linalg.eigvalsh(cho50)[0], " cond", np.linalg.cond(cho50))
+xm, xs = cg_report("choleskyD50 rtol 1e-10", cho50, b50, np.zeros(n50), 1e-10)
+xd = np.linalg.solve(cho50, b50)
+print("cg cholD50: |x_model - solve| =", np.abs(xm - xd).max(), " sum solve =", repr(float(xd.sum())))
+dg = np.diag(cho50)
+xmj, xsj = cg_report("choleskyD50 Jacobi rtol 1e-10", cho50, b50, np.zeros(n50), 1e-10,
+                     Minv=lambda r: r / dg)
+# the scaled matrix S A S, S = diag(1 + (i % 4) / 2): Jacobi is no longer a scalar
+sc50 = np.array([1.0 + (i % 4) / 2 for i in range(n50)])
+cgs50 = (sc50[:, None] * cho50) * sc50[None, :]
+dgs = np.diag(cgs50)
+print("cg scaled50: min eig", np.linalg.eigvalsh(cgs50)[0], " cond", np.linalg.cond(cgs50))
+xm, xs = cg_report("scaled50 rtol 1e-10", cgs50, b50, np.zeros(n50), 1e-10)
+xmj, xsj = cg_report("scaled50 Jacobi rtol 1e-10", cgs50, b50, np.zeros(n50), 1e-10,
+                     Minv=lambda r: r / dgs)
+xds = np.linalg.solve(cgs50, b50)
+print("cg scaled50: |x_model - solve| =", np.abs(xm - xds).max(), " |x_jacobi - solve| =",
+      np.abs(xmj - xds).max(), " sum solve =", repr(float(xds.sum())))
+# `x0 = 0` versus a generic `x0`
+x0g = np.array([((3 * i) % 7) - 3.0 for i in range(n50)])
+xm, xs = cg_report("choleskyD50 x0 generic rtol 1e-10", cho50, b50, x0g, 1e-10)
+# exact `x0`: 0 iterations, converged, matvecs = 2; `b = 0`: 0 iterations
+print("cg exact x0:", cg_model(lap20c, ones20, xex20, 1e-10)[1:])
+print("cg b = 0:", cg_model(lap20c, np.zeros(20), np.zeros(20), 1e-10)[1:])
+xm, xs = cg_report("laplacian20 b = 0, x0 = ones, atol 1e-8", lap20c, np.zeros(20), ones20, 1e-10,
+                   atol=1e-8)
+# breakdowns (dyadic data, exact in Float)
+Ai = np.diag([1.0, -2.0])
+print("cg breakdown delta:", cg_model(Ai, np.array([1.0, 1.0]), np.zeros(2), 1e-5))
+print("cg breakdown rho0 (M = -I):",
+      cg_model(np.diag([2.0, 3.0]), np.array([1.0, 2.0]), np.zeros(2), 1e-5, Minv=lambda r: -r))
+print("cg breakdown rho' (A = 2 I, rtol = atol = -1):",
+      cg_model(2 * np.eye(2), np.array([1.0, 2.0]), np.zeros(2), -1.0, -1.0))
+print("cg exact x0 with negative threshold (rho0 = 0):",
+      cg_model(lap20c, ones20, xex20, -1.0, -1.0)[1:])
+# entries 0, 17 and 49 of the iterates of the three 50x50 cases (`b_i = i - 20`, `rtol = 1e-10`)
+for name, Am, Mi in [("choleskyD50", cho50, None), ("scaled50", cgs50, None),
+                     ("scaled50 Jacobi", cgs50, lambda r: r / dgs)]:
+    xm_, _, its_, _ = cg_model(Am, b50, np.zeros(n50), 1e-10, Minv=Mi)
+    print(f"cg {name} (its {its_}): x[0], x[17], x[49] =", repr(xm_[[0, 17, 49]].tolist()),
+          " sum", repr(float(xm_.sum())), " sum|x|", repr(float(np.abs(xm_).sum())))
