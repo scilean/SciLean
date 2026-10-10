@@ -36,6 +36,7 @@ public import SciLeanReborn.LinearAlgebra.Theory.LeastSquares
 public import SciLeanReborn.LinearAlgebra.Theory.MinNorm
 public import SciLeanReborn.LinearAlgebra.Theory.QR
 public import SciLeanReborn.LinearAlgebra.Theory.QRAlgorithm
+public import SciLeanReborn.LinearAlgebra.Theory.Ritz
 public import SciLeanReborn.LinearAlgebra.Theory.Rotation
 public import SciLeanReborn.LinearAlgebra.Theory.Schur
 public import SciLeanReborn.LinearAlgebra.Theory.SVD
