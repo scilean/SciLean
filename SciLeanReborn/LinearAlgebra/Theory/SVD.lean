@@ -24,6 +24,8 @@ The diagonal of an `IsSVD` is Mathlib's sequence of singular values
 (`transpose_mul_self_of_orthonormal`, `IsSVD.transpose_mul_self`), so the characteristic
 polynomial of `T* T` for `T = toEuclideanLin A` is that of `diag (σ²)`
 (`charpoly_eq_of_orthogonal_conj`), and its eigenvalues, sorted in nonincreasing order, are `σ²`.
+Conversely every real matrix has such a decomposition (`exists_isSVD`), built from the orthonormal
+eigenvectors of `Aᵀ A` (the spectral theorem for `T* T`).
 -/
 
 @[expose] public section
@@ -138,5 +140,89 @@ theorem sigma_eq_singularValues {A U : Matrix (Fin m) (Fin n) ℝ} {σ : Fin n �
   have he := congrFun (List.ofFn_injective hsorted) i
   rw [T.singularValues_fin hn i]
   rw [he, Real.sqrt_sq (h.nonneg i)]
+
+/-- **Existence of the SVD**: every real `m × n` matrix has an `IsSVD` whose diagonal is the
+sequence of its singular values (Mathlib's `LinearMap.singularValues` of `toEuclideanLin A`).
+Proof: routine (the spectral theorem for `T* T`, `T = toEuclideanLin A`: `V` has the orthonormal
+eigenvectors `vᵢ` of `Aᵀ A` as columns, so `Vᵀ V = 1` and `Aᵀ A V = V diag λ`; with `W = A V`,
+`Wᵀ W = diag λ` and `σᵢ = √λᵢ` (`LinearMap.singularValues_fin`); `uᵢ = wᵢ / σᵢ` for `σᵢ ≠ 0`
+and `0` otherwise, where `wᵢ = 0` since `‖wᵢ‖² = λᵢ = 0`; so `U diag σ = W` and
+`A = W Vᵀ = U diag σ Vᵀ`; antitone by `LinearMap.singularValues_antitone`). -/
+theorem exists_isSVD (A : Matrix (Fin m) (Fin n) ℝ) :
+    ∃ U V, IsSVD A U (fun i => (Matrix.toEuclideanLin A).singularValues i) V := by
+  set T := toEuclideanLin A
+  have hn : Module.finrank ℝ (EuclideanSpace ℝ (Fin n)) = n := finrank_euclideanSpace_fin
+  have hT := T.isSymmetric_adjoint_comp_self
+  set b := hT.eigenvectorBasis hn
+  set lam : Fin n → ℝ := hT.eigenvalues hn
+  set σ : Fin n → ℝ := fun i => T.singularValues i with hσdef
+  have hσ2 : ∀ i, σ i ^ 2 = lam i := fun i => T.sq_singularValues_fin hn i
+  have hσ0 : ∀ i, 0 ≤ σ i := fun i => T.singularValues_nonneg i
+  let V : Matrix (Fin n) (Fin n) ℝ := Matrix.of fun r j => b j r
+  -- the columns of `V` are orthonormal
+  have hVV : Vᵀ * V = 1 := by
+    ext i j
+    have := orthonormal_iff_ite.mp b.orthonormal i j
+    simp only [PiLp.inner_apply] at this
+    rw [Matrix.mul_apply, Matrix.one_apply, ← this]
+    simp [V, mul_comm]
+  have hVV' : V * Vᵀ = 1 := (Matrix.mul_eq_one_comm_of_equiv (Equiv.refl _)).mp hVV
+  -- the columns of `V` are eigenvectors of `Aᵀ A`
+  have hev : ∀ j r, ((Aᵀ * A) *ᵥ (fun k => b j k)) r = lam j * b j r := by
+    intro j r
+    have key : ∀ x, (T.adjoint ∘ₗ T) x = toEuclideanLin (Aᵀ * A) x := fun x => by
+      rw [adjoint_comp_toEuclideanLin]
+    have := hT.apply_eigenvectorBasis hn j
+    rw [key] at this
+    have := congrArg (fun x : EuclideanSpace ℝ (Fin n) => x r) this
+    simpa [Matrix.toLpLin_apply] using this
+  have hAV : Aᵀ * A * V = V * diagonal lam := by
+    ext r j
+    rw [mul_diagonal, show V r j * lam j = lam j * b j r from mul_comm _ _, ← hev j r]
+    simp [V, Matrix.mul_apply, Matrix.mulVec, dotProduct]
+  set W := A * V with hW
+  have hWW : Wᵀ * W = diagonal lam := by
+    rw [hW, transpose_mul, Matrix.mul_assoc, ← Matrix.mul_assoc Aᵀ, hAV, ← Matrix.mul_assoc, hVV,
+      Matrix.one_mul]
+  have hgram : ∀ i j, ∑ r, W r i * W r j = if i = j then lam i else 0 := by
+    intro i j
+    have := congrFun (congrFun hWW i) j
+    rw [Matrix.mul_apply, diagonal_apply] at this
+    simpa using this
+  -- a column with `σᵢ = 0` is zero
+  have hzero : ∀ i, σ i = 0 → ∀ r, W r i = 0 := by
+    intro i hi r
+    have h1 : ∑ r, W r i * W r i = 0 := by rw [hgram, ite_eq_left rfl, ← hσ2, hi]; ring
+    exact mul_self_eq_zero.mp
+      ((Finset.sum_eq_zero_iff_of_nonneg (fun r _ => mul_self_nonneg (W r i))).mp h1 r
+        (Finset.mem_univ _))
+  let U : Matrix (Fin m) (Fin n) ℝ := Matrix.of fun r i => if σ i = 0 then 0 else W r i / σ i
+  have hUσ : U * diagonal σ = W := by
+    ext r i
+    rw [mul_diagonal]
+    simp only [U, Matrix.of_apply]
+    split_ifs with h
+    · rw [zero_mul, hzero i h r]
+    · exact div_mul_cancel₀ _ h
+  refine ⟨U, V, ⟨?_, ?_, hσ0, ?_, ?_⟩⟩
+  · rw [hUσ, hW, Matrix.mul_assoc, hVV', Matrix.mul_one]
+  · rw [Matrix.mem_orthogonalGroup_iff']
+    exact hVV
+  · intro a c hac
+    exact T.singularValues_antitone (Fin.val_le_of_le hac)
+  · intro i j hi hj
+    have hi' : σ i ≠ 0 := hi.ne'
+    have hj' : σ j ≠ 0 := hj.ne'
+    have e : (Uᵀ * U) i j = (∑ r, W r i * W r j) / (σ i * σ j) := by
+      rw [Matrix.mul_apply, Finset.sum_div]
+      refine Finset.sum_congr rfl fun r _ => ?_
+      simp only [U, Matrix.transpose_apply, Matrix.of_apply, hi', hj', ↓reduceIte]
+      rw [div_mul_div_comm]
+    rw [e, hgram, Matrix.one_apply]
+    split_ifs with h
+    · subst h
+      rw [← hσ2, sq]
+      exact div_self (mul_ne_zero hi' hi')
+    · exact zero_div _
 
 end SciLeanReborn.Theory.LinearAlgebra.SVD
