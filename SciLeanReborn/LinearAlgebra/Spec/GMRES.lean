@@ -29,7 +29,9 @@ their buffers (`fun x _ => A x`, `fun r _ => M r`), is its mirror, with no hypot
   cycle reuses it, `start_real` with `g` reset), by induction on the fuel;
 * `gmres_real`: `gmresInPlace` at `ℝ` for operators that ignore their buffers has the iterate, the
   status (through `CG.statusOf`), the iterations, `matvecs = iterations + cycles + 1` and the
-  recomputed `residualNorm` of `gmresT`, from the zero storage (`zero_real`).
+  recomputed `residualNorm` of `gmresT`, from the zero storage (`zero_real`);
+* `gmres_minimizes`: the base theorem at `ℝ`, from `gmres_real` with `M = fun v => v` and
+  `gmresT_minimizes` of `Theory/GMRES.lean`.
 -/
 
 @[expose] public section
@@ -382,5 +384,29 @@ theorem gmres_real (A M : ℝ^[I] → ℝ^[I]) (b x0 : ℝ^[I])
   obtain ⟨h1, h2, h3, h4⟩ := h
   subst h1 h2 h3 h4
   exact ⟨rfl, rfl, rfl, rfl, rfl⟩
+
+/-- **GMRES minimizes the residual** at `ℝ` (the statement of the base `gmres_minimizes`, with
+`gmres A b x0 cfg (fun v => v) restart` unfolded to
+`gmresInPlace (fun x _ => A x) b x0 cfg (fun r _ => r) restart`): for a linear `A`, without
+preconditioning and without a restart within the run (`restart = 0` or `iterations ≤ restart`),
+the returned `x` lies in `x₀ + K_k(A, r₀)` with `k = iterations` and `r₀ = b - A x₀`, and minimizes
+`‖b - A y‖` over it, for every status.
+Proof: routine (`gmres_real` with `M = fun v => v`: the result is `gmresT`; then
+`gmresT_minimizes`). -/
+theorem gmres_minimizes (A : ℝ^[I] →ₗ[ℝ] ℝ^[I]) (b x0 : ℝ^[I])
+    (cfg : SciLeanReborn.LinearAlgebra.Config ℝ) (restart : ℕ)
+    (r : SciLeanReborn.LinearAlgebra.Result ℝ (ℝ^[I]))
+    (hr : Impl.LinearAlgebra.gmresInPlace (fun x _ => A x) b x0 cfg (fun r _ => r) restart = r)
+    (hrestart : restart = 0 ∨ r.iterations ≤ restart) :
+    r.x - x0 ∈ SciLeanReborn.LinearAlgebra.krylov A (b - A x0) r.iterations ∧
+      ∀ y ∈ SciLeanReborn.LinearAlgebra.krylov A (b - A x0) r.iterations,
+        ‖b - A r.x‖ ≤ ‖b - A (x0 + y)‖ := by
+  have h := gmres_real (⇑A) (fun v => v) b x0 cfg restart
+  simp only at h
+  rw [hr] at h
+  obtain ⟨hx, -, hi, -, -⟩ := h
+  rw [hi] at hrestart
+  rw [hx, hi]
+  exact gmresT_minimizes A b x0 cfg.rtol cfg.atol _ restart hrestart
 
 end SciLeanReborn.Spec.LinearAlgebra

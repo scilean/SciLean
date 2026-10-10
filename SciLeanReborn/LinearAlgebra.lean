@@ -1300,14 +1300,18 @@ restart within the run (`restart = 0` or `iterations ≤ restart`), the returned
 `x₀ + K_k(A, r₀)` with `k = iterations` and `r₀ = b - A x₀`, and minimizes `‖b - A y‖` over it.
 For every status (after a breakdown `x` minimizes over the smaller space, which gives the same
 minimum).
-Proof: planned (`arnoldi_relation`: for `y = x₀ + V_k z`, `b - A y = V_{k+1} (β e₀ - H̄_k z)`
-with orthonormal `V_{k+1}`; the Givens rotations solve that small least squares problem
-exactly, `lstsq_isMin`-style). -/
+Proof: medium (`Spec.LinearAlgebra.gmres_minimizes`: `gmres` at `ℝ` is the Mathlib-only
+recurrence `gmresT` (`gmres_real`); without a restart within the run its result is that of the
+first cycle (`gmresT_minimizes`), whose invariant (`GmresInv`, `cycleT_post`) holds the Arnoldi
+relation in the basis `U` rotated by the Givens rotations, `A vₗ = Σ_{i ≤ l} Rᵢₗ Uᵢ` with `R`
+upper triangular, and `r₀ = Σᵢ gᵢ Uᵢ`; back substitution solves `R y = g` (`backSolveT_spec`), so
+the residual is one term `gₜ Uₜ` of the last basis vector (`0` after a lucky breakdown with
+`rⱼⱼ ≠ 0`), orthogonal to `A K_k`, and Pythagoras gives the minimum (`GmresPost.minimizes`)). -/
 theorem gmres_minimizes (A : ℝ^[I] →ₗ[ℝ] ℝ^[I]) (b x0 : ℝ^[I]) (cfg : Config ℝ) (restart : ℕ)
     (r : Result ℝ (ℝ^[I])) (hr : gmres A b x0 cfg (fun v => v) restart = r)
     (hrestart : restart = 0 ∨ r.iterations ≤ restart) :
     r.x - x0 ∈ krylov A (b - A x0) r.iterations ∧
       ∀ y ∈ krylov A (b - A x0) r.iterations, ‖b - A r.x‖ ≤ ‖b - A (x0 + y)‖ :=
-  sorry
+  Spec.LinearAlgebra.gmres_minimizes A b x0 cfg restart r hr hrestart
 
 end SciLeanReborn.LinearAlgebra

@@ -59,6 +59,12 @@ the orthonormality of `U`, its span and the Krylov spaces. `gmresInv_init` start
 `GmresInv.step_breakdown` are its three outcomes; `GmresPost` is the state where the cycle stops
 (`GmresInv.post`, `GmresPost.rel_breakdown`, `GmresPost.span_eq_krylov`), reached by every run of
 the cycle (`cycleT_post`, `cycleT_first_post`).
+
+The minimization: back substitution solves the triangular system (`backSolveT_spec`), so the
+iterate `x₀ + Σ_{l < cols} y_l v_l` of the first cycle leaves the residual `Σ_{cols ≤ i ≤ t} gᵢ Uᵢ`,
+orthogonal to `A K_steps`, and minimizes `‖b - A (x₀ + y)‖` over `K_steps` (`norm_res_le_of_orth`,
+`GmresPost.minimizes`); without a restart within the run the result of `gmresT` is that of the
+first cycle (`cycleT_steps`, `gmresOuterT_cases`, `gmresOuterT_first`), hence `gmresT_minimizes`.
 -/
 
 @[expose] public section
@@ -1447,5 +1453,407 @@ theorem cycleT_first_post {A M : E → E} (hB : ∀ v, A (M v) = B v) (hr₀ : r
       (cycleT A M m thr fuel 0 (startT GMRESStoreT.zero r₀ ‖r₀‖)).2.1
       (cycleT A M m thr fuel 0 (startT GMRESStoreT.zero r₀ ‖r₀‖)).2.2.1 t :=
   cycleT_post hB m thr fuel 0 _ _ (gmresInv_init hr₀)
+
+/-! ### Back substitution and the basis combination -/
+
+/-- The inner loop of `backStepT` is a subtraction of a sum.
+Proof: routine (induction on the length, `Finset.sum_eq_sum_Ico_succ_bot`). -/
+theorem foldl_sub_range' (f : ℕ → ℝ) :
+    ∀ (n a : ℕ) (x : ℝ),
+      (List.range' a n).foldl (fun acc l => acc - f l) x = x - ∑ l ∈ Finset.Ico a (a + n), f l := by
+  intro n
+  induction n with
+  | zero => intro a x; simp
+  | succ n ih =>
+    intro a x
+    rw [List.range'_succ, List.foldl_cons, ih (a + 1),
+      Finset.sum_eq_sum_Ico_succ_bot (show a < a + (n + 1) by omega)]
+    rw [show a + 1 + n = a + (n + 1) by omega]
+    ring
+
+/-- `combineT c V y = Σ_{i < c} yᵢ • vᵢ`.
+Proof: routine (induction on `c`, `List.range_succ`). -/
+theorem combineT_eq (c : ℕ) (V : ℕ → E) (y : ℕ → ℝ) :
+    combineT c V y = ∑ i ∈ Finset.range c, y i • V i := by
+  unfold combineT
+  induction c with
+  | zero => simp
+  | succ c ih => rw [List.range_succ, List.foldl_append, ih, Finset.sum_range_succ]; simp
+
+/-- The invariant of the back substitution after `r ≤ c` passes: the rows `i ≥ c - r` of the
+leading `c × c` block are solved, `H i i yᵢ + Σ_{i < l < c} H i l y_l = gᵢ`.
+Proof: routine (induction on `r`; pass `r` writes only the row `c - 1 - r`, from the solved rows
+after it, by `foldl_sub_range'`). -/
+theorem backSolveT_fold {c : ℕ} {H : ℕ → ℕ → ℝ} {g : ℕ → ℝ} (hdiag : ∀ i, i < c → H i i ≠ 0) :
+    ∀ r, r ≤ c → ∀ i, c - r ≤ i → i < c →
+      H i i * (List.range r).foldl (backStepT c H g) (fun _ => 0) i +
+        ∑ l ∈ Finset.Ico (i + 1) c, H i l * (List.range r).foldl (backStepT c H g) (fun _ => 0) l =
+          g i := by
+  intro r
+  induction r with
+  | zero => intro _ i hi hic; omega
+  | succ r ih =>
+    intro hr i hi hic
+    rw [List.range_succ, List.foldl_append, List.foldl_cons, List.foldl_nil]
+    generalize hy : (List.range r).foldl (backStepT c H g) (fun _ => 0) = y at ih ⊢
+    have ih' := ih (by omega)
+    simp only [backStepT]
+    rw [foldl_sub_range', show c - 1 - r + 1 + (c - (c - 1 - r + 1)) = c by omega]
+    have hoff : ∀ l, c - 1 - r < l →
+        Function.update y (c - 1 - r)
+          ((g (c - 1 - r) - ∑ l ∈ Finset.Ico (c - 1 - r + 1) c, H (c - 1 - r) l * y l) /
+            H (c - 1 - r) (c - 1 - r)) l = y l :=
+      fun l hl => Function.update_of_ne (by omega) _ _
+    rcases Nat.lt_or_ge (c - 1 - r) i with hi' | hi'
+    · rw [hoff i hi', Finset.sum_congr rfl fun l hl => by
+        rw [hoff l (by have := (Finset.mem_Ico.mp hl).1; omega)]]
+      exact ih' i (by omega) hic
+    · obtain rfl : i = c - 1 - r := by omega
+      have hs : ∑ l ∈ Finset.Ico (c - 1 - r + 1) c, H (c - 1 - r) l *
+            Function.update y (c - 1 - r)
+              ((g (c - 1 - r) - ∑ l ∈ Finset.Ico (c - 1 - r + 1) c, H (c - 1 - r) l * y l) /
+                H (c - 1 - r) (c - 1 - r)) l =
+          ∑ l ∈ Finset.Ico (c - 1 - r + 1) c, H (c - 1 - r) l * y l :=
+        Finset.sum_congr rfl fun l hl => by
+          rw [hoff l (by have := (Finset.mem_Ico.mp hl).1; omega)]
+      rw [hs, Function.update_self]
+      field_simp [hdiag _ hic]
+      ring
+
+/-- **Back substitution solves the triangular system**: for an upper triangular leading `c × c`
+block (`H i l = 0` for `l < i < c`) with nonzero diagonal, `y = backSolveT c H g` has
+`Σ_{l < c} H i l y_l = gᵢ` for `i < c`.
+Proof: routine (`backSolveT_fold` at `r = c`; the entries left of the diagonal vanish). -/
+theorem backSolveT_spec {c : ℕ} {H : ℕ → ℕ → ℝ} {g : ℕ → ℝ} (hdiag : ∀ i, i < c → H i i ≠ 0)
+    (htri : ∀ i l, i < c → l < i → H i l = 0) :
+    ∀ i, i < c → ∑ l ∈ Finset.range c, H i l * backSolveT c H g l = g i := by
+  intro i hi
+  have h := backSolveT_fold (g := g) hdiag c le_rfl i (by omega) hi
+  rw [← Finset.sum_range_add_sum_Ico _ (show i + 1 ≤ c by omega), Finset.sum_range_succ,
+    Finset.sum_eq_zero (fun l hl => by rw [htri i l hi (Finset.mem_range.mp hl), zero_mul]),
+    zero_add]
+  exact h
+
+/-! ### The residual of the first cycle is minimal -/
+
+/-- **Pythagoras**: if `x - x₀ ∈ K` and the residual `b - A x` is orthogonal to `A K`, then `x`
+minimizes `‖b - A (x₀ + y)‖` over `y ∈ K`.
+Proof: routine (`b - A (x₀ + y) = (b - A x) + A (x - x₀ - y)`,
+`norm_add_sq_eq_norm_sq_add_norm_sq_real`). -/
+theorem norm_res_le_of_orth (A : E →ₗ[ℝ] E) {b x x₀ : E} {K : Submodule ℝ E} (hx : x - x₀ ∈ K)
+    (horth : ∀ z ∈ K, inner ℝ (b - A x) (A z) = 0) :
+    ∀ y ∈ K, ‖b - A x‖ ≤ ‖b - A (x₀ + y)‖ := by
+  intro y hy
+  have hd : x - x₀ - y ∈ K := Submodule.sub_mem _ hx hy
+  have he : b - A (x₀ + y) = (b - A x) + A (x - x₀ - y) := by
+    simp only [map_sub, map_add]
+    abel
+  rw [he]
+  have h := norm_add_sq_eq_norm_sq_add_norm_sq_real (horth _ hd)
+  refine (mul_self_le_mul_self_iff (norm_nonneg _) (norm_nonneg _)).mpr ?_
+  rw [h]
+  exact le_add_of_nonneg_right (mul_self_nonneg _)
+
+/-- **The first cycle minimizes the residual**: at a stopping state `GmresPost A r₀ st steps cols t`
+of a linear `A` (no preconditioner) with `r₀ = b - A x₀ ≠ 0`, the iterate
+`x = x₀ + Σ_{l < cols} y_l v_l` with `y = backSolveT cols st.h st.g` has `x - x₀ ∈ K_steps(A, r₀)`
+and minimizes `‖b - A (x₀ + y)‖` over `y ∈ K_steps(A, r₀)`. The residual is
+`b - A x = Σ_{cols ≤ i ≤ t} gᵢ • Uᵢ`: `g_t • U_t` after a stop without breakdown (`cols = t`
+steps) or a breakdown with `r_tt = 0` (`cols = t`), and `0` after a lucky breakdown with
+`r_tt ≠ 0` (`cols = t + 1`).
+Proof: medium. `backSolveT_spec` gives `Σ_{l < cols} H i l y_l = gᵢ` (`i < cols`); every `A v_l`,
+`l < steps`, is `Σ_{i < cols} H i l • Uᵢ` (`GmresPost.rel` and the triangular shape, or
+`GmresPost.rel_breakdown` at `l = t`); so `A (x - x₀) = Σ_{i < cols} gᵢ • Uᵢ` and, with
+`r₀ = Σ_{i ≤ t} gᵢ • Uᵢ`, the residual is `Σ_{cols ≤ i ≤ t} gᵢ • Uᵢ`, orthogonal to every `A v_l`
+(`GmresPost.ortho`); `K_steps = span {v₀, …, v_{steps - 1}}` (`GmresPost.span_eq_krylov`), so the
+residual is orthogonal to `A K_steps` (`Submodule.span_induction`); then `norm_res_le_of_orth`. -/
+theorem GmresPost.minimizes (A : E →ₗ[ℝ] E) {b x₀ : E} (hr₀ : b - A x₀ ≠ 0) {st : GMRESStoreT E}
+    {steps cols t : ℕ} (hp : GmresPost (⇑A) (b - A x₀) st steps cols t) :
+    x₀ + combineT cols st.basis (backSolveT cols st.h st.g) - x₀ ∈
+        SciLeanReborn.LinearAlgebra.krylov (⇑A) (b - A x₀) steps ∧
+      ∀ y ∈ SciLeanReborn.LinearAlgebra.krylov (⇑A) (b - A x₀) steps,
+        ‖b - A (x₀ + combineT cols st.basis (backSolveT cols st.h st.g))‖ ≤ ‖b - A (x₀ + y)‖ := by
+  have hct : cols ≤ t + 1 := hp.cols_le.trans hp.steps_le
+  have hcs := hp.cols_le
+  -- back substitution
+  have hsolve : ∀ i, i < cols →
+      ∑ l ∈ Finset.range cols, st.h i l * backSolveT cols st.h st.g l = st.g i :=
+    backSolveT_spec (fun i hi => (hp.diag_pos i hi).ne')
+      (fun i l hi hli => hp.tri i l (by omega) hli)
+  -- every `A v_l`, `l < steps`, is a combination of `U₀, …, U_{cols - 1}`
+  have hAv : ∀ l, l < steps → A (st.basis l) =
+      ∑ i ∈ Finset.range cols, st.h i l • rotBasisUpTo st.cs st.sn steps st.basis i := by
+    intro l hl
+    rcases Nat.lt_or_ge l cols with hlc | hlc
+    · rw [hp.rel l hl (by omega), ← Finset.sum_range_add_sum_Ico _ (show l + 1 ≤ cols by omega),
+        Finset.sum_eq_zero (s := Finset.Ico (l + 1) cols) (fun i hi => by
+          rw [hp.tri i l hl (by have := (Finset.mem_Ico.mp hi).1; omega), zero_smul]),
+        add_zero]
+    · have h1 := hp.t_le_cols
+      have h2 := hp.steps_le
+      obtain rfl : l = t := by omega
+      obtain rfl : cols = l := by omega
+      exact hp.rel_breakdown le_rfl hl
+  -- the residual
+  have hres : b - A (x₀ + combineT cols st.basis (backSolveT cols st.h st.g)) =
+      ∑ i ∈ Finset.Ico cols (t + 1), st.g i • rotBasisUpTo st.cs st.sn steps st.basis i := by
+    have e1 : A (combineT cols st.basis (backSolveT cols st.h st.g)) =
+        ∑ i ∈ Finset.range cols, st.g i • rotBasisUpTo st.cs st.sn steps st.basis i := by
+      rw [combineT_eq, map_sum]
+      calc ∑ l ∈ Finset.range cols, A (backSolveT cols st.h st.g l • st.basis l)
+          = ∑ l ∈ Finset.range cols, backSolveT cols st.h st.g l •
+              ∑ i ∈ Finset.range cols, st.h i l • rotBasisUpTo st.cs st.sn steps st.basis i := by
+            refine Finset.sum_congr rfl fun l hl => ?_
+            rw [map_smul, hAv l (by have := Finset.mem_range.mp hl; omega)]
+        _ = ∑ i ∈ Finset.range cols, (∑ l ∈ Finset.range cols,
+              st.h i l * backSolveT cols st.h st.g l) •
+                rotBasisUpTo st.cs st.sn steps st.basis i := by
+            simp only [Finset.smul_sum, smul_smul, Finset.sum_smul]
+            rw [Finset.sum_comm]
+            refine Finset.sum_congr rfl fun i _ => Finset.sum_congr rfl fun l _ => ?_
+            rw [mul_comm]
+        _ = _ := Finset.sum_congr rfl fun i hi => by rw [hsolve i (Finset.mem_range.mp hi)]
+    have e2 : b - A (x₀ + combineT cols st.basis (backSolveT cols st.h st.g)) =
+        (b - A x₀) - A (combineT cols st.basis (backSolveT cols st.h st.g)) := by
+      rw [map_add]
+      abel
+    rw [e2, e1]
+    conv_lhs => rw [hp.res]
+    rw [← Finset.sum_range_add_sum_Ico _ hct]
+    abel
+  -- the residual is orthogonal to every `A v_l`, `l < steps`
+  have horthv : ∀ l, l < steps →
+      inner ℝ (b - A (x₀ + combineT cols st.basis (backSolveT cols st.h st.g)))
+        (A (st.basis l)) = 0 := by
+    intro l hl
+    rw [hres, hAv l hl, sum_inner]
+    refine Finset.sum_eq_zero fun i hi => ?_
+    rw [inner_sum]
+    refine Finset.sum_eq_zero fun i' hi' => ?_
+    have hi1 := Finset.mem_Ico.mp hi
+    have hi2 := Finset.mem_range.mp hi'
+    rw [real_inner_smul_left, real_inner_smul_right, hp.ortho i i' (by omega) (by omega),
+      if_neg' (by omega)]
+    ring
+  rcases Nat.eq_zero_or_pos steps with h0 | hpos
+  · have hc0 : cols = 0 := by omega
+    subst h0 hc0
+    rw [SciLeanReborn.LinearAlgebra.krylov_zero, combineT_eq]
+    refine ⟨by simp, fun z hz => ?_⟩
+    rw [Submodule.mem_bot] at hz
+    simp [hz]
+  · obtain ⟨s', hs'⟩ : ∃ s', steps = s' + 1 := ⟨steps - 1, by omega⟩
+    have hK := hp.span_eq_krylov A hr₀ s' (by have := hp.steps_le; omega)
+    rw [hs', ← hK]
+    have hx : x₀ + combineT cols st.basis (backSolveT cols st.h st.g) - x₀ ∈
+        Submodule.span ℝ (st.basis '' Set.Iic s') := by
+      rw [add_sub_cancel_left, combineT_eq]
+      refine Submodule.sum_mem _ fun l hl => Submodule.smul_mem _ _
+        (Submodule.subset_span ⟨l, ?_, rfl⟩)
+      have := Finset.mem_range.mp hl
+      exact Set.mem_Iic.mpr (by omega)
+    refine ⟨hx, norm_res_le_of_orth A hx ?_⟩
+    intro z hz
+    induction hz using Submodule.span_induction with
+    | mem z hz =>
+      obtain ⟨l, hl, rfl⟩ := hz
+      exact horthv l (by have := Set.mem_Iic.mp hl; omega)
+    | zero => simp
+    | add u v _ _ hu hv => rw [map_add A u v, inner_add_right, hu, hv, add_zero]
+    | smul a u _ hu => rw [map_smul A a u, real_inner_smul_right, hu, mul_zero]
+
+/-! ### The run is its first cycle -/
+
+/-- The step count of `cycleT` from `j ≤ m`: at least `j`, at most `m`, equal to `m` for a full
+cycle (`none`), and at least `j + 1` if there is fuel and `j < m`.
+Proof: routine (induction on the fuel; a step never reports `maxIter`). -/
+theorem cycleT_steps (A M : E → E) (m : ℕ) (thr : ℝ) :
+    ∀ (fuel j : ℕ) (s : GMRESStoreT E), j ≤ m →
+      j ≤ (cycleT A M m thr fuel j s).2.1 ∧ (cycleT A M m thr fuel j s).2.1 ≤ m ∧
+        ((cycleT A M m thr fuel j s).2.2.2 = none → (cycleT A M m thr fuel j s).2.1 = m) ∧
+        (0 < fuel → j < m → j + 1 ≤ (cycleT A M m thr fuel j s).2.1) := by
+  intro fuel
+  induction fuel with
+  | zero =>
+    intro j s hj
+    simp only [cycleT]
+    exact ⟨le_rfl, hj, fun h => absurd h (by simp), fun h => absurd h (lt_irrefl 0)⟩
+  | succ fuel ih =>
+    intro j s hjm
+    by_cases hj : j < m
+    · rcases hout : (gmresStepT A M j s).2 with _ | st
+      · simp only [cycleT, hj, ↓reduceIte, hout]
+        split_ifs with hthr
+        · dsimp only
+          exact ⟨by omega, by omega, fun h => absurd h (by simp), fun _ _ => le_rfl⟩
+        · obtain ⟨h1, h2, h3, -⟩ := ih (j + 1) _ (by omega)
+          exact ⟨by omega, h2, h3, fun _ _ => h1⟩
+      · cases st with
+        | converged =>
+          simp only [cycleT, hj, ↓reduceIte, hout]
+          exact ⟨by omega, by omega, fun h => absurd h (by simp), fun _ _ => le_rfl⟩
+        | breakdown =>
+          simp only [cycleT, hj, ↓reduceIte, hout]
+          exact ⟨by omega, by omega, fun h => absurd h (by simp), fun _ _ => le_rfl⟩
+        | maxIter => exact absurd hout (gmresStepT_snd_ne_maxIter A M j s)
+    · simp only [cycleT, hj, ↓reduceIte]
+      exact ⟨le_rfl, hjm, fun _ => by omega, fun _ h => by simp_all⟩
+
+/-- The iteration count of `gmresOuterT` never decreases.
+Proof: routine (induction on the fuel; a cycle adds its steps). -/
+theorem gmresOuterT_its_ge (A M : E → E) (b : E) (thr : ℝ) (maxIt m : ℕ) :
+    ∀ (fuel its cycles : ℕ) (x : E) (s : GMRESStoreT E),
+      its ≤ (gmresOuterT A M b thr maxIt m fuel its cycles x s).2.2.1 := by
+  intro fuel
+  induction fuel with
+  | zero => intro its cycles x s; simp [gmresOuterT]
+  | succ fuel ih =>
+    intro its cycles x s
+    simp only [gmresOuterT]
+    split_ifs
+    · exact le_rfl
+    · exact le_rfl
+    · exact le_rfl
+    · split
+      · exact Nat.le_add_right _ _
+      · exact le_trans (Nat.le_add_right _ _) (ih _ _ _ _)
+
+/-- `gmresOuterT` either stops without a cycle (`x` and `its` unchanged) or runs a cycle, which
+for `m ≥ 1` takes at least one step: then `its < maxIt` and the result has at least `its + 1`
+iterations.
+Proof: routine (`cycleT_steps`, `gmresOuterT_its_ge`). -/
+theorem gmresOuterT_cases (A M : E → E) (b : E) (thr : ℝ) (maxIt m : ℕ) (hm : 1 ≤ m)
+    (fuel its cycles : ℕ) (x : E) (s : GMRESStoreT E) :
+    ((gmresOuterT A M b thr maxIt m fuel its cycles x s).1 = x ∧
+        (gmresOuterT A M b thr maxIt m fuel its cycles x s).2.2.1 = its) ∨
+      (its < maxIt ∧ its + 1 ≤ (gmresOuterT A M b thr maxIt m fuel its cycles x s).2.2.1) := by
+  cases fuel with
+  | zero => left; simp [gmresOuterT]
+  | succ fuel =>
+    simp only [gmresOuterT]
+    split_ifs with h1 h2 h3
+    · exact Or.inl ⟨rfl, rfl⟩
+    · exact Or.inl ⟨rfl, rfl⟩
+    · exact Or.inl ⟨rfl, rfl⟩
+    · right
+      have hst := (cycleT_steps A M m thr (maxIt - its) 0
+        (startT { s with g := fun _ => 0 } (b - A x) ‖b - A x‖) (Nat.zero_le _)).2.2.2
+        (by omega) (by omega)
+      split
+      · dsimp only
+        exact ⟨by omega, by omega⟩
+      · exact ⟨by omega, le_trans (by omega) (gmresOuterT_its_ge A M b thr maxIt m _ _ _ _ _)⟩
+
+/-- The first pass of `gmresOuterT` from `its = 0`: it stops at `x` with `0` iterations, or (for
+`b - A x ≠ 0`, `0 < maxIt`) it returns the iterate `x + M (V y)` of the first cycle with its steps,
+or the first cycle was full (`none`) with fewer than `maxIt` steps and the run has more iterations
+than the first cycle.
+Proof: routine (unfold one pass; `gmresOuterT_cases` after a full cycle). -/
+theorem gmresOuterT_first (A M : E → E) (b : E) (thr : ℝ) (maxIt m : ℕ) (hm : 0 < maxIt → 1 ≤ m)
+    (fuel cycles : ℕ) (x : E) (s : GMRESStoreT E) :
+    ((gmresOuterT A M b thr maxIt m (fuel + 1) 0 cycles x s).1 = x ∧
+        (gmresOuterT A M b thr maxIt m (fuel + 1) 0 cycles x s).2.2.1 = 0) ∨
+      (b - A x ≠ 0 ∧ 0 < maxIt ∧
+        (((gmresOuterT A M b thr maxIt m (fuel + 1) 0 cycles x s).1 =
+            x + M (combineT
+              (min (cycleT A M m thr maxIt 0
+                (startT { s with g := fun _ => 0 } (b - A x) ‖b - A x‖)).2.2.1 m)
+              (cycleT A M m thr maxIt 0
+                (startT { s with g := fun _ => 0 } (b - A x) ‖b - A x‖)).1.basis
+              (backSolveT
+                (min (cycleT A M m thr maxIt 0
+                  (startT { s with g := fun _ => 0 } (b - A x) ‖b - A x‖)).2.2.1 m)
+                (cycleT A M m thr maxIt 0
+                  (startT { s with g := fun _ => 0 } (b - A x) ‖b - A x‖)).1.h
+                (cycleT A M m thr maxIt 0
+                  (startT { s with g := fun _ => 0 } (b - A x) ‖b - A x‖)).1.g)) ∧
+          (gmresOuterT A M b thr maxIt m (fuel + 1) 0 cycles x s).2.2.1 =
+            (cycleT A M m thr maxIt 0
+              (startT { s with g := fun _ => 0 } (b - A x) ‖b - A x‖)).2.1) ∨
+        ((cycleT A M m thr maxIt 0
+            (startT { s with g := fun _ => 0 } (b - A x) ‖b - A x‖)).2.2.2 = none ∧
+          (cycleT A M m thr maxIt 0
+            (startT { s with g := fun _ => 0 } (b - A x) ‖b - A x‖)).2.1 < maxIt ∧
+          (cycleT A M m thr maxIt 0
+            (startT { s with g := fun _ => 0 } (b - A x) ‖b - A x‖)).2.1 + 1 ≤
+            (gmresOuterT A M b thr maxIt m (fuel + 1) 0 cycles x s).2.2.1))) := by
+  simp only [gmresOuterT, Nat.sub_zero, zero_add]
+  split_ifs with h1 h2 h3
+  · exact Or.inl ⟨rfl, rfl⟩
+  · exact Or.inl ⟨rfl, rfl⟩
+  · exact Or.inl ⟨rfl, rfl⟩
+  · right
+    refine ⟨fun h => h2 (by rw [h, norm_zero]), by omega, ?_⟩
+    split
+    · next heq => exact Or.inl ⟨rfl, rfl⟩
+    · next heq =>
+      rcases gmresOuterT_cases A M b thr maxIt m (hm (by omega)) fuel _ (cycles + 1) _ _ with
+        h | h
+      · exact Or.inl ⟨h.1, h.2⟩
+      · exact Or.inr ⟨heq, h.1, h.2⟩
+
+/-- **GMRES minimizes the residual** (no preconditioner, no restart within the run): for a linear
+`A`, the run `gmresT A id b x₀ rtol atol maxIt m` with `m = restart` (`maxIt` for `restart = 0`)
+and `restart = 0` or `k ≤ restart` for its iteration count `k` returns an `x` with
+`x - x₀ ∈ K_k(A, r₀)`, `r₀ = b - A x₀`, that minimizes `‖b - A (x₀ + y)‖` over `y ∈ K_k(A, r₀)`, for
+every outcome. The runs that stop before any step (the stopping test or `r₀ = 0` at `x₀`,
+`maxIt = 0`) have `k = 0` and `x = x₀`.
+Proof: medium. `gmresOuterT_first`: the run stops at `x₀` with `k = 0` (`K₀ = ⊥`), or its result is
+the first cycle's iterate with its steps, where `GmresPost.minimizes` applies (`cycleT_first_post`,
+with `cols ≤ steps ≤ m` by `cycleT_steps`), or the first cycle was full (`steps = m`) with
+`m < maxIt` and the run has more than `m` iterations: impossible for `restart = 0` (`m = maxIt`) and
+contrary to `k ≤ restart = m` otherwise. -/
+theorem gmresT_minimizes (A : E →ₗ[ℝ] E) (b x₀ : E) (rtol atol : ℝ) (maxIt restart : ℕ)
+    (hres : restart = 0 ∨ (gmresT (⇑A) (fun v => v) b x₀ rtol atol maxIt
+      (if restart = 0 then maxIt else restart)).2.2.1 ≤ restart) :
+    (gmresT (⇑A) (fun v => v) b x₀ rtol atol maxIt
+        (if restart = 0 then maxIt else restart)).1 - x₀ ∈
+        SciLeanReborn.LinearAlgebra.krylov (⇑A) (b - A x₀)
+          (gmresT (⇑A) (fun v => v) b x₀ rtol atol maxIt
+            (if restart = 0 then maxIt else restart)).2.2.1 ∧
+      ∀ y ∈ SciLeanReborn.LinearAlgebra.krylov (⇑A) (b - A x₀)
+          (gmresT (⇑A) (fun v => v) b x₀ rtol atol maxIt
+            (if restart = 0 then maxIt else restart)).2.2.1,
+        ‖b - A (gmresT (⇑A) (fun v => v) b x₀ rtol atol maxIt
+          (if restart = 0 then maxIt else restart)).1‖ ≤ ‖b - A (x₀ + y)‖ := by
+  generalize hm : (if restart = 0 then maxIt else restart) = m at hres ⊢
+  have hm1 : 0 < maxIt → 1 ≤ m := by
+    intro h
+    rw [← hm]
+    split_ifs with h0 <;> omega
+  have hunf : gmresT (⇑A) (fun v => v) b x₀ rtol atol maxIt m =
+      gmresOuterT (⇑A) (fun v => v) b (cgThresholdT b rtol atol) maxIt m (maxIt + 1) 0 0 x₀
+        GMRESStoreT.zero := rfl
+  rw [hunf] at hres ⊢
+  have hz : ({ (GMRESStoreT.zero : GMRESStoreT E) with g := fun _ => 0 } : GMRESStoreT E) =
+      GMRESStoreT.zero := rfl
+  rcases gmresOuterT_first (⇑A) (fun v => v) b (cgThresholdT b rtol atol) maxIt m hm1 maxIt 0 x₀
+      GMRESStoreT.zero with ⟨h1, h2⟩ | ⟨hr₀, hmax, hcase⟩
+  · rw [h1, h2, SciLeanReborn.LinearAlgebra.krylov_zero]
+    refine ⟨by simp, fun y hy => ?_⟩
+    rw [Submodule.mem_bot] at hy
+    simp [hy]
+  · rw [hz] at hcase
+    obtain ⟨t, hp⟩ := cycleT_first_post (B := ⇑A) (A := ⇑A) (M := fun v => v) (fun v => rfl) hr₀
+      m (cgThresholdT b rtol atol) maxIt
+    have hst := cycleT_steps (⇑A) (fun v => v) m (cgThresholdT b rtol atol) maxIt 0
+      (startT GMRESStoreT.zero (b - A x₀) ‖b - A x₀‖) (Nat.zero_le _)
+    have hmin : min (cycleT (⇑A) (fun v => v) m (cgThresholdT b rtol atol) maxIt 0
+          (startT GMRESStoreT.zero (b - A x₀) ‖b - A x₀‖)).2.2.1 m =
+        (cycleT (⇑A) (fun v => v) m (cgThresholdT b rtol atol) maxIt 0
+          (startT GMRESStoreT.zero (b - A x₀) ‖b - A x₀‖)).2.2.1 :=
+      min_eq_left (hp.cols_le.trans hst.2.1)
+    rcases hcase with ⟨h1, h2⟩ | ⟨hnone, hlt, hle⟩
+    · rw [h1, h2, hmin]
+      exact hp.minimizes A hr₀
+    · exfalso
+      have hsm := hst.2.2.1 hnone
+      by_cases h0 : restart = 0
+      · rw [if_pos' h0] at hm
+        omega
+      · rw [if_neg' h0] at hm
+        rcases hres with h0' | hk
+        · exact h0 h0'
+        · omega
 
 end SciLeanReborn.Theory.LinearAlgebra.Krylov
