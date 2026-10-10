@@ -1209,3 +1209,112 @@ for name, Ab in [("cyclic shift", shift3),
           " cs =", repr(csb.tolist()), " sn =", repr(snb.tolist()))
     print(f"gmres cycle {name} m=4: y =", repr(yb.tolist()), " x = V y =", repr(xb.tolist()),
           " ||b - A x|| =", np.linalg.norm(np.array([1.0, 0, 0]) - Ab @ xb))
+
+# Phase 7: restarted GMRES (`LinearAlgebra.gmresInPlace`, `Impl/GMRES.lean`, `checkGMRESWith`).
+# `gmres_model` is the driver of `GMRES.outer`/`gmresInPlace` around `gmres_cycle_model`: every
+# cycle computes `r = b - A x`, `beta = ||r||` and counts itself; `beta <= thr` or `beta == 0`
+# (negative threshold) is `converged`, `maxIt <= its` is `maxIter`; otherwise a cycle of length `m`
+# (`restart`, or `maxIt = 10 n` for `restart = 0`) with the budget `maxIt - its`, `y` by back
+# substitution of its `c` columns, `x += M (V y)`; the run stops with the cycle's outcome, a full
+# cycle (`None`) is followed by the next one. `matvecs = iterations + cycles + 1`.
+# `scipy.sparse.linalg.gmres` (SciPy 1.16.2) counts restart cycles in `maxiter`, applies `M` on the
+# left and stops on `||b - A x|| <= max(atol, rtol ||b||)`: it is compared by `x` only, unpreconditioned.
+from scipy.sparse.linalg import gmres as sp_gmres
+
+
+def gmres_model(A, b, x0, rtol=1e-5, atol=0.0, maxiter=0, restart=20, Minv=None):
+    n = len(b)
+    max_it = maxiter if maxiter != 0 else 10 * n
+    m = max_it if restart == 0 else restart
+    M = Minv if Minv is not None else (lambda v: v.copy())
+    thr = max(rtol * np.linalg.norm(b), atol)
+    x = x0.copy()
+    its = cycles = 0
+    for _ in range(max_it + 1):
+        r = b - A @ x
+        beta = np.linalg.norm(r)
+        cycles += 1
+        if beta <= thr or beta == 0:
+            return x, "converged", its, cycles, its + cycles + 1
+        if max_it <= its:
+            return x, "maxIter", its, cycles, its + cycles + 1
+        V, H, Hu, cs, sn, g, steps, c, out = gmres_cycle_model(A, r, m, thr, max_it - its, Minv)
+        y = solve_triangular(H[:c, :c], g[:c], lower=False) if c > 0 else np.zeros(0)
+        u = V[:c].T @ y if c > 0 else np.zeros(n)
+        x = x + M(u)
+        its += steps
+        if out is not None:
+            return x, out, its, cycles, its + cycles + 1
+    return x, "maxIter", its, cycles, its + cycles + 1
+
+
+def gmres_report(name, A, b, x0, idx=(0, 17, 49), **kw):
+    x, st, its, cyc, mv = gmres_model(A, b, x0, **kw)
+    res = float(np.linalg.norm(b - A @ x))
+    print(f"gmres {name}: status {st} iterations {its} cycles {cyc} matvecs {mv} residual {res!r}"
+          f" x[idx] = {repr(x[list(idx)].tolist())} sum {float(x.sum())!r} sum|x| {float(np.abs(x).sum())!r}")
+    return x
+
+
+# `Examples.gmresConvection`: tridiag(-1.5, 2, -0.5) of size 10, b = 1, x0 = 0, rtol = 1e-10,
+# the default restart 20
+conv10 = 2 * np.eye(10) - 1.5 * np.eye(10, k=-1) - 0.5 * np.eye(10, k=1)
+ones10 = np.ones(10)
+xc = gmres_report("convection10 rtol 1e-10", conv10, ones10, np.zeros(10), idx=(0, 4, 9), rtol=1e-10)
+xcs, infocs = sp_gmres(conv10, ones10, x0=np.zeros(10), rtol=1e-10, atol=0.0, restart=20, maxiter=10)
+xce = np.linalg.solve(conv10, ones10)
+print("gmres convection10: solve x =", repr(xce.tolist()), " |model - solve| =",
+      np.abs(xc - xce).max(), " scipy info", infocs, " |scipy - solve| =", np.abs(xcs - xce).max(),
+      " |model - scipy| =", np.abs(xc - xcs).max())
+
+xc4 = gmres_report("convection10 restart 4 rtol 1e-10", conv10, ones10, np.zeros(10), idx=(0, 4, 9),
+                   rtol=1e-10, restart=4)
+print("gmres convection10 restart 4: |model - solve| =", np.abs(xc4 - xce).max())
+
+# the nonsymmetric 50x50 `gmresA50 = diag(30 s_i^2) + off`, `off_ij = (((5 i + 11 j + 3 i j + 2 i^2)
+# % 13) - 6) / 4` (the `arnoldiA6` formula), `s_i = 1 + (i % 4) / 2`, `b_i = i - 20`
+gs50 = np.array([1.0 + (i % 4) / 2 for i in range(n50)])
+goff50 = np.array([[(((5 * i + 11 * j + 3 * i * j + 2 * i * i) % 13) - 6.0) / 4.0
+                    for j in range(n50)] for i in range(n50)])
+gA50 = np.diag(30.0 * gs50 * gs50) + goff50
+gdg = np.diag(gA50)
+print("gmres gA50: cond", np.linalg.cond(gA50), " min |eig|", np.abs(np.linalg.eigvals(gA50)).min(),
+      " asymmetry", np.abs(gA50 - gA50.T).max())
+xg_ex = np.linalg.solve(gA50, b50)
+print("gmres gA50: solve x[0, 17, 49] =", repr(xg_ex[[0, 17, 49]].tolist()), " sum",
+      repr(float(xg_ex.sum())))
+for rs in (0, 5):
+    xs_, info_ = sp_gmres(gA50, b50, x0=np.zeros(n50), rtol=1e-10, atol=0.0,
+                          restart=(n50 if rs == 0 else rs), maxiter=200)
+    print(f"gmres gA50 scipy restart {rs or 'none'}: info {info_} x[0, 17, 49] ="
+          f" {repr(xs_[[0, 17, 49]].tolist())} sum {float(xs_.sum())!r}"
+          f" ||b - A x|| {np.linalg.norm(b50 - gA50 @ xs_)!r} |scipy - solve| {np.abs(xs_ - xg_ex).max()!r}")
+    for jac in (False, True):
+        xm_ = gmres_report(f"gA50 restart {rs} {'Jacobi' if jac else 'plain'} rtol 1e-10", gA50, b50,
+                           np.zeros(n50), rtol=1e-10, restart=rs,
+                           Minv=(lambda v: v / gdg) if jac else None)
+        print(f"   |model - solve| {np.abs(xm_ - xg_ex).max()!r} |model - scipy| {np.abs(xm_ - xs_).max()!r}")
+# the budget: restart 0 is one cycle of length maxIter, restart 5 several; the budget ends the
+# run inside a cycle (maxIter 12, restart 5: 5 + 5 + 2) or at the end of one (maxIter 10)
+gmres_report("gA50 restart 0 maxIter 5", gA50, b50, np.zeros(n50), rtol=1e-10, restart=0, maxiter=5)
+gmres_report("gA50 restart 5 maxIter 12", gA50, b50, np.zeros(n50), rtol=1e-10, restart=5, maxiter=12)
+gmres_report("gA50 restart 5 maxIter 10", gA50, b50, np.zeros(n50), rtol=1e-10, restart=5, maxiter=10)
+gmres_report("gA50 restart 0 Jacobi maxIter 12 (converges in 12)", gA50, b50, np.zeros(n50),
+             rtol=1e-10, restart=0, maxiter=12, Minv=lambda v: v / gdg)
+gmres_report("gA50 restart 0 Jacobi maxIter 11", gA50, b50, np.zeros(n50), rtol=1e-10,
+             restart=0, maxiter=11, Minv=lambda v: v / gdg)
+# exact `x0` and `b = 0`
+print("gmres exact x0:", gmres_model(lap20c, ones20, xex20, rtol=1e-10)[1:])
+print("gmres exact x0, negative threshold:", gmres_model(lap20c, ones20, xex20, rtol=-1.0, atol=-1.0)[1:])
+print("gmres b = 0:", gmres_model(lap20c, np.zeros(20), np.zeros(20), rtol=1e-10)[1:])
+xz = gmres_report("laplacian20 b = 0, x0 = ones, atol 1e-8", lap20c, np.zeros(20), ones20, idx=(0, 10, 19),
+                  rtol=1e-10, atol=1e-8)
+# exact lucky breakdowns (cyclic shift: converged; nilpotent shift: breakdown) and the stagnation
+# of GMRES(2) on the cyclic shift
+shift3g = np.array([[0.0, 0, 1], [1, 0, 0], [0, 1, 0]])
+nil3g = np.array([[0.0, 0, 0], [1, 0, 0], [0, 1, 0]])
+e0g = np.array([1.0, 0, 0])
+for name, Ab, kw in [("cyclic shift", shift3g, {}), ("nilpotent shift", nil3g, {}),
+                     ("cyclic shift restart 3", shift3g, {"restart": 3}),
+                     ("cyclic shift restart 2 (stagnates)", shift3g, {"restart": 2})]:
+    gmres_report(name, Ab, e0g, np.zeros(3), idx=(0, 1, 2), **kw)

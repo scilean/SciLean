@@ -625,6 +625,25 @@ breakdown with `rⱼⱼ = 0`) and the outcome (`Option Status`, `none` for a ful
 `Σ_{i < c} yᵢ vᵢ`. Tested against a NumPy model of the cycle (`gmres_cycle_model`) and SciPy's
 `solve_triangular`.
 
+*As built (linear algebra Phase 7, `gmresInPlace`).* The driver of `Impl/GMRES.lean`:
+`GMRES.maxIters` (`10 n` for `cfg.maxIter = 0`), `GMRES.outer` (loop over the cycles, fuel
+`maxIt + 1`: every cycle computes `w ← A x w`, `r = b - w`, `β = ‖r‖`, counts itself, then
+`β ≤ thr` (`converged`), `β = 0` (`converged`, only with a negative threshold; exact, N18),
+`maxIt ≤ its` (`maxIter`), otherwise `start` with `g` reset, `cycle` with the budget `maxIt - its`,
+`backSolve`, `z ← M (V y) z`, `x ← x + z`; the run stops with the cycle's outcome and a full cycle
+is followed by the next) and `gmresInPlace` (cycle length `m = restart`, `maxIt` for `0`, storage
+allocated once for `m`; `residualNorm = ‖b - A x‖` with one more application of `A`;
+`matvecs = iterations + cycles + 1`). At the end of a cycle that used the budget the status is
+`maxIter` and no further cycle (nor residual) is started, so `cycles` counts only the started
+ones. No new `GAP` sites: the start test `β = 0` is the one of the base docstring (N18), and the
+`x + z` update is one more N7 temporary per cycle. Tested against `scipy.sparse.linalg.gmres`
+(by `x`, unpreconditioned: SciPy's `maxiter` counts cycles and its `M` is a left preconditioner)
+and a NumPy model of the driver (`gmres_model`): entries and sums agree to `3.6e-15`. The Jacobi
+right preconditioner cuts the nonsymmetric 50×50 test from 27 to 12 iterations, and `restart = 5`
+needs 32 (7 cycles); GMRES(2) stagnates on the cyclic shift (`x = 0` after every cycle), which the
+budget ends at `10 n`. The base `gmresInPlace` is a one-line delegation and `gmresInPlace_eq`
+holds by `rfl` (`#print axioms` has no `sorryAx`); `Examples.gmresConvection` is computable.
+
 ### 5.2 Root finding
 
 **Problems.**

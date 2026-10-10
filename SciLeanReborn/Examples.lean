@@ -120,10 +120,10 @@ def tridiagonal : Option (Float^[4]) :=
   LinearAlgebra.solveTridiagonal ⊞[0.0, -1, -1, -1] ⊞[2.0, 2, 2, 2] ⊞[-1.0, -1, -1, 0]
     ⊞[1.0, 0, 0, 1]
 
--- `noncomputable` on the constants below whose entry point is still `sorry` (`gmresConvection`):
--- drop it when that entry point is implemented (a closed constant would run at module
--- initialization). The direct solvers, `qr`, `lineFit`, `lineFitMinNorm`, `schur`,
--- `schurEigenvalues`, `svd`, `ritzValues` and `cgLaplacian` are computable.
+-- `noncomputable` on the constants of the ODE section whose entry point is still `sorry`: drop it
+-- when that entry point is implemented (a closed constant would run at module initialization).
+-- The direct solvers, `qr`, `lineFit`, `lineFitMinNorm`, `schur`, `schurEigenvalues`, `svd`,
+-- `ritzValues`, `cgLaplacian` and `gmresConvection` are computable.
 /-- Cholesky factorization of a 3×3 symmetric positive definite matrix. -/
 def cholesky : Option (LinearAlgebra.Cholesky Float (Fin 3)) :=
   LinearAlgebra.Cholesky.factor
@@ -180,7 +180,7 @@ def cgLaplacian : LinearAlgebra.Result Float (Float^[20]) :=
 
 /-- GMRES on a small nonsymmetric operator: the 1D convection–diffusion stencil
 `tridiag(-1.5, 2, -0.5)`. -/
-noncomputable def gmresConvection : LinearAlgebra.Result Float (Float^[10]) :=
+def gmresConvection : LinearAlgebra.Result Float (Float^[10]) :=
   LinearAlgebra.gmres
     (fun x => Tensor.ofFn fun i : Fin 10 =>
       2 * x[i] - 1.5 * (if h : 0 < i.val then x[(⟨i.val - 1, by omega⟩ : Fin 10)] else 0)

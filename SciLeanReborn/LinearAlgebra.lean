@@ -525,7 +525,7 @@ one residual. Buffers, allocated once: the basis of `restart + 1` vectors, `H̄`
 -- `|rⱼⱼ| ≤ machinePrec · ‖H̄‖`; the start test `β = 0` should be `β ≤ machinePrec · ‖b‖`.
 def gmresInPlace (A : R^[I] → R^[I] → R^[I]) (b x0 : R^[I]) (cfg : Config R := {})
     (M : R^[I] → R^[I] → R^[I] := fun r _ => r) (restart : ℕ := 20) : Result R (R^[I]) :=
-  sorry
+  Impl.LinearAlgebra.gmresInPlace A b x0 cfg M restart
 
 /-- Restarted GMRES for a pure operator and preconditioner, defined from `gmresInPlace` (which
 then ignores its buffers). -/

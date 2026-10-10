@@ -8,7 +8,7 @@ public import SciLeanReborn.LinearAlgebra.Impl.QR
 public import SciLeanReborn.LinearAlgebra.Impl.Scalar
 
 /-!
-# One cycle of restarted GMRES
+# Restarted GMRES
 
 Design §5.1 and §8 (Saad, *Iterative Methods for Sparse Linear Systems*, Alg. 6.9 and 9.5). A
 cycle of length `m` with right preconditioning, as the base docstring of `gmresInPlace` describes
@@ -39,6 +39,18 @@ Every event of a cycle is its own function, so that a `Theory` copy follows it f
 * `GMRES.backSolve` solves the leading triangular block for `y`, and `GMRES.combine` forms
   `V y = Σᵢ yᵢ vᵢ`.
 
+The driver (`GMRES.outer` and `gmresInPlace`) is the loop over the cycles:
+
+* `GMRES.maxIters` is the iteration limit, `10 * n` for `cfg.maxIter = 0`;
+* `GMRES.outer` is the loop over the cycles, with fuel (structural recursion on the cycles left):
+  `w ← A x w`, `r = b - w`, `β = ‖r‖`, the cycle is counted, then the stopping test
+  (`converged`), the start test `β = 0` (`converged`, possible only with a negative threshold),
+  the budget (`maxIter`), otherwise `GMRES.start`, `GMRES.cycle`, `y = GMRES.backSolve`,
+  `z ← M (V y) z` and `x ← x + z`; a new cycle starts only after a cycle that ended by its length;
+* `gmresInPlace` has the cycle length `m = restart` (`0`: `m` is the iteration limit), allocates the
+  storage once for `m`, runs `GMRES.outer` and recomputes `residualNorm = ‖b - A x‖` with one more
+  application of `A`, so that `matvecs = iterations + cycles + 1`.
+
 `GMRES.start` sets up a cycle from a residual `r₀` with `β = ‖r₀‖ ≠ 0`: `v₀ = (1 / β) r₀` and
 `g[0] = β`. A restart does not clear the rest of the storage: step `j` writes the rows `j + 1` of
 the basis, the entries `(0, j), …, (j + 1, j)` of `h`, `cs[j]`, `sn[j]` and `g[j + 1]` before any of
@@ -53,7 +65,7 @@ Comparisons go only through `rle`/`req`/`rabs` (`Impl/Scalar.lean`).
 -- GAP(N19): the basis is a tensor of tensors, which needs `[Inhabited R]`.
 
 -- GAP(N7): `(1 / hⱼ₊₁ⱼ) • w` and the terms `yᵢ • vᵢ` of `combine` are temporaries (and so are the
--- projections `hᵢⱼ • vᵢ` of `Arnoldi.mgs`).
+-- projections `hᵢⱼ • vᵢ` of `Arnoldi.mgs`), and so is `x + z` of the driver.
 -/
 
 @[expose] public section
@@ -222,6 +234,76 @@ def combine {m : ℕ} (c : ℕ) (hc : c ≤ m) (basis : Tensor (Tensor R I) (Fin
     u := u + yi • vi
   return u
 
+/-- The iteration limit of `gmresInPlace`: `cfg.maxIter`, or `10 * n` for `cfg.maxIter = 0`. -/
+def maxIters (n maxIter : ℕ) : ℕ := if maxIter = 0 then 10 * n else maxIter
+
+/-- The loop over the cycles, with `fuel` cycles left (called with `fuel = maxIt + 1`, `its = 0`,
+`cycles = 0`, `x = x₀` and the zero storage; every cycle that continues takes at least one
+iteration, so the fuel is not used up before the budget `maxIt`). A cycle starts with the true
+residual `r = b - A x` (`w ← A x w`, counted in `cycles`) and `β = ‖r‖`; then:
+
+* `β ≤ thr`: `converged`;
+* `β = 0` (exactly; possible only with a negative threshold): `converged`, since `x` is exact;
+  -- GAP(N18): the start test `β = 0` should be `β ≤ machinePrec · ‖b‖`;
+* `maxIt ≤ its`: `maxIter`, before any step;
+* otherwise the cycle: `start` with `g` reset to `β e₀`, `cycle` with the budget `maxIt - its`,
+  `y = backSolve` of its `c` columns, `z ← M (V y) z`, `x ← x + z`, and `its` increased by its
+  steps. The run stops with the outcome of the cycle (`converged`, `breakdown`, `maxIter`); a cycle
+  that ended by its length (`none`) is followed by the next one.
+
+Returns `x`, the buffer `w` (so that the final residual is computed into it), the status, the
+number of iterations (the Arnoldi steps over all cycles, the breakdown step included) and the
+number of cycles started. Without fuel the status is `maxIter`. -/
+def outer {m : ℕ} (A M : R^[I] → R^[I] → R^[I]) (b : R^[I]) (thr : R) (maxIt : ℕ) :
+    (fuel its cycles : ℕ) → R^[I] → Storage R I m →
+      R^[I] × R^[I] × SciLeanReborn.LinearAlgebra.Status × ℕ × ℕ
+  | 0, its, cycles, x, s => (x, s.w, .maxIter, its, cycles)
+  | fuel + 1, its, cycles, x, s =>
+    let w : R^[I] := A x s.w
+    let r : R^[I] := b - w
+    let beta : R := RNorm.rnorm r
+    let cycles := cycles + 1
+    let s : Storage R I m := { s with w := w }
+    if rle beta thr then (x, w, .converged, its, cycles)
+    -- GAP(N18): the start test `β = 0` should be `β ≤ machinePrec · ‖b‖`.
+    else if req beta 0 then (x, w, .converged, its, cycles)
+    else if maxIt ≤ its then (x, w, .maxIter, its, cycles)
+    else
+      let s : Storage R I m := start { s with g := 0 } r beta
+      let (s, steps, c, out) := cycle A M thr (maxIt - its) 0 s
+      -- `c ≤ steps ≤ m`: the `min` only supplies the bound
+      let c' : ℕ := min c m
+      let y : R^[m] := backSolve c' (Nat.min_le_right c m) s.h s.g
+      let u : R^[I] := combine c' (Nat.min_le_right c m) s.basis y
+      let z : R^[I] := M u s.z
+      let x : R^[I] := x + z
+      let its := its + steps
+      match out with
+      | some st => (x, s.w, st, its, cycles)
+      | none => outer A M b thr maxIt fuel its cycles x { s with z := z }
+
 end GMRES
+
+variable {I : Type} {nI : ℕ} [IndexType I nI]
+
+/-- Restarted GMRES with right preconditioning, in place (see the module docstring and the base
+`SciLeanReborn.LinearAlgebra.gmresInPlace`, whose docstring is the contract): the iteration limit
+`maxIt = GMRES.maxIters nI cfg.maxIter`, the threshold `max (cfg.rtol * ‖b‖) cfg.atol`, the cycle
+length `m = restart` (`maxIt` for `restart = 0`), the storage allocated once for `m`, and
+`GMRES.outer` with `maxIt + 1` cycles. The result has `residualNorm = ‖b - A x‖`, one more
+application of `A`, into the buffer `w`, and `matvecs = iterations + cycles + 1`. -/
+def gmresInPlace (A : R^[I] → R^[I] → R^[I]) (b x0 : R^[I])
+    (cfg : SciLeanReborn.LinearAlgebra.Config R := {})
+    (M : R^[I] → R^[I] → R^[I] := fun r _ => r) (restart : ℕ := 20) :
+    SciLeanReborn.LinearAlgebra.Result R (R^[I]) :=
+  letI : Inhabited R := ⟨0⟩
+  let thr : R := rmax (cfg.rtol * RNorm.rnorm b) cfg.atol
+  let maxIt : ℕ := GMRES.maxIters nI cfg.maxIter
+  let m : ℕ := if restart = 0 then maxIt else restart
+  let (x, w, status, its, cycles) :=
+    GMRES.outer A M b thr maxIt (maxIt + 1) 0 0 x0 (GMRES.Storage.zero (I := I) m)
+  let w : R^[I] := A x w
+  { x := x, residualNorm := RNorm.rnorm (b - w), status := status, iterations := its,
+    matvecs := its + cycles + 1 }
 
 end SciLeanReborn.Impl.LinearAlgebra
