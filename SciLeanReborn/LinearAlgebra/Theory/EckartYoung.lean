@@ -157,4 +157,109 @@ theorem opNorm_sub_svdTruncate_le {A U : Matrix (Fin m) (Fin n) ℝ} {σ : Fin n
     ← Real.sqrt_mul (sq_nonneg _)]
   exact Real.sqrt_le_sqrt (sub_svdTruncate_mulVec_dot_le h k _)
 
+/-! ### The lower bound -/
+
+/-- The Euclidean norm as the square root of the dot product.
+Proof: routine (`EuclideanSpace.norm_eq`). -/
+theorem norm_euclidean_eq_sqrt_dot {p : ℕ} (y : EuclideanSpace ℝ (Fin p)) :
+    ‖y‖ = Real.sqrt (y.ofLp ⬝ᵥ y.ofLp) := by
+  rw [EuclideanSpace.norm_eq]
+  congr 1
+  simp [dotProduct, sq]
+
+/-- For `Vᵀ V = 1`, `k < n` and `rank B ≤ k`, some `x ≠ 0` has `B x = 0` and lies in the span of
+the first `k + 1` columns of `V`: `(Vᵀ x)ᵢ = 0` for `i > k`.
+Proof: routine (with `W` the first `k + 1` columns of `V`, `rank (B W) ≤ rank B ≤ k < k + 1`, so
+the kernel of `B W` is nonzero by `LinearMap.finrank_range_add_finrank_ker`; for `c ≠ 0` in it,
+`x = W c`, `Wᵀ W = 1` gives `x ⬝ x = c ⬝ c ≠ 0`, and `(Vᵀ W)ᵢⱼ = 0` for `i > k`). -/
+theorem exists_ker_mem_span_cols {V : Matrix (Fin n) (Fin n) ℝ} (hVV : Vᵀ * V = 1) {k : ℕ}
+    (hk : k < n) (B : Matrix (Fin m) (Fin n) ℝ) (hB : B.rank ≤ k) :
+    ∃ x : Fin n → ℝ, x ≠ 0 ∧ B *ᵥ x = 0 ∧ ∀ i : Fin n, k < (i : ℕ) → (Vᵀ *ᵥ x) i = 0 := by
+  let W : Matrix (Fin n) (Fin (k + 1)) ℝ := V.submatrix id (Fin.castLE hk)
+  have hrank : (B * W).rank ≤ k := (Matrix.rank_mul_le_left B W).trans hB
+  have h1 := LinearMap.finrank_range_add_finrank_ker (B * W).mulVecLin
+  rw [Module.finrank_fin_fun] at h1
+  have h2 : 0 < Module.finrank ℝ (LinearMap.ker (B * W).mulVecLin) := by
+    have : Module.finrank ℝ (LinearMap.range (B * W).mulVecLin) ≤ k := hrank
+    omega
+  obtain ⟨⟨c, hc⟩, hc0⟩ := Module.finrank_pos_iff_exists_ne_zero.mp h2
+  have hc0' : c ≠ 0 := fun e => hc0 (Subtype.ext e)
+  rw [LinearMap.mem_ker, Matrix.mulVecLin_apply] at hc
+  have hWW : Wᵀ * W = 1 := by
+    ext a b
+    have := congrFun (congrFun hVV (Fin.castLE hk a)) (Fin.castLE hk b)
+    simp only [Matrix.mul_apply, Matrix.transpose_apply, Matrix.one_apply] at this ⊢
+    simpa [W, Fin.castLE_inj] using this
+  refine ⟨W *ᵥ c, fun e => hc0' ?_, by rw [mulVec_mulVec]; exact hc, fun i hi => ?_⟩
+  · have := mulVec_dot_self W c
+    rw [e, hWW, one_mulVec] at this
+    exact dotProduct_self_eq_zero.mp (by simpa using this.symm)
+  · have hVW : ∀ j, (Vᵀ * W) i j = 0 := fun j => by
+      have e : (Vᵀ * W) i j = (Vᵀ * V) i (Fin.castLE hk j) := by simp [W, Matrix.mul_apply]
+      rw [e, hVV, Matrix.one_apply_ne]
+      intro h
+      have := congrArg Fin.val h
+      simp only [Fin.val_castLE] at this
+      omega
+    rw [mulVec_mulVec]
+    simp [Matrix.mulVec, dotProduct, hVW]
+
+open scoped Matrix.Norms.L2Operator in
+/-- **Eckart–Young, lower bound**: for an SVD and `rank B ≤ k < n`, `σₖ ≤ ‖A - B‖₂`.
+Proof: routine (`exists_ker_mem_span_cols` gives `x ≠ 0` with `B x = 0` and `Vᵀ x` supported on
+`i ≤ k`; then `(A - B) x = A x` and `‖A x‖² = Σ_{i ≤ k} σᵢ² ((Vᵀ x)ᵢ)² ≥ σₖ² ‖x‖²` by
+`IsSVD.mulVec_dot`, the antitone `σ` and `dot_transpose_mulVec`; and
+`‖(A - B) x‖ ≤ ‖A - B‖ ‖x‖`, `ContinuousLinearMap.le_opNorm`). -/
+theorem le_opNorm_sub_of_rank_le {A U : Matrix (Fin m) (Fin n) ℝ} {σ : Fin n → ℝ}
+    {V : Matrix (Fin n) (Fin n) ℝ} (h : IsSVD A U σ V) {k : ℕ} (hk : k < n)
+    (B : Matrix (Fin m) (Fin n) ℝ) (hB : B.rank ≤ k) : σ ⟨k, hk⟩ ≤ ‖A - B‖ := by
+  have hVV : Vᵀ * V = 1 := by
+    have := (Matrix.mem_orthogonalGroup_iff' (Fin n) ℝ).mp h.orthogonal
+    simpa [Matrix.star_eq_conjTranspose] using this
+  have hV' : V * Vᵀ = 1 := (Matrix.mul_eq_one_comm_of_equiv (Equiv.refl _)).mp hVV
+  obtain ⟨x, hx0, hBx, hsupp⟩ := exists_ker_mem_span_cols hVV hk B hB
+  have hAx : (A - B) *ᵥ x = A *ᵥ x := by rw [sub_mulVec, hBx, sub_zero]
+  have hdot : σ ⟨k, hk⟩ ^ 2 * (x ⬝ᵥ x) ≤ ((A - B) *ᵥ x) ⬝ᵥ ((A - B) *ᵥ x) := by
+    rw [hAx, IsSVD.mulVec_dot h, ← dot_transpose_mulVec hV' x, dotProduct, Finset.mul_sum]
+    refine Finset.sum_le_sum fun i _ => ?_
+    rw [← sq]
+    by_cases hi : k < (i : ℕ)
+    · rw [hsupp i hi]; simp
+    · have hle : i ≤ ⟨k, hk⟩ := Fin.le_iff_val_le_val.mpr (by simp only; omega)
+      exact mul_le_mul_of_nonneg_right
+        (pow_le_pow_left₀ (h.nonneg _) (h.antitone hle) 2) (sq_nonneg _)
+  have hxpos : 0 < x ⬝ᵥ x := lt_of_le_of_ne
+    (Finset.sum_nonneg fun i _ => mul_self_nonneg (x i))
+    (fun e => hx0 (dotProduct_self_eq_zero.mp e.symm))
+  have hσ := h.nonneg ⟨k, hk⟩
+  rw [Matrix.l2_opNorm_def]
+  have hle := ((toEuclideanLin ≪≫ₗ LinearMap.toContinuousLinearMap) (A - B)).le_opNorm
+    (WithLp.toLp 2 x)
+  rw [norm_euclidean_eq_sqrt_dot, norm_euclidean_eq_sqrt_dot] at hle
+  rw [show ((toEuclideanLin ≪≫ₗ LinearMap.toContinuousLinearMap) (A - B)
+      (WithLp.toLp 2 x)).ofLp = (A - B) *ᵥ x from rfl, WithLp.ofLp_toLp] at hle
+  have hs : 0 < Real.sqrt (x ⬝ᵥ x) := Real.sqrt_pos.mpr hxpos
+  refine le_of_mul_le_mul_right ?_ hs
+  calc σ ⟨k, hk⟩ * Real.sqrt (x ⬝ᵥ x)
+      = Real.sqrt (σ ⟨k, hk⟩ ^ 2 * (x ⬝ᵥ x)) := by
+        rw [Real.sqrt_mul (sq_nonneg _), Real.sqrt_sq hσ]
+    _ ≤ Real.sqrt (((A - B) *ᵥ x) ⬝ᵥ ((A - B) *ᵥ x)) := Real.sqrt_le_sqrt hdot
+    _ ≤ _ := hle
+
+open scoped Matrix.Norms.L2Operator in
+/-- **Eckart–Young** (Eckart–Young–Mirsky) in the spectral norm: for an SVD `A = U diag σ Vᵀ`,
+the truncation `svdTruncate U σ V k` is a best approximation of `A` among the matrices of rank at
+most `k`.
+Proof: routine (for `k < n`, `‖A - Aₖ‖₂ ≤ σₖ ≤ ‖A - B‖₂` by `opNorm_sub_svdTruncate_le` and
+`le_opNorm_sub_of_rank_le`; for `k ≥ n`, `‖A - Aₖ‖₂ ≤ 0`). -/
+theorem eckart_young {A U : Matrix (Fin m) (Fin n) ℝ} {σ : Fin n → ℝ}
+    {V : Matrix (Fin n) (Fin n) ℝ} (h : IsSVD A U σ V) (k : ℕ) (B : Matrix (Fin m) (Fin n) ℝ)
+    (hB : B.rank ≤ k) : ‖A - svdTruncate U σ V k‖ ≤ ‖A - B‖ := by
+  have hup := opNorm_sub_svdTruncate_le h k
+  by_cases hk : k < n
+  · simp only [hk, ↓reduceDIte] at hup
+    exact hup.trans (le_opNorm_sub_of_rank_le h hk B hB)
+  · simp only [hk, ↓reduceDIte] at hup
+    exact hup.trans (norm_nonneg _)
+
 end SciLeanReborn.Theory.LinearAlgebra.SVD

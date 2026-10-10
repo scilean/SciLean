@@ -3,6 +3,7 @@ module
 public import SciLeanReborn.LinearAlgebra.Impl.SVD
 public import SciLeanReborn.LinearAlgebra.Theory.Jacobi
 public import SciLeanReborn.LinearAlgebra.Theory.JacobiFinish
+public import SciLeanReborn.LinearAlgebra.Theory.EckartYoung
 public import SciLeanReborn.LinearAlgebra.Spec.QR
 public import SciLeanReborn.LinearAlgebra.Spec.Hessenberg
 public import SciLeanReborn.LinearAlgebra.Spec.Scalar
@@ -38,7 +39,9 @@ its two row loops, `ent_colWrite`). `Spec.LinearAlgebra.matrixEquiv_svd` reads `
 `Tensor.matrixEquiv`/`finvecEquiv` as `svdT (matrixEquiv A) cfg.tol cfg.maxIter` (`U`, `σ`, `V`,
 `status = converged ↔ conv`, `iterations = its`), and `Spec.LinearAlgebra.svd_spec` has exactly
 the base statement, from `svdT_spec`; `Spec.LinearAlgebra.svd_sigma_eq_singularValues` follows
-from its last clause and `Theory.LinearAlgebra.SVD.sigma_eq_singularValues`.
+from its last clause and `Theory.LinearAlgebra.SVD.sigma_eq_singularValues`, and
+`Spec.LinearAlgebra.SVD.truncate_isMin` from it, `SVD.truncate_spec` and
+`Theory.LinearAlgebra.SVD.eckart_young`.
 -/
 
 @[expose] public section
@@ -614,5 +617,20 @@ theorem SVD.truncate_spec (s : SciLeanReborn.LinearAlgebra.SVD ℝ I J) (k : ℕ
       (Tensor.matrixEquiv (K := ℝ) (Impl.LinearAlgebra.SVD.truncate s k)).rank ≤ k := by
   rw [matrixEquiv_truncate]
   exact ⟨rfl, Theory.LinearAlgebra.SVD.rank_svdTruncate_le _ _ _ k⟩
+
+open scoped Matrix.Norms.L2Operator in
+/-- Eckart–Young for `svd` (the base `SVD.truncate_isMin`): on `converged` with `cfg.tol ≤ 0`,
+`SVD.truncate s k` is a best approximation of `A` of rank at most `k` in the spectral norm.
+Proof: routine (the last clause of `svd_spec` gives an `IsSVD`; `SVD.truncate_spec` reads the
+truncation as `svdTruncate`; `Theory.LinearAlgebra.SVD.eckart_young`). -/
+theorem SVD.truncate_isMin (A : ℝ^[I, J]) (cfg : Config ℝ)
+    (s : SciLeanReborn.LinearAlgebra.SVD ℝ I J) (hs : Impl.LinearAlgebra.svd A cfg = s)
+    (hc : s.status = .converged) (htol : cfg.tol ≤ 0) (k : ℕ)
+    (B : Matrix (Fin nI) (Fin nJ) ℝ) (hB : B.rank ≤ k) :
+    ‖Tensor.matrixEquiv (K := ℝ) A -
+        Tensor.matrixEquiv (K := ℝ) (Impl.LinearAlgebra.SVD.truncate s k)‖ ≤
+      ‖Tensor.matrixEquiv (K := ℝ) A - B‖ := by
+  rw [(SVD.truncate_spec s k).1]
+  exact Theory.LinearAlgebra.SVD.eckart_young ((svd_spec A cfg s hs).2.2.2.2.2.2.2 hc htol) k B hB
 
 end SciLeanReborn.Spec.LinearAlgebra

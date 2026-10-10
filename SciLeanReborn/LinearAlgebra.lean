@@ -961,15 +961,14 @@ open scoped Matrix.Norms.L2Operator in
 `Matrix.l2OpNorm` through the scoped instances of `Matrix.Norms.L2Operator`): for an SVD
 `A = U diag σ Vᵀ`, the truncation `svdTruncate U σ V k` is a best approximation of `A` among the
 matrices of rank at most `k`. Pure mathematics on Mathlib matrices.
-Proof: planned (`‖A - Aₖ‖₂ = σₖ` (or `0` for `k ≥ n`), since `A - Aₖ = ∑_{i ≥ k} σᵢ uᵢ vᵢᵀ`
-with orthonormal `uᵢ`, `vᵢ` for `σᵢ > 0`; for `rank B ≤ k`, the kernel of `B` has dimension at
-least `n - k` and meets the span of `v₀, …, vₖ` in a unit `x`, and
-`‖(A - B) x‖ = ‖A x‖ ≥ σₖ`, by `LinearMap.finrank_range_add_finrank_ker` and
-`Submodule.finrank_add_eq_of_isCompl`-type dimension counting). -/
+Proof: routine (`Theory.LinearAlgebra.SVD.eckart_young`: `‖A - Aₖ‖₂ ≤ σₖ` (or `0` for
+`k ≥ n`), since `A - Aₖ = ∑_{i ≥ k} σᵢ uᵢ vᵢᵀ` with orthonormal `uᵢ`, `vᵢ` for `σᵢ > 0`; for
+`rank B ≤ k`, `B` restricted to the span of `v₀, …, vₖ` has a nonzero kernel vector `x`, by
+`LinearMap.finrank_range_add_finrank_ker`, and `‖(A - B) x‖ = ‖A x‖ ≥ σₖ ‖x‖`). -/
 theorem eckart_young {m n : ℕ} {A U : Matrix (Fin m) (Fin n) ℝ} {σ : Fin n → ℝ}
     {V : Matrix (Fin n) (Fin n) ℝ} (h : IsSVD A U σ V) (k : ℕ) (B : Matrix (Fin m) (Fin n) ℝ)
     (hB : B.rank ≤ k) : ‖A - svdTruncate U σ V k‖ ≤ ‖A - B‖ :=
-  sorry
+  Theory.LinearAlgebra.SVD.eckart_young h k B hB
 
 /-- `SVD.truncate s k` is `svdTruncate` of the factors of `s`, so it has rank at most `k`; this
 holds for every `s : SVD ℝ I J`.
@@ -987,13 +986,14 @@ theorem SVD.truncate_spec (s : SVD ℝ I J) (k : ℕ) :
 open scoped Matrix.Norms.L2Operator in
 /-- Eckart–Young for `svd`: on `converged` with `cfg.tol ≤ 0`, `SVD.truncate s k` is a best
 approximation of `A` of rank at most `k` in the spectral norm (as `eckart_young`).
-Proof: routine (`svd_spec`, `SVD.truncate_spec` and `eckart_young`). -/
+Proof: routine (`Spec.LinearAlgebra.SVD.truncate_isMin`: `svd_spec`, `SVD.truncate_spec` and
+`eckart_young`). -/
 theorem SVD.truncate_isMin (A : ℝ^[I, J]) (cfg : Config ℝ) (s : SVD ℝ I J) (hs : svd A cfg = s)
     (hc : s.status = .converged) (htol : cfg.tol ≤ 0) (k : ℕ)
     (B : Matrix (Fin nI) (Fin nJ) ℝ) (hB : B.rank ≤ k) :
     ‖Tensor.matrixEquiv (K := ℝ) A - Tensor.matrixEquiv (K := ℝ) (SVD.truncate s k)‖ ≤
       ‖Tensor.matrixEquiv (K := ℝ) A - B‖ :=
-  sorry
+  Spec.LinearAlgebra.SVD.truncate_isMin A cfg s hs hc htol k B hB
 
 /-- `lstsqMinNorm` with `rcond ≤ 0`, `cfg.tol ≤ 0` and a converged SVD returns the minimum-norm
 least squares solution: `x` minimizes `‖A x - b‖`, and every other minimizer has a norm at
