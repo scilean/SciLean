@@ -898,3 +898,35 @@ print("lanczos vs arnoldi 50x50 k=20: max |alpha - diag H| =",
 Vb, alb, beb, stb = lanczos_model(np.diag([1.0, 1.0, 3.0, 3.0]), np.ones(4), 4)
 print("lanczos diag(1,1,3,3) b=1 k=4: steps", stb, " alpha =", repr(alb.tolist()),
       " beta =", repr(beb.tolist()), " V =", repr(Vb.tolist()))
+
+# Linear algebra: Ritz values (`Arnoldi.ritzValues`, `LanczosCoeffs.ritzValues`): the eigenvalues of
+# the leading `m x m` block of `H_k` / `T_k`, `m = min(steps + 1, k)`, by `numpy.linalg.eigvals`
+# (nonsymmetric, sorted by `(re, im)`) and `numpy.linalg.eigvalsh` (symmetric, ascending), NumPy 2.3.3,
+# of the blocks of the models above.
+def sort_eigs(ev):
+    return sorted([(float(z.real), float(z.imag)) for z in ev])
+
+
+print("ritz arnoldi 6x6 k=4: eigvals(H[:4,:4]) sorted =", repr(sort_eigs(np.linalg.eigvals(H6[:4, :4]))))
+
+
+def tridiag(alpha, beta, m):
+    return np.diag(alpha[:m]) + np.diag(beta[:m - 1], 1) + np.diag(beta[:m - 1], -1)
+
+
+print("ritz lanczos 8x8 k=5: eigvalsh(T_5) =", repr(np.linalg.eigvalsh(tridiag(al8, be8, 5)).tolist()))
+print("ritz lanczos 50x50 k=20: eigvalsh(T_20) =",
+      repr(np.linalg.eigvalsh(tridiag(al50, be50, 20)).tolist()),
+      " smallest eigenvalue of A =", repr(float(np.linalg.eigvalsh(lan_a50)[0])))
+# breakdown: the cyclic shift gives the cube roots of unity, `diag(1, 1, 3, 3)` with `b = (1, 1, 1, 1)`
+# gives the eigenvalues 1 and 3 of `T_2 = [[2, 1], [1, 2]]`
+print("ritz shift3 k=4: eigvals(H[:3,:3]) sorted =", repr(sort_eigs(np.linalg.eigvals(Hs_[:3, :3]))))
+print("ritz diag(1,1,3,3) k=4: eigvalsh(T_2) =", repr(np.linalg.eigvalsh(tridiag(alb, beb, 2)).tolist()))
+# `Examples.ritzValues`: Lanczos on the 1D Laplacian tridiag(-1, 2, -1) of size 20 with `b = ones`,
+# `k = 5`, whose `T_5` eigenvalues are the Ritz values; the eigenvalues of the Laplacian are
+# `2 - 2 cos(j pi / 21)`
+lap20 = 2 * np.eye(20) - np.eye(20, k=1) - np.eye(20, k=-1)
+Vlap, allap, belap, stlap = lanczos_model(lap20, np.ones(20), 5)
+print("ritz Examples.ritzValues: steps", stlap, " alpha =", repr(allap.tolist()), " beta =",
+      repr(belap.tolist()), " eigvalsh(T_5) =", repr(np.linalg.eigvalsh(tridiag(allap, belap, 5)).tolist()),
+      " extreme eigenvalues of A =", repr(np.linalg.eigvalsh(lap20)[[0, -1]].tolist()))

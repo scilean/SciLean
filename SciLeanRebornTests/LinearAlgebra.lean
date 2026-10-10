@@ -13,7 +13,8 @@ through it), `Tridiagonal.solve`, `Tridiagonal.solveCyclic`, the Householder QR 
 `schur`, the QR algorithm kernels `Schur.lanv2`, `Schur.francisStep`, the kernels of one-sided
 Jacobi `SVD.colDots`, `SVD.skip`, `SVD.rotation`, `SVD.rotateCols`, `SVD.pair`, `SVD.sweep`,
 `SVD.iterate` and `svd` itself, the Arnoldi process `arnoldi` and the Lanczos recurrence `lanczos`
-and `lanczosCoeffs` of `SciLeanReborn.Impl.LinearAlgebra` at `Float`.
+and `lanczosCoeffs`, and the Ritz blocks and values (`Arnoldi.ritzBlock`, `LanczosCoeffs.ritzBlock`,
+`Arnoldi.ritzValues`, `LanczosCoeffs.ritzValues`) of `SciLeanReborn.Impl.LinearAlgebra` at `Float`.
 
 The base entry points `LinearAlgebra.LU.factor`, `LU.solve`, `LU.lower`, `LU.upper`, `LU.det`,
 `LU.rowPerm`, `solveUpperTriangular`, `solveLowerTriangular`, `Cholesky.factor`, `Cholesky.solve`,
@@ -26,10 +27,10 @@ also checks `Examples.luSolve`, `Examples.tridiagonal`, `Examples.cholesky`, `Ex
 `Examples.lineFitMinNorm`. Phases 2 to 4 are fully tested: LU, Cholesky,
 triangular and tridiagonal solves; Householder QR, Givens rotations and full-rank least squares;
 the Hessenberg reduction, `schur` (with its kernels) and `Schur.eigenvalues`; Phase 5: `svd` (with
-its kernels), `SVD.truncate` and `lstsqMinNorm`; Phase 6: `arnoldi`, `lanczos` and `lanczosCoeffs` (so far). The
-theorems of the base entry points have no runtime content. Still to be tested, when implemented,
-against SciPy: `scipy.sparse.linalg.cg`, `gmres` and `eigsh` (Ritz values). No test may call an entry
-point whose body is still `sorry`: compiled `sorry` panics.
+its kernels), `SVD.truncate` and `lstsqMinNorm`; Phase 6: `arnoldi`, `lanczos`, `lanczosCoeffs`, the Ritz blocks and the Ritz values (so far).
+The theorems of the base entry points have no runtime content. Still to be tested, when
+implemented, against SciPy: `scipy.sparse.linalg.cg` and `gmres`. No test may call an entry point
+whose body is still `sorry`: compiled `sorry` panics.
 
 Reference: `numpy.linalg.solve`, `numpy.linalg.det` and `numpy.linalg.lstsq` (NumPy 2.3.3) and
 `scipy.linalg.lu`, `scipy.linalg.solve_triangular`, `scipy.linalg.cholesky`,
@@ -259,6 +260,20 @@ Reference: `numpy.linalg.solve`, `numpy.linalg.det` and `numpy.linalg.lstsq` (Nu
   `b = (1, 1, 1, 1)` and `k = 4` gives `steps = 1`, `α = [2, 2, 0, 0]`, `β = [1, 0, 0, 0]`; a
   diagonal `A` with `b = e₀` gives `steps = 0`. `b = 0` and `k = 0` apply no `A`. A mathematical
   breakdown from a generic matrix is not tested (GAP(N18), as for `arnoldi`).
+
+* Ritz blocks and Ritz values (`checkRitzWith`, Impl and base): `schur` of the leading block of
+  `H̄ₖ` or `Tₖ` with the explicit `tol = 2.220446049250313e-16` (default `tol = 0` runs `schur` to
+  `maxIter` on generic blocks, GAP(N18)). Arnoldi: `numpy.linalg.eigvals` of `H₄` of the 6×6 case
+  (a complex pair and two real values), sorted by `(re, im)`, at `1e-10`. Lanczos:
+  `numpy.linalg.eigvalsh` of `Tₖ` of the 8×8 (`k = 5`) and 50×50 (`k = 20`) cases, at `1e-10`, with
+  the ascending order checked; the smallest 50×50 Ritz value is within `3e-9` of `λ_min(A)`.
+  Breakdowns give eigenvalues of `A`: the cyclic shift (cube roots of unity from `m = 3` of
+  `k = 4`), `diag(1, 1, 3, 3)` with `b = (1, 1, 1, 1)` (`1` and `3` from `m = 2`), `diag(2, 3, 5)`
+  with `b = e₀` (`2`, `m = 1`); the entries after `m` are exactly `0`. The blocks are compared with
+  `h` and with `α`, `β` exactly. **`Examples.ritzValues`** (the default config) is computable and
+  its values equal `eigvalsh(T₅)` of the Laplacian run to `4e-15`, although `schur` of the 5×5 block
+  stops at `maxIter` (150 iterations; the status is not returned by `ritzValues`); with
+  `tol = 2.22e-16` it converges in 7 iterations.
 
 Tridiagonal systems: `d_i = 4 + i % 3`, `l_i = -1 + 0.1 (i % 4)`, `u_i = -1.5 + 0.2 (i % 3)`,
 `b_i = i + 1` (diagonally dominant). They are checked against `numpy.linalg.solve` of the dense
@@ -2255,6 +2270,179 @@ def checkLanczosWith (pre : String)
   checkLanczosBreakdown pre lan lanC
   checkLanczosDegenerate pre lan lanC
 
+/-- The first `m` entries of the eigenvalue pair `(re, im)` (length `k`) sorted by `re`, then
+`im`. -/
+def sortedEigsPrefix {k : ℕ} (e : Float^[k] × Float^[k]) (m : ℕ) : List (Float × Float) :=
+  (((List.finRange k).filter fun i => i.val < m).map fun i => (e.1[i], e.2[i])).mergeSort
+    fun a b => a.1 < b.1 || (a.1 == b.1 && a.2 ≤ b.2)
+
+/-- Whether the entries `0, …, m - 1` of `x` are nondecreasing. -/
+def ascendingPrefix {k : ℕ} (x : Float^[k]) (m : ℕ) : Bool :=
+  (List.finRange k).all fun i => (List.finRange k).all fun j =>
+    !(i.val < j.val && j.val < m) || x[i] ≤ x[j]
+
+/-- Whether the entries of `x` from index `m` on are exactly `0`. -/
+def zeroFrom {k : ℕ} (x : Float^[k]) (m : ℕ) : Bool :=
+  (List.finRange k).all fun i => i.val < m || x[i] == 0
+
+/-- Whether the Ritz block `B` of the Arnoldi decomposition `a` is the leading block of `a.h`. -/
+def arnoldiBlockIsLeading {n k : ℕ} (a : SciLeanReborn.LinearAlgebra.Arnoldi Float (Fin n) k)
+    (B : Float^[a.ritzSize, a.ritzSize]) : Bool :=
+  have hm : a.ritzSize ≤ k := Nat.min_le_right _ _
+  (List.finRange a.ritzSize).all fun i => (List.finRange a.ritzSize).all fun j =>
+    B[(i, j)] == a.h[((⟨i.val, by omega⟩ : Fin (k + 1)), (⟨j.val, by omega⟩ : Fin k))]
+
+/-- Whether the Ritz block `B` of the coefficients `c` is the symmetric tridiagonal matrix of
+`α` and `β` (zero outside the three diagonals). -/
+def lanczosBlockIsTridiag {k : ℕ} (c : SciLeanReborn.LinearAlgebra.LanczosCoeffs Float k)
+    (B : Float^[c.ritzSize, c.ritzSize]) : Bool :=
+  have hm : c.ritzSize ≤ k := Nat.min_le_right _ _
+  (List.finRange c.ritzSize).all fun i => (List.finRange c.ritzSize).all fun j =>
+    B[(i, j)] == (if i.val = j.val then c.alpha[(⟨i.val, by omega⟩ : Fin k)]
+      else if i.val + 1 = j.val then c.beta[(⟨i.val, by omega⟩ : Fin k)]
+      else if j.val + 1 = i.val then c.beta[(⟨j.val, by omega⟩ : Fin k)] else 0)
+
+/-- Checks the first `m` eigenvalues `(re, im)` of the Ritz values, sorted, against `ref` entry by
+entry at the absolute tolerance `tol`, and that the entries from `m` on are exactly `0`. -/
+def checkRitzEigs {k : ℕ} (name : String) (e : Float^[k] × Float^[k]) (m : ℕ)
+    (ref : List (Float × Float)) (tol : Float) : IO Unit := do
+  let got := sortedEigsPrefix e m
+  expect s!"{name} count" (got.length == ref.length) s!"{got.length}, want {ref.length}"
+  for i in List.range ref.length do
+    expectNear s!"{name} re[{i}] (numpy)" (got[i]!).1 (ref[i]!).1 tol
+    expectNear s!"{name} im[{i}] (numpy)" (got[i]!).2 (ref[i]!).2 tol
+  expect s!"{name} zero padding" (zeroFrom e.1 m && zeroFrom e.2 m)
+
+/-- Checks the Lanczos Ritz values `x` (length `k`): the first `m` ascending and equal to `ref` at
+the absolute tolerance `tol`, the others exactly `0`. -/
+def checkRitzReal {k : ℕ} (name : String) (x : Float^[k]) (m : ℕ) (ref : List Float)
+    (tol : Float) : IO Unit := do
+  expect s!"{name} ascending" (ascendingPrefix x m)
+  expect s!"{name} zero padding" (zeroFrom x m)
+  for i in List.finRange k do
+    if i.val < m then expectNear s!"{name}[{i}] (numpy)" x[i] (ref[i.val]!) tol
+
+/-- Ritz block and Ritz value tests of the Arnoldi decomposition (`checkRitzWith`). -/
+def checkRitzArnoldi (pre : String)
+    (arn : {n : ℕ} → (Float^[n] → Float^[n]) → Float^[n] → (k : ℕ) →
+      SciLeanReborn.LinearAlgebra.Arnoldi Float (Fin n) k)
+    (arnBlock : {n k : ℕ} → (a : SciLeanReborn.LinearAlgebra.Arnoldi Float (Fin n) k) →
+      Float^[a.ritzSize, a.ritzSize])
+    (arnRitz : {n k : ℕ} → SciLeanReborn.LinearAlgebra.Arnoldi Float (Fin n) k →
+      SciLeanReborn.LinearAlgebra.Config Float → Float^[k] × Float^[k]) : IO Unit := do
+  let cfg : SciLeanReborn.LinearAlgebra.Config Float := { tol := 2.220446049250313e-16 }
+  -- the generic 6×6 matrix, `k = 4`: the eigenvalues of `H₄` (a complex pair and two real ones)
+  let b6 : Float^[6] := ⊞[1.0, -2.0, 0.5, 3.0, -1.0, 2.0]
+  let a6 := arn (matVec arnoldiA6) b6 4
+  expect s!"{pre} Arnoldi 6×6 ritzSize" (a6.ritzSize == 4) s!"{a6.ritzSize}"
+  expect s!"{pre} Arnoldi 6×6 ritzBlock" (arnoldiBlockIsLeading a6 (arnBlock a6))
+  checkRitzEigs s!"{pre} Arnoldi 6×6 ritz" (arnRitz a6 cfg) 4
+    [(-1.616204411563977, -1.0633157983514725), (-1.616204411563977, 1.0633157983514725),
+      (-0.3456617690683657, 0.0), (2.9868111723664357, 0.0)] 1e-10
+  -- the cyclic shift of size 3, `b = e₀`, `k = 4`: breakdown at `steps = 2`, `m = 3`, and the Ritz
+  -- values are the cube roots of unity; the fourth entry is the zero padding
+  let shift3 : Float^[3, 3] := ⊞[[0.0, 0.0, 1.0], [1.0, 0.0, 0.0], [0.0, 1.0, 0.0]]
+  let e0 : Float^[3] := ⊞[1.0, 0.0, 0.0]
+  let ash := arn (matVec shift3) e0 4
+  expect s!"{pre} Arnoldi shift ritzSize" (ash.ritzSize == 3) s!"{ash.ritzSize}"
+  expect s!"{pre} Arnoldi shift ritzBlock" (arnoldiBlockIsLeading ash (arnBlock ash))
+  checkRitzEigs s!"{pre} Arnoldi shift ritz" (arnRitz ash cfg) 3
+    [(-0.5, -0.8660254037844389), (-0.5, 0.8660254037844389), (1.0, 0.0)] 1e-10
+  -- a diagonal matrix with `b = e₀`: `steps = 0`, `m = 1`, the Ritz value is `d₀ = 2`
+  let diag3 : Float^[3, 3] := ⊞[[2.0, 0.0, 0.0], [0.0, 3.0, 0.0], [0.0, 0.0, 5.0]]
+  let adg := arn (matVec diag3) e0 3
+  expect s!"{pre} Arnoldi diagonal ritzSize" (adg.ritzSize == 1) s!"{adg.ritzSize}"
+  checkRitzEigs s!"{pre} Arnoldi diagonal ritz" (arnRitz adg cfg) 1 [(2.0, 0.0)] 1e-14
+  -- `k = 0`: `m = 0`, everything is empty
+  let ak := arn (matVec diag3) e0 0
+  expect s!"{pre} Arnoldi k = 0 ritzSize" (ak.ritzSize == 0) s!"{ak.ritzSize}"
+
+/-- Ritz block and Ritz value tests of the Lanczos coefficients (`checkRitzWith`). -/
+def checkRitzLanczos (pre : String)
+    (lan : {n : ℕ} → (Float^[n] → Float^[n]) → Float^[n] → (k : ℕ) →
+      SciLeanReborn.LinearAlgebra.Lanczos Float (Fin n) k)
+    (lanBlock : {k : ℕ} → (c : SciLeanReborn.LinearAlgebra.LanczosCoeffs Float k) →
+      Float^[c.ritzSize, c.ritzSize])
+    (lanRitz : {n k : ℕ} → SciLeanReborn.LinearAlgebra.Lanczos Float (Fin n) k →
+      SciLeanReborn.LinearAlgebra.Config Float → Float^[k])
+    (lanCRitz : {k : ℕ} → SciLeanReborn.LinearAlgebra.LanczosCoeffs Float k →
+      SciLeanReborn.LinearAlgebra.Config Float → Float^[k]) : IO Unit := do
+  let cfg : SciLeanReborn.LinearAlgebra.Config Float := { tol := 2.220446049250313e-16 }
+  -- the symmetric 8×8 matrix, `k = 5`: the eigenvalues of `T₅` (`numpy.linalg.eigvalsh`)
+  let b8 : Float^[8] := ⊞[1.0, -1.0, 2.0, 0.5, -2.0, 1.0, 3.0, -0.5]
+  let l8 := lan (matVec (lanczosSym 8 11 5.0 4.0)) b8 5
+  expect s!"{pre} Lanczos 8×8 ritzSize" (l8.toLanczosCoeffs.ritzSize == 5)
+  expect s!"{pre} Lanczos 8×8 ritzBlock" (lanczosBlockIsTridiag l8.toLanczosCoeffs
+    (lanBlock l8.toLanczosCoeffs))
+  let ref8 : List Float := [-3.464149086853038, -1.9961044083583392, 0.40815588220890464,
+    1.1458297574253207, 2.8537568793110197]
+  checkRitzReal s!"{pre} Lanczos 8×8 ritz" (lanCRitz l8.toLanczosCoeffs cfg) 5 ref8 1e-10
+  checkRitzReal s!"{pre} Lanczos 8×8 ritz of l" (lanRitz l8 cfg) 5 ref8 1e-10
+  -- the symmetric 50×50 matrix, `k = 20`: `T₂₀` (the smallest value is within `3e-9` of the
+  -- smallest eigenvalue `-8.276403240803667` of `A`)
+  let b50 : Float^[50] := Tensor.ofFn fun i : Fin 50 => i.val.toFloat - 20.0
+  let l50 := lan (matVec (lanczosSym 50 101 50.0 50.0)) b50 20
+  let r50 := lanCRitz l50.toLanczosCoeffs cfg
+  checkRitzReal s!"{pre} Lanczos 50×50 ritz" r50 20
+    [-8.276403237876067, -7.086761684313454, -6.833540423626103, -6.028339092170064,
+      -5.077597005141186, -4.670367113129978, -3.6140397294758224, -2.5499080615183756,
+      -1.6945795321799717, -1.0260461051017142, 0.4836310171643933, 1.919588686532195,
+      2.604326770078838, 3.6285537692894754, 4.430956299988038, 5.214680742731802,
+      6.096859144571051, 6.459763900309572, 6.741780372892191, 7.721952087759205] 1e-10
+  expectNear s!"{pre} Lanczos 50×50 smallest ritz vs λ_min(A)" r50[(0 : Fin 20)]
+    (-8.276403240803667) 1e-8
+  -- the exact breakdown `diag(1, 1, 3, 3)`, `b = (1, 1, 1, 1)`, `k = 4`: `steps = 1`, `m = 2`,
+  -- `T₂ = [[2, 1], [1, 2]]` with the eigenvalues `1` and `3` of `A`; zero padding after
+  let D4 : Float^[4, 4] := ⊞[[1.0, 0.0, 0.0, 0.0], [0.0, 1.0, 0.0, 0.0], [0.0, 0.0, 3.0, 0.0],
+    [0.0, 0.0, 0.0, 3.0]]
+  let lb := lan (matVec D4) ⊞[1.0, 1.0, 1.0, 1.0] 4
+  expect s!"{pre} Lanczos breakdown ritzSize" (lb.toLanczosCoeffs.ritzSize == 2)
+  expect s!"{pre} Lanczos breakdown ritzBlock" (lanczosBlockIsTridiag lb.toLanczosCoeffs
+    (lanBlock lb.toLanczosCoeffs))
+  checkRitzReal s!"{pre} Lanczos breakdown ritz" (lanCRitz lb.toLanczosCoeffs cfg) 2 [1.0, 3.0]
+    1e-14
+  -- `diag(2, 3, 5)`, `b = e₀`: `m = 1`, the Ritz value is `2`
+  let D3 : Float^[3, 3] := ⊞[[2.0, 0.0, 0.0], [0.0, 3.0, 0.0], [0.0, 0.0, 5.0]]
+  let ld := lan (matVec D3) ⊞[1.0, 0.0, 0.0] 3
+  checkRitzReal s!"{pre} Lanczos diagonal ritz" (lanCRitz ld.toLanczosCoeffs cfg) 1 [2.0] 1e-14
+  -- `k = 0`
+  let lk := lan (matVec D3) ⊞[1.0, 0.0, 0.0] 0
+  expect s!"{pre} Lanczos k = 0 ritzSize" (lk.toLanczosCoeffs.ritzSize == 0)
+
+/-- Ritz block and Ritz value tests of one set of entry points (the Impl or the base ones); throws
+on failure. The Ritz values are `schur` of the block with `tol = 2.220446049250313e-16` (the default
+`tol = 0` runs `schur` to its iteration limit on generic blocks, see the Phase 4 findings), read
+by `Schur.eigenvalues`:
+
+* the Arnoldi Ritz values of the 6×6 case of `checkArnoldiWith` (`k = 4`: a complex pair and two
+  real values) against `numpy.linalg.eigvals` of `H₄` (NumPy 2.3.3, `reference/plan_values.py`)
+  sorted by `(re, im)`, at absolute `1e-10`;
+* the Lanczos Ritz values of the symmetric 8×8 (`k = 5`) and 50×50 (`k = 20`) cases of
+  `checkLanczosWith` against `numpy.linalg.eigvalsh` of `T_k`, at absolute `1e-10`, with the
+  ascending order checked (the 50×50 smallest value also against `λ_min(A)` at `1e-8`);
+* breakdowns, where the Ritz values are eigenvalues of `A`: the cyclic shift of size 3 (the cube
+  roots of unity, from `m = 3` of `k = 4`), `diag(1, 1, 3, 3)` with `b = (1, 1, 1, 1)` (the
+  eigenvalues `1` and `3` from `m = 2` of `k = 4`) and `diag(2, 3, 5)` with `b = e₀` (`2`, `m = 1`);
+* the Ritz blocks themselves (the leading block of `h`; the tridiagonal block of `α`, `β`), the
+  sizes `m`, exact zeros after `m`, and `k = 0` (`m = 0`). -/
+def checkRitzWith (pre : String)
+    (lan : {n : ℕ} → (Float^[n] → Float^[n]) → Float^[n] → (k : ℕ) →
+      SciLeanReborn.LinearAlgebra.Lanczos Float (Fin n) k)
+    (arn : {n : ℕ} → (Float^[n] → Float^[n]) → Float^[n] → (k : ℕ) →
+      SciLeanReborn.LinearAlgebra.Arnoldi Float (Fin n) k)
+    (arnBlock : {n k : ℕ} → (a : SciLeanReborn.LinearAlgebra.Arnoldi Float (Fin n) k) →
+      Float^[a.ritzSize, a.ritzSize])
+    (lanBlock : {k : ℕ} → (c : SciLeanReborn.LinearAlgebra.LanczosCoeffs Float k) →
+      Float^[c.ritzSize, c.ritzSize])
+    (arnRitz : {n k : ℕ} → SciLeanReborn.LinearAlgebra.Arnoldi Float (Fin n) k →
+      SciLeanReborn.LinearAlgebra.Config Float → Float^[k] × Float^[k])
+    (lanRitz : {n k : ℕ} → SciLeanReborn.LinearAlgebra.Lanczos Float (Fin n) k →
+      SciLeanReborn.LinearAlgebra.Config Float → Float^[k])
+    (lanCRitz : {k : ℕ} → SciLeanReborn.LinearAlgebra.LanczosCoeffs Float k →
+      SciLeanReborn.LinearAlgebra.Config Float → Float^[k]) : IO Unit := do
+  checkRitzArnoldi pre arn arnBlock arnRitz
+  checkRitzLanczos pre lan lanBlock lanRitz lanCRitz
+
 end SciLeanRebornTests.LinearAlgebra
 
 /-- LU tests at `Float`; throws on failure. -/
@@ -2331,6 +2519,13 @@ def SciLeanRebornTests.LinearAlgebra.run : IO Unit := do
   checkLanczosWith "Impl" (fun A b k => SciLeanReborn.Impl.LinearAlgebra.lanczos A b k)
     (fun A b k => SciLeanReborn.Impl.LinearAlgebra.lanczosCoeffs A b k)
     (fun A b k => SciLeanReborn.Impl.LinearAlgebra.arnoldi A b k)
+  checkRitzWith "Impl" (fun A b k => SciLeanReborn.Impl.LinearAlgebra.lanczos A b k)
+    (fun A b k => SciLeanReborn.Impl.LinearAlgebra.arnoldi A b k)
+    (fun a => SciLeanReborn.Impl.LinearAlgebra.Arnoldi.ritzBlock a)
+    (fun c => SciLeanReborn.Impl.LinearAlgebra.LanczosCoeffs.ritzBlock c)
+    (fun a cfg => SciLeanReborn.Impl.LinearAlgebra.Arnoldi.ritzValues a cfg)
+    (fun l cfg => SciLeanReborn.Impl.LinearAlgebra.LanczosCoeffs.ritzValues l.toLanczosCoeffs cfg)
+    (fun c cfg => SciLeanReborn.Impl.LinearAlgebra.LanczosCoeffs.ritzValues c cfg)
   -- the default `tol = 0` at `Float` (GAP(N18)): only exact zeros deflate. The real 3×3 matrix
   -- (1 step with `tol = eps`) converges only when its converged subdiagonal entry underflows to an
   -- exact `0`, after 11 steps; `Q` stays orthogonal and `Q T Qᵀ = A` holds (see the module
@@ -2476,6 +2671,43 @@ def SciLeanRebornTests.LinearAlgebra.runBase : IO Unit := do
   checkLanczosWith "base" (fun A b k => SciLeanReborn.LinearAlgebra.lanczos A b k)
     (fun A b k => SciLeanReborn.LinearAlgebra.lanczosCoeffs A b k)
     (fun A b k => SciLeanReborn.LinearAlgebra.arnoldi A b k)
+  checkRitzWith "base" (fun A b k => SciLeanReborn.LinearAlgebra.lanczos A b k)
+    (fun A b k => SciLeanReborn.LinearAlgebra.arnoldi A b k)
+    (fun a => SciLeanReborn.LinearAlgebra.Arnoldi.ritzBlock a)
+    (fun c => SciLeanReborn.LinearAlgebra.LanczosCoeffs.ritzBlock c)
+    (fun a cfg => SciLeanReborn.LinearAlgebra.Arnoldi.ritzValues a cfg)
+    (fun l cfg => SciLeanReborn.LinearAlgebra.Lanczos.ritzValues l cfg)
+    (fun c cfg => SciLeanReborn.LinearAlgebra.LanczosCoeffs.ritzValues c cfg)
+  -- `Examples.ritzValues`: Lanczos on the 1D Laplacian of size 20 with `b = ones`, `k = 5`, with
+  -- the default config (`tol = 0`, `Examples.ritzValues` is computable). The `T₅` it is run on has
+  -- `numpy.linalg.eigvalsh` eigenvalues `[0.0274804…, 0.4432547…, 1.4283209…, 2.6427305…,
+  -- 3.6248801…]` (`reference/plan_values.py`). **Measured:** with `tol = 0` the Schur iteration of
+  -- the 5×5 block runs to its limit (status `maxIter`, 150 iterations = `30 n`; the status is not
+  -- returned by `ritzValues`, GAP(N18), Phase 4 findings), but the values are right to `4e-15`
+  -- (largest of `5.2e-17, 1.1e-16, 1.1e-15, 4.0e-15, 4.0e-15`); with `tol = 2.22e-16` it is
+  -- `converged` after 7 iterations and the error is `2.2e-15`. The test tolerance is `1e-12`,
+  -- about 250 times the measurement. The values are ascending, inside the spectrum of the
+  -- Laplacian (`2 - 2 cos(j π / 21)`: `0.0223383…` to `3.9776616…`) and the extremes have already
+  -- moved to the interior (`0.0275 > 0.0223`, `3.6249 < 3.9777`).
+  let refL : List Float := [0.027480401441745014, 0.44325470325235417, 1.4283209155431449,
+    2.6427305013715174, 3.624880145057905]
+  checkRitzReal "Examples.ritzValues" Examples.ritzValues 5 refL 1e-12
+  expect "Examples.ritzValues inside the spectrum of the Laplacian"
+    (0.02233834754974316 < Examples.ritzValues[(0 : Fin 5)] &&
+      Examples.ritzValues[(4 : Fin 5)] < 3.9776616524502573)
+  let lapT := SciLeanReborn.LinearAlgebra.lanczosCoeffs (Examples.laplacian1D 20)
+    (Tensor.ofFn fun _ : Fin 20 => 1) 5
+  let lapBlock := SciLeanReborn.Impl.LinearAlgebra.LanczosCoeffs.ritzBlock lapT
+  let sch0 := SciLeanReborn.Impl.LinearAlgebra.schur lapBlock
+  expect "Examples.ritzValues block: schur default tol runs to maxIter"
+    (sch0.status == .maxIter && sch0.iterations == 150) s!"{repr sch0.status}, {sch0.iterations}"
+  let schEps := SciLeanReborn.Impl.LinearAlgebra.schur lapBlock { tol := 2.220446049250313e-16 }
+  expect "Examples.ritzValues block: schur tol = eps converges"
+    (schEps.status == .converged && schEps.iterations == 7)
+    s!"{repr schEps.status}, {schEps.iterations}"
+  checkRitzReal "Examples.ritzValues tol = eps"
+    (SciLeanReborn.LinearAlgebra.LanczosCoeffs.ritzValues lapT { tol := 2.220446049250313e-16 }) 5
+    refL 1e-12
   -- `Examples.schur` (the default config) and `Examples.schurEigenvalues`: `converged` with 0 steps,
   -- `T = A` exactly, eigenvalues `(0, 1)`, `(0, -1)` (positive imaginary part first) and `(2, 0)`
   expect "Examples.schur converged" (Examples.schur.status == .converged)

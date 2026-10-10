@@ -170,7 +170,7 @@ def laplacian1D (n : ℕ) (x : Float^[n]) : Float^[n] :=
 
 /-- Lanczos Ritz values of the 1D Laplacian of size 20 after 5 steps; the extreme ones
 approximate the extreme eigenvalues. -/
-noncomputable def ritzValues : Float^[5] :=
+def ritzValues : Float^[5] :=
   (LinearAlgebra.lanczos (laplacian1D 20) (Tensor.ofFn fun _ : Fin 20 => 1) 5).ritzValues
 
 /-- Conjugate gradients on the 1D Laplacian given matrix-free. -/

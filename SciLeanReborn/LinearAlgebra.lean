@@ -9,6 +9,7 @@ public import SciLeanReborn.LinearAlgebra.Impl.Hessenberg
 public import SciLeanReborn.LinearAlgebra.Impl.Lanczos
 public import SciLeanReborn.LinearAlgebra.Impl.LU
 public import SciLeanReborn.LinearAlgebra.Impl.QR
+public import SciLeanReborn.LinearAlgebra.Impl.Ritz
 public import SciLeanReborn.LinearAlgebra.Impl.Schur
 public import SciLeanReborn.LinearAlgebra.Impl.SVD
 public import SciLeanReborn.LinearAlgebra.Impl.Tridiagonal
@@ -418,7 +419,8 @@ def Arnoldi.ritzSize {k : ℕ} (a : Arnoldi R I k) : ℕ := min (a.steps + 1) k
 /-- The Ritz block of `a`: the leading `m × m` block of `a.h`, `m = a.ritzSize`, entry
 `(i, j)` is `a.h[i, j]`. It is square because `m ≤ k`; after a breakdown it is the matrix of `A`
 on the invariant Krylov space. -/
-def Arnoldi.ritzBlock {k : ℕ} (a : Arnoldi R I k) : R^[a.ritzSize, a.ritzSize] := sorry
+def Arnoldi.ritzBlock {k : ℕ} (a : Arnoldi R I k) : R^[a.ritzSize, a.ritzSize] :=
+  Impl.LinearAlgebra.Arnoldi.ritzBlock a
 
 /-- The size `m = min (c.steps + 1) k` of the Ritz block of `c`, as for `Arnoldi.ritzSize`. -/
 def LanczosCoeffs.ritzSize {k : ℕ} (c : LanczosCoeffs R k) : ℕ := min (c.steps + 1) k
@@ -427,7 +429,7 @@ def LanczosCoeffs.ritzSize {k : ℕ} (c : LanczosCoeffs R k) : ℕ := min (c.ste
 `m = c.ritzSize`, with `α₀, …, α_{m-1}` on the diagonal and `β₀, …, β_{m-2}` on the sub- and
 superdiagonal. -/
 def LanczosCoeffs.ritzBlock {k : ℕ} (c : LanczosCoeffs R k) : R^[c.ritzSize, c.ritzSize] :=
-  sorry
+  Impl.LinearAlgebra.LanczosCoeffs.ritzBlock c
 
 /-- The Ritz values of `a`: the eigenvalues of `a.ritzBlock`, the leading `m × m` block of `a.h`
 with `m = a.ritzSize`, computed by `schur` of that block with `cfg` and read by
@@ -436,7 +438,7 @@ adjacent). The entries from `m` on are `0`. The status of the Schur iteration is
 on `maxIter` the values are estimates, and the theorems below that need the exact values state
 the status of `schur a.ritzBlock cfg` as a hypothesis. Cost `O(m³)`. -/
 def Arnoldi.ritzValues {k : ℕ} (a : Arnoldi R I k) (cfg : Config R := {}) : R^[k] × R^[k] :=
-  sorry
+  Impl.LinearAlgebra.Arnoldi.ritzValues a cfg
 
 /-- The Ritz values of the coefficients `c`: the eigenvalues of `c.ritzBlock`, the leading
 `m × m` block of the symmetric tridiagonal `Tₖ` with `m = c.ritzSize`, which are real; computed
@@ -445,7 +447,7 @@ the `O(m²)` alternative), sorted in ascending order in the entries `0, …, m -
 from `m` on are `0`. The status of the Schur iteration is not returned, as for
 `Arnoldi.ritzValues`. Cost `O(m³)`. -/
 def LanczosCoeffs.ritzValues {k : ℕ} (c : LanczosCoeffs R k) (cfg : Config R := {}) : R^[k] :=
-  sorry
+  Impl.LinearAlgebra.LanczosCoeffs.ritzValues c cfg
 
 /-- The Ritz values of `l`, those of its coefficients (`LanczosCoeffs.ritzValues`). -/
 def Lanczos.ritzValues {k : ℕ} (l : Lanczos R I k) (cfg : Config R := {}) : R^[k] :=
