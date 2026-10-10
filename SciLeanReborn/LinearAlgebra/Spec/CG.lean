@@ -2,6 +2,7 @@ module
 
 public import SciLeanReborn.LinearAlgebra.Impl.CG
 public import SciLeanReborn.LinearAlgebra.Theory.CG
+public import SciLeanReborn.LinearAlgebra.Theory.CGBound
 public import SciLeanReborn.LinearAlgebra.Spec.Norm
 public import SciLeanReborn.LinearAlgebra.Spec.Scalar
 
@@ -16,6 +17,10 @@ computes `cgT` of `Theory/CG.lean` on `E := ℝ^[I]`, with no hypothesis on `A`,
 * `cg_real`: the iterate, the status (through `CG.statusOf`), the iterations, `matvecs` and the
   recomputed `residualNorm` of `cgInPlace (fun x _ => A x) b x0 cfg (fun r _ => M r)` are those
   of `cgT A M b x0 cfg.rtol cfg.atol (CG.maxIters nI cfg.maxIter)`.
+
+The base theorems at `ℝ` follow from `cg_real` with `M = id` and the Theory results:
+`cg_minimizes` (`cgT_minimizes`), `cg_finite_termination` (`cgT_finite_termination`) and
+`cg_error_le` (`cgT_error_le` of `Theory/CGBound.lean`).
 
 -- GAP(N16): `Tensor.dot` and `RNorm.rnorm` of a real tensor are not definitionally the
 -- `InnerProductSpace` inner product and norm of `ℝ^[I]`.
@@ -184,5 +189,34 @@ theorem cg_finite_termination (A : ℝ^[I] →ₗ[ℝ] ℝ^[I]) (hA : A.IsSymmet
   refine ⟨?_, ?_, hf.2.2⟩
   · rw [hf.1]; rfl
   · exact hf.2.1.trans finrank_tensor_real.le
+
+/-- **The condition-number bound of CG** at `ℝ` (the statement of the base `cg_error_le`, with
+`cg A b x0 cfg` unfolded to `cgInPlace (fun x _ => A x) b x0 cfg (fun r _ => r)`): if
+`μ ‖x‖² ≤ ⟪x, A x⟫ ≤ L ‖x‖²` with `0 < μ` and `A` symmetric, `A x⋆ = b` and `κ = L / μ`, then
+`‖x - x⋆‖_A ≤ 2 ((√κ - 1) / (√κ + 1))ᵏ ‖x₀ - x⋆‖_A` for `k = iterations`. GAP(N16): `hlow` and
+`hup` are stated with NumLean's `Tensor.dot` as the inner product.
+Proof: routine (`cg_real` with `M = id`; `dot_eq_inner_tensor` turns `hlow`, `hup` into the
+`InnerProductSpace` form; `FiniteDimensional ℝ ℝ^[I]` through `Tensor.finvecEquiv`; then
+`cgT_error_le`). -/
+theorem cg_error_le (A : ℝ^[I] →ₗ[ℝ] ℝ^[I]) (hA : A.IsSymmetric) (μ L : ℝ) (hμ : 0 < μ)
+    (hlow : ∀ x, μ * ‖x‖ ^ 2 ≤ inner ℝ x (A x)) (hup : ∀ x, inner ℝ x (A x) ≤ L * ‖x‖ ^ 2)
+    (b x0 xstar : ℝ^[I]) (hstar : A xstar = b) (cfg : SciLeanReborn.LinearAlgebra.Config ℝ)
+    (r : SciLeanReborn.LinearAlgebra.Result ℝ (ℝ^[I]))
+    (hr : Impl.LinearAlgebra.cgInPlace (fun x _ => A x) b x0 cfg (fun r _ => r) = r) :
+    SciLeanReborn.LinearAlgebra.energyNorm A (r.x - xstar) ≤
+      2 * ((Real.sqrt (L / μ) - 1) / (Real.sqrt (L / μ) + 1)) ^ r.iterations *
+        SciLeanReborn.LinearAlgebra.energyNorm A (x0 - xstar) := by
+  have : FiniteDimensional ℝ (ℝ^[I]) :=
+    Module.Finite.equiv (Tensor.finvecEquiv (K := ℝ) (I := I) (X := ℝ)).symm
+  have hlow' : ∀ x : ℝ^[I], μ * ‖x‖ ^ 2 ≤ @inner ℝ _ InnerProductSpace.toInner x (A x) :=
+    fun x => by rw [← dot_eq_inner_tensor]; exact hlow x
+  have hup' : ∀ x : ℝ^[I], @inner ℝ _ InnerProductSpace.toInner x (A x) ≤ L * ‖x‖ ^ 2 :=
+    fun x => by rw [← dot_eq_inner_tensor]; exact hup x
+  have h := cg_real (⇑A) id b x0 cfg
+  simp only [id] at h
+  rw [hr] at h
+  obtain ⟨hx, -, hi, -, -⟩ := h
+  rw [hx, hi]
+  exact cgT_error_le hA hμ hlow' hup' b x0 xstar hstar _ _ _
 
 end SciLeanReborn.Spec.LinearAlgebra

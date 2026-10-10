@@ -31,6 +31,7 @@ public import SciLeanReborn.LinearAlgebra.Spec.Triangular
 public import SciLeanReborn.LinearAlgebra.Spec.Tridiagonal
 public import SciLeanReborn.LinearAlgebra.Theory.Arnoldi
 public import SciLeanReborn.LinearAlgebra.Theory.CG
+public import SciLeanReborn.LinearAlgebra.Theory.CGBound
 public import SciLeanReborn.LinearAlgebra.Theory.Chebyshev
 public import SciLeanReborn.LinearAlgebra.Theory.Cholesky
 public import SciLeanReborn.LinearAlgebra.Theory.EckartYoung
@@ -1278,10 +1279,11 @@ theorem cg_finite_termination (A : ℝ^[I] →ₗ[ℝ] ℝ^[I]) (hA : A.IsSymmet
 /-- The condition-number bound of CG: if `μ ‖x‖² ≤ ⟪x, A x⟫ ≤ L ‖x‖²` with `0 < μ` and `A`
 symmetric, `A x⋆ = b` and `κ = L / μ`, then the returned `x` after `k = iterations` steps has
 `‖x - x⋆‖_A ≤ 2 ((√κ - 1) / (√κ + 1))ᵏ ‖x₀ - x⋆‖_A`.
-Proof: hard (from `cg_minimizes`, `x - x⋆ = p(A) (x₀ - x⋆)` minimized over the polynomials of
-degree `≤ k` with `p(0) = 1`; the spectral theorem for `A` reduces it to `max |p|` on `[μ, L]`,
-and the shifted Chebyshev polynomial bounds that by `1 / T_k ((κ + 1) / (κ - 1))`; Mathlib has
-`Polynomial.Chebyshev.T` but not this bound of `T_k` outside `[-1, 1]` nor the reduction). -/
+Proof: medium (`Spec.LinearAlgebra.cg_error_le`: `cg` at `ℝ` is `cgT` (`cg_real`); from
+`cgT_minimizes`, `x₀ + y - x⋆ = p(A) (x₀ - x⋆)` for `y = q(A) r₀ ∈ Kₖ` and the shifted Chebyshev
+polynomial `p = 1 + X q` of degree `≤ k` with `max_{[μ, L]} |p| ≤ 2 ((√κ - 1) / (√κ + 1))ᵏ`
+(`exists_poly_chebyshev_bound`, from `T_k(cosh θ) = cosh (k θ)`); the spectral theorem for `A`
+reduces `‖p(A) e‖_A` to `max |p|` on `[μ, L]` (`energyNorm_aeval_le`); `cgT_error_le`). -/
 theorem cg_error_le (A : ℝ^[I] →ₗ[ℝ] ℝ^[I]) (hA : A.IsSymmetric) (μ L : ℝ) (hμ : 0 < μ)
     (hlow : ∀ x, μ * ‖x‖ ^ 2 ≤ inner ℝ x (A x)) (hup : ∀ x, inner ℝ x (A x) ≤ L * ‖x‖ ^ 2)
     (b x0 xstar : ℝ^[I]) (hstar : A xstar = b) (cfg : Config ℝ) (r : Result ℝ (ℝ^[I]))
@@ -1289,7 +1291,7 @@ theorem cg_error_le (A : ℝ^[I] →ₗ[ℝ] ℝ^[I]) (hA : A.IsSymmetric) (μ L
     energyNorm A (r.x - xstar) ≤
       2 * ((Real.sqrt (L / μ) - 1) / (Real.sqrt (L / μ) + 1)) ^ r.iterations *
         energyNorm A (x0 - xstar) :=
-  sorry
+  Spec.LinearAlgebra.cg_error_le A hA μ L hμ hlow hup b x0 xstar hstar cfg r hr
 
 /-- GMRES minimizes the residual: for a linear `A`, without preconditioning and without a
 restart within the run (`restart = 0` or `iterations ≤ restart`), the returned `x` lies in
