@@ -910,10 +910,11 @@ On `converged`, the columns are orthogonal up to the stopping test, `|uᵢᵀ u�
 `i ≠ j`. On `converged` with `cfg.tol ≤ 0`, it is an exact `IsSVD`: for a rank-deficient `A` of
 rank `r`, `σᵢ > 0` exactly for `i < r`, the first `r` columns of `U` are orthonormal and the
 others are zero (so `Uᵀ U ≠ 1` unless `r = nJ`). No shape assumption is needed (see `SVD`).
-Proof: planned (loop invariant of the sweeps: `W = A V` and `V` orthogonal, since every
-rotation is orthogonal and applied to both; the final permutation keeps it; `σⱼ uⱼ = wⱼ` in both
-cases of `uⱼ`; on `converged` every pair passes the stopping test at the final `W`, and
-`uᵢᵀ uⱼ = wᵢᵀ wⱼ / (σᵢ σⱼ)`). -/
+Proof: routine (`Spec.LinearAlgebra.svd_spec`: the Impl is the Theory recurrence `svdT`
+(`Spec.LinearAlgebra.matrixEquiv_svd`); loop invariant of the sweeps: `W = A V` and `V`
+orthogonal, since every rotation is orthogonal and applied to both; the final permutation keeps
+it; `σⱼ uⱼ = wⱼ` in both cases of `uⱼ`; on `converged` every pair passes the stopping test at the
+final `W`, and `uᵢᵀ uⱼ = wᵢᵀ wⱼ / (σᵢ σⱼ)`, `Theory.LinearAlgebra.SVD.svdT_spec`). -/
 theorem svd_spec (A : ℝ^[I, J]) (cfg : Config ℝ) (s : SVD ℝ I J) (hs : svd A cfg = s) :
     Tensor.matrixEquiv (K := ℝ) s.v ∈ Matrix.orthogonalGroup (Fin nJ) ℝ ∧
       Tensor.matrixEquiv (K := ℝ) A =
@@ -932,7 +933,7 @@ theorem svd_spec (A : ℝ^[I, J]) (cfg : Config ℝ) (s : SVD ℝ I J) (hs : svd
       (s.status = .converged → cfg.tol ≤ 0 →
         IsSVD (Tensor.matrixEquiv (K := ℝ) A) (Tensor.matrixEquiv (K := ℝ) s.u)
           (Tensor.finvecEquiv (K := ℝ) s.sigma) (Tensor.matrixEquiv (K := ℝ) s.v)) :=
-  sorry
+  Spec.LinearAlgebra.svd_spec A cfg s hs
 
 /-- The diagonal of an `IsSVD` is unique: it is the sequence of singular values of `A` as a
 linear map between Euclidean spaces (Mathlib's `LinearMap.singularValues`, the square roots of
