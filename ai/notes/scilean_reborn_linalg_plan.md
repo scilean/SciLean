@@ -65,6 +65,20 @@ only); no `Proof: hard` theorem is left `sorry`. `Examples.svd` and `Examples.li
 computable. The `linalg.svd` comparison row is `done` and there is a `linalg.svd` benchmark.
 Phases 6–7 still have `sorry` bodies and theorems.
 
+**State after Phase 6:** the Krylov subspaces and the Ritz values are complete. `arnoldi`
+(modified Gram–Schmidt, one pass, exact breakdown test), `lanczos` (Paige's ordering) and the
+storage-free `lanczosCoeffs` (same coefficients bit for bit), `Arnoldi.ritzBlock`,
+`LanczosCoeffs.ritzBlock`, `Arnoldi.ritzValues` and `LanczosCoeffs.ritzValues` (through `schur`) are
+implemented, and the eleven base theorems `arnoldi_orthonormal`, `arnoldi_span`,
+`arnoldi_relation`, `arnoldi_breakdown`, `lanczos_eq_arnoldi`, `Arnoldi.ritzValues_spec`,
+`LanczosCoeffs.ritzValues_spec`, `Arnoldi.ritzValues_charpoly`, `LanczosCoeffs.ritzValues_charpoly`,
+`Arnoldi.ritzValues_exact_of_breakdown` and `Lanczos.ritzValues_exact_of_breakdown` are one-line
+delegations without `sorry`, with `Theory/Arnoldi.lean`, `Theory/Lanczos.lean`,
+`Theory/Ritz.lean` and the extended `Theory/Krylov.lean` (Mathlib only); no `Proof: hard` theorem
+is left `sorry`. `Examples.ritzValues` is computable. The `linalg.eigen-iterative` comparison row
+is `done` and there is a `linalg.eigen-iterative` benchmark. Phase 7 still has `sorry` bodies and
+theorems (the Krylov solvers `cgInPlace`, `gmresInPlace` and their theorems).
+
 ## Scope
 
 Topics, each with a proposed shape (Phase 1 settles names and signatures):
@@ -898,9 +912,10 @@ The proof tags of the seven theorems were updated to the routes the Spec took (`
 `sigma_eq_singularValues` (through the characteristic polynomial and `sort_roots_charpoly_eq_eigenvalues`),
 and nothing else in the base text of the topic is stale.
 
-## Phase 6: Krylov subspaces: Arnoldi, Lanczos, Ritz values
+## Phase 6: Krylov subspaces: Arnoldi, Lanczos, Ritz values [done]
 
-`Theory/Krylov.lean` has `krylov A b k` (and `energyNorm`, used in Phase 7). Decided in Phase 1
+All of this is done and no `Proof: hard` theorem is left `sorry` (see the settled details below,
+and the Findings). The original scope: `Theory/Krylov.lean` has `krylov A b k` (and `energyNorm`, used in Phase 7). Decided in Phase 1
 (Q9): no reorthogonalization, exact breakdown tests (`GAP(N18)` marks). `Arnoldi.vec` and
 `Lanczos.vec` are done. To do (`sorry` now): `arnoldi` (modified Gram–Schmidt, one pass),
 `lanczos` (three-term recurrence, Paige ordering), `lanczosCoeffs` (storage-free),
@@ -934,6 +949,86 @@ them only numerically.
   (`Spec.LinearAlgebra.dot_eq_inner_tensor`, `Tensor.dot` is not definitionally the
   `InnerProductSpace` inner), and the new `GAP(N19)` (no `curry`/`uncurry` lemmas) is worked around
   by `curry_uncurry`, `curry_zero` and `get_zero_nested` in `Spec/Arnoldi.lean`.
+- File layout: `Theory/Krylov.lean` (extended: `krylov_zero`, `mem_krylov_iterate`,
+  `mem_krylov_self`, `krylov_mono`, `krylov_succ`, `map_mem_krylov_succ`,
+  `krylov_eq_of_invariant`), `Theory/Arnoldi.lean` (imports `Theory/Krylov.lean`; namespace
+  `Theory.LinearAlgebra.Krylov`), `Theory/Lanczos.lean` (imports `Theory/Arnoldi.lean`),
+  `Theory/Ritz.lean` (imports `Theory/Schur.lean` for `blockEigs`; `charpoly_dvd_of_invariant` and
+  the real eigenvalues of symmetric blocks), all Mathlib only; `Impl/Arnoldi.lean`,
+  `Impl/Lanczos.lean`, `Impl/Ritz.lean` (imports `Impl/Schur.lean`, `Impl/SVD.lean` for the sort,
+  `Impl/Arnoldi.lean`, `Impl/Lanczos.lean`); `Spec/Arnoldi.lean` (imports `Spec/LU.lean`,
+  `Spec/QR.lean`, `Spec/Norm.lean`, `Spec/Scalar.lean`), `Spec/Lanczos.lean` (imports
+  `Spec/Arnoldi.lean`) and `Spec/Ritz.lean` (imports `Spec/Schur.lean`, `Spec/SVD.lean`,
+  `Spec/Arnoldi.lean`, `Spec/Lanczos.lean`). The base `LinearAlgebra.lean` has the new import
+  lines, the four Ritz definitions and `arnoldi`, `lanczos`, `lanczosCoeffs` delegate to `Impl`,
+  the eleven theorems to `Spec`; docstrings and statements are unchanged, only the `Proof:` tags.
+- Storage (`Impl/Arnoldi.lean`, `Impl/Lanczos.lean`): the basis is a nested
+  `Tensor (Tensor R I) (Fin (k + 1))` (rows read and written as whole vectors, with
+  `Inhabited R := ⟨0⟩`, the instance of `Arnoldi.vec`), returned as `R^[k + 1, I]` by `uncurry`;
+  `h` is flat `R^[(k + 1) * k]` at `QR.flatIdx` and reindexed to `R^[k + 1, k]` at the end;
+  `α`, `β` are `R^[k]`. Vectors are NumLean vector operations (`Tensor.dot`, `-`, `•`,
+  `RNorm.rnorm`; the scalings are `(1 / β) • w`). One function per event: `Arnoldi.mgs`, `step`
+  (returns `(basis, h, cont)`), `loop` (structural recursion on the fuel, `j` where it stopped
+  is `steps`), `arnoldi`; `Lanczos.step` (returns `(α, β, v', cont)`, shared), `loop` (storing),
+  `coeffsLoop` (storage-free, keeps `vⱼ₋₁`, `vⱼ`, `βⱼ₋₁`), `lanczos`, `lanczosCoeffs`. A zero
+  `b` gives the zero result with `steps = 0` and no application of `A`; `k = 0` gives `v₀` only.
+  The only `GAP(N18)` sites are the two exact breakdown tests (`req beta 0`); the `b = 0` test is
+  exact by design.
+- Theory mirrors: `setEntry`, `mgsStepT`, `mgsT` (a `List.foldl` over `List.range (j + 1)`),
+  `stepT`, `loopT`, `arnoldiT` with the structure `ArnoldiT`; `lanczosStepT`, `lanczosLoopT`,
+  `lanczosCoeffsLoopT`, `lanczosT`, `lanczosCoeffsT` with `LanczosCoeffsT` and `LanczosT`.
+  Storage is `V : ℕ → E` and `H : ℕ → ℕ → ℝ` inside the loops (written by `Function.update` and
+  `setEntry`), restricted to `Fin` at the end. The invariants are `ArnoldiInv` (at the start of
+  step `j`) and `ArnoldiPost` (the result), with `loopT_arnoldiPost`; `lanczosLoopT_eq` runs the
+  two loops together along `ArnoldiInv` (the three-term `w` is the Gram–Schmidt result because
+  `⟪vᵢ, A vⱼ⟫ = 0` for `i + 1 < j`), and `lanczosCoeffsLoopT_eq` is the induction that the
+  storage-free loop gives the coefficients of the storing one (any `A`).
+- Spec route: `mgs_real` (the `for_all_fast` loop is the fold of `mgsStepT`, through
+  `LU.forAllIn'_rco_mprod` and `LU.forAllIn'_rco_result`), `step_real`, `loop_real` and
+  `arnoldi_real` (the vectors through `vec`, `matrixEquiv h` and `steps`), `Spec/Lanczos.lean`
+  likewise (`vecN` reads `α`, `β`) and `lanczosCoeffs_eq`, proved at `ℝ` from the two reads and
+  `lanczosCoeffsT_eq` (the Impl equality at a general `R` would be a loop induction with the
+  nested `get`/`set` lemmas at `R`, not done). The Ritz blocks are read through `matrixEquiv`
+  (`matrixEquiv_arnoldi_ritzBlock`, `matrixEquiv_lanczos_ritzBlock`, `isSymm_lanczos_ritzBlock`);
+  `ritzValues_spec` for Arnoldi is `pad_get`; for Lanczos the permutation is
+  `sortPerm (vec (-re))` and monotonicity is `sortPerm_antitone` of the negated values.
+- The sort: `Ritz.sortAsc m x` reads `x` through `SVD.perm m (-x)`: `SVD.order` is the stable
+  nonincreasing sort, so on `-x` it is the stable nondecreasing sort of `x` (negation is exact at
+  `Float`), and Phase 5's `perm_real` and `sortPerm_antitone` apply unchanged; no ascending
+  `orderT` was added.
+- The charpoly statements: `ritzValues_charpoly` for Arnoldi is `schur_eigenvalues` of the block
+  with the first clause of `ritzValues_spec`. For Lanczos the block is symmetric
+  (`isSymm_lanczos_ritzBlock`), so the Schur factor `T = Qᵀ B Q` is symmetric
+  (`isSymm_of_orthogonal_conj`) and quasi-triangular, every `blockEigs` reading is real
+  (`blockVal_im_of_eq`: a `2 × 2` block has `b = c`, so `δ = p² + c² ≥ 0`), and the sort
+  permutation is removed by `Equiv.prod_comp`. At a breakdown (`steps < k`, so
+  `min (steps + 1) k = steps + 1`) the block is the submatrix of `arnoldi_breakdown` reindexed by
+  `finCongr` (`charpoly_arnoldi_ritzBlock`, `Matrix.charpoly_reindex`); for Lanczos
+  `charpoly_lanczos_ritzBlock` identifies the tridiagonal block entry by entry with it, through
+  `lanczos_eq_arnoldi` and the Hessenberg zeros of `arnoldi_relation`; a complex root of a mapped
+  real polynomial at a real point is a real root (`Polynomial.isRoot_map_iff`).
+- Tests (`SciLeanRebornTests/LinearAlgebra.lean`, `checkArnoldiWith`, `checkLanczosWith`,
+  `checkRitzWith`, called from `run` for the Impl and `runBase` for the base names; references in
+  `reference/plan_values.py`, NumPy 2.3.3 and SciPy 1.16.2; SciPy has no fixed-`k` Arnoldi or
+  Lanczos, so the references are NumPy models of the same recurrences): Arnoldi on a generic
+  nonsymmetric 6×6 with `k = 4` (`h` and `v₀…v₄` against the model at `1e-12`, relation and
+  orthogonality at `1e-13`), on the 50×50 Hessenberg-test matrix with `k = 20` (relation and
+  orthogonality `1e-12`, model `9e-16`, `4e-16`; a few entries and `Σ h` at relative `1e-10`); the
+  cyclic shift of size 3 (exact breakdown, `steps = 2`) and `diag(2, 3, 5)` with `b = e₀`
+  (`steps = 0`), `b = 0` and `k = 0` with an operator returning `NaN`; Lanczos on a symmetric 8×8
+  with `k = 5` (`α`, `β`, basis at `1e-12`) and 50×50 with `k = 20` (relation `1e-12`,
+  orthogonality `1e-11`, agreement with `arnoldi` at `1e-11`/`1e-10`), `lanczosCoeffs` equal to
+  the coefficients of `lanczos` bit for bit in every case, and the dyadic exact breakdown
+  `diag(1, 1, 3, 3)` with `b = (1, 1, 1, 1)` (`steps = 1`); Ritz values (`tol = 2.22e-16`)
+  against `numpy.linalg.eigvals` of `H₄` and `eigvalsh` of `T₅`, `T₂₀` at `1e-10`, the cube
+  roots of unity at the shift's breakdown and `{1, 3}` at the dyadic one, zero padding, the Ritz
+  blocks exactly, and `Examples.ritzValues` with the default config (`1e-12`).
+- Benchmark `linalg.eigen-iterative`: `lanczosCoeffs` and `LanczosCoeffs.ritzValues` with
+  `tol = 2.220446049250313e-16`, 60 steps on the matrix-free 1D Laplacian of size 2000 with
+  `b = 1` (`laplacian1d` in the catalogue of both runners), checksum the largest Ritz value
+  `3.9972590937950976` from a float64 NumPy model, tolerance `1e-8`; the SciPy runner times the
+  same recurrence with NumPy vector operations and `eigh_tridiagonal` (no fixed-`k` Lanczos in
+  SciPy). The comparison row keeps the note that there is no restarted eigensolver or partial SVD.
 
 ## Phase 7: Krylov solvers: conjugate gradients and GMRES
 
@@ -950,6 +1045,53 @@ disappears from `#print axioms` of `cgInPlace_eq` and `gmresInPlace_eq`.
 
 ## Findings
 
+- Phase 6, nothing is `Proof: hard`: all eleven base theorems of the phase are proved at `ℝ` and
+  `#print axioms` of each shows only `propext`, `Classical.choice` and `Quot.sound`. NumLean gaps
+  used: `GAP(N18)` (the two exact breakdown tests, and `schur`'s deflation test inherited by the
+  Ritz values), `GAP(N16)` (now also the inner product: `Tensor.dot` is not definitionally the
+  `InnerProductSpace` inner, `Spec.LinearAlgebra.dot_eq_inner_tensor`), `GAP(N19)` (new: no
+  `curry`/`uncurry` lemmas and no `LawfulZero` for a tensor of tensors; `curry_uncurry`,
+  `uncurry_curry`, `curry_zero`, `get_zero_nested` are local), `GAP(N9)` (Lean loops, no Krylov
+  kernels), `GAP(N7)` (`w - a • v` allocates one temporary per projection) and `GAP(N11)` (the
+  Hessenberg storage `h` is flat). One more observation: `HasFlatRepr (Tensor X I) Ks _` needs
+  `[Inhabited K]`, so every Impl function that stores a nested tensor takes `[Inhabited R]` and
+  `arnoldi`/`lanczos` supply `⟨0⟩` (the instance of `Arnoldi.vec`); this is part of N19.
+- Phase 6, measured `Float` behaviour (NumPy model of the recurrence, the same arithmetic as the
+  Lean code to the order of summation; the tests check the Lean code at the tolerances above).
+  The Arnoldi relation residual `max |A Vₖ - Vₖ₊₁ H̄ₖ|` is `9e-16` (50×50, `k = 20`) and
+  `1.3e-15` (`k = 40`); the one-pass modified Gram–Schmidt keeps `max |Vᵀ V - I|` at `4e-16` for
+  `k = 20` and `8e-16` for `k = 40` on that matrix. The Lanczos recurrence without
+  reorthogonalization loses orthogonality as Ritz values converge: on a symmetric 50×50 matrix
+  `max |Vᵀ V - I|` is `4e-16`, `6e-14`, `8e-10`, `5e-5` and `0.4` after 10, 20, 30, 40 and 49 steps
+  (relation residual `1.3e-15` at `k = 20`), while on the benchmark's 1D Laplacian of size 2000 with
+  `b = 1` it stays at `2e-14` after 60 and 200 steps, since the extreme Ritz values converge
+  slowly there. A mathematical breakdown of a generic matrix is not detected at `Float`: for the
+  3×3 matrix `[[4,1,2],[1,3,0],[2,-1,1]]` with `b = (1, 2, 3)` and `k = 4` the model has
+  `h[3, 2] = 1.0e-15` and `steps = 4` (GAP(N18)); exact breakdowns (the cyclic shift,
+  `diag(2, 3, 5)` with `b = e₀`, the dyadic `diag(1, 1, 3, 3)`) are detected.
+- Phase 6, `Examples.ritzValues` with the default `cfg.tol = 0` (measured): `schur` of the 5×5
+  tridiagonal block runs to `maxIter` (`150 = 30 n` iterations; the status is not returned by
+  `ritzValues`) but the five Ritz values are right to `4.0e-15` against `eigvalsh(T₅)`
+  (`5.2e-17, 1.1e-16, 1.1e-15, 4.0e-15, 4.0e-15` entry by entry); with `tol = 2.22e-16` the same
+  block converges in 7 iterations with error `2.2e-15`. The test tolerance is `1e-12`. So at this
+  size the default config gives correct values and a status the caller cannot see; the Phase 4
+  question (N18 deflation threshold, or a default `tol = eps`) decides whether `ritzValues`
+  should also return the status.
+- Phase 6, benchmark `linalg.eigen-iterative` (`n = 2000`, `k = 60`, `tol = eps`, 20 repetitions
+  after a warm-up call, eight runs of each runner on this machine, `uptime` load average `0.9` to
+  `1.9`): Lean minimum `12.1 ms` (medians `12.4` to `13.2 ms`, one noisier run `16.8 ms`), SciPy
+  runner (the same recurrence in NumPy on a `sparse.diags` matrix, then `eigh_tridiagonal`)
+  minimum `1.06 ms` in one quiet run and `1.57 ms` in the others (medians `1.6` to `1.8 ms`, one
+  noisier run `3.1 ms`), so Lean is about 7 to 8 times slower; errors against the reference
+  `2.7e-15` (Lean) and `0` (the runner is the model). Not final: other plans may have been
+  running.
+- Stale base texts that need a base-file `decision` (statements and signatures are unchanged; not
+  touched): (1) the 'Skeleton for review' paragraph of the module docstring of `LinearAlgebra.lean`
+  still lists only the Phase 1 delegations and says the proofs are `sorry`; (2) the docstring of
+  `arnoldi` and `lanczos` call the single Gram–Schmidt pass and the absence of reorthogonalization
+  "the recommendation for the review", which is now the implemented and tested behaviour (the
+  Phase 6 measurements above bear on the reorthogonalization question: Lanczos needs it once
+  Ritz values converge, Arnoldi's modified Gram–Schmidt did not need it on the tested sizes).
 - Phase 5, `svd` with the default `cfg.tol = 0` at `Float` (`GAP(N18)`): the Jacobi test stops only
   on exact zeros, so a generic matrix runs the `30` sweeps to `maxIter`, with `A = U Σ Vᵀ` and
   `Vᵀ V = I` at rounding level (no loss of orthogonality, unlike Phase 4's long run). The wide 2×3

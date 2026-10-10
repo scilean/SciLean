@@ -930,3 +930,33 @@ Vlap, allap, belap, stlap = lanczos_model(lap20, np.ones(20), 5)
 print("ritz Examples.ritzValues: steps", stlap, " alpha =", repr(allap.tolist()), " beta =",
       repr(belap.tolist()), " eigvalsh(T_5) =", repr(np.linalg.eigvalsh(tridiag(allap, belap, 5)).tolist()),
       " extreme eigenvalues of A =", repr(np.linalg.eigvalsh(lap20)[[0, -1]].tolist()))
+
+# Benchmark `linalg.eigen-iterative` (`bench/problems/linalg.eigen-iterative.json`) and its tests:
+# `k = 60` steps of the Lanczos recurrence of `lanczosCoeffs` on the 1D Laplacian `tridiag(-1, 2, -1)`
+# of size `n = 2000` with `b = ones`, then the Ritz values (`scipy.linalg.eigh_tridiagonal` of the
+# `alpha`, `beta` of the model above, NumPy 2.3.3 / SciPy 1.16.2); the checksum is the largest.
+# SciPy has no fixed-`k` Lanczos (`eigsh` restarts), so the SciPy runner times this recurrence.
+import scipy.sparse as sp
+from scipy.linalg import eigh_tridiagonal
+
+
+def lanczos_ritz_max(n, k):
+    A = sp.diags([-np.ones(n - 1), 2.0 * np.ones(n), -np.ones(n - 1)], [-1, 0, 1], format="csr")
+    alpha = np.zeros(k)
+    beta = np.zeros(k)
+    v = np.ones(n) / np.sqrt(float(n))
+    vprev = np.zeros(n)
+    bprev = 0.0
+    for j in range(k):
+        w = A @ v - bprev * vprev
+        alpha[j] = v @ w
+        w = w - alpha[j] * v
+        beta[j] = np.linalg.norm(w)
+        vprev, v, bprev = v, w / beta[j], beta[j]
+    ev = eigh_tridiagonal(alpha, beta[:k - 1], eigvals_only=True)
+    return float(ev.max()), float(ev.min())
+
+
+rmax, rmin = lanczos_ritz_max(2000, 60)
+print("benchmark linalg.eigen-iterative: n = 2000, k = 60: largest Ritz value", repr(rmax),
+      " smallest", repr(rmin), " lambda_max(A) =", repr(2 - 2 * np.cos(2000 * np.pi / 2001)))

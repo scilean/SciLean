@@ -91,6 +91,7 @@ catalogue has its `(entry, function)` pair.
 | `linalg.qr` | `LinearAlgebra.lstsq` | `diag_dominant_tall` | `m` (200), `n` (50), `diag` (10) | `lstsq` (Householder QR, `Qᵀ b`, back substitution) | `linalg.qr(mode='economic')` then `solve_triangular` |
 | `linalg.eigen` | `LinearAlgebra.schur` | `dense_nonsymmetric` | `n` (100); `config.tol` | `schur` (Hessenberg, Francis QR, `Q`) then `Schur.eigenvalues` | `linalg.schur(output='real')` then the blocks of `T` |
 | `linalg.svd` | `LinearAlgebra.svd` | `dense_rect` | `m` (100), `n` (50); `config.tol` | `svd` (one-sided Jacobi, `U`, `σ`, `V`) | `linalg.svd(full_matrices=False)` |
+| `linalg.eigen-iterative` | `LinearAlgebra.lanczosCoeffs` | `laplacian1d` | `n` (2000), `k` (60); `config.tol` | `lanczosCoeffs` then `LanczosCoeffs.ritzValues` | the same `k`-step recurrence (NumPy, `sparse.diags`) then `linalg.eigh_tridiagonal` (SciPy has no fixed-`k` Lanczos: `eigsh` restarts) |
 
 * Interpolation rows: the timed call samples `sin` (or `sin x sin y`) at the nodes, builds the
   interpolant and evaluates it once at `x` (`(x, y)`), since the base `Interp1D` stores data only and
@@ -125,6 +126,19 @@ catalogue has its `(entry, function)` pair.
   reports NaN if the sweeps do not converge (10 sweeps are needed). The SciPy runner times
   `svd(a, full_matrices=False)`, which forms `U` and `Vh` as `LinearAlgebra.svd` forms `U` and
   `V`, not `svdvals`.
+* `laplacian1d` (`linalg.eigen-iterative`): the matrix-free 1D Laplacian `(A x)ᵢ = 2 xᵢ - xᵢ₋₁ -
+  xᵢ₊₁` (Dirichlet ends) of size `n = 2000` with `b = 1`; the timed call runs `k = 60` steps of the
+  Lanczos recurrence of `lanczosCoeffs` (Paige's ordering, no reorthogonalization, exact breakdown
+  test) and then `LanczosCoeffs.ritzValues` with `cfg.tol := config.tol`
+  (`2.220446049250313e-16`; with the default `tol = 0` `schur` of the 60×60 block runs to its
+  iteration limit at `Float`, see the Findings of the linear algebra plan); `output` is `ritz_max`,
+  the largest Ritz value (`reference` from a float64 NumPy model of the same recurrence with
+  `scipy.linalg.eigh_tridiagonal`, `3.9972590937950976`; the largest eigenvalue of `A` is
+  `3.99999753…`, which 60 steps do not reach), `evals` is `k`, the applications of `A`. The Lean
+  runner reports NaN if the recurrence breaks down before `k` steps. **SciPy has no fixed-`k`
+  Lanczos** (`sparse.linalg.eigsh` is ARPACK, which restarts and reorthogonalizes, so it is not a
+  like-for-like row): the SciPy runner times the same recurrence written with NumPy vector
+  operations on a `sparse.diags` matrix, followed by `eigh_tridiagonal(eigvals_only=True)`.
 * `exp_neg_sq`: `f x = e^{-x²}`; `quad.adaptive` is `∫₋₁¹ = 1.493648265624854`, `quad.infinite` is
   `∫ℝ = √π`. `moments`: `f x = (x, x²)`, `∫₀¹ = (1/2, 1/3)` (max-norm error). `exp`: `f x = eˣ`,
   `∫₀¹ = e - 1`.

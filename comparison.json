@@ -153,7 +153,7 @@
   {
    "id": "linalg",
    "title": "Linear algebra",
-   "note": "LU, triangular, tridiagonal and Cholesky solvers (Phase 2), Householder QR with Givens rotations and full-rank least squares (Phase 3), the Hessenberg reduction, real Schur form and eigenvalues (Phase 4) and the SVD with truncation and minimum-norm least squares (Phase 5) implemented and proved; the Krylov families are still skeleton (bodies sorry). Rows are by family, not by function."
+   "note": "LU, triangular, tridiagonal and Cholesky solvers (Phase 2), Householder QR with Givens rotations and full-rank least squares (Phase 3), the Hessenberg reduction, real Schur form and eigenvalues (Phase 4), the SVD with truncation and minimum-norm least squares (Phase 5) and the Arnoldi and Lanczos decompositions with Ritz values (Phase 6) implemented and proved; the Krylov solvers (cg, gmres) are still skeleton (bodies sorry). Rows are by family, not by function."
   }
  ],
  "rows": [
@@ -3631,16 +3631,16 @@
    "id": "linalg.eigen-iterative",
    "area": "linalg",
    "functionality": "Iterative eigenproblems and partial SVD",
-   "status": "api",
-   "bench": false,
+   "status": "done",
+   "bench": true,
    "scilean": [
     {
      "fn": "LinearAlgebra.arnoldi, lanczos",
-     "note": "Krylov decompositions; lanczosCoeffs is the storage-free form"
+     "note": "the Arnoldi process (modified Gram–Schmidt, one pass) and the Lanczos three-term recurrence (Paige's ordering) on matrix-free operators, with an exact breakdown test and no reorthogonalization; lanczosCoeffs is the storage-free form (same coefficients bit for bit); proved at ℝ: orthonormal vectors, the Arnoldi relation A Vₖ = Vₖ₊₁ H̄ₖ with H̄ₖ upper Hessenberg, the vectors span the Krylov spaces, a breakdown gives an invariant Krylov space whose block divides the characteristic polynomial of A, and for symmetric A Lanczos is Arnoldi (H̄ₖ tridiagonal); at Float the orthogonality is lost slowly (measured, not stated) and the exact breakdown test fires only on exactly dependent data (GAP(N18))"
     },
     {
      "fn": "LinearAlgebra.Arnoldi.ritzValues, Lanczos.ritzValues",
-     "note": "Ritz values; no restarted eigensolver or partial SVD yet"
+     "note": "Ritz values: the eigenvalues of the leading block of H̄ₖ or Tₖ by the real Schur form (Lanczos: sorted ascending); at ℝ they are those of the block (no tol hypothesis), the block's eigenvalues with multiplicity for tol ≤ 0 and a converged iteration, and exact eigenvalues of A after a breakdown; no restarted eigensolver or partial SVD"
     }
    ],
    "scipy": [

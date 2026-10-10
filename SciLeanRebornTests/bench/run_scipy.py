@@ -12,8 +12,8 @@ interpolation rows (`interp1d`/`numpy.interp`, `CubicSpline`, `BarycentricInterp
 `Nelder-Mead`, `BFGS`, `L-BFGS-B` and `Newton-CG`) and the dense LU solve
 (`linalg.lu_factor` and `lu_solve`) and the dense least squares solve (`linalg.qr` plus
 `solve_triangular`) and the real Schur form with its eigenvalues (`linalg.schur`) and the thin SVD
-(`linalg.svd`); any other problem (in particular gradient descent, `optim.gd`) is reported as
-`unsupported`.
+(`linalg.svd`) and the Lanczos Ritz values (`linalg.eigen-iterative`, see `linalg_eigen_iterative`);
+any other problem (in particular gradient descent, `optim.gd`) is reported as `unsupported`.
 """
 import json
 import math
@@ -412,6 +412,41 @@ def linalg_svd(p):
             "error": abs(last - p["reference"])}
 
 
+def linalg_eigen_iterative(p):
+    """`k` steps of the Lanczos recurrence on the 1D Laplacian `tridiag(-1, 2, -1)` of size `n` with
+    `b = 1`, then the Ritz values `eigh_tridiagonal(alpha, beta[:k-1], eigvals_only=True)`.
+    SciPy has no fixed-`k` Lanczos (`sparse.linalg.eigsh` calls ARPACK, which restarts and
+    reorthogonalizes), so this is the recurrence of `LinearAlgebra.lanczosCoeffs` (Paige's
+    ordering, no reorthogonalization) written with NumPy vector operations on a
+    `scipy.sparse.diags` matrix, as in `reference/plan_values.py`. The operator and `b` are built
+    inside the timed call (as in the Lean runner); the reported value is the largest Ritz value;
+    `evals` is `k` (applications of `A`)."""
+    import numpy as np
+    import scipy.sparse as sp
+    from scipy.linalg import eigh_tridiagonal
+    n, k = p["args"]["n"], p["args"]["k"]
+
+    def solve():
+        a = sp.diags([-np.ones(n - 1), 2.0 * np.ones(n), -np.ones(n - 1)], [-1, 0, 1],
+                     format="csr")
+        alpha = np.zeros(k)
+        beta = np.zeros(k)
+        v = np.ones(n)
+        v = v / np.linalg.norm(v)
+        vprev = np.zeros(n)
+        bprev = 0.0
+        for j in range(k):
+            w = a @ v - bprev * vprev
+            alpha[j] = v @ w
+            w = w - alpha[j] * v
+            beta[j] = np.linalg.norm(w)
+            vprev, v, bprev = v, w / beta[j], beta[j]
+        return float(eigh_tridiagonal(alpha, beta[:k - 1], eigvals_only=True).max())
+    median, least, last = time_runs(p["repetitions"], solve, lambda x: x)
+    return {"median_s": median, "min_s": least, "evals": k,
+            "error": abs(last - p["reference"])}
+
+
 # The runnable problems by (entry, function). Each entry takes the parsed problem and returns
 # {"median_s", "min_s", "evals", "error"}; it imports scipy itself. Tolerances: `bisect`, `brentq`
 # and `newton` take `xtol`/`rtol` (`newton`'s `tol` is the absolute one); `fsolve` has only a
@@ -431,6 +466,7 @@ CATALOGUE = {
     ("LinearAlgebra.lstsq", "diag_dominant_tall"): linalg_qr,
     ("LinearAlgebra.schur", "dense_nonsymmetric"): linalg_eigen,
     ("LinearAlgebra.svd", "dense_rect"): linalg_svd,
+    ("LinearAlgebra.lanczosCoeffs", "laplacian1d"): linalg_eigen_iterative,
     ("Interp.interp1D.linear", "sin_uniform"): interp_linear,
     ("Interp.interp1D.cubicSpline", "sin_uniform"): interp_spline,
     ("Interp.interp1D.lagrange", "sin_chebyshev"): interp_lagrange,

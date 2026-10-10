@@ -19,8 +19,9 @@ optimization rows (`Optim.minimize1D` on `quad_plus_sin`, `Optim.nelderMead`, `O
 `.gradientDescent` on a convex quadratic), and the dense solve `LinearAlgebra.LU.factor` with
 `LU.solve` on a 100×100 diagonally dominant matrix and the least squares solve `LinearAlgebra.lstsq`
 (Householder QR) on a 200×50 matrix, `LinearAlgebra.schur` with `Schur.eigenvalues` on a 100×100
-dense nonsymmetric matrix, and `LinearAlgebra.svd` (one-sided Jacobi, `U`, `σ` and `V` formed) on a
-100×50 dense matrix, all at `Float`. A problem
+dense nonsymmetric matrix, `LinearAlgebra.svd` (one-sided Jacobi, `U`, `σ` and `V` formed) on a
+100×50 dense matrix, and `LinearAlgebra.lanczosCoeffs` with `LanczosCoeffs.ritzValues` (60 steps on
+the matrix-free 1D Laplacian of size 2000), all at `Float`. A problem
 whose `entry`/`function` is not in the catalogue is reported as `unsupported`. Measure as in
 `ai/notes/design.md` §8: a warm-up call, the minimum and the median of `repetitions` calls,
 results forced.
@@ -224,6 +225,24 @@ def svdChecksum (m n : Nat) (tol : Float) : Float :=
     (((13 * i + 29 * j + 7 * i * j + 3 * i * i + 11 * j * j) % 103 : Nat).toFloat - 51.0) / 51.0
   let s := LinearAlgebra.svd A { tol := tol }
   if s.status == .converged then (List.finRange n).foldl (fun acc j => acc + s.sigma[j]) 0
+  else Float.ofScientific 0 true 0 / 0
+
+/-- The matrix-free 1D Laplacian `tridiag(-1, 2, -1)` of size `n` (Dirichlet ends). -/
+def laplacian1d (n : Nat) (x : Float^[n]) : Float^[n] :=
+  Tensor.ofFn fun i : Fin n =>
+    2 * x[i] - (if h : 0 < i.val then x[(⟨i.val - 1, by omega⟩ : Fin n)] else 0)
+      - (if h : i.val + 1 < n then x[(⟨i.val + 1, h⟩ : Fin n)] else 0)
+
+/-- `k` steps of `LinearAlgebra.lanczosCoeffs` on the matrix-free 1D Laplacian `laplacian1d n` with
+`b = 1`, then `LanczosCoeffs.ritzValues` with `cfg.tol := tol`; returns the largest Ritz value (the
+last of the ascending values; NaN if the recurrence broke down before `k` steps). -/
+def lanczosRitzMax (n k : Nat) (tol : Float) : Float :=
+  let b : Float^[n] := Tensor.ofFn fun _ : Fin n => 1
+  let c := LinearAlgebra.lanczosCoeffs (laplacian1d n) b k
+  if c.steps == k then
+    let r := c.ritzValues { tol := tol }
+    (List.finRange k).foldl (fun m i => if m < r[i] then r[i] else m)
+      (-1.0e300)
   else Float.ofScientific 0 true 0 / 0
 
 /-- The closed-form integrand `e^{-x²}`. -/
@@ -487,6 +506,17 @@ def catalogue : List ((String × String) × (Problem → IO Measurement)) :=
         pure (svdChecksum m n t)
       let (median, least, r) ← timeRuns p.repetitions run id
       return { medianS := median, minS := least, evals := 1, error := (r - ref).abs })
+  , (("LinearAlgebra.lanczosCoeffs", "laplacian1d"), fun p => do
+      let n ← getNat p.args "n"
+      let k ← getNat p.args "k"
+      let tol ← getFloat p.config "tol"
+      let ref ← scalarReference p
+      let gt ← hide tol
+      let run : IO Float := do
+        let t ← gt
+        pure (lanczosRitzMax n k t)
+      let (median, least, r) ← timeRuns p.repetitions run id
+      return { medianS := median, minS := least, evals := k, error := (r - ref).abs })
   , (("Interp.interp1D.linear", "sin_uniform"), fun p => do
       let n ← getNat p.args "n"
       timeInterp p n fun a b x => sinInterp .linear n a b x false)

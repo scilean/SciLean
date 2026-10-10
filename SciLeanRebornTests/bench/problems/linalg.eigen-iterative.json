@@ -1,0 +1,11 @@
+{
+  "id": "linalg.eigen-iterative",
+  "entry": "LinearAlgebra.lanczosCoeffs",
+  "function": "laplacian1d",
+  "args": {"n": 2000, "k": 60},
+  "config": {"tol": 2.220446049250313e-16},
+  "output": "ritz_max",
+  "reference": 3.9972590937950976,
+  "tol": 1e-8,
+  "repetitions": 20
+}

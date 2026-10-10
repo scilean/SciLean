@@ -73,7 +73,7 @@ tridiagonal solves, Cholesky, Householder QR and least squares, Hessenberg and r
 SVD and minimum-norm least squares, Arnoldi, Lanczos and Ritz values, and the matrix-free `cg` and
 `gmres` with in-place variants), with the specification theorems at ℝ. Bodies and proofs are
 `sorry` except the direct solvers of Phase 2, the orthogonal transformations of Phase 3 and the
-Schur form and eigenvalues of Phase 4 and the SVD of Phase 5, which are implemented, proved and tested (and benchmarked against SciPy): LU with partial pivoting (`LU.factor`, `solve`, `lower`, `upper`,
+Schur form and eigenvalues of Phase 4, the SVD of Phase 5 and the Krylov subspaces of Phase 6, which are implemented, proved and tested (and benchmarked against SciPy): LU with partial pivoting (`LU.factor`, `solve`, `lower`, `upper`,
 `det`, `factor_spec`, `factor_isSome_iff`, `det_eq`), the lower and upper triangular solves,
 Cholesky (`factor`, `solve`, `factor_spec`, `factor_isSome_iff`, `mulVec_solve`) and the
 tridiagonal solves. Phase 2 is done and no `Proof: hard` theorem of it is left `sorry`
@@ -93,8 +93,19 @@ final stable sort), the truncation `SVD.truncate` and the minimum-norm least squ
 are implemented, proved (`svd_spec`, `IsSVD.sigma_eq_singularValues`,
 `svd_sigma_eq_singularValues`, `eckart_young` in the spectral norm, `SVD.truncate_spec`,
 `SVD.truncate_isMin`, `lstsqMinNorm_spec`; none `Proof: hard`, no `sorry` left), tested against
-SciPy and NumPy and benchmarked (`linalg.svd`); the Krylov phases are still `sorry`. The questions for the review are in the plan note; the remaining phases are revised
-after it.
+SciPy and NumPy and benchmarked (`linalg.svd`). Phase 6 is done: the Arnoldi process (`arnoldi`,
+modified Gram–Schmidt, one pass), the Lanczos three-term recurrence (`lanczos`, and `lanczosCoeffs`
+without the basis, with the same coefficients bit for bit), the Ritz blocks and the Ritz values
+(`Arnoldi.ritzValues`, `LanczosCoeffs.ritzValues` through `schur`) are implemented on matrix-free
+operators with an exact breakdown test and no reorthogonalization, proved at ℝ (`arnoldi_orthonormal`,
+`arnoldi_span`, `arnoldi_relation`, `arnoldi_breakdown`, `lanczos_eq_arnoldi`, `ritzValues_spec`,
+`ritzValues_charpoly`, `ritzValues_exact_of_breakdown` for Arnoldi and Lanczos; none `Proof: hard`,
+no `sorry` left in the Krylov subspaces section), tested against NumPy models of the same
+recurrences and `eigvals`/`eigvalsh` of the Ritz blocks, and benchmarked (`linalg.eigen-iterative`:
+60 Lanczos steps and the Ritz values on the 1D Laplacian of size 2000, against the same recurrence
+in NumPy, since SciPy has no fixed-`k` Lanczos); `Examples.ritzValues` is computable. The Krylov
+solvers `cg` and `gmres` (Phase 7) are still `sorry`. The questions for the review are in the plan
+note; the remaining phase is revised after it.
 
 ## Build
 

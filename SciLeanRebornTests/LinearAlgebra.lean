@@ -24,21 +24,27 @@ The base entry points `LinearAlgebra.LU.factor`, `LU.solve`, `LU.lower`, `LU.upp
 on the same systems by `runBase`, which
 also checks `Examples.luSolve`, `Examples.tridiagonal`, `Examples.cholesky`, `Examples.qr`,
 `Examples.lineFit`, `Examples.schur`, `Examples.schurEigenvalues`, `Examples.svd` and
-`Examples.lineFitMinNorm`. Phases 2 to 4 are fully tested: LU, Cholesky,
+`Examples.lineFitMinNorm`, `Examples.ritzValues`. Phases 2 to 6 are fully tested: LU, Cholesky,
 triangular and tridiagonal solves; Householder QR, Givens rotations and full-rank least squares;
 the Hessenberg reduction, `schur` (with its kernels) and `Schur.eigenvalues`; Phase 5: `svd` (with
-its kernels), `SVD.truncate` and `lstsqMinNorm`; Phase 6: `arnoldi`, `lanczos`, `lanczosCoeffs`, the Ritz blocks and the Ritz values (so far).
-The theorems of the base entry points have no runtime content. Still to be tested, when
-implemented, against SciPy: `scipy.sparse.linalg.cg` and `gmres`. No test may call an entry point
-whose body is still `sorry`: compiled `sorry` panics.
+its kernels), `SVD.truncate` and `lstsqMinNorm`; Phase 6: `arnoldi`, `lanczos`, `lanczosCoeffs`,
+the Ritz blocks and the Ritz values (`checkArnoldiWith`, `checkLanczosWith`, `checkRitzWith`). The
+theorems of the base entry points have no runtime content. Still to be tested, when implemented,
+against SciPy: `scipy.sparse.linalg.cg` and `gmres`. No test may call an entry point whose body is
+still `sorry`: compiled `sorry` panics.
 
 Reference: `numpy.linalg.solve`, `numpy.linalg.det` and `numpy.linalg.lstsq` (NumPy 2.3.3) and
 `scipy.linalg.lu`, `scipy.linalg.solve_triangular`, `scipy.linalg.cholesky`,
 `scipy.linalg.cho_solve` and `scipy.linalg.qr` (`mode='raw'`, full and `'economic'`) (SciPy
 1.16.2), `numpy.linalg.eigvals` and `scipy.linalg.hessenberg`, `scipy.linalg.schur`,
-`reference/plan_values.py`. The `linalg.lu`, `linalg.qr` and `linalg.eigen` benchmarks
-(`bench/problems/linalg.lu.json`, `linalg.qr.json`, `linalg.eigen.json`) use NumPy 2.3.3 and SciPy
-1.16.2 as well.
+`reference/plan_values.py`. SciPy has no fixed-`k` Arnoldi or Lanczos (`scipy.sparse.linalg.eigs`
+and `eigsh` call ARPACK, which restarts and reorthogonalizes), so the Phase 6 references are the
+NumPy 2.3.3 models of the same recurrences in `reference/plan_values.py` (`arnoldi_model`,
+`lanczos_model`) and `numpy.linalg.eigvals`/`eigvalsh` of the Ritz blocks. The `linalg.lu`,
+`linalg.qr`, `linalg.eigen`, `linalg.svd` and `linalg.eigen-iterative` benchmarks
+(`bench/problems/linalg.lu.json`, `linalg.qr.json`, `linalg.eigen.json`, `linalg.svd.json`,
+`linalg.eigen-iterative.json`) use NumPy 2.3.3 and SciPy 1.16.2 as well; the last one runs 60
+Lanczos steps and the Ritz values on the 1D Laplacian of size 2000.
 
 * `[[0,2,1],[1,1,1],[2,1,3]] x = [1,2,3]` needs pivoting (zero leading entry); NumPy gives
   `[1.6666666666666667, 0.6666666666666666, -0.3333333333333333]`.
