@@ -30,9 +30,10 @@ and the Hessenberg storage `H : ℕ → ℕ → ℝ` (entry `H i j`), written by
 
 Facts proved here (no hypothesis on `A`): `mgsT_eq`, `mgsT_inner_eq_zero` (for orthonormal
 `v₀, …, vⱼ` the pass is classical Gram–Schmidt: `hᵢⱼ = ⟪vᵢ, w₀⟫` and the result is
-`w₀ - Σ hᵢⱼ vᵢ`, orthogonal to every `vᵢ`) and `mgsT_snd_of_ne` (only column `j` is written); the
-bookkeeping of the recurrence: `arnoldiT_steps_le`, `arnoldiT_basis_zero`, `arnoldiT_h_zero`
-(vectors after `steps` and columns after `steps` are zero), `arnoldiT_zero` (the case `b = 0`),
+`w₀ - Σ hᵢⱼ vᵢ`, orthogonal to every `vᵢ`), `mgsT_fst_congr` (so the vector part does not
+depend on the storage) and `mgsT_snd_of_ne` (only column `j` is written); the bookkeeping of
+the recurrence: `arnoldiT_steps_le`, `arnoldiT_basis_zero`, `arnoldiT_h_zero` (vectors after
+`steps` and columns after `steps` are zero), `arnoldiT_zero` (the case `b = 0`),
 `arnoldiT_basis_zero_eq` (`v₀ = b / ‖b‖`), `arnoldiT_h_breakdown` (`steps < k` gives
 `h[steps + 1, steps] = 0`).
 
@@ -247,6 +248,12 @@ theorem mgsT_inner_eq_zero (hV : OrthoUpTo j V) (w₀ : E) (H : ℕ → ℕ → 
     inner ℝ (V m) (mgsT j V w₀ H).1 = 0 := by
   rw [(mgsT_eq hV w₀ H).1, inner_sub_sum_proj hV w₀ le_rfl hm]
   simp [Nat.lt_succ_of_le hm]
+
+/-- For orthonormal `v₀, …, vⱼ` the vector part of `mgsT` does not depend on the storage.
+Proof: routine (`mgsT_eq` for both storages). -/
+theorem mgsT_fst_congr (hV : OrthoUpTo j V) (w₀ : E) (H H' : ℕ → ℕ → ℝ) :
+    (mgsT j V w₀ H).1 = (mgsT j V w₀ H').1 := by
+  rw [(mgsT_eq hV w₀ H).1, (mgsT_eq hV w₀ H').1]
 
 /-! ### The recurrence: bookkeeping -/
 

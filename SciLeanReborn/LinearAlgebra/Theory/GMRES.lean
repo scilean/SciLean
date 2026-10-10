@@ -47,6 +47,18 @@ Facts for the minimization property (no operator involved):
   `applyRotationsT_col` (it is `rotCoefUpTo`), `applyRotationsT_of_ne` and
   `sum_applyRotationsT_smul_rotBasisUpTo` (the rotated column has the coefficients, in the rotated
   basis, of the same vector).
+
+The invariant of the first cycle (for a step operator `B` with `A (M v) = B v` and `r₀ ≠ 0`, from
+the zero storage started with `v₀ = r₀ / ‖r₀‖`, `g = ‖r₀‖ e₀`): `GmresInv B r₀ j s Ha` at the start
+of step `j` holds the Arnoldi invariant of the basis on a ghost storage `Ha` run by `stepT B` in
+parallel (the basis update of `gmresStepT` is `stepT`'s, `mgsT_fst_congr`), and, for the basis `U`
+rotated by the stored rotations, `B v_c = Σ_{i ≤ c} H i c • Uᵢ` with `H c c > 0` (`c < j`) and
+`r₀ = Σ_{i ≤ j} gᵢ • Uᵢ`; `GmresInv.ortho`, `GmresInv.span_eq`, `GmresInv.span_eq_krylov` give
+the orthonormality of `U`, its span and the Krylov spaces. `gmresInv_init` starts it,
+`GmresInv.stepFacts` is one step, and `GmresInv.step_none`, `GmresInv.step_converged`,
+`GmresInv.step_breakdown` are its three outcomes; `GmresPost` is the state where the cycle stops
+(`GmresInv.post`, `GmresPost.rel_breakdown`, `GmresPost.span_eq_krylov`), reached by every run of
+the cycle (`cycleT_post`, `cycleT_first_post`).
 -/
 
 @[expose] public section
@@ -708,5 +720,732 @@ theorem sum_applyRotationsT_smul_rotBasisUpTo {j n : ℕ} {cs sn : ℕ → ℝ}
     fun r => congrFun hc r
   simp only [this]
   exact sum_rotCoefUpTo_smul_rotBasisUpTo (fun r => H r j) V j hcs hj
+
+/-! ### Helpers for the invariant of the first cycle -/
+
+/-- The rotated basis depends only on the rotations `0, …, j - 1`.
+Proof: routine (induction on `j`). -/
+theorem rotBasisUpTo_congr_rot {cs sn cs' sn' : ℕ → ℝ} (V : ℕ → E) :
+    ∀ j : ℕ, (∀ i, i < j → cs i = cs' i ∧ sn i = sn' i) →
+      rotBasisUpTo cs sn j V = rotBasisUpTo cs' sn' j V := by
+  intro j
+  induction j with
+  | zero => intro _; rfl
+  | succ j ih =>
+    intro h
+    rw [rotBasisUpTo_succ, rotBasisUpTo_succ, ih (fun i hi => h i (by omega)),
+      (h j (Nat.lt_succ_self j)).1, (h j (Nat.lt_succ_self j)).2]
+
+/-- The rotated basis on the indices `≤ n` depends only on the vectors with indices `≤ n`, for
+`j ≤ n` rotations.
+Proof: routine (induction on `j`; a rotation at `(i, i + 1)`, `i + 1 ≤ n`, reads indices `≤ n`). -/
+theorem rotBasisUpTo_congr_vec (cs sn : ℕ → ℝ) {n : ℕ} {V V' : ℕ → E}
+    (hV : ∀ l, l ≤ n → V l = V' l) :
+    ∀ j : ℕ, j ≤ n → ∀ l, l ≤ n → rotBasisUpTo cs sn j V l = rotBasisUpTo cs sn j V' l := by
+  intro j
+  induction j with
+  | zero => intro _ l hl; exact hV l hl
+  | succ j ih =>
+    intro hj l hl
+    rw [rotBasisUpTo_succ, rotBasisUpTo_succ]
+    simp only [rotBasis, Function.update_apply]
+    rw [ih (by omega) l hl, ih (by omega) j (by omega), ih (by omega) (j + 1) (by omega)]
+
+/-- A last rotation with `s = 0` and `c² = 1` at the pair `(n, n + 1)` only scales `Uₙ` by `c`.
+Proof: routine (`rotBasis_fst`, `rotBasis_of_ne`). -/
+theorem rotBasis_last_apply {c : ℝ} {n : ℕ} (U : ℕ → E) {l : ℕ} (hl : l ≤ n) :
+    rotBasis c 0 n U l = (if l = n then c else 1) • U l := by
+  by_cases h : l = n
+  · subst h
+    rw [rotBasis_fst, if_pos' rfl, zero_smul, add_zero]
+  · rw [rotBasis_of_ne U h (by omega), if_neg' h, one_smul]
+
+/-- A last rotation with `s = 0` and `c² = 1` keeps the orthonormality of `U₀, …, Uₙ`.
+Proof: routine (`rotBasis_last_apply`; `c² = 1`). -/
+theorem orthoUpTo_rotBasis_last {c : ℝ} (hc : c ^ 2 = 1) {n : ℕ} {U : ℕ → E}
+    (hU : OrthoUpTo n U) : OrthoUpTo n (rotBasis c 0 n U) := by
+  intro a b ha hb
+  rw [rotBasis_last_apply U ha, rotBasis_last_apply U hb, real_inner_smul_left,
+    real_inner_smul_right, hU a b ha hb]
+  by_cases hab : a = b
+  · subst hab
+    split_ifs <;> nlinarith [hc]
+  · simp [hab]
+
+/-- A last rotation with `s = 0` and `c² = 1` keeps the span of `U₀, …, Uₙ`.
+Proof: routine (`rotBasis_last_apply`; `c ≠ 0`). -/
+theorem span_rotBasis_last {c : ℝ} (hc : c ^ 2 = 1) (n : ℕ) (U : ℕ → E) :
+    Submodule.span ℝ (rotBasis c 0 n U '' Set.Iic n) = Submodule.span ℝ (U '' Set.Iic n) := by
+  have hc0 : c ≠ 0 := by rintro rfl; simp at hc
+  refine le_antisymm (Submodule.span_le.mpr ?_) (Submodule.span_le.mpr ?_)
+  · rintro _ ⟨l, hl, rfl⟩
+    rw [rotBasis_last_apply U hl]
+    exact Submodule.smul_mem _ _ (Submodule.subset_span ⟨l, hl, rfl⟩)
+  · rintro _ ⟨l, hl, rfl⟩
+    have hk : (if l = n then c else 1) ≠ 0 := by split_ifs <;> simp [hc0]
+    have : U l = (if l = n then c else 1)⁻¹ • rotBasis c 0 n U l := by
+      rw [rotBasis_last_apply U hl, smul_smul, inv_mul_cancel₀ hk, one_smul]
+    rw [this]
+    exact Submodule.smul_mem _ _ (Submodule.subset_span ⟨l, hl, rfl⟩)
+
+/-- The rotation of `(a, 0)` has `s = 0`.
+Proof: routine (`givensT_zero`, `givensT_of_ne`). -/
+theorem givensT_snd_zero (a : ℝ) : (givensT a 0).2 = 0 := by
+  by_cases hm : max |a| |(0 : ℝ)| = 0
+  · have ha : a = 0 := by simpa using hm
+    rw [ha, givensT_zero]
+  · rw [givensT_of_ne hm]
+    simp
+
+/-- The rotation of `(a, 0)` has `c² = 1`.
+Proof: routine (`givensT_sq_add_sq`, `givensT_snd_zero`). -/
+theorem givensT_fst_sq_zero (a : ℝ) : (givensT a 0).1 ^ 2 = 1 := by
+  have := givensT_sq_add_sq a 0
+  rw [givensT_snd_zero] at this
+  simpa using this
+
+/-- The column `j` of the storage returned by `rotateT` is the rotation `rotCoef c s j` of the
+column, with `(c, s) = givensT H[j, j] H[j + 1, j]`.
+Proof: routine (`setEntry`; the entry `(j + 1, j)` by `givensT_neg_snd_mul_add`). -/
+theorem rotateT_col (j : ℕ) (H : ℕ → ℕ → ℝ) (g cs sn : ℕ → ℝ) :
+    (fun r => (rotateT j H g cs sn).1 r j) =
+      rotCoef (givensT (H j j) (H (j + 1) j)).1 (givensT (H j j) (H (j + 1) j)).2 j
+        (fun r => H r j) := by
+  funext r
+  have h0 := givensT_neg_snd_mul_add (H j j) (H (j + 1) j)
+  simp only [rotateT, setEntry, rotCoef, Function.update_apply, and_true]
+  split_ifs <;> linarith
+
+/-- `rotateT` does not change the other columns.
+Proof: routine (`setEntry`). -/
+theorem rotateT_of_ne {j b : ℕ} (hb : b ≠ j) (H : ℕ → ℕ → ℝ) (g cs sn : ℕ → ℝ) (a : ℕ) :
+    (rotateT j H g cs sn).1 a b = H a b := by
+  simp [rotateT, setEntry, hb]
+
+/-- The rotations stored by `rotateT`.
+Proof: routine (unfold). -/
+theorem rotateT_cs (j : ℕ) (H : ℕ → ℕ → ℝ) (g cs sn : ℕ → ℝ) :
+    (rotateT j H g cs sn).2.2.1 = Function.update cs j (givensT (H j j) (H (j + 1) j)).1 ∧
+      (rotateT j H g cs sn).2.2.2 = Function.update sn j (givensT (H j j) (H (j + 1) j)).2 :=
+  ⟨rfl, rfl⟩
+
+/-- The right-hand side returned by `rotateT` is the rotation `rotCoef c s j` of `g` when
+`g[j + 1] = 0`.
+Proof: routine (`Function.update_apply`). -/
+theorem rotateT_g {j : ℕ} (H : ℕ → ℕ → ℝ) {g : ℕ → ℝ} (cs sn : ℕ → ℝ) (hg : g (j + 1) = 0) :
+    (rotateT j H g cs sn).2.1 =
+      rotCoef (givensT (H j j) (H (j + 1) j)).1 (givensT (H j j) (H (j + 1) j)).2 j g := by
+  funext r
+  simp only [rotateT, rotCoef, Function.update_apply, hg]
+  split_ifs <;> first | omega | ring
+
+/-! ### The pieces of a step -/
+
+/-- The Gram–Schmidt result `w` of step `j` of `gmresStepT`.
+Proof: not applicable (definition). -/
+noncomputable def stepW (A M : E → E) (j : ℕ) (s : GMRESStoreT E) : E :=
+  (mgsT j s.basis (A (M (s.basis j))) s.h).1
+
+/-- The storage of step `j` before the rotations: the Gram–Schmidt coefficients and `‖w‖` at
+`(j + 1, j)`.
+Proof: not applicable (definition). -/
+noncomputable def stepH1 (A M : E → E) (j : ℕ) (s : GMRESStoreT E) : ℕ → ℕ → ℝ :=
+  setEntry (mgsT j s.basis (A (M (s.basis j))) s.h).2 (j + 1) j ‖stepW A M j s‖
+
+/-- The storage of step `j` after the earlier rotations.
+Proof: not applicable (definition). -/
+noncomputable def stepH2 (A M : E → E) (j : ℕ) (s : GMRESStoreT E) : ℕ → ℕ → ℝ :=
+  applyRotationsT j s.cs s.sn (stepH1 A M j s)
+
+/-- `gmresStepT` in terms of its pieces.
+Proof: routine (unfold, case split on the test). -/
+theorem gmresStepT_eq (A M : E → E) (j : ℕ) (s : GMRESStoreT E) :
+    gmresStepT A M j s =
+      (⟨if ‖stepW A M j s‖ = 0 then s.basis
+          else Function.update s.basis (j + 1) ((1 / ‖stepW A M j s‖) • stepW A M j s),
+        (rotateT j (stepH2 A M j s) s.g s.cs s.sn).1,
+        (rotateT j (stepH2 A M j s) s.g s.cs s.sn).2.2.1,
+        (rotateT j (stepH2 A M j s) s.g s.cs s.sn).2.2.2,
+        (rotateT j (stepH2 A M j s) s.g s.cs s.sn).2.1⟩,
+       if ‖stepW A M j s‖ = 0 then
+         some (if (rotateT j (stepH2 A M j s) s.g s.cs s.sn).1 j j = 0 then CGOutcome.breakdown
+           else CGOutcome.converged)
+       else none) := by
+  by_cases h : ‖stepW A M j s‖ = 0
+  · simp only [stepW] at h
+    simp only [gmresStepT, stepW, stepH2, stepH1, h, ↓reduceIte]
+  · simp only [stepW] at h
+    simp only [gmresStepT, stepW, stepH2, stepH1, h, ↓reduceIte]
+
+/-- A step never reports `maxIter`.
+Proof: routine (`gmresStepT_eq`). -/
+theorem gmresStepT_snd_ne_maxIter (A M : E → E) (j : ℕ) (s : GMRESStoreT E) :
+    (gmresStepT A M j s).2 ≠ some .maxIter := by
+  rw [gmresStepT_eq]
+  split_ifs <;> simp
+
+/-! ### The invariant of the first cycle -/
+
+/-- **The invariant of the first GMRES cycle** at the start of step `j`, for the step operator `B`
+(`v ↦ A (M v)`), the initial residual `r₀` and a ghost Arnoldi storage `Ha`; with
+`U = rotBasisUpTo s.cs s.sn j s.basis` the basis rotated by the rotations `0, …, j - 1`:
+(a) the Arnoldi invariant of the basis on the ghost storage and `v₀ = r₀ / ‖r₀‖`; the storage
+columns from `j` on are zero and the stored rotations have `cᵢ² + sᵢ² = 1`; (c) for `c < j`,
+`B v_c = Σ_{i ≤ c} H i c • Uᵢ` with `H` upper triangular in these columns and `H c c > 0`; (d)
+`r₀ = Σ_{i ≤ j} gᵢ • Uᵢ`, with `gᵢ = 0` for `i > j`. The orthonormality and the span of
+`U₀, …, Uⱼ` (b) follow (`GmresInv.ortho`, `GmresInv.span_eq`).
+Proof: not applicable (definition). -/
+structure GmresInv (B : E → E) (r₀ : E) (j : ℕ) (s : GMRESStoreT E) (Ha : ℕ → ℕ → ℝ) :
+    Prop where
+  /-- The Arnoldi invariant of the basis on the ghost storage. -/
+  arnoldi : ArnoldiInv B j s.basis Ha
+  /-- `v₀ = r₀ / ‖r₀‖`. -/
+  basis_zero : s.basis 0 = (1 / ‖r₀‖) • r₀
+  /-- The storage columns from `j` on are zero. -/
+  col_zero : ∀ a b, j ≤ b → s.h a b = 0
+  /-- The stored rotations are rotations. -/
+  rot_norm : ∀ i, i < j → s.cs i ^ 2 + s.sn i ^ 2 = 1
+  /-- `B v_c = Σ_{i ≤ c} H i c • Uᵢ` for `c < j`. -/
+  rel : ∀ c, c < j →
+    B (s.basis c) = ∑ i ∈ Finset.range (c + 1), s.h i c • rotBasisUpTo s.cs s.sn j s.basis i
+  /-- The written columns are upper triangular. -/
+  tri : ∀ a c, c < j → c < a → s.h a c = 0
+  /-- The diagonal entries of the written columns are positive. -/
+  diag_pos : ∀ c, c < j → 0 < s.h c c
+  /-- `gᵢ = 0` for `i > j`. -/
+  g_zero : ∀ i, j < i → s.g i = 0
+  /-- `r₀ = Σ_{i ≤ j} gᵢ • Uᵢ`. -/
+  res : r₀ = ∑ i ∈ Finset.range (j + 1), s.g i • rotBasisUpTo s.cs s.sn j s.basis i
+
+/-- **The state where the first cycle stops**, after `steps` steps with `cols` solution columns;
+`t` is the index of the last basis vector (`t = steps` after a continuing step or without a step,
+`t = steps - 1` after a lucky breakdown); `U = rotBasisUpTo st.cs st.sn steps st.basis`. The
+Arnoldi part with `v₀ = r₀ / ‖r₀‖`; `B v_l = Σ_{i ≤ l} H i l • Uᵢ` for `l < steps`, `l ≤ t`, with
+`H` upper triangular there, `H l l > 0` for `l < cols` and, if `cols ≤ t < steps` (a breakdown with
+`r_tt = 0`), `H t t = 0`; `U₀, …, U_t` orthonormal with the span of `v₀, …, v_t`;
+`r₀ = Σ_{i ≤ t} gᵢ • Uᵢ` and `gᵢ = 0` for `t < i ≤ steps`.
+Proof: not applicable (definition). -/
+structure GmresPost (B : E → E) (r₀ : E) (st : GMRESStoreT E) (steps cols t : ℕ) : Prop where
+  /-- The Arnoldi shape of the basis on some ghost storage. -/
+  arnoldi : ∃ Ha, ArnoldiPost B steps t st.basis Ha
+  /-- `v₀ = r₀ / ‖r₀‖`. -/
+  basis_zero : st.basis 0 = (1 / ‖r₀‖) • r₀
+  /-- `t ≤ steps`. -/
+  t_le : t ≤ steps
+  /-- `steps ≤ t + 1`. -/
+  steps_le : steps ≤ t + 1
+  /-- `cols ≤ steps`. -/
+  cols_le : cols ≤ steps
+  /-- `t ≤ cols`. -/
+  t_le_cols : t ≤ cols
+  /-- `B v_l = Σ_{i ≤ l} H i l • Uᵢ` for `l < steps`, `l ≤ t`. -/
+  rel : ∀ l, l < steps → l ≤ t →
+    B (st.basis l) =
+      ∑ i ∈ Finset.range (l + 1), st.h i l • rotBasisUpTo st.cs st.sn steps st.basis i
+  /-- The written columns are upper triangular. -/
+  tri : ∀ a l, l < steps → l < a → st.h a l = 0
+  /-- The diagonal entries of the solution columns are positive. -/
+  diag_pos : ∀ l, l < cols → 0 < st.h l l
+  /-- At a breakdown with `r_tt = 0` the last diagonal entry is zero. -/
+  diag_zero : cols ≤ t → t < steps → st.h t t = 0
+  /-- `gᵢ = 0` for `t < i ≤ steps`. -/
+  g_zero : ∀ i, t < i → i ≤ steps → st.g i = 0
+  /-- `U₀, …, U_t` are orthonormal. -/
+  ortho : OrthoUpTo t (rotBasisUpTo st.cs st.sn steps st.basis)
+  /-- `U₀, …, U_t` span the space of `v₀, …, v_t`. -/
+  span_eq : Submodule.span ℝ (rotBasisUpTo st.cs st.sn steps st.basis '' Set.Iic t) =
+    Submodule.span ℝ (st.basis '' Set.Iic t)
+  /-- `r₀ = Σ_{i ≤ t} gᵢ • Uᵢ`. -/
+  res : r₀ = ∑ i ∈ Finset.range (t + 1), st.g i • rotBasisUpTo st.cs st.sn steps st.basis i
+
+variable {B : E → E} {r₀ : E}
+
+/-- (b) The rotated basis `U₀, …, Uⱼ` is orthonormal.
+Proof: routine (`OrthoUpTo.rotBasisUpTo`). -/
+theorem GmresInv.ortho {j : ℕ} {s : GMRESStoreT E} {Ha : ℕ → ℕ → ℝ}
+    (h : GmresInv B r₀ j s Ha) : OrthoUpTo j (rotBasisUpTo s.cs s.sn j s.basis) :=
+  h.arnoldi.ortho.rotBasisUpTo j h.rot_norm le_rfl
+
+/-- (b) The rotated basis `U₀, …, Uⱼ` spans the space of `v₀, …, vⱼ`.
+Proof: routine (`span_rotBasisUpTo_eq`). -/
+theorem GmresInv.span_eq {j : ℕ} {s : GMRESStoreT E} {Ha : ℕ → ℕ → ℝ}
+    (h : GmresInv B r₀ j s Ha) :
+    Submodule.span ℝ (rotBasisUpTo s.cs s.sn j s.basis '' Set.Iic j) =
+      Submodule.span ℝ (s.basis '' Set.Iic j) :=
+  span_rotBasisUpTo_eq s.basis j h.rot_norm le_rfl
+
+/-- (a) The basis spans the Krylov spaces: `span {v₀, …, v_l} = K_{l+1}(B, r₀)` for `l ≤ j`, for a
+linear `B` and `r₀ ≠ 0`.
+Proof: routine (`ArnoldiInv.post`, `ArnoldiPost.span_eq_krylov`). -/
+theorem GmresInv.span_eq_krylov (B : E →ₗ[ℝ] E) (hr₀ : r₀ ≠ 0) {j : ℕ} {s : GMRESStoreT E}
+    {Ha : ℕ → ℕ → ℝ} (h : GmresInv (⇑B) r₀ j s Ha) :
+    ∀ l, l ≤ j → Submodule.span ℝ (s.basis '' Set.Iic l) =
+      SciLeanReborn.LinearAlgebra.krylov (⇑B) r₀ (l + 1) :=
+  (h.arnoldi.post (⇑B) (k := j) le_rfl).span_eq_krylov B hr₀ le_rfl h.basis_zero
+
+/-- The invariant at the start of the first cycle: from the zero storage, `startT` with `r₀ ≠ 0`
+and `β = ‖r₀‖` gives the invariant at `j = 0` with the zero ghost storage.
+Proof: routine (`arnoldiInv_init`; `β • (1 / β) • r₀ = r₀`). -/
+theorem gmresInv_init (hr₀ : r₀ ≠ 0) :
+    GmresInv B r₀ 0 (startT GMRESStoreT.zero r₀ ‖r₀‖) (fun _ _ => 0) where
+  arnoldi := arnoldiInv_init B hr₀
+  basis_zero := by simp [startT]
+  col_zero _ _ _ := rfl
+  rot_norm i hi := absurd hi (by omega)
+  rel c hc := absurd hc (by omega)
+  tri _ c hc := absurd hc (by omega)
+  diag_pos c hc := absurd hc (by omega)
+  g_zero i hi := by
+    simp [startT, GMRESStoreT.zero, Function.update_of_ne (Nat.pos_iff_ne_zero.mp hi)]
+  res := by
+    have hn : ‖r₀‖ ≠ 0 := norm_ne_zero_iff.mpr hr₀
+    simp only [zero_add, Finset.sum_range_one, startT, Function.update_self, rotBasisUpTo,
+      List.range_zero, List.foldl_nil, smul_smul]
+    rw [mul_one_div_cancel hn, one_smul]
+
+/-- The invariant at `j` is the stopping state with `steps = cols = t = j` (no step taken in the
+cycle after the `j` steps).
+Proof: routine (`GmresInv.ortho`, `GmresInv.span_eq`). -/
+theorem GmresInv.post {j : ℕ} {s : GMRESStoreT E} {Ha : ℕ → ℕ → ℝ} (h : GmresInv B r₀ j s Ha) :
+    GmresPost B r₀ s j j j where
+  arnoldi := ⟨Ha, h.arnoldi.post B le_rfl⟩
+  basis_zero := h.basis_zero
+  t_le := le_rfl
+  steps_le := Nat.le_succ j
+  cols_le := le_rfl
+  t_le_cols := le_rfl
+  rel l hl _ := h.rel l hl
+  tri := h.tri
+  diag_pos := h.diag_pos
+  diag_zero _ h' := absurd h' (lt_irrefl j)
+  g_zero i h1 h2 := absurd h2 (by omega)
+  ortho := h.ortho
+  span_eq := h.span_eq
+  res := h.res
+
+/-! ### One step from the invariant -/
+
+/-- The facts after step `j` from the invariant, common to the three outcomes, for the new
+storage `st` and `β = ‖w‖` (the Gram–Schmidt result); `U' = rotBasisUpTo st.cs st.sn (j + 1)
+st.basis`: the basis is that of the ghost Arnoldi step `stepT`; the columns `c ≤ j` satisfy
+`B v_c = Σ_{i ≤ c} H i c • U'ᵢ` and are upper triangular, with `H c c > 0` for `c < j`,
+`H j j ≥ 0` and `H j j > 0` if `β ≠ 0`; `r₀ = Σ_{i ≤ j + 1} gᵢ • U'ᵢ`, `g_{j+1} = 0` if `β = 0`; at
+`β = 0` the vectors `U'₀, …, U'ⱼ` are orthonormal with the span of `v₀, …, vⱼ`.
+Proof: not applicable (definition). -/
+structure GmresStepFacts (B : E → E) (r₀ : E) (j : ℕ) (s st : GMRESStoreT E)
+    (Ha : ℕ → ℕ → ℝ) (β : ℝ) : Prop where
+  /-- The basis is that of the ghost Arnoldi step. -/
+  basis_eq : st.basis = (stepT B j s.basis Ha).1
+  /-- `β` is the norm of the ghost Gram–Schmidt result. -/
+  beta_eq : β = ‖(mgsT j s.basis (B (s.basis j)) Ha).1‖
+  /-- `v₀ = r₀ / ‖r₀‖`. -/
+  basis_zero : st.basis 0 = (1 / ‖r₀‖) • r₀
+  /-- The columns from `j + 1` on are zero. -/
+  col_zero : ∀ a b, j + 1 ≤ b → st.h a b = 0
+  /-- The stored rotations are rotations. -/
+  rot_norm : ∀ i, i < j + 1 → st.cs i ^ 2 + st.sn i ^ 2 = 1
+  /-- `B v_c = Σ_{i ≤ c} H i c • U'ᵢ` for `c ≤ j`. -/
+  rel : ∀ c, c < j + 1 →
+    B (st.basis c) =
+      ∑ i ∈ Finset.range (c + 1), st.h i c • rotBasisUpTo st.cs st.sn (j + 1) st.basis i
+  /-- The columns `c ≤ j` are upper triangular. -/
+  tri : ∀ a c, c < j + 1 → c < a → st.h a c = 0
+  /-- `H c c > 0` for `c < j`. -/
+  diag_pos : ∀ c, c < j → 0 < st.h c c
+  /-- `rⱼⱼ ≥ 0`. -/
+  diag_nonneg : 0 ≤ st.h j j
+  /-- `rⱼⱼ > 0` if `β ≠ 0`. -/
+  diag_pos_of : β ≠ 0 → 0 < st.h j j
+  /-- `gᵢ = 0` for `i > j + 1`. -/
+  g_zero : ∀ i, j + 1 < i → st.g i = 0
+  /-- `g_{j+1} = 0` at a lucky breakdown. -/
+  g_succ : β = 0 → st.g (j + 1) = 0
+  /-- `r₀ = Σ_{i ≤ j + 1} gᵢ • U'ᵢ`. -/
+  res : r₀ = ∑ i ∈ Finset.range (j + 2), st.g i • rotBasisUpTo st.cs st.sn (j + 1) st.basis i
+  /-- At a lucky breakdown `U'₀, …, U'ⱼ` are orthonormal. -/
+  ortho_lucky : β = 0 → OrthoUpTo j (rotBasisUpTo st.cs st.sn (j + 1) st.basis)
+  /-- At a lucky breakdown `U'₀, …, U'ⱼ` span the space of `v₀, …, vⱼ`. -/
+  span_lucky : β = 0 →
+    Submodule.span ℝ (rotBasisUpTo st.cs st.sn (j + 1) st.basis '' Set.Iic j) =
+      Submodule.span ℝ (st.basis '' Set.Iic j)
+
+section StepFacts
+
+variable {A M : E → E}
+
+/-- **One step from the invariant**: for the step operator `B` with `A (M v) = B v` and the
+invariant at `j`, the new storage of `gmresStepT A M j s` has the facts of `GmresStepFacts` with the
+ghost storage `Ha` and `β = ‖w‖`.
+Proof: medium. The Gram–Schmidt vector equals that of `stepT B j` on the ghost storage
+(`mgsT_fst_congr`), so the basis update is `stepT`'s and the column before the rotations is the
+ghost column (`mgsT_snd`, `stepT_snd_apply`). The ghost relation
+`B vⱼ = Σ_{r ≤ j + 1} Ha' r j • v'ᵣ` (`stepT_arnoldiInv` or `stepT_arnoldiPost`) carries over
+to the rotated column in the rotated basis (`sum_applyRotationsT_smul_rotBasisUpTo`, `sum_rotCoef_smul_rotBasis`, `rotateT_col`), with the
+entry `(j + 1, j)` zero (`rotateT_subdiag`); the old columns and `U₀, …, U_{j-1}` are unchanged;
+`g` is rotated by `rotCoef` (`rotateT_g`, `gⱼ₊₁ = 0`); at `β = 0` the new rotation has `s = 0`
+(`givensT_snd_zero`), so `U'ⱼ = c Uⱼ` with `c² = 1` (`orthoUpTo_rotBasis_last`). -/
+theorem GmresInv.stepFacts (hB : ∀ v, A (M v) = B v) {j : ℕ} {s : GMRESStoreT E}
+    {Ha : ℕ → ℕ → ℝ} (h : GmresInv B r₀ j s Ha) :
+    GmresStepFacts B r₀ j s (gmresStepT A M j s).1 Ha ‖stepW A M j s‖ := by
+  have hV := h.arnoldi.ortho
+  have hw : stepW A M j s = (mgsT j s.basis (B (s.basis j)) Ha).1 := by
+    unfold stepW
+    rw [hB]
+    exact mgsT_fst_congr hV _ _ _
+  -- the column before the rotations is the ghost column
+  have hH1col : ∀ r, stepH1 A M j s r j = (stepT B j s.basis Ha).2.1 r j := by
+    intro r
+    rw [stepT_snd_apply B hV]
+    simp only [stepH1, setEntry, mgsT_snd hV, hB, hw, h.col_zero r j le_rfl,
+      h.arnoldi.col_zero r j le_rfl]
+  have hH1ne : ∀ a b, b ≠ j → stepH1 A M j s a b = s.h a b := by
+    intro a b hb
+    simp only [stepH1, setEntry]
+    rw [if_neg' (fun hh => hb hh.2), mgsT_snd_of_ne j _ _ _ hb]
+  have hH2col : ∀ r, stepH2 A M j s r j =
+      rotCoefUpTo s.cs s.sn j (fun r => stepH1 A M j s r j) r :=
+    fun r => congrFun (applyRotationsT_col j s.cs s.sn _) r
+  have hH2sub : stepH2 A M j s (j + 1) j = ‖stepW A M j s‖ := by
+    rw [hH2col, rotCoefUpTo_of_gt _ _ _ j (j + 1) (by omega)]
+    simp [stepH1, setEntry]
+  have hH1zero : ∀ r, j + 1 < r → stepH1 A M j s r j = 0 := by
+    intro r hr
+    simp only [stepH1, setEntry]
+    rw [if_neg' (fun hh => by omega), mgsT_snd hV, if_neg' (fun hh => by omega)]
+    exact h.col_zero r j le_rfl
+  have hH2zero : ∀ r, j + 1 < r → stepH2 A M j s r j = 0 :=
+    fun r hr => applyRotationsT_col_zero s.cs s.sn _ hH1zero r hr
+  have hH2ne : ∀ a b, b ≠ j → stepH2 A M j s a b = s.h a b := by
+    intro a b hb
+    rw [stepH2, applyRotationsT_of_ne hb, hH1ne a b hb]
+  -- the new storage
+  have e := gmresStepT_eq A M j s
+  obtain ⟨hbasis, hh, hcs', hsn', hg⟩ :
+      (gmresStepT A M j s).1.basis = (if ‖stepW A M j s‖ = 0 then s.basis
+          else Function.update s.basis (j + 1) ((1 / ‖stepW A M j s‖) • stepW A M j s)) ∧
+      (gmresStepT A M j s).1.h = (rotateT j (stepH2 A M j s) s.g s.cs s.sn).1 ∧
+      (gmresStepT A M j s).1.cs = (rotateT j (stepH2 A M j s) s.g s.cs s.sn).2.2.1 ∧
+      (gmresStepT A M j s).1.sn = (rotateT j (stepH2 A M j s) s.g s.cs s.sn).2.2.2 ∧
+      (gmresStepT A M j s).1.g = (rotateT j (stepH2 A M j s) s.g s.cs s.sn).2.1 := by
+    rw [e]
+    exact ⟨rfl, rfl, rfl, rfl, rfl⟩
+  have hcolj : ∀ r, (gmresStepT A M j s).1.h r j =
+      rotCoef (givensT (stepH2 A M j s j j) (stepH2 A M j s (j + 1) j)).1
+        (givensT (stepH2 A M j s j j) (stepH2 A M j s (j + 1) j)).2 j
+        (fun r => stepH2 A M j s r j) r := by
+    intro r
+    rw [hh]
+    exact congrFun (rotateT_col j (stepH2 A M j s) s.g s.cs s.sn) r
+  have hhne : ∀ a b, b ≠ j → (gmresStepT A M j s).1.h a b = s.h a b := by
+    intro a b hb
+    rw [hh, rotateT_of_ne hb, hH2ne a b hb]
+  have hhsub : (gmresStepT A M j s).1.h (j + 1) j = 0 := by
+    rw [hh, rotateT_subdiag]
+  have hhdiag : (gmresStepT A M j s).1.h j j =
+      Real.sqrt (stepH2 A M j s j j ^ 2 + ‖stepW A M j s‖ ^ 2) := by
+    rw [hh, rotateT_diag, hH2sub]
+  have hgrot : (gmresStepT A M j s).1.g =
+      rotCoef (givensT (stepH2 A M j s j j) (stepH2 A M j s (j + 1) j)).1
+        (givensT (stepH2 A M j s j j) (stepH2 A M j s (j + 1) j)).2 j s.g := by
+    rw [hg]
+    exact rotateT_g _ _ _ (h.g_zero (j + 1) (Nat.lt_succ_self j))
+  have hcs'' := (rotateT_cs j (stepH2 A M j s) s.g s.cs s.sn).1
+  have hsn'' := (rotateT_cs j (stepH2 A M j s) s.g s.cs s.sn).2
+  rw [← hcs'] at hcs''
+  rw [← hsn'] at hsn''
+  have hsv0 : ‖stepW A M j s‖ = 0 →
+      (givensT (stepH2 A M j s j j) (stepH2 A M j s (j + 1) j)).2 = 0 := by
+    intro hβ
+    rw [hH2sub, hβ, givensT_snd_zero]
+  have hc1 : ‖stepW A M j s‖ = 0 →
+      (givensT (stepH2 A M j s j j) (stepH2 A M j s (j + 1) j)).1 ^ 2 = 1 := by
+    intro hβ
+    rw [hH2sub, hβ, givensT_fst_sq_zero]
+  have hcs := givensT_sq_add_sq (stepH2 A M j s j j) (stepH2 A M j s (j + 1) j)
+  generalize givensT (stepH2 A M j s j j) (stepH2 A M j s (j + 1) j) = cr at *
+  generalize (gmresStepT A M j s).1 = st at *
+  clear e hh hcs' hsn' hg
+  -- the basis
+  have hbasis_eq : st.basis = (stepT B j s.basis Ha).1 := by
+    rw [hbasis, stepT_fst, ← hw]
+  have hVeq : ∀ l, l ≤ j → st.basis l = s.basis l := by
+    intro l hl
+    rw [hbasis]
+    split_ifs
+    · rfl
+    · exact Function.update_of_ne (by omega) _ _
+  -- the rotated bases
+  have hU' : rotBasisUpTo st.cs st.sn (j + 1) st.basis =
+      rotBasis cr.1 cr.2 j (rotBasisUpTo s.cs s.sn j st.basis) := by
+    rw [rotBasisUpTo_succ, hcs'', hsn'', Function.update_self, Function.update_self,
+      rotBasisUpTo_congr_rot st.basis j (cs' := s.cs) (sn' := s.sn)
+        (fun i hi => ⟨Function.update_of_ne (by omega) _ _, Function.update_of_ne (by omega) _ _⟩)]
+  have hUt : ∀ l, l ≤ j →
+      rotBasisUpTo s.cs s.sn j st.basis l = rotBasisUpTo s.cs s.sn j s.basis l :=
+    rotBasisUpTo_congr_vec s.cs s.sn hVeq j le_rfl
+  have hU'old : ∀ l, l < j →
+      rotBasisUpTo st.cs st.sn (j + 1) st.basis l = rotBasisUpTo s.cs s.sn j s.basis l := by
+    intro l hl
+    rw [hU', rotBasis_of_ne _ (by omega) (by omega), hUt l hl.le]
+  -- the ghost relation of column `j`
+  have hrelA : B (s.basis j) =
+      ∑ i ∈ Finset.range (j + 2), (stepT B j s.basis Ha).2.1 i j • st.basis i := by
+    have hvj : (stepT B j s.basis Ha).1 j = s.basis j := by rw [← hbasis_eq, hVeq j le_rfl]
+    rw [hbasis_eq]
+    by_cases hc : (stepT B j s.basis Ha).2.2 = true
+    · have := (stepT_arnoldiInv B h.arnoldi hc).rel j (Nat.lt_succ_self j)
+      rwa [hvj] at this
+    · have hc' : (stepT B j s.basis Ha).2.2 = false := by simpa using hc
+      have := (stepT_arnoldiPost B (j + 1) h.arnoldi hc').rel j le_rfl (Nat.lt_succ_self j)
+      rwa [hvj] at this
+  have hrelj : B (st.basis j) = ∑ i ∈ Finset.range (j + 1),
+      st.h i j • rotBasisUpTo st.cs st.sn (j + 1) st.basis i := by
+    have h2 := sum_applyRotationsT_smul_rotBasisUpTo h.rot_norm (Nat.le_succ j)
+      (stepH1 A M j s) st.basis
+    have h3 := sum_rotCoef_smul_rotBasis hcs (le_refl (j + 1)) (fun r => stepH2 A M j s r j)
+      (rotBasisUpTo s.cs s.sn j st.basis)
+    rw [hVeq j le_rfl, hrelA]
+    calc ∑ i ∈ Finset.range (j + 2), (stepT B j s.basis Ha).2.1 i j • st.basis i
+        = ∑ i ∈ Finset.range (j + 2), stepH1 A M j s i j • st.basis i := by
+          refine Finset.sum_congr rfl fun i _ => ?_
+          rw [hH1col]
+      _ = ∑ i ∈ Finset.range (j + 2), stepH2 A M j s i j • rotBasisUpTo s.cs s.sn j st.basis i :=
+          h2.symm
+      _ = ∑ i ∈ Finset.range (j + 2), st.h i j • rotBasisUpTo st.cs st.sn (j + 1) st.basis i := by
+          rw [← h3, hU']
+          refine Finset.sum_congr rfl fun i _ => ?_
+          rw [hcolj]
+      _ = ∑ i ∈ Finset.range (j + 1), st.h i j • rotBasisUpTo st.cs st.sn (j + 1) st.basis i := by
+          rw [Finset.sum_range_succ, hhsub, zero_smul, add_zero]
+  refine ⟨hbasis_eq, by rw [hw], ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+  · -- basis_zero
+    rw [hVeq 0 (Nat.zero_le _)]
+    exact h.basis_zero
+  · -- col_zero
+    intro a b hb
+    rw [hhne a b (by omega)]
+    exact h.col_zero a b (by omega)
+  · -- rot_norm
+    intro i hi
+    rw [hcs'', hsn'']
+    by_cases hij : i = j
+    · subst hij
+      rw [Function.update_self, Function.update_self]
+      exact hcs
+    · rw [Function.update_of_ne hij, Function.update_of_ne hij]
+      exact h.rot_norm i (by omega)
+  · -- rel
+    intro c hc
+    rcases Nat.lt_or_ge c j with hcj | hcj
+    · rw [hVeq c hcj.le, h.rel c hcj]
+      refine Finset.sum_congr rfl fun i hi => ?_
+      have hi' := Finset.mem_range.mp hi
+      rw [hhne i c (by omega), hU'old i (by omega)]
+    · obtain rfl : c = j := by omega
+      exact hrelj
+  · -- tri
+    intro a c hc hca
+    rcases Nat.lt_or_ge c j with hcj | hcj
+    · rw [hhne a c (by omega)]
+      exact h.tri a c hcj hca
+    · obtain rfl : c = j := by omega
+      rcases Nat.lt_or_ge (c + 1) a with ha | ha
+      · rw [hcolj, rotCoef_of_ne _ (by omega) (by omega)]
+        exact hH2zero a ha
+      · obtain rfl : a = c + 1 := by omega
+        exact hhsub
+  · -- diag_pos
+    intro c hc
+    rw [hhne c c (by omega)]
+    exact h.diag_pos c hc
+  · -- diag_nonneg
+    rw [hhdiag]
+    exact Real.sqrt_nonneg _
+  · -- diag_pos_of
+    intro hβ
+    rw [hhdiag]
+    exact Real.sqrt_pos.mpr (by positivity)
+  · -- g_zero
+    intro i hi
+    rw [hgrot, rotCoef_of_ne _ (by omega) (by omega)]
+    exact h.g_zero i (by omega)
+  · -- g_succ
+    intro hβ
+    rw [hgrot, rotCoef_snd, hsv0 hβ, h.g_zero (j + 1) (Nat.lt_succ_self j)]
+    ring
+  · -- res
+    rw [hgrot, hU', sum_rotCoef_smul_rotBasis hcs (le_refl (j + 1)), Finset.sum_range_succ,
+      h.g_zero (j + 1) (Nat.lt_succ_self j), zero_smul, add_zero]
+    conv_lhs => rw [h.res]
+    refine Finset.sum_congr rfl fun i hi => ?_
+    rw [hUt i (by have := Finset.mem_range.mp hi; omega)]
+  · -- ortho_lucky
+    intro hβ
+    rw [hU', hsv0 hβ]
+    refine orthoUpTo_rotBasis_last (hc1 hβ) ?_
+    intro a b ha hb
+    rw [hUt a ha, hUt b hb]
+    exact h.ortho a b ha hb
+  · -- span_lucky
+    intro hβ
+    rw [hU', hsv0 hβ, span_rotBasis_last (hc1 hβ)]
+    have hs := span_rotBasisUpTo_eq (n := j) st.basis j h.rot_norm le_rfl
+    exact hs
+
+/-- The outcome of a step: a lucky breakdown iff `β = ‖w‖ = 0`, then `breakdown` iff the new
+diagonal entry `rⱼⱼ` is zero.
+Proof: routine (`gmresStepT_eq`). -/
+theorem gmresStepT_snd (A M : E → E) (j : ℕ) (s : GMRESStoreT E) :
+    (gmresStepT A M j s).2 =
+      if ‖stepW A M j s‖ = 0 then
+        some (if (gmresStepT A M j s).1.h j j = 0 then CGOutcome.breakdown
+          else CGOutcome.converged)
+      else none := by
+  rw [gmresStepT_eq]
+
+/-- A continuing step (`none`) keeps the invariant, at `j + 1` with the ghost storage of `stepT`.
+Proof: routine (`GmresInv.stepFacts`; `β ≠ 0`, so `stepT` continues (`stepT_arnoldiInv`) and
+`rⱼⱼ > 0`). -/
+theorem GmresInv.step_none (hB : ∀ v, A (M v) = B v) {j : ℕ} {s : GMRESStoreT E}
+    {Ha : ℕ → ℕ → ℝ} (h : GmresInv B r₀ j s Ha) (hout : (gmresStepT A M j s).2 = none) :
+    GmresInv B r₀ (j + 1) (gmresStepT A M j s).1 (stepT B j s.basis Ha).2.1 := by
+  have hf := h.stepFacts hB (A := A) (M := M)
+  have hβ : ‖stepW A M j s‖ ≠ 0 := by
+    intro hβ
+    rw [gmresStepT_snd, if_pos' hβ] at hout
+    exact absurd hout (by simp)
+  have hc : (stepT B j s.basis Ha).2.2 = true :=
+    (stepT_cont_iff B j s.basis Ha).mpr (hf.beta_eq ▸ hβ)
+  refine ⟨?_, hf.basis_zero, hf.col_zero, hf.rot_norm, hf.rel, hf.tri, fun c hc' => ?_,
+    hf.g_zero, hf.res⟩
+  · rw [hf.basis_eq]
+    exact stepT_arnoldiInv B h.arnoldi hc
+  · rcases Nat.lt_or_ge c j with hcj | hcj
+    · exact hf.diag_pos c hcj
+    · obtain rfl : c = j := by omega
+      exact hf.diag_pos_of hβ
+
+/-- A lucky breakdown has `β = 0`, the ghost Arnoldi step breaks down too, and the result is the
+stopping state with `t = j`, `steps = j + 1`.
+Proof: routine (`stepT_cont_iff`, `stepT_arnoldiPost`). -/
+theorem GmresInv.step_lucky (hB : ∀ v, A (M v) = B v) {j : ℕ} {s : GMRESStoreT E}
+    {Ha : ℕ → ℕ → ℝ} (h : GmresInv B r₀ j s Ha) (hβ : ‖stepW A M j s‖ = 0) {cols : ℕ}
+    (hcols : cols = j ∨ cols = j + 1)
+    (hdiag : ∀ l, l < cols → 0 < (gmresStepT A M j s).1.h l l)
+    (hzero : cols ≤ j → (gmresStepT A M j s).1.h j j = 0) :
+    GmresPost B r₀ (gmresStepT A M j s).1 (j + 1) cols j := by
+  have hf := h.stepFacts hB (A := A) (M := M)
+  have hc : (stepT B j s.basis Ha).2.2 = false := by
+    rcases hc : (stepT B j s.basis Ha).2.2
+    · rfl
+    · exact absurd (hf.beta_eq ▸ hβ) ((stepT_cont_iff B j s.basis Ha).mp hc)
+  refine ⟨⟨(stepT B j s.basis Ha).2.1, ?_⟩, hf.basis_zero, Nat.le_succ j, le_rfl, ?_, ?_,
+    fun l hl _ => hf.rel l hl, hf.tri, hdiag, fun hct _ => hzero hct, fun i h1 h2 => ?_,
+    hf.ortho_lucky hβ, hf.span_lucky hβ, ?_⟩
+  · rw [hf.basis_eq]
+    exact stepT_arnoldiPost B (j + 1) h.arnoldi hc
+  · rcases hcols with rfl | rfl <;> omega
+  · rcases hcols with rfl | rfl <;> omega
+  · obtain rfl : i = j + 1 := by omega
+    exact hf.g_succ hβ
+  · rw [hf.res, Finset.sum_range_succ, hf.g_succ hβ, zero_smul, add_zero]
+
+/-- A lucky breakdown with `rⱼⱼ ≠ 0` (outcome `converged`) ends in the stopping state with
+`steps = cols = j + 1` and `t = j`: (c) also for the column `j`, with `rⱼⱼ > 0`, and `g_{j+1} = 0`.
+Proof: routine (`gmresStepT_snd`, `GmresInv.step_lucky`). -/
+theorem GmresInv.step_converged (hB : ∀ v, A (M v) = B v) {j : ℕ} {s : GMRESStoreT E}
+    {Ha : ℕ → ℕ → ℝ} (h : GmresInv B r₀ j s Ha)
+    (hout : (gmresStepT A M j s).2 = some .converged) :
+    GmresPost B r₀ (gmresStepT A M j s).1 (j + 1) (j + 1) j := by
+  have hf := h.stepFacts hB (A := A) (M := M)
+  rw [gmresStepT_snd] at hout
+  split_ifs at hout with hβ hjj
+  · simp at hout
+  refine h.step_lucky hB hβ (Or.inr rfl) (fun l hl => ?_) (fun hl => absurd hl (by omega))
+  rcases Nat.lt_or_ge l j with hlj | hlj
+  · exact hf.diag_pos l hlj
+  · obtain rfl : l = j := by omega
+    exact lt_of_le_of_ne hf.diag_nonneg (Ne.symm hjj)
+
+/-- A lucky breakdown with `rⱼⱼ = 0` (outcome `breakdown`) ends in the stopping state with
+`steps = j + 1`, `cols = t = j` and `rⱼⱼ = 0`, so `B vⱼ = Σ_{i < j} H i j • Uᵢ`
+(`GmresPost.rel_breakdown`).
+Proof: routine (`gmresStepT_snd`, `GmresInv.step_lucky`). -/
+theorem GmresInv.step_breakdown (hB : ∀ v, A (M v) = B v) {j : ℕ} {s : GMRESStoreT E}
+    {Ha : ℕ → ℕ → ℝ} (h : GmresInv B r₀ j s Ha)
+    (hout : (gmresStepT A M j s).2 = some .breakdown) :
+    GmresPost B r₀ (gmresStepT A M j s).1 (j + 1) j j := by
+  have hf := h.stepFacts hB (A := A) (M := M)
+  rw [gmresStepT_snd] at hout
+  split_ifs at hout with hβ hjj
+  · exact h.step_lucky hB hβ (Or.inl rfl) hf.diag_pos (fun _ => hjj)
+  · simp at hout
+
+end StepFacts
+
+/-- At a breakdown with `r_tt = 0` (`cols ≤ t < steps`): `B v_t = Σ_{i < t} H i t • Uᵢ`.
+Proof: routine (`GmresPost.rel` at `t`, `GmresPost.diag_zero`). -/
+theorem GmresPost.rel_breakdown {st : GMRESStoreT E} {steps cols t : ℕ}
+    (hp : GmresPost B r₀ st steps cols t) (hct : cols ≤ t) (hts : t < steps) :
+    B (st.basis t) =
+      ∑ i ∈ Finset.range t, st.h i t • rotBasisUpTo st.cs st.sn steps st.basis i := by
+  rw [hp.rel t hts le_rfl, Finset.sum_range_succ, hp.diag_zero hct hts, zero_smul, add_zero]
+
+/-- (a) At the stopping state the basis spans the Krylov spaces: `span {v₀, …, v_l} =
+K_{l+1}(B, r₀)` for `l ≤ t`, for a linear `B` and `r₀ ≠ 0`.
+Proof: routine (`ArnoldiPost.span_eq_krylov`). -/
+theorem GmresPost.span_eq_krylov (B : E →ₗ[ℝ] E) (hr₀ : r₀ ≠ 0) {st : GMRESStoreT E}
+    {steps cols t : ℕ} (hp : GmresPost (⇑B) r₀ st steps cols t) :
+    ∀ l, l ≤ t → Submodule.span ℝ (st.basis '' Set.Iic l) =
+      SciLeanReborn.LinearAlgebra.krylov (⇑B) r₀ (l + 1) := by
+  obtain ⟨Ha, hpost⟩ := hp.arnoldi
+  exact hpost.span_eq_krylov B hr₀ hp.t_le hp.basis_zero
+
+/-- **The cycle from the invariant**: for the step operator `B` with `A (M v) = B v`, from a state
+with the invariant at `j`, `cycleT A M m thr fuel j s` stops in a state `GmresPost` for its steps
+and solution columns, for some `t` (every outcome: budget, full cycle, stopping test, lucky
+breakdown with `rⱼⱼ ≠ 0` or `= 0`).
+Proof: medium (induction on the fuel: `GmresInv.post` when no step is taken or after the stopping
+test, `GmresInv.step_none` for a continuing step, `GmresInv.step_converged` and
+`GmresInv.step_breakdown` for the lucky breakdowns; a step never reports `maxIter`). -/
+theorem cycleT_post {A M : E → E} (hB : ∀ v, A (M v) = B v) (m : ℕ) (thr : ℝ) :
+    ∀ (fuel j : ℕ) (s : GMRESStoreT E) (Ha : ℕ → ℕ → ℝ), GmresInv B r₀ j s Ha →
+      ∃ t, GmresPost B r₀ (cycleT A M m thr fuel j s).1 (cycleT A M m thr fuel j s).2.1
+        (cycleT A M m thr fuel j s).2.2.1 t := by
+  intro fuel
+  induction fuel with
+  | zero =>
+    intro j s Ha h
+    exact ⟨j, h.post⟩
+  | succ fuel ih =>
+    intro j s Ha h
+    by_cases hj : j < m
+    · rcases hout : (gmresStepT A M j s).2 with _ | st
+      · have hinv := h.step_none hB hout
+        simp only [cycleT, hj, ↓reduceIte, hout]
+        split_ifs with hthr
+        · exact ⟨j + 1, hinv.post⟩
+        · exact ih (j + 1) _ _ hinv
+      · cases st with
+        | converged =>
+          simp only [cycleT, hj, ↓reduceIte, hout]
+          exact ⟨j, h.step_converged hB hout⟩
+        | breakdown =>
+          simp only [cycleT, hj, ↓reduceIte, hout]
+          exact ⟨j, h.step_breakdown hB hout⟩
+        | maxIter => exact absurd hout (gmresStepT_snd_ne_maxIter A M j s)
+    · simp only [cycleT, hj, ↓reduceIte]
+      exact ⟨j, h.post⟩
+
+/-- **The first cycle**: from the zero storage started with `r₀ ≠ 0` (`v₀ = r₀ / ‖r₀‖`,
+`g = ‖r₀‖ e₀`), for the step operator `B` with `A (M v) = B v`, the cycle stops after `steps`
+steps with `cols` solution columns in a state `GmresPost` for some `t`.
+Proof: routine (`gmresInv_init`, `cycleT_post`). -/
+theorem cycleT_first_post {A M : E → E} (hB : ∀ v, A (M v) = B v) (hr₀ : r₀ ≠ 0) (m : ℕ)
+    (thr : ℝ) (fuel : ℕ) :
+    ∃ t, GmresPost B r₀ (cycleT A M m thr fuel 0 (startT GMRESStoreT.zero r₀ ‖r₀‖)).1
+      (cycleT A M m thr fuel 0 (startT GMRESStoreT.zero r₀ ‖r₀‖)).2.1
+      (cycleT A M m thr fuel 0 (startT GMRESStoreT.zero r₀ ‖r₀‖)).2.2.1 t :=
+  cycleT_post hB m thr fuel 0 _ _ (gmresInv_init hr₀)
 
 end SciLeanReborn.Theory.LinearAlgebra.Krylov
