@@ -11,8 +11,12 @@ interpolation rows (`interp1d`/`numpy.interp`, `CubicSpline`, `BarycentricInterp
 `RegularGridInterpolator`) and the optimization rows (`minimize_scalar` bounded, `minimize` with
 `Nelder-Mead`, `BFGS`, `L-BFGS-B` and `Newton-CG`) and the four ODE problems (`integrate.solve_ivp`
 with `RK45`: Lotka-Volterra, van der Pol, `x' = -2 t x^2` and the 1D heat equation by the method
-of lines); any other problem (in particular gradient
-descent, `optim.gd`) is reported as `unsupported`.
+of lines) and the dense LU solve (`linalg.lu_factor` and `lu_solve`) and the dense least squares
+solve (`linalg.qr` plus `solve_triangular`) and the real Schur form with its eigenvalues
+(`linalg.schur`) and the thin SVD (`linalg.svd`) and the Lanczos Ritz values
+(`linalg.eigen-iterative`, see `linalg_eigen_iterative`) and conjugate gradients
+(`sparse.linalg.cg`, `linalg.iterative`); any other problem (in particular gradient descent,
+`optim.gd`) is reported as `unsupported`.
 """
 import json
 import math
@@ -388,6 +392,163 @@ def ode_heat(p):
             "error": abs(float(last.y[n // 2, -1]) - p["reference"])}
 
 
+def linalg_lu(p):
+    """`lu_factor` and `lu_solve` on the diagonally dominant matrix `A i i = diag`,
+    `A i j = 1 / (1 + |i - j|)`, `b i = i + 1`; the matrix is built inside the timed call (as in the
+    Lean runner), the reported value is the sum of `x`; `evals` is 1."""
+    import numpy as np
+    from scipy.linalg import lu_factor, lu_solve
+    n, diag = p["args"]["n"], p["args"]["diag"]
+    idx = np.arange(n)
+    b = idx + 1.0
+
+    def solve():
+        a = 1.0 / (1.0 + np.abs(idx[:, None] - idx[None, :]))
+        a[idx, idx] = diag
+        return lu_solve(lu_factor(a), b)
+    median, least, last = time_runs(p["repetitions"], solve, lambda x: float(x.sum()))
+    return {"median_s": median, "min_s": least, "evals": 1,
+            "error": abs(float(last.sum()) - p["reference"])}
+
+
+def linalg_qr(p):
+    """A like-for-like QR solve of the tall least squares problem: `qr(A, mode='economic')` and
+    `solve_triangular` (`x = R^{-1} Qᵀ b`, as `LinearAlgebra.lstsq` does), not `linalg.lstsq` (which
+    is SVD based, `gelsd`). The matrix `A i i = diag`, `A i j = 1 / (1 + |i - j|)` (`m × n`) and
+    `b i = i + 1` are built inside the timed call (as in the Lean runner); the reported value is
+    the sum of `x`; `evals` is 1."""
+    import numpy as np
+    from scipy.linalg import qr, solve_triangular
+    m, n, diag = p["args"]["m"], p["args"]["n"], p["args"]["diag"]
+    ii = np.arange(m)
+    jj = np.arange(n)
+    b = ii + 1.0
+
+    def solve():
+        a = 1.0 / (1.0 + np.abs(ii[:, None] - jj[None, :]))
+        a[jj, jj] = diag
+        q, r = qr(a, mode="economic")
+        return solve_triangular(r, q.T @ b)
+    median, least, last = time_runs(p["repetitions"], solve, lambda x: float(x.sum()))
+    return {"median_s": median, "min_s": least, "evals": 1,
+            "error": abs(float(last.sum()) - p["reference"])}
+
+
+def linalg_eigen(p):
+    """A like-for-like real Schur form and eigenvalue reading: `schur(a, output='real')` (Hessenberg
+    reduction, Francis QR iteration, `T` and `Z`, as `LinearAlgebra.schur` computes `Q`), then the
+    eigenvalues from the diagonal blocks of `T` (not `linalg.eigvals`, which skips `Z`): the real
+    parts are `diag(T)` and each `2 x 2` block `[[a, b], [c, a]]` has the imaginary parts
+    `± sqrt(-b c)`. The matrix `A i j = (((13 i + 29 j + 7 i j + 3 i² + 11 j²) % 103) - 51) / 51`
+    is built inside the timed call (as in the Lean runner); the reported value is the checksum
+    `Σ re + Σ |im|`; `evals` is 1."""
+    import numpy as np
+    from scipy.linalg import schur
+    n = p["args"]["n"]
+    ii = np.arange(n)[:, None]
+    jj = np.arange(n)[None, :]
+
+    def solve():
+        a = (((13 * ii + 29 * jj + 7 * ii * jj + 3 * ii * ii + 11 * jj * jj) % 103) - 51) / 51.0
+        t, _ = schur(a, output="real")
+        idx = np.nonzero(np.diag(t, -1))[0]
+        im = np.sqrt(np.abs(t[idx, idx + 1] * t[idx + 1, idx]))
+        return float(np.trace(t)) + 2.0 * float(im.sum())
+    median, least, last = time_runs(p["repetitions"], solve, lambda x: x)
+    return {"median_s": median, "min_s": least, "evals": 1,
+            "error": abs(last - p["reference"])}
+
+
+def linalg_svd(p):
+    """A like-for-like thin SVD: `svd(a, full_matrices=False)` forms `U`, `s` and `Vh`, as
+    `LinearAlgebra.svd` forms `U`, `σ` and `V` (not `svdvals`, which skips the vectors). LAPACK
+    `gesdd` is a bidiagonalization with divide and conquer, the Lean one is one-sided Jacobi. The
+    matrix `A i j = (((13 i + 29 j + 7 i j + 3 i² + 11 j²) % 103) - 51) / 51` (`m × n`) is built
+    inside the timed call (as in the Lean runner); the reported value is the checksum `Σ σ`;
+    `evals` is 1."""
+    import numpy as np
+    from scipy.linalg import svd
+    m, n = p["args"]["m"], p["args"]["n"]
+    ii = np.arange(m)[:, None]
+    jj = np.arange(n)[None, :]
+
+    def solve():
+        a = (((13 * ii + 29 * jj + 7 * ii * jj + 3 * ii * ii + 11 * jj * jj) % 103) - 51) / 51.0
+        u, s, vh = svd(a, full_matrices=False)
+        return float(s.sum())
+    median, least, last = time_runs(p["repetitions"], solve, lambda x: x)
+    return {"median_s": median, "min_s": least, "evals": 1,
+            "error": abs(last - p["reference"])}
+
+
+def linalg_eigen_iterative(p):
+    """`k` steps of the Lanczos recurrence on the 1D Laplacian `tridiag(-1, 2, -1)` of size `n` with
+    `b = 1`, then the Ritz values `eigh_tridiagonal(alpha, beta[:k-1], eigvals_only=True)`.
+    SciPy has no fixed-`k` Lanczos (`sparse.linalg.eigsh` calls ARPACK, which restarts and
+    reorthogonalizes), so this is the recurrence of `LinearAlgebra.lanczosCoeffs` (Paige's
+    ordering, no reorthogonalization) written with NumPy vector operations on a
+    `scipy.sparse.diags` matrix, as in `reference/plan_values.py`. The operator and `b` are built
+    inside the timed call (as in the Lean runner); the reported value is the largest Ritz value;
+    `evals` is `k` (applications of `A`)."""
+    import numpy as np
+    import scipy.sparse as sp
+    from scipy.linalg import eigh_tridiagonal
+    n, k = p["args"]["n"], p["args"]["k"]
+
+    def solve():
+        a = sp.diags([-np.ones(n - 1), 2.0 * np.ones(n), -np.ones(n - 1)], [-1, 0, 1],
+                     format="csr")
+        alpha = np.zeros(k)
+        beta = np.zeros(k)
+        v = np.ones(n)
+        v = v / np.linalg.norm(v)
+        vprev = np.zeros(n)
+        bprev = 0.0
+        for j in range(k):
+            w = a @ v - bprev * vprev
+            alpha[j] = v @ w
+            w = w - alpha[j] * v
+            beta[j] = np.linalg.norm(w)
+            vprev, v, bprev = v, w / beta[j], beta[j]
+        return float(eigh_tridiagonal(alpha, beta[:k - 1], eigvals_only=True).max())
+    median, least, last = time_runs(p["repetitions"], solve, lambda x: x)
+    return {"median_s": median, "min_s": least, "evals": k,
+            "error": abs(last - p["reference"])}
+
+
+def linalg_iterative(p):
+    """`scipy.sparse.linalg.cg` on the 1D Laplacian `tridiag(-1, 2, -1)` of size `n` (a
+    `scipy.sparse.diags` matrix) with `b = 1`, `x0 = 0`, `rtol` from `config` and `atol = 0`, as
+    `LinearAlgebra.cg` with `cfg.rtol := rtol` and no preconditioner. The matrix and `b` are built
+    inside the timed call (as in the Lean runner, which builds `b` and applies the stencil); the
+    reported value is the largest entry of the solution. `evals` is the number of applications of
+    `A`, counted by one untimed run with a callback (one per iteration: SciPy skips `A x0` for
+    `x0 = 0`, so Lean's `matvecs` is two more, the initial and the final residual)."""
+    import numpy as np
+    import scipy.sparse as sp
+    from scipy.sparse.linalg import cg
+    n, rtol = p["args"]["n"], p["config"]["rtol"]
+
+    def build():
+        a = sp.diags([-np.ones(n - 1), 2.0 * np.ones(n), -np.ones(n - 1)], [-1, 0, 1],
+                     format="csr")
+        return a, np.ones(n)
+
+    def solve():
+        a, b = build()
+        x, info = cg(a, b, rtol=rtol, atol=0.0)
+        return float(x.max()) if info == 0 else float("nan")
+    median, least, last = time_runs(p["repetitions"], solve, lambda x: x)
+    a, b = build()
+    count = [0]
+
+    def tick(_):
+        count[0] += 1
+    cg(a, b, rtol=rtol, atol=0.0, callback=tick)
+    return {"median_s": median, "min_s": least, "evals": count[0],
+            "error": abs(last - p["reference"])}
+
+
 # The runnable problems by (entry, function). Each entry takes the parsed problem and returns
 # {"median_s", "min_s", "evals", "error"}; it imports scipy itself. Tolerances: `bisect`, `brentq`
 # and `newton` take `xtol`/`rtol` (`newton`'s `tol` is the absolute one); `fsolve` has only a
@@ -403,6 +564,12 @@ CATALOGUE = {
     ("Quad.integrate", "moments"): quad_vector,
     ("Quad.Rule.gaussLegendre", "exp"): quad_gauss,
     ("Quad.Rule.composite", "exp"): quad_composite,
+    ("LinearAlgebra.LU.factor", "diag_dominant"): linalg_lu,
+    ("LinearAlgebra.lstsq", "diag_dominant_tall"): linalg_qr,
+    ("LinearAlgebra.schur", "dense_nonsymmetric"): linalg_eigen,
+    ("LinearAlgebra.svd", "dense_rect"): linalg_svd,
+    ("LinearAlgebra.lanczosCoeffs", "laplacian1d"): linalg_eigen_iterative,
+    ("LinearAlgebra.cg", "laplacian1d"): linalg_iterative,
     ("Interp.interp1D.linear", "sin_uniform"): interp_linear,
     ("Interp.interp1D.cubicSpline", "sin_uniform"): interp_spline,
     ("Interp.interp1D.lagrange", "sin_chebyshev"): interp_lagrange,

@@ -1,0 +1,11 @@
+{
+  "id": "linalg.lu",
+  "entry": "LinearAlgebra.LU.factor",
+  "function": "diag_dominant",
+  "args": {"n": 100, "diag": 20},
+  "config": {},
+  "output": "x_sum",
+  "reference": 190.85894228905977,
+  "tol": 1e-9,
+  "repetitions": 100
+}

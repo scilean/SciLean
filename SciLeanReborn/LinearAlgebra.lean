@@ -2,11 +2,54 @@ module
 
 public import SciLeanReborn.Basic
 public import SciLeanReborn.LinearAlgebra.Basic
+public import SciLeanReborn.LinearAlgebra.Impl.Arnoldi
+public import SciLeanReborn.LinearAlgebra.Impl.CG
+public import SciLeanReborn.LinearAlgebra.Impl.Cholesky
+public import SciLeanReborn.LinearAlgebra.Impl.Givens
+public import SciLeanReborn.LinearAlgebra.Impl.GMRES
+public import SciLeanReborn.LinearAlgebra.Impl.Hessenberg
+public import SciLeanReborn.LinearAlgebra.Impl.Lanczos
 public import SciLeanReborn.LinearAlgebra.Impl.LU
+public import SciLeanReborn.LinearAlgebra.Impl.QR
+public import SciLeanReborn.LinearAlgebra.Impl.Ritz
+public import SciLeanReborn.LinearAlgebra.Impl.Schur
+public import SciLeanReborn.LinearAlgebra.Impl.SVD
 public import SciLeanReborn.LinearAlgebra.Impl.Tridiagonal
+public import SciLeanReborn.LinearAlgebra.Spec.Arnoldi
+public import SciLeanReborn.LinearAlgebra.Spec.CG
+public import SciLeanReborn.LinearAlgebra.Spec.Cholesky
+public import SciLeanReborn.LinearAlgebra.Spec.Givens
+public import SciLeanReborn.LinearAlgebra.Spec.GMRES
+public import SciLeanReborn.LinearAlgebra.Spec.Hessenberg
+public import SciLeanReborn.LinearAlgebra.Spec.Lanczos
+public import SciLeanReborn.LinearAlgebra.Spec.LeastSquares
 public import SciLeanReborn.LinearAlgebra.Spec.LU
+public import SciLeanReborn.LinearAlgebra.Spec.QR
+public import SciLeanReborn.LinearAlgebra.Spec.Ritz
+public import SciLeanReborn.LinearAlgebra.Spec.Schur
+public import SciLeanReborn.LinearAlgebra.Spec.SVD
+public import SciLeanReborn.LinearAlgebra.Spec.Triangular
 public import SciLeanReborn.LinearAlgebra.Spec.Tridiagonal
+public import SciLeanReborn.LinearAlgebra.Theory.Arnoldi
+public import SciLeanReborn.LinearAlgebra.Theory.CG
+public import SciLeanReborn.LinearAlgebra.Theory.CGBound
+public import SciLeanReborn.LinearAlgebra.Theory.Chebyshev
+public import SciLeanReborn.LinearAlgebra.Theory.Cholesky
+public import SciLeanReborn.LinearAlgebra.Theory.EckartYoung
+public import SciLeanReborn.LinearAlgebra.Theory.Francis
+public import SciLeanReborn.LinearAlgebra.Theory.GMRES
+public import SciLeanReborn.LinearAlgebra.Theory.LU
+public import SciLeanReborn.LinearAlgebra.Theory.Lanczos
+public import SciLeanReborn.LinearAlgebra.Theory.Hessenberg
 public import SciLeanReborn.LinearAlgebra.Theory.Householder
+public import SciLeanReborn.LinearAlgebra.Theory.Jacobi
+public import SciLeanReborn.LinearAlgebra.Theory.JacobiFinish
+public import SciLeanReborn.LinearAlgebra.Theory.LeastSquares
+public import SciLeanReborn.LinearAlgebra.Theory.MinNorm
+public import SciLeanReborn.LinearAlgebra.Theory.QR
+public import SciLeanReborn.LinearAlgebra.Theory.QRAlgorithm
+public import SciLeanReborn.LinearAlgebra.Theory.Ritz
+public import SciLeanReborn.LinearAlgebra.Theory.Rotation
 public import SciLeanReborn.LinearAlgebra.Theory.Schur
 public import SciLeanReborn.LinearAlgebra.Theory.SVD
 public import SciLeanReborn.LinearAlgebra.Theory.Krylov
@@ -94,15 +137,18 @@ def solve (f : LU R I) (b : R^[I]) : R^[I] :=
 
 /-- The unit lower triangular factor `L` of `f` as a matrix: `1` on the diagonal, the multipliers
 of `f.lu` strictly below it and `0` above. -/
-def lower (f : LU R I) : R^[I, I] := sorry
+def lower (f : LU R I) : R^[I, I] :=
+  Impl.LinearAlgebra.LU.lower f
 
 /-- The upper triangular factor `U` of `f` as a matrix: the entries of `f.lu` on and above the
 diagonal and `0` below. -/
-def upper (f : LU R I) : R^[I, I] := sorry
+def upper (f : LU R I) : R^[I, I] :=
+  Impl.LinearAlgebra.LU.upper f
 
 /-- The determinant of the factored matrix: the sign of the permutation `f.perm` times the
 product of the diagonal of `U`. -/
-def det (f : LU R I) : R := sorry
+def det (f : LU R I) : R :=
+  Impl.LinearAlgebra.LU.det f
 
 /-- The row map of `f`: `rowPerm f i = f.perm[i]` is the original row now at row `i`, so that
 `(P A) i j = A (rowPerm f i) j`. -/
@@ -121,7 +167,7 @@ def solveUpperTriangular (U : R^[I, I]) (b : R^[I]) : R^[I] :=
 /-- Solves `L x = b` by forward substitution for a lower triangular `L`. Reads only the lower
 triangle of `L`; with `unitDiagonal`, the diagonal is not read and taken to be `1`. -/
 def solveLowerTriangular (L : R^[I, I]) (b : R^[I]) (unitDiagonal : Bool := false) : R^[I] :=
-  sorry
+  Impl.LinearAlgebra.LU.solveLowerTriangular L b unitDiagonal
 
 /-! ## Tridiagonal systems -/
 
@@ -159,11 +205,13 @@ that lower triangle. The result is `none` when a pivot `Aᵢᵢ - ∑ⱼ<ᵢ L�
 computed pivots. -/
 -- GAP(N18): the pivot test `pivot ≤ 0` guards the square root and the divisions by `Lⱼⱼ`; it
 -- should be `pivot ≤ machinePrec · Aᵢᵢ`.
-def factor (A : R^[I, I]) : Option (Cholesky R I) := sorry
+def factor (A : R^[I, I]) : Option (Cholesky R I) :=
+  Impl.LinearAlgebra.Cholesky.factor A
 
 /-- Solves `A x = b` from the Cholesky factor `c` of `A`: forward substitution with `L`, then
 back substitution with `Lᵀ`. Total: indefiniteness was already reported by `factor`. -/
-def solve (c : Cholesky R I) (b : R^[I]) : R^[I] := sorry
+def solve (c : Cholesky R I) (b : R^[I]) : R^[I] :=
+  Impl.LinearAlgebra.Cholesky.solve c b
 
 end Cholesky
 
@@ -179,23 +227,28 @@ and is applied to the later columns, `vⱼ` is stored below the diagonal with th
 `τⱼ = 0` (`Hⱼ = 1`). The intended case is `nJ ≤ nI`; for a wide matrix, see `QR`.
 Cost `O(m n²)`. -/
 -- GAP(N18): the zero-column test `‖A[j.., j]‖ = 0` should be `‖A[j.., j]‖ ≤ machinePrec · ‖A‖`.
-def factor (A : R^[I, J]) : QR R I J := sorry
+def factor (A : R^[I, J]) : QR R I J :=
+  Impl.LinearAlgebra.QR.factor A
 
 /-- `Qᵀ b` for the implicit full `Q = H₀ ⋯ Hₙ₋₁` of `f`, a vector in `R^[I]`: the reflectors
 `H₀, H₁, …` applied in this order to `b`. Cost `O(m n)` and no matrix is formed. -/
-def applyQT (f : QR R I J) (b : R^[I]) : R^[I] := sorry
+def applyQT (f : QR R I J) (b : R^[I]) : R^[I] :=
+  Impl.LinearAlgebra.QR.applyQT f b
 
 /-- `Q b` for the implicit full `Q` of `f`: the reflectors `Hₙ₋₁, …, H₀` applied in this order to
 `b`. Cost `O(m n)`. -/
-def applyQ (f : QR R I J) (b : R^[I]) : R^[I] := sorry
+def applyQ (f : QR R I J) (b : R^[I]) : R^[I] :=
+  Impl.LinearAlgebra.QR.applyQ f b
 
 /-- The thin `Q` of `f`, the first `nJ` columns of the full `Q`, as a matrix `R^[I, J]` with
 `Qᵀ Q = 1`: column `j` is `Q eⱼ`. Meant for `nJ ≤ nI`. Cost `O(m n²)`. -/
-def q (f : QR R I J) : R^[I, J] := sorry
+def q (f : QR R I J) : R^[I, J] :=
+  Impl.LinearAlgebra.QR.q f
 
 /-- The factor `R` of `f`, upper triangular and square, `R^[J, J]`: the entries of `f.qr` on and
 above the diagonal (rows `j < nJ`), `0` below. Meant for `nJ ≤ nI`. -/
-def r (f : QR R I J) : R^[J, J] := sorry
+def r (f : QR R I J) : R^[J, J] :=
+  Impl.LinearAlgebra.QR.r f
 
 end QR
 
@@ -205,7 +258,8 @@ end QR
 result is `(1, 0)`. Computed without overflow of `a²` and `b²`. -/
 -- GAP(N18): the test `r = 0` should be `r ≤ machinePrec · scale`, with `scale` the norm of the
 -- column that `(a, b)` comes from.
-def givens (a b : R) : R × R := sorry
+def givens (a b : R) : R × R :=
+  Impl.LinearAlgebra.givens a b
 
 /-- Least squares `min_x ‖A x - b‖` by QR: `QR.factor A`, then `Qᵀ b` (`QR.applyQT`), then back
 substitution with `R` on the first `nJ` entries. Reads all of `A` and `b`. The result is `none`
@@ -213,7 +267,8 @@ when `R` has an exactly zero diagonal entry (`A` is rank deficient, then the min
 unique), and for a wide matrix `nJ > nI`; the minimum-norm minimizer in that case is the SVD
 route. Cost `O(m n²)`. -/
 -- GAP(N18): the test `rⱼⱼ = 0` should be `|rⱼⱼ| ≤ machinePrec · ‖A‖` (a numerical rank test).
-def lstsq (A : R^[I, J]) (b : R^[I]) : Option (R^[J]) := sorry
+def lstsq (A : R^[I, J]) (b : R^[I]) : Option (R^[J]) :=
+  Impl.LinearAlgebra.QR.lstsq A b
 
 /-! ## Hessenberg reduction, real Schur form and eigenvalues -/
 
@@ -225,7 +280,8 @@ for each column `j < n - 2`, the reflector `Pⱼ = householderMatrix vⱼ` actin
 that is already zero below the subdiagonal gives `Pⱼ = 1`, as in `QR.factor`. Cost `O(n³)`. -/
 -- GAP(N18): the zero-column test `‖A[j+1.., j]‖ = 0` should be
 -- `‖A[j+1.., j]‖ ≤ machinePrec · ‖A‖`.
-def hessenberg (A : R^[I, I]) : Hessenberg R I := sorry
+def hessenberg (A : R^[I, I]) : Hessenberg R I :=
+  Impl.LinearAlgebra.hessenberg A
 
 /-- The real Schur form `A = Q T Qᵀ` (`Schur`) by the Francis double-shift QR algorithm (LAPACK
 `hseqr`/`lahqr`, Golub–Van Loan Alg. 7.5.2). First `hessenberg A` gives `Q` and `T := H`. Then,
@@ -255,7 +311,8 @@ to those entries (`schur_spec`). Reads `cfg.tol` and `cfg.maxIter` only. Cost `O
 -- `≤ machinePrec · ‖A‖` when both diagonal entries are zero. The real-eigenvalue test of the
 -- `2 × 2` blocks (`lanv2`: `δ ≥ 0`) should be `δ ≥ machinePrec · scale²`, `scale` the largest
 -- entry of the block.
-def schur (A : R^[I, I]) (cfg : Config R := {}) : Schur R I := sorry
+def schur (A : R^[I, I]) (cfg : Config R := {}) : Schur R I :=
+  Impl.LinearAlgebra.schur A cfg
 
 /-- The eigenvalues read from the diagonal blocks of `s.t`, as their real parts and imaginary
 parts (LAPACK `wr` and `wi`). The blocks are read from the top: at row `i`, a `2 × 2` block on
@@ -265,7 +322,8 @@ block gives `t[i, i]` with imaginary part `0`. A `2 × 2` block `[[a, b], [c, d]
 one with positive imaginary part first; with `δ ≥ 0` (not produced by `schur` at `ℝ`) the two real
 eigenvalues `(a + d) / 2 ± √δ`. For a quasi-upper-triangular `s.t` these are the eigenvalues of
 `s.t` with multiplicity (`schur_eigenvalues`); after `maxIter` they are only estimates. -/
-def Schur.eigenvalues (s : Schur R I) : R^[I] × R^[I] := sorry
+def Schur.eigenvalues (s : Schur R I) : R^[I] × R^[I] :=
+  Impl.LinearAlgebra.Schur.eigenvalues s
 
 /-! ## Singular value decomposition and minimum-norm least squares -/
 
@@ -295,13 +353,15 @@ orthogonality of `U`, `|uᵢᵀ uⱼ| ≤ cfg.tol` on `converged` (`svd_spec`). 
 -- GAP(N18): the default `cfg.tol = 0` never stops at `Float`; the test should be
 -- `|γ| ≤ max cfg.tol (machinePrec · √nI) · √(α β)` (LAPACK `gesvj`). The zero test `σⱼ = 0` before
 -- `uⱼ = wⱼ / σⱼ` should be `σⱼ ≤ machinePrec · σ₀`.
-def svd (A : R^[I, J]) (cfg : Config R := {}) : SVD R I J := sorry
+def svd (A : R^[I, J]) (cfg : Config R := {}) : SVD R I J :=
+  Impl.LinearAlgebra.svd A cfg
 
 /-- The truncation `∑_{i < k} σᵢ uᵢ vᵢᵀ` of `s` to its first `k` terms, a matrix of rank at most
 `k` (`svdTruncate`, `Theory/SVD.lean`). For a converged SVD at `cfg.tol = 0` it is a best
 approximation of `A` of rank at most `k` in the spectral norm (`SVD.truncate_isMin`). For
 `k ≥ nJ` it is `U Σ Vᵀ`. Cost `O(m n k)`. -/
-def SVD.truncate (s : SVD R I J) (k : ℕ) : R^[I, J] := sorry
+def SVD.truncate (s : SVD R I J) (k : ℕ) : R^[I, J] :=
+  Impl.LinearAlgebra.SVD.truncate s k
 
 /-- The minimum-norm least squares solution `x = ∑ᵢ (uᵢᵀ b / σᵢ) vᵢ` through `s := svd A cfg`
 (LAPACK `gelss`, NumPy `lstsq`), where the sum runs over the singular values kept by the rank
@@ -316,7 +376,7 @@ not the minimizer. Cost: that of `svd A cfg`, plus `O(m n)`. -/
 -- be at least `machinePrec · max nI nJ · σ₀` (the NumPy default `rcond`).
 def lstsqMinNorm (A : R^[I, J]) (b : R^[I]) (rcond : R) (cfg : Config R := {}) :
     Result R (R^[J]) :=
-  sorry
+  Impl.LinearAlgebra.lstsqMinNorm A b rcond cfg
 
 /-! ## Krylov subspaces: Arnoldi, Lanczos and Ritz values
 
@@ -333,7 +393,8 @@ at a breakdown, is that of `Arnoldi`; for `b = 0` the result is zero with `steps
 a second pass, "twice is enough", would be an option). `k` applications of `A`; memory
 `O((k + 1) n)`, cost `O(k² n)` plus the applications. -/
 -- GAP(N18): the breakdown test `hⱼ₊₁ⱼ = 0` should be `hⱼ₊₁ⱼ ≤ machinePrec · ‖A vⱼ‖`.
-def arnoldi (A : R^[I] → R^[I]) (b : R^[I]) (k : ℕ) : Arnoldi R I k := sorry
+def arnoldi (A : R^[I] → R^[I]) (b : R^[I]) (k : ℕ) : Arnoldi R I k :=
+  Impl.LinearAlgebra.arnoldi A b k
 
 /-- The Lanczos three-term recurrence for a symmetric `A` (Saad, Alg. 6.15, Paige's ordering):
 `v₀ = b / ‖b‖`, `v₋₁ = 0`, `β₋₁ = 0`; for `j = 0, …, k - 1`: `w = A vⱼ - βⱼ₋₁ vⱼ₋₁`,
@@ -345,13 +406,15 @@ which later phases measure; full or selective reorthogonalization against the st
 would be an option of `lanczos` only). `A` is not checked to be symmetric. `k` applications of
 `A`, cost `O(k n)` plus the applications, memory `O((k + 1) n)` for the basis. -/
 -- GAP(N18): the breakdown test `βⱼ = 0` should be `βⱼ ≤ machinePrec · ‖A vⱼ‖`.
-def lanczos (A : R^[I] → R^[I]) (b : R^[I]) (k : ℕ) : Lanczos R I k := sorry
+def lanczos (A : R^[I] → R^[I]) (b : R^[I]) (k : ℕ) : Lanczos R I k :=
+  Impl.LinearAlgebra.lanczos A b k
 
 /-- The storage-free Lanczos recurrence: the `α` and `β` of `lanczos A b k` (the same recurrence
 and breakdown test) without the basis, keeping only `vⱼ₋₁`, `vⱼ` and `w`. Memory `O(n)` for the
 recurrence and `O(k)` for the result, the form for eigenvalue estimates of large operators. -/
 -- GAP(N18): the breakdown test `βⱼ = 0` should be `βⱼ ≤ machinePrec · ‖A vⱼ‖`.
-def lanczosCoeffs (A : R^[I] → R^[I]) (b : R^[I]) (k : ℕ) : LanczosCoeffs R k := sorry
+def lanczosCoeffs (A : R^[I] → R^[I]) (b : R^[I]) (k : ℕ) : LanczosCoeffs R k :=
+  Impl.LinearAlgebra.lanczosCoeffs A b k
 
 /-- The vector `vⱼ` of `a`, row `j` of `a.basis` (zero for `j > a.steps`). -/
 def Arnoldi.vec {k : ℕ} (a : Arnoldi R I k) (j : Fin (k + 1)) : R^[I] :=
@@ -370,7 +433,8 @@ def Arnoldi.ritzSize {k : ℕ} (a : Arnoldi R I k) : ℕ := min (a.steps + 1) k
 /-- The Ritz block of `a`: the leading `m × m` block of `a.h`, `m = a.ritzSize`, entry
 `(i, j)` is `a.h[i, j]`. It is square because `m ≤ k`; after a breakdown it is the matrix of `A`
 on the invariant Krylov space. -/
-def Arnoldi.ritzBlock {k : ℕ} (a : Arnoldi R I k) : R^[a.ritzSize, a.ritzSize] := sorry
+def Arnoldi.ritzBlock {k : ℕ} (a : Arnoldi R I k) : R^[a.ritzSize, a.ritzSize] :=
+  Impl.LinearAlgebra.Arnoldi.ritzBlock a
 
 /-- The size `m = min (c.steps + 1) k` of the Ritz block of `c`, as for `Arnoldi.ritzSize`. -/
 def LanczosCoeffs.ritzSize {k : ℕ} (c : LanczosCoeffs R k) : ℕ := min (c.steps + 1) k
@@ -379,7 +443,7 @@ def LanczosCoeffs.ritzSize {k : ℕ} (c : LanczosCoeffs R k) : ℕ := min (c.ste
 `m = c.ritzSize`, with `α₀, …, α_{m-1}` on the diagonal and `β₀, …, β_{m-2}` on the sub- and
 superdiagonal. -/
 def LanczosCoeffs.ritzBlock {k : ℕ} (c : LanczosCoeffs R k) : R^[c.ritzSize, c.ritzSize] :=
-  sorry
+  Impl.LinearAlgebra.LanczosCoeffs.ritzBlock c
 
 /-- The Ritz values of `a`: the eigenvalues of `a.ritzBlock`, the leading `m × m` block of `a.h`
 with `m = a.ritzSize`, computed by `schur` of that block with `cfg` and read by
@@ -388,7 +452,7 @@ adjacent). The entries from `m` on are `0`. The status of the Schur iteration is
 on `maxIter` the values are estimates, and the theorems below that need the exact values state
 the status of `schur a.ritzBlock cfg` as a hypothesis. Cost `O(m³)`. -/
 def Arnoldi.ritzValues {k : ℕ} (a : Arnoldi R I k) (cfg : Config R := {}) : R^[k] × R^[k] :=
-  sorry
+  Impl.LinearAlgebra.Arnoldi.ritzValues a cfg
 
 /-- The Ritz values of the coefficients `c`: the eigenvalues of `c.ritzBlock`, the leading
 `m × m` block of the symmetric tridiagonal `Tₖ` with `m = c.ritzSize`, which are real; computed
@@ -397,7 +461,7 @@ the `O(m²)` alternative), sorted in ascending order in the entries `0, …, m -
 from `m` on are `0`. The status of the Schur iteration is not returned, as for
 `Arnoldi.ritzValues`. Cost `O(m³)`. -/
 def LanczosCoeffs.ritzValues {k : ℕ} (c : LanczosCoeffs R k) (cfg : Config R := {}) : R^[k] :=
-  sorry
+  Impl.LinearAlgebra.LanczosCoeffs.ritzValues c cfg
 
 /-- The Ritz values of `l`, those of its coefficients (`LanczosCoeffs.ritzValues`). -/
 def Lanczos.ritzValues {k : ℕ} (l : Lanczos R I k) (cfg : Config R := {}) : R^[k] :=
@@ -434,7 +498,7 @@ Cost per iteration: one `A`, one `M` and `O(n)`. -/
 -- `ρ ≤ machinePrec · ‖r‖ ‖z‖` (for `ρ₀` and `ρ'`).
 def cgInPlace (A : R^[I] → R^[I] → R^[I]) (b x0 : R^[I]) (cfg : Config R := {})
     (M : R^[I] → R^[I] → R^[I] := fun r _ => r) : Result R (R^[I]) :=
-  sorry
+  Impl.LinearAlgebra.cgInPlace A b x0 cfg M
 
 /-- Conjugate gradients for a pure operator and preconditioner, defined from `cgInPlace` (which
 then ignores its buffers). -/
@@ -467,7 +531,7 @@ one residual. Buffers, allocated once: the basis of `restart + 1` vectors, `H̄`
 -- `|rⱼⱼ| ≤ machinePrec · ‖H̄‖`; the start test `β = 0` should be `β ≤ machinePrec · ‖b‖`.
 def gmresInPlace (A : R^[I] → R^[I] → R^[I]) (b x0 : R^[I]) (cfg : Config R := {})
     (M : R^[I] → R^[I] → R^[I] := fun r _ => r) (restart : ℕ := 20) : Result R (R^[I]) :=
-  sorry
+  Impl.LinearAlgebra.gmresInPlace A b x0 cfg M restart
 
 /-- Restarted GMRES for a pure operator and preconditioner, defined from `gmresInPlace` (which
 then ignores its buffers). -/
@@ -486,7 +550,7 @@ general `R`. Matrices go through `Tensor.matrixEquiv (K := ℝ)`, which reads a
 /-- `LU.factor` computes a pivoted LU factorization: if `LU.factor A = some f`, then the row map
 of `f` is a bijection, `L` is unit lower triangular, `U` is upper triangular with a nonzero
 diagonal, and `L * U = P A`, i.e. `(L * U) i j = A (rowPerm f i) j`.
-Proof: planned (`Spec.LinearAlgebra.LU.factor_spec`, once `LU.lower` and `LU.upper` are
+Proof: routine (`Spec.LinearAlgebra.LU.factor_spec`, once `LU.lower` and `LU.upper` are
 implemented, since `matrixEquiv (LU.lower f)` is its `lower f`). -/
 theorem LU.factor_spec (A : ℝ^[I, I]) (f : LU ℝ I) (h : LU.factor A = some f) :
     Function.Bijective (LU.rowPerm f) ∧
@@ -496,7 +560,7 @@ theorem LU.factor_spec (A : ℝ^[I, I]) (f : LU ℝ I) (h : LU.factor A = some f
       (∀ i, Tensor.matrixEquiv (K := ℝ) (LU.upper f) i i ≠ 0) ∧
       Tensor.matrixEquiv (K := ℝ) (LU.lower f) * Tensor.matrixEquiv (K := ℝ) (LU.upper f) =
         Matrix.of fun i j => Tensor.matrixEquiv (K := ℝ) A (LU.rowPerm f i) j :=
-  sorry
+  Spec.LinearAlgebra.LU.factor_spec A f h
 
 /-- The LU correctness lemma: if `LU.factor A = some f`, then `LU.solve f b` solves `A x = b`.
 Proof: routine (`Spec.LinearAlgebra.LU.mulVec_solve`). -/
@@ -506,60 +570,55 @@ theorem LU.mulVec_solve (A : ℝ^[I, I]) (f : LU ℝ I) (h : LU.factor A = some 
 
 /-- Partial pivoting fails only for singular matrices: `LU.factor A` succeeds iff `A` is
 invertible.
-Proof: planned (`⇒` from `LU.factor_spec`: `L` and `U` have nonzero diagonals, so `P A` is
-invertible; `⇐` by the loop invariant of `Spec.LinearAlgebra.LU.factorLoop_inv`: when the
-remaining Schur complement is invertible, its column `k` has a nonzero entry, so the pivot is
-nonzero). -/
+Proof: routine (`Spec.LinearAlgebra.LU.factor_isSome_iff`: `⇒` from
+`Spec.LinearAlgebra.LU.factor_spec` and `Theory.LinearAlgebra.LU.det_eq_of_lu`, as
+`det A = ±∏ U i i ≠ 0`; `⇐` by `Spec.LinearAlgebra.LU.factorLoop_isSome`: the pivot is a partial
+pivot (`Spec.LinearAlgebra.LU.pivotRow_isPartialPivot`), and by
+`Theory.LinearAlgebra.LU.exists_pivot_of_isUnit` the column of an invertible matrix has a nonzero
+entry at or below the diagonal). -/
 theorem LU.factor_isSome_iff (A : ℝ^[I, I]) :
     (LU.factor A).isSome ↔ IsUnit (Tensor.matrixEquiv (K := ℝ) A) :=
-  sorry
+  Spec.LinearAlgebra.LU.factor_isSome_iff A
 
 /-- The determinant of the factored matrix: if `LU.factor A = some f`, then `LU.det f` is the
 determinant of `A`.
-Proof: planned (`Matrix.det_mul`, `Matrix.det_of_isUpperTriangular` and `LU.factor_spec`, plus
-the determinant of the permutation matrix of `rowPerm f`). -/
+Proof: routine (`Spec.LinearAlgebra.LU.det_eq`: `LU.factor_spec` and `Matrix.det_mul`,
+`Matrix.det_of_isUpperTriangular` in `Theory.LinearAlgebra.LU.det_eq_of_lu`, plus the sign of
+`rowPerm f`). -/
 theorem LU.det_eq (A : ℝ^[I, I]) (f : LU ℝ I) (h : LU.factor A = some f) :
     LU.det f = (Tensor.matrixEquiv (K := ℝ) A).det :=
-  sorry
+  Spec.LinearAlgebra.LU.det_eq A f h
 
 /-! ### Triangular systems -/
 
 /-- `solveUpperTriangular` solves `U x = b` for an upper triangular `U` with a nonzero diagonal.
-Proof: routine (`Spec.LinearAlgebra.LU.solveUpper_spec` for the packed factor with
-`perm = id`, whose `upper` is `U`). -/
+Proof: routine (`Spec.LinearAlgebra.solveUpperTriangular_spec`:
+`Spec.LinearAlgebra.LU.solveUpper_spec` for the packed factor with `perm = id`, whose `upper`
+is `U`). -/
 theorem solveUpperTriangular_spec (U : ℝ^[I, I]) (b : ℝ^[I])
     (hU : (Tensor.matrixEquiv (K := ℝ) U).IsUpperTriangular)
     (hd : ∀ i, Tensor.matrixEquiv (K := ℝ) U i i ≠ 0) :
-    U *ᵥ solveUpperTriangular U b = b := by
-  let f : LU ℝ I := ⟨U, Vector.ofFn fun i => i⟩
-  have hup : Spec.LinearAlgebra.LU.upper f = Tensor.matrixEquiv (K := ℝ) U := by
-    ext i j
-    simp only [Spec.LinearAlgebra.LU.upper, Matrix.of_apply]
-    split_ifs with hij
-    · rfl
-    · exact (hU (lt_of_not_ge hij)).symm
-  have h := Spec.LinearAlgebra.LU.solveUpper_spec f b (fun i => by rw [hup]; exact hd i)
-  rw [hup] at h
-  apply (Tensor.finvecEquiv (K := ℝ) (I := I) (X := ℝ)).injective
-  rw [Tensor.finvecEquiv_vecMatMul]
-  exact h
+    U *ᵥ solveUpperTriangular U b = b :=
+  Spec.LinearAlgebra.solveUpperTriangular_spec U b hU hd
 
 /-- `solveLowerTriangular` solves `L x = b` for a lower triangular `L` with a nonzero diagonal.
-Proof: routine (induction on the row, as `Spec.LinearAlgebra.LU.solveLower_spec`). -/
+Proof: routine (`Spec.LinearAlgebra.solveLowerTriangular_spec`: induction on the row, as
+`Spec.LinearAlgebra.LU.solveLower_spec`). -/
 theorem solveLowerTriangular_spec (L : ℝ^[I, I]) (b : ℝ^[I])
     (hL : (Tensor.matrixEquiv (K := ℝ) L).IsLowerTriangular)
     (hd : ∀ i, Tensor.matrixEquiv (K := ℝ) L i i ≠ 0) :
     L *ᵥ solveLowerTriangular L b = b :=
-  sorry
+  Spec.LinearAlgebra.solveLowerTriangular_spec L b hL hd
 
 /-- With `unitDiagonal`, `solveLowerTriangular` solves `L x = b` for a unit lower triangular `L`
 (ones on the diagonal), without reading the diagonal.
-Proof: routine (as `solveLowerTriangular_spec`). -/
+Proof: routine (`Spec.LinearAlgebra.solveLowerTriangular_unit_spec`: `solveLower_spec` for the
+packed factor with `perm = id`, whose `lower` is `L`). -/
 theorem solveLowerTriangular_unit_spec (L : ℝ^[I, I]) (b : ℝ^[I])
     (hL : (Tensor.matrixEquiv (K := ℝ) L).IsLowerTriangular)
     (hd : ∀ i, Tensor.matrixEquiv (K := ℝ) L i i = 1) :
     L *ᵥ solveLowerTriangular L b true = b :=
-  sorry
+  Spec.LinearAlgebra.solveLowerTriangular_unit_spec L b hL hd
 
 /-! ### Tridiagonal systems
 
@@ -629,32 +688,39 @@ where this is the whole matrix. -/
 
 /-- `Cholesky.factor` computes `A = L Lᵀ`: if `Cholesky.factor A = some c` for a symmetric `A`,
 then `L` is lower triangular with a positive diagonal and `L * Lᵀ = A`.
-Proof: planned (induction on the columns: `Lⱼⱼ = √(Aⱼⱼ - ∑ₖ<ⱼ Lⱼₖ²)` and
-`Lᵢⱼ = (Aᵢⱼ - ∑ₖ<ⱼ Lᵢₖ Lⱼₖ) / Lⱼⱼ`, a loop invariant like `Spec.LinearAlgebra.LU.FactorInv`). -/
+Proof: routine (`Spec.LinearAlgebra.Cholesky.factor_spec`: the loop invariant
+`Spec.LinearAlgebra.Cholesky.FactorInv` says that the finished rows satisfy
+`Theory.LinearAlgebra.Cholesky.RowsInv`, `Lᵢⱼ = (Aᵢⱼ - ∑ₖ<ⱼ Lᵢₖ Lⱼₖ) / Lⱼⱼ` and
+`Lᵢᵢ = √(Aᵢᵢ - ∑ₖ<ᵢ Lᵢₖ²)`, through `factorInv_step`, `row_fst` and `row_snd`; then
+`Theory.LinearAlgebra.Cholesky.factor_of_rowsInv`). -/
 theorem Cholesky.factor_spec (A : ℝ^[I, I]) (c : Cholesky ℝ I)
     (hA : (Tensor.matrixEquiv (K := ℝ) A).IsSymm) (h : Cholesky.factor A = some c) :
     (Tensor.matrixEquiv (K := ℝ) c.l).IsLowerTriangular ∧
       (∀ i, 0 < Tensor.matrixEquiv (K := ℝ) c.l i i) ∧
       Tensor.matrixEquiv (K := ℝ) c.l * Matrix.transpose (Tensor.matrixEquiv (K := ℝ) c.l) =
         Tensor.matrixEquiv (K := ℝ) A :=
-  sorry
+  Spec.LinearAlgebra.Cholesky.factor_spec A c hA h
 
 /-- For a symmetric `A`, `Cholesky.factor A` succeeds iff `A` is positive definite.
-Proof: hard (`⇒` is `Cholesky.factor_spec` and `Matrix.PosDef.mul_conjTranspose_self`-type
-lemmas; `⇐` needs that every pivot of a positive definite matrix is positive, through the Schur
-complement of a positive definite matrix being positive definite). -/
+Proof: routine (`Spec.LinearAlgebra.Cholesky.factor_isSome_iff`: `⇒` from
+`Spec.LinearAlgebra.Cholesky.factor_spec` and `Theory.LinearAlgebra.Cholesky.posDef_of_factor`;
+`⇐` by `Spec.LinearAlgebra.Cholesky.factorLoop_isSome`, since every pivot of a positive definite
+matrix is positive, `Theory.LinearAlgebra.Cholesky.pivot_pos_of_posDef`, through
+`Spec.LinearAlgebra.Cholesky.row_pivot_pos`). -/
 theorem Cholesky.factor_isSome_iff (A : ℝ^[I, I])
     (hA : (Tensor.matrixEquiv (K := ℝ) A).IsSymm) :
     (Cholesky.factor A).isSome ↔ (Tensor.matrixEquiv (K := ℝ) A).PosDef :=
-  sorry
+  Spec.LinearAlgebra.Cholesky.factor_isSome_iff A hA
 
 /-- The Cholesky solve: if `Cholesky.factor A = some c` for a symmetric `A`, then
 `Cholesky.solve c b` solves `A x = b`.
-Proof: routine (`Cholesky.factor_spec` and the triangular solves of `L` and `Lᵀ`). -/
+Proof: routine (`Spec.LinearAlgebra.Cholesky.mulVec_solve`: `A = L Lᵀ` by
+`Spec.LinearAlgebra.Cholesky.factor_spec`, then `Spec.LinearAlgebra.solveLowerTriangular_spec`
+for `L y = b` and `Spec.LinearAlgebra.Cholesky.solveTransposed_spec` for `Lᵀ x = y`). -/
 theorem Cholesky.mulVec_solve (A : ℝ^[I, I]) (c : Cholesky ℝ I)
     (hA : (Tensor.matrixEquiv (K := ℝ) A).IsSymm) (h : Cholesky.factor A = some c) (b : ℝ^[I]) :
     A *ᵥ Cholesky.solve c b = b :=
-  sorry
+  Spec.LinearAlgebra.Cholesky.mulVec_solve A c hA h b
 
 /-! ### QR and least squares
 
@@ -667,86 +733,89 @@ of the thin `Q` to the entry `j` of a vector in `R^[I]`: the first `nJ` entries 
 Proof: routine (`Matrix.transpose_sub`, `Matrix.vecMulVec` is symmetric in `v v`). -/
 theorem householderMatrix_transpose {n : ℕ} (v : Fin n → ℝ) :
     Matrix.transpose (householderMatrix v) = householderMatrix v :=
-  sorry
+  Theory.LinearAlgebra.Householder.householderMatrix_transpose v
 
 /-- The Householder reflector of a nonzero vector is orthogonal: `Hᵀ H = 1`.
 Proof: routine (`H² = 1` from `(v vᵀ)² = (vᵀ v) v vᵀ`, and `Hᵀ = H`). -/
 theorem householderMatrix_orthogonal {n : ℕ} (v : Fin n → ℝ) (hv : v ≠ 0) :
     Matrix.transpose (householderMatrix v) * householderMatrix v = 1 :=
-  sorry
+  Theory.LinearAlgebra.Householder.householderMatrix_orthogonal v hv
 
 /-- `QR.factor` computes a QR factorization: for `nJ ≤ nI`, the thin `Q` and `R` of
 `QR.factor A` satisfy `Q * R = A`, `Qᵀ * Q = 1`, and `R` is upper triangular.
-Proof: planned (induction on the columns: `Hⱼ` is `householderMatrix vⱼ`, orthogonal by
-`householderMatrix_orthogonal`, and zeroes column `j` below the diagonal; `Q = H₀ ⋯ Hₙ₋₁`). -/
+Proof: routine (`Spec.LinearAlgebra.QR.factor_spec`: the Impl column loop is the recurrence
+`Theory.LinearAlgebra.QR.qrLoop`, whose invariant gives `A = Q R` with `Q = H₀ ⋯ Hₖ₋₁`
+orthogonal, `Theory.LinearAlgebra.QR.inv_final_thin`). -/
 theorem QR.factor_spec (A : ℝ^[I, J]) (h : nJ ≤ nI) :
     Tensor.matrixEquiv (K := ℝ) (QR.q (QR.factor A)) *
         Tensor.matrixEquiv (K := ℝ) (QR.r (QR.factor A)) = Tensor.matrixEquiv (K := ℝ) A ∧
       Matrix.transpose (Tensor.matrixEquiv (K := ℝ) (QR.q (QR.factor A))) *
         Tensor.matrixEquiv (K := ℝ) (QR.q (QR.factor A)) = 1 ∧
       (Tensor.matrixEquiv (K := ℝ) (QR.r (QR.factor A))).IsUpperTriangular :=
-  sorry
+  Spec.LinearAlgebra.QR.factor_spec A h
 
 /-- The implicit `Q` of a factorization computed by `QR.factor` is orthogonal: `QR.applyQ` and
 `QR.applyQT` are inverse to each other. This is about `QR.factor A`, not about an arbitrary
 `f : QR ℝ I J`: a hand-built `tau` other than `0` or `2 / vⱼᵀ vⱼ` makes `Hⱼ` non-orthogonal.
-Proof: routine (the reflectors are applied in opposite orders, and each is an involution by
-`householderMatrix_orthogonal`; a `τ = 0` reflector is the identity). -/
+Proof: routine (`Spec.LinearAlgebra.QR.applyQ_applyQT`: the reflectors are applied in opposite
+orders, and each is an involution by `householderMatrix_orthogonal`; a `τ = 0` reflector is the
+identity). -/
 theorem QR.applyQ_applyQT (A : ℝ^[I, J]) (b : ℝ^[I]) :
     QR.applyQ (QR.factor A) (QR.applyQT (QR.factor A) b) = b ∧
       QR.applyQT (QR.factor A) (QR.applyQ (QR.factor A) b) = b :=
-  sorry
+  Spec.LinearAlgebra.QR.applyQ_applyQT A b
 
 /-- The implicit `Q` of `QR.factor A` preserves the Euclidean norm (as for
 `QR.applyQ_applyQT`, not for an arbitrary `f : QR ℝ I J`).
-Proof: routine (each reflector `Hⱼ = householderMatrix vⱼ` or `1` is orthogonal by
-`householderMatrix_orthogonal`). -/
+Proof: routine (`Spec.LinearAlgebra.QR.applyQT_norm`: each reflector `Hⱼ = householderMatrix vⱼ`
+or `1` is orthogonal by `householderMatrix_orthogonal`). -/
 theorem QR.applyQT_norm (A : ℝ^[I, J]) (b : ℝ^[I]) :
     ‖QR.applyQT (QR.factor A) b‖ = ‖b‖ :=
-  sorry
+  Spec.LinearAlgebra.QR.applyQT_norm A b
 
 /-- The link between the implicit and the formed `Q`: for `nJ ≤ nI`, the first `nJ` entries of
 `QR.applyQT f b` (through `Fin.castLE h`) are `(thin Q)ᵀ b`. This holds for every `f : QR ℝ I J`,
 whatever `tau` is, since each `Hⱼ = 1 - τⱼ vⱼ vⱼᵀ` is symmetric.
-Proof: planned (`QR.q f` is `Q` applied to the first `nJ` unit vectors, so
-`(thin Q)ᵀ b` has entries `eⱼᵀ Qᵀ b`). -/
+Proof: routine (`Spec.LinearAlgebra.QR.applyQT_eq_q`: `QR.q f` is `Q` applied to the first `nJ`
+unit vectors, so `(thin Q)ᵀ b` has entries `eⱼᵀ Qᵀ b`). -/
 theorem QR.applyQT_eq_q (f : QR ℝ I J) (h : nJ ≤ nI) (b : ℝ^[I]) (j : Fin nJ) :
     Tensor.finvecEquiv (K := ℝ) (QR.applyQT f b) (Fin.castLE h j) =
       Matrix.mulVec (Matrix.transpose (Tensor.matrixEquiv (K := ℝ) (QR.q f)))
         (Tensor.finvecEquiv (K := ℝ) b) j :=
-  sorry
+  Spec.LinearAlgebra.QR.applyQT_eq_q f h b j
 
 /-- `givens a b = (c, s)` is a rotation that maps `(a, b)` to `(r, 0)`: `c² + s² = 1`,
 `c a + s b = √(a² + b²)` and `-s a + c b = 0`.
-Proof: routine (cases `a = b = 0` and otherwise `c = a / r`, `s = b / r`). -/
+Proof: routine (`Spec.LinearAlgebra.givens_spec`: cases `a = b = 0` and otherwise `c = a / r`,
+`s = b / r`). -/
 theorem givens_spec (a b : ℝ) :
     (givens a b).1 ^ 2 + (givens a b).2 ^ 2 = 1 ∧
       (givens a b).1 * a + (givens a b).2 * b = Real.sqrt (a ^ 2 + b ^ 2) ∧
       -(givens a b).2 * a + (givens a b).1 * b = 0 :=
-  sorry
+  Spec.LinearAlgebra.givens_spec a b
 
 /-- The result of `lstsq` is a least squares solution: it minimizes `‖A x - b‖`.
-Proof: planned (`‖A y - b‖² = ‖R y - (Qᵀ b)₁‖² + ‖(Qᵀ b)₂‖²` by `QR.applyQT_norm`, minimal
-when `R y = (Qᵀ b)₁`, which back substitution solves). -/
+Proof: routine (`Spec.LinearAlgebra.QR.lstsq_isMin`: `R x = (Qᵀ b)₁` gives the normal equations,
+which minimize the residual). -/
 theorem lstsq_isMin (A : ℝ^[I, J]) (b : ℝ^[I]) (x : ℝ^[J]) (h : lstsq A b = some x)
     (y : ℝ^[J]) : ‖A *ᵥ x - b‖ ≤ ‖A *ᵥ y - b‖ :=
-  sorry
+  Spec.LinearAlgebra.QR.lstsq_isMin A b x h y
 
 /-- `lstsq` succeeds iff `A` has full column rank, i.e. `x ↦ A x` is injective (this needs
 `nJ ≤ nI`, and `lstsq` returns `none` for a wide matrix).
-Proof: planned (`R` has a nonzero diagonal iff `A = Q R` is injective; for `nJ > nI` a
-nontrivial kernel). -/
+Proof: routine (`Spec.LinearAlgebra.QR.lstsq_isSome_iff`: `R` has a nonzero diagonal iff
+`A = Q R` is injective; for `nJ > nI` a nontrivial kernel). -/
 theorem lstsq_isSome_iff (A : ℝ^[I, J]) (b : ℝ^[I]) :
     (lstsq A b).isSome ↔ Function.Injective (Tensor.matrixEquiv (K := ℝ) A).mulVec :=
-  sorry
+  Spec.LinearAlgebra.QR.lstsq_isSome_iff A b
 
 /-- With full column rank (which `lstsq A b = some x` implies, by `lstsq_isSome_iff`), the least
 squares solution is the unique minimizer.
-Proof: planned (`‖A y - b‖² = ‖A x - b‖² + ‖A (y - x)‖²` since `A x - b` is orthogonal to the
-range of `A`, and `A` is injective). -/
+Proof: routine (`Spec.LinearAlgebra.QR.lstsq_unique`: `‖A y - b‖² = ‖A x - b‖² + ‖A (y - x)‖²`
+since `A x - b` is orthogonal to the range of `A`, and `A` is injective). -/
 theorem lstsq_unique (A : ℝ^[I, J]) (b : ℝ^[I]) (x : ℝ^[J]) (h : lstsq A b = some x)
     (y : ℝ^[J]) (hy : ‖A *ᵥ y - b‖ ≤ ‖A *ᵥ x - b‖) : y = x :=
-  sorry
+  Spec.LinearAlgebra.QR.lstsq_unique A b x h y hy
 
 /-! ### Schur's theorem, Hessenberg reduction and the real Schur form
 
@@ -770,7 +839,7 @@ orthogonal complement; the reindexing between `Fin (n + 1)` and `Fin 1 ⊕ Fin n
 theorem schur_theorem {n : ℕ} (A : Matrix (Fin n) (Fin n) ℂ) :
     ∃ U ∈ Matrix.unitaryGroup (Fin n) ℂ, ∃ T : Matrix (Fin n) (Fin n) ℂ,
       T.IsUpperTriangular ∧ A = U * T * star U :=
-  sorry
+  Theory.LinearAlgebra.Schur.schur_theorem A
 
 /-- Schur's theorem, real form: every real square matrix is orthogonally similar to a
 quasi-upper-triangular matrix, `A = Q T Qᵀ` (`IsQuasiUpperTriangular`, `Theory/Schur.lean`).
@@ -781,14 +850,14 @@ eigenvector `u + i v`, the span of `u` and `v`), so that the diagonal blocks are
 theorem schur_theorem_real {n : ℕ} (A : Matrix (Fin n) (Fin n) ℝ) :
     ∃ Q ∈ Matrix.orthogonalGroup (Fin n) ℝ, ∃ T : Matrix (Fin n) (Fin n) ℝ,
       IsQuasiUpperTriangular T ∧ A = Q * T * Matrix.transpose Q :=
-  sorry
+  Theory.LinearAlgebra.Schur.schur_theorem_real A
 
 /-- `hessenberg` is an exact orthogonal similarity: `Q` is orthogonal, `H` is upper Hessenberg
 and `A = Q H Qᵀ` (a finite number of exact reflections at `ℝ`).
-Proof: planned (induction on the columns: each `Pⱼ` is `householderMatrix vⱼ` or `1`, symmetric
-and orthogonal by `householderMatrix_transpose` and `householderMatrix_orthogonal`; it acts on
-rows and columns `j + 1, …` only, so it keeps the zeros of the columns before `j`, and it zeroes
-column `j` below the subdiagonal). -/
+Proof: routine (`Spec.LinearAlgebra.hessenberg_spec`: the Impl column loop is the recurrence
+`Theory.LinearAlgebra.Hessenberg.hessLoop`, whose invariant gives `A = Q H Qᵀ` with `Q = P₀ ⋯ Pₙ₋₃`
+orthogonal (each `Pⱼ` symmetric, `Pⱼ Pⱼ = 1`, `houseTau_orth`) and the zeros of the finished
+columns kept, since `Pⱼ` fixes `e_c` for `c ≤ j` and acts on rows `> j` only; `hessLoop_final`). -/
 theorem hessenberg_spec (A : ℝ^[I, I]) :
     Tensor.matrixEquiv (K := ℝ) (hessenberg A).q ∈ Matrix.orthogonalGroup (Fin nI) ℝ ∧
       IsUpperHessenberg (Tensor.matrixEquiv (K := ℝ) (hessenberg A).h) ∧
@@ -796,7 +865,7 @@ theorem hessenberg_spec (A : ℝ^[I, I]) :
         Tensor.matrixEquiv (K := ℝ) (hessenberg A).q *
           Tensor.matrixEquiv (K := ℝ) (hessenberg A).h *
           Matrix.transpose (Tensor.matrixEquiv (K := ℝ) (hessenberg A).q) :=
-  sorry
+  Spec.LinearAlgebra.hessenberg_spec A
 
 /-- What `schur` computes, for every status: `Q` is orthogonal, `T` is upper Hessenberg, and the
 deflated part `E = Qᵀ A Q - T` is small in the Frobenius norm,
@@ -804,7 +873,8 @@ deflated part `E = Qᵀ A Q - T` is small in the Frobenius norm,
 `A - Q E Qᵀ`. On `converged`, `T` is quasi-upper-triangular. `E` is not supported on the
 deflated subdiagonal entries: the later steps act on the blocks on both sides of a deflated
 entry and spread it over the block below the diagonal; only its Frobenius norm is kept.
-Proof: planned (loop invariants of the QR iteration: every step is an orthogonal similarity,
+Proof: routine (`Spec.LinearAlgebra.schur_spec`: the Impl iteration is the Theory recurrence
+`Theory.LinearAlgebra.Schur.schurT`, whose invariants give: every step is an orthogonal similarity,
 which keeps `‖·‖_F`; a deflation of an entry `ε` adds `ε` to `E` and removes it from `T`, so
 `‖T‖_F² + ∑ ε² = ‖A‖_F²`, and the deflation test gives
 `|ε| ≤ tol (|tᵢᵢ| + |tᵢ₊₁ᵢ₊₁|) ≤ √2 tol ‖A‖_F`; a subdiagonal position deflates a nonzero entry at
@@ -818,35 +888,35 @@ theorem schur_spec (A : ℝ^[I, I]) (cfg : Config ℝ) (s : Schur ℝ I) (hs : s
           Tensor.matrixEquiv (K := ℝ) s.t) i j ^ 2 ≤
         2 * (nI : ℝ) ^ 2 * cfg.tol ^ 2 * ∑ i, ∑ j, Tensor.matrixEquiv (K := ℝ) A i j ^ 2) ∧
       (s.status = .converged → IsQuasiUpperTriangular (Tensor.matrixEquiv (K := ℝ) s.t)) :=
-  sorry
+  Spec.LinearAlgebra.schur_spec A cfg s hs
 
 /-- Without inexact deflation (`cfg.tol ≤ 0`, e.g. the default `0`), `schur` is an exact
 orthogonal similarity for every status: `A = Q T Qᵀ`. With `cfg.tol > 0` this is false in
 general (a deflated entry is set to zero), see `schur_spec`.
-Proof: planned (with `cfg.tol ≤ 0` only exact zeros deflate, so `E = 0` in the invariant of
-`schur_spec`; then `Q` orthogonal gives `A = Q T Qᵀ`). -/
+Proof: routine (`Spec.LinearAlgebra.schur_spec_exact`: with `cfg.tol ≤ 0` only exact zeros
+deflate, so `E = 0` in the invariant of `schur_spec`; then `Q` orthogonal gives `A = Q T Qᵀ`). -/
 theorem schur_spec_exact (A : ℝ^[I, I]) (cfg : Config ℝ) (s : Schur ℝ I) (hs : schur A cfg = s)
     (htol : cfg.tol ≤ 0) :
     Tensor.matrixEquiv (K := ℝ) A =
       Tensor.matrixEquiv (K := ℝ) s.q * Tensor.matrixEquiv (K := ℝ) s.t *
         Matrix.transpose (Tensor.matrixEquiv (K := ℝ) s.q) :=
-  sorry
+  Spec.LinearAlgebra.schur_spec_exact A cfg s hs htol
 
 /-- The eigenvalues read by `Schur.eigenvalues` are those of `A` with multiplicity: with
 `cfg.tol ≤ 0` and `converged`, the characteristic polynomial of `A`, mapped to `ℂ`, is
 `∏ᵢ (X - (re i + im i * I))` for `(re, im) = s.eigenvalues`. With `cfg.tol > 0` they are the
 eigenvalues of the nearby matrix of `schur_spec` instead.
-Proof: planned (`A = Q T Qᵀ` by `schur_spec_exact` with `Q` orthogonal, so `A` and `T` have the
-same characteristic polynomial; `T` is block triangular, so it is the product over the diagonal
-blocks by `Matrix.BlockTriangular.charpoly`; a `2 × 2` block `[[a, b], [c, d]]` has
-`X² - (a + d) X + (a d - b c) = (X - λ) (X - λ̄)` over `ℂ` with `λ` read as in
-`Schur.eigenvalues`). -/
+Proof: routine (`Spec.LinearAlgebra.schur_eigenvalues`: `A = Q T Qᵀ` by `schur_spec_exact` with
+`Q` orthogonal, so `A` and `T` have the same characteristic polynomial; `T` is block triangular, so
+it is the product over the diagonal blocks by `Matrix.BlockTriangular.charpoly`; a `2 × 2` block
+`[[a, b], [c, d]]` has `X² - (a + d) X + (a d - b c) = (X - λ) (X - λ̄)` over `ℂ` with `λ` read as
+in `Schur.eigenvalues`, `Theory.LinearAlgebra.Schur.charpoly_map_eq_prod_blockEigs`). -/
 theorem schur_eigenvalues (A : ℝ^[I, I]) (cfg : Config ℝ) (s : Schur ℝ I) (hs : schur A cfg = s)
     (htol : cfg.tol ≤ 0) (hc : s.status = .converged) :
     (Tensor.matrixEquiv (K := ℝ) A).charpoly.map (algebraMap ℝ ℂ) =
       ∏ i, (Polynomial.X - Polynomial.C (⟨Tensor.finvecEquiv (K := ℝ) s.eigenvalues.1 i,
         Tensor.finvecEquiv (K := ℝ) s.eigenvalues.2 i⟩ : ℂ)) :=
-  sorry
+  Spec.LinearAlgebra.schur_eigenvalues A cfg s hs htol hc
 
 /-! ### Singular value decomposition, Eckart–Young and minimum-norm least squares
 
@@ -863,10 +933,11 @@ On `converged`, the columns are orthogonal up to the stopping test, `|uᵢᵀ u�
 `i ≠ j`. On `converged` with `cfg.tol ≤ 0`, it is an exact `IsSVD`: for a rank-deficient `A` of
 rank `r`, `σᵢ > 0` exactly for `i < r`, the first `r` columns of `U` are orthonormal and the
 others are zero (so `Uᵀ U ≠ 1` unless `r = nJ`). No shape assumption is needed (see `SVD`).
-Proof: planned (loop invariant of the sweeps: `W = A V` and `V` orthogonal, since every
-rotation is orthogonal and applied to both; the final permutation keeps it; `σⱼ uⱼ = wⱼ` in both
-cases of `uⱼ`; on `converged` every pair passes the stopping test at the final `W`, and
-`uᵢᵀ uⱼ = wᵢᵀ wⱼ / (σᵢ σⱼ)`). -/
+Proof: routine (`Spec.LinearAlgebra.svd_spec`: the Impl is the Theory recurrence `svdT`
+(`Spec.LinearAlgebra.matrixEquiv_svd`); loop invariant of the sweeps: `W = A V` and `V`
+orthogonal, since every rotation is orthogonal and applied to both; the final permutation keeps
+it; `σⱼ uⱼ = wⱼ` in both cases of `uⱼ`; on `converged` every pair passes the stopping test at the
+final `W`, and `uᵢᵀ uⱼ = wᵢᵀ wⱼ / (σᵢ σⱼ)`, `Theory.LinearAlgebra.SVD.svdT_spec`). -/
 theorem svd_spec (A : ℝ^[I, J]) (cfg : Config ℝ) (s : SVD ℝ I J) (hs : svd A cfg = s) :
     Tensor.matrixEquiv (K := ℝ) s.v ∈ Matrix.orthogonalGroup (Fin nJ) ℝ ∧
       Tensor.matrixEquiv (K := ℝ) A =
@@ -885,77 +956,81 @@ theorem svd_spec (A : ℝ^[I, J]) (cfg : Config ℝ) (s : SVD ℝ I J) (hs : svd
       (s.status = .converged → cfg.tol ≤ 0 →
         IsSVD (Tensor.matrixEquiv (K := ℝ) A) (Tensor.matrixEquiv (K := ℝ) s.u)
           (Tensor.finvecEquiv (K := ℝ) s.sigma) (Tensor.matrixEquiv (K := ℝ) s.v)) :=
-  sorry
+  Spec.LinearAlgebra.svd_spec A cfg s hs
 
 /-- The diagonal of an `IsSVD` is unique: it is the sequence of singular values of `A` as a
 linear map between Euclidean spaces (Mathlib's `LinearMap.singularValues`, the square roots of
 the eigenvalues of `Aᵀ A` in nonincreasing order).
-Proof: planned (`Aᵀ A = V diag (σ²) Vᵀ` by `IsSVD.orthonormal`, since the columns of `U` with
-`σᵢ = 0` are multiplied by `0`; so `σᵢ²` are the eigenvalues of `Aᵀ A` with multiplicity, sorted
-as in `LinearMap.sq_singularValues_fin`). -/
+Proof: routine (`Theory.LinearAlgebra.SVD.sigma_eq_singularValues`: `Aᵀ A = V diag (σ²) Vᵀ` by
+`IsSVD.orthonormal`, since the columns of `U` with `σᵢ = 0` are multiplied by `0`; so `σᵢ²` are the
+eigenvalues of `Aᵀ A` with multiplicity, sorted as in `LinearMap.sq_singularValues_fin`). -/
 theorem IsSVD.sigma_eq_singularValues {m n : ℕ} {A U : Matrix (Fin m) (Fin n) ℝ}
     {σ : Fin n → ℝ} {V : Matrix (Fin n) (Fin n) ℝ} (h : IsSVD A U σ V) (i : Fin n) :
     σ i = (Matrix.toEuclideanLin A).singularValues i :=
-  sorry
+  Theory.LinearAlgebra.SVD.sigma_eq_singularValues h i
 
 /-- The singular values computed by `svd` on `converged` with `cfg.tol ≤ 0` are those of `A`.
-Proof: routine (`svd_spec` and `IsSVD.sigma_eq_singularValues`). -/
+Proof: routine (`Spec.LinearAlgebra.svd_sigma_eq_singularValues`: `svd_spec` and
+`IsSVD.sigma_eq_singularValues`). -/
 theorem svd_sigma_eq_singularValues (A : ℝ^[I, J]) (cfg : Config ℝ) (s : SVD ℝ I J)
     (hs : svd A cfg = s) (hc : s.status = .converged) (htol : cfg.tol ≤ 0) (i : Fin nJ) :
     Tensor.finvecEquiv (K := ℝ) s.sigma i =
       (Matrix.toEuclideanLin (Tensor.matrixEquiv (K := ℝ) A)).singularValues i :=
-  sorry
+  Spec.LinearAlgebra.svd_sigma_eq_singularValues A cfg s hs hc htol i
 
 open scoped Matrix.Norms.L2Operator in
 /-- **Eckart–Young** (Eckart–Young–Mirsky), in the **spectral norm** `‖·‖₂` (Mathlib's
 `Matrix.l2OpNorm` through the scoped instances of `Matrix.Norms.L2Operator`): for an SVD
 `A = U diag σ Vᵀ`, the truncation `svdTruncate U σ V k` is a best approximation of `A` among the
 matrices of rank at most `k`. Pure mathematics on Mathlib matrices.
-Proof: planned (`‖A - Aₖ‖₂ = σₖ` (or `0` for `k ≥ n`), since `A - Aₖ = ∑_{i ≥ k} σᵢ uᵢ vᵢᵀ`
-with orthonormal `uᵢ`, `vᵢ` for `σᵢ > 0`; for `rank B ≤ k`, the kernel of `B` has dimension at
-least `n - k` and meets the span of `v₀, …, vₖ` in a unit `x`, and
-`‖(A - B) x‖ = ‖A x‖ ≥ σₖ`, by `LinearMap.finrank_range_add_finrank_ker` and
-`Submodule.finrank_add_eq_of_isCompl`-type dimension counting). -/
+Proof: routine (`Theory.LinearAlgebra.SVD.eckart_young`: `‖A - Aₖ‖₂ ≤ σₖ` (or `0` for
+`k ≥ n`), since `A - Aₖ = ∑_{i ≥ k} σᵢ uᵢ vᵢᵀ` with orthonormal `uᵢ`, `vᵢ` for `σᵢ > 0`; for
+`rank B ≤ k`, `B` restricted to the span of `v₀, …, vₖ` has a nonzero kernel vector `x`, by
+`LinearMap.finrank_range_add_finrank_ker`, and `‖(A - B) x‖ = ‖A x‖ ≥ σₖ ‖x‖`). -/
 theorem eckart_young {m n : ℕ} {A U : Matrix (Fin m) (Fin n) ℝ} {σ : Fin n → ℝ}
     {V : Matrix (Fin n) (Fin n) ℝ} (h : IsSVD A U σ V) (k : ℕ) (B : Matrix (Fin m) (Fin n) ℝ)
     (hB : B.rank ≤ k) : ‖A - svdTruncate U σ V k‖ ≤ ‖A - B‖ :=
-  sorry
+  Theory.LinearAlgebra.SVD.eckart_young h k B hB
 
 /-- `SVD.truncate s k` is `svdTruncate` of the factors of `s`, so it has rank at most `k`; this
 holds for every `s : SVD ℝ I J`.
-Proof: routine (entrywise `∑_{l < k} σₗ uᵢₗ vⱼₗ`; the rank by `Matrix.rank_mul_le` and the
+Proof: routine (`matrixEquiv_truncate`: the flat loops of `Impl` are the entrywise
+`∑_{l < k} σₗ uᵢₗ vⱼₗ`, `Theory.LinearAlgebra.SVD.svdTruncate_apply`; the rank by
+`Theory.LinearAlgebra.SVD.rank_svdTruncate_le`, from `Matrix.rank_mul_le_left`, `_right` and a
 diagonal with at most `k` nonzero entries). -/
 theorem SVD.truncate_spec (s : SVD ℝ I J) (k : ℕ) :
     Tensor.matrixEquiv (K := ℝ) (SVD.truncate s k) =
         svdTruncate (Tensor.matrixEquiv (K := ℝ) s.u) (Tensor.finvecEquiv (K := ℝ) s.sigma)
           (Tensor.matrixEquiv (K := ℝ) s.v) k ∧
       (Tensor.matrixEquiv (K := ℝ) (SVD.truncate s k)).rank ≤ k :=
-  sorry
+  Spec.LinearAlgebra.SVD.truncate_spec s k
 
 open scoped Matrix.Norms.L2Operator in
 /-- Eckart–Young for `svd`: on `converged` with `cfg.tol ≤ 0`, `SVD.truncate s k` is a best
 approximation of `A` of rank at most `k` in the spectral norm (as `eckart_young`).
-Proof: routine (`svd_spec`, `SVD.truncate_spec` and `eckart_young`). -/
+Proof: routine (`Spec.LinearAlgebra.SVD.truncate_isMin`: `svd_spec`, `SVD.truncate_spec` and
+`eckart_young`). -/
 theorem SVD.truncate_isMin (A : ℝ^[I, J]) (cfg : Config ℝ) (s : SVD ℝ I J) (hs : svd A cfg = s)
     (hc : s.status = .converged) (htol : cfg.tol ≤ 0) (k : ℕ)
     (B : Matrix (Fin nI) (Fin nJ) ℝ) (hB : B.rank ≤ k) :
     ‖Tensor.matrixEquiv (K := ℝ) A - Tensor.matrixEquiv (K := ℝ) (SVD.truncate s k)‖ ≤
       ‖Tensor.matrixEquiv (K := ℝ) A - B‖ :=
-  sorry
+  Spec.LinearAlgebra.SVD.truncate_isMin A cfg s hs hc htol k B hB
 
 /-- `lstsqMinNorm` with `rcond ≤ 0`, `cfg.tol ≤ 0` and a converged SVD returns the minimum-norm
 least squares solution: `x` minimizes `‖A x - b‖`, and every other minimizer has a norm at
 least `‖x‖`. Any shape and any rank. With `rcond > 0` it is the minimum-norm solution for the
 truncated matrix instead, and with `cfg.tol > 0` only approximately.
-Proof: planned (by `svd_spec`, `x = V Σ⁺ Uᵀ b`; then `Aᵀ (A x - b) = 0`, the normal equations,
-so `x` is a minimizer, and `x` lies in the span of the `vᵢ` with `σᵢ > 0`, the orthogonal
-complement of the kernel of `A`, so it is the minimizer of least norm). -/
+Proof: routine (`Spec.LinearAlgebra.lstsqMinNorm_spec`: `x = V Σ⁺ Uᵀ b` is `pinvSolve` of the
+`IsSVD` given by `svd_spec`; then `Aᵀ (A x - b) = 0`, the normal equations, so `x` is a
+minimizer, and `x` lies in the span of the `vᵢ` with `σᵢ > 0`, the row space of `A`, so it is the
+minimizer of least norm: `Theory.LinearAlgebra.SVD.IsSVD.pinvSolve_isMinNorm`). -/
 theorem lstsqMinNorm_spec (A : ℝ^[I, J]) (b : ℝ^[I]) (rcond : ℝ) (cfg : Config ℝ)
     (r : Result ℝ (ℝ^[J])) (hr : lstsqMinNorm A b rcond cfg = r) (hc : r.status = .converged)
     (hrcond : rcond ≤ 0) (htol : cfg.tol ≤ 0) :
     (∀ y : ℝ^[J], ‖A *ᵥ r.x - b‖ ≤ ‖A *ᵥ y - b‖) ∧
       ∀ y : ℝ^[J], ‖A *ᵥ y - b‖ ≤ ‖A *ᵥ r.x - b‖ → ‖r.x‖ ≤ ‖y‖ :=
-  sorry
+  Spec.LinearAlgebra.lstsqMinNorm_spec A b rcond cfg r hr hc hrcond htol
 
 /-! ### Krylov subspaces: Arnoldi and Lanczos
 
@@ -968,47 +1043,54 @@ has no `Module.Finite` instance. -/
 
 /-- The Arnoldi vectors `v₀, …, v_steps` are orthonormal (for `b ≠ 0`), `steps ≤ k`, and the
 rows after `steps` are zero.
-Proof: planned (induction on the steps: `w` is orthogonal to `v₀, …, vⱼ` after the
-modified Gram–Schmidt pass, which in exact arithmetic subtracts the projections `(vᵢᵀ A vⱼ) vᵢ`;
-`vⱼ₊₁ = w / ‖w‖` with `‖w‖ > 0`). -/
+Proof: routine (`Spec.LinearAlgebra.arnoldi_orthonormal`: `arnoldi` at `ℝ` is the Theory mirror
+`arnoldiT`, and `Theory.LinearAlgebra.Krylov.arnoldiT_orthonormal` by the loop invariant
+`ArnoldiInv`: `w` is orthogonal to `v₀, …, vⱼ` after the modified Gram–Schmidt pass, which for
+orthonormal `vᵢ` subtracts the projections `(vᵢᵀ A vⱼ) vᵢ` (`mgsT_eq`); `vⱼ₊₁ = w / ‖w‖` with
+`‖w‖ > 0`). -/
 theorem arnoldi_orthonormal (A : ℝ^[I] →ₗ[ℝ] ℝ^[I]) (b : ℝ^[I]) (hb : b ≠ 0) (k : ℕ)
     (a : Arnoldi ℝ I k) (ha : arnoldi A b k = a) :
     a.steps ≤ k ∧
       Orthonormal ℝ (fun j : {j : Fin (k + 1) // (j : ℕ) ≤ a.steps} => a.vec j) ∧
       ∀ j : Fin (k + 1), a.steps < (j : ℕ) → a.vec j = 0 :=
-  sorry
+  Spec.LinearAlgebra.arnoldi_orthonormal A b hb k a ha
 
 /-- The Arnoldi vectors span the Krylov spaces: `span {v₀, …, vⱼ} = K_{j+1}(A, b)` for
 `j ≤ steps`.
-Proof: planned (induction on `j`: `vⱼ₊₁ ∈ span {A vⱼ, v₀, …, vⱼ}` and, as `hⱼ₊₁ⱼ ≠ 0`,
+Proof: routine (`Spec.LinearAlgebra.arnoldi_span`, from `Theory.LinearAlgebra.Krylov.arnoldiT_span`:
+induction on `j`, `vⱼ₊₁ ∈ span {A vⱼ, v₀, …, vⱼ}` and, as `hⱼ₊₁ⱼ ≠ 0`,
 `A vⱼ ∈ span {v₀, …, vⱼ₊₁}`; `A Kⱼ₊₁ ⊆ Kⱼ₊₂`). -/
 theorem arnoldi_span (A : ℝ^[I] →ₗ[ℝ] ℝ^[I]) (b : ℝ^[I]) (k : ℕ) (a : Arnoldi ℝ I k)
     (ha : arnoldi A b k = a) (j : Fin (k + 1)) (hj : (j : ℕ) ≤ a.steps) :
     Submodule.span ℝ (a.vec '' Set.Iic j) = krylov A b ((j : ℕ) + 1) :=
-  sorry
+  Spec.LinearAlgebra.arnoldi_span A b k a ha j hj
 
 /-- The Arnoldi relation `A Vₖ = Vₖ₊₁ H̄ₖ`, column by column: `A vⱼ = ∑ᵢ hᵢⱼ vᵢ` for every
 `j < k`, with `H̄ₖ` upper Hessenberg (`hᵢⱼ = 0` for `i > j + 1`) and a positive subdiagonal
 before the breakdown. After a breakdown the relation still holds: at `j = steps` because
 `h[steps + 1, steps] = 0`, and for `j > steps` because `vⱼ = 0` and column `j` is zero.
-Proof: planned (the Gram–Schmidt step gives `‖w‖ vⱼ₊₁ = A vⱼ - ∑ᵢ≤ⱼ hᵢⱼ vᵢ`; `A 0 = 0`). -/
+Proof: routine (`Spec.LinearAlgebra.arnoldi_relation`, from
+`Theory.LinearAlgebra.Krylov.arnoldiT_relation`: the Gram–Schmidt step gives
+`‖w‖ vⱼ₊₁ = A vⱼ - ∑ᵢ≤ⱼ hᵢⱼ vᵢ`; `A 0 = 0`). -/
 theorem arnoldi_relation (A : ℝ^[I] →ₗ[ℝ] ℝ^[I]) (b : ℝ^[I]) (k : ℕ) (a : Arnoldi ℝ I k)
     (ha : arnoldi A b k = a) :
     (∀ j : Fin k, A (a.vec j.castSucc) =
         ∑ i : Fin (k + 1), Tensor.matrixEquiv (K := ℝ) a.h i j • a.vec i) ∧
       (∀ (i : Fin (k + 1)) (j : Fin k), (j : ℕ) + 1 < i → Tensor.matrixEquiv (K := ℝ) a.h i j = 0) ∧
       ∀ j : Fin k, (j : ℕ) < a.steps → 0 < Tensor.matrixEquiv (K := ℝ) a.h j.succ j :=
-  sorry
+  Spec.LinearAlgebra.arnoldi_relation A b k a ha
 
 /-- A breakdown (`steps < k`, for `b ≠ 0`) means an invariant subspace, and the Ritz values of
 the invariant block are exact: `h[steps + 1, steps] = 0`, the Krylov space `K_{steps+1}(A, b)`
 is `A`-invariant, and the characteristic polynomial of the leading
 `(steps + 1) × (steps + 1)` block of `H̄ₖ` divides that of `A`, so its eigenvalues (the Ritz
 values of `Arnoldi.ritzValues`) are eigenvalues of `A` with multiplicity.
-Proof: planned (invariance from `arnoldi_relation` and `arnoldi_span`; the block is the matrix
-of `A` restricted to `K_{steps+1}` in the orthonormal basis `v₀, …, v_steps`, and in a basis
-that extends it the matrix of `A` is block upper triangular, so `Matrix.BlockTriangular.charpoly`
-and `LinearMap.charpoly_toMatrix` give the divisibility). -/
+Proof: routine (`Spec.LinearAlgebra.arnoldi_breakdown`: the entry by
+`Theory.LinearAlgebra.Krylov.arnoldiT_h_breakdown`, invariance from the relation and the span
+(`arnoldiT_invariant`); the block is the matrix of `A` restricted to `K_{steps+1}` in the
+orthonormal basis `v₀, …, v_steps`, and in a basis that extends it the matrix of `A` is block upper
+triangular, so `Matrix.charpoly_fromBlocks_zero₂₁` and `LinearMap.charpoly_toMatrix` give the
+divisibility (`charpoly_dvd_of_invariant`)). -/
 theorem arnoldi_breakdown (A : ℝ^[I] →ₗ[ℝ] ℝ^[I]) (b : ℝ^[I]) (hb : b ≠ 0) (k : ℕ)
     (a : Arnoldi ℝ I k) (ha : arnoldi A b k = a) (hs : a.steps < k) :
     Tensor.matrixEquiv (K := ℝ) a.h (Fin.succ ⟨a.steps, hs⟩) ⟨a.steps, hs⟩ = 0 ∧
@@ -1016,15 +1098,16 @@ theorem arnoldi_breakdown (A : ℝ^[I] →ₗ[ℝ] ℝ^[I]) (b : ℝ^[I]) (hb : 
       (Matrix.submatrix (Tensor.matrixEquiv (K := ℝ) a.h) (Fin.castLE (Nat.le_succ_of_le hs))
           (Fin.castLE (Nat.succ_le_of_lt hs))).charpoly ∣
         ((Tensor.finvecEquiv (K := ℝ) (I := I) (X := ℝ)).conj A).charpoly :=
-  sorry
+  Spec.LinearAlgebra.arnoldi_breakdown A b hb k a ha hs
 
 /-- For a symmetric `A`, Lanczos is Arnoldi: the same `steps` and basis, `α` is the diagonal and
 `β` the subdiagonal of `H̄ₖ`, and the square block `Hₖ` of `H̄ₖ` is symmetric and tridiagonal.
 The storage-free `lanczosCoeffs` gives the same `α`, `β` and `steps` as `lanczos`.
-Proof: planned (by induction on the steps, with `arnoldi_orthonormal` and `arnoldi_relation`:
-`hᵢⱼ = vᵢᵀ A vⱼ = (A vᵢ)ᵀ vⱼ = 0` for `i + 1 < j`, since `A vᵢ ∈ span {v₀, …, vᵢ₊₁}`;
-`hⱼ₋₁ⱼ = hⱼⱼ₋₁ = βⱼ₋₁`; so the Gram–Schmidt pass reduces to the three-term recurrence;
-`lanczosCoeffs` runs the same recurrence). -/
+Proof: routine (`Theory/Lanczos.lean`, `lanczosT_eq_arnoldiT`: along the Arnoldi invariant,
+`hᵢⱼ = vᵢᵀ A vⱼ = (A vᵢ)ᵀ vⱼ = 0` for `i + 1 < j`, since `A vᵢ ∈ span {v₀, …, vᵢ₊₁}`, and
+`hⱼ₋₁ⱼ = hⱼⱼ₋₁ = βⱼ₋₁`, so the Gram–Schmidt pass is the three-term recurrence; `Spec/Lanczos.lean`
+transfers `lanczos` and `lanczosCoeffs` at `ℝ` to `lanczosT` and `lanczosCoeffsT`, and the
+storage-free recurrence gives the same coefficients). -/
 theorem lanczos_eq_arnoldi (A : ℝ^[I] →ₗ[ℝ] ℝ^[I]) (hA : A.IsSymmetric) (b : ℝ^[I]) (k : ℕ)
     (l : Lanczos ℝ I k) (hl : lanczos A b k = l) (a : Arnoldi ℝ I k) (ha : arnoldi A b k = a) :
     l.steps = a.steps ∧ l.basis = a.basis ∧
@@ -1036,12 +1119,13 @@ theorem lanczos_eq_arnoldi (A : ℝ^[I] →ₗ[ℝ] ℝ^[I]) (hA : A.IsSymmetric
         Tensor.matrixEquiv (K := ℝ) a.h j.castSucc i) ∧
       (∀ i j : Fin k, (i : ℕ) + 1 < j → Tensor.matrixEquiv (K := ℝ) a.h i.castSucc j = 0) ∧
       lanczosCoeffs A b k = l.toLanczosCoeffs :=
-  sorry
+  Spec.LinearAlgebra.lanczos_eq_arnoldi A hA b k l hl a ha
 
 /-- The Ritz values of `a` are those of its Ritz block: the entries `i < m` of
 `a.ritzValues cfg` are the real and imaginary parts of `(schur a.ritzBlock cfg).eigenvalues`
 (the entries of `Fin m` sent into `Fin k` by `Fin.castLE`), and the entries from `m` on are `0`.
-Proof: routine (by unfolding `Arnoldi.ritzValues`, once its body is implemented). -/
+Proof: routine (`Spec/Ritz.lean`: unfold `Arnoldi.ritzValues`; the entries `i < m` are read
+through the padding, the others are `0`; no hypothesis on `cfg`). -/
 theorem Arnoldi.ritzValues_spec {k : ℕ} (a : Arnoldi ℝ I k) (cfg : Config ℝ) :
     (∀ i : Fin a.ritzSize,
       Tensor.finvecEquiv (K := ℝ) (a.ritzValues cfg).1 (Fin.castLE (min_le_right _ _) i) =
@@ -1051,12 +1135,13 @@ theorem Arnoldi.ritzValues_spec {k : ℕ} (a : Arnoldi ℝ I k) (cfg : Config �
     ∀ i : Fin k, a.ritzSize ≤ i →
       Tensor.finvecEquiv (K := ℝ) (a.ritzValues cfg).1 i = 0 ∧
         Tensor.finvecEquiv (K := ℝ) (a.ritzValues cfg).2 i = 0 :=
-  sorry
+  Spec.LinearAlgebra.Arnoldi.ritzValues_spec a cfg
 
 /-- The Ritz values of `a` are the eigenvalues of its Ritz block, with multiplicity: with
 `cfg.tol ≤ 0` and a converged Schur iteration of the block, the characteristic polynomial of the
 block, mapped to `ℂ`, is `∏ᵢ (X - (re i + im i * I))` over the first `m` Ritz values.
-Proof: planned (`Arnoldi.ritzValues_spec` and `schur_eigenvalues` for the block). -/
+Proof: routine (`Spec/Ritz.lean`: `schur_eigenvalues` for the block, and the first clause of
+`Arnoldi.ritzValues_spec` rewrites the eigenvalues as the Ritz values). -/
 theorem Arnoldi.ritzValues_charpoly {k : ℕ} (a : Arnoldi ℝ I k) (cfg : Config ℝ)
     (htol : cfg.tol ≤ 0) (hc : (schur a.ritzBlock cfg).status = .converged) :
     (Tensor.matrixEquiv (K := ℝ) a.ritzBlock).charpoly.map (algebraMap ℝ ℂ) =
@@ -1064,12 +1149,14 @@ theorem Arnoldi.ritzValues_charpoly {k : ℕ} (a : Arnoldi ℝ I k) (cfg : Confi
         (⟨Tensor.finvecEquiv (K := ℝ) (a.ritzValues cfg).1 (Fin.castLE (min_le_right _ _) i),
           Tensor.finvecEquiv (K := ℝ) (a.ritzValues cfg).2 (Fin.castLE (min_le_right _ _) i)⟩
           : ℂ)) :=
-  sorry
+  Spec.LinearAlgebra.Arnoldi.ritzValues_charpoly a cfg htol hc
 
 /-- The Ritz values of the coefficients `c` are the sorted eigenvalues of its Ritz block: the
 entries `i < m` of `c.ritzValues cfg` are a permutation of the real parts of
 `(schur c.ritzBlock cfg).eigenvalues`, in ascending order, and the entries from `m` on are `0`.
-Proof: routine (by unfolding `LanczosCoeffs.ritzValues`, once its body is implemented). -/
+Proof: routine (`Spec/Ritz.lean`: unfold `LanczosCoeffs.ritzValues`; the sort is `SVD.perm` of
+the negated values, that is `sortPerm` (Phase 5's `perm_real`), whose sorted values are
+monotone (`sortPerm_antitone`); the entries from `m` on are `0`; no hypothesis on `cfg`). -/
 theorem LanczosCoeffs.ritzValues_spec {k : ℕ} (c : LanczosCoeffs ℝ k) (cfg : Config ℝ) :
     (∃ σ : Equiv.Perm (Fin c.ritzSize), ∀ i : Fin c.ritzSize,
       Tensor.finvecEquiv (K := ℝ) (c.ritzValues cfg) (Fin.castLE (min_le_right _ _) i) =
@@ -1077,29 +1164,33 @@ theorem LanczosCoeffs.ritzValues_spec {k : ℕ} (c : LanczosCoeffs ℝ k) (cfg :
     Monotone (fun i : Fin c.ritzSize =>
       Tensor.finvecEquiv (K := ℝ) (c.ritzValues cfg) (Fin.castLE (min_le_right _ _) i)) ∧
     ∀ i : Fin k, c.ritzSize ≤ i → Tensor.finvecEquiv (K := ℝ) (c.ritzValues cfg) i = 0 :=
-  sorry
+  Spec.LinearAlgebra.LanczosCoeffs.ritzValues_spec c cfg
 
 /-- The Ritz values of the coefficients `c` are the real eigenvalues of its Ritz block, with
 multiplicity: with `cfg.tol ≤ 0` and a converged Schur iteration of the block (a symmetric
 matrix, so the imaginary parts are zero), the characteristic polynomial of the block, mapped to
 `ℂ`, is `∏ᵢ (X - ritzᵢ)` over the first `m` Ritz values.
-Proof: planned (`LanczosCoeffs.ritzValues_spec`, `schur_eigenvalues` for the block, and
-`schur_spec_exact`: the Schur form of a symmetric matrix is symmetric and quasi-triangular, so
-diagonal, and the imaginary parts vanish). -/
+Proof: routine (`Spec/Ritz.lean`: `schur_eigenvalues` for the block; the block is symmetric
+(`isSymm_lanczos_ritzBlock`), so its Schur factor `T = Qᵀ B Q` (`schur_spec_exact`) is symmetric
+and quasi-triangular, and every `blockEigs` reading is real (`blockEigs_im_of_isSymm`: a `2 × 2`
+block has `b = c`, so `δ = p² + c² ≥ 0`); the sort permutation of `LanczosCoeffs.ritzValues_spec`
+does not change the product, `Equiv.prod_comp`). -/
 theorem LanczosCoeffs.ritzValues_charpoly {k : ℕ} (c : LanczosCoeffs ℝ k) (cfg : Config ℝ)
     (htol : cfg.tol ≤ 0) (hc : (schur c.ritzBlock cfg).status = .converged) :
     (Tensor.matrixEquiv (K := ℝ) c.ritzBlock).charpoly.map (algebraMap ℝ ℂ) =
       ∏ i : Fin c.ritzSize, (Polynomial.X - Polynomial.C (algebraMap ℝ ℂ
         (Tensor.finvecEquiv (K := ℝ) (c.ritzValues cfg) (Fin.castLE (min_le_right _ _) i)))) :=
-  sorry
+  Spec.LinearAlgebra.LanczosCoeffs.ritzValues_charpoly c cfg htol hc
 
 /-- Ritz values exact at a breakdown, for Arnoldi: if the recurrence breaks down (`steps < k`,
 `b ≠ 0`), `cfg.tol ≤ 0` and the Schur iteration of the block converged, every Ritz value
 `re + im * I` of `a` (the first `m = steps + 1` entries) is an eigenvalue of `A`, i.e. a root of
 its characteristic polynomial mapped to `ℂ`.
-Proof: planned (`Arnoldi.ritzValues_charpoly`, then `arnoldi_breakdown`: the characteristic
-polynomial of the block, which is the leading block of `H̄ₖ` there, divides that of `A`, and
-the mapped polynomials keep the divisibility). -/
+Proof: routine (`Spec/Ritz.lean`: `Arnoldi.ritzValues_charpoly` makes the Ritz value a root of
+the mapped characteristic polynomial of the block, which at a breakdown (`steps < k`, so
+`min (steps + 1) k = steps + 1`) is that of the leading block of `H̄ₖ`
+(`charpoly_arnoldi_ritzBlock`, `Matrix.charpoly_reindex`); by `arnoldi_breakdown` it divides that of
+`A`, and the mapped polynomials keep the divisibility). -/
 theorem Arnoldi.ritzValues_exact_of_breakdown (A : ℝ^[I] →ₗ[ℝ] ℝ^[I]) (b : ℝ^[I]) (hb : b ≠ 0)
     (k : ℕ) (a : Arnoldi ℝ I k) (ha : arnoldi A b k = a) (hs : a.steps < k) (cfg : Config ℝ)
     (htol : cfg.tol ≤ 0) (hc : (schur a.ritzBlock cfg).status = .converged)
@@ -1108,14 +1199,18 @@ theorem Arnoldi.ritzValues_exact_of_breakdown (A : ℝ^[I] →ₗ[ℝ] ℝ^[I]) 
       (algebraMap ℝ ℂ)).IsRoot
         ⟨Tensor.finvecEquiv (K := ℝ) (a.ritzValues cfg).1 (Fin.castLE (min_le_right _ _) i),
           Tensor.finvecEquiv (K := ℝ) (a.ritzValues cfg).2 (Fin.castLE (min_le_right _ _) i)⟩ :=
-  sorry
+  Spec.LinearAlgebra.Arnoldi.ritzValues_exact_of_breakdown A b hb k a ha hs cfg htol hc i
 
 /-- Ritz values exact at a breakdown, for Lanczos: for a symmetric `A`, if the recurrence breaks
 down (`steps < k`, `b ≠ 0`), `cfg.tol ≤ 0` and the Schur iteration of the block converged, every
 Ritz value of `l` (the first `m = steps + 1` entries) is an eigenvalue of `A`.
-Proof: planned (`lanczos_eq_arnoldi` identifies the Ritz block with that of `arnoldi`, then
-`Arnoldi.ritzValues_exact_of_breakdown` with `LanczosCoeffs.ritzValues_charpoly`; the roots are
-real). -/
+Proof: routine (`Spec/Ritz.lean`: `LanczosCoeffs.ritzValues_charpoly` makes the Ritz value a root
+of the mapped characteristic polynomial of the block; `lanczos_eq_arnoldi` (`α` and `β` are the
+diagonal and subdiagonal of the symmetric tridiagonal `H̄ₖ`) with the Hessenberg zeros of
+`arnoldi_relation` identify the block, at a breakdown, with the leading block of `H̄ₖ`
+(`charpoly_lanczos_ritzBlock`), whose polynomial divides that of `A` by `arnoldi_breakdown`; a
+root over `ℂ` of a mapped real polynomial at a real point is a real root,
+`Polynomial.isRoot_map_iff`). -/
 theorem Lanczos.ritzValues_exact_of_breakdown (A : ℝ^[I] →ₗ[ℝ] ℝ^[I]) (hA : A.IsSymmetric)
     (b : ℝ^[I]) (hb : b ≠ 0) (k : ℕ) (l : Lanczos ℝ I k) (hl : lanczos A b k = l)
     (hs : l.steps < k) (cfg : Config ℝ) (htol : cfg.tol ≤ 0)
@@ -1123,7 +1218,7 @@ theorem Lanczos.ritzValues_exact_of_breakdown (A : ℝ^[I] →ₗ[ℝ] ℝ^[I]) 
     (i : Fin l.toLanczosCoeffs.ritzSize) :
     ((Tensor.finvecEquiv (K := ℝ) (I := I) (X := ℝ)).conj A).charpoly.IsRoot
       (Tensor.finvecEquiv (K := ℝ) (l.ritzValues cfg) (Fin.castLE (min_le_right _ _) i)) :=
-  sorry
+  Spec.LinearAlgebra.Lanczos.ritzValues_exact_of_breakdown A hA b hb k l hl hs cfg htol hc i
 
 /-! ### Krylov solvers
 
@@ -1157,36 +1252,40 @@ theorem gmresInPlace_eq (A : R^[I] → R^[I] → R^[I]) (Ap : R^[I] → R^[I])
 /-- CG is optimal in the energy norm: for a symmetric positive definite `A` with `A x⋆ = b`, the
 returned `x` lies in `x₀ + K_k(A, r₀)` with `k = iterations` and `r₀ = b - A x₀`, and minimizes
 `‖y - x⋆‖_A` over it. For every status: a breakdown happens only at `r = 0` here.
-Proof: planned (the residuals are orthogonal and the directions `A`-conjugate, by induction on
-the steps; `x - x⋆` is then `A`-orthogonal to `K_k(A, r₀)`, the Galerkin condition of the
-minimization). -/
+Proof: medium (`Spec.LinearAlgebra.cg_minimizes`: `cg` at `ℝ` is the Mathlib-only recurrence
+`cgT` (`cg_real`); its residuals are orthogonal and its directions `A`-conjugate, by induction on
+the steps (`CGInv`), so `x - x⋆` is `A`-orthogonal to `K_k(A, r₀)`, the Galerkin condition
+(`cgT_galerkin`), and `cgT_minimizes` expands `⟪e + d, A (e + d)⟫`). -/
 theorem cg_minimizes (A : ℝ^[I] →ₗ[ℝ] ℝ^[I]) (hA : A.IsSymmetric)
     (hpos : ∀ x, x ≠ 0 → 0 < inner ℝ x (A x)) (b x0 xstar : ℝ^[I]) (hstar : A xstar = b)
     (cfg : Config ℝ) (r : Result ℝ (ℝ^[I])) (hr : cg A b x0 cfg = r) :
     r.x - x0 ∈ krylov A (b - A x0) r.iterations ∧
       ∀ y ∈ krylov A (b - A x0) r.iterations,
         energyNorm A (r.x - xstar) ≤ energyNorm A (x0 + y - xstar) :=
-  sorry
+  Spec.LinearAlgebra.cg_minimizes A hA hpos b x0 xstar hstar cfg r hr
 
 /-- Finite termination of CG: for a symmetric positive definite `A`, with `rtol = atol = 0` and
 an iteration limit of at least `n = nI` (`cfg.maxIter = 0` selects `10 n`), the run converges in
 at most `n` iterations to the exact solution.
-Proof: planned (the nonzero residuals `r₀, r₁, …` are orthogonal, so `r_j = 0` for some
-`j ≤ n`, where the stopping test `‖r‖ ≤ 0` passes; no breakdown before, by `hpos`). -/
+Proof: medium (`Spec.LinearAlgebra.cg_finite_termination`: `cg` at `ℝ` is the Mathlib-only
+recurrence `cgT` (`cg_real`); while the loop runs the residual is nonzero and orthogonal to `Kⱼ`
+(`CGInv`), so the Krylov spaces grow strictly and `Kₙ = ⊤`, where the residual is `0` and the
+stopping test `‖r‖ ≤ 0` passes; no breakdown before, by `hpos` (`cgT_finite_termination`)). -/
 theorem cg_finite_termination (A : ℝ^[I] →ₗ[ℝ] ℝ^[I]) (hA : A.IsSymmetric)
     (hpos : ∀ x, x ≠ 0 → 0 < inner ℝ x (A x)) (b x0 : ℝ^[I]) (cfg : Config ℝ)
     (hrtol : cfg.rtol = 0) (hatol : cfg.atol = 0) (hmax : cfg.maxIter = 0 ∨ nI ≤ cfg.maxIter)
     (r : Result ℝ (ℝ^[I])) (hr : cg A b x0 cfg = r) :
     r.status = .converged ∧ r.iterations ≤ nI ∧ A r.x = b :=
-  sorry
+  Spec.LinearAlgebra.cg_finite_termination A hA hpos b x0 cfg hrtol hatol hmax r hr
 
 /-- The condition-number bound of CG: if `μ ‖x‖² ≤ ⟪x, A x⟫ ≤ L ‖x‖²` with `0 < μ` and `A`
 symmetric, `A x⋆ = b` and `κ = L / μ`, then the returned `x` after `k = iterations` steps has
 `‖x - x⋆‖_A ≤ 2 ((√κ - 1) / (√κ + 1))ᵏ ‖x₀ - x⋆‖_A`.
-Proof: hard (from `cg_minimizes`, `x - x⋆ = p(A) (x₀ - x⋆)` minimized over the polynomials of
-degree `≤ k` with `p(0) = 1`; the spectral theorem for `A` reduces it to `max |p|` on `[μ, L]`,
-and the shifted Chebyshev polynomial bounds that by `1 / T_k ((κ + 1) / (κ - 1))`; Mathlib has
-`Polynomial.Chebyshev.T` but not this bound of `T_k` outside `[-1, 1]` nor the reduction). -/
+Proof: medium (`Spec.LinearAlgebra.cg_error_le`: `cg` at `ℝ` is `cgT` (`cg_real`); from
+`cgT_minimizes`, `x₀ + y - x⋆ = p(A) (x₀ - x⋆)` for `y = q(A) r₀ ∈ Kₖ` and the shifted Chebyshev
+polynomial `p = 1 + X q` of degree `≤ k` with `max_{[μ, L]} |p| ≤ 2 ((√κ - 1) / (√κ + 1))ᵏ`
+(`exists_poly_chebyshev_bound`, from `T_k(cosh θ) = cosh (k θ)`); the spectral theorem for `A`
+reduces `‖p(A) e‖_A` to `max |p|` on `[μ, L]` (`energyNorm_aeval_le`); `cgT_error_le`). -/
 theorem cg_error_le (A : ℝ^[I] →ₗ[ℝ] ℝ^[I]) (hA : A.IsSymmetric) (μ L : ℝ) (hμ : 0 < μ)
     (hlow : ∀ x, μ * ‖x‖ ^ 2 ≤ inner ℝ x (A x)) (hup : ∀ x, inner ℝ x (A x) ≤ L * ‖x‖ ^ 2)
     (b x0 xstar : ℝ^[I]) (hstar : A xstar = b) (cfg : Config ℝ) (r : Result ℝ (ℝ^[I]))
@@ -1194,21 +1293,25 @@ theorem cg_error_le (A : ℝ^[I] →ₗ[ℝ] ℝ^[I]) (hA : A.IsSymmetric) (μ L
     energyNorm A (r.x - xstar) ≤
       2 * ((Real.sqrt (L / μ) - 1) / (Real.sqrt (L / μ) + 1)) ^ r.iterations *
         energyNorm A (x0 - xstar) :=
-  sorry
+  Spec.LinearAlgebra.cg_error_le A hA μ L hμ hlow hup b x0 xstar hstar cfg r hr
 
 /-- GMRES minimizes the residual: for a linear `A`, without preconditioning and without a
 restart within the run (`restart = 0` or `iterations ≤ restart`), the returned `x` lies in
 `x₀ + K_k(A, r₀)` with `k = iterations` and `r₀ = b - A x₀`, and minimizes `‖b - A y‖` over it.
 For every status (after a breakdown `x` minimizes over the smaller space, which gives the same
 minimum).
-Proof: planned (`arnoldi_relation`: for `y = x₀ + V_k z`, `b - A y = V_{k+1} (β e₀ - H̄_k z)`
-with orthonormal `V_{k+1}`; the Givens rotations solve that small least squares problem
-exactly, `lstsq_isMin`-style). -/
+Proof: medium (`Spec.LinearAlgebra.gmres_minimizes`: `gmres` at `ℝ` is the Mathlib-only
+recurrence `gmresT` (`gmres_real`); without a restart within the run its result is that of the
+first cycle (`gmresT_minimizes`), whose invariant (`GmresInv`, `cycleT_post`) holds the Arnoldi
+relation in the basis `U` rotated by the Givens rotations, `A vₗ = Σ_{i ≤ l} Rᵢₗ Uᵢ` with `R`
+upper triangular, and `r₀ = Σᵢ gᵢ Uᵢ`; back substitution solves `R y = g` (`backSolveT_spec`), so
+the residual is one term `gₜ Uₜ` of the last basis vector (`0` after a lucky breakdown with
+`rⱼⱼ ≠ 0`), orthogonal to `A K_k`, and Pythagoras gives the minimum (`GmresPost.minimizes`)). -/
 theorem gmres_minimizes (A : ℝ^[I] →ₗ[ℝ] ℝ^[I]) (b x0 : ℝ^[I]) (cfg : Config ℝ) (restart : ℕ)
     (r : Result ℝ (ℝ^[I])) (hr : gmres A b x0 cfg (fun v => v) restart = r)
     (hrestart : restart = 0 ∨ r.iterations ≤ restart) :
     r.x - x0 ∈ krylov A (b - A x0) r.iterations ∧
       ∀ y ∈ krylov A (b - A x0) r.iterations, ‖b - A r.x‖ ≤ ‖b - A (x0 + y)‖ :=
-  sorry
+  Spec.LinearAlgebra.gmres_minimizes A b x0 cfg restart r hr hrestart
 
 end SciLeanReborn.LinearAlgebra

@@ -1,0 +1,11 @@
+{
+  "id": "linalg.iterative",
+  "entry": "LinearAlgebra.cg",
+  "function": "laplacian1d",
+  "args": {"n": 1000},
+  "config": {"rtol": 1e-10},
+  "output": "x_max",
+  "reference": 125250.0,
+  "tol": 1e-6,
+  "repetitions": 20
+}

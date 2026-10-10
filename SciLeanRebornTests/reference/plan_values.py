@@ -247,6 +247,67 @@ A = np.array([[0, 2, 1], [1, 1, 1], [2, 1, 3]], float)
 print("solve [[0,2,1],[1,1,1],[2,1,3]] x = [1,2,3]:", repr(np.linalg.solve(A, np.array([1.0, 2.0, 3.0])).tolist()))
 print("solve [[0,1],[1,0]] x = [3,5]:", repr(np.linalg.solve(np.array([[0.0, 1.0], [1.0, 0.0]]), np.array([3.0, 5.0])).tolist()))
 
+# Linear algebra: unpacked LU factors (scipy.linalg.lu, SciPy 1.16.2): `A = P L U`, so our row map
+# `perm` (with `P_ours A = L U`) is `P_scipy^T`, here `perm = [2, 0, 1]`
+from scipy import linalg as sla
+Ps, Ls, Us = sla.lu(A)
+print("scipy.linalg.lu of [[0,2,1],[1,1,1],[2,1,3]]: L =", repr(Ls.tolist()), " U =", repr(Us.tolist()),
+      " perm =", [int(np.argmax(Ps[:, i])) for i in range(3)])
+
+# Linear algebra: determinants (numpy.linalg.det): the 3x3 pivoting matrix, the 2x2 permutation
+# matrix, a 1x1 matrix, and the 50x50 diagonally dominant matrix of `SciLeanRebornTests/LinearAlgebra.lean`
+# (60 on the diagonal, `(((7 i + 13 j) % 11) - 5) / 10` off it)
+print("det [[0,2,1],[1,1,1],[2,1,3]] =", repr(float(np.linalg.det(A))), "(exact -3)")
+print("det [[0,1],[1,0]] =", repr(float(np.linalg.det(np.array([[0.0, 1.0], [1.0, 0.0]])))))
+print("det [[4]] =", repr(float(np.linalg.det(np.array([[4.0]])))))
+D50 = np.fromfunction(lambda i, j: np.where(i == j, 60.0, (((7 * i + 13 * j) % 11) - 5.0) / 10.0), (50, 50))
+print("det 50x50 =", repr(float(np.linalg.det(D50))), " slogdet:", [float(v) for v in np.linalg.slogdet(D50)])
+
+# Linear algebra: triangular solves (scipy.linalg.solve_triangular, SciPy 1.16.2), lower=True, with
+# and without unit_diagonal; the test matrices hold garbage (99) above the diagonal, and on the
+# diagonal for the unit variant, which must not be read
+from scipy.linalg import solve_triangular as sla_st
+L3 = np.array([[2.0, 0, 0], [1, 3, 0], [-1, 2, 4]])
+b3 = np.array([2.0, 7, 3])
+print("solve_triangular 3x3 lower:", sla_st(L3, b3, lower=True).tolist(),
+      " unit_diagonal:", sla_st(L3, b3, lower=True, unit_diagonal=True).tolist())
+L4 = np.array([[4.0, 0, 0, 0], [1, -2, 0, 0], [0.5, 3, 5, 0], [2, -1, 1, 0.5]])
+b4 = np.array([8.0, 1, 4, 3])
+print("solve_triangular 4x4 lower:", repr(sla_st(L4, b4, lower=True).tolist()),
+      " unit_diagonal:", sla_st(L4, b4, lower=True, unit_diagonal=True).tolist())
+# 50x50: strict lower part of the 50x50 matrix above (`(((7 i + 13 j) % 11) - 5) / 10`), diagonal 60,
+# right-hand side `b_i = i - 20`; sum of the solution
+L50 = np.tril(D50, -1) + 60.0 * np.eye(50)
+b50 = np.arange(50) - 20.0
+print("solve_triangular 50x50 lower: sum x =", repr(float(sla_st(L50, b50, lower=True).sum())),
+      " unit_diagonal: sum x =",
+      repr(float(sla_st(np.tril(D50, -1) + np.eye(50), b50, lower=True, unit_diagonal=True).sum())))
+
+# Linear algebra: Cholesky (scipy.linalg.cholesky(A, lower=True), SciPy 1.16.2): the 3x3 matrix of
+# `Examples.cholesky`, and the symmetric strictly diagonally dominant 50x50 matrix of
+# `SciLeanRebornTests/LinearAlgebra.lean` (60 on the diagonal, `(((7 (i + j) + i j) % 11) - 5) / 10`
+# off it): sum and trace of `L`, and max |L L^T - A|; indefinite, zero and negative-diagonal matrices
+# raise LinAlgError (our `factor` gives `none`)
+Ac = np.array([[4.0, 2, 2], [2, 5, 3], [2, 3, 6]])
+print("cholesky 3x3 lower:", sla.cholesky(Ac, lower=True).tolist())
+C50 = np.fromfunction(lambda i, j: np.where(i == j, 60.0, (((7 * (i + j) + i * j) % 11) - 5.0) / 10.0), (50, 50))
+assert (C50 == C50.T).all()
+Lc50 = sla.cholesky(C50, lower=True)
+print("cholesky 50x50 lower: sum L =", repr(float(Lc50.sum())), " trace L =", repr(float(np.trace(Lc50))),
+      " max |L L^T - A| =", float(np.abs(Lc50 @ Lc50.T - C50).max()))
+for M in ([[1.0, 2], [2, 1]], [[0.0, 0], [0, 0]], [[-1.0, 0], [0, 1]]):
+    try:
+        sla.cholesky(np.array(M), lower=True)
+        print("cholesky", M, "succeeds")
+    except np.linalg.LinAlgError:
+        print("cholesky", M, "raises LinAlgError (not positive definite)")
+print("cholesky [[4]]:", sla.cholesky(np.array([[4.0]]), lower=True).tolist())
+# cho_solve (SciPy 1.16.2): the 3x3 matrix with b = [1, 2, 3], and the 50x50 matrix with b_i = i - 20
+print("cho_solve 3x3:", repr(sla.cho_solve(sla.cho_factor(Ac, lower=True), np.array([1.0, 2, 3])).tolist()))
+b50c = np.arange(50) - 20.0
+x50c = sla.cho_solve(sla.cho_factor(C50, lower=True), b50c)
+print("cho_solve 50x50: sum x =", repr(float(x50c.sum())), " max |A x - b| =", float(np.abs(C50 @ x50c - b50c).max()))
+
 # Linear algebra: tridiagonal and cyclic tridiagonal solves (numpy.linalg.solve on the dense matrix),
 # the systems of `SciLeanRebornTests/LinearAlgebra.lean`: d_i = 4 + i%3, l_i = -1 + 0.1 (i%4),
 # u_i = -1.5 + 0.2 (i%3), b_i = i + 1
@@ -578,3 +639,861 @@ r = integrate.solve_ivp(rhs, (0.0, 1.0), u0, method="RK45", rtol=1e-6, atol=1e-9
 acc = len(r.t) - 1
 print(f"heat n={n_ev} RK45 rtol=1e-6 atol=1e-9 terminal event (SciPy {scipy.__version__}):",
       "t", repr(float(r.t_events[0][0])), "accepted", acc, "nfev", r.nfev)
+
+# Linear algebra: Householder QR (scipy.linalg.qr, SciPy 1.16.2): `mode='raw'` returns the LAPACK
+# `geqrf` output (`qr` with `R` on and above the diagonal and the reflector vectors below, `tau`),
+# `mode='economic'` the thin `Q` and `R`. Same `dlarfg` conventions as `QR.factor`: a column that is
+# zero below the diagonal gives `tau = 0`, and `beta = -sign(alpha) norm` with `sign 0 = +1`.
+def qr_refs(M):
+    M = np.array(M, dtype=float)
+    qrm, tau = sla.qr(M, mode="raw")[0]
+    Rm = sla.qr(M, mode="economic")[1]
+    return qrm, tau, Rm
+
+
+for name, M in [("Examples.qr 4x3", [[1.0, 0.0, 1.0], [1.0, 1.0, 0.0], [1.0, 2.0, 1.0], [1.0, 3.0, 3.0]]),
+                ("3x3", [[12.0, -51.0, 4.0], [6.0, 167.0, -68.0], [-4.0, 24.0, -41.0]]),
+                ("wide 2x3", [[1.0, 2.0, 3.0], [4.0, 5.0, 6.0]]),
+                ("[[2,1],[0,3],[0,4]]", [[2.0, 1.0], [0.0, 3.0], [0.0, 4.0]])]:
+    qrm, tau, Rm = qr_refs(M)
+    print(f"qr {name}: qr =", repr(qrm.tolist()), " tau =", repr(tau.tolist()), " R =", repr(Rm.tolist()))
+
+# The 50x30 matrix `((37 i + 91 j + 17 i j + 5 i^2 j) % 101 - 50) / 50`, i < 50, j < 30 (full rank,
+# cond below): entry sums and a few entries of `qr`, `tau`, `R`
+Q50 = np.array([[(((37 * i + 91 * j + 17 * i * j + 5 * i * i * j) % 101) - 50) / 50 for j in range(30)]
+                for i in range(50)])
+q50, t50, R50 = qr_refs(Q50)
+print("qr 50x30: cond", repr(float(np.linalg.cond(Q50))), " rank", int(np.linalg.matrix_rank(Q50)))
+print("qr 50x30: sum qr", repr(float(q50.sum())), " sum |qr|", repr(float(np.abs(q50).sum())),
+      " sum tau", repr(float(t50.sum())), " max tau", repr(float(t50.max())),
+      " min tau", repr(float(t50.min())))
+print("qr 50x30: qr[0,0]", repr(float(q50[0, 0])), " qr[29,29]", repr(float(q50[29, 29])),
+      " qr[49,29]", repr(float(q50[49, 29])), " qr[10,3]", repr(float(q50[10, 3])),
+      " tau[0]", repr(float(t50[0])), " tau[29]", repr(float(t50[29])))
+print("qr 50x30: sum R", repr(float(R50.sum())), " sum |R|", repr(float(np.abs(R50).sum())),
+      " trace R", repr(float(np.trace(R50))), " ||R||_F", repr(float(np.linalg.norm(R50))),
+      " ||A||_F", repr(float(np.linalg.norm(Q50))))
+
+# Linear algebra: the implicit Q (`QR.applyQT`, `QR.applyQ`, `QR.q`): `Q_full.T @ b` and `Q_full @ b`
+# from the full `scipy.linalg.qr(A)` (an m x m `Q` formed by LAPACK `orgqr` from the same reflectors),
+# and the thin `Q` of `mode='economic'` (m x min(m, n); ours is m x n, with zero columns `c >= m` for
+# a wide matrix)
+def qmul_refs(M, b):
+    M = np.array(M, dtype=float)
+    Qf, _ = sla.qr(M)
+    Qe, _ = sla.qr(M, mode="economic")
+    b = np.array(b, dtype=float)
+    return Qf.T @ b, Qf @ b, Qe
+
+for name, M, b in [("Examples.qr 4x3", [[1.0, 0.0, 1.0], [1.0, 1.0, 0.0], [1.0, 2.0, 1.0], [1.0, 3.0, 3.0]],
+                    [1.0, 2.0, 3.0, 4.0]),
+                   ("wide 2x3", [[1.0, 2.0, 3.0], [4.0, 5.0, 6.0]], [1.0, -2.0]),
+                   ("[[2,1],[0,3],[0,4]]", [[2.0, 1.0], [0.0, 3.0], [0.0, 4.0]], [1.0, 2.0, 3.0])]:
+    qtb, qb, Qe = qmul_refs(M, b)
+    print(f"Q {name}: b =", b, " Q^T b =", repr(qtb.tolist()), " Q b =", repr(qb.tolist()),
+          " thin Q =", repr(Qe.tolist()))
+
+# 50x30 matrix `Q50` above with `b_i = i - 20`
+b50 = np.array([i - 20.0 for i in range(50)])
+qtb50, qb50, Qe50 = qmul_refs(Q50, b50)
+print("Q 50x30: ||b||", repr(float(np.linalg.norm(b50))))
+for nm, v in [("Q^T b", qtb50), ("Q b", qb50)]:
+    print(f"Q 50x30 {nm}: sum", repr(float(v.sum())), " sum |.|", repr(float(np.abs(v).sum())),
+          " entries 0, 10, 29, 30, 49:", [repr(float(v[k])) for k in (0, 10, 29, 30, 49)])
+print("Q 50x30 thin Q: sum", repr(float(Qe50.sum())), " sum |Q|", repr(float(np.abs(Qe50).sum())),
+      " Q[0,0]", repr(float(Qe50[0, 0])), " Q[49,29]", repr(float(Qe50[49, 29])),
+      " Q[10,3]", repr(float(Qe50[10, 3])), " Q[25,17]", repr(float(Qe50[25, 17])))
+
+# Linear algebra: least squares by QR (numpy.linalg.lstsq, NumPy 2.3.3). `Examples.lineFit`: a line
+# through (0, 1), (1, 2), (2, 2), (3, 4); exact answer (0.9, 0.9) (normal equations
+# 4 c0 + 6 c1 = 9, 6 c0 + 14 c1 = 18).
+Al = np.array([[1.0, 0.0], [1.0, 1.0], [1.0, 2.0], [1.0, 3.0]])
+print("lstsq lineFit:", repr(np.linalg.lstsq(Al, np.array([1.0, 2.0, 2.0, 4.0]), rcond=None)[0].tolist()))
+# the 50x10 problem `A[i, j] = (((13 i + 29 j + 7 i j + 3 i^2) % 31) - 15) / 15`, `b_i = (((5 i + 3) % 17) - 8) / 4`
+A50 = np.array([[(((13 * i + 29 * j + 7 * i * j + 3 * i * i) % 31) - 15) / 15 for j in range(10)]
+                for i in range(50)])
+b50l = np.array([(((5 * i + 3) % 17) - 8) / 4 for i in range(50)])
+x50, res50, rk50, sv50 = np.linalg.lstsq(A50, b50l, rcond=None)
+print("lstsq 50x10: cond", repr(float(np.linalg.cond(A50))), " rank", int(rk50), " x =", repr(x50.tolist()),
+      " sum x", repr(float(x50.sum())), " ||A x - b||", repr(float(np.linalg.norm(A50 @ x50 - b50l))),
+      " max |A^T (A x - b)|", repr(float(np.abs(A50.T @ (A50 @ x50 - b50l)).max())))
+# a square nonsingular system: the pivoting 3x3 matrix of the LU tests
+print("lstsq 3x3:", repr(np.linalg.lstsq(np.array([[0.0, 2.0, 1.0], [1.0, 1.0, 1.0], [2.0, 1.0, 3.0]]),
+                                         np.array([1.0, 2.0, 3.0]), rcond=None)[0].tolist()))
+
+# Linear algebra: Hessenberg reduction `hessenberg` (SciPy 1.16.2, NumPy 2.3.3):
+# `scipy.linalg.hessenberg(A, calc_q=True)` is LAPACK `dgehrd` + `dorghr` with the `dlarfg` signs of
+# `QR.step`, so `H` and `Q` agree entry by entry. `A = Q H Q^T`.
+def hess_refs(M):
+    M = np.array(M, dtype=float)
+    H, Q = sla.hessenberg(M, calc_q=True)
+    return H, Q
+
+for name, M in [("generic 5x5", [[1.0, 2.0, 3.0, 4.0, 5.0], [2.0, -1.0, 0.0, 3.0, 1.0],
+                                  [4.0, 1.0, 2.0, -2.0, 0.0], [0.5, 3.0, -1.0, 1.0, 2.0],
+                                  [3.0, 0.0, 2.0, 1.0, -4.0]]),
+                ("zero column 5x5", [[1.0, 2.0, 3.0, 4.0, 5.0], [2.0, -1.0, 0.0, 3.0, 1.0],
+                                      [0.0, 1.0, 2.0, -2.0, 0.0], [0.0, 3.0, -1.0, 1.0, 2.0],
+                                      [0.0, 0.0, 2.0, 1.0, -4.0]]),
+                ("1x1", [[3.0]]),
+                ("2x2", [[1.0, 2.0], [3.0, 4.0]])]:
+    H, Q = hess_refs(M)
+    print(f"hessenberg {name}: H =", repr(H.tolist()), " Q =", repr(Q.tolist()))
+
+# the 50x50 nonsymmetric matrix `A[i, j] = (((37 i + 91 j + 17 i j + 5 i^2 j) % 101) - 50) / 50`
+# (the first 50 columns of the 50x30 QR matrix pattern; full rank)
+Hs50 = np.array([[(((37 * i + 91 * j + 17 * i * j + 5 * i * i * j) % 101) - 50) / 50
+                  for j in range(50)] for i in range(50)])
+print("hessenberg 50x50: cond", repr(float(np.linalg.cond(Hs50))), " rank", int(np.linalg.matrix_rank(Hs50)))
+H50, Qh50 = hess_refs(Hs50)
+print("hessenberg 50x50: sum H", repr(float(H50.sum())), " sum |H|", repr(float(np.abs(H50).sum())),
+      " sum Q", repr(float(Qh50.sum())), " sum |Q|", repr(float(np.abs(Qh50).sum())),
+      " trace H", repr(float(np.trace(H50))), " ||H||_F", repr(float(np.linalg.norm(H50))),
+      " ||A||_F", repr(float(np.linalg.norm(Hs50))),
+      " max |Q H Q^T - A|", repr(float(np.abs(Qh50 @ H50 @ Qh50.T - Hs50).max())),
+      " max |Q^T Q - I|", repr(float(np.abs(Qh50.T @ Qh50 - np.eye(50)).max())),
+      " H[0,0], H[1,0], H[10,9], H[49,49], H[0,49], H[49,48]:",
+      [repr(float(H50[a, b])) for a, b in [(0, 0), (1, 0), (10, 9), (49, 49), (0, 49), (49, 48)]],
+      " Q[1,1], Q[25,10], Q[49,49]:", [repr(float(Qh50[a, b])) for a, b in [(1, 1), (25, 10), (49, 49)]])
+
+# Linear algebra: `Schur.eigenvalues` reads (re, im) from the diagonal blocks of a quasi-upper-
+# triangular factor. numpy.linalg.eigvals (NumPy 2.3.3, LAPACK dgeev) of the same matrices; for a
+# real 2x2 block we output `mid + sqrt(delta)` first, numpy has the smaller one first.
+for name, M in [("upper triangular 3x3", [[2.0, 1.0, 3.0], [0.0, -1.0, 4.0], [0.0, 0.0, 5.0]]),
+                ("complex block [[1,-5],[2,1]]", [[1.0, -5.0], [2.0, 1.0]]),
+                ("4x4 complex block between 1x1 blocks",
+                 [[3.0, 1.0, 2.0, 1.0], [0.0, 1.0, -5.0, 2.0], [0.0, 2.0, 1.0, 0.5], [0.0, 0.0, 0.0, -2.0]]),
+                ("real 2x2 block [[1,2],[3,4]]", [[1.0, 2.0], [3.0, 4.0]]),
+                ("1x1", [[7.0]])]:
+    w = np.linalg.eigvals(np.array(M))
+    print(f"schur eigenvalues {name}: re =", repr(w.real.tolist()), " im =", repr(w.imag.tolist()))
+
+# Linear algebra: the kernels of the QR algorithm (`Impl/Schur.lean`). `Schur.lanv2` on a 2x2 block
+# against `scipy.linalg.schur(B, output='real')` (SciPy 1.16.2): for n = 2, LAPACK `dgees` -> `dhseqr`
+# -> `dlahqr` goes straight to `dlanv2` (no QR step), so `T` and `Z` are the `dlanv2` standardization
+# `T = G^T B G`, `Z = G`. In the real case `T[1,0] = 0`; in the complex case `T[0,0] = T[1,1]` and
+# `T[0,1] T[1,0] < 0`.
+lanv2_blocks = [("real p<0", [[1.0, 2.0], [3.0, 4.0]]),
+                ("real p>0", [[4.0, 1.0], [-0.5, -1.0]]),
+                ("complex sigma<0", [[4.0, -5.0], [2.0, 1.5]]),
+                ("complex sigma>0", [[-2.0, 3.0], [-1.0, 0.5]]),
+                ("standard [[0.5,-1.25],[3,0.5]]", [[0.5, -1.25], [3.0, 0.5]])]
+for name, B in lanv2_blocks:
+    T, Z = sla.schur(np.array(B), output='real')
+    print(f"lanv2 2x2 {name}: T =", repr(T.tolist()), " Z =", repr(Z.tolist()))
+
+# the 4x4 cases: the block at rows and columns 1, 2 of `T4`, with `Q4` orthogonal; the expected result
+# is `G4^T T4 G4` and `Q4 G4`, `G4` the identity with the 2x2 `Z` of SciPy at 1, 2, and the block
+# itself replaced by SciPy's `T` (exact zero below it in the real case)
+Q4 = np.array([[0.6, 0.0, 0.8, 0.0], [0.0, 0.6, 0.0, -0.8], [-0.8, 0.0, 0.6, 0.0], [0.0, 0.8, 0.0, 0.6]])
+for name, blk in [("real", [[1.0, 2.0], [3.0, 4.0]]), ("complex", [[4.0, -5.0], [2.0, 1.5]])]:
+    T4 = np.array([[2.0, 1.0, -1.0, 0.5], [1.5, 0.0, 0.0, 1.0], [0.0, 0.0, 0.0, -2.0], [0.0, 0.0, 0.75, -1.0]])
+    T4[1:3, 1:3] = blk
+    T2, Z2 = sla.schur(np.array(blk), output='real')
+    G4 = np.eye(4); G4[1:3, 1:3] = Z2
+    Tr = G4.T @ T4 @ G4; Tr[1:3, 1:3] = T2
+    print(f"lanv2 4x4 {name}: T4 =", repr(T4.tolist()), " T =", repr(Tr.tolist()), " Q =", repr((Q4 @ G4).tolist()))
+
+# `Schur.francisStep` on the full window of two 6x6 upper Hessenberg matrices (tested by its
+# identities: `Q^T A Q = T`, `Q^T Q = I`, exact zeros below the subdiagonal). The eigenvalues
+# (numpy.linalg.eigvals, NumPy 2.3.3) the trailing entries converge to: a complex pair for `F1`
+# (`t[4,3] -> 0`, the trailing 2x2 block has the pair 0.926 +- 0.691 i), a real eigenvalue for `F2`
+# (`t[5,4] -> 0`, `t[5,5]` the eigenvalue).
+F1 = np.array([[4.0, 1, -2, 3, 0.5, 1], [3, 2, 1, -1, 2, 0], [0, -1, 3, 2, 1, 1], [0, 0, 2, -2, 1, 3],
+               [0, 0, 0, 1.5, 1, -1], [0, 0, 0, 0, 2, -3]])
+F2 = np.array([[2.0, 1, 0.5, -1, 0.25, 1], [1, 3, 1, 0.5, -1, 2], [0, 1, -1, 2, 1, 0.5], [0, 0, 1, 4, -1, 1],
+               [0, 0, 0, 0.5, 6, 1], [0, 0, 0, 0, 0.25, -5]])
+for name, F in [("F1", F1), ("F2", F2)]:
+    w = np.linalg.eigvals(F)
+    print(f"francis {name}: eigenvalues re =", repr(w.real.tolist()), " im =", repr(w.imag.tolist()))
+
+# Linear algebra: `schur` (the Francis double-shift QR iteration). Its `T` and `Q` are not
+# compared with `scipy.linalg.schur` (`dhseqr` takes other shifts, so the blocks come in another
+# order); the tests check `Q T Q^T = A`, `Q^T Q = I`, the shape of `T` and the eigenvalues read from
+# `T` (`Schur.eigenvalues`) against numpy.linalg.eigvals (NumPy 2.3.3), both sorted by `(re, im)`.
+def sorted_eigs(M):
+    w = np.linalg.eigvals(np.array(M, dtype=float))
+    w = sorted(w.tolist() if np.iscomplexobj(w) else [complex(x) for x in w], key=lambda z: (z.real, z.imag))
+    return [z.real for z in w], [z.imag for z in w]
+
+schur_cases = [
+    ("Examples.schur", [[0.0, -1.0, 0.0], [1.0, 0.0, 0.0], [0.0, 0.0, 2.0]]),
+    ("real 3x3", [[4.0, 1.0, 2.0], [1.0, 3.0, 0.0], [2.0, -1.0, 1.0]]),
+    ("complex 4x4", [[1.0, 2.0, 0.0, -1.0], [-3.0, 1.0, 1.0, 2.0], [0.0, 1.0, 2.0, 1.0], [1.0, 0.0, -1.0, 3.0]]),
+    # S diag(2, 2, -1, 3) S^-1 with S = [[1,2,0,1],[0,1,1,0],[1,0,1,0],[0,0,1,1]] (det 4): dyadic entries
+    ("repeated 4x4", [[2.25, -0.5, -0.25, 0.75], [0.75, 0.5, -0.75, -0.75], [0.75, -1.5, 1.25, -0.75],
+                      [1.0, -2.0, -1.0, 2.0]]),
+    ("repeated symmetric 3x3", [[2.0, 1.0, 1.0], [1.0, 2.0, 1.0], [1.0, 1.0, 2.0]]),
+    # defective: the double eigenvalue 2 of a Jordan block; numpy gets 2 +- 2.1e-8 (sqrt(eps) sensitivity)
+    ("defective 2x2", [[3.0, 1.0], [-1.0, 1.0]]),
+    ("symmetric 5x5", [[4.0, 1.0, 0.0, 2.0, 1.0], [1.0, 3.0, 1.0, 0.0, 0.0], [0.0, 1.0, 2.0, 1.0, 0.0],
+                       [2.0, 0.0, 1.0, 5.0, 1.0], [1.0, 0.0, 0.0, 1.0, 1.0]]),
+    # the cyclic permutation: zero shifts, the standard Francis step stalls; needs the exceptional shift
+    ("cyclic 3x3", [[0.0, 0.0, 1.0], [1.0, 0.0, 0.0], [0.0, 1.0, 0.0]]),
+]
+for name, M in schur_cases:
+    re, im = sorted_eigs(M)
+    print(f"schur {name}: sorted eigenvalues re =", repr(re), " im =", repr(im))
+# the 50x50 matrix of the Hessenberg tests
+re50, im50 = sorted_eigs(Hs50)
+print("schur 50x50: sorted eigenvalues re =", repr(re50), " im =", repr(im50),
+      " max |lambda|", repr(float(np.abs(np.linalg.eigvals(Hs50)).max())),
+      " complex pairs", sum(1 for x in im50 if x > 0))
+
+# Linear algebra: `svd` (one-sided Jacobi). Singular values are compared with
+# `scipy.linalg.svdvals` (SciPy 1.16.2, LAPACK `gesdd`), singular vectors with
+# `numpy.linalg.svd(A, full_matrices=False)` (NumPy 2.3.3) up to the sign of each column pair
+# `(u_k, v_k)` (the tests fix it by the sign of `u_k . u_np_k`); only for simple singular values.
+import scipy.linalg as sla
+
+svd_a53 = np.array([[1.0, 2.0, 0.5], [0.3, -1.0, 4.0], [2.5, 1.5, -0.5], [-1.0, 0.7, 2.0], [0.2, 3.0, 1.0]])
+svd_rank = np.array([[1.0, 2.0, 3.0], [0.0, 1.0, 1.0], [2.0, -1.0, 1.0], [1.0, 1.0, 2.0]])  # col 2 = col 0 + col 1
+svd_zcol = np.array([[1.0, 0.0, 2.0], [2.0, 0.0, -1.0], [0.0, 0.0, 3.0], [1.0, 0.0, 1.0]])  # zero column 1
+svd_wide = np.array([[1.0, 2.0, 3.0], [4.0, 5.0, 6.0]])
+svd_ties = np.array([[2.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 2.0]])
+svd_1x1 = np.array([[-4.0]])
+svd_a50 = np.array([[((37 * i + 91 * j + 17 * i * j + 5 * i * i * j) % 101 - 50) / 50 for j in range(30)]
+                    for i in range(50)])
+for name, M in [("5x3", svd_a53), ("rank-deficient 4x3", svd_rank), ("zero column 4x3", svd_zcol),
+                ("wide 2x3", svd_wide), ("ties 3x3", svd_ties), ("1x1", svd_1x1)]:
+    U, s, Vt = np.linalg.svd(M, full_matrices=False)
+    print(f"svd {name}: svdvals =", repr(sla.svdvals(M).tolist()))
+    print(f"svd {name}: U =", repr(U.tolist()))
+    print(f"svd {name}: V =", repr(Vt.T.tolist()))
+s50 = sla.svdvals(svd_a50)
+print("svd 50x30: sum sigma =", repr(float(s50.sum())), " sigma_0 =", repr(float(s50[0])),
+      " sigma_29 =", repr(float(s50[-1])), " sum sigma^2 =", repr(float((s50 ** 2).sum())),
+      " ||A||_F^2 =", repr(float((svd_a50 ** 2).sum())), " cond =", repr(float(s50[0] / s50[-1])))
+print("svd 50x30: sigma[:5] =", repr(s50[:5].tolist()), " sigma[-3:] =", repr(s50[-3:].tolist()))
+
+# Linear algebra: `SVD.truncate` (`U[:, :k] @ diag(s[:k]) @ Vh[:k]`, NumPy 2.3.3) and `lstsqMinNorm`
+# (`numpy.linalg.lstsq(A, b, rcond=...)` and `scipy.linalg.pinv(A, rtol=...) @ b`, SciPy 1.16.2).
+# `lstsq` treats `s <= rcond * s.max()` as zero, `pinv` keeps `s > rtol * s.max()`: the same rule as
+# `lstsqMinNorm` (kept iff `rcond * sigma_0 < sigma_i`).
+def truncations(M, name, ks):
+    U, s, Vt = np.linalg.svd(M, full_matrices=False)
+    for k in ks:
+        T = U[:, :k] @ np.diag(s[:k]) @ Vt[:k]
+        print(f"svd truncate {name} k={k}:", repr(T.tolist()), " ||A - T||_2 =", repr(float(np.linalg.norm(M - T, 2))))
+
+truncations(svd_a53, "5x3", [0, 1, 2, 3])
+truncations(svd_wide, "wide 2x3", [0, 1, 2])
+truncations(svd_rank, "rank-deficient 4x3", [1, 2])
+
+def minnorm(M, b, name, rcond):
+    x, res, rank, sv = np.linalg.lstsq(M, b, rcond=rcond)
+    x2 = sla.pinv(M, rtol=rcond) @ b
+    assert np.allclose(x, x2, rtol=1e-12, atol=1e-13), (x, x2)
+    print(f"lstsqMinNorm {name} (rcond={rcond!r}): x =", repr(x.tolist()), " rank", int(rank),
+          " ||b - A x|| =", repr(float(np.linalg.norm(b - M @ x))), " sv =", repr(sv.tolist()))
+
+eps_ = float(np.finfo(float).eps)
+Al = np.array([[1.0, 0.0], [1.0, 1.0], [1.0, 2.0], [1.0, 3.0]])
+bl = np.array([1.0, 2.0, 2.0, 4.0])
+minnorm(Al, bl, "Examples.lineFitMinNorm", 0.0)
+A50l = np.array([[(((13 * i + 29 * j + 7 * i * j + 3 * i * i) % 31) - 15) / 15 for j in range(10)]
+                 for i in range(50)])
+b50l = np.array([(((5 * i + 3) % 17) - 8) / 4 for i in range(50)])
+minnorm(A50l, b50l, "50x10", 0.0)
+b_rank = np.array([1.0, 2.0, 3.0, 4.0])
+minnorm(svd_rank, b_rank, "rank-deficient 4x3", 4 * eps_)
+minnorm(svd_wide, np.array([1.0, -2.0]), "wide 2x3", 3 * eps_)
+b53 = np.array([1.0, -1.0, 2.0, 0.5, 3.0])
+minnorm(svd_a53, b53, "5x3", 0.0)
+minnorm(svd_a53, b53, "5x3 cut sigma_2", 0.6)
+minnorm(svd_zcol, np.array([1.0, 2.0, 3.0, 4.0]), "zero column 4x3", 0.0)
+
+# Benchmark `linalg.svd` (`bench/problems/linalg.svd.json`) and its test (`svdA100`): the 100x50
+# matrix `A i j = (((13 i + 29 j + 7 i j + 3 i^2 + 11 j^2) % 103) - 51) / 51`; the checksum is
+# `sum(sigma)` from `scipy.linalg.svdvals` (SciPy 1.16.2).
+svd_a100 = np.array([[(((13 * i + 29 * j + 7 * i * j + 3 * i * i + 11 * j * j) % 103) - 51) / 51
+                      for j in range(50)] for i in range(100)])
+s100 = sla.svdvals(svd_a100)
+print("svd 100x50: sum sigma =", repr(float(s100.sum())), " sigma[:3] =", repr(s100[:3].tolist()),
+      " sigma_49 =", repr(float(s100[-1])), " sum sigma^2 =", repr(float((s100 ** 2).sum())),
+      " cond =", repr(float(s100[0] / s100[-1])))
+
+# Linear algebra: `arnoldi` (modified Gram-Schmidt, one pass, exact breakdown test). SciPy has no
+# fixed-`k` Arnoldi (`scipy.sparse.linalg.eigs` calls ARPACK, which restarts and reorthogonalizes),
+# so the reference is this NumPy 2.3.3 model of the same recurrence: `v_0 = b / ||b||`; for
+# `j = 0..k-1`, `w = A v_j`, `h[i, j] = v_i . w` and `w -= h[i, j] v_i` for `i = 0..j` (the next
+# product uses the updated `w`), `h[j+1, j] = ||w||`; `h[j+1, j] == 0` stops with `steps = j`,
+# otherwise `v_{j+1} = w / h[j+1, j]`. `b = 0` gives the zero result with `steps = 0`.
+def arnoldi_model(A, b, k):
+    n = len(b)
+    V = np.zeros((k + 1, n))
+    H = np.zeros((k + 1, k))
+    nb = np.linalg.norm(b)
+    if nb == 0:
+        return V, H, 0
+    V[0] = b / nb
+    steps = k
+    for j in range(k):
+        w = A @ V[j]
+        for i in range(j + 1):
+            H[i, j] = V[i] @ w
+            w = w - H[i, j] * V[i]
+        H[j + 1, j] = np.linalg.norm(w)
+        if H[j + 1, j] == 0:
+            steps = j
+            break
+        V[j + 1] = w / H[j + 1, j]
+    return V, H, steps
+
+
+def arnoldi_checks(A, V, H, k, name):
+    # `A V_k = V_{k+1} H_k` and `V^T V = I`, over the vectors that exist
+    print(name, "max |A V_k - V_{k+1} H_k| =", repr(float(np.abs(A @ V[:k].T - V.T @ H).max())),
+          " max |V^T V - I| =", repr(float(np.abs(V @ V.T - np.eye(k + 1)).max())))
+
+
+# the generic nonsymmetric 6x6 matrix `A[i, j] = (((5 i + 11 j + 3 i j + 2 i^2) % 13) - 6) / 4`
+# with `b = [1, -2, 0.5, 3, -1, 2]` and `k = 4`
+ar_a6 = np.array([[(((5 * i + 11 * j + 3 * i * j + 2 * i * i) % 13) - 6) / 4 for j in range(6)]
+                  for i in range(6)])
+ar_b6 = np.array([1.0, -2.0, 0.5, 3.0, -1.0, 2.0])
+V6, H6, st6 = arnoldi_model(ar_a6, ar_b6, 4)
+print("arnoldi 6x6 k=4: steps", st6, " H =", repr(H6.tolist()))
+print("arnoldi 6x6 k=4: V =", repr(V6.tolist()))
+arnoldi_checks(ar_a6, V6, H6, 4, "arnoldi 6x6 k=4:")
+# the 50x50 matrix of the Hessenberg tests (`Hs50`) with `b_i = i - 20` and `k = 20`
+ar_b50 = np.array([i - 20.0 for i in range(50)])
+V50, H50a, st50 = arnoldi_model(Hs50, ar_b50, 20)
+print("arnoldi 50x50 k=20: steps", st50, " sum H", repr(float(H50a.sum())),
+      " sum |V|", repr(float(np.abs(V50).sum())), " H[1,0], H[20,19], H[0,0], H[19,19]:",
+      [repr(float(H50a[a, b])) for a, b in [(1, 0), (20, 19), (0, 0), (19, 19)]])
+arnoldi_checks(Hs50, V50, H50a, 20, "arnoldi 50x50 k=20:")
+# exact breakdowns: the cyclic shift of size 3 with `b = e_0` and `k = 4` (steps 2, `h[3, 2] = 0`,
+# `h[0, 2] = 1`); a diagonal matrix with `b = e_0` (steps 0, `h[0, 0] = d_0`)
+shift3 = np.array([[0.0, 0.0, 1.0], [1.0, 0.0, 0.0], [0.0, 1.0, 0.0]])
+Vs, Hs_, sts = arnoldi_model(shift3, np.array([1.0, 0.0, 0.0]), 4)
+print("arnoldi shift3 k=4: steps", sts, " H =", repr(Hs_.tolist()), " V =", repr(Vs.tolist()))
+Vd, Hd, std_ = arnoldi_model(np.diag([2.0, 3.0, 5.0]), np.array([1.0, 0.0, 0.0]), 3)
+print("arnoldi diag(2,3,5) b=e_0 k=3: steps", std_, " H =", repr(Hd.tolist()))
+# a mathematical breakdown of a generic matrix is not exact at Float (GAP(N18)): the Krylov space of
+# a 3x3 matrix has dimension 3, and with `k = 4` the model has `h[3, 2]` at the rounding level
+V3, H3, st3 = arnoldi_model(np.array([[4.0, 1.0, 2.0], [1.0, 3.0, 0.0], [2.0, -1.0, 1.0]]),
+                            np.array([1.0, 2.0, 3.0]), 4)
+print("arnoldi generic 3x3 k=4: steps", st3, " h[3,2] =", repr(float(H3[3, 2])),
+      " h[4,3] =", repr(float(H3[4, 3])))
+
+# Linear algebra: `lanczos` and `lanczosCoeffs` (the three-term recurrence in Paige's ordering, exact
+# breakdown test, no reorthogonalization). SciPy has no fixed-`k` Lanczos (`eigsh` calls ARPACK),
+# so the reference is this NumPy 2.3.3 model of the same recurrence: `v_0 = b / ||b||`, `v_{-1} = 0`,
+# `beta_{-1} = 0`; for `j = 0..k-1`, `w = A v_j - beta_{j-1} v_{j-1}`, `alpha_j = v_j . w`,
+# `w -= alpha_j v_j`, `beta_j = ||w||`; `beta_j == 0` stops with `steps = j`, otherwise
+# `v_{j+1} = w / beta_j`. `b = 0` gives the zero result with `steps = 0`.
+def lanczos_model(A, b, k):
+    n = len(b)
+    V = np.zeros((k + 1, n))
+    alpha = np.zeros(k)
+    beta = np.zeros(k)
+    nb = np.linalg.norm(b)
+    if nb == 0:
+        return V, alpha, beta, 0
+    V[0] = b / nb
+    vprev = np.zeros(n)
+    bprev = 0.0
+    steps = k
+    for j in range(k):
+        w = A @ V[j] - bprev * vprev
+        alpha[j] = V[j] @ w
+        w = w - alpha[j] * V[j]
+        beta[j] = np.linalg.norm(w)
+        if beta[j] == 0:
+            steps = j
+            break
+        V[j + 1] = w / beta[j]
+        vprev = V[j]
+        bprev = beta[j]
+    return V, alpha, beta, steps
+
+
+def lanczos_checks(A, V, alpha, beta, k, name):
+    # `A V_k = V_{k+1} T_k` with `T_k` tridiagonal (`beta_{k-1}` couples to `v_k`), `V^T V = I`
+    T = np.zeros((k + 1, k))
+    for j in range(k):
+        T[j, j] = alpha[j]
+        T[j + 1, j] = beta[j]
+        if j > 0:
+            T[j - 1, j] = beta[j - 1]
+    print(name, "max |A V_k - V_{k+1} T_k| =", repr(float(np.abs(A @ V[:k].T - V.T @ T).max())),
+          " max |V^T V - I| =", repr(float(np.abs(V @ V.T - np.eye(k + 1)).max())))
+
+
+# the symmetric matrices `S[i, j] = (((7 (i + j) + 3 i j + (i + j)^2) % m) - c) / d`: 8x8 with
+# `(m, c, d) = (11, 5, 4)`, 50x50 with `(101, 50, 50)`
+def lan_sym(n, m, c, d):
+    return np.array([[(((7 * (i + j) + 3 * i * j + (i + j) ** 2) % m) - c) / d for j in range(n)]
+                     for i in range(n)])
+
+
+lan_a8 = lan_sym(8, 11, 5, 4)
+lan_b8 = np.array([1.0, -1.0, 2.0, 0.5, -2.0, 1.0, 3.0, -0.5])
+Vl8, al8, be8, stl8 = lanczos_model(lan_a8, lan_b8, 5)
+print("lanczos 8x8 k=5: steps", stl8, " alpha =", repr(al8.tolist()), " beta =", repr(be8.tolist()))
+print("lanczos 8x8 k=5: V =", repr(Vl8.tolist()))
+lanczos_checks(lan_a8, Vl8, al8, be8, 5, "lanczos 8x8 k=5:")
+lan_a50 = lan_sym(50, 101, 50, 50)
+lan_b50 = np.array([i - 20.0 for i in range(50)])
+Vl50, al50, be50, stl50 = lanczos_model(lan_a50, lan_b50, 20)
+print("lanczos 50x50 k=20: steps", stl50, " sum alpha", repr(float(al50.sum())),
+      " sum beta", repr(float(be50.sum())), " alpha[0], alpha[19], beta[0], beta[19]:",
+      [repr(float(x)) for x in (al50[0], al50[19], be50[0], be50[19])])
+lanczos_checks(lan_a50, Vl50, al50, be50, 20, "lanczos 50x50 k=20:")
+# against the Arnoldi model on the same matrix: `alpha = diag H`, `beta = subdiag H`, `H` tridiagonal
+Va50, Ha50, sta50 = arnoldi_model(lan_a50, lan_b50, 20)
+print("lanczos vs arnoldi 50x50 k=20: max |alpha - diag H| =",
+      repr(float(np.abs(al50 - np.diag(Ha50[:20])).max())),
+      " max |beta - subdiag H| =", repr(float(np.abs(be50 - Ha50[np.arange(1, 21), np.arange(20)]).max())),
+      " max |H above the superdiagonal| =",
+      repr(float(max(abs(Ha50[i, j]) for i in range(21) for j in range(20) if j > i + 0 and i < j - 1))),
+      " max |H[j-1,j] - beta[j-1]| =",
+      repr(float(max(abs(Ha50[j - 1, j] - be50[j - 1]) for j in range(1, 20)))),
+      " max |V_lanczos - V_arnoldi| =", repr(float(np.abs(Vl50 - Va50).max())))
+# exact breakdown (dyadic arithmetic): `A = diag(1, 1, 3, 3)`, `b = (1, 1, 1, 1)`, `k = 4`:
+# `v_0 = (1/2)(1,1,1,1)`, `alpha_0 = 2`, `beta_0 = 1`, `v_1 = (1/2)(-1,-1,1,1)`, `alpha_1 = 2`,
+# `beta_1 = 0`: `steps = 1`
+Vb, alb, beb, stb = lanczos_model(np.diag([1.0, 1.0, 3.0, 3.0]), np.ones(4), 4)
+print("lanczos diag(1,1,3,3) b=1 k=4: steps", stb, " alpha =", repr(alb.tolist()),
+      " beta =", repr(beb.tolist()), " V =", repr(Vb.tolist()))
+
+# Linear algebra: Ritz values (`Arnoldi.ritzValues`, `LanczosCoeffs.ritzValues`): the eigenvalues of
+# the leading `m x m` block of `H_k` / `T_k`, `m = min(steps + 1, k)`, by `numpy.linalg.eigvals`
+# (nonsymmetric, sorted by `(re, im)`) and `numpy.linalg.eigvalsh` (symmetric, ascending), NumPy 2.3.3,
+# of the blocks of the models above.
+def sort_eigs(ev):
+    return sorted([(float(z.real), float(z.imag)) for z in ev])
+
+
+print("ritz arnoldi 6x6 k=4: eigvals(H[:4,:4]) sorted =", repr(sort_eigs(np.linalg.eigvals(H6[:4, :4]))))
+
+
+def tridiag(alpha, beta, m):
+    return np.diag(alpha[:m]) + np.diag(beta[:m - 1], 1) + np.diag(beta[:m - 1], -1)
+
+
+print("ritz lanczos 8x8 k=5: eigvalsh(T_5) =", repr(np.linalg.eigvalsh(tridiag(al8, be8, 5)).tolist()))
+print("ritz lanczos 50x50 k=20: eigvalsh(T_20) =",
+      repr(np.linalg.eigvalsh(tridiag(al50, be50, 20)).tolist()),
+      " smallest eigenvalue of A =", repr(float(np.linalg.eigvalsh(lan_a50)[0])))
+# breakdown: the cyclic shift gives the cube roots of unity, `diag(1, 1, 3, 3)` with `b = (1, 1, 1, 1)`
+# gives the eigenvalues 1 and 3 of `T_2 = [[2, 1], [1, 2]]`
+print("ritz shift3 k=4: eigvals(H[:3,:3]) sorted =", repr(sort_eigs(np.linalg.eigvals(Hs_[:3, :3]))))
+print("ritz diag(1,1,3,3) k=4: eigvalsh(T_2) =", repr(np.linalg.eigvalsh(tridiag(alb, beb, 2)).tolist()))
+# `Examples.ritzValues`: Lanczos on the 1D Laplacian tridiag(-1, 2, -1) of size 20 with `b = ones`,
+# `k = 5`, whose `T_5` eigenvalues are the Ritz values; the eigenvalues of the Laplacian are
+# `2 - 2 cos(j pi / 21)`
+lap20 = 2 * np.eye(20) - np.eye(20, k=1) - np.eye(20, k=-1)
+Vlap, allap, belap, stlap = lanczos_model(lap20, np.ones(20), 5)
+print("ritz Examples.ritzValues: steps", stlap, " alpha =", repr(allap.tolist()), " beta =",
+      repr(belap.tolist()), " eigvalsh(T_5) =", repr(np.linalg.eigvalsh(tridiag(allap, belap, 5)).tolist()),
+      " extreme eigenvalues of A =", repr(np.linalg.eigvalsh(lap20)[[0, -1]].tolist()))
+
+# Benchmark `linalg.eigen-iterative` (`bench/problems/linalg.eigen-iterative.json`) and its tests:
+# `k = 60` steps of the Lanczos recurrence of `lanczosCoeffs` on the 1D Laplacian `tridiag(-1, 2, -1)`
+# of size `n = 2000` with `b = ones`, then the Ritz values (`scipy.linalg.eigh_tridiagonal` of the
+# `alpha`, `beta` of the model above, NumPy 2.3.3 / SciPy 1.16.2); the checksum is the largest.
+# SciPy has no fixed-`k` Lanczos (`eigsh` restarts), so the SciPy runner times this recurrence.
+import scipy.sparse as sp
+from scipy.linalg import eigh_tridiagonal
+
+
+def lanczos_ritz_max(n, k):
+    A = sp.diags([-np.ones(n - 1), 2.0 * np.ones(n), -np.ones(n - 1)], [-1, 0, 1], format="csr")
+    alpha = np.zeros(k)
+    beta = np.zeros(k)
+    v = np.ones(n) / np.sqrt(float(n))
+    vprev = np.zeros(n)
+    bprev = 0.0
+    for j in range(k):
+        w = A @ v - bprev * vprev
+        alpha[j] = v @ w
+        w = w - alpha[j] * v
+        beta[j] = np.linalg.norm(w)
+        vprev, v, bprev = v, w / beta[j], beta[j]
+    ev = eigh_tridiagonal(alpha, beta[:k - 1], eigvals_only=True)
+    return float(ev.max()), float(ev.min())
+
+
+rmax, rmin = lanczos_ritz_max(2000, 60)
+print("benchmark linalg.eigen-iterative: n = 2000, k = 60: largest Ritz value", repr(rmax),
+      " smallest", repr(rmin), " lambda_max(A) =", repr(2 - 2 * np.cos(2000 * np.pi / 2001)))
+
+# Phase 7: conjugate gradients (`LinearAlgebra.cgInPlace`, `Impl/CG.lean`, `checkCGWith`).
+# `cg_model` is the recurrence of `cgInPlace`, event by event, in NumPy 2.3.3 (the same arithmetic
+# as the Lean code up to the order of summation of the dot products and norms). Order of the tests:
+# the stopping test `||r|| <= max(rtol ||b||, atol)` for `x0`, then the breakdown `rho0 <= 0`; each
+# iteration `q = A p`, `delta = p.q`, breakdown `delta <= 0` (counted, `x` unchanged),
+# `x += alpha p`, `r -= alpha q`, the iteration is counted, stopping test, budget (`maxIter`),
+# `z = M r`, `rho' = r.z`, breakdown `rho' <= 0`, `p = z + (rho'/rho) p`; then
+# `matvecs = iterations + 2`. `scipy.sparse.linalg.cg` (SciPy 1.16.2) stops on `||r|| <
+# max(atol, rtol ||b||)` at the start of the next iteration and reports no iteration count, so it
+# is compared by `x` only.
+from scipy.sparse.linalg import cg as sp_cg, LinearOperator
+
+
+def cg_model(A, b, x0, rtol=1e-5, atol=0.0, maxiter=0, Minv=None):
+    n = len(b)
+    A = np.asarray(A)
+    mv = (lambda v: A @ v) if not callable(A) else A
+    M = Minv if Minv is not None else (lambda r: r.copy())
+    thr = max(rtol * np.linalg.norm(b), atol)
+    budget = maxiter if maxiter != 0 else 10 * n
+    x = x0.copy()
+    r = b - mv(x)
+    if np.linalg.norm(r) <= thr:
+        return x, "converged", 0, 2
+    z = M(r)
+    rho = r @ z
+    if rho <= 0:
+        return x, "breakdown", 0, 2
+    p = z.copy()
+    its = 0
+    status = "maxIter"
+    while its < budget:
+        q = mv(p)
+        delta = p @ q
+        if delta <= 0:
+            its += 1
+            status = "breakdown"
+            break
+        alpha = rho / delta
+        x = x + alpha * p
+        r = r - alpha * q
+        its += 1
+        if np.linalg.norm(r) <= thr:
+            status = "converged"
+            break
+        if its == budget:
+            status = "maxIter"
+            break
+        z = M(r)
+        rho2 = r @ z
+        if rho2 <= 0:
+            status = "breakdown"
+            break
+        p = z + (rho2 / rho) * p
+        rho = rho2
+    return x, status, its, its + 2
+
+
+def cg_scipy(A, b, x0, rtol=1e-5, atol=0.0, maxiter=None, Minv=None):
+    n = len(b)
+    M = None if Minv is None else LinearOperator((n, n), matvec=Minv)
+    x, info = sp_cg(A, b, x0=x0, rtol=rtol, atol=atol, maxiter=maxiter, M=M)
+    return x, info
+
+
+def cg_report(name, A, b, x0, rtol, atol=0.0, maxiter=0, Minv=None, scipy_maxiter=None):
+    xm, st, its, mv = cg_model(A, b, x0, rtol, atol, maxiter, Minv)
+    xs, info = cg_scipy(A, b, x0, rtol, atol, scipy_maxiter, Minv)
+    res = np.linalg.norm(b - A @ xm)
+    print(f"cg {name}: model status {st} iterations {its} matvecs {mv} residual {res!r}"
+          f" |x_model - x_scipy|_max {np.abs(xm - xs).max()!r} scipy info {info}")
+    print(f"cg {name}: x_model sum {float(xm.sum())!r} sum|x| {float(np.abs(xm).sum())!r}"
+          f" x_scipy sum {float(xs.sum())!r}")
+    return xm, xs
+
+
+lap20c = 2 * np.eye(20) - np.eye(20, k=1) - np.eye(20, k=-1)
+ones20 = np.ones(20)
+xex20 = np.array([(i + 1) * (20 - i) / 2 for i in range(20)])
+print("cg laplacian20: exact solution error of A x*=b:", np.abs(lap20c @ xex20 - ones20).max())
+xm, xs = cg_report("laplacian20 rtol 1e-10", lap20c, ones20, np.zeros(20), 1e-10)
+print("cg laplacian20: |x_model - exact| =", np.abs(xm - xex20).max(), " |x_scipy - exact| =",
+      np.abs(xs - xex20).max(), " ||b - A x_model|| =", np.linalg.norm(ones20 - lap20c @ xm))
+print("cg laplacian20: x_model =", repr(xm.tolist()))
+for mi in (3, 7):
+    xm, xs = cg_report(f"laplacian20 maxIter {mi}", lap20c, ones20, np.zeros(20), 1e-10,
+                       maxiter=mi, scipy_maxiter=mi)
+    print(f"cg laplacian20 maxIter {mi}: x_model =", repr(xm.tolist()))
+
+n50 = 50
+cho50 = np.array([[60.0 if i == j else (((7 * (i + j) + i * j) % 11) - 5.0) / 10.0
+                   for j in range(n50)] for i in range(n50)])
+b50 = np.array([i - 20.0 for i in range(n50)])
+print("cg cholD50: symmetric", np.abs(cho50 - cho50.T).max(), " min eig",
+      np.linalg.eigvalsh(cho50)[0], " cond", np.linalg.cond(cho50))
+xm, xs = cg_report("choleskyD50 rtol 1e-10", cho50, b50, np.zeros(n50), 1e-10)
+xd = np.linalg.solve(cho50, b50)
+print("cg cholD50: |x_model - solve| =", np.abs(xm - xd).max(), " sum solve =", repr(float(xd.sum())))
+dg = np.diag(cho50)
+xmj, xsj = cg_report("choleskyD50 Jacobi rtol 1e-10", cho50, b50, np.zeros(n50), 1e-10,
+                     Minv=lambda r: r / dg)
+# the scaled matrix S A S, S = diag(1 + (i % 4) / 2): Jacobi is no longer a scalar
+sc50 = np.array([1.0 + (i % 4) / 2 for i in range(n50)])
+cgs50 = (sc50[:, None] * cho50) * sc50[None, :]
+dgs = np.diag(cgs50)
+print("cg scaled50: min eig", np.linalg.eigvalsh(cgs50)[0], " cond", np.linalg.cond(cgs50))
+xm, xs = cg_report("scaled50 rtol 1e-10", cgs50, b50, np.zeros(n50), 1e-10)
+xmj, xsj = cg_report("scaled50 Jacobi rtol 1e-10", cgs50, b50, np.zeros(n50), 1e-10,
+                     Minv=lambda r: r / dgs)
+xds = np.linalg.solve(cgs50, b50)
+print("cg scaled50: |x_model - solve| =", np.abs(xm - xds).max(), " |x_jacobi - solve| =",
+      np.abs(xmj - xds).max(), " sum solve =", repr(float(xds.sum())))
+# `x0 = 0` versus a generic `x0`
+x0g = np.array([((3 * i) % 7) - 3.0 for i in range(n50)])
+xm, xs = cg_report("choleskyD50 x0 generic rtol 1e-10", cho50, b50, x0g, 1e-10)
+# exact `x0`: 0 iterations, converged, matvecs = 2; `b = 0`: 0 iterations
+print("cg exact x0:", cg_model(lap20c, ones20, xex20, 1e-10)[1:])
+print("cg b = 0:", cg_model(lap20c, np.zeros(20), np.zeros(20), 1e-10)[1:])
+xm, xs = cg_report("laplacian20 b = 0, x0 = ones, atol 1e-8", lap20c, np.zeros(20), ones20, 1e-10,
+                   atol=1e-8)
+# breakdowns (dyadic data, exact in Float)
+Ai = np.diag([1.0, -2.0])
+print("cg breakdown delta:", cg_model(Ai, np.array([1.0, 1.0]), np.zeros(2), 1e-5))
+print("cg breakdown rho0 (M = -I):",
+      cg_model(np.diag([2.0, 3.0]), np.array([1.0, 2.0]), np.zeros(2), 1e-5, Minv=lambda r: -r))
+print("cg breakdown rho' (A = 2 I, rtol = atol = -1):",
+      cg_model(2 * np.eye(2), np.array([1.0, 2.0]), np.zeros(2), -1.0, -1.0))
+print("cg exact x0 with negative threshold (rho0 = 0):",
+      cg_model(lap20c, ones20, xex20, -1.0, -1.0)[1:])
+# entries 0, 17 and 49 of the iterates of the three 50x50 cases (`b_i = i - 20`, `rtol = 1e-10`)
+for name, Am, Mi in [("choleskyD50", cho50, None), ("scaled50", cgs50, None),
+                     ("scaled50 Jacobi", cgs50, lambda r: r / dgs)]:
+    xm_, _, its_, _ = cg_model(Am, b50, np.zeros(n50), 1e-10, Minv=Mi)
+    print(f"cg {name} (its {its_}): x[0], x[17], x[49] =", repr(xm_[[0, 17, 49]].tolist()),
+          " sum", repr(float(xm_.sum())), " sum|x|", repr(float(np.abs(xm_).sum())))
+
+# Phase 7: one GMRES cycle (`Impl/GMRES.lean`, `GMRES.cycle`, `checkGMRESCycle`). `gmres_cycle_model`
+# is the cycle event by event in NumPy 2.3.3 (the same arithmetic as the Lean code up to the order
+# of summation of the dot products and norms): from `v_0 = (1 / beta) r_0`, `g = beta e_0`, step `j`
+# is `z = M v_j`, `w = A z`, modified Gram-Schmidt `h[i, j] = v_i . w`, `w -= h[i, j] v_i` for
+# `i = 0..j`, `h[j+1, j] = ||w||`; the earlier rotations `i = 0..j-1` map
+# `(a, b) = (h[i, j], h[i+1, j])` to `(c_i a + s_i b, -s_i a + c_i b)`; the new rotation is
+# `givens(h[j, j], h[j+1, j])` (scaled as `Impl/Givens.lean`), `h[j, j] = c a + s b`,
+# `h[j+1, j] = 0`, `g[j+1] = -s g[j]`, `g[j] = c g[j]`. A step with `||w|| == 0` is a lucky
+# breakdown (`converged` if `r_jj != 0`, `breakdown` with one solution column fewer if
+# `r_jj == 0`); otherwise `v_{j+1} = (1 / ||w||) w` and the stopping test `|g[j+1]| <= thr`.
+# `fuel` is the iteration budget (`maxIter` when it runs out); a full cycle returns `None`.
+def givens_model(a, b):
+    m = max(abs(a), abs(b))
+    if m == 0:
+        return 1.0, 0.0
+    x, y = a / m, b / m
+    r = m * np.sqrt(x * x + y * y)
+    return a / r, b / r
+
+
+def gmres_cycle_model(A, r0, m, thr=-1.0, fuel=None, Minv=None):
+    n = len(r0)
+    M = Minv if Minv is not None else (lambda v: v.copy())
+    fuel = m + 1 if fuel is None else fuel
+    V = np.zeros((m + 1, n))
+    H = np.zeros((m + 1, m))      # rotated in place
+    Hu = np.zeros((m + 1, m))     # the unrotated H-bar, for the least squares check
+    cs, sn, g = np.zeros(m), np.zeros(m), np.zeros(m + 1)
+    beta = np.linalg.norm(r0)
+    V[0] = (1 / beta) * r0
+    g[0] = beta
+    j, out = 0, None
+    while True:
+        if fuel == 0:
+            return V, H, Hu, cs, sn, g, j, j, "maxIter"
+        if j >= m:
+            return V, H, Hu, cs, sn, g, j, j, None
+        fuel -= 1
+        w = A @ M(V[j])
+        for i in range(j + 1):
+            H[i, j] = V[i] @ w
+            w = w - H[i, j] * V[i]
+        bnorm = np.linalg.norm(w)
+        H[j + 1, j] = bnorm
+        Hu[:, j] = H[:, j]
+        for i in range(j):
+            a, b = H[i, j], H[i + 1, j]
+            H[i, j], H[i + 1, j] = cs[i] * a + sn[i] * b, -sn[i] * a + cs[i] * b
+        a, b = H[j, j], H[j + 1, j]
+        c, s = givens_model(a, b)
+        H[j, j] = c * a + s * b
+        H[j + 1, j] = 0.0
+        g[j + 1] = -s * g[j]
+        g[j] = c * g[j]
+        cs[j], sn[j] = c, s
+        if bnorm == 0:
+            if H[j, j] == 0:
+                return V, H, Hu, cs, sn, g, j + 1, j, "breakdown"
+            return V, H, Hu, cs, sn, g, j + 1, j + 1, "converged"
+        V[j + 1] = (1 / bnorm) * w
+        if abs(g[j + 1]) <= thr:
+            return V, H, Hu, cs, sn, g, j + 1, j + 1, "converged"
+        j += 1
+
+
+from scipy.linalg import solve_triangular
+
+# the generic nonsymmetric 6x6 `ar_a6` with `r_0 = ar_b6` (so `v_0` is that of the Arnoldi test)
+# and `m = 4`, no preconditioner, threshold -1 (never passes)
+Vg, Hg, Hug, csg, sng, gg, stg, colg, outg = gmres_cycle_model(ar_a6, ar_b6, 4)
+print("gmres cycle 6x6 m=4: steps", stg, " columns", colg, " outcome", outg)
+print("gmres cycle 6x6 m=4: unrotated H-bar equals the Arnoldi model:",
+      np.abs(Hug - H6).max(), " basis:", np.abs(Vg - V6).max())
+print("gmres cycle 6x6 m=4: rotated h =", repr(Hg.tolist()))
+print("gmres cycle 6x6 m=4: g =", repr(gg.tolist()))
+print("gmres cycle 6x6 m=4: cs =", repr(csg.tolist()), " sn =", repr(sng.tolist()))
+print("gmres cycle 6x6 m=4: V =", repr(Vg.tolist()))
+beta6 = np.linalg.norm(ar_b6)
+e0b = np.zeros(5)
+e0b[0] = beta6
+ylq = np.linalg.lstsq(Hug, e0b, rcond=None)[0]
+print("gmres cycle 6x6 m=4: min_y ||beta e_0 - H y|| (lstsq) =", repr(float(np.linalg.norm(e0b - Hug @ ylq))),
+      " |g[4]| =", repr(float(abs(gg[4]))))
+yg = solve_triangular(Hg[:4, :4], gg[:4], lower=False)
+print("gmres cycle 6x6 m=4: y (solve_triangular) =", repr(yg.tolist()),
+      " |y - y_lstsq| =", np.abs(yg - ylq).max())
+xg = Vg[:4].T @ yg
+print("gmres cycle 6x6 m=4: V y =", repr(xg.tolist()),
+      " ||b - A V y|| =", repr(float(np.linalg.norm(ar_b6 - ar_a6 @ xg))))
+# stopping test in the middle of the cycle: |g| after each step, and the budget
+# (the residual after step `j` is `|g[j+1]|` at that time, `beta |s_0 ... s_j|`; the final `g[j+1]`
+# is that value times `c_{j+1}`)
+print("gmres cycle 6x6 m=4: residual after each step =",
+      repr([float(beta6 * np.prod(np.abs(sng[:j + 1]))) for j in range(4)]))
+r = gmres_cycle_model(ar_a6, ar_b6, 4, thr=3.0)
+print("gmres cycle 6x6 m=4 thr = 3: steps", r[6], " columns", r[7], " outcome", r[8],
+      " |g[3]| =", repr(float(abs(r[5][3]))))
+r = gmres_cycle_model(ar_a6, ar_b6, 4, fuel=2)
+print("gmres cycle 6x6 m=4 fuel 2: steps", r[6], " columns", r[7], " outcome", r[8],
+      " g[0..3) =", repr(r[5][:3].tolist()))
+# exact lucky breakdowns: the cyclic shift of size 3 and the nilpotent shift, b = e_0, m = 4
+for name, Ab in [("cyclic shift", shift3),
+                 ("nilpotent shift", np.array([[0.0, 0, 0], [1, 0, 0], [0, 1, 0]]))]:
+    Vb, Hb, Hub, csb, snb, gb, stb, colb, outb = gmres_cycle_model(Ab, np.array([1.0, 0, 0]), 4)
+    yb = solve_triangular(Hb[:colb, :colb], gb[:colb], lower=False) if colb > 0 else np.zeros(0)
+    xb = Vb[:colb].T @ yb
+    print(f"gmres cycle {name} m=4: steps {stb} columns {colb} outcome {outb}"
+          f" h[3,2] unrotated {Hub[3, 2]} r22 {Hb[2, 2]}")
+    print(f"gmres cycle {name} m=4: rotated h =", repr(Hb.tolist()), " g =", repr(gb.tolist()),
+          " cs =", repr(csb.tolist()), " sn =", repr(snb.tolist()))
+    print(f"gmres cycle {name} m=4: y =", repr(yb.tolist()), " x = V y =", repr(xb.tolist()),
+          " ||b - A x|| =", np.linalg.norm(np.array([1.0, 0, 0]) - Ab @ xb))
+
+# Phase 7: restarted GMRES (`LinearAlgebra.gmresInPlace`, `Impl/GMRES.lean`, `checkGMRESWith`).
+# `gmres_model` is the driver of `GMRES.outer`/`gmresInPlace` around `gmres_cycle_model`: every
+# cycle computes `r = b - A x`, `beta = ||r||` and counts itself; `beta <= thr` or `beta == 0`
+# (negative threshold) is `converged`, `maxIt <= its` is `maxIter`; otherwise a cycle of length `m`
+# (`restart`, or `maxIt = 10 n` for `restart = 0`) with the budget `maxIt - its`, `y` by back
+# substitution of its `c` columns, `x += M (V y)`; the run stops with the cycle's outcome, a full
+# cycle (`None`) is followed by the next one. `matvecs = iterations + cycles + 1`.
+# `scipy.sparse.linalg.gmres` (SciPy 1.16.2) counts restart cycles in `maxiter`, applies `M` on the
+# left and stops on `||b - A x|| <= max(atol, rtol ||b||)`: it is compared by `x` only, unpreconditioned.
+from scipy.sparse.linalg import gmres as sp_gmres
+
+
+def gmres_model(A, b, x0, rtol=1e-5, atol=0.0, maxiter=0, restart=20, Minv=None):
+    n = len(b)
+    max_it = maxiter if maxiter != 0 else 10 * n
+    m = max_it if restart == 0 else restart
+    M = Minv if Minv is not None else (lambda v: v.copy())
+    thr = max(rtol * np.linalg.norm(b), atol)
+    x = x0.copy()
+    its = cycles = 0
+    for _ in range(max_it + 1):
+        r = b - A @ x
+        beta = np.linalg.norm(r)
+        cycles += 1
+        if beta <= thr or beta == 0:
+            return x, "converged", its, cycles, its + cycles + 1
+        if max_it <= its:
+            return x, "maxIter", its, cycles, its + cycles + 1
+        V, H, Hu, cs, sn, g, steps, c, out = gmres_cycle_model(A, r, m, thr, max_it - its, Minv)
+        y = solve_triangular(H[:c, :c], g[:c], lower=False) if c > 0 else np.zeros(0)
+        u = V[:c].T @ y if c > 0 else np.zeros(n)
+        x = x + M(u)
+        its += steps
+        if out is not None:
+            return x, out, its, cycles, its + cycles + 1
+    return x, "maxIter", its, cycles, its + cycles + 1
+
+
+def gmres_report(name, A, b, x0, idx=(0, 17, 49), **kw):
+    x, st, its, cyc, mv = gmres_model(A, b, x0, **kw)
+    res = float(np.linalg.norm(b - A @ x))
+    print(f"gmres {name}: status {st} iterations {its} cycles {cyc} matvecs {mv} residual {res!r}"
+          f" x[idx] = {repr(x[list(idx)].tolist())} sum {float(x.sum())!r} sum|x| {float(np.abs(x).sum())!r}")
+    return x
+
+
+# `Examples.gmresConvection`: tridiag(-1.5, 2, -0.5) of size 10, b = 1, x0 = 0, rtol = 1e-10,
+# the default restart 20
+conv10 = 2 * np.eye(10) - 1.5 * np.eye(10, k=-1) - 0.5 * np.eye(10, k=1)
+ones10 = np.ones(10)
+xc = gmres_report("convection10 rtol 1e-10", conv10, ones10, np.zeros(10), idx=(0, 4, 9), rtol=1e-10)
+xcs, infocs = sp_gmres(conv10, ones10, x0=np.zeros(10), rtol=1e-10, atol=0.0, restart=20, maxiter=10)
+xce = np.linalg.solve(conv10, ones10)
+print("gmres convection10: solve x =", repr(xce.tolist()), " |model - solve| =",
+      np.abs(xc - xce).max(), " scipy info", infocs, " |scipy - solve| =", np.abs(xcs - xce).max(),
+      " |model - scipy| =", np.abs(xc - xcs).max())
+
+xc4 = gmres_report("convection10 restart 4 rtol 1e-10", conv10, ones10, np.zeros(10), idx=(0, 4, 9),
+                   rtol=1e-10, restart=4)
+print("gmres convection10 restart 4: |model - solve| =", np.abs(xc4 - xce).max())
+
+# the nonsymmetric 50x50 `gmresA50 = diag(30 s_i^2) + off`, `off_ij = (((5 i + 11 j + 3 i j + 2 i^2)
+# % 13) - 6) / 4` (the `arnoldiA6` formula), `s_i = 1 + (i % 4) / 2`, `b_i = i - 20`
+gs50 = np.array([1.0 + (i % 4) / 2 for i in range(n50)])
+goff50 = np.array([[(((5 * i + 11 * j + 3 * i * j + 2 * i * i) % 13) - 6.0) / 4.0
+                    for j in range(n50)] for i in range(n50)])
+gA50 = np.diag(30.0 * gs50 * gs50) + goff50
+gdg = np.diag(gA50)
+print("gmres gA50: cond", np.linalg.cond(gA50), " min |eig|", np.abs(np.linalg.eigvals(gA50)).min(),
+      " asymmetry", np.abs(gA50 - gA50.T).max())
+xg_ex = np.linalg.solve(gA50, b50)
+print("gmres gA50: solve x[0, 17, 49] =", repr(xg_ex[[0, 17, 49]].tolist()), " sum",
+      repr(float(xg_ex.sum())))
+for rs in (0, 5):
+    xs_, info_ = sp_gmres(gA50, b50, x0=np.zeros(n50), rtol=1e-10, atol=0.0,
+                          restart=(n50 if rs == 0 else rs), maxiter=200)
+    print(f"gmres gA50 scipy restart {rs or 'none'}: info {info_} x[0, 17, 49] ="
+          f" {repr(xs_[[0, 17, 49]].tolist())} sum {float(xs_.sum())!r}"
+          f" ||b - A x|| {np.linalg.norm(b50 - gA50 @ xs_)!r} |scipy - solve| {np.abs(xs_ - xg_ex).max()!r}")
+    for jac in (False, True):
+        xm_ = gmres_report(f"gA50 restart {rs} {'Jacobi' if jac else 'plain'} rtol 1e-10", gA50, b50,
+                           np.zeros(n50), rtol=1e-10, restart=rs,
+                           Minv=(lambda v: v / gdg) if jac else None)
+        print(f"   |model - solve| {np.abs(xm_ - xg_ex).max()!r} |model - scipy| {np.abs(xm_ - xs_).max()!r}")
+# the budget: restart 0 is one cycle of length maxIter, restart 5 several; the budget ends the
+# run inside a cycle (maxIter 12, restart 5: 5 + 5 + 2) or at the end of one (maxIter 10)
+gmres_report("gA50 restart 0 maxIter 5", gA50, b50, np.zeros(n50), rtol=1e-10, restart=0, maxiter=5)
+gmres_report("gA50 restart 5 maxIter 12", gA50, b50, np.zeros(n50), rtol=1e-10, restart=5, maxiter=12)
+gmres_report("gA50 restart 5 maxIter 10", gA50, b50, np.zeros(n50), rtol=1e-10, restart=5, maxiter=10)
+gmres_report("gA50 restart 0 Jacobi maxIter 12 (converges in 12)", gA50, b50, np.zeros(n50),
+             rtol=1e-10, restart=0, maxiter=12, Minv=lambda v: v / gdg)
+gmres_report("gA50 restart 0 Jacobi maxIter 11", gA50, b50, np.zeros(n50), rtol=1e-10,
+             restart=0, maxiter=11, Minv=lambda v: v / gdg)
+# exact `x0` and `b = 0`
+print("gmres exact x0:", gmres_model(lap20c, ones20, xex20, rtol=1e-10)[1:])
+print("gmres exact x0, negative threshold:", gmres_model(lap20c, ones20, xex20, rtol=-1.0, atol=-1.0)[1:])
+print("gmres b = 0:", gmres_model(lap20c, np.zeros(20), np.zeros(20), rtol=1e-10)[1:])
+xz = gmres_report("laplacian20 b = 0, x0 = ones, atol 1e-8", lap20c, np.zeros(20), ones20, idx=(0, 10, 19),
+                  rtol=1e-10, atol=1e-8)
+# exact lucky breakdowns (cyclic shift: converged; nilpotent shift: breakdown) and the stagnation
+# of GMRES(2) on the cyclic shift
+shift3g = np.array([[0.0, 0, 1], [1, 0, 0], [0, 1, 0]])
+nil3g = np.array([[0.0, 0, 0], [1, 0, 0], [0, 1, 0]])
+e0g = np.array([1.0, 0, 0])
+for name, Ab, kw in [("cyclic shift", shift3g, {}), ("nilpotent shift", nil3g, {}),
+                     ("cyclic shift restart 3", shift3g, {"restart": 3}),
+                     ("cyclic shift restart 2 (stagnates)", shift3g, {"restart": 2})]:
+    gmres_report(name, Ab, e0g, np.zeros(3), idx=(0, 1, 2), **kw)
+
+# Benchmark `linalg.iterative` (`bench/problems/linalg.iterative.json`): `LinearAlgebra.cg` on the
+# matrix-free 1D Laplacian `tridiag(-1, 2, -1)` of size `n = 1000` with `b = 1`, `x0 = 0`,
+# `rtol = 1e-10`, `atol = 0` (`scipy.sparse.linalg.cg`, SciPy 1.16.2, and `cg_model` of this
+# script). With `b = 1` the Krylov space has dimension `n / 2`, so CG terminates exactly after 500
+# iterations and, the data being dyadic, returns the exact integers `x_i = (i + 1)(n - i) / 2`:
+# the largest entry is `125250.0` (error `0.0` in float64) whatever `rtol` is. The tracked and the
+# recomputed residual norms agree at every iteration (they are `566.39…`, `354.26…`, `142.13…`, `2.0`
+# after 100, 250, 400, 499 iterations and exactly `0` at 500).
+import scipy.sparse as sp_bench
+
+n_it = 1000
+a_it = sp_bench.diags([-np.ones(n_it - 1), 2.0 * np.ones(n_it), -np.ones(n_it - 1)], [-1, 0, 1],
+                      format="csr")
+b_it = np.ones(n_it)
+x_it, info_it = sp_cg(a_it, b_it, rtol=1e-10, atol=0.0)
+xe_it = np.array([(i + 1) * (n_it - i) / 2 for i in range(n_it)])
+print("benchmark linalg.iterative: n = 1000, rtol = 1e-10: scipy info", info_it,
+      " x_max", repr(float(x_it.max())), " |x - exact|_max", float(np.abs(x_it - xe_it).max()),
+      " exact max", repr(float(xe_it.max())))

@@ -16,9 +16,15 @@ on the whole line, `Quad.Rule.gaussLegendre`, `Quad.Rule.composite`) and the fou
 (`Interp.interp1D` with `linear`, `cubicSpline` and `lagrange`, `Interp.Interp2D.eval`), and the six
 optimization rows (`Optim.minimize1D` on `quad_plus_sin`, `Optim.nelderMead`, `Optim.minimize` with
 `.bfgs` and `.lbfgs` and `Optim.minimizeNewton` on Rosenbrock, `Optim.minimize` with
-`.gradientDescent` on a convex quadratic), and the ODE rows (`ODE.solve` with `.dopri5` on
+`.gradientDescent` on a convex quadratic), the ODE rows (`ODE.solve` with `.dopri5` on
 `lotka_volterra`, `van_der_pol` and `decay`, `ODE.solveFinalInPlace` with `.dopri5` and an in-place
-right-hand side on the method-of-lines `heat1d`), all at `Float`. A row may have several problem
+right-hand side on the method-of-lines `heat1d`), and the dense solve `LinearAlgebra.LU.factor` with
+`LU.solve` on a 100×100 diagonally dominant matrix and the least squares solve `LinearAlgebra.lstsq`
+(Householder QR) on a 200×50 matrix, `LinearAlgebra.schur` with `Schur.eigenvalues` on a 100×100
+dense nonsymmetric matrix, `LinearAlgebra.svd` (one-sided Jacobi, `U`, `σ` and `V` formed) on a
+100×50 dense matrix, `LinearAlgebra.lanczosCoeffs` with `LanczosCoeffs.ritzValues` (60 steps on
+the matrix-free 1D Laplacian of size 2000) and `LinearAlgebra.cg` (conjugate gradients on the
+matrix-free 1D Laplacian of size 1000 with `b = 1`), all at `Float`. A row may have several problem
 files, `<row id>.json` and `<row id>.<problem>.json`; the `id` of a line is the file stem. A problem
 whose `entry`/`function` is not in the catalogue is reported as `unsupported`. Measure as in
 `ai/notes/design.md` §8: a warm-up call, the minimum and the median of `repetitions` calls,
@@ -172,6 +178,87 @@ def getNat (j : Json) (key : String) : IO Nat :=
   match j.getObjValAs? Nat key with
   | .ok n => return n
   | .error e => throw (IO.userError s!"{key}: {e}")
+
+/-- The closed-form diagonally dominant matrix `A i i = diag`, `A i j = 1 / (1 + |i - j|)`
+(`i ≠ j`) and right-hand side `b i = i + 1`; returns the sum of `x` from `LU.factor` and
+`LU.solve` (NaN if the factorization fails). -/
+def luSolveSum (n : Nat) (diag : Float) : Float :=
+  let A : Float^[n, n] := Tensor.ofFn fun ij : Fin n × Fin n =>
+    if ij.1 = ij.2 then diag else 1 / (1 + ((ij.1.val : Int) - ij.2.val).natAbs.toFloat)
+  let b : Float^[n] := Tensor.ofFn fun i : Fin n => (i.val + 1).toFloat
+  match LinearAlgebra.LU.factor A with
+  | none => Float.ofScientific 0 true 0 / 0
+  | some f =>
+    let x := LinearAlgebra.LU.solve f b
+    (List.finRange n).foldl (fun s i => s + x[i]) 0
+
+/-- The closed-form tall matrix `A i i = diag`, `A i j = 1 / (1 + |i - j|)` (`i ≠ j`) of size
+`m × n` and right-hand side `b i = i + 1`; returns the sum of the least squares solution `x` from
+`LinearAlgebra.lstsq` (NaN if it returns `none`). -/
+def lstsqSum (m n : Nat) (diag : Float) : Float :=
+  let A : Float^[m, n] := Tensor.ofFn fun ij : Fin m × Fin n =>
+    if ij.1.val = ij.2.val then diag
+    else 1 / (1 + ((ij.1.val : Int) - ij.2.val).natAbs.toFloat)
+  let b : Float^[m] := Tensor.ofFn fun i : Fin m => (i.val + 1).toFloat
+  match LinearAlgebra.lstsq A b with
+  | none => Float.ofScientific 0 true 0 / 0
+  | some x => (List.finRange n).foldl (fun s i => s + x[i]) 0
+
+/-- The closed-form dense nonsymmetric matrix `A i j = (((13 i + 29 j + 7 i j + 3 i² + 11 j²) % 103)
+- 51) / 51` (`n × n`); returns the checksum of `Schur.eigenvalues (schur A cfg)` with `cfg.tol := tol`:
+the sum of the real parts (the trace) plus the sum of the absolute imaginary parts (NaN if the
+iteration does not converge). -/
+def eigenChecksum (n : Nat) (tol : Float) : Float :=
+  let A : Float^[n, n] := Tensor.ofFn fun ij : Fin n × Fin n =>
+    let i := ij.1.val
+    let j := ij.2.val
+    (((13 * i + 29 * j + 7 * i * j + 3 * i * i + 11 * j * j) % 103 : Nat).toFloat - 51.0) / 51.0
+  let s := LinearAlgebra.schur A { tol := tol }
+  if s.status == .converged then
+    let e := s.eigenvalues
+    (List.finRange n).foldl (fun acc i => acc + e.1[i] + e.2[i].abs) 0
+  else Float.ofScientific 0 true 0 / 0
+
+/-- The closed-form dense rectangular matrix `A i j = (((13 i + 29 j + 7 i j + 3 i² + 11 j²) % 103)
+- 51) / 51` (`m × n`); returns the checksum of `LinearAlgebra.svd A cfg` with `cfg.tol := tol`: the
+sum of the singular values (NaN if the sweeps do not converge). -/
+def svdChecksum (m n : Nat) (tol : Float) : Float :=
+  let A : Float^[m, n] := Tensor.ofFn fun ij : Fin m × Fin n =>
+    let i := ij.1.val
+    let j := ij.2.val
+    (((13 * i + 29 * j + 7 * i * j + 3 * i * i + 11 * j * j) % 103 : Nat).toFloat - 51.0) / 51.0
+  let s := LinearAlgebra.svd A { tol := tol }
+  if s.status == .converged then (List.finRange n).foldl (fun acc j => acc + s.sigma[j]) 0
+  else Float.ofScientific 0 true 0 / 0
+
+/-- The matrix-free 1D Laplacian `tridiag(-1, 2, -1)` of size `n` (Dirichlet ends). -/
+def laplacian1d (n : Nat) (x : Float^[n]) : Float^[n] :=
+  Tensor.ofFn fun i : Fin n =>
+    2 * x[i] - (if h : 0 < i.val then x[(⟨i.val - 1, by omega⟩ : Fin n)] else 0)
+      - (if h : i.val + 1 < n then x[(⟨i.val + 1, h⟩ : Fin n)] else 0)
+
+/-- `k` steps of `LinearAlgebra.lanczosCoeffs` on the matrix-free 1D Laplacian `laplacian1d n` with
+`b = 1`, then `LanczosCoeffs.ritzValues` with `cfg.tol := tol`; returns the largest Ritz value (the
+last of the ascending values; NaN if the recurrence broke down before `k` steps). -/
+def lanczosRitzMax (n k : Nat) (tol : Float) : Float :=
+  let b : Float^[n] := Tensor.ofFn fun _ : Fin n => 1
+  let c := LinearAlgebra.lanczosCoeffs (laplacian1d n) b k
+  if c.steps == k then
+    let r := c.ritzValues { tol := tol }
+    (List.finRange k).foldl (fun m i => if m < r[i] then r[i] else m)
+      (-1.0e300)
+  else Float.ofScientific 0 true 0 / 0
+
+/-- `LinearAlgebra.cg` on the matrix-free 1D Laplacian `laplacian1d n` with `b = 1`, `x₀ = 0` and
+`cfg.rtol := rtol` (`atol = 0`, the default iteration limit `10 n`, no preconditioner); returns the
+largest entry of the solution (NaN unless the status is `converged`) and `matvecs`, the applications
+of `A` including those of the initial and the final residual. -/
+def cgLaplacianMax (n : Nat) (rtol : Float) : Float × Nat :=
+  let b : Float^[n] := Tensor.ofFn fun _ : Fin n => 1
+  let r := LinearAlgebra.cg (laplacian1d n) b 0 { rtol := rtol }
+  if r.status == .converged then
+    ((List.finRange n).foldl (fun m i => if m < r.x[i] then r.x[i] else m) (-1.0e300), r.matvecs)
+  else (Float.ofScientific 0 true 0 / 0, r.matvecs)
 
 /-- The closed-form integrand `e^{-x²}`. -/
 def expNegSq (x : Float) : Float := Float.exp (-(x * x))
@@ -494,6 +581,69 @@ def catalogue : List ((String × String) × (Problem → IO Measurement)) :=
       let (median, least, r) ← timeRuns p.repetitions run fun r => r.1 + r.2
       return { medianS := median, minS := least, evals := 2 * m + 3 * m,
                error := max (r.1 - ref).abs (r.2 - ref).abs })
+  , (("LinearAlgebra.LU.factor", "diag_dominant"), fun p => do
+      let n ← getNat p.args "n"
+      let diag ← getFloat p.args "diag"
+      let ref ← scalarReference p
+      let gd ← hide diag
+      let run : IO Float := do
+        let d ← gd
+        pure (luSolveSum n d)
+      let (median, least, r) ← timeRuns p.repetitions run id
+      return { medianS := median, minS := least, evals := 1, error := (r - ref).abs })
+  , (("LinearAlgebra.lstsq", "diag_dominant_tall"), fun p => do
+      let m ← getNat p.args "m"
+      let n ← getNat p.args "n"
+      let diag ← getFloat p.args "diag"
+      let ref ← scalarReference p
+      let gd ← hide diag
+      let run : IO Float := do
+        let d ← gd
+        pure (lstsqSum m n d)
+      let (median, least, r) ← timeRuns p.repetitions run id
+      return { medianS := median, minS := least, evals := 1, error := (r - ref).abs })
+  , (("LinearAlgebra.schur", "dense_nonsymmetric"), fun p => do
+      let n ← getNat p.args "n"
+      let tol ← getFloat p.config "tol"
+      let ref ← scalarReference p
+      let gt ← hide tol
+      let run : IO Float := do
+        let t ← gt
+        pure (eigenChecksum n t)
+      let (median, least, r) ← timeRuns p.repetitions run id
+      return { medianS := median, minS := least, evals := 1, error := (r - ref).abs })
+  , (("LinearAlgebra.svd", "dense_rect"), fun p => do
+      let m ← getNat p.args "m"
+      let n ← getNat p.args "n"
+      let tol ← getFloat p.config "tol"
+      let ref ← scalarReference p
+      let gt ← hide tol
+      let run : IO Float := do
+        let t ← gt
+        pure (svdChecksum m n t)
+      let (median, least, r) ← timeRuns p.repetitions run id
+      return { medianS := median, minS := least, evals := 1, error := (r - ref).abs })
+  , (("LinearAlgebra.lanczosCoeffs", "laplacian1d"), fun p => do
+      let n ← getNat p.args "n"
+      let k ← getNat p.args "k"
+      let tol ← getFloat p.config "tol"
+      let ref ← scalarReference p
+      let gt ← hide tol
+      let run : IO Float := do
+        let t ← gt
+        pure (lanczosRitzMax n k t)
+      let (median, least, r) ← timeRuns p.repetitions run id
+      return { medianS := median, minS := least, evals := k, error := (r - ref).abs })
+  , (("LinearAlgebra.cg", "laplacian1d"), fun p => do
+      let n ← getNat p.args "n"
+      let rtol ← getFloat p.config "rtol"
+      let ref ← scalarReference p
+      let gr ← hide rtol
+      let run : IO (Float × Nat) := do
+        let t ← gr
+        pure (cgLaplacianMax n t)
+      let (median, least, r) ← timeRuns p.repetitions run (·.1)
+      return { medianS := median, minS := least, evals := r.2, error := (r.1 - ref).abs })
   , (("Interp.interp1D.linear", "sin_uniform"), fun p => do
       let n ← getNat p.args "n"
       timeInterp p n fun a b x => sinInterp .linear n a b x false)

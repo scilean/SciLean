@@ -90,9 +90,51 @@ the area, stopped for the owner's review: `LinearAlgebra/Basic.lean` (the factor
 tridiagonal solves, Cholesky, Householder QR and least squares, Hessenberg and real Schur form,
 SVD and minimum-norm least squares, Arnoldi, Lanczos and Ritz values, and the matrix-free `cg` and
 `gmres` with in-place variants), with the specification theorems at ℝ. Bodies and proofs are
-`sorry` except the LU, upper triangular and tridiagonal solves, which delegate to the existing
-`Impl`, and the theorems that follow from the existing `Spec`. The questions for the review are in
-the plan note; the remaining phases are revised after it.
+`sorry` except the direct solvers of Phase 2, the orthogonal transformations of Phase 3 and the
+Schur form and eigenvalues of Phase 4, the SVD of Phase 5, the Krylov subspaces of Phase 6 and the Krylov solvers of Phase 7, which are implemented, proved and tested (and benchmarked against SciPy): LU with partial pivoting (`LU.factor`, `solve`, `lower`, `upper`,
+`det`, `factor_spec`, `factor_isSome_iff`, `det_eq`), the lower and upper triangular solves,
+Cholesky (`factor`, `solve`, `factor_spec`, `factor_isSome_iff`, `mulVec_solve`) and the
+tridiagonal solves. Phase 2 is done and no `Proof: hard` theorem of it is left `sorry`
+(`Cholesky.factor_isSome_iff` turned out routine and is proved). Phase 3 is done: Householder QR in
+the compact `geqrf` form (`QR.factor`, `QR.applyQT`, `QR.applyQ`, `QR.q`, `QR.r`), `givens` and
+full-rank least squares by QR (`lstsq`) are implemented, proved (`householderMatrix_transpose`,
+`householderMatrix_orthogonal`, `QR.factor_spec`, `QR.applyQ_applyQT`, `QR.applyQT_norm`,
+`QR.applyQT_eq_q`, `givens_spec`, `lstsq_isMin`, `lstsq_isSome_iff`, `lstsq_unique`, none `Proof:
+hard`), tested against SciPy and NumPy and benchmarked (`linalg.qr`). Phase 4 is done: the
+Hessenberg reduction (`hessenberg`), the real Schur form by the Francis double-shift QR algorithm
+(`schur`, with deflation, `2 × 2` standardization, exceptional shifts and an iteration limit) and
+`Schur.eigenvalues` are implemented, proved (`hessenberg_spec`, `schur_spec`, `schur_spec_exact`,
+`schur_eigenvalues`), tested against SciPy and NumPy and benchmarked (`linalg.eigen`);
+`schur_theorem` and `schur_theorem_real` are stated and left `sorry` (`Proof: hard`). Phase 5 is
+done: the thin SVD by one-sided Jacobi (`svd`, row-cyclic sweeps with Rutishauser rotations and a
+final stable sort), the truncation `SVD.truncate` and the minimum-norm least squares `lstsqMinNorm`
+are implemented, proved (`svd_spec`, `IsSVD.sigma_eq_singularValues`,
+`svd_sigma_eq_singularValues`, `eckart_young` in the spectral norm, `SVD.truncate_spec`,
+`SVD.truncate_isMin`, `lstsqMinNorm_spec`; none `Proof: hard`, no `sorry` left), tested against
+SciPy and NumPy and benchmarked (`linalg.svd`). Phase 6 is done: the Arnoldi process (`arnoldi`,
+modified Gram–Schmidt, one pass), the Lanczos three-term recurrence (`lanczos`, and `lanczosCoeffs`
+without the basis, with the same coefficients bit for bit), the Ritz blocks and the Ritz values
+(`Arnoldi.ritzValues`, `LanczosCoeffs.ritzValues` through `schur`) are implemented on matrix-free
+operators with an exact breakdown test and no reorthogonalization, proved at ℝ (`arnoldi_orthonormal`,
+`arnoldi_span`, `arnoldi_relation`, `arnoldi_breakdown`, `lanczos_eq_arnoldi`, `ritzValues_spec`,
+`ritzValues_charpoly`, `ritzValues_exact_of_breakdown` for Arnoldi and Lanczos; none `Proof: hard`,
+no `sorry` left in the Krylov subspaces section), tested against NumPy models of the same
+recurrences and `eigvals`/`eigvalsh` of the Ritz blocks, and benchmarked (`linalg.eigen-iterative`:
+60 Lanczos steps and the Ritz values on the 1D Laplacian of size 2000, against the same recurrence
+in NumPy, since SciPy has no fixed-`k` Lanczos); `Examples.ritzValues` is computable. Phase 7 is
+done: preconditioned conjugate gradients (`cgInPlace`, and `cg` defined from it) and restarted
+GMRES with right preconditioning (`gmresInPlace` and `gmres`; modified Gram–Schmidt, Givens
+rotations) are implemented on matrix-free in-place operators, with the stopping tests, breakdown
+statuses and counts (`matvecs = iterations + 2`, `iterations + cycles + 1`) of their docstrings,
+proved at ℝ (`cgInPlace_eq`, `gmresInPlace_eq`; `cg_minimizes` (optimality in the energy norm),
+`cg_finite_termination`, `cg_error_le` (the condition-number bound, through a Chebyshev polynomial
+bound proved from Mathlib's Chebyshev polynomials) and `gmres_minimizes` (without a restart within
+the run); none `Proof: hard` is left `sorry`), tested against `scipy.sparse.linalg.cg` and `gmres`
+and NumPy models of the same recurrences, and benchmarked (`linalg.iterative`: CG on the 1D
+Laplacian of size 1000); `Examples.cgLaplacian` and `Examples.gmresConvection` are computable. The
+only `sorry` left in the linear algebra area is the two `Proof: hard` Schur theorems of Phase 4
+(`schur_theorem`, `schur_theorem_real`, in `Theory/Schur.lean`). The questions for the review are in
+the plan note.
 
 ## Build
 

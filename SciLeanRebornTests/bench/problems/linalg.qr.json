@@ -1,0 +1,11 @@
+{
+  "id": "linalg.qr",
+  "entry": "LinearAlgebra.lstsq",
+  "function": "diag_dominant_tall",
+  "args": {"m": 200, "n": 50, "diag": 10},
+  "config": {},
+  "output": "x_sum",
+  "reference": 129.13727614431352,
+  "tol": 1e-9,
+  "repetitions": 100
+}

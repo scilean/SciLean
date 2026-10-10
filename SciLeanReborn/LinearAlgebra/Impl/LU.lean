@@ -162,6 +162,50 @@ def solveUpper (f : LU R I) (y : R^[I]) : R^[I] :=
     return x
   x.reindex (J := I)
 
+/-- The unit lower triangular factor `L` of `f`: `1` on the diagonal, the entries of `f.lu` (the
+multipliers) strictly below it and `0` above. Built on the flat row-major copy of `f.lu`, entry
+`k` being the entry `(k / nI, k % nI)`. -/
+def lower (f : LU R I) : R^[I, I] :=
+  letI : Inhabited R := ⟨0⟩
+  let a : R^[nI * nI] := f.lu.reindex (J := Fin (nI * nI))
+  let l : R^[nI * nI] := Tensor.ofFn fun k : Fin (nI * nI) =>
+    if k.1 % nI < k.1 / nI then a.get k else if k.1 % nI = k.1 / nI then 1 else 0
+  l.reindex (J := I × I)
+
+/-- The upper triangular factor `U` of `f`: the entries of `f.lu` on and above the diagonal and `0`
+below. Built on the flat row-major copy of `f.lu`, entry `k` being the entry `(k / nI, k % nI)`. -/
+def upper (f : LU R I) : R^[I, I] :=
+  letI : Inhabited R := ⟨0⟩
+  let a : R^[nI * nI] := f.lu.reindex (J := Fin (nI * nI))
+  let u : R^[nI * nI] := Tensor.ofFn fun k : Fin (nI * nI) =>
+    if k.1 / nI ≤ k.1 % nI then a.get k else 0
+  u.reindex (J := I × I)
+
+/-- The sign `±1` of the row map `perm` of an `n × n` factorization: `(-1)` to the number
+of inversions, i.e. of pairs `i < j` with `perm[j] < perm[i]`. Counted by two nested `for_all_fast`
+loops, `O(n²)` comparisons, flipping the sign at each inversion (Mathlib's
+`Equiv.Perm.sign_eq_prod_prod_Ioi`). -/
+def permSign (n : ℕ) (perm : Vector (Fin n) n) : R := Id.run do
+  let mut s : R := 1
+  for_all_fast hi : i in 0...n do
+    have hi' : i < n := (Std.Rco.mem_iff.mp hi).2
+    for_all_fast hj : j in (i + 1)...n do
+      have hj' : j < n := (Std.Rco.mem_iff.mp hj).2
+      s := if perm[j] < perm[i] then -s else s
+  return s
+
+/-- The determinant of the factored matrix: the sign of the row map `f.perm` times the product of
+the diagonal of `U`, read from the flat copy of `f.lu`. The sign is `permSign` (`O(n²)`
+comparisons), the product `O(n)` multiplications. -/
+def det (f : LU R I) : R :=
+  let a : R^[nI * nI] := f.lu.reindex (J := Fin (nI * nI))
+  Id.run do
+    let mut d : R := permSign nI f.perm
+    for_all_fast hi : i in 0...nI do
+      have hi' : i < nI := (Std.Rco.mem_iff.mp hi).2
+      d := d * a.get (flatIdx nI i i hi' hi')
+    return d
+
 /-- Solves `A x = b` from the factorization `f` of `A` (`solveLower` then `solveUpper`). Total:
 singularity was already reported by `factor`. -/
 def solve (f : LU R I) (b : R^[I]) : R^[I] :=
@@ -172,6 +216,36 @@ factor `{ lu := U, perm := identity }`: back substitution reads only the upper t
 (the diagonal included) and never `perm`. -/
 def solveUpperTriangular (U : R^[I, I]) (y : R^[I]) : R^[I] :=
   solveUpper (⟨U, Vector.ofFn fun i => i⟩ : LU R I) y
+
+/-- Forward substitution with a lower triangular matrix `L` that has a diagonal:
+`x[i] = (b[i] - Σ_{j<i} L[i, j] x[j]) / L[i, i]`, for `i` from `0` up. It reads the strict lower
+triangle and the diagonal of the flat row-major copy of `L`, and writes `x` in place (no
+allocation in the inner loop). -/
+def solveLowerDiag (L : R^[I, I]) (b : R^[I]) : R^[I] :=
+  let a : R^[nI * nI] := L.reindex (J := Fin (nI * nI))
+  let b : R^[nI] := b.reindex (J := Fin nI)
+  let x : R^[nI] := Id.run do
+    let mut x : R^[nI] := b
+    for_all_fast hi : i in 0...nI do
+      have hi' : i < nI := (Std.Rco.mem_iff.mp hi).2
+      let mut acc : R := x.get ⟨i, hi'⟩
+      for_all_fast hj : j in 0...i do
+        have hj' : j < nI := lt_trans (Std.Rco.mem_iff.mp hj).2 hi'
+        let lij : R := a.get (flatIdx nI i j hi' hj')
+        let xj : R := x.get ⟨j, hj'⟩
+        acc := acc - lij * xj
+      let lii : R := a.get (flatIdx nI i i hi' hi')
+      x := x.set ⟨i, hi'⟩ (acc / lii)
+    return x
+  x.reindex (J := I)
+
+/-- Forward substitution with the lower triangular matrix `L`. With `unitDiagonal`, it is
+`solveLower` on the packed factor `{ lu := L, perm := identity }`, which reads only the strict
+lower triangle of `L` and takes the diagonal to be `1`; otherwise it is `solveLowerDiag`, which
+also reads the diagonal. -/
+def solveLowerTriangular (L : R^[I, I]) (b : R^[I]) (unitDiagonal : Bool := false) : R^[I] :=
+  if unitDiagonal then solveLower (⟨L, Vector.ofFn fun i => i⟩ : LU R I) b
+  else solveLowerDiag L b
 
 end LU
 
