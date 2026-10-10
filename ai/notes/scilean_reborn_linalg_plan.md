@@ -281,7 +281,8 @@ Questions answered by the review (each with options; the recommendation is the d
   reorthogonalization against the stored basis; (c) selective. *Recommendation:* (a) now, with an
   exact breakdown test: it is the three-term recurrence of the theorems and the only form that
   works storage-free (`lanczosCoeffs`). The loss of orthogonality is a numerical effect, so the
-  theorems hold at `ℝ`; (b) can be added as an option of `lanczos` (it needs the basis).
+  theorems hold at `ℝ`; (b) can be added as an option of `lanczos` (it needs the basis). *Phase 6 implemented (a)*; its Findings
+  have the measured loss of orthogonality.
 
 Conventions fixed by the skeleton, which Phases 2–7 keep:
 
@@ -1042,6 +1043,14 @@ within the run). Theory: CG's optimality over `x₀ + Kₖ`, finite termination,
 bound; GMRES's residual minimization. Impl: the in-place bodies, matrix-free on operators, the
 denominators and breakdown tests marked `GAP(N18)`. Spec: the base theorems at `ℝ`; `sorryAx`
 disappears from `#print axioms` of `cgInPlace_eq` and `gmresInPlace_eq`.
+From Phase 6, to reuse: GMRES's modified Gram–Schmidt is `Impl.LinearAlgebra.Arnoldi.mgs` (Spec:
+`mgs_real`, Theory: `mgsT`, `mgsT_eq`, `mgsT_inner_eq_zero`, and the invariant `ArnoldiInv` /
+`ArnoldiPost` with `arnoldiT_relation`, `arnoldiT_hessenberg`, `arnoldiT_subdiag_pos`,
+`arnoldiT_span`); `Theory/Krylov.lean` has `krylov_succ`, `map_mem_krylov_succ` and
+`krylov_eq_of_invariant`. Inner products at `ℝ` go through `Spec.LinearAlgebra.dot_eq_inner_tensor`
+(`GAP(N16)`); a basis stored as a nested tensor needs `[Inhabited R]` and the `curry`/`uncurry`
+lemmas of `Spec/Arnoldi.lean` (`GAP(N19)`); `Lanczos`-style breakdown tests are the exact `req β 0`
+(`GAP(N18)`), and a `b = 0` start is an exact test that applies no operator.
 
 ## Findings
 
