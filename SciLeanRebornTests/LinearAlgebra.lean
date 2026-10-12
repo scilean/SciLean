@@ -1,8 +1,8 @@
 import SciLeanReborn
 import SciLeanReborn.Examples
 import SciLeanRebornTests.Check
-import SciLeanReborn.LinearAlgebra.Spec.Tridiagonal
-import SciLeanReborn.LinearAlgebra.Impl.SVD
+import SciLeanReborn.LinearAlgebra.Internal.Spec.Tridiagonal
+import SciLeanReborn.LinearAlgebra.Internal.Impl.SVD
 
 /-!
 # LinearAlgebra tests

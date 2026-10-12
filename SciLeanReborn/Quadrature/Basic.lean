@@ -1,12 +1,17 @@
 module
 
 public import SciLeanReborn.Basic
+public import SciLeanReborn.Quadrature.Types
+public import SciLeanReborn.Quadrature.Internal.Impl.Rule
+public import SciLeanReborn.Quadrature.Internal.Impl.Gauss
+public import SciLeanReborn.Quadrature.Internal.Impl.ClenshawCurtis
+public import SciLeanReborn.Quadrature.Internal.Impl.Adaptive
 
 /-!
-# Quadrature: shared types
+# Quadrature: entry points
 
-`Rule`, `RuleStatus`, `CertifiedRule`, `Config`, `Status`, `Result` and `Interval`, imported by the `Impl` and `Spec` modules
-and re-exported by `SciLeanReborn.Quadrature`.
+The functions of `SciLeanReborn.Quadrature`; the statements about them are in
+`SciLeanReborn.Quadrature.Spec`. The bodies delegate to `Quadrature/Internal/Impl`.
 -/
 
 @[expose] public section
@@ -15,76 +20,65 @@ namespace SciLeanReborn.Quad
 
 open NumLean
 
-/-- A quadrature rule on the reference interval `[-1, 1]`: `∫ x in -1..1, g x ≈ ∑ i, wᵢ g xᵢ`. -/
-structure Rule (R : Type) (n : ℕ) {Rs : ℕ → Type} [RealModelOps R Rs] where
-  /-- Nodes in `[-1, 1]`. -/
-  nodes : R^[n]
-  /-- Weights; they sum to `2`. -/
-  weights : R^[n]
+variable {R : Type} {Rs : ℕ → Type} [RealModelOps R Rs]
 
-/-- Whether the a posteriori check of `Rule.gaussLegendre` passed. -/
-inductive RuleStatus where
-  /-- The check passed: `0 < δ`, `Pₙ` changes sign on every `[xᵢ - δ, xᵢ + δ]`, these brackets are
-  disjoint, increasing and inside `(-1, 1)`, and every weight denominator `(1 - xᵢ²) Pₙ'(xᵢ)²`
-  is positive. -/
-  | success
-  /-- The check failed; the computed rule is still returned. -/
-  | uncertified
-  deriving Repr, DecidableEq, Inhabited
+/-! ## Rules -/
 
-/-- A rule together with the outcome of its a posteriori check. -/
-structure CertifiedRule (R : Type) (n : ℕ) {Rs : ℕ → Type} [RealModelOps R Rs] where
-  /-- The computed rule. -/
-  rule : Rule R n
-  /-- Whether the check passed. -/
-  status : RuleStatus
+namespace Rule
 
-/-- Tolerances and limits for `integrate`. Stops when the error estimate is
-`≤ atol + rtol * ‖value‖`. -/
-structure Config (R : Type) {Rs : ℕ → Type} [RealModelOps R Rs] where
-  /-- Absolute tolerance. -/
-  atol : R := 0
-  /-- Relative tolerance. -/
-  rtol : R := 1e-8
-  /-- Maximum number of subintervals (each bisection adds one). -/
-  maxSubintervals : ℕ := 200
-  /-- Gauss order `n` of the `gaussKronrod n` pair; `7` gives the classical G7K15. -/
-  order : ℕ := 7
+variable {n : ℕ}
 
-/-- Why `integrate` stopped. -/
-inductive Status where
-  /-- The error estimate meets the tolerance. -/
-  | converged
-  /-- `maxSubintervals` reached with the tolerance unmet; `value` is still the best estimate. -/
-  | maxSubintervals
-  deriving Repr, DecidableEq, Inhabited
+/-- Apply the rule on `[a, b]`: `(b - a)/2 • ∑ i, wᵢ • f ((a + b)/2 + (b - a)/2 * xᵢ)`. -/
+def apply {Y : Type} [ValueSpace Y R] (r : Rule R n) (f : R → Y) (a b : R) :
+    Y := Impl.Quad.Rule.apply r f a b
 
-/-- The result of `integrate`. -/
-structure Result (R Y : Type) where
-  /-- The integral estimate. -/
-  value : Y
-  /-- The a posteriori error estimate (sum of the Gauss–Kronrod differences). It is an
-  estimate, not a bound. -/
-  errorEstimate : R
-  /-- Why integration stopped. -/
-  status : Status
-  /-- Number of subintervals in the final partition. -/
-  subintervals : ℕ
-  /-- Number of integrand evaluations. -/
-  evals : ℕ
+/-- Composite rule: `[a, b]` split into `m` equal subintervals, the rule applied on each. -/
+def composite {Y : Type} [ValueSpace Y R] (r : Rule R n) (m : ℕ) (f : R → Y) (a b : R) :
+    Y := Impl.Quad.Rule.composite r m f a b
 
-/-- Whether the tolerance was met. -/
-def Result.converged {R Y : Type} (r : Result R Y) : Bool := r.status = .converged
+/-- `n`-point Gauss–Legendre rule with an a posteriori check of tolerance `δ`.
+* Each node is found by Newton's method on the Legendre polynomial `Pₙ` (three-term recurrence)
+  from the asymptotic guess `cos((i - 1/4)π/(n + 1/2))`.
+* Each weight is `2 / ((1 - x²) Pₙ'(x)²)` at the computed node `x`.
+* The nodes are increasing; nothing is clamped, rescaled or tabulated.
+* `status = .success` iff `0 < δ`, `Pₙ` changes sign on every `[xᵢ - δ, xᵢ + δ]`, these brackets
+  are disjoint, increasing and inside `(-1, 1)`, and every weight denominator
+  `(1 - xᵢ²) Pₙ'(xᵢ)²` is positive; otherwise `.uncertified` (the computed rule is still returned).
+* A checked rule is within `δ` of the exact rule (`Rule.gaussLegendre_certified`), which is exact
+  on degree `≤ 2n - 1` (`Theory.Quad.gaussLegendre_exact`). -/
+def gaussLegendre (n : ℕ) (δ : R) : CertifiedRule R n := Impl.Quad.Rule.gaussLegendre n δ
 
-/-- Integration domains for `integrateOn`. -/
-inductive Interval (R : Type) where
-  /-- `[a, b]`. -/
-  | Icc (a b : R)
-  /-- `[a, ∞)`. -/
-  | Ici (a : R)
-  /-- `(-∞, b]`. -/
-  | Iic (b : R)
-  /-- The whole line. -/
-  | univ
+/-- Gauss–Kronrod pair: the `n`-point Gauss rule and its `2n + 1`-point Kronrod extension, which
+reuses the Gauss nodes. Their difference is the error estimate used by `integrate`. Tabulated for
+`n = 7` (G7K15, the default `Config.order`); for other `n` the second rule is the `(2n + 1)`-point
+Gauss–Legendre rule, which does not reuse the Gauss nodes. -/
+def gaussKronrod (n : ℕ) : Rule R n × Rule R (2 * n + 1) := Impl.Quad.Rule.gaussKronrod n
+
+/-- `n`-point Clenshaw–Curtis: Chebyshev extreme points, weights by the discrete cosine
+transform. Exact for degree `≤ n - 1`, in practice as good as Gauss; nested for `n ↦ 2n - 1`. -/
+def clenshawCurtis (n : ℕ) : Rule R n := Impl.Quad.Rule.clenshawCurtis n
+
+/-- The trapezoid rule, nodes `±1`, weights `1`. -/
+def trapezoid : Rule R 2 := Impl.Quad.Rule.trapezoid
+
+/-- Simpson's rule, nodes `-1, 0, 1`, weights `1/3, 4/3, 1/3`. -/
+def simpson : Rule R 3 := Impl.Quad.Rule.simpson
+
+end Rule
+
+/-! ## Adaptive integration -/
+
+/-- Adaptive Gauss–Kronrod integration of `f` over `[a, b]` (`a > b` flips the sign). The
+subinterval with the largest error estimate is bisected until the total estimate meets the
+tolerance. -/
+def integrate {Y : Type} [ValueSpace Y R] (f : R → Y) (a b : R) (cfg : Config R := {}) :
+    Result R Y := Impl.Quad.integrate f a b cfg
+
+/-- Integrate over a possibly unbounded interval. Half-lines use `x = a + t/(1 - t)` on
+`[0, 1)`, the whole line uses `x = t/(1 - t²)` on `(-1, 1)`; then `integrate`. The integrand
+must decay fast enough for the transformed integrand to be integrable near the endpoints. -/
+def integrateOn {Y : Type} [ValueSpace Y R] (f : R → Y) (d : Interval R)
+    (cfg : Config R := {}) :
+    Result R Y := Impl.Quad.integrateOn f d cfg
 
 end SciLeanReborn.Quad

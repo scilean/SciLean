@@ -28,12 +28,23 @@ clean specification.
 
 ## Design
 
-- `SciLeanReborn/<Area>.lean` and `<Area>/Basic.lean` are the public API; they delegate everything:
-  entry points are `def`s that call the `<Area>/Impl/` functions (Impl is internal; users see only the base names), theorems are one-line applications of
-  `<Area>/Spec/` or `<Area>/Theory/` theorems.
-- `Theory/`: mathematics on Mathlib types only (`ℝ`, `Matrix`, `EuclideanSpace`, …).
-- `Impl/`: NumLean implementation, generic in `[RealModelOps R Rs]`, runs at `Float`.
-- `Spec/`: proves at `ℝ` that `Impl` satisfies `Theory`. `LinearAlgebra/` is a public area (`LinearAlgebra.lean`, `LinearAlgebra/Basic.lean`) with Theory/Impl/Spec of its own; its `Impl/` (LU, tridiagonal) is still shared with root finding, interpolation and optimization.
+- **Where to look.** `SciLeanReborn.lean` lists the areas; each `SciLeanReborn/<Area>.lean` is the
+  umbrella with a map of its files. Everything outside `<Area>/Internal/` is the public API and is
+  written to be read:
+  - `<Area>/Types.lean`: the shared structures (`Config`, `Status`, `Result`, factorizations).
+  - `<Area>/Basic.lean` and `<Area>/Spec.lean`: the entry points, and the statements about them
+    (what they compute, what they guarantee). A large area has one pair per topic instead:
+    `LinearAlgebra/Direct.lean` and `LinearAlgebra/DirectSpec.lean`, and so on.
+- **`<Area>/Internal/` is machine-written** and not meant to be read; the statements above are the
+  contract. Entry points are `def`s that call `Internal/Impl/`, theorems are one-line applications
+  of `Internal/Spec/` or `Internal/Theory/` theorems.
+  - `Internal/Theory/`: mathematics on Mathlib types only (`ℝ`, `Matrix`, `EuclideanSpace`, …).
+  - `Internal/Impl/`: NumLean implementation, generic in `[RealModelOps R Rs]`, runs at `Float`.
+  - `Internal/Spec/`: proves at `ℝ` that `Impl` satisfies `Theory`. The `Impl` of LU and
+    tridiagonal solves in `LinearAlgebra/Internal/Impl/` is shared with root finding,
+    interpolation and optimization.
+- `scripts/check_layout.py` checks the rules: every module outside `Internal/` is listed in its
+  umbrella, and the files outside `Internal/` stay short and free of long proofs.
 - `SciLeanReborn/Examples.lean` is built separately; tests live in `SciLeanRebornTests/<Area>.lean`.
 - Equivalents in SciPy/Julia/GSL and the benchmark problems: [`COMPARISON.md`](COMPARISON.md).
 
@@ -44,7 +55,7 @@ abstractions are superseded).
 ## Status
 
 The thin public API is in place (PR #2: root finding, quadrature, interpolation, optimization).
-The fill plan completes it: Phase 0 the Theory/Impl/Spec layout, Phases 1–4 the four areas,
+The fill plan completes it: Phase 0 the layout, Phases 1–4 the four areas,
 Phase 5 the ODE public API skeleton. Phase 1 is done: root finding (`bisection`, `brent`,
 `findZero`, `secant`, `newton`, `newtonSystem`, with the dense LU it uses) is implemented and
 proved, tested against SciPy and benchmarked. Phase 2 is done: quadrature (`Rule` constructors with
@@ -86,7 +97,7 @@ than SciPy's on the small ones, with identical step counts). Everything in the O
 implemented and proved at ℝ except `solve_tendsto`, which stays `sorry` (`Proof: hard`).
 
 The linear algebra plan (`ai/notes/scilean_reborn_linalg_plan.md`) wrote the public API skeleton of
-the area, stopped for the owner's review: `LinearAlgebra/Basic.lean` (the factorization structures
+the area, stopped for the owner's review: `LinearAlgebra/Types.lean` (the factorization structures
 `LU`, `Cholesky`, `QR`, `Hessenberg`, `Schur`, `SVD`, the Krylov decompositions `Arnoldi` and
 `Lanczos`, and `Config`/`Status`/`Result`) and `LinearAlgebra.lean` (LU, triangular and
 tridiagonal solves, Cholesky, Householder QR and least squares, Hessenberg and real Schur form,
@@ -135,7 +146,7 @@ the run); none `Proof: hard` is left `sorry`), tested against `scipy.sparse.lina
 and NumPy models of the same recurrences, and benchmarked (`linalg.iterative`: CG on the 1D
 Laplacian of size 1000); `Examples.cgLaplacian` and `Examples.gmresConvection` are computable. The
 only `sorry` left in the linear algebra area is the two `Proof: hard` Schur theorems of Phase 4
-(`schur_theorem`, `schur_theorem_real`, in `Theory/Schur.lean`). The questions for the review are in
+(`schur_theorem`, `schur_theorem_real`, in `LinearAlgebra/Internal/Theory/Schur.lean`). The questions for the review are in
 the plan note.
 
 ## Build

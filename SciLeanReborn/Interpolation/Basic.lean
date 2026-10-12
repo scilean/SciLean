@@ -1,13 +1,16 @@
 module
 
 public import SciLeanReborn.Basic
+public import SciLeanReborn.Interpolation.Types
+public import SciLeanReborn.Interpolation.Internal.Impl.Interp1D
+public import SciLeanReborn.Interpolation.Internal.Impl.Chebyshev
+public import SciLeanReborn.Interpolation.Internal.Impl.Interp2D
 
 /-!
-# Interpolation: methods and data
+# Interpolation: entry points
 
-The boundary conditions, the methods and the data structures `Interp1D` and `Interp2D` shared by
-`SciLeanReborn.Interpolation` and its `Impl` and `Spec`. This area has no `Config`, `Status` or
-`Result`.
+The functions of `SciLeanReborn.Interpolation`; the statements about them are in
+`SciLeanReborn.Interpolation.Spec`. The bodies delegate to `Interpolation/Internal/Impl`.
 -/
 
 @[expose] public section
@@ -16,51 +19,53 @@ namespace SciLeanReborn.Interp
 
 open NumLean
 
-/-- Boundary conditions for `cubicSpline`. -/
-inductive BoundaryCondition (Y : Type) where
-  /-- Third derivative continuous across the second and the second-to-last node (SciPy's
-  default). -/
-  | notAKnot
-  /-- Zero second derivative at both ends. -/
-  | natural
-  /-- Prescribed first derivatives at both ends. -/
-  | clamped (d0 dn : Y)
-  /-- Periodic: matching first and second derivatives at the two ends (`y₀ = yₙ₋₁` expected). -/
-  | periodic
+variable {R : Type} {Rs : ℕ → Type} [RealModelOps R Rs]
 
-/-- One-dimensional interpolation methods. -/
-inductive Method (Y : Type) where
-  /-- Value of the nearest node. -/
-  | nearest
-  /-- Piecewise linear. -/
-  | linear
-  /-- `C²` piecewise cubic. -/
-  | cubicSpline (bc : BoundaryCondition Y := .notAKnot)
-  /-- The polynomial of degree `< n` through all nodes (barycentric evaluation). -/
-  | lagrange
+-- Value types are tensor-storable (`Y^[n]`) and linear (`ValueSpace`).
+variable {Y : Type} {nY : ℕ} [HasDefaultFlatRepr Y Rs] [HasFlatRepr Y Rs nY] [ValueSpace Y R]
 
-/-- An interpolant: nodes `x₀ < x₁ < ⋯ < xₙ₋₁`, values, method. Build with `interp1D`,
-`Interp1D.uniform` or directly. The nodes must be strictly increasing; nothing is checked. -/
-structure Interp1D (R Y : Type) (n : ℕ) {Rs : ℕ → Type} [RealModelOps R Rs] {nY : ℕ}
-    [HasDefaultFlatRepr Y Rs] [HasFlatRepr Y Rs nY] where
-  /-- Interpolation method. -/
-  method : Method Y
-  /-- Strictly increasing nodes. -/
-  nodes : R^[n]
-  /-- Values at the nodes. -/
-  values : Y^[n]
+/-- Interpolate the data `(xs[i], ys[i])` with `method`. -/
+@[inline] def interp1D {n : ℕ} (method : Method Y) (xs : R^[n]) (ys : Y^[n]) :
+    Interp1D R Y n :=
+  Impl.Interp.interp1D method xs ys
 
-/-- Tensor-product interpolant on the grid `xs × ys` with values `values[i, j]` at
-`(xs[i], ys[j])`. The same method is used in both directions. -/
-structure Interp2D (R Y : Type) (n m : ℕ) {Rs : ℕ → Type} [RealModelOps R Rs] {nY : ℕ}
-    [HasDefaultFlatRepr Y Rs] [HasFlatRepr Y Rs nY] where
-  /-- Interpolation method, used in both directions. -/
-  method : Method Y
-  /-- Strictly increasing nodes in the first coordinate. -/
-  xs : R^[n]
-  /-- Strictly increasing nodes in the second coordinate. -/
-  ys : R^[m]
-  /-- Values on the grid. -/
-  values : Y^[n, m]
+namespace Interp1D
+
+variable {n : ℕ}
+
+/-- Data on the uniform grid `xᵢ = lo + i * (hi - lo) / (n - 1)`. -/
+def uniform (method : Method Y) (lo hi : R) (ys : Y^[n]) : Interp1D R Y n :=
+  Impl.Interp.Interp1D.uniform method lo hi ys
+
+/-- Evaluate the interpolant at `x`. Outside `[x₀, xₙ₋₁]` the first or last piece is extended
+(`lagrange`: the polynomial is evaluated as is). -/
+def eval (p : Interp1D R Y n) (x : R) : Y :=
+  Impl.Interp.Interp1D.eval p x
+
+/-- Derivative of the interpolant at `x` (one-sided at the nodes for `linear`; `nearest`
+gives `0`). -/
+def deriv (p : Interp1D R Y n) (x : R) : Y :=
+  Impl.Interp.Interp1D.deriv p x
+
+/-- `∫ t in a..b, p.eval t`, computed exactly from the piecewise polynomial. -/
+def integral (p : Interp1D R Y n) (a b : R) : Y :=
+  Impl.Interp.Interp1D.integral p a b
+
+end Interp1D
+
+/-- Chebyshev nodes of the first kind on `[a, b]`: `(a + b)/2 + (b - a)/2 * cos ((2i + 1)π / 2n)`,
+sorted increasingly. The right nodes for `Method.lagrange`. -/
+def chebyshevNodes (n : ℕ) (a b : R) : R^[n] :=
+  Impl.Interp.chebyshevNodes n a b
+
+namespace Interp2D
+
+variable {n m : ℕ}
+
+/-- Evaluate at `(x, y)`: interpolate every column in `x`, then the results in `y`. -/
+def eval (p : Interp2D R Y n m) (x y : R) : Y :=
+  Impl.Interp.Interp2D.eval p x y
+
+end Interp2D
 
 end SciLeanReborn.Interp

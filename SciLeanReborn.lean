@@ -9,19 +9,25 @@ public import SciLeanReborn.ODE
 public import SciLeanReborn.LinearAlgebra
 
 /-!
-# SciLeanReborn (API proposal, 2026-10-06)
+# SciLeanReborn
 
-Five areas, each with a base file that delegates to `Impl/`, `Spec/` and `Theory/`
-(`SciLeanReborn/<Area>.lean` is the public API, bodies and proofs are still `sorry` in places):
+Numerical algorithms with specifications on Mathlib types and fast NumLean implementations.
+Start here to see what the library offers; open the area file for the topics and the files that
+hold them.
 
-| Area | Entry points | Guarantees (at `ℝ`) |
+| Area | File | Offers (statements at `ℝ`) |
 |---|---|---|
-| `Roots` | `findZero`/`brent`, `bisection`, `secant`, `newton`, `newtonSystem` | bracket ⇒ root within tolerance; Newton = textbook iterate, quadratic locally |
-| `Quad` | `Rule` (`gaussLegendre`, `gaussKronrod`, `clenshawCurtis`, `trapezoid`, `simpson`), `integrate`, `integrateOn` | exactness on polynomials, composite error bounds, converged ⇒ estimate ≤ tol |
-| `Interp` | `interp1D`, `Interp1D.uniform`, `eval`/`deriv`/`integral`, `chebyshevNodes`, `Interp2D` | interpolates the data, `h²/8`, `5/384 h⁴`, Chebyshev bound, `= Lagrange.interpolate` |
-| `Optim` | `minimize` (`gradientDescent`/`bfgs`/`lbfgs` × line search), `minimizeNewton`, `nelderMead`, `minimize1D`, `goldenSection` | converged ⇒ `‖∇f‖ ≤ gtol`, monotone decrease, GD rate, unimodal 1D guarantee |
-| `ODE` | `solve`, `solveFixed`, `Result.eval`, `solveUntil`, `step`, `stepError`, `errorNorm`, and the final-state solvers `solveFinal`, `solveFixedFinal`, `solveUntilFinal` with their in-place variants (all implemented, with their theorems proved, except `solve_tendsto`; memory `O(state)`, tested on a heat equation with 2001 unknowns) | step = Butcher formula, `O(hᵖ)` with Lipschitz `f`, accepted steps pass the error test, dense output interpolates, final-state solvers equal the storing ones |
-| `LinearAlgebra` | `LU.factor`/`solve`/`det`, `solveUpperTriangular`, `solveTridiagonal`, `Cholesky.factor`, `QR.factor`/`applyQT`, `lstsq`, `schur`, `svd`, `lstsqMinNorm`, `arnoldi`/`lanczos`, `cg`, `gmres` (skeleton; bodies `sorry` except the LU and tridiagonal delegations) | `P A = L U`, `A x = b` after a successful solve, `A = Q R`, `A = Q T Qᵀ`, `A = U Σ Vᵀ`, Arnoldi relation, CG minimizes the `A`-norm error, GMRES the residual |
+| Root finding | `SciLeanReborn/RootFinding.lean` | bisection, Brent, secant, Newton, Newton for systems |
+| Quadrature | `SciLeanReborn/Quadrature.lean` | Gauss–Legendre, Gauss–Kronrod, Clenshaw–Curtis, trapezoid, adaptive integration |
+| Interpolation | `SciLeanReborn/Interpolation.lean` | 1D and 2D interpolation, splines, Chebyshev |
+| Optimization | `SciLeanReborn/Optimization.lean` | gradient descent, BFGS, L-BFGS, Newton, Nelder–Mead, 1D minimization |
+| ODE | `SciLeanReborn/ODE.lean` | explicit Runge–Kutta, adaptive steps, dense output, events |
+| Linear algebra | `SciLeanReborn/LinearAlgebra.lean` | LU, Cholesky, QR, Schur, SVD, Arnoldi, Lanczos, CG, GMRES |
+
+Layout of an area `A`. `A/Types.lean` has the shared structures. The functions are in
+`A/Basic.lean` (or in topic files for a large area) and the statements about them in
+`A/Spec.lean` (or `…Spec.lean`). The directory `A/Internal/` is machine-written (implementations,
+Mathlib-only mathematics, correctness proofs) and is not meant to be read.
 
 Conventions: `SciLeanReborn/Basic.lean`. Usage: `SciLeanReborn/Examples.lean`, which is built
 separately (`lake build SciLeanReborn.Examples`); nothing in the library imports it.

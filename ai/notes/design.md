@@ -439,7 +439,7 @@ lemmas. Performance target: within 3× of a naive C triple loop for `n ≤ 100` 
 native LAPACK-style kernels are gap N9.
 
 *As built (linear algebra Phase 1 skeleton).* The dense linear solves are now a public area:
-`SciLeanReborn/LinearAlgebra/Basic.lean` and `SciLeanReborn/LinearAlgebra.lean` supersede the
+`SciLeanReborn/LinearAlgebra/Types.lean` and `SciLeanReborn/LinearAlgebra.lean` supersede the
 sketch above, with `Theory/` (`Householder`, `Schur`, `SVD`, `Krylov`, Mathlib only), `Impl/` (LU
 and tridiagonal, still shared with `RootFinding`, `Interpolation` and `Optimization`) and `Spec/`.
 The packed `LU` structure moved to `Basic.lean` as `LinearAlgebra.LU`; `Impl.LinearAlgebra.LU` is
@@ -993,7 +993,7 @@ reuse; no allocation in the step beyond the RHS output (out-of-place `f`).
   root-finding tolerance meets the ODE tolerance).
 - Dense output: Hermite dense output interpolates `(tᵢ, xᵢ, f(tᵢ,xᵢ))` (from §5.3).
 
-*As built (Phase 5 skeleton).* The base files `SciLeanReborn/ODE/Basic.lean` and
+*As built (Phase 5 skeleton).* The base files `SciLeanReborn/ODE/Types.lean` and
 `SciLeanReborn/ODE.lean` supersede `ODEProblem`, `ODEOptions`, `ODESolution`, `Retcode` and the
 `Interp1D` instance: the problem is passed as plain arguments `(f, t0, t1, x0)`, there is one
 `Config`/`Status`/`Result`, dense output is the cubic-Hermite `Result.eval`, and `Tableau` has

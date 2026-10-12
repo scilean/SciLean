@@ -158,7 +158,7 @@ by Newton, implicit ODEs and splines (design §5.1).
 5. `SciLeanReborn/Core/Spec/Oracle.lean`: `DiffFn.Lawful`, `JacFn.Lawful`,
    `DiffObjective.Lawful`, `HessObjective.Lawful` (design §4.3). `SciLeanReborn/Core/Spec/Value.lean`:
    `LawfulValueOps` and its instances for `ℝ` and `Tensor ℝ J`.
-6. `SciLeanReborn/LinearAlgebra/Spec/Dense.lean`: specs on `Matrix (Fin n) (Fin n) ℝ`:
+6. `SciLeanReborn/LinearAlgebra/Internal/Spec/Dense.lean`: specs on `Matrix (Fin n) (Fin n) ℝ`:
    forward/back substitution `solveLowerSpec`/`solveUpperSpec`, LU with partial pivoting
    `luSpec` (as a function returning permutation, `L`, `U`, or failure), `tridiagSpec`.
 7. `SciLeanReborn/LinearAlgebra/Dense/Triangular.lean`, `Dense/LU.lean`, `Tridiagonal.lean`:
@@ -201,11 +201,11 @@ Design §5.2 (scalar part). Entry point `Roots.findZero`.
 3. `SciLeanReborn/RootFinding/Newton.lean`: `Newton`, `Secant`, `SafeNewton` (Newton inside a
    maintained bracket, bisection when the Newton step leaves it or does not halve `|f|`);
    `singular` on a zero derivative (Newton), `stalled` when the step is below `eps·|x|`.
-4. `SciLeanReborn/RootFinding/Spec/Bracketing.lean`: `SignChange f a b`, `bisectStepSpec`,
+4. `SciLeanReborn/RootFinding/Internal/Spec/Bracketing.lean`: `SignChange f a b`, `bisectStepSpec`,
    `bisect_signChange` (invariant), `bisect_width` (`(b₀ − a₀)/2ᵏ`), `exists_root_mem_bracket`
    (IVT), `bisect_error_le` (`|midpoint − x*| ≤ (b₀ − a₀)/2^{k+1}` for some root `x*`);
    `BrentInvariant` (sign change, `|f b| ≤ |f a|`, nesting) and `brentStepSpec`.
-5. `SciLeanReborn/RootFinding/Spec/Newton.lean`: `newtonStepSpec f f' x := x − f x / f' x`;
+5. `SciLeanReborn/RootFinding/Internal/Spec/Newton.lean`: `newtonStepSpec f f' x := x − f x / f' x`;
    `newton_quadratic`: `f ∈ C²` on a neighbourhood, `f x* = 0`, `|f'| ≥ m > 0` and `|f''| ≤ M`
    there ⇒ `|x_{k+1} − x*| ≤ M/(2m) · |x_k − x*|²` (proved, Taylor with Lagrange remainder);
    corollary: convergence when `M/(2m)·|x₀ − x*| < 1`.
@@ -238,7 +238,7 @@ Design §5.2 (systems). Entry point `Roots.solveSystem`. Uses Phase 2 (LU) and P
    (`θ ≥ 1` → `.stalled`) or exceeds `maxIters` (default 7). API:
    `SimplifiedNewton.solve (lu : LU R nI) (r : Tensor R I → Tensor R I) (x0 : Tensor R I)
    (opts) : SystemSolution R I`.
-4. `SciLeanReborn/RootFinding/Spec/System.lean`: `newtonSystemStepSpec` (on
+4. `SciLeanReborn/RootFinding/Internal/Spec/System.lean`: `newtonSystemStepSpec` (on
    `EuclideanSpace ℝ (Fin n)` with `fderiv`/`Matrix` inverse); the contraction theorem for
    simplified Newton: if `x ↦ x − M⁻¹ r(x)` is `ContractingWith θ` on a closed ball that it maps
    into itself, the iteration converges to the unique zero in the ball with
@@ -281,7 +281,7 @@ Design §5.3 (1D). The `Interp1D` interface shared with ODE dense output and qua
    `chebyshevNodes2 n` (Chebyshev points of the 2nd kind on `[-1,1]`, weights `(−1)ʲ`, halved at
    the ends), general weights by the `O(n²)` formula, evaluation by the 2nd barycentric formula
    (exact node hits handled).
-7. Specs `SciLeanReborn/Interpolation/Spec/*.lean`: piecewise-linear and Hermite interpolants as
+7. Specs `SciLeanReborn/Interpolation/Internal/Spec/*.lean`: piecewise-linear and Hermite interpolants as
    functions `ℝ → E`; `cubicSplineSpec` (conditions: interpolation, C², boundary condition);
    Lagrange via Mathlib `Lagrange.interpolate`; `LawfulInterp1D` class (design §5.3).
    Theorems: interpolation conditions for all four; Hermite derivative conditions;
@@ -348,7 +348,7 @@ Design §5.4 (rules). Entry point `Quad.integrate` with the non-adaptive `FixedR
    significant digits via the Phase 1 literals; `FixedRule` composite algorithm (`m` equal
    segments, Gauss–Legendre or Kronrod), `Algorithm` instance, `Quad.integrate` /
    `IntegralProblem` / `QuadOptions` / `QuadSolution` (design §5.4) with `Domain.Icc` only.
-5. `SciLeanReborn/Quadrature/Spec/Rule.lean`: `Rule.applySpec` over normed spaces,
+5. `SciLeanReborn/Quadrature/Internal/Spec/Rule.lean`: `Rule.applySpec` over normed spaces,
    `Rule.ExactFor r d`, interpolatory weights `wᵢ = ∫ Lagrange.basis s v i`; theorems:
    interpolatory rules on `n` distinct nodes are exact for degree `≤ n − 1`; **Gauss theorem**:
    an interpolatory rule whose nodes are the roots of a degree-`n` polynomial `p` with
@@ -386,7 +386,7 @@ Design §5.4 (adaptive). `QuadGK` becomes the default algorithm of `Quad.integra
    nodes are interior).
 3. `Quad.integrateInterp [Interp1D T R Y]` (exact `integral`, no quadrature) and
    `Quad.integrateFn`, so callers can choose; documentation says when each applies.
-4. `SciLeanReborn/Quadrature/Spec/Adaptive.lean`: `Partition a b segs` (sorted, adjacent,
+4. `SciLeanReborn/Quadrature/Internal/Spec/Adaptive.lean`: `Partition a b segs` (sorted, adjacent,
    covering); `adaptiveSpec` result = `∑` of `applySpec` over a partition; theorems:
    `integral_eq_sum_of_partition` (additivity of the interval integral),
    `integral_sub_le_of_reliable` (if `|∫_seg f − K_seg| ≤ est_seg` on every segment then
@@ -424,7 +424,7 @@ Design §5.5 (explicit, fixed step). Entry point `ODE.solve`.
    `i` = `f (t + cᵢh) (x + h • (aᵢ *ᵥ K))`, written into row `i`; result `x + h • (b *ᵥ K)`);
    fixed-step algorithms `Euler`, `Heun`, `RK4`, `ExplicitRK tab` as `Iteration`s (`dt` from
    options or `(t1 − t0)/nSteps`; last step hits `t1` exactly), `Algorithm` instances.
-4. `SciLeanReborn/ODE/Spec/OneStep.lean` (over a normed space `E`): `IsODESolution`;
+4. `SciLeanReborn/ODE/Internal/Spec/OneStep.lean` (over a normed space `E`): `IsODESolution`;
    `rkStageSpec`, `rkStepSpec`; one-step method convergence: `globalError_le` — if the increment
    `Φ` is Lipschitz in `x` with constant `L` (uniformly for `h ≤ h₀`) and the local error
    `‖x(t+h) − (x(t) + hΦ(t, x(t), h))‖ ≤ C h^{p+1}`, then on any mesh with steps `≤ h` in
@@ -494,7 +494,7 @@ Design §5.5 (implicit). Uses Phase 4 (`SimplifiedNewton`) and Phase 2 (LU).
    stages and all Newton iterations; Jacobian reused across steps while Newton converges fast
    (Hairer's strategy simplified: recompute after a rejected step or slow convergence); Newton
    failure → reject the step and halve `h`.
-2. `SciLeanReborn/ODE/Spec/Implicit.lean`: `backwardEulerStepSpec` (fixed point of
+2. `SciLeanReborn/ODE/Internal/Spec/Implicit.lean`: `backwardEulerStepSpec` (fixed point of
    `y ↦ x + h • f (t+h) y` for `h·L < 1`, via `ContractingWith.fixedPoint`), likewise the
    trapezoid/midpoint/SDIRK stage specs; `implicit_step_near_spec`: a `y` with stage residual
    `≤ r` is within `r/(1 − hL)` of the spec step (proved); stability functions of the four
@@ -527,7 +527,7 @@ Design §5.6 (line searches, univariate). Ports the ideas of SciLean's `Optimjl/
 2. `SciLeanReborn/Optimization/Univariate.lean`: `GoldenSection`, `BrentMin` (Brent 1973 ch. 5:
    golden section + parabolic interpolation, sharing the bracket state and tolerance tests with
    `Roots.Brent`), `Optim.minimize1D (f : R → R) (a b : R) (alg) (opts)`.
-3. `SciLeanReborn/Optimization/Spec/LineSearch.lean`: `Armijo φ c₁ α`, `StrongWolfeCond φ c₁ c₂ α`;
+3. `SciLeanReborn/Optimization/Internal/Spec/LineSearch.lean`: `Armijo φ c₁ α`, `StrongWolfeCond φ c₁ c₂ α`;
    theorems: `BackTracking` result with `ok = true` satisfies `Armijo` and `StrongWolfe` with
    `ok = true` satisfies `StrongWolfeCond` (at `ℝ`, from the acceptance tests); existence of
    strong-Wolfe steps for `C¹` `φ` bounded below with `φ'(0) < 0` and `0 < c₁ < c₂ < 1` (proved;
@@ -556,7 +556,7 @@ Design §5.6. Entry point `Optim.minimize`; default `LBFGS StrongWolfe`.
    (`HessObjective`, LU, fallback to gradient step when not a descent direction),
    `NelderMead.lean` (Gao–Han adaptive parameters, `Objective` only), each an `Iteration` +
    `Algorithm` instance parameterized by its line search.
-3. `SciLeanReborn/Optimization/Spec/*.lean`: `IsMinOn`/stationarity targets; `gdStepSpec`,
+3. `SciLeanReborn/Optimization/Internal/Spec/*.lean`: `IsMinOn`/stationarity targets; `gdStepSpec`,
    `bfgsUpdateSpec` (inverse-Hessian form), `lbfgsTwoLoopSpec`; theorems: descent lemma for
    `L`-smooth `f`; gradient descent with Armijo backtracking on `L`-smooth, bounded-below `f`:
    `∑ ‖∇f xₖ‖² < ∞` and `liminf ‖∇f xₖ‖ = 0` (proved); `bfgsUpdateSpec` preserves
@@ -588,7 +588,7 @@ Design §7. Prepares NumLeanAD without depending on it.
    (row 0 = state, rows `1…nP` = `∂x/∂θⱼ`), RHS `S' = ∂ₓf · S + ∂_θf` with one GEMM;
    `ODESolution.sensitivities` accessor; works with every method (explicit and implicit; the
    augmented Jacobian is block lower triangular, documented).
-2. `SciLeanReborn/ODE/Spec/Sensitivity.lean`: the sensitivity equation spec; theorem: the
+2. `SciLeanReborn/ODE/Internal/Spec/Sensitivity.lean`: the sensitivity equation spec; theorem: the
    augmented RHS at `ℝ` equals the spec RHS (transfer); `SensitivityEquation` (if the solution
    family is differentiable in `θ`, its derivative solves the sensitivity ODE) proved if Mathlib's
    ODE uniqueness + differentiability under the integral suffice, otherwise named `Prop`.
