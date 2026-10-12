@@ -64,7 +64,7 @@ theorem get_reindex_flatIdx (A : ℝ^[I, I]) (i j : ℕ) (hi : i < nI) (hj : j <
       Tensor.matrixEquiv (K := ℝ) A ⟨i, hi⟩ ⟨j, hj⟩ := by
   simp [Tensor.matrixEquiv, Tensor.reindex, Tensor.get, Tensor.getElem_eq_get]
   congr 1
-  simp [Tensor.offset, LU.flatIdx, toFin, finProdFinEquiv_apply_val]
+  simp [Tensor.offset, LU.flatIdx, toFin]
   ring
 
 /-- Reading the `Fin nI`-indexed copy of a vector is `finvecEquiv`.
