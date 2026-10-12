@@ -41,11 +41,11 @@ SciLeanReborn/<Area>/Basic.lean        the area's Config, Status, Result (import
 SciLeanReborn/<Area>/Theory/*.lean     mathematics on Mathlib types; imports neither NumLean nor Impl
 SciLeanReborn/<Area>/Impl/*.lean       NumLean implementation, generic in [RealModelOps R Rs]
 SciLeanReborn/<Area>/Spec/*.lean       Impl ↔ Theory at ℝ; proves the statements the base file exports
-SciLeanReborn/LinearAlgebra/Impl/      dense LU, tridiagonal solve: an area of its own, used by the
+SciLeanReborn/LinearAlgebra/Internal/Impl/      dense LU, tridiagonal solve: an area of its own, used by the
                                        Impl of other areas (Theory/Spec when it gets a public API);
                                        `Impl/Scalar.lean` holds the shared scalar comparison helpers
                                        `rle`/`rlt`/`rabs`/`rmax`/`rmin`
-SciLeanReborn/LinearAlgebra/Spec/      the at-ℝ facts about the shared kernels that other areas' Spec
+SciLeanReborn/LinearAlgebra/Internal/Spec/      the at-ℝ facts about the shared kernels that other areas' Spec
                                        use: scalar helpers (`Spec/Scalar.lean`) and the dense LU
                                        (`Spec/LU.lean`: `factor_spec`, `solveLower_spec`,
                                        `solveUpper_spec`, `mulVec_solve`) and the tridiagonal solves
@@ -611,7 +611,7 @@ pure final-state solvers, which are proved or defined). The revised skeleton was
 accepted by Tomáš on 2026-10-08 (PR #4 and PR #5 merged); no `ODE/Impl`, `ODE/Theory` or `ODE/Spec`
 yet, they are the next ODE plan.
 
-1. `SciLeanReborn/ODE/Basic.lean`: `Config` (`rtol`, `atol`, `maxSteps`, initial/min/max step),
+1. `SciLeanReborn/ODE/Types.lean`: `Config` (`rtol`, `atol`, `maxSteps`, initial/min/max step),
    `Status`, `Result` (final state, the accepted times and states, the step count), the problem
    as plain arguments `(f : R → R^[I] → R^[I]) (t0 t1 : R) (x0 : R^[I])`, `Method R` (explicit
    only: `euler`, `midpoint`, `heun`, `ralston`, `heunEuler`, `rk4`, `dopri5`, `tsit5`, `custom`;

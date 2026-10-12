@@ -156,7 +156,7 @@ eigenproblems, matrix functions.
 Done. Written in the style of the existing base files and stopped for review; the owner has
 reviewed and merged it (PR #7). All four items below exist.
 
-1. `SciLeanReborn/LinearAlgebra/Basic.lean`: the area's types: factorization structures (LU,
+1. `SciLeanReborn/LinearAlgebra/Types.lean`: the area's types: factorization structures (LU,
    Cholesky, QR, Schur, SVD), `Config`, `Status`, `Result` for the iterative methods.
 2. `SciLeanReborn/LinearAlgebra.lean`: entry points for every topic of the Scope, matrices as
    `R^[I, J]`, Krylov methods matrix-free on operators `R^[I] → R^[I]`. Entry points with an

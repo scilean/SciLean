@@ -1,12 +1,17 @@
 module
 
 public import SciLeanReborn.Basic
+public import SciLeanReborn.Optimization.Types
+public import SciLeanReborn.Optimization.Internal.Impl.Minimize
+public import SciLeanReborn.Optimization.Internal.Impl.Newton
+public import SciLeanReborn.Optimization.Internal.Impl.NelderMead
+public import SciLeanReborn.Optimization.Internal.Impl.Scalar
 
 /-!
-# Optimization: shared types
+# Optimization: entry points
 
-`LineSearch`, `Method`, `Config`, `Status` and `Result`, imported by the `Impl` and `Spec`
-modules and re-exported by `SciLeanReborn.Optimization`.
+The functions of `SciLeanReborn.Optimization`; the statements about them are in
+`SciLeanReborn.Optimization.Spec`. The bodies delegate to `Optimization/Internal/Impl`.
 -/
 
 @[expose] public section
@@ -17,84 +22,35 @@ open NumLean
 
 variable {R : Type} {Rs : ℕ → Type} [RealModelOps R Rs]
 
-/-- Step-length selection along a descent direction `d`, on `φ α = f (x + α • d)`. -/
-inductive LineSearch (R : Type) {Rs : ℕ → Type} [RealModelOps R Rs] where
-  /-- Constant step `α`. With `gradientDescent` this is plain gradient descent `x - α • ∇f x`. -/
-  | fixed (α : R)
-  /-- Backtracking from `α = 1`, shrinking by `ρ` until the Armijo condition
-  `φ α ≤ φ 0 + c₁ α φ' 0` holds. -/
-  | backtracking (c₁ : R := 1e-4) (ρ : R := 0.5)
-  /-- Strong Wolfe conditions (Armijo and `|φ' α| ≤ c₂ |φ' 0|`), bracketing and zoom
-  (Nocedal–Wright, Algorithms 3.5 and 3.6). Required by `bfgs`/`lbfgs` for positive curvature. -/
-  | strongWolfe (c₁ : R := 1e-4) (c₂ : R := 0.9)
+variable {I : Type} {nI : ℕ} [IndexType I nI]
 
-/-- First-order methods for `minimize`. -/
-inductive Method (R : Type) {Rs : ℕ → Type} [RealModelOps R Rs] where
-  /-- Steepest descent. -/
-  | gradientDescent (ls : LineSearch R := .backtracking)
-  /-- BFGS with a dense inverse-Hessian approximation (`O(n²)` memory). -/
-  | bfgs (ls : LineSearch R := .strongWolfe)
-  /-- Limited-memory BFGS keeping the last `memory` pairs (two-loop recursion). -/
-  | lbfgs (memory : ℕ := 10) (ls : LineSearch R := .strongWolfe)
+/-- Minimize `f` from `x0` with a first-order method. `fg x = (f x, ∇f x)`. -/
+def minimize (fg : R^[I] → R × R^[I]) (x0 : R^[I]) (method : Method R := .lbfgs)
+    (cfg : Config R := {}) : Result R (R^[I]) := Impl.Optim.minimize fg x0 method cfg
 
-namespace LineSearch
+/-- Newton's method with a line search. `fgh x = (f x, ∇f x, ∇²f x)`; each step solves
+`∇²f x *ᵥ d = -∇f x` by LU (Cholesky when positive definite later). If `d` is not a descent
+direction the step falls back to `-∇f x` (with `backtracking` or `strongWolfe`; with `fixed α`
+the step is always `x + α • d`). -/
+def minimizeNewton (fgh : R^[I] → R × R^[I] × R^[I, I]) (x0 : R^[I])
+    (ls : LineSearch R := .backtracking) (cfg : Config R := {}) :
+    Result R (R^[I]) := Impl.Optim.minimizeNewton fgh x0 ls cfg
 
-/-- Whether every step the line search accepts satisfies the Armijo (sufficient decrease)
-condition: true for `backtracking` and `strongWolfe`, false for `fixed`. -/
-def Armijo : LineSearch R → Prop
-  | .fixed _ => False
-  | .backtracking _ _ | .strongWolfe _ _ => True
+/-- Nelder–Mead simplex method (derivative-free). The initial simplex has `x0` as a vertex and
+edges `step` along each coordinate. Stops when the simplex diameter (max norm) is `≤ cfg.xtol`
+and the spread of values (largest minus smallest) is `≤ cfg.ftol`; `cfg.gtol` is unused. The
+default tolerances are SciPy's `xatol = fatol = 1e-4`. -/
+def nelderMead (f : R^[I] → R) (x0 : R^[I]) (step : R := 0.1)
+    (cfg : Config R := { xtol := 1e-4, ftol := 1e-4 }) :
+    Result R (R^[I]) := Impl.Optim.nelderMead f x0 step cfg
 
-end LineSearch
+/-- Minimize `f : R → R` on `[a, b]` by Brent's method (golden section with parabolic
+interpolation; MATLAB's `fminbnd`). Stops when the bracket has width `≤ xtol + rtol * |x|`. -/
+def minimize1D (f : R → R) (a b : R) (xtol : R := 1e-8) (rtol : R := 1e-8) (maxIter : ℕ := 500) :
+    Result R R := Impl.Optim.minimize1D f a b xtol rtol maxIter
 
-namespace Method
-
-/-- The line search a method uses. -/
-def lineSearch : Method R → LineSearch R
-  | .gradientDescent ls | .bfgs ls | .lbfgs _ ls => ls
-
-end Method
-
-/-- Stopping tests and the iteration limit. `converged` is reported when `‖∇f x‖ ≤ gtol`, or
-when a step changes `f` by at most `ftol * (1 + |f x|)`, or moves `x` by at most
-`xtol * (1 + ‖x‖)`; a tolerance of `0` disables that test. -/
-structure Config (R : Type) {Rs : ℕ → Type} [RealModelOps R Rs] where
-  /-- Gradient norm tolerance (Euclidean norm). -/
-  gtol : R := 1e-8
-  /-- Relative tolerance on the change of `f` between iterations. -/
-  ftol : R := 0
-  /-- Relative tolerance on the change of `x` between iterations. -/
-  xtol : R := 0
-  /-- Maximum number of iterations. -/
-  maxIter : ℕ := 1000
-
-/-- Why a minimizer stopped. -/
-inductive Status where
-  /-- One of the stopping tests passed. -/
-  | converged
-  /-- `maxIter` iterations without passing a stopping test. -/
-  | maxIter
-  /-- The line search found no acceptable step (the direction was not a descent direction, or
-  `f` is not bounded below along it). -/
-  | lineSearchFailed
-  /-- The Newton system was singular. -/
-  | singular
-  deriving Repr, DecidableEq, Inhabited
-
-/-- The result of a minimizer. `X` is `R^[I]` or `R`. -/
-structure Result (R X : Type) where
-  /-- The minimizer found (or the last iterate). -/
-  x : X
-  /-- `f x`. -/
-  f : R
-  /-- Why the method stopped. -/
-  status : Status
-  /-- Number of iterations. -/
-  iterations : ℕ
-  /-- Number of evaluations of `f` (with its derivatives, when the method uses them). -/
-  evals : ℕ
-
-/-- Whether the method reports success. -/
-def Result.converged {R X : Type} (r : Result R X) : Bool := r.status = .converged
+/-- Golden-section search on `[a, b]`; every iteration shrinks the bracket by `1/φ`. -/
+def goldenSection (f : R → R) (a b : R) (xtol : R := 1e-8) (rtol : R := 1e-8)
+    (maxIter : ℕ := 500) : Result R R := Impl.Optim.goldenSection f a b xtol rtol maxIter
 
 end SciLeanReborn.Optim

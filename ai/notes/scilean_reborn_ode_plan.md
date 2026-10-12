@@ -15,7 +15,7 @@ places (root imports, `Examples.lean`, test registration, `plan_values.py`, `REA
 timings measured while the other plan runs as final.
 
 The fill plan's Phase 5 wrote the ODE public API as a skeleton and Tomáš reviewed it on
-2026-10-08: `SciLeanReborn/ODE/Basic.lean` (`Tableau`, `Method`, `Config`, `Status`, `Result`,
+2026-10-08: `SciLeanReborn/ODE/Types.lean` (`Tableau`, `Method`, `Config`, `Status`, `Result`,
 `FinalResult`) and `SciLeanReborn/ODE.lean` (`step`, `stepError`, `errorNorm`, `solve`,
 `solveFixed`, `Result.eval`, `solveUntil`, the final-state solvers and their in-place variants,
 and the specification theorems). Every body and proof is `sorry`, except the pure final-state
