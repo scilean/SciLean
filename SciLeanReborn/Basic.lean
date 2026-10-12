@@ -2,7 +2,6 @@ module
 
 public import NumLean
 public import NumLean.Interfaces.RealModel
-public import NumLean.Interfaces.MachinePrecision
 
 /-!
 # SciLeanReborn: shared conventions
@@ -41,19 +40,6 @@ use their own instances. (NumLean gap N4: `ROps` has no `OfScientific`.) -/
 instance (priority := low) instOfScientificOfRatCast {R : Type} [RatCast R] :
     OfScientific R where
   ofScientific m s e := ((OfScientific.ofScientific m s e : ℚ) : R)
-
-/-- `ℝ` as a NumLean scalar, with `Vector ℝ` as the (never executed) storage. Every field is
-supplied by NumLean's real scalar and tensor components. (NumLean gap N1.) -/
-noncomputable instance instRealModelOpsReal : RealModelOps ℝ (Vector ℝ) where
-
-/-- The real model is lawful; again everything is inherited. -/
-noncomputable instance instLawfulRealModelReal : LawfulRealModel ℝ := {}
-
-/-- Finite real tensors are complete (they are isometric to a Euclidean space), so Mathlib's
-`gradient` can be stated on `ℝ^[I]`. (NumLean gap N15.) -/
-noncomputable instance instCompleteSpaceTensorReal {I : Type} {nI : ℕ} [IndexType I nI] :
-    CompleteSpace (ℝ^[I]) :=
-  (Tensor.euclideanEquiv (K := ℝ) (X := ℝ) (I := I)).toIsometryEquiv.completeSpace
 
 /-- Value types that quadrature and interpolation can combine linearly: the scalar `R` itself and
 tensors `R^[J]`. Only addition, subtraction, scaling by `R` and a norm into `R` are needed. -/
