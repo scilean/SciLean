@@ -116,7 +116,7 @@ theorem get_reindex_flatIdx (A : ℝ^[I, J]) (i j : ℕ) (hi : i < nI) (hj : j <
       Tensor.matrixEquiv (K := ℝ) A ⟨i, hi⟩ ⟨j, hj⟩ := by
   simp [Tensor.matrixEquiv, Tensor.reindex, Tensor.get, Tensor.getElem_eq_get]
   congr 1
-  simp [Tensor.offset, QR.flatIdx, toFin, finProdFinEquiv_apply_val]
+  simp [Tensor.offset, QR.flatIdx, toFin]
   ring
 
 /-- The flat copy of a matrix, read as a matrix, is `matrixEquiv` of it.

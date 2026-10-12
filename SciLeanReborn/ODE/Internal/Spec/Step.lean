@@ -79,7 +79,7 @@ theorem get_reindex_flatIndex {s : ℕ} (a : ℝ^[s, s]) (i j : ℕ) (hi : i < s
       a[(⟨i, hi⟩ : Fin s), (⟨j, hj⟩ : Fin s)] := by
   simp [Tensor.reindex, Tensor.get, Tensor.getElem_eq_get]
   congr 1
-  simp [Tensor.offset, Impl.ODE.flatIndex, toFin, finProdFinEquiv_apply_val]
+  simp [Tensor.offset, Impl.ODE.flatIndex, toFin]
   ring
 
 /-- A sum over `j < i` of a function on `Fin s`, written over `Finset.range i` (as the loops

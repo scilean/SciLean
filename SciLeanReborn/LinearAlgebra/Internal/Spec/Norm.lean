@@ -22,55 +22,15 @@ open NumLean
 variable {J : Type} {nJ : ℕ} [IndexType J nJ]
 
 /-- At `ℝ`, NumLean's `rnorm` of a real tensor is its Mathlib norm. GAP(N16).
-Proof: routine (`tensorDot_eq_sum'`, reindexing through `IndexType.equivFin`). -/
+Proof: definitional (`rnorm x = sqrt (re ⟪x,x⟫)`). -/
 theorem rnorm_eq_norm_tensor (x : ℝ^[J]) : RNorm.rnorm x = ‖x‖ := by
-  rw [Tensor.norm_eq_sqrt_sum]
-  unfold RNorm.rnorm Tensor.instRNorm
-  dsimp only
-  rw [TensorRingOps.tensorDot_eq_sum']
-  change Real.sqrt _ = _
-  simp [Tensor.getElem_eq_get, Tensor.get]
-  congr 1
-  simp only [Tensor.offset, HasFlatRepr.get, mul_one, pow_two]
-  rw [← Equiv.sum_comp (IndexType.equivFin (I := J)).symm]
-  simp only [IndexType.equivFin, IndexType.toFin_fromFin, Equiv.coe_fn_symm_mk]
-  let g : ℕ → ℝ := fun k =>
-    if h : k < nJ * 1 then VectorType.get x.data k h * VectorType.get x.data k h else 0
-  calc _ = ∑ i : Fin (nJ * 1), g i := Fintype.sum_congr _ _ fun i => by
-          simp only [g, show (i : ℕ) < nJ * 1 from i.2, dite_true]
-          rfl
-    _ = ∑ k ∈ Finset.range (nJ * 1), g k := Fin.sum_univ_eq_sum_range g _
-    _ = ∑ k ∈ Finset.range nJ, g k := by rw [mul_one]
-    _ = ∑ i : Fin nJ, g i := (Fin.sum_univ_eq_sum_range g _).symm
-    _ = _ := Fintype.sum_congr _ _ fun i => by
-          simp only [g, show (i : ℕ) < nJ * 1 by simp, dite_true]
+  rfl
 
 /-- At `ℝ`, NumLean's `Tensor.dot` of real tensors is the inner product of the
-`InnerProductSpace ℝ ℝ^[J]` instance (`∑ j, ⟪x[j], y[j]⟫`), which is not definitionally
-`Tensor.dot`. GAP(N16).
-Proof: routine (`tensorDot_eq_sum'`, reindexing through `IndexType.equivFin`, as for
-`rnorm_eq_norm_tensor`). -/
+`InnerProductSpace ℝ ℝ^[J]` instance. Proof: definitional (`inner := dot`). -/
 theorem dot_eq_inner_tensor (x y : ℝ^[J]) :
     Tensor.dot x y = @inner ℝ _ InnerProductSpace.toInner x y := by
-  show _ = ∑ i : J, inner ℝ x[i] y[i]
-  unfold Tensor.dot
-  dsimp only
-  rw [TensorRingOps.tensorDot_eq_sum']
-  simp [Tensor.getElem_eq_get, Tensor.get]
-  rw [← Equiv.sum_comp (IndexType.equivFin (I := J)).symm]
-  simp only [Tensor.offset, HasFlatRepr.get, mul_one, IndexType.equivFin, IndexType.toFin_fromFin,
-    Equiv.coe_fn_symm_mk]
-  let g : ℕ → ℝ := fun k =>
-    if h : k < nJ * 1 then VectorType.get x.data k h * VectorType.get y.data k h else 0
-  calc _ = ∑ i : Fin (nJ * 1), g i := Fintype.sum_congr _ _ fun i => by
-          simp only [g, show (i : ℕ) < nJ * 1 from i.2, dite_true]
-          rfl
-    _ = ∑ k ∈ Finset.range (nJ * 1), g k := Fin.sum_univ_eq_sum_range g _
-    _ = ∑ k ∈ Finset.range nJ, g k := by rw [mul_one]
-    _ = ∑ i : Fin nJ, g i := (Fin.sum_univ_eq_sum_range g _).symm
-    _ = _ := Fintype.sum_congr _ _ fun i => by
-          simp only [g, show (i : ℕ) < nJ * 1 by simp, dite_true]
-          exact mul_comm _ _
+  rfl
 
 /-- The squared Mathlib norm of a real tensor is the dot product of its `Fin nJ`-indexed vector
 with itself (the norm of `Fin nJ → ℝ` is the sup norm, so this is the way to use the Euclidean
