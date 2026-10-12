@@ -21,7 +21,7 @@ The flat row-major storage of `Impl.LinearAlgebra.Schur` is read through `Spec�
   `belowSq = 0`, `belowSq_bulgeVec`; the column write is `mat_setBulge`; the reflectors are
   `Spec…Hessenberg.mat_reflectRows`/`mat_reflectCols`), `bulge_real` and `chaseAll_real` (the
   loop is `chaseLoop`); the shift scalars and the literals `0.75`, `0.4375` are Mathlib's at `ℝ`
-  (`ofScientific_real`, `rabs_real`);
+  (`rabs_real`);
 * the control flow: `stateT` reads the Impl state as `QRState` (`mat t`, `mat q`, the window and
   counters); `deflationIndex_real` (`negligible_real`), `scan_real`, `finishBlock_real`,
   `finishPair_real` and `qrStep_real` say that each event is its Theory mirror.
@@ -63,15 +63,6 @@ open SciLeanReborn.Theory.LinearAlgebra.Schur (rotAt rotAt_transpose_mul_apply m
 variable {n : ℕ}
 
 /-! ### Literals and scalars -/
-
-/-- A scientific literal of the generic Impl code (through `ℚ`, `instOfScientificOfRatCast`) is
-Mathlib's literal at `ℝ`.
-Proof: routine (`Rat.cast_ofScientific`). -/
-@[simp] theorem ofScientific_real (m : ℕ) (s : Bool) (e : ℕ) :
-    @OfScientific.ofScientific ℝ SciLeanReborn.instOfScientificOfRatCast m s e =
-      (OfScientific.ofScientific m s e : ℝ) := by
-  show ((OfScientific.ofScientific m s e : ℚ) : ℝ) = _
-  exact Rat.cast_ofScientific m s e
 
 /-- `givens` at `ℝ` is `givensT`.
 Proof: routine (`rmax_real`, `rabs_real`, `req_real`; `scaledNorm` is the Impl's scaled radius
@@ -461,7 +452,7 @@ theorem chaseAll_real (lo hi : ℕ) (h : lo + 3 ≤ hi ∧ hi ≤ n) (x0 y0 z0 :
 
 /-- `francisStep` at `ℝ`, read through `mat`, is `francisStepT`, for every `exc`, `t`, `q`, `v`.
 Proof: routine (`chaseAll_real`; the shift data and the first column are the same scalars at `ℝ`:
-`rabs_real`, `ofScientific_real`, `get_flatIdx`). -/
+`rabs_real`, `get_flatIdx`). -/
 theorem francisStep_real (lo hi : ℕ) (h : lo + 3 ≤ hi ∧ hi ≤ n) (exc : Bool)
     (t q : ℝ^[n * n]) (v : ℝ^[n]) :
     (mat (Schur.francisStep n lo hi h exc t q v).1,
@@ -473,7 +464,7 @@ theorem francisStep_real (lo hi : ℕ) (h : lo + 3 ≤ hi ∧ hi ≤ n) (exc : B
   cases exc
   · simp only [Bool.false_eq_true, ↓reduceIte]
     rfl
-  · simp only [↓reduceIte, rabs_real, ofScientific_real]
+  · simp only [↓reduceIte, rabs_real]
     rfl
 
 /-! ### The scan and the finished blocks -/
