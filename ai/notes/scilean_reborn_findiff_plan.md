@@ -1,0 +1,359 @@
+# SciLeanReborn: finite differences, ENO and WENO
+
+Workflow-allowed-paths: SciLeanReborn/, SciLeanReborn.lean, SciLeanRebornTests/, SciLeanRebornTests.lean, README.md, COMPARISON.md, comparison.json, docs/, scripts/, ai/notes/
+Workflow-allowed-escapes: sorry
+
+## Status
+
+Written 2026-10-15. Starts from `master` at `3cdb825` (the fill, ODE and linear algebra plans are
+merged; the layout refactor PR #9 is merged; no other plan runs on this repository). The plan adds
+a new area `FiniteDifferences` (namespace `FinDiff`): finite difference stencils on grids,
+numerical differentiation of functions, grid differential operators, ENO/WENO reconstruction,
+scalar conservation laws by the method of lines, and compact (Padé) schemes. Phase 1 writes the
+public API as a skeleton, in the style of the existing areas, and **stops for the owner's review**
+(a `decision`); Phases 2–7 fill it in, one topic per phase, after the review. Phases 2–4 are the
+core of the area; Phases 5–6 are the ENO/WENO part; Phase 7 is optional and can be dropped at the
+review.
+
+## Scope
+
+Topics, each with a proposed shape (Phase 1 settles names and signatures):
+
+1. **Stencils** (Fornberg): weights of the `m`-th derivative on arbitrary nodes (uniform offsets
+   or nonuniform nodes `R^[k]`), computed by Fornberg's recursion; stencils as data (`Stencil`,
+   like `Quad.Rule` and `ODE.Tableau`), applied to grid data `R^[n]` with a boundary treatment;
+   the named stencils (forward/backward/central of orders 1–4, second derivative) built by
+   Fornberg and checked against their closed forms.
+2. **Numerical differentiation of functions**: `derivative` of `R → R` (central differences with
+   Richardson extrapolation and an error estimate, as `scipy.differentiate.derivative` and
+   `gsl_deriv_central`), `gradient`, `jacobian`, `hessian` of `R^[I] → R` and `R^[I] → R^[J]`
+   (forward or central, step `∝ machinePrec^{1/2}` or `machinePrec^{1/3}` times the scale of
+   `x`). This fills the `diff.finite` row of `comparison.json` (status `considered` today).
+3. **Grid operators**: derivative operators on uniform grids with Dirichlet, Neumann and
+   periodic boundary conditions, in 1D (`R^[n]`) and along one axis of `R^[n, m]`; the 1D and
+   2D (5-point) Laplacians; operators as functions (for `LinearAlgebra.cg`, `gmres`, `lanczos`),
+   as tridiagonal data (for `solveTridiagonal`) and as dense matrices (small `n`, for tests and
+   `Theory`); in-place variants; the Poisson problem as the example.
+4. **ENO and WENO reconstruction**: from cell averages to the two interface values `u⁻ᵢ₊₁/₂`,
+   `u⁺ᵢ₊₁/₂`; ENO of orders 2 and 3 (stencil chosen by undivided differences), WENO3 and WENO5
+   with the Jiang–Shu weights, WENO5 with the WENO-Z weights (Borges et al.); smoothness
+   indicators `βₖ`; periodic or ghost-cell boundaries.
+5. **Scalar conservation laws** `uₜ + f(u)ₓ = 0` by the method of lines: numerical fluxes
+   (Lax–Friedrichs with a global `α`, Rusanov with `f'`), flux splitting with WENO reconstruction
+   of `f^±` (the finite-difference WENO of Shu–Osher), MUSCL with the TVD limiters `minmod`,
+   `vanLeer`, `superbee`, `mc`; the semidiscrete right-hand side `rhs : R^[n] → R^[n]` (and in
+   place) for the ODE area; SSP-RK2/3 as `ODE.Tableau` data for `ODE.Method.custom`; linear
+   advection and Burgers' equation as examples with measured convergence orders.
+6. **Compact (Padé) schemes** (Lele 1992): tridiagonal 4th- and 6th-order first derivative, the
+   4th-order second derivative, periodic (`solveCyclicTridiagonal`) and non-periodic with Lele's
+   one-sided closures (`solveTridiagonal`).
+
+Out of scope unless the review adds them: systems of conservation laws with characteristic
+decomposition (Euler equations), multi-dimensional WENO, Riemann solvers beyond Rusanov,
+summation-by-parts operators with SAT boundary treatment (a later plan; keep the operator API
+able to hold them: an operator is data, not a closure), spectral differentiation (Interpolation,
+Chebyshev), implicit time stepping of PDEs (needs the stiff ODE solvers), nonuniform grids beyond
+the Fornberg weights, meshes and adaptivity (LeanFEM, LeanAMR), native kernels (NumLean gap N9).
+
+## Conventions
+
+- **Layout**: the README's current rules (after PR #9), checked by `scripts/check_layout.py`. The
+  area is `SciLeanReborn/FiniteDifferences/`, umbrella `SciLeanReborn/FiniteDifferences.lean`
+  (imported by `SciLeanReborn.lean`, with the area's file map and a row in the root table),
+  shared types in `FiniteDifferences/Types.lean`, and one topic pair per Scope item:
+  `Stencils.lean` + `StencilsSpec.lean`, `Derivatives.lean` + `DerivativesSpec.lean`,
+  `Operators.lean` + `OperatorsSpec.lean`, `Reconstruction.lean` + `ReconstructionSpec.lean`,
+  `ConservationLaws.lean` + `ConservationLawsSpec.lean`, `Compact.lean` + `CompactSpec.lean`.
+  Machine-written code goes under `FiniteDifferences/Internal/Theory/` (Mathlib only),
+  `Internal/Impl/` (NumLean, generic in `[RealModelOps R Rs]`) and `Internal/Spec/` (Impl
+  satisfies Theory at `ℝ`), namespaces `Theory.FinDiff`, `Impl.FinDiff`, `Spec.FinDiff`; public
+  declarations live in `SciLeanReborn.FinDiff`. Human files stay under 400 lines with one-line
+  delegations; the fill plan's **What every phase delivers** applies with these paths (tests in
+  `SciLeanRebornTests/FiniteDifferences.lean`, reference values in
+  `SciLeanRebornTests/reference/plan_values.py`, comparison rows and benchmarks, Findings).
+- **Machine precision**: NumLean gap N18 is fixed upstream (`RCOps.machinePrec`, `0` at `ℝ`).
+  This area uses it from the start: every zero test and every automatic step size is
+  `machinePrec · scale` with the scale written in the docstring; no `GAP(N18)` marks and no bare
+  constants. At `ℝ` such a test is exact, so the Spec proofs are unaffected. Automatic step sizes
+  (`derivative`, `gradient`, …) are `Float` behaviour: the theorems take the step `h` explicitly
+  (`h ≠ 0`), and the automatic choice is documented and tested, never a theorem's subject.
+- **Exact arithmetic at `ℝ`**: Spec proves that the Impl at `ℝ` is the Theory recurrence or
+  formula; the order statements (polynomial exactness, Taylor bounds `C hᵖ sup|f⁽ᵏ⁾|`) are Theory
+  theorems about those formulas. Floating-point accuracy and measured convergence orders go to
+  Findings and tests, never to theorems.
+- **Theory reuses Mathlib**: `Matrix.vandermonde` and `Matrix.det_vandermonde` (uniqueness of the
+  stencil weights), `taylor_mean_remainder_lagrange` / `taylor_mean_remainder_bound` (truncation
+  errors), `Polynomial` and `Polynomial.degree_lt` (exactness on polynomials), `Matrix.PosDef`
+  (the discrete Laplacian), `Finset.sum` identities (conservation). Check before restating.
+- **API style** (settled for ODE and linear algebra): function types written in full, no
+  abbreviations for operator types; methods and stencils are data (`Stencil`, `Reconstruction`,
+  `Limiter`, `Flux`, `Boundary` as structures or inductives in `Types.lean`), built once and
+  applied by `apply`-style entry points; the operators that run on large grids have in-place,
+  destination-passing variants (`applyInPlace`, `rhsInPlace`, like `ODE.solveFinalInPlace`), and
+  the pure variants are defined from them so that their equality is definitional.
+- **Other areas are used, never changed**: `LinearAlgebra.solveTridiagonal` /
+  `solveCyclicTridiagonal` / `cg` / `lanczos` (operators, compact schemes, Poisson),
+  `ODE.solveFixed` / `solveFinalInPlace` with `ODE.Method.custom` and the SSP tableaus defined in
+  this area (no new constructor of `ODE.Method`; that would be a base-file change of another
+  area, a `decision`), `Quad` / `Interp` only if a step needs them. The other areas' Impl keep
+  their names and behaviour.
+- **Grid conventions** (Phase 1 confirms them in `Types.lean`): node-centred data `u : R^[n]`
+  with `uᵢ = u(x₀ + i h)`, `i = 0, …, n − 1`; cell averages for reconstruction on cells
+  `[x₀ + i h, x₀ + (i + 1) h]`, interface values indexed by the left cell (`i + 1/2` ↔ `i`);
+  periodic indices modulo `n`; nonperiodic boundaries through the `Boundary` data (ghost values
+  or one-sided stencils). Reading and writing in hot loops goes through flat storage
+  (`Tensor.get`/`set`, as the other areas do); no allocation inside loops.
+- **References**: Fornberg, *Generation of finite difference formulas on arbitrarily spaced
+  grids* (Math. Comp. 51, 1988); LeVeque, *Finite Difference Methods for Ordinary and Partial
+  Differential Equations* (2007) and *Finite Volume Methods for Hyperbolic Problems* (2002);
+  Shu, *Essentially non-oscillatory and weighted essentially non-oscillatory schemes for
+  hyperbolic conservation laws* (ICASE 97-65, 1998); Jiang and Shu, *Efficient implementation of
+  weighted ENO schemes* (JCP 126, 1996); Borges, Carmona, Costa, Don, *An improved WENO scheme*
+  (JCP 227, 2008; WENO-Z); Harten, Engquist, Osher, Chakravarthy (JCP 71, 1987; ENO); Shu and
+  Osher (JCP 77, 1988; flux splitting, SSP-RK3); Gottlieb, Shu, Tadmor, *Strong stability
+  preserving high-order time discretization methods* (SIAM Review 43, 2001); Sweby (SIAM J.
+  Numer. Anal. 21, 1984; TVD limiters); Lele, *Compact finite difference schemes with spectral-like
+  resolution* (JCP 103, 1992). Cite the formula used (equation or table) in the Impl or Theory
+  docstring; a citation written from memory is marked unchecked.
+- **Reference values**: SciPy has `scipy.differentiate.*` and `optimize.approx_fprime` (Phase 3)
+  and `scipy.linalg.solve_banded` / `scipy.sparse.diags` (Phases 4 and 7); Fornberg weights,
+  ENO/WENO reconstructions and the conservation-law solutions have no SciPy equivalent, so
+  `plan_values.py` gets short NumPy implementations of them (Fornberg: the Vandermonde solve;
+  WENO5-JS and WENO-Z: the formulas of Jiang–Shu and Borges et al.; MUSCL and WENO advection and
+  Burgers: forward in time with the same SSP-RK3), cross-checked in the script against exact
+  polynomial reconstructions and the exact solutions (translation, the Burgers shock and
+  rarefaction). The script records the SciPy and NumPy versions.
+
+## Phase 1: Public API skeleton
+
+Write the public API of the area in the style of the existing base files (`ODE/Types.lean`,
+`ODE/Basic.lean`, `LinearAlgebra/Direct.lean`, `LinearAlgebra/Krylov.lean` and their `Spec`
+files) and stop for the review:
+
+1. `SciLeanReborn/FiniteDifferences/Types.lean`: the area's types. At least `Stencil R k`
+   (offsets and weights, derivative order, formal order), `Boundary R` (periodic, Dirichlet with
+   ghost values, Neumann, one-sided), `Derivatives.Config R` / `Status` / `Result R` for the
+   numerical differentiation (step, Richardson levels, error estimate, evaluations),
+   `Reconstruction R` (`eno2`, `eno3`, `weno3`, `weno5`, `wenoZ5`, with `ε` and `p`),
+   `Limiter` (`minmod`, `vanLeer`, `superbee`, `mc`, `none`), `Flux R` (Lax–Friedrichs with `α`,
+   Rusanov with `f'`), `Scheme R` (WENO with a `Reconstruction`, MUSCL with a `Limiter`), the
+   compact scheme data `Compact R` (`α`, `a`, `b`, closures).
+2. The six topic files with every entry point of the Scope, bodies `sorry` except definitions
+   from other entry points (pure from in-place), and the six `…Spec.lean` files with the
+   specification theorems at `ℝ`, each with its proof tag, `sorry`. At least:
+   - Stencils: `fornberg nodes x₀ m` solves the Vandermonde system (unique weights), the stencil
+     is exact on polynomials of degree `< k`, the Taylor bound `|(Stencil.apply f) x − f⁽ᵐ⁾ x| ≤
+     C h^{k−m} sup |f⁽ᵏ⁾|` for uniform offsets, the named stencils equal their closed forms
+     (`central2` is `(f(x+h) − f(x−h)) / 2h`, …), `apply` with periodic boundary is the convolution
+     sum.
+   - Derivatives: `derivative f x cfg` with explicit step and no extrapolation is the central
+     difference quotient; one Richardson level of an `O(h²)` central difference is `O(h⁴)` for
+     `C⁵` functions; `gradient`, `jacobian`, `hessian` entries are the 1D formulas along the
+     coordinates; the error estimate is the difference of the last two Richardson levels.
+   - Operators: the matrix form equals the operator (`toMatrix s bc n *ᵥ u = apply s bc u`), the
+     tridiagonal data equals the matrix, the 1D Dirichlet negative Laplacian is symmetric positive
+     definite (`Matrix.PosDef`) with the eigenvalues `(4/h²) sin²(kπ/(2(n+1)))` (`Proof: hard`),
+     the 2D Laplacian is the sum of the two axis operators, Neumann and periodic operators
+     annihilate constants, consistency of second order (from the stencil theorem).
+   - Reconstruction: the substencil reconstructions are exact for polynomials of degree `< r`
+     from their cell averages; the combination of the three 3-cell reconstructions with the
+     linear weights `d = (1/10, 3/5, 3/10)` is the 5-cell reconstruction; the nonlinear weights
+     are convex (`ωₖ ≥ 0`, `Σ ωₖ = 1`), so the WENO value lies between the min and max of the
+     substencil values; constants are reproduced; ENO chooses the stencil with the smaller
+     undivided difference (by definition) and reconstructs a polynomial of degree `< r` exactly;
+     on smooth data `ωₖ = dₖ + O(h²)` for WENO-JS and `O(h⁴)` for WENO-Z (`Proof: hard`), so
+     WENO5 is fifth order on smooth data (`Proof: hard`).
+   - Conservation laws: the fluxes are consistent (`F(u, u) = f(u)`) and monotone when
+     `α ≥ sup |f'|` (Lax–Friedrichs) or by construction (Rusanov); the semidiscrete scheme
+     conserves `Σ uᵢ` with periodic boundaries; the limiters lie in Sweby's TVD region
+     (`0 ≤ φ(r) ≤ min(2r, 2)`, `φ(1) = 1`); the SSP-RK3 step of `ODE.step (.custom sspRK3 3)`
+     equals the Shu–Osher convex combination of three forward Euler steps (routine), so it is
+     TVD whenever forward Euler is; forward Euler with a monotone flux is TVD under the CFL
+     condition (Harten's lemma, `Proof: planned`); the WENO rhs with constant data is zero.
+   - Compact: the schemes are exact on polynomials of degree `≤ 4` (`≤ 6` for the sixth-order
+     one), the tridiagonal system is strictly diagonally dominant for `|α| < 1/2`, so
+     `solveTridiagonal` / `solveCyclicTridiagonal` return `some`
+     (`LinearAlgebra.solveTridiagonal_isSome_of_dominant`), the Taylor bound of the interior
+     scheme.
+3. `Internal/Theory/*.lean` definitions (no theorems needed yet): `fornbergWeights` (Mathlib
+   only, as the Vandermonde solution), the Taylor remainder form of the truncation error,
+   `undividedDifference`, `enoStencil`, `smoothnessIndicator`, `wenoWeights`, `limiterPhi`,
+   `laxFriedrichs`, `rusanov`, `sspRK3Step`; `Internal/Impl/Tableau.lean` or similar for the SSP
+   tableaus if `Types.lean` needs them (as `ODE.Types` imports `Impl.ODE.Tableau`).
+4. `Examples.lean`: one small example per topic at `Float` (`noncomputable` where the body is
+   `sorry`): a central difference of `sin`, a Jacobian, the 1D Poisson solve, a WENO5
+   reconstruction of a step, linear advection by WENO5 + SSP-RK3 through `ODE.solveFixed`, a
+   compact derivative. A test scaffold `SciLeanRebornTests/FiniteDifferences.lean` registered in
+   the test runner. `comparison.json`: `diff.finite` to `api`; new area `pde` ("Finite differences
+   and conservation laws") with rows `pde.stencils`, `pde.operators`, `pde.weno`,
+   `pde.conservation`, `pde.compact` (status `api`; SciPy has no equivalents beyond
+   `sparse.diags` / `linalg.solve_banded`; Julia: `FiniteDifferences.jl`, `FiniteDiff.jl`,
+   `SummationByPartsOperators.jl`, `MethodOfLines.jl`, `Oceananigans.jl` `WENO(order = 5)`,
+   `Trixi.jl`; GSL: `gsl_deriv_*` only; Python `findiff`, `pyweno` go in the notes); run
+   `scripts/comparison_site.py`; README row and status paragraph; `design.md` §5 gets a short
+   §5.7 pointing to this plan.
+
+Questions the phase answers in this note for the review, each with options and a
+recommendation (the decided answers are then recorded here and Phases 2–7 revised to match):
+
+- **Q1. Stencil representation.** (a) `Stencil R k` with `offsets : Fin k → ℤ` (or `Array Int`)
+  and `weights : R^[k]`, `derivative : ℕ`, `order : ℕ`; (b) weights only, offsets implied as a
+  centred window. *Recommendation:* (a): one-sided and asymmetric stencils (boundary closures,
+  upwind) need their offsets, and the Theory theorem is about the pair.
+- **Q2. Uniform grids: a `Grid` record or explicit `(x₀, h)` arguments?** *Recommendation:*
+  explicit `h` on the entry points (the data `R^[n]` carries `n`; `x₀` is never needed by a
+  difference operator) and a `UniformGrid R n` record only for the examples and the conservation
+  laws, where `x₀` matters for the initial data and the exact solutions.
+- **Q3. Boundaries.** (a) an inductive `Boundary R` (`periodic`, `dirichlet (left right : R)`
+  with ghost values, `neumann (left right : R)` with ghost values from the one-sided second-order
+  formula, `oneSided` switching to Fornberg stencils of the same order near the boundary);
+  (b) ghost cells supplied by the caller as padded data. *Recommendation:* (a), the padded form
+  is how (a) is implemented and the caller should not see it; wide stencils (WENO5 needs three
+  ghost cells) are handled inside.
+- **Q4. Numerical differentiation result.** (a) a `Result R` with the value, an error estimate,
+  the number of evaluations and a `Status` (`converged`, `maxLevels`, `stepTooSmall`), as
+  `gsl_deriv_central` and `scipy.differentiate.derivative`; (b) a bare value. *Recommendation:*
+  (a) for `derivative`, and the bare tensors for `gradient`, `jacobian`, `hessian` (one fixed
+  formula each, no extrapolation, as `approx_fprime`); the Richardson table and the automatic
+  step (`machinePrec^{1/3} · max 1 |x|` for central, `machinePrec^{1/2}` for forward) in
+  `Config`.
+- **Q5. Operators: closures, tridiagonal data or dense matrices?** *Recommendation:* all three,
+  with one body: `apply s bc h u` (and `applyInPlace`) is the operator, `tridiagonal s bc h n`
+  gives the `(l, d, u)` arrays of a 3-point stencil for `solveTridiagonal`, `toMatrix s bc h n :
+  R^[Fin n, Fin n]` is for small `n`, tests and Theory. The 2D operators act along an axis of
+  `R^[n, m]` (`applyAxis`), the 5-point Laplacian is their sum; the Poisson examples use
+  `solveTridiagonal` (1D) and `cg` with the closure (2D).
+- **Q6. Reconstruction interface.** (a) `reconstruct method bc u : R^[n] × R^[n]` returning
+  `u⁻ᵢ₊₁/₂` and `u⁺ᵢ₊₁/₂` for `i = 0, …, n − 1` (periodic: `n` interfaces; otherwise the last
+  interface uses ghost cells); (b) a single biased reconstruction with a direction flag, called
+  twice. *Recommendation:* (b) as the Impl (`reconstructLeft`, `reconstructRight`, sharing the
+  smoothness indicators through mirrored stencils) and (a) as the entry point, since the schemes
+  always need both; cell averages as input, which the finite-difference WENO (reconstructing split
+  fluxes) also uses.
+- **Q7. Conservation laws: how much of a solver?** (a) only `rhs` (+ `rhsInPlace`) and the SSP
+  tableaus, time stepping through `ODE.solveFixed` / `solveFinalInPlace` in the examples; (b) a
+  `solveConservationLaw` entry point with a CFL-based step. *Recommendation:* (a) plus one
+  convenience `cflStep f' u h cfl` (the largest stable step), so that the ODE area is the only
+  time integrator in the library; (b) only if the review asks.
+- **Q8. What is proved and what is measured.** Proved at `ℝ`: exactness on polynomials,
+  Taylor bounds, convexity of the WENO weights, consistency and monotonicity of the fluxes,
+  conservation, the limiter region, the SSP convex-combination identity, diagonal dominance of
+  the compact systems. `Proof: hard` (stated, may stay `sorry`): the WENO smooth-data weight
+  asymptotics and fifth order, the Laplacian eigenvalues. `Proof: planned`: Harten's lemma.
+  Measured only: convergence orders at `Float`, overshoots at discontinuities, timings.
+  *Recommendation:* as listed; the review may move items between the groups.
+- **Q9. Compact schemes: keep, and which?** *Recommendation:* keep Phase 7 as the last and
+  optional phase with Lele's tridiagonal first-derivative schemes of orders 4 and 6 and the
+  fourth-order second derivative, periodic and with Lele's third-order one-sided closures; the
+  pentadiagonal and spectral-like families only if asked. Drop the phase if the review prefers a
+  shorter plan.
+- **Q10. Performance targets (N9).** *Recommendation:* every operator is `O(n k)` with no
+  allocation in the loop; `rhs` for WENO5 computes the five-point formulas per interface in
+  scalars; targets within a small factor of a NumPy-vectorized implementation for
+  `n = 10⁴ … 10⁵` (benchmarks `pde.operators` and `pde.conservation`); native kernels stay gap
+  N9.
+
+Exit criterion: the general one with `sorry` allowed in the new entry points and theorems; the
+gate judges the skeleton against the existing base files for style (docstrings as contracts,
+full function types, data for methods, in-place variants), checks that no other area's file
+changed, that `scripts/check_layout.py` passes and `lake exe scileantests` still passes; the
+phase ends with the review `decision` (the questions above, answered in the plan note).
+
+## Phase 2: Stencils
+
+Implement `Stencils.lean`: `fornberg` (Fornberg's recursion, weights of the `m`-th derivative
+at `x₀` on nodes `R^[k]`, `O(k² m)`), `Stencil.uniform offsets m h` (Fornberg on the offsets,
+scaled by `h^{−m}`), the named stencils, `Stencil.apply` / `applyInPlace` with every `Boundary`
+of `Types.lean` (periodic by index arithmetic; `oneSided` by precomputed Fornberg boundary
+stencils of the same order; ghost values for Dirichlet/Neumann). Theory: `fornbergWeights` as
+the unique solution of the Vandermonde system (Mathlib's `det_vandermonde` for distinct nodes),
+exactness on polynomials of degree `< k`, the Taylor bound for uniform offsets. Spec: `fornberg`
+at `ℝ` equals the Theory weights (the recursion solves the system: prove the recursion's
+invariant, or verify the system against the computed weights by `Fin` sums); `apply` with
+periodic boundary is the convolution sum; the named stencils equal their closed forms. Tests:
+Fornberg's tables (weights up to order 8 as exact rationals read at `Float`), the NumPy
+Vandermonde solve, nonuniform nodes, every boundary on small arrays, order of convergence of
+`central2`/`central4` on `sin` (Findings). Comparison row `pde.stencils` to `done`.
+
+## Phase 3: Numerical differentiation of functions
+
+Implement `Derivatives.lean`: `derivative f x cfg` (central differences, Richardson table up to
+`cfg.levels`, stop when the estimate stops decreasing or the step gets below
+`machinePrec · max 1 |x|`; `Result` with value, error estimate, evaluations, status),
+`gradient f x cfg : R^[I]`, `jacobian f x cfg : R^[J, I]`, `hessian f x cfg : R^[I, I]` (central
+second differences, symmetrized), with the automatic step from `machinePrec` and the scale of
+`x`. Theory: the Richardson recurrence and its order gain for even expansions (from Taylor),
+the coordinate formulas. Spec: `derivative` with an explicit step and `levels = 0` is the central
+quotient; the Richardson table at `ℝ` is the Theory recurrence; the entries of `gradient` /
+`jacobian` / `hessian`. Tests: against `scipy.differentiate.derivative`, `jacobian`, `hessian`
+and `optimize.approx_fprime` on the functions of `Examples.lean` (Rosenbrock, `exp`, `sin`, the
+Lotka–Volterra right-hand side); the accuracy of the automatic step at `Float` (Findings).
+`Examples.lean`: an FD gradient passed to `Optim.minimize` as the `fg` oracle and an FD Jacobian
+passed to `Roots.newtonSystem` (examples only; the other areas do not change). Comparison row
+`diff.finite` to `done`, benchmark `diff.finite` (a 100-dimensional gradient and a `50 × 50`
+Jacobian).
+
+## Phase 4: Grid operators
+
+Implement `Operators.lean`: `apply` / `applyInPlace` with boundary conditions (reusing
+`Stencil.apply`), `applyAxis` on `R^[n, m]`, `laplacian1D`, `laplacian2D` (and in place),
+`tridiagonal`, `toMatrix`, `poisson1D` (Dirichlet, by `solveTridiagonal`), and the 2D Poisson
+solve as an example with `cg`. Theory: the matrix form, symmetry and positive definiteness of the
+Dirichlet negative Laplacian (`Matrix.PosDef`; the eigenvalue theorem stays `Proof: hard` unless
+it falls out), the kernel of the Neumann and periodic operators, second-order consistency. Spec:
+`toMatrix` and `tridiagonal` against `apply` at `ℝ`; `laplacian2D` as the sum of the axis
+operators; `poisson1D` solves the tridiagonal system. Tests: `scipy.sparse.diags` matrices,
+`solve_banded`, the exact solutions of `−u'' = f` and `−Δu = f` (convergence order in
+Findings), the `cg` iteration counts on the 2D Laplacian (and `Examples.cgLaplacian` /
+`ritzValues` may now use the area's operator instead of their local `laplacian1D`: an example
+change only). Comparison row `pde.operators` to `done`, benchmark `pde.operators` (2D Laplacian
+apply at `512 × 512` and the 2D Poisson solve by `cg` at `128 × 128`).
+
+## Phase 5: ENO and WENO reconstruction
+
+Implement `Reconstruction.lean`: undivided differences, `eno2` / `eno3` (stencil choice by the
+smaller undivided difference, Newton-form reconstruction), `weno3`, `weno5` with the Jiang–Shu
+weights (`βₖ` of Jiang–Shu, `αₖ = dₖ / (ε + βₖ)ᵖ`, `ωₖ = αₖ / Σ αⱼ`, `ε` and `p` from
+`Reconstruction`), `wenoZ5` (`τ₅ = |β₀ − β₂|`, `αₖ = dₖ (1 + (τ₅ / (ε + βₖ))ᵖ)`), left- and
+right-biased, with periodic or ghost-cell boundaries; the entry point returns both interface
+values. Theory (Mathlib only): the substencil coefficients `c_{rj}` and their exactness, the
+linear-weight identity, convexity and the min/max bound, the smooth-data asymptotics (`Proof:
+hard`, stated with explicit constants where possible). Spec: `weno5` / `wenoZ5` / `eno3` at `ℝ`
+equal the Theory formulas; the base theorems. Tests: the NumPy reference (Phase 1's
+`plan_values.py` section), exact polynomial reconstructions (degree `≤ 4` recovered to rounding),
+measured orders on `sin` (WENO5 fifth order, WENO-Z at critical points better than WENO-JS),
+non-oscillation on a step (overshoot measured, in Findings). Comparison row `pde.weno` to
+`done`, benchmark `pde.weno` (WENO5 reconstruction at `n = 10⁵`).
+
+## Phase 6: Scalar conservation laws by the method of lines
+
+Implement `ConservationLaws.lean`: the fluxes (`laxFriedrichs α`, `rusanov f'`), the limiters
+and the MUSCL reconstruction, flux splitting `f^± = (f(u) ± α u) / 2` with WENO reconstruction
+of `f^+` (left-biased) and `f^−` (right-biased), `rhs` / `rhsInPlace` for a `Scheme` (WENO or
+MUSCL) and a `Boundary`, `cflStep`, the tableaus `sspRK2 : ODE.Tableau R 2` and
+`sspRK3 : ODE.Tableau R 3` (Shu–Osher coefficients in Butcher form). Theory: consistency and
+monotonicity of the fluxes, conservation of the semidiscrete scheme, Sweby's region for the four
+limiters, the SSP convex-combination identity for the `ODE.step` of the custom tableau, Harten's
+lemma (`Proof: planned`: forward Euler with a monotone consistent flux is TVD under CFL; prove it
+if it is routine from Mathlib's finite sums, else leave it `sorry` with the reason). Spec: `rhs`
+at `ℝ` equals the Theory flux-difference formula; the base theorems. Tests: linear advection
+(exact translation; orders for MUSCL-minmod and WENO5 in Findings), Burgers with a shock and
+with a rarefaction against the exact solutions, conservation to rounding, total variation of
+MUSCL-minmod nonincreasing (a numerical check, not a theorem), all against the NumPy reference.
+`Examples.lean`: `advectionWENO`, `burgersMUSCL` through `ODE.solveFinalInPlace` with
+`rhsInPlace`. Comparison row `pde.conservation` to `done`, benchmark `pde.conservation` (Burgers
+by WENO5 + SSP-RK3 at `n = 10⁴` to `t = 1`).
+
+## Phase 7: Compact (Padé) schemes
+
+Implement `Compact.lean`: the tridiagonal first-derivative schemes of orders 4 (`α = 1/4`,
+`a = 3/2`) and 6 (`α = 1/3`, `a = 14/9`, `b = 1/9`) and the fourth-order second derivative
+(`α = 1/10`, `a = 6/5`), periodic by `solveCyclicTridiagonal` and non-periodic with Lele's
+third-order one-sided closures by `solveTridiagonal`; a `Compact R` record for user-supplied
+coefficients. Theory: exactness on polynomials of degree `≤ 4` / `≤ 6`, strict diagonal
+dominance for `|α| < 1/2`, the Taylor bound of the interior scheme (`Proof: planned`). Spec: the
+assembled system at `ℝ` is the Theory system and the solve is its solution (through the
+`LinearAlgebra` tridiagonal theorems). Tests: `scipy.linalg.solve_banded` on the same system,
+measured orders on `sin` and `exp` (Findings), the modified-wavenumber plot values at a few `k`
+(numbers only). Comparison row `pde.compact` to `done`, benchmark `pde.compact` (sixth-order
+derivative at `n = 10⁵`).
