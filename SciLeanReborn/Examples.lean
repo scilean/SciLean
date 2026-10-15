@@ -6,6 +6,7 @@ public import SciLeanReborn.Interpolation
 public import SciLeanReborn.Optimization
 public import SciLeanReborn.ODE
 public import SciLeanReborn.LinearAlgebra
+public import SciLeanReborn.FiniteDifferences
 
 /-!
 # Examples
@@ -279,5 +280,49 @@ right-hand side. By the exact semi-discrete solution the middle value is
 def heatUntil (m : ℕ) (t1 : Float) : ODE.FinalResult Float (Float^[2 * m + 1]) :=
   ODE.solveUntilFinalInPlace (heatRhs (2 * m + 1)) 0 t1 (heatInit (2 * m + 1))
     (fun _ u => u.get ⟨m, by omega⟩ - 0.25) .dopri5 { rtol := 1e-6, atol := 1e-9 }
+
+/-! ## Finite differences
+
+The area is a skeleton (bodies are `sorry`), so these examples are `noncomputable` and only
+compile; `scileantests` does not run them. -/
+
+/-- The derivative of `sin` at `1` by Richardson-extrapolated central differences, with the
+automatic step; `value` is `cos 1`, `error` the estimate and `status` the stopping reason. -/
+noncomputable def sinDerivative : FinDiff.Derivatives.Result Float :=
+  FinDiff.Derivatives.derivative Float.sin 1
+
+/-- The Jacobian of `(x, y) ↦ (x y, x + sin y)` at `(1, 2)`, by central differences. -/
+noncomputable def jacobianExample : Float^[2, 2] :=
+  FinDiff.Derivatives.jacobian (fun x : Float^[2] => ⊞[x[0] * x[1], x[0] + Float.sin x[1]])
+    ⊞[1.0, 2.0]
+
+/-- The 1D Poisson problem `-u'' = 1` on `(0, 1)` with `u(0) = u(1) = 0`: 99 interior nodes of
+spacing `h = 0.01`, solved through the tridiagonal operator. The exact solution is
+`x (1 - x) / 2`. -/
+noncomputable def poisson : Option (Float^[99]) :=
+  FinDiff.poisson1D 0 0 0.01 (Tensor.ofFn fun _ : Fin 99 => (1 : Float))
+
+/-- The WENO5 (Jiang–Shu) interface values of a step: the left and right states at the
+interfaces `i + 1/2` of eight cells, `0` on the left half and `1` on the right half, with the
+step's values as Dirichlet ghosts. -/
+noncomputable def wenoStep : Float^[8] × Float^[8] :=
+  FinDiff.reconstruct (.weno5 1e-6 2) (.dirichlet 0 1) ⊞[0.0, 0, 0, 0, 1, 1, 1, 1]
+
+/-- Linear advection `uₜ + uₓ = 0` of `sin (2 π x)` on the periodic unit interval with `n`
+nodes: WENO5 with the Lax–Friedrichs splitting and SSP-RK3 through `ODE.solveFixed`. -/
+noncomputable def advection (n steps : ℕ) (t1 : Float) : ODE.Result Float (Float^[n]) :=
+  let h : Float := 1 / n.toFloat
+  let u0 : Float^[n] :=
+    Tensor.ofFn fun i : Fin n => Float.sin (6.283185307179586 * i.val.toFloat * h)
+  ODE.solveFixed
+    (fun _ u => FinDiff.rhs (.weno (.weno5 1e-6 2) (.laxFriedrichs 1)) (fun v => v) .periodic h u)
+    0 t1 u0 steps (.custom FinDiff.sspRK3 3)
+
+/-- The sixth-order compact (Padé) first derivative of `sin (2 π x)` on a periodic grid of `n`
+nodes, through the cyclic tridiagonal solve. -/
+noncomputable def compactDerivative (n : ℕ) : Option (Float^[n]) :=
+  let h : Float := 1 / n.toFloat
+  FinDiff.Compact.apply FinDiff.Compact.first6 .periodic h
+    (Tensor.ofFn fun i : Fin n => Float.sin (6.283185307179586 * i.val.toFloat * h))
 
 end SciLeanReborn.Examples

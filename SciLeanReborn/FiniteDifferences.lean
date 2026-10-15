@@ -39,6 +39,8 @@ them (what they compute and what they guarantee).
 | Conservation laws | `ConservationLaws` | `ConservationLawsSpec` | Lax–Friedrichs and Rusanov fluxes, WENO and MUSCL right-hand sides, limiters, SSP-RK tableaus |
 | Compact schemes | `Compact` | `CompactSpec` | Lele's tridiagonal first and second derivatives, periodic and with closures |
 
+Usage: `SciLeanReborn/Examples.lean`, section "Finite differences".
+
 The directory `FiniteDifferences/Internal/` holds the machine-written implementations (`Impl`),
 the Mathlib-only mathematics (`Theory`) and the correctness proofs (`Spec`) that the files above
 delegate to. It is not meant to be read; the statements in the `…Spec` files are the contract.

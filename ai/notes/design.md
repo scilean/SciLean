@@ -1160,6 +1160,17 @@ Wolfe has `αMax = 65536` and at most 30 trials in each of the bracketing and zo
 tolerances are plain scalars. The proved statements are those of the Spec files (`gdStep_rate`
 and `minimize1D_converged` ended up `Proof: routine`).
 
+### 5.7 Finite differences, ENO/WENO and conservation laws
+
+Not an area of the first fill plan. `ai/notes/scilean_reborn_findiff_plan.md` adds the area
+`FiniteDifferences` (namespace `FinDiff`): Fornberg stencils, numerical differentiation of
+functions (fills `diff.finite`), grid operators with Dirichlet, Neumann, periodic and one-sided
+boundaries, ENO/WENO reconstruction, scalar conservation laws by the method of lines (the ODE
+area is the only time integrator; the SSP tableaus are `ODE.Method.custom` data) and compact
+schemes. Its algorithms, conventions (grids, boundaries, ghost cells), the proved and measured
+statements and the phases are in the plan; this section is only the pointer. The area uses
+`LinearAlgebra.solveTridiagonal`, `solveCyclicTridiagonal` and `cg`, and `ODE.solveFixed`.
+
 ## 6. How the areas use each other
 
 | User | Uses | How |

@@ -4,7 +4,8 @@
 
 Basic numerical algorithms in Lean 4, each with a **mathematical specification** and a **fast
 implementation**, connected by proved theorems: quadrature, interpolation, ODE solvers, root
-finding and optimization (plus the dense linear solves they need).
+finding, optimization, linear algebra and finite differences (stencils, grid operators, ENO/WENO
+and conservation laws; a skeleton so far).
 
 This is the "SciPy, but verified" layer described in
 the blog post *A Vision for Scientific Computing Library in Lean* (2026-02-22; source
@@ -148,6 +149,18 @@ Laplacian of size 1000); `Examples.cgLaplacian` and `Examples.gmresConvection` a
 only `sorry` left in the linear algebra area is the two `Proof: hard` Schur theorems of Phase 4
 (`schur_theorem`, `schur_theorem_real`, in `LinearAlgebra/Internal/Theory/Schur.lean`). The questions for the review are in
 the plan note.
+
+The finite differences plan (`ai/notes/scilean_reborn_findiff_plan.md`) has written the public API skeleton of the area
+`FiniteDifferences` (namespace `FinDiff`) and stopped for the owner's review: `Types.lean`
+(`Stencil`, `Boundary`, `UniformGrid`, `Derivatives.Config`/`Status`/`Result`, `Reconstruction`,
+`Limiter`, `Flux`, `Scheme`, `Compact`), six topic files with their `…Spec` files (`Stencils`:
+Fornberg weights and named stencils; `Derivatives`: `derivative` with Richardson extrapolation,
+`gradient`, `jacobian`, `hessian`; `Operators`: 1D and 2D Laplacians, matrix and tridiagonal
+form, `poisson1D`; `Reconstruction`: ENO2/3, WENO3, WENO5-JS, WENO-Z; `ConservationLaws`: fluxes,
+limiters, WENO and MUSCL right-hand sides, `cflStep`, SSP-RK2/3 tableaus; `Compact`: Lele's
+tridiagonal schemes), the Mathlib-only definitions in `Internal/Theory/`, the examples of
+`Examples.lean` and a test scaffold. Bodies and proofs are `sorry`; only the data of `Types.lean`
+is run by the tests. The questions for the review are in the plan note.
 
 ## Build
 
