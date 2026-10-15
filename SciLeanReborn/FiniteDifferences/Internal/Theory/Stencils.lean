@@ -6,6 +6,9 @@ public import Mathlib.Analysis.Calculus.IteratedDeriv.Defs
 public import Mathlib.Algebra.BigOperators.Fin
 public import Mathlib.LinearAlgebra.Lagrange
 public import Mathlib.Algebra.Polynomial.Derivative
+public import Mathlib.Algebra.Polynomial.HasseDeriv
+public import Mathlib.Algebra.Polynomial.Taylor
+public import SciLeanReborn.Interpolation.Internal.Theory.Lagrange
 
 /-!
 # Theory: finite difference stencils
@@ -21,6 +24,9 @@ error of `SciLeanReborn.FiniteDifferences.Stencils`. Theorems come with the sten
   for `m ≥ k`.
 * `fornbergWeights_eq_lagrange`: the weights are the `m`-th derivatives at `x₀` of the Lagrange
   basis polynomials of the nodes.
+* `truncationError_eq_zero_of_moments`, `truncationError_fornbergWeights_poly`: a formula whose
+  weights satisfy the moment equations (in particular `fornbergWeights`) has no truncation error
+  on polynomials of degree `< k`.
 * `taylorRemainder`: the remainder of the Taylor polynomial of order `k` in the form that the
   truncation bounds use.
 * `truncationError`: the error of a stencil on a function.
@@ -150,5 +156,78 @@ unit-spacing weights `w` for the `m`-th derivative:
 noncomputable def truncationError {k : ℕ} (o : Fin k → ℤ) (w : Fin k → ℝ) (m : ℕ)
     (f : ℝ → ℝ) (x h : ℝ) : ℝ :=
   (∑ j, w j * f (x + (o j : ℝ) * h)) / h ^ m - iteratedDeriv m f x
+
+/-- The Taylor expansion of a polynomial of degree `< k`:
+`p (x + t) = ∑_{q<k} (hasseDeriv q p) (x) · t ^ q`.
+Proof: routine (`Polynomial.taylor_eval`, `eval_eq_sum_range'`, `taylor_coeff`). -/
+theorem eval_add_eq_sum_hasseDeriv (p : Polynomial ℝ) (k : ℕ) (hp : p.natDegree < k) (x t : ℝ) :
+    p.eval (x + t) = ∑ q ∈ range k, (Polynomial.hasseDeriv q p).eval x * t ^ q := by
+  rw [add_comm, ← Polynomial.taylor_eval,
+    Polynomial.eval_eq_sum_range' (by rwa [Polynomial.natDegree_taylor]) t]
+  exact Finset.sum_congr rfl fun q _ => by rw [Polynomial.taylor_coeff]
+
+/-- A formula whose weights satisfy the moment equations `∑ⱼ wⱼ oⱼ^q = m!` for `q = m` and `0`
+for the other `q < k` has no truncation error on polynomials of degree `< k` (for `m ≥ k` the
+moments all vanish and so does the `m`-th derivative).
+Proof: medium (Taylor expansion of `p (x + oⱼ h)`, exchange of the sums, `factorial_smul_hasseDeriv`). -/
+theorem truncationError_eq_zero_of_moments {k : ℕ} (o : Fin k → ℤ) (w : Fin k → ℝ) (m : ℕ)
+    (hw : ∀ q : Fin k, ∑ j, w j * (o j : ℝ) ^ (q : ℕ) =
+      if (q : ℕ) = m then (m.factorial : ℝ) else 0)
+    (p : Polynomial ℝ) (hp : p.natDegree < k) (x h : ℝ) (hh : h ≠ 0) :
+    truncationError o w m (fun y => p.eval y) x h = 0 := by
+  have hd : iteratedDeriv m (fun y => p.eval y) x = (Polynomial.derivative^[m] p).eval x := by
+    rw [SciLeanReborn.Theory.Interp.iteratedDeriv_eval]
+  have hsum : ∑ j, w j * p.eval (x + (o j : ℝ) * h) =
+      ∑ q : Fin k, (Polynomial.hasseDeriv (q : ℕ) p).eval x * h ^ (q : ℕ) *
+        (if (q : ℕ) = m then (m.factorial : ℝ) else 0) := by
+    have h1 : ∀ j, p.eval (x + (o j : ℝ) * h) =
+        ∑ q : Fin k, (Polynomial.hasseDeriv (q : ℕ) p).eval x * ((o j : ℝ) * h) ^ (q : ℕ) := by
+      intro j
+      rw [eval_add_eq_sum_hasseDeriv p k hp, Fin.sum_univ_eq_sum_range
+        (fun q => (Polynomial.hasseDeriv q p).eval x * ((o j : ℝ) * h) ^ q) k]
+    simp only [h1, Finset.mul_sum]
+    rw [Finset.sum_comm]
+    refine Finset.sum_congr rfl fun q _ => ?_
+    rw [← hw q, Finset.mul_sum]
+    refine Finset.sum_congr rfl fun j _ => ?_
+    ring
+  unfold truncationError
+  simp only [hd]
+  rw [hsum, sub_eq_zero]
+  by_cases hmk : m < k
+  · rw [Finset.sum_eq_single (⟨m, hmk⟩ : Fin k)]
+    · simp only [ite_true]
+      have := congrArg (fun f => f.eval x)
+        (congrArg (fun F => F p) (Polynomial.factorial_smul_hasseDeriv (R := ℝ) m))
+      rw [LinearMap.smul_apply, Polynomial.eval_smul, nsmul_eq_mul] at this
+      rw [← this]
+      field_simp
+    · intro q _ hq
+      have : (q : ℕ) ≠ m := fun e => hq (Fin.ext e)
+      simp [this]
+    · intro h'
+      exact absurd (Finset.mem_univ _) h'
+  · have hz : Polynomial.derivative^[m] p = 0 :=
+      Polynomial.iterate_derivative_eq_zero (by omega)
+    rw [hz, Polynomial.eval_zero, Finset.sum_eq_zero, zero_div]
+    intro q _
+    have : (q : ℕ) ≠ m := by have := q.2; omega
+    simp [this]
+
+/-- The Fornberg weights have no truncation error on polynomials of degree `< k`: for distinct
+integer offsets `o` and every `m`, `truncationError o (fornbergWeights (o : ℝ) 0 m) m p x h = 0`.
+Proof: routine (`fornbergWeights_moments` for `m < k`, `fornbergWeights_of_le` otherwise, then
+`truncationError_eq_zero_of_moments`). -/
+theorem truncationError_fornbergWeights_poly {k : ℕ} (o : Fin k → ℤ) (ho : Function.Injective o)
+    (m : ℕ) (p : Polynomial ℝ) (hp : p.natDegree < k) (x h : ℝ) (hh : h ≠ 0) :
+    truncationError o (fornbergWeights (fun j => (o j : ℝ)) 0 m) m (fun y => p.eval y) x h = 0 := by
+  refine truncationError_eq_zero_of_moments o _ m (fun q => ?_) p hp x h hh
+  by_cases hmk : m < k
+  · have := fornbergWeights_moments (fun j => (o j : ℝ))
+      (fun i j hij => ho (Int.cast_injective hij)) 0 m q
+    simpa only [sub_zero] using this
+  · rw [fornbergWeights_of_le _ 0 m (by omega)]
+    have : (q : ℕ) ≠ m := by have := q.2; omega
+    simp [this]
 
 end SciLeanReborn.Theory.FinDiff
