@@ -35,7 +35,7 @@ theorem fornberg_moments {k : ℕ} (nodes : ℝ^[k]) (x₀ : ℝ) (m : ℕ) (hm 
     (hnodes : ∀ i j : Fin k, nodes[i] = nodes[j] → i = j) (q : Fin k) :
     ∑ j : Fin k, (fornberg nodes x₀ m)[j] * (nodes[j] - x₀) ^ (q : ℕ) =
       if (q : ℕ) = m then (m.factorial : ℝ) else 0 :=
-  sorry
+  Spec.FinDiff.fornberg_moments nodes x₀ m hm hnodes q
 
 /-- The weights are unique: any `w` satisfying the moment equations of `fornberg_moments` is
 `fornberg nodes x₀ m` (the Vandermonde matrix of distinct nodes is invertible).
@@ -45,7 +45,7 @@ theorem fornberg_unique {k : ℕ} (nodes : ℝ^[k]) (x₀ : ℝ) (m : ℕ) (hm :
     (hw : ∀ q : Fin k, ∑ j : Fin k, w[j] * (nodes[j] - x₀) ^ (q : ℕ) =
       if (q : ℕ) = m then (m.factorial : ℝ) else 0) :
     w = fornberg nodes x₀ m :=
-  sorry
+  Spec.FinDiff.fornberg_unique nodes x₀ m hm hnodes w hw
 
 /-! ### Exactness and truncation error -/
 

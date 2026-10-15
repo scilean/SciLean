@@ -2,6 +2,7 @@ module
 
 public import SciLeanReborn.FiniteDifferences.Stencils
 public import SciLeanReborn.FiniteDifferences.Internal.Impl.Stencils
+public import SciLeanReborn.FiniteDifferences.Internal.Theory.Fornberg
 public import SciLeanReborn.LinearAlgebra.Internal.Spec.Tridiagonal
 public import SciLeanReborn.Quadrature.Internal.Spec.Rule
 
@@ -34,6 +35,7 @@ namespace SciLeanReborn.Spec.FinDiff
 
 open NumLean SciLeanReborn.FinDiff SciLeanReborn.Impl.FinDiff
 open SciLeanReborn.Spec.LinearAlgebra.LU (forAllIn'_rco_result forAllIn'_inv forAllIn'_rco_mprod)
+open SciLeanReborn.Spec.LinearAlgebra.Tridiagonal (forAllIn'_rco_result₃)
 open SciLeanReborn.Spec.LinearAlgebra.Tridiagonal (get_set_self get_set_of_ne)
 
 /-! ### The write loop -/
@@ -320,5 +322,235 @@ theorem Stencil.apply_interior {k n : ℕ} (s : SciLeanReborn.FinDiff.Stencil �
     (hj : ∀ l, ((j l : Fin n) : ℤ) = (i : ℤ) + s.offsets[l]) :
     (s.apply bc h u)[i] = (∑ l, s.weights[l] * u[j l]) / h ^ s.derivative :=
   Stencil.applyInPlace_get_interior s bc h u 0 i j hj
+
+/-! ### Fornberg's recursion: the mirror -/
+
+section Fornberg
+
+open SciLeanReborn.Theory.FinDiff (fornbergWeights fornbergRec fornbergWeights_moments
+  fornbergWeights_unique)
+open SciLeanReborn.Theory.FinDiff.Fornberg (loop setEntry node)
+
+variable {k m : ℕ}
+
+/-- The flat table `T` of the Impl is the function `C` on the entries `j < k`, `d ≤ m`. -/
+def TableRel (T : ℝ^[k * (m + 1)]) (C : ℕ → ℕ → ℝ) : Prop :=
+  ∀ (j d : ℕ) (hj : j < k) (hd : d ≤ m), T.get (Impl.FinDiff.tableIdx k m j d hj hd) = C j d
+
+/-- Distinct entries have distinct flat indices.
+Proof: routine (`Nat.mul_add_div`, `Nat.mul_add_mod`). -/
+theorem tableIdx_inj {j d j' d' : ℕ} (hj : j < k) (hd : d ≤ m) (hj' : j' < k) (hd' : d' ≤ m)
+    (h : Impl.FinDiff.tableIdx k m j d hj hd = Impl.FinDiff.tableIdx k m j' d' hj' hd') :
+    j = j' ∧ d = d' := by
+  have h' : j * (m + 1) + d = j' * (m + 1) + d' := congrArg Fin.val h
+  have e1 : (j * (m + 1) + d) / (m + 1) = j := by
+    rw [Nat.mul_comm, Nat.mul_add_div (by omega), Nat.div_eq_of_lt (by omega)]; simp
+  have e2 : (j' * (m + 1) + d') / (m + 1) = j' := by
+    rw [Nat.mul_comm, Nat.mul_add_div (by omega), Nat.div_eq_of_lt (by omega)]; simp
+  have hjj : j = j' := by rw [← e1, ← e2, h']
+  subst hjj
+  exact ⟨rfl, by omega⟩
+
+/-- Writing the entry `(j, d)` on both sides keeps `TableRel` (the written values are equal).
+Proof: routine (`get_set_self`, `get_set_of_ne`, `tableIdx_inj`). -/
+theorem TableRel.set {T : ℝ^[k * (m + 1)]} {C : ℕ → ℕ → ℝ} (h : TableRel T C) (j d : ℕ)
+    (hj : j < k) (hd : d ≤ m) {v v' : ℝ} (hv : v = v') :
+    TableRel (T.set (Impl.FinDiff.tableIdx k m j d hj hd) v) (setEntry C j d v') := by
+  intro j' d' hj' hd'
+  unfold setEntry
+  by_cases hc : j' = j ∧ d' = d
+  · obtain ⟨rfl, rfl⟩ := hc
+    rw [get_set_self, ite_eq_left ⟨rfl, rfl⟩, hv]
+  · rw [get_set_of_ne _ _ (fun e => hc (by
+      have := tableIdx_inj hj hd hj' hd' e
+      exact ⟨this.1.symm, this.2.symm⟩)), ite_eq_right hc, h j' d' hj' hd']
+
+/-- A `for_all_fast` loop over `0...n` whose pass `r` preserves `TableRel` against the pass `g r` of
+`loop` preserves it.
+Proof: routine (`forAllIn'_rco_result`). -/
+theorem rel_loop (n : ℕ) (T : ℝ^[k * (m + 1)]) (C : ℕ → ℕ → ℝ)
+    (body : (a : ℕ) → a ∈ (0...n : Std.Rco ℕ) → ℝ^[k * (m + 1)] → ℝ^[k * (m + 1)])
+    (g : ℕ → (ℕ → ℕ → ℝ) → (ℕ → ℕ → ℝ)) (h0 : TableRel T C)
+    (hstep : ∀ r (hr : r ∈ (0...n : Std.Rco ℕ)) T' C', TableRel T' C' →
+      TableRel (body r hr T') (g r C')) :
+    TableRel (Meta.ForAll.ForAllIn'.forAllIn' (0...n : Std.Rco ℕ) T body) (loop g C n) := by
+  refine forAllIn'_rco_result (Q := fun T' => TableRel T' (loop g C n)) 0 n (Nat.zero_le _) T body
+    (fun r T' => TableRel T' (loop g C r)) h0 ?_ fun T' hT' => hT'
+  intro r hr T' hT'
+  exact hstep r hr T' _ hT'
+
+/-- A `for_all_fast` loop over `0...n` with a single mutable variable is the mirror `loop`.
+Proof: routine (`forAllIn'_rco_result`). -/
+theorem forAllIn'_eq_loop {β : Type} (n : ℕ) (init : β) (g : ℕ → β → β)
+    (body : (a : ℕ) → a ∈ (0...n : Std.Rco ℕ) → β → β) (hbody : ∀ a ha s, body a ha s = g a s) :
+    Meta.ForAll.ForAllIn'.forAllIn' (0...n : Std.Rco ℕ) init body = loop g init n := by
+  refine forAllIn'_rco_result (Q := fun s => s = loop g init n) 0 n (Nat.zero_le _) init body
+    (fun r s => s = loop g init r) rfl ?_ fun s hs => hs
+  intro r hr s hs
+  rw [hbody, hs]
+  rfl
+
+/-- The nodes of `Fornberg` at `ℝ`: `node x l = x ⟨l, _⟩` below `k`.
+Proof: routine. -/
+theorem node_of_lt (x : Fin k → ℝ) (l : ℕ) (hl : l < k) : node x l = x ⟨l, hl⟩ := by
+  simp [node, hl]
+
+/-- The product loop of the Impl is `Fornberg.prodDiff` on the nodes read as `Fin k → ℝ`.
+Proof: routine (`forAllIn'_eq_loop`). -/
+theorem prodDiff_real (nodes : ℝ^[k]) (i : ℕ) (hi : i < k) :
+    Impl.FinDiff.prodDiff nodes i hi =
+      Theory.FinDiff.Fornberg.prodDiff (fun j : Fin k => nodes.get j) i := by
+  unfold Impl.FinDiff.prodDiff Theory.FinDiff.Fornberg.prodDiff
+  simp only [Id.run, pure, bind]
+  refine (forAllIn'_eq_loop i _ (fun l p => p * (nodes.get ⟨i, hi⟩ - node (fun j : Fin k =>
+    nodes.get j) l)) _ ?_).trans ?_
+  · intro l hl p
+    have hl' : l < i := (Std.Rco.mem_iff.mp hl).2
+    rw [node_of_lt _ l (by omega)]
+  · rw [node_of_lt _ i hi]
+
+/-- The new row of the Impl is `Fornberg.newRow` on the table read as a function.
+Proof: medium (`rel_loop`; the passes read the old row `i - 1`). -/
+theorem newRow_rel (m i : ℕ) (hi : i < k) (c1 c2 c5 : ℝ) {T : ℝ^[k * (m + 1)]}
+    {C : ℕ → ℕ → ℝ} (h : TableRel T C) :
+    TableRel (Impl.FinDiff.newRow m i hi c1 c2 c5 T)
+      (Theory.FinDiff.Fornberg.newRow m i c1 c2 c5 C) := by
+  unfold Impl.FinDiff.newRow Theory.FinDiff.Fornberg.newRow
+  simp only [Id.run, pure, bind]
+  refine rel_loop _ _ _ _ _ h ?_
+  intro r hr T' C' hT
+  have hr' : r < min i m + 1 := (Std.Rco.mem_iff.mp hr).2
+  refine hT.set i (min i m - r) hi (by omega) ?_
+  rw [hT (i - 1) (min i m - r) (by omega) (by omega)]
+  by_cases hd : 0 < min i m - r
+  · simp only [hd, dite_true, ite_true, hT (i - 1) (min i m - r - 1) (by omega) (by omega)]
+  · simp only [hd, dite_false, ite_false]
+
+/-- The old row of the Impl is `Fornberg.oldRow` on the table read as a function.
+Proof: medium (`rel_loop`). -/
+theorem oldRow_rel (m i j : ℕ) (hj : j < k) (c4 c3 : ℝ) {T : ℝ^[k * (m + 1)]}
+    {C : ℕ → ℕ → ℝ} (h : TableRel T C) :
+    TableRel (Impl.FinDiff.oldRow m i j hj c4 c3 T)
+      (Theory.FinDiff.Fornberg.oldRow m i j c4 c3 C) := by
+  unfold Impl.FinDiff.oldRow Theory.FinDiff.Fornberg.oldRow
+  simp only [Id.run, pure, bind]
+  refine rel_loop _ _ _ _ _ h ?_
+  intro r hr T' C' hT
+  have hr' : r < min i m + 1 := (Std.Rco.mem_iff.mp hr).2
+  refine hT.set j (min i m - r) hj (by omega) ?_
+  rw [hT j (min i m - r) hj (by omega)]
+  by_cases hd : 0 < min i m - r
+  · simp only [hd, dite_true, ite_true, hT j (min i m - r - 1) hj (by omega)]
+  · simp only [hd, dite_false, ite_false]
+
+/-- One node step of the Impl is `Fornberg.nodeStep`: the new table is related, and the new
+`c1` and `c4` are equal.
+Proof: medium (`prodDiff_real`, `newRow_rel`, `rel_loop` over the old rows with `oldRow_rel`). -/
+theorem nodeStep_rel (nodes : ℝ^[k]) (x₀ : ℝ) (m i : ℕ) (hi : i < k) {T : ℝ^[k * (m + 1)]}
+    {C : ℕ → ℕ → ℝ} (c1 c5 : ℝ) (h : TableRel T C) :
+    TableRel (Impl.FinDiff.nodeStep nodes x₀ m i hi T c1 c5).1
+        (Theory.FinDiff.Fornberg.nodeStep (fun j : Fin k => nodes.get j) x₀ m i C c1 c5).1 ∧
+      (Impl.FinDiff.nodeStep nodes x₀ m i hi T c1 c5).2.1 =
+        (Theory.FinDiff.Fornberg.nodeStep (fun j : Fin k => nodes.get j) x₀ m i C c1 c5).2.1 ∧
+      (Impl.FinDiff.nodeStep nodes x₀ m i hi T c1 c5).2.2 =
+        (Theory.FinDiff.Fornberg.nodeStep (fun j : Fin k => nodes.get j) x₀ m i C c1 c5).2.2 := by
+  unfold Impl.FinDiff.nodeStep Theory.FinDiff.Fornberg.nodeStep
+  simp only [Id.run, pure, bind, prodDiff_real, node_of_lt _ i hi]
+  refine ⟨?_, trivial, trivial⟩
+  refine rel_loop _ _ _ _ _ (newRow_rel m i hi _ _ _ h) ?_
+  intro r hr T' C' hT
+  have hr' : r < i := (Std.Rco.mem_iff.mp hr).2
+  rw [node_of_lt _ r (by omega)]
+  exact oldRow_rel m i r (by omega) _ _ hT
+
+/-- The table of the Impl is `Fornberg.table` read as a function.
+Proof: medium (the loop over the nodes `1 … k - 1` keeps the relation, `nodeStep_rel`). -/
+theorem table_rel (nodes : ℝ^[k]) (x₀ : ℝ) (m : ℕ) :
+    TableRel (Impl.FinDiff.table nodes x₀ m)
+      (Theory.FinDiff.Fornberg.table (fun j : Fin k => nodes.get j) x₀ m) := by
+  by_cases hk : 0 < k
+  · unfold Impl.FinDiff.table Theory.FinDiff.Fornberg.table
+    simp only [hk, Id.run, pure, bind, dite_true, ite_true]
+    refine forAllIn'_rco_result₃ (Q := fun s : MProd (ℝ^[k * (m + 1)]) (MProd ℝ ℝ) =>
+      TableRel s.fst (loop (fun r s => Theory.FinDiff.Fornberg.nodeStep
+        (fun j : Fin k => nodes.get j) x₀ m (r + 1) s.1 s.2.1 s.2.2)
+        (setEntry 0 0 0 1, 1, node (fun j : Fin k => nodes.get j) 0 - x₀) (k - 1)).1) 1 k
+      (by omega) _ _
+      (fun k' s => TableRel s.fst (loop (fun r s => Theory.FinDiff.Fornberg.nodeStep
+          (fun j : Fin k => nodes.get j) x₀ m (r + 1) s.1 s.2.1 s.2.2)
+          (setEntry 0 0 0 1, 1, node (fun j : Fin k => nodes.get j) 0 - x₀) (k' - 1)).1 ∧
+        s.snd.fst = (loop (fun r s => Theory.FinDiff.Fornberg.nodeStep
+          (fun j : Fin k => nodes.get j) x₀ m (r + 1) s.1 s.2.1 s.2.2)
+          (setEntry 0 0 0 1, 1, node (fun j : Fin k => nodes.get j) 0 - x₀) (k' - 1)).2.1 ∧
+        s.snd.snd = (loop (fun r s => Theory.FinDiff.Fornberg.nodeStep
+          (fun j : Fin k => nodes.get j) x₀ m (r + 1) s.1 s.2.1 s.2.2)
+          (setEntry 0 0 0 1, 1, node (fun j : Fin k => nodes.get j) 0 - x₀) (k' - 1)).2.2)
+      ?_ ?_ fun s hs => hs.1
+    · have h0 : TableRel (0 : ℝ^[k * (m + 1)]) (0 : ℕ → ℕ → ℝ) := by
+        intro j d hj hd
+        rw [← Tensor.getElem_eq_get]
+        exact Tensor.getElem_zero _
+      refine ⟨h0.set 0 0 hk (Nat.zero_le _) rfl, rfl, ?_⟩
+      show nodes.get ⟨0, hk⟩ - x₀ = node (fun j : Fin k => nodes.get j) 0 - x₀
+      rw [node_of_lt _ 0 hk]
+    · intro k' hk' s hs
+      have hk1 : 1 ≤ k' := (Std.Rco.mem_iff.mp hk').1
+      have hk2 : k' < k := (Std.Rco.mem_iff.mp hk').2
+      obtain ⟨h1, h2, h3⟩ := hs
+      rw [show k' + 1 - 1 = (k' - 1) + 1 by omega]
+      simp only [loop, Nat.sub_add_cancel hk1]
+      rw [← h2, ← h3]
+      exact nodeStep_rel nodes x₀ m k' hk2 _ _ h1
+  · have hk0 : ¬ 0 < k := hk
+    unfold Impl.FinDiff.table Theory.FinDiff.Fornberg.table
+    intro j d hj hd
+    exact absurd hj (by omega)
+
+end Fornberg
+
+/-- At `ℝ` the Impl `fornberg` is the Theory mirror `fornbergRec`, entry by entry.
+Proof: routine (`table_rel`; the short-circuit `k ≤ m` is the same on both sides). -/
+theorem fornberg_real {k : ℕ} (nodes : ℝ^[k]) (x₀ : ℝ) (m : ℕ) (j : Fin k) :
+    (Impl.FinDiff.fornberg nodes x₀ m)[j] =
+      Theory.FinDiff.fornbergRec (fun j : Fin k => nodes[j]) x₀ m j := by
+  unfold Impl.FinDiff.fornberg Theory.FinDiff.fornbergRec
+  by_cases hkm : k ≤ m
+  · simp only [hkm, ↓reduceIte]
+    exact Tensor.getElem_zero j
+  · simp only [hkm, ↓reduceIte]
+    rw [Tensor.getElem_ofFn]
+    exact table_rel nodes x₀ m j.1 m j.2 le_rfl
+
+/-- At `ℝ` and for distinct nodes, `fornberg` is the Vandermonde weights `fornbergWeights`.
+Proof: routine (`fornberg_real`, `fornbergRec_eq_fornbergWeights`). -/
+theorem fornberg_eq_fornbergWeights {k : ℕ} (nodes : ℝ^[k]) (x₀ : ℝ) (m : ℕ)
+    (hnodes : ∀ i j : Fin k, nodes[i] = nodes[j] → i = j) (j : Fin k) :
+    (Impl.FinDiff.fornberg nodes x₀ m)[j] =
+      Theory.FinDiff.fornbergWeights (fun j : Fin k => nodes[j]) x₀ m j := by
+  rw [fornberg_real, Theory.FinDiff.fornbergRec_eq_fornbergWeights _
+    (fun i j h => hnodes i j h) x₀ m]
+
+/-- The `fornberg` weights satisfy the moment equations of the Vandermonde system (`_hm` is not
+needed: for `m ≥ k` both sides vanish).
+Proof: routine (`fornberg_eq_fornbergWeights`, `fornbergWeights_moments`). -/
+theorem fornberg_moments {k : ℕ} (nodes : ℝ^[k]) (x₀ : ℝ) (m : ℕ) (_hm : m < k)
+    (hnodes : ∀ i j : Fin k, nodes[i] = nodes[j] → i = j) (q : Fin k) :
+    ∑ j : Fin k, (Impl.FinDiff.fornberg nodes x₀ m)[j] * (nodes[j] - x₀) ^ (q : ℕ) =
+      if (q : ℕ) = m then (m.factorial : ℝ) else 0 := by
+  simp only [fornberg_eq_fornbergWeights nodes x₀ m hnodes]
+  exact Theory.FinDiff.fornbergWeights_moments (fun j : Fin k => nodes[j])
+    (fun i j h => hnodes i j h) x₀ m q
+
+/-- The weights are unique: any `w` satisfying the moment equations is `fornberg nodes x₀ m`.
+Proof: routine (`fornbergWeights_unique`, `fornberg_eq_fornbergWeights`). -/
+theorem fornberg_unique {k : ℕ} (nodes : ℝ^[k]) (x₀ : ℝ) (m : ℕ) (_hm : m < k)
+    (hnodes : ∀ i j : Fin k, nodes[i] = nodes[j] → i = j) (w : ℝ^[k])
+    (hw : ∀ q : Fin k, ∑ j : Fin k, w[j] * (nodes[j] - x₀) ^ (q : ℕ) =
+      if (q : ℕ) = m then (m.factorial : ℝ) else 0) :
+    w = Impl.FinDiff.fornberg nodes x₀ m := by
+  refine Tensor.ext fun j => ?_
+  rw [fornberg_eq_fornbergWeights nodes x₀ m hnodes]
+  exact congrFun (Theory.FinDiff.fornbergWeights_unique (fun j : Fin k => nodes[j])
+    (fun i j h => hnodes i j h) x₀ m (fun j : Fin k => w[j]) hw) j
 
 end SciLeanReborn.Spec.FinDiff
