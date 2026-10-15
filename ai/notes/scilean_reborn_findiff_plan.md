@@ -281,8 +281,9 @@ Choices made in `FiniteDifferences/Types.lean` (names may still change at the re
   convention below. The extrapolation rule for wide Dirichlet stencils is a choice for the review
   (Q3).
 - **Default `ε` and `p`.** Jiang–Shu `ε = 1e-6`, `p = 2` for `weno3`/`weno5`; Borges et al.
-  `ε = 1e-40`, `p = 1` for `wenoZ5`. They are constructor arguments, not defaults; the values are
-  quoted from memory and unchecked (docstrings say so).
+  `ε = 1e-40`, `p = 1` for `wenoZ5`. They are the defaults of the constructor arguments, so
+  `.weno5` alone is the standard scheme; the values are quoted from memory and unchecked
+  (docstrings say so).
 - **WENO splitting speed.** `Scheme.weno rec flux` splits `f^± = (f u ± α u) / 2` with the `α`
   of `laxFriedrichs α`, and for `rusanov f'` the global `maxᵢ |f' uᵢ|` over the current data.
 - **Numerical differentiation.** The difference quotient is a `Stencil` (default
@@ -306,9 +307,11 @@ Choices made in `FiniteDifferences/Types.lean` (names may still change at the re
   `jacobian` (`R^[J, I]`, column `i` along coordinate `i`), `hessian` (central, automatic step
   `machinePrec^{1/4}`). Operators: `Stencil.applyAxis` / `applyAxisInPlace`, `laplacian1D`,
   `laplacian2D` (both with `InPlace`), `Stencil.toMatrix`, `Stencil.tridiagonal`, `poisson1D`.
-  Reconstruction: `reconstruct` / `reconstructInPlace` plus the window-level pieces
-  `reconstructWindow`, `substencilWeights r l`, `substencilValues5`, `smoothnessIndicators5`,
-  `weno5Weights`, `wenoZ5Weights`, `enoShift`, exposed so that the statements can name them (Q6).
+  Reconstruction: `reconstruct` / `reconstructInPlace` only; the window-level pieces
+  (`substencilWeights r l`, `substencilValue`, `smoothnessIndicator`, `wenoWeights`,
+  `wenoZWeights`, `enoShift`, `weno5Value`, …) are the Theory definitions in
+  `Internal/Theory/Reconstruction.lean`, and the Spec states `reconstruct` through the
+  dispatching `windowValue`, which names them (Q6).
   Conservation laws: `Flux.eval`, `Flux.globalSpeed`, `Limiter.phi`, `rhs` / `rhsInPlace`,
   `cflStep`, `sspRK2`, `sspRK3 : ODE.Tableau R _`. Compact: `Compact.first4/first6/second4`,
   `Compact.Closure.first3/second3`, `Compact.bands`, `rightSide`, `apply`.
@@ -395,12 +398,12 @@ what the skeleton implements; the owner's decision may change it, and Phases 2�
   an example.
 - **Q6. Reconstruction interface.** *Skeleton:* (a) as the entry point, `reconstruct method bc ū :
   R^[n] × R^[n]` and `reconstructInPlace` (two destination buffers), with the interface
-  convention above; the window-level building blocks are public so that statements can name them
-  (`reconstructWindow`, `substencilWeights`, `substencilValues5`, `smoothnessIndicators5`,
-  `weno5Weights`, `wenoZ5Weights`, `enoShift`); the right-biased value is the left-biased one
-  on the mirrored window. *Alternative:* (b) only a biased reconstruction with a direction flag.
-  *Recommendation:* (a) with the window functions as the Theory-facing layer; Phase 5 may make
-  some of the window functions internal if they are not needed in statements.
+  convention above; the window-level building blocks are not public: they are the Theory
+  definitions (`substencilWeights`, `substencilValue`, `smoothnessIndicator`, `wenoWeights`,
+  `wenoZWeights`, `enoShift`, `weno5Value`, …) that the Spec statements name; the right-biased
+  value is the left-biased one on the mirrored window. The WENO parameters have the
+  Jiang–Shu / Borges defaults. *Alternative:* (b) only a biased reconstruction with a direction
+  flag. *Recommendation:* (a) with the Theory definitions as the reference.
 - **Q7. Conservation laws.** *Skeleton:* (a): `rhs` / `rhsInPlace scheme f bc h u` with
   `Scheme.weno rec flux` and `Scheme.muscl lim flux`, `Flux.eval`, `Flux.globalSpeed`,
   `Limiter.phi`, `cflStep f' u h cfl`, and `sspRK2`, `sspRK3 : ODE.Tableau R _` (used with
@@ -413,7 +416,7 @@ what the skeleton implements; the owner's decision may change it, and Phases 2�
   Richardson `O(h⁴)`, matrix/band/operator agreement, positive definiteness, convexity and
   bounds of the WENO weights, flux consistency and monotonicity, conservation, Sweby's region,
   the SSP identities, dominance of the compact systems; `Proof: hard`: the eigenvalues,
-  `weno5Weights_smooth`, `wenoZ5Weights_smooth` and the `weno5` / `wenoZ5` fifth-order
+  `wenoWeights_smooth`, `wenoZWeights_smooth` and the `weno5` / `wenoZ5` fifth-order
   statements; `Proof: planned`: `euler_tvd_laxFriedrichs` (Harten). Measured only: orders at
   `Float`, overshoots, timings. *Recommendation:* as written; the smooth-data statements assume
   fixed `ε > 0` and conservative smoothness (`C⁵`/`C⁶`) and are the ones to relax or drop first

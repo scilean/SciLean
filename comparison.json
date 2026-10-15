@@ -3856,7 +3856,7 @@
      "fn": "FinDiff.reconstruct"
     },
     {
-     "fn": "FinDiff.reconstructWindow"
+     "fn": "FinDiff.reconstructInPlace"
     }
    ],
    "scipy": [],

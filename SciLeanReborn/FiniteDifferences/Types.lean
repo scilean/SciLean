@@ -163,8 +163,8 @@ end Derivatives
 a flux) by a `r`-cell substencil family. The suffix is the formal order on smooth data;
 `ε` and `p` are the parameters of the nonlinear weights `ωₖ ∝ dₖ / (ε + βₖ) ^ p` (WENO-JS) and
 of `ωₖ ∝ dₖ (1 + (τ / (ε + βₖ)) ^ p)` (WENO-Z), with the smoothness indicators `βₖ` and the
-linear weights `dₖ`. The Jiang–Shu default is `ε = 1e-6`, `p = 2`; the Borges et al. one is
-`ε = 1e-40`, `p = 1`. -/
+linear weights `dₖ`. The parameters have defaults, so `.weno5` is the standard Jiang–Shu scheme
+and `.wenoZ5` the standard WENO-Z scheme; `.weno5 1e-12 1` etc. override them. -/
 inductive Reconstruction (R : Type) {Rs : ℕ → Type} [RealModelOps R Rs] where
   /-- ENO of order 2: of the two stencils of two cells containing the cell, the one with the
   smaller undivided difference. -/
@@ -173,16 +173,17 @@ inductive Reconstruction (R : Type) {Rs : ℕ → Type} [RealModelOps R Rs] wher
   neighbour with the smaller undivided difference (Harten et al. 1987). -/
   | eno3
   /-- WENO of order 3 on the two substencils of two cells (linear weights `(1/3, 2/3)`),
-  Jiang–Shu weights with `ε` and exponent `p`. Jiang–Shu default: `ε = 1e-6`, `p = 2`. -/
-  | weno3 (ε : R) (p : ℕ)
+  Jiang–Shu weights with `ε` and exponent `p`. Defaults: the Jiang–Shu values `ε = 1e-6`,
+  `p = 2`. -/
+  | weno3 (ε : R := 1e-6) (p : ℕ := 2)
   /-- WENO of order 5 on the three substencils of three cells (linear weights
-  `(1/10, 3/5, 3/10)`), Jiang–Shu weights with `ε` and exponent `p`. Jiang–Shu default:
-  `ε = 1e-6`, `p = 2` (Jiang and Shu 1996, Eq. 2.59; unchecked, from memory). -/
-  | weno5 (ε : R) (p : ℕ)
+  `(1/10, 3/5, 3/10)`), Jiang–Shu weights with `ε` and exponent `p`. Defaults: the Jiang–Shu
+  values `ε = 1e-6`, `p = 2` (Jiang and Shu 1996, Eq. 2.59; unchecked, from memory). -/
+  | weno5 (ε : R := 1e-6) (p : ℕ := 2)
   /-- WENO-Z of order 5: same substencils and linear weights, with the weights of Borges et
-  al. (2008) using `τ₅ = |β₀ - β₂|`. Default: `ε = 1e-40`, `p = 1` (Borges et al. 2008, unchecked,
-  from memory; their `p = 2` is also used). -/
-  | wenoZ5 (ε : R) (p : ℕ)
+  al. (2008) using `τ₅ = |β₀ - β₂|`. Defaults: `ε = 1e-40`, `p = 1` (Borges et al. 2008,
+  unchecked, from memory; their `p = 2` is also used). -/
+  | wenoZ5 (ε : R := 1e-40) (p : ℕ := 1)
 
 section Reconstruction
 

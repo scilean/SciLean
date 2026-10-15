@@ -8,7 +8,8 @@ public import Mathlib.Analysis.Calculus.IteratedDeriv.Defs
 # Finite differences: numerical differentiation, specification
 
 What the functions of `SciLeanReborn.FiniteDifferences.Derivatives` compute and what they
-guarantee. All statements are at `R := ℝ`, with the step given explicitly (`step = some h`, `h ≠ 0`):
+guarantee. All statements are at `R := ℝ`, with the step given explicitly
+(`step = some h`, `h ≠ 0`):
 the automatic step is `Float` behaviour (it uses `machinePrec`, which is `0` at `ℝ`) and is
 documented and tested, not a theorem's subject. At `ℝ` the status `stepTooSmall` does not occur
 for `h ≠ 0`.

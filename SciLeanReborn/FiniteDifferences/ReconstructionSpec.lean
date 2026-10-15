@@ -10,10 +10,12 @@ public import Mathlib.MeasureTheory.Integral.IntervalIntegral.Basic
 /-!
 # Finite differences: ENO and WENO reconstruction, specification
 
-What the functions of `SciLeanReborn.FiniteDifferences.Reconstruction` compute and what they
-guarantee. All statements are at `R := ℝ`. A window `v : ℝ^[5]` holds the cell averages
-`ū_{i-2}, …, ū_{i+2}` around the cell `i = [a, a + h]` (position `2`), whose right interface is
-`a + h`.
+What `reconstruct` and `reconstructInPlace` of `SciLeanReborn.FiniteDifferences.Reconstruction`
+compute and what they guarantee, stated against the Theory definitions of
+`Internal/Theory/Reconstruction.lean` (`substencilWeights`, `smoothnessIndicator`,
+`wenoWeights`, `enoShift`, …). All statements are at `R := ℝ`. A window `v : Fin 5 → ℝ` holds
+the cell averages `ū_{i-2}, …, ū_{i+2}` around the cell `i = [a, a + h]` (position `2`), whose
+right interface is `a + h`; `windowValue method v` is the left-biased value there.
 
 The statements are the contract of the skeleton: their proofs are `sorry` until the phase that
 fills the topic in.
@@ -23,7 +25,17 @@ fills the topic in.
 
 namespace SciLeanReborn.FinDiff
 
-open NumLean
+open NumLean SciLeanReborn.Theory.FinDiff
+
+/-- The left-biased reconstruction `u⁻` at the right interface of the centre cell of the window
+`v` by `method`: the Theory formula of the method (`enoValue 2`, `enoValue 3`, `weno3Value`,
+`weno5Value`, `wenoZ5Value`). This is what `reconstruct` computes at every interface. -/
+noncomputable def windowValue : Reconstruction ℝ → (Fin 5 → ℝ) → ℝ
+  | .eno2, v => enoValue 2 v
+  | .eno3, v => enoValue 3 v
+  | .weno3 ε p, v => weno3Value ε p v
+  | .weno5 ε p, v => weno5Value ε p v
+  | .wenoZ5 ε p, v => wenoZ5Value ε p v
 
 /-- The average `(1 / h) ∫ₐ^{a+h} f` of `f` over the cell `[a, a + h]`. -/
 noncomputable def cellAverage (f : ℝ → ℝ) (a h : ℝ) : ℝ :=
@@ -31,8 +43,8 @@ noncomputable def cellAverage (f : ℝ → ℝ) (a h : ℝ) : ℝ :=
 
 /-- `v` is the window of the cell averages of `f` around the cell `[a, a + h]`: position `j` is
 the cell `[a + (j - 2) h, a + (j - 1) h]`. -/
-def IsWindow (v : ℝ^[5]) (f : ℝ → ℝ) (a h : ℝ) : Prop :=
-  ∀ j : Fin 5, v[j] = cellAverage f (a + (((j : ℕ) : ℝ) - 2) * h) h
+def IsWindow (v : Fin 5 → ℝ) (f : ℝ → ℝ) (a h : ℝ) : Prop :=
+  ∀ j : Fin 5, v j = cellAverage f (a + (((j : ℕ) : ℝ) - 2) * h) h
 
 /-! ### The substencil reconstructions -/
 
@@ -42,7 +54,7 @@ Proof: medium (the weights solve the Vandermonde system of the primitive of `p`;
 the cell boundaries). -/
 theorem substencilWeights_exact (r l : ℕ) (hl : l < r) (p : Polynomial ℝ) (hp : p.natDegree < r)
     (a h : ℝ) (hh : h ≠ 0) :
-    ∑ j : Fin r, (substencilWeights r l : ℝ^[r])[j] *
+    ∑ j : Fin r, substencilWeights r l j *
         cellAverage (fun y => p.eval y) (a + (((j : ℕ) : ℝ) - l) * h) h =
       p.eval (a + h) :=
   sorry
@@ -51,88 +63,69 @@ theorem substencilWeights_exact (r l : ℕ) (hl : l < r) (p : Polynomial ℝ) (h
 `d = (1/10, 3/5, 3/10)` is the 5-cell reconstruction: for every window `w`,
 `∑ c⁽⁵⁾ⱼ wⱼ = 1/10 ∑ c⁽³'²⁾ⱼ wⱼ + 3/5 ∑ c⁽³'¹⁾ⱼ w_{j+1} + 3/10 ∑ c⁽³'⁰⁾ⱼ w_{j+2}`.
 Proof: routine (twelve rational identities, `norm_num`). -/
-theorem substencilWeights_linear_combination (w : ℝ^[5]) :
-    ∑ j : Fin 5, (substencilWeights 5 2 : ℝ^[5])[j] * w[j] =
-      (1 / 10 : ℝ) * ∑ j : Fin 3, (substencilWeights 3 2 : ℝ^[3])[j] *
-          w[(⟨j.1, by have := j.2; omega⟩ : Fin 5)] +
-      (3 / 5 : ℝ) * ∑ j : Fin 3, (substencilWeights 3 1 : ℝ^[3])[j] *
-          w[(⟨j.1 + 1, by have := j.2; omega⟩ : Fin 5)] +
-      (3 / 10 : ℝ) * ∑ j : Fin 3, (substencilWeights 3 0 : ℝ^[3])[j] *
-          w[(⟨j.1 + 2, by have := j.2; omega⟩ : Fin 5)] :=
+theorem substencilWeights_linear_combination (w : Fin 5 → ℝ) :
+    ∑ j : Fin 5, substencilWeights 5 2 j * w j =
+      (1 / 10 : ℝ) * ∑ j : Fin 3, substencilWeights 3 2 j *
+          w ⟨j.1, by have := j.2; omega⟩ +
+      (3 / 5 : ℝ) * ∑ j : Fin 3, substencilWeights 3 1 j *
+          w ⟨j.1 + 1, by have := j.2; omega⟩ +
+      (3 / 10 : ℝ) * ∑ j : Fin 3, substencilWeights 3 0 j *
+          w ⟨j.1 + 2, by have := j.2; omega⟩ :=
   sorry
 
-/-- `substencilValues5` is the three-cell reconstruction on the substencil `Sₖ`:
+/-- `substencilValue` is the three-cell reconstruction on the substencil `Sₖ`:
 `qₖ = ∑ⱼ c_{3, 2-k, j} v_{j+k}`.
 Proof: routine (the formulas of the docstring and `substencilWeights`). -/
-theorem substencilValues5_eq (v : ℝ^[5]) (k : Fin 3) :
-    (substencilValues5 v : ℝ^[3])[k] =
-      ∑ j : Fin 3, (substencilWeights 3 (2 - k) : ℝ^[3])[j] *
-        v[(⟨j.1 + k.1, by have := j.2; have := k.2; omega⟩ : Fin 5)] :=
+theorem substencilValue_eq (v : Fin 5 → ℝ) (k : Fin 3) :
+    substencilValue k v =
+      ∑ j : Fin 3, substencilWeights 3 (2 - k) j *
+        v ⟨j.1 + k.1, by have := j.2; have := k.2; omega⟩ :=
   sorry
 
 /-! ### The nonlinear weights -/
 
 /-- The smoothness indicators are nonnegative (sums of squares).
 Proof: routine. -/
-theorem smoothnessIndicators5_nonneg (v : ℝ^[5]) (k : Fin 3) :
-    0 ≤ (smoothnessIndicators5 v : ℝ^[3])[k] :=
+theorem smoothnessIndicator_nonneg (v : Fin 5 → ℝ) (k : Fin 3) : 0 ≤ smoothnessIndicator k v :=
   sorry
 
-/-- The WENO-JS weights are convex: `ωₖ > 0` and `∑ ωₖ = 1` for `ε > 0`.
+/-- The WENO-JS weights are positive for `ε > 0`.
 Proof: routine (`βₖ ≥ 0`, so every `αₖ > 0`). -/
-theorem weno5Weights_pos (ε : ℝ) (hε : 0 < ε) (p : ℕ) (v : ℝ^[5]) (k : Fin 3) :
-    0 < (weno5Weights ε p v : ℝ^[3])[k] :=
+theorem wenoWeights_pos (ε : ℝ) (hε : 0 < ε) (p : ℕ) (v : Fin 5 → ℝ) (k : Fin 3) :
+    0 < wenoWeights ε p v k :=
   sorry
 
 /-- The WENO-JS weights sum to `1` for `ε > 0`.
 Proof: routine (normalization of `αₖ / ∑ αⱼ`, with `∑ αⱼ > 0`). -/
-theorem weno5Weights_sum (ε : ℝ) (hε : 0 < ε) (p : ℕ) (v : ℝ^[5]) :
-    ∑ k : Fin 3, (weno5Weights ε p v : ℝ^[3])[k] = 1 :=
+theorem wenoWeights_sum (ε : ℝ) (hε : 0 < ε) (p : ℕ) (v : Fin 5 → ℝ) :
+    ∑ k : Fin 3, wenoWeights ε p v k = 1 :=
   sorry
 
-/-- The WENO-Z weights are convex for `ε > 0`.
+/-- The WENO-Z weights are positive for `ε > 0`.
 Proof: routine (`τ ≥ 0`, so every `αₖ ≥ dₖ > 0`). -/
-theorem wenoZ5Weights_pos (ε : ℝ) (hε : 0 < ε) (p : ℕ) (v : ℝ^[5]) (k : Fin 3) :
-    0 < (wenoZ5Weights ε p v : ℝ^[3])[k] :=
+theorem wenoZWeights_pos (ε : ℝ) (hε : 0 < ε) (p : ℕ) (v : Fin 5 → ℝ) (k : Fin 3) :
+    0 < wenoZWeights ε p v k :=
   sorry
 
 /-- The WENO-Z weights sum to `1` for `ε > 0`.
 Proof: routine (normalization of `αₖ / ∑ αⱼ`, with `∑ αⱼ > 0`). -/
-theorem wenoZ5Weights_sum (ε : ℝ) (hε : 0 < ε) (p : ℕ) (v : ℝ^[5]) :
-    ∑ k : Fin 3, (wenoZ5Weights ε p v : ℝ^[3])[k] = 1 :=
-  sorry
-
-/-- The WENO5 value is the weighted sum of the substencil reconstructions.
-Proof: definitional (`reconstructWindow`). -/
-theorem reconstructWindow_weno5 (ε : ℝ) (p : ℕ) (v : ℝ^[5]) :
-    reconstructWindow (.weno5 ε p : Reconstruction ℝ) v =
-      ∑ k : Fin 3, (weno5Weights ε p v : ℝ^[3])[k] * (substencilValues5 v : ℝ^[3])[k] :=
-  sorry
-
-/-- The WENO-Z value is the weighted sum of the substencil reconstructions.
-Proof: definitional (`reconstructWindow`). -/
-theorem reconstructWindow_wenoZ5 (ε : ℝ) (p : ℕ) (v : ℝ^[5]) :
-    reconstructWindow (.wenoZ5 ε p : Reconstruction ℝ) v =
-      ∑ k : Fin 3, (wenoZ5Weights ε p v : ℝ^[3])[k] * (substencilValues5 v : ℝ^[3])[k] :=
+theorem wenoZWeights_sum (ε : ℝ) (hε : 0 < ε) (p : ℕ) (v : Fin 5 → ℝ) :
+    ∑ k : Fin 3, wenoZWeights ε p v k = 1 :=
   sorry
 
 /-- The WENO5 value lies between the minimum and the maximum of the substencil values: if
 `a ≤ qₖ ≤ b` for all `k`, then `a ≤ value ≤ b`.
-Proof: routine (a convex combination). -/
-theorem reconstructWindow_weno5_bounds (ε : ℝ) (hε : 0 < ε) (p : ℕ) (v : ℝ^[5]) (a b : ℝ)
-    (hab : ∀ k : Fin 3, a ≤ (substencilValues5 v : ℝ^[3])[k] ∧
-      (substencilValues5 v : ℝ^[3])[k] ≤ b) :
-    a ≤ reconstructWindow (.weno5 ε p : Reconstruction ℝ) v ∧
-      reconstructWindow (.weno5 ε p : Reconstruction ℝ) v ≤ b :=
+Proof: routine (a convex combination, `wenoWeights_pos` and `wenoWeights_sum`). -/
+theorem windowValue_weno5_bounds (ε : ℝ) (hε : 0 < ε) (p : ℕ) (v : Fin 5 → ℝ) (a b : ℝ)
+    (hab : ∀ k : Fin 3, a ≤ substencilValue k v ∧ substencilValue k v ≤ b) :
+    a ≤ windowValue (.weno5 ε p) v ∧ windowValue (.weno5 ε p) v ≤ b :=
   sorry
 
 /-- The WENO-Z value lies between the minimum and the maximum of the substencil values.
-Proof: routine (a convex combination, `wenoZ5Weights_pos` and `wenoZ5Weights_sum`). -/
-theorem reconstructWindow_wenoZ5_bounds (ε : ℝ) (hε : 0 < ε) (p : ℕ) (v : ℝ^[5]) (a b : ℝ)
-    (hab : ∀ k : Fin 3, a ≤ (substencilValues5 v : ℝ^[3])[k] ∧
-      (substencilValues5 v : ℝ^[3])[k] ≤ b) :
-    a ≤ reconstructWindow (.wenoZ5 ε p : Reconstruction ℝ) v ∧
-      reconstructWindow (.wenoZ5 ε p : Reconstruction ℝ) v ≤ b :=
+Proof: routine (a convex combination, `wenoZWeights_pos` and `wenoZWeights_sum`). -/
+theorem windowValue_wenoZ5_bounds (ε : ℝ) (hε : 0 < ε) (p : ℕ) (v : Fin 5 → ℝ) (a b : ℝ)
+    (hab : ∀ k : Fin 3, a ≤ substencilValue k v ∧ substencilValue k v ≤ b) :
+    a ≤ windowValue (.wenoZ5 ε p) v ∧ windowValue (.wenoZ5 ε p) v ≤ b :=
   sorry
 
 /-! ### Exactness and constants -/
@@ -143,50 +136,47 @@ The weights of the WENO methods are convex, so every choice of weights is exact 
 stencil is a polynomial reconstruction. For the WENO methods `ε > 0`.
 Proof: routine (`substencilWeights_exact`, the convexity of the weights; for ENO the chosen
 stencil is a `substencilWeights r l` with `l < r`). -/
-theorem reconstructWindow_poly (method : Reconstruction ℝ)
+theorem windowValue_poly (method : Reconstruction ℝ)
     (hε : ∀ ε p, method = .weno3 ε p ∨ method = .weno5 ε p ∨ method = .wenoZ5 ε p → 0 < ε)
-    (p : Polynomial ℝ) (hp : p.natDegree < method.ghostCells) (v : ℝ^[5]) (a h : ℝ)
+    (p : Polynomial ℝ) (hp : p.natDegree < method.ghostCells) (v : Fin 5 → ℝ) (a h : ℝ)
     (hh : h ≠ 0) (hv : IsWindow v (fun y => p.eval y) a h) :
-    reconstructWindow method v = p.eval (a + h) :=
+    windowValue method v = p.eval (a + h) :=
   sorry
 
 /-- Constants are reproduced: a constant window gives the constant.
-Proof: routine (`reconstructWindow_poly` with a constant polynomial). -/
-theorem reconstructWindow_const (method : Reconstruction ℝ)
+Proof: routine (`windowValue_poly` with a constant polynomial). -/
+theorem windowValue_const (method : Reconstruction ℝ)
     (hε : ∀ ε p, method = .weno3 ε p ∨ method = .weno5 ε p ∨ method = .wenoZ5 ε p → 0 < ε)
-    (c : ℝ) (v : ℝ^[5]) (hv : ∀ j : Fin 5, v[j] = c) :
-    reconstructWindow method v = c :=
+    (c : ℝ) (v : Fin 5 → ℝ) (hv : ∀ j : Fin 5, v j = c) :
+    windowValue method v = c :=
   sorry
 
 /-! ### ENO -/
 
 /-- The ENO choice is a stencil containing the cell: `enoShift r v < r`.
 Proof: routine. -/
-theorem enoShift_lt (r : ℕ) (hr : r = 2 ∨ r = 3) (v : ℝ^[5]) : enoShift r v < r :=
+theorem enoShift_lt (r : ℕ) (hr : r = 2 ∨ r = 3) (v : Fin 5 → ℝ) : enoShift r v < r :=
   sorry
 
 /-- ENO of order 2 chooses the stencil with the smaller undivided difference, the left one on a
 tie: `{i-1, i}` (shift `1`) if `|vᵢ - v_{i-1}| ≤ |v_{i+1} - vᵢ|`, else `{i, i+1}` (shift `0`).
-Proof: definitional. -/
-theorem enoShift_two (v : ℝ^[5]) :
-    enoShift 2 v = if |v[(2 : Fin 5)] - v[(1 : Fin 5)]| ≤ |v[(3 : Fin 5)] - v[(2 : Fin 5)]|
-      then 1 else 0 :=
+Proof: routine (unfold `enoStencil`). -/
+theorem enoShift_two (v : Fin 5 → ℝ) :
+    enoShift 2 v = if |v 2 - v 1| ≤ |v 3 - v 2| then 1 else 0 :=
   sorry
 
 /-! ### The entry points -/
 
-/-- The periodic reconstruction is `reconstructWindow` on the window around each cell, for the
+/-- The periodic reconstruction is `windowValue` on the window around each cell, for the
 periodic extension `v` of the data: `u⁻ᵢ₊₁/₂` reads `v (i - 2), …, v (i + 2)` and `u⁺ᵢ₊₁/₂` the
 mirrored window `v (i + 3), …, v (i - 1)`.
 Proof: routine (unfold `reconstructInPlace` for `periodic`). -/
 theorem reconstruct_periodic {n : ℕ} (method : Reconstruction ℝ) (ū : ℝ^[n]) (v : ℤ → ℝ)
     (hv : ∀ i : ℤ, v (i + n) = v i) (hu : ∀ i : Fin n, ū[i] = v i) (i : Fin n) :
     (reconstruct method .periodic ū).1[i] =
-        reconstructWindow method
-          (Tensor.ofFn fun j : Fin 5 => v ((i : ℤ) + ((j : ℕ) : ℤ) - 2)) ∧
+        windowValue method (fun j : Fin 5 => v ((i : ℤ) + ((j : ℕ) : ℤ) - 2)) ∧
       (reconstruct method .periodic ū).2[i] =
-        reconstructWindow method
-          (Tensor.ofFn fun j : Fin 5 => v ((i : ℤ) + 3 - ((j : ℕ) : ℤ))) :=
+        windowValue method (fun j : Fin 5 => v ((i : ℤ) + 3 - ((j : ℕ) : ℤ))) :=
   sorry
 
 /-- The in-place variant ignores the contents of the buffers.
@@ -203,39 +193,37 @@ and `ε > 0` there are `C` and `h₀` with `|ωₖ - dₖ| ≤ C h²` for the ce
 the window around `[a, a + h]`, `0 < h ≤ h₀`; `d = (1/10, 3/5, 3/10)`.
 Proof: hard (Taylor expansion of the smoothness indicators, Jiang and Shu 1996, Sec. 2; the
 smoothness assumption is a conservative choice). -/
-theorem weno5Weights_smooth (ε : ℝ) (hε : 0 < ε) (p : ℕ) (f : ℝ → ℝ) (hf : ContDiff ℝ 5 f)
+theorem wenoWeights_smooth (ε : ℝ) (hε : 0 < ε) (p : ℕ) (f : ℝ → ℝ) (hf : ContDiff ℝ 5 f)
     (a : ℝ) :
-    ∃ C h₀ : ℝ, 0 < h₀ ∧ ∀ (h : ℝ) (v : ℝ^[5]), 0 < h → h ≤ h₀ → IsWindow v f a h →
-      ∀ k : Fin 3, |(weno5Weights ε p v : ℝ^[3])[k] -
-        (if k = 0 then 1 / 10 else if k = 1 then 3 / 5 else 3 / 10)| ≤ C * h ^ 2 :=
+    ∃ C h₀ : ℝ, 0 < h₀ ∧ ∀ (h : ℝ) (v : Fin 5 → ℝ), 0 < h → h ≤ h₀ → IsWindow v f a h →
+      ∀ k : Fin 3, |wenoWeights ε p v k - linearWeights k| ≤ C * h ^ 2 :=
   sorry
 
 /-- On smooth data the WENO-Z weights are the linear weights up to `O(h⁴)`, as `|ωₖ - dₖ| ≤
 C h⁴` (`τ = |β₀ - β₂| = O(h⁵)`; Borges et al. 2008, Sec. 3; unchecked).
 Proof: hard. -/
-theorem wenoZ5Weights_smooth (ε : ℝ) (hε : 0 < ε) (p : ℕ) (f : ℝ → ℝ) (hf : ContDiff ℝ 6 f)
+theorem wenoZWeights_smooth (ε : ℝ) (hε : 0 < ε) (p : ℕ) (f : ℝ → ℝ) (hf : ContDiff ℝ 6 f)
     (a : ℝ) :
-    ∃ C h₀ : ℝ, 0 < h₀ ∧ ∀ (h : ℝ) (v : ℝ^[5]), 0 < h → h ≤ h₀ → IsWindow v f a h →
-      ∀ k : Fin 3, |(wenoZ5Weights ε p v : ℝ^[3])[k] -
-        (if k = 0 then 1 / 10 else if k = 1 then 3 / 5 else 3 / 10)| ≤ C * h ^ 4 :=
+    ∃ C h₀ : ℝ, 0 < h₀ ∧ ∀ (h : ℝ) (v : Fin 5 → ℝ), 0 < h → h ≤ h₀ → IsWindow v f a h →
+      ∀ k : Fin 3, |wenoZWeights ε p v k - linearWeights k| ≤ C * h ^ 4 :=
   sorry
 
 /-- WENO5 is fifth order on smooth data: `|value - f(a + h)| ≤ C h⁵` for the cell averages of
 `f ∈ C⁶`, `0 < h ≤ h₀`, with `ε > 0` fixed.
-Proof: hard (`weno5Weights_smooth` and the third-order accuracy of each `qₖ`: the weights'
+Proof: hard (`wenoWeights_smooth` and the third-order accuracy of each `qₖ`: the weights'
 deviation `O(h²)` times the deviation `O(h³)` of `qₖ` from `q`). -/
-theorem reconstructWindow_weno5_order (ε : ℝ) (hε : 0 < ε) (p : ℕ) (f : ℝ → ℝ)
+theorem windowValue_weno5_order (ε : ℝ) (hε : 0 < ε) (p : ℕ) (f : ℝ → ℝ)
     (hf : ContDiff ℝ 6 f) (a : ℝ) :
-    ∃ C h₀ : ℝ, 0 < h₀ ∧ ∀ (h : ℝ) (v : ℝ^[5]), 0 < h → h ≤ h₀ → IsWindow v f a h →
-      |reconstructWindow (.weno5 ε p : Reconstruction ℝ) v - f (a + h)| ≤ C * h ^ 5 :=
+    ∃ C h₀ : ℝ, 0 < h₀ ∧ ∀ (h : ℝ) (v : Fin 5 → ℝ), 0 < h → h ≤ h₀ → IsWindow v f a h →
+      |windowValue (.weno5 ε p) v - f (a + h)| ≤ C * h ^ 5 :=
   sorry
 
 /-- WENO-Z is fifth order on smooth data: `|value - f(a + h)| ≤ C h⁵`, as for `weno5`.
-Proof: hard (`wenoZ5Weights_smooth` and the third-order accuracy of each `qₖ`). -/
-theorem reconstructWindow_wenoZ5_order (ε : ℝ) (hε : 0 < ε) (p : ℕ) (f : ℝ → ℝ)
+Proof: hard (`wenoZWeights_smooth` and the third-order accuracy of each `qₖ`). -/
+theorem windowValue_wenoZ5_order (ε : ℝ) (hε : 0 < ε) (p : ℕ) (f : ℝ → ℝ)
     (hf : ContDiff ℝ 6 f) (a : ℝ) :
-    ∃ C h₀ : ℝ, 0 < h₀ ∧ ∀ (h : ℝ) (v : ℝ^[5]), 0 < h → h ≤ h₀ → IsWindow v f a h →
-      |reconstructWindow (.wenoZ5 ε p : Reconstruction ℝ) v - f (a + h)| ≤ C * h ^ 5 :=
+    ∃ C h₀ : ℝ, 0 < h₀ ∧ ∀ (h : ℝ) (v : Fin 5 → ℝ), 0 < h → h ≤ h₀ → IsWindow v f a h →
+      |windowValue (.wenoZ5 ε p) v - f (a + h)| ≤ C * h ^ 5 :=
   sorry
 
 end SciLeanReborn.FinDiff

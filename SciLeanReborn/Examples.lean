@@ -307,7 +307,7 @@ noncomputable def poisson : Option (Float^[99]) :=
 interfaces `i + 1/2` of eight cells, `0` on the left half and `1` on the right half, with the
 step's values as Dirichlet ghosts. -/
 noncomputable def wenoStep : Float^[8] × Float^[8] :=
-  FinDiff.reconstruct (.weno5 1e-6 2) (.dirichlet 0 1) ⊞[0.0, 0, 0, 0, 1, 1, 1, 1]
+  FinDiff.reconstruct (.weno5) (.dirichlet 0 1) ⊞[0.0, 0, 0, 0, 1, 1, 1, 1]
 
 /-- Linear advection `uₜ + uₓ = 0` of `sin (2 π x)` on the periodic unit interval with `n`
 nodes: WENO5 with the Lax–Friedrichs splitting and SSP-RK3 through `ODE.solveFixed`. -/
@@ -316,7 +316,7 @@ noncomputable def advection (n steps : ℕ) (t1 : Float) : ODE.Result Float (Flo
   let u0 : Float^[n] :=
     Tensor.ofFn fun i : Fin n => Float.sin (6.283185307179586 * i.val.toFloat * h)
   ODE.solveFixed
-    (fun _ u => FinDiff.rhs (.weno (.weno5 1e-6 2) (.laxFriedrichs 1)) (fun v => v) .periodic h u)
+    (fun _ u => FinDiff.rhs (.weno .weno5 (.laxFriedrichs 1)) (fun v => v) .periodic h u)
     0 t1 u0 steps (.custom FinDiff.sspRK3 3)
 
 /-- The sixth-order compact (Padé) first derivative of `sin (2 π x)` on a periodic grid of `n`

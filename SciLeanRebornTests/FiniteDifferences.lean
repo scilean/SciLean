@@ -40,6 +40,16 @@ def testTypes : IO Unit := do
   expect "order weno3" ((Reconstruction.weno3 (1e-6 : Float) 2).order == 3)
   expect "order weno5" ((Reconstruction.weno5 (1e-6 : Float) 2).order == 5)
   expect "order wenoZ5" ((Reconstruction.wenoZ5 (1e-40 : Float) 1).order == 5)
+  expect "default weno5" ((Reconstruction.weno5 : Reconstruction Float).order == 5)
+  let w5 : Reconstruction Float := .weno5
+  let wz : Reconstruction Float := .wenoZ5
+  match w5, wz with
+  | .weno5 ε p, .wenoZ5 ε' p' =>
+    expectNear "default weno5 eps" ε 1e-6 0
+    expect "default weno5 p" (p == 2)
+    expectNear "default wenoZ5 eps" ε' 1e-40 0
+    expect "default wenoZ5 p" (p' == 1)
+  | _, _ => throw <| IO.userError "test failed: default reconstruction"
   expect "ghostCells eno2" ((Reconstruction.eno2 : Reconstruction Float).ghostCells == 2)
   expect "ghostCells eno3" ((Reconstruction.eno3 : Reconstruction Float).ghostCells == 3)
   expect "ghostCells weno3" ((Reconstruction.weno3 (1e-6 : Float) 2).ghostCells == 2)
