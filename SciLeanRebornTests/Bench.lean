@@ -24,7 +24,10 @@ right-hand side on the method-of-lines `heat1d`), and the dense solve `LinearAlg
 dense nonsymmetric matrix, `LinearAlgebra.svd` (one-sided Jacobi, `U`, `σ` and `V` formed) on a
 100×50 dense matrix, `LinearAlgebra.lanczosCoeffs` with `LanczosCoeffs.ritzValues` (60 steps on
 the matrix-free 1D Laplacian of size 2000) and `LinearAlgebra.cg` (conjugate gradients on the
-matrix-free 1D Laplacian of size 1000 with `b = 1`), all at `Float`. A row may have several problem
+matrix-free 1D Laplacian of size 1000 with `b = 1`), and the finite-difference rows
+(`FinDiff.Derivatives.gradient` of the 100-dimensional extended Rosenbrock function and
+`FinDiff.Derivatives.jacobian` of the 50-dimensional Broyden tridiagonal map, both with `forward1`
+and the step `1.4901161193847656e-8`, the formula of `optimize.approx_fprime`), all at `Float`. A row may have several problem
 files, `<row id>.json` and `<row id>.<problem>.json`; the `id` of a line is the file stem. A problem
 whose `entry`/`function` is not in the catalogue is reported as `unsupported`. Measure as in
 `ai/notes/design.md` §8: a warm-up call, the minimum and the median of `repetitions` calls,
@@ -259,6 +262,67 @@ def cgLaplacianMax (n : Nat) (rtol : Float) : Float × Nat :=
   if r.status == .converged then
     ((List.finRange n).foldl (fun m i => if m < r.x[i] then r.x[i] else m) (-1.0e300), r.matvecs)
   else (Float.ofScientific 0 true 0 / 0, r.matvecs)
+
+/-- The fixed point of the finite-difference rows: `xᵢ = ((7 i + 3) mod 11) / 5 - 1`. -/
+def diffPoint (n : Nat) : Float^[n] :=
+  Tensor.ofFn fun i : Fin n => (((7 * i.val + 3) % 11 : Nat).toFloat) / 5 - 1
+
+/-- The extended Rosenbrock function `∑ᵢ 100 (xᵢ₊₁ - xᵢ²)² + (1 - xᵢ)²`, `i = 0, …, n - 2`. -/
+def rosenbrockChain {n : Nat} (x : Float^[n]) : Float := Id.run do
+  let mut acc : Float := 0
+  for_all_fast hi : i in 0...(n - 1) do
+    have hi' : i < n - 1 := (Std.Rco.mem_iff.mp hi).2
+    let xi : Float := x.get ⟨i, by omega⟩
+    let xj : Float := x.get ⟨i + 1, by omega⟩
+    let a : Float := 1 - xi
+    let b : Float := xj - xi * xi
+    acc := acc + (a * a + 100 * b * b)
+  return acc
+
+/-- The Broyden tridiagonal map `Fᵢ = (3 - 2 xᵢ) xᵢ - xᵢ₋₁ - 2 xᵢ₊₁ + 1` with `x₋₁ = xₙ = 0`
+(a `for_all_fast` loop writing a zero tensor: `Tensor.ofFn` costs about `80 ns` per entry). -/
+def broydenTridiagonal {n : Nat} (x : Float^[n]) : Float^[n] := Id.run do
+  let mut F : Float^[n] := 0
+  for_all_fast hi : i in 0...n do
+    have hi' : i < n := (Std.Rco.mem_iff.mp hi).2
+    let xi : Float := x.get ⟨i, hi'⟩
+    let xm : Float := if h : 0 < i then x.get ⟨i - 1, by omega⟩ else 0
+    let xp : Float := if h : i + 1 < n then x.get ⟨i + 1, h⟩ else 0
+    F := F.set ⟨i, hi'⟩ ((3 - 2 * xi) * xi - xm - 2 * xp + 1)
+  return F
+
+/-- The sum of the entries of the `forward1` gradient of `rosenbrockChain` at `diffPoint n` with
+the step `h` (`n + 1` evaluations of the function). -/
+def gradientChainSum (n : Nat) (h : Float) : Float :=
+  let g := FinDiff.Derivatives.gradient rosenbrockChain (diffPoint n) FinDiff.Stencil.forward1
+    (some h)
+  Id.run do
+    let mut acc : Float := 0
+    for_all_fast hi : i in 0...n do
+      have hi' : i < n := (Std.Rco.mem_iff.mp hi).2
+      acc := acc + g.get ⟨i, hi'⟩
+    return acc
+
+/-- The sum of the entries of the `forward1` Jacobian of `broydenTridiagonal` at `diffPoint n` with
+the step `h` (`n + 1` evaluations of the map). -/
+def jacobianBroydenSum (n : Nat) (h : Float) : Float :=
+  let J := FinDiff.Derivatives.jacobian broydenTridiagonal (diffPoint n)
+    FinDiff.Stencil.forward1 (some h)
+  let flat : Float^[n * n] := J.reindex (J := Fin (n * n))
+  Id.run do
+    let mut acc : Float := 0
+    for_all_fast hk : k in 0...(n * n) do
+      have hk' : k < n * n := (Std.Rco.mem_iff.mp hk).2
+      acc := acc + flat.get ⟨k, hk'⟩
+    return acc
+
+/-- Read the `stencil` argument of a finite-difference problem; only `forward1` is in the
+catalogue. -/
+def getForward1 (j : Json) : IO Unit := do
+  match j.getObjValAs? String "stencil" with
+  | .ok "forward1" => pure ()
+  | .ok s => throw (IO.userError s!"stencil: {s} is not in the catalogue (forward1)")
+  | .error e => throw (IO.userError s!"stencil: {e}")
 
 /-- The closed-form integrand `e^{-x²}`. -/
 def expNegSq (x : Float) : Float := Float.exp (-(x * x))
@@ -644,6 +708,28 @@ def catalogue : List ((String × String) × (Problem → IO Measurement)) :=
         pure (cgLaplacianMax n t)
       let (median, least, r) ← timeRuns p.repetitions run (·.1)
       return { medianS := median, minS := least, evals := r.2, error := (r.1 - ref).abs })
+  , (("FinDiff.Derivatives.gradient", "rosenbrock_chain"), fun p => do
+      let n ← getNat p.args "n"
+      let step ← getFloat p.args "step"
+      getForward1 p.args
+      let ref ← scalarReference p
+      let gs ← hide step
+      let run : IO Float := do
+        let h ← gs
+        pure (gradientChainSum n h)
+      let (median, least, r) ← timeRuns p.repetitions run id
+      return { medianS := median, minS := least, evals := n + 1, error := (r - ref).abs })
+  , (("FinDiff.Derivatives.jacobian", "broyden_tridiagonal"), fun p => do
+      let n ← getNat p.args "n"
+      let step ← getFloat p.args "step"
+      getForward1 p.args
+      let ref ← scalarReference p
+      let gs ← hide step
+      let run : IO Float := do
+        let h ← gs
+        pure (jacobianBroydenSum n h)
+      let (median, least, r) ← timeRuns p.repetitions run id
+      return { medianS := median, minS := least, evals := n + 1, error := (r - ref).abs })
   , (("Interp.interp1D.linear", "sin_uniform"), fun p => do
       let n ← getNat p.args "n"
       timeInterp p n fun a b x => sinInterp .linear n a b x false)

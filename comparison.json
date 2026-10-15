@@ -2748,7 +2748,7 @@
    "area": "diff",
    "functionality": "Finite-difference derivatives, gradients, Jacobians, Hessians",
    "status": "api",
-   "bench": false,
+   "bench": true,
    "scilean": [
     {
      "fn": "FinDiff.Derivatives.derivative"

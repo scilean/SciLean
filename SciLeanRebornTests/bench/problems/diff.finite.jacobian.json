@@ -1,0 +1,11 @@
+{
+  "id": "diff.finite.jacobian",
+  "entry": "FinDiff.Derivatives.jacobian",
+  "function": "broyden_tridiagonal",
+  "args": {"n": 50, "stencil": "forward1", "step": 1.4901161193847656e-08},
+  "config": {},
+  "output": "jac_sum",
+  "reference": -1.0,
+  "tol": 1e-5,
+  "repetitions": 100
+}

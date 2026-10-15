@@ -15,7 +15,9 @@ of lines) and the dense LU solve (`linalg.lu_factor` and `lu_solve`) and the den
 solve (`linalg.qr` plus `solve_triangular`) and the real Schur form with its eigenvalues
 (`linalg.schur`) and the thin SVD (`linalg.svd`) and the Lanczos Ritz values
 (`linalg.eigen-iterative`, see `linalg_eigen_iterative`) and conjugate gradients
-(`sparse.linalg.cg`, `linalg.iterative`); any other problem (in particular gradient descent,
+(`sparse.linalg.cg`, `linalg.iterative`) and the finite-difference rows (`optimize.approx_fprime`
+of the extended Rosenbrock function and of the Broyden tridiagonal map, `diff.finite` and
+`diff.finite.jacobian`); any other problem (in particular gradient descent,
 `optim.gd`) is reported as `unsupported`.
 """
 import json
@@ -553,6 +555,58 @@ def linalg_iterative(p):
 # {"median_s", "min_s", "evals", "error"}; it imports scipy itself. Tolerances: `bisect`, `brentq`
 # and `newton` take `xtol`/`rtol` (`newton`'s `tol` is the absolute one); `fsolve` has only a
 # relative `xtol`, which gets the problem's `rtol`.
+def diff_point(n):
+    """The fixed point of the finite-difference rows: `x_i = ((7 i + 3) mod 11) / 5 - 1`."""
+    import numpy as np
+    return np.array([((7 * i + 3) % 11) / 5 - 1 for i in range(n)])
+
+
+def rosenbrock_chain(x):
+    """The extended Rosenbrock function `sum_i 100 (x_{i+1} - x_i^2)^2 + (1 - x_i)^2`."""
+    a = 1.0 - x[:-1]
+    b = x[1:] - x[:-1] * x[:-1]
+    return float((a * a + 100.0 * b * b).sum())
+
+
+def broyden_tridiagonal(x):
+    """`F_i = (3 - 2 x_i) x_i - x_{i-1} - 2 x_{i+1} + 1` with `x_{-1} = x_n = 0`."""
+    import numpy as np
+    xm = np.concatenate(([0.0], x[:-1]))
+    xp = np.concatenate((x[1:], [0.0]))
+    return (3.0 - 2.0 * x) * x - xm - 2.0 * xp + 1.0
+
+
+def approx_fprime_row(p, f, force_sum):
+    """`optimize.approx_fprime(x0, f, step)` timed; `evals` is the number of calls of `f` of one
+    run (`n + 1`: `f(x0)` and one per coordinate), `error` the distance of the checksum
+    (`sum` of the gradient or of the Jacobian) from `reference`."""
+    from scipy.optimize import approx_fprime
+    if p["args"]["stencil"] != "forward1":
+        raise ValueError("stencil: only forward1 is in the catalogue")
+    n, h = p["args"]["n"], p["args"]["step"]
+    calls = [0]
+
+    def counted(x):
+        calls[0] += 1
+        return f(x)
+
+    x0 = diff_point(n)
+    median, least, last = time_runs(
+        p["repetitions"], lambda: approx_fprime(x0, f, h), lambda r: float(r.sum()))
+    calls[0] = 0
+    approx_fprime(x0, counted, h)
+    return {"median_s": median, "min_s": least, "evals": calls[0],
+            "error": abs(float(last.sum()) - p["reference"])}
+
+
+def diff_gradient(p):
+    return approx_fprime_row(p, rosenbrock_chain, True)
+
+
+def diff_jacobian(p):
+    return approx_fprime_row(p, broyden_tridiagonal, True)
+
+
 CATALOGUE = {
     ("Roots.bisection", "cos_minus_x"): roots_bisection,
     ("Roots.brent", "cos_minus_x"): roots_brent,
@@ -570,6 +624,8 @@ CATALOGUE = {
     ("LinearAlgebra.svd", "dense_rect"): linalg_svd,
     ("LinearAlgebra.lanczosCoeffs", "laplacian1d"): linalg_eigen_iterative,
     ("LinearAlgebra.cg", "laplacian1d"): linalg_iterative,
+    ("FinDiff.Derivatives.gradient", "rosenbrock_chain"): diff_gradient,
+    ("FinDiff.Derivatives.jacobian", "broyden_tridiagonal"): diff_jacobian,
     ("Interp.interp1D.linear", "sin_uniform"): interp_linear,
     ("Interp.interp1D.cubicSpline", "sin_uniform"): interp_spline,
     ("Interp.interp1D.lagrange", "sin_chebyshev"): interp_lagrange,

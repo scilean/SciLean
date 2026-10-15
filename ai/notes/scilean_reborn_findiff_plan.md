@@ -661,6 +661,29 @@ Jacobian).
   for `levels = 4` instead of `20`; `hessian` costs `1 + 2 n²` evaluations (19 for `n = 3`).
   `factor = 1` repeats the points (no reuse) and divides by `0` in the table (`NaN` values,
   `maxLevels`).
+- **Benchmark `diff.finite`** (`SciLeanRebornTests/bench/problems/diff.finite.json` and
+  `diff.finite.jacobian.json`; `lake exe scileanbench`, `python3 SciLeanRebornTests/bench/run_scipy.py`;
+  same machine, 100 timed calls each after a warm-up; the machine was shared, so the times vary
+  by a factor of about 2 between runs and the ratio is the stable number). `forward1` with
+  `step = 1.4901161193847656e-8`, the formula of `optimize.approx_fprime`, `n + 1` evaluations
+  in both runners:
+  - gradient of the 100-dimensional extended Rosenbrock function: Lean `54–100 µs`, SciPy
+    `0.78–2.2 ms` (ratio `14–24`); the checksum (sum of the gradient, reference `-1782`) is off by
+    `1.8e-3` in Lean and `6.1e-5` in SciPy: both are rounding, `machinePrec |f| / h` per entry
+    with `f ≈ 4700` (the sums in `f` are sequential in Lean and pairwise in NumPy), so `tol`
+    is `1e-2`;
+  - Jacobian of the 50-dimensional Broyden tridiagonal map: Lean `54–97 µs`, SciPy `0.43–1.3 ms`
+    (ratio `8–14`); the sum of the entries (reference `-1`) is off by `1.2e-6` in both (the
+    forward-difference truncation `h F'' / 2`).
+  - **Overhead of the working copy.** Profiled with the same function: 51 evaluations of `F`
+    (50 entries) cost `19 µs`, the whole Jacobian (including the point) `48 µs`, so
+    `gradient` / `jacobian` themselves are about `0.4–0.6 µs` per coordinate: `O(n)` besides `f`,
+    one set and one restore per call, no copy of `x` (the `xw.set` after `f` returns finds the
+    array unshared). The first measurement was `438 µs`, on par with SciPy, and was **not** the
+    Jacobian: `Tensor.ofFn` in `F` costs about `80 ns` per entry (`4 µs` per evaluation) and the
+    checksum through the product index `J[(j, i)]` `70 ns` per entry; both are in the benchmark
+    function, not the library, and the benchmark writes `F` as a `for_all_fast` loop on a zero
+    tensor and sums the Jacobian through a flat `reindex`.
 - No theorem of `DerivativesSpec` is `Proof: hard` (all 15 are proved); `sorry` and `GAP` were
   not needed.
 

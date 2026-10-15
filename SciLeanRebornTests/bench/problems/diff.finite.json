@@ -1,0 +1,11 @@
+{
+  "id": "diff.finite",
+  "entry": "FinDiff.Derivatives.gradient",
+  "function": "rosenbrock_chain",
+  "args": {"n": 100, "stencil": "forward1", "step": 1.4901161193847656e-08},
+  "config": {},
+  "output": "grad_sum",
+  "reference": -1782.0,
+  "tol": 1e-2,
+  "repetitions": 100
+}

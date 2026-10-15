@@ -79,6 +79,8 @@ catalogue has its `(entry, function)` pair.
 | `ode.explicit.vdp` | `ODE.solve` | `van_der_pol` | `t0`, `t1`, `x0` (array), `method` | `ODE.solve … .dopri5` | `integrate.solve_ivp(method='RK45')` |
 | `ode.explicit.decay` | `ODE.solve` | `decay` | `t0`, `t1`, `x0` (array), `method` | `ODE.solve … .dopri5` | `integrate.solve_ivp(method='RK45')` |
 | `ode.explicit.heat` | `ODE.solveFinalInPlace` | `heat1d` | `n` (odd), `t0`, `t1`, `method` | `ODE.solveFinalInPlace (heat1dRhs n) … .dopri5` | `integrate.solve_ivp(method='RK45')`, vectorized right-hand side |
+| `diff.finite` | `FinDiff.Derivatives.gradient` | `rosenbrock_chain` | `n` (100), `stencil` (`"forward1"`), `step` | `Derivatives.gradient … Stencil.forward1 (some step)` | `optimize.approx_fprime(x0, f, step)` |
+| `diff.finite.jacobian` | `FinDiff.Derivatives.jacobian` | `broyden_tridiagonal` | `n` (50), `stencil` (`"forward1"`), `step` | `Derivatives.jacobian … Stencil.forward1 (some step)` | `optimize.approx_fprime(x0, F, step)` (vector function: the Jacobian) |
 
 * `cos_minus_x`: `f x = cos x - x`, `f' x = -sin x - 1`, root `0.7390851332151607`.
 * `circle_line`: `F (x, y) = (x² + y² - 1, x - y)`, `DF = [[2x, 2y], [1, -1]]`, root
@@ -159,6 +161,23 @@ catalogue has its `(entry, function)` pair.
   an untimed run with a callback (SciPy skips `A x₀` for `x₀ = 0`). The Lean runner reports NaN
   unless the status is `converged`. The SciPy runner times `scipy.sparse.linalg.cg` on a
   `sparse.diags` matrix built inside the timed call.
+* Finite-difference rows: `rosenbrock_chain` is the extended Rosenbrock function
+  `f x = ∑ᵢ₌₀ⁿ⁻² 100 (xᵢ₊₁ - xᵢ²)² + (1 - xᵢ)²` and `broyden_tridiagonal` the map
+  `Fᵢ = (3 - 2 xᵢ) xᵢ - xᵢ₋₁ - 2 xᵢ₊₁ + 1` with `x₋₁ = xₙ = 0`; the point is
+  `xᵢ = ((7 i + 3) mod 11) / 5 - 1` (both problems), the stencil `forward1` and `step =
+  1.4901161193847656e-8 = √machinePrec`, the formula and `epsilon` of `optimize.approx_fprime`
+  (`(f (x + ε eᵢ) - f x) / ε`), so both runners make `n + 1` evaluations (`evals`; Lean's count
+  is the known one, SciPy's is counted by a wrapper in an untimed run). `output` is `grad_sum`
+  (the sum of the gradient) and `jac_sum` (the sum of the Jacobian); the references are those of
+  the analytic derivatives, `-1782` and `-1` (`tol` `1e-2` and `1e-5`): the error is the
+  forward-difference error, truncation `h f'' / 2` (`≈ 1e-6` for the Jacobian) and rounding
+  `machinePrec |f| / h` per entry (`f ≈ 4700`, so up to `≈ 7e-5` per entry and a few `1e-3` for
+  the sum of 100: Lean's sequential sums in `f` give `1.8e-3`, NumPy's pairwise sums `6e-5`).
+  `FinDiff.Derivatives.jacobian` returns the `n × n` matrix, so the Jacobian problem is `n = 50`.
+  The timed call builds the point, runs the gradient or Jacobian and sums the result (the
+  Jacobian is summed through a flat reindex, no per-entry product index); `f` is a
+  `for_all_fast` loop (the Broyden map writes into a zero tensor: `Tensor.ofFn` costs about
+  `80 ns` per entry), `step` goes through `hide`. SciPy's `f` is vectorized NumPy.
 * `exp_neg_sq`: `f x = e^{-x²}`; `quad.adaptive` is `∫₋₁¹ = 1.493648265624854`, `quad.infinite` is
   `∫ℝ = √π`. `moments`: `f x = (x, x²)`, `∫₀¹ = (1/2, 1/3)` (max-norm error). `exp`: `f x = eˣ`,
   `∫₀¹ = e - 1`.
