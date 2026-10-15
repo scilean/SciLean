@@ -86,7 +86,7 @@ into the buffer `dst`: `dst[i] = (∑ⱼ wⱼ u_{i + oⱼ}) / h ^ derivative`, w
 contents of `dst` are never read, and `dst` is reused when it is unique. -/
 def applyInPlace {k n : ℕ} (s : Stencil R k) (bc : Boundary R) (h : R) (u : R^[n])
     (dst : R^[n]) : R^[n] :=
-  sorry
+  Impl.FinDiff.Stencil.applyInPlace s bc h u dst
 
 /-- The stencil applied to the grid data `u : R^[n]`, see `applyInPlace` (the pure variant,
 defined from it). -/

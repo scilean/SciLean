@@ -29,6 +29,19 @@ zero tests: repeated nodes divide by zero (at `Float`, `inf` or `nan`).
 * `fornberg`: the weights, `0` for `m ≥ k`.
 * `Stencil.uniform`: the stencil on integer offsets.
 * `Stencil.applyAt`: a stencil applied to a function at a point.
+* `Stencil.read`: the value of grid data at an integer index, with the ghost values of a
+  `Boundary`; `Stencil.applyInPlace`: a stencil applied to grid data with a `Boundary`.
+
+Grid data. A node `i` of `u : R^[n]` is *interior* for a stencil of offsets `oⱼ` exactly when
+`i + oⱼ ∈ [0, n)` for all `j`, i.e. `L ≤ i` and `i + Rr < n` with `L = max (0, -min oⱼ)` and
+`Rr = max (0, max oⱼ)` (`reach`). An interior node is the plain weighted sum for every `Boundary`.
+A boundary node reads the ghost values of `read` (`periodic`, `dirichlet`, `neumann`), or for
+`oneSided` uses the Fornberg weights of the window of the nearest `w = min k n` nodes inside the
+grid: the nodes `0 … w - 1` if some `i + oⱼ < 0`, otherwise `n - w … n - 1`, weights for the
+`derivative`-th derivative at the node `i` (`boundaryWeights`, one `fornberg` call per boundary
+node, before the interior loop). For `oneSided` with `n < k` the stencil does not fit: the window
+is the whole grid (`w = n` nodes), so the result is the derivative of the interpolation
+polynomial of all `n` nodes (`0` if `n ≤ derivative`); no index is out of range.
 -/
 
 @[expose] public section
@@ -156,6 +169,137 @@ def applyAt {k : ℕ} (s : SciLeanReborn.FinDiff.Stencil R k) (f : R → R) (x h
       acc := acc + s.weights.get ⟨j, hj'⟩ * f (x + ((s.offsets[j]'hj' : ℤ) : R) * h)
     return acc
   acc / h ^ s.derivative
+
+/-- `u[idx]` for an integer index in `[0, n)`, and `0` outside (total; only used for indices
+known to be in range). -/
+def getIn {n : ℕ} (u : R^[n]) (idx : ℤ) : R :=
+  if h : 0 ≤ idx ∧ idx < n then u.get ⟨idx.toNat, by omega⟩ else 0
+
+/-- The value of the grid data `u : R^[n]` at the integer index `idx`, with the ghost values of
+the boundary treatment `bc` (spacing `h`) outside `[0, n)`; `0` for `n = 0`.
+
+* in range: `u[idx]`;
+* `periodic`: `u[idx mod n]` (the non-negative remainder);
+* `dirichlet left right`: `u₋ⱼ = left + (j - 1)(left - u₀)` and
+  `uₙ₋₁₊ⱼ = right + (j - 1)(right - uₙ₋₁)`, `j ≥ 1` (so `u₋₁ = left`, `uₙ = right`);
+* `neumann left right`: `u₋ⱼ = u_j - 2 j h left` and `uₙ₋₁₊ⱼ = u_{n-1-j} + 2 j h right`; where
+  the mirrored index `j` resp. `n - 1 - j` is outside `[0, n)` (a stencil wider than the grid)
+  it is clamped to the nearest node `n - 1` resp. `0`;
+* `oneSided`: there are no ghost values; `read` returns the nearest node (the index clamped to
+  `[0, n - 1]`), which `applyInPlace` never uses. -/
+def read {n : ℕ} (bc : Boundary R) (h : R) (u : R^[n]) (idx : ℤ) : R :=
+  if n = 0 then 0
+  else if 0 ≤ idx ∧ idx < n then getIn u idx
+  else
+    match bc with
+    | .periodic => getIn u (idx % (n : ℤ))
+    | .dirichlet left right =>
+      if idx < 0 then left + ((-idx - 1).toNat : R) * (left - getIn u 0)
+      else right + ((idx - n).toNat : R) * (right - getIn u ((n : ℤ) - 1))
+    | .neumann left right =>
+      if idx < 0 then
+        getIn u (min (-idx) ((n : ℤ) - 1)) - 2 * ((-idx).toNat : R) * h * left
+      else
+        getIn u (max 0 (2 * (n : ℤ) - 2 - idx)) + 2 * ((idx - n + 1).toNat : R) * h * right
+    | .oneSided => getIn u (max 0 (min idx ((n : ℤ) - 1)))
+
+/-- The reach of the offsets: `(max (0, -min oⱼ), max (0, max oⱼ))`, the widths of the two
+boundary layers of nodes. -/
+def reach {k : ℕ} (offsets : Vector ℤ k) : ℕ × ℕ := Id.run do
+  let mut l : ℕ := 0
+  let mut r : ℕ := 0
+  for_all_fast hj : j in 0...k do
+    have hj' : j < k := (Std.Rco.mem_iff.mp hj).2
+    let o : ℤ := offsets[j]'hj'
+    l := max l (-o).toNat
+    r := max r o.toNat
+  return (l, r)
+
+/-- The Fornberg weights of the `oneSided` boundary nodes, a flat table of `nl + nr` rows of
+`w = min k n` weights: row `r < nl` is the node `r` with the window `0 … w - 1`, row `nl + q` the
+node `n - nr + q` with the window `n - w … n - 1`; the row of the node `i` is the weights of the
+`s.derivative`-th derivative at the position of `i` in the window on the window nodes. -/
+def boundaryWeights {k : ℕ} (s : SciLeanReborn.FinDiff.Stencil R k) (n nl nr : ℕ) :
+    R^[(nl + nr) * min k n] :=
+  letI : Inhabited R := ⟨0⟩
+  Id.run do
+    let w : ℕ := min k n
+    let mut W : R^[(nl + nr) * w] := 0
+    for_all_fast hr : r in 0...(nl + nr) do
+      have hr' : r < nl + nr := (Std.Rco.mem_iff.mp hr).2
+      let i : ℕ := if r < nl then r else n - nr + (r - nl)
+      let a : ℕ := if r < nl then 0 else n - w
+      let wts : R^[w] :=
+        fornberg (Tensor.ofFn fun j : Fin w => (j.1 : R)) (((i : ℤ) - (a : ℤ) : ℤ) : R) s.derivative
+      for_all_fast hj : j in 0...w do
+        have hj' : j < w := (Std.Rco.mem_iff.mp hj).2
+        W := W.set ⟨r * w + j, calc
+          r * w + j < r * w + w := Nat.add_lt_add_left hj' _
+          _ = (r + 1) * w := by rw [Nat.succ_mul]
+          _ ≤ (nl + nr) * w := Nat.mul_le_mul_right w hr'⟩ (wts.get ⟨j, hj'⟩)
+    return W
+
+/-- The entry `idx` of a flat table, `0` outside. -/
+def tableGet {N : ℕ} (W : R^[N]) (idx : ℕ) : R :=
+  if h : idx < N then W.get ⟨idx, h⟩ else 0
+
+/-- The weighted sum `∑ⱼ wⱼ u_{i + oⱼ}` of an interior node: `u` is read directly. -/
+def interiorSum {k n : ℕ} (s : SciLeanReborn.FinDiff.Stencil R k) (u : R^[n]) (i : ℕ) : R :=
+  Id.run do
+    let mut acc : R := 0
+    for_all_fast hj : j in 0...k do
+      have hj' : j < k := (Std.Rco.mem_iff.mp hj).2
+      acc := acc + s.weights.get ⟨j, hj'⟩ * getIn u ((i : ℤ) + s.offsets[j]'hj')
+    return acc
+
+/-- The weighted sum `∑ⱼ wⱼ u_{i + oⱼ}` of a boundary node with the ghost values of `bc`. -/
+def ghostSum {k n : ℕ} (s : SciLeanReborn.FinDiff.Stencil R k) (bc : Boundary R) (h : R)
+    (u : R^[n]) (i : ℕ) : R := Id.run do
+  let mut acc : R := 0
+  for_all_fast hj : j in 0...k do
+    have hj' : j < k := (Std.Rco.mem_iff.mp hj).2
+    acc := acc + s.weights.get ⟨j, hj'⟩ * read bc h u ((i : ℤ) + s.offsets[j]'hj')
+  return acc
+
+/-- The sum over the window of the row `r` of the boundary table `W` (`w` weights per row) of
+the window starting at the node `a`: `∑ⱼ W[r, j] u_{a + j}`. -/
+def windowSum {n N : ℕ} (W : R^[N]) (w r a : ℕ) (u : R^[n]) : R := Id.run do
+  let mut acc : R := 0
+  for_all_fast hj : j in 0...w do
+    acc := acc + tableGet W (r * w + j) * getIn u ((a + j : ℕ) : ℤ)
+  return acc
+
+/-- The stencil applied to the grid data `u` with the boundary treatment `bc`, written into `dst`:
+`dst[i] = (∑ⱼ wⱼ u_{i + oⱼ}) / h ^ derivative` (the division once per node, by `h ^ derivative`
+computed once); one loop that writes each entry of `dst` once and never reads it.
+
+* interior node (`L ≤ i` and `i + Rr < n`, see `reach`): `interiorSum`, for every `bc`;
+* other node, `oneSided`: `windowSum` with the precomputed `boundaryWeights` row of the node
+  (`i < L`: window `0 …`, row `i`; otherwise window `n - w …`, row `nl + (i - (n - nr))`);
+* other node, other `bc`: `ghostSum` with the values of `read`.
+
+Cost `O(n k)` plus `O((L + Rr) w² m)` for the boundary weights (`oneSided` only). -/
+def applyInPlace {k n : ℕ} (s : SciLeanReborn.FinDiff.Stencil R k) (bc : Boundary R) (h : R)
+    (u : R^[n]) (dst : R^[n]) : R^[n] :=
+  let lr : ℕ × ℕ := reach s.offsets
+  let isOneSided : Bool := match bc with | .oneSided => true | _ => false
+  let nl : ℕ := if isOneSided then min n lr.1 else 0
+  let nr : ℕ := if isOneSided then min (n - nl) lr.2 else 0
+  let w : ℕ := min k n
+  let W : R^[(nl + nr) * min k n] := boundaryWeights s n nl nr
+  let hm : R := h ^ s.derivative
+  Id.run do
+    let mut dst := dst
+    for_all_fast hi : i in 0...n do
+      have hi' : i < n := (Std.Rco.mem_iff.mp hi).2
+      let v : R :=
+        if lr.1 ≤ i && i + lr.2 < n then interiorSum s u i
+        else if isOneSided then
+          if i < lr.1 then windowSum W w i 0 u
+          else windowSum W w (nl + (i + nr - n)) (n - w) u
+        else ghostSum s bc h u i
+      dst := dst.set ⟨i, hi'⟩ (v / hm)
+    return dst
 
 end Stencil
 

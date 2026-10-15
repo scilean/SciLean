@@ -1560,3 +1560,87 @@ for nodes, x0 in [([0.0, 0.1, 0.35, 0.7, 1.2], 0.3), ([-1.3, -0.4, 0.05, 0.9, 1.
     for m in range(len(nodes) + 1):
         w = fornberg_vandermonde(nodes, x0, m)
         print(f"fornberg_vandermonde nodes {nodes} x0 {x0} m {m}:", repr(w.tolist()))
+
+
+# Finite differences: stencils on grid data (`testApply` of `SciLeanRebornTests/FiniteDifferences.lean`).
+# `stencil_apply_model` is the definition of `Stencil.apply`: the ghost values of `Boundary`
+# (periodic, Dirichlet with linear extrapolation, Neumann with the mirrored node and `2 j h u'`;
+# a mirrored index beyond the grid is clamped to the nearest node) and, for `oneSided`, the
+# Fornberg weights on the window of the nearest `k` nodes inside the grid (`0 ... k-1` if some
+# `i + o_j < 0`, otherwise `n-k ... n-1`) by the Vandermonde solve.
+def stencil_apply_model(offsets, weights, m, bc, h, u):
+    n, k = len(u), len(offsets)
+
+    def at(idx):
+        if 0 <= idx < n:
+            return u[idx]
+        if bc[0] == "periodic":
+            return u[idx % n]
+        if bc[0] == "dirichlet":
+            left, right = bc[1], bc[2]
+            return left + (-idx - 1) * (left - u[0]) if idx < 0 else right + (idx - n) * (right - u[n - 1])
+        if bc[0] == "neumann":
+            left, right = bc[1], bc[2]
+            if idx < 0:
+                j = -idx
+                return u[min(j, n - 1)] - 2 * j * h * left
+            j = idx - n + 1
+            return u[max(0, n - 1 - j)] + 2 * j * h * right
+        raise ValueError("oneSided has no ghost values")
+
+    out = []
+    for i in range(n):
+        pos = [i + o for o in offsets]
+        if all(0 <= p < n for p in pos):
+            s = sum(w * u[p] for w, p in zip(weights, pos))
+        elif bc[0] == "oneSided":
+            w_ = min(k, n)
+            a = 0 if min(pos) < 0 else n - w_
+            wts = fornberg_vandermonde(np.arange(w_), i - a, m)
+            s = sum(wts[j] * u[a + j] for j in range(w_))
+        else:
+            s = sum(w * at(p) for w, p in zip(weights, pos))
+        out.append(s / h ** m)
+    return out
+
+
+def apply_data(n):
+    return [((7 * i * i + 3 * i) % 11) / 4 - 1 for i in range(n)]
+
+
+APPLY_H = 0.3
+APPLY_BCS = [("periodic",), ("dirichlet", 0.5, -0.25), ("neumann", 0.8, -1.1), ("oneSided",)]
+APPLY_STENCILS = [("central2", [-1, 1], 1), ("secondCentral2", [-1, 0, 1], 2),
+                  ("central4", [-2, -1, 1, 2], 1), ("forward2", [0, 1, 2], 1),
+                  ("asymmetric", [-1, 0, 2], 1)]
+print("stencil_apply_model: u_i = ((7 i^2 + 3 i) % 11) / 4 - 1, h =", APPLY_H, "(the `applyRef` of the test;",
+      "per stencil, per bc, n = 5 ... 8)")
+for name, offs, m in APPLY_STENCILS:
+    ws = [float(w) for w in fornberg_exact(offs, 0, m)]
+    print(f"  -- {name}: offsets {offs} weights {ws}")
+    for bc in APPLY_BCS:
+        rows = []
+        for n in range(5, 9):
+            y = stencil_apply_model(offs, ws, m, bc, APPLY_H, apply_data(n))
+            rows.append("[" + ", ".join(f"{v:.10g}" for v in y) + "]")
+        print(f"  -- {bc}")
+        print("   [" + ",\n    ".join(rows) + "],")
+
+# Order of convergence of the central stencils on sin: max error over the periodic grid of
+# [0, 2 pi) with n = 16 ... 512, and `applyAt` at x = 1 with h = 0.4 / 2^i
+def central_error(offs, ws, m, n):
+    x = 2 * np.pi * np.arange(n) / n
+    h = 2 * np.pi / n
+    u = np.sin(x)
+    d = sum(w * np.roll(u, -o) for w, o in zip(ws, offs)) / h ** m
+    return float(np.abs(d - np.cos(x)).max())
+
+
+for name, offs, m in APPLY_STENCILS[:1] + APPLY_STENCILS[2:3]:
+    ws = [float(w) for w in fornberg_exact(offs, 0, m)]
+    errs = [central_error(offs, ws, m, 16 * 2 ** i) for i in range(6)]
+    print(f"periodic sin {name}: max errors n = 16 ... 512", errs, " orders",
+          [float(np.log2(errs[i] / errs[i + 1])) for i in range(5)])
+    errs = [abs(sum(w * np.sin(1 + o * h) for w, o in zip(ws, offs)) / h - np.cos(1)) for h in (0.4 / 2 ** i for i in range(6))]
+    print(f"applyAt sin {name}: errors at x = 1, h = 0.4 / 2^i", errs, " orders",
+          [float(np.log2(errs[i] / errs[i + 1])) for i in range(5)])

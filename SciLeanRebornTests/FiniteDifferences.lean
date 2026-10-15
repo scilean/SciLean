@@ -5,12 +5,13 @@ import SciLeanRebornTests.Check
 /-!
 # Finite differences tests
 
-The area is a skeleton: the entry points `Stencil.apply`, `Derivatives.derivative`,
+The area is a skeleton: the entry points `Derivatives.derivative`,
 `laplacian1D`, `reconstruct`, `rhs` and `Compact.applyPeriodic` have `sorry` bodies and are not
 run. This module tests what is implemented: the data of `Types.lean` (`testTypes`: the
 `Reconstruction` accessors, the `Derivatives.Config` defaults, `Result.succeeded` and the named
-schemes of `Compact`) and the stencil weights of `Stencils.lean` (`testFornberg`: `fornberg`,
-`Stencil.uniform`, the named stencils and `Stencil.applyAt`).
+schemes of `Compact`), the stencil weights of `Stencils.lean` (`testFornberg`: `fornberg`,
+`Stencil.uniform`, the named stencils and `Stencil.applyAt`) and `Stencil.apply` with every
+`Boundary` (`testApply`).
 
 Filled in by the phases of `ai/notes/scilean_reborn_findiff_plan.md`, each against reference
 values of `reference/plan_values.py`:
@@ -227,9 +228,230 @@ def testFornberg : IO Unit := do
   expectNear "secondCentral2 applyAt closed form" s2
     ((Float.sin (x - h) - 2 * Float.sin x + Float.sin (x + h)) / (h * h)) 1e-12
 
+/-- The values of `stencil_apply_model` of `reference/plan_values.py` (10 significant digits),
+`applyRef[stencil][bc][n - 5]`: the stencils `central2`, `secondCentral2`, `central4`, `forward2`
+and `Stencil.uniform #v[-1, 0, 2] 1`, the boundaries `periodic`, `dirichlet 0.5 (-0.25)`,
+`neumann 0.8 (-1.1)` and `oneSided`, the grids `n = 5 … 8` with
+`uᵢ = ((7 i² + 3 i) mod 11) / 4 - 1` and the spacing `h = 0.3`. -/
+def applyRef : List (List (List (List Float))) :=
+  [
+   -- central2
+   [
+    -- periodic, n = 5 … 8
+    [[2.916666667, 0.4166666667, -1.666666667, 0.8333333333, -2.5],
+     [2.916666667, 0.4166666667, -1.666666667, 0.8333333333, -1.25, -1.25],
+     [1.666666667, 0.4166666667, -1.666666667, 0.8333333333, -1.25, 1.25, -1.25],
+     [3.75, 0.4166666667, -1.666666667, 0.8333333333, -1.25, 1.25, -0.8333333333, -2.5]],
+    -- dirichlet, n = 5 … 8
+    [[1.666666667, 0.4166666667, -1.666666667, 0.8333333333, -1.25],
+     [1.666666667, 0.4166666667, -1.666666667, 0.8333333333, -1.25, 0],
+     [1.666666667, 0.4166666667, -1.666666667, 0.8333333333, -1.25, 1.25, 0],
+     [1.666666667, 0.4166666667, -1.666666667, 0.8333333333, -1.25, 1.25, -0.8333333333, -1.25]],
+    -- neumann, n = 5 … 8
+    [[0.8, 0.4166666667, -1.666666667, 0.8333333333, -1.1],
+     [0.8, 0.4166666667, -1.666666667, 0.8333333333, -1.25, -1.1],
+     [0.8, 0.4166666667, -1.666666667, 0.8333333333, -1.25, 1.25, -1.1],
+     [0.8, 0.4166666667, -1.666666667, 0.8333333333, -1.25, 1.25, -0.8333333333, -1.1]],
+    -- oneSided, n = 5 … 8
+    [[8.333333333, 0.4166666667, -1.666666667, 0.8333333333, -2.5],
+     [8.333333333, 0.4166666667, -1.666666667, 0.8333333333, -1.25, 0],
+     [8.333333333, 0.4166666667, -1.666666667, 0.8333333333, -1.25, 1.25, 2.5],
+     [8.333333333, 0.4166666667, -1.666666667, 0.8333333333, -1.25, 1.25, -0.8333333333, -4.166666667]]
+   ],
+   -- secondCentral2
+   [
+    -- periodic, n = 5 … 8
+    [[36.11111111, -52.77777778, 38.88888889, -22.22222222, 0],
+     [36.11111111, -52.77777778, 38.88888889, -22.22222222, 8.333333333, -8.333333333],
+     [44.44444444, -52.77777778, 38.88888889, -22.22222222, 8.333333333, 8.333333333, -25],
+     [30.55555556, -52.77777778, 38.88888889, -22.22222222, 8.333333333, 8.333333333, -22.22222222, 11.11111111]],
+    -- dirichlet, n = 5 … 8
+    [[44.44444444, -52.77777778, 38.88888889, -22.22222222, 8.333333333],
+     [44.44444444, -52.77777778, 38.88888889, -22.22222222, 8.333333333, 0],
+     [44.44444444, -52.77777778, 38.88888889, -22.22222222, 8.333333333, 8.333333333, -16.66666667],
+     [44.44444444, -52.77777778, 38.88888889, -22.22222222, 8.333333333, 8.333333333, -22.22222222, 19.44444444]],
+    -- neumann, n = 5 … 8
+    [[50.22222222, -52.77777778, 38.88888889, -22.22222222, 9.333333333],
+     [50.22222222, -52.77777778, 38.88888889, -22.22222222, 8.333333333, -7.333333333],
+     [50.22222222, -52.77777778, 38.88888889, -22.22222222, 8.333333333, 8.333333333, -24],
+     [50.22222222, -52.77777778, 38.88888889, -22.22222222, 8.333333333, 8.333333333, -22.22222222, 20.44444444]],
+    -- oneSided, n = 5 … 8
+    [[-52.77777778, -52.77777778, 38.88888889, -22.22222222, -22.22222222],
+     [-52.77777778, -52.77777778, 38.88888889, -22.22222222, 8.333333333, 8.333333333],
+     [-52.77777778, -52.77777778, 38.88888889, -22.22222222, 8.333333333, 8.333333333, 8.333333333],
+     [-52.77777778, -52.77777778, 38.88888889, -22.22222222, 8.333333333, 8.333333333, -22.22222222, -22.22222222]]
+   ],
+   -- central4
+   [
+    -- periodic, n = 5 … 8
+    [[4.236111111, 0.3472222222, -2.430555556, 1.805555556, -3.958333333],
+     [4.027777778, 0.3472222222, -2.430555556, 1.597222222, -1.597222222, -1.944444444],
+     [2.361111111, 0.5555555556, -2.430555556, 1.597222222, -2.013888889, 2.083333333, -2.152777778],
+     [5.347222222, 0.2083333333, -2.430555556, 1.597222222, -2.013888889, 2.013888889, -0.9027777778, -3.819444444]],
+    -- dirichlet, n = 5 … 8
+    [[2.986111111, 0.5555555556, -2.430555556, 1.597222222, -1.805555556],
+     [2.986111111, 0.5555555556, -2.430555556, 1.597222222, -1.805555556, 0.2083333333],
+     [2.986111111, 0.5555555556, -2.430555556, 1.597222222, -2.013888889, 1.875, 0.2083333333],
+     [2.986111111, 0.5555555556, -2.430555556, 1.597222222, -2.013888889, 2.013888889, -1.111111111, -1.805555556]],
+    -- neumann, n = 5 … 8
+    [[0.8, 0.7, -2.430555556, 1.572222222, -1.1],
+     [0.8, 0.7, -2.430555556, 1.597222222, -1.622222222, -1.1],
+     [0.8, 0.7, -2.430555556, 1.597222222, -2.013888889, 2.058333333, -1.1],
+     [0.8, 0.7, -2.430555556, 1.597222222, -2.013888889, 2.013888889, -1.136111111, -1.1]],
+    -- oneSided, n = 5 … 8
+    [[25.41666667, -4.166666667, -2.430555556, 3.888888889, -11.94444444],
+     [25.41666667, -4.166666667, -2.430555556, 1.597222222, -2.777777778, 4.305555556],
+     [25.41666667, -4.166666667, -2.430555556, 1.597222222, -2.013888889, 1.25, 3.75],
+     [25.41666667, -4.166666667, -2.430555556, 1.597222222, -2.013888889, 2.013888889, 0.6944444444, -10.55555556]]
+   ],
+   -- forward2
+   [
+    -- periodic, n = 5 … 8
+    [[16.25, -13.33333333, 7.5, -2.5, -7.916666667],
+     [16.25, -13.33333333, 7.5, -3.75, 1.25, -7.916666667],
+     [16.25, -13.33333333, 7.5, -3.75, -1.25, 6.25, -11.66666667],
+     [16.25, -13.33333333, 7.5, -3.75, -1.25, 5.833333333, -5.833333333, -5.416666667]],
+    -- dirichlet, n = 5 … 8
+    [[16.25, -13.33333333, 7.5, -3.75, 0],
+     [16.25, -13.33333333, 7.5, -3.75, 0, 0],
+     [16.25, -13.33333333, 7.5, -3.75, -1.25, 5, -2.5],
+     [16.25, -13.33333333, 7.5, -3.75, -1.25, 5.833333333, -7.083333333, 1.666666667]],
+    -- neumann, n = 5 … 8
+    [[16.25, -13.33333333, 7.5, -3.9, 3.633333333],
+     [16.25, -13.33333333, 7.5, -3.75, 1.1, -3.45],
+     [16.25, -13.33333333, 7.5, -3.75, -1.25, 6.1, -5.95],
+     [16.25, -13.33333333, 7.5, -3.75, -1.25, 5.833333333, -7.233333333, 5.3]],
+    -- oneSided, n = 5 … 8
+    [[16.25, -13.33333333, 7.5, 0.8333333333, -5.833333333],
+     [16.25, -13.33333333, 7.5, -3.75, -1.25, 1.25],
+     [16.25, -13.33333333, 7.5, -3.75, -1.25, 1.25, 3.75],
+     [16.25, -13.33333333, 7.5, -3.75, -1.25, 5.833333333, -0.8333333333, -7.5]]
+   ],
+   -- asymmetric
+   [
+    -- periodic, n = 5 … 8
+    [[-1.527777778, 5, -4.722222222, 1.944444444, -0.6944444444],
+     [-1.527777778, 5, -4.722222222, 2.361111111, -2.083333333, 0.9722222222],
+     [-3.194444444, 5, -4.722222222, 2.361111111, -1.25, -0.4166666667, 2.222222222],
+     [-0.4166666667, 5, -4.722222222, 2.361111111, -1.25, -0.2777777778, 0.8333333333, -1.527777778]],
+    -- dirichlet, n = 5 … 8
+    [[-3.194444444, 5, -4.722222222, 2.361111111, -1.666666667],
+     [-3.194444444, 5, -4.722222222, 2.361111111, -1.666666667, -2.312964635e-17],
+     [-3.194444444, 5, -4.722222222, 2.361111111, -1.25, -2.312964635e-17, 0.8333333333],
+     [-3.194444444, 5, -4.722222222, 2.361111111, -1.25, -0.2777777778, 1.25, -2.222222222]],
+    -- neumann, n = 5 … 8
+    [[-4.35, 5, -4.722222222, 2.411111111, -2.677777778],
+     [-4.35, 5, -4.722222222, 2.361111111, -2.033333333, -0.3166666667],
+     [-4.35, 5, -4.722222222, 2.361111111, -1.25, -0.3666666667, 0.5166666667],
+     [-4.35, 5, -4.722222222, 2.361111111, -1.25, -0.2777777778, 1.3, -3.233333333]],
+    -- oneSided, n = 5 … 8
+    [[16.25, 5, -4.722222222, 0.8333333333, -5.833333333],
+     [16.25, 5, -4.722222222, 2.361111111, -1.25, 1.25],
+     [16.25, 5, -4.722222222, 2.361111111, -1.25, 1.25, 3.75],
+     [16.25, 5, -4.722222222, 2.361111111, -1.25, -0.2777777778, -0.8333333333, -7.5]]
+   ]
+  ]
+
+/-- The grid data of `applyRef`. -/
+def applyData (n : ℕ) : Float^[n] :=
+  Tensor.ofFn fun i : Fin n => (((7 * i.1 * i.1 + 3 * i.1) % 11 : ℕ).toFloat) / 4 - 1
+
+/-- The boundaries of `applyRef`. -/
+def applyBcs : List (Boundary Float) :=
+  [.periodic, .dirichlet 0.5 (-0.25), .neumann 0.8 (-1.1), .oneSided]
+
+/-- `s` on every boundary and `n = 5 … 8` against `want[bc][n - 5]` (the model); `apply` against
+`applyInPlace` into a nonzero buffer, bit for bit; the interior nodes (every `i + oⱼ` inside the
+grid) against the plain weighted sum. -/
+def checkApply {k : ℕ} (name : String) (s : Stencil Float k) (want : List (List (List Float))) :
+    IO Unit := do
+  for (bc, bi) in applyBcs.zipIdx do
+    for n in [5, 6, 7, 8] do
+      let u := applyData n
+      let y := s.apply bc 0.3 u
+      let row := (want[bi]!)[n - 5]!
+      let e := (List.finRange n).foldl (fun e i => max e (y.get i - row[i.1]!).abs) 0
+      expect s!"apply {name} bc {bi} n = {n}" (e ≤ 1e-8) s!"error {e}"
+      let z := s.applyInPlace bc 0.3 u (Tensor.ofFn fun _ => (7 : Float))
+      expect s!"apply = applyInPlace {name} bc {bi} n = {n}"
+        ((List.finRange n).all fun i => y.get i == z.get i)
+      let uAt (p : ℤ) : Float :=
+        if h : 0 ≤ p ∧ p < n then u.get ⟨p.toNat, by omega⟩ else 0
+      for i in List.finRange n do
+        if (List.finRange k).all (fun j => 0 ≤ (i.1 : ℤ) + s.offsets[j] &&
+            (i.1 : ℤ) + s.offsets[j] < n) then
+          let sum := (List.finRange k).foldl
+            (fun acc j => acc + s.weights.get j * uAt ((i.1 : ℤ) + s.offsets[j])) 0
+          expectNear s!"interior {name} bc {bi} n = {n} i = {i.1}" (y.get i)
+            (sum / (0.3 : Float) ^ s.derivative) 1e-12
+
+/-- The largest error of the periodic `s` on `sin` over `n` nodes of `[0, 2π)`. -/
+def periodicSinError {k : ℕ} (s : Stencil Float k) (n : ℕ) : Float :=
+  let h : Float := 2 * 3.141592653589793 / n.toFloat
+  let u : Float^[n] := Tensor.ofFn fun i : Fin n => Float.sin (i.1.toFloat * h)
+  let y := s.apply .periodic h u
+  (List.finRange n).foldl (fun e i => max e (y.get i - Float.cos (i.1.toFloat * h)).abs) 0
+
+/-- The observed orders `log₂ (eᵢ / eᵢ₊₁)` of errors for halving steps. -/
+def observedOrders (errs : List Float) : List Float :=
+  (errs.zip errs.tail).map fun (a, b) => Float.log2 (a / b)
+
+/-- Whether all `orders` lie in `[lo, hi]`. -/
+def inBand (orders : List Float) (lo hi : Float) : Bool :=
+  orders.all fun o => lo ≤ o && o ≤ hi
+
+/-- `Stencil.apply` with every boundary against `stencil_apply_model` of `reference/plan_values.py`
+(NumPy; the one-sided windows by `fornberg_vandermonde`), `apply` against `applyInPlace` into a
+nonzero buffer, the interior nodes against the plain weighted sum, and the orders of convergence of
+`central2` and `central4` on `sin`.
+
+Findings (measured; max error on the periodic grid of `[0, 2π)` with `n = 16, 32, …, 512` and
+`applyAt` at `x = 1` with `h = 0.4 / 2ⁱ`, `i = 0 … 5`; the observed orders `log₂ (eₙ / e₂ₙ)`):
+
+* `central2` periodic: errors `2.55e-2, 6.41e-3, 1.61e-3, 4.02e-4, 1.00e-4, 2.51e-5`, orders
+  `1.992, 1.998, 1.999, 2.000, 2.000`;
+* `central4` periodic: errors `7.78e-4, 4.93e-5, 3.09e-6, 1.93e-7, 1.21e-8, 7.56e-10`, orders
+  `3.980, 3.995, 3.999, 4.000, 4.000`;
+* `central2` `applyAt`: errors `1.43e-2, 3.59e-3, 9.00e-4, 2.25e-4, 5.63e-5, 1.41e-5`, orders
+  `1.991, 1.998, 1.999, 2.000, 2.000`;
+* `central4` `applyAt`: errors `4.52e-4, 2.87e-5, 1.80e-6, 1.13e-7, 7.03e-9, 4.40e-10`, orders
+  `3.979, 3.995, 3.999, 4.000, 4.000`.
+
+The orders approach 2 and 4 from below (the `h⁴`, `h⁶` terms); rounding is far below the errors
+(`≈ 1e-16 / h`), so the bands are `[1.9, 2.1]` and `[3.8, 4.2]` over the whole range. -/
+def testApply : IO Unit := do
+  let c2 : Stencil Float 2 := Stencil.central2
+  let c4 : Stencil Float 4 := Stencil.central4
+  let ref := applyRef
+  checkApply "central2" c2 ref[0]!
+  checkApply "secondCentral2" (Stencil.secondCentral2 : Stencil Float 3) ref[1]!
+  checkApply "central4" c4 ref[2]!
+  checkApply "forward2" (Stencil.forward2 : Stencil Float 3) ref[3]!
+  checkApply "asymmetric" (Stencil.uniform #v[-1, 0, 2] 1 : Stencil Float 3) ref[4]!
+  -- `oneSided` with `n < k` is total: the window is the whole grid (the line `1 + 2 i`)
+  let line : Float^[2] := ⊞[1.0, 3.0]
+  let t := c4.apply .oneSided 1 line
+  expectNear "oneSided n < k, start" (t.get 0) 2 1e-12
+  expectNear "oneSided n < k, end" (t.get 1) 2 1e-12
+  -- one node, periodic: both neighbours are the node itself
+  let one : Float^[1] := ⊞[2.0]
+  expectNear "periodic n = 1" ((c2.apply .periodic 1 one).get 0) 0 1e-15
+  -- the observed orders of convergence
+  let ns : List ℕ := [16, 32, 64, 128, 256, 512]
+  let hs : List Float := [0.4, 0.2, 0.1, 0.05, 0.025, 0.0125]
+  let e2 := ns.map (periodicSinError c2)
+  let e4 := ns.map (periodicSinError c4)
+  let a2 := hs.map fun h => (c2.applyAt Float.sin 1 h - Float.cos 1).abs
+  let a4 := hs.map fun h => (c4.applyAt Float.sin 1 h - Float.cos 1).abs
+  expect "central2 periodic order" (inBand (observedOrders e2) 1.9 2.1) s!"{observedOrders e2}"
+  expect "central4 periodic order" (inBand (observedOrders e4) 3.8 4.2) s!"{observedOrders e4}"
+  expect "central2 applyAt order" (inBand (observedOrders a2) 1.9 2.1) s!"{observedOrders a2}"
+  expect "central4 applyAt order" (inBand (observedOrders a4) 3.8 4.2) s!"{observedOrders a4}"
+
 /-- Runs the tests of this module. -/
 def run : IO Unit := do
   testTypes
   testFornberg
+  testApply
 
 end SciLeanRebornTests.FinDiff
