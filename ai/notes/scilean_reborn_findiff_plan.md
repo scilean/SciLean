@@ -291,6 +291,38 @@ Choices made in `FiniteDifferences/Types.lean` (names may still change at the re
   `Closure` is the first row `v₀ + α₀ v₁ = (∑ wⱼ uⱼ) / h ^ derivative` with `w : R^[4]` (mirrored
   at the right end). Lele's formulas are quoted from memory and marked unchecked.
 - **`UniformGrid`.** `x₀`, `h` and `node`; `n` is a type parameter only.
+- **Entry points (topic files).** Stencils: `fornberg nodes x₀ m`, `Stencil.uniform offsets m`,
+  the named `Stencil.forward1/backward1/forward2/backward2/central2/central4/secondCentral2/
+  secondCentral4` (defined from `uniform`, so their closed forms are theorems), `Stencil.applyAt`
+  (a function at a point) and `Stencil.apply` / `applyInPlace` (grid data with a `Boundary`; the
+  pure variant is the in-place one into a zero buffer). Derivatives: `derivative`, `gradient`,
+  `jacobian` (`R^[J, I]`, column `i` along coordinate `i`), `hessian` (central, automatic step
+  `machinePrec^{1/4}`). Operators: `Stencil.applyAxis` / `applyAxisInPlace`, `laplacian1D`,
+  `laplacian2D` (both with `InPlace`), `Stencil.toMatrix`, `Stencil.tridiagonal`, `poisson1D`.
+  Reconstruction: `reconstruct` / `reconstructInPlace` plus the window-level pieces
+  `reconstructWindow`, `substencilWeights r l`, `substencilValues5`, `smoothnessIndicators5`,
+  `weno5Weights`, `wenoZ5Weights`, `enoShift`, exposed so that the statements can name them (Q6).
+  Conservation laws: `Flux.eval`, `Flux.globalSpeed`, `Limiter.phi`, `rhs` / `rhsInPlace`,
+  `cflStep`, `sspRK2`, `sspRK3 : ODE.Tableau R _`. Compact: `Compact.first4/first6/second4`,
+  `Compact.Closure.first3/second3`, `Compact.bands`, `rightSide`, `apply`.
+- **`toMatrix` is the linear part.** With `dirichlet l r` or `neumann l r` the operator is affine,
+  `apply s bc h u = toMatrix s bc h n *ᵥ u + apply s bc h 0`; the matrix and band data are the
+  linear part (the boundary values enter the right-hand side, as in `poisson1D`).
+- **`derivative` error estimate.** `error` is `|value - value of the previous level|`; with
+  `levels = 0` the quotient with step `step / factor` is also evaluated (four evaluations).
+  `Config.levels := 4`, `rtol := 1e-8`, `atol := 1e-12` are choices for the review.
+- **Rusanov monotonicity is not claimed.** The local-speed Rusanov flux is monotone only where
+  the local speed dominates `|f'|` on the interval between the states (convex `f`), and not in
+  general as a function of both arguments; the Spec states consistency and
+  `eval (rusanov f') = eval (laxFriedrichs (max |f' a| |f' b|))` and monotonicity for the global
+  Lax–Friedrichs flux. Harten's lemma (`Proof: planned`) is stated for the Lax–Friedrichs flux.
+- **Compact closure semantics.** Non-periodic compact schemes use the closure at both ends and
+  ignore ghost values, so `dirichlet`, `neumann` and `oneSided` behave alike; a scheme without a
+  closure returns `none`. Lele's closure `α₀ = 2` is not diagonally dominant; the `isSome`
+  theorem needs `|α₀| < 1`, and the Lele closure's solvability is a Phase 7 statement.
+- **Spec helpers.** The Spec files define `cellAverage`, `IsWindow`, `totalVariation`,
+  `Compact.residual`, `Compact.Closure.residual` and `Derivatives.unitVec`, used only in
+  statements.
 
 ## Phase 2: Stencils
 

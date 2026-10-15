@@ -143,8 +143,10 @@ inductive Status where
 structure Result (R : Type) where
   /-- The estimate of the derivative: the last Richardson level used. -/
   value : R
-  /-- The error estimate: the absolute difference of the last two Richardson levels (the
-  difference of the last two quotients when no extrapolation was done); it is only an estimate,
+  /-- The error estimate: the absolute difference of the last two Richardson levels, `|value -
+  value'|` with `value'` the value of the previous level. With `levels = 0` there is no
+  previous level: the quotient with the step `step / factor` is also evaluated and the error is
+  the absolute difference of the two quotients (two more evaluations). It is only an estimate,
   not a bound. -/
   error : R
   /-- The number of evaluations of the function. -/
@@ -258,7 +260,10 @@ inductive Scheme (R : Type) {Rs : ℕ → Type} [RealModelOps R Rs] where
 `v₀ + α₀ v₁ = (w₀ u₀ + w₁ u₁ + w₂ u₂ + w₃ u₃) / h ^ derivative` and the mirror image at the
 right end (with the sign `(-1) ^ derivative` of the reflection of the offsets). Lele's one-sided
 third-order closure for the first derivative is `α₀ = 2`, `w = (-5/2, 2, 1/2, 0)` (Eq. 4.1.1,
-unchecked, from memory); the rows `1` and `n - 2` use the interior equation with `b = 0`. -/
+unchecked, from memory); the rows `1` and `n - 2` use the fourth-order interior equation of the
+same derivative (`α = 1/4`, `a = 3/2`, `b = 0`, resp. `α = 1/10`, `a = 6/5`, `b = 0`), which
+reaches only the nearest neighbours. The second-derivative closure of Lele is `α₀ = 11`,
+`w = (13, -27, 15, -1)` (unchecked, from memory). -/
 structure Compact.Closure (R : Type) {Rs : ℕ → Type} [RealModelOps R Rs] where
   /-- The coupling `α₀` of the second unknown in the first row. -/
   α₀ : R
