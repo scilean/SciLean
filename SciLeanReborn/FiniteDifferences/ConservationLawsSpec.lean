@@ -1,6 +1,7 @@
 module
 
 public import SciLeanReborn.FiniteDifferences.ConservationLaws
+public import SciLeanReborn.FiniteDifferences.Internal.Theory.ConservationLaws
 public import SciLeanReborn.ODE.Basic
 public import Mathlib.Algebra.BigOperators.Group.Finset.Basic
 public import Mathlib.Analysis.Calculus.Deriv.Basic

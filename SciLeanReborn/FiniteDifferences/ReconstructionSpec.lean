@@ -1,6 +1,7 @@
 module
 
 public import SciLeanReborn.FiniteDifferences.Reconstruction
+public import SciLeanReborn.FiniteDifferences.Internal.Theory.Reconstruction
 public import Mathlib.Algebra.BigOperators.Group.Finset.Basic
 public import Mathlib.Algebra.Polynomial.Eval.Defs
 public import Mathlib.Analysis.Calculus.IteratedDeriv.Defs

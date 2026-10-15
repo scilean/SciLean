@@ -1,6 +1,7 @@
 module
 
 public import SciLeanReborn.FiniteDifferences.Stencils
+public import SciLeanReborn.FiniteDifferences.Internal.Theory.Stencils
 public import Mathlib.Algebra.BigOperators.Group.Finset.Basic
 public import Mathlib.Algebra.Polynomial.Eval.Defs
 public import Mathlib.Analysis.Calculus.IteratedDeriv.Defs
