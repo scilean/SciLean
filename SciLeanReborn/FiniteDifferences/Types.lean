@@ -13,7 +13,7 @@ and re-exported by the umbrella:
   difference quotient itself is a `Stencil`);
 * reconstruction and conservation laws: `Reconstruction`, `ConservationLaw`, `Limiter`, `Flux`,
   `Scheme`;
-* compact schemes: `Compact`, `Compact.Closure`.
+* compact schemes: `Compact` (a coupling and a right-hand `Stencil`), `Compact.Closure`.
 
 Grid conventions. They hold for every entry point of the area.
 
@@ -273,40 +273,38 @@ inductive Scheme (R : Type) {Rs : ℕ → Type} [RealModelOps R Rs] where
   | muscl (lim : Limiter := .minmod) (flux : Flux R := .rusanov)
 
 /-- The boundary closure of a `Compact` scheme in the first row: at the left end the equation
-`v₀ + α₀ v₁ = (w₀ u₀ + w₁ u₁ + w₂ u₂ + w₃ u₃) / h ^ derivative` and the mirror image at the
-right end (with the sign `(-1) ^ derivative` of the reflection of the offsets). Lele's one-sided
-third-order closure for the first derivative is `α₀ = 2`, `w = (-5/2, 2, 1/2, 0)` (Eq. 4.1.1,
-unchecked, from memory); the rows `1` and `n - 2` use the fourth-order interior equation of the
-same derivative (`α = 1/4`, `a = 3/2`, `b = 0`, resp. `α = 1/10`, `a = 6/5`, `b = 0`), which
-reaches only the nearest neighbours. The second-derivative closure of Lele is `α₀ = 11`,
-`w = (13, -27, 15, -1)` (unchecked, from memory). -/
+`v₀ + α₀ v₁ = rhs.apply u₀ / h ^ m`, the one-sided stencil `rhs` (offsets `0, 1, 2, 3`, unused
+nodes have weight `0`) on the first nodes; at the right end the mirror image (the offsets
+reflected, with the sign `(-1) ^ m` of the reflection, `m = rhs.derivative`). Lele's one-sided
+third-order closure for the first derivative is `α₀ = 2` with the weights `(-5/2, 2, 1/2, 0)`
+(Eq. 4.1.1, unchecked, from memory), and for the second derivative `α₀ = 11` with
+`(13, -27, 15, -1)` (unchecked, from memory). `rhs.order` is the order of the row. -/
 structure Compact.Closure (R : Type) {Rs : ℕ → Type} [RealModelOps R Rs] where
-  /-- The coupling `α₀` of the second unknown in the first row. -/
+  /-- The coupling `α₀` of the second unknown `v₁` in the first row. -/
   α₀ : R
-  /-- The coefficients `w₀, …, w₃` of `u₀, …, u₃` on the right side; zeros for unused nodes. -/
-  w : R^[4]
+  /-- The one-sided right-hand side of the first row, on the nodes `0, …, 3`. -/
+  rhs : Stencil R 4
 
-/-- The data of a compact (Padé) scheme of Lele (1992) for the first (`derivative = 1`) or
-second (`derivative = 2`) derivative, on a grid of spacing `h`. The interior equation couples
-the derivative values `u'ᵢ` (or `u''ᵢ`) of neighbours,
-`α v_{i-1} + v_i + α v_{i+1} = a (u_{i+1} - u_{i-1}) / (2 h) + b (u_{i+2} - u_{i-2}) / (4 h)`
-for the first derivative (Lele Eq. 2.1.1, unchecked, from memory), and
-`α v_{i-1} + v_i + α v_{i+1} = a (u_{i+1} - 2 u_i + u_{i-1}) / h² +
-b (u_{i+2} - 2 u_i + u_{i-2}) / (4 h²)` for the second (Eq. 2.2.1). With `α = 1/4, a = 3/2,
-b = 0` it is the fourth-order first derivative, with `α = 1/3, a = 14/9, b = 1/9` the sixth
-order one; the second derivative with `α = 1/10, a = 6/5, b = 0` has fourth order. The system
-is tridiagonal, so it is solved by `LinearAlgebra.solveTridiagonal` or, with periodic
-boundaries, `solveCyclicTridiagonal`. -/
-structure Compact (R : Type) {Rs : ℕ → Type} [RealModelOps R Rs] where
-  /-- The order of the derivative, `1` or `2`. -/
-  derivative : ℕ
-  /-- The coupling `α` of the neighbours on the left side of the interior equation. -/
+/-- A compact (implicit) difference scheme of Lele (1992) for the `m`-th derivative `v` of grid
+data `u` on a grid of spacing `h`: the derivative values couple through a symmetric tridiagonal
+left side, `α v_{i-1} + v_i + α v_{i+1} = rhs.apply u_i / h ^ m`, where `rhs` is an ordinary
+`Stencil` (unit-spacing weights, `m = rhs.derivative`) on the data. So the weights of the right
+side are a stencil in the sense of `Stencil`, applied by `Stencil.applyAt` / `Stencil.apply`. For
+the first derivative (Lele Eq. 2.1.1, unchecked, from memory) the right side is
+`a (u_{i+1} - u_{i-1}) / 2 + b (u_{i+2} - u_{i-2}) / 4`: `α = 1/4, a = 3/2, b = 0` is the
+fourth-order scheme `Compact.first4`, `α = 1/3, a = 14/9, b = 1/9` the sixth-order
+`Compact.first6`; for the second derivative `a (u_{i+1} - 2 u_i + u_{i-1}) + b (u_{i+2} - 2 u_i +
+u_{i-2}) / 4` (Eq. 2.2.1), `α = 1/10, a = 6/5, b = 0` is the fourth-order `Compact.second4`.
+`rhs.order` is the order of the scheme: the equation holds up to `O(h ^ order)` on smooth
+functions. The system is tridiagonal, so it is solved by `LinearAlgebra.solveTridiagonal` or,
+with periodic boundaries, `solveCyclicTridiagonal`; the cost is `O(n)`. -/
+structure Compact (R : Type) (k : ℕ) {Rs : ℕ → Type} [RealModelOps R Rs] where
+  /-- The coupling `α` of the neighbours `v_{i±1}` on the left side. -/
   α : R
-  /-- The coefficient `a` of the three-point difference of the right side. -/
-  a : R
-  /-- The coefficient `b` of the five-point difference of the right side. -/
-  b : R
-  /-- The closure at non-periodic ends; `none` is a periodic-only scheme. -/
-  closure : Option (Compact.Closure R)
+  /-- The right-hand side stencil on the data `u` (symmetric offsets for the schemes of Lele). -/
+  rhs : Stencil R k
+  /-- The closure at non-periodic ends (see `Compact.applyClosed`); `none` is a periodic-only
+  scheme. -/
+  closure : Option (Compact.Closure R) := none
 
 end SciLeanReborn.FinDiff

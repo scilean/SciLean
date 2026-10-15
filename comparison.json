@@ -3917,7 +3917,10 @@
    "bench": false,
    "scilean": [
     {
-     "fn": "FinDiff.Compact.apply"
+     "fn": "FinDiff.Compact.applyPeriodic"
+    },
+    {
+     "fn": "FinDiff.Compact.applyClosed"
     },
     {
      "fn": "FinDiff.Compact.first4"

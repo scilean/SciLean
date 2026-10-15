@@ -6,8 +6,8 @@ import SciLeanRebornTests.Check
 # Finite differences tests
 
 The area is a skeleton: the entry points `FinDiff.fornberg`, `Stencil.apply`,
-`Derivatives.derivative`, `laplacian1D`, `reconstruct`, `rhs` and `Compact.apply` have `sorry`
-bodies and are not run. This module tests what is implemented, the data of `Types.lean`: the
+`Derivatives.derivative`, `laplacian1D`, `reconstruct`, `rhs` and `Compact.applyPeriodic` have
+`sorry` bodies and are not run. This module tests what is implemented, the data of `Types.lean`: the
 `Reconstruction` accessors, the `Derivatives.Config` defaults and `Result.succeeded`,
 `UniformGrid.node` and the named schemes of `Compact`.
 
@@ -70,13 +70,16 @@ def testTypes : IO Unit := do
   expect "result not succeeded" (!r'.succeeded)
   let g : UniformGrid Float 5 := { x₀ := 1, h := 0.5 }
   expectNear "grid node" (g.node ⟨3, by omega⟩) 2.5 0
-  let c : Compact Float := Compact.first6
+  let c : Compact Float 4 := Compact.first6
   expectNear "first6 alpha" c.α (1 / 3) 1e-15
-  expectNear "first6 a" c.a (14 / 9) 1e-15
-  expectNear "first6 b" c.b (1 / 9) 1e-15
-  expect "first6 derivative" (c.derivative == 1)
-  expect "second4 derivative" ((Compact.second4 : Compact Float).derivative == 2)
-  match (Compact.first4 : Compact Float).closure with
+  expectNear "first6 weight -2" c.rhs.weights[(0 : Fin 4)] (-1 / 36) 1e-15
+  expectNear "first6 weight -1" c.rhs.weights[(1 : Fin 4)] (-7 / 9) 1e-15
+  expectNear "first6 weight 1" c.rhs.weights[(2 : Fin 4)] (7 / 9) 1e-15
+  expect "first6 derivative" (c.rhs.derivative == 1)
+  expect "first6 symmetric" c.rhs.isSymmetric
+  expect "first6 order" (c.rhs.order == 6)
+  expect "second4 derivative" ((Compact.second4 : Compact Float 3).rhs.derivative == 2)
+  match (Compact.first4 : Compact Float 2).closure with
   | some cl => expectNear "closure first3 alpha0" cl.α₀ 2 0
   | none => throw <| IO.userError "test failed: first4 has no closure"
 

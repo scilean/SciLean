@@ -302,9 +302,14 @@ Choices made in `FiniteDifferences/Types.lean` (names may still change at the re
   `s.order`, then `+ 2` per level if `s.isSymmetric`, else `+ 1`; the automatic step is
   `machinePrec ^ (1 / (s.order + s.derivative)) · max 1 |x|`. `Result` has `value`, `error`,
   `evals`, `levels`, `status`, `succeeded`.
-- **Compact schemes.** `Compact R` has `derivative`, `α a b` and `closure : Option (Closure R)`;
-  `Closure` is the first row `v₀ + α₀ v₁ = (∑ wⱼ uⱼ) / h ^ derivative` with `w : R^[4]` (mirrored
-  at the right end). Lele's formulas are quoted from memory and marked unchecked.
+- **Compact schemes.** A scheme is an implicit stencil: `Compact R k` has the left coupling `α`,
+  a right-hand `Stencil R k` (`rhs`, with the derivative and the order of the scheme) and
+  `closure : Option Closure`; `Closure` is the coupling `α₀` plus a one-sided `Stencil R 4`
+  (mirrored at the right end). `first4`, `first6`, `second4` and the closures are literal
+  stencil data, so their closed forms are Spec theorems (`…_rhs_applyAt`) as for the named
+  stencils. `applyPeriodic c h u` and `applyClosed c h u` are the two entry points, each reading
+  only what it uses; `bands` and `rightSide` are in `Internal/Impl/Compact.lean`. Lele's
+  formulas are quoted from memory and marked unchecked.
 - **`UniformGrid`.** `x₀`, `h` and `node`; `n` is a type parameter only.
 - **Entry points (topic files).** Stencils: `fornberg nodes x₀ m`, `Stencil.uniform offsets m`,
   the named `Stencil.forward1/backward1/forward2/backward2/central2/central4/secondCentral2/
@@ -321,7 +326,7 @@ Choices made in `FiniteDifferences/Types.lean` (names may still change at the re
   dispatching `windowValue`, which names them (Q6).
   Conservation laws: `ConservationLaw` (`flux`, `speed`), `ConservationLaw.globalSpeed`,
   `Flux.eval`, `Limiter.phi`, `rhs` / `rhsInPlace law scheme bc h u`, `cflStep law u h cfl`, `sspRK2`, `sspRK3 : ODE.Tableau R _`. Compact: `Compact.first4/first6/second4`,
-  `Compact.Closure.first3/second3`, `Compact.bands`, `rightSide`, `apply`.
+  `Compact.Closure.first3/second3`, `Compact.applyPeriodic`, `Compact.applyClosed`.
 - **`toMatrix` is the linear part.** With `dirichlet l r` or `neumann l r` the operator is affine,
   `apply s bc h u = toMatrix s bc h n *ᵥ u + apply s bc h 0`; the matrix and band data are the
   linear part (the boundary values enter the right-hand side, as in `poisson1D`).
@@ -333,9 +338,10 @@ Choices made in `FiniteDifferences/Types.lean` (names may still change at the re
   general as a function of both arguments; the Spec states consistency and
   `eval rusanov = Theory.rusanov f f'` (`= laxFriedrichs (max |f' a| |f' b|)`) and monotonicity
   for the Lax–Friedrichs flux with `α ≥ sup |f'|`. Harten's lemma (`Proof: planned`) is stated for the Lax–Friedrichs flux.
-- **Compact closure semantics.** Non-periodic compact schemes use the closure at both ends and
-  ignore ghost values, so `dirichlet`, `neumann` and `oneSided` behave alike; a scheme without a
-  closure returns `none`. Lele's closure `α₀ = 2` is not diagonally dominant; the `isSome`
+- **Compact closure semantics.** `applyClosed` uses the closure at both ends and reads no ghost
+  values (it is the `Boundary.oneSided` case), so there is no `Boundary` argument: `applyPeriodic`
+  is the cyclic case and `applyClosed` the one-sided one; a scheme without a closure returns
+  `none` from `applyClosed`. Lele's closure `α₀ = 2` is not diagonally dominant; the `isSome`
   theorem needs `|α₀| < 1`, and the Lele closure's solvability is a Phase 7 statement.
 - **Spec helpers.** The Spec files define `cellAverage`, `IsWindow`, `totalVariation`,
   `Compact.residual`, `Compact.Closure.residual` and `Derivatives.unitVec`, used only in
@@ -429,10 +435,11 @@ what the skeleton implements; the owner's decision may change it, and Phases 2�
   `Float`, overshoots, timings. *Recommendation:* as written; the smooth-data statements assume
   fixed `ε > 0` and conservative smoothness (`C⁵`/`C⁶`) and are the ones to relax or drop first
   if proofs stall.
-- **Q9. Compact schemes.** *Skeleton:* kept: `Compact R` (`derivative`, `α`, `a`, `b`, `closure`),
-  `Compact.first4`, `first6`, `second4`, closures `Closure.first3`, `second3`, and
-  `Compact.apply c bc h u : Option` (periodic through `solveCyclicTridiagonal`, otherwise the
-  closure at both ends and `solveTridiagonal`). *Alternatives:* drop Phase 7; add pentadiagonal
+- **Q9. Compact schemes.** *Skeleton:* kept: `Compact R k` (`α`, a right-hand `Stencil R k`,
+  `closure`), `Compact.first4`, `first6`, `second4`, closures `Closure.first3`, `second3`
+  (a coupling and a one-sided `Stencil R 4`), and `Compact.applyPeriodic c h u : Option`
+  (`solveCyclicTridiagonal`) and `Compact.applyClosed c h u : Option` (closure rows at both ends
+  and `solveTridiagonal`). *Alternatives:* drop Phase 7; add pentadiagonal
   and spectral-like families. *Recommendation:* keep Phase 7 last and optional, as written;
   Lele's closure `α₀ = 2` is not diagonally dominant, so its solvability is a Phase 7 statement,
   and the first-row closure is third order (the global order of `first6` is limited by it).
@@ -534,8 +541,8 @@ by WENO5 + SSP-RK3 at `n = 10⁴` to `t = 1`).
 Implement `Compact.lean`: the tridiagonal first-derivative schemes of orders 4 (`α = 1/4`,
 `a = 3/2`) and 6 (`α = 1/3`, `a = 14/9`, `b = 1/9`) and the fourth-order second derivative
 (`α = 1/10`, `a = 6/5`), periodic by `solveCyclicTridiagonal` and non-periodic with Lele's
-third-order one-sided closures by `solveTridiagonal`; a `Compact R` record for user-supplied
-coefficients. Theory: exactness on polynomials of degree `≤ 4` / `≤ 6`, strict diagonal
+third-order one-sided closures by `solveTridiagonal`; a `Compact R k` value (coupling and
+right-hand stencil) for user-supplied coefficients. Theory: exactness on polynomials of degree `≤ 4` / `≤ 6`, strict diagonal
 dominance for `|α| < 1/2`, the Taylor bound of the interior scheme (`Proof: planned`). Spec: the
 assembled system at `ℝ` is the Theory system and the solve is its solution (through the
 `LinearAlgebra` tridiagonal theorems). Tests: `scipy.linalg.solve_banded` on the same system,

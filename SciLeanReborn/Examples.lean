@@ -324,7 +324,7 @@ noncomputable def advection (n steps : ℕ) (t1 : Float) : ODE.Result Float (Flo
 nodes, through the cyclic tridiagonal solve. -/
 noncomputable def compactDerivative (n : ℕ) : Option (Float^[n]) :=
   let h : Float := 1 / n.toFloat
-  FinDiff.Compact.apply FinDiff.Compact.first6 .periodic h
+  FinDiff.Compact.applyPeriodic FinDiff.Compact.first6 h
     (Tensor.ofFn fun i : Fin n => Float.sin (6.283185307179586 * i.val.toFloat * h))
 
 end SciLeanReborn.Examples
