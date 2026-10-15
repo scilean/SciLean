@@ -150,15 +150,15 @@ theorem laplacian1D_consistent {n : ℕ} (bc : Boundary ℝ) (f : ℝ → ℝ) (
 nodes: `-laplacian1D (.dirichlet left right) h u = f`.
 Proof: routine (the band data is the matrix, `toMatrix_mulVec`, and
 `LinearAlgebra.solveTridiagonal_spec_real`). -/
-theorem poisson1D_spec {n : ℕ} (left right h : ℝ) (f u : ℝ^[n])
-    (hu : poisson1D left right h f = some u) :
+theorem poisson1D_spec {n : ℕ} (h : ℝ) (f u : ℝ^[n]) (left right : ℝ)
+    (hu : poisson1D h f left right = some u) :
     -laplacian1D (.dirichlet left right) h u = f :=
   sorry
 
 /-- `poisson1D` succeeds for `h ≠ 0`: the pivots `(i + 2) / ((i + 1) h²)` are nonzero.
 Proof: medium (induction on the Thomas sweep). -/
-theorem poisson1D_isSome {n : ℕ} (left right h : ℝ) (hh : h ≠ 0) (f : ℝ^[n]) :
-    (poisson1D left right h f).isSome :=
+theorem poisson1D_isSome {n : ℕ} (h : ℝ) (hh : h ≠ 0) (f : ℝ^[n]) (left right : ℝ) :
+    (poisson1D h f left right).isSome :=
   sorry
 
 end SciLeanReborn.FinDiff

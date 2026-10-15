@@ -310,7 +310,10 @@ Choices made in `FiniteDifferences/Types.lean` (names may still change at the re
   stencils. `applyPeriodic c h u` and `applyClosed c h u` are the two entry points, each reading
   only what it uses; `bands` and `rightSide` are in `Internal/Impl/Compact.lean`. Lele's
   formulas are quoted from memory and marked unchecked.
-- **`UniformGrid`.** `x₀`, `h` and `node`; `n` is a type parameter only.
+- **No grid type.** The skeleton had a `UniformGrid R n` (`x₀`, `h`, `node`) that no entry point
+  took; it is removed. Every grid operator has the shape `(method) (bc) (h) (data)` with the
+  implicit sizes first (module docstring of `Types.lean`); `poisson1D h f (left right := 0)` is
+  the one exception, with named Dirichlet values.
 - **Entry points (topic files).** Stencils: `fornberg nodes x₀ m`, `Stencil.uniform offsets m`,
   the named `Stencil.forward1/backward1/forward2/backward2/central2/central4/secondCentral2/
   secondCentral4` (defined from `uniform`, so their closed forms are theorems), `Stencil.applyAt`
@@ -371,10 +374,11 @@ what the skeleton implements; the owner's decision may change it, and Phases 2�
   offsets. *Recommendation:* keep (a) with `Vector ℤ k`, which has the length in the type like
   `weights` and `LU.perm`; (b) cannot express boundary closures or upwind stencils.
 - **Q2. Uniform grids.** *Skeleton:* explicit `h` on every entry point (`Stencil.apply s bc h u`,
-  `laplacian2D bc hx hy u`, `reconstruct`'s data is cell averages, `rhs … h u`); `UniformGrid R n`
-  (`x₀`, `h`, `node`) is used only by the examples and the exact solutions. *Alternative:* a
-  grid record argument everywhere. *Recommendation:* keep; a difference operator never needs
-  `x₀` and the record would be one more argument that is never read. Anisotropic spacings in 2D
+  `laplacian2D bc hx hy u`, `reconstruct`'s data is cell averages, `rhs … h u`); there is no grid type
+  (the skeleton's `UniformGrid R n` was taken by no entry point and is removed; examples build
+  `x₀ + i h` directly). *Alternative:* a grid record argument everywhere. *Recommendation:*
+  keep; a difference operator never needs `x₀` and the record would be one more argument that
+  is never read. Anisotropic spacings in 2D
   are two arguments `hx hy`.
 - **Q3. Boundaries.** *Skeleton:* (a), `Boundary R` = `periodic | dirichlet left right |
   neumann left right | oneSided`; the Dirichlet values are those at the ghost nodes `-1` and
@@ -404,7 +408,7 @@ what the skeleton implements; the owner's decision may change it, and Phases 2�
   (closures for `cg`, `lanczos`), `Stencil.tridiagonal s bc h n : R^[n] × R^[n] × R^[n]` for
   `solveTridiagonal` / `solveCyclicTridiagonal`, `Stencil.toMatrix s bc h n : R^[n, n]`;
   `apply s bc h u = toMatrix … *ᵥ u + apply s bc h 0` (the matrix is the linear part).
-  2D: `Stencil.applyAxis s axis bc h u`, `laplacian2D` is the sum. `poisson1D left right h f`
+  2D: `Stencil.applyAxis s axis bc h u`, `laplacian2D` is the sum. `poisson1D h f (left right := 0)`
   returns an `Option`. *Alternatives:* operators as structures with a matrix field; a 2D Poisson
   entry point with `cg`. *Recommendation:* as written (an operator is data of the stencil and
   the boundary, which keeps the API able to hold SBP operators later); the 2D Poisson solve stays

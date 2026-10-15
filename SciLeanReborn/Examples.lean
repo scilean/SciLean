@@ -301,7 +301,7 @@ noncomputable def jacobianExample : Float^[2, 2] :=
 spacing `h = 0.01`, solved through the tridiagonal operator. The exact solution is
 `x (1 - x) / 2`. -/
 noncomputable def poisson : Option (Float^[99]) :=
-  FinDiff.poisson1D 0 0 0.01 (Tensor.ofFn fun _ : Fin 99 => (1 : Float))
+  FinDiff.poisson1D 0.01 (Tensor.ofFn fun _ : Fin 99 => (1 : Float))
 
 /-- The WENO5 (Jiang–Shu) interface values of a step: the left and right states at the
 interfaces `i + 1/2` of eight cells, `0` on the left half and `1` on the right half, with the

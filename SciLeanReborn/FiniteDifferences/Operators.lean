@@ -17,6 +17,9 @@ and Theory). All three come from one stencil and one boundary treatment.
 * `Stencil.toMatrix`, `Stencil.tridiagonal`: the operator as a matrix and as band data.
 * `poisson1D`: the Dirichlet problem `-u'' = f`.
 
+Every operator has the argument shape `(method) (bc) (h) (data)` of `Stencil.apply`, with the
+implicit sizes first (see `Types.lean`).
+
 `Stencil.apply` of the grid data is in `SciLeanReborn.FiniteDifferences.Stencils`. The
 statements about these functions are in `SciLeanReborn.FiniteDifferences.OperatorsSpec`.
 -/
@@ -87,11 +90,15 @@ def laplacian2D {n m : ℕ} (bc : Boundary R) (hx hy : R) (u : R^[n, m]) : R^[n,
   laplacian2DInPlace bc hx hy u 0
 
 /-- Solves the Dirichlet problem `-u'' = f` on the grid of spacing `h` with the values `left`
-and `right` at the ghost nodes `-1` and `n`: the unknown `u : R^[n]` satisfies
-`-laplacian1D (.dirichlet left right) h u = f`. The system is tridiagonal and weakly diagonally
-dominant, solved by `LinearAlgebra.solveTridiagonal`; the result is `none` when that reports a
-zero pivot, which does not happen for `h ≠ 0` at `ℝ` (the pivots are `(i + 2) / ((i + 1) h²)`). -/
-def poisson1D {n : ℕ} (left right h : R) (f : R^[n]) : Option (R^[n]) :=
+and `right` (default `0`) at the ghost nodes `-1` and `n`: the unknown `u : R^[n]` satisfies
+`-laplacian1D (.dirichlet left right) h u = f`. The boundary is always Dirichlet (the other
+treatments make the problem singular or are not Dirichlet data), so it is given by the two named
+values instead of a `Boundary`; the arguments are the spacing and the right-hand side, as in
+the other operators, `poisson1D h f (left := 1)`. The system is tridiagonal and weakly
+diagonally dominant, solved by `LinearAlgebra.solveTridiagonal`; the result is `none` when that
+reports a zero pivot, which does not happen for `h ≠ 0` at `ℝ` (the pivots are
+`(i + 2) / ((i + 1) h²)`). -/
+def poisson1D {n : ℕ} (h : R) (f : R^[n]) (left right : R := 0) : Option (R^[n]) :=
   let t := Stencil.tridiagonal Stencil.secondCentral2 (.dirichlet left right) h n
   LinearAlgebra.solveTridiagonal (-t.1) (-t.2.1) (-t.2.2)
     (f + laplacian1D (.dirichlet left right) h (0 : R^[n]))

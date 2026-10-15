@@ -8,8 +8,8 @@ import SciLeanRebornTests.Check
 The area is a skeleton: the entry points `FinDiff.fornberg`, `Stencil.apply`,
 `Derivatives.derivative`, `laplacian1D`, `reconstruct`, `rhs` and `Compact.applyPeriodic` have
 `sorry` bodies and are not run. This module tests what is implemented, the data of `Types.lean`: the
-`Reconstruction` accessors, the `Derivatives.Config` defaults and `Result.succeeded`,
-`UniformGrid.node` and the named schemes of `Compact`.
+`Reconstruction` accessors, the `Derivatives.Config` defaults, `Result.succeeded` and the named
+schemes of `Compact`.
 
 Filled in by the phases of `ai/notes/scilean_reborn_findiff_plan.md`, each against reference
 values of `reference/plan_values.py`:
@@ -33,7 +33,7 @@ namespace SciLeanRebornTests.FinDiff
 open NumLean SciLeanReborn SciLeanReborn.FinDiff
 
 /-- The accessors of `Reconstruction`, the defaults of `Derivatives.Config`, the helpers of
-`Derivatives.Result`, `UniformGrid.node` and the data of the named compact schemes. -/
+`Derivatives.Result` and the data of the named compact schemes. -/
 def testTypes : IO Unit := do
   expect "order eno2" ((Reconstruction.eno2 : Reconstruction Float).order == 2)
   expect "order eno3" ((Reconstruction.eno3 : Reconstruction Float).order == 3)
@@ -68,8 +68,6 @@ def testTypes : IO Unit := do
   expect "result succeeded" r.succeeded
   let r' : Derivatives.Result Float := { r with status := .maxLevels }
   expect "result not succeeded" (!r'.succeeded)
-  let g : UniformGrid Float 5 := { x₀ := 1, h := 0.5 }
-  expectNear "grid node" (g.node ⟨3, by omega⟩) 2.5 0
   let c : Compact Float 4 := Compact.first6
   expectNear "first6 alpha" c.α (1 / 3) 1e-15
   expectNear "first6 weight -2" c.rhs.weights[(0 : Fin 4)] (-1 / 36) 1e-15

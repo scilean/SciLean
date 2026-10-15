@@ -152,7 +152,7 @@ the plan note.
 
 The finite differences plan (`ai/notes/scilean_reborn_findiff_plan.md`) has written the public API skeleton of the area
 `FiniteDifferences` (namespace `FinDiff`) and stopped for the owner's review: `Types.lean`
-(`Stencil`, `Boundary`, `UniformGrid`, `Derivatives.Config`/`Status`/`Result`, `Reconstruction`,
+(`Stencil`, `Boundary`, `Derivatives.Config`/`Status`/`Result`, `Reconstruction`,
 `ConservationLaw`, `Limiter`, `Flux`, `Scheme`, `Compact`), six topic files with their `…Spec`
 files (`Stencils`:
 Fornberg weights and named stencils; `Derivatives`: `derivative` with Richardson extrapolation,

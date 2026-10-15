@@ -8,7 +8,7 @@ public import SciLeanReborn.Basic
 The data types of `SciLeanReborn.FiniteDifferences`, imported by the `Impl` and `Spec` modules
 and re-exported by the umbrella:
 
-* stencils and boundaries: `Stencil`, `Boundary`, `UniformGrid`;
+* stencils and boundaries: `Stencil`, `Boundary`;
 * numerical differentiation of functions: `Derivatives.Config`, `Status`, `Result` (the
   difference quotient itself is a `Stencil`);
 * reconstruction and conservation laws: `Reconstruction`, `ConservationLaw`, `Limiter`, `Flux`,
@@ -25,8 +25,17 @@ Grid conventions. They hold for every entry point of the area.
   and `u⁺ᵢ₊₁/₂` the one reconstructed from the right (from cell `i + 1`).
 * **Periodic indices.** With `Boundary.periodic` every index is taken modulo `n`.
 * **Spacing.** The spacing `h` is an explicit argument of every entry point, never a field of
-  the data; `x₀` appears only in `UniformGrid`, which the examples and the conservation laws use
-  for initial data and exact solutions. A difference operator never needs `x₀`.
+  the data. A difference operator never needs the position `x₀` of the first node, so there is
+  no grid type; the initial data of an example is built from `x₀ + i h` directly.
+* **Argument shape.** Every operator on grid data has the same shape: the implicit sizes first,
+  then the method (`Stencil`, `Reconstruction`, `Compact`, or the `ConservationLaw` with its
+  `Scheme`), the boundary treatment `bc : Boundary R`, the spacing `h`, and the data `u`:
+  `Stencil.apply s bc h u`, `Stencil.applyAxis s axis bc h u` (the axis belongs to the
+  method), `laplacian1D bc h u`, `laplacian2D bc hx hy u`,
+  `Compact.applyPeriodic c h u` (periodic only), `reconstruct method bc ū` (no spacing needed),
+  `rhs law scheme bc h u`. The one exception is `poisson1D h f`, whose boundary is always
+  Dirichlet and given by the named arguments `left` and `right` (default `0`), not by a
+  `Boundary`.
 * **Weights at unit spacing.** Stencil weights are for `h = 1`; entry points divide by
   `h ^ derivative`.
 
@@ -88,20 +97,6 @@ inductive Boundary (R : Type) {Rs : ℕ → Type} [RealModelOps R Rs] where
   the Fornberg stencil on the nearest `k` nodes inside the grid (shifted inside), so that the
   formal order is kept and the boundary nodes are the unknowns. -/
   | oneSided
-
-/-- A uniform grid of `n` nodes `x₀ + i h`, `i = 0, …, n - 1`, with first node `x₀` and
-spacing `h`. It is used by the examples and the conservation laws (initial data and exact
-solutions); the difference operators take only `h`. -/
-structure UniformGrid (R : Type) (n : ℕ) {Rs : ℕ → Type} [RealModelOps R Rs] where
-  /-- The first node `x₀`. -/
-  x₀ : R
-  /-- The spacing `h`; the grid is meant for `h > 0`. -/
-  h : R
-
-/-- The node `x₀ + i h` of a grid. -/
-def UniformGrid.node {R : Type} {n : ℕ} {Rs : ℕ → Type} [RealModelOps R Rs]
-    (g : UniformGrid R n) (i : Fin n) : R :=
-  g.x₀ + (i.val : R) * g.h
 
 namespace Derivatives
 
