@@ -1644,3 +1644,199 @@ for name, offs, m in APPLY_STENCILS[:1] + APPLY_STENCILS[2:3]:
     errs = [abs(sum(w * np.sin(1 + o * h) for w, o in zip(ws, offs)) / h - np.cos(1)) for h in (0.4 / 2 ** i for i in range(6))]
     print(f"applyAt sin {name}: errors at x = 1, h = 0.4 / 2^i", errs, " orders",
           [float(np.log2(errs[i] / errs[i + 1])) for i in range(5)])
+
+
+# Finite differences: derivatives (`testDerivative` of `SciLeanRebornTests/FiniteDifferences.lean`).
+# `derivative_model` is the definition of `Derivatives.derivative` (`Impl/Derivatives.lean`), not
+# SciPy's `differentiate.derivative`, whose table, stopping rules and point reuse differ: the
+# Richardson table with the exponents `order + l * (2 if symmetric else 1)`, the flat point
+# cache with the reuse rule (a point `(j, l)` with `o_l != 0` takes the stored value of
+# `(j - d, l')`, `1 <= d <= j`, first `d` then first `l'`, when `1 < factor` and `o_l <= o_l'
+# factor^d <= o_l`, and stores it at `(j, l)` like an evaluated point; zero offsets are `f x`,
+# once), the evaluation count, and the stopping rules
+# (`|h_j| <= tiny` or a non-finite quotient: `stepTooSmall` with the last diagonal entry; `levels
+# = 0`: the second quotient gives the error).
+import math
+
+MACHINE_EPS = 2.220446049250313e-16
+DER_STATUS = {"converged": 0, "maxLevels": 1, "stepTooSmall": 2}
+
+
+def derivative_model(f, x, offsets, weights, m, order, step=None, levels=4, factor=2.0,
+                     rtol=1e-8, atol=1e-12):
+    """Returns `(value, error, evals, levels, status)` of `Derivatives.derivative`."""
+    k = len(offsets)
+    sym = all(-o in offsets for o in offsets)
+    inc = 2 if sym else 1
+    h0 = step if step is not None else MACHINE_EPS ** (1.0 / (order + m)) * max(1.0, abs(x))
+    tiny = MACHINE_EPS * max(1.0, abs(x))
+    use_reuse = 1.0 < factor
+    has_zero = 0 in offsets
+    fx = f(x) if has_zero else 0.0
+    evals = 1 if has_zero else 0
+    cache = {}
+
+    def quotient(j, h):
+        nonlocal evals
+        acc = 0.0
+        for l in range(k):
+            o = offsets[l]
+            v = fx
+            if o != 0:
+                found = None
+                if use_reuse:
+                    for d in range(1, j + 1):
+                        for lp in range(k):
+                            op = offsets[lp]
+                            t = float(op) * factor ** d
+                            if found is None and op != 0 and float(o) <= t and t <= float(o):
+                                found = cache[(j - d, lp)]
+                if found is not None:
+                    v = found
+                    cache[(j, l)] = v  # a reused point is stored too (chains of reuse)
+                else:
+                    v = f(x + float(o) * h)
+                    evals += 1
+                    cache[(j, l)] = v
+            acc = acc + weights[l] * v
+        return acc / h ** m
+
+    def stop(v, e, lev):
+        return (v, e, evals, lev, DER_STATUS["stepTooSmall"])
+
+    D0 = quotient(0, h0)
+    if levels == 0:
+        h1 = h0 / factor
+        if abs(h1) <= tiny:
+            return stop(D0, abs(D0), 0)
+        D1 = quotient(1, h1)
+        if not math.isfinite(D1):
+            return stop(D0, abs(D0), 0)
+        err = abs(D1 - D0)
+        ok = err <= atol + rtol * abs(D0)
+        return (D0, err, evals, 0, DER_STATUS["converged" if ok else "maxLevels"])
+    row = [D0]
+    prev, prev_err, h = D0, abs(D0), h0
+    for j in range(1, levels + 1):
+        h = h / factor
+        if abs(h) <= tiny:
+            return stop(prev, prev_err, j - 1)
+        D = quotient(j, h)
+        if not math.isfinite(D):
+            return stop(prev, prev_err, j - 1)
+        new = [D]
+        for l in range(1, j + 1):
+            p = order + (l - 1) * inc
+            new.append(new[l - 1] + (new[l - 1] - row[l - 1]) / (factor ** p - 1))
+        row = new
+        T = row[j]
+        err = abs(T - prev)
+        if err <= atol + rtol * abs(T):
+            return (T, err, evals, j, DER_STATUS["converged"])
+        prev, prev_err = T, err
+    return (prev, prev_err, evals, levels, DER_STATUS["maxLevels"])
+
+
+DER_FUNCS = [("sin", math.sin, 1.0, [math.cos(1.0), -math.sin(1.0)]),
+             ("exp", math.exp, 0.5, [math.exp(0.5), math.exp(0.5)])]
+DER_STENCILS = [("central2", [-1, 1], 1, 2), ("central4", [-2, -1, 1, 2], 1, 4),
+                ("forward1", [0, 1], 1, 1), ("secondCentral2", [-1, 0, 1], 2, 2)]
+DER_WEIGHTS = {name: [float(w) for w in fornberg_exact(offs, 0, m)]
+               for name, offs, m, _ in DER_STENCILS}
+
+
+def der_case(fi, si, step, levels, factor=2.0, rtol=1e-8, atol=1e-12, f=None):
+    name, fn, x, exact = DER_FUNCS[fi]
+    sname, offs, m, order = DER_STENCILS[si]
+    r = derivative_model(f or fn, x, offs, DER_WEIGHTS[sname], m, order, step, levels, factor,
+                         rtol, atol)
+    return r, exact[m - 1]
+
+
+def lean_float(v):
+    return "(0.0/0.0)" if math.isnan(v) else repr(float(v))
+
+
+def der_row(label, fi, si, step, levels, factor=2.0, rtol=1e-8, atol=1e-12):
+    (v, e, ev, lv, st), exact = der_case(fi, si, step, levels, factor, rtol, atol)
+    # `⟨function, stencil, step (0: automatic), levels, factor, rtol, atol, value, error, evals,
+    #   levels used, status, exact derivative⟩`
+    print(f"    ⟨{fi}, {si}, {0.0 if step is None else step!r}, {levels}, {factor!r}, {rtol!r}, "
+          f"{atol!r}, {lean_float(v)}, {lean_float(e)}, {ev}, {lv}, {st}, {exact!r}⟩, "
+          f"-- {label}: {DER_FUNCS[fi][0]} {DER_STENCILS[si][0]}")
+
+
+print("derivative_model rows (`derivativeRef` of the test; function 0 = sin at 1, 1 = exp at 0.5; "
+      "stencil 0 = central2, 1 = central4, 2 = forward1, 3 = secondCentral2; status 0 converged, "
+      "1 maxLevels, 2 stepTooSmall):")
+for fi in range(2):
+    for si in range(4):
+        for h in (0.1, 0.4):
+            for L in range(5):
+                der_row(f"h={h} levels={L}", fi, si, h, L)
+for fi in range(2):
+    for si in range(4):
+        der_row("rtol=atol=0", fi, si, 0.1, 4, 2.0, 0.0, 0.0)
+        der_row("factor 3", fi, si, 0.4, 3, 3.0, 0.0, 0.0)
+        der_row("factor 1.5", fi, si, 0.4, 3, 1.5, 0.0, 0.0)
+        der_row("automatic step", fi, si, None, 4)
+        der_row("automatic step, levels 0", fi, si, None, 0)
+for si in range(3):
+    der_row("step 1e-300", 0, si, 1e-300, 4)
+    der_row("step 1e-300, levels 0", 0, si, 1e-300, 0)
+# `h = 1e-15`, `tiny = 2.2e-16`: `h_3 = 1.25e-16 <= tiny` stops before the quotient 3 (the values
+# are rounding noise: only `evals`, `levels` and `status` are compared; `central2` is left out, its
+# quotients agree exactly and it converges at level 1)
+for si in (1, 2):
+    der_row("step 1e-15 (h3 <= tiny)", 0, si, 1e-15, 4)
+
+# non-finite quotient: `f` is NaN within `0.15` of `1`, so `central2` with `h = 0.4` gets the
+# quotients at `h = 0.4, 0.2` and stops before the `0.1` one (levels 1, 6 evaluations)
+nan_f = lambda t: float("nan") if abs(t - 1.0) < 0.15 else math.sin(t)
+print("non-finite quotient (`nanSin` central2, h = 0.4, levels 4):",
+      der_case(0, 0, 0.4, 4, f=nan_f)[0])
+
+# cross-check against the exact derivative where truncation dominates (explicit step): the error
+# estimate is above the true error up to a factor 3 (`|value - exact| <= 3 error + 1e-12`, the
+# bound of `testDerivative`), and the textbook counts
+for fi in range(2):
+    for si in range(4):
+        for h in (0.1, 0.4):
+            for L in range(5):
+                (v, e, _, _, _), ex = der_case(fi, si, h, L)
+                assert abs(v - ex) <= 3 * e + 1e-12, (fi, si, h, L, v - ex, e)
+r, ex = der_case(0, 0, 0.1, 4, rtol=0.0, atol=0.0)
+assert r[4] == 1 and r[2] == 10 and abs(r[0] - ex) < 1e-12
+r, ex = der_case(0, 1, 0.4, 4, rtol=0.0, atol=0.0)
+assert r[2] == 12 and abs(r[0] - ex) < 1e-9
+assert der_case(0, 2, 0.1, 4, rtol=0.0, atol=0.0)[0][2] == 6
+assert der_case(0, 0, 0.1, 0)[0][2] == 4
+
+# a chain of reuse: offsets 1, 2, 4 with factor 2 (the point 4 h_2 is 2 h_1 is h_0): the count and
+# the value are those of direct evaluation of every point (`derivative_model` with a cache that
+# keeps reused values must agree with `applyAt` at each level, here `uniform [1, 2, 4]` m = 1,
+# order 1, not symmetric)
+chain_offs = [1, 2, 4]
+chain_ws = [float(w) for w in fornberg_exact(chain_offs, 0, 1)]
+chain = derivative_model(math.sin, 1.0, chain_offs, chain_ws, 1, 1, 0.4, 3, 2.0, 0.0, 0.0)
+print("chain reuse offsets [1, 2, 4], sin at 1, h = 0.4, levels 3, factor 2, rtol = atol = 0:",
+      "value, error, evals, levels, status =", chain)
+
+
+def direct_chain(h0, levels, factor):
+    ds = []
+    for j in range(levels + 1):
+        h = h0 / factor ** j
+        ds.append(sum(w * math.sin(1.0 + o * h) for w, o in zip(chain_ws, chain_offs)) / h)
+    row = [ds[0]]
+    for j in range(1, levels + 1):
+        new = [ds[j]]
+        for l in range(1, j + 1):
+            new.append(new[l - 1] + (new[l - 1] - row[l - 1]) / (factor ** l - 1))
+        row = new
+    return row[levels]
+
+
+# the distinct points: 1 2 4 at level 0, then 1/2 (2/2 and 4/2 reused), then 1/4 (2/4, 4/4 reused)...
+assert chain[2] == 3 + 1 + 1 + 1, chain  # evals: h0 {1,2,4} -> 3, then one new point per level
+assert abs(chain[0] - direct_chain(0.4, 3, 2.0)) < 1e-12

@@ -5,21 +5,22 @@ import SciLeanRebornTests.Check
 /-!
 # Finite differences tests
 
-The entry points `Derivatives.derivative`, `laplacian1D`, `reconstruct`, `rhs` and
-`Compact.applyPeriodic` still have `sorry` bodies and are not run. This module tests what is
+The entry points `laplacian1D`, `reconstruct`, `rhs` and `Compact.applyPeriodic` still have
+`sorry` bodies and are not run. This module tests what is
 implemented: the data of `Types.lean` (`testTypes`: the
 `Reconstruction` accessors, the `Derivatives.Config` defaults, `Result.succeeded` and the named
 schemes of `Compact`), the stencil weights of `Stencils.lean` (`testFornberg`: `fornberg`,
-`Stencil.uniform`, the named stencils and `Stencil.applyAt`) and `Stencil.apply` with every
-`Boundary` (`testApply`).
+`Stencil.uniform`, the named stencils and `Stencil.applyAt`), `Stencil.apply` with every
+`Boundary` (`testApply`) and `Derivatives.derivative` (`testDerivative`).
 
 Filled in by the phases of `ai/notes/scilean_reborn_findiff_plan.md`, each against reference
 values of `reference/plan_values.py`:
 
 * Stencils (Phase 2, done): Fornberg weights against the Vandermonde solve and the closed forms of the
   named stencils; the order of accuracy on `sin`.
-* Derivatives (Phase 3): `derivative` against `scipy.differentiate.derivative`, `gradient` and
-  `jacobian` against `optimize.approx_fprime`.
+* Derivatives (Phase 3): `derivative` against `derivative_model` (NumPy, of the algorithm of
+  `Impl/Derivatives.lean`: the table, the point reuse, the counts) and the exact derivatives
+  (done); `gradient` and `jacobian` against `optimize.approx_fprime`.
 * Operators (Phase 4): the 1D Poisson problem against the exact solution `x (1 - x) / 2` and
   `scipy.linalg.solve_banded`, the eigenvalues of the Dirichlet Laplacian.
 * Reconstruction (Phase 5): WENO5-JS and WENO-Z against NumPy implementations of the formulas,
@@ -448,10 +449,296 @@ def testApply : IO Unit := do
   expect "central2 applyAt order" (inBand (observedOrders a2) 1.9 2.1) s!"{observedOrders a2}"
   expect "central4 applyAt order" (inBand (observedOrders a4) 3.8 4.2) s!"{observedOrders a4}"
 
+/-- One row of `derivativeRef`: the function (`0`: `sin` at `1`, `1`: `exp` at `0.5`), the stencil
+(`0`: `central2`, `1`: `central4`, `2`: `forward1`, `3`: `secondCentral2`), the `Config` (`step = 0`
+is the automatic step), and the output of `derivative_model` (value, error estimate, evaluations,
+levels used, status `0 converged`, `1 maxLevels`, `2 stepTooSmall`) with the exact derivative. -/
+structure DerivativeCase where
+  fn : ℕ
+  st : ℕ
+  step : Float
+  levels : ℕ
+  factor : Float
+  rtol : Float
+  atol : Float
+  value : Float
+  error : Float
+  evals : ℕ
+  usedLevels : ℕ
+  status : ℕ
+  exact : Float
+
+/-- The rows of `derivative_model` of `reference/plan_values.py` (section 'Finite differences:
+derivatives'; NumPy model of the algorithm of `Impl/Derivatives.lean`, not of SciPy). -/
+def derivativeRef : List DerivativeCase := [
+    ⟨0, 0, 0.1, 0, 2.0, 1e-08, 1e-12, 0.53940225216976, 0.0006749558766722119, 4, 0, 1, 0.5403023058681398⟩, -- h=0.1 levels=0: sin central2
+    ⟨0, 0, 0.1, 1, 2.0, 1e-08, 1e-12, 0.5403021933386563, 0.0008999411688962455, 4, 1, 1, 0.5403023058681398⟩, -- h=0.1 levels=1: sin central2
+    ⟨0, 0, 0.1, 2, 2.0, 1e-08, 1e-12, 0.5403023058664637, 1.1252780740544921e-07, 6, 2, 1, 0.5403023058681398⟩, -- h=0.1 levels=2: sin central2
+    ⟨0, 0, 0.1, 3, 2.0, 1e-08, 1e-12, 0.5403023058681394, 1.6757706333692113e-12, 8, 3, 0, 0.5403023058681398⟩, -- h=0.1 levels=3: sin central2
+    ⟨0, 0, 0.1, 4, 2.0, 1e-08, 1e-12, 0.5403023058681394, 1.6757706333692113e-12, 8, 3, 0, 0.5403023058681398⟩, -- h=0.1 levels=4: sin central2
+    ⟨0, 0, 0.4, 0, 2.0, 1e-08, 1e-12, 0.5260090707417809, 0.01069841692747775, 4, 0, 1, 0.5403023058681398⟩, -- h=0.4 levels=0: sin central2
+    ⟨0, 0, 0.4, 1, 2.0, 1e-08, 1e-12, 0.5402736266450846, 0.014264555903303666, 4, 1, 1, 0.5403023058681398⟩, -- h=0.4 levels=1: sin central2
+    ⟨0, 0, 0.4, 2, 2.0, 1e-08, 1e-12, 0.5403022990271389, 2.8672382054284462e-05, 6, 2, 1, 0.5403023058681398⟩, -- h=0.4 levels=2: sin central2
+    ⟨0, 0, 0.4, 3, 2.0, 1e-08, 1e-12, 0.540302305867903, 6.840764066318172e-09, 8, 3, 1, 0.5403023058681398⟩, -- h=0.4 levels=3: sin central2
+    ⟨0, 0, 0.4, 4, 2.0, 1e-08, 1e-12, 0.5403023058681383, 2.353672812205332e-13, 10, 4, 0, 0.5403023058681398⟩, -- h=0.4 levels=4: sin central2
+    ⟨0, 1, 0.1, 0, 2.0, 1e-08, 1e-12, 0.540300507003261, 1.6863353943241677e-06, 6, 0, 1, 0.5403023058681398⟩, -- h=0.1 levels=0: sin central4
+    ⟨0, 1, 0.1, 1, 2.0, 1e-08, 1e-12, 0.540302305761015, 1.7987577539679833e-06, 6, 1, 1, 0.5403023058681398⟩, -- h=0.1 levels=1: sin central4
+    ⟨0, 1, 0.1, 2, 2.0, 1e-08, 1e-12, 0.5403023058681349, 1.0711986853095823e-10, 8, 2, 0, 0.5403023058681398⟩, -- h=0.1 levels=2: sin central4
+    ⟨0, 1, 0.1, 3, 2.0, 1e-08, 1e-12, 0.5403023058681349, 1.0711986853095823e-10, 8, 2, 0, 0.5403023058681398⟩, -- h=0.1 levels=3: sin central4
+    ⟨0, 1, 0.1, 4, 2.0, 1e-08, 1e-12, 0.5403023058681349, 1.0711986853095823e-10, 8, 2, 0, 0.5403023058681398⟩, -- h=0.1 levels=4: sin central4
+    ⟨0, 1, 0.4, 0, 2.0, 1e-08, 1e-12, 0.5398499484717217, 0.0004236781733628625, 6, 0, 1, 0.5403023058681398⟩, -- h=0.4 levels=0: sin central4
+    ⟨0, 1, 0.4, 1, 2.0, 1e-08, 1e-12, 0.5403018718566421, 0.0004519233849203941, 6, 1, 1, 0.5403023058681398⟩, -- h=0.4 levels=1: sin central4
+    ⟨0, 1, 0.4, 2, 2.0, 1e-08, 1e-12, 0.5403023058076235, 4.3395098137111177e-07, 8, 2, 1, 0.5403023058681398⟩, -- h=0.4 levels=2: sin central4
+    ⟨0, 1, 0.4, 3, 2.0, 1e-08, 1e-12, 0.5403023058681383, 6.051481538094095e-11, 10, 3, 0, 0.5403023058681398⟩, -- h=0.4 levels=3: sin central4
+    ⟨0, 1, 0.4, 4, 2.0, 1e-08, 1e-12, 0.5403023058681383, 6.051481538094095e-11, 10, 3, 0, 0.5403023058681398⟩, -- h=0.4 levels=4: sin central4
+    ⟨0, 2, 0.1, 0, 2.0, 1e-08, 1e-12, 0.4973637525353891, 0.021681063187020122, 3, 0, 1, 0.5403023058681398⟩, -- h=0.1 levels=0: sin forward1
+    ⟨0, 2, 0.1, 1, 2.0, 1e-08, 1e-12, 0.5407258789094294, 0.043362126374040244, 3, 1, 1, 0.5403023058681398⟩, -- h=0.1 levels=1: sin forward1
+    ⟨0, 2, 0.1, 2, 2.0, 1e-08, 1e-12, 0.5403067837946455, 0.00041909511478388506, 4, 2, 1, 0.5403023058681398⟩, -- h=0.1 levels=2: sin forward1
+    ⟨0, 2, 0.1, 3, 2.0, 1e-08, 1e-12, 0.5403022991793167, 4.484615328759212e-06, 5, 3, 1, 0.5403023058681398⟩, -- h=0.1 levels=3: sin forward1
+    ⟨0, 2, 0.1, 4, 2.0, 1e-08, 1e-12, 0.5403023058565846, 6.677267849752866e-09, 6, 4, 1, 0.5403023058681398⟩, -- h=0.1 levels=4: sin forward1
+    ⟨0, 2, 0.4, 0, 2.0, 1e-08, 1e-12, 0.3599468629514091, 0.09289364284523982, 3, 0, 1, 0.5403023058681398⟩, -- h=0.4 levels=0: sin forward1
+    ⟨0, 2, 0.4, 1, 2.0, 1e-08, 1e-12, 0.5457341486418887, 0.18578728569047964, 3, 1, 1, 0.5403023058681398⟩, -- h=0.4 levels=1: sin forward1
+    ⟨0, 2, 0.4, 2, 2.0, 1e-08, 1e-12, 0.5406046161515429, 0.005129532490345867, 4, 2, 1, 0.5403023058681398⟩, -- h=0.4 levels=2: sin forward1
+    ⟨0, 2, 0.4, 3, 2.0, 1e-08, 1e-12, 0.5403008705930512, 0.00030374555849166374, 5, 3, 1, 0.5403023058681398⟩, -- h=0.4 levels=3: sin forward1
+    ⟨0, 2, 0.4, 4, 2.0, 1e-08, 1e-12, 0.5403022934376901, 1.4228446388875327e-06, 6, 4, 1, 0.5403023058681398⟩, -- h=0.4 levels=4: sin forward1
+    ⟨0, 3, 0.1, 0, 2.0, 1e-08, 1e-12, -0.8407699926874178, 0.000525700273501517, 5, 0, 1, -0.8414709848078965⟩, -- h=0.1 levels=0: sin secondCentral2
+    ⟨0, 3, 0.1, 1, 2.0, 1e-08, 1e-12, -0.8414709263854199, 0.0007009336980020597, 5, 1, 1, -0.8414709848078965⟩, -- h=0.1 levels=1: sin secondCentral2
+    ⟨0, 3, 0.1, 2, 2.0, 1e-08, 1e-12, -0.841470984807266, 5.8421846138578815e-08, 7, 2, 1, -0.8414709848078965⟩, -- h=0.1 levels=2: sin secondCentral2
+    ⟨0, 3, 0.1, 3, 2.0, 1e-08, 1e-12, -0.841470984807975, 7.08988423525625e-13, 9, 3, 0, -0.8414709848078965⟩, -- h=0.1 levels=3: sin secondCentral2
+    ⟨0, 3, 0.1, 4, 2.0, 1e-08, 1e-12, -0.841470984807975, 7.08988423525625e-13, 9, 3, 0, -0.8414709848078965⟩, -- h=0.1 levels=4: sin secondCentral2
+    ⟨0, 3, 0.4, 0, 2.0, 1e-08, 1e-12, -0.8303110389518599, 0.008358779774238267, 5, 0, 1, -0.8414709848078965⟩, -- h=0.4 levels=0: sin secondCentral2
+    ⟨0, 3, 0.4, 1, 2.0, 1e-08, 1e-12, -0.8414560786508443, 0.011145039698984394, 5, 1, 1, -0.8414709848078965⟩, -- h=0.4 levels=1: sin secondCentral2
+    ⟨0, 3, 0.4, 2, 2.0, 1e-08, 1e-12, -0.8414709821427697, 1.490349192545537e-05, 7, 2, 1, -0.8414709848078965⟩, -- h=0.4 levels=2: sin secondCentral2
+    ⟨0, 3, 0.4, 3, 2.0, 1e-08, 1e-12, -0.8414709848077871, 2.6650174289599704e-09, 9, 3, 0, -0.8414709848078965⟩, -- h=0.4 levels=3: sin secondCentral2
+    ⟨0, 3, 0.4, 4, 2.0, 1e-08, 1e-12, -0.8414709848077871, 2.6650174289599704e-09, 9, 3, 0, -0.8414709848078965⟩, -- h=0.4 levels=4: sin secondCentral2
+    ⟨1, 0, 0.1, 0, 2.0, 1e-08, 1e-12, 1.6514705137461927, 0.0020621899739292626, 4, 0, 1, 1.6487212707001282⟩, -- h=0.1 levels=0: exp central2
+    ⟨1, 0, 0.1, 1, 2.0, 1e-08, 1e-12, 1.648720927114287, 0.0027495866319056095, 4, 1, 1, 1.6487212707001282⟩, -- h=0.1 levels=1: exp central2
+    ⟨1, 0, 0.1, 2, 2.0, 1e-08, 1e-12, 1.6487212707052414, 3.435909543547666e-07, 6, 2, 1, 1.6487212707001282⟩, -- h=0.1 levels=2: exp central2
+    ⟨1, 0, 0.1, 3, 2.0, 1e-08, 1e-12, 1.6487212707001342, 5.107247957880645e-12, 8, 3, 0, 1.6487212707001282⟩, -- h=0.1 levels=3: exp central2
+    ⟨1, 0, 0.1, 4, 2.0, 1e-08, 1e-12, 1.6487212707001342, 5.107247957880645e-12, 8, 3, 0, 1.6487212707001282⟩, -- h=0.1 levels=4: exp central2
+    ⟨1, 0, 0.4, 0, 2.0, 1e-08, 1e-12, 1.693040241351628, 0.03330549161544427, 4, 0, 1, 1.6487212707001282⟩, -- h=0.4 levels=0: exp central2
+    ⟨1, 0, 0.4, 1, 2.0, 1e-08, 1e-12, 1.6486329191977023, 0.04440732215392562, 4, 1, 1, 1.6487212707001282⟩, -- h=0.4 levels=1: exp central2
+    ⟨1, 0, 0.4, 2, 2.0, 1e-08, 1e-12, 1.6487212916974285, 8.83724997262636e-05, 6, 2, 1, 1.6487212707001282⟩, -- h=0.4 levels=2: exp central2
+    ⟨1, 0, 0.4, 3, 2.0, 1e-08, 1e-12, 1.648721270699399, 2.0998029537366847e-08, 8, 3, 1, 1.6487212707001282⟩, -- h=0.4 levels=3: exp central2
+    ⟨1, 0, 0.4, 4, 2.0, 1e-08, 1e-12, 1.6487212707001293, 7.30304705598428e-13, 10, 4, 0, 1.6487212707001282⟩, -- h=0.4 levels=4: exp central2
+    ⟨1, 1, 0.1, 0, 2.0, 1e-08, 1e-12, 1.6487157684161953, 5.158698094698266e-06, 6, 0, 1, 1.6487212707001282⟩, -- h=0.1 levels=0: exp central4
+    ⟨1, 1, 0.1, 1, 2.0, 1e-08, 1e-12, 1.6487212710274963, 5.502611301055893e-06, 6, 1, 1, 1.6487212707001282⟩, -- h=0.1 levels=1: exp central4
+    ⟨1, 1, 0.1, 2, 2.0, 1e-08, 1e-12, 1.6487212707001286, 3.273676885129362e-10, 8, 2, 0, 1.6487212707001282⟩, -- h=0.1 levels=2: exp central4
+    ⟨1, 1, 0.1, 3, 2.0, 1e-08, 1e-12, 1.6487212707001286, 3.273676885129362e-10, 8, 2, 0, 1.6487212707001282⟩, -- h=0.1 levels=3: exp central4
+    ⟨1, 1, 0.1, 4, 2.0, 1e-08, 1e-12, 1.6487212707001286, 3.273676885129362e-10, 8, 2, 0, 1.6487212707001282⟩, -- h=0.1 levels=4: exp central4
+    ⟨1, 1, 0.4, 0, 2.0, 1e-08, 1e-12, 1.6472873120235187, 0.0013456071741830833, 6, 0, 1, 1.6487212707001282⟩, -- h=0.4 levels=0: exp central4
+    ⟨1, 1, 0.4, 1, 2.0, 1e-08, 1e-12, 1.6487226263426473, 0.0014353143191285778, 6, 1, 1, 1.6487212707001282⟩, -- h=0.4 levels=1: exp central4
+    ⟨1, 1, 0.4, 2, 2.0, 1e-08, 1e-12, 1.6487212705125833, 1.355830063998198e-06, 8, 2, 1, 1.6487212707001282⟩, -- h=0.4 levels=2: exp central4
+    ⟨1, 1, 0.4, 3, 2.0, 1e-08, 1e-12, 1.6487212707001346, 1.8755130781755724e-10, 10, 3, 0, 1.6487212707001282⟩, -- h=0.4 levels=3: exp central4
+    ⟨1, 1, 0.4, 4, 2.0, 1e-08, 1e-12, 1.6487212707001346, 1.8755130781755724e-10, 10, 3, 0, 1.6487212707001282⟩, -- h=0.4 levels=4: exp central4
+    ⟨1, 2, 0.1, 0, 2.0, 1e-08, 1e-12, 1.733975296903807, 0.04334035355846533, 3, 0, 1, 1.6487212707001282⟩, -- h=0.1 levels=0: exp forward1
+    ⟨1, 2, 0.1, 1, 2.0, 1e-08, 1e-12, 1.6472945897868763, 0.08668070711693066, 3, 1, 1, 1.6487212707001282⟩, -- h=0.1 levels=1: exp forward1
+    ⟨1, 2, 0.1, 2, 2.0, 1e-08, 1e-12, 1.6487301646999986, 0.001435574913122295, 4, 2, 1, 1.6487212707001282⟩, -- h=0.1 levels=2: exp forward1
+    ⟨1, 2, 0.1, 3, 2.0, 1e-08, 1e-12, 1.6487212485489702, 8.916151028381947e-06, 5, 3, 1, 1.6487212707001282⟩, -- h=0.1 levels=3: exp forward1
+    ⟨1, 2, 0.1, 4, 2.0, 1e-08, 1e-12, 1.648721270723027, 2.2174056812929166e-08, 6, 4, 1, 1.6487212707001282⟩, -- h=0.1 levels=4: exp forward1
+    ⟨1, 2, 0.4, 0, 2.0, 1e-08, 1e-12, 2.027204601142054, 0.20204741729031195, 3, 0, 1, 1.6487212707001282⟩, -- h=0.4 levels=0: exp forward1
+    ⟨1, 2, 0.4, 1, 2.0, 1e-08, 1e-12, 1.6231097665614302, 0.4040948345806239, 3, 1, 1, 1.6487212707001282⟩, -- h=0.4 levels=1: exp forward1
+    ⟨1, 2, 0.4, 2, 2.0, 1e-08, 1e-12, 1.6493546244206854, 0.026244857859255122, 4, 2, 1, 1.6487212707001282⟩, -- h=0.4 levels=2: exp forward1
+    ⟨1, 2, 0.4, 3, 2.0, 1e-08, 1e-12, 1.6487150342986194, 0.0006395901220659361, 5, 3, 1, 1.6487212707001282⟩, -- h=0.4 levels=3: exp forward1
+    ⟨1, 2, 0.4, 4, 2.0, 1e-08, 1e-12, 1.6487212963094042, 6.262010784796601e-06, 6, 4, 1, 1.6487212707001282⟩, -- h=0.4 levels=4: exp forward1
+    ⟨1, 3, 0.1, 0, 2.0, 1e-08, 1e-12, 1.6500956631522843, 0.0010308802291580932, 5, 0, 1, 1.6487212707001282⟩, -- h=0.1 levels=0: exp secondCentral2
+    ⟨1, 3, 0.1, 1, 2.0, 1e-08, 1e-12, 1.6487211561800734, 0.001374506972210865, 5, 1, 1, 1.6487212707001282⟩, -- h=0.1 levels=1: exp secondCentral2
+    ⟨1, 3, 0.1, 2, 2.0, 1e-08, 1e-12, 1.6487212707014909, 1.1452141746026712e-07, 7, 2, 1, 1.6487212707001282⟩, -- h=0.1 levels=2: exp secondCentral2
+    ⟨1, 3, 0.1, 3, 2.0, 1e-08, 1e-12, 1.648721270698484, 3.006928039894774e-12, 9, 3, 0, 1.6487212707001282⟩, -- h=0.1 levels=3: exp secondCentral2
+    ⟨1, 3, 0.1, 4, 2.0, 1e-08, 1e-12, 1.648721270698484, 3.006928039894774e-12, 9, 3, 0, 1.6487212707001282⟩, -- h=0.1 levels=4: exp secondCentral2
+    ⟨1, 3, 0.4, 0, 2.0, 1e-08, 1e-12, 1.6708217989521321, 0.016597457796546644, 5, 0, 1, 1.6487212707001282⟩, -- h=0.4 levels=0: exp secondCentral2
+    ⟨1, 3, 0.4, 1, 2.0, 1e-08, 1e-12, 1.6486918552234033, 0.022129943728728785, 5, 1, 1, 1.6487212707001282⟩, -- h=0.4 levels=1: exp secondCentral2
+    ⟨1, 3, 0.4, 2, 2.0, 1e-08, 1e-12, 1.6487212759463694, 2.9420722966078117e-05, 7, 2, 1, 1.6487212707001282⟩, -- h=0.4 levels=2: exp secondCentral2
+    ⟨1, 3, 0.4, 3, 2.0, 1e-08, 1e-12, 1.6487212707000252, 5.246344247922252e-09, 9, 3, 0, 1.6487212707001282⟩, -- h=0.4 levels=3: exp secondCentral2
+    ⟨1, 3, 0.4, 4, 2.0, 1e-08, 1e-12, 1.6487212707000252, 5.246344247922252e-09, 9, 3, 0, 1.6487212707001282⟩, -- h=0.4 levels=4: exp secondCentral2
+    ⟨0, 0, 0.1, 4, 2.0, 0.0, 0.0, 0.5403023058681485, 9.103828801926284e-15, 10, 4, 1, 0.5403023058681398⟩, -- rtol=atol=0: sin central2
+    ⟨0, 0, 0.4, 3, 3.0, 0.0, 0.0, 0.5403023058681353, 6.008296082882225e-10, 8, 3, 1, 0.5403023058681398⟩, -- factor 3: sin central2
+    ⟨0, 0, 0.4, 3, 1.5, 0.0, 0.0, 0.5403023058606377, 3.840157547507772e-08, 8, 3, 1, 0.5403023058681398⟩, -- factor 1.5: sin central2
+    ⟨0, 0, 0.0, 4, 2.0, 1e-08, 1e-12, 0.5403023058631032, 0.0, 4, 1, 0, 0.5403023058681398⟩, -- automatic step: sin central2
+    ⟨0, 0, 0.0, 0, 2.0, 1e-08, 1e-12, 0.5403023058631032, 0.0, 4, 0, 0, 0.5403023058681398⟩, -- automatic step, levels 0: sin central2
+    ⟨0, 1, 0.1, 4, 2.0, 0.0, 0.0, 0.5403023058681332, 1.9984014443252818e-15, 12, 4, 1, 0.5403023058681398⟩, -- rtol=atol=0: sin central4
+    ⟨0, 1, 0.4, 3, 3.0, 0.0, 0.0, 0.5403023058681437, 1.2295719997723609e-12, 16, 3, 1, 0.5403023058681398⟩, -- factor 3: sin central4
+    ⟨0, 1, 0.4, 3, 1.5, 0.0, 0.0, 0.5403023058679527, 8.571583443028885e-10, 16, 3, 1, 0.5403023058681398⟩, -- factor 1.5: sin central4
+    ⟨0, 1, 0.0, 4, 2.0, 1e-08, 1e-12, 0.5403023058680384, 1.000310945187266e-13, 6, 1, 0, 0.5403023058681398⟩, -- automatic step: sin central4
+    ⟨0, 1, 0.0, 0, 2.0, 1e-08, 1e-12, 0.5403023058681384, 9.381384558082573e-14, 6, 0, 0, 0.5403023058681398⟩, -- automatic step, levels 0: sin central4
+    ⟨0, 2, 0.1, 4, 2.0, 0.0, 0.0, 0.5403023058565846, 6.677267849752866e-09, 6, 4, 1, 0.5403023058681398⟩, -- rtol=atol=0: sin forward1
+    ⟨0, 2, 0.4, 3, 3.0, 0.0, 0.0, 0.540302172992479, 8.867134378331976e-05, 5, 3, 1, 0.5403023058681398⟩, -- factor 3: sin forward1
+    ⟨0, 2, 0.4, 3, 1.5, 0.0, 0.0, 0.5402948459267327, 0.0007331675824121531, 5, 3, 1, 0.5403023058681398⟩, -- factor 1.5: sin forward1
+    ⟨0, 2, 0.0, 4, 2.0, 1e-08, 1e-12, 0.5403023003349229, 8.43926082350066e-08, 6, 4, 1, 0.5403023058681398⟩, -- automatic step: sin forward1
+    ⟨0, 2, 0.0, 0, 2.0, 1e-08, 1e-12, 0.5403022989630699, 7.450580596923828e-09, 3, 0, 1, 0.5403023058681398⟩, -- automatic step, levels 0: sin forward1
+    ⟨0, 3, 0.1, 4, 2.0, 0.0, 0.0, -0.8414709848029436, 5.031419725298747e-12, 11, 4, 1, -0.8414709848078965⟩, -- rtol=atol=0: sin secondCentral2
+    ⟨0, 3, 0.4, 3, 3.0, 0.0, 0.0, -0.8414709848078695, 2.3404733706655634e-10, 9, 3, 1, -0.8414709848078965⟩, -- factor 3: sin secondCentral2
+    ⟨0, 3, 0.4, 3, 1.5, 0.0, 0.0, -0.8414709848055723, 1.4963252192856658e-08, 9, 3, 1, -0.8414709848078965⟩, -- factor 1.5: sin secondCentral2
+    ⟨0, 3, 0.0, 4, 2.0, 1e-08, 1e-12, -0.8414709866046906, 0.0, 5, 1, 0, -0.8414709848078965⟩, -- automatic step: sin secondCentral2
+    ⟨0, 3, 0.0, 0, 2.0, 1e-08, 1e-12, -0.8414709866046906, 0.0, 5, 0, 0, -0.8414709848078965⟩, -- automatic step, levels 0: sin secondCentral2
+    ⟨1, 0, 0.1, 4, 2.0, 0.0, 0.0, 1.648721270700111, 2.3092638912203256e-14, 10, 4, 1, 1.6487212707001282⟩, -- rtol=atol=0: exp central2
+    ⟨1, 0, 0.4, 3, 3.0, 0.0, 0.0, 1.6487212707001224, 1.842614283376065e-09, 8, 3, 1, 1.6487212707001282⟩, -- factor 3: exp central2
+    ⟨1, 0, 0.4, 3, 1.5, 0.0, 0.0, 1.648721270677121, 1.1808596012130579e-07, 8, 3, 1, 1.6487212707001282⟩, -- factor 1.5: exp central2
+    ⟨1, 0, 0.0, 4, 2.0, 1e-08, 1e-12, 1.6487212707094125, 0.0, 4, 1, 0, 1.6487212707001282⟩, -- automatic step: exp central2
+    ⟨1, 0, 0.0, 0, 2.0, 1e-08, 1e-12, 1.6487212707094125, 0.0, 4, 0, 0, 1.6487212707001282⟩, -- automatic step, levels 0: exp central2
+    ⟨1, 1, 0.1, 4, 2.0, 0.0, 0.0, 1.648721270700132, 3.774758283725532e-15, 12, 4, 1, 1.6487212707001282⟩, -- rtol=atol=0: exp central4
+    ⟨1, 1, 0.4, 3, 3.0, 0.0, 0.0, 1.64872127070013, 3.799183190267286e-12, 16, 3, 1, 1.6487212707001282⟩, -- factor 3: exp central4
+    ⟨1, 1, 0.4, 3, 1.5, 0.0, 0.0, 1.6487212707007086, 2.667824627877735e-09, 16, 3, 1, 1.6487212707001282⟩, -- factor 1.5: exp central4
+    ⟨1, 1, 0.0, 4, 2.0, 1e-08, 1e-12, 1.6487212706996643, 8.801848139228241e-13, 6, 1, 0, 1.6487212707001282⟩, -- automatic step: exp central4
+    ⟨1, 1, 0.0, 0, 2.0, 1e-08, 1e-12, 1.6487212707005445, 8.251177519014163e-13, 6, 0, 0, 1.6487212707001282⟩, -- automatic step, levels 0: exp central4
+    ⟨1, 2, 0.1, 4, 2.0, 0.0, 0.0, 1.648721270723027, 2.2174056812929166e-08, 6, 4, 1, 1.6487212707001282⟩, -- rtol=atol=0: exp forward1
+    ⟨1, 2, 0.4, 3, 3.0, 0.0, 0.0, 1.6487207373525046, 0.0001836672543908957, 5, 3, 1, 1.6487212707001282⟩, -- factor 3: exp forward1
+    ⟨1, 2, 0.4, 3, 1.5, 0.0, 0.0, 1.6486849633399363, 0.0015817803383637585, 5, 3, 1, 1.6487212707001282⟩, -- factor 1.5: exp forward1
+    ⟨1, 2, 0.0, 4, 2.0, 1e-08, 1e-12, 1.6487212777137756, 0.0, 3, 1, 0, 1.6487212707001282⟩, -- automatic step: exp forward1
+    ⟨1, 2, 0.0, 0, 2.0, 1e-08, 1e-12, 1.6487212777137756, 0.0, 3, 0, 0, 1.6487212707001282⟩, -- automatic step, levels 0: exp forward1
+    ⟨1, 3, 0.1, 4, 2.0, 0.0, 0.0, 1.6487212706909344, 7.549516567451064e-12, 11, 4, 1, 1.6487212707001282⟩, -- rtol=atol=0: exp secondCentral2
+    ⟨1, 3, 0.4, 3, 3.0, 0.0, 0.0, 1.648721270699376, 4.6101811257415193e-10, 9, 3, 1, 1.6487212707001282⟩, -- factor 3: exp secondCentral2
+    ⟨1, 3, 0.4, 3, 1.5, 0.0, 0.0, 1.6487212706954892, 2.949885757885795e-08, 9, 3, 1, 1.6487212707001282⟩, -- factor 1.5: exp secondCentral2
+    ⟨1, 3, 0.0, 4, 2.0, 1e-08, 1e-12, 1.648719372821451, 1.1581049941256083e-06, 11, 4, 1, 1.6487212707001282⟩, -- automatic step: exp secondCentral2
+    ⟨1, 3, 0.0, 0, 2.0, 1e-08, 1e-12, 1.6487212628126144, 1.4901161193847656e-08, 5, 0, 0, 1.6487212707001282⟩, -- automatic step, levels 0: exp secondCentral2
+    ⟨0, 0, 1e-300, 4, 2.0, 1e-08, 1e-12, 0.0, 0.0, 2, 0, 2, 0.5403023058681398⟩, -- step 1e-300: sin central2
+    ⟨0, 0, 1e-300, 0, 2.0, 1e-08, 1e-12, 0.0, 0.0, 2, 0, 2, 0.5403023058681398⟩, -- step 1e-300, levels 0: sin central2
+    ⟨0, 1, 1e-300, 4, 2.0, 1e-08, 1e-12, -1.3877787807814455e+283, 1.3877787807814455e+283, 4, 0, 2, 0.5403023058681398⟩, -- step 1e-300: sin central4
+    ⟨0, 1, 1e-300, 0, 2.0, 1e-08, 1e-12, -1.3877787807814455e+283, 1.3877787807814455e+283, 4, 0, 2, 0.5403023058681398⟩, -- step 1e-300, levels 0: sin central4
+    ⟨0, 2, 1e-300, 4, 2.0, 1e-08, 1e-12, 0.0, 0.0, 2, 0, 2, 0.5403023058681398⟩, -- step 1e-300: sin forward1
+    ⟨0, 2, 1e-300, 0, 2.0, 1e-08, 1e-12, 0.0, 0.0, 2, 0, 2, 0.5403023058681398⟩, -- step 1e-300, levels 0: sin forward1
+    ⟨0, 1, 1e-15, 4, 2.0, 1e-08, 1e-12, 0.7956010923557205, 0.23308809321230783, 8, 2, 2, 0.5403023058681398⟩, -- step 1e-15 (h3 <= tiny): sin central4
+    ⟨0, 2, 1e-15, 4, 2.0, 1e-08, 1e-12, 0.48109664400423446, 0.1480297366166876, 4, 2, 2, 0.5403023058681398⟩, -- step 1e-15 (h3 <= tiny): sin forward1
+]
+
+/-- The function and the point of the row. -/
+def derivativeFn (c : DerivativeCase) : (Float → Float) × Float :=
+  if c.fn == 0 then (Float.sin, 1) else (Float.exp, 0.5)
+
+/-- The `Config` of the row. -/
+def derivativeCfg (c : DerivativeCase) : Derivatives.Config Float :=
+  { step := if c.step == 0 then none else some c.step, levels := c.levels, factor := c.factor,
+    rtol := c.rtol, atol := c.atol }
+
+/-- `Derivatives.derivative` of the function, stencil and `Config` of the row. -/
+def derivativeRun (c : DerivativeCase) : Derivatives.Result Float :=
+  let (f, x) := derivativeFn c
+  let cfg := derivativeCfg c
+  match c.st with
+  | 0 => Derivatives.derivative f x Stencil.central2 cfg
+  | 1 => Derivatives.derivative f x Stencil.central4 cfg
+  | 2 => Derivatives.derivative f x Stencil.forward1 cfg
+  | _ => Derivatives.derivative f x Stencil.secondCentral2 cfg
+
+/-- The status code of `DerivativeCase.status`. -/
+def statusCode : Derivatives.Status → ℕ
+  | .converged => 0
+  | .maxLevels => 1
+  | .stepTooSmall => 2
+
+/-- `Derivatives.derivative` against the rows of `derivative_model` and the exact derivative, the
+evaluation counts of the point reuse, and the stopping rules.
+
+Rows: `sin` at `1` and `exp` at `0.5`; `central2`, `central4`, `forward1`, `secondCentral2`; the
+steps `0.1` and `0.4` with `levels = 0 … 4`; `rtol = atol = 0` (`maxLevels`), `factor = 3` and
+`1.5`, the automatic step (`levels = 4` and `0`), and the steps `1e-300` and `1e-15`
+(`stepTooSmall`). `evals`, `levels` and `status` match exactly everywhere.
+
+Tolerances. The values and error estimates of explicit steps match the model to `1e-12` relative to
+the value (`1e-12` absolute for the error estimate): the Float operations are the same. With the
+automatic step rounding dominates (the noise `machinePrec / h ^ m` is `≈ 1e-10` for the first and
+`≈ 1e-8` for the second derivative, amplified by the Richardson combinations), so the value is
+compared to `1e-6`. Where truncation dominates the value is also within `3 · error + 1e-12` of the
+exact derivative (the estimate is above the true error, `|D₁ - D₀|` being `3/4` of the error of
+`D₀` for `central2`); with the automatic step the bounds are those of rounding: `1e-9` for
+`central2`, `central4`, `1e-6` for `forward1` and `1e-5` for `secondCentral2`. The steps `1e-300`
+(`central4`: the weights do not cancel) and `1e-15` return rounding noise, which is not
+compared. -/
+def testDerivative : IO Unit := do
+  let mut n : ℕ := 0
+  for c in derivativeRef do
+    n := n + 1
+    let r := derivativeRun c
+    let name := s!"derivative row {n} (fn {c.fn} st {c.st} step {c.step} levels {c.levels} factor {c.factor})"
+    expect s!"{name} evals" (r.evals == c.evals) s!"got {r.evals}, want {c.evals}"
+    expect s!"{name} levels" (r.levels == c.usedLevels) s!"got {r.levels}, want {c.usedLevels}"
+    expect s!"{name} status" (statusCode r.status == c.status) s!"got {statusCode r.status}, want {c.status}"
+    let noise : Bool := c.step == 1e-15 || (c.step == 1e-300 && c.st == 1)
+    unless noise do
+      let auto : Bool := c.step == 0
+      let vtol := if auto then 1e-6 else 1e-12 * c.value.abs
+      let etol := if auto then 1e-6 else 1e-12
+      expectNear s!"{name} value" r.value c.value vtol
+      expectNear s!"{name} error" r.error c.error etol
+      if r.status != .stepTooSmall then
+        let ctol : Float :=
+          if !auto then 3 * r.error + 1e-12
+          else if c.st ≤ 1 then 1e-9 else if c.st == 2 then 1e-6 else 1e-5
+        expectNear s!"{name} exact" r.value c.exact ctol
+  -- the evaluation counts of the task: `central2` 10, `central4` with `factor = 2` 12 (reused
+  -- points), `forward1` 6, `central2` with `levels = 0` 4
+  let cfg : Derivatives.Config Float := { step := some 0.1, rtol := 0, atol := 0 }
+  let c2 := Derivatives.derivative Float.sin 1 Stencil.central2 cfg
+  expect "central2 levels 4 evals" (c2.evals == 10 && c2.status == .maxLevels && c2.levels == 4)
+  let c4 := Derivatives.derivative Float.sin 1 Stencil.central4 cfg
+  expect "central4 factor 2 evals" (c4.evals == 12 && c4.status == .maxLevels)
+  let f1 := Derivatives.derivative Float.sin 1 Stencil.forward1 cfg
+  expect "forward1 evals" (f1.evals == 6)
+  let c0 := Derivatives.derivative Float.sin 1 Stencil.central2 { cfg with levels := 0 }
+  expect "central2 levels 0 evals" (c0.evals == 4 && c0.levels == 0)
+  -- no reuse with `factor = 3` or `1.5` (`central4`: `2 ≠ 1 · 3 ^ d`), and with `factor = 1` the
+  -- points repeat (no reuse, `3 · 2` evaluations)
+  let c43 := Derivatives.derivative Float.sin 1 Stencil.central4 { cfg with factor := 3 }
+  expect "central4 factor 3 evals" (c43.evals == 20)
+  let c1 := Derivatives.derivative Float.sin 1 Stencil.central2 { cfg with factor := 1, levels := 2 }
+  expect "central2 factor 1 evals" (c1.evals == 6)
+  -- a chain of reuse: the offsets `1, 2, 4` with `factor = 2`: at level `j ≥ 1` the points `2` and
+  -- `4` are `1` and `2` of the level `j - 1`, and the point `2` is itself a reused value (stored
+  -- again), so the count is `3 + 3` and the value is that of evaluating every point directly
+  let sc : Stencil Float 3 := { Stencil.uniform #v[1, 2, 4] 1 with order := 1 }
+  let cc := Derivatives.derivative Float.sin 1 sc { step := some 0.4, levels := 3, rtol := 0, atol := 0 }
+  expect "chain evals" (cc.evals == 6 && cc.status == .maxLevels && cc.levels == 3)
+  expectNear "chain value (model)" cc.value 0.5403413462813009 1e-12
+  expectNear "chain error (model)" cc.error 0.029373818141716468 1e-12
+  let dq (j : ℕ) : Float := sc.applyAt Float.sin 1 (0.4 / 2 ^ j)
+  -- the Richardson table by hand, `order 1`, not symmetric: exponents `1, 2, 3`
+  let a1 := dq 1 + (dq 1 - dq 0) / (2 ^ 1 - 1)
+  let b1 := dq 2 + (dq 2 - dq 1) / (2 ^ 1 - 1)
+  let a2 := b1 + (b1 - a1) / (2 ^ 2 - 1)
+  let c0 := dq 3
+  let c1 := c0 + (c0 - dq 2) / (2 ^ 1 - 1)
+  let c2 := c1 + (c1 - b1) / (2 ^ 2 - 1)
+  let c3 := c2 + (c2 - a2) / (2 ^ 3 - 1)
+  expectNear "chain value (direct)" cc.value c3 1e-13
+  -- `central4` with `factor = 2` and the default tolerances converges at level 2 with 8 points
+  let c42 := Derivatives.derivative Float.sin 1 Stencil.central4 { cfg with rtol := 1e-8, atol := 1e-12 }
+  expect "central4 converged evals" (c42.evals == 8 && c42.status == .converged && c42.levels == 2)
+  -- the defaults of the signature: `central2`, `Config {}`, the automatic step
+  let d : Derivatives.Result Float := Derivatives.derivative Float.sin 1
+  expect "default derivative" (d.evals == 4 && d.status == .converged && d.levels == 1)
+  expectNear "default derivative value" d.value (Float.cos 1) 1e-9
+  -- the automatic step: `machinePrec ^ (1 / (p + m)) * max 1 |x|`
+  let eps : Float := 2.220446049250313e-16
+  let a1 := Impl.FinDiff.Derivatives.autoStep (Stencil.central2 : Stencil Float 2) 1
+  expectNear "autoStep central2" a1 (eps ^ (1 / 3 : Float)) 1e-18
+  let a4 := Impl.FinDiff.Derivatives.autoStep (Stencil.central2 : Stencil Float 2) (-4)
+  expectNear "autoStep scale" a4 (4 * a1) 1e-17
+  let af := Impl.FinDiff.Derivatives.autoStep (Stencil.forward1 : Stencil Float 2) 0.5
+  expectNear "autoStep forward1" af (eps ^ (1 / 2 : Float)) 1e-20
+  let as := Impl.FinDiff.Derivatives.autoStep (Stencil.secondCentral2 : Stencil Float 3) 0.5
+  expectNear "autoStep secondCentral2" as (eps ^ (1 / 4 : Float)) 1e-18
+  -- the exponents: `central2` `2, 4, 6`, `forward1` `1, 2, 3`
+  let ex := Impl.FinDiff.Derivatives.exponent (Stencil.central2 : Stencil Float 2)
+  expect "exponent central2" (ex 0 == 2 && ex 1 == 4 && ex 2 == 6)
+  let ef := Impl.FinDiff.Derivatives.exponent (Stencil.forward1 : Stencil Float 2)
+  expect "exponent forward1" (ef 0 == 1 && ef 1 == 2 && ef 2 == 3)
+  -- a non-finite quotient stops with `stepTooSmall` and the last diagonal entry: `f` is `NaN`
+  -- within `0.15` of `1`, so the quotient with `h = 0.1` is `NaN`; the run is the `levels = 1` row
+  let nanSin : Float → Float := fun t => if (t - 1).abs < 0.15 then 0 / 0 else Float.sin t
+  let nd := Derivatives.derivative nanSin 1 Stencil.central2 { step := some 0.4 }
+  expect "nonfinite status" (nd.status == .stepTooSmall && nd.levels == 1 && nd.evals == 6)
+  expectNear "nonfinite value" nd.value 0.5402736266450846 1e-12
+  expectNear "nonfinite error" nd.error 0.014264555903303666 1e-12
+  -- a quotient that is `NaN` from the start: `levels = 0` returns it with `stepTooSmall`
+  let nz := Derivatives.derivative (fun _ => 0 / 0 : Float → Float) 1 Stencil.central2
+    { step := some 0.1, levels := 0 }
+  expect "nonfinite levels 0" (nz.status == .stepTooSmall && nz.levels == 0 && nz.evals == 4)
+
 /-- Runs the tests of this module. -/
 def run : IO Unit := do
   testTypes
   testFornberg
   testApply
+  testDerivative
 
 end SciLeanRebornTests.FinDiff

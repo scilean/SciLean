@@ -3,6 +3,7 @@ module
 public import SciLeanReborn.Basic
 public import SciLeanReborn.FiniteDifferences.Types
 public import SciLeanReborn.FiniteDifferences.Stencils
+public import SciLeanReborn.FiniteDifferences.Internal.Impl.Derivatives
 
 /-!
 # Finite differences: numerical differentiation of functions
@@ -48,7 +49,7 @@ needs. -/
 def derivative {k : ℕ} (f : R → R) (x : R)
     (s : Stencil R k := by exact SciLeanReborn.FinDiff.Stencil.central2)
     (cfg : Config R := {}) : Result R :=
-  sorry
+  Impl.FinDiff.Derivatives.derivative f x s cfg
 
 /-- The gradient of `f : R^[I] → R` at `x`, for a first-derivative stencil `s` (`s.derivative =
 1`): the entry `i` is `s` applied by `Stencil.applyAt` to `f` along the coordinate `i`,
