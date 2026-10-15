@@ -1840,3 +1840,124 @@ def direct_chain(h0, levels, factor):
 # the distinct points: 1 2 4 at level 0, then 1/2 (2/2 and 4/2 reused), then 1/4 (2/4, 4/4 reused)...
 assert chain[2] == 3 + 1 + 1 + 1, chain  # evals: h0 {1,2,4} -> 3, then one new point per level
 assert abs(chain[0] - direct_chain(0.4, 3, 2.0)) < 1e-12
+
+
+# Finite differences: gradient, Jacobian, Hessian (`testGradient` of
+# `SciLeanRebornTests/FiniteDifferences.lean`). The models are the formulas of
+# `Impl/Gradient.lean`: entry `i` is `(sum_l w_l v_l) / h_i^m` with `v_l = f(x with x_i replaced
+# by x_i + o_l h_i)` (`f x` for the offset 0), summed in the order of the offsets from 0; the
+# Hessian diagonal is `(f(x + h_i e_i) - 2 f x + f(x - h_i e_i)) / h_i^2` and the pair `i < j`
+# `(f(++) - f(+-) - f(-+) + f(--)) / (4 h_i h_j)`.
+def gradient_model(f, x, offsets, weights, m, step):
+    n = len(x)
+    g = []
+    for i in range(n):
+        h = step
+        acc = 0.0
+        for o, w in zip(offsets, weights):
+            if o == 0:
+                v = f(list(x))
+            else:
+                y = list(x)
+                y[i] = x[i] + float(o) * h
+                v = f(y)
+            acc = acc + w * v
+        g.append(acc / h ** m)
+    return g
+
+
+def jacobian_model(f, x, offsets, weights, m, step, nj):
+    """Row-major `[j, i]`."""
+    n = len(x)
+    cols = []
+    for i in range(n):
+        col = [0.0] * nj
+        for o, w in zip(offsets, weights):
+            if o == 0:
+                v = f(list(x))
+            else:
+                y = list(x)
+                y[i] = x[i] + float(o) * step
+                v = f(y)
+            col = [c + w * vj for c, vj in zip(col, v)]
+        cols.append([c / step ** m for c in col])
+    return [cols[i][j] for j in range(nj) for i in range(n)]
+
+
+def hessian_model(f, x, step):
+    n = len(x)
+    fx = f(list(x))
+    H = [[0.0] * n for _ in range(n)]
+
+    def at(i, di, j=None, dj=0.0):
+        y = list(x)
+        y[i] = x[i] + di
+        if j is not None:
+            y[j] = x[j] + dj
+        return f(y)
+    for i in range(n):
+        h = step
+        H[i][i] = (at(i, h) - 2 * fx + at(i, -h)) / h ** 2
+        for j in range(i + 1, n):
+            v = (at(i, h, j, h) - at(i, h, j, -h) - at(i, -h, j, h) + at(i, -h, j, -h)) / (4 * h * h)
+            H[i][j] = v
+            H[j][i] = v
+    return [H[i][j] for i in range(n) for j in range(n)]
+
+
+def rosen(y):
+    # the operation order of `Examples.rosenbrock`: `a * a + 100 * b * b`
+    a = 1 - y[0]
+    b = y[1] - y[0] * y[0]
+    return a * a + 100 * b * b
+
+
+def lv_rhs(u):
+    return [1.5 * u[0] - u[0] * u[1], u[0] * u[1] - 3 * u[1]]
+
+
+def xy_sin(u):
+    return [u[0] * u[1], u[0] + math.sin(u[1])]
+
+
+GRAD_STENCILS = [("central2", [-1, 1], 1), ("forward1", [0, 1], 1), ("central4", [-2, -1, 1, 2], 1)]
+GRAD_STEPS = [1e-2, 1e-3]
+print("gradient/jacobian/hessian models (`gradRef`, `hessRef`, `lvRef`, `xySinRef` of the test; stencil "
+      "0 = central2, 1 = forward1, 2 = central4):")
+xr = [-1.2, 1.0]
+print("  rosenbrock gradient at (-1.2, 1), rows (stencil, step, [g0, g1]); analytic",
+      [-2 * (1 - xr[0]) - 400 * xr[0] * (xr[1] - xr[0] ** 2), 200 * (xr[1] - xr[0] ** 2)])
+for si, (name, offs, m) in enumerate(GRAD_STENCILS):
+    ws = [float(w) for w in fornberg_exact(offs, 0, m)]
+    for h in GRAD_STEPS:
+        print(f"    ({si}, {h!r}, {gradient_model(rosen, xr, offs, ws, m, h)!r}), -- {name}")
+print("  rosenbrock hessian at (-1.2, 1), rows (step, [h00, h01, h10, h11]); analytic",
+      [2 - 400 * xr[1] + 1200 * xr[0] ** 2, -400 * xr[0], -400 * xr[0], 200.0])
+for h in (1e-2, 1e-3):
+    print(f"    ({h!r}, {hessian_model(rosen, xr, h)!r}),")
+xl = [10.0, 5.0]
+print("  Lotka-Volterra jacobian at (10, 5), rows (stencil, step, [J00, J01, J10, J11]); analytic",
+      [1.5 - xl[1], -xl[0], xl[1], xl[0] - 3])
+for si, (name, offs, m) in enumerate(GRAD_STENCILS):
+    ws = [float(w) for w in fornberg_exact(offs, 0, m)]
+    for h in GRAD_STEPS:
+        print(f"    ({si}, {h!r}, {jacobian_model(lv_rhs, xl, offs, ws, m, h, 2)!r}), -- {name}")
+xs = [1.0, 2.0]
+print("  (x y, x + sin y) jacobian at (1, 2), rows (stencil, step, [J00, J01, J10, J11]); analytic",
+      [xs[1], xs[0], 1.0, math.cos(xs[1])])
+for si, (name, offs, m) in enumerate(GRAD_STENCILS):
+    ws = [float(w) for w in fornberg_exact(offs, 0, m)]
+    for h in GRAD_STEPS:
+        print(f"    ({si}, {h!r}, {jacobian_model(xy_sin, xs, offs, ws, m, h, 2)!r}), -- {name}")
+# the evaluation count of the Hessian: `1 + 2 n^2`
+calls = 0
+
+
+def counted(y):
+    global calls
+    calls += 1
+    return rosen(y[:2]) + y[2] ** 2 * y[0]
+
+
+hessian_model(counted, [0.3, -0.7, 1.1], 1e-3)
+assert calls == 1 + 2 * 3 * 3, calls

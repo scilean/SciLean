@@ -4,6 +4,7 @@ public import SciLeanReborn.Basic
 public import SciLeanReborn.FiniteDifferences.Types
 public import SciLeanReborn.FiniteDifferences.Stencils
 public import SciLeanReborn.FiniteDifferences.Internal.Impl.Derivatives
+public import SciLeanReborn.FiniteDifferences.Internal.Impl.Gradient
 
 /-!
 # Finite differences: numerical differentiation of functions
@@ -60,7 +61,7 @@ nonzero offset of `s` and coordinate, and one more if `0` is an offset. -/
 def gradient {k : ℕ} (f : R^[I] → R) (x : R^[I])
     (s : Stencil R k := by exact SciLeanReborn.FinDiff.Stencil.central2)
     (step : Option R := none) : R^[I] :=
-  sorry
+  Impl.FinDiff.Derivatives.gradient f x s step
 
 /-- The Jacobian of `f : R^[I] → R^[J]` at `x`, the matrix with `[j, i] = ∂fⱼ/∂xᵢ`: column `i`
 is the stencil `s` applied to `f` along the coordinate `i`, formed as in `gradient` (so `s` and
@@ -69,7 +70,7 @@ many. -/
 def jacobian {k : ℕ} (f : R^[I] → R^[J]) (x : R^[I])
     (s : Stencil R k := by exact SciLeanReborn.FinDiff.Stencil.central2)
     (step : Option R := none) : R^[J, I] :=
-  sorry
+  Impl.FinDiff.Derivatives.jacobian f x s step
 
 /-- The Hessian of `f : R^[I] → R` at `x`, the symmetric matrix with `[i, j] = ∂²f/∂xᵢ∂xⱼ`, by
 central second differences: `Stencil.secondCentral2` applied to `f` along the coordinate `i` on
@@ -77,6 +78,6 @@ the diagonal, and `(f (x + h eᵢ + h eⱼ) - f (x + h eᵢ - h eⱼ) - f (x - h
 f (x - h eᵢ - h eⱼ)) / (4 h²)` off it, with `h = step`; `none` means the automatic step of
 `Config` for `p = 2`, `m = 2`: `machinePrec ^ (1/4) · max 1 |xᵢ|`. -/
 def hessian (f : R^[I] → R) (x : R^[I]) (step : Option R := none) : R^[I, I] :=
-  sorry
+  Impl.FinDiff.Derivatives.hessian f x step
 
 end SciLeanReborn.FinDiff.Derivatives

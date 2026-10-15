@@ -11,7 +11,8 @@ implemented: the data of `Types.lean` (`testTypes`: the
 `Reconstruction` accessors, the `Derivatives.Config` defaults, `Result.succeeded` and the named
 schemes of `Compact`), the stencil weights of `Stencils.lean` (`testFornberg`: `fornberg`,
 `Stencil.uniform`, the named stencils and `Stencil.applyAt`), `Stencil.apply` with every
-`Boundary` (`testApply`) and `Derivatives.derivative` (`testDerivative`).
+`Boundary` (`testApply`), `Derivatives.derivative` (`testDerivative`) and `Derivatives.gradient`,
+`jacobian` and `hessian` (`testGradient`).
 
 Filled in by the phases of `ai/notes/scilean_reborn_findiff_plan.md`, each against reference
 values of `reference/plan_values.py`:
@@ -20,7 +21,8 @@ values of `reference/plan_values.py`:
   named stencils; the order of accuracy on `sin`.
 * Derivatives (Phase 3): `derivative` against `derivative_model` (NumPy, of the algorithm of
   `Impl/Derivatives.lean`: the table, the point reuse, the counts) and the exact derivatives
-  (done); `gradient` and `jacobian` against `optimize.approx_fprime`.
+  (done); `gradient`, `jacobian` and `hessian` against the formulas of `gradient_model`,
+  `jacobian_model` and `hessian_model` and the analytic derivatives (done).
 * Operators (Phase 4): the 1D Poisson problem against the exact solution `x (1 - x) / 2` and
   `scipy.linalg.solve_banded`, the eigenvalues of the Dirichlet Laplacian.
 * Reconstruction (Phase 5): WENO5-JS and WENO-Z against NumPy implementations of the formulas,
@@ -734,11 +736,208 @@ def testDerivative : IO Unit := do
     { step := some 0.1, levels := 0 }
   expect "nonfinite levels 0" (nz.status == .stepTooSmall && nz.levels == 0 && nz.evals == 4)
 
+/-- `gradient_model` rows `(stencil, step, [g₀, g₁])` of the Rosenbrock function at `(-1.2, 1)`;
+stencil `0 = central2`, `1 = forward1`, `2 = central4`. -/
+def gradRosenRef : List (ℕ × Float × List Float) := [
+    (0, 0.01, [-215.6480000000002, -88.00000000000007]), -- central2
+    (0, 0.001, [-215.60047999997423, -87.99999999999564]), -- central2
+    (1, 0.01, [-208.9979000000003, -87.0000000000001]), -- forward1
+    (1, 0.001, [-214.93547989998163, -87.89999999999054]), -- forward1
+    (2, 0.01, [-215.59999999999988, -88.00000000000003]), -- central4
+    (2, 0.001, [-215.59999999996404, -87.99999999999342]), -- central4
+]
+
+/-- `hessian_model` rows `(step, [h₀₀, h₀₁, h₁₀, h₁₁])` of the Rosenbrock function. -/
+def hessRosenRef : List (Float × List Float) := [
+    (0.01, [1330.019999999976, 480.00000000000927, 480.00000000000927, 199.99999999999574]),
+    (0.001, [1330.000199985193, 480.00000000048004, 480.00000000048004, 200.00000001019203]),
+]
+
+/-- `jacobian_model` rows `(stencil, step, [J₀₀, J₀₁, J₁₀, J₁₁])` of `lotkaVolterraRhs` at
+`(10, 5)`. -/
+def jacLVRef : List (ℕ × Float × List Float) := [
+    (0, 0.01, [-3.499999999999659, -9.999999999999432, 4.999999999999716, 6.999999999999318]), -- central2
+    (0, 0.001, [-3.4999999999953957, -10.000000000005116, 4.9999999999954525, 7.000000000005002]), -- central2
+    (1, 0.01, [-3.499999999999659, -9.999999999999432, 4.999999999999716, 6.999999999999318]), -- forward1
+    (1, 0.001, [-3.4999999999953957, -10.000000000005116, 4.9999999999954525, 7.000000000005002]), -- forward1
+    (2, 0.01, [-3.4999999999993037, -9.99999999999952, 4.999999999999849, 6.999999999999451]), -- central4
+    (2, 0.001, [-3.499999999990955, -10.000000000008669, 4.9999999999919, 7.0000000000063345]), -- central4
+]
+
+/-- `jacobian_model` rows of `(x, y) ↦ (x y, x + sin y)` at `(1, 2)`. -/
+def jacXYRef : List (ℕ × Float × List Float) := [
+    (0, 0.01, [2.0000000000000018, 0.9999999999999898, 1.0000000000000009, -0.41613990080120455]), -- central2
+    (0, 0.001, [1.9999999999998908, 0.9999999999998899, 1.0000000000000009, -0.4161467671892627]), -- central2
+    (1, 0.01, [2.0000000000000018, 0.9999999999999787, 1.0000000000000009, -0.42068635004806065]), -- forward1
+    (1, 0.001, [1.9999999999997797, 0.9999999999998899, 0.9999999999998899, -0.416601415864859]), -- forward1
+    (2, 0.01, [2.000000000000018, 0.9999999999999898, 0.9999999999999842, -0.4161468364084264]), -- central4
+    (2, 0.001, [1.9999999999998352, 0.9999999999997511, 1.000000000000112, -0.4161468365470322]), -- central4
+]
+
+/-- The Rosenbrock function (the value of `Examples.rosenbrock`). -/
+def rosenF (x : Float^[2]) : Float := (Examples.rosenbrock x).1
+
+/-- The analytic Hessian of the Rosenbrock function, row-major. -/
+def rosenHess (x : Float^[2]) : List Float :=
+  [2 - 400 * x[(1 : Fin 2)] + 1200 * x[(0 : Fin 2)] * x[(0 : Fin 2)], -400 * x[(0 : Fin 2)],
+    -400 * x[(0 : Fin 2)], 200]
+
+/-- `gradient` with the stencil of the index `si` (`0 = central2`, `1 = forward1`,
+`2 = central4`). -/
+def gradientWith (si : ℕ) (f : Float^[2] → Float) (x : Float^[2]) (step : Option Float) :
+    Float^[2] :=
+  match si with
+  | 0 => Derivatives.gradient f x Stencil.central2 step
+  | 1 => Derivatives.gradient f x Stencil.forward1 step
+  | _ => Derivatives.gradient f x Stencil.central4 step
+
+/-- `jacobian` with the stencil of the index `si`. -/
+def jacobianWith (si : ℕ) (f : Float^[2] → Float^[2]) (x : Float^[2]) (step : Option Float) :
+    Float^[2, 2] :=
+  match si with
+  | 0 => Derivatives.jacobian f x Stencil.central2 step
+  | 1 => Derivatives.jacobian f x Stencil.forward1 step
+  | _ => Derivatives.jacobian f x Stencil.central4 step
+
+/-- The entries of a `2 × 2` matrix, row-major. -/
+def entries2 (A : Float^[2, 2]) : List Float :=
+  [A[(0 : Fin 2), (0 : Fin 2)], A[(0 : Fin 2), (1 : Fin 2)], A[(1 : Fin 2), (0 : Fin 2)],
+    A[(1 : Fin 2), (1 : Fin 2)]]
+
+/-- The entries of a vector of length `2`. -/
+def entries1 (g : Float^[2]) : List Float := [g[(0 : Fin 2)], g[(1 : Fin 2)]]
+
+/-- Checks `got` against the model `want` (`1e-12` relative) and the exact `exact` within
+`2 |want - exact| + 1e-9` (the truncation error of the model, which `got` shares). -/
+def checkVsModel (name : String) (got want exact : List Float) : IO Unit := do
+  expect s!"{name} length" (got.length == want.length && got.length == exact.length)
+  for ((g, w), e) in (got.zip want).zip exact do
+    expectNear s!"{name} model" g w (1e-12 * w.abs + 1e-13)
+    expectNear s!"{name} exact" g e (2 * (w - e).abs + 1e-9)
+
+/-- The three-variable function of the symmetry test. -/
+def sym3 (y : Float^[3]) : Float :=
+  y[(0 : Fin 3)] * y[(1 : Fin 3)] * y[(1 : Fin 3)] + Float.exp y[(2 : Fin 3)] * y[(0 : Fin 3)] +
+    Float.sin (y[(1 : Fin 3)] * y[(2 : Fin 3)])
+
+/-- The same function counting its calls in `r` (the test for the evaluation counts: the
+side effect is a hidden counter, so it needs `unsafe`). -/
+unsafe def sym3CountedImpl (r : IO.Ref ℕ) (y : Float^[3]) : Float :=
+  unsafeBaseIO (do r.modify (· + 1); pure (sym3 y))
+
+@[implemented_by sym3CountedImpl] opaque sym3Counted (r : IO.Ref ℕ) (y : Float^[3]) : Float
+
+/-- `gradient`, `jacobian` and `hessian` against `gradient_model`, `jacobian_model` and
+`hessian_model` of `reference/plan_values.py`, the analytic derivatives, the automatic step, the
+exact symmetry of the Hessian, `jacobian` of a scalar function against `gradient` and the
+evaluation counts.
+
+Cases: the gradient and Hessian of `Examples.rosenbrock` at `(-1.2, 1)`, the Jacobian of
+`Examples.lotkaVolterraRhs` (time `0`) at `(10, 5)` and of `(x, y) ↦ (x y, x + sin y)` at `(1, 2)`;
+`central2`, `forward1` and `central4`; the steps `1e-2` and `1e-3` (the Hessian has only the steps).
+
+Tolerances. The model uses the same Float operations (only the `central4` weights may differ in
+the last bit), so entries match to `1e-12` relative. The analytic values are compared at the
+truncation level of the model: `|got - exact| ≤ 2 |model - exact| + 1e-9`. With the automatic step
+the bounds are those of truncation plus rounding (`machinePrec |f| / h`): `1e-6` for `central2`
+and `central4` (`h ≈ 6e-6` and `7e-4` times the scale), `1e-3` for `forward1` (`h ≈ 1.5e-8`, error
+`h f'' / 2 ≈ 1e-5` on Rosenbrock) and for the Hessian (`h ≈ 1.2e-4`: `h² f'''' / 12 + 4 machinePrec
+|f| / h² ≈ 3e-6 + 1e-6`). -/
+def testGradient : IO Unit := do
+  let xr : Float^[2] := ⊞[-1.2, 1.0]
+  let xl : Float^[2] := ⊞[10.0, 5.0]
+  let xs : Float^[2] := ⊞[1.0, 2.0]
+  let gradExact := entries1 (Examples.rosenbrock xr).2
+  -- gradient of Rosenbrock
+  for (si, h, want) in gradRosenRef do
+    checkVsModel s!"rosenbrock gradient {si} {h}" (entries1 (gradientWith si rosenF xr (some h)))
+      want gradExact
+  -- Hessian of Rosenbrock
+  for (h, want) in hessRosenRef do
+    checkVsModel s!"rosenbrock hessian {h}" (entries2 (Derivatives.hessian rosenF xr (some h)))
+      want (rosenHess xr)
+  -- Jacobians
+  let lvExact : List Float := [-3.5, -10, 5, 7]
+  for (si, h, want) in jacLVRef do
+    checkVsModel s!"Lotka-Volterra jacobian {si} {h}"
+      (entries2 (jacobianWith si (Examples.lotkaVolterraRhs 0) xl (some h))) want lvExact
+  let xyF : Float^[2] → Float^[2] := fun u =>
+    ⊞[u[(0 : Fin 2)] * u[(1 : Fin 2)], u[(0 : Fin 2)] + Float.sin u[(1 : Fin 2)]]
+  let xyExact : List Float := [2, 1, 1, Float.cos 2]
+  for (si, h, want) in jacXYRef do
+    checkVsModel s!"xy jacobian {si} {h}" (entries2 (jacobianWith si xyF xs (some h))) want xyExact
+  -- the automatic step against the analytic values
+  for si in [0, 1, 2] do
+    let tol : Float := if si == 1 then 1e-3 else 1e-6
+    let name := s!"automatic step {si}"
+    for (g, e) in (entries1 (gradientWith si rosenF xr none)).zip gradExact do
+      expectNear s!"{name} rosenbrock gradient" g e tol
+    for (g, e) in (entries2 (jacobianWith si (Examples.lotkaVolterraRhs 0) xl none)).zip lvExact do
+      expectNear s!"{name} Lotka-Volterra jacobian" g e tol
+    for (g, e) in (entries2 (jacobianWith si xyF xs none)).zip xyExact do
+      expectNear s!"{name} xy jacobian" g e tol
+  for (g, e) in (entries2 (Derivatives.hessian rosenF xr none)).zip (rosenHess xr) do
+    expectNear "automatic step rosenbrock hessian" g e 1e-3
+  -- the Hessian is exactly symmetric (bitwise), in three variables, with both kinds of step
+  let x3 : Float^[3] := ⊞[0.3, -0.7, 1.1]
+  for step in [some 1e-3, none] do
+    let H := Derivatives.hessian sym3 x3 step
+    for i in List.finRange 3 do
+      for j in List.finRange 3 do
+        expect s!"hessian symmetric {i} {j}" (H[i, j] == H[j, i])
+  let H := Derivatives.hessian sym3 x3 (some 1e-3)
+  let a3 : List (List Float) :=
+    let (x0, x1, x2) := (0.3, -0.7, 1.1)
+    [[0, 2 * x1, Float.exp x2],
+     [2 * x1, 2 * x0 - x2 * x2 * Float.sin (x1 * x2),
+       Float.cos (x1 * x2) - x1 * x2 * Float.sin (x1 * x2)],
+     [Float.exp x2, Float.cos (x1 * x2) - x1 * x2 * Float.sin (x1 * x2),
+       x0 * Float.exp x2 - x1 * x1 * Float.sin (x1 * x2)]]
+  for i in List.finRange 3 do
+    for j in List.finRange 3 do
+      expectNear s!"hessian sym3 {i} {j}" (H[i, j]) ((a3[i.1]!)[j.1]!) 1e-5
+  -- the Jacobian of a one-component function is the gradient, bitwise, for every step
+  for si in [0, 1, 2] do
+    for step in [some 1e-2, some 1e-3, none] do
+      let g := gradientWith si rosenF xr step
+      let jf : Float^[2] → Float^[1] := fun y => ⊞[rosenF y]
+      let J : Float^[1, 2] :=
+        match si with
+        | 0 => Derivatives.jacobian jf xr Stencil.central2 step
+        | 1 => Derivatives.jacobian jf xr Stencil.forward1 step
+        | _ => Derivatives.jacobian jf xr Stencil.central4 step
+      for i in List.finRange 2 do
+        expect s!"jacobian = gradient {si} {i}" (J[(0 : Fin 1), i] == g[i])
+  -- the evaluation counts: `1 + 2 n²` for the Hessian, one gradient for the Jacobian of `f`
+  -- (the result is used before the counter is read, so that the pure call is not dropped)
+  let r ← IO.mkRef 0
+  let hc := Derivatives.hessian (sym3Counted r) x3 (some 1e-3)
+  expect "hessian counted value" (hc[(0 : Fin 3), (0 : Fin 3)] == H[(0 : Fin 3), (0 : Fin 3)])
+  expect "hessian evals" ((← r.get) == 1 + 2 * 3 * 3) s!"{← r.get}"
+  r.set 0
+  let gc := Derivatives.gradient (sym3Counted r) x3 Stencil.central2 (some 1e-3)
+  expect "gradient counted value" (gc[(0 : Fin 3)].isFinite)
+  expect "gradient central2 evals" ((← r.get) == 6) s!"{← r.get}"
+  r.set 0
+  let gf := Derivatives.gradient (sym3Counted r) x3 Stencil.forward1 (some 1e-3)
+  expect "gradient counted value" (gf[(0 : Fin 3)].isFinite)
+  expect "gradient forward1 evals" ((← r.get) == 4) s!"{← r.get}"
+  r.set 0
+  let g4 := Derivatives.gradient (sym3Counted r) x3 Stencil.central4 (some 1e-3)
+  expect "gradient counted value" (g4[(0 : Fin 3)].isFinite)
+  expect "gradient central4 evals" ((← r.get) == 12) s!"{← r.get}"
+  r.set 0
+  let jc := Derivatives.jacobian (fun y => (⊞[sym3Counted r y] : Float^[1])) x3 Stencil.central2
+    (some 1e-3)
+  expect "jacobian counted value" (jc[(0 : Fin 1), (0 : Fin 3)].isFinite)
+  expect "jacobian central2 evals" ((← r.get) == 6) s!"{← r.get}"
+
 /-- Runs the tests of this module. -/
 def run : IO Unit := do
   testTypes
   testFornberg
   testApply
   testDerivative
+  testGradient
 
 end SciLeanRebornTests.FinDiff
