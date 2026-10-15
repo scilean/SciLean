@@ -3,6 +3,7 @@ module
 public import SciLeanReborn.FiniteDifferences.Derivatives
 public import Mathlib.Algebra.BigOperators.Group.Finset.Basic
 public import Mathlib.Analysis.Calculus.IteratedDeriv.Defs
+public import SciLeanReborn.FiniteDifferences.Internal.Theory.Derivatives
 
 /-!
 # Finite differences: numerical differentiation, specification
