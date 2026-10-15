@@ -1961,3 +1961,60 @@ def counted(y):
 
 hessian_model(counted, [0.3, -0.7, 1.1], 1e-3)
 assert calls == 1 + 2 * 3 * 3, calls
+
+
+# Finite differences: SciPy references (`testSciPy` of `SciLeanRebornTests/FiniteDifferences.lean`).
+# `scipy.differentiate.derivative` (default `order = 8`, and `order = 2`), `jacobian` and `hessian`
+# (Richardson on central differences, adaptive step) and `optimize.approx_fprime` (forward
+# differences, `epsilon = sqrt(eps)`). The functions are those of `Examples.lean`: `exp`, `sin`,
+# `rosenbrock` (`a * a + 100 * b * b`, `a = 1 - x0`, `b = x1 - x0 * x0`, the operation order of
+# the Lean function) and `lotkaVolterraRhs` (`(1.5 u0 - u0 u1, u0 u1 - 3 u1)`).
+import scipy
+from scipy import differentiate as sp_diff
+from scipy import optimize as sp_opt
+
+print(f"finite differences: SciPy references (SciPy {scipy.__version__}, NumPy {np.__version__})")
+
+SP_POINTS = [0.1, 0.5, 1.0, 2.0]
+print("scipy.differentiate.derivative rows (`sciDerRef`: function 0 = sin, 1 = exp; order 8 | 2; "
+      "x; df; error; nfev; nit; status):")
+for fi, (fname, fn) in enumerate([("sin", np.sin), ("exp", np.exp)]):
+    for order in (8, 2):
+        for x0 in SP_POINTS:
+            r = sp_diff.derivative(fn, x0, order=order)
+            print(f"    ⟨{fi}, {order}, {x0!r}, {float(r.df)!r}, {float(r.error)!r}, {int(r.nfev)}, "
+                  f"{int(r.nit)}, {int(r.status)}⟩, -- {fname}")
+
+
+def rosen_np(x):
+    x = np.asarray(x)
+    a = 1 - x[0]
+    b = x[1] - x[0] * x[0]
+    return a * a + 100 * b * b
+
+
+def lv_np(u):
+    u = np.asarray(u)
+    return np.array([1.5 * u[0] - u[0] * u[1], u[0] * u[1] - 3 * u[1]])
+
+
+xr_np = np.array([-1.2, 1.0])
+xl_np = np.array([10.0, 5.0])
+r = sp_diff.jacobian(rosen_np, xr_np)
+print("scipy.differentiate.jacobian rosenbrock (-1.2, 1): df", r.df.tolist(), "error", r.error.tolist(),
+      "nfev", r.nfev.tolist())
+r = sp_diff.jacobian(lv_np, xl_np)
+print("scipy.differentiate.jacobian lotkaVolterraRhs (10, 5): df", r.df.ravel().tolist(), "error",
+      r.error.ravel().tolist(), "nfev", r.nfev.tolist())
+r = sp_diff.hessian(rosen_np, xr_np)
+print("scipy.differentiate.hessian rosenbrock (-1.2, 1): ddf", r.ddf.ravel().tolist(), "error",
+      r.error.ravel().tolist())
+for comp in range(2):
+    r = sp_diff.hessian(lambda u, c=comp: lv_np(u)[c], xl_np)
+    print(f"scipy.differentiate.hessian lotkaVolterraRhs component {comp} (10, 5): ddf",
+          r.ddf.ravel().tolist(), "error", r.error.ravel().tolist())
+EPS_FP = 1.4901161193847656e-08
+print("approx_fprime epsilon", EPS_FP, "= sqrt(eps)", float(np.sqrt(np.finfo(float).eps)))
+print("approx_fprime rosenbrock (-1.2, 1):", sp_opt.approx_fprime(xr_np, rosen_np, EPS_FP).tolist())
+print("approx_fprime lotkaVolterraRhs (10, 5) (row-major [j, i]):",
+      sp_opt.approx_fprime(xl_np, lv_np, EPS_FP).ravel().tolist())

@@ -19,10 +19,13 @@ values of `reference/plan_values.py`:
 
 * Stencils (Phase 2, done): Fornberg weights against the Vandermonde solve and the closed forms of the
   named stencils; the order of accuracy on `sin`.
-* Derivatives (Phase 3): `derivative` against `derivative_model` (NumPy, of the algorithm of
-  `Impl/Derivatives.lean`: the table, the point reuse, the counts) and the exact derivatives
-  (done); `gradient`, `jacobian` and `hessian` against the formulas of `gradient_model`,
-  `jacobian_model` and `hessian_model` and the analytic derivatives (done).
+* Derivatives (Phase 3, done): `derivative` against `derivative_model` (NumPy, of the algorithm
+  of `Impl/Derivatives.lean`: the table, the point reuse, the counts) and the exact derivatives;
+  `gradient`, `jacobian` and `hessian` against the formulas of `gradient_model`, `jacobian_model`
+  and `hessian_model` and the analytic derivatives; `testSciPy` against
+  `scipy.differentiate.derivative` / `jacobian` / `hessian` and `optimize.approx_fprime`, with
+  the measured accuracy of the automatic step and the increases of the error estimate (the
+  Findings of the plan).
 * Operators (Phase 4): the 1D Poisson problem against the exact solution `x (1 - x) / 2` and
   `scipy.linalg.solve_banded`, the eigenvalues of the Dirichlet Laplacian.
 * Reconstruction (Phase 5): WENO5-JS and WENO-Z against NumPy implementations of the formulas,
@@ -932,6 +935,304 @@ def testGradient : IO Unit := do
   expect "jacobian counted value" (jc[(0 : Fin 1), (0 : Fin 3)].isFinite)
   expect "jacobian central2 evals" ((← r.get) == 6) s!"{← r.get}"
 
+/-- One row of `sciDerRef` (`scipy.differentiate.derivative` at `x`). -/
+structure SciDerCase where
+  fn : ℕ
+  order : ℕ
+  x : Float
+  df : Float
+  err : Float
+  nfev : ℕ
+  nit : ℕ
+  status : Int
+
+/-- `scipy.differentiate.derivative` rows of `reference/plan_values.py` (SciPy 1.16.2). -/
+def sciDerRef : List SciDerCase := [
+    ⟨0, 8, 0.1, 0.995004165278015, 2.5969226769007037e-12, 11, 2, 0⟩, -- sin
+    ⟨0, 8, 0.5, 0.8775825618903639, 2.2923885012460232e-12, 11, 2, 0⟩, -- sin
+    ⟨0, 8, 1.0, 0.5403023058681313, 1.4086509736443986e-12, 11, 2, 0⟩, -- sin
+    ⟨0, 8, 2.0, -0.416146836547135, 1.085354028873553e-12, 11, 2, 0⟩, -- sin
+    ⟨0, 2, 0.1, 0.9950040071263757, 4.744548398605275e-07, 21, 10, -2⟩, -- sin
+    ⟨0, 2, 0.5, 0.8775824224023836, 4.184638697779519e-07, 21, 10, -2⟩, -- sin
+    ⟨0, 2, 1.0, 0.5403022199893712, 2.576361168848962e-07, 21, 10, -2⟩, -- sin
+    ⟨0, 2, 2.0, -0.4161467704024062, 1.9843426457555324e-07, 21, 10, -2⟩, -- sin
+    ⟨1, 8, 0.1, 1.105170918075629, 2.8972380050618085e-12, 11, 2, 0⟩, -- exp
+    ⟨1, 8, 0.5, 1.6487212707001007, 4.32365254710021e-12, 11, 2, 0⟩, -- exp
+    ⟨1, 8, 1.0, 2.7182818284590198, 7.137401780710206e-12, 11, 2, 0⟩, -- exp
+    ⟨1, 8, 2.0, 7.389056098930581, 1.942623839568114e-11, 11, 2, 0⟩, -- exp
+    ⟨1, 2, 0.1, 1.1051710937379084, 5.269866392154654e-07, 21, 10, -2⟩, -- exp
+    ⟨1, 2, 0.5, 1.6487215327573495, 7.861717108426092e-07, 21, 10, -2⟩, -- exp
+    ⟨1, 2, 1.0, 2.718282260518208, 1.2961781976628117e-06, 21, 10, -2⟩, -- exp
+    ⟨1, 2, 2.0, 7.389057273389426, 3.5233774724474642e-06, 21, 10, -2⟩, -- exp
+]
+
+/-- The status name. -/
+def statusName : Derivatives.Status → String
+  | .converged => "converged" | .maxLevels => "maxLevels" | .stepTooSmall => "stepTooSmall"
+
+/-- `x` in scientific notation with three digits (for the printed measurements). -/
+def sci (x : Float) : String :=
+  if x.isNaN then "NaN" else if x.isInf then "inf" else if x == 0 then "0" else
+    let e := (Float.log10 x.abs).floor
+    let m := x / (10 : Float) ^ e
+    s!"{(m * 100).round / 100}e{e.toInt64}"
+
+/-- The function of the index (`0`: `sin`, `1`: `exp`) and its derivative. -/
+def calcFn (i : ℕ) : (Float → Float) × (Float → Float) :=
+  if i == 0 then (Float.sin, Float.cos) else (Float.exp, Float.exp)
+
+/-- The stencil of the index (`0`: `central2`, `1`: `central4`, `2`: `forward1`) applied by
+`derivative`. -/
+def derivWith (si : ℕ) (f : Float → Float) (x : Float) (cfg : Derivatives.Config Float) :
+    Derivatives.Result Float :=
+  match si with
+  | 0 => Derivatives.derivative f x Stencil.central2 cfg
+  | 1 => Derivatives.derivative f x Stencil.central4 cfg
+  | _ => Derivatives.derivative f x Stencil.forward1 cfg
+
+/-- The measured behaviour of `derivative` (`central2`, default tolerances, automatic step) for
+`levels = L` on `sin` (`fi = 0`) and `exp` (`fi = 1`) at `x = 1e-3, 1, 1e3` (`xi = 0, 1, 2`): an
+upper bound of the relative error, the status code (`0 converged`, `1 maxLevels`, `2 stepTooSmall`),
+the levels used and the evaluations. The bounds are about three times the measured values. -/
+def autoExpect (fi xi L : ℕ) : Float × ℕ × ℕ × ℕ :=
+  match fi, xi with
+  | 0, 0 => if L == 0 then (2e-11, 0, 0, 4) else (1e-13, 0, 1, 4)
+  | 0, 1 => if L == 0 then (3e-11, 0, 0, 4) else (3e-11, 0, 1, 4)
+  | 0, _ =>
+    if L == 0 then (2e-5, 1, 0, 4) else if L == 1 then (1e-10, 1, 1, 4) else (1e-10, 0, 2, 6)
+  | _, 0 => if L == 0 then (6e-11, 0, 0, 4) else (2e-11, 0, 1, 4)
+  | _, 1 => if L == 0 then (2e-11, 0, 0, 4) else (4e-11, 0, 1, 4)
+  | _, _ => (0, 2, 0, 4)
+
+/-- The accuracy of the automatic step of `derivative` at `Float`: the table `autoExpect` (the
+error, the status, the levels and the evaluations for `levels = 0 … 4`), and a printed summary.
+`exp` at `1e3` overflows: the quotient is `NaN` and the run stops with `stepTooSmall` after the
+first quotient and its two further evaluations (`evals = 4`). -/
+def measureAutoStep : IO Unit := do
+  for fi in [0, 1] do
+    let (f, df) := calcFn fi
+    for (xi, x) in [(0, 1e-3), (1, 1.0), (2, 1e3)] do
+      let mut line := s!"FD auto fn={fi} x={x}:"
+      for L in [0, 1, 2, 3, 4] do
+        let r := Derivatives.derivative f x Stencil.central2 { levels := L }
+        let ex := df x
+        let rel := (r.value - ex).abs / ex.abs
+        line := line ++ s!" L{L} rel={sci rel} est={sci r.error} {statusName r.status} {r.levels}/{r.evals};"
+        let (bound, st, lv, ev) := autoExpect fi xi L
+        let name := s!"auto step fn {fi} x {x} L {L}"
+        if st != 2 then expect s!"{name} error" (rel ≤ bound) s!"rel {rel} > {bound}"
+        else expect s!"{name} NaN" r.value.isNaN
+        expect s!"{name} status" (statusCode r.status == st) s!"{statusName r.status}"
+        expect s!"{name} levels" (r.levels == lv) s!"{r.levels}"
+        expect s!"{name} evals" (r.evals == ev) s!"{r.evals}"
+      IO.println line
+
+/-- How often the error estimate increases before `converged`. For `levels = 1 … 4` the run with
+`rtol = atol = 0` has the estimates `e₁ … e₄` (the loop sees `e₁ … e_J` and stops at the first `J`
+within the default tolerances). Cases: `sin`, `exp` at `x = 1e-3, 1, 1e3`; `central2`,
+`central4`, `forward1`; the automatic step and the steps `0.5, 0.1, 0.01`; the 12 cases of `exp`
+at `1e3` overflow and are skipped. Measured: of the 60 cases 48 converge within 4 levels, in none
+of them did the estimate increase before `converged`; all 12 that did not converge are `forward1`,
+and 2 of them (the automatic step, where rounding `machinePrec / h` dominates) have an increase. -/
+def measureIncreases : IO Unit := do
+  let mut total := 0
+  let mut conv := 0
+  let mut incrBefore := 0
+  let mut notConv := 0
+  let mut notConvIncr := 0
+  let mut notConvNonForward := 0
+  let mut skipped := 0
+  for fi in [0, 1] do
+    let (f, _) := calcFn fi
+    for x in [1e-3, 1.0, 1e3] do
+      for si in [0, 1, 2] do
+        for step in [none, some 0.5, some 0.1, some 0.01] do
+          let runs := [1, 2, 3, 4].map fun L =>
+            derivWith si f x { step := step, levels := L, rtol := 0, atol := 0 }
+          if runs.any fun r => r.status == .stepTooSmall || !r.error.isFinite then
+            skipped := skipped + 1
+          else
+            total := total + 1
+            let es := runs.map (·.error)
+            let vs := runs.map (·.value)
+            -- the first level within the default tolerances (`rtol = 1e-8`, `atol = 1e-12`)
+            let J? : Option ℕ := (List.range 4).find? fun j => es[j]! ≤ 1e-12 + 1e-8 * vs[j]!.abs
+            let incr (n : ℕ) : Bool := (List.range n).any fun j => j ≥ 1 && es[j]! > es[j - 1]!
+            match J? with
+            | some J =>
+              conv := conv + 1
+              if incr (J + 1) then incrBefore := incrBefore + 1
+            | none =>
+              notConv := notConv + 1
+              if si != 2 then notConvNonForward := notConvNonForward + 1
+              if incr 4 then notConvIncr := notConvIncr + 1
+  IO.println s!"FD incr: cases={total} skipped={skipped} converged={conv} incrBeforeConverged={incrBefore} notConverged={notConv} (non-forward1: {notConvNonForward}) incrNotConverged={notConvIncr}"
+  expect "increase cases" (total == 60 && skipped == 12)
+  expect "no increase before converged" (incrBefore == 0) s!"{incrBefore}"
+  expect "converged cases" (44 ≤ conv && conv ≤ 52) s!"{conv}"
+  expect "non-converged are forward1" (notConvNonForward == 0) s!"{notConvNonForward}"
+  expect "increases when not converged" (1 ≤ notConvIncr && notConvIncr ≤ 4) s!"{notConvIncr}"
+
+/-- `scipy.differentiate.jacobian` of the Rosenbrock function at `(-1.2, 1)` and its error
+estimates. -/
+def sciJacRosen : List Float := [-215.59999999999974, -88.00000000000003]
+def sciJacRosenErr : List Float := [5.684341886080802e-14, 5.684341886080802e-14]
+/-- `scipy.differentiate.jacobian` of `lotkaVolterraRhs` at `(10, 5)`, row-major `[j, i]`. -/
+def sciJacLV : List Float :=
+  [-3.500000000000017, -9.999999999999991, 4.999999999999985, 7.000000000000055]
+def sciJacLVErr : List Float :=
+  [1.0658141036401503e-14, 4.618527782440651e-14, 1.0658141036401503e-14, 4.618527782440651e-14]
+/-- `scipy.differentiate.hessian` of the Rosenbrock function at `(-1.2, 1)`, row-major. -/
+def sciHessRosen : List Float :=
+  [1329.9999999999934, 479.99999999999864, 480.00000000000045, 199.9999999999995]
+def sciHessRosenErr : List Float :=
+  [6.139089236967266e-12, 5.684341886080802e-14, 2.2737367544323206e-13, 6.536993168992922e-13]
+/-- `scipy.differentiate.hessian` of the two components of `lotkaVolterraRhs` at `(10, 5)`. -/
+def sciHessLV0 : List Float :=
+  [-4.999323950701015e-10, -1.000000000001422, -0.9999999999995852, -1.0795056481089703e-11]
+def sciHessLV0Err : List Float :=
+  [2.8271378136841123e-10, 3.0513369608797802e-12, 1.887379141862766e-13, 1.0362455005381991e-11]
+def sciHessLV1 : List Float :=
+  [-5.137692662055529e-12, 0.9999999999986129, 0.9999999999999477, -1.8982814614742324e-11]
+def sciHessLV1Err : List Float :=
+  [5.300829264068319e-12, 1.3176126856251358e-12, 1.952993322618113e-12, 2.1427442536353012e-11]
+/-- `optimize.approx_fprime` (`epsilon = 1.4901161193847656e-8`): the Rosenbrock gradient and the
+Jacobian of `lotkaVolterraRhs`. -/
+def approxRosen : List Float := [-215.59999060630798, -87.99999856948853]
+def approxLV : List Float := [-3.5, -10.0, 5.0, 7.0]
+
+/-- The largest `|a - b|` of two lists. -/
+def maxDiff (a b : List Float) : Float :=
+  (a.zip b).foldl (fun m (x, y) => max m (x - y).abs) 0
+
+/-- The Lotka–Volterra right-hand side at time `0`, component `c`. -/
+def lvComp (c : Fin 2) (u : Float^[2]) : Float := (Examples.lotkaVolterraRhs 0 u)[c]
+
+/-- `gradient`, `jacobian` and `hessian` against `optimize.approx_fprime`,
+`scipy.differentiate.jacobian` / `hessian` and the analytic values; the accuracy of their automatic
+step (printed, and the measured ranges are checked).
+
+* `forward1` with `some 1.4901161193847656e-8` is the formula of `approx_fprime`
+  (`(f (x + ε eᵢ) - f x) / ε`, the same operations): the entries agree to `1e-13`; measured `0`.
+* `central2` with `h = 1e-5` against the analytic values and SciPy's: the bound is the truncation
+  `h² M₃ / 6` (Rosenbrock: `M₃ = |∂³f/∂x₀³| ≤ 3000`; the Lotka–Volterra right-hand side is
+  bilinear, `M₃ = 0`) plus the rounding `8 machinePrec max |f| / h`, and SciPy's error estimate
+  where it is compared with SciPy. Measured: Rosenbrock `4.9e-8` (bound `5.4e-8`), Lotka–Volterra
+  `6.2e-10`.
+* `hessian` with `h = 1e-4`: truncation `h² M₄ / 12` (`M₄ = 2400`) plus rounding
+  `8 machinePrec max |f| / h²`. Measured: Rosenbrock `6.2e-7` (bound `6.3e-6`).
+* The automatic step against the analytic values, Rosenbrock gradient (measured / bound):
+  `central2` `2.2e-8 / 1e-7`, `forward1` `1.1e-5 / 1e-4`, `central4` `4.2e-12 / 1e-10`;
+  Lotka–Volterra Jacobian `4.8e-11`, `0`, `1.6e-12` (bound `1e-8`); Hessian of Rosenbrock
+  `3.5e-6` (bound `1e-4`), of the Lotka–Volterra components `0` (bound `1e-5`). -/
+def testSciPyGradient : IO Unit := do
+  let xr : Float^[2] := ⊞[-1.2, 1.0]
+  let xl : Float^[2] := ⊞[10.0, 5.0]
+  let eps : Float := 1.4901161193847656e-08
+  let machEps : Float := 2.220446049250313e-16
+  let gr := entries1 (Derivatives.gradient rosenF xr Stencil.forward1 (some eps))
+  let jl := entries2 (Derivatives.jacobian (Examples.lotkaVolterraRhs 0) xl Stencil.forward1
+    (some eps))
+  IO.println s!"FD approx_fprime: rosenbrock {sci (maxDiff gr approxRosen)}, lotkaVolterra {sci (maxDiff jl approxLV)}"
+  expect "approx_fprime rosenbrock" (maxDiff gr approxRosen ≤ 1e-13) s!"{maxDiff gr approxRosen}"
+  expect "approx_fprime lotkaVolterra" (maxDiff jl approxLV ≤ 1e-13) s!"{maxDiff jl approxLV}"
+  -- central differences with the step `1e-5`
+  let h : Float := 1e-5
+  let g := entries1 (Derivatives.gradient rosenF xr Stencil.central2 (some h))
+  let j := entries2 (Derivatives.jacobian (Examples.lotkaVolterraRhs 0) xl Stencil.central2 (some h))
+  let tolR := h * h * 3000 / 6 + 8 * machEps * 25 / h
+  let tolL := 8 * machEps * 40 / h
+  IO.println s!"FD central2 h=1e-5: rosenbrock gradient |sci| {sci (maxDiff g sciJacRosen)} |exact| {sci (maxDiff g [-215.6, -88])} (bound {sci tolR}); lotkaVolterra |sci| {sci (maxDiff j sciJacLV)} |exact| {sci (maxDiff j [-3.5, -10, 5, 7])} (bound {sci tolL})"
+  expect "central2 rosenbrock exact" (maxDiff g [-215.6, -88] ≤ tolR)
+  expect "central2 rosenbrock sci" (maxDiff g sciJacRosen ≤ tolR + 1e-13)
+  expect "central2 lotkaVolterra exact" (maxDiff j [-3.5, -10, 5, 7] ≤ tolL)
+  expect "central2 lotkaVolterra sci" (maxDiff j sciJacLV ≤ tolL + 1e-13)
+  -- the Hessian with the step `1e-4`
+  let hh : Float := 1e-4
+  let H := entries2 (Derivatives.hessian rosenF xr (some hh))
+  let tolH := hh * hh * 2400 / 12 + 8 * machEps * 25 / (hh * hh)
+  let tolHL := 8 * machEps * 40 / (hh * hh)
+  let H0 := entries2 (Derivatives.hessian (lvComp 0) xl (some hh))
+  let H1 := entries2 (Derivatives.hessian (lvComp 1) xl (some hh))
+  IO.println s!"FD hessian h=1e-4: rosenbrock |sci| {sci (maxDiff H sciHessRosen)} |exact| {sci (maxDiff H [1330, 480, 480, 200])} (bound {sci tolH}); lotkaVolterra |exact| {sci (maxDiff H0 [0, -1, -1, 0])}, {sci (maxDiff H1 [0, 1, 1, 0])} (bound {sci tolHL})"
+  expect "hessian rosenbrock exact" (maxDiff H [1330, 480, 480, 200] ≤ tolH)
+  expect "hessian rosenbrock sci" (maxDiff H sciHessRosen ≤ tolH + 1e-9)
+  expect "hessian lotkaVolterra 0 exact" (maxDiff H0 [0, -1, -1, 0] ≤ tolHL)
+  expect "hessian lotkaVolterra 0 sci" (maxDiff H0 sciHessLV0 ≤ tolHL + 1e-8)
+  expect "hessian lotkaVolterra 1 exact" (maxDiff H1 [0, 1, 1, 0] ≤ tolHL)
+  expect "hessian lotkaVolterra 1 sci" (maxDiff H1 sciHessLV1 ≤ tolHL + 1e-8)
+  -- SciPy against the analytic values (its own error estimates)
+  expect "sci jacobian rosenbrock" (maxDiff sciJacRosen [-215.6, -88] ≤ 1e-12)
+  expect "sci hessian rosenbrock" (maxDiff sciHessRosen [1330, 480, 480, 200] ≤ 1e-10)
+  -- the automatic step
+  let boundsG : List Float := [1e-7, 1e-4, 1e-10]
+  let boundsJ : List Float := [1e-8, 1e-8, 1e-8]
+  for si in [0, 1, 2] do
+    let ga := entries1 (gradientWith si rosenF xr none)
+    let ja := entries2 (jacobianWith si (Examples.lotkaVolterraRhs 0) xl none)
+    IO.println s!"FD auto stencil {si}: rosenbrock gradient {sci (maxDiff ga [-215.6, -88])}; lotkaVolterra jacobian {sci (maxDiff ja [-3.5, -10, 5, 7])}"
+    expect s!"auto gradient {si}" (maxDiff ga [-215.6, -88] ≤ boundsG[si]!)
+    expect s!"auto jacobian {si}" (maxDiff ja [-3.5, -10, 5, 7] ≤ boundsJ[si]!)
+  let Ha := entries2 (Derivatives.hessian rosenF xr none)
+  let H0a := entries2 (Derivatives.hessian (lvComp 0) xl none)
+  let H1a := entries2 (Derivatives.hessian (lvComp 1) xl none)
+  IO.println s!"FD auto hessian: rosenbrock {sci (maxDiff Ha [1330, 480, 480, 200])}; lotkaVolterra {sci (maxDiff H0a [0, -1, -1, 0])}, {sci (maxDiff H1a [0, 1, 1, 0])}"
+  expect "auto hessian rosenbrock" (maxDiff Ha [1330, 480, 480, 200] ≤ 1e-4)
+  expect "auto hessian lotkaVolterra" (maxDiff H0a [0, -1, -1, 0] ≤ 1e-5 && maxDiff H1a [0, 1, 1, 0] ≤ 1e-5)
+
+/-- `derivative` against `scipy.differentiate.derivative` (`order = 8` and `order = 2`) and the
+exact derivatives, on `sin` and `exp` at `x = 0.1, 0.5, 1, 2`.
+
+* Explicit step `0.5` (SciPy's initial step), `levels = 4`: the Richardson table converges in 10
+  evaluations (SciPy: 11) with `error ≤ 3e-11`; the value is within `2 error + 1e-14` of the
+  exact one and within `error + sciError + 1e-14` of SciPy's.
+* The automatic step (`≈ 6e-6 max 1 |x|`): rounding dominates, and the estimate can be `0` (`sin`
+  at `1`: both quotients agree to the last bit, the true error is `5e-12`), so the bound is the
+  rounding bound `4 machinePrec max 1 |f| / h` plus the estimates, not the estimate.
+* SciPy with `order = 2` hits `maxiter` (status `-2`): its own error estimate is `≈ 4e-7`, and its
+  value is within that of the exact one; ours agrees with it to that estimate. -/
+def testSciPyDerivative : IO Unit := do
+  let machEps : Float := 2.220446049250313e-16
+  let mut maxAuto : Float := 0
+  let mut maxExplicit : Float := 0
+  let mut maxEst : Float := 0
+  for c in sciDerRef do
+    let (f, df) := calcFn c.fn
+    let ex := df c.x
+    let name := s!"sci fn {c.fn} order {c.order} x {c.x}"
+    -- SciPy against the exact value, with its estimate
+    expect s!"{name} sci vs exact" ((c.df - ex).abs ≤ c.err) s!"{(c.df - ex).abs} > {c.err}"
+    -- the automatic step
+    let r := Derivatives.derivative f c.x
+    let h0 := Impl.FinDiff.Derivatives.autoStep (Stencil.central2 : Stencil Float 2) c.x
+    let noise := 4 * machEps * max 1 (f c.x).abs / h0
+    maxAuto := max maxAuto (r.value - ex).abs
+    expect s!"{name} auto vs exact" ((r.value - ex).abs ≤ r.error + noise)
+    expect s!"{name} auto vs sci" ((r.value - c.df).abs ≤ r.error + c.err + noise)
+    expect s!"{name} auto status" (r.status == .converged && r.evals == 4)
+    -- the step `0.5`
+    let r5 := Derivatives.derivative f c.x Stencil.central2 { step := some 0.5 }
+    maxExplicit := max maxExplicit (r5.value - ex).abs
+    expect s!"{name} h0.5 vs exact" ((r5.value - ex).abs ≤ 2 * r5.error + 1e-14)
+    expect s!"{name} h0.5 vs sci" ((r5.value - c.df).abs ≤ r5.error + c.err + 1e-14)
+    expect s!"{name} h0.5 converged" (r5.status == .converged && r5.levels == 4 && r5.evals == 10)
+    maxEst := max maxEst r5.error
+    expect s!"{name} h0.5 error" (r5.error ≤ 3e-11) s!"{r5.error}"
+    expect s!"{name} sci status" ((c.order == 8 && c.status == 0 && c.nfev == 11) ||
+      (c.order == 2 && c.status == -2))
+  IO.println s!"FD sci derivative: max |auto - exact| {sci maxAuto}, max |h0.5 - exact| {sci maxExplicit}, max h0.5 estimate {sci maxEst}"
+  expect "auto max error" (maxAuto ≤ 3e-10) s!"{maxAuto}"
+  expect "h0.5 max error" (maxExplicit ≤ 1e-14) s!"{maxExplicit}"
+
+/-- The SciPy references: `derivative`, `gradient` / `jacobian` / `hessian`, and the measured
+accuracy of the automatic step and the increases of the error estimate (the Findings of Phase 3 of
+`ai/notes/scilean_reborn_findiff_plan.md`). -/
+def testSciPy : IO Unit := do
+  testSciPyDerivative
+  testSciPyGradient
+  measureAutoStep
+  measureIncreases
+
 /-- Runs the tests of this module. -/
 def run : IO Unit := do
   testTypes
@@ -939,5 +1240,6 @@ def run : IO Unit := do
   testApply
   testDerivative
   testGradient
+  testSciPy
 
 end SciLeanRebornTests.FinDiff

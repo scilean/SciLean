@@ -617,6 +617,53 @@ passed to `Roots.newtonSystem` (examples only; the other areas do not change). C
 `diff.finite` to `done`, benchmark `diff.finite` (a 100-dimensional gradient and a `50 × 50`
 Jacobian).
 
+**Findings** (Phase 3, measured by `testSciPy`, `testDerivative` and `testGradient` of
+`SciLeanRebornTests/FiniteDifferences.lean`; SciPy 1.16.2, NumPy 2.3.3, `reference/plan_values.py`).
+
+- **Accuracy of the automatic step** of `derivative` (`central2`, default tolerances,
+  `h₀ = machinePrec ^ (1/3) · max 1 |x|`, `levels = 0 … 4`), relative error:
+  `sin` at `x = 1e-3`: `6e-12` (`levels = 0`), `3e-14` (`levels ≥ 1`); at `x = 1`: `9e-12`; at
+  `x = 1e3`: `6e-6` for `levels = 0` (truncation, `maxLevels`), `3e-11` for `levels ≥ 1`;
+  `exp` at `1e-3`: `2e-11` and `6e-12`; at `1`: `5e-12` and `1e-11`. Every run with `levels ≥ 1`
+  stops with `converged` at level 1 (4 evaluations; `1e3` for `sin` at level 2, 6 evaluations):
+  the default `rtol = 1e-8` is far above the rounding level `machinePrec / h ≈ 4e-11`, so with the
+  automatic step the Richardson table never goes beyond level 1 or 2. `exp` at `1e3` overflows:
+  the quotient is `NaN`, the status `stepTooSmall`, `levels = 0`, `evals = 4`.
+- **The estimate is not a bound at the rounding level.** `sin` at `1` with the automatic step has
+  `error = 0` (the two quotients agree to the last bit) while the true error is `5e-12`. The
+  tests therefore bound the automatic step by `4 machinePrec max 1 |f| / h₀` plus the estimates.
+- **`gradient` / `jacobian` / `hessian` with the automatic step**, Rosenbrock at `(-1.2, 1)`
+  (absolute error): gradient `2.2e-8` (`central2`), `1.1e-5` (`forward1`), `4.2e-12`
+  (`central4`); Hessian `3.5e-6` (entries `≈ 1e3`); Lotka–Volterra Jacobian at `(10, 5)` `4.8e-11`,
+  `0`, `1.6e-12` and Hessians of its components `0` (the function is bilinear, so the
+  differences are exact up to rounding).
+- **Agreement with SciPy.** `optimize.approx_fprime` (forward differences, `ε = 1.49e-8`):
+  `gradient` / `jacobian` with `forward1` and `some ε` agree **bitwise** (difference `0`).
+  `scipy.differentiate.derivative` (`order = 8`): `derivative` with `step = some 0.5` and
+  `levels = 4` agrees to `≤ 1e-14` (SciPy `11` evaluations, ours `10`; ours `|·−exact| ≤ 6e-15`);
+  with the automatic step to `≤ 4e-11`. SciPy's `order = 2` reaches `maxiter` (status `-2`, error
+  estimate `≈ 4e-7`); ours agrees with it to that estimate. `scipy.differentiate.jacobian` and
+  `hessian` agree with `central2` (`h = 1e-5`) and `hessian` (`h = 1e-4`) to the truncation of the
+  fixed step (`4.9e-8`, `6.2e-7`); SciPy's own values are within `3e-13` (Rosenbrock Jacobian) and
+  `7e-12` (Hessian) of the analytic ones.
+- **Increases of the error estimate before `converged`** (the "stop when the estimate stops
+  decreasing" clause of the phase text, which the contract does not have). 60 cases (`sin`, `exp`
+  at `x = 1e-3, 1, 1e3`; `central2`, `central4`, `forward1`; automatic step and `0.5`, `0.1`,
+  `0.01`; `levels = 1 … 4`, `rtol = atol = 0` for the estimates; 12 `exp(1e3)` cases skipped):
+  48 converge within 4 levels and **none** has an increase before the level that converges;
+  the 12 that do not converge are all `forward1` (order 1, `maxLevels`), and 2 of them, with the
+  automatic step (`h ≈ 1.5e-8`, rounding `≈ 1.5e-8` amplified by the combinations
+  `2 D(h/2) - D(h)`), have increasing estimates (`1.5e-8, 9.9e-9, 8.8e-8, 8.4e-8` for `sin` at 1).
+  Outside the converging prefix the estimate increases in 16 further runs (after convergence, so
+  not seen by the loop). The rule is not implemented; `forward1` with the automatic step is the
+  only place where it would matter, and there the value is already at the rounding level.
+- **`Float` details.** Reuse of points makes `central4` with `factor = 2` cost `12` evaluations
+  for `levels = 4` instead of `20`; `hessian` costs `1 + 2 n²` evaluations (19 for `n = 3`).
+  `factor = 1` repeats the points (no reuse) and divides by `0` in the table (`NaN` values,
+  `maxLevels`).
+- No theorem of `DerivativesSpec` is `Proof: hard` (all 15 are proved); `sorry` and `GAP` were
+  not needed.
+
 ## Phase 4: Grid operators
 
 Implement `Operators.lean`: `apply` / `applyInPlace` with boundary conditions (reusing
