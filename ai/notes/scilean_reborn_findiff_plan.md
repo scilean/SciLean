@@ -24,9 +24,13 @@ use the final signatures (see "API at a glance"). Implemented are the data and a
 `Types.lean` (`Stencil.isSymmetric`, `Reconstruction.order` / `ghostCells` and the `ε` / `p`
 defaults of its constructors, the `Config` defaults, `Result.succeeded`), the literal compact
 scheme data in `Compact.lean` (`first4`, `first6`, `second4`, `Closure.first3`, `Closure.second3`)
-and the Mathlib-only Theory definitions. Still `sorry` are the entry points of the topic files,
-`Internal/Impl/Compact.lean` (`bands`, `rightSide`) and the Spec and Theory theorems; Phases 2–7
-implement and prove them, one topic each.
+and the Mathlib-only Theory definitions. Phase 2 (Stencils) is done: `fornberg`,
+`Stencil.uniform`, the named stencils, `Stencil.applyAt` / `apply` / `applyInPlace` with every
+`Boundary`, and all 15 theorems of `StencilsSpec.lean` are proved (no `sorry`, axioms only
+`propext`, `Classical.choice`, `Quot.sound`); `pde.stencils` is `done`. Still `sorry` are the
+entry points of the other topic files, `Internal/Impl/Compact.lean` (`bands`, `rightSide`) and
+their Spec and Theory theorems; Phases 3–7 implement and prove them, one topic each. Open for the
+owner before Phase 4: the order of the `oneSided` rows (Phase 2 Findings).
 
 ## Scope
 
@@ -565,6 +569,19 @@ Vandermonde solve, nonuniform nodes, every boundary on small arrays, order of co
   out-of-range read: the derivative of the interpolant of all `n` nodes (`0` if `n ≤ derivative`).
 - `m ≥ k`: `fornberg` short-circuits to the zero weights.
 - The scale `h ^ derivative` is computed once per call.
+- Layout for later phases: `Internal/Impl/Stencils.lean` (`fornberg` with `prodDiff`, `newRow`,
+  `oldRow`, `nodeStep`, `table`; `read`, `reach`, `boundaryWeights`, `Stencil.isOneSided`,
+  `Stencil.nodeSum`, `applyInPlace`), `Internal/Theory/Stencils.lean` (`fornbergWeights_moments`,
+  `_unique`, `_of_le`, `_eq_lagrange`, `truncationError_le_of_moments`) and
+  `Internal/Theory/Fornberg.lean` (Mathlib-only mirror `fornbergRec`, proved equal to
+  `fornbergWeights`). The Impl and Spec share the named `Stencil.isOneSided` and
+  `Stencil.nodeSum`: inline `match`es are distinct matcher constants and do not unify.
+- For Phase 4: `Stencil.applyInPlace_get_of_ne_oneSided` (entry = sum of `read` over `i + oⱼ`,
+  `bc ≠ .oneSided`) and `Stencil.applyInPlace_get_interior` (nodes whose stencil fits, every
+  `bc`) are in `Internal/Spec/Stencils.lean`; `toMatrix` / `tridiagonal` should build on them.
+- `applyInPlace` never reads `dst`; entry `i` is `Spec.FinDiff.entry s bc h u i`. For `n < k`
+  and `oneSided` the window is the whole grid, so `toMatrix` rows there are not the `k`-node ones.
+- The Spec statements `fornberg_moments` / `fornberg_unique` take `m < k` but do not need it.
 
 **Findings.**
 
