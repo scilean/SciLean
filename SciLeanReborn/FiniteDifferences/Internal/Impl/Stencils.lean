@@ -269,36 +269,49 @@ def windowSum {n N : ℕ} (W : R^[N]) (w r a : ℕ) (u : R^[n]) : R := Id.run do
     acc := acc + tableGet W (r * w + j) * getIn u ((a + j : ℕ) : ℤ)
   return acc
 
+/-- Whether the boundary treatment is `oneSided`. -/
+def isOneSided (bc : Boundary R) : Bool :=
+  match bc with
+  | .oneSided => true
+  | _ => false
+
+/-- The weighted sum of the node `i` (before the division by `h ^ derivative`): `lr = reach
+s.offsets`, `nl`, `nr` the numbers of left and right boundary nodes of `oneSided` (`0` otherwise)
+and `W` the table of `boundaryWeights`.
+
+* interior node (`lr.1 ≤ i` and `i + lr.2 < n`): `interiorSum`, for every `bc`;
+* other node, `oneSided`: `windowSum` with the row of the node in `W` (`i < lr.1`: window `0 …`,
+  row `i`; otherwise window `n - w …`, row `nl + (i - (n - nr))`);
+* other node, other `bc`: `ghostSum` with the values of `read`. -/
+def nodeSum {k n : ℕ} (s : SciLeanReborn.FinDiff.Stencil R k) (bc : Boundary R) (h : R)
+    (u : R^[n]) (lr : ℕ × ℕ) (isOneSided : Bool) (nl nr : ℕ) (W : R^[(nl + nr) * min k n])
+    (i : ℕ) : R :=
+  if lr.1 ≤ i && i + lr.2 < n then interiorSum s u i
+  else if isOneSided then
+    if i < lr.1 then windowSum W (min k n) i 0 u
+    else windowSum W (min k n) (nl + (i + nr - n)) (n - min k n) u
+  else ghostSum s bc h u i
+
 /-- The stencil applied to the grid data `u` with the boundary treatment `bc`, written into `dst`:
 `dst[i] = (∑ⱼ wⱼ u_{i + oⱼ}) / h ^ derivative` (the division once per node, by `h ^ derivative`
-computed once); one loop that writes each entry of `dst` once and never reads it.
-
-* interior node (`L ≤ i` and `i + Rr < n`, see `reach`): `interiorSum`, for every `bc`;
-* other node, `oneSided`: `windowSum` with the precomputed `boundaryWeights` row of the node
-  (`i < L`: window `0 …`, row `i`; otherwise window `n - w …`, row `nl + (i - (n - nr))`);
-* other node, other `bc`: `ghostSum` with the values of `read`.
+computed once); one loop that writes each entry of `dst` once and never reads it. The sum of a
+node is `nodeSum`, the weights of the boundary nodes of `oneSided` are precomputed by
+`boundaryWeights`.
 
 Cost `O(n k)` plus `O((L + Rr) w² m)` for the boundary weights (`oneSided` only). -/
 def applyInPlace {k n : ℕ} (s : SciLeanReborn.FinDiff.Stencil R k) (bc : Boundary R) (h : R)
     (u : R^[n]) (dst : R^[n]) : R^[n] :=
   let lr : ℕ × ℕ := reach s.offsets
-  let isOneSided : Bool := match bc with | .oneSided => true | _ => false
-  let nl : ℕ := if isOneSided then min n lr.1 else 0
-  let nr : ℕ := if isOneSided then min (n - nl) lr.2 else 0
-  let w : ℕ := min k n
+  let os : Bool := isOneSided bc
+  let nl : ℕ := if os then min n lr.1 else 0
+  let nr : ℕ := if os then min (n - nl) lr.2 else 0
   let W : R^[(nl + nr) * min k n] := boundaryWeights s n nl nr
   let hm : R := h ^ s.derivative
   Id.run do
     let mut dst := dst
     for_all_fast hi : i in 0...n do
       have hi' : i < n := (Std.Rco.mem_iff.mp hi).2
-      let v : R :=
-        if lr.1 ≤ i && i + lr.2 < n then interiorSum s u i
-        else if isOneSided then
-          if i < lr.1 then windowSum W w i 0 u
-          else windowSum W w (nl + (i + nr - n)) (n - w) u
-        else ghostSum s bc h u i
-      dst := dst.set ⟨i, hi'⟩ (v / hm)
+      dst := dst.set ⟨i, hi'⟩ (nodeSum s bc h u lr os nl nr W i / hm)
     return dst
 
 end Stencil

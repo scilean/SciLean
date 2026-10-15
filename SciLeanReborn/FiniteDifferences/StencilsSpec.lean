@@ -2,6 +2,7 @@ module
 
 public import SciLeanReborn.FiniteDifferences.Stencils
 public import SciLeanReborn.FiniteDifferences.Internal.Theory.Stencils
+public import SciLeanReborn.FiniteDifferences.Internal.Spec.Stencils
 public import Mathlib.Algebra.BigOperators.Group.Finset.Basic
 public import Mathlib.Algebra.Polynomial.Eval.Defs
 public import Mathlib.Analysis.Calculus.IteratedDeriv.Defs
@@ -134,14 +135,14 @@ theorem Stencil.apply_periodic {k n : ℕ} (s : Stencil ℝ k) (h : ℝ) (u : �
     (hv : ∀ i : ℤ, v (i + n) = v i) (hu : ∀ i : Fin n, u[i] = v i) (i : Fin n) :
     (s.apply .periodic h u)[i] =
       (∑ j : Fin k, s.weights[j] * v ((i : ℤ) + s.offsets[j])) / h ^ s.derivative :=
-  sorry
+  Spec.FinDiff.Stencil.apply_periodic s h u v hv hu i
 
 /-- The pure variant is the in-place one run into a fresh buffer: the result does not depend on
 the buffer `dst`.
 Proof: routine (`applyInPlace` never reads `dst`). -/
 theorem Stencil.applyInPlace_eq_apply {k n : ℕ} (s : Stencil ℝ k) (bc : Boundary ℝ) (h : ℝ)
     (u dst : ℝ^[n]) : s.applyInPlace bc h u dst = s.apply bc h u :=
-  sorry
+  Spec.FinDiff.Stencil.applyInPlace_eq_apply s bc h u dst
 
 /-- At an interior node (all `i + oⱼ` inside `0, …, n - 1`) `apply` reads only grid values, for
 every boundary treatment: `(apply s bc h u)[i] = (∑ⱼ wⱼ u_{i + oⱼ}) / h ^ derivative`.
@@ -150,6 +151,6 @@ theorem Stencil.apply_interior {k n : ℕ} (s : Stencil ℝ k) (bc : Boundary �
     (u : ℝ^[n]) (i : Fin n) (j : Fin k → Fin n)
     (hj : ∀ l, ((j l : Fin n) : ℤ) = (i : ℤ) + s.offsets[l]) :
     (s.apply bc h u)[i] = (∑ l, s.weights[l] * u[j l]) / h ^ s.derivative :=
-  sorry
+  Spec.FinDiff.Stencil.apply_interior s bc h u i j hj
 
 end SciLeanReborn.FinDiff
