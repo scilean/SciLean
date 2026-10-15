@@ -283,19 +283,36 @@ def heatUntil (m : ℕ) (t1 : Float) : ODE.FinalResult Float (Float^[2 * m + 1])
 
 /-! ## Finite differences
 
-The area is a skeleton (bodies are `sorry`), so these examples are `noncomputable` and only
-compile; `scileantests` does not run them. -/
+Numerical differentiation of functions (`derivative`, `gradient`, `jacobian`, `hessian`) is
+implemented, so its examples are computable and `scileantests` runs them; the other topics
+(`poisson`, `wenoStep`, `advection`, ...) are still the skeleton (bodies are `sorry`), so those
+examples are `noncomputable` and only compile. -/
 
 /-- The derivative of `sin` at `1` by Richardson-extrapolated central differences (the stencil
 `central2`, the default), with the automatic step; `value` is `cos 1`, `error` the estimate
 and `status` the stopping reason. -/
-noncomputable def sinDerivative : FinDiff.Derivatives.Result Float :=
+def sinDerivative : FinDiff.Derivatives.Result Float :=
   FinDiff.Derivatives.derivative Float.sin 1 FinDiff.Stencil.central2
 
 /-- The Jacobian of `(x, y) ↦ (x y, x + sin y)` at `(1, 2)`, by central differences. -/
-noncomputable def jacobianExample : Float^[2, 2] :=
+def jacobianExample : Float^[2, 2] :=
   FinDiff.Derivatives.jacobian (fun x : Float^[2] => ⊞[x[0] * x[1], x[0] + Float.sin x[1]])
     ⊞[1.0, 2.0]
+
+/-- L-BFGS on Rosenbrock from `(-1.2, 1)` with the gradient by central differences (the
+automatic step) as the `fg` oracle. The finite-difference gradient has an error of about
+`1e-9` near the minimum, so the default `gtol = 1e-8` is at the noise level: the tolerance is
+`1e-5`, which the noise can reach. -/
+def rosenbrockFD : Optim.Result Float (Float^[2]) :=
+  Optim.minimize
+    (fun x => ((rosenbrock x).1, FinDiff.Derivatives.gradient (fun y => (rosenbrock y).1) x))
+    ⊞[-1.2, 1.0] .lbfgs { gtol := 1e-5 }
+
+/-- The circle–line system of `circleLine` by Newton's method, the Jacobian by central
+differences (the automatic step). -/
+def circleLineFD : Roots.Result (Float^[2]) :=
+  let F : Float^[2] → Float^[2] := fun x => ⊞[x[0] * x[0] + x[1] * x[1] - 1, x[0] - x[1]]
+  Roots.newtonSystem (fun x => (F x, FinDiff.Derivatives.jacobian F x)) ⊞[1.0, 0.0]
 
 /-- The 1D Poisson problem `-u'' = 1` on `(0, 1)` with `u(0) = u(1) = 0`: 99 interior nodes of
 spacing `h = 0.01`, solved through the tridiagonal operator. The exact solution is

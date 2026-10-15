@@ -1233,6 +1233,35 @@ def testSciPy : IO Unit := do
   measureAutoStep
   measureIncreases
 
+/-- The finite-difference examples of `Examples.lean`: the derivative of `sin`, the Jacobian, an
+L-BFGS run on Rosenbrock with the FD gradient and Newton on the circle–line system with the FD
+Jacobian. The FD gradient is compared with the analytic one through `rosenbrockMin`. -/
+def testExamples : IO Unit := do
+  let d := Examples.sinDerivative
+  IO.println s!"sinDerivative: {d.value}, error {d.error}, status {repr d.status}"
+  expectNear "sinDerivative value" d.value (Float.cos 1) 1e-8
+  expect "sinDerivative status" (d.status != .stepTooSmall)
+  let J := Examples.jacobianExample
+  let e (i j : Fin 2) : Float := J[i, j]
+  expectNear "jacobianExample [0,0]" (e 0 0) 2 1e-6
+  expectNear "jacobianExample [0,1]" (e 0 1) 1 1e-6
+  expectNear "jacobianExample [1,0]" (e 1 0) 1 1e-6
+  expectNear "jacobianExample [1,1]" (e 1 1) (Float.cos 2) 1e-6
+  let r := Examples.rosenbrockFD
+  let m := Examples.rosenbrockMin
+  IO.println s!"rosenbrockFD: status {repr r.status}, x ({r.x[0]}, {r.x[1]}), iterations \
+    {r.iterations}, evals {r.evals}; rosenbrockMin: status {repr m.status}, iterations \
+    {m.iterations}, evals {m.evals}"
+  expect "rosenbrockFD status" (r.status == m.status)
+  expectNear "rosenbrockFD x0" r.x[0] 1 1e-4
+  expectNear "rosenbrockFD x1" r.x[1] 1 1e-4
+  expect "rosenbrockFD iterations" (r.iterations ≤ 2 * m.iterations + 10)
+  let c := Examples.circleLineFD
+  let s2 := 1 / Float.sqrt 2
+  expect "circleLineFD status" (c.status == .converged)
+  expectNear "circleLineFD x" c.x[(0 : Fin 2)] s2 1e-10
+  expectNear "circleLineFD y" c.x[(1 : Fin 2)] s2 1e-10
+
 /-- Runs the tests of this module. -/
 def run : IO Unit := do
   testTypes
@@ -1241,5 +1270,6 @@ def run : IO Unit := do
   testDerivative
   testGradient
   testSciPy
+  testExamples
 
 end SciLeanRebornTests.FinDiff
