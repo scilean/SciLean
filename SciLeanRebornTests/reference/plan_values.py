@@ -1497,3 +1497,66 @@ xe_it = np.array([(i + 1) * (n_it - i) / 2 for i in range(n_it)])
 print("benchmark linalg.iterative: n = 1000, rtol = 1e-10: scipy info", info_it,
       " x_max", repr(float(x_it.max())), " |x - exact|_max", float(np.abs(x_it - xe_it).max()),
       " exact max", repr(float(xe_it.max())))
+
+# Finite differences: stencils (`SciLeanRebornTests/FiniteDifferences.lean`, `testFornberg`).
+# `fornberg_vandermonde` is the defining linear system of the weights, the reference for the
+# recursion at arbitrary nodes: `sum_j w_j (x_j - x0)^q = m! delta_{qm}`, `q < k`.
+from fractions import Fraction
+from math import factorial
+
+print(f"finite differences: stencils (NumPy {np.__version__})")
+
+
+def fornberg_vandermonde(nodes, x0, m):
+    nodes = np.asarray(nodes, dtype=float)
+    k = len(nodes)
+    V = np.vander(nodes - x0, k, increasing=True)  # V[j, q] = (x_j - x0)^q
+    c = np.zeros(k)
+    if m < k:
+        c[m] = factorial(m)
+    return np.linalg.solve(V.T, c)
+
+
+def fornberg_exact(nodes, x0, m):
+    """The same solve in exact rational arithmetic (Gauss-Jordan on `Fraction`s)."""
+    k = len(nodes)
+    A = [[(Fraction(nodes[j]) - x0) ** q for j in range(k)] for q in range(k)]
+    b = [Fraction(factorial(m)) if q == m else Fraction(0) for q in range(k)]
+    for i in range(k):
+        p = next(r for r in range(i, k) if A[r][i] != 0)
+        A[i], A[p], b[i], b[p] = A[p], A[i], b[p], b[i]
+        for r in range(k):
+            if r != i and A[r][i] != 0:
+                f = A[r][i] / A[i][i]
+                A[r] = [a - f * c for a, c in zip(A[r], A[i])]
+                b[r] -= f * b[i]
+    return [b[i] / A[i][i] for i in range(k)]
+
+
+def den_and_nums(ws):
+    from math import lcm
+    d = 1
+    for w in ws:
+        d = lcm(d, w.denominator)
+    return d, [int(w * d) for w in ws]
+
+
+# Fornberg's 1988 tables as `(m, k, denominator, numerators)`: centred nodes `-(k-1)/2 ... (k-1)/2`
+# (`k = p + 1` points for the accuracy orders `p = 2, 4, 6, 8`) and forward nodes `0 ... n`; the
+# rows of the Lean test `centredTable` and `forwardTable` (the classical tables, e.g. `m = 1`,
+# `k = 5`: `(12, [1, -8, 0, 8, -1])`; `m = 2`, `k = 5`: `(12, [-1, 16, -30, 16, -1])`)
+print("centred table rows (m, k, den, nums):")
+for m in (1, 2, 3, 4):
+    for k in (3, 5, 7, 9):
+        nodes = list(range(-(k // 2), k // 2 + 1))
+        d, nums = den_and_nums(fornberg_exact(nodes, 0, m))
+        print(f"  ({m}, {k}, {d}, {nums}),")
+print("forward table rows (m, k, den, nums):")
+for m in (1, 2):
+    for k in range(m + 1, 11):
+        d, nums = den_and_nums(fornberg_exact(list(range(k)), 0, m))
+        print(f"  ({m}, {k}, {d}, {nums}),")
+for nodes, x0 in [([0.0, 0.1, 0.35, 0.7, 1.2], 0.3), ([-1.3, -0.4, 0.05, 0.9, 1.1, 2.0], 0.5)]:
+    for m in range(len(nodes) + 1):
+        w = fornberg_vandermonde(nodes, x0, m)
+        print(f"fornberg_vandermonde nodes {nodes} x0 {x0} m {m}:", repr(w.tolist()))

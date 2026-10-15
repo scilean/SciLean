@@ -2,6 +2,7 @@ module
 
 public import SciLeanReborn.Basic
 public import SciLeanReborn.FiniteDifferences.Types
+public import SciLeanReborn.FiniteDifferences.Internal.Impl.Stencils
 
 /-!
 # Finite differences: stencils
@@ -31,7 +32,7 @@ weights with `∑ⱼ wⱼ p(xⱼ) = p⁽ᵐ⁾(x₀)` for every polynomial `p` o
 the derivative of such a polynomial vanishes, and the weights are `0`. Repeated nodes give a
 division by zero (at `Float`, `inf` or `nan`). -/
 def fornberg {k : ℕ} (nodes : R^[k]) (x₀ : R) (m : ℕ) : R^[k] :=
-  sorry
+  Impl.FinDiff.fornberg nodes x₀ m
 
 /-- The stencil of the `m`-th derivative on the integer `offsets` (grid units, pairwise
 distinct): the weights are `fornberg` on the nodes `oⱼ` at `0` (unit spacing), so the value at
@@ -41,7 +42,7 @@ and `k - m` is odd (the leading error term of a symmetric stencil has the parity
 `derivative`, so it cancels): `order` is the exponent of the leading error term, which is what
 the Richardson extrapolation of `Derivatives.derivative` needs. -/
 def Stencil.uniform {k : ℕ} (offsets : Vector ℤ k) (m : ℕ) : Stencil R k :=
-  sorry
+  Impl.FinDiff.Stencil.uniform offsets m
 
 namespace Stencil
 
@@ -76,7 +77,7 @@ def secondCentral4 : Stencil R 5 := { Stencil.uniform #v[-2, -1, 0, 1, 2] 2 with
 /-- The stencil applied to a function at `x` with spacing `h`:
 `(∑ⱼ wⱼ f (x + oⱼ h)) / h ^ derivative`. The approximation of `f⁽ᵐ⁾ x`. -/
 def applyAt {k : ℕ} (s : Stencil R k) (f : R → R) (x h : R) : R :=
-  sorry
+  Impl.FinDiff.Stencil.applyAt s f x h
 
 /-- The stencil applied to the grid data `u : R^[n]` with the boundary treatment `bc`, written
 into the buffer `dst`: `dst[i] = (∑ⱼ wⱼ u_{i + oⱼ}) / h ^ derivative`, where a node outside
