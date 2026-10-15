@@ -34,8 +34,9 @@ tested against SciPy and benchmarked; `diff.finite` is `done`; see "Settled deta
 and the owner question under Phase 3. Still `sorry` are the entry points of the topic files of
 Phases 4–7 (`Operators`, `Reconstruction`, `ConservationLaws`, `Compact`),
 `Internal/Impl/Compact.lean` (`bands`, `rightSide`) and their Spec and Theory theorems; Phases 4–7
-implement and prove them, one topic each. Open for the
-owner before Phase 4: the order of the `oneSided` rows (Phase 2 Findings).
+implement and prove them, one topic each. Open for the owner before Phase 4: the order of the
+`oneSided` rows (Phase 2 Findings); open for the owner, not blocking: the stop "estimate stops
+decreasing" of `derivative` (question under Phase 3).
 
 ## Scope
 
@@ -607,8 +608,10 @@ Vandermonde solve, nonuniform nodes, every boundary on small arrays, order of co
 ## Phase 3: Numerical differentiation of functions [done]
 
 Implement `Derivatives.lean`: `derivative f x s cfg` (a stencil, central by default, Richardson
-table up to `cfg.levels`, exponents from `s.order` and `s.isSymmetric`, stop when the estimate stops decreasing or the step gets below
-`machinePrec · max 1 |x|`; `Result` with value, error estimate, evaluations, status),
+table up to `cfg.levels`, exponents from `s.order` and `s.isSymmetric`, stop when the estimate
+converges or the step gets below `machinePrec · max 1 |x|` (the clause "stop when the estimate stops
+decreasing" is not built, see the question below); `Result` with value, error estimate,
+evaluations, status),
 `gradient f x s step : R^[I]`, `jacobian f x s step : R^[J, I]`,
 `hessian f x step : R^[I, I]` (central second differences, symmetrized), with the automatic step from `machinePrec` and the scale of
 `x`. Theory: the Richardson recurrence and its order gain for even expansions (from Taylor),
