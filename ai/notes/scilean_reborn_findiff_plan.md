@@ -276,9 +276,10 @@ Choices made in `FiniteDifferences/Types.lean` (names may still change at the re
   and `n`; further ghosts of wide stencils are by linear extrapolation of the two nearest nodes.
   `neumann left right` gives the end derivatives; ghosts `u₋ⱼ = u_j - 2 j h left`,
   `uₙ₋₁₊ⱼ = u_{n-1-j} + 2 j h right`. `oneSided` uses shifted Fornberg stencils of the same width.
-  `periodic` is indices modulo `n`. `Reconstruction.ghostCells` is the number of ghost cells per
-  side (`2, 3, 2, 3, 3` for `eno2, eno3, weno3, weno5, wenoZ5`). The extrapolation rule for wide
-  Dirichlet stencils is a choice for the review (alternative: require the caller to pad).
+  `periodic` is indices modulo `n`. `Reconstruction.ghostCells` is the number of ghost cells
+  provided per side (`2, 3, 2, 3, 3` for `eno2, eno3, weno3, weno5, wenoZ5`); see the interface
+  convention below. The extrapolation rule for wide Dirichlet stencils is a choice for the review
+  (Q3).
 - **Default `ε` and `p`.** Jiang–Shu `ε = 1e-6`, `p = 2` for `weno3`/`weno5`; Borges et al.
   `ε = 1e-40`, `p = 1` for `wenoZ5`. They are constructor arguments, not defaults; the values are
   quoted from memory and unchecked (docstrings say so).
@@ -323,6 +324,105 @@ Choices made in `FiniteDifferences/Types.lean` (names may still change at the re
 - **Spec helpers.** The Spec files define `cellAverage`, `IsWindow`, `totalVariation`,
   `Compact.residual`, `Compact.Closure.residual` and `Derivatives.unitVec`, used only in
   statements.
+
+**Interface convention (settled).** `reconstruct method bc ū` returns `(u⁻, u⁺)` with
+`u⁻ᵢ = u⁻ᵢ₊₁/₂` and `u⁺ᵢ = u⁺ᵢ₊₁/₂` for `i = 0, …, n - 1`: `n` interfaces, the interface `i + 1/2`
+being the right end of cell `i`. With `periodic` the interface `n - 1/2` lies between cells `n - 1`
+and `0`; otherwise it is the right end of the domain and uses ghost cells. The left end `-1/2` is
+not returned. For substencils of width `r = ghostCells` (`2, 3, 2, 3, 3`), `u⁻ᵢ₊₁/₂` reads the
+cells `i - (r - 1), …, i + r - 1` and `u⁺ᵢ₊₁/₂` the cells `i - (r - 2), …, i + r`; over
+`i = 0, …, n - 1` this needs `r - 1` ghost cells on the left and `r` on the right. A non-periodic
+`rhs` also needs the flux at `-1/2`, from the interface values `i = -1` (cells `-r, …, r - 1`
+resp. `-(r - 1), …, r`), which `rhs` computes internally from the ghost cells: `r` per side. So
+`ghostCells = r` is the number provided on each side, and `Types.lean` says so (it no longer
+speaks of `n + 1` interfaces).
+
+### Questions for the review: what the skeleton chose
+
+The answers below are tied to the names and signatures in the topic files. *Recommendation* is
+what the skeleton implements; the owner's decision may change it, and Phases 2–7 are then revised.
+
+- **Q1. Stencil representation.** *Skeleton:* (a), `Stencil R k` with `offsets : Vector ℤ k`,
+  `weights : R^[k]` (unit spacing), `derivative`, `order`; `Stencil.uniform offsets m` builds the
+  Fornberg stencil, the named stencils (`central2`, `central4`, `forward1`, …) are defined from
+  it. *Alternatives:* (b) weights only with a centred window, or `Fin k → ℤ` / `Array Int`
+  offsets. *Recommendation:* keep (a) with `Vector ℤ k`, which has the length in the type like
+  `weights` and `LU.perm`; (b) cannot express boundary closures or upwind stencils.
+- **Q2. Uniform grids.** *Skeleton:* explicit `h` on every entry point (`Stencil.apply s bc h u`,
+  `laplacian2D bc hx hy u`, `reconstruct`'s data is cell averages, `rhs … h u`); `UniformGrid R n`
+  (`x₀`, `h`, `node`) is used only by the examples and the exact solutions. *Alternative:* a
+  grid record argument everywhere. *Recommendation:* keep; a difference operator never needs
+  `x₀` and the record would be one more argument that is never read. Anisotropic spacings in 2D
+  are two arguments `hx hy`.
+- **Q3. Boundaries.** *Skeleton:* (a), `Boundary R` = `periodic | dirichlet left right |
+  neumann left right | oneSided`; the Dirichlet values are those at the ghost nodes `-1` and
+  `n`, wider stencils get linear extrapolation of the two nearest nodes; Neumann ghosts are
+  `u₋ⱼ = u_j - 2 j h left`; `oneSided` is shifted Fornberg stencils (requires `n ≥ k`).
+  *Alternatives:* (b) the caller supplies padded data (`R^[n + 2 g]`); for wide stencils, Dirichlet
+  with odd reflection about the boundary value instead of extrapolation. *Recommendation:* (a)
+  with the extrapolation as written; it is the weakest rule that keeps the operator affine in
+  `u` (which `toMatrix` needs) and it is documented per constructor. If the review prefers no
+  hidden rule, the replacement is requiring `k ≤ 3` for Dirichlet and Neumann (one ghost node
+  suffices) and sending wide stencils to `oneSided`.
+- **Q4. Numerical differentiation result.** *Skeleton:* (a) for `derivative`: `Derivatives.Result`
+  with `value`, `error` (distance to the previous Richardson level), `evals`, `levels`, `status`
+  (`converged`, `maxLevels`, `stepTooSmall`); `gradient`, `jacobian`, `hessian` return bare
+  tensors (`R^[I]`, `R^[J, I]`, `R^[I, I]`) with one formula per entry, no extrapolation.
+  `Config`: `kind := .central`, `step := 0` (automatic: `machinePrec^{1/3} · max 1 |x|` central,
+  `machinePrec^{1/2}` one-sided, `machinePrec^{1/4}` for `hessian`), `levels := 4`,
+  `factor := 2`, `rtol := 1e-8`, `atol := 1e-12`. *Alternatives:* (b) bare value;
+  `Result` also for `gradient`; other defaults (SciPy: `order = 8`, `maxiter = 10`,
+  `initial_step = 0.5`, `atol = 0`, `rtol = √eps`). *Recommendation:* (a) as written. The
+  defaults are choices for the review: `levels = 4` with `factor = 2` gives five rows, enough for
+  `O(h⁸)` central quotients; `rtol`/`atol` are `√eps`-scale, near what `Float` can resolve for the
+  automatic step.
+- **Q5. Operators.** *Skeleton:* all three from one stencil: `Stencil.apply` / `applyInPlace`
+  (closures for `cg`, `lanczos`), `Stencil.tridiagonal s bc h n : R^[n] × R^[n] × R^[n]` for
+  `solveTridiagonal` / `solveCyclicTridiagonal`, `Stencil.toMatrix s bc h n : R^[n, n]`;
+  `apply s bc h u = toMatrix … *ᵥ u + apply s bc h 0` (the matrix is the linear part).
+  2D: `Stencil.applyAxis s axis bc h u`, `laplacian2D` is the sum. `poisson1D left right h f`
+  returns an `Option`. *Alternatives:* operators as structures with a matrix field; a 2D Poisson
+  entry point with `cg`. *Recommendation:* as written (an operator is data of the stencil and
+  the boundary, which keeps the API able to hold SBP operators later); the 2D Poisson solve stays
+  an example.
+- **Q6. Reconstruction interface.** *Skeleton:* (a) as the entry point, `reconstruct method bc ū :
+  R^[n] × R^[n]` and `reconstructInPlace` (two destination buffers), with the interface
+  convention above; the window-level building blocks are public so that statements can name them
+  (`reconstructWindow`, `substencilWeights`, `substencilValues5`, `smoothnessIndicators5`,
+  `weno5Weights`, `wenoZ5Weights`, `enoShift`); the right-biased value is the left-biased one
+  on the mirrored window. *Alternative:* (b) only a biased reconstruction with a direction flag.
+  *Recommendation:* (a) with the window functions as the Theory-facing layer; Phase 5 may make
+  some of the window functions internal if they are not needed in statements.
+- **Q7. Conservation laws.** *Skeleton:* (a): `rhs` / `rhsInPlace scheme f bc h u` with
+  `Scheme.weno rec flux` and `Scheme.muscl lim flux`, `Flux.eval`, `Flux.globalSpeed`,
+  `Limiter.phi`, `cflStep f' u h cfl`, and `sspRK2`, `sspRK3 : ODE.Tableau R _` (used with
+  `ODE.Method.custom`); time stepping only through the ODE area. *Alternative:* (b) a
+  `solveConservationLaw` with a CFL-based step. *Recommendation:* (a); (b) is a two-line wrapper
+  the review can ask for. Rusanov monotonicity is not claimed (see above): the Spec states
+  consistency, `rusanov = laxFriedrichs (max |f' a| |f' b|)`, and monotonicity of Lax–Friedrichs.
+- **Q8. Proved and measured.** *Skeleton:* as listed in Q8 of the phase text: the Spec files state
+  at `ℝ` the Vandermonde system and uniqueness, exactness and Taylor bounds, closed forms,
+  Richardson `O(h⁴)`, matrix/band/operator agreement, positive definiteness, convexity and
+  bounds of the WENO weights, flux consistency and monotonicity, conservation, Sweby's region,
+  the SSP identities, dominance of the compact systems; `Proof: hard`: the eigenvalues,
+  `weno5Weights_smooth`, `wenoZ5Weights_smooth` and the `weno5` / `wenoZ5` fifth-order
+  statements; `Proof: planned`: `euler_tvd_laxFriedrichs` (Harten). Measured only: orders at
+  `Float`, overshoots, timings. *Recommendation:* as written; the smooth-data statements assume
+  fixed `ε > 0` and conservative smoothness (`C⁵`/`C⁶`) and are the ones to relax or drop first
+  if proofs stall.
+- **Q9. Compact schemes.** *Skeleton:* kept: `Compact R` (`derivative`, `α`, `a`, `b`, `closure`),
+  `Compact.first4`, `first6`, `second4`, closures `Closure.first3`, `second3`, and
+  `Compact.apply c bc h u : Option` (periodic through `solveCyclicTridiagonal`, otherwise the
+  closure at both ends and `solveTridiagonal`). *Alternatives:* drop Phase 7; add pentadiagonal
+  and spectral-like families. *Recommendation:* keep Phase 7 last and optional, as written;
+  Lele's closure `α₀ = 2` is not diagonally dominant, so its solvability is a Phase 7 statement,
+  and the first-row closure is third order (the global order of `first6` is limited by it).
+- **Q10. Performance targets (N9).** *Skeleton:* none beyond the signatures: in-place variants
+  `applyInPlace`, `applyAxisInPlace`, `laplacian1DInPlace`, `laplacian2DInPlace`,
+  `reconstructInPlace`, `rhsInPlace` (pure variants defined from them), so that the loops can be
+  allocation-free. *Alternative:* a native kernel (gap N9). *Recommendation:* the targets of the
+  phase text (`O(n k)`, no allocation in the loop, a small factor of NumPy-vectorized code for
+  `n = 10⁴ … 10⁵`, benchmarks `pde.operators` and `pde.conservation`); native kernels stay gap N9.
 
 ## Phase 2: Stencils
 
@@ -385,7 +485,8 @@ values. Theory (Mathlib only): the substencil coefficients `c_{rj}` and their ex
 linear-weight identity, convexity and the min/max bound, the smooth-data asymptotics (`Proof:
 hard`, stated with explicit constants where possible). Spec: `weno5` / `wenoZ5` / `eno3` at `ℝ`
 equal the Theory formulas; the base theorems. Tests: the NumPy reference (Phase 1's
-`plan_values.py` section), exact polynomial reconstructions (degree `≤ 4` recovered to rounding),
+`plan_values.py` section), exact polynomial reconstructions (degree `< r`, `r` the substencil
+width `ghostCells`, recovered to rounding; nonlinear weights do not reproduce higher degrees),
 measured orders on `sin` (WENO5 fifth order, WENO-Z at critical points better than WENO-JS),
 non-oscillation on a step (overshoot measured, in Findings). Comparison row `pde.weno` to
 `done`, benchmark `pde.weno` (WENO5 reconstruction at `n = 10⁵`).

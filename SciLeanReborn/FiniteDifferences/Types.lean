@@ -199,9 +199,12 @@ def Reconstruction.order : Reconstruction R → ℕ
   | .weno5 _ _ => 5
   | .wenoZ5 _ _ => 5
 
-/-- The number of ghost cells needed on each side of the `n` cells so that both one-sided values
-`u⁻ᵢ₊₁/₂`, `u⁺ᵢ₊₁/₂` are defined at all `n + 1` interfaces `-1/2, …, n - 1/2` of the cells:
-the width `r` of the substencils (`2`, `3`, `2`, `3`, `3`). -/
+/-- The number of ghost cells provided on each side of the `n` cells so that both one-sided
+values `u⁻ᵢ₊₁/₂`, `u⁺ᵢ₊₁/₂` are defined at the `n` interfaces `i + 1/2`, `i = 0, …, n - 1`
+returned by `reconstruct`: the width `r` of the substencils (`2`, `3`, `2`, `3`, `3`). The
+right side needs `r` cells (`u⁺` of the last interface) and the left side `r - 1`; the
+right-hand side of a non-periodic scheme also needs the interface `-1/2`, hence `r` on both
+sides. -/
 def Reconstruction.ghostCells : Reconstruction R → ℕ
   | .eno2 => 2
   | .eno3 => 3
