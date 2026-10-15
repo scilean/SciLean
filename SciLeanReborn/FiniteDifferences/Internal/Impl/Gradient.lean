@@ -32,6 +32,10 @@ evaluations are those of one gradient.
 is `1 + 2 nI²` evaluations: `f x` once, `2` per diagonal entry and `4` per pair.
 
 Matrices are flat row-major `R^[nJ * nI]` (`[j, i]` at `j * nI + i`), reindexed to `R^[J, I]`.
+
+The loops over the offsets and the pairs are named functions, so that the Spec states one
+lemma for each: `coordSum` (a gradient entry), `addScaled` and `coordColumn` (a Jacobian column),
+`storeColumn`, `diagValue`, `mixedValue` and `hessianRow` (the Hessian).
 -/
 
 @[expose] public section
@@ -62,6 +66,62 @@ def hessianStep (step : Option R) (xi : R) : R :=
     _ = (j + 1) * nI := by rw [Nat.succ_mul]
     _ ≤ nJ * nI := Nat.mul_le_mul_right nI hj⟩
 
+/-- The weighted sum `∑ₗ wₗ vₗ` (before the division by `h ^ s.derivative`) of the coordinate
+`ii` with value `xi`: `vₗ` is `fx` for a zero offset, otherwise `f` at the working copy `xw` with
+the coordinate set to `xi + oₗ h` (set, call, restore). Returns the working copy, restored, and
+the sum. -/
+def coordSum {k : ℕ} (f : R^[I] → R) (s : SciLeanReborn.FinDiff.Stencil R k) (fx : R) (ii : I)
+    (xi h : R) (xw : R^[I]) : R^[I] × R := Id.run do
+  let mut xw := xw
+  let mut acc : R := 0
+  for_all_fast hl : l in 0...k do
+    have hl' : l < k := (Std.Rco.mem_iff.mp hl).2
+    let o : ℤ := s.offsets[l]'hl'
+    let mut v : R := fx
+    if o != 0 then
+      xw := xw.set ii (xi + (o : R) * h)
+      v := f xw
+      xw := xw.set ii xi
+    acc := acc + s.weights.get ⟨l, hl'⟩ * v
+  return (xw, acc)
+
+/-- `acc[j] + w * v[j]` for every `j`, in place. -/
+def addScaled (acc : R^[nJ]) (w : R) (v : R^[J]) : R^[nJ] := Id.run do
+  let mut acc := acc
+  for_all_fast hj : j in 0...nJ do
+    have hj' : j < nJ := (Std.Rco.mem_iff.mp hj).2
+    acc := acc.set ⟨j, hj'⟩ (acc.get ⟨j, hj'⟩ + w * v.get (IndexType.fromFin ⟨j, hj'⟩))
+  return acc
+
+/-- The sums `∑ₗ wₗ (f pointₗ)[j]`, `j < nJ`, of the coordinate `ii` (the points of `coordSum`),
+a flat vector, accumulated offset by offset in the order of `coordSum`. Returns the working copy,
+restored, and the vector. -/
+def coordColumn {k : ℕ} (f : R^[I] → R^[J]) (s : SciLeanReborn.FinDiff.Stencil R k)
+    (fx : R^[J]) (ii : I) (xi h : R) (xw : R^[I]) : R^[I] × R^[nJ] :=
+  letI : Inhabited R := ⟨0⟩
+  Id.run do
+    let mut xw := xw
+    let mut acc : R^[nJ] := 0
+    for_all_fast hl : l in 0...k do
+      have hl' : l < k := (Std.Rco.mem_iff.mp hl).2
+      let o : ℤ := s.offsets[l]'hl'
+      let mut v : R^[J] := fx
+      if o != 0 then
+        xw := xw.set ii (xi + (o : R) * h)
+        v := f xw
+        xw := xw.set ii xi
+      acc := addScaled acc (s.weights.get ⟨l, hl'⟩) v
+    return (xw, acc)
+
+/-- Writes the column `i` of the flat `nJ × nI` matrix `a`: `col[j] / hm`. -/
+def storeColumn (a : R^[nJ * nI]) (i : ℕ) (hi : i < nI) (col : R^[nJ]) (hm : R) :
+    R^[nJ * nI] := Id.run do
+  let mut a := a
+  for_all_fast hj : j in 0...nJ do
+    have hj' : j < nJ := (Std.Rco.mem_iff.mp hj).2
+    a := a.set (flatIdx2 nJ nI j i hj' hi) (col.get ⟨j, hj'⟩ / hm)
+  return a
+
 /-- The gradient of `f : R^[I] → R` at `x` by the stencil `s`: see the module docstring. -/
 def gradient {k : ℕ} (f : R^[I] → R) (x : R^[I]) (s : SciLeanReborn.FinDiff.Stencil R k)
     (step : Option R) : R^[I] :=
@@ -76,16 +136,8 @@ def gradient {k : ℕ} (f : R^[I] → R) (x : R^[I]) (s : SciLeanReborn.FinDiff.
       let ii : I := IndexType.fromFin ⟨i, hi'⟩
       let xi : R := x.get ii
       let h : R := coordStep s step xi
-      let mut acc : R := 0
-      for_all_fast hl : l in 0...k do
-        have hl' : l < k := (Std.Rco.mem_iff.mp hl).2
-        let o : ℤ := s.offsets[l]'hl'
-        let mut v : R := fx
-        if o != 0 then
-          xw := xw.set ii (xi + (o : R) * h)
-          v := f xw
-          xw := xw.set ii xi
-        acc := acc + s.weights.get ⟨l, hl'⟩ * v
+      let (xw', acc) := coordSum f s fx ii xi h xw
+      xw := xw'
       g := g.set ⟨i, hi'⟩ (acc / h ^ s.derivative)
     return g
   g.reindex (J := I)
@@ -104,26 +156,53 @@ def jacobian {k : ℕ} (f : R^[I] → R^[J]) (x : R^[I]) (s : SciLeanReborn.FinD
       let ii : I := IndexType.fromFin ⟨i, hi'⟩
       let xi : R := x.get ii
       let h : R := coordStep s step xi
-      for_all_fast hl : l in 0...k do
-        have hl' : l < k := (Std.Rco.mem_iff.mp hl).2
-        let o : ℤ := s.offsets[l]'hl'
-        let mut v : R^[J] := fx
-        if o != 0 then
-          xw := xw.set ii (xi + (o : R) * h)
-          v := f xw
-          xw := xw.set ii xi
-        let w : R := s.weights.get ⟨l, hl'⟩
-        for_all_fast hj : j in 0...nJ do
-          have hj' : j < nJ := (Std.Rco.mem_iff.mp hj).2
-          let idx := flatIdx2 nJ nI j i hj' hi'
-          a := a.set idx (a.get idx + w * v.get (IndexType.fromFin ⟨j, hj'⟩))
-      let hm : R := h ^ s.derivative
-      for_all_fast hj : j in 0...nJ do
-        have hj' : j < nJ := (Std.Rco.mem_iff.mp hj).2
-        let idx := flatIdx2 nJ nI j i hj' hi'
-        a := a.set idx (a.get idx / hm)
+      let (xw', col) := coordColumn f s fx ii xi h xw
+      xw := xw'
+      a := storeColumn a i hi' col (h ^ s.derivative)
     return a
   a.reindex (J := J × I)
+
+/-- The second difference `(f (x + hᵢ eᵢ) - 2 f x + f (x - hᵢ eᵢ)) / hᵢ ^ 2` of the coordinate
+`ii` with value `xi` (working copy `xw`, restored). -/
+def diagValue (f : R^[I] → R) (fx : R) (ii : I) (xi hi : R) (xw : R^[I]) : R^[I] × R :=
+  let xw : R^[I] := xw.set ii (xi + hi)
+  let fp : R := f xw
+  let xw : R^[I] := xw.set ii (xi - hi)
+  let fm : R := f xw
+  let xw : R^[I] := xw.set ii xi
+  (xw, (fp - 2 * fx + fm) / hi ^ 2)
+
+/-- The mixed difference `(f (++) - f (+-) - f (-+) + f (--)) / (4 hᵢ hⱼ)` of the coordinates
+`ii` and `jj` (values `xi`, `xj`, steps `hi`, `hj`) on the working copy `xw`, restored. -/
+def mixedValue (f : R^[I] → R) (ii jj : I) (xi xj hi hj : R) (xw : R^[I]) : R^[I] × R :=
+  let xw : R^[I] := (xw.set ii (xi + hi)).set jj (xj + hj)
+  let fpp : R := f xw
+  let xw : R^[I] := xw.set jj (xj - hj)
+  let fpm : R := f xw
+  let xw : R^[I] := xw.set ii (xi - hi)
+  let fmm : R := f xw
+  let xw : R^[I] := xw.set jj (xj + hj)
+  let fmp : R := f xw
+  let xw : R^[I] := (xw.set ii xi).set jj xj
+  (xw, (fpp - fpm - fmp + fmm) / (4 * hi * hj))
+
+/-- The off-diagonal entries of the row `i` of the Hessian (`ii` with value `xi` and step `hi`):
+for `j > i`, `mixedValue` is written to the flat matrix `a` at `[i, j]` and `[j, i]`. Returns the
+working copy, restored, and the matrix. -/
+def hessianRow (f : R^[I] → R) (step : Option R) (x : R^[I]) (i : ℕ) (hi : i < nI) (ii : I)
+    (xi hi_ : R) (xw : R^[I]) (a : R^[nI * nI]) : R^[I] × R^[nI * nI] := Id.run do
+  let mut xw := xw
+  let mut a := a
+  for_all_fast hj : j in (i + 1)...nI do
+    have hj' : j < nI := (Std.Rco.mem_iff.mp hj).2
+    let jj : I := IndexType.fromFin ⟨j, hj'⟩
+    let xj : R := x.get jj
+    let hj_ : R := hessianStep step xj
+    let (xw', v) := mixedValue f ii jj xi xj hi_ hj_ xw
+    xw := xw'
+    a := a.set (flatIdx2 nI nI i j hi hj') v
+    a := a.set (flatIdx2 nI nI j i hj' hi) v
+  return (xw, a)
 
 /-- The Hessian of `f : R^[I] → R` at `x` by central second differences: see the module
 docstring. -/
@@ -138,31 +217,11 @@ def hessian (f : R^[I] → R) (x : R^[I]) (step : Option R) : R^[I, I] :=
       let ii : I := IndexType.fromFin ⟨i, hi'⟩
       let xi : R := x.get ii
       let hi_ : R := hessianStep step xi
-      xw := xw.set ii (xi + hi_)
-      let fp : R := f xw
-      xw := xw.set ii (xi - hi_)
-      let fm : R := f xw
-      xw := xw.set ii xi
-      a := a.set (flatIdx2 nI nI i i hi' hi') ((fp - 2 * fx + fm) / hi_ ^ 2)
-      for_all_fast hj : j in (i + 1)...nI do
-        have hj' : j < nI := (Std.Rco.mem_iff.mp hj).2
-        let jj : I := IndexType.fromFin ⟨j, hj'⟩
-        let xj : R := x.get jj
-        let hj_ : R := hessianStep step xj
-        xw := xw.set ii (xi + hi_)
-        xw := xw.set jj (xj + hj_)
-        let fpp : R := f xw
-        xw := xw.set jj (xj - hj_)
-        let fpm : R := f xw
-        xw := xw.set ii (xi - hi_)
-        let fmm : R := f xw
-        xw := xw.set jj (xj + hj_)
-        let fmp : R := f xw
-        xw := xw.set ii xi
-        xw := xw.set jj xj
-        let v : R := (fpp - fpm - fmp + fmm) / (4 * hi_ * hj_)
-        a := a.set (flatIdx2 nI nI i j hi' hj') v
-        a := a.set (flatIdx2 nI nI j i hj' hi') v
+      let (xw', d) := diagValue f fx ii xi hi_ xw
+      a := a.set (flatIdx2 nI nI i i hi' hi') d
+      let (xw'', a') := hessianRow f step x i hi' ii xi hi_ xw' a
+      xw := xw''
+      a := a'
     return a
   a.reindex (J := I × I)
 

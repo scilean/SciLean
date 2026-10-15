@@ -5,6 +5,7 @@ public import Mathlib.Algebra.BigOperators.Group.Finset.Basic
 public import Mathlib.Analysis.Calculus.IteratedDeriv.Defs
 public import SciLeanReborn.FiniteDifferences.Internal.Theory.Derivatives
 public import SciLeanReborn.FiniteDifferences.Internal.Spec.Derivatives
+public import SciLeanReborn.FiniteDifferences.Internal.Spec.Gradient
 public import SciLeanReborn.FiniteDifferences.StencilsSpec
 
 /-!
@@ -17,8 +18,8 @@ the automatic step is `Float` behaviour (it uses `machinePrec`, which is `0` at 
 documented and tested, not a theorem's subject. At `ℝ` the status `stepTooSmall` does not occur
 for `h ≠ 0`.
 
-The statements are the contract of the skeleton: their proofs are `sorry` until the phase that
-fills the topic in.
+The proofs are one-line delegations to `Internal/Spec/Derivatives.lean` (the scalar derivative)
+and `Internal/Spec/Gradient.lean` (the entries of `gradient`, `jacobian`, `hessian`).
 -/
 
 @[expose] public section
@@ -129,7 +130,7 @@ Proof: routine. -/
 theorem gradient_eq_applyAt [DecidableEq I] {k : ℕ} (f : ℝ^[I] → ℝ) (x : ℝ^[I])
     (s : Stencil ℝ k) (h : ℝ) (hh : h ≠ 0) (i : I) :
     (gradient f x s (some h))[i] = s.applyAt (alongCoord f x i) x[i] h :=
-  sorry
+  Spec.FinDiff.Derivatives.gradient_eq_applyAt f x s h hh i
 
 /-- The central gradient: `(gradient f x Stencil.central2 (some h))[i] =
 (f (x + h eᵢ) - f (x - h eᵢ)) / (2 h)`.
@@ -138,7 +139,7 @@ theorem gradient_central2 [DecidableEq I] (f : ℝ^[I] → ℝ) (x : ℝ^[I]) (h
     (i : I) :
     (gradient f x Stencil.central2 (some h))[i] =
       (f (x + h • unitVec i) - f (x - h • unitVec i)) / (2 * h) :=
-  sorry
+  Spec.FinDiff.Derivatives.gradient_central2 f x h hh i
 
 /-- Each Jacobian column is the stencil applied to `f` along the coordinate, in each component:
 `(jacobian f x s (some h))[j, i] = s.applyAt (fun t => (f (x + (t - xᵢ) eᵢ))[j]) xᵢ h`, `h ≠ 0`.
@@ -147,7 +148,7 @@ theorem jacobian_eq_applyAt [DecidableEq I] {k : ℕ} (f : ℝ^[I] → ℝ^[J]) 
     (s : Stencil ℝ k) (h : ℝ) (hh : h ≠ 0) (j : J) (i : I) :
     (jacobian f x s (some h))[j, i] =
       s.applyAt (fun t => (f (x + (t - x[i]) • unitVec i))[j]) x[i] h :=
-  sorry
+  Spec.FinDiff.Derivatives.jacobian_eq_applyAt f x s h hh j i
 
 /-- The Jacobian of a scalar function is its gradient: for `f : ℝ^[I] → ℝ^[Unit]` carrying
 the scalar `g` as its only entry, the row of the Jacobian is `gradient g`.
@@ -156,7 +157,7 @@ theorem jacobian_eq_gradient {k : ℕ} (g : ℝ^[I] → ℝ) (x : ℝ^[I]) (s : 
     (step : Option ℝ) (i : I) :
     (jacobian (fun y => (Tensor.ofFn fun _ : Unit => g y : ℝ^[Unit])) x s step)[(), i] =
       (gradient g x s step)[i] :=
-  sorry
+  Spec.FinDiff.Derivatives.jacobian_eq_gradient g x s step i
 
 /-- The Hessian diagonal is the second difference along the coordinate, for `h ≠ 0`:
 `(hessian f x (some h))[i, i] = Stencil.secondCentral2.applyAt (alongCoord f x i) xᵢ h`,
@@ -164,7 +165,7 @@ which is `(f (x + h eᵢ) - 2 f x + f (x - h eᵢ)) / h²`.
 Proof: routine (`Stencil.secondCentral2_applyAt`). -/
 theorem hessian_diag [DecidableEq I] (f : ℝ^[I] → ℝ) (x : ℝ^[I]) (h : ℝ) (hh : h ≠ 0) (i : I) :
     (hessian f x (some h))[i, i] = Stencil.secondCentral2.applyAt (alongCoord f x i) x[i] h :=
-  sorry
+  Spec.FinDiff.Derivatives.hessian_diag f x h hh i
 
 /-- The Hessian off the diagonal (`i ≠ j`): `(f (x + h eᵢ + h eⱼ) - f (x + h eᵢ - h eⱼ) -
 f (x - h eᵢ + h eⱼ) + f (x - h eᵢ - h eⱼ)) / (4 h²)`.
@@ -175,12 +176,12 @@ theorem hessian_offDiag [DecidableEq I] (f : ℝ^[I] → ℝ) (x : ℝ^[I]) (h :
       (f (x + h • unitVec i + h • unitVec j) - f (x + h • unitVec i - h • unitVec j) -
         f (x - h • unitVec i + h • unitVec j) + f (x - h • unitVec i - h • unitVec j)) /
         (4 * h ^ 2) :=
-  sorry
+  Spec.FinDiff.Derivatives.hessian_offDiag f x h hh i j hij
 
 /-- The Hessian is symmetric: `[i, j] = [j, i]`.
 Proof: routine (the off-diagonal formula is symmetric in `i`, `j`). -/
 theorem hessian_symm [DecidableEq I] (f : ℝ^[I] → ℝ) (x : ℝ^[I]) (step : Option ℝ) (i j : I) :
     (hessian f x step)[i, j] = (hessian f x step)[j, i] :=
-  sorry
+  Spec.FinDiff.Derivatives.hessian_symm f x step i j
 
 end SciLeanReborn.FinDiff.Derivatives
