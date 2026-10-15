@@ -259,6 +259,39 @@ full function types, data for methods, in-place variants), checks that no other 
 changed, that `scripts/check_layout.py` passes and `lake exe scileantests` still passes; the
 phase ends with the review `decision` (the questions above, answered in the plan note).
 
+### Skeleton: settled details and questions for the review
+
+Choices made in `FiniteDifferences/Types.lean` (names may still change at the review):
+
+- **Unit-spacing weights.** `Stencil.weights` are for `h = 1`; the value at node `i` is
+  `(∑ⱼ wⱼ u_{i+oⱼ}) / h ^ derivative`, and the entry points divide by `h ^ derivative`. So a
+  `Stencil` is built once (by Fornberg) and used on any grid.
+- **`Vector ℤ k` offsets.** `Stencil.offsets : Vector ℤ k` (as `LU.perm : Vector (Fin n) n`),
+  signed grid units, with `weights : R^[k]` of the same length: Q1(a). `derivative` and `order`
+  are fields (`order` is the formal order, the exponent of `h` in the error).
+- **`Limiter.none`.** The piecewise-constant reconstruction (`φ ≡ 0`), so
+  `Scheme.muscl .none flux` is the first-order scheme of Harten's lemma; an unlimited slope is not
+  TVD and is not offered.
+- **Ghost conventions.** `Boundary.dirichlet left right` gives the values at the ghost nodes `-1`
+  and `n`; further ghosts of wide stencils are by linear extrapolation of the two nearest nodes.
+  `neumann left right` gives the end derivatives; ghosts `u₋ⱼ = u_j - 2 j h left`,
+  `uₙ₋₁₊ⱼ = u_{n-1-j} + 2 j h right`. `oneSided` uses shifted Fornberg stencils of the same width.
+  `periodic` is indices modulo `n`. `Reconstruction.ghostCells` is the number of ghost cells per
+  side (`2, 3, 2, 3, 3` for `eno2, eno3, weno3, weno5, wenoZ5`). The extrapolation rule for wide
+  Dirichlet stencils is a choice for the review (alternative: require the caller to pad).
+- **Default `ε` and `p`.** Jiang–Shu `ε = 1e-6`, `p = 2` for `weno3`/`weno5`; Borges et al.
+  `ε = 1e-40`, `p = 1` for `wenoZ5`. They are constructor arguments, not defaults; the values are
+  quoted from memory and unchecked (docstrings say so).
+- **WENO splitting speed.** `Scheme.weno rec flux` splits `f^± = (f u ± α u) / 2` with the `α`
+  of `laxFriedrichs α`, and for `rusanov f'` the global `maxᵢ |f' uᵢ|` over the current data.
+- **Numerical differentiation.** `Derivatives.Config` has `kind`, `step` (`0` automatic),
+  `levels := 4`, `factor := 2`, `rtol := 1e-8`, `atol := 1e-12`; `Result` has `value`, `error`,
+  `evals`, `levels`, `status`, `succeeded`.
+- **Compact schemes.** `Compact R` has `derivative`, `α a b` and `closure : Option (Closure R)`;
+  `Closure` is the first row `v₀ + α₀ v₁ = (∑ wⱼ uⱼ) / h ^ derivative` with `w : R^[4]` (mirrored
+  at the right end). Lele's formulas are quoted from memory and marked unchecked.
+- **`UniformGrid`.** `x₀`, `h` and `node`; `n` is a type parameter only.
+
 ## Phase 2: Stencils
 
 Implement `Stencils.lean`: `fornberg` (Fornberg's recursion, weights of the `m`-th derivative
