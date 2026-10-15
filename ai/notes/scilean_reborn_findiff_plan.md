@@ -259,6 +259,55 @@ full function types, data for methods, in-place variants), checks that no other 
 changed, that `scripts/check_layout.py` passes and `lake exe scileantests` still passes; the
 phase ends with the review `decision` (the questions above, answered in the plan note).
 
+### API at a glance
+
+**Reworked after the owner's PR comment of 2026-10-15** ("the public API does not look very
+readable; it defines structures and types for the sake of defining them instead of abstracting
+the common patterns; rethink it"). The first skeleton had a type per topic (`Derivatives.Kind`,
+`UniformGrid`, `Compact` coefficients, window functions, `Flux` with functions, a `Config` that
+three of its four readers ignored). The reworked API has a few shared abstractions and one
+argument order:
+
+- **`Stencil R k`** (offsets, unit-spacing weights, derivative, order) is the one object of
+  "a finite difference formula". The difference quotient of `derivative`, `gradient` and
+  `jacobian` is a `Stencil` applied by `Stencil.applyAt` (default `Stencil.central2`); grid
+  operators are `Stencil.apply` / `applyAxis` / `toMatrix` / `tridiagonal`; a compact scheme is
+  an implicit stencil, `Compact` = a left coupling `α` plus a right-hand `Stencil`.
+- **`Boundary R`** (`periodic`, `dirichlet`, `neumann`, `oneSided`) is the one boundary
+  treatment of every operator on grid data.
+- **`ConservationLaw R` plus `Scheme R`**: the equation `uₜ + f(u)ₓ = 0` is one value
+  (`flux`, `speed`), the method is `Scheme.weno rec` or `Scheme.muscl lim flux`, and
+  `rhs law scheme bc h u` is the semidiscrete right-hand side. `Flux` and `Limiter` are plain
+  choices (no functions).
+- **One argument order.** Implicit sizes first, then `(method) (bc) (h) (data)`:
+  `Stencil.apply s bc h u`, `laplacian1D bc h u`, `laplacian2D bc hx hy u`,
+  `reconstruct method bc ū`, `rhs law scheme bc h u`, `Compact.applyPeriodic c h u`;
+  `poisson1D h f (left right := 0)` is the one exception (Dirichlet only). No grid type; the
+  spacing is always an argument.
+- **Defaults are the standard scheme**: `.weno5` is Jiang–Shu with `ε = 1e-6`, `p = 2`;
+  `.wenoZ5` is `ε = 1e-40`, `p = 1`; `Stencil.central2` and `step := none` (automatic step).
+
+The six examples as the user writes them (`SciLeanReborn/Examples.lean`):
+
+```lean
+-- derivative of sin at 1, Richardson by default, with value / error / status
+FinDiff.Derivatives.derivative Float.sin 1 FinDiff.Stencil.central2
+-- Jacobian of (x, y) ↦ (x y, x + sin y)
+FinDiff.Derivatives.jacobian (fun x : Float^[2] => ⊞[x[0] * x[1], x[0] + Float.sin x[1]]) ⊞[1.0, 2.0]
+-- -u'' = 1 on (0, 1), u(0) = u(1) = 0, 99 nodes, h = 0.01
+FinDiff.poisson1D 0.01 (Tensor.ofFn fun _ : Fin 99 => (1 : Float))
+-- WENO5 interface values of a step (u⁻, u⁺)
+FinDiff.reconstruct .weno5 (.dirichlet 0 1) ⊞[0.0, 0, 0, 0, 1, 1, 1, 1]
+-- linear advection: flux u, speed 1, WENO5 + SSP-RK3 through the ODE area
+ODE.solveFixed (fun _ u => FinDiff.rhs ⟨id, fun _ => 1⟩ .weno .periodic h u)
+  0 t1 u0 steps (.custom FinDiff.sspRK3 3)
+-- sixth-order compact derivative on a periodic grid
+FinDiff.Compact.applyPeriodic FinDiff.Compact.first6 h u
+```
+
+The rest of this section records the settled details and the answers to Q1–Q10 for the new
+signatures.
+
 ### Skeleton: settled details and questions for the review
 
 Choices made in `FiniteDifferences/Types.lean` (names may still change at the review):
@@ -314,22 +363,25 @@ Choices made in `FiniteDifferences/Types.lean` (names may still change at the re
   took; it is removed. Every grid operator has the shape `(method) (bc) (h) (data)` with the
   implicit sizes first (module docstring of `Types.lean`); `poisson1D h f (left right := 0)` is
   the one exception, with named Dirichlet values.
-- **Entry points (topic files).** Stencils: `fornberg nodes x₀ m`, `Stencil.uniform offsets m`,
-  the named `Stencil.forward1/backward1/forward2/backward2/central2/central4/secondCentral2/
-  secondCentral4` (defined from `uniform`, so their closed forms are theorems), `Stencil.applyAt`
-  (a function at a point) and `Stencil.apply` / `applyInPlace` (grid data with a `Boundary`; the
-  pure variant is the in-place one into a zero buffer). Derivatives: `derivative`, `gradient`,
-  `jacobian` (`R^[J, I]`, column `i` along coordinate `i`), `hessian` (central, automatic step
-  `machinePrec^{1/4}`). Operators: `Stencil.applyAxis` / `applyAxisInPlace`, `laplacian1D`,
-  `laplacian2D` (both with `InPlace`), `Stencil.toMatrix`, `Stencil.tridiagonal`, `poisson1D`.
+- **Entry points (topic files).** Stencils: `fornberg nodes x₀ m`, `Stencil.uniform offsets m`
+  (unit spacing, no `h`), the named `Stencil.forward1/backward1/forward2/backward2/central2/
+  central4/secondCentral2/secondCentral4` (defined from `uniform`, so their closed forms are
+  theorems), `Stencil.isSymmetric`, `Stencil.applyAt s f x h` (a function at a point) and
+  `Stencil.apply s bc h u` / `applyInPlace` (grid data with a `Boundary`; the pure variant is
+  the in-place one into a zero buffer). Derivatives: `derivative f x s cfg`, `gradient f x s
+  step`, `jacobian f x s step` (`R^[J, I]`, column `i` along coordinate `i`), `hessian f x step`
+  (central, automatic step `machinePrec^{1/4}`). Operators: `Stencil.applyAxis` / `applyAxisInPlace`, `laplacian1D`,
+  `laplacian2D` (both with `InPlace`), `Stencil.toMatrix`, `Stencil.tridiagonal`,
+  `poisson1D h f (left right := 0)`.
   Reconstruction: `reconstruct` / `reconstructInPlace` only; the window-level pieces
   (`substencilWeights r l`, `substencilValue`, `smoothnessIndicator`, `wenoWeights`,
   `wenoZWeights`, `enoShift`, `weno5Value`, …) are the Theory definitions in
   `Internal/Theory/Reconstruction.lean`, and the Spec states `reconstruct` through the
   dispatching `windowValue`, which names them (Q6).
   Conservation laws: `ConservationLaw` (`flux`, `speed`), `ConservationLaw.globalSpeed`,
-  `Flux.eval`, `Limiter.phi`, `rhs` / `rhsInPlace law scheme bc h u`, `cflStep law u h cfl`, `sspRK2`, `sspRK3 : ODE.Tableau R _`. Compact: `Compact.first4/first6/second4`,
-  `Compact.Closure.first3/second3`, `Compact.applyPeriodic`, `Compact.applyClosed`.
+  `Flux.eval`, `Limiter.phi`, `rhs` / `rhsInPlace law scheme bc h u`, `cflStep law u h cfl`,
+  `sspRK2`, `sspRK3 : ODE.Tableau R _`. Compact: `Compact.first4/first6/second4`,
+  `Compact.Closure.first3/second3`, `Compact.applyPeriodic c h u`, `Compact.applyClosed c h u`.
 - **`toMatrix` is the linear part.** With `dirichlet l r` or `neumann l r` the operator is affine,
   `apply s bc h u = toMatrix s bc h n *ᵥ u + apply s bc h 0`; the matrix and band data are the
   linear part (the boundary values enter the right-hand side, as in `poisson1D`).
@@ -340,7 +392,8 @@ Choices made in `FiniteDifferences/Types.lean` (names may still change at the re
   the local speed dominates `|f'|` on the interval between the states (convex `f`), and not in
   general as a function of both arguments; the Spec states consistency and
   `eval rusanov = Theory.rusanov f f'` (`= laxFriedrichs (max |f' a| |f' b|)`) and monotonicity
-  for the Lax–Friedrichs flux with `α ≥ sup |f'|`. Harten's lemma (`Proof: planned`) is stated for the Lax–Friedrichs flux.
+  for the Lax–Friedrichs flux with `α ≥ sup |f'|`. Harten's lemma (`Proof: planned`) is stated
+  for the Lax–Friedrichs flux.
 - **Compact closure semantics.** `applyClosed` uses the closure at both ends and reads no ghost
   values (it is the `Boundary.oneSided` case), so there is no `Boundary` argument: `applyPeriodic`
   is the cyclic case and `applyClosed` the one-sided one; a scheme without a closure returns
@@ -374,12 +427,13 @@ what the skeleton implements; the owner's decision may change it, and Phases 2�
   offsets. *Recommendation:* keep (a) with `Vector ℤ k`, which has the length in the type like
   `weights` and `LU.perm`; (b) cannot express boundary closures or upwind stencils.
 - **Q2. Uniform grids.** *Skeleton:* explicit `h` on every entry point (`Stencil.apply s bc h u`,
-  `laplacian2D bc hx hy u`, `reconstruct`'s data is cell averages, `rhs … h u`); there is no grid type
-  (the skeleton's `UniformGrid R n` was taken by no entry point and is removed; examples build
-  `x₀ + i h` directly). *Alternative:* a grid record argument everywhere. *Recommendation:*
-  keep; a difference operator never needs `x₀` and the record would be one more argument that
-  is never read. Anisotropic spacings in 2D
-  are two arguments `hx hy`.
+  `laplacian2D bc hx hy u`, `rhs law scheme bc h u`, `Compact.applyPeriodic c h u`;
+  `reconstruct`'s data is cell averages and needs no spacing); there is no grid type (the first
+  skeleton's `UniformGrid R n` was taken by no entry point and is removed; examples build
+  `x₀ + i h` directly). One argument order everywhere: implicit sizes, method, `bc`, `h`, data.
+  *Alternative:* a grid record argument everywhere. *Recommendation:* keep; a difference
+  operator never needs `x₀` and the record would be one more argument that is never read.
+  Anisotropic spacings in 2D are two arguments `hx hy`.
 - **Q3. Boundaries.** *Skeleton:* (a), `Boundary R` = `periodic | dirichlet left right |
   neumann left right | oneSided`; the Dirichlet values are those at the ghost nodes `-1` and
   `n`, wider stencils get linear extrapolation of the two nearest nodes; Neumann ghosts are
@@ -457,8 +511,8 @@ what the skeleton implements; the owner's decision may change it, and Phases 2�
 ## Phase 2: Stencils
 
 Implement `Stencils.lean`: `fornberg` (Fornberg's recursion, weights of the `m`-th derivative
-at `x₀` on nodes `R^[k]`, `O(k² m)`), `Stencil.uniform offsets m h` (Fornberg on the offsets,
-scaled by `h^{−m}`), the named stencils, `Stencil.apply` / `applyInPlace` with every `Boundary`
+at `x₀` on nodes `R^[k]`, `O(k² m)`), `Stencil.uniform offsets m` (Fornberg on the offsets at unit
+spacing; the entry points scale by `h^{−m}`), the named stencils, `Stencil.apply` / `applyInPlace` with every `Boundary`
 of `Types.lean` (periodic by index arithmetic; `oneSided` by precomputed Fornberg boundary
 stencils of the same order; ghost values for Dirichlet/Neumann). Theory: `fornbergWeights` as
 the unique solution of the Vandermonde system (Mathlib's `det_vandermonde` for distinct nodes),
@@ -472,14 +526,14 @@ Vandermonde solve, nonuniform nodes, every boundary on small arrays, order of co
 
 ## Phase 3: Numerical differentiation of functions
 
-Implement `Derivatives.lean`: `derivative f x s cfg` (a stencil, central by default, Richardson table up to
-`cfg.levels`, stop when the estimate stops decreasing or the step gets below
+Implement `Derivatives.lean`: `derivative f x s cfg` (a stencil, central by default, Richardson
+table up to `cfg.levels`, exponents from `s.order` and `s.isSymmetric`, stop when the estimate stops decreasing or the step gets below
 `machinePrec · max 1 |x|`; `Result` with value, error estimate, evaluations, status),
-`gradient f x s step : R^[I]`, `jacobian f x s step : R^[J, I]`, `hessian f x step : R^[I, I]` (central
-second differences, symmetrized), with the automatic step from `machinePrec` and the scale of
+`gradient f x s step : R^[I]`, `jacobian f x s step : R^[J, I]`,
+`hessian f x step : R^[I, I]` (central second differences, symmetrized), with the automatic step from `machinePrec` and the scale of
 `x`. Theory: the Richardson recurrence and its order gain for even expansions (from Taylor),
-the coordinate formulas. Spec: `derivative` with an explicit step and `levels = 0` is the central
-quotient; the Richardson table at `ℝ` is the Theory recurrence; the entries of `gradient` /
+the coordinate formulas. Spec: `derivative` with an explicit step and `levels = 0` is
+`s.applyAt f x h` (the central quotient for `central2`); the Richardson table at `ℝ` is the Theory recurrence; the entries of `gradient` /
 `jacobian` / `hessian`. Tests: against `scipy.differentiate.derivative`, `jacobian`, `hessian`
 and `optimize.approx_fprime` on the functions of `Examples.lean` (Rosenbrock, `exp`, `sin`, the
 Lotka–Volterra right-hand side); the accuracy of the automatic step at `Float` (Findings).
@@ -492,7 +546,7 @@ Jacobian).
 
 Implement `Operators.lean`: `apply` / `applyInPlace` with boundary conditions (reusing
 `Stencil.apply`), `applyAxis` on `R^[n, m]`, `laplacian1D`, `laplacian2D` (and in place),
-`tridiagonal`, `toMatrix`, `poisson1D` (Dirichlet, by `solveTridiagonal`), and the 2D Poisson
+`tridiagonal`, `toMatrix`, `poisson1D h f (left right := 0)` (Dirichlet, by `solveTridiagonal`), and the 2D Poisson
 solve as an example with `cg`. Theory: the matrix form, symmetry and positive definiteness of the
 Dirichlet negative Laplacian (`Matrix.PosDef`; the eigenvalue theorem stays `Proof: hard` unless
 it falls out), the kernel of the Neumann and periodic operators, second-order consistency. Spec:
@@ -523,7 +577,8 @@ non-oscillation on a step (overshoot measured, in Findings). Comparison row `pde
 
 ## Phase 6: Scalar conservation laws by the method of lines
 
-Implement `ConservationLaws.lean`: the fluxes (`laxFriedrichs α`, `globalLaxFriedrichs`, `rusanov`, with the `ConservationLaw`), the limiters
+Implement `ConservationLaws.lean`: the fluxes (`laxFriedrichs α`, `globalLaxFriedrichs`,
+`rusanov`, evaluated against a `ConservationLaw`), the limiters
 and the MUSCL reconstruction, flux splitting `f^± = (f(u) ± α u) / 2` with WENO reconstruction
 of `f^+` (left-biased) and `f^−` (right-biased), `rhs` / `rhsInPlace` for a `Scheme` (WENO or
 MUSCL) and a `Boundary`, `cflStep`, the tableaus `sspRK2 : ODE.Tableau R 2` and
@@ -536,8 +591,8 @@ at `ℝ` equals the Theory flux-difference formula; the base theorems. Tests: li
 (exact translation; orders for MUSCL-minmod and WENO5 in Findings), Burgers with a shock and
 with a rarefaction against the exact solutions, conservation to rounding, total variation of
 MUSCL-minmod nonincreasing (a numerical check, not a theorem), all against the NumPy reference.
-`Examples.lean`: `advectionWENO`, `burgersMUSCL` through `ODE.solveFinalInPlace` with
-`rhsInPlace`. Comparison row `pde.conservation` to `done`, benchmark `pde.conservation` (Burgers
+`Examples.lean`: `advectionWENO`, `burgersMUSCL` (the law `⟨fun u => u * u / 2, id⟩`) through
+`ODE.solveFinalInPlace` with `rhsInPlace`. Comparison row `pde.conservation` to `done`, benchmark `pde.conservation` (Burgers
 by WENO5 + SSP-RK3 at `n = 10⁴` to `t = 1`).
 
 ## Phase 7: Compact (Padé) schemes

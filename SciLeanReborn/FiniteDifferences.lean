@@ -25,19 +25,26 @@ spacing `h` is an explicit argument. Every function is total: failure is reporte
 or `Option`, never by `panic`. The conventions of the grids (nodes, cells, interfaces, periodic
 indices) are in the module docstring of `Types`.
 
+The few shared abstractions: a `Stencil` is the finite difference formula (used by the numerical
+derivatives, the grid operators and, as the right side, by the compact schemes), a `Boundary`
+is the boundary treatment of every operator on grid data, and a `ConservationLaw` with a
+`Scheme` gives the right-hand side `rhs`. Every operator on grid data has the argument order
+implicit sizes, method, `bc`, `h`, data: `Stencil.apply s bc h u`, `laplacian1D bc h u`,
+`reconstruct method bc ū`, `rhs law scheme bc h u`.
+
 Where to look. `Types` has the shared structures. Each topic is a pair of files: the file named
 after the topic has the functions, and the file with the suffix `Spec` has the statements about
 them (what they compute and what they guarantee).
 
 | Topic | Functions | Statements | Offers |
 |---|---|---|---|
-| Types | `Types` | | `Stencil`, `Boundary`, `Derivatives.Config`, `Reconstruction`, `ConservationLaw`, `Limiter`, `Flux`, `Scheme`, `Compact` |
-| Stencils | `Stencils` | `StencilsSpec` | Fornberg weights, uniform and named stencils, application to functions and grid data |
-| Numerical differentiation | `Derivatives` | `DerivativesSpec` | `derivative` with Richardson extrapolation and error estimate, `gradient`, `jacobian`, `hessian` |
-| Grid operators | `Operators` | `OperatorsSpec` | operators along an axis, 1D and 2D Laplacians, matrix and tridiagonal form, 1D Poisson |
-| ENO and WENO | `Reconstruction` | `ReconstructionSpec` | ENO2/3, WENO3, WENO5 (Jiang–Shu), WENO-Z, interface values from cell averages |
-| Conservation laws | `ConservationLaws` | `ConservationLawsSpec` | Lax–Friedrichs and Rusanov fluxes, WENO and MUSCL right-hand sides, limiters, SSP-RK tableaus |
-| Compact schemes | `Compact` | `CompactSpec` | Lele's tridiagonal first and second derivatives, periodic and with closures |
+| Types | `Types` | | `Stencil`, `Boundary`, `Derivatives.Config`/`Status`/`Result`, `Reconstruction`, `ConservationLaw`, `Limiter`, `Flux`, `Scheme`, `Compact` |
+| Stencils | `Stencils` | `StencilsSpec` | `fornberg`, `Stencil.uniform`, the named stencils, `Stencil.applyAt` (functions) and `Stencil.apply` (grid data) |
+| Numerical differentiation | `Derivatives` | `DerivativesSpec` | `derivative` by a `Stencil` with Richardson extrapolation and error estimate, `gradient`, `jacobian`, `hessian` |
+| Grid operators | `Operators` | `OperatorsSpec` | `Stencil.applyAxis`, `laplacian1D`, `laplacian2D`, `Stencil.toMatrix`, `Stencil.tridiagonal`, `poisson1D` |
+| ENO and WENO | `Reconstruction` | `ReconstructionSpec` | `reconstruct`: ENO2/3, WENO3, WENO5 (Jiang–Shu), WENO-Z, interface values from cell averages |
+| Conservation laws | `ConservationLaws` | `ConservationLawsSpec` | `rhs law scheme` (WENO, MUSCL), Lax–Friedrichs and Rusanov `Flux.eval`, `Limiter.phi`, `cflStep`, `sspRK2`, `sspRK3` |
+| Compact schemes | `Compact` | `CompactSpec` | `first4`, `first6`, `second4`, `applyPeriodic`, `applyClosed` (Lele's tridiagonal schemes) |
 
 Usage: `SciLeanReborn/Examples.lean`, section "Finite differences".
 

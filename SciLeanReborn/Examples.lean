@@ -307,7 +307,7 @@ noncomputable def poisson : Option (Float^[99]) :=
 interfaces `i + 1/2` of eight cells, `0` on the left half and `1` on the right half, with the
 step's values as Dirichlet ghosts. -/
 noncomputable def wenoStep : Float^[8] × Float^[8] :=
-  FinDiff.reconstruct (.weno5) (.dirichlet 0 1) ⊞[0.0, 0, 0, 0, 1, 1, 1, 1]
+  FinDiff.reconstruct .weno5 (.dirichlet 0 1) ⊞[0.0, 0, 0, 0, 1, 1, 1, 1]
 
 /-- Linear advection `uₜ + uₓ = 0` of `sin (2 π x)` on the periodic unit interval with `n`
 nodes: the law `⟨id, fun _ => 1⟩` (flux `u`, speed `1`), WENO5 with the global Lax–Friedrichs
