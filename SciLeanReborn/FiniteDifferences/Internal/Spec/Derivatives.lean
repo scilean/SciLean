@@ -698,4 +698,31 @@ theorem derivative_central2_evals (f : ℝ → ℝ) (x : ℝ) (cfg : Config ℝ)
   rw [levelsLoop_evals f x _ _ _ _ _ _ _ 2 (hq _) _ _ _ _ _ _ _ _ _ hL, hq]
   ring
 
+/-- The truncation error of the central quotient, for `levels = 0`: `|value - f' x| ≤ h² M / 6`.
+Proof: from `derivative_levels_zero`, `Stencil.central2_applyAt` and
+`Theory.FinDiff.central_quotient_error_le`. -/
+theorem derivative_central2_error (f : ℝ → ℝ) (hf : ContDiff ℝ 3 f) (x h M : ℝ)
+    (cfg : Config ℝ) (hl : cfg.levels = 0) (hs : cfg.step = some h) (hh : 0 < h)
+    (hM : ∀ y, |y - x| ≤ h → |iteratedDeriv 3 f y| ≤ M) :
+    |(derivative f x Stencil.central2 cfg).value - deriv f x| ≤ h ^ 2 * M / 6 := by
+  have e : Impl.FinDiff.Stencil.applyAt (Stencil.central2 : Stencil ℝ 2) f x h =
+      (f (x + h) - f (x - h)) / (2 * h) :=
+    Spec.FinDiff.Stencil.central2_applyAt f x h hh.ne'
+  rw [derivative_levels_zero f x h _ cfg hl hs hh.ne', e]
+  exact Theory.FinDiff.central_quotient_error_le f hf x h M hh hM
+
+/-- The truncation error of one Richardson level of the central quotient, with `C = 1 / 288`. -/
+theorem derivative_central2_richardson_error (f : ℝ → ℝ) (hf : ContDiff ℝ 5 f) (x h M : ℝ)
+    (cfg : Config ℝ) (hl : cfg.levels = 1) (hf2 : cfg.factor = 2) (hs : cfg.step = some h)
+    (hh : 0 < h) (hM : ∀ y, |y - x| ≤ h → |iteratedDeriv 5 f y| ≤ M) :
+    |(derivative f x Stencil.central2 cfg).value - deriv f x| ≤ 1 / 288 * h ^ 4 * M := by
+  have h2 : (h / 2) ≠ 0 := by positivity
+  have e : ∀ η : ℝ, η ≠ 0 → Impl.FinDiff.Stencil.applyAt (Stencil.central2 : Stencil ℝ 2) f x η =
+      (f (x + η) - f (x - η)) / (2 * η) := fun η hη =>
+    Spec.FinDiff.Stencil.central2_applyAt f x η hη
+  rw [derivative_central2_richardson f x h cfg hl hf2 hs hh.ne', e _ h2, e _ hh.ne']
+  have := Theory.FinDiff.central_richardson_error_le f hf x h M hh hM
+  calc _ ≤ h ^ 4 * M / 288 := this
+    _ = 1 / 288 * h ^ 4 * M := by ring
+
 end SciLeanReborn.Spec.FinDiff.Derivatives

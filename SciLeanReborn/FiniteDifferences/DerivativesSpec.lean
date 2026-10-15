@@ -65,7 +65,7 @@ theorem derivative_central2_error (f : ℝ → ℝ) (hf : ContDiff ℝ 3 f) (x h
     (cfg : Config ℝ) (hl : cfg.levels = 0) (hs : cfg.step = some h) (hh : 0 < h)
     (hM : ∀ y, |y - x| ≤ h → |iteratedDeriv 3 f y| ≤ M) :
     |(derivative f x Stencil.central2 cfg).value - deriv f x| ≤ h ^ 2 * M / 6 :=
-  sorry
+  Spec.FinDiff.Derivatives.derivative_central2_error f hf x h M cfg hl hs hh hM
 
 /-- One Richardson level with the ratio `2` is `(4 D(h/2) - D(h)) / 3` for the central
 quotient `D = Stencil.central2.applyAt f x`: the exponent of the first level is
@@ -87,7 +87,8 @@ theorem derivative_central2_richardson_error :
       cfg.levels = 1 → cfg.factor = 2 → cfg.step = some h → 0 < h →
       (∀ y, |y - x| ≤ h → |iteratedDeriv 5 f y| ≤ M) →
       |(derivative f x Stencil.central2 cfg).value - deriv f x| ≤ C * h ^ 4 * M :=
-  sorry
+  ⟨1 / 288, fun f hf x h M cfg hl hf2 hs hh hM =>
+    Spec.FinDiff.Derivatives.derivative_central2_richardson_error f hf x h M cfg hl hf2 hs hh hM⟩
 
 /-- The Richardson exponents follow from the stencil: one level of the one-sided quotient
 `D = Stencil.forward1.applyAt f x` is `2 D(h/2) - D(h)` (the exponent `1`, as `forward1` is not
