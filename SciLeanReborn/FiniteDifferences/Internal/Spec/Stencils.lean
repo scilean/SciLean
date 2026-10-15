@@ -32,6 +32,8 @@ functions of Phase 4 reuse it).
   of `Stencil.uniform` at `ℝ`; for distinct offsets the weights are `fornbergWeights` at `0`.
 * `Stencil.uniform_applyAt_poly`: a `uniform` stencil is exact on polynomials of degree `< k`
   (the statement of `StencilsSpec.lean`, from `truncationError_fornbergWeights_poly`).
+* `Stencil.uniform_applyAt_error`: the Taylor bound of a `uniform` stencil (the statement of
+  `StencilsSpec.lean`, from `truncationError_le_of_moments`).
 -/
 
 @[expose] public section
@@ -624,5 +626,38 @@ theorem Stencil.uniform_applyAt_poly {k : ℕ} (offsets : Vector ℤ k) (m : ℕ
   rw [Stencil.applyAt_eq, Stencil.uniform_derivative]
   simp only [Stencil.uniform_weights offsets m hoff, Stencil.uniform_offsets]
   exact sub_eq_zero.mp h0
+
+/-- The Taylor bound of a `uniform` stencil at `ℝ`: for `m < k`, distinct offsets, `f` of class
+`C ᵏ`, `|oⱼ| ≤ r`, `h > 0` and `|f⁽ᵏ⁾ y| ≤ M` on `|y - x| ≤ r h`,
+`|applyAt f x h - f⁽ᵐ⁾ x| ≤ (∑ⱼ |wⱼ| |oⱼ|^k / k!) h^(k-m) M`.
+Proof: routine (`applyAt_eq`, `uniform_weights`, `fornbergWeights_moments`,
+`truncationError_le_of_moments`). -/
+theorem Stencil.uniform_applyAt_error {k : ℕ} (offsets : Vector ℤ k) (m : ℕ) (hmk : m < k)
+    (hoff : ∀ i j : Fin k, offsets[i] = offsets[j] → i = j) (f : ℝ → ℝ)
+    (hf : ContDiff ℝ k f) (x h r M : ℝ) (hh : 0 < h)
+    (hr : ∀ j : Fin k, |(offsets[j] : ℝ)| ≤ r)
+    (hM : ∀ y, |y - x| ≤ r * h → |iteratedDeriv k f y| ≤ M) :
+    |Impl.FinDiff.Stencil.applyAt
+        (Impl.FinDiff.Stencil.uniform offsets m : SciLeanReborn.FinDiff.Stencil ℝ k) f x h -
+        iteratedDeriv m f x| ≤
+      (∑ j : Fin k,
+          |(Impl.FinDiff.Stencil.uniform offsets m : SciLeanReborn.FinDiff.Stencil ℝ k).weights[j]| *
+          |(offsets[j] : ℝ)| ^ k / (k.factorial : ℝ)) * h ^ (k - m) * M := by
+  have ho : Function.Injective (fun j : Fin k => (offsets[j] : ℝ)) :=
+    fun i j hij => hoff i j (Int.cast_injective hij)
+  have h0 := Theory.FinDiff.truncationError_le_of_moments (fun j : Fin k => offsets[j])
+    (Theory.FinDiff.fornbergWeights (fun j : Fin k => (offsets[j] : ℝ)) 0 m) m hmk
+    (fun q => by
+      simpa only [sub_zero] using
+        Theory.FinDiff.fornbergWeights_moments (fun j : Fin k => (offsets[j] : ℝ)) ho 0 m q)
+    f hf x h r M hh hr hM
+  unfold Theory.FinDiff.truncationError at h0
+  have hget : ∀ j : Fin k,
+      (Impl.FinDiff.Stencil.uniform offsets m : SciLeanReborn.FinDiff.Stencil ℝ k).weights[j] =
+        (Impl.FinDiff.Stencil.uniform offsets m : SciLeanReborn.FinDiff.Stencil ℝ k).weights.get j :=
+    fun _ => rfl
+  rw [Stencil.applyAt_eq, Stencil.uniform_derivative]
+  simp only [hget, Stencil.uniform_weights offsets m hoff, Stencil.uniform_offsets]
+  exact h0
 
 end SciLeanReborn.Spec.FinDiff

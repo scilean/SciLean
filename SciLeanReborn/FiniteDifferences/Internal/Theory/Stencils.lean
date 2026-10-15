@@ -9,6 +9,7 @@ public import Mathlib.Algebra.Polynomial.Derivative
 public import Mathlib.Algebra.Polynomial.HasseDeriv
 public import Mathlib.Algebra.Polynomial.Taylor
 public import SciLeanReborn.Interpolation.Internal.Theory.Lagrange
+public import Mathlib.Analysis.Calculus.Taylor
 
 /-!
 # Theory: finite difference stencils
@@ -27,6 +28,9 @@ error of `SciLeanReborn.FiniteDifferences.Stencils`. Theorems come with the sten
 * `truncationError_eq_zero_of_moments`, `truncationError_fornbergWeights_poly`: a formula whose
   weights satisfy the moment equations (in particular `fornbergWeights`) has no truncation error
   on polynomials of degree `< k`.
+* `abs_taylorRemainder_le`, `truncationError_le_of_moments`: the Lagrange bound of the Taylor
+  remainder, and the Taylor bound `(∑ⱼ |wⱼ| |oⱼ|^k / k!) h^(k-m) M` of a formula whose weights
+  satisfy the moment equations, for `m < k`.
 * `taylorRemainder`: the remainder of the Taylor polynomial of order `k` in the form that the
   truncation bounds use.
 * `truncationError`: the error of a stencil on a function.
@@ -229,5 +233,129 @@ theorem truncationError_fornbergWeights_poly {k : ℕ} (o : Fin k → ℤ) (ho :
   · rw [fornbergWeights_of_le _ 0 m (by omega)]
     have : (q : ℕ) ≠ m := by have := q.2; omega
     simp [this]
+
+/-- The Lagrange bound of the Taylor remainder: for `0 < k`, `f` of class `C ᵏ` and
+`|f⁽ᵏ⁾ y| ≤ M` for `|y - x| ≤ |t|`, `|taylorRemainder f x t k| ≤ M |t|^k / k!`. The increment
+`t` may be negative; `t = 0` gives a zero remainder.
+Proof: routine (`taylor_mean_remainder_lagrange_iteratedDeriv` on `uIcc x (x + t)`, with
+`taylor_within_apply` and `iteratedDerivWithin_eq_iteratedDeriv`). -/
+theorem abs_taylorRemainder_le (f : ℝ → ℝ) (k : ℕ) (hk : 0 < k) (hf : ContDiff ℝ k f)
+    (x t M : ℝ) (hM : ∀ y, |y - x| ≤ |t| → |iteratedDeriv k f y| ≤ M) :
+    |taylorRemainder f x t k| ≤ M * |t| ^ k / (k.factorial : ℝ) := by
+  obtain ⟨n, rfl⟩ : ∃ n, k = n + 1 := ⟨k - 1, by omega⟩
+  by_cases ht : t = 0
+  · subst ht
+    have : taylorRemainder f x 0 (n + 1) = 0 := by
+      unfold taylorRemainder
+      rw [Finset.sum_range_succ']
+      simp
+    rw [this]
+    simp
+  have hne : x ≠ x + t := fun e => ht (by linarith)
+  obtain ⟨ξ, hξ, H⟩ := taylor_mean_remainder_lagrange_iteratedDeriv (n := n) hne
+    (hf.contDiffOn (s := Set.uIcc x (x + t)))
+  have hT : taylorWithinEval f n (Set.uIcc x (x + t)) x (x + t) =
+      ∑ q ∈ range (n + 1), iteratedDeriv q f x * t ^ q / (q.factorial : ℝ) := by
+    rw [taylor_within_apply]
+    refine Finset.sum_congr rfl fun q hq => ?_
+    have hq' : q ≤ n + 1 := by have := Finset.mem_range.mp hq; omega
+    rw [iteratedDerivWithin_eq_iteratedDeriv (uniqueDiffOn_uIcc hne)
+      (hf.contDiffAt.of_le (by exact_mod_cast hq')) Set.left_mem_uIcc, smul_eq_mul,
+      add_sub_cancel_left]
+    field_simp
+  have hR : taylorRemainder f x t (n + 1) =
+      iteratedDeriv (n + 1) f ξ * t ^ (n + 1) / ((n + 1).factorial : ℝ) := by
+    unfold taylorRemainder
+    rw [← hT, H, add_sub_cancel_left]
+  have hξx : |ξ - x| ≤ |t| := by
+    rcases hξ with ⟨h1, h2⟩
+    rcases le_total x (x + t) with hle | hle
+    · rw [min_eq_left hle] at h1
+      rw [max_eq_right hle] at h2
+      rw [abs_of_pos (by linarith), abs_of_pos (by linarith)]
+      linarith
+    · rw [min_eq_right hle] at h1
+      rw [max_eq_left hle] at h2
+      rw [abs_of_neg (by linarith), abs_of_neg (by linarith)]
+      linarith
+  rw [hR, abs_div, abs_mul, abs_pow, abs_of_pos (by positivity : (0 : ℝ) < ((n + 1).factorial : ℝ))]
+  gcongr
+  exact hM ξ hξx
+
+/-- The Taylor bound of a formula whose weights satisfy the moment equations
+`∑ⱼ wⱼ oⱼ^q = m! δ_{qm}` for `q < k`: for `m < k`, `f` of class `C ᵏ`, `|oⱼ| ≤ r`, `h > 0` and
+`|f⁽ᵏ⁾ y| ≤ M` on `|y - x| ≤ r h`,
+`|truncationError o w m f x h| ≤ (∑ⱼ |wⱼ| |oⱼ|^k / k!) h^(k-m) M`.
+Proof: medium (each `f (x + oⱼ h)` is its Taylor polynomial of order `k` plus
+`taylorRemainder`, bounded by `abs_taylorRemainder_le`; the moment equations collapse the
+Taylor polynomials to `f⁽ᵐ⁾ x · hᵐ`). -/
+theorem truncationError_le_of_moments {k : ℕ} (o : Fin k → ℤ) (w : Fin k → ℝ) (m : ℕ)
+    (hmk : m < k)
+    (hw : ∀ q : Fin k, ∑ j, w j * (o j : ℝ) ^ (q : ℕ) =
+      if (q : ℕ) = m then (m.factorial : ℝ) else 0)
+    (f : ℝ → ℝ) (hf : ContDiff ℝ k f) (x h r M : ℝ) (hh : 0 < h)
+    (hr : ∀ j, |(o j : ℝ)| ≤ r)
+    (hM : ∀ y, |y - x| ≤ r * h → |iteratedDeriv k f y| ≤ M) :
+    |truncationError o w m f x h| ≤
+      (∑ j, |w j| * |(o j : ℝ)| ^ k / (k.factorial : ℝ)) * h ^ (k - m) * M := by
+  set R : Fin k → ℝ := fun j => taylorRemainder f x ((o j : ℝ) * h) k with hRdef
+  have hP : ∑ j, w j * ∑ q ∈ range k,
+      iteratedDeriv q f x * ((o j : ℝ) * h) ^ q / (q.factorial : ℝ) =
+        iteratedDeriv m f x * h ^ m := by
+    have h1 : ∀ j, ∑ q ∈ range k,
+        iteratedDeriv q f x * ((o j : ℝ) * h) ^ q / (q.factorial : ℝ) =
+        ∑ q : Fin k, iteratedDeriv q f x * ((o j : ℝ) * h) ^ (q : ℕ) /
+          ((q : ℕ).factorial : ℝ) := fun j =>
+      (Fin.sum_univ_eq_sum_range
+        (fun q => iteratedDeriv q f x * ((o j : ℝ) * h) ^ q / (q.factorial : ℝ)) k).symm
+    simp only [h1, Finset.mul_sum]
+    rw [Finset.sum_comm]
+    have h2 : ∀ q : Fin k, ∑ j, w j * (iteratedDeriv q f x * ((o j : ℝ) * h) ^ (q : ℕ) /
+        ((q : ℕ).factorial : ℝ)) = iteratedDeriv q f x * h ^ (q : ℕ) /
+          ((q : ℕ).factorial : ℝ) * (if (q : ℕ) = m then (m.factorial : ℝ) else 0) := by
+      intro q
+      rw [← hw q, Finset.mul_sum]
+      refine Finset.sum_congr rfl fun j _ => ?_
+      ring
+    simp only [h2]
+    rw [Finset.sum_eq_single (⟨m, hmk⟩ : Fin k)]
+    · simp only [ite_true]
+      field_simp
+    · intro q _ hq
+      have : (q : ℕ) ≠ m := fun e => hq (Fin.ext e)
+      simp [this]
+    · intro h'
+      exact absurd (Finset.mem_univ _) h'
+  have hsplit : ∑ j, w j * f (x + (o j : ℝ) * h) =
+      ∑ j, w j * ∑ q ∈ range k,
+        iteratedDeriv q f x * ((o j : ℝ) * h) ^ q / (q.factorial : ℝ) + ∑ j, w j * R j := by
+    rw [← Finset.sum_add_distrib]
+    refine Finset.sum_congr rfl fun j _ => ?_
+    simp only [hRdef, taylorRemainder]
+    ring
+  have hhm : (0 : ℝ) < h ^ m := pow_pos hh m
+  have hE : truncationError o w m f x h = (∑ j, w j * R j) / h ^ m := by
+    unfold truncationError
+    rw [hsplit, hP]
+    field_simp
+    ring
+  have hRj : ∀ j, |R j| ≤ M * (|(o j : ℝ)| * h) ^ k / (k.factorial : ℝ) := by
+    intro j
+    have := abs_taylorRemainder_le f k (by omega) hf x ((o j : ℝ) * h) M (fun y hy => hM y
+      (hy.trans (by rw [abs_mul, abs_of_pos hh]; exact mul_le_mul_of_nonneg_right (hr j) hh.le)))
+    rwa [abs_mul, abs_of_pos hh] at this
+  have hkm : h ^ k = h ^ (k - m) * h ^ m := by
+    rw [← pow_add, Nat.sub_add_cancel hmk.le]
+  rw [hE, abs_div, abs_of_pos hhm, div_le_iff₀ hhm]
+  calc |∑ j, w j * R j| ≤ ∑ j, |w j| * |R j| := by
+        refine (Finset.abs_sum_le_sum_abs _ _).trans (le_of_eq ?_)
+        simp only [abs_mul]
+    _ ≤ ∑ j, |w j| * (M * (|(o j : ℝ)| * h) ^ k / (k.factorial : ℝ)) :=
+        Finset.sum_le_sum fun j _ => mul_le_mul_of_nonneg_left (hRj j) (abs_nonneg _)
+    _ = (∑ j, |w j| * |(o j : ℝ)| ^ k / (k.factorial : ℝ)) * h ^ (k - m) * M * h ^ m := by
+        rw [Finset.sum_mul, Finset.sum_mul, Finset.sum_mul]
+        refine Finset.sum_congr rfl fun j _ => ?_
+        rw [mul_pow, hkm]
+        ring
 
 end SciLeanReborn.Theory.FinDiff

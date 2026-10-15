@@ -72,7 +72,7 @@ theorem Stencil.uniform_applyAt_error {k : ℕ} (offsets : Vector ℤ k) (m : �
     |(Stencil.uniform offsets m).applyAt f x h - iteratedDeriv m f x| ≤
       (∑ j : Fin k, |(Stencil.uniform offsets m : Stencil ℝ k).weights[j]| *
           |(offsets[j] : ℝ)| ^ k / (k.factorial : ℝ)) * h ^ (k - m) * M :=
-  sorry
+  Spec.FinDiff.Stencil.uniform_applyAt_error offsets m hmk hoff f hf x h r M hh hr hM
 
 /-! ### The named stencils -/
 
