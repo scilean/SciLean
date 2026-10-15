@@ -4,6 +4,8 @@ public import SciLeanReborn.FiniteDifferences.Derivatives
 public import Mathlib.Algebra.BigOperators.Group.Finset.Basic
 public import Mathlib.Analysis.Calculus.IteratedDeriv.Defs
 public import SciLeanReborn.FiniteDifferences.Internal.Theory.Derivatives
+public import SciLeanReborn.FiniteDifferences.Internal.Spec.Derivatives
+public import SciLeanReborn.FiniteDifferences.StencilsSpec
 
 /-!
 # Finite differences: numerical differentiation, specification
@@ -46,7 +48,7 @@ Proof: routine. -/
 theorem derivative_levels_zero {k : ℕ} (f : ℝ → ℝ) (x h : ℝ) (s : Stencil ℝ k)
     (cfg : Config ℝ) (hl : cfg.levels = 0) (hs : cfg.step = some h) (hh : h ≠ 0) :
     (derivative f x s cfg).value = s.applyAt f x h :=
-  sorry
+  Spec.FinDiff.Derivatives.derivative_levels_zero f x h s cfg hl hs hh
 
 /-- The central difference quotient: for `Stencil.central2` with no extrapolation,
 `value = (f (x + h) - f (x - h)) / (2 h)`.
@@ -54,7 +56,7 @@ Proof: routine (`derivative_levels_zero` and `Stencil.central2_applyAt`). -/
 theorem derivative_central2_levels_zero (f : ℝ → ℝ) (x h : ℝ) (cfg : Config ℝ)
     (hl : cfg.levels = 0) (hs : cfg.step = some h) (hh : h ≠ 0) :
     (derivative f x Stencil.central2 cfg).value = (f (x + h) - f (x - h)) / (2 * h) :=
-  sorry
+  (derivative_levels_zero f x h _ cfg hl hs hh).trans (Stencil.central2_applyAt f x h hh)
 
 /-- The truncation error of the central quotient: if `|f'''| ≤ M` on `[x - h, x + h]`, then
 `|value - f' x| ≤ h² M / 6`.
@@ -73,7 +75,7 @@ theorem derivative_central2_richardson (f : ℝ → ℝ) (x h : ℝ) (cfg : Conf
     (hl : cfg.levels = 1) (hf : cfg.factor = 2) (hs : cfg.step = some h) (hh : h ≠ 0) :
     (derivative f x Stencil.central2 cfg).value =
       (4 * Stencil.central2.applyAt f x (h / 2) - Stencil.central2.applyAt f x h) / 3 :=
-  sorry
+  Spec.FinDiff.Derivatives.derivative_central2_richardson f x h cfg hl hf hs hh
 
 /-- One Richardson level of the `O(h²)` central quotient is `O(h⁴)` for `C⁵` functions: there
 is a constant `C` such that, if `|f⁽⁵⁾| ≤ M` on `[x - h, x + h]`, then
@@ -95,7 +97,7 @@ theorem derivative_forward1_richardson (f : ℝ → ℝ) (x h : ℝ) (cfg : Conf
     (hl : cfg.levels = 1) (hf : cfg.factor = 2) (hs : cfg.step = some h) (hh : h ≠ 0) :
     (derivative f x Stencil.forward1 cfg).value =
       2 * Stencil.forward1.applyAt f x (h / 2) - Stencil.forward1.applyAt f x h :=
-  sorry
+  Spec.FinDiff.Derivatives.derivative_forward1_richardson f x h cfg hl hf hs hh
 
 /-- The error estimate is the difference of the last two Richardson levels: if the computation
 used `r.levels > 0` levels, `error` is the distance of its value from that of the same
