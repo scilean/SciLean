@@ -4,6 +4,8 @@ public import Mathlib.LinearAlgebra.Vandermonde
 public import Mathlib.LinearAlgebra.Matrix.NonsingularInverse
 public import Mathlib.Analysis.Calculus.IteratedDeriv.Defs
 public import Mathlib.Algebra.BigOperators.Fin
+public import Mathlib.LinearAlgebra.Lagrange
+public import Mathlib.Algebra.Polynomial.Derivative
 
 /-!
 # Theory: finite difference stencils
@@ -17,6 +19,8 @@ error of `SciLeanReborn.FiniteDifferences.Stencils`. Theorems come with the sten
 * `fornbergWeights_moments`, `fornbergWeights_unique`, `fornbergWeights_of_le`: the weights
   satisfy the moment equations, they are the only solution (for distinct nodes), and they vanish
   for `m ≥ k`.
+* `fornbergWeights_eq_lagrange`: the weights are the `m`-th derivatives at `x₀` of the Lagrange
+  basis polynomials of the nodes.
 * `taylorRemainder`: the remainder of the Taylor polynomial of order `k` in the form that the
   truncation bounds use.
 * `truncationError`: the error of a stencil on a function.
@@ -91,6 +95,48 @@ theorem fornbergWeights_of_le {k : ℕ} (x : Fin k → ℝ) (x₀ : ℝ) (m : �
     have : (q : ℕ) ≠ m := by have := q.2; omega
     simp [this]
   rw [fornbergWeights, hc, Matrix.mulVec_zero]
+
+/-- The `m`-th derivative of `(X - x₀)^q`, evaluated at `x₀`, is `m!` for `q = m` and `0`
+otherwise.
+Proof: routine (`Polynomial.iterate_derivative_X_sub_pow`, `Nat.descFactorial`). -/
+theorem eval_iterate_derivative_X_sub_pow (x₀ : ℝ) (m q : ℕ) :
+    (Polynomial.derivative^[m] ((Polynomial.X - Polynomial.C x₀) ^ q)).eval x₀ =
+      if q = m then (m.factorial : ℝ) else 0 := by
+  rw [Polynomial.iterate_derivative_X_sub_pow]
+  rcases lt_trichotomy q m with h | h | h
+  · simp [Nat.descFactorial_eq_zero_iff_lt.mpr h, h.ne]
+  · subst h
+    simp [Nat.descFactorial_self]
+  · have : q - m ≠ 0 := by omega
+    simp [h.ne', this]
+
+/-- The Fornberg weights are the `m`-th derivatives at `x₀` of the Lagrange basis polynomials of
+the nodes: `wⱼ = ℓⱼ⁽ᵐ⁾(x₀)`, so that `∑ⱼ wⱼ p(xⱼ) = p⁽ᵐ⁾(x₀)` for `p` of degree `< k`.
+Proof: medium (`fornbergWeights_unique`: the Lagrange basis interpolates `(X - x₀)^q`, whose
+`m`-th derivative at `x₀` is `eval_iterate_derivative_X_sub_pow`). -/
+theorem fornbergWeights_eq_lagrange {k : ℕ} (x : Fin k → ℝ) (hx : Function.Injective x) (x₀ : ℝ)
+    (m : ℕ) (j : Fin k) :
+    fornbergWeights x x₀ m j =
+      (Polynomial.derivative^[m] (Lagrange.basis Finset.univ x j)).eval x₀ := by
+  have hw : ∀ q : Fin k, ∑ i, (Polynomial.derivative^[m] (Lagrange.basis Finset.univ x i)).eval x₀ *
+      (x i - x₀) ^ (q : ℕ) = if (q : ℕ) = m then (m.factorial : ℝ) else 0 := by
+    intro q
+    have hdeg : ((Polynomial.X - Polynomial.C x₀) ^ (q : ℕ)).degree <
+        ((Finset.univ : Finset (Fin k)).card : WithBot ℕ) := by
+      rw [Polynomial.degree_pow, Polynomial.degree_X_sub_C, Finset.card_univ, Fintype.card_fin]
+      simp
+    have hint := Lagrange.eq_interpolate (v := x) (s := Finset.univ)
+      (f := (Polynomial.X - Polynomial.C x₀) ^ (q : ℕ)) hx.injOn hdeg
+    rw [Lagrange.interpolate_apply] at hint
+    have h2 := congrArg (fun p => (Polynomial.derivative^[m] p).eval x₀) hint
+    simp only [Polynomial.iterate_derivative_sum, Polynomial.iterate_derivative_C_mul,
+      Polynomial.eval_finsetSum, Polynomial.eval_mul, Polynomial.eval_C,
+      Polynomial.eval_sub, Polynomial.eval_X, Polynomial.eval_pow] at h2
+    rw [eval_iterate_derivative_X_sub_pow] at h2
+    rw [h2]
+    refine Finset.sum_congr rfl fun i _ => ?_
+    ring
+  exact (congrFun (fornbergWeights_unique x hx x₀ m _ hw) j).symm
 
 /-- The Taylor remainder of order `k` of `f` at `x` with increment `t`:
 `f (x + t) - ∑_{q < k} f⁽ᵠ⁾ x · t^q / q!`. By Lagrange, it is `f⁽ᵏ⁾ ξ · t^k / k!` for a `ξ`
