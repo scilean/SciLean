@@ -4,6 +4,7 @@ public import Mathlib.Algebra.Module.Defs
 public import Mathlib.Basic.Real.Basic
 public import Mathlib.Algebra.Order.AbsoluteValue.Basic
 public import Mathlib.Algebra.Order.Field.Basic
+public import Mathlib.Algebra.Order.Archimedean.Real.Basic
 
 /-!
 # Theory: scalar conservation laws
@@ -12,6 +13,7 @@ Mathlib-only definitions (no NumLean) for `SciLeanReborn.FiniteDifferences.Conse
 
 * `limiterPhi`: the slope limiters.
 * `laxFriedrichs`, `rusanov`: the numerical fluxes.
+* `globalSpeed`, `cflStep`: the maximal wave speed of grid data and the stable step.
 * `sspRK2Step`, `sspRK3Step`: the Shu–Osher forms of the SSP Runge–Kutta steps.
 -/
 
@@ -46,6 +48,14 @@ noncomputable def laxFriedrichs (f : ℝ → ℝ) (α a b : ℝ) : ℝ :=
 /-- The Rusanov (local Lax–Friedrichs) flux: Lax–Friedrichs with the speed `max |f' a| |f' b|`. -/
 noncomputable def rusanov (f f' : ℝ → ℝ) (a b : ℝ) : ℝ :=
   laxFriedrichs f (max |f' a| |f' b|) a b
+
+/-- The global speed `maxᵢ |f' uᵢ|` of grid data `u`, `0` for no nodes. -/
+noncomputable def globalSpeed (f' : ℝ → ℝ) {n : ℕ} (u : Fin n → ℝ) : ℝ :=
+  ⨆ i, |f' (u i)|
+
+/-- The largest stable explicit step `cfl · h / maxᵢ |f' uᵢ|`, `cfl · h` for speed `0`. -/
+noncomputable def cflStep (f' : ℝ → ℝ) {n : ℕ} (u : Fin n → ℝ) (h cfl : ℝ) : ℝ :=
+  if globalSpeed f' u = 0 then cfl * h else cfl * h / globalSpeed f' u
 
 /-- The SSP-RK2 step in Shu–Osher form for `x' = L t x`: `u¹ = u + h L(t, u)`,
 `u⁺ = u/2 + (u¹ + h L(t + h, u¹)) / 2`. -/

@@ -11,7 +11,8 @@ and re-exported by the umbrella:
 * stencils and boundaries: `Stencil`, `Boundary`, `UniformGrid`;
 * numerical differentiation of functions: `Derivatives.Config`, `Status`, `Result` (the
   difference quotient itself is a `Stencil`);
-* reconstruction and conservation laws: `Reconstruction`, `Limiter`, `Flux`, `Scheme`;
+* reconstruction and conservation laws: `Reconstruction`, `ConservationLaw`, `Limiter`, `Flux`,
+  `Scheme`;
 * compact schemes: `Compact`, `Compact.Closure`.
 
 Grid conventions. They hold for every entry point of the area.
@@ -230,32 +231,46 @@ inductive Limiter where
   | none
   deriving Repr, DecidableEq, Inhabited
 
-/-- A numerical flux `F(a, b)` through an interface from the left state `a` and the right state
-`b`, for the conservation law `uₜ + f(u)ₓ = 0`; both are consistent, `F(u, u) = f(u)`. -/
+/-- The conservation law `uₜ + f(u)ₓ = 0` as one value: the physical flux `f` and its derivative
+`f'`, the wave speed. Every entry point for conservation laws (`rhs`, `cflStep`,
+`Flux.eval`) takes it, so the flux function is given once and the numerical flux, the
+splitting speed and the stable step all read the same `f` and `f'`. For linear advection with
+speed `c`, `⟨fun u => c * u, fun _ => c⟩`; for Burgers, `⟨fun u => u * u / 2, fun u => u⟩`. -/
+structure ConservationLaw (R : Type) {Rs : ℕ → Type} [RealModelOps R Rs] where
+  /-- The physical flux `f(u)`. -/
+  flux : R → R
+  /-- The wave speed `f'(u)`; it must be the derivative of `flux` (the numerical fluxes and the
+  step bound use only its absolute value). -/
+  speed : R → R
+
+/-- The numerical flux `F(a, b)` of a `ConservationLaw` through an interface from the left state
+`a` and the right state `b`, a choice that carries no functions; all are consistent,
+`F(u, u) = f(u)`. -/
 inductive Flux (R : Type) {Rs : ℕ → Type} [RealModelOps R Rs] where
-  /-- Lax–Friedrichs with the global speed `α`: `F(a, b) = (f a + f b) / 2 - α (b - a) / 2`.
+  /-- Lax–Friedrichs with the given speed `α`: `F(a, b) = (f a + f b) / 2 - α (b - a) / 2`.
   Monotone when `α ≥ sup |f'|` over the range of the data. -/
   | laxFriedrichs (α : R)
-  /-- Rusanov (local Lax–Friedrichs) with the derivative `f'` of the flux: as Lax–Friedrichs
-  with `α = max |f' a| |f' b|`, the local speed; monotone for convex `f` and states on one
-  side of the sonic point, and for every `f` when the speed bounds `|f'|` between `a` and
-  `b`. -/
-  | rusanov (f' : R → R)
+  /-- Lax–Friedrichs with the global speed `α = maxᵢ |f' uᵢ|` of the current data (the
+  `ConservationLaw.globalSpeed`), monotone on the range of the data. -/
+  | globalLaxFriedrichs
+  /-- Rusanov (local Lax–Friedrichs): as Lax–Friedrichs with `α = max |f' a| |f' b|`, the local
+  speed; monotone for convex `f` and states on one side of the sonic point, and for every `f`
+  when the speed bounds `|f'|` between `a` and `b`. -/
+  | rusanov
 
 /-- A scheme for the semidiscrete conservation law `uₜ = -(F_{i+1/2} - F_{i-1/2}) / h`.
-Both read the flux function `f` and the grid data `u` from the entry point. -/
+Both read the `ConservationLaw` and the grid data `u` from the entry point. -/
 inductive Scheme (R : Type) {Rs : ℕ → Type} [RealModelOps R Rs] where
-  /-- Finite-difference WENO of Shu and Osher (1988, 1998): the flux is split into
-  `f^± = (f u ± α u) / 2` and `f^+` is reconstructed from the left and `f^-` from the right
-  to the interface with `rec` (pointwise values are used as the data of the reconstruction),
-  `F_{i+1/2} = f^+_{i+1/2} + f^-_{i+1/2}`. The speed `α` is the one of `flux`:
-  for `laxFriedrichs α` the given `α`, for `rusanov f'` the global `maxᵢ |f' uᵢ|` over the
+  /-- Finite-difference WENO of Shu and Osher (1988, 1998) with the global Lax–Friedrichs
+  splitting: the flux is split into `f^± = (f u ± α u) / 2` with `α = maxᵢ |f' uᵢ|` of the
   current data (global splitting, so that `f^±` are monotone and the reconstruction of each is
-  smooth). -/
-  | weno (rec : Reconstruction R) (flux : Flux R)
+  smooth), `f^+` is reconstructed from the left and `f^-` from the right to the interface
+  with `rec` (pointwise values are used as the data of the reconstruction), and
+  `F_{i+1/2} = f^+_{i+1/2} + f^-_{i+1/2}`. `.weno` alone is WENO5 (Jiang–Shu). -/
+  | weno (rec : Reconstruction R := .weno5)
   /-- MUSCL: limited slopes (`lim`) give the left and right interface states from the cell
-  data, and `flux` is applied to them. -/
-  | muscl (lim : Limiter) (flux : Flux R)
+  data, and `flux` is applied to them. `.muscl` alone is minmod with the Rusanov flux. -/
+  | muscl (lim : Limiter := .minmod) (flux : Flux R := .rusanov)
 
 /-- The boundary closure of a `Compact` scheme in the first row: at the left end the equation
 `v₀ + α₀ v₁ = (w₀ u₀ + w₁ u₁ + w₂ u₂ + w₃ u₃) / h ^ derivative` and the mirror image at the

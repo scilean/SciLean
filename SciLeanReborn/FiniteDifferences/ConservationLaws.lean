@@ -11,9 +11,12 @@ public import SciLeanReborn.ODE.Types
 The method of lines for `uₜ + f(u)ₓ = 0` on a uniform grid of spacing `h`: the semidiscrete
 right-hand side `u ↦ -(F_{i+1/2} - F_{i-1/2}) / h`, to be integrated by the ODE area.
 
-* `Flux.eval`, `Flux.globalSpeed`: the numerical fluxes.
+The equation is one `ConservationLaw` value (the flux `f` and its derivative `f'`), passed to
+every entry point.
+
+* `Flux.eval`: the numerical fluxes. `ConservationLaw.globalSpeed`: `maxᵢ |f' uᵢ|` of the data.
 * `Limiter.phi`: the slope limiters.
-* `rhs`, `rhsInPlace`: the semidiscrete right-hand side of a `Scheme`.
+* `rhs`, `rhsInPlace`: the semidiscrete right-hand side of a `Scheme` for a law.
 * `cflStep`: the largest stable explicit step.
 * `sspRK2`, `sspRK3`: the strong stability preserving Runge–Kutta tableaus, for
   `ODE.Method.custom`.
@@ -43,44 +46,49 @@ def phi (lim : Limiter) (r : R) : R :=
 
 end Limiter
 
-namespace Flux
+namespace ConservationLaw
 
-/-- The numerical flux `F(a, b)` of the flux function `f` through an interface with the left
-state `a` and the right state `b`: `(f a + f b) / 2 - α (b - a) / 2`, with `α` the given one
-(`laxFriedrichs α`) or the local speed `max |f' a| |f' b|` (`rusanov f'`). -/
-def eval (flux : Flux R) (f : R → R) (a b : R) : R :=
+/-- The global speed `maxᵢ |f' uᵢ|` of the grid data `u : R^[n]`, `0` for `n = 0`: the speed of
+`Flux.globalLaxFriedrichs`, of the flux splitting `f^± = (f u ± α u) / 2` of `Scheme.weno` and
+the speed bound of `cflStep`. -/
+def globalSpeed {n : ℕ} (law : ConservationLaw R) (u : R^[n]) : R :=
   sorry
 
-/-- The global speed `α` of the grid data `u : R^[n]` used for the flux splitting
-`f^± = (f u ± α u) / 2` of `Scheme.weno`: the given `α` for `laxFriedrichs α`, and
-`maxᵢ |f' uᵢ|` for `rusanov f'`. -/
-def globalSpeed {n : ℕ} (flux : Flux R) (u : R^[n]) : R :=
+end ConservationLaw
+
+namespace Flux
+
+/-- The numerical flux `F(a, b)` of the law through an interface with the left state `a` and the
+right state `b`: `(f a + f b) / 2 - α' (b - a) / 2`, with `α'` the given speed (`laxFriedrichs α'`),
+the argument `α` (`globalLaxFriedrichs`, the global speed `law.globalSpeed u` of the data, which
+`rhs` supplies) or the local speed `max |f' a| |f' b|` (`rusanov`). -/
+def eval (flux : Flux R) (law : ConservationLaw R) (α a b : R) : R :=
   sorry
 
 end Flux
 
-/-- The semidiscrete right-hand side `u ↦ -(F_{i+1/2} - F_{i-1/2}) / h` of the scheme for
-`uₜ + f(u)ₓ = 0` with the grid data `u : R^[n]`, written into `dst`. `Scheme.weno rec flux`:
-the flux splitting with `Flux.globalSpeed`, the reconstruction `rec` of `f^+` from the left and
+/-- The semidiscrete right-hand side `u ↦ -(F_{i+1/2} - F_{i-1/2}) / h` of the scheme for the
+law `uₜ + f(u)ₓ = 0` with the grid data `u : R^[n]`, written into `dst`. `Scheme.weno rec`: the
+flux splitting with `law.globalSpeed u`, the reconstruction `rec` of `f^+` from the left and
 `f^-` from the right, `F_{i+1/2} = f^+_{i+1/2} + f^-_{i+1/2}`. `Scheme.muscl lim flux`: the
-left and right states at `i + 1/2` from the `lim`-limited slopes, `F_{i+1/2} = flux.eval f
-u⁻ u⁺`. Ghost values come from `bc` (`Boundary`). `u` is only read; the old contents of `dst`
-are never read, and `dst` is reused when it is unique. Use as the right-hand side of the ODE
-solvers: `fun _ x dx => rhsInPlace scheme f bc h x dx`. -/
-def rhsInPlace {n : ℕ} (scheme : Scheme R) (f : R → R) (bc : Boundary R) (h : R) (u : R^[n])
-    (dst : R^[n]) : R^[n] :=
+left and right states at `i + 1/2` from the `lim`-limited slopes, `F_{i+1/2} = flux.eval law α
+u⁻ u⁺` with `α = law.globalSpeed u`. Ghost values come from `bc` (`Boundary`). `u` is only
+read; the old contents of `dst` are never read, and `dst` is reused when it is unique. Use as
+the right-hand side of the ODE solvers: `fun _ x dx => rhsInPlace law scheme bc h x dx`. -/
+def rhsInPlace {n : ℕ} (law : ConservationLaw R) (scheme : Scheme R) (bc : Boundary R) (h : R)
+    (u : R^[n]) (dst : R^[n]) : R^[n] :=
   sorry
 
 /-- The semidiscrete right-hand side of the scheme, see `rhsInPlace` (the pure variant, defined
 from it). -/
-def rhs {n : ℕ} (scheme : Scheme R) (f : R → R) (bc : Boundary R) (h : R) (u : R^[n]) :
-    R^[n] :=
-  rhsInPlace scheme f bc h u 0
+def rhs {n : ℕ} (law : ConservationLaw R) (scheme : Scheme R) (bc : Boundary R) (h : R)
+    (u : R^[n]) : R^[n] :=
+  rhsInPlace law scheme bc h u 0
 
-/-- The largest stable explicit step: `cfl · h / maxᵢ |f' uᵢ|`, and `cfl · h` when the maximal
-speed is `0` (any step is stable). `cfl` is the Courant number the time integrator allows
-(`≤ 1` for forward Euler and the SSP methods). -/
-def cflStep {n : ℕ} (f' : R → R) (u : R^[n]) (h cfl : R) : R :=
+/-- The largest stable explicit step: `cfl · h / law.globalSpeed u`, and `cfl · h` when the
+maximal speed is `0` (any step is stable). `cfl` is the Courant number the time integrator
+allows (`≤ 1` for forward Euler and the SSP methods). -/
+def cflStep {n : ℕ} (law : ConservationLaw R) (u : R^[n]) (h cfl : R) : R :=
   sorry
 
 /-- The two-stage, second-order SSP Runge–Kutta method (Shu and Osher 1988): the Shu–Osher

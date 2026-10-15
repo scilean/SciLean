@@ -310,13 +310,14 @@ noncomputable def wenoStep : Float^[8] × Float^[8] :=
   FinDiff.reconstruct (.weno5) (.dirichlet 0 1) ⊞[0.0, 0, 0, 0, 1, 1, 1, 1]
 
 /-- Linear advection `uₜ + uₓ = 0` of `sin (2 π x)` on the periodic unit interval with `n`
-nodes: WENO5 with the Lax–Friedrichs splitting and SSP-RK3 through `ODE.solveFixed`. -/
+nodes: the law `⟨id, fun _ => 1⟩` (flux `u`, speed `1`), WENO5 with the global Lax–Friedrichs
+splitting and SSP-RK3 through `ODE.solveFixed`. -/
 noncomputable def advection (n steps : ℕ) (t1 : Float) : ODE.Result Float (Float^[n]) :=
   let h : Float := 1 / n.toFloat
   let u0 : Float^[n] :=
     Tensor.ofFn fun i : Fin n => Float.sin (6.283185307179586 * i.val.toFloat * h)
   ODE.solveFixed
-    (fun _ u => FinDiff.rhs (.weno .weno5 (.laxFriedrichs 1)) (fun v => v) .periodic h u)
+    (fun _ u => FinDiff.rhs ⟨id, fun _ => 1⟩ .weno .periodic h u)
     0 t1 u0 steps (.custom FinDiff.sspRK3 3)
 
 /-- The sixth-order compact (Padé) first derivative of `sin (2 π x)` on a periodic grid of `n`

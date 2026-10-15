@@ -284,8 +284,15 @@ Choices made in `FiniteDifferences/Types.lean` (names may still change at the re
   `ε = 1e-40`, `p = 1` for `wenoZ5`. They are the defaults of the constructor arguments, so
   `.weno5` alone is the standard scheme; the values are quoted from memory and unchecked
   (docstrings say so).
-- **WENO splitting speed.** `Scheme.weno rec flux` splits `f^± = (f u ± α u) / 2` with the `α`
-  of `laxFriedrichs α`, and for `rusanov f'` the global `maxᵢ |f' uᵢ|` over the current data.
+- **One value for the equation.** `ConservationLaw R` is `{ flux : R → R, speed : R → R }`
+  (`f` and `f'`); `rhs law scheme bc h u`, `rhsInPlace` and `cflStep law u h cfl` take it, so the
+  flux is given once and no entry point has a separate `f'`. `Flux` carries no functions:
+  `laxFriedrichs α`, `globalLaxFriedrichs` and `rusanov`; `Flux.eval flux law α a b` takes the
+  global speed `α` of the data (read by `globalLaxFriedrichs` only), which `rhs` computes with
+  `ConservationLaw.globalSpeed`.
+- **WENO splitting speed.** `Scheme.weno rec` splits `f^± = (f u ± α u) / 2` with the global
+  `α = maxᵢ |f' uᵢ|` of the current data (`law.globalSpeed u`); there is no `Flux` argument.
+  `Scheme.weno` is WENO5 and `Scheme.muscl` is minmod with Rusanov by default.
 - **Numerical differentiation.** The difference quotient is a `Stencil` (default
   `Stencil.central2`), evaluated by `Stencil.applyAt`; there is no separate `Kind`.
   `derivative f x s cfg` takes `Derivatives.Config` = `step : Option R := none` (`none`
@@ -312,8 +319,8 @@ Choices made in `FiniteDifferences/Types.lean` (names may still change at the re
   `wenoZWeights`, `enoShift`, `weno5Value`, …) are the Theory definitions in
   `Internal/Theory/Reconstruction.lean`, and the Spec states `reconstruct` through the
   dispatching `windowValue`, which names them (Q6).
-  Conservation laws: `Flux.eval`, `Flux.globalSpeed`, `Limiter.phi`, `rhs` / `rhsInPlace`,
-  `cflStep`, `sspRK2`, `sspRK3 : ODE.Tableau R _`. Compact: `Compact.first4/first6/second4`,
+  Conservation laws: `ConservationLaw` (`flux`, `speed`), `ConservationLaw.globalSpeed`,
+  `Flux.eval`, `Limiter.phi`, `rhs` / `rhsInPlace law scheme bc h u`, `cflStep law u h cfl`, `sspRK2`, `sspRK3 : ODE.Tableau R _`. Compact: `Compact.first4/first6/second4`,
   `Compact.Closure.first3/second3`, `Compact.bands`, `rightSide`, `apply`.
 - **`toMatrix` is the linear part.** With `dirichlet l r` or `neumann l r` the operator is affine,
   `apply s bc h u = toMatrix s bc h n *ᵥ u + apply s bc h 0`; the matrix and band data are the
@@ -324,8 +331,8 @@ Choices made in `FiniteDifferences/Types.lean` (names may still change at the re
 - **Rusanov monotonicity is not claimed.** The local-speed Rusanov flux is monotone only where
   the local speed dominates `|f'|` on the interval between the states (convex `f`), and not in
   general as a function of both arguments; the Spec states consistency and
-  `eval (rusanov f') = eval (laxFriedrichs (max |f' a| |f' b|))` and monotonicity for the global
-  Lax–Friedrichs flux. Harten's lemma (`Proof: planned`) is stated for the Lax–Friedrichs flux.
+  `eval rusanov = Theory.rusanov f f'` (`= laxFriedrichs (max |f' a| |f' b|)`) and monotonicity
+  for the Lax–Friedrichs flux with `α ≥ sup |f'|`. Harten's lemma (`Proof: planned`) is stated for the Lax–Friedrichs flux.
 - **Compact closure semantics.** Non-periodic compact schemes use the closure at both ends and
   ignore ghost values, so `dirichlet`, `neumann` and `oneSided` behave alike; a scheme without a
   closure returns `none`. Lele's closure `α₀ = 2` is not diagonally dominant; the `isSome`
@@ -404,9 +411,10 @@ what the skeleton implements; the owner's decision may change it, and Phases 2�
   value is the left-biased one on the mirrored window. The WENO parameters have the
   Jiang–Shu / Borges defaults. *Alternative:* (b) only a biased reconstruction with a direction
   flag. *Recommendation:* (a) with the Theory definitions as the reference.
-- **Q7. Conservation laws.** *Skeleton:* (a): `rhs` / `rhsInPlace scheme f bc h u` with
-  `Scheme.weno rec flux` and `Scheme.muscl lim flux`, `Flux.eval`, `Flux.globalSpeed`,
-  `Limiter.phi`, `cflStep f' u h cfl`, and `sspRK2`, `sspRK3 : ODE.Tableau R _` (used with
+- **Q7. Conservation laws.** *Skeleton:* (a): `rhs` / `rhsInPlace law scheme bc h u` with the
+  equation as one `ConservationLaw` value (`flux`, `speed`), `Scheme.weno rec` (global
+  Lax–Friedrichs splitting) and `Scheme.muscl lim flux`, `Flux.eval`,
+  `ConservationLaw.globalSpeed`, `Limiter.phi`, `cflStep law u h cfl`, and `sspRK2`, `sspRK3 : ODE.Tableau R _` (used with
   `ODE.Method.custom`); time stepping only through the ODE area. *Alternative:* (b) a
   `solveConservationLaw` with a CFL-based step. *Recommendation:* (a); (b) is a two-line wrapper
   the review can ask for. Rusanov monotonicity is not claimed (see above): the Spec states
@@ -504,7 +512,7 @@ non-oscillation on a step (overshoot measured, in Findings). Comparison row `pde
 
 ## Phase 6: Scalar conservation laws by the method of lines
 
-Implement `ConservationLaws.lean`: the fluxes (`laxFriedrichs α`, `rusanov f'`), the limiters
+Implement `ConservationLaws.lean`: the fluxes (`laxFriedrichs α`, `globalLaxFriedrichs`, `rusanov`, with the `ConservationLaw`), the limiters
 and the MUSCL reconstruction, flux splitting `f^± = (f(u) ± α u) / 2` with WENO reconstruction
 of `f^+` (left-biased) and `f^−` (right-biased), `rhs` / `rhsInPlace` for a `Scheme` (WENO or
 MUSCL) and a `Boundary`, `cflStep`, the tableaus `sspRK2 : ODE.Tableau R 2` and

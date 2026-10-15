@@ -31,33 +31,58 @@ noncomputable def totalVariation {n : ℕ} (u : ℝ^[n]) : ℝ :=
 
 /-- The fluxes are consistent: `F(u, u) = f(u)`.
 Proof: routine. -/
-theorem Flux.eval_self (flux : Flux ℝ) (f : ℝ → ℝ) (u : ℝ) : flux.eval f u u = f u :=
+theorem Flux.eval_self (flux : Flux ℝ) (law : ConservationLaw ℝ) (α u : ℝ) :
+    flux.eval law α u u = law.flux u :=
+  sorry
+
+/-- `laxFriedrichs α'` is the Theory flux `(f a + f b) / 2 - α' (b - a) / 2`.
+Proof: definitional. -/
+theorem Flux.eval_laxFriedrichs (law : ConservationLaw ℝ) (α' α a b : ℝ) :
+    (Flux.laxFriedrichs α' : Flux ℝ).eval law α a b =
+      Theory.FinDiff.laxFriedrichs law.flux α' a b :=
+  sorry
+
+/-- `globalLaxFriedrichs` is Lax–Friedrichs with the speed argument `α` (the global speed).
+Proof: definitional. -/
+theorem Flux.eval_globalLaxFriedrichs (law : ConservationLaw ℝ) (α a b : ℝ) :
+    (Flux.globalLaxFriedrichs : Flux ℝ).eval law α a b =
+      (Flux.laxFriedrichs α : Flux ℝ).eval law α a b :=
   sorry
 
 /-- Rusanov is Lax–Friedrichs with the local speed `max |f' a| |f' b|`.
 Proof: definitional. -/
-theorem Flux.eval_rusanov (f f' : ℝ → ℝ) (a b : ℝ) :
-    (Flux.rusanov f' : Flux ℝ).eval f a b =
-      (Flux.laxFriedrichs (max |f' a| |f' b|) : Flux ℝ).eval f a b :=
+theorem Flux.eval_rusanov (law : ConservationLaw ℝ) (α a b : ℝ) :
+    (Flux.rusanov : Flux ℝ).eval law α a b =
+      Theory.FinDiff.rusanov law.flux law.speed a b :=
   sorry
 
 /-- Lax–Friedrichs is monotone when `α ≥ sup |f'|` on the range of the states: nondecreasing in
 the left state `a`, and (next theorem) nonincreasing in the right state `b`.
 Proof: routine (`F(a, b) = (f a + α a) / 2 + (f b - α b) / 2`, and `x ↦ f x ± α x` is monotone
 when `|f'| ≤ α`: the mean value theorem). -/
-theorem Flux.eval_laxFriedrichs_mono_left (f f' : ℝ → ℝ) (hf : ∀ x, HasDerivAt f (f' x) x)
-    (α lo hi : ℝ) (hα : ∀ x ∈ Set.Icc lo hi, |f' x| ≤ α) (a a' b : ℝ) (ha : a ∈ Set.Icc lo hi)
+theorem Flux.eval_laxFriedrichs_mono_left (law : ConservationLaw ℝ)
+    (hf : ∀ x, HasDerivAt law.flux (law.speed x) x) (α lo hi : ℝ)
+    (hα : ∀ x ∈ Set.Icc lo hi, |law.speed x| ≤ α) (a a' b : ℝ) (ha : a ∈ Set.Icc lo hi)
     (ha' : a' ∈ Set.Icc lo hi) (hle : a ≤ a') :
-    (Flux.laxFriedrichs α : Flux ℝ).eval f a b ≤ (Flux.laxFriedrichs α : Flux ℝ).eval f a' b :=
+    (Flux.laxFriedrichs α : Flux ℝ).eval law α a b ≤
+      (Flux.laxFriedrichs α : Flux ℝ).eval law α a' b :=
   sorry
 
 /-- Lax–Friedrichs is nonincreasing in the right state `b` when `α ≥ sup |f'|` on the range of
 the states.
 Proof: routine (as `Flux.eval_laxFriedrichs_mono_left`: `x ↦ f x - α x` is nonincreasing). -/
-theorem Flux.eval_laxFriedrichs_anti_right (f f' : ℝ → ℝ) (hf : ∀ x, HasDerivAt f (f' x) x)
-    (α lo hi : ℝ) (hα : ∀ x ∈ Set.Icc lo hi, |f' x| ≤ α) (a b b' : ℝ) (hb : b ∈ Set.Icc lo hi)
+theorem Flux.eval_laxFriedrichs_anti_right (law : ConservationLaw ℝ)
+    (hf : ∀ x, HasDerivAt law.flux (law.speed x) x) (α lo hi : ℝ)
+    (hα : ∀ x ∈ Set.Icc lo hi, |law.speed x| ≤ α) (a b b' : ℝ) (hb : b ∈ Set.Icc lo hi)
     (hb' : b' ∈ Set.Icc lo hi) (hle : b ≤ b') :
-    (Flux.laxFriedrichs α : Flux ℝ).eval f a b' ≤ (Flux.laxFriedrichs α : Flux ℝ).eval f a b :=
+    (Flux.laxFriedrichs α : Flux ℝ).eval law α a b' ≤
+      (Flux.laxFriedrichs α : Flux ℝ).eval law α a b :=
+  sorry
+
+/-- The global speed is the Theory maximum `maxᵢ |f' uᵢ|`.
+Proof: definitional. -/
+theorem ConservationLaw.globalSpeed_eq {n : ℕ} (law : ConservationLaw ℝ) (u : ℝ^[n]) :
+    law.globalSpeed u = Theory.FinDiff.globalSpeed law.speed (fun i : Fin n => u[i]) :=
   sorry
 
 /-! ### Limiters -/
@@ -93,36 +118,37 @@ theorem Limiter.phi_none (r : ℝ) : Limiter.none.phi r = 0 :=
 /-- The scheme conserves `∑ᵢ uᵢ` with periodic boundaries: the sum of the right-hand side is
 `0` (the fluxes telescope).
 Proof: routine (`Finset.sum` over the periodic shift `finRotate`). -/
-theorem rhs_periodic_sum {n : ℕ} (scheme : Scheme ℝ) (f : ℝ → ℝ) (h : ℝ) (u : ℝ^[n]) :
-    ∑ i : Fin n, (rhs scheme f .periodic h u)[i] = 0 :=
+theorem rhs_periodic_sum {n : ℕ} (law : ConservationLaw ℝ) (scheme : Scheme ℝ) (h : ℝ)
+    (u : ℝ^[n]) : ∑ i : Fin n, (rhs law scheme .periodic h u)[i] = 0 :=
   sorry
 
 /-- The WENO right-hand side of constant data is zero: constants are reproduced by the
 reconstruction, so both fluxes at every interface are `f c`.
 Proof: routine (`Reconstruction` constants, `Flux.eval_self`). -/
-theorem rhs_weno_const {n : ℕ} (rec : Reconstruction ℝ) (flux : Flux ℝ) (f : ℝ → ℝ) (h c : ℝ)
+theorem rhs_weno_const {n : ℕ} (law : ConservationLaw ℝ) (rec : Reconstruction ℝ) (h c : ℝ)
     (hε : ∀ ε p, rec = .weno3 ε p ∨ rec = .weno5 ε p ∨ rec = .wenoZ5 ε p → 0 < ε)
     (u : ℝ^[n]) (hu : ∀ i : Fin n, u[i] = c) (i : Fin n) :
-    (rhs (.weno rec flux) f .periodic h u)[i] = 0 :=
+    (rhs law (.weno rec) .periodic h u)[i] = 0 :=
   sorry
 
 /-- The MUSCL right-hand side of constant data is zero.
 Proof: routine. -/
-theorem rhs_muscl_const {n : ℕ} (lim : Limiter) (flux : Flux ℝ) (f : ℝ → ℝ) (h c : ℝ)
-    (u : ℝ^[n]) (hu : ∀ i : Fin n, u[i] = c) (i : Fin n) :
-    (rhs (.muscl lim flux) f .periodic h u)[i] = 0 :=
+theorem rhs_muscl_const {n : ℕ} (law : ConservationLaw ℝ) (lim : Limiter) (flux : Flux ℝ)
+    (h c : ℝ) (u : ℝ^[n]) (hu : ∀ i : Fin n, u[i] = c) (i : Fin n) :
+    (rhs law (.muscl lim flux) .periodic h u)[i] = 0 :=
   sorry
 
 /-- The in-place variant ignores the contents of the buffer.
 Proof: routine. -/
-theorem rhsInPlace_eq {n : ℕ} (scheme : Scheme ℝ) (f : ℝ → ℝ) (bc : Boundary ℝ) (h : ℝ)
-    (u dst : ℝ^[n]) : rhsInPlace scheme f bc h u dst = rhs scheme f bc h u :=
+theorem rhsInPlace_eq {n : ℕ} (law : ConservationLaw ℝ) (scheme : Scheme ℝ) (bc : Boundary ℝ)
+    (h : ℝ) (u dst : ℝ^[n]) : rhsInPlace law scheme bc h u dst = rhs law scheme bc h u :=
   sorry
 
 /-- `cflStep` keeps `τ |f' uᵢ| ≤ cfl · h` for every node.
 Proof: routine. -/
-theorem cflStep_speed_le {n : ℕ} (f' : ℝ → ℝ) (u : ℝ^[n]) (h cfl : ℝ) (hh : 0 < h)
-    (hc : 0 ≤ cfl) (i : Fin n) : cflStep f' u h cfl * |f' u[i]| ≤ cfl * h :=
+theorem cflStep_speed_le {n : ℕ} (law : ConservationLaw ℝ) (u : ℝ^[n]) (h cfl : ℝ)
+    (hh : 0 < h) (hc : 0 ≤ cfl) (i : Fin n) :
+    cflStep law u h cfl * |law.speed u[i]| ≤ cfl * h :=
   sorry
 
 /-! ### Strong stability preserving time stepping -/
@@ -163,15 +189,15 @@ theorem sspRK3_step_tv {I : Type} {nI : ℕ} [IndexType I nI] (TV : ℝ^[I] → 
   sorry
 
 /-- Harten's lemma for the first-order scheme with the Lax–Friedrichs flux: forward Euler with
-the step `τ` for `uₜ = rhs (.muscl .none (.laxFriedrichs α)) f .periodic h u` does not increase
+the step `τ` for `uₜ = rhs law (.muscl .none (.laxFriedrichs α)) .periodic h u` does not increase
 the total variation, if `α ≥ sup |f'|` and the CFL condition `τ α ≤ h` holds.
 Proof: planned (the increments `Δ_{i+1/2} u` of the update are a nonnegative combination of the
 old increments, by monotonicity of the flux). -/
-theorem euler_tvd_laxFriedrichs {n : ℕ} (f f' : ℝ → ℝ) (hf : ∀ x, HasDerivAt f (f' x) x)
-    (α : ℝ) (hα : ∀ x, |f' x| ≤ α) (h τ : ℝ) (hh : 0 < h) (hτ : 0 ≤ τ) (hcfl : τ * α ≤ h)
-    (u : ℝ^[n]) :
+theorem euler_tvd_laxFriedrichs {n : ℕ} (law : ConservationLaw ℝ)
+    (hf : ∀ x, HasDerivAt law.flux (law.speed x) x) (α : ℝ) (hα : ∀ x, |law.speed x| ≤ α)
+    (h τ : ℝ) (hh : 0 < h) (hτ : 0 ≤ τ) (hcfl : τ * α ≤ h) (u : ℝ^[n]) :
     totalVariation (ODE.step (.euler : ODE.Method ℝ)
-        (fun _ x => rhs (.muscl .none (.laxFriedrichs α)) f .periodic h x) 0 τ u) ≤
+        (fun _ x => rhs law (.muscl .none (.laxFriedrichs α)) .periodic h x) 0 τ u) ≤
       totalVariation u :=
   sorry
 

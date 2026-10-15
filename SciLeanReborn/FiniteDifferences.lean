@@ -31,7 +31,7 @@ them (what they compute and what they guarantee).
 
 | Topic | Functions | Statements | Offers |
 |---|---|---|---|
-| Types | `Types` | | `Stencil`, `Boundary`, `UniformGrid`, `Derivatives.Config`, `Reconstruction`, `Limiter`, `Flux`, `Scheme`, `Compact` |
+| Types | `Types` | | `Stencil`, `Boundary`, `UniformGrid`, `Derivatives.Config`, `Reconstruction`, `ConservationLaw`, `Limiter`, `Flux`, `Scheme`, `Compact` |
 | Stencils | `Stencils` | `StencilsSpec` | Fornberg weights, uniform and named stencils, application to functions and grid data |
 | Numerical differentiation | `Derivatives` | `DerivativesSpec` | `derivative` with Richardson extrapolation and error estimate, `gradient`, `jacobian`, `hessian` |
 | Grid operators | `Operators` | `OperatorsSpec` | operators along an axis, 1D and 2D Laplacians, matrix and tridiagonal form, 1D Poisson |
