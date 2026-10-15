@@ -36,8 +36,10 @@ def fornberg {k : ℕ} (nodes : R^[k]) (x₀ : R) (m : ℕ) : R^[k] :=
 /-- The stencil of the `m`-th derivative on the integer `offsets` (grid units, pairwise
 distinct): the weights are `fornberg` on the nodes `oⱼ` at `0` (unit spacing), so the value at
 the node `i` of a grid of spacing `h` is `(∑ⱼ wⱼ u_{i + oⱼ}) / h ^ m`. The formal order is
-`k - m` (the exactness on polynomials of degree `< k`); the symmetric named stencils report the
-sharper order of their symmetry. -/
+`k - m` (the exactness on polynomials of degree `< k`), and one more when `offsets` are symmetric
+and `k - m` is odd (the leading error term of a symmetric stencil has the parity of its
+`derivative`, so it cancels): `order` is the exponent of the leading error term, which is what
+the Richardson extrapolation of `Derivatives.derivative` needs. -/
 def Stencil.uniform {k : ℕ} (offsets : Vector ℤ k) (m : ℕ) : Stencil R k :=
   sorry
 

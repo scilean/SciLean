@@ -146,7 +146,7 @@ files) and stop for the review:
      C h^{k−m} sup |f⁽ᵏ⁾|` for uniform offsets, the named stencils equal their closed forms
      (`central2` is `(f(x+h) − f(x−h)) / 2h`, …), `apply` with periodic boundary is the convolution
      sum.
-   - Derivatives: `derivative f x cfg` with explicit step and no extrapolation is the central
+   - Derivatives: `derivative f x s cfg` with explicit step and no extrapolation is the central
      difference quotient; one Richardson level of an `O(h²)` central difference is `O(h⁴)` for
      `C⁵` functions; `gradient`, `jacobian`, `hessian` entries are the 1D formulas along the
      coordinates; the error estimate is the difference of the last two Richardson levels.
@@ -285,8 +285,14 @@ Choices made in `FiniteDifferences/Types.lean` (names may still change at the re
   quoted from memory and unchecked (docstrings say so).
 - **WENO splitting speed.** `Scheme.weno rec flux` splits `f^± = (f u ± α u) / 2` with the `α`
   of `laxFriedrichs α`, and for `rusanov f'` the global `maxᵢ |f' uᵢ|` over the current data.
-- **Numerical differentiation.** `Derivatives.Config` has `kind`, `step` (`0` automatic),
-  `levels := 4`, `factor := 2`, `rtol := 1e-8`, `atol := 1e-12`; `Result` has `value`, `error`,
+- **Numerical differentiation.** The difference quotient is a `Stencil` (default
+  `Stencil.central2`), evaluated by `Stencil.applyAt`; there is no separate `Kind`.
+  `derivative f x s cfg` takes `Derivatives.Config` = `step : Option R := none` (`none`
+  automatic), `levels := 4`, `factor := 2`, `rtol := 1e-8`, `atol := 1e-12`, the fields that
+  `derivative` reads. `gradient`, `jacobian` take `(s) (step : Option R)` and `hessian` only
+  `(step : Option R)`, no `Config`. The Richardson exponents follow from the stencil:
+  `s.order`, then `+ 2` per level if `s.isSymmetric`, else `+ 1`; the automatic step is
+  `machinePrec ^ (1 / (s.order + s.derivative)) · max 1 |x|`. `Result` has `value`, `error`,
   `evals`, `levels`, `status`, `succeeded`.
 - **Compact schemes.** `Compact R` has `derivative`, `α a b` and `closure : Option (Closure R)`;
   `Closure` is the first row `v₀ + α₀ v₁ = (∑ wⱼ uⱼ) / h ^ derivative` with `w : R^[4]` (mirrored
@@ -368,9 +374,11 @@ what the skeleton implements; the owner's decision may change it, and Phases 2�
   with `value`, `error` (distance to the previous Richardson level), `evals`, `levels`, `status`
   (`converged`, `maxLevels`, `stepTooSmall`); `gradient`, `jacobian`, `hessian` return bare
   tensors (`R^[I]`, `R^[J, I]`, `R^[I, I]`) with one formula per entry, no extrapolation.
-  `Config`: `kind := .central`, `step := 0` (automatic: `machinePrec^{1/3} · max 1 |x|` central,
-  `machinePrec^{1/2}` one-sided, `machinePrec^{1/4}` for `hessian`), `levels := 4`,
-  `factor := 2`, `rtol := 1e-8`, `atol := 1e-12`. *Alternatives:* (b) bare value;
+  `Config`: `step : Option R := none` (automatic: `machinePrec^{1/(p + m)} · max 1 |x|` for the
+  stencil of order `p` and derivative `m`: `1/3` for `central2`, `1/2` for `forward1`, `1/4` for
+  the second differences of `hessian`), `levels := 4`,
+  `factor := 2`, `rtol := 1e-8`, `atol := 1e-12`; `gradient`, `jacobian`, `hessian` take the
+  stencil and the step directly (they read nothing else). *Alternatives:* (b) bare value;
   `Result` also for `gradient`; other defaults (SciPy: `order = 8`, `maxiter = 10`,
   `initial_step = 0.5`, `atol = 0`, `rtol = √eps`). *Recommendation:* (a) as written. The
   defaults are choices for the review: `levels = 4` with `factor = 2` gives five rows, enough for
@@ -442,10 +450,10 @@ Vandermonde solve, nonuniform nodes, every boundary on small arrays, order of co
 
 ## Phase 3: Numerical differentiation of functions
 
-Implement `Derivatives.lean`: `derivative f x cfg` (central differences, Richardson table up to
+Implement `Derivatives.lean`: `derivative f x s cfg` (a stencil, central by default, Richardson table up to
 `cfg.levels`, stop when the estimate stops decreasing or the step gets below
 `machinePrec · max 1 |x|`; `Result` with value, error estimate, evaluations, status),
-`gradient f x cfg : R^[I]`, `jacobian f x cfg : R^[J, I]`, `hessian f x cfg : R^[I, I]` (central
+`gradient f x s step : R^[I]`, `jacobian f x s step : R^[J, I]`, `hessian f x step : R^[I, I]` (central
 second differences, symmetrized), with the automatic step from `machinePrec` and the scale of
 `x`. Theory: the Richardson recurrence and its order gain for even expansions (from Taylor),
 the coordinate formulas. Spec: `derivative` with an explicit step and `levels = 0` is the central

@@ -9,7 +9,8 @@ The data types of `SciLeanReborn.FiniteDifferences`, imported by the `Impl` and 
 and re-exported by the umbrella:
 
 * stencils and boundaries: `Stencil`, `Boundary`, `UniformGrid`;
-* numerical differentiation of functions: `Derivatives.Kind`, `Config`, `Status`, `Result`;
+* numerical differentiation of functions: `Derivatives.Config`, `Status`, `Result` (the
+  difference quotient itself is a `Stencil`);
 * reconstruction and conservation laws: `Reconstruction`, `Limiter`, `Flux`, `Scheme`;
 * compact schemes: `Compact`, `Compact.Closure`.
 
@@ -57,6 +58,14 @@ structure Stencil (R : Type) (k : ℕ) {Rs : ℕ → Type} [RealModelOps R Rs] w
   it is `k - m` rounded up to even. -/
   order : ℕ
 
+/-- Whether the offsets of a stencil are symmetric about the node (`-o` is an offset whenever
+`o` is). The error of a symmetric stencil has an expansion in `h ^ p, h ^ (p + 2), …`, that of
+any other stencil in `h ^ p, h ^ (p + 1), …`, `p = order`; Richardson extrapolation
+(`Derivatives.derivative`) eliminates the terms one by one. -/
+def Stencil.isSymmetric {R : Type} {k : ℕ} {Rs : ℕ → Type} [RealModelOps R Rs]
+    (s : Stencil R k) : Bool :=
+  s.offsets.toArray.all fun o => s.offsets.toArray.contains (-o)
+
 /-- Treatment of the ends of a grid `R^[n]` when a stencil reaches outside `0, …, n - 1`.
 `Boundary` is data: operators are applied to the boundary treatment `bc`, and the padded (ghost
 node) form is internal. -/
@@ -95,30 +104,18 @@ def UniformGrid.node {R : Type} {n : ℕ} {Rs : ℕ → Type} [RealModelOps R Rs
 
 namespace Derivatives
 
-/-- Which difference quotient `Derivatives.derivative` and the other entry points use. -/
-inductive Kind where
-  /-- Central: the nodes are `x ± j h`; the error is `O(h²)` and in each Richardson level
-  two orders better. -/
-  | central
-  /-- Forward: the nodes are `x + j h`, `j ≥ 0`; the error is `O(h)`; for functions defined on
-  one side of `x`. -/
-  | forward
-  /-- Backward: the nodes are `x - j h`, `j ≥ 0`; the error is `O(h)`. -/
-  | backward
-  deriving Repr, DecidableEq, Inhabited
-
-/-- Options of the numerical differentiation of a function (and the steps of `gradient`,
-`jacobian`, `hessian`, which read `kind` and `step`). The estimate is Richardson extrapolation
-on the difference quotients with the steps `step`, `step / factor`, …, `step / factor ^ levels`;
-`levels = 0` is the single difference quotient with the step `step`, no extrapolation. -/
+/-- Options of `Derivatives.derivative`; the difference quotient is the `Stencil` argument, not
+part of the options. The estimate is Richardson extrapolation on the quotients with the steps
+`step`, `step / factor`, …, `step / factor ^ levels`; `levels = 0` is the single difference
+quotient with the step `step`, no extrapolation. -/
 structure Config (R : Type) {Rs : ℕ → Type} [RealModelOps R Rs] where
-  /-- The difference quotient used. -/
-  kind : Kind := .central
-  /-- The first (largest) step `h₀`. `0` means automatic: `machinePrec ^ (1/3) · max 1 |x|`
-  for `central` and `machinePrec ^ (1/2) · max 1 |x|` for the one-sided kinds, `x` the point. -/
-  step : R := 0
+  /-- The first (largest) step `h₀`. `none` means automatic: with `p = s.order` and
+  `m = s.derivative` of the stencil `s`, `machinePrec ^ (1 / (p + m)) · max 1 |x|` at the point
+  `x` (the truncation error `h ^ p` balances the rounding error `machinePrec / h ^ m`); this is
+  `machinePrec ^ (1/3)` for `central2` and `machinePrec ^ (1/2)` for `forward1`. -/
+  step : Option R := none
   /-- The number of Richardson levels after the first quotient: the table has `levels + 1`
-  rows and `levels + 1` quotients are computed per side. -/
+  rows and `levels + 1` quotients are computed. -/
   levels : ℕ := 4
   /-- The ratio of successive steps, `h_{j+1} = h_j / factor`; `factor > 1`. -/
   factor : R := 2

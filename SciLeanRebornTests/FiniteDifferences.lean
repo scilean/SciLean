@@ -46,10 +46,13 @@ def testTypes : IO Unit := do
   expect "ghostCells weno5" ((Reconstruction.weno5 (1e-6 : Float) 2).ghostCells == 3)
   expect "ghostCells wenoZ5" ((Reconstruction.wenoZ5 (1e-40 : Float) 1).ghostCells == 3)
   let cfg : Derivatives.Config Float := {}
-  expect "config kind" (cfg.kind == .central)
-  expect "config step" (cfg.step == 0)
+  expect "config step" (cfg.step == none)
   expect "config levels" (cfg.levels == 4)
   expect "config factor" (cfg.factor == 2)
+  let sym : Stencil Float 2 :=
+    { offsets := #v[-1, 1], weights := ⊞[-0.5, 0.5], derivative := 1, order := 2 }
+  expect "stencil symmetric" sym.isSymmetric
+  expect "stencil one-sided" (!{ sym with offsets := #v[0, 1] }.isSymmetric)
   let r : Derivatives.Result Float :=
     { value := 1, error := 0, evals := 2, levels := 0, status := .converged }
   expect "result succeeded" r.succeeded

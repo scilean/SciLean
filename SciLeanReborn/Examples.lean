@@ -286,10 +286,11 @@ def heatUntil (m : ℕ) (t1 : Float) : ODE.FinalResult Float (Float^[2 * m + 1])
 The area is a skeleton (bodies are `sorry`), so these examples are `noncomputable` and only
 compile; `scileantests` does not run them. -/
 
-/-- The derivative of `sin` at `1` by Richardson-extrapolated central differences, with the
-automatic step; `value` is `cos 1`, `error` the estimate and `status` the stopping reason. -/
+/-- The derivative of `sin` at `1` by Richardson-extrapolated central differences (the stencil
+`central2`, the default), with the automatic step; `value` is `cos 1`, `error` the estimate
+and `status` the stopping reason. -/
 noncomputable def sinDerivative : FinDiff.Derivatives.Result Float :=
-  FinDiff.Derivatives.derivative Float.sin 1
+  FinDiff.Derivatives.derivative Float.sin 1 FinDiff.Stencil.central2
 
 /-- The Jacobian of `(x, y) ↦ (x y, x + sin y)` at `(1, 2)`, by central differences. -/
 noncomputable def jacobianExample : Float^[2, 2] :=
