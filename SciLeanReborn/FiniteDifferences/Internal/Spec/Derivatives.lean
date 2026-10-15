@@ -20,14 +20,22 @@ table (`Theory.FinDiff.richardson`) of the quotients `D = Stencil.applyAt s f x`
   `x + oₗ (h / factor ^ j)` (a reused value matches: `oₗ = oₗ' factor ^ d`, and `factor ≠ 0` from
   the guard `1 < factor`), so the quotient of level `j` is `applyAt s f x (h / factor ^ j)`.
 * `richardsonRow_spec`: the row update in place is the recurrence `richardson_succ_succ`.
-* `LoopOk`, `levelsLoop_spec`, `derivative_loopOk`: (c) by induction on the levels left, the run
-  returns the diagonal entry of its level; for `h ≠ 0` and `factor ≠ 0` there is no
-  `stepTooSmall`, so all levels are used unless the run converged.
+* `StepOk`, `Conv`, `LoopOk`, `levelsLoop_spec`, `derivative_loopOk_getD`, `derivative_loopOk`:
+  (c) by induction on the levels left, the run returns the diagonal entry of its level; for
+  `h ≠ 0` and `factor ≠ 0` there is no `stepTooSmall`, so all levels are used unless the run
+  converged. `LoopOk` also records the path: the error of a level `J > 0` is
+  `|T J J - T (J - 1) (J - 1)|`, the step tests of the levels `≤ J` passed, the convergence tests
+  of the levels `< J` failed, and the run stopped at `L`, by converging, or at the next step test.
 * `derivative_value`, `derivative_levels_le`, `derivative_status_ne`, `derivative_levels_eq`,
   `derivative_levels_pos`, `derivative_levels_zero`, `derivative_levels_one`: the statements of (c).
 * `central2_isSymmetric`, `forward1_isSymmetric`, `derivative_central2_richardson`,
   `derivative_forward1_richardson`: one level of the two named stencils (the statements of
   `DerivativesSpec.lean`).
+* `derivative_levels_pred`, `derivative_error_eq`: a run with fewer levels is a prefix: the run
+  with `levels := J - 1` uses `J - 1` levels, so the error of the run with `J` levels is the
+  distance of the two values (no hypothesis on the step or the factor).
+* `reuse_none`, `quotient_evals`, `levelsLoop_evals`, `central2_offsets`,
+  `derivative_central2_evals`: the evaluation count of `central2` (no zero offset, no reuse).
 -/
 
 @[expose] public section
@@ -255,20 +263,43 @@ Proof: routine (`div_div`, `pow_succ`). -/
 theorem step_succ (h F : ℝ) (j : ℕ) : h / F ^ j / F = h / F ^ (j + 1) := by
   rw [div_div, pow_succ]
 
+/-- The step test of level `i` passes: `|h₀ / F ^ i| > tiny`. -/
+def StepOk (h0 F tiny : ℝ) (i : ℕ) : Prop := ¬ |h0 / F ^ i| ≤ tiny
+
+/-- The convergence test of level `i` on the table:
+`|T i i - T (i - 1) (i - 1)| ≤ atol + rtol |T i i|`. -/
+def Conv {k : ℕ} (f : ℝ → ℝ) (x : ℝ) (s : Stencil ℝ k) (h0 F rtol atol : ℝ) (i : ℕ) : Prop :=
+  |richardson (Impl.FinDiff.Stencil.applyAt s f x) h0 F
+      (richardsonExponent s.order s.isSymmetric) i i -
+    richardson (Impl.FinDiff.Stencil.applyAt s f x) h0 F
+      (richardsonExponent s.order s.isSymmetric) (i - 1) (i - 1)| ≤
+    atol + rtol * |richardson (Impl.FinDiff.Stencil.applyAt s f x) h0 F
+      (richardsonExponent s.order s.isSymmetric) i i|
+
 /-- What a run of `levelsLoop` or `derivative` returns: the diagonal entry of its level, a level
 `≤ L`, and, when no step can be too small (`tiny = 0`, `h₀ ≠ 0`, `F ≠ 0`), a status other than
-`stepTooSmall`, all `L` levels unless it converged, and at least one level if `L > 0`. -/
-def LoopOk {k : ℕ} (f : ℝ → ℝ) (x : ℝ) (s : Stencil ℝ k) (h0 F tiny : ℝ) (L : ℕ)
+`stepTooSmall`, all `L` levels unless it converged, and at least one level if `L > 0`. Its path:
+for a level `> 0` the error is the distance to the previous diagonal entry, the step test passed
+at the levels `1 … levels`, the convergence test failed at the levels `1 … levels - 1`, and the
+run stopped because it used all levels, converged at its level, or failed the next step test. -/
+def LoopOk {k : ℕ} (f : ℝ → ℝ) (x : ℝ) (s : Stencil ℝ k) (h0 F tiny rtol atol : ℝ) (L : ℕ)
     (r : Result ℝ) : Prop :=
   r.value = richardson (Impl.FinDiff.Stencil.applyAt s f x) h0 F
       (richardsonExponent s.order s.isSymmetric) r.levels r.levels ∧
     r.levels ≤ L ∧
     (tiny = 0 → h0 ≠ 0 → F ≠ 0 → r.status ≠ .stepTooSmall ∧
-      (r.status ≠ .converged → r.levels = L) ∧ (0 < L → 0 < r.levels))
+      (r.status ≠ .converged → r.levels = L) ∧ (0 < L → 0 < r.levels)) ∧
+    (0 < r.levels → r.error = |r.value - richardson (Impl.FinDiff.Stencil.applyAt s f x) h0 F
+      (richardsonExponent s.order s.isSymmetric) (r.levels - 1) (r.levels - 1)|) ∧
+    (∀ i, 1 ≤ i → i ≤ r.levels → StepOk h0 F tiny i) ∧
+    (∀ i, 1 ≤ i → i < r.levels → ¬ Conv f x s h0 F rtol atol i) ∧
+    (r.levels = L ∨ (1 ≤ r.levels ∧ Conv f x s h0 F rtol atol r.levels) ∨
+      ¬ StepOk h0 F tiny (r.levels + 1))
 
 /-- (c) The level loop: started at the level `j ≥ 1` with `n + j = L + 1` levels in all, with the
-step `h₀ / F ^ (j - 1)`, the row `j - 1` of the table, the cache of the levels `< j` and the
-previous diagonal entry, it returns `LoopOk`.
+step `h₀ / F ^ (j - 1)`, the row `j - 1` of the table, the cache of the levels `< j`, the
+previous diagonal entry and its error, after the step tests of the levels `1 … j - 1` passed and
+the convergence tests failed, it returns `LoopOk`.
 Proof: routine (induction on `n`; `step_succ`, `quotient_spec`, `richardsonRow_spec`;
 `isFinite_real`, and `|h₀ / F ^ j| ≤ 0` is false for `h₀, F ≠ 0`). -/
 theorem levelsLoop_spec {k L : ℕ} (f : ℝ → ℝ) (x : ℝ) (s : Stencil ℝ k)
@@ -283,20 +314,28 @@ theorem levelsLoop_spec {k L : ℕ} (f : ℝ → ℝ) (x : ℝ) (s : Stencil ℝ
       CacheOk f x s F h0 j cache →
       prev = richardson (Impl.FinDiff.Stencil.applyAt s f x) h0 F
           (richardsonExponent s.order s.isSymmetric) (j - 1) (j - 1) →
-      LoopOk f x s h0 F tiny L
+      (2 ≤ j → prevErr = |prev - richardson (Impl.FinDiff.Stencil.applyAt s f x) h0 F
+          (richardsonExponent s.order s.isSymmetric) (j - 2) (j - 2)|) →
+      (∀ i, 1 ≤ i → i ≤ j - 1 → StepOk h0 F tiny i) →
+      (∀ i, 1 ≤ i → i < j → ¬ Conv f x s h0 F rtol atol i) →
+      LoopOk f x s h0 F tiny rtol atol L
         (levelsLoop f x s F fx rtol atol tiny useReuse n j hnj hPrev row cache evals prev
           prevErr) := by
   intro n
   induction n with
   | zero =>
-    intro j hnj hPrev row cache evals prev prevErr hL hj1 hh hrow hc hprev
+    intro j hnj hPrev row cache evals prev prevErr hL hj1 hh hrow hc hprev hErr hStep hNC
     simp only [levelsLoop]
-    exact ⟨by rw [hprev], by simp only; omega, fun _ _ _ =>
-      ⟨by simp, fun _ => by simp only; omega, fun _ => by simp only; omega⟩⟩
+    refine ⟨by rw [hprev], by simp only; omega, fun _ _ _ =>
+      ⟨by simp, fun _ => by simp only; omega, fun _ => by simp only; omega⟩, fun hpos => ?_,
+      fun i h1 h2 => hStep i h1 h2, fun i h1 h2 => hNC i h1 (by simp only at h2; omega),
+      Or.inl (by simp only; omega)⟩
+    simp only at hpos ⊢
+    rw [hErr (by omega), show j - 1 - 1 = j - 2 by omega]
   | succ n ih =>
-    intro j hnj hPrev row cache evals prev prevErr hL hj1 hh hrow hc hprev
+    intro j hnj hPrev row cache evals prev prevErr hL hj1 hh hrow hc hprev hErr hStep hNC
     obtain ⟨j, rfl⟩ : ∃ j', j = j' + 1 := ⟨j - 1, by omega⟩
-    simp only [Nat.add_sub_cancel] at hh hrow hprev
+    simp only [Nat.add_sub_cancel] at hh hrow hprev hStep
     have hh' : hPrev / F = h0 / F ^ (j + 1) := by rw [hh, step_succ]
     simp only [levelsLoop, hh']
     obtain ⟨hq1, hq2⟩ :=
@@ -306,28 +345,65 @@ theorem levelsLoop_spec {k L : ℕ} (f : ℝ → ℝ) (x : ℝ) (s : Stencil ℝ
       row (fun l hl hlj => hrow l hl hlj) (by rw [hq1, richardson_zero_right])
     simp only [isFinite_real, Bool.not_true, Bool.false_eq_true, ↓reduceIte]
     split_ifs with h1 h2
-    · refine ⟨by simp only [Nat.add_sub_cancel]; exact hprev, by simp only; omega, ?_⟩
-      intro ht h00 hF0
-      simp only [SciLeanReborn.Spec.LinearAlgebra.rle_real, abs_real, ht,
+    · simp only [SciLeanReborn.Spec.LinearAlgebra.rle_real, abs_real,
         decide_eq_true_eq] at h1
-      exact absurd (abs_nonpos_iff.mp h1) (div_ne_zero h00 (pow_ne_zero _ hF0))
-    · exact ⟨hT _ _ le_rfl, by simp only; omega, fun _ _ _ =>
-        ⟨by simp, fun h => absurd rfl h, fun _ => by simp only; omega⟩⟩
-    · refine ih (j + 1 + 1) _ _ _ _ _ _ _ (by omega) (by omega) (by simp) ?_ ?_ ?_
+      refine ⟨by simp only [Nat.add_sub_cancel]; exact hprev, by simp only; omega, ?_,
+        fun hpos => ?_, fun i i1 i2 => hStep i i1 (by simp only at i2; omega),
+        fun i i1 i2 => hNC i i1 (by simp only at i2; omega),
+        Or.inr (Or.inr fun hs => hs (by simp only [Nat.add_sub_cancel]; exact h1))⟩
+      · intro ht h00 hF0
+        rw [ht] at h1
+        exact absurd (abs_nonpos_iff.mp h1) (div_ne_zero h00 (pow_ne_zero _ hF0))
+      · simp only [Nat.add_sub_cancel] at hpos ⊢
+        rw [hErr (by omega), show j + 1 - 2 = j - 1 by omega]
+    · simp only [SciLeanReborn.Spec.LinearAlgebra.rle_real, abs_real,
+        decide_eq_true_eq] at h1 h2
+      refine ⟨hT _ _ le_rfl, by simp only; omega, fun _ _ _ =>
+        ⟨by simp, fun h => absurd rfl h, fun _ => by simp only; omega⟩, fun _ => ?_,
+        fun i i1 i2 => ?_, fun i i1 i2 => hNC i i1 i2, Or.inr (Or.inl ⟨by omega, ?_⟩)⟩
+      · simp only [Nat.add_sub_cancel, abs_real]
+        rw [hprev]
+      · rcases Nat.lt_or_ge i (j + 1) with hi | hi
+        · exact hStep i i1 (by omega)
+        · obtain rfl : i = j + 1 := by simp only at i2; omega
+          exact h1
+      · rw [hT _ _ le_rfl] at h2
+        simp only [Conv, Nat.add_sub_cancel, ← hprev]
+        exact h2
+    · simp only [SciLeanReborn.Spec.LinearAlgebra.rle_real, abs_real,
+        decide_eq_true_eq] at h1 h2
+      refine ih (j + 1 + 1) _ _ _ _ _ _ _ (by omega) (by omega) (by simp) ?_ ?_ ?_ ?_ ?_ ?_
       · intro l hl hlj
         exact hT l hl (by omega)
       · exact hq2
       · exact hT _ _ le_rfl
+      · intro _
+        rw [abs_real, hprev, hT _ _ le_rfl, show j + 1 + 1 - 2 = j by omega]
+      · intro i i1 i2
+        rcases Nat.lt_or_ge i (j + 1) with hi | hi
+        · exact hStep i i1 (by omega)
+        · obtain rfl : i = j + 1 := by omega
+          exact h1
+      · intro i i1 i2
+        rcases Nat.lt_or_ge i (j + 1) with hi | hi
+        · exact hNC i i1 hi
+        · obtain rfl : i = j + 1 := by omega
+          rw [hT _ _ le_rfl] at h2
+          simp only [Conv, Nat.add_sub_cancel, ← hprev]
+          exact h2
 
-
-/-- (c) `derivative` with the step `h` returns `LoopOk` (with `tiny = 0`).
+/-- (c) `derivative` returns `LoopOk` with its first step `h₀ = cfg.step.getD (autoStep s x)`
+(and `tiny = 0`), for every step and factor.
 Proof: routine (`quotient_spec` at the level `0`, the zero offset makes `contains 0` true; for
-`levels = 0` every branch returns `D₀ = T 0 0`, otherwise `levelsLoop_spec` with `j = 1`). -/
-theorem derivative_loopOk {k : ℕ} (f : ℝ → ℝ) (x h : ℝ) (s : Stencil ℝ k) (cfg : Config ℝ)
-    (hs : cfg.step = some h) :
-    LoopOk f x s h cfg.factor 0 cfg.levels (derivative f x s cfg) := by
+`levels = 0` every branch returns `D₀ = T 0 0` at the level `0`, otherwise `levelsLoop_spec` with
+`j = 1`). -/
+theorem derivative_loopOk_getD {k : ℕ} (f : ℝ → ℝ) (x : ℝ) (s : Stencil ℝ k)
+    (cfg : Config ℝ) :
+    LoopOk f x s (cfg.step.getD (autoStep s x)) cfg.factor 0 cfg.rtol cfg.atol cfg.levels
+      (derivative f x s cfg) := by
   unfold derivative
-  simp only [hs, Option.getD_some, machinePrec_real, zero_mul]
+  generalize cfg.step.getD (autoStep s x) = h
+  simp only [machinePrec_real, zero_mul]
   have hfx : ∀ l (hl : l < k), s.offsets[l] = 0 →
       (if s.offsets.toArray.contains 0 = true then f x else 0) = f x := by
     intro l hl h0
@@ -348,7 +424,9 @@ theorem derivative_loopOk {k : ℕ} (f : ℝ → ℝ) (x h : ℝ) (s : Stencil �
   split
   · rename_i hL
     split_ifs with h1 h2 <;> refine ⟨by simp only [hq1, richardson_zero_right, pow_zero, div_one],
-      by simp only; omega, fun _ hh hF0 => ⟨?_, fun _ => by simp only; omega, by omega⟩⟩
+      by simp only; omega, fun _ hh hF0 => ⟨?_, fun _ => by simp only; omega, by omega⟩,
+      fun hp => absurd hp (by simp), fun i i1 i2 => absurd i2 (by simp only; omega),
+      fun i i1 i2 => absurd i2 (by simp only; omega), Or.inl (by simp only; omega)⟩
     · simp only [SciLeanReborn.Spec.LinearAlgebra.rle_real, abs_real, decide_eq_true_eq] at h1
       exact absurd (abs_nonpos_iff.mp h1) (div_ne_zero hh hF0)
     · simp [isFinite_real] at h2
@@ -357,10 +435,19 @@ theorem derivative_loopOk {k : ℕ} (f : ℝ → ℝ) (x h : ℝ) (s : Stencil �
     refine levelsLoop_spec f x s cfg.factor _ cfg.rtol cfg.atol 0 h _ hfx hF cfg.levels 1 _ h _ _
       _ _ _ (by omega) le_rfl (by simp) ?_ hq2
       (by simp only [Nat.sub_self, richardson_zero_right, pow_zero, div_one]; exact hq1)
+      (fun h2 => absurd h2 (by omega)) (fun i i1 i2 => absurd i2 (by omega))
+      (fun i i1 i2 => absurd i2 (by omega))
     intro l hl hl0
     obtain rfl : l = 0 := by omega
     rw [get_set_self, hq1, richardson_zero_right, pow_zero, div_one]
 
+/-- (c) `derivative` with the step `h` returns `LoopOk` (with `tiny = 0`).
+Proof: routine (`derivative_loopOk_getD`). -/
+theorem derivative_loopOk {k : ℕ} (f : ℝ → ℝ) (x h : ℝ) (s : Stencil ℝ k) (cfg : Config ℝ)
+    (hs : cfg.step = some h) :
+    LoopOk f x s h cfg.factor 0 cfg.rtol cfg.atol cfg.levels (derivative f x s cfg) := by
+  have := derivative_loopOk_getD f x s cfg
+  rwa [hs, Option.getD_some] at this
 
 /-- (c) The value is the diagonal entry of the Richardson table at the level used.
 Proof: routine (`derivative_loopOk`). -/
@@ -383,7 +470,7 @@ Proof: routine (`derivative_loopOk`). -/
 theorem derivative_status_ne {k : ℕ} (f : ℝ → ℝ) (x h : ℝ) (s : Stencil ℝ k) (cfg : Config ℝ)
     (hs : cfg.step = some h) (hh : h ≠ 0) (hF : cfg.factor ≠ 0) :
     (derivative f x s cfg).status ≠ .stepTooSmall :=
-  ((derivative_loopOk f x h s cfg hs).2.2 rfl hh hF).1
+  ((derivative_loopOk f x h s cfg hs).2.2.1 rfl hh hF).1
 
 /-- (c) With `h ≠ 0` and `factor ≠ 0`, all `cfg.levels` levels are used unless the run converged.
 Proof: routine (`derivative_loopOk`). -/
@@ -391,14 +478,14 @@ theorem derivative_levels_eq {k : ℕ} (f : ℝ → ℝ) (x h : ℝ) (s : Stenci
     (hs : cfg.step = some h) (hh : h ≠ 0) (hF : cfg.factor ≠ 0)
     (hc : (derivative f x s cfg).status ≠ .converged) :
     (derivative f x s cfg).levels = cfg.levels :=
-  ((derivative_loopOk f x h s cfg hs).2.2 rfl hh hF).2.1 hc
+  ((derivative_loopOk f x h s cfg hs).2.2.1 rfl hh hF).2.1 hc
 
 /-- With `h ≠ 0`, `factor ≠ 0` and `cfg.levels > 0`, at least one level is used.
 Proof: routine (`derivative_loopOk`). -/
 theorem derivative_levels_pos {k : ℕ} (f : ℝ → ℝ) (x h : ℝ) (s : Stencil ℝ k) (cfg : Config ℝ)
     (hs : cfg.step = some h) (hh : h ≠ 0) (hF : cfg.factor ≠ 0) (hL : 0 < cfg.levels) :
     0 < (derivative f x s cfg).levels :=
-  ((derivative_loopOk f x h s cfg hs).2.2 rfl hh hF).2.2 hL
+  ((derivative_loopOk f x h s cfg hs).2.2.1 rfl hh hF).2.2 hL
 
 /-- (c) For `levels = 0` the value is `s.applyAt f x h` (the hypothesis `h ≠ 0` of the public
 statement is not needed).
@@ -470,5 +557,145 @@ theorem derivative_forward1_richardson (f : ℝ → ℝ) (x h : ℝ) (cfg : Conf
     Theory.FinDiff.richardson_one_one _ _ _ _ (by norm_num [ho, hsym, richardsonExponent]), ho,
     hsym]
   norm_num [richardsonExponent]
+
+/-! ### The error estimate: a run with fewer levels is a prefix -/
+
+/-- The run with `levels := J - 1`, `J` the level used by the run with `cfg`, uses `J - 1` levels:
+it passes the same step tests and fails the same convergence tests up to the level `J - 1`, so it
+can only stop by using all its levels.
+Proof: routine (`derivative_loopOk_getD` for both runs: the stop reason of the shorter run
+contradicts the path of the longer one). -/
+theorem derivative_levels_pred {k : ℕ} (f : ℝ → ℝ) (x : ℝ) (s : Stencil ℝ k) (cfg : Config ℝ) :
+    (derivative f x s { cfg with levels := (derivative f x s cfg).levels - 1 }).levels =
+      (derivative f x s cfg).levels - 1 := by
+  obtain ⟨-, -, -, -, hS, hNC, -⟩ := derivative_loopOk_getD f x s cfg
+  obtain ⟨-, hle', -, -, -, -, hP2'⟩ :=
+    derivative_loopOk_getD f x s { cfg with levels := (derivative f x s cfg).levels - 1 }
+  simp only at hle' hP2'
+  by_contra hne
+  rcases hP2' with h | ⟨h1, hc⟩ | hs
+  · exact hne h
+  · exact hNC _ h1 (by omega) hc
+  · exact hs (hS _ (by omega) (by omega))
+
+/-- (a) The error estimate of a run that used `J = levels > 0` levels is the distance of its value
+from the value of the run with `levels := J - 1`, for every step and factor: both are diagonal
+entries of the same table, `T J J` and `T (J - 1) (J - 1)`.
+Proof: routine (`derivative_loopOk_getD`, `derivative_levels_pred`). -/
+theorem derivative_error_eq {k : ℕ} (f : ℝ → ℝ) (x : ℝ) (s : Stencil ℝ k) (cfg : Config ℝ)
+    (hl : 0 < (derivative f x s cfg).levels) :
+    (derivative f x s cfg).error =
+      |(derivative f x s cfg).value -
+        (derivative f x s { cfg with levels := (derivative f x s cfg).levels - 1 }).value| := by
+  obtain ⟨-, -, -, hE, -⟩ := derivative_loopOk_getD f x s cfg
+  obtain ⟨hv', -⟩ :=
+    derivative_loopOk_getD f x s { cfg with levels := (derivative f x s cfg).levels - 1 }
+  rw [hE hl, hv', derivative_levels_pred]
+
+/-! ### The evaluation count -/
+
+/-- `reuse` finds nothing if no offset `o' ≠ 0` gives `o = o' F ^ d` with `d ≥ 1`.
+Proof: routine (`reuse_some`). -/
+theorem reuse_none {k L : ℕ} (s : Stencil ℝ k) (F : ℝ) (cache : ℝ^[(L + 2) * k]) (j : ℕ)
+    (hj : j < L + 2) (o : ℤ)
+    (hno : ∀ d l (hl : l < k), 1 ≤ d → s.offsets[l] ≠ 0 → (o : ℝ) ≠ (s.offsets[l] : ℝ) * F ^ d) :
+    reuse s F cache j hj o = none := by
+  cases hr : reuse s F cache j hj o with
+  | none => rfl
+  | some w =>
+    obtain ⟨d, l, ⟨hd1, -⟩, hl, hol, heq, -⟩ := reuse_some s F cache j hj o w hr
+    exact absurd heq (hno d l hl hd1 hol)
+
+/-- A quotient of a stencil without zero offsets, where no offset is another times `F ^ d`
+(`d ≥ 1`) when reuse is on, evaluates `f` at all its `k` points.
+Proof: routine (`forAllIn'_rco_result₃`: `m` evaluations after `m` passes; `reuse_none`). -/
+theorem quotient_evals {k L : ℕ} (f : ℝ → ℝ) (x : ℝ) (s : Stencil ℝ k) (F fx h : ℝ)
+    (useReuse : Bool) (j : ℕ) (hj : j < L + 2) (cache : ℝ^[(L + 2) * k]) (evals : ℕ)
+    (hnz : ∀ l (hl : l < k), s.offsets[l] ≠ 0)
+    (hR : useReuse = true → ∀ d l l' (hl : l < k) (hl' : l' < k), 1 ≤ d →
+      (s.offsets[l] : ℝ) ≠ (s.offsets[l'] : ℝ) * F ^ d) :
+    (quotient f x s F fx h useReuse j hj cache evals).2.2 = evals + k := by
+  unfold quotient
+  simp only [Id.run, bind, pure]
+  refine forAllIn'_rco_result₃ (Q := fun st : MProd ℝ (MProd (ℝ^[(L + 2) * k]) ℕ) =>
+      st.snd.snd = evals + k) 0 k (Nat.zero_le _) _ _
+    (fun m st => st.snd.snd = evals + m) rfl ?_ (fun st hst => hst)
+  intro m hm st hst
+  have hm' : m < k := (Std.Rco.mem_iff.mp hm).2
+  have hne : (s.offsets[m] != 0) = true := by simpa using hnz m hm'
+  have hnone : (if useReuse = true then reuse s F st.snd.fst j hj s.offsets[m] else none) =
+      none := by
+    cases useReuse with
+    | false => rfl
+    | true =>
+      exact reuse_none s F _ j hj _ fun d l hl hd _ => hR rfl d m l hm' hl hd
+  simp only [hne, ↓reduceIte, hnone, hst]
+  omega
+
+/-- A run of `levelsLoop` that ends with `maxLevels` computed all its `n` quotients: if every
+quotient adds `c` evaluations, it adds `c n`.
+Proof: routine (induction on `n`; the other branches have another status). -/
+theorem levelsLoop_evals {k L : ℕ} (f : ℝ → ℝ) (x : ℝ) (s : Stencil ℝ k)
+    (F fx rtol atol tiny : ℝ) (useReuse : Bool) (c : ℕ)
+    (hq : ∀ (h : ℝ) (j : ℕ) (hj : j < L + 2) (cache : ℝ^[(L + 2) * k]) (evals : ℕ),
+      (quotient f x s F fx h useReuse j hj cache evals).2.2 = evals + c) :
+    ∀ (n j : ℕ) (hnj : n + j ≤ L + 1) (hPrev : ℝ) (row : ℝ^[L + 1])
+      (cache : ℝ^[(L + 2) * k]) (evals : ℕ) (prev prevErr : ℝ),
+      (levelsLoop f x s F fx rtol atol tiny useReuse n j hnj hPrev row cache evals prev
+        prevErr).status = .maxLevels →
+      (levelsLoop f x s F fx rtol atol tiny useReuse n j hnj hPrev row cache evals prev
+        prevErr).evals = evals + c * n := by
+  intro n
+  induction n with
+  | zero =>
+    intro j hnj hPrev row cache evals prev prevErr _
+    simp [levelsLoop]
+  | succ n ih =>
+    intro j hnj hPrev row cache evals prev prevErr hst
+    simp only [levelsLoop] at hst ⊢
+    split_ifs at hst ⊢
+    rw [ih _ _ _ _ _ _ _ _ hst, hq]
+    ring
+
+/-- The offsets of `central2` are `-1, 1`.
+Proof: routine (`Stencil.uniform_offsets`). -/
+theorem central2_offsets : (Stencil.central2 : Stencil ℝ 2).offsets = #v[-1, 1] :=
+  Spec.FinDiff.Stencil.uniform_offsets _ 1
+
+/-- (b) The evaluation count of the central quotient: a run with `levels > 0` that ends with
+`maxLevels` computed the `L + 1` quotients, each at two new points (no zero offset; no point is
+reused, as `±1 = ±F ^ d` is impossible for `1 < F`, `d ≥ 1`): `2 (L + 1)` evaluations.
+Proof: routine (`quotient_evals` with `c = 2`, `levelsLoop_evals`). -/
+theorem derivative_central2_evals (f : ℝ → ℝ) (x : ℝ) (cfg : Config ℝ)
+    (hL0 : 0 < cfg.levels) (hL : (derivative f x Stencil.central2 cfg).status = .maxLevels) :
+    (derivative f x Stencil.central2 cfg).evals = 2 * (cfg.levels + 1) := by
+  have habs : ∀ l (hl : l < 2),
+      |(((Stencil.central2 : Stencil ℝ 2).offsets[l]'hl : ℤ) : ℝ)| = 1 := by
+    intro l hl
+    rw [central2_offsets]
+    interval_cases l <;> simp
+  have hq : ∀ (fx h : ℝ) (j : ℕ) (hj : j < cfg.levels + 2)
+      (cache : ℝ^[(cfg.levels + 2) * 2]) (evals : ℕ),
+      (quotient f x Stencil.central2 cfg.factor fx h (Impl.LinearAlgebra.rlt 1 cfg.factor) j hj
+        cache evals).2.2 = evals + 2 := by
+    intro fx h j hj cache evals
+    refine quotient_evals f x _ _ fx h _ j hj cache evals (fun l hl => ?_) ?_
+    · intro h0
+      have := habs l hl
+      rw [h0] at this
+      simp at this
+    · intro hu d l l' hl hl' hd he
+      simp only [SciLeanReborn.Spec.LinearAlgebra.rlt_real, decide_eq_true_eq] at hu
+      have h1 := congrArg abs he
+      rw [abs_mul, habs l hl, habs l' hl', one_mul, abs_of_pos (by positivity)] at h1
+      exact (one_lt_pow₀ hu (n := d) (by omega)).ne h1
+  have hcont : (Stencil.central2 : Stencil ℝ 2).offsets.toArray.contains 0 = false := by
+    rw [central2_offsets]
+    simp
+  have hL0' : cfg.levels ≠ 0 := by omega
+  unfold derivative at hL ⊢
+  simp only [hcont, Bool.false_eq_true, ↓reduceIte, hL0'] at hL ⊢
+  rw [levelsLoop_evals f x _ _ _ _ _ _ _ 2 (hq _) _ _ _ _ _ _ _ _ _ hL, hq]
+  ring
 
 end SciLeanReborn.Spec.FinDiff.Derivatives

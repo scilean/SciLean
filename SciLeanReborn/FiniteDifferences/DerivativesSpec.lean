@@ -109,7 +109,7 @@ theorem derivative_error_eq {k : ℕ} (f : ℝ → ℝ) (x : ℝ) (s : Stencil �
     (derivative f x s cfg).error =
       |(derivative f x s cfg).value -
         (derivative f x s { cfg with levels := (derivative f x s cfg).levels - 1 }).value| :=
-  sorry
+  Spec.FinDiff.Derivatives.derivative_error_eq f x s cfg hl
 
 /-- The evaluation count of the central quotient: a computation that used all `L = cfg.levels`
 levels (`maxLevels`, `L > 0`) evaluated `f` at the `2 (L + 1)` points `x ± h₀ / factor ʲ`,
@@ -118,7 +118,7 @@ Proof: routine. -/
 theorem derivative_central2_evals (f : ℝ → ℝ) (x : ℝ) (cfg : Config ℝ)
     (hL0 : 0 < cfg.levels) (hL : (derivative f x Stencil.central2 cfg).status = .maxLevels) :
     (derivative f x Stencil.central2 cfg).evals = 2 * (cfg.levels + 1) :=
-  sorry
+  Spec.FinDiff.Derivatives.derivative_central2_evals f x cfg hL0 hL
 
 /-! ### Gradient, Jacobian, Hessian -/
 
