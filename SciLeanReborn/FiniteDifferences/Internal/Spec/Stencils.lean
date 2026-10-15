@@ -34,6 +34,11 @@ functions of Phase 4 reuse it).
   (the statement of `StencilsSpec.lean`, from `truncationError_fornbergWeights_poly`).
 * `Stencil.uniform_applyAt_error`: the Taylor bound of a `uniform` stencil (the statement of
   `StencilsSpec.lean`, from `truncationError_le_of_moments`).
+* `Stencil.uniform_weights_eq_of_moments`, `Stencil.applyAt_uniform_of_moments`: weights that
+  satisfy the moment equations on distinct offsets are the weights of `Stencil.uniform`, and the
+  `applyAt` of a `uniform` stencil with another `order` is their sum.
+* `Stencil.forward1_applyAt`, …, `Stencil.secondCentral4_applyAt`: the closed forms of the eight
+  named stencils (the statements of `StencilsSpec.lean`).
 -/
 
 @[expose] public section
@@ -659,5 +664,189 @@ theorem Stencil.uniform_applyAt_error {k : ℕ} (offsets : Vector ℤ k) (m : �
   rw [Stencil.applyAt_eq, Stencil.uniform_derivative]
   simp only [hget, Stencil.uniform_weights offsets m hoff, Stencil.uniform_offsets]
   exact h0
+
+/-! ### The named stencils -/
+
+/-- Weights satisfying the moment equations on distinct offsets are the weights of
+`Stencil.uniform offsets m` at `ℝ`.
+Proof: routine (`uniform_weights` and `fornbergWeights_unique`). -/
+theorem Stencil.uniform_weights_eq_of_moments {k : ℕ} (offsets : Vector ℤ k) (m : ℕ)
+    (hoff : ∀ i j : Fin k, offsets[i] = offsets[j] → i = j) (w : Fin k → ℝ)
+    (hw : ∀ q : Fin k, ∑ j : Fin k, w j * ((offsets[j] : ℝ) - 0) ^ (q : ℕ) =
+      if (q : ℕ) = m then (m.factorial : ℝ) else 0) (j : Fin k) :
+    (Impl.FinDiff.Stencil.uniform offsets m : SciLeanReborn.FinDiff.Stencil ℝ k).weights.get j =
+      w j := by
+  have ho : Function.Injective (fun j : Fin k => (offsets[j] : ℝ)) :=
+    fun i j hij => hoff i j (Int.cast_injective hij)
+  rw [Stencil.uniform_weights offsets m hoff j,
+    ← congrFun (Theory.FinDiff.fornbergWeights_unique _ ho 0 m w hw) j]
+
+/-- `applyAt` of a stencil built from `Stencil.uniform` (with another `order`) whose weights are
+`w`: `(∑ⱼ wⱼ f (x + oⱼ h)) / h ^ m`.
+Proof: routine (`applyAt_eq`, `uniform_weights_eq_of_moments`). -/
+theorem Stencil.applyAt_uniform_of_moments {k : ℕ} (offsets : Vector ℤ k) (m : ℕ)
+    (hoff : ∀ i j : Fin k, offsets[i] = offsets[j] → i = j) (w : Fin k → ℝ)
+    (hw : ∀ q : Fin k, ∑ j : Fin k, w j * ((offsets[j] : ℝ) - 0) ^ (q : ℕ) =
+      if (q : ℕ) = m then (m.factorial : ℝ) else 0) (o : ℕ) (f : ℝ → ℝ) (x h : ℝ) :
+    Impl.FinDiff.Stencil.applyAt
+        { (Impl.FinDiff.Stencil.uniform offsets m : SciLeanReborn.FinDiff.Stencil ℝ k) with
+          order := o } f x h =
+      (∑ j : Fin k, w j * f (x + (offsets[j] : ℝ) * h)) / h ^ m := by
+  rw [Stencil.applyAt_eq]
+  simp only [Stencil.uniform_weights_eq_of_moments offsets m hoff w hw, Stencil.uniform_offsets,
+    Stencil.uniform_derivative]
+
+/-- The closed form of `forward1`.
+Proof: routine (`applyAt_uniform_of_moments`, the moments checked on the `Fin` sums). -/
+theorem Stencil.forward1_applyAt (f : ℝ → ℝ) (x h : ℝ) (hh : h ≠ 0) :
+    (SciLeanReborn.FinDiff.Stencil.forward1 : SciLeanReborn.FinDiff.Stencil ℝ _).applyAt f x h =
+      (f (x + h) - f x) / h := by
+  have hoff : ∀ i j : Fin _, (#v[0, 1] : Vector ℤ _)[i] = (#v[0, 1] : Vector ℤ _)[j] → i = j := by
+    decide
+  show Impl.FinDiff.Stencil.applyAt
+      { (Impl.FinDiff.Stencil.uniform (#v[0, 1] : Vector ℤ _) 1 :
+        SciLeanReborn.FinDiff.Stencil ℝ _) with order := _ } f x h = _
+  rw [Stencil.applyAt_uniform_of_moments _ 1 hoff ![-1, 1]]
+  · simp only [Fin.sum_univ_succ, Fin.sum_univ_zero]
+    simp
+    try simp only [← sub_eq_add_neg]
+    field_simp
+    ring
+  · intro q
+    fin_cases q <;> norm_num [Fin.sum_univ_succ]
+
+/-- The closed form of `backward1`.
+Proof: routine (`applyAt_uniform_of_moments`, the moments checked on the `Fin` sums). -/
+theorem Stencil.backward1_applyAt (f : ℝ → ℝ) (x h : ℝ) (hh : h ≠ 0) :
+    (SciLeanReborn.FinDiff.Stencil.backward1 : SciLeanReborn.FinDiff.Stencil ℝ _).applyAt f x h =
+      (f x - f (x - h)) / h := by
+  have hoff : ∀ i j : Fin _, (#v[-1, 0] : Vector ℤ _)[i] = (#v[-1, 0] : Vector ℤ _)[j] → i = j := by
+    decide
+  show Impl.FinDiff.Stencil.applyAt
+      { (Impl.FinDiff.Stencil.uniform (#v[-1, 0] : Vector ℤ _) 1 :
+        SciLeanReborn.FinDiff.Stencil ℝ _) with order := _ } f x h = _
+  rw [Stencil.applyAt_uniform_of_moments _ 1 hoff ![-1, 1]]
+  · simp only [Fin.sum_univ_succ, Fin.sum_univ_zero]
+    simp
+    try simp only [← sub_eq_add_neg]
+    field_simp
+    ring
+  · intro q
+    fin_cases q <;> norm_num [Fin.sum_univ_succ]
+
+/-- The closed form of `forward2`.
+Proof: routine (`applyAt_uniform_of_moments`, the moments checked on the `Fin` sums). -/
+theorem Stencil.forward2_applyAt (f : ℝ → ℝ) (x h : ℝ) (hh : h ≠ 0) :
+    (SciLeanReborn.FinDiff.Stencil.forward2 : SciLeanReborn.FinDiff.Stencil ℝ _).applyAt f x h =
+      (-3 * f x + 4 * f (x + h) - f (x + 2 * h)) / (2 * h) := by
+  have hoff : ∀ i j : Fin _, (#v[0, 1, 2] : Vector ℤ _)[i] = (#v[0, 1, 2] : Vector ℤ _)[j] → i = j := by
+    decide
+  show Impl.FinDiff.Stencil.applyAt
+      { (Impl.FinDiff.Stencil.uniform (#v[0, 1, 2] : Vector ℤ _) 1 :
+        SciLeanReborn.FinDiff.Stencil ℝ _) with order := _ } f x h = _
+  rw [Stencil.applyAt_uniform_of_moments _ 1 hoff ![-3/2, 2, -1/2]]
+  · simp only [Fin.sum_univ_succ, Fin.sum_univ_zero]
+    simp
+    try simp only [← sub_eq_add_neg]
+    field_simp
+    ring
+  · intro q
+    fin_cases q <;> norm_num [Fin.sum_univ_succ]
+
+/-- The closed form of `backward2`.
+Proof: routine (`applyAt_uniform_of_moments`, the moments checked on the `Fin` sums). -/
+theorem Stencil.backward2_applyAt (f : ℝ → ℝ) (x h : ℝ) (hh : h ≠ 0) :
+    (SciLeanReborn.FinDiff.Stencil.backward2 : SciLeanReborn.FinDiff.Stencil ℝ _).applyAt f x h =
+      (3 * f x - 4 * f (x - h) + f (x - 2 * h)) / (2 * h) := by
+  have hoff : ∀ i j : Fin _, (#v[-2, -1, 0] : Vector ℤ _)[i] = (#v[-2, -1, 0] : Vector ℤ _)[j] → i = j := by
+    decide
+  show Impl.FinDiff.Stencil.applyAt
+      { (Impl.FinDiff.Stencil.uniform (#v[-2, -1, 0] : Vector ℤ _) 1 :
+        SciLeanReborn.FinDiff.Stencil ℝ _) with order := _ } f x h = _
+  rw [Stencil.applyAt_uniform_of_moments _ 1 hoff ![1/2, -2, 3/2]]
+  · simp only [Fin.sum_univ_succ, Fin.sum_univ_zero]
+    simp
+    try simp only [← sub_eq_add_neg]
+    field_simp
+    ring
+  · intro q
+    fin_cases q <;> norm_num [Fin.sum_univ_succ]
+
+/-- The closed form of `central2`.
+Proof: routine (`applyAt_uniform_of_moments`, the moments checked on the `Fin` sums). -/
+theorem Stencil.central2_applyAt (f : ℝ → ℝ) (x h : ℝ) (hh : h ≠ 0) :
+    (SciLeanReborn.FinDiff.Stencil.central2 : SciLeanReborn.FinDiff.Stencil ℝ _).applyAt f x h =
+      (f (x + h) - f (x - h)) / (2 * h) := by
+  have hoff : ∀ i j : Fin _, (#v[-1, 1] : Vector ℤ _)[i] = (#v[-1, 1] : Vector ℤ _)[j] → i = j := by
+    decide
+  show Impl.FinDiff.Stencil.applyAt
+      { (Impl.FinDiff.Stencil.uniform (#v[-1, 1] : Vector ℤ _) 1 :
+        SciLeanReborn.FinDiff.Stencil ℝ _) with order := _ } f x h = _
+  rw [Stencil.applyAt_uniform_of_moments _ 1 hoff ![-1/2, 1/2]]
+  · simp only [Fin.sum_univ_succ, Fin.sum_univ_zero]
+    simp
+    try simp only [← sub_eq_add_neg]
+    field_simp
+    ring
+  · intro q
+    fin_cases q <;> norm_num [Fin.sum_univ_succ]
+
+/-- The closed form of `central4`.
+Proof: routine (`applyAt_uniform_of_moments`, the moments checked on the `Fin` sums). -/
+theorem Stencil.central4_applyAt (f : ℝ → ℝ) (x h : ℝ) (hh : h ≠ 0) :
+    (SciLeanReborn.FinDiff.Stencil.central4 : SciLeanReborn.FinDiff.Stencil ℝ _).applyAt f x h =
+      (f (x - 2 * h) - 8 * f (x - h) + 8 * f (x + h) - f (x + 2 * h)) / (12 * h) := by
+  have hoff : ∀ i j : Fin _, (#v[-2, -1, 1, 2] : Vector ℤ _)[i] = (#v[-2, -1, 1, 2] : Vector ℤ _)[j] → i = j := by
+    decide
+  show Impl.FinDiff.Stencil.applyAt
+      { (Impl.FinDiff.Stencil.uniform (#v[-2, -1, 1, 2] : Vector ℤ _) 1 :
+        SciLeanReborn.FinDiff.Stencil ℝ _) with order := _ } f x h = _
+  rw [Stencil.applyAt_uniform_of_moments _ 1 hoff ![1/12, -2/3, 2/3, -1/12]]
+  · simp only [Fin.sum_univ_succ, Fin.sum_univ_zero]
+    simp
+    try simp only [← sub_eq_add_neg]
+    field_simp
+    ring
+  · intro q
+    fin_cases q <;> norm_num [Fin.sum_univ_succ]
+
+/-- The closed form of `secondCentral2`.
+Proof: routine (`applyAt_uniform_of_moments`, the moments checked on the `Fin` sums). -/
+theorem Stencil.secondCentral2_applyAt (f : ℝ → ℝ) (x h : ℝ) (hh : h ≠ 0) :
+    (SciLeanReborn.FinDiff.Stencil.secondCentral2 : SciLeanReborn.FinDiff.Stencil ℝ _).applyAt f x h =
+      (f (x - h) - 2 * f x + f (x + h)) / h ^ 2 := by
+  have hoff : ∀ i j : Fin _, (#v[-1, 0, 1] : Vector ℤ _)[i] = (#v[-1, 0, 1] : Vector ℤ _)[j] → i = j := by
+    decide
+  show Impl.FinDiff.Stencil.applyAt
+      { (Impl.FinDiff.Stencil.uniform (#v[-1, 0, 1] : Vector ℤ _) 2 :
+        SciLeanReborn.FinDiff.Stencil ℝ _) with order := _ } f x h = _
+  rw [Stencil.applyAt_uniform_of_moments _ 2 hoff ![1, -2, 1]]
+  · simp only [Fin.sum_univ_succ, Fin.sum_univ_zero]
+    simp
+    try simp only [← sub_eq_add_neg]
+    field_simp
+    ring
+  · intro q
+    fin_cases q <;> norm_num [Fin.sum_univ_succ]
+
+/-- The closed form of `secondCentral4`.
+Proof: routine (`applyAt_uniform_of_moments`, the moments checked on the `Fin` sums). -/
+theorem Stencil.secondCentral4_applyAt (f : ℝ → ℝ) (x h : ℝ) (hh : h ≠ 0) :
+    (SciLeanReborn.FinDiff.Stencil.secondCentral4 : SciLeanReborn.FinDiff.Stencil ℝ _).applyAt f x h =
+      (-f (x - 2 * h) + 16 * f (x - h) - 30 * f x + 16 * f (x + h) - f (x + 2 * h)) /
+        (12 * h ^ 2) := by
+  have hoff : ∀ i j : Fin _, (#v[-2, -1, 0, 1, 2] : Vector ℤ _)[i] = (#v[-2, -1, 0, 1, 2] : Vector ℤ _)[j] → i = j := by
+    decide
+  show Impl.FinDiff.Stencil.applyAt
+      { (Impl.FinDiff.Stencil.uniform (#v[-2, -1, 0, 1, 2] : Vector ℤ _) 2 :
+        SciLeanReborn.FinDiff.Stencil ℝ _) with order := _ } f x h = _
+  rw [Stencil.applyAt_uniform_of_moments _ 2 hoff ![-1/12, 4/3, -5/2, 4/3, -1/12]]
+  · simp only [Fin.sum_univ_succ, Fin.sum_univ_zero]
+    simp
+    try simp only [← sub_eq_add_neg]
+    field_simp
+    ring
+  · intro q
+    fin_cases q <;> norm_num [Fin.sum_univ_succ]
 
 end SciLeanReborn.Spec.FinDiff

@@ -15,8 +15,8 @@ What the functions of `SciLeanReborn.FiniteDifferences.Stencils` compute and wha
 guarantee. All statements are at `R := ℝ`; `ℝ^[n]` is a vector of grid values and a node `i` of
 the grid is `x₀ + i h`.
 
-The statements are the contract of the skeleton: their proofs are `sorry` until the phase that
-fills the topic in.
+The statements are the contract; their proofs are one-line delegations to
+`SciLeanReborn.FiniteDifferences.Internal.Spec.Stencils`.
 -/
 
 @[expose] public section
@@ -80,44 +80,44 @@ theorem Stencil.uniform_applyAt_error {k : ℕ} (offsets : Vector ℤ k) (m : �
 Proof: routine (the Fornberg weights of the offsets, evaluated). -/
 theorem Stencil.forward1_applyAt (f : ℝ → ℝ) (x h : ℝ) (hh : h ≠ 0) :
     Stencil.forward1.applyAt f x h = (f (x + h) - f x) / h :=
-  sorry
+  Spec.FinDiff.Stencil.forward1_applyAt f x h hh
 
 /-- Closed form of the backward difference.
 Proof: routine (the Fornberg weights of the offsets `-1, 0`). -/
 theorem Stencil.backward1_applyAt (f : ℝ → ℝ) (x h : ℝ) (hh : h ≠ 0) :
     Stencil.backward1.applyAt f x h = (f x - f (x - h)) / h :=
-  sorry
+  Spec.FinDiff.Stencil.backward1_applyAt f x h hh
 
 /-- Closed form of the three-point forward difference.
 Proof: routine (the Fornberg weights of the offsets `0, 1, 2`). -/
 theorem Stencil.forward2_applyAt (f : ℝ → ℝ) (x h : ℝ) (hh : h ≠ 0) :
     Stencil.forward2.applyAt f x h = (-3 * f x + 4 * f (x + h) - f (x + 2 * h)) / (2 * h) :=
-  sorry
+  Spec.FinDiff.Stencil.forward2_applyAt f x h hh
 
 /-- Closed form of the three-point backward difference.
 Proof: routine (the Fornberg weights of the offsets `-2, -1, 0`). -/
 theorem Stencil.backward2_applyAt (f : ℝ → ℝ) (x h : ℝ) (hh : h ≠ 0) :
     Stencil.backward2.applyAt f x h = (3 * f x - 4 * f (x - h) + f (x - 2 * h)) / (2 * h) :=
-  sorry
+  Spec.FinDiff.Stencil.backward2_applyAt f x h hh
 
 /-- Closed form of the central difference.
 Proof: routine (the Fornberg weights of the offsets `-1, 1`). -/
 theorem Stencil.central2_applyAt (f : ℝ → ℝ) (x h : ℝ) (hh : h ≠ 0) :
     Stencil.central2.applyAt f x h = (f (x + h) - f (x - h)) / (2 * h) :=
-  sorry
+  Spec.FinDiff.Stencil.central2_applyAt f x h hh
 
 /-- Closed form of the five-point central difference.
 Proof: routine (the Fornberg weights of the offsets `-2, -1, 1, 2`). -/
 theorem Stencil.central4_applyAt (f : ℝ → ℝ) (x h : ℝ) (hh : h ≠ 0) :
     Stencil.central4.applyAt f x h =
       (f (x - 2 * h) - 8 * f (x - h) + 8 * f (x + h) - f (x + 2 * h)) / (12 * h) :=
-  sorry
+  Spec.FinDiff.Stencil.central4_applyAt f x h hh
 
 /-- The closed forms of the second-derivative stencils.
 Proof: routine. -/
 theorem Stencil.secondCentral2_applyAt (f : ℝ → ℝ) (x h : ℝ) (hh : h ≠ 0) :
     Stencil.secondCentral2.applyAt f x h = (f (x - h) - 2 * f x + f (x + h)) / h ^ 2 :=
-  sorry
+  Spec.FinDiff.Stencil.secondCentral2_applyAt f x h hh
 
 /-- Closed form of the five-point second difference.
 Proof: routine (the Fornberg weights of the offsets `-2, …, 2`). -/
@@ -125,7 +125,7 @@ theorem Stencil.secondCentral4_applyAt (f : ℝ → ℝ) (x h : ℝ) (hh : h ≠
     Stencil.secondCentral4.applyAt f x h =
       (-f (x - 2 * h) + 16 * f (x - h) - 30 * f x + 16 * f (x + h) - f (x + 2 * h)) /
         (12 * h ^ 2) :=
-  sorry
+  Spec.FinDiff.Stencil.secondCentral4_applyAt f x h hh
 
 /-! ### Grid data -/
 
