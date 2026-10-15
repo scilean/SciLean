@@ -1181,6 +1181,22 @@ the nearest node when beyond the grid). `oneSided` uses the window of the `k` ne
 boundary node; for `n < k` the window is the whole grid. The area uses
 `LinearAlgebra.solveTridiagonal`, `solveCyclicTridiagonal` and `cg`, and `ODE.solveFixed`.
 
+*As built (Phase 3).* `derivative` is a loop recursing structurally on the levels left (so a
+run with fewer levels is a prefix of a longer one) that keeps one row of the Richardson table
+(`levels + 1` entries, updated in place, the value the last diagonal entry). The first step is
+`machinePrec ^ (1 / (order + derivative)) · max 1 |x|`, divided by `factor` at each level. The
+stopping rules are `|hⱼ| ≤ machinePrec · max 1 |x|` or a non-finite quotient (`stepTooSmall`),
+`error ≤ atol + rtol · |value|` (`converged`) and the last level (`maxLevels`); an increasing
+estimate does not stop the loop. Every point is evaluated once: a flat cache of `(levels + 2) · k`
+values holds the value of each nonzero-offset point, and a point whose offset is an earlier
+offset times `factor ^ d` (only for `1 < factor`) reads it instead of calling `f`; a zero offset
+is `f x`, computed once. `gradient` and `jacobian` loop over the coordinates with one working
+copy of `x` (set the coordinate, call `f`, restore: no copy per evaluation, `O(n)` besides `f`),
+each coordinate with its own automatic step; `jacobian` accumulates all components of one
+evaluation into a flat array, so it costs one gradient's evaluations. `hessian` computes each
+pair `i < j` once from four points, `/ (4 hᵢ hⱼ)`, and writes both `[i, j]` and `[j, i]`
+(`1 + 2 n²` evaluations, symmetric bitwise).
+
 ## 6. How the areas use each other
 
 | User | Uses | How |

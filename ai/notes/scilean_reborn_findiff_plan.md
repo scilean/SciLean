@@ -27,9 +27,14 @@ scheme data in `Compact.lean` (`first4`, `first6`, `second4`, `Closure.first3`, 
 and the Mathlib-only Theory definitions. Phase 2 (Stencils) is done: `fornberg`,
 `Stencil.uniform`, the named stencils, `Stencil.applyAt` / `apply` / `applyInPlace` with every
 `Boundary`, and all 15 theorems of `StencilsSpec.lean` are proved (no `sorry`, axioms only
-`propext`, `Classical.choice`, `Quot.sound`); `pde.stencils` is `done`. Still `sorry` are the
-entry points of the other topic files, `Internal/Impl/Compact.lean` (`bands`, `rightSide`) and
-their Spec and Theory theorems; Phases 3–7 implement and prove them, one topic each. Open for the
+`propext`, `Classical.choice`, `Quot.sound`); `pde.stencils` is `done`. Phase 3 (numerical
+differentiation of functions) is done: `derivative`, `gradient`, `jacobian` and `hessian` are
+implemented, the 15 theorems of `DerivativesSpec.lean` are proved (no `sorry`, same axioms),
+tested against SciPy and benchmarked; `diff.finite` is `done`; see "Settled details (as built)"
+and the owner question under Phase 3. Still `sorry` are the entry points of the topic files of
+Phases 4–7 (`Operators`, `Reconstruction`, `ConservationLaws`, `Compact`),
+`Internal/Impl/Compact.lean` (`bands`, `rightSide`) and their Spec and Theory theorems; Phases 4–7
+implement and prove them, one topic each. Open for the
 owner before Phase 4: the order of the `oneSided` rows (Phase 2 Findings).
 
 ## Scope
@@ -599,7 +604,7 @@ Vandermonde solve, nonuniform nodes, every boundary on small arrays, order of co
   Keeping the order would need `order + derivative` nodes and `n ≥ k + 1`, against
   `OperatorsSpec`'s `k ≤ n`.
 
-## Phase 3: Numerical differentiation of functions
+## Phase 3: Numerical differentiation of functions [done]
 
 Implement `Derivatives.lean`: `derivative f x s cfg` (a stencil, central by default, Richardson
 table up to `cfg.levels`, exponents from `s.order` and `s.isSymmetric`, stop when the estimate stops decreasing or the step gets below
@@ -686,6 +691,41 @@ Jacobian).
     tensor and sums the Jacobian through a flat `reindex`.
 - No theorem of `DerivativesSpec` is `Proof: hard` (all 15 are proved); `sorry` and `GAP` were
   not needed.
+
+**Settled details (as built).**
+
+- **Automatic step.** `autoStep s x = machinePrec ^ (1 / (order + derivative)) · max 1 |x|`
+  (`1/3` for `central2`, `1/2` for `forward1`, `1/5` for `central4`); `gradient` and `jacobian`
+  use it per coordinate, with the scale `max 1 |xᵢ|` of that coordinate; `hessian` uses
+  `machinePrec ^ (1/4) · max 1 |xᵢ|` (per coordinate), and the mixed difference divides by
+  `4 hᵢ hⱼ`.
+- **`stepTooSmall`.** Before each further quotient, `|hⱼ| ≤ machinePrec · max 1 |x|` stops with
+  `stepTooSmall`, and so does a quotient that is not finite; at ℝ (`machinePrec = 0`, everything
+  finite) this is exactly `hⱼ = 0`. The last diagonal entry, its level and its error are returned.
+- **`levels = 0`.** The value is `D₀`; the quotient `D₁` is still computed (with the same checks),
+  `error = |D₁ - D₀|`, the status is `converged` if `error ≤ atol + rtol · |D₀|` and `maxLevels`
+  otherwise, with `levels = 0`.
+- **`error = |value|`** when there is no second quotient (`stepTooSmall` at `D₀`).
+- **Point reuse.** A point `(j, l)` with `oₗ ≠ 0` reuses the point `(j - d, l')` with
+  `oₗ = oₗ' · factor ^ d`, `1 ≤ d ≤ j`, and only when `1 < factor` (with `factor = ±1` the points
+  repeat and the count would be wrong); the value of every nonzero-offset point, reused ones
+  included, is stored in the cache. For `central2` no point is reused (`2 (levels + 1)`
+  evaluations, `derivative_central2_evals`).
+- **Layout.** `Internal/Impl/Derivatives.lean` (`derivative`), `Internal/Impl/Gradient.lean`
+  (`gradient`, `jacobian`, `hessian` and their loops), `Internal/Theory/Derivatives.lean`
+  (Richardson table, error bounds, mixed difference), `Internal/Spec/Derivatives.lean` (the table
+  at ℝ, the run, the bounds), `Internal/Spec/Gradient.lean` (the entry theorems).
+
+**Question for the owner (not a change).** The phase text says to "stop when the estimate stops
+decreasing"; this is **not implemented**. The reviewed contract has exactly three stop reasons
+(the `derivative` docstring, the three `Status` constructors, the `DerivativesSpec` module doc "At
+ℝ the status `stepTooSmall` does not occur for `h ≠ 0`", and `derivative_central2_evals`, which
+counts `2 (levels + 1)` evaluations). A fourth stop (say `Status.noImprovement`) is a public
+change: a new `Status` constructor, and `derivative_central2_evals` and the status theorems would
+change. The Findings measured how often it would matter: of 60 cases none has an increase of the
+estimate before the level that converges, 12 do not converge (all `forward1`), and only 2 of
+those (the automatic step) have increasing estimates, where the value is already at the rounding
+level. Recommendation: leave it as built; add it only if a user needs the early stop.
 
 ## Phase 4: Grid operators
 

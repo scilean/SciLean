@@ -162,7 +162,7 @@
   {
    "id": "pde",
    "title": "Finite differences and conservation laws",
-   "note": "Public API skeleton in place (bodies sorry); awaits review. SciPy has no equivalents beyond sparse.diags and linalg.solve_banded (assembling and solving banded operators); GSL has only gsl_deriv_* (row diff.finite). The Python packages findiff (stencils and operators on grids) and pyweno (WENO reconstruction) are the nearest Python counterparts and are not part of SciPy."
+   "note": "Stencils (Fornberg weights, the named stencils, apply with every boundary) and the numerical differentiation of functions (derivative, gradient, jacobian, hessian) are implemented and proved; the grid operators, ENO/WENO, conservation laws and compact schemes are the public API skeleton (bodies sorry). SciPy has no equivalents beyond sparse.diags and linalg.solve_banded (assembling and solving banded operators); GSL has only gsl_deriv_* (row diff.finite). The Python packages findiff (stencils and operators on grids) and pyweno (WENO reconstruction) are the nearest Python counterparts and are not part of SciPy."
   }
  ],
  "rows": [
@@ -2747,7 +2747,7 @@
    "id": "diff.finite",
    "area": "diff",
    "functionality": "Finite-difference derivatives, gradients, Jacobians, Hessians",
-   "status": "api",
+   "status": "done",
    "bench": true,
    "scilean": [
     {
@@ -2763,7 +2763,7 @@
      "fn": "FinDiff.Derivatives.hessian"
     },
     {
-     "note": "fdGrad helper for minimize"
+     "note": "Examples.rosenbrockFD (the FD gradient as the fg oracle of Optim.minimize) and Examples.circleLineFD (the FD Jacobian for Roots.newtonSystem)"
     }
    ],
    "scipy": [

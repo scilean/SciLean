@@ -12,7 +12,9 @@ implemented: the data of `Types.lean` (`testTypes`: the
 schemes of `Compact`), the stencil weights of `Stencils.lean` (`testFornberg`: `fornberg`,
 `Stencil.uniform`, the named stencils and `Stencil.applyAt`), `Stencil.apply` with every
 `Boundary` (`testApply`), `Derivatives.derivative` (`testDerivative`) and `Derivatives.gradient`,
-`jacobian` and `hessian` (`testGradient`).
+`jacobian` and `hessian` (`testGradient`), the SciPy references and the measured accuracy of
+the automatic step (`testSciPy`) and the examples `sinDerivative`, `jacobianExample`,
+`rosenbrockFD` and `circleLineFD` (`testExamples`).
 
 Filled in by the phases of `ai/notes/scilean_reborn_findiff_plan.md`, each against reference
 values of `reference/plan_values.py`:

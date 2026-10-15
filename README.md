@@ -170,6 +170,14 @@ correctness of Fornberg's recursion, exactness on polynomials of degree `< k`, t
 the closed forms of the named stencils and the entry formula of `apply`. They are tested against
 Fornberg's tables, the NumPy Vandermonde solve (nonuniform nodes), a NumPy model of every
 boundary on small arrays, and the measured orders of `central2` / `central4` on `sin`.
+Phase 3 is done: `derivative` (the automatic step, every point evaluated once, the Richardson
+table with its stopping rules), `gradient`, `jacobian` and `hessian` are implemented and proved
+at ℝ (the 15 theorems of `DerivativesSpec`, none `Proof: hard`, no `sorry`): the table is the
+Theory recurrence, the truncation bounds `h² M / 6` and `h⁴ M / 288`, the coordinate formulas.
+They are tested against SciPy (`differentiate.derivative` / `jacobian` / `hessian` and
+`optimize.approx_fprime`) and benchmarked (`diff.finite`), and `Examples.rosenbrockFD` and
+`Examples.circleLineFD` pass an FD gradient to `Optim.minimize` and an FD Jacobian to
+`Roots.newtonSystem`.
 
 ## Build
 
