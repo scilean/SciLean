@@ -15,6 +15,19 @@ public API as a skeleton, in the style of the existing areas, and **stops for th
 core of the area; Phases 5–6 are the ENO/WENO part; Phase 7 is optional and can be dropped at the
 review.
 
+**Current state (2026-10-15).** Phase 1 is done and reviewed: the skeleton (`Types.lean`, the six
+topic and Spec file pairs, the Mathlib-only Theory definitions, examples, test scaffold, comparison
+rows `pde.*`, README, `design.md` §5.7) is in, with `sorry` bodies and proof tags. The owner asked
+for the API to be rethought (PR comment) and then approved the reworked API ("it looks good,
+please continue"): the recommendations of Q1–Q10 below are **accepted as written**, and Phases 2–7
+use the final signatures (see "API at a glance"). Implemented are the data and accessors of
+`Types.lean` (`Stencil.isSymmetric`, `Reconstruction.order` / `ghostCells` and the `ε` / `p`
+defaults of its constructors, the `Config` defaults, `Result.succeeded`), the literal compact
+scheme data in `Compact.lean` (`first4`, `first6`, `second4`, `Closure.first3`, `Closure.second3`)
+and the Mathlib-only Theory definitions. Still `sorry` are the entry points of the topic files,
+`Internal/Impl/Compact.lean` (`bands`, `rightSide`) and the Spec and Theory theorems; Phases 2–7
+implement and prove them, one topic each.
+
 ## Scope
 
 Topics, each with a proposed shape (Phase 1 settles names and signatures):
@@ -87,10 +100,20 @@ the Fornberg weights, meshes and adaptivity (LeanFEM, LeanAMR), native kernels (
   (the discrete Laplacian), `Finset.sum` identities (conservation). Check before restating.
 - **API style** (settled for ODE and linear algebra): function types written in full, no
   abbreviations for operator types; methods and stencils are data (`Stencil`, `Reconstruction`,
-  `Limiter`, `Flux`, `Boundary` as structures or inductives in `Types.lean`), built once and
-  applied by `apply`-style entry points; the operators that run on large grids have in-place,
-  destination-passing variants (`applyInPlace`, `rhsInPlace`, like `ODE.solveFinalInPlace`), and
-  the pure variants are defined from them so that their equality is definitional.
+  `Limiter`, `Flux`, `Boundary`, `ConservationLaw`, `Compact` as structures or inductives in
+  `Types.lean`), built once and applied by `apply`-style entry points; the operators that run on
+  large grids have in-place, destination-passing variants (`applyInPlace`, `rhsInPlace`, like
+  `ODE.solveFinalInPlace`), and the pure variants are defined from them so that their equality is
+  definitional.
+- **A type must abstract a pattern or carry a method or result as data** (owner's review,
+  2026-10-15). `Stencil`, `Boundary` and `ConservationLaw` abstract a pattern shared by several
+  entry points; `Reconstruction`, `Limiter`, `Flux`, `Scheme`, `Compact`, `Derivatives.Config` and
+  `Result` are a method or a result as data, with only the fields their reader uses. Do not add a
+  type that no entry point takes (as `UniformGrid` was), a field that no reader uses, functions
+  hidden inside a method choice (as `Flux.rusanov f'` was), or a parallel per-topic type where a
+  shared one exists (as `Kind` was next to `Stencil`). All grid entry points take their arguments
+  in one order: implicit sizes, method, `bc`, `h`, data. New entry points in Phases 2–7 follow
+  this, and a change of a public signature is a `decision`.
 - **Other areas are used, never changed**: `LinearAlgebra.solveTridiagonal` /
   `solveCyclicTridiagonal` / `cg` / `lanczos` (operators, compact schemes, Poisson),
   `ODE.solveFixed` / `solveFinalInPlace` with `ODE.Method.custom` and the SSP tableaus defined in
@@ -124,11 +147,14 @@ the Fornberg weights, meshes and adaptivity (LeanFEM, LeanAMR), native kernels (
   polynomial reconstructions and the exact solutions (translation, the Burgers shock and
   rarefaction). The script records the SciPy and NumPy versions.
 
-## Phase 1: Public API skeleton
+## Phase 1: Public API skeleton [done]
 
 Write the public API of the area in the style of the existing base files (`ODE/Types.lean`,
 `ODE/Basic.lean`, `LinearAlgebra/Direct.lean`, `LinearAlgebra/Krylov.lean` and their `Spec`
-files) and stop for the review:
+files) and stop for the review. **All four items are done** (the review has given its decision,
+see the Status). The items and questions below are the phase's original wording; where they name
+`Derivatives.Kind`, `UniformGrid`, `Flux` with `f'` or `Compact` coefficients `a`, `b`, the
+settled API of "API at a glance" and the subsections after it replaces them:
 
 1. `SciLeanReborn/FiniteDifferences/Types.lean`: the area's types. At least `Stencil R k`
    (offsets and weights, derivative order, formal order), `Boundary R` (periodic, Dirichlet with
@@ -258,6 +284,11 @@ gate judges the skeleton against the existing base files for style (docstrings a
 full function types, data for methods, in-place variants), checks that no other area's file
 changed, that `scripts/check_layout.py` passes and `lake exe scileantests` still passes; the
 phase ends with the review `decision` (the questions above, answered in the plan note).
+
+Outcome: the gate passed after the API was reworked in six steps (derivatives take a `Stencil`;
+the window helpers moved to Theory and the WENO parameters have defaults; `ConservationLaw`;
+`Compact` as a stencil; `UniformGrid` removed with one argument order; this note rewritten). The
+owner reviewed the result on 2026-10-15 and accepted the recommendations of Q1–Q10 as written.
 
 ### API at a glance
 
