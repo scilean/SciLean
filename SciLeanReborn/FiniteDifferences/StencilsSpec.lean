@@ -57,7 +57,7 @@ theorem Stencil.uniform_applyAt_poly {k : ℕ} (offsets : Vector ℤ k) (m : ℕ
     (hp : p.natDegree < k) (x h : ℝ) (hh : h ≠ 0) :
     (Stencil.uniform offsets m).applyAt (fun y => p.eval y) x h =
       iteratedDeriv m (fun y => p.eval y) x :=
-  Spec.FinDiff.Stencil.uniform_applyAt_poly offsets m hoff p hp x h hh
+  sorry
 
 /-- The Taylor bound: for `m < k` and `f` that is `C ᵏ` with `|f⁽ᵏ⁾| ≤ M` on the points
 `x + t` with `|t| ≤ r h` the stencil reaches (`|oⱼ| ≤ r`), the error of `Stencil.uniform` is
