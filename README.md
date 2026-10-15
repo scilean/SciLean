@@ -161,7 +161,15 @@ form, `poisson1D`; `Reconstruction`: ENO2/3, WENO3, WENO5-JS, WENO-Z; `Conservat
 limiters, WENO and MUSCL right-hand sides, `cflStep`, SSP-RK2/3 tableaus; `Compact`: Lele's
 tridiagonal schemes), the Mathlib-only definitions in `Internal/Theory/`, the examples of
 `Examples.lean` and a test scaffold. Bodies and proofs are `sorry`; only the data of `Types.lean`
-is run by the tests. The questions for the review are in the plan note.
+is run by the tests. The questions for the review are in the plan note. Phase 2 is done:
+`fornberg`, `Stencil.uniform`, the eight named stencils, `Stencil.applyAt` and
+`Stencil.apply` / `applyInPlace` with every `Boundary` (periodic, Dirichlet, Neumann, one-sided
+Fornberg windows) are implemented and proved at ℝ (the 15 theorems of `StencilsSpec`, none
+`Proof: hard`, no `sorry`): the Vandermonde system and uniqueness of the weights, the
+correctness of Fornberg's recursion, exactness on polynomials of degree `< k`, the Taylor bound,
+the closed forms of the named stencils and the entry formula of `apply`. They are tested against
+Fornberg's tables, the NumPy Vandermonde solve (nonuniform nodes), a NumPy model of every
+boundary on small arrays, and the measured orders of `central2` / `central4` on `sin`.
 
 ## Build
 

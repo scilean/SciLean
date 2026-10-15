@@ -539,7 +539,7 @@ what the skeleton implements; the owner's decision may change it, and Phases 2�
   phase text (`O(n k)`, no allocation in the loop, a small factor of NumPy-vectorized code for
   `n = 10⁴ … 10⁵`, benchmarks `pde.operators` and `pde.conservation`); native kernels stay gap N9.
 
-## Phase 2: Stencils
+## Phase 2: Stencils [done]
 
 Implement `Stencils.lean`: `fornberg` (Fornberg's recursion, weights of the `m`-th derivative
 at `x₀` on nodes `R^[k]`, `O(k² m)`), `Stencil.uniform offsets m` (Fornberg on the offsets at unit
@@ -554,6 +554,33 @@ periodic boundary is the convolution sum; the named stencils equal their closed 
 Fornberg's tables (weights up to order 8 as exact rationals read at `Float`), the NumPy
 Vandermonde solve, nonuniform nodes, every boundary on small arrays, order of convergence of
 `central2`/`central4` on `sin` (Findings). Comparison row `pde.stencils` to `done`.
+
+**Settled details (as built).**
+
+- The `oneSided` window: the nearest `k` nodes, `0 … k-1` at the left boundary and `n-k … n-1`
+  at the right, left first; the Fornberg weights of each boundary node are computed once before
+  the loop. An interior node (stencil fits) reads `u` directly for every `bc`.
+- Neumann: the mirrored index is clamped to the nearest node when it falls beyond the grid.
+- `n < k`: the window is the whole grid (`w = min k n`), so the result is total with no
+  out-of-range read: the derivative of the interpolant of all `n` nodes (`0` if `n ≤ derivative`).
+- `m ≥ k`: `fornberg` short-circuits to the zero weights.
+- The scale `h ^ derivative` is computed once per call.
+
+**Findings.**
+
+- `Float` accuracy of `fornberg` against Fornberg's tables (exact rationals): the largest error
+  is 2.2e-15 for the centred tables (weights up to 2.9) and 2.8e-14 for the one-sided ones
+  (weights up to 65). Against the NumPy Vandermonde solve on nonuniform nodes (weights up to
+  1.5e3) the largest difference is 1.4e-12, which is the ill-conditioning of the Vandermonde
+  solve itself, not of the recursion.
+- Measured orders on `sin`: `central2` 1.99–2.00 and `central4` 3.98–4.00, on the periodic grid
+  (n = 16…512) and with `applyAt` at x = 1 (h = 0.4/2ⁱ); they match NumPy.
+- No theorem of `StencilsSpec` is `Proof: hard` (all 15 are proved), and no `GAP` was used.
+- **Question for the owner (not a change).** `Boundary.oneSided` says "so that the formal order
+  is kept". With `k` window nodes this holds as exactness on polynomials of degree `< k`, but for
+  the centred named stencils the boundary rows have order `k − m`, one less than `Stencil.order`.
+  Keeping the order would need `order + derivative` nodes and `n ≥ k + 1`, against
+  `OperatorsSpec`'s `k ≤ n`.
 
 ## Phase 3: Numerical differentiation of functions
 

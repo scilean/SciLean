@@ -3768,7 +3768,7 @@
    "id": "pde.stencils",
    "area": "pde",
    "functionality": "Finite difference stencils: Fornberg weights on arbitrary nodes, named stencils, application with boundary treatment",
-   "status": "api",
+   "status": "done",
    "bench": false,
    "scilean": [
     {

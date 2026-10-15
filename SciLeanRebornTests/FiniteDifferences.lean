@@ -5,9 +5,9 @@ import SciLeanRebornTests.Check
 /-!
 # Finite differences tests
 
-The area is a skeleton: the entry points `Derivatives.derivative`,
-`laplacian1D`, `reconstruct`, `rhs` and `Compact.applyPeriodic` have `sorry` bodies and are not
-run. This module tests what is implemented: the data of `Types.lean` (`testTypes`: the
+The entry points `Derivatives.derivative`, `laplacian1D`, `reconstruct`, `rhs` and
+`Compact.applyPeriodic` still have `sorry` bodies and are not run. This module tests what is
+implemented: the data of `Types.lean` (`testTypes`: the
 `Reconstruction` accessors, the `Derivatives.Config` defaults, `Result.succeeded` and the named
 schemes of `Compact`), the stencil weights of `Stencils.lean` (`testFornberg`: `fornberg`,
 `Stencil.uniform`, the named stencils and `Stencil.applyAt`) and `Stencil.apply` with every
@@ -16,7 +16,7 @@ schemes of `Compact`), the stencil weights of `Stencils.lean` (`testFornberg`: `
 Filled in by the phases of `ai/notes/scilean_reborn_findiff_plan.md`, each against reference
 values of `reference/plan_values.py`:
 
-* Stencils (Phase 2): Fornberg weights against the Vandermonde solve and the closed forms of the
+* Stencils (Phase 2, done): Fornberg weights against the Vandermonde solve and the closed forms of the
   named stencils; the order of accuracy on `sin`.
 * Derivatives (Phase 3): `derivative` against `scipy.differentiate.derivative`, `gradient` and
   `jacobian` against `optimize.approx_fprime`.

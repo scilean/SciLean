@@ -1168,7 +1168,17 @@ functions (fills `diff.finite`), grid operators with Dirichlet, Neumann, periodi
 boundaries, ENO/WENO reconstruction, scalar conservation laws by the method of lines (the ODE
 area is the only time integrator; the SSP tableaus are `ODE.Method.custom` data) and compact
 schemes. Its algorithms, conventions (grids, boundaries, ghost cells), the proved and measured
-statements and the phases are in the plan; this section is only the pointer. The area uses
+statements and the phases are in the plan; this section is only the pointer.
+
+*As built (Phase 2).* `fornberg` fills the flat table `C[j][d]` of the Lagrange basis
+derivatives node by node (`nodeStep`: the new row first, then the old rows with `d` descending),
+`O(k² m)`, with `k ≤ m` returning `0`. `Stencil.apply` / `applyInPlace` is one loop over the
+nodes that writes each entry once and divides by `h ^ derivative`, computed once. A node whose
+stencil fits reads `u` directly for every `Boundary`; otherwise the boundary reads are ghost
+values (periodic: index modulo `n`; Dirichlet: linear extrapolation; Neumann: mirror, clamped to
+the nearest node when beyond the grid). `oneSided` uses the window of the `k` nearest nodes
+(`0 … k-1` at the left, `n-k … n-1` at the right) with Fornberg weights precomputed once per
+boundary node; for `n < k` the window is the whole grid. The area uses
 `LinearAlgebra.solveTridiagonal`, `solveCyclicTridiagonal` and `cg`, and `ODE.solveFixed`.
 
 ## 6. How the areas use each other
