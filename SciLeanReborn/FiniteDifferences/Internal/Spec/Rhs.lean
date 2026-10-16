@@ -155,4 +155,102 @@ theorem rhsInPlace_eq {n : ℕ} (law : ConservationLaw ℝ) (scheme : Scheme ℝ
   exact (rhsInPlace_get_impl law scheme bc h u dst i).trans
     (rhsInPlace_get_impl law scheme bc h u 0 i).symm
 
+/-! ### Conservation and constant states -/
+
+/-- On the periodic boundary `read` is `n`-periodic in the index (`0 < n`).
+Proof: routine (`read_periodic` with the periodic extension `idx ↦ u[idx mod n]`). -/
+theorem read_periodic_add {n : ℕ} (hn : 0 < n) (h : ℝ) (u : ℝ^[n]) (idx : ℤ) :
+    Stencil.read .periodic h u (idx + n) = Stencil.read .periodic h u idx := by
+  have hn' : (0 : ℤ) < n := by exact_mod_cast hn
+  have hpos : ∀ j : ℤ, (j % n).toNat < n := fun j => by
+    have h0 := Int.emod_nonneg j hn'.ne'
+    have h1 := Int.emod_lt_of_pos j hn'
+    omega
+  have hv : ∀ j : ℤ, (fun idx : ℤ => u.get ⟨(idx % n).toNat, hpos idx⟩) (j + n) =
+      (fun idx : ℤ => u.get ⟨(idx % n).toNat, hpos idx⟩) j := fun j => by
+    simp only [Int.add_emod_right]
+  have hu : ∀ i : Fin n, u.get i =
+      (fun idx : ℤ => u.get ⟨(idx % n).toNat, hpos idx⟩) (i : ℤ) := fun i => by
+    have : ((i : ℤ) % n).toNat = (i : ℕ) := by
+      rw [Int.emod_eq_of_lt (by omega) (by omega)]; simp
+    simp only [this]
+  rw [read_periodic hn h u (fun idx : ℤ => u.get ⟨(idx % n).toNat, hpos idx⟩) hv hu,
+    read_periodic hn h u (fun idx : ℤ => u.get ⟨(idx % n).toNat, hpos idx⟩) hv hu]
+  exact hv idx
+
+/-- The scheme flux of an `n`-periodic grid function is `n`-periodic.
+Proof: routine (`wenoFlux_periodic`, `musclFlux_periodic`). -/
+theorem schemeFlux_periodic {n : ℕ} (law : ConservationLaw ℝ) (scheme : Scheme ℝ) (α : ℝ)
+    (v : ℤ → ℝ) (hv : ∀ i, v (i + n) = v i) (i : ℤ) :
+    schemeFlux law scheme α v (i + n) = schemeFlux law scheme α v i := by
+  cases scheme with
+  | weno rec => exact Theory.FinDiff.wenoFlux_periodic _ _ _ _ hv i
+  | muscl lim flux =>
+    simp only [schemeFlux]
+    exact Theory.FinDiff.musclFlux_periodic _ _ _ hv i
+
+/-- The sum of `rhs` over the grid with periodic boundaries is `0`.
+Proof: routine (`rhsInPlace_get`, `schemeFlux_periodic`, `fluxDifference_sum_periodic`). -/
+theorem rhs_periodic_sum {n : ℕ} (law : ConservationLaw ℝ) (scheme : Scheme ℝ) (h : ℝ)
+    (u : ℝ^[n]) : ∑ i : Fin n, (SciLeanReborn.FinDiff.rhs law scheme .periodic h u)[i] = 0 := by
+  rcases Nat.eq_zero_or_pos n with rfl | hn
+  · simp
+  have hF := schemeFlux_periodic (n := n) law scheme
+    (Theory.FinDiff.globalSpeed law.speed (fun j : Fin n => u.get j))
+    (Stencil.read .periodic h u) (read_periodic_add hn h u)
+  simp only [Tensor.getElem_eq_get]
+  show ∑ i : Fin n, (Impl.FinDiff.rhsInPlace law scheme .periodic h u 0).get i = 0
+  simp only [rhsInPlace_get]
+  exact Theory.FinDiff.fluxDifference_sum_periodic _ hF h
+
+/-- A reconstruction window of constants is the constant (the Theory dispatch).
+Proof: routine (`enoValue_const`, `weno3Value_const`, `weno5Value_const`,
+`wenoZ5Value_const`). -/
+theorem windowValueThy_const (method : Reconstruction ℝ)
+    (hε : ∀ ε p, method = .weno3 ε p ∨ method = .weno5 ε p ∨ method = .wenoZ5 ε p → 0 < ε)
+    (c : ℝ) (v : Fin 5 → ℝ) (hv : ∀ j : Fin 5, v j = c) :
+    windowValueThy method v = c := by
+  cases method with
+  | eno2 => exact Theory.FinDiff.enoValue_const 2 (Or.inl rfl) c v hv
+  | eno3 => exact Theory.FinDiff.enoValue_const 3 (Or.inr rfl) c v hv
+  | weno3 ε m => exact Theory.FinDiff.weno3Value_const ε (hε ε m (Or.inl rfl)) m c v hv
+  | weno5 ε m => exact Theory.FinDiff.weno5Value_const ε (hε ε m (Or.inr (Or.inl rfl))) m c v hv
+  | wenoZ5 ε m =>
+    exact Theory.FinDiff.wenoZ5Value_const ε (hε ε m (Or.inr (Or.inr rfl))) m c v hv
+
+/-- Constant periodic data reads as the constant everywhere.
+Proof: routine (`read_periodic` with the constant extension). -/
+theorem read_periodic_const {n : ℕ} (h c : ℝ) (u : ℝ^[n]) (hu : ∀ i : Fin n, u.get i = c)
+    (i : Fin n) (idx : ℤ) : Stencil.read .periodic h u idx = c :=
+  read_periodic i.pos h u (fun _ => c) (fun _ => rfl) hu idx
+
+/-- The WENO right-hand side of constant periodic data is zero.
+Proof: routine (`wenoFlux_const` with `windowValueThy_const`, `fluxDifference_const`). -/
+theorem rhs_weno_const {n : ℕ} (law : ConservationLaw ℝ) (rec : Reconstruction ℝ) (h c : ℝ)
+    (hε : ∀ ε p, rec = .weno3 ε p ∨ rec = .weno5 ε p ∨ rec = .wenoZ5 ε p → 0 < ε)
+    (u : ℝ^[n]) (hu : ∀ i : Fin n, u[i] = c) (i : Fin n) :
+    (SciLeanReborn.FinDiff.rhs law (.weno rec) .periodic h u)[i] = 0 := by
+  have hu' : ∀ i : Fin n, u.get i = c := fun i => by simpa [Tensor.getElem_eq_get] using hu i
+  simp only [Tensor.getElem_eq_get]
+  show (Impl.FinDiff.rhsInPlace law (.weno rec) .periodic h u 0).get i = 0
+  rw [rhsInPlace_get]
+  refine Theory.FinDiff.fluxDifference_const _ (law.flux c) (fun j => ?_) h _
+  exact Theory.FinDiff.wenoFlux_const _ (fun c w hw => windowValueThy_const rec hε c w hw)
+    _ _ _ c (read_periodic_const h c u hu' i) j
+
+/-- The MUSCL right-hand side of constant periodic data is zero.
+Proof: routine (`musclFlux_const`, `fluxDifference_const`). -/
+theorem rhs_muscl_const {n : ℕ} (law : ConservationLaw ℝ) (lim : Limiter) (flux : Flux ℝ)
+    (h c : ℝ) (u : ℝ^[n]) (hu : ∀ i : Fin n, u[i] = c) (i : Fin n) :
+    (SciLeanReborn.FinDiff.rhs law (.muscl lim flux) .periodic h u)[i] = 0 := by
+  have hu' : ∀ i : Fin n, u.get i = c := fun i => by simpa [Tensor.getElem_eq_get] using hu i
+  simp only [Tensor.getElem_eq_get]
+  show (Impl.FinDiff.rhsInPlace law (.muscl lim flux) .periodic h u 0).get i = 0
+  rw [rhsInPlace_get]
+  refine Theory.FinDiff.fluxDifference_const _
+    (fluxThy flux law (Theory.FinDiff.globalSpeed law.speed (fun j : Fin n => u.get j)) c c)
+    (fun j => ?_) h _
+  simp only [schemeFlux]
+  exact Theory.FinDiff.musclFlux_const _ _ _ c (read_periodic_const h c u hu' i) j
+
 end SciLeanReborn.Spec.FinDiff

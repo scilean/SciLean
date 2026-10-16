@@ -125,7 +125,7 @@ theorem Limiter.phi_none (r : ℝ) : Limiter.none.phi r = 0 :=
 Proof: routine (`Finset.sum` over the periodic shift `finRotate`). -/
 theorem rhs_periodic_sum {n : ℕ} (law : ConservationLaw ℝ) (scheme : Scheme ℝ) (h : ℝ)
     (u : ℝ^[n]) : ∑ i : Fin n, (rhs law scheme .periodic h u)[i] = 0 :=
-  sorry
+  Spec.FinDiff.rhs_periodic_sum law scheme h u
 
 /-- The WENO right-hand side of constant data is zero: constants are reproduced by the
 reconstruction, so both fluxes at every interface are `f c`.
@@ -134,14 +134,14 @@ theorem rhs_weno_const {n : ℕ} (law : ConservationLaw ℝ) (rec : Reconstructi
     (hε : ∀ ε p, rec = .weno3 ε p ∨ rec = .weno5 ε p ∨ rec = .wenoZ5 ε p → 0 < ε)
     (u : ℝ^[n]) (hu : ∀ i : Fin n, u[i] = c) (i : Fin n) :
     (rhs law (.weno rec) .periodic h u)[i] = 0 :=
-  sorry
+  Spec.FinDiff.rhs_weno_const law rec h c hε u hu i
 
 /-- The MUSCL right-hand side of constant data is zero.
 Proof: routine. -/
 theorem rhs_muscl_const {n : ℕ} (law : ConservationLaw ℝ) (lim : Limiter) (flux : Flux ℝ)
     (h c : ℝ) (u : ℝ^[n]) (hu : ∀ i : Fin n, u[i] = c) (i : Fin n) :
     (rhs law (.muscl lim flux) .periodic h u)[i] = 0 :=
-  sorry
+  Spec.FinDiff.rhs_muscl_const law lim flux h c u hu i
 
 /-- The in-place variant ignores the contents of the buffer.
 Proof: routine. -/
