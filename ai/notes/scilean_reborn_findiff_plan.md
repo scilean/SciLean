@@ -900,6 +900,9 @@ non-oscillation on a step (overshoot measured, in Findings). Comparison row `pde
 - **Tie rule.** Ties go left, as in `enoStencil`: the neighbour on the left is added when its `|Δ|`
   (`|Δ²|` for the third cell) is `≤` that of the stencil at the current start. The undivided
   differences are formed as in `undividedDifference` (`Δ² = d_{a+1} - d_a`, `dⱼ = v_{j+1} - vⱼ`).
+- **`sq` and `powNat`** (Impl): `x ^ 2` is `sq x = x * x` and `(ε + β) ^ p` is `powNat (ε + β) p`, which is `1`,
+  `x`, `x * x` for `p = 0, 1, 2` and `x ^ p` otherwise (the libm `pow` of `x ^ 2` at `Float` was most of the
+  time of `pde.weno`, see Findings); the Spec at `ℝ` needs `sq x = x ^ 2` and `powNat x p = x ^ p` (case split on `p`).
 - **WENO combination.** `(α₀ q₀ + α₁ q₁ + α₂ q₂) / (α₀ + α₁ + α₂)`, the sums from the left; at `ℝ`
   it equals Theory's `∑ (αₖ / ∑ α) qₖ` also when `∑ α = 0` (both are `0`).
 - **Ghost cells of `reconstruct` (a question for the owner, not a change).** `reconstruct` has no
@@ -968,6 +971,35 @@ printed digits).
 - Test reference tables (`sinErrRef`, `critErrRef`, `stepOverRef`) are full-precision outputs of the
   script; the Lean comparison is `|got - want| ≤ 1e-6 want + 1e-13` for the errors and `1e-14` absolute
   for the step values.
+- *Benchmark `pde.weno`* (`SciLeanRebornTests/bench/problems/pde.weno.json`: `FinDiff.reconstruct
+  .weno5 .periodic`, `n = 10⁵`, periodic cell averages of `sin(2π x)` built outside the timed call,
+  checksum `∑ (u⁻ᵢ + u⁺ᵢ)` against `0`, `tol = 1e-9`, 50 repetitions; NumPy: the same formulas on
+  `np.roll` windows, NumPy 2.3.3). The checksum is `1.4e-11` (Lean) and `7.3e-12` (NumPy). The
+  cell averages use `sin(w (i + ½)) sin(w/2) / (w/2)`, not `(cos a - cos(a + w)) / w`, whose
+  cancellation noise (`≈ 1e-16 / w`) made the checksum `2e-7`.
+  - *First version* (the window formulas with `x ^ 2` and `x ^ p`): Lean `min 74 … 82 ms`, median
+    `100 ms`, NumPy `min 22 … 28 ms` (3 runs each, load average `10.5 … 13` on 18 logical CPUs, not
+    a quiet machine): ratio `≈ 3.3`, above the target. The generated C
+    (`.lake/build/ir/SciLeanReborn/Examples.c`, the `Float` specialization of `reconstructInPlace`
+    inside `Examples.wenoStep`) had `88` calls of libm `pow` (`x ^ 2` for the `β` and `(ε + β) ^ p`, each
+    about `25 ns`), which are most of the time.
+  - *Change*: `sq x = x * x` for the squares and `powNat x p` (`1`, `x`, `x * x` for `p = 0, 1, 2`,
+    `x ^ p` otherwise) for the weights, in `Internal/Impl/Reconstruction.lean`. At `ℝ` they are
+    `x ^ 2` and `x ^ p`; at `Float` the values are unchanged (the benchmark checksum is the same bit
+    for bit, `testReconstruct` and `testReconstructAccuracy` agree with the model as before).
+  - *After*: Lean `min 2.51 … 2.93 ms` (medians `2.59 … 3.14 ms`; three runs, load average
+    `3.9 … 4.7` on 18 logical CPUs), NumPy `min 7.4, 12.6, 11.2 ms` (medians `7.6, 13.6, 12.5 ms`;
+    the same three runs, interleaved): Lean is `≈ 2.5 … 4.5` times faster than the vectorized NumPy
+    (`25 … 29 ns` per interface for Lean, `74 … 126 ns` for NumPy, which allocates many `n`-sized
+    temporaries). The load was not zero, so the numbers are
+    indicative; the ratio did not change between the runs.
+  - *Generated C of the `Float` loop* (`…reconstructInPlace…spec_5_spec_6___redArg`, 4336 lines for
+    the five methods): no `lean_apply_*`, no closure, no `lean_box_float` (the `ε` of the method is
+    read with `lean_unbox_float` from the method object); the only allocation is the result pair
+    after the loop (`lean_alloc_ctor` once, `lean_box(0)` once); the entries are written with
+    `lean_float_array_fset` into the buffers created before the loop; the remaining `pow` calls
+    (`32`) are the `p ≥ 3` branch of `powNat`. The literals are `lean_float_once` loads (a
+    flag test each), not hoisted; not worth more than a few percent.
 
 ## Phase 6: Scalar conservation laws by the method of lines
 

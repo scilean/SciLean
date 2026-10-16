@@ -1,0 +1,11 @@
+{
+  "id": "pde.weno",
+  "entry": "FinDiff.reconstruct",
+  "function": "sin_cells_periodic",
+  "args": {"n": 100000},
+  "config": {},
+  "output": "weno_sum",
+  "reference": 0.0,
+  "tol": 1e-9,
+  "repetitions": 50
+}

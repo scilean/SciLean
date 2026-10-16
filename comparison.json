@@ -3850,7 +3850,7 @@
    "area": "pde",
    "functionality": "ENO and WENO reconstruction from cell averages (ENO2/3, WENO3, WENO5-JS, WENO-Z)",
    "status": "api",
-   "bench": false,
+   "bench": true,
    "scilean": [
     {
      "fn": "FinDiff.reconstruct"

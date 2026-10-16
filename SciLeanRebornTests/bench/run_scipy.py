@@ -18,7 +18,8 @@ solve (`linalg.qr` plus `solve_triangular`) and the real Schur form with its eig
 (`sparse.linalg.cg`, `linalg.iterative`) and the finite-difference rows (`optimize.approx_fprime`
 of the extended Rosenbrock function and of the Broyden tridiagonal map, `diff.finite` and
 `diff.finite.jacobian`) and the grid operator rows (the 5-point Laplacian by NumPy slicing and
-`sparse.linalg.cg` on `kron(I, T) + kron(T, I)`, `pde.operators`); any other problem (in particular gradient descent,
+`sparse.linalg.cg` on `kron(I, T) + kron(T, I)`, `pde.operators`) and the vectorized WENO5-JS
+reconstruction by `np.roll` windows (`pde.weno`); any other problem (in particular gradient descent,
 `optim.gd`) is reported as `unsupported`.
 """
 import json
@@ -636,6 +637,49 @@ def pde_operators(p):
             "error": abs(last - p["reference"])}
 
 
+def sin_cells_periodic(n):
+    """The periodic cell averages of `sin(2 pi x)` on the `n` cells `[i h, (i + 1) h]`, `h = 1 / n`:
+    `sin(w (i + 1/2)) sin(w/2) / (w/2)`, `w = 2 pi h` (the formula of the Lean runner; the average
+    `(cos a - cos(a + w)) / w` without its cancellation)."""
+    import numpy as np
+    w = 6.283185307179586 / n
+    i = np.arange(n, dtype=float)
+    return np.sin(w * (i + 0.5)) * (np.sin(w / 2) / (w / 2))
+
+
+def weno5_js_window(v0, v1, v2, v3, v4, eps=1e-6):
+    """WENO5-JS at the right interface of the cell `v2` from the five windows `v0 ... v4` (arrays),
+    `p = 2`: the formulas and operation order of `weno5Window` of `Impl/Reconstruction.lean`."""
+    b0 = 13 / 12 * (v0 - 2 * v1 + v2) ** 2 + 1 / 4 * (v0 - 4 * v1 + 3 * v2) ** 2
+    b1 = 13 / 12 * (v1 - 2 * v2 + v3) ** 2 + 1 / 4 * (v1 - v3) ** 2
+    b2 = 13 / 12 * (v2 - 2 * v3 + v4) ** 2 + 1 / 4 * (3 * v2 - 4 * v3 + v4) ** 2
+    a0 = 1 / 10 / (eps + b0) ** 2
+    a1 = 3 / 5 / (eps + b1) ** 2
+    a2 = 3 / 10 / (eps + b2) ** 2
+    q0 = (2 * v0 - 7 * v1 + 11 * v2) / 6
+    q1 = (-v1 + 5 * v2 + 2 * v3) / 6
+    q2 = (2 * v2 + 5 * v3 - v4) / 6
+    return (a0 * q0 + a1 * q1 + a2 * q2) / (a0 + a1 + a2)
+
+
+def pde_weno(p):
+    """Vectorized WENO5-JS (`eps = 1e-6`, `p = 2`) on the periodic cell averages: the windows are
+    `np.roll` copies (`u^-` from `u_{i-2} ... u_{i+2}`, `u^+` from the mirrored window
+    `u_{i+3} ... u_{i-1}`), the checksum is the sum of `u^- + u^+`. The data are built outside the
+    timed call (as in the Lean runner); `evals` is the number of interfaces."""
+    import numpy as np
+    n = p["args"]["n"]
+    u = sin_cells_periodic(n)
+
+    def solve():
+        um = weno5_js_window(np.roll(u, 2), np.roll(u, 1), u, np.roll(u, -1), np.roll(u, -2))
+        up = weno5_js_window(np.roll(u, -3), np.roll(u, -2), np.roll(u, -1), u, np.roll(u, 1))
+        return float((um + up).sum())
+    median, least, last = time_runs(p["repetitions"], solve, lambda x: x)
+    return {"median_s": median, "min_s": least, "evals": n,
+            "error": abs(last - p["reference"])}
+
+
 def laplacian2d_matrix(n):
     """`kron(I, T) + kron(T, I)` with `T = tridiag(-1, 2, -1) / h^2`, `h = 1 / (n + 1)`, in CSR."""
     import numpy as np
@@ -701,6 +745,7 @@ CATALOGUE = {
     ("FinDiff.laplacian2D", "sin_sin_grid"): pde_operators,
     ("Examples.poisson2D", "sin_sin"): pde_poisson2d,
     ("LinearAlgebra.cgInPlace", "laplacian2d"): pde_cg2d,
+    ("FinDiff.reconstruct", "sin_cells_periodic"): pde_weno,
     ("Interp.interp1D.linear", "sin_uniform"): interp_linear,
     ("Interp.interp1D.cubicSpline", "sin_uniform"): interp_spline,
     ("Interp.interp1D.lagrange", "sin_chebyshev"): interp_lagrange,

@@ -30,7 +30,8 @@ matrix-free 1D Laplacian of size 1000 with `b = 1`), and the finite-difference r
 `FinDiff.Derivatives.jacobian` of the 50-dimensional Broyden tridiagonal map, both with `forward1`
 and the step `1.4901161193847656e-8`, the formula of `optimize.approx_fprime`), and the grid
 operator rows (`FinDiff.laplacian2D` at `512 × 512`, `Examples.poisson2D` at `128 × 128` and
-`cgInPlace` on the 2D Laplacian with `b = 1` at `128 × 128`), all at `Float`. A row may have several problem
+`cgInPlace` on the 2D Laplacian with `b = 1` at `128 × 128`) and the WENO5 reconstruction
+(`FinDiff.reconstruct .weno5 .periodic` at `n = 10⁵`), all at `Float`. A row may have several problem
 files, `<row id>.json` and `<row id>.<problem>.json`; the `id` of a line is the file stem. A problem
 whose `entry`/`function` is not in the catalogue is reported as `unsupported`. Measure as in
 `ai/notes/design.md` §8: a warm-up call, the minimum and the median of `repetitions` calls,
@@ -379,6 +380,26 @@ def cgLaplacian2DMax (n : Nat) (rtol : Float) : Float × Nat :=
     (Tensor.ofFn fun _ : Fin n × Fin n => (1 : Float)) 0 { rtol := rtol }
   if r.status == .converged then (gridMax r.x, r.iterations)
   else (Float.ofScientific 0 true 0 / 0, r.iterations)
+
+/-- The periodic cell averages of `sin (2 π x)` on the `n` cells `[i h, (i + 1) h]`, `h = 1 / n`:
+`sin (w (i + 1/2)) · sin (w/2) / (w/2)` with `w = 2 π h` (the average `(cos a - cos (a + w)) / w`
+without the cancellation, whose rounding noise `≈ 1e-16 / w` would dominate the checksum). Built
+outside the timed call of `pde.weno`. -/
+def sinCellsPeriodic (n : Nat) : Float^[n] :=
+  let w : Float := 6.283185307179586 / n.toFloat
+  let s : Float := Float.sin (w / 2) / (w / 2)
+  Tensor.ofFn fun i : Fin n => Float.sin (w * (i.val.toFloat + 0.5)) * s
+
+/-- The sum of `u⁻ᵢ + u⁺ᵢ` over the interfaces of `FinDiff.reconstruct .weno5 .periodic ū` (pure,
+as a user calls it; the Jiang–Shu defaults `ε = 1e-6`, `p = 2`). -/
+def wenoSum {n : Nat} (u : Float^[n]) : Float :=
+  let r := FinDiff.reconstruct (.weno5 : FinDiff.Reconstruction Float) .periodic u
+  Id.run do
+    let mut acc : Float := 0
+    for_all_fast hk : k in 0...n do
+      have hk' : k < n := (Std.Rco.mem_iff.mp hk).2
+      acc := acc + (r.1.get ⟨k, hk'⟩ + r.2.get ⟨k, hk'⟩)
+    return acc
 
 /-- The closed-form integrand `e^{-x²}`. -/
 def expNegSq (x : Float) : Float := Float.exp (-(x * x))
@@ -819,6 +840,16 @@ def catalogue : List ((String × String) × (Problem → IO Measurement)) :=
         pure (cgLaplacian2DMax n t)
       let (median, least, r) ← timeRuns p.repetitions run (·.1)
       return { medianS := median, minS := least, evals := r.2, error := (r.1 - ref).abs })
+  , (("FinDiff.reconstruct", "sin_cells_periodic"), fun p => do
+      let n ← getNat p.args "n"
+      let ref ← scalarReference p
+      let u := sinCellsPeriodic n
+      let gu ← hide u
+      let run : IO Float := do
+        let u ← gu
+        pure (wenoSum u)
+      let (median, least, r) ← timeRuns p.repetitions run id
+      return { medianS := median, minS := least, evals := n, error := (r - ref).abs })
   , (("Interp.interp1D.linear", "sin_uniform"), fun p => do
       let n ← getNat p.args "n"
       timeInterp p n fun a b x => sinInterp .linear n a b x false)

@@ -84,6 +84,7 @@ catalogue has its `(entry, function)` pair.
 | `pde.operators` | `FinDiff.laplacian2D` | `sin_sin_grid` | `n` (512) | `laplacian2D (.dirichlet 0 0)`, pure | the 5-point Laplacian by NumPy slicing on the zero-padded array |
 | `pde.operators.poisson2d` | `Examples.poisson2D` | `sin_sin` | `n` (128); `config.rtol` | `Examples.poisson2D` (`cgInPlace` with `laplacian2DInPlace`, `b = f`) | `sparse.linalg.cg` on the CSR matrix `kron(I, T) + kron(T, I)` |
 | `pde.operators.cg2d` | `LinearAlgebra.cgInPlace` | `laplacian2d` | `n` (128); `config.rtol` | `cgInPlace` with `laplacian2DInPlace`, `b = 1` | `sparse.linalg.cg` on the same matrix, `b = 1` |
+| `pde.weno` | `FinDiff.reconstruct` | `sin_cells_periodic` | `n` (100000) | `reconstruct .weno5 .periodic`, pure | vectorized WENO5-JS, `np.roll` windows |
 
 * `cos_minus_x`: `f x = cos x - x`, `f' x = -sin x - 1`, root `0.7390851332151607`.
 * `circle_line`: `F (x, y) = (x² + y² - 1, x - y)`, `DF = [[2x, 2y], [1, -1]]`, root
@@ -188,6 +189,17 @@ catalogue has its `(entry, function)` pair.
   `fun u dst => (−1) • laplacian2DInPlace (.dirichlet 0 0) h h u dst` against SciPy `cg` (matrix
   and `b` built inside the timed call). Both take **266 iterations** (`evals`); the output is
   `u_max`, `0.07366035410518273` (SciPy's value; `tol = 1e-8`).
+* `pde.weno`: `FinDiff.reconstruct .weno5 .periodic` (Jiang–Shu defaults `ε = 1e-6`, `p = 2`) on
+  `n = 100000` periodic cell averages of `sin(2π x)`, `ū_i = sin(w (i + ½)) · sin(w/2) / (w/2)`,
+  `w = 2π/n` (the average `(cos a − cos(a + w)) / w` without the cancellation: its rounding noise
+  `≈ 1e-16 / w` would otherwise dominate the checksum), built **outside** the timed call (passed
+  through `hide`). The timed call is the pure `reconstruct` and the sum of `u⁻ᵢ + u⁺ᵢ`
+  (`weno_sum`). The reference is `0`: the exact interface values `sin(2π xᵢ₊₁/₂)` sum to `0` over a
+  period and the formal error `O(h⁵)` is far below rounding; the measured sums are `1.4e-11`
+  (Lean, sequential) and `7.3e-12` (NumPy, pairwise), so `tol = 1e-9`. NumPy computes the same
+  formulas as `weno5Window` in the same operation order on the `np.roll` copies of `ū`
+  (`u⁻` from `ū_{i−2} … ū_{i+2}`, `u⁺` from the mirrored window `ū_{i+3} … ū_{i−1}`), all arrays
+  of length `n` allocated in every call. `evals` is `n`, the number of interfaces.
 * Finite-difference rows: `rosenbrock_chain` is the extended Rosenbrock function
   `f x = ∑ᵢ₌₀ⁿ⁻² 100 (xᵢ₊₁ - xᵢ²)² + (1 - xᵢ)²` and `broyden_tridiagonal` the map
   `Fᵢ = (3 - 2 xᵢ) xᵢ - xᵢ₋₁ - 2 xᵢ₊₁ + 1` with `x₋₁ = xₙ = 0`; the point is
