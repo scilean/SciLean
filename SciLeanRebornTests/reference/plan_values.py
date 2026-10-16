@@ -2838,3 +2838,91 @@ for name in ("first4", "first6"):
         v = compact_model(sch, True, 1 / n, list(np.sin(2 * np.pi * x)))
         errs.append(float(np.max(np.abs(v - 2 * np.pi * np.cos(2 * np.pi * x)))))
     print(f"compact {name} periodic error on sin(2 pi x), n = 16, 32, 64: {errs}, orders {orders(errs)}")
+
+
+# Compact schemes: accuracy and modified wavenumbers (`testCompactAccuracy`).
+# (a) periodic `sin (2 pi x)`, n = 16 .. 512: max error of the first derivative (`first4`, `first6`) and
+#     of the second derivative (`second4`) against the exact derivative, with `compact_model`.
+# (b) non-periodic on [0, 1], x_i = i / (n - 1), `exp` and `sin`, n = 16 .. 512: the max error over all
+#     nodes and over the nodes 5 <= i <= n - 6 (away from the closures), first derivative for
+#     `first4`/`first6`, second derivative for `second4`.
+# (c) modified wavenumbers: for sin (k x) on the periodic grid with n = 16 (w = k h = pi j / 8,
+#     j = 1, 2, 4, 6), `applyPeriodic` gives exactly `(w'/h) cos (k x_i)` with
+#     w' = (a sin w + b/2 sin 2w) / (1 + 2 alpha cos w), resp. `-(w''^2 / h^2) sin (k x_i)` with
+#     w''^2 = (2 a (1 - cos w) + b/2 (1 - cos 2w)) / (1 + 2 alpha cos w); the ratios w'/w, w''^2/w^2,
+#     and those of `central2` (sin w) and `central4` (4/3 sin w - 1/6 sin 2w), `secondCentral2`
+#     (2 (1 - cos w)).
+CA_NS = [16, 32, 64, 128, 256, 512]
+CA_SCHEMES = [("first4", 1), ("first6", 1), ("second4", 2)]
+
+
+def ca_exact(f, m, x):
+    if f == "sin2pi":
+        k = 2 * np.pi
+        return k ** m * (np.cos(k * x) if m == 1 else -np.sin(k * x))
+    if f == "exp":
+        return np.exp(x)
+    if f == "sin":
+        return np.cos(x) if m == 1 else -np.sin(x)
+
+
+def ca_func(f, x):
+    return {"sin2pi": np.sin(2 * np.pi * x), "exp": np.exp(x), "sin": np.sin(x)}[f]
+
+
+CA_PER = []
+print("(a) periodic sin(2 pi x), max errors, n = 16 .. 512:")
+for name, m in CA_SCHEMES:
+    sch = compact_scheme(name)
+    errs = []
+    for n in CA_NS:
+        x = np.arange(n) / n
+        v = compact_model(sch, True, 1 / n, list(ca_func("sin2pi", x)))
+        errs.append(float(np.max(np.abs(v - ca_exact("sin2pi", m, x)))))
+    CA_PER.append(errs)
+    print(f"  {name}: {['%.3e' % e for e in errs]} orders {['%.2f' % o for o in orders(errs)]}")
+CA_CLOSED = []
+print("(b) non-periodic on [0, 1], (all nodes, nodes 5 <= i <= n - 6):")
+for name, m in CA_SCHEMES:
+    sch = compact_scheme(name)
+    for f in ("exp", "sin"):
+        eall, eint = [], []
+        for n in CA_NS:
+            x = np.arange(n) / (n - 1)
+            v = compact_model(sch, False, 1 / (n - 1), list(ca_func(f, x)))
+            d = np.abs(v - ca_exact(f, m, x))
+            eall.append(float(d.max()))
+            eint.append(float(d[5:n - 5].max()))
+        CA_CLOSED.append((eall, eint))
+        print(f"  {name} {f}: all {['%.3e' % e for e in eall]} orders {['%.2f' % o for o in orders(eall)]}")
+        print(f"      interior {['%.3e' % e for e in eint]} orders {['%.2f' % o for o in orders(eint)]}")
+print("caPeriodicRef =", CA_PER)
+print("caClosedRef =", [[a, b] for a, b in CA_CLOSED])
+
+CA_W = [np.pi / 8, np.pi / 4, np.pi / 2, 3 * np.pi / 4]
+CA_ABAL = {"first4": (1 / 4, 3 / 2, 0.0), "first6": (1 / 3, 14 / 9, 1 / 9), "second4": (1 / 10, 6 / 5, 0.0)}
+print("(c) modified wavenumbers, w = pi/8, pi/4, pi/2, 3 pi/4:")
+for name, (al, a, b) in CA_ABAL.items():
+    row = []
+    for w in CA_W:
+        if name == "second4":
+            val = (2 * a * (1 - np.cos(w)) + b / 2 * (1 - np.cos(2 * w))) / (1 + 2 * al * np.cos(w)) / w ** 2
+        else:
+            val = (a * np.sin(w) + b / 2 * np.sin(2 * w)) / (1 + 2 * al * np.cos(w)) / w
+        row.append(float(val))
+    print(f"  {name}: {['%.6f' % r for r in row]}")
+    # the model reproduces the closed form at the grid wavenumbers
+    n = 16
+    sch = compact_scheme(name)
+    for j, w in zip((1, 2, 4, 6), CA_W):
+        x = np.arange(n) / n
+        k = 2 * np.pi * j
+        v = compact_model(sch, True, 1 / n, list(np.sin(k * x)))
+        if name == "second4":
+            want = -(row[(1, 2, 4, 6).index(j)] * w ** 2) * n ** 2 * np.sin(k * x)
+        else:
+            want = row[(1, 2, 4, 6).index(j)] * w * n * np.cos(k * x)
+        assert np.allclose(v, want, rtol=1e-12, atol=1e-12), (name, j)
+for name, f in (("central2", lambda w: np.sin(w)), ("central4", lambda w: 4 / 3 * np.sin(w) - np.sin(2 * w) / 6)):
+    print(f"  {name}: {['%.6f' % (f(w) / w) for w in CA_W]}")
+print("  secondCentral2:", ['%.6f' % (2 * (1 - np.cos(w)) / w ** 2) for w in CA_W])

@@ -1269,3 +1269,65 @@ derivative at `n = 10⁵`).
   `1e-12` (relative to `1 + |want|`) on periodic `n = 1, 2, 3, 8, 17` and closed `n = 4, 5, 8, 17` (`second4`
   from `n = 5`); `applyClosed` is `none` for `n < 4` and without a closure; `Examples.compactDerivative 64` against
   `2π cos (2π x)`; the measured orders on `sin (2π x)` (4.02, 4.00 for `first4`; 6.02, 6.00 for `first6`, `n = 16, 32, 64`).
+
+**Findings** (Phase 7, measured by `testCompactAccuracy` of `SciLeanRebornTests/FiniteDifferences.lean`; the model is
+`compact_model` of `reference/plan_values.py`, NumPy 2.3.3, SciPy 1.16.2, whose tables the test compares to within
+`1e-6` relative plus a rounding floor; observed orders `log₂ (eₙ / e₂ₙ)`).
+
+- *Periodic `sin (2 π x)` on `[0, 1)`, `n = 16, 32, 64, 128, 256, 512`, max error.*
+  - `first4`: `8.46e-4, 5.21e-5, 3.25e-6, 2.03e-7, 1.27e-8, 7.92e-10` (orders `4.02, 4.00, 4.00, 4.00, 4.00`).
+  - `first6`: `1.12e-5, 1.72e-7, 2.68e-9, 4.19e-11, 7.26e-13, 4.27e-13` (orders `6.02, 6.00, 6.00, 5.85, 0.76`): sixth
+    order until the rounding floor of `4e-13` is reached at `n = 256`.
+  - `second4` (second derivative): `3.94e-3, 2.45e-4, 1.53e-5, 9.55e-7, 5.97e-8, 3.81e-9` (orders `4.01, 4.00, 4.00,
+    4.00, 3.97`).
+  - Asserted: orders in `[3.8, 4.3]` (`first4`, `second4`), in `[5.7, 6.3]` for `first6` where the finer error is above
+    `2e-11`.
+- *Non-periodic (`applyClosed`) on `[0, 1]`, `xᵢ = i / (n - 1)`, `n = 16 … 512`, max error over all nodes, then
+  over the nodes `5 ≤ i ≤ n - 6`.* The third-order closures limit the global order to `3` for all three schemes.
+  - `first4`, `exp`: all `1.36e-4, 1.59e-5, 1.92e-6, 2.36e-7, 2.93e-8, 3.65e-9` (orders `3.09, 3.05, 3.02, 3.01, 3.01`);
+    interior `2.50e-7, 1.93e-8, 1.77e-9, 2.71e-10, 3.69e-11, 5.09e-12` (orders `3.69, 3.45, 2.71, 2.87, 2.86`).
+  - `first4`, `sin`: all `4.28e-5, 4.97e-6, 5.98e-7, 7.34e-8, 9.09e-9, 1.13e-9` (`3.11, 3.05, 3.03, 3.01, 3.01`);
+    interior `1.09e-7, 6.21e-9, 6.13e-10, 8.91e-11, 1.18e-11, 1.50e-12` (`4.13, 3.34, 2.78, 2.92, 2.97`).
+  - `first6`, `exp`: all `1.40e-4, 1.65e-5, 1.99e-6, 2.45e-7, 3.04e-8, 3.79e-9` (`3.09, 3.05, 3.02, 3.01, 3.01`);
+    interior `8.18e-7, 9.62e-8, 1.17e-8, 1.44e-9, 1.79e-10, 2.20e-11` (`3.09, 3.04, 3.02, 3.01, 3.02`).
+  - `first6`, `sin`: all `4.43e-5, 5.15e-6, 6.20e-7, 7.61e-8, 9.43e-9, 1.17e-9` (`3.11, 3.05, 3.03, 3.01, 3.01`);
+    interior `2.59e-7, 3.02e-8, 3.64e-9, 4.48e-10, 5.55e-11, 6.86e-12` (`3.10, 3.05, 3.03, 3.01, 3.02`).
+  - `second4`, `exp`: all `5.47e-4, 6.52e-5, 7.95e-6, 9.81e-7, 1.22e-7, 1.25e-8` in the model and `2.39e-8` in the
+    Lean `Float` run (orders `3.07, 3.03, 3.02, 3.01` before that); interior `1.55e-7, 1.02e-8, 6.6e-10` (orders `3.92,
+    3.95`), then the rounding floor `7e-11 … 4e-10` (`1/h²` amplifies the rounding error).
+  - `second4`, `sin`: all `2.21e-4, 2.51e-5, 3.00e-6, 3.66e-7, 4.52e-8, 5.61e-9` (`3.14, 3.07, 3.03, 3.02, 3.01`);
+    interior `5.24e-8, 3.51e-9, 2.28e-10` (`3.90, 3.95`), then the floor `1.8e-11 … 1.5e-10`.
+  - Even `5` nodes from the ends the error is not of the interior order: the closure error enters the interior
+    through the inverse of the tridiagonal matrix, which decays like `rⁱ` with `r = -0.268` for `α = 1/4` (the root of
+    `x² + 4x + 1`; `0.268⁵ ≈ 1.4e-3` of the boundary error is still there at `i = 5`) and `r = -0.382` for `α = 1/3`.
+    So the interior errors of `first4` fall with order between `2.7` and `3` from `n = 64` on, and those of `first6` are
+    third order throughout. Asserted: the
+    all-node orders in `[2.8, 3.4]` where the finer error is above `1e-9` (`5e-8` for `second4`). The `second4` errors at
+    `n = 512` in the Lean run (`2.39e-8`) and the model (`1.25e-8`) differ by rounding: the test allows `2e-8` absolute
+    for `second4`.
+- *Modified wavenumbers.* For `sin (k x)` on the periodic grid `xᵢ = i / 16`, `k = 2 π j`, `w = k h = π j / 8`, `j = 1,
+  2, 4, 6`, `applyPeriodic` agrees with `(w'/h) cos (k xᵢ)`, `w' = (a sin w + (b/2) sin 2w) / (1 + 2α cos w)` (first
+  derivative) and `-(w''²/h²) sin (k xᵢ)`, `w''² = (2a (1 - cos w) + (b/2) (1 - cos 2w)) / (1 + 2α cos w)` (second
+  derivative) to `1e-12` relative (asserted); `Stencil.central2`, `central4` and `secondCentral2` agree with `sin w`,
+  `4/3 sin w - 1/6 sin 2w` and `2 (1 - cos w)` to the same tolerance. The ratios at `w = π/8, π/4, π/2, 3π/4`:
+
+  | scheme | `π/8` | `π/4` | `π/2` | `3π/4` |
+  |---|---|---|---|---|
+  | `first4` `w'/w` | 0.999865 | 0.997725 | 0.954930 | 0.696358 |
+  | `first6` `w'/w` | 0.999998 | 0.999880 | 0.990297 | 0.838547 |
+  | `central2` `w'/w` | 0.974495 | 0.900316 | 0.636620 | 0.300105 |
+  | `central4` `w'/w` | 0.999222 | 0.988215 | 0.848826 | 0.470876 |
+  | `second4` `w''²/w²` | 0.999900 | 0.998378 | 0.972683 | 0.859547 |
+  | `secondCentral2` `w''²/w²` | 0.987215 | 0.949641 | 0.810569 | 0.614991 |
+
+  At `w = π/2` (four points per wavelength) `first6` resolves the derivative to `1%`, `first4` to `4.5%`, `central4`
+  only to `15%`.
+- *Lele's closures at `Float`* (`applyData n`, `h = 0.1`; the scaled residual of the row `i` is
+  `|lᵢ vᵢ₋₁ + dᵢ vᵢ + uᵢ vᵢ₊₁ - bᵢ| / (1 + |bᵢ| + |lᵢ vᵢ₋₁| + |dᵢ vᵢ| + |uᵢ vᵢ₊₁|)`, with `bands` and `rightSide`):
+  `applyClosed first4` and `first6` return `some` for every `n = 4 … 64`, `second4` for every `n = 5 … 64`; the largest
+  scaled residuals are `1.3e-16`, `1.5e-16` and `1.6e-16` (asserted `≤ 1e-12`), the largest `|v|` is `91`, `92` and
+  `3.0e3`. `second4` at `n = 4`, where the matrix is singular at `ℝ`, does not return `none` at `Float`: the Thomas sweep
+  ends with a tiny nonzero pivot and answers `some [5717.0, -1112.9, -287.9, 8192.0]` for `applyData 4`, `h = 0.1` and
+  `some [14.33, 0.183, 0.741, 16.0]` for `exp (i/3)`, `h = 1/3` (the exact second derivative is at most `2.72`): the
+  scaled residual is `5e-17`, so the numbers solve the system and are meaningless (a multiple of the kernel vector
+  `(-11, 1, 1, -11)` is added); this is the case the `second4` docstring warns about (`n ≥ 5`). No value is asserted.

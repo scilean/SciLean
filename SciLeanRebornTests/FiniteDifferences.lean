@@ -32,7 +32,9 @@ MUSCL-minmod with measured orders and conservation (`testAdvection`), and Burger
 rarefactions against the exact solutions, the balance, the total variation of MUSCL-minmod and the
 overshoot (`testBurgers`), and the compact schemes (Phase 7: `testCompact`; `first4`, `first6`,
 `second4` and a user-supplied scheme, periodic and closed, against the NumPy/SciPy model
-`compact_model`, the `none` cases, `Examples.compactDerivative` and the measured orders).
+`compact_model`, the `none` cases, `Examples.compactDerivative` and the measured orders), their
+accuracy (`testCompactAccuracy`: orders on `sin` and `exp`, periodic and with Lele's closures, the
+modified wavenumbers against their closed forms, the solvability of the closures at `Float`).
 
 Filled in by the phases of `ai/notes/scilean_reborn_findiff_plan.md`, each against reference
 values of `reference/plan_values.py`:
@@ -59,10 +61,10 @@ values of `reference/plan_values.py`:
   `x = π/2`, the overshoot on steps (Findings of Phase 5).
 * Conservation laws (Phase 6, done; `testFluxes`, `testSSP`, `testRhs`, `testAdvection`, `testBurgers`): the convergence order of WENO5 + SSP-RK3 on linear advection,
   the Burgers shock and rarefaction, `∑ uᵢ` conserved.
-* Compact schemes (Phase 7, in progress; `testCompact`): `applyPeriodic` and `applyClosed`
-  against `compact_model` (NumPy assembly, `scipy.linalg.solve_circulant` / `solve_banded`,
-  cross-checked with a dense solve), the measured orders; the Findings tables and the
-  benchmark follow.
+* Compact schemes (Phase 7, in progress; `testCompact`, `testCompactAccuracy`): `applyPeriodic`
+  and `applyClosed` against `compact_model` (NumPy assembly, `scipy.linalg.solve_circulant` /
+  `solve_banded`, cross-checked with a dense solve), the measured orders, the modified
+  wavenumbers and the solvability of Lele's closures (Findings of Phase 7); the benchmark follows.
 -/
 
 namespace SciLeanRebornTests.FinDiff
@@ -3676,6 +3678,299 @@ def testCompact : IO Unit := do
   expect "compact first4 order" (o4.all (· > 3.8)) s!"{o4}"
   expect "compact first6 order" (o6.all (· > 5.8)) s!"{o6}"
 
+/-! ### Accuracy and modified wavenumbers of the compact schemes -/
+
+/-- The sizes of the accuracy tables. -/
+def accuracySizesCA : List ℕ := [16, 32, 64, 128, 256, 512]
+
+/-- `2 π`. -/
+def twoPiCA : Float := 6.283185307179586
+
+/-- `π`. -/
+def piCA : Float := 3.141592653589793
+
+/-- The maximum errors of the periodic compact derivative of `sin (2 π x)` for `first4`, `first6`
+(first derivative) and `second4` (second derivative) on `accuracySizesCA` (`CA_PER` of
+`reference/plan_values.py`, `compact_model`). -/
+def compactPeriodicRef : List (List Float) :=
+  [
+   [0.0008455085396796846, 5.212188192338374e-05, 3.2464240913299136e-06, 2.0272701650725367e-07,
+     1.266772287067397e-08, 7.917133615364946e-10],
+   [1.1172929923475294e-05, 1.7222468606803432e-07, 2.681953326089115e-09, 4.192290958826561e-11,
+     7.238654120556021e-13, 4.298783551348606e-13],
+   [0.003935579197978711, 0.0002448669496359912, 1.5286711366968575e-05, 9.551499147164577e-07,
+     5.969123861859771e-08, 3.812537840985897e-09]
+  ]
+
+/-- The maximum errors of the non-periodic compact derivative of `exp` and `sin` on `[0, 1]`
+(`first4` `exp`, `first4` `sin`, `first6` `exp`, …, `second4` `sin`): over all nodes, then over the
+nodes `5 ≤ i ≤ n - 6` (`CA_CLOSED` of `reference/plan_values.py`). -/
+def compactClosedRef : List (List (List Float)) :=
+  [
+   [
+    [0.00013559054716916208, 1.588008982889022e-05, 1.9222133267327024e-06,
+      2.3647005953364442e-07, 2.9324634276406414e-08, 3.651096758261474e-09],
+    [2.503285196908678e-07, 1.9344122748066184e-08, 1.7681793806900714e-09, 2.707127855217095e-10,
+      3.693090278034106e-11, 5.089706434091568e-12]
+   ],
+   [
+    [4.281327730670803e-05, 4.967352574825057e-06, 5.982151494166033e-07, 7.33984675260757e-08,
+      9.089878627577264e-09, 1.1309089220645774e-09],
+    [1.0873074784978343e-07, 6.206783420559248e-09, 6.125232543396919e-10, 8.911982263271057e-11,
+      1.1791234655333938e-11, 1.503241975342462e-12]
+   ],
+   [
+    [0.0001402453430330297, 1.645272442285517e-05, 1.9931718155952183e-06, 2.452997822643965e-07,
+      3.0425661545763205e-08, 3.7885183878927364e-09],
+    [8.182017317004409e-07, 9.623974728256712e-08, 1.1693282786495729e-08, 1.4411223325794253e-09,
+      1.7877210822803136e-10, 2.2018831202785805e-11]
+   ],
+   [
+    [4.430913017772209e-05, 5.148787128872456e-06, 6.204589754199574e-07, 7.614963648538975e-08,
+      9.431909475665634e-09, 1.1735019622705067e-09],
+    [2.5856084384656697e-07, 3.017144245553993e-08, 3.643502610728433e-09, 4.47583081708558e-10,
+      5.549538606430815e-11, 6.855627177060342e-12]
+   ],
+   [
+    [0.0005465426238564497, 6.515482873448164e-05, 7.954625859341036e-06, 9.8113798907562e-07,
+      1.2220851797195564e-07, 1.2539314919735034e-08],
+    [1.5453139390331216e-07, 1.0175268183587605e-08, 6.635443305924582e-10, 5.773603817260664e-11,
+      9.526202049414678e-11, 4.244804507891331e-10]
+   ],
+   [
+    [0.00022076161856776633, 2.51167584683909e-05, 2.995401052169333e-06, 3.657334244899779e-07,
+      4.518256889463057e-08, 5.613855436070736e-09],
+    [5.235460520669477e-08, 3.5094700479021412e-09, 2.2833324120341558e-10,
+      1.7594592449654556e-11, 2.4607982318514132e-11, 1.4625722855043932e-10]
+   ]
+  ]
+
+/-- The maximum error of the periodic compact `m`-th derivative (`m = 1, 2`) of `sin (2 π x)` on
+`n` nodes of `[0, 1)`; `1e30` if the solve fails. -/
+def compactPeriodicError {k : ℕ} (c : Compact Float k) (m n : ℕ) : Float :=
+  let h : Float := 1 / n.toFloat
+  let u : Float^[n] := Tensor.ofFn fun i : Fin n => Float.sin (twoPiCA * i.val.toFloat * h)
+  match c.applyPeriodic h u with
+  | none => 1e30
+  | some v => (List.finRange n).foldl (fun e i =>
+      let x := i.val.toFloat * h
+      let want := if m == 1 then twoPiCA * Float.cos (twoPiCA * x)
+        else -(twoPiCA * twoPiCA) * Float.sin (twoPiCA * x)
+      max e ((v.get i - want).abs)) 0
+
+/-- The maximum errors of the non-periodic compact derivative of `f` (the `m`-th derivative `g`) on
+`n` nodes `xᵢ = i / (n - 1)` of `[0, 1]`: over all nodes and over the nodes `5 ≤ i ≤ n - 6`;
+`1e30` if the solve fails. -/
+def compactClosedError {k : ℕ} (c : Compact Float k) (f g : Float → Float) (n : ℕ) :
+    Float × Float :=
+  let h : Float := 1 / (n - 1).toFloat
+  let u : Float^[n] := Tensor.ofFn fun i : Fin n => f (i.val.toFloat * h)
+  match c.applyClosed h u with
+  | none => (1e30, 1e30)
+  | some v =>
+    let d (i : Fin n) : Float := (v.get i - g (i.val.toFloat * h)).abs
+    ((List.finRange n).foldl (fun e i => max e (d i)) 0,
+     (List.finRange n).foldl (fun e i => if 5 ≤ i.val && i.val + 6 ≤ n then max e (d i) else e) 0)
+
+/-- Fails unless every entry of `errs` is within `1e-6` relative and `absTol` absolute of `ref`. -/
+def checkErrorsRef (name : String) (errs ref : List Float) (absTol : Float) : IO Unit :=
+  expect s!"compact accuracy {name} against the model"
+    (errs.length == ref.length && (errs.zip ref).all fun (e, r) => (e - r).abs ≤ 1e-6 * r + absTol)
+    s!"{errs.map sci} against {ref.map sci}"
+
+/-- Fails unless the observed orders `log₂ (eₙ / e₂ₙ)` with `e₂ₙ > floor` lie in `[lo, hi]`. -/
+def checkOrderBand (name : String) (errs : List Float) (lo hi floor : Float) : IO Unit := do
+  let pairs := (errs.zip errs.tail).filter fun (_, b) => b > floor
+  expect s!"compact order {name} has pairs above the floor" (pairs.length ≥ 2)
+  for (a, b) in pairs do
+    let o := Float.log (a / b) / Float.log 2
+    expect s!"compact order {name}" (lo ≤ o && o ≤ hi) s!"order {o} (errors {sci a}, {sci b})"
+
+/-- Orders of the compact schemes on smooth data:
+
+* periodic `sin (2 π x)`, `n = 16 … 512`, `first4`/`first6` (first derivative) and `second4`
+  (second derivative): orders 4, 6 until the rounding floor, 4;
+* non-periodic `exp` and `sin` on `[0, 1]`, `n = 16 … 512`, max error over all nodes and over the nodes
+  `5 ≤ i ≤ n - 6`: the third-order closures limit the global order to 3.
+
+The errors are those of `compact_model` (`reference/plan_values.py`, "Compact schemes: accuracy"). -/
+def testCompactOrders : IO Unit := do
+  let first4 : Compact Float 2 := Compact.first4
+  let first6 : Compact Float 4 := Compact.first6
+  let second4 : Compact Float 3 := Compact.second4
+  let per := [accuracySizesCA.map (compactPeriodicError first4 1),
+              accuracySizesCA.map (compactPeriodicError first6 1),
+              accuracySizesCA.map (compactPeriodicError second4 2)]
+  let names := ["first4", "first6", "second4"]
+  for (errs, i) in per.zipIdx do
+    IO.println s!"compact periodic {names[i]!} sin(2πx): errors {errs.map sci}, orders {orders errs}"
+    checkErrorsRef s!"periodic {names[i]!}" errs (compactPeriodicRef[i]!) 1e-12
+  checkOrderBand "periodic first4" per[0]! 3.8 4.3 0
+  checkOrderBand "periodic first6" per[1]! 5.7 6.3 2e-11
+  checkOrderBand "periodic second4" per[2]! 3.8 4.3 0
+  -- non-periodic
+  let fs : List (String × (Float → Float) × (Float → Float) × (Float → Float)) :=
+    [("exp", Float.exp, Float.exp, Float.exp), ("sin", Float.sin, Float.cos, fun x => -Float.sin x)]
+  let mut idx := 0
+  for (name, i) in names.zipIdx do
+    for (fname, f, g1, g2) in fs do
+      let g := if i == 2 then g2 else g1
+      let errs : List (Float × Float) := accuracySizesCA.map fun n =>
+        match i with
+        | 0 => compactClosedError first4 f g n
+        | 1 => compactClosedError first6 f g n
+        | _ => compactClosedError second4 f g n
+      let eall := errs.map (·.1)
+      let eint := errs.map (·.2)
+      IO.println s!"compact closed {name} {fname}: all {eall.map sci} orders {orders eall}"
+      IO.println s!"compact closed {name} {fname}: interior {eint.map sci} orders {orders eint}"
+      let abs := if i == 2 then 2e-8 else 1e-12
+      checkErrorsRef s!"closed {name} {fname} all" eall ((compactClosedRef[idx]!)[0]!) abs
+      checkErrorsRef s!"closed {name} {fname} interior" eint ((compactClosedRef[idx]!)[1]!) abs
+      checkOrderBand s!"closed {name} {fname}" eall 2.8 3.4 (if i == 2 then 5e-8 else 1e-9)
+      idx := idx + 1
+
+/-- The first derivative of the stencil `s` (the modified wavenumber `w' = w1 w`) on `sin (k x)`,
+`xᵢ = i / 16`, `k = 2 π j`, `w = π j / 8`, `j = 1, 2, 4, 6`, against `(w1 w / h) cos (k xᵢ)` to `1e-12`;
+prints `w' / w`. -/
+def centralWavenumbers {k : ℕ} (name : String) (s : Stencil Float k) (w1 : Float → Float) :
+    IO Unit := do
+  let n : ℕ := 16
+  let h : Float := 1 / 16
+  let mut ratios : List Float := []
+  for j in [1, 2, 4, 6] do
+    let w : Float := piCA * j.toFloat / 8
+    let kk : Float := twoPiCA * j.toFloat
+    let u : Float^[n] := Tensor.ofFn fun i : Fin n => Float.sin (kk * i.val.toFloat * h)
+    let v := s.apply .periodic h u
+    let want : List Float := (List.finRange n).map fun i =>
+      w1 w / h * Float.cos (kk * i.val.toFloat * h)
+    let e := relError (entries v) want
+    expect s!"{name} modified wavenumber j = {j}" (e ≤ 1e-12) s!"relative error {e}"
+    ratios := ratios ++ [w1 w / w]
+  IO.println s!"modified wavenumber {name}: w'/w at w = π/8, π/4, π/2, 3π/4: {ratios}"
+
+/-- The compact schemes on `sin (k x)`, `k = 2 π j`, on the periodic grid `xᵢ = i / 16` (`w = k h =
+π j / 8`, `j = 1, 2, 4, 6`): `applyPeriodic` gives `(w' / h) cos (k xᵢ)` with
+`w' = (a sin w + (b/2) sin 2 w) / (1 + 2 α cos w)` (first derivative) and
+`-(w''² / h²) sin (k xᵢ)` with `w''² = (2 a (1 - cos w) + (b/2) (1 - cos 2 w)) / (1 + 2 α cos w)`
+(second derivative), to `1e-12`; the ratios `w' / w` and `w''² / w²` are printed, also those of
+`central2`, `central4` and `secondCentral2`, computed from `Stencil.apply`. -/
+def testCompactWavenumbers : IO Unit := do
+  let n : ℕ := 16
+  let h : Float := 1 / 16
+  let js : List ℕ := [1, 2, 4, 6]
+  -- (name, α, a, b, is second derivative)
+  let schemes : List (String × Float × Float × Float × Bool) :=
+    [("first4", 1 / 4, 3 / 2, 0, false), ("first6", 1 / 3, 14 / 9, 1 / 9, false),
+     ("second4", 1 / 10, 6 / 5, 0, true)]
+  for (name, α, a, b, second) in schemes do
+    let mut ratios : List Float := []
+    for j in js do
+      let w : Float := piCA * j.toFloat / 8
+      let k : Float := twoPiCA * j.toFloat
+      let u : Float^[n] := Tensor.ofFn fun i : Fin n => Float.sin (k * i.val.toFloat * h)
+      let res : Option (Float^[n]) :=
+        if name == "first4" then (Compact.first4 : Compact Float 2).applyPeriodic h u
+        else if name == "first6" then (Compact.first6 : Compact Float 4).applyPeriodic h u
+        else (Compact.second4 : Compact Float 3).applyPeriodic h u
+      let den := 1 + 2 * α * Float.cos w
+      let (factor, ratio) : Float × Float :=
+        if second then
+          let w2 := (2 * a * (1 - Float.cos w) + b / 2 * (1 - Float.cos (2 * w))) / den
+          (-(w2 / (h * h)), w2 / (w * w))
+        else
+          let w1 := (a * Float.sin w + b / 2 * Float.sin (2 * w)) / den
+          (w1 / h, w1 / w)
+      match res with
+      | none => throw <| IO.userError s!"test failed: compact {name} wavenumber j = {j}: none"
+      | some v =>
+        let want : List Float := (List.finRange n).map fun i =>
+          let x := k * i.val.toFloat * h
+          factor * (if second then Float.sin x else Float.cos x)
+        let e := relError (entries v) want
+        expect s!"compact {name} modified wavenumber j = {j}" (e ≤ 1e-12) s!"relative error {e}"
+      ratios := ratios ++ [ratio]
+    IO.println s!"modified wavenumber {name}: {if second then "w''²/w²" else "w'/w"} at w = π/8, π/4, π/2, 3π/4: {ratios}"
+  -- the stencils for comparison
+  centralWavenumbers "central2" (Stencil.central2 : Stencil Float 2) Float.sin
+  centralWavenumbers "central4" (Stencil.central4 : Stencil Float 4)
+    fun w => 4 / 3 * Float.sin w - Float.sin (2 * w) / 6
+  let mut ratios : List Float := []
+  for j in js do
+    let w : Float := piCA * j.toFloat / 8
+    let k : Float := twoPiCA * j.toFloat
+    let u : Float^[n] := Tensor.ofFn fun i : Fin n => Float.sin (k * i.val.toFloat * h)
+    let v := (Stencil.secondCentral2 : Stencil Float 3).apply .periodic h u
+    let w2 := 2 * (1 - Float.cos w)
+    let want : List Float := (List.finRange n).map fun i =>
+      -(w2 / (h * h)) * Float.sin (k * i.val.toFloat * h)
+    let e := relError (entries v) want
+    expect s!"secondCentral2 modified wavenumber j = {j}" (e ≤ 1e-12) s!"relative error {e}"
+    ratios := ratios ++ [w2 / (w * w)]
+  IO.println s!"modified wavenumber secondCentral2: w''²/w² at w = π/8, π/4, π/2, 3π/4: {ratios}"
+
+/-- The largest scaled residual of the system of `applyClosed c h u` for the solution `v`:
+`|lᵢ vᵢ₋₁ + dᵢ vᵢ + uᵢ vᵢ₊₁ - bᵢ| / (1 + |bᵢ| + |lᵢ vᵢ₋₁| + |dᵢ vᵢ| + |uᵢ vᵢ₊₁|)`, and the largest
+`|vᵢ|`, over the rows `i < n`. -/
+def closedResidual {k n : ℕ} (c : Compact Float k) (h : Float) (u v : Float^[n]) : Float × Float :=
+  let (lo, di, up) := SciLeanReborn.Impl.FinDiff.Compact.bands c false n
+  let b := SciLeanReborn.Impl.FinDiff.Compact.rightSide c false h u
+  let getv (w : Float^[n]) (i : ℤ) : Float :=
+    if h : 0 ≤ i ∧ i < n then w.get ⟨i.toNat, by omega⟩ else 0
+  let res := (List.finRange n).foldl (fun e i =>
+    let t1 := (lo.get i) * getv v ((i.val : ℤ) - 1)
+    let t2 := (di.get i) * v.get i
+    let t3 := (up.get i) * getv v ((i.val : ℤ) + 1)
+    max e ((t1 + t2 + t3 - b.get i).abs / (1 + (b.get i).abs + t1.abs + t2.abs + t3.abs))) 0
+  (res, (List.finRange n).foldl (fun e i => max e (v.get i).abs) 0)
+
+/-- Lele's closures at `Float`: `applyClosed first4` and `first6` are `some` for `n = 4 … 64`,
+`second4` for `n = 5 … 64`, and every equation of the system holds to `1e-12` (scaled residual of
+`closedResidual`, on the data `applyData n`, `h = 0.1`). `second4` at `n = 4`, whose matrix is singular
+at `ℝ`, is printed without an assertion. -/
+def testCompactClosures : IO Unit := do
+  let first4 : Compact Float 2 := Compact.first4
+  let first6 : Compact Float 4 := Compact.first6
+  let second4 : Compact Float 3 := Compact.second4
+  for (name, first, lastN, run) in
+      [("first4", 4, 64, fun n => (first4.applyClosed compactH (applyData n)).map
+          (closedResidual first4 compactH (applyData n))),
+       ("first6", 4, 64, fun n => (first6.applyClosed compactH (applyData n)).map
+          (closedResidual first6 compactH (applyData n))),
+       ("second4", 5, 64, fun n => (second4.applyClosed compactH (applyData n)).map
+          (closedResidual second4 compactH (applyData n)))] do
+    let mut worst : Float := 0
+    let mut big : Float := 0
+    for n in List.range' first (lastN - first + 1) do
+      match run n with
+      | none => throw <| IO.userError s!"test failed: compact {name} closed n = {n}: none"
+      | some (r, m) =>
+        expect s!"compact {name} closed n = {n} residual" (r ≤ 1e-12) s!"scaled residual {r}"
+        worst := max worst r
+        big := max big m
+    IO.println s!"compact {name} closed n = {first} … {lastN}: some, largest scaled residual {sci worst}, largest |v| {sci big}"
+  -- `second4`, `n = 4`: singular at ℝ
+  match second4.applyClosed compactH (applyData 4) with
+  | none => IO.println "compact second4 closed n = 4: none"
+  | some v =>
+    let (r, m) := closedResidual second4 compactH (applyData 4) v
+    IO.println s!"compact second4 closed n = 4: some {entries v}, scaled residual {sci r}, largest |v| {sci m}"
+  -- the same on smooth data (`exp` on `[0, 1]`, `h = 1/3`): `Float` does not detect the singularity
+  let ue : Float^[4] := Tensor.ofFn fun i : Fin 4 => Float.exp (i.val.toFloat / 3)
+  match second4.applyClosed (1 / 3) ue with
+  | none => IO.println "compact second4 closed n = 4, exp data: none"
+  | some v =>
+    let (r, m) := closedResidual second4 (1 / 3) ue v
+    IO.println s!"compact second4 closed n = 4, exp data: some {entries v}, scaled residual {sci r}, largest |v| {sci m} (the exact second derivative is at most {sci (Float.exp 1)})"
+
+/-- The accuracy of the compact schemes: `testCompactOrders`, `testCompactWavenumbers` and
+`testCompactClosures`. -/
+def testCompactAccuracy : IO Unit := do
+  testCompactOrders
+  testCompactWavenumbers
+  testCompactClosures
+
 /-- Runs the tests of this module. -/
 def run : IO Unit := do
   testTypes
@@ -3696,5 +3991,6 @@ def run : IO Unit := do
   testAdvection
   testBurgers
   testCompact
+  testCompactAccuracy
 
 end SciLeanRebornTests.FinDiff
