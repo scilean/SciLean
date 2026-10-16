@@ -755,6 +755,23 @@ Findings), the `cg` iteration counts on the 2D Laplacian (and `Examples.cgLaplac
 change only). Comparison row `pde.operators` to `done`, benchmark `pde.operators` (2D Laplacian
 apply at `512 × 512` and the 2D Poisson solve by `cg` at `128 × 128`).
 
+**Findings.**
+
+- Axis operators (s2): `Internal/Impl/Operators.lean` copies the 1D node sums with a reader
+  `get : ℤ → R` in place of `getIn u` (`readBy`, `interiorSumBy`, `ghostSumBy`, `windowSumBy`,
+  `nodeSumBy`, all `@[inline]`). `nodeSum s bc h u … = nodeSumBy s bc h n (getIn u) …` is `rfl`.
+  `applyAxisInPlace` is `axis0InPlace` / `axis1InPlace`, and `laplacian2DInPlace` is
+  `applyAxisSumInPlace` (`axis0Value + axis1Value`). Each is one flat loop over `p < n * m`
+  (`i = p / m`, `j = p % m`) that writes each entry once.
+- The generated C of the `Float` specializations (`.lake/build/ir/SciLeanRebornTests/FiniteDifferences.c`,
+  the 45 loop functions of `axis0InPlace`, `axis1InPlace` and `applyAxisSumInPlace`) has no
+  `lean_apply_*`, no closure and no `lean_box_float`. The readers are inlined. As in the 1D
+  `nodeSum`, each node sum allocates the range object `0...k` of its inner `for_all_fast`.
+- Measured (512 × 512, `secondCentral2`, best of 20): `laplacian2D` ≈ 25 ms, the 1D `apply`
+  on `512²` nodes ≈ 12 ms (≈ 45 ns per node sum), and a nested `i, j` loop 24 ms (≈ 4 %
+  faster). So the flat loop is kept. The cost per node is that of the Phase 2 node sum
+  (integer index arithmetic, the range object), not of the 2D layout.
+
 ## Phase 5: ENO and WENO reconstruction
 
 Implement `Reconstruction.lean`: undivided differences, `eno2` / `eno3` (stencil choice by the

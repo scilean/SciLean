@@ -5,13 +5,16 @@ import SciLeanRebornTests.Check
 /-!
 # Finite differences tests
 
-The entry points `laplacian1D`, `reconstruct`, `rhs` and `Compact.applyPeriodic` still have
+The entry points `Stencil.toMatrix`, `Stencil.tridiagonal`, `poisson1D`, `reconstruct`, `rhs` and
+`Compact.applyPeriodic` still have
 `sorry` bodies and are not run. This module tests what is
 implemented: the data of `Types.lean` (`testTypes`: the
 `Reconstruction` accessors, the `Derivatives.Config` defaults, `Result.succeeded` and the named
 schemes of `Compact`), the stencil weights of `Stencils.lean` (`testFornberg`: `fornberg`,
 `Stencil.uniform`, the named stencils and `Stencil.applyAt`), `Stencil.apply` with every
-`Boundary` (`testApply`), `Derivatives.derivative` (`testDerivative`) and `Derivatives.gradient`,
+`Boundary` (`testApply`), `Stencil.applyAxis`, `laplacian2D` and their in-place variants on
+`R^[n, m]` (`testAxis`: every line bitwise `Stencil.apply`, the Laplacian bitwise the sum of the
+two axis operators), `Derivatives.derivative` (`testDerivative`) and `Derivatives.gradient`,
 `jacobian` and `hessian` (`testGradient`), the SciPy references and the measured accuracy of
 the automatic step (`testSciPy`) and the examples `sinDerivative`, `jacobianExample`,
 `rosenbrockFD` and `circleLineFD` (`testExamples`).
@@ -1328,11 +1331,74 @@ def testExamples : IO Unit := do
   expectNear "circleLineFD x" c.x[(0 : Fin 2)] s2 1e-10
   expectNear "circleLineFD y" c.x[(1 : Fin 2)] s2 1e-10
 
+/-- The grid data of `testAxis`: values in `[-1, 1.5]` as `applyData`, mixing both indices. -/
+def axisData (n m : ℕ) : Float^[n, m] :=
+  Tensor.ofFn fun ij : Fin n × Fin m =>
+    let i := ij.1.1
+    let j := ij.2.1
+    (((7 * i * i + 3 * j * j + 5 * i * j + 2 * i + j) % 11 : ℕ).toFloat) / 4 - 1
+
+/-- Bitwise equality of two grids. -/
+def sameBits {n m : ℕ} (a b : Float^[n, m]) : Bool :=
+  (List.finRange n).all fun i => (List.finRange m).all fun j =>
+    (a[i, j]).toBits == (b[i, j]).toBits
+
+/-- `applyAxis s 0` against `apply` on every column and `applyAxis s 1` against `apply` on every
+row, bit for bit; `applyAxisInPlace` into a nonzero buffer against `applyAxis`, bit for bit. -/
+def checkAxis {k : ℕ} (name : String) (s : Stencil Float k) (n m : ℕ) : IO Unit := do
+  let u := axisData n m
+  let h : Float := 0.3
+  for (bc, bi) in applyBcs.zipIdx do
+    let a0 := s.applyAxis 0 bc h u
+    let a1 := s.applyAxis 1 bc h u
+    for j in List.finRange m do
+      let col := s.apply bc h (Tensor.ofFn fun i : Fin n => u[i, j])
+      expect s!"applyAxis 0 {name} bc {bi} {n}x{m} column {j.1}"
+        ((List.finRange n).all fun i => (a0[i, j]).toBits == (col.get i).toBits)
+    for i in List.finRange n do
+      let row := s.apply bc h (Tensor.ofFn fun j : Fin m => u[i, j])
+      expect s!"applyAxis 1 {name} bc {bi} {n}x{m} row {i.1}"
+        ((List.finRange m).all fun j => (a1[i, j]).toBits == (row.get j).toBits)
+    let buf : Float^[n, m] := Tensor.ofFn fun _ => 7
+    expect s!"applyAxisInPlace 0 {name} bc {bi} {n}x{m}"
+      (sameBits (s.applyAxisInPlace 0 bc h u buf) a0)
+    expect s!"applyAxisInPlace 1 {name} bc {bi} {n}x{m}"
+      (sameBits (s.applyAxisInPlace 1 bc h u buf) a1)
+
+/-- `laplacian2D` against the sum of the two axis operators of `secondCentral2` with `hx ≠ hy`,
+bit for bit, and `laplacian2DInPlace` into a nonzero buffer against `laplacian2D`. -/
+def checkLaplacian2D (n m : ℕ) : IO Unit := do
+  let u := axisData n m
+  let hx : Float := 0.3
+  let hy : Float := 0.7
+  let s2 : Stencil Float 3 := Stencil.secondCentral2
+  for (bc, bi) in applyBcs.zipIdx do
+    let l := laplacian2D bc hx hy u
+    expect s!"laplacian2D = axis sum bc {bi} {n}x{m}"
+      (sameBits l (s2.applyAxis 0 bc hx u + s2.applyAxis 1 bc hy u))
+    let buf : Float^[n, m] := Tensor.ofFn fun _ => 7
+    expect s!"laplacian2DInPlace bc {bi} {n}x{m}" (sameBits (laplacian2DInPlace bc hx hy u buf) l)
+
+/-- The axis operators of `Operators.lean` on `5 × 7`, `7 × 5` and the degenerate grids `1 × 6`,
+`6 × 1`, `1 × 1`, with every boundary of `applyBcs` and `h = 0.3`: every line along the axis is
+bitwise `Stencil.apply`, `laplacian2D` is bitwise the sum of the two axis operators, and the
+in-place variants into a nonzero buffer are bitwise the pure ones. -/
+def testAxis : IO Unit := do
+  let c2 : Stencil Float 2 := Stencil.central2
+  let s2 : Stencil Float 3 := Stencil.secondCentral2
+  let c4 : Stencil Float 4 := Stencil.central4
+  for (n, m) in [(5, 7), (7, 5), (1, 6), (6, 1), (1, 1)] do
+    checkAxis "central2" c2 n m
+    checkAxis "secondCentral2" s2 n m
+    checkAxis "central4" c4 n m
+    checkLaplacian2D n m
+
 /-- Runs the tests of this module. -/
 def run : IO Unit := do
   testTypes
   testFornberg
   testApply
+  testAxis
   testDerivative
   testGradient
   testSciPy

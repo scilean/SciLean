@@ -3,6 +3,7 @@ module
 public import SciLeanReborn.Basic
 public import SciLeanReborn.FiniteDifferences.Types
 public import SciLeanReborn.FiniteDifferences.Stencils
+public import SciLeanReborn.FiniteDifferences.Internal.Impl.Operators
 public import SciLeanReborn.LinearAlgebra.Direct
 
 /-!
@@ -40,7 +41,7 @@ into `dst`; the other index is a parameter, so every line along the axis is `Ste
 with the same `h`. The spacing `h` is the one of that axis. -/
 def applyAxisInPlace {k n m : ℕ} (s : Stencil R k) (axis : Fin 2) (bc : Boundary R) (h : R)
     (u : R^[n, m]) (dst : R^[n, m]) : R^[n, m] :=
-  sorry
+  Impl.FinDiff.Stencil.applyAxisInPlace s axis bc h u dst
 
 /-- The stencil applied along one axis of `u : R^[n, m]`, see `applyAxisInPlace` (the pure
 variant, defined from it). -/
@@ -83,7 +84,7 @@ differences along the two axes, with the spacings `hx` (first index) and `hy` (s
 the boundary treatment `bc` on all four sides. -/
 def laplacian2DInPlace {n m : ℕ} (bc : Boundary R) (hx hy : R) (u : R^[n, m])
     (dst : R^[n, m]) : R^[n, m] :=
-  sorry
+  Impl.FinDiff.Stencil.applyAxisSumInPlace Stencil.secondCentral2 bc hx hy u dst
 
 /-- The five-point Laplacian of `u : R^[n, m]`, see `laplacian2DInPlace`. -/
 def laplacian2D {n m : ℕ} (bc : Boundary R) (hx hy : R) (u : R^[n, m]) : R^[n, m] :=
