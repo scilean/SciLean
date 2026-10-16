@@ -1242,3 +1242,30 @@ assembled system at `ℝ` is the Theory system and the solve is its solution (th
 measured orders on `sin` and `exp` (Findings), the modified-wavenumber plot values at a few `k`
 (numbers only). Comparison row `pde.compact` to `done`, benchmark `pde.compact` (sixth-order
 derivative at `n = 10⁵`).
+
+**Settled details (as built), Impl and tests (step s2).** `m = c.rhs.derivative`; `Impl.FinDiff.Compact.bands` and
+`rightSide` in `Internal/Impl/Compact.lean`, generic in `[RealModelOps R Rs]`, no `sorry`; `applyPeriodic` and
+`applyClosed` run, and `Examples.compactDerivative` is computable.
+
+- `narrowCoupling c`: `1/4` if `m = 1`, `1/10` if `m = 2`, `c.α` otherwise (the coupling of rows `1` and `n - 2`).
+- `bands c true n` (cyclic format): `lower = upper = c.α`, `diag = 1` in every row. `bands c false n`: `diag = 1`; row
+  `0` `upper = α₀`; row `n - 1` `lower = α₀`; rows `1` and `n - 2` `lower = upper = narrowCoupling c`; rows `2 … n - 3`
+  `lower = upper = c.α`; `lower[0] = upper[n-1] = 0`; `α₀ = cl.α₀` for `c.closure = some cl`, `0` without a closure.
+- `rightSide c true h u` is `Stencil.applyInPlace c.rhs .periodic h u 0` (entries by `Spec.FinDiff.Stencil.apply_periodic`;
+  the benchmark step may replace it by a dedicated loop). `rightSide c false h u` is one `for_all_fast` loop over
+  `i < n` writing each entry once into a fresh buffer, never reading it; `h ^ m` and `h ^ m₀` (`m₀ = cl.rhs.derivative`)
+  are computed once. Row `0`: `(∑ⱼ cl.wⱼ u[cl.oⱼ]) / h ^ m₀`; row `n - 1` (tested first for `i = 0`, then `n - 1`, so
+  `n = 1` is row `0`): `(-1) ^ m₀ (∑ⱼ cl.wⱼ u[n - 1 - cl.oⱼ]) / h ^ m₀`; both `0` without a closure. Rows `1` and
+  `n - 2`: with literal coefficients, for `m = 1` `3/4 (u[i+1] - u[i-1]) / h` (the right side of `first4`), for `m = 2`
+  `(6/5 u[i-1] - 12/5 u[i] + 6/5 u[i+1]) / h²` (that of `second4`), the interior row for any other `m`. Every other row:
+  `(∑ⱼ wⱼ u[i + oⱼ]) / h ^ m`. The literal rows are in `Impl` because the public `first4`/`second4` import this file.
+- Reads outside `[0, n)` take the nearest node (`Stencil.read .oneSided`), so the function is total; under the Spec
+  hypotheses (`n ≥ 4`, closure offsets `0 … 3`, interior offsets `|oⱼ| ≤ 2`) no read leaves the grid.
+- Model: `compact_model` in `reference/plan_values.py` assembles the same system in NumPy and solves it with
+  `scipy.linalg.solve_banded((1, 1), …)` (closed) and `scipy.linalg.solve_circulant` (periodic, a dense solve for
+  `n ≤ 2` where the cyclic neighbours coincide), each cross-checked against `np.linalg.solve` of the full matrix; the
+  script prints the SciPy and NumPy versions (1.16.2, 2.3.3). `testCompact` compares `first4`, `first6`, `second4` and the
+  user scheme `lele4` (Lele's fourth-order member with `α = 3/10` and the explicit third-order one-sided closure) to
+  `1e-12` (relative to `1 + |want|`) on periodic `n = 1, 2, 3, 8, 17` and closed `n = 4, 5, 8, 17` (`second4`
+  from `n = 5`); `applyClosed` is `none` for `n < 4` and without a closure; `Examples.compactDerivative 64` against
+  `2π cos (2π x)`; the measured orders on `sin (2π x)` (4.02, 4.00 for `first4`; 6.02, 6.00 for `first6`, `n = 16, 32, 64`).

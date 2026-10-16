@@ -286,10 +286,9 @@ def heatUntil (m : ℕ) (t1 : Float) : ODE.FinalResult Float (Float^[2 * m + 1])
 Numerical differentiation of functions (`derivative`, `gradient`, `jacobian`, `hessian`), the
 grid operators (`applyAxis`, `laplacian2D`, `toMatrix`, `tridiagonal`, `poisson1D`, the 2D Poisson
 solve `poisson2D` by `cg`), the ENO/WENO reconstruction (`wenoStep`) and the scalar conservation
-laws by the method of lines (`advection`, `advectionWENO`, `burgersMUSCL`) are implemented, so
-their examples are computable and `scileantests` runs them; the compact schemes
-(`compactDerivative`) are still the skeleton (bodies are `sorry`), so that example is
-`noncomputable` and only compiles. -/
+laws by the method of lines (`advection`, `advectionWENO`, `burgersMUSCL`) and the compact
+schemes (`compactDerivative`) are implemented, so their examples are computable and `scileantests`
+runs them. -/
 
 /-- The derivative of `sin` at `1` by Richardson-extrapolated central differences (the stencil
 `central2`, the default), with the automatic step; `value` is `cos 1`, `error` the estimate
@@ -390,7 +389,7 @@ def burgersMUSCL (n : ℕ) (uL uR t1 : Float) : ODE.FinalResult Float (Float^[n]
 
 /-- The sixth-order compact (Padé) first derivative of `sin (2 π x)` on a periodic grid of `n`
 nodes, through the cyclic tridiagonal solve. -/
-noncomputable def compactDerivative (n : ℕ) : Option (Float^[n]) :=
+def compactDerivative (n : ℕ) : Option (Float^[n]) :=
   let h : Float := 1 / n.toFloat
   FinDiff.Compact.applyPeriodic FinDiff.Compact.first6 h
     (Tensor.ofFn fun i : Fin n => Float.sin (6.283185307179586 * i.val.toFloat * h))

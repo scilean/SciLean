@@ -5,8 +5,7 @@ import SciLeanRebornTests.Check
 /-!
 # Finite differences tests
 
-The entry point `Compact.applyPeriodic` still has a `sorry` body and is not run (Phase 7). This
-module tests what is implemented (Phases 2–6): the data of `Types.lean` (`testTypes`: the
+This module tests what is implemented (Phases 2–7): the data of `Types.lean` (`testTypes`: the
 `Reconstruction` accessors, the `Derivatives.Config` defaults, `Result.succeeded` and the named
 schemes of `Compact`), the stencil weights of `Stencils.lean` (`testFornberg`: `fornberg`,
 `Stencil.uniform`, the named stencils and `Stencil.applyAt`), `Stencil.apply` with every
@@ -31,7 +30,9 @@ side `rhs` for the three laws, twelve schemes and four boundaries against the Nu
 `rhs_model` (`testRhs`; the in-place variant bitwise the pure one), linear advection by WENO5 and
 MUSCL-minmod with measured orders and conservation (`testAdvection`), and Burgers shocks and
 rarefactions against the exact solutions, the balance, the total variation of MUSCL-minmod and the
-overshoot (`testBurgers`).
+overshoot (`testBurgers`), and the compact schemes (Phase 7: `testCompact`; `first4`, `first6`,
+`second4` and a user-supplied scheme, periodic and closed, against the NumPy/SciPy model
+`compact_model`, the `none` cases, `Examples.compactDerivative` and the measured orders).
 
 Filled in by the phases of `ai/notes/scilean_reborn_findiff_plan.md`, each against reference
 values of `reference/plan_values.py`:
@@ -58,8 +59,10 @@ values of `reference/plan_values.py`:
   `x = π/2`, the overshoot on steps (Findings of Phase 5).
 * Conservation laws (Phase 6, done; `testFluxes`, `testSSP`, `testRhs`, `testAdvection`, `testBurgers`): the convergence order of WENO5 + SSP-RK3 on linear advection,
   the Burgers shock and rarefaction, `∑ uᵢ` conserved.
-* Compact schemes (Phase 7): the order of the sixth-order derivative against NumPy and
-  `scipy.linalg.solve_banded`.
+* Compact schemes (Phase 7, in progress; `testCompact`): `applyPeriodic` and `applyClosed`
+  against `compact_model` (NumPy assembly, `scipy.linalg.solve_circulant` / `solve_banded`,
+  cross-checked with a dense solve), the measured orders; the Findings tables and the
+  benchmark follow.
 -/
 
 namespace SciLeanRebornTests.FinDiff
@@ -3469,6 +3472,210 @@ def testBurgers : IO Unit := do
     let tol : Float := if sname == "MUSCL" then 1e-12 else 1e-3
     expect s!"burgers shock overshoot {sname}" (ovr ≤ tol && und ≤ tol) s!"{ovr}, {und}"
 
+/-- The compact schemes against `compact_model` (`reference/plan_values.py`): the solution `v` of the
+system of `applyPeriodic` / `applyClosed` for the data `applyData n` and `h = 0.1`, by
+`scipy.linalg.solve_circulant` / `solve_banded`, in the order of `compactSchemes`, periodic
+(`compactPeriodicNs`) then closed (`compactClosedNs`; `second4` starts at `n = 5`, its `n = 4`
+system is singular). -/
+def compactRef : List (List (List (List Float))) :=
+  [
+   [
+    [
+     [0.0],
+     [0.0, 0.0],
+     [22.5, 2.4999999999999973, -25.0],
+     [21.160714285714285, -1.0714285714285712, -9.375, 8.571428571428573, -9.910714285714285,
+      8.571428571428571, -1.875, -16.071428571428573],
+     [14.972962501263435, 0.5955830329166812, -9.855294632930155, 8.82559549880395,
+      -10.447087362285636, 10.462753950338598, -8.903928439068766, 10.152959805936456,
+      -1.7079107846770658, -10.821316667228192, -0.006822546410162163, 10.848606852868837,
+      1.6123951349348062, -9.798187392608062, 7.580354435497459, -5.523230349381758,
+      -7.987433037970419]
+    ],
+    [
+     [76.25, -12.5, -18.75, 57.5],
+     [87.70833333333334, -18.229166666666668, -7.291666666666666, 17.395833333333332,
+      -47.291666666666664],
+     [90.6359649122807, -19.69298245614035, -4.364035087719298, 7.149122807017543,
+      -9.232456140350875, 7.280701754385964, 2.6096491228070207, -32.71929824561404],
+     [90.57250891435564, -19.661254457177822, -4.427491085644356, 7.371218799755248,
+      -10.057384113376639, 10.358317653751314, -8.875886501628619, 10.14522835276316,
+      -1.7050269094240227, -10.825120715067067, 0.0055097696922853665, 10.803081636297923,
+      1.7821636851160203, -10.431736376762005, 9.944781821932002, -14.347390910966002,
+      24.944781821932004]
+    ]
+   ],
+   [
+    [
+     [8.326672684688675e-17],
+     [-2.164934898019055e-15, 1.7902346272080645e-15],
+     [25.312499999999993, 2.8125, -28.124999999999993],
+     [24.196428571428577, -2.271825396825399, -10.505952380952383, 11.081349206349213,
+      -12.529761904761907, 10.049603174603176, -1.1607142857142847, -18.859126984126988],
+     [16.235389271550822, 0.6877478605719076, -11.840299519933206, 12.124817365894385,
+      -14.32581924441661, 14.394307034022118, -12.398768524316424, 12.593665205593819,
+      -2.6738937591317002, -10.821983928198705, -0.06848778960550937, 11.027447297015234,
+      2.194479231893131, -11.360884992694633, 9.179842412857441, -5.970308912544352,
+      -8.977249008557708]
+    ],
+    [
+     [76.25, -12.5, -18.75, 57.5],
+     [87.70833333333333, -18.229166666666664, -7.291666666666669, 17.395833333333332,
+      -47.291666666666664],
+     [91.33680555555554, -20.043402777777775, -3.663194444444448, 8.32465277777778,
+      -11.102430555555555, 8.524305555555554, 1.9878472222222232, -31.475694444444446],
+     [91.01730786180151, -19.883653930900756, -3.982692138198488, 9.12339701216288,
+      -13.179165564956815, 13.955766349374228, -12.229800149832538, 12.525300766790055,
+      -2.6377688172042997, -10.861994315177155, 0.015418429402433756, 10.815739026969855,
+      2.7456978230213305, -12.802832496033849, 12.954466331746875, -15.852233165873438,
+      27.954466331746875]
+    ]
+   ],
+   [
+    [
+     [0.0],
+     [749.9999999999998, -749.9999999999999],
+     [366.6666666666666, -633.333333333333, 266.66666666666646],
+     [385.25510204081627, -660.1530612244896, 516.2755102040815, -302.60204081632645,
+      109.74489795918365, 105.15306122448982, -261.2755102040815, 107.60204081632651],
+     [471.9670135701696, -668.9123117614874, 517.1561040447069, -302.64872868558393,
+      109.33118281113333, 109.33690057424953, -302.70018855362815, 517.6649849620321,
+      -673.9496610666939, 521.8316257049086, -344.3665959823924, 521.8343341190161,
+      -673.9767452077696, 517.933117958683, -305.354434379061, 135.611225831927,
+      -150.75782394020982]
+    ],
+    [
+     [-2560.416666666646, -360.41666666666845, 464.5833333333335, -85.41666666666715,
+      -2010.4166666666608],
+     [-2774.430272108822, -340.9608843537434, 484.03911564625855, -299.43027210884344,
+      110.26360544217684, 96.79421768707483, -178.20578231292546, -714.7363945578195],
+     [-2774.302055984973, -340.9725403650024, 484.02745963499956, -299.3020559849946,
+      108.99310021494716, 109.3710538355228, -302.7036385701754, 517.6653318662322,
+      -673.9496800921478, 521.8314690552456, -344.3650104603104, 521.8186355478582,
+      -673.8213450182727, 516.3948146348714, -290.12680133044273, -15.12680133044271,
+      1341.3948146348696]
+    ]
+   ],
+   [
+    [
+     [-3.469446951953614e-16],
+     [-6.071532165918825e-16, 8.673617379884035e-17],
+     [24.107142857142854, 2.678571428571428, -26.785714285714285],
+     [22.843495934959346, -1.7256097560975618, -10.008130081300814, 9.947154471544717,
+      -11.343495934959353, 9.39227642276423, -1.4918699186991873, -17.61382113821138],
+     [15.72970008256558, 0.5867434988441457, -10.879956189823845, 10.540888245013116,
+      -12.450782404664333, 12.489497548312439, -10.70865386748825, 11.4004597877595,
+      -2.153989869487856, -10.88716022279998, -0.027698276734416456, 10.979487811914705,
+      1.9016277925742742, -10.651580453828961, 8.464751497966708, -5.758702317171185,
+      -8.57463266295165]
+    ],
+    [
+     [76.25, -12.5, -18.749999999999996, 57.499999999999986],
+     [76.25, -15.364583333333334, -7.291666666666664, 14.531249999999998, -35.83333333333333],
+     [76.25, -15.874397474009506, -5.252410103961974, 8.243542264993868, -10.4205085571287,
+      8.019264036546245, 2.161850657530105, -31.666666666666664],
+     [76.25, -15.836080403531195, -5.405678385875217, 8.716119467559698, -11.842497617101557,
+      12.286650367223269, -10.640781384753787, 11.3770653597338, -2.1438809254699933,
+      -10.897462274833817, -0.0034670473061605856, 10.909019099187685, 2.1122922722360955,
+      -11.283326673308004, 10.359907749901694, -11.44414360414209, 12.916666666666666]
+    ]
+   ]
+  ]
+
+/-- The sizes of the periodic cases of `compactRef`. -/
+def compactPeriodicNs : List ℕ := [1, 2, 3, 8, 17]
+
+/-- The sizes of the closed cases of `compactRef`. -/
+def compactClosedNs : List ℕ := [4, 5, 8, 17]
+
+/-- The spacing of `compactRef`. -/
+def compactH : Float := 0.1
+
+/-- The user-supplied scheme of the test: the fourth-order member of Lele's family with
+`α = 3/10`, `a = 2 (α + 2) / 3`, `b = (4 α - 1) / 3`, offsets `-2, -1, 1, 2` with the weights
+`-b/4, -a/2, a/2, b/4`, and the closure `α₀ = 0` with the explicit third-order one-sided
+difference `(-11/6, 3, -3/2, 1/3)` on the nodes `0 … 3`. -/
+def lele4 : Compact Float 4 :=
+  let α : Float := 0.3
+  let a : Float := 2 * (α + 2) / 3
+  let b : Float := (4 * α - 1) / 3
+  { α := α
+    rhs := { offsets := #v[-2, -1, 1, 2], weights := ⊞[-b / 4, -a / 2, a / 2, b / 4],
+             derivative := 1, order := 4 }
+    closure := some
+      ⟨0, { offsets := #v[0, 1, 2, 3], weights := ⊞[-11 / 6, 3, -3 / 2, 1 / 3], derivative := 1,
+            order := 3 }⟩ }
+
+/-- `applyPeriodic` and `applyClosed` of `c` against `compactRef[si]` (the error relative to
+`1 + |want|`, at most `1e-12`). -/
+def checkCompact {k : ℕ} (name : String) (c : Compact Float k) (si : ℕ) : IO Unit := do
+  for (n, i) in compactPeriodicNs.zipIdx do
+    let want := ((compactRef[si]!)[0]!)[i]!
+    match c.applyPeriodic compactH (applyData n) with
+    | none => throw <| IO.userError s!"test failed: compact {name} periodic n = {n}: none"
+    | some v =>
+      let e := relError (entries v) want
+      expect s!"compact {name} periodic n = {n}" (want.length == n && e ≤ 1e-12)
+        s!"relative error {e}"
+  let ns := if name == "second4" then compactClosedNs.drop 1 else compactClosedNs
+  for (n, i) in ns.zipIdx do
+    let want := ((compactRef[si]!)[1]!)[i]!
+    match c.applyClosed compactH (applyData n) with
+    | none => throw <| IO.userError s!"test failed: compact {name} closed n = {n}: none"
+    | some v =>
+      let e := relError (entries v) want
+      expect s!"compact {name} closed n = {n}" (want.length == n && e ≤ 1e-12)
+        s!"relative error {e}"
+
+/-- The maximum error of the periodic compact derivative of `sin (2 π x)` on `n` nodes. -/
+def compactSinError {k : ℕ} (c : Compact Float k) (n : ℕ) : Float :=
+  let h : Float := 1 / n.toFloat
+  let u : Float^[n] := Tensor.ofFn fun i : Fin n => Float.sin (6.283185307179586 * i.val.toFloat * h)
+  match c.applyPeriodic h u with
+  | none => 1.0
+  | some v => (List.finRange n).foldl (fun e i =>
+      max e ((v.get i - 6.283185307179586 * Float.cos (6.283185307179586 * i.val.toFloat * h)).abs)) 0
+
+/-- The compact schemes: `first4`, `first6`, `second4` and the user scheme `lele4` against
+`compact_model`, periodic on `n = 1, 2, 3, 8, 17` and closed on `n = 4, 5, 8, 17` (`second4` from
+`n = 5`); `applyClosed` is `none` for `n < 4` and for a scheme without closure;
+`Examples.compactDerivative`; the measured orders on `sin (2 π x)`. -/
+def testCompact : IO Unit := do
+  checkCompact "first4" (Compact.first4 : Compact Float 2) 0
+  checkCompact "first6" (Compact.first6 : Compact Float 4) 1
+  checkCompact "second4" (Compact.second4 : Compact Float 3) 2
+  checkCompact "lele4" lele4 3
+  -- `none`: fewer than four nodes, no closure
+  for n in [0, 1, 2, 3] do
+    expect s!"compact closed n = {n} is none"
+      ((Compact.first4 : Compact Float 2).applyClosed compactH (applyData n)).isNone
+  let periodicOnly : Compact Float 2 := { (Compact.first4 : Compact Float 2) with closure := none }
+  expect "compact no closure is none" (periodicOnly.applyClosed compactH (applyData 8)).isNone
+  expect "compact no closure periodic" (periodicOnly.applyPeriodic compactH (applyData 8)).isSome
+  -- `n = 0` periodic: nothing to solve
+  expect "compact periodic n = 0"
+    (match (Compact.first6 : Compact Float 4).applyPeriodic compactH (applyData 0) with
+      | some v => (entries v).isEmpty
+      | none => true)
+  -- the example: sixth order, `n = 64`
+  match Examples.compactDerivative 64 with
+  | none => throw <| IO.userError "test failed: compactDerivative 64: none"
+  | some v =>
+    let e := (List.finRange 64).foldl (fun e i =>
+      max e ((v.get i - 6.283185307179586 *
+        Float.cos (6.283185307179586 * i.val.toFloat / 64)).abs)) 0
+    IO.println s!"compactDerivative 64: max error {sci e}"
+    expect "compactDerivative 64" (e ≤ 1e-6) s!"max error {e}"
+  -- measured orders on `sin (2 π x)`, periodic, `n = 16, 32, 64`
+  let e4 := [16, 32, 64].map fun n => compactSinError (Compact.first4 : Compact Float 2) n
+  let e6 := [16, 32, 64].map fun n => compactSinError (Compact.first6 : Compact Float 4) n
+  IO.println s!"compact first4 errors {e4.map sci}, first6 errors {e6.map sci}"
+  let o4 := orders e4
+  let o6 := orders e6
+  IO.println s!"compact first4 orders {o4}, first6 orders {o6}"
+  expect "compact first4 order" (o4.all (· > 3.8)) s!"{o4}"
+  expect "compact first6 order" (o6.all (· > 5.8)) s!"{o6}"
+
 /-- Runs the tests of this module. -/
 def run : IO Unit := do
   testTypes
@@ -3488,5 +3695,6 @@ def run : IO Unit := do
   testRhs
   testAdvection
   testBurgers
+  testCompact
 
 end SciLeanRebornTests.FinDiff

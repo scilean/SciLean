@@ -2692,3 +2692,149 @@ for u in STEPS:
 print("sinErrRef =", [[float(x) for x in row] for row in SIN_ERRS])
 print("critErrRef =", [[float(x) for x in row] for row in CRIT_ERRS])
 print("stepOverRef =", [[[float(a), float(b)] for (a, b) in row] for row in STEP_OVER])
+
+
+# Finite differences: the compact (Padé) schemes (Phase 7, `testCompact`).
+# `compact_model` assembles the system of `Compact.applyPeriodic` / `Compact.applyClosed`
+# (`Internal/Impl/Compact.lean`, `bands` and `rightSide`) in NumPy and solves it with SciPy:
+# the closed ones (`n >= 4`) by `scipy.linalg.solve_banded((1, 1), ...)`, the periodic ones by
+# `scipy.linalg.solve_circulant` (a dense solve for `n <= 2`, where the cyclic neighbours coincide);
+# both are cross-checked against `np.linalg.solve` of the full matrix.
+# Rows of the closed system: `diag = 1`; row 0 `upper = alpha0`, row n-1 `lower = alpha0`;
+# rows 1 and n-2 couple with the narrowest scheme of the same derivative (1/4 for m = 1, 1/10 for
+# m = 2, else alpha) and the right side of `first4` / `second4`; the closure rows read the nodes 0..3
+# (mirrored with the sign (-1)^m0 at the right end). Reads outside the grid take the nearest node.
+import scipy
+from scipy.linalg import solve_banded as cm_solve_banded, solve_circulant as cm_solve_circulant
+
+print(f"compact_model: SciPy {scipy.__version__}, NumPy {np.__version__}")
+
+
+def compact_scheme(name, alpha=None):
+    """`(alpha, offsets, weights, m, closure)` of the named schemes of `Compact.lean` and of the
+    user scheme of the test (Lele's family, order 4, alpha = 3/10, with the explicit third-order
+    one-sided closure)."""
+    cl_first3 = (2.0, [0, 1, 2, 3], [-5 / 2, 2, 1 / 2, 0.0], 1)
+    cl_second3 = (11.0, [0, 1, 2, 3], [13.0, -27.0, 15.0, -1.0], 2)
+    if name == "first4":
+        return (1 / 4, [-1, 1], [-3 / 4, 3 / 4], 1, cl_first3)
+    if name == "first6":
+        return (1 / 3, [-2, -1, 1, 2], [-1 / 36, -7 / 9, 7 / 9, 1 / 36], 1, cl_first3)
+    if name == "second4":
+        return (1 / 10, [-1, 0, 1], [6 / 5, -12 / 5, 6 / 5], 2, cl_second3)
+    if name == "lele4":
+        al = 3 / 10
+        a, b = 2 * (al + 2) / 3, (4 * al - 1) / 3
+        return (al, [-2, -1, 1, 2], [-b / 4, -a / 2, a / 2, b / 4], 1,
+                (0.0, [0, 1, 2, 3], [-11 / 6, 3.0, -3 / 2, 1 / 3], 1))
+    if name == "periodic-only":
+        return (1 / 4, [-1, 1], [-3 / 4, 3 / 4], 1, None)
+    raise ValueError(name)
+
+
+def cm_read(u, idx):
+    return u[min(max(idx, 0), len(u) - 1)]
+
+
+def compact_matrix(scheme, periodic, n):
+    """The full left-side matrix."""
+    alpha, offs, ws, m, cl = scheme
+    A = np.eye(n)
+    if periodic:
+        for i in range(n):
+            A[i, (i - 1) % n] += alpha
+            A[i, (i + 1) % n] += alpha
+        return A
+    a0 = cl[0] if cl is not None else 0.0
+    narrow = 1 / 4 if m == 1 else (1 / 10 if m == 2 else alpha)
+    for i in range(1, n - 1):
+        c = narrow if i in (1, n - 2) else alpha
+        A[i, i - 1] = c
+        A[i, i + 1] = c
+    A[0, 1] = a0
+    A[n - 1, n - 2] = a0
+    return A
+
+
+def compact_rhs(scheme, periodic, h, u):
+    alpha, offs, ws, m, cl = scheme
+    n = len(u)
+    b = np.zeros(n)
+    if periodic:
+        for i in range(n):
+            b[i] = sum(w * u[(i + o) % n] for o, w in zip(offs, ws)) / h ** m
+        return b
+    for i in range(n):
+        if i == 0:
+            b[i] = 0.0 if cl is None else sum(w * cm_read(u, o) for o, w in zip(cl[1], cl[2])) / h ** cl[3]
+        elif i == n - 1:
+            b[i] = 0.0 if cl is None else (-1) ** cl[3] * sum(
+                w * cm_read(u, n - 1 - o) for o, w in zip(cl[1], cl[2])) / h ** cl[3]
+        elif i in (1, n - 2) and m == 1:
+            b[i] = 3 / 4 * (cm_read(u, i + 1) - cm_read(u, i - 1)) / h
+        elif i in (1, n - 2) and m == 2:
+            b[i] = (6 / 5 * cm_read(u, i - 1) - 12 / 5 * cm_read(u, i) + 6 / 5 * cm_read(u, i + 1)) / h ** 2
+        else:
+            b[i] = sum(w * cm_read(u, i + o) for o, w in zip(offs, ws)) / h ** m
+    return b
+
+
+def compact_model(scheme, periodic, h, u):
+    """The solution `v` of the compact system for the data `u` (list) and the spacing `h`, or
+    `None` for the cases `applyClosed` answers `none` (`n < 4`, no closure)."""
+    alpha = scheme[0]
+    n = len(u)
+    if not periodic and (n < 4 or scheme[4] is None):
+        return None
+    A = compact_matrix(scheme, periodic, n)
+    b = compact_rhs(scheme, periodic, h, np.array(u, dtype=float))
+    dense = np.linalg.solve(A, b)
+    if periodic:
+        if n <= 2:
+            v = dense
+        else:
+            col = np.zeros(n)
+            col[0], col[1], col[-1] = 1.0, alpha, alpha
+            v = cm_solve_circulant(col, b)
+    else:
+        ab = np.zeros((3, n))
+        ab[0, 1:] = np.diag(A, 1)
+        ab[1, :] = np.diag(A)
+        ab[2, :-1] = np.diag(A, -1)
+        v = cm_solve_banded((1, 1), ab, b)
+    assert np.allclose(v, dense, rtol=1e-10, atol=1e-10), (scheme[0], periodic, n)
+    return v
+
+
+COMPACT_H = 0.1
+COMPACT_SCHEMES = ["first4", "first6", "second4", "lele4"]
+COMPACT_PERIODIC_NS = [1, 2, 3, 8, 17]
+COMPACT_CLOSED_NS = [4, 5, 8, 17]
+print("compactRef[scheme][periodic = 0 / closed = 1][size] = compact_model, u_i = ((7 i^2 + 3 i) % 11) / 4 - 1,",
+      "h =", COMPACT_H, "(second4 closed starts at n = 5: its n = 4 system is singular)")
+print("compactRef = [")
+for name in COMPACT_SCHEMES:
+    sch = compact_scheme(name)
+    rows = []
+    for periodic, ns in ((True, COMPACT_PERIODIC_NS), (False, COMPACT_CLOSED_NS)):
+        vs = []
+        for n in ns:
+            if name == "second4" and not periodic and n == 4:
+                assert abs(np.linalg.det(compact_matrix(sch, False, 4))) < 1e-12
+                continue
+            vs.append("[" + ", ".join(repr(float(x)) for x in compact_model(sch, periodic, COMPACT_H, apply_data(n))) + "]")
+        rows.append("[" + ", ".join(vs) + "]")
+    print("  [" + ", ".join(rows) + "],")
+print("]")
+# the `none` cases
+assert compact_model(compact_scheme("first4"), False, COMPACT_H, apply_data(3)) is None
+assert compact_model(compact_scheme("periodic-only"), False, COMPACT_H, apply_data(8)) is None
+# the order on sin: the sixth-order derivative of sin (2 pi x) on a periodic grid
+for name in ("first4", "first6"):
+    sch = compact_scheme(name)
+    errs = []
+    for n in (16, 32, 64):
+        x = np.arange(n) / n
+        v = compact_model(sch, True, 1 / n, list(np.sin(2 * np.pi * x)))
+        errs.append(float(np.max(np.abs(v - 2 * np.pi * np.cos(2 * np.pi * x)))))
+    print(f"compact {name} periodic error on sin(2 pi x), n = 16, 32, 64: {errs}, orders {orders(errs)}")
