@@ -23,6 +23,11 @@ reconstruction from `r` cell averages is exact on polynomials of degree `< r`.
 * `integral_eval_cell`, `cellAverage_eq_integral_comp`: the average of a polynomial over a cell
   of width `h`, after the substitution `y = a + h t`, is a combination of the moments.
 * `substencilWeights_exact`: exactness on the cell averages of polynomials of degree `< r`.
+* `substencilWeights_two_zero`, …, `substencilWeights_five_two`: the coefficient tables `c_{rj}`
+  (through the uniqueness lemma, by `Fin` sums and `norm_num`).
+* `substencilValue_eq`, `substencilValue3_eq`: the WENO5 and WENO3 substencil values are the
+  reconstructions with these weights; `substencilWeights_linear_combination`: the 5-cell weights
+  are the linear weights `d` times the 3-cell ones.
 -/
 
 @[expose] public section
@@ -173,5 +178,87 @@ theorem substencilWeights_exact (r l : ℕ) (p : ℝ[X]) (hp : p.natDegree < r) 
         rw [eval_eq_sum_range' hQ, Finset.sum_range]
         simp
     _ = p.eval (a + h) := hval
+
+/-! ### The coefficient tables `c_{rj}` -/
+
+/-- The two-cell weights with the cell itself on the left: `(1/2, 1/2)`. -/
+theorem substencilWeights_two_zero : substencilWeights 2 0 = ![1 / 2, 1 / 2] := by
+  apply substencilWeights_eq_of_moments
+  ext i
+  fin_cases i <;> simp [momentMatrix, Matrix.mulVec, dotProduct, Fin.sum_univ_succ] <;> norm_num
+
+/-- The two-cell weights `(-1/2, 3/2)` (the cell and its left neighbour). -/
+theorem substencilWeights_two_one : substencilWeights 2 1 = ![-1 / 2, 3 / 2] := by
+  apply substencilWeights_eq_of_moments
+  ext i
+  fin_cases i <;> simp [momentMatrix, Matrix.mulVec, dotProduct, Fin.sum_univ_succ] <;> norm_num
+
+/-- The three-cell weights `(1/3, 5/6, -1/6)` (the cell and its two right neighbours). -/
+theorem substencilWeights_three_zero : substencilWeights 3 0 = ![1 / 3, 5 / 6, -1 / 6] := by
+  apply substencilWeights_eq_of_moments
+  ext i
+  fin_cases i <;> simp [momentMatrix, Matrix.mulVec, dotProduct, Fin.sum_univ_succ] <;> norm_num
+
+/-- The three-cell weights `(-1/6, 5/6, 1/3)` (one neighbour on each side). -/
+theorem substencilWeights_three_one : substencilWeights 3 1 = ![-1 / 6, 5 / 6, 1 / 3] := by
+  apply substencilWeights_eq_of_moments
+  ext i
+  fin_cases i <;> simp [momentMatrix, Matrix.mulVec, dotProduct, Fin.sum_univ_succ] <;> norm_num
+
+/-- The three-cell weights `(1/3, -7/6, 11/6)` (the cell and its two left neighbours). -/
+theorem substencilWeights_three_two : substencilWeights 3 2 = ![1 / 3, -7 / 6, 11 / 6] := by
+  apply substencilWeights_eq_of_moments
+  ext i
+  fin_cases i <;> simp [momentMatrix, Matrix.mulVec, dotProduct, Fin.sum_univ_succ] <;> norm_num
+
+/-- The five-cell weights `(1/30, -13/60, 47/60, 9/20, -1/20)` (two neighbours on each side). -/
+theorem substencilWeights_five_two :
+    substencilWeights 5 2 = ![1 / 30, -13 / 60, 47 / 60, 9 / 20, -1 / 20] := by
+  apply substencilWeights_eq_of_moments
+  ext i
+  fin_cases i <;> simp [momentMatrix, Matrix.mulVec, dotProduct, Fin.sum_univ_succ] <;> norm_num
+
+/-! ### The WENO substencil values and the linear weights -/
+
+/-- `substencilValue` is the three-cell reconstruction on the substencil `Sₖ`:
+`qₖ = ∑ⱼ c_{3, 2-k, j} v_{j+k}`. -/
+theorem substencilValue_eq (v : Fin 5 → ℝ) (k : Fin 3) :
+    substencilValue k v =
+      ∑ j : Fin 3, substencilWeights 3 (2 - k) j *
+        v ⟨j.1 + k.1, by have := j.2; have := k.2; omega⟩ := by
+  fin_cases k
+  · simp [substencilValue, Fin.sum_univ_succ, substencilWeights_three_two]
+    ring
+  · simp [substencilValue, Fin.sum_univ_succ, substencilWeights_three_one]
+    ring
+  · simp [substencilValue, Fin.sum_univ_succ, substencilWeights_three_zero]
+    ring
+
+/-- The WENO3 substencil values are the two-cell reconstructions:
+`qₖ = ∑ⱼ c_{2, 1-k, j} v_{j+k+1}` (`k = 0`: the cells `(ū_{i-1}, ū_i)`, `k = 1`:
+`(ū_i, ū_{i+1})`). -/
+theorem substencilValue3_eq (v : Fin 5 → ℝ) (k : Fin 2) :
+    substencilValue3 k v =
+      ∑ j : Fin 2, substencilWeights 2 (1 - k) j *
+        v ⟨j.1 + k.1 + 1, by have := j.2; have := k.2; omega⟩ := by
+  fin_cases k
+  · simp [substencilValue3, Fin.sum_univ_succ, substencilWeights_two_one]
+    ring
+  · simp [substencilValue3, Fin.sum_univ_succ, substencilWeights_two_zero]
+    ring
+
+/-- The combination of the three 3-cell reconstructions with the linear weights
+`d = (1/10, 3/5, 3/10)` is the 5-cell reconstruction. -/
+theorem substencilWeights_linear_combination (w : Fin 5 → ℝ) :
+    ∑ j : Fin 5, substencilWeights 5 2 j * w j =
+      (1 / 10 : ℝ) * ∑ j : Fin 3, substencilWeights 3 2 j *
+          w ⟨j.1, by have := j.2; omega⟩ +
+      (3 / 5 : ℝ) * ∑ j : Fin 3, substencilWeights 3 1 j *
+          w ⟨j.1 + 1, by have := j.2; omega⟩ +
+      (3 / 10 : ℝ) * ∑ j : Fin 3, substencilWeights 3 0 j *
+          w ⟨j.1 + 2, by have := j.2; omega⟩ := by
+  simp [Fin.sum_univ_succ, substencilWeights_five_two, substencilWeights_three_two,
+    substencilWeights_three_one, substencilWeights_three_zero]
+  ring
 
 end SciLeanReborn.Theory.FinDiff

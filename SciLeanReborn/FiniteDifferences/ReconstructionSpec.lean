@@ -65,7 +65,8 @@ theorem substencilWeights_exact (r l : ℕ) (hl : l < r) (p : Polynomial ℝ) (h
 /-- The combination of the three 3-cell reconstructions with the linear weights
 `d = (1/10, 3/5, 3/10)` is the 5-cell reconstruction: for every window `w`,
 `∑ c⁽⁵⁾ⱼ wⱼ = 1/10 ∑ c⁽³'²⁾ⱼ wⱼ + 3/5 ∑ c⁽³'¹⁾ⱼ w_{j+1} + 3/10 ∑ c⁽³'⁰⁾ⱼ w_{j+2}`.
-Proof: routine (twelve rational identities, `norm_num`). -/
+Proof: routine (the explicit weights `substencilWeights_five_two`, … by the uniqueness lemma
+`substencilWeights_eq_of_moments`, then `ring`). -/
 theorem substencilWeights_linear_combination (w : Fin 5 → ℝ) :
     ∑ j : Fin 5, substencilWeights 5 2 j * w j =
       (1 / 10 : ℝ) * ∑ j : Fin 3, substencilWeights 3 2 j *
@@ -74,16 +75,16 @@ theorem substencilWeights_linear_combination (w : Fin 5 → ℝ) :
           w ⟨j.1 + 1, by have := j.2; omega⟩ +
       (3 / 10 : ℝ) * ∑ j : Fin 3, substencilWeights 3 0 j *
           w ⟨j.1 + 2, by have := j.2; omega⟩ :=
-  sorry
+  Theory.FinDiff.substencilWeights_linear_combination w
 
 /-- `substencilValue` is the three-cell reconstruction on the substencil `Sₖ`:
 `qₖ = ∑ⱼ c_{3, 2-k, j} v_{j+k}`.
-Proof: routine (the formulas of the docstring and `substencilWeights`). -/
+Proof: routine (the explicit weights and `ring`). -/
 theorem substencilValue_eq (v : Fin 5 → ℝ) (k : Fin 3) :
     substencilValue k v =
       ∑ j : Fin 3, substencilWeights 3 (2 - k) j *
         v ⟨j.1 + k.1, by have := j.2; have := k.2; omega⟩ :=
-  sorry
+  Theory.FinDiff.substencilValue_eq v k
 
 /-! ### The nonlinear weights -/
 
