@@ -1106,6 +1106,37 @@ NumPy 2.3.3 for the model, which agrees with the Lean `Float` run to the printed
     the max norm, because minmod clips the slope at the extrema of `sin`.
 - *Conservation.* `∑ uᵢ` after one period at `n = 64`: `|∑ u - ∑ u₀| = 7.3e-15` (WENO5) and
   `7.7e-15` (MUSCL), rounding (asserted `≤ 1e-12`).
+- *Burgers' Riemann problems* (measured by `testBurgers`; `L¹` error `h ∑ |uᵢ - u(xᵢ)|` of the cell
+  centres against the exact solution, `n = 50, 100, 200, 400, 800` on `[-1, 1]`, SSP-RK3 at the
+  Courant number `0.5`, outflow boundaries; the first three sizes also from the NumPy model
+  `ssprk3_model`, same digits). Observed orders `log₂ (eₙ / e₂ₙ)`:
+  - shock `uL = 1, uR = 0`, `t1 = 0.5`: MUSCL-minmod `2.06e-2, 1.29e-2, 4.42e-3, 2.21e-3, 1.10e-3`
+    (orders `0.67, 1.55, 1.00, 1.00`), WENO5 `1.89e-2, 1.23e-2, 4.39e-3, 2.20e-3, 1.10e-3` (`0.63, 1.48,
+    1.00, 1.00`); `t1 = 1`: MUSCL `2.59e-2, 8.84e-3, 4.42e-3, 2.21e-3, 1.10e-3` (`1.55, 1.00, 1.00,
+    1.00`), WENO5 `2.46e-2, 8.79e-3, 4.39e-3, 2.20e-3, 1.10e-3` (`1.48, 1.00, 1.00, 1.00`). The error
+    is first order in `L¹` and the same for both schemes, as expected for a captured shock (a smeared
+    shock of a few cells contributes `O(h)` whatever the order away from it); the first steps of the
+    sequence depend on where the shock falls relative to the cell centres (not analysed further).
+  - rarefaction `uL = 0, uR = 1`, `t1 = 0.5`: MUSCL `2.03e-2, 1.01e-2, 5.05e-3, 2.53e-3, 1.26e-3`
+    (`1.01, 1.00, 1.00, 1.00`), WENO5 `1.97e-2, 9.75e-3, 4.89e-3, 2.45e-3, 1.23e-3` (`1.02, 0.995, 0.997,
+    0.997`); `t1 = 1` (the fan reaches the right end): MUSCL `1.50e-2, 7.93e-3, 4.14e-3, 2.15e-3,
+    1.11e-3` (`0.92, 0.94, 0.95, 0.96`), WENO5 `1.66e-2, 8.75e-3, 4.54e-3, 2.33e-3, 1.19e-3` (`0.93, 0.95,
+    0.96, 0.97`). First order too (not analysed further where the error sits).
+  - WENO5 is not better than MUSCL-minmod in `L¹` on these problems (equal at the shock, up to 15%
+    worse on the rarefaction at `t1 = 1`).
+- *Balance.* With outflow boundaries and the waves inside the domain (shock `t1 = 0.5, 1`,
+  rarefaction `t1 = 0.5`, `n = 200`), `h ∑ uᵢ(t1) - h ∑ uᵢ(0) - t1 (f uL - f uR)` is at most `8.9e-16`
+  for both schemes (asserted `≤ 1e-13`); on periodic data `0.5 + 0.4 sin (2 π x)` (a shock forms at
+  `t ≈ 0.4`) the sum is conserved to `1.7e-16` at `t1 = 0.5`.
+- *Total variation* (periodic Burgers, `n = 100`, SSP-RK3 at the Courant number `0.5`, `t1 = 1`, the
+  largest `TV(xs[k+1]) - TV(xs[k])`): MUSCL-minmod `-6.9e-5` (sin data, 180 steps: TV decreases at
+  every step) and `+6.7e-16` (square wave, 200 steps: unchanged up to rounding), so it is
+  nonincreasing at every step as asserted (`≤ 1e-12`); WENO5 `+4.8e-4` (sin) and `+1.5e-4` (square):
+  WENO5 does not preserve TV, as expected.
+- *Overshoot at the shock* (`n = 200`, `t1 = 1`): MUSCL-minmod `0` (monotone, `max u - 1 = 0`, `-min u =
+  0`), WENO5 `max u - 1 = 1.1e-4`, `-min u = 3.0e-5`.
+- *NumPy agreement* (`n = 32`, `t1 = 0.5`, 16 steps): relative difference `0` (MUSCL, shock and
+  rarefaction), `3.4e-21` (WENO5, shock), `3.9e-16` (WENO5, rarefaction); asserted `≤ 1e-12`.
 
 ## Phase 7: Compact (Padé) schemes
 

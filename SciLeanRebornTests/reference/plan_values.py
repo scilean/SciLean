@@ -2518,6 +2518,55 @@ burg_ref = ssprk3_model(("burgers",), RHS_SCHEMES[5], ("oneSided",), h_b, u0_b, 
 print(f"advWenoRef: {st_a} steps\n[" + ", ".join(repr(float(x)) for x in adv_ref) + "]")
 print(f"burgersMusclRef: {st_b} steps\n[" + ", ".join(repr(float(x)) for x in burg_ref) + "]")
 
+# Finite differences: Burgers' Riemann problems (`testBurgers` of
+# `SciLeanRebornTests/FiniteDifferences.lean`). The exact solutions of `u_t + (u^2/2)_x = 0` with
+# `u = uL` for `x < 0`, `uR` for `x >= 0`: for `uL > uR` the shock `u = uL` for `x < s t`, `uR`
+# otherwise, `s = (uL + uR) / 2`; for `uL < uR` the rarefaction `u = uL` for `x / t <= uL`,
+# `x / t` in the fan, `uR` for `x / t >= uR`. Sampled at the cell centres of `burgersMUSCL`.
+
+
+def burgers_exact(uL, uR, t, x):
+    if uL > uR:
+        return uL if x < (uL + uR) / 2 * t else uR
+    xi = x / t
+    if xi <= uL:
+        return uL
+    if xi >= uR:
+        return uR
+    return xi
+
+
+def burgers_data(n, uL, uR):
+    h = 2.0 / n
+    return [uL if -1 + (i + 0.5) * h < 0 else uR for i in range(n)]
+
+
+def burgers_l1(model_scheme, n, uL, uR, t1):
+    """`h sum |u_i - exact(x_i)|` of the model run (MUSCL or WENO5, outflow boundaries)."""
+    h = 2.0 / n
+    law = ("burgers",)
+    u0 = burgers_data(n, uL, uR)
+    st = cfl_steps(law, u0, h, 0.5, t1)
+    u = ssprk3_model(law, model_scheme, ("oneSided",), h, u0, st, t1)
+    return h * sum(abs(u[i] - burgers_exact(uL, uR, t1, -1 + (i + 0.5) * h)) for i in range(n)), u
+
+
+print(f"finite differences: Burgers Riemann problems (NumPy {np.__version__})")
+for name, (uL, uR) in [("shock 1 0", (1.0, 0.0)), ("rarefaction 0 1", (0.0, 1.0))]:
+    for t1 in [0.5, 1.0]:
+        for sn, sch in [("MUSCL", RHS_SCHEMES[5]), ("WENO5", RHS_SCHEMES[3])]:
+            errs = [burgers_l1(sch, n, uL, uR, t1)[0] for n in [50, 100, 200]]
+            print(f"  {name} t1 = {t1} {sn}: L1 errors n = 50, 100, 200:",
+                  ["%.4e" % e for e in errs], "orders",
+                  ["%.3f" % math.log2(a / b) for a, b in zip(errs, errs[1:])])
+# the reference runs of `testBurgers` (n = 32, t1 = 0.5, 16 steps): the shock and the rarefaction
+# by MUSCL-minmod and WENO5
+for name, (uL, uR) in [("burgersShockMusclRef", (1.0, 0.0)), ("burgersShockWenoRef", (1.0, 0.0)),
+                       ("burgersRarefMusclRef", (0.0, 1.0)), ("burgersRarefWenoRef", (0.0, 1.0))]:
+    sch = RHS_SCHEMES[5] if "Muscl" in name else RHS_SCHEMES[3]
+    _, u = burgers_l1(sch, 32, uL, uR, 0.5)
+    print(f"{name}\n[" + ", ".join(repr(float(x)) for x in u) + "]")
+
 # Finite differences: the accuracy of the reconstruction (`testReconstructAccuracy` of
 # `SciLeanRebornTests/FiniteDifferences.lean`); the model is `reconstruct_model` above.
 print(f"finite differences: reconstruction accuracy (NumPy {np.__version__})")

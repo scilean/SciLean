@@ -3313,6 +3313,159 @@ def testAdvection : IO Unit := do
   IO.println s!"burgersMUSCL 32 1 0 0.5 against ssprk3_model: {sci eB}"
   expect "burgersMUSCL against ssprk3_model" (eB ≤ 1e-12) s!"relative error {eB}"
 
+/-- `MUSCL-minmod, shock uL = 1, uR = 0`: `ssprk3_model` of `reference/plan_values.py` (`n = 32`, `t1 = 0.5`, 16 steps). -/
+def burgersShockMusclRef : List Float :=
+  [1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 0.999999999999989, 0.9999999972279277, 0.9999987764528253, 0.9999482316599977, 0.9988128184853433, 0.9807020538102735, 0.800078252540698, 0.21760570515735214, 0.0028539727784933962, 1.918871004810339e-07, 1.8193480985658805e-16, 8.748873883248149e-36, 1.5759920148098525e-77, 4.158837918088396e-166, 0.0, 0.0, 0.0, 0.0, 0.0]
+
+/-- `WENO5, shock uL = 1, uR = 0`: `ssprk3_model` of `reference/plan_values.py` (`n = 32`, `t1 = 0.5`, 16 steps). -/
+def burgersShockWenoRef : List Float :=
+  [0.9999999495618211, 1.0000000029821607, 0.9999999699451412, 1.0000000085184932, 1.00000006194319, 0.9999997552172768, 1.000000590717983, 0.9999989369734226, 1.0000013859878152, 0.9999991153543688, 0.9999985300741496, 1.0000064090160268, 0.9999872776827359, 1.0000149020003908, 0.9999979962823053, 0.9999643666153694, 1.0001097090713018, 0.9996573160469648, 0.9870606596978082, 0.793783548385357, 0.19731023127323655, 0.020299655352638807, 0.0018028438027619105, 2.321813305987103e-05, -2.981044894926397e-05, 1.210229164077851e-05, 2.4324391135815352e-06, -1.407955152014942e-06, 6.75821386206936e-08, 1.4564636108393005e-07, -3.075119976050749e-08, -1.0050828352935812e-08]
+
+/-- `MUSCL-minmod, rarefaction uL = 0, uR = 1`: `ssprk3_model` of `reference/plan_values.py` (`n = 32`, `t1 = 0.5`, 16 steps). -/
+def burgersRarefMusclRef : List Float :=
+  [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.848700178510507e-234, 3.0520693503725656e-116, 2.0236431895537286e-57, 3.387414030543955e-28, 9.457067924615505e-14, 1.06254102417103e-06, 0.002241881352612405, 0.053884392524015355, 0.13617947327065952, 0.23513818298413036, 0.343531468866556, 0.45812707308417044, 0.5763263991257888, 0.687110571300892, 0.7847402003325937, 0.8646966787718455, 0.9235861610404335, 0.9616441988395039, 0.9829498030227737, 0.9932688846247342, 0.997623931886855, 0.9992444142404253, 0.9997793727452489, 0.9999510386566317]
+
+/-- `WENO5, rarefaction uL = 0, uR = 1`: `ssprk3_model` of `reference/plan_values.py` (`n = 32`, `t1 = 0.5`, 16 steps). -/
+def burgersRarefWenoRef : List Float :=
+  [6.48167300524926e-09, 1.2381489786176657e-09, -4.990744189715201e-08, 1.4139173916006497e-08, 4.036975631181856e-07, -2.2318667094340462e-07, -2.844860910390581e-06, 2.1257496378707945e-06, 2.041018935838338e-05, -1.8105478043949993e-06, -9.314786336125104e-05, 6.748456460180999e-05, 0.0014897378063608812, 0.006649090342794823, 0.022352829619749767, 0.06241768544435583, 0.13458841765756122, 0.229747227883838, 0.33625744961933846, 0.44677905052941397, 0.557404594739835, 0.6657582064226666, 0.7690640148159527, 0.8619972744740165, 0.935685169735862, 0.9784418544285227, 0.9934426364950967, 0.9982184502106266, 0.9996551316915044, 1.0000265879378492, 1.0000422127694206, 1.0000005069859144]
+
+/-- The cell-centre data of the Riemann problem `uL` (`x < 0`), `uR` on `[-1, 1]` with `n` cells. -/
+def burgersData (n : ℕ) (uL uR : Float) : Float^[n] :=
+  Tensor.ofFn fun i : Fin n =>
+    if -1 + (i.val.toFloat + 0.5) * (2 / n.toFloat) < 0 then uL else uR
+
+/-- The exact solution of Burgers' Riemann problem at time `t > 0` and the point `x`: the shock
+(`uL > uR`, speed `(uL + uR) / 2`) or the rarefaction fan (`uL < uR`, `u = x / t`). -/
+def burgersExact (uL uR t x : Float) : Float :=
+  if uL > uR then (if x < (uL + uR) / 2 * t then uL else uR)
+  else if x / t ≤ uL then uL else if x / t ≥ uR then uR else x / t
+
+/-- `n` fixed steps of `scheme` and SSP-RK3 at the Courant number `0.5` of the data `u0` on the
+grid of spacing `h` with the boundary `bc`: the final state. -/
+def burgersRun {n : ℕ} (scheme : Scheme Float) (bc : Boundary Float) (h t1 : Float)
+    (u0 : Float^[n]) : Float^[n] :=
+  let steps : ℕ := (t1 / cflStep burgersLaw u0 h 0.5).ceil.toUInt64.toNat
+  (ODE.solveFixedFinalInPlace (fun _ x dx => rhsInPlace burgersLaw scheme bc h x dx)
+    0 t1 u0 steps (.custom sspRK3 3)).x
+
+/-- The final state of the Riemann problem `uL`, `uR` on `n` cells by `scheme` (outflow
+boundaries). -/
+def burgersRiemann (scheme : Scheme Float) (n : ℕ) (uL uR t1 : Float) : Float^[n] :=
+  burgersRun scheme .oneSided (2 / n.toFloat) t1 (burgersData n uL uR)
+
+/-- `h ∑ |uᵢ - exact(xᵢ)|` at the cell centres `xᵢ`. -/
+def burgersL1 {n : ℕ} (u : Float^[n]) (uL uR t1 : Float) : Float :=
+  (2 / n.toFloat) * (List.finRange n).foldl (fun a i =>
+    a + (u.get i - burgersExact uL uR t1 (-1 + (i.val.toFloat + 0.5) * (2 / n.toFloat))).abs) 0
+
+/-- The total variation of periodic data, `∑ |u_{i+1} - uᵢ|`. -/
+def periodicTV {n : ℕ} (u : Float^[n]) : Float :=
+  (List.finRange n).foldl (fun a i => a + (u.get (finRotate n i) - u.get i).abs) 0
+
+/-- The data `0.5 + 0.4 sin (2 π x)` on the periodic unit interval (a shock forms at
+`t = 1 / (0.4 · 2 π) ≈ 0.4`). -/
+def burgersPeriodicData (n : ℕ) : Float^[n] :=
+  Tensor.ofFn fun i : Fin n => 0.5 + 0.4 * Float.sin (6.283185307179586 * i.val.toFloat * (1 / n.toFloat))
+
+/-- The square wave `1` on `[0.25, 0.75)`, `0` elsewhere, on the periodic unit interval. -/
+def burgersSquareData (n : ℕ) : Float^[n] :=
+  Tensor.ofFn fun i : Fin n =>
+    if 0.25 ≤ i.val.toFloat * (1 / n.toFloat) ∧ i.val.toFloat * (1 / n.toFloat) < 0.75 then 1 else 0
+
+/-- Largest increase of the total variation over the steps, `max (TV(xs[k+1]) - TV(xs[k]))`, of
+`ODE.solveFixed` with `scheme`, periodic boundaries and SSP-RK3 at the Courant number `0.5` of the
+data, to `t1`. -/
+def maxTVIncrease {n : ℕ} (scheme : Scheme Float) (u0 : Float^[n]) (t1 : Float) : Float × ℕ :=
+  let h : Float := 1 / n.toFloat
+  let steps : ℕ := (t1 / cflStep burgersLaw u0 h 0.5).ceil.toUInt64.toNat
+  let r := ODE.solveFixed (fun _ x => rhs burgersLaw scheme .periodic h x) 0 t1 u0 steps
+    (.custom sspRK3 3)
+  ((List.range steps).foldl (fun m k => max m (periodicTV r.xs[k + 1]! - periodicTV r.xs[k]!))
+    (-1e300), steps)
+
+/-- Burgers' Riemann problems against the exact solutions (shock `1, 0` and rarefaction `0, 1`, `t1 =
+0.5` and `1`, `n = 50 … 800`, MUSCL-minmod by `Examples.burgersMUSCL` and WENO5): `L¹` errors and
+orders; the NumPy model on `n = 32`; the balance `h ∑ uᵢ` against `t (f uL - f uR)` for outflow
+boundaries and conservation for periodic data; the total variation of MUSCL-minmod nonincreasing
+at every step, and the same measured for WENO5. -/
+def testBurgers : IO Unit := do
+  let ns : List ℕ := [50, 100, 200, 400, 800]
+  -- `Examples.burgersMUSCL` is the MUSCL run
+  for n in [50, 200] do
+    let u := (Examples.burgersMUSCL n 1 0 0.5).x
+    let v := burgersRiemann (.muscl .minmod .rusanov) n 1 0 0.5
+    expect s!"burgersMUSCL = burgersRiemann n = {n}"
+      ((List.finRange n).all fun i => (u.get i).toBits == (v.get i).toBits)
+  -- L¹ errors against the exact solutions
+  for ((name, uL, uR), t1) in [("shock", (1.0, 0.0)), ("rarefaction", (0.0, 1.0))].flatMap
+      fun c => [0.5, 1.0].map (c, ·) do
+    for (sname, scheme) in [("MUSCL", (.muscl .minmod .rusanov : Scheme Float)),
+        ("WENO5", (.weno : Scheme Float))] do
+      let errs := ns.map fun n => match n with
+        | 50 => burgersL1 (burgersRiemann scheme 50 uL uR t1) uL uR t1
+        | 100 => burgersL1 (burgersRiemann scheme 100 uL uR t1) uL uR t1
+        | 200 => burgersL1 (burgersRiemann scheme 200 uL uR t1) uL uR t1
+        | 400 => burgersL1 (burgersRiemann scheme 400 uL uR t1) uL uR t1
+        | _ => burgersL1 (burgersRiemann scheme 800 uL uR t1) uL uR t1
+      IO.println s!"{name} t1 = {t1} {sname}: L1 {errs.map sci}\n  orders {(orders errs).map sci}"
+      -- first order in `L¹` for both waves (bands from the measurements)
+      let os := if name == "shock" then (orders errs).drop 2 else (orders errs).drop 1
+      for o in os do
+        expect s!"burgers {name} t1 = {t1} {sname} L1 order {sci o}" (0.9 ≤ o && o ≤ 1.05)
+      expect s!"burgers {name} t1 = {t1} {sname} error at n = 800" (errs.getLast! ≤ 1.3e-3)
+
+  -- the NumPy model, n = 32, t1 = 0.5
+  for (name, uL, uR, scheme, ref) in
+      [("shock MUSCL", 1.0, 0.0, (.muscl .minmod .rusanov : Scheme Float), burgersShockMusclRef),
+       ("shock WENO5", 1.0, 0.0, (.weno : Scheme Float), burgersShockWenoRef),
+       ("rarefaction MUSCL", 0.0, 1.0, (.muscl .minmod .rusanov : Scheme Float),
+        burgersRarefMusclRef),
+       ("rarefaction WENO5", 0.0, 1.0, (.weno : Scheme Float), burgersRarefWenoRef)] do
+    let e := relError (entries (burgersRiemann scheme 32 uL uR 0.5)) ref
+    IO.println s!"{name} n = 32 against ssprk3_model: {sci e}"
+    expect s!"burgers {name} against ssprk3_model" (e ≤ 1e-12) s!"relative error {e}"
+  expect "burgersMUSCL 32 1 0 0.5 is the shock MUSCL run"
+    (relError (entries (Examples.burgersMUSCL 32 1 0 0.5).x) burgersShockMusclRef ≤ 1e-12)
+  -- the balance `h ∑ uᵢ` for outflow boundaries before the waves reach the ends
+  for (name, uL, uR, t1) in [("shock", 1.0, 0.0, 0.5), ("shock", 1.0, 0.0, 1.0),
+      ("rarefaction", 0.0, 1.0, 0.5)] do
+    for (sname, scheme) in [("MUSCL", (.muscl .minmod .rusanov : Scheme Float)),
+        ("WENO5", (.weno : Scheme Float))] do
+      let n := 200
+      let h : Float := 2 / n.toFloat
+      let sumOf (u : Float^[n]) : Float := h * (entries u).foldl (· + ·) 0
+      let d := sumOf (burgersRiemann scheme n uL uR t1) - sumOf (burgersData n uL uR) -
+        t1 * (burgersLaw.flux uL - burgersLaw.flux uR)
+      IO.println s!"balance {name} t1 = {t1} {sname}: {sci d.abs}"
+      expect s!"burgers balance {name} t1 = {t1} {sname}" (d.abs ≤ 1e-13) s!"{d}"
+  -- conservation for periodic data, past the formation of the shock
+  for (sname, scheme) in [("MUSCL", (.muscl .minmod .rusanov : Scheme Float)),
+      ("WENO5", (.weno : Scheme Float))] do
+    let n := 100
+    let h : Float := 1 / n.toFloat
+    let sumOf (u : Float^[n]) : Float := h * (entries u).foldl (· + ·) 0
+    let u0 := burgersPeriodicData n
+    let d := sumOf (burgersRun scheme .periodic h 0.5 u0) - sumOf u0
+    IO.println s!"periodic conservation {sname}: {sci d.abs}"
+    expect s!"burgers periodic conservation {sname}" (d.abs ≤ 1e-13) s!"{d}"
+  -- the total variation of MUSCL-minmod is nonincreasing at every step (a numerical check);
+  -- measured for WENO5
+  for (dname, u0) in [("sin", burgersPeriodicData 100), ("square", burgersSquareData 100)] do
+    let (mm, steps) := maxTVIncrease (.muscl .minmod .rusanov) u0 1
+    let (mw, _) := maxTVIncrease (.weno : Scheme Float) u0 1
+    IO.println s!"max TV increase over {steps} steps, {dname} data: MUSCL {sci mm}, WENO5 {sci mw}"
+    expect s!"burgers TV of MUSCL-minmod nonincreasing ({dname})" (mm ≤ 1e-12) s!"{mm}"
+  -- the overshoot at the shock `1, 0` (n = 200, t1 = 1)
+  for (sname, scheme) in [("MUSCL", (.muscl .minmod .rusanov : Scheme Float)),
+      ("WENO5", (.weno : Scheme Float))] do
+    let a := entries (burgersRiemann scheme 200 1 0 1)
+    let ovr := a.foldl max (a[0]!) - 1
+    let und := -(a.foldl min (a[0]!))
+    IO.println s!"shock overshoot {sname}: max u - 1 = {sci ovr}, -min u = {sci und}"
+    -- MUSCL-minmod is monotone here, WENO5 oscillates at the `1e-4` level
+    let tol : Float := if sname == "MUSCL" then 1e-12 else 1e-3
+    expect s!"burgers shock overshoot {sname}" (ovr ≤ tol && und ≤ tol) s!"{ovr}, {und}"
+
 /-- Runs the tests of this module. -/
 def run : IO Unit := do
   testTypes
@@ -3331,5 +3484,6 @@ def run : IO Unit := do
   testSSP
   testRhs
   testAdvection
+  testBurgers
 
 end SciLeanRebornTests.FinDiff
