@@ -2,6 +2,7 @@ module
 
 public import SciLeanReborn.FiniteDifferences.Compact
 public import SciLeanReborn.FiniteDifferences.Internal.Spec.Stencils
+public import SciLeanReborn.FiniteDifferences.Internal.Theory.Compact
 
 /-!
 # Spec: the data of the compact schemes at `ℝ`
@@ -11,6 +12,9 @@ public import SciLeanReborn.FiniteDifferences.Internal.Spec.Stencils
 * `Compact.Closure.first3_α₀`, …: the same for the closures `first3` and `second3`.
 * `Compact.first4_rhs_applyAt`, …, `Compact.Closure.second3_rhs_applyAt`: the closed forms of the
   right sides (the statements of `CompactSpec.lean`), through `Stencil.applyAt_eq`.
+* `Compact.first4_residual_poly`, …, `Compact.Closure.second3_residual_poly`: the equations of the
+  five schemes are exact on polynomials (the statements of `CompactSpec.lean` with `residual`
+  unfolded, since `CompactSpec.lean` imports this file), from `Theory.FinDiff.Compact`.
 -/
 
 @[expose] public section
@@ -160,5 +164,92 @@ theorem Compact.Closure.second3_rhs_applyAt (f : ℝ → ℝ) (x h : ℝ) (hh : 
   try field_simp
   try simp only [← sub_eq_add_neg]
   try ring
+
+/-! ### Exactness on polynomials -/
+
+/-- The interior equation of `first4` is exact on polynomials of degree `≤ 4`, the residual
+written out.
+Proof: routine (`Theory.FinDiff.Compact.first4_residual_poly`, the data and `Stencil.applyAt_eq`). -/
+theorem Compact.first4_residual_poly (p : Polynomial ℝ) (hp : p.natDegree ≤ 4) (x h : ℝ)
+    (hh : h ≠ 0) :
+    (Compact.first4 : Compact ℝ 2).α *
+          iteratedDeriv (Compact.first4 : Compact ℝ 2).rhs.derivative (fun y => p.eval y) (x - h) +
+        iteratedDeriv (Compact.first4 : Compact ℝ 2).rhs.derivative (fun y => p.eval y) x +
+        (Compact.first4 : Compact ℝ 2).α *
+          iteratedDeriv (Compact.first4 : Compact ℝ 2).rhs.derivative (fun y => p.eval y) (x + h) -
+      (Compact.first4 : Compact ℝ 2).rhs.applyAt (fun y => p.eval y) x h = 0 := by
+  have h0 := Theory.FinDiff.Compact.first4_residual_poly p hp x h hh
+  unfold Theory.FinDiff.Compact.residual at h0
+  show _ - Impl.FinDiff.Stencil.applyAt _ _ x h = 0
+  rw [Stencil.applyAt_eq]
+  simpa [Fin.sum_univ_two] using h0
+
+/-- The interior equation of `first6` is exact on polynomials of degree `≤ 6`, the residual
+written out.
+Proof: routine. -/
+theorem Compact.first6_residual_poly (p : Polynomial ℝ) (hp : p.natDegree ≤ 6) (x h : ℝ)
+    (hh : h ≠ 0) :
+    (Compact.first6 : Compact ℝ 4).α *
+          iteratedDeriv (Compact.first6 : Compact ℝ 4).rhs.derivative (fun y => p.eval y) (x - h) +
+        iteratedDeriv (Compact.first6 : Compact ℝ 4).rhs.derivative (fun y => p.eval y) x +
+        (Compact.first6 : Compact ℝ 4).α *
+          iteratedDeriv (Compact.first6 : Compact ℝ 4).rhs.derivative (fun y => p.eval y) (x + h) -
+      (Compact.first6 : Compact ℝ 4).rhs.applyAt (fun y => p.eval y) x h = 0 := by
+  have h0 := Theory.FinDiff.Compact.first6_residual_poly p hp x h hh
+  unfold Theory.FinDiff.Compact.residual at h0
+  show _ - Impl.FinDiff.Stencil.applyAt _ _ x h = 0
+  rw [Stencil.applyAt_eq]
+  simpa [Fin.sum_univ_four] using h0
+
+/-- The interior equation of `second4` is exact on polynomials of degree `≤ 5`, the residual
+written out.
+Proof: routine. -/
+theorem Compact.second4_residual_poly (p : Polynomial ℝ) (hp : p.natDegree ≤ 5) (x h : ℝ)
+    (hh : h ≠ 0) :
+    (Compact.second4 : Compact ℝ 3).α *
+          iteratedDeriv (Compact.second4 : Compact ℝ 3).rhs.derivative (fun y => p.eval y) (x - h) +
+        iteratedDeriv (Compact.second4 : Compact ℝ 3).rhs.derivative (fun y => p.eval y) x +
+        (Compact.second4 : Compact ℝ 3).α *
+          iteratedDeriv (Compact.second4 : Compact ℝ 3).rhs.derivative (fun y => p.eval y) (x + h) -
+      (Compact.second4 : Compact ℝ 3).rhs.applyAt (fun y => p.eval y) x h = 0 := by
+  have h0 := Theory.FinDiff.Compact.second4_residual_poly p hp x h hh
+  unfold Theory.FinDiff.Compact.residual at h0
+  show _ - Impl.FinDiff.Stencil.applyAt _ _ x h = 0
+  rw [Stencil.applyAt_eq]
+  simpa [Fin.sum_univ_three] using h0
+
+/-- The closure of the first derivative is exact on polynomials of degree `≤ 3`, the residual
+written out.
+Proof: routine. -/
+theorem Compact.Closure.first3_residual_poly (p : Polynomial ℝ) (hp : p.natDegree ≤ 3) (x h : ℝ)
+    (hh : h ≠ 0) :
+    iteratedDeriv (Compact.Closure.first3 : Compact.Closure ℝ).rhs.derivative
+          (fun y => p.eval y) x +
+        (Compact.Closure.first3 : Compact.Closure ℝ).α₀ *
+          iteratedDeriv (Compact.Closure.first3 : Compact.Closure ℝ).rhs.derivative
+            (fun y => p.eval y) (x + h) -
+      (Compact.Closure.first3 : Compact.Closure ℝ).rhs.applyAt (fun y => p.eval y) x h = 0 := by
+  have h0 := Theory.FinDiff.Compact.first3_closureResidual_poly p hp x h hh
+  unfold Theory.FinDiff.Compact.closureResidual at h0
+  show _ - Impl.FinDiff.Stencil.applyAt _ _ x h = 0
+  rw [Stencil.applyAt_eq]
+  simpa [Fin.sum_univ_four] using h0
+
+/-- The closure of the second derivative is exact on polynomials of degree `≤ 3`, the residual
+written out.
+Proof: routine. -/
+theorem Compact.Closure.second3_residual_poly (p : Polynomial ℝ) (hp : p.natDegree ≤ 3)
+    (x h : ℝ) (hh : h ≠ 0) :
+    iteratedDeriv (Compact.Closure.second3 : Compact.Closure ℝ).rhs.derivative
+          (fun y => p.eval y) x +
+        (Compact.Closure.second3 : Compact.Closure ℝ).α₀ *
+          iteratedDeriv (Compact.Closure.second3 : Compact.Closure ℝ).rhs.derivative
+            (fun y => p.eval y) (x + h) -
+      (Compact.Closure.second3 : Compact.Closure ℝ).rhs.applyAt (fun y => p.eval y) x h = 0 := by
+  have h0 := Theory.FinDiff.Compact.second3_closureResidual_poly p hp x h hh
+  unfold Theory.FinDiff.Compact.closureResidual at h0
+  show _ - Impl.FinDiff.Stencil.applyAt _ _ x h = 0
+  rw [Stencil.applyAt_eq]
+  simpa [Fin.sum_univ_four] using h0
 
 end SciLeanReborn.Spec.FinDiff

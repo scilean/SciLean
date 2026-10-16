@@ -85,39 +85,40 @@ theorem Compact.Closure.second3_rhs_applyAt (f : ℝ → ℝ) (x h : ℝ) (hh : 
 
 /-- The fourth-order first derivative is exact on polynomials of degree `≤ 4`: the residual of
 the interior equation vanishes.
-Proof: routine (a polynomial identity: `ring` on the monomials `1, x, …, x⁴`). -/
+Proof: routine (a polynomial identity: `ring` on the monomials `1, x, …, x⁴`, in
+`Theory.FinDiff.Compact`). -/
 theorem Compact.first4_residual_poly (p : Polynomial ℝ) (hp : p.natDegree ≤ 4) (x h : ℝ)
     (hh : h ≠ 0) :
     (Compact.first4 : Compact ℝ 2).residual (fun y => p.eval y) x h = 0 :=
-  sorry
+  Spec.FinDiff.Compact.first4_residual_poly p hp x h hh
 
 /-- The sixth-order first derivative is exact on polynomials of degree `≤ 6`.
 Proof: routine. -/
 theorem Compact.first6_residual_poly (p : Polynomial ℝ) (hp : p.natDegree ≤ 6) (x h : ℝ)
     (hh : h ≠ 0) :
     (Compact.first6 : Compact ℝ 4).residual (fun y => p.eval y) x h = 0 :=
-  sorry
+  Spec.FinDiff.Compact.first6_residual_poly p hp x h hh
 
 /-- The fourth-order second derivative is exact on polynomials of degree `≤ 5`.
 Proof: routine. -/
 theorem Compact.second4_residual_poly (p : Polynomial ℝ) (hp : p.natDegree ≤ 5) (x h : ℝ)
     (hh : h ≠ 0) :
     (Compact.second4 : Compact ℝ 3).residual (fun y => p.eval y) x h = 0 :=
-  sorry
+  Spec.FinDiff.Compact.second4_residual_poly p hp x h hh
 
 /-- The first-derivative closure is exact on polynomials of degree `≤ 3`.
 Proof: routine. -/
 theorem Compact.Closure.first3_residual_poly (p : Polynomial ℝ) (hp : p.natDegree ≤ 3)
     (x h : ℝ) (hh : h ≠ 0) :
     (Compact.Closure.first3 : Compact.Closure ℝ).residual (fun y => p.eval y) x h = 0 :=
-  sorry
+  Spec.FinDiff.Compact.Closure.first3_residual_poly p hp x h hh
 
 /-- The second-derivative closure is exact on polynomials of degree `≤ 3`.
 Proof: routine (a polynomial identity on the monomials `1, x, x², x³`). -/
 theorem Compact.Closure.second3_residual_poly (p : Polynomial ℝ) (hp : p.natDegree ≤ 3)
     (x h : ℝ) (hh : h ≠ 0) :
     (Compact.Closure.second3 : Compact.Closure ℝ).residual (fun y => p.eval y) x h = 0 :=
-  sorry
+  Spec.FinDiff.Compact.Closure.second3_residual_poly p hp x h hh
 
 /-- The Taylor bound of the interior scheme: there is `C` with `|residual| ≤ C h⁴ M` for the
 fourth-order first derivative, `|f⁽⁵⁾| ≤ M` on `[x - 2h, x + 2h]`, `h > 0`.

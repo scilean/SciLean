@@ -1369,3 +1369,14 @@ derivative at `n = 10⁵`).
     Thomas sweeps, which are specialized without `lean_apply` or boxing (`Tridiagonal.solve`, shared with the
     spline specialization). The solver is therefore the larger part of the time (`≈ 18 ms` of `34 ms` before the
     change); it is not changed here.
+
+**Settled details (as built), Theory and Spec of the exactness (step s6).** `Internal/Theory/Compact.lean`
+(`SciLeanReborn.Theory.FinDiff.Compact`, imports only `Theory/Stencils`): `residual α o w m f x h` and
+`closureResidual α₀ o w m f x h` on plain data; `iteratedDeriv_poly`, `residual_poly_eq`,
+`closureResidual_poly_eq` expand a polynomial of degree `< K` into its monomials, and `residual_poly_of_monomials`,
+`closureResidual_poly_of_monomials` reduce the vanishing to the monomials `y ^ i`, `i < K` (the route by monomials, not by
+moments); the five instances `first4_residual_poly` (`K = 5`), `first6_residual_poly` (`7`), `second4_residual_poly` (`6`),
+`first3_closureResidual_poly` (`4`), `second3_closureResidual_poly` (`4`) are `norm_num` and `field_simp; ring` on the
+finitely many monomials. No `sorry`. `Internal/Spec/Compact.lean` proves the five statements of `CompactSpec.lean` with the
+residual written out (`Compact.residual` is defined in `CompactSpec.lean`, which imports the Spec file, so the Spec
+statement cannot name it); the public theorems are one-line delegations that typecheck by unfolding `residual`.
