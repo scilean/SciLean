@@ -39,9 +39,13 @@ benchmarked; `pde.operators` is `done`. Phase 5 (ENO and WENO reconstruction) is
 `ReconstructionSpec.lean` proved (no `sorry`, axioms only `propext`, `Classical.choice`, `Quot.sound`;
 the two asymptotics and the fifth order turned out `Proof: medium`), tested against NumPy and benchmarked;
 `pde.weno` is `done`; see "Settled details (as built)", the Findings and the owner question under Phase 5.
-Phases 6–7 remain: still `sorry` are the entry points of the topic files `ConservationLaws` and `Compact`,
-`Internal/Impl/Compact.lean` (`bands`, `rightSide`) and their Spec and Theory theorems; they are
-implemented and proved, one topic each. The order of the
+Phase 6 (scalar conservation laws) is done: `rhs` / `rhsInPlace` for WENO5 and MUSCL with every `Boundary`, the fluxes,
+limiters, `cflStep`, `sspRK2` / `sspRK3`, the examples `advectionWENO` / `burgersMUSCL`, all 21 theorems of
+`ConservationLawsSpec.lean` proved (no `sorry`, axioms only `propext`, `Classical.choice`, `Quot.sound`; Harten's lemma
+for forward Euler with the Lax–Friedrichs flux included), tested against NumPy and benchmarked; `pde.conservation` is
+`done`; see the Phase 6 "Settled details", Findings and axioms audit. Phase 7 remains: still `sorry` are the entry
+points of the topic file `Compact`, `Internal/Impl/Compact.lean` (`bands`, `rightSide`) and their Spec and Theory
+theorems; they are implemented and proved in that phase. The order of the
 `oneSided` rows (Phase 2 Findings) is decided (b) on 2026-10-16 and built in Phase 4 step s1. Open for
 the owner, not blocking: the stop "estimate stops
 decreasing" of `derivative` (question under Phase 3).
@@ -1047,8 +1051,11 @@ printed digits).
   signature change) so that `neumann` is a derivative; (c) a higher-order one-sided extrapolation for `oneSided`.
   Recommendation: (a) now, since the interior reconstruction and Phase 6 (whose `rhs` has `h` and can pass
   ghost values itself) do not depend on it, and decide (b) together with Phase 6's boundary treatment.
+  *Phase 6 update:* `rhs` / `rhsInPlace` have the spacing `h` and read their ghost cells from the node ghosts
+  `Stencil.read bc h u` at the real spacing `h` (Neumann is a derivative, Dirichlet linear extrapolation), so the
+  question concerns only `reconstruct` / `reconstructInPlace`.
 
-## Phase 6: Scalar conservation laws by the method of lines
+## Phase 6: Scalar conservation laws by the method of lines [done]
 
 Implement `ConservationLaws.lean`: the fluxes (`laxFriedrichs α`, `globalLaxFriedrichs`,
 `rusanov`, evaluated against a `ConservationLaw`), the limiters
@@ -1082,6 +1089,20 @@ by WENO5 + SSP-RK3 at `n = 10⁴` to `t = 1`).
 - *Initial data.* `advectionWENO`: `sin (2 π xᵢ)`, `xᵢ = i / n`, periodic, so that one period
   (`t1 = 1`) returns the initial data. `burgersMUSCL`: Riemann data `uL` for `x < 0`, `uR` for
   `x ≥ 0` on the cell centres `-1 + (i + 1/2) h`, `h = 2 / n`, with `.oneSided` boundaries.
+- *Files and names.* `Internal/Impl/ConservationLaws.lean` (`Limiter.phi`, `ConservationLaw.globalSpeed`,
+  `Flux.eval`, `cflStep`, `musclSlope`, `interfaceFlux`, `interfaceFluxAt`, `rhsInPlace`), `Internal/Impl/SSP.lean`
+  (`sspRK2`, `sspRK3`); Theory: `Fluxes.lean` (Sweby, consistency, monotonicity, CFL bound), `ConservationLaws.lean`
+  (`fluxDifference`, `splitPlus/Minus`, `wenoFlux`, `musclSlope`, `musclStates`, `musclFlux`), `Semidiscrete.lean`
+  (conservation, constants), `SSP.lean` (`rkStep_three`, `tv_sspRK3_le`), `Harten.lean` (`tv_euler_laxFriedrichs`);
+  Spec: `ConservationLaws.lean`, `Rhs.lean` (`rhsInPlace_get_impl`, `rhsInPlace_get`, `rhsInPlace_eq`, the base
+  theorems), `SSP.lean`, `Harten.lean`. Harten's lemma was routine and is proved (`Proof: routine`).
+- *Ghost rules of `rhs`.* The flux at `i + 1/2` needs the cells `i - 2 … i + 3`; where `2 ≤ i` and `i + 3 < n`
+  they are read directly, elsewhere by `Stencil.read bc h u` at the real spacing `h` (periodic modulo `n`,
+  Dirichlet linear extrapolation, Neumann with the derivative at spacing `h`, `oneSided` the nearest node). The loop
+  starts from the flux at `-1/2`, and is total for every `n` (also `n < 6`).
+- *Zero test of MUSCL.* The ratio `r = (b - a) / (c - b)` of the limiter is guarded by the exact test `c - b = 0`
+  (`req`), giving slope `0`; there is no epsilon, so the slope of a constant state is exactly `0`
+  (`musclSlope_self`, `musclSlope_zero_phi`).
 - *Time-stepping model.* `ssprk3_model` of `reference/plan_values.py` steps `rhs_model` with the
   tableau of `sspRK3` in the operation order of `Impl.ODE.step` and `fixedLoop`; the Lean run
   (`advectionWENO 32 0.25`, `burgersMUSCL 32 1 0 0.5`, 16 steps each) agrees with it bit for bit
@@ -1182,6 +1203,13 @@ NumPy 2.3.3 for the model, which agrees with the Lean `Float` run to the printed
   once per cell instead of six times per interface (a sliding window of the cell values in the loop
   state, which changes `rhsInPlace_get_impl`'s invariant), and the residual `lean_float_once` loads
   of the constants `2`, `13/12`, `1/4`, … in the loop.
+- *Axioms audit* (end of Phase 6): `#print axioms` on all 21 theorems of `ConservationLawsSpec.lean`
+  (`Flux.eval_self`, `eval_laxFriedrichs`, `eval_globalLaxFriedrichs`, `eval_rusanov`, `eval_laxFriedrichs_mono_left`,
+  `eval_laxFriedrichs_anti_right`, `ConservationLaw.globalSpeed_eq`, `Limiter.phi_nonpos`, `phi_nonneg`, `phi_le`,
+  `phi_one`, `phi_none`, `rhs_periodic_sum`, `rhs_weno_const`, `rhs_muscl_const`, `rhsInPlace_eq`, `cflStep_speed_le`,
+  `sspRK2_step`, `sspRK3_step`, `sspRK3_step_tv`, `euler_tvd_laxFriedrichs`) gives exactly `propext`,
+  `Classical.choice`, `Quot.sound` (all 21). No `sorry` is left in the topic; the tag of Harten's lemma changed from
+  `planned` to `routine`.
 
 ## Phase 7: Compact (Padé) schemes
 

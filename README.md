@@ -202,6 +202,19 @@ reconstructions (degree `< r` to `2e-16`), measured orders on `sin` (ENO2 2, ENO
 6× more accurate) and the overshoot on steps (`≤ 1e-11` for the default `ε`), and benchmarked (`pde.weno`: WENO5 at
 `n = 10⁵`, about 2.5–4.5× faster than vectorized NumPy). The cell-average conventions, the ghost rules (an open
 question for the owner) and the numbers are in the plan note.
+Phase 6 is done: `rhs` / `rhsInPlace` (WENO5 by flux splitting `f^± = (f ± α u) / 2`, or MUSCL with the minmod, van Leer,
+superbee and monotonized-central limiters, for the Lax–Friedrichs, global Lax–Friedrichs and Rusanov fluxes, with every
+`Boundary`), `cflStep` and the tableaus `sspRK2` / `sspRK3` (for `ODE.Method.custom`) are implemented, and
+`Examples.advectionWENO` and `Examples.burgersMUSCL` integrate them by `ODE.solveFixedFinalInPlace`. All 21 theorems of
+`ConservationLawsSpec` are proved (no `sorry`, axioms only `propext`, `Classical.choice`, `Quot.sound`): flux
+consistency and monotonicity, Sweby's region, `rhsInPlace` is the Theory flux-difference formula, periodic
+conservation, constants have zero right-hand side, the SSP convex-combination identities of the custom tableaus, and
+Harten's lemma (forward Euler with the Lax–Friedrichs flux is TVD under the CFL condition), which turned out routine and
+is proved, not `Proof: hard`. They are tested against a NumPy model (3 laws × 12 schemes × 4 boundaries), the measured
+orders on linear advection (WENO5 5 in space, MUSCL-minmod about 2 in `L¹`), Burgers shocks and rarefactions against
+the exact solutions (first order in `L¹`), conservation to rounding and the total variation of MUSCL-minmod, and
+benchmarked (`pde.conservation`: Burgers by WENO5 + SSP-RK3 at `n = 10⁴` to `t = 1`, about 2× faster than vectorized
+NumPy). Compact schemes (Phase 7) remain.
 
 ## Build
 

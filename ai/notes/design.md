@@ -1224,6 +1224,22 @@ extrapolation; Neumann at unit spacing; `oneSided` the nearest cell), used only 
 `2 ≤ i`, `i + 3 < n`; the interior reads `ū` directly. `reconstructInPlace` is a single `for_all_fast` loop that
 writes each entry of both buffers once and never reads them.
 
+*As built (Phase 6).* `rhsInPlace` computes the global speed `α = maxᵢ |f' uᵢ|` once, then runs one loop
+over the interfaces `i + 1/2` that carries `F_{i-1/2}` in its state and writes `-(F_{i+1/2} - F_{i-1/2}) / h`
+(each interface flux is computed once, `dst` is never read). `interfaceFlux` takes the six cells `i-2 … i+3`;
+`.weno` evaluates `law.flux` once per cell of the window (six calls per interface, not shared between
+interfaces), splits `f^± = (f ± α c) / 2` and adds `windowValue` of `f^+` and of the mirrored `f^-`; `.muscl`
+evaluates the flux of the two limited states. Where `2 ≤ i` and `i + 3 < n` (the interior fast path) the cells
+are read directly, elsewhere through `Stencil.read bc h u` at the real spacing `h` (periodic, Dirichlet linear
+extrapolation, Neumann with a derivative at spacing `h`, `oneSided` the nearest node). The MUSCL slope
+`φ(r) (c - b)` with `r = (b - a) / (c - b)` tests `c - b = 0` exactly (slope `0`; no epsilon).
+`sspRK2` has the arrays of Heun's method; `sspRK3` has `a = [[0,0,0],[1,0,0],[1/4,1/4,0]]`,
+`b = (1/6, 1/6, 2/3)`, `c = (0, 1, 1/2)` (the Shu–Osher form in Butcher form), so an `ODE.Method.custom` step is
+the convex combination of Euler steps (`sspRK2_step`, `sspRK3_step`). Performance: `@[specialize law]` on
+`rhsInPlace` and `globalSpeed` removes the closure calls and boxing of `law.flux` (§8); the benchmark
+`pde.conservation` (Burgers, WENO5 + SSP-RK3, `n = 10⁴`, `t = 1`) runs at `≈ 52 ns` per interface, about 2×
+faster than vectorized NumPy.
+
 ## 6. How the areas use each other
 
 | User | Uses | How |

@@ -19,8 +19,8 @@ What the functions of `SciLeanReborn.FiniteDifferences.ConservationLaws` compute
 guarantee. All statements are at `R := ℝ`. The total variation of periodic grid data is
 `totalVariation`.
 
-The statements are the contract of the skeleton: their proofs are `sorry` until the phase that
-fills the topic in.
+Every proof is a one-line delegation to `Internal/Spec/` (Phase 6, done). Harten's
+lemma for forward Euler with the Lax–Friedrichs flux is `euler_tvd_laxFriedrichs`.
 -/
 
 @[expose] public section

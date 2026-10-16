@@ -162,7 +162,7 @@
   {
    "id": "pde",
    "title": "Finite differences and conservation laws",
-   "note": "Stencils (Fornberg weights, the named stencils, apply with every boundary) and the numerical differentiation of functions (derivative, gradient, jacobian, hessian) are implemented and proved; the grid operators and the ENO/WENO reconstruction (ENO2/3, WENO3, WENO5-JS, WENO-Z with every boundary) are implemented, proved and tested; conservation laws and compact schemes are the public API skeleton (bodies sorry). SciPy has no equivalents beyond sparse.diags and linalg.solve_banded (assembling and solving banded operators); GSL has only gsl_deriv_* (row diff.finite). The Python packages findiff (stencils and operators on grids) and pyweno (WENO reconstruction) are the nearest Python counterparts and are not part of SciPy."
+   "note": "Stencils (Fornberg weights, the named stencils, apply with every boundary) and the numerical differentiation of functions (derivative, gradient, jacobian, hessian) are implemented and proved; the grid operators and the ENO/WENO reconstruction (ENO2/3, WENO3, WENO5-JS, WENO-Z with every boundary) are implemented, proved and tested; the scalar conservation laws by the method of lines (Lax–Friedrichs, global Lax–Friedrichs and Rusanov fluxes, four limiters, WENO5 flux splitting and MUSCL right-hand sides, SSP-RK2/3, Harten's lemma) are implemented, proved, tested and benchmarked; compact schemes are the public API skeleton (bodies sorry). SciPy has no equivalents beyond sparse.diags and linalg.solve_banded (assembling and solving banded operators); GSL has only gsl_deriv_* (row diff.finite). The Python packages findiff (stencils and operators on grids) and pyweno (WENO reconstruction) are the nearest Python counterparts and are not part of SciPy."
   }
  ],
  "rows": [
@@ -3873,11 +3873,15 @@
    "id": "pde.conservation",
    "area": "pde",
    "functionality": "Scalar conservation laws by the method of lines: fluxes, WENO and MUSCL right-hand sides, limiters, SSP Runge–Kutta",
-   "status": "api",
-   "bench": false,
+   "status": "done",
+   "bench": true,
    "scilean": [
     {
-     "fn": "FinDiff.rhs"
+     "fn": "FinDiff.rhs",
+     "note": "WENO (flux splitting) and MUSCL right-hand sides with every boundary; conservation, constants, flux-difference formula and Harten's lemma (forward Euler with Lax–Friedrichs is TVD) proved at ℝ"
+    },
+    {
+     "fn": "FinDiff.rhsInPlace"
     },
     {
      "fn": "FinDiff.Flux.eval"
@@ -3887,6 +3891,9 @@
     },
     {
      "fn": "FinDiff.cflStep"
+    },
+    {
+     "fn": "FinDiff.sspRK2"
     },
     {
      "fn": "FinDiff.sspRK3"

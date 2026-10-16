@@ -24,7 +24,7 @@ hold them.
 | Optimization | `SciLeanReborn/Optimization.lean` | gradient descent, BFGS, L-BFGS, Newton, Nelder–Mead, 1D minimization |
 | ODE | `SciLeanReborn/ODE.lean` | explicit Runge–Kutta, adaptive steps, dense output, events |
 | Linear algebra | `SciLeanReborn/LinearAlgebra.lean` | LU, Cholesky, QR, Schur, SVD, Arnoldi, Lanczos, CG, GMRES |
-| Finite differences (skeleton) | `SciLeanReborn/FiniteDifferences.lean` | stencils, numerical differentiation, grid operators, ENO/WENO, conservation laws, compact schemes |
+| Finite differences | `SciLeanReborn/FiniteDifferences.lean` | stencils, numerical differentiation, grid operators, ENO/WENO, conservation laws, compact schemes |
 
 Layout of an area `A`. `A/Types.lean` has the shared structures. The functions are in
 `A/Basic.lean` (or in topic files for a large area) and the statements about them in

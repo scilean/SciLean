@@ -25,10 +25,13 @@ the automatic step (`testSciPy`) and the examples `sinDerivative`, `jacobianExam
 (`testReconstruct`; the in-place variant bitwise the pure one, and the values of `wenoStep`), and
 the accuracy of the reconstruction (`testReconstructAccuracy`: exact polynomials of degree `< r`,
 the measured orders on `sin`, WENO-Z against WENO-JS at the critical point of `sin`, the overshoot
-on steps), and the conservation laws (Phase 6, so far): the limiters, numerical fluxes, global
+on steps), and the conservation laws (Phase 6, done): the limiters, numerical fluxes, global
 speed and CFL step (`testFluxes`), the SSP tableaus (`testSSP`) and the semidiscrete right-hand
 side `rhs` for the three laws, twelve schemes and four boundaries against the NumPy model
-`rhs_model` (`testRhs`; the in-place variant bitwise the pure one).
+`rhs_model` (`testRhs`; the in-place variant bitwise the pure one), linear advection by WENO5 and
+MUSCL-minmod with measured orders and conservation (`testAdvection`), and Burgers shocks and
+rarefactions against the exact solutions, the balance, the total variation of MUSCL-minmod and the
+overshoot (`testBurgers`).
 
 Filled in by the phases of `ai/notes/scilean_reborn_findiff_plan.md`, each against reference
 values of `reference/plan_values.py`:
@@ -53,7 +56,7 @@ values of `reference/plan_values.py`:
   bitwise `reconstruct`, `Examples.wenoStep`; `testReconstructAccuracy`: exactness on the cell
   averages of polynomials of degree `< r`, the measured orders on `sin`, WENO-Z against WENO-JS at
   `x = π/2`, the overshoot on steps (Findings of Phase 5).
-* Conservation laws (Phase 6): the convergence order of WENO5 + SSP-RK3 on linear advection,
+* Conservation laws (Phase 6, done; `testFluxes`, `testSSP`, `testRhs`, `testAdvection`, `testBurgers`): the convergence order of WENO5 + SSP-RK3 on linear advection,
   the Burgers shock and rarefaction, `∑ uᵢ` conserved.
 * Compact schemes (Phase 7): the order of the sixth-order derivative against NumPy and
   `scipy.linalg.solve_banded`.
