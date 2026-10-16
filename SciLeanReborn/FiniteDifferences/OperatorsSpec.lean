@@ -6,6 +6,7 @@ public import SciLeanReborn.FiniteDifferences.Internal.Theory.Operators
 public import SciLeanReborn.FiniteDifferences.Internal.Spec.Operators
 public import SciLeanReborn.FiniteDifferences.Internal.Spec.Axis
 public import SciLeanReborn.FiniteDifferences.Internal.Spec.Laplacian
+public import SciLeanReborn.FiniteDifferences.Internal.Spec.Poisson
 public import Mathlib.Algebra.BigOperators.Group.Finset.Basic
 public import Mathlib.Analysis.Calculus.IteratedDeriv.Defs
 public import Mathlib.Analysis.SpecialFunctions.Trigonometric.Basic
@@ -18,8 +19,9 @@ What the functions of `SciLeanReborn.FiniteDifferences.Operators` compute and wh
 guarantee. All statements are at `R := ℝ`. Matrices go through `Tensor.matrixEquiv (K := ℝ)`,
 which reads a `ℝ^[n, n]` as a `Matrix (Fin n) (Fin n) ℝ`.
 
-The statements are the contract of the skeleton: their proofs are `sorry` until the phase that
-fills the topic in.
+Every statement is proved by a one-line delegation: to `Internal/Theory/Operators.lean` (Mathlib
+only) and to `Internal/Spec/Operators.lean`, `Axis.lean`, `Laplacian.lean` and `Poisson.lean`
+(the Impl at `ℝ`).
 -/
 
 @[expose] public section
@@ -157,12 +159,12 @@ Proof: routine (the band data is the matrix, `toMatrix_mulVec`, and
 theorem poisson1D_spec {n : ℕ} (h : ℝ) (f u : ℝ^[n]) (left right : ℝ)
     (hu : poisson1D h f left right = some u) :
     -laplacian1D (.dirichlet left right) h u = f :=
-  sorry
+  Spec.FinDiff.poisson1D_spec h f u left right hu
 
 /-- `poisson1D` succeeds for `h ≠ 0`: the pivots `(i + 2) / ((i + 1) h²)` are nonzero.
 Proof: medium (induction on the Thomas sweep). -/
 theorem poisson1D_isSome {n : ℕ} (h : ℝ) (hh : h ≠ 0) (f : ℝ^[n]) (left right : ℝ) :
     (poisson1D h f left right).isSome :=
-  sorry
+  Spec.FinDiff.poisson1D_isSome h hh f left right
 
 end SciLeanReborn.FinDiff
