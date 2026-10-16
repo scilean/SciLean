@@ -1409,3 +1409,13 @@ being the same); and the entry lemmas of `rightSide`: `rightSide_periodic` (the 
 extension), `rightSide_closed_zero` and `_last` (closure offsets in `0 … 3`, `4 ≤ n`), `_interior` (`2 ≤ i`, `i + 3 ≤ n`,
 `|oⱼ| ≤ 2`), `_narrow_first` (`m = 1`: `3/4 (w(i+1) - w(i-1)) / h`), `_narrow_second` (`m = 2`) and `_narrow_other`
 (any other `m`, when no offset leaves the grid). The closed rows go through `writeLoop_get` and `rightSide_closed_mid`.
+
+**Settled details (as built), Spec of the solve (step s10).** `Internal/Spec/CompactSolve.lean` proves the base statements
+`Compact.applyPeriodic_spec`, `applyPeriodic_isSome`, `applyClosed_interior`, `applyClosed_closure` and
+`applyClosed_isSome` (the public ones in `CompactSpec.lean` are one-line delegations), from `solveCyclic_spec_real`,
+`solve_spec_real` and the two `…_isSome_of_dominant` theorems of `LinearAlgebra.Internal.Spec.Tridiagonal`, with the bands
+and right-side lemmas of `CompactSystem.lean`. `applyClosed_eq_some` extracts `4 ≤ n`, the closure and the solver result
+from `applyClosed = some v`. The solve is the solution of the Theory system (Internal): `applyPeriodic_mulVec`
+(`cyclicMatrix c.α n *ᵥ v = rightSide c true h u`) and `applyClosed_mulVec` (`closedMatrix c.α (narrowCoupling c) cl.α₀ n
+*ᵥ v = rightSide c false h u`), and under `|c.α| < 1/2` (and `|cl.α₀| < 1`) `applyPeriodic_unique` and
+`applyClosed_unique`: every solution of the Theory system is the result.

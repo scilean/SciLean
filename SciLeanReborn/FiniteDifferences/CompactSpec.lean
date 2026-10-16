@@ -3,6 +3,7 @@ module
 public import SciLeanReborn.FiniteDifferences.Compact
 public import SciLeanReborn.FiniteDifferences.StencilsSpec
 public import SciLeanReborn.FiniteDifferences.Internal.Spec.Compact
+public import SciLeanReborn.FiniteDifferences.Internal.Spec.CompactSolve
 public import SciLeanReborn.LinearAlgebra.DirectSpec
 public import Mathlib.Algebra.BigOperators.Group.Finset.Basic
 public import Mathlib.Algebra.Polynomial.Eval.Defs
@@ -159,7 +160,7 @@ theorem Compact.applyPeriodic_spec {k n : ℕ} [NeZero n] (c : Compact ℝ k) (h
     (hu : ∀ i : Fin n, u[i] = w i) (hv : c.applyPeriodic h u = some v) (i : Fin n) :
     c.α * v[(finRotate n).symm i] + v[i] + c.α * v[finRotate n i] =
       (∑ j : Fin k, c.rhs.weights[j] * w ((i : ℤ) + c.rhs.offsets[j])) / h ^ c.rhs.derivative :=
-  sorry
+  Spec.FinDiff.Compact.applyPeriodic_spec c h u v w hw hu hv i
 
 /-- A result `some v` of `applyClosed` satisfies the interior equation in the rows
 `2, …, n - 3` (for a stencil that reaches two nodes), for the data `w` extending `u`.
@@ -171,7 +172,7 @@ theorem Compact.applyClosed_interior {k n : ℕ} (c : Compact ℝ k) (h : ℝ) (
     c.α * v[(⟨(i : ℕ) - 1, by omega⟩ : Fin n)] + v[i] +
         c.α * v[(⟨(i : ℕ) + 1, by omega⟩ : Fin n)] =
       (∑ j : Fin k, c.rhs.weights[j] * w ((i : ℤ) + c.rhs.offsets[j])) / h ^ c.rhs.derivative :=
-  sorry
+  Spec.FinDiff.Compact.applyClosed_interior c h u v w hu hv hoff i hi hi'
 
 /-- A result `some v` of `applyClosed` satisfies the closure rows at both ends, for the data `w`
 extending `u`: `v₀ + α₀ v₁ = (∑ⱼ wⱼ w (oⱼ)) / h ^ m` and the mirror image
@@ -189,14 +190,14 @@ theorem Compact.applyClosed_closure {k n : ℕ} (c : Compact ℝ k) (cl : Compac
         (-1) ^ cl.rhs.derivative *
           (∑ j : Fin 4, cl.rhs.weights[j] * w ((n : ℤ) - 1 - cl.rhs.offsets[j])) /
             h ^ cl.rhs.derivative :=
-  sorry
+  Spec.FinDiff.Compact.applyClosed_closure c cl hc h u v w hu hv hn hoff
 
 /-- For `|α| < 1/2` the periodic system is strictly diagonally dominant, so `applyPeriodic`
 returns `some` (`LinearAlgebra.solveCyclicTridiagonal_isSome_of_dominant`).
 Proof: routine (`diag = 1`, `lower = upper = α`). -/
 theorem Compact.applyPeriodic_isSome {k n : ℕ} (c : Compact ℝ k) (hα : |c.α| < 1 / 2) (h : ℝ)
     (u : ℝ^[n]) : (c.applyPeriodic h u).isSome :=
-  sorry
+  Spec.FinDiff.Compact.applyPeriodic_isSome c hα h u
 
 /-- With a closure `|α₀| < 1` and `|α| < 1/2` (and the coupling of the narrowest scheme of rows
 `1` and `n - 2`, which is below `1/2`), the non-periodic system is strictly diagonally dominant,
@@ -205,7 +206,7 @@ Proof: routine. -/
 theorem Compact.applyClosed_isSome {k n : ℕ} (c : Compact ℝ k) (cl : Compact.Closure ℝ)
     (hc : c.closure = some cl) (hα : |c.α| < 1 / 2) (hα₀ : |cl.α₀| < 1) (hn : 4 ≤ n) (h : ℝ)
     (u : ℝ^[n]) : (c.applyClosed h u).isSome :=
-  sorry
+  Spec.FinDiff.Compact.applyClosed_isSome c cl hc hα hα₀ hn h u
 
 /-- Lele's closure `α₀ = 2` of `first4` is not diagonally dominant, but the Thomas sweep of the
 system of `first4` (`α = 1/4`) with this closure has no zero pivot, so `applyClosed` returns `some`
