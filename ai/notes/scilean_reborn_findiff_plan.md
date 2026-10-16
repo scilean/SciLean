@@ -764,15 +764,17 @@ apply at `512 × 512` and the 2D Poisson solve by `cg` at `128 × 128`).
   `get : ℤ → R` in place of `getIn u` (`readBy`, `interiorSumBy`, `ghostSumBy`, `windowSumBy`,
   `nodeSumBy`, all `@[inline]`). `nodeSum s bc h u … = nodeSumBy s bc h n (getIn u) …` is `rfl`.
   `applyAxisInPlace` is `axis0InPlace` / `axis1InPlace`, and `laplacian2DInPlace` is
-  `applyAxisSumInPlace` (`axis0Value + axis1Value`). Each is one flat loop over `p < n * m`
-  (`i = p / m`, `j = p % m`) that writes each entry once.
+  `applyAxisSumInPlace` (`axis0Value + axis1Value`). Each writes each entry of `dst` once and never
+  reads it; s2 used one flat loop over `p < n * m` (`i = p / m`, `j = p % m`), which s5 replaced by
+  nested `i`, `j` loops (see the benchmark bullet).
 - The generated C of the `Float` specializations (`.lake/build/ir/SciLeanRebornTests/FiniteDifferences.c`,
   the 45 loop functions of `axis0InPlace`, `axis1InPlace` and `applyAxisSumInPlace`) has no
   `lean_apply_*`, no closure and no `lean_box_float`. The readers are inlined. As in the 1D
   `nodeSum`, each node sum allocates the range object `0...k` of its inner `for_all_fast`.
 - Measured (512 × 512, `secondCentral2`, best of 20): `laplacian2D` ≈ 25 ms, the 1D `apply`
   on `512²` nodes ≈ 12 ms (≈ 45 ns per node sum), and a nested `i, j` loop 24 ms (≈ 4 %
-  faster). So the flat loop is kept. The cost per node is that of the Phase 2 node sum
+  faster; s2 kept the flat loop for the proof, s5 moved to nested loops, which the s10 Spec proof
+  handles by `writeLoop2_get`). The cost per node is that of the Phase 2 node sum
   (integer index arithmetic, the range object), not of the 2D layout.
 - Benchmark `pde.operators` (s5; `lake exe scileanbench`, `run_scipy.py`; SciPy 1.16.2, NumPy 2.3.3;
   18 cores shared with other jobs, so a clean window was needed: **the quiet numbers are those
@@ -857,6 +859,10 @@ apply at `512 × 512` and the 2D Poisson solve by `cg` at `128 × 128`).
   the matrix entries `(i, i−1)`, `(i, i)`, `(i, i+1)` with `lower[0] = 0`, `upper[n−1] = 0`.
 - `oneSided` window (decision (b)): `Stencil.windowWidth s n = min (max k (order + derivative)) n`.
 - Eigenvalue theorem: proved, `Proof: medium`; no `sorry` left in the Operators topic.
+- Spec file sizes: `Internal/Spec/Operators.lean` is 664 lines; it is machine-written, so the 400-line
+  limit of the human files does not apply.
+- `Examples.poisson2D n` uses `x0 = 0`, `rtol = 1e-10`, `h = 1 / (n + 1)` and the operator
+  `fun u dst => (-1 : Float) • laplacian2DInPlace (.dirichlet 0 0) h h u dst`.
 
 ## Phase 5: ENO and WENO reconstruction
 
