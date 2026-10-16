@@ -4,6 +4,7 @@ public import SciLeanReborn.FiniteDifferences.Compact
 public import SciLeanReborn.FiniteDifferences.StencilsSpec
 public import SciLeanReborn.FiniteDifferences.Internal.Spec.Compact
 public import SciLeanReborn.FiniteDifferences.Internal.Spec.CompactSolve
+public import SciLeanReborn.FiniteDifferences.Internal.Spec.CompactLele
 public import SciLeanReborn.LinearAlgebra.DirectSpec
 public import Mathlib.Algebra.BigOperators.Group.Finset.Basic
 public import Mathlib.Algebra.Polynomial.Eval.Defs
@@ -214,14 +215,14 @@ for `n ≥ 4`.
 Proof: medium (a pivot invariant of the Thomas sweep; Lele's closures α₀ = 2 and α₀ = 11 are not diagonally dominant) -/
 theorem Compact.applyClosed_first4_isSome {n : ℕ} (hn : 4 ≤ n) (h : ℝ) (u : ℝ^[n]) :
     ((Compact.first4 : Compact ℝ 2).applyClosed h u).isSome :=
-  sorry
+  Spec.FinDiff.Compact.applyClosed_first4_isSome hn h u
 
 /-- Lele's closure of `first6` (`α = 1/3`, `α₀ = 2`) is not diagonally dominant, but the Thomas
 sweep has no zero pivot, so `applyClosed` returns `some` for `n ≥ 4`.
 Proof: medium (a pivot invariant of the Thomas sweep; Lele's closures α₀ = 2 and α₀ = 11 are not diagonally dominant) -/
 theorem Compact.applyClosed_first6_isSome {n : ℕ} (hn : 4 ≤ n) (h : ℝ) (u : ℝ^[n]) :
     ((Compact.first6 : Compact ℝ 4).applyClosed h u).isSome :=
-  sorry
+  Spec.FinDiff.Compact.applyClosed_first6_isSome hn h u
 
 /-- Lele's closure of `second4` (`α = 1/10`, `α₀ = 11`) is not diagonally dominant, and for
 `n = 4` the system is singular (see `Compact.second4`); for `n ≥ 5` the Thomas sweep has no zero
@@ -229,6 +230,6 @@ pivot, so `applyClosed` returns `some`.
 Proof: medium (a pivot invariant of the Thomas sweep; Lele's closures α₀ = 2 and α₀ = 11 are not diagonally dominant) -/
 theorem Compact.applyClosed_second4_isSome {n : ℕ} (hn : 5 ≤ n) (h : ℝ) (u : ℝ^[n]) :
     ((Compact.second4 : Compact ℝ 3).applyClosed h u).isSome :=
-  sorry
+  Spec.FinDiff.Compact.applyClosed_second4_isSome hn h u
 
 end SciLeanReborn.FinDiff

@@ -1419,3 +1419,17 @@ from `applyClosed = some v`. The solve is the solution of the Theory system (Int
 (`cyclicMatrix c.α n *ᵥ v = rightSide c true h u`) and `applyClosed_mulVec` (`closedMatrix c.α (narrowCoupling c) cl.α₀ n
 *ᵥ v = rightSide c false h u`), and under `|c.α| < 1/2` (and `|cl.α₀| < 1`) `applyPeriodic_unique` and
 `applyClosed_unique`: every solution of the Theory system is the result.
+
+**Settled details (as built), solvability of Lele's closures (step s11).** `Internal/Spec/CompactLele.lean` (no `sorry`;
+no LinearAlgebra file changed). `fwd_ok_of_invariant` and `solve_isSome_of_invariant`: the Thomas solve is `some` if a
+predicate `P k c'ₖ` holds at row `0` (`d₀ ≠ 0`, `P 0 (u₀ / d₀)` when `1 < n`) and for `0 < k < n`, `P (k - 1) c` gives
+`dₖ - lₖ c ≠ 0` and, when `k + 1 < n`, `P k (uₖ / (dₖ - lₖ c))`. The proof is that of `Tridiagonal.fwd_ok`, using its `pivot`,
+`FwdStep`, `fwd_body` and `forAllIn'_rco_result₃`. The hand-computed intervals hold, in this form:
+- `applyClosed_isSome_of_first3` covers every first-derivative scheme (`m = 1`, so the coupling of rows `1` and `n - 2`
+  is `1/4`) with the closure `first3` and `0 ≤ α ≤ 1/3`, so both `first4` and `first6`, for `n ≥ 4`. The invariant is
+  `c'₀ = 2`, `c'ₖ ∈ [0, 1/2]` for `k ≥ 1`, and `c'ₙ₋₂ ≤ 2/7`. A coupling `a ∈ [0, 1/3]` gives `βₖ = 1 - a c'ₖ₋₁ ≥ 5/6`
+  and `c'ₖ ≤ 1/2` (`first3_step`); `a = 1/4` gives `c'ₙ₋₂ ≤ 2/7` (`first3_step_pen`). The last pivot is
+  `1 - 2 c'ₙ₋₂ ≥ 3/7`.
+- `applyClosed_second4_isSome` (`n ≥ 5`): `c'₀ = 11`, `c'₁ = -1` (`β₁ = -1/10`), `c'₂ = 1/11` (`β₂ = 11/10`), and
+  `c'ₖ ∈ [1/10, 1/9]` for `k ≥ 3` (`second3_step`, from `c'ₖ₋₁ ∈ [1/11, 1/9]`). The last pivot is
+  `1 - 11 c'ₙ₋₂ ≤ -1/10`, because `n - 2 ≥ 3`.
