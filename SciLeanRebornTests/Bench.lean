@@ -403,6 +403,27 @@ def wenoSum {n : Nat} (u : Float^[n]) : Float :=
       acc := acc + (r.1.get ⟨k, hk'⟩ + r.2.get ⟨k, hk'⟩)
     return acc
 
+/-- The data `sin (2 π xᵢ)` and the weights `cos (2 π xᵢ)`, `xᵢ = i h`, `h = 1 / n`, of
+`pde.compact` on the periodic `[0, 1)`. Built outside the timed call. -/
+def sinPeriodicPair (n : Nat) : Float^[n] × Float^[n] :=
+  let h : Float := 1 / n.toFloat
+  (Tensor.ofFn fun i : Fin n => Float.sin (6.283185307179586 * (i.val.toFloat * h)),
+   Tensor.ofFn fun i : Fin n => Float.cos (6.283185307179586 * (i.val.toFloat * h)))
+
+/-- The checksum `h ∑ vᵢ cos (2 π xᵢ)` (the quadrature of `2 π cos²`, exactly `π`) of the periodic
+sixth-order compact derivative `FinDiff.Compact.applyPeriodic Compact.first6 h u`, pure, as a user
+calls it; NaN if the solver answers `none`. -/
+def compactCosDot {n : Nat} (u c : Float^[n]) : Float :=
+  let h : Float := 1 / n.toFloat
+  match FinDiff.Compact.applyPeriodic (FinDiff.Compact.first6 : FinDiff.Compact Float 4) h u with
+  | none => Float.ofScientific 0 true 0 / 0
+  | some v => Id.run do
+    let mut acc : Float := 0
+    for_all_fast hk : k in 0...n do
+      have hk' : k < n := (Std.Rco.mem_iff.mp hk).2
+      acc := acc + v.get ⟨k, hk'⟩ * c.get ⟨k, hk'⟩
+    return h * acc
+
 /-- Burgers' law `⟨fun u => u * u / 2, id⟩` of `pde.conservation`. `@[inline]`, so that the call
 of `rhsInPlace` (`@[specialize law]`) sees the constructor and `f` becomes a direct call (as for a
 law written at the call site); as a plain constant the copy would still call the closure. -/
@@ -877,6 +898,16 @@ def catalogue : List ((String × String) × (Problem → IO Measurement)) :=
       let run : IO Float := do
         let u ← gu
         pure (wenoSum u)
+      let (median, least, r) ← timeRuns p.repetitions run id
+      return { medianS := median, minS := least, evals := n, error := (r - ref).abs })
+  , (("FinDiff.Compact.applyPeriodic", "sin_periodic"), fun p => do
+      let n ← getNat p.args "n"
+      let ref ← scalarReference p
+      let uc := sinPeriodicPair n
+      let guc ← hide uc
+      let run : IO Float := do
+        let uc ← guc
+        pure (compactCosDot uc.1 uc.2)
       let (median, least, r) ← timeRuns p.repetitions run id
       return { medianS := median, minS := least, evals := n, error := (r - ref).abs })
   , (("FinDiff.rhsInPlace", "burgers_sin_periodic"), fun p => do

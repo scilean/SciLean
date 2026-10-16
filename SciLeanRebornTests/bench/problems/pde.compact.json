@@ -1,0 +1,11 @@
+{
+  "id": "pde.compact",
+  "entry": "FinDiff.Compact.applyPeriodic",
+  "function": "sin_periodic",
+  "args": {"n": 100000},
+  "config": {},
+  "output": "cos_dot",
+  "reference": 3.141592653589793,
+  "tol": 1e-9,
+  "repetitions": 50
+}

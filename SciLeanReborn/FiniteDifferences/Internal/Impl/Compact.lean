@@ -40,21 +40,23 @@ format of `LinearAlgebra.solveTridiagonal`: `diag = 1` in every row.
   `2 … n - 3` have `lower = upper = c.α`; `lower[0] = upper[n - 1] = 0` (ignored by the solver). -/
 def bands {k : ℕ} (c : Compact R k) (periodic : Bool) (n : ℕ) : R^[n] × R^[n] × R^[n] :=
   letI : Inhabited R := ⟨0⟩
-  if periodic then
-    (Tensor.ofFn fun _ : Fin n => c.α, Tensor.ofFn fun _ : Fin n => (1 : R),
-      Tensor.ofFn fun _ : Fin n => c.α)
-  else
-    let α₀ : R := match c.closure with
-      | some cl => cl.α₀
-      | none => 0
-    let β : R := narrowCoupling c
-    (Tensor.ofFn fun i : Fin n =>
-        if i.val = 0 then 0 else if i.val = n - 1 then α₀
-        else if i.val = 1 || i.val = n - 2 then β else c.α,
-      Tensor.ofFn fun _ : Fin n => (1 : R),
-      Tensor.ofFn fun i : Fin n =>
-        if i.val = n - 1 then 0 else if i.val = 0 then α₀
-        else if i.val = 1 || i.val = n - 2 then β else c.α)
+  let α₀ : R := match c.closure with
+    | some cl => cl.α₀
+    | none => 0
+  let β : R := narrowCoupling c
+  Id.run do
+    let mut lower : R^[n] := 0
+    let mut diag : R^[n] := 0
+    let mut upper : R^[n] := 0
+    for_all_fast hi : i in 0...n do
+      have hi' : i < n := (Std.Rco.mem_iff.mp hi).2
+      let inner : R := if i = 1 || i = n - 2 then β else c.α
+      diag := diag.set ⟨i, hi'⟩ 1
+      lower := lower.set ⟨i, hi'⟩
+        (if periodic then c.α else if i = 0 then 0 else if i = n - 1 then α₀ else inner)
+      upper := upper.set ⟨i, hi'⟩
+        (if periodic then c.α else if i = n - 1 then 0 else if i = 0 then α₀ else inner)
+    return (lower, diag, upper)
 
 /-- The weighted sum `∑ⱼ wⱼ u[i + oⱼ]` of the stencil `s` at the node `i`; a read outside
 `[0, n)` takes the nearest node (`Stencil.read .oneSided`), so it is total. -/

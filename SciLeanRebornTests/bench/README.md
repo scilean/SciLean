@@ -86,6 +86,7 @@ catalogue has its `(entry, function)` pair.
 | `pde.operators.cg2d` | `LinearAlgebra.cgInPlace` | `laplacian2d` | `n` (128); `config.rtol` | `cgInPlace` with `laplacian2DInPlace`, `b = 1` | `sparse.linalg.cg` on the same matrix, `b = 1` |
 | `pde.weno` | `FinDiff.reconstruct` | `sin_cells_periodic` | `n` (100000) | `reconstruct .weno5 .periodic`, pure | vectorized WENO5-JS, `np.roll` windows |
 | `pde.conservation` | `FinDiff.rhsInPlace` | `burgers_sin_periodic` | `n` (10000), `t1` (1), `cfl` (0.5) | `ODE.solveFixedFinalInPlace` with `rhsInPlace law .weno .periodic` and `.custom sspRK3 3` | vectorized WENO5-JS rhs on `np.roll` windows, SSP-RK3 in Shu–Osher form |
+| `pde.compact` | `FinDiff.Compact.applyPeriodic` | `sin_periodic` | `n` (100000) | `Compact.applyPeriodic Compact.first6`, pure | the right side by `np.roll`, the cyclic system by `solve_banded` with the Sherman–Morrison correction (two banded solves) |
 
 * `cos_minus_x`: `f x = cos x - x`, `f' x = -sin x - 1`, root `0.7390851332151607`.
 * `circle_line`: `F (x, y) = (x² + y² - 1, x - y)`, `DF = [[2x, 2y], [1, -1]]`, root
@@ -201,6 +202,17 @@ catalogue has its `(entry, function)` pair.
   formulas as `weno5Window` in the same operation order on the `np.roll` copies of `ū`
   (`u⁻` from `ū_{i−2} … ū_{i+2}`, `u⁺` from the mirrored window `ū_{i+3} … ū_{i−1}`), all arrays
   of length `n` allocated in every call. `evals` is `n`, the number of interfaces.
+* `pde.compact`: the sixth-order periodic compact derivative `FinDiff.Compact.applyPeriodic
+  Compact.first6 h u` (`α = 1/3`, right side `(−u_{i−2}/36 − 7 u_{i−1}/9 + 7 u_{i+1}/9 + u_{i+2}/36) / h`)
+  of `sin(2π xᵢ)`, `xᵢ = i h`, `h = 1/n`, `n = 100000`; data and the weights `cos(2π xᵢ)` are built
+  **outside** the timed call (one `hide`d pair). The timed call is the pure `applyPeriodic` (bands,
+  right side, cyclic Thomas solve) and the checksum `cos_dot = h ∑ vᵢ cos(2π xᵢ)`, whose exact
+  value is `π` (`∫₀¹ 2π cos²(2π x) dx`; the sixth-order error `O(h⁶)` and the rounding are far below
+  `tol = 1e-9`: the measured error is `2.4e-14` (Lean) and `0` (NumPy)). NumPy: the right side by
+  `np.roll` on the data, the cyclic system `α vᵢ₋₁ + vᵢ + α vᵢ₊₁ = bᵢ` (periodic) by
+  `scipy.linalg.solve_banded((1, 1), …)` of the tridiagonal part plus the Sherman–Morrison
+  correction (two banded solves, for `b` and for the corner vector). `scipy.linalg.solve_circulant`
+  (FFT) is slower (see the Findings of Phase 7 in the plan note). `evals` is `n`.
 * `pde.conservation`: Burgers' equation `uₜ + (u²/2)ₓ = 0` (the law `⟨fun u => u * u / 2, id⟩`)
   on the periodic `[0, 2π)` with `n = 10⁴` nodes `xᵢ = i h`, `h = 2π / n`, `u₀ = sin x` (built
   **outside** the timed call and passed through `hide`; the solver consumes its initial state, so

@@ -20,7 +20,8 @@ of the extended Rosenbrock function and of the Broyden tridiagonal map, `diff.fi
 `diff.finite.jacobian`) and the grid operator rows (the 5-point Laplacian by NumPy slicing and
 `sparse.linalg.cg` on `kron(I, T) + kron(T, I)`, `pde.operators`) and the vectorized WENO5-JS
 reconstruction by `np.roll` windows (`pde.weno`) and Burgers' equation by the vectorized WENO5
-right-hand side and SSP-RK3 (`pde.conservation`); any other problem (in particular gradient descent,
+right-hand side and SSP-RK3 (`pde.conservation`) and the sixth-order periodic compact derivative by
+`np.roll` and `solve_banded` with the Sherman-Morrison correction (`pde.compact`); any other problem (in particular gradient descent,
 `optim.gd`) is reported as `unsupported`.
 """
 import json
@@ -681,6 +682,62 @@ def pde_weno(p):
             "error": abs(last - p["reference"])}
 
 
+def sin_periodic(n):
+    """The data `sin(2 pi x_i)` and the weights `cos(2 pi x_i)`, `x_i = i h`, `h = 1 / n` (the Lean
+    runner's `sinPeriodicPair`)."""
+    import numpy as np
+    h = 1 / n
+    x = np.arange(n, dtype=float) * h
+    return np.sin(6.283185307179586 * x), np.cos(6.283185307179586 * x)
+
+
+def cyclic_solve_banded(alpha, b):
+    """The cyclic tridiagonal system `alpha v_{i-1} + v_i + alpha v_{i+1} = b_i` (periodic indices)
+    by `scipy.linalg.solve_banded` and the Sherman-Morrison correction (Numerical Recipes `cyclic`):
+    `gamma = -1`, the tridiagonal matrix with the diagonal `2` at the first and `1 - alpha^2 / gamma`
+    at the last row, two banded solves for `b` and for `u = (gamma, 0, ..., 0, alpha)`, then
+    `x - (v . x) / (1 + v . z) z` with `v = (1, 0, ..., alpha / gamma)`."""
+    import numpy as np
+    from scipy.linalg import solve_banded
+    n = len(b)
+    gamma = -1.0
+    ab = np.empty((3, n))
+    ab[0, 1:] = alpha
+    ab[1, :] = 1.0
+    ab[2, :-1] = alpha
+    ab[1, 0] = 1.0 - gamma
+    ab[1, -1] = 1.0 - alpha * alpha / gamma
+    x = solve_banded((1, 1), ab, b)
+    u = np.zeros(n)
+    u[0] = gamma
+    u[-1] = alpha
+    z = solve_banded((1, 1), ab, u)
+    fact = (x[0] + alpha / gamma * x[-1]) / (1.0 + z[0] + alpha / gamma * z[-1])
+    return x - fact * z
+
+
+def pde_compact(p):
+    """The sixth-order periodic compact derivative (`Compact.first6`: `alpha = 1/3`, the right side
+    `-1/36 u_{i-2} - 7/9 u_{i-1} + 7/9 u_{i+1} + 1/36 u_{i+2}`, over `h`) of `sin(2 pi x)` on `n` nodes: the right side by `np.roll`, the cyclic
+    system by `solve_banded` with the Sherman-Morrison correction (two banded solves); the checksum
+    is `h sum v_i cos(2 pi x_i)`. The data and the weights are built outside the timed call (as in
+    the Lean runner); `evals` is `n`. `solve_circulant` (FFT) solves the same system; it is timed
+    separately for the Findings (see the README)."""
+    import numpy as np
+    n = p["args"]["n"]
+    u, c = sin_periodic(n)
+    h = 1.0 / n
+
+    def solve():
+        b = (-1 / 36 * np.roll(u, 2) - 7 / 9 * np.roll(u, 1) + 7 / 9 * np.roll(u, -1)
+             + 1 / 36 * np.roll(u, -2)) / h
+        v = cyclic_solve_banded(1 / 3, b)
+        return float(h * np.dot(v, c))
+    median, least, last = time_runs(p["repetitions"], solve, lambda x: x)
+    return {"median_s": median, "min_s": least, "evals": n,
+            "error": abs(last - p["reference"])}
+
+
 def burgers_weno_rhs(u, h):
     """The WENO5-JS right-hand side of Burgers' equation (`f = u^2 / 2`) on periodic point values
     with the global Lax-Friedrichs splitting `f^+- = (f +- alpha u) / 2`, `alpha = max |u|` of the
@@ -790,6 +847,7 @@ CATALOGUE = {
     ("LinearAlgebra.cgInPlace", "laplacian2d"): pde_cg2d,
     ("FinDiff.reconstruct", "sin_cells_periodic"): pde_weno,
     ("FinDiff.rhsInPlace", "burgers_sin_periodic"): pde_conservation,
+    ("FinDiff.Compact.applyPeriodic", "sin_periodic"): pde_compact,
     ("Interp.interp1D.linear", "sin_uniform"): interp_linear,
     ("Interp.interp1D.cubicSpline", "sin_uniform"): interp_spline,
     ("Interp.interp1D.lagrange", "sin_chebyshev"): interp_lagrange,

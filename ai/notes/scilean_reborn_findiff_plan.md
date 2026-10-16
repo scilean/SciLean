@@ -1250,7 +1250,8 @@ derivative at `n = 10⁵`).
 - `narrowCoupling c`: `1/4` if `m = 1`, `1/10` if `m = 2`, `c.α` otherwise (the coupling of rows `1` and `n - 2`).
 - `bands c true n` (cyclic format): `lower = upper = c.α`, `diag = 1` in every row. `bands c false n`: `diag = 1`; row
   `0` `upper = α₀`; row `n - 1` `lower = α₀`; rows `1` and `n - 2` `lower = upper = narrowCoupling c`; rows `2 … n - 3`
-  `lower = upper = c.α`; `lower[0] = upper[n-1] = 0`; `α₀ = cl.α₀` for `c.closure = some cl`, `0` without a closure.
+  `lower = upper = c.α`; `lower[0] = upper[n-1] = 0`; `α₀ = cl.α₀` for `c.closure = some cl`, `0` without a closure. The arrays are written by one
+  `for_all_fast` loop with `set` (not `Tensor.ofFn` with a lambda: that boxed every entry, see the benchmark Findings).
 - `rightSide c true h u` is `Stencil.applyInPlace c.rhs .periodic h u 0` (entries by `Spec.FinDiff.Stencil.apply_periodic`;
   the benchmark step may replace it by a dedicated loop). `rightSide c false h u` is one `for_all_fast` loop over
   `i < n` writing each entry once into a fresh buffer, never reading it; `h ^ m` and `h ^ m₀` (`m₀ = cl.rhs.derivative`)
@@ -1331,3 +1332,40 @@ derivative at `n = 10⁵`).
   `some [14.33, 0.183, 0.741, 16.0]` for `exp (i/3)`, `h = 1/3` (the exact second derivative is at most `2.72`): the
   scaled residual is `5e-17`, so the numbers solve the system and are meaningless (a multiple of the kernel vector
   `(-11, 1, 1, -11)` is added); this is the case the `second4` docstring warns about (`n ≥ 5`). No value is asserted.
+
+- *Benchmark `pde.compact`* (s4; `SciLeanRebornTests/bench/problems/pde.compact.json`, `lake exe scileanbench`,
+  `python3 SciLeanRebornTests/bench/run_scipy.py`; SciPy 1.16.2, NumPy 2.3.3). `Compact.applyPeriodic Compact.first6 h u` for
+  `sin (2 π xᵢ)` on `n = 100000` periodic nodes against the same system in NumPy (right side by `np.roll`, the cyclic
+  system by `solve_banded` with the Sherman–Morrison correction, two banded solves); the data and the weights
+  `cos (2 π xᵢ)` are built outside the timed call, the checksum is `cos_dot = h ∑ vᵢ cos (2 π xᵢ)`, exactly `π`
+  (`tol = 1e-9`, `evals = n`, 50 repetitions). The checksum error is `2.4e-14` (Lean) and `0` (NumPy). The machine was shared
+  (18 logical CPUs, load average `2` for the first measurement, `5 … 25` for the others, from other jobs), so the times
+  vary by a factor of 2 between runs; the ratios are the stable part.
+  - *First version* (`bands` by three `Tensor.ofFn` with a lambda per entry): Lean `min 33.9 ms`, median `34.5 ms`;
+    SciPy `min 12.0 ms`, median `15.0 ms` (load `2.2`): ratio `≈ 2.3 … 2.8`, close to the limit. Split by temporary
+    runners (same load): `bands` `11.5 ms`, `rightSide` `5.1 ms` (`51 ns` per node), `bands` + solve `29.6 ms`, so the
+    solver `≈ 18 ms`. The generated C (`.lake/build/ir/SciLeanReborn/Examples.c`, the `Float` specialization in
+    `Examples.compactDerivative`) showed the cause: `bands` built each array by `Tensor.ofFn` with a closure
+    (`…bands…lam_0 … lam_2`, called through `lean_apply` with a boxed `Fin` and a boxed `Float` per entry).
+  - *Change* (`Internal/Impl/Compact.lean` only): `bands` writes the three arrays in one `for_all_fast` loop with `set`
+    into buffers created before the loop. The result is bit for bit the same (`testCompact`, `testCompactAccuracy`
+    agree with the model as before). `bands` then takes `1.3 … 1.8 ms` (measured at load `17 … 20`).
+    A dedicated periodic loop for the right side (`k` passes `dst[i] += wⱼ u[i + oⱼ]`, no per-node range object) was
+    tried and gave no gain in an A/B run against `Stencil.applyInPlace` in the same process (`14 ms` against `14 ms` at
+    load `15`), so it was dropped: `rightSide c true` is still `Stencil.applyInPlace c.rhs .periodic h u 0`.
+  - *After* (6 interleaved runs at load `5 … 8`): Lean `min 30.8 … 43.1 ms` (medians `32.1 … 50.1 ms`), SciPy
+    `min 20.9 … 26.0 ms` (medians `24.2 … 28.0 ms`); in the same pair of runs `30.8 / 20.9 = 1.5` and `32.1 / 24.2 = 1.3`
+    (min / median); over all runs of the session the ratio of the minima is `1.3 … 1.7`. The time is below the 3× limit, so
+    nothing more was tuned.
+  - `scipy.linalg.solve_circulant` (FFT, the same right side and checksum): `min 31.2 ms`, median `38.0 ms`
+    against `24.2 / 27.1 ms` for the `solve_banded` version in the same run (load `8`): slower than the banded
+    solves for this system (checksum error `4.4e-16`). The runner of `pde.compact` uses the banded version.
+  - *Generated C of the `Float` specialization* (`Examples.c`): the loops of `bands` (`forAllInRcoNatMProd3Loop`),
+    of the closed `rightSide` (`forAllInRcoNatLoop`, with `rowSum` and `mirrorSum`) and of the periodic
+    `Stencil.applyInPlace` have no `lean_apply_*`, no `lean_box_float`, no closure and no allocation (the only
+    `lean_alloc_ctor` are the result tuples after the loops; `h ^ m` is one `pow` call per function). The cyclic solve
+    `solveCyclic` (LinearAlgebra, unchanged) allocates five closures for its `Tensor.ofFn` copies of the block (`bl`, `bd`,
+    `bu`, `bb`, `r`, with `lean_apply` and boxed entries per element) and a sixth for the result, around the two
+    Thomas sweeps, which are specialized without `lean_apply` or boxing (`Tridiagonal.solve`, shared with the
+    spline specialization). The solver is therefore the larger part of the time (`≈ 18 ms` of `34 ms` before the
+    change); it is not changed here.
