@@ -4,6 +4,7 @@ public import SciLeanReborn.FiniteDifferences.Operators
 public import SciLeanReborn.FiniteDifferences.StencilsSpec
 public import SciLeanReborn.FiniteDifferences.Internal.Theory.Operators
 public import SciLeanReborn.FiniteDifferences.Internal.Spec.Operators
+public import SciLeanReborn.FiniteDifferences.Internal.Spec.Axis
 public import Mathlib.Algebra.BigOperators.Group.Finset.Basic
 public import Mathlib.Analysis.Calculus.IteratedDeriv.Defs
 public import Mathlib.Analysis.SpecialFunctions.Trigonometric.Basic
@@ -90,7 +91,7 @@ theorem laplacian2D_eq {n m : ℕ} (bc : Boundary ℝ) (hx hy : ℝ) (u : ℝ^[n
     laplacian2D bc hx hy u =
       (Stencil.secondCentral2 : Stencil ℝ 3).applyAxis 0 bc hx u +
         (Stencil.secondCentral2 : Stencil ℝ 3).applyAxis 1 bc hy u :=
-  sorry
+  Spec.FinDiff.laplacian2D_eq bc hx hy u
 
 /-- Along an axis the stencil is applied to each line: for the axis `0` and a column `j`,
 `(applyAxis s 0 bc h u)[i, j] = (apply s bc h (u[·, j]))[i]`.
@@ -99,7 +100,7 @@ theorem Stencil.applyAxis_zero {k n m : ℕ} (s : Stencil ℝ k) (bc : Boundary 
     (u : ℝ^[n, m]) (i : Fin n) (j : Fin m) :
     (s.applyAxis 0 bc h u)[i, j] =
       (s.apply bc h (Tensor.ofFn fun i' : Fin n => u[i', j]))[i] :=
-  sorry
+  Spec.FinDiff.Stencil.applyAxis_zero s bc h u i j
 
 /-- For the axis `1` and a row `i`, `(applyAxis s 1 bc h u)[i, j] = (apply s bc h (u[i, ·]))[j]`.
 Proof: routine. -/
@@ -107,20 +108,20 @@ theorem Stencil.applyAxis_one {k n m : ℕ} (s : Stencil ℝ k) (bc : Boundary �
     (u : ℝ^[n, m]) (i : Fin n) (j : Fin m) :
     (s.applyAxis 1 bc h u)[i, j] =
       (s.apply bc h (Tensor.ofFn fun j' : Fin m => u[i, j']))[j] :=
-  sorry
+  Spec.FinDiff.Stencil.applyAxis_one s bc h u i j
 
 /-- The in-place variants ignore the contents of the destination.
 Proof: routine. -/
 theorem Stencil.applyAxisInPlace_eq {k n m : ℕ} (s : Stencil ℝ k) (axis : Fin 2)
     (bc : Boundary ℝ) (h : ℝ) (u dst : ℝ^[n, m]) :
     s.applyAxisInPlace axis bc h u dst = s.applyAxis axis bc h u :=
-  sorry
+  Spec.FinDiff.Stencil.applyAxisInPlace_eq s axis bc h u dst
 
 /-- The in-place 2D Laplacian ignores the contents of the destination.
 Proof: routine. -/
 theorem laplacian2DInPlace_eq {n m : ℕ} (bc : Boundary ℝ) (hx hy : ℝ) (u dst : ℝ^[n, m]) :
     laplacian2DInPlace bc hx hy u dst = laplacian2D bc hx hy u :=
-  sorry
+  Spec.FinDiff.laplacian2DInPlace_eq bc hx hy u dst
 
 /-! ### Constants and consistency -/
 
