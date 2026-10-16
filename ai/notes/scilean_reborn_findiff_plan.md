@@ -34,10 +34,14 @@ tested against SciPy and benchmarked; `diff.finite` is `done`; see "Settled deta
 and the owner question under Phase 3. Phase 4 (grid operators) is done: `applyAxis`, `laplacian2D`,
 `toMatrix`, `tridiagonal`, `laplacian1D`, `poisson1D` and `Examples.poisson2D` are implemented, the 14
 theorems of `OperatorsSpec.lean` are proved (no `sorry`, same axioms), tested against SciPy and
-benchmarked; `pde.operators` is `done`. Still `sorry` are the entry points of the topic files of
-Phases 5–7 (`Reconstruction`, `ConservationLaws`, `Compact`), `Internal/Impl/Compact.lean`
-(`bands`, `rightSide`) and their Spec and Theory theorems; Phases 5–7
-implement and prove them, one topic each. The order of the
+benchmarked; `pde.operators` is `done`. Phase 5 (ENO and WENO reconstruction) is done:
+`reconstruct` / `reconstructInPlace` for the five methods and every `Boundary`, all 20 theorems of
+`ReconstructionSpec.lean` proved (no `sorry`, axioms only `propext`, `Classical.choice`, `Quot.sound`;
+the two asymptotics and the fifth order turned out `Proof: medium`), tested against NumPy and benchmarked;
+`pde.weno` is `done`; see "Settled details (as built)", the Findings and the owner question under Phase 5.
+Phases 6–7 remain: still `sorry` are the entry points of the topic files `ConservationLaws` and `Compact`,
+`Internal/Impl/Compact.lean` (`bands`, `rightSide`) and their Spec and Theory theorems; they are
+implemented and proved, one topic each. The order of the
 `oneSided` rows (Phase 2 Findings) is decided (b) on 2026-10-16 and built in Phase 4 step s1. Open for
 the owner, not blocking: the stop "estimate stops
 decreasing" of `derivative` (question under Phase 3).
@@ -864,7 +868,7 @@ apply at `512 × 512` and the 2D Poisson solve by `cg` at `128 × 128`).
 - `Examples.poisson2D n` uses `x0 = 0`, `rtol = 1e-10`, `h = 1 / (n + 1)` and the operator
   `fun u dst => (-1 : Float) • laplacian2DInPlace (.dirichlet 0 0) h h u dst`.
 
-## Phase 5: ENO and WENO reconstruction
+## Phase 5: ENO and WENO reconstruction [done]
 
 Implement `Reconstruction.lean`: undivided differences, `eno2` / `eno3` (stencil choice by the
 smaller undivided difference, Newton-form reconstruction), `weno3`, `weno5` with the Jiang–Shu
@@ -892,6 +896,17 @@ non-oscillation on a step (overshoot measured, in Findings). Comparison row `pde
   buffers once and never reads them; the six cells are read directly from `ū` where `2 ≤ i` and
   `i + 3 < n`, else through `Stencil.read bc 1 ū`). The public `reconstructInPlace` is the one-line
   delegation.
+- **Files.** `Internal/Impl/Reconstruction.lean` (above); `Internal/Theory/Substencil.lean`
+  (`momentMatrix`, `det_momentMatrix_ne_zero`, `substencilWeights_eq_of_moments`, `substencilWeights_exact`, the
+  tables `substencilWeights_two_zero … _five_two`, `substencilValue_eq`, `substencilWeights_linear_combination`);
+  `Internal/Theory/Weno.lean` (smoothness indicators, positivity and normalization of the JS, Z and WENO3 weights,
+  `convex_bounds`, the ENO shift lemmas `enoShift_lt`, `enoShift_two`, `enoShift_three`, `windowValue` exactness
+  `enoValue_poly` … `wenoZ5Value_const`); `Internal/Theory/WenoSmooth.lean` (`abs_window_functional_sub_le`, the
+  weight bounds `wenoWeights_sub_le_of_window`, `wenoZWeights_sub_le_of_window`, the fifth order
+  `weno5Value_order`, `wenoZ5Value_order`); `Internal/Spec/Reconstruction.lean` (`*Window_real`, `windowValue_real`,
+  `interfaceValues_real`, `reconstructInPlace_get_impl`, `reconstructInPlace_get`, `reconstruct_periodic`,
+  `reconstructInPlace_eq`). The base theorems in `ReconstructionSpec.lean` are delegations (`windowValue_poly` and
+  `windowValue_const` are a `cases method` with one `exact` per method).
 - **ENO coefficient form.** `eno3Window` is Shu's ENO procedure in the form of the coefficients
   `c_{rj}`: the stencil is grown from the ENO2 choice and the value is the three-cell
   reconstruction of its shift (`substencilValue`: `(2 v0 - 7 v1 + 11 v2) / 6`, `(-v1 + 5 v2 + 2 v3)
@@ -1021,6 +1036,17 @@ printed digits).
   part is `O(h⁷)`, bounded by `h⁵` for `h ≤ 1`, so the stated order hides its better constant. The
   statements assume `C⁶`; the proofs use `C⁵`. `#print axioms` on the base theorems:
   `propext`, `Classical.choice`, `Quot.sound`.
+- *Axioms audit* (end of Phase 5): `#print axioms` on all 20 theorems of `ReconstructionSpec.lean` gives
+  exactly `propext`, `Classical.choice`, `Quot.sound`. No `sorry` is left in the file, so none outside a
+  `Proof: hard` theorem; the tags that changed from `hard` are the weight asymptotics and the fifth order
+  (`Proof: medium`, fixed `ε`, explicit constants). The statements are those of the Phase 1 skeleton.
+- *Owner question (not a change): ghost cells of `reconstruct`.* `reconstruct` has no spacing argument, so
+  `neumann left right` acts at unit spacing (`left`, `right` are differences per cell) and `oneSided`, which has no
+  ghost values, reads the nearest cell (constant extrapolation, first order at the boundary cells). Options:
+  (a) keep as built and document it; (b) add a spacing `h` to `reconstruct` / `reconstructInPlace` (public
+  signature change) so that `neumann` is a derivative; (c) a higher-order one-sided extrapolation for `oneSided`.
+  Recommendation: (a) now, since the interior reconstruction and Phase 6 (whose `rhs` has `h` and can pass
+  ghost values itself) do not depend on it, and decide (b) together with Phase 6's boundary treatment.
 
 ## Phase 6: Scalar conservation laws by the method of lines
 

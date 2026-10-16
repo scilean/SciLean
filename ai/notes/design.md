@@ -1213,6 +1213,17 @@ indices, the boundary nodes by `nodeSumBy`). `toMatrix` applies the operator wit
 `lower[0] = 0`, `upper[n−1] = 0`. `poisson1D h f left right` solves `−laplacian1D = f` by
 `solveTridiagonal` on the negated band, with the boundary values moved to the right-hand side.
 
+*As built (Phase 5).* The five window formulas (`eno2Window`, `eno3Window`, `weno3Window`, `weno5Window`,
+`wenoZ5Window`) give the value at the right interface of the centre cell of five cell averages `v0 … v4`: the
+substencil values `qₖ` are the coefficient tables `c_{rj}` (ENO picks the shift by the undivided differences, ties
+to the left; WENO computes `βₖ` of Jiang–Shu, `αₖ`, and `(∑ αₖ qₖ)/∑ αₖ`), with `x ^ 2` as `sq` and `(ε + β) ^ p` as
+`powNat` to avoid libm `pow` at `Float`. `interfaceValues method get i` is generic in the reader `get : ℤ → R` and
+returns `(u⁻, u⁺)`, the second one the same formula on the mirrored window `get (i+3) … get (i-1)`, so Phase 6 can
+reuse it on split fluxes. The ghost reads are `Stencil.read bc 1` (periodic modulo `n`; Dirichlet linear
+extrapolation; Neumann at unit spacing; `oneSided` the nearest cell), used only where the window leaves
+`2 ≤ i`, `i + 3 < n`; the interior reads `ū` directly. `reconstructInPlace` is a single `for_all_fast` loop that
+writes each entry of both buffers once and never reads them.
+
 ## 6. How the areas use each other
 
 | User | Uses | How |

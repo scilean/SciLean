@@ -162,7 +162,7 @@
   {
    "id": "pde",
    "title": "Finite differences and conservation laws",
-   "note": "Stencils (Fornberg weights, the named stencils, apply with every boundary) and the numerical differentiation of functions (derivative, gradient, jacobian, hessian) are implemented and proved; the grid operators, ENO/WENO, conservation laws and compact schemes are the public API skeleton (bodies sorry). SciPy has no equivalents beyond sparse.diags and linalg.solve_banded (assembling and solving banded operators); GSL has only gsl_deriv_* (row diff.finite). The Python packages findiff (stencils and operators on grids) and pyweno (WENO reconstruction) are the nearest Python counterparts and are not part of SciPy."
+   "note": "Stencils (Fornberg weights, the named stencils, apply with every boundary) and the numerical differentiation of functions (derivative, gradient, jacobian, hessian) are implemented and proved; the grid operators and the ENO/WENO reconstruction (ENO2/3, WENO3, WENO5-JS, WENO-Z with every boundary) are implemented, proved and tested; conservation laws and compact schemes are the public API skeleton (bodies sorry). SciPy has no equivalents beyond sparse.diags and linalg.solve_banded (assembling and solving banded operators); GSL has only gsl_deriv_* (row diff.finite). The Python packages findiff (stencils and operators on grids) and pyweno (WENO reconstruction) are the nearest Python counterparts and are not part of SciPy."
   }
  ],
  "rows": [
@@ -3849,11 +3849,12 @@
    "id": "pde.weno",
    "area": "pde",
    "functionality": "ENO and WENO reconstruction from cell averages (ENO2/3, WENO3, WENO5-JS, WENO-Z)",
-   "status": "api",
+   "status": "done",
    "bench": true,
    "scilean": [
     {
-     "fn": "FinDiff.reconstruct"
+     "fn": "FinDiff.reconstruct",
+     "note": "ENO2, ENO3, WENO3, WENO5-JS and WENO-Z, left- and right-biased interface values from cell averages, periodic, Dirichlet, Neumann and one-sided ghost rules; polynomial exactness, convexity and fifth order proved at ℝ"
     },
     {
      "fn": "FinDiff.reconstructInPlace"

@@ -189,6 +189,19 @@ tridiagonal system and succeeds for `h ≠ 0`. They are tested against `scipy.sp
 `cg` iteration counts (31, 66, 132, 266 for `b = 1` at `n = 16 … 128`) with measured second order, and benchmarked
 (`pde.operators`: the 2D Laplacian at `512 × 512` about 2.6× NumPy, the `cg` solves at `128 × 128`). The `oneSided`
 decision (b): boundary rows keep the formal order, using a window of `max k (order + derivative)` nodes.
+Phase 5 is done: `reconstruct` / `reconstructInPlace` return the left and right interface values `(u⁻, u⁺)` of
+cell averages for the five methods (`eno2`, `eno3`, `weno3`, `weno5` Jiang–Shu, `wenoZ5`; any `ε`, `p`) with
+periodic, Dirichlet, Neumann (at unit spacing) and one-sided (nearest cell) ghost cells, in one loop that writes
+both buffers once. The `ReconstructionSpec` theorems are all proved (no `sorry`, axioms only `propext`,
+`Classical.choice`, `Quot.sound`), including the two that were planned `Proof: hard`: the substencil coefficients and
+their exactness, positivity, normalization and the min/max bound of the weights, polynomial exactness of every
+method, `reconstruct_periodic` / `reconstructInPlace_eq`, and the smooth-data weight bounds and the fifth order
+of WENO5-JS and WENO-Z with explicit constants (for fixed `ε`, `h ≤ 1`; the constants grow like `ε^{-p}`). They are
+tested against a NumPy model of the same formulas (the 9 configurations × 4 boundaries), exact polynomial
+reconstructions (degree `< r` to `2e-16`), measured orders on `sin` (ENO2 2, ENO3 3, WENO5 and WENO-Z 5, WENO-Z about
+6× more accurate) and the overshoot on steps (`≤ 1e-11` for the default `ε`), and benchmarked (`pde.weno`: WENO5 at
+`n = 10⁵`, about 2.5–4.5× faster than vectorized NumPy). The cell-average conventions, the ghost rules (an open
+question for the owner) and the numbers are in the plan note.
 
 ## Build
 

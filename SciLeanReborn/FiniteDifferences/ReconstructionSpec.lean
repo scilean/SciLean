@@ -21,8 +21,8 @@ compute and what they guarantee, stated against the Theory definitions of
 the cell averages `ū_{i-2}, …, ū_{i+2}` around the cell `i = [a, a + h]` (position `2`), whose
 right interface is `a + h`; `windowValue method v` is the left-biased value there.
 
-The statements are the contract of the skeleton: their proofs are `sorry` until the phase that
-fills the topic in.
+The statements are the contract of the topic; all of them are proved (axioms only `propext`,
+`Classical.choice`, `Quot.sound`).
 -/
 
 @[expose] public section
