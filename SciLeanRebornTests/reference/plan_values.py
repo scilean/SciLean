@@ -2303,3 +2303,129 @@ print("]")
 wum, wup = reconstruct_model("weno5", 1e-6, 2, ("dirichlet", 0.0, 1.0), [0.0, 0, 0, 0, 1, 1, 1, 1])
 print("wenoStep (weno5, dirichlet 0 1, the step):\n  u^-", [repr(x) for x in wum],
       "\n  u^+", [repr(x) for x in wup])
+
+# Finite differences: the accuracy of the reconstruction (`testReconstructAccuracy` of
+# `SciLeanRebornTests/FiniteDifferences.lean`); the model is `reconstruct_model` above.
+print(f"finite differences: reconstruction accuracy (NumPy {np.__version__})")
+import math
+
+ACC_METHODS = [("eno2", 0, 0, 2), ("eno3", 0, 0, 3), ("weno3", 1e-6, 2, 2),
+               ("weno5", 1e-6, 2, 3), ("wenoZ5", 1e-40, 1, 3)]  # (method, eps, p, r = ghostCells)
+
+# (a) exact cell averages of the polynomial `sum_k c_k y^k` of degree d on the cells
+# `[x0 + i h, x0 + (i + 1) h]`, h = 1/2, x0 = -1, n = 12 cells: `((P(b) - P(a)) / h`,
+# `P(t) = sum_k c_k t^(k+1) / (k+1)`. The interfaces whose windows lie inside the grid are
+# `i = 2 .. n - 4`; the error is measured against `p(x_{i+1/2})` relative to `1 + sum |c_k| |x|^k`.
+POLY_C = [1.5, -2.25, 0.8, 1.2, -0.6, 0.9]
+POLY_N, POLY_X0, POLY_H = 12, -1.0, 0.5
+
+
+def poly_eval(c, x):
+    return sum(ck * x ** k for k, ck in enumerate(c))
+
+
+def poly_scale(c, x):
+    return 1 + sum(abs(ck) * abs(x) ** k for k, ck in enumerate(c))
+
+
+def poly_cells(c):
+    P = lambda t: sum(ck * t ** (k + 1) / (k + 1) for k, ck in enumerate(c))
+    return [(P(POLY_X0 + (i + 1) * POLY_H) - P(POLY_X0 + i * POLY_H)) / POLY_H
+            for i in range(POLY_N)]
+
+
+def poly_error(c, rec):
+    """The largest scaled error of `rec = (u^-, u^+)` at the interfaces `2 .. n - 4`."""
+    um, up = rec
+    e = 0.0
+    for i in range(2, POLY_N - 3):
+        x = POLY_X0 + (i + 1) * POLY_H
+        s = poly_scale(c, x)
+        e = max(e, abs(um[i] - poly_eval(c, x)) / s, abs(up[i] - poly_eval(c, x)) / s)
+    return e
+
+
+def linear5(u):
+    """The linear 5-cell combination `(2 v0 - 13 v1 + 47 v2 + 27 v3 - 3 v4) / 60` (the weights
+    `d` of the three substencils), `u^-` at the interfaces `2 .. n - 3`."""
+    return [(2 * u[i - 2] - 13 * u[i - 1] + 47 * u[i] + 27 * u[i + 1] - 3 * u[i + 2]) / 60
+            if 2 <= i <= len(u) - 3 else 0.0 for i in range(len(u))]
+
+
+print("(a) exact polynomial reconstructions (scaled max error, degrees 0 .. r, r = ghostCells):")
+for (m, e, p, r) in ACC_METHODS:
+    errs = []
+    for d in range(r + 1):
+        c = POLY_C[:d + 1]
+        errs.append(poly_error(c, reconstruct_model(m, e, p, ("oneSided",), poly_cells(c))))
+    print(f"  {m} (r = {r}): degrees 0 .. {r}: {['%.2e' % x for x in errs]}")
+    assert all(x < 1e-13 for x in errs[:r]) and errs[r] > 1e-5
+print("  linear 5-cell combination, degrees 0 .. 5:")
+lin_errs = []
+for d in range(6):
+    c = POLY_C[:d + 1]
+    um = linear5(poly_cells(c))
+    um = (um, um)
+    lin_errs.append(poly_error(c, um))
+print(f"    {['%.2e' % x for x in lin_errs]}")
+assert all(x < 1e-13 for x in lin_errs[:5]) and lin_errs[5] > 1e-5
+
+# (b) periodic cell averages of `sin` on `[0, 2 pi)`, `(cos a - cos (a + h)) / h`, `h = 2 pi / n`,
+# a = i h: the max error of `u^-` and `u^+` against `sin ((i + 1) h)` over all interfaces
+SIN_NS = [16, 32, 64, 128, 256, 512, 1024]
+
+
+def sin_cells(n):
+    h = 6.283185307179586 / n
+    return [(math.cos(i * h) - math.cos(i * h + h)) / h for i in range(n)]
+
+
+def sin_errors(m, e, p, ns=SIN_NS, near=None):
+    """`near = k`: only the interfaces within `k h` of `pi / 2`."""
+    out = []
+    for n in ns:
+        h = 6.283185307179586 / n
+        um, up = reconstruct_model(m, e, p, ("periodic",), sin_cells(n))
+        idx = [i for i in range(n) if near is None or abs((i + 1) * h - 1.5707963267948966) <= near * h]
+        out.append(max(max(abs(um[i] - math.sin((i + 1) * h)), abs(up[i] - math.sin((i + 1) * h)))
+                       for i in idx))
+    return out
+
+
+def orders(errs):
+    return [math.log2(a / b) for a, b in zip(errs, errs[1:])]
+
+
+print("(b) periodic cell averages of sin, n = 16 .. 1024: max errors and observed orders")
+SIN_ERRS = []
+for (m, e, p, r) in ACC_METHODS:
+    errs = sin_errors(m, e, p)
+    SIN_ERRS.append(errs)
+    print(f"  {m} eps {e} p {p}: {['%.3e' % x for x in errs]}\n    orders {['%.2f' % o for o in orders(errs)]}")
+# (b') WENO-Z against WENO-JS at the critical point `x = pi / 2` of sin: the interfaces within `3 h`
+CRIT_NS = [16, 32, 64, 128, 256, 512]
+CRIT_ERRS = []
+print("(b') interfaces within 3 h of pi / 2:")
+for (m, e, p) in [("weno5", 1e-6, 2), ("wenoZ5", 1e-40, 1), ("weno5", 1e-12, 2), ("wenoZ5", 1e-6, 2)]:
+    errs = sin_errors(m, e, p, CRIT_NS, near=3)
+    CRIT_ERRS.append(errs)
+    print(f"  {m} eps {e} p {p}: {['%.3e' % x for x in errs]}\n    orders {['%.2f' % o for o in orders(errs)]}")
+print("  WENO-JS / WENO-Z error ratio:", ["%.2f" % (a / b) for a, b in zip(CRIT_ERRS[0], CRIT_ERRS[1])])
+
+# (c) a step with Dirichlet ghost values `0` and `1`: the overshoot `max u - 1` and the undershoot
+# `-min u` over all `2 n` interface values, for the nine configurations of `reconstructConfigs`
+STEPS = [[0.0, 0, 0, 0, 1, 1, 1, 1], [0.0, 0, 0, 0, 0.5, 1, 1, 1]]
+STEP_OVER = []
+print("(c) step overshoot / undershoot (data 0 0 0 0 1 1 1 1 and 0 0 0 0 0.5 1 1 1):")
+for u in STEPS:
+    row = []
+    for (m, e, p) in REC_CONFIGS:
+        um, up = reconstruct_model(m, e, p, ("dirichlet", 0.0, 1.0), u)
+        a = um + up
+        row.append((max(a) - 1, -min(a)))
+        print(f"  jump cell {u[4]}: {m} eps {e} p {p}: over {row[-1][0]:.3e}, under {row[-1][1]:.3e}")
+    STEP_OVER.append(row)
+# the reference tables of `testReconstructAccuracy` (full precision), in the order of the Lean test
+print("sinErrRef =", [[float(x) for x in row] for row in SIN_ERRS])
+print("critErrRef =", [[float(x) for x in row] for row in CRIT_ERRS])
+print("stepOverRef =", [[[float(a), float(b)] for (a, b) in row] for row in STEP_OVER])

@@ -22,7 +22,10 @@ exact quadratic), the Poisson problems (`testPoisson`: the measured orders of `p
 the automatic step (`testSciPy`) and the examples `sinDerivative`, `jacobianExample`,
 `rosenbrockFD` and `circleLineFD` (`testExamples`), and the reconstruction `reconstruct` and
 `reconstructInPlace` for the five methods and the four boundaries against the NumPy model
-(`testReconstruct`; the in-place variant bitwise the pure one, and the values of `wenoStep`).
+(`testReconstruct`; the in-place variant bitwise the pure one, and the values of `wenoStep`), and
+the accuracy of the reconstruction (`testReconstructAccuracy`: exact polynomials of degree `< r`,
+the measured orders on `sin`, WENO-Z against WENO-JS at the critical point of `sin`, the overshoot
+on steps).
 
 Filled in by the phases of `ai/notes/scilean_reborn_findiff_plan.md`, each against reference
 values of `reference/plan_values.py`:
@@ -44,8 +47,9 @@ values of `reference/plan_values.py`:
   and the four boundaries on `n = 1, 2, 3, 7` cells against `reconstruct_model` (NumPy, the
   formulas of `Impl/Reconstruction.lean` and the ghost rules of `Stencil.read bc 1`, itself
   checked in the script against the exact cell averages of polynomials), `reconstructInPlace`
-  bitwise `reconstruct`, `Examples.wenoStep`; later: exactness on cell averages of polynomials,
-  the measured orders.
+  bitwise `reconstruct`, `Examples.wenoStep`; `testReconstructAccuracy`: exactness on the cell
+  averages of polynomials of degree `< r`, the measured orders on `sin`, WENO-Z against WENO-JS at
+  `x = π/2`, the overshoot on steps (Findings of Phase 5).
 * Conservation laws (Phase 6): the convergence order of WENO5 + SSP-RK3 on linear advection,
   the Burgers shock and rarefaction, `∑ uᵢ` conserved.
 * Compact schemes (Phase 7): the order of the sixth-order derivative against NumPy and
@@ -2180,6 +2184,216 @@ def testReconstruct : IO Unit := do
   IO.println s!"wenoStep: u⁻ {entries sm}, u⁺ {entries sp} (relative error to the model {e})"
   expect "wenoStep" (e ≤ 1e-14) s!"relative error {e}"
 
+/-- The maximum errors of `u⁻` and `u⁺` against `sin` at the interfaces for the periodic cell averages
+of `sin` on `[0, 2π)` (`sin_errors` of `reference/plan_values.py`), `n = 16, 32, …, 1024`, for the
+methods `eno2`, `eno3`, `weno3`, `weno5`, `wenoZ5` with the default parameters
+(`accuracyMethods`). -/
+def sinErrRef : List (List Float) :=
+  [
+   [0.05061582589314706, 0.012801570740976542, 0.0032096663634227918, 0.0008029969445078056,
+    0.00020078551993418792, 5.019864793820439e-05, 1.2549803721118025e-05],
+   [0.004918376301124087, 0.0006267826373746365, 7.87264627539684e-05, 9.852672245725286e-06,
+    1.2319550440947533e-06, 1.540059794315881e-07, 1.925111234664638e-08],
+   [0.050615825586931784, 0.012801552802135241, 0.003208565593552426, 0.0007530639003852091,
+    8.565949356886815e-05, 5.235909883438694e-06, 3.137330830682572e-07],
+   [0.001052273114729083, 3.4078141496813704e-05, 1.0649036549226417e-06, 3.3247749381377257e-08,
+    1.0376721732742875e-09, 3.229020502740855e-11, 1.0061118604909325e-12],
+   [0.00016452621598880607, 4.852146535286597e-06, 1.517057816093622e-07, 4.747327966716055e-09,
+    1.484167489772729e-10, 4.6434904532599575e-12, 1.633831958613996e-13]
+  ]
+
+/-- The same restricted to the interfaces within `3 h` of the critical point `x = π / 2`, for
+`n = 16, …, 512` (`sin_errors` with `near = 3`): `weno5` (`ε = 1e-6`, `p = 2`), `wenoZ5` (`ε = 1e-40`,
+`p = 1`), `weno5` with `ε = 1e-12`, `wenoZ5` with `ε = 1e-6`, `p = 2`. -/
+def critErrRef : List (List Float) :=
+  [
+   [0.0010449278669746875, 1.7960885589030084e-05, 2.767044479101699e-07, 4.257104224691943e-09,
+    5.7742921555359317e-11, 2.0194956817931597e-13],
+   [0.00016262456638804768, 3.2153842431936752e-06, 5.103259481664679e-08, 7.990059724960474e-10,
+    1.2492784584594574e-11, 1.417754802446325e-13],
+   [0.0010449334941706745, 1.7961784860243135e-05, 2.768955580378929e-07, 4.302312395232377e-09,
+    6.712363997962711e-11, 5.642153411145046e-13],
+   [0.0001490549989379697, 3.0255537657453146e-06, 5.014082049559221e-08, 7.953723235587518e-10,
+    1.2478684752181834e-11, 1.4166445794216997e-13]
+  ]
+
+/-- The overshoot `max u - 1` and the undershoot `-min u` of the two steps of `testReconstructAccuracy`
+for the nine methods of `reconstructConfigs` (the pairs `(over, under)` one after the other),
+`dirichlet 0 1`, the jump cell `1` and `1/2` (`STEP_OVER` of `reference/plan_values.py`). -/
+def stepOverRef : List (List Float) :=
+  [
+   [0.0, 0.0, 0.0, 0.0, 2.5002222514558525e-13, 2.4999950000062504e-13, 0.0024630541871921707,
+    0.0024630541871921187, 2.1249668691325496e-13, 2.1249970375007774e-13, 1.4494059397129888e-07,
+    1.449405938890864e-07, 3.33510996597397e-13, 3.3333333333258755e-13, 0.0, 5.166666666666667e-41,
+    2.6756374893466273e-13, 2.67499703749934e-13],
+   [0.0, 0.0, 0.0, 0.0, 1.999955756559757e-12, 1.99998400008e-12, 0.004716981132075526,
+    0.0047169811320754715, 2.8335112034483245e-12, 2.8333136667050565e-12, 8.858845586434683e-06,
+    8.858845586402346e-06, 8.333334022836425e-13, 8.333333333243889e-13, 0.0,
+    1.8333333333333334e-40, 6.8332006719629135e-12, 6.8333136662472794e-12]
+  ]
+
+/-- The five methods of the accuracy tests with the default parameters, in the order of
+`sinErrRef`. -/
+def accuracyMethods : List (Reconstruction Float) :=
+  [.eno2, .eno3, .weno3 1e-6 2, .weno5 1e-6 2, .wenoZ5 1e-40 1]
+
+/-- The names of `accuracyMethods`. -/
+def accuracyNames : List String := ["eno2", "eno3", "weno3", "weno5", "wenoZ5"]
+
+/-- The coefficients `c_k` of the test polynomial `∑ₖ cₖ yᵏ` (the polynomial of degree `d` uses the
+first `d + 1`; `POLY_C` of `reference/plan_values.py`). -/
+def polyCoeffs : List Float := [1.5, -2.25, 0.8, 1.2, -0.6, 0.9]
+
+/-- The number of cells of the polynomial data: the cells `[-1 + i / 2, -1 + (i + 1) / 2]`. -/
+abbrev polyN : ℕ := 12
+
+/-- The polynomial `∑ₖ cₖ xᵏ`. -/
+def polyEval (c : List Float) (x : Float) : Float :=
+  c.zipIdx.foldl (fun acc (ck, k) => acc + ck * x ^ k) 0
+
+/-- The scale `1 + ∑ₖ |cₖ| |x|ᵏ` the errors are measured in. -/
+def polyScale (c : List Float) (x : Float) : Float :=
+  1 + c.zipIdx.foldl (fun acc (ck, k) => acc + ck.abs * x.abs ^ k) 0
+
+/-- The exact cell averages of `∑ₖ cₖ yᵏ`: `(P b - P a) / h` with the antiderivative
+`P t = ∑ₖ cₖ t^{k+1} / (k + 1)`. -/
+def polyCells (c : List Float) : Float^[polyN] :=
+  let P (t : Float) : Float :=
+    c.zipIdx.foldl (fun acc (ck, k) => acc + ck * t ^ (k + 1) / (k + 1 : ℕ).toFloat) 0
+  Tensor.ofFn fun i : Fin polyN => (P (-1 + (i.1 + 1).toFloat * 0.5) - P (-1 + i.1.toFloat * 0.5)) / 0.5
+
+/-- The interfaces `i = 2, …, n - 4` whose windows (`ū_{i-2}, …, ū_{i+3}`) lie inside the grid, with
+the interface point `xᵢ₊₁/₂ = -1 + (i + 1) / 2`. -/
+def polyInterfaces : List ℕ := List.range' 2 (polyN - 5)
+
+/-- The largest error of the interface values `v i` (one per `i ∈ polyInterfaces`) against the
+polynomial `c`, relative to `polyScale c x`. -/
+def polyError (c : List Float) (v : ℕ → Float) : Float :=
+  polyInterfaces.foldl (fun e i =>
+    let x : Float := -1 + (i + 1).toFloat * 0.5
+    max e ((v i - polyEval c x).abs / polyScale c x)) 0
+
+/-- The linear 5-cell combination `(2 v₀ - 13 v₁ + 47 v₂ + 27 v₃ - 3 v₄) / 60` (the substencil
+values with the linear weights `d = (1/10, 3/5, 3/10)`) of the cells `l`, at the interface `i`. -/
+def linear5 (l : List Float) (i : ℕ) : Float :=
+  (2 * l[i - 2]! - 13 * l[i - 1]! + 47 * l[i]! + 27 * l[i + 1]! - 3 * l[i + 2]!) / 60
+
+/-- The periodic cell averages `(cos a - cos (a + h)) / h` of `sin` on the `n` cells of `[0, 2π)`. -/
+def sinCells (n : ℕ) : Float^[n] :=
+  let h : Float := 6.283185307179586 / n.toFloat
+  Tensor.ofFn fun i : Fin n =>
+    (Float.cos (i.1.toFloat * h) - Float.cos (i.1.toFloat * h + h)) / h
+
+/-- The largest error of `u⁻` and `u⁺` of `method` against `sin` at the interfaces
+`x = (i + 1) h`, on `sinCells n` for each `n` of `ns`; with `near = some k` only the interfaces
+within `k h` of `π / 2`. -/
+def sinErrors (method : Reconstruction Float) (ns : List ℕ) (near : Option Float := none) :
+    List Float :=
+  ns.map fun n =>
+    let h : Float := 6.283185307179586 / n.toFloat
+    let (um, up) := reconstruct method .periodic (sinCells n)
+    (List.finRange n).foldl (fun e i =>
+      let x : Float := (i.1 + 1).toFloat * h
+      let used : Bool := match near with
+        | none => true
+        | some k => (x - 1.5707963267948966).abs ≤ k * h
+      if used then max e (max (um.get i - Float.sin x).abs (up.get i - Float.sin x).abs) else e) 0
+
+/-- `got` against `want` entrywise, `|g - w| ≤ 1e-6 w + 1e-13` (the errors near rounding are not
+reproduced to more than the absolute floor). -/
+def closeErrors (got want : List Float) : Bool :=
+  (got.zip want).all fun (g, w) => (g - w).abs ≤ 1e-6 * w.abs + 1e-13
+
+/-- The largest overshoot bound `max u - 1` and undershoot bound `-min u` allowed for the nine
+methods of `reconstructConfigs` on the steps: rounding-level (`ε` small) for most, larger for
+the large `ε` (measured `2.5e-3` / `4.7e-3` for `weno3 1e-2 1` and `1.4e-7` / `8.9e-6` for
+`weno5 1e-2 3`). -/
+def stepBounds : List Float := [1e-12, 1e-12, 1e-10, 1e-2, 1e-10, 1e-4, 1e-10, 1e-12, 1e-10]
+
+/-- The accuracy of `reconstruct`.
+
+(a) Exactness: the cell averages of a polynomial of degree `d` (`polyCells`, `12` cells of width
+`1/2`) are reconstructed to `p (xᵢ₊₁/₂)` at the interfaces whose windows are inside the grid, for
+every `d < r = ghostCells` and both `u⁻` and `u⁺` (error relative to `polyScale` at most `1e-13`);
+at `d = r` the error is far above rounding (`≥ 1e-5`, the nonlinear weights, and for ENO the
+stencil, do not reproduce it), while the linear 5-cell combination reproduces `d ≤ 4`.
+
+(b) The periodic cell averages of `sin` (`n = 16, …, 1024`): the maximal errors against the model
+(`sinErrRef`, `1e-6` relative), the observed orders (`eno2` 2, `eno3` 3, `weno3` at least 3 at
+the finest sizes, `weno5` and `wenoZ5` 5 for `n = 16, …, 512`), `wenoZ5` not worse than `weno5`.
+At the critical point of `sin`, `x = π / 2` (the interfaces within `3 h`), `wenoZ5` is not worse than
+`weno5` (for `ε = 1e-6` and `1e-12`), and both keep order `≥ 5.5`.
+
+(c) Two steps with the ghost values `0` and `1` (`0 0 0 0 1 1 1 1`, and the jump cell `1/2`): the
+overshoot and the undershoot of all interface values of the nine methods, against the model and
+`stepBounds`. -/
+def testReconstructAccuracy : IO Unit := do
+  -- (a) exact polynomials
+  for (method, name) in accuracyMethods.zip accuracyNames do
+    let r := method.ghostCells
+    let mut errs : List Float := []
+    for d in List.range (r + 1) do
+      let c := polyCoeffs.take (d + 1)
+      let (um, up) := reconstruct method .oneSided (polyCells c)
+      errs := errs ++ [max (polyError c fun i => um.get ⟨i % polyN, Nat.mod_lt _ (by decide)⟩)
+        (polyError c fun i => up.get ⟨i % polyN, Nat.mod_lt _ (by decide)⟩)]
+    IO.println s!"polynomial exactness {name} (r = {r}): errors for degrees 0 … {r}: {errs.map sci}"
+    expect s!"polynomial exactness {name} degree < r" ((errs.take r).all (· ≤ 1e-13)) s!"{errs}"
+    expect s!"polynomial {name} degree r is not reproduced" (errs[r]! ≥ 1e-5) s!"{errs}"
+  let linErrs := (List.range 6).map fun d =>
+    let c := polyCoeffs.take (d + 1)
+    let l := entries (polyCells c)
+    polyError c (linear5 l)
+  IO.println s!"linear 5-cell combination: errors for degrees 0 … 5: {linErrs.map sci}"
+  expect "linear 5-cell combination exact for degree ≤ 4" ((linErrs.take 5).all (· ≤ 1e-13))
+    s!"{linErrs}"
+  expect "linear 5-cell combination not exact for degree 5" (linErrs[5]! ≥ 1e-5) s!"{linErrs}"
+  -- (b) orders on sin
+  let sinNs : List ℕ := [16, 32, 64, 128, 256, 512, 1024]
+  let mut allErrs : List (List Float) := []
+  for ((method, name), mi) in (accuracyMethods.zip accuracyNames).zipIdx do
+    let errs := sinErrors method sinNs
+    let ords := observedOrders errs
+    allErrs := allErrs ++ [errs]
+    IO.println s!"sin {name}: errors {errs.map sci}, orders {ords}"
+    expect s!"sin {name} against the model" (closeErrors errs (sinErrRef[mi]!)) s!"{errs}"
+    match mi with
+    | 0 => expect "sin eno2 order" (inBand ords 1.9 2.1) s!"{ords}"
+    | 1 => expect "sin eno3 order" (inBand ords 2.9 3.1) s!"{ords}"
+    | 2 => expect "sin weno3 order" (inBand (ords.drop 4) 3.0 5.0) s!"{ords}"
+    | _ => expect s!"sin {name} order" (inBand (ords.take 5) 4.8 5.3) s!"{ords}"
+  expect "sin wenoZ5 not worse than weno5"
+    (((allErrs[4]!).zip (allErrs[3]!)).all fun (z, js) => z ≤ js) s!"{allErrs}"
+  -- (b') the critical point of sin
+  let critNs : List ℕ := [16, 32, 64, 128, 256, 512]
+  let critMethods : List (Reconstruction Float) :=
+    [.weno5 1e-6 2, .wenoZ5 1e-40 1, .weno5 1e-12 2, .wenoZ5 1e-6 2]
+  let crit := critMethods.map fun m => sinErrors m critNs (some 3)
+  for (errs, ci) in crit.zipIdx do
+    IO.println s!"sin near π/2, method {ci}: errors {errs.map sci}, orders {observedOrders errs}"
+    expect s!"sin near π/2 {ci} against the model" (closeErrors errs (critErrRef[ci]!)) s!"{errs}"
+    expect s!"sin near π/2 {ci} order" (inBand ((observedOrders errs).take 4) 5.5 6.5)
+      s!"{observedOrders errs}"
+  IO.println s!"sin near π/2: weno5 / wenoZ5 error ratios {((crit[0]!).zipWith (· / ·) (crit[1]!))}"
+  for (js, zi) in [(0, 1), (0, 3), (2, 1), (2, 3)] do
+    expect s!"wenoZ5 {zi} not worse than weno5 {js} near π/2"
+      (((crit[zi]!).zip (crit[js]!)).all fun (z, e) => z ≤ e) s!"{crit}"
+  -- (c) steps
+  let steps : List (Float^[8]) := [⊞[0.0, 0, 0, 0, 1, 1, 1, 1], ⊞[0.0, 0, 0, 0, 0.5, 1, 1, 1]]
+  for (u, si) in steps.zipIdx do
+    for (method, mi) in reconstructConfigs.zipIdx do
+      let (um, up) := reconstruct method (.dirichlet 0 1) u
+      let a := entries um ++ entries up
+      let hi := a.foldl max (a[0]!) - 1
+      let lo := -(a.foldl min (a[0]!))
+      IO.println s!"step {si} method {mi}: overshoot {sci hi}, undershoot {sci lo}"
+      let want := (stepOverRef[si]!)
+      expect s!"step {si} method {mi} against the model"
+        ((hi - want[2 * mi]!).abs ≤ 1e-14 && (lo - want[2 * mi + 1]!).abs ≤ 1e-14)
+        s!"{hi}, {lo} vs {want[2 * mi]!}, {want[2 * mi + 1]!}"
+      expect s!"step {si} method {mi} overshoot" (hi ≤ stepBounds[mi]!) s!"{hi}"
+      expect s!"step {si} method {mi} undershoot" (lo ≤ stepBounds[mi]!) s!"{lo}"
+
 /-- Runs the tests of this module. -/
 def run : IO Unit := do
   testTypes
@@ -2193,5 +2407,6 @@ def run : IO Unit := do
   testSciPy
   testExamples
   testReconstruct
+  testReconstructAccuracy
 
 end SciLeanRebornTests.FinDiff

@@ -919,6 +919,56 @@ non-oscillation on a step (overshoot measured, in Findings). Comparison row `pde
   `1e-14` (relative to `1 + |value|`), and `reconstructInPlace` into nonzero buffers with `reconstruct`
   bitwise.
 
+**Findings** (Phase 5, measured by `testReconstructAccuracy` and the matching section of
+`reference/plan_values.py`, NumPy 2.3.3; the Lean `Float` run and the NumPy model agree to the
+printed digits).
+
+- *Exact polynomials.* Cell averages of `∑ cₖ yᵏ` (exact, from the antiderivative; 12 cells of width
+  `1/2` from `-1`; `c = 1.5, -2.25, 0.8, 1.2, -0.6, 0.9`), interfaces whose windows lie inside the grid,
+  error of `u⁻` and `u⁺` relative to `1 + ∑ |cₖ| |x|ᵏ`: for every method and every degree `d < r`
+  (`r = ghostCells`) the error is at most `2.0e-16` (`0` for `d ≤ 1`). At `d = r` it is far above
+  rounding: `eno2` `3.5e-2`, `weno3` `3.1e-2` (degree 2); `eno3` `3.3e-2`, `weno5` `2.3e-2`, `wenoZ5`
+  `6.7e-3` (degree 3). The linear 5-cell combination `(2 v₀ - 13 v₁ + 47 v₂ + 27 v₃ - 3 v₄) / 60` (the
+  substencils with the linear weights) is exact for `d ≤ 4` (`≤ 1.3e-16`) and has `1.4e-2` at `d = 5`:
+  the nonlinear weights lose the degrees `r … 4` that the linear weights reproduce.
+- *Orders on `sin`* (periodic cell averages, max error of `u⁻` and `u⁺` over all interfaces,
+  `n = 16, 32, …, 1024`, observed orders `log₂ (eₙ / e₂ₙ)`):
+  - `eno2`: errors `5.06e-2 … 1.25e-5`, orders `1.98, 2.00, 2.00, 2.00, 2.00, 2.00`;
+  - `eno3`: `4.92e-3 … 1.93e-8`, orders `2.97, 2.99, 3.00, 3.00, 3.00, 3.00`;
+  - `weno3` (`ε = 1e-6`, `p = 2`): `5.06e-2 … 3.14e-7`, orders `1.98, 2.00, 2.09, 3.14, 4.03, 4.06`: the
+    scheme is second order while `β ≫ ε` picks a single substencil (as `eno2`) and reaches the
+    smooth-data regime only for `n ≥ 128`; at the finest sizes it is better than its formal order 3;
+  - `weno5` (`ε = 1e-6`, `p = 2`): `1.05e-3, 3.41e-5, 1.06e-6, 3.32e-8, 1.04e-9, 3.23e-11, 1.01e-12`,
+    orders `4.95, 5.00, 5.00, 5.00, 5.01, 5.00`;
+  - `wenoZ5` (`ε = 1e-40`, `p = 1`): `1.65e-4, 4.85e-6, 1.52e-7, 4.75e-9, 1.48e-10, 4.64e-12, 1.63e-13`,
+    orders `5.08, 5.00, 5.00, 5.00, 5.00, 4.83` (the last pair is at the rounding floor,
+    `eps / h ≈ 4e-14`, of the cell averages `(cos a - cos (a + h)) / h`); `wenoZ5` is about `6`–`7` times
+    more accurate than `weno5` at the same `n`. The tests assert the bands `[1.9, 2.1]`, `[2.9, 3.1]`,
+    `[4.8, 5.3]` for `n ≤ 512` and `≥ 3` for the last two orders of `weno3`.
+- *Critical point.* At the interfaces within `3 h` of `x = π/2` (where `sin' = 0`), `n = 16, …, 512`:
+  `weno5` JS (`ε = 1e-6`): `1.04e-3, 1.80e-5, 2.77e-7, 4.26e-9, 5.77e-11, 2.02e-13`; `wenoZ5` (`ε = 1e-40`,
+  `p = 1`): `1.63e-4, 3.22e-6, 5.10e-8, 7.99e-10, 1.25e-11, 1.42e-13`; the ratio JS / Z is `6.4, 5.6, 5.4,
+  5.3, 4.6, 1.4` (the last is the rounding floor). `weno5` with `ε = 1e-12` is nearly the same (`4.30e-9`
+  vs `4.26e-9` at `n = 128`, `6.7e-11` vs `5.8e-11` at `n = 256`, `5.6e-13` at `n = 512`); `wenoZ5` with `ε = 1e-6`, `p = 2` is `1.49e-4 … 1.42e-13`. Both keep the
+  observed order `≈ 6` (`5.9 … 6.2`; `sin` is odd about `π/2`, so the leading error term vanishes there):
+  with `sin` the JS scheme does *not* lose order at the critical point, and the comparison only shows
+  WENO-Z's smaller error constant (WENO-Z is not worse in any size and any of the 4 combinations, which
+  is asserted). The loss of order of WENO-JS at critical points of Henrick's `sin(π x - sin(π x) / π)`
+  was not measured (its cell averages have no closed form).
+- *Steps* (`dirichlet 0 1`, `ε`-defaults, all `2 n = 16` interface values; overshoot `max u - 1` and
+  undershoot `-min u`): `eno2` and `eno3` `0 / 0`; `weno3` `2.5e-13 / 2.5e-13` (`0 0 0 0 1 1 1 1`) and
+  `2.0e-12 / 2.0e-12` (jump cell `1/2`); `weno5` `2.1e-13` and `2.8e-12`; `wenoZ5` `0 / 5e-41` and
+  `0 / 1.8e-40`. The nonlinear weights `αₖ ∝ 1 / (ε + βₖ)^p` with `β ≥ 1/4` on the jump stencils give the
+  smooth stencil a weight `≈ 1e-12`, so the overshoots are at the size of `ε^p`, not a few percent as
+  for unlimited schemes. Large `ε` brings the linear weights back: `weno3` `ε = 1e-2`, `p = 1`
+  `2.5e-3` / `4.7e-3`, `weno5` `ε = 1e-2`, `p = 3` `1.4e-7` / `8.9e-6`; `weno5` `ε = 1e-12`, `p = 1`
+  `3.3e-13` / `8.3e-13`; `wenoZ5` `ε = 1e-6`, `p = 2` `2.7e-13` / `6.8e-12`. The tests assert
+  per-method bounds (`1e-12` for ENO and `wenoZ5` defaults, `1e-10` for the other small-`ε` WENO, `1e-2`
+  and `1e-4` for the two large-`ε` ones).
+- Test reference tables (`sinErrRef`, `critErrRef`, `stepOverRef`) are full-precision outputs of the
+  script; the Lean comparison is `|got - want| ≤ 1e-6 want + 1e-13` for the errors and `1e-14` absolute
+  for the step values.
+
 ## Phase 6: Scalar conservation laws by the method of lines
 
 Implement `ConservationLaws.lean`: the fluxes (`laxFriedrichs α`, `globalLaxFriedrichs`,
