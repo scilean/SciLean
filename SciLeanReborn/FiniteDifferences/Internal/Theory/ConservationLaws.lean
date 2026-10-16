@@ -15,6 +15,9 @@ Mathlib-only definitions (no NumLean) for `SciLeanReborn.FiniteDifferences.Conse
 * `laxFriedrichs`, `rusanov`: the numerical fluxes.
 * `globalSpeed`, `cflStep`: the maximal wave speed of grid data and the stable step.
 * `sspRK2Step`, `sspRK3Step`: the Shu–Osher forms of the SSP Runge–Kutta steps.
+* `fluxDifference`, `splitPlus`, `splitMinus`, `wenoFlux`, `musclSlope`, `musclStates`,
+  `musclFlux`: the semidiscrete flux-difference formula, with `F i` the flux at the interface
+  `i + 1/2`.
 -/
 
 @[expose] public section
@@ -71,5 +74,45 @@ noncomputable def sspRK3Step {V : Type*} [AddCommGroup V] [Module ℝ V] (L : �
   let u1 := u + h • L t u
   let u2 := (3 / 4 : ℝ) • u + (1 / 4 : ℝ) • (u1 + h • L (t + h) u1)
   (1 / 3 : ℝ) • u + (2 / 3 : ℝ) • (u2 + h • L (t + h / 2) u2)
+
+/-! ### The semidiscrete scheme
+
+The grid data is `v : ℤ → ℝ`, the cell `i` has the interfaces `i - 1/2` and `i + 1/2`, and `F i`
+is the flux at the interface `i + 1/2`. -/
+
+/-- The right-hand side of the semidiscrete scheme in cell `i`: `-(F_{i+1/2} - F_{i-1/2}) / h`,
+with `F i` the flux at the interface `i + 1/2`. -/
+noncomputable def fluxDifference (F : ℤ → ℝ) (h : ℝ) (i : ℤ) : ℝ :=
+  -(F i - F (i - 1)) / h
+
+/-- The flux splitting `f⁺(u) = (f u + α u) / 2`. -/
+noncomputable def splitPlus (f : ℝ → ℝ) (α u : ℝ) : ℝ :=
+  (f u + α * u) / 2
+
+/-- The flux splitting `f⁻(u) = (f u - α u) / 2`. -/
+noncomputable def splitMinus (f : ℝ → ℝ) (α u : ℝ) : ℝ :=
+  (f u - α * u) / 2
+
+/-- The WENO flux at the interface `i + 1/2`: the reconstruction `rec` of a window of five values
+applied to `f⁺` on the window `v (i - 2), …, v (i + 2)` (left-biased) plus `rec` applied to `f⁻`
+on the mirrored window `v (i + 3), …, v (i - 1)` (right-biased). -/
+noncomputable def wenoFlux (rec : (Fin 5 → ℝ) → ℝ) (f : ℝ → ℝ) (α : ℝ) (v : ℤ → ℝ) (i : ℤ) : ℝ :=
+  rec (fun j => splitPlus f α (v (i + (j : ℕ) - 2))) +
+    rec (fun j => splitMinus f α (v (i + 3 - (j : ℕ))))
+
+/-- The limited slope `φ(r) (c - b)` of the cell with the neighbours `a` and `c`, with
+`r = (b - a) / (c - b)`; `0` where `c = b`. -/
+noncomputable def musclSlope (φ : ℝ → ℝ) (a b c : ℝ) : ℝ :=
+  if c - b = 0 then 0 else φ ((b - a) / (c - b)) * (c - b)
+
+/-- The MUSCL states at the interface `i + 1/2`: from the left, `vᵢ + slopeᵢ / 2`, and from the
+right, `vᵢ₊₁ - slopeᵢ₊₁ / 2`. -/
+noncomputable def musclStates (φ : ℝ → ℝ) (v : ℤ → ℝ) (i : ℤ) : ℝ × ℝ :=
+  (v i + musclSlope φ (v (i - 1)) (v i) (v (i + 1)) / 2,
+    v (i + 1) - musclSlope φ (v i) (v (i + 1)) (v (i + 2)) / 2)
+
+/-- The MUSCL flux at the interface `i + 1/2`: the numerical flux `F` of the two states. -/
+noncomputable def musclFlux (φ : ℝ → ℝ) (F : ℝ → ℝ → ℝ) (v : ℤ → ℝ) (i : ℤ) : ℝ :=
+  F (musclStates φ v i).1 (musclStates φ v i).2
 
 end SciLeanReborn.Theory.FinDiff
