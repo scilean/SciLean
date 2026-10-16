@@ -162,7 +162,7 @@
   {
    "id": "pde",
    "title": "Finite differences and conservation laws",
-   "note": "Stencils (Fornberg weights, the named stencils, apply with every boundary) and the numerical differentiation of functions (derivative, gradient, jacobian, hessian) are implemented and proved; the grid operators and the ENO/WENO reconstruction (ENO2/3, WENO3, WENO5-JS, WENO-Z with every boundary) are implemented, proved and tested; the scalar conservation laws by the method of lines (Lax–Friedrichs, global Lax–Friedrichs and Rusanov fluxes, four limiters, WENO5 flux splitting and MUSCL right-hand sides, SSP-RK2/3, Harten's lemma) are implemented, proved, tested and benchmarked; compact schemes are the public API skeleton (bodies sorry). SciPy has no equivalents beyond sparse.diags and linalg.solve_banded (assembling and solving banded operators); GSL has only gsl_deriv_* (row diff.finite). The Python packages findiff (stencils and operators on grids) and pyweno (WENO reconstruction) are the nearest Python counterparts and are not part of SciPy."
+   "note": "Stencils (Fornberg weights, the named stencils, apply with every boundary) and the numerical differentiation of functions (derivative, gradient, jacobian, hessian) are implemented and proved; the grid operators and the ENO/WENO reconstruction (ENO2/3, WENO3, WENO5-JS, WENO-Z with every boundary) are implemented, proved and tested; the scalar conservation laws by the method of lines (Lax–Friedrichs, global Lax–Friedrichs and Rusanov fluxes, four limiters, WENO5 flux splitting and MUSCL right-hand sides, SSP-RK2/3, Harten's lemma) are implemented, proved, tested and benchmarked; the compact (Padé) schemes of Lele (periodic and with one-sided closures) are implemented, proved, tested and benchmarked. SciPy has no equivalents beyond sparse.diags and linalg.solve_banded (assembling and solving banded operators); GSL has only gsl_deriv_* (row diff.finite). The Python packages findiff (stencils and operators on grids) and pyweno (WENO reconstruction) are the nearest Python counterparts and are not part of SciPy."
   }
  ],
  "rows": [
@@ -3921,14 +3921,16 @@
    "id": "pde.compact",
    "area": "pde",
    "functionality": "Compact (Padé) finite difference schemes of Lele: tridiagonal first and second derivatives",
-   "status": "api",
-   "bench": false,
+   "status": "done",
+   "bench": true,
    "scilean": [
     {
-     "fn": "FinDiff.Compact.applyPeriodic"
+     "fn": "FinDiff.Compact.applyPeriodic",
+     "note": "periodic compact derivative (cyclic tridiagonal solve); proved at ℝ: exactness on polynomials of degree ≤ 4 / 5 / 6, Taylor bounds of the interior schemes, strict diagonal dominance and unique solvability for |α| < 1/2, the solve satisfies the system"
     },
     {
-     "fn": "FinDiff.Compact.applyClosed"
+     "fn": "FinDiff.Compact.applyClosed",
+     "note": "non-periodic compact derivative with Lele's third-order one-sided closures (tridiagonal solve, none for n < 4); the solve satisfies the system, and solvability of the closures α₀ = 2 and α₀ = 11 (not diagonally dominant) is proved for first4, first6 (n ≥ 4) and second4 (n ≥ 5)"
     },
     {
      "fn": "FinDiff.Compact.first4"
@@ -3944,6 +3946,10 @@
     {
      "fn": "linalg.solve_banded",
      "note": "the tridiagonal solve only"
+    },
+    {
+     "fn": "linalg.solve_circulant",
+     "note": "the circulant solve only, not the periodic tridiagonal system by the cyclic Thomas algorithm"
     }
    ],
    "julia": [],

@@ -1240,6 +1240,20 @@ the convex combination of Euler steps (`sspRK2_step`, `sspRK3_step`). Performanc
 `pde.conservation` (Burgers, WENO5 + SSP-RK3, `n = 10⁴`, `t = 1`) runs at `≈ 52 ns` per interface, about 2×
 faster than vectorized NumPy.
 
+*As built (Phase 7).* `Impl.FinDiff.Compact.bands c periodic n` writes the arrays `(lower, diag, upper)` in one
+`for_all_fast` loop (`diag = 1`; periodic: `lower = upper = α`; closed: the coupling `narrowCoupling c` in rows `1` and
+`n - 2`, `cl.α₀` at the ends, `α` elsewhere), and `rightSide` is `Stencil.applyInPlace c.rhs .periodic` for the periodic
+case and, for the closed one, one loop that writes each row once: the closure reads `u[0] … u[3]` (`u[n-1] … u[n-4]`
+mirrored with the sign `(-1) ^ m`), rows `1` and `n - 2` use the narrow scheme (`first4` / `second4`, nearest
+neighbours), the others the interior stencil with the reads through `Stencil.read` at the real spacing. `applyPeriodic` is
+`solveCyclicTridiagonal`, `applyClosed` is `solveTridiagonal` (and `none` for `n < 4` or without a closure). At ℝ the
+solve is the unique solution of the Theory matrix (`cyclicMatrix`, `closedMatrix`), strictly diagonally dominant for
+`|α| < 1/2`, `|α₁| < 1/2`, `|α₀| < 1`; Lele's closures `α₀ = 2` and `α₀ = 11` are not, and their solvability is proved
+by an invariant on the pivots of the Thomas sweep (`second4` needs `n ≥ 5`: at `n = 4` its system is singular).
+Performance: building the bands by `Tensor.ofFn` with a lambda boxed every entry (11.5 of 34 ms at `n = 10⁵`); the loop
+makes it 1.3–1.8 ms. The benchmark `pde.compact` (`first6`, `n = 10⁵`) is about 1.3–1.7× SciPy (`solve_banded` with
+Sherman–Morrison); the cyclic solve of `LinearAlgebra` (closures in its `Tensor.ofFn` copies) dominates the rest.
+
 ## 6. How the areas use each other
 
 | User | Uses | How |

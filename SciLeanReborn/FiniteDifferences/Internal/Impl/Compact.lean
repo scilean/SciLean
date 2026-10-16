@@ -12,7 +12,7 @@ The band data and the right-hand side of the system of a `Compact` scheme, the p
 
 * `bands`: the `(lower, diag, upper)` arrays of the left side, in the format of
   `LinearAlgebra.solveTridiagonal`.
-* `rightSide`: the right-hand side `rhs.apply u` with the closure rows.
+* `rightSide`: the right-hand side `rhs.apply u` with the closure rows (rows `0` and `n - 1` are the closures).
 -/
 
 @[expose] public section

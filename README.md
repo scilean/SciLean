@@ -5,7 +5,7 @@
 Basic numerical algorithms in Lean 4, each with a **mathematical specification** and a **fast
 implementation**, connected by proved theorems: quadrature, interpolation, ODE solvers, root
 finding, optimization, linear algebra and finite differences (stencils, grid operators, ENO/WENO
-and conservation laws; a skeleton so far).
+conservation laws and compact schemes).
 
 This is the "SciPy, but verified" layer described in
 the blog post *A Vision for Scientific Computing Library in Lean* (2026-02-22; source
@@ -214,7 +214,16 @@ is proved, not `Proof: hard`. They are tested against a NumPy model (3 laws × 1
 orders on linear advection (WENO5 5 in space, MUSCL-minmod about 2 in `L¹`), Burgers shocks and rarefactions against
 the exact solutions (first order in `L¹`), conservation to rounding and the total variation of MUSCL-minmod, and
 benchmarked (`pde.conservation`: Burgers by WENO5 + SSP-RK3 at `n = 10⁴` to `t = 1`, about 2× faster than vectorized
-NumPy). Compact schemes (Phase 7) remain.
+NumPy). Phase 7 is done and the plan is finished: the compact (Padé) schemes of Lele (`Compact.first4`,
+`first6`, `second4`, `applyPeriodic` by the cyclic and `applyClosed` with the one-sided closures by the plain
+tridiagonal solve) are implemented and proved at ℝ (all 21 theorems of `CompactSpec`, no `sorry`, axioms only
+`propext`, `Classical.choice`, `Quot.sound`): the closed forms of the right sides, exactness on polynomials of degree
+`≤ 4` / `5` / `6`, the Taylor bounds, strict diagonal dominance for `|α| < 1/2`, the solve is the unique solution of
+the system, and the solvability of Lele's closures, which are not diagonally dominant (`first4`, `first6` for
+`n ≥ 4`, `second4` for `n ≥ 5`). By the owner's decision of 2026-10-16, `applyClosed` is `none` for `n < 4` and
+`applyClosed_closure` assumes that the closure reads the nodes `0 … 3`. They are tested against `scipy.linalg.solve_banded`
+and `solve_circulant` (the solve only), the measured orders (4, 6 and 3 with the closures), and benchmarked
+(`pde.compact`: the sixth-order derivative at `n = 10⁵`, about 1.3–1.7× the time of SciPy).
 
 ## Build
 

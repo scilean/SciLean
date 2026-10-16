@@ -61,10 +61,10 @@ values of `reference/plan_values.py`:
   `x = π/2`, the overshoot on steps (Findings of Phase 5).
 * Conservation laws (Phase 6, done; `testFluxes`, `testSSP`, `testRhs`, `testAdvection`, `testBurgers`): the convergence order of WENO5 + SSP-RK3 on linear advection,
   the Burgers shock and rarefaction, `∑ uᵢ` conserved.
-* Compact schemes (Phase 7, in progress; `testCompact`, `testCompactAccuracy`): `applyPeriodic`
+* Compact schemes (Phase 7, done; `testCompact`, `testCompactAccuracy`): `applyPeriodic`
   and `applyClosed` against `compact_model` (NumPy assembly, `scipy.linalg.solve_circulant` /
   `solve_banded`, cross-checked with a dense solve), the measured orders, the modified
-  wavenumbers and the solvability of Lele's closures (Findings of Phase 7); the benchmark follows.
+  wavenumbers and the solvability of Lele's closures (Findings of Phase 7); the benchmark `pde.compact` is in `bench/`.
 -/
 
 namespace SciLeanRebornTests.FinDiff

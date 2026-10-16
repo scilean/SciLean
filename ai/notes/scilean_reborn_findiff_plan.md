@@ -43,7 +43,7 @@ Phase 6 (scalar conservation laws) is done: `rhs` / `rhsInPlace` for WENO5 and M
 limiters, `cflStep`, `sspRK2` / `sspRK3`, the examples `advectionWENO` / `burgersMUSCL`, all 21 theorems of
 `ConservationLawsSpec.lean` proved (no `sorry`, axioms only `propext`, `Classical.choice`, `Quot.sound`; Harten's lemma
 for forward Euler with the Lax–Friedrichs flux included), tested against NumPy and benchmarked; `pde.conservation` is
-`done`; see the Phase 6 "Settled details", Findings and axioms audit. Phase 7 remains (decision of 2026-10-16 on the closure-offset hypothesis, the `n < 4` guard and the solvability statements of Lele's closures: see the phase): still `sorry` are the entry
+`done`; see the Phase 6 "Settled details", Findings and axioms audit. Phase 7 (compact schemes) is done and the plan is finished (decision of 2026-10-16 on the closure-offset hypothesis, the `n < 4` guard and the solvability statements of Lele's closures: see the phase): `applyPeriodic`, `applyClosed`, `bands`, `rightSide`, all 21 theorems of `CompactSpec.lean` proved (no `sorry` left in the area, axioms only `propext`, `Classical.choice`, `Quot.sound`), tested against NumPy/SciPy and benchmarked; `pde.compact` is `done`; see the Phase 7 "Settled details", Findings and axioms audit. (Before Phase 7 still `sorry` were the entry
 points of the topic file `Compact`, `Internal/Impl/Compact.lean` (`bands`, `rightSide`) and their Spec and Theory
 theorems; they are implemented and proved in that phase. The order of the
 `oneSided` rows (Phase 2 Findings) is decided (b) on 2026-10-16 and built in Phase 4 step s1. Open for
@@ -1222,7 +1222,7 @@ NumPy 2.3.3 for the model, which agrees with the Lean `Float` run to the printed
   `Classical.choice`, `Quot.sound` (all 21). No `sorry` is left in the topic; the tag of Harten's lemma changed from
   `planned` to `routine`.
 
-## Phase 7: Compact (Padé) schemes
+## Phase 7: Compact (Padé) schemes [done]
 
 **Owner's decision of 2026-10-16 (Phase 7, "let's go with the recommendations").** `Compact.applyClosed_closure` gets the
 hypothesis `hoff : ∀ j : Fin 4, 0 ≤ cl.rhs.offsets[j] ∧ cl.rhs.offsets[j] ≤ 3` (the closure reads the nodes `0 … 3`;
@@ -1399,8 +1399,7 @@ three instances (Theory `…_residual_bound`, Spec `Compact.…_residual_bound`,
 The Theory instances assume `C ᴷ` and the derivative bound on `|y - x| ≤ r h`; the public statements (`C ᴷ⁺¹`, bound on
 `|y - x| ≤ 2 h`) imply them. No `sorry` in either file.
 
-**Settled details (as built), Spec of the system (step s9).** `Internal/Spec/CompactSystem.lean` (not imported by a
-public file yet; later steps use it) proves, at `ℝ` and without `sorry`: `Compact.bands_get` (the entries of `bands`, via
+**Settled details (as built), Spec of the system (step s9).** `Internal/Spec/CompactSystem.lean` (imported by `Internal/Spec/CompactSolve.lean`) proves, at `ℝ` and without `sorry`: `Compact.bands_get` (the entries of `bands`, via
 `writeLoop3_get`, a three-array write loop); `Compact.narrowCoupling_abs_lt`; the bridges `Compact.cycApply_bands`
 (`cycApply` of the periodic bands is row `i` of `cyclicMatrix c.α n *ᵥ v`, with `finRotate_eq_mod` and
 `finRotate_symm_eq_mod`) and `Compact.triApply_bands` (`triApply` of the closed bands is row `i` of `closedMatrix c.α
@@ -1433,3 +1432,20 @@ predicate `P k c'ₖ` holds at row `0` (`d₀ ≠ 0`, `P 0 (u₀ / d₀)` when `
 - `applyClosed_second4_isSome` (`n ≥ 5`): `c'₀ = 11`, `c'₁ = -1` (`β₁ = -1/10`), `c'₂ = 1/11` (`β₂ = 11/10`), and
   `c'ₖ ∈ [1/10, 1/9]` for `k ≥ 3` (`second3_step`, from `c'ₖ₋₁ ∈ [1/11, 1/9]`). The last pivot is
   `1 - 11 c'ₙ₋₂ ≤ -1/10`, because `n - 2 ≥ 3`.
+
+**Settled details (as built), the files of the phase (step s12).** Public: `Compact.lean`, `CompactSpec.lean`. Internal:
+`Impl/Compact.lean` (`narrowCoupling`, `bands`, `rightSide`), `Theory/Compact.lean` (`residual`, `closureResidual`,
+exactness by monomials, the Taylor bounds), `Theory/CompactSystem.lean` (`cyclicMatrix`, `triMatrix`, `closedMatrix`,
+dominance, solvability), `Spec/Compact.lean` (data and closed forms, exactness and bounds), `Spec/CompactSystem.lean`
+(bands and right sides at ℝ), `Spec/CompactSolve.lean` (the solve theorems), `Spec/CompactLele.lean` (the pivot
+invariant of the Thomas sweep). Constants: the Taylor constants `1/30` (`first4`, `K = 5`), `1/378` (`first6`, `K = 7`),
+`7/600` (`second4`, `K = 6`); tolerances of the tests `1e-12` against the model; the comparison row `pde.compact`
+is `done` with `bench: true`. Tests: `testCompact`, `testCompactAccuracy`; benchmark `pde.compact`.
+
+- *Axioms audit* (end of Phase 7): `#print axioms` on all 21 theorems of `CompactSpec.lean` (`first4_rhs_applyAt`,
+  `first6_rhs_applyAt`, `second4_rhs_applyAt`, `Closure.first3_rhs_applyAt`, `Closure.second3_rhs_applyAt`,
+  `applyPeriodic_spec`, `applyClosed_interior`, `applyClosed_closure`, `applyPeriodic_isSome`, `applyClosed_isSome`,
+  `applyClosed_first4_isSome`, `applyClosed_first6_isSome`, `applyClosed_second4_isSome`, the five `…_residual_poly`
+  (three schemes, two closures) and the three `…_residual_bound`) gives exactly
+  `propext`, `Classical.choice`, `Quot.sound` (all 21). `grep -rn sorry SciLeanReborn/FiniteDifferences` finds
+  nothing.

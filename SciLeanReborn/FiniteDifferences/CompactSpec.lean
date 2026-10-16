@@ -18,8 +18,10 @@ All statements are at `R := ℝ`. The right side of a scheme is a `Stencil`, so 
 `Stencil.applyAt`, and the truncation error of a scheme is the residual of its equation on a
 function: `Compact.residual`.
 
-The statements are the contract of the skeleton: their proofs are `sorry` until the phase that
-fills the topic in.
+Every statement is proved (one-line delegations to `Internal/Spec/Compact*.lean`): the closed
+forms of the right sides, exactness on polynomials and the Taylor bounds of the interior schemes,
+the assembled system and its solution, strict diagonal dominance and solvability, including the
+solvability of Lele's closures, which are not diagonally dominant.
 -/
 
 @[expose] public section
