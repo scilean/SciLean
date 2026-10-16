@@ -1,0 +1,11 @@
+{
+  "id": "pde.operators.cg2d",
+  "entry": "LinearAlgebra.cgInPlace",
+  "function": "laplacian2d",
+  "args": {"n": 128},
+  "config": {"rtol": 1e-10},
+  "output": "u_max",
+  "reference": 0.07366035410518273,
+  "tol": 1e-8,
+  "repetitions": 20
+}

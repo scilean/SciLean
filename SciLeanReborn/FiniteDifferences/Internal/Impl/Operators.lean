@@ -29,15 +29,21 @@ call no closure.
 
 The grid is flat row-major: the entry `(i, j)` of `R^[n, m]` is the entry `i * m + j` of
 `u.reindex (J := Fin (n * m))` (`gridIdx`, the layout of `Impl.LinearAlgebra.QR.flatIdx`). Each
-kernel is one flat loop over `p < n * m` with `i = p / m` and `j = p % m` that writes every entry
-of `dst` once with a value that depends on `p` only, and never reads `dst`.
+kernel is a loop over the rows `i` and, inside, the columns `j`, that writes every entry of `dst`
+once with a value that depends on `(i, j)` only, and never reads `dst`.
 
-Cost `O(n m k)` plus the boundary weights (`oneSided` only). There is no buffer, closure or
-boxed float inside the loops. As in the 1D `nodeSum`, the only allocation is the small range
-object `0...k` of each inner `for_all_fast`, one per node sum. Measured at `Float` (512 × 512,
-`secondCentral2`): `laplacian2D` takes ≈ 25 ms, twice the 1D `apply` on `512²` nodes
-(≈ 12 ms), and a nested `i, j` loop is ≈ 4 % faster (24 ms). So the kernel keeps the flat loop,
-which keeps the proof simple.
+**Interior fast path.** An interior node `t` of a line (`L ≤ t` and `t + Rr < len`,
+`(L, Rr) = reach`) reads `uf[base + shiftⱼ * stride]` with `shiftⱼ = (oⱼ + L).toNat` and
+`base = c + (t - L) * stride` (`stride = m` along the axis `0`, `1` along the axis `1`): natural
+number arithmetic and a tail loop (`flatTerms`, structural on the fuel, no range object), with the
+same terms added in the same order as `interiorSumBy`, so the result is bitwise the same
+(`interiorFlat`). The boundary nodes use `nodeSumBy`.
+
+Cost `O(n m k)` plus the boundary weights (`oneSided` only). There is no buffer, closure,
+boxed float or small allocation inside the interior loops. Measured at `Float` (512 × 512,
+`secondCentral2`, minimum of 50): `laplacian2D` takes ≈ 7.3 ms (the first version, with the
+reader `get : ℤ → R` and a `for_all_fast` over the `k` terms in every node sum, took 14 ms: the
+range object of each inner loop and the integer index arithmetic), NumPy slicing ≈ 2.8 ms.
 
 -- GAP(N11): product-index access `u[(i, j)]` is slow at run time, so the loops index the flat
 copy directly.
@@ -144,34 +150,61 @@ outside. -/
 @[inline] def rowGet {n m : ℕ} (uf : R^[n * m]) (i : ℕ) (hi : i < n) (idx : ℤ) : R :=
   if h : 0 ≤ idx ∧ idx < m then uf.get (gridIdx n m i idx.toNat hi (by omega)) else 0
 
-/-- The row `p / m < n` of the flat index `p < n * m`. -/
-theorem div_lt_of_lt_mul {n m p : ℕ} (hp : p < n * m) : p / m < n :=
-  Nat.div_lt_of_lt_mul (by rwa [Nat.mul_comm] at hp)
+/-- The offsets of the stencil moved to be non-negative: `shiftsOf offsets L` has the entries
+`(oⱼ + L).toNat`, where `L = (reach offsets).1`, so `oⱼ + L ≥ 0`. For an interior node `t ≥ L` of
+a line, `t + oⱼ = (t - L) + shiftⱼ`. -/
+def shiftsOf {k : ℕ} (offsets : Vector ℤ k) (L : ℕ) : Array ℕ :=
+  offsets.toArray.map fun o => (o + (L : ℤ)).toNat
 
-/-- The column `p % m < m` of the flat index `p < n * m`. -/
-theorem mod_lt_of_lt_mul {n m p : ℕ} (hp : p < n * m) : p % m < m :=
-  Nat.mod_lt _ (Nat.pos_of_ne_zero fun h => by simp [h] at hp)
+/-- The entry `idx` of a flat grid, `0` outside: `tableGet`, inlined into the interior loop. -/
+@[inline] def flatGet {N : ℕ} (uf : R^[N]) (idx : ℕ) : R :=
+  if h : idx < N then uf.get ⟨idx, h⟩ else 0
+
+/-- The terms `acc + wⱼ u[base + shiftⱼ * stride]` for `j = j₀, …, k - 1`, in this order, on the
+flat grid `uf` (`flatGet`: `0` outside). Structural on the fuel `k - j₀`, so a plain tail loop
+with no range object. -/
+@[specialize] def flatTerms {k N : ℕ} (w : R^[k]) (sh : Array ℕ) (uf : R^[N]) (base stride : ℕ) :
+    ℕ → ℕ → R → R
+  | 0, _, acc => acc
+  | fuel + 1, j, acc =>
+    flatTerms w sh uf base stride fuel (j + 1)
+      (acc + (if h : j < k then w.get ⟨j, h⟩ else 0) *
+        flatGet uf (base + sh.getD j 0 * stride))
+
+/-- The weighted sum of an interior node on the flat grid `uf`: `∑ⱼ wⱼ uf[base + shiftⱼ * stride]`
+added in the order `j = 0, …, k - 1` from `0`, where `base = c + (t - L) * stride` for the node
+`t` of the line `c + t * stride`. For an interior node it is `interiorSumBy` with the reader of
+that line, with the same arithmetic. -/
+@[inline] def interiorFlat {k N : ℕ} (s : SciLeanReborn.FinDiff.Stencil R k) (sh : Array ℕ)
+    (uf : R^[N]) (base stride : ℕ) : R :=
+  flatTerms s.weights sh uf base stride k 0 0
 
 /-- The value of the stencil along the axis `0` at the entry `(i, j)` of the flat grid `uf`:
-the node `i` of the column `j`, `nodeSumBy … / hm`. -/
+the node `i` of the column `j`, `nodeSumBy … / hm`; an interior node takes `interiorFlat`
+(`stride = m`, `base = j + (i - L) m`). `sh = shiftsOf s.offsets lr.1`. -/
 @[inline] def axis0Value {k n m : ℕ} (s : SciLeanReborn.FinDiff.Stencil R k) (bc : Boundary R)
-    (h : R) (uf : R^[n * m]) (lr : ℕ × ℕ) (os : Bool) (nl nr : ℕ)
+    (h : R) (uf : R^[n * m]) (lr : ℕ × ℕ) (sh : Array ℕ) (os : Bool) (nl nr : ℕ)
     (W : R^[(nl + nr) * windowWidth s n]) (hm : R) (i j : ℕ) (hj : j < m) : R :=
-  nodeSumBy s bc h n (colGet uf j hj) lr os nl nr W i / hm
+  (if lr.1 ≤ i && i + lr.2 < n then interiorFlat s sh uf (j + (i - lr.1) * m) m
+    else nodeSumBy s bc h n (colGet uf j hj) lr os nl nr W i) / hm
 
 /-- The value of the stencil along the axis `1` at the entry `(i, j)` of the flat grid `uf`:
-the node `j` of the row `i`, `nodeSumBy … / hm`. -/
+the node `j` of the row `i`, `nodeSumBy … / hm`; an interior node takes `interiorFlat`
+(`stride = 1`, `base = i m + (j - L)`). -/
 @[inline] def axis1Value {k n m : ℕ} (s : SciLeanReborn.FinDiff.Stencil R k) (bc : Boundary R)
-    (h : R) (uf : R^[n * m]) (lr : ℕ × ℕ) (os : Bool) (nl nr : ℕ)
+    (h : R) (uf : R^[n * m]) (lr : ℕ × ℕ) (sh : Array ℕ) (os : Bool) (nl nr : ℕ)
     (W : R^[(nl + nr) * windowWidth s m]) (hm : R) (i j : ℕ) (hi : i < n) : R :=
-  nodeSumBy s bc h m (rowGet uf i hi) lr os nl nr W j / hm
+  (if lr.1 ≤ j && j + lr.2 < m then interiorFlat s sh uf (i * m + (j - lr.1)) 1
+    else nodeSumBy s bc h m (rowGet uf i hi) lr os nl nr W j) / hm
 
 /-- The stencil along the axis `0` (the columns, line length `n`) of `u : R^[n, m]`, written
-into `dst`: one flat loop over `p < n * m` that writes `axis0Value` at `(p / m, p % m)`. -/
+into `dst`: one loop over the rows `i` and, inside, the columns `j` (the flat index `i m + j`)
+that writes `axis0Value` at `(i, j)`. -/
 def axis0InPlace {k n m : ℕ} (s : SciLeanReborn.FinDiff.Stencil R k) (bc : Boundary R) (h : R)
     (u : R^[n, m]) (dst : R^[n, m]) : R^[n, m] :=
   let uf : R^[n * m] := u.reindex (J := Fin (n * m))
   let lr : ℕ × ℕ := reach s.offsets
+  let sh : Array ℕ := shiftsOf s.offsets lr.1
   let os : Bool := isOneSided bc
   let nl : ℕ := if os then min n lr.1 else 0
   let nr : ℕ := if os then min (n - nl) lr.2 else 0
@@ -179,19 +212,22 @@ def axis0InPlace {k n m : ℕ} (s : SciLeanReborn.FinDiff.Stencil R k) (bc : Bou
   let hm : R := h ^ s.derivative
   let df : R^[n * m] := Id.run do
     let mut df : R^[n * m] := dst.reindex (J := Fin (n * m))
-    for_all_fast hp : p in 0...(n * m) do
-      have hp' : p < n * m := (Std.Rco.mem_iff.mp hp).2
-      df := df.set ⟨p, hp'⟩
-        (axis0Value s bc h uf lr os nl nr W hm (p / m) (p % m) (mod_lt_of_lt_mul hp'))
+    for_all_fast hi : i in 0...n do
+      have hi' : i < n := (Std.Rco.mem_iff.mp hi).2
+      for_all_fast hj : j in 0...m do
+        have hj' : j < m := (Std.Rco.mem_iff.mp hj).2
+        df := df.set (gridIdx n m i j hi' hj') (axis0Value s bc h uf lr sh os nl nr W hm i j hj')
     return df
   df.reindex (J := Fin n × Fin m)
 
 /-- The stencil along the axis `1` (the rows, line length `m`) of `u : R^[n, m]`, written into
-`dst`: one flat loop over `p < n * m` that writes `axis1Value` at `(p / m, p % m)`. -/
+`dst`: one loop over the rows `i` and, inside, the columns `j` that writes `axis1Value` at
+`(i, j)`. -/
 def axis1InPlace {k n m : ℕ} (s : SciLeanReborn.FinDiff.Stencil R k) (bc : Boundary R) (h : R)
     (u : R^[n, m]) (dst : R^[n, m]) : R^[n, m] :=
   let uf : R^[n * m] := u.reindex (J := Fin (n * m))
   let lr : ℕ × ℕ := reach s.offsets
+  let sh : Array ℕ := shiftsOf s.offsets lr.1
   let os : Bool := isOneSided bc
   let nl : ℕ := if os then min m lr.1 else 0
   let nr : ℕ := if os then min (m - nl) lr.2 else 0
@@ -199,10 +235,11 @@ def axis1InPlace {k n m : ℕ} (s : SciLeanReborn.FinDiff.Stencil R k) (bc : Bou
   let hm : R := h ^ s.derivative
   let df : R^[n * m] := Id.run do
     let mut df : R^[n * m] := dst.reindex (J := Fin (n * m))
-    for_all_fast hp : p in 0...(n * m) do
-      have hp' : p < n * m := (Std.Rco.mem_iff.mp hp).2
-      df := df.set ⟨p, hp'⟩
-        (axis1Value s bc h uf lr os nl nr W hm (p / m) (p % m) (div_lt_of_lt_mul hp'))
+    for_all_fast hi : i in 0...n do
+      have hi' : i < n := (Std.Rco.mem_iff.mp hi).2
+      for_all_fast hj : j in 0...m do
+        have hj' : j < m := (Std.Rco.mem_iff.mp hj).2
+        df := df.set (gridIdx n m i j hi' hj') (axis1Value s bc h uf lr sh os nl nr W hm i j hi')
     return df
   df.reindex (J := Fin n × Fin m)
 
@@ -213,13 +250,13 @@ def applyAxisInPlace {k n m : ℕ} (s : SciLeanReborn.FinDiff.Stencil R k) (axis
   if axis = 0 then axis0InPlace s bc h u dst else axis1InPlace s bc h u dst
 
 /-- The stencil along the axis `0` with the spacing `hx` plus the stencil along the axis `1` with
-the spacing `hy` of `u : R^[n, m]`, written into `dst`: one flat loop over `p < n * m` that
-writes `axis0Value … + axis1Value …` at `(p / m, p % m)`, each term the value that
-`applyAxisInPlace` writes. -/
+the spacing `hy` of `u : R^[n, m]`, written into `dst`: the loop of `axis0InPlace` writing
+`axis0Value … + axis1Value …` at `(i, j)`, each term the value that `applyAxisInPlace` writes. -/
 def applyAxisSumInPlace {k n m : ℕ} (s : SciLeanReborn.FinDiff.Stencil R k) (bc : Boundary R)
     (hx hy : R) (u : R^[n, m]) (dst : R^[n, m]) : R^[n, m] :=
   let uf : R^[n * m] := u.reindex (J := Fin (n * m))
   let lr : ℕ × ℕ := reach s.offsets
+  let sh : Array ℕ := shiftsOf s.offsets lr.1
   let os : Bool := isOneSided bc
   let nl0 : ℕ := if os then min n lr.1 else 0
   let nr0 : ℕ := if os then min (n - nl0) lr.2 else 0
@@ -231,11 +268,13 @@ def applyAxisSumInPlace {k n m : ℕ} (s : SciLeanReborn.FinDiff.Stencil R k) (b
   let hmy : R := hy ^ s.derivative
   let df : R^[n * m] := Id.run do
     let mut df : R^[n * m] := dst.reindex (J := Fin (n * m))
-    for_all_fast hp : p in 0...(n * m) do
-      have hp' : p < n * m := (Std.Rco.mem_iff.mp hp).2
-      df := df.set ⟨p, hp'⟩
-        (axis0Value s bc hx uf lr os nl0 nr0 W0 hmx (p / m) (p % m) (mod_lt_of_lt_mul hp') +
-          axis1Value s bc hy uf lr os nl1 nr1 W1 hmy (p / m) (p % m) (div_lt_of_lt_mul hp'))
+    for_all_fast hi : i in 0...n do
+      have hi' : i < n := (Std.Rco.mem_iff.mp hi).2
+      for_all_fast hj : j in 0...m do
+        have hj' : j < m := (Std.Rco.mem_iff.mp hj).2
+        df := df.set (gridIdx n m i j hi' hj')
+          (axis0Value s bc hx uf lr sh os nl0 nr0 W0 hmx i j hj' +
+            axis1Value s bc hy uf lr sh os nl1 nr1 W1 hmy i j hi')
     return df
   df.reindex (J := Fin n × Fin m)
 

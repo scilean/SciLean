@@ -771,6 +771,43 @@ apply at `512 × 512` and the 2D Poisson solve by `cg` at `128 × 128`).
   on `512²` nodes ≈ 12 ms (≈ 45 ns per node sum), and a nested `i, j` loop 24 ms (≈ 4 %
   faster). So the flat loop is kept. The cost per node is that of the Phase 2 node sum
   (integer index arithmetic, the range object), not of the 2D layout.
+- Benchmark `pde.operators` (s5; `lake exe scileanbench`, `run_scipy.py`; SciPy 1.16.2, NumPy 2.3.3;
+  18 cores shared with other jobs, so a clean window was needed: **the quiet numbers are those
+  taken at load average 1.1–2.5**, minimum of 50 (20) calls; later rounds at load 10–30 were
+  discarded or kept only as ratios):
+  - `pde.operators` (`laplacian2D` at `512 × 512`, `.dirichlet 0 0`, sum of the entries, `u` built
+    outside the timed call): Lean with the first kernel (reader `get : ℤ → R` and a
+    `for_all_fast` over the `k` terms in every node sum, one flat loop with `p / m`, `p % m`)
+    **14.05 ms** against NumPy slicing **2.84 ms** (4.9×, above the 3× that asks for tuning).
+    The kernel was therefore changed in `Internal/Impl/Operators.lean`: an interior node
+    (`L ≤ t`, `t + Rr < len`) is summed by `interiorFlat`, a tail loop (`flatTerms`, structural on
+    the fuel, so no range object per node sum, which was an allocation per node and axis) over
+    natural-number flat indices `base + shiftⱼ * stride` (`shiftⱼ = (oⱼ + L).toNat`, no `ℤ`
+    arithmetic and no `colGet` bounds test), with the same terms in the same order (the checksum
+    is bitwise the same, error `8.85e-9`); the boundary nodes still use `nodeSumBy`; the loops are
+    nested (`i`, `j`) instead of one loop with `p / m`, `p % m`. Now **7.3 ms** (min of 3 runs
+    7.30 / 7.30 / 7.41) against NumPy **2.84 ms**: 2.6× (median 7.6 against 4.35: 1.8×). The
+    generated C of the loop has no allocation and no closure. `testAxis` (bitwise agreement with
+    `apply` per line, and with the axis sum) and the `toMatrix` / `tridiagonal` tests pass
+    unchanged. Rounding: the sum of `2.6e5` entries `(uᵢ₋₁ − 2uᵢ + uᵢ₊₁)/h²` of size up to `1.3e5`
+    differs from the closed form `−(8/h²) cos²(π h/2) = −2105332.260852888` by `8.8e-9` (Lean) and
+    `2.0e-8` (NumPy): `tol = 1e-6`.
+  - `pde.operators.poisson2d` (`Examples.poisson2D 128`, `rtol = 1e-10`): **1 iteration** in both
+    (the right-hand side is an eigenvector of the discrete Laplacian), `u_max` equal to the closed
+    form of the discrete solution `0.9999011531953346` to `7e-16` (Lean) and `1.8e-15` (SciPy);
+    3.55 ms (Lean, includes building `f` by `Tensor.ofFn` and three applications of `A`) against
+    3.14 ms (SciPy, includes assembling the CSR matrix): 1.1×.
+  - `pde.operators.cg2d` (the same operator, `b = 1`, a real `cg` run): both take **266
+    iterations**, as in `testPoisson` (31, 66, 132, 266 for `n = 16 … 128`); `u_max` agrees with
+    SciPy to `5e-15`; Lean **158 ms** (0.59 ms per iteration: the matvec `≈ 7.3 ms / 16 = 0.46 ms`
+    plus the vector updates of `cgInPlace`, GAP N7) against SciPy **35.5 ms** (0.13 ms per CSR
+    matvec): 4.5×. The remaining gap is the matrix-free five-point apply against a CSR
+    `spmv`; a further speed-up would be the Laplacian kernel again (per node ≈ 28 ns: two node sums
+    of three terms), not `cgInPlace`.
+  - Under a loaded machine (load 10–30) the ratios in the same round were 1.9–2.1× for the
+    Laplacian (11.75 / 5.80 ms, 12.5 / 6.7 ms) and 0.8× for `cg2d` (236 ms against 286 ms, SciPy's
+    median 2.4 s: its BLAS threads suffer most), so absolute times are only meaningful for the
+    quiet window above.
 - Poisson (s4; `testPoisson`, SciPy 1.16.2, NumPy 2.3.3). `poisson1D` against `solve_banded`
   (equal to `1e-10`): `u = sin π x` (`left = right = 0`), `n = 15, 31, …, 1023`: max errors
   `3.22e-3, 8.04e-4, 2.01e-4, 5.02e-5, 1.25e-5, 3.14e-6, 7.84e-7`, orders `2.002, 2.001, 2.000,

@@ -81,6 +81,9 @@ catalogue has its `(entry, function)` pair.
 | `ode.explicit.heat` | `ODE.solveFinalInPlace` | `heat1d` | `n` (odd), `t0`, `t1`, `method` | `ODE.solveFinalInPlace (heat1dRhs n) … .dopri5` | `integrate.solve_ivp(method='RK45')`, vectorized right-hand side |
 | `diff.finite` | `FinDiff.Derivatives.gradient` | `rosenbrock_chain` | `n` (100), `stencil` (`"forward1"`), `step` | `Derivatives.gradient … Stencil.forward1 (some step)` | `optimize.approx_fprime(x0, f, step)` |
 | `diff.finite.jacobian` | `FinDiff.Derivatives.jacobian` | `broyden_tridiagonal` | `n` (50), `stencil` (`"forward1"`), `step` | `Derivatives.jacobian … Stencil.forward1 (some step)` | `optimize.approx_fprime(x0, F, step)` (vector function: the Jacobian) |
+| `pde.operators` | `FinDiff.laplacian2D` | `sin_sin_grid` | `n` (512) | `laplacian2D (.dirichlet 0 0)`, pure | the 5-point Laplacian by NumPy slicing on the zero-padded array |
+| `pde.operators.poisson2d` | `Examples.poisson2D` | `sin_sin` | `n` (128); `config.rtol` | `Examples.poisson2D` (`cgInPlace` with `laplacian2DInPlace`, `b = f`) | `sparse.linalg.cg` on the CSR matrix `kron(I, T) + kron(T, I)` |
+| `pde.operators.cg2d` | `LinearAlgebra.cgInPlace` | `laplacian2d` | `n` (128); `config.rtol` | `cgInPlace` with `laplacian2DInPlace`, `b = 1` | `sparse.linalg.cg` on the same matrix, `b = 1` |
 
 * `cos_minus_x`: `f x = cos x - x`, `f' x = -sin x - 1`, root `0.7390851332151607`.
 * `circle_line`: `F (x, y) = (x² + y² - 1, x - y)`, `DF = [[2x, 2y], [1, -1]]`, root
@@ -161,6 +164,30 @@ catalogue has its `(entry, function)` pair.
   an untimed run with a callback (SciPy skips `A x₀` for `x₀ = 0`). The Lean runner reports NaN
   unless the status is `converged`. The SciPy runner times `scipy.sparse.linalg.cg` on a
   `sparse.diags` matrix built inside the timed call.
+* Grid operator rows (`pde.operators`, three problem files): `sin_sin_grid` is the grid
+  `u = sin(π x) sin(π y)` at the `n × n` interior nodes `((i + 1) h, (j + 1) h)`, `h = 1 / (n + 1)`
+  (`n = 512`), built **outside** the timed call (and passed through `hide`); the timed call is the
+  pure `FinDiff.laplacian2D (.dirichlet 0 0) h h u` and the sum of its entries (`lap_sum`). The
+  reference is the closed form: `u` is an eigenvector of the discrete Laplacian,
+  `Δ_h u = −(8/h²) sin²(π h/2) u`, and `∑ᵢ sin(π xᵢ) = cot(π h/2)`, so the sum is
+  `−(8/h²) cos²(π h/2) = −2105332.260852888`. The error is rounding only (the entry
+  `(uᵢ₋₁ − 2uᵢ + uᵢ₊₁)/h²` loses `≈ 1e-16 · 2.6e5` per entry; the sums are `≈ 9e-9` (Lean,
+  sequential) and `≈ 2e-8` (NumPy, pairwise), i.e. `~1e-14` relative), so `tol = 1e-6`. NumPy
+  computes `(up[:-2, 1:-1] − 2u + up[2:, 1:-1]) / h² + (up[1:-1, :-2] − 2u + up[1:-1, 2:]) / h²` on
+  the zero-padded array (the padding is inside the timed call), the same arithmetic order as
+  `laplacian2D`. `evals` is `n²`.
+* `pde.operators.poisson2d`: `Examples.poisson2D 128` (`−Δu = 2π² sin(πx) sin(πy)`,
+  `rtol = 1e-10`, `atol = 0`, `x₀ = 0`; the right-hand side is built inside the timed call), SciPy
+  `cg` on the CSR matrix `kron(I, T) + kron(T, I)`, `T = tridiag(−1, 2, −1)/h²`, built inside the
+  timed call. The output is `u_max`, the largest entry; the reference `0.9999011531953346` is the
+  closed form of the *discrete* solution (`2π² / λ_h · cos²(π/258)`, `λ_h = (8/h²) sin²(π h/2)`,
+  `h = 1/129`): the right-hand side is an eigenvector of the discrete Laplacian, so both solvers
+  stop after **1 iteration** (`evals` is the iterations; Lean's `matvecs` is 2 more). That makes
+  this row mostly the setup, so `pde.operators.cg2d` is the real `cg` benchmark.
+* `pde.operators.cg2d`: the same operator with `b = 1`, `n = 128`: `cgInPlace` with
+  `fun u dst => (−1) • laplacian2DInPlace (.dirichlet 0 0) h h u dst` against SciPy `cg` (matrix
+  and `b` built inside the timed call). Both take **266 iterations** (`evals`); the output is
+  `u_max`, `0.07366035410518273` (SciPy's value; `tol = 1e-8`).
 * Finite-difference rows: `rosenbrock_chain` is the extended Rosenbrock function
   `f x = ∑ᵢ₌₀ⁿ⁻² 100 (xᵢ₊₁ - xᵢ²)² + (1 - xᵢ)²` and `broyden_tridiagonal` the map
   `Fᵢ = (3 - 2 xᵢ) xᵢ - xᵢ₋₁ - 2 xᵢ₊₁ + 1` with `x₋₁ = xₙ = 0`; the point is

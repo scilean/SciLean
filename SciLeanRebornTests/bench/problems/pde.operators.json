@@ -1,0 +1,11 @@
+{
+  "id": "pde.operators",
+  "entry": "FinDiff.laplacian2D",
+  "function": "sin_sin_grid",
+  "args": {"n": 512},
+  "config": {},
+  "output": "lap_sum",
+  "reference": -2105332.260852888,
+  "tol": 1e-6,
+  "repetitions": 50
+}

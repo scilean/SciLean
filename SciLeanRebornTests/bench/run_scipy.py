@@ -17,7 +17,8 @@ solve (`linalg.qr` plus `solve_triangular`) and the real Schur form with its eig
 (`linalg.eigen-iterative`, see `linalg_eigen_iterative`) and conjugate gradients
 (`sparse.linalg.cg`, `linalg.iterative`) and the finite-difference rows (`optimize.approx_fprime`
 of the extended Rosenbrock function and of the Broyden tridiagonal map, `diff.finite` and
-`diff.finite.jacobian`); any other problem (in particular gradient descent,
+`diff.finite.jacobian`) and the grid operator rows (the 5-point Laplacian by NumPy slicing and
+`sparse.linalg.cg` on `kron(I, T) + kron(T, I)`, `pde.operators`); any other problem (in particular gradient descent,
 `optim.gd`) is reported as `unsupported`.
 """
 import json
@@ -607,6 +608,77 @@ def diff_jacobian(p):
     return approx_fprime_row(p, broyden_tridiagonal, True)
 
 
+def sin_sin_grid(n):
+    """`sin(pi x_i) sin(pi x_j)` at the `n x n` interior nodes `x_i = (i + 1) h`, `h = 1 / (n + 1)`."""
+    import numpy as np
+    s = np.sin(np.pi * (np.arange(n) + 1) / (n + 1))
+    return np.outer(s, s)
+
+
+def pde_operators(p):
+    """The 5-point Laplacian with `dirichlet 0 0` by NumPy slicing on the zero-padded array
+    (vectorized: `(u[i-1] - 2 u + u[i+1]) / hx^2 + (u[j-1] - 2 u + u[j+1]) / hy^2`, the order of
+    `FinDiff.laplacian2D`), the sum of the entries as the checksum. The grid `u` is built outside
+    the timed call (as in the Lean runner); `evals` is the number of nodes."""
+    import numpy as np
+    n = p["args"]["n"]
+    h = 1.0 / (n + 1)
+    u = sin_sin_grid(n)
+
+    def solve():
+        up = np.zeros((n + 2, n + 2))
+        up[1:-1, 1:-1] = u
+        lap = ((up[:-2, 1:-1] - 2.0 * u + up[2:, 1:-1]) / (h * h)
+               + (up[1:-1, :-2] - 2.0 * u + up[1:-1, 2:]) / (h * h))
+        return float(lap.sum())
+    median, least, last = time_runs(p["repetitions"], solve, lambda x: x)
+    return {"median_s": median, "min_s": least, "evals": n * n,
+            "error": abs(last - p["reference"])}
+
+
+def laplacian2d_matrix(n):
+    """`kron(I, T) + kron(T, I)` with `T = tridiag(-1, 2, -1) / h^2`, `h = 1 / (n + 1)`, in CSR."""
+    import numpy as np
+    import scipy.sparse as sp
+    h = 1.0 / (n + 1)
+    t = sp.diags([-np.ones(n - 1), 2.0 * np.ones(n), -np.ones(n - 1)], [-1, 0, 1]) / (h * h)
+    eye = sp.identity(n)
+    return (sp.kron(eye, t) + sp.kron(t, eye)).tocsr()
+
+
+def cg_counted(p, rhs):
+    """`scipy.sparse.linalg.cg` on `laplacian2d_matrix(n)` with `b = rhs(n)`, `x0 = 0`, `rtol` from
+    `config`, `atol = 0`; the matrix and `b` are built inside the timed call. The reported value
+    is the largest entry of the solution, `evals` the iterations (callback count of an untimed
+    run, as the Lean `iterations`)."""
+    from scipy.sparse.linalg import cg
+    n, rtol = p["args"]["n"], p["config"]["rtol"]
+
+    def solve():
+        x, info = cg(laplacian2d_matrix(n), rhs(n), rtol=rtol, atol=0.0)
+        return float(x.max()) if info == 0 else float("nan")
+    median, least, last = time_runs(p["repetitions"], solve, lambda x: x)
+    count = [0]
+
+    def tick(_):
+        count[0] += 1
+    cg(laplacian2d_matrix(n), rhs(n), rtol=rtol, atol=0.0, callback=tick)
+    return {"median_s": median, "min_s": least, "evals": count[0],
+            "error": abs(last - p["reference"])}
+
+
+def pde_poisson2d(p):
+    """`-Delta u = 2 pi^2 sin(pi x) sin(pi y)`, `b` the right-hand side at the nodes (`Examples.poisson2D`)."""
+    import numpy as np
+    return cg_counted(p, lambda n: (2.0 * np.pi ** 2 * sin_sin_grid(n)).ravel())
+
+
+def pde_cg2d(p):
+    """`b = 1`."""
+    import numpy as np
+    return cg_counted(p, lambda n: np.ones(n * n))
+
+
 CATALOGUE = {
     ("Roots.bisection", "cos_minus_x"): roots_bisection,
     ("Roots.brent", "cos_minus_x"): roots_brent,
@@ -626,6 +698,9 @@ CATALOGUE = {
     ("LinearAlgebra.cg", "laplacian1d"): linalg_iterative,
     ("FinDiff.Derivatives.gradient", "rosenbrock_chain"): diff_gradient,
     ("FinDiff.Derivatives.jacobian", "broyden_tridiagonal"): diff_jacobian,
+    ("FinDiff.laplacian2D", "sin_sin_grid"): pde_operators,
+    ("Examples.poisson2D", "sin_sin"): pde_poisson2d,
+    ("LinearAlgebra.cgInPlace", "laplacian2d"): pde_cg2d,
     ("Interp.interp1D.linear", "sin_uniform"): interp_linear,
     ("Interp.interp1D.cubicSpline", "sin_uniform"): interp_spline,
     ("Interp.interp1D.lagrange", "sin_chebyshev"): interp_lagrange,

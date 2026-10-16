@@ -1,5 +1,6 @@
 import Lean.Data.Json
 import SciLeanReborn
+import SciLeanReborn.Examples
 
 /-!
 # Benchmarks
@@ -27,7 +28,9 @@ the matrix-free 1D Laplacian of size 2000) and `LinearAlgebra.cg` (conjugate gra
 matrix-free 1D Laplacian of size 1000 with `b = 1`), and the finite-difference rows
 (`FinDiff.Derivatives.gradient` of the 100-dimensional extended Rosenbrock function and
 `FinDiff.Derivatives.jacobian` of the 50-dimensional Broyden tridiagonal map, both with `forward1`
-and the step `1.4901161193847656e-8`, the formula of `optimize.approx_fprime`), all at `Float`. A row may have several problem
+and the step `1.4901161193847656e-8`, the formula of `optimize.approx_fprime`), and the grid
+operator rows (`FinDiff.laplacian2D` at `512 × 512`, `Examples.poisson2D` at `128 × 128` and
+`cgInPlace` on the 2D Laplacian with `b = 1` at `128 × 128`), all at `Float`. A row may have several problem
 files, `<row id>.json` and `<row id>.<problem>.json`; the `id` of a line is the file stem. A problem
 whose `entry`/`function` is not in the catalogue is reported as `unsupported`. Measure as in
 `ai/notes/design.md` §8: a warm-up call, the minimum and the median of `repetitions` calls,
@@ -323,6 +326,59 @@ def getForward1 (j : Json) : IO Unit := do
   | .ok "forward1" => pure ()
   | .ok s => throw (IO.userError s!"stencil: {s} is not in the catalogue (forward1)")
   | .error e => throw (IO.userError s!"stencil: {e}")
+
+/-- The sum of the entries of a grid, through a flat reindex (no per-entry product index). -/
+def gridSum {n : Nat} (g : Float^[n, n]) : Float :=
+  let flat : Float^[n * n] := g.reindex (J := Fin (n * n))
+  Id.run do
+    let mut acc : Float := 0
+    for_all_fast hk : k in 0...(n * n) do
+      have hk' : k < n * n := (Std.Rco.mem_iff.mp hk).2
+      acc := acc + flat.get ⟨k, hk'⟩
+    return acc
+
+/-- The largest entry of a grid, through a flat reindex. -/
+def gridMax {n : Nat} (g : Float^[n, n]) : Float :=
+  let flat : Float^[n * n] := g.reindex (J := Fin (n * n))
+  Id.run do
+    let mut acc : Float := -1.0e300
+    for_all_fast hk : k in 0...(n * n) do
+      have hk' : k < n * n := (Std.Rco.mem_iff.mp hk).2
+      let v := flat.get ⟨k, hk'⟩
+      if acc < v then acc := v
+    return acc
+
+/-- The grid data `sin (π x) sin (π y)` at the `n × n` interior nodes `((i + 1) h, (j + 1) h)`,
+`h = 1 / (n + 1)` (built outside the timed call of `pde.operators`). -/
+def sinSinGrid (n : Nat) : Float^[n, n] :=
+  let h : Float := 1 / (n + 1).toFloat
+  let pi : Float := 3.141592653589793
+  Tensor.ofFn fun ij : Fin n × Fin n =>
+    Float.sin (pi * ((ij.1.val + 1).toFloat * h)) * Float.sin (pi * ((ij.2.val + 1).toFloat * h))
+
+/-- The sum of the entries of `FinDiff.laplacian2D (.dirichlet 0 0) h h u` (pure, as a user calls
+it). -/
+def laplacian2DSum {n : Nat} (h : Float) (u : Float^[n, n]) : Float :=
+  gridSum (FinDiff.laplacian2D (.dirichlet 0 0) h h u)
+
+/-- `Examples.poisson2D n` (`−Δu = 2 π² sin π x sin π y` by `cgInPlace`, `rtol = 1e-10`): the
+largest entry of the solution (NaN unless the status is `converged`) and the iterations. -/
+def poisson2DMax (n : Nat) : Float × Nat :=
+  let r := Examples.poisson2D n
+  if r.status == .converged then (gridMax r.x, r.iterations)
+  else (Float.ofScientific 0 true 0 / 0, r.iterations)
+
+/-- `cgInPlace` on the matrix-free negative 2D Dirichlet Laplacian of `n × n` nodes with
+`h = 1 / (n + 1)`, `b = 1`, `x₀ = 0` and `cfg.rtol := rtol` (`atol = 0`, the default iteration limit
+`10 n²`, no preconditioner): the largest entry of the solution (NaN unless `converged`) and the
+iterations. -/
+def cgLaplacian2DMax (n : Nat) (rtol : Float) : Float × Nat :=
+  let h : Float := 1 / (n + 1).toFloat
+  let r := LinearAlgebra.cgInPlace
+    (fun u dst => (-1 : Float) • FinDiff.laplacian2DInPlace (.dirichlet 0 0) h h u dst)
+    (Tensor.ofFn fun _ : Fin n × Fin n => (1 : Float)) 0 { rtol := rtol }
+  if r.status == .converged then (gridMax r.x, r.iterations)
+  else (Float.ofScientific 0 true 0 / 0, r.iterations)
 
 /-- The closed-form integrand `e^{-x²}`. -/
 def expNegSq (x : Float) : Float := Float.exp (-(x * x))
@@ -730,6 +786,39 @@ def catalogue : List ((String × String) × (Problem → IO Measurement)) :=
         pure (jacobianBroydenSum n h)
       let (median, least, r) ← timeRuns p.repetitions run id
       return { medianS := median, minS := least, evals := n + 1, error := (r - ref).abs })
+  , (("FinDiff.laplacian2D", "sin_sin_grid"), fun p => do
+      let n ← getNat p.args "n"
+      let ref ← scalarReference p
+      let u := sinSinGrid n
+      let gu ← hide u
+      let gh ← hide (1 / (n + 1).toFloat)
+      let run : IO Float := do
+        let u ← gu
+        let h ← gh
+        pure (laplacian2DSum h u)
+      let (median, least, r) ← timeRuns p.repetitions run id
+      return { medianS := median, minS := least, evals := n * n, error := (r - ref).abs })
+  , (("Examples.poisson2D", "sin_sin"), fun p => do
+      let n ← getNat p.args "n"
+      let ref ← scalarReference p
+      let gn ← hide n
+      let run : IO (Float × Nat) := do
+        let n ← gn
+        pure (poisson2DMax n)
+      let (median, least, r) ← timeRuns p.repetitions run (·.1)
+      return { medianS := median, minS := least, evals := r.2, error := (r.1 - ref).abs })
+  , (("LinearAlgebra.cgInPlace", "laplacian2d"), fun p => do
+      let n ← getNat p.args "n"
+      let rtol ← getFloat p.config "rtol"
+      let ref ← scalarReference p
+      let gn ← hide n
+      let gr ← hide rtol
+      let run : IO (Float × Nat) := do
+        let n ← gn
+        let t ← gr
+        pure (cgLaplacian2DMax n t)
+      let (median, least, r) ← timeRuns p.repetitions run (·.1)
+      return { medianS := median, minS := least, evals := r.2, error := (r.1 - ref).abs })
   , (("Interp.interp1D.linear", "sin_uniform"), fun p => do
       let n ← getNat p.args "n"
       timeInterp p n fun a b x => sinInterp .linear n a b x false)
