@@ -174,10 +174,13 @@ theorem Compact.applyClosed_interior {k n : ℕ} (c : Compact ℝ k) (h : ℝ) (
 /-- A result `some v` of `applyClosed` satisfies the closure rows at both ends, for the data `w`
 extending `u`: `v₀ + α₀ v₁ = (∑ⱼ wⱼ w (oⱼ)) / h ^ m` and the mirror image
 `v_{n-1} + α₀ v_{n-2} = (-1) ^ m (∑ⱼ wⱼ w (n - 1 - oⱼ)) / h ^ m` with `m = cl.rhs.derivative`.
+The hypothesis `hoff` says that the closure reads the nodes `0 … 3` (the docstring of
+`Compact.Closure.rhs`); without it the statement is false.
 Proof: routine (`LinearAlgebra.solveTridiagonal_spec_real`). -/
 theorem Compact.applyClosed_closure {k n : ℕ} (c : Compact ℝ k) (cl : Compact.Closure ℝ)
     (hc : c.closure = some cl) (h : ℝ) (u v : ℝ^[n]) (w : ℤ → ℝ) (hu : ∀ i : Fin n, u[i] = w i)
-    (hv : c.applyClosed h u = some v) (hn : 4 ≤ n) :
+    (hv : c.applyClosed h u = some v) (hn : 4 ≤ n)
+    (hoff : ∀ j : Fin 4, 0 ≤ cl.rhs.offsets[j] ∧ cl.rhs.offsets[j] ≤ 3) :
     v[(⟨0, by omega⟩ : Fin n)] + cl.α₀ * v[(⟨1, by omega⟩ : Fin n)] =
         (∑ j : Fin 4, cl.rhs.weights[j] * w (cl.rhs.offsets[j])) / h ^ cl.rhs.derivative ∧
       v[(⟨n - 1, by omega⟩ : Fin n)] + cl.α₀ * v[(⟨n - 2, by omega⟩ : Fin n)] =
@@ -200,6 +203,29 @@ Proof: routine. -/
 theorem Compact.applyClosed_isSome {k n : ℕ} (c : Compact ℝ k) (cl : Compact.Closure ℝ)
     (hc : c.closure = some cl) (hα : |c.α| < 1 / 2) (hα₀ : |cl.α₀| < 1) (hn : 4 ≤ n) (h : ℝ)
     (u : ℝ^[n]) : (c.applyClosed h u).isSome :=
+  sorry
+
+/-- Lele's closure `α₀ = 2` of `first4` is not diagonally dominant, but the Thomas sweep of the
+system of `first4` (`α = 1/4`) with this closure has no zero pivot, so `applyClosed` returns `some`
+for `n ≥ 4`.
+Proof: medium (a pivot invariant of the Thomas sweep; Lele's closures α₀ = 2 and α₀ = 11 are not diagonally dominant) -/
+theorem Compact.applyClosed_first4_isSome {n : ℕ} (hn : 4 ≤ n) (h : ℝ) (u : ℝ^[n]) :
+    ((Compact.first4 : Compact ℝ 2).applyClosed h u).isSome :=
+  sorry
+
+/-- Lele's closure of `first6` (`α = 1/3`, `α₀ = 2`) is not diagonally dominant, but the Thomas
+sweep has no zero pivot, so `applyClosed` returns `some` for `n ≥ 4`.
+Proof: medium (a pivot invariant of the Thomas sweep; Lele's closures α₀ = 2 and α₀ = 11 are not diagonally dominant) -/
+theorem Compact.applyClosed_first6_isSome {n : ℕ} (hn : 4 ≤ n) (h : ℝ) (u : ℝ^[n]) :
+    ((Compact.first6 : Compact ℝ 4).applyClosed h u).isSome :=
+  sorry
+
+/-- Lele's closure of `second4` (`α = 1/10`, `α₀ = 11`) is not diagonally dominant, and for
+`n = 4` the system is singular (see `Compact.second4`); for `n ≥ 5` the Thomas sweep has no zero
+pivot, so `applyClosed` returns `some`.
+Proof: medium (a pivot invariant of the Thomas sweep; Lele's closures α₀ = 2 and α₀ = 11 are not diagonally dominant) -/
+theorem Compact.applyClosed_second4_isSome {n : ℕ} (hn : 5 ≤ n) (h : ℝ) (u : ℝ^[n]) :
+    ((Compact.second4 : Compact ℝ 3).applyClosed h u).isSome :=
   sorry
 
 end SciLeanReborn.FinDiff

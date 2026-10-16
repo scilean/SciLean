@@ -67,7 +67,10 @@ def first6 : Compact R 4 :=
 
 /-- The fourth-order second derivative: `α = 1/10` and the right side
 `6/5 (u_{i+1} - 2 u_i + u_{i-1})` (Lele Eq. 2.2.1 with `a = 4 (1 - α) / 3`,
-`b = (10 α - 1) / 3`, unchecked), with the closure `Closure.second3`. -/
+`b = (10 α - 1) / 3`, unchecked), with the closure `Closure.second3`. With this closure, the
+system of `applyClosed` on `n = 4` nodes is singular (`(-11, 1, 1, -11)` is in the kernel of its
+matrix), so `applyClosed second4` needs `n ≥ 5`; at `Float` the zero pivot is not detected exactly
+and the result is meaningless. -/
 def second4 : Compact R 3 :=
   letI : Inhabited R := ⟨0⟩
   { α := 1 / 10
@@ -92,6 +95,7 @@ grid: the tridiagonal system with the closure rows `v₀ + α₀ v₁ = …` at 
 interior equation. The result is `none` for a scheme without `closure`, when the solver reports
 a zero pivot (which does not happen for `|α| < 1/2` and `|α₀| < 1`), and for `n < 4`. -/
 def applyClosed {k n : ℕ} (c : Compact R k) (h : R) (u : R^[n]) : Option (R^[n]) :=
+  if n < 4 then none else
   let t := Impl.FinDiff.Compact.bands c false n
   match c.closure with
   | none => none

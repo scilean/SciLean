@@ -43,7 +43,7 @@ Phase 6 (scalar conservation laws) is done: `rhs` / `rhsInPlace` for WENO5 and M
 limiters, `cflStep`, `sspRK2` / `sspRK3`, the examples `advectionWENO` / `burgersMUSCL`, all 21 theorems of
 `ConservationLawsSpec.lean` proved (no `sorry`, axioms only `propext`, `Classical.choice`, `Quot.sound`; Harten's lemma
 for forward Euler with the Lax–Friedrichs flux included), tested against NumPy and benchmarked; `pde.conservation` is
-`done`; see the Phase 6 "Settled details", Findings and axioms audit. Phase 7 remains: still `sorry` are the entry
+`done`; see the Phase 6 "Settled details", Findings and axioms audit. Phase 7 remains (decision of 2026-10-16 on the closure-offset hypothesis, the `n < 4` guard and the solvability statements of Lele's closures: see the phase): still `sorry` are the entry
 points of the topic file `Compact`, `Internal/Impl/Compact.lean` (`bands`, `rightSide`) and their Spec and Theory
 theorems; they are implemented and proved in that phase. The order of the
 `oneSided` rows (Phase 2 Findings) is decided (b) on 2026-10-16 and built in Phase 4 step s1. Open for
@@ -1223,6 +1223,13 @@ NumPy 2.3.3 for the model, which agrees with the Lean `Float` run to the printed
   `planned` to `routine`.
 
 ## Phase 7: Compact (Padé) schemes
+
+**Owner's decision of 2026-10-16 (Phase 7, "let's go with the recommendations").** `Compact.applyClosed_closure` gets the
+hypothesis `hoff : ∀ j : Fin 4, 0 ≤ cl.rhs.offsets[j] ∧ cl.rhs.offsets[j] ≤ 3` (the closure reads the nodes `0 … 3`;
+without it the statement is false); `Compact.applyClosed` returns `none` for `n < 4` (a guard in front of the body);
+the solvability of Lele's closures, which are not diagonally dominant, is stated by `applyClosed_first4_isSome`,
+`applyClosed_first6_isSome` (`4 ≤ n`) and `applyClosed_second4_isSome` (`5 ≤ n`: with `Closure.second3` the system on
+`n = 4` nodes is singular, `(-11, 1, 1, -11)` is in its kernel), all `Proof: medium`.
 
 Implement `Compact.lean`: the tridiagonal first-derivative schemes of orders 4 (`α = 1/4`,
 `a = 3/2`) and 6 (`α = 1/3`, `a = 14/9`, `b = 1/9`) and the fourth-order second derivative
