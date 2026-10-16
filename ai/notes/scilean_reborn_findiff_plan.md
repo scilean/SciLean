@@ -1000,6 +1000,17 @@ printed digits).
     `lean_float_array_fset` into the buffers created before the loop; the remaining `pow` calls
     (`32`) are the `p ≥ 3` branch of `powNat`. The literals are `lean_float_once` loads (a
     flag test each), not hoisted; not worth more than a few percent.
+- *Weight asymptotics on smooth data* (`Internal/Theory/WenoSmooth.lean`, proved, `Proof: medium`):
+  for fixed `ε > 0` and `p`, `0 < h ≤ h₀ = 1`, with `M_q` bounds of `|f⁽ᵠ⁾|` on `[a - 3, a + 3]`,
+  `|ωₖ - dₖ| ≤ p (1 + 300 M₁²/ε)^p (300 M₁²/ε) h²` (WENO-JS, from `βⱼ ≤ 300 M₁² h²`) and
+  `|ωₖ - dₖ| ≤ ((1053 M₂ M₃ + 405 M₁ M₄)/ε)^p h⁴` (WENO-Z, from `τ ≤ (1053 M₂ M₃ + 405 M₁ M₄) h⁵`;
+  `ωₖ = dₖ` for `p = 0`). The route is one generic lemma: a functional `∑ⱼ wⱼ ūⱼ` of the window that
+  vanishes on the cell averages of polynomials of degree `< k` (the moment conditions with
+  `momentMatrix 5 2`) is at most `(∑ⱼ |wⱼ|) M_k (3h)^k / k!` (Taylor at `a` with
+  `abs_taylorRemainder_le` of Phase 2; the polynomial part vanishes by `integral_eval_cell`). The
+  constants are crude (the Taylor point is `a`, not the stencil centre) and grow like `ε^{-p}`, so the
+  bounds are only informative for `h² ≲ ε`, not in the regime `ε ≪ h²` of the tests; the statements
+  only use `C¹` (JS) and `C⁴` (Z) of the `C⁵`/`C⁶` they assume.
 
 ## Phase 6: Scalar conservation laws by the method of lines
 

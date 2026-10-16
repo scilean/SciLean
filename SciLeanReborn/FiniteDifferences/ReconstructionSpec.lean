@@ -4,6 +4,7 @@ public import SciLeanReborn.FiniteDifferences.Reconstruction
 public import SciLeanReborn.FiniteDifferences.Internal.Theory.Reconstruction
 public import SciLeanReborn.FiniteDifferences.Internal.Theory.Substencil
 public import SciLeanReborn.FiniteDifferences.Internal.Theory.Weno
+public import SciLeanReborn.FiniteDifferences.Internal.Theory.WenoSmooth
 public import SciLeanReborn.FiniteDifferences.Internal.Spec.Reconstruction
 public import Mathlib.Algebra.BigOperators.Group.Finset.Basic
 public import Mathlib.Algebra.Polynomial.Eval.Defs
@@ -210,22 +211,27 @@ theorem reconstructInPlace_eq {n : ℕ} (method : Reconstruction ℝ) (bc : Boun
 /-- On smooth data the WENO-JS weights are the linear weights up to `O(h²)`: for `f ∈ C⁵`
 and `ε > 0` there are `C` and `h₀` with `|ωₖ - dₖ| ≤ C h²` for the cell averages of `f` on
 the window around `[a, a + h]`, `0 < h ≤ h₀`; `d = (1/10, 3/5, 3/10)`.
-Proof: hard (Taylor expansion of the smoothness indicators, Jiang and Shu 1996, Sec. 2; the
-smoothness assumption is a conservative choice). -/
+Proof: medium (for fixed `ε`, with `h₀ = 1` and the explicit constant
+`p (1 + 300 M₁²/ε)^p (300 M₁²/ε)`, `M₁` a bound of `|f'|` on `[a - 3, a + 3]`: every
+`βⱼ ≤ 300 M₁² h²` by Taylor bounds of the cell-average differences, then the perturbation of the
+normalized weights; only `C¹` is used, the smoothness assumption is a conservative choice). -/
 theorem wenoWeights_smooth (ε : ℝ) (hε : 0 < ε) (p : ℕ) (f : ℝ → ℝ) (hf : ContDiff ℝ 5 f)
     (a : ℝ) :
     ∃ C h₀ : ℝ, 0 < h₀ ∧ ∀ (h : ℝ) (v : Fin 5 → ℝ), 0 < h → h ≤ h₀ → IsWindow v f a h →
       ∀ k : Fin 3, |wenoWeights ε p v k - linearWeights k| ≤ C * h ^ 2 :=
-  sorry
+  Theory.FinDiff.wenoWeights_smooth ε hε p f hf a
 
 /-- On smooth data the WENO-Z weights are the linear weights up to `O(h⁴)`, as `|ωₖ - dₖ| ≤
 C h⁴` (`τ = |β₀ - β₂| = O(h⁵)`; Borges et al. 2008, Sec. 3; unchecked).
-Proof: hard. -/
+Proof: medium (for fixed `ε`, with `h₀ = 1` and the explicit constant
+`((1053 M₂ M₃ + 405 M₁ M₄)/ε)^p`, `M_q` bounds of `|f⁽ᵠ⁾|` on `[a - 3, a + 3]`:
+`τ ≤ (1053 M₂ M₃ + 405 M₁ M₄) h⁵` from the factorization of `β₀ - β₂` and Taylor bounds of the
+cell-average differences, then `|ωₖ - dₖ| ≤ dₖ (τ/ε)^p`; only `C⁴` is used). -/
 theorem wenoZWeights_smooth (ε : ℝ) (hε : 0 < ε) (p : ℕ) (f : ℝ → ℝ) (hf : ContDiff ℝ 6 f)
     (a : ℝ) :
     ∃ C h₀ : ℝ, 0 < h₀ ∧ ∀ (h : ℝ) (v : Fin 5 → ℝ), 0 < h → h ≤ h₀ → IsWindow v f a h →
       ∀ k : Fin 3, |wenoZWeights ε p v k - linearWeights k| ≤ C * h ^ 4 :=
-  sorry
+  Theory.FinDiff.wenoZWeights_smooth ε hε p f hf a
 
 /-- WENO5 is fifth order on smooth data: `|value - f(a + h)| ≤ C h⁵` for the cell averages of
 `f ∈ C⁶`, `0 < h ≤ h₀`, with `ε > 0` fixed.
