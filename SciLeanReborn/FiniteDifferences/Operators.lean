@@ -55,7 +55,7 @@ term is the contribution of the boundary values of `bc` and is `0` for `periodic
 `oneSided` and the homogeneous `dirichlet 0 0`, `neumann 0 0`. Dense, `n²` entries: for small
 `n`, tests and Theory. -/
 def toMatrix {k : ℕ} (s : Stencil R k) (bc : Boundary R) (h : R) (n : ℕ) : R^[n, n] :=
-  sorry
+  Impl.FinDiff.Stencil.toMatrix s bc h n
 
 /-- The band data `(lower, diag, upper)` of the operator for a three-point stencil, in the
 format of `LinearAlgebra.solveTridiagonal`: row `i` of the matrix `toMatrix s bc h n` has
@@ -65,7 +65,7 @@ wrap-around entries are included in the cyclic format of `LinearAlgebra.solveCyc
 in `{-1, 0, 1}`; for `oneSided` the entries of the shifted rows outside the band are dropped. -/
 def tridiagonal (s : Stencil R 3) (bc : Boundary R) (h : R) (n : ℕ) :
     R^[n] × R^[n] × R^[n] :=
-  sorry
+  Impl.FinDiff.Stencil.tridiagonal s bc h n
 
 end Stencil
 

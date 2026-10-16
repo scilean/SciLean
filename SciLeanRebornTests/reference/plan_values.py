@@ -2019,3 +2019,50 @@ print("approx_fprime epsilon", EPS_FP, "= sqrt(eps)", float(np.sqrt(np.finfo(flo
 print("approx_fprime rosenbrock (-1.2, 1):", sp_opt.approx_fprime(xr_np, rosen_np, EPS_FP).tolist())
 print("approx_fprime lotkaVolterraRhs (10, 5) (row-major [j, i]):",
       sp_opt.approx_fprime(xl_np, lv_np, EPS_FP).ravel().tolist())
+
+
+# Finite differences: grid operators (`testOperators` of `SciLeanRebornTests/FiniteDifferences.lean`).
+# (a) `Stencil.toMatrix` for `central2`, `secondCentral2` and `central4` with the homogeneous part of
+# each boundary of `applyBcs` (`periodic`, `dirichlet 0 0`, `neumann 0 0`, `oneSided`) at n = 7,
+# h = 0.5: column j is `stencil_apply_model` on the unit vector e_j with the homogeneous boundary (the
+# linear part of the affine map). The interior rows (stencil fits) are built independently by
+# `scipy.sparse.diags` (the weights over h^m on the offsets) and asserted equal to the model.
+# (b) `poisson1D`: `scipy.linalg.solve_banded((1, 1), ...)` on the band (-1, 2, -1) / h^2 with the
+# right-hand side f(x_i) = sin(x_i + 1), x_i = (i + 1) h, plus left / h^2 and right / h^2 at the two ends
+# (n = 99, h = 0.01, left = 1, right = 2).
+from scipy import sparse as sp_sparse
+from scipy.linalg import solve_banded as sla_solve_banded
+
+OPS_N = 7
+OPS_H = 0.5
+OPS_BCS = [("periodic",), ("dirichlet", 0.0, 0.0), ("neumann", 0.0, 0.0), ("oneSided",)]
+OPS_STENCILS = [("central2", [-1, 1], 1, 2), ("secondCentral2", [-1, 0, 1], 2, 2),
+                ("central4", [-2, -1, 1, 2], 1, 4)]
+print("toMatrix: n =", OPS_N, "h =", OPS_H, "(the `matRef` of the test; per stencil, per bc, rows of the matrix)")
+for name, offs, m, order in OPS_STENCILS:
+    ws = [float(w) for w in fornberg_exact(offs, 0, m)]
+    diags = sp_sparse.diags([w / OPS_H ** m for w in ws], offs, shape=(OPS_N, OPS_N)).toarray()
+    print(f"  -- {name}: offsets {offs} weights {ws}")
+    for bc in OPS_BCS:
+        cols = []
+        for j in range(OPS_N):
+            e = [1.0 if i == j else 0.0 for i in range(OPS_N)]
+            cols.append(stencil_apply_model(offs, ws, m, order, bc, OPS_H, e))
+        M = np.array(cols).T
+        lo, hi = max(0, -min(offs)), OPS_N - max(0, max(offs))
+        assert np.allclose(M[lo:hi], diags[lo:hi], rtol=1e-13, atol=1e-13), (name, bc)
+        print(f"  -- {bc}")
+        print("   [" + ",\n    ".join("[" + ", ".join(f"{v:.15g}" for v in row) + "]" for row in M) + "],")
+
+PN, PH = 99, 0.01
+px = (np.arange(PN) + 1) * PH
+pb = np.sin(px + 1)
+pb[0] += 1.0 / PH ** 2
+pb[-1] += 2.0 / PH ** 2
+pab = np.zeros((3, PN))
+pab[0, 1:] = -1.0 / PH ** 2
+pab[1, :] = 2.0 / PH ** 2
+pab[2, :-1] = -1.0 / PH ** 2
+pu = sla_solve_banded((1, 1), pab, pb)
+print("poisson1D solve_banded n = 99, h = 0.01, f = sin(x + 1), left 1, right 2 (the `poissonRef`):")
+print("   [" + ", ".join(f"{v:.15g}" for v in pu) + "]")

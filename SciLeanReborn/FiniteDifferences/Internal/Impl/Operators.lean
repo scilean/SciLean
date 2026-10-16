@@ -21,6 +21,8 @@ call no closure.
   node `i` of the column `j`) or `axis1InPlace` (the rows, line length `m`, node `j` of the row
   `i`). `reach`, `isOneSided`, the boundary counts `nl`, `nr`, the `boundaryWeights` of that line
   length and `h ^ derivative` are computed once per call.
+* `Boundary.homogeneous`, `Stencil.toMatrix`, `Stencil.tridiagonal`: the operator as a dense matrix
+  (`matEntry`: the node sum of the unit line `eⱼ`) and as band data, see below.
 * `Stencil.applyAxisSumInPlace s bc hx hy u dst`: the axis-0 value with `hx` plus the axis-1 value
   with `hy`, each exactly the value written by `applyAxisInPlace` (`axis0Value`, `axis1Value`), in
   one write loop; at `Float` it is bitwise `applyAxis s 0 bc hx u + applyAxis s 1 bc hy u`.
@@ -48,6 +50,19 @@ namespace SciLeanReborn.Impl.FinDiff
 open NumLean SciLeanReborn.FinDiff
 
 variable {R : Type} {Rs : ℕ → Type} [RealModelOps R Rs]
+
+namespace Boundary
+
+/-- The linear part of the affine boundary treatment: `dirichlet _ _` is `dirichlet 0 0`,
+`neumann _ _` is `neumann 0 0`, `periodic` and `oneSided` stay. Its `apply` at `0` is `0`. -/
+def homogeneous (bc : SciLeanReborn.FinDiff.Boundary R) : SciLeanReborn.FinDiff.Boundary R :=
+  match bc with
+  | .dirichlet _ _ => .dirichlet 0 0
+  | .neumann _ _ => .neumann 0 0
+  | .periodic => .periodic
+  | .oneSided => .oneSided
+
+end Boundary
 
 namespace Stencil
 
@@ -223,6 +238,82 @@ def applyAxisSumInPlace {k n m : ℕ} (s : SciLeanReborn.FinDiff.Stencil R k) (b
           axis1Value s bc hy uf lr os nl1 nr1 W1 hmy (p / m) (p % m) (div_lt_of_lt_mul hp'))
     return df
   df.reindex (J := Fin n × Fin m)
+
+/-- The unit reader of the column `j`: the line `eⱼ` read at the integer index `idx` (`1` at `j`,
+`0` elsewhere, also outside `[0, n)`). -/
+@[inline] def unitGet (j : ℕ) (idx : ℤ) : R := if idx = (j : ℤ) then 1 else 0
+
+/-- The entry `(i, j)` of the matrix of the stencil with the boundary `bc` (already homogeneous):
+the node `i` of the line `eⱼ`, `nodeSumBy … (unitGet j) / hm`, that is the entry `i` of
+`apply s bc h eⱼ` without forming `eⱼ`. -/
+@[inline] def matEntry {k n : ℕ} (s : SciLeanReborn.FinDiff.Stencil R k) (bc : Boundary R) (h : R)
+    (lr : ℕ × ℕ) (os : Bool) (nl nr : ℕ) (W : R^[(nl + nr) * windowWidth s n]) (hm : R)
+    (i j : ℕ) : R :=
+  nodeSumBy s bc h n (unitGet j) lr os nl nr W i / hm
+
+/-- The dense matrix of the stencil `s` with the boundary treatment `bc` on `n` nodes, the linear
+part of the affine `apply` (`apply s bc h u = toMatrix s bc h n *ᵥ u + apply s bc h 0`): the
+entry `(i, j)` is `matEntry` with the homogeneous boundary `Boundary.homogeneous bc`. `reach`, the
+boundary counts, the `boundaryWeights` and `h ^ derivative` are computed once; one loop over the
+flat index `p = i * n + j` writes every entry once. Cost `O(n² k)`. -/
+def toMatrix {k : ℕ} (s : SciLeanReborn.FinDiff.Stencil R k) (bc : Boundary R) (h : R) (n : ℕ) :
+    R^[n, n] :=
+  letI : Inhabited R := ⟨0⟩
+  let bc : Boundary R := Boundary.homogeneous bc
+  let lr : ℕ × ℕ := reach s.offsets
+  let os : Bool := isOneSided bc
+  let nl : ℕ := if os then min n lr.1 else 0
+  let nr : ℕ := if os then min (n - nl) lr.2 else 0
+  let W : R^[(nl + nr) * windowWidth s n] := boundaryWeights s n nl nr
+  let hm : R := h ^ s.derivative
+  let df : R^[n * n] := Id.run do
+    let mut df : R^[n * n] := 0
+    for_all_fast hp : p in 0...(n * n) do
+      have hp' : p < n * n := (Std.Rco.mem_iff.mp hp).2
+      df := df.set ⟨p, hp'⟩ (matEntry s bc h lr os nl nr W hm (p / n) (p % n))
+    return df
+  df.reindex (J := Fin n × Fin n)
+
+/-- The sum `∑_{oₗ = o} wₗ` of the weights of the three-point stencil `s` at the offset `o`,
+added in the order `l = 0, 1, 2` (repeated offsets add up). -/
+def offsetWeight (s : SciLeanReborn.FinDiff.Stencil R 3) (o : ℤ) : R := Id.run do
+  let mut acc : R := 0
+  for_all_fast hl : l in 0...(3 : ℕ) do
+    have hl' : l < 3 := (Std.Rco.mem_iff.mp hl).2
+    if s.offsets[l]'hl' = o then
+      acc := acc + s.weights.get ⟨l, hl'⟩
+  return acc
+
+/-- The band data `(lower, diag, upper)` of the three-point stencil `s` with the boundary `bc`
+on `n` nodes, without forming the matrix; cost `O(n k)`.
+
+* `periodic`: every row has `(offsetWeight s (-1), offsetWeight s 0, offsetWeight s 1) / h ^ m`,
+  the cyclic format;
+* other `bc`: the entries `(i, i - 1)`, `(i, i)`, `(i, i + 1)` of `toMatrix` (the same `matEntry`
+  with the unit reader of that column), `lower[0] = 0` and `upper[n - 1] = 0`. -/
+def tridiagonal (s : SciLeanReborn.FinDiff.Stencil R 3) (bc : Boundary R) (h : R) (n : ℕ) :
+    R^[n] × R^[n] × R^[n] :=
+  letI : Inhabited R := ⟨0⟩
+  let hm : R := h ^ s.derivative
+  match bc with
+  | .periodic =>
+    let lo : R := offsetWeight s (-1) / hm
+    let di : R := offsetWeight s 0 / hm
+    let up : R := offsetWeight s 1 / hm
+    (Tensor.ofFn fun _ : Fin n => lo, Tensor.ofFn fun _ : Fin n => di,
+      Tensor.ofFn fun _ : Fin n => up)
+  | _ =>
+    let bc : Boundary R := Boundary.homogeneous bc
+    let lr : ℕ × ℕ := reach s.offsets
+    let os : Bool := isOneSided bc
+    let nl : ℕ := if os then min n lr.1 else 0
+    let nr : ℕ := if os then min (n - nl) lr.2 else 0
+    let W : R^[(nl + nr) * windowWidth s n] := boundaryWeights s n nl nr
+    (Tensor.ofFn fun i : Fin n =>
+        if i.1 = 0 then 0 else matEntry s bc h lr os nl nr W hm i.1 (i.1 - 1),
+      Tensor.ofFn fun i : Fin n => matEntry s bc h lr os nl nr W hm i.1 i.1,
+      Tensor.ofFn fun i : Fin n =>
+        if i.1 + 1 = n then 0 else matEntry s bc h lr os nl nr W hm i.1 (i.1 + 1))
 
 end Stencil
 

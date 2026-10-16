@@ -283,10 +283,10 @@ def heatUntil (m : ℕ) (t1 : Float) : ODE.FinalResult Float (Float^[2 * m + 1])
 
 /-! ## Finite differences
 
-Numerical differentiation of functions (`derivative`, `gradient`, `jacobian`, `hessian`) is
-implemented, so its examples are computable and `scileantests` runs them; the other topics
-(`poisson`, `wenoStep`, `advection`, ...) are still the skeleton (bodies are `sorry`), so those
-examples are `noncomputable` and only compile. -/
+Numerical differentiation of functions (`derivative`, `gradient`, `jacobian`, `hessian`) and the
+operators `toMatrix`, `tridiagonal` and `poisson1D` are implemented, so their examples are
+computable and `scileantests` runs them; the other topics (`wenoStep`, `advection`, ...) are still
+the skeleton (bodies are `sorry`), so those examples are `noncomputable` and only compile. -/
 
 /-- The derivative of `sin` at `1` by Richardson-extrapolated central differences (the stencil
 `central2`, the default), with the automatic step; `value` is `cos 1`, `error` the estimate
@@ -317,7 +317,7 @@ def circleLineFD : Roots.Result (Float^[2]) :=
 /-- The 1D Poisson problem `-u'' = 1` on `(0, 1)` with `u(0) = u(1) = 0`: 99 interior nodes of
 spacing `h = 0.01`, solved through the tridiagonal operator. The exact solution is
 `x (1 - x) / 2`. -/
-noncomputable def poisson : Option (Float^[99]) :=
+def poisson : Option (Float^[99]) :=
   FinDiff.poisson1D 0.01 (Tensor.ofFn fun _ : Fin 99 => (1 : Float))
 
 /-- The WENO5 (Jiang–Shu) interface values of a step: the left and right states at the

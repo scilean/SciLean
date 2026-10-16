@@ -5,16 +5,17 @@ import SciLeanRebornTests.Check
 /-!
 # Finite differences tests
 
-The entry points `Stencil.toMatrix`, `Stencil.tridiagonal`, `poisson1D`, `reconstruct`, `rhs` and
-`Compact.applyPeriodic` still have
-`sorry` bodies and are not run. This module tests what is
-implemented: the data of `Types.lean` (`testTypes`: the
+The entry points `reconstruct`, `rhs` and `Compact.applyPeriodic` still have `sorry` bodies and are
+not run. This module tests what is implemented: the data of `Types.lean` (`testTypes`: the
 `Reconstruction` accessors, the `Derivatives.Config` defaults, `Result.succeeded` and the named
 schemes of `Compact`), the stencil weights of `Stencils.lean` (`testFornberg`: `fornberg`,
 `Stencil.uniform`, the named stencils and `Stencil.applyAt`), `Stencil.apply` with every
 `Boundary` (`testApply`), `Stencil.applyAxis`, `laplacian2D` and their in-place variants on
 `R^[n, m]` (`testAxis`: every line bitwise `Stencil.apply`, the Laplacian bitwise the sum of the
-two axis operators), `Derivatives.derivative` (`testDerivative`) and `Derivatives.gradient`,
+two axis operators), `Stencil.toMatrix`, `Stencil.tridiagonal` and `poisson1D` (`testOperators`:
+the matrices against `scipy.sparse.diags` and the unit-vector model, the bands against the
+matrices, the affine decomposition of `apply`, the Poisson solve against `solve_banded` and the
+exact quadratic), `Derivatives.derivative` (`testDerivative`) and `Derivatives.gradient`,
 `jacobian` and `hessian` (`testGradient`), the SciPy references and the measured accuracy of
 the automatic step (`testSciPy`) and the examples `sinDerivative`, `jacobianExample`,
 `rosenbrockFD` and `circleLineFD` (`testExamples`).
@@ -31,8 +32,9 @@ values of `reference/plan_values.py`:
   `scipy.differentiate.derivative` / `jacobian` / `hessian` and `optimize.approx_fprime`, with
   the measured accuracy of the automatic step and the increases of the error estimate (the
   Findings of the plan).
-* Operators (Phase 4): the 1D Poisson problem against the exact solution `x (1 - x) / 2` and
-  `scipy.linalg.solve_banded`, the eigenvalues of the Dirichlet Laplacian.
+* Operators (Phase 4): the matrices against `scipy.sparse.diags`, the 1D Poisson problem against
+  the exact solution `x (1 - x) / 2` and `scipy.linalg.solve_banded`, the eigenvalues of the
+  Dirichlet Laplacian.
 * Reconstruction (Phase 5): WENO5-JS and WENO-Z against NumPy implementations of the formulas,
   exactness on cell averages of polynomials.
 * Conservation laws (Phase 6): the convergence order of WENO5 + SSP-RK3 on linear advection,
@@ -1393,12 +1395,238 @@ def testAxis : IO Unit := do
     checkAxis "central4" c4 n m
     checkLaplacian2D n m
 
+/-- The values of the `toMatrix` block of `reference/plan_values.py` (15 significant digits),
+`matRef[stencil][bc][i][j]`: the matrices of `central2`, `secondCentral2` and `central4` with the
+homogeneous part of the boundaries `periodic`, `dirichlet 0 0`, `neumann 0 0` and `oneSided` at
+`n = 7`, `h = 0.5`. The interior rows are `scipy.sparse.diags` (asserted in the script), the
+boundary rows are `stencil_apply_model` on the unit vectors. -/
+def matRef : List (List (List (List Float))) :=
+  [
+   -- central2
+   [
+    -- periodic
+    [[0, 1, 0, 0, 0, 0, -1],
+     [-1, 0, 1, 0, 0, 0, 0],
+     [0, -1, 0, 1, 0, 0, 0],
+     [0, 0, -1, 0, 1, 0, 0],
+     [0, 0, 0, -1, 0, 1, 0],
+     [0, 0, 0, 0, -1, 0, 1],
+     [1, 0, 0, 0, 0, -1, 0]],
+    -- dirichlet 0 0
+    [[0, 1, 0, 0, 0, 0, 0],
+     [-1, 0, 1, 0, 0, 0, 0],
+     [0, -1, 0, 1, 0, 0, 0],
+     [0, 0, -1, 0, 1, 0, 0],
+     [0, 0, 0, -1, 0, 1, 0],
+     [0, 0, 0, 0, -1, 0, 1],
+     [0, 0, 0, 0, 0, -1, 0]],
+    -- neumann 0 0
+    [[0, 0, 0, 0, 0, 0, 0],
+     [-1, 0, 1, 0, 0, 0, 0],
+     [0, -1, 0, 1, 0, 0, 0],
+     [0, 0, -1, 0, 1, 0, 0],
+     [0, 0, 0, -1, 0, 1, 0],
+     [0, 0, 0, 0, -1, 0, 1],
+     [0, 0, 0, 0, 0, 0, 0]],
+    -- oneSided
+    [[-3, 4, -1, 0, 0, 0, 0],
+     [-1, 0, 1, 0, 0, 0, 0],
+     [0, -1, 0, 1, 0, 0, 0],
+     [0, 0, -1, 0, 1, 0, 0],
+     [0, 0, 0, -1, 0, 1, 0],
+     [0, 0, 0, 0, -1, 0, 1],
+     [0, 0, 0, 0, 1, -4, 3]]
+   ],
+   -- secondCentral2
+   [
+    -- periodic
+    [[-8, 4, 0, 0, 0, 0, 4],
+     [4, -8, 4, 0, 0, 0, 0],
+     [0, 4, -8, 4, 0, 0, 0],
+     [0, 0, 4, -8, 4, 0, 0],
+     [0, 0, 0, 4, -8, 4, 0],
+     [0, 0, 0, 0, 4, -8, 4],
+     [4, 0, 0, 0, 0, 4, -8]],
+    -- dirichlet 0 0
+    [[-8, 4, 0, 0, 0, 0, 0],
+     [4, -8, 4, 0, 0, 0, 0],
+     [0, 4, -8, 4, 0, 0, 0],
+     [0, 0, 4, -8, 4, 0, 0],
+     [0, 0, 0, 4, -8, 4, 0],
+     [0, 0, 0, 0, 4, -8, 4],
+     [0, 0, 0, 0, 0, 4, -8]],
+    -- neumann 0 0
+    [[-8, 8, 0, 0, 0, 0, 0],
+     [4, -8, 4, 0, 0, 0, 0],
+     [0, 4, -8, 4, 0, 0, 0],
+     [0, 0, 4, -8, 4, 0, 0],
+     [0, 0, 0, 4, -8, 4, 0],
+     [0, 0, 0, 0, 4, -8, 4],
+     [0, 0, 0, 0, 0, 8, -8]],
+    -- oneSided
+    [[8, -20, 16, -4, 0, 0, 0],
+     [4, -8, 4, 0, 0, 0, 0],
+     [0, 4, -8, 4, 0, 0, 0],
+     [0, 0, 4, -8, 4, 0, 0],
+     [0, 0, 0, 4, -8, 4, 0],
+     [0, 0, 0, 0, 4, -8, 4],
+     [0, 0, 0, -4, 16, -20, 8]]
+   ],
+   -- central4
+   [
+    -- periodic
+    [[0, 1.33333333333333, -0.166666666666667, 0, 0, 0.166666666666667, -1.33333333333333],
+     [-1.33333333333333, 0, 1.33333333333333, -0.166666666666667, 0, 0, 0.166666666666667],
+     [0.166666666666667, -1.33333333333333, 0, 1.33333333333333, -0.166666666666667, 0, 0],
+     [0, 0.166666666666667, -1.33333333333333, 0, 1.33333333333333, -0.166666666666667, 0],
+     [0, 0, 0.166666666666667, -1.33333333333333, 0, 1.33333333333333, -0.166666666666667],
+     [-0.166666666666667, 0, 0, 0.166666666666667, -1.33333333333333, 0, 1.33333333333333],
+     [1.33333333333333, -0.166666666666667, 0, 0, 0.166666666666667, -1.33333333333333, 0]],
+    -- dirichlet 0 0
+    [[-0.166666666666667, 1.33333333333333, -0.166666666666667, 0, 0, 0, 0],
+     [-1.33333333333333, 0, 1.33333333333333, -0.166666666666667, 0, 0, 0],
+     [0.166666666666667, -1.33333333333333, 0, 1.33333333333333, -0.166666666666667, 0, 0],
+     [0, 0.166666666666667, -1.33333333333333, 0, 1.33333333333333, -0.166666666666667, 0],
+     [0, 0, 0.166666666666667, -1.33333333333333, 0, 1.33333333333333, -0.166666666666667],
+     [0, 0, 0, 0.166666666666667, -1.33333333333333, 0, 1.33333333333333],
+     [0, 0, 0, 0, 0.166666666666667, -1.33333333333333, 0.166666666666667]],
+    -- neumann 0 0
+    [[0, 0, 0, 0, 0, 0, 0],
+     [-1.33333333333333, 0.166666666666667, 1.33333333333333, -0.166666666666667, 0, 0, 0],
+     [0.166666666666667, -1.33333333333333, 0, 1.33333333333333, -0.166666666666667, 0, 0],
+     [0, 0.166666666666667, -1.33333333333333, 0, 1.33333333333333, -0.166666666666667, 0],
+     [0, 0, 0.166666666666667, -1.33333333333333, 0, 1.33333333333333, -0.166666666666667],
+     [0, 0, 0, 0.166666666666667, -1.33333333333333, -0.166666666666667, 1.33333333333333],
+     [0, 0, 0, 0, 0, 0, 0]],
+    -- oneSided
+    [[-4.16666666666666, 7.99999999999998, -5.99999999999998, 2.66666666666665, -0.499999999999997, 0, 0],
+     [-0.5, -1.66666666666667, 3, -1, 0.166666666666667, 0, 0],
+     [0.166666666666667, -1.33333333333333, 0, 1.33333333333333, -0.166666666666667, 0, 0],
+     [0, 0.166666666666667, -1.33333333333333, 0, 1.33333333333333, -0.166666666666667, 0],
+     [0, 0, 0.166666666666667, -1.33333333333333, 0, 1.33333333333333, -0.166666666666667],
+     [0, 0, -0.166666666666667, 1, -3, 1.66666666666667, 0.5],
+     [0, 0, 0.499999999999999, -2.66666666666666, 5.99999999999999, -7.99999999999999, 4.16666666666666]]
+   ]
+  ]
+
+/-- `scipy.linalg.solve_banded((1, 1), …)` for the Poisson system of `testOperators`: `n = 99`,
+`h = 0.01`, `f = sin (x + 1)` at `xᵢ = (i + 1) h`, `left = 1`, `right = 2`. -/
+def poissonRef : List Float :=
+  [1.01468263441176, 1.02928058563907, 1.04379332606417, 1.05822033659036, 1.07256110669383, 1.08681513447473, 1.1009819267074, 1.11506099888964, 1.1290518752912, 1.14295408900131, 1.15676718197541, 1.17049070508094, 1.18412421814226, 1.19766728998464, 1.21111949847741, 1.22448043057615, 1.23774968236402, 1.25092685909211, 1.26401157521896, 1.27700345444908, 1.28990212977061, 1.30270724349199, 1.31541844727773, 1.32803540218328, 1.34055777868888, 1.35298525673255, 1.36531752574206, 1.37755428466601, 1.38969524200393, 1.40174011583543, 1.41368863384839, 1.42554053336619, 1.43729556137397, 1.44895347454397, 1.46051403925979, 1.47197703163983, 1.48334223755963, 1.49460945267329, 1.50577848243391, 1.51684914211305, 1.52782125681919, 1.53869466151523, 1.54946920103499, 1.56014473009871, 1.57072111332761, 1.58119822525741, 1.59157595035087, 1.60185418300934, 1.61203282758337, 1.62211179838219, 1.63209101968235, 1.64197042573526, 1.65174996077378, 1.66142957901776, 1.67100924467869, 1.68048893196319, 1.68986862507568, 1.69914831821987, 1.70832801559941, 1.71740773141744, 1.72638748987516, 1.73526732516944, 1.74404728148938, 1.75272741301187, 1.76130778389624, 1.76978846827775, 1.77816955026028, 1.78645112390783, 1.79463329323515, 1.80271617219737, 1.81069988467854, 1.8185845644793, 1.82637035530345, 1.83405741074364, 1.84164589426594, 1.84913597919355, 1.85652784868946, 1.86382169573808, 1.87101772312602, 1.87811614342176, 1.88511717895442, 1.89202106179149, 1.89882803371567, 1.90553834620068, 1.91215226038606, 1.91867004705115, 1.92509198658793, 1.93141836897303, 1.9376494937387, 1.94378566994288, 1.94982721613829, 1.95577446034058, 1.96162773999549, 1.96738740194518, 1.97305380239346, 1.97862730687024, 1.98410829019494, 1.98949713643902, 1.99479423888758]
+
+/-- `toMatrix s bc 0.5 7` against `matRef[si][bi]`, relative error `≤ 1e-12`. -/
+def checkMatrix {k : ℕ} (name : String) (s : Stencil Float k) (si : ℕ) : IO Unit := do
+  for (bc, bi) in applyBcs.zipIdx do
+    let M := s.toMatrix bc 0.5 7
+    for i in List.finRange 7 do
+      for j in List.finRange 7 do
+        let row := (matRef[si]!)[bi]!
+        let want := (row[i.1]!)[j.1]!
+        expect s!"toMatrix {name} bc {bi} ({i.1}, {j.1})"
+          ((M[i, j] - want).abs ≤ 1e-12 * (1 + want.abs)) s!"got {M[i, j]}, want {want}"
+
+/-- The band data of the three-point stencil `s` against the entries of `toMatrix`, for `n = 1, 2,
+3, 4, 7`: bit for bit for `dirichlet`, `neumann` and `oneSided` (`lower[0]` and `upper[n - 1]` are
+`0`); for `periodic` the cyclic matrix of the three bands (the wrap-around entries added where
+they meet, `n < 3`) within `1e-12`. -/
+def checkBands (name : String) (s : Stencil Float 3) : IO Unit := do
+  let h : Float := 0.5
+  for (bc, bi) in applyBcs.zipIdx do
+    for n in [1, 2, 3, 4, 7] do
+      let M := s.toMatrix bc h n
+      let (lo, di, up) := s.tridiagonal bc h n
+      if bi == 0 then
+        for i in List.finRange n do
+          for j in List.finRange n do
+            let c : Float :=
+              (if j.1 == (i.1 + n - 1) % n then lo.get i else 0) +
+              (if j.1 == i.1 then di.get i else 0) +
+              (if j.1 == (i.1 + 1) % n then up.get i else 0)
+            expect s!"tridiagonal {name} periodic n = {n} ({i.1}, {j.1})"
+              ((M[i, j] - c).abs ≤ 1e-12 * (1 + c.abs)) s!"got {c}, want {M[i, j]}"
+      else
+        for i in List.finRange n do
+          expect s!"tridiagonal {name} bc {bi} n = {n} diag {i.1}"
+            ((di.get i).toBits == (M[i, i]).toBits)
+          if h1 : 0 < i.1 then
+            expect s!"tridiagonal {name} bc {bi} n = {n} lower {i.1}"
+              ((lo.get i).toBits == (M[i, (⟨i.1 - 1, by omega⟩ : Fin n)]).toBits)
+          else expect s!"tridiagonal {name} bc {bi} n = {n} lower 0" (lo.get i == 0)
+          if h2 : i.1 + 1 < n then
+            expect s!"tridiagonal {name} bc {bi} n = {n} upper {i.1}"
+              ((up.get i).toBits == (M[i, (⟨i.1 + 1, h2⟩ : Fin n)]).toBits)
+          else expect s!"tridiagonal {name} bc {bi} n = {n} upper {n - 1}" (up.get i == 0)
+
+/-- `apply s bc h u` against `toMatrix s bc h n *ᵥ u + apply s bc h 0` for the four boundaries of
+`applyBcs` with the nonzero boundary values, `n = 5 … 8`, within `1e-10` (relative). -/
+def checkAffine {k : ℕ} (name : String) (s : Stencil Float k) : IO Unit := do
+  let h : Float := 0.3
+  for (bc, bi) in applyBcs.zipIdx do
+    for n in [5, 6, 7, 8] do
+      let u := applyData n
+      let y := s.apply bc h u
+      let b := s.apply bc h (0 : Float^[n])
+      let M := s.toMatrix bc h n
+      for i in List.finRange n do
+        let mv := (List.finRange n).foldl (fun acc j => acc + M[i, j] * u.get j) 0
+        let want := mv + b.get i
+        expect s!"affine {name} bc {bi} n = {n} i = {i.1}"
+          ((y.get i - want).abs ≤ 1e-10 * (1 + want.abs)) s!"got {y.get i}, want {want}"
+
+/-- The grid operators of `Operators.lean` that are not axis operators: `toMatrix` against the
+`scipy.sparse.diags` / unit-vector model (`matRef`), `tridiagonal` against the band of `toMatrix`
+(three-point stencils with ordered, permuted and repeated offsets), the affine decomposition of
+`apply`, and `poisson1D` against `scipy.linalg.solve_banded` (`poissonRef`), against the exact
+`x (1 - x) / 2` (second differences are exact on quadratics) and for the `some` result. -/
+def testOperators : IO Unit := do
+  checkMatrix "central2" (Stencil.central2 : Stencil Float 2) 0
+  checkMatrix "secondCentral2" (Stencil.secondCentral2 : Stencil Float 3) 1
+  checkMatrix "central4" (Stencil.central4 : Stencil Float 4) 2
+  checkBands "secondCentral2" Stencil.secondCentral2
+  checkBands "central diff" (Stencil.uniform #v[-1, 0, 1] 1 : Stencil Float 3)
+  checkBands "permuted" (Stencil.uniform #v[1, 0, -1] 1 : Stencil Float 3)
+  checkBands "repeated"
+    { offsets := #v[-1, 0, 0], weights := ⊞[1.0, 2.0, 3.0], derivative := 1, order := 1 }
+  checkAffine "central2" (Stencil.central2 : Stencil Float 2)
+  checkAffine "secondCentral2" (Stencil.secondCentral2 : Stencil Float 3)
+  checkAffine "central4" (Stencil.central4 : Stencil Float 4)
+  -- `poisson1D` against `solve_banded`
+  let f : Float^[99] := Tensor.ofFn fun i : Fin 99 => Float.sin ((i.1 + 1).toFloat * 0.01 + 1)
+  match poisson1D 0.01 f 1 2 with
+  | none => expect "poisson1D solve_banded returns some" false
+  | some u =>
+    let e := (List.finRange 99).foldl
+      (fun e i => max e (u.get i - poissonRef[i.1]!).abs) 0
+    IO.println s!"poisson1D n = 99 against solve_banded: max difference {e}"
+    expect "poisson1D against solve_banded" (e ≤ 1e-10) s!"max difference {e}"
+  -- the exact solution of `-u'' = 1`, `u(0) = u(1) = 0`
+  match poisson1D 0.01 (Tensor.ofFn fun _ : Fin 99 => (1 : Float)) with
+  | none => expect "poisson1D exact returns some" false
+  | some u =>
+    let e := (List.finRange 99).foldl (fun e i =>
+      let x := (i.1 + 1).toFloat * 0.01
+      max e (u.get i - x * (1 - x) / 2).abs) 0
+    IO.println s!"poisson1D n = 99 against x (1 - x) / 2: max difference {e}"
+    expect "poisson1D exact quadratic" (e ≤ 1e-11) s!"max difference {e}"
+  expect "Examples.poisson is some" Examples.poisson.isSome
+  -- `some` in every case: sizes `0 … 4`, `10`, `99`, spacings, boundary values
+  for h in [1.0, 0.01, 100] do
+    for (l, r) in [(0, 0), (1, 2), (-3, 0.5)] do
+      expect s!"poisson1D n = 0 some h = {h}" (poisson1D h (0 : Float^[0]) l r).isSome
+      expect s!"poisson1D n = 1 some h = {h}" (poisson1D h (1 : Float^[1]) l r).isSome
+      expect s!"poisson1D n = 2 some h = {h}" (poisson1D h (1 : Float^[2]) l r).isSome
+      expect s!"poisson1D n = 3 some h = {h}" (poisson1D h (1 : Float^[3]) l r).isSome
+      expect s!"poisson1D n = 4 some h = {h}" (poisson1D h (1 : Float^[4]) l r).isSome
+      expect s!"poisson1D n = 10 some h = {h}" (poisson1D h (1 : Float^[10]) l r).isSome
+      expect s!"poisson1D n = 99 some h = {h}" (poisson1D h (1 : Float^[99]) l r).isSome
+
 /-- Runs the tests of this module. -/
 def run : IO Unit := do
   testTypes
   testFornberg
   testApply
   testAxis
+  testOperators
   testDerivative
   testGradient
   testSciPy

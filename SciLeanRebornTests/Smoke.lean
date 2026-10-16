@@ -14,6 +14,7 @@ example : Optim.Result Float (Float^[2]) := Examples.rosenbrockFD
 example : Roots.Result (Float^[2]) := Examples.circleLineFD
 example : FinDiff.Derivatives.Result Float := Examples.sinDerivative
 example : Float^[2, 2] := Examples.jacobianExample
+example : Option (Float^[99]) := Examples.poisson
 example : ODE.Result Float (Float^[2]) := Examples.lotkaVolterra
 example : Float^[2] := Examples.lotkaVolterraAt
 example : ODE.Result Float (Float^[2]) := Examples.lotkaVolterraEvent
