@@ -1103,6 +1103,17 @@ by WENO5 + SSP-RK3 at `n = 10⁴` to `t = 1`).
 - *Zero test of MUSCL.* The ratio `r = (b - a) / (c - b)` of the limiter is guarded by the exact test `c - b = 0`
   (`req`), giving slope `0`; there is no epsilon, so the slope of a constant state is exactly `0`
   (`musclSlope_self`, `musclSlope_zero_phi`).
+- *Public statement changed once.* `Limiter.phi_one` is now `lim.phi (1 : ℝ) = 1`: once the Impl and Spec
+  modules are imported the bare numeral `1` elaborated at `ℕ` and failed with `RealModelOps ℕ`. It pins the
+  type the file docstring already fixes (all statements at `ℝ`); the proof is a one-line delegation. Later
+  phases annotate numerals in public statements with `(… : ℝ)` where needed, rather than relying on the default.
+- *SSP tableaus.* `sspRK2` is Heun's arrays (`sspRK2_eq_heun` by `rfl`); `sspRK3` is the Butcher form of the
+  Shu–Osher scheme (`b = (1/6, 1/6, 2/3)`, `c = (0, 1, 1/2)`). The entries lemma is split as `sspRK3_a10`,
+  `sspRK3_a20`, `sspRK3_a21` (in the form of `heun_a`; one lemma over `a[(i, j)]` with literal indices did not
+  elaborate). `tv_sspRK3_le` (Theory) is the convex-combination TV bound behind `sspRK3_step_tv`. The tests
+  check one `.custom` step against the Shu–Osher forms built from `ODE.step .euler` (`≤ 1e-14`) and the measured
+  orders by `ODE.solveFixed`: SSP-RK2 `1.9–2.1` and SSP-RK3 `2.9–3.1` on `y' = -y`, but SSP-RK3 has order `4.0003`
+  on `y' = cos t`, because there the method is the quadrature rule `(b, c)` = Simpson's rule, of order 4.
 - *Time-stepping model.* `ssprk3_model` of `reference/plan_values.py` steps `rhs_model` with the
   tableau of `sspRK3` in the operation order of `Impl.ODE.step` and `fixedLoop`; the Lean run
   (`advectionWENO 32 0.25`, `burgersMUSCL 32 1 0 0.5`, 16 steps each) agrees with it bit for bit
