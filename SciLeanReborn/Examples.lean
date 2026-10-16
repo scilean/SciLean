@@ -283,11 +283,13 @@ def heatUntil (m : ℕ) (t1 : Float) : ODE.FinalResult Float (Float^[2 * m + 1])
 
 /-! ## Finite differences
 
-Numerical differentiation of functions (`derivative`, `gradient`, `jacobian`, `hessian`) and the
+Numerical differentiation of functions (`derivative`, `gradient`, `jacobian`, `hessian`), the
 grid operators (`applyAxis`, `laplacian2D`, `toMatrix`, `tridiagonal`, `poisson1D`, the 2D Poisson
-solve `poisson2D` by `cg`) and the ENO/WENO reconstruction (`wenoStep`) are implemented, so their
-examples are computable and `scileantests` runs them; the other topics (`advection`, ...) are still
-the skeleton (bodies are `sorry`), so those examples are `noncomputable` and only compile. -/
+solve `poisson2D` by `cg`), the ENO/WENO reconstruction (`wenoStep`) and the scalar conservation
+laws by the method of lines (`advection`, `advectionWENO`, `burgersMUSCL`) are implemented, so
+their examples are computable and `scileantests` runs them; the compact schemes
+(`compactDerivative`) are still the skeleton (bodies are `sorry`), so that example is
+`noncomputable` and only compiles. -/
 
 /-- The derivative of `sin` at `1` by Richardson-extrapolated central differences (the stencil
 `central2`, the default), with the automatic step; `value` is `cos 1`, `error` the estimate
@@ -346,12 +348,44 @@ def wenoStep : Float^[8] × Float^[8] :=
 /-- Linear advection `uₜ + uₓ = 0` of `sin (2 π x)` on the periodic unit interval with `n`
 nodes: the law `⟨id, fun _ => 1⟩` (flux `u`, speed `1`), WENO5 with the global Lax–Friedrichs
 splitting and SSP-RK3 through `ODE.solveFixed`. -/
-noncomputable def advection (n steps : ℕ) (t1 : Float) : ODE.Result Float (Float^[n]) :=
+def advection (n steps : ℕ) (t1 : Float) : ODE.Result Float (Float^[n]) :=
   let h : Float := 1 / n.toFloat
   let u0 : Float^[n] :=
     Tensor.ofFn fun i : Fin n => Float.sin (6.283185307179586 * i.val.toFloat * h)
   ODE.solveFixed
     (fun _ u => FinDiff.rhs ⟨id, fun _ => 1⟩ .weno .periodic h u)
+    0 t1 u0 steps (.custom FinDiff.sspRK3 3)
+
+/-- The final state at `t1` of linear advection `uₜ + uₓ = 0` of `sin (2 π x)` on the periodic unit
+interval with `n` nodes `xᵢ = i h`, `h = 1 / n`: the law `⟨id, fun _ => 1⟩`, WENO5 (`.weno`) and
+SSP-RK3 by the fixed-step in-place solver, with `⌈t1 / cflStep⌉` steps for the Courant number
+`0.5` (the SSP property and the CFL condition need fixed steps, and an adaptive solver would
+triple the cost by step doubling). The exact solution is `u0` translated by `t1`: `u0` itself at
+integer `t1`. -/
+def advectionWENO (n : ℕ) (t1 : Float) : ODE.FinalResult Float (Float^[n]) :=
+  let law : FinDiff.ConservationLaw Float := ⟨id, fun _ => 1⟩
+  let h : Float := 1 / n.toFloat
+  let u0 : Float^[n] :=
+    Tensor.ofFn fun i : Fin n => Float.sin (6.283185307179586 * i.val.toFloat * h)
+  let steps : ℕ := (t1 / FinDiff.cflStep law u0 h 0.5).ceil.toUInt64.toNat
+  ODE.solveFixedFinalInPlace
+    (fun _ x dx => FinDiff.rhsInPlace law .weno .periodic h x dx)
+    0 t1 u0 steps (.custom FinDiff.sspRK3 3)
+
+/-- The final state at `t1` of Burgers' equation `uₜ + (u² / 2)ₓ = 0` (the law
+`⟨fun u => u * u / 2, id⟩`) for the Riemann data `uL` for `x < 0` and `uR` for `x ≥ 0` on
+`[-1, 1]` with `n` cells, centres `xᵢ = -1 + (i + 1/2) h`, `h = 2 / n`: MUSCL (`.muscl`: minmod
+with the Rusanov flux), the outflow boundaries `.oneSided` (constant extrapolation) and SSP-RK3 by
+the fixed-step in-place solver at the Courant number `0.5` of the initial data. For `uL > uR` the
+solution is a shock moving at speed `(uL + uR) / 2`, for `uL < uR` a rarefaction fan. -/
+def burgersMUSCL (n : ℕ) (uL uR t1 : Float) : ODE.FinalResult Float (Float^[n]) :=
+  let law : FinDiff.ConservationLaw Float := ⟨fun u => u * u / 2, id⟩
+  let h : Float := 2 / n.toFloat
+  let u0 : Float^[n] :=
+    Tensor.ofFn fun i : Fin n => if -1 + (i.val.toFloat + 0.5) * h < 0 then uL else uR
+  let steps : ℕ := (t1 / FinDiff.cflStep law u0 h 0.5).ceil.toUInt64.toNat
+  ODE.solveFixedFinalInPlace
+    (fun _ x dx => FinDiff.rhsInPlace law .muscl .oneSided h x dx)
     0 t1 u0 steps (.custom FinDiff.sspRK3 3)
 
 /-- The sixth-order compact (Padé) first derivative of `sin (2 π x)` on a periodic grid of `n`

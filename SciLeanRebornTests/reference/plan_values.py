@@ -2453,6 +2453,71 @@ for law in RHS_LAWS:
     print("  ],")
 print("]")
 
+# Finite differences: SSP-RK3 in time (`testAdvection` of `SciLeanRebornTests/FiniteDifferences.lean`).
+# `ssprk3_model` steps `u' = rhs_model(u)` with the Butcher tableau of `sspRK3` in the operation
+# order of `Impl.ODE.step` / `fixedLoop`: the stage argument is `x` plus `(h a_ij) * k_j` added one
+# stage at a time, the new state is `x` plus `(h b_i) * k_i` added one stage at a time, the step is
+# `(t1 - 0) / steps` (the rhs does not depend on `t`).
+SSP3_A = [[0.0, 0.0, 0.0], [1.0, 0.0, 0.0], [1 / 4, 1 / 4, 0.0]]
+SSP3_B = [1 / 6, 1 / 6, 2 / 3]
+
+
+def ssprk3_model(law, scheme, bc, h, u, steps, t1):
+    dt = (t1 - 0.0) / steps
+    x = list(u)
+    for _ in range(steps):
+        ks = []
+        for i in range(3):
+            arg = list(x)
+            for j in range(i):
+                c = dt * SSP3_A[i][j]
+                arg = [a + c * kj for a, kj in zip(arg, ks[j])]
+            ks.append(rhs_model(law, scheme, bc, h, arg))
+        for i in range(3):
+            c = dt * SSP3_B[i]
+            x = [a + c * ki for a, ki in zip(x, ks[i])]
+    return x
+
+
+def cfl_steps(law, u, h, cfl, t1):
+    """`ceil (t1 / cflStep law u h cfl)` of `Examples.advectionWENO` / `burgersMUSCL`."""
+    _, fp = law_funcs(law)
+    alpha = 0.0
+    for x in u:
+        alpha = rmax(alpha, abs(fp(x)))
+    tau = cfl * h if alpha == 0 else cfl * h / alpha
+    return math.ceil(t1 / tau)
+
+
+import math
+
+print(f"finite differences: SSP-RK3 model (NumPy {np.__version__})")
+# cross-check: one period of linear advection of sin(2 pi x) is the exact translation
+for scheme in [RHS_SCHEMES[3], RHS_SCHEMES[5]]:
+    for n in [32, 64]:
+        h_adv = 1.0 / n
+        u0 = [math.sin(6.283185307179586 * i * h_adv) for i in range(n)]
+        st = cfl_steps(("adv", 1), u0, h_adv, 0.5, 1.0)
+        u1 = ssprk3_model(("adv", 1), scheme, ("periodic",), h_adv, u0, st, 1.0)
+        err = max(abs(a - b) for a, b in zip(u1, u0))
+        print(f"  {scheme[1]} n = {n}: {st} steps, max |u(1) - u0| = {err:.3e}")
+        assert err < 0.2 and (scheme[1] != "weno5" or err < 1e-3)
+
+# the references of `testAdvection`: n = 32, sin(2 pi x) advection by WENO5 (`advectionWENO 32 0.25`)
+# and Burgers' Riemann problem (uL = 1, uR = 0, a shock) by MUSCL-minmod on [-1, 1]
+# (`burgersMUSCL 32 1 0 0.5`), `steps = ceil (t1 / cflStep)` for the Courant number 0.5
+n_ref = 32
+h_a = 1.0 / n_ref
+u0_a = [math.sin(6.283185307179586 * i * h_a) for i in range(n_ref)]
+st_a = cfl_steps(("adv", 1), u0_a, h_a, 0.5, 0.25)
+adv_ref = ssprk3_model(("adv", 1), RHS_SCHEMES[3], ("periodic",), h_a, u0_a, st_a, 0.25)
+h_b = 2.0 / n_ref
+u0_b = [1.0 if -1 + (i + 0.5) * h_b < 0 else 0.0 for i in range(n_ref)]
+st_b = cfl_steps(("burgers",), u0_b, h_b, 0.5, 0.5)
+burg_ref = ssprk3_model(("burgers",), RHS_SCHEMES[5], ("oneSided",), h_b, u0_b, st_b, 0.5)
+print(f"advWenoRef: {st_a} steps\n[" + ", ".join(repr(float(x)) for x in adv_ref) + "]")
+print(f"burgersMusclRef: {st_b} steps\n[" + ", ".join(repr(float(x)) for x in burg_ref) + "]")
+
 # Finite differences: the accuracy of the reconstruction (`testReconstructAccuracy` of
 # `SciLeanRebornTests/FiniteDifferences.lean`); the model is `reconstruct_model` above.
 print(f"finite differences: reconstruction accuracy (NumPy {np.__version__})")

@@ -3221,6 +3221,98 @@ def testRhs : IO Unit := do
       for bc in applyBcs do
         expect "rhs n = 0" ((entries (rhs law scheme bc h (applyData 0))).isEmpty)
 
+/-- The initial data `sin (2 π xᵢ)`, `xᵢ = i / n`, of the advection tests. -/
+def advectionData (n : ℕ) : Float^[n] :=
+  Tensor.ofFn fun i : Fin n => Float.sin (6.283185307179586 * i.val.toFloat * (1 / n.toFloat))
+
+/-- Linear advection of `advectionData n` to `t1` with `scheme` and SSP-RK3 in `steps` fixed steps. -/
+def advectionRun (scheme : Scheme Float) (n steps : ℕ) (t1 : Float) : Float^[n] :=
+  let h : Float := 1 / n.toFloat
+  (ODE.solveFixedFinalInPlace (fun _ x dx => rhsInPlace advectionLaw scheme .periodic h x dx)
+    0 t1 (advectionData n) steps (.custom sspRK3 3)).x
+
+/-- The steps `⌈t1 / τ⌉` for `τ = 0.5 h` (the Courant number `0.5`). -/
+def advectionCflSteps (n : ℕ) (t1 : Float) : ℕ :=
+  (t1 / cflStep advectionLaw (advectionData n) (1 / n.toFloat) 0.5).ceil.toUInt64.toNat
+
+/-- The steps `⌈t1 / τ⌉` for `τ = (0.5 / 32) (32 / n)^(5/3)`, the time step that makes the third-order
+time error `O(τ³) = O(h⁵)` as small as the fifth-order space error. -/
+def advectionFineSteps (n : ℕ) (t1 : Float) : ℕ :=
+  (t1 / ((0.5 / 32) * Float.pow (32 / n.toFloat) (5 / 3))).ceil.toUInt64.toNat
+
+/-- The maximum and the `L¹` norm (`h ∑ |uᵢ - vᵢ|`) of the difference of two grids of spacing `h`. -/
+def diffNorms {n : ℕ} (u v : Float^[n]) (h : Float) : Float × Float :=
+  (List.finRange n).foldl (fun (m, l) i =>
+    let d := (u.get i - v.get i).abs
+    (max m d, l + h * d)) (0, 0)
+
+/-- The observed orders `log₂ (e_N / e_{2N})` of consecutive errors. -/
+def orders (errs : List Float) : List Float :=
+  (errs.zip errs.tail).map fun (a, b) => Float.log (a / b) / Float.log 2
+
+/-- `advectionWENO 32 0.25` (`n = 32`, `16` steps): `ssprk3_model` of `reference/plan_values.py`. -/
+def advWenoRef : List Float :=
+  [-0.9999499101227305, -0.9807210373214468, -0.923773924540725, -0.8313526274070615, -0.707006917931029, -0.555495753055467, -0.382633916193611, -0.19506495754842562, 1.1383258877867286e-06, 0.1950661030665176, 0.3826344689797322, 0.5555011223697115, 0.7070177703867971, 0.831352863187381, 0.923745872164222, 0.9806834870728939, 0.9999499101227304, 0.980721037321447, 0.9237739245407252, 0.8313526274070616, 0.7070069179310289, 0.5554957530554666, 0.3826339161936109, 0.19506495754842543, -1.138325887897751e-06, -0.19506610306651737, -0.3826344689797319, -0.5555011223697113, -0.7070177703867971, -0.8313528631873808, -0.9237458721642217, -0.9806834870728939]
+
+/-- `burgersMUSCL 32 1 0 0.5` (`n = 32`, `16` steps): `ssprk3_model` of `reference/plan_values.py`. -/
+def burgersMusclRef : List Float :=
+  [1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 0.999999999999989, 0.9999999972279277, 0.9999987764528253, 0.9999482316599977, 0.9988128184853433, 0.9807020538102735, 0.800078252540698, 0.21760570515735214, 0.0028539727784933962, 1.918871004810339e-07, 1.8193480985658805e-16, 8.748873883248149e-36, 1.5759920148098525e-77, 4.158837918088396e-166, 0.0, 0.0, 0.0, 0.0, 0.0]
+
+/-- Linear advection to `t1 = 1` (one period: the exact solution is the initial data) on
+`n = 32, …, 512`: the max and `L¹` errors and the measured orders of WENO5 (the example
+`advectionWENO`, Courant number `0.5`, and the time step `τ ∝ h^(5/3)`) and MUSCL-minmod
+(Courant number `0.5`); `∑ uᵢ` conserved to rounding; agreement with the NumPy model
+`ssprk3_model` on `n = 32`. -/
+def testAdvection : IO Unit := do
+  let ns : List ℕ := [32, 64, 128, 256, 512]
+  let rows (name : String) (run : (n : ℕ) → Float^[n]) : IO (List Float × List Float) := do
+    let mut mx : List Float := []
+    let mut l1 : List Float := []
+    for n in ns do
+      let u := run n
+      let (m, l) := diffNorms u (advectionData n) (1 / n.toFloat)
+      mx := mx ++ [m]
+      l1 := l1 ++ [l]
+    IO.println s!"{name}: max {mx.map sci}\n  orders {(orders mx).map sci}\n  L1 {l1.map sci}\n  orders {(orders l1).map sci}"
+    return (mx, l1)
+  let (wm, wl) ← rows "advectionWENO (tau = 0.5 h)" fun n => (Examples.advectionWENO n 1).x
+  let (fm, fl) ← rows "WENO5 (tau ~ h^(5/3))" fun n =>
+    advectionRun .weno n (advectionFineSteps n 1) 1
+  let (mm, ml) ← rows "MUSCL-minmod (tau = 0.5 h)" fun n =>
+    advectionRun (.muscl .minmod .rusanov) n (advectionCflSteps n 1) 1
+  -- the bands are taken from the measurements (Findings of Phase 6)
+  let inBand (name : String) (xs : List Float) (lo hi : Float) : IO Unit :=
+    for x in xs do
+      expect s!"advection {name} ({sci x} in [{lo}, {hi}])" (lo ≤ x && x ≤ hi)
+  -- WENO5 with `τ = 0.5 h`: the third-order time error dominates
+  inBand "WENO5 tau = 0.5 h max order" (orders wm).tail 2.9 3.3
+  inBand "WENO5 tau = 0.5 h L1 order" (orders wl).tail 2.9 3.3
+  -- WENO5 with `τ ∝ h^(5/3)`: the spatial order 5
+  inBand "WENO5 fine max order" (orders fm) 4.7 5.3
+  inBand "WENO5 fine L1 order" (orders fl) 4.7 5.3
+  expect "advection WENO5 fine error at n = 512" (fm.getLast! ≤ 1e-9) s!"{sci fm.getLast!}"
+  -- MUSCL-minmod: second order in `L¹`, less in the max norm (clipping at the extrema)
+  inBand "MUSCL L1 order" (orders ml).tail 1.7 2.05
+  inBand "MUSCL max order" (orders mm) 1.1 1.5
+  expect "advection MUSCL L1 order grows towards 2"
+    ((orders ml).getLast! > (orders ml).head!)
+  -- conservation
+  let sumOf {n : ℕ} (u : Float^[n]) : Float := (entries u).foldl (· + ·) 0
+  for (name, u, u0) in [("WENO5", advectionRun .weno 64 (advectionCflSteps 64 1) 1, advectionData 64),
+      ("MUSCL", advectionRun (.muscl .minmod .rusanov) 64 (advectionCflSteps 64 1) 1,
+        advectionData 64)] do
+    IO.println s!"{name} |sum u - sum u0| = {sci (sumOf u - sumOf u0).abs}"
+    expectNear s!"advection {name} conserves the sum" (sumOf u) (sumOf u0) 1e-12
+  -- the NumPy model
+  let w := (Examples.advectionWENO 32 0.25).x
+  let eW := relError (entries w) advWenoRef
+  IO.println s!"advectionWENO 32 0.25 against ssprk3_model: {sci eW}"
+  expect "advectionWENO against ssprk3_model" (eW ≤ 1e-12) s!"relative error {eW}"
+  let b := (Examples.burgersMUSCL 32 1 0 0.5).x
+  let eB := relError (entries b) burgersMusclRef
+  IO.println s!"burgersMUSCL 32 1 0 0.5 against ssprk3_model: {sci eB}"
+  expect "burgersMUSCL against ssprk3_model" (eB ≤ 1e-12) s!"relative error {eB}"
+
 /-- Runs the tests of this module. -/
 def run : IO Unit := do
   testTypes
@@ -3238,5 +3330,6 @@ def run : IO Unit := do
   testFluxes
   testSSP
   testRhs
+  testAdvection
 
 end SciLeanRebornTests.FinDiff

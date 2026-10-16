@@ -1068,6 +1068,45 @@ MUSCL-minmod nonincreasing (a numerical check, not a theorem), all against the N
 `ODE.solveFinalInPlace` with `rhsInPlace`. Comparison row `pde.conservation` to `done`, benchmark `pde.conservation` (Burgers
 by WENO5 + SSP-RK3 at `n = 10⁴` to `t = 1`).
 
+**Settled details (as built).**
+
+- *Time integrator of the examples.* `Examples.advectionWENO` and `Examples.burgersMUSCL` use the
+  fixed-step in-place solver `ODE.solveFixedFinalInPlace` with `.custom FinDiff.sspRK3 3` and
+  `⌈t1 / cflStep law u0 h 0.5⌉` steps, not the adaptive `ODE.solveFinalInPlace` that the phase text
+  names: the SSP property (Harten's lemma for the Euler stages) and the CFL condition need fixed
+  steps `τ ≤ cfl · h / α`, and the adaptive solver's step doubling would triple the cost (and its
+  error control has no meaning for a monotone or TVD scheme). The CFL number is `0.5` of the
+  *initial* data; for the Burgers examples the maximal speed does not grow.
+- *`advection` stays a thin example* (`ODE.solveFixed` with `FinDiff.rhs`, the caller chooses
+  `steps`); it is computable now.
+- *Initial data.* `advectionWENO`: `sin (2 π xᵢ)`, `xᵢ = i / n`, periodic, so that one period
+  (`t1 = 1`) returns the initial data. `burgersMUSCL`: Riemann data `uL` for `x < 0`, `uR` for
+  `x ≥ 0` on the cell centres `-1 + (i + 1/2) h`, `h = 2 / n`, with `.oneSided` boundaries.
+- *Time-stepping model.* `ssprk3_model` of `reference/plan_values.py` steps `rhs_model` with the
+  tableau of `sspRK3` in the operation order of `Impl.ODE.step` and `fixedLoop`; the Lean run
+  (`advectionWENO 32 0.25`, `burgersMUSCL 32 1 0 0.5`, 16 steps each) agrees with it bit for bit
+  (relative difference `0`, asserted `≤ 1e-12`).
+
+**Findings** (Phase 6, measured by `testAdvection` of `SciLeanRebornTests/FiniteDifferences.lean`;
+NumPy 2.3.3 for the model, which agrees with the Lean `Float` run to the printed digits).
+
+- *Linear advection of `sin (2 π x)`, one period (`t1 = 1`, the exact solution is the initial data),
+  `n = 32, 64, 128, 256, 512`, max error, then `L¹` error, then the observed orders `log₂ (eₙ / e₂ₙ)`.*
+  - WENO5 + SSP-RK3 with `τ = 0.5 h` (`advectionWENO`): max `4.77e-4, 3.83e-5, 4.08e-6, 4.90e-7,
+    6.06e-8` (orders `3.64, 3.23, 3.06, 3.01`), `L¹` `2.92e-4, 2.40e-5, 2.60e-6, 3.12e-7, 3.86e-8`
+    (orders `3.61, 3.21, 3.06, 3.01`): the third-order time error `O(τ³)` dominates the fifth-order
+    space error.
+  - WENO5 with `τ = (0.5 / 32) (32 / n)^(5/3)` (so `τ³ ∝ h⁵`, steps `64, 204, 646, 2049, 6502`): max
+    `4.77e-4, 1.59e-5, 5.01e-7, 1.54e-8, 4.60e-10` (orders `4.91, 4.99, 5.02, 5.07`), `L¹` `2.92e-4,
+    9.12e-6, 2.86e-7, 8.96e-9, 2.80e-10` (orders `5.00, 4.99, 5.00, 5.00`): the spatial order 5 of
+    WENO5, also at the extrema of `sin` (`ε = 1e-6`, smooth data).
+  - MUSCL-minmod with the Rusanov flux, `τ = 0.5 h`: max `1.34e-1, 5.75e-2, 2.39e-2, 9.73e-3,
+    3.93e-3` (orders `1.22, 1.27, 1.29, 1.31`), `L¹` `5.95e-2, 1.97e-2, 5.71e-3, 1.56e-3, 4.22e-4`
+    (orders `1.60, 1.79, 1.87, 1.89`): second order in `L¹` asymptotically, but only about `1.3` in
+    the max norm, because minmod clips the slope at the extrema of `sin`.
+- *Conservation.* `∑ uᵢ` after one period at `n = 64`: `|∑ u - ∑ u₀| = 7.3e-15` (WENO5) and
+  `7.7e-15` (MUSCL), rounding (asserted `≤ 1e-12`).
+
 ## Phase 7: Compact (Padé) schemes
 
 Implement `Compact.lean`: the tridiagonal first-derivative schemes of orders 4 (`α = 1/4`,
