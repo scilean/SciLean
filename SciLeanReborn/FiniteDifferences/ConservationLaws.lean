@@ -79,7 +79,7 @@ read; the old contents of `dst` are never read, and `dst` is reused when it is u
 the right-hand side of the ODE solvers: `fun _ x dx => rhsInPlace law scheme bc h x dx`. -/
 def rhsInPlace {n : ℕ} (law : ConservationLaw R) (scheme : Scheme R) (bc : Boundary R) (h : R)
     (u : R^[n]) (dst : R^[n]) : R^[n] :=
-  sorry
+  Impl.FinDiff.rhsInPlace law scheme bc h u dst
 
 /-- The semidiscrete right-hand side of the scheme, see `rhsInPlace` (the pure variant, defined
 from it). -/

@@ -2304,6 +2304,155 @@ wum, wup = reconstruct_model("weno5", 1e-6, 2, ("dirichlet", 0.0, 1.0), [0.0, 0,
 print("wenoStep (weno5, dirichlet 0 1, the step):\n  u^-", [repr(x) for x in wum],
       "\n  u^+", [repr(x) for x in wup])
 
+# Finite differences: the semidiscrete right-hand side of a scalar conservation law
+# (`testRhs` of `SciLeanRebornTests/FiniteDifferences.lean`; `rhs_model` is the model of
+# `Impl.FinDiff.rhsInPlace`). Same formulas, operation order and ghost rules as the Lean code:
+# the cells outside the grid are those of `Stencil.read bc h` at the real spacing `h` (Neumann:
+# `u_{-j} = u_j - 2 j h left`), `alpha = max_i |f'(u_i)|` once, the flux `F_{i+1/2}` of the cells
+# `i - 2 .. i + 3`, and `dst[i] = -(F_i - F_{i-1}) / h`.
+
+
+def rhs_read(bc, u, idx, h):
+    n = len(u)
+    if n == 0:
+        return 0.0
+    if 0 <= idx < n:
+        return u[idx]
+    kind = bc[0]
+    if kind == "periodic":
+        return u[idx % n]
+    if kind == "dirichlet":
+        _, left, right = bc
+        if idx < 0:
+            return left + float(-idx - 1) * (left - u[0])
+        return right + float(idx - n) * (right - u[n - 1])
+    if kind == "neumann":
+        _, left, right = bc
+        if idx < 0:
+            return u[min(-idx, n - 1)] - 2 * float(-idx) * h * left
+        return u[max(0, 2 * n - 2 - idx)] + 2 * float(idx - n + 1) * h * right
+    return u[max(0, min(idx, n - 1))]  # oneSided
+
+
+def rmax(a, b):
+    return b if a < b else a
+
+
+def rmin(a, b):
+    return b if b < a else a
+
+
+def lim_phi(lim, r):
+    if lim == "minmod":
+        return rmax(0.0, rmin(r, 1.0))
+    if lim == "vanLeer":
+        return (r + abs(r)) / (1 + abs(r))
+    if lim == "superbee":
+        return rmax(0.0, rmax(rmin(2 * r, 1.0), rmin(r, 2.0)))
+    if lim == "mc":
+        return rmax(0.0, rmin(rmin(2 * r, (1 + r) / 2), 2.0))
+    return 0.0  # none
+
+
+def muscl_slope(lim, a, b, c):
+    if c - b == 0:
+        return 0.0
+    return lim_phi(lim, (b - a) / (c - b)) * (c - b)
+
+
+def law_funcs(law):
+    """`(f, f')` of a law: `("adv", c)` with `c = 1` or `-1` is `f = c u`, `f' = c`;
+    `("burgers",)` is `f = u^2 / 2`, `f' = u`."""
+    if law[0] == "adv":
+        c = law[1]
+        return (lambda u: u if c == 1 else -u), (lambda u: float(c))
+    return (lambda u: u * u / 2), (lambda u: u)
+
+
+def flux_eval(flux, law, alpha, a, b):
+    f, fp = law_funcs(law)
+    if flux[0] == "lf":
+        s = flux[1]
+    elif flux[0] == "glf":
+        s = alpha
+    else:
+        s = rmax(abs(fp(a)), abs(fp(b)))
+    return (f(a) + f(b)) / 2 - s * (b - a) / 2
+
+
+def interface_flux(law, scheme, alpha, c0, c1, c2, c3, c4, c5):
+    f, _ = law_funcs(law)
+    if scheme[0] == "weno":
+        _, method, eps, p = scheme
+        fs = [f(c) for c in (c0, c1, c2, c3, c4, c5)]
+        cs = (c0, c1, c2, c3, c4, c5)
+        plus = [(fs[j] + alpha * cs[j]) / 2 for j in range(6)]
+        minus = [(fs[j] - alpha * cs[j]) / 2 for j in range(6)]
+        return (window_value(method, eps, p, plus[0], plus[1], plus[2], plus[3], plus[4]) +
+                window_value(method, eps, p, minus[5], minus[4], minus[3], minus[2], minus[1]))
+    _, lim, flux = scheme
+    uL = c2 + muscl_slope(lim, c1, c2, c3) / 2
+    uR = c3 - muscl_slope(lim, c2, c3, c4) / 2
+    return flux_eval(flux, law, alpha, uL, uR)
+
+
+def rhs_model(law, scheme, bc, h, u):
+    n = len(u)
+    _, fp = law_funcs(law)
+    alpha = 0.0
+    for x in u:
+        alpha = rmax(alpha, abs(fp(x)))
+    g = lambda j: rhs_read(bc, u, j, h)
+    iface = lambda i: interface_flux(law, scheme, alpha, g(i - 2), g(i - 1), g(i), g(i + 1),
+                                     g(i + 2), g(i + 3))
+    fprev = iface(-1)
+    out = []
+    for i in range(n):
+        F = iface(i)
+        out.append(-(F - fprev) / h)
+        fprev = F
+    return out
+
+
+RHS_LAWS = [("adv", 1), ("adv", -1), ("burgers",)]
+RHS_SCHEMES = [("weno", "eno2", 0, 0), ("weno", "eno3", 0, 0), ("weno", "weno3", 1e-6, 2),
+               ("weno", "weno5", 1e-6, 2), ("weno", "wenoZ5", 1e-40, 1),
+               ("muscl", "minmod", ("rusanov",)), ("muscl", "vanLeer", ("rusanov",)),
+               ("muscl", "superbee", ("rusanov",)), ("muscl", "mc", ("rusanov",)),
+               ("muscl", "none", ("rusanov",)), ("muscl", "minmod", ("lf", 1.5)),
+               ("muscl", "minmod", ("glf",))]
+RHS_H = 0.1
+
+# cross-checks: periodic sums vanish to rounding, constant data gives zero
+worst_sum, worst_const = 0.0, 0.0
+for law in RHS_LAWS:
+    for scheme in RHS_SCHEMES:
+        for n in [1, 2, 3, 7, 12]:
+            r = rhs_model(law, scheme, ("periodic",), RHS_H, rec_u(n))
+            worst_sum = max(worst_sum, abs(sum(r)))
+        for bc in REC_BCS[:1] + REC_BCS[3:]:
+            for n in [1, 2, 7]:
+                r = rhs_model(law, scheme, bc, RHS_H, [0.75] * n)
+                if bc[0] == "periodic" or bc[0] == "oneSided":
+                    worst_const = max(worst_const, max(abs(x) for x in r))
+print(f"rhs_model: max |sum over a period| {worst_sum:.3e}, max |rhs of constant data| {worst_const:.3e}")
+assert worst_sum < 1e-12 and worst_const < 1e-12
+
+# the reference table of `testRhs`: `rhsRef[law][scheme][bc][size]`, in the order of `rhsLaws`,
+# `rhsSchemes`, `applyBcs` and `reconstructSizes` of the Lean test, `h = 0.1`, the data `rec_u`
+print("rhsRef = [")
+for law in RHS_LAWS:
+    print("  [")
+    for scheme in RHS_SCHEMES:
+        print("   [")
+        for bc in REC_BCS:
+            rows = ["[" + ", ".join(repr(float(x)) for x in rhs_model(law, scheme, bc, RHS_H, rec_u(n))) + "]"
+                    for n in REC_SIZES]
+            print("    [" + ",\n     ".join(rows) + "],")
+        print("   ],")
+    print("  ],")
+print("]")
+
 # Finite differences: the accuracy of the reconstruction (`testReconstructAccuracy` of
 # `SciLeanRebornTests/FiniteDifferences.lean`); the model is `reconstruct_model` above.
 print(f"finite differences: reconstruction accuracy (NumPy {np.__version__})")

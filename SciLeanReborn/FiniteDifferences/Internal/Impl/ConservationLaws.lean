@@ -2,6 +2,8 @@ module
 
 public import SciLeanReborn.Basic
 public import SciLeanReborn.FiniteDifferences.Types
+public import SciLeanReborn.FiniteDifferences.Internal.Impl.Reconstruction
+public import SciLeanReborn.FiniteDifferences.Internal.Impl.Stencils
 public import SciLeanReborn.LinearAlgebra.Internal.Impl.Scalar
 
 /-!
@@ -17,6 +19,19 @@ of `Internal/Theory/ConservationLaws.lean` (`rmax`, `rmin`, `rabs` of
 * `globalSpeed`: `maxᵢ |f' uᵢ|` by one loop, accumulator from `0`.
 * `laxFriedrichsFlux`, `fluxEval`: the numerical fluxes.
 * `cflStep`: `cfl · h / α`, `cfl · h` for the speed `α = 0`.
+* `musclSlope`, `interfaceFlux`, `interfaceFluxAt`, `rhsInPlace`: the flux at an interface from
+  six cells and the semidiscrete right-hand side.
+
+**The right-hand side.** `rhsInPlace` computes `α = globalSpeed law u` once and the flux at the
+interface `-1/2`, then one loop over the cells `i < n` computes the flux `F` at `i + 1/2` and
+writes `-(F - Fprev) / h`, `Fprev := F`: each interface flux once. `interfaceFlux` takes the cells
+`i - 2 … i + 3`; `.weno rec` evaluates `law.flux` once per cell, splits `f^± = (f ± α c) / 2`, and
+adds `windowValue rec` of `f^+` on `i - 2 … i + 2` and of `f^-` on the mirrored window
+`i + 3 … i - 1`; `.muscl lim flux` takes the states `uL = c₂ + slope(c₁, c₂, c₃) / 2` and
+`uR = c₃ - slope(c₂, c₃, c₄) / 2`. Where `2 ≤ i` and `i + 3 < n` the cells are read directly
+from `u`, elsewhere through `Stencil.read bc h u` (the ghost values at the real spacing `h`:
+periodic modulo `n`, Dirichlet by linear extrapolation, Neumann with the derivative at spacing
+`h`, `oneSided` the nearest node). The old contents of `dst` are never read; the loop is total.
 -/
 
 @[expose] public section
@@ -24,7 +39,7 @@ of `Internal/Theory/ConservationLaws.lean` (`rmax`, `rmin`, `rabs` of
 namespace SciLeanReborn.Impl.FinDiff
 
 open NumLean SciLeanReborn.FinDiff
-open SciLeanReborn.Impl.LinearAlgebra (rle rmax rmin rabs)
+open SciLeanReborn.Impl.LinearAlgebra (rle req rmax rmin rabs)
 
 variable {R : Type} {Rs : ℕ → Type} [RealModelOps R Rs]
 
@@ -65,5 +80,60 @@ when `α` is `0` (the test is exact, `α ≥ 0`). -/
 def cflStep {n : ℕ} (law : ConservationLaw R) (u : R^[n]) (h cfl : R) : R :=
   let α := globalSpeed law u
   if rle α 0 then cfl * h else cfl * h / α
+
+/-- The limited slope of the cell `b` with the neighbours `a` and `c`: `φ(r) (c - b)` with
+`r = (b - a) / (c - b)`, and `0` when `c - b` is `0` (exact test). -/
+@[inline] def musclSlope (lim : Limiter) (a b c : R) : R :=
+  if req (c - b) 0 then 0 else limiterPhi lim ((b - a) / (c - b)) * (c - b)
+
+/-- The flux at the interface `i + 1/2` from the cells `c0 … c5 = u_{i-2} … u_{i+3}`. `.weno rec`:
+`law.flux` once per cell, `f^±ⱼ = (fⱼ ± α cⱼ) / 2`, and `windowValue rec` of `f^+₀ … f^+₄` plus
+`windowValue rec` of `f^-₅ … f^-₁`. `.muscl lim flux`: the states
+`uL = c₂ + slope(c₁, c₂, c₃) / 2`, `uR = c₃ - slope(c₂, c₃, c₄) / 2` and `fluxEval flux law α uL
+uR`. -/
+@[inline] def interfaceFlux (law : ConservationLaw R) (scheme : Scheme R) (α : R)
+    (c0 c1 c2 c3 c4 c5 : R) : R :=
+  match scheme with
+  | .weno rec =>
+    let f0 : R := law.flux c0
+    let f1 : R := law.flux c1
+    let f2 : R := law.flux c2
+    let f3 : R := law.flux c3
+    let f4 : R := law.flux c4
+    let f5 : R := law.flux c5
+    windowValue rec ((f0 + α * c0) / 2) ((f1 + α * c1) / 2) ((f2 + α * c2) / 2)
+        ((f3 + α * c3) / 2) ((f4 + α * c4) / 2) +
+      windowValue rec ((f5 - α * c5) / 2) ((f4 - α * c4) / 2) ((f3 - α * c3) / 2)
+        ((f2 - α * c2) / 2) ((f1 - α * c1) / 2)
+  | .muscl lim flux =>
+    let uL : R := c2 + musclSlope lim c1 c2 c3 / 2
+    let uR : R := c3 - musclSlope lim c2 c3 c4 / 2
+    fluxEval flux law α uL uR
+
+/-- `interfaceFlux` on the cells `get (i - 2) … get (i + 3)` of a reader `get : ℤ → R`. -/
+@[inline] def interfaceFluxAt (law : ConservationLaw R) (scheme : Scheme R) (α : R)
+    (get : ℤ → R) (i : ℤ) : R :=
+  interfaceFlux law scheme α (get (i - 2)) (get (i - 1)) (get i) (get (i + 1)) (get (i + 2))
+    (get (i + 3))
+
+/-- The semidiscrete right-hand side `-(F_{i+1/2} - F_{i-1/2}) / h` written into `dst`: see the
+module docstring. `dst` is only written, never read. -/
+def rhsInPlace {n : ℕ} (law : ConservationLaw R) (scheme : Scheme R) (bc : Boundary R) (h : R)
+    (u dst : R^[n]) : R^[n] :=
+  Id.run do
+    let α : R := globalSpeed law u
+    let mut d := dst
+    let mut fprev : R := interfaceFluxAt law scheme α (Stencil.read bc h u) (-1)
+    for_all_fast hi : i in 0...n do
+      have hi' : i < n := (Std.Rco.mem_iff.mp hi).2
+      let F : R :=
+        if hh : 2 ≤ i ∧ i + 3 < n then
+          interfaceFlux law scheme α (u.get ⟨i - 2, by omega⟩) (u.get ⟨i - 1, by omega⟩)
+            (u.get ⟨i, by omega⟩) (u.get ⟨i + 1, by omega⟩) (u.get ⟨i + 2, by omega⟩)
+            (u.get ⟨i + 3, by omega⟩)
+        else interfaceFluxAt law scheme α (Stencil.read bc h u) (i : ℤ)
+      d := d.set ⟨i, hi'⟩ (-(F - fprev) / h)
+      fprev := F
+    return d
 
 end SciLeanReborn.Impl.FinDiff
