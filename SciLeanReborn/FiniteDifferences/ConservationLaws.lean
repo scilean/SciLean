@@ -3,6 +3,7 @@ module
 public import SciLeanReborn.Basic
 public import SciLeanReborn.FiniteDifferences.Types
 public import SciLeanReborn.FiniteDifferences.Reconstruction
+public import SciLeanReborn.FiniteDifferences.Internal.Impl.ConservationLaws
 public import SciLeanReborn.ODE.Types
 
 /-!
@@ -42,7 +43,7 @@ namespace Limiter
 for `none`. The slope of a cell is `φ(r) · (u_{i+1} - uᵢ)` with `r = (uᵢ - u_{i-1}) /
 (u_{i+1} - uᵢ)`, and `φ(r) = 0` where the denominator is `0`. -/
 def phi (lim : Limiter) (r : R) : R :=
-  sorry
+  Impl.FinDiff.limiterPhi lim r
 
 end Limiter
 
@@ -52,7 +53,7 @@ namespace ConservationLaw
 `Flux.globalLaxFriedrichs`, of the flux splitting `f^± = (f u ± α u) / 2` of `Scheme.weno` and
 the speed bound of `cflStep`. -/
 def globalSpeed {n : ℕ} (law : ConservationLaw R) (u : R^[n]) : R :=
-  sorry
+  Impl.FinDiff.globalSpeed law u
 
 end ConservationLaw
 
@@ -63,7 +64,7 @@ right state `b`: `(f a + f b) / 2 - α' (b - a) / 2`, with `α'` the given speed
 the argument `α` (`globalLaxFriedrichs`, the global speed `law.globalSpeed u` of the data, which
 `rhs` supplies) or the local speed `max |f' a| |f' b|` (`rusanov`). -/
 def eval (flux : Flux R) (law : ConservationLaw R) (α a b : R) : R :=
-  sorry
+  Impl.FinDiff.fluxEval flux law α a b
 
 end Flux
 
@@ -89,7 +90,7 @@ def rhs {n : ℕ} (law : ConservationLaw R) (scheme : Scheme R) (bc : Boundary R
 maximal speed is `0` (any step is stable). `cfl` is the Courant number the time integrator
 allows (`≤ 1` for forward Euler and the SSP methods). -/
 def cflStep {n : ℕ} (law : ConservationLaw R) (u : R^[n]) (h cfl : R) : R :=
-  sorry
+  Impl.FinDiff.cflStep law u h cfl
 
 /-- The two-stage, second-order SSP Runge–Kutta method (Shu and Osher 1988): the Shu–Osher
 form `u¹ = u + h L(u)`, `u⁺ = u/2 + (u¹ + h L(u¹)) / 2`, as a Butcher tableau (it is Heun's

@@ -6,6 +6,7 @@ public import SciLeanReborn.FiniteDifferences.Internal.Theory.Fluxes
 public import SciLeanReborn.ODE.Basic
 public import Mathlib.Algebra.BigOperators.Group.Finset.Basic
 public import Mathlib.Analysis.Calculus.Deriv.Basic
+public import SciLeanReborn.FiniteDifferences.Internal.Spec.ConservationLaws
 
 /-!
 # Finite differences: scalar conservation laws, specification
@@ -34,28 +35,28 @@ noncomputable def totalVariation {n : ℕ} (u : ℝ^[n]) : ℝ :=
 Proof: routine. -/
 theorem Flux.eval_self (flux : Flux ℝ) (law : ConservationLaw ℝ) (α u : ℝ) :
     flux.eval law α u u = law.flux u :=
-  sorry
+  Spec.FinDiff.Flux.eval_self flux law α u
 
 /-- `laxFriedrichs α'` is the Theory flux `(f a + f b) / 2 - α' (b - a) / 2`.
 Proof: definitional. -/
 theorem Flux.eval_laxFriedrichs (law : ConservationLaw ℝ) (α' α a b : ℝ) :
     (Flux.laxFriedrichs α' : Flux ℝ).eval law α a b =
       Theory.FinDiff.laxFriedrichs law.flux α' a b :=
-  sorry
+  Spec.FinDiff.Flux.eval_laxFriedrichs law α' α a b
 
 /-- `globalLaxFriedrichs` is Lax–Friedrichs with the speed argument `α` (the global speed).
 Proof: definitional. -/
 theorem Flux.eval_globalLaxFriedrichs (law : ConservationLaw ℝ) (α a b : ℝ) :
     (Flux.globalLaxFriedrichs : Flux ℝ).eval law α a b =
       (Flux.laxFriedrichs α : Flux ℝ).eval law α a b :=
-  sorry
+  Spec.FinDiff.Flux.eval_globalLaxFriedrichs law α a b
 
 /-- Rusanov is Lax–Friedrichs with the local speed `max |f' a| |f' b|`.
 Proof: definitional. -/
 theorem Flux.eval_rusanov (law : ConservationLaw ℝ) (α a b : ℝ) :
     (Flux.rusanov : Flux ℝ).eval law α a b =
       Theory.FinDiff.rusanov law.flux law.speed a b :=
-  sorry
+  Spec.FinDiff.Flux.eval_rusanov law α a b
 
 /-- Lax–Friedrichs is monotone when `α ≥ sup |f'|` on the range of the states: nondecreasing in
 the left state `a`, and (next theorem) nonincreasing in the right state `b`.
@@ -67,7 +68,7 @@ theorem Flux.eval_laxFriedrichs_mono_left (law : ConservationLaw ℝ)
     (ha' : a' ∈ Set.Icc lo hi) (hle : a ≤ a') :
     (Flux.laxFriedrichs α : Flux ℝ).eval law α a b ≤
       (Flux.laxFriedrichs α : Flux ℝ).eval law α a' b :=
-  sorry
+  Spec.FinDiff.Flux.eval_laxFriedrichs_mono_left law hf α lo hi hα a a' b ha ha' hle
 
 /-- Lax–Friedrichs is nonincreasing in the right state `b` when `α ≥ sup |f'|` on the range of
 the states.
@@ -78,13 +79,13 @@ theorem Flux.eval_laxFriedrichs_anti_right (law : ConservationLaw ℝ)
     (hb' : b' ∈ Set.Icc lo hi) (hle : b ≤ b') :
     (Flux.laxFriedrichs α : Flux ℝ).eval law α a b' ≤
       (Flux.laxFriedrichs α : Flux ℝ).eval law α a b :=
-  sorry
+  Spec.FinDiff.Flux.eval_laxFriedrichs_anti_right law hf α lo hi hα a b b' hb hb' hle
 
 /-- The global speed is the Theory maximum `maxᵢ |f' uᵢ|`.
 Proof: definitional. -/
 theorem ConservationLaw.globalSpeed_eq {n : ℕ} (law : ConservationLaw ℝ) (u : ℝ^[n]) :
     law.globalSpeed u = Theory.FinDiff.globalSpeed law.speed (fun i : Fin n => u[i]) :=
-  sorry
+  Spec.FinDiff.ConservationLaw.globalSpeed_eq law u
 
 /-! ### Limiters -/
 
@@ -92,27 +93,27 @@ theorem ConservationLaw.globalSpeed_eq {n : ℕ} (law : ConservationLaw ℝ) (u 
 min (2 r) 2` for `r ≥ 0`.
 Proof: routine (case analysis on the four formulas). -/
 theorem Limiter.phi_nonpos (lim : Limiter) (r : ℝ) (hr : r ≤ 0) : lim.phi r = 0 :=
-  sorry
+  Spec.FinDiff.Limiter.phi_nonpos lim r hr
 
 /-- Every limiter is nonnegative: `0 ≤ φ(r)`.
 Proof: routine (case analysis on the five definitions). -/
 theorem Limiter.phi_nonneg (lim : Limiter) (r : ℝ) : 0 ≤ lim.phi r :=
-  sorry
+  Spec.FinDiff.Limiter.phi_nonneg lim r
 
 /-- The upper edge of Sweby's region: `φ(r) ≤ min (2 r) 2` for `r ≥ 0`.
 Proof: routine (case analysis on the five definitions). -/
 theorem Limiter.phi_le (lim : Limiter) (r : ℝ) (hr : 0 ≤ r) : lim.phi r ≤ min (2 * r) 2 :=
-  sorry
+  Spec.FinDiff.Limiter.phi_le lim r hr
 
 /-- A limiter other than `none` is second order for smooth data: `φ(1) = 1`.
 Proof: routine. -/
-theorem Limiter.phi_one (lim : Limiter) (hlim : lim ≠ .none) : lim.phi 1 = 1 :=
-  sorry
+theorem Limiter.phi_one (lim : Limiter) (hlim : lim ≠ .none) : lim.phi (1 : ℝ) = 1 :=
+  Spec.FinDiff.Limiter.phi_one lim hlim
 
 /-- `none` is the piecewise-constant reconstruction: `φ ≡ 0`.
 Proof: definitional. -/
 theorem Limiter.phi_none (r : ℝ) : Limiter.none.phi r = 0 :=
-  sorry
+  Spec.FinDiff.Limiter.phi_none r
 
 /-! ### The semidiscrete scheme -/
 
@@ -150,7 +151,7 @@ Proof: routine. -/
 theorem cflStep_speed_le {n : ℕ} (law : ConservationLaw ℝ) (u : ℝ^[n]) (h cfl : ℝ)
     (hh : 0 < h) (hc : 0 ≤ cfl) (i : Fin n) :
     cflStep law u h cfl * |law.speed u[i]| ≤ cfl * h :=
-  sorry
+  Spec.FinDiff.cflStep_speed_le law u h cfl hh hc i
 
 /-! ### Strong stability preserving time stepping -/
 

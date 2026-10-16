@@ -2394,6 +2394,57 @@ def testReconstructAccuracy : IO Unit := do
       expect s!"step {si} method {mi} overshoot" (hi ≤ stepBounds[mi]!) s!"{hi}"
       expect s!"step {si} method {mi} undershoot" (lo ≤ stepBounds[mi]!) s!"{lo}"
 
+/-- Burgers' law `f(u) = u² / 2`, `f' = id`. -/
+def burgersLaw : ConservationLaw Float := { flux := fun u => u * u / 2, speed := fun u => u }
+
+/-- Linear advection with speed `1`: `f = id`, `f' = 1`. -/
+def advectionLaw : ConservationLaw Float := { flux := fun u => u, speed := fun _ => 1 }
+
+/-- The limiters at `r = -1, 0, 0.5, 1, 2, 3` against the closed forms, the fluxes of Burgers'
+law and of linear advection against the formula `(f a + f b) / 2 - s (b - a) / 2`, `globalSpeed`
+(also for `n = 0`) and `cflStep` (also for the speed `0`). -/
+def testFluxes : IO Unit := do
+  let rs : List Float := [-1, 0, 0.5, 1, 2, 3]
+  let limiters : List (String × Limiter × List Float) :=
+    [("minmod", .minmod, [0, 0, 0.5, 1, 1, 1]),
+     ("vanLeer", .vanLeer, [0, 0, 1 / 1.5, 1, 4 / 3, 1.5]),
+     ("superbee", .superbee, [0, 0, 1, 1, 2, 2]),
+     ("mc", .mc, [0, 0, 0.75, 1, 1.5, 2]),
+     ("none", .none, [0, 0, 0, 0, 0, 0])]
+  for (name, lim, want) in limiters do
+    for (r, w) in rs.zip want do
+      expectNear s!"phi {name} {r}" (Limiter.phi lim r) w 1e-15
+  -- Burgers' law, the states (0.5, 2) and (3, -2)
+  let bf : Flux Float → Float → Float → Float → Float := fun fl α a b => fl.eval burgersLaw α a b
+  expectNear "burgers laxFriedrichs" (bf (.laxFriedrichs 0.7) 99 0.5 2) 0.5375 1e-15
+  expectNear "burgers globalLaxFriedrichs" (bf .globalLaxFriedrichs 3 0.5 2) (-1.1875) 1e-15
+  expectNear "burgers rusanov" (bf .rusanov 99 0.5 2) (-0.4375) 1e-15
+  expectNear "burgers rusanov 2" (bf .rusanov 99 3 (-2)) 10.75 1e-15
+  expectNear "burgers consistent" (bf .rusanov 99 1.5 1.5) 1.125 1e-15
+  expectNear "burgers globalLaxFriedrichs consistent" (bf .globalLaxFriedrichs 3 1.5 1.5) 1.125 1e-15
+  -- linear advection with speed 1
+  let lf : Flux Float → Float → Float → Float → Float := fun fl α a b => fl.eval advectionLaw α a b
+  expectNear "advection laxFriedrichs" (lf (.laxFriedrichs 0.7) 99 0.5 2) 0.725 1e-15
+  expectNear "advection globalLaxFriedrichs" (lf .globalLaxFriedrichs 3 0.5 2) (-1) 1e-15
+  expectNear "advection rusanov" (lf .rusanov 99 0.5 2) 0.5 1e-15
+  expectNear "advection rusanov 2" (lf .rusanov 99 3 (-2)) 3 1e-15
+  expectNear "advection upwind" (lf .rusanov 99 2 7) 2 1e-15
+  -- the global speed and the CFL step
+  let u3 : Float^[3] := ⊞[-3.0, 1.0, 2.0]
+  let u0 : Float^[0] := 0
+  let z2 : Float^[2] := ⊞[0.0, 0.0]
+  expectNear "globalSpeed burgers" (burgersLaw.globalSpeed u3) 3 0
+  expectNear "globalSpeed advection" (advectionLaw.globalSpeed u3) 1 0
+  expectNear "globalSpeed n = 0" (burgersLaw.globalSpeed u0) 0 0
+  expectNear "globalSpeed zero data" (burgersLaw.globalSpeed z2) 0 0
+  expectNear "cflStep burgers" (cflStep burgersLaw u3 0.1 0.9) 0.03 1e-15
+  expectNear "cflStep advection" (cflStep advectionLaw u3 0.1 0.9) 0.09 1e-15
+  expectNear "cflStep zero speed" (cflStep burgersLaw z2 0.1 0.9) 0.09 1e-15
+  expectNear "cflStep n = 0" (cflStep burgersLaw u0 0.1 0.9) 0.09 1e-15
+  for i in [0, 1, 2] do
+    let v : Float := [-3.0, 1.0, 2.0][i]!
+    expect s!"cflStep bound {i}" (cflStep burgersLaw u3 0.1 0.9 * v.abs ≤ 0.9 * 0.1 + 1e-15)
+
 /-- Runs the tests of this module. -/
 def run : IO Unit := do
   testTypes
@@ -2408,5 +2459,6 @@ def run : IO Unit := do
   testExamples
   testReconstruct
   testReconstructAccuracy
+  testFluxes
 
 end SciLeanRebornTests.FinDiff
