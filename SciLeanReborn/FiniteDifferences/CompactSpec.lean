@@ -128,7 +128,7 @@ theorem Compact.first4_residual_bound :
     ∃ C : ℝ, ∀ (f : ℝ → ℝ) (_ : ContDiff ℝ 6 f) (x h M : ℝ), 0 < h →
       (∀ y, |y - x| ≤ 2 * h → |iteratedDeriv 5 f y| ≤ M) →
       |(Compact.first4 : Compact ℝ 2).residual f x h| ≤ C * h ^ 4 * M :=
-  sorry
+  Spec.FinDiff.Compact.first4_residual_bound
 
 /-- The sixth-order first derivative: `|residual| ≤ C h⁶ M` with `|f⁽⁷⁾| ≤ M` on
 `[x - 2h, x + 2h]`.
@@ -137,7 +137,7 @@ theorem Compact.first6_residual_bound :
     ∃ C : ℝ, ∀ (f : ℝ → ℝ) (_ : ContDiff ℝ 8 f) (x h M : ℝ), 0 < h →
       (∀ y, |y - x| ≤ 2 * h → |iteratedDeriv 7 f y| ≤ M) →
       |(Compact.first6 : Compact ℝ 4).residual f x h| ≤ C * h ^ 6 * M :=
-  sorry
+  Spec.FinDiff.Compact.first6_residual_bound
 
 /-- The fourth-order second derivative: `|residual| ≤ C h⁴ M` with `|f⁽⁶⁾| ≤ M` on
 `[x - 2h, x + 2h]`.
@@ -146,7 +146,7 @@ theorem Compact.second4_residual_bound :
     ∃ C : ℝ, ∀ (f : ℝ → ℝ) (_ : ContDiff ℝ 7 f) (x h M : ℝ), 0 < h →
       (∀ y, |y - x| ≤ 2 * h → |iteratedDeriv 6 f y| ≤ M) →
       |(Compact.second4 : Compact ℝ 3).residual f x h| ≤ C * h ^ 4 * M :=
-  sorry
+  Spec.FinDiff.Compact.second4_residual_bound
 
 /-! ### The system -/
 

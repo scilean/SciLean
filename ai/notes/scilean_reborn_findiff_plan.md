@@ -1380,3 +1380,21 @@ moments); the five instances `first4_residual_poly` (`K = 5`), `first6_residual_
 finitely many monomials. No `sorry`. `Internal/Spec/Compact.lean` proves the five statements of `CompactSpec.lean` with the
 residual written out (`Compact.residual` is defined in `CompactSpec.lean`, which imports the Spec file, so the Spec
 statement cannot name it); the public theorems are one-line delegations that typecheck by unfolding `residual`.
+
+**Settled details (as built), the Taylor bounds (step s7).** `Internal/Theory/Compact.lean`: the moment equations of an
+interior equation are `∑ⱼ wⱼ oⱼ ^ q = q.descFactorial m · (α (-1) ^ (q - m) + [q = m] + α)` for `q < K` (the residual
+of `y ^ q` at `x = 0`, `h = 1`); `stencil_taylor_sum` collapses the order-`K` Taylor polynomials of the right side to
+`hᵐ` times the left side of the order-`K - m` Taylor polynomials of `f⁽ᵐ⁾` at `x ± h`, and
+`abs_residual_le_of_moments` (`m < K`, `f ∈ C ᴷ`, `h > 0`, `|oⱼ| ≤ r`, `1 ≤ r`, `|f⁽ᴷ⁾| ≤ M` on `|y - x| ≤ r h`) gives
+`|residual| ≤ (2 |α| / (K - m)! + ∑ⱼ |wⱼ| |oⱼ|^K / K!) h^(K-m) M`, using `iteratedDeriv_iteratedDeriv`
+(`iteratedDeriv p (iteratedDeriv m f) = iteratedDeriv (m + p) f`) and `ContDiff.iterate_deriv'`. The constants of the
+three instances (Theory `…_residual_bound`, Spec `Compact.…_residual_bound`, which the public statements delegate to):
+
+| scheme | `K` | `r` | `C` |
+|---|---|---|---|
+| `first4` | 5 | 1 | `2 · (1/4) / 4! + 2 · (3/4) / 5! = 1/30` |
+| `first6` | 7 | 2 | `2 · (1/3) / 6! + (2 · (1/36) · 2⁷ + 2 · (7/9)) / 7! = 1/378` |
+| `second4` | 6 | 1 | `2 · (1/10) / 4! + 2 · (6/5) / 6! = 7/600` |
+
+The Theory instances assume `C ᴷ` and the derivative bound on `|y - x| ≤ r h`; the public statements (`C ᴷ⁺¹`, bound on
+`|y - x| ≤ 2 h`) imply them. No `sorry` in either file.

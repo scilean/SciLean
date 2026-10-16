@@ -15,6 +15,9 @@ public import SciLeanReborn.FiniteDifferences.Internal.Theory.Compact
 * `Compact.first4_residual_poly`, …, `Compact.Closure.second3_residual_poly`: the equations of the
   five schemes are exact on polynomials (the statements of `CompactSpec.lean` with `residual`
   unfolded, since `CompactSpec.lean` imports this file), from `Theory.FinDiff.Compact`.
+* `Compact.first4_residual_bound`, `Compact.first6_residual_bound`, `Compact.second4_residual_bound`:
+  the Taylor bounds of the three interior equations (the statements of `CompactSpec.lean` with
+  `residual` unfolded), with `C = 1/30`, `1/378`, `7/600`.
 -/
 
 @[expose] public section
@@ -251,5 +254,58 @@ theorem Compact.Closure.second3_residual_poly (p : Polynomial ℝ) (hp : p.natDe
   show _ - Impl.FinDiff.Stencil.applyAt _ _ x h = 0
   rw [Stencil.applyAt_eq]
   simpa [Fin.sum_univ_four] using h0
+
+/-! ### The Taylor bounds -/
+
+/-- The Taylor bound of `first4` with the residual written out, `C = 1 / 30`.
+Proof: routine (`Theory.FinDiff.Compact.first4_residual_bound`, `Stencil.applyAt_eq`). -/
+theorem Compact.first4_residual_bound :
+    ∃ C : ℝ, ∀ (f : ℝ → ℝ) (_ : ContDiff ℝ 6 f) (x h M : ℝ), 0 < h →
+      (∀ y, |y - x| ≤ 2 * h → |iteratedDeriv 5 f y| ≤ M) →
+      |(Compact.first4 : Compact ℝ 2).α * iteratedDeriv (Compact.first4 : Compact ℝ 2).rhs.derivative f (x - h) +
+          iteratedDeriv (Compact.first4 : Compact ℝ 2).rhs.derivative f x +
+          (Compact.first4 : Compact ℝ 2).α * iteratedDeriv (Compact.first4 : Compact ℝ 2).rhs.derivative f (x + h) -
+        (Compact.first4 : Compact ℝ 2).rhs.applyAt f x h| ≤ C * h ^ 4 * M := by
+  refine ⟨1 / 30, fun f hf x h M hh hM => ?_⟩
+  have h0 := Theory.FinDiff.Compact.first4_residual_bound f (hf.of_le (by norm_num)) x h M hh
+    (fun y hy => hM y (by linarith))
+  unfold Theory.FinDiff.Compact.residual at h0
+  show |_ - Impl.FinDiff.Stencil.applyAt _ f x h| ≤ _
+  rw [Stencil.applyAt_eq]
+  simpa [Fin.sum_univ_two] using h0
+
+/-- The Taylor bound of `first6` with the residual written out, `C = 1 / 378`.
+Proof: routine (`Theory.FinDiff.Compact.first6_residual_bound`, `Stencil.applyAt_eq`). -/
+theorem Compact.first6_residual_bound :
+    ∃ C : ℝ, ∀ (f : ℝ → ℝ) (_ : ContDiff ℝ 8 f) (x h M : ℝ), 0 < h →
+      (∀ y, |y - x| ≤ 2 * h → |iteratedDeriv 7 f y| ≤ M) →
+      |(Compact.first6 : Compact ℝ 4).α * iteratedDeriv (Compact.first6 : Compact ℝ 4).rhs.derivative f (x - h) +
+          iteratedDeriv (Compact.first6 : Compact ℝ 4).rhs.derivative f x +
+          (Compact.first6 : Compact ℝ 4).α * iteratedDeriv (Compact.first6 : Compact ℝ 4).rhs.derivative f (x + h) -
+        (Compact.first6 : Compact ℝ 4).rhs.applyAt f x h| ≤ C * h ^ 6 * M := by
+  refine ⟨1 / 378, fun f hf x h M hh hM => ?_⟩
+  have h0 := Theory.FinDiff.Compact.first6_residual_bound f (hf.of_le (by norm_num)) x h M hh
+    (fun y hy => hM y (by linarith))
+  unfold Theory.FinDiff.Compact.residual at h0
+  show |_ - Impl.FinDiff.Stencil.applyAt _ f x h| ≤ _
+  rw [Stencil.applyAt_eq]
+  simpa [Fin.sum_univ_four] using h0
+
+/-- The Taylor bound of `second4` with the residual written out, `C = 7 / 600`.
+Proof: routine (`Theory.FinDiff.Compact.second4_residual_bound`, `Stencil.applyAt_eq`). -/
+theorem Compact.second4_residual_bound :
+    ∃ C : ℝ, ∀ (f : ℝ → ℝ) (_ : ContDiff ℝ 7 f) (x h M : ℝ), 0 < h →
+      (∀ y, |y - x| ≤ 2 * h → |iteratedDeriv 6 f y| ≤ M) →
+      |(Compact.second4 : Compact ℝ 3).α * iteratedDeriv (Compact.second4 : Compact ℝ 3).rhs.derivative f (x - h) +
+          iteratedDeriv (Compact.second4 : Compact ℝ 3).rhs.derivative f x +
+          (Compact.second4 : Compact ℝ 3).α * iteratedDeriv (Compact.second4 : Compact ℝ 3).rhs.derivative f (x + h) -
+        (Compact.second4 : Compact ℝ 3).rhs.applyAt f x h| ≤ C * h ^ 4 * M := by
+  refine ⟨7 / 600, fun f hf x h M hh hM => ?_⟩
+  have h0 := Theory.FinDiff.Compact.second4_residual_bound f (hf.of_le (by norm_num)) x h M hh
+    (fun y hy => hM y (by linarith))
+  unfold Theory.FinDiff.Compact.residual at h0
+  show |_ - Impl.FinDiff.Stencil.applyAt _ f x h| ≤ _
+  rw [Stencil.applyAt_eq]
+  simpa [Fin.sum_univ_three] using h0
 
 end SciLeanReborn.Spec.FinDiff
