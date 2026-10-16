@@ -2,6 +2,7 @@ module
 
 public import SciLeanReborn.FiniteDifferences.Operators
 public import SciLeanReborn.FiniteDifferences.StencilsSpec
+public import SciLeanReborn.FiniteDifferences.Internal.Theory.Operators
 public import Mathlib.Algebra.BigOperators.Group.Finset.Basic
 public import Mathlib.Analysis.Calculus.IteratedDeriv.Defs
 public import Mathlib.Analysis.SpecialFunctions.Trigonometric.Basic
