@@ -4,6 +4,7 @@ public import SciLeanReborn.FiniteDifferences.Reconstruction
 public import SciLeanReborn.FiniteDifferences.Internal.Theory.Reconstruction
 public import SciLeanReborn.FiniteDifferences.Internal.Theory.Substencil
 public import SciLeanReborn.FiniteDifferences.Internal.Theory.Weno
+public import SciLeanReborn.FiniteDifferences.Internal.Spec.Reconstruction
 public import Mathlib.Algebra.BigOperators.Group.Finset.Basic
 public import Mathlib.Algebra.Polynomial.Eval.Defs
 public import Mathlib.Analysis.Calculus.IteratedDeriv.Defs
@@ -195,14 +196,14 @@ theorem reconstruct_periodic {n : ℕ} (method : Reconstruction ℝ) (ū : ℝ^[
         windowValue method (fun j : Fin 5 => v ((i : ℤ) + ((j : ℕ) : ℤ) - 2)) ∧
       (reconstruct method .periodic ū).2[i] =
         windowValue method (fun j : Fin 5 => v ((i : ℤ) + 3 - ((j : ℕ) : ℤ))) :=
-  sorry
+  Spec.FinDiff.reconstruct_periodic method ū v hv hu i
 
 /-- The in-place variant ignores the contents of the buffers.
 Proof: routine. -/
 theorem reconstructInPlace_eq {n : ℕ} (method : Reconstruction ℝ) (bc : Boundary ℝ) (ū : ℝ^[n])
     (dstMinus dstPlus : ℝ^[n]) :
     reconstructInPlace method bc ū dstMinus dstPlus = reconstruct method bc ū :=
-  sorry
+  Spec.FinDiff.reconstructInPlace_eq method bc ū dstMinus dstPlus
 
 /-! ### Smooth data -/
 
