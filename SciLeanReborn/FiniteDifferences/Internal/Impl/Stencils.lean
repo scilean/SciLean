@@ -36,12 +36,15 @@ Grid data. A node `i` of `u : R^[n]` is *interior* for a stencil of offsets `o�
 `i + oⱼ ∈ [0, n)` for all `j`, i.e. `L ≤ i` and `i + Rr < n` with `L = max (0, -min oⱼ)` and
 `Rr = max (0, max oⱼ)` (`reach`). An interior node is the plain weighted sum for every `Boundary`.
 A boundary node reads the ghost values of `read` (`periodic`, `dirichlet`, `neumann`), or for
-`oneSided` uses the Fornberg weights of the window of the nearest `w = min k n` nodes inside the
-grid: the nodes `0 … w - 1` if some `i + oⱼ < 0`, otherwise `n - w … n - 1`, weights for the
-`derivative`-th derivative at the node `i` (`boundaryWeights`, one `fornberg` call per boundary
-node, before the interior loop). For `oneSided` with `n < k` the stencil does not fit: the window
-is the whole grid (`w = n` nodes), so the result is the derivative of the interpolation
-polynomial of all `n` nodes (`0` if `n ≤ derivative`); no index is out of range.
+`oneSided` uses the Fornberg weights of the window of the nearest
+`w = min (max k (order + derivative)) n` (`windowWidth`) nodes inside the grid, so that the
+boundary rows keep the formal order `order` (a centred stencil gets one node more than `k` when
+`order + derivative > k`): the nodes `0 … w - 1` if some `i + oⱼ < 0`, otherwise `n - w … n - 1`,
+weights for the `derivative`-th derivative at the node `i` (`boundaryWeights`, one `fornberg` call
+per boundary node, before the interior loop). For `oneSided` with
+`n < max k (order + derivative)` the stencil does not fit: the window is the whole grid
+(`w = n` nodes), so the result is the derivative of the interpolation polynomial of all `n` nodes
+(`0` if `n ≤ derivative`); no index is out of range.
 -/
 
 @[expose] public section
@@ -215,15 +218,23 @@ def reach {k : ℕ} (offsets : Vector ℤ k) : ℕ × ℕ := Id.run do
     r := max r o.toNat
   return (l, r)
 
+/-- The width of the window of the `oneSided` boundary nodes: the nearest
+`max k (order + derivative)` nodes, so that the formal order `order` is kept (`order + derivative`
+is `k` for the one-sided and non-symmetric stencils and `k + 1` for a centred one with odd
+`k - derivative`), at most the whole grid. -/
+def windowWidth {k : ℕ} (s : SciLeanReborn.FinDiff.Stencil R k) (n : ℕ) : ℕ :=
+  min (max k (s.order + s.derivative)) n
+
 /-- The Fornberg weights of the `oneSided` boundary nodes, a flat table of `nl + nr` rows of
-`w = min k n` weights: row `r < nl` is the node `r` with the window `0 … w - 1`, row `nl + q` the
-node `n - nr + q` with the window `n - w … n - 1`; the row of the node `i` is the weights of the
-`s.derivative`-th derivative at the position of `i` in the window on the window nodes. -/
+`w = windowWidth s n` weights: row `r < nl` is the node `r` with the window `0 … w - 1`, row
+`nl + q` the node `n - nr + q` with the window `n - w … n - 1`; the row of the node `i` is the
+weights of the `s.derivative`-th derivative at the position of `i` in the window on the window
+nodes. -/
 def boundaryWeights {k : ℕ} (s : SciLeanReborn.FinDiff.Stencil R k) (n nl nr : ℕ) :
-    R^[(nl + nr) * min k n] :=
+    R^[(nl + nr) * windowWidth s n] :=
   letI : Inhabited R := ⟨0⟩
   Id.run do
-    let w : ℕ := min k n
+    let w : ℕ := windowWidth s n
     let mut W : R^[(nl + nr) * w] := 0
     for_all_fast hr : r in 0...(nl + nr) do
       have hr' : r < nl + nr := (Std.Rco.mem_iff.mp hr).2
@@ -284,12 +295,12 @@ and `W` the table of `boundaryWeights`.
   row `i`; otherwise window `n - w …`, row `nl + (i - (n - nr))`);
 * other node, other `bc`: `ghostSum` with the values of `read`. -/
 def nodeSum {k n : ℕ} (s : SciLeanReborn.FinDiff.Stencil R k) (bc : Boundary R) (h : R)
-    (u : R^[n]) (lr : ℕ × ℕ) (isOneSided : Bool) (nl nr : ℕ) (W : R^[(nl + nr) * min k n])
-    (i : ℕ) : R :=
+    (u : R^[n]) (lr : ℕ × ℕ) (isOneSided : Bool) (nl nr : ℕ)
+    (W : R^[(nl + nr) * windowWidth s n]) (i : ℕ) : R :=
   if lr.1 ≤ i && i + lr.2 < n then interiorSum s u i
   else if isOneSided then
-    if i < lr.1 then windowSum W (min k n) i 0 u
-    else windowSum W (min k n) (nl + (i + nr - n)) (n - min k n) u
+    if i < lr.1 then windowSum W (windowWidth s n) i 0 u
+    else windowSum W (windowWidth s n) (nl + (i + nr - n)) (n - windowWidth s n) u
   else ghostSum s bc h u i
 
 /-- The stencil applied to the grid data `u` with the boundary treatment `bc`, written into `dst`:
@@ -305,7 +316,7 @@ def applyInPlace {k n : ℕ} (s : SciLeanReborn.FinDiff.Stencil R k) (bc : Bound
   let os : Bool := isOneSided bc
   let nl : ℕ := if os then min n lr.1 else 0
   let nr : ℕ := if os then min (n - nl) lr.2 else 0
-  let W : R^[(nl + nr) * min k n] := boundaryWeights s n nl nr
+  let W : R^[(nl + nr) * windowWidth s n] := boundaryWeights s n nl nr
   let hm : R := h ^ s.derivative
   Id.run do
     let mut dst := dst

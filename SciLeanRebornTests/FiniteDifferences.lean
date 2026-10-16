@@ -261,10 +261,10 @@ def applyRef : List (List (List (List Float))) :=
      [0.8, 0.4166666667, -1.666666667, 0.8333333333, -1.25, 1.25, -1.1],
      [0.8, 0.4166666667, -1.666666667, 0.8333333333, -1.25, 1.25, -0.8333333333, -1.1]],
     -- oneSided, n = 5 … 8
-    [[8.333333333, 0.4166666667, -1.666666667, 0.8333333333, -2.5],
-     [8.333333333, 0.4166666667, -1.666666667, 0.8333333333, -1.25, 0],
-     [8.333333333, 0.4166666667, -1.666666667, 0.8333333333, -1.25, 1.25, 2.5],
-     [8.333333333, 0.4166666667, -1.666666667, 0.8333333333, -1.25, 1.25, -0.8333333333, -4.166666667]]
+    [[16.25, 0.4166666667, -1.666666667, 0.8333333333, -5.833333333],
+     [16.25, 0.4166666667, -1.666666667, 0.8333333333, -1.25, 1.25],
+     [16.25, 0.4166666667, -1.666666667, 0.8333333333, -1.25, 1.25, 3.75],
+     [16.25, 0.4166666667, -1.666666667, 0.8333333333, -1.25, 1.25, -0.8333333333, -7.5]]
    ],
    -- secondCentral2
    [
@@ -284,10 +284,10 @@ def applyRef : List (List (List (List Float))) :=
      [50.22222222, -52.77777778, 38.88888889, -22.22222222, 8.333333333, 8.333333333, -24],
      [50.22222222, -52.77777778, 38.88888889, -22.22222222, 8.333333333, 8.333333333, -22.22222222, 20.44444444]],
     -- oneSided, n = 5 … 8
-    [[-52.77777778, -52.77777778, 38.88888889, -22.22222222, -22.22222222],
-     [-52.77777778, -52.77777778, 38.88888889, -22.22222222, 8.333333333, 8.333333333],
-     [-52.77777778, -52.77777778, 38.88888889, -22.22222222, 8.333333333, 8.333333333, 8.333333333],
-     [-52.77777778, -52.77777778, 38.88888889, -22.22222222, 8.333333333, 8.333333333, -22.22222222, -22.22222222]]
+    [[-144.4444444, -52.77777778, 38.88888889, -22.22222222, -83.33333333],
+     [-144.4444444, -52.77777778, 38.88888889, -22.22222222, 8.333333333, 38.88888889],
+     [-144.4444444, -52.77777778, 38.88888889, -22.22222222, 8.333333333, 8.333333333, 8.333333333],
+     [-144.4444444, -52.77777778, 38.88888889, -22.22222222, 8.333333333, 8.333333333, -22.22222222, -52.77777778]]
    ],
    -- central4
    [
@@ -307,10 +307,10 @@ def applyRef : List (List (List (List Float))) :=
      [0.8, 0.7, -2.430555556, 1.597222222, -2.013888889, 2.058333333, -1.1],
      [0.8, 0.7, -2.430555556, 1.597222222, -2.013888889, 2.013888889, -1.136111111, -1.1]],
     -- oneSided, n = 5 … 8
-    [[25.41666667, -4.166666667, -2.430555556, 3.888888889, -11.94444444],
-     [25.41666667, -4.166666667, -2.430555556, 1.597222222, -2.777777778, 4.305555556],
-     [25.41666667, -4.166666667, -2.430555556, 1.597222222, -2.013888889, 1.25, 3.75],
-     [25.41666667, -4.166666667, -2.430555556, 1.597222222, -2.013888889, 2.013888889, 0.6944444444, -10.55555556]]
+    [[36.875, -7.986111111, -2.430555556, 7.708333333, -23.40277778],
+     [36.875, -7.986111111, -2.430555556, 1.597222222, -5.069444444, 11.18055556],
+     [36.875, -7.986111111, -2.430555556, 1.597222222, -2.013888889, 2.013888889, 1.458333333],
+     [36.875, -7.986111111, -2.430555556, 1.597222222, -2.013888889, 2.013888889, 1.458333333, -12.84722222]]
    ],
    -- forward2
    [
@@ -368,7 +368,8 @@ def applyData (n : ℕ) : Float^[n] :=
 def applyBcs : List (Boundary Float) :=
   [.periodic, .dirichlet 0.5 (-0.25), .neumann 0.8 (-1.1), .oneSided]
 
-/-- `s` on every boundary and `n = 5 … 8` against `want[bc][n - 5]` (the model); `apply` against
+/-- `s` on every boundary and `n = 5 … 8` against `want[bc][n - 5]` (the model; the error
+relative to `1 + |want|`, the model has 10 significant digits); `apply` against
 `applyInPlace` into a nonzero buffer, bit for bit; the interior nodes (every `i + oⱼ` inside the
 grid) against the plain weighted sum. -/
 def checkApply {k : ℕ} (name : String) (s : Stencil Float k) (want : List (List (List Float))) :
@@ -378,8 +379,9 @@ def checkApply {k : ℕ} (name : String) (s : Stencil Float k) (want : List (Lis
       let u := applyData n
       let y := s.apply bc 0.3 u
       let row := (want[bi]!)[n - 5]!
-      let e := (List.finRange n).foldl (fun e i => max e (y.get i - row[i.1]!).abs) 0
-      expect s!"apply {name} bc {bi} n = {n}" (e ≤ 1e-8) s!"error {e}"
+      let e := (List.finRange n).foldl
+        (fun e i => max e ((y.get i - row[i.1]!).abs / (1 + (row[i.1]!).abs))) 0
+      expect s!"apply {name} bc {bi} n = {n}" (e ≤ 1e-8) s!"relative error {e}"
       let z := s.applyInPlace bc 0.3 u (Tensor.ofFn fun _ => (7 : Float))
       expect s!"apply = applyInPlace {name} bc {bi} n = {n}"
         ((List.finRange n).all fun i => y.get i == z.get i)
@@ -400,6 +402,19 @@ def periodicSinError {k : ℕ} (s : Stencil Float k) (n : ℕ) : Float :=
   let y := s.apply .periodic h u
   (List.finRange n).foldl (fun e i => max e (y.get i - Float.cos (i.1.toFloat * h)).abs) 0
 
+/-- The errors of the `oneSided` `s` at the boundary nodes `0` and `n - 1` on `sin` over the `n`
+nodes `i / n` of `[0, 1)`, against the exact derivative `exact` (of the order `s.derivative`):
+`(error at 0, error at n - 1)`. -/
+def boundarySinError {k : ℕ} (s : Stencil Float k) (exact : Float → Float) (n : ℕ) :
+    Float × Float :=
+  let h : Float := 1 / n.toFloat
+  let u : Float^[n] := Tensor.ofFn fun i : Fin n => Float.sin (i.1.toFloat * h)
+  let y := s.apply .oneSided h u
+  if hn : 0 < n then
+    ((y.get ⟨0, hn⟩ - exact 0).abs,
+     (y.get ⟨n - 1, by omega⟩ - exact ((n - 1).toFloat * h)).abs)
+  else (0, 0)
+
 /-- The observed orders `log₂ (eᵢ / eᵢ₊₁)` of errors for halving steps. -/
 def observedOrders (errs : List Float) : List Float :=
   (errs.zip errs.tail).map fun (a, b) => Float.log2 (a / b)
@@ -411,7 +426,8 @@ def inBand (orders : List Float) (lo hi : Float) : Bool :=
 /-- `Stencil.apply` with every boundary against `stencil_apply_model` of `reference/plan_values.py`
 (NumPy; the one-sided windows by `fornberg_vandermonde`), `apply` against `applyInPlace` into a
 nonzero buffer, the interior nodes against the plain weighted sum, and the orders of convergence of
-`central2` and `central4` on `sin`.
+`central2` and `central4` on `sin`; the `oneSided` boundary rows keep the formal order (closed forms
+on `applyData` and measured orders at the nodes `0` and `n - 1`).
 
 Findings (measured; max error on the periodic grid of `[0, 2π)` with `n = 16, 32, …, 512` and
 `applyAt` at `x = 1` with `h = 0.4 / 2ⁱ`, `i = 0 … 5`; the observed orders `log₂ (eₙ / e₂ₙ)`):
@@ -426,7 +442,27 @@ Findings (measured; max error on the periodic grid of `[0, 2π)` with `n = 16, 3
   `3.979, 3.995, 3.999, 4.000, 4.000`.
 
 The orders approach 2 and 4 from below (the `h⁴`, `h⁶` terms); rounding is far below the errors
-(`≈ 1e-16 / h`), so the bands are `[1.9, 2.1]` and `[3.8, 4.2]` over the whole range. -/
+(`≈ 1e-16 / h`), so the bands are `[1.9, 2.1]` and `[3.8, 4.2]` over the whole range.
+
+`oneSided` boundary rows (`sin` on the nodes `i / n` of `[0, 1)`, `n = 16, …, 512`, the error at
+the node `0` / the node `n - 1` against `cos` resp. `-sin`; the window of `central2` is 3 nodes, of
+`secondCentral2` 4 and of `central4` 5, `Stencil.windowWidth`):
+
+* `central2`, node `0`: errors `1.30e-3, 3.25e-4, 8.14e-5, 2.03e-5, 5.09e-6, 1.27e-6`, orders
+  `1.999, 2.000, 2.000, 2.000, 2.000`; node `n - 1`: errors `8.19e-4, 1.91e-4, 4.58e-5, 1.12e-5,
+  2.78e-6, 6.91e-7`, orders `2.103, 2.056, 2.029, 2.015, 2.008`;
+* `secondCentral2`, node `0`: errors `2.44e-4, 3.05e-5, 3.81e-6, 4.77e-7, 5.96e-8, 7.45e-9`, orders
+  `2.999, 3.000, 3.000, 3.000, 3.000` (not 2: the leading error term is `h² f⁗(0)` and
+  `sin⁗(0) = 0`); node `n - 1`: errors `2.73e-3, 7.20e-4, 1.84e-4, 4.66e-5, 1.17e-5, 2.93e-6`,
+  orders `1.925, 1.966, 1.984, 1.992, 1.996`;
+* `central4`, node `0`: errors `3.03e-6, 1.90e-7, 1.19e-8, 7.45e-10, 4.66e-11, 2.91e-12`, orders
+  `3.993, 3.998, 4.000, 4.000, 4.000`; node `n - 1`: errors `2.05e-6, 1.16e-7, 6.85e-9, 4.16e-10,
+  2.55e-11, 1.82e-12`, orders `4.143, 4.082, 4.043, 4.027, 3.804` (the last one is rounding,
+  `≈ 1e-16 / h`).
+
+So the bands are `[1.9, 2.2]` for `central2`, `[1.9, 2.2]` (`[1.9, 3.1]` at the node `0`) for
+`secondCentral2` and `[3.7, 4.3]` for `central4`. With the old window of `k` nodes the boundary
+rows of these three stencils were one order lower. -/
 def testApply : IO Unit := do
   let c2 : Stencil Float 2 := Stencil.central2
   let c4 : Stencil Float 4 := Stencil.central4
@@ -441,6 +477,21 @@ def testApply : IO Unit := do
   let t := c4.apply .oneSided 1 line
   expectNear "oneSided n < k, start" (t.get 0) 2 1e-12
   expectNear "oneSided n < k, end" (t.get 1) 2 1e-12
+  -- the boundary rows keep the formal order: closed forms on `applyData`
+  let sc2 : Stencil Float 3 := Stencil.secondCentral2
+  let n := 7
+  let ud := applyData n
+  let uv (i : ℕ) : Float := ud.get ⟨i % n, Nat.mod_lt _ (by decide)⟩
+  let h := 0.3
+  let y2 := c2.apply .oneSided h ud
+  expectNear "central2 oneSided row 0" (y2.get 0) ((-3 * uv 0 + 4 * uv 1 - uv 2) / (2 * h)) 1e-12
+  expectNear "central2 oneSided row n - 1" (y2.get 6)
+    ((3 * uv 6 - 4 * uv 5 + uv 4) / (2 * h)) 1e-12
+  let ys := sc2.apply .oneSided h ud
+  expectNear "secondCentral2 oneSided row 0" (ys.get 0)
+    ((2 * uv 0 - 5 * uv 1 + 4 * uv 2 - uv 3) / (h * h)) 1e-12
+  expectNear "secondCentral2 oneSided row n - 1" (ys.get 6)
+    ((2 * uv 6 - 5 * uv 5 + 4 * uv 4 - uv 3) / (h * h)) 1e-12
   -- one node, periodic: both neighbours are the node itself
   let one : Float^[1] := ⊞[2.0]
   expectNear "periodic n = 1" ((c2.apply .periodic 1 one).get 0) 0 1e-15
@@ -455,6 +506,19 @@ def testApply : IO Unit := do
   expect "central4 periodic order" (inBand (observedOrders e4) 3.8 4.2) s!"{observedOrders e4}"
   expect "central2 applyAt order" (inBand (observedOrders a2) 1.9 2.1) s!"{observedOrders a2}"
   expect "central4 applyAt order" (inBand (observedOrders a4) 3.8 4.2) s!"{observedOrders a4}"
+  -- the measured order of the `oneSided` boundary nodes `0` and `n - 1`
+  let b2 := ns.map (boundarySinError c2 Float.cos)
+  let bs := ns.map (boundarySinError sc2 fun x => -Float.sin x)
+  let b4 := ns.map (boundarySinError c4 Float.cos)
+  let ord (l : List (Float × Float)) : List Float × List Float :=
+    (observedOrders (l.map (·.1)), observedOrders (l.map (·.2)))
+  expect "central2 oneSided order, node 0" (inBand (ord b2).1 1.9 2.2) s!"{(ord b2).1}"
+  expect "central2 oneSided order, node n - 1" (inBand (ord b2).2 1.9 2.2) s!"{(ord b2).2}"
+  expect "secondCentral2 oneSided order, node 0" (inBand (ord bs).1 1.9 3.1) s!"{(ord bs).1}"
+  expect "secondCentral2 oneSided order, node n - 1" (inBand (ord bs).2 1.9 2.2)
+    s!"{(ord bs).2}"
+  expect "central4 oneSided order, node 0" (inBand (ord b4).1 3.7 4.3) s!"{(ord b4).1}"
+  expect "central4 oneSided order, node n - 1" (inBand (ord b4).2 3.7 4.3) s!"{(ord b4).2}"
 
 /-- One row of `derivativeRef`: the function (`0`: `sin` at `1`, `1`: `exp` at `0.5`), the stencil
 (`0`: `central2`, `1`: `central4`, `2`: `forward1`, `3`: `secondCentral2`), the `Config` (`step = 0`

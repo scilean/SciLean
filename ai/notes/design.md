@@ -1176,9 +1176,11 @@ derivatives node by node (`nodeStep`: the new row first, then the old rows with 
 nodes that writes each entry once and divides by `h ^ derivative`, computed once. A node whose
 stencil fits reads `u` directly for every `Boundary`; otherwise the boundary reads are ghost
 values (periodic: index modulo `n`; Dirichlet: linear extrapolation; Neumann: mirror, clamped to
-the nearest node when beyond the grid). `oneSided` uses the window of the `k` nearest nodes
-(`0 … k-1` at the left, `n-k … n-1` at the right) with Fornberg weights precomputed once per
-boundary node; for `n < k` the window is the whole grid. The area uses
+the nearest node when beyond the grid). `oneSided` uses the window of the `w = min (max k (order + derivative)) n` nearest nodes
+(`Stencil.windowWidth`; decided 2026-10-16, so that the boundary rows keep the formal order: `k`
+for the one-sided and non-symmetric stencils, one more for a centred one with odd `k - derivative`;
+`0 … w-1` at the left, `n-w … n-1` at the right) with Fornberg weights precomputed once per
+boundary node; for `n < w` the window is the whole grid. The area uses
 `LinearAlgebra.solveTridiagonal`, `solveCyclicTridiagonal` and `cg`, and `ODE.solveFixed`.
 
 *As built (Phase 3).* `derivative` is a loop recursing structurally on the levels left (so a

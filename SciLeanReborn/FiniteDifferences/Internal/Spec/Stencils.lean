@@ -219,7 +219,7 @@ noncomputable def entry {k n : ℕ} (s : Stencil ℝ k) (bc : Boundary ℝ) (h :
   let os : Bool := Stencil.isOneSided bc
   let nl : ℕ := if os then min n lr.1 else 0
   let nr : ℕ := if os then min (n - nl) lr.2 else 0
-  let W : ℝ^[(nl + nr) * min k n] := Stencil.boundaryWeights s n nl nr
+  let W : ℝ^[(nl + nr) * Stencil.windowWidth s n] := Stencil.boundaryWeights s n nl nr
   Stencil.nodeSum s bc h u lr os nl nr W i / h ^ s.derivative
 
 /-- Entry `i` of `applyInPlace` is `entry s bc h u i`, whatever `dst` was: the old contents of

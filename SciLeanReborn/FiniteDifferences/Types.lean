@@ -93,9 +93,11 @@ inductive Boundary (R : Type) {Rs : ℕ → Type} [RealModelOps R Rs] where
   derivative: `u₋ⱼ = u_j - 2 j h left` and `uₙ₋₁₊ⱼ = u_{n-1-j} + 2 j h right`, `j ≥ 1` (the
   ghost nodes are not independent unknowns). -/
   | neumann (left right : R)
-  /-- One-sided: no ghost values; near the ends the stencil of the same width is replaced by
-  the Fornberg stencil on the nearest `k` nodes inside the grid (shifted inside), so that the
-  formal order is kept and the boundary nodes are the unknowns. -/
+  /-- One-sided: no ghost values; near the ends the stencil is replaced by the Fornberg stencil
+  on the nearest `max k (order + derivative)` nodes inside the grid (shifted inside), so that the
+  formal order `order` is kept (exact on polynomials of degree `< max k (order + derivative)`) and
+  the boundary nodes are the unknowns. For the centred named stencils this is one node more than
+  `k`: row `0` of `central2` is `(-3 u₀ + 4 u₁ - u₂) / (2 h)`. -/
   | oneSided
 
 namespace Derivatives

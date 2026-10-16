@@ -81,9 +81,10 @@ def applyAt {k : ℕ} (s : Stencil R k) (f : R → R) (x h : R) : R :=
 
 /-- The stencil applied to the grid data `u : R^[n]` with the boundary treatment `bc`, written
 into the buffer `dst`: `dst[i] = (∑ⱼ wⱼ u_{i + oⱼ}) / h ^ derivative`, where a node outside
-`0, …, n - 1` is read from the ghost values of `bc` (`Boundary`); `oneSided` needs `n ≥ k`
-(otherwise the stencil does not fit and the result is unspecified). `u` is only read. The old
-contents of `dst` are never read, and `dst` is reused when it is unique. -/
+`0, …, n - 1` is read from the ghost values of `bc` (`Boundary`); `oneSided` needs
+`n ≥ max k (order + derivative)` (otherwise the stencil does not fit and the result is
+unspecified). `u` is only read. The old contents of `dst` are never read, and `dst` is reused when
+it is unique. -/
 def applyInPlace {k n : ℕ} (s : Stencil R k) (bc : Boundary R) (h : R) (u : R^[n])
     (dst : R^[n]) : R^[n] :=
   Impl.FinDiff.Stencil.applyInPlace s bc h u dst

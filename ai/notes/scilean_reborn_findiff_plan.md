@@ -34,8 +34,9 @@ tested against SciPy and benchmarked; `diff.finite` is `done`; see "Settled deta
 and the owner question under Phase 3. Still `sorry` are the entry points of the topic files of
 Phases 4–7 (`Operators`, `Reconstruction`, `ConservationLaws`, `Compact`),
 `Internal/Impl/Compact.lean` (`bands`, `rightSide`) and their Spec and Theory theorems; Phases 4–7
-implement and prove them, one topic each. Open for the owner before Phase 4: the order of the
-`oneSided` rows (Phase 2 Findings); open for the owner, not blocking: the stop "estimate stops
+implement and prove them, one topic each. The order of the
+`oneSided` rows (Phase 2 Findings) is decided (b) on 2026-10-16, built in Phase 4 step s1; open for
+the owner, not blocking: the stop "estimate stops
 decreasing" of `derivative` (question under Phase 3).
 
 ## Scope
@@ -569,9 +570,15 @@ Vandermonde solve, nonuniform nodes, every boundary on small arrays, order of co
 
 - The `oneSided` window: the nearest `k` nodes, `0 … k-1` at the left boundary and `n-k … n-1`
   at the right, left first; the Fornberg weights of each boundary node are computed once before
-  the loop. An interior node (stencil fits) reads `u` directly for every `bc`.
+  the loop. An interior node (stencil fits) reads `u` directly for every `bc`. *Decided (b),
+  2026-10-16 (Phase 4 step s1):* the window is the nearest `w = min (max k (order + derivative)) n`
+  nodes (`Stencil.windowWidth`), so that the boundary rows keep the formal order: row 0 of
+  `central2` is `(-3 u₀ + 4 u₁ - u₂) / (2 h)`, `central4` gets 5-node windows and
+  `secondCentral2` 4-node ones; `forward1/2`, `backward1/2` and the non-symmetric
+  `Stencil.uniform` have `order + derivative = k` and do not change.
 - Neumann: the mirrored index is clamped to the nearest node when it falls beyond the grid.
-- `n < k`: the window is the whole grid (`w = min k n`), so the result is total with no
+- `n < k` (after (b): `n < max k (order + derivative)`): the window is the whole grid
+  (`w = windowWidth s n`), so the result is total with no
   out-of-range read: the derivative of the interpolant of all `n` nodes (`0` if `n ≤ derivative`).
 - `m ≥ k`: `fornberg` short-circuits to the zero weights.
 - The scale `h ^ derivative` is computed once per call.
@@ -603,7 +610,9 @@ Vandermonde solve, nonuniform nodes, every boundary on small arrays, order of co
   is kept". With `k` window nodes this holds as exactness on polynomials of degree `< k`, but for
   the centred named stencils the boundary rows have order `k − m`, one less than `Stencil.order`.
   Keeping the order would need `order + derivative` nodes and `n ≥ k + 1`, against
-  `OperatorsSpec`'s `k ≤ n`.
+  `OperatorsSpec`'s `k ≤ n`. **Decided (b) on 2026-10-16:** the boundary rows keep the formal
+  order, with the window of `max k (order + derivative)` nodes (`Stencil.windowWidth`); built in
+  Phase 4 step s1, measured boundary orders in `testApply`.
 
 ## Phase 3: Numerical differentiation of functions [done]
 
