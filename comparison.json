@@ -3799,7 +3799,7 @@
    "id": "pde.operators",
    "area": "pde",
    "functionality": "Grid differential operators: 1D and 2D Laplacians, matrix and tridiagonal form, 1D Poisson problem",
-   "status": "api",
+   "status": "done",
    "bench": true,
    "scilean": [
     {

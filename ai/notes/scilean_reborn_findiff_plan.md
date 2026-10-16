@@ -31,11 +31,14 @@ and the Mathlib-only Theory definitions. Phase 2 (Stencils) is done: `fornberg`,
 differentiation of functions) is done: `derivative`, `gradient`, `jacobian` and `hessian` are
 implemented, the 15 theorems of `DerivativesSpec.lean` are proved (no `sorry`, same axioms),
 tested against SciPy and benchmarked; `diff.finite` is `done`; see "Settled details (as built)"
-and the owner question under Phase 3. Still `sorry` are the entry points of the topic files of
-Phases 4–7 (`Operators`, `Reconstruction`, `ConservationLaws`, `Compact`),
-`Internal/Impl/Compact.lean` (`bands`, `rightSide`) and their Spec and Theory theorems; Phases 4–7
+and the owner question under Phase 3. Phase 4 (grid operators) is done: `applyAxis`, `laplacian2D`,
+`toMatrix`, `tridiagonal`, `laplacian1D`, `poisson1D` and `Examples.poisson2D` are implemented, the 14
+theorems of `OperatorsSpec.lean` are proved (no `sorry`, same axioms), tested against SciPy and
+benchmarked; `pde.operators` is `done`. Still `sorry` are the entry points of the topic files of
+Phases 5–7 (`Reconstruction`, `ConservationLaws`, `Compact`), `Internal/Impl/Compact.lean`
+(`bands`, `rightSide`) and their Spec and Theory theorems; Phases 5–7
 implement and prove them, one topic each. The order of the
-`oneSided` rows (Phase 2 Findings) is decided (b) on 2026-10-16, built in Phase 4 step s1; open for
+`oneSided` rows (Phase 2 Findings) is decided (b) on 2026-10-16 and built in Phase 4 step s1. Open for
 the owner, not blocking: the stop "estimate stops
 decreasing" of `derivative` (question under Phase 3).
 
@@ -739,7 +742,7 @@ estimate before the level that converges, 12 do not converge (all `forward1`), a
 those (the automatic step) have increasing estimates, where the value is already at the rounding
 level. Recommendation: leave it as built; add it only if a user needs the early stop.
 
-## Phase 4: Grid operators
+## Phase 4: Grid operators [done]
 
 Implement `Operators.lean`: `apply` / `applyInPlace` with boundary conditions (reusing
 `Stencil.apply`), `applyAxis` on `R^[n, m]`, `laplacian1D`, `laplacian2D` (and in place),
@@ -830,6 +833,30 @@ apply at `512 × 512` and the 2D Poisson solve by `cg` at `128 × 128`).
 - `Examples.cgLaplacian` and `ritzValues` keep their local `Examples.laplacian1D`: the
   LinearAlgebra tests read `Examples.laplacian1D` (four places), which may not change, so the
   switch to `-FinDiff.laplacian1D (.dirichlet 0 0) 1` is not made.
+- Eigenvalue theorem: `laplacian1D_eigen` fell out (sine eigenvectors by `sin(φ−θ) + sin(φ+θ) =
+  2 sin φ cos θ`), so it is `Proof: medium` and proved, with `laplacian1D_neg_posDef`,
+  `laplacian1D_consistent` (`h² M / 12`) and `Stencil.apply_const`. Nothing in `OperatorsSpec.lean`
+  or `StencilsSpec.lean` depends on `sorry`.
+- `oneSided` boundary orders (decision (b), measured in `testApply`): the rows keep the formal
+  order; `secondCentral2` at node 0 gives order 3 on `sin` since `sin⁗(0) = 0`.
+
+**Settled details (as built).**
+
+- Files: `Internal/Impl/Operators.lean` (reader-generic node sums, axis kernels, `toMatrix`,
+  `tridiagonal`), `Internal/Theory/Operators.lean` (Dirichlet Laplacian matrix, positive
+  definiteness, eigenvectors, second-difference bound), `Internal/Spec/Operators.lean` (node-sum
+  bridge, `toMatrix` entries, affine split, band = matrix), `Internal/Spec/Axis.lean` (axis operators
+  and the 2D Laplacian), `Internal/Spec/Laplacian.lean` (the 1D Laplacian theorems, `apply_const`),
+  `Internal/Spec/Poisson.lean` (`poisson1D`). The topic file `Operators.lean` and `OperatorsSpec.lean`
+  are one-line delegations.
+- `Boundary.homogeneous bc` (namespace `Impl.FinDiff.Boundary`, call it as a function, not by dot
+  notation) sets the boundary values of `bc` to 0; `toMatrix` is the operator on the homogeneous
+  boundary and `apply bc u = toMatrix *ᵥ u + apply bc 0`.
+- Band rules of `tridiagonal`: `periodic` sums the weights by offset class `−1, 0, 1` on every row
+  (offsets must lie in `{−1, 0, 1}`; repeated offsets add up; corners wrap); the other boundaries use
+  the matrix entries `(i, i−1)`, `(i, i)`, `(i, i+1)` with `lower[0] = 0`, `upper[n−1] = 0`.
+- `oneSided` window (decision (b)): `Stencil.windowWidth s n = min (max k (order + derivative)) n`.
+- Eigenvalue theorem: proved, `Proof: medium`; no `sorry` left in the Operators topic.
 
 ## Phase 5: ENO and WENO reconstruction
 

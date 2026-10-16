@@ -178,6 +178,17 @@ They are tested against SciPy (`differentiate.derivative` / `jacobian` / `hessia
 `optimize.approx_fprime`) and benchmarked (`diff.finite`), and `Examples.rosenbrockFD` and
 `Examples.circleLineFD` pass an FD gradient to `Optim.minimize` and an FD Jacobian to
 `Roots.newtonSystem`.
+Phase 4 is done: the grid operators `Stencil.applyAxis` (on `R^[n, m]`, flat row-major storage), `laplacian2D` (and in
+place), `Stencil.toMatrix`, `Stencil.tridiagonal`, `laplacian1D` and `poisson1D` (Dirichlet, by `solveTridiagonal`) are
+implemented, and `Examples.poisson2D` solves `−Δu = f` by `cg`. All 14 theorems of `OperatorsSpec` are proved (no
+`sorry`, axioms only `propext`, `Classical.choice`, `Quot.sound`): `toMatrix` and `tridiagonal` against `apply`,
+`laplacian2D` as the sum of the axis operators, symmetry and positive definiteness of the Dirichlet negative Laplacian,
+its sine eigenvectors (the eigenvalue theorem turned out `Proof: medium`, not `hard`), second-order consistency
+(`h² M / 12`), constants in the kernel of the Neumann/periodic/one-sided operators, and `poisson1D` solves the
+tridiagonal system and succeeds for `h ≠ 0`. They are tested against `scipy.sparse.diags`, `solve_banded` and SciPy's
+`cg` iteration counts (31, 66, 132, 266 for `b = 1` at `n = 16 … 128`) with measured second order, and benchmarked
+(`pde.operators`: the 2D Laplacian at `512 × 512` about 2.6× NumPy, the `cg` solves at `128 × 128`). The `oneSided`
+decision (b): boundary rows keep the formal order, using a window of `max k (order + derivative)` nodes.
 
 ## Build
 

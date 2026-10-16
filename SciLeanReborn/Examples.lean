@@ -284,8 +284,9 @@ def heatUntil (m : ℕ) (t1 : Float) : ODE.FinalResult Float (Float^[2 * m + 1])
 /-! ## Finite differences
 
 Numerical differentiation of functions (`derivative`, `gradient`, `jacobian`, `hessian`) and the
-operators `toMatrix`, `tridiagonal` and `poisson1D` are implemented, so their examples are
-computable and `scileantests` runs them; the other topics (`wenoStep`, `advection`, ...) are still
+grid operators (`applyAxis`, `laplacian2D`, `toMatrix`, `tridiagonal`, `poisson1D`, the 2D Poisson
+solve `poisson2D` by `cg`) are implemented, so their examples are computable and `scileantests`
+runs them; the other topics (`wenoStep`, `advection`, ...) are still
 the skeleton (bodies are `sorry`), so those examples are `noncomputable` and only compile. -/
 
 /-- The derivative of `sin` at `1` by Richardson-extrapolated central differences (the stencil

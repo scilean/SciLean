@@ -1199,6 +1199,20 @@ evaluation into a flat array, so it costs one gradient's evaluations. `hessian` 
 pair `i < j` once from four points, `/ (4 hᵢ hⱼ)`, and writes both `[i, j]` and `[j, i]`
 (`1 + 2 n²` evaluations, symmetric bitwise).
 
+*As built (Phase 4).* The node sums of Phase 2 exist in a reader-generic form (`nodeSumBy`, a reader
+`get : ℤ → R` in place of `getIn u`; `nodeSum = nodeSumBy … (getIn u)` by `rfl`), so one kernel serves
+a vector, a column and a row. The axis operators read the flat row-major copy of `R^[n, m]` (`(i, j)`
+at `i * m + j`, as `QR.flatIdx`): `applyAxis` along an axis applies the 1D node sum to every line, and
+`laplacian2D` is the one-pass kernel `applyAxisSumInPlace` that writes `axis0Value + axis1Value` per
+node, with no grid temporary (an interior node is summed by a tail loop over natural-number flat
+indices, the boundary nodes by `nodeSumBy`). `toMatrix` applies the operator with `Boundary.homogeneous bc`
+(boundary values 0) to the unit readers `eⱼ`, `O(n² k)`, and `apply` is `toMatrix *ᵥ u + apply 0`.
+`tridiagonal` has two rules: for `periodic` it sums the weights by offset class `−1, 0, 1` on every row
+(repeated offsets add up, entries wrap into the corners), otherwise it reads the entries `(i, i−1)`,
+`(i, i)`, `(i, i+1)` of the same `matEntry` as `toMatrix` (so the band equals the matrix bitwise) with
+`lower[0] = 0`, `upper[n−1] = 0`. `poisson1D h f left right` solves `−laplacian1D = f` by
+`solveTridiagonal` on the negated band, with the boundary values moved to the right-hand side.
+
 ## 6. How the areas use each other
 
 | User | Uses | How |

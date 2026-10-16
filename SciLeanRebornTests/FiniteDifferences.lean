@@ -6,7 +6,7 @@ import SciLeanRebornTests.Check
 # Finite differences tests
 
 The entry points `reconstruct`, `rhs` and `Compact.applyPeriodic` still have `sorry` bodies and are
-not run. This module tests what is implemented: the data of `Types.lean` (`testTypes`: the
+not run (Phases 5–7). This module tests what is implemented (Phases 2–4 are done): the data of `Types.lean` (`testTypes`: the
 `Reconstruction` accessors, the `Derivatives.Config` defaults, `Result.succeeded` and the named
 schemes of `Compact`), the stencil weights of `Stencils.lean` (`testFornberg`: `fornberg`,
 `Stencil.uniform`, the named stencils and `Stencil.applyAt`), `Stencil.apply` with every
@@ -34,7 +34,7 @@ values of `reference/plan_values.py`:
   `scipy.differentiate.derivative` / `jacobian` / `hessian` and `optimize.approx_fprime`, with
   the measured accuracy of the automatic step and the increases of the error estimate (the
   Findings of the plan).
-* Operators (Phase 4, `testOperators`, `testPoisson`): the matrices against `scipy.sparse.diags`,
+* Operators (Phase 4, done; `testOperators`, `testPoisson`): the matrices against `scipy.sparse.diags`,
   the 1D Poisson problem against the exact solutions and `scipy.linalg.solve_banded`, the 2D
   Poisson solve by `cg` against SciPy's iteration counts, the eigenvalues of the Dirichlet
   Laplacian.
