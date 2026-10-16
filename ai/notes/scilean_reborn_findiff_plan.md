@@ -1011,6 +1011,16 @@ printed digits).
   constants are crude (the Taylor point is `a`, not the stencil centre) and grow like `ε^{-p}`, so the
   bounds are only informative for `h² ≲ ε`, not in the regime `ε ≪ h²` of the tests; the statements
   only use `C¹` (JS) and `C⁴` (Z) of the `C⁵`/`C⁶` they assume.
+- *Fifth order on smooth data* (`weno5Value_order`, `wenoZ5Value_order` in
+  `Internal/Theory/WenoSmooth.lean`, proved, `Proof: medium`): for fixed `ε > 0`, `0 < h ≤ 1`,
+  `|value - f(a + h)| ≤ (513/100 M₅ + 3 C_ω · 39/2 M₃) h⁵`, with `C_ω` the weight constants above.
+  Route: `value - f(a + h) = (∑ dₖ qₖ - f(a + h)) + ∑ (ωₖ - dₖ)(qₖ - f(a + h))` (both weight
+  families sum to `1`); the five-cell reconstruction `(2, -13, 47, 27, -3)/60` gives `513/100 M₅ h⁵`
+  and each `qₖ` `39/2 M₃ h³`, both from the generic functional bound extended by a `- w' f(a + h)`
+  term (`abs_window_functional_sub_le`, moment conditions `∑ⱼ M_{mj} wⱼ = 1`). WENO-Z's nonlinear
+  part is `O(h⁷)`, bounded by `h⁵` for `h ≤ 1`, so the stated order hides its better constant. The
+  statements assume `C⁶`; the proofs use `C⁵`. `#print axioms` on the base theorems:
+  `propext`, `Classical.choice`, `Quot.sound`.
 
 ## Phase 6: Scalar conservation laws by the method of lines
 

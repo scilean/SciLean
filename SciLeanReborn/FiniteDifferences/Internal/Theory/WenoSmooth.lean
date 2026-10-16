@@ -5,19 +5,20 @@ public import SciLeanReborn.FiniteDifferences.Internal.Theory.Stencils
 public import Mathlib.Topology.Algebra.Polynomial
 
 /-!
-# Theory: the WENO weights on smooth data
+# Theory: the WENO weights and values on smooth data
 
-Mathlib-only bounds, with explicit constants, for the nonlinear weights on the window
+Mathlib-only bounds, with explicit constants, for the nonlinear weights and the WENO5 values on
+the window
 `v j = (1/h) ∫ f` over the cells `[a + (j - 2) h, a + (j - 1) h]` of a smooth `f` (the unfolded
 `IsWindow` of `ReconstructionSpec.lean`), `ε > 0` and `p` fixed, `0 < h ≤ 1`.
 
 * `taylorPoly`, `eval_taylorPoly`, `natDegree_taylorPoly_lt`, `sub_eval_taylorPoly`: the Taylor
   polynomial at `a` as a `Polynomial`; `f` minus it is `taylorRemainder` (`Theory/Stencils.lean`).
-* `abs_window_functional_le`, `abs_window_le`: a functional `∑ⱼ wⱼ vⱼ` that vanishes on the cell
-  averages of polynomials of degree `< k` (the moment conditions with `momentMatrix 5 2`) is at
-  most `(∑ⱼ |wⱼ|) M_k (3h)^k / k!`, `M_k ≥ |f⁽ᵏ⁾|` on `|y - a| ≤ 3h` (Taylor at `a` with the
-  Lagrange remainder `abs_taylorRemainder_le`, the polynomial part vanishes by
-  `integral_eval_cell`).
+* `abs_window_functional_sub_le`, `abs_window_functional_le`, `abs_window_le`: a functional
+  `∑ⱼ wⱼ vⱼ - w' f(a + h)` that vanishes on polynomials of degree `< k` (the moment conditions
+  `∑ⱼ M_{mj} wⱼ = w'` with `momentMatrix 5 2`) is at most `(∑ⱼ |wⱼ| + |w'|) M_k (3h)^k / k!`,
+  `M_k ≥ |f⁽ᵏ⁾|` on `|y - a| ≤ 3h` (Taylor at `a` with the Lagrange remainder
+  `abs_taylorRemainder_le`; the polynomial part is `w' P(a + h)` by `integral_eval_cell`).
 * `smoothnessIndicator_le_of_window`: `βₖ ≤ 300 M₁² h²`.
 * `tau_le_of_window`: `τ = |β₀ - β₂| ≤ (1053 M₂ M₃ + 405 M₁ M₄) h⁵`, from
   `β₀ - β₂ = 13/12 (A₀ - A₂)(A₀ + A₂) + 1/4 (B₀ - B₂)(B₀ + B₂)` with the factors of order
@@ -29,6 +30,14 @@ Mathlib-only bounds, with explicit constants, for the nonlinear weights on the w
 * `wenoZWeights_sub_le_of_window`: `|ωₖ - dₖ| ≤ ((1053 M₂ M₃ + 405 M₁ M₄)/ε)^p h⁴`.
 * `exists_iteratedDeriv_bound`, `wenoWeights_smooth`, `wenoZWeights_smooth`: the existential
   statements of `ReconstructionSpec.lean` (`h₀ = 1`, `M_q` the bounds on `[a - 3, a + 3]`).
+* `substencilValue_sub_le_of_window`: `|qₖ - f(a + h)| ≤ 39/2 M₃ h³`;
+  `linearValue_sub_le_of_window`: `|∑ dₖ qₖ - f(a + h)| ≤ 513/100 M₅ h⁵` (the five-cell
+  reconstruction).
+* `weighted_sub_eq`, `weighted_sub_le`: `∑ ωₖ qₖ - F = (∑ dₖ qₖ - F) + ∑ (ωₖ - dₖ)(qₖ - F)` for
+  `∑ ω = ∑ d = 1`, and the resulting bound.
+* `weno5Value_sub_le_of_window`, `wenoZ5Value_sub_le_of_window`: fifth order,
+  `|value - f(a + h)| ≤ (513/100 M₅ + 3 C_ω · 39/2 M₃) h⁵` with the weight constants `C_ω` above;
+  `weno5Value_order`, `wenoZ5Value_order`: the existential statements of `ReconstructionSpec.lean`.
 
 The bounds hold for every `0 < h ≤ 1`, but the constants grow like `ε^{-p}` (`ε^{-p-1}` for
 WENO-JS): they are informative only for `h² ≲ ε`, not in the regime `ε ≪ h²` of the tests
@@ -67,23 +76,32 @@ theorem sub_eval_taylorPoly (f : ℝ → ℝ) (x : ℝ) (k : ℕ) (y : ℝ) :
     f y - (taylorPoly f x k).eval y = taylorRemainder f x (y - x) k := by
   rw [eval_taylorPoly, taylorRemainder, add_sub_cancel]
 
-/-- A linear functional `∑ⱼ wⱼ ūⱼ` of the window of cell averages of `f` around `[a, a + h]` that
-vanishes on the cell averages of the polynomials of degree `< k` (the moment conditions
-`∑ⱼ M_{mj} wⱼ = 0`, `m < k`, with the moment matrix of the five cells) is bounded by
-`(∑ⱼ |wⱼ|) · M (3h)^k / k!`, where `M` bounds `|f⁽ᵏ⁾|` on `|y - a| ≤ 3h`. -/
-theorem abs_window_functional_le (k : ℕ) (hk : 0 < k) (hk5 : k ≤ 5) (w : Fin 5 → ℝ)
-    (hw : ∀ m : Fin 5, (m : ℕ) < k → ∑ j, momentMatrix 5 2 m j * w j = 0)
+/-- A linear functional `∑ⱼ wⱼ ūⱼ - w' f(a + h)` of the window of cell averages of `f` around
+`[a, a + h]` and of the value at the interface `a + h` that vanishes on polynomials of degree
+`< k` (the moment conditions `∑ⱼ M_{mj} wⱼ = w'`, `m < k`, with the moment matrix of the five cells:
+the cell averages of `tᵐ` against its value `1` at the interface) is bounded by
+`(∑ⱼ |wⱼ| + |w'|) · M (3h)^k / k!`, where `M` bounds `|f⁽ᵏ⁾|` on `|y - a| ≤ 3h`. -/
+theorem abs_window_functional_sub_le (k : ℕ) (hk : 0 < k) (hk5 : k ≤ 5) (w : Fin 5 → ℝ)
+    (w' : ℝ) (hw : ∀ m : Fin 5, (m : ℕ) < k → ∑ j, momentMatrix 5 2 m j * w j = w')
     (f : ℝ → ℝ) (hf : ContDiff ℝ k f) (a h M : ℝ) (hh : 0 < h)
     (hM : ∀ y, |y - a| ≤ 3 * h → |iteratedDeriv k f y| ≤ M) (v : Fin 5 → ℝ)
     (hv : ∀ j : Fin 5, v j = (1 / h) * ∫ y in (a + (((j : ℕ) : ℝ) - 2) * h)..
       (a + (((j : ℕ) : ℝ) - 2) * h + h), f y) :
-    |∑ j, w j * v j| ≤ (∑ j, |w j|) * (M * (3 * h) ^ k / (k.factorial : ℝ)) := by
+    |∑ j, w j * v j - w' * f (a + h)| ≤
+      (∑ j, |w j| + |w'|) * (M * (3 * h) ^ k / (k.factorial : ℝ)) := by
   set P := taylorPoly f a k with hPdef
   have hP : P.natDegree < k := natDegree_taylorPoly_lt f a k hk
   have hfc : Continuous f := hf.continuous
   have hPc : Continuous fun y => P.eval y := P.continuous
   have hM0 : 0 ≤ M := (abs_nonneg _).trans (hM a (by rw [sub_self, abs_zero]; positivity))
   set B := M * (3 * h) ^ k / (k.factorial : ℝ)
+  -- the remainder is bounded by `B` on `|y - a| ≤ 3h`
+  have hR : ∀ y, |y - a| ≤ 3 * h → |f y - P.eval y| ≤ B := fun y hy3 => by
+    rw [sub_eval_taylorPoly]
+    refine (abs_taylorRemainder_le f k hk hf a (y - a) M
+      fun z hz => hM z (hz.trans hy3)).trans ?_
+    show _ ≤ M * (3 * h) ^ k / (k.factorial : ℝ)
+    gcongr
   -- the cell averages of `P` and of the remainder
   set vP : Fin 5 → ℝ := fun j => (1 / h) * ∫ y in (a + (((j : ℕ) : ℝ) - 2) * h)..
       (a + (((j : ℕ) : ℝ) - 2) * h + h), P.eval y
@@ -93,8 +111,8 @@ theorem abs_window_functional_le (k : ℕ) (hk : 0 < k) (hk5 : k ≤ 5) (w : Fin
     simp only [hv j, vP, vR, ← mul_add]
     rw [intervalIntegral.integral_sub (hfc.intervalIntegrable _ _) (hPc.intervalIntegrable _ _)]
     ring
-  -- the polynomial part vanishes
-  have hpoly : ∑ j, w j * vP j = 0 := by
+  -- the polynomial part is `w' P(a + h)`
+  have hpoly : ∑ j, w j * vP j = w' * P.eval (a + h) := by
     set Q := P.comp (C h * X + C a) with hQdef
     have hQ : Q.natDegree < k := by
       rw [natDegree_comp, natDegree_linear hh.ne', mul_one]
@@ -105,15 +123,23 @@ theorem abs_window_functional_le (k : ℕ) (hk : 0 < k) (hk5 : k ≤ 5) (w : Fin
       have := integral_eval_cell (r := 5) 2 Q (by omega) j
       simp only [Nat.cast_ofNat] at this
       exact this
+    have hQ1 : P.eval (a + h) = ∑ m : Fin 5, Q.coeff m := by
+      have e : P.eval (a + h) = Q.eval 1 := by
+        rw [hQdef, eval_comp]
+        congr 1
+        simp only [eval_add, eval_mul, eval_C, eval_X]
+        ring
+      rw [e, eval_eq_sum_range' (n := 5) (by omega), Finset.sum_range]
+      simp
     simp only [hc, Finset.mul_sum]
-    rw [Finset.sum_comm]
-    refine Finset.sum_eq_zero fun m _ => ?_
+    rw [Finset.sum_comm, hQ1, Finset.mul_sum]
+    refine Finset.sum_congr rfl fun m _ => ?_
     by_cases hm : (m : ℕ) < k
     · calc ∑ x, w x * (Q.coeff m * momentMatrix 5 2 m x)
           = Q.coeff m * ∑ j, momentMatrix 5 2 m j * w j := by
             rw [Finset.mul_sum]
             exact Finset.sum_congr rfl fun j _ => by ring
-        _ = 0 := by rw [hw m hm, mul_zero]
+        _ = w' * Q.coeff m := by rw [hw m hm, mul_comm]
     · rw [coeff_eq_zero_of_natDegree_lt (by omega)]
       simp
   -- the remainder part is bounded by `B` in each cell
@@ -128,11 +154,8 @@ theorem abs_window_functional_le (k : ℕ) (hk : 0 < k) (hk5 : k ≤ 5) (w : Fin
       have hy3 : |y - a| ≤ 3 * h := by
         rw [abs_le]
         constructor <;> nlinarith
-      rw [Real.norm_eq_abs, sub_eval_taylorPoly]
-      refine (abs_taylorRemainder_le f k hk hf a (y - a) M
-        fun z hz => hM z (hz.trans hy3)).trans ?_
-      show _ ≤ M * (3 * h) ^ k / (k.factorial : ℝ)
-      gcongr
+      rw [Real.norm_eq_abs]
+      exact hR y hy3
     have := intervalIntegral.norm_integral_le_of_norm_le_const hbound
     simp only [vR, abs_mul, Real.norm_eq_abs] at this ⊢
     rw [show a + (((j : ℕ) : ℝ) - 2) * h + h - (a + (((j : ℕ) : ℝ) - 2) * h) = h by ring,
@@ -141,12 +164,34 @@ theorem abs_window_functional_le (k : ℕ) (hk : 0 < k) (hk5 : k ≤ 5) (w : Fin
     calc 1 / h * |∫ y in (a + (((j : ℕ) : ℝ) - 2) * h)..(a + (((j : ℕ) : ℝ) - 2) * h + h),
           (f y - P.eval y)| ≤ 1 / h * (B * h) := by gcongr
       _ = B := by field_simp
-  have hsum : ∑ j, w j * v j = ∑ j, w j * vR j := by
-    simp only [hsplit, mul_add, Finset.sum_add_distrib, hpoly, zero_add]
-  rw [hsum, Finset.sum_mul]
-  refine (Finset.abs_sum_le_sum_abs _ _).trans (Finset.sum_le_sum fun j _ => ?_)
-  rw [abs_mul]
-  exact mul_le_mul_of_nonneg_left (hrem j) (abs_nonneg _)
+  -- the value at the interface
+  have hend : |f (a + h) - P.eval (a + h)| ≤ B :=
+    hR _ (by rw [add_sub_cancel_left, abs_of_pos hh]; linarith)
+  have hsum : ∑ j, w j * v j - w' * f (a + h) =
+      ∑ j, w j * vR j - w' * (f (a + h) - P.eval (a + h)) := by
+    simp only [hsplit, mul_add, Finset.sum_add_distrib, hpoly]
+    ring
+  rw [hsum, add_mul, Finset.sum_mul]
+  refine (abs_sub _ _).trans (add_le_add ((Finset.abs_sum_le_sum_abs _ _).trans
+    (Finset.sum_le_sum fun j _ => ?_)) ?_)
+  · rw [abs_mul]
+    exact mul_le_mul_of_nonneg_left (hrem j) (abs_nonneg _)
+  · rw [abs_mul]
+    exact mul_le_mul_of_nonneg_left hend (abs_nonneg _)
+
+/-- A linear functional `∑ⱼ wⱼ ūⱼ` of the window of cell averages of `f` around `[a, a + h]` that
+vanishes on the cell averages of the polynomials of degree `< k` (the moment conditions
+`∑ⱼ M_{mj} wⱼ = 0`, `m < k`, with the moment matrix of the five cells) is bounded by
+`(∑ⱼ |wⱼ|) · M (3h)^k / k!`, where `M` bounds `|f⁽ᵏ⁾|` on `|y - a| ≤ 3h`
+(`abs_window_functional_sub_le` with `w' = 0`). -/
+theorem abs_window_functional_le (k : ℕ) (hk : 0 < k) (hk5 : k ≤ 5) (w : Fin 5 → ℝ)
+    (hw : ∀ m : Fin 5, (m : ℕ) < k → ∑ j, momentMatrix 5 2 m j * w j = 0)
+    (f : ℝ → ℝ) (hf : ContDiff ℝ k f) (a h M : ℝ) (hh : 0 < h)
+    (hM : ∀ y, |y - a| ≤ 3 * h → |iteratedDeriv k f y| ≤ M) (v : Fin 5 → ℝ)
+    (hv : ∀ j : Fin 5, v j = (1 / h) * ∫ y in (a + (((j : ℕ) : ℝ) - 2) * h)..
+      (a + (((j : ℕ) : ℝ) - 2) * h + h), f y) :
+    |∑ j, w j * v j| ≤ (∑ j, |w j|) * (M * (3 * h) ^ k / (k.factorial : ℝ)) := by
+  simpa using abs_window_functional_sub_le k hk hk5 w 0 hw f hf a h M hh hM v hv
 
 /-- `abs_window_functional_le` for a functional given by its value `e` and its weight sum `S`. -/
 theorem abs_window_le (k : ℕ) (hk : 0 < k) (hk5 : k ≤ 5) (w : Fin 5 → ℝ)
@@ -510,5 +555,220 @@ theorem wenoZWeights_smooth (ε : ℝ) (hε : 0 < ε) (p : ℕ) (f : ℝ → ℝ
   exact wenoZWeights_sub_le_of_window ε hε p f (hf.of_le (by norm_num)) a h M₁ M₂ M₃ M₄ hh h1
     (fun y hy => hM₁ y (by linarith)) (fun y hy => hM₂ y (by linarith))
     (fun y hy => hM₃ y (by linarith)) (fun y hy => hM₄ y (by linarith)) v hv k
+
+/-! ### The reconstruction on smooth data -/
+
+/-- Each three-cell reconstruction `qₖ` is third order on the window of cell averages of a `C³`
+function: `|qₖ - f(a + h)| ≤ 39/2 M₃ h³`, where `M₃` bounds `|f⁽³⁾|` on `|y - a| ≤ 3h`
+(`qₖ` is exact on quadratics; `abs_window_functional_sub_le` with `∑ⱼ |cⱼ| ≤ 10/3`). -/
+theorem substencilValue_sub_le_of_window (f : ℝ → ℝ) (hf : ContDiff ℝ 3 f) (a h M₃ : ℝ)
+    (hh : 0 < h) (hM₃ : ∀ y, |y - a| ≤ 3 * h → |iteratedDeriv 3 f y| ≤ M₃) (v : Fin 5 → ℝ)
+    (hv : ∀ j : Fin 5, v j = (1 / h) * ∫ y in (a + (((j : ℕ) : ℝ) - 2) * h)..
+      (a + (((j : ℕ) : ℝ) - 2) * h + h), f y) (k : Fin 3) :
+    |substencilValue k v - f (a + h)| ≤ 39 / 2 * M₃ * h ^ 3 := by
+  have hM0 : 0 ≤ M₃ := (abs_nonneg _).trans (hM₃ a (by rw [sub_self, abs_zero]; positivity))
+  have key := fun (w : Fin 5 → ℝ) (hw : ∀ m : Fin 5, (m : ℕ) < 3 →
+      ∑ j, momentMatrix 5 2 m j * w j = 1) =>
+    abs_window_functional_sub_le 3 (by norm_num) (by norm_num) w 1 hw f hf a h M₃ hh hM₃ v hv
+  fin_cases k
+  · have := key ![1 / 3, -7 / 6, 11 / 6, 0, 0]
+      (by intro m hm; fin_cases m <;> simp at hm <;> simp [momentMatrix, Fin.sum_univ_five] <;>
+        norm_num)
+    have e : ∑ j, ![(1 / 3 : ℝ), -7 / 6, 11 / 6, 0, 0] j * v j = substencilValue 0 v := by
+      simp [Fin.sum_univ_five, substencilValue]
+      ring
+    have hs : ∑ j, |![(1 / 3 : ℝ), -7 / 6, 11 / 6, 0, 0] j| = 10 / 3 := by
+      simp [Fin.sum_univ_five]
+      norm_num
+    rw [e, hs, one_mul] at this
+    norm_num [Nat.factorial] at this
+    simp only [Fin.zero_eta, Fin.isValue]
+    have : 0 ≤ M₃ * h ^ 3 := by positivity
+    nlinarith
+  · have := key ![0, -1 / 6, 5 / 6, 1 / 3, 0]
+      (by intro m hm; fin_cases m <;> simp at hm <;> simp [momentMatrix, Fin.sum_univ_five] <;>
+        norm_num)
+    have e : ∑ j, ![(0 : ℝ), -1 / 6, 5 / 6, 1 / 3, 0] j * v j = substencilValue 1 v := by
+      simp [Fin.sum_univ_five, substencilValue]
+      ring
+    have hs : ∑ j, |![(0 : ℝ), -1 / 6, 5 / 6, 1 / 3, 0] j| = 4 / 3 := by
+      simp [Fin.sum_univ_five]
+      norm_num
+    rw [e, hs, one_mul] at this
+    norm_num [Nat.factorial] at this
+    simp only [Fin.mk_one, Fin.isValue]
+    have : 0 ≤ M₃ * h ^ 3 := by positivity
+    nlinarith
+  · have := key ![0, 0, 1 / 3, 5 / 6, -1 / 6]
+      (by intro m hm; fin_cases m <;> simp at hm <;> simp [momentMatrix, Fin.sum_univ_five] <;>
+        norm_num)
+    have e : ∑ j, ![(0 : ℝ), 0, 1 / 3, 5 / 6, -1 / 6] j * v j = substencilValue 2 v := by
+      simp [Fin.sum_univ_five, substencilValue]
+      ring
+    have hs : ∑ j, |![(0 : ℝ), 0, 1 / 3, 5 / 6, -1 / 6] j| = 4 / 3 := by
+      simp [Fin.sum_univ_five]
+      norm_num
+    rw [e, hs, one_mul] at this
+    norm_num [Nat.factorial] at this
+    simp only [Fin.reduceFinMk, Fin.isValue]
+    have : 0 ≤ M₃ * h ^ 3 := by positivity
+    nlinarith
+
+/-- The combination `∑ₖ dₖ qₖ` with the linear weights (the five-cell reconstruction, exact on
+quartics) is fifth order on the window of cell averages of a `C⁵` function:
+`|∑ₖ dₖ qₖ - f(a + h)| ≤ 513/100 M₅ h⁵`, where `M₅` bounds `|f⁽⁵⁾|` on `|y - a| ≤ 3h`. -/
+theorem linearValue_sub_le_of_window (f : ℝ → ℝ) (hf : ContDiff ℝ 5 f) (a h M₅ : ℝ)
+    (hh : 0 < h) (hM₅ : ∀ y, |y - a| ≤ 3 * h → |iteratedDeriv 5 f y| ≤ M₅) (v : Fin 5 → ℝ)
+    (hv : ∀ j : Fin 5, v j = (1 / h) * ∫ y in (a + (((j : ℕ) : ℝ) - 2) * h)..
+      (a + (((j : ℕ) : ℝ) - 2) * h + h), f y) :
+    |∑ k, linearWeights k * substencilValue k v - f (a + h)| ≤ 513 / 100 * M₅ * h ^ 5 := by
+  have := abs_window_functional_sub_le 5 (by norm_num) le_rfl
+    ![1 / 30, -13 / 60, 47 / 60, 9 / 20, -1 / 20] 1
+    (by intro m _; fin_cases m <;> simp [momentMatrix, Fin.sum_univ_five] <;> norm_num)
+    f hf a h M₅ hh hM₅ v hv
+  have e : ∑ j, ![(1 / 30 : ℝ), -13 / 60, 47 / 60, 9 / 20, -1 / 20] j * v j =
+      ∑ k, linearWeights k * substencilValue k v := by
+    simp [Fin.sum_univ_five, Fin.sum_univ_three, linearWeights, substencilValue]
+    ring
+  have hs : ∑ j, |![(1 / 30 : ℝ), -13 / 60, 47 / 60, 9 / 20, -1 / 20] j| = 23 / 15 := by
+    simp [Fin.sum_univ_five]
+    norm_num
+  rw [e, hs, one_mul] at this
+  norm_num [Nat.factorial] at this
+  linarith
+
+/-- For weights `ω` and `d` that both sum to `1`,
+`∑ ωₖ qₖ - F = (∑ dₖ qₖ - F) + ∑ (ωₖ - dₖ)(qₖ - F)`. -/
+theorem weighted_sub_eq (ω d q : Fin 3 → ℝ) (F : ℝ) (hω : ∑ k, ω k = 1) (hd : ∑ k, d k = 1) :
+    ∑ k, ω k * q k - F = (∑ k, d k * q k - F) + ∑ k, (ω k - d k) * (q k - F) := by
+  simp only [Fin.sum_univ_three] at *
+  linear_combination F * hω - F * hd
+
+/-- The error of `∑ ωₖ qₖ` for weights within `W` of `d` and values within `Q` of `F`:
+`|∑ ωₖ qₖ - F| ≤ |∑ dₖ qₖ - F| + 3 W Q`. -/
+theorem weighted_sub_le (ω d q : Fin 3 → ℝ) (F W Q : ℝ) (hω : ∑ k, ω k = 1)
+    (hd : ∑ k, d k = 1) (hW : ∀ k, |ω k - d k| ≤ W) (hQ : ∀ k, |q k - F| ≤ Q) :
+    |∑ k, ω k * q k - F| ≤ |∑ k, d k * q k - F| + 3 * (W * Q) := by
+  have hW0 : 0 ≤ W := (abs_nonneg _).trans (hW 0)
+  rw [weighted_sub_eq ω d q F hω hd]
+  refine (abs_add_le _ _).trans (add_le_add le_rfl ?_)
+  refine (Finset.abs_sum_le_sum_abs _ _).trans ?_
+  calc ∑ k, |(ω k - d k) * (q k - F)| ≤ ∑ _k : Fin 3, W * Q :=
+        Finset.sum_le_sum fun k _ => by
+          rw [abs_mul]
+          exact mul_le_mul (hW k) (hQ k) (abs_nonneg _) hW0
+    _ = 3 * (W * Q) := by simp
+
+/-- WENO5-JS is fifth order on the window of cell averages of a `C⁵` function, `0 < h ≤ 1`,
+`ε > 0` fixed: `|value - f(a + h)| ≤ (513/100 M₅ + 3 C_ω · 39/2 M₃) h⁵` with the constant
+`C_ω = p (1 + 300 M₁²/ε)^p (300 M₁²/ε)` of `wenoWeights_sub_le_of_window`
+(`weighted_sub_le`: the linear part is fifth order, the weights deviate by `O(h²)` and each
+`qₖ` by `O(h³)`). -/
+theorem weno5Value_sub_le_of_window (ε : ℝ) (hε : 0 < ε) (p : ℕ) (f : ℝ → ℝ)
+    (hf : ContDiff ℝ 5 f) (a h M₁ M₃ M₅ : ℝ) (hh : 0 < h) (h1 : h ≤ 1)
+    (hM₁ : ∀ y, |y - a| ≤ 3 * h → |iteratedDeriv 1 f y| ≤ M₁)
+    (hM₃ : ∀ y, |y - a| ≤ 3 * h → |iteratedDeriv 3 f y| ≤ M₃)
+    (hM₅ : ∀ y, |y - a| ≤ 3 * h → |iteratedDeriv 5 f y| ≤ M₅) (v : Fin 5 → ℝ)
+    (hv : ∀ j : Fin 5, v j = (1 / h) * ∫ y in (a + (((j : ℕ) : ℝ) - 2) * h)..
+      (a + (((j : ℕ) : ℝ) - 2) * h + h), f y) :
+    |weno5Value ε p v - f (a + h)| ≤
+      (513 / 100 * M₅ + 3 * (p * (1 + 300 * M₁ ^ 2 / ε) ^ p * (300 * M₁ ^ 2 / ε)) *
+        (39 / 2 * M₃)) * h ^ 5 := by
+  have hs : ∑ i, linearWeights i = 1 := by
+    simp [linearWeights, Fin.sum_univ_three]
+    norm_num
+  have h0 := weighted_sub_le (wenoWeights ε p v) linearWeights (fun k => substencilValue k v)
+    (f (a + h)) _ _ (wenoWeights_sum ε hε p v) hs
+    (wenoWeights_sub_le_of_window ε hε p f (hf.of_le (by norm_num)) a h M₁ hh h1 hM₁ v hv)
+    (substencilValue_sub_le_of_window f (hf.of_le (by norm_num)) a h M₃ hh hM₃ v hv)
+  have hlin := linearValue_sub_le_of_window f hf a h M₅ hh hM₅ v hv
+  calc |weno5Value ε p v - f (a + h)|
+      ≤ 513 / 100 * M₅ * h ^ 5 + 3 * (p * (1 + 300 * M₁ ^ 2 / ε) ^ p * (300 * M₁ ^ 2 / ε) *
+          h ^ 2 * (39 / 2 * M₃ * h ^ 3)) := by
+        unfold weno5Value
+        linarith
+    _ = _ := by ring
+
+/-- WENO-Z is fifth order on the window of cell averages of a `C⁵` function, `0 < h ≤ 1`,
+`ε > 0` fixed: `|value - f(a + h)| ≤ (513/100 M₅ + 3 C_ω · 39/2 M₃) h⁵` with the constant
+`C_ω = ((1053 M₂ M₃ + 405 M₁ M₄)/ε)^p` of `wenoZWeights_sub_le_of_window` (the weights deviate by
+`O(h⁴)`, so the nonlinear part is `O(h⁷)`, bounded by `h⁵` for `h ≤ 1`). -/
+theorem wenoZ5Value_sub_le_of_window (ε : ℝ) (hε : 0 < ε) (p : ℕ) (f : ℝ → ℝ)
+    (hf : ContDiff ℝ 5 f) (a h M₁ M₂ M₃ M₄ M₅ : ℝ) (hh : 0 < h) (h1 : h ≤ 1)
+    (hM₁ : ∀ y, |y - a| ≤ 3 * h → |iteratedDeriv 1 f y| ≤ M₁)
+    (hM₂ : ∀ y, |y - a| ≤ 3 * h → |iteratedDeriv 2 f y| ≤ M₂)
+    (hM₃ : ∀ y, |y - a| ≤ 3 * h → |iteratedDeriv 3 f y| ≤ M₃)
+    (hM₄ : ∀ y, |y - a| ≤ 3 * h → |iteratedDeriv 4 f y| ≤ M₄)
+    (hM₅ : ∀ y, |y - a| ≤ 3 * h → |iteratedDeriv 5 f y| ≤ M₅) (v : Fin 5 → ℝ)
+    (hv : ∀ j : Fin 5, v j = (1 / h) * ∫ y in (a + (((j : ℕ) : ℝ) - 2) * h)..
+      (a + (((j : ℕ) : ℝ) - 2) * h + h), f y) :
+    |wenoZ5Value ε p v - f (a + h)| ≤
+      (513 / 100 * M₅ + 3 * ((1053 * M₂ * M₃ + 405 * M₁ * M₄) / ε) ^ p * (39 / 2 * M₃)) *
+        h ^ 5 := by
+  have hnn : ∀ (M : ℝ) (q : ℕ), (∀ y, |y - a| ≤ 3 * h → |iteratedDeriv q f y| ≤ M) → 0 ≤ M :=
+    fun M q hM => (abs_nonneg _).trans (hM a (by rw [sub_self, abs_zero]; positivity))
+  have h1' := hnn _ _ hM₁
+  have h2' := hnn _ _ hM₂
+  have h3' := hnn _ _ hM₃
+  have h4' := hnn _ _ hM₄
+  have hs : ∑ i, linearWeights i = 1 := by
+    simp [linearWeights, Fin.sum_univ_three]
+    norm_num
+  set Cz := ((1053 * M₂ * M₃ + 405 * M₁ * M₄) / ε) ^ p
+  have hCz : 0 ≤ Cz := by positivity
+  have h0 := weighted_sub_le (wenoZWeights ε p v) linearWeights (fun k => substencilValue k v)
+    (f (a + h)) _ _ (wenoZWeights_sum ε hε p v) hs
+    (wenoZWeights_sub_le_of_window ε hε p f (hf.of_le (by norm_num)) a h M₁ M₂ M₃ M₄ hh h1
+      hM₁ hM₂ hM₃ hM₄ v hv)
+    (substencilValue_sub_le_of_window f (hf.of_le (by norm_num)) a h M₃ hh hM₃ v hv)
+  have hlin := linearValue_sub_le_of_window f hf a h M₅ hh hM₅ v hv
+  have h75 : h ^ 7 ≤ h ^ 5 := pow_le_pow_of_le_one hh.le h1 (by norm_num)
+  have hprod : 0 ≤ 3 * Cz * (39 / 2 * M₃) := by positivity
+  calc |wenoZ5Value ε p v - f (a + h)|
+      ≤ 513 / 100 * M₅ * h ^ 5 + 3 * (Cz * h ^ 4 * (39 / 2 * M₃ * h ^ 3)) := by
+        unfold wenoZ5Value
+        linarith
+    _ = 513 / 100 * M₅ * h ^ 5 + 3 * Cz * (39 / 2 * M₃) * h ^ 7 := by ring
+    _ ≤ 513 / 100 * M₅ * h ^ 5 + 3 * Cz * (39 / 2 * M₃) * h ^ 5 := by gcongr
+    _ = _ := by ring
+
+/-- WENO5-JS is fifth order on smooth data (the shape of the statement of
+`ReconstructionSpec.lean`; `h₀ = 1`, the constant of `weno5Value_sub_le_of_window` with `M_q`
+bounds of `|f⁽ᵠ⁾|` on `[a - 3, a + 3]`; only `C⁵` is used). -/
+theorem weno5Value_order (ε : ℝ) (hε : 0 < ε) (p : ℕ) (f : ℝ → ℝ) (hf : ContDiff ℝ 6 f)
+    (a : ℝ) :
+    ∃ C h₀ : ℝ, 0 < h₀ ∧ ∀ (h : ℝ) (v : Fin 5 → ℝ), 0 < h → h ≤ h₀ →
+      (∀ j : Fin 5, v j = (1 / h) * ∫ y in (a + (((j : ℕ) : ℝ) - 2) * h)..
+        (a + (((j : ℕ) : ℝ) - 2) * h + h), f y) →
+      |weno5Value ε p v - f (a + h)| ≤ C * h ^ 5 := by
+  obtain ⟨M₁, hM₁⟩ := exists_iteratedDeriv_bound f 6 1 (by norm_num) hf a
+  obtain ⟨M₃, hM₃⟩ := exists_iteratedDeriv_bound f 6 3 (by norm_num) hf a
+  obtain ⟨M₅, hM₅⟩ := exists_iteratedDeriv_bound f 6 5 (by norm_num) hf a
+  refine ⟨513 / 100 * M₅ + 3 * (p * (1 + 300 * M₁ ^ 2 / ε) ^ p * (300 * M₁ ^ 2 / ε)) *
+    (39 / 2 * M₃), 1, one_pos, fun h v hh h1 hv => ?_⟩
+  exact weno5Value_sub_le_of_window ε hε p f (hf.of_le (by norm_num)) a h M₁ M₃ M₅ hh h1
+    (fun y hy => hM₁ y (by linarith)) (fun y hy => hM₃ y (by linarith))
+    (fun y hy => hM₅ y (by linarith)) v hv
+
+/-- WENO-Z is fifth order on smooth data (the shape of the statement of
+`ReconstructionSpec.lean`; `h₀ = 1`, the constant of `wenoZ5Value_sub_le_of_window` with `M_q`
+bounds of `|f⁽ᵠ⁾|` on `[a - 3, a + 3]`; only `C⁵` is used). -/
+theorem wenoZ5Value_order (ε : ℝ) (hε : 0 < ε) (p : ℕ) (f : ℝ → ℝ) (hf : ContDiff ℝ 6 f)
+    (a : ℝ) :
+    ∃ C h₀ : ℝ, 0 < h₀ ∧ ∀ (h : ℝ) (v : Fin 5 → ℝ), 0 < h → h ≤ h₀ →
+      (∀ j : Fin 5, v j = (1 / h) * ∫ y in (a + (((j : ℕ) : ℝ) - 2) * h)..
+        (a + (((j : ℕ) : ℝ) - 2) * h + h), f y) →
+      |wenoZ5Value ε p v - f (a + h)| ≤ C * h ^ 5 := by
+  obtain ⟨M₁, hM₁⟩ := exists_iteratedDeriv_bound f 6 1 (by norm_num) hf a
+  obtain ⟨M₂, hM₂⟩ := exists_iteratedDeriv_bound f 6 2 (by norm_num) hf a
+  obtain ⟨M₃, hM₃⟩ := exists_iteratedDeriv_bound f 6 3 (by norm_num) hf a
+  obtain ⟨M₄, hM₄⟩ := exists_iteratedDeriv_bound f 6 4 (by norm_num) hf a
+  obtain ⟨M₅, hM₅⟩ := exists_iteratedDeriv_bound f 6 5 (by norm_num) hf a
+  refine ⟨513 / 100 * M₅ + 3 * ((1053 * M₂ * M₃ + 405 * M₁ * M₄) / ε) ^ p * (39 / 2 * M₃), 1,
+    one_pos, fun h v hh h1 hv => ?_⟩
+  exact wenoZ5Value_sub_le_of_window ε hε p f (hf.of_le (by norm_num)) a h M₁ M₂ M₃ M₄ M₅ hh h1
+    (fun y hy => hM₁ y (by linarith)) (fun y hy => hM₂ y (by linarith))
+    (fun y hy => hM₃ y (by linarith)) (fun y hy => hM₄ y (by linarith))
+    (fun y hy => hM₅ y (by linarith)) v hv
 
 end SciLeanReborn.Theory.FinDiff

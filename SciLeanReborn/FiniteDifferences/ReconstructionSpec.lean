@@ -235,20 +235,25 @@ theorem wenoZWeights_smooth (ε : ℝ) (hε : 0 < ε) (p : ℕ) (f : ℝ → ℝ
 
 /-- WENO5 is fifth order on smooth data: `|value - f(a + h)| ≤ C h⁵` for the cell averages of
 `f ∈ C⁶`, `0 < h ≤ h₀`, with `ε > 0` fixed.
-Proof: hard (`wenoWeights_smooth` and the third-order accuracy of each `qₖ`: the weights'
-deviation `O(h²)` times the deviation `O(h³)` of `qₖ` from `q`). -/
+Proof: medium (for fixed `ε`, with `h₀ = 1` and the explicit constant
+`513/100 M₅ + 3 C_ω · 39/2 M₃`, `C_ω` the constant of `wenoWeights_smooth` and `M_q` bounds of
+`|f⁽ᵠ⁾|` on `[a - 3, a + 3]`:
+`value - f(a + h) = (∑ dₖ qₖ - f(a + h)) + ∑ (ωₖ - dₖ)(qₖ - f(a + h))`, the five-cell
+reconstruction `∑ dₖ qₖ` is fifth order, each `qₖ` third order and the weights deviate by
+`O(h²)`; only `C⁵` is used). -/
 theorem windowValue_weno5_order (ε : ℝ) (hε : 0 < ε) (p : ℕ) (f : ℝ → ℝ)
     (hf : ContDiff ℝ 6 f) (a : ℝ) :
     ∃ C h₀ : ℝ, 0 < h₀ ∧ ∀ (h : ℝ) (v : Fin 5 → ℝ), 0 < h → h ≤ h₀ → IsWindow v f a h →
       |windowValue (.weno5 ε p) v - f (a + h)| ≤ C * h ^ 5 :=
-  sorry
+  Theory.FinDiff.weno5Value_order ε hε p f hf a
 
 /-- WENO-Z is fifth order on smooth data: `|value - f(a + h)| ≤ C h⁵`, as for `weno5`.
-Proof: hard (`wenoZWeights_smooth` and the third-order accuracy of each `qₖ`). -/
+Proof: medium (as for `weno5`, with `C_ω` the constant of `wenoZWeights_smooth`: the weights
+deviate by `O(h⁴)`, so the nonlinear part is `O(h⁷) ≤ O(h⁵)` for `h ≤ 1`; only `C⁵` is used). -/
 theorem windowValue_wenoZ5_order (ε : ℝ) (hε : 0 < ε) (p : ℕ) (f : ℝ → ℝ)
     (hf : ContDiff ℝ 6 f) (a : ℝ) :
     ∃ C h₀ : ℝ, 0 < h₀ ∧ ∀ (h : ℝ) (v : Fin 5 → ℝ), 0 < h → h ≤ h₀ → IsWindow v f a h →
       |windowValue (.wenoZ5 ε p) v - f (a + h)| ≤ C * h ^ 5 :=
-  sorry
+  Theory.FinDiff.wenoZ5Value_order ε hε p f hf a
 
 end SciLeanReborn.FinDiff
