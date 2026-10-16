@@ -3,6 +3,7 @@ module
 public import SciLeanReborn.FiniteDifferences.Reconstruction
 public import SciLeanReborn.FiniteDifferences.Internal.Theory.Reconstruction
 public import SciLeanReborn.FiniteDifferences.Internal.Theory.Substencil
+public import SciLeanReborn.FiniteDifferences.Internal.Theory.Weno
 public import Mathlib.Algebra.BigOperators.Group.Finset.Basic
 public import Mathlib.Algebra.Polynomial.Eval.Defs
 public import Mathlib.Analysis.Calculus.IteratedDeriv.Defs
@@ -91,31 +92,31 @@ theorem substencilValue_eq (v : Fin 5 → ℝ) (k : Fin 3) :
 /-- The smoothness indicators are nonnegative (sums of squares).
 Proof: routine. -/
 theorem smoothnessIndicator_nonneg (v : Fin 5 → ℝ) (k : Fin 3) : 0 ≤ smoothnessIndicator k v :=
-  sorry
+  Theory.FinDiff.smoothnessIndicator_nonneg v k
 
 /-- The WENO-JS weights are positive for `ε > 0`.
 Proof: routine (`βₖ ≥ 0`, so every `αₖ > 0`). -/
 theorem wenoWeights_pos (ε : ℝ) (hε : 0 < ε) (p : ℕ) (v : Fin 5 → ℝ) (k : Fin 3) :
     0 < wenoWeights ε p v k :=
-  sorry
+  Theory.FinDiff.wenoWeights_pos ε hε p v k
 
 /-- The WENO-JS weights sum to `1` for `ε > 0`.
 Proof: routine (normalization of `αₖ / ∑ αⱼ`, with `∑ αⱼ > 0`). -/
 theorem wenoWeights_sum (ε : ℝ) (hε : 0 < ε) (p : ℕ) (v : Fin 5 → ℝ) :
     ∑ k : Fin 3, wenoWeights ε p v k = 1 :=
-  sorry
+  Theory.FinDiff.wenoWeights_sum ε hε p v
 
 /-- The WENO-Z weights are positive for `ε > 0`.
 Proof: routine (`τ ≥ 0`, so every `αₖ ≥ dₖ > 0`). -/
 theorem wenoZWeights_pos (ε : ℝ) (hε : 0 < ε) (p : ℕ) (v : Fin 5 → ℝ) (k : Fin 3) :
     0 < wenoZWeights ε p v k :=
-  sorry
+  Theory.FinDiff.wenoZWeights_pos ε hε p v k
 
 /-- The WENO-Z weights sum to `1` for `ε > 0`.
 Proof: routine (normalization of `αₖ / ∑ αⱼ`, with `∑ αⱼ > 0`). -/
 theorem wenoZWeights_sum (ε : ℝ) (hε : 0 < ε) (p : ℕ) (v : Fin 5 → ℝ) :
     ∑ k : Fin 3, wenoZWeights ε p v k = 1 :=
-  sorry
+  Theory.FinDiff.wenoZWeights_sum ε hε p v
 
 /-- The WENO5 value lies between the minimum and the maximum of the substencil values: if
 `a ≤ qₖ ≤ b` for all `k`, then `a ≤ value ≤ b`.
@@ -123,14 +124,14 @@ Proof: routine (a convex combination, `wenoWeights_pos` and `wenoWeights_sum`). 
 theorem windowValue_weno5_bounds (ε : ℝ) (hε : 0 < ε) (p : ℕ) (v : Fin 5 → ℝ) (a b : ℝ)
     (hab : ∀ k : Fin 3, a ≤ substencilValue k v ∧ substencilValue k v ≤ b) :
     a ≤ windowValue (.weno5 ε p) v ∧ windowValue (.weno5 ε p) v ≤ b :=
-  sorry
+  Theory.FinDiff.weno5Value_bounds ε hε p v a b hab
 
 /-- The WENO-Z value lies between the minimum and the maximum of the substencil values.
 Proof: routine (a convex combination, `wenoZWeights_pos` and `wenoZWeights_sum`). -/
 theorem windowValue_wenoZ5_bounds (ε : ℝ) (hε : 0 < ε) (p : ℕ) (v : Fin 5 → ℝ) (a b : ℝ)
     (hab : ∀ k : Fin 3, a ≤ substencilValue k v ∧ substencilValue k v ≤ b) :
     a ≤ windowValue (.wenoZ5 ε p) v ∧ windowValue (.wenoZ5 ε p) v ≤ b :=
-  sorry
+  Theory.FinDiff.wenoZ5Value_bounds ε hε p v a b hab
 
 /-! ### Exactness and constants -/
 
@@ -160,14 +161,14 @@ theorem windowValue_const (method : Reconstruction ℝ)
 /-- The ENO choice is a stencil containing the cell: `enoShift r v < r`.
 Proof: routine. -/
 theorem enoShift_lt (r : ℕ) (hr : r = 2 ∨ r = 3) (v : Fin 5 → ℝ) : enoShift r v < r :=
-  sorry
+  Theory.FinDiff.enoShift_lt r hr v
 
 /-- ENO of order 2 chooses the stencil with the smaller undivided difference, the left one on a
 tie: `{i-1, i}` (shift `1`) if `|vᵢ - v_{i-1}| ≤ |v_{i+1} - vᵢ|`, else `{i, i+1}` (shift `0`).
 Proof: routine (unfold `enoStencil`). -/
 theorem enoShift_two (v : Fin 5 → ℝ) :
     enoShift 2 v = if |v 2 - v 1| ≤ |v 3 - v 2| then 1 else 0 :=
-  sorry
+  Theory.FinDiff.enoShift_two v
 
 /-! ### The entry points -/
 
