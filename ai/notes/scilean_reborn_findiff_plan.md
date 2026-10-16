@@ -1398,3 +1398,14 @@ three instances (Theory `…_residual_bound`, Spec `Compact.…_residual_bound`,
 
 The Theory instances assume `C ᴷ` and the derivative bound on `|y - x| ≤ r h`; the public statements (`C ᴷ⁺¹`, bound on
 `|y - x| ≤ 2 h`) imply them. No `sorry` in either file.
+
+**Settled details (as built), Spec of the system (step s9).** `Internal/Spec/CompactSystem.lean` (not imported by a
+public file yet; later steps use it) proves, at `ℝ` and without `sorry`: `Compact.bands_get` (the entries of `bands`, via
+`writeLoop3_get`, a three-array write loop); `Compact.narrowCoupling_abs_lt`; the bridges `Compact.cycApply_bands`
+(`cycApply` of the periodic bands is row `i` of `cyclicMatrix c.α n *ᵥ v`, with `finRotate_eq_mod` and
+`finRotate_symm_eq_mod`) and `Compact.triApply_bands` (`triApply` of the closed bands is row `i` of `closedMatrix c.α
+(narrowCoupling c) cl.α₀ n *ᵥ v`; it holds for every `n`, the entries of `bands` and of `closedLower`/`closedUpper`
+being the same); and the entry lemmas of `rightSide`: `rightSide_periodic` (the convolution sum on the periodic
+extension), `rightSide_closed_zero` and `_last` (closure offsets in `0 … 3`, `4 ≤ n`), `_interior` (`2 ≤ i`, `i + 3 ≤ n`,
+`|oⱼ| ≤ 2`), `_narrow_first` (`m = 1`: `3/4 (w(i+1) - w(i-1)) / h`), `_narrow_second` (`m = 2`) and `_narrow_other`
+(any other `m`, when no offset leaves the grid). The closed rows go through `writeLoop_get` and `rightSide_closed_mid`.
