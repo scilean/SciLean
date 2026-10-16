@@ -12,8 +12,8 @@ numerical differentiation of functions, grid differential operators, ENO/WENO re
 scalar conservation laws by the method of lines, and compact (Padé) schemes. Phase 1 writes the
 public API as a skeleton, in the style of the existing areas, and **stops for the owner's review**
 (a `decision`); Phases 2–7 fill it in, one topic per phase, after the review. Phases 2–4 are the
-core of the area; Phases 5–6 are the ENO/WENO part; Phase 7 is optional and can be dropped at the
-review.
+core of the area; Phases 5–6 are the ENO/WENO part; Phase 7 was optional and could be dropped at the
+review; it was kept and is done.
 
 **Current state (2026-10-16).** Phase 1 is done and reviewed: the skeleton (`Types.lean`, the six
 topic and Spec file pairs, the Mathlib-only Theory definitions, examples, test scaffold, comparison
