@@ -2,6 +2,7 @@ module
 
 public import SciLeanReborn.Basic
 public import SciLeanReborn.FiniteDifferences.Types
+public import SciLeanReborn.FiniteDifferences.Internal.Impl.Reconstruction
 
 /-!
 # Finite differences: ENO and WENO reconstruction
@@ -39,7 +40,7 @@ values of `bc`
 the other boundaries the interface `n - 1/2` is the right end of the domain. `ū` is only read. -/
 def reconstructInPlace {n : ℕ} (method : Reconstruction R) (bc : Boundary R) (ū : R^[n])
     (dstMinus dstPlus : R^[n]) : R^[n] × R^[n] :=
-  sorry
+  Impl.FinDiff.reconstructInPlace method bc ū dstMinus dstPlus
 
 /-- The two interface values of every cell of `ū : R^[n]`, see `reconstructInPlace` (the pure
 variant, defined from it): `(u⁻, u⁺)` with `u⁻ᵢ = u⁻ᵢ₊₁/₂` and `u⁺ᵢ = u⁺ᵢ₊₁/₂`. -/

@@ -2133,3 +2133,173 @@ for n in P2_NS:
     u, info = sp_sla.cg(A.tocsr(), np.ones(n * n), x0=np.zeros(n * n), rtol=1e-10,
                         callback=lambda xk: count.__setitem__(0, count[0] + 1))
     print(f"poisson2D cg b = 1, n = {n}: info {info}, iterations {count[0]}, max u {float(u.max())}")
+
+# Finite differences: ENO and WENO reconstruction (`testReconstruct` of
+# `SciLeanRebornTests/FiniteDifferences.lean`). `reconstruct_model(method, eps, p, bc, u)` is
+# `Reconstruction.reconstruct` of `Impl/Reconstruction.lean`: the five window formulas on
+# `v0 .. v4 = u_{i-2} .. u_{i+2}` (the value at the right interface of the centre cell `v2`), in
+# the operation order of the Lean code, `u^-_i` from the window at `i` and `u^+_i` from the mirrored
+# window `u_{i+3}, .., u_{i-1}`, with the ghost cells of `Stencil.read bc 1` (unit spacing: the
+# spacing does not enter the cell averages):
+#   periodic    index modulo n;
+#   dirichlet   u_{-j} = left + (j - 1) (left - u_0), u_{n-1+j} = right + (j - 1) (right - u_{n-1});
+#   neumann     u_{-j} = u_{min(j, n-1)} - 2 j left, u_{n-1+j} = u_{max(0, n-1-j)} + 2 j right;
+#   oneSided    the nearest cell (constant extrapolation).
+# The model is cross-checked against the exact cell averages of polynomials of degree < r.
+print("finite differences: ENO and WENO reconstruction")
+
+
+def rec_read(bc, u, idx):
+    n = len(u)
+    if n == 0:
+        return 0.0
+    if 0 <= idx < n:
+        return u[idx]
+    kind = bc[0]
+    if kind == "periodic":
+        return u[idx % n]
+    if kind == "dirichlet":
+        _, left, right = bc
+        if idx < 0:
+            return left + float(-idx - 1) * (left - u[0])
+        return right + float(idx - n) * (right - u[n - 1])
+    if kind == "neumann":
+        _, left, right = bc
+        if idx < 0:
+            return u[min(-idx, n - 1)] - 2 * float(-idx) * 1.0 * left
+        return u[max(0, 2 * n - 2 - idx)] + 2 * float(idx - n + 1) * 1.0 * right
+    return u[max(0, min(idx, n - 1))]  # oneSided
+
+
+def eno2_window(v1, v2, v3):
+    if abs(v2 - v1) <= abs(v3 - v2):
+        return (3 * v2 - v1) / 2
+    return (v2 + v3) / 2
+
+
+def eno3_window(v0, v1, v2, v3, v4):
+    d0, d1, d2, d3 = v1 - v0, v2 - v1, v3 - v2, v4 - v3
+    if abs(d1) <= abs(d2):
+        if abs(d1 - d0) <= abs(d2 - d1):
+            return (2 * v0 - 7 * v1 + 11 * v2) / 6
+        return (-v1 + 5 * v2 + 2 * v3) / 6
+    if abs(d2 - d1) <= abs(d3 - d2):
+        return (-v1 + 5 * v2 + 2 * v3) / 6
+    return (2 * v2 + 5 * v3 - v4) / 6
+
+
+def smoothness5(v0, v1, v2, v3, v4):
+    return (13 / 12 * (v0 - 2 * v1 + v2) ** 2 + 1 / 4 * (v0 - 4 * v1 + 3 * v2) ** 2,
+            13 / 12 * (v1 - 2 * v2 + v3) ** 2 + 1 / 4 * (v1 - v3) ** 2,
+            13 / 12 * (v2 - 2 * v3 + v4) ** 2 + 1 / 4 * (3 * v2 - 4 * v3 + v4) ** 2)
+
+
+def q5(v0, v1, v2, v3, v4):
+    return ((2 * v0 - 7 * v1 + 11 * v2) / 6, (-v1 + 5 * v2 + 2 * v3) / 6,
+            (2 * v2 + 5 * v3 - v4) / 6)
+
+
+def combine3(a0, a1, a2, q0, q1, q2):
+    return (a0 * q0 + a1 * q1 + a2 * q2) / (a0 + a1 + a2)
+
+
+def weno3_window(eps, p, v1, v2, v3):
+    a0 = 1 / 3 / (eps + (v2 - v1) ** 2) ** p
+    a1 = 2 / 3 / (eps + (v3 - v2) ** 2) ** p
+    return (a0 * ((3 * v2 - v1) / 2) + a1 * ((v2 + v3) / 2)) / (a0 + a1)
+
+
+def weno5_window(eps, p, v0, v1, v2, v3, v4):
+    b = smoothness5(v0, v1, v2, v3, v4)
+    return combine3(1 / 10 / (eps + b[0]) ** p, 3 / 5 / (eps + b[1]) ** p,
+                    3 / 10 / (eps + b[2]) ** p, *q5(v0, v1, v2, v3, v4))
+
+
+def wenoz5_window(eps, p, v0, v1, v2, v3, v4):
+    b = smoothness5(v0, v1, v2, v3, v4)
+    tau = abs(b[0] - b[2])
+    return combine3(1 / 10 * (1 + (tau / (eps + b[0])) ** p),
+                    3 / 5 * (1 + (tau / (eps + b[1])) ** p),
+                    3 / 10 * (1 + (tau / (eps + b[2])) ** p), *q5(v0, v1, v2, v3, v4))
+
+
+def window_value(method, eps, p, v0, v1, v2, v3, v4):
+    if method == "eno2":
+        return eno2_window(v1, v2, v3)
+    if method == "eno3":
+        return eno3_window(v0, v1, v2, v3, v4)
+    if method == "weno3":
+        return weno3_window(eps, p, v1, v2, v3)
+    if method == "weno5":
+        return weno5_window(eps, p, v0, v1, v2, v3, v4)
+    return wenoz5_window(eps, p, v0, v1, v2, v3, v4)
+
+
+def reconstruct_model(method, eps, p, bc, u):
+    """`(u^-, u^+)` at the `n` interfaces `i + 1/2`, `i = 0 .. n - 1`."""
+    n = len(u)
+    g = lambda j: rec_read(bc, u, j)
+    um, up = [], []
+    for i in range(n):
+        um.append(window_value(method, eps, p, g(i - 2), g(i - 1), g(i), g(i + 1), g(i + 2)))
+        up.append(window_value(method, eps, p, g(i + 3), g(i + 2), g(i + 1), g(i), g(i - 1)))
+    return um, up
+
+
+def poly_cell_average(coeffs, i):
+    """The average of `sum_k coeffs[k] y^k` over the cell `[i, i + 1]`, exactly."""
+    P = lambda t: sum(Fraction(c) * Fraction(t) ** (k + 1) / (k + 1) for k, c in enumerate(coeffs))
+    return P(i + 1) - P(i)
+
+
+# the cross-check: on the cell averages of a polynomial of degree < r (r = 2: eno2, weno3;
+# r = 3: eno3, weno5, wenoZ5) every method returns the value `p(i + 1)` at the interface (both
+# sides) to rounding, where the window fits (`2 <= i`, `i + 3 < n`); the nonlinear weights of the
+# WENO methods are convex, so each substencil value is exact. A cubic is not reproduced
+# (ENO/WENO: the error is `O(1)` in the units of the coefficient).
+import random
+
+random.seed(5)
+for method, eps, p, r in [("eno2", 0, 0, 2), ("weno3", 1e-6, 2, 2), ("weno3", 1e-2, 1, 2),
+                          ("eno3", 0, 0, 3), ("weno5", 1e-6, 2, 3), ("weno5", 1e-12, 1, 3),
+                          ("wenoZ5", 1e-40, 1, 3), ("wenoZ5", 1e-6, 2, 3)]:
+    worst = 0.0
+    for trial in range(20):
+        coeffs = [Fraction(random.randint(-9, 9), random.randint(1, 5)) for _ in range(r)]
+        u = [float(poly_cell_average(coeffs, i)) for i in range(12)]
+        um, up = reconstruct_model(method, eps, p, ("oneSided",), u)
+        for i in range(2, 12 - 3):
+            want = float(sum(c * Fraction(i + 1) ** k for k, c in enumerate(coeffs)))
+            worst = max(worst, abs(um[i] - want), abs(up[i] - want))
+    print(f"  exact on degree < {r}: {method} eps {eps} p {p}: max error {worst:.3e}")
+    assert worst < 1e-12
+cubic = [float(poly_cell_average([0, 0, 0, 1], i)) for i in range(12)]
+for method, eps, p in [("eno3", 0, 0), ("weno5", 1e-6, 2), ("wenoZ5", 1e-40, 1)]:
+    um, _ = reconstruct_model(method, eps, p, ("oneSided",), cubic)
+    err = max(abs(um[i] - float((i + 1) ** 3)) for i in range(2, 9))
+    print(f"  cubic (degree {3} = r): {method} max error {err:.3e}")
+
+# the reference tables of `testReconstruct`: `reconstructRef[config][bc][size]` is `u^-` then `u^+`
+# for the data `u_i = ((7 i^2 + 3 i) mod 11) / 4 - 1` (the data of `applyRef`) on `n = 1, 2, 3, 7`
+# cells, in the order of `reconstructConfigs`, `reconstructBcs` and `reconstructSizes` of the test;
+# full precision (`repr`: the shortest string that reads back to the same double)
+REC_CONFIGS = [("eno2", 0, 0), ("eno3", 0, 0), ("weno3", 1e-6, 2), ("weno3", 1e-2, 1),
+               ("weno5", 1e-6, 2), ("weno5", 1e-2, 3), ("weno5", 1e-12, 1),
+               ("wenoZ5", 1e-40, 1), ("wenoZ5", 1e-6, 2)]
+REC_BCS = [("periodic",), ("dirichlet", 0.5, -0.25), ("neumann", 0.8, -1.1), ("oneSided",)]
+REC_SIZES = [1, 2, 3, 7]
+rec_u = lambda n: [((7 * i * i + 3 * i) % 11) / 4 - 1 for i in range(n)]
+print("reconstructRef = [")
+for (m, e, p) in REC_CONFIGS:
+    print(f"  -- {m} eps {e!r} p {p}\n  [")
+    for bc in REC_BCS:
+        rows = []
+        for n in REC_SIZES:
+            um, up = reconstruct_model(m, e, p, bc, rec_u(n))
+            rows.append("[" + ", ".join(repr(float(x)) for x in um + up) + "]")
+        print("   [" + ",\n    ".join(rows) + "],")
+    print("  ],")
+print("]")
+wum, wup = reconstruct_model("weno5", 1e-6, 2, ("dirichlet", 0.0, 1.0), [0.0, 0, 0, 0, 1, 1, 1, 1])
+print("wenoStep (weno5, dirichlet 0 1, the step):\n  u^-", [repr(x) for x in wum],
+      "\n  u^+", [repr(x) for x in wup])

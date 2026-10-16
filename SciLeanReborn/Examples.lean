@@ -285,8 +285,8 @@ def heatUntil (m : ℕ) (t1 : Float) : ODE.FinalResult Float (Float^[2 * m + 1])
 
 Numerical differentiation of functions (`derivative`, `gradient`, `jacobian`, `hessian`) and the
 grid operators (`applyAxis`, `laplacian2D`, `toMatrix`, `tridiagonal`, `poisson1D`, the 2D Poisson
-solve `poisson2D` by `cg`) are implemented, so their examples are computable and `scileantests`
-runs them; the other topics (`wenoStep`, `advection`, ...) are still
+solve `poisson2D` by `cg`) and the ENO/WENO reconstruction (`wenoStep`) are implemented, so their
+examples are computable and `scileantests` runs them; the other topics (`advection`, ...) are still
 the skeleton (bodies are `sorry`), so those examples are `noncomputable` and only compile. -/
 
 /-- The derivative of `sin` at `1` by Richardson-extrapolated central differences (the stencil
@@ -340,7 +340,7 @@ def poisson2D (n : ℕ) : LinearAlgebra.Result Float (Float^[n, n]) :=
 /-- The WENO5 (Jiang–Shu) interface values of a step: the left and right states at the
 interfaces `i + 1/2` of eight cells, `0` on the left half and `1` on the right half, with the
 step's values as Dirichlet ghosts. -/
-noncomputable def wenoStep : Float^[8] × Float^[8] :=
+def wenoStep : Float^[8] × Float^[8] :=
   FinDiff.reconstruct .weno5 (.dirichlet 0 1) ⊞[0.0, 0, 0, 0, 1, 1, 1, 1]
 
 /-- Linear advection `uₜ + uₓ = 0` of `sin (2 π x)` on the periodic unit interval with `n`

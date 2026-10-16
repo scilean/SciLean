@@ -881,6 +881,44 @@ measured orders on `sin` (WENO5 fifth order, WENO-Z at critical points better th
 non-oscillation on a step (overshoot measured, in Findings). Comparison row `pde.weno` to
 `done`, benchmark `pde.weno` (WENO5 reconstruction at `n = 10⁵`).
 
+**Settled details (as built).**
+
+- `Internal/Impl/Reconstruction.lean` (namespace `Impl.FinDiff`): the window formulas `eno2Window`,
+  `eno3Window`, `weno3Window`, `weno5Window`, `wenoZ5Window` (the value at the right interface of the
+  centre cell `v2` of the five cells `v0 … v4`; each uses the arithmetic of its Theory definition),
+  `windowValue`, `interfaceValues method get i = (u⁻, u⁺)` (generic in the reader `get : ℤ → R`, so
+  Phase 6 reuses it on the split fluxes; `u⁺` is the same formula on the mirrored window
+  `get (i+3), …, get (i-1)`) and `reconstructInPlace` (one loop over `i < n` that writes both
+  buffers once and never reads them; the six cells are read directly from `ū` where `2 ≤ i` and
+  `i + 3 < n`, else through `Stencil.read bc 1 ū`). The public `reconstructInPlace` is the one-line
+  delegation.
+- **ENO coefficient form.** `eno3Window` is Shu's ENO procedure in the form of the coefficients
+  `c_{rj}`: the stencil is grown from the ENO2 choice and the value is the three-cell
+  reconstruction of its shift (`substencilValue`: `(2 v0 - 7 v1 + 11 v2) / 6`, `(-v1 + 5 v2 + 2 v3)
+  / 6`, `(2 v2 + 5 v3 - v4) / 6`), not the Newton divided-difference sum; at `ℝ` they are equal
+  (both are the polynomial through the stencil).
+- **Tie rule.** Ties go left, as in `enoStencil`: the neighbour on the left is added when its `|Δ|`
+  (`|Δ²|` for the third cell) is `≤` that of the stencil at the current start. The undivided
+  differences are formed as in `undividedDifference` (`Δ² = d_{a+1} - d_a`, `dⱼ = v_{j+1} - vⱼ`).
+- **WENO combination.** `(α₀ q₀ + α₁ q₁ + α₂ q₂) / (α₀ + α₁ + α₂)`, the sums from the left; at `ℝ`
+  it equals Theory's `∑ (αₖ / ∑ α) qₖ` also when `∑ α = 0` (both are `0`).
+- **Ghost cells of `reconstruct` (a question for the owner, not a change).** `reconstruct` has no
+  spacing, so the cells outside `0, …, n - 1` are those of `Stencil.read bc 1`: `periodic` the index
+  modulo `n`; `dirichlet left right` the ghost cells `-1` and `n` and linear extrapolation beyond;
+  `neumann left right` at **unit spacing**, `ū₋ⱼ = ū_j - 2 j · left` (so `left` and `right` are
+  differences per cell, not derivatives, unless the spacing is `1`); `oneSided`, which has no ghost
+  values, reads the **nearest cell** (constant extrapolation). The public docstring says only
+  "read from the ghost values of `bc`". *Question:* is that the intended meaning for the cell
+  averages of a reconstruction? The alternatives are a spacing argument for `neumann`, or a
+  higher-order one-sided extrapolation for `oneSided`; either changes the public signature or
+  the contract, so it is the owner's decision.
+- Tests: `reconstruct_model` in `reference/plan_values.py` (the formulas and ghost rules above in the
+  same operation order, cross-checked in the script against the exact cell averages of polynomials
+  of degree `< r`); `testReconstruct` compares the 9 method configurations (five methods, default
+  and non-default `ε`, `p`) × 4 boundaries × `n = 1, 2, 3, 7` and `Examples.wenoStep` with it to
+  `1e-14` (relative to `1 + |value|`), and `reconstructInPlace` into nonzero buffers with `reconstruct`
+  bitwise.
+
 ## Phase 6: Scalar conservation laws by the method of lines
 
 Implement `ConservationLaws.lean`: the fluxes (`laxFriedrichs α`, `globalLaxFriedrichs`,
