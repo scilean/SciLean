@@ -8,6 +8,7 @@ public import SciLeanReborn.ODE.Basic
 public import Mathlib.Algebra.BigOperators.Group.Finset.Basic
 public import Mathlib.Analysis.Calculus.Deriv.Basic
 public import SciLeanReborn.FiniteDifferences.Internal.Spec.ConservationLaws
+public import SciLeanReborn.FiniteDifferences.Internal.Spec.Rhs
 public import SciLeanReborn.FiniteDifferences.Internal.Spec.SSP
 
 /-!
@@ -146,7 +147,7 @@ theorem rhs_muscl_const {n : ℕ} (law : ConservationLaw ℝ) (lim : Limiter) (f
 Proof: routine. -/
 theorem rhsInPlace_eq {n : ℕ} (law : ConservationLaw ℝ) (scheme : Scheme ℝ) (bc : Boundary ℝ)
     (h : ℝ) (u dst : ℝ^[n]) : rhsInPlace law scheme bc h u dst = rhs law scheme bc h u :=
-  sorry
+  Spec.FinDiff.rhsInPlace_eq law scheme bc h u dst
 
 /-- `cflStep` keeps `τ |f' uᵢ| ≤ cfl · h` for every node.
 Proof: routine. -/
