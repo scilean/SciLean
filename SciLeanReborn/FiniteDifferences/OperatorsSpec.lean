@@ -49,7 +49,7 @@ theorem Stencil.tridiagonal_eq_toMatrix {n : ℕ} (s : Stencil ℝ 3) (bc : Boun
         (if i = j then (s.tridiagonal bc h n).2.1[i] else 0) +
         (if (j : ℕ) + 1 = i then (s.tridiagonal bc h n).1[i] else 0) +
         (if (i : ℕ) + 1 = j then (s.tridiagonal bc h n).2.2[i] else 0) :=
-  sorry
+  Spec.FinDiff.Stencil.tridiagonal_eq_toMatrix s bc h hbc hper hs
 
 /-- The periodic band data in the cyclic format of `solveCyclicTridiagonal`: `lower[i]` is added
 at the column `i - 1 mod n` and `upper[i]` at `i + 1 mod n`.
@@ -61,7 +61,7 @@ theorem Stencil.tridiagonal_eq_toMatrix_periodic {n : ℕ} [NeZero n] (s : Stenc
         (if i = j then (s.tridiagonal .periodic h n).2.1[i] else 0) +
         (if j = (finRotate n).symm i then (s.tridiagonal .periodic h n).1[i] else 0) +
         (if j = finRotate n i then (s.tridiagonal .periodic h n).2.2[i] else 0) :=
-  sorry
+  Spec.FinDiff.Stencil.tridiagonal_eq_toMatrix_periodic s h hs
 
 /-! ### The Laplacians -/
 

@@ -23,6 +23,15 @@ The statements of `OperatorsSpec.lean` about `Stencil.toMatrix`, proved from the
 * `getIn_linear`, `read_homogeneous_form`, `read_linear`, `nodeSum_linear`, `entry_linear`: the
   homogeneous part is linear, `entry bc.homogeneous u = ∑ⱼ u[j] entry bc.homogeneous eⱼ`.
 * `Stencil.apply_eq_toMatrix_mulVec`: `apply s bc h u = toMatrix s bc h n *ᵥ u + apply s bc h 0`.
+* `matEntryAt`, `Stencil.toMatrix_get_matEntryAt`, `tridiagonal_get_of_ne_periodic`: the entries
+  of `toMatrix` and of the non-periodic `tridiagonal` are the same `matEntry`.
+* `read_unitVec_offBand`, `Stencil.toMatrix_get_offBand`: off the band the matrix is `0` (Dirichlet
+  and Neumann ghosts read in-band nodes).
+* `Stencil.tridiagonal_eq_toMatrix`: the band data is the matrix, non-periodic.
+* `finRotate_val_int`, `emod_add_zero_iff`, `emod_add_one_iff`, `emod_sub_one_iff'`,
+  `Stencil.toMatrix_periodic_get`, `offsetWeight_eq`, `periodic_term`,
+  `Stencil.tridiagonal_eq_toMatrix_periodic`: the periodic matrix `(∑ₗ wₗ [(i + oₗ) mod n = j]) / hᵐ`
+  grouped by offset class, and the cyclic band data.
 -/
 
 @[expose] public section
@@ -91,20 +100,27 @@ theorem getIn_unitVec_eq {n : ℕ} (j : Fin n) :
   rw [getIn_unitVec]
   rfl
 
-/-- The entry `(i, j)` of `toMatrix` is entry `i` of `apply` of the homogeneous boundary to the
-unit vector `eⱼ`.
-Proof: routine (`writeLoop_get` over the flat index, the flat reindex lemma, the bridge
-`nodeSum_eq_nodeSumBy` and `getIn_unitVec_eq`). -/
-theorem Stencil.toMatrix_get {k : ℕ} (s : SciLeanReborn.FinDiff.Stencil ℝ k) (bc : Boundary ℝ)
-    (h : ℝ) (n : ℕ) (i j : Fin n) :
-    (s.toMatrix bc h n)[i, j] = (s.apply (Boundary.homogeneous bc) h (unitVec n j))[i] := by
-  show (Impl.FinDiff.Stencil.toMatrix s bc h n)[i, j] =
-    (Impl.FinDiff.Stencil.applyInPlace s (Boundary.homogeneous bc) h (unitVec n j) 0)[i]
-  have hR : (Impl.FinDiff.Stencil.applyInPlace s (Boundary.homogeneous bc) h (unitVec n j) 0)[i] =
-      entry s (Boundary.homogeneous bc) h (unitVec n j) i := by
-    simpa [Tensor.getElem_eq_get] using
-      applyInPlace_get s (Boundary.homogeneous bc) h (unitVec n j) 0 i
-  rw [hR]
+/-- The entry `(i, j)` of the matrix, as `toMatrix` and `tridiagonal` compute it: `matEntry` with
+the homogeneous boundary and the precomputed `reach`, boundary counts, `boundaryWeights` and
+`h ^ derivative`.
+Proof: none (a definition; the `let`s are those of `Impl.Stencil.toMatrixFlat` and
+`Impl.Stencil.tridiagonal`). -/
+noncomputable def matEntryAt {k : ℕ} (s : SciLeanReborn.FinDiff.Stencil ℝ k) (bc : Boundary ℝ)
+    (h : ℝ) (n : ℕ) (i j : ℕ) : ℝ :=
+  let bc : Boundary ℝ := Boundary.homogeneous bc
+  let lr : ℕ × ℕ := Stencil.reach s.offsets
+  let os : Bool := Stencil.isOneSided bc
+  let nl : ℕ := if os then min n lr.1 else 0
+  let nr : ℕ := if os then min (n - nl) lr.2 else 0
+  let W : ℝ^[(nl + nr) * Stencil.windowWidth s n] := Stencil.boundaryWeights s n nl nr
+  let hm : ℝ := h ^ s.derivative
+  Stencil.matEntry s bc h lr os nl nr W hm i j
+
+/-- The entry `(i, j)` of `toMatrix` is `matEntryAt`.
+Proof: routine (`writeLoop_get` over the flat index, the flat reindex lemma). -/
+theorem Stencil.toMatrix_get_matEntryAt {k : ℕ} (s : SciLeanReborn.FinDiff.Stencil ℝ k)
+    (bc : Boundary ℝ) (h : ℝ) (n : ℕ) (i j : Fin n) :
+    (Impl.FinDiff.Stencil.toMatrix s bc h n)[i, j] = matEntryAt s bc h n i j := by
   have hL := SciLeanReborn.Spec.LinearAlgebra.QR.matrixEquiv_reindex (I := Fin n) (J := Fin n)
     (Impl.FinDiff.Stencil.toMatrixFlat s bc h n) i j
   have hM : Tensor.matrixEquiv (K := ℝ) (Impl.FinDiff.Stencil.toMatrix s bc h n) i j =
@@ -119,7 +135,23 @@ theorem Stencil.toMatrix_get {k : ℕ} (s : SciLeanReborn.FinDiff.Stencil ℝ k)
   unfold Impl.FinDiff.Stencil.toMatrixFlat
   refine (writeLoop_get _ _ _).trans ?_
   simp only [SciLeanReborn.Impl.LinearAlgebra.QR.flatIdx, hdiv, hmod]
-  unfold Stencil.matEntry entry
+  rfl
+
+/-- The entry `(i, j)` of `toMatrix` is entry `i` of `apply` of the homogeneous boundary to the
+unit vector `eⱼ`.
+Proof: routine (`toMatrix_get_matEntryAt`, the bridge `nodeSum_eq_nodeSumBy` and
+`getIn_unitVec_eq`). -/
+theorem Stencil.toMatrix_get {k : ℕ} (s : SciLeanReborn.FinDiff.Stencil ℝ k) (bc : Boundary ℝ)
+    (h : ℝ) (n : ℕ) (i j : Fin n) :
+    (s.toMatrix bc h n)[i, j] = (s.apply (Boundary.homogeneous bc) h (unitVec n j))[i] := by
+  show (Impl.FinDiff.Stencil.toMatrix s bc h n)[i, j] =
+    (Impl.FinDiff.Stencil.applyInPlace s (Boundary.homogeneous bc) h (unitVec n j) 0)[i]
+  have hR : (Impl.FinDiff.Stencil.applyInPlace s (Boundary.homogeneous bc) h (unitVec n j) 0)[i] =
+      entry s (Boundary.homogeneous bc) h (unitVec n j) i := by
+    simpa [Tensor.getElem_eq_get] using
+      applyInPlace_get s (Boundary.homogeneous bc) h (unitVec n j) 0 i
+  rw [hR, Stencil.toMatrix_get_matEntryAt]
+  unfold matEntryAt Stencil.matEntry entry
   dsimp only
   rw [Stencil.nodeSum_eq_nodeSumBy, getIn_unitVec_eq]
 
@@ -341,5 +373,292 @@ theorem Stencil.apply_eq_toMatrix_mulVec {k n : ℕ} (s : SciLeanReborn.FinDiff.
   congr 1
   refine Finset.sum_congr rfl fun j _ => ?_
   rw [Stencil.toMatrix_get s bc h n i j, hH, Tensor.getElem_eq_get, mul_comm]
+
+/-! ### The band data -/
+
+/-- The entries of `tridiagonal` for a boundary other than `periodic`: `lower[i]`, `diag[i]` and
+`upper[i]` are `matEntryAt` at `(i, i - 1)`, `(i, i)` and `(i, i + 1)`, with `lower[0] = 0` and
+`upper[n - 1] = 0`.
+Proof: routine (`Tensor.getElem_ofFn`; the `let`s of `tridiagonal` and `toMatrixFlat` agree). -/
+theorem tridiagonal_get_of_ne_periodic (s : SciLeanReborn.FinDiff.Stencil ℝ 3) (bc : Boundary ℝ)
+    (hbc : bc ≠ .periodic) (h : ℝ) (n : ℕ) (i : Fin n) :
+    (Impl.FinDiff.Stencil.tridiagonal s bc h n).1[i] =
+        (if (i : ℕ) = 0 then 0 else matEntryAt s bc h n i ((i : ℕ) - 1)) ∧
+      (Impl.FinDiff.Stencil.tridiagonal s bc h n).2.1[i] = matEntryAt s bc h n i i ∧
+      (Impl.FinDiff.Stencil.tridiagonal s bc h n).2.2[i] =
+        (if (i : ℕ) + 1 = n then 0 else matEntryAt s bc h n i ((i : ℕ) + 1)) := by
+  cases bc with
+  | periodic => exact absurd rfl hbc
+  | _ =>
+    refine ⟨?_, ?_, ?_⟩ <;>
+      simp only [Impl.FinDiff.Stencil.tridiagonal, Tensor.getElem_ofFn] <;> rfl
+
+/-- The Dirichlet and Neumann ghost values read an in-band node: for a boundary other than
+`periodic` and `oneSided` and an offset `o ∈ {-1, 0, 1}`, the homogeneous read of the unit vector
+`eⱼ` at `i + o` is `0` when `|i - j| ≥ 2`.
+Proof: routine (in range `eⱼ` is `0` there; the Dirichlet ghosts at `-1` and `n` are `0`; the
+Neumann ghosts read the nodes `min 1 (n - 1)` and `max 0 (n - 2)`, which are within `1` of the
+end). -/
+theorem read_unitVec_offBand {n : ℕ} (bc : Boundary ℝ) (hper : bc ≠ .periodic)
+    (hos : bc ≠ .oneSided) (h : ℝ) (i j : Fin n) (o : ℤ) (ho1 : -1 ≤ o) (ho2 : o ≤ 1)
+    (hoff : (j : ℕ) + 1 < i ∨ (i : ℕ) + 1 < j) :
+    Stencil.read (Boundary.homogeneous bc) h (unitVec n j) ((i : ℤ) + o) = 0 := by
+  have hn : n ≠ 0 := by have := i.2; omega
+  have hi := i.2
+  have hj := j.2
+  unfold Stencil.read
+  simp only [hn, ↓reduceIte]
+  by_cases hr : 0 ≤ (i : ℤ) + o ∧ (i : ℤ) + o < n
+  · simp only [hr, and_self, ↓reduceIte, getIn_unitVec]
+    have : ¬ ((i : ℤ) + o = (j : ℤ)) := by omega
+    simp [this]
+  · simp only [hr, ↓reduceIte]
+    cases bc with
+    | periodic => exact absurd rfl hper
+    | oneSided => exact absurd rfl hos
+    | dirichlet l r =>
+      simp only [Boundary.homogeneous]
+      by_cases hneg : (i : ℤ) + o < 0
+      · have h0 : (-((i : ℤ) + o) - 1).toNat = 0 := by omega
+        simp only [hneg, ↓reduceIte, h0, Nat.cast_zero, zero_mul, zero_add]
+      · have h0 : ((i : ℤ) + o - n).toNat = 0 := by omega
+        simp only [hneg, ↓reduceIte, h0, Nat.cast_zero, zero_mul, zero_add]
+    | neumann l r =>
+      simp only [Boundary.homogeneous]
+      by_cases hneg : (i : ℤ) + o < 0
+      · simp only [hneg, ↓reduceIte, getIn_unitVec]
+        have : ¬ (min (-((i : ℤ) + o)) ((n : ℤ) - 1) = (j : ℤ)) := by omega
+        simp only [this, ↓reduceIte, mul_zero, sub_zero]
+      · simp only [hneg, ↓reduceIte, getIn_unitVec]
+        have : ¬ (max 0 (2 * (n : ℤ) - 2 - ((i : ℤ) + o)) = (j : ℤ)) := by omega
+        simp only [this, ↓reduceIte, mul_zero, add_zero]
+
+/-- Off the band, the matrix is `0`: for a boundary other than `periodic` and `oneSided` and
+offsets in `{-1, 0, 1}`, `toMatrix[i, j] = 0` when `j + 1 < i` or `i + 1 < j`.
+Proof: routine (`toMatrix_get`, the entry formula `applyInPlace_get_of_ne_oneSided` and
+`read_unitVec_offBand`). -/
+theorem Stencil.toMatrix_get_offBand {k : ℕ} (s : SciLeanReborn.FinDiff.Stencil ℝ k)
+    (bc : Boundary ℝ) (hper : bc ≠ .periodic) (hos : bc ≠ .oneSided) (h : ℝ) (n : ℕ)
+    (hs : ∀ l : Fin k, -1 ≤ s.offsets[l] ∧ s.offsets[l] ≤ 1) (i j : Fin n)
+    (hoff : (j : ℕ) + 1 < i ∨ (i : ℕ) + 1 < j) :
+    (s.toMatrix bc h n)[i, j] = 0 := by
+  rw [Stencil.toMatrix_get]
+  have hho : Boundary.homogeneous bc ≠ .oneSided := by
+    cases bc <;> simp [Boundary.homogeneous] at hos ⊢
+  show (Impl.FinDiff.Stencil.applyInPlace s (Boundary.homogeneous bc) h (unitVec n j) 0)[i] = 0
+  rw [Stencil.applyInPlace_get_of_ne_oneSided s _ hho]
+  have : ∀ l : Fin k, s.weights[l] *
+      Impl.FinDiff.Stencil.read (Boundary.homogeneous bc) h (unitVec n j)
+        ((i : ℤ) + s.offsets[l]) = 0 := fun l => by
+    rw [read_unitVec_offBand bc hper hos h i j _ (hs l).1 (hs l).2 hoff, mul_zero]
+  rw [Finset.sum_eq_zero fun l _ => this l, zero_div]
+
+/-- The band data of a three-point stencil is the matrix (non-periodic, offsets in `{-1, 0, 1}`).
+Proof: routine (`tridiagonal_get_of_ne_periodic` reads the band off `toMatrix_get_matEntryAt`;
+off the band `toMatrix_get_offBand`). -/
+theorem Stencil.tridiagonal_eq_toMatrix {n : ℕ} (s : SciLeanReborn.FinDiff.Stencil ℝ 3)
+    (bc : Boundary ℝ) (h : ℝ) (hbc : bc ≠ .oneSided) (hper : bc ≠ .periodic)
+    (hs : ∀ j : Fin 3, -1 ≤ s.offsets[j] ∧ s.offsets[j] ≤ 1) :
+    Tensor.matrixEquiv (K := ℝ) (s.toMatrix bc h n) =
+      Matrix.of fun i j : Fin n =>
+        (if i = j then (s.tridiagonal bc h n).2.1[i] else 0) +
+        (if (j : ℕ) + 1 = i then (s.tridiagonal bc h n).1[i] else 0) +
+        (if (i : ℕ) + 1 = j then (s.tridiagonal bc h n).2.2[i] else 0) := by
+  ext i j
+  have hM : Tensor.matrixEquiv (K := ℝ) (s.toMatrix bc h n) i j = (s.toMatrix bc h n)[i, j] := rfl
+  rw [hM, Matrix.of_apply]
+  obtain ⟨hlo, hdi, hup⟩ := tridiagonal_get_of_ne_periodic s bc hper h n i
+  have hlo' : (s.tridiagonal bc h n).1[i] =
+      (if (i : ℕ) = 0 then 0 else matEntryAt s bc h n i ((i : ℕ) - 1)) := hlo
+  have hdi' : (s.tridiagonal bc h n).2.1[i] = matEntryAt s bc h n i i := hdi
+  have hup' : (s.tridiagonal bc h n).2.2[i] =
+      (if (i : ℕ) + 1 = n then 0 else matEntryAt s bc h n i ((i : ℕ) + 1)) := hup
+  have hi := i.2
+  have hj := j.2
+  by_cases hij : i = j
+  · subst hij
+    have h1 : ¬ ((i : ℕ) + 1 = i) := by omega
+    simp only [h1, ↓reduceIte, add_zero]
+    rw [hdi']
+    exact Stencil.toMatrix_get_matEntryAt s bc h n i i
+  · by_cases hlow : (j : ℕ) + 1 = i
+    · have h1 : ¬ ((i : ℕ) + 1 = j) := by omega
+      have h2 : (i : ℕ) ≠ 0 := by omega
+      have hj' : j = ⟨(i : ℕ) - 1, by omega⟩ := Fin.ext (by simp only; omega)
+      simp only [hij, hlow, h1, ↓reduceIte, zero_add, add_zero]
+      rw [hlo', hj']
+      simp only [h2, ↓reduceIte]
+      exact Stencil.toMatrix_get_matEntryAt s bc h n i ⟨(i : ℕ) - 1, by omega⟩
+    · by_cases hupp : (i : ℕ) + 1 = j
+      · have h2 : (i : ℕ) + 1 ≠ n := by omega
+        have hj' : j = ⟨(i : ℕ) + 1, by omega⟩ := Fin.ext (by simp only; omega)
+        simp only [hij, hlow, hupp, ↓reduceIte, zero_add]
+        rw [hup', hj']
+        simp only [h2, ↓reduceIte]
+        exact Stencil.toMatrix_get_matEntryAt s bc h n i ⟨(i : ℕ) + 1, by omega⟩
+      · simp only [hij, hlow, hupp, ↓reduceIte, add_zero]
+        refine Stencil.toMatrix_get_offBand s bc hper hbc h n hs i j ?_
+        have : (i : ℕ) ≠ j := fun e => hij (Fin.ext e)
+        omega
+
+/-! ### The periodic band -/
+
+/-- The rotation `finRotate n` is `i ↦ (i + 1) mod n`.
+Proof: routine (`coe_finRotate`). -/
+theorem finRotate_val_int {n : ℕ} [NeZero n] (j : Fin n) :
+    ((finRotate n j : Fin n) : ℤ) = ((j : ℤ) + 1) % (n : ℤ) := by
+  obtain ⟨m, rfl⟩ : ∃ m, n = m + 1 := ⟨n - 1, (Nat.succ_pred_eq_of_ne_zero (NeZero.ne n)).symm⟩
+  rw [coe_finRotate]
+  by_cases hj : j = Fin.last m
+  · subst hj
+    simp
+  · have hjm : (j : ℕ) < m := by
+      have := j.2
+      have : (j : ℕ) ≠ m := fun e => hj (Fin.ext e)
+      omega
+    simp only [hj, ↓reduceIte]
+    push_cast
+    rw [Int.emod_eq_of_lt (by omega) (by omega)]
+
+/-- `(i - 1) mod n = j` iff `i = (j + 1) mod n`, for `i, j < n`.
+Proof: routine (`Int.ModEq`). -/
+theorem emod_sub_one_iff {n : ℕ} (hn : 0 < n) (i j : ℕ) (hi : i < n) (hj : j < n) :
+    ((i : ℤ) + -1) % (n : ℤ) = (j : ℤ) ↔ (i : ℤ) = ((j : ℤ) + 1) % (n : ℤ) := by
+  have hn' : (0 : ℤ) < n := by exact_mod_cast hn
+  have hi' : (i : ℤ) % n = i := Int.emod_eq_of_lt (by omega) (by omega)
+  have hj' : (j : ℤ) % n = j := Int.emod_eq_of_lt (by omega) (by omega)
+  constructor
+  · intro e
+    have h1 : Int.ModEq n ((i : ℤ) + -1) j := by unfold Int.ModEq; rw [e, hj']
+    have h2 := h1.add_right 1
+    unfold Int.ModEq at h2
+    rw [show (i : ℤ) + -1 + 1 = i by ring, hi'] at h2
+    exact h2
+  · intro e
+    have h1 : Int.ModEq n (i : ℤ) ((j : ℤ) + 1) := by unfold Int.ModEq; rw [hi']; exact e
+    have h2 := h1.add_right (-1)
+    unfold Int.ModEq at h2
+    rw [show (j : ℤ) + 1 + -1 = j by ring, hj'] at h2
+    exact h2
+
+/-- The residue of `i + 0` is `j` iff `i = j`. Proof: routine. -/
+theorem emod_add_zero_iff {n : ℕ} (i j : Fin n) :
+    ((i : ℤ) + 0) % (n : ℤ) = (j : ℤ) ↔ i = j := by
+  have hi := i.2
+  rw [add_zero, Int.emod_eq_of_lt (by omega) (by omega), Fin.ext_iff]
+  constructor
+  · intro e; exact_mod_cast e
+  · intro e; exact_mod_cast e
+
+/-- The residue of `i + 1` is `j` iff `j = finRotate n i`. Proof: routine. -/
+theorem emod_add_one_iff {n : ℕ} [NeZero n] (i j : Fin n) :
+    ((i : ℤ) + 1) % (n : ℤ) = (j : ℤ) ↔ j = finRotate n i := by
+  rw [Fin.ext_iff, ← Int.natCast_inj, finRotate_val_int]
+  exact eq_comm
+
+/-- The residue of `i - 1` is `j` iff `j = (finRotate n).symm i`. Proof: routine. -/
+theorem emod_sub_one_iff' {n : ℕ} [NeZero n] (i j : Fin n) :
+    ((i : ℤ) + -1) % (n : ℤ) = (j : ℤ) ↔ j = (finRotate n).symm i := by
+  rw [Equiv.eq_symm_apply, emod_sub_one_iff (Nat.pos_of_ne_zero (NeZero.ne n)) i j i.2 j.2,
+    Fin.ext_iff, ← Int.natCast_inj, finRotate_val_int]
+  exact eq_comm
+
+/-- The periodic matrix: `toMatrix[i, j] = (∑ₗ wₗ [(i + oₗ) mod n = j]) / hᵐ`.
+Proof: routine (`toMatrix_get`, `Stencil.apply_periodic` with the periodic indicator of `j`). -/
+theorem Stencil.toMatrix_periodic_get {k n : ℕ} [NeZero n] (s : SciLeanReborn.FinDiff.Stencil ℝ k)
+    (h : ℝ) (i j : Fin n) :
+    (s.toMatrix .periodic h n)[i, j] =
+      (∑ l : Fin k, s.weights[l] *
+        (if ((i : ℤ) + s.offsets[l]) % (n : ℤ) = (j : ℤ) then 1 else 0)) / h ^ s.derivative := by
+  rw [Stencil.toMatrix_get]
+  show (s.apply .periodic h (unitVec n j))[i] = _
+  rw [Stencil.apply_periodic s h (unitVec n j) (fun idx => if idx % (n : ℤ) = (j : ℤ) then 1 else 0)
+    (fun idx => by simp only [Eq.symm Int.emod_eq_add_self_emod])
+    (fun i' => by
+      have hi' := i'.2
+      rw [Tensor.getElem_eq_get, unitVec_get, Int.emod_eq_of_lt (by omega) (by omega)]
+      have : ((i' : ℤ) = (j : ℤ)) ↔ i' = j := by rw [Fin.ext_iff]; exact_mod_cast Iff.rfl
+      simp only [this])]
+
+/-- The offset-class sum of `Impl.tridiagonal` is the sum of the weights with that offset.
+Proof: routine (`forAllIn'_add_sum`). -/
+theorem offsetWeight_eq (s : SciLeanReborn.FinDiff.Stencil ℝ 3) (o : ℤ) :
+    Impl.FinDiff.Stencil.offsetWeight s o =
+      ∑ l : Fin 3, if s.offsets[l] = o then s.weights[l] else 0 := by
+  unfold Impl.FinDiff.Stencil.offsetWeight
+  simp only [Id.run, pure, bind]
+  refine (SciLeanReborn.Spec.Quad.forAllIn'_add_sum 3 _
+    (fun l => if hl : l < 3 then (if s.offsets[l]'hl = o then s.weights.get ⟨l, hl⟩ else 0) else 0)
+    _ ?_).trans ?_
+  · intro l hl acc
+    have hl' : l < 3 := (Std.Rco.mem_iff.mp hl).2
+    simp only [hl', dite_true]
+    split_ifs <;> simp
+  · rw [Finset.sum_range, zero_add]
+    simp only [Fin.is_lt, dite_true]
+    rfl
+
+/-- One term of the periodic sum, grouped by offset class: for `o ∈ {-1, 0, 1}`,
+`w [(i + o) mod n = j]` is `w` in exactly one of the diagonal, the cyclic lower and the cyclic
+upper class.
+Proof: routine (`emod_add_zero_iff`, `emod_sub_one_iff'`, `emod_add_one_iff`). -/
+theorem periodic_term {n : ℕ} [NeZero n] (i j : Fin n) (o : ℤ) (ho1 : -1 ≤ o) (ho2 : o ≤ 1)
+    (w : ℝ) :
+    w * (if ((i : ℤ) + o) % (n : ℤ) = (j : ℤ) then 1 else 0) =
+      (if i = j then (if o = 0 then w else 0) else 0) +
+        (if j = (finRotate n).symm i then (if o = -1 then w else 0) else 0) +
+        (if j = finRotate n i then (if o = 1 then w else 0) else 0) := by
+  rcases (by omega : o = -1 ∨ o = 0 ∨ o = 1) with rfl | rfl | rfl
+  · simp only [emod_sub_one_iff']
+    by_cases hj : j = (finRotate n).symm i <;> simp [hj]
+  · simp only [emod_add_zero_iff]
+    by_cases hj : i = j <;> simp [hj]
+  · simp only [emod_add_one_iff]
+    by_cases hj : j = finRotate n i <;> simp [hj]
+
+/-- The band data of a three-point stencil is the matrix, periodic, in the cyclic format
+(`n ≥ 1`, collisions at `n ≤ 2` included).
+Proof: routine (`toMatrix_periodic_get`, the offset-class sums `offsetWeight_eq` and
+`periodic_term` term by term). -/
+theorem Stencil.tridiagonal_eq_toMatrix_periodic {n : ℕ} [NeZero n]
+    (s : SciLeanReborn.FinDiff.Stencil ℝ 3) (h : ℝ)
+    (hs : ∀ j : Fin 3, -1 ≤ s.offsets[j] ∧ s.offsets[j] ≤ 1) :
+    Tensor.matrixEquiv (K := ℝ) (s.toMatrix .periodic h n) =
+      Matrix.of fun i j : Fin n =>
+        (if i = j then (s.tridiagonal .periodic h n).2.1[i] else 0) +
+        (if j = (finRotate n).symm i then (s.tridiagonal .periodic h n).1[i] else 0) +
+        (if j = finRotate n i then (s.tridiagonal .periodic h n).2.2[i] else 0) := by
+  ext i j
+  have hM : Tensor.matrixEquiv (K := ℝ) (s.toMatrix .periodic h n) i j =
+      (s.toMatrix .periodic h n)[i, j] := rfl
+  rw [hM, Matrix.of_apply, Stencil.toMatrix_periodic_get]
+  have hlo : (s.tridiagonal .periodic h n).1[i] =
+      Impl.FinDiff.Stencil.offsetWeight s (-1) / h ^ s.derivative := by
+    show (Impl.FinDiff.Stencil.tridiagonal s .periodic h n).1[i] = _
+    simp only [Impl.FinDiff.Stencil.tridiagonal, Tensor.getElem_ofFn]
+  have hdi : (s.tridiagonal .periodic h n).2.1[i] =
+      Impl.FinDiff.Stencil.offsetWeight s 0 / h ^ s.derivative := by
+    show (Impl.FinDiff.Stencil.tridiagonal s .periodic h n).2.1[i] = _
+    simp only [Impl.FinDiff.Stencil.tridiagonal, Tensor.getElem_ofFn]
+  have hup : (s.tridiagonal .periodic h n).2.2[i] =
+      Impl.FinDiff.Stencil.offsetWeight s 1 / h ^ s.derivative := by
+    show (Impl.FinDiff.Stencil.tridiagonal s .periodic h n).2.2[i] = _
+    simp only [Impl.FinDiff.Stencil.tridiagonal, Tensor.getElem_ofFn]
+  rw [hlo, hdi, hup, offsetWeight_eq, offsetWeight_eq, offsetWeight_eq]
+  have hnum : ∑ l : Fin 3, s.weights[l] *
+      (if ((i : ℤ) + s.offsets[l]) % (n : ℤ) = (j : ℤ) then 1 else 0) =
+      (if i = j then ∑ l : Fin 3, (if s.offsets[l] = 0 then s.weights[l] else 0) else 0) +
+      (if j = (finRotate n).symm i then
+        ∑ l : Fin 3, (if s.offsets[l] = -1 then s.weights[l] else 0) else 0) +
+      (if j = finRotate n i then
+        ∑ l : Fin 3, (if s.offsets[l] = 1 then s.weights[l] else 0) else 0) := by
+    simp only [periodic_term i j _ (hs _).1 (hs _).2]
+    rw [Finset.sum_add_distrib, Finset.sum_add_distrib]
+    congr 2
+    · by_cases hij : i = j <;> simp [hij]
+    · by_cases hij : j = (finRotate n).symm i <;> simp [hij]
+    · by_cases hij : j = finRotate n i <;> simp [hij]
+  rw [hnum, add_div, add_div]
+  congr 2 <;> split_ifs <;> simp
 
 end SciLeanReborn.Spec.FinDiff
