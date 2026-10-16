@@ -2066,3 +2066,70 @@ pab[2, :-1] = -1.0 / PH ** 2
 pu = sla_solve_banded((1, 1), pab, pb)
 print("poisson1D solve_banded n = 99, h = 0.01, f = sin(x + 1), left 1, right 2 (the `poissonRef`):")
 print("   [" + ", ".join(f"{v:.15g}" for v in pu) + "]")
+
+
+# Finite differences: the Poisson problems (`testPoisson` of `SciLeanRebornTests/FiniteDifferences.lean`).
+# (a) 1D: `scipy.linalg.solve_banded` on `(-1, 2, -1) / h^2` for `-u'' = f` on n = 2^k - 1 nodes,
+# h = 1 / (n + 1), x_i = (i + 1) h, with the ghost values `left = u(0)`, `right = u(1)` added to the
+# right-hand side as `left / h^2`, `right / h^2`: `u = sin(pi x)` (`f = pi^2 sin(pi x)`, `left = right = 0`)
+# and `u = exp(x)` (`f = -exp(x)`, `left = 1`, `right = e`). The max error and the observed orders.
+# (b) 2D: `scipy.sparse.linalg.cg` (`rtol = 1e-10`, `x0 = 0`, `b = f`) on `kron(I, T) + kron(T, I)`,
+# `T = tridiag(-1, 2, -1) / h^2`, for `f = 2 pi^2 sin(pi x) sin(pi y)` (`Examples.poisson2D`, exact
+# solution `sin(pi x) sin(pi y)`) at n = 16, 32, 64, 128: the iteration count (by callback), the max error
+# and the observed orders. For this `f` (an eigenvector of the discrete Laplacian) CG stops after one
+# iteration, so the counts are also taken for `b = 1` (a spectrum-wide right-hand side): the iteration
+# count and the largest entry of the solution.
+import scipy.sparse.linalg as sp_sla
+
+
+def poisson1d_error(n, u, f, left, right):
+    h = 1.0 / (n + 1)
+    x = (np.arange(n) + 1) * h
+    b = f(x)
+    b[0] += left / h ** 2
+    b[-1] += right / h ** 2
+    ab = np.zeros((3, n))
+    ab[0, 1:] = -1.0 / h ** 2
+    ab[1, :] = 2.0 / h ** 2
+    ab[2, :-1] = -1.0 / h ** 2
+    return float(np.abs(sla_solve_banded((1, 1), ab, b) - u(x)).max())
+
+
+print("scipy", scipy.__version__, "numpy", np.__version__)
+P1_CASES = [("sin", lambda x: np.sin(np.pi * x), lambda x: np.pi ** 2 * np.sin(np.pi * x), 0.0, 0.0),
+            ("exp", np.exp, lambda x: -np.exp(x), 1.0, float(np.e))]
+for name, u, f, left, right in P1_CASES:
+    errs = [poisson1d_error(2 ** k - 1, u, f, left, right) for k in range(4, 11)]
+    print(f"poisson1D {name}: max errors n = 2^k - 1, k = 4 ... 10:", errs, " orders",
+          [float(np.log2(errs[i] / errs[i + 1])) for i in range(len(errs) - 1)])
+
+P2_NS = [16, 32, 64, 128]
+p2_errs = []
+for n in P2_NS:
+    h = 1.0 / (n + 1)
+    x = (np.arange(n) + 1) * h
+    T = sp_sparse.diags([-np.ones(n - 1), 2 * np.ones(n), -np.ones(n - 1)], [-1, 0, 1]) / h ** 2
+    A = sp_sparse.kron(sp_sparse.identity(n), T) + sp_sparse.kron(T, sp_sparse.identity(n))
+    exact = np.outer(np.sin(np.pi * x), np.sin(np.pi * x))
+    b = (2 * np.pi ** 2 * exact).ravel()
+    count = [0]
+    u, info = sp_sla.cg(A.tocsr(), b, x0=np.zeros(n * n), rtol=1e-10,
+                        callback=lambda xk: count.__setitem__(0, count[0] + 1))
+    err = float(np.abs(u.reshape(n, n) - exact).max())
+    p2_errs.append(err)
+    print(f"poisson2D cg n = {n}: info {info}, iterations {count[0]}, max error {err}")
+print("poisson2D cg orders", [float(np.log2(p2_errs[i] / p2_errs[i + 1] / 1)) for i in range(len(p2_errs) - 1)],
+      "(per halving of h; h = 1 / (n + 1) so the ratios are of h ratios",
+      [(P2_NS[i + 1] + 1) / (P2_NS[i] + 1) for i in range(len(P2_NS) - 1)], ")")
+print("poisson2D cg orders against log h:",
+      [float(np.log(p2_errs[i] / p2_errs[i + 1]) / np.log((P2_NS[i + 1] + 1) / (P2_NS[i] + 1)))
+       for i in range(len(P2_NS) - 1)])
+
+for n in P2_NS:
+    h = 1.0 / (n + 1)
+    T = sp_sparse.diags([-np.ones(n - 1), 2 * np.ones(n), -np.ones(n - 1)], [-1, 0, 1]) / h ** 2
+    A = sp_sparse.kron(sp_sparse.identity(n), T) + sp_sparse.kron(T, sp_sparse.identity(n))
+    count = [0]
+    u, info = sp_sla.cg(A.tocsr(), np.ones(n * n), x0=np.zeros(n * n), rtol=1e-10,
+                        callback=lambda xk: count.__setitem__(0, count[0] + 1))
+    print(f"poisson2D cg b = 1, n = {n}: info {info}, iterations {count[0]}, max u {float(u.max())}")

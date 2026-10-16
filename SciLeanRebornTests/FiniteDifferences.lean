@@ -15,7 +15,9 @@ schemes of `Compact`), the stencil weights of `Stencils.lean` (`testFornberg`: `
 two axis operators), `Stencil.toMatrix`, `Stencil.tridiagonal` and `poisson1D` (`testOperators`:
 the matrices against `scipy.sparse.diags` and the unit-vector model, the bands against the
 matrices, the affine decomposition of `apply`, the Poisson solve against `solve_banded` and the
-exact quadratic), `Derivatives.derivative` (`testDerivative`) and `Derivatives.gradient`,
+exact quadratic), the Poisson problems (`testPoisson`: the measured orders of `poisson1D` and
+`Examples.poisson2D`, the `cg` counts against SciPy, the Laplacian eigenvalues),
+`Derivatives.derivative` (`testDerivative`) and `Derivatives.gradient`,
 `jacobian` and `hessian` (`testGradient`), the SciPy references and the measured accuracy of
 the automatic step (`testSciPy`) and the examples `sinDerivative`, `jacobianExample`,
 `rosenbrockFD` and `circleLineFD` (`testExamples`).
@@ -32,9 +34,10 @@ values of `reference/plan_values.py`:
   `scipy.differentiate.derivative` / `jacobian` / `hessian` and `optimize.approx_fprime`, with
   the measured accuracy of the automatic step and the increases of the error estimate (the
   Findings of the plan).
-* Operators (Phase 4): the matrices against `scipy.sparse.diags`, the 1D Poisson problem against
-  the exact solution `x (1 - x) / 2` and `scipy.linalg.solve_banded`, the eigenvalues of the
-  Dirichlet Laplacian.
+* Operators (Phase 4, `testOperators`, `testPoisson`): the matrices against `scipy.sparse.diags`,
+  the 1D Poisson problem against the exact solutions and `scipy.linalg.solve_banded`, the 2D
+  Poisson solve by `cg` against SciPy's iteration counts, the eigenvalues of the Dirichlet
+  Laplacian.
 * Reconstruction (Phase 5): WENO5-JS and WENO-Z against NumPy implementations of the formulas,
   exactness on cell averages of polynomials.
 * Conservation laws (Phase 6): the convergence order of WENO5 + SSP-RK3 on linear advection,
@@ -1620,6 +1623,126 @@ def testOperators : IO Unit := do
       expect s!"poisson1D n = 10 some h = {h}" (poisson1D h (1 : Float^[10]) l r).isSome
       expect s!"poisson1D n = 99 some h = {h}" (poisson1D h (1 : Float^[99]) l r).isSome
 
+/-- The max errors `max |u_h − u|` of `scipy.linalg.solve_banded` for `−u'' = π² sin (π x)` (`u = sin π x`,
+`left = right = 0`), `n = 2ᵏ − 1`, `k = 4 … 10`, `h = 1 / (n + 1)` (SciPy 1.16.2, NumPy 2.3.3). -/
+def poissonSinRef : List Float :=
+  [0.003218964440079519, 0.0008035776793697824, 0.00020082180969560604, 5.020091591312337e-05,
+   1.254994550148325e-05, 3.1374687126106693e-06, 7.843656864015003e-07]
+
+/-- The same for `−u'' = −eˣ` (`u = eˣ`, `left = 1`, `right = e`). -/
+def poissonExpRef : List Float :=
+  [6.882733511859307e-05, 1.7233852460440957e-05, 4.309849688910461e-06, 1.0775847747446221e-06,
+   2.693995238001179e-07, 6.735067170637876e-08, 1.6837348404408203e-08]
+
+/-- The max error of `poisson1D` with `n` nodes, `h = 1 / (n + 1)`, the right-hand side `f x` at
+`xᵢ = (i + 1) h` and the exact solution `u`; `none` if the solver fails. -/
+def poisson1DError (n : ℕ) (f u : Float → Float) (left right : Float) : Option Float :=
+  let h : Float := 1 / (n + 1).toFloat
+  (poisson1D h (Tensor.ofFn fun i : Fin n => f ((i.1 + 1).toFloat * h)) left right).map fun v =>
+    (List.finRange n).foldl (fun e i => max e (v.get i - u ((i.1 + 1).toFloat * h)).abs) 0
+
+/-- The observed orders `log (eᵢ / eᵢ₊₁) / log (hᵢ / hᵢ₊₁)` for the sizes `ns` (`h = 1 / (n + 1)`). -/
+def orderOfSizes (ns : List ℕ) (errs : List Float) : List Float :=
+  ((ns.zip errs).zip (ns.zip errs).tail).map fun ((n₁, e₁), (n₂, e₂)) =>
+    Float.log (e₁ / e₂) / Float.log ((n₂ + 1).toFloat / (n₁ + 1).toFloat)
+
+/-- The iteration counts of `scipy.sparse.linalg.cg` (`rtol = 1e-10`) on `kron (I, T) + kron (T, I)`
+with `b = 1` for `n = 16, 32, 64, 128`. -/
+def cgOnesRef : List ℕ := [31, 66, 132, 266]
+
+/-- `cgInPlace` on the matrix-free negative 2D Dirichlet Laplacian of `n × n` nodes with `b = 1`,
+`x₀ = 0`, `rtol = 1e-10`: the operator of `Examples.poisson2D`. -/
+def cgOnes (n : ℕ) : LinearAlgebra.Result Float (Float^[n, n]) :=
+  let h : Float := 1 / (n + 1).toFloat
+  LinearAlgebra.cgInPlace
+    (fun u dst => (-1 : Float) • laplacian2DInPlace (.dirichlet 0 0) h h u dst)
+    (Tensor.ofFn fun _ : Fin n × Fin n => (1 : Float)) 0 { rtol := 1e-10 }
+
+/-- The Poisson problems of `Operators.lean` and `Examples.lean`.
+
+* `poisson1D` against the max errors of `solve_banded` (`poissonSinRef`, `poissonExpRef`, to
+  `1e-10 + 1e-6 e`), with the observed orders in `[1.9, 2.1]`, for `u = sin π x` and `u = eˣ` with
+  the ghost values `left = 1`, `right = e`.
+* `Examples.poisson2D n` (`−Δu = 2 π² sin π x sin π y` by `cgInPlace`), `n = 16, 32, 64, 128`: the
+  status is `converged`, the iteration count is that of SciPy (`1`: the right-hand side is an
+  eigenvector of the discrete Laplacian), the recomputed residual is within `10×` the
+  tolerance `1e-10 ‖b‖`, and the max error against `sin π x sin π y` has the observed orders in
+  `[1.9, 2.1]`.
+* The `cg` iteration counts with `b = 1` on the same operator against SciPy (`cgOnesRef`): equal.
+* The eigenvalues of `−toMatrix secondCentral2 (.dirichlet 0 0) h 10`, `h = 1 / 11`, by `schur` and
+  `Schur.eigenvalues` (`tol = 1e-14`, the default `tol = 0` does not deflate at `Float`), sorted, against `(4 / h²) sin² (k π / (2 (n + 1)))`, relative `1e-10`.
+
+Findings (measured; SciPy 1.16.2, NumPy 2.3.3):
+
+* `poisson1D`, `u = sin π x`, errors for `n = 15, 31, …, 1023`: `3.22e-3, 8.04e-4, 2.01e-4, 5.02e-5,
+  1.25e-5, 3.14e-6, 7.84e-7`, orders `2.002, 2.001, 2.000, 2.000, 2.000, 2.000`; `u = eˣ`: errors
+  `6.88e-5, 1.72e-5, 4.31e-6, 1.08e-6, 2.69e-7, 6.74e-8, 1.68e-8`, orders `1.998, 2.000, 2.000,
+  2.000, 2.000, 2.000`.
+* `poisson2D`, `n = 16, 32, 64, 128`: max errors `2.83e-3, 7.54e-4, 1.95e-4, 4.94e-5` (SciPy), orders
+  (against `log h`) `1.992, 1.998, 1.999`; SciPy takes `1` iteration for every `n`.
+* `cg` with `b = 1`: SciPy needs `31, 66, 132, 266` iterations for `n = 16, 32, 64, 128`, about
+  `2 n`. -/
+def testPoisson : IO Unit := do
+  let ks := [4, 5, 6, 7, 8, 9, 10]
+  let ns := ks.map fun k => 2 ^ k - 1
+  let pi : Float := 3.141592653589793
+  for (name, f, u, left, right, ref) in
+      [("sin", fun x => pi * pi * Float.sin (pi * x), fun x => Float.sin (pi * x), 0, 0, poissonSinRef),
+       ("exp", fun x => -Float.exp x, Float.exp, 1, Float.exp 1, poissonExpRef)] do
+    let errs := ← ns.mapM fun n => do
+      match poisson1DError n f u left right with
+      | none => throw <| IO.userError s!"test failed: poisson1D {name} n = {n} returns none"
+      | some e => pure e
+    for ((e, r), n) in (errs.zip ref).zip ns do
+      expect s!"poisson1D {name} n = {n} against solve_banded" ((e - r).abs ≤ 1e-10 + 1e-6 * r)
+        s!"got {e}, want {r}"
+    let ords := orderOfSizes ns errs
+    IO.println s!"poisson1D {name}: errors {errs}, orders {ords}"
+    expect s!"poisson1D {name} order" (inBand ords 1.9 2.1) s!"{ords}"
+  -- the 2D problem by `cgInPlace`
+  let n2 := [16, 32, 64, 128]
+  let mut errs2 : List Float := []
+  for n in n2 do
+    let r := Examples.poisson2D n
+    let h : Float := 1 / (n + 1).toFloat
+    let xs (i : Fin n) : Float := (i.1 + 1).toFloat * h
+    let bnorm := Float.sqrt <| (List.finRange n).foldl (fun a i => (List.finRange n).foldl (fun a j =>
+      let f := 2 * pi * pi * Float.sin (pi * xs i) * Float.sin (pi * xs j)
+      a + f * f) a) 0
+    let e := (List.finRange n).foldl (fun e i => (List.finRange n).foldl (fun e j =>
+      max e (r.x[i, j] - Float.sin (pi * xs i) * Float.sin (pi * xs j)).abs) e) 0
+    IO.println s!"poisson2D n = {n}: status {repr r.status}, iterations {r.iterations}, matvecs \
+      {r.matvecs}, residual {r.residualNorm} (‖b‖ {bnorm}), max error {e}"
+    expect s!"poisson2D n = {n} converged" (r.status == .converged)
+    expect s!"poisson2D n = {n} iterations" (r.iterations == 1) s!"{r.iterations}"
+    expect s!"poisson2D n = {n} residual" (r.residualNorm ≤ 10 * 1e-10 * bnorm)
+      s!"{r.residualNorm} vs {1e-10 * bnorm}"
+    errs2 := errs2 ++ [e]
+  let ords2 := orderOfSizes n2 errs2
+  IO.println s!"poisson2D: errors {errs2}, orders {ords2}"
+  expect "poisson2D order" (inBand ords2 1.9 2.1) s!"{ords2}"
+  -- the iteration counts with `b = 1`
+  for (n, want) in n2.zip cgOnesRef do
+    let r := cgOnes n
+    IO.println s!"cg b = 1, n = {n}: status {repr r.status}, iterations {r.iterations} (SciPy {want})"
+    expect s!"cg b = 1 n = {n} converged" (r.status == .converged)
+    expect s!"cg b = 1 n = {n} iterations" (r.iterations == want) s!"{r.iterations} vs SciPy {want}"
+  -- the eigenvalues of the negative Dirichlet Laplacian
+  let n := 10
+  let h : Float := 1 / 11
+  let M : Float^[n, n] := -(Stencil.secondCentral2 : Stencil Float 3).toMatrix (.dirichlet 0 0) h n
+  let S := LinearAlgebra.schur M { tol := 1e-14 }
+  IO.println s!"schur of the Laplacian (n = 10, tol = 1e-14): status {repr S.status}, iterations \
+    {S.iterations}"
+  expect "schur of the Laplacian converged" (S.status == .converged)
+  let (re, im) := S.eigenvalues
+  let got := (List.finRange n).map (fun i => re.get i) |>.toArray.qsort (· < ·) |>.toList
+  for (g, k) in got.zip (List.range n) do
+    let s := Float.sin ((k + 1).toFloat * pi / (2 * 11))
+    let want := 4 / (h * h) * s * s
+    expect s!"Laplacian eigenvalue {k + 1}" ((g - want).abs ≤ 1e-10 * want) s!"got {g}, want {want}"
+  expect "Laplacian eigenvalues real" ((List.finRange n).all fun i => (im.get i).abs ≤ 1e-12)
+
 /-- Runs the tests of this module. -/
 def run : IO Unit := do
   testTypes
@@ -1627,6 +1750,7 @@ def run : IO Unit := do
   testApply
   testAxis
   testOperators
+  testPoisson
   testDerivative
   testGradient
   testSciPy

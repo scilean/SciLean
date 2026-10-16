@@ -771,6 +771,28 @@ apply at `512 × 512` and the 2D Poisson solve by `cg` at `128 × 128`).
   on `512²` nodes ≈ 12 ms (≈ 45 ns per node sum), and a nested `i, j` loop 24 ms (≈ 4 %
   faster). So the flat loop is kept. The cost per node is that of the Phase 2 node sum
   (integer index arithmetic, the range object), not of the 2D layout.
+- Poisson (s4; `testPoisson`, SciPy 1.16.2, NumPy 2.3.3). `poisson1D` against `solve_banded`
+  (equal to `1e-10`): `u = sin π x` (`left = right = 0`), `n = 15, 31, …, 1023`: max errors
+  `3.22e-3, 8.04e-4, 2.01e-4, 5.02e-5, 1.25e-5, 3.14e-6, 7.84e-7`, orders `2.002, 2.001, 2.000,
+  2.000, 2.000, 2.000`; `u = eˣ` (`left = 1`, `right = e`): `6.88e-5, 1.72e-5, 4.31e-6, 1.08e-6,
+  2.69e-7, 6.74e-8, 1.68e-8`, orders `1.998, 2.000, 2.000, 2.000, 2.000, 2.000`: second order, as
+  the consistency statement.
+- `Examples.poisson2D n` (`−Δu = 2 π² sin π x sin π y`, `cgInPlace`, `rtol = 1e-10`), `n = 16, 32,
+  64, 128`: max errors `2.83e-3, 7.54e-4, 1.95e-4, 4.94e-5` (equal to SciPy `cg` on
+  `kron(I, T) + kron(T, I)`), orders against `log h` (`h = 1 / (n + 1)`) `1.992, 1.998, 1.999`.
+  `converged` in `1` iteration (`matvecs = 3`), as SciPy: the right-hand side is an eigenvector of the
+  discrete Laplacian, so this is no test of the counts. The counts are therefore also compared on
+  `b = 1`: SciPy `31, 66, 132, 266`, ours `31, 66, 132, 266` (equal), about `2 n`.
+- The eigenvalues of `−toMatrix secondCentral2 (.dirichlet 0 0) h 10` by `schur` with
+  `tol = 1e-14` (13 QR steps; the default `tol = 0` does not deflate at `Float`) agree with
+  `(4 / h²) sin² (k π / (2 (n + 1)))` to `1e-10` relative.
+- Allocation: the operator of `poisson2D` is `(-1) •` applied to the result of
+  `laplacian2DInPlace` (the generated C passes that buffer straight to `tensorScalImpl`), so the
+  operator allocates no grid-sized buffer; the per-iteration grid temporaries are those of `cgInPlace`
+  itself (`x + α • p`, `r - α • q`, `z + β • p`, GAP N7).
+- `Examples.cgLaplacian` and `ritzValues` keep their local `Examples.laplacian1D`: the
+  LinearAlgebra tests read `Examples.laplacian1D` (four places), which may not change, so the
+  switch to `-FinDiff.laplacian1D (.dirichlet 0 0) 1` is not made.
 
 ## Phase 5: ENO and WENO reconstruction
 

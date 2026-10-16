@@ -320,6 +320,22 @@ spacing `h = 0.01`, solved through the tridiagonal operator. The exact solution 
 def poisson : Option (Float^[99]) :=
   FinDiff.poisson1D 0.01 (Tensor.ofFn fun _ : Fin 99 => (1 : Float))
 
+/-- The 2D Poisson problem `-Δu = f` on the unit square with `u = 0` on the boundary, `f = 2 π²
+sin (π x) sin (π y)`, on `n × n` interior nodes `(xᵢ, yⱼ) = ((i + 1) h, (j + 1) h)` of spacing
+`h = 1 / (n + 1)`. The exact solution is `sin (π x) sin (π y)`. Solved matrix-free by
+`LinearAlgebra.cgInPlace` with the operator `u ↦ -laplacian2DInPlace (.dirichlet 0 0) h h u` (the
+negation is `(-1) •` on the buffer that `laplacian2DInPlace` returns, which is the solver's scratch
+buffer, so the operator allocates no grid), `x₀ = 0` and `rtol = 1e-10`. -/
+def poisson2D (n : ℕ) : LinearAlgebra.Result Float (Float^[n, n]) :=
+  let h : Float := 1 / (n + 1).toFloat
+  let pi : Float := 3.141592653589793
+  let f : Float^[n, n] := Tensor.ofFn fun ij : Fin n × Fin n =>
+    2 * pi * pi * Float.sin (pi * ((ij.1.1 + 1).toFloat * h)) *
+      Float.sin (pi * ((ij.2.1 + 1).toFloat * h))
+  LinearAlgebra.cgInPlace
+    (fun u dst => (-1 : Float) • FinDiff.laplacian2DInPlace (.dirichlet 0 0) h h u dst)
+    f 0 { rtol := 1e-10 }
+
 /-- The WENO5 (Jiang–Shu) interface values of a step: the left and right states at the
 interfaces `i + 1/2` of eight cells, `0` on the left half and `1` on the right half, with the
 step's values as Dirichlet ghosts. -/
