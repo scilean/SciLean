@@ -7,6 +7,7 @@ public import SciLeanReborn.ODE.Basic
 public import Mathlib.Algebra.BigOperators.Group.Finset.Basic
 public import Mathlib.Analysis.Calculus.Deriv.Basic
 public import SciLeanReborn.FiniteDifferences.Internal.Spec.ConservationLaws
+public import SciLeanReborn.FiniteDifferences.Internal.Spec.SSP
 
 /-!
 # Finite differences: scalar conservation laws, specification
@@ -163,7 +164,7 @@ theorem sspRK2_step {I : Type} {nI : ℕ} [IndexType I nI] (f : ℝ → ℝ^[I] 
     ODE.step (.custom (sspRK2 : ODE.Tableau ℝ 2) 2 : ODE.Method ℝ) f t h x =
       (1 / 2 : ℝ) • x + (1 / 2 : ℝ) •
         (ODE.step (.euler : ODE.Method ℝ) f (t + h) h (ODE.step (.euler : ODE.Method ℝ) f t h x)) :=
-  sorry
+  Spec.FinDiff.sspRK2_step f t h x
 
 /-- The SSP-RK3 step of `ODE.step (.custom sspRK3 3)` is the Shu–Osher convex combination of
 three forward Euler steps: `u¹ = u + h L(u)`, `u² = 3/4 u + 1/4 (u¹ + h L(u¹))`,
@@ -177,7 +178,7 @@ theorem sspRK3_step {I : Type} {nI : ℕ} [IndexType I nI] (f : ℝ → ℝ^[I] 
           ((3 / 4 : ℝ) • x + (1 / 4 : ℝ) •
             ODE.step (.euler : ODE.Method ℝ) f (t + h) h
               (ODE.step (.euler : ODE.Method ℝ) f t h x))) :=
-  sorry
+  Spec.FinDiff.sspRK3_step f t h x
 
 /-- SSP-RK3 is TVD whenever forward Euler is: for a convex functional `TV` (subadditive and
 positively homogeneous, e.g. `totalVariation`) with `TV (euler step) ≤ TV x` for all states, the
@@ -188,7 +189,7 @@ theorem sspRK3_step_tv {I : Type} {nI : ℕ} [IndexType I nI] (TV : ℝ^[I] → 
     (f : ℝ → ℝ^[I] → ℝ^[I]) (t h : ℝ)
     (heuler : ∀ s x, TV (ODE.step (.euler : ODE.Method ℝ) f s h x) ≤ TV x) (x : ℝ^[I]) :
     TV (ODE.step (.custom (sspRK3 : ODE.Tableau ℝ 3) 3 : ODE.Method ℝ) f t h x) ≤ TV x :=
-  sorry
+  Spec.FinDiff.sspRK3_step_tv TV hadd hsmul f t h heuler x
 
 /-- Harten's lemma for the first-order scheme with the Lax–Friedrichs flux: forward Euler with
 the step `τ` for `uₜ = rhs law (.muscl .none (.laxFriedrichs α)) .periodic h u` does not increase

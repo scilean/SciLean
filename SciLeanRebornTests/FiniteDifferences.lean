@@ -2445,6 +2445,78 @@ def testFluxes : IO Unit := do
     let v : Float := [-3.0, 1.0, 2.0][i]!
     expect s!"cflStep bound {i}" (cflStep burgersLaw u3 0.1 0.9 * v.abs ≤ 0.9 * 0.1 + 1e-15)
 
+/-- The linear system `y' = A y`, `A = [[0, 1], [-2, -1/2]]` (a damped oscillator). -/
+def sspSystem (_ : Float) (u : Float^[2]) : Float^[2] :=
+  ⊞[u[(1 : Fin 2)], -2 * u[(0 : Fin 2)] - 0.5 * u[(1 : Fin 2)]]
+
+/-- `a x + b y` on `Float^[2]`. -/
+def comb2 (a : Float) (x : Float^[2]) (b : Float) (y : Float^[2]) : Float^[2] :=
+  ⊞[a * x[(0 : Fin 2)] + b * y[(0 : Fin 2)], a * x[(1 : Fin 2)] + b * y[(1 : Fin 2)]]
+
+/-- The largest relative difference `|u - v| / max 1 |v|` of the two components. -/
+def relDiff2 (u v : Float^[2]) : Float :=
+  max ((u[(0 : Fin 2)] - v[(0 : Fin 2)]).abs / max 1 v[(0 : Fin 2)].abs)
+    ((u[(1 : Fin 2)] - v[(1 : Fin 2)]).abs / max 1 v[(1 : Fin 2)].abs)
+
+/-- The final value on `[0, 1]` of `y' = f t y`, `y(0) = y0`, in `n` equal steps of `m`. -/
+def sspFinal (m : ODE.Method Float) (f : Float → Float^[1] → Float^[1]) (y0 : Float) (n : ℕ) :
+    Float :=
+  (ODE.solveFixed f 0 1 (⊞[y0] : Float^[1]) n m).x[(0 : Fin 1)]
+
+/-- The observed order `log₂ (e_N / e_{2N})` of `m` against the exact value `want`. -/
+def sspOrder (m : ODE.Method Float) (f : Float → Float^[1] → Float^[1]) (y0 want : Float)
+    (n : ℕ) : Float :=
+  Float.log ((sspFinal m f y0 n - want).abs / (sspFinal m f y0 (2 * n) - want).abs) / Float.log 2
+
+/-- The SSP tableaus: the entries at `Float`, one step of `.custom sspRK2 2` and `.custom sspRK3 3`
+on a linear system against the Shu–Osher forms built from `ODE.step .euler` (relative difference
+`≤ 1e-14`), and the measured orders by `ODE.solveFixed` on `y' = -y` and on `y' = cos t`, whose
+right-hand side depends on `t` and so checks the stage times `t, t + h, t + h/2`: the rule
+`(b, c)` of SSP-RK3 is Simpson's, so the order there is 4 (the method order 3 on `y' = -y`). -/
+def testSSP : IO Unit := do
+  let t3 : ODE.Tableau Float 3 := sspRK3
+  let t2 : ODE.Tableau Float 2 := sspRK2
+  expectNear "sspRK3 a10" t3.a[((1 : Fin 3), (0 : Fin 3))] 1 0
+  expectNear "sspRK3 a20" t3.a[((2 : Fin 3), (0 : Fin 3))] 0.25 0
+  expectNear "sspRK3 a21" t3.a[((2 : Fin 3), (1 : Fin 3))] 0.25 0
+  expectNear "sspRK3 a00" t3.a[((0 : Fin 3), (0 : Fin 3))] 0 0
+  expectNear "sspRK3 b0" t3.b[(0 : Fin 3)] (1 / 6) 1e-16
+  expectNear "sspRK3 b1" t3.b[(1 : Fin 3)] (1 / 6) 1e-16
+  expectNear "sspRK3 b2" t3.b[(2 : Fin 3)] (2 / 3) 1e-16
+  expectNear "sspRK3 c0" t3.c[(0 : Fin 3)] 0 0
+  expectNear "sspRK3 c1" t3.c[(1 : Fin 3)] 1 0
+  expectNear "sspRK3 c2" t3.c[(2 : Fin 3)] 0.5 0
+  expect "sspRK3 no bHat" t3.bHat.isNone
+  expectNear "sspRK2 a10" t2.a[((1 : Fin 2), (0 : Fin 2))] 1 0
+  expectNear "sspRK2 b0" t2.b[(0 : Fin 2)] 0.5 0
+  expectNear "sspRK2 b1" t2.b[(1 : Fin 2)] 0.5 0
+  expectNear "sspRK2 c1" t2.c[(1 : Fin 2)] 1 0
+  expect "sspRK2 no bHat" t2.bHat.isNone
+  -- one step against the Shu–Osher forms
+  let euler : Float → Float → Float^[2] → Float^[2] := fun t h y => ODE.step .euler sspSystem t h y
+  let y : Float^[2] := ⊞[1.0, -0.5]
+  for (t, h) in [(0.0, 0.1), (0.3, 0.05), (1.0, 0.2)] do
+    let u1 := euler t h y
+    let sh2 := comb2 0.5 y 0.5 (euler (t + h) h u1)
+    let got2 := ODE.step (.custom t2 2) sspSystem t h y
+    expect s!"sspRK2 step {t} {h} (rel {relDiff2 got2 sh2})" (relDiff2 got2 sh2 ≤ 1e-14)
+    let u2 := comb2 0.75 y 0.25 (euler (t + h) h u1)
+    let sh3 := comb2 (1 / 3) y (2 / 3) (euler (t + h / 2) h u2)
+    let got3 := ODE.step (.custom t3 3) sspSystem t h y
+    expect s!"sspRK3 step {t} {h} (rel {relDiff2 got3 sh3})" (relDiff2 got3 sh3 ≤ 1e-14)
+  -- measured orders
+  let fDecay : Float → Float^[1] → Float^[1] := fun _ y => ⊞[-y[(0 : Fin 1)]]
+  let fCosT : Float → Float^[1] → Float^[1] := fun t _ => ⊞[Float.cos t]
+  let o2a := sspOrder (.custom t2 2) fDecay 1 (Float.exp (-1)) 20
+  let o2b := sspOrder (.custom t2 2) fCosT 0 (Float.sin 1) 20
+  let o3a := sspOrder (.custom t3 3) fDecay 1 (Float.exp (-1)) 10
+  let o3b := sspOrder (.custom t3 3) fCosT 0 (Float.sin 1) 10
+  expect s!"sspRK2 order on y' = -y ({o2a})" (1.9 ≤ o2a && o2a ≤ 2.1)
+  expect s!"sspRK2 order on y' = cos t ({o2b})" (1.9 ≤ o2b && o2b ≤ 2.1)
+  expect s!"sspRK3 order on y' = -y ({o3a})" (2.9 ≤ o3a && o3a ≤ 3.1)
+  -- on `y' = cos t` the method is the quadrature rule `(b, c)`, here Simpson's rule: order 4
+  expect s!"sspRK3 order on y' = cos t ({o3b})" (3.9 ≤ o3b && o3b ≤ 4.1)
+
 /-- Runs the tests of this module. -/
 def run : IO Unit := do
   testTypes
@@ -2460,5 +2532,6 @@ def run : IO Unit := do
   testReconstruct
   testReconstructAccuracy
   testFluxes
+  testSSP
 
 end SciLeanRebornTests.FinDiff

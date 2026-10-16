@@ -4,6 +4,7 @@ public import SciLeanReborn.Basic
 public import SciLeanReborn.FiniteDifferences.Types
 public import SciLeanReborn.FiniteDifferences.Reconstruction
 public import SciLeanReborn.FiniteDifferences.Internal.Impl.ConservationLaws
+public import SciLeanReborn.FiniteDifferences.Internal.Impl.SSP
 public import SciLeanReborn.ODE.Types
 
 /-!
@@ -96,13 +97,13 @@ def cflStep {n : ℕ} (law : ConservationLaw R) (u : R^[n]) (h cfl : R) : R :=
 form `u¹ = u + h L(u)`, `u⁺ = u/2 + (u¹ + h L(u¹)) / 2`, as a Butcher tableau (it is Heun's
 method). -/
 def sspRK2 : ODE.Tableau R 2 :=
-  sorry
+  Impl.FinDiff.sspRK2
 
 /-- The three-stage, third-order SSP Runge–Kutta method (Shu and Osher 1988): the Shu–Osher
 form `u¹ = u + h L(u)`, `u² = 3/4 u + 1/4 (u¹ + h L(u¹))`, `u⁺ = 1/3 u + 2/3 (u² + h L(u²))`,
 as a Butcher tableau with `a = [[0, 0, 0], [1, 0, 0], [1/4, 1/4, 0]]`, `b = (1/6, 1/6, 2/3)`,
 `c = (0, 1, 1/2)`. No embedded solution (`bHat = none`). -/
 def sspRK3 : ODE.Tableau R 3 :=
-  sorry
+  Impl.FinDiff.sspRK3
 
 end SciLeanReborn.FinDiff
