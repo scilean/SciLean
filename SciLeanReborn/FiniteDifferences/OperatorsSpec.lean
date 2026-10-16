@@ -3,6 +3,7 @@ module
 public import SciLeanReborn.FiniteDifferences.Operators
 public import SciLeanReborn.FiniteDifferences.StencilsSpec
 public import SciLeanReborn.FiniteDifferences.Internal.Theory.Operators
+public import SciLeanReborn.FiniteDifferences.Internal.Spec.Operators
 public import Mathlib.Algebra.BigOperators.Group.Finset.Basic
 public import Mathlib.Analysis.Calculus.IteratedDeriv.Defs
 public import Mathlib.Analysis.SpecialFunctions.Trigonometric.Basic
@@ -34,7 +35,7 @@ Proof: routine (the ghost values are affine in `u`). -/
 theorem Stencil.apply_eq_toMatrix_mulVec {k n : ℕ} (s : Stencil ℝ k) (bc : Boundary ℝ) (h : ℝ)
     (u : ℝ^[n]) :
     s.apply bc h u = s.toMatrix bc h n *ᵥ u + s.apply bc h (0 : ℝ^[n]) :=
-  sorry
+  Spec.FinDiff.Stencil.apply_eq_toMatrix_mulVec s bc h u
 
 /-- The band data of a three-point stencil is the matrix (non-periodic, offsets in
 `{-1, 0, 1}`): row `i` of `toMatrix` has `lower[i]` at `i - 1`, `diag[i]` at `i`, `upper[i]` at

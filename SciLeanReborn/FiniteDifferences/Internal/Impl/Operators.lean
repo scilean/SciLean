@@ -290,13 +290,12 @@ the node `i` of the line `eⱼ`, `nodeSumBy … (unitGet j) / hm`, that is the e
     (i j : ℕ) : R :=
   nodeSumBy s bc h n (unitGet j) lr os nl nr W i / hm
 
-/-- The dense matrix of the stencil `s` with the boundary treatment `bc` on `n` nodes, the linear
-part of the affine `apply` (`apply s bc h u = toMatrix s bc h n *ᵥ u + apply s bc h 0`): the
-entry `(i, j)` is `matEntry` with the homogeneous boundary `Boundary.homogeneous bc`. `reach`, the
-boundary counts, the `boundaryWeights` and `h ^ derivative` are computed once; one loop over the
-flat index `p = i * n + j` writes every entry once. Cost `O(n² k)`. -/
-def toMatrix {k : ℕ} (s : SciLeanReborn.FinDiff.Stencil R k) (bc : Boundary R) (h : R) (n : ℕ) :
-    R^[n, n] :=
+/-- The flat row-major storage `i * n + j` of the dense matrix of the stencil `s` with the boundary
+treatment `bc` on `n` nodes: the entry `(i, j)` is `matEntry` with the homogeneous boundary
+`Boundary.homogeneous bc`. `reach`, the boundary counts, the `boundaryWeights` and `h ^ derivative`
+are computed once; one loop over the flat index `p = i * n + j` writes every entry once. -/
+def toMatrixFlat {k : ℕ} (s : SciLeanReborn.FinDiff.Stencil R k) (bc : Boundary R) (h : R)
+    (n : ℕ) : R^[n * n] :=
   letI : Inhabited R := ⟨0⟩
   let bc : Boundary R := Boundary.homogeneous bc
   let lr : ℕ × ℕ := reach s.offsets
@@ -305,13 +304,19 @@ def toMatrix {k : ℕ} (s : SciLeanReborn.FinDiff.Stencil R k) (bc : Boundary R)
   let nr : ℕ := if os then min (n - nl) lr.2 else 0
   let W : R^[(nl + nr) * windowWidth s n] := boundaryWeights s n nl nr
   let hm : R := h ^ s.derivative
-  let df : R^[n * n] := Id.run do
+  Id.run do
     let mut df : R^[n * n] := 0
     for_all_fast hp : p in 0...(n * n) do
       have hp' : p < n * n := (Std.Rco.mem_iff.mp hp).2
       df := df.set ⟨p, hp'⟩ (matEntry s bc h lr os nl nr W hm (p / n) (p % n))
     return df
-  df.reindex (J := Fin n × Fin n)
+
+/-- The dense matrix of the stencil `s` with the boundary treatment `bc` on `n` nodes, the linear
+part of the affine `apply` (`apply s bc h u = toMatrix s bc h n *ᵥ u + apply s bc h 0`): the
+flat storage `toMatrixFlat` reindexed to `Fin n × Fin n`. Cost `O(n² k)`. -/
+def toMatrix {k : ℕ} (s : SciLeanReborn.FinDiff.Stencil R k) (bc : Boundary R) (h : R) (n : ℕ) :
+    R^[n, n] :=
+  (toMatrixFlat s bc h n).reindex (J := Fin n × Fin n)
 
 /-- The sum `∑_{oₗ = o} wₗ` of the weights of the three-point stencil `s` at the offset `o`,
 added in the order `l = 0, 1, 2` (repeated offsets add up). -/
