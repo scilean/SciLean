@@ -2,6 +2,7 @@ module
 
 public import SciLeanReborn.FiniteDifferences.Compact
 public import SciLeanReborn.FiniteDifferences.StencilsSpec
+public import SciLeanReborn.FiniteDifferences.Internal.Spec.Compact
 public import SciLeanReborn.LinearAlgebra.DirectSpec
 public import Mathlib.Algebra.BigOperators.Group.Finset.Basic
 public import Mathlib.Algebra.Polynomial.Eval.Defs
@@ -46,7 +47,7 @@ noncomputable def Compact.Closure.residual (cl : Compact.Closure ℝ) (f : ℝ �
 Proof: routine (the stencil data evaluated). -/
 theorem Compact.first4_rhs_applyAt (f : ℝ → ℝ) (x h : ℝ) (hh : h ≠ 0) :
     (Compact.first4 : Compact ℝ 2).rhs.applyAt f x h = 3 / 2 * (f (x + h) - f (x - h)) / (2 * h) :=
-  sorry
+  Spec.FinDiff.Compact.first4_rhs_applyAt f x h hh
 
 /-- The right side of the sixth-order first derivative:
 `14/9 (f(x + h) - f(x - h)) / (2 h) + 1/9 (f(x + 2h) - f(x - 2h)) / (4 h)`.
@@ -55,7 +56,7 @@ theorem Compact.first6_rhs_applyAt (f : ℝ → ℝ) (x h : ℝ) (hh : h ≠ 0) 
     (Compact.first6 : Compact ℝ 4).rhs.applyAt f x h =
       14 / 9 * (f (x + h) - f (x - h)) / (2 * h) +
         1 / 9 * (f (x + 2 * h) - f (x - 2 * h)) / (4 * h) :=
-  sorry
+  Spec.FinDiff.Compact.first6_rhs_applyAt f x h hh
 
 /-- The right side of the fourth-order second derivative: `6/5 (f(x + h) - 2 f(x) + f(x - h)) /
 h²`.
@@ -63,14 +64,14 @@ Proof: routine. -/
 theorem Compact.second4_rhs_applyAt (f : ℝ → ℝ) (x h : ℝ) (hh : h ≠ 0) :
     (Compact.second4 : Compact ℝ 3).rhs.applyAt f x h =
       6 / 5 * (f (x + h) - 2 * f x + f (x - h)) / h ^ 2 :=
-  sorry
+  Spec.FinDiff.Compact.second4_rhs_applyAt f x h hh
 
 /-- The right side of the first-derivative closure: `(-5/2 f(x) + 2 f(x + h) + 1/2 f(x + 2h)) / h`.
 Proof: routine. -/
 theorem Compact.Closure.first3_rhs_applyAt (f : ℝ → ℝ) (x h : ℝ) (hh : h ≠ 0) :
     (Compact.Closure.first3 : Compact.Closure ℝ).rhs.applyAt f x h =
       (-5 / 2 * f x + 2 * f (x + h) + 1 / 2 * f (x + 2 * h)) / h :=
-  sorry
+  Spec.FinDiff.Compact.Closure.first3_rhs_applyAt f x h hh
 
 /-- The right side of the second-derivative closure:
 `(13 f(x) - 27 f(x + h) + 15 f(x + 2h) - f(x + 3h)) / h²`.
@@ -78,7 +79,7 @@ Proof: routine. -/
 theorem Compact.Closure.second3_rhs_applyAt (f : ℝ → ℝ) (x h : ℝ) (hh : h ≠ 0) :
     (Compact.Closure.second3 : Compact.Closure ℝ).rhs.applyAt f x h =
       (13 * f x - 27 * f (x + h) + 15 * f (x + 2 * h) - f (x + 3 * h)) / h ^ 2 :=
-  sorry
+  Spec.FinDiff.Compact.Closure.second3_rhs_applyAt f x h hh
 
 /-! ### Exactness and truncation error -/
 
