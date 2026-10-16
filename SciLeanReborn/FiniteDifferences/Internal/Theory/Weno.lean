@@ -3,6 +3,7 @@ module
 public import SciLeanReborn.FiniteDifferences.Internal.Theory.Reconstruction
 public import SciLeanReborn.FiniteDifferences.Internal.Theory.Substencil
 public import Mathlib.Algebra.BigOperators.Field
+public import Mathlib.Analysis.SpecialFunctions.Integrals.Basic
 
 /-!
 # Theory: the weights of WENO and the ENO choice
@@ -309,5 +310,146 @@ theorem enoValue_three (v : Fin 5 → ℝ) :
         Finset.sum_empty, substencilWeights_three_zero]
       norm_num [windowExt_zero, windowExt_one, windowExt_two]
       ring
+
+/-! ### Exactness on cell averages of polynomials -/
+
+open Polynomial in
+/-- The substencil sum over entries `f j` of a window of cell averages of `P`, where entry `f j`
+is the cell `j - l` cells from the centre cell, is `P (a + h)` (`substencilWeights_exact`). -/
+theorem sum_window_exact (r l : ℕ) (P : ℝ[X]) (hP : P.natDegree < r) (a h : ℝ) (hh : h ≠ 0)
+    (v : Fin 5 → ℝ)
+    (hv : ∀ j : Fin 5, v j = (1 / h) * ∫ y in (a + (((j : ℕ) : ℝ) - 2) * h)..
+      (a + (((j : ℕ) : ℝ) - 2) * h + h), P.eval y)
+    (f : Fin r → Fin 5) (hf : ∀ j : Fin r, ((f j : ℕ) : ℝ) = ((j : ℕ) : ℝ) - l + 2) :
+    ∑ j : Fin r, substencilWeights r l j * v (f j) = P.eval (a + h) := by
+  rw [← substencilWeights_exact r l P hP a h hh]
+  refine Finset.sum_congr rfl fun j _ => ?_
+  rw [hv (f j)]
+  have : ((f j : ℕ) : ℝ) - 2 = ((j : ℕ) : ℝ) - l := by rw [hf j]; ring
+  rw [this]
+
+/-- A convex combination of equal values is that value. -/
+theorem convex_const {ι : Type} [Fintype ι] (ω q : ι → ℝ) (hs : ∑ i, ω i = 1) (c : ℝ)
+    (hq : ∀ i, q i = c) : ∑ i, ω i * q i = c := by
+  simp only [hq, ← Finset.sum_mul, hs, one_mul]
+
+/-- The window entry `m` as the window on `ℤ` at `m - 2`. -/
+theorem windowExt_natCast (v : Fin 5 → ℝ) (m : ℕ) (hm : m < 5) :
+    windowExt v ((m : ℤ) - 2) = v ⟨m, hm⟩ := by
+  have hc : 0 ≤ ((m : ℤ) - 2) + 2 ∧ ((m : ℤ) - 2) + 2 < 5 := by omega
+  unfold windowExt
+  simp only [hc, and_self, dite_true]
+  congr 2
+  omega
+
+open Polynomial in
+/-- ENO of order `r = 2, 3` reproduces the cell averages of polynomials of degree `< r`: the
+stencil is `substencilWeights r (enoShift r v)` with `enoShift r v < r`. -/
+theorem enoValue_poly (r : ℕ) (hr : r = 2 ∨ r = 3) (P : ℝ[X]) (hP : P.natDegree < r)
+    (a h : ℝ) (hh : h ≠ 0) (v : Fin 5 → ℝ)
+    (hv : ∀ j : Fin 5, v j = (1 / h) * ∫ y in (a + (((j : ℕ) : ℝ) - 2) * h)..
+      (a + (((j : ℕ) : ℝ) - 2) * h + h), P.eval y) :
+    enoValue r v = P.eval (a + h) := by
+  have hl := enoShift_lt r hr v
+  have hr3 : r ≤ 3 := by omega
+  rw [← sum_window_exact r (enoShift r v) P hP a h hh v hv
+    (fun j => ⟨j.1 + 2 - enoShift r v, by have := j.2; omega⟩)
+    (fun j => by
+      have := j.2
+      have : enoShift r v ≤ j.1 + 2 := by omega
+      push_cast [Nat.cast_sub this]; ring)]
+  unfold enoValue
+  refine Finset.sum_congr rfl fun j _ => ?_
+  congr 1
+  have := j.2
+  have h1 : ((j : ℕ) : ℤ) - (enoShift r v : ℤ) = ((j.1 + 2 - enoShift r v : ℕ) : ℤ) - 2 := by
+    omega
+  rw [h1, windowExt_natCast]
+
+open Polynomial in
+/-- WENO3 reproduces the cell averages of polynomials of degree `< 2` (`ε > 0`). -/
+theorem weno3Value_poly (ε : ℝ) (hε : 0 < ε) (m : ℕ) (P : ℝ[X]) (hP : P.natDegree < 2)
+    (a h : ℝ) (hh : h ≠ 0) (v : Fin 5 → ℝ)
+    (hv : ∀ j : Fin 5, v j = (1 / h) * ∫ y in (a + (((j : ℕ) : ℝ) - 2) * h)..
+      (a + (((j : ℕ) : ℝ) - 2) * h + h), P.eval y) :
+    weno3Value ε m v = P.eval (a + h) := by
+  refine convex_const _ _ (weno3Weights_sum ε hε m v) _ fun k => ?_
+  rw [substencilValue3_eq]
+  refine sum_window_exact 2 (1 - k) P hP a h hh v hv
+    (fun j => ⟨j.1 + k.1 + 1, by have := j.2; have := k.2; omega⟩) fun j => ?_
+  have := k.2
+  have h1 : ((1 - (k : ℕ) : ℕ) : ℝ) = 1 - ((k : ℕ) : ℝ) := by
+    rw [Nat.cast_sub (by omega)]; simp
+  rw [h1]; push_cast; ring
+
+open Polynomial in
+/-- Each substencil value of WENO5 is `P (a + h)` on the cell averages of a polynomial of
+degree `< 3`. -/
+theorem substencilValue_poly (k : Fin 3) (P : ℝ[X]) (hP : P.natDegree < 3) (a h : ℝ)
+    (hh : h ≠ 0) (v : Fin 5 → ℝ)
+    (hv : ∀ j : Fin 5, v j = (1 / h) * ∫ y in (a + (((j : ℕ) : ℝ) - 2) * h)..
+      (a + (((j : ℕ) : ℝ) - 2) * h + h), P.eval y) :
+    substencilValue k v = P.eval (a + h) := by
+  rw [substencilValue_eq]
+  refine sum_window_exact 3 (2 - k) P hP a h hh v hv
+    (fun j => ⟨j.1 + k.1, by have := j.2; have := k.2; omega⟩) fun j => ?_
+  have := k.2
+  have h1 : ((2 - (k : ℕ) : ℕ) : ℝ) = 2 - ((k : ℕ) : ℝ) := by
+    rw [Nat.cast_sub (by omega)]; simp
+  rw [h1]; push_cast; ring
+
+open Polynomial in
+/-- WENO5-JS reproduces the cell averages of polynomials of degree `< 3` (`ε > 0`). -/
+theorem weno5Value_poly (ε : ℝ) (hε : 0 < ε) (m : ℕ) (P : ℝ[X]) (hP : P.natDegree < 3)
+    (a h : ℝ) (hh : h ≠ 0) (v : Fin 5 → ℝ)
+    (hv : ∀ j : Fin 5, v j = (1 / h) * ∫ y in (a + (((j : ℕ) : ℝ) - 2) * h)..
+      (a + (((j : ℕ) : ℝ) - 2) * h + h), P.eval y) :
+    weno5Value ε m v = P.eval (a + h) :=
+  convex_const _ _ (wenoWeights_sum ε hε m v) _ fun k => substencilValue_poly k P hP a h hh v hv
+
+open Polynomial in
+/-- WENO-Z reproduces the cell averages of polynomials of degree `< 3` (`ε > 0`). -/
+theorem wenoZ5Value_poly (ε : ℝ) (hε : 0 < ε) (m : ℕ) (P : ℝ[X]) (hP : P.natDegree < 3)
+    (a h : ℝ) (hh : h ≠ 0) (v : Fin 5 → ℝ)
+    (hv : ∀ j : Fin 5, v j = (1 / h) * ∫ y in (a + (((j : ℕ) : ℝ) - 2) * h)..
+      (a + (((j : ℕ) : ℝ) - 2) * h + h), P.eval y) :
+    wenoZ5Value ε m v = P.eval (a + h) :=
+  convex_const _ _ (wenoZWeights_sum ε hε m v) _ fun k => substencilValue_poly k P hP a h hh v hv
+
+open Polynomial in
+/-- A constant window is the window of the cell averages of the constant polynomial (`a = 0`,
+`h = 1`). -/
+theorem const_isWindow (c : ℝ) (v : Fin 5 → ℝ) (hv : ∀ j : Fin 5, v j = c) (j : Fin 5) :
+    v j = (1 / (1 : ℝ)) * ∫ y in (0 + (((j : ℕ) : ℝ) - 2) * 1)..
+      (0 + (((j : ℕ) : ℝ) - 2) * 1 + 1), (C c).eval y := by
+  simp [hv j]
+
+/-- ENO reproduces constants. -/
+theorem enoValue_const (r : ℕ) (hr : r = 2 ∨ r = 3) (c : ℝ) (v : Fin 5 → ℝ)
+    (hv : ∀ j : Fin 5, v j = c) : enoValue r v = c := by
+  have := enoValue_poly r hr (Polynomial.C c) (by rw [Polynomial.natDegree_C]; omega) 0 1
+    one_ne_zero v (const_isWindow c v hv)
+  simpa using this
+
+/-- WENO3 reproduces constants (`ε > 0`). -/
+theorem weno3Value_const (ε : ℝ) (hε : 0 < ε) (m : ℕ) (c : ℝ) (v : Fin 5 → ℝ)
+    (hv : ∀ j : Fin 5, v j = c) : weno3Value ε m v = c := by
+  have := weno3Value_poly ε hε m (Polynomial.C c) (by rw [Polynomial.natDegree_C]; omega) 0 1
+    one_ne_zero v (const_isWindow c v hv)
+  simpa using this
+
+/-- WENO5-JS reproduces constants (`ε > 0`). -/
+theorem weno5Value_const (ε : ℝ) (hε : 0 < ε) (m : ℕ) (c : ℝ) (v : Fin 5 → ℝ)
+    (hv : ∀ j : Fin 5, v j = c) : weno5Value ε m v = c := by
+  have := weno5Value_poly ε hε m (Polynomial.C c) (by rw [Polynomial.natDegree_C]; omega) 0 1
+    one_ne_zero v (const_isWindow c v hv)
+  simpa using this
+
+/-- WENO-Z reproduces constants (`ε > 0`). -/
+theorem wenoZ5Value_const (ε : ℝ) (hε : 0 < ε) (m : ℕ) (c : ℝ) (v : Fin 5 → ℝ)
+    (hv : ∀ j : Fin 5, v j = c) : wenoZ5Value ε m v = c := by
+  have := wenoZ5Value_poly ε hε m (Polynomial.C c) (by rw [Polynomial.natDegree_C]; omega) 0 1
+    one_ne_zero v (const_isWindow c v hv)
+  simpa using this
 
 end SciLeanReborn.Theory.FinDiff

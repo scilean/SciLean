@@ -140,21 +140,34 @@ theorem windowValue_wenoZ5_bounds (ε : ℝ) (hε : 0 < ε) (p : ℕ) (v : Fin 5
 The weights of the WENO methods are convex, so every choice of weights is exact there; the ENO
 stencil is a polynomial reconstruction. For the WENO methods `ε > 0`.
 Proof: routine (`substencilWeights_exact`, the convexity of the weights; for ENO the chosen
-stencil is a `substencilWeights r l` with `l < r`). -/
+stencil is a `substencilWeights r l` with `l < r`; one Theory theorem per method). -/
 theorem windowValue_poly (method : Reconstruction ℝ)
     (hε : ∀ ε p, method = .weno3 ε p ∨ method = .weno5 ε p ∨ method = .wenoZ5 ε p → 0 < ε)
     (p : Polynomial ℝ) (hp : p.natDegree < method.ghostCells) (v : Fin 5 → ℝ) (a h : ℝ)
     (hh : h ≠ 0) (hv : IsWindow v (fun y => p.eval y) a h) :
-    windowValue method v = p.eval (a + h) :=
-  sorry
+    windowValue method v = p.eval (a + h) := by
+  cases method with
+  | eno2 => exact Theory.FinDiff.enoValue_poly 2 (Or.inl rfl) p hp a h hh v hv
+  | eno3 => exact Theory.FinDiff.enoValue_poly 3 (Or.inr rfl) p hp a h hh v hv
+  | weno3 ε m => exact Theory.FinDiff.weno3Value_poly ε (hε ε m (Or.inl rfl)) m p hp a h hh v hv
+  | weno5 ε m =>
+    exact Theory.FinDiff.weno5Value_poly ε (hε ε m (Or.inr (Or.inl rfl))) m p hp a h hh v hv
+  | wenoZ5 ε m =>
+    exact Theory.FinDiff.wenoZ5Value_poly ε (hε ε m (Or.inr (Or.inr rfl))) m p hp a h hh v hv
 
 /-- Constants are reproduced: a constant window gives the constant.
 Proof: routine (`windowValue_poly` with a constant polynomial). -/
 theorem windowValue_const (method : Reconstruction ℝ)
     (hε : ∀ ε p, method = .weno3 ε p ∨ method = .weno5 ε p ∨ method = .wenoZ5 ε p → 0 < ε)
     (c : ℝ) (v : Fin 5 → ℝ) (hv : ∀ j : Fin 5, v j = c) :
-    windowValue method v = c :=
-  sorry
+    windowValue method v = c := by
+  cases method with
+  | eno2 => exact Theory.FinDiff.enoValue_const 2 (Or.inl rfl) c v hv
+  | eno3 => exact Theory.FinDiff.enoValue_const 3 (Or.inr rfl) c v hv
+  | weno3 ε m => exact Theory.FinDiff.weno3Value_const ε (hε ε m (Or.inl rfl)) m c v hv
+  | weno5 ε m => exact Theory.FinDiff.weno5Value_const ε (hε ε m (Or.inr (Or.inl rfl))) m c v hv
+  | wenoZ5 ε m =>
+    exact Theory.FinDiff.wenoZ5Value_const ε (hε ε m (Or.inr (Or.inr rfl))) m c v hv
 
 /-! ### ENO -/
 
