@@ -5,6 +5,7 @@ public import SciLeanReborn.FiniteDifferences.StencilsSpec
 public import SciLeanReborn.FiniteDifferences.Internal.Theory.Operators
 public import SciLeanReborn.FiniteDifferences.Internal.Spec.Operators
 public import SciLeanReborn.FiniteDifferences.Internal.Spec.Axis
+public import SciLeanReborn.FiniteDifferences.Internal.Spec.Laplacian
 public import Mathlib.Algebra.BigOperators.Group.Finset.Basic
 public import Mathlib.Analysis.Calculus.IteratedDeriv.Defs
 public import Mathlib.Analysis.SpecialFunctions.Trigonometric.Basic
@@ -72,18 +73,18 @@ terms, summation by parts). -/
 theorem laplacian1D_neg_posDef (n : ℕ) (h : ℝ) (hh : 0 < h) :
     (-(Tensor.matrixEquiv (K := ℝ)
       (Stencil.toMatrix (Stencil.secondCentral2 : Stencil ℝ 3) (.dirichlet 0 0) h n))).PosDef :=
-  sorry
+  Spec.FinDiff.laplacian1D_neg_posDef n h hh
 
 /-- The eigenvalues of the 1D Dirichlet negative Laplacian are `(4 / h²) sin²(k π / (2 (n + 1)))`
 for `k = 1, …, n`, with the eigenvectors `vⱼ = sin(j k π / (n + 1))`.
-Proof: hard (the eigenvector identity is a trigonometric sum identity; the statement that these
-are all eigenvalues follows by dimension). -/
+Proof: medium (the eigenvector identity is a trigonometric sum identity, proved in
+`Internal/Theory/Operators.lean`; that these are all eigenvalues would follow by dimension). -/
 theorem laplacian1D_eigen (n : ℕ) (h : ℝ) (hh : 0 < h) (k : Fin n) :
     ∃ v : Fin n → ℝ, v ≠ 0 ∧
       (-(Tensor.matrixEquiv (K := ℝ)
         (Stencil.toMatrix (Stencil.secondCentral2 : Stencil ℝ 3) (.dirichlet 0 0) h n))).mulVec v =
         (4 / h ^ 2 * Real.sin (((k : ℕ) + 1) * Real.pi / (2 * ((n : ℝ) + 1))) ^ 2) • v :=
-  sorry
+  Spec.FinDiff.laplacian1D_eigen n h hh k
 
 /-- The 2D five-point Laplacian is the sum of the two axis operators.
 Proof: routine (`laplacian2D` is defined as this sum). -/
@@ -134,7 +135,7 @@ theorem Stencil.apply_const {k n : ℕ} (s : Stencil ℝ k) (bc : Boundary ℝ) 
     (hbc : bc = .periodic ∨ bc = .neumann 0 0 ∨ (bc = .oneSided ∧ 1 ≤ s.derivative ∧ k ≤ n))
     (i : Fin n) :
     (s.apply bc h u)[i] = 0 :=
-  sorry
+  Spec.FinDiff.Stencil.apply_const s bc h hw c u hu hbc i
 
 /-- The second difference is consistent of order two: for the samples `uᵢ = f (x₀ + i h)` of a
 `C⁴` function with `|f⁗| ≤ M`, at every node whose neighbours are grid nodes,
@@ -145,7 +146,7 @@ theorem laplacian1D_consistent {n : ℕ} (bc : Boundary ℝ) (f : ℝ → ℝ) (
     (hu : ∀ i : Fin n, u[i] = f (x₀ + (i : ℕ) * h)) (i : Fin n) (hi₀ : 1 ≤ (i : ℕ))
     (hi₁ : (i : ℕ) + 1 < n) :
     |(laplacian1D bc h u)[i] - iteratedDeriv 2 f (x₀ + (i : ℕ) * h)| ≤ h ^ 2 * M / 12 :=
-  sorry
+  Spec.FinDiff.laplacian1D_consistent bc f hf x₀ h M hh hM u hu i hi₀ hi₁
 
 /-! ### The Poisson problem -/
 
