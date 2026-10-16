@@ -9,6 +9,7 @@ public import Mathlib.Algebra.BigOperators.Group.Finset.Basic
 public import Mathlib.Analysis.Calculus.Deriv.Basic
 public import SciLeanReborn.FiniteDifferences.Internal.Spec.ConservationLaws
 public import SciLeanReborn.FiniteDifferences.Internal.Spec.Rhs
+public import SciLeanReborn.FiniteDifferences.Internal.Spec.Harten
 public import SciLeanReborn.FiniteDifferences.Internal.Spec.SSP
 
 /-!
@@ -196,14 +197,14 @@ theorem sspRK3_step_tv {I : Type} {nI : ℕ} [IndexType I nI] (TV : ℝ^[I] → 
 /-- Harten's lemma for the first-order scheme with the Lax–Friedrichs flux: forward Euler with
 the step `τ` for `uₜ = rhs law (.muscl .none (.laxFriedrichs α)) .periodic h u` does not increase
 the total variation, if `α ≥ sup |f'|` and the CFL condition `τ α ≤ h` holds.
-Proof: planned (the increments `Δ_{i+1/2} u` of the update are a nonnegative combination of the
-old increments, by monotonicity of the flux). -/
+Proof: routine (Harten's incremental form: the increments `Δ_{i+1/2} u` of the update are a
+nonnegative combination of the old increments, by the mean value theorem and the CFL condition). -/
 theorem euler_tvd_laxFriedrichs {n : ℕ} (law : ConservationLaw ℝ)
     (hf : ∀ x, HasDerivAt law.flux (law.speed x) x) (α : ℝ) (hα : ∀ x, |law.speed x| ≤ α)
     (h τ : ℝ) (hh : 0 < h) (hτ : 0 ≤ τ) (hcfl : τ * α ≤ h) (u : ℝ^[n]) :
     totalVariation (ODE.step (.euler : ODE.Method ℝ)
         (fun _ x => rhs law (.muscl .none (.laxFriedrichs α)) .periodic h x) 0 τ u) ≤
       totalVariation u :=
-  sorry
+  Spec.FinDiff.euler_tvd_laxFriedrichs law hf α hα h τ hh hτ hcfl u
 
 end SciLeanReborn.FinDiff
