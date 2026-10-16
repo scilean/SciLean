@@ -15,7 +15,7 @@ public API as a skeleton, in the style of the existing areas, and **stops for th
 core of the area; Phases 5–6 are the ENO/WENO part; Phase 7 is optional and can be dropped at the
 review.
 
-**Current state (2026-10-15).** Phase 1 is done and reviewed: the skeleton (`Types.lean`, the six
+**Current state (2026-10-16).** Phase 1 is done and reviewed: the skeleton (`Types.lean`, the six
 topic and Spec file pairs, the Mathlib-only Theory definitions, examples, test scaffold, comparison
 rows `pde.*`, README, `design.md` §5.7) is in, with `sorry` bodies and proof tags. The owner asked
 for the API to be rethought (PR comment) and then approved the reworked API ("it looks good,
@@ -877,9 +877,9 @@ weights (`βₖ` of Jiang–Shu, `αₖ = dₖ / (ε + βₖ)ᵖ`, `ωₖ = α�
 right-biased, with periodic or ghost-cell boundaries; the entry point returns both interface
 values. Theory (Mathlib only): the substencil coefficients `c_{rj}` and their exactness, the
 linear-weight identity, convexity and the min/max bound, the smooth-data asymptotics (`Proof:
-hard`, stated with explicit constants where possible). Spec: `weno5` / `wenoZ5` / `eno3` at `ℝ`
-equal the Theory formulas; the base theorems. Tests: the NumPy reference (Phase 1's
-`plan_values.py` section), exact polynomial reconstructions (degree `< r`, `r` the substencil
+hard`, stated with explicit constants where possible; as built they are proved for fixed `ε`,
+`Proof: medium`). Spec: `weno5` / `wenoZ5` / `eno3` at `ℝ` equal the Theory formulas; the base theorems. Tests: the NumPy reference
+(Phase 1's `plan_values.py` section), exact polynomial reconstructions (degree `< r`, `r` the substencil
 width `ghostCells`, recovered to rounding; nonlinear weights do not reproduce higher degrees),
 measured orders on `sin` (WENO5 fifth order, WENO-Z at critical points better than WENO-JS),
 non-oscillation on a step (overshoot measured, in Findings). Comparison row `pde.weno` to
