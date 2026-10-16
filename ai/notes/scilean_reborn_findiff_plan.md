@@ -1137,6 +1137,51 @@ NumPy 2.3.3 for the model, which agrees with the Lean `Float` run to the printed
   0`), WENO5 `max u - 1 = 1.1e-4`, `-min u = 3.0e-5`.
 - *NumPy agreement* (`n = 32`, `t1 = 0.5`, 16 steps): relative difference `0` (MUSCL, shock and
   rarefaction), `3.4e-21` (WENO5, shock), `3.9e-16` (WENO5, rarefaction); asserted `≤ 1e-12`.
+- *Benchmark `pde.conservation`* (`SciLeanRebornTests/bench/problems/pde.conservation.json`, see
+  `bench/README.md`): Burgers on the periodic `[0, 2π)`, `n = 10⁴`, `u₀ = sin x`, `.weno` (WENO5-JS)
+  + SSP-RK3 to `t1 = 1` with `⌈t1 / cflStep law u₀ h 0.5⌉ = 3184` fixed steps (`9552` right-hand
+  sides), checksum `h ∑ |uᵢ|`. NumPy (2.3.3): `3.9999204023267754` (the reference; the exact
+  `∫ |u| = 4`, the scheme loses `8.0e-5` at the shock forming at `t = 1`); Lean: `4 - 7.95976724568e-5`,
+  `7.7e-13` from NumPy (Butcher against Shu–Osher form of SSP-RK3, sequential against vectorized
+  sums), `tol = 1e-10`. The machine was shared (18 cores, load average `2.2–4.8` from other jobs),
+  3 timed runs after a warm-up, wall time per run:
+  - NumPy (vectorized rhs on `np.roll` windows, about 30 temporary arrays of length `n` per rhs,
+    `≈ 1–1.8 ms` per rhs): min `8.98 s` / median `12.3 s` (load `4.8`), min `14.0 s` / median
+    `17.1 s` (load `3.7`); the NumPy time varies by `±30 %` with the load, more than Lean's.
+  - Lean before tuning: min `21.4 s` / median `21.5 s` (load `2.5`), `2.2 µs` per rhs and
+    `225 ns` per interface; `2.4×` slower than the best NumPy run.
+  - Lean after tuning (below): min `4.93 s` / median `4.98 s` (load `2.2`), and min `5.67 s` / median
+    `6.11 s` (load `4.3`), min `5.94 s` / median `7.11 s` (load `4.0`, the committed problem file,
+    error `7.7e-13`), `≈ 0.52 ms` per rhs, `52 ns` per interface: `1.8×` faster than the best
+    NumPy run and `2.5×` faster than the NumPy run under the same load. The checksum is unchanged to
+    the last printed digit, and `scileantests` (bitwise `rhsInPlace = rhs` and the NumPy-model
+    tables of `testRhs`, `testAdvection`, `testBurgers`) still passes.
+- *Generated C of the `Float` rhs loop* (`.lake/build/ir/SciLeanReborn/Examples.c`, the copy
+  `rhsInPlace___at___…Examples_advection_spec` that every `Float` caller shared before the tuning):
+  the compiler specialized `Impl.FinDiff.rhsInPlace` on the `RealModelOps Float` instance only;
+  `law` and `scheme` stayed run-time objects. Per interface: six `lean_apply_1` calls of the
+  closure `law.flux` (the field of the `ConservationLaw` structure: a structure argument is not
+  higher-order, so it is not specialized on by default), each with a `lean_box_float` of the
+  argument and a boxed result (`12` small allocations per interface, which explains most of the
+  `225 ns`), the dispatch `switch (lean_obj_tag …)` on the `Scheme`, the `Reconstruction` and `p`
+  (the `pow` calls are only on the branch `p ≥ 3`; `p = 2` is `x * x`), and the loop body inlined
+  for all five reconstructions and both schemes (`6800` lines of C). `globalSpeed` called the
+  closure `law.speed` `n` times per rhs the same way. Nothing else allocated in the loop (one
+  `lean_alloc_ctor` for the `(dst, Fprev)` pair at the exit), no libm `pow` for the defaults.
+- *Tuning (in `Internal/Impl/ConservationLaws.lean` only, no public change):* `@[specialize law]` on
+  `rhsInPlace` and `globalSpeed`. A call site whose law is a constructor (a local
+  `⟨fun u => u * u / 2, id⟩`, as in `Examples`, or an `@[inline]` constant, as `Bench.burgersLaw`) now
+  gets its own copy in which `f u = u * u / 2` is a direct call on unboxed `double`s: the interior
+  loop has no `lean_apply_*`, no `lean_box_float` and no allocation (a plain constant `burgersLaw`
+  without `@[inline]` still went through the closure). Specializing on `scheme` too
+  (`@[specialize law scheme]`) removed the dispatch but was much slower (more than `30 s` per run):
+  the copy rebuilt the literal `ε = 1e-6` of `.weno` by `Rat.ofScientific` and `Float.ofRat` on
+  every pass of the loop instead of reading it from the `Scheme` object, so the scheme stays a
+  run-time argument (its dispatch is a predictable branch). The Spec proofs are unaffected (an
+  attribute, the definitions are unchanged). Not done, and not needed at this ratio: evaluating `f`
+  once per cell instead of six times per interface (a sliding window of the cell values in the loop
+  state, which changes `rhsInPlace_get_impl`'s invariant), and the residual `lean_float_once` loads
+  of the constants `2`, `13/12`, `1/4`, … in the loop.
 
 ## Phase 7: Compact (Padé) schemes
 

@@ -31,7 +31,9 @@ matrix-free 1D Laplacian of size 1000 with `b = 1`), and the finite-difference r
 and the step `1.4901161193847656e-8`, the formula of `optimize.approx_fprime`), and the grid
 operator rows (`FinDiff.laplacian2D` at `512 × 512`, `Examples.poisson2D` at `128 × 128` and
 `cgInPlace` on the 2D Laplacian with `b = 1` at `128 × 128`) and the WENO5 reconstruction
-(`FinDiff.reconstruct .weno5 .periodic` at `n = 10⁵`), all at `Float`. A row may have several problem
+(`FinDiff.reconstruct .weno5 .periodic` at `n = 10⁵`) and Burgers' equation by `.weno` and
+SSP-RK3 (`ODE.solveFixedFinalInPlace` with `FinDiff.rhsInPlace` at `n = 10⁴` to `t = 1`), all at
+`Float`. A row may have several problem
 files, `<row id>.json` and `<row id>.<problem>.json`; the `id` of a line is the file stem. A problem
 whose `entry`/`function` is not in the catalogue is reported as `unsupported`. Measure as in
 `ai/notes/design.md` §8: a warm-up call, the minimum and the median of `repetitions` calls,
@@ -400,6 +402,33 @@ def wenoSum {n : Nat} (u : Float^[n]) : Float :=
       have hk' : k < n := (Std.Rco.mem_iff.mp hk).2
       acc := acc + (r.1.get ⟨k, hk'⟩ + r.2.get ⟨k, hk'⟩)
     return acc
+
+/-- Burgers' law `⟨fun u => u * u / 2, id⟩` of `pde.conservation`. `@[inline]`, so that the call
+of `rhsInPlace` (`@[specialize law]`) sees the constructor and `f` becomes a direct call (as for a
+law written at the call site); as a plain constant the copy would still call the closure. -/
+@[inline] def burgersLaw : FinDiff.ConservationLaw Float := ⟨fun u => u * u / 2, id⟩
+
+/-- The initial data `uᵢ = sin (i h)`, `h = 2 π / n`, of `pde.conservation` on the periodic
+`[0, 2 π)`. Built outside the timed call. -/
+def burgersSinInit (n : Nat) : Float^[n] :=
+  let h : Float := 6.283185307179586 / n.toFloat
+  Tensor.ofFn fun i : Fin n => Float.sin (h * i.val.toFloat)
+
+/-- Burgers' equation from `u0` to `t1` on the periodic grid of spacing `h` by `.weno` (WENO5-JS
+with the global Lax–Friedrichs splitting) through `ODE.solveFixedFinalInPlace` with
+`FinDiff.rhsInPlace` and SSP-RK3 (`steps` fixed steps), and the checksum `h ∑ |uᵢ|` of the final
+state with the number of right-hand sides. -/
+def burgersWENOAbsSum {n : Nat} (u0 : Float^[n]) (h t1 : Float) (steps : Nat) : Float × Nat :=
+  let r := ODE.solveFixedFinalInPlace
+    (fun _ x dx => FinDiff.rhsInPlace burgersLaw .weno .periodic h x dx)
+    0 t1 u0 steps (.custom FinDiff.sspRK3 3)
+  let s := Id.run do
+    let mut acc : Float := 0
+    for_all_fast hk : k in 0...n do
+      have hk' : k < n := (Std.Rco.mem_iff.mp hk).2
+      acc := acc + (r.x.get ⟨k, hk'⟩).abs
+    return acc
+  (h * s, r.evals)
 
 /-- The closed-form integrand `e^{-x²}`. -/
 def expNegSq (x : Float) : Float := Float.exp (-(x * x))
@@ -850,6 +879,22 @@ def catalogue : List ((String × String) × (Problem → IO Measurement)) :=
         pure (wenoSum u)
       let (median, least, r) ← timeRuns p.repetitions run id
       return { medianS := median, minS := least, evals := n, error := (r - ref).abs })
+  , (("FinDiff.rhsInPlace", "burgers_sin_periodic"), fun p => do
+      let n ← getNat p.args "n"
+      let t1 ← getFloat p.args "t1"
+      let cfl ← getFloat p.args "cfl"
+      let ref ← scalarReference p
+      let h : Float := 6.283185307179586 / n.toFloat
+      let u0 := burgersSinInit n
+      let steps : Nat := (t1 / FinDiff.cflStep burgersLaw u0 h cfl).ceil.toUInt64.toNat
+      let gu ← hide u0
+      let gt ← hide t1
+      let run : IO (Float × Nat) := do
+        let u0 ← gu
+        let t1 ← gt
+        pure (burgersWENOAbsSum u0 h t1 steps)
+      let (median, least, r) ← timeRuns p.repetitions run (·.1)
+      return { medianS := median, minS := least, evals := r.2, error := (r.1 - ref).abs })
   , (("Interp.interp1D.linear", "sin_uniform"), fun p => do
       let n ← getNat p.args "n"
       timeInterp p n fun a b x => sinInterp .linear n a b x false)

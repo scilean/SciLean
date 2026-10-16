@@ -1302,6 +1302,14 @@ Binding rules (from FMM `PERFORMANCE.md`, measured there):
 - Allocation budget per step, stated per phase and checked by reading the generated C
   (`.lake/build/ir/**.c`: `lean_alloc_ctor`, `lean_box_float`, `Float_ofScientific`,
   `lean_apply_*` in the specialized copy).
+- Closures in structure arguments (measured, finite differences Phase 6, `pde.conservation`): the
+  compiler specializes on instances and on function-typed arguments, not on a structure whose fields
+  are functions (`ConservationLaw.flux`/`speed`), so the generic `Float` copy calls such a field by
+  `lean_apply_1` with a boxed argument and result. `@[specialize law]` on the Impl definition
+  (`Impl.FinDiff.rhsInPlace`, `globalSpeed`) gives each call site with a known law (a constructor or
+  an `@[inline]` constant) its own copy with direct unboxed calls: `4.3×` faster there. Do not
+  specialize on arguments that carry literals (a `Scheme` with `ε = 1e-6`): the copy rebuilt the
+  literal by `Rat.ofScientific` on every pass of the loop, which was slower than the closures.
 - Counting allocations at run time (measured, ODE Phase 5, `testHeatMemory`):
   `IO.getNumHeartbeats` counts only the small objects that compiled code allocates inline
   (constructors, closures, boxed scalars). Arrays and `FloatArray`s of any size come from

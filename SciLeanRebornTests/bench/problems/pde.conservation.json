@@ -1,0 +1,11 @@
+{
+  "id": "pde.conservation",
+  "entry": "FinDiff.rhsInPlace",
+  "function": "burgers_sin_periodic",
+  "args": {"n": 10000, "t1": 1.0, "cfl": 0.5},
+  "config": {},
+  "output": "abs_sum",
+  "reference": 3.9999204023267754,
+  "tol": 1e-10,
+  "repetitions": 3
+}

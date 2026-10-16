@@ -55,7 +55,8 @@ variable {R : Type} {Rs : ℕ → Type} [RealModelOps R Rs]
   | .none => 0
 
 /-- The global speed `maxᵢ |f' uᵢ|` of the grid data `u`: one loop over the nodes with the
-accumulator started at `0`. `0` for `n = 0`. -/
+accumulator started at `0`. `0` for `n = 0`. Specialized on `law` (see `rhsInPlace`). -/
+@[specialize law]
 def globalSpeed {n : ℕ} (law : ConservationLaw R) (u : R^[n]) : R := Id.run do
   let mut acc : R := 0
   for_all_fast hi : i in 0...n do
@@ -117,7 +118,17 @@ uR`. -/
     (get (i + 3))
 
 /-- The semidiscrete right-hand side `-(F_{i+1/2} - F_{i-1/2}) / h` written into `dst`: see the
-module docstring. `dst` is only written, never read. -/
+module docstring. `dst` is only written, never read.
+
+`@[specialize law]`: the fields `flux` and `speed` of a `ConservationLaw` are closures, which the
+compiler does not specialize on by default (a structure argument is not higher-order), so the
+generic `Float` copy calls `law.flux` through `lean_apply_1` with a boxed argument and result, six
+times per interface. With the attribute a call site with a known law (a constructor or an
+`@[inline]` constant) gets a copy where `f` is a direct call on unboxed floats. `scheme` is not
+specialized on: the copy would rebuild its literal parameters (`ε = 1e-6` of `.weno`) by
+`Rat.ofScientific` and `Float.ofRat` on every pass of the loop; as an object, its fields are
+computed once. -/
+@[specialize law]
 def rhsInPlace {n : ℕ} (law : ConservationLaw R) (scheme : Scheme R) (bc : Boundary R) (h : R)
     (u dst : R^[n]) : R^[n] :=
   Id.run do

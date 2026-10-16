@@ -85,6 +85,7 @@ catalogue has its `(entry, function)` pair.
 | `pde.operators.poisson2d` | `Examples.poisson2D` | `sin_sin` | `n` (128); `config.rtol` | `Examples.poisson2D` (`cgInPlace` with `laplacian2DInPlace`, `b = f`) | `sparse.linalg.cg` on the CSR matrix `kron(I, T) + kron(T, I)` |
 | `pde.operators.cg2d` | `LinearAlgebra.cgInPlace` | `laplacian2d` | `n` (128); `config.rtol` | `cgInPlace` with `laplacian2DInPlace`, `b = 1` | `sparse.linalg.cg` on the same matrix, `b = 1` |
 | `pde.weno` | `FinDiff.reconstruct` | `sin_cells_periodic` | `n` (100000) | `reconstruct .weno5 .periodic`, pure | vectorized WENO5-JS, `np.roll` windows |
+| `pde.conservation` | `FinDiff.rhsInPlace` | `burgers_sin_periodic` | `n` (10000), `t1` (1), `cfl` (0.5) | `ODE.solveFixedFinalInPlace` with `rhsInPlace law .weno .periodic` and `.custom sspRK3 3` | vectorized WENO5-JS rhs on `np.roll` windows, SSP-RK3 in Shu–Osher form |
 
 * `cos_minus_x`: `f x = cos x - x`, `f' x = -sin x - 1`, root `0.7390851332151607`.
 * `circle_line`: `F (x, y) = (x² + y² - 1, x - y)`, `DF = [[2x, 2y], [1, -1]]`, root
@@ -200,6 +201,21 @@ catalogue has its `(entry, function)` pair.
   formulas as `weno5Window` in the same operation order on the `np.roll` copies of `ū`
   (`u⁻` from `ū_{i−2} … ū_{i+2}`, `u⁺` from the mirrored window `ū_{i+3} … ū_{i−1}`), all arrays
   of length `n` allocated in every call. `evals` is `n`, the number of interfaces.
+* `pde.conservation`: Burgers' equation `uₜ + (u²/2)ₓ = 0` (the law `⟨fun u => u * u / 2, id⟩`)
+  on the periodic `[0, 2π)` with `n = 10⁴` nodes `xᵢ = i h`, `h = 2π / n`, `u₀ = sin x` (built
+  **outside** the timed call and passed through `hide`; the solver consumes its initial state, so
+  the shared `u₀` is copied once per call), to `t1 = 1`, the time the shock forms at `x = π`. The
+  scheme is `.weno` (WENO5-JS, `ε = 1e-6`, `p = 2`, global Lax–Friedrichs splitting with
+  `α = maxᵢ |uᵢ|` of the current stage data) and SSP-RK3 with `⌈t1 / cflStep law u₀ h cfl⌉ = 3184`
+  fixed steps (`cfl = 0.5`, `max |u₀| = 1`); `evals` is the number of right-hand sides,
+  `3 · 3184 = 9552`. Lean: `ODE.solveFixedFinalInPlace (fun _ x dx => FinDiff.rhsInPlace law
+  .weno .periodic h x dx) 0 t1 u₀ steps (.custom FinDiff.sspRK3 3)` (the Butcher form of the
+  tableau); NumPy: the same splitting and WENO5 formulas as `pde.weno` on `np.roll` copies of
+  `f^±`, `-(F - roll(F, 1)) / h`, and SSP-RK3 in the Shu–Osher form (the same scheme, different
+  rounding). The output is `abs_sum = h ∑ |uᵢ|` at `t1`; the reference is NumPy's value
+  `3.9999204023267754` (the exact `∫ |u| = 4` is conserved while the solution is smooth; the
+  scheme loses `8.0e-5` at the forming shock), and the two runners agree to `7.7e-13`, so
+  `tol = 1e-10`.
 * Finite-difference rows: `rosenbrock_chain` is the extended Rosenbrock function
   `f x = ∑ᵢ₌₀ⁿ⁻² 100 (xᵢ₊₁ - xᵢ²)² + (1 - xᵢ)²` and `broyden_tridiagonal` the map
   `Fᵢ = (3 - 2 xᵢ) xᵢ - xᵢ₋₁ - 2 xᵢ₊₁ + 1` with `x₋₁ = xₙ = 0`; the point is

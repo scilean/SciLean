@@ -19,7 +19,8 @@ solve (`linalg.qr` plus `solve_triangular`) and the real Schur form with its eig
 of the extended Rosenbrock function and of the Broyden tridiagonal map, `diff.finite` and
 `diff.finite.jacobian`) and the grid operator rows (the 5-point Laplacian by NumPy slicing and
 `sparse.linalg.cg` on `kron(I, T) + kron(T, I)`, `pde.operators`) and the vectorized WENO5-JS
-reconstruction by `np.roll` windows (`pde.weno`); any other problem (in particular gradient descent,
+reconstruction by `np.roll` windows (`pde.weno`) and Burgers' equation by the vectorized WENO5
+right-hand side and SSP-RK3 (`pde.conservation`); any other problem (in particular gradient descent,
 `optim.gd`) is reported as `unsupported`.
 """
 import json
@@ -680,6 +681,48 @@ def pde_weno(p):
             "error": abs(last - p["reference"])}
 
 
+def burgers_weno_rhs(u, h):
+    """The WENO5-JS right-hand side of Burgers' equation (`f = u^2 / 2`) on periodic point values
+    with the global Lax-Friedrichs splitting `f^+- = (f +- alpha u) / 2`, `alpha = max |u|` of the
+    current data: `F_{i+1/2}` is WENO5 of `f^+` on `i-2 ... i+2` plus WENO5 of `f^-` on the mirrored
+    window `i+3 ... i-1` (`np.roll` copies), and `-(F_{i+1/2} - F_{i-1/2}) / h`."""
+    import numpy as np
+    alpha = np.max(np.abs(u))
+    f = u * u / 2
+    fp = (f + alpha * u) / 2
+    fm = (f - alpha * u) / 2
+    F = (weno5_js_window(np.roll(fp, 2), np.roll(fp, 1), fp, np.roll(fp, -1), np.roll(fp, -2))
+         + weno5_js_window(np.roll(fm, -3), np.roll(fm, -2), np.roll(fm, -1), fm, np.roll(fm, 1)))
+    return -(F - np.roll(F, 1)) / h
+
+
+def pde_conservation(p):
+    """Burgers' equation `u_t + (u^2 / 2)_x = 0` on the periodic `[0, 2 pi)` with `n` nodes
+    `x_i = i h`, `h = 2 pi / n`, `u_0 = sin x`, to `t1` by `burgers_weno_rhs` and SSP-RK3 in the
+    Shu-Osher form with `steps = ceil(t1 / (cfl h / max |u_0|))` fixed steps (the step of
+    `FinDiff.cflStep`). The initial data are built outside the timed call; the checksum is
+    `h sum |u_i|`, `evals` the number of right-hand sides (`3 steps`)."""
+    import numpy as np
+    n = p["args"]["n"]
+    t1 = p["args"]["t1"]
+    cfl = p["args"]["cfl"]
+    h = 6.283185307179586 / n
+    u0 = np.sin(h * np.arange(n, dtype=float))
+    steps = math.ceil(t1 / (cfl * h / np.max(np.abs(u0))))
+    tau = t1 / steps
+
+    def solve():
+        u = u0.copy()
+        for _ in range(steps):
+            u1 = u + tau * burgers_weno_rhs(u, h)
+            u2 = 3 / 4 * u + 1 / 4 * (u1 + tau * burgers_weno_rhs(u1, h))
+            u = 1 / 3 * u + 2 / 3 * (u2 + tau * burgers_weno_rhs(u2, h))
+        return float(h * np.abs(u).sum())
+    median, least, last = time_runs(p["repetitions"], solve, lambda x: x)
+    return {"median_s": median, "min_s": least, "evals": 3 * steps,
+            "error": abs(last - p["reference"])}
+
+
 def laplacian2d_matrix(n):
     """`kron(I, T) + kron(T, I)` with `T = tridiag(-1, 2, -1) / h^2`, `h = 1 / (n + 1)`, in CSR."""
     import numpy as np
@@ -746,6 +789,7 @@ CATALOGUE = {
     ("Examples.poisson2D", "sin_sin"): pde_poisson2d,
     ("LinearAlgebra.cgInPlace", "laplacian2d"): pde_cg2d,
     ("FinDiff.reconstruct", "sin_cells_periodic"): pde_weno,
+    ("FinDiff.rhsInPlace", "burgers_sin_periodic"): pde_conservation,
     ("Interp.interp1D.linear", "sin_uniform"): interp_linear,
     ("Interp.interp1D.cubicSpline", "sin_uniform"): interp_spline,
     ("Interp.interp1D.lagrange", "sin_chebyshev"): interp_lagrange,
