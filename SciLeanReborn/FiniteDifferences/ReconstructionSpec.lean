@@ -2,6 +2,7 @@ module
 
 public import SciLeanReborn.FiniteDifferences.Reconstruction
 public import SciLeanReborn.FiniteDifferences.Internal.Theory.Reconstruction
+public import SciLeanReborn.FiniteDifferences.Internal.Theory.Substencil
 public import Mathlib.Algebra.BigOperators.Group.Finset.Basic
 public import Mathlib.Algebra.Polynomial.Eval.Defs
 public import Mathlib.Analysis.Calculus.IteratedDeriv.Defs
@@ -48,16 +49,18 @@ def IsWindow (v : Fin 5 → ℝ) (f : ℝ → ℝ) (a h : ℝ) : Prop :=
 
 /-! ### The substencil reconstructions -/
 
+-- `hl` is part of the contract; the Theory theorem holds for every `l`, so the proof does not use it.
+set_option linter.unusedVariables false in
 /-- The reconstruction from the `r` cells with `l` cells to the left of the cell is exact on
 polynomials of degree `< r`: `∑ⱼ cⱼ ū_{i-l+j} = p(a + h)` for the cell averages of `p`.
-Proof: medium (the weights solve the Vandermonde system of the primitive of `p`; Fornberg on
-the cell boundaries). -/
+Proof: medium (the moment matrix is invertible, so the weights solve the moment equations;
+the substitution `y = a + h t` and the monomial expansion of `p`). -/
 theorem substencilWeights_exact (r l : ℕ) (hl : l < r) (p : Polynomial ℝ) (hp : p.natDegree < r)
     (a h : ℝ) (hh : h ≠ 0) :
     ∑ j : Fin r, substencilWeights r l j *
         cellAverage (fun y => p.eval y) (a + (((j : ℕ) : ℝ) - l) * h) h =
       p.eval (a + h) :=
-  sorry
+  Theory.FinDiff.substencilWeights_exact r l p hp a h hh
 
 /-- The combination of the three 3-cell reconstructions with the linear weights
 `d = (1/10, 3/5, 3/10)` is the 5-cell reconstruction: for every window `w`,
