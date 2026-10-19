@@ -8,6 +8,16 @@ public import Mathlib.Analysis.Calculus.Deriv.Slope
 public import Mathlib.Analysis.Calculus.FDeriv.Comp
 public import SciLeanReborn.LinearAlgebra.Internal.Spec.Scalar
 
+/-!
+# Spec: the directional difference `jvp` at `ℝ`
+
+What `Impl.FinDiff.Derivatives.jvpInPlace` and `jvp` compute at `ℝ`: `updateInto_get` (one pass
+over the entries), `jvpTerms_get` (the offsets loop), `jvpInPlace_entry` and `jvp_entry` (the
+entry formula for a nonzero direction), `jvp_zero`, `jvp_eq_applyAt`, `jvp_forward1`, `jvp_fx`,
+`jvp_forward1_tendsto` and `jvpInPlace_eq_jvp`. The statements of `DerivativesSpec.lean` delegate
+here.
+-/
+
 @[expose] public section
 
 namespace SciLeanReborn.Spec.FinDiff.Derivatives
@@ -19,6 +29,9 @@ variable {J : Type} {nJ : ℕ} [IndexType J nJ]
 
 open SciLeanReborn.Spec.LinearAlgebra.LU (forAllIn'_inv forAllIn'_rco_result forAllIn'_rco_mprod)
 
+/-- Entry `i` of `updateInto g dst` is `g i dst[i]`.
+Proof: routine (`forAllIn'_rco_result`: the entries below the counter are updated, the rest kept).
+-/
 theorem updateInto_get (g : I → ℝ → ℝ) (dst : ℝ^[I]) (i : I) :
     (updateInto g dst).get i = g i (dst.get i) := by
   unfold updateInto
@@ -31,11 +44,13 @@ theorem updateInto_get (g : I → ℝ → ℝ) (dst : ℝ^[I]) (i : I) :
     have hm' : m < nI := (Std.Rco.mem_iff.mp hm).2
     by_cases he : i' = fromFin ⟨m, hm'⟩
     · subst he
-      have := Tensor.getElem_set_eq st (fromFin ⟨m, hm'⟩) (g (fromFin ⟨m, hm'⟩) (st.get (fromFin ⟨m, hm'⟩))) trivial
+      have := Tensor.getElem_set_eq st (fromFin ⟨m, hm'⟩)
+        (g (fromFin ⟨m, hm'⟩) (st.get (fromFin ⟨m, hm'⟩))) trivial
       simp only [Tensor.setElem_eq_set, Tensor.getElem_eq_get] at this
       rw [this, hst]
       simp
-    · have := Tensor.getElem_set_ne st (fromFin ⟨m, hm'⟩) i' (g (fromFin ⟨m, hm'⟩) (st.get (fromFin ⟨m, hm'⟩))) trivial trivial (Ne.symm he)
+    · have := Tensor.getElem_set_ne st (fromFin ⟨m, hm'⟩) i'
+        (g (fromFin ⟨m, hm'⟩) (st.get (fromFin ⟨m, hm'⟩))) trivial trivial (Ne.symm he)
       simp only [Tensor.setElem_eq_set, Tensor.getElem_eq_get] at this
       rw [this, hst]
       have hne : (toFin i').1 ≠ m := by
@@ -51,7 +66,8 @@ theorem updateInto_get (g : I → ℝ → ℝ) (dst : ℝ^[I]) (i : I) :
 
 open SciLeanReborn.Spec.LinearAlgebra.Tridiagonal (forAllIn'_rco_result₃)
 
-/-- The shifted point written by `jvpTerms` is `x + c v`. -/
+/-- The shifted point written by `jvpTerms` is `x + c v`.
+Proof: routine (`updateInto_get` and `Tensor.getElem_add`). -/
 theorem shift_eq (x v xs : ℝ^[I]) (c : ℝ) :
     updateInto (fun i _ => x.get i + c * v.get i) xs = x + c • v := by
   apply Tensor.ext
@@ -102,13 +118,14 @@ theorem jvpTerms_get {k : ℕ} (f : ℝ^[I] → ℝ^[J] → ℝ^[J]) (fp : ℝ^[
     rw [hst j, Finset.sum_range]
     simp only [Fin.is_lt, dite_true]
 
-/-- `‖v‖ ≤ 0` is false for a nonzero direction (at `ℝ`, NumLean's `rnorm` is the norm). -/
+/-- `‖v‖ ≤ 0` is false for a nonzero direction (at `ℝ`, NumLean's `rnorm` is the norm).
+Proof: routine (`rnorm_eq_norm_tensor`, `norm_pos_iff`). -/
 theorem rle_rnorm_zero_false {v : ℝ^[I]} (hv : v ≠ 0) :
     SciLeanReborn.Impl.LinearAlgebra.rle (RNorm.rnorm v) (0 : ℝ) = false := by
   rw [SciLeanReborn.Spec.LinearAlgebra.rnorm_eq_norm_tensor]
   simp [SciLeanReborn.Spec.LinearAlgebra.rle_real, hv]
 
-/-- `rle (‖v‖) 0` holds for `v = 0`. -/
+/-- `rle (‖v‖) 0` holds for `v = 0`. Proof: routine (`rnorm_eq_norm_tensor`, `norm_zero`). -/
 theorem rle_rnorm_zero_true : SciLeanReborn.Impl.LinearAlgebra.rle
     (RNorm.rnorm (0 : ℝ^[I])) (0 : ℝ) = true := by
   rw [SciLeanReborn.Spec.LinearAlgebra.rnorm_eq_norm_tensor]
@@ -141,7 +158,7 @@ theorem jvpInPlace_entry {k : ℕ} (f : ℝ^[I] → ℝ^[J] → ℝ^[J]) (fp : �
   rw [this]
 
 /-- A given `f x` is read at the zero offsets: if `fx = some (f x)`, or `fx = none` and `0` is an
-offset, the zero offset reads `fp x`. -/
+offset, the zero offset reads `fp x`. Proof: routine (case split on `fx`). -/
 theorem jvpFx_eq {k : ℕ} (f : ℝ^[I] → ℝ^[J] → ℝ^[J]) (fp : ℝ^[I] → ℝ^[J])
     (hf : ∀ y b, f y b = fp y) (x : ℝ^[I]) (s : Stencil ℝ k) (fxb : ℝ^[J])
     (fx : Option (ℝ^[J])) (hfx : ∀ y, fx = some y → y = fp x) (l : Fin k)
@@ -155,7 +172,8 @@ theorem jvpFx_eq {k : ℕ} (f : ℝ^[I] → ℝ^[J] → ℝ^[J]) (fp : ℝ^[I] �
       exact Array.getElem_mem _
     simp only [hc, ↓reduceIte, hf]
 
-/-- `jvpVal` with a correct `f x` is the point formula. -/
+/-- `jvpVal` with a correct `f x` is the point formula.
+Proof: routine (case split on the offset). -/
 theorem jvpVal_eq {k : ℕ} (fp : ℝ^[I] → ℝ^[J]) (x v : ℝ^[I]) (s : Stencil ℝ k)
     (fx : ℝ^[J]) (h : ℝ) (l : Fin k) (j : J) (hfx : s.offsets[l] = 0 → fx = fp x) :
     jvpVal fp x v s fx h l j = (fp (x + (((s.offsets[l] : ℤ) : ℝ) * h) • v)).get j := by
@@ -164,7 +182,7 @@ theorem jvpVal_eq {k : ℕ} (fp : ℝ^[I] → ℝ^[J]) (x v : ℝ^[I]) (s : Sten
   · simp [ho, hfx ho]
   · exact ite_of_neg' ho
 
-/-- A zero direction gives `0`, for every step and stencil. -/
+/-- A zero direction gives `0`, for every step and stencil. Proof: routine (`updateInto_get`). -/
 theorem jvpInPlace_zero {k : ℕ} (f : ℝ^[I] → ℝ^[J] → ℝ^[J]) (x xs : ℝ^[I]) (fxb w dst : ℝ^[J])
     (s : Stencil ℝ k) (step : Option ℝ) (fx : Option (ℝ^[J])) (j : J) :
     (jvpInPlace f x 0 xs fxb w dst s step fx).get j = 0 := by
@@ -188,7 +206,7 @@ theorem jvp_entry {k : ℕ} (f : ℝ^[I] → ℝ^[J]) (x v : ℝ^[I]) (s : Stenc
   refine Finset.sum_congr rfl fun l _ => ?_
   rw [jvpVal_eq _ _ _ _ _ _ _ _ (fun ho => jvpFx_eq _ f (fun _ _ => rfl) _ _ _ _ hfx l ho)]
 
-/-- A zero direction gives `0`: the pure `jvp`. -/
+/-- A zero direction gives `0`: the pure `jvp`. Proof: routine (`jvpInPlace_zero`). -/
 theorem jvp_zero {k : ℕ} (f : ℝ^[I] → ℝ^[J]) (x : ℝ^[I]) (s : Stencil ℝ k)
     (step : Option ℝ) (fx : Option (ℝ^[J])) : Impl.FinDiff.Derivatives.jvp f x 0 s step fx = 0 := by
   apply Tensor.ext
@@ -257,7 +275,8 @@ theorem jvp_forward1_tendsto (f : ℝ^[I] → ℝ^[J]) (x v : ℝ^[I]) (hf : Dif
   simp
 
 
-/-- The zero offset reads the same `f x` whatever the buffers and the form of `f`. -/
+/-- The zero offset reads the same `f x` whatever the buffers and the form of `f`.
+Proof: routine (case split on `fx`). -/
 theorem jvpFx_congr {k : ℕ} (f : ℝ^[I] → ℝ^[J] → ℝ^[J]) (fp : ℝ^[I] → ℝ^[J])
     (hf : ∀ y b, f y b = fp y) (x : ℝ^[I]) (s : Stencil ℝ k) (fxb fxb' : ℝ^[J])
     (fx : Option (ℝ^[J])) (l : Fin k) (hl : s.offsets[l] = 0) :

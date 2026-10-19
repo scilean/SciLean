@@ -18,7 +18,7 @@ hold them.
 
 | Area | File | Offers (statements at `ℝ`) |
 |---|---|---|
-| Root finding | `SciLeanReborn/RootFinding.lean` | bisection, Brent, secant, Newton, Newton for systems, Newton–Krylov |
+| Root finding | `SciLeanReborn/RootFinding.lean` | bisection, Brent, secant, Newton, Newton for systems, Newton–Krylov (API skeleton) |
 | Quadrature | `SciLeanReborn/Quadrature.lean` | Gauss–Legendre, Gauss–Kronrod, Clenshaw–Curtis, trapezoid, adaptive integration |
 | Interpolation | `SciLeanReborn/Interpolation.lean` | 1D and 2D interpolation, splines, Chebyshev |
 | Optimization | `SciLeanReborn/Optimization.lean` | gradient descent, BFGS, L-BFGS, Newton, Nelder–Mead, 1D minimization |

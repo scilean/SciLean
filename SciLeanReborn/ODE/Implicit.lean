@@ -342,12 +342,13 @@ as data: the mass operator given to the solver must be `v ↦ Mmat v` (passing `
 and as data is a review question; the dense adapter needs entries). State: the last Jacobian and
 the factorization of the last `factor`. `jacobian st t x` stores `jac t x` and drops the
 factorization. `factor st hγ` assembles `W = Mmat - hγ J` and factors it once by
-`LinearAlgebra.LU.factor`: `converged` with the factorization stored, or `breakdown` when `LU.factor`
-returns `none`, a zero pivot (exactly singular `W` at `ℝ`, an exact `0` at `Float`;
+`LinearAlgebra.LU.factor`: `converged` with the factorization stored, or `breakdown` when
+`LU.factor` returns `none`, a zero pivot (exactly singular `W` at `ℝ`, an exact `0` at `Float`;
 GAP(N18): the test should be `|pivot| ≤ machinePrec · ‖W‖`). `solve st r tol dst` is
 `LinearAlgebra.LU.solve` on the stored factorization, status `converged`; `tol` is ignored (the
 solve is direct); without a factorization it returns `dst` unchanged with `breakdown`. The
-factorization is reused by every stage and Newton iteration until the next `jacobian` or `factor`. -/
+factorization is reused by every stage and Newton iteration until the next `jacobian` or
+`factor`. -/
 def StageSolver.dense (jac : R → R^[I] → R^[I, I]) (Mmat : R^[I, I]) :
     StageSolver R I (R^[I, I] × Option (LinearAlgebra.LU R I)) :=
   sorry

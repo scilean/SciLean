@@ -136,7 +136,8 @@ theorem backwardEuler_order : HasOrder ImplicitMethod.backwardEuler.aR
   sorry
 
 /-- The θ-method has order 1 for every `θ`. Proof: routine (`b = (1 - θ, θ)`). -/
-theorem theta_order (θ : ℝ) : HasOrder (ImplicitMethod.theta θ).aR (ImplicitMethod.theta θ).bR 1 := by
+theorem theta_order (θ : ℝ) :
+    HasOrder (ImplicitMethod.theta θ).aR (ImplicitMethod.theta θ).bR 1 := by
   sorry
 
 /-- The θ-method has order 2 iff `θ = ½`. Proof: routine (`∑ bᵢ cᵢ = θ`). -/
@@ -214,15 +215,15 @@ theorem esdirk43_stifflyAccurate :
 /-- Backward Euler: `R(z) = 1 / (1 - z)` for `z ≠ 1`.
 Proof: routine (`1 + z / (1 - z)`). -/
 theorem backwardEuler_stability (z : ℂ) (hz : z ≠ 1) :
-    stabilityFunction (Matrix.of ImplicitMethod.backwardEuler.aR) ImplicitMethod.backwardEuler.bR z =
-      1 / (1 - z) := by
+    stabilityFunction (Matrix.of ImplicitMethod.backwardEuler.aR)
+        ImplicitMethod.backwardEuler.bR z = 1 / (1 - z) := by
   sorry
 
 /-- Crank–Nicolson: `R(z) = (1 + z / 2) / (1 - z / 2)` for `z ≠ 2`.
 Proof: routine (`theta_stability` at `θ = ½`). -/
 theorem crankNicolson_stability (z : ℂ) (hz : z ≠ 2) :
-    stabilityFunction (Matrix.of ImplicitMethod.crankNicolson.aR) ImplicitMethod.crankNicolson.bR z =
-      (1 + z / 2) / (1 - z / 2) := by
+    stabilityFunction (Matrix.of ImplicitMethod.crankNicolson.aR)
+        ImplicitMethod.crankNicolson.bR z = (1 + z / 2) / (1 - z / 2) := by
   sorry
 
 /-- The θ-method: the stability function of the tableau is `thetaStability θ` away from the pole

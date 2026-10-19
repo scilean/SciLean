@@ -48,6 +48,10 @@ them (what they compute and what they guarantee).
 
 Usage: `SciLeanReborn/Examples.lean`, section "Finite differences".
 
+`Derivatives.jvp` and `jvpInPlace` (the Jacobian-vector product `Df(x) v` by a directional
+difference) were added for the matrix-free `Roots.newtonKrylov` by the owner's decision of
+2026-10-19; they are implemented, proved (`DerivativesSpec`) and tested like the rest of the area.
+
 The directory `FiniteDifferences/Internal/` holds the machine-written implementations (`Impl`),
 the Mathlib-only mathematics (`Theory`) and the correctness proofs (`Spec`) that the files above
 delegate to. It is not meant to be read; the statements in the `…Spec` files are the contract.

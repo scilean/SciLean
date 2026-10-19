@@ -31,13 +31,19 @@ Initial value problems `x' = f t x`, `x t0 = x0` on `[t0, t1]`, states in `R^[I]
   forms `solveImplicitFinal`, `solveImplicitFixedFinal` and the in-place
   `solveImplicitFinalInPlace`, `solveImplicitFixedFinalInPlace` they are defined from; the oracle
   adapters `StageSolver.dense` (LU) and `StageSolver.krylov` (GMRES) and `consistentInit` (a
-  consistent `x0` for semi-explicit index-1 DAEs, by Newton–Krylov).
+  consistent `x0` for semi-explicit index-1 DAEs, by Newton–Krylov); `stepBDF2`, one variable-step
+  BDF2 step. Skeleton (stiff ODE plan, Phase 1, awaiting the owner's review): the types, the
+  method data and the tableaus of `theta`, `backwardEuler`, `crankNicolson` and `sdirk2`, and the
+  pure solvers defined from the in-place ones are implemented; every other body is `sorry`, and
+  the ESDIRK coefficients are typed in Phase 4. The algorithms are fixed in the docstrings.
 * `ODE.ImplicitMethodsSpec` (skeleton): the statements about the methods of `ODE.Implicit` at
   `ℝ`, on the Mathlib-only Theory of DIRK and θ steps in mass-matrix form: the closed-form
   one-step relations, order conditions and stiff accuracy of the tableaus, stability functions and
   `R(∞)`, and the zero stability of variable-step BDF2.
 * `ODE.ImplicitSpec` (skeleton): the statements about the solvers of `ODE.Implicit` at `ℝ`
   (global errors, accepted steps, semi-explicit index-1 DAEs, the `…InPlace_eq` equalities).
+  Proofs are `sorry` except the stage residual bound and the `…InPlace_eq` equalities; the
+  `Proof: hard` statements are BDF2 zero stability and the DIRK and index-1 order theorems.
 
 Implemented: `Method.tableau`, `step`, `stepError`, `errorNorm`, the fixed-step solvers
 `solveFixed`, `solveFixedFinal` and `solveFixedFinalInPlace`, the adaptive solvers `solve`,

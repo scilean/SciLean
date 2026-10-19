@@ -135,7 +135,8 @@ of `ODE.ImplicitMethodsSpec` give `p = 2, 3, 4`), a `C^(p+1)`, `L`-Lipschitz `f`
 `y` of `M y' = f t y`, the DIRK iterates on the grid are within `C hᵖ` of `y t1` for small `h`
 (where `h L ‖M⁻¹‖ maxᵢ |aᵢᵢ| < 1` makes the stages unique).
 Proof: hard (`Theory.ODE.dirk_error_le`). -/
-theorem implicitDIRK_error_le {s : ℕ} (M : E ≃L[ℝ] E) (a : Fin s → Fin s → ℝ) (b c : Fin s → ℝ) (p : ℕ)
+theorem implicitDIRK_error_le {s : ℕ} (M : E ≃L[ℝ] E) (a : Fin s → Fin s → ℝ)
+    (b c : Fin s → ℝ) (p : ℕ)
     (hp : p ≤ 4) (hord : HasOrder a b p) (hc : ∀ i, c i = rowSum a i) (f : ℝ → E → E)
     (hf : ContDiff ℝ (p + 1) fun q : ℝ × E => f q.1 q.2) (L : NNReal)
     (hL : ∀ t, LipschitzWith L (f t)) (y : ℝ → E) (t0 t1 : ℝ) (ht : t0 ≤ t1)
@@ -298,10 +299,10 @@ variable {E₁ E₂ : Type*} [NormedAddCommGroup E₁] [NormedSpace ℝ E₁] [N
 /-- **Reduction to the underlying ODE** (Hairer–Wanner VI.1; unchecked): for a semi-explicit DAE
 with index 1 along `z = G y` (`G y` the only root of `g y`), a consistent `x = (y, G y)`, `h ≠ 0`
 and a tableau whose only explicit stage is the first, stages `zs` of the Z-form for
-`M = diag(1, 0)` with `zs i = 0` at an explicit stage are consistent, `(x + zs i).2 = G (x + zs i).1`,
-and their `y`-parts are the stages of the same tableau for the underlying ODE `y' = f(y, G y)`
-(with `M = 1`); for a stiffly accurate tableau the step `x + zs last` is then consistent and its
-`y`-part is the DIRK step of the underlying ODE.
+`M = diag(1, 0)` with `zs i = 0` at an explicit stage are consistent,
+`(x + zs i).2 = G (x + zs i).1`, and their `y`-parts are the stages of the same tableau for the
+underlying ODE `y' = f(y, G y)` (with `M = 1`); for a stiffly accurate tableau the step
+`x + zs last` is then consistent and its `y`-part is the DIRK step of the underlying ODE.
 Proof: planned (the algebraic rows give `h ∑ⱼ≤ᵢ aᵢⱼ g(Yⱼ, Zⱼ) = 0`, so `g(Yᵢ, Zᵢ) = 0` by
 induction since `aᵢᵢ ≠ 0`, and `Zᵢ = G Yᵢ`). -/
 theorem dirk_indexOne_reduction {s : ℕ} (f : E₁ → E₂ → E₁) (g : E₁ → E₂ → E₂) (G : E₁ → E₂)

@@ -23,6 +23,10 @@ Scalar equations `f x = 0` and square systems `F x = 0`, `F : R^[I] → R^[I]`.
   backtracking line search and a finite-difference Jacobian-vector product when none is given.
   The statements are in `NewtonKrylovSpec`: the residual bookkeeping and monotonicity, the first
   step as an inexact Newton step, and local convergence to a regular root.
+  Skeleton (stiff ODE plan, Phase 1): `newtonKrylovInPlace` has the algorithm in its docstring and
+  a `sorry` body (`newtonKrylov` is defined from it); the statements are `sorry` except
+  `newtonKrylovInPlace_eq`, and local convergence is `Proof: hard`. The finite-difference
+  Jacobian-vector product is `FinDiff.Derivatives.jvpInPlace`.
 
 Every function is total: failure is reported in `Result.status`, never by `panic`.
 -/

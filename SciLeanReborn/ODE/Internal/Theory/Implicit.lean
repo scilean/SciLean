@@ -16,7 +16,8 @@ operator `M : E →L[ℝ] E` on a real normed space `E`, in the Z-form of Hairer
 (unchecked, from memory): the stages are the increments `zᵢ = Xᵢ - x`, with
 `M zᵢ = h • ∑ⱼ≤ᵢ aᵢⱼ • f (t + cⱼ h) (x + zⱼ)`. Definitions, the stage residual bound
 `stage_residual_le` (proved) and the convergence of DIRK methods from their order conditions
-`dirk_error_le` (`Proof: hard`); the other theorems come with the statements of `ODE.ImplicitSpec`. Mathlib only: no NumLean.
+`dirk_error_le` (`Proof: hard`); the other theorems come with the statements of `ODE.ImplicitSpec`.
+Mathlib only: no NumLean.
 
 * `IsDIRKStages`, `IsDIRKStep`: the stage and step relations (any `M`, singular included).
 * `IsThetaStep`: the θ step `M (y - x) = h • (θ • f (t + h) y + (1 - θ) • f t x)`.
@@ -155,7 +156,8 @@ def IsStifflyAccurate (a : Fin s → Fin s → ℝ) (b : Fin s → ℝ) : Prop :
 /-! ## The stage residual bound and convergence -/
 
 /-- **Stage equation residual** (`design.md` §5). Let `zs` solve the stage equation
-`M z - hγ • g z = rhs` exactly, with `g` `L`-Lipschitz (for a DIRK stage `g z = f (t + cᵢ h) (x + z)`,
+`M z - hγ • g z = rhs` exactly, with `g` `L`-Lipschitz (for a DIRK stage
+`g z = f (t + cᵢ h) (x + z)`,
 `hγ = h aᵢᵢ`, `rhs` the earlier stages), and let `z` solve it up to a residual of norm `≤ r`. If
 `|hγ| L ‖M⁻¹‖ < 1`, then `‖z - zs‖ ≤ ‖M⁻¹‖ r / (1 - |hγ| L ‖M⁻¹‖)`. This is where the Newton
 tolerance meets the ODE error: for `M = 1` and backward Euler, `‖y - y*‖ ≤ r / (1 - h L)`.

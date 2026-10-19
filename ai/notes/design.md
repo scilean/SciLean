@@ -779,6 +779,21 @@ the ODE's.
   converges to the unique zero in the ball, error ≤ `θᵏ/(1−θ)·‖Δ₀‖` (proved; this is the theorem
   the implicit ODE steps use).
 
+*As built (stiff plan Phase 1 skeleton): Newton–Krylov.* `Roots.newtonKrylovInPlace` / `newtonKrylov`
+(`RootFinding/NewtonKrylov.lean`; `NewtonKrylov.Config`, `Status`, `Result` in `Types.lean`) fix
+the matrix-free inexact Newton method for `F x = 0` in the docstring; the bodies are `sorry`
+until Phase 2 of the stiff plan. Each iteration solves `J(xₖ) s = −F xₖ` by `LinearAlgebra.gmresInPlace`
+(right preconditioner `M`, zero guess, `rtol = ηₖ`), backtracks on `‖F‖` by halving with the
+sufficient-decrease test `‖F(x + λ s)‖ ≤ (1 − c λ (1 − ηₖ)) ‖F x‖`, and takes the forcing term by
+Eisenstat–Walker choice 2 with its safeguards, capped by `etaMax < 1` (formulas written from
+memory, marked unchecked). The Jacobian-vector product is the user's, or `FinDiff.Derivatives.jvpInPlace`
+(`forward1`, step `√machinePrec (1 + ‖x‖)/‖v‖`, the stored `F xₖ`: one evaluation per product).
+Theory (`Internal/Theory/NewtonKrylov.lean`): the inexact Newton condition and the
+Dembo–Eisenstat–Steihaug local convergence theorem (`Proof: hard`). The statements
+(`NewtonKrylovSpec.lean`): the result carries `F x` and `‖F x‖`, a converged run passes the
+residual test, the residual never increases, the first iterate is a damped inexact Newton step,
+and local convergence to a regular root.
+
 ### 5.3 Interpolation, domains and grids
 
 **Domains and maps** (`Domain/`), the vision's second layer:
@@ -1089,6 +1104,30 @@ The pure examples (`lotkaVolterraFinal`, `lotkaVolterraRK4Final`, `lotkaVolterra
 `lotkaVolterraStep`, `lotkaVolterraStepError`, `lotkaVolterraErrorNorm`) cover the entry points that
 had none. No new NumLean gap came up in this phase.
 
+*As built (stiff plan Phase 1 skeleton): implicit methods.* `ODE/Implicit.lean` and the
+types in `ODE/Types.lean` add the mass-matrix problem `M x' = f t x` (constant linear `M`,
+singular for semi-explicit DAEs) with the methods `ImplicitMethod` (`theta`, `backwardEuler`,
+`crankNicolson`, `sdirk2`, `esdirk32`, `esdirk43`, `bdf`, `customDIRK`; tableaus as data, the θ
+family as a two-stage ESDIRK) and a stage-solver oracle `StageSolver R I σ` with the split
+`jacobian` / `factor` / `solve`: the nonlinear stage equations `M z − h aᵢᵢ f(t + cᵢ h, x + z) =
+rhs` are solved by simplified Newton (rate `Θ = ‖Δₖ‖/‖Δₖ₋₁‖`, the divergence and slow-convergence
+tests of `stepImplicit`'s docstring), the oracle solves `W δ = r` with `W = M − hγ J` frozen
+per step. The adapters are `StageSolver.dense` (LU of `Mmat − hγ J`, once per `(hγ, J)`) and
+`StageSolver.krylov` (GMRES with right preconditioning, `tol ↦ rtol`); `consistentInit` solves the
+algebraic equations of an index-1 DAE by Newton–Krylov. Solvers: `solveImplicit`,
+`solveImplicitFixed`, the final-state `solveImplicitFinal`, `solveImplicitFixedFinal` and their
+in-place forms; error estimates by step doubling (θ family), the filtered embedded pair
+(`W⁻¹ ∑ (bᵢ − b̂ᵢ) gᵢ`, SDIRK/ESDIRK) and the predictor–corrector difference (BDF); the
+elementary step controller of the explicit solver with a `keepStep` dead zone for factorization
+reuse. The bodies are `sorry` until Phases 2–6. Theory (Mathlib only,
+`Internal/Theory/{Implicit,ImplicitStability,BDF,DAE}.lean`): the DIRK and θ step relations, the
+order conditions and stiff accuracy as real identities, the stability function, variable-step
+BDF2 and its zero stability, the semi-explicit DAE and `IsIndexOne`. Statements
+(`ImplicitMethodsSpec.lean`, `ImplicitSpec.lean`): closed forms of the one-step relations, orders,
+stability functions and `R(∞)`, the stage residual bound `‖z − zs‖ ≤ ‖M⁻¹‖ r/(1 − |hγ| L ‖M⁻¹‖)`
+(proved), global errors, the accepted-step characterization, the index-1 reduction and
+convergence. `Proof: hard`: BDF2 zero stability, the DIRK and index-1 order theorems.
+
 ### 5.6 Optimization
 
 Optim.jl's architecture, as ported to SciLean (`SciLean/Numerics/Optimization/Optimjl/`), kept;
@@ -1274,6 +1313,9 @@ Sherman–Morrison); the cyclic solve of `LinearAlgebra` (closures in its `Tenso
 | Root finding | Linear solves | Newton systems |
 | ODE | Root finding | implicit stages (`SimplifiedNewton`), event location (`Brent` on dense output) |
 | ODE | Linear solves | `W = I − hγJ` factorized once per step |
+| ODE (implicit, stiff plan) | Linear solves | `StageSolver.dense`: LU of `Mmat − hγ J` through `LinearAlgebra.LU.factor` / `solve`; `StageSolver.krylov`: `gmresInPlace` on `v ↦ M v − hγ J v` |
+| ODE (implicit, stiff plan) | Root finding | `consistentInit` by `newtonKrylov` on the algebraic equations |
+| Root finding (Newton–Krylov) | Linear solves, Finite differences | inner solves by `gmresInPlace`; the fallback Jacobian-vector product `FinDiff.Derivatives.jvpInPlace` (imports only `FiniteDifferences.Derivatives`) |
 | ODE | Interpolation | dense output (`CubicHermite`, DP5 continuous extension) → `ODESolution` is an `Interp1D` |
 | ODE | Quadrature | integrals of the solution via `Interp1D.integral` or `Quad.integrate` on dense output |
 | Optimization | Interpolation | cubic/quadratic interpolation steps in line searches (`CubicHermite` minimizer) |
