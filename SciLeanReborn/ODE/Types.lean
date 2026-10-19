@@ -340,11 +340,11 @@ inductive ImplicitStatus where
   | success
   /-- The attempt budget `maxSteps` ran out. -/
   | maxSteps
-  /-- The error controller asked for `|h| < minStep`; that step is not accepted. -/
+  /-- The error controller, or the `h / 4` after a Newton failure, asked for `|h| < minStep`. -/
   | stepTooSmall
   /-- `maxNewtonFailures` consecutive Newton failures on one step (divergence `Θ ≥ 1`, too slow
-  convergence, `kmax` iterations), one whose `h / 4` is below `minStep`, or one in
-  `solveImplicitFixed`, which cannot reduce `h`. -/
+  convergence, `kmax` iterations), or one in `solveImplicitFixed` (which cannot reduce `h`)
+  after its retry with a fresh Jacobian. -/
   | newtonFailed
   /-- As `newtonFailed`, but the last failure was the oracle's `breakdown`. -/
   | oracleFailed

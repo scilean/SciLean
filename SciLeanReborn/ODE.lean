@@ -24,7 +24,10 @@ Initial value problems `x' = f t x`, `x t0 = x0` on `[t0, t1]`, states in `R^[I]
 * `step`, `stepError`, `errorNorm`: one step, its error estimate and the acceptance test.
 * `ODE.Implicit` (skeleton): mass-matrix problems `M x' = f t x` with the implicit methods
   `ImplicitMethod` (θ-method, SDIRK/ESDIRK, BDF) and a stage-solver oracle `StageSolver`; the
-  method data (`ImplicitMethod.tableau?`, …) and one step `stepImplicit` by simplified Newton.
+  method data (`ImplicitMethod.tableau?`, …), one step `stepImplicit` by simplified Newton,
+  the adaptive and fixed-step solvers `solveImplicit`, `solveImplicitFixed`, their final-state
+  forms `solveImplicitFinal`, `solveImplicitFixedFinal` and the in-place
+  `solveImplicitFinalInPlace`, `solveImplicitFixedFinalInPlace` they are defined from.
 
 Implemented: `Method.tableau`, `step`, `stepError`, `errorNorm`, the fixed-step solvers
 `solveFixed`, `solveFixedFinal` and `solveFixedFinalInPlace`, the adaptive solvers `solve`,
