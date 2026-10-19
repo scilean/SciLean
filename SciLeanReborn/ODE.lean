@@ -31,7 +31,8 @@ Initial value problems `x' = f t x`, `x t0 = x0` on `[t0, t1]`, states in `R^[I]
   forms `solveImplicitFinal`, `solveImplicitFixedFinal` and the in-place
   `solveImplicitFinalInPlace`, `solveImplicitFixedFinalInPlace` they are defined from; the oracle
   adapters `StageSolver.dense` (LU) and `StageSolver.krylov` (GMRES); `stepBDF2`, one
-  variable-step BDF2 step. The mass operator `M` is assumed invertible (singular `M`, i.e. DAEs, is
+  variable-step BDF2 step. `M` lives only in the oracle (`StageSolver.applyMass`; the adapters take the mass operator,
+  default the identity). The mass operator `M` is assumed invertible (singular `M`, i.e. DAEs, is
   left to a later plan). Skeleton (stiff ODE plan, Phase 1, awaiting the owner's review): the types, the
   method data and the tableaus of `theta`, `backwardEuler`, `crankNicolson` and `sdirk2`, and the
   pure solvers defined from the in-place ones are implemented; every other body is `sorry`, and

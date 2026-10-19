@@ -101,7 +101,8 @@ theorem sdirk2_step (M : ℝ^[I] →L[ℝ] ℝ^[I]) (hM : Function.Injective M)
 
 /-- `stepImplicit` with an exact oracle on a linear problem satisfies the θ relation exactly,
 because one simplified-Newton iteration is exact. Let `f t x = A x + g t`, `M` the operator of the
-matrix `Mmat`, and the dense oracle (`StageSolver.dense`) get the exact Jacobian `A` and `Mmat`;
+matrix `Mmat`, and the dense oracle `StageSolver.dense` get the exact Jacobian `A` and the mass
+operator `mass` (in place, `mass v dst = Mmat v`, so the oracle's `M` is `M`);
 let `Mmat - h θ A` be invertible and `θ ≠ 0`, `2 ≤ cfg.kmax`. Then the step succeeds and the new
 point `res.x` at `res.t = t + h` is a θ step: `IsThetaStep M θ f t h x res.x`.
 Proof: routine (the second Newton increment is `0`, which passes the rounding test of the
@@ -110,10 +111,10 @@ stiff accuracy gives `x₁ = x + z₁`). -/
 theorem stepImplicit_theta_linear (Amat Mmat : ℝ^[I, I]) (g : ℝ → ℝ^[I]) (θ t h eta : ℝ)
     (x : ℝ^[I]) (cfg : ImplicitConfig ℝ) (f : ℝ → ℝ^[I] → ℝ^[I])
     (hf : ∀ t x, f t x = Amat *ᵥ x + g t) (M : ℝ^[I] →L[ℝ] ℝ^[I]) (hM : ∀ v, M v = Mmat *ᵥ v)
+    (mass : ℝ^[I] → ℝ^[I] → ℝ^[I]) (hmass : ∀ v dst, mass v dst = M v)
     (hθ : θ ≠ 0) (hk : 2 ≤ cfg.kmax)
     (hW : IsUnit (Tensor.matrixEquiv (K := ℝ) Mmat - (h * θ) • Tensor.matrixEquiv (K := ℝ) Amat)) :
-    let res := (stepImplicit f t h x (.theta θ) (StageSolver.dense (fun _ _ => Amat) Mmat) cfg
-      (fun v => Mmat *ᵥ v) eta).1
+    let res := (stepImplicit f t h x (.theta θ) (StageSolver.dense (fun _ _ => Amat) mass) cfg eta).1
     res.status = .success ∧ res.t = t + h ∧ IsThetaStep M θ f t h x res.x := by
   sorry
 

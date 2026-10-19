@@ -242,9 +242,9 @@ inductive ImplicitMethod (R : Type) {Rs : ℕ → Type} [RealModelOps R Rs] wher
   | customDIRK {s : ℕ} (tableau : ImplicitTableau R s) (order : ℕ)
 
 /-- The **stage-solver oracle**: a linear solver for `W = M - hγ J` with `J ≈ ∂f/∂x (t, x)` frozen
-at a point `(t, x)`, threading a state `σ` (Jacobian, factorization, preconditioner). `M` and the
-Jacobian (or JVP) of `f` are part of the oracle (as matrices for a dense adapter, as operators for
-a Krylov one); `M` must be the mass operator given to the solver. The preparation is split in two
+at a point `(t, x)`, threading a state `σ` (Jacobian, factorization, preconditioner). The mass
+operator `M` (linear and invertible) and the Jacobian (or JVP) of `f` are part of the oracle, so
+`M` has one source of truth: the solver applies `M` only through `applyMass`. The preparation is split in two
 so that work is reused (Hairer–Wanner IV.8): `jacobian` at most once per step, kept across steps
 while Newton converges fast (`ImplicitConfig.jacobianRate`); `factor` once per step (per
 distinct `aᵢᵢ` of a general DIRK) and when `h` changes, so a dense adapter does one LU per
@@ -254,7 +254,7 @@ distinct `aᵢᵢ` of a general DIRK) and when `h` changes, so a dense adapter d
 (the solver keeps no other reference), so the oracle may update it in place; `init` is the state
 before the first call. `x` and `r` are borrowed (copy `x` to keep it). `dst` is a solver-owned
 buffer whose entries on entry are not read (the initial guess is `0`); `solve` writes `δ` into it
-and returns it. `solve` only reads the state.
+and returns it, as does `applyMass`. `solve` and `applyMass` only read the state.
 
 **Tolerance.** `solve st r tol dst` returns `δ` with `‖r - W δ‖₂ ≤ tol * ‖r‖₂`, a relative
 residual in the Euclidean norm (a forcing term, as `rtol` of `gmres`); a direct solver may ignore
@@ -269,6 +269,11 @@ structure StageSolver (R : Type) {Rs : ℕ → Type} [RealModelOps R Rs] (I : Ty
     [IndexType I nI] (σ : Type) where
   /-- The state before the first `jacobian` call. -/
   init : σ
+  /-- `applyMass v dst` writes `M v` into the solver-owned `dst` and returns it (the entries of
+  `dst` on entry are not read; `v` is borrowed). `M` must be linear and invertible: the identity,
+  an SPD FEM mass matrix or a lumped diagonal one. It is the only way the solvers apply `M`: in the
+  Newton residual, in the recovery of the `gᵢ`, and in the error filter. -/
+  applyMass : (v : R^[I]) → (dst : R^[I]) → R^[I]
   /-- `jacobian st t x` evaluates (or records, for a matrix-free oracle) the Jacobian
   `∂f/∂x (t, x)` into the state. A factorization in `st` is invalid afterwards. -/
   jacobian : (st : σ) → (t : R) → (x : R^[I]) → σ

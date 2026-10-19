@@ -62,27 +62,30 @@ section StepResidual
 variable {I : Type} {nI : ℕ} [IndexType I nI]
 
 /-- The residual bound for the output of `stepImplicit` with backward Euler, for an invertible
-`M`, whatever the oracle, the Newton outcome and `cfg`: with the residual
+`M` (the oracle's mass operator, `hM`), whatever the Newton outcome and `cfg`: with the residual
 `r = ‖M (y - x) - h f (t + h) y‖` of the stage equation at `y = res.x`, and `ys` the exact step
 (`IsThetaStep M 1 f t h x ys`), `‖y - ys‖ ≤ ‖M⁻¹‖ r / (1 - h L ‖M⁻¹‖)` for an `L`-Lipschitz
 `f (t + h)`, `0 ≤ h` and `h L ‖M⁻¹‖ < 1`.
 Proof: routine (`implicitStage_residual_le` with `z = y - x`, `zs = ys - x`, `rhs = 0`). -/
 theorem stepImplicit_backwardEuler_residual_le {σ : Type} (M : ℝ^[I] ≃L[ℝ] ℝ^[I])
     (f : ℝ → ℝ^[I] → ℝ^[I]) (t h eta : ℝ) (x ys : ℝ^[I]) (oracle : StageSolver ℝ I σ)
-    (cfg : ImplicitConfig ℝ) (L : NNReal) (hL : LipschitzWith L (f (t + h))) (hh : 0 ≤ h)
+    (cfg : ImplicitConfig ℝ) (hM : ∀ v dst, oracle.applyMass v dst = M v) (L : NNReal)
+    (hL : LipschitzWith L (f (t + h))) (hh : 0 ≤ h)
     (hc : h * L * ‖(M.symm : ℝ^[I] →L[ℝ] ℝ^[I])‖ < 1)
     (hys : IsThetaStep (M : ℝ^[I] →L[ℝ] ℝ^[I]) 1 f t h x ys) :
-    let y := (stepImplicit f t h x .backwardEuler oracle cfg (fun v => M v) eta).1.x
+    let y := (stepImplicit f t h x .backwardEuler oracle cfg eta).1.x
     ‖y - ys‖ ≤ ‖(M.symm : ℝ^[I] →L[ℝ] ℝ^[I])‖ * ‖M (y - x) - h • f (t + h) y‖ /
       (1 - h * L * ‖(M.symm : ℝ^[I] →L[ℝ] ℝ^[I])‖) := by
   sorry
 
-/-- The same for `M = 1` (the default): `‖y - ys‖ ≤ r / (1 - h L)` with
+/-- The same for the identity mass (`oracle.applyMass v dst = v`, the default of the adapters):
+`‖y - ys‖ ≤ r / (1 - h L)` with
 `r = ‖y - x - h f (t + h) y‖`, the bound of `design.md` §5.
 Proof: routine (`stepImplicit_backwardEuler_residual_le` with `M = 1`, `‖1‖ ≤ 1`). -/
 theorem stepImplicit_backwardEuler_residual_le_one {σ : Type} (f : ℝ → ℝ^[I] → ℝ^[I])
     (t h eta : ℝ) (x ys : ℝ^[I]) (oracle : StageSolver ℝ I σ) (cfg : ImplicitConfig ℝ)
-    (L : NNReal) (hL : LipschitzWith L (f (t + h))) (hh : 0 ≤ h) (hc : h * L < 1)
+    (hM : ∀ v dst, oracle.applyMass v dst = v) (L : NNReal) (hL : LipschitzWith L (f (t + h)))
+    (hh : 0 ≤ h) (hc : h * L < 1)
     (hys : ys - x = h • f (t + h) ys) :
     let y := (stepImplicit f t h x .backwardEuler oracle cfg).1.x
     ‖y - ys‖ ≤ ‖y - x - h • f (t + h) y‖ / (1 - h * L) := by
@@ -157,10 +160,11 @@ section Solvers
 variable {I : Type} {nI : ℕ} [IndexType I nI] {σ : Type}
 
 /-- The oracle `S` with prepared states: `factor _ hγ` returns `P hγ` (status `converged`),
-`jacobian` does nothing, and `solve` is `S.solve`. An accepted step of the solvers is a step of
+`jacobian` does nothing, and `solve` and `applyMass` are those of `S`. An accepted step of the solvers is a step of
 `stepImplicit` (or `stepBDF2`) with such an oracle, whatever Jacobian reuse prepared the states. -/
 def StageSolver.prepared (S : StageSolver ℝ I σ) (P : ℝ → σ) : StageSolver ℝ I σ where
   init := P 0
+  applyMass := S.applyMass
   jacobian := fun st _ _ => st
   factor := fun _ hγ => (P hγ, .converged)
   solve := S.solve
@@ -174,22 +178,22 @@ some starting rates `η`, `y` is
   startup), or
 * for `bdf`, one `stepBDF2` step with ratio `h / (t - tp)` from some predictor;
 each with status `success`. -/
-def IsImplicitSolverStep (f : ℝ → ℝ^[I] → ℝ^[I]) (M : ℝ^[I] → ℝ^[I]) (method : ImplicitMethod ℝ)
+def IsImplicitSolverStep (f : ℝ → ℝ^[I] → ℝ^[I]) (method : ImplicitMethod ℝ)
     (oracle : StageSolver ℝ I σ) (cfg : ImplicitConfig ℝ) (tp : ℝ) (xp : ℝ^[I]) (t h : ℝ)
     (x y : ℝ^[I]) : Prop :=
   ∃ P : ℝ → σ, (∀ hγ, ∃ st, (oracle.factor st hγ).1 = P hγ) ∧
-    ((∃ η, (stepImplicit f t h x method (oracle.prepared P) cfg M η).1.status = .success ∧
-        (stepImplicit f t h x method (oracle.prepared P) cfg M η).1.x = y) ∨
+    ((∃ η, (stepImplicit f t h x method (oracle.prepared P) cfg η).1.status = .success ∧
+        (stepImplicit f t h x method (oracle.prepared P) cfg η).1.x = y) ∨
       (∃ m : ImplicitMethod ℝ, (m = method ∨ m = .backwardEuler) ∧ ∃ (η₁ η₂ : ℝ) (xm : ℝ^[I]),
-        (stepImplicit f t (h / 2) x m (oracle.prepared P) cfg M η₁).1.status = .success ∧
-        (stepImplicit f t (h / 2) x m (oracle.prepared P) cfg M η₁).1.x = xm ∧
-        (stepImplicit f (t + h / 2) (h / 2) xm m (oracle.prepared P) cfg M η₂).1.status =
+        (stepImplicit f t (h / 2) x m (oracle.prepared P) cfg η₁).1.status = .success ∧
+        (stepImplicit f t (h / 2) x m (oracle.prepared P) cfg η₁).1.x = xm ∧
+        (stepImplicit f (t + h / 2) (h / 2) xm m (oracle.prepared P) cfg η₂).1.status =
           .success ∧
-        (stepImplicit f (t + h / 2) (h / 2) xm m (oracle.prepared P) cfg M η₂).1.x = y) ∨
+        (stepImplicit f (t + h / 2) (h / 2) xm m (oracle.prepared P) cfg η₂).1.x = y) ∨
       (method.isBDF = true ∧ ∃ (xpred : ℝ^[I]) (η : ℝ),
-        (stepBDF2 f t h (h / (t - tp)) xp x xpred (oracle.prepared P) cfg M η).1.status =
+        (stepBDF2 f t h (h / (t - tp)) xp x xpred (oracle.prepared P) cfg η).1.status =
           .success ∧
-        (stepBDF2 f t h (h / (t - tp)) xp x xpred (oracle.prepared P) cfg M η).1.x = y))
+        (stepBDF2 f t h (h / (t - tp)) xp x xpred (oracle.prepared P) cfg η).1.x = y))
 
 /-- **Every accepted step of `solveImplicit` is a solver step**: the result starts at
 `(t0, x0)`, and each accepted point is an `IsImplicitSolverStep` from the previous one (the
@@ -199,19 +203,19 @@ attempt is not part of the statement (its estimate is internal to the solver). F
 Proof: planned (loop invariant: a point is appended only after an attempt succeeded). -/
 theorem solveImplicit_accepted (f : ℝ → ℝ^[I] → ℝ^[I]) (t0 t1 : ℝ) (x0 : ℝ^[I])
     (method : ImplicitMethod ℝ) (oracle : StageSolver ℝ I σ) (cfg : ImplicitConfig ℝ)
-    (M : ℝ^[I] → ℝ^[I]) (r : ImplicitResult ℝ (ℝ^[I]))
-    (hr : r = solveImplicit f t0 t1 x0 method oracle cfg M) :
+    (r : ImplicitResult ℝ (ℝ^[I]))
+    (hr : r = solveImplicit f t0 t1 x0 method oracle cfg) :
     r.ts[0]! = t0 ∧ r.xs[0]! = x0 ∧
     ∀ i, i + 1 < r.ts.size →
-      IsImplicitSolverStep f M method oracle cfg r.ts[i - 1]! r.xs[i - 1]! r.ts[i]!
+      IsImplicitSolverStep f method oracle cfg r.ts[i - 1]! r.xs[i - 1]! r.ts[i]!
         (r.ts[i + 1]! - r.ts[i]!) r.xs[i]! r.xs[i + 1]! := by
   sorry
 
 /-- `ts` and `xs` of `solveImplicit` have `steps + 1` entries. Proof: planned. -/
 theorem solveImplicit_sizes (f : ℝ → ℝ^[I] → ℝ^[I]) (t0 t1 : ℝ) (x0 : ℝ^[I])
     (method : ImplicitMethod ℝ) (oracle : StageSolver ℝ I σ) (cfg : ImplicitConfig ℝ)
-    (M : ℝ^[I] → ℝ^[I]) (r : ImplicitResult ℝ (ℝ^[I]))
-    (hr : r = solveImplicit f t0 t1 x0 method oracle cfg M) :
+    (r : ImplicitResult ℝ (ℝ^[I]))
+    (hr : r = solveImplicit f t0 t1 x0 method oracle cfg) :
     r.ts.size = r.steps + 1 ∧ r.xs.size = r.ts.size := by
   sorry
 
@@ -219,8 +223,8 @@ theorem solveImplicit_sizes (f : ℝ → ℝ^[I] → ℝ^[I]) (t0 t1 : ℝ) (x0 
 Proof: planned (the last step is shortened to end at `t1`). -/
 theorem solveImplicit_success_end (f : ℝ → ℝ^[I] → ℝ^[I]) (t0 t1 : ℝ) (x0 : ℝ^[I])
     (method : ImplicitMethod ℝ) (oracle : StageSolver ℝ I σ) (cfg : ImplicitConfig ℝ)
-    (M : ℝ^[I] → ℝ^[I]) (r : ImplicitResult ℝ (ℝ^[I]))
-    (hr : r = solveImplicit f t0 t1 x0 method oracle cfg M) (hsucc : r.status = .success) :
+    (r : ImplicitResult ℝ (ℝ^[I]))
+    (hr : r = solveImplicit f t0 t1 x0 method oracle cfg) (hsucc : r.status = .success) :
     r.t = t1 ∧ r.ts.back! = t1 ∧ r.x = r.xs.back! := by
   sorry
 
@@ -228,8 +232,8 @@ theorem solveImplicit_success_end (f : ℝ → ℝ^[I] → ℝ^[I]) (t0 t1 : ℝ
 for `t0 = t1` there is only `t0`. Proof: planned. -/
 theorem solveImplicit_ts_strictMono (f : ℝ → ℝ^[I] → ℝ^[I]) (t0 t1 : ℝ) (x0 : ℝ^[I])
     (method : ImplicitMethod ℝ) (oracle : StageSolver ℝ I σ) (cfg : ImplicitConfig ℝ)
-    (M : ℝ^[I] → ℝ^[I]) (r : ImplicitResult ℝ (ℝ^[I]))
-    (hr : r = solveImplicit f t0 t1 x0 method oracle cfg M) :
+    (r : ImplicitResult ℝ (ℝ^[I]))
+    (hr : r = solveImplicit f t0 t1 x0 method oracle cfg) :
     r.ts[0]! = t0 ∧ (∀ i, i < r.ts.size → r.ts[i]! ∈ Set.uIcc t0 t1) ∧
     (∀ i, i + 1 < r.ts.size → 0 < (t1 - t0) * (r.ts[i + 1]! - r.ts[i]!)) ∧
     (t0 = t1 → r.ts.size = 1) := by
@@ -241,12 +245,12 @@ status is `success`, `newtonFailed` or `oracleFailed`, and a success stores all 
 and ends at `t1`. Proof: planned (induction on the steps). -/
 theorem solveImplicitFixed_grid (f : ℝ → ℝ^[I] → ℝ^[I]) (t0 t1 : ℝ) (x0 : ℝ^[I]) (steps : ℕ)
     (hsteps : 0 < steps) (method : ImplicitMethod ℝ) (oracle : StageSolver ℝ I σ)
-    (cfg : ImplicitConfig ℝ) (M : ℝ^[I] → ℝ^[I]) (r : ImplicitResult ℝ (ℝ^[I]))
-    (hr : r = solveImplicitFixed f t0 t1 x0 steps method oracle cfg M) :
+    (cfg : ImplicitConfig ℝ) (r : ImplicitResult ℝ (ℝ^[I]))
+    (hr : r = solveImplicitFixed f t0 t1 x0 steps method oracle cfg) :
     r.ts.size = r.steps + 1 ∧ r.xs.size = r.ts.size ∧ r.ts.size ≤ steps + 1 ∧
     (∀ n, n < r.ts.size → r.ts[n]! = t0 + n * ((t1 - t0) / steps)) ∧ r.xs[0]! = x0 ∧
     (∀ n, n + 1 < r.ts.size →
-      IsImplicitSolverStep f M method oracle cfg r.ts[n - 1]! r.xs[n - 1]! r.ts[n]!
+      IsImplicitSolverStep f method oracle cfg r.ts[n - 1]! r.xs[n - 1]! r.ts[n]!
         ((t1 - t0) / steps) r.xs[n]! r.xs[n + 1]!) ∧
     (r.status = .success ∨ r.status = .newtonFailed ∨ r.status = .oracleFailed) ∧
     (r.status = .success → r.ts.size = steps + 1 ∧ r.t = t1 ∧ r.x = r.xs.back!) := by
@@ -256,18 +260,16 @@ theorem solveImplicitFixed_grid (f : ℝ → ℝ^[I] → ℝ^[I]) (t0 t1 : ℝ) 
 point, the status and every count agree. Proof: planned (the loops are the same; the storing one
 appends to the arrays). -/
 theorem solveImplicitFinal_eq (f : ℝ → ℝ^[I] → ℝ^[I]) (t0 t1 : ℝ) (x0 : ℝ^[I])
-    (method : ImplicitMethod ℝ) (oracle : StageSolver ℝ I σ) (cfg : ImplicitConfig ℝ)
-    (M : ℝ^[I] → ℝ^[I]) :
-    solveImplicitFinal f t0 t1 x0 method oracle cfg M =
-      (solveImplicit f t0 t1 x0 method oracle cfg M).final := by
+    (method : ImplicitMethod ℝ) (oracle : StageSolver ℝ I σ) (cfg : ImplicitConfig ℝ) :
+    solveImplicitFinal f t0 t1 x0 method oracle cfg =
+      (solveImplicit f t0 t1 x0 method oracle cfg).final := by
   sorry
 
 /-- `solveImplicitFixedFinal` is `solveImplicitFixed` without the arrays. Proof: planned. -/
 theorem solveImplicitFixedFinal_eq (f : ℝ → ℝ^[I] → ℝ^[I]) (t0 t1 : ℝ) (x0 : ℝ^[I]) (steps : ℕ)
-    (method : ImplicitMethod ℝ) (oracle : StageSolver ℝ I σ) (cfg : ImplicitConfig ℝ)
-    (M : ℝ^[I] → ℝ^[I]) :
-    solveImplicitFixedFinal f t0 t1 x0 steps method oracle cfg M =
-      (solveImplicitFixed f t0 t1 x0 steps method oracle cfg M).final := by
+    (method : ImplicitMethod ℝ) (oracle : StageSolver ℝ I σ) (cfg : ImplicitConfig ℝ) :
+    solveImplicitFixedFinal f t0 t1 x0 steps method oracle cfg =
+      (solveImplicitFixed f t0 t1 x0 steps method oracle cfg).final := by
   sorry
 
 end Solvers
@@ -279,27 +281,23 @@ section InPlace
 variable {R : Type} {Rs : ℕ → Type} [RealModelOps R Rs] {I : Type} {nI : ℕ} [IndexType I nI]
   {σ : Type}
 
-/-- An in-place right-hand side and mass operator that ignore their buffers and compute `fp t x`
-and `Mp v` give `solveImplicitFinal fp … Mp`. Proof: routine (`funext`, then `rfl`). -/
+/-- An in-place right-hand side that ignores its buffer and computes `fp t x` gives
+`solveImplicitFinal fp …` (the mass is the oracle's, the same on both sides). Proof: routine (`funext`, then `rfl`). -/
 theorem solveImplicitFinalInPlace_eq (f : R → R^[I] → R^[I] → R^[I]) (fp : R → R^[I] → R^[I])
-    (hf : ∀ t x dx, f t x dx = fp t x) (M : R^[I] → R^[I] → R^[I]) (Mp : R^[I] → R^[I])
-    (hM : ∀ v dst, M v dst = Mp v) (t0 t1 : R) (x0 : R^[I]) (method : ImplicitMethod R)
+    (hf : ∀ t x dx, f t x dx = fp t x) (t0 t1 : R) (x0 : R^[I]) (method : ImplicitMethod R)
     (oracle : StageSolver R I σ) (cfg : ImplicitConfig R) :
-    solveImplicitFinalInPlace f t0 t1 x0 method oracle cfg M =
-      solveImplicitFinal fp t0 t1 x0 method oracle cfg Mp := by
+    solveImplicitFinalInPlace f t0 t1 x0 method oracle cfg =
+      solveImplicitFinal fp t0 t1 x0 method oracle cfg := by
   obtain rfl : f = fun t x _ => fp t x := funext fun t => funext fun x => funext (hf t x)
-  obtain rfl : M = fun v _ => Mp v := funext fun v => funext (hM v)
   rfl
 
 /-- As `solveImplicitFinalInPlace_eq`, for `solveImplicitFixedFinalInPlace`. Proof: routine. -/
 theorem solveImplicitFixedFinalInPlace_eq (f : R → R^[I] → R^[I] → R^[I])
-    (fp : R → R^[I] → R^[I]) (hf : ∀ t x dx, f t x dx = fp t x) (M : R^[I] → R^[I] → R^[I])
-    (Mp : R^[I] → R^[I]) (hM : ∀ v dst, M v dst = Mp v) (t0 t1 : R) (x0 : R^[I]) (steps : ℕ)
+    (fp : R → R^[I] → R^[I]) (hf : ∀ t x dx, f t x dx = fp t x) (t0 t1 : R) (x0 : R^[I]) (steps : ℕ)
     (method : ImplicitMethod R) (oracle : StageSolver R I σ) (cfg : ImplicitConfig R) :
-    solveImplicitFixedFinalInPlace f t0 t1 x0 steps method oracle cfg M =
-      solveImplicitFixedFinal fp t0 t1 x0 steps method oracle cfg Mp := by
+    solveImplicitFixedFinalInPlace f t0 t1 x0 steps method oracle cfg =
+      solveImplicitFixedFinal fp t0 t1 x0 steps method oracle cfg := by
   obtain rfl : f = fun t x _ => fp t x := funext fun t => funext fun x => funext (hf t x)
-  obtain rfl : M = fun v _ => Mp v := funext fun v => funext (hM v)
   rfl
 
 end InPlace

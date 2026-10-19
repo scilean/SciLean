@@ -331,7 +331,10 @@ coefficient arrays), `ODE/ImplicitMethodsSpec.lean`, `ODE/ImplicitSpec.lean`,
 new line in the Lean files exceeds 100 characters and every new theorem has a `Proof:` tag.
 
 Adjustments to later phases (details the skeleton settled): Phase 2 builds the oracle with the
-`jacobian`/`factor`/`solve` split (the dense adapter assembles `Mmat − hγ J` once per `(hγ, J)`;
+`applyMass`/`jacobian`/`factor`/`solve` split (owner's decision 2026-10-19: `M` lives only in the
+oracle, the solvers have no `M` argument; the dense adapter takes the in-place mass operator and
+assembles `M` by applying it to the unit vectors once, then `M − hγ J` once per `(hγ, J)`; every Impl
+definition that takes the oracle is `@[specialize oracle]`, `ImplicitConfig` stays plain data;
 `krylov` maps `tol` to `rtol`), and `newtonKrylov` as in the docstring of `newtonKrylovInPlace`
 (five statuses, halving line search); Phase 4 reuses the elementary controller of the explicit
 solver, not a PI controller (PI is item 8); Phase 5 implements the BDF2 stage as `stepBDF2` with the

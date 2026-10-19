@@ -10,8 +10,10 @@ public import SciLeanReborn.LinearAlgebra.Iterative
 # ODE: implicit methods
 
 Problems `M x' = f t x`, `x t0 = x0`, with a constant linear mass operator `M : R^[I] → R^[I]`
-(assumed invertible: the identity, an SPD FEM mass matrix or a lumped diagonal one), solved by the implicit methods
-`ImplicitMethod` with a stage-solver oracle `StageSolver` (types in `SciLeanReborn.ODE.Types`).
+(assumed invertible: the identity, an SPD FEM mass matrix or a lumped diagonal one), solved by the
+implicit methods `ImplicitMethod` with a stage-solver oracle `StageSolver` (types in
+`SciLeanReborn.ODE.Types`). `M` lives only in the oracle (`StageSolver.applyMass`): the solvers
+have no mass argument, and a plain `x' = f t x` call has no mass anywhere.
 
 * `ImplicitMethod.order`, `stages`, `tableau?`, `hasEmbedded`, `usesRannacher`, `isBDF`: the
   method data; the coefficients are in `ODE/Internal/Impl/ImplicitTableau.lean`.
@@ -19,12 +21,15 @@ Problems `M x' = f t x`, `x t0 = x0`, with a constant linear mass operator `M : 
   `stepBDF2`: one variable-step BDF2 step.
 * `solveImplicit`, `solveImplicitFixed`: adaptive and fixed-step solvers storing `ts`, `xs`.
 * `solveImplicitFinal`, `solveImplicitFixedFinal`: final state only (memory `O(state)`), defined
-  from `solveImplicitFinalInPlace`, `solveImplicitFixedFinalInPlace` (in-place `f` and `M`).
+  from `solveImplicitFinalInPlace`, `solveImplicitFixedFinalInPlace` (in-place `f`).
 * `StageSolver.dense`, `StageSolver.krylov`: the oracle adapters (LU of `M - hγ J`; GMRES on
-  `v ↦ M v - hγ J v`).
+  `v ↦ M v - hγ J v`), both taking the mass operator (default: the identity).
 
-`M` is the last argument, the identity by default. The bodies delegate to `ODE/Internal/Impl`
-(`sorry` in this skeleton).
+The oracle is a separate argument of the solvers, never a field of `ImplicitConfig`, which stays
+plain data (it carries literals and must not be specialized). The bodies delegate to
+`ODE/Internal/Impl` (`sorry` in this skeleton); there, every definition that takes the oracle
+must be `@[specialize oracle]` (Phase 2; `design.md`, *Closures in structure arguments*), so that
+the oracle's closures are called directly and unboxed at a call site with a known oracle.
 
 ## Algorithms of the solvers
 
@@ -191,11 +196,15 @@ backward Euler (the variable-step BDF2 step needs the history, kept by the solve
 `steps = 0`, `newtonFailures = 1`; `rejected = 0`: there is no error test here), and `η` the last
 Newton rate estimate, to pass as `eta` to the next step (`eta = 1` for a first step).
 
+`M` is applied only through `oracle.applyMass`: in the Newton residual, in the recovery of the
+`gᵢ` and in the error filter. The oracle is an argument, not a field of `cfg`; Phase 2 marks the
+Impl definition `@[specialize oracle]`.
+
 **Stages** (tableau `(a, b, c)` of `method.tableau?`), with `gⱼ = h f (t + cⱼ h) (x + zⱼ)`, the
 Z-form `M zᵢ = ∑ⱼ≤ᵢ aᵢⱼ gⱼ` (Hairer–Wanner IV.8 (8.2a); unchecked), for `i = 0, …, s - 1`:
 * `aᵢᵢ = 0` (only `i = 0`, the explicit first stage of an ESDIRK): `z₀ = 0`, `g₀ = h f t x`;
 * `aᵢᵢ ≠ 0`: `zᵢ` by simplified Newton (below), then `gᵢ = (M zᵢ - ∑ⱼ<ᵢ aᵢⱼ gⱼ) / aᵢᵢ` from the
-  stage equation, by one application of `M` and without evaluating `f` at the converged stage
+  stage equation, by one application of `M` (`oracle.applyMass`) and without evaluating `f` at the converged stage
   (an evaluation would amplify the Newton error by `‖h J‖`; Hairer–Wanner IV.8, unchecked).
 
 **Update.** A stiffly accurate tableau (`b` equal to the last row of `a`) gives
@@ -215,7 +224,7 @@ first implicit stage and again at a stage whose `aᵢᵢ` differs from the previ
 **Simplified Newton for stage `i`** (Hairer–Wanner IV.8; equation numbers unchecked). With the
 residual `ρ(z) = ∑ⱼ<ᵢ aᵢⱼ gⱼ + aᵢᵢ h f (t + cᵢ h) (x + z) - M z` and the frozen
 `W = M - h aᵢᵢ J`, iteration `k = 0, 1, …` solves `W Δₖ = ρ(zₖ)` by `solve` and sets
-`zₖ₊₁ = zₖ + Δₖ`: one evaluation of `f`, one application of `M` and one `solve` per iteration. A
+`zₖ₊₁ = zₖ + Δₖ`: one evaluation of `f`, one application of `M` (`oracle.applyMass`) and one `solve` per iteration. A
 `solve` with `maxIter` still gives `Δₖ`; with `breakdown` the step ends with `oracleFailed`.
 * Start: `z⁰ = (cᵢ / cⱼ) zⱼ` for the last earlier stage `j` with `cⱼ ≠ 0` (extrapolation linear
   in `c` through `z = 0` at `c = 0`), else `z⁰ = 0`.
@@ -247,17 +256,18 @@ residual `ρ(z) = ∑ⱼ<ᵢ aᵢⱼ gⱼ + aᵢᵢ h f (t + cᵢ h) (x + z) - M
 iteration, plus `g₀` of an explicit first stage). Applications of `M` are not counted. -/
 def stepImplicit {σ : Type} (f : R → R^[I] → R^[I]) (t h : R) (x : R^[I])
     (method : ImplicitMethod R) (oracle : StageSolver R I σ) (cfg : ImplicitConfig R := {})
-    (M : R^[I] → R^[I] := fun v => v) (eta : R := 1) : ImplicitFinalResult R (R^[I]) × R :=
+    (eta : R := 1) : ImplicitFinalResult R (R^[I]) × R :=
   sorry
 
 /-- One variable-step BDF2 step (*Algorithms*, BDF) from `x` at `t` with step `h`, ratio
 `ω = h / hₙ₋₁` and previous value `xp` at `t - h / ω`: the stage
-`M z = γ h f (t + h) (x + z) + ω²/(1 + 2ω) M (x - xp)`, `γ = (1 + ω)/(1 + 2ω)`, by the simplified
+`M z = γ h f (t + h) (x + z) + ω²/(1 + 2ω) M (x - xp)`, `γ = (1 + ω)/(1 + 2ω)`, `M` applied only
+through `oracle.applyMass` (as in `stepImplicit`), by the simplified
 Newton iteration of `stepImplicit` (its norm, rates, tests, failures and counts) started from the
 predictor, `z⁰ = xpred - x`; `jacobian st t x` once and `factor st (h γ)` once. Returns
 `(res, η)` as `stepImplicit`, with `res.x = x + z` on success. -/
 def stepBDF2 {σ : Type} (f : R → R^[I] → R^[I]) (t h ω : R) (xp x xpred : R^[I])
-    (oracle : StageSolver R I σ) (cfg : ImplicitConfig R := {}) (M : R^[I] → R^[I] := fun v => v)
+    (oracle : StageSolver R I σ) (cfg : ImplicitConfig R := {})
     (eta : R := 1) : ImplicitFinalResult R (R^[I]) × R :=
   sorry
 
@@ -266,18 +276,19 @@ def stepBDF2 {σ : Type} (f : R → R^[I] → R^[I]) (t h ω : R) (xp x xpred : 
 The algorithms are fixed in the section *Algorithms of the solvers* of the module docstring. -/
 
 /-- Adaptive final-state solve of `M x' = f t x`, `x t0 = x0` from `t0` to `t1` (`t1 < t0`
-integrates backwards), in place: `f t x dst` and `M x dst` return `f t x` and `M x` written into
-the solver-owned buffer `dst`. The buffers (the state, from the consumed `x0`; per stage `zᵢ` and
+integrates backwards), in place: `f t x dst` returns `f t x` written into the solver-owned buffer
+`dst`. `M` is applied only through `oracle.applyMass`, in the Newton residual, in the recovery of
+the `gᵢ` and in the error filter. The buffers (the state, from the consumed `x0`; per stage `zᵢ` and
 `gᵢ`; the Newton residual and increment; the error estimate; the BDF history or the step-doubling
 results) are allocated once: memory `O(s · n)` plus the oracle's state, whatever the number of
 steps. Steps, error estimates (step doubling for `theta`, `backwardEuler`, `crankNicolson`; the
 filtered embedded estimate for `sdirk2`, `esdirk32`, `esdirk43`, `customDIRK` with `bHat`; the
 predictor–corrector difference for `bdf`), step-size control, initial step, Rannacher startup,
-Newton failures, Jacobian reuse, statuses and counts: module docstring, *Algorithms*. `M` must
-be the operator the oracle was built with. -/
+Newton failures, Jacobian reuse, statuses and counts: module docstring, *Algorithms*. The oracle
+is an argument; the Impl definition is `@[specialize oracle]` (Phase 2). -/
 def solveImplicitFinalInPlace {σ : Type} (f : R → R^[I] → R^[I] → R^[I]) (t0 t1 : R)
     (x0 : R^[I]) (method : ImplicitMethod R) (oracle : StageSolver R I σ)
-    (cfg : ImplicitConfig R := {}) (M : R^[I] → R^[I] → R^[I] := fun v _ => v) :
+    (cfg : ImplicitConfig R := {}) :
     ImplicitFinalResult R (R^[I]) :=
   sorry
 
@@ -289,50 +300,51 @@ with a fresh Jacobian if it was reused, stops at the last node with `newtonFaile
 `oracleFailed`; otherwise the status is `success`. `steps = 0` returns `x0` at `t0`. -/
 def solveImplicitFixedFinalInPlace {σ : Type} (f : R → R^[I] → R^[I] → R^[I]) (t0 t1 : R)
     (x0 : R^[I]) (steps : ℕ) (method : ImplicitMethod R) (oracle : StageSolver R I σ)
-    (cfg : ImplicitConfig R := {}) (M : R^[I] → R^[I] → R^[I] := fun v _ => v) :
+    (cfg : ImplicitConfig R := {}) :
     ImplicitFinalResult R (R^[I]) :=
   sorry
 
-/-- Final-state adaptive solve for a pure `f` and `M`, defined from `solveImplicitFinalInPlace`
+/-- Final-state adaptive solve for a pure `f`, defined from `solveImplicitFinalInPlace`
 (which then ignores its buffers), so that their equality is definitional. -/
 def solveImplicitFinal {σ : Type} (f : R → R^[I] → R^[I]) (t0 t1 : R) (x0 : R^[I])
-    (method : ImplicitMethod R) (oracle : StageSolver R I σ) (cfg : ImplicitConfig R := {})
-    (M : R^[I] → R^[I] := fun v => v) : ImplicitFinalResult R (R^[I]) :=
-  solveImplicitFinalInPlace (fun t x _ => f t x) t0 t1 x0 method oracle cfg (fun v _ => M v)
+    (method : ImplicitMethod R) (oracle : StageSolver R I σ) (cfg : ImplicitConfig R := {}) :
+    ImplicitFinalResult R (R^[I]) :=
+  solveImplicitFinalInPlace (fun t x _ => f t x) t0 t1 x0 method oracle cfg
 
-/-- Final-state fixed-step solve for a pure `f` and `M`, defined from
-`solveImplicitFixedFinalInPlace`. -/
+/-- Final-state fixed-step solve for a pure `f`, defined from
+`solveImplicitFixedFinalInPlace`. `M` comes from `oracle.applyMass` (its `dst` is the buffer the
+in-place solver passes). -/
 def solveImplicitFixedFinal {σ : Type} (f : R → R^[I] → R^[I]) (t0 t1 : R) (x0 : R^[I])
     (steps : ℕ) (method : ImplicitMethod R) (oracle : StageSolver R I σ)
-    (cfg : ImplicitConfig R := {}) (M : R^[I] → R^[I] := fun v => v) :
+    (cfg : ImplicitConfig R := {}) :
     ImplicitFinalResult R (R^[I]) :=
   solveImplicitFixedFinalInPlace (fun t x _ => f t x) t0 t1 x0 steps method oracle cfg
-    (fun v _ => M v)
 
 /-- Adaptive solve storing the accepted points: the same steps, status and counts as
 `solveImplicitFinal`, with `ts` (`t0` first, `t1` last on success) and `xs` the states there.
 There is no dense output in this plan (`x' = M⁻¹ f t x` would need an oracle solve per
 evaluation). -/
 def solveImplicit {σ : Type} (f : R → R^[I] → R^[I]) (t0 t1 : R) (x0 : R^[I])
-    (method : ImplicitMethod R) (oracle : StageSolver R I σ) (cfg : ImplicitConfig R := {})
-    (M : R^[I] → R^[I] := fun v => v) : ImplicitResult R (R^[I]) :=
+    (method : ImplicitMethod R) (oracle : StageSolver R I σ) (cfg : ImplicitConfig R := {}) :
+    ImplicitResult R (R^[I]) :=
   sorry
 
 /-- Fixed-step solve storing every grid node `tₙ = t0 + n h` in `ts` and `xs` (not the Rannacher
 half-step points): the same steps as `solveImplicitFixedFinal`; no dense output. -/
 def solveImplicitFixed {σ : Type} (f : R → R^[I] → R^[I]) (t0 t1 : R) (x0 : R^[I])
     (steps : ℕ) (method : ImplicitMethod R) (oracle : StageSolver R I σ)
-    (cfg : ImplicitConfig R := {}) (M : R^[I] → R^[I] := fun v => v) :
+    (cfg : ImplicitConfig R := {}) :
     ImplicitResult R (R^[I]) :=
   sorry
 
 /-! ## Oracle adapters -/
 
-/-- The **dense** stage solver. `jac t x` is the Jacobian `∂f/∂x (t, x)` and `Mmat` the mass matrix
-as data: the mass operator given to the solver must be `v ↦ Mmat v` (passing `M` both as operator
-and as data is a review question; the dense adapter needs entries). State: the last Jacobian and
-the factorization of the last `factor`. `jacobian st t x` stores `jac t x` and drops the
-factorization. `factor st hγ` assembles `W = Mmat - hγ J` and factors it once by
+/-- The **dense** stage solver. `jac t x` is the Jacobian `∂f/∂x (t, x)`; `mass v dst` writes `M v`
+into `dst` (in place, default: the identity), which is also the oracle's `applyMass`, so `M` has
+one source of truth. The dense `M` is assembled by applying `mass` to the unit vectors once, at
+the first `factor` (review item 2, option (b)). State: the last Jacobian, the assembled `M`
+and the factorization of the last `factor`. `jacobian st t x` stores `jac t x` and drops the
+factorization. `factor st hγ` assembles `W = M - hγ J` and factors it once by
 `LinearAlgebra.LU.factor`: `converged` with the factorization stored, or `breakdown` when
 `LU.factor` returns `none`, a zero pivot (exactly singular `W` at `ℝ`, an exact `0` at `Float`;
 GAP(N18): the test should be `|pivot| ≤ machinePrec · ‖W‖`). `solve st r tol dst` is
@@ -340,12 +352,14 @@ GAP(N18): the test should be `|pivot| ≤ machinePrec · ‖W‖`). `solve st r 
 solve is direct); without a factorization it returns `dst` unchanged with `breakdown`. The
 factorization is reused by every stage and Newton iteration until the next `jacobian` or
 `factor`. -/
-def StageSolver.dense (jac : R → R^[I] → R^[I, I]) (Mmat : R^[I, I]) :
+def StageSolver.dense (jac : R → R^[I] → R^[I, I])
+    (mass : R^[I] → R^[I] → R^[I] := fun v _ => v) :
     StageSolver R I (R^[I, I] × Option (LinearAlgebra.LU R I)) :=
   sorry
 
 /-- The **Krylov** (matrix-free) stage solver, in place. `jvp t x v dst` writes `J(t, x) v` into
-`dst`, `M v dst` writes `M v`, and the right preconditioner `prec t x hγ r z` writes `P r ≈ W⁻¹ r`
+`dst`, `mass v dst` writes `M v` (default: the identity; it is also the oracle's `applyMass`), and
+the right preconditioner `prec t x hγ r z` writes `P r ≈ W⁻¹ r`
 into `z` (default: none). State: the frozen point `(t, x)` (a copy of `x`) and the last `hγ`;
 `jacobian st t x` records the point, `factor st hγ` records `hγ` and returns `converged` (nothing
 is factored; a preconditioner that factors would do so here). `solve st r tol dst` is
@@ -357,7 +371,7 @@ solver's `tol ≤ cfg.linearRtol`, fixed in this skeleton; an Eisenstat–Walker
 iteration would be a smaller `tol` passed by the solver (a review question). GMRES's status
 (`converged`, `maxIter`, `breakdown`) is returned as is. -/
 def StageSolver.krylov (jvp : R → R^[I] → R^[I] → R^[I] → R^[I])
-    (M : R^[I] → R^[I] → R^[I])
+    (mass : R^[I] → R^[I] → R^[I] := fun v _ => v)
     (prec : R → R^[I] → R → R^[I] → R^[I] → R^[I] := fun _ _ _ r _ => r)
     (restart : ℕ := 20) (maxIter : ℕ := 0) : StageSolver R I (R × R^[I] × R) :=
   sorry

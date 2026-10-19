@@ -1108,10 +1108,11 @@ had none. No new NumLean gap came up in this phase.
 types in `ODE/Types.lean` add the mass-matrix problem `M x' = f t x` (constant linear, invertible `M`; singular `M`, i.e. DAEs, is left to a later plan) with the methods `ImplicitMethod` (`theta`, `backwardEuler`,
 `crankNicolson`, `sdirk2`, `esdirk32`, `esdirk43`, `bdf`, `customDIRK`; tableaus as data, the θ
 family as a two-stage ESDIRK) and a stage-solver oracle `StageSolver R I σ` with the split
-`jacobian` / `factor` / `solve`: the nonlinear stage equations `M z − h aᵢᵢ f(t + cᵢ h, x + z) =
+`applyMass` / `jacobian` / `factor` / `solve` (`M` lives only in the oracle: no solver takes a mass
+argument): the nonlinear stage equations `M z − h aᵢᵢ f(t + cᵢ h, x + z) =
 rhs` are solved by simplified Newton (rate `Θ = ‖Δₖ‖/‖Δₖ₋₁‖`, the divergence and slow-convergence
 tests of `stepImplicit`'s docstring), the oracle solves `W δ = r` with `W = M − hγ J` frozen
-per step. The adapters are `StageSolver.dense` (LU of `Mmat − hγ J`, once per `(hγ, J)`) and
+per step. The adapters are `StageSolver.dense` (LU of `M − hγ J`, `M` assembled once from the mass operator; once per `(hγ, J)`) and
 `StageSolver.krylov` (GMRES with right preconditioning, `tol ↦ rtol`). Solvers: `solveImplicit`,
 `solveImplicitFixed`, the final-state `solveImplicitFinal`, `solveImplicitFixedFinal` and their
 in-place forms; error estimates by step doubling (θ family), the filtered embedded pair
@@ -1311,7 +1312,7 @@ Sherman–Morrison); the cyclic solve of `LinearAlgebra` (closures in its `Tenso
 | Root finding | Linear solves | Newton systems |
 | ODE | Root finding | implicit stages (`SimplifiedNewton`), event location (`Brent` on dense output) |
 | ODE | Linear solves | `W = I − hγJ` factorized once per step |
-| ODE (implicit, stiff plan) | Linear solves | `StageSolver.dense`: LU of `Mmat − hγ J` through `LinearAlgebra.LU.factor` / `solve`; `StageSolver.krylov`: `gmresInPlace` on `v ↦ M v − hγ J v` |
+| ODE (implicit, stiff plan) | Linear solves | `StageSolver.dense`: LU of `M − hγ J` through `LinearAlgebra.LU.factor` / `solve`; `StageSolver.krylov`: `gmresInPlace` on `v ↦ M v − hγ J v` |
 | Root finding (Newton–Krylov) | Linear solves, Finite differences | inner solves by `gmresInPlace`; the fallback Jacobian-vector product `FinDiff.Derivatives.jvpInPlace` (imports only `FiniteDifferences.Derivatives`) |
 | ODE | Interpolation | dense output (`CubicHermite`, DP5 continuous extension) → `ODESolution` is an `Interp1D` |
 | ODE | Quadrature | integrals of the solution via `Interp1D.integral` or `Quad.integrate` on dense output |
