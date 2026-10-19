@@ -10,6 +10,12 @@ noncomputable section
 example : Roots.Result Float := Examples.sqrt2
 example : Quad.Result Float (Float^[2]) := Examples.moments
 example : Optim.Result Float (Float^[2]) := Examples.rosenbrockMin
+example : Optim.Result Float (Float^[2]) := Examples.rosenbrockFD
+example : Roots.Result (Float^[2]) := Examples.circleLineFD
+example : FinDiff.Derivatives.Result Float := Examples.sinDerivative
+example : Float^[2, 2] := Examples.jacobianExample
+example : Option (Float^[99]) := Examples.poisson
+example : LinearAlgebra.Result Float (Float^[16, 16]) := Examples.poisson2D 16
 example : ODE.Result Float (Float^[2]) := Examples.lotkaVolterra
 example : Float^[2] := Examples.lotkaVolterraAt
 example : ODE.Result Float (Float^[2]) := Examples.lotkaVolterraEvent

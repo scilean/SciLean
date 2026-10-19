@@ -15,7 +15,13 @@ of lines) and the dense LU solve (`linalg.lu_factor` and `lu_solve`) and the den
 solve (`linalg.qr` plus `solve_triangular`) and the real Schur form with its eigenvalues
 (`linalg.schur`) and the thin SVD (`linalg.svd`) and the Lanczos Ritz values
 (`linalg.eigen-iterative`, see `linalg_eigen_iterative`) and conjugate gradients
-(`sparse.linalg.cg`, `linalg.iterative`); any other problem (in particular gradient descent,
+(`sparse.linalg.cg`, `linalg.iterative`) and the finite-difference rows (`optimize.approx_fprime`
+of the extended Rosenbrock function and of the Broyden tridiagonal map, `diff.finite` and
+`diff.finite.jacobian`) and the grid operator rows (the 5-point Laplacian by NumPy slicing and
+`sparse.linalg.cg` on `kron(I, T) + kron(T, I)`, `pde.operators`) and the vectorized WENO5-JS
+reconstruction by `np.roll` windows (`pde.weno`) and Burgers' equation by the vectorized WENO5
+right-hand side and SSP-RK3 (`pde.conservation`) and the sixth-order periodic compact derivative by
+`np.roll` and `solve_banded` with the Sherman-Morrison correction (`pde.compact`); any other problem (in particular gradient descent,
 `optim.gd`) is reported as `unsupported`.
 """
 import json
@@ -553,6 +559,270 @@ def linalg_iterative(p):
 # {"median_s", "min_s", "evals", "error"}; it imports scipy itself. Tolerances: `bisect`, `brentq`
 # and `newton` take `xtol`/`rtol` (`newton`'s `tol` is the absolute one); `fsolve` has only a
 # relative `xtol`, which gets the problem's `rtol`.
+def diff_point(n):
+    """The fixed point of the finite-difference rows: `x_i = ((7 i + 3) mod 11) / 5 - 1`."""
+    import numpy as np
+    return np.array([((7 * i + 3) % 11) / 5 - 1 for i in range(n)])
+
+
+def rosenbrock_chain(x):
+    """The extended Rosenbrock function `sum_i 100 (x_{i+1} - x_i^2)^2 + (1 - x_i)^2`."""
+    a = 1.0 - x[:-1]
+    b = x[1:] - x[:-1] * x[:-1]
+    return float((a * a + 100.0 * b * b).sum())
+
+
+def broyden_tridiagonal(x):
+    """`F_i = (3 - 2 x_i) x_i - x_{i-1} - 2 x_{i+1} + 1` with `x_{-1} = x_n = 0`."""
+    import numpy as np
+    xm = np.concatenate(([0.0], x[:-1]))
+    xp = np.concatenate((x[1:], [0.0]))
+    return (3.0 - 2.0 * x) * x - xm - 2.0 * xp + 1.0
+
+
+def approx_fprime_row(p, f, force_sum):
+    """`optimize.approx_fprime(x0, f, step)` timed; `evals` is the number of calls of `f` of one
+    run (`n + 1`: `f(x0)` and one per coordinate), `error` the distance of the checksum
+    (`sum` of the gradient or of the Jacobian) from `reference`."""
+    from scipy.optimize import approx_fprime
+    if p["args"]["stencil"] != "forward1":
+        raise ValueError("stencil: only forward1 is in the catalogue")
+    n, h = p["args"]["n"], p["args"]["step"]
+    calls = [0]
+
+    def counted(x):
+        calls[0] += 1
+        return f(x)
+
+    x0 = diff_point(n)
+    median, least, last = time_runs(
+        p["repetitions"], lambda: approx_fprime(x0, f, h), lambda r: float(r.sum()))
+    calls[0] = 0
+    approx_fprime(x0, counted, h)
+    return {"median_s": median, "min_s": least, "evals": calls[0],
+            "error": abs(float(last.sum()) - p["reference"])}
+
+
+def diff_gradient(p):
+    return approx_fprime_row(p, rosenbrock_chain, True)
+
+
+def diff_jacobian(p):
+    return approx_fprime_row(p, broyden_tridiagonal, True)
+
+
+def sin_sin_grid(n):
+    """`sin(pi x_i) sin(pi x_j)` at the `n x n` interior nodes `x_i = (i + 1) h`, `h = 1 / (n + 1)`."""
+    import numpy as np
+    s = np.sin(np.pi * (np.arange(n) + 1) / (n + 1))
+    return np.outer(s, s)
+
+
+def pde_operators(p):
+    """The 5-point Laplacian with `dirichlet 0 0` by NumPy slicing on the zero-padded array
+    (vectorized: `(u[i-1] - 2 u + u[i+1]) / hx^2 + (u[j-1] - 2 u + u[j+1]) / hy^2`, the order of
+    `FinDiff.laplacian2D`), the sum of the entries as the checksum. The grid `u` is built outside
+    the timed call (as in the Lean runner); `evals` is the number of nodes."""
+    import numpy as np
+    n = p["args"]["n"]
+    h = 1.0 / (n + 1)
+    u = sin_sin_grid(n)
+
+    def solve():
+        up = np.zeros((n + 2, n + 2))
+        up[1:-1, 1:-1] = u
+        lap = ((up[:-2, 1:-1] - 2.0 * u + up[2:, 1:-1]) / (h * h)
+               + (up[1:-1, :-2] - 2.0 * u + up[1:-1, 2:]) / (h * h))
+        return float(lap.sum())
+    median, least, last = time_runs(p["repetitions"], solve, lambda x: x)
+    return {"median_s": median, "min_s": least, "evals": n * n,
+            "error": abs(last - p["reference"])}
+
+
+def sin_cells_periodic(n):
+    """The periodic cell averages of `sin(2 pi x)` on the `n` cells `[i h, (i + 1) h]`, `h = 1 / n`:
+    `sin(w (i + 1/2)) sin(w/2) / (w/2)`, `w = 2 pi h` (the formula of the Lean runner; the average
+    `(cos a - cos(a + w)) / w` without its cancellation)."""
+    import numpy as np
+    w = 6.283185307179586 / n
+    i = np.arange(n, dtype=float)
+    return np.sin(w * (i + 0.5)) * (np.sin(w / 2) / (w / 2))
+
+
+def weno5_js_window(v0, v1, v2, v3, v4, eps=1e-6):
+    """WENO5-JS at the right interface of the cell `v2` from the five windows `v0 ... v4` (arrays),
+    `p = 2`: the formulas and operation order of `weno5Window` of `Impl/Reconstruction.lean`."""
+    b0 = 13 / 12 * (v0 - 2 * v1 + v2) ** 2 + 1 / 4 * (v0 - 4 * v1 + 3 * v2) ** 2
+    b1 = 13 / 12 * (v1 - 2 * v2 + v3) ** 2 + 1 / 4 * (v1 - v3) ** 2
+    b2 = 13 / 12 * (v2 - 2 * v3 + v4) ** 2 + 1 / 4 * (3 * v2 - 4 * v3 + v4) ** 2
+    a0 = 1 / 10 / (eps + b0) ** 2
+    a1 = 3 / 5 / (eps + b1) ** 2
+    a2 = 3 / 10 / (eps + b2) ** 2
+    q0 = (2 * v0 - 7 * v1 + 11 * v2) / 6
+    q1 = (-v1 + 5 * v2 + 2 * v3) / 6
+    q2 = (2 * v2 + 5 * v3 - v4) / 6
+    return (a0 * q0 + a1 * q1 + a2 * q2) / (a0 + a1 + a2)
+
+
+def pde_weno(p):
+    """Vectorized WENO5-JS (`eps = 1e-6`, `p = 2`) on the periodic cell averages: the windows are
+    `np.roll` copies (`u^-` from `u_{i-2} ... u_{i+2}`, `u^+` from the mirrored window
+    `u_{i+3} ... u_{i-1}`), the checksum is the sum of `u^- + u^+`. The data are built outside the
+    timed call (as in the Lean runner); `evals` is the number of interfaces."""
+    import numpy as np
+    n = p["args"]["n"]
+    u = sin_cells_periodic(n)
+
+    def solve():
+        um = weno5_js_window(np.roll(u, 2), np.roll(u, 1), u, np.roll(u, -1), np.roll(u, -2))
+        up = weno5_js_window(np.roll(u, -3), np.roll(u, -2), np.roll(u, -1), u, np.roll(u, 1))
+        return float((um + up).sum())
+    median, least, last = time_runs(p["repetitions"], solve, lambda x: x)
+    return {"median_s": median, "min_s": least, "evals": n,
+            "error": abs(last - p["reference"])}
+
+
+def sin_periodic(n):
+    """The data `sin(2 pi x_i)` and the weights `cos(2 pi x_i)`, `x_i = i h`, `h = 1 / n` (the Lean
+    runner's `sinPeriodicPair`)."""
+    import numpy as np
+    h = 1 / n
+    x = np.arange(n, dtype=float) * h
+    return np.sin(6.283185307179586 * x), np.cos(6.283185307179586 * x)
+
+
+def cyclic_solve_banded(alpha, b):
+    """The cyclic tridiagonal system `alpha v_{i-1} + v_i + alpha v_{i+1} = b_i` (periodic indices)
+    by `scipy.linalg.solve_banded` and the Sherman-Morrison correction (Numerical Recipes `cyclic`):
+    `gamma = -1`, the tridiagonal matrix with the diagonal `2` at the first and `1 - alpha^2 / gamma`
+    at the last row, two banded solves for `b` and for `u = (gamma, 0, ..., 0, alpha)`, then
+    `x - (v . x) / (1 + v . z) z` with `v = (1, 0, ..., alpha / gamma)`."""
+    import numpy as np
+    from scipy.linalg import solve_banded
+    n = len(b)
+    gamma = -1.0
+    ab = np.empty((3, n))
+    ab[0, 1:] = alpha
+    ab[1, :] = 1.0
+    ab[2, :-1] = alpha
+    ab[1, 0] = 1.0 - gamma
+    ab[1, -1] = 1.0 - alpha * alpha / gamma
+    x = solve_banded((1, 1), ab, b)
+    u = np.zeros(n)
+    u[0] = gamma
+    u[-1] = alpha
+    z = solve_banded((1, 1), ab, u)
+    fact = (x[0] + alpha / gamma * x[-1]) / (1.0 + z[0] + alpha / gamma * z[-1])
+    return x - fact * z
+
+
+def pde_compact(p):
+    """The sixth-order periodic compact derivative (`Compact.first6`: `alpha = 1/3`, the right side
+    `-1/36 u_{i-2} - 7/9 u_{i-1} + 7/9 u_{i+1} + 1/36 u_{i+2}`, over `h`) of `sin(2 pi x)` on `n` nodes: the right side by `np.roll`, the cyclic
+    system by `solve_banded` with the Sherman-Morrison correction (two banded solves); the checksum
+    is `h sum v_i cos(2 pi x_i)`. The data and the weights are built outside the timed call (as in
+    the Lean runner); `evals` is `n`. `solve_circulant` (FFT) solves the same system; it is timed
+    separately for the Findings (see the README)."""
+    import numpy as np
+    n = p["args"]["n"]
+    u, c = sin_periodic(n)
+    h = 1.0 / n
+
+    def solve():
+        b = (-1 / 36 * np.roll(u, 2) - 7 / 9 * np.roll(u, 1) + 7 / 9 * np.roll(u, -1)
+             + 1 / 36 * np.roll(u, -2)) / h
+        v = cyclic_solve_banded(1 / 3, b)
+        return float(h * np.dot(v, c))
+    median, least, last = time_runs(p["repetitions"], solve, lambda x: x)
+    return {"median_s": median, "min_s": least, "evals": n,
+            "error": abs(last - p["reference"])}
+
+
+def burgers_weno_rhs(u, h):
+    """The WENO5-JS right-hand side of Burgers' equation (`f = u^2 / 2`) on periodic point values
+    with the global Lax-Friedrichs splitting `f^+- = (f +- alpha u) / 2`, `alpha = max |u|` of the
+    current data: `F_{i+1/2}` is WENO5 of `f^+` on `i-2 ... i+2` plus WENO5 of `f^-` on the mirrored
+    window `i+3 ... i-1` (`np.roll` copies), and `-(F_{i+1/2} - F_{i-1/2}) / h`."""
+    import numpy as np
+    alpha = np.max(np.abs(u))
+    f = u * u / 2
+    fp = (f + alpha * u) / 2
+    fm = (f - alpha * u) / 2
+    F = (weno5_js_window(np.roll(fp, 2), np.roll(fp, 1), fp, np.roll(fp, -1), np.roll(fp, -2))
+         + weno5_js_window(np.roll(fm, -3), np.roll(fm, -2), np.roll(fm, -1), fm, np.roll(fm, 1)))
+    return -(F - np.roll(F, 1)) / h
+
+
+def pde_conservation(p):
+    """Burgers' equation `u_t + (u^2 / 2)_x = 0` on the periodic `[0, 2 pi)` with `n` nodes
+    `x_i = i h`, `h = 2 pi / n`, `u_0 = sin x`, to `t1` by `burgers_weno_rhs` and SSP-RK3 in the
+    Shu-Osher form with `steps = ceil(t1 / (cfl h / max |u_0|))` fixed steps (the step of
+    `FinDiff.cflStep`). The initial data are built outside the timed call; the checksum is
+    `h sum |u_i|`, `evals` the number of right-hand sides (`3 steps`)."""
+    import numpy as np
+    n = p["args"]["n"]
+    t1 = p["args"]["t1"]
+    cfl = p["args"]["cfl"]
+    h = 6.283185307179586 / n
+    u0 = np.sin(h * np.arange(n, dtype=float))
+    steps = math.ceil(t1 / (cfl * h / np.max(np.abs(u0))))
+    tau = t1 / steps
+
+    def solve():
+        u = u0.copy()
+        for _ in range(steps):
+            u1 = u + tau * burgers_weno_rhs(u, h)
+            u2 = 3 / 4 * u + 1 / 4 * (u1 + tau * burgers_weno_rhs(u1, h))
+            u = 1 / 3 * u + 2 / 3 * (u2 + tau * burgers_weno_rhs(u2, h))
+        return float(h * np.abs(u).sum())
+    median, least, last = time_runs(p["repetitions"], solve, lambda x: x)
+    return {"median_s": median, "min_s": least, "evals": 3 * steps,
+            "error": abs(last - p["reference"])}
+
+
+def laplacian2d_matrix(n):
+    """`kron(I, T) + kron(T, I)` with `T = tridiag(-1, 2, -1) / h^2`, `h = 1 / (n + 1)`, in CSR."""
+    import numpy as np
+    import scipy.sparse as sp
+    h = 1.0 / (n + 1)
+    t = sp.diags([-np.ones(n - 1), 2.0 * np.ones(n), -np.ones(n - 1)], [-1, 0, 1]) / (h * h)
+    eye = sp.identity(n)
+    return (sp.kron(eye, t) + sp.kron(t, eye)).tocsr()
+
+
+def cg_counted(p, rhs):
+    """`scipy.sparse.linalg.cg` on `laplacian2d_matrix(n)` with `b = rhs(n)`, `x0 = 0`, `rtol` from
+    `config`, `atol = 0`; the matrix and `b` are built inside the timed call. The reported value
+    is the largest entry of the solution, `evals` the iterations (callback count of an untimed
+    run, as the Lean `iterations`)."""
+    from scipy.sparse.linalg import cg
+    n, rtol = p["args"]["n"], p["config"]["rtol"]
+
+    def solve():
+        x, info = cg(laplacian2d_matrix(n), rhs(n), rtol=rtol, atol=0.0)
+        return float(x.max()) if info == 0 else float("nan")
+    median, least, last = time_runs(p["repetitions"], solve, lambda x: x)
+    count = [0]
+
+    def tick(_):
+        count[0] += 1
+    cg(laplacian2d_matrix(n), rhs(n), rtol=rtol, atol=0.0, callback=tick)
+    return {"median_s": median, "min_s": least, "evals": count[0],
+            "error": abs(last - p["reference"])}
+
+
+def pde_poisson2d(p):
+    """`-Delta u = 2 pi^2 sin(pi x) sin(pi y)`, `b` the right-hand side at the nodes (`Examples.poisson2D`)."""
+    import numpy as np
+    return cg_counted(p, lambda n: (2.0 * np.pi ** 2 * sin_sin_grid(n)).ravel())
+
+
+def pde_cg2d(p):
+    """`b = 1`."""
+    import numpy as np
+    return cg_counted(p, lambda n: np.ones(n * n))
+
+
 CATALOGUE = {
     ("Roots.bisection", "cos_minus_x"): roots_bisection,
     ("Roots.brent", "cos_minus_x"): roots_brent,
@@ -570,6 +840,14 @@ CATALOGUE = {
     ("LinearAlgebra.svd", "dense_rect"): linalg_svd,
     ("LinearAlgebra.lanczosCoeffs", "laplacian1d"): linalg_eigen_iterative,
     ("LinearAlgebra.cg", "laplacian1d"): linalg_iterative,
+    ("FinDiff.Derivatives.gradient", "rosenbrock_chain"): diff_gradient,
+    ("FinDiff.Derivatives.jacobian", "broyden_tridiagonal"): diff_jacobian,
+    ("FinDiff.laplacian2D", "sin_sin_grid"): pde_operators,
+    ("Examples.poisson2D", "sin_sin"): pde_poisson2d,
+    ("LinearAlgebra.cgInPlace", "laplacian2d"): pde_cg2d,
+    ("FinDiff.reconstruct", "sin_cells_periodic"): pde_weno,
+    ("FinDiff.rhsInPlace", "burgers_sin_periodic"): pde_conservation,
+    ("FinDiff.Compact.applyPeriodic", "sin_periodic"): pde_compact,
     ("Interp.interp1D.linear", "sin_uniform"): interp_linear,
     ("Interp.interp1D.cubicSpline", "sin_uniform"): interp_spline,
     ("Interp.interp1D.lagrange", "sin_chebyshev"): interp_lagrange,

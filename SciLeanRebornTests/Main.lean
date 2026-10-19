@@ -24,5 +24,6 @@ def main (args : List String) : IO UInt32 := do
   SciLeanRebornTests.Interp.run
   SciLeanRebornTests.Optim.run
   SciLeanRebornTests.ODE.run
+  SciLeanRebornTests.FinDiff.run
   IO.println "scileantests: all tests passed"
   return 0

@@ -1497,3 +1497,1432 @@ xe_it = np.array([(i + 1) * (n_it - i) / 2 for i in range(n_it)])
 print("benchmark linalg.iterative: n = 1000, rtol = 1e-10: scipy info", info_it,
       " x_max", repr(float(x_it.max())), " |x - exact|_max", float(np.abs(x_it - xe_it).max()),
       " exact max", repr(float(xe_it.max())))
+
+# Finite differences: stencils (`SciLeanRebornTests/FiniteDifferences.lean`, `testFornberg`).
+# `fornberg_vandermonde` is the defining linear system of the weights, the reference for the
+# recursion at arbitrary nodes: `sum_j w_j (x_j - x0)^q = m! delta_{qm}`, `q < k`.
+from fractions import Fraction
+from math import factorial
+
+print(f"finite differences: stencils (NumPy {np.__version__})")
+
+
+def fornberg_vandermonde(nodes, x0, m):
+    nodes = np.asarray(nodes, dtype=float)
+    k = len(nodes)
+    V = np.vander(nodes - x0, k, increasing=True)  # V[j, q] = (x_j - x0)^q
+    c = np.zeros(k)
+    if m < k:
+        c[m] = factorial(m)
+    return np.linalg.solve(V.T, c)
+
+
+def fornberg_exact(nodes, x0, m):
+    """The same solve in exact rational arithmetic (Gauss-Jordan on `Fraction`s)."""
+    k = len(nodes)
+    A = [[(Fraction(nodes[j]) - x0) ** q for j in range(k)] for q in range(k)]
+    b = [Fraction(factorial(m)) if q == m else Fraction(0) for q in range(k)]
+    for i in range(k):
+        p = next(r for r in range(i, k) if A[r][i] != 0)
+        A[i], A[p], b[i], b[p] = A[p], A[i], b[p], b[i]
+        for r in range(k):
+            if r != i and A[r][i] != 0:
+                f = A[r][i] / A[i][i]
+                A[r] = [a - f * c for a, c in zip(A[r], A[i])]
+                b[r] -= f * b[i]
+    return [b[i] / A[i][i] for i in range(k)]
+
+
+def den_and_nums(ws):
+    from math import lcm
+    d = 1
+    for w in ws:
+        d = lcm(d, w.denominator)
+    return d, [int(w * d) for w in ws]
+
+
+# Fornberg's 1988 tables as `(m, k, denominator, numerators)`: centred nodes `-(k-1)/2 ... (k-1)/2`
+# (`k = p + 1` points for the accuracy orders `p = 2, 4, 6, 8`) and forward nodes `0 ... n`; the
+# rows of the Lean test `centredTable` and `forwardTable` (the classical tables, e.g. `m = 1`,
+# `k = 5`: `(12, [1, -8, 0, 8, -1])`; `m = 2`, `k = 5`: `(12, [-1, 16, -30, 16, -1])`)
+print("centred table rows (m, k, den, nums):")
+for m in (1, 2, 3, 4):
+    for k in (3, 5, 7, 9):
+        nodes = list(range(-(k // 2), k // 2 + 1))
+        d, nums = den_and_nums(fornberg_exact(nodes, 0, m))
+        print(f"  ({m}, {k}, {d}, {nums}),")
+print("forward table rows (m, k, den, nums):")
+for m in (1, 2):
+    for k in range(m + 1, 11):
+        d, nums = den_and_nums(fornberg_exact(list(range(k)), 0, m))
+        print(f"  ({m}, {k}, {d}, {nums}),")
+for nodes, x0 in [([0.0, 0.1, 0.35, 0.7, 1.2], 0.3), ([-1.3, -0.4, 0.05, 0.9, 1.1, 2.0], 0.5)]:
+    for m in range(len(nodes) + 1):
+        w = fornberg_vandermonde(nodes, x0, m)
+        print(f"fornberg_vandermonde nodes {nodes} x0 {x0} m {m}:", repr(w.tolist()))
+
+
+# Finite differences: stencils on grid data (`testApply` of `SciLeanRebornTests/FiniteDifferences.lean`).
+# `stencil_apply_model` is the definition of `Stencil.apply`: the ghost values of `Boundary`
+# (periodic, Dirichlet with linear extrapolation, Neumann with the mirrored node and `2 j h u'`;
+# a mirrored index beyond the grid is clamped to the nearest node) and, for `oneSided`, the
+# Fornberg weights on the window of the nearest `w = min(max(k, order + m), n)` nodes inside the
+# grid (`0 ... w-1` if some `i + o_j < 0`, otherwise `n-w ... n-1`; `order + m` is `k` except for
+# a centred stencil with odd `k - m`, where it is `k + 1`) by the Vandermonde solve.
+def stencil_apply_model(offsets, weights, m, order, bc, h, u):
+    n, k = len(u), len(offsets)
+
+    def at(idx):
+        if 0 <= idx < n:
+            return u[idx]
+        if bc[0] == "periodic":
+            return u[idx % n]
+        if bc[0] == "dirichlet":
+            left, right = bc[1], bc[2]
+            return left + (-idx - 1) * (left - u[0]) if idx < 0 else right + (idx - n) * (right - u[n - 1])
+        if bc[0] == "neumann":
+            left, right = bc[1], bc[2]
+            if idx < 0:
+                j = -idx
+                return u[min(j, n - 1)] - 2 * j * h * left
+            j = idx - n + 1
+            return u[max(0, n - 1 - j)] + 2 * j * h * right
+        raise ValueError("oneSided has no ghost values")
+
+    out = []
+    for i in range(n):
+        pos = [i + o for o in offsets]
+        if all(0 <= p < n for p in pos):
+            s = sum(w * u[p] for w, p in zip(weights, pos))
+        elif bc[0] == "oneSided":
+            w_ = min(max(k, order + m), n)
+            a = 0 if min(pos) < 0 else n - w_
+            wts = fornberg_vandermonde(np.arange(w_), i - a, m)
+            s = sum(wts[j] * u[a + j] for j in range(w_))
+        else:
+            s = sum(w * at(p) for w, p in zip(weights, pos))
+        out.append(s / h ** m)
+    return out
+
+
+def apply_data(n):
+    return [((7 * i * i + 3 * i) % 11) / 4 - 1 for i in range(n)]
+
+
+APPLY_H = 0.3
+APPLY_BCS = [("periodic",), ("dirichlet", 0.5, -0.25), ("neumann", 0.8, -1.1), ("oneSided",)]
+APPLY_STENCILS = [("central2", [-1, 1], 1, 2), ("secondCentral2", [-1, 0, 1], 2, 2),
+                  ("central4", [-2, -1, 1, 2], 1, 4), ("forward2", [0, 1, 2], 1, 2),
+                  ("asymmetric", [-1, 0, 2], 1, 2)]
+print("stencil_apply_model: u_i = ((7 i^2 + 3 i) % 11) / 4 - 1, h =", APPLY_H, "(the `applyRef` of the test;",
+      "per stencil, per bc, n = 5 ... 8)")
+for name, offs, m, order in APPLY_STENCILS:
+    ws = [float(w) for w in fornberg_exact(offs, 0, m)]
+    print(f"  -- {name}: offsets {offs} weights {ws}")
+    for bc in APPLY_BCS:
+        rows = []
+        for n in range(5, 9):
+            y = stencil_apply_model(offs, ws, m, order, bc, APPLY_H, apply_data(n))
+            rows.append("[" + ", ".join(f"{v:.10g}" for v in y) + "]")
+        print(f"  -- {bc}")
+        print("   [" + ",\n    ".join(rows) + "],")
+
+# Order of convergence of the central stencils on sin: max error over the periodic grid of
+# [0, 2 pi) with n = 16 ... 512, and `applyAt` at x = 1 with h = 0.4 / 2^i
+def central_error(offs, ws, m, n):
+    x = 2 * np.pi * np.arange(n) / n
+    h = 2 * np.pi / n
+    u = np.sin(x)
+    d = sum(w * np.roll(u, -o) for w, o in zip(ws, offs)) / h ** m
+    return float(np.abs(d - np.cos(x)).max())
+
+
+for name, offs, m, order in APPLY_STENCILS[:1] + APPLY_STENCILS[2:3]:
+    ws = [float(w) for w in fornberg_exact(offs, 0, m)]
+    errs = [central_error(offs, ws, m, 16 * 2 ** i) for i in range(6)]
+    print(f"periodic sin {name}: max errors n = 16 ... 512", errs, " orders",
+          [float(np.log2(errs[i] / errs[i + 1])) for i in range(5)])
+    errs = [abs(sum(w * np.sin(1 + o * h) for w, o in zip(ws, offs)) / h - np.cos(1)) for h in (0.4 / 2 ** i for i in range(6))]
+    print(f"applyAt sin {name}: errors at x = 1, h = 0.4 / 2^i", errs, " orders",
+          [float(np.log2(errs[i] / errs[i + 1])) for i in range(5)])
+
+
+# Finite differences: derivatives (`testDerivative` of `SciLeanRebornTests/FiniteDifferences.lean`).
+# `derivative_model` is the definition of `Derivatives.derivative` (`Impl/Derivatives.lean`), not
+# SciPy's `differentiate.derivative`, whose table, stopping rules and point reuse differ: the
+# Richardson table with the exponents `order + l * (2 if symmetric else 1)`, the flat point
+# cache with the reuse rule (a point `(j, l)` with `o_l != 0` takes the stored value of
+# `(j - d, l')`, `1 <= d <= j`, first `d` then first `l'`, when `1 < factor` and `o_l <= o_l'
+# factor^d <= o_l`, and stores it at `(j, l)` like an evaluated point; zero offsets are `f x`,
+# once), the evaluation count, and the stopping rules
+# (`|h_j| <= tiny` or a non-finite quotient: `stepTooSmall` with the last diagonal entry; `levels
+# = 0`: the second quotient gives the error).
+import math
+
+MACHINE_EPS = 2.220446049250313e-16
+DER_STATUS = {"converged": 0, "maxLevels": 1, "stepTooSmall": 2}
+
+
+def derivative_model(f, x, offsets, weights, m, order, step=None, levels=4, factor=2.0,
+                     rtol=1e-8, atol=1e-12):
+    """Returns `(value, error, evals, levels, status)` of `Derivatives.derivative`."""
+    k = len(offsets)
+    sym = all(-o in offsets for o in offsets)
+    inc = 2 if sym else 1
+    h0 = step if step is not None else MACHINE_EPS ** (1.0 / (order + m)) * max(1.0, abs(x))
+    tiny = MACHINE_EPS * max(1.0, abs(x))
+    use_reuse = 1.0 < factor
+    has_zero = 0 in offsets
+    fx = f(x) if has_zero else 0.0
+    evals = 1 if has_zero else 0
+    cache = {}
+
+    def quotient(j, h):
+        nonlocal evals
+        acc = 0.0
+        for l in range(k):
+            o = offsets[l]
+            v = fx
+            if o != 0:
+                found = None
+                if use_reuse:
+                    for d in range(1, j + 1):
+                        for lp in range(k):
+                            op = offsets[lp]
+                            t = float(op) * factor ** d
+                            if found is None and op != 0 and float(o) <= t and t <= float(o):
+                                found = cache[(j - d, lp)]
+                if found is not None:
+                    v = found
+                    cache[(j, l)] = v  # a reused point is stored too (chains of reuse)
+                else:
+                    v = f(x + float(o) * h)
+                    evals += 1
+                    cache[(j, l)] = v
+            acc = acc + weights[l] * v
+        return acc / h ** m
+
+    def stop(v, e, lev):
+        return (v, e, evals, lev, DER_STATUS["stepTooSmall"])
+
+    D0 = quotient(0, h0)
+    if levels == 0:
+        h1 = h0 / factor
+        if abs(h1) <= tiny:
+            return stop(D0, abs(D0), 0)
+        D1 = quotient(1, h1)
+        if not math.isfinite(D1):
+            return stop(D0, abs(D0), 0)
+        err = abs(D1 - D0)
+        ok = err <= atol + rtol * abs(D0)
+        return (D0, err, evals, 0, DER_STATUS["converged" if ok else "maxLevels"])
+    row = [D0]
+    prev, prev_err, h = D0, abs(D0), h0
+    for j in range(1, levels + 1):
+        h = h / factor
+        if abs(h) <= tiny:
+            return stop(prev, prev_err, j - 1)
+        D = quotient(j, h)
+        if not math.isfinite(D):
+            return stop(prev, prev_err, j - 1)
+        new = [D]
+        for l in range(1, j + 1):
+            p = order + (l - 1) * inc
+            new.append(new[l - 1] + (new[l - 1] - row[l - 1]) / (factor ** p - 1))
+        row = new
+        T = row[j]
+        err = abs(T - prev)
+        if err <= atol + rtol * abs(T):
+            return (T, err, evals, j, DER_STATUS["converged"])
+        prev, prev_err = T, err
+    return (prev, prev_err, evals, levels, DER_STATUS["maxLevels"])
+
+
+DER_FUNCS = [("sin", math.sin, 1.0, [math.cos(1.0), -math.sin(1.0)]),
+             ("exp", math.exp, 0.5, [math.exp(0.5), math.exp(0.5)])]
+DER_STENCILS = [("central2", [-1, 1], 1, 2), ("central4", [-2, -1, 1, 2], 1, 4),
+                ("forward1", [0, 1], 1, 1), ("secondCentral2", [-1, 0, 1], 2, 2)]
+DER_WEIGHTS = {name: [float(w) for w in fornberg_exact(offs, 0, m)]
+               for name, offs, m, _ in DER_STENCILS}
+
+
+def der_case(fi, si, step, levels, factor=2.0, rtol=1e-8, atol=1e-12, f=None):
+    name, fn, x, exact = DER_FUNCS[fi]
+    sname, offs, m, order = DER_STENCILS[si]
+    r = derivative_model(f or fn, x, offs, DER_WEIGHTS[sname], m, order, step, levels, factor,
+                         rtol, atol)
+    return r, exact[m - 1]
+
+
+def lean_float(v):
+    return "(0.0/0.0)" if math.isnan(v) else repr(float(v))
+
+
+def der_row(label, fi, si, step, levels, factor=2.0, rtol=1e-8, atol=1e-12):
+    (v, e, ev, lv, st), exact = der_case(fi, si, step, levels, factor, rtol, atol)
+    # `⟨function, stencil, step (0: automatic), levels, factor, rtol, atol, value, error, evals,
+    #   levels used, status, exact derivative⟩`
+    print(f"    ⟨{fi}, {si}, {0.0 if step is None else step!r}, {levels}, {factor!r}, {rtol!r}, "
+          f"{atol!r}, {lean_float(v)}, {lean_float(e)}, {ev}, {lv}, {st}, {exact!r}⟩, "
+          f"-- {label}: {DER_FUNCS[fi][0]} {DER_STENCILS[si][0]}")
+
+
+print("derivative_model rows (`derivativeRef` of the test; function 0 = sin at 1, 1 = exp at 0.5; "
+      "stencil 0 = central2, 1 = central4, 2 = forward1, 3 = secondCentral2; status 0 converged, "
+      "1 maxLevels, 2 stepTooSmall):")
+for fi in range(2):
+    for si in range(4):
+        for h in (0.1, 0.4):
+            for L in range(5):
+                der_row(f"h={h} levels={L}", fi, si, h, L)
+for fi in range(2):
+    for si in range(4):
+        der_row("rtol=atol=0", fi, si, 0.1, 4, 2.0, 0.0, 0.0)
+        der_row("factor 3", fi, si, 0.4, 3, 3.0, 0.0, 0.0)
+        der_row("factor 1.5", fi, si, 0.4, 3, 1.5, 0.0, 0.0)
+        der_row("automatic step", fi, si, None, 4)
+        der_row("automatic step, levels 0", fi, si, None, 0)
+for si in range(3):
+    der_row("step 1e-300", 0, si, 1e-300, 4)
+    der_row("step 1e-300, levels 0", 0, si, 1e-300, 0)
+# `h = 1e-15`, `tiny = 2.2e-16`: `h_3 = 1.25e-16 <= tiny` stops before the quotient 3 (the values
+# are rounding noise: only `evals`, `levels` and `status` are compared; `central2` is left out, its
+# quotients agree exactly and it converges at level 1)
+for si in (1, 2):
+    der_row("step 1e-15 (h3 <= tiny)", 0, si, 1e-15, 4)
+
+# non-finite quotient: `f` is NaN within `0.15` of `1`, so `central2` with `h = 0.4` gets the
+# quotients at `h = 0.4, 0.2` and stops before the `0.1` one (levels 1, 6 evaluations)
+nan_f = lambda t: float("nan") if abs(t - 1.0) < 0.15 else math.sin(t)
+print("non-finite quotient (`nanSin` central2, h = 0.4, levels 4):",
+      der_case(0, 0, 0.4, 4, f=nan_f)[0])
+
+# cross-check against the exact derivative where truncation dominates (explicit step): the error
+# estimate is above the true error up to a factor 3 (`|value - exact| <= 3 error + 1e-12`, the
+# bound of `testDerivative`), and the textbook counts
+for fi in range(2):
+    for si in range(4):
+        for h in (0.1, 0.4):
+            for L in range(5):
+                (v, e, _, _, _), ex = der_case(fi, si, h, L)
+                assert abs(v - ex) <= 3 * e + 1e-12, (fi, si, h, L, v - ex, e)
+r, ex = der_case(0, 0, 0.1, 4, rtol=0.0, atol=0.0)
+assert r[4] == 1 and r[2] == 10 and abs(r[0] - ex) < 1e-12
+r, ex = der_case(0, 1, 0.4, 4, rtol=0.0, atol=0.0)
+assert r[2] == 12 and abs(r[0] - ex) < 1e-9
+assert der_case(0, 2, 0.1, 4, rtol=0.0, atol=0.0)[0][2] == 6
+assert der_case(0, 0, 0.1, 0)[0][2] == 4
+
+# a chain of reuse: offsets 1, 2, 4 with factor 2 (the point 4 h_2 is 2 h_1 is h_0): the count and
+# the value are those of direct evaluation of every point (`derivative_model` with a cache that
+# keeps reused values must agree with `applyAt` at each level, here `uniform [1, 2, 4]` m = 1,
+# order 1, not symmetric)
+chain_offs = [1, 2, 4]
+chain_ws = [float(w) for w in fornberg_exact(chain_offs, 0, 1)]
+chain = derivative_model(math.sin, 1.0, chain_offs, chain_ws, 1, 1, 0.4, 3, 2.0, 0.0, 0.0)
+print("chain reuse offsets [1, 2, 4], sin at 1, h = 0.4, levels 3, factor 2, rtol = atol = 0:",
+      "value, error, evals, levels, status =", chain)
+
+
+def direct_chain(h0, levels, factor):
+    ds = []
+    for j in range(levels + 1):
+        h = h0 / factor ** j
+        ds.append(sum(w * math.sin(1.0 + o * h) for w, o in zip(chain_ws, chain_offs)) / h)
+    row = [ds[0]]
+    for j in range(1, levels + 1):
+        new = [ds[j]]
+        for l in range(1, j + 1):
+            new.append(new[l - 1] + (new[l - 1] - row[l - 1]) / (factor ** l - 1))
+        row = new
+    return row[levels]
+
+
+# the distinct points: 1 2 4 at level 0, then 1/2 (2/2 and 4/2 reused), then 1/4 (2/4, 4/4 reused)...
+assert chain[2] == 3 + 1 + 1 + 1, chain  # evals: h0 {1,2,4} -> 3, then one new point per level
+assert abs(chain[0] - direct_chain(0.4, 3, 2.0)) < 1e-12
+
+
+# Finite differences: gradient, Jacobian, Hessian (`testGradient` of
+# `SciLeanRebornTests/FiniteDifferences.lean`). The models are the formulas of
+# `Impl/Gradient.lean`: entry `i` is `(sum_l w_l v_l) / h_i^m` with `v_l = f(x with x_i replaced
+# by x_i + o_l h_i)` (`f x` for the offset 0), summed in the order of the offsets from 0; the
+# Hessian diagonal is `(f(x + h_i e_i) - 2 f x + f(x - h_i e_i)) / h_i^2` and the pair `i < j`
+# `(f(++) - f(+-) - f(-+) + f(--)) / (4 h_i h_j)`.
+def gradient_model(f, x, offsets, weights, m, step):
+    n = len(x)
+    g = []
+    for i in range(n):
+        h = step
+        acc = 0.0
+        for o, w in zip(offsets, weights):
+            if o == 0:
+                v = f(list(x))
+            else:
+                y = list(x)
+                y[i] = x[i] + float(o) * h
+                v = f(y)
+            acc = acc + w * v
+        g.append(acc / h ** m)
+    return g
+
+
+def jacobian_model(f, x, offsets, weights, m, step, nj):
+    """Row-major `[j, i]`."""
+    n = len(x)
+    cols = []
+    for i in range(n):
+        col = [0.0] * nj
+        for o, w in zip(offsets, weights):
+            if o == 0:
+                v = f(list(x))
+            else:
+                y = list(x)
+                y[i] = x[i] + float(o) * step
+                v = f(y)
+            col = [c + w * vj for c, vj in zip(col, v)]
+        cols.append([c / step ** m for c in col])
+    return [cols[i][j] for j in range(nj) for i in range(n)]
+
+
+def hessian_model(f, x, step):
+    n = len(x)
+    fx = f(list(x))
+    H = [[0.0] * n for _ in range(n)]
+
+    def at(i, di, j=None, dj=0.0):
+        y = list(x)
+        y[i] = x[i] + di
+        if j is not None:
+            y[j] = x[j] + dj
+        return f(y)
+    for i in range(n):
+        h = step
+        H[i][i] = (at(i, h) - 2 * fx + at(i, -h)) / h ** 2
+        for j in range(i + 1, n):
+            v = (at(i, h, j, h) - at(i, h, j, -h) - at(i, -h, j, h) + at(i, -h, j, -h)) / (4 * h * h)
+            H[i][j] = v
+            H[j][i] = v
+    return [H[i][j] for i in range(n) for j in range(n)]
+
+
+def rosen(y):
+    # the operation order of `Examples.rosenbrock`: `a * a + 100 * b * b`
+    a = 1 - y[0]
+    b = y[1] - y[0] * y[0]
+    return a * a + 100 * b * b
+
+
+def lv_rhs(u):
+    return [1.5 * u[0] - u[0] * u[1], u[0] * u[1] - 3 * u[1]]
+
+
+def xy_sin(u):
+    return [u[0] * u[1], u[0] + math.sin(u[1])]
+
+
+GRAD_STENCILS = [("central2", [-1, 1], 1), ("forward1", [0, 1], 1), ("central4", [-2, -1, 1, 2], 1)]
+GRAD_STEPS = [1e-2, 1e-3]
+print("gradient/jacobian/hessian models (`gradRef`, `hessRef`, `lvRef`, `xySinRef` of the test; stencil "
+      "0 = central2, 1 = forward1, 2 = central4):")
+xr = [-1.2, 1.0]
+print("  rosenbrock gradient at (-1.2, 1), rows (stencil, step, [g0, g1]); analytic",
+      [-2 * (1 - xr[0]) - 400 * xr[0] * (xr[1] - xr[0] ** 2), 200 * (xr[1] - xr[0] ** 2)])
+for si, (name, offs, m) in enumerate(GRAD_STENCILS):
+    ws = [float(w) for w in fornberg_exact(offs, 0, m)]
+    for h in GRAD_STEPS:
+        print(f"    ({si}, {h!r}, {gradient_model(rosen, xr, offs, ws, m, h)!r}), -- {name}")
+print("  rosenbrock hessian at (-1.2, 1), rows (step, [h00, h01, h10, h11]); analytic",
+      [2 - 400 * xr[1] + 1200 * xr[0] ** 2, -400 * xr[0], -400 * xr[0], 200.0])
+for h in (1e-2, 1e-3):
+    print(f"    ({h!r}, {hessian_model(rosen, xr, h)!r}),")
+xl = [10.0, 5.0]
+print("  Lotka-Volterra jacobian at (10, 5), rows (stencil, step, [J00, J01, J10, J11]); analytic",
+      [1.5 - xl[1], -xl[0], xl[1], xl[0] - 3])
+for si, (name, offs, m) in enumerate(GRAD_STENCILS):
+    ws = [float(w) for w in fornberg_exact(offs, 0, m)]
+    for h in GRAD_STEPS:
+        print(f"    ({si}, {h!r}, {jacobian_model(lv_rhs, xl, offs, ws, m, h, 2)!r}), -- {name}")
+xs = [1.0, 2.0]
+print("  (x y, x + sin y) jacobian at (1, 2), rows (stencil, step, [J00, J01, J10, J11]); analytic",
+      [xs[1], xs[0], 1.0, math.cos(xs[1])])
+for si, (name, offs, m) in enumerate(GRAD_STENCILS):
+    ws = [float(w) for w in fornberg_exact(offs, 0, m)]
+    for h in GRAD_STEPS:
+        print(f"    ({si}, {h!r}, {jacobian_model(xy_sin, xs, offs, ws, m, h, 2)!r}), -- {name}")
+# the evaluation count of the Hessian: `1 + 2 n^2`
+calls = 0
+
+
+def counted(y):
+    global calls
+    calls += 1
+    return rosen(y[:2]) + y[2] ** 2 * y[0]
+
+
+hessian_model(counted, [0.3, -0.7, 1.1], 1e-3)
+assert calls == 1 + 2 * 3 * 3, calls
+
+
+# Finite differences: SciPy references (`testSciPy` of `SciLeanRebornTests/FiniteDifferences.lean`).
+# `scipy.differentiate.derivative` (default `order = 8`, and `order = 2`), `jacobian` and `hessian`
+# (Richardson on central differences, adaptive step) and `optimize.approx_fprime` (forward
+# differences, `epsilon = sqrt(eps)`). The functions are those of `Examples.lean`: `exp`, `sin`,
+# `rosenbrock` (`a * a + 100 * b * b`, `a = 1 - x0`, `b = x1 - x0 * x0`, the operation order of
+# the Lean function) and `lotkaVolterraRhs` (`(1.5 u0 - u0 u1, u0 u1 - 3 u1)`).
+import scipy
+from scipy import differentiate as sp_diff
+from scipy import optimize as sp_opt
+
+print(f"finite differences: SciPy references (SciPy {scipy.__version__}, NumPy {np.__version__})")
+
+SP_POINTS = [0.1, 0.5, 1.0, 2.0]
+print("scipy.differentiate.derivative rows (`sciDerRef`: function 0 = sin, 1 = exp; order 8 | 2; "
+      "x; df; error; nfev; nit; status):")
+for fi, (fname, fn) in enumerate([("sin", np.sin), ("exp", np.exp)]):
+    for order in (8, 2):
+        for x0 in SP_POINTS:
+            r = sp_diff.derivative(fn, x0, order=order)
+            print(f"    ⟨{fi}, {order}, {x0!r}, {float(r.df)!r}, {float(r.error)!r}, {int(r.nfev)}, "
+                  f"{int(r.nit)}, {int(r.status)}⟩, -- {fname}")
+
+
+def rosen_np(x):
+    x = np.asarray(x)
+    a = 1 - x[0]
+    b = x[1] - x[0] * x[0]
+    return a * a + 100 * b * b
+
+
+def lv_np(u):
+    u = np.asarray(u)
+    return np.array([1.5 * u[0] - u[0] * u[1], u[0] * u[1] - 3 * u[1]])
+
+
+xr_np = np.array([-1.2, 1.0])
+xl_np = np.array([10.0, 5.0])
+r = sp_diff.jacobian(rosen_np, xr_np)
+print("scipy.differentiate.jacobian rosenbrock (-1.2, 1): df", r.df.tolist(), "error", r.error.tolist(),
+      "nfev", r.nfev.tolist())
+r = sp_diff.jacobian(lv_np, xl_np)
+print("scipy.differentiate.jacobian lotkaVolterraRhs (10, 5): df", r.df.ravel().tolist(), "error",
+      r.error.ravel().tolist(), "nfev", r.nfev.tolist())
+r = sp_diff.hessian(rosen_np, xr_np)
+print("scipy.differentiate.hessian rosenbrock (-1.2, 1): ddf", r.ddf.ravel().tolist(), "error",
+      r.error.ravel().tolist())
+for comp in range(2):
+    r = sp_diff.hessian(lambda u, c=comp: lv_np(u)[c], xl_np)
+    print(f"scipy.differentiate.hessian lotkaVolterraRhs component {comp} (10, 5): ddf",
+          r.ddf.ravel().tolist(), "error", r.error.ravel().tolist())
+EPS_FP = 1.4901161193847656e-08
+print("approx_fprime epsilon", EPS_FP, "= sqrt(eps)", float(np.sqrt(np.finfo(float).eps)))
+print("approx_fprime rosenbrock (-1.2, 1):", sp_opt.approx_fprime(xr_np, rosen_np, EPS_FP).tolist())
+print("approx_fprime lotkaVolterraRhs (10, 5) (row-major [j, i]):",
+      sp_opt.approx_fprime(xl_np, lv_np, EPS_FP).ravel().tolist())
+
+
+# Finite differences: grid operators (`testOperators` of `SciLeanRebornTests/FiniteDifferences.lean`).
+# (a) `Stencil.toMatrix` for `central2`, `secondCentral2` and `central4` with the homogeneous part of
+# each boundary of `applyBcs` (`periodic`, `dirichlet 0 0`, `neumann 0 0`, `oneSided`) at n = 7,
+# h = 0.5: column j is `stencil_apply_model` on the unit vector e_j with the homogeneous boundary (the
+# linear part of the affine map). The interior rows (stencil fits) are built independently by
+# `scipy.sparse.diags` (the weights over h^m on the offsets) and asserted equal to the model.
+# (b) `poisson1D`: `scipy.linalg.solve_banded((1, 1), ...)` on the band (-1, 2, -1) / h^2 with the
+# right-hand side f(x_i) = sin(x_i + 1), x_i = (i + 1) h, plus left / h^2 and right / h^2 at the two ends
+# (n = 99, h = 0.01, left = 1, right = 2).
+from scipy import sparse as sp_sparse
+from scipy.linalg import solve_banded as sla_solve_banded
+
+OPS_N = 7
+OPS_H = 0.5
+OPS_BCS = [("periodic",), ("dirichlet", 0.0, 0.0), ("neumann", 0.0, 0.0), ("oneSided",)]
+OPS_STENCILS = [("central2", [-1, 1], 1, 2), ("secondCentral2", [-1, 0, 1], 2, 2),
+                ("central4", [-2, -1, 1, 2], 1, 4)]
+print("toMatrix: n =", OPS_N, "h =", OPS_H, "(the `matRef` of the test; per stencil, per bc, rows of the matrix)")
+for name, offs, m, order in OPS_STENCILS:
+    ws = [float(w) for w in fornberg_exact(offs, 0, m)]
+    diags = sp_sparse.diags([w / OPS_H ** m for w in ws], offs, shape=(OPS_N, OPS_N)).toarray()
+    print(f"  -- {name}: offsets {offs} weights {ws}")
+    for bc in OPS_BCS:
+        cols = []
+        for j in range(OPS_N):
+            e = [1.0 if i == j else 0.0 for i in range(OPS_N)]
+            cols.append(stencil_apply_model(offs, ws, m, order, bc, OPS_H, e))
+        M = np.array(cols).T
+        lo, hi = max(0, -min(offs)), OPS_N - max(0, max(offs))
+        assert np.allclose(M[lo:hi], diags[lo:hi], rtol=1e-13, atol=1e-13), (name, bc)
+        print(f"  -- {bc}")
+        print("   [" + ",\n    ".join("[" + ", ".join(f"{v:.15g}" for v in row) + "]" for row in M) + "],")
+
+PN, PH = 99, 0.01
+px = (np.arange(PN) + 1) * PH
+pb = np.sin(px + 1)
+pb[0] += 1.0 / PH ** 2
+pb[-1] += 2.0 / PH ** 2
+pab = np.zeros((3, PN))
+pab[0, 1:] = -1.0 / PH ** 2
+pab[1, :] = 2.0 / PH ** 2
+pab[2, :-1] = -1.0 / PH ** 2
+pu = sla_solve_banded((1, 1), pab, pb)
+print("poisson1D solve_banded n = 99, h = 0.01, f = sin(x + 1), left 1, right 2 (the `poissonRef`):")
+print("   [" + ", ".join(f"{v:.15g}" for v in pu) + "]")
+
+
+# Finite differences: the Poisson problems (`testPoisson` of `SciLeanRebornTests/FiniteDifferences.lean`).
+# (a) 1D: `scipy.linalg.solve_banded` on `(-1, 2, -1) / h^2` for `-u'' = f` on n = 2^k - 1 nodes,
+# h = 1 / (n + 1), x_i = (i + 1) h, with the ghost values `left = u(0)`, `right = u(1)` added to the
+# right-hand side as `left / h^2`, `right / h^2`: `u = sin(pi x)` (`f = pi^2 sin(pi x)`, `left = right = 0`)
+# and `u = exp(x)` (`f = -exp(x)`, `left = 1`, `right = e`). The max error and the observed orders.
+# (b) 2D: `scipy.sparse.linalg.cg` (`rtol = 1e-10`, `x0 = 0`, `b = f`) on `kron(I, T) + kron(T, I)`,
+# `T = tridiag(-1, 2, -1) / h^2`, for `f = 2 pi^2 sin(pi x) sin(pi y)` (`Examples.poisson2D`, exact
+# solution `sin(pi x) sin(pi y)`) at n = 16, 32, 64, 128: the iteration count (by callback), the max error
+# and the observed orders. For this `f` (an eigenvector of the discrete Laplacian) CG stops after one
+# iteration, so the counts are also taken for `b = 1` (a spectrum-wide right-hand side): the iteration
+# count and the largest entry of the solution.
+import scipy.sparse.linalg as sp_sla
+
+
+def poisson1d_error(n, u, f, left, right):
+    h = 1.0 / (n + 1)
+    x = (np.arange(n) + 1) * h
+    b = f(x)
+    b[0] += left / h ** 2
+    b[-1] += right / h ** 2
+    ab = np.zeros((3, n))
+    ab[0, 1:] = -1.0 / h ** 2
+    ab[1, :] = 2.0 / h ** 2
+    ab[2, :-1] = -1.0 / h ** 2
+    return float(np.abs(sla_solve_banded((1, 1), ab, b) - u(x)).max())
+
+
+print("scipy", scipy.__version__, "numpy", np.__version__)
+P1_CASES = [("sin", lambda x: np.sin(np.pi * x), lambda x: np.pi ** 2 * np.sin(np.pi * x), 0.0, 0.0),
+            ("exp", np.exp, lambda x: -np.exp(x), 1.0, float(np.e))]
+for name, u, f, left, right in P1_CASES:
+    errs = [poisson1d_error(2 ** k - 1, u, f, left, right) for k in range(4, 11)]
+    print(f"poisson1D {name}: max errors n = 2^k - 1, k = 4 ... 10:", errs, " orders",
+          [float(np.log2(errs[i] / errs[i + 1])) for i in range(len(errs) - 1)])
+
+P2_NS = [16, 32, 64, 128]
+p2_errs = []
+for n in P2_NS:
+    h = 1.0 / (n + 1)
+    x = (np.arange(n) + 1) * h
+    T = sp_sparse.diags([-np.ones(n - 1), 2 * np.ones(n), -np.ones(n - 1)], [-1, 0, 1]) / h ** 2
+    A = sp_sparse.kron(sp_sparse.identity(n), T) + sp_sparse.kron(T, sp_sparse.identity(n))
+    exact = np.outer(np.sin(np.pi * x), np.sin(np.pi * x))
+    b = (2 * np.pi ** 2 * exact).ravel()
+    count = [0]
+    u, info = sp_sla.cg(A.tocsr(), b, x0=np.zeros(n * n), rtol=1e-10,
+                        callback=lambda xk: count.__setitem__(0, count[0] + 1))
+    err = float(np.abs(u.reshape(n, n) - exact).max())
+    p2_errs.append(err)
+    print(f"poisson2D cg n = {n}: info {info}, iterations {count[0]}, max error {err}")
+print("poisson2D cg orders", [float(np.log2(p2_errs[i] / p2_errs[i + 1] / 1)) for i in range(len(p2_errs) - 1)],
+      "(per halving of h; h = 1 / (n + 1) so the ratios are of h ratios",
+      [(P2_NS[i + 1] + 1) / (P2_NS[i] + 1) for i in range(len(P2_NS) - 1)], ")")
+print("poisson2D cg orders against log h:",
+      [float(np.log(p2_errs[i] / p2_errs[i + 1]) / np.log((P2_NS[i + 1] + 1) / (P2_NS[i] + 1)))
+       for i in range(len(P2_NS) - 1)])
+
+for n in P2_NS:
+    h = 1.0 / (n + 1)
+    T = sp_sparse.diags([-np.ones(n - 1), 2 * np.ones(n), -np.ones(n - 1)], [-1, 0, 1]) / h ** 2
+    A = sp_sparse.kron(sp_sparse.identity(n), T) + sp_sparse.kron(T, sp_sparse.identity(n))
+    count = [0]
+    u, info = sp_sla.cg(A.tocsr(), np.ones(n * n), x0=np.zeros(n * n), rtol=1e-10,
+                        callback=lambda xk: count.__setitem__(0, count[0] + 1))
+    print(f"poisson2D cg b = 1, n = {n}: info {info}, iterations {count[0]}, max u {float(u.max())}")
+
+# Finite differences: ENO and WENO reconstruction (`testReconstruct` of
+# `SciLeanRebornTests/FiniteDifferences.lean`). `reconstruct_model(method, eps, p, bc, u)` is
+# `Reconstruction.reconstruct` of `Impl/Reconstruction.lean`: the five window formulas on
+# `v0 .. v4 = u_{i-2} .. u_{i+2}` (the value at the right interface of the centre cell `v2`), in
+# the operation order of the Lean code, `u^-_i` from the window at `i` and `u^+_i` from the mirrored
+# window `u_{i+3}, .., u_{i-1}`, with the ghost cells of `Stencil.read bc 1` (unit spacing: the
+# spacing does not enter the cell averages):
+#   periodic    index modulo n;
+#   dirichlet   u_{-j} = left + (j - 1) (left - u_0), u_{n-1+j} = right + (j - 1) (right - u_{n-1});
+#   neumann     u_{-j} = u_{min(j, n-1)} - 2 j left, u_{n-1+j} = u_{max(0, n-1-j)} + 2 j right;
+#   oneSided    the nearest cell (constant extrapolation).
+# The model is cross-checked against the exact cell averages of polynomials of degree < r.
+print("finite differences: ENO and WENO reconstruction")
+
+
+def rec_read(bc, u, idx):
+    n = len(u)
+    if n == 0:
+        return 0.0
+    if 0 <= idx < n:
+        return u[idx]
+    kind = bc[0]
+    if kind == "periodic":
+        return u[idx % n]
+    if kind == "dirichlet":
+        _, left, right = bc
+        if idx < 0:
+            return left + float(-idx - 1) * (left - u[0])
+        return right + float(idx - n) * (right - u[n - 1])
+    if kind == "neumann":
+        _, left, right = bc
+        if idx < 0:
+            return u[min(-idx, n - 1)] - 2 * float(-idx) * 1.0 * left
+        return u[max(0, 2 * n - 2 - idx)] + 2 * float(idx - n + 1) * 1.0 * right
+    return u[max(0, min(idx, n - 1))]  # oneSided
+
+
+def eno2_window(v1, v2, v3):
+    if abs(v2 - v1) <= abs(v3 - v2):
+        return (3 * v2 - v1) / 2
+    return (v2 + v3) / 2
+
+
+def eno3_window(v0, v1, v2, v3, v4):
+    d0, d1, d2, d3 = v1 - v0, v2 - v1, v3 - v2, v4 - v3
+    if abs(d1) <= abs(d2):
+        if abs(d1 - d0) <= abs(d2 - d1):
+            return (2 * v0 - 7 * v1 + 11 * v2) / 6
+        return (-v1 + 5 * v2 + 2 * v3) / 6
+    if abs(d2 - d1) <= abs(d3 - d2):
+        return (-v1 + 5 * v2 + 2 * v3) / 6
+    return (2 * v2 + 5 * v3 - v4) / 6
+
+
+def smoothness5(v0, v1, v2, v3, v4):
+    return (13 / 12 * (v0 - 2 * v1 + v2) ** 2 + 1 / 4 * (v0 - 4 * v1 + 3 * v2) ** 2,
+            13 / 12 * (v1 - 2 * v2 + v3) ** 2 + 1 / 4 * (v1 - v3) ** 2,
+            13 / 12 * (v2 - 2 * v3 + v4) ** 2 + 1 / 4 * (3 * v2 - 4 * v3 + v4) ** 2)
+
+
+def q5(v0, v1, v2, v3, v4):
+    return ((2 * v0 - 7 * v1 + 11 * v2) / 6, (-v1 + 5 * v2 + 2 * v3) / 6,
+            (2 * v2 + 5 * v3 - v4) / 6)
+
+
+def combine3(a0, a1, a2, q0, q1, q2):
+    return (a0 * q0 + a1 * q1 + a2 * q2) / (a0 + a1 + a2)
+
+
+def weno3_window(eps, p, v1, v2, v3):
+    a0 = 1 / 3 / (eps + (v2 - v1) ** 2) ** p
+    a1 = 2 / 3 / (eps + (v3 - v2) ** 2) ** p
+    return (a0 * ((3 * v2 - v1) / 2) + a1 * ((v2 + v3) / 2)) / (a0 + a1)
+
+
+def weno5_window(eps, p, v0, v1, v2, v3, v4):
+    b = smoothness5(v0, v1, v2, v3, v4)
+    return combine3(1 / 10 / (eps + b[0]) ** p, 3 / 5 / (eps + b[1]) ** p,
+                    3 / 10 / (eps + b[2]) ** p, *q5(v0, v1, v2, v3, v4))
+
+
+def wenoz5_window(eps, p, v0, v1, v2, v3, v4):
+    b = smoothness5(v0, v1, v2, v3, v4)
+    tau = abs(b[0] - b[2])
+    return combine3(1 / 10 * (1 + (tau / (eps + b[0])) ** p),
+                    3 / 5 * (1 + (tau / (eps + b[1])) ** p),
+                    3 / 10 * (1 + (tau / (eps + b[2])) ** p), *q5(v0, v1, v2, v3, v4))
+
+
+def window_value(method, eps, p, v0, v1, v2, v3, v4):
+    if method == "eno2":
+        return eno2_window(v1, v2, v3)
+    if method == "eno3":
+        return eno3_window(v0, v1, v2, v3, v4)
+    if method == "weno3":
+        return weno3_window(eps, p, v1, v2, v3)
+    if method == "weno5":
+        return weno5_window(eps, p, v0, v1, v2, v3, v4)
+    return wenoz5_window(eps, p, v0, v1, v2, v3, v4)
+
+
+def reconstruct_model(method, eps, p, bc, u):
+    """`(u^-, u^+)` at the `n` interfaces `i + 1/2`, `i = 0 .. n - 1`."""
+    n = len(u)
+    g = lambda j: rec_read(bc, u, j)
+    um, up = [], []
+    for i in range(n):
+        um.append(window_value(method, eps, p, g(i - 2), g(i - 1), g(i), g(i + 1), g(i + 2)))
+        up.append(window_value(method, eps, p, g(i + 3), g(i + 2), g(i + 1), g(i), g(i - 1)))
+    return um, up
+
+
+def poly_cell_average(coeffs, i):
+    """The average of `sum_k coeffs[k] y^k` over the cell `[i, i + 1]`, exactly."""
+    P = lambda t: sum(Fraction(c) * Fraction(t) ** (k + 1) / (k + 1) for k, c in enumerate(coeffs))
+    return P(i + 1) - P(i)
+
+
+# the cross-check: on the cell averages of a polynomial of degree < r (r = 2: eno2, weno3;
+# r = 3: eno3, weno5, wenoZ5) every method returns the value `p(i + 1)` at the interface (both
+# sides) to rounding, where the window fits (`2 <= i`, `i + 3 < n`); the nonlinear weights of the
+# WENO methods are convex, so each substencil value is exact. A cubic is not reproduced
+# (ENO/WENO: the error is `O(1)` in the units of the coefficient).
+import random
+
+random.seed(5)
+for method, eps, p, r in [("eno2", 0, 0, 2), ("weno3", 1e-6, 2, 2), ("weno3", 1e-2, 1, 2),
+                          ("eno3", 0, 0, 3), ("weno5", 1e-6, 2, 3), ("weno5", 1e-12, 1, 3),
+                          ("wenoZ5", 1e-40, 1, 3), ("wenoZ5", 1e-6, 2, 3)]:
+    worst = 0.0
+    for trial in range(20):
+        coeffs = [Fraction(random.randint(-9, 9), random.randint(1, 5)) for _ in range(r)]
+        u = [float(poly_cell_average(coeffs, i)) for i in range(12)]
+        um, up = reconstruct_model(method, eps, p, ("oneSided",), u)
+        for i in range(2, 12 - 3):
+            want = float(sum(c * Fraction(i + 1) ** k for k, c in enumerate(coeffs)))
+            worst = max(worst, abs(um[i] - want), abs(up[i] - want))
+    print(f"  exact on degree < {r}: {method} eps {eps} p {p}: max error {worst:.3e}")
+    assert worst < 1e-12
+cubic = [float(poly_cell_average([0, 0, 0, 1], i)) for i in range(12)]
+for method, eps, p in [("eno3", 0, 0), ("weno5", 1e-6, 2), ("wenoZ5", 1e-40, 1)]:
+    um, _ = reconstruct_model(method, eps, p, ("oneSided",), cubic)
+    err = max(abs(um[i] - float((i + 1) ** 3)) for i in range(2, 9))
+    print(f"  cubic (degree {3} = r): {method} max error {err:.3e}")
+
+# the reference tables of `testReconstruct`: `reconstructRef[config][bc][size]` is `u^-` then `u^+`
+# for the data `u_i = ((7 i^2 + 3 i) mod 11) / 4 - 1` (the data of `applyRef`) on `n = 1, 2, 3, 7`
+# cells, in the order of `reconstructConfigs`, `reconstructBcs` and `reconstructSizes` of the test;
+# full precision (`repr`: the shortest string that reads back to the same double)
+REC_CONFIGS = [("eno2", 0, 0), ("eno3", 0, 0), ("weno3", 1e-6, 2), ("weno3", 1e-2, 1),
+               ("weno5", 1e-6, 2), ("weno5", 1e-2, 3), ("weno5", 1e-12, 1),
+               ("wenoZ5", 1e-40, 1), ("wenoZ5", 1e-6, 2)]
+REC_BCS = [("periodic",), ("dirichlet", 0.5, -0.25), ("neumann", 0.8, -1.1), ("oneSided",)]
+REC_SIZES = [1, 2, 3, 7]
+rec_u = lambda n: [((7 * i * i + 3 * i) % 11) / 4 - 1 for i in range(n)]
+print("reconstructRef = [")
+for (m, e, p) in REC_CONFIGS:
+    print(f"  -- {m} eps {e!r} p {p}\n  [")
+    for bc in REC_BCS:
+        rows = []
+        for n in REC_SIZES:
+            um, up = reconstruct_model(m, e, p, bc, rec_u(n))
+            rows.append("[" + ", ".join(repr(float(x)) for x in um + up) + "]")
+        print("   [" + ",\n    ".join(rows) + "],")
+    print("  ],")
+print("]")
+wum, wup = reconstruct_model("weno5", 1e-6, 2, ("dirichlet", 0.0, 1.0), [0.0, 0, 0, 0, 1, 1, 1, 1])
+print("wenoStep (weno5, dirichlet 0 1, the step):\n  u^-", [repr(x) for x in wum],
+      "\n  u^+", [repr(x) for x in wup])
+
+# Finite differences: the semidiscrete right-hand side of a scalar conservation law
+# (`testRhs` of `SciLeanRebornTests/FiniteDifferences.lean`; `rhs_model` is the model of
+# `Impl.FinDiff.rhsInPlace`). Same formulas, operation order and ghost rules as the Lean code:
+# the cells outside the grid are those of `Stencil.read bc h` at the real spacing `h` (Neumann:
+# `u_{-j} = u_j - 2 j h left`), `alpha = max_i |f'(u_i)|` once, the flux `F_{i+1/2}` of the cells
+# `i - 2 .. i + 3`, and `dst[i] = -(F_i - F_{i-1}) / h`.
+
+
+def rhs_read(bc, u, idx, h):
+    n = len(u)
+    if n == 0:
+        return 0.0
+    if 0 <= idx < n:
+        return u[idx]
+    kind = bc[0]
+    if kind == "periodic":
+        return u[idx % n]
+    if kind == "dirichlet":
+        _, left, right = bc
+        if idx < 0:
+            return left + float(-idx - 1) * (left - u[0])
+        return right + float(idx - n) * (right - u[n - 1])
+    if kind == "neumann":
+        _, left, right = bc
+        if idx < 0:
+            return u[min(-idx, n - 1)] - 2 * float(-idx) * h * left
+        return u[max(0, 2 * n - 2 - idx)] + 2 * float(idx - n + 1) * h * right
+    return u[max(0, min(idx, n - 1))]  # oneSided
+
+
+def rmax(a, b):
+    return b if a < b else a
+
+
+def rmin(a, b):
+    return b if b < a else a
+
+
+def lim_phi(lim, r):
+    if lim == "minmod":
+        return rmax(0.0, rmin(r, 1.0))
+    if lim == "vanLeer":
+        return (r + abs(r)) / (1 + abs(r))
+    if lim == "superbee":
+        return rmax(0.0, rmax(rmin(2 * r, 1.0), rmin(r, 2.0)))
+    if lim == "mc":
+        return rmax(0.0, rmin(rmin(2 * r, (1 + r) / 2), 2.0))
+    return 0.0  # none
+
+
+def muscl_slope(lim, a, b, c):
+    if c - b == 0:
+        return 0.0
+    return lim_phi(lim, (b - a) / (c - b)) * (c - b)
+
+
+def law_funcs(law):
+    """`(f, f')` of a law: `("adv", c)` with `c = 1` or `-1` is `f = c u`, `f' = c`;
+    `("burgers",)` is `f = u^2 / 2`, `f' = u`."""
+    if law[0] == "adv":
+        c = law[1]
+        return (lambda u: u if c == 1 else -u), (lambda u: float(c))
+    return (lambda u: u * u / 2), (lambda u: u)
+
+
+def flux_eval(flux, law, alpha, a, b):
+    f, fp = law_funcs(law)
+    if flux[0] == "lf":
+        s = flux[1]
+    elif flux[0] == "glf":
+        s = alpha
+    else:
+        s = rmax(abs(fp(a)), abs(fp(b)))
+    return (f(a) + f(b)) / 2 - s * (b - a) / 2
+
+
+def interface_flux(law, scheme, alpha, c0, c1, c2, c3, c4, c5):
+    f, _ = law_funcs(law)
+    if scheme[0] == "weno":
+        _, method, eps, p = scheme
+        fs = [f(c) for c in (c0, c1, c2, c3, c4, c5)]
+        cs = (c0, c1, c2, c3, c4, c5)
+        plus = [(fs[j] + alpha * cs[j]) / 2 for j in range(6)]
+        minus = [(fs[j] - alpha * cs[j]) / 2 for j in range(6)]
+        return (window_value(method, eps, p, plus[0], plus[1], plus[2], plus[3], plus[4]) +
+                window_value(method, eps, p, minus[5], minus[4], minus[3], minus[2], minus[1]))
+    _, lim, flux = scheme
+    uL = c2 + muscl_slope(lim, c1, c2, c3) / 2
+    uR = c3 - muscl_slope(lim, c2, c3, c4) / 2
+    return flux_eval(flux, law, alpha, uL, uR)
+
+
+def rhs_model(law, scheme, bc, h, u):
+    n = len(u)
+    _, fp = law_funcs(law)
+    alpha = 0.0
+    for x in u:
+        alpha = rmax(alpha, abs(fp(x)))
+    g = lambda j: rhs_read(bc, u, j, h)
+    iface = lambda i: interface_flux(law, scheme, alpha, g(i - 2), g(i - 1), g(i), g(i + 1),
+                                     g(i + 2), g(i + 3))
+    fprev = iface(-1)
+    out = []
+    for i in range(n):
+        F = iface(i)
+        out.append(-(F - fprev) / h)
+        fprev = F
+    return out
+
+
+RHS_LAWS = [("adv", 1), ("adv", -1), ("burgers",)]
+RHS_SCHEMES = [("weno", "eno2", 0, 0), ("weno", "eno3", 0, 0), ("weno", "weno3", 1e-6, 2),
+               ("weno", "weno5", 1e-6, 2), ("weno", "wenoZ5", 1e-40, 1),
+               ("muscl", "minmod", ("rusanov",)), ("muscl", "vanLeer", ("rusanov",)),
+               ("muscl", "superbee", ("rusanov",)), ("muscl", "mc", ("rusanov",)),
+               ("muscl", "none", ("rusanov",)), ("muscl", "minmod", ("lf", 1.5)),
+               ("muscl", "minmod", ("glf",))]
+RHS_H = 0.1
+
+# cross-checks: periodic sums vanish to rounding, constant data gives zero
+worst_sum, worst_const = 0.0, 0.0
+for law in RHS_LAWS:
+    for scheme in RHS_SCHEMES:
+        for n in [1, 2, 3, 7, 12]:
+            r = rhs_model(law, scheme, ("periodic",), RHS_H, rec_u(n))
+            worst_sum = max(worst_sum, abs(sum(r)))
+        for bc in REC_BCS[:1] + REC_BCS[3:]:
+            for n in [1, 2, 7]:
+                r = rhs_model(law, scheme, bc, RHS_H, [0.75] * n)
+                if bc[0] == "periodic" or bc[0] == "oneSided":
+                    worst_const = max(worst_const, max(abs(x) for x in r))
+print(f"rhs_model: max |sum over a period| {worst_sum:.3e}, max |rhs of constant data| {worst_const:.3e}")
+assert worst_sum < 1e-12 and worst_const < 1e-12
+
+# the reference table of `testRhs`: `rhsRef[law][scheme][bc][size]`, in the order of `rhsLaws`,
+# `rhsSchemes`, `applyBcs` and `reconstructSizes` of the Lean test, `h = 0.1`, the data `rec_u`
+print("rhsRef = [")
+for law in RHS_LAWS:
+    print("  [")
+    for scheme in RHS_SCHEMES:
+        print("   [")
+        for bc in REC_BCS:
+            rows = ["[" + ", ".join(repr(float(x)) for x in rhs_model(law, scheme, bc, RHS_H, rec_u(n))) + "]"
+                    for n in REC_SIZES]
+            print("    [" + ",\n     ".join(rows) + "],")
+        print("   ],")
+    print("  ],")
+print("]")
+
+# Finite differences: SSP-RK3 in time (`testAdvection` of `SciLeanRebornTests/FiniteDifferences.lean`).
+# `ssprk3_model` steps `u' = rhs_model(u)` with the Butcher tableau of `sspRK3` in the operation
+# order of `Impl.ODE.step` / `fixedLoop`: the stage argument is `x` plus `(h a_ij) * k_j` added one
+# stage at a time, the new state is `x` plus `(h b_i) * k_i` added one stage at a time, the step is
+# `(t1 - 0) / steps` (the rhs does not depend on `t`).
+SSP3_A = [[0.0, 0.0, 0.0], [1.0, 0.0, 0.0], [1 / 4, 1 / 4, 0.0]]
+SSP3_B = [1 / 6, 1 / 6, 2 / 3]
+
+
+def ssprk3_model(law, scheme, bc, h, u, steps, t1):
+    dt = (t1 - 0.0) / steps
+    x = list(u)
+    for _ in range(steps):
+        ks = []
+        for i in range(3):
+            arg = list(x)
+            for j in range(i):
+                c = dt * SSP3_A[i][j]
+                arg = [a + c * kj for a, kj in zip(arg, ks[j])]
+            ks.append(rhs_model(law, scheme, bc, h, arg))
+        for i in range(3):
+            c = dt * SSP3_B[i]
+            x = [a + c * ki for a, ki in zip(x, ks[i])]
+    return x
+
+
+def cfl_steps(law, u, h, cfl, t1):
+    """`ceil (t1 / cflStep law u h cfl)` of `Examples.advectionWENO` / `burgersMUSCL`."""
+    _, fp = law_funcs(law)
+    alpha = 0.0
+    for x in u:
+        alpha = rmax(alpha, abs(fp(x)))
+    tau = cfl * h if alpha == 0 else cfl * h / alpha
+    return math.ceil(t1 / tau)
+
+
+import math
+
+print(f"finite differences: SSP-RK3 model (NumPy {np.__version__})")
+# cross-check: one period of linear advection of sin(2 pi x) is the exact translation
+for scheme in [RHS_SCHEMES[3], RHS_SCHEMES[5]]:
+    for n in [32, 64]:
+        h_adv = 1.0 / n
+        u0 = [math.sin(6.283185307179586 * i * h_adv) for i in range(n)]
+        st = cfl_steps(("adv", 1), u0, h_adv, 0.5, 1.0)
+        u1 = ssprk3_model(("adv", 1), scheme, ("periodic",), h_adv, u0, st, 1.0)
+        err = max(abs(a - b) for a, b in zip(u1, u0))
+        print(f"  {scheme[1]} n = {n}: {st} steps, max |u(1) - u0| = {err:.3e}")
+        assert err < 0.2 and (scheme[1] != "weno5" or err < 1e-3)
+
+# the references of `testAdvection`: n = 32, sin(2 pi x) advection by WENO5 (`advectionWENO 32 0.25`)
+# and Burgers' Riemann problem (uL = 1, uR = 0, a shock) by MUSCL-minmod on [-1, 1]
+# (`burgersMUSCL 32 1 0 0.5`), `steps = ceil (t1 / cflStep)` for the Courant number 0.5
+n_ref = 32
+h_a = 1.0 / n_ref
+u0_a = [math.sin(6.283185307179586 * i * h_a) for i in range(n_ref)]
+st_a = cfl_steps(("adv", 1), u0_a, h_a, 0.5, 0.25)
+adv_ref = ssprk3_model(("adv", 1), RHS_SCHEMES[3], ("periodic",), h_a, u0_a, st_a, 0.25)
+h_b = 2.0 / n_ref
+u0_b = [1.0 if -1 + (i + 0.5) * h_b < 0 else 0.0 for i in range(n_ref)]
+st_b = cfl_steps(("burgers",), u0_b, h_b, 0.5, 0.5)
+burg_ref = ssprk3_model(("burgers",), RHS_SCHEMES[5], ("oneSided",), h_b, u0_b, st_b, 0.5)
+print(f"advWenoRef: {st_a} steps\n[" + ", ".join(repr(float(x)) for x in adv_ref) + "]")
+print(f"burgersMusclRef: {st_b} steps\n[" + ", ".join(repr(float(x)) for x in burg_ref) + "]")
+
+# Finite differences: Burgers' Riemann problems (`testBurgers` of
+# `SciLeanRebornTests/FiniteDifferences.lean`). The exact solutions of `u_t + (u^2/2)_x = 0` with
+# `u = uL` for `x < 0`, `uR` for `x >= 0`: for `uL > uR` the shock `u = uL` for `x < s t`, `uR`
+# otherwise, `s = (uL + uR) / 2`; for `uL < uR` the rarefaction `u = uL` for `x / t <= uL`,
+# `x / t` in the fan, `uR` for `x / t >= uR`. Sampled at the cell centres of `burgersMUSCL`.
+
+
+def burgers_exact(uL, uR, t, x):
+    if uL > uR:
+        return uL if x < (uL + uR) / 2 * t else uR
+    xi = x / t
+    if xi <= uL:
+        return uL
+    if xi >= uR:
+        return uR
+    return xi
+
+
+def burgers_data(n, uL, uR):
+    h = 2.0 / n
+    return [uL if -1 + (i + 0.5) * h < 0 else uR for i in range(n)]
+
+
+def burgers_l1(model_scheme, n, uL, uR, t1):
+    """`h sum |u_i - exact(x_i)|` of the model run (MUSCL or WENO5, outflow boundaries)."""
+    h = 2.0 / n
+    law = ("burgers",)
+    u0 = burgers_data(n, uL, uR)
+    st = cfl_steps(law, u0, h, 0.5, t1)
+    u = ssprk3_model(law, model_scheme, ("oneSided",), h, u0, st, t1)
+    return h * sum(abs(u[i] - burgers_exact(uL, uR, t1, -1 + (i + 0.5) * h)) for i in range(n)), u
+
+
+print(f"finite differences: Burgers Riemann problems (NumPy {np.__version__})")
+for name, (uL, uR) in [("shock 1 0", (1.0, 0.0)), ("rarefaction 0 1", (0.0, 1.0))]:
+    for t1 in [0.5, 1.0]:
+        for sn, sch in [("MUSCL", RHS_SCHEMES[5]), ("WENO5", RHS_SCHEMES[3])]:
+            errs = [burgers_l1(sch, n, uL, uR, t1)[0] for n in [50, 100, 200]]
+            print(f"  {name} t1 = {t1} {sn}: L1 errors n = 50, 100, 200:",
+                  ["%.4e" % e for e in errs], "orders",
+                  ["%.3f" % math.log2(a / b) for a, b in zip(errs, errs[1:])])
+# the reference runs of `testBurgers` (n = 32, t1 = 0.5, 16 steps): the shock and the rarefaction
+# by MUSCL-minmod and WENO5
+for name, (uL, uR) in [("burgersShockMusclRef", (1.0, 0.0)), ("burgersShockWenoRef", (1.0, 0.0)),
+                       ("burgersRarefMusclRef", (0.0, 1.0)), ("burgersRarefWenoRef", (0.0, 1.0))]:
+    sch = RHS_SCHEMES[5] if "Muscl" in name else RHS_SCHEMES[3]
+    _, u = burgers_l1(sch, 32, uL, uR, 0.5)
+    print(f"{name}\n[" + ", ".join(repr(float(x)) for x in u) + "]")
+
+# Finite differences: the accuracy of the reconstruction (`testReconstructAccuracy` of
+# `SciLeanRebornTests/FiniteDifferences.lean`); the model is `reconstruct_model` above.
+print(f"finite differences: reconstruction accuracy (NumPy {np.__version__})")
+import math
+
+ACC_METHODS = [("eno2", 0, 0, 2), ("eno3", 0, 0, 3), ("weno3", 1e-6, 2, 2),
+               ("weno5", 1e-6, 2, 3), ("wenoZ5", 1e-40, 1, 3)]  # (method, eps, p, r = ghostCells)
+
+# (a) exact cell averages of the polynomial `sum_k c_k y^k` of degree d on the cells
+# `[x0 + i h, x0 + (i + 1) h]`, h = 1/2, x0 = -1, n = 12 cells: `((P(b) - P(a)) / h`,
+# `P(t) = sum_k c_k t^(k+1) / (k+1)`. The interfaces whose windows lie inside the grid are
+# `i = 2 .. n - 4`; the error is measured against `p(x_{i+1/2})` relative to `1 + sum |c_k| |x|^k`.
+POLY_C = [1.5, -2.25, 0.8, 1.2, -0.6, 0.9]
+POLY_N, POLY_X0, POLY_H = 12, -1.0, 0.5
+
+
+def poly_eval(c, x):
+    return sum(ck * x ** k for k, ck in enumerate(c))
+
+
+def poly_scale(c, x):
+    return 1 + sum(abs(ck) * abs(x) ** k for k, ck in enumerate(c))
+
+
+def poly_cells(c):
+    P = lambda t: sum(ck * t ** (k + 1) / (k + 1) for k, ck in enumerate(c))
+    return [(P(POLY_X0 + (i + 1) * POLY_H) - P(POLY_X0 + i * POLY_H)) / POLY_H
+            for i in range(POLY_N)]
+
+
+def poly_error(c, rec):
+    """The largest scaled error of `rec = (u^-, u^+)` at the interfaces `2 .. n - 4`."""
+    um, up = rec
+    e = 0.0
+    for i in range(2, POLY_N - 3):
+        x = POLY_X0 + (i + 1) * POLY_H
+        s = poly_scale(c, x)
+        e = max(e, abs(um[i] - poly_eval(c, x)) / s, abs(up[i] - poly_eval(c, x)) / s)
+    return e
+
+
+def linear5(u):
+    """The linear 5-cell combination `(2 v0 - 13 v1 + 47 v2 + 27 v3 - 3 v4) / 60` (the weights
+    `d` of the three substencils), `u^-` at the interfaces `2 .. n - 3`."""
+    return [(2 * u[i - 2] - 13 * u[i - 1] + 47 * u[i] + 27 * u[i + 1] - 3 * u[i + 2]) / 60
+            if 2 <= i <= len(u) - 3 else 0.0 for i in range(len(u))]
+
+
+print("(a) exact polynomial reconstructions (scaled max error, degrees 0 .. r, r = ghostCells):")
+for (m, e, p, r) in ACC_METHODS:
+    errs = []
+    for d in range(r + 1):
+        c = POLY_C[:d + 1]
+        errs.append(poly_error(c, reconstruct_model(m, e, p, ("oneSided",), poly_cells(c))))
+    print(f"  {m} (r = {r}): degrees 0 .. {r}: {['%.2e' % x for x in errs]}")
+    assert all(x < 1e-13 for x in errs[:r]) and errs[r] > 1e-5
+print("  linear 5-cell combination, degrees 0 .. 5:")
+lin_errs = []
+for d in range(6):
+    c = POLY_C[:d + 1]
+    um = linear5(poly_cells(c))
+    um = (um, um)
+    lin_errs.append(poly_error(c, um))
+print(f"    {['%.2e' % x for x in lin_errs]}")
+assert all(x < 1e-13 for x in lin_errs[:5]) and lin_errs[5] > 1e-5
+
+# (b) periodic cell averages of `sin` on `[0, 2 pi)`, `(cos a - cos (a + h)) / h`, `h = 2 pi / n`,
+# a = i h: the max error of `u^-` and `u^+` against `sin ((i + 1) h)` over all interfaces
+SIN_NS = [16, 32, 64, 128, 256, 512, 1024]
+
+
+def sin_cells(n):
+    h = 6.283185307179586 / n
+    return [(math.cos(i * h) - math.cos(i * h + h)) / h for i in range(n)]
+
+
+def sin_errors(m, e, p, ns=SIN_NS, near=None):
+    """`near = k`: only the interfaces within `k h` of `pi / 2`."""
+    out = []
+    for n in ns:
+        h = 6.283185307179586 / n
+        um, up = reconstruct_model(m, e, p, ("periodic",), sin_cells(n))
+        idx = [i for i in range(n) if near is None or abs((i + 1) * h - 1.5707963267948966) <= near * h]
+        out.append(max(max(abs(um[i] - math.sin((i + 1) * h)), abs(up[i] - math.sin((i + 1) * h)))
+                       for i in idx))
+    return out
+
+
+def orders(errs):
+    return [math.log2(a / b) for a, b in zip(errs, errs[1:])]
+
+
+print("(b) periodic cell averages of sin, n = 16 .. 1024: max errors and observed orders")
+SIN_ERRS = []
+for (m, e, p, r) in ACC_METHODS:
+    errs = sin_errors(m, e, p)
+    SIN_ERRS.append(errs)
+    print(f"  {m} eps {e} p {p}: {['%.3e' % x for x in errs]}\n    orders {['%.2f' % o for o in orders(errs)]}")
+# (b') WENO-Z against WENO-JS at the critical point `x = pi / 2` of sin: the interfaces within `3 h`
+CRIT_NS = [16, 32, 64, 128, 256, 512]
+CRIT_ERRS = []
+print("(b') interfaces within 3 h of pi / 2:")
+for (m, e, p) in [("weno5", 1e-6, 2), ("wenoZ5", 1e-40, 1), ("weno5", 1e-12, 2), ("wenoZ5", 1e-6, 2)]:
+    errs = sin_errors(m, e, p, CRIT_NS, near=3)
+    CRIT_ERRS.append(errs)
+    print(f"  {m} eps {e} p {p}: {['%.3e' % x for x in errs]}\n    orders {['%.2f' % o for o in orders(errs)]}")
+print("  WENO-JS / WENO-Z error ratio:", ["%.2f" % (a / b) for a, b in zip(CRIT_ERRS[0], CRIT_ERRS[1])])
+
+# (c) a step with Dirichlet ghost values `0` and `1`: the overshoot `max u - 1` and the undershoot
+# `-min u` over all `2 n` interface values, for the nine configurations of `reconstructConfigs`
+STEPS = [[0.0, 0, 0, 0, 1, 1, 1, 1], [0.0, 0, 0, 0, 0.5, 1, 1, 1]]
+STEP_OVER = []
+print("(c) step overshoot / undershoot (data 0 0 0 0 1 1 1 1 and 0 0 0 0 0.5 1 1 1):")
+for u in STEPS:
+    row = []
+    for (m, e, p) in REC_CONFIGS:
+        um, up = reconstruct_model(m, e, p, ("dirichlet", 0.0, 1.0), u)
+        a = um + up
+        row.append((max(a) - 1, -min(a)))
+        print(f"  jump cell {u[4]}: {m} eps {e} p {p}: over {row[-1][0]:.3e}, under {row[-1][1]:.3e}")
+    STEP_OVER.append(row)
+# the reference tables of `testReconstructAccuracy` (full precision), in the order of the Lean test
+print("sinErrRef =", [[float(x) for x in row] for row in SIN_ERRS])
+print("critErrRef =", [[float(x) for x in row] for row in CRIT_ERRS])
+print("stepOverRef =", [[[float(a), float(b)] for (a, b) in row] for row in STEP_OVER])
+
+
+# Finite differences: the compact (Padé) schemes (Phase 7, `testCompact`).
+# `compact_model` assembles the system of `Compact.applyPeriodic` / `Compact.applyClosed`
+# (`Internal/Impl/Compact.lean`, `bands` and `rightSide`) in NumPy and solves it with SciPy:
+# the closed ones (`n >= 4`) by `scipy.linalg.solve_banded((1, 1), ...)`, the periodic ones by
+# `scipy.linalg.solve_circulant` (a dense solve for `n <= 2`, where the cyclic neighbours coincide);
+# both are cross-checked against `np.linalg.solve` of the full matrix.
+# Rows of the closed system: `diag = 1`; row 0 `upper = alpha0`, row n-1 `lower = alpha0`;
+# rows 1 and n-2 couple with the narrowest scheme of the same derivative (1/4 for m = 1, 1/10 for
+# m = 2, else alpha) and the right side of `first4` / `second4`; the closure rows read the nodes 0..3
+# (mirrored with the sign (-1)^m0 at the right end). Reads outside the grid take the nearest node.
+import scipy
+from scipy.linalg import solve_banded as cm_solve_banded, solve_circulant as cm_solve_circulant
+
+print(f"compact_model: SciPy {scipy.__version__}, NumPy {np.__version__}")
+
+
+def compact_scheme(name, alpha=None):
+    """`(alpha, offsets, weights, m, closure)` of the named schemes of `Compact.lean` and of the
+    user scheme of the test (Lele's family, order 4, alpha = 3/10, with the explicit third-order
+    one-sided closure)."""
+    cl_first3 = (2.0, [0, 1, 2, 3], [-5 / 2, 2, 1 / 2, 0.0], 1)
+    cl_second3 = (11.0, [0, 1, 2, 3], [13.0, -27.0, 15.0, -1.0], 2)
+    if name == "first4":
+        return (1 / 4, [-1, 1], [-3 / 4, 3 / 4], 1, cl_first3)
+    if name == "first6":
+        return (1 / 3, [-2, -1, 1, 2], [-1 / 36, -7 / 9, 7 / 9, 1 / 36], 1, cl_first3)
+    if name == "second4":
+        return (1 / 10, [-1, 0, 1], [6 / 5, -12 / 5, 6 / 5], 2, cl_second3)
+    if name == "lele4":
+        al = 3 / 10
+        a, b = 2 * (al + 2) / 3, (4 * al - 1) / 3
+        return (al, [-2, -1, 1, 2], [-b / 4, -a / 2, a / 2, b / 4], 1,
+                (0.0, [0, 1, 2, 3], [-11 / 6, 3.0, -3 / 2, 1 / 3], 1))
+    if name == "periodic-only":
+        return (1 / 4, [-1, 1], [-3 / 4, 3 / 4], 1, None)
+    raise ValueError(name)
+
+
+def cm_read(u, idx):
+    return u[min(max(idx, 0), len(u) - 1)]
+
+
+def compact_matrix(scheme, periodic, n):
+    """The full left-side matrix."""
+    alpha, offs, ws, m, cl = scheme
+    A = np.eye(n)
+    if periodic:
+        for i in range(n):
+            A[i, (i - 1) % n] += alpha
+            A[i, (i + 1) % n] += alpha
+        return A
+    a0 = cl[0] if cl is not None else 0.0
+    narrow = 1 / 4 if m == 1 else (1 / 10 if m == 2 else alpha)
+    for i in range(1, n - 1):
+        c = narrow if i in (1, n - 2) else alpha
+        A[i, i - 1] = c
+        A[i, i + 1] = c
+    A[0, 1] = a0
+    A[n - 1, n - 2] = a0
+    return A
+
+
+def compact_rhs(scheme, periodic, h, u):
+    alpha, offs, ws, m, cl = scheme
+    n = len(u)
+    b = np.zeros(n)
+    if periodic:
+        for i in range(n):
+            b[i] = sum(w * u[(i + o) % n] for o, w in zip(offs, ws)) / h ** m
+        return b
+    for i in range(n):
+        if i == 0:
+            b[i] = 0.0 if cl is None else sum(w * cm_read(u, o) for o, w in zip(cl[1], cl[2])) / h ** cl[3]
+        elif i == n - 1:
+            b[i] = 0.0 if cl is None else (-1) ** cl[3] * sum(
+                w * cm_read(u, n - 1 - o) for o, w in zip(cl[1], cl[2])) / h ** cl[3]
+        elif i in (1, n - 2) and m == 1:
+            b[i] = 3 / 4 * (cm_read(u, i + 1) - cm_read(u, i - 1)) / h
+        elif i in (1, n - 2) and m == 2:
+            b[i] = (6 / 5 * cm_read(u, i - 1) - 12 / 5 * cm_read(u, i) + 6 / 5 * cm_read(u, i + 1)) / h ** 2
+        else:
+            b[i] = sum(w * cm_read(u, i + o) for o, w in zip(offs, ws)) / h ** m
+    return b
+
+
+def compact_model(scheme, periodic, h, u):
+    """The solution `v` of the compact system for the data `u` (list) and the spacing `h`, or
+    `None` for the cases `applyClosed` answers `none` (`n < 4`, no closure)."""
+    alpha = scheme[0]
+    n = len(u)
+    if not periodic and (n < 4 or scheme[4] is None):
+        return None
+    A = compact_matrix(scheme, periodic, n)
+    b = compact_rhs(scheme, periodic, h, np.array(u, dtype=float))
+    dense = np.linalg.solve(A, b)
+    if periodic:
+        if n <= 2:
+            v = dense
+        else:
+            col = np.zeros(n)
+            col[0], col[1], col[-1] = 1.0, alpha, alpha
+            v = cm_solve_circulant(col, b)
+    else:
+        ab = np.zeros((3, n))
+        ab[0, 1:] = np.diag(A, 1)
+        ab[1, :] = np.diag(A)
+        ab[2, :-1] = np.diag(A, -1)
+        v = cm_solve_banded((1, 1), ab, b)
+    assert np.allclose(v, dense, rtol=1e-10, atol=1e-10), (scheme[0], periodic, n)
+    return v
+
+
+COMPACT_H = 0.1
+COMPACT_SCHEMES = ["first4", "first6", "second4", "lele4"]
+COMPACT_PERIODIC_NS = [1, 2, 3, 8, 17]
+COMPACT_CLOSED_NS = [4, 5, 8, 17]
+print("compactRef[scheme][periodic = 0 / closed = 1][size] = compact_model, u_i = ((7 i^2 + 3 i) % 11) / 4 - 1,",
+      "h =", COMPACT_H, "(second4 closed starts at n = 5: its n = 4 system is singular)")
+print("compactRef = [")
+for name in COMPACT_SCHEMES:
+    sch = compact_scheme(name)
+    rows = []
+    for periodic, ns in ((True, COMPACT_PERIODIC_NS), (False, COMPACT_CLOSED_NS)):
+        vs = []
+        for n in ns:
+            if name == "second4" and not periodic and n == 4:
+                assert abs(np.linalg.det(compact_matrix(sch, False, 4))) < 1e-12
+                continue
+            vs.append("[" + ", ".join(repr(float(x)) for x in compact_model(sch, periodic, COMPACT_H, apply_data(n))) + "]")
+        rows.append("[" + ", ".join(vs) + "]")
+    print("  [" + ", ".join(rows) + "],")
+print("]")
+# the `none` cases
+assert compact_model(compact_scheme("first4"), False, COMPACT_H, apply_data(3)) is None
+assert compact_model(compact_scheme("periodic-only"), False, COMPACT_H, apply_data(8)) is None
+# the order on sin: the sixth-order derivative of sin (2 pi x) on a periodic grid
+for name in ("first4", "first6"):
+    sch = compact_scheme(name)
+    errs = []
+    for n in (16, 32, 64):
+        x = np.arange(n) / n
+        v = compact_model(sch, True, 1 / n, list(np.sin(2 * np.pi * x)))
+        errs.append(float(np.max(np.abs(v - 2 * np.pi * np.cos(2 * np.pi * x)))))
+    print(f"compact {name} periodic error on sin(2 pi x), n = 16, 32, 64: {errs}, orders {orders(errs)}")
+
+
+# Compact schemes: accuracy and modified wavenumbers (`testCompactAccuracy`).
+# (a) periodic `sin (2 pi x)`, n = 16 .. 512: max error of the first derivative (`first4`, `first6`) and
+#     of the second derivative (`second4`) against the exact derivative, with `compact_model`.
+# (b) non-periodic on [0, 1], x_i = i / (n - 1), `exp` and `sin`, n = 16 .. 512: the max error over all
+#     nodes and over the nodes 5 <= i <= n - 6 (away from the closures), first derivative for
+#     `first4`/`first6`, second derivative for `second4`.
+# (c) modified wavenumbers: for sin (k x) on the periodic grid with n = 16 (w = k h = pi j / 8,
+#     j = 1, 2, 4, 6), `applyPeriodic` gives exactly `(w'/h) cos (k x_i)` with
+#     w' = (a sin w + b/2 sin 2w) / (1 + 2 alpha cos w), resp. `-(w''^2 / h^2) sin (k x_i)` with
+#     w''^2 = (2 a (1 - cos w) + b/2 (1 - cos 2w)) / (1 + 2 alpha cos w); the ratios w'/w, w''^2/w^2,
+#     and those of `central2` (sin w) and `central4` (4/3 sin w - 1/6 sin 2w), `secondCentral2`
+#     (2 (1 - cos w)).
+CA_NS = [16, 32, 64, 128, 256, 512]
+CA_SCHEMES = [("first4", 1), ("first6", 1), ("second4", 2)]
+
+
+def ca_exact(f, m, x):
+    if f == "sin2pi":
+        k = 2 * np.pi
+        return k ** m * (np.cos(k * x) if m == 1 else -np.sin(k * x))
+    if f == "exp":
+        return np.exp(x)
+    if f == "sin":
+        return np.cos(x) if m == 1 else -np.sin(x)
+
+
+def ca_func(f, x):
+    return {"sin2pi": np.sin(2 * np.pi * x), "exp": np.exp(x), "sin": np.sin(x)}[f]
+
+
+CA_PER = []
+print("(a) periodic sin(2 pi x), max errors, n = 16 .. 512:")
+for name, m in CA_SCHEMES:
+    sch = compact_scheme(name)
+    errs = []
+    for n in CA_NS:
+        x = np.arange(n) / n
+        v = compact_model(sch, True, 1 / n, list(ca_func("sin2pi", x)))
+        errs.append(float(np.max(np.abs(v - ca_exact("sin2pi", m, x)))))
+    CA_PER.append(errs)
+    print(f"  {name}: {['%.3e' % e for e in errs]} orders {['%.2f' % o for o in orders(errs)]}")
+CA_CLOSED = []
+print("(b) non-periodic on [0, 1], (all nodes, nodes 5 <= i <= n - 6):")
+for name, m in CA_SCHEMES:
+    sch = compact_scheme(name)
+    for f in ("exp", "sin"):
+        eall, eint = [], []
+        for n in CA_NS:
+            x = np.arange(n) / (n - 1)
+            v = compact_model(sch, False, 1 / (n - 1), list(ca_func(f, x)))
+            d = np.abs(v - ca_exact(f, m, x))
+            eall.append(float(d.max()))
+            eint.append(float(d[5:n - 5].max()))
+        CA_CLOSED.append((eall, eint))
+        print(f"  {name} {f}: all {['%.3e' % e for e in eall]} orders {['%.2f' % o for o in orders(eall)]}")
+        print(f"      interior {['%.3e' % e for e in eint]} orders {['%.2f' % o for o in orders(eint)]}")
+print("caPeriodicRef =", CA_PER)
+print("caClosedRef =", [[a, b] for a, b in CA_CLOSED])
+
+CA_W = [np.pi / 8, np.pi / 4, np.pi / 2, 3 * np.pi / 4]
+CA_ABAL = {"first4": (1 / 4, 3 / 2, 0.0), "first6": (1 / 3, 14 / 9, 1 / 9), "second4": (1 / 10, 6 / 5, 0.0)}
+print("(c) modified wavenumbers, w = pi/8, pi/4, pi/2, 3 pi/4:")
+for name, (al, a, b) in CA_ABAL.items():
+    row = []
+    for w in CA_W:
+        if name == "second4":
+            val = (2 * a * (1 - np.cos(w)) + b / 2 * (1 - np.cos(2 * w))) / (1 + 2 * al * np.cos(w)) / w ** 2
+        else:
+            val = (a * np.sin(w) + b / 2 * np.sin(2 * w)) / (1 + 2 * al * np.cos(w)) / w
+        row.append(float(val))
+    print(f"  {name}: {['%.6f' % r for r in row]}")
+    # the model reproduces the closed form at the grid wavenumbers
+    n = 16
+    sch = compact_scheme(name)
+    for j, w in zip((1, 2, 4, 6), CA_W):
+        x = np.arange(n) / n
+        k = 2 * np.pi * j
+        v = compact_model(sch, True, 1 / n, list(np.sin(k * x)))
+        if name == "second4":
+            want = -(row[(1, 2, 4, 6).index(j)] * w ** 2) * n ** 2 * np.sin(k * x)
+        else:
+            want = row[(1, 2, 4, 6).index(j)] * w * n * np.cos(k * x)
+        assert np.allclose(v, want, rtol=1e-12, atol=1e-12), (name, j)
+for name, f in (("central2", lambda w: np.sin(w)), ("central4", lambda w: 4 / 3 * np.sin(w) - np.sin(2 * w) / 6)):
+    print(f"  {name}: {['%.6f' % (f(w) / w) for w in CA_W]}")
+print("  secondCentral2:", ['%.6f' % (2 * (1 - np.cos(w)) / w ** 2) for w in CA_W])

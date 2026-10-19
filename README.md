@@ -4,7 +4,8 @@
 
 Basic numerical algorithms in Lean 4, each with a **mathematical specification** and a **fast
 implementation**, connected by proved theorems: quadrature, interpolation, ODE solvers, root
-finding and optimization (plus the dense linear solves they need).
+finding, optimization, linear algebra and finite differences (stencils, grid operators, ENO/WENO
+conservation laws and compact schemes).
 
 This is the "SciPy, but verified" layer described in
 the blog post *A Vision for Scientific Computing Library in Lean* (2026-02-22; source
@@ -148,6 +149,81 @@ Laplacian of size 1000); `Examples.cgLaplacian` and `Examples.gmresConvection` a
 only `sorry` left in the linear algebra area is the two `Proof: hard` Schur theorems of Phase 4
 (`schur_theorem`, `schur_theorem_real`, in `LinearAlgebra/Internal/Theory/Schur.lean`). The questions for the review are in
 the plan note.
+
+The finite differences plan (`ai/notes/scilean_reborn_findiff_plan.md`) has written the public API skeleton of the area
+`FiniteDifferences` (namespace `FinDiff`) and stopped for the owner's review: `Types.lean`
+(`Stencil`, `Boundary`, `Derivatives.Config`/`Status`/`Result`, `Reconstruction`,
+`ConservationLaw`, `Limiter`, `Flux`, `Scheme`, `Compact`), six topic files with their `…Spec`
+files (`Stencils`:
+Fornberg weights and named stencils; `Derivatives`: `derivative` with Richardson extrapolation,
+`gradient`, `jacobian`, `hessian`; `Operators`: 1D and 2D Laplacians, matrix and tridiagonal
+form, `poisson1D`; `Reconstruction`: ENO2/3, WENO3, WENO5-JS, WENO-Z; `ConservationLaws`: fluxes,
+limiters, WENO and MUSCL right-hand sides, `cflStep`, SSP-RK2/3 tableaus; `Compact`: Lele's
+tridiagonal schemes), the Mathlib-only definitions in `Internal/Theory/`, the examples of
+`Examples.lean` and a test scaffold. Bodies and proofs are `sorry`; only the data of `Types.lean`
+is run by the tests. The questions for the review are in the plan note. Phase 2 is done:
+`fornberg`, `Stencil.uniform`, the eight named stencils, `Stencil.applyAt` and
+`Stencil.apply` / `applyInPlace` with every `Boundary` (periodic, Dirichlet, Neumann, one-sided
+Fornberg windows) are implemented and proved at ℝ (the 15 theorems of `StencilsSpec`, none
+`Proof: hard`, no `sorry`): the Vandermonde system and uniqueness of the weights, the
+correctness of Fornberg's recursion, exactness on polynomials of degree `< k`, the Taylor bound,
+the closed forms of the named stencils and the entry formula of `apply`. They are tested against
+Fornberg's tables, the NumPy Vandermonde solve (nonuniform nodes), a NumPy model of every
+boundary on small arrays, and the measured orders of `central2` / `central4` on `sin`.
+Phase 3 is done: `derivative` (the automatic step, every point evaluated once, the Richardson
+table with its stopping rules), `gradient`, `jacobian` and `hessian` are implemented and proved
+at ℝ (the 15 theorems of `DerivativesSpec`, none `Proof: hard`, no `sorry`): the table is the
+Theory recurrence, the truncation bounds `h² M / 6` and `h⁴ M / 288`, the coordinate formulas.
+They are tested against SciPy (`differentiate.derivative` / `jacobian` / `hessian` and
+`optimize.approx_fprime`) and benchmarked (`diff.finite`), and `Examples.rosenbrockFD` and
+`Examples.circleLineFD` pass an FD gradient to `Optim.minimize` and an FD Jacobian to
+`Roots.newtonSystem`.
+Phase 4 is done: the grid operators `Stencil.applyAxis` (on `R^[n, m]`, flat row-major storage), `laplacian2D` (and in
+place), `Stencil.toMatrix`, `Stencil.tridiagonal`, `laplacian1D` and `poisson1D` (Dirichlet, by `solveTridiagonal`) are
+implemented, and `Examples.poisson2D` solves `−Δu = f` by `cg`. All 14 theorems of `OperatorsSpec` are proved (no
+`sorry`, axioms only `propext`, `Classical.choice`, `Quot.sound`): `toMatrix` and `tridiagonal` against `apply`,
+`laplacian2D` as the sum of the axis operators, symmetry and positive definiteness of the Dirichlet negative Laplacian,
+its sine eigenvectors (the eigenvalue theorem turned out `Proof: medium`, not `hard`), second-order consistency
+(`h² M / 12`), constants in the kernel of the Neumann/periodic/one-sided operators, and `poisson1D` solves the
+tridiagonal system and succeeds for `h ≠ 0`. They are tested against `scipy.sparse.diags`, `solve_banded` and SciPy's
+`cg` iteration counts (31, 66, 132, 266 for `b = 1` at `n = 16 … 128`) with measured second order, and benchmarked
+(`pde.operators`: the 2D Laplacian at `512 × 512` about 2.6× NumPy, the `cg` solves at `128 × 128`). The `oneSided`
+decision (b): boundary rows keep the formal order, using a window of `max k (order + derivative)` nodes.
+Phase 5 is done: `reconstruct` / `reconstructInPlace` return the left and right interface values `(u⁻, u⁺)` of
+cell averages for the five methods (`eno2`, `eno3`, `weno3`, `weno5` Jiang–Shu, `wenoZ5`; any `ε`, `p`) with
+periodic, Dirichlet, Neumann (at unit spacing) and one-sided (nearest cell) ghost cells, in one loop that writes
+both buffers once. The `ReconstructionSpec` theorems are all proved (no `sorry`, axioms only `propext`,
+`Classical.choice`, `Quot.sound`), including the two that were planned `Proof: hard`: the substencil coefficients and
+their exactness, positivity, normalization and the min/max bound of the weights, polynomial exactness of every
+method, `reconstruct_periodic` / `reconstructInPlace_eq`, and the smooth-data weight bounds and the fifth order
+of WENO5-JS and WENO-Z with explicit constants (for fixed `ε`, `h ≤ 1`; the constants grow like `ε^{-p}`). They are
+tested against a NumPy model of the same formulas (the 9 configurations × 4 boundaries), exact polynomial
+reconstructions (degree `< r` to `2e-16`), measured orders on `sin` (ENO2 2, ENO3 3, WENO5 and WENO-Z 5, WENO-Z about
+6× more accurate) and the overshoot on steps (`≤ 1e-11` for the default `ε`), and benchmarked (`pde.weno`: WENO5 at
+`n = 10⁵`, about 2.5–4.5× faster than vectorized NumPy). The cell-average conventions, the ghost rules (an open
+question for the owner) and the numbers are in the plan note.
+Phase 6 is done: `rhs` / `rhsInPlace` (WENO5 by flux splitting `f^± = (f ± α u) / 2`, or MUSCL with the minmod, van Leer,
+superbee and monotonized-central limiters, for the Lax–Friedrichs, global Lax–Friedrichs and Rusanov fluxes, with every
+`Boundary`), `cflStep` and the tableaus `sspRK2` / `sspRK3` (for `ODE.Method.custom`) are implemented, and
+`Examples.advectionWENO` and `Examples.burgersMUSCL` integrate them by `ODE.solveFixedFinalInPlace`. All 21 theorems of
+`ConservationLawsSpec` are proved (no `sorry`, axioms only `propext`, `Classical.choice`, `Quot.sound`): flux
+consistency and monotonicity, Sweby's region, `rhsInPlace` is the Theory flux-difference formula, periodic
+conservation, constants have zero right-hand side, the SSP convex-combination identities of the custom tableaus, and
+Harten's lemma (forward Euler with the Lax–Friedrichs flux is TVD under the CFL condition), which turned out routine and
+is proved, not `Proof: hard`. They are tested against a NumPy model (3 laws × 12 schemes × 4 boundaries), the measured
+orders on linear advection (WENO5 5 in space, MUSCL-minmod about 2 in `L¹`), Burgers shocks and rarefactions against
+the exact solutions (first order in `L¹`), conservation to rounding and the total variation of MUSCL-minmod, and
+benchmarked (`pde.conservation`: Burgers by WENO5 + SSP-RK3 at `n = 10⁴` to `t = 1`, about 2× faster than vectorized
+NumPy). Phase 7 is done and the plan is finished: the compact (Padé) schemes of Lele (`Compact.first4`,
+`first6`, `second4`, `applyPeriodic` by the cyclic and `applyClosed` with the one-sided closures by the plain
+tridiagonal solve) are implemented and proved at ℝ (all 21 theorems of `CompactSpec`, no `sorry`, axioms only
+`propext`, `Classical.choice`, `Quot.sound`): the closed forms of the right sides, exactness on polynomials of degree
+`≤ 4` / `5` / `6`, the Taylor bounds, strict diagonal dominance for `|α| < 1/2`, the solve is the unique solution of
+the system, and the solvability of Lele's closures, which are not diagonally dominant (`first4`, `first6` for
+`n ≥ 4`, `second4` for `n ≥ 5`). By the owner's decision of 2026-10-16, `applyClosed` is `none` for `n < 4` and
+`applyClosed_closure` assumes that the closure reads the nodes `0 … 3`. They are tested against `scipy.linalg.solve_banded`
+and `solve_circulant` (the solve only), the measured orders (4, 6 and 3 with the closures), and benchmarked
+(`pde.compact`: the sixth-order derivative at `n = 10⁵`, about 1.3–1.7× the time of SciPy).
 
 ## Build
 

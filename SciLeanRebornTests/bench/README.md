@@ -79,6 +79,14 @@ catalogue has its `(entry, function)` pair.
 | `ode.explicit.vdp` | `ODE.solve` | `van_der_pol` | `t0`, `t1`, `x0` (array), `method` | `ODE.solve … .dopri5` | `integrate.solve_ivp(method='RK45')` |
 | `ode.explicit.decay` | `ODE.solve` | `decay` | `t0`, `t1`, `x0` (array), `method` | `ODE.solve … .dopri5` | `integrate.solve_ivp(method='RK45')` |
 | `ode.explicit.heat` | `ODE.solveFinalInPlace` | `heat1d` | `n` (odd), `t0`, `t1`, `method` | `ODE.solveFinalInPlace (heat1dRhs n) … .dopri5` | `integrate.solve_ivp(method='RK45')`, vectorized right-hand side |
+| `diff.finite` | `FinDiff.Derivatives.gradient` | `rosenbrock_chain` | `n` (100), `stencil` (`"forward1"`), `step` | `Derivatives.gradient … Stencil.forward1 (some step)` | `optimize.approx_fprime(x0, f, step)` |
+| `diff.finite.jacobian` | `FinDiff.Derivatives.jacobian` | `broyden_tridiagonal` | `n` (50), `stencil` (`"forward1"`), `step` | `Derivatives.jacobian … Stencil.forward1 (some step)` | `optimize.approx_fprime(x0, F, step)` (vector function: the Jacobian) |
+| `pde.operators` | `FinDiff.laplacian2D` | `sin_sin_grid` | `n` (512) | `laplacian2D (.dirichlet 0 0)`, pure | the 5-point Laplacian by NumPy slicing on the zero-padded array |
+| `pde.operators.poisson2d` | `Examples.poisson2D` | `sin_sin` | `n` (128); `config.rtol` | `Examples.poisson2D` (`cgInPlace` with `laplacian2DInPlace`, `b = f`) | `sparse.linalg.cg` on the CSR matrix `kron(I, T) + kron(T, I)` |
+| `pde.operators.cg2d` | `LinearAlgebra.cgInPlace` | `laplacian2d` | `n` (128); `config.rtol` | `cgInPlace` with `laplacian2DInPlace`, `b = 1` | `sparse.linalg.cg` on the same matrix, `b = 1` |
+| `pde.weno` | `FinDiff.reconstruct` | `sin_cells_periodic` | `n` (100000) | `reconstruct .weno5 .periodic`, pure | vectorized WENO5-JS, `np.roll` windows |
+| `pde.conservation` | `FinDiff.rhsInPlace` | `burgers_sin_periodic` | `n` (10000), `t1` (1), `cfl` (0.5) | `ODE.solveFixedFinalInPlace` with `rhsInPlace law .weno .periodic` and `.custom sspRK3 3` | vectorized WENO5-JS rhs on `np.roll` windows, SSP-RK3 in Shu–Osher form |
+| `pde.compact` | `FinDiff.Compact.applyPeriodic` | `sin_periodic` | `n` (100000) | `Compact.applyPeriodic Compact.first6`, pure | the right side by `np.roll`, the cyclic system by `solve_banded` with the Sherman–Morrison correction (two banded solves) |
 
 * `cos_minus_x`: `f x = cos x - x`, `f' x = -sin x - 1`, root `0.7390851332151607`.
 * `circle_line`: `F (x, y) = (x² + y² - 1, x - y)`, `DF = [[2x, 2y], [1, -1]]`, root
@@ -159,6 +167,84 @@ catalogue has its `(entry, function)` pair.
   an untimed run with a callback (SciPy skips `A x₀` for `x₀ = 0`). The Lean runner reports NaN
   unless the status is `converged`. The SciPy runner times `scipy.sparse.linalg.cg` on a
   `sparse.diags` matrix built inside the timed call.
+* Grid operator rows (`pde.operators`, three problem files): `sin_sin_grid` is the grid
+  `u = sin(π x) sin(π y)` at the `n × n` interior nodes `((i + 1) h, (j + 1) h)`, `h = 1 / (n + 1)`
+  (`n = 512`), built **outside** the timed call (and passed through `hide`); the timed call is the
+  pure `FinDiff.laplacian2D (.dirichlet 0 0) h h u` and the sum of its entries (`lap_sum`). The
+  reference is the closed form: `u` is an eigenvector of the discrete Laplacian,
+  `Δ_h u = −(8/h²) sin²(π h/2) u`, and `∑ᵢ sin(π xᵢ) = cot(π h/2)`, so the sum is
+  `−(8/h²) cos²(π h/2) = −2105332.260852888`. The error is rounding only (the entry
+  `(uᵢ₋₁ − 2uᵢ + uᵢ₊₁)/h²` loses `≈ 1e-16 · 2.6e5` per entry; the sums are `≈ 9e-9` (Lean,
+  sequential) and `≈ 2e-8` (NumPy, pairwise), i.e. `~1e-14` relative), so `tol = 1e-6`. NumPy
+  computes `(up[:-2, 1:-1] − 2u + up[2:, 1:-1]) / h² + (up[1:-1, :-2] − 2u + up[1:-1, 2:]) / h²` on
+  the zero-padded array (the padding is inside the timed call), the same arithmetic order as
+  `laplacian2D`. `evals` is `n²`.
+* `pde.operators.poisson2d`: `Examples.poisson2D 128` (`−Δu = 2π² sin(πx) sin(πy)`,
+  `rtol = 1e-10`, `atol = 0`, `x₀ = 0`; the right-hand side is built inside the timed call), SciPy
+  `cg` on the CSR matrix `kron(I, T) + kron(T, I)`, `T = tridiag(−1, 2, −1)/h²`, built inside the
+  timed call. The output is `u_max`, the largest entry; the reference `0.9999011531953346` is the
+  closed form of the *discrete* solution (`2π² / λ_h · cos²(π/258)`, `λ_h = (8/h²) sin²(π h/2)`,
+  `h = 1/129`): the right-hand side is an eigenvector of the discrete Laplacian, so both solvers
+  stop after **1 iteration** (`evals` is the iterations; Lean's `matvecs` is 2 more). That makes
+  this row mostly the setup, so `pde.operators.cg2d` is the real `cg` benchmark.
+* `pde.operators.cg2d`: the same operator with `b = 1`, `n = 128`: `cgInPlace` with
+  `fun u dst => (−1) • laplacian2DInPlace (.dirichlet 0 0) h h u dst` against SciPy `cg` (matrix
+  and `b` built inside the timed call). Both take **266 iterations** (`evals`); the output is
+  `u_max`, `0.07366035410518273` (SciPy's value; `tol = 1e-8`).
+* `pde.weno`: `FinDiff.reconstruct .weno5 .periodic` (Jiang–Shu defaults `ε = 1e-6`, `p = 2`) on
+  `n = 100000` periodic cell averages of `sin(2π x)`, `ū_i = sin(w (i + ½)) · sin(w/2) / (w/2)`,
+  `w = 2π/n` (the average `(cos a − cos(a + w)) / w` without the cancellation: its rounding noise
+  `≈ 1e-16 / w` would otherwise dominate the checksum), built **outside** the timed call (passed
+  through `hide`). The timed call is the pure `reconstruct` and the sum of `u⁻ᵢ + u⁺ᵢ`
+  (`weno_sum`). The reference is `0`: the exact interface values `sin(2π xᵢ₊₁/₂)` sum to `0` over a
+  period and the formal error `O(h⁵)` is far below rounding; the measured sums are `1.4e-11`
+  (Lean, sequential) and `7.3e-12` (NumPy, pairwise), so `tol = 1e-9`. NumPy computes the same
+  formulas as `weno5Window` in the same operation order on the `np.roll` copies of `ū`
+  (`u⁻` from `ū_{i−2} … ū_{i+2}`, `u⁺` from the mirrored window `ū_{i+3} … ū_{i−1}`), all arrays
+  of length `n` allocated in every call. `evals` is `n`, the number of interfaces.
+* `pde.compact`: the sixth-order periodic compact derivative `FinDiff.Compact.applyPeriodic
+  Compact.first6 h u` (`α = 1/3`, right side `(−u_{i−2}/36 − 7 u_{i−1}/9 + 7 u_{i+1}/9 + u_{i+2}/36) / h`)
+  of `sin(2π xᵢ)`, `xᵢ = i h`, `h = 1/n`, `n = 100000`; data and the weights `cos(2π xᵢ)` are built
+  **outside** the timed call (one `hide`d pair). The timed call is the pure `applyPeriodic` (bands,
+  right side, cyclic Thomas solve) and the checksum `cos_dot = h ∑ vᵢ cos(2π xᵢ)`, whose exact
+  value is `π` (`∫₀¹ 2π cos²(2π x) dx`; the sixth-order error `O(h⁶)` and the rounding are far below
+  `tol = 1e-9`: the measured error is `2.4e-14` (Lean) and `0` (NumPy)). NumPy: the right side by
+  `np.roll` on the data, the cyclic system `α vᵢ₋₁ + vᵢ + α vᵢ₊₁ = bᵢ` (periodic) by
+  `scipy.linalg.solve_banded((1, 1), …)` of the tridiagonal part plus the Sherman–Morrison
+  correction (two banded solves, for `b` and for the corner vector). `scipy.linalg.solve_circulant`
+  (FFT) is slower (see the Findings of Phase 7 in the plan note). `evals` is `n`.
+* `pde.conservation`: Burgers' equation `uₜ + (u²/2)ₓ = 0` (the law `⟨fun u => u * u / 2, id⟩`)
+  on the periodic `[0, 2π)` with `n = 10⁴` nodes `xᵢ = i h`, `h = 2π / n`, `u₀ = sin x` (built
+  **outside** the timed call and passed through `hide`; the solver consumes its initial state, so
+  the shared `u₀` is copied once per call), to `t1 = 1`, the time the shock forms at `x = π`. The
+  scheme is `.weno` (WENO5-JS, `ε = 1e-6`, `p = 2`, global Lax–Friedrichs splitting with
+  `α = maxᵢ |uᵢ|` of the current stage data) and SSP-RK3 with `⌈t1 / cflStep law u₀ h cfl⌉ = 3184`
+  fixed steps (`cfl = 0.5`, `max |u₀| = 1`); `evals` is the number of right-hand sides,
+  `3 · 3184 = 9552`. Lean: `ODE.solveFixedFinalInPlace (fun _ x dx => FinDiff.rhsInPlace law
+  .weno .periodic h x dx) 0 t1 u₀ steps (.custom FinDiff.sspRK3 3)` (the Butcher form of the
+  tableau); NumPy: the same splitting and WENO5 formulas as `pde.weno` on `np.roll` copies of
+  `f^±`, `-(F - roll(F, 1)) / h`, and SSP-RK3 in the Shu–Osher form (the same scheme, different
+  rounding). The output is `abs_sum = h ∑ |uᵢ|` at `t1`; the reference is NumPy's value
+  `3.9999204023267754` (the exact `∫ |u| = 4` is conserved while the solution is smooth; the
+  scheme loses `8.0e-5` at the forming shock), and the two runners agree to `7.7e-13`, so
+  `tol = 1e-10`.
+* Finite-difference rows: `rosenbrock_chain` is the extended Rosenbrock function
+  `f x = ∑ᵢ₌₀ⁿ⁻² 100 (xᵢ₊₁ - xᵢ²)² + (1 - xᵢ)²` and `broyden_tridiagonal` the map
+  `Fᵢ = (3 - 2 xᵢ) xᵢ - xᵢ₋₁ - 2 xᵢ₊₁ + 1` with `x₋₁ = xₙ = 0`; the point is
+  `xᵢ = ((7 i + 3) mod 11) / 5 - 1` (both problems), the stencil `forward1` and `step =
+  1.4901161193847656e-8 = √machinePrec`, the formula and `epsilon` of `optimize.approx_fprime`
+  (`(f (x + ε eᵢ) - f x) / ε`), so both runners make `n + 1` evaluations (`evals`; Lean's count
+  is the known one, SciPy's is counted by a wrapper in an untimed run). `output` is `grad_sum`
+  (the sum of the gradient) and `jac_sum` (the sum of the Jacobian); the references are those of
+  the analytic derivatives, `-1782` and `-1` (`tol` `1e-2` and `1e-5`): the error is the
+  forward-difference error, truncation `h f'' / 2` (`≈ 1e-6` for the Jacobian) and rounding
+  `machinePrec |f| / h` per entry (`f ≈ 4700`, so up to `≈ 7e-5` per entry and a few `1e-3` for
+  the sum of 100: Lean's sequential sums in `f` give `1.8e-3`, NumPy's pairwise sums `6e-5`).
+  `FinDiff.Derivatives.jacobian` returns the `n × n` matrix, so the Jacobian problem is `n = 50`.
+  The timed call builds the point, runs the gradient or Jacobian and sums the result (the
+  Jacobian is summed through a flat reindex, no per-entry product index); `f` is a
+  `for_all_fast` loop (the Broyden map writes into a zero tensor: `Tensor.ofFn` costs about
+  `80 ns` per entry), `step` goes through `hide`. SciPy's `f` is vectorized NumPy.
 * `exp_neg_sq`: `f x = e^{-x²}`; `quad.adaptive` is `∫₋₁¹ = 1.493648265624854`, `quad.infinite` is
   `∫ℝ = √π`. `moments`: `f x = (x, x²)`, `∫₀¹ = (1/2, 1/3)` (max-norm error). `exp`: `f x = eˣ`,
   `∫₀¹ = e - 1`.

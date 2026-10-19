@@ -1,0 +1,11 @@
+{
+  "id": "pde.operators.poisson2d",
+  "entry": "Examples.poisson2D",
+  "function": "sin_sin",
+  "args": {"n": 128},
+  "config": {"rtol": 1e-10},
+  "output": "u_max",
+  "reference": 0.9999011531953346,
+  "tol": 1e-8,
+  "repetitions": 50
+}

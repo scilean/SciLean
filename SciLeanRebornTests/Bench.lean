@@ -1,5 +1,6 @@
 import Lean.Data.Json
 import SciLeanReborn
+import SciLeanReborn.Examples
 
 /-!
 # Benchmarks
@@ -24,7 +25,15 @@ right-hand side on the method-of-lines `heat1d`), and the dense solve `LinearAlg
 dense nonsymmetric matrix, `LinearAlgebra.svd` (one-sided Jacobi, `U`, `σ` and `V` formed) on a
 100×50 dense matrix, `LinearAlgebra.lanczosCoeffs` with `LanczosCoeffs.ritzValues` (60 steps on
 the matrix-free 1D Laplacian of size 2000) and `LinearAlgebra.cg` (conjugate gradients on the
-matrix-free 1D Laplacian of size 1000 with `b = 1`), all at `Float`. A row may have several problem
+matrix-free 1D Laplacian of size 1000 with `b = 1`), and the finite-difference rows
+(`FinDiff.Derivatives.gradient` of the 100-dimensional extended Rosenbrock function and
+`FinDiff.Derivatives.jacobian` of the 50-dimensional Broyden tridiagonal map, both with `forward1`
+and the step `1.4901161193847656e-8`, the formula of `optimize.approx_fprime`), and the grid
+operator rows (`FinDiff.laplacian2D` at `512 × 512`, `Examples.poisson2D` at `128 × 128` and
+`cgInPlace` on the 2D Laplacian with `b = 1` at `128 × 128`) and the WENO5 reconstruction
+(`FinDiff.reconstruct .weno5 .periodic` at `n = 10⁵`) and Burgers' equation by `.weno` and
+SSP-RK3 (`ODE.solveFixedFinalInPlace` with `FinDiff.rhsInPlace` at `n = 10⁴` to `t = 1`), all at
+`Float`. A row may have several problem
 files, `<row id>.json` and `<row id>.<problem>.json`; the `id` of a line is the file stem. A problem
 whose `entry`/`function` is not in the catalogue is reported as `unsupported`. Measure as in
 `ai/notes/design.md` §8: a warm-up call, the minimum and the median of `repetitions` calls,
@@ -259,6 +268,188 @@ def cgLaplacianMax (n : Nat) (rtol : Float) : Float × Nat :=
   if r.status == .converged then
     ((List.finRange n).foldl (fun m i => if m < r.x[i] then r.x[i] else m) (-1.0e300), r.matvecs)
   else (Float.ofScientific 0 true 0 / 0, r.matvecs)
+
+/-- The fixed point of the finite-difference rows: `xᵢ = ((7 i + 3) mod 11) / 5 - 1`. -/
+def diffPoint (n : Nat) : Float^[n] :=
+  Tensor.ofFn fun i : Fin n => (((7 * i.val + 3) % 11 : Nat).toFloat) / 5 - 1
+
+/-- The extended Rosenbrock function `∑ᵢ 100 (xᵢ₊₁ - xᵢ²)² + (1 - xᵢ)²`, `i = 0, …, n - 2`. -/
+def rosenbrockChain {n : Nat} (x : Float^[n]) : Float := Id.run do
+  let mut acc : Float := 0
+  for_all_fast hi : i in 0...(n - 1) do
+    have hi' : i < n - 1 := (Std.Rco.mem_iff.mp hi).2
+    let xi : Float := x.get ⟨i, by omega⟩
+    let xj : Float := x.get ⟨i + 1, by omega⟩
+    let a : Float := 1 - xi
+    let b : Float := xj - xi * xi
+    acc := acc + (a * a + 100 * b * b)
+  return acc
+
+/-- The Broyden tridiagonal map `Fᵢ = (3 - 2 xᵢ) xᵢ - xᵢ₋₁ - 2 xᵢ₊₁ + 1` with `x₋₁ = xₙ = 0`
+(a `for_all_fast` loop writing a zero tensor: `Tensor.ofFn` costs about `80 ns` per entry). -/
+def broydenTridiagonal {n : Nat} (x : Float^[n]) : Float^[n] := Id.run do
+  let mut F : Float^[n] := 0
+  for_all_fast hi : i in 0...n do
+    have hi' : i < n := (Std.Rco.mem_iff.mp hi).2
+    let xi : Float := x.get ⟨i, hi'⟩
+    let xm : Float := if h : 0 < i then x.get ⟨i - 1, by omega⟩ else 0
+    let xp : Float := if h : i + 1 < n then x.get ⟨i + 1, h⟩ else 0
+    F := F.set ⟨i, hi'⟩ ((3 - 2 * xi) * xi - xm - 2 * xp + 1)
+  return F
+
+/-- The sum of the entries of the `forward1` gradient of `rosenbrockChain` at `diffPoint n` with
+the step `h` (`n + 1` evaluations of the function). -/
+def gradientChainSum (n : Nat) (h : Float) : Float :=
+  let g := FinDiff.Derivatives.gradient rosenbrockChain (diffPoint n) FinDiff.Stencil.forward1
+    (some h)
+  Id.run do
+    let mut acc : Float := 0
+    for_all_fast hi : i in 0...n do
+      have hi' : i < n := (Std.Rco.mem_iff.mp hi).2
+      acc := acc + g.get ⟨i, hi'⟩
+    return acc
+
+/-- The sum of the entries of the `forward1` Jacobian of `broydenTridiagonal` at `diffPoint n` with
+the step `h` (`n + 1` evaluations of the map). -/
+def jacobianBroydenSum (n : Nat) (h : Float) : Float :=
+  let J := FinDiff.Derivatives.jacobian broydenTridiagonal (diffPoint n)
+    FinDiff.Stencil.forward1 (some h)
+  let flat : Float^[n * n] := J.reindex (J := Fin (n * n))
+  Id.run do
+    let mut acc : Float := 0
+    for_all_fast hk : k in 0...(n * n) do
+      have hk' : k < n * n := (Std.Rco.mem_iff.mp hk).2
+      acc := acc + flat.get ⟨k, hk'⟩
+    return acc
+
+/-- Read the `stencil` argument of a finite-difference problem; only `forward1` is in the
+catalogue. -/
+def getForward1 (j : Json) : IO Unit := do
+  match j.getObjValAs? String "stencil" with
+  | .ok "forward1" => pure ()
+  | .ok s => throw (IO.userError s!"stencil: {s} is not in the catalogue (forward1)")
+  | .error e => throw (IO.userError s!"stencil: {e}")
+
+/-- The sum of the entries of a grid, through a flat reindex (no per-entry product index). -/
+def gridSum {n : Nat} (g : Float^[n, n]) : Float :=
+  let flat : Float^[n * n] := g.reindex (J := Fin (n * n))
+  Id.run do
+    let mut acc : Float := 0
+    for_all_fast hk : k in 0...(n * n) do
+      have hk' : k < n * n := (Std.Rco.mem_iff.mp hk).2
+      acc := acc + flat.get ⟨k, hk'⟩
+    return acc
+
+/-- The largest entry of a grid, through a flat reindex. -/
+def gridMax {n : Nat} (g : Float^[n, n]) : Float :=
+  let flat : Float^[n * n] := g.reindex (J := Fin (n * n))
+  Id.run do
+    let mut acc : Float := -1.0e300
+    for_all_fast hk : k in 0...(n * n) do
+      have hk' : k < n * n := (Std.Rco.mem_iff.mp hk).2
+      let v := flat.get ⟨k, hk'⟩
+      if acc < v then acc := v
+    return acc
+
+/-- The grid data `sin (π x) sin (π y)` at the `n × n` interior nodes `((i + 1) h, (j + 1) h)`,
+`h = 1 / (n + 1)` (built outside the timed call of `pde.operators`). -/
+def sinSinGrid (n : Nat) : Float^[n, n] :=
+  let h : Float := 1 / (n + 1).toFloat
+  let pi : Float := 3.141592653589793
+  Tensor.ofFn fun ij : Fin n × Fin n =>
+    Float.sin (pi * ((ij.1.val + 1).toFloat * h)) * Float.sin (pi * ((ij.2.val + 1).toFloat * h))
+
+/-- The sum of the entries of `FinDiff.laplacian2D (.dirichlet 0 0) h h u` (pure, as a user calls
+it). -/
+def laplacian2DSum {n : Nat} (h : Float) (u : Float^[n, n]) : Float :=
+  gridSum (FinDiff.laplacian2D (.dirichlet 0 0) h h u)
+
+/-- `Examples.poisson2D n` (`−Δu = 2 π² sin π x sin π y` by `cgInPlace`, `rtol = 1e-10`): the
+largest entry of the solution (NaN unless the status is `converged`) and the iterations. -/
+def poisson2DMax (n : Nat) : Float × Nat :=
+  let r := Examples.poisson2D n
+  if r.status == .converged then (gridMax r.x, r.iterations)
+  else (Float.ofScientific 0 true 0 / 0, r.iterations)
+
+/-- `cgInPlace` on the matrix-free negative 2D Dirichlet Laplacian of `n × n` nodes with
+`h = 1 / (n + 1)`, `b = 1`, `x₀ = 0` and `cfg.rtol := rtol` (`atol = 0`, the default iteration limit
+`10 n²`, no preconditioner): the largest entry of the solution (NaN unless `converged`) and the
+iterations. -/
+def cgLaplacian2DMax (n : Nat) (rtol : Float) : Float × Nat :=
+  let h : Float := 1 / (n + 1).toFloat
+  let r := LinearAlgebra.cgInPlace
+    (fun u dst => (-1 : Float) • FinDiff.laplacian2DInPlace (.dirichlet 0 0) h h u dst)
+    (Tensor.ofFn fun _ : Fin n × Fin n => (1 : Float)) 0 { rtol := rtol }
+  if r.status == .converged then (gridMax r.x, r.iterations)
+  else (Float.ofScientific 0 true 0 / 0, r.iterations)
+
+/-- The periodic cell averages of `sin (2 π x)` on the `n` cells `[i h, (i + 1) h]`, `h = 1 / n`:
+`sin (w (i + 1/2)) · sin (w/2) / (w/2)` with `w = 2 π h` (the average `(cos a - cos (a + w)) / w`
+without the cancellation, whose rounding noise `≈ 1e-16 / w` would dominate the checksum). Built
+outside the timed call of `pde.weno`. -/
+def sinCellsPeriodic (n : Nat) : Float^[n] :=
+  let w : Float := 6.283185307179586 / n.toFloat
+  let s : Float := Float.sin (w / 2) / (w / 2)
+  Tensor.ofFn fun i : Fin n => Float.sin (w * (i.val.toFloat + 0.5)) * s
+
+/-- The sum of `u⁻ᵢ + u⁺ᵢ` over the interfaces of `FinDiff.reconstruct .weno5 .periodic ū` (pure,
+as a user calls it; the Jiang–Shu defaults `ε = 1e-6`, `p = 2`). -/
+def wenoSum {n : Nat} (u : Float^[n]) : Float :=
+  let r := FinDiff.reconstruct (.weno5 : FinDiff.Reconstruction Float) .periodic u
+  Id.run do
+    let mut acc : Float := 0
+    for_all_fast hk : k in 0...n do
+      have hk' : k < n := (Std.Rco.mem_iff.mp hk).2
+      acc := acc + (r.1.get ⟨k, hk'⟩ + r.2.get ⟨k, hk'⟩)
+    return acc
+
+/-- The data `sin (2 π xᵢ)` and the weights `cos (2 π xᵢ)`, `xᵢ = i h`, `h = 1 / n`, of
+`pde.compact` on the periodic `[0, 1)`. Built outside the timed call. -/
+def sinPeriodicPair (n : Nat) : Float^[n] × Float^[n] :=
+  let h : Float := 1 / n.toFloat
+  (Tensor.ofFn fun i : Fin n => Float.sin (6.283185307179586 * (i.val.toFloat * h)),
+   Tensor.ofFn fun i : Fin n => Float.cos (6.283185307179586 * (i.val.toFloat * h)))
+
+/-- The checksum `h ∑ vᵢ cos (2 π xᵢ)` (the quadrature of `2 π cos²`, exactly `π`) of the periodic
+sixth-order compact derivative `FinDiff.Compact.applyPeriodic Compact.first6 h u`, pure, as a user
+calls it; NaN if the solver answers `none`. -/
+def compactCosDot {n : Nat} (u c : Float^[n]) : Float :=
+  let h : Float := 1 / n.toFloat
+  match FinDiff.Compact.applyPeriodic (FinDiff.Compact.first6 : FinDiff.Compact Float 4) h u with
+  | none => Float.ofScientific 0 true 0 / 0
+  | some v => Id.run do
+    let mut acc : Float := 0
+    for_all_fast hk : k in 0...n do
+      have hk' : k < n := (Std.Rco.mem_iff.mp hk).2
+      acc := acc + v.get ⟨k, hk'⟩ * c.get ⟨k, hk'⟩
+    return h * acc
+
+/-- Burgers' law `⟨fun u => u * u / 2, id⟩` of `pde.conservation`. `@[inline]`, so that the call
+of `rhsInPlace` (`@[specialize law]`) sees the constructor and `f` becomes a direct call (as for a
+law written at the call site); as a plain constant the copy would still call the closure. -/
+@[inline] def burgersLaw : FinDiff.ConservationLaw Float := ⟨fun u => u * u / 2, id⟩
+
+/-- The initial data `uᵢ = sin (i h)`, `h = 2 π / n`, of `pde.conservation` on the periodic
+`[0, 2 π)`. Built outside the timed call. -/
+def burgersSinInit (n : Nat) : Float^[n] :=
+  let h : Float := 6.283185307179586 / n.toFloat
+  Tensor.ofFn fun i : Fin n => Float.sin (h * i.val.toFloat)
+
+/-- Burgers' equation from `u0` to `t1` on the periodic grid of spacing `h` by `.weno` (WENO5-JS
+with the global Lax–Friedrichs splitting) through `ODE.solveFixedFinalInPlace` with
+`FinDiff.rhsInPlace` and SSP-RK3 (`steps` fixed steps), and the checksum `h ∑ |uᵢ|` of the final
+state with the number of right-hand sides. -/
+def burgersWENOAbsSum {n : Nat} (u0 : Float^[n]) (h t1 : Float) (steps : Nat) : Float × Nat :=
+  let r := ODE.solveFixedFinalInPlace
+    (fun _ x dx => FinDiff.rhsInPlace burgersLaw .weno .periodic h x dx)
+    0 t1 u0 steps (.custom FinDiff.sspRK3 3)
+  let s := Id.run do
+    let mut acc : Float := 0
+    for_all_fast hk : k in 0...n do
+      have hk' : k < n := (Std.Rco.mem_iff.mp hk).2
+      acc := acc + (r.x.get ⟨k, hk'⟩).abs
+    return acc
+  (h * s, r.evals)
 
 /-- The closed-form integrand `e^{-x²}`. -/
 def expNegSq (x : Float) : Float := Float.exp (-(x * x))
@@ -642,6 +833,97 @@ def catalogue : List ((String × String) × (Problem → IO Measurement)) :=
       let run : IO (Float × Nat) := do
         let t ← gr
         pure (cgLaplacianMax n t)
+      let (median, least, r) ← timeRuns p.repetitions run (·.1)
+      return { medianS := median, minS := least, evals := r.2, error := (r.1 - ref).abs })
+  , (("FinDiff.Derivatives.gradient", "rosenbrock_chain"), fun p => do
+      let n ← getNat p.args "n"
+      let step ← getFloat p.args "step"
+      getForward1 p.args
+      let ref ← scalarReference p
+      let gs ← hide step
+      let run : IO Float := do
+        let h ← gs
+        pure (gradientChainSum n h)
+      let (median, least, r) ← timeRuns p.repetitions run id
+      return { medianS := median, minS := least, evals := n + 1, error := (r - ref).abs })
+  , (("FinDiff.Derivatives.jacobian", "broyden_tridiagonal"), fun p => do
+      let n ← getNat p.args "n"
+      let step ← getFloat p.args "step"
+      getForward1 p.args
+      let ref ← scalarReference p
+      let gs ← hide step
+      let run : IO Float := do
+        let h ← gs
+        pure (jacobianBroydenSum n h)
+      let (median, least, r) ← timeRuns p.repetitions run id
+      return { medianS := median, minS := least, evals := n + 1, error := (r - ref).abs })
+  , (("FinDiff.laplacian2D", "sin_sin_grid"), fun p => do
+      let n ← getNat p.args "n"
+      let ref ← scalarReference p
+      let u := sinSinGrid n
+      let gu ← hide u
+      let gh ← hide (1 / (n + 1).toFloat)
+      let run : IO Float := do
+        let u ← gu
+        let h ← gh
+        pure (laplacian2DSum h u)
+      let (median, least, r) ← timeRuns p.repetitions run id
+      return { medianS := median, minS := least, evals := n * n, error := (r - ref).abs })
+  , (("Examples.poisson2D", "sin_sin"), fun p => do
+      let n ← getNat p.args "n"
+      let ref ← scalarReference p
+      let gn ← hide n
+      let run : IO (Float × Nat) := do
+        let n ← gn
+        pure (poisson2DMax n)
+      let (median, least, r) ← timeRuns p.repetitions run (·.1)
+      return { medianS := median, minS := least, evals := r.2, error := (r.1 - ref).abs })
+  , (("LinearAlgebra.cgInPlace", "laplacian2d"), fun p => do
+      let n ← getNat p.args "n"
+      let rtol ← getFloat p.config "rtol"
+      let ref ← scalarReference p
+      let gn ← hide n
+      let gr ← hide rtol
+      let run : IO (Float × Nat) := do
+        let n ← gn
+        let t ← gr
+        pure (cgLaplacian2DMax n t)
+      let (median, least, r) ← timeRuns p.repetitions run (·.1)
+      return { medianS := median, minS := least, evals := r.2, error := (r.1 - ref).abs })
+  , (("FinDiff.reconstruct", "sin_cells_periodic"), fun p => do
+      let n ← getNat p.args "n"
+      let ref ← scalarReference p
+      let u := sinCellsPeriodic n
+      let gu ← hide u
+      let run : IO Float := do
+        let u ← gu
+        pure (wenoSum u)
+      let (median, least, r) ← timeRuns p.repetitions run id
+      return { medianS := median, minS := least, evals := n, error := (r - ref).abs })
+  , (("FinDiff.Compact.applyPeriodic", "sin_periodic"), fun p => do
+      let n ← getNat p.args "n"
+      let ref ← scalarReference p
+      let uc := sinPeriodicPair n
+      let guc ← hide uc
+      let run : IO Float := do
+        let uc ← guc
+        pure (compactCosDot uc.1 uc.2)
+      let (median, least, r) ← timeRuns p.repetitions run id
+      return { medianS := median, minS := least, evals := n, error := (r - ref).abs })
+  , (("FinDiff.rhsInPlace", "burgers_sin_periodic"), fun p => do
+      let n ← getNat p.args "n"
+      let t1 ← getFloat p.args "t1"
+      let cfl ← getFloat p.args "cfl"
+      let ref ← scalarReference p
+      let h : Float := 6.283185307179586 / n.toFloat
+      let u0 := burgersSinInit n
+      let steps : Nat := (t1 / FinDiff.cflStep burgersLaw u0 h cfl).ceil.toUInt64.toNat
+      let gu ← hide u0
+      let gt ← hide t1
+      let run : IO (Float × Nat) := do
+        let u0 ← gu
+        let t1 ← gt
+        pure (burgersWENOAbsSum u0 h t1 steps)
       let (median, least, r) ← timeRuns p.repetitions run (·.1)
       return { medianS := median, minS := least, evals := r.2, error := (r.1 - ref).abs })
   , (("Interp.interp1D.linear", "sin_uniform"), fun p => do

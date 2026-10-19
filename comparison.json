@@ -122,7 +122,11 @@
   "RobustModels.jl": "https://github.com/getzze/RobustModels.jl",
   "LBFGSB.jl": "https://github.com/Gnimuc/LBFGSB.jl",
   "NumLean": "http://localhost:3000/lecopivo/NumLean",
-  "NumLeanAD": "http://localhost:3000/lecopivo/NumLeanAD"
+  "NumLeanAD": "http://localhost:3000/lecopivo/NumLeanAD",
+  "SummationByPartsOperators.jl": "https://github.com/ranocha/SummationByPartsOperators.jl",
+  "MethodOfLines.jl": "https://github.com/SciML/MethodOfLines.jl",
+  "Oceananigans.jl": "https://github.com/CliMA/Oceananigans.jl",
+  "Trixi.jl": "https://github.com/trixi-framework/Trixi.jl"
  },
  "areas": [
   {
@@ -154,6 +158,11 @@
    "id": "linalg",
    "title": "Linear algebra",
    "note": "LU, triangular, tridiagonal and Cholesky solvers (Phase 2), Householder QR with Givens rotations and full-rank least squares (Phase 3), the Hessenberg reduction, real Schur form and eigenvalues (Phase 4), the SVD with truncation and minimum-norm least squares (Phase 5) and the Arnoldi and Lanczos decompositions with Ritz values (Phase 6) and the Krylov solvers cg and gmres (Phase 7) implemented and proved; the only sorry left in the area are the proofs of the two Schur theorems for general matrices (complex and real, Phase 4, Proof: hard). Rows are by family, not by function."
+  },
+  {
+   "id": "pde",
+   "title": "Finite differences and conservation laws",
+   "note": "Stencils (Fornberg weights, the named stencils, apply with every boundary) and the numerical differentiation of functions (derivative, gradient, jacobian, hessian) are implemented and proved; the grid operators and the ENO/WENO reconstruction (ENO2/3, WENO3, WENO5-JS, WENO-Z with every boundary) are implemented, proved and tested; the scalar conservation laws by the method of lines (Lax–Friedrichs, global Lax–Friedrichs and Rusanov fluxes, four limiters, WENO5 flux splitting and MUSCL right-hand sides, SSP-RK2/3, Harten's lemma) are implemented, proved, tested and benchmarked; the compact (Padé) schemes of Lele (periodic and with one-sided closures) are implemented, proved, tested and benchmarked. SciPy has no equivalents beyond sparse.diags and linalg.solve_banded (assembling and solving banded operators); GSL has only gsl_deriv_* (row diff.finite). The Python packages findiff (stencils and operators on grids) and pyweno (WENO reconstruction) are the nearest Python counterparts and are not part of SciPy."
   }
  ],
  "rows": [
@@ -2738,11 +2747,23 @@
    "id": "diff.finite",
    "area": "diff",
    "functionality": "Finite-difference derivatives, gradients, Jacobians, Hessians",
-   "status": "considered",
-   "bench": false,
+   "status": "done",
+   "bench": true,
    "scilean": [
     {
-     "note": "fdGrad helper for minimize"
+     "fn": "FinDiff.Derivatives.derivative"
+    },
+    {
+     "fn": "FinDiff.Derivatives.gradient"
+    },
+    {
+     "fn": "FinDiff.Derivatives.jacobian"
+    },
+    {
+     "fn": "FinDiff.Derivatives.hessian"
+    },
+    {
+     "note": "Examples.rosenbrockFD (the FD gradient as the fg oracle of Optim.minimize) and Examples.circleLineFD (the FD Jacobian for Roots.newtonSystem)"
     }
    ],
    "scipy": [
@@ -3741,6 +3762,197 @@
      "pkg": "ToeplitzMatrices.jl"
     }
    ],
+   "gsl": []
+  },
+  {
+   "id": "pde.stencils",
+   "area": "pde",
+   "functionality": "Finite difference stencils: Fornberg weights on arbitrary nodes, named stencils, application with boundary treatment",
+   "status": "done",
+   "bench": false,
+   "scilean": [
+    {
+     "fn": "FinDiff.fornberg"
+    },
+    {
+     "fn": "FinDiff.Stencil.uniform"
+    },
+    {
+     "fn": "FinDiff.Stencil.apply"
+    }
+   ],
+   "scipy": [
+    {
+     "fn": "sparse.diags",
+     "note": "assembles a banded operator from given weights; no weight generation"
+    }
+   ],
+   "julia": [
+    {
+     "pkg": "FiniteDifferences.jl",
+     "fn": "central_fdm, forward_fdm, FiniteDifferenceMethod"
+    }
+   ],
+   "gsl": []
+  },
+  {
+   "id": "pde.operators",
+   "area": "pde",
+   "functionality": "Grid differential operators: 1D and 2D Laplacians, matrix and tridiagonal form, 1D Poisson problem",
+   "status": "done",
+   "bench": true,
+   "scilean": [
+    {
+     "fn": "FinDiff.Stencil.applyAxis"
+    },
+    {
+     "fn": "FinDiff.laplacian1D"
+    },
+    {
+     "fn": "FinDiff.laplacian2D"
+    },
+    {
+     "fn": "FinDiff.Stencil.toMatrix"
+    },
+    {
+     "fn": "FinDiff.Stencil.tridiagonal"
+    },
+    {
+     "fn": "FinDiff.poisson1D"
+    }
+   ],
+   "scipy": [
+    {
+     "fn": "sparse.diags"
+    },
+    {
+     "fn": "linalg.solve_banded"
+    }
+   ],
+   "julia": [
+    {
+     "pkg": "SummationByPartsOperators.jl",
+     "fn": "derivative_operator"
+    },
+    {
+     "pkg": "MethodOfLines.jl",
+     "fn": "MOLFiniteDifference"
+    },
+    {
+     "pkg": "FiniteDifferences.jl",
+     "fn": "central_fdm"
+    }
+   ],
+   "gsl": []
+  },
+  {
+   "id": "pde.weno",
+   "area": "pde",
+   "functionality": "ENO and WENO reconstruction from cell averages (ENO2/3, WENO3, WENO5-JS, WENO-Z)",
+   "status": "done",
+   "bench": true,
+   "scilean": [
+    {
+     "fn": "FinDiff.reconstruct",
+     "note": "ENO2, ENO3, WENO3, WENO5-JS and WENO-Z, left- and right-biased interface values from cell averages, periodic, Dirichlet, Neumann and one-sided ghost rules; polynomial exactness, convexity and fifth order proved at ℝ"
+    },
+    {
+     "fn": "FinDiff.reconstructInPlace"
+    }
+   ],
+   "scipy": [],
+   "julia": [
+    {
+     "pkg": "Oceananigans.jl",
+     "fn": "WENO(order = 5)"
+    }
+   ],
+   "gsl": []
+  },
+  {
+   "id": "pde.conservation",
+   "area": "pde",
+   "functionality": "Scalar conservation laws by the method of lines: fluxes, WENO and MUSCL right-hand sides, limiters, SSP Runge–Kutta",
+   "status": "done",
+   "bench": true,
+   "scilean": [
+    {
+     "fn": "FinDiff.rhs",
+     "note": "WENO (flux splitting) and MUSCL right-hand sides with every boundary; conservation, constants, flux-difference formula and Harten's lemma (forward Euler with Lax–Friedrichs is TVD) proved at ℝ"
+    },
+    {
+     "fn": "FinDiff.rhsInPlace"
+    },
+    {
+     "fn": "FinDiff.Flux.eval"
+    },
+    {
+     "fn": "FinDiff.Limiter.phi"
+    },
+    {
+     "fn": "FinDiff.cflStep"
+    },
+    {
+     "fn": "FinDiff.sspRK2"
+    },
+    {
+     "fn": "FinDiff.sspRK3"
+    }
+   ],
+   "scipy": [],
+   "julia": [
+    {
+     "pkg": "Trixi.jl",
+     "fn": "FluxLaxFriedrichs",
+     "note": "finite-volume and DG solvers for conservation laws (unchecked)"
+    },
+    {
+     "pkg": "MethodOfLines.jl",
+     "fn": "MOLFiniteDifference"
+    },
+    {
+     "pkg": "Oceananigans.jl",
+     "fn": "WENO(order = 5)"
+    }
+   ],
+   "gsl": []
+  },
+  {
+   "id": "pde.compact",
+   "area": "pde",
+   "functionality": "Compact (Padé) finite difference schemes of Lele: tridiagonal first and second derivatives",
+   "status": "done",
+   "bench": true,
+   "scilean": [
+    {
+     "fn": "FinDiff.Compact.applyPeriodic",
+     "note": "periodic compact derivative (cyclic tridiagonal solve); proved at ℝ: exactness on polynomials of degree ≤ 4 / 5 / 6, Taylor bounds of the interior schemes, strict diagonal dominance and unique solvability for |α| < 1/2, the solve satisfies the system"
+    },
+    {
+     "fn": "FinDiff.Compact.applyClosed",
+     "note": "non-periodic compact derivative with Lele's third-order one-sided closures (tridiagonal solve, none for n < 4); the solve satisfies the system, and solvability of the closures α₀ = 2 and α₀ = 11 (not diagonally dominant) is proved for first4, first6 (n ≥ 4) and second4 (n ≥ 5)"
+    },
+    {
+     "fn": "FinDiff.Compact.first4"
+    },
+    {
+     "fn": "FinDiff.Compact.first6"
+    },
+    {
+     "fn": "FinDiff.Compact.second4"
+    }
+   ],
+   "scipy": [
+    {
+     "fn": "linalg.solve_banded",
+     "note": "the tridiagonal solve only"
+    },
+    {
+     "fn": "linalg.solve_circulant",
+     "note": "the circulant solve only, not the periodic tridiagonal system by the cyclic Thomas algorithm"
+    }
+   ],
+   "julia": [],
    "gsl": []
   }
  ],

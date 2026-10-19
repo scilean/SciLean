@@ -1160,6 +1160,100 @@ Wolfe has `αMax = 65536` and at most 30 trials in each of the bracketing and zo
 tolerances are plain scalars. The proved statements are those of the Spec files (`gdStep_rate`
 and `minimize1D_converged` ended up `Proof: routine`).
 
+### 5.7 Finite differences, ENO/WENO and conservation laws
+
+Not an area of the first fill plan. `ai/notes/scilean_reborn_findiff_plan.md` adds the area
+`FiniteDifferences` (namespace `FinDiff`): Fornberg stencils, numerical differentiation of
+functions (fills `diff.finite`), grid operators with Dirichlet, Neumann, periodic and one-sided
+boundaries, ENO/WENO reconstruction, scalar conservation laws by the method of lines (the ODE
+area is the only time integrator; the SSP tableaus are `ODE.Method.custom` data) and compact
+schemes. Its algorithms, conventions (grids, boundaries, ghost cells), the proved and measured
+statements and the phases are in the plan; this section is only the pointer.
+
+*As built (Phase 2).* `fornberg` fills the flat table `C[j][d]` of the Lagrange basis
+derivatives node by node (`nodeStep`: the new row first, then the old rows with `d` descending),
+`O(k² m)`, with `k ≤ m` returning `0`. `Stencil.apply` / `applyInPlace` is one loop over the
+nodes that writes each entry once and divides by `h ^ derivative`, computed once. A node whose
+stencil fits reads `u` directly for every `Boundary`; otherwise the boundary reads are ghost
+values (periodic: index modulo `n`; Dirichlet: linear extrapolation; Neumann: mirror, clamped to
+the nearest node when beyond the grid). `oneSided` uses the window of the `w = min (max k (order + derivative)) n` nearest nodes
+(`Stencil.windowWidth`; decided 2026-10-16, so that the boundary rows keep the formal order: `k`
+for the one-sided and non-symmetric stencils, one more for a centred one with odd `k - derivative`;
+`0 … w-1` at the left, `n-w … n-1` at the right) with Fornberg weights precomputed once per
+boundary node; for `n < w` the window is the whole grid. The area uses
+`LinearAlgebra.solveTridiagonal`, `solveCyclicTridiagonal` and `cg`, and `ODE.solveFixed`.
+
+*As built (Phase 3).* `derivative` is a loop recursing structurally on the levels left (so a
+run with fewer levels is a prefix of a longer one) that keeps one row of the Richardson table
+(`levels + 1` entries, updated in place, the value the last diagonal entry). The first step is
+`machinePrec ^ (1 / (order + derivative)) · max 1 |x|`, divided by `factor` at each level. The
+stopping rules are `|hⱼ| ≤ machinePrec · max 1 |x|` or a non-finite quotient (`stepTooSmall`),
+`error ≤ atol + rtol · |value|` (`converged`) and the last level (`maxLevels`); an increasing
+estimate does not stop the loop. Every point is evaluated once: a flat cache of `(levels + 2) · k`
+values holds the value of each nonzero-offset point, and a point whose offset is an earlier
+offset times `factor ^ d` (only for `1 < factor`) reads it instead of calling `f`; a zero offset
+is `f x`, computed once. `gradient` and `jacobian` loop over the coordinates with one working
+copy of `x` (set the coordinate, call `f`, restore: no copy per evaluation, `O(n)` besides `f`),
+each coordinate with its own automatic step; `jacobian` accumulates all components of one
+evaluation into a flat array, so it costs one gradient's evaluations. `hessian` computes each
+pair `i < j` once from four points, `/ (4 hᵢ hⱼ)`, and writes both `[i, j]` and `[j, i]`
+(`1 + 2 n²` evaluations, symmetric bitwise).
+
+*As built (Phase 4).* The node sums of Phase 2 exist in a reader-generic form (`nodeSumBy`, a reader
+`get : ℤ → R` in place of `getIn u`; `nodeSum = nodeSumBy … (getIn u)` by `rfl`), so one kernel serves
+a vector, a column and a row. The axis operators read the flat row-major copy of `R^[n, m]` (`(i, j)`
+at `i * m + j`, as `QR.flatIdx`): `applyAxis` along an axis applies the 1D node sum to every line, and
+`laplacian2D` is the one-pass kernel `applyAxisSumInPlace` that writes `axis0Value + axis1Value` per
+node, with no grid temporary (an interior node is summed by a tail loop over natural-number flat
+indices, the boundary nodes by `nodeSumBy`). `toMatrix` applies the operator with `Boundary.homogeneous bc`
+(boundary values 0) to the unit readers `eⱼ`, `O(n² k)`, and `apply` is `toMatrix *ᵥ u + apply 0`.
+`tridiagonal` has two rules: for `periodic` it sums the weights by offset class `−1, 0, 1` on every row
+(repeated offsets add up, entries wrap into the corners), otherwise it reads the entries `(i, i−1)`,
+`(i, i)`, `(i, i+1)` of the same `matEntry` as `toMatrix` (so the band equals the matrix bitwise) with
+`lower[0] = 0`, `upper[n−1] = 0`. `poisson1D h f left right` solves `−laplacian1D = f` by
+`solveTridiagonal` on the negated band, with the boundary values moved to the right-hand side.
+
+*As built (Phase 5).* The five window formulas (`eno2Window`, `eno3Window`, `weno3Window`, `weno5Window`,
+`wenoZ5Window`) give the value at the right interface of the centre cell of five cell averages `v0 … v4`: the
+substencil values `qₖ` are the coefficient tables `c_{rj}` (ENO picks the shift by the undivided differences, ties
+to the left; WENO computes `βₖ` of Jiang–Shu, `αₖ`, and `(∑ αₖ qₖ)/∑ αₖ`), with `x ^ 2` as `sq` and `(ε + β) ^ p` as
+`powNat` to avoid libm `pow` at `Float`. `interfaceValues method get i` is generic in the reader `get : ℤ → R` and
+returns `(u⁻, u⁺)`, the second one the same formula on the mirrored window `get (i+3) … get (i-1)`, so Phase 6 can
+reuse it on split fluxes. The ghost reads are `Stencil.read bc 1` (periodic modulo `n`; Dirichlet linear
+extrapolation; Neumann at unit spacing; `oneSided` the nearest cell), used only where the window leaves
+`2 ≤ i`, `i + 3 < n`; the interior reads `ū` directly. `reconstructInPlace` is a single `for_all_fast` loop that
+writes each entry of both buffers once and never reads them.
+
+*As built (Phase 6).* `rhsInPlace` computes the global speed `α = maxᵢ |f' uᵢ|` once, then runs one loop
+over the interfaces `i + 1/2` that carries `F_{i-1/2}` in its state and writes `-(F_{i+1/2} - F_{i-1/2}) / h`
+(each interface flux is computed once, `dst` is never read). `interfaceFlux` takes the six cells `i-2 … i+3`;
+`.weno` evaluates `law.flux` once per cell of the window (six calls per interface, not shared between
+interfaces), splits `f^± = (f ± α c) / 2` and adds `windowValue` of `f^+` and of the mirrored `f^-`; `.muscl`
+evaluates the flux of the two limited states. Where `2 ≤ i` and `i + 3 < n` (the interior fast path) the cells
+are read directly, elsewhere through `Stencil.read bc h u` at the real spacing `h` (periodic, Dirichlet linear
+extrapolation, Neumann with a derivative at spacing `h`, `oneSided` the nearest node). The MUSCL slope
+`φ(r) (c - b)` with `r = (b - a) / (c - b)` tests `c - b = 0` exactly (slope `0`; no epsilon).
+`sspRK2` has the arrays of Heun's method; `sspRK3` has `a = [[0,0,0],[1,0,0],[1/4,1/4,0]]`,
+`b = (1/6, 1/6, 2/3)`, `c = (0, 1, 1/2)` (the Shu–Osher form in Butcher form), so an `ODE.Method.custom` step is
+the convex combination of Euler steps (`sspRK2_step`, `sspRK3_step`). Performance: `@[specialize law]` on
+`rhsInPlace` and `globalSpeed` removes the closure calls and boxing of `law.flux` (§8); the benchmark
+`pde.conservation` (Burgers, WENO5 + SSP-RK3, `n = 10⁴`, `t = 1`) runs at `≈ 52 ns` per interface, about 2×
+faster than vectorized NumPy.
+
+*As built (Phase 7).* `Impl.FinDiff.Compact.bands c periodic n` writes the arrays `(lower, diag, upper)` in one
+`for_all_fast` loop (`diag = 1`; periodic: `lower = upper = α`; closed: the coupling `narrowCoupling c` in rows `1` and
+`n - 2`, `cl.α₀` at the ends, `α` elsewhere), and `rightSide` is `Stencil.applyInPlace c.rhs .periodic` for the periodic
+case and, for the closed one, one loop that writes each row once: the closure reads `u[0] … u[3]` (`u[n-1] … u[n-4]`
+mirrored with the sign `(-1) ^ m`), rows `1` and `n - 2` use the narrow scheme (`first4` / `second4`, nearest
+neighbours), the others the interior stencil with the reads through `Stencil.read` at the real spacing. `applyPeriodic` is
+`solveCyclicTridiagonal`, `applyClosed` is `solveTridiagonal` (and `none` for `n < 4` or without a closure). At ℝ the
+solve is the unique solution of the Theory matrix (`cyclicMatrix`, `closedMatrix`), strictly diagonally dominant for
+`|α| < 1/2`, `|α₁| < 1/2`, `|α₀| < 1`; Lele's closures `α₀ = 2` and `α₀ = 11` are not, and their solvability is proved
+by an invariant on the pivots of the Thomas sweep (`second4` needs `n ≥ 5`: at `n = 4` its system is singular).
+Performance: building the bands by `Tensor.ofFn` with a lambda boxed every entry (11.5 of 34 ms at `n = 10⁵`); the loop
+makes it 1.3–1.8 ms. The benchmark `pde.compact` (`first6`, `n = 10⁵`) is about 1.3–1.7× SciPy (`solve_banded` with
+Sherman–Morrison); the cyclic solve of `LinearAlgebra` (closures in its `Tensor.ofFn` copies) dominates the rest.
+
 ## 6. How the areas use each other
 
 | User | Uses | How |
@@ -1238,6 +1332,14 @@ Binding rules (from FMM `PERFORMANCE.md`, measured there):
 - Allocation budget per step, stated per phase and checked by reading the generated C
   (`.lake/build/ir/**.c`: `lean_alloc_ctor`, `lean_box_float`, `Float_ofScientific`,
   `lean_apply_*` in the specialized copy).
+- Closures in structure arguments (measured, finite differences Phase 6, `pde.conservation`): the
+  compiler specializes on instances and on function-typed arguments, not on a structure whose fields
+  are functions (`ConservationLaw.flux`/`speed`), so the generic `Float` copy calls such a field by
+  `lean_apply_1` with a boxed argument and result. `@[specialize law]` on the Impl definition
+  (`Impl.FinDiff.rhsInPlace`, `globalSpeed`) gives each call site with a known law (a constructor or
+  an `@[inline]` constant) its own copy with direct unboxed calls: `4.3×` faster there. Do not
+  specialize on arguments that carry literals (a `Scheme` with `ε = 1e-6`): the copy rebuilt the
+  literal by `Rat.ofScientific` on every pass of the loop, which was slower than the closures.
 - Counting allocations at run time (measured, ODE Phase 5, `testHeatMemory`):
   `IO.getNumHeartbeats` counts only the small objects that compiled code allocates inline
   (constructors, closures, boxed scalars). Arrays and `FloatArray`s of any size come from

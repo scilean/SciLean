@@ -6,6 +6,7 @@ public import SciLeanReborn.Interpolation
 public import SciLeanReborn.Optimization
 public import SciLeanReborn.ODE
 public import SciLeanReborn.LinearAlgebra
+public import SciLeanReborn.FiniteDifferences
 
 /-!
 # Examples
@@ -279,5 +280,118 @@ right-hand side. By the exact semi-discrete solution the middle value is
 def heatUntil (m : ℕ) (t1 : Float) : ODE.FinalResult Float (Float^[2 * m + 1]) :=
   ODE.solveUntilFinalInPlace (heatRhs (2 * m + 1)) 0 t1 (heatInit (2 * m + 1))
     (fun _ u => u.get ⟨m, by omega⟩ - 0.25) .dopri5 { rtol := 1e-6, atol := 1e-9 }
+
+/-! ## Finite differences
+
+Numerical differentiation of functions (`derivative`, `gradient`, `jacobian`, `hessian`), the
+grid operators (`applyAxis`, `laplacian2D`, `toMatrix`, `tridiagonal`, `poisson1D`, the 2D Poisson
+solve `poisson2D` by `cg`), the ENO/WENO reconstruction (`wenoStep`) and the scalar conservation
+laws by the method of lines (`advection`, `advectionWENO`, `burgersMUSCL`) and the compact
+schemes (`compactDerivative`) are implemented, so their examples are computable and `scileantests`
+runs them. -/
+
+/-- The derivative of `sin` at `1` by Richardson-extrapolated central differences (the stencil
+`central2`, the default), with the automatic step; `value` is `cos 1`, `error` the estimate
+and `status` the stopping reason. -/
+def sinDerivative : FinDiff.Derivatives.Result Float :=
+  FinDiff.Derivatives.derivative Float.sin 1 FinDiff.Stencil.central2
+
+/-- The Jacobian of `(x, y) ↦ (x y, x + sin y)` at `(1, 2)`, by central differences. -/
+def jacobianExample : Float^[2, 2] :=
+  FinDiff.Derivatives.jacobian (fun x : Float^[2] => ⊞[x[0] * x[1], x[0] + Float.sin x[1]])
+    ⊞[1.0, 2.0]
+
+/-- L-BFGS on Rosenbrock from `(-1.2, 1)` with the gradient by central differences (the
+automatic step) as the `fg` oracle. The finite-difference gradient has an error of about
+`1e-9` near the minimum, so the default `gtol = 1e-8` is at the noise level: the tolerance is
+`1e-5`, which the noise can reach. -/
+def rosenbrockFD : Optim.Result Float (Float^[2]) :=
+  Optim.minimize
+    (fun x => ((rosenbrock x).1, FinDiff.Derivatives.gradient (fun y => (rosenbrock y).1) x))
+    ⊞[-1.2, 1.0] .lbfgs { gtol := 1e-5 }
+
+/-- The circle–line system of `circleLine` by Newton's method, the Jacobian by central
+differences (the automatic step). -/
+def circleLineFD : Roots.Result (Float^[2]) :=
+  let F : Float^[2] → Float^[2] := fun x => ⊞[x[0] * x[0] + x[1] * x[1] - 1, x[0] - x[1]]
+  Roots.newtonSystem (fun x => (F x, FinDiff.Derivatives.jacobian F x)) ⊞[1.0, 0.0]
+
+/-- The 1D Poisson problem `-u'' = 1` on `(0, 1)` with `u(0) = u(1) = 0`: 99 interior nodes of
+spacing `h = 0.01`, solved through the tridiagonal operator. The exact solution is
+`x (1 - x) / 2`. -/
+def poisson : Option (Float^[99]) :=
+  FinDiff.poisson1D 0.01 (Tensor.ofFn fun _ : Fin 99 => (1 : Float))
+
+/-- The 2D Poisson problem `-Δu = f` on the unit square with `u = 0` on the boundary, `f = 2 π²
+sin (π x) sin (π y)`, on `n × n` interior nodes `(xᵢ, yⱼ) = ((i + 1) h, (j + 1) h)` of spacing
+`h = 1 / (n + 1)`. The exact solution is `sin (π x) sin (π y)`. Solved matrix-free by
+`LinearAlgebra.cgInPlace` with the operator `u ↦ -laplacian2DInPlace (.dirichlet 0 0) h h u` (the
+negation is `(-1) •` on the buffer that `laplacian2DInPlace` returns, which is the solver's scratch
+buffer, so the operator allocates no grid), `x₀ = 0` and `rtol = 1e-10`. -/
+def poisson2D (n : ℕ) : LinearAlgebra.Result Float (Float^[n, n]) :=
+  let h : Float := 1 / (n + 1).toFloat
+  let pi : Float := 3.141592653589793
+  let f : Float^[n, n] := Tensor.ofFn fun ij : Fin n × Fin n =>
+    2 * pi * pi * Float.sin (pi * ((ij.1.1 + 1).toFloat * h)) *
+      Float.sin (pi * ((ij.2.1 + 1).toFloat * h))
+  LinearAlgebra.cgInPlace
+    (fun u dst => (-1 : Float) • FinDiff.laplacian2DInPlace (.dirichlet 0 0) h h u dst)
+    f 0 { rtol := 1e-10 }
+
+/-- The WENO5 (Jiang–Shu) interface values of a step: the left and right states at the
+interfaces `i + 1/2` of eight cells, `0` on the left half and `1` on the right half, with the
+step's values as Dirichlet ghosts. -/
+def wenoStep : Float^[8] × Float^[8] :=
+  FinDiff.reconstruct .weno5 (.dirichlet 0 1) ⊞[0.0, 0, 0, 0, 1, 1, 1, 1]
+
+/-- Linear advection `uₜ + uₓ = 0` of `sin (2 π x)` on the periodic unit interval with `n`
+nodes: the law `⟨id, fun _ => 1⟩` (flux `u`, speed `1`), WENO5 with the global Lax–Friedrichs
+splitting and SSP-RK3 through `ODE.solveFixed`. -/
+def advection (n steps : ℕ) (t1 : Float) : ODE.Result Float (Float^[n]) :=
+  let h : Float := 1 / n.toFloat
+  let u0 : Float^[n] :=
+    Tensor.ofFn fun i : Fin n => Float.sin (6.283185307179586 * i.val.toFloat * h)
+  ODE.solveFixed
+    (fun _ u => FinDiff.rhs ⟨id, fun _ => 1⟩ .weno .periodic h u)
+    0 t1 u0 steps (.custom FinDiff.sspRK3 3)
+
+/-- The final state at `t1` of linear advection `uₜ + uₓ = 0` of `sin (2 π x)` on the periodic unit
+interval with `n` nodes `xᵢ = i h`, `h = 1 / n`: the law `⟨id, fun _ => 1⟩`, WENO5 (`.weno`) and
+SSP-RK3 by the fixed-step in-place solver, with `⌈t1 / cflStep⌉` steps for the Courant number
+`0.5` (the SSP property and the CFL condition need fixed steps, and an adaptive solver would
+triple the cost by step doubling). The exact solution is `u0` translated by `t1`: `u0` itself at
+integer `t1`. -/
+def advectionWENO (n : ℕ) (t1 : Float) : ODE.FinalResult Float (Float^[n]) :=
+  let law : FinDiff.ConservationLaw Float := ⟨id, fun _ => 1⟩
+  let h : Float := 1 / n.toFloat
+  let u0 : Float^[n] :=
+    Tensor.ofFn fun i : Fin n => Float.sin (6.283185307179586 * i.val.toFloat * h)
+  let steps : ℕ := (t1 / FinDiff.cflStep law u0 h 0.5).ceil.toUInt64.toNat
+  ODE.solveFixedFinalInPlace
+    (fun _ x dx => FinDiff.rhsInPlace law .weno .periodic h x dx)
+    0 t1 u0 steps (.custom FinDiff.sspRK3 3)
+
+/-- The final state at `t1` of Burgers' equation `uₜ + (u² / 2)ₓ = 0` (the law
+`⟨fun u => u * u / 2, id⟩`) for the Riemann data `uL` for `x < 0` and `uR` for `x ≥ 0` on
+`[-1, 1]` with `n` cells, centres `xᵢ = -1 + (i + 1/2) h`, `h = 2 / n`: MUSCL (`.muscl`: minmod
+with the Rusanov flux), the outflow boundaries `.oneSided` (constant extrapolation) and SSP-RK3 by
+the fixed-step in-place solver at the Courant number `0.5` of the initial data. For `uL > uR` the
+solution is a shock moving at speed `(uL + uR) / 2`, for `uL < uR` a rarefaction fan. -/
+def burgersMUSCL (n : ℕ) (uL uR t1 : Float) : ODE.FinalResult Float (Float^[n]) :=
+  let law : FinDiff.ConservationLaw Float := ⟨fun u => u * u / 2, id⟩
+  let h : Float := 2 / n.toFloat
+  let u0 : Float^[n] :=
+    Tensor.ofFn fun i : Fin n => if -1 + (i.val.toFloat + 0.5) * h < 0 then uL else uR
+  let steps : ℕ := (t1 / FinDiff.cflStep law u0 h 0.5).ceil.toUInt64.toNat
+  ODE.solveFixedFinalInPlace
+    (fun _ x dx => FinDiff.rhsInPlace law .muscl .oneSided h x dx)
+    0 t1 u0 steps (.custom FinDiff.sspRK3 3)
+
+/-- The sixth-order compact (Padé) first derivative of `sin (2 π x)` on a periodic grid of `n`
+nodes, through the cyclic tridiagonal solve. -/
+def compactDerivative (n : ℕ) : Option (Float^[n]) :=
+  let h : Float := 1 / n.toFloat
+  FinDiff.Compact.applyPeriodic FinDiff.Compact.first6 h
+    (Tensor.ofFn fun i : Fin n => Float.sin (6.283185307179586 * i.val.toFloat * h))
 
 end SciLeanReborn.Examples
