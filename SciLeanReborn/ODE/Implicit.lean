@@ -16,7 +16,8 @@ Problems `M x' = f t x`, `x t0 = x0`, with a constant linear mass operator `M : 
 
 * `ImplicitMethod.order`, `stages`, `tableau?`, `hasEmbedded`, `usesRannacher`, `isBDF`: the
   method data; the coefficients are in `ODE/Internal/Impl/ImplicitTableau.lean`.
-* `stepImplicit`: one step (the BDF1 step for `bdf`), with simplified Newton for the stages.
+* `stepImplicit`: one step (the BDF1 step for `bdf`), with simplified Newton for the stages;
+  `stepBDF2`: one variable-step BDF2 step.
 * `solveImplicit`, `solveImplicitFixed`: adaptive and fixed-step solvers storing `ts`, `xs`.
 * `solveImplicitFinal`, `solveImplicitFixedFinal`: final state only (memory `O(state)`), defined
   from `solveImplicitFinalInPlace`, `solveImplicitFixedFinalInPlace` (in-place `f` and `M`).
@@ -84,10 +85,11 @@ step-doubling estimate of backward Euler (`p = 1`, `q = 2`).
 variable-step BDF2 is `M ((1 + 2ω)/(1 + ω) xₙ₊₁ - (1 + ω) xₙ + ω²/(1 + ω) xₙ₋₁) = hₙ f tₙ₊₁ xₙ₊₁`
 (Hairer–Wanner III.5; unchecked), i.e. one stage `M z = γ hₙ f tₙ₊₁ (xₙ + z) + ω²/(1 + 2ω) ·
 M (xₙ - xₙ₋₁)` for `z = xₙ₊₁ - xₙ`, `γ = (1 + ω)/(1 + 2ω)`, solved by the Newton iteration of
-`stepImplicit` from the predictor. Startup: BDF1 (backward Euler) for the first step, whose
-estimate is step doubling (no history), and the second, with the linear predictor
-`xᵖ = xₙ + ω (xₙ - xₙ₋₁)` and `e = -ω (xₙ₊₁ - xᵖ)`; then BDF2 with the quadratic predictor through
-`xₙ₋₂, xₙ₋₁, xₙ` and `e = -A hₙ³ / (Π - A hₙ³) · (xₙ₊₁ - xᵖ)`, `A = (1 + ω)² / (ω (1 + 2ω))`,
+`stepImplicit` from the predictor (`stepBDF2`). Startup: BDF1 steps (`stepImplicit`, from
+`z⁰ = 0`) for the first step, estimated by step doubling (no history), and the second, estimated
+with the linear predictor `xᵖ = xₙ + ω (xₙ - xₙ₋₁)`, `e = -ω (xₙ₊₁ - xᵖ)`; then BDF2 with the
+quadratic predictor through `xₙ₋₂, xₙ₋₁, xₙ` and `e = -A hₙ³ / (Π - A hₙ³) · (xₙ₊₁ - xᵖ)`,
+`A = (1 + ω)² / (ω (1 + 2ω))`,
 `Π = hₙ (hₙ + hₙ₋₁) (hₙ + hₙ₋₁ + hₙ₋₂)` (`-2/7` at constant steps: the leading local errors of
 corrector and predictor, by Milne's device). The ratio is limited by `ω ≤ ωmax = cfg.maxStepRatio`,
 which must be `< 1 + √2` for zero stability (Grigorieff); a rejection or Newton failure keeps the
@@ -258,6 +260,17 @@ def stepImplicit {σ : Type} (f : R → R^[I] → R^[I]) (t h : R) (x : R^[I])
     (M : R^[I] → R^[I] := fun v => v) (eta : R := 1) : ImplicitFinalResult R (R^[I]) × R :=
   sorry
 
+/-- One variable-step BDF2 step (*Algorithms*, BDF) from `x` at `t` with step `h`, ratio
+`ω = h / hₙ₋₁` and previous value `xp` at `t - h / ω`: the stage
+`M z = γ h f (t + h) (x + z) + ω²/(1 + 2ω) M (x - xp)`, `γ = (1 + ω)/(1 + 2ω)`, by the simplified
+Newton iteration of `stepImplicit` (its norm, rates, tests, failures and counts) started from the
+predictor, `z⁰ = xpred - x`; `jacobian st t x` once and `factor st (h γ)` once. Returns
+`(res, η)` as `stepImplicit`, with `res.x = x + z` on success. -/
+def stepBDF2 {σ : Type} (f : R → R^[I] → R^[I]) (t h ω : R) (xp x xpred : R^[I])
+    (oracle : StageSolver R I σ) (cfg : ImplicitConfig R := {}) (M : R^[I] → R^[I] := fun v => v)
+    (eta : R := 1) : ImplicitFinalResult R (R^[I]) × R :=
+  sorry
+
 /-! ## Solvers
 
 The algorithms are fixed in the section *Algorithms of the solvers* of the module docstring. -/
@@ -360,11 +373,12 @@ def StageSolver.krylov (jvp : R → R^[I] → R^[I] → R^[I] → R^[I])
 /-- A consistent initial value for the semi-explicit index-1 DAE `M x' = f t x` (`M` singular,
 the rows `a` with `cfg.algebraic a` the algebraic equations `(f t0 x)ₐ = 0`, the other components
 the differential ones): the differential components of `x0` are kept and the algebraic ones are
-corrected so that `(f t0 x)ₐ = 0`. It solves `G z = 0`, `Gᵢ z = zᵢ - x0ᵢ` (differential `i`) and
-`Gₐ z = (f t0 z)ₐ`, from `z = x0` by `Roots.newtonKrylov` with `nk` and its finite-difference
+corrected so that `(f t0 x)ₐ = 0`. With `x0 ⊕ z` the vector with the differential components of
+`x0` and the algebraic ones of `z`, it solves `G z = 0`, `Gᵢ z = zᵢ - x0ᵢ` (differential `i`) and
+`Gₐ z = (f t0 (x0 ⊕ z))ₐ`, from `z = x0` by `Roots.newtonKrylov` with `nk` and its finite-difference
 Jacobian-vector product (`jvp = none`, no extra oracle; `nk.ftol` defaults to `1e-10` here, tighter
-than the solver's default), and returns `(x, res)`: `res` the Newton–Krylov result and `x` its
-`res.x` with the differential components reset to those of `x0` exactly. Index 1 means that
+than the solver's default), and returns `(x, res)`: `res` the Newton–Krylov result and
+`x = x0 ⊕ res.x`, so the algebraic residual of `res` is that of `x`. Index 1 means that
 `∂fₐ/∂xₐ` is invertible, so `J(x0)` is invertible and Newton–Krylov converges locally; if `res`
 is not `converged` the caller decides (`x` is the last iterate). No algebraic components
 (`cfg.algebraic` constantly `false`) gives `x0`, with `res.iterations = 0`. -/

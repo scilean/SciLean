@@ -5,6 +5,8 @@ public import Mathlib.Analysis.Normed.Module.Basic
 public import Mathlib.Analysis.Normed.Operator.ContinuousLinearMap
 public import Mathlib.Topology.Algebra.Module.Equiv
 public import Mathlib.Topology.MetricSpace.Contracting
+public import Mathlib.Analysis.Calculus.ContDiff.Defs
+public import Mathlib.Analysis.Calculus.Deriv.Basic
 
 /-!
 # Theory: implicit Runge–Kutta steps for `M x' = f t x`
@@ -12,9 +14,9 @@ public import Mathlib.Topology.MetricSpace.Contracting
 Diagonally implicit Runge–Kutta (DIRK) steps and the θ-method for `M x' = f t x` with a mass
 operator `M : E →L[ℝ] E` on a real normed space `E`, in the Z-form of Hairer–Wanner IV.8 (8.2)
 (unchecked, from memory): the stages are the increments `zᵢ = Xᵢ - x`, with
-`M zᵢ = h • ∑ⱼ≤ᵢ aᵢⱼ • f (t + cⱼ h) (x + zⱼ)`. Definitions only; the theorems (uniqueness, the
-stiffly accurate update `y = x + z_last` for injective `M`, the residual bound) come with the
-statements of `ODE.ImplicitSpec`. Mathlib only: no NumLean.
+`M zᵢ = h • ∑ⱼ≤ᵢ aᵢⱼ • f (t + cⱼ h) (x + zⱼ)`. Definitions, the stage residual bound
+`stage_residual_le` (proved) and the convergence of DIRK methods from their order conditions
+`dirk_error_le` (`Proof: hard`); the other theorems come with the statements of `ODE.ImplicitSpec`. Mathlib only: no NumLean.
 
 * `IsDIRKStages`, `IsDIRKStep`: the stage and step relations (any `M`, singular included).
 * `IsThetaStep`: the θ step `M (y - x) = h • (θ • f (t + h) y + (1 - θ) • f t x)`.
@@ -26,6 +28,10 @@ statements of `ODE.ImplicitSpec`. Mathlib only: no NumLean.
 * `rowSum`, `HasOrder`, `HasEmbeddedOrder`, `IsStifflyAccurate`: the order conditions up to order
   4 (Hairer–Wanner IV.3, II.2 Table 2.2; unchecked) and stiff accuracy (Hairer–Wanner IV.6) of a
   tableau as real identities.
+* `stage_residual_le`: a stage solved up to a residual `r` is within `‖M⁻¹‖ r / (1 - |hγ| L ‖M⁻¹‖)`
+  of the exact stage (`design.md` §5; for `M = 1`, backward Euler: `r / (1 - h L)`).
+* `dirk_error_le`: global error `O(hᵖ)` of a DIRK of order `p ≤ 4` for invertible `M`
+  (`Proof: hard`).
 
 `rkStages`/`rkStep` (`Theory/RungeKutta.lean`) are the explicit case `M = 1`, `aᵢᵢ = 0`.
 -/
@@ -145,5 +151,59 @@ for an invertible `a` the stability function has `R(∞) = 1 - bᵀ a⁻¹ 𝟙 
 `bᵀ = e_lastᵀ a` (theorems with the statements). -/
 def IsStifflyAccurate (a : Fin s → Fin s → ℝ) (b : Fin s → ℝ) : Prop :=
   ∃ hs : 0 < s, ∀ j, a ⟨s - 1, Nat.sub_lt hs Nat.one_pos⟩ j = b j
+
+/-! ## The stage residual bound and convergence -/
+
+/-- **Stage equation residual** (`design.md` §5). Let `zs` solve the stage equation
+`M z - hγ • g z = rhs` exactly, with `g` `L`-Lipschitz (for a DIRK stage `g z = f (t + cᵢ h) (x + z)`,
+`hγ = h aᵢᵢ`, `rhs` the earlier stages), and let `z` solve it up to a residual of norm `≤ r`. If
+`|hγ| L ‖M⁻¹‖ < 1`, then `‖z - zs‖ ≤ ‖M⁻¹‖ r / (1 - |hγ| L ‖M⁻¹‖)`. This is where the Newton
+tolerance meets the ODE error: for `M = 1` and backward Euler, `‖y - y*‖ ≤ r / (1 - h L)`.
+Proof: routine (`z - zs = M⁻¹ (ρ + hγ (g z - g zs))` with `ρ` the residual, so
+`‖z - zs‖ ≤ ‖M⁻¹‖ (r + |hγ| L ‖z - zs‖)`, then solve for `‖z - zs‖`). -/
+theorem stage_residual_le (M : E ≃L[ℝ] E) (g : E → E) (L : NNReal) (hg : LipschitzWith L g)
+    (hγ r : ℝ) (rhs z zs : E) (hzs : M zs - hγ • g zs = rhs) (hz : ‖M z - hγ • g z - rhs‖ ≤ r)
+    (hc : |hγ| * L * ‖(M.symm : E →L[ℝ] E)‖ < 1) :
+    ‖z - zs‖ ≤ ‖(M.symm : E →L[ℝ] E)‖ * r / (1 - |hγ| * L * ‖(M.symm : E →L[ℝ] E)‖) := by
+  set m := ‖(M.symm : E →L[ℝ] E)‖ with hm
+  have hm0 : 0 ≤ m := norm_nonneg _
+  have hdiff : M z - hγ • g z - rhs + hγ • (g z - g zs) = M (z - zs) := by
+    rw [← hzs, map_sub, smul_sub]; abel
+  have hlip : ‖hγ • (g z - g zs)‖ ≤ |hγ| * L * ‖z - zs‖ := by
+    rw [norm_smul, Real.norm_eq_abs, mul_assoc]
+    exact mul_le_mul_of_nonneg_left (hg.norm_sub_le z zs) (abs_nonneg _)
+  have key : ‖z - zs‖ ≤ m * (r + |hγ| * L * ‖z - zs‖) := by
+    have h1 : z - zs = (M.symm : E →L[ℝ] E) (M z - hγ • g z - rhs + hγ • (g z - g zs)) := by
+      rw [hdiff]; simp
+    calc ‖z - zs‖ = ‖(M.symm : E →L[ℝ] E) (M z - hγ • g z - rhs + hγ • (g z - g zs))‖ := by
+          rw [← h1]
+      _ ≤ m * ‖M z - hγ • g z - rhs + hγ • (g z - g zs)‖ := (M.symm : E →L[ℝ] E).le_opNorm _
+      _ ≤ m * (r + |hγ| * L * ‖z - zs‖) := by
+          apply mul_le_mul_of_nonneg_left _ hm0
+          exact (norm_add_le _ _).trans (add_le_add hz hlip)
+  have hpos : 0 < 1 - |hγ| * L * m := by linarith
+  rw [le_div_iff₀ hpos]
+  nlinarith [key]
+
+/-- **Convergence of DIRK methods from the order conditions**, for an invertible `M`: if the
+tableau has order `p ≤ 4` (`HasOrder a b p`, with `cᵢ = ∑ⱼ aᵢⱼ`), `f` is `C^(p+1)` and
+`L`-Lipschitz in `x`, and `y` solves `M y' = f t y`, then the iterates of any DIRK step relation
+on the grid `tₙ = t0 + n h`, `h = (t1 - t0) / steps`, from `y t0` are within `C hᵖ` of `y t1`
+for all small enough `h` (then the stages are unique: `h |aᵢᵢ| L ‖M⁻¹‖ < 1`). This gives the
+orders of SDIRK2 (2), ESDIRK3(2) (3) and ESDIRK4(3) (4) (Hairer–Nørsett–Wanner II.3, Theorem 3.6;
+Hairer–Wanner IV.3; unchecked).
+Proof: hard (local error `O(hᵖ⁺¹)` from the order conditions by B-series of the implicit stages,
+then the discrete Grönwall bound of `Theory/Gronwall.lean` with the Lipschitz step map). -/
+theorem dirk_error_le (M : E ≃L[ℝ] E) (a : Fin s → Fin s → ℝ) (b c : Fin s → ℝ) (p : ℕ)
+    (hp : p ≤ 4) (hord : HasOrder a b p) (hc : ∀ i, c i = rowSum a i) (f : ℝ → E → E)
+    (hf : ContDiff ℝ (p + 1) fun q : ℝ × E => f q.1 q.2) (L : NNReal)
+    (hL : ∀ t, LipschitzWith L (f t)) (y : ℝ → E) (t0 t1 : ℝ) (ht : t0 ≤ t1)
+    (hy : ∀ t, HasDerivAt y (M.symm (f t (y t))) t) :
+    ∃ C h0 : ℝ, 0 < h0 ∧ ∀ steps : ℕ, 0 < steps → (t1 - t0) / steps ≤ h0 →
+      ∀ x : ℕ → E, x 0 = y t0 →
+        (∀ n < steps, IsDIRKStep (M : E →L[ℝ] E) a b c f (t0 + n * ((t1 - t0) / steps))
+          ((t1 - t0) / steps) (x n) (x (n + 1))) →
+        ‖x steps - y t1‖ ≤ C * ((t1 - t0) / steps) ^ p := by
+  sorry
 
 end SciLeanReborn.Theory.ODE
