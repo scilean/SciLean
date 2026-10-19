@@ -4,7 +4,6 @@ public import SciLeanReborn.ODE.Implicit
 public import SciLeanReborn.ODE.Internal.Theory.Implicit
 public import SciLeanReborn.ODE.Internal.Theory.ImplicitStability
 public import SciLeanReborn.ODE.Internal.Theory.BDF
-public import SciLeanReborn.ODE.Internal.Theory.DAE
 public import Mathlib.Order.Interval.Set.UnorderedInterval
 
 /-!
@@ -14,12 +13,15 @@ What the solvers of `SciLeanReborn.ODE.Implicit` compute and what they guarantee
 `machinePrec = 0`); the statements about the methods themselves (one-step formulas, tableaus,
 stability, BDF2 zero stability) are in `ODE.ImplicitMethodsSpec`.
 
+The mass operator `M` is assumed invertible throughout (singular `M`, i.e. DAEs, is left to a later
+plan).
+
 Each statement delegates in one line to `ODE/Internal/Spec` (the implementation at `ℝ` is the
 Theory step) or to `ODE/Internal/Theory` (Mathlib-only mathematics: `Theory/Implicit.lean`,
-`Theory/ImplicitStability.lean`, `Theory/BDF.lean`, `Theory/DAE.lean`). In Phase 1 of the stiff
+`Theory/ImplicitStability.lean`, `Theory/BDF.lean`). In Phase 1 of the stiff
 ODE plan the proofs are `sorry`, except the stage residual bound (proved in Theory), the two
 `…InPlace_eq` (`rfl`), and the `Proof: hard` theorems, which delegate to `sorry`s of the Theory
-files (`dirk_error_le`, `dirk_indexOne_error_le`).
+files (`dirk_error_le`).
 
 * *Stage residual.* `implicitStage_residual_le` and its form for `stepImplicit`'s backward Euler
   step, `‖y - y*‖ ≤ ‖M⁻¹‖ r / (1 - h L ‖M⁻¹‖)` (`r / (1 - h L)` for `M = 1`).
@@ -27,9 +29,7 @@ files (`dirk_error_le`, `dirk_indexOne_error_le`).
   order `p` from the order conditions.
 * *Solvers.* Accepted steps are solver steps (`IsImplicitSolverStep`, with the states the oracle
   prepared, so that Jacobian reuse does not falsify it), sizes, end point, monotone times, the
-  fixed grid, `…Final_eq`, `…InPlace_eq`; `consistentInit`.
-* *Index 1.* The reduction of stiffly accurate DIRK steps to the underlying ODE, and their
-  convergence with the method's order.
+  fixed grid, `…Final_eq`, `…InPlace_eq`.
 -/
 
 @[expose] public section
@@ -270,80 +270,7 @@ theorem solveImplicitFixedFinal_eq (f : ℝ → ℝ^[I] → ℝ^[I]) (t0 t1 : �
       (solveImplicitFixed f t0 t1 x0 steps method oracle cfg M).final := by
   sorry
 
-/-- **Consistent initialization**: the differential components of `x0` are kept exactly, the
-algebraic ones are those of the Newton–Krylov result, and if it converged (with its step test off,
-`nk.xtol = 0`, and `0 ≤ nk.rtol`) every algebraic equation holds to the tolerance:
-`|(f t0 x)ₐ| ≤ max nk.ftol (nk.rtol ‖f t0 x0‖)`.
-Proof: planned (`Roots.newtonKrylov_converged` for `G`; `‖G x0‖ ≤ ‖f t0 x0‖` and the algebraic
-rows of `G` at `res.x` are those of `f t0 x`). -/
-theorem consistentInit_spec (f : ℝ → ℝ^[I] → ℝ^[I]) (t0 : ℝ) (x0 : ℝ^[I])
-    (cfg : ImplicitConfig ℝ) (nk : Roots.NewtonKrylov.Config ℝ) (hrtol : 0 ≤ nk.rtol) :
-    let x := (consistentInit f t0 x0 cfg nk).1
-    let res := (consistentInit f t0 x0 cfg nk).2
-    (∀ i : I, cfg.algebraic (toFin i).val = false → x[i] = x0[i]) ∧
-    (∀ i : I, cfg.algebraic (toFin i).val = true → x[i] = res.x[i]) ∧
-    (res.status = .converged → nk.xtol = 0 →
-      ∀ i : I, cfg.algebraic (toFin i).val = true →
-        |(f t0 x)[i]| ≤ max nk.ftol (nk.rtol * ‖f t0 x0‖)) := by
-  sorry
-
 end Solvers
-
-/-! ## Semi-explicit index-1 DAEs -/
-
-section IndexOne
-
-variable {E₁ E₂ : Type*} [NormedAddCommGroup E₁] [NormedSpace ℝ E₁] [NormedAddCommGroup E₂]
-  [NormedSpace ℝ E₂]
-
-/-- **Reduction to the underlying ODE** (Hairer–Wanner VI.1; unchecked): for a semi-explicit DAE
-with index 1 along `z = G y` (`G y` the only root of `g y`), a consistent `x = (y, G y)`, `h ≠ 0`
-and a tableau whose only explicit stage is the first, stages `zs` of the Z-form for
-`M = diag(1, 0)` with `zs i = 0` at an explicit stage are consistent,
-`(x + zs i).2 = G (x + zs i).1`, and their `y`-parts are the stages of the same tableau for the
-underlying ODE `y' = f(y, G y)` (with `M = 1`); for a stiffly accurate tableau the step
-`x + zs last` is then consistent and its `y`-part is the DIRK step of the underlying ODE.
-Proof: planned (the algebraic rows give `h ∑ⱼ≤ᵢ aᵢⱼ g(Yⱼ, Zⱼ) = 0`, so `g(Yᵢ, Zᵢ) = 0` by
-induction since `aᵢᵢ ≠ 0`, and `Zᵢ = G Yᵢ`). -/
-theorem dirk_indexOne_reduction {s : ℕ} (f : E₁ → E₂ → E₁) (g : E₁ → E₂ → E₂) (G : E₁ → E₂)
-    (hG : IsIndexOne g G) (huniq : ∀ y z, g y z = 0 → z = G y) (a : Fin s → Fin s → ℝ)
-    (b c : Fin s → ℝ) (hs : 0 < s) (hdiag : ∀ i : Fin s, a i i = 0 → (i : ℕ) = 0) (t h : ℝ)
-    (hh : h ≠ 0) (x : E₁ × E₂) (hx : x.2 = G x.1) (zs : Fin s → E₁ × E₂)
-    (hzs : IsDIRKStages (semiExplicitMass E₁ E₂) a c (semiExplicitRHS f g) t h x zs)
-    (hz0 : ∀ i, a i i = 0 → zs i = 0) :
-    (∀ i, (x + zs i).2 = G (x + zs i).1) ∧
-    IsDIRKStages (1 : E₁ →L[ℝ] E₁) a c (underlyingODE f G) t h x.1 (fun i => (zs i).1) ∧
-    (IsStifflyAccurate a b →
-      IsDIRKStep (1 : E₁ →L[ℝ] E₁) a b c (underlyingODE f G) t h x.1
-        (x + zs ⟨s - 1, Nat.sub_lt hs one_pos⟩).1) := by
-  sorry
-
-/-- **Index-1 convergence of the stiffly accurate methods**: the solvers' steps for a
-semi-explicit index-1 DAE with a stiffly accurate tableau of order `p ≤ 4` converge with order
-`p` in both components, `‖yₙ - y t1‖, ‖zₙ - z t1‖ ≤ C hᵖ` for small `h` (backward Euler, SDIRK2,
-the ESDIRKs).
-Proof: hard (`Theory.ODE.dirk_indexOne_error_le`). -/
-theorem implicitDIRK_indexOne_error_le {s p : ℕ} (f : E₁ → E₂ → E₁) (g : E₁ → E₂ → E₂)
-    (G : E₁ → E₂) (hG : IsIndexOne g G) (huniq : ∀ y z, g y z = 0 → z = G y)
-    (hf : ContDiff ℝ (p + 1) fun q : E₁ × E₂ => f q.1 q.2)
-    (hg : ContDiff ℝ (p + 1) fun q : E₁ × E₂ => g q.1 q.2) (hGs : ContDiff ℝ (p + 1) G)
-    (L LG : NNReal) (hL : LipschitzWith L fun y => f y (G y)) (hLG : LipschitzWith LG G)
-    (a : Fin s → Fin s → ℝ) (b c : Fin s → ℝ) (hs : 0 < s) (hp : p ≤ 4) (hord : HasOrder a b p)
-    (hc : ∀ i, c i = rowSum a i) (hsa : IsStifflyAccurate a b)
-    (hdiag : ∀ i : Fin s, a i i = 0 → (i : ℕ) = 0) (y : ℝ → E₁) (z : ℝ → E₂) (t0 t1 : ℝ)
-    (ht : t0 ≤ t1) (hy : ∀ t, HasDerivAt y (f (y t) (z t)) t) (hz : ∀ t, g (y t) (z t) = 0) :
-    ∃ C h0 : ℝ, 0 < h0 ∧ ∀ steps : ℕ, 0 < steps → (t1 - t0) / steps ≤ h0 →
-      ∀ x : ℕ → E₁ × E₂, x 0 = (y t0, z t0) →
-        (∀ n < steps, ∃ zs : Fin s → E₁ × E₂,
-          IsDIRKStages (semiExplicitMass E₁ E₂) a c (semiExplicitRHS f g)
-            (t0 + n * ((t1 - t0) / steps)) ((t1 - t0) / steps) (x n) zs ∧
-          (∀ i, a i i = 0 → zs i = 0) ∧ x (n + 1) = x n + zs ⟨s - 1, Nat.sub_lt hs one_pos⟩) →
-        ‖(x steps).1 - y t1‖ ≤ C * ((t1 - t0) / steps) ^ p ∧
-          ‖(x steps).2 - z t1‖ ≤ C * ((t1 - t0) / steps) ^ p :=
-  dirk_indexOne_error_le f g G hG huniq hf hg hGs L LG hL hLG a b c hs hp hord hc hsa hdiag y z
-    t0 t1 ht hy hz
-
-end IndexOne
 
 /-! ## In-place solvers -/
 

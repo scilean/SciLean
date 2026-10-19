@@ -19,7 +19,7 @@ operator `M : E →L[ℝ] E` on a real normed space `E`, in the Z-form of Hairer
 `dirk_error_le` (`Proof: hard`); the other theorems come with the statements of `ODE.ImplicitSpec`.
 Mathlib only: no NumLean.
 
-* `IsDIRKStages`, `IsDIRKStep`: the stage and step relations (any `M`, singular included).
+* `IsDIRKStages`, `IsDIRKStep`: the stage and step relations (any `M`).
 * `IsThetaStep`: the θ step `M (y - x) = h • (θ • f (t + h) y + (1 - θ) • f t x)`.
 * `dirkStageMap`, `dirkStages`, `dirkStep`: for an invertible `M` (`M : E ≃L[ℝ] E`), the stage `i`
   is the fixed point of `z ↦ M⁻¹ (h • (rᵢ + aᵢᵢ • f (t + cᵢ h) (x + z)))`, `rᵢ` the sum over the
@@ -49,7 +49,7 @@ variable {E : Type*} [NormedAddCommGroup E] [NormedSpace ℝ E] {s : ℕ}
 
 /-- The DIRK stage relation in mass-matrix Z-form: for every stage `i`,
 `M (z i) = h • ∑ⱼ≤ᵢ aᵢⱼ • f (t + cⱼ h) (x + z j)`; the entries of `a` above the diagonal are not
-read. For singular `M` the rows in the kernel of `M` are algebraic equations. -/
+read. -/
 def IsDIRKStages (M : E →L[ℝ] E) (a : Fin s → Fin s → ℝ) (c : Fin s → ℝ) (f : ℝ → E → E)
     (t h : ℝ) (x : E) (z : Fin s → E) : Prop :=
   ∀ i, M (z i) = h • ∑ j ∈ univ.filter (· ≤ i), a i j • f (t + c j * h) (x + z j)
@@ -57,7 +57,7 @@ def IsDIRKStages (M : E →L[ℝ] E) (a : Fin s → Fin s → ℝ) (c : Fin s �
 /-- The DIRK step relation: `y` is a step from `x` iff there are stages `z` satisfying
 `IsDIRKStages` with `M (y - x) = h • ∑ᵢ bᵢ • f (t + cᵢ h) (x + zᵢ)`. For a stiffly accurate
 tableau (`IsStifflyAccurate`) this gives `M (y - x) = M (z last)`, so `y = x + z last` when `M` is
-injective; for singular `M` the solvers take `y = x + z last` as the step. -/
+injective, which holds for the invertible `M` of this plan. -/
 def IsDIRKStep (M : E →L[ℝ] E) (a : Fin s → Fin s → ℝ) (b c : Fin s → ℝ) (f : ℝ → E → E)
     (t h : ℝ) (x y : E) : Prop :=
   ∃ z : Fin s → E, IsDIRKStages M a c f t h x z ∧

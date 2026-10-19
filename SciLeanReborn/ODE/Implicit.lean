@@ -5,13 +5,12 @@ public import SciLeanReborn.ODE.Types
 public import SciLeanReborn.ODE.Internal.Impl.ImplicitTableau
 public import SciLeanReborn.LinearAlgebra.Direct
 public import SciLeanReborn.LinearAlgebra.Iterative
-public import SciLeanReborn.RootFinding.NewtonKrylov
 
 /-!
 # ODE: implicit methods
 
 Problems `M x' = f t x`, `x t0 = x0`, with a constant linear mass operator `M : R^[I] → R^[I]`
-(identity for ordinary ODEs, singular for semi-explicit DAEs), solved by the implicit methods
+(assumed invertible: the identity, an SPD FEM mass matrix or a lumped diagonal one), solved by the implicit methods
 `ImplicitMethod` with a stage-solver oracle `StageSolver` (types in `SciLeanReborn.ODE.Types`).
 
 * `ImplicitMethod.order`, `stages`, `tableau?`, `hasEmbedded`, `usesRannacher`, `isBDF`: the
@@ -22,7 +21,7 @@ Problems `M x' = f t x`, `x t0 = x0`, with a constant linear mass operator `M : 
 * `solveImplicitFinal`, `solveImplicitFixedFinal`: final state only (memory `O(state)`), defined
   from `solveImplicitFinalInPlace`, `solveImplicitFixedFinalInPlace` (in-place `f` and `M`).
 * `StageSolver.dense`, `StageSolver.krylov`: the oracle adapters (LU of `M - hγ J`; GMRES on
-  `v ↦ M v - hγ J v`); `consistentInit`: consistent `x0` for a semi-explicit index-1 DAE.
+  `v ↦ M v - hγ J v`).
 
 `M` is the last argument, the identity by default. The bodies delegate to `ODE/Internal/Impl`
 (`sorry` in this skeleton).
@@ -53,14 +52,13 @@ with `newtonFailed` (`oracleFailed` if the last was the oracle's `breakdown`).
 * `sdirk2`, `esdirk32`, `esdirk43`, `customDIRK` with `bHat`: the embedded estimate, filtered:
   `e = W⁻¹ ∑ᵢ (bᵢ - b̂ᵢ) gᵢ` with the `W = M - hγ J` of the last implicit stage (one extra
   `solve`). This is `W⁻¹ M (x₁ - x̂₁)`, Shampine's filter (Hairer–Wanner IV.8 (8.19)–(8.20);
-  unchecked): it needs no `M⁻¹`, so it works for singular `M`, and it damps the stiff components
+  unchecked): it needs no `M⁻¹`, and it damps the stiff components
   that the raw `x₁ - x̂₁` overestimates (`sdirk2`'s `b̂` is not L-stable). Recommended over the
   raw estimate, which needs `M⁻¹`. A `customDIRK` without `bHat` uses step doubling.
 * `bdf`: the predictor–corrector difference times the variable-step constant (*BDF*).
 The error norm is the weighted RMS norm `√(1/m ∑ₗ (wₗ eₗ / sₗ)²)` with
-`sₗ = atol + rtol · max |xₗ| |x₁ₗ|` (as `errorNorm`): an algebraic component (`cfg.algebraic`) has
-`wₗ = 1` for `full`, `wₗ = |h|` for `scaleByStep`, and is left out for `exclude`; `m` counts the
-components not left out (the norm is `0` if `m = 0`). An attempt is accepted iff `err ≤ 1`.
+`sₗ = atol + rtol · max |xₗ| |x₁ₗ|` (as `errorNorm`, `wₗ = 1`; `m` the number of components, the
+norm is `0` if `m = 0`). An attempt is accepted iff `err ≤ 1`.
 
 **Step size.** The explicit solver's elementary controller (`ODE.solve`, not PI; a PI controller
 is a review question): `h_new = h · min(clamp(0.9 · err^(-1/q), 0.2, 10), cfg.maxStepRatio)`,
@@ -71,9 +69,10 @@ doubling, and `k + 1` for BDFk.
 
 **Initial step.** `cfg.initStep`, or for `0` the heuristic of `ODE.solve` (SciPy's
 `select_initial_step`, with `q`) applied to `f t0 x0` as the derivative, in the error norm above
-(two extra evaluations of `f`). It is exact for `M = 1`; for another `M` it is off by the scale of
-`M`, which the first error tests correct by rejections (`M⁻¹ f` through the oracle at `hγ = 0` is
-the alternative, for the review; it fails for singular `M`).
+(two extra evaluations of `f`). The choice is `f t0 x0`, not `M⁻¹ f t0 x0`: it is exact for
+`M = 1`; for another `M` it is off by the scale of `M`, which the first error tests correct by
+rejections, and it needs no oracle call (owner's decision 2026-10-19; `M⁻¹ f` through the oracle
+at `hγ = 0` is valid for invertible `M` and stays the alternative).
 
 **Rannacher startup** (`theta`, `backwardEuler`, `crankNicolson`; `m = cfg.rannacherSteps`).
 Fixed step: each of the first `min m steps` steps of size `h` is replaced by two backward Euler
@@ -101,14 +100,6 @@ history and only changes `hₙ`.
 `newtonFailures` the failed attempts; `newtonIters`, `jacobians`, `factorizations`, `solves`
 (Newton, filter and `M⁻¹` solves) and `evals` (as in `stepImplicit`, plus the initial step's)
 over all attempts and the step-doubling substeps.
-
-**DAEs.** `M` may be singular: `x0` must then be consistent (`consistentInit` for semi-explicit
-index 1). The stiffly accurate methods with `|R(∞)| < 1` (backward Euler, `sdirk2`, the ESDIRKs)
-and `bdf` satisfy the algebraic equations at every step up to the Newton tolerance, and have the
-index-1 convergence theorems; `theta θ` propagates the residual of the algebraic equations by the
-factor `-(1 - θ)/θ` (`-1` for Crank–Nicolson). The Stokes-type index 2 (`M = diag(M_u, 0)`,
-`B u = 0`) is allowed and tested (Phase 6), without theorems; `algebraicError := .exclude` and
-`theta (½ + ε)` or Rannacher startup are recommended there.
 -/
 
 @[expose] public section
@@ -212,8 +203,8 @@ Z-form `M zᵢ = ∑ⱼ≤ᵢ aᵢⱼ gⱼ` (Hairer–Wanner IV.8 (8.2a); unchec
 (Hairer–Wanner IV.8 (8.2b); unchecked), which needs no solve with `M`. A tableau that is neither
 (an ESDIRK that is not stiffly accurate, only possible for `customDIRK`) needs
 `x₁ = x + ∑ᵢ bᵢ M⁻¹ gᵢ`: the step applies `M⁻¹` by the oracle at `hγ = 0` (`factor st 0`, then
-one `solve` per `gᵢ`), which reports `breakdown` for singular `M` and ends in `oracleFailed`;
-whether such tableaus should rather be rejected is a review question.
+one `solve` per `gᵢ`), which is valid since `M` is invertible (a `breakdown` of the oracle ends
+in `oracleFailed`).
 
 **Oracle calls.** `jacobian st t x` once, at the start of the step. `factor st (h aᵢᵢ)` at the
 first implicit stage and again at a stage whose `aᵢᵢ` differs from the previous implicit stage's
@@ -229,8 +220,7 @@ residual `ρ(z) = ∑ⱼ<ᵢ aᵢⱼ gⱼ + aᵢᵢ h f (t + cᵢ h) (x + z) - M
 * Start: `z⁰ = (cᵢ / cⱼ) zⱼ` for the last earlier stage `j` with `cⱼ ≠ 0` (extrapolation linear
   in `c` through `z = 0` at `c = 0`), else `z⁰ = 0`.
 * Norm: `‖v‖ = √(1/n ∑ₗ (vₗ / sₗ)²)` with `sₗ = cfg.atol + cfg.rtol |xₗ|` at the start of the step
-  (the scale of `errorNorm`; `sₗ > 0` is the caller's, e.g. `atol > 0`), over all components:
-  the `algebraic` mask does not apply here (a review question for index 2).
+  (the scale of `errorNorm`; `sₗ > 0` is the caller's, e.g. `atol > 0`), over all components.
 * Rate: for `k ≥ 1`, `Θₖ = ‖Δₖ‖ / ‖Δₖ₋₁‖` and `ηₖ = Θₖ / (1 - Θₖ)`; for `k = 0`,
   `η₀ = max(η', machinePrec) ^ 0.8`, where `η'` is the last `η` of the previous implicit stage, or
   `eta` for the first one (`radau5`'s `faccon`).
@@ -321,7 +311,8 @@ def solveImplicitFixedFinal {σ : Type} (f : R → R^[I] → R^[I]) (t0 t1 : R) 
 
 /-- Adaptive solve storing the accepted points: the same steps, status and counts as
 `solveImplicitFinal`, with `ts` (`t0` first, `t1` last on success) and `xs` the states there.
-There is no dense output: `x' = M⁻¹ f t x` is not available for singular `M`. -/
+There is no dense output in this plan (`x' = M⁻¹ f t x` would need an oracle solve per
+evaluation). -/
 def solveImplicit {σ : Type} (f : R → R^[I] → R^[I]) (t0 t1 : R) (x0 : R^[I])
     (method : ImplicitMethod R) (oracle : StageSolver R I σ) (cfg : ImplicitConfig R := {})
     (M : R^[I] → R^[I] := fun v => v) : ImplicitResult R (R^[I]) :=
@@ -335,7 +326,7 @@ def solveImplicitFixed {σ : Type} (f : R → R^[I] → R^[I]) (t0 t1 : R) (x0 :
     ImplicitResult R (R^[I]) :=
   sorry
 
-/-! ## Oracle adapters and consistent initialization -/
+/-! ## Oracle adapters -/
 
 /-- The **dense** stage solver. `jac t x` is the Jacobian `∂f/∂x (t, x)` and `Mmat` the mass matrix
 as data: the mass operator given to the solver must be `v ↦ Mmat v` (passing `M` both as operator
@@ -369,23 +360,6 @@ def StageSolver.krylov (jvp : R → R^[I] → R^[I] → R^[I] → R^[I])
     (M : R^[I] → R^[I] → R^[I])
     (prec : R → R^[I] → R → R^[I] → R^[I] → R^[I] := fun _ _ _ r _ => r)
     (restart : ℕ := 20) (maxIter : ℕ := 0) : StageSolver R I (R × R^[I] × R) :=
-  sorry
-
-/-- A consistent initial value for the semi-explicit index-1 DAE `M x' = f t x` (`M` singular,
-the rows `a` with `cfg.algebraic a` the algebraic equations `(f t0 x)ₐ = 0`, the other components
-the differential ones): the differential components of `x0` are kept and the algebraic ones are
-corrected so that `(f t0 x)ₐ = 0`. With `x0 ⊕ z` the vector with the differential components of
-`x0` and the algebraic ones of `z`, it solves `G z = 0`, `Gᵢ z = zᵢ - x0ᵢ` (differential `i`) and
-`Gₐ z = (f t0 (x0 ⊕ z))ₐ`, from `z = x0` by `Roots.newtonKrylov` with `nk` and its finite-difference
-Jacobian-vector product (`jvp = none`, no extra oracle; `nk.ftol` defaults to `1e-10` here, tighter
-than the solver's default), and returns `(x, res)`: `res` the Newton–Krylov result and
-`x = x0 ⊕ res.x`, so the algebraic residual of `res` is that of `x`. Index 1 means that
-`∂fₐ/∂xₐ` is invertible, so `J(x0)` is invertible and Newton–Krylov converges locally; if `res`
-is not `converged` the caller decides (`x` is the last iterate). No algebraic components
-(`cfg.algebraic` constantly `false`) gives `x0`, with `res.iterations = 0`. -/
-def consistentInit (f : R → R^[I] → R^[I]) (t0 : R) (x0 : R^[I]) (cfg : ImplicitConfig R := {})
-    (nk : Roots.NewtonKrylov.Config R := { ftol := 1e-10 }) :
-    R^[I] × Roots.NewtonKrylov.Result R (R^[I]) :=
   sorry
 
 end SciLeanReborn.ODE

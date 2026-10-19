@@ -8,7 +8,7 @@ public import SciLeanReborn.ODE.Internal.Impl.Tableau
 # ODE: shared types
 
 `Tableau`, `Method`, `Config`, `Status`, `Result` and `FinalResult` of the explicit solvers, and
-`ImplicitTableau`, `ImplicitMethod`, `StageSolver`, `AlgebraicErrorMode`, `ImplicitConfig`,
+`ImplicitTableau`, `ImplicitMethod`, `StageSolver`, `ImplicitConfig`,
 `ImplicitStatus`, `ImplicitResult` and `ImplicitFinalResult` of the implicit ones
 (`SciLeanReborn.ODE.Implicit`); imported by the `Impl` and `Spec` modules and re-exported by
 `SciLeanReborn.ODE`.
@@ -182,7 +182,8 @@ def FinalResult.succeeded {R X : Type} (r : FinalResult R X) : Bool := r.status 
 def Result.final {R X : Type} (r : Result R X) : FinalResult R X :=
   { t := r.t, x := r.x, status := r.status, steps := r.steps, evals := r.evals }
 
-/-! ## Implicit methods, for `M x' = f t x` with a constant linear mass operator `M` -/
+/-! ## Implicit methods, for `M x' = f t x` with a constant linear mass operator `M`, assumed
+invertible (the identity, an SPD FEM mass matrix or a lumped diagonal one) -/
 
 /-- A diagonally implicit Runge–Kutta tableau with `s` stages, as data (like `Tableau`). With
 `kᵢ = f (t + cᵢ h) (x + zᵢ)`, the stages in the mass-matrix Z-form are `M zᵢ = h ∑ⱼ≤ᵢ aᵢⱼ kⱼ`
@@ -230,14 +231,14 @@ inductive ImplicitMethod (R : Type) {Rs : ℕ → Type} [RealModelOps R Rs] wher
   | esdirk43
   /-- Variable-step BDF of order at most `maxOrder`: BDF1 for the first step, then the
   variable-coefficient BDF2 if `maxOrder ≥ 2`. Multistep, one implicit stage per step; stiff
-  accuracy does not apply, but the new value solves the corrector equation, so algebraic
-  equations hold at every step; L-stable (`R(∞) = 0`). Error estimate from the difference of
+  accuracy does not apply, but the new value solves the corrector equation; L-stable (`R(∞) = 0`). Error estimate from the difference of
   the corrector and the extrapolation predictor; step ratios below `1 + √2` (`maxStepRatio`).
   Orders 1–2 for now: `0` acts as `1`, values above `2` as `2` (until BDF3–5 are added). -/
   | bdf (maxOrder : ℕ)
   /-- A user-supplied tableau with `s` stages and the given order; the embedded solution, if
   any, has order `order - 1`. Stiffness properties are the tableau's; it must be stiffly
-  accurate or have an invertible `a`, and stiffly accurate for singular `M`. -/
+  accurate or have an invertible `a`; a tableau that is neither applies `M⁻¹` through the oracle
+  at `hγ = 0`, which is valid since `M` is invertible. -/
   | customDIRK {s : ℕ} (tableau : ImplicitTableau R s) (order : ℕ)
 
 /-- The **stage-solver oracle**: a linear solver for `W = M - hγ J` with `J ≈ ∂f/∂x (t, x)` frozen
@@ -278,18 +279,7 @@ structure StageSolver (R : Type) {Rs : ℕ → Type} [RealModelOps R Rs] (I : Ty
   `W` of the last `factor`. -/
   solve : (st : σ) → (r : R^[I]) → (tol : R) → (dst : R^[I]) → R^[I] × LinearAlgebra.Status
 
-/-- How the error test treats the components of `ImplicitConfig.algebraic`. -/
-inductive AlgebraicErrorMode where
-  /-- Like the differential components (for index 1 only). -/
-  | full
-  /-- Their weighted error is multiplied by `|h|` (`radau5`'s index-2 scaling; unit dependent). -/
-  | scaleByStep
-  /-- They are left out of the error norm (the recommended default: safe for index 1, where the
-  algebraic components follow the differential ones, and for the Stokes-type index 2). -/
-  | exclude
-  deriving Repr, DecidableEq, Inhabited
-
-/-- Tolerances, step bounds, Newton limits and DAE options of the implicit solvers. A step is
+/-- Tolerances, step bounds, Newton limits and options of the implicit solvers. A step is
 accepted when the weighted RMS error norm (`errorNorm`, scale `atol + rtol |xᵢ|`) is `≤ 1`. -/
 structure ImplicitConfig (R : Type) {Rs : ℕ → Type} [RealModelOps R Rs] where
   /-- Relative tolerance. -/
@@ -327,12 +317,6 @@ structure ImplicitConfig (R : Type) {Rs : ℕ → Type} [RealModelOps R Rs] wher
   methods): the first `rannacherSteps` steps are each replaced by two backward Euler steps of
   half the size. -/
   rannacherSteps : ℕ := 0
-  /-- The algebraic components of a singular `M` (default none), a predicate on flat indices since
-  the config has no index type: `i : I` is algebraic iff `algebraic (toFin i).val`. Read by the
-  error test (`algebraicError`) and by `consistentInit`. -/
-  algebraic : ℕ → Bool := fun _ => false
-  /-- How the error test treats the algebraic components; default `exclude`. -/
-  algebraicError : AlgebraicErrorMode := .exclude
 
 /-- Why an implicit solver stopped. -/
 inductive ImplicitStatus where

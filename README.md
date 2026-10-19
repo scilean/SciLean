@@ -226,19 +226,19 @@ and `solve_circulant` (the solve only), the measured orders (4, 6 and 3 with the
 (`pde.compact`: the sixth-order derivative at `n = 10⁵`, about 1.3–1.7× the time of SciPy).
 
 The stiff ODE plan (`ai/notes/scilean_reborn_stiff_plan.md`) has written the public API skeleton of the implicit
-solvers, DAEs in mass-matrix form and Newton–Krylov, and stopped for the owner's review (Phase 1; the run stops
+solvers (mass-matrix form with an invertible `M`) and Newton–Krylov, and stopped for the owner's review (Phase 1; the run stops
 with a `decision`). It adds to `ODE`: the types `ImplicitTableau`, `ImplicitMethod` (`theta`, `backwardEuler`,
 `crankNicolson`, `sdirk2`, `esdirk32`, `esdirk43`, `bdf`, `customDIRK`), the stage-solver oracle `StageSolver`
 (Jacobian, factorization and solve split), `ImplicitConfig`, `ImplicitStatus` and the results; the functions
 `stepImplicit`, `solveImplicit`, `solveImplicitFixed`, the final-state and in-place solvers, the adapters
-`StageSolver.dense` (LU) and `StageSolver.krylov` (GMRES) and `consistentInit` (semi-explicit index 1) in
+`StageSolver.dense` (LU) and `StageSolver.krylov` (GMRES) in
 `ODE/Implicit.lean`, with the statements of `ODE/ImplicitMethodsSpec.lean` and `ODE/ImplicitSpec.lean` over the
 Mathlib-only Theory in `ODE/Internal/Theory/` (DIRK and θ steps, order conditions, stability functions, variable-step
-BDF2, semi-explicit DAEs). It adds to `RootFinding`: `newtonKrylov` / `newtonKrylovInPlace` (matrix-free inexact
+BDF2). It adds to `RootFinding`: `newtonKrylov` / `newtonKrylovInPlace` (matrix-free inexact
 Newton with GMRES, Eisenstat–Walker forcing and a backtracking line search) with their statements and the
 inexact-Newton Theory. Bodies and proofs are `sorry` except the data (the method helpers, the θ, backward Euler and
 SDIRK2 tableaus, the pure variants defined from the in-place ones), the definitional `…InPlace_eq` equalities and the
-stage residual bound; the `Proof: hard` statements are BDF2 zero stability, the DIRK and index-1 order theorems and
+stage residual bound; the `Proof: hard` statements are BDF2 zero stability, the DIRK order theorem and
 the inexact-Newton local convergence. By the owner's decision of 2026-10-19, `FiniteDifferences` has the public
 directional difference `Derivatives.jvp` / `jvpInPlace` (the matrix-free fallback of `newtonKrylov`), implemented,
 proved at ℝ (`DerivativesSpec`: the stencil formula, `forward1`, the reuse of a known `f x`, consistency, the in-place
