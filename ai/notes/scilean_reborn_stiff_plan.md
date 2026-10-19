@@ -17,7 +17,7 @@ extended to mass-matrix problems with an invertible `M`, plus matrix-free Newton
 **Review of Phase 1 (owner, 2026-10-19), applied:** `M` is invertible and singular `M` (DAEs) is
 deferred to a later plan; `M` lives only in the stage-solver oracle (`StageSolver.applyMass`); the
 answers to the review items are in "Skeleton: settled details" below. **The plan pauses after
-Phase 1**: the owner merges it, and Phase 2 starts only on his word.
+Phase 1**: the owner merges it, and Phase 2 starts only on the owner's word.
 
 Motivation: LeanFEM (`~/Documents/LeanFEM`, depends on SciLeanReborn by path) needs implicit time
 stepping for `M u' = F(u)` (heat equation, then the momentum equation of Navier–Stokes with
@@ -74,8 +74,8 @@ stage-solver oracle) and S5 (matrix-free Newton–Krylov) are this plan.
    divergence and slow-convergence tests, Hairer–Wanner IV.8), `RootFinding.newtonKrylov`.
 2. **θ-method**: fixed step, step doubling for an error estimate, Rannacher startup.
 3. **SDIRK/ESDIRK adaptive**: tableaus as data (`ImplicitTableau R s`, lower triangular with
-   constant diagonal `γ`, explicit first stage for ESDIRK), embedded estimates, PI step control
-   reused from the explicit solver, step rejection on Newton failure.
+   constant diagonal `γ`, explicit first stage for ESDIRK), embedded estimates, the explicit
+   solver's elementary step controller (item 8 below), step rejection on Newton failure.
 4. **BDF variable step, orders 1–2**: variable-coefficient BDF2 with BDF1 startup, a
    predictor–corrector error estimate, step-ratio limits.
 5. **Storage-free and in-place variants** as in the explicit area (`solveImplicitFinal`,
@@ -133,7 +133,7 @@ callers; SciLeanReborn does not depend on LeanAD).
   ODEs and Newton–Krylov (Robertson and the Hairer–Wanner / Bari stiff test set as ODEs), computed
   in `plan_values.py` (record versions).
 
-## Phase 1: Public API skeleton
+## Phase 1: Public API skeleton [done]
 
 Write the public API in the style of `ODE/Types.lean`, `ODE/Basic.lean`,
 `LinearAlgebra/Iterative.lean` and their Spec files, and stop for the review:
@@ -307,7 +307,11 @@ assembles `M` by applying it to the unit vectors once, then `M − hγ J` once p
 definition that takes the oracle is `@[specialize oracle]`, `ImplicitConfig` stays plain data;
 `krylov` maps `tol` to `rtol`), and `newtonKrylov` as in the docstring of `newtonKrylovInPlace`
 (five statuses, halving line search); Phase 4 reuses the elementary controller of the explicit
-solver, not a PI controller (PI is item 8); Phase 5 implements the BDF2 stage as `stepBDF2` with the
+solver, not a PI controller (PI is item 8); Phase 2 also tidies three public docstrings
+(`ODE/Types.lean` near line 262, `ODE/Implicit.lean` near lines 69 and 371)
+that still call the questions settled by the owner's answers above "review questions", and
+Phase 3 may rename the local matrix `Mmat` in `stepImplicit_theta_linear` (it is that statement's test
+matrix, not a second source of truth); Phase 5 implements the BDF2 stage as `stepBDF2` with the
 two-step BDF1 startup of the `solveImplicit` docstring; Phase 6 also proves
 `newtonKrylov_local_convergence` if it is still open.
 
