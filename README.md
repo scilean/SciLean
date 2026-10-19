@@ -229,9 +229,10 @@ The stiff ODE plan (`ai/notes/scilean_reborn_stiff_plan.md`) has written the pub
 solvers (mass-matrix form with an invertible `M`) and Newton–Krylov, and stopped for the owner's review (Phase 1; the run stops
 with a `decision`). It adds to `ODE`: the types `ImplicitTableau`, `ImplicitMethod` (`theta`, `backwardEuler`,
 `crankNicolson`, `sdirk2`, `esdirk32`, `esdirk43`, `bdf`, `customDIRK`), the stage-solver oracle `StageSolver`
-(Jacobian, factorization and solve split), `ImplicitConfig`, `ImplicitStatus` and the results; the functions
+(`applyMass`, Jacobian, factorization and solve; `M` is invertible and applied only through `applyMass`, so no solver
+takes a mass argument), `ImplicitConfig`, `ImplicitStatus` and the results; the functions
 `stepImplicit`, `solveImplicit`, `solveImplicitFixed`, the final-state and in-place solvers, the adapters
-`StageSolver.dense` (LU) and `StageSolver.krylov` (GMRES) in
+`StageSolver.dense` (LU) and `StageSolver.krylov` (GMRES), both taking the mass operator, in
 `ODE/Implicit.lean`, with the statements of `ODE/ImplicitMethodsSpec.lean` and `ODE/ImplicitSpec.lean` over the
 Mathlib-only Theory in `ODE/Internal/Theory/` (DIRK and θ steps, order conditions, stability functions, variable-step
 BDF2). It adds to `RootFinding`: `newtonKrylov` / `newtonKrylovInPlace` (matrix-free inexact

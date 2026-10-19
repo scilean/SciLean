@@ -1105,7 +1105,8 @@ The pure examples (`lotkaVolterraFinal`, `lotkaVolterraRK4Final`, `lotkaVolterra
 had none. No new NumLean gap came up in this phase.
 
 *As built (stiff plan Phase 1 skeleton): implicit methods.* `ODE/Implicit.lean` and the
-types in `ODE/Types.lean` add the mass-matrix problem `M x' = f t x` (constant linear, invertible `M`; singular `M`, i.e. DAEs, is left to a later plan) with the methods `ImplicitMethod` (`theta`, `backwardEuler`,
+types in `ODE/Types.lean` add the mass-matrix problem `M x' = f t x` (constant linear `M`, assumed invertible and applied through `StageSolver.applyMass`; singular
+`M`, i.e. DAEs, is left to a later plan) with the methods `ImplicitMethod` (`theta`, `backwardEuler`,
 `crankNicolson`, `sdirk2`, `esdirk32`, `esdirk43`, `bdf`, `customDIRK`; tableaus as data, the θ
 family as a two-stage ESDIRK) and a stage-solver oracle `StageSolver R I σ` with the split
 `applyMass` / `jacobian` / `factor` / `solve` (`M` lives only in the oracle: no solver takes a mass
