@@ -4,6 +4,7 @@ public import SciLeanReborn.Basic
 public import SciLeanReborn.RootFinding.Types
 public import SciLeanReborn.RootFinding.Basic
 public import SciLeanReborn.RootFinding.NewtonKrylov
+public import SciLeanReborn.RootFinding.NewtonKrylovSpec
 public import SciLeanReborn.RootFinding.Spec
 
 /-!
@@ -20,6 +21,8 @@ Scalar equations `f x = 0` and square systems `F x = 0`, `F : R^[I] → R^[I]`.
 * **Newton–Krylov** (`newtonKrylov`, `newtonKrylovInPlace`, in `NewtonKrylov`): matrix-free
   inexact Newton for `F x = 0` with GMRES inner solves, the Eisenstat–Walker forcing term, a
   backtracking line search and a finite-difference Jacobian-vector product when none is given.
+  The statements are in `NewtonKrylovSpec`: the residual bookkeeping and monotonicity, the first
+  step as an inexact Newton step, and local convergence to a regular root.
 
 Every function is total: failure is reported in `Result.status`, never by `panic`.
 -/
