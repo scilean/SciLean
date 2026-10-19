@@ -45,6 +45,12 @@ stage-solver oracle) and S5 (matrix-free Newton–Krylov) are this plan.
   **Newton–Krylov** (`RootFinding`): matrix-free inexact Newton for `F x = 0` with a JVP oracle
   (or a finite-difference JVP from `FinDiff` when none is given), GMRES inner solves, line search.
 - **Timing:** written now, launched after the finite differences plan.
+- **A public FinDiff JVP (owner, 2026-10-19):** the finite-difference JVP fallback of
+  `newtonKrylov` is not a local workaround in `RootFinding`: `FinDiff.Derivatives.jvp` /
+  `jvpInPlace` (a directional difference `(∑ₗ wₗ f (x + oₗ h v)) / h`, automatic step
+  `machinePrec ^ (1/(p+1)) (1 + ‖x‖)/‖v‖`, reusing a known `f x`) are public FinDiff entry points,
+  implemented, proved and tested in `FiniteDifferences`. For this one addition the convention
+  "other areas are used, never changed" is overridden.
 
 ## Scope
 
@@ -95,8 +101,9 @@ callers; SciLeanReborn does not depend on LeanAD).
   problem is `x' = M⁻¹ f`; theorems for SPD `M` use the `M`-inner product.
 - **Other areas are used, never changed**: `LinearAlgebra.Direct` (LU), `LinearAlgebra.Iterative`
   (`gmres`, `cg`), the explicit ODE step control (PI controller, `errorNorm`, initial step),
-  `FinDiff` (directional differences for a JVP fallback; grid Laplacians in tests). A needed change
-  in another area's public files is a `decision`.
+  `FinDiff` (`Derivatives.jvp` / `jvpInPlace` for the JVP fallback, added by the owner's decision of
+  2026-10-19; grid Laplacians in tests). A needed change in another area's public files is a
+  `decision`.
 - **References**: Hairer–Wanner, *Solving ODEs II* (2nd ed., 1996: IV.6 SDIRK, IV.8 simplified
   Newton and step control, V BDF, VI–VII DAEs); Kennedy–Carpenter, *Diagonally implicit Runge–Kutta
   methods for ODEs: a review* (NASA/TM–2016–219173; ESDIRK3(2)4L[2]SA, ESDIRK4(3)6L[2]SA);
@@ -153,7 +160,9 @@ Implement the oracle adapters and the nonlinear solvers: `StageSolver.dense` (as
 forcing term), simplified Newton for a generic stage equation `M z − hγ f(t, z) = rhs` with the
 `Θ` monitor (`Θ ≥ 1` diverged, predicted residual after `kmax` too large → fail), and
 `newtonKrylov` (Eisenstat–Walker choice 2, backtracking line search on `‖F‖`, FD-JVP fallback
-with the step `√machinePrec · (1 + ‖x‖)/‖v‖`). Theory: simplified Newton on a contraction
+by `FinDiff.Derivatives.jvpInPlace` with `forward1` and `fx := some (F x)`, so the product costs one
+evaluation of `F` with the step `√machinePrec · (1 + ‖x‖)/‖v‖`; `RootFinding/NewtonKrylov.lean`
+imports `FiniteDifferences.Derivatives`). Theory: simplified Newton on a contraction
 converges linearly; the residual-to-error bound. Spec: Impl at `ℝ` equals the Theory iteration.
 Tests: small dense systems, a 1D Bratu problem with Newton–Krylov vs SciPy `newton_krylov`.
 Comparison row `rootfinding.newtonKrylov`.

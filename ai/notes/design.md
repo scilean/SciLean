@@ -1199,6 +1199,13 @@ evaluation into a flat array, so it costs one gradient's evaluations. `hessian` 
 pair `i < j` once from four points, `/ (4 hᵢ hⱼ)`, and writes both `[i, j]` and `[j, i]`
 (`1 + 2 n²` evaluations, symmetric bitwise).
 
+*Added for the stiff ODE plan (owner's decision, 2026-10-19).* `jvp` / `jvpInPlace` are the public
+directional difference `Df(x) v ≈ (∑ₗ wₗ f (x + (oₗ h) v)) / h ^ s.derivative` (default `forward1`,
+automatic step `machinePrec ^ (1/(order+1)) (1 + ‖x‖)/‖v‖`, `0` for `v = 0` without calling `f`,
+a known `f x` passed as `fx`, so `forward1` costs one evaluation); `jvpInPlace` takes an in-place
+`f` and the buffers (shifted point, `f x`, `f` output, result) from the caller, one pass per update
+(`updateInto`), and `jvp` is defined from it, so `newtonKrylovInPlace` allocates nothing per product.
+
 *As built (Phase 4).* The node sums of Phase 2 exist in a reader-generic form (`nodeSumBy`, a reader
 `get : ℤ → R` in place of `getIn u`; `nodeSum = nodeSumBy … (getIn u)` by `rfl`), so one kernel serves
 a vector, a column and a row. The axis operators read the flat row-major copy of `R^[n, m]` (`(i, j)`

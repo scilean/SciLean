@@ -40,7 +40,7 @@ them (what they compute and what they guarantee).
 |---|---|---|---|
 | Types | `Types` | | `Stencil`, `Boundary`, `Derivatives.Config`/`Status`/`Result`, `Reconstruction`, `ConservationLaw`, `Limiter`, `Flux`, `Scheme`, `Compact` |
 | Stencils | `Stencils` | `StencilsSpec` | `fornberg`, `Stencil.uniform`, the named stencils, `Stencil.applyAt` (functions) and `Stencil.apply` (grid data) |
-| Numerical differentiation | `Derivatives` | `DerivativesSpec` | `derivative` by a `Stencil` with Richardson extrapolation and error estimate, `gradient`, `jacobian`, `hessian` |
+| Numerical differentiation | `Derivatives` | `DerivativesSpec` | `derivative` by a `Stencil` with Richardson extrapolation and error estimate, `gradient`, `jacobian`, `hessian`, `jvp` / `jvpInPlace` (the directional difference `Df(x) v`) |
 | Grid operators | `Operators` | `OperatorsSpec` | `Stencil.applyAxis`, `laplacian1D`, `laplacian2D`, `Stencil.toMatrix`, `Stencil.tridiagonal`, `poisson1D` |
 | ENO and WENO | `Reconstruction` | `ReconstructionSpec` | `reconstruct`: ENO2/3, WENO3, WENO5 (Jiang–Shu), WENO-Z, interface values from cell averages |
 | Conservation laws | `ConservationLaws` | `ConservationLawsSpec` | `rhs law scheme` (WENO, MUSCL), Lax–Friedrichs and Rusanov `Flux.eval`, `Limiter.phi`, `cflStep`, `sspRK2`, `sspRK3` |

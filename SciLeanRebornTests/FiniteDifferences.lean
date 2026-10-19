@@ -1030,6 +1030,119 @@ def testGradient : IO Unit := do
   expect "jacobian counted value" (jc[(0 : Fin 1), (0 : Fin 3)].isFinite)
   expect "jacobian central2 evals" ((← r.get) == 6) s!"{← r.get}"
 
+/-- The map `ℝ³ → ℝ²` of the JVP tests, `(y₀ y₁² + exp y₂, sin (y₀ y₂) + y₁³)`. -/
+def jvpF (y : Float^[3]) : Float^[2] :=
+  let (y0, y1, y2) := (y[(0 : Fin 3)], y[(1 : Fin 3)], y[(2 : Fin 3)])
+  ⊞[y0 * y1 * y1 + Float.exp y2, Float.sin (y0 * y2) + y1 * y1 * y1]
+
+/-- `jvpF` in place: the value is written into the buffer. -/
+def jvpFInPlace (y : Float^[3]) (dst : Float^[2]) : Float^[2] :=
+  let v := jvpF y
+  (dst.set (0 : Fin 2) v[(0 : Fin 2)]).set (1 : Fin 2) v[(1 : Fin 2)]
+
+/-- `jvpF` counting its calls in `r` (the side effect is a hidden counter, so it needs `unsafe`). -/
+unsafe def jvpFCountedImpl (r : IO.Ref ℕ) (y : Float^[3]) : Float^[2] :=
+  unsafeBaseIO (do r.modify (· + 1); pure (jvpF y))
+
+@[implemented_by jvpFCountedImpl] opaque jvpFCounted (r : IO.Ref ℕ) (y : Float^[3]) : Float^[2]
+
+/-- The exact Jacobian of `jvpF` times `v`, at `y`: the rows `(y₁², 2 y₀ y₁, exp y₂)` and
+`(y₂ cos (y₀ y₂), 3 y₁², y₀ cos (y₀ y₂))`. -/
+def jvpExact (y v : Float^[3]) : List Float :=
+  let (y0, y1, y2) := (y[(0 : Fin 3)], y[(1 : Fin 3)], y[(2 : Fin 3)])
+  let (v0, v1, v2) := (v[(0 : Fin 3)], v[(1 : Fin 3)], v[(2 : Fin 3)])
+  [y1 * y1 * v0 + 2 * y0 * y1 * v1 + Float.exp y2 * v2,
+   y2 * Float.cos (y0 * y2) * v0 + 3 * y1 * y1 * v1 + y0 * Float.cos (y0 * y2) * v2]
+
+/-- The entries of a vector of length `2` of the JVP tests. -/
+def jvpEntries (g : Float^[2]) : List Float := [g[(0 : Fin 2)], g[(1 : Fin 2)]]
+
+/-- The largest relative error `|got - want| / |want|` of the entries. -/
+def jvpRelError (got want : List Float) : Float :=
+  (got.zip want).foldl (fun m (g, w) => max m ((g - w).abs / w.abs)) 0
+
+/-- `Derivatives.jvp` and `jvpInPlace` on `jvpF` at `x = (0.3, -0.7, 1.1)`, `v = (1, -2, 1/2)`,
+against the exact Jacobian times `v`.
+
+* The automatic step: `forward1` is within `2e-7` relative (measured `7.3e-8`: the step
+  `√machinePrec (1 + ‖x‖)/‖v‖` moves the argument by `3.5e-8`, so truncation and rounding are of
+  the order `1e-8` to `1e-7`) and `central2` (`machinePrec ^ (1/3) (1 + ‖x‖)/‖v‖`) is closer,
+  within `1e-9` (measured `1.9e-10`).
+* `v = 0` gives `0` with no evaluation of `f`.
+* The evaluations: `forward1` costs one with `fx = some (f x)` and two without, `central2`
+  two, whatever `fx`; the value is bitwise the same with and without `fx`.
+* An explicit step is used as given (`forward1`, `h = 1e-6`: the quotient of `f`).
+* `jvpInPlace` with an in-place `f` and its own buffers is bitwise `jvp`, also when the buffers
+  are reused for a second product. -/
+def testJvp : IO Unit := do
+  let x : Float^[3] := ⊞[0.3, -0.7, 1.1]
+  let v : Float^[3] := ⊞[1.0, -2.0, 0.5]
+  let want := jvpExact x v
+  let fx := jvpF x
+  -- accuracy of the automatic step
+  let eF := jvpRelError (jvpEntries (Derivatives.jvp jvpF x v)) want
+  let eC := jvpRelError (jvpEntries (Derivatives.jvp jvpF x v Stencil.central2)) want
+  IO.println s!"jvp automatic step: forward1 relative error {eF * 1e9}e-9, central2 {eC * 1e9}e-9"
+  expect "jvp forward1 automatic step" (eF < 2e-7) s!"{eF}"
+  expect "jvp central2 automatic step" (eC < 1e-9) s!"{eC}"
+  expect "jvp central2 closer than forward1" (eC < eF) s!"{eC} {eF}"
+  -- the explicit step is the difference quotient of `f` along `v`
+  let h : Float := 1e-6
+  let q : Float^[2] := ⊞[(jvpF (x + h • v))[(0 : Fin 2)] - fx[(0 : Fin 2)],
+    (jvpF (x + h • v))[(1 : Fin 2)] - fx[(1 : Fin 2)]]
+  let g := Derivatives.jvp jvpF x v Stencil.forward1 (some h)
+  for i in List.finRange 2 do
+    expectNear s!"jvp forward1 quotient {i}" g[i] (q[i] / h) 1e-9
+  -- `v = 0`
+  let r ← IO.mkRef 0
+  let g0 := Derivatives.jvp (jvpFCounted r) x 0
+  expect "jvp zero direction" (g0[(0 : Fin 2)] == 0 && g0[(1 : Fin 2)] == 0)
+  let g0' := Derivatives.jvp (jvpFCounted r) x 0 Stencil.central2 (some 1e-3)
+  expect "jvp zero direction central2" (g0'[(0 : Fin 2)] == 0 && g0'[(1 : Fin 2)] == 0)
+  expect "jvp zero direction evals" ((← r.get) == 0) s!"{← r.get}"
+  -- the value is bitwise the same with `fx`, and the evaluations
+  for (name, st) in [("forward1", some 1e-3), ("forward1 automatic", none)] do
+    r.set 0
+    let a := Derivatives.jvp (jvpFCounted r) x v Stencil.forward1 st
+    expect s!"jvp {name} value" (a[(0 : Fin 2)].isFinite)
+    expect s!"jvp {name} evals without fx" ((← r.get) == 2) s!"{← r.get}"
+    r.set 0
+    let b := Derivatives.jvp (jvpFCounted r) x v Stencil.forward1 st (some fx)
+    expect s!"jvp {name} value with fx" (b[(0 : Fin 2)].isFinite)
+    expect s!"jvp {name} evals with fx" ((← r.get) == 1) s!"{← r.get}"
+    for i in List.finRange 2 do
+      expect s!"jvp {name} fx bitwise {i}" (a[i] == b[i])
+  for st in [some 1e-3, none] do
+    r.set 0
+    let a := Derivatives.jvp (jvpFCounted r) x v Stencil.central2 st
+    expect "jvp central2 value" (a[(0 : Fin 2)].isFinite)
+    expect "jvp central2 evals" ((← r.get) == 2) s!"{← r.get}"
+    let b := Derivatives.jvp jvpF x v Stencil.central2 st (some fx)
+    for i in List.finRange 2 do
+      expect s!"jvp central2 fx bitwise {i}" (a[i] == b[i])
+  -- `jvpInPlace` is bitwise `jvp`
+  let xs : Float^[3] := 0
+  let fxb : Float^[2] := 0
+  let w : Float^[2] := 0
+  let dst : Float^[2] := 0
+  for st in [some 1e-3, none] do
+    let a := Derivatives.jvp jvpF x v Stencil.forward1 st
+    let b := Derivatives.jvpInPlace jvpFInPlace x v xs fxb w dst Stencil.forward1 st
+    let c := Derivatives.jvpInPlace jvpFInPlace x v xs fxb w dst Stencil.forward1 st (some fx)
+    let a2 := Derivatives.jvp jvpF x v Stencil.central4 st
+    let b2 := Derivatives.jvpInPlace jvpFInPlace x v xs fxb w dst Stencil.central4 st
+    for i in List.finRange 2 do
+      expect s!"jvpInPlace = jvp forward1 {i}" (a[i] == b[i])
+      expect s!"jvpInPlace = jvp forward1 fx {i}" (a[i] == c[i])
+      expect s!"jvpInPlace = jvp central4 {i}" (a2[i] == b2[i])
+  -- the buffers are reused for another product
+  let v2 : Float^[3] := ⊞[-0.5, 0.25, 2.0]
+  let b1 := Derivatives.jvpInPlace jvpFInPlace x v xs fxb w dst
+  let b2 := Derivatives.jvpInPlace jvpFInPlace x v2 xs fxb w dst
+  for i in List.finRange 2 do
+    expect s!"jvpInPlace reused buffers {i}" (b2[i] == (Derivatives.jvp jvpF x v2)[i])
+    expect s!"jvpInPlace first {i}" ((b1)[i] == (Derivatives.jvp jvpF x v)[i])
+
 /-- One row of `sciDerRef` (`scipy.differentiate.derivative` at `x`). -/
 structure SciDerCase where
   fn : ℕ
@@ -3981,6 +4094,7 @@ def run : IO Unit := do
   testPoisson
   testDerivative
   testGradient
+  testJvp
   testSciPy
   testExamples
   testReconstruct
