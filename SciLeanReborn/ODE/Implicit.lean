@@ -3,6 +3,9 @@ module
 public import SciLeanReborn.Basic
 public import SciLeanReborn.ODE.Types
 public import SciLeanReborn.ODE.Internal.Impl.ImplicitTableau
+public import SciLeanReborn.LinearAlgebra.Direct
+public import SciLeanReborn.LinearAlgebra.Iterative
+public import SciLeanReborn.RootFinding.NewtonKrylov
 
 /-!
 # ODE: implicit methods
@@ -17,6 +20,8 @@ Problems `M x' = f t x`, `x t0 = x0`, with a constant linear mass operator `M : 
 * `solveImplicit`, `solveImplicitFixed`: adaptive and fixed-step solvers storing `ts`, `xs`.
 * `solveImplicitFinal`, `solveImplicitFixedFinal`: final state only (memory `O(state)`), defined
   from `solveImplicitFinalInPlace`, `solveImplicitFixedFinalInPlace` (in-place `f` and `M`).
+* `StageSolver.dense`, `StageSolver.krylov`: the oracle adapters (LU of `M - hγ J`; GMRES on
+  `v ↦ M v - hγ J v`); `consistentInit`: consistent `x0` for a semi-explicit index-1 DAE.
 
 `M` is the last argument, the identity by default. The bodies delegate to `ODE/Internal/Impl`
 (`sorry` in this skeleton).
@@ -315,6 +320,57 @@ def solveImplicitFixed {σ : Type} (f : R → R^[I] → R^[I]) (t0 t1 : R) (x0 :
     (steps : ℕ) (method : ImplicitMethod R) (oracle : StageSolver R I σ)
     (cfg : ImplicitConfig R := {}) (M : R^[I] → R^[I] := fun v => v) :
     ImplicitResult R (R^[I]) :=
+  sorry
+
+/-! ## Oracle adapters and consistent initialization -/
+
+/-- The **dense** stage solver. `jac t x` is the Jacobian `∂f/∂x (t, x)` and `Mmat` the mass matrix
+as data: the mass operator given to the solver must be `v ↦ Mmat v` (passing `M` both as operator
+and as data is a review question; the dense adapter needs entries). State: the last Jacobian and
+the factorization of the last `factor`. `jacobian st t x` stores `jac t x` and drops the
+factorization. `factor st hγ` assembles `W = Mmat - hγ J` and factors it once by
+`LinearAlgebra.LU.factor`: `converged` with the factorization stored, or `breakdown` when `LU.factor`
+returns `none`, a zero pivot (exactly singular `W` at `ℝ`, an exact `0` at `Float`;
+GAP(N18): the test should be `|pivot| ≤ machinePrec · ‖W‖`). `solve st r tol dst` is
+`LinearAlgebra.LU.solve` on the stored factorization, status `converged`; `tol` is ignored (the
+solve is direct); without a factorization it returns `dst` unchanged with `breakdown`. The
+factorization is reused by every stage and Newton iteration until the next `jacobian` or `factor`. -/
+def StageSolver.dense (jac : R → R^[I] → R^[I, I]) (Mmat : R^[I, I]) :
+    StageSolver R I (R^[I, I] × Option (LinearAlgebra.LU R I)) :=
+  sorry
+
+/-- The **Krylov** (matrix-free) stage solver, in place. `jvp t x v dst` writes `J(t, x) v` into
+`dst`, `M v dst` writes `M v`, and the right preconditioner `prec t x hγ r z` writes `P r ≈ W⁻¹ r`
+into `z` (default: none). State: the frozen point `(t, x)` (a copy of `x`) and the last `hγ`;
+`jacobian st t x` records the point, `factor st hγ` records `hγ` and returns `converged` (nothing
+is factored; a preconditioner that factors would do so here). `solve st r tol dst` is
+`LinearAlgebra.gmresInPlace` with right preconditioning for `W δ = r`, `W v = M v - hγ J(t, x) v`
+(one scratch vector), zero initial guess, `restart` and `maxIter` (`0` is `gmres`'s default
+`10 n`), and **tolerance mapping** `rtol := tol`, `atol := 0`: GMRES stops at
+`‖r - W δ‖ ≤ tol ‖r‖`, exactly the contract of `StageSolver.solve`. The forcing is therefore the
+solver's `tol ≤ cfg.linearRtol`, fixed in this skeleton; an Eisenstat–Walker choice per Newton
+iteration would be a smaller `tol` passed by the solver (a review question). GMRES's status
+(`converged`, `maxIter`, `breakdown`) is returned as is. -/
+def StageSolver.krylov (jvp : R → R^[I] → R^[I] → R^[I] → R^[I])
+    (M : R^[I] → R^[I] → R^[I])
+    (prec : R → R^[I] → R → R^[I] → R^[I] → R^[I] := fun _ _ _ r _ => r)
+    (restart : ℕ := 20) (maxIter : ℕ := 0) : StageSolver R I (R × R^[I] × R) :=
+  sorry
+
+/-- A consistent initial value for the semi-explicit index-1 DAE `M x' = f t x` (`M` singular,
+the rows `a` with `cfg.algebraic a` the algebraic equations `(f t0 x)ₐ = 0`, the other components
+the differential ones): the differential components of `x0` are kept and the algebraic ones are
+corrected so that `(f t0 x)ₐ = 0`. It solves `G z = 0`, `Gᵢ z = zᵢ - x0ᵢ` (differential `i`) and
+`Gₐ z = (f t0 z)ₐ`, from `z = x0` by `Roots.newtonKrylov` with `nk` and its finite-difference
+Jacobian-vector product (`jvp = none`, no extra oracle; `nk.ftol` defaults to `1e-10` here, tighter
+than the solver's default), and returns `(x, res)`: `res` the Newton–Krylov result and `x` its
+`res.x` with the differential components reset to those of `x0` exactly. Index 1 means that
+`∂fₐ/∂xₐ` is invertible, so `J(x0)` is invertible and Newton–Krylov converges locally; if `res`
+is not `converged` the caller decides (`x` is the last iterate). No algebraic components
+(`cfg.algebraic` constantly `false`) gives `x0`, with `res.iterations = 0`. -/
+def consistentInit (f : R → R^[I] → R^[I]) (t0 : R) (x0 : R^[I]) (cfg : ImplicitConfig R := {})
+    (nk : Roots.NewtonKrylov.Config R := { ftol := 1e-10 }) :
+    R^[I] × Roots.NewtonKrylov.Result R (R^[I]) :=
   sorry
 
 end SciLeanReborn.ODE

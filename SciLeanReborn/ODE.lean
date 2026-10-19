@@ -27,7 +27,9 @@ Initial value problems `x' = f t x`, `x t0 = x0` on `[t0, t1]`, states in `R^[I]
   method data (`ImplicitMethod.tableau?`, …), one step `stepImplicit` by simplified Newton,
   the adaptive and fixed-step solvers `solveImplicit`, `solveImplicitFixed`, their final-state
   forms `solveImplicitFinal`, `solveImplicitFixedFinal` and the in-place
-  `solveImplicitFinalInPlace`, `solveImplicitFixedFinalInPlace` they are defined from.
+  `solveImplicitFinalInPlace`, `solveImplicitFixedFinalInPlace` they are defined from; the oracle
+  adapters `StageSolver.dense` (LU) and `StageSolver.krylov` (GMRES) and `consistentInit` (a
+  consistent `x0` for semi-explicit index-1 DAEs, by Newton–Krylov).
 
 Implemented: `Method.tableau`, `step`, `stepError`, `errorNorm`, the fixed-step solvers
 `solveFixed`, `solveFixedFinal` and `solveFixedFinalInPlace`, the adaptive solvers `solve`,
