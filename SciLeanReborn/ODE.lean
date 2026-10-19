@@ -4,6 +4,7 @@ public import SciLeanReborn.Basic
 public import SciLeanReborn.ODE.Types
 public import SciLeanReborn.ODE.Basic
 public import SciLeanReborn.ODE.Spec
+public import SciLeanReborn.ODE.Implicit
 
 /-!
 # ODE
@@ -21,6 +22,9 @@ Initial value problems `x' = f t x`, `x t0 = x0` on `[t0, t1]`, states in `R^[I]
 * `solveFinalInPlace`, `solveFixedFinalInPlace`, `solveUntilFinalInPlace`: the final-state
   solvers for an in-place right-hand side `f t x dx`; the pure ones are defined from them.
 * `step`, `stepError`, `errorNorm`: one step, its error estimate and the acceptance test.
+* `ODE.Implicit` (skeleton): mass-matrix problems `M x' = f t x` with the implicit methods
+  `ImplicitMethod` (θ-method, SDIRK/ESDIRK, BDF) and a stage-solver oracle `StageSolver`; the
+  method data (`ImplicitMethod.tableau?`, …) and one step `stepImplicit` by simplified Newton.
 
 Implemented: `Method.tableau`, `step`, `stepError`, `errorNorm`, the fixed-step solvers
 `solveFixed`, `solveFixedFinal` and `solveFixedFinalInPlace`, the adaptive solvers `solve`,
