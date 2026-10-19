@@ -5,6 +5,7 @@ public import SciLeanReborn.FiniteDifferences.Types
 public import SciLeanReborn.FiniteDifferences.Stencils
 public import SciLeanReborn.FiniteDifferences.Internal.Impl.Derivatives
 public import SciLeanReborn.FiniteDifferences.Internal.Impl.Gradient
+public import SciLeanReborn.FiniteDifferences.Internal.Impl.Jvp
 
 /-!
 # Finite differences: numerical differentiation of functions
@@ -13,6 +14,10 @@ public import SciLeanReborn.FiniteDifferences.Internal.Impl.Gradient
   extrapolation and an error estimate (`Result`).
 * `Derivatives.gradient`, `Derivatives.jacobian`, `Derivatives.hessian`: one fixed difference
   formula per entry, as `approx_fprime`; no extrapolation and no error estimate.
+* `Derivatives.jvp`, `Derivatives.jvpInPlace`: the Jacobian-vector product `Df(x) v` by a
+  directional difference, with one evaluation of `f` for `forward1` when `f x` is known (the
+  matrix-free fallback of `newtonKrylov`); `jvpInPlace` is destination-passing, the caller owns
+  the buffers.
 
 The difference quotient is always a `Stencil` applied by `Stencil.applyAt` (default
 `Stencil.central2`); the step and the Richardson options are in `Derivatives.Config` (only
@@ -71,6 +76,34 @@ def jacobian {k : ℕ} (f : R^[I] → R^[J]) (x : R^[I])
     (s : Stencil R k := by exact SciLeanReborn.FinDiff.Stencil.central2)
     (step : Option R := none) : R^[J, I] :=
   Impl.FinDiff.Derivatives.jacobian f x s step
+
+/-- The Jacobian-vector product `Df(x) v` of `f : R^[I] → R^[J]`, by a directional difference
+with a first-derivative stencil `s` (`s.derivative = 1`; default `forward1`): the derivative at
+`0` of `t ↦ f (x + t v)` by `s`, `(∑ₗ wₗ f (x + (oₗ h) v)) / h`, that is `s.applyAt` of this
+function at `0` with the step `h`, in each component. The step is `h = step`, or when that is
+`none` the automatic step `machinePrec ^ (1 / (s.order + 1)) · (1 + ‖x‖) / ‖v‖` with Euclidean
+norms (for `forward1` `√machinePrec · (1 + ‖x‖) / ‖v‖`), so that the argument moves by
+`machinePrec ^ (1 / (s.order + 1)) · (1 + ‖x‖)` whatever the length of `v`. `v = 0` gives `0`
+without evaluating `f`. A zero offset reads `fx` when it is `some (f x)`, the caller's known value
+of `f x`; with `none`, `f x` is evaluated once, and only if `0` is an offset. So `forward1` costs
+one evaluation of `f` with `fx = some (f x)` and two without, and `central2` two. The value is
+the same either way (bitwise at `Float`). -/
+def jvp {k : ℕ} (f : R^[I] → R^[J]) (x v : R^[I])
+    (s : Stencil R k := by exact SciLeanReborn.FinDiff.Stencil.forward1)
+    (step : Option R := none) (fx : Option (R^[J]) := none) : R^[J] :=
+  Impl.FinDiff.Derivatives.jvp f x v s step fx
+
+/-- `jvp` for an in-place `f`, destination-passing: `f y b` returns `f y` written into the buffer
+`b`. The caller owns the buffers and passes them once: `xs` (the shifted point `x + (oₗ h) v`,
+overwritten at every offset), `fxb` (the destination of `f x`, used only if `fx = none` and `0` is
+an offset), `w` (the destination of `f xs`) and `dst` (the accumulator, which is returned as the
+result). Their contents on entry do not matter, and nothing is allocated but by `f`, so that
+`newtonKrylovInPlace` allocates nothing per product. The value is that of `jvp`
+(`jvpInPlace_eq`). -/
+def jvpInPlace {k : ℕ} (f : R^[I] → R^[J] → R^[J]) (x v xs : R^[I]) (fxb w dst : R^[J])
+    (s : Stencil R k := by exact SciLeanReborn.FinDiff.Stencil.forward1)
+    (step : Option R := none) (fx : Option (R^[J]) := none) : R^[J] :=
+  Impl.FinDiff.Derivatives.jvpInPlace f x v xs fxb w dst s step fx
 
 /-- The Hessian of `f : R^[I] → R` at `x`, the symmetric matrix with `[i, j] = ∂²f/∂xᵢ∂xⱼ`, by
 central second differences: `Stencil.secondCentral2` applied to `f` along the coordinate `i` on

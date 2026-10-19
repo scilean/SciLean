@@ -6,6 +6,7 @@ public import Mathlib.Analysis.Calculus.IteratedDeriv.Defs
 public import SciLeanReborn.FiniteDifferences.Internal.Theory.Derivatives
 public import SciLeanReborn.FiniteDifferences.Internal.Spec.Derivatives
 public import SciLeanReborn.FiniteDifferences.Internal.Spec.Gradient
+public import SciLeanReborn.FiniteDifferences.Internal.Spec.Jvp
 public import SciLeanReborn.FiniteDifferences.StencilsSpec
 
 /-!
@@ -19,7 +20,8 @@ documented and tested, not a theorem's subject. At `ℝ` the status `stepTooSmal
 for `h ≠ 0`.
 
 The proofs are one-line delegations to `Internal/Spec/Derivatives.lean` (the scalar derivative)
-and `Internal/Spec/Gradient.lean` (the entries of `gradient`, `jacobian`, `hessian`).
+and `Internal/Spec/Gradient.lean` (the entries of `gradient`, `jacobian`, `hessian`) and
+`Internal/Spec/Jvp.lean` (the directional difference `jvp`, `jvpInPlace`).
 -/
 
 @[expose] public section
@@ -183,5 +185,57 @@ Proof: routine (the off-diagonal formula is symmetric in `i`, `j`). -/
 theorem hessian_symm [DecidableEq I] (f : ℝ^[I] → ℝ) (x : ℝ^[I]) (step : Option ℝ) (i j : I) :
     (hessian f x step)[i, j] = (hessian f x step)[j, i] :=
   Spec.FinDiff.Derivatives.hessian_symm f x step i j
+
+/-! ### The Jacobian-vector product -/
+
+/-- The JVP is the stencil applied to the line through `x` along `v`: for a nonzero direction,
+`step = some h` and no given `f x`, component `j` is
+`s.applyAt (fun t => (f (x + t • v))[j]) 0 h`, which is `(∑ₗ wₗ f (x + (oₗ h) v))[j] / h ^
+s.derivative`.
+Proof: routine. -/
+theorem jvp_eq_applyAt {k : ℕ} (f : ℝ^[I] → ℝ^[J]) (x v : ℝ^[I]) (hv : v ≠ 0)
+    (s : Stencil ℝ k) (h : ℝ) (_hh : h ≠ 0) (j : J) :
+    (jvp f x v s (some h))[j] = s.applyAt (fun t => (f (x + t • v))[j]) 0 h :=
+  Spec.FinDiff.Derivatives.jvp_eq_applyAt f x v hv s h j
+
+/-- The forward JVP is the difference quotient of `f` along `v`, for `h ≠ 0`:
+`jvp f x v forward1 (some h) = h⁻¹ • (f (x + h v) - f x)`; it is `0` for `v = 0`, as then both
+sides are.
+Proof: routine (`jvp_eq_applyAt` and `Stencil.forward1_applyAt`). -/
+theorem jvp_forward1 (f : ℝ^[I] → ℝ^[J]) (x v : ℝ^[I]) (h : ℝ) (hh : h ≠ 0) :
+    jvp f x v Stencil.forward1 (some h) = h⁻¹ • (f (x + h • v) - f x) :=
+  Spec.FinDiff.Derivatives.jvp_forward1 f x v h hh
+
+/-- Passing the known value `f x` does not change the result: `fx = some (f x)` gives the value
+of `fx = none`, for every step and stencil.
+Proof: routine (both read the same sum; `v = 0` gives `0`). -/
+theorem jvp_fx {k : ℕ} (f : ℝ^[I] → ℝ^[J]) (x v : ℝ^[I]) (s : Stencil ℝ k) (step : Option ℝ) :
+    jvp f x v s step (some (f x)) = jvp f x v s step :=
+  Spec.FinDiff.Derivatives.jvp_fx f x v s step
+
+/-- A zero direction gives `0` for every stencil, step and `fx`, without evaluating `f`.
+Proof: routine. -/
+theorem jvp_zero {k : ℕ} (f : ℝ^[I] → ℝ^[J]) (x : ℝ^[I]) (s : Stencil ℝ k)
+    (step : Option ℝ) (fx : Option (ℝ^[J])) : jvp f x 0 s step fx = 0 :=
+  Spec.FinDiff.Derivatives.jvp_zero f x s step fx
+
+open Filter Topology in
+/-- Consistency: for `f` differentiable at `x`, the forward JVP with the explicit step `h`
+tends to the derivative `fderiv ℝ f x v` as `h → 0`, `h ≠ 0`.
+Proof: routine (`jvp_forward1` and the slope characterization of `HasDerivAt` for the line
+`t ↦ f (x + t v)`). -/
+theorem jvp_forward1_tendsto (f : ℝ^[I] → ℝ^[J]) (x v : ℝ^[I]) (hf : DifferentiableAt ℝ f x) :
+    Tendsto (fun h : ℝ => jvp f x v Stencil.forward1 (some h)) (𝓝[≠] 0)
+      (𝓝 (fderiv ℝ f x v)) :=
+  Spec.FinDiff.Derivatives.jvp_forward1_tendsto f x v hf
+
+/-- The in-place JVP is the pure one: if the in-place `f y b` is `fp y` for every buffer `b`
+(it computes `fp y` into `b`), then `jvpInPlace f` with any buffers is `jvp fp`.
+Proof: routine (both are the same stencil sum, and a zero offset reads the same `f x`). -/
+theorem jvpInPlace_eq {k : ℕ} (f : ℝ^[I] → ℝ^[J] → ℝ^[J]) (fp : ℝ^[I] → ℝ^[J])
+    (hf : ∀ y b, f y b = fp y) (x v xs : ℝ^[I]) (fxb w dst : ℝ^[J]) (s : Stencil ℝ k)
+    (step : Option ℝ) (fx : Option (ℝ^[J])) :
+    jvpInPlace f x v xs fxb w dst s step fx = jvp fp x v s step fx :=
+  Spec.FinDiff.Derivatives.jvpInPlace_eq_jvp f fp hf x v xs fxb w dst s step fx
 
 end SciLeanReborn.FinDiff.Derivatives
