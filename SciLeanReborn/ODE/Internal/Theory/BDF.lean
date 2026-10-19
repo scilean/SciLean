@@ -2,6 +2,7 @@ module
 
 public import Mathlib.Analysis.Normed.Module.Basic
 public import Mathlib.Analysis.Normed.Operator.ContinuousLinearMap
+public import Mathlib.Analysis.Real.Sqrt
 
 /-!
 # Theory: the variable-step BDF2 formula
@@ -58,5 +59,16 @@ larger `ωmax`. -/
 def BDF2ZeroStable (ωmax : ℝ) : Prop :=
   ∃ C : ℝ, ∀ ω : ℕ → ℝ, (∀ n, 0 < ω n ∧ ω n ≤ ωmax) →
     ∀ y : ℕ → ℝ, IsBDF2Homogeneous ω y → ∀ n, |y n| ≤ C * max |y 0| |y 1|
+
+/-- Grigorieff's theorem: variable-step BDF2 is zero stable for step ratios up to any
+`ωmax < 1 + √2`. Together with `bdf2Alpha0`–`bdf2Alpha2` this is the stability half of the
+convergence of BDF2 for variable steps (Grigorieff 1983, *Stability of multistep methods on
+variable grids*, Numer. Math. 42; unchecked, from memory); the bound `1 + √2` is sharp.
+Proof: hard (the characteristic polynomial `α₀ ζ² + α₁ ζ + α₂ = 0` has the roots `1` and
+`ω²/(1 + 2ω)`, which is `< 1` iff `ω² < 1 + 2ω` iff `ω < 1 + √2`; for a ratio sequence the
+product of the companion matrices is bounded by a weighted-norm argument with a norm that depends
+on `ωmax`). -/
+theorem bdf2_zeroStable (ωmax : ℝ) (h : ωmax < 1 + Real.sqrt 2) : BDF2ZeroStable ωmax := by
+  sorry
 
 end SciLeanReborn.Theory.ODE

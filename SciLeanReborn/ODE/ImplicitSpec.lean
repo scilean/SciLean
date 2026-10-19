@@ -9,7 +9,9 @@ public import SciLeanReborn.ODE.Internal.Theory.DAE
 /-!
 # ODE: specification of the implicit methods
 
-What the functions of `SciLeanReborn.ODE.Implicit` compute and what they guarantee, stated at `ℝ`
+What the solvers of `SciLeanReborn.ODE.Implicit` compute and what they guarantee (the statements
+about the methods themselves, their tableaus and stability, are in `ODE.ImplicitMethodsSpec`),
+stated at `ℝ`
 (`R = ℝ`, where `machinePrec = 0`): the one-step formulas against the Theory relations
 (`Theory.ODE.IsDIRKStep`, `IsThetaStep`, `IsBDF2Step`), the stage equation residual bound, the
 global errors of the θ-method and of SDIRK/ESDIRK for invertible `M`, every accepted adaptive step

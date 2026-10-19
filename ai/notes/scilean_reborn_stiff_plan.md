@@ -79,7 +79,9 @@ callers; SciLeanReborn does not depend on LeanAD).
 
 - **Layout**: the README's rules, checked by `scripts/check_layout.py`. New topic pairs:
   `SciLeanReborn/ODE/Implicit.lean` + `ODE/ImplicitSpec.lean` (problem form, methods, solvers,
-  DAE entry points), `SciLeanReborn/RootFinding/NewtonKrylov.lean` +
+  DAE entry points; the statements about the methods are in the extra file
+  `ODE/ImplicitMethodsSpec.lean`, so that `ImplicitSpec.lean` keeps room for the solver
+  statements under 400 lines), `SciLeanReborn/RootFinding/NewtonKrylov.lean` +
   `RootFinding/NewtonKrylovSpec.lean`; new types in the areas' `Types.lean` (the plan names them;
   `ODE.Method` stays explicit only). Machine-written code under `ODE/Internal/{Theory,Impl,Spec}/`
   and `RootFinding/Internal/…`, namespaces as the areas use. Umbrella docstrings get the new

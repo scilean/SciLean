@@ -5,6 +5,7 @@ public import SciLeanReborn.ODE.Types
 public import SciLeanReborn.ODE.Basic
 public import SciLeanReborn.ODE.Spec
 public import SciLeanReborn.ODE.Implicit
+public import SciLeanReborn.ODE.ImplicitMethodsSpec
 public import SciLeanReborn.ODE.ImplicitSpec
 
 /-!
@@ -31,9 +32,12 @@ Initial value problems `x' = f t x`, `x t0 = x0` on `[t0, t1]`, states in `R^[I]
   `solveImplicitFinalInPlace`, `solveImplicitFixedFinalInPlace` they are defined from; the oracle
   adapters `StageSolver.dense` (LU) and `StageSolver.krylov` (GMRES) and `consistentInit` (a
   consistent `x0` for semi-explicit index-1 DAEs, by Newton–Krylov).
-* `ODE.ImplicitSpec` (skeleton): the statements about `ODE.Implicit` at `ℝ`, on the Mathlib-only
-  Theory of DIRK and θ steps in mass-matrix form, order conditions and stiff accuracy, stability
-  functions, variable-step BDF2 and its zero stability, and semi-explicit index-1 DAEs.
+* `ODE.ImplicitMethodsSpec` (skeleton): the statements about the methods of `ODE.Implicit` at
+  `ℝ`, on the Mathlib-only Theory of DIRK and θ steps in mass-matrix form: the closed-form
+  one-step relations, order conditions and stiff accuracy of the tableaus, stability functions and
+  `R(∞)`, and the zero stability of variable-step BDF2.
+* `ODE.ImplicitSpec` (skeleton): the statements about the solvers of `ODE.Implicit` at `ℝ`
+  (global errors, accepted steps, semi-explicit index-1 DAEs, the `…InPlace_eq` equalities).
 
 Implemented: `Method.tableau`, `step`, `stepError`, `errorNorm`, the fixed-step solvers
 `solveFixed`, `solveFixedFinal` and `solveFixedFinalInPlace`, the adaptive solvers `solve`,
