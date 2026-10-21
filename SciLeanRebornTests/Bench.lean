@@ -269,6 +269,21 @@ def cgLaplacianMax (n : Nat) (rtol : Float) : Float × Nat :=
     ((List.finRange n).foldl (fun m i => if m < r.x[i] then r.x[i] else m) (-1.0e300), r.matvecs)
   else (Float.ofScientific 0 true 0 / 0, r.matvecs)
 
+/-- `LinearAlgebra.gmres` on the matrix-free 1D convection–diffusion operator
+`tridiag(-1.5, 2, -0.5)` of size `n` (the stencil of `Examples.gmresConvection`) with `b = 1`,
+`x₀ = 0`, `cfg.rtol := rtol`, no preconditioner and the given `restart`; returns the largest entry of
+the solution (NaN unless the status is `converged`) and `matvecs`. -/
+def gmresConvectionMax (n : Nat) (restart : Nat) (rtol : Float) : Float × Nat :=
+  let op : Float^[n] → Float^[n] := fun x =>
+    Tensor.ofFn fun i : Fin n =>
+      2 * x[i] - 1.5 * (if h : 0 < i.val then x[(⟨i.val - 1, by omega⟩ : Fin n)] else 0)
+        - 0.5 * (if h : i.val + 1 < n then x[(⟨i.val + 1, h⟩ : Fin n)] else 0)
+  let b : Float^[n] := Tensor.ofFn fun _ : Fin n => 1
+  let r := LinearAlgebra.gmres op b 0 { rtol := rtol } (fun r => r) restart
+  if r.status == .converged then
+    ((List.finRange n).foldl (fun m i => if m < r.x[i] then r.x[i] else m) (-1.0e300), r.matvecs)
+  else (Float.ofScientific 0 true 0 / 0, r.matvecs)
+
 /-- The fixed point of the finite-difference rows: `xᵢ = ((7 i + 3) mod 11) / 5 - 1`. -/
 def diffPoint (n : Nat) : Float^[n] :=
   Tensor.ofFn fun i : Fin n => (((7 * i.val + 3) % 11 : Nat).toFloat) / 5 - 1
@@ -833,6 +848,17 @@ def catalogue : List ((String × String) × (Problem → IO Measurement)) :=
       let run : IO (Float × Nat) := do
         let t ← gr
         pure (cgLaplacianMax n t)
+      let (median, least, r) ← timeRuns p.repetitions run (·.1)
+      return { medianS := median, minS := least, evals := r.2, error := (r.1 - ref).abs })
+  , (("LinearAlgebra.gmres", "convection1d"), fun p => do
+      let n ← getNat p.args "n"
+      let restart ← getNat p.args "restart"
+      let rtol ← getFloat p.config "rtol"
+      let ref ← scalarReference p
+      let gr ← hide rtol
+      let run : IO (Float × Nat) := do
+        let t ← gr
+        pure (gmresConvectionMax n restart t)
       let (median, least, r) ← timeRuns p.repetitions run (·.1)
       return { medianS := median, minS := least, evals := r.2, error := (r.1 - ref).abs })
   , (("FinDiff.Derivatives.gradient", "rosenbrock_chain"), fun p => do

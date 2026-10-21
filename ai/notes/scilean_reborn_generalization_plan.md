@@ -197,6 +197,24 @@ CG/GMRES/Arnoldi/Lanczos theorems over `AdjointSpace` with `norm₂` (settled 1)
 (block-diagonal operator), nested `R^[I, J]`, `Complex64^[I]` with `K := Complex64`. Benchmarks of
 CG/GMRES at `Float^[n]` do not regress.
 
+### Phase 2 baseline
+
+Taken at commit `1c3354a` (before any Krylov change; plus the new `linalg.iterative.gmres` problem),
+on the five Krylov problems copied to a temporary directory: `lake exe scileanbench DIR` and
+`python3 SciLeanRebornTests/bench/run_scipy.py DIR`, three runs each. Times in ms: the median over
+the three runs of the reported `median_s`, and the smallest `min_s` of the three runs; `evals` as
+reported (Lean's `matvecs` includes the initial and final residuals, SciPy counts iterations). All
+rows are `status: ok` within `tol`. Phase 2 must stay within noise of the Lean columns (the runs
+differ by up to ~15 %, `pde.operators.cg2d` by up to ~25 %).
+
+| problem | Lean median | Lean min | Lean evals | SciPy median | SciPy min | SciPy evals |
+| --- | --- | --- | --- | --- | --- | --- |
+| `linalg.iterative` (CG, 1D Laplacian, n = 1000) | 8.30 | 8.18 | 502 | 17.56 | 16.05 | 500 |
+| `linalg.iterative.gmres` (GMRES(20), convection, n = 200) | 9.55 | 7.21 | 482 | 82.46 | 78.11 | 458 |
+| `linalg.eigen-iterative` (Lanczos, k = 60, n = 2000) | 28.92 | 22.50 | 60 | 4.16 | 2.88 | 60 |
+| `pde.operators.cg2d` (CG, 2D Laplacian, n = 128) | 426.6 | 337.7 | 266 | 139.3 | 105.1 | 266 |
+| `pde.operators.poisson2d` (CG, one iteration, n = 128) | 6.81 | 5.03 | 1 | 9.97 | 8.17 | 1 |
+
 ## Phase 3: Quadrature, interpolation and tridiagonal values
 
 `ValueSpace` is gone (Phase 1); the mixins are in place in Quadrature, Interpolation and

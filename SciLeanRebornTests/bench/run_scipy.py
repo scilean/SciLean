@@ -555,6 +555,38 @@ def linalg_iterative(p):
             "error": abs(last - p["reference"])}
 
 
+def linalg_iterative_gmres(p):
+    """`scipy.sparse.linalg.gmres` on the convection–diffusion operator `tridiag(-1.5, 2, -0.5)` of
+    size `n` (a `scipy.sparse.diags` matrix) with `b = 1`, `x0 = 0`, `restart` from `args`, `rtol`
+    from `config` and `atol = 0`, as `LinearAlgebra.gmres` with `cfg.rtol := rtol` and no
+    preconditioner. The matrix and `b` are built inside the timed call; the reported value is the
+    largest entry of the solution. `evals` is the number of applications of `A` (inner iterations,
+    counted by one untimed run with a callback; Lean's `matvecs` adds one per cycle and one)."""
+    import numpy as np
+    import scipy.sparse as sp
+    from scipy.sparse.linalg import gmres
+    n, restart, rtol = p["args"]["n"], p["args"]["restart"], p["config"]["rtol"]
+
+    def build():
+        a = sp.diags([-1.5 * np.ones(n - 1), 2.0 * np.ones(n), -0.5 * np.ones(n - 1)], [-1, 0, 1],
+                     format="csr")
+        return a, np.ones(n)
+
+    def solve():
+        a, b = build()
+        x, info = gmres(a, b, restart=restart, rtol=rtol, atol=0.0)
+        return float(x.max()) if info == 0 else float("nan")
+    median, least, last = time_runs(p["repetitions"], solve, lambda x: x)
+    a, b = build()
+    count = [0]
+
+    def tick(_):
+        count[0] += 1
+    gmres(a, b, restart=restart, rtol=rtol, atol=0.0, callback=tick, callback_type="pr_norm")
+    return {"median_s": median, "min_s": least, "evals": count[0],
+            "error": abs(last - p["reference"])}
+
+
 # The runnable problems by (entry, function). Each entry takes the parsed problem and returns
 # {"median_s", "min_s", "evals", "error"}; it imports scipy itself. Tolerances: `bisect`, `brentq`
 # and `newton` take `xtol`/`rtol` (`newton`'s `tol` is the absolute one); `fsolve` has only a
@@ -840,6 +872,7 @@ CATALOGUE = {
     ("LinearAlgebra.svd", "dense_rect"): linalg_svd,
     ("LinearAlgebra.lanczosCoeffs", "laplacian1d"): linalg_eigen_iterative,
     ("LinearAlgebra.cg", "laplacian1d"): linalg_iterative,
+    ("LinearAlgebra.gmres", "convection1d"): linalg_iterative_gmres,
     ("FinDiff.Derivatives.gradient", "rosenbrock_chain"): diff_gradient,
     ("FinDiff.Derivatives.jacobian", "broyden_tridiagonal"): diff_jacobian,
     ("FinDiff.laplacian2D", "sin_sin_grid"): pde_operators,

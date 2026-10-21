@@ -108,6 +108,7 @@ catalogue has its `(entry, function)` pair.
 | `linalg.svd` | `LinearAlgebra.svd` | `dense_rect` | `m` (100), `n` (50); `config.tol` | `svd` (one-sided Jacobi, `U`, `σ`, `V`) | `linalg.svd(full_matrices=False)` |
 | `linalg.eigen-iterative` | `LinearAlgebra.lanczosCoeffs` | `laplacian1d` | `n` (2000), `k` (60); `config.tol` | `lanczosCoeffs` then `LanczosCoeffs.ritzValues` | the same `k`-step recurrence (NumPy, `sparse.diags`) then `linalg.eigh_tridiagonal` (SciPy has no fixed-`k` Lanczos: `eigsh` restarts) |
 | `linalg.iterative` | `LinearAlgebra.cg` | `laplacian1d` | `n` (1000); `config.rtol` | `cg` (matrix-free, unpreconditioned, `atol = 0`) | `sparse.linalg.cg` on a `sparse.diags` matrix (`rtol`, `atol = 0`) |
+| `linalg.iterative.gmres` | `LinearAlgebra.gmres` | `convection1d` | `n` (200), `restart` (20); `config.rtol` | `gmres` (matrix-free, unpreconditioned, `atol = 0`) | `sparse.linalg.gmres` on a `sparse.diags` matrix (`restart`, `rtol`, `atol = 0`) |
 
 * Interpolation rows: the timed call samples `sin` (or `sin x sin y`) at the nodes, builds the
   interpolant and evaluates it once at `x` (`(x, y)`), since the base `Interp1D` stores data only and
@@ -167,6 +168,14 @@ catalogue has its `(entry, function)` pair.
   an untimed run with a callback (SciPy skips `A x₀` for `x₀ = 0`). The Lean runner reports NaN
   unless the status is `converged`. The SciPy runner times `scipy.sparse.linalg.cg` on a
   `sparse.diags` matrix built inside the timed call.
+* `convection1d` (`linalg.iterative.gmres`): the matrix-free 1D convection–diffusion operator
+  `(A x)ᵢ = 2 xᵢ - 1.5 xᵢ₋₁ - 0.5 xᵢ₊₁` (`tridiag(-1.5, 2, -0.5)`, the stencil of
+  `Examples.gmresConvection`) of size `n = 200` with `b = 1`, `x₀ = 0`, `restart = 20` and
+  `rtol = 1e-10` (`atol = 0`, no preconditioner); `output` is `x_max`, the largest entry of the
+  solution (`reference` `195.17283950617283` from `scipy.linalg.solve_banded`; restarted GMRES
+  reaches `4e-9` of it, `tol = 1e-6`). Lean's `matvecs` is 482, SciPy's inner iterations 458. `evals` is the
+  number of applications of `A`: Lean's `matvecs`, SciPy's inner iterations from an untimed run
+  with a callback. The Lean runner reports NaN unless the status is `converged`.
 * Grid operator rows (`pde.operators`, three problem files): `sin_sin_grid` is the grid
   `u = sin(π x) sin(π y)` at the `n × n` interior nodes `((i + 1) h, (j + 1) h)`, `h = 1 / (n + 1)`
   (`n = 512`), built **outside** the timed call (and passed through `hide`); the timed call is the
