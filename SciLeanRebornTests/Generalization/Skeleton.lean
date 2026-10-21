@@ -1293,4 +1293,286 @@ end Calls
 
 end ODE.Implicit
 
+namespace RootFinding
+
+/-! ## RootFinding: Newton–Krylov on a general `X` (Phase 5 replaces this section)
+
+The generalized signatures of `newtonKrylovInPlace` and `newtonKrylov`
+(`RootFinding/NewtonKrylov.lean`), with the contract of the library adapted to `X`. The library's
+`NewtonKrylov.Config`, `NewtonKrylov.Status` and `NewtonKrylov.Result R X` are reused (the result is
+already generic in `X`).
+
+### Binders
+
+`{R Rs} [RealModelOps R Rs] {X} [AddGroupOps X] [SMul R X] [Axpy R X] [Inner R X] [RNorm X R]`: the
+Newton iteration needs `axpy` (`x⁺ = xₖ + λ s`, the residual `Fₖ + J s`) and the norm `rnorm` of `X`
+for the residuals, the step tests and the line search; the inner solve is `gmresInPlace` with the
+Krylov scalar the real `R` (`K := R`, so `[Inner R X]`, as `StageSolver.krylov`). The in-place
+solver also takes `[CopyInto X]` (s6) for its buffers, and so does the pure `newtonKrylov`, which
+is defined from it. As for `StageSolver.krylov`, the norm of the contract is `rnorm` while GMRES
+stops in the Hilbert norm of `Inner R X`; they agree at `R^[I]`, products and `Complex64^[I]` over
+`Float` (a review question: whether the two should be tied by a hypothesis).
+
+### Iteration limit (Q4)
+
+The rule "`innerMaxIter = 0` selects `gmres`'s default `10 * n`" of the library's
+`NewtonKrylov.Config` needs a dimension, which a general `X` does not have. Following the Krylov
+section: the rule is dropped (the inner limit is taken as given, `innerMaxIter = 0` makes the inner
+solve fail with `innerSolveFailed`), the default `100` stays (it needs no dimension), and
+`NewtonKrylov.Config.ofDim n` gives `{ innerMaxIter := 10 * n }`, the former `0`. Phase 5 changes
+the `NewtonKrylov.Config` docstring and field accordingly.
+
+### What stays at `R^[I]`
+
+`newtonSystem` (`RootFinding/Basic.lean`): its Jacobian is a dense matrix `R^[I, I]` factored by
+LU, which is coordinate-based by nature (the same reason as the dense stage solver); it stays
+`R^[I]`, as do the scalar solvers (`R → R`). Nothing else of the RootFinding area depends on
+`ValueSpace` or on a vector space structure.
+-/
+
+open SciLeanReborn.Roots
+open SciLeanReborn.Skeleton.ODE (CopyInto)
+
+/-- The configuration of today's default inner limit at dimension `n`: `innerMaxIter := 10 * n`
+(the former rule `innerMaxIter = 0`). -/
+def NewtonKrylov.Config.ofDim {R Rs : Type} [RealModelOps R Rs] (n : ℕ) :
+    SciLeanReborn.Roots.NewtonKrylov.Config R :=
+  { innerMaxIter := 10 * n }
+
+/-- Newton–Krylov for `F x = 0`, in place, from `x0` (Brown–Saad inexact Newton with a
+line search; Eisenstat–Walker, *Choosing the forcing terms in an inexact Newton method*, SIAM J.
+Sci. Comput. 17 (1996) — the formulas below are from memory and unchecked against the paper).
+`F x dst` returns `F x` written into the buffer `dst`, `jvp x v dst` returns `J(x) v` written
+into `dst`, and the preconditioner `M r z` returns `M r` written into `z`, as for `gmresInPlace`;
+the solver owns all buffers and allocates them once. `‖·‖` is `rnorm` of `X`, `ε` is
+`machinePrec`, and `thr = max cfg.ftol (cfg.rtol * ‖F x0‖)`.
+
+**Iteration.** Start with `x₀`, `F₀ = F x₀`, `η₀ = cfg.eta0`. At the iterate `xₖ` with
+`rₖ = ‖Fₖ‖`, `Fₖ = F xₖ`:
+1. *Stopping.* `rₖ ≤ thr` gives `converged` (also for `k = 0`, with `0` iterations);
+   `k = cfg.maxIter` gives `maxIter`.
+2. *Inner solve.* `s` solves `J(xₖ) s = -Fₖ` by `LinearAlgebra.gmresInPlace` (with `K := R`) with
+   the operator `v ↦ J(xₖ) v`, right-hand side `-Fₖ`, initial guess `0`, right preconditioner `M`,
+   restart `cfg.restart`, `atol = 0`, `rtol = ηₖ` and `maxIter = cfg.innerMaxIter` (taken as
+   given: Q4): it stops at `‖Fₖ + J(xₖ) s‖ ≤ ηₖ rₖ` (the inexact Newton condition) or at its
+   limit. Its `iterations` go to `innerIterations` and its `matvecs` to `jvps`. The direction is
+   used if `ρ = ‖Fₖ + J(xₖ) s‖ < rₖ` and `‖s‖ > ε (1 + ‖xₖ‖)` (also when GMRES stopped at its limit
+   or with `breakdown`); otherwise the status is `innerSolveFailed` and the result is `xₖ`.
+3. *Line search.* Backtracking on `‖F‖` along `s`: the trial step lengths are
+   `λ_j = 2 ^ (-j)`, `j = 0, 1, …, cfg.maxBacktracks` (each reduction halves `λ`), with
+   `x⁺ = xₖ + λ_j s` (`axpy`) and `F⁺ = F x⁺`. The first `j` with the sufficient-decrease test
+   `‖F⁺‖ ≤ (1 - c λ_j (1 - ηₖ)) rₖ`, `c = cfg.decrease` (Eisenstat–Walker 1994), is accepted; a
+   rejected trial point is a *backtrack*. A non-finite `‖F⁺‖` fails the test. If `j =
+   cfg.maxBacktracks` is rejected the status is `lineSearchFailed` and the result is `xₖ`. Since
+   `η < 1` the test at `λ = 1` is the usual `‖F⁺‖ < rₖ` with room for the inexactness of `s`.
+4. *Update.* `xₖ₊₁ = x⁺`, `Fₖ₊₁ = F⁺`, `rₖ₊₁ = ‖F⁺‖`, `δ = λ_j ‖s‖`, one more iteration. Then
+   the tests in this order: `rₖ₊₁ ≤ thr` → `converged`; `cfg.xtol > 0` and
+   `δ ≤ cfg.xtol (1 + ‖xₖ₊₁‖)` → `converged`; `δ ≤ ε (1 + ‖xₖ₊₁‖)` → `stagnated`.
+5. *Forcing term*, Eisenstat–Walker choice 2:
+   `ηₖ₊₁ = γ (rₖ₊₁ / rₖ) ^ α`, with `γ = cfg.gamma = 0.9` and `α = cfg.alpha = 2`;
+   the safeguard against a too fast drop: if `γ ηₖ ^ α > 1/10` then
+   `ηₖ₊₁ = max ηₖ₊₁ (γ ηₖ ^ α)`; the oversolving safeguard `ηₖ₊₁ = max ηₖ₊₁ (thr / (2 rₖ₊₁))`;
+   and the cap `ηₖ₊₁ = min ηₖ₊₁ cfg.etaMax` (`etaMax < 1`).
+   (`rₖ₊₁ > thr ≥ 0`, so no division by zero.)
+
+**Jacobian-vector product.** With `jvp = some J`, `J x v dst` is used as given. With `jvp = none`
+the product is the directional difference `FinDiff.Derivatives.jvpInPlace` with `forward1`, the
+automatic step `√ε (1 + ‖xₖ‖) / ‖v‖` (the `rnorm` of `X`) and the stored `Fₖ` as `fx`:
+`J(xₖ) v ≈ (F (xₖ + h v) - Fₖ) / h`, one evaluation of `F` per product. These evaluations are not
+in `evals`, they are the `jvps` (and `jvpInPlace` returns `0` for `v = 0` without evaluating `F`).
+
+**Counts and result.** `Result.x` is the last accepted iterate, `fx = F x`, `residualNorm = ‖F x‖`,
+`iterations` the accepted steps, `evals` the evaluations of `F` outside the JVP (`1` at `x0` and
+one per trial point), `jvps`, `innerIterations` and `backtracks` as above. Every zero or
+size test is relative to the working precision (`≤ ε · scale`, which is an exact zero test at
+`ℝ`, where `ε = 0`), and the stopping tolerances are the user's. The solver never panics: all
+failures are statuses.
+
+**Buffers.** `x`, `Fₖ`, `s`, `x⁺` and `F⁺`, the three buffers of the finite-difference product
+(shifted point, `F x`, output) and those of `gmresInPlace` (the basis of `restart + 1` vectors, the
+Hessenberg matrix and the work vectors), allocated once, each filled by `CopyInto.copyInto`; memory
+`O(restart · n)`. Cost per iteration: at most `innerMaxIter` JVPs and `maxBacktracks + 1`
+evaluations of `F`, and `O(restart · n)` per GMRES step. -/
+def newtonKrylovInPlace {R Rs : Type} [RealModelOps R Rs] {X : Type} [AddGroupOps X] [SMul R X]
+    [Axpy R X] [Inner R X] [RNorm X R] [CopyInto X] (F : X → X → X) (x0 : X)
+    (jvp : Option (X → X → X → X) := none) (cfg : NewtonKrylov.Config R := {})
+    (M : X → X → X := fun r _ => r) : NewtonKrylov.Result R X :=
+  sorry
+
+/-- Newton–Krylov for a pure `F`, `jvp x v = J(x) v` and preconditioner `M`, defined from
+`newtonKrylovInPlace` (which then ignores its buffers), so that their equality is definitional
+(`newtonKrylovInPlace_eq`). The algorithm, the counts and the finite-difference product for
+`jvp = none` are those of `newtonKrylovInPlace`. -/
+def newtonKrylov {R Rs : Type} [RealModelOps R Rs] {X : Type} [AddGroupOps X] [SMul R X]
+    [Axpy R X] [Inner R X] [RNorm X R] [CopyInto X] (F : X → X) (x0 : X)
+    (jvp : Option (X → X → X) := none) (cfg : NewtonKrylov.Config R := {})
+    (M : X → X := fun r => r) : NewtonKrylov.Result R X :=
+  newtonKrylovInPlace (fun x _ => F x) x0 (jvp.map fun J x v _ => J x v) cfg (fun r _ => M r)
+
+section Calls
+
+variable {I J : Type} {nI nJ : ℕ} [IndexType I nI] [IndexType J nJ]
+
+/-! `newtonSystem` stays at `R^[I]`. -/
+
+example (fjac : Float^[2] → Float^[2] × Float^[2, 2]) (x0 : Float^[2]) :
+    SciLeanReborn.Roots.Result (Float^[2]) :=
+  SciLeanReborn.Roots.newtonSystem fjac x0
+
+/-! `Float^[n]`: the shapes of the library docstring (the tests do not call `newtonKrylov`):
+with a `jvp` or the finite-difference product, a configuration and a preconditioner, in place. -/
+
+example (F : Float^[20] → Float^[20]) (x0 : Float^[20]) : NewtonKrylov.Result Float (Float^[20]) :=
+  newtonKrylov F x0
+example (F : Float^[20] → Float^[20]) (J : Float^[20] → Float^[20] → Float^[20])
+    (x0 : Float^[20]) : NewtonKrylov.Result Float (Float^[20]) :=
+  newtonKrylov F x0 (some J) { ftol := 1e-10, innerMaxIter := 200 }
+example (F : Float^[20] → Float^[20]) (M : Float^[20] → Float^[20]) (x0 : Float^[20]) :
+    NewtonKrylov.Result Float (Float^[20]) :=
+  newtonKrylov F x0 none { NewtonKrylov.Config.ofDim 20 with ftol := 1e-10 } M
+example (F : Float^[20] → Float^[20] → Float^[20])
+    (jvp : Float^[20] → Float^[20] → Float^[20] → Float^[20]) (x0 : Float^[20]) :
+    NewtonKrylov.Result Float (Float^[20]) :=
+  newtonKrylovInPlace F x0 (some jvp) { rtol := 1e-8 } (fun r _ => r)
+example (n : ℕ) (F : Float^[n] → Float^[n]) (x0 : Float^[n]) :
+    NewtonKrylov.Result Float (Float^[n]) :=
+  newtonKrylov F x0 none (NewtonKrylov.Config.ofDim n)
+
+/-! `Float^[I] × Float^[J]`. -/
+
+example (F : Float^[I] × Float^[J] → Float^[I] × Float^[J]) (x0 : Float^[I] × Float^[J]) :
+    NewtonKrylov.Result Float (Float^[I] × Float^[J]) :=
+  newtonKrylov F x0 none (NewtonKrylov.Config.ofDim (nI + nJ))
+example (F : Float^[I] × Float^[J] → Float^[I] × Float^[J] → Float^[I] × Float^[J])
+    (jvp : Float^[I] × Float^[J] → Float^[I] × Float^[J] → Float^[I] × Float^[J] →
+      Float^[I] × Float^[J]) (x0 : Float^[I] × Float^[J]) :
+    NewtonKrylov.Result Float (Float^[I] × Float^[J]) :=
+  newtonKrylovInPlace F x0 (some jvp) (NewtonKrylov.Config.ofDim (nI + nJ))
+
+/-! `Float^[I, J]` and `Complex64^[I]` over `Float`. -/
+
+example (F : Float^[I, J] → Float^[I, J]) (x0 : Float^[I, J]) :
+    NewtonKrylov.Result Float (Float^[I, J]) :=
+  newtonKrylov F x0 none (NewtonKrylov.Config.ofDim (nI * nJ))
+example (F : Complex64^[I] → Complex64^[I]) (x0 : Complex64^[I]) :
+    NewtonKrylov.Result Float (Complex64^[I]) :=
+  newtonKrylov F x0 none (NewtonKrylov.Config.ofDim nI)
+
+end Calls
+
+end RootFinding
+
+namespace FinDiff
+
+/-! ## FinDiff: the Jacobian-vector product on general vector spaces (Phase 5 replaces this)
+
+The generalized signatures of `Derivatives.jvp` and `Derivatives.jvpInPlace`
+(`FiniteDifferences/Derivatives.lean`), for `f : X → Y` between two vector spaces; the contract is
+rewritten in vector operations.
+
+### Binders
+
+`{R Rs} [RealModelOps R Rs]`, the domain `{X} [AddGroupOps X] [SMul R X] [Axpy R X] [RNorm X R]`
+(the shifted point `x + (oₗ h) • v` is `axpy`, and the automatic step needs `rnorm x` and
+`rnorm v`) and the values `{Y} [AddGroupOps Y] [SMul R Y] [Axpy R Y]` (the quotient accumulates
+`axpy wₗ (f xₗ)`). `jvpInPlace` also takes `[CopyInto X] [CopyInto Y]`: the shifted point `xs` is
+`axpy (oₗ h) v (copyInto x xs)`, and the accumulator `dst` is started by `copyInto` of the first
+term (a `0 • dst` would turn a `NaN` in `dst` into `NaN`). `Stencil R k` is unchanged.
+
+### What stays at `R^[I]`
+
+`gradient`, `jacobian`, `hessian`, the stencils (`Stencil`, `applyAt`), the grid operators
+(`applyAxis`, `laplacian2D`, `toMatrix`, `tridiagonal`, `poisson1D`, `poisson2D`), the ENO/WENO
+reconstruction (`wenoStep`), the scalar conservation laws (`advection`, `burgersMUSCL`, …) and the
+compact schemes (`compactDerivative`) are component-wise by nature (they index entries `xᵢ`, grid
+nodes or matrix entries) and stay as they are, at `R^[I]` and `R^[I, J]`. `derivative` is scalar.
+`poisson1D` reaches `solveTridiagonal`, whose value type is the `Y^[n]` of Q5, unchanged.
+-/
+
+namespace Derivatives
+
+open SciLeanReborn.FinDiff (Stencil)
+open SciLeanReborn.Skeleton.ODE (CopyInto)
+
+/-- The Jacobian-vector product `Df(x) v` of `f : X → Y`, by a directional difference with a
+first-derivative stencil `s` (`s.derivative = 1`; default `forward1`): the derivative at `0` of
+`t ↦ f (x + t v)` by `s`, `(∑ₗ wₗ f (x + (oₗ h) • v)) / h`, where `x + c • v` is `axpy c v x` and
+the sum is accumulated by `axpy wₗ (f ·)` in the order of the offsets starting from `0`, then
+scaled by `1 / h ^ s.derivative`. The step is `h = step`, or when that is `none` the automatic step
+`machinePrec ^ (1 / (s.order + 1)) · (1 + ‖x‖) / ‖v‖` with `‖·‖` the `rnorm` of `X` (for `forward1`
+`√machinePrec · (1 + ‖x‖) / ‖v‖`), so that the argument moves by
+`machinePrec ^ (1 / (s.order + 1)) · (1 + ‖x‖)` whatever the length of `v`. `v = 0` (that is
+`‖v‖ ≤ 0`) gives `0` without evaluating `f`. A zero offset reads `fx` when it is `some (f x)`, the
+caller's known value of `f x`; with `none`, `f x` is evaluated once, and only if `0` is an offset.
+So `forward1` costs one evaluation of `f` with `fx = some (f x)` and two without, and `central2`
+two. The value is the same either way (bitwise at `Float`). -/
+def jvp {R Rs : Type} [RealModelOps R Rs] {k : ℕ} {X : Type} [AddGroupOps X] [SMul R X]
+    [Axpy R X] [RNorm X R] {Y : Type} [AddGroupOps Y] [SMul R Y] [Axpy R Y] (f : X → Y)
+    (x v : X) (s : Stencil R k := by exact SciLeanReborn.FinDiff.Stencil.forward1)
+    (step : Option R := none) (fx : Option Y := none) : Y :=
+  sorry
+
+/-- `jvp` for an in-place `f`, destination-passing: `f y b` returns `f y` written into the buffer
+`b`. The caller owns the buffers and passes them once: `xs` (the shifted point `x + (oₗ h) • v`,
+`axpy (oₗ h) v (copyInto x xs)` at every offset), `fxb` (the destination of `f x`, used only if
+`fx = none` and `0` is an offset), `w` (the destination of `f xs`) and `dst` (the accumulator, which
+is returned as the result). Their contents on entry do not matter, and nothing is allocated but by
+`f`, so that `newtonKrylovInPlace` allocates nothing per product. The value is that of `jvp`
+(`jvpInPlace_eq`). -/
+def jvpInPlace {R Rs : Type} [RealModelOps R Rs] {k : ℕ} {X : Type} [AddGroupOps X] [SMul R X]
+    [Axpy R X] [RNorm X R] [CopyInto X] {Y : Type} [AddGroupOps Y] [SMul R Y] [Axpy R Y]
+    [CopyInto Y] (f : X → Y → Y) (x v xs : X) (fxb w dst : Y)
+    (s : Stencil R k := by exact SciLeanReborn.FinDiff.Stencil.forward1)
+    (step : Option R := none) (fx : Option Y := none) : Y :=
+  sorry
+
+section Calls
+
+variable {I J : Type} {nI nJ : ℕ} [IndexType I nI] [IndexType J nJ]
+
+open SciLeanReborn.FinDiff (Stencil)
+
+/-! `Float^[n]`: `testJvp` (`jvpF : Float^[3] → Float^[2]`, its in-place form, the counted one). -/
+
+example (f : Float^[3] → Float^[2]) (x v : Float^[3]) : Float^[2] := jvp f x v
+example (f : Float^[3] → Float^[2]) (x v : Float^[3]) : Float^[2] :=
+  jvp f x v Stencil.central2
+example (f : Float^[3] → Float^[2]) (x v : Float^[3]) : Float^[2] :=
+  jvp f x v Stencil.forward1 (some 1e-6)
+example (f : Float^[3] → Float^[2]) (x v : Float^[3]) : Float^[2] :=
+  jvp f x v Stencil.forward1 none (some (f x))
+example (f : Float^[3] → Float^[2] → Float^[2]) (x v xs : Float^[3]) (fxb w dst : Float^[2]) :
+    Float^[2] :=
+  jvpInPlace f x v xs fxb w dst Stencil.forward1 (some 1e-3)
+example (f : Float^[3] → Float^[2] → Float^[2]) (x v xs : Float^[3]) (fxb w dst : Float^[2]) :
+    Float^[2] :=
+  jvpInPlace f x v xs fxb w dst
+
+/-! `Float^[I] × Float^[J]`: the domain a product, the values in `Float^[J]` or a product. -/
+
+example (f : Float^[I] × Float^[J] → Float^[J]) (x v : Float^[I] × Float^[J]) : Float^[J] :=
+  jvp f x v
+example (f : Float^[I] × Float^[J] → Float^[I] × Float^[J]) (x v : Float^[I] × Float^[J]) :
+    Float^[I] × Float^[J] :=
+  jvp f x v Stencil.central2
+example (f : Float^[I] × Float^[J] → Float^[I] × Float^[J] → Float^[I] × Float^[J])
+    (x v xs : Float^[I] × Float^[J]) (fxb w dst : Float^[I] × Float^[J]) :
+    Float^[I] × Float^[J] :=
+  jvpInPlace f x v xs fxb w dst
+
+/-! `Float^[I, J]` and `Complex64^[I]` over `Float` (a real directional derivative of a complex
+function: the offsets and weights are real). -/
+
+example (f : Float^[I, J] → Float^[I, J]) (x v : Float^[I, J]) : Float^[I, J] := jvp f x v
+example (f : Complex64^[I] → Complex64^[I]) (x v : Complex64^[I]) : Complex64^[I] := jvp f x v
+example (f : Complex64^[I] → Complex64^[I] → Complex64^[I]) (x v xs fxb w dst : Complex64^[I]) :
+    Complex64^[I] :=
+  jvpInPlace f x v xs fxb w dst Stencil.central2
+
+end Calls
+
+end Derivatives
+
+end FinDiff
+
 end SciLeanReborn.Skeleton
