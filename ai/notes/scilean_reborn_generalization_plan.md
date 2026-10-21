@@ -167,3 +167,168 @@ already VS. BFGS, Newton, Nelder–Mead stay `R^[I]`. Spec theorems at generic `
 - Downstream notes (do not edit): LeanFEM uses `LinearAlgebra.cg` and `Quadrature.gaussLegendre`;
   list what changes for it (it also still needs its own port to NumLean `2be7e9c`).
 - Stiff plan note: mark it ready to resume on the generalized API.
+
+## Questions for review
+
+### Q3: the normwise error test
+
+Under the amended Q3 (owner, 2026-10-21 14:55) the default error norm at `R^[I]` (and at every
+state with `HasFlatRepr`) stays `ErrorNorm.wrms`, so **no test, example or bench number changes**;
+the table predicts what `ErrorNorm.normwise` would give if it were used instead, as **L2** (the
+Euclidean `rnorm` of `R^[I]`, what the skeleton's `normwise` computes) and as **RMS** (`normwise`
+with the norm `‖v‖₂/√n` of an RMS type synonym).
+
+Source: `SciLeanRebornTests/reference/ode_error_norm.py` (SciPy 1.16.2 `RK45`/`RK23` with the
+error ratio and `select_initial_step` made pluggable; run `python3 -I` from the repository root).
+Its self-check confirms that mode `wrms` reproduces stock `solve_ivp` bitwise on every problem
+(nfev, steps, `y(t1)`, event times, dense output), so the WRMS column is today's numbers: RK45 is
+`dopri5`, RK23 is `bsMethod` (whose Lean `evals` is `nfev + accepted − 1`). The last column is the
+script's problem id. Counts are accepted/rejected/nfev; `e/s` is the error against the DOP853
+reference in units of `atol + rtol · max |ref|` (`testSolveSciPy` bounds it by 600).
+
+Kinds: (A) asserted against SciPy literals; (B) Lean against the Lean reference loop or exact
+solutions: pass/fail does not depend on the norm, but numbers quoted in docstrings would change;
+(C) `n = 1`: WRMS equals both normwise ratios, no change; (D) printed only, or bench rows.
+
+| Test or row | Kind | n | WRMS (today) | `normwise` L2 | RMS | Script |
+|---|---|---|---|---|---|---|
+| `testErrorNorm` 3 components (literal) | A | 3 | 0.901640 | 0.999564 | 0.999245 | `UNIT` |
+| `testErrorNorm` `err = 0` | A | 3 | 0 | 0 | 0 | `UNIT0` |
+| `testExamples` `lotkaVolterraErrorNorm` | A | 2 | 4.70478e-7 | 5.16937e-7 | 5.16918e-7 | `STEP` |
+| `testControl` `initialStep` LV `1e-8` | A | 2 | 0.00570601 | 0.00553447 | 0.00557161 | `IS-LV` |
+| `testControl` `initialStep` VdP defaults | A | 2 | 0.000499750 | 0.0794408 | 0.0794441 | `IS-VdP` |
+| `testControl` `initialStep` LV backward | A | 2 | 0.00567092 | 0.00550239 | 0.00553932 | `IS-LVb` |
+| `testSolveSciPy` LV `1e-8` dopri5 | A | 2 | 406/20/2558, e/s 8.4 | 400/25/2552, 25 | 393/28/2528, 31 | `LV8` |
+| `testSolveSciPy` LV `1e-8` bs3 | A | 2 | 5338/0/16016 | 4888/0/14666 | 4727/0/14183 | `LV8` |
+| `testSolveSciPy` LV defaults dopri5 | A | 2 | 56/22/470, e/s 184 | 51/13/386, 264 | 52/11/380, 295 | `LVd` |
+| `testSolveSciPy` LV defaults bs3 | A | 2 | 170/27/593 | 124/22/440 | 124/22/440 | `LVd` |
+| `testSolveSciPy` LV backward dopri5 | A | 2 | 398/18/2498, e/s 42 | 388/20/2450, 47 | 381/19/2402, 51 | `LVb8` |
+| `testSolveSciPy` LV backward bs3 | A | 2 | 5172/0/15518 | 4656/0/13970 | 4510/0/13532 | `LVb8` |
+| `testSolveSciPy` VdP defaults dopri5 | A | 2 | 52/20/434, e/s 36 | 47/17/386, 6.2 | 47/17/386, 24 | `VdPd` |
+| `testSolveSciPy` VdP defaults bs3 | A | 2 | 130/37/503 | 111/30/425 | 110/30/422 | `VdPd` |
+| `testSolveSciPy` VdP `1e-6/1e-9` dopri5 | A | 2 | 176/63/1436, e/s 4.2 | 148/45/1160, 6.4 | 148/45/1160, 6.4 | `VdP6` |
+| `testSolveSciPy` VdP `1e-6/1e-9` bs3 | A | 2 | 1320/41/4085 | 1056/0/3170 | 1056/0/3170 | `VdP6` |
+| `testSolveSciPy` `x' = −2tx²` defaults | C | 1 | 8/1/56; bs3 11/1/38 | same | same | `XDd` |
+| `testSolveSciPy` `x' = −2tx²` `1e-8/1e-10` | C | 1 | 32/3/212; bs3 336/5/1025 | same | same | `XD8` |
+| `testHeat` (e) counts, `n = 2001`, `t1 = 1e-5` | A | 2001 | 30/7/224 | 21/8/176 | 21/8/176 | `HEAT-5` |
+| `testHeat` (e) middle value | A | 2001 | 0.50034524068 | 0.50034519187 | 0.50034520239 | `HEAT-5` |
+| `testHeat` (b) max error (bound `3e-7`) | B | 2001 | 1.33e-7 | 9.16e-7 | 9.35e-7 | `HEAT-5` |
+| `testHeat` (d) `heatUntil`, `|t − t*|` (`1e-6`) | A | 51 | 448/76/3146, 3.5e-8 | 448/75/3140, 2.8e-8 | 448/75/3140, 3.0e-8 | `HEAT-EV` |
+| `lotkaVolterraEvent` (`testUntilLotkaVolterra`, `testExamples`), t | A | 2 | 2/1/20, 0.1397107 | 2/1/20, 0.1396546 | 2/1/20, 0.1396546 | `EV-LVd` |
+| LV event at `1e-8` (`plan_values.py` only), t | D | 2 | 10/0/62, 0.13993938731 | 10/0/62, 0.13993938978 | 10/0/62, 0.13993938975 | `EV-LV8` |
+| `lotkaVolterraAt` (`testEvalLotkaVolterra`), `sol(7.5)₀` | A | 2 | 406/20/2558, 3.5535064 | 400/25/2552, 3.5535066 | 393/28/2528, 3.5535067 | `DENSE` |
+| `testSolveFinal` dopri5 pendulum defaults | B | 2 | 12/4/98 | 12/3/92 | 12/3/92 | `PEN-d` |
+| `testSolveFinal` dopri5 pendulum `1e-6` | B | 2 | 37/3/242 | 37/1/230 | 36/1/224 | `PEN-6` |
+| `testSolveFinal` dopri5 pendulum `1e-6`, `initStep 1` | B | 2 | 36/4/241 | 36/2/229 | 35/2/223 | `PEN-6h1` |
+| `testSolveFinal` dopri5 decay (3 configs) | C | 1 | 7/0/44, 16/0/98, 15/1/97 | same | same | `DEC-*` |
+| `testBouncingBall`, each of 3 bounces | B | 2 | 6/0/38 | 3/0/20 | 3/0/20 | `BALL-1..3` |
+| `testUntilBackward` oscillator, `|t + π/2|` | B | 2 | 5/0/32, 1.8e-4 | 3/0/20, 2.6e-4 | 3/0/20, 2.6e-4 | `EV-OSCb` |
+| `testUntilEvent`/`Evals` pendulum defaults | B | 2 | 4/1/32 | 4/1/32 | 4/1/32 | `EV-PENd` |
+| `testUntilEvent`/`Evals` pendulum `1e-6` | B | 2 | 10/0/62 | 11/0/68 | 10/0/62 | `EV-PEN6` |
+| `testEvalError` oscillator defaults | B | 2 | 9/0/56 | 7/0/44 | 7/0/44 | `OSCd` |
+| `testEvalError` oscillator `1e-8` | B | 2 | 48/0/290 | 48/0/290 | 46/0/278 | `OSC8` |
+| `testHeatMemory` adaptive to `1000 h` | B | 4000 | 464/80/3266 | 461/68/3176 | 461/68/3176 | `MEM-1e3` |
+| `testHeatMemory` adaptive to `10⁴ h` | B | 4000 | 4812/802/33686 | 4801/785/33518 | 4801/785/33518 | `MEM-1e4` |
+| bench `ode.explicit` (LV `1e-8`), error (`tol 1e-6`) | D | 2 | 2558 evals, 1.4e-7 | 2552, 4.3e-7 | 2528, 5.3e-7 | `LV8` |
+| bench `ode.explicit.vdp`, error (`tol 1e-4`) | D | 2 | 1436 evals, 8.5e-6 | 1160, 1.3e-5 | 1160, 1.3e-5 | `VdP6` |
+| bench `ode.explicit.decay` | C | 1 | 212 evals, 1.2e-9 | same | same | `XD8` |
+| bench `ode.explicit.heat`, error (`tol 2e-7`) | D | 2001 | 33776 evals, 4.7e-8 | 33686, **6.8e-7** | 33656, 1.3e-7 | `HEAT-3` |
+
+Not in the table, because the script cannot predict them or the norm cannot change them:
+- **No SciPy twin.** `tsit5`, `rk4` (step doubling), `heunEuler`, `euler`, `lateEuler` and the
+  other test tableaux in `testSolve`, `testSolveFinal`, `testSolveSciPy` (3), the `testUntil*`
+  tests and `testEvalNodes`. All of these compare against the Lean reference loop or bound an
+  error (B). Two docstring totals that include them would change: `testSolve` "110 runs, 6389
+  stored points" and `testSolveFinal` "120 rejected attempts in total". `testEvalError`'s quoted
+  Hermite errors (2.6e-3, 4.3e-7) and its error/bound ratios also come from Lean's own dense
+  output, so they would change with the steps. The asserted bound of `solve_eval_error_le` holds
+  for any step sequence.
+- **`n = 1` (C).** `testUntilDecay`, the decay rows of `testUntilNoEvent`, `testUntilEvent`,
+  `testUntilEvals`, `testUntilBackward` and `testEvalError`, and `testErrorNorm`'s `n = 0` case
+  (0 by convention).
+- **Bitwise identities and structure (B).** `solveFinal = solve.final`,
+  `lotkaVolterraFinal = lotkaVolterra.final`, the in-place variants, `testFindStep`, and the
+  `maxSteps`, `minStep` and `maxStep` statuses. `testControl`'s caps (`maxStep = 1e-3` still binds;
+  the interval cap holds for any norm), `testAttempt` (no norm) and `testUntilNoEvent` do not
+  depend on the norm. The two pure-control kinds of `testHeatMemory` behave the same under every
+  norm:
+  - `rejected` (`rtol = 0`, `atol = 1e-300`) rejects every attempt under all three norms;
+  - `accepted` (`rtol = atol = 1`) has ratios of about 1e-17 under all three, from a one-off check
+    of 200 attempts at `h = 0.4 Δx²`, `n = 4000`.
+- **Fixed-step solvers.** `solveFixed*`, `heatFixed`, `lotkaVolterraRK4`, `testFixedConvergence`,
+  `testObservedOrder`, the FinDiff conservation-law runs and the bench rows that use them have no
+  error test, so they are unaffected. The implicit solvers are `sorry` skeletons with no numbers.
+
+Mismatches between the script's `wrms` counts and the counts quoted in the test docstrings:
+**none**. The script agrees with every quoted count:
+- the dopri5 counts of `testSolveFinal` (pendulum 12/4, 37/3, 36/4; decay 7/0, 16/0, 15/1);
+- `testHeat` 30/7/224;
+- `testHeatMemory` 464 and 4812;
+- the bouncing ball's 6 steps and 38 evals;
+- the backward oscillator's 5 steps;
+- the `testSolveSciPy` rows.
+
+Under `normwise`, two asserted checks would fail outright in addition to the SciPy-parity literals:
+- `testHeat` (b), max error ≤ `3e-7`: the error would be 9.2e-7 (L2) or 9.4e-7 (RMS);
+- the `ode.explicit.heat` bench tolerance `2e-7`: L2 gives 6.8e-7.
+
+The heat equation is where a normwise test is weakest. Its components near the boundary are small,
+WRMS controls them with the scale `atol + rtol |xᵢ|`, and a normwise test lets them carry an error
+of about `rtol · ‖x‖`. Also at risk, but not computed: `testUntilBackward`'s oscillator tolerance
+`1e-3` on Lean's cubic Hermite event. That case would take 3 instead of 5 steps, and the Lean
+measurement was 3.5e-4 at 5 steps.
+
+**Can a type synonym recover WRMS?** Let
+`WRMS(e; x, x') = √((1/n) Σᵢ (eᵢ / (atol + rtol · max(|xᵢ|, |x'ᵢ|)))²)`.
+- With the RMS synonym `N(v) = ‖v‖₂/√n`, the normwise ratio is
+  `N(e) / (atol + rtol · max(N(x), N(x'))) = ‖e‖₂ / (√n · atol + rtol · max(‖x‖₂, ‖x'‖₂))`.
+  - For `rtol = 0` it is `‖e‖₂ / (√n · atol) = √((1/n) Σ eᵢ²) / atol = WRMS` for all `e, x, x'`.
+  - For `n = 1` both are `|e| / (atol + rtol · max(|x|, |x'|))` for all `e, x, x'`.
+  - The L2 ratio (the plain `rnorm` of `R^[I]`) equals WRMS for `n = 1` only. At `rtol = 0` it is
+    `√n · WRMS`.
+- For `rtol > 0` and `n ≥ 2`, no norm `N` on the type, combined with any scalar `c(x, x')` (for
+  instance a formula in `N(x)` and `N(x')`), reproduces WRMS. Proof:
+  - At `x = x' = a`, `e ↦ WRMS(e; a, a)` is the weighted 2-norm with weights
+    `wᵢ = 1/(atol + rtol |aᵢ|)`, divided by `√n`. Its unit ball is an ellipsoid with semi-axes
+    `√n (atol + rtol |aᵢ|)`.
+  - At `a = (1, 0, …)` the first two semi-axes are in the ratio `(atol + rtol) : atol`. At
+    `a = (0, 1, …)` they are in the ratio `atol : (atol + rtol)`. These differ when `rtol > 0`, so
+    the two ellipsoids are not scalar multiples of each other. If `atol = 0`, take `a = (1, 2, …)`
+    and `(2, 1, …)` instead.
+  - A normwise test `N(e) / c(x, x') ≤ 1` accepts the set `c(x, x') · B_N`, which has the same
+    shape `B_N` for every state.
+  - Hence `N(e)/c(a, a) = WRMS(e; a, a)` cannot hold at both states.
+- A type's norm cannot depend on the state, so no type synonym can reproduce WRMS.
+- Consequence: every SciPy-parity test at `R^[I]` has `rtol > 0`:
+  - `testSolveSciPy`: `rtol` 1e-8, 1e-3 and 1e-6;
+  - `testHeat` (e): `1e-6`;
+  - `testControl`'s initial steps: 1e-8 and 1e-3;
+  - `lotkaVolterraErrorNorm` and `testErrorNorm`: `1e-3`;
+  - the `lotkaVolterraEvent` and `heatUntil` references: `1e-3` and `1e-6`.
+
+  All of them have `n ≥ 2`, except the two `x' = −2tx²` rows, which are `n = 1`. Only
+  `ErrorNorm.wrms` keeps them, and that is what the amended Q3 does.
+
+**Recommendation on the open point (L2 or RMS for `normwise` at `R^[I]`): keep `normwise` as the
+plain `rnorm` of the state (L2 at `R^[I]`). Do not rescale it by `1/√n`.**
+- **The counts barely differ.** With `rtol · ‖x‖ ≫ atol`, as in every row above, L2 and RMS give
+  nearly the same counts. Over the script's 29 runs with `n ≥ 2`, their nfev differ by at most
+  4.3%. The one exception is `EV-PEN6`, where L2 takes one extra step (68 against 62). At
+  `n = 51`, `2001` and `4000` they are equal or within 0.1%. Both differ from WRMS by far more, up
+  to 47% (the bouncing ball). Neither choice keeps SciPy parity, and at `R^[I]` WRMS is the default
+  anyway.
+- **`normwise` cannot know `n` where it is needed.** `normwise` exists for states without
+  `HasFlatRepr` (e.g. `Complex64^[I]`). There, `n` is unknown to it, so a `1/√n` inside `normwise`
+  could only apply at `R^[I]`, where it is not the default. It would also break the contract "the
+  norm of the state type" that Q3 gave.
+- **What RMS would buy.** RMS keeps the meaning of `atol` as a per-component tolerance:
+  - It equals WRMS at `rtol = 0`, while L2 is `√n` times stricter there.
+  - Its initial steps are slightly closer to WRMS: LV gives 0.005572 against 0.005534, with
+    0.005706 for WRMS.
+  - Its `ode.explicit.heat` error stays within the row's tolerance (1.3e-7 against 6.8e-7).
+
+  A user who wants this attaches it by an RMS type synonym, as Q3 already allows.
+- **Document the scaling.** The `normwise` docstring should say that at `R^[I]` `atol` is a
+  whole-vector tolerance (`√n` stricter than SciPy's per component) and that `rtol` is relative to
+  `‖x‖₂`. Small components, such as the heat equation near its boundary, then get an error of
+  about `rtol · ‖x‖₂`, which is why `wrms` remains the default wherever `HasFlatRepr` exists.
