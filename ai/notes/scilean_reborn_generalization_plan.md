@@ -14,8 +14,8 @@ stopped for the owner's review.
 deleted; its use sites carry the NumLean mixins they use. The library keeps its working `R^[I]` entry
 points; the reviewed signatures are in `SciLeanRebornTests/Generalization/Skeleton.lean` (namespace
 `SciLeanReborn.Skeleton`, one section per area: `LinearAlgebra`, `ODE`, `ODE.Implicit`, `RootFinding`,
-`FinDiff`, `Optim`, plus `Instances` and `Values`; 26 `sorry` bodies, 25 after Phase 2 step s2) and the Q1 probe in
-`SciLeanRebornTests/Generalization/Probe.lean` (proved, no `sorry`). **Phases 2–6 replace each library
+`FinDiff`, `Optim`, plus `Instances` and `Values`; 26 `sorry` bodies, 25 after Phase 2 step s2, 22
+after s3) and the Q1 probe in `SciLeanRebornTests/Generalization/Probe.lean` (proved, no `sorry`). **Phases 2–6 replace each library
 entry point in place with its skeleton signature (no twins) and delete it from the skeleton**; the
 skeleton module and its `sorry`s disappear with Phase 6. The owner's answers are in
 "Settled by the Phase 1 review" below and bind Phases 2–7. NumLean stays pinned at `2be7e9c`.
@@ -228,6 +228,18 @@ unchanged:
 Not slower than the baseline beyond noise (the three vector updates no longer allocate). The CG
 numbers are unchanged: the iteration counts (10 for the Laplacian of size 20, SciPy's 31, 66, 132,
 266) and `matvecs = iterations + 2`.
+
+**After s3 (Arnoldi, Lanczos and Ritz values on `X`, `Vector X` basis, `Axpy.axpy` projections).**
+Same procedure, eight runs of `linalg.eigen-iterative` (median of the reported medians, smallest
+`min_s`), all `status: ok` (error `2.7e-15`), `evals` unchanged:
+
+| problem | Lean median | Lean min | Lean evals |
+| --- | --- | --- | --- |
+| `linalg.eigen-iterative` | 28.72 | 22.00 | 60 |
+
+Not slower than the baseline (28.92, 22.50). The Arnoldi, Lanczos and Ritz numbers of the tests are
+unchanged: the NumPy models at `1e-12`, the exact breakdowns, and `lanczosCoeffs` equal to the
+coefficients of `lanczos` bit for bit.
 
 ## Phase 3: Quadrature, interpolation and tridiagonal values
 

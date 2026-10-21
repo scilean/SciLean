@@ -29,15 +29,16 @@ bundle:
 The area sections end with `Calls`: `example`s at `Float^[n]` (the call shapes of the tests and of
 `Examples`), `Float^[I] × Float^[J]`, `Float^[I, J]`, `Complex64^[I]` over `Float` and `ℝ^[I]`.
 The section comments record the findings; `ai/notes/scilean_reborn_generalization_plan.md`,
-`## Questions for review`, collects them. The `sorry` bodies (25) are listed there.
+`## Questions for review`, collects them. The `sorry` bodies (22) are listed there.
 * `Instances`: `inferInstance` checks of the mixins and of the flat representations, with the
   missing ones commented out. No `sorry`.
 * `Values`: `Quad.Rule.apply`, `Quad.integrate`, `Interp.interp1D` and `solveTridiagonal` at
   general values (generalized in the library by phase-1/s1; Phase 3 does their Spec and tests).
   No `sorry`.
-* `LinearAlgebra` (Phase 2): `gmres` and its in-place form, `Arnoldi K X k`, `Lanczos R X k`, the
-  basis accessors and the Ritz values (`KrylovConfig`, `cg` and `cgInPlace` are in the library,
-  `SciLeanRebornTests/LinearAlgebraGeneral.lean` has their call shapes). 4 `sorry` bodies.
+* `LinearAlgebra` (Phase 2): `gmres` and its in-place form (`KrylovConfig`, `cg`, `cgInPlace`,
+  `Arnoldi K X k`, `Lanczos R X k`, `arnoldi`, `lanczos`, `lanczosCoeffs`, the basis accessors and
+  the Ritz values are in the library, `SciLeanRebornTests/LinearAlgebraGeneral.lean` has their call
+  shapes). 1 `sorry` body.
 * `ODE` (Phase 4): `CopyInto`, `ErrorNorm` (`wrms`, `normwise`, `Default`), `step`, `stepError`,
   `errorNorm`, `solve`, `solveFixed`, `Result.eval`, `solveUntil` and the final-state solvers.
   9 `sorry` bodies.
@@ -205,10 +206,11 @@ namespace LinearAlgebra
 
 /-! ## LinearAlgebra: Krylov methods on a general `X` (Phase 2 replaces this section)
 
-The generalized signatures of `gmresInPlace`, `gmres`, `arnoldi`, `lanczos`, `lanczosCoeffs`, the
-basis accessors and the Ritz values (`LinearAlgebra/Iterative.lean`, `LinearAlgebra/Krylov.lean`),
-with the contracts of the library adapted to `X`. `cgInPlace`, `cg` and `KrylovConfig` have moved to
-the library (Phase 2, step s2).
+The generalized signatures of `gmresInPlace` and `gmres` (`LinearAlgebra/Iterative.lean`), with the
+contracts of the library adapted to `X`. `cgInPlace`, `cg` and `KrylovConfig` have moved to the
+library (Phase 2, step s2), and so have `Arnoldi K X k`, `Lanczos R X k`, `arnoldi`, `lanczos`,
+`lanczosCoeffs`, the basis accessors and the Ritz values (step s3, `LinearAlgebra/Krylov.lean`). The
+notes below on Arnoldi, Lanczos and the Ritz values are kept for the record.
 
 ### Binders (Q2)
 
@@ -258,7 +260,7 @@ and `cgInPlace` take it, `gmres` follows).
 `Arnoldi.ritzBlock` and `Arnoldi.ritzValues` are real (`K = R`): `schur` is the real Schur form
 and `Schur.eigenvalues` returns `(re, im)`. A complex Ritz value routine needs a complex Schur
 form (a NumLean/LinearAlgebra gap). `Lanczos.ritzValues` is real with the rest of Lanczos.
-They are implemented (not `sorry`) through the existing `Impl` helpers.
+They are in the library (step s3).
 
 ### Call sites that change in Phase 2
 
@@ -270,12 +272,12 @@ They are implemented (not `sorry`) through the existing `Impl` helpers.
   `Examples.cgLaplacian`, `Examples.gmresConvection`, the Poisson solve in
   `FiniteDifferences/Operators.lean`, the inner GMRES of `RootFinding/NewtonKrylov.lean` (its
   `NewtonKrylov.Config` documents "gmres's default `10 * n`") and `StageSolver.krylov`.
-* `Arnoldi R I k` becomes `Arnoldi K X k` and `Lanczos R I k` becomes `Lanczos R X k`;
-  `basis : R^[k + 1, I]` becomes `basis : Array X` with `basis_size`. `a.basis.curry[j]` becomes
-  `a.vec j` (or `a.basis[j]`). The test helpers that read the basis (`arnoldiRelErr`,
-  `arnoldiOrthErr`, `arnoldiLayout`, `lanczosRelErr`, `lanczosOrthErr`, `lanczosLayout`,
-  `lanczosBasisDiff`) and the `KrylovSpec` statements about rows of `basis` follow.
-* `arnoldi`, `lanczos`, `lanczosCoeffs` keep their arguments; `arnoldi` needs `K` named or the
+* (done in step s3) `Arnoldi R I k` becomes `Arnoldi K X k` and `Lanczos R I k` becomes
+  `Lanczos R X k`; `basis : R^[k + 1, I]` becomes `basis : Array X` with `basis_size`.
+  `a.basis.curry[j]` becomes `a.vec j` (or `a.basis[j]`). The test helpers that read the basis
+  (`arnoldiRelErr`, `arnoldiOrthErr`, `arnoldiLayout`, `lanczosRelErr`, `lanczosOrthErr`,
+  `lanczosLayout`, `lanczosBasisDiff`) and the `KrylovSpec` statements about rows of `basis` follow.
+* (done in step s3) `arnoldi`, `lanczos`, `lanczosCoeffs` keep their arguments; `arnoldi` needs `K` named or the
   result type ascribed. The Ritz values keep `cfg : LinearAlgebra.Config R := {}` (it configures
   `schur`).
 -/
@@ -324,121 +326,18 @@ def gmres {R Rs : Type} [RealModelOps R Rs] {K : Type} [RCOps R K] {X : Type}
     SciLeanReborn.LinearAlgebra.Result R X :=
   gmresInPlace (K := K) (fun x _ => A x) b x0 cfg (fun r _ => M r) restart
 
-/-! ### Krylov decompositions -/
-
-/-- An Arnoldi decomposition of dimension `k`, started at `b ≠ 0`: `A Vₖ = Vₖ₊₁ H̄ₖ`, where `Vₖ`
-has the orthonormal (for `⟪·, ·⟫`) vectors `v₀ = b / ‖b‖, …, vₖ₋₁`. After `steps` steps the
-recurrence has produced `v₀, …, v_steps`; without a breakdown `steps = k`; with a breakdown at step
-`steps < k`, `h[steps + 1, steps] = 0` and `v₀, …, v_steps` span an invariant subspace. The
-vectors after `steps` and the columns of `h` after `steps` are zero. For `b = 0` everything is
-zero and `steps = 0`. -/
-structure Arnoldi (K X : Type) {Ks Kc : Type} {nK : ℕ} [HasDefaultFlatRepr K Ks]
-    [ArrayType Ks Kc] [HasFlatRepr K Ks nK] (k : ℕ) where
-  /-- The basis vectors `v₀, …, vₖ` (Q6), zero after `steps`. -/
-  basis : Array X
-  /-- There are `k + 1` of them. -/
-  basis_size : basis.size = k + 1
-  /-- The upper Hessenberg `H̄ₖ` of size `(k + 1) × k`: `A vⱼ = ∑ᵢ≤ⱼ₊₁ h[i, j] vᵢ`, with
-  `h[i, j] = ⟪vᵢ, A vⱼ⟫` for `i ≤ j` and the real `h[j + 1, j] = ‖wⱼ‖`. -/
-  h : K^[k + 1, k]
-  /-- Number of steps that produced a new vector, `steps ≤ k`. -/
-  steps : ℕ
-
-/-- A Lanczos decomposition `A Vₖ = Vₖ₊₁ T̄ₖ` of dimension `k` of a symmetric (real) `A`: the
-library's coefficients `LanczosCoeffs R k` together with the basis. -/
-structure Lanczos (R : Type) {Rs : Type} [RealModelOps R Rs] (X : Type) (k : ℕ) extends
-    SciLeanReborn.LinearAlgebra.LanczosCoeffs R k where
-  /-- The basis vectors `v₀, …, vₖ`, zero after `steps`. -/
-  basis : Array X
-  /-- There are `k + 1` of them. -/
-  basis_size : basis.size = k + 1
-
-/-- The Arnoldi process with modified Gram–Schmidt (Saad, Alg. 6.2): `v₀ = b / ‖b‖`; for
-`j = 0, …, k - 1`: `w = A vⱼ`, then for `i = 0, …, j` `hᵢⱼ = ⟪vᵢ, w⟫` (conjugate-linear in `vᵢ`)
-and `w ← w - hᵢⱼ vᵢ`, then `hⱼ₊₁ⱼ = ‖w‖ = √(re ⟪w, w⟫)`. **Breakdown test**: exact,
-`hⱼ₊₁ⱼ = 0`; then `steps = j` and the process stops, otherwise `vⱼ₊₁ = w / hⱼ₊₁ⱼ`. Layout as in
-`Arnoldi`; for `b = 0` the result is zero with `steps = 0`. No reorthogonalization. `k`
-applications of `A`; memory `O((k + 1) n)`, cost `O(k² n)` plus the applications. -/
--- GAP(N18): the breakdown test should be relative to `machinePrec`.
-def arnoldi {R Rs : Type} [RealModelOps R Rs] {K : Type} [RCOps R K] {Ks Kc : Type} {nK : ℕ}
-    [HasDefaultFlatRepr K Ks] [ArrayType Ks Kc] [HasFlatRepr K Ks nK] {X : Type}
-    [AddGroupOps X] [SMul K X] [Axpy K X] [Inner K X] (A : X → X) (b : X) (k : ℕ) :
-    Arnoldi K X k :=
-  sorry
-
-/-- The Lanczos three-term recurrence for a symmetric `A` (Saad, Alg. 6.15, Paige's ordering):
-`v₀ = b / ‖b‖`, `v₋₁ = 0`, `β₋₁ = 0`; for `j = 0, …, k - 1`: `w = A vⱼ - βⱼ₋₁ vⱼ₋₁`,
-`αⱼ = ⟪vⱼ, w⟫`, `w ← w - αⱼ vⱼ`, `βⱼ = ‖w‖`. **Breakdown test**: exact, `βⱼ = 0`; then
-`steps = j` and the process stops, otherwise `vⱼ₊₁ = w / βⱼ`. Real only. No
-reorthogonalization; `A` is not checked to be symmetric. `k` applications of `A`, memory
-`O((k + 1) n)` for the basis. -/
--- GAP(N18): the breakdown test should be relative to `machinePrec`.
-def lanczos {R Rs : Type} [RealModelOps R Rs] {X : Type} [AddGroupOps X] [SMul R X]
-    [Axpy R X] [Inner R X] (A : X → X) (b : X) (k : ℕ) : Lanczos R X k :=
-  sorry
-
-/-- The storage-free Lanczos recurrence: the `α` and `β` of `lanczos A b k` without the basis,
-keeping only `vⱼ₋₁`, `vⱼ` and `w`; memory `O(n)` for the recurrence and `O(k)` for the result. -/
--- GAP(N18): the breakdown test should be relative to `machinePrec`.
-def lanczosCoeffs {R Rs : Type} [RealModelOps R Rs] {X : Type} [AddGroupOps X] [SMul R X]
-    [Axpy R X] [Inner R X] (A : X → X) (b : X) (k : ℕ) :
-    SciLeanReborn.LinearAlgebra.LanczosCoeffs R k :=
-  sorry
-
-/-- The vector `vⱼ` of `a`, `a.basis[j]` (zero for `j > a.steps`). -/
-def Arnoldi.vec {K X : Type} {Ks Kc : Type} {nK : ℕ} [HasDefaultFlatRepr K Ks]
-    [ArrayType Ks Kc] [HasFlatRepr K Ks nK] {k : ℕ} (a : Arnoldi K X k) (j : Fin (k + 1)) : X :=
-  have : j.1 < a.basis.size := by rw [a.basis_size]; exact j.2
-  a.basis[j.1]
-
-/-- The vector `vⱼ` of `l`, `l.basis[j]` (zero for `j > l.steps`). -/
-def Lanczos.vec {R Rs : Type} [RealModelOps R Rs] {X : Type} {k : ℕ} (l : Lanczos R X k)
-    (j : Fin (k + 1)) : X :=
-  have : j.1 < l.basis.size := by rw [l.basis_size]; exact j.2
-  l.basis[j.1]
-
-/-! ### Ritz values -/
-
-/-- The size `m = min (a.steps + 1) k` of the Ritz block of `a`. -/
-def Arnoldi.ritzSize {K X : Type} {Ks Kc : Type} {nK : ℕ} [HasDefaultFlatRepr K Ks]
-    [ArrayType Ks Kc] [HasFlatRepr K Ks nK] {k : ℕ} (a : Arnoldi K X k) : ℕ :=
-  min (a.steps + 1) k
-
-/-- The Ritz block of a real `a`: the leading `m × m` block of `a.h`, `m = a.ritzSize`. Real
-only (`K = R`), as `Arnoldi.ritzValues`. -/
-def Arnoldi.ritzBlock {R Rs : Type} [RealModelOps R Rs] {X : Type} {k : ℕ} (a : Arnoldi R X k) :
-    R^[a.ritzSize, a.ritzSize] :=
-  Impl.LinearAlgebra.Ritz.hessBlock k a.ritzSize (Nat.min_le_right _ _) a.h
-
-/-- The Ritz values of a real `a`: the eigenvalues of `a.ritzBlock` by `schur` with `cfg`, as
-`(re, im)` in the order of `Schur.eigenvalues`, `0` from `m = a.ritzSize` on. Real only: `schur`
-is the real Schur form, so complex `K` has no Ritz values yet. -/
-def Arnoldi.ritzValues {R Rs : Type} [RealModelOps R Rs] {X : Type} {k : ℕ} (a : Arnoldi R X k)
-    (cfg : SciLeanReborn.LinearAlgebra.Config R := {}) : R^[k] × R^[k] :=
-  let ev : R^[a.ritzSize] × R^[a.ritzSize] :=
-    SciLeanReborn.LinearAlgebra.Schur.eigenvalues
-      (SciLeanReborn.LinearAlgebra.schur a.ritzBlock cfg)
-  (Impl.LinearAlgebra.Ritz.pad k a.ritzSize ev.1, Impl.LinearAlgebra.Ritz.pad k a.ritzSize ev.2)
-
-/-- The Ritz values of `l`, those of its coefficients (`LanczosCoeffs.ritzValues`). -/
-def Lanczos.ritzValues {R Rs : Type} [RealModelOps R Rs] {X : Type} {k : ℕ} (l : Lanczos R X k)
-    (cfg : SciLeanReborn.LinearAlgebra.Config R := {}) : R^[k] :=
-  l.toLanczosCoeffs.ritzValues cfg
-
 /-! ### Call shapes
 
 The calls of `SciLeanRebornTests/LinearAlgebra.lean` and `Examples.lean` at `Float^[n]`, then the
 same entry points at a product (a block-diagonal operator), at a matrix-valued `Float^[I, J]`, at
-`Complex64^[I]` over `K := Complex64` (GMRES, Arnoldi), and at `ℝ^[I]`. The CG shapes have moved to
+`Complex64^[I]` over `K := Complex64`. The CG, Arnoldi, Lanczos and Ritz shapes have moved to
 `SciLeanRebornTests/LinearAlgebraGeneral.lean`. -/
 
 section Calls
 
-open SciLeanReborn.LinearAlgebra (Result LanczosCoeffs)
+open SciLeanReborn.LinearAlgebra (Result)
 
-/-! `Float^[n]`: `checkGMRESWith`, `checkGMRESPure`,
-`Examples.gmresConvection`, `checkArnoldiWith`, `checkLanczosWith`,
-`checkRitzWith`, `Examples.ritzValues`. -/
+/-! `Float^[n]`: `checkGMRESWith`, `checkGMRESPure`, `Examples.gmresConvection`. -/
 
 example (a50 M : Float^[50] → Float^[50]) (b50 : Float^[50]) : Result Float (Float^[50]) :=
   gmres (K := Float) a50 b50 0 { rtol := 1e-10, maxIter := 10 } M 5
@@ -449,23 +348,6 @@ example (conv : Float^[10] → Float^[10]) : Result Float (Float^[10]) :=
   gmres (K := Float) conv (Tensor.ofFn fun _ : Fin 10 => 1) 0
     { KrylovConfig.ofDim 10 with rtol := 1e-10 }
 
-example (A6 : Float^[6] → Float^[6]) (b : Float^[6]) : Arnoldi Float (Float^[6]) 4 := arnoldi A6 b 4
-example (A6 : Float^[6] → Float^[6]) (b : Float^[6]) : Float^[6] :=
-  (arnoldi (K := Float) A6 b 4).vec 2
-example (A6 : Float^[6] → Float^[6]) (b : Float^[6]) : Float^[4] × Float^[4] :=
-  (arnoldi (K := Float) A6 b 4).ritzValues
-example (A6 : Float^[6] → Float^[6]) (b : Float^[6]) :
-    Float^[(arnoldi (K := Float) A6 b 4).ritzSize, (arnoldi (K := Float) A6 b 4).ritzSize] :=
-  (arnoldi (K := Float) A6 b 4).ritzBlock
-example (A8 : Float^[8] → Float^[8]) (b : Float^[8]) : Lanczos Float (Float^[8]) 5 := lanczos A8 b 5
-example (A8 : Float^[8] → Float^[8]) (b : Float^[8]) : Float^[8] :=
-  (lanczos (R := Float) A8 b 5).vec 0
-example (A8 : Float^[8] → Float^[8]) (b : Float^[8]) : LanczosCoeffs Float 5 := lanczosCoeffs A8 b 5
-example (lap : Float^[20] → Float^[20]) : Float^[5] :=
-  (lanczos lap (Tensor.ofFn fun _ : Fin 20 => 1) 5).ritzValues
-example (A8 : Float^[8] → Float^[8]) (b : Float^[8]) : Float^[5] :=
-  (lanczosCoeffs A8 b 5).ritzValues { maxIter := 150 }
-
 variable {I J : Type} {nI nJ : ℕ} [IndexType I nI] [IndexType J nJ]
 
 /-! `Float^[I] × Float^[J]`, a block-diagonal operator. -/
@@ -473,38 +355,16 @@ variable {I J : Type} {nI nJ : ℕ} [IndexType I nI] [IndexType J nJ]
 example (A1 : Float^[I] → Float^[I]) (A2 : Float^[J] → Float^[J]) (b : Float^[I] × Float^[J]) :
     Result Float (Float^[I] × Float^[J]) :=
   gmres (K := Float) (fun x => (A1 x.1, A2 x.2)) b 0 (.ofDim (nI + nJ)) (fun r => r) 10
-example (A1 : Float^[I] → Float^[I]) (A2 : Float^[J] → Float^[J]) (b : Float^[I] × Float^[J]) :
-    Arnoldi Float (Float^[I] × Float^[J]) 3 :=
-  arnoldi (fun x => (A1 x.1, A2 x.2)) b 3
-example (A1 : Float^[I] → Float^[I]) (A2 : Float^[J] → Float^[J]) (b : Float^[I] × Float^[J]) :
-    Float^[3] :=
-  (lanczos (fun x => (A1 x.1, A2 x.2)) b 3).ritzValues
 
 /-! `Float^[I, J]`, a matrix-valued unknown (e.g. a Sylvester operator `X ↦ A X + X B`). -/
 
 example (S : Float^[I, J] → Float^[I, J]) (b : Float^[I, J]) : Result Float (Float^[I, J]) :=
   gmres (K := Float) S b 0 (.ofDim (nI * nJ))
-example (S : Float^[I, J] → Float^[I, J]) (b : Float^[I, J]) : Arnoldi Float (Float^[I, J]) 3 :=
-  arnoldi S b 3
-example (S : Float^[I, J] → Float^[I, J]) (b : Float^[I, J]) : Lanczos Float (Float^[I, J]) 3 :=
-  lanczos S b 3
 
 /-! `Complex64^[I]` over `K := Complex64`, the residual norms and tolerances in `Float`. -/
 
 example (A M : Complex64^[I] → Complex64^[I]) (b : Complex64^[I]) : Result Float (Complex64^[I]) :=
   gmres (K := Complex64) A b 0 (.ofDim nI) M 20
-example (A : Complex64^[I] → Complex64^[I]) (b : Complex64^[I]) :
-    Arnoldi Complex64 (Complex64^[I]) 4 :=
-  arnoldi A b 4
-example (A : Complex64^[I] → Complex64^[I]) (b : Complex64^[I]) : Complex64^[5, 4] :=
-  (arnoldi (K := Complex64) A b 4).h
-example (A : Complex64^[I] → Complex64^[I]) (b : Complex64^[I]) : Complex64^[I] :=
-  (arnoldi (K := Complex64) A b 4).vec 1
-
-/-! `ℝ^[I]`. -/
-
-noncomputable example (A : ℝ^[I] → ℝ^[I]) (b : ℝ^[I]) : Arnoldi ℝ (ℝ^[I]) 3 := arnoldi A b 3
-noncomputable example (A : ℝ^[I] → ℝ^[I]) (b : ℝ^[I]) : ℝ^[3] := (lanczos A b 3).ritzValues
 
 end Calls
 

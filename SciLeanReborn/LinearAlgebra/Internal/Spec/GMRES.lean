@@ -2,7 +2,10 @@ module
 
 public import SciLeanReborn.LinearAlgebra.Internal.Impl.GMRES
 public import SciLeanReborn.LinearAlgebra.Internal.Theory.GMRES
-public import SciLeanReborn.LinearAlgebra.Internal.Spec.Arnoldi
+public import SciLeanReborn.LinearAlgebra.Internal.Theory.Arnoldi
+public import SciLeanReborn.LinearAlgebra.Internal.Spec.LU
+public import SciLeanReborn.LinearAlgebra.Internal.Spec.Norm
+public import SciLeanReborn.LinearAlgebra.Internal.Spec.QR
 public import SciLeanReborn.LinearAlgebra.Internal.Spec.CG
 public import SciLeanReborn.LinearAlgebra.Internal.Spec.Lanczos
 public import SciLeanReborn.LinearAlgebra.Internal.Spec.Schur
@@ -11,16 +14,20 @@ public import SciLeanReborn.LinearAlgebra.Internal.Spec.Schur
 # Spec: the GMRES cycle kernels at `ℝ` are the Theory recurrences
 
 The storage of `Impl.LinearAlgebra.GMRES.Storage` is read as that of `GMRESStoreT` on
-`E := ℝ^[I]`, as `Spec/Arnoldi.lean` and `Spec/Lanczos.lean` do: the nested basis through
-`Arnoldi.basisN`, the flat Hessenberg storage through `Arnoldi.hN`, and the vectors `cs`, `sn`, `g`
-through `Lanczos.vecN` (entry `i` for `i < k`, `0` after); writes are `setEntry` (`hN_set`) and
+`E := ℝ^[I]`: the nested basis through `basisN` (row `i` for `i ≤ m`, `0` after), the flat
+Hessenberg storage through `hN` (entry `(a, b)` at `QR.flatIdx`, `0` outside), and the vectors
+`cs`, `sn`, `g` through `Lanczos.vecN` (entry `i` for `i < k`, `0` after); writes are `setEntry`
+(`hN_set`) and
 `Function.update` (`basisN_set`, `vecN_set`). Every kernel at `ℝ`, for operators that ignore
 their buffers (`fun x _ => A x`, `fun r _ => M r`), is its mirror, with no hypothesis on the data:
 
 * `zero_real`, `start_real`: `Storage.zero` and `start`;
 * `applyRotations_real` and `rotate_real`: the rotation pass (the `for_all_fast` loop is the fold
   of `rotPassStepT`) and the new rotation (`givens_real`);
-* `step_real`: `GMRES.step` is `gmresStepT` (`Arnoldi.mgs_real`, `rnorm_eq_norm_tensor`,
+* `mgs_real`: the temporary real Gram–Schmidt loop `GMRES.mgs` is the fold of `mgsStepT` over
+  `List.range (j + 1)` (`LU.forAllIn'_rco_mprod`, `LU.forAllIn'_rco_result`; `dot_eq_inner_tensor`,
+  GAP(N16));
+* `step_real`: `GMRES.step` is `gmresStepT` (`mgs_real`, `rnorm_eq_norm_tensor`,
   `req_real`; GAP(N16)), the outcome through `CG.statusOf`;
 * `cycle_real`: `GMRES.cycle` is `cycleT` (induction on the fuel);
 * `backSolve_real` and `combine_real`: back substitution (the nested `for_all_fast` loops are the
@@ -39,9 +46,142 @@ their buffers (`fun x _ => A x`, `fun r _ => M r`), is its mirror, with no hypot
 namespace SciLeanReborn.Spec.LinearAlgebra.GMRES
 
 open NumLean SciLeanReborn.Theory.LinearAlgebra.Krylov
-open SciLeanReborn.Spec.LinearAlgebra.Arnoldi (mgs_real basisN basisN_set hN hN_set hN_zero
-  curry_zero get_zero_nested)
 open SciLeanReborn.Spec.LinearAlgebra.Lanczos (vecN vecN_set vecN_zero)
+
+/-! ### The nested-tensor storage (temporary)
+
+**Temporary**, to be deleted with `Impl.LinearAlgebra.GMRES.mgs` by the GMRES step of the
+generalization plan (Phase 2): the readings of the real nested-tensor basis and of the flat
+Hessenberg storage, and `mgs_real`, moved unchanged from the former `Spec/Arnoldi.lean` (Arnoldi
+and Lanczos no longer use a nested-tensor basis).
+
+-- GAP(N19): NumLean has no reasoning lemmas for `Tensor.curry`, and no `HasFlatRepr.LawfulZero`
+instance for a tensor of tensors; `curry_zero` and `get_zero_nested` are proved here.
+-/
+
+section Nested
+
+variable {X : Type} {I J : Type} {Ks : Type} {K : Type} {nX nI nJ : ℕ}
+  [HasDefaultFlatRepr X Ks] [ArrayType Ks K] [HasFlatRepr X Ks nX] [IndexType I nI]
+  [IndexType J nJ]
+
+/-- The `curry` of the zero tensor is the zero tensor of tensors. GAP(N19).
+Proof: routine (both storages are `replicate _ 0`, sizes equal by `Nat.mul_assoc`). -/
+theorem curry_zero [Zero K] : (0 : Tensor X (I × J)).curry = (0 : Tensor (Tensor X J) I) := by
+  simp only [Tensor.curry, Tensor.zero_def, Tensor.mk.injEq]
+  rw [Nat.mul_assoc]
+
+end Nested
+
+section Storage
+
+variable {I : Type} {nI : ℕ} [IndexType I nI] {k : ℕ}
+
+/-- Reading a nested tensor at the index just written.
+Proof: routine (`Tensor.getElem_set_eq`). -/
+theorem get_set_self' [Inhabited ℝ] (y : Tensor (ℝ^[I]) (Fin (k + 1))) (i : Fin (k + 1))
+    (v : ℝ^[I]) : (y.set i v).get i = v := by
+  simpa [Tensor.getElem_eq_get, Tensor.setElem_eq_set] using Tensor.getElem_set_eq y i v trivial
+
+/-- Reading a nested tensor at an index other than the one written.
+Proof: routine (`Tensor.getElem_set_ne`). -/
+theorem get_set_of_ne' [Inhabited ℝ] (y : Tensor (ℝ^[I]) (Fin (k + 1))) {i l : Fin (k + 1)}
+    (v : ℝ^[I]) (h : i ≠ l) : (y.set i v).get l = y.get l := by
+  simpa [Tensor.getElem_eq_get, Tensor.setElem_eq_set] using
+    Tensor.getElem_set_ne y i l v trivial trivial h
+
+/-- The basis storage of the Impl read as the Theory basis `V : ℕ → ℝ^[I]`: row `i` for
+`i ≤ k`, `0` after.
+Proof: not applicable (definition). -/
+noncomputable def basisN [Inhabited ℝ] (basis : Tensor (ℝ^[I]) (Fin (k + 1))) : ℕ → ℝ^[I] :=
+  fun i => if hi : i < k + 1 then basis.get ⟨i, hi⟩ else 0
+
+/-- The flat `(k + 1) × k` storage of the Impl read as the Theory storage `H : ℕ → ℕ → ℝ`:
+entry `(a, b)` for `a ≤ k`, `b < k`, `0` elsewhere.
+Proof: not applicable (definition). -/
+noncomputable def hN (h : ℝ^[(k + 1) * k]) : ℕ → ℕ → ℝ :=
+  fun a b => if hab : a < k + 1 ∧ b < k then h.get (Impl.LinearAlgebra.QR.flatIdx (k + 1) k a b
+    hab.1 hab.2) else 0
+
+/-- A write of the flat storage is `setEntry` of the read storage.
+Proof: routine (`QR.ent_set`). -/
+theorem hN_set (h : ℝ^[(k + 1) * k]) (i j : ℕ) (hi : i < k + 1) (hj : j < k) (x : ℝ) :
+    hN (h.set (Impl.LinearAlgebra.QR.flatIdx (k + 1) k i j hi hj) x) = setEntry (hN h) i j x := by
+  funext a b
+  simp only [hN, setEntry]
+  by_cases hab : a < k + 1 ∧ b < k
+  · simp only [hab, and_self, ↓reduceDIte]
+    have := Spec.LinearAlgebra.QR.ent_set h i j hi hj x ⟨a, hab.1⟩ ⟨b, hab.2⟩
+    simp only [Spec.LinearAlgebra.QR.ent] at this
+    rw [this]
+  · simp only [hab, ↓reduceDIte]
+    split_ifs with he
+    · exact absurd ⟨he.1 ▸ hi, he.2 ▸ hj⟩ hab
+    · rfl
+
+/-- A write of the basis storage is `Function.update` of the read basis.
+Proof: routine (`get_set_self'`, `get_set_of_ne'`). -/
+theorem basisN_set [Inhabited ℝ] (basis : Tensor (ℝ^[I]) (Fin (k + 1))) (i : ℕ) (hi : i < k + 1)
+    (v : ℝ^[I]) : basisN (basis.set ⟨i, hi⟩ v) = Function.update (basisN basis) i v := by
+  funext a
+  simp only [basisN]
+  by_cases ha : a < k + 1
+  · by_cases hai : a = i
+    · subst hai
+      simp only [ha, ↓reduceDIte, Function.update_self, get_set_self']
+    · simp only [ha, ↓reduceDIte, Function.update_of_ne hai, basisN]
+      exact get_set_of_ne' basis (i := ⟨i, hi⟩) (l := ⟨a, ha⟩) v
+        (fun e => hai (congrArg Fin.val e).symm)
+  · have hai : a ≠ i := fun e => ha (by omega)
+    simp only [ha, ↓reduceDIte, Function.update_of_ne hai, basisN]
+
+/-- The temporary Gram–Schmidt loop `GMRES.mgs` at `ℝ` is `mgsT`, for every basis, `w` and
+storage.
+Proof: routine (`LU.forAllIn'_rco_mprod`, `LU.forAllIn'_rco_result` with the invariant: the state
+read through `hN` is the fold of `mgsStepT` over `List.range i`; `dot_eq_inner_tensor`,
+`hN_set`). -/
+theorem mgs_real [Inhabited ℝ] (j : ℕ) (hj : j < k) (basis : Tensor (ℝ^[I]) (Fin (k + 1)))
+    (w : ℝ^[I]) (h : ℝ^[(k + 1) * k]) :
+    ((Impl.LinearAlgebra.GMRES.mgs j hj basis w h).1,
+        hN (Impl.LinearAlgebra.GMRES.mgs j hj basis w h).2) =
+      mgsT j (basisN basis) w (hN h) := by
+  unfold Impl.LinearAlgebra.GMRES.mgs mgsT
+  simp only [Id.run]
+  rw [Spec.LinearAlgebra.LU.forAllIn'_rco_mprod]
+  refine Spec.LinearAlgebra.LU.forAllIn'_rco_result 0 (j + 1) (Nat.zero_le _) _ _
+    (fun i (s : MProd (ℝ^[I]) (ℝ^[(k + 1) * k])) =>
+      (s.fst, hN s.snd) = (List.range i).foldl (mgsStepT j (basisN basis)) (w, hN h))
+    (fun s => (s.fst, hN s.snd) = (List.range (j + 1)).foldl (mgsStepT j (basisN basis)) (w, hN h))
+    rfl ?_ (fun s hs => hs)
+  intro i hi s hs
+  have hi' : i < j + 1 := (Std.Rco.mem_iff.mp hi).2
+  rw [List.range_succ, List.foldl_append, List.foldl_cons, List.foldl_nil, ← hs]
+  simp only [Spec.LinearAlgebra.LU.id_pure, mgsStepT, basisN, show i < k + 1 by omega,
+    ↓reduceDIte, dot_eq_inner_tensor, hN_set]
+
+/-- A row of the zero tensor of tensors is zero (NumLean has no `LawfulZero` instance for
+`ℝ^[I]`, so `Tensor.getElem_zero` does not apply). GAP(N19).
+Proof: routine (`HasFlatRepr.ext`, both storages are `replicate _ 0`). -/
+theorem get_zero_nested [Inhabited ℝ] {n : ℕ} (i : Fin n) :
+    (0 : Tensor (ℝ^[I]) (Fin n)).get i = 0 := by
+  apply HasFlatRepr.ext (Ks := Array ℝ)
+  intro j h
+  rw [← Tensor.getElem_eq_get, Tensor.getComp_getElem_eq_get]
+  simp only [Tensor.zero_def]
+  rw [ArrayType.get_replicate]
+  show (0 : ℝ) = ArrayType.get (ArrayType.replicate (Ks := Array ℝ) (nI * 1) (0 : ℝ)) j _
+  rw [ArrayType.get_replicate]
+
+/-- The read of the zero flat storage is zero.
+Proof: routine (`Tensor.getElem_zero`). -/
+theorem hN_zero : hN (0 : ℝ^[(k + 1) * k]) = fun _ _ => 0 := by
+  funext a b
+  simp only [hN]
+  split_ifs
+  · rw [← Tensor.getElem_eq_get, Tensor.getElem_zero]
+  · rfl
+
+end Storage
 
 variable {I : Type} {nI : ℕ} [IndexType I nI] {m : ℕ}
 
@@ -119,7 +259,7 @@ theorem rotate_real (j : ℕ) (hj : j < m) (h : ℝ^[(m + 1) * m]) (g : ℝ^[m +
 
 /-- The step at `ℝ` is `gmresStepT`, for every operator, preconditioner and storage: the storage
 (through `storeN`) and the outcome (through `CG.statusOf`).
-Proof: routine (`Arnoldi.mgs_real`, `rnorm_eq_norm_tensor`, `applyRotations_real`,
+Proof: routine (`mgs_real`, `rnorm_eq_norm_tensor`, `applyRotations_real`,
 `rotate_real`, `hN_set`, `basisN_set`; `by_cases` on the Theory-form tests `‖w‖ = 0` with
 `req_real`, and `rⱼⱼ = 0`). -/
 theorem step_real [Inhabited ℝ] (A M : ℝ^[I] → ℝ^[I]) (j : ℕ) (hj : j < m)
@@ -134,7 +274,7 @@ theorem step_real [Inhabited ℝ] (A M : ℝ^[I] → ℝ^[I]) (j : ℕ) (hj : j 
   have hm := mgs_real j hj basis (A (M (basis.get ⟨j, by omega⟩))) h
   unfold Impl.LinearAlgebra.GMRES.step gmresStepT
   simp only [storeN, hV]
-  generalize Impl.LinearAlgebra.Arnoldi.mgs j hj basis (A (M (basis.get ⟨j, by omega⟩))) h = p
+  generalize Impl.LinearAlgebra.GMRES.mgs j hj basis (A (M (basis.get ⟨j, by omega⟩))) h = p
     at hm ⊢
   obtain ⟨w', h'⟩ := p
   have hm1 : w' = (mgsT j (basisN basis) (A (M (basis.get ⟨j, by omega⟩))) (hN h)).1 :=

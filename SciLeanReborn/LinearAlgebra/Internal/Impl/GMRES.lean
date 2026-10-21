@@ -2,7 +2,6 @@ module
 
 public import SciLeanReborn.Basic
 public import SciLeanReborn.LinearAlgebra.Types
-public import SciLeanReborn.LinearAlgebra.Internal.Impl.Arnoldi
 public import SciLeanReborn.LinearAlgebra.Internal.Impl.Givens
 public import SciLeanReborn.LinearAlgebra.Internal.Impl.QR
 public import SciLeanReborn.LinearAlgebra.Internal.Impl.Scalar
@@ -12,7 +11,8 @@ public import SciLeanReborn.LinearAlgebra.Internal.Impl.Scalar
 
 Design §5.1 and §8 (Saad, *Iterative Methods for Sparse Linear Systems*, Alg. 6.9 and 9.5). A
 cycle of length `m` with right preconditioning, as the base docstring of `gmresInPlace` describes
-it: an Arnoldi process on `A M` from `v₀ = r₀ / β` with modified Gram–Schmidt (`Arnoldi.mgs`), the
+it: an Arnoldi process on `A M` from `v₀ = r₀ / β` with modified Gram–Schmidt (`GMRES.mgs`, a
+temporary copy of the former real `Arnoldi.mgs`), the
 Givens rotations that reduce `H̄` to upper triangular form as it grows, and the right-hand side
 `g = β e₀` rotated with it, so that `|gⱼ₊₁|` is the residual norm of the least squares solution
 after step `j`. The operator `A` and the preconditioner `M` are in place and matrix-free: `A x y`
@@ -21,7 +21,7 @@ returns `A x` written into `y`, `M r z` returns `M r` written into `z`.
 The storage of a cycle (`GMRES.Storage`), allocated once and reused by every cycle:
 
 * the basis `v₀, …, vₘ`, a nested tensor `Tensor (Tensor R I) (Fin (m + 1))` whose rows are read
-  and written whole (as in `Impl/Arnoldi.lean`, with `[Inhabited R]`, supplied as `⟨0⟩`);
+  and written whole (as the former `Impl/Arnoldi.lean`, with `[Inhabited R]`, supplied as `⟨0⟩`);
 * the Hessenberg matrix `h`, flat row-major `R^[(m + 1) * m]` with the entry `(i, j)` at
   `QR.flatIdx (m + 1) m i j`, rotated in place: after step `j`, column `j` holds column `j` of the
   triangular `R̄` (with `h[j + 1, j] = 0`) instead of column `j` of `H̄`;
@@ -32,7 +32,7 @@ Every event of a cycle is its own function, so that a `Theory` copy follows it f
 
 * `GMRES.applyRotations` applies the rotations `0, …, j - 1` of the earlier steps to column `j`;
 * `GMRES.rotate` computes the rotation `j` that zeroes `h[j + 1, j]` and applies it to `h` and `g`;
-* `GMRES.step` is step `j`: `z = M vⱼ`, `w = A z`, `Arnoldi.mgs`, `hⱼ₊₁ⱼ = ‖w‖`, the rotations,
+* `GMRES.step` is step `j`: `z = M vⱼ`, `w = A z`, `GMRES.mgs`, `hⱼ₊₁ⱼ = ‖w‖`, the rotations,
   and the lucky breakdown test or the new vector `vⱼ₊₁ = (1 / hⱼ₊₁ⱼ) w`;
 * `GMRES.cycle` is the loop over the steps with fuel (the iteration budget), with the stopping test
   `|gⱼ₊₁| ≤ thr` after every step that continues;
@@ -65,7 +65,7 @@ Comparisons go only through `rle`/`req`/`rabs` (`Impl/Scalar.lean`).
 -- GAP(N19): the basis is a tensor of tensors, which needs `[Inhabited R]`.
 
 -- GAP(N7): `(1 / hⱼ₊₁ⱼ) • w` and the terms `yᵢ • vᵢ` of `combine` are temporaries (and so are the
--- projections `hᵢⱼ • vᵢ` of `Arnoldi.mgs`), and so is `x + z` of the driver.
+-- projections `hᵢⱼ • vᵢ` of `GMRES.mgs`), and so is `x + z` of the driver.
 -/
 
 @[expose] public section
@@ -95,7 +95,7 @@ structure Storage (R : Type) {Rs : Type} [RealModelOps R Rs] [Inhabited R] (I : 
   sn : R^[m]
   /-- The rotated right-hand side, starting from `β e₀`. -/
   g : R^[m + 1]
-  /-- The buffer of `A`: `w = A (M vⱼ)`, then the vector that `Arnoldi.mgs` orthogonalizes. -/
+  /-- The buffer of `A`: `w = A (M vⱼ)`, then the vector that `GMRES.mgs` orthogonalizes. -/
   w : R^[I]
   /-- The buffer of `M`: `z = M vⱼ`. -/
   z : R^[I]
@@ -146,7 +146,26 @@ def rotate {m : ℕ} (j : ℕ) (hj : j < m) (h : R^[(m + 1) * m]) (g : R^[m + 1]
   let g := g.set ⟨j, by omega⟩ (c * gj)
   (h, g, cs.set ⟨j, hj⟩ c, sn.set ⟨j, hj⟩ s)
 
-/-- Step `j` (`j < m`) of a cycle: `z ← M vⱼ z`, `w ← A z w`, then `Arnoldi.mgs` on `w` (the
+/-- **Temporary** (to be deleted by the GMRES step of the generalization plan, Phase 2, which moves
+GMRES to a general `X` and to the generic `Arnoldi.mgs`): the former real nested-tensor
+Gram–Schmidt loop of `Impl/Arnoldi.lean`, unchanged. Step `j` (`j < k`) on `w = A vⱼ`, with the
+basis `basis` (rows `0, …, j` are `v₀, …, vⱼ`) and the flat `(k + 1) × k` storage `h`: for
+`i = 0, …, j`, `hᵢⱼ = vᵢᵀ w` is stored at `(i, j)` and `w ← w - hᵢⱼ vᵢ`. Returns `(w, h)`; `h`
+changes only in the entries `(0, j), …, (j, j)`. -/
+def mgs {k : ℕ} (j : ℕ) (hj : j < k) (basis : Tensor (Tensor R I) (Fin (k + 1)))
+    (w : R^[I]) (h : R^[(k + 1) * k]) : R^[I] × R^[(k + 1) * k] := Id.run do
+  let mut w := w
+  let mut h := h
+  for_all_fast hi : i in 0...(j + 1) do
+    have hi' : i < j + 1 := (Std.Rco.mem_iff.mp hi).2
+    have hik : i < k + 1 := by omega
+    let v : R^[I] := basis.get ⟨i, hik⟩
+    let hij : R := Tensor.dot v w
+    h := h.set (QR.flatIdx (k + 1) k i j hik hj) hij
+    w := w - hij • v
+  return (w, h)
+
+/-- Step `j` (`j < m`) of a cycle: `z ← M vⱼ z`, `w ← A z w`, then `GMRES.mgs` on `w` (the
 coefficients `h[0, j], …, h[j, j]`), `hⱼ₊₁ⱼ = ‖w‖` stored at `(j + 1, j)`, `applyRotations` and
 `rotate`. If `hⱼ₊₁ⱼ = 0` (exactly) the step is a **lucky breakdown**: the result is `some converged`
 if the rotated diagonal `rⱼⱼ = h[j, j]` is nonzero and `some breakdown` if it is zero, and the
@@ -158,7 +177,7 @@ def step {m : ℕ} (A M : R^[I] → R^[I] → R^[I]) (j : ℕ) (hj : j < m) (s :
   let vj : R^[I] := basis.get ⟨j, by omega⟩
   let z : R^[I] := M vj z
   let w : R^[I] := A z w
-  let (w, h) := Arnoldi.mgs j hj basis w h
+  let (w, h) := mgs j hj basis w h
   let beta : R := RNorm.rnorm w
   let h := h.set (QR.flatIdx (m + 1) m (j + 1) j (by omega) hj) beta
   let h := applyRotations j hj cs sn h

@@ -7,26 +7,27 @@ public import SciLeanReborn.LinearAlgebra.Internal.Spec.Arnoldi
 /-!
 # Spec: the Lanczos recurrence at `ℝ` is the Theory recurrence
 
-The storage of `Impl.LinearAlgebra.Lanczos` is read as that of the Mathlib-only mirror in
-`Theory/Lanczos.lean` on `E := ℝ^[I]`, as `Spec/Arnoldi.lean` does for Arnoldi: the nested basis
-through `Arnoldi.basisN` (reused), and the coefficient vectors `α`, `β : ℝ^[k]` through `vecN`
-(entry `i` for `i < k`, `0` after); writes are `Function.update` (`vecN_set`). Every kernel at `ℝ`
-is its mirror, with no hypothesis on the data:
+`Impl.LinearAlgebra.lanczos` and `lanczosCoeffs` at `X := ℝ^[I]` compute `lanczosT` and
+`lanczosCoeffsT` of `Theory/Lanczos.lean` on `E := ℝ^[I]`. The storage of the Impl is read as that
+of the Mathlib-only mirror, as `Spec/Arnoldi.lean` does for Arnoldi: the basis `Vector (ℝ^[I])
+(k + 1)` through `Arnoldi.basisV` (reused), and the coefficient vectors `α`, `β : ℝ^[k]` through
+`vecN` (entry `i` for `i < k`, `0` after); writes are `Function.update` (`vecN_set`). Every kernel
+at `ℝ` is its mirror, with no hypothesis on the data:
 
-* `step_real`: `Lanczos.step` is `lanczosStepT` (`dot_eq_inner_tensor`, `rnorm_eq_norm_tensor`,
-  `req_real`, GAP(N16));
+* `step_real`: `Lanczos.step` is `lanczosStepT` (`inner_eq_inner_tensor`,
+  `innerNorm_eq_norm_tensor`, `CG.axpy_eq_add_smul`, `req_real`, GAP(N16));
 * `loop_real` and `coeffsLoop_real`: the two loops are `lanczosLoopT` and `lanczosCoeffsLoopT`
   (induction on the fuel, as `Arnoldi.loop_real`; the storing loop reads `vⱼ₋₁`, `βⱼ₋₁` from its
   storage as `lanczosLoopT` does);
-* `lanczos_real` and `lanczosCoeffs_real`: the vectors (`vec`, through `curry` of the `uncurry`
-  of the nested basis), `α`, `β` and `steps` of `Impl.LinearAlgebra.lanczos` and
+* `lanczos_real` and `lanczosCoeffs_real`: the vectors (`Lanczos.vec`, `basis[j]` of the `Array`
+  of the basis), `α`, `β` and `steps` of `Impl.LinearAlgebra.lanczos` and
   `lanczosCoeffs` are those of `lanczosT` and `lanczosCoeffsT`;
 * `lanczosCoeffs_eq`: at `ℝ`, `lanczosCoeffs A b k = (lanczos A b k).toLanczosCoeffs`, from
   `lanczosCoeffsT_eq` (the shared `step` makes the Impl equality hold at `Float` bit for bit; it is
   tested there, and proved here at `ℝ`);
 * `lanczos_eq_arnoldi`: the base theorem, from `lanczosT_eq_arnoldiT` and `arnoldi_real`. The
-  equality `l.basis = a.basis` of the `uncurry`ed nested bases is from equality of the rows
-  (`Tensor.ext` on `curry`, `uncurry_curry`).
+  equality `l.basis = a.basis` of the arrays is from their sizes and the equality of the vectors
+  (`Array.ext`).
 -/
 
 @[expose] public section
@@ -34,23 +35,7 @@ is its mirror, with no hypothesis on the data:
 namespace SciLeanReborn.Spec.LinearAlgebra.Lanczos
 
 open NumLean SciLeanReborn.Impl.LinearAlgebra SciLeanReborn.Theory.LinearAlgebra.Krylov
-open SciLeanReborn.Spec.LinearAlgebra.Arnoldi (basisN basisN_set basisN_init curry_uncurry
-  curry_zero get_zero_nested)
-
-/-! ### Nested tensors -/
-
-section Curry
-
-variable {X : Type} {I J : Type} {Ks : Type} {K : Type} {nX nI nJ : ℕ}
-  [HasDefaultFlatRepr X Ks] [ArrayType Ks K] [HasFlatRepr X Ks nX] [IndexType I nI]
-  [IndexType J nJ]
-
-/-- `uncurry` undoes `curry` (both reuse the storage). GAP(N19).
-Proof: routine (`rfl`). -/
-theorem uncurry_curry (x : Tensor X (I × J)) : x.curry.uncurry = x := by
-  cases x; rfl
-
-end Curry
+open SciLeanReborn.Spec.LinearAlgebra.Arnoldi (basisV basisV_set basisV_replicate)
 
 /-! ### Reading the coefficient vectors -/
 
@@ -106,12 +91,12 @@ theorem finvecEquiv_get (x : ℝ^[k]) (j : Fin k) : Tensor.finvecEquiv (K := ℝ
 /-! ### The kernels at `ℝ` -/
 
 /-- The Lanczos step at `ℝ` is `lanczosStepT`, for every operator and arguments.
-Proof: routine (`dot_eq_inner_tensor`, `rnorm_eq_norm_tensor`, `req_real`; `by_cases` on the
-Theory-form test `‖w‖ = 0`). -/
+Proof: routine (`inner_eq_inner_tensor`, `innerNorm_eq_norm_tensor`, `CG.axpy_eq_add_smul`,
+`req_real`; `by_cases` on the Theory-form test `‖w‖ = 0`). -/
 theorem step_real (A : ℝ^[I] → ℝ^[I]) (vPrev v : ℝ^[I]) (betaPrev : ℝ) :
     Impl.LinearAlgebra.Lanczos.step A vPrev v betaPrev = lanczosStepT A vPrev v betaPrev := by
-  simp only [Impl.LinearAlgebra.Lanczos.step, lanczosStepT, dot_eq_inner_tensor,
-    rnorm_eq_norm_tensor, req_real]
+  simp only [Impl.LinearAlgebra.Lanczos.step, lanczosStepT, inner_eq_inner_tensor,
+    innerNorm_eq_norm_tensor, CG.axpy_eq_add_smul, neg_smul, ← sub_eq_add_neg, req_real]
   by_cases hb : ‖A v - betaPrev • vPrev -
       @inner ℝ _ InnerProductSpace.toInner v (A v - betaPrev • vPrev) • v‖ = 0
   · simp only [hb, decide_true, ↓reduceIte]
@@ -121,24 +106,24 @@ theorem step_real (A : ℝ^[I] → ℝ^[I]) (vPrev v : ℝ^[I]) (betaPrev : ℝ)
 coefficient vectors.
 Proof: routine (induction on the fuel; `step_real`; `basisN_set`, `vecN_set`; `by_cases` on
 `j < k`, on `0 < j` for the values read from the storage and on the continuation flag). -/
-theorem loop_real [Inhabited ℝ] (A : ℝ^[I] → ℝ^[I]) :
-    ∀ (fuel j : ℕ) (basis : Tensor (ℝ^[I]) (Fin (k + 1))) (alpha beta : ℝ^[k]),
-      ((basisN (Impl.LinearAlgebra.Lanczos.loop A fuel j basis alpha beta).1),
+theorem loop_real (A : ℝ^[I] → ℝ^[I]) :
+    ∀ (fuel j : ℕ) (basis : Vector (ℝ^[I]) (k + 1)) (alpha beta : ℝ^[k]),
+      ((basisV (Impl.LinearAlgebra.Lanczos.loop A fuel j basis alpha beta).1),
           vecN (Impl.LinearAlgebra.Lanczos.loop A fuel j basis alpha beta).2.1,
           vecN (Impl.LinearAlgebra.Lanczos.loop A fuel j basis alpha beta).2.2.1,
           (Impl.LinearAlgebra.Lanczos.loop A fuel j basis alpha beta).2.2.2) =
-        lanczosLoopT A k fuel j (basisN basis) (vecN alpha) (vecN beta)
+        lanczosLoopT A k fuel j (basisV basis) (vecN alpha) (vecN beta)
   | 0, j, basis, alpha, beta => rfl
   | fuel + 1, j, basis, alpha, beta => by
     unfold Impl.LinearAlgebra.Lanczos.loop lanczosLoopT
     by_cases hj : j < k
     · simp only [hj, ↓reduceDIte, ↓reduceIte]
-      have hv : basisN basis j = basis.get ⟨j, by omega⟩ := by
-        simp [basisN, show j < k + 1 by omega]
-      have hvp : (if 0 < j then basisN basis (j - 1) else (0 : ℝ^[I])) =
-          (if h : 0 < j then basis.get ⟨j - 1, by omega⟩ else 0) := by
+      have hv : basisV basis j = basis[j] := by
+        simp [basisV, show j < k + 1 by omega]
+      have hvp : (if 0 < j then basisV basis (j - 1) else (0 : ℝ^[I])) =
+          (if h : 0 < j then basis[j - 1] else 0) := by
         by_cases h0 : 0 < j
-        · simp [h0, basisN, show j - 1 < k + 1 by omega]
+        · simp [h0, basisV, show j - 1 < k + 1 by omega]
         · simp [h0]
       have hbp : (if 0 < j then vecN beta (j - 1) else 0) =
           (if h : 0 < j then beta.get ⟨j - 1, by omega⟩ else 0) := by
@@ -147,14 +132,14 @@ theorem loop_real [Inhabited ℝ] (A : ℝ^[I] → ℝ^[I]) :
         · simp [h0]
       rw [hv, hvp, hbp, ← step_real]
       generalize Impl.LinearAlgebra.Lanczos.step A
-        (if h : 0 < j then basis.get ⟨j - 1, by omega⟩ else 0) (basis.get ⟨j, by omega⟩)
+        (if h : 0 < j then basis[j - 1] else 0) basis[j]
         (if h : 0 < j then beta.get ⟨j - 1, by omega⟩ else 0) = r
       obtain ⟨a, b, v', c⟩ := r
       rw [← vecN_set alpha j hj a, ← vecN_set beta j hj b]
       cases c
       · simp only [Bool.false_eq_true, ↓reduceIte]
       · simp only [↓reduceIte]
-        rw [← basisN_set basis (j + 1) (by omega) v']
+        rw [← basisV_set basis (j + 1) (by omega) v']
         exact loop_real A fuel (j + 1) _ _ _
     · simp only [hj, ↓reduceDIte, ↓reduceIte]
 
@@ -162,7 +147,7 @@ theorem loop_real [Inhabited ℝ] (A : ℝ^[I] → ℝ^[I]) :
 vectors and coefficient vectors.
 Proof: routine (induction on the fuel; `step_real`, `vecN_set`; `by_cases` on `j < k` and on the
 continuation flag). -/
-theorem coeffsLoop_real [Inhabited ℝ] (A : ℝ^[I] → ℝ^[I]) :
+theorem coeffsLoop_real (A : ℝ^[I] → ℝ^[I]) :
     ∀ (fuel j : ℕ) (vPrev v : ℝ^[I]) (betaPrev : ℝ) (alpha beta : ℝ^[k]),
       (vecN (Impl.LinearAlgebra.Lanczos.coeffsLoop A fuel j vPrev v betaPrev alpha beta).1,
           vecN (Impl.LinearAlgebra.Lanczos.coeffsLoop A fuel j vPrev v betaPrev alpha beta).2.1,
@@ -183,57 +168,58 @@ theorem coeffsLoop_real [Inhabited ℝ] (A : ℝ^[I] → ℝ^[I]) :
         exact coeffsLoop_real A fuel (j + 1) v v' b _ _
     · simp only [hj, ↓reduceDIte, ↓reduceIte]
 
-/-- The vector `vⱼ` of `l`: the body of the base `Lanczos.vec` (which this Spec cannot import),
-row `j` of `l.basis` through `curry`; `Lanczos.vec l j` is `vec l j` by definition.
-Proof: not applicable (definition). -/
-noncomputable def vec (l : SciLeanReborn.LinearAlgebra.Lanczos ℝ I k) (j : Fin (k + 1)) : ℝ^[I] :=
-  have : Inhabited ℝ := ⟨0⟩
-  l.basis.curry[j]
+/-- The vector `vⱼ` of a result built from a basis `Vector` is `basisV`.
+Proof: routine (`Vector.getElem_toArray`). -/
+theorem vec_mk (alpha beta : ℝ^[k]) (s : ℕ) (basis : Vector (ℝ^[I]) (k + 1)) (j : Fin (k + 1)) :
+    Impl.LinearAlgebra.Lanczos.vec
+        ({ alpha := alpha, beta := beta, steps := s, basis := basis.toArray,
+            basis_size := basis.size_toArray } : SciLeanReborn.LinearAlgebra.Lanczos ℝ (ℝ^[I]) k)
+        j = basisV basis j := by
+  simp [Impl.LinearAlgebra.Lanczos.vec, basisV, j.2]
 
-/-- `lanczos` at `ℝ` is `lanczosT` on `E := ℝ^[I]`: the vectors (`vec`, through `curry` of the
-`uncurry` of the nested basis), `α`, `β` (read entry by entry) and `steps`, for every operator,
-`b` and `k`.
-Proof: routine (`rnorm_eq_norm_tensor`, `req_real`; `by_cases` on `‖b‖ = 0`; `basisN_init`,
-`vecN_zero`, `loop_real`; `curry_uncurry`). -/
+/-- `lanczos` at `ℝ` is `lanczosT` on `E := ℝ^[I]`: the vectors (`Lanczos.vec`, `basis[j]`), `α`,
+`β` (read entry by entry) and `steps`, for every operator, `b` and `k`.
+Proof: routine (`innerNorm_eq_norm_tensor`, `req_real`; `by_cases` on `‖b‖ = 0`; `basisV_set`,
+`basisV_replicate`, `vecN_zero`, `loop_real`; `vec_mk`). -/
 theorem lanczos_real (A : ℝ^[I] → ℝ^[I]) (b : ℝ^[I]) (k : ℕ) :
-    (∀ j : Fin (k + 1), vec (Impl.LinearAlgebra.lanczos A b k) j = (lanczosT A b k).basis j) ∧
-      (∀ j : Fin k, (Impl.LinearAlgebra.lanczos A b k).alpha.get j = (lanczosT A b k).alpha j) ∧
-      (∀ j : Fin k, (Impl.LinearAlgebra.lanczos A b k).beta.get j = (lanczosT A b k).beta j) ∧
-      (Impl.LinearAlgebra.lanczos A b k).steps = (lanczosT A b k).steps := by
-  let _ : Inhabited ℝ := ⟨0⟩
+    (∀ j : Fin (k + 1), Impl.LinearAlgebra.Lanczos.vec (Impl.LinearAlgebra.lanczos (R := ℝ) A b k) j =
+        (lanczosT A b k).basis j) ∧
+      (∀ j : Fin k, (Impl.LinearAlgebra.lanczos (R := ℝ) A b k).alpha.get j = (lanczosT A b k).alpha j) ∧
+      (∀ j : Fin k, (Impl.LinearAlgebra.lanczos (R := ℝ) A b k).beta.get j = (lanczosT A b k).beta j) ∧
+      (Impl.LinearAlgebra.lanczos (R := ℝ) A b k).steps = (lanczosT A b k).steps := by
   unfold Impl.LinearAlgebra.lanczos lanczosT
-  simp only [rnorm_eq_norm_tensor, req_real]
+  simp only [innerNorm_eq_norm_tensor, req_real]
   by_cases hb : ‖b‖ = 0
   · simp only [hb, decide_true, ↓reduceIte]
     refine ⟨fun j => ?_, fun j => ?_, fun j => ?_, trivial⟩
-    · simp only [vec, curry_zero, Tensor.getElem_eq_get, get_zero_nested]
+    · simp [Impl.LinearAlgebra.Lanczos.vec]
     · rw [← Tensor.getElem_eq_get, Tensor.getElem_zero]
     · rw [← Tensor.getElem_eq_get, Tensor.getElem_zero]
   · simp only [hb, decide_false, Bool.false_eq_true, ↓reduceIte]
-    have hl := loop_real A k 0 (((0 : ℝ^[k + 1, I]).curry).set 0 ((1 / ‖b‖) • b))
+    have hl := loop_real A k 0 ((Vector.replicate (k + 1) (0 : ℝ^[I])).set 0 ((1 / ‖b‖) • b))
       (0 : ℝ^[k]) (0 : ℝ^[k])
-    rw [basisN_init, vecN_zero] at hl
-    rw [← hl]
-    generalize Impl.LinearAlgebra.Lanczos.loop A k 0 _ _ _ = r
-    obtain ⟨b', α', β', s⟩ := r
-    refine ⟨fun j => ?_, fun j => ?_, fun j => ?_, rfl⟩
-    · simp only [vec, curry_uncurry, basisN, j.2, ↓reduceDIte, Tensor.getElem_eq_get]
-    · simp only [vecN, j.2, ↓reduceDIte]
-    · simp only [vecN, j.2, ↓reduceDIte]
+    rw [basisV_set, basisV_replicate, vecN_zero] at hl
+    refine ⟨fun j => (vec_mk _ _ _ _ j).trans (by rw [← hl]), fun j => ?_, fun j => ?_,
+      by rw [← hl]⟩
+    · have h2 := congrArg (fun p => p.2.1 j) hl
+      simp only [vecN, j.2, ↓reduceDIte] at h2
+      exact h2
+    · have h3 := congrArg (fun p => p.2.2.1 j) hl
+      simp only [vecN, j.2, ↓reduceDIte] at h3
+      exact h3
 
 /-- `lanczosCoeffs` at `ℝ` is `lanczosCoeffsT`: `α`, `β` (read entry by entry) and `steps`, for
 every operator, `b` and `k`.
-Proof: routine (`rnorm_eq_norm_tensor`, `req_real`; `by_cases` on `‖b‖ = 0`; `vecN_zero`,
+Proof: routine (`innerNorm_eq_norm_tensor`, `req_real`; `by_cases` on `‖b‖ = 0`; `vecN_zero`,
 `coeffsLoop_real`). -/
 theorem lanczosCoeffs_real (A : ℝ^[I] → ℝ^[I]) (b : ℝ^[I]) (k : ℕ) :
-    (∀ j : Fin k, (Impl.LinearAlgebra.lanczosCoeffs A b k).alpha.get j =
+    (∀ j : Fin k, (Impl.LinearAlgebra.lanczosCoeffs (R := ℝ) A b k).alpha.get j =
         (lanczosCoeffsT A b k).alpha j) ∧
-      (∀ j : Fin k, (Impl.LinearAlgebra.lanczosCoeffs A b k).beta.get j =
+      (∀ j : Fin k, (Impl.LinearAlgebra.lanczosCoeffs (R := ℝ) A b k).beta.get j =
         (lanczosCoeffsT A b k).beta j) ∧
-      (Impl.LinearAlgebra.lanczosCoeffs A b k).steps = (lanczosCoeffsT A b k).steps := by
-  let _ : Inhabited ℝ := ⟨0⟩
+      (Impl.LinearAlgebra.lanczosCoeffs (R := ℝ) A b k).steps = (lanczosCoeffsT A b k).steps := by
   unfold Impl.LinearAlgebra.lanczosCoeffs lanczosCoeffsT
-  simp only [rnorm_eq_norm_tensor, req_real]
+  simp only [innerNorm_eq_norm_tensor, req_real]
   by_cases hb : ‖b‖ = 0
   · simp only [hb, decide_true, ↓reduceIte]
     refine ⟨fun j => ?_, fun j => ?_, trivial⟩
@@ -243,7 +229,7 @@ theorem lanczosCoeffs_real (A : ℝ^[I] → ℝ^[I]) (b : ℝ^[I]) (k : ℕ) :
     have hl := coeffsLoop_real A k 0 (0 : ℝ^[I]) ((1 / ‖b‖) • b) 0 (0 : ℝ^[k]) (0 : ℝ^[k])
     rw [vecN_zero] at hl
     rw [← hl]
-    generalize Impl.LinearAlgebra.Lanczos.coeffsLoop A k 0 _ _ _ _ _ = r
+    generalize Impl.LinearAlgebra.Lanczos.coeffsLoop (R := ℝ) A k 0 _ _ _ _ _ = r
     obtain ⟨α', β', s⟩ := r
     refine ⟨fun j => ?_, fun j => ?_, rfl⟩
     · simp only [vecN, j.2, ↓reduceDIte]
@@ -254,8 +240,8 @@ and `steps`, for every operator, `b` and `k`.
 Proof: routine (`lanczosCoeffs_real`, `lanczos_real` and `lanczosCoeffsT_eq`; two coefficient
 structures with equal `α`, `β` and `steps` are equal, tensors by `Tensor.ext`). -/
 theorem lanczosCoeffs_eq (A : ℝ^[I] → ℝ^[I]) (b : ℝ^[I]) (k : ℕ) :
-    Impl.LinearAlgebra.lanczosCoeffs A b k =
-      (Impl.LinearAlgebra.lanczos A b k).toLanczosCoeffs := by
+    Impl.LinearAlgebra.lanczosCoeffs (R := ℝ) A b k =
+      (Impl.LinearAlgebra.lanczos (R := ℝ) A b k).toLanczosCoeffs := by
   have hT := lanczosCoeffsT_eq A b k
   obtain ⟨ha, hb, hs⟩ := lanczosCoeffs_real A b k
   obtain ⟨-, ha', hb', hs'⟩ := lanczos_real A b k
@@ -286,11 +272,11 @@ basis, `α` is the diagonal and `β` the subdiagonal of `H̄ₖ`, and the square
 symmetric and tridiagonal; the storage-free `lanczosCoeffs` gives the same coefficients as
 `lanczos`.
 Proof: routine (`lanczosT_eq_arnoldiT`, with `Lanczos.lanczos_real`, `Arnoldi.arnoldi_real` and
-`Lanczos.lanczosCoeffs_eq`; the bases are equal because their rows are, through `Tensor.ext` on
-`curry` and `uncurry_curry`). -/
+`Lanczos.lanczosCoeffs_eq`; the bases are equal arrays because their sizes and vectors are,
+`Array.ext`). -/
 theorem lanczos_eq_arnoldi (A : ℝ^[I] →ₗ[ℝ] ℝ^[I]) (hA : A.IsSymmetric) (b : ℝ^[I]) (k : ℕ)
-    (l : SciLeanReborn.LinearAlgebra.Lanczos ℝ I k) (hl : Impl.LinearAlgebra.lanczos A b k = l)
-    (a : SciLeanReborn.LinearAlgebra.Arnoldi ℝ I k) (ha : Impl.LinearAlgebra.arnoldi A b k = a) :
+    (l : SciLeanReborn.LinearAlgebra.Lanczos ℝ (ℝ^[I]) k) (hl : Impl.LinearAlgebra.lanczos (R := ℝ) A b k = l)
+    (a : SciLeanReborn.LinearAlgebra.Arnoldi ℝ (ℝ^[I]) k) (ha : Impl.LinearAlgebra.arnoldi (K := ℝ) A b k = a) :
     l.steps = a.steps ∧ l.basis = a.basis ∧
       (∀ j : Fin k, Tensor.finvecEquiv (K := ℝ) l.alpha j =
         Tensor.matrixEquiv (K := ℝ) a.h j.castSucc j) ∧
@@ -299,28 +285,25 @@ theorem lanczos_eq_arnoldi (A : ℝ^[I] →ₗ[ℝ] ℝ^[I]) (hA : A.IsSymmetric
       (∀ i j : Fin k, Tensor.matrixEquiv (K := ℝ) a.h i.castSucc j =
         Tensor.matrixEquiv (K := ℝ) a.h j.castSucc i) ∧
       (∀ i j : Fin k, (i : ℕ) + 1 < j → Tensor.matrixEquiv (K := ℝ) a.h i.castSucc j = 0) ∧
-      Impl.LinearAlgebra.lanczosCoeffs A b k = l.toLanczosCoeffs := by
+      Impl.LinearAlgebra.lanczosCoeffs (R := ℝ) A b k = l.toLanczosCoeffs := by
   subst hl
   subst ha
   obtain ⟨hs, hb, hα, hβ, hsym, htri, -⟩ := lanczosT_eq_arnoldiT A hA b k
   obtain ⟨hv, hα', hβ', hst⟩ := Lanczos.lanczos_real (A : ℝ^[I] → ℝ^[I]) b k
   obtain ⟨hv2, hh, hst2⟩ := Arnoldi.arnoldi_real (A : ℝ^[I] → ℝ^[I]) b k
-  have hH : ∀ i j, Tensor.matrixEquiv (K := ℝ) (Impl.LinearAlgebra.arnoldi A b k).h i j =
+  have hH : ∀ i j, Tensor.matrixEquiv (K := ℝ) (Impl.LinearAlgebra.arnoldi (K := ℝ) A b k).h i j =
       (arnoldiT A b k).h i j := fun i j => congrFun (congrFun hh i) j
   refine ⟨?_, ?_, fun j => ?_, fun j => ?_, fun i j => ?_, fun i j hij => ?_,
     Lanczos.lanczosCoeffs_eq _ b k⟩
   · rw [hst, hs, ← hst2]
-  · have hc : (Impl.LinearAlgebra.lanczos A b k).basis.curry =
-        (Impl.LinearAlgebra.arnoldi A b k).basis.curry := by
-      refine Tensor.ext fun j => ?_
-      have h1 := hv j
-      have h2 := hv2 j
-      rw [hb] at h1
-      exact h1.trans h2.symm
-    calc (Impl.LinearAlgebra.lanczos A b k).basis
-        = (Impl.LinearAlgebra.lanczos A b k).basis.curry.uncurry := (Lanczos.uncurry_curry _).symm
-      _ = (Impl.LinearAlgebra.arnoldi A b k).basis.curry.uncurry := by rw [hc]
-      _ = (Impl.LinearAlgebra.arnoldi A b k).basis := Lanczos.uncurry_curry _
+  · refine Array.ext (by rw [SciLeanReborn.LinearAlgebra.Lanczos.basis_size,
+      SciLeanReborn.LinearAlgebra.Arnoldi.basis_size]) fun j h1 h2 => ?_
+    have hj : j < k + 1 := by
+      rwa [SciLeanReborn.LinearAlgebra.Lanczos.basis_size] at h1
+    have e1 := hv ⟨j, hj⟩
+    have e2 := hv2 ⟨j, hj⟩
+    rw [hb] at e1
+    exact e1.trans e2.symm
   · rw [Lanczos.finvecEquiv_get, hα' j, hα j, hH]
   · rw [Lanczos.finvecEquiv_get, hβ' j, hβ j, hH]
   · rw [hH, hH, hsym i j]

@@ -9,7 +9,8 @@ The types shared by the `Impl` and `Spec` modules and re-exported by
 `SciLeanReborn.LinearAlgebra`:
 
 * factorizations: `LU`, `Cholesky`, `QR`, `Hessenberg`, `Schur`, `SVD`;
-* Krylov decompositions: `Arnoldi`, `Lanczos` and its storage-free form `LanczosCoeffs`;
+* Krylov decompositions on a general state type `X`: `Arnoldi`, `Lanczos` and the storage-free
+  form `LanczosCoeffs`;
 * the options and results of the iterative methods: `Config`, `KrylovConfig`, `Status`, `Result`.
 
 Conventions. A matrix is `R^[I, J]` for index types `I` (rows) and `J` (columns), a vector is
@@ -118,24 +119,30 @@ structure SVD (R : Type) {Rs : Type} [RealModelOps R Rs] (I J : Type) {nI nJ : �
   iterations : ℕ
 
 /-- An Arnoldi decomposition of dimension `k`, started at a vector `b ≠ 0`: `A Vₖ = Vₖ₊₁ H̄ₖ`,
-where `Vₖ` has the orthonormal columns `v₀ = b / ‖b‖, …, vₖ₋₁`. Step `j` (`j < k`) computes
-column `j` of `H̄ₖ` from `A vⱼ` and, unless it breaks down, the next vector `vⱼ₊₁`. After `steps`
-steps the recurrence has produced `v₀, …, v_steps`, both without and with a breakdown:
+where `Vₖ` has the vectors `v₀ = b / ‖b‖, …, vₖ₋₁`, orthonormal for the inner product `⟪·, ·⟫` of
+the state type `X` (conjugate-linear in the first argument) and its norm `‖v‖ = √(re ⟪v, v⟫)`. The
+scalar `K` is that of the inner product (`K := R` for real vectors, `K := Complex64` over
+`R := Float` for complex ones); the binders `{Ks Kc nK}` are the tensor storage of `K`, which
+`h : K^[k + 1, k]` needs (GAP(N23)). Step `j` (`j < k`) computes column `j` of `H̄ₖ` from `A vⱼ`
+and, unless it breaks down, the next vector `vⱼ₊₁`. After `steps` steps the recurrence has
+produced `v₀, …, v_steps`, both without and with a breakdown:
 * without a breakdown, `steps = k` and the vectors are `v₀, …, vₖ`;
 * with a breakdown at step `steps < k`, `h[steps + 1, steps] = 0`: `A v_steps` lies in the span
   of `v₀, …, v_steps`, which is then an invariant subspace (the Krylov space `K_{steps+1}`).
-  Column `steps` of `h` still holds the coefficients of `A v_steps`; the rows of `basis` after
+  Column `steps` of `h` still holds the coefficients of `A v_steps`; the vectors of `basis` after
   `steps` and the columns of `h` after `steps` are zero.
 For `b = 0` everything is zero and `steps = 0`. -/
-structure Arnoldi (R : Type) {Rs : Type} [RealModelOps R Rs] (I : Type) {nI : ℕ}
-    [IndexType I nI] (k : ℕ) where
-  /-- The basis vectors, one per row: row `j` is `vⱼ` for `j ≤ steps` and zero after, so that
-  `basis` is `Vₖ₊₁ᵀ`. -/
-  basis : R^[k + 1, I]
+structure Arnoldi (K X : Type) {Ks Kc : Type} {nK : ℕ} [HasDefaultFlatRepr K Ks]
+    [ArrayType Ks Kc] [HasFlatRepr K Ks nK] (k : ℕ) where
+  /-- The basis vectors `v₀, …, vₖ`: entry `j` is `vⱼ` for `j ≤ steps` and zero after. -/
+  basis : Array X
+  /-- There are `k + 1` of them. -/
+  basis_size : basis.size = k + 1
   /-- The upper Hessenberg matrix `H̄ₖ` of size `(k + 1) × k`: column `j` holds the coefficients
-  of `A vⱼ = ∑ᵢ≤ⱼ₊₁ h[i, j] vᵢ`, so `h[j + 1, j] = ‖wⱼ‖` is the norm of the new vector before
+  of `A vⱼ = ∑ᵢ≤ⱼ₊₁ h[i, j] vᵢ`, with `h[i, j] = ⟪vᵢ, A vⱼ⟫` for `i ≤ j` (after the earlier
+  projections) and the real `h[j + 1, j] = ‖wⱼ‖`, the norm of the new vector before
   normalization. -/
-  h : R^[k + 1, k]
+  h : K^[k + 1, k]
   /-- Number of steps that produced a new vector, `steps ≤ k`; `steps < k` iff the recurrence
   broke down, at step `steps`. -/
   steps : ℕ
@@ -158,14 +165,17 @@ structure LanczosCoeffs (R : Type) {Rs : Type} [RealModelOps R Rs] (k : ℕ) whe
   exact eigenvalues). -/
   steps : ℕ
 
-/-- A Lanczos decomposition `A Vₖ = Vₖ₊₁ T̄ₖ` of dimension `k` of a symmetric matrix `A`: the
-coefficients of `LanczosCoeffs` together with the basis. There is a second structure rather than
-an optional basis, so that the storage-free form has no basis field at all and the types say
-which form a function returns. -/
-structure Lanczos (R : Type) {Rs : Type} [RealModelOps R Rs] (I : Type) {nI : ℕ}
-    [IndexType I nI] (k : ℕ) extends LanczosCoeffs R k where
-  /-- The basis vectors, one per row: row `j` is `vⱼ`, as in `Arnoldi.basis`. -/
-  basis : R^[k + 1, I]
+/-- A Lanczos decomposition `A Vₖ = Vₖ₊₁ T̄ₖ` of dimension `k` of a symmetric (real) operator `A`
+on a state type `X` with a real inner product: the coefficients of `LanczosCoeffs` together with
+the basis. There is a second structure rather than an optional basis, so that the storage-free form
+has no basis field at all and the types say which form a function returns. -/
+structure Lanczos (R : Type) {Rs : Type} [RealModelOps R Rs] (X : Type) (k : ℕ) extends
+    LanczosCoeffs R k where
+  /-- The basis vectors `v₀, …, vₖ`: entry `j` is `vⱼ` for `j ≤ steps` and zero after, as in
+  `Arnoldi.basis`. -/
+  basis : Array X
+  /-- There are `k + 1` of them. -/
+  basis_size : basis.size = k + 1
 
 /-- Tolerances and the iteration limit of the iterative methods: `Schur`, `SVD`, and the Krylov
 solver `gmres` (until it takes a `KrylovConfig` as `cg` does). Each field says which methods read

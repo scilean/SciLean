@@ -1942,7 +1942,7 @@ def arnoldiA6 : Float^[6, 6] := Tensor.ofFn fun ij : Fin 6 × Fin 6 =>
 /-- The Arnoldi relation residual `max |A Vₖ - Vₖ₊₁ H̄ₖ|`: over the columns `j < k` with
 `j ≤ steps` (the others are zero), the largest entry of `A vⱼ - Σᵢ h[i, j] vᵢ`. -/
 def arnoldiRelErr {n k : ℕ} (A : Float^[n] → Float^[n])
-    (a : SciLeanReborn.LinearAlgebra.Arnoldi Float (Fin n) k) : Float :=
+    (a : SciLeanReborn.LinearAlgebra.Arnoldi Float (Float^[n]) k) : Float :=
   (List.finRange k).foldl (fun e j =>
     if j.val ≤ a.steps then
       let w : Float^[n] := A (a.vec ⟨j.val, by omega⟩)
@@ -1952,7 +1952,7 @@ def arnoldiRelErr {n k : ℕ} (A : Float^[n] → Float^[n])
     else e) 0
 
 /-- The orthogonality defect `max |Vᵀ V - I|` over the vectors `v₀, …, v_steps` that exist. -/
-def arnoldiOrthErr {n k : ℕ} (a : SciLeanReborn.LinearAlgebra.Arnoldi Float (Fin n) k) : Float :=
+def arnoldiOrthErr {n k : ℕ} (a : SciLeanReborn.LinearAlgebra.Arnoldi Float (Float^[n]) k) : Float :=
   (List.finRange (k + 1)).foldl (fun e i =>
     (List.finRange (k + 1)).foldl (fun e j =>
       if i.val ≤ a.steps && j.val ≤ a.steps then
@@ -1960,9 +1960,9 @@ def arnoldiOrthErr {n k : ℕ} (a : SciLeanReborn.LinearAlgebra.Arnoldi Float (F
         max e (s - if i = j then 1 else 0).abs
       else e) e) 0
 
-/-- Whether the layout of `Arnoldi` holds exactly: the rows of the basis after `steps` are zero, the
+/-- Whether the layout of `Arnoldi` holds exactly: the vectors of the basis after `steps` are zero, the
 columns of `h` after `steps` are zero, and `h` is upper Hessenberg (zero below the subdiagonal). -/
-def arnoldiLayout {n k : ℕ} (a : SciLeanReborn.LinearAlgebra.Arnoldi Float (Fin n) k) : Bool :=
+def arnoldiLayout {n k : ℕ} (a : SciLeanReborn.LinearAlgebra.Arnoldi Float (Float^[n]) k) : Bool :=
   (List.finRange (k + 1)).all (fun i => i.val ≤ a.steps ||
     (List.finRange n).all fun r => (a.vec i)[r] == 0) &&
   (List.finRange (k + 1)).all fun i => (List.finRange k).all fun j =>
@@ -1971,7 +1971,7 @@ def arnoldiLayout {n k : ℕ} (a : SciLeanReborn.LinearAlgebra.Arnoldi Float (Fi
 /-- Compares `a.h` (`(k + 1) × k`) and the vectors `v₀, …, vₖ` of `a` with the reference lists
 (`H` by rows, `V` one vector per row) entry by entry at the absolute tolerance `tol`. -/
 def checkArnoldiRef {n k : ℕ} (pre : String)
-    (a : SciLeanReborn.LinearAlgebra.Arnoldi Float (Fin n) k) (Href Vref : List (List Float))
+    (a : SciLeanReborn.LinearAlgebra.Arnoldi Float (Float^[n]) k) (Href Vref : List (List Float))
     (tol : Float) : IO Unit := do
   for i in List.finRange (k + 1) do
     for j in List.finRange k do
@@ -2002,7 +2002,7 @@ reorthogonalizes), so the references are the NumPy 2.3.3 model of the same recur
   without applying `A` either. -/
 def checkArnoldiWith (pre : String)
     (arn : {n : ℕ} → (Float^[n] → Float^[n]) → Float^[n] → (k : ℕ) →
-      SciLeanReborn.LinearAlgebra.Arnoldi Float (Fin n) k) : IO Unit := do
+      SciLeanReborn.LinearAlgebra.Arnoldi Float (Float^[n]) k) : IO Unit := do
   -- the generic 6×6 matrix against the NumPy model
   let b6 : Float^[6] := ⊞[1.0, -2.0, 0.5, 3.0, -1.0, 2.0]
   let A6 : Float^[6] → Float^[6] := matVec arnoldiA6
@@ -2094,7 +2094,7 @@ def lanczosSym (n m : ℕ) (c d : Float) : Float^[n, n] := Tensor.ofFn fun ij : 
 `j ≤ steps`, the largest entry of `A vⱼ - βⱼ₋₁ vⱼ₋₁ - αⱼ vⱼ - βⱼ vⱼ₊₁` (no `vⱼ₋₁` term for
 `j = 0`). -/
 def lanczosRelErr {n k : ℕ} (A : Float^[n] → Float^[n])
-    (l : SciLeanReborn.LinearAlgebra.Lanczos Float (Fin n) k) : Float :=
+    (l : SciLeanReborn.LinearAlgebra.Lanczos Float (Float^[n]) k) : Float :=
   (List.finRange k).foldl (fun e j =>
     if j.val ≤ l.steps then
       let w : Float^[n] := A (l.vec ⟨j.val, by omega⟩)
@@ -2108,7 +2108,7 @@ def lanczosRelErr {n k : ℕ} (A : Float^[n] → Float^[n])
     else e) 0
 
 /-- The orthogonality defect `max |Vᵀ V - I|` over the vectors `v₀, …, v_steps` that exist. -/
-def lanczosOrthErr {n k : ℕ} (l : SciLeanReborn.LinearAlgebra.Lanczos Float (Fin n) k) : Float :=
+def lanczosOrthErr {n k : ℕ} (l : SciLeanReborn.LinearAlgebra.Lanczos Float (Float^[n]) k) : Float :=
   (List.finRange (k + 1)).foldl (fun e i =>
     (List.finRange (k + 1)).foldl (fun e j =>
       if i.val ≤ l.steps && j.val ≤ l.steps then
@@ -2116,9 +2116,9 @@ def lanczosOrthErr {n k : ℕ} (l : SciLeanReborn.LinearAlgebra.Lanczos Float (F
         max e (s - if i = j then 1 else 0).abs
       else e) e) 0
 
-/-- Whether the layout of `Lanczos` holds exactly: the rows of the basis after `steps` are zero,
+/-- Whether the layout of `Lanczos` holds exactly: the vectors of the basis after `steps` are zero,
 `α` is zero after index `steps` and `β` from index `steps` on. -/
-def lanczosLayout {n k : ℕ} (l : SciLeanReborn.LinearAlgebra.Lanczos Float (Fin n) k) : Bool :=
+def lanczosLayout {n k : ℕ} (l : SciLeanReborn.LinearAlgebra.Lanczos Float (Float^[n]) k) : Bool :=
   (List.finRange (k + 1)).all (fun i => i.val ≤ l.steps ||
     (List.finRange n).all fun r => (l.vec i)[r] == 0) &&
   (List.finRange k).all fun j =>
@@ -2133,8 +2133,8 @@ def lanczosCoeffsEq {k : ℕ} (c l : SciLeanReborn.LinearAlgebra.LanczosCoeffs F
 /-- The largest deviation of the Lanczos result `l` from the Arnoldi result `a` of the same
 operator and `b`: `|αⱼ - h[j, j]|`, `|βⱼ - h[j + 1, j]|`, `|βⱼ₋₁ - h[j - 1, j]|` (symmetry) and
 `|h[i, j]|` for `i + 1 < j` (`H` is tridiagonal). -/
-def lanczosArnoldiDiff {n k : ℕ} (l : SciLeanReborn.LinearAlgebra.Lanczos Float (Fin n) k)
-    (a : SciLeanReborn.LinearAlgebra.Arnoldi Float (Fin n) k) : Float :=
+def lanczosArnoldiDiff {n k : ℕ} (l : SciLeanReborn.LinearAlgebra.Lanczos Float (Float^[n]) k)
+    (a : SciLeanReborn.LinearAlgebra.Arnoldi Float (Float^[n]) k) : Float :=
   (List.finRange k).foldl (fun e j =>
     let e := max e (l.alpha[j] - a.h[((⟨j.val, by omega⟩ : Fin (k + 1)), j)]).abs
     let e := max e (l.beta[j] - a.h[((⟨j.val + 1, by omega⟩ : Fin (k + 1)), j)]).abs
@@ -2144,16 +2144,16 @@ def lanczosArnoldiDiff {n k : ℕ} (l : SciLeanReborn.LinearAlgebra.Lanczos Floa
     (List.finRange (k + 1)).foldl (fun e i =>
       if i.val + 1 < j.val then max e (a.h[(i, j)]).abs else e) e) 0
 
-/-- The largest entry of `Vₗ - Vₐ` over the rows `0, …, k` of the Lanczos and Arnoldi bases. -/
-def lanczosBasisDiff {n k : ℕ} (l : SciLeanReborn.LinearAlgebra.Lanczos Float (Fin n) k)
-    (a : SciLeanReborn.LinearAlgebra.Arnoldi Float (Fin n) k) : Float :=
+/-- The largest entry of `Vₗ - Vₐ` over the vectors `0, …, k` of the Lanczos and Arnoldi bases. -/
+def lanczosBasisDiff {n k : ℕ} (l : SciLeanReborn.LinearAlgebra.Lanczos Float (Float^[n]) k)
+    (a : SciLeanReborn.LinearAlgebra.Arnoldi Float (Float^[n]) k) : Float :=
   (List.finRange (k + 1)).foldl (fun e i =>
     (List.finRange n).foldl (fun e r => max e ((l.vec i)[r] - (a.vec i)[r]).abs) e) 0
 
 /-- The 8×8 case of `checkLanczosWith`. -/
 def checkLanczos8 (pre : String)
     (lan : {n : ℕ} → (Float^[n] → Float^[n]) → Float^[n] → (k : ℕ) →
-      SciLeanReborn.LinearAlgebra.Lanczos Float (Fin n) k)
+      SciLeanReborn.LinearAlgebra.Lanczos Float (Float^[n]) k)
     (lanC : {n : ℕ} → (Float^[n] → Float^[n]) → Float^[n] → (k : ℕ) →
       SciLeanReborn.LinearAlgebra.LanczosCoeffs Float k) : IO Unit := do
   -- the symmetric 8×8 matrix against the NumPy model
@@ -2191,11 +2191,11 @@ def checkLanczos8 (pre : String)
 /-- The 50×50 case of `checkLanczosWith`. -/
 def checkLanczos50 (pre : String)
     (lan : {n : ℕ} → (Float^[n] → Float^[n]) → Float^[n] → (k : ℕ) →
-      SciLeanReborn.LinearAlgebra.Lanczos Float (Fin n) k)
+      SciLeanReborn.LinearAlgebra.Lanczos Float (Float^[n]) k)
     (lanC : {n : ℕ} → (Float^[n] → Float^[n]) → Float^[n] → (k : ℕ) →
       SciLeanReborn.LinearAlgebra.LanczosCoeffs Float k)
     (arn : {n : ℕ} → (Float^[n] → Float^[n]) → Float^[n] → (k : ℕ) →
-      SciLeanReborn.LinearAlgebra.Arnoldi Float (Fin n) k) : IO Unit := do
+      SciLeanReborn.LinearAlgebra.Arnoldi Float (Float^[n]) k) : IO Unit := do
   -- the symmetric 50×50 matrix, `k = 20`
   let b50 : Float^[50] := Tensor.ofFn fun i : Fin 50 => i.val.toFloat - 20.0
   let A50 : Float^[50] → Float^[50] := matVec (lanczosSym 50 101 50.0 50.0)
@@ -2226,7 +2226,7 @@ def checkLanczos50 (pre : String)
 /-- The exact breakdown cases of `checkLanczosWith`. -/
 def checkLanczosBreakdown (pre : String)
     (lan : {n : ℕ} → (Float^[n] → Float^[n]) → Float^[n] → (k : ℕ) →
-      SciLeanReborn.LinearAlgebra.Lanczos Float (Fin n) k)
+      SciLeanReborn.LinearAlgebra.Lanczos Float (Float^[n]) k)
     (lanC : {n : ℕ} → (Float^[n] → Float^[n]) → Float^[n] → (k : ℕ) →
       SciLeanReborn.LinearAlgebra.LanczosCoeffs Float k) : IO Unit := do
   -- the exact breakdown: `diag(1, 1, 3, 3)`, `b = (1, 1, 1, 1)`, `k = 4`
@@ -2261,7 +2261,7 @@ def checkLanczosBreakdown (pre : String)
 /-- The `b = 0` and `k = 0` cases of `checkLanczosWith`. -/
 def checkLanczosDegenerate (pre : String)
     (lan : {n : ℕ} → (Float^[n] → Float^[n]) → Float^[n] → (k : ℕ) →
-      SciLeanReborn.LinearAlgebra.Lanczos Float (Fin n) k)
+      SciLeanReborn.LinearAlgebra.Lanczos Float (Float^[n]) k)
     (lanC : {n : ℕ} → (Float^[n] → Float^[n]) → Float^[n] → (k : ℕ) →
       SciLeanReborn.LinearAlgebra.LanczosCoeffs Float k) : IO Unit := do
   -- `b = 0` and `k = 0`, with an operator that would show if it were applied
@@ -2313,11 +2313,11 @@ reorthogonalizes), so the references are the NumPy 2.3.3 model of the same recur
   without applying `A` either, for both forms. -/
 def checkLanczosWith (pre : String)
     (lan : {n : ℕ} → (Float^[n] → Float^[n]) → Float^[n] → (k : ℕ) →
-      SciLeanReborn.LinearAlgebra.Lanczos Float (Fin n) k)
+      SciLeanReborn.LinearAlgebra.Lanczos Float (Float^[n]) k)
     (lanC : {n : ℕ} → (Float^[n] → Float^[n]) → Float^[n] → (k : ℕ) →
       SciLeanReborn.LinearAlgebra.LanczosCoeffs Float k)
     (arn : {n : ℕ} → (Float^[n] → Float^[n]) → Float^[n] → (k : ℕ) →
-      SciLeanReborn.LinearAlgebra.Arnoldi Float (Fin n) k) : IO Unit := do
+      SciLeanReborn.LinearAlgebra.Arnoldi Float (Float^[n]) k) : IO Unit := do
   checkLanczos8 pre lan lanC
   checkLanczos50 pre lan lanC arn
   checkLanczosBreakdown pre lan lanC
@@ -2339,7 +2339,7 @@ def zeroFrom {k : ℕ} (x : Float^[k]) (m : ℕ) : Bool :=
   (List.finRange k).all fun i => i.val < m || x[i] == 0
 
 /-- Whether the Ritz block `B` of the Arnoldi decomposition `a` is the leading block of `a.h`. -/
-def arnoldiBlockIsLeading {n k : ℕ} (a : SciLeanReborn.LinearAlgebra.Arnoldi Float (Fin n) k)
+def arnoldiBlockIsLeading {n k : ℕ} (a : SciLeanReborn.LinearAlgebra.Arnoldi Float (Float^[n]) k)
     (B : Float^[a.ritzSize, a.ritzSize]) : Bool :=
   have hm : a.ritzSize ≤ k := Nat.min_le_right _ _
   (List.finRange a.ritzSize).all fun i => (List.finRange a.ritzSize).all fun j =>
@@ -2378,10 +2378,10 @@ def checkRitzReal {k : ℕ} (name : String) (x : Float^[k]) (m : ℕ) (ref : Lis
 /-- Ritz block and Ritz value tests of the Arnoldi decomposition (`checkRitzWith`). -/
 def checkRitzArnoldi (pre : String)
     (arn : {n : ℕ} → (Float^[n] → Float^[n]) → Float^[n] → (k : ℕ) →
-      SciLeanReborn.LinearAlgebra.Arnoldi Float (Fin n) k)
-    (arnBlock : {n k : ℕ} → (a : SciLeanReborn.LinearAlgebra.Arnoldi Float (Fin n) k) →
+      SciLeanReborn.LinearAlgebra.Arnoldi Float (Float^[n]) k)
+    (arnBlock : {n k : ℕ} → (a : SciLeanReborn.LinearAlgebra.Arnoldi Float (Float^[n]) k) →
       Float^[a.ritzSize, a.ritzSize])
-    (arnRitz : {n k : ℕ} → SciLeanReborn.LinearAlgebra.Arnoldi Float (Fin n) k →
+    (arnRitz : {n k : ℕ} → SciLeanReborn.LinearAlgebra.Arnoldi Float (Float^[n]) k →
       SciLeanReborn.LinearAlgebra.Config Float → Float^[k] × Float^[k]) : IO Unit := do
   let cfg : SciLeanReborn.LinearAlgebra.Config Float := { tol := 2.220446049250313e-16 }
   -- the generic 6×6 matrix, `k = 4`: the eigenvalues of `H₄` (a complex pair and two real ones)
@@ -2413,10 +2413,10 @@ def checkRitzArnoldi (pre : String)
 /-- Ritz block and Ritz value tests of the Lanczos coefficients (`checkRitzWith`). -/
 def checkRitzLanczos (pre : String)
     (lan : {n : ℕ} → (Float^[n] → Float^[n]) → Float^[n] → (k : ℕ) →
-      SciLeanReborn.LinearAlgebra.Lanczos Float (Fin n) k)
+      SciLeanReborn.LinearAlgebra.Lanczos Float (Float^[n]) k)
     (lanBlock : {k : ℕ} → (c : SciLeanReborn.LinearAlgebra.LanczosCoeffs Float k) →
       Float^[c.ritzSize, c.ritzSize])
-    (lanRitz : {n k : ℕ} → SciLeanReborn.LinearAlgebra.Lanczos Float (Fin n) k →
+    (lanRitz : {n k : ℕ} → SciLeanReborn.LinearAlgebra.Lanczos Float (Float^[n]) k →
       SciLeanReborn.LinearAlgebra.Config Float → Float^[k])
     (lanCRitz : {k : ℕ} → SciLeanReborn.LinearAlgebra.LanczosCoeffs Float k →
       SciLeanReborn.LinearAlgebra.Config Float → Float^[k]) : IO Unit := do
@@ -2480,16 +2480,16 @@ by `Schur.eigenvalues`:
   sizes `m`, exact zeros after `m`, and `k = 0` (`m = 0`). -/
 def checkRitzWith (pre : String)
     (lan : {n : ℕ} → (Float^[n] → Float^[n]) → Float^[n] → (k : ℕ) →
-      SciLeanReborn.LinearAlgebra.Lanczos Float (Fin n) k)
+      SciLeanReborn.LinearAlgebra.Lanczos Float (Float^[n]) k)
     (arn : {n : ℕ} → (Float^[n] → Float^[n]) → Float^[n] → (k : ℕ) →
-      SciLeanReborn.LinearAlgebra.Arnoldi Float (Fin n) k)
-    (arnBlock : {n k : ℕ} → (a : SciLeanReborn.LinearAlgebra.Arnoldi Float (Fin n) k) →
+      SciLeanReborn.LinearAlgebra.Arnoldi Float (Float^[n]) k)
+    (arnBlock : {n k : ℕ} → (a : SciLeanReborn.LinearAlgebra.Arnoldi Float (Float^[n]) k) →
       Float^[a.ritzSize, a.ritzSize])
     (lanBlock : {k : ℕ} → (c : SciLeanReborn.LinearAlgebra.LanczosCoeffs Float k) →
       Float^[c.ritzSize, c.ritzSize])
-    (arnRitz : {n k : ℕ} → SciLeanReborn.LinearAlgebra.Arnoldi Float (Fin n) k →
+    (arnRitz : {n k : ℕ} → SciLeanReborn.LinearAlgebra.Arnoldi Float (Float^[n]) k →
       SciLeanReborn.LinearAlgebra.Config Float → Float^[k] × Float^[k])
-    (lanRitz : {n k : ℕ} → SciLeanReborn.LinearAlgebra.Lanczos Float (Fin n) k →
+    (lanRitz : {n k : ℕ} → SciLeanReborn.LinearAlgebra.Lanczos Float (Float^[n]) k →
       SciLeanReborn.LinearAlgebra.Config Float → Float^[k])
     (lanCRitz : {k : ℕ} → SciLeanReborn.LinearAlgebra.LanczosCoeffs Float k →
       SciLeanReborn.LinearAlgebra.Config Float → Float^[k]) : IO Unit := do

@@ -4,9 +4,10 @@ import SciLeanRebornTests.Check
 /-!
 # Krylov methods on a general state type `X` (generalization plan, Phase 2)
 
-`LinearAlgebra.cg` and `cgInPlace` take any `X` with `[AddGroupOps X] [SMul K X] [Axpy K X]
-[Inner K X]` and the scalar `K` of the inner product named at the call (`cg (K := Float) …`), and a
-`KrylovConfig` with an explicit `maxIter`. `SciLeanRebornTests/LinearAlgebra.lean` has the CG tests
+`LinearAlgebra.cg`, `cgInPlace`, `arnoldi`, `lanczos` and `lanczosCoeffs` take any `X` with
+`[AddGroupOps X] [SMul K X] [Axpy K X] [Inner K X]` and the scalar `K` of the inner product named at
+the call (`cg (K := Float) …`; Lanczos is real, `K = R`), and CG a `KrylovConfig` with an explicit
+`maxIter`. `SciLeanRebornTests/LinearAlgebra.lean` has the CG tests
 at `Float^[n]` (iteration counts, SciPy, breakdowns); this module has the call shapes at the other
 state types and the run-time tests.
 
@@ -26,6 +27,12 @@ state types and the run-time tests.
   `CG_C_X`) at `1e-10`. The same operator with `K := Float` is the real-symmetric form on `ℝ^{2n}`
   (the real part of the Hermitian product): it converges to the same `x`.
 * The in-place and pure forms agree bit for bit, and a `noncomputable` call at `ℝ^[I]` elaborates.
+* `arnoldi`, `lanczos`, `lanczosCoeffs` and the Ritz values: the call shapes at the same state types
+  (`K` named or fixed by the expected type; `lanczos` real only), and at run time the
+  block-diagonal product operator against the concatenated `Float^[12]` (`k = 6`: the same `steps`,
+  `h`, `α`, `β` and vectors to `1e-12`, `lanczosCoeffs` bit for bit the coefficients of `lanczos`)
+  and `arnoldi (K := Complex64)` on the Hermitian operator (`k = 5`: orthonormal vectors for the
+  Hermitian product and the Arnoldi relation to `1e-13`, a real positive subdiagonal).
 -/
 
 namespace SciLeanRebornTests.LinearAlgebraGeneral
@@ -99,6 +106,53 @@ noncomputable example (A : ℝ^[I] → ℝ^[I]) (b : ℝ^[I]) : Result ℝ (ℝ^
   cg (K := ℝ) A b 0 (.ofDim nI)
 noncomputable example (A : ℝ^[I] → ℝ^[I] → ℝ^[I]) (b x0 : ℝ^[I]) : Result ℝ (ℝ^[I]) :=
   cgInPlace (K := ℝ) A b x0 { rtol := 1e-10, maxIter := 5 * nI }
+
+/-! #### Arnoldi, Lanczos and the Ritz values
+
+`Float^[n]`: `checkArnoldiWith`, `checkLanczosWith`, `checkRitzWith`, `Examples.ritzValues`. `K`
+(Arnoldi) and `R` (Lanczos) are fixed by the expected type or named. -/
+
+example (A6 : Float^[6] → Float^[6]) (b : Float^[6]) : Arnoldi Float (Float^[6]) 4 := arnoldi A6 b 4
+example (A6 : Float^[6] → Float^[6]) (b : Float^[6]) : Float^[6] :=
+  (arnoldi (K := Float) A6 b 4).vec 2
+example (A6 : Float^[6] → Float^[6]) (b : Float^[6]) : Float^[4] × Float^[4] :=
+  (arnoldi (K := Float) A6 b 4).ritzValues
+example (A6 : Float^[6] → Float^[6]) (b : Float^[6]) :
+    Float^[(arnoldi (K := Float) A6 b 4).ritzSize, (arnoldi (K := Float) A6 b 4).ritzSize] :=
+  (arnoldi (K := Float) A6 b 4).ritzBlock
+example (A8 : Float^[8] → Float^[8]) (b : Float^[8]) : Lanczos Float (Float^[8]) 5 := lanczos A8 b 5
+example (A8 : Float^[8] → Float^[8]) (b : Float^[8]) : Float^[8] :=
+  (lanczos (R := Float) A8 b 5).vec 0
+example (A8 : Float^[8] → Float^[8]) (b : Float^[8]) : LanczosCoeffs Float 5 := lanczosCoeffs A8 b 5
+example (lap : Float^[20] → Float^[20]) : Float^[5] :=
+  (lanczos lap (Tensor.ofFn fun _ : Fin 20 => 1) 5).ritzValues
+example (A8 : Float^[8] → Float^[8]) (b : Float^[8]) : Float^[5] :=
+  (lanczosCoeffs A8 b 5).ritzValues { maxIter := 150 }
+
+/- Without `K` (and without an expected type) the call is stuck, as for `cg`:
+
+example (A6 : Float^[6] → Float^[6]) (b : Float^[6]) : Float^[6] := (arnoldi A6 b 4).vec 2
+-/
+
+example (A1 : Float^[I] → Float^[I]) (A2 : Float^[J] → Float^[J]) (b : Float^[I] × Float^[J]) :
+    Arnoldi Float (Float^[I] × Float^[J]) 3 :=
+  arnoldi (fun x => (A1 x.1, A2 x.2)) b 3
+example (A1 : Float^[I] → Float^[I]) (A2 : Float^[J] → Float^[J]) (b : Float^[I] × Float^[J]) :
+    Float^[3] :=
+  (lanczos (fun x => (A1 x.1, A2 x.2)) b 3).ritzValues
+example (S : Float^[I, J] → Float^[I, J]) (b : Float^[I, J]) : Arnoldi Float (Float^[I, J]) 3 :=
+  arnoldi S b 3
+example (S : Float^[I, J] → Float^[I, J]) (b : Float^[I, J]) : Lanczos Float (Float^[I, J]) 3 :=
+  lanczos S b 3
+example (A : Complex64^[I] → Complex64^[I]) (b : Complex64^[I]) :
+    Arnoldi Complex64 (Complex64^[I]) 4 :=
+  arnoldi A b 4
+example (A : Complex64^[I] → Complex64^[I]) (b : Complex64^[I]) : Complex64^[5, 4] :=
+  (arnoldi (K := Complex64) A b 4).h
+example (A : Complex64^[I] → Complex64^[I]) (b : Complex64^[I]) : Complex64^[I] :=
+  (arnoldi (K := Complex64) A b 4).vec 1
+noncomputable example (A : ℝ^[I] → ℝ^[I]) (b : ℝ^[I]) : Arnoldi ℝ (ℝ^[I]) 3 := arnoldi A b 3
+noncomputable example (A : ℝ^[I] → ℝ^[I]) (b : ℝ^[I]) : ℝ^[3] := (lanczos A b 3).ritzValues
 
 end Calls
 
@@ -296,10 +350,67 @@ def checkComplex : IO Unit := do
   expect "cg Complex64 preconditioned: x = numpy.linalg.solve to 1e-10" (cDev rpre.x ≤ 1e-10)
     s!"{cDev rpre.x}"
 
+
+/-! #### Arnoldi and Lanczos on a product and on complex vectors -/
+
+/-- The largest deviation between a product vector and its concatenation. -/
+def prodDiff (x : Float^[5] × Float^[7]) (y : Float^[12]) : Float :=
+  max (maxAbs (Tensor.ofFn fun i : Fin 5 => x.1[i] - y[(⟨i.val, by omega⟩ : Fin 12)]))
+    (maxAbs (Tensor.ofFn fun j : Fin 7 => x.2[j] - y[(⟨5 + j.val, by omega⟩ : Fin 12)]))
+
+/-- `arnoldi` and `lanczos` on the block-diagonal product operator against the same operator on
+the concatenated `Float^[12]`, `k = 6`: the same `steps`, `h`, `α`, `β` and vectors to `1e-12`, and
+`lanczosCoeffs` equal to the coefficients of `lanczos` bit for bit. -/
+def checkKrylovProduct : IO Unit := do
+  let b : Float^[5] × Float^[7] :=
+    (Tensor.ofFn fun i : Fin 5 => bEntry i.val, Tensor.ofFn fun j : Fin 7 => bEntry (5 + j.val))
+  let bf : Float^[12] := Tensor.ofFn fun k : Fin 12 => bEntry k.val
+  let ap := arnoldi (K := Float) blockProd b 6
+  let af := arnoldi (K := Float) blockFlat bf 6
+  expect "arnoldi product = flat: steps" (ap.steps == 6 && af.steps == 6)
+    s!"{ap.steps}, {af.steps}"
+  let dh := (List.finRange 7).foldl (fun m i => (List.finRange 6).foldl (fun m j =>
+    max m (ap.h[(i, j)] - af.h[(i, j)]).abs) m) 0
+  let dv := (List.finRange 7).foldl (fun m i => max m (prodDiff (ap.vec i) (af.vec i))) 0
+  expect "arnoldi product = flat: h, V within 1e-12" (dh ≤ 1e-12 && dv ≤ 1e-12) s!"{dh}, {dv}"
+  let lp := lanczos (R := Float) blockProd b 6
+  let lf := lanczos (R := Float) blockFlat bf 6
+  expect "lanczos product = flat: steps" (lp.steps == lf.steps) s!"{lp.steps}, {lf.steps}"
+  let dc := (List.finRange 6).foldl (fun m j =>
+    max m (max (lp.alpha[j] - lf.alpha[j]).abs (lp.beta[j] - lf.beta[j]).abs)) 0
+  let dl := (List.finRange 7).foldl (fun m i => max m (prodDiff (lp.vec i) (lf.vec i))) 0
+  expect "lanczos product = flat: α, β, V within 1e-12" (dc ≤ 1e-12 && dl ≤ 1e-12)
+    s!"{dc}, {dl}"
+  let cp := lanczosCoeffs (R := Float) blockProd b 6
+  expect "lanczosCoeffs product = lanczos (bit for bit)" (cp.steps == lp.steps &&
+    (List.finRange 6).all fun j => cp.alpha[j] == lp.alpha[j] && cp.beta[j] == lp.beta[j])
+
+/-- `arnoldi (K := Complex64)` on the Hermitian operator, `k = 5`: no breakdown, the vectors are
+orthonormal for the Hermitian product (`max |⟪vᵢ, vⱼ⟫ - δᵢⱼ| ≤ 1e-13`), the relation
+`H vⱼ = Σᵢ hᵢⱼ vᵢ` holds to `1e-13`, and the subdiagonal is real and positive. -/
+def checkArnoldiComplex : IO Unit := do
+  let a := arnoldi (K := Complex64) hermitian cB 5
+  expect "arnoldi Complex64 steps" (a.steps == 5) s!"{a.steps}"
+  let orth := (List.finRange 6).foldl (fun m i => (List.finRange 6).foldl (fun m j =>
+    let z : Complex64 := inner Complex64 (a.vec i) (a.vec j)
+    let e := max (z.re - if i = j then 1 else 0).abs z.im.abs
+    max m e) m) 0
+  expect "arnoldi Complex64 max |⟪vᵢ, vⱼ⟫ - δᵢⱼ|" (orth ≤ 1e-13) s!"{orth}"
+  let rel := (List.finRange 5).foldl (fun m j =>
+    let s := (List.finRange 6).foldl (fun s i => s + a.h[(i, j)] • a.vec i) (0 : Complex64^[8])
+    max m (RNorm.rnorm (hermitian (a.vec ⟨j.val, by omega⟩) - s))) 0
+  expect "arnoldi Complex64 max ‖H vⱼ - Σ hᵢⱼ vᵢ‖" (rel ≤ 1e-13) s!"{rel}"
+  let sub := (List.finRange 5).all fun j =>
+    let z := a.h[((⟨j.val + 1, by omega⟩ : Fin 6), j)]
+    z.im == 0 && 0 < z.re
+  expect "arnoldi Complex64 subdiagonal real and positive" sub
+
 /-- Runs the tests of this module; throws on failure. -/
 def run : IO Unit := do
   checkProduct
   checkMatrix
   checkComplex
+  checkKrylovProduct
+  checkArnoldiComplex
 
 end SciLeanRebornTests.LinearAlgebraGeneral

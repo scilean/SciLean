@@ -30,7 +30,7 @@ them (what they compute and what they guarantee).
 | Direct solves | `Direct` | `DirectSpec` | LU, triangular, tridiagonal and cyclic tridiagonal systems, Cholesky |
 | Least squares | `LeastSquares` | `LeastSquaresSpec` | Householder QR, Givens rotations, `lstsq` |
 | Eigenvalues and SVD | `Eigen` | `EigenSpec` | Hessenberg reduction, real Schur form, eigenvalues, SVD and truncation, minimum-norm least squares |
-| Krylov subspaces | `Krylov` | `KrylovSpec` | Arnoldi, Lanczos, Ritz values, matrix-free |
+| Krylov subspaces | `Krylov` | `KrylovSpec` | Arnoldi, Lanczos, Ritz values, matrix-free on a general `X` |
 | Krylov solvers | `Iterative` | `IterativeSpec` | preconditioned CG and restarted GMRES, matrix-free |
 
 The directory `LinearAlgebra/Internal/` holds the machine-written implementations (`Impl`), the

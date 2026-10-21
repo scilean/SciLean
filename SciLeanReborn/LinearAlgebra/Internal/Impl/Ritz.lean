@@ -11,7 +11,8 @@ public import SciLeanReborn.LinearAlgebra.Internal.Impl.SVD
 /-!
 # Ritz blocks and Ritz values
 
-Design §5.1. The Ritz values of an Arnoldi or Lanczos decomposition are the eigenvalues of the
+Design §5.1. The Ritz values of a real Arnoldi (`K = R`) or Lanczos decomposition, on any state type
+`X` (only `h`, `α`, `β` and `steps` are read), are the eigenvalues of the
 leading `m × m` block of `H̄ₖ` or `Tₖ`, `m = min (steps + 1) k` (`Ritz.size`): `k` without a
 breakdown, `steps + 1` after one (the matrix of `A` on the invariant Krylov space). They are
 computed by `schur` of that block (Phase 4) and read by `Schur.eigenvalues`.
@@ -87,18 +88,18 @@ end Ritz
 
 namespace Arnoldi
 
-variable {I : Type} {nI : ℕ} [IndexType I nI]
+variable {X : Type}
 
-/-- The Ritz block of `a`: the leading `m × m` block of `a.h`, `m = Ritz.size a.steps k`
+/-- The Ritz block of a real `a` (`K = R`): the leading `m × m` block of `a.h`, `m = Ritz.size a.steps k`
 (`Ritz.hessBlock`); entry `(i, j)` is `a.h[i, j]`. After a breakdown it is the matrix of `A` on the
 invariant Krylov space. -/
-def ritzBlock {k : ℕ} (a : Arnoldi R I k) : R^[Ritz.size a.steps k, Ritz.size a.steps k] :=
+def ritzBlock {k : ℕ} (a : Arnoldi R X k) : R^[Ritz.size a.steps k, Ritz.size a.steps k] :=
   Ritz.hessBlock k (Ritz.size a.steps k) (Ritz.size_le a.steps k) a.h
 
-/-- The Ritz values of `a`: `(re, im)` of `Schur.eigenvalues (schur a.ritzBlock cfg)` in its order
+/-- The Ritz values of a real `a` (`K = R`; `schur` is the real Schur form): `(re, im)` of `Schur.eigenvalues (schur a.ritzBlock cfg)` in its order
 (conjugate pairs adjacent) in the entries `i < m`, `m = Ritz.size a.steps k`, and `0` from `m`
 on. -/
-def ritzValues {k : ℕ} (a : Arnoldi R I k)
+def ritzValues {k : ℕ} (a : Arnoldi R X k)
     (cfg : SciLeanReborn.LinearAlgebra.Config R := {}) : R^[k] × R^[k] :=
   let m := Ritz.size a.steps k
   let ev : R^[m] × R^[m] := Schur.eigenvalues (schur (ritzBlock a) cfg)
