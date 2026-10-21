@@ -24,12 +24,27 @@ bundle:
    `solveTridiagonal`, the component-wise WRMS error norm, finite-difference Jacobians).
 3. Stays `R^[I]`: genuinely coordinate-based (dense matrices, root finding in `R^[n]`, …).
 
-## Map of the sections that later steps fill
+## Sections, as built
 
-* `Instances` and `Values` (this step; `Values` is generalized in the library by phase-1/s1, Phase 3
-  does its Spec and tests);
-* `LinearAlgebra` (Phase 2), `Values` Spec (Phase 3), `ODE` (Phase 4);
-* `ODE.Implicit`, `RootFinding`, `FinDiff` (Phase 5), `Optim` (Phase 6).
+The area sections end with `Calls`: `example`s at `Float^[n]` (the call shapes of the tests and of
+`Examples`), `Float^[I] × Float^[J]`, `Float^[I, J]`, `Complex64^[I]` over `Float` and `ℝ^[I]`.
+The section comments record the findings; `ai/notes/scilean_reborn_generalization_plan.md`,
+`## Questions for review`, collects them. The `sorry` bodies (26) are listed there.
+* `Instances`: `inferInstance` checks of the mixins and of the flat representations, with the
+  missing ones commented out. No `sorry`.
+* `Values`: `Quad.Rule.apply`, `Quad.integrate`, `Interp.interp1D` and `solveTridiagonal` at
+  general values (generalized in the library by phase-1/s1; Phase 3 does their Spec and tests).
+  No `sorry`.
+* `LinearAlgebra` (Phase 2): `KrylovConfig`, `cg`, `gmres` and their in-place forms,
+  `Arnoldi K X k`, `Lanczos R X k`, the basis accessors and the Ritz values. 5 `sorry` bodies.
+* `ODE` (Phase 4): `CopyInto`, `ErrorNorm` (`wrms`, `normwise`, `Default`), `step`, `stepError`,
+  `errorNorm`, `solve`, `solveFixed`, `Result.eval`, `solveUntil` and the final-state solvers.
+  9 `sorry` bodies.
+* `ODE.Implicit` (Phase 5): `StageSolver R X σ`, `stepImplicit`, `stepBDF2`, the implicit solvers
+  and the adapters `StageSolver.dense` and `StageSolver.krylov`. 8 `sorry` bodies.
+* `RootFinding` (Phase 5): `newtonKrylov(InPlace)`. 1 `sorry` body.
+* `FinDiff` (Phase 5): `Derivatives.jvp(InPlace)`. 2 `sorry` bodies.
+* `Optim` (Phase 6): `minimize` on `X`, the split of `Method` and `minimizeBFGS`. 1 `sorry` body.
 -/
 
 namespace SciLeanReborn.Skeleton
@@ -611,7 +626,7 @@ changes to "the error norm (`ErrorNorm`)" (the removed sentence is quoted at `Er
 ### The in-place copy mixin
 
 `Impl.ODE.copyInto` is `R^[I]` only and NumLean 2be7e9c has no in-place copy mixin. `CopyInto X`
-below is a local proposal, `GAP(N19)` (s11 records it in `design.md` §12): `copyInto x dst` is the
+below is a local proposal, `GAP(N20)` (`design.md` §12): `copyInto x dst` is the
 value of `x` written into `dst`, whose old contents are never read, and `dst` is reused when it is
 unique. Instances: tensors (the `TensorType.copySlice` code of `Impl.ODE.copyInto`, for any element
 storage, so also `Complex64^[I]`), products (componentwise).
@@ -622,7 +637,8 @@ open SciLeanReborn.Impl.LinearAlgebra (rabs rmax)
 
 /-- The value of `x` written into `dst`: the result is `x`. The old contents of `dst` are never
 read (a `0 • dst` would turn a `NaN` there into `NaN`), and the buffer of `dst` is reused when it
-is unique; `x` is only read. A local proposal for NumLean (`GAP(N19)`: no in-place copy mixin). -/
+is unique; `x` is only read. A local proposal for NumLean (`GAP(N20)`: no in-place copy
+mixin). -/
 class CopyInto (X : Type) where
   /-- `copyInto x dst`: `x` written into `dst`. -/
   copyInto : X → X → X
