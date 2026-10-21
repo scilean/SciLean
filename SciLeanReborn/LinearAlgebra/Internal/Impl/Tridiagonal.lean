@@ -37,7 +37,7 @@ namespace Tridiagonal
 super-diagonal `upper`; `lower[0]` and `upper[n-1]` are ignored. Returns `none` on a zero
 pivot. -/
 def solve {n : ℕ} {Y : Type} {nY : ℕ} [HasDefaultFlatRepr Y Rs] [HasFlatRepr Y Rs nY]
-    [ValueSpace Y R] (lower diag upper : R^[n]) (b : Y^[n]) : Option (Y^[n]) :=
+    [AddGroupOps Y] [SMul R Y] (lower diag upper : R^[n]) (b : Y^[n]) : Option (Y^[n]) :=
   letI : Inhabited R := ⟨0⟩
   letI : Inhabited Y := ⟨0⟩
   let r : Option (R^[n] × Y^[n]) := Id.run do
@@ -77,7 +77,7 @@ For `m ≥ 2` the block `T` of rows and columns `1…m-1` is solved twice (`T z 
 in `Y` and `T w = r` with values in `R`, `r` the column `A[1…, 0]`), then
 `α = d₀ − u₀ w₁ − l₀ w_{m-1}`, `x₀ = (b₀ − u₀ • z₁ − l₀ • z_{m-1})/α` and `xᵢ = zᵢ − wᵢ • x₀`. -/
 def solveCyclic {m : ℕ} {Y : Type} {nY : ℕ} [HasDefaultFlatRepr Y Rs] [HasFlatRepr Y Rs nY]
-    [ValueSpace Y R] (lower diag upper : R^[m]) (b : Y^[m]) : Option (Y^[m]) :=
+    [AddGroupOps Y] [SMul R Y] (lower diag upper : R^[m]) (b : Y^[m]) : Option (Y^[m]) :=
   letI : Inhabited R := ⟨0⟩
   letI : Inhabited Y := ⟨0⟩
   if h0 : m = 0 then some (Tensor.ofFn fun i : Fin m => absurd i.2 (by omega))

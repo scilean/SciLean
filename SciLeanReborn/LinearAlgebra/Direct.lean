@@ -89,7 +89,7 @@ moments). `none` when a pivot of the forward sweep is exactly zero; this does no
 strictly row diagonally dominant systems. -/
 -- GAP(N18): the pivot test `βᵢ = 0` should be `|βᵢ| ≤ machinePrec · (|lᵢ| |c'ᵢ₋₁| + |dᵢ|)`.
 def solveTridiagonal {n : ℕ} {Y : Type} {nY : ℕ} [HasDefaultFlatRepr Y Rs]
-    [HasFlatRepr Y Rs nY] [ValueSpace Y R] (lower diag upper : R^[n]) (b : Y^[n]) :
+    [HasFlatRepr Y Rs nY] [AddGroupOps Y] [SMul R Y] (lower diag upper : R^[n]) (b : Y^[n]) :
     Option (Y^[n]) :=
   Impl.LinearAlgebra.Tridiagonal.solve lower diag upper b
 
@@ -101,7 +101,7 @@ not happen when `|lower i| + |upper i| < |diag i|` in every row. -/
 -- be `|s| ≤ machinePrec · (|d₀| + |l₀| + |u₀|)`, and the bordering pivot test `α = 0` should be
 -- `|α| ≤ machinePrec · (|d₀| + |u₀ w₁| + |l₀ w_{m-1}|)`.
 def solveCyclicTridiagonal {m : ℕ} {Y : Type} {nY : ℕ} [HasDefaultFlatRepr Y Rs]
-    [HasFlatRepr Y Rs nY] [ValueSpace Y R] (lower diag upper : R^[m]) (b : Y^[m]) :
+    [HasFlatRepr Y Rs nY] [AddGroupOps Y] [SMul R Y] (lower diag upper : R^[m]) (b : Y^[m]) :
     Option (Y^[m]) :=
   Impl.LinearAlgebra.Tridiagonal.solveCyclic lower diag upper b
 

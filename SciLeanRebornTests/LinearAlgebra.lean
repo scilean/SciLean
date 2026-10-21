@@ -482,7 +482,7 @@ def triBands (n : ℕ) : Float^[n] × Float^[n] × Float^[n] × Float^[n] :=
 /-- Row `i` of `A x`, for the (cyclic if `cyclic`) tridiagonal matrix with bands `l`, `d`, `u`,
 for values in a type with `+` and scalar multiplication by `Float`. -/
 def triRow {n : ℕ} {Y : Type} {Rs : Type} {nY : ℕ} [RealModelOps Float Rs]
-    [HasDefaultFlatRepr Y Rs] [HasFlatRepr Y Rs nY] [ValueSpace Y Float] (cyclic : Bool) (l d u :
+    [HasDefaultFlatRepr Y Rs] [HasFlatRepr Y Rs nY] [AddGroupOps Y] [SMul Float Y] (cyclic : Bool) (l d u :
         Float^[n]) (x : Y^[n]) (i : Fin n) : Y :=
   letI : Inhabited Y := ⟨0⟩
   let prev : Y :=

@@ -19,8 +19,8 @@ the forward sweep's three mutable variables) with their bodies given
 abstractly: `fwd_inv` (the forward sweep: for every row `i < k` the pivot `βᵢ` is nonzero and
 `c'ᵢ`, `g'ᵢ` are those of the recurrence, as long as no zero pivot was flagged), `fwd_ok` (under
 dominance no pivot is zero: `|c'ᵢ| ≤ 1` and `|βᵢ| > |uᵢ|`) and `bwd_inv` (the back substitution:
-`xᵢ = g'ᵢ − c'ᵢ • xᵢ₊₁`, `xₙ₋₁ = g'ₙ₋₁`). These are stated for any `ValueSpace`; the final
-algebra (`triApply_eq_of_thomas`) is done in a Mathlib module, and the `ValueSpace` operations of
+`xᵢ = g'ᵢ − c'ᵢ • xᵢ₊₁`, `xₙ₋₁ = g'ₙ₋₁`). These are stated for any `Y` with `AddGroupOps` and `SMul ℝ`; the final
+algebra (`triApply_eq_of_thomas`) is done in a Mathlib module, and the `AddGroupOps` and `SMul` operations of
 `ℝ^[J]` and `ℝ` are those of the module by definition.
 
 The cyclic variant: `cycApply l d u x i` is row `i` of the cyclic matrix (`lᵢ` at column
@@ -84,7 +84,7 @@ theorem forAllIn'_rco_result₃ {β γ δ : Type} (lo hi : ℕ) (hle : lo ≤ hi
   exact h
 
 variable {Y : Type} {nY : ℕ} [HasDefaultFlatRepr Y (Array ℝ)] [HasFlatRepr Y (Array ℝ) nY]
-  [ValueSpace Y ℝ]
+  [AddGroupOps Y] [SMul ℝ Y]
 
 /-- The pivot `βᵢ` of the forward sweep, read from the current `c'`: `β₀ = d₀` and
 `βᵢ = dᵢ − lᵢ c'ᵢ₋₁`. -/
@@ -101,6 +101,7 @@ theorem pivot_set (lower diag c : ℝ^[n]) (k : ℕ) (hk : k < n) (v : ℝ) (i :
   · rw [get_set_of_ne _ _ (by intro e; simp only [Fin.mk.injEq] at e; omega)]
   · rfl
 
+omit [SMul ℝ Y] in
 /-- Reading the previous row `g'ᵢ₋₁` (or `0` for `i = 0`) is not affected by a write at a row
 `k ≥ i`.
 Proof: routine. -/
@@ -366,8 +367,8 @@ theorem triApply_eq_of_thomas {Y : Type} [AddCommGroup Y] [Module ℝ Y]
 
 /-- A result `some x` of the Thomas solve solves the tridiagonal system, for values in `ℝ^[J]`:
 every row of `triApply` of `x` equals the right-hand side.
-Proof: routine (`solve_loops`, then `triApply_eq_of_thomas` row by row; the `ValueSpace`
-operations of `ℝ^[J]` are those of the module). -/
+Proof: routine (`solve_loops`, then `triApply_eq_of_thomas` row by row; the `AddGroupOps` and
+`SMul` operations of `ℝ^[J]` are those of the module). -/
 theorem solve_spec {J : Type} {nJ : ℕ} [IndexType J nJ] (lower diag upper : ℝ^[n])
     (b x : (ℝ^[J])^[n]) (h : Tridiagonal.solve lower diag upper b = some x) (i : Fin n) :
     triApply (lower[·]) (diag[·]) (upper[·]) (x[·]) i = b[i] := by
@@ -405,7 +406,7 @@ if `|lᵢ|` (for `0 < i`) plus `|uᵢ|` (for `i + 1 < n`) is less than `|dᵢ|` 
 is zero and the result is `some`.
 Proof: routine (`fwd_ok`; the result is `some` iff the forward sweep's flag is set). -/
 theorem solve_isSome_of_dominant {Y : Type} {nY : ℕ} [HasDefaultFlatRepr Y (Array ℝ)]
-    [HasFlatRepr Y (Array ℝ) nY] [ValueSpace Y ℝ] (lower diag upper : ℝ^[n]) (b : Y^[n])
+    [HasFlatRepr Y (Array ℝ) nY] [AddGroupOps Y] [SMul ℝ Y] (lower diag upper : ℝ^[n]) (b : Y^[n])
     (hdom : ∀ i : Fin n, (if 0 < (i : ℕ) then |lower[i]| else 0) +
       (if (i : ℕ) + 1 < n then |upper[i]| else 0) < |diag[i]|) :
     (Tridiagonal.solve lower diag upper b).isSome := by
@@ -721,7 +722,7 @@ Proof: routine (`m = 1`: `|d₀| > |l₀ + u₀|`; `m ≥ 2`: the block is domin
 succeed (`solve_isSome_of_dominant`), and `|wⱼ| < 1` (`border_abs_lt_one`) gives `α ≠ 0`
 (`alpha_ne_zero`)). -/
 theorem solveCyclic_isSome_of_dominant {m : ℕ} {Y : Type} {nY : ℕ} [HasDefaultFlatRepr Y (Array ℝ)]
-    [HasFlatRepr Y (Array ℝ) nY] [ValueSpace Y ℝ] (lower diag upper : ℝ^[m]) (b : Y^[m])
+    [HasFlatRepr Y (Array ℝ) nY] [AddGroupOps Y] [SMul ℝ Y] (lower diag upper : ℝ^[m]) (b : Y^[m])
     (hdom : ∀ i : Fin m, |lower[i]| + |upper[i]| < |diag[i]|) :
     (Tridiagonal.solveCyclic lower diag upper b).isSome := by
   rcases m with _ | _ | k

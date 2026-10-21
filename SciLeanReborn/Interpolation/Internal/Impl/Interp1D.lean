@@ -27,8 +27,8 @@ open NumLean SciLeanReborn.Interp
 
 variable {R : Type} {Rs : Type} [RealModelOps R Rs]
 
--- Value types are tensor-storable (`Y^[n]`) and linear (`ValueSpace`).
-variable {Y : Type} {nY : ℕ} [HasDefaultFlatRepr Y Rs] [HasFlatRepr Y Rs nY] [ValueSpace Y R]
+-- Value types are tensor-storable (`Y^[n]`) and linear (`AddGroupOps`, `SMul R`).
+variable {Y : Type} {nY : ℕ} [HasDefaultFlatRepr Y Rs] [HasFlatRepr Y Rs nY] [AddGroupOps Y] [SMul R Y]
 
 /-- Interpolate the data `(xs[i], ys[i])` with `method`. Implements `Interp.interp1D`; its
 docstring is the contract. -/

@@ -81,7 +81,7 @@ def popMax (a : Array (Segment R Y)) (h : 0 < a.size) : Segment R Y × Array (Se
 
 end SegmentHeap
 
-variable {Y : Type} [ValueSpace Y R]
+variable {Y : Type} [AddGroupOps Y] [SMul R Y] [RNorm Y R]
 
 /-- The segment `[l, r]` with its Kronrod value `K = Rule.apply k f l r` and Gauss value
 `G = Rule.apply g f l r`, `err = ‖K - G‖`. When `shared` (the Gauss nodes are the odd-indexed

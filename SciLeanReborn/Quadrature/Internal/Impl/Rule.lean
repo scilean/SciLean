@@ -22,7 +22,7 @@ namespace Rule
 variable {n : ℕ}
 
 /-- Apply the rule on `[a, b]`. Implements `Quad.Rule.apply`; its docstring is the contract. -/
-def apply {Y : Type} [ValueSpace Y R] (r : Quad.Rule R n) (f : R → Y) (a b : R) : Y :=
+def apply {Y : Type} [AddGroupOps Y] [SMul R Y] (r : Quad.Rule R n) (f : R → Y) (a b : R) : Y :=
   let mid : R := (a + b) / 2
   let half : R := (b - a) / 2
   let acc : Y := Id.run do
@@ -35,7 +35,7 @@ def apply {Y : Type} [ValueSpace Y R] (r : Quad.Rule R n) (f : R → Y) (a b : R
 
 /-- Composite rule: `[a, b]` split into `m` equal subintervals. Implements `Quad.Rule.composite`;
 its docstring is the contract. -/
-def composite {Y : Type} [ValueSpace Y R] (r : Quad.Rule R n) (m : ℕ) (f : R → Y) (a b : R) :
+def composite {Y : Type} [AddGroupOps Y] [SMul R Y] (r : Quad.Rule R n) (m : ℕ) (f : R → Y) (a b : R) :
     Y := Id.run do
   let h : R := (b - a) / (m : R)
   let mut acc : Y := 0

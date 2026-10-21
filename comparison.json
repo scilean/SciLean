@@ -756,7 +756,7 @@
    "scilean": [
     {
      "fn": "Quad.integrate",
-     "note": "with ValueSpace Y"
+     "note": "for Y with AddGroupOps, SMul R, RNorm"
     }
    ],
    "scipy": [
@@ -1863,7 +1863,7 @@
    "scilean": [
     {
      "fn": "Interp.interp1D",
-     "note": "values in any ValueSpace Y"
+     "note": "values in any Y with AddGroupOps, SMul R"
     }
    ],
    "scipy": [
