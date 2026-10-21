@@ -32,9 +32,9 @@ Statements are at `R := ℝ` and a value type `{Y : Type}` that carries only the
 statement needs: `[AddCommGroup Y] [Module ℝ Y]` for the rule formulas (`Rule.apply_eq`,
 `Rule.composite_eq`), `[NormedAddCommGroup Y] [NormedSpace ℝ Y]` where a norm or `∫` appears
 (`[CompleteSpace Y]` for `∫`). NumLean's bridges supply the `AddGroupOps Y` of the implementation;
-a computed `rnorm` is an explicit `[RNorm Y ℝ]` with its laws as hypotheses. The error bounds and
-the adaptive theorems are at `ℝ^[J]` (`J := Unit` is the scalar case) until their generalization.
-Interpolation keeps its statements at `ℝ^[J]`. -/
+a computed `rnorm` is an explicit `[RNorm Y ℝ]` with its laws as hypotheses (`integrate_converged`,
+`integrate_value_eq`, `integrateOn_univ`). The error bounds are at `ℝ^[J]` (`J := Unit` is the
+scalar case) until their generalization. Interpolation keeps its statements at `ℝ^[J]`. -/
 
 variable {J : Type} {nJ : ℕ} [IndexType J nJ]
 
@@ -113,17 +113,20 @@ theorem Rule.trapezoid_composite_error_le (m : ℕ) (hm : 0 < m) (f : ℝ → �
       (b - a) * ((b - a) / m) ^ 2 / 12 * M :=
     Spec.Quad.Rule.trapezoid_composite_error_le m hm f a b hab hf M hM
 
-/-- A converged `integrate` has met its tolerance. Proof: the stopping test. -/
-theorem integrate_converged (f : ℝ → ℝ^[J]) (a b : ℝ) (cfg : Config ℝ)
+/-- A converged `integrate` has met its tolerance, measured in `rnorm`. The value of `b < a` is
+negated, so `rnorm (-v) = rnorm v` is a hypothesis. Proof: the stopping test. -/
+theorem integrate_converged {Y : Type} [AddCommGroup Y] [Module ℝ Y] [RNorm Y ℝ]
+    (hneg : ∀ v : Y, RNorm.rnorm (-v) = RNorm.rnorm v) (f : ℝ → Y) (a b : ℝ) (cfg : Config ℝ)
     (h : (integrate f a b cfg).status = .converged) :
     (integrate f a b cfg).errorEstimate ≤
-      cfg.atol + cfg.rtol * ‖(integrate f a b cfg).value‖ :=
-    Spec.Quad.integrate_converged f a b cfg h
+      cfg.atol + cfg.rtol * RNorm.rnorm (integrate f a b cfg).value :=
+    Spec.Quad.integrate_converged hneg f a b cfg h
 
 /-- What `integrate` computes: the Kronrod rule summed over a partition of `[a, b]` into
-`subintervals` pieces, and the error estimate is the sum of `‖Kronrod - Gauss‖` over them.
+`subintervals` pieces, and the error estimate is the sum of `rnorm (Kronrod - Gauss)` over them.
 Proof: the partition is the final heap; invariant of the bisection loop. -/
-theorem integrate_value_eq (f : ℝ → ℝ^[J]) (a b : ℝ) (cfg : Config ℝ) (hab : a ≤ b) :
+theorem integrate_value_eq {Y : Type} [AddCommGroup Y] [Module ℝ Y] [RNorm Y ℝ]
+    (f : ℝ → Y) (a b : ℝ) (cfg : Config ℝ) (hab : a ≤ b) :
     ∃ t : Fin ((integrate f a b cfg).subintervals + 1) → ℝ,
       StrictMono t ∧ t 0 = a ∧ t (Fin.last _) = b ∧
       (integrate f a b cfg).value =
@@ -131,12 +134,13 @@ theorem integrate_value_eq (f : ℝ → ℝ^[J]) (a b : ℝ) (cfg : Config ℝ) 
           (Rule.gaussKronrod cfg.order).2.apply f (t k.castSucc) (t k.succ) ∧
       (integrate f a b cfg).errorEstimate =
         ∑ k : Fin (integrate f a b cfg).subintervals,
-          ‖(Rule.gaussKronrod cfg.order).2.apply f (t k.castSucc) (t k.succ) -
-            (Rule.gaussKronrod cfg.order).1.apply f (t k.castSucc) (t k.succ)‖ :=
+          RNorm.rnorm ((Rule.gaussKronrod cfg.order).2.apply f (t k.castSucc) (t k.succ) -
+            (Rule.gaussKronrod cfg.order).1.apply f (t k.castSucc) (t k.succ)) :=
     Spec.Quad.integrate_value_eq f a b cfg hab
 
 /-- The whole-line integral is computed through `x = t / (1 - t²)`. Proof: by definition. -/
-theorem integrateOn_univ (f : ℝ → ℝ^[J]) (cfg : Config ℝ) :
+theorem integrateOn_univ {Y : Type} [AddCommGroup Y] [Module ℝ Y] [RNorm Y ℝ]
+    (f : ℝ → Y) (cfg : Config ℝ) :
     integrateOn f .univ cfg =
       integrate (fun t => ((1 + t ^ 2) / (1 - t ^ 2) ^ 2) • f (t / (1 - t ^ 2))) (-1) 1 cfg :=
     Spec.Quad.integrateOn_univ f cfg

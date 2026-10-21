@@ -403,6 +403,15 @@ Findings of s1 (`Rule.apply_eq`, `Rule.composite_eq`, `integral_univ_eq_transfor
 is the `Module ℝ` one; checked with `with_reducible_and_instances rfl`), so no `NormedAddCommGroup`
 fallback and no instance equality for `ℂ^[I]` is needed. The proofs are the old ones.
 
+Findings of s2 (`integrate_converged`, `integrate_value_eq`, `integrateOn_univ`, and all of
+`Internal/Spec/Adaptive.lean`, at `{Y} [AddCommGroup Y] [Module ℝ Y] [RNorm Y ℝ]`): the segment error
+is the Impl's own `RNorm.rnorm (K - G)`, so `rnorm_eq_norm_tensor` is no longer used there. The
+only law is `hneg : ∀ v : Y, RNorm.rnorm (-v) = RNorm.rnorm v` of `integrate_converged` (the value of
+`b < a` is negated; `hsmul` is not needed). It holds at `ℝ^[J]` (`norm_neg`), at `ℝ^[I] × ℝ^[J]` with
+`instRNormProd` (componentwise, `rnorm_prod_def`), at `ℝ^[I, J]`, and at `ℂ^[I]`
+(`LawfulNormedAddGroupOps.rnorm_neg`). `ℂ^[I]` has the library's `RNorm` (`√(re ⟪x, x⟫)`), so all
+three theorems apply there. Later bounds that negate a value should take `hneg` the same way.
+
 ## Phase 4: Explicit ODE on `X`
 
 `step`, `stepError`, `solve*`, `solveFixed*`, `solveUntil*`, dense output on general `X` with the

@@ -12,6 +12,9 @@ the `AddGroupOps Y` of the implementation. This module has `example`s that
 * derive the former `ℝ^[J]` statements from the new ones;
 * apply them to the library's `Rule.apply` and `Rule.composite` (with exactly the library's
   instances) at `ℝ^[I] × ℝ^[J]`, `ℝ^[I, J]` and `ℂ^[I]`;
+* the same for `integrate_converged`, `integrate_value_eq` and `integrateOn_univ`, which are stated
+  in `RNorm.rnorm` at a generic `Y` with an explicit `[RNorm Y ℝ]` (the L2 `instRNormProd` at a
+  product); `integrate_converged` takes `rnorm (-v) = rnorm v` as a hypothesis, proved at each type;
 * `#guard_msgs` check the axioms of the generalized public theorems (only `propext`,
   `Classical.choice`, `Quot.sound`).
 -/
@@ -100,6 +103,124 @@ example : (inferInstance : SMul ℝ (ℂ^[I])) =
 
 end Instances
 
+/-! ### The adaptive integration theorems
+
+`integrate_converged`, `integrate_value_eq` and `integrateOn_univ` are stated at a generic `Y` with an
+explicit `[RNorm Y ℝ]`, in `RNorm.rnorm`. The former `ℝ^[J]` forms with `‖·‖` follow through
+`rnorm_eq_norm_tensor`. At a product the library's `rnorm` is NumLean's L2 `instRNormProd`, and the
+law `rnorm (-v) = rnorm v` is proved there from the components. -/
+
+section Adaptive
+
+open SciLeanReborn.Spec.LinearAlgebra
+
+example (f : ℝ → ℝ^[J]) (a b : ℝ) (cfg : Config ℝ)
+    (h : (integrate f a b cfg).status = .converged) :
+    (integrate f a b cfg).errorEstimate ≤
+      cfg.atol + cfg.rtol * ‖(integrate f a b cfg).value‖ := by
+  rw [← rnorm_eq_norm_tensor]
+  exact integrate_converged (fun v => by rw [rnorm_eq_norm_tensor, rnorm_eq_norm_tensor, norm_neg])
+    f a b cfg h
+
+example (f : ℝ → ℝ^[J]) (a b : ℝ) (cfg : Config ℝ) (hab : a ≤ b) :
+    ∃ t : Fin ((integrate f a b cfg).subintervals + 1) → ℝ,
+      StrictMono t ∧ t 0 = a ∧ t (Fin.last _) = b ∧
+      (integrate f a b cfg).value =
+        ∑ k : Fin (integrate f a b cfg).subintervals,
+          (Rule.gaussKronrod cfg.order).2.apply f (t k.castSucc) (t k.succ) ∧
+      (integrate f a b cfg).errorEstimate =
+        ∑ k : Fin (integrate f a b cfg).subintervals,
+          ‖(Rule.gaussKronrod cfg.order).2.apply f (t k.castSucc) (t k.succ) -
+            (Rule.gaussKronrod cfg.order).1.apply f (t k.castSucc) (t k.succ)‖ := by
+  simpa only [rnorm_eq_norm_tensor] using integrate_value_eq f a b cfg hab
+
+example (f : ℝ → ℝ^[J]) (cfg : Config ℝ) :
+    integrateOn f .univ cfg =
+      integrate (fun t => ((1 + t ^ 2) / (1 - t ^ 2) ^ 2) • f (t / (1 - t ^ 2))) (-1) 1 cfg :=
+  integrateOn_univ f cfg
+
+/-! `ℝ^[I] × ℝ^[J]`, the L2 `rnorm`. -/
+
+theorem rnorm_neg_prod (v : ℝ^[I] × ℝ^[J]) : RNorm.rnorm (-v) = RNorm.rnorm v := by
+  simp only [rnorm_prod_def]
+  simp [rnorm_eq_norm_tensor]
+
+example (f : ℝ → ℝ^[I] × ℝ^[J]) (a b : ℝ) (cfg : Config ℝ)
+    (h : (integrate f a b cfg).status = .converged) :
+    (integrate f a b cfg).errorEstimate ≤
+      cfg.atol + cfg.rtol * RNorm.rnorm (integrate f a b cfg).value :=
+  integrate_converged rnorm_neg_prod f a b cfg h
+
+example (f : ℝ → ℝ^[I] × ℝ^[J]) (a b : ℝ) (cfg : Config ℝ) (hab : a ≤ b) :
+    ∃ t : Fin ((integrate f a b cfg).subintervals + 1) → ℝ,
+      StrictMono t ∧ t 0 = a ∧ t (Fin.last _) = b ∧
+      (integrate f a b cfg).value =
+        ∑ k : Fin (integrate f a b cfg).subintervals,
+          (Rule.gaussKronrod cfg.order).2.apply f (t k.castSucc) (t k.succ) ∧
+      (integrate f a b cfg).errorEstimate =
+        ∑ k : Fin (integrate f a b cfg).subintervals,
+          RNorm.rnorm ((Rule.gaussKronrod cfg.order).2.apply f (t k.castSucc) (t k.succ) -
+            (Rule.gaussKronrod cfg.order).1.apply f (t k.castSucc) (t k.succ)) :=
+  integrate_value_eq f a b cfg hab
+
+example (f : ℝ → ℝ^[I] × ℝ^[J]) (cfg : Config ℝ) :
+    integrateOn f .univ cfg =
+      integrate (fun t => ((1 + t ^ 2) / (1 - t ^ 2) ^ 2) • f (t / (1 - t ^ 2))) (-1) 1 cfg :=
+  integrateOn_univ f cfg
+
+/-! `ℝ^[I, J]`. -/
+
+example (f : ℝ → ℝ^[I, J]) (a b : ℝ) (cfg : Config ℝ)
+    (h : (integrate f a b cfg).status = .converged) :
+    (integrate f a b cfg).errorEstimate ≤
+      cfg.atol + cfg.rtol * RNorm.rnorm (integrate f a b cfg).value :=
+  integrate_converged (fun v => by simp [rnorm_eq_norm_tensor]) f a b cfg h
+
+example (f : ℝ → ℝ^[I, J]) (a b : ℝ) (cfg : Config ℝ) (hab : a ≤ b) :
+    ∃ t : Fin ((integrate f a b cfg).subintervals + 1) → ℝ,
+      StrictMono t ∧ t 0 = a ∧ t (Fin.last _) = b ∧
+      (integrate f a b cfg).value =
+        ∑ k : Fin (integrate f a b cfg).subintervals,
+          (Rule.gaussKronrod cfg.order).2.apply f (t k.castSucc) (t k.succ) ∧
+      (integrate f a b cfg).errorEstimate =
+        ∑ k : Fin (integrate f a b cfg).subintervals,
+          RNorm.rnorm ((Rule.gaussKronrod cfg.order).2.apply f (t k.castSucc) (t k.succ) -
+            (Rule.gaussKronrod cfg.order).1.apply f (t k.castSucc) (t k.succ)) :=
+  integrate_value_eq f a b cfg hab
+
+example (f : ℝ → ℝ^[I, J]) (cfg : Config ℝ) :
+    integrateOn f .univ cfg =
+      integrate (fun t => ((1 + t ^ 2) / (1 - t ^ 2) ^ 2) • f (t / (1 - t ^ 2))) (-1) 1 cfg :=
+  integrateOn_univ f cfg
+
+/-! `ℂ^[I]`: the library's `rnorm` is `√(re ⟪x, x⟫)` with the Hermitian product, and the law is
+NumLean's `LawfulNormedAddGroupOps.rnorm_neg`. -/
+
+example (f : ℝ → ℂ^[I]) (a b : ℝ) (cfg : Config ℝ)
+    (h : (integrate f a b cfg).status = .converged) :
+    (integrate f a b cfg).errorEstimate ≤
+      cfg.atol + cfg.rtol * RNorm.rnorm (integrate f a b cfg).value :=
+  integrate_converged LawfulNormedAddGroupOps.rnorm_neg f a b cfg h
+
+example (f : ℝ → ℂ^[I]) (a b : ℝ) (cfg : Config ℝ) (hab : a ≤ b) :
+    ∃ t : Fin ((integrate f a b cfg).subintervals + 1) → ℝ,
+      StrictMono t ∧ t 0 = a ∧ t (Fin.last _) = b ∧
+      (integrate f a b cfg).value =
+        ∑ k : Fin (integrate f a b cfg).subintervals,
+          (Rule.gaussKronrod cfg.order).2.apply f (t k.castSucc) (t k.succ) ∧
+      (integrate f a b cfg).errorEstimate =
+        ∑ k : Fin (integrate f a b cfg).subintervals,
+          RNorm.rnorm ((Rule.gaussKronrod cfg.order).2.apply f (t k.castSucc) (t k.succ) -
+            (Rule.gaussKronrod cfg.order).1.apply f (t k.castSucc) (t k.succ)) :=
+  integrate_value_eq f a b cfg hab
+
+example (f : ℝ → ℂ^[I]) (cfg : Config ℝ) :
+    integrateOn f .univ cfg =
+      integrate (fun t => ((1 + t ^ 2) / (1 - t ^ 2) ^ 2) • f (t / (1 - t ^ 2))) (-1) 1 cfg :=
+  integrateOn_univ f cfg
+
+end Adaptive
+
 /-! ### Axioms -/
 
 /--
@@ -121,5 +242,23 @@ Classical.choice, Quot.sound]
 -/
 #guard_msgs (whitespace := lax) in
 #print axioms SciLeanReborn.Quad.integral_univ_eq_transformed
+
+/--
+info: 'SciLeanReborn.Quad.integrate_converged' depends on axioms: [propext, Classical.choice, Quot.sound]
+-/
+#guard_msgs (whitespace := lax) in
+#print axioms SciLeanReborn.Quad.integrate_converged
+
+/--
+info: 'SciLeanReborn.Quad.integrate_value_eq' depends on axioms: [propext, Classical.choice, Quot.sound]
+-/
+#guard_msgs (whitespace := lax) in
+#print axioms SciLeanReborn.Quad.integrate_value_eq
+
+/--
+info: 'SciLeanReborn.Quad.integrateOn_univ' depends on axioms: [propext, Classical.choice, Quot.sound]
+-/
+#guard_msgs (whitespace := lax) in
+#print axioms SciLeanReborn.Quad.integrateOn_univ
 
 end SciLeanRebornTests.ValuesGeneral
