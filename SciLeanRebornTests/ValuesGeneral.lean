@@ -24,6 +24,33 @@ the `AddGroupOps Y` of the implementation. This module has `example`s that
 * `#guard_msgs` check the axioms of the generalized public theorems (only `propext`,
   `Classical.choice`, `Quot.sound`, plus `sorryAx` for the Gauss–Legendre bound, through the one
   `Proof: hard` Theory theorem).
+
+`run` (called from `Main.lean`) tests the unchanged entry points `Quad.Rule.apply`,
+`Quad.Rule.composite`, `Quad.integrate` and `Quad.integrateOn` at value types other than
+`Float^[n]`, and that the results have the value types (`Quad.Result Float (Float^[3] × Float^[2])`
+and so on, by the ascriptions in the code). The integrand is `x ↦ (xᵏ e^{-x})ₖ`; the closed forms
+are `∫₀⁶ xᵏ e^{-x} = k! (1 - e^{-6} ∑_{j ≤ k} 6ʲ/j!)` and `∫₀^∞ = k!`.
+
+* `Float^[3] × Float^[2]` (components `0, 1, 2 | 3, 4`) against the concatenation in `Float^[5]`,
+  and `Float^[2, 3]` against `Float^[6]` (component `3 i + j`):
+  * `Rule.apply` and `Rule.composite` (`m = 7`) of `simpson`, `trapezoid` and `gaussLegendre 5` on
+    `[0, 6]`, bit for bit (tolerance `0`): every scalar operation is the same, elementwise;
+  * `integrate` on `[0, 6]` (2 subintervals, 45 evaluations: not a single segment, and not
+    borderline, the estimate being far below the tolerance) and `integrateOn` `.Ici 0` (6
+    subintervals, 165 evaluations): same `status`, `subintervals` and `evals` as the flat run, and
+    values within `1e-14` of it (observed `0`: the product `rnorm` `√(‖u‖² + ‖v‖²)` and the flat one
+    differ by rounding only, which does not change a bisection here), and within `1e-14` (product,
+    components `≤ 17`) and `1e-13` (nested, components `≤ 67`, so a few ulp) of the closed form
+    on `[0, 6]`, `1e-10` on `[0, ∞)` (the stopping test only asks the estimate for `1e-8`; observed
+    `3e-14`); `integrateOn (.Icc 0 6)` equals `integrate` exactly.
+* `Complex64^[3]`, `x ↦ (e^{i k x})ₖ` against the interleaved `Float^[6]` (`re, im` per component),
+  and `x ↦ (e^{-(x-1)²} e^{i k x})ₖ`:
+  * `Rule.apply` and `Rule.composite` on `[0, 1]`, bit for bit (the real scalar acts on both parts);
+  * `integrate` on `[0, 1]` against `(e^{ik} - 1)/(ik)` (`1` for `k = 0`), tolerance `1e-14`
+    (observed `2e-16`), and `integrateOn .univ` against `√π e^{-k²/4} e^{ik}`, tolerance `1e-10` (as
+    above; observed `3e-15`); the same `status`, `subintervals` and `evals` and values within
+    `1e-14` as the interleaved run. The closed forms are checked against SciPy
+    `quad(..., complex_func=True)` in `reference/plan_values.py`.
 -/
 
 namespace SciLeanRebornTests.ValuesGeneral
@@ -458,5 +485,208 @@ info: 'SciLeanReborn.Theory.Quad.gaussLegendre_perturb_composite_seminorm' depen
 -/
 #guard_msgs (whitespace := lax) in
 #print axioms SciLeanReborn.Theory.Quad.gaussLegendre_perturb_composite_seminorm
+
+
+/-! ### Run-time tests -/
+
+section Run
+
+/-- The `k`-th component `xᵏ e^{-x}` of the test integrand. -/
+def gComp (x : Float) (k : Nat) : Float := Float.pow x k.toFloat * Float.exp (-x)
+
+/-- The integrand in `Float^[3] × Float^[2]`: components `0, 1, 2` and `3, 4`. -/
+def prodF (x : Float) : Float^[3] × Float^[2] :=
+  (Tensor.ofFn fun i : Fin 3 => gComp x i.val, Tensor.ofFn fun j : Fin 2 => gComp x (3 + j.val))
+
+/-- The same integrand concatenated in `Float^[5]`. -/
+def flat5F (x : Float) : Float^[5] := Tensor.ofFn fun k : Fin 5 => gComp x k.val
+
+/-- The integrand in `Float^[2, 3]`: component `3 i + j`. -/
+def nestF (x : Float) : Float^[2, 3] :=
+  Tensor.ofFn fun ij : Fin 2 × Fin 3 => gComp x (3 * ij.1.val + ij.2.val)
+
+/-- The same integrand in `Float^[6]`. -/
+def flat6F (x : Float) : Float^[6] := Tensor.ofFn fun k : Fin 6 => gComp x k.val
+
+/-- The entries of a product value, in order. -/
+def eProd (p : Float^[3] × Float^[2]) : List Float :=
+  (List.finRange 3).map (fun i => p.1[i]) ++ (List.finRange 2).map (fun j => p.2[j])
+
+/-- The entries of a flat value. -/
+def eFlat {n : Nat} (v : Float^[n]) : List Float := (List.finRange n).map (fun i => v[i])
+
+/-- The entries of a `Float^[2, 3]` value, row by row. -/
+def eNest (v : Float^[2, 3]) : List Float :=
+  (List.finRange 2).flatMap fun i => (List.finRange 3).map fun j => v[(i, j)]
+
+/-- The entries of a `Complex64^[3]` value, as `re, im` pairs in order. -/
+def eCplx (v : Complex64^[3]) : List Float :=
+  (List.finRange 3).flatMap fun i => [v[i].re, v[i].im]
+
+/-- The largest entrywise deviation of two entry lists (`NaN` propagates; different lengths are
+infinitely far apart). -/
+def dev (a b : List Float) : Float :=
+  if a.length != b.length then 1.0 / 0.0 else
+    (List.zipWith (fun x y => (x - y).abs) a b).foldl
+      (fun m e => if e.isNaN || m < e then e else m) 0
+
+/-- `∫₀⁶ xᵏ e^{-x} = k! (1 - e^{-6} ∑_{j ≤ k} 6ʲ / j!)`. -/
+def mom2 (k : Nat) : Float :=
+  let fact (n : Nat) : Float := (List.range n).foldl (fun a i => a * (i + 1).toFloat) 1
+  fact k * (1 - Float.exp (-6) *
+    (List.range (k + 1)).foldl (fun s j => s + Float.pow 6 j.toFloat / fact j) 0)
+
+/-- `∫₀^∞ xᵏ e^{-x} = k!`. -/
+def momInf (k : Nat) : Float := (List.range k).foldl (fun a i => a * (i + 1).toFloat) 1
+
+/-- `Rule.apply` and `Rule.composite` of `r` on `[0, 6]` at the product, the nested tensor and the
+complex tensor are bit for bit those on the flat tensor: every scalar operation is the same, so a
+last-bit difference would be a bug (tolerance `0`). -/
+def checkRule {n : Nat} (name : String) (r : Quad.Rule Float n) : IO Unit := do
+  let ap : Float^[3] × Float^[2] := r.apply prodF 0 6
+  let af := r.apply flat5F 0 6
+  expect s!"{name} apply: product = flat" (dev (eProd ap) (eFlat af) == 0)
+    s!"{dev (eProd ap) (eFlat af)}"
+  let cp : Float^[3] × Float^[2] := r.composite 7 prodF 0 6
+  let cf := r.composite 7 flat5F 0 6
+  expect s!"{name} composite: product = flat" (dev (eProd cp) (eFlat cf) == 0)
+    s!"{dev (eProd cp) (eFlat cf)}"
+  let an : Float^[2, 3] := r.apply nestF 0 6
+  let af6 := r.apply flat6F 0 6
+  expect s!"{name} apply: nested = flat" (dev (eNest an) (eFlat af6) == 0)
+  let cn : Float^[2, 3] := r.composite 7 nestF 0 6
+  let cf6 := r.composite 7 flat6F 0 6
+  expect s!"{name} composite: nested = flat" (dev (eNest cn) (eFlat cf6) == 0)
+
+/-- Checks `d ≤ tol` for a deviation `d` and prints it in units of `1e-15`. -/
+def expectDev (name : String) (d tol : Float) : IO Unit := do
+  IO.println s!"{name}: deviation {d * 1e15} (units of 1e-15, tolerance {tol * 1e15})"
+  expect name (d ≤ tol) s!"{d}"
+
+/-- The statistics of two results agree: status, subintervals, evaluations. -/
+def sameStats {Y Z : Type} (a : Quad.Result Float Y) (b : Quad.Result Float Z) : Bool :=
+  a.status == b.status && a.subintervals == b.subintervals && a.evals == b.evals
+
+def showStats {Y : Type} (name : String) (r : Quad.Result Float Y) : IO Unit :=
+  IO.println s!"{name}: status {repr r.status}, subintervals {r.subintervals}, evals {r.evals}, \
+    estimate {r.errorEstimate * 1e15} (units of 1e-15)"
+
+/-- `Quad.integrate` and `integrateOn` at `Float^[3] × Float^[2]` against `Float^[5]`. -/
+def checkProductAdaptive : IO Unit := do
+  let rp : Quad.Result Float (Float^[3] × Float^[2]) := Quad.integrate prodF 0 6
+  let rf : Quad.Result Float (Float^[5]) := Quad.integrate flat5F 0 6
+  showStats "integrate product ∫₀⁶" rp
+  expect "integrate product converged" (rp.status == .converged)
+  expect "integrate product = flat: statistics" (sameStats rp rf)
+  expectDev "integrate product = flat: value within 1e-14" (dev (eProd rp.value) (eFlat rf.value)) 1e-14
+  let want := (List.range 5).map mom2
+  expectDev "integrate product ∫₀⁶ xᵏ e^{-x}" (dev (eProd rp.value) want) 1e-14
+  let ip : Quad.Result Float (Float^[3] × Float^[2]) := Quad.integrateOn prodF (.Icc 0 6)
+  expect "integrateOn Icc product = integrate" (sameStats ip rp &&
+    dev (eProd ip.value) (eProd rp.value) == 0)
+  let hp : Quad.Result Float (Float^[3] × Float^[2]) := Quad.integrateOn prodF (.Ici 0)
+  let hf : Quad.Result Float (Float^[5]) := Quad.integrateOn flat5F (.Ici 0)
+  showStats "integrateOn product Ici 0" hp
+  expect "integrateOn Ici product converged" (hp.status == .converged)
+  expect "integrateOn Ici product = flat: statistics" (sameStats hp hf)
+  expectDev "integrateOn Ici product = flat: value within 1e-14"
+    (dev (eProd hp.value) (eFlat hf.value)) 1e-14
+  let wantI := (List.range 5).map momInf
+  expectDev "integrateOn Ici product ∫₀^∞ xᵏ e^{-x}" (dev (eProd hp.value) wantI) 1e-10
+
+/-- `Quad.integrate` and `integrateOn` at `Float^[2, 3]` against `Float^[6]`. -/
+def checkNestedAdaptive : IO Unit := do
+  let rn : Quad.Result Float (Float^[2, 3]) := Quad.integrate nestF 0 6
+  let rf : Quad.Result Float (Float^[6]) := Quad.integrate flat6F 0 6
+  showStats "integrate nested ∫₀⁶" rn
+  expect "integrate nested converged" (rn.status == .converged)
+  expect "integrate nested = flat: statistics" (sameStats rn rf)
+  expectDev "integrate nested = flat: value within 1e-14" (dev (eNest rn.value) (eFlat rf.value)) 1e-14
+  let want := (List.range 6).map mom2
+  expectDev "integrate nested ∫₀⁶ xᵏ e^{-x}" (dev (eNest rn.value) want) 1e-13
+  let hn : Quad.Result Float (Float^[2, 3]) := Quad.integrateOn nestF (.Ici 0)
+  let hf : Quad.Result Float (Float^[6]) := Quad.integrateOn flat6F (.Ici 0)
+  showStats "integrateOn nested Ici 0" hn
+  expect "integrateOn Ici nested converged" (hn.status == .converged)
+  expect "integrateOn Ici nested = flat: statistics" (sameStats hn hf)
+  expectDev "integrateOn Ici nested = flat: value within 1e-14"
+    (dev (eNest hn.value) (eFlat hf.value)) 1e-14
+  let wantI := (List.range 6).map momInf
+  expectDev "integrateOn Ici nested ∫₀^∞ xᵏ e^{-x}" (dev (eNest hn.value) wantI) 1e-10
+
+/-- The phases `e^{i k x}` in `Complex64^[3]`, `k = 0, 1, 2`. -/
+def phaseF (x : Float) : Complex64^[3] :=
+  Tensor.ofFn fun k : Fin 3 =>
+    (⟨Float.cos (k.val.toFloat * x), Float.sin (k.val.toFloat * x)⟩ : Complex64)
+
+/-- The same on the interleaved `Float^[6]`: `re, im` per component. -/
+def phaseFlat (x : Float) : Float^[6] :=
+  Tensor.ofFn fun j : Fin 6 =>
+    if j.val % 2 == 0 then Float.cos ((j.val / 2).toFloat * x) else Float.sin ((j.val / 2).toFloat * x)
+
+/-- `∫₀¹ e^{i k x} = (e^{ik} - 1) / (ik) = sin k / k + i (1 - cos k) / k`, and `1` for `k = 0`. -/
+def phaseExact : List Float :=
+  [1, 0, Float.sin 1, 1 - Float.cos 1, Float.sin 2 / 2, (1 - Float.cos 2) / 2]
+
+/-- The Gaussian times a phase, `e^{-(x-1)²} e^{i k x}` in `Complex64^[3]`. -/
+def gaussPhaseF (x : Float) : Complex64^[3] :=
+  Tensor.ofFn fun k : Fin 3 =>
+    let w := Float.exp (-((x - 1) * (x - 1)))
+    (⟨w * Float.cos (k.val.toFloat * x), w * Float.sin (k.val.toFloat * x)⟩ : Complex64)
+
+/-- The same on the interleaved `Float^[6]`. -/
+def gaussPhaseFlat (x : Float) : Float^[6] :=
+  Tensor.ofFn fun j : Fin 6 =>
+    let w := Float.exp (-((x - 1) * (x - 1)))
+    if j.val % 2 == 0 then w * Float.cos ((j.val / 2).toFloat * x)
+    else w * Float.sin ((j.val / 2).toFloat * x)
+
+/-- `∫ℝ e^{-(x-1)²} e^{i k x} = √π e^{-k²/4} e^{i k}`. -/
+def gaussPhaseExact : List Float :=
+  (List.range 3).flatMap fun k =>
+    let a := Float.sqrt 3.141592653589793 * Float.exp (-(k.toFloat * k.toFloat) / 4)
+    [a * Float.cos k.toFloat, a * Float.sin k.toFloat]
+
+/-- `Rule.apply` and `Rule.composite` of `r` on `[0, 1]` at `Complex64^[3]` are bit for bit those on
+the interleaved `Float^[6]` (tolerance `0`: the real scalar acts on both parts separately). -/
+def checkRuleComplex {n : Nat} (name : String) (r : Quad.Rule Float n) : IO Unit := do
+  let a : Complex64^[3] := r.apply phaseF 0 1
+  expect s!"{name} apply: Complex64 = interleaved" (dev (eCplx a) (eFlat (r.apply phaseFlat 0 1)) == 0)
+  let c : Complex64^[3] := r.composite 7 phaseF 0 1
+  expect s!"{name} composite: Complex64 = interleaved"
+    (dev (eCplx c) (eFlat (r.composite 7 phaseFlat 0 1)) == 0)
+
+/-- `Complex64^[3]` against the interleaved `Float^[6]` and the closed forms. -/
+def checkComplex : IO Unit := do
+  checkRuleComplex "simpson" (Quad.Rule.simpson : Quad.Rule Float 3)
+  checkRuleComplex "trapezoid" (Quad.Rule.trapezoid : Quad.Rule Float 2)
+  checkRuleComplex "gaussLegendre 5" (Quad.Rule.gaussLegendre 5 1e-12).rule
+  let rc : Quad.Result Float (Complex64^[3]) := Quad.integrate phaseF 0 1
+  let rf : Quad.Result Float (Float^[6]) := Quad.integrate phaseFlat 0 1
+  showStats "integrate e^{ikx} ∫₀¹" rc
+  expect "integrate e^{ikx} converged" (rc.status == .converged)
+  expect "integrate e^{ikx} = interleaved: statistics" (sameStats rc rf)
+  expectDev "integrate e^{ikx} = interleaved: value within 1e-14"
+    (dev (eCplx rc.value) (eFlat rf.value)) 1e-14
+  expectDev "integrate e^{ikx} = (e^{ik} - 1)/(ik)" (dev (eCplx rc.value) phaseExact) 1e-14
+  let gc : Quad.Result Float (Complex64^[3]) := Quad.integrateOn gaussPhaseF .univ
+  let gf : Quad.Result Float (Float^[6]) := Quad.integrateOn gaussPhaseFlat .univ
+  showStats "integrateOn e^{-(x-1)²} e^{ikx} univ" gc
+  expect "integrateOn Gaussian phase converged" (gc.status == .converged)
+  expect "integrateOn Gaussian phase = interleaved: statistics" (sameStats gc gf)
+  expectDev "integrateOn Gaussian phase = interleaved: value within 1e-14"
+    (dev (eCplx gc.value) (eFlat gf.value)) 1e-14
+  expectDev "integrateOn Gaussian phase = √π e^{-k²/4} e^{ik}"
+    (dev (eCplx gc.value) gaussPhaseExact) 1e-10
+
+def run : IO Unit := do
+  checkRule "simpson" (Quad.Rule.simpson : Quad.Rule Float 3)
+  checkRule "trapezoid" (Quad.Rule.trapezoid : Quad.Rule Float 2)
+  checkRule "gaussLegendre 5" (Quad.Rule.gaussLegendre 5 1e-12).rule
+  checkProductAdaptive
+  checkNestedAdaptive
+  checkComplex
+
+end Run
 
 end SciLeanRebornTests.ValuesGeneral

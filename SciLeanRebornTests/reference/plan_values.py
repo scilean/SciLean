@@ -3000,3 +3000,18 @@ for j in range(3):
     CYC[j + 1, j] = 1j
 CYC[0, 3] = 0.6 + 0.8j
 print("GMRES cyclic shift: x =", np.linalg.solve(CYC, np.array([1, 0, 0, 0], dtype=complex)).tolist())
+
+# Quadrature at other value types (`SciLeanRebornTests/ValuesGeneral.lean`): the closed forms used
+# there, against SciPy `quad` (complex_func=True for the complex integrands)
+import math
+for k in range(6):
+    exact = math.factorial(k) * (1 - math.exp(-6) * sum(6 ** j / math.factorial(j) for j in range(k + 1)))
+    print(f"int_0^6 x^{k} e^-x =", repr(exact), "quad", repr(integrate.quad(lambda x: x ** k * np.exp(-x), 0, 6)[0]))
+for k in range(3):
+    closed = 1 if k == 0 else (np.exp(1j * k) - 1) / (1j * k)
+    num = integrate.quad(lambda x: np.exp(1j * k * x), 0, 1, complex_func=True)[0]
+    print(f"int_0^1 e^(i {k} x) =", repr(complex(closed)), "quad", repr(num))
+    closed = np.sqrt(np.pi) * np.exp(-k * k / 4) * np.exp(1j * k)
+    num = integrate.quad(lambda x: np.exp(-(x - 1) ** 2) * np.exp(1j * k * x), -np.inf, np.inf,
+                         complex_func=True)[0]
+    print(f"int_R e^(-(x-1)^2) e^(i {k} x) =", repr(complex(closed)), "quad", repr(num))

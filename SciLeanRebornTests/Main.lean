@@ -20,6 +20,7 @@ def main (args : List String) : IO UInt32 := do
   SciLeanRebornTests.LinearAlgebra.run
   SciLeanRebornTests.LinearAlgebra.runBase
   SciLeanRebornTests.LinearAlgebraGeneral.run
+  SciLeanRebornTests.ValuesGeneral.run
   SciLeanRebornTests.Roots.run
   SciLeanRebornTests.Quad.run
   SciLeanRebornTests.Interp.run
