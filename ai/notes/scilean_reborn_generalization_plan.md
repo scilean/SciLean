@@ -23,7 +23,7 @@ section is deleted (21 `sorry` bodies left). The details and benchmarks are unde
 deleted; its use sites carry the NumLean mixins they use. The library keeps its working `R^[I]` entry
 points; the reviewed signatures are in `SciLeanRebornTests/Generalization/Skeleton.lean` (namespace
 `SciLeanReborn.Skeleton`, one section per area: `LinearAlgebra`, `ODE`, `ODE.Implicit`, `RootFinding`,
-`FinDiff`, `Optim`, plus `Instances` and `Values`; 26 `sorry` bodies at the end of Phase 1, 21 after Phase 2, with no `LinearAlgebra` section left) and the Q1 probe in `SciLeanRebornTests/Generalization/Probe.lean` (proved, no `sorry`). **Phases 2–6 replace each library
+`FinDiff`, `Optim`, plus `Instances` and `Values`; 26 `sorry` bodies at the end of Phase 1, 21 after Phase 2, with no `LinearAlgebra` section left; Phase 3 deleted `Values`) and the Q1 probe in `SciLeanRebornTests/Generalization/Probe.lean` (proved, no `sorry`). **Phases 2–6 replace each library
 entry point in place with its skeleton signature (no twins) and delete it from the skeleton**; the
 skeleton module and its `sorry`s disappear with Phase 6. The owner's answers are in
 "Settled by the Phase 1 review" below and bind Phases 2–7. NumLean stays pinned at `2be7e9c`.
@@ -456,9 +456,11 @@ three plus `sorryAx`.
   `Theory/Seminorm.lean` (`exists_dual_le_seminorm`, `seminorm_iteratedDerivWithin_le`), with
   `trapezoid_composite_error_le_seminorm`, `gaussLegendre_composite_error_le_seminorm` and
   `gaussLegendre_perturb_composite_seminorm` in the Theory files.
-- *Restated public theorems* (one-line delegations; only the standard logical foundations): `Rule.apply_eq`,
-  `Rule.composite_eq`, `integral_univ_eq_transformed`, `integrate_converged`, `integrate_value_eq`,
-  `integrateOn_univ`, `Rule.trapezoid_composite_error_le`, `Rule.gaussLegendre_composite_error_le`.
+- *Restated public theorems* (one-line delegations): `Rule.apply_eq`, `Rule.composite_eq`,
+  `integral_univ_eq_transformed`, `integrate_converged`, `integrate_value_eq`, `integrateOn_univ` and
+  `Rule.trapezoid_composite_error_le` depend only on `propext`, `Classical.choice` and `Quot.sound`;
+  `Rule.gaussLegendre_composite_error_le` also depends on `sorryAx`, through the `Proof: hard`
+  theorem below (as does `Theory.Quad.gaussLegendre_composite_error_le_seminorm`).
 - *The `Proof: hard` Gauss theorem* is restated as `Theory.Quad.gaussLegendre_composite_error_le_within`
   (hypothesis on `iteratedDerivWithin (2 * n) f (Set.Icc a b)`; no weaker than the old one). It is
   still the quadrature area's only `sorry`.
