@@ -65,7 +65,8 @@ theorem forAllIn'_add_sum {β : Type} [AddCommMonoid β] (m : ℕ) (init : β) (
   exact rcoNatLoop_add_sum m c g hg m 0 (Nat.zero_le _) (by omega) init
 
 /-- What `Rule.apply` computes. Proof: routine. -/
-theorem Rule.apply_eq {n : ℕ} (r : Rule ℝ n) (f : ℝ → ℝ^[J]) (a b : ℝ) :
+theorem Rule.apply_eq {Y : Type} [AddCommGroup Y] [Module ℝ Y] {n : ℕ} (r : Rule ℝ n)
+    (f : ℝ → Y) (a b : ℝ) :
     Impl.Quad.Rule.apply r f a b =
       ((b - a) / 2) • ∑ i : Fin n, r.weights[i] • f ((a + b) / 2 + (b - a) / 2 * r.nodes[i]) := by
   unfold Impl.Quad.Rule.apply
@@ -81,7 +82,8 @@ theorem Rule.apply_eq {n : ℕ} (r : Rule ℝ n) (f : ℝ → ℝ^[J]) (a b : �
     simp only [Fin.is_lt, dite_true, zero_add, Tensor.getElem_eq_get]
 
 /-- What `Rule.composite` computes. Proof: routine. -/
-theorem Rule.composite_eq {n : ℕ} (r : Rule ℝ n) (m : ℕ) (f : ℝ → ℝ^[J]) (a b : ℝ) :
+theorem Rule.composite_eq {Y : Type} [AddCommGroup Y] [Module ℝ Y] {n : ℕ} (r : Rule ℝ n)
+    (m : ℕ) (f : ℝ → Y) (a b : ℝ) :
     Impl.Quad.Rule.composite r m f a b =
       ∑ k : Fin m,
         Impl.Quad.Rule.apply r f (a + k * ((b - a) / m)) (a + (k + 1) * ((b - a) / m)) := by
@@ -98,37 +100,29 @@ theorem Rule.composite_eq {n : ℕ} (r : Rule ℝ n) (m : ℕ) (f : ℝ → ℝ^
 
 /-- `Rule.apply` is the Theory formula `ruleApply` at the nodes and weights of the rule.
 Proof: routine (`Rule.apply_eq`). -/
-theorem Rule.apply_eq_ruleApply {n : ℕ} (r : Rule ℝ n) (f : ℝ → ℝ^[J]) (a b : ℝ) :
+theorem Rule.apply_eq_ruleApply {Y : Type} [AddCommGroup Y] [Module ℝ Y] {n : ℕ} (r : Rule ℝ n)
+    (f : ℝ → Y) (a b : ℝ) :
     Impl.Quad.Rule.apply r f a b =
       Theory.Quad.ruleApply (fun i : Fin n => r.nodes[i]) (fun i : Fin n => r.weights[i]) f a b :=
   Rule.apply_eq r f a b
 
 /-- `Rule.composite` is the Theory formula `ruleComposite` at the nodes and weights of the rule.
 Proof: routine (`Rule.composite_eq`, `Rule.apply_eq_ruleApply`). -/
-theorem Rule.composite_eq_ruleComposite {n : ℕ} (r : Rule ℝ n) (m : ℕ) (f : ℝ → ℝ^[J])
-    (a b : ℝ) :
+theorem Rule.composite_eq_ruleComposite {Y : Type} [AddCommGroup Y] [Module ℝ Y] {n : ℕ}
+    (r : Rule ℝ n) (m : ℕ) (f : ℝ → Y) (a b : ℝ) :
     Impl.Quad.Rule.composite r m f a b =
       Theory.Quad.ruleComposite (fun i : Fin n => r.nodes[i]) (fun i : Fin n => r.weights[i]) m f
         a b := by
   rw [Rule.composite_eq]
   exact Finset.sum_congr rfl fun k _ => Rule.apply_eq_ruleApply r f _ _
 
-/-- What `Rule.apply` computes on a scalar integrand. Proof: routine (as `Rule.apply_eq`). -/
+/-- What `Rule.apply` computes on a scalar integrand. Proof: routine (`Rule.apply_eq_ruleApply`
+at `Y := ℝ`). -/
 theorem Rule.apply_eq_real {n : ℕ} (r : Rule ℝ n) (f : ℝ → ℝ) (a b : ℝ) :
     Impl.Quad.Rule.apply r f a b =
       Theory.Quad.ruleApply (fun i : Fin n => r.nodes[i]) (fun i : Fin n => r.weights[i]) f a
-        b := by
-  unfold Impl.Quad.Rule.apply Theory.Quad.ruleApply
-  simp only [Id.run, pure, bind]
-  congr 1
-  refine (forAllIn'_add_sum n _ (fun j => if h : j < n then
-      r.weights.get ⟨j, h⟩ • f ((a + b) / 2 + (b - a) / 2 * r.nodes.get ⟨j, h⟩) else 0) _ ?_).trans
-    ?_
-  · intro j hj acc
-    have hj' : j < n := (Std.Rco.mem_iff.mp hj).2
-    simp only [hj', dite_true]
-  · rw [Finset.sum_range]
-    simp only [Fin.is_lt, dite_true, zero_add, Tensor.getElem_eq_get]
+        b :=
+  Rule.apply_eq_ruleApply r f a b
 
 /-- The nodes of `Rule.trapezoid` at `ℝ` are `-1, 1`. Proof: by computation. -/
 theorem Rule.trapezoid_nodes :

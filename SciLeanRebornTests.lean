@@ -1,6 +1,7 @@
 import SciLeanRebornTests.Check
 import SciLeanRebornTests.LinearAlgebra
 import SciLeanRebornTests.LinearAlgebraGeneral
+import SciLeanRebornTests.ValuesGeneral
 import SciLeanRebornTests.Smoke
 import SciLeanRebornTests.RootFinding
 import SciLeanRebornTests.Quadrature

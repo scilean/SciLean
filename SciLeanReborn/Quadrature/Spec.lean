@@ -28,20 +28,26 @@ variable {R : Type} {Rs : Type} [RealModelOps R Rs]
 
 /-! ## Specification
 
-All statements are at `R := ℝ`, with integrands valued in a tensor `ℝ^[J]` (`J := Unit` is the
-scalar case): `ℝ^[J]` is a real normed space (NumLean) and covers every storable value type; the
-same convention as in `Interpolation.lean`. -/
+Statements are at `R := ℝ` and a value type `{Y : Type}` that carries only the Mathlib structure the
+statement needs: `[AddCommGroup Y] [Module ℝ Y]` for the rule formulas (`Rule.apply_eq`,
+`Rule.composite_eq`), `[NormedAddCommGroup Y] [NormedSpace ℝ Y]` where a norm or `∫` appears
+(`[CompleteSpace Y]` for `∫`). NumLean's bridges supply the `AddGroupOps Y` of the implementation;
+a computed `rnorm` is an explicit `[RNorm Y ℝ]` with its laws as hypotheses. The error bounds and
+the adaptive theorems are at `ℝ^[J]` (`J := Unit` is the scalar case) until their generalization.
+Interpolation keeps its statements at `ℝ^[J]`. -/
 
 variable {J : Type} {nJ : ℕ} [IndexType J nJ]
 
 /-- What `Rule.apply` computes. Proof: by definition. -/
-theorem Rule.apply_eq {n : ℕ} (r : Rule ℝ n) (f : ℝ → ℝ^[J]) (a b : ℝ) :
+theorem Rule.apply_eq {Y : Type} [AddCommGroup Y] [Module ℝ Y] {n : ℕ} (r : Rule ℝ n)
+    (f : ℝ → Y) (a b : ℝ) :
     r.apply f a b =
       ((b - a) / 2) • ∑ i : Fin n, r.weights[i] • f ((a + b) / 2 + (b - a) / 2 * r.nodes[i]) :=
     Spec.Quad.Rule.apply_eq r f a b
 
 /-- What `Rule.composite` computes. Proof: by definition. -/
-theorem Rule.composite_eq {n : ℕ} (r : Rule ℝ n) (m : ℕ) (f : ℝ → ℝ^[J]) (a b : ℝ) :
+theorem Rule.composite_eq {Y : Type} [AddCommGroup Y] [Module ℝ Y] {n : ℕ} (r : Rule ℝ n)
+    (m : ℕ) (f : ℝ → Y) (a b : ℝ) :
     r.composite m f a b =
       ∑ k : Fin m, r.apply f (a + k * ((b - a) / m)) (a + (k + 1) * ((b - a) / m)) :=
     Spec.Quad.Rule.composite_eq r m f a b
@@ -139,8 +145,8 @@ theorem integrateOn_univ (f : ℝ → ℝ^[J]) (cfg : Config ℝ) :
 transformed integral over `(-1, 1)` equals `∫ x, f x`. Proof: `x = t / (1 - t²)` is a smooth
 increasing bijection `(-1, 1) → ℝ` with derivative `(1 + t²)/(1 - t²)²`;
 `intervalIntegral.integral_comp_mul_deriv` / `MeasureTheory.integral_image_eq_integral_abs_deriv_smul`. -/
-theorem integral_univ_eq_transformed (f : ℝ → ℝ^[J])
-    (hf : MeasureTheory.Integrable f) :
+theorem integral_univ_eq_transformed {Y : Type} [NormedAddCommGroup Y] [NormedSpace ℝ Y]
+    [CompleteSpace Y] (f : ℝ → Y) (hf : MeasureTheory.Integrable f) :
     ∫ x, f x = ∫ t in (-1 : ℝ)..1, ((1 + t ^ 2) / (1 - t ^ 2) ^ 2) • f (t / (1 - t ^ 2)) :=
     Theory.Quad.integral_univ_eq_transformed f hf
 

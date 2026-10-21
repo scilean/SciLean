@@ -372,6 +372,37 @@ tensors are tested; interpolation and tridiagonal tables stay `Y^[n]` with `HasD
 (settled 5), so product and `Complex64^[I]` values are not available there (N21/N22) and are not
 tested; a product value is two tables.
 
+### Statement forms
+
+The recipe for every Phase 3 quadrature theorem (settled 1 and 7):
+
+- `R := ℝ` and `{Y : Type}` carry only the Mathlib structure the statement needs:
+  `[AddCommGroup Y] [Module ℝ Y]` for the rule formulas, otherwise `[NormedAddCommGroup Y]
+  [NormedSpace ℝ Y]`, plus `[CompleteSpace Y]` where `∫` appears.
+- NumLean's priority-50 bridges (`instAddGroupOpsOfAddCommGroup`,
+  `instNormedAddGroupOpsOfNormedAddCommGroup`) supply the `AddGroupOps Y` the Impl takes; `SMul ℝ Y`
+  comes from `Module ℝ Y`.
+- Where the library computes `rnorm` (`integrate`, `integrateOn`) or a statement measures a value,
+  `[RNorm Y ℝ]` is an explicit binder, so that it is NumLean's L2 `instRNormProd` at a product, not
+  the bridged max norm.
+- Statements are in `RNorm.rnorm`, never `‖·‖`. The laws a statement uses are hypotheses:
+  `hsmul : ∀ (c : ℝ) (v : Y), RNorm.rnorm (c • v) = |c| * RNorm.rnorm v` (N24),
+  `hadd : ∀ u v : Y, RNorm.rnorm (u + v) ≤ RNorm.rnorm u + RNorm.rnorm v`,
+  `hcont : Continuous (RNorm.rnorm : Y → ℝ)`.
+- No NumLean lawful normed class is used: a `NormedAddGroupOps ℝ Y` binder would bring a second
+  `AddGroupOps Y`.
+- Every statement must apply, with exactly the library's instances, to the library's calls at
+  `ℝ^[J]` (the former statement is derived from it), at `ℝ^[I] × ℝ^[J]` and at `ℝ^[I, J]`, and at
+  `ℂ^[I]` where its `SMul ℝ (ℂ^[I])` allows; `SciLeanRebornTests/ValuesGeneral.lean` has the
+  `example`s.
+- Interpolation and the tridiagonal solves keep their Spec at `ℝ^[J]` (settled 5).
+
+Findings of s1 (`Rule.apply_eq`, `Rule.composite_eq`, `integral_univ_eq_transformed` at a generic
+`Y`): the `AddCommGroup` bridge meets the library's instances at instance transparency at
+`ℝ^[I] × ℝ^[J]`, `ℝ^[I, J]` and `ℂ^[I]` (`AddGroupOps` is `instAddGroupOpsOfAddCommGroup`, `SMul ℝ`
+is the `Module ℝ` one; checked with `with_reducible_and_instances rfl`), so no `NormedAddCommGroup`
+fallback and no instance equality for `ℂ^[I]` is needed. The proofs are the old ones.
+
 ## Phase 4: Explicit ODE on `X`
 
 `step`, `stepError`, `solve*`, `solveFixed*`, `solveUntil*`, dense output on general `X` with the
