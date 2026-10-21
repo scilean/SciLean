@@ -14,9 +14,10 @@ Generalization plan, Phase 1. The owner's answer to Q1 (2026-10-21) fixes the se
   space) is obtained by a hypothesis or a local instance, and reported at the review;
 * `ℝ^[I]` must remain an instance of every statement.
 
-This module probes the setting on one Krylov theorem (section `CG`) and states, with code, which
-instances the statements use, where they instantiate, and where they do not. Nothing here is
-library code: the Impl and the theorems are copies of the shape Phase 2 will give the library.
+This module probes the setting on one Krylov theorem (section `CG`) and on an explicit-ODE step and
+the normwise error ratio (section `ODE`), and states, with code, which instances the statements use,
+where they instantiate, and where they do not. Nothing here is library code: the Impl and the
+theorems are copies of the shape Phases 2 and 4 will give the library.
 -/
 
 namespace SciLeanReborn.Probe
@@ -495,5 +496,495 @@ hypothesis is needed.
    expected), and `RNorm` (not used by CG; the explicit-ODE probe covers it). -/
 
 end CG
+
+section ODE
+
+open SciLeanReborn.Impl.LinearAlgebra (rmax)
+
+section Impl
+
+/-! ## Impl, generic in the ODE mixins
+
+The binders are the ODE ones of the skeleton,
+`{R Rs} [RealModelOps R Rs] {X} [AddGroupOps X] [SMul R X] [Axpy R X] [RNorm X R]`; nothing more is
+needed to elaborate. As for CG, a definition takes only what it uses: `eulerStep` takes `Axpy R X`
+(not even `RealModelOps`), `errRatio` takes `RealModelOps R Rs` and `RNorm X R`. -/
+
+variable {R Rs : Type} [RealModelOps R Rs] {X : Type} [AddGroupOps X] [SMul R X] [Axpy R X]
+  [RNorm X R]
+
+/-- One explicit Euler step `x + h f(t, x)`, as one `axpy`. -/
+def eulerStep (f : R → X → X) (t h : R) (x : X) : X := Axpy.axpy h (f t x) x
+
+/-- The normwise error ratio of Q3, `‖e‖ / (atol + rtol · max ‖x‖ ‖x'‖)` with the `rnorm` of `X`
+(`ErrorNorm.normwise` of the amended Q3). `max` is `rmax`, as in the library. -/
+def errRatio (atol rtol : R) (x x' e : X) : R :=
+  RNorm.rnorm e / (atol + rtol * rmax (RNorm.rnorm x) (RNorm.rnorm x'))
+
+end Impl
+
+/-- `errRatio` at `ℝ` in the `rnorm` of `X`, for any `RNorm X ℝ` (the ratio is defined with it). -/
+theorem errRatio_eq_rnorm {X : Type} [RNorm X ℝ] (atol rtol : ℝ) (x x' e : X) :
+    errRatio atol rtol x x' e =
+      RNorm.rnorm e / (atol + rtol * max (RNorm.rnorm x) (RNorm.rnorm x')) := by
+  simp only [errRatio, SciLeanReborn.Spec.LinearAlgebra.rmax_real]
+
+/-! ## Spec at a Mathlib normed space
+
+`R := ℝ`, `X` a real `NormedSpace`; `[Axpy ℝ X] [LawfulAxpy ℝ X]` as for CG. -/
+
+section ODEMathlib
+
+variable {X : Type} [NormedAddCommGroup X] [NormedSpace ℝ X] [Axpy ℝ X] [LawfulAxpy ℝ X]
+
+/-- One-step stability of explicit Euler: if `f t` is `L`-Lipschitz, the step is
+`(1 + |h| L)`-Lipschitz. -/
+theorem eulerStep_lipschitz (f : ℝ → X → X) (t h : ℝ) (L : NNReal) (hf : LipschitzWith L (f t))
+    (x y : X) :
+    ‖eulerStep f t h x - eulerStep f t h y‖ ≤ (1 + |h| * L) * ‖x - y‖ := by
+  have hxy : eulerStep f t h x - eulerStep f t h y = h • (f t x - f t y) + (x - y) := by
+    simp only [eulerStep, LawfulAxpy.axpy_eq, smul_sub]
+    abel
+  rw [hxy]
+  calc ‖h • (f t x - f t y) + (x - y)‖
+      ≤ ‖h • (f t x - f t y)‖ + ‖x - y‖ := norm_add_le _ _
+    _ = |h| * ‖f t x - f t y‖ + ‖x - y‖ := by rw [norm_smul, Real.norm_eq_abs]
+    _ ≤ |h| * (L * ‖x - y‖) + ‖x - y‖ := by
+        gcongr
+        exact hf.norm_sub_le x y
+    _ = (1 + |h| * L) * ‖x - y‖ := by ring
+
+omit [NormedSpace ℝ X] [Axpy ℝ X] [LawfulAxpy ℝ X] in
+/-- The error ratio is the Mathlib-norm one: `RNorm X ℝ` is found through the Mathlib→Ops bridge,
+with `rnorm x = ‖x‖` by `rfl`. -/
+theorem errRatio_eq (atol rtol : ℝ) (x x' e : X) :
+    errRatio atol rtol x x' e = ‖e‖ / (atol + rtol * max ‖x‖ ‖x'‖) := by
+  simp only [errRatio, SciLeanReborn.Spec.LinearAlgebra.rmax_real]
+  rfl
+
+end ODEMathlib
+
+/-! ### What each mixin resolves to at a Mathlib normed space
+
+Contrary to the assumption in Q1, `RNorm X ℝ` does have a global instance on a Mathlib normed
+group: `instNormedAddGroupOpsOfNormedAddCommGroup` (priority 50) is a `NormedAddGroupOps ℝ X` with
+`rnorm x = ‖x‖`, so its `toRNorm` is found (the opt-in `RNorm.ofNorm` is not needed). The same
+bridge gives `AddGroupOps X`; `SMul ℝ X` is Mathlib's; `RealModelOps ℝ (Array ℝ)` is
+`instRealModelOpsReal`. **Only `Axpy ℝ X` has no instance.** -/
+
+section ODEMixins
+
+variable {X : Type} [NormedAddCommGroup X] [NormedSpace ℝ X]
+
+example :
+    (inferInstance : RNorm X ℝ) = (instNormedAddGroupOpsOfNormedAddCommGroup (E := X)).toRNorm := by
+  with_reducible_and_instances rfl
+example (x : X) : RNorm.rnorm x = ‖x‖ := rfl
+example : (inferInstance : AddGroupOps X) =
+    (instNormedAddGroupOpsOfNormedAddCommGroup (E := X)).toAddGroupOps := by
+  with_reducible_and_instances rfl
+example : (inferInstance : SMul ℝ X) =
+    (NormedSpace.toModule : Module ℝ X).toDistribMulAction.toMulAction.toSMul := by
+  with_reducible_and_instances rfl
+example : (inferInstance : RealModelOps ℝ (Array ℝ)) = instRealModelOpsReal := rfl
+
+-- The only failure: no `Axpy ℝ X` (the `#synth` error is dropped; a success would fail).
+#guard_msgs (drop error) in
+#synth Axpy ℝ X
+
+end ODEMixins
+
+/-! ## (a) Instance at `ℝ^[I]`
+
+Both theorems apply to the step and the ratio elaborated with the default tensor instances
+(`Tensor.instAxpy`, `Tensor.instRNorm`); the Mathlib-derived `RNorm` is `Tensor.instRNorm` at
+instance transparency. -/
+
+section ODETensor
+
+variable {I : Type} {nI : ℕ} [IndexType I nI]
+
+example : (inferInstance : RNorm (ℝ^[I]) ℝ) = Tensor.instRNorm := by
+  with_reducible_and_instances rfl
+example : (instNormedAddGroupOpsOfNormedAddCommGroup (E := ℝ^[I])).toRNorm = Tensor.instRNorm := by
+  with_reducible_and_instances rfl
+
+example (f : ℝ → ℝ^[I] → ℝ^[I]) (t h : ℝ) (L : NNReal) (hf : LipschitzWith L (f t))
+    (x y : ℝ^[I]) :
+    ‖@eulerStep ℝ (ℝ^[I]) Tensor.instAxpy f t h x - eulerStep f t h y‖ ≤
+      (1 + |h| * L) * ‖x - y‖ :=
+  eulerStep_lipschitz f t h L hf x y
+
+example (atol rtol : ℝ) (x x' e : ℝ^[I]) :
+    @errRatio ℝ _ _ (ℝ^[I]) Tensor.instRNorm atol rtol x x' e =
+      ‖e‖ / (atol + rtol * max ‖x‖ ‖x'‖) :=
+  errRatio_eq atol rtol x x' e
+
+end ODETensor
+
+/-! ## (b) The product: two norms
+
+On `A × B` the `RNorm` a library call finds is NumLean's L2 `instRNormProd`, while Mathlib's `‖·‖`,
+and with it the bridged `RNorm` of the theorems above, is the max norm. So `errRatio_eq` at the
+product speaks about a different `errRatio` than the library's. -/
+
+section ODEProd
+
+theorem rnorm_three_four : RNorm.rnorm ((3 : ℝ), (4 : ℝ)) = 5 := by
+  rw [rnorm_prod_def]
+  show Real.sqrt (|(3 : ℝ)| * |3| + |(4 : ℝ)| * |4|) = 5
+  rw [show |(3 : ℝ)| * |3| + |(4 : ℝ)| * |4| = 5 ^ 2 by norm_num]
+  exact Real.sqrt_sq (by norm_num)
+
+theorem norm_three_four : ‖((3 : ℝ), (4 : ℝ))‖ = 4 := by
+  rw [Prod.norm_def]
+  norm_num
+
+/-- The library's ratio at `ℝ × ℝ` (`instRNormProd`): `5`. -/
+example : errRatio (1 : ℝ) 0 ((0 : ℝ), (0 : ℝ)) (0, 0) (3, 4) = 5 := by
+  rw [errRatio_eq_rnorm, rnorm_three_four]
+  norm_num
+
+/-- The theorem's ratio at `ℝ × ℝ` (the bridged max norm): `4`. -/
+example : @errRatio ℝ _ _ (ℝ × ℝ) (instNormedAddGroupOpsOfNormedAddCommGroup (E := ℝ × ℝ)).toRNorm
+    1 0 (0, 0) (0, 0) (3, 4) = 4 := by
+  rw [errRatio_eq, norm_three_four]
+  norm_num
+
+/-- So the two `RNorm` instances differ. -/
+example : (instNormedAddGroupOpsOfNormedAddCommGroup (E := ℝ × ℝ)).toRNorm ≠
+    (instRNormProd : RNorm (ℝ × ℝ) ℝ) := fun h => by
+  have h' : @RNorm.rnorm (ℝ × ℝ) ℝ
+      (instNormedAddGroupOpsOfNormedAddCommGroup (E := ℝ × ℝ)).toRNorm ((3 : ℝ), (4 : ℝ)) =
+      @RNorm.rnorm (ℝ × ℝ) ℝ instRNormProd ((3 : ℝ), (4 : ℝ)) := by rw [h]
+  rw [rnorm_three_four] at h'
+  change ‖((3 : ℝ), (4 : ℝ))‖ = 5 at h'
+  rw [norm_three_four] at h'
+  norm_num at h'
+
+variable {I J : Type} {nI nJ : ℕ} [IndexType I nI] [IndexType J nJ]
+
+example : (inferInstance : RNorm (ℝ^[I] × ℝ^[J]) ℝ) = instRNormProd := by
+  with_reducible_and_instances rfl
+
+/- The same at `ℝ^[I] × ℝ^[J]`. Uncommented, the round trip fails (`Tactic rfl failed: …
+instNormedAddGroupOpsOfNormedAddCommGroup.toRNorm is not definitionally equal to … instRNormProd`):
+the bridged `rnorm x = ‖x‖ = max ‖x.1‖ ‖x.2‖` is not `instRNormProd`'s `√(rnorm x.1² + rnorm x.2²)`:
+
+example : (instNormedAddGroupOpsOfNormedAddCommGroup (E := ℝ^[I] × ℝ^[J])).toRNorm =
+    (instRNormProd : RNorm (ℝ^[I] × ℝ^[J]) ℝ) := by
+  with_reducible_and_instances rfl
+
+and `errRatio_eq` does not apply to the library's ratio (`Type mismatch`: it is about
+`@errRatio … instNormedAddGroupOpsOfNormedAddCommGroup.toRNorm …`, the library's is
+`@errRatio … instRNormProd …`):
+
+example (atol rtol : ℝ) (x x' e : ℝ^[I] × ℝ^[J]) :
+    @errRatio ℝ _ _ (ℝ^[I] × ℝ^[J]) instRNormProd atol rtol x x' e =
+      ‖e‖ / (atol + rtol * max ‖x‖ ‖x'‖) :=
+  errRatio_eq atol rtol x x' e
+-/
+
+end ODEProd
+
+/-! ### Alternative (i): statements in NumLean's norm
+
+`{X} [NormedAddGroupOps ℝ X] [LawfulDataNormedAddGroupOps X] [LawfulNormedAddGroupOps X]
+[LawfulRNormOver ℝ X] [SMul ℝ X] [LawfulModuleOps ℝ X] [Axpy ℝ X] [LawfulAxpy ℝ X]`, statements in
+`rnorm`. The proof goes through NumLean's scoped `Bridge` (`instNormedAddCommGroupOfOps`,
+`instModuleOfOps`: Mathlib's structure with `‖x‖ = rnorm x`) and reuses the Mathlib theorem
+`eulerStep_lipschitz`; the ratio is `errRatio_eq_rnorm`. NumLean has no law for
+`rnorm (a • v) = |a| rnorm v` on a module (only `LawfulNormedAlgebraOps.rnorm_smul_le` for
+algebras), so it is the hypothesis `hsmul`; it holds at `ℝ^[I]` (`tensor_rnorm_smul`) and at
+`ℝ^[I] × ℝ^[J]` (`prod_rnorm_smul`). The statements instantiate at both types with exactly the
+library's instances. -/
+
+section ODERNorm
+
+open scoped NumLean.Bridge
+
+variable {X : Type} [NormedAddGroupOps ℝ X] [LawfulDataNormedAddGroupOps X]
+  [LawfulNormedAddGroupOps X] [LawfulRNormOver ℝ X] [SMul ℝ X] [LawfulModuleOps ℝ X]
+  [Axpy ℝ X] [LawfulAxpy ℝ X]
+
+/-- `eulerStep_lipschitz` in NumLean's norm. -/
+theorem eulerStep_lipschitz_rnorm
+    (hsmul : ∀ (a : ℝ) (v : X), RNorm.rnorm (a • v) = |a| * RNorm.rnorm v)
+    (f : ℝ → X → X) (t h : ℝ) (L : NNReal)
+    (hf : ∀ x y, RNorm.rnorm (f t x - f t y) ≤ L * RNorm.rnorm (x - y)) (x y : X) :
+    RNorm.rnorm (eulerStep f t h x - eulerStep f t h y) ≤
+      (1 + |h| * L) * RNorm.rnorm (x - y) := by
+  have hn : ∀ v : X, ‖v‖ = RNorm.rnorm v := fun v => LawfulRNormOver.requiv_eq (R := ℝ) _
+  let _ : NormedSpace ℝ X :=
+    { norm_smul_le := fun a v => by rw [hn, hn, hsmul, Real.norm_eq_abs] }
+  have hL : LipschitzWith L (f t) := LipschitzWith.of_dist_le_mul fun x y => by
+    rw [dist_eq_norm, dist_eq_norm, hn, hn]
+    exact hf x y
+  have := eulerStep_lipschitz f t h L hL x y
+  rwa [hn, hn] at this
+
+end ODERNorm
+
+section ODERNormInstances
+
+variable {I J : Type} {nI nJ : ℕ} [IndexType I nI] [IndexType J nJ]
+
+theorem tensor_rnorm_smul (a : ℝ) (v : ℝ^[I]) : RNorm.rnorm (a • v) = |a| * RNorm.rnorm v :=
+  (norm_smul a v).trans (by rw [Real.norm_eq_abs]; rfl)
+
+theorem prod_rnorm_smul (a : ℝ) (v : ℝ^[I] × ℝ^[J]) :
+    RNorm.rnorm (a • v) = |a| * RNorm.rnorm v := by
+  rw [rnorm_prod_def, rnorm_prod_def, Prod.smul_fst, Prod.smul_snd, tensor_rnorm_smul,
+    tensor_rnorm_smul]
+  change Real.sqrt _ = |a| * Real.sqrt _
+  rw [show |a| * RNorm.rnorm v.1 * (|a| * RNorm.rnorm v.1) + |a| * RNorm.rnorm v.2 *
+      (|a| * RNorm.rnorm v.2) = (|a| * |a|) * (RNorm.rnorm v.1 * RNorm.rnorm v.1 +
+      RNorm.rnorm v.2 * RNorm.rnorm v.2) by ring,
+    Real.sqrt_mul (mul_self_nonneg _), Real.sqrt_mul_self (abs_nonneg a)]
+
+example (f : ℝ → ℝ^[I] → ℝ^[I]) (t h : ℝ) (L : NNReal)
+    (hf : ∀ x y, RNorm.rnorm (f t x - f t y) ≤ L * RNorm.rnorm (x - y)) (x y : ℝ^[I]) :
+    RNorm.rnorm (@eulerStep ℝ (ℝ^[I]) Tensor.instAxpy f t h x - eulerStep f t h y) ≤
+      (1 + |h| * L) * RNorm.rnorm (x - y) :=
+  eulerStep_lipschitz_rnorm tensor_rnorm_smul f t h L hf x y
+
+example (f : ℝ → ℝ^[I] × ℝ^[J] → ℝ^[I] × ℝ^[J]) (t h : ℝ) (L : NNReal)
+    (hf : ∀ x y, RNorm.rnorm (f t x - f t y) ≤ L * RNorm.rnorm (x - y)) (x y : ℝ^[I] × ℝ^[J]) :
+    RNorm.rnorm (@eulerStep ℝ (ℝ^[I] × ℝ^[J]) instAxpyProd f t h x - eulerStep f t h y) ≤
+      (1 + |h| * L) * RNorm.rnorm (x - y) :=
+  eulerStep_lipschitz_rnorm prod_rnorm_smul f t h L hf x y
+
+example (atol rtol : ℝ) (x x' e : ℝ^[I] × ℝ^[J]) :
+    @errRatio ℝ _ _ (ℝ^[I] × ℝ^[J]) instRNormProd atol rtol x x' e =
+      RNorm.rnorm e / (atol + rtol * max (RNorm.rnorm x) (RNorm.rnorm x')) :=
+  errRatio_eq_rnorm atol rtol x x' e
+
+end ODERNormInstances
+
+/-! ### Alternative (ii): the type synonym `WithLp 2 (ℝ^[I] × ℝ^[J])`
+
+Its Mathlib norm is the L2 one, equal to `rnorm` of the product (`norm_toLp_eq_rnorm`), so the
+theorem's ratio at `WithLp 2 P` is the library's ratio at `P` (`errRatio_toLp`). As for CG, it has
+no `Axpy` (only the opt-in unfused `Axpy.ofSMulAdd`), `WithLp` is a structure, so each Impl
+function needs a transport lemma (`eulerStep_toLp`), and a user would have to state the Lipschitz
+hypothesis on `WithLp`. -/
+
+section ODEWithLp
+
+variable {I J : Type} {nI nJ : ℕ} [IndexType I nI] [IndexType J nJ]
+
+theorem norm_toLp_eq_rnorm (v : ℝ^[I] × ℝ^[J]) : ‖WithLp.toLp 2 v‖ = RNorm.rnorm v := by
+  rw [WithLp.prod_norm_eq_of_L2, rnorm_prod_def, WithLp.toLp_fst, WithLp.toLp_snd, sq, sq]
+  rfl
+
+theorem errRatio_toLp (atol rtol : ℝ) (x x' e : ℝ^[I] × ℝ^[J]) :
+    errRatio atol rtol (WithLp.toLp 2 x) (WithLp.toLp 2 x') (WithLp.toLp 2 e) =
+      errRatio atol rtol x x' e := by
+  rw [errRatio_eq, errRatio_eq_rnorm, norm_toLp_eq_rnorm, norm_toLp_eq_rnorm, norm_toLp_eq_rnorm]
+
+theorem eulerStep_toLp (f : ℝ → ℝ^[I] × ℝ^[J] → ℝ^[I] × ℝ^[J]) (t h : ℝ) (x : ℝ^[I] × ℝ^[J]) :
+    @eulerStep ℝ (WithLp 2 (ℝ^[I] × ℝ^[J])) (Axpy.ofSMulAdd ℝ _)
+        (fun t w => WithLp.toLp 2 (f t (WithLp.ofLp w))) t h (WithLp.toLp 2 x) =
+      WithLp.toLp 2 (eulerStep f t h x) := by
+  have := Axpy.lawfulAxpy_ofSMulAdd ℝ (WithLp 2 (ℝ^[I] × ℝ^[J]))
+  simp only [eulerStep, LawfulAxpy.axpy_eq, WithLp.toLp_add, WithLp.toLp_smul]
+
+/-- `eulerStep_lipschitz` at `WithLp 2 (ℝ^[I] × ℝ^[J])`, with the opt-in `axpy`. -/
+example (f : ℝ → WithLp 2 (ℝ^[I] × ℝ^[J]) → WithLp 2 (ℝ^[I] × ℝ^[J])) (t h : ℝ) (L : NNReal)
+    (hf : LipschitzWith L (f t)) (x y : WithLp 2 (ℝ^[I] × ℝ^[J])) :
+    letI : Axpy ℝ (WithLp 2 (ℝ^[I] × ℝ^[J])) := Axpy.ofSMulAdd ℝ _
+    ‖eulerStep f t h x - eulerStep f t h y‖ ≤ (1 + |h| * L) * ‖x - y‖ :=
+  letI : Axpy ℝ (WithLp 2 (ℝ^[I] × ℝ^[J])) := Axpy.ofSMulAdd ℝ _
+  haveI : LawfulAxpy ℝ (WithLp 2 (ℝ^[I] × ℝ^[J])) := Axpy.lawfulAxpy_ofSMulAdd ℝ _
+  eulerStep_lipschitz f t h L hf x y
+
+end ODEWithLp
+
+/-! ### Alternative (iii): a hypothesis `∀ x, rnorm x = ‖x‖`
+
+It makes the statement mention both norms and holds at `ℝ^[I]` by `rfl`, but it is false at the
+product (at `ℝ × ℝ`, `(3, 4)` is a counterexample; at `ℝ^[I] × ℝ^[J]` whenever `I` and `J` are
+nonempty), so it does not instantiate there. -/
+
+section ODEHyp
+
+theorem errRatio_eq_of_rnorm_eq_norm {X : Type} [NormedAddCommGroup X] [RNorm X ℝ]
+    (hn : ∀ x : X, RNorm.rnorm x = ‖x‖) (atol rtol : ℝ) (x x' e : X) :
+    errRatio atol rtol x x' e = ‖e‖ / (atol + rtol * max ‖x‖ ‖x'‖) := by
+  rw [errRatio_eq_rnorm, hn, hn, hn]
+
+variable {I : Type} {nI : ℕ} [IndexType I nI]
+
+example (atol rtol : ℝ) (x x' e : ℝ^[I]) :
+    @errRatio ℝ _ _ (ℝ^[I]) Tensor.instRNorm atol rtol x x' e =
+      ‖e‖ / (atol + rtol * max ‖x‖ ‖x'‖) :=
+  errRatio_eq_of_rnorm_eq_norm (fun _ => rfl) atol rtol x x' e
+
+example : ¬ ∀ x : ℝ × ℝ, RNorm.rnorm x = ‖x‖ := fun h => by
+  have := h (3, 4)
+  rw [rnorm_three_four, norm_three_four] at this
+  norm_num at this
+
+end ODEHyp
+
+/-! ## `ℂ^[I]` with real time (Schrödinger)
+
+`NormedSpace ℝ (ℂ^[I])` resolves (`NormedSpace.complexToReal`), so do `SMul ℝ (ℂ^[I])` and
+`RNorm (ℂ^[I]) ℝ` (`Tensor.instRNorm`, equal to the bridged one), and the alternative (i) classes
+(`Tensor.instNormedAddGroupOps`, `instLawfulModuleOpsOfModule`, `Tensor.instLawfulRNormOver`).
+`Axpy ℝ (ℂ^[I])` does not (NumLean has the real-on-complex `axpy` only at `Complex64`), so the
+library cannot make a real-time call at `ℂ^[I]`; the theorem instantiates with the opt-in
+`Axpy.ofSMulAdd`. -/
+
+section ODEComplex
+
+variable {I : Type} {nI : ℕ} [IndexType I nI]
+
+noncomputable example : NormedSpace ℝ (ℂ^[I]) := NormedSpace.complexToReal
+example : (inferInstance : RNorm (ℂ^[I]) ℝ) =
+    (instNormedAddGroupOpsOfNormedAddCommGroup (E := ℂ^[I])).toRNorm := by
+  with_reducible_and_instances rfl
+example : LawfulModuleOps ℝ (ℂ^[I]) := inferInstance
+example : LawfulNormedAddGroupOps (ℂ^[I]) := inferInstance
+
+#guard_msgs (drop error) in
+#synth Axpy ℝ (ℂ^[I])
+
+example (f : ℝ → ℂ^[I] → ℂ^[I]) (t h : ℝ) (L : NNReal) (hf : LipschitzWith L (f t))
+    (x y : ℂ^[I]) :
+    letI : Axpy ℝ (ℂ^[I]) := Axpy.ofSMulAdd ℝ _
+    ‖eulerStep f t h x - eulerStep f t h y‖ ≤ (1 + |h| * L) * ‖x - y‖ :=
+  letI : Axpy ℝ (ℂ^[I]) := Axpy.ofSMulAdd ℝ _
+  haveI : LawfulAxpy ℝ (ℂ^[I]) := Axpy.lawfulAxpy_ofSMulAdd ℝ _
+  eulerStep_lipschitz f t h L hf x y
+
+end ODEComplex
+
+/-! ## Axiom audit -/
+
+/--
+info: 'SciLeanReborn.Probe.eulerStep_lipschitz' depends on axioms:
+[propext, Classical.choice, Quot.sound]
+-/
+#guard_msgs (whitespace := lax) in
+#print axioms eulerStep_lipschitz
+
+/--
+info: 'SciLeanReborn.Probe.errRatio_eq' depends on axioms:
+[propext, Classical.choice, Quot.sound]
+-/
+#guard_msgs (whitespace := lax) in
+#print axioms errRatio_eq
+
+/--
+info: 'SciLeanReborn.Probe.eulerStep_lipschitz_rnorm' depends on axioms:
+[propext, Classical.choice, Quot.sound]
+-/
+#guard_msgs (whitespace := lax) in
+#print axioms eulerStep_lipschitz_rnorm
+
+/--
+info: 'SciLeanReborn.Probe.errRatio_eq_rnorm' depends on axioms:
+[propext, Classical.choice, Quot.sound]
+-/
+#guard_msgs (whitespace := lax) in
+#print axioms errRatio_eq_rnorm
+
+/--
+info: 'SciLeanReborn.Probe.tensor_rnorm_smul' depends on axioms:
+[propext, Classical.choice, Quot.sound]
+-/
+#guard_msgs (whitespace := lax) in
+#print axioms tensor_rnorm_smul
+
+/--
+info: 'SciLeanReborn.Probe.prod_rnorm_smul' depends on axioms:
+[propext, Classical.choice, Quot.sound]
+-/
+#guard_msgs (whitespace := lax) in
+#print axioms prod_rnorm_smul
+
+/--
+info: 'SciLeanReborn.Probe.norm_toLp_eq_rnorm' depends on axioms:
+[propext, Classical.choice, Quot.sound]
+-/
+#guard_msgs (whitespace := lax) in
+#print axioms norm_toLp_eq_rnorm
+
+/--
+info: 'SciLeanReborn.Probe.errRatio_toLp' depends on axioms:
+[propext, Classical.choice, Quot.sound]
+-/
+#guard_msgs (whitespace := lax) in
+#print axioms errRatio_toLp
+
+/--
+info: 'SciLeanReborn.Probe.eulerStep_toLp' depends on axioms:
+[propext, Classical.choice, Quot.sound]
+-/
+#guard_msgs (whitespace := lax) in
+#print axioms eulerStep_toLp
+
+/--
+info: 'SciLeanReborn.Probe.errRatio_eq_of_rnorm_eq_norm' depends on axioms:
+[propext, Classical.choice, Quot.sound]
+-/
+#guard_msgs (whitespace := lax) in
+#print axioms errRatio_eq_of_rnorm_eq_norm
+
+/--
+info: 'SciLeanReborn.Probe.rnorm_three_four' depends on axioms:
+[propext, Classical.choice, Quot.sound]
+-/
+#guard_msgs (whitespace := lax) in
+#print axioms rnorm_three_four
+
+/--
+info: 'SciLeanReborn.Probe.norm_three_four' depends on axioms:
+[propext, Classical.choice, Quot.sound]
+-/
+#guard_msgs (whitespace := lax) in
+#print axioms norm_three_four
+
+/-! ## Summary: the recipe for the explicit-ODE Spec theorems
+
+**What works.**
+
+* *Impl*: `{R Rs} [RealModelOps R Rs] {X} [AddGroupOps X] [SMul R X] [Axpy R X] [RNorm X R]`
+  elaborates as is.
+* *Spec over a Mathlib normed space* (the owner's Q1 answer):
+  `{X} [NormedAddCommGroup X] [NormedSpace ℝ X] [Axpy ℝ X] [LawfulAxpy ℝ X]`. `RNorm X ℝ`,
+  `AddGroupOps X` and `SMul ℝ X` resolve globally (the Mathlib→Ops bridge, `rnorm x = ‖x‖` by
+  `rfl`); only `Axpy` is a hypothesis. `eulerStep_lipschitz` and `errRatio_eq` are proved and apply
+  at `ℝ^[I]` with the library's instances, at `ℂ^[I]` (with a local `Axpy`) and at any Mathlib
+  normed space.
+* *At products this recipe is wrong, not just inapplicable*: it does instantiate at
+  `ℝ^[I] × ℝ^[J]` (Mathlib's product is a normed space), but with Mathlib's max norm, while the
+  library's `rnorm` there is NumLean's L2 `instRNormProd` (`rnorm (3, 4) = 5`, `‖(3, 4)‖ = 4`).
+  So every error-control statement (`errRatio`, step acceptance, tolerances) at a product would be
+  about a ratio the library does not compute. Norm-free statements (the algebra of a step) and
+  Lipschitz bounds in the max norm stay true, but do not describe the library's error control.
+* *(i) Statements in NumLean's norm*:
+  `{X} [NormedAddGroupOps ℝ X] [LawfulDataNormedAddGroupOps X] [LawfulNormedAddGroupOps X]
+  [LawfulRNormOver ℝ X] [SMul ℝ X] [LawfulModuleOps ℝ X] [Axpy ℝ X] [LawfulAxpy ℝ X]`, stated in
+  `rnorm`, proved by reusing the Mathlib theorem through `open scoped NumLean.Bridge`
+  (`eulerStep_lipschitz_rnorm`, `errRatio_eq_rnorm`). They instantiate at `ℝ^[I]`,
+  `ℝ^[I] × ℝ^[J]` and `ℂ^[I]` with the library's instances and describe what the library computes.
+  Gap: NumLean has no module law `rnorm (a • v) = |a| rnorm v`; it is a hypothesis here, proved at
+  `ℝ^[I]` and `ℝ^[I] × ℝ^[J]` (`tensor_rnorm_smul`, `prod_rnorm_smul`).
+* *(ii) `WithLp 2`*: correct norm (`errRatio_toLp`), but no `Axpy`, a different type, and a
+  transport lemma per Impl function (`eulerStep_toLp`). Not a recipe.
+* *(iii) The hypothesis `∀ x, rnorm x = ‖x‖`*: false at products, so it excludes them.
+
+**Recommendation for Q1 at products.** For error-control (and every norm-carrying) ODE statement,
+use alternative (i): NumLean's normed classes, statements in `rnorm`, proofs through the scoped
+`Bridge`, so that one statement covers `ℝ^[I]`, products and nested tensors with the library's
+norm. Keep the Mathlib-normed-space recipe for norm-free facts and for `Theory/`, which (i) reuses
+through the bridge. Ask NumLean for a module norm law (`rnorm (a • v) = |a| rnorm v`, a
+`LawfulNormedModuleOps`-style class) instead of the `hsmul` hypothesis. With the amended Q3, the
+pluggable error norm has the same issue: `ErrorNorm.normwise` must be stated with `rnorm`, and
+`ErrorNorm.wrms` with `HasFlatRepr` components, not with Mathlib's `‖·‖`. -/
+
+end ODE
 
 end SciLeanReborn.Probe
