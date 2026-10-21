@@ -51,6 +51,15 @@ are `∫₀⁶ xᵏ e^{-x} = k! (1 - e^{-6} ∑_{j ≤ k} 6ʲ/j!)` and `∫₀^�
     above; observed `3e-15`); the same `status`, `subintervals` and `evals` and values within
     `1e-14` as the interleaved run. The closed forms are checked against SciPy
     `quad(..., complex_func=True)` in `reference/plan_values.py`.
+* Interpolation and tridiagonal solves at matrix-valued data `(Float^[2, 3])^[7]` (component
+  `3 a + b`), against the six scalar tables, tolerance `1e-14` (the operations are the same, so
+  `0` is expected): `interp1D` with `nearest`, `linear`, `lagrange` and `cubicSpline` with
+  `notAKnot`, `natural`, `clamped` (matrix-valued end slopes) and `periodic`: `eval`, `deriv` and
+  `integral` at points inside and outside the nodes; `solveTridiagonal` and
+  `solveCyclicTridiagonal` with a matrix-valued right-hand side. Product values are not tables
+  (N21/N22): `interpPair` is the two-table idiom, tested against the five scalar interpolants.
+  The call shapes (`Shapes`) are `example`s at `Float`, `Float^[J]`, `Float^[I, J]` and `ℝ`, with
+  the unavailable product and `Complex64^[J]` shapes commented out.
 -/
 
 namespace SciLeanRebornTests.ValuesGeneral
@@ -487,6 +496,65 @@ info: 'SciLeanReborn.Theory.Quad.gaussLegendre_perturb_composite_seminorm' depen
 #print axioms SciLeanReborn.Theory.Quad.gaussLegendre_perturb_composite_seminorm
 
 
+/-! ### Interpolation and tridiagonal values: call shapes
+
+Tables are `Y^[n]` with `[HasDefaultFlatRepr Y Rs] [HasFlatRepr Y Rs nY]` (settled 5), so `Y` is
+`Float`, `Float^[J]` or `Float^[I, J]` (and the `ℝ` analogues). The Spec stays at `ℝ^[J]`. -/
+
+section Shapes
+
+example (xs : Float^[3]) (ys : Float^[3]) : Float :=
+  (Interp.interp1D (Interp.Method.linear) xs ys).eval 0.5
+example (xs : Float^[3]) (ys : (Float^[J])^[3]) : Float^[J] :=
+  (Interp.interp1D (Interp.Method.linear) xs ys).eval 0.5
+example (xs : Float^[3]) (ys : (Float^[I, J])^[3]) : Float^[I, J] :=
+  (Interp.interp1D (Interp.Method.linear) xs ys).eval 0.5
+example (xs : Float^[3]) (ys : (Float^[I, J])^[3]) : Float^[I, J] :=
+  (Interp.interp1D (Interp.Method.cubicSpline (.clamped 0 0)) xs ys).integral 0 1
+
+noncomputable example (xs : ℝ^[3]) (ys : ℝ^[3]) : ℝ :=
+  (Interp.interp1D (Interp.Method.linear) xs ys).eval 0.5
+noncomputable example (xs : ℝ^[3]) (ys : (ℝ^[J])^[3]) : ℝ^[J] :=
+  (Interp.interp1D (Interp.Method.linear) xs ys).eval 0.5
+noncomputable example (xs : ℝ^[3]) (ys : (ℝ^[I, J])^[3]) : ℝ^[I, J] :=
+  (Interp.interp1D (Interp.Method.linear) xs ys).eval 0.5
+
+example (l d u : Float^[3]) (b : Float^[3]) : Option (Float^[3]) :=
+  LinearAlgebra.solveTridiagonal l d u b
+example (l d u : Float^[3]) (b : (Float^[J])^[3]) : Option ((Float^[J])^[3]) :=
+  LinearAlgebra.solveTridiagonal l d u b
+example (l d u : Float^[3]) (b : (Float^[I, J])^[3]) : Option ((Float^[I, J])^[3]) :=
+  LinearAlgebra.solveTridiagonal l d u b
+example (l d u : Float^[3]) (b : (Float^[I, J])^[3]) : Option ((Float^[I, J])^[3]) :=
+  LinearAlgebra.solveCyclicTridiagonal l d u b
+
+noncomputable example (l d u : ℝ^[3]) (b : (ℝ^[I, J])^[3]) : Option ((ℝ^[I, J])^[3]) :=
+  LinearAlgebra.solveTridiagonal l d u b
+noncomputable example (l d u : ℝ^[3]) (b : (ℝ^[J])^[3]) : Option ((ℝ^[J])^[3]) :=
+  LinearAlgebra.solveCyclicTridiagonal l d u b
+
+-- Not available (N21, N22): `Y := Float^[I] × Float^[J]` and `Y := Complex64^[J]` have no
+-- `HasDefaultFlatRepr Y`, so `Y^[n]` is not a table type. A product value is two tables (see
+-- `interpPair` below); a complex value is stored as an interleaved `Float^[2 n]`.
+-- example (xs : Float^[3]) (ys : (Float^[I] × Float^[J])^[3]) :=
+--   (Interp.interp1D (Interp.Method.linear) xs ys).eval 0.5
+-- example (xs : Float^[3]) (ys : (Complex64^[J])^[3]) :=
+--   (Interp.interp1D (Interp.Method.linear) xs ys).eval 0.5
+-- example (l d u : Float^[3]) (b : (Float^[I] × Float^[J])^[3]) :=
+--   LinearAlgebra.solveTridiagonal l d u b
+
+/-- The idiom for a product value `(u, p) : Float^[3] × Float^[2]` sampled at the nodes `xs`: two
+tables `us : (Float^[3])^[n]` and `ps : (Float^[2])^[n]`, interpolated separately with the same
+method and nodes, and paired. This is what a product-valued interpolant would compute, since the
+interpolation methods are linear in the data and act component by component. -/
+def interpPair {n : ℕ} (m₁ : Interp.Method (Float^[3])) (m₂ : Interp.Method (Float^[2]))
+    (xs : Float^[n]) (us : (Float^[3])^[n]) (ps : (Float^[2])^[n]) (x : Float) :
+    Float^[3] × Float^[2] :=
+  ((Interp.interp1D m₁ xs us).eval x, (Interp.interp1D m₂ xs ps).eval x)
+
+end Shapes
+
+
 /-! ### Run-time tests -/
 
 section Run
@@ -679,6 +747,119 @@ def checkComplex : IO Unit := do
   expectDev "integrateOn Gaussian phase = √π e^{-k²/4} e^{ik}"
     (dev (eCplx gc.value) gaussPhaseExact) 1e-10
 
+/-! #### Interpolation and tridiagonal solves at matrix-valued data -/
+
+/-- Number of nodes of the interpolation tables. -/
+abbrev nI1 : Nat := 7
+
+/-- Non-uniform nodes in `[0, 1.5]`, strictly increasing. -/
+def nodesF : Float^[nI1] := Tensor.ofFn fun i : Fin nI1 =>
+  let t := i.val.toFloat; 0.2 * t + 0.01 * t * t
+
+/-- Component `c` of the data at node `i`; the periodic tables wrap the last node to the first. -/
+def dataC (per : Bool) (c : Fin 6) (i : Fin nI1) : Float :=
+  let j : Fin nI1 := if per && i.val + 1 == nI1 then ⟨0, by decide⟩ else i
+  let x := nodesF[j]
+  Float.sin ((c.val.toFloat + 1) * x) + 0.3 * c.val.toFloat
+
+/-- The matrix-valued table `(Float^[2, 3])^[n]` whose `(a, b)` entry is component `3 a + b`. -/
+def tableM (per : Bool) : (Float^[2, 3])^[nI1] :=
+  Tensor.ofFn fun i : Fin nI1 =>
+    (Tensor.ofFn fun ab : Fin 2 × Fin 3 => dataC per ⟨3 * ab.1.val + ab.2.val, by omega⟩ i : Float^[2, 3])
+
+/-- The scalar table of component `c`. -/
+def tableS (per : Bool) (c : Fin 6) : Float^[nI1] := Tensor.ofFn fun i => dataC per c i
+
+/-- Component `c` of a matrix value. -/
+def comp (v : Float^[2, 3]) (c : Fin 6) : Float := v[((⟨c.val / 3, by omega⟩, ⟨c.val % 3, by omega⟩) : Fin 2 × Fin 3)]
+
+/-- Component `c` of the matrix-valued end slope `s0` (resp. `sn`). -/
+def slope (k : Float) (c : Fin 6) : Float := k * (c.val.toFloat + 1)
+
+def slopeM (k : Float) : Float^[2, 3] :=
+  Tensor.ofFn fun ab : Fin 2 × Fin 3 => slope k ⟨3 * ab.1.val + ab.2.val, by omega⟩
+
+/-- Sample points inside and outside the nodes. -/
+def samples : List Float := [-0.1, 0.0, 0.13, 0.5, 0.77, 1.2, 1.5, 1.7]
+
+/-- `eval`, `deriv` and `integral` of the matrix-valued interpolant against the six scalar ones. -/
+def checkInterp (name : String) (per : Bool) (mM : Interp.Method (Float^[2, 3]))
+    (mS : Fin 6 → Interp.Method Float) : IO Unit := do
+  let pM := Interp.interp1D mM nodesF (tableM per)
+  let pS := fun c : Fin 6 => Interp.interp1D (mS c) nodesF (tableS per c)
+  let mut d := 0.0
+  for x in samples do
+    for c in List.finRange 6 do
+      d := max d ((comp (pM.eval x) c - (pS c).eval x).abs)
+      d := max d ((comp (pM.deriv x) c - (pS c).deriv x).abs)
+      d := max d ((comp (pM.integral 0.1 x) c - (pS c).integral 0.1 x).abs)
+  expectDev s!"interp1D {name}: Float^[2, 3] table = six scalar tables" d 1e-14
+
+def checkInterpAll : IO Unit := do
+  checkInterp "nearest" false .nearest fun _ => .nearest
+  checkInterp "linear" false .linear fun _ => .linear
+  checkInterp "lagrange" false .lagrange fun _ => .lagrange
+  checkInterp "cubicSpline notAKnot" false (.cubicSpline .notAKnot) fun _ =>
+    .cubicSpline .notAKnot
+  checkInterp "cubicSpline natural" false (.cubicSpline .natural) fun _ => .cubicSpline .natural
+  checkInterp "cubicSpline clamped" false (.cubicSpline (.clamped (slopeM 1) (slopeM (-0.5))))
+    fun c => .cubicSpline (.clamped (slope 1 c) (slope (-0.5) c))
+  checkInterp "cubicSpline periodic" true (.cubicSpline .periodic) fun _ =>
+    .cubicSpline .periodic
+
+/-- The tridiagonal matrix of the solves: diagonally dominant, non-constant coefficients. -/
+def triL : Float^[nI1] := Tensor.ofFn fun i => 0.3 + 0.1 * i.val.toFloat
+def triD : Float^[nI1] := Tensor.ofFn fun i => 4.0 + 0.2 * i.val.toFloat
+def triU : Float^[nI1] := Tensor.ofFn fun i => -0.5 + 0.05 * i.val.toFloat
+
+/-- Entry `(i, c)` of a solve result: `none` gives `NaN`. -/
+def checkTridiagonal (name : String)
+    (solveM : Float^[nI1] → Float^[nI1] → Float^[nI1] → (Float^[2, 3])^[nI1] →
+      Option ((Float^[2, 3])^[nI1]))
+    (solveS : Float^[nI1] → Float^[nI1] → Float^[nI1] → Float^[nI1] → Option (Float^[nI1])) :
+    IO Unit := do
+  match solveM triL triD triU (tableM false) with
+  | none => expect s!"{name}: solve succeeds" false
+  | some xm =>
+    let mut d := 0.0
+    for c in List.finRange 6 do
+      match solveS triL triD triU (tableS false c) with
+      | none => expect s!"{name}: scalar solve succeeds" false
+      | some xs =>
+        for i in List.finRange nI1 do
+          d := max d ((comp xm[i] c - xs[i]).abs)
+    expectDev s!"{name}: Float^[2, 3] right-hand side = six scalar solves" d 1e-14
+
+/-- The two-table idiom: a product value interpolated as two tables equals the scalar
+interpolants of its five components. -/
+def checkPair : IO Unit := do
+  let us : (Float^[3])^[nI1] := Tensor.ofFn fun i : Fin nI1 =>
+    (Tensor.ofFn fun a : Fin 3 => dataC false ⟨a.val, by omega⟩ i : Float^[3])
+  let ps : (Float^[2])^[nI1] := Tensor.ofFn fun i : Fin nI1 =>
+    (Tensor.ofFn fun a : Fin 2 => dataC false ⟨3 + a.val, by omega⟩ i : Float^[2])
+  let mut d := 0.0
+  for x in samples do
+    let (u, p) := interpPair (.cubicSpline .natural) (.cubicSpline .natural) nodesF us ps x
+    for a in List.finRange 3 do
+      let s := Interp.interp1D (.cubicSpline .natural : Interp.Method Float) nodesF
+        (tableS false ⟨a.val, by omega⟩)
+      d := max d ((u[a] - s.eval x).abs)
+    for a in List.finRange 2 do
+      let s := Interp.interp1D (.cubicSpline .natural : Interp.Method Float) nodesF
+        (tableS false ⟨3 + a.val, by omega⟩)
+      d := max d ((p[a] - s.eval x).abs)
+  expectDev "interpPair: product value = two tables = five scalar interpolants" d 1e-14
+
+def checkInterpTri : IO Unit := do
+  checkInterpAll
+  checkTridiagonal "solveTridiagonal"
+    (fun l d u b => LinearAlgebra.solveTridiagonal l d u b)
+    (fun l d u b => LinearAlgebra.solveTridiagonal l d u b)
+  checkTridiagonal "solveCyclicTridiagonal"
+    (fun l d u b => LinearAlgebra.solveCyclicTridiagonal l d u b)
+    (fun l d u b => LinearAlgebra.solveCyclicTridiagonal l d u b)
+  checkPair
+
 def run : IO Unit := do
   checkRule "simpson" (Quad.Rule.simpson : Quad.Rule Float 3)
   checkRule "trapezoid" (Quad.Rule.trapezoid : Quad.Rule Float 2)
@@ -686,6 +867,7 @@ def run : IO Unit := do
   checkProductAdaptive
   checkNestedAdaptive
   checkComplex
+  checkInterpTri
 
 end Run
 

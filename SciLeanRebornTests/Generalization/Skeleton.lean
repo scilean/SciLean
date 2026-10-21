@@ -32,9 +32,9 @@ The section comments record the findings; `ai/notes/scilean_reborn_generalizatio
 `## Questions for review`, collects them. The `sorry` bodies (21) are listed there.
 * `Instances`: `inferInstance` checks of the mixins and of the flat representations, with the
   missing ones commented out. No `sorry`.
-* `Values`: `Quad.Rule.apply`, `Quad.integrate`, `Interp.interp1D` and `solveTridiagonal` at
-  general values (generalized in the library by phase-1/s1; Phase 3 does their Spec and tests).
-  No `sorry`.
+* No `Values` section any more: Phase 3 moved the call shapes of `Quad.Rule.apply`,
+  `Quad.integrate`, `Interp.interp1D` and `solveTridiagonal(Cyclic)` to
+  `SciLeanRebornTests/ValuesGeneral.lean`, with their run-time tests.
 * No `LinearAlgebra` section any more: Phase 2 moved every Krylov entry point to the library
   (`KrylovConfig`, `cg`, `cgInPlace`, `gmres`, `gmresInPlace`, `Arnoldi K X k`, `Lanczos R X k`,
   `arnoldi`, `lanczos`, `lanczosCoeffs`, the basis accessors and the Ritz values), and
@@ -152,57 +152,6 @@ example : HasDefaultFlatRepr (ℝ^[I, J]) (Array ℝ) := inferInstance
 -- example : HasFlatRepr (ℂ^[I]) (Array ℝ) _ := inferInstance
 
 end Instances
-
-section Values
-
-open SciLeanReborn
-
-variable {J : Type} {nJ : ℕ} [IndexType J nJ] {I : Type} {nI : ℕ} [IndexType I nI]
-
-/-! `Quad.Rule.apply` and `Quad.integrate` take values in any `[AddGroupOps Y] [SMul R Y]`
-(`[RNorm Y R]` for `integrate`). -/
-
-example : Float → Float := fun a => Quad.Rule.apply (Quad.Rule.simpson : Quad.Rule Float 3)
-  (fun x : Float => x) a 1
-example (f : Float → Float^[J]) : Float^[J] := Quad.Rule.apply (Quad.Rule.simpson : Quad.Rule Float 3) f 0 1
-example (f : Float → Float^[I] × Float^[J]) : Float^[I] × Float^[J] :=
-  Quad.Rule.apply (Quad.Rule.simpson : Quad.Rule Float 3) f 0 1
-example (f : Float → Complex64^[J]) : Complex64^[J] :=
-  Quad.Rule.apply (Quad.Rule.simpson : Quad.Rule Float 3) f 0 1
-
-example : Quad.Result Float Float := Quad.integrate (fun x : Float => x) 0 1
-example (f : Float → Float^[J]) : Quad.Result Float (Float^[J]) := Quad.integrate f 0 1
-example (f : Float → Float^[I] × Float^[J]) : Quad.Result Float (Float^[I] × Float^[J]) :=
-  Quad.integrate f 0 1
-example (f : Float → Complex64^[J]) : Quad.Result Float (Complex64^[J]) := Quad.integrate f 0 1
-
-/-! Interpolation and `solveTridiagonal` take `Y^[n]` tables, so they need `HasDefaultFlatRepr Y`
-and `HasFlatRepr Y`. They elaborate for `Y := Float`, `Float^[J]` and `Float^[I, J]`. They do not
-elaborate for `Float^[I] × Float^[J]` and `Complex64^[J]`: NumLean has no `HasDefaultFlatRepr` there
-(see `Instances`). Generalizing past these needs a NumLean instance (or Phase 3 dropping the table
-type for an `Array Y`-valued variant); recorded for the review. -/
-
-example (xs : Float^[3]) (ys : Float^[3]) : Float :=
-  (Interp.interp1D (Interp.Method.linear) xs ys).eval 0.5
-example (xs : Float^[3]) (ys : (Float^[J])^[3]) : Float^[J] :=
-  (Interp.interp1D (Interp.Method.linear) xs ys).eval 0.5
-example (xs : Float^[3]) (ys : (Float^[I, J])^[3]) : Float^[I, J] :=
-  (Interp.interp1D (Interp.Method.linear) xs ys).eval 0.5
-
-example (l d u : Float^[3]) (b : Float^[3]) : Option (Float^[3]) :=
-  LinearAlgebra.solveTridiagonal l d u b
-example (l d u : Float^[3]) (b : (Float^[J])^[3]) : Option ((Float^[J])^[3]) :=
-  LinearAlgebra.solveTridiagonal l d u b
-example (l d u : Float^[3]) (b : (Float^[I, J])^[3]) : Option ((Float^[I, J])^[3]) :=
-  LinearAlgebra.solveTridiagonal l d u b
-
--- Missing: `Y := Float^[I] × Float^[J]` and `Y := Complex64^[J]`, no `HasDefaultFlatRepr Y`.
--- example (xs : Float^[3]) (ys : (Float^[I] × Float^[J])^[3]) :=
---   (Interp.interp1D (Interp.Method.linear) xs ys).eval 0.5
--- example (xs : Float^[3]) (ys : (Complex64^[J])^[3]) :=
---   (Interp.interp1D (Interp.Method.linear) xs ys).eval 0.5
-
-end Values
 
 namespace ODE
 
