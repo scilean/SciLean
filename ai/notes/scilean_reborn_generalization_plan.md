@@ -10,6 +10,10 @@ Written 2026-10-21, after the port to NumLean `2be7e9c` (`66d6471`, the `Buffer`
 resumes on the generalized API after this plan. Phase 1 wrote the public API as a skeleton and
 stopped for the owner's review.
 
+**State after Phase 3 (done).** The quadrature theorems are stated at a generic value type `Y` in
+`RNorm.rnorm` and tested at `ℝ^[I] × ℝ^[J]`, `ℝ^[I, J]` and `ℂ^[I]`; the skeleton has no `Values`
+section any more (21 `sorry` bodies). The details are under Phase 3 below.
+
 **State after Phase 2 (done).** CG, GMRES, Arnoldi, Lanczos and the Ritz values run on a general `X`
 with the skeleton signatures (`KrylovConfig`, `K` named at the call, bases `Array X`), and every Krylov
 Spec theorem is stated at a generic `AdjointSpace` `X` with `norm₂`; the skeleton's `LinearAlgebra`
@@ -364,7 +368,7 @@ update, projection and `combine` temporaries are gone).
 - *Skeleton.* 21 `sorry` bodies, no `LinearAlgebra` section left; the only other `sorry` are the
   existing `Proof: hard` theorems and the ODE/implicit skeleton parts of Phases 4–6.
 
-## Phase 3: Quadrature, interpolation and tridiagonal values
+## Phase 3: Quadrature, interpolation and tridiagonal values [done]
 
 `ValueSpace` is gone (Phase 1); the mixins are in place in Quadrature, Interpolation and
 `solveTridiagonal(Cyclic)`. Here: the Spec side and tests. Quadrature values in products and complex
@@ -440,8 +444,39 @@ still the area's only `sorry`, tagged `Proof: hard`. Derived from it in `Theory/
 `gaussLegendre_perturb_composite_seminorm` (`p ≤ K ‖·‖` by
 `Seminorm.bound_of_continuous_normedSpace`). The Spec proof builds the seminorm with `Seminorm.of`,
 as for the trapezoid. In `ValuesGeneral.lean` the theorem applies with the s3 laws at `ℝ^[J]` (the
-old `‖·‖` form is derived), `ℝ^[I] × ℝ^[J]`, `ℝ^[I, J]` and `ℂ^[I]`; its axioms are the standard
+old `‖·‖` form is derived), `ℝ^[I] × ℝ^[J]`, `ℝ^[I, J]` and `ℂ^[I]`; its dependencies are the standard
 three plus `sorryAx`.
+
+**State after Phase 3.**
+- *Statement forms.* The recipe above: `{Y}` with `[AddCommGroup Y] [Module ℝ Y]` (rule formulas),
+  `[AddCommGroup Y] [Module ℝ Y] [RNorm Y ℝ]` (adaptive integration) or `[NormedAddCommGroup Y]
+  [NormedSpace ℝ Y] [CompleteSpace Y] [RNorm Y ℝ]` (the composite error bounds), statements in
+  `RNorm.rnorm`. The `rnorm` laws are hypotheses: `hneg` (`integrate_converged`), and `hadd`, `hsmul`,
+  `hcont` (the trapezoid and Gauss–Legendre bounds). The Mathlib-only seminorm lemmas are in
+  `Theory/Seminorm.lean` (`exists_dual_le_seminorm`, `seminorm_iteratedDerivWithin_le`), with
+  `trapezoid_composite_error_le_seminorm`, `gaussLegendre_composite_error_le_seminorm` and
+  `gaussLegendre_perturb_composite_seminorm` in the Theory files.
+- *Restated public theorems* (one-line delegations; only the standard logical foundations): `Rule.apply_eq`,
+  `Rule.composite_eq`, `integral_univ_eq_transformed`, `integrate_converged`, `integrate_value_eq`,
+  `integrateOn_univ`, `Rule.trapezoid_composite_error_le`, `Rule.gaussLegendre_composite_error_le`.
+- *The `Proof: hard` Gauss theorem* is restated as `Theory.Quad.gaussLegendre_composite_error_le_within`
+  (hypothesis on `iteratedDerivWithin (2 * n) f (Set.Icc a b)`; no weaker than the old one). It is
+  still the quadrature area's only `sorry`.
+- *`ℂ^[I]`.* No obstruction: `AddGroupOps` and `SMul ℝ` of the library are the `AddCommGroup` bridge
+  and `Module ℝ` instances (checked by `rfl`), `rnorm` is the library's, and the laws come from
+  `LawfulRNormOver.requiv_eq`; all quadrature theorems apply.
+- *Interpolation and tridiagonal.* The Spec stays at `ℝ^[J]` (settled 5); tables stay `Y^[n]` with
+  `HasDefaultFlatRepr Y`, so products and `Complex64^[I]` are not values there (N21/N22); a product
+  value is two tables (`interpPair`). No Impl changed in Phase 3, so no benchmark was run.
+- *Tests* (`SciLeanRebornTests/ValuesGeneral.lean`): the `example`s deriving the former `ℝ^[J]`
+  statements and applying the theorems at the three types, with `#guard_msgs` checks of the dependencies of the theorems; `run`:
+  `Rule.apply`, `Rule.composite`, `integrate`, `integrateOn` at `Float^[3] × Float^[2]`,
+  `Float^[2, 3]`, `Complex64^[3]` against the flat runs and closed forms; `interp1D` (all methods and
+  boundary conditions) and `solveTridiagonal(Cyclic)` at `(Float^[2, 3])^[7]` against six scalar
+  tables (bit for bit); the call shapes at `Float`, `Float^[J]`, `Float^[I, J]` and `ℝ`, with the
+  product and `Complex64^[J]` shapes commented out.
+- *Skeleton.* The `Values` section is deleted; 21 `sorry` bodies remain (ODE 9, implicit 8,
+  `newtonKrylov` 1, `jvp` 2, `minimize` 1).
 
 ## Phase 4: Explicit ODE on `X`
 
@@ -485,6 +520,9 @@ Q1 results.
 
 ## Phase 7: Examples, documentation, benchmarks, downstream notes
 
+- Documentation leftovers of Phase 3 (public files, so a `decision` for the documentation pass):
+  `SciLeanReborn/Basic.lean` item 3 (`the theorems stay at ℝ^[J]`) and the `SciLeanReborn/Quadrature.lean`
+  umbrella (`Y is R or a tensor`) are stale: the quadrature theorems are at a generic `Y` in `rnorm`.
 - Documentation leftover of Phase 2: the section docstring of `LinearAlgebra/Krylov.lean` (line 35)
   still says the theorems take `A : ℝ^[I] →ₗ[ℝ] ℝ^[I]`; they are at a generic `X`. Public files are
   never changed by a step, so this is a `decision` for the documentation pass.
