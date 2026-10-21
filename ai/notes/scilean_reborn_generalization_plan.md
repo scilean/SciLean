@@ -14,7 +14,7 @@ stopped for the owner's review.
 deleted; its use sites carry the NumLean mixins they use. The library keeps its working `R^[I]` entry
 points; the reviewed signatures are in `SciLeanRebornTests/Generalization/Skeleton.lean` (namespace
 `SciLeanReborn.Skeleton`, one section per area: `LinearAlgebra`, `ODE`, `ODE.Implicit`, `RootFinding`,
-`FinDiff`, `Optim`, plus `Instances` and `Values`; 26 `sorry` bodies) and the Q1 probe in
+`FinDiff`, `Optim`, plus `Instances` and `Values`; 26 `sorry` bodies, 25 after Phase 2 step s2) and the Q1 probe in
 `SciLeanRebornTests/Generalization/Probe.lean` (proved, no `sorry`). **Phases 2–6 replace each library
 entry point in place with its skeleton signature (no twins) and delete it from the skeleton**; the
 skeleton module and its `sorry`s disappear with Phase 6. The owner's answers are in
@@ -214,6 +214,20 @@ differ by up to ~15 %, `pde.operators.cg2d` by up to ~25 %).
 | `linalg.eigen-iterative` (Lanczos, k = 60, n = 2000) | 28.92 | 22.50 | 60 | 4.16 | 2.88 | 60 |
 | `pde.operators.cg2d` (CG, 2D Laplacian, n = 128) | 426.6 | 337.7 | 266 | 139.3 | 105.1 | 266 |
 | `pde.operators.poisson2d` (CG, one iteration, n = 128) | 6.81 | 5.03 | 1 | 9.97 | 8.17 | 1 |
+
+**After s2 (CG on `X`, generic Impl with `Axpy.axpy`, no temporaries).** Same procedure, eight runs of
+the three CG rows (median of the reported medians, smallest `min_s`), all `status: ok`, `evals`
+unchanged:
+
+| problem | Lean median | Lean min | Lean evals |
+| --- | --- | --- | --- |
+| `linalg.iterative` | 6.69 | 5.27 | 502 |
+| `pde.operators.cg2d` | 401.8 | 314.3 | 266 |
+| `pde.operators.poisson2d` | 6.69 | 5.05 | 1 |
+
+Not slower than the baseline beyond noise (the three vector updates no longer allocate). The CG
+numbers are unchanged: the iteration counts (10 for the Laplacian of size 20, SciPy's 31, 66, 132,
+266) and `matvecs = iterations + 2`.
 
 ## Phase 3: Quadrature, interpolation and tridiagonal values
 

@@ -1,6 +1,7 @@
 module
 
 public import SciLeanReborn.Basic
+public import SciLeanReborn.LinearAlgebra.Internal.Impl.InnerNorm
 
 /-!
 # Spec: NumLean's `rnorm` on real tensors
@@ -30,6 +31,25 @@ theorem rnorm_eq_norm_tensor (x : ℝ^[J]) : RNorm.rnorm x = ‖x‖ := by
 `InnerProductSpace ℝ ℝ^[J]` instance. Proof: definitional (`inner := dot`). -/
 theorem dot_eq_inner_tensor (x y : ℝ^[J]) :
     Tensor.dot x y = @inner ℝ _ InnerProductSpace.toInner x y := by
+  rfl
+
+/-- At `ℝ`, the Hilbert norm `innerNorm ℝ` of the Krylov methods of a real tensor is its Mathlib
+norm (`innerNorm ℝ v = √(re ⟪v, v⟫)` with `re = id`). GAP(N16).
+Proof: definitional (as `rnorm_eq_norm_tensor`). -/
+theorem innerNorm_eq_norm_tensor (v : ℝ^[J]) :
+    SciLeanReborn.Impl.LinearAlgebra.innerNorm ℝ v = ‖v‖ := by
+  rfl
+
+/-- At `ℝ`, `RCOps.re` is the identity.
+Proof: definitional. -/
+@[simp] theorem re_real (x : ℝ) : RCOps.re x = x := by
+  rfl
+
+/-- At `ℝ`, the inner product `inner ℝ` of `Inner ℝ ℝ^[J]` that the Impl code uses is the one of
+the `InnerProductSpace ℝ ℝ^[J]` instance. GAP(N16).
+Proof: definitional (`inner := dot`). -/
+theorem inner_eq_inner_tensor (x y : ℝ^[J]) :
+    (inner ℝ x y : ℝ) = @inner ℝ _ InnerProductSpace.toInner x y := by
   rfl
 
 /-- The squared Mathlib norm of a real tensor is the dot product of its `Fin nJ`-indexed vector

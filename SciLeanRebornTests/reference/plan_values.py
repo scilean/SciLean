@@ -2926,3 +2926,24 @@ for name, (al, a, b) in CA_ABAL.items():
 for name, f in (("central2", lambda w: np.sin(w)), ("central4", lambda w: 4 / 3 * np.sin(w) - np.sin(2 * w) / 6)):
     print(f"  {name}: {['%.6f' % (f(w) / w) for w in CA_W]}")
 print("  secondCentral2:", ['%.6f' % (2 * (1 - np.cos(w)) / w ** 2) for w in CA_W])
+
+# Generalization plan, Phase 2: CG on `Complex64^[8]` (`SciLeanRebornTests/LinearAlgebraGeneral.lean`).
+# The Hermitian positive definite tridiagonal `H` with diagonal 3 and superdiagonal
+# `u_i = (-1 + 0.1 i) + (0.5 - 0.05 i) j` (i = 0 .. 6), subdiagonal `conj u_i`, and
+# `b_i = (i + 1) + (0.5 i - 1) j`. `numpy.linalg.solve` gives `x` (the K := Complex64 run and the
+# real-symmetric K := Float run of the same operator both converge to it).
+CG_C_N = 8
+CG_C_H = np.zeros((CG_C_N, CG_C_N), dtype=complex)
+for i in range(CG_C_N):
+    CG_C_H[i, i] = 3.0
+for i in range(CG_C_N - 1):
+    u = complex(-1.0 + 0.1 * i, 0.5 - 0.05 * i)
+    CG_C_H[i, i + 1] = u
+    CG_C_H[i + 1, i] = np.conj(u)
+CG_C_B = np.array([complex(i + 1.0, 0.5 * i - 1.0) for i in range(CG_C_N)])
+assert np.allclose(CG_C_H, CG_C_H.conj().T) and np.linalg.eigvalsh(CG_C_H).min() > 0
+CG_C_X = np.linalg.solve(CG_C_H, CG_C_B)
+print("CG Complex64 Hermitian tridiagonal: eigenvalues", np.linalg.eigvalsh(CG_C_H).tolist())
+print("  ‖b‖ =", repr(float(np.linalg.norm(CG_C_B))))
+print("  x.re =", [float(v) for v in CG_C_X.real])
+print("  x.im =", [float(v) for v in CG_C_X.imag])

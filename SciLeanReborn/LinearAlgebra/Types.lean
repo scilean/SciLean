@@ -10,7 +10,7 @@ The types shared by the `Impl` and `Spec` modules and re-exported by
 
 * factorizations: `LU`, `Cholesky`, `QR`, `Hessenberg`, `Schur`, `SVD`;
 * Krylov decompositions: `Arnoldi`, `Lanczos` and its storage-free form `LanczosCoeffs`;
-* the options and results of the iterative methods: `Config`, `Status`, `Result`.
+* the options and results of the iterative methods: `Config`, `KrylovConfig`, `Status`, `Result`.
 
 Conventions. A matrix is `R^[I, J]` for index types `I` (rows) and `J` (columns), a vector is
 `R^[I]`; `Fin`/`ℕ` sizes appear only for counts such as the Krylov dimension `k`. Factorizations
@@ -168,16 +168,17 @@ structure Lanczos (R : Type) {Rs : Type} [RealModelOps R Rs] (I : Type) {nI : �
   basis : R^[k + 1, I]
 
 /-- Tolerances and the iteration limit of the iterative methods: `Schur`, `SVD`, and the Krylov
-solvers `cg` and `gmres`. Each field says which methods read it; the others ignore it. -/
+solver `gmres` (until it takes a `KrylovConfig` as `cg` does). Each field says which methods read
+it; the others ignore it. -/
 structure Config (R : Type) {Rs : Type} [RealModelOps R Rs] where
-  /-- Relative tolerance of the residual test `‖b - A x‖ ≤ max (rtol * ‖b‖) atol`; read by `cg`
-  and `gmres` (SciPy default). -/
+  /-- Relative tolerance of the residual test `‖b - A x‖ ≤ max (rtol * ‖b‖) atol`; read by
+  `gmres` (SciPy default). -/
   rtol : R := 1e-5
-  /-- Absolute tolerance of the residual test above; read by `cg` and `gmres` (SciPy default). -/
+  /-- Absolute tolerance of the residual test above; read by `gmres` (SciPy default). -/
   atol : R := 0
-  /-- Maximum number of iterations: CG steps, GMRES steps (without restarts), shifted QR
-  iterations of `Schur`, or sweeps of `SVD`. `0` selects a default that depends on the size `n`
-  of the problem: `10 * n` for `cg` and `gmres`, `30 * n` for `Schur` and `30` for `SVD`. -/
+  /-- Maximum number of iterations: GMRES steps (without restarts), shifted QR iterations of
+  `Schur`, or sweeps of `SVD`. `0` selects a default that depends on the size `n` of the problem:
+  `10 * n` for `gmres`, `30 * n` for `Schur` and `30` for `SVD`. -/
   maxIter : ℕ := 0
   /-- The deflation threshold of the QR algorithm in `Schur` (a subdiagonal entry `t[i+1, i]`
   is set to zero when `|t[i+1, i]| ≤ tol * (|t[i, i]| + |t[i+1, i+1]|)`, see
@@ -186,7 +187,23 @@ structure Config (R : Type) {Rs : Type} [RealModelOps R Rs] where
   `tol = 0` means exact. -/
   tol : R := 0
 
-/-- The result of a Krylov solver. `X` is `R^[I]`. -/
+/-- Tolerances and the iteration limit of the Krylov solvers `cg` and `gmres`: the stopping test
+is `‖b - A x‖ ≤ max (rtol * ‖b‖) atol`; `maxIter` is the number of CG steps or GMRES steps
+(without restarts) and has no default, since a general state type `X` has no dimension. -/
+structure KrylovConfig (R : Type) {Rs : Type} [RealModelOps R Rs] where
+  /-- Relative tolerance of the residual test (SciPy default). -/
+  rtol : R := 1e-5
+  /-- Absolute tolerance of the residual test (SciPy default). -/
+  atol : R := 0
+  /-- Maximum number of iterations; no default. -/
+  maxIter : ℕ
+
+/-- The configuration of the former default at dimension `n`: `maxIter := 10 * n`, SciPy's
+tolerances. -/
+def KrylovConfig.ofDim {R Rs : Type} [RealModelOps R Rs] (n : ℕ) : KrylovConfig R :=
+  { maxIter := 10 * n }
+
+/-- The result of a Krylov solver. `X` is any state type. -/
 structure Result (R X : Type) where
   /-- The computed solution (or the last iterate). -/
   x : X

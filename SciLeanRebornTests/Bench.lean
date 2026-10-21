@@ -259,12 +259,13 @@ def lanczosRitzMax (n k : Nat) (tol : Float) : Float :=
   else Float.ofScientific 0 true 0 / 0
 
 /-- `LinearAlgebra.cg` on the matrix-free 1D Laplacian `laplacian1d n` with `b = 1`, `x₀ = 0` and
-`cfg.rtol := rtol` (`atol = 0`, the default iteration limit `10 n`, no preconditioner); returns the
+`cfg.rtol := rtol` (`atol = 0`, the iteration limit `10 n`, no preconditioner); returns the
 largest entry of the solution (NaN unless the status is `converged`) and `matvecs`, the applications
 of `A` including those of the initial and the final residual. -/
 def cgLaplacianMax (n : Nat) (rtol : Float) : Float × Nat :=
   let b : Float^[n] := Tensor.ofFn fun _ : Fin n => 1
-  let r := LinearAlgebra.cg (laplacian1d n) b 0 { rtol := rtol }
+  let r := LinearAlgebra.cg (K := Float) (laplacian1d n) b 0
+    { LinearAlgebra.KrylovConfig.ofDim n with rtol := rtol }
   if r.status == .converged then
     ((List.finRange n).foldl (fun m i => if m < r.x[i] then r.x[i] else m) (-1.0e300), r.matvecs)
   else (Float.ofScientific 0 true 0 / 0, r.matvecs)
@@ -387,14 +388,15 @@ def poisson2DMax (n : Nat) : Float × Nat :=
   else (Float.ofScientific 0 true 0 / 0, r.iterations)
 
 /-- `cgInPlace` on the matrix-free negative 2D Dirichlet Laplacian of `n × n` nodes with
-`h = 1 / (n + 1)`, `b = 1`, `x₀ = 0` and `cfg.rtol := rtol` (`atol = 0`, the default iteration limit
+`h = 1 / (n + 1)`, `b = 1`, `x₀ = 0` and `cfg.rtol := rtol` (`atol = 0`, the iteration limit
 `10 n²`, no preconditioner): the largest entry of the solution (NaN unless `converged`) and the
 iterations. -/
 def cgLaplacian2DMax (n : Nat) (rtol : Float) : Float × Nat :=
   let h : Float := 1 / (n + 1).toFloat
-  let r := LinearAlgebra.cgInPlace
+  let r := LinearAlgebra.cgInPlace (K := Float)
     (fun u dst => (-1 : Float) • FinDiff.laplacian2DInPlace (.dirichlet 0 0) h h u dst)
-    (Tensor.ofFn fun _ : Fin n × Fin n => (1 : Float)) 0 { rtol := rtol }
+    (Tensor.ofFn fun _ : Fin n × Fin n => (1 : Float)) 0
+    { LinearAlgebra.KrylovConfig.ofDim (n * n) with rtol := rtol }
   if r.status == .converged then (gridMax r.x, r.iterations)
   else (Float.ofScientific 0 true 0 / 0, r.iterations)
 

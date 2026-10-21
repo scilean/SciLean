@@ -23,7 +23,9 @@ public import Mathlib.LinearAlgebra.Matrix.Symmetric
 /-!
 # Linear algebra: Iterative, specification
 
-All statements are at `R := ℝ`, except where a statement says otherwise. Matrices go through
+All statements are at `R := ℝ`, except where a statement says otherwise: the CG statements are at
+`K := ℝ` on `ℝ^[I]` (the generic state type `X` is not specified yet), `cgInPlace_eq` is at any
+`R`, `K` and `X`. Matrices go through
 `Tensor.matrixEquiv (K := ℝ)`, which reads a `ℝ^[I, I]` as a `Matrix (Fin nI) (Fin nI) ℝ`, and
 through Mathlib's predicates.
 
@@ -49,12 +51,12 @@ about the iterate that the run actually returns (the stopping test may stop it e
 `√⟪x, A x⟫` (`Internal/Theory/Krylov.lean`). -/
 
 /-- An in-place operator and preconditioner that ignore their buffers and compute `Ap` and `Mp`
-give `cg Ap b x0 cfg Mp`.
+give `cg Ap b x0 cfg Mp`, at any scalar `K` and state type `X`.
 Proof: routine (`funext`, then `rfl`). -/
-theorem cgInPlace_eq (A : R^[I] → R^[I] → R^[I]) (Ap : R^[I] → R^[I])
-    (hA : ∀ x y, A x y = Ap x) (M : R^[I] → R^[I] → R^[I]) (Mp : R^[I] → R^[I])
-    (hM : ∀ r z, M r z = Mp r) (b x0 : R^[I]) (cfg : Config R) :
-    cgInPlace A b x0 cfg M = cg Ap b x0 cfg Mp := by
+theorem cgInPlace_eq {K : Type} [RCOps R K] {X : Type} [AddGroupOps X] [SMul K X] [Axpy K X]
+    [Inner K X] (A : X → X → X) (Ap : X → X) (hA : ∀ x y, A x y = Ap x) (M : X → X → X)
+    (Mp : X → X) (hM : ∀ r z, M r z = Mp r) (b x0 : X) (cfg : KrylovConfig R) :
+    cgInPlace (K := K) A b x0 cfg M = cg (K := K) Ap b x0 cfg Mp := by
   obtain rfl : A = fun x _ => Ap x := funext fun x => funext (hA x)
   obtain rfl : M = fun r _ => Mp r := funext fun r => funext (hM r)
   rfl
@@ -78,23 +80,23 @@ the steps (`CGInv`), so `x - x⋆` is `A`-orthogonal to `K_k(A, r₀)`, the Gale
 (`cgT_galerkin`), and `cgT_minimizes` expands `⟪e + d, A (e + d)⟫`). -/
 theorem cg_minimizes (A : ℝ^[I] →ₗ[ℝ] ℝ^[I]) (hA : A.IsSymmetric)
     (hpos : ∀ x, x ≠ 0 → 0 < inner ℝ x (A x)) (b x0 xstar : ℝ^[I]) (hstar : A xstar = b)
-    (cfg : Config ℝ) (r : Result ℝ (ℝ^[I])) (hr : cg A b x0 cfg = r) :
+    (cfg : KrylovConfig ℝ) (r : Result ℝ (ℝ^[I])) (hr : cg (K := ℝ) A b x0 cfg = r) :
     r.x - x0 ∈ krylov A (b - A x0) r.iterations ∧
       ∀ y ∈ krylov A (b - A x0) r.iterations,
         energyNorm A (r.x - xstar) ≤ energyNorm A (x0 + y - xstar) :=
   Spec.LinearAlgebra.cg_minimizes A hA hpos b x0 xstar hstar cfg r hr
 
 /-- Finite termination of CG: for a symmetric positive definite `A`, with `rtol = atol = 0` and
-an iteration limit of at least `n = nI` (`cfg.maxIter = 0` selects `10 n`), the run converges in
+an iteration limit of at least `n = nI`, the run converges in
 at most `n` iterations to the exact solution.
 Proof: medium (`Spec.LinearAlgebra.cg_finite_termination`: `cg` at `ℝ` is the Mathlib-only
 recurrence `cgT` (`cg_real`); while the loop runs the residual is nonzero and orthogonal to `Kⱼ`
 (`CGInv`), so the Krylov spaces grow strictly and `Kₙ = ⊤`, where the residual is `0` and the
 stopping test `‖r‖ ≤ 0` passes; no breakdown before, by `hpos` (`cgT_finite_termination`)). -/
 theorem cg_finite_termination (A : ℝ^[I] →ₗ[ℝ] ℝ^[I]) (hA : A.IsSymmetric)
-    (hpos : ∀ x, x ≠ 0 → 0 < inner ℝ x (A x)) (b x0 : ℝ^[I]) (cfg : Config ℝ)
-    (hrtol : cfg.rtol = 0) (hatol : cfg.atol = 0) (hmax : cfg.maxIter = 0 ∨ nI ≤ cfg.maxIter)
-    (r : Result ℝ (ℝ^[I])) (hr : cg A b x0 cfg = r) :
+    (hpos : ∀ x, x ≠ 0 → 0 < inner ℝ x (A x)) (b x0 : ℝ^[I]) (cfg : KrylovConfig ℝ)
+    (hrtol : cfg.rtol = 0) (hatol : cfg.atol = 0) (hmax : nI ≤ cfg.maxIter)
+    (r : Result ℝ (ℝ^[I])) (hr : cg (K := ℝ) A b x0 cfg = r) :
     r.status = .converged ∧ r.iterations ≤ nI ∧ A r.x = b :=
   Spec.LinearAlgebra.cg_finite_termination A hA hpos b x0 cfg hrtol hatol hmax r hr
 
@@ -108,8 +110,8 @@ polynomial `p = 1 + X q` of degree `≤ k` with `max_{[μ, L]} |p| ≤ 2 ((√κ
 reduces `‖p(A) e‖_A` to `max |p|` on `[μ, L]` (`energyNorm_aeval_le`); `cgT_error_le`). -/
 theorem cg_error_le (A : ℝ^[I] →ₗ[ℝ] ℝ^[I]) (hA : A.IsSymmetric) (μ L : ℝ) (hμ : 0 < μ)
     (hlow : ∀ x, μ * ‖x‖ ^ 2 ≤ inner ℝ x (A x)) (hup : ∀ x, inner ℝ x (A x) ≤ L * ‖x‖ ^ 2)
-    (b x0 xstar : ℝ^[I]) (hstar : A xstar = b) (cfg : Config ℝ) (r : Result ℝ (ℝ^[I]))
-    (hr : cg A b x0 cfg = r) :
+    (b x0 xstar : ℝ^[I]) (hstar : A xstar = b) (cfg : KrylovConfig ℝ) (r : Result ℝ (ℝ^[I]))
+    (hr : cg (K := ℝ) A b x0 cfg = r) :
     energyNorm A (r.x - xstar) ≤
       2 * ((Real.sqrt (L / μ) - 1) / (Real.sqrt (L / μ) + 1)) ^ r.iterations *
         energyNorm A (x0 - xstar) :=

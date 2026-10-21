@@ -29,14 +29,15 @@ bundle:
 The area sections end with `Calls`: `example`s at `Float^[n]` (the call shapes of the tests and of
 `Examples`), `Float^[I] × Float^[J]`, `Float^[I, J]`, `Complex64^[I]` over `Float` and `ℝ^[I]`.
 The section comments record the findings; `ai/notes/scilean_reborn_generalization_plan.md`,
-`## Questions for review`, collects them. The `sorry` bodies (26) are listed there.
+`## Questions for review`, collects them. The `sorry` bodies (25) are listed there.
 * `Instances`: `inferInstance` checks of the mixins and of the flat representations, with the
   missing ones commented out. No `sorry`.
 * `Values`: `Quad.Rule.apply`, `Quad.integrate`, `Interp.interp1D` and `solveTridiagonal` at
   general values (generalized in the library by phase-1/s1; Phase 3 does their Spec and tests).
   No `sorry`.
-* `LinearAlgebra` (Phase 2): `KrylovConfig`, `cg`, `gmres` and their in-place forms,
-  `Arnoldi K X k`, `Lanczos R X k`, the basis accessors and the Ritz values. 5 `sorry` bodies.
+* `LinearAlgebra` (Phase 2): `gmres` and its in-place form, `Arnoldi K X k`, `Lanczos R X k`, the
+  basis accessors and the Ritz values (`KrylovConfig`, `cg` and `cgInPlace` are in the library,
+  `SciLeanRebornTests/LinearAlgebraGeneral.lean` has their call shapes). 4 `sorry` bodies.
 * `ODE` (Phase 4): `CopyInto`, `ErrorNorm` (`wrms`, `normwise`, `Default`), `step`, `stepError`,
   `errorNorm`, `solve`, `solveFixed`, `Result.eval`, `solveUntil` and the final-state solvers.
   9 `sorry` bodies.
@@ -204,9 +205,10 @@ namespace LinearAlgebra
 
 /-! ## LinearAlgebra: Krylov methods on a general `X` (Phase 2 replaces this section)
 
-The generalized signatures of `cgInPlace`, `cg`, `gmresInPlace`, `gmres`, `arnoldi`, `lanczos`,
-`lanczosCoeffs`, the basis accessors and the Ritz values (`LinearAlgebra/Iterative.lean`,
-`LinearAlgebra/Krylov.lean`), with the contracts of the library adapted to `X`.
+The generalized signatures of `gmresInPlace`, `gmres`, `arnoldi`, `lanczos`, `lanczosCoeffs`, the
+basis accessors and the Ritz values (`LinearAlgebra/Iterative.lean`, `LinearAlgebra/Krylov.lean`),
+with the contracts of the library adapted to `X`. `cgInPlace`, `cg` and `KrylovConfig` have moved to
+the library (Phase 2, step s2).
 
 ### Binders (Q2)
 
@@ -221,7 +223,8 @@ The generalized signatures of `cgInPlace`, `cg`, `gmresInPlace`, `gmres`, `arnol
   (`ROps.sqrt (RCOps.re (inner K v v))`), which the `Inner` already gives. (At products it is the
   L2 `rnorm` anyway; see the Q1 probe.)
 * At `K := R := Float` there is a single `RCOps Float Float` path: the direct `instRCOpsFloat` is
-  `ROps.toRCOps` of the `RealModelOps` model at instance transparency (checked below).
+  `ROps.toRCOps` of the `RealModelOps` model at instance transparency (checked in
+  `SciLeanRebornTests/LinearAlgebraGeneral.lean`).
 * **Finding: `K` is not inferable.** `X` does not determine `K` (`Complex64^[I]` has `SMul`,
   `Axpy` and `Inner` over both `Float` and `Complex64`), `K` occurs only in instance arguments,
   and Lean does not search `Inner ?K X`: a call without `K` fails with `typeclass instance problem
@@ -239,7 +242,8 @@ The shared `LinearAlgebra.Config` keeps its shape: `schur` and `svd` read it, wi
 with the SciPy defaults, and `maxIter` **without a default**), and the configuration is an explicit
 argument with no default: there is no `maxIter = 0 ↦ 10 n` rule, because a general `X` has no
 `n`. `KrylovConfig.ofDim n` is `maxIter := 10 * n`, today's default at `R^[I]` with `n = nI`.
-Phase 2 adds `KrylovConfig` to `LinearAlgebra/Types.lean` (a change of the public layer).
+Phase 2 added `KrylovConfig` to `LinearAlgebra/Types.lean` (a change of the public layer; `cg`
+and `cgInPlace` take it, `gmres` follows).
 
 ### Storage of `K` (`Arnoldi.h : K^[k + 1, k]`)
 
@@ -258,7 +262,7 @@ They are implemented (not `sorry`) through the existing `Impl` helpers.
 
 ### Call sites that change in Phase 2
 
-* `cg A b x0 cfg M`, `cgInPlace …`, `gmres …`, `gmresInPlace …`: name `K`
+* `cg A b x0 cfg M`, `cgInPlace …` (done), `gmres …`, `gmresInPlace …`: name `K`
   (`cg (K := Float) …`), and pass a `KrylovConfig`: `{}` becomes `.ofDim nI`, and
   `{ rtol := 1e-10 }` becomes `{ KrylovConfig.ofDim nI with rtol := 1e-10 }`. This affects
   `SciLeanRebornTests/LinearAlgebra.lean` (`checkCGWith`, `checkCGPure`, `checkGMRESWith`,
@@ -278,57 +282,13 @@ They are implemented (not `sorry`) through the existing `Impl` helpers.
 
 open NumLean
 
-/-- The single `RCOps Float Float` path. -/
-example : (inferInstance : RCOps Float Float) =
-    @ROps.toRCOps Float (RealModelOps.toROps (Rs := Buffer Float)) := by
-  with_reducible_and_instances rfl
+/- The single `RCOps Float Float` path is checked in `SciLeanRebornTests/LinearAlgebraGeneral.lean`.
+`KrylovConfig` and `KrylovConfig.ofDim` are the library's (`LinearAlgebra/Types.lean`), as are `cg`
+and `cgInPlace` (`LinearAlgebra/Iterative.lean`). -/
 
-/-- Tolerances and the iteration limit of the Krylov solvers `cg` and `gmres` (Q4): the stopping
-test is `‖b - A x‖ ≤ max (rtol * ‖b‖) atol`; `maxIter` is the number of CG steps or GMRES steps
-(without restarts) and has no default, since a general `X` has no dimension. -/
-structure KrylovConfig (R : Type) {Rs : Type} [RealModelOps R Rs] where
-  /-- Relative tolerance of the residual test (SciPy default). -/
-  rtol : R := 1e-5
-  /-- Absolute tolerance of the residual test (SciPy default). -/
-  atol : R := 0
-  /-- Maximum number of iterations; no default. -/
-  maxIter : ℕ
-
-/-- The configuration of today's default at dimension `n`: `maxIter := 10 * n`, SciPy's
-tolerances. -/
-def KrylovConfig.ofDim {R Rs : Type} [RealModelOps R Rs] (n : ℕ) : KrylovConfig R :=
-  { maxIter := 10 * n }
+open SciLeanReborn.LinearAlgebra (KrylovConfig)
 
 /-! ### Solvers -/
-
-/-- Preconditioned conjugate gradients (Saad, Alg. 9.1) for a Hermitian positive definite `A`
-(`⟪A u, v⟫ = ⟪u, A v⟫`, `re ⟪u, A u⟫ > 0` for `u ≠ 0`; symmetric positive definite for `K = R`),
-in place, with a Hermitian positive definite preconditioner `M ≈ A⁻¹` (default: none). The inner
-product `⟪·, ·⟫` is that of `Inner K X`, conjugate-linear in the first argument, and
-`‖v‖ = √(re ⟪v, v⟫)`. With `r₀ = b - A x₀`, `z₀ = M r₀`, `p₀ = z₀`, `ρ₀ = ⟪r₀, z₀⟫`, one
-**iteration** is `q = A p`, `δ = ⟪p, q⟫`, `α = ρ / δ`, `x ← x + α p`, `r ← r - α q` (`axpy`),
-then the stopping test, then `z = M r`, `ρ' = ⟪r, z⟫`, `p ← z + (ρ' / ρ) p`. For Hermitian `A`
-and `M`, `δ` and `ρ` are real. **Breakdown** (status `breakdown`, returning the current `x`) when
-`re ρ₀ ≤ 0`, `re δ ≤ 0` or `re ρ' ≤ 0`; it does not happen for Hermitian positive definite `A`
-and `M` before `r = 0`. **Stopping test** `‖r‖ ≤ max (cfg.rtol * ‖b‖) cfg.atol` for the
-recurrence's residual, checked for `x0` and after every step. Status `converged` when it passes,
-`maxIter` after `cfg.maxIter` iterations. The result has the recomputed
-`residualNorm = ‖b - A x‖` and `matvecs = iterations + 2`. `A x y` returns `A x` written into the
-scratch buffer `y`, `M r z` returns `M r` written into `z`; the solver owns the buffers `x` (from
-`x0`), `r`, `z`, `p`, `q`; memory `O(n)`. -/
--- GAP(N18): the breakdown tests should be relative to `machinePrec`.
-def cgInPlace {R Rs : Type} [RealModelOps R Rs] {K : Type} [RCOps R K] {X : Type}
-    [AddGroupOps X] [SMul K X] [Axpy K X] [Inner K X] (A : X → X → X) (b x0 : X)
-    (cfg : KrylovConfig R) (M : X → X → X := fun r _ => r) :
-    SciLeanReborn.LinearAlgebra.Result R X :=
-  sorry
-
-/-- Conjugate gradients for a pure operator and preconditioner, defined from `cgInPlace` (which
-then ignores its buffers). -/
-def cg {R Rs : Type} [RealModelOps R Rs] {K : Type} [RCOps R K] {X : Type}
-    [AddGroupOps X] [SMul K X] [Axpy K X] [Inner K X] (A : X → X) (b x0 : X)
-    (cfg : KrylovConfig R) (M : X → X := fun r => r) : SciLeanReborn.LinearAlgebra.Result R X :=
-  cgInPlace (K := K) (fun x _ => A x) b x0 cfg (fun r _ => M r)
 
 /-- Restarted GMRES(`restart`) (Saad, Alg. 6.9 and 9.5) with **right preconditioning**, in place:
 it solves `A M u = b` and returns `x = x₀ + M V y`, so the stopping test is on the true residual
@@ -469,23 +429,17 @@ def Lanczos.ritzValues {R Rs : Type} [RealModelOps R Rs] {X : Type} {k : ℕ} (l
 
 The calls of `SciLeanRebornTests/LinearAlgebra.lean` and `Examples.lean` at `Float^[n]`, then the
 same entry points at a product (a block-diagonal operator), at a matrix-valued `Float^[I, J]`, at
-`Complex64^[I]` over `K := Complex64` (CG, GMRES, Arnoldi), and at `ℝ^[I]`. -/
+`Complex64^[I]` over `K := Complex64` (GMRES, Arnoldi), and at `ℝ^[I]`. The CG shapes have moved to
+`SciLeanRebornTests/LinearAlgebraGeneral.lean`. -/
 
 section Calls
 
 open SciLeanReborn.LinearAlgebra (Result LanczosCoeffs)
 
-/-! `Float^[n]`: `checkCGWith`, `checkCGPure`, `checkGMRESWith`, `checkGMRESPure`,
-`Examples.cgLaplacian`, `Examples.gmresConvection`, `checkArnoldiWith`, `checkLanczosWith`,
+/-! `Float^[n]`: `checkGMRESWith`, `checkGMRESPure`,
+`Examples.gmresConvection`, `checkArnoldiWith`, `checkLanczosWith`,
 `checkRitzWith`, `Examples.ritzValues`. -/
 
-example (lap : Float^[20] → Float^[20]) (ones20 : Float^[20]) : Result Float (Float^[20]) :=
-  cg (K := Float) lap ones20 0 { KrylovConfig.ofDim 20 with rtol := 1e-10 }
-example (lap jac : Float^[20] → Float^[20] → Float^[20]) (ones20 x0 : Float^[20]) :
-    Result Float (Float^[20]) :=
-  cgInPlace (K := Float) lap ones20 x0 { rtol := 1e-10, maxIter := 9 } jac
-example (a1 : Float^[20] → Float^[20]) (ones20 : Float^[20]) : Result Float (Float^[20]) :=
-  cg (K := Float) a1 ones20 0 { rtol := 1e-10, maxIter := 3 } (fun r => r)
 example (a50 M : Float^[50] → Float^[50]) (b50 : Float^[50]) : Result Float (Float^[50]) :=
   gmres (K := Float) a50 b50 0 { rtol := 1e-10, maxIter := 10 } M 5
 example (a50 M : Float^[50] → Float^[50] → Float^[50]) (b50 x0 : Float^[50]) (maxIter : ℕ) :
@@ -512,22 +466,10 @@ example (lap : Float^[20] → Float^[20]) : Float^[5] :=
 example (A8 : Float^[8] → Float^[8]) (b : Float^[8]) : Float^[5] :=
   (lanczosCoeffs A8 b 5).ritzValues { maxIter := 150 }
 
-/- Without `K` the call is stuck (`typeclass instance problem is stuck: Inner ?K (Float^[20])`),
-and `{}` is not a `KrylovConfig` (`maxIter` has no default):
-
-example (lap : Float^[20] → Float^[20]) (ones20 : Float^[20]) : Result Float (Float^[20]) :=
-  cg lap ones20 0 { rtol := 1e-10, maxIter := 200 }
-example (lap : Float^[20] → Float^[20]) (ones20 : Float^[20]) : Result Float (Float^[20]) :=
-  cg (K := Float) lap ones20 0 {}
--/
-
 variable {I J : Type} {nI nJ : ℕ} [IndexType I nI] [IndexType J nJ]
 
 /-! `Float^[I] × Float^[J]`, a block-diagonal operator. -/
 
-example (A1 : Float^[I] → Float^[I]) (A2 : Float^[J] → Float^[J]) (b : Float^[I] × Float^[J]) :
-    Result Float (Float^[I] × Float^[J]) :=
-  cg (K := Float) (fun x => (A1 x.1, A2 x.2)) b 0 (.ofDim (nI + nJ))
 example (A1 : Float^[I] → Float^[I]) (A2 : Float^[J] → Float^[J]) (b : Float^[I] × Float^[J]) :
     Result Float (Float^[I] × Float^[J]) :=
   gmres (K := Float) (fun x => (A1 x.1, A2 x.2)) b 0 (.ofDim (nI + nJ)) (fun r => r) 10
@@ -541,8 +483,6 @@ example (A1 : Float^[I] → Float^[I]) (A2 : Float^[J] → Float^[J]) (b : Float
 /-! `Float^[I, J]`, a matrix-valued unknown (e.g. a Sylvester operator `X ↦ A X + X B`). -/
 
 example (S : Float^[I, J] → Float^[I, J]) (b : Float^[I, J]) : Result Float (Float^[I, J]) :=
-  cg (K := Float) S b 0 (.ofDim (nI * nJ))
-example (S : Float^[I, J] → Float^[I, J]) (b : Float^[I, J]) : Result Float (Float^[I, J]) :=
   gmres (K := Float) S b 0 (.ofDim (nI * nJ))
 example (S : Float^[I, J] → Float^[I, J]) (b : Float^[I, J]) : Arnoldi Float (Float^[I, J]) 3 :=
   arnoldi S b 3
@@ -551,11 +491,6 @@ example (S : Float^[I, J] → Float^[I, J]) (b : Float^[I, J]) : Lanczos Float (
 
 /-! `Complex64^[I]` over `K := Complex64`, the residual norms and tolerances in `Float`. -/
 
-example (H : Complex64^[I] → Complex64^[I]) (b : Complex64^[I]) : Result Float (Complex64^[I]) :=
-  cg (K := Complex64) H b 0 (.ofDim nI)
-example (H : Complex64^[I] → Complex64^[I] → Complex64^[I]) (b x0 : Complex64^[I]) :
-    Result Float (Complex64^[I]) :=
-  cgInPlace (K := Complex64) H b x0 { rtol := 1e-10, maxIter := 100 }
 example (A M : Complex64^[I] → Complex64^[I]) (b : Complex64^[I]) : Result Float (Complex64^[I]) :=
   gmres (K := Complex64) A b 0 (.ofDim nI) M 20
 example (A : Complex64^[I] → Complex64^[I]) (b : Complex64^[I]) :
@@ -565,15 +500,9 @@ example (A : Complex64^[I] → Complex64^[I]) (b : Complex64^[I]) : Complex64^[5
   (arnoldi (K := Complex64) A b 4).h
 example (A : Complex64^[I] → Complex64^[I]) (b : Complex64^[I]) : Complex64^[I] :=
   (arnoldi (K := Complex64) A b 4).vec 1
-/-- The real scalar on complex vectors also elaborates (`Inner Float (Complex64^[I])` is the real
-part of the Hermitian product): CG for the real-symmetric form. -/
-example (H : Complex64^[I] → Complex64^[I]) (b : Complex64^[I]) : Result Float (Complex64^[I]) :=
-  cg (K := Float) H b 0 (.ofDim (2 * nI))
 
 /-! `ℝ^[I]`. -/
 
-noncomputable example (A : ℝ^[I] → ℝ^[I]) (b : ℝ^[I]) : Result ℝ (ℝ^[I]) :=
-  cg (K := ℝ) A b 0 (.ofDim nI)
 noncomputable example (A : ℝ^[I] → ℝ^[I]) (b : ℝ^[I]) : Arnoldi ℝ (ℝ^[I]) 3 := arnoldi A b 3
 noncomputable example (A : ℝ^[I] → ℝ^[I]) (b : ℝ^[I]) : ℝ^[3] := (lanczos A b 3).ritzValues
 

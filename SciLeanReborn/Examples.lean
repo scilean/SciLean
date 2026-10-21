@@ -175,8 +175,8 @@ def ritzValues : Float^[5] :=
 
 /-- Conjugate gradients on the 1D Laplacian given matrix-free. -/
 def cgLaplacian : LinearAlgebra.Result Float (Float^[20]) :=
-  LinearAlgebra.cg (fun x => laplacian1D 20 x) (Tensor.ofFn fun _ : Fin 20 => 1) 0
-    { rtol := 1e-10 }
+  LinearAlgebra.cg (K := Float) (fun x => laplacian1D 20 x) (Tensor.ofFn fun _ : Fin 20 => 1) 0
+    { LinearAlgebra.KrylovConfig.ofDim 20 with rtol := 1e-10 }
 
 /-- GMRES on a small nonsymmetric operator: the 1D convection–diffusion stencil
 `tridiag(-1.5, 2, -0.5)`. -/
@@ -334,9 +334,9 @@ def poisson2D (n : ℕ) : LinearAlgebra.Result Float (Float^[n, n]) :=
   let f : Float^[n, n] := Tensor.ofFn fun ij : Fin n × Fin n =>
     2 * pi * pi * Float.sin (pi * ((ij.1.1 + 1).toFloat * h)) *
       Float.sin (pi * ((ij.2.1 + 1).toFloat * h))
-  LinearAlgebra.cgInPlace
+  LinearAlgebra.cgInPlace (K := Float)
     (fun u dst => (-1 : Float) • FinDiff.laplacian2DInPlace (.dirichlet 0 0) h h u dst)
-    f 0 { rtol := 1e-10 }
+    f 0 { LinearAlgebra.KrylovConfig.ofDim (n * n) with rtol := 1e-10 }
 
 /-- The WENO5 (Jiang–Shu) interface values of a step: the left and right states at the
 interfaces `i + 1/2` of eight cells, `0` on the left half and `1` on the right half, with the

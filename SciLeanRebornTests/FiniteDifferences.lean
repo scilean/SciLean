@@ -1788,9 +1788,10 @@ def cgOnesRef : List ℕ := [31, 66, 132, 266]
 `x₀ = 0`, `rtol = 1e-10`: the operator of `Examples.poisson2D`. -/
 def cgOnes (n : ℕ) : LinearAlgebra.Result Float (Float^[n, n]) :=
   let h : Float := 1 / (n + 1).toFloat
-  LinearAlgebra.cgInPlace
+  LinearAlgebra.cgInPlace (K := Float)
     (fun u dst => (-1 : Float) • laplacian2DInPlace (.dirichlet 0 0) h h u dst)
-    (Tensor.ofFn fun _ : Fin n × Fin n => (1 : Float)) 0 { rtol := 1e-10 }
+    (Tensor.ofFn fun _ : Fin n × Fin n => (1 : Float)) 0
+    { LinearAlgebra.KrylovConfig.ofDim (n * n) with rtol := 1e-10 }
 
 /-- The Poisson problems of `Operators.lean` and `Examples.lean`.
 

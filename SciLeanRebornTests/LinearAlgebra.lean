@@ -2527,6 +2527,13 @@ def cgLaplacianInPlace (n : ℕ) (x y : Float^[n]) : Float^[n] := Id.run do
       - (if h : i.val + 1 < n then x[(⟨i.val + 1, h⟩ : Fin n)] else 0))
   return y
 
+/-- The configuration of the CG tests: `maxIter := 10 n` (the former default at dimension `n`) with
+the given tolerances. -/
+def kcfg (n : ℕ) (rtol : Float := 1e-5) (atol : Float := 0) :
+    SciLeanReborn.LinearAlgebra.KrylovConfig Float :=
+  let c : SciLeanReborn.LinearAlgebra.KrylovConfig Float := .ofDim n
+  { c with rtol := rtol, atol := atol }
+
 /-- The statistics of a CG result: the status and `iterations`, `matvecs = iterations + 2`, and
 `residualNorm` equal to the recomputed `‖b - A x‖` (the same operator and norm, so equal to
 rounding: absolute tolerance `1e-15`). -/
@@ -2552,12 +2559,12 @@ absolute tolerances (the model and the Lean code differ in the order of summatio
 products only). -/
 def checkCG50 (pre : String)
     (cgIn : {n : ℕ} → (Float^[n] → Float^[n] → Float^[n]) → Float^[n] → Float^[n] →
-      SciLeanReborn.LinearAlgebra.Config Float → (Float^[n] → Float^[n] → Float^[n]) →
+      SciLeanReborn.LinearAlgebra.KrylovConfig Float → (Float^[n] → Float^[n] → Float^[n]) →
       SciLeanReborn.LinearAlgebra.Result Float (Float^[n]))
     (A : Float^[50, 50]) (M : Float^[50] → Float^[50] → Float^[50]) (x0 : Float^[50])
     (its : ℕ) (e0 e17 e49 sx sax : Float) (tolE tolS : Float) : IO Unit := do
   let b : Float^[50] := Tensor.ofFn fun i : Fin 50 => i.val.toFloat - 20.0
-  let r := cgIn (cgDense A) b x0 { rtol := 1e-10 } M
+  let r := cgIn (cgDense A) b x0 (kcfg 50 1e-10) M
   checkCGStats pre (cgDense A) b r .converged its
   expect s!"{pre} residual within 2 × threshold" (r.residualNorm ≤ 2 * 1e-10 * 106.88779163215975)
     s!"{r.residualNorm}"
@@ -2609,7 +2616,7 @@ iteration count) and the NumPy 2.3.3 model `cg_model` of exactly this recurrence
   before the breakdown test). -/
 def checkCGWith (pre : String)
     (cgIn : {n : ℕ} → (Float^[n] → Float^[n] → Float^[n]) → Float^[n] → Float^[n] →
-      SciLeanReborn.LinearAlgebra.Config Float → (Float^[n] → Float^[n] → Float^[n]) →
+      SciLeanReborn.LinearAlgebra.KrylovConfig Float → (Float^[n] → Float^[n] → Float^[n]) →
       SciLeanReborn.LinearAlgebra.Result Float (Float^[n])) : IO Unit := do
   let idM {n : ℕ} : Float^[n] → Float^[n] → Float^[n] := fun r _ => r
   -- the Laplacian
@@ -2618,18 +2625,18 @@ def checkCGWith (pre : String)
   let zero20 : Float^[20] := 0
   let xex : Float^[20] := Tensor.ofFn fun i : Fin 20 =>
     ((i.val + 1 : ℕ).toFloat * (20 - i.val : ℕ).toFloat) / 2
-  let r := cgIn lap ones20 zero20 { rtol := 1e-10 } idM
+  let r := cgIn lap ones20 zero20 (kcfg 20 1e-10) idM
   checkCGStats s!"{pre} Laplacian" lap ones20 r .converged 10
   expect s!"{pre} Laplacian matvecs" (r.matvecs == 12) s!"{r.matvecs}"
   let ex := vecDiff r.x xex
   expect s!"{pre} Laplacian |x - exact| ≤ 1e-12" (ex ≤ 1e-12) s!"{ex}"
   expect s!"{pre} Laplacian residual ≤ threshold" (r.residualNorm ≤ 1e-10 * vecNorm ones20)
     s!"{r.residualNorm}"
-  let rIn := cgIn (cgLaplacianInPlace 20) ones20 zero20 { rtol := 1e-10 } (cgJacobiInPlace
+  let rIn := cgIn (cgLaplacianInPlace 20) ones20 zero20 (kcfg 20 1e-10) (cgJacobiInPlace
     (Tensor.ofFn fun ij : Fin 20 × Fin 20 => if ij.1 = ij.2 then 1 else 0))
   expect s!"{pre} Laplacian in-place operator and preconditioner (identity matrix) = pure"
     (cgSame r rIn)
-  let rIn2 := cgIn (cgLaplacianInPlace 20) ones20 zero20 { rtol := 1e-10 } idM
+  let rIn2 := cgIn (cgLaplacianInPlace 20) ones20 zero20 (kcfg 20 1e-10) idM
   expect s!"{pre} Laplacian in-place operator = pure" (cgSame r rIn2)
   -- budget
   checkCGStats s!"{pre} Laplacian maxIter 10" lap ones20
@@ -2668,51 +2675,51 @@ def checkCGWith (pre : String)
   -- a generic starting point: `x₀ᵢ = ((3 i) % 7) - 3`
   let x0g : Float^[50] := Tensor.ofFn fun i : Fin 50 => (((3 * i.val) % 7 : ℕ).toFloat) - 3.0
   let bg : Float^[50] := Tensor.ofFn fun i : Fin 50 => i.val.toFloat - 20.0
-  let rg := cgIn (cgDense choleskyD50) bg x0g { rtol := 1e-10 } idM
+  let rg := cgIn (cgDense choleskyD50) bg x0g (kcfg 50 1e-10) idM
   checkCGStats s!"{pre} choleskyD50 generic x0" (cgDense choleskyD50) bg rg .converged 8
   let sg := (List.finRange 50).foldl (fun s i => s + rg.x[i]) (0 : Float)
   expectNear s!"{pre} choleskyD50 generic x0 sum x (numpy model)" sg 3.717165360253982 1e-13
   -- `x₀` exact: no iteration
-  let re := cgIn lap ones20 xex { rtol := 1e-10 } idM
+  let re := cgIn lap ones20 xex (kcfg 20 1e-10) idM
   checkCGStats s!"{pre} exact x0" lap ones20 re .converged 0
   expect s!"{pre} exact x0 returns x0" (vecDiff re.x xex == 0)
   expect s!"{pre} exact x0 residualNorm" (re.residualNorm == 0) s!"{re.residualNorm}"
-  let reNeg := cgIn lap ones20 xex { rtol := -1, atol := -1 } idM
+  let reNeg := cgIn lap ones20 xex (kcfg 20 (-1) (-1)) idM
   checkCGStats s!"{pre} exact x0, negative threshold (ρ₀ = 0)" lap ones20 reNeg .breakdown 0
   expect s!"{pre} exact x0, negative threshold returns x0" (vecDiff reNeg.x xex == 0)
   -- `b = 0`
-  let rz := cgIn lap zero20 zero20 { rtol := 1e-10 } idM
+  let rz := cgIn lap zero20 zero20 (kcfg 20 1e-10) idM
   checkCGStats s!"{pre} b = 0" lap zero20 rz .converged 0
   expect s!"{pre} b = 0 x = 0" (vecNorm rz.x == 0)
-  let rz1 := cgIn lap zero20 ones20 { rtol := 1e-10, atol := 1e-8 } idM
+  let rz1 := cgIn lap zero20 ones20 (kcfg 20 1e-10 1e-8) idM
   checkCGStats s!"{pre} b = 0, x0 = 1, atol 1e-8" lap zero20 rz1 .converged 10
   expect s!"{pre} b = 0, x0 = 1, atol 1e-8 residualNorm" (rz1.residualNorm ≤ 1e-8)
     s!"{rz1.residualNorm}"
   -- `n = 0`
   let e : Float^[0] := Tensor.ofFn fun i : Fin 0 => i.elim0
-  let r0 := cgIn (fun x _ => x) e e {} idM
+  let r0 := cgIn (fun x _ => x) e e (kcfg 0) idM
   expect s!"{pre} n = 0" (r0.status == .converged && r0.iterations == 0 && r0.matvecs == 2)
     s!"{repr r0.status}, {r0.iterations}, {r0.matvecs}"
   -- breakdowns
   let ind : Float^[2] → Float^[2] → Float^[2] := fun x _ => ⊞[x[(0 : Fin 2)], -2 * x[(1 : Fin 2)]]
   let b11 : Float^[2] := ⊞[1.0, 1.0]
-  let rd := cgIn ind b11 0 {} idM
+  let rd := cgIn ind b11 0 (kcfg 2) idM
   checkCGStats s!"{pre} breakdown δ ≤ 0" ind b11 rd .breakdown 1
   expect s!"{pre} breakdown δ ≤ 0 x = x0" (vecNorm rd.x == 0)
   expectNear s!"{pre} breakdown δ ≤ 0 residualNorm" rd.residualNorm 1.4142135623730951 1e-15
   let diag23 : Float^[2] → Float^[2] → Float^[2] :=
     fun x _ => ⊞[2 * x[(0 : Fin 2)], 3 * x[(1 : Fin 2)]]
   let b12 : Float^[2] := ⊞[1.0, 2.0]
-  let r0b := cgIn diag23 b12 0 {} (fun r _ => -r)
+  let r0b := cgIn diag23 b12 0 (kcfg 2) (fun r _ => -r)
   checkCGStats s!"{pre} breakdown ρ₀ ≤ 0" diag23 b12 r0b .breakdown 0
   expect s!"{pre} breakdown ρ₀ ≤ 0 x = x0" (vecNorm r0b.x == 0)
   expectNear s!"{pre} breakdown ρ₀ ≤ 0 residualNorm" r0b.residualNorm 2.23606797749979 1e-15
   let two : Float^[2] → Float^[2] → Float^[2] := fun x _ => (2.0 : Float) • x
-  let rp := cgIn two b12 0 { rtol := -1, atol := -1 } idM
+  let rp := cgIn two b12 0 (kcfg 2 (-1) (-1)) idM
   checkCGStats s!"{pre} breakdown ρ' ≤ 0" two b12 rp .breakdown 1
   checkVecNear s!"{pre} breakdown ρ' ≤ 0 x" rp.x [0.5, 1.0] 0
   expect s!"{pre} breakdown ρ' ≤ 0 residualNorm" (rp.residualNorm == 0) s!"{rp.residualNorm}"
-  let rpc := cgIn two b12 0 {} idM
+  let rpc := cgIn two b12 0 (kcfg 2) idM
   checkCGStats s!"{pre} stopping test before breakdown" two b12 rpc .converged 1
   checkVecNear s!"{pre} stopping test before breakdown x" rpc.x [0.5, 1.0] 0
 
@@ -2721,29 +2728,29 @@ same results on the Laplacian, `cgScaled50` with and without Jacobi, a maxIter r
 breakdown; throws on failure. -/
 def checkCGPure (pre : String)
     (cgIn : {n : ℕ} → (Float^[n] → Float^[n] → Float^[n]) → Float^[n] → Float^[n] →
-      SciLeanReborn.LinearAlgebra.Config Float → (Float^[n] → Float^[n] → Float^[n]) →
+      SciLeanReborn.LinearAlgebra.KrylovConfig Float → (Float^[n] → Float^[n] → Float^[n]) →
       SciLeanReborn.LinearAlgebra.Result Float (Float^[n]))
     (cgPure : {n : ℕ} → (Float^[n] → Float^[n]) → Float^[n] → Float^[n] →
-      SciLeanReborn.LinearAlgebra.Config Float → (Float^[n] → Float^[n]) →
+      SciLeanReborn.LinearAlgebra.KrylovConfig Float → (Float^[n] → Float^[n]) →
       SciLeanReborn.LinearAlgebra.Result Float (Float^[n])) : IO Unit := do
   let ones20 : Float^[20] := Tensor.ofFn fun _ : Fin 20 => 1
   let a1 : Float^[20] → Float^[20] := fun x => Examples.laplacian1D 20 x
   expect s!"{pre} Laplacian"
-    (cgSame (cgPure a1 ones20 0 { rtol := 1e-10 } (fun r => r))
-      (cgIn (fun x _ => a1 x) ones20 0 { rtol := 1e-10 } (fun r _ => r)))
+    (cgSame (cgPure a1 ones20 0 (kcfg 20 1e-10) (fun r => r))
+      (cgIn (fun x _ => a1 x) ones20 0 (kcfg 20 1e-10) (fun r _ => r)))
   expect s!"{pre} Laplacian maxIter 3"
     (cgSame (cgPure a1 ones20 0 { rtol := 1e-10, maxIter := 3 } (fun r => r))
       (cgIn (fun x _ => a1 x) ones20 0 { rtol := 1e-10, maxIter := 3 } (fun r _ => r)))
   let b50 : Float^[50] := Tensor.ofFn fun i : Fin 50 => i.val.toFloat - 20.0
   let a50 : Float^[50] → Float^[50] := matVec cgScaled50
   let j50 : Float^[50] → Float^[50] := fun r => cgJacobi cgScaled50 r 0
-  let rj := cgPure a50 b50 0 { rtol := 1e-10 } j50
+  let rj := cgPure a50 b50 0 (kcfg 50 1e-10) j50
   expect s!"{pre} cgScaled50 Jacobi"
-    (cgSame rj (cgIn (fun x _ => a50 x) b50 0 { rtol := 1e-10 } (fun r _ => j50 r)))
+    (cgSame rj (cgIn (fun x _ => a50 x) b50 0 (kcfg 50 1e-10) (fun r _ => j50 r)))
   expect s!"{pre} cgScaled50 Jacobi 8 iterations" (rj.status == .converged && rj.iterations == 8)
     s!"{repr rj.status}, {rj.iterations}"
   let ind : Float^[2] → Float^[2] := fun x => ⊞[x[(0 : Fin 2)], -2 * x[(1 : Fin 2)]]
-  let rb := cgPure ind ⊞[1.0, 1.0] 0 {} (fun r => r)
+  let rb := cgPure ind ⊞[1.0, 1.0] 0 (kcfg 2) (fun r => r)
   expect s!"{pre} breakdown" (rb.status == .breakdown && rb.iterations == 1 && rb.matvecs == 3)
     s!"{repr rb.status}, {rb.iterations}, {rb.matvecs}"
 
@@ -3222,15 +3229,13 @@ def SciLeanRebornTests.LinearAlgebra.run : IO Unit := do
     (fun a cfg => SciLeanReborn.Impl.LinearAlgebra.Arnoldi.ritzValues a cfg)
     (fun l cfg => SciLeanReborn.Impl.LinearAlgebra.LanczosCoeffs.ritzValues l.toLanczosCoeffs cfg)
     (fun c cfg => SciLeanReborn.Impl.LinearAlgebra.LanczosCoeffs.ritzValues c cfg)
-  checkCGWith "Impl" (fun A b x0 cfg M => SciLeanReborn.Impl.LinearAlgebra.cgInPlace A b x0 cfg M)
+  checkCGWith "Impl" (fun A b x0 cfg M =>
+    SciLeanReborn.Impl.LinearAlgebra.cgInPlace (K := Float) A b x0 cfg M)
   checkGMRESCycle
   checkGMRESWith "Impl" (fun A b x0 cfg M restart =>
     SciLeanReborn.Impl.LinearAlgebra.gmresInPlace A b x0 cfg M restart)
   expect "GMRES.maxIters default" (GMRES.maxIters 5 0 == 50) s!"{GMRES.maxIters 5 0}"
   expect "GMRES.maxIters explicit" (GMRES.maxIters 5 3 == 3) s!"{GMRES.maxIters 5 3}"
-  -- the iteration limit `10 n` for `maxIter = 0`
-  expect "CG.maxIters default" (CG.maxIters 5 0 == 50) s!"{CG.maxIters 5 0}"
-  expect "CG.maxIters explicit" (CG.maxIters 5 3 == 3) s!"{CG.maxIters 5 3}"
   -- the default `tol = 0` at `Float` (GAP(N18)): only exact zeros deflate. The real 3×3 matrix
   -- (1 step with `tol = eps`) converges only when its converged subdiagonal entry underflows to an
   -- exact `0`, after 11 steps; `Q` stays orthogonal and `Q T Qᵀ = A` holds (see the module
@@ -3383,7 +3388,8 @@ def SciLeanRebornTests.LinearAlgebra.runBase : IO Unit := do
     (fun a cfg => SciLeanReborn.LinearAlgebra.Arnoldi.ritzValues a cfg)
     (fun l cfg => SciLeanReborn.LinearAlgebra.Lanczos.ritzValues l cfg)
     (fun c cfg => SciLeanReborn.LinearAlgebra.LanczosCoeffs.ritzValues c cfg)
-  checkCGWith "base cgInPlace" (fun A b x0 cfg M => SciLeanReborn.LinearAlgebra.cgInPlace A b x0 cfg M)
+  checkCGWith "base cgInPlace" (fun A b x0 cfg M =>
+    SciLeanReborn.LinearAlgebra.cgInPlace (K := Float) A b x0 cfg M)
   checkGMRESWith "base gmresInPlace" (fun A b x0 cfg M restart =>
     SciLeanReborn.LinearAlgebra.gmresInPlace A b x0 cfg M restart)
   checkGMRESPure "base gmres"
@@ -3403,8 +3409,8 @@ def SciLeanRebornTests.LinearAlgebra.runBase : IO Unit := do
   expect "Examples.gmresConvection residualNorm ≤ threshold"
     (gmC.residualNorm ≤ 1e-10 * 3.1622776601683795) s!"{gmC.residualNorm}"
   checkCGPure "base cg"
-    (fun A b x0 cfg M => SciLeanReborn.LinearAlgebra.cgInPlace A b x0 cfg M)
-    (fun A b x0 cfg M => SciLeanReborn.LinearAlgebra.cg A b x0 cfg M)
+    (fun A b x0 cfg M => SciLeanReborn.LinearAlgebra.cgInPlace (K := Float) A b x0 cfg M)
+    (fun A b x0 cfg M => SciLeanReborn.LinearAlgebra.cg (K := Float) A b x0 cfg M)
   -- `Examples.cgLaplacian` (computable): the 1D Laplacian of size 20 with `b = 1`, `x₀ = 0` and
   -- `rtol = 1e-10`: `converged` after 10 iterations, `matvecs = 12`, `x` the exact solution
   -- `xᵢ = (i + 1)(20 - i)/2` (SciPy gets these integers) at absolute `1e-12` (measured: equal)

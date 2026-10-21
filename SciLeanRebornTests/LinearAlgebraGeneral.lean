@@ -1,0 +1,305 @@
+import SciLeanReborn
+import SciLeanRebornTests.Check
+
+/-!
+# Krylov methods on a general state type `X` (generalization plan, Phase 2)
+
+`LinearAlgebra.cg` and `cgInPlace` take any `X` with `[AddGroupOps X] [SMul K X] [Axpy K X]
+[Inner K X]` and the scalar `K` of the inner product named at the call (`cg (K := Float) …`), and a
+`KrylovConfig` with an explicit `maxIter`. `SciLeanRebornTests/LinearAlgebra.lean` has the CG tests
+at `Float^[n]` (iteration counts, SciPy, breakdowns); this module has the call shapes at the other
+state types and the run-time tests.
+
+* The call shapes (`example`s) at `Float^[n]`, `Float^[I] × Float^[J]`, `Float^[I, J]`,
+  `Complex64^[I]` over `K := Complex64` and over `K := Float`, and `ℝ^[I]`.
+* `Float^[I] × Float^[J]`, a block-diagonal SPD operator (`tridiag(-1, 2, -1)` on `Float^[5]` and
+  `tridiag(-0.5, 3, -0.5)` on `Float^[7]`), against the same operator on the concatenated
+  `Float^[12]`: the same status and iterations (the data are not borderline: one iteration less leaves
+  the residual above `1000` times the threshold for the product and `5` times for the Sylvester
+  operator) and `x` within `1e-12`.
+* `Float^[I, J]`, the SPD Sylvester operator `X ↦ A X + X A` for `A = tridiag(-1, 2.5, -1)` of size
+  `6`, against the flattened `Float^[36]`.
+* `Complex64^[I]`, `K := Complex64`: a Hermitian positive definite tridiagonal operator of size `8`
+  with non-real off-diagonals (diagonal `3`, superdiagonal `uᵢ = (-1 + 0.1 i) + (0.5 - 0.05 i) j`,
+  subdiagonal `conj uᵢ`). It converges, the recomputed residual `‖b - H x‖` is within the threshold
+  (a factor `2` for the recomputation) and `x` matches `numpy.linalg.solve` (`reference/plan_values.py`,
+  `CG_C_X`) at `1e-10`. The same operator with `K := Float` is the real-symmetric form on `ℝ^{2n}`
+  (the real part of the Hermitian product): it converges to the same `x`.
+* The in-place and pure forms agree bit for bit, and a `noncomputable` call at `ℝ^[I]` elaborates.
+-/
+
+namespace SciLeanRebornTests.LinearAlgebraGeneral
+
+open NumLean SciLeanReborn SciLeanReborn.LinearAlgebra
+
+/-! ### The single `RCOps Float Float` path
+
+The direct `instRCOpsFloat` is `ROps.toRCOps` of the `RealModelOps` model, at instance
+transparency. -/
+
+example : (inferInstance : RCOps Float Float) =
+    @ROps.toRCOps Float (RealModelOps.toROps (Rs := Buffer Float)) := by
+  with_reducible_and_instances rfl
+
+/-! ### Call shapes
+
+The calls of `SciLeanRebornTests/LinearAlgebra.lean` and `Examples.lean` at `Float^[n]`, then the
+same entry points at a product (a block-diagonal operator), at a matrix-valued `Float^[I, J]`, at
+`Complex64^[I]` over `K := Complex64` and `K := Float`, and at `ℝ^[I]`. -/
+
+section Calls
+
+/-! `Float^[n]`: `checkCGWith`, `checkCGPure`, `Examples.cgLaplacian`. -/
+
+example (lap : Float^[20] → Float^[20]) (ones20 : Float^[20]) : Result Float (Float^[20]) :=
+  cg (K := Float) lap ones20 0 { KrylovConfig.ofDim 20 with rtol := 1e-10 }
+example (lap jac : Float^[20] → Float^[20] → Float^[20]) (ones20 x0 : Float^[20]) :
+    Result Float (Float^[20]) :=
+  cgInPlace (K := Float) lap ones20 x0 { rtol := 1e-10, maxIter := 9 } jac
+example (a1 : Float^[20] → Float^[20]) (ones20 : Float^[20]) : Result Float (Float^[20]) :=
+  cg (K := Float) a1 ones20 0 { rtol := 1e-10, maxIter := 3 } (fun r => r)
+
+/- Without `K` the call is stuck (`typeclass instance problem is stuck: Inner ?K (Float^[20])`),
+and `{}` is not a `KrylovConfig` (`maxIter` has no default):
+
+example (lap : Float^[20] → Float^[20]) (ones20 : Float^[20]) : Result Float (Float^[20]) :=
+  cg lap ones20 0 { rtol := 1e-10, maxIter := 200 }
+example (lap : Float^[20] → Float^[20]) (ones20 : Float^[20]) : Result Float (Float^[20]) :=
+  cg (K := Float) lap ones20 0 {}
+-/
+
+variable {I J : Type} {nI nJ : ℕ} [IndexType I nI] [IndexType J nJ]
+
+/-! `Float^[I] × Float^[J]`, a block-diagonal operator. -/
+
+example (A1 : Float^[I] → Float^[I]) (A2 : Float^[J] → Float^[J]) (b : Float^[I] × Float^[J]) :
+    Result Float (Float^[I] × Float^[J]) :=
+  cg (K := Float) (fun x => (A1 x.1, A2 x.2)) b 0 (.ofDim (nI + nJ))
+
+/-! `Float^[I, J]`, a matrix-valued unknown (e.g. a Sylvester operator `X ↦ A X + X B`). -/
+
+example (S : Float^[I, J] → Float^[I, J]) (b : Float^[I, J]) : Result Float (Float^[I, J]) :=
+  cg (K := Float) S b 0 (.ofDim (nI * nJ))
+
+/-! `Complex64^[I]` over `K := Complex64`, the residual norms and tolerances in `Float`. -/
+
+example (H : Complex64^[I] → Complex64^[I]) (b : Complex64^[I]) : Result Float (Complex64^[I]) :=
+  cg (K := Complex64) H b 0 (.ofDim nI)
+example (H : Complex64^[I] → Complex64^[I] → Complex64^[I]) (b x0 : Complex64^[I]) :
+    Result Float (Complex64^[I]) :=
+  cgInPlace (K := Complex64) H b x0 { rtol := 1e-10, maxIter := 100 }
+/-- The real scalar on complex vectors also elaborates (`Inner Float (Complex64^[I])` is the real
+part of the Hermitian product): CG for the real-symmetric form. -/
+example (H : Complex64^[I] → Complex64^[I]) (b : Complex64^[I]) : Result Float (Complex64^[I]) :=
+  cg (K := Float) H b 0 (.ofDim (2 * nI))
+
+/-! `ℝ^[I]`. -/
+
+noncomputable example (A : ℝ^[I] → ℝ^[I]) (b : ℝ^[I]) : Result ℝ (ℝ^[I]) :=
+  cg (K := ℝ) A b 0 (.ofDim nI)
+noncomputable example (A : ℝ^[I] → ℝ^[I] → ℝ^[I]) (b x0 : ℝ^[I]) : Result ℝ (ℝ^[I]) :=
+  cgInPlace (K := ℝ) A b x0 { rtol := 1e-10, maxIter := 5 * nI }
+
+end Calls
+
+/-! ### Run-time tests -/
+
+/-- The tridiagonal operator `x ↦ d x_i + o x_{i-1} + o x_{i+1}` on `Float^[n]`. -/
+def triOp {n : ℕ} (d o : Float) (x : Float^[n]) : Float^[n] :=
+  Tensor.ofFn fun i : Fin n =>
+    d * x[i] + (if h : 0 < i.val then o * x[(⟨i.val - 1, by omega⟩ : Fin n)] else 0)
+      + (if h : i.val + 1 < n then o * x[(⟨i.val + 1, h⟩ : Fin n)] else 0)
+
+/-- The largest absolute entry of a vector. -/
+def maxAbs {n : ℕ} (x : Float^[n]) : Float :=
+  (List.finRange n).foldl (fun m i => if m < x[i].abs then x[i].abs else m) 0
+
+/-- Whether two results of a solver are the same bit for bit in the status, `iterations` and
+`matvecs`. -/
+def sameStats {X : Type} (u v : Result Float X) : Bool :=
+  u.status == v.status && u.iterations == v.iterations && u.matvecs == v.matvecs &&
+    u.residualNorm == v.residualNorm
+
+/-! #### `Float^[I] × Float^[J]` -/
+
+/-- The block-diagonal operator on the product `Float^[5] × Float^[7]`. -/
+def blockProd (x : Float^[5] × Float^[7]) : Float^[5] × Float^[7] :=
+  (triOp 2 (-1) x.1, triOp 3 (-0.5) x.2)
+
+/-- The same operator on the concatenation `Float^[12]`: the first five entries are the first
+block. -/
+def blockFlat (x : Float^[12]) : Float^[12] :=
+  let x1 : Float^[5] := Tensor.ofFn fun i : Fin 5 => x[(⟨i.val, by omega⟩ : Fin 12)]
+  let x2 : Float^[7] := Tensor.ofFn fun j : Fin 7 => x[(⟨5 + j.val, by omega⟩ : Fin 12)]
+  let y1 := triOp 2 (-1) x1
+  let y2 := triOp 3 (-0.5) x2
+  Tensor.ofFn fun k : Fin 12 =>
+    if h : k.val < 5 then y1[(⟨k.val, h⟩ : Fin 5)] else y2[(⟨k.val - 5, by omega⟩ : Fin 7)]
+
+/-- The right-hand side `b₁ᵢ = i + 1` and `b₂ⱼ = 1 - 0.3 j`, as a pair and concatenated. -/
+def bEntry (k : ℕ) : Float := if k < 5 then k.toFloat + 1 else 1 - 0.3 * (k - 5).toFloat
+
+def checkProduct : IO Unit := do
+  let b : Float^[5] × Float^[7] :=
+    (Tensor.ofFn fun i : Fin 5 => bEntry i.val, Tensor.ofFn fun j : Fin 7 => bEntry (5 + j.val))
+  let bf : Float^[12] := Tensor.ofFn fun k : Fin 12 => bEntry k.val
+  let rp := cg (K := Float) blockProd b 0 { KrylovConfig.ofDim (5 + 7) with rtol := 1e-10 }
+  let rf := cg (K := Float) blockFlat bf 0 { KrylovConfig.ofDim 12 with rtol := 1e-10 }
+  IO.println s!"cg product: status {repr rp.status}, iterations {rp.iterations} \
+    (flat {rf.iterations})"
+  expect "cg product converged" (rp.status == .converged) s!"{repr rp.status}"
+  expect "cg product = flat: status" (rp.status == rf.status)
+  expect "cg product = flat: iterations" (rp.iterations == rf.iterations)
+    s!"{rp.iterations} vs {rf.iterations}"
+  expect "cg product matvecs = iterations + 2" (rp.matvecs == rp.iterations + 2) s!"{rp.matvecs}"
+  let d1 := maxAbs (Tensor.ofFn fun i : Fin 5 => rp.x.1[i] - rf.x[(⟨i.val, by omega⟩ : Fin 12)])
+  let d2 := maxAbs (Tensor.ofFn fun j : Fin 7 => rp.x.2[j] - rf.x[(⟨5 + j.val, by omega⟩ : Fin 12)])
+  expect "cg product = flat: x within 1e-12" (d1 ≤ 1e-12 && d2 ≤ 1e-12) s!"{d1}, {d2}"
+  let res := RNorm.rnorm (b - blockProd rp.x)
+  expect "cg product residual within the threshold" (res ≤ 2 * 1e-10 * RNorm.rnorm b)
+    s!"{res}"
+  expectNear "cg product residualNorm" rp.residualNorm res 1e-15
+  -- not borderline: one iteration less leaves the residual far above the threshold
+  let rprev := cg (K := Float) blockProd b 0 { rtol := 1e-10, maxIter := rp.iterations - 1 }
+  IO.println s!"cg product: residual after {rp.iterations - 1} iterations / threshold \
+    {rprev.residualNorm / (1e-10 * RNorm.rnorm b)}"
+  expect "cg product not borderline" (rprev.status == .maxIter &&
+    rprev.residualNorm > 1e3 * 1e-10 * RNorm.rnorm b) s!"{rprev.residualNorm}"
+  -- the in-place and the pure forms
+  let rin := cgInPlace (K := Float) (fun x _ => blockProd x) b 0
+    { KrylovConfig.ofDim (5 + 7) with rtol := 1e-10 }
+  expect "cg product: in-place = pure" (sameStats rin rp && RNorm.rnorm (rin.x - rp.x) == 0)
+
+/-! #### `Float^[I, J]` -/
+
+/-- The entries of `A = tridiag(-1, 2.5, -1)` of size `6`. -/
+def aEnt (i j : ℕ) : Float :=
+  if i = j then 2.5 else if i + 1 = j || j + 1 = i then -1 else 0
+
+/-- The Sylvester operator `X ↦ A X + X A` on `Float^[6, 6]`. -/
+def sylvester (X : Float^[6, 6]) : Float^[6, 6] :=
+  Tensor.ofFn fun ij : Fin 6 × Fin 6 =>
+    (List.finRange 6).foldl
+      (fun s m => s + aEnt ij.1.val m.val * X[(m, ij.2)] + X[(ij.1, m)] * aEnt m.val ij.2.val) 0
+
+/-- The same operator on the flattened `Float^[36]`, `k = 6 i + j`. -/
+def sylvesterFlat (v : Float^[36]) : Float^[36] :=
+  Tensor.ofFn fun k : Fin 36 =>
+    (List.finRange 6).foldl
+      (fun s m =>
+        s + aEnt (k.val / 6) m.val * v[(⟨6 * m.val + k.val % 6, by omega⟩ : Fin 36)] +
+          v[(⟨6 * (k.val / 6) + m.val, by omega⟩ : Fin 36)] * aEnt m.val (k.val % 6)) 0
+
+/-- The right-hand side `Bᵢⱼ = (i + 1) - 0.5 j + (i * j) % 3`. -/
+def sylvB (k : ℕ) : Float := (k / 6 + 1).toFloat - 0.5 * (k % 6).toFloat + ((k / 6) * (k % 6) % 3).toFloat
+
+def checkMatrix : IO Unit := do
+  let B : Float^[6, 6] := Tensor.ofFn fun ij : Fin 6 × Fin 6 => sylvB (6 * ij.1.val + ij.2.val)
+  let bf : Float^[36] := Tensor.ofFn fun k : Fin 36 => sylvB k.val
+  let rm := cg (K := Float) sylvester B 0 { KrylovConfig.ofDim 36 with rtol := 1e-10 }
+  let rf := cg (K := Float) sylvesterFlat bf 0 { KrylovConfig.ofDim 36 with rtol := 1e-10 }
+  IO.println s!"cg Sylvester: status {repr rm.status}, iterations {rm.iterations} \
+    (flat {rf.iterations})"
+  expect "cg Sylvester converged" (rm.status == .converged) s!"{repr rm.status}"
+  expect "cg Sylvester = flat: status" (rm.status == rf.status)
+  expect "cg Sylvester = flat: iterations" (rm.iterations == rf.iterations)
+    s!"{rm.iterations} vs {rf.iterations}"
+  expect "cg Sylvester matvecs = iterations + 2" (rm.matvecs == rm.iterations + 2)
+    s!"{rm.matvecs}"
+  let d := maxAbs (Tensor.ofFn fun k : Fin 36 =>
+    rm.x[((⟨k.val / 6, by omega⟩, ⟨k.val % 6, by omega⟩) : Fin 6 × Fin 6)] - rf.x[k])
+  expect "cg Sylvester = flat: x within 1e-12" (d ≤ 1e-12) s!"{d}"
+  let res := RNorm.rnorm (B - sylvester rm.x)
+  expect "cg Sylvester residual within the threshold" (res ≤ 2 * 1e-10 * RNorm.rnorm B) s!"{res}"
+  let rprev := cg (K := Float) sylvester B 0 { rtol := 1e-10, maxIter := rm.iterations - 1 }
+  IO.println s!"cg Sylvester: residual after {rm.iterations - 1} iterations / threshold \
+    {rprev.residualNorm / (1e-10 * RNorm.rnorm B)}"
+  expect "cg Sylvester not borderline" (rprev.status == .maxIter &&
+    rprev.residualNorm > 5 * 1e-10 * RNorm.rnorm B) s!"{rprev.residualNorm}"
+  let rin := cgInPlace (K := Float) (fun X _ => sylvester X) B 0
+    { KrylovConfig.ofDim 36 with rtol := 1e-10 }
+  expect "cg Sylvester: in-place = pure" (sameStats rin rm && RNorm.rnorm (rin.x - rm.x) == 0)
+
+/-! #### `Complex64^[I]` -/
+
+/-- The superdiagonal entry `uᵢ = (-1 + 0.1 i) + (0.5 - 0.05 i) j` of the Hermitian operator. -/
+def uEnt (i : ℕ) : Complex64 := ⟨-1.0 + 0.1 * i.toFloat, 0.5 - 0.05 * i.toFloat⟩
+
+/-- The conjugate of a complex number. -/
+def cconj (z : Complex64) : Complex64 := ⟨z.re, -z.im⟩
+
+/-- The Hermitian positive definite tridiagonal operator on `Complex64^[8]`: `H x` at `i` is
+`3 xᵢ + uᵢ xᵢ₊₁ + conj uᵢ₋₁ xᵢ₋₁`. -/
+def hermitian (x : Complex64^[8]) : Complex64^[8] :=
+  Tensor.ofFn fun i : Fin 8 =>
+    (⟨3.0, 0⟩ : Complex64) * x[i] +
+      (if h : i.val + 1 < 8 then uEnt i.val * x[(⟨i.val + 1, h⟩ : Fin 8)] else ⟨0, 0⟩) +
+      (if h : 0 < i.val then cconj (uEnt (i.val - 1)) * x[(⟨i.val - 1, by omega⟩ : Fin 8)]
+        else ⟨0, 0⟩)
+
+/-- The right-hand side `bᵢ = (i + 1) + (0.5 i - 1) j`. -/
+def cB : Complex64^[8] := Tensor.ofFn fun i : Fin 8 => (⟨i.val.toFloat + 1, 0.5 * i.val.toFloat - 1⟩ : Complex64)
+
+/-- `numpy.linalg.solve(H, b)`: `reference/plan_values.py`, `CG_C_X`. -/
+def cXre : List Float := [0.7889869403492522, 1.7566993171786105, 2.4103386824143254,
+  2.7809310866501518, 3.0104213581602144, 3.1794632169226955, 3.279993194255796,
+  3.0358543437450303]
+
+/-- The imaginary parts of `numpy.linalg.solve(H, b)`. -/
+def cXim : List Float := [-0.8859422169503377, -0.7794769922617079, -0.29147758102551713,
+  0.1861928648608396, 0.5446752311332534, 0.8070062879107135, 1.0221712323361467,
+  1.1882890439285394]
+
+/-- The largest deviation of `x` from the NumPy solution. -/
+def cDev (x : Complex64^[8]) : Float :=
+  (List.finRange 8).foldl (fun m i =>
+    let e := max (x[i].re - cXre[i.val]!).abs (x[i].im - cXim[i.val]!).abs
+    if m < e then e else m) 0
+
+/-- The largest deviation between two vectors. -/
+def cDiff (x y : Complex64^[8]) : Float :=
+  (List.finRange 8).foldl (fun m i =>
+    let e := max (x[i].re - y[i].re).abs (x[i].im - y[i].im).abs
+    if m < e then e else m) 0
+
+def checkComplex : IO Unit := do
+  let thr := 1e-12 * RNorm.rnorm cB
+  let rc := cg (K := Complex64) hermitian cB 0 { KrylovConfig.ofDim 8 with rtol := 1e-12 }
+  IO.println s!"cg Complex64 (K := Complex64): status {repr rc.status}, iterations {rc.iterations}, \
+    residualNorm {rc.residualNorm}, |x - numpy| {cDev rc.x}"
+  expect "cg Complex64 converged" (rc.status == .converged) s!"{repr rc.status}"
+  expect "cg Complex64 matvecs = iterations + 2" (rc.matvecs == rc.iterations + 2)
+    s!"{rc.matvecs}"
+  let res := RNorm.rnorm (cB - hermitian rc.x)
+  expect "cg Complex64 recomputed residual within the threshold" (res ≤ 2 * thr) s!"{res}"
+  expectNear "cg Complex64 residualNorm = ‖b - H x‖" rc.residualNorm res 1e-15
+  expect "cg Complex64 x = numpy.linalg.solve to 1e-10" (cDev rc.x ≤ 1e-10) s!"{cDev rc.x}"
+  -- the same operator, real-symmetric form (`K := Float`)
+  let rr := cg (K := Float) hermitian cB 0 { KrylovConfig.ofDim 16 with rtol := 1e-12 }
+  IO.println s!"cg Complex64 (K := Float): status {repr rr.status}, iterations {rr.iterations}, \
+    |x - numpy| {cDev rr.x}"
+  expect "cg Complex64 real form converged" (rr.status == .converged) s!"{repr rr.status}"
+  expect "cg Complex64 real form: x = numpy.linalg.solve to 1e-10" (cDev rr.x ≤ 1e-10)
+    s!"{cDev rr.x}"
+  let dev := cDiff rc.x rr.x
+  expect "cg Complex64: K := Complex64 and K := Float give the same x to 1e-10" (dev ≤ 1e-10)
+    s!"{dev}"
+  -- the in-place and the pure forms
+  let rin := cgInPlace (K := Complex64) (fun x _ => hermitian x) cB 0
+    { KrylovConfig.ofDim 8 with rtol := 1e-12 }
+  expect "cg Complex64: in-place = pure" (sameStats rin rc && RNorm.rnorm (rin.x - rc.x) == 0)
+  -- a preconditioner (the inverse diagonal, `1 / 3`): the same solution
+  let rpre := cg (K := Complex64) hermitian cB 0 { KrylovConfig.ofDim 8 with rtol := 1e-12 }
+    (fun r => (⟨1.0 / 3.0, 0⟩ : Complex64) • r)
+  expect "cg Complex64 preconditioned converged" (rpre.status == .converged)
+    s!"{repr rpre.status}"
+  expect "cg Complex64 preconditioned: x = numpy.linalg.solve to 1e-10" (cDev rpre.x ≤ 1e-10)
+    s!"{cDev rpre.x}"
+
+/-- Runs the tests of this module; throws on failure. -/
+def run : IO Unit := do
+  checkProduct
+  checkMatrix
+  checkComplex
+
+end SciLeanRebornTests.LinearAlgebraGeneral
