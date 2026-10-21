@@ -45,6 +45,9 @@ state types and the run-time tests.
     breakdown on a complex cyclic shift and `b = 0`;
   * `lanczos (R := Float)` on the Hermitian `Complex64^[8]` operator (the real form): the Ritz
     values are the eigenvalues, each once (the real Krylov space has dimension `8`).
+* `givensK`, the complex Givens rotation of the generalized GMRES: equal to `givens` bit for bit at
+  `Float` (`±0`, tiny and huge inputs), unitary and zeroing at `Complex64`, without overflow at
+  `1e300`.
 -/
 
 namespace SciLeanRebornTests.LinearAlgebraGeneral
@@ -661,6 +664,71 @@ def checkArnoldiComplex : IO Unit := do
   expect "lanczos Complex64: Ritz values = eigenvalues to 1e-9" (l.steps ≥ 7 && dev ≤ 1e-9)
     s!"{l.steps}, {dev}"
 
+/-! #### The complex Givens rotation `givensK`
+
+At `K = Float` it is `givens` bit for bit (signed zeros included); at `Complex64` it is unitary
+(`c² + |s|² = 1`), zeroes the second component (`-conj s · a + c b = 0`), maps `(a, b)` to a number
+of modulus `r = √(|a|² + |b|²)`, and cannot overflow. -/
+
+open SciLeanReborn.Impl.LinearAlgebra (givensK)
+
+/-- Whether two floats have the same bits (so `-0.0` differs from `0.0`; NaNs compare by payload). -/
+def sameBits (x y : Float) : Bool := x.toBits == y.toBits
+
+/-- Inputs of the bitwise comparison: `±1`, `±0`, a few ordinary values, tiny and huge ones. -/
+def givensInputs : List Float :=
+  [1, -1, 0, -0.0, 3, -4, 0.5, 1e-300, -1e-300, 1e300, -1e300, 5e-324, 1.7e308, -2.5e-310]
+
+/-- `givensK (K := Float) a b = givens a b` bit for bit on all pairs of `givensInputs`. -/
+def checkGivensKFloat : IO Unit := do
+  for a in givensInputs do
+    for b in givensInputs do
+      let u := givensK (K := Float) a b
+      let v := Impl.LinearAlgebra.givens a b
+      expect s!"givensK (K := Float) {a} {b} = givens" (sameBits u.1 v.1 && sameBits u.2 v.2)
+        s!"({u.1}, {u.2}) vs ({v.1}, {v.2})"
+
+/-- The unitarity, zeroing and modulus of `givensK (K := Complex64)` at `(a, b)`, relative to
+`m = max (|a|, |b|)`; the outputs are finite. -/
+def checkGivensKComplex (name : String) (a b : Complex64) : IO Unit := do
+  let (c, s) := givensK (K := Complex64) a b
+  let aa : Float := RCOps.cabs a
+  let bb : Float := RCOps.cabs b
+  let m := max aa bb
+  let x := aa / m
+  let y := bb / m
+  let r := m * Float.sqrt (x * x + y * y)
+  let sa : Float := RCOps.cabs s
+  expect s!"givensK {name}: finite" (c.isFinite && s.re.isFinite && s.im.isFinite)
+    s!"{c}, {s.re} + {s.im} i"
+  let unit := (c * c + sa * sa - 1).abs
+  expect s!"givensK {name}: c² + |s|² = 1 to 1e-15" (unit ≤ 1e-15) s!"{unit}"
+  let cc : Complex64 := ⟨c, 0⟩
+  let zero : Complex64 := star s * a * ⟨-1, 0⟩ + cc * b
+  expect s!"givensK {name}: -conj s · a + c b = 0 to rounding" (RCOps.cabs zero ≤ 4e-16 * m)
+    s!"{RCOps.cabs zero} (m = {m})"
+  let rho : Complex64 := cc * a + s * b
+  expect s!"givensK {name}: |c a + s b| = r" ((RCOps.cabs rho - r).abs ≤ 4e-16 * r)
+    s!"{RCOps.cabs rho} vs {r}"
+
+def checkGivensK : IO Unit := do
+  checkGivensKFloat
+  -- the generic `Complex64` pairs: negative real part, pure imaginary, zero `a` or `b`, huge, tiny
+  let z (x y : Float) : Complex64 := ⟨x, y⟩
+  checkGivensKComplex "(1+2i, 3-i)" (z 1 2) (z 3 (-1))
+  checkGivensKComplex "(-1+2i, 0.5+0.5i)" (z (-1) 2) (z 0.5 0.5)
+  checkGivensKComplex "(i, 1)" (z 0 1) (z 1 0)
+  checkGivensKComplex "(-i, -2i)" (z 0 (-1)) (z 0 (-2))
+  checkGivensKComplex "(0, 3+4i)" (z 0 0) (z 3 4)
+  checkGivensKComplex "(2-3i, 0)" (z 2 (-3)) (z 0 0)
+  checkGivensKComplex "(1e300+1e300i, -1e300+2e300i)" (z 1e300 1e300) (z (-1e300) 2e300)
+  checkGivensKComplex "(-1e300i, 1e300)" (z 0 (-1e300)) (z 1e300 0)
+  checkGivensKComplex "(1e-300+2e-300i, 3e-300-1e-300i)" (z 1e-300 2e-300) (z 3e-300 (-1e-300))
+  checkGivensKComplex "(1e-300, 1e300)" (z 1e-300 0) (z 1e300 0)
+  -- zero input
+  let (c0, s0) := givensK (K := Complex64) (z 0 0) (z 0 0)
+  expect "givensK (0, 0) = (1, 0)" (c0 == 1 && s0.re == 0 && s0.im == 0) s!"{c0}, {s0.re}, {s0.im}"
+
 /-- Runs the tests of this module; throws on failure. -/
 def run : IO Unit := do
   checkProduct
@@ -670,5 +738,6 @@ def run : IO Unit := do
   checkKrylovNested
   checkArnoldiComplex
   checkArnoldiNonHermitian
+  checkGivensK
 
 end SciLeanRebornTests.LinearAlgebraGeneral
