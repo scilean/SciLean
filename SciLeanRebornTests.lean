@@ -7,3 +7,4 @@ import SciLeanRebornTests.Interpolation
 import SciLeanRebornTests.Optimization
 import SciLeanRebornTests.ODE
 import SciLeanRebornTests.FiniteDifferences
+import SciLeanRebornTests.Generalization.Skeleton
