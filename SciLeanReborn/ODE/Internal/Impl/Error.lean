@@ -22,7 +22,7 @@ open NumLean
 open SciLeanReborn.ODE (Tableau Method Config)
 open SciLeanReborn.Impl.LinearAlgebra (rabs rmax)
 
-variable {R : Type} {Rs : ℕ → Type} [RealModelOps R Rs]
+variable {R : Type} {Rs : Type} [RealModelOps R Rs]
 
 variable {I : Type} {nI : ℕ} [IndexType I nI]
 

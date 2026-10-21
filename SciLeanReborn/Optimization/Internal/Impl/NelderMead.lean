@@ -21,7 +21,7 @@ namespace SciLeanReborn.Impl.Optim
 
 open NumLean SciLeanReborn.Optim SciLeanReborn.Impl.LinearAlgebra
 
-variable {R : Type} {Rs : ℕ → Type} [RealModelOps R Rs]
+variable {R : Type} {Rs : Type} [RealModelOps R Rs]
 
 variable {I : Type} {nI : ℕ} [IndexType I nI]
 

@@ -42,11 +42,11 @@ namespace SciLeanReborn.Impl.LinearAlgebra
 
 open NumLean
 
-variable {R : Type} {Rs : ℕ → Type} [RealModelOps R Rs]
+variable {R : Type} {Rs : Type} [RealModelOps R Rs]
 
 /-- The public type `SciLeanReborn.LinearAlgebra.Arnoldi`, declared in
 `SciLeanReborn/LinearAlgebra/Types.lean`. -/
-abbrev Arnoldi (R : Type) {Rs : ℕ → Type} [RealModelOps R Rs] (I : Type) {nI : ℕ}
+abbrev Arnoldi (R : Type) {Rs : Type} [RealModelOps R Rs] (I : Type) {nI : ℕ}
     [IndexType I nI] (k : ℕ) := SciLeanReborn.LinearAlgebra.Arnoldi R I k
 
 namespace Arnoldi

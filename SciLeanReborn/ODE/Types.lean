@@ -30,7 +30,7 @@ are `kᵢ = f (t + cᵢ h) (x + h • ∑ⱼ<ᵢ aᵢⱼ • kⱼ)`, the step is
 estimate is `h • ∑ᵢ (bᵢ - b̂ᵢ) • kᵢ`. Only the entries `aᵢⱼ` with `j < i` are used, so the method is
 explicit whatever the other entries are. Users may build their own tableau (`Method.custom`). The
 exact rational coefficients appear only in a Theory statement of the order conditions. -/
-structure Tableau (R : Type) (s : ℕ) {Rs : ℕ → Type} [RealModelOps R Rs] where
+structure Tableau (R : Type) (s : ℕ) {Rs : Type} [RealModelOps R Rs] where
   /-- Stage coefficients `aᵢⱼ`; only `j < i` is read. -/
   a : R^[s, s]
   /-- Weights of the propagated solution. -/
@@ -43,7 +43,7 @@ structure Tableau (R : Type) (s : ℕ) {Rs : ℕ → Type} [RealModelOps R Rs] w
 /-- Explicit Runge–Kutta methods for `solve` and `solveFixed`; the family is explicit only.
 Implicit methods (θ-method, SDIRK/ESDIRK, BDF) are `ImplicitMethod`, for the entry points of
 `SciLeanReborn.ODE.Implicit` with a stage-solver oracle (`StageSolver`). -/
-inductive Method (R : Type) {Rs : ℕ → Type} [RealModelOps R Rs] where
+inductive Method (R : Type) {Rs : Type} [RealModelOps R Rs] where
   /-- Explicit (forward) Euler, order 1, one stage; no embedded pair. -/
   | euler
   /-- Explicit midpoint method, order 2, two stages; no embedded pair. -/
@@ -68,7 +68,7 @@ inductive Method (R : Type) {Rs : ℕ → Type} [RealModelOps R Rs] where
 
 section Method
 
-variable {R : Type} {Rs : ℕ → Type} [RealModelOps R Rs]
+variable {R : Type} {Rs : Type} [RealModelOps R Rs]
 
 /-- Number of stages of a method. -/
 def Method.stages : Method R → ℕ
@@ -113,7 +113,7 @@ end Method
 /-- Tolerances, step bounds and the step budget of `solve`. A step is accepted when the weighted
 RMS error norm (`errorNorm` in the base file) is `≤ 1`; the step size controller has the fixed
 safety factor `0.9` and changes `h` by a factor in `[0.2, 10]`. -/
-structure Config (R : Type) {Rs : ℕ → Type} [RealModelOps R Rs] where
+structure Config (R : Type) {Rs : Type} [RealModelOps R Rs] where
   /-- Relative tolerance. -/
   rtol : R := 1e-3
   /-- Absolute tolerance. -/
@@ -194,7 +194,7 @@ diagonal is read from `a` (no `γ` field, which would duplicate it): SDIRK has `
 A **stiffly accurate** tableau (`bᵢ = aₛ₋₁,ᵢ`) has the step `x₁ = x + zₛ₋₁`, with no solve with
 `M`; any other tableau needs an invertible `a`, and `x₁ = x + ∑ᵢ dᵢ zᵢ` with `dᵀ = bᵀ a⁻¹`. The
 evaluation of the embedded estimate `h ∑ᵢ (bᵢ - b̂ᵢ) M⁻¹ kᵢ` is fixed in `solveImplicit`. -/
-structure ImplicitTableau (R : Type) (s : ℕ) {Rs : ℕ → Type} [RealModelOps R Rs] where
+structure ImplicitTableau (R : Type) (s : ℕ) {Rs : Type} [RealModelOps R Rs] where
   /-- Stage coefficients `aᵢⱼ`, lower triangular including the diagonal; the entries above the
   diagonal are not read. -/
   a : R^[s, s]
@@ -208,7 +208,7 @@ structure ImplicitTableau (R : Type) (s : ℕ) {Rs : ℕ → Type} [RealModelOps
 
 /-- Implicit methods for `solveImplicit` and `solveImplicitFixed`. "Stages" counts the nonlinear
 systems per step. The family is open for variable-order BDF and Radau IIA (a later plan). -/
-inductive ImplicitMethod (R : Type) {Rs : ℕ → Type} [RealModelOps R Rs] where
+inductive ImplicitMethod (R : Type) {Rs : Type} [RealModelOps R Rs] where
   /-- The θ-method `M (x₁ - x₀) = h (θ f t₁ x₁ + (1 - θ) f t₀ x₀)`, `θ ∈ (0, 1]`: one implicit
   stage (an ESDIRK with explicit first stage, stiffly accurate); order 1, 2 at `θ = ½`; A-stable
   for `θ ≥ ½`, `R(∞) = -(1 - θ)/θ`, L-stable only at `θ = 1`; error estimate by step doubling. -/
@@ -265,7 +265,7 @@ test's weighted RMS norm is the alternative, for the review.)
 iterative oracle stopped early (`δ` is still used; the Newton rate test catches poor
 corrections); `breakdown` when `W` is singular (`factor`) or the solve failed: a Newton failure,
 the step is retried with a smaller `h`. -/
-structure StageSolver (R : Type) {Rs : ℕ → Type} [RealModelOps R Rs] (I : Type) {nI : ℕ}
+structure StageSolver (R : Type) {Rs : Type} [RealModelOps R Rs] (I : Type) {nI : ℕ}
     [IndexType I nI] (σ : Type) where
   /-- The state before the first `jacobian` call. -/
   init : σ
@@ -286,7 +286,7 @@ structure StageSolver (R : Type) {Rs : ℕ → Type} [RealModelOps R Rs] (I : Ty
 
 /-- Tolerances, step bounds, Newton limits and options of the implicit solvers. A step is
 accepted when the weighted RMS error norm (`errorNorm`, scale `atol + rtol |xᵢ|`) is `≤ 1`. -/
-structure ImplicitConfig (R : Type) {Rs : ℕ → Type} [RealModelOps R Rs] where
+structure ImplicitConfig (R : Type) {Rs : Type} [RealModelOps R Rs] where
   /-- Relative tolerance. -/
   rtol : R := 1e-3
   /-- Absolute tolerance. -/

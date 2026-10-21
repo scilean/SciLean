@@ -76,7 +76,7 @@ namespace SciLeanReborn.Impl.FinDiff
 open NumLean SciLeanReborn.FinDiff
 open SciLeanReborn.Impl.LinearAlgebra (rle)
 
-variable {R : Type} {Rs : ℕ → Type} [RealModelOps R Rs]
+variable {R : Type} {Rs : Type} [RealModelOps R Rs]
 
 /-- The square `x * x` (`x ^ 2` at `ℝ`; the multiplication, not a call of `pow`, at `Float`). -/
 @[inline] def sq (x : R) : R := x * x

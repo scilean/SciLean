@@ -21,7 +21,7 @@ namespace SciLeanReborn.Impl.ODE
 
 open NumLean Tensor
 
-variable {R : Type} {Rs : ℕ → Type} [RealModelOps R Rs]
+variable {R : Type} {Rs : Type} [RealModelOps R Rs]
 
 variable {I : Type} {nI : ℕ} [IndexType I nI]
 
@@ -31,7 +31,7 @@ copied first. `x` is only read. One `tensorAxpy` call with the identity layout, 
 def axpy (a : R) (x y : R^[I]) : R^[I] :=
   let map : Layout h(nI * 1) h(nI * 1) := Layout.id h(nI * 1)
   let hmap : map.Injective := by simpa [map] using FinHTupleMap.injective_id h(nI * 1)
-  { data := TensorRingOps.tensorAxpy a x.data map y.data map hmap }
+  Tensor.ofFlat (TensorRingOps.tensorAxpy a x.flat map y.flat map hmap)
 
 /-- The values of `x` written into `dst`: the result is `x` componentwise. The old contents of
 `dst` are never read (a `0 • dst` would turn a `NaN` there into `NaN`), and `dst` is reused when
@@ -40,6 +40,6 @@ layout (GAP(N7)/GAP(N8)). -/
 def copyInto (x dst : R^[I]) : R^[I] :=
   let map : Layout h(nI * 1) h(nI * 1) := Layout.id h(nI * 1)
   let hmap : map.Injective := by simpa [map] using FinHTupleMap.injective_id h(nI * 1)
-  { data := TensorType.copySlice (K := R) x.data map dst.data map hmap }
+  Tensor.ofFlat (TensorType.copySlice x.flat map dst.flat map hmap)
 
 end SciLeanReborn.Impl.ODE

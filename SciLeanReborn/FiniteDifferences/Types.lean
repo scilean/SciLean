@@ -56,7 +56,7 @@ the weights `wⱼ = weights[j]`. The weights are for unit spacing; `apply`-style
 divide by `h ^ derivative`. The offsets are pairwise distinct. `order` is the formal order
 `p`: the approximation is exact on polynomials of degree `< k` and the error is `O(h ^ p)` on
 smooth functions (the Taylor bound is a Theory statement). -/
-structure Stencil (R : Type) (k : ℕ) {Rs : ℕ → Type} [RealModelOps R Rs] where
+structure Stencil (R : Type) (k : ℕ) {Rs : Type} [RealModelOps R Rs] where
   /-- Offsets `oⱼ` of the points from the node, in grid units (`u_{i + oⱼ}`); may be negative,
   one-sided or asymmetric. -/
   offsets : Vector ℤ k
@@ -72,14 +72,14 @@ structure Stencil (R : Type) (k : ℕ) {Rs : ℕ → Type} [RealModelOps R Rs] w
 `o` is). The error of a symmetric stencil has an expansion in `h ^ p, h ^ (p + 2), …`, that of
 any other stencil in `h ^ p, h ^ (p + 1), …`, `p = order`; Richardson extrapolation
 (`Derivatives.derivative`) eliminates the terms one by one. -/
-def Stencil.isSymmetric {R : Type} {k : ℕ} {Rs : ℕ → Type} [RealModelOps R Rs]
+def Stencil.isSymmetric {R : Type} {k : ℕ} {Rs : Type} [RealModelOps R Rs]
     (s : Stencil R k) : Bool :=
   s.offsets.toArray.all fun o => s.offsets.toArray.contains (-o)
 
 /-- Treatment of the ends of a grid `R^[n]` when a stencil reaches outside `0, …, n - 1`.
 `Boundary` is data: operators are applied to the boundary treatment `bc`, and the padded (ghost
 node) form is internal. -/
-inductive Boundary (R : Type) {Rs : ℕ → Type} [RealModelOps R Rs] where
+inductive Boundary (R : Type) {Rs : Type} [RealModelOps R Rs] where
   /-- Periodic: node `i` is node `i mod n`; the grid has `n` distinct nodes and the stencil
   wraps around. -/
   | periodic
@@ -106,7 +106,7 @@ namespace Derivatives
 part of the options. The estimate is Richardson extrapolation on the quotients with the steps
 `step`, `step / factor`, …, `step / factor ^ levels`; `levels = 0` is the single difference
 quotient with the step `step`, no extrapolation. -/
-structure Config (R : Type) {Rs : ℕ → Type} [RealModelOps R Rs] where
+structure Config (R : Type) {Rs : Type} [RealModelOps R Rs] where
   /-- The first (largest) step `h₀`. `none` means automatic: with `p = s.order` and
   `m = s.derivative` of the stencil `s`, `machinePrec ^ (1 / (p + m)) · max 1 |x|` at the point
   `x` (the truncation error `h ^ p` balances the rounding error `machinePrec / h ^ m`); this is
@@ -163,7 +163,7 @@ a flux) by a `r`-cell substencil family. The suffix is the formal order on smoot
 of `ωₖ ∝ dₖ (1 + (τ / (ε + βₖ)) ^ p)` (WENO-Z), with the smoothness indicators `βₖ` and the
 linear weights `dₖ`. The parameters have defaults, so `.weno5` is the standard Jiang–Shu scheme
 and `.wenoZ5` the standard WENO-Z scheme; `.weno5 1e-12 1` etc. override them. -/
-inductive Reconstruction (R : Type) {Rs : ℕ → Type} [RealModelOps R Rs] where
+inductive Reconstruction (R : Type) {Rs : Type} [RealModelOps R Rs] where
   /-- ENO of order 2: of the two stencils of two cells containing the cell, the one with the
   smaller undivided difference. -/
   | eno2
@@ -185,7 +185,7 @@ inductive Reconstruction (R : Type) {Rs : ℕ → Type} [RealModelOps R Rs] wher
 
 section Reconstruction
 
-variable {R : Type} {Rs : ℕ → Type} [RealModelOps R Rs]
+variable {R : Type} {Rs : Type} [RealModelOps R Rs]
 
 /-- The formal order of accuracy on smooth data: `2`, `3`, `3`, `5`, `5`. -/
 def Reconstruction.order : Reconstruction R → ℕ
@@ -233,7 +233,7 @@ inductive Limiter where
 `Flux.eval`) takes it, so the flux function is given once and the numerical flux, the
 splitting speed and the stable step all read the same `f` and `f'`. For linear advection with
 speed `c`, `⟨fun u => c * u, fun _ => c⟩`; for Burgers, `⟨fun u => u * u / 2, fun u => u⟩`. -/
-structure ConservationLaw (R : Type) {Rs : ℕ → Type} [RealModelOps R Rs] where
+structure ConservationLaw (R : Type) {Rs : Type} [RealModelOps R Rs] where
   /-- The physical flux `f(u)`. -/
   flux : R → R
   /-- The wave speed `f'(u)`; it must be the derivative of `flux` (the numerical fluxes and the
@@ -243,7 +243,7 @@ structure ConservationLaw (R : Type) {Rs : ℕ → Type} [RealModelOps R Rs] whe
 /-- The numerical flux `F(a, b)` of a `ConservationLaw` through an interface from the left state
 `a` and the right state `b`, a choice that carries no functions; all are consistent,
 `F(u, u) = f(u)`. -/
-inductive Flux (R : Type) {Rs : ℕ → Type} [RealModelOps R Rs] where
+inductive Flux (R : Type) {Rs : Type} [RealModelOps R Rs] where
   /-- Lax–Friedrichs with the given speed `α`: `F(a, b) = (f a + f b) / 2 - α (b - a) / 2`.
   Monotone when `α ≥ sup |f'|` over the range of the data. -/
   | laxFriedrichs (α : R)
@@ -257,7 +257,7 @@ inductive Flux (R : Type) {Rs : ℕ → Type} [RealModelOps R Rs] where
 
 /-- A scheme for the semidiscrete conservation law `uₜ = -(F_{i+1/2} - F_{i-1/2}) / h`.
 Both read the `ConservationLaw` and the grid data `u` from the entry point. -/
-inductive Scheme (R : Type) {Rs : ℕ → Type} [RealModelOps R Rs] where
+inductive Scheme (R : Type) {Rs : Type} [RealModelOps R Rs] where
   /-- Finite-difference WENO of Shu and Osher (1988, 1998) with the global Lax–Friedrichs
   splitting: the flux is split into `f^± = (f u ± α u) / 2` with `α = maxᵢ |f' uᵢ|` of the
   current data (global splitting, so that `f^±` are monotone and the reconstruction of each is
@@ -276,7 +276,7 @@ reflected, with the sign `(-1) ^ m` of the reflection, `m = rhs.derivative`). Le
 third-order closure for the first derivative is `α₀ = 2` with the weights `(-5/2, 2, 1/2, 0)`
 (Eq. 4.1.1, unchecked, from memory), and for the second derivative `α₀ = 11` with
 `(13, -27, 15, -1)` (unchecked, from memory). `rhs.order` is the order of the row. -/
-structure Compact.Closure (R : Type) {Rs : ℕ → Type} [RealModelOps R Rs] where
+structure Compact.Closure (R : Type) {Rs : Type} [RealModelOps R Rs] where
   /-- The coupling `α₀` of the second unknown `v₁` in the first row. -/
   α₀ : R
   /-- The one-sided right-hand side of the first row, on the nodes `0, …, 3`. -/
@@ -295,7 +295,7 @@ u_{i-2}) / 4` (Eq. 2.2.1), `α = 1/10, a = 6/5, b = 0` is the fourth-order `Comp
 `rhs.order` is the order of the scheme: the equation holds up to `O(h ^ order)` on smooth
 functions. The system is tridiagonal, so it is solved by `LinearAlgebra.solveTridiagonal` or,
 with periodic boundaries, `solveCyclicTridiagonal`; the cost is `O(n)`. -/
-structure Compact (R : Type) (k : ℕ) {Rs : ℕ → Type} [RealModelOps R Rs] where
+structure Compact (R : Type) (k : ℕ) {Rs : Type} [RealModelOps R Rs] where
   /-- The coupling `α` of the neighbours `v_{i±1}` on the left side. -/
   α : R
   /-- The right-hand side stencil on the data `u` (symmetric offsets for the schemes of Lele). -/

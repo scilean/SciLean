@@ -20,7 +20,7 @@ namespace SciLeanReborn.Impl.LinearAlgebra
 
 open NumLean
 
-variable {R : Type} {Rs : ℕ → Type} [RealModelOps R Rs]
+variable {R : Type} {Rs : Type} [RealModelOps R Rs]
 
 /-- The Givens rotation of `(a, b)`: `(c, s) = (a / r, b / r)` with `r = √(a² + b²) ≥ 0`, computed
 as `m √((a / m)² + (b / m)²)` for `m = max (|a|, |b|)` so that `a²` and `b²` cannot overflow or

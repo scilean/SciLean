@@ -278,7 +278,7 @@ end Solvers
 
 section InPlace
 
-variable {R : Type} {Rs : ℕ → Type} [RealModelOps R Rs] {I : Type} {nI : ℕ} [IndexType I nI]
+variable {R : Type} {Rs : Type} [RealModelOps R Rs] {I : Type} {nI : ℕ} [IndexType I nI]
   {σ : Type}
 
 /-- An in-place right-hand side that ignores its buffer and computes `fp t x` gives

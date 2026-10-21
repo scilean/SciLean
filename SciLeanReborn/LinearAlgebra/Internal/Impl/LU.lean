@@ -31,11 +31,11 @@ namespace SciLeanReborn.Impl.LinearAlgebra
 
 open NumLean
 
-variable {R : Type} {Rs : ℕ → Type} [RealModelOps R Rs]
+variable {R : Type} {Rs : Type} [RealModelOps R Rs]
 
 /-- The packed LU factorization: the public type `SciLeanReborn.LinearAlgebra.LU`, declared in
 `SciLeanReborn/LinearAlgebra/Types.lean`. -/
-abbrev LU (R : Type) {Rs : ℕ → Type} [RealModelOps R Rs] (I : Type) {nI : ℕ}
+abbrev LU (R : Type) {Rs : Type} [RealModelOps R Rs] (I : Type) {nI : ℕ}
     [IndexType I nI] := SciLeanReborn.LinearAlgebra.LU R I
 
 namespace LU

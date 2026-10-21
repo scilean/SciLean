@@ -35,23 +35,20 @@ namespace SciLeanReborn.Spec.LinearAlgebra.Lanczos
 
 open NumLean SciLeanReborn.Impl.LinearAlgebra SciLeanReborn.Theory.LinearAlgebra.Krylov
 open SciLeanReborn.Spec.LinearAlgebra.Arnoldi (basisN basisN_set basisN_init curry_uncurry
-  curry_zero get_zero_nested cast_cast_data)
+  curry_zero get_zero_nested)
 
 /-! ### Nested tensors -/
 
 section Curry
 
-variable {X : Type} {I J : Type} {Ks : ℕ → Type} {K : Type} {nX nI nJ : ℕ}
-  [HasDefaultFlatRepr X Ks] [VectorType Ks K] [HasFlatRepr X Ks nX] [IndexType I nI]
-  [IndexType J nJ] [TensorType Ks] [Inhabited K]
+variable {X : Type} {I J : Type} {Ks : Type} {K : Type} {nX nI nJ : ℕ}
+  [HasDefaultFlatRepr X Ks] [ArrayType Ks K] [HasFlatRepr X Ks nX] [IndexType I nI]
+  [IndexType J nJ]
 
-/-- `uncurry` undoes `curry`. GAP(N19).
-Proof: routine (`cast_cast_data`). -/
+/-- `uncurry` undoes `curry` (both reuse the storage). GAP(N19).
+Proof: routine (`rfl`). -/
 theorem uncurry_curry (x : Tensor X (I × J)) : x.curry.uncurry = x := by
-  cases x with
-  | mk d =>
-    simp only [Tensor.curry, Tensor.uncurry]
-    exact congrArg Tensor.mk (cast_cast_data _ _ d)
+  cases x; rfl
 
 end Curry
 

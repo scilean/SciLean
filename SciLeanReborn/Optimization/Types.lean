@@ -15,10 +15,10 @@ namespace SciLeanReborn.Optim
 
 open NumLean
 
-variable {R : Type} {Rs : ℕ → Type} [RealModelOps R Rs]
+variable {R : Type} {Rs : Type} [RealModelOps R Rs]
 
 /-- Step-length selection along a descent direction `d`, on `φ α = f (x + α • d)`. -/
-inductive LineSearch (R : Type) {Rs : ℕ → Type} [RealModelOps R Rs] where
+inductive LineSearch (R : Type) {Rs : Type} [RealModelOps R Rs] where
   /-- Constant step `α`. With `gradientDescent` this is plain gradient descent `x - α • ∇f x`. -/
   | fixed (α : R)
   /-- Backtracking from `α = 1`, shrinking by `ρ` until the Armijo condition
@@ -29,7 +29,7 @@ inductive LineSearch (R : Type) {Rs : ℕ → Type} [RealModelOps R Rs] where
   | strongWolfe (c₁ : R := 1e-4) (c₂ : R := 0.9)
 
 /-- First-order methods for `minimize`. -/
-inductive Method (R : Type) {Rs : ℕ → Type} [RealModelOps R Rs] where
+inductive Method (R : Type) {Rs : Type} [RealModelOps R Rs] where
   /-- Steepest descent. -/
   | gradientDescent (ls : LineSearch R := .backtracking)
   /-- BFGS with a dense inverse-Hessian approximation (`O(n²)` memory). -/
@@ -58,7 +58,7 @@ end Method
 /-- Stopping tests and the iteration limit. `converged` is reported when `‖∇f x‖ ≤ gtol`, or
 when a step changes `f` by at most `ftol * (1 + |f x|)`, or moves `x` by at most
 `xtol * (1 + ‖x‖)`; a tolerance of `0` disables that test. -/
-structure Config (R : Type) {Rs : ℕ → Type} [RealModelOps R Rs] where
+structure Config (R : Type) {Rs : Type} [RealModelOps R Rs] where
   /-- Gradient norm tolerance (Euclidean norm). -/
   gtol : R := 1e-8
   /-- Relative tolerance on the change of `f` between iterations. -/

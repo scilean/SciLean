@@ -30,7 +30,7 @@ open NumLean
 open SciLeanReborn.ODE (Tableau Method Result FinalResult Status)
 open SciLeanReborn.Impl.LinearAlgebra (req)
 
-variable {R : Type} {Rs : ℕ → Type} [RealModelOps R Rs]
+variable {R : Type} {Rs : Type} [RealModelOps R Rs]
 
 variable {I : Type} {nI : ℕ} [IndexType I nI]
 

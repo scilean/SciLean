@@ -21,7 +21,7 @@ namespace SciLeanReborn.Impl.FinDiff.Compact
 
 open NumLean SciLeanReborn.FinDiff
 
-variable {R : Type} {Rs : ℕ → Type} [RealModelOps R Rs]
+variable {R : Type} {Rs : Type} [RealModelOps R Rs]
 
 /-- The coupling of rows `1` and `n - 2` of the non-periodic system: the coupling of the
 narrowest scheme of the same derivative `m = c.rhs.derivative` (`Compact.first4`: `1/4` for

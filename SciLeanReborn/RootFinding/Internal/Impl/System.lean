@@ -16,12 +16,12 @@ namespace SciLeanReborn.Impl.Roots
 
 open NumLean SciLeanReborn.Roots SciLeanReborn.Impl.LinearAlgebra
 
-variable {R : Type} {Rs : ℕ → Type} [RealModelOps R Rs]
+variable {R : Type} {Rs : Type} [RealModelOps R Rs]
 
 /-- The outcome of the damping loop of `newtonSystem`: the accepted step `t`, the new point
 `x' = x + t`, the residual and Jacobian `(fx', jx') = fjac x'` there, and the number of calls of
 `fjac` that the trials took. -/
-structure NewtonTrial (R : Type) {Rs : ℕ → Type} [RealModelOps R Rs] (I : Type) {nI : ℕ}
+structure NewtonTrial (R : Type) {Rs : Type} [RealModelOps R Rs] (I : Type) {nI : ℕ}
     [IndexType I nI] where
   /-- The accepted step. -/
   t : R^[I]

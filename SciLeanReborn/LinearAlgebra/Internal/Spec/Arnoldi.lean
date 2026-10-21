@@ -50,31 +50,20 @@ open NumLean SciLeanReborn.Impl.LinearAlgebra SciLeanReborn.Theory.LinearAlgebra
 
 section Curry
 
-variable {X : Type} {I J : Type} {Ks : ℕ → Type} {K : Type} {nX nI nJ : ℕ}
-  [HasDefaultFlatRepr X Ks] [VectorType Ks K] [HasFlatRepr X Ks nX] [IndexType I nI]
-  [IndexType J nJ] [TensorType Ks] [Inhabited K]
+variable {X : Type} {I J : Type} {Ks : Type} {K : Type} {nX nI nJ : ℕ}
+  [HasDefaultFlatRepr X Ks] [ArrayType Ks K] [HasFlatRepr X Ks nX] [IndexType I nI]
+  [IndexType J nJ]
 
-/-- Casting the storage there and back is the identity.
-Proof: routine (`subst`). -/
-theorem cast_cast_data {a b : ℕ} (h : a = b) (h' : b = a) (d : Ks a) : h' ▸ h ▸ d = d := by
-  subst h; rfl
-
-/-- `curry` undoes `uncurry`. GAP(N19).
-Proof: routine (`cast_cast_data`). -/
+/-- `curry` undoes `uncurry` (both reuse the storage). GAP(N19).
+Proof: routine (`rfl`). -/
 theorem curry_uncurry (x : Tensor (Tensor X J) I) : x.uncurry.curry = x := by
-  cases x with
-  | mk d =>
-    simp only [Tensor.curry, Tensor.uncurry]
-    exact congrArg Tensor.mk (cast_cast_data _ _ d)
+  cases x; rfl
 
 /-- The `curry` of the zero tensor is the zero tensor of tensors. GAP(N19).
-Proof: routine (both storages are `replicate _ 0`; `subst` on the size). -/
+Proof: routine (both storages are `replicate _ 0`, sizes equal by `Nat.mul_assoc`). -/
 theorem curry_zero [Zero K] : (0 : Tensor X (I × J)).curry = (0 : Tensor (Tensor X J) I) := by
-  have key : ∀ {a b : ℕ} (h : a = b), h ▸ VectorType.replicate (As := Ks) a (0 : K) =
-      VectorType.replicate b 0 := by
-    intro a b h; subst h; rfl
-  simp only [Tensor.curry, Tensor.zero_def]
-  exact congrArg Tensor.mk (key _)
+  simp only [Tensor.curry, Tensor.zero_def, Tensor.mk.injEq]
+  rw [Nat.mul_assoc]
 
 end Curry
 
@@ -215,12 +204,13 @@ noncomputable def vec (a : SciLeanReborn.LinearAlgebra.Arnoldi ℝ I k) (j : Fin
 Proof: routine (`HasFlatRepr.ext`, both storages are `replicate _ 0`). -/
 theorem get_zero_nested [Inhabited ℝ] {n : ℕ} (i : Fin n) :
     (0 : Tensor (ℝ^[I]) (Fin n)).get i = 0 := by
-  apply HasFlatRepr.ext (Ks := Vector ℝ)
+  apply HasFlatRepr.ext (Ks := Array ℝ)
   intro j h
   rw [← Tensor.getElem_eq_get, Tensor.getComp_getElem_eq_get]
   simp only [Tensor.zero_def]
-  show _ = VectorType.get (VectorType.replicate (As := Vector ℝ) (nI * 1) (0 : ℝ)) j h
-  simp
+  rw [ArrayType.get_replicate]
+  show (0 : ℝ) = ArrayType.get (ArrayType.replicate (Ks := Array ℝ) (nI * 1) (0 : ℝ)) j _
+  rw [ArrayType.get_replicate]
 
 /-- The start of the basis storage, `(0 : ℝ^[k + 1, I]).curry` with row `0` set to `v`, read as
 `Function.update 0 0 v`.

@@ -16,7 +16,7 @@ namespace SciLeanReborn.Impl.Interp
 
 open NumLean SciLeanReborn.Impl.LinearAlgebra
 
-variable {R : Type} {Rs : ℕ → Type} [RealModelOps R Rs]
+variable {R : Type} {Rs : Type} [RealModelOps R Rs]
 
 /-- The binary search loop on the nodes `xs`, from the window `lo < hi` (with `xs[lo] ≤ x` or
 `lo = 0`), with `fuel` halvings left (structural recursion on `fuel`): it keeps the window to the

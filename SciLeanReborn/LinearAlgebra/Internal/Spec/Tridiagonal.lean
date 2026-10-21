@@ -53,7 +53,7 @@ def triApply {Y : Type} [AddCommGroup Y] [Module ℝ Y] (l d u : Fin n → ℝ) 
 
 section Loops
 
-variable {X : Type} {nX : ℕ} [HasDefaultFlatRepr X (Vector ℝ)] [HasFlatRepr X (Vector ℝ) nX]
+variable {X : Type} {nX : ℕ} [HasDefaultFlatRepr X (Array ℝ)] [HasFlatRepr X (Array ℝ) nX]
 
 /-- Reading a tensor at the index just written.
 Proof: routine. -/
@@ -83,7 +83,7 @@ theorem forAllIn'_rco_result₃ {β γ δ : Type} (lo hi : ℕ) (hle : lo ≤ hi
   rw [(Meta.ForAll.instLawfulForAllIn'RcoNatMProd3 (β := β) (γ := γ) (δ := δ)).forAllIn'_eq_foldl]
   exact h
 
-variable {Y : Type} {nY : ℕ} [HasDefaultFlatRepr Y (Vector ℝ)] [HasFlatRepr Y (Vector ℝ) nY]
+variable {Y : Type} {nY : ℕ} [HasDefaultFlatRepr Y (Array ℝ)] [HasFlatRepr Y (Array ℝ) nY]
   [ValueSpace Y ℝ]
 
 /-- The pivot `βᵢ` of the forward sweep, read from the current `c'`: `β₀ = d₀` and
@@ -404,8 +404,8 @@ theorem solve_spec_real (lower diag upper : ℝ^[n]) (b x : ℝ^[n])
 if `|lᵢ|` (for `0 < i`) plus `|uᵢ|` (for `i + 1 < n`) is less than `|dᵢ|` in every row, no pivot
 is zero and the result is `some`.
 Proof: routine (`fwd_ok`; the result is `some` iff the forward sweep's flag is set). -/
-theorem solve_isSome_of_dominant {Y : Type} {nY : ℕ} [HasDefaultFlatRepr Y (Vector ℝ)]
-    [HasFlatRepr Y (Vector ℝ) nY] [ValueSpace Y ℝ] (lower diag upper : ℝ^[n]) (b : Y^[n])
+theorem solve_isSome_of_dominant {Y : Type} {nY : ℕ} [HasDefaultFlatRepr Y (Array ℝ)]
+    [HasFlatRepr Y (Array ℝ) nY] [ValueSpace Y ℝ] (lower diag upper : ℝ^[n]) (b : Y^[n])
     (hdom : ∀ i : Fin n, (if 0 < (i : ℕ) then |lower[i]| else 0) +
       (if (i : ℕ) + 1 < n then |upper[i]| else 0) < |diag[i]|) :
     (Tridiagonal.solve lower diag upper b).isSome := by
@@ -720,8 +720,8 @@ theorem solveCyclic_spec_real {m : ℕ} (lower diag upper : ℝ^[m]) (b x : ℝ^
 Proof: routine (`m = 1`: `|d₀| > |l₀ + u₀|`; `m ≥ 2`: the block is dominant, so both block solves
 succeed (`solve_isSome_of_dominant`), and `|wⱼ| < 1` (`border_abs_lt_one`) gives `α ≠ 0`
 (`alpha_ne_zero`)). -/
-theorem solveCyclic_isSome_of_dominant {m : ℕ} {Y : Type} {nY : ℕ} [HasDefaultFlatRepr Y (Vector ℝ)]
-    [HasFlatRepr Y (Vector ℝ) nY] [ValueSpace Y ℝ] (lower diag upper : ℝ^[m]) (b : Y^[m])
+theorem solveCyclic_isSome_of_dominant {m : ℕ} {Y : Type} {nY : ℕ} [HasDefaultFlatRepr Y (Array ℝ)]
+    [HasFlatRepr Y (Array ℝ) nY] [ValueSpace Y ℝ] (lower diag upper : ℝ^[m]) (b : Y^[m])
     (hdom : ∀ i : Fin m, |lower[i]| + |upper[i]| < |diag[i]|) :
     (Tridiagonal.solveCyclic lower diag upper b).isSome := by
   rcases m with _ | _ | k

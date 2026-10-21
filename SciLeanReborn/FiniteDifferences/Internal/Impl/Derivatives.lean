@@ -60,7 +60,7 @@ open NumLean
 open SciLeanReborn.FinDiff.Derivatives (Config Result Status)
 open SciLeanReborn.Impl.LinearAlgebra (rle rlt)
 
-variable {R : Type} {Rs : ℕ → Type} [RealModelOps R Rs]
+variable {R : Type} {Rs : Type} [RealModelOps R Rs]
 
 /-- The automatic first step `machinePrec ^ (1 / (p + m)) * max 1 |x|` with `p = s.order` and
 `m = s.derivative`. -/

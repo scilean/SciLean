@@ -97,7 +97,7 @@ section Heap
 
 open Impl.Quad
 
-variable {R : Type} {Rs : ℕ → Type} [RealModelOps R Rs] {Y : Type}
+variable {R : Type} {Rs : Type} [RealModelOps R Rs] {Y : Type}
 
 /-- `siftUp` permutes the array. Proof: routine (induction on the index, `Array.swap_perm`). -/
 theorem siftUp_perm (a : Array (Segment R Y)) (i : ℕ) (hi : i < a.size) :

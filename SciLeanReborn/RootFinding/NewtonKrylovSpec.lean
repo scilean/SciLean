@@ -23,7 +23,7 @@ namespace SciLeanReborn.Roots
 
 open NumLean SciLeanReborn.Theory.Roots
 
-variable {R : Type} {Rs : ℕ → Type} [RealModelOps R Rs]
+variable {R : Type} {Rs : Type} [RealModelOps R Rs]
 variable {I : Type} {nI : ℕ} [IndexType I nI]
 
 /-- An in-place `F`, Jacobian-vector product and preconditioner that ignore their buffers and

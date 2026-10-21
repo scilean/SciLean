@@ -50,11 +50,11 @@ namespace SciLeanReborn.Impl.LinearAlgebra
 
 open NumLean
 
-variable {R : Type} {Rs : ℕ → Type} [RealModelOps R Rs]
+variable {R : Type} {Rs : Type} [RealModelOps R Rs]
 
 /-- The public type `SciLeanReborn.LinearAlgebra.Schur`, declared in
 `SciLeanReborn/LinearAlgebra/Types.lean`. -/
-abbrev Schur (R : Type) {Rs : ℕ → Type} [RealModelOps R Rs] (I : Type) {nI : ℕ}
+abbrev Schur (R : Type) {Rs : Type} [RealModelOps R Rs] (I : Type) {nI : ℕ}
     [IndexType I nI] := SciLeanReborn.LinearAlgebra.Schur R I
 
 namespace Schur
@@ -305,7 +305,7 @@ def francisStep (n lo hi : ℕ) (h : lo + 3 ≤ hi ∧ hi ≤ n) (exc : Bool) (t
 work vector `v` of the reflectors, the active window `[lo, hi)` (the rows `hi, …, n - 1` are
 finished blocks), `its` (QR steps taken), `kdefl` (QR steps since the last deflation or finished
 block) and `conv` (the iteration converged). -/
-structure State (R : Type) {Rs : ℕ → Type} [RealModelOps R Rs] (n : ℕ) where
+structure State (R : Type) {Rs : Type} [RealModelOps R Rs] (n : ℕ) where
   /-- The current `T`, flat row-major. -/
   t : R^[n * n]
   /-- The accumulated `Q`, flat row-major. -/

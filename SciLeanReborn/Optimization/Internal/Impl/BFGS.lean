@@ -21,13 +21,13 @@ namespace SciLeanReborn.Impl.Optim
 
 open NumLean SciLeanReborn.Optim SciLeanReborn.Impl.LinearAlgebra
 
-variable {R : Type} {Rs : ℕ → Type} [RealModelOps R Rs]
+variable {R : Type} {Rs : Type} [RealModelOps R Rs]
 
 variable {I : Type} {nI : ℕ} [IndexType I nI]
 
 /-- The memory of BFGS: the inverse-Hessian approximation `H`, and whether the first update (which
 scales `H` first) is still to come. -/
-structure BFGSMem (R : Type) {Rs : ℕ → Type} [RealModelOps R Rs] (I : Type) {nI : ℕ}
+structure BFGSMem (R : Type) {Rs : Type} [RealModelOps R Rs] (I : Type) {nI : ℕ}
     [IndexType I nI] where
   /-- The inverse-Hessian approximation. -/
   H : R^[I, I]

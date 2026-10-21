@@ -27,13 +27,13 @@ namespace SciLeanReborn.Impl.Optim
 
 open NumLean SciLeanReborn.Optim SciLeanReborn.Impl.LinearAlgebra
 
-variable {R : Type} {Rs : ℕ → Type} [RealModelOps R Rs]
+variable {R : Type} {Rs : Type} [RealModelOps R Rs]
 
 variable {I : Type} {nI : ℕ} [IndexType I nI]
 
 /-- The result of a line search: the step `α`, the new point `x' = x + α • d`, the oracle output
 `o'` at `x'`, the number of oracle calls, and whether the search succeeded. -/
-structure LSResult (R : Type) {Rs : ℕ → Type} [RealModelOps R Rs] (I : Type) {nI : ℕ}
+structure LSResult (R : Type) {Rs : Type} [RealModelOps R Rs] (I : Type) {nI : ℕ}
     [IndexType I nI] (O : Type) where
   /-- The step. -/
   α : R

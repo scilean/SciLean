@@ -24,7 +24,7 @@ namespace SciLeanReborn.FinDiff
 
 open NumLean
 
-variable {R : Type} {Rs : ℕ → Type} [RealModelOps R Rs]
+variable {R : Type} {Rs : Type} [RealModelOps R Rs]
 
 /-- The weights `wⱼ` of the finite difference formula for the `m`-th derivative at the point
 `x₀` on the pairwise distinct `nodes`, by Fornberg's recursion (Math. Comp. 51, 1988): the unique

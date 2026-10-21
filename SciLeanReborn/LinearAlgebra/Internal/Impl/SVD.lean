@@ -47,11 +47,11 @@ namespace SciLeanReborn.Impl.LinearAlgebra
 
 open NumLean
 
-variable {R : Type} {Rs : ℕ → Type} [RealModelOps R Rs]
+variable {R : Type} {Rs : Type} [RealModelOps R Rs]
 
 /-- The public type `SciLeanReborn.LinearAlgebra.SVD`, declared in
 `SciLeanReborn/LinearAlgebra/Types.lean`. -/
-abbrev SVD (R : Type) {Rs : ℕ → Type} [RealModelOps R Rs] (I J : Type) {nI nJ : ℕ}
+abbrev SVD (R : Type) {Rs : Type} [RealModelOps R Rs] (I J : Type) {nI nJ : ℕ}
     [IndexType I nI] [IndexType J nJ] := SciLeanReborn.LinearAlgebra.SVD R I J
 
 namespace SVD

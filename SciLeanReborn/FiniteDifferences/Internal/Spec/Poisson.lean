@@ -137,8 +137,8 @@ section Sweep
 open SciLeanReborn.Spec.LinearAlgebra.Tridiagonal (forAllIn'_rco_result₃ get_set_self get_set_of_ne
   pivot FwdStep fwd_body)
 
-variable {n : ℕ} {Y : Type} {nY : ℕ} [HasDefaultFlatRepr Y (Vector ℝ)]
-  [HasFlatRepr Y (Vector ℝ) nY] [ValueSpace Y ℝ]
+variable {n : ℕ} {Y : Type} {nY : ℕ} [HasDefaultFlatRepr Y (Array ℝ)]
+  [HasFlatRepr Y (Array ℝ) nY] [ValueSpace Y ℝ]
 
 /-- On the band `(-a, 2a, -a)` (`a ≠ 0`) the forward sweep of the Thomas solve has the pivots
 `βₖ = a (k + 2) / (k + 1)` and `c'ₖ = -(k + 1) / (k + 2)` (for `k + 1 < n`), so no pivot is zero

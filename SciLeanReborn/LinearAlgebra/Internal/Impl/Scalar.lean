@@ -24,7 +24,7 @@ namespace SciLeanReborn.Impl.LinearAlgebra
 
 open NumLean
 
-variable {R : Type} {Rs : ℕ → Type} [RealModelOps R Rs]
+variable {R : Type} {Rs : Type} [RealModelOps R Rs]
 
 /-- `a ≤ b` as a `Bool`, through the decision procedure of `RCOps` (fast at `Float`). -/
 @[inline] def rle (a b : R) : Bool :=

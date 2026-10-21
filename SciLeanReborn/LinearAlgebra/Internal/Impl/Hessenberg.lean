@@ -45,11 +45,11 @@ namespace SciLeanReborn.Impl.LinearAlgebra
 
 open NumLean
 
-variable {R : Type} {Rs : ℕ → Type} [RealModelOps R Rs]
+variable {R : Type} {Rs : Type} [RealModelOps R Rs]
 
 /-- The public type `SciLeanReborn.LinearAlgebra.Hessenberg`, declared in
 `SciLeanReborn/LinearAlgebra/Types.lean`. -/
-abbrev Hessenberg (R : Type) {Rs : ℕ → Type} [RealModelOps R Rs] (I : Type) {nI : ℕ}
+abbrev Hessenberg (R : Type) {Rs : Type} [RealModelOps R Rs] (I : Type) {nI : ℕ}
     [IndexType I nI] := SciLeanReborn.LinearAlgebra.Hessenberg R I
 
 namespace Hessenberg

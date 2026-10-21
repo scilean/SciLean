@@ -23,7 +23,7 @@ namespace SciLeanReborn.LinearAlgebra
 
 open NumLean
 
-variable {R : Type} {Rs : ℕ → Type} [RealModelOps R Rs]
+variable {R : Type} {Rs : Type} [RealModelOps R Rs]
 variable {I : Type} {nI : ℕ} [IndexType I nI]
 variable {J : Type} {nJ : ℕ} [IndexType J nJ]
 

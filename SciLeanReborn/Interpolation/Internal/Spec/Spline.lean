@@ -116,7 +116,6 @@ theorem splineMoments_natural_eq (xs : ℝ^[n]) (ys : (ℝ^[J])^[n]) (hx : Stric
   have hM : splineMoments .natural xs ys = Tensor.ofFn fun i : Fin n =>
       if i.1 = 0 ∨ i.1 + 1 = n then 0 else valN z (i.1 - 1) := by
     simp only [splineMoments, naturalMoments, hz]
-    rfl
   have hk := hrow ⟨i - 1, by omega⟩
   simp only [triApply, naturalLower, naturalDiag, naturalUpper, naturalRhs,
     Tensor.getElem_ofFn] at hk
@@ -358,7 +357,6 @@ theorem splineMoments_notAKnot_eq (xs : ℝ^[n]) (ys : (ℝ^[J])^[n]) (hx : Stri
     have hM3 : splineMoments .notAKnot xs ys = Tensor.ofFn fun _ : Fin 3 =>
         (2 / (spacing xs 0 + spacing xs 1)) • (divDiff xs ys 1 - divDiff xs ys 0) := by
       simp only [splineMoments, notAKnotMoments, show ¬3 < 3 by omega, ↓reduceIte]
-      rfl
     have hM : ∀ j, j < 3 → valN (splineMoments .notAKnot xs ys) j =
         (2 / (spacing xs 0 + spacing xs 1)) • (divDiff xs ys 1 - divDiff xs ys 0) := by
       intro j hj
@@ -380,7 +378,6 @@ theorem splineMoments_notAKnot_eq (xs : ℝ^[n]) (ys : (ℝ^[J])^[n]) (hx : Stri
           spacing xs (n - 2) • valN z (n - 4))
       else valN z (i.1 - 1) := by
     simp only [splineMoments, notAKnotMoments, show ¬n < 3 by omega, h3, ↓reduceIte, hz]
-    rfl
   -- the moments at the nodes
   have hMv : ∀ j, j < n → valN (splineMoments .notAKnot xs ys) j =
       if j = 0 then
@@ -417,17 +414,17 @@ theorem splineMoments_notAKnot_eq (xs : ℝ^[n]) (ys : (ℝ^[J])^[n]) (hx : Stri
   have hMfirst : valN (splineMoments .notAKnot xs ys) 0 = (1 / spacing xs 1) •
       ((spacing xs 0 + spacing xs 1) • valN z 0 - spacing xs 0 • valN z 1) := by
     rw [hMv 0 (by omega)]
-    split_ifs <;> first | rfl | (exfalso; omega)
+    split_ifs <;> first | (exfalso; omega) | rfl
   have hMlast : valN (splineMoments .notAKnot xs ys) (n - 1) =
       (1 / spacing xs (n - 3)) • ((spacing xs (n - 3) + spacing xs (n - 2)) • valN z (n - 3) -
         spacing xs (n - 2) • valN z (n - 4)) := by
     rw [hMv (n - 1) (by omega)]
-    split_ifs <;> first | rfl | (exfalso; omega)
+    split_ifs <;> first | (exfalso; omega) | rfl
   have hMmid : ∀ j, j ≠ 0 → j + 1 ≠ n → j < n →
       valN (splineMoments .notAKnot xs ys) j = valN z (j - 1) := by
     intro j hj0 hj1 hj
     rw [hMv j hj]
-    split_ifs <;> first | rfl | (exfalso; omega)
+    split_ifs <;> first | (exfalso; omega) | rfl
   by_cases ha : i = 1
   · subst ha
     have r := hk 0 (by omega)
@@ -495,7 +492,6 @@ theorem splineMoments_periodic_eq (xs : ℝ^[n]) (ys : (ℝ^[J])^[n]) (hx : Stri
   have hM : splineMoments .periodic xs ys =
       Tensor.ofFn fun i : Fin n => valN z (if i.1 + 1 = n then 0 else i.1) := by
     simp only [splineMoments, periodicMoments, show ¬n < 3 by omega, ↓reduceIte, hz]
-    rfl
   have hMv : ∀ j, j < n → valN (splineMoments .periodic xs ys) j =
       valN z (if j + 1 = n then 0 else j) := by
     intro j hj

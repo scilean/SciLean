@@ -20,7 +20,7 @@ namespace SciLeanReborn.Impl.Optim
 
 open NumLean SciLeanReborn.Optim SciLeanReborn.Impl.LinearAlgebra
 
-variable {R : Type} {Rs : ℕ → Type} [RealModelOps R Rs]
+variable {R : Type} {Rs : Type} [RealModelOps R Rs]
 
 variable {I : Type} {nI : ℕ} [IndexType I nI]
 
@@ -51,7 +51,7 @@ def rowAxpy (m n : ℕ) (c : R) (B : R^[m * n]) (i : ℕ) (hi : i < m) (v : R^[n
 `k * nI`), `ρ k = 1 / ⟪S k, Y k⟫`, a scratch array `α` for the two-loop coefficients, the slot
 `head` to be written next, the number `count ≤ memory` of stored pairs, and
 `γ = ⟪s, y⟫ / ⟪y, y⟫` of the newest pair (`1` before the first). -/
-structure LBFGSMem (R : Type) {Rs : ℕ → Type} [RealModelOps R Rs] (I : Type) {nI : ℕ}
+structure LBFGSMem (R : Type) {Rs : Type} [RealModelOps R Rs] (I : Type) {nI : ℕ}
     [IndexType I nI] (memory : ℕ) where
   /-- The ring buffer of steps `s = x' - x`. -/
   S : R^[memory * nI]

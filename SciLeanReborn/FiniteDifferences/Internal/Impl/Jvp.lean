@@ -38,7 +38,7 @@ namespace SciLeanReborn.Impl.FinDiff.Derivatives
 open NumLean
 open SciLeanReborn.Impl.LinearAlgebra (rle)
 
-variable {R : Type} {Rs : ℕ → Type} [RealModelOps R Rs]
+variable {R : Type} {Rs : Type} [RealModelOps R Rs]
 variable {I : Type} {nI : ℕ} [IndexType I nI]
 variable {J : Type} {nJ : ℕ} [IndexType J nJ]
 

@@ -35,8 +35,8 @@ open SciLeanReborn.Spec.LinearAlgebra.Tridiagonal (forAllIn'_rco_result₃ get_s
 
 section Invariant
 
-variable {n : ℕ} {Y : Type} {nY : ℕ} [HasDefaultFlatRepr Y (Vector ℝ)]
-  [HasFlatRepr Y (Vector ℝ) nY] [ValueSpace Y ℝ]
+variable {n : ℕ} {Y : Type} {nY : ℕ} [HasDefaultFlatRepr Y (Array ℝ)]
+  [HasFlatRepr Y (Array ℝ) nY] [ValueSpace Y ℝ]
 
 /-- The forward sweep keeps its flag set if a predicate `P k c'ₖ` on the eliminated couplings
 starts at row `0` (`d₀ ≠ 0`) and is carried from row `k - 1` to row `k` with a nonzero pivot

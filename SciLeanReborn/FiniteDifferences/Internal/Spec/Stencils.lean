@@ -55,8 +55,8 @@ open SciLeanReborn.Spec.LinearAlgebra.Tridiagonal (get_set_self get_set_of_ne)
 /-- A `for_all_fast` loop over `0...n` that writes `F j` at `j` returns the tensor whose entry `i`
 is `F i`, whatever the initial `dst` was.
 Proof: routine (`forAllIn'_rco_result`; the entries `< k` are written after `k` passes). -/
-theorem writeLoop_get {n : ℕ} {X : Type} {nX : ℕ} [HasDefaultFlatRepr X (Vector ℝ)]
-    [HasFlatRepr X (Vector ℝ) nX] (F : ℕ → X) (dst : X^[n]) (i : Fin n) :
+theorem writeLoop_get {n : ℕ} {X : Type} {nX : ℕ} [HasDefaultFlatRepr X (Array ℝ)]
+    [HasFlatRepr X (Array ℝ) nX] (F : ℕ → X) (dst : X^[n]) (i : Fin n) :
     (Meta.ForAll.ForAllIn'.forAllIn' (0...n : Std.Rco ℕ) dst
       (fun j hj d => d.set ⟨j, (Std.Rco.mem_iff.mp hj).2⟩ (F j))).get i = F i := by
   refine forAllIn'_rco_result (Q := fun d : X^[n] => d.get i = F i) 0 n (Nat.zero_le _) dst _

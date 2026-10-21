@@ -74,7 +74,7 @@ namespace SciLeanReborn.Impl.LinearAlgebra
 
 open NumLean
 
-variable {R : Type} {Rs : ℕ → Type} [RealModelOps R Rs]
+variable {R : Type} {Rs : Type} [RealModelOps R Rs]
 
 namespace GMRES
 
@@ -82,7 +82,7 @@ namespace GMRES
 `v₀, …, vₘ` as the rows of a nested tensor, the flat `(m + 1) × m` Hessenberg storage `h` (rotated
 in place), the rotations `cs`, `sn`, the rotated right-hand side `g`, and the buffers `w` and `z`
 of the operators. -/
-structure Storage (R : Type) {Rs : ℕ → Type} [RealModelOps R Rs] [Inhabited R] (I : Type)
+structure Storage (R : Type) {Rs : Type} [RealModelOps R Rs] [Inhabited R] (I : Type)
     {nI : ℕ} [IndexType I nI] (m : ℕ) where
   /-- The basis: row `i` is `vᵢ`. -/
   basis : Tensor (Tensor R I) (Fin (m + 1))

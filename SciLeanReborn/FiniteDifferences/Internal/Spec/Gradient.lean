@@ -350,6 +350,7 @@ theorem coordColumn_spec {k : ℕ} (f : ℝ^[I] → ℝ^[J]) (s : Stencil ℝ k)
     refine ⟨hf, fun j hj => ?_⟩
     rw [hs j hj, Finset.sum_range]
     simp only [Fin.is_lt, dite_true]
+    rfl
 
 /-- The entry `[j, i]` of the Jacobian at `ℝ`: the stencil sum of the component `j` along the
 coordinate `i`, divided by `h ^ m`. -/

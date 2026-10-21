@@ -21,7 +21,7 @@ open NumLean
 `|Δx| ≤ xtol + rtol * |x|`; the residual test `|f x| ≤ ftol` is used by the open methods and by
 `newtonSystem` (with the Euclidean norm) and is ignored by the bracketing methods, so that their
 bracket guarantee holds unconditionally. -/
-structure Config (R : Type) {Rs : ℕ → Type} [RealModelOps R Rs] where
+structure Config (R : Type) {Rs : Type} [RealModelOps R Rs] where
   /-- Absolute tolerance on the root. -/
   xtol : R := 0
   /-- Relative tolerance on the root. -/
@@ -66,7 +66,7 @@ namespace NewtonKrylov
 docstring of `newtonKrylovInPlace`). The residual threshold is
 `thr = max ftol (rtol * ‖F x0‖)`; the defaults are SciPy's `newton_krylov` (`f_tol = 6e-6`,
 `f_rtol` unset). -/
-structure Config (R : Type) {Rs : ℕ → Type} [RealModelOps R Rs] where
+structure Config (R : Type) {Rs : Type} [RealModelOps R Rs] where
   /-- Absolute residual tolerance: stop when `‖F x‖ ≤ ftol`. -/
   ftol : R := 6e-6
   /-- Residual tolerance relative to the initial residual: stop when `‖F x‖ ≤ rtol * ‖F x0‖`.

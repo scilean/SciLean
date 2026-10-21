@@ -53,7 +53,7 @@ namespace SciLeanReborn.Impl.FinDiff
 
 open NumLean SciLeanReborn.FinDiff
 
-variable {R : Type} {Rs : ℕ → Type} [RealModelOps R Rs]
+variable {R : Type} {Rs : Type} [RealModelOps R Rs]
 
 /-- The flat index `j (m + 1) + d` of the entry `(j, d)` of the `k × (m + 1)` table. -/
 @[inline] def tableIdx (k m j d : ℕ) (hj : j < k) (hd : d ≤ m) : Fin (k * (m + 1)) :=

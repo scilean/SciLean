@@ -2290,7 +2290,7 @@ reuses memory the first one freed. The six children run in parallel, and the tes
   by at least half of `steps · n · 8 B · 2` (`xs` and `dxs`, `62500 kB`). Measured: `65544 kB`.
 * (b) No buffer is allocated per step (asserted). Not as the plan expected: `IO.getNumHeartbeats`
   counts only the small objects that compiled code allocates inline (`lean_alloc_small_object`:
-  constructors, closures, boxed scalars). An array or `FloatArray` of any size comes from the
+  constructors, closures, boxed scalars). An array or `ByteArray` (a `Buffer`) of any size comes from the
   runtime's `lean_alloc_object`, a plain `mi_malloc` without a heartbeat (checked in the toolchain's
   `libleanshared.so`). So the heartbeat difference between `n = 64` and `n = 4000` is `0` whether or
   not buffers are allocated: the storing control also showed `96` at both sizes. Buffers are counted
@@ -2312,18 +2312,15 @@ reuses memory the first one freed. The six children run in parallel, and the tes
   the buffer swaps of both loops run in place on unique buffers, which answers the Phase 1 Finding.
   No Impl change was needed.
 * Small allocations per step (heartbeats, printed, not asserted; the same at `n = 64`, `4000` and
-  `2¹⁷`): RK4 `fixed` `99`, Dormand–Prince `286` per accepted and `283` per rejected attempt,
-  storing RK4 `96`. Each `axpy`/`copyInto` makes `6`: the `Layout` constructor of `Impl/Vec.lean`
-  and `5` in NumLean's `tensorAxpyImpl`/`copySliceImpl`, the shape and stride vectors they build per
-  call (measured on the kernels alone). Each `heatRhs` call makes `1`, its loop range. The RK4 step
-  is `4 · (6 + 1 + 1 + 1)` for the stages (`copyInto`, the `stageArg` range, the boxed stage time
-  passed to the closure `f`, `heatRhs`), plus `6 · 6` for the `axpy`s of the stage arguments, plus
-  `4 · 6 + 1` for `addCombination` and `2` in `fixedLoop` (the boxed `tₙ` for the observer and the
-  pair `stages` returns): `99`. The generated C (`.lake/build/ir/SciLeanReborn/Examples.c`, the
-  specializations of `fixedLoop` for `Examples.heatFixed` and of `adaptiveLoop` for `Examples.heat`)
-  shows that the observer, the attempt kernel and the event check stay closures (`lean_apply_4`,
-  `lean_apply_7`, `lean_apply_6`) with boxed float arguments. The `3` extra allocations of an
-  accepted attempt are the boxed `t` for the observer and `t`, `tNew` for the event check. -/
+  `2¹⁷`). Measured on NumLean `2be7e9c` (the `Buffer` storage): RK4 `fixed` `57`, Dormand–Prince
+  `158` per accepted and `155` per rejected attempt, storing RK4 `58`. Before the storage switch
+  they were `99`, `286`, `283` and `96`: each `axpy`/`copyInto` then made `6` (the `Layout`
+  constructor of `Impl/Vec.lean` and the shape and stride vectors that the old `FloatArray`
+  kernels `tensorAxpyImpl`/`copySliceImpl` built per call); the generic `ArrayType` kernels build
+  none of these vectors. The per-call breakdown has not been re-measured. The generated C
+  (`.lake/build/ir/SciLeanReborn/Examples.c`, the specializations of `fixedLoop` for
+  `Examples.heatFixed` and of `adaptiveLoop` for `Examples.heat`) keeps the observer, the attempt
+  kernel and the event check as closures with boxed float arguments. -/
 def testHeatMemory : IO Unit := do
   let start ← IO.monoMsNow
   let n := 4000

@@ -48,11 +48,11 @@ namespace SciLeanReborn.Impl.LinearAlgebra
 
 open NumLean
 
-variable {R : Type} {Rs : ℕ → Type} [RealModelOps R Rs]
+variable {R : Type} {Rs : Type} [RealModelOps R Rs]
 
 /-- The public type `SciLeanReborn.LinearAlgebra.QR`, declared in
 `SciLeanReborn/LinearAlgebra/Types.lean`. -/
-abbrev QR (R : Type) {Rs : ℕ → Type} [RealModelOps R Rs] (I J : Type) {nI nJ : ℕ}
+abbrev QR (R : Type) {Rs : Type} [RealModelOps R Rs] (I J : Type) {nI nJ : ℕ}
     [IndexType I nI] [IndexType J nJ] := SciLeanReborn.LinearAlgebra.QR R I J
 
 namespace QR

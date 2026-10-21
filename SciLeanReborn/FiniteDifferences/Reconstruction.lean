@@ -26,7 +26,7 @@ namespace SciLeanReborn.FinDiff
 
 open NumLean
 
-variable {R : Type} {Rs : ℕ → Type} [RealModelOps R Rs]
+variable {R : Type} {Rs : Type} [RealModelOps R Rs]
 
 /-- The two interface values of every cell of `ū : R^[n]`, written into the buffers
 `dstMinus` and `dstPlus`: the first result at `i` is `u⁻ᵢ₊₁/₂`, the value at the interface

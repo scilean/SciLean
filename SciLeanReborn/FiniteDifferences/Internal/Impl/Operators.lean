@@ -55,7 +55,7 @@ namespace SciLeanReborn.Impl.FinDiff
 
 open NumLean SciLeanReborn.FinDiff
 
-variable {R : Type} {Rs : ℕ → Type} [RealModelOps R Rs]
+variable {R : Type} {Rs : Type} [RealModelOps R Rs]
 
 namespace Boundary
 

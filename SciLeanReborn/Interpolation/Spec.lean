@@ -23,7 +23,7 @@ namespace SciLeanReborn.Interp
 
 open NumLean
 
-variable {R : Type} {Rs : ℕ → Type} [RealModelOps R Rs]
+variable {R : Type} {Rs : Type} [RealModelOps R Rs]
 
 /-! ## Specification
 

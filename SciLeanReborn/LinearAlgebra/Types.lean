@@ -29,7 +29,7 @@ open NumLean
 /-- A packed LU factorization `P A = L U`: `lu` holds the unit lower factor `L` strictly below
 the diagonal and `U` on and above it; `perm` is the row permutation from partial pivoting, with
 `(P A)[i, j] = A[perm[i], j]`. -/
-structure LU (R : Type) {Rs : ℕ → Type} [RealModelOps R Rs] (I : Type) {nI : ℕ}
+structure LU (R : Type) {Rs : Type} [RealModelOps R Rs] (I : Type) {nI : ℕ}
     [IndexType I nI] where
   /-- `L` (unit, strictly below the diagonal) and `U`, packed. -/
   lu : R^[I, I]
@@ -38,7 +38,7 @@ structure LU (R : Type) {Rs : ℕ → Type} [RealModelOps R Rs] (I : Type) {nI :
 
 /-- A Cholesky factorization `A = L Lᵀ` of a symmetric positive definite matrix `A`. Only the
 lower triangle of `A` (the diagonal included) is read. -/
-structure Cholesky (R : Type) {Rs : ℕ → Type} [RealModelOps R Rs] (I : Type) {nI : ℕ}
+structure Cholesky (R : Type) {Rs : Type} [RealModelOps R Rs] (I : Type) {nI : ℕ}
     [IndexType I nI] where
   /-- The lower triangular factor `L` with positive diagonal; the entries above the diagonal are
   zero (`l` is `L` itself, not packed). -/
@@ -51,7 +51,7 @@ is upper trapezoidal; the least-squares entry points require `nJ ≤ nI`. The or
 `Q` is implicit: `Q = H₀ ⋯ Hₙ₋₁` with `n = nJ` and `Hⱼ = 1 - τⱼ vⱼ vⱼᵀ`, a matrix of size
 `nI × nI`; `SciLeanReborn.LinearAlgebra` has accessors that apply `Q` and `Qᵀ` to a vector and
 form `Q` explicitly. -/
-structure QR (R : Type) {Rs : ℕ → Type} [RealModelOps R Rs] (I J : Type) {nI nJ : ℕ}
+structure QR (R : Type) {Rs : Type} [RealModelOps R Rs] (I J : Type) {nI nJ : ℕ}
     [IndexType I nI] [IndexType J nJ] where
   /-- `R` on and above the diagonal; below the diagonal, the Householder vector `vⱼ` of the
   reflector `Hⱼ` in column `j`, whose leading entry `vⱼ[j] = 1` is implicit and whose entries
@@ -62,7 +62,7 @@ structure QR (R : Type) {Rs : ℕ → Type} [RealModelOps R Rs] (I J : Type) {nI
 
 /-- A Hessenberg reduction `A = Q H Qᵀ` of a square matrix, with `Q` orthogonal and `H` upper
 Hessenberg (`H[i, j] = 0` for `i > j + 1`); the first step of the Schur form. -/
-structure Hessenberg (R : Type) {Rs : ℕ → Type} [RealModelOps R Rs] (I : Type) {nI : ℕ}
+structure Hessenberg (R : Type) {Rs : Type} [RealModelOps R Rs] (I : Type) {nI : ℕ}
     [IndexType I nI] where
   /-- The orthogonal factor `Q`, formed explicitly. -/
   q : R^[I, I]
@@ -85,7 +85,7 @@ each `2 × 2` block has a pair of complex conjugate eigenvalues. Only the real f
 there are no complex scalars. The eigenvalues of `A` are those of the diagonal blocks. The
 equation `A = Q T Qᵀ` is exact only for the deflation threshold `Config.tol = 0`: with a positive
 threshold, `T` is the Schur form of a nearby matrix (see `LinearAlgebra.schur_spec`). -/
-structure Schur (R : Type) {Rs : ℕ → Type} [RealModelOps R Rs] (I : Type) {nI : ℕ}
+structure Schur (R : Type) {Rs : Type} [RealModelOps R Rs] (I : Type) {nI : ℕ}
     [IndexType I nI] where
   /-- The orthogonal factor `Q`, formed explicitly. -/
   q : R^[I, I]
@@ -101,7 +101,7 @@ structure Schur (R : Type) {Rs : ℕ → Type} [RealModelOps R Rs] (I : Type) {n
 /-- A thin singular value decomposition `A = U Σ Vᵀ` of `A : R^[I, J]`, meant for `nJ ≤ nI`. A
 wide matrix is factored by the same sweeps, with at least `nJ - nI` zero singular values and zero
 columns of `U`; the SVD of `Aᵀ` with the factors swapped is cheaper. -/
-structure SVD (R : Type) {Rs : ℕ → Type} [RealModelOps R Rs] (I J : Type) {nI nJ : ℕ}
+structure SVD (R : Type) {Rs : Type} [RealModelOps R Rs] (I J : Type) {nI nJ : ℕ}
     [IndexType I nI] [IndexType J nJ] where
   /-- The left singular vectors as columns. A column with `σⱼ > 0` is a unit vector, and these
   columns are orthonormal on `converged` (exactly at `Config.tol = 0`, at `ℝ`); a column with
@@ -127,7 +127,7 @@ steps the recurrence has produced `v₀, …, v_steps`, both without and with a 
   Column `steps` of `h` still holds the coefficients of `A v_steps`; the rows of `basis` after
   `steps` and the columns of `h` after `steps` are zero.
 For `b = 0` everything is zero and `steps = 0`. -/
-structure Arnoldi (R : Type) {Rs : ℕ → Type} [RealModelOps R Rs] (I : Type) {nI : ℕ}
+structure Arnoldi (R : Type) {Rs : Type} [RealModelOps R Rs] (I : Type) {nI : ℕ}
     [IndexType I nI] (k : ℕ) where
   /-- The basis vectors, one per row: row `j` is `vⱼ` for `j ≤ steps` and zero after, so that
   `basis` is `Vₖ₊₁ᵀ`. -/
@@ -146,7 +146,7 @@ the recurrence. The tridiagonal matrix `Tₖ` has diagonal `alpha[0..k)` and sub
 `beta[0..k-1)`, and the recurrence is `A vⱼ = βⱼ₋₁ vⱼ₋₁ + αⱼ vⱼ + βⱼ vⱼ₊₁` with
 `αⱼ = vⱼᵀ A vⱼ`; `beta[k - 1]` is the norm of the last residual vector (the coupling to `v_k`)
 and is not part of `Tₖ`. -/
-structure LanczosCoeffs (R : Type) {Rs : ℕ → Type} [RealModelOps R Rs] (k : ℕ) where
+structure LanczosCoeffs (R : Type) {Rs : Type} [RealModelOps R Rs] (k : ℕ) where
   /-- The diagonal `αⱼ`; zero after index `steps` (`α_steps` is computed also at a
   breakdown). -/
   alpha : R^[k]
@@ -162,14 +162,14 @@ structure LanczosCoeffs (R : Type) {Rs : ℕ → Type} [RealModelOps R Rs] (k : 
 coefficients of `LanczosCoeffs` together with the basis. There is a second structure rather than
 an optional basis, so that the storage-free form has no basis field at all and the types say
 which form a function returns. -/
-structure Lanczos (R : Type) {Rs : ℕ → Type} [RealModelOps R Rs] (I : Type) {nI : ℕ}
+structure Lanczos (R : Type) {Rs : Type} [RealModelOps R Rs] (I : Type) {nI : ℕ}
     [IndexType I nI] (k : ℕ) extends LanczosCoeffs R k where
   /-- The basis vectors, one per row: row `j` is `vⱼ`, as in `Arnoldi.basis`. -/
   basis : R^[k + 1, I]
 
 /-- Tolerances and the iteration limit of the iterative methods: `Schur`, `SVD`, and the Krylov
 solvers `cg` and `gmres`. Each field says which methods read it; the others ignore it. -/
-structure Config (R : Type) {Rs : ℕ → Type} [RealModelOps R Rs] where
+structure Config (R : Type) {Rs : Type} [RealModelOps R Rs] where
   /-- Relative tolerance of the residual test `‖b - A x‖ ≤ max (rtol * ‖b‖) atol`; read by `cg`
   and `gmres` (SciPy default). -/
   rtol : R := 1e-5

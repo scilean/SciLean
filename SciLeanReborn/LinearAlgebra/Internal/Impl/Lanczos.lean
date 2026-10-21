@@ -40,16 +40,16 @@ namespace SciLeanReborn.Impl.LinearAlgebra
 
 open NumLean
 
-variable {R : Type} {Rs : ℕ → Type} [RealModelOps R Rs]
+variable {R : Type} {Rs : Type} [RealModelOps R Rs]
 
 /-- The public type `SciLeanReborn.LinearAlgebra.Lanczos`, declared in
 `SciLeanReborn/LinearAlgebra/Types.lean`. -/
-abbrev Lanczos (R : Type) {Rs : ℕ → Type} [RealModelOps R Rs] (I : Type) {nI : ℕ}
+abbrev Lanczos (R : Type) {Rs : Type} [RealModelOps R Rs] (I : Type) {nI : ℕ}
     [IndexType I nI] (k : ℕ) := SciLeanReborn.LinearAlgebra.Lanczos R I k
 
 /-- The public type `SciLeanReborn.LinearAlgebra.LanczosCoeffs`, declared in
 `SciLeanReborn/LinearAlgebra/Types.lean`. -/
-abbrev LanczosCoeffs (R : Type) {Rs : ℕ → Type} [RealModelOps R Rs] (k : ℕ) :=
+abbrev LanczosCoeffs (R : Type) {Rs : Type} [RealModelOps R Rs] (k : ℕ) :=
   SciLeanReborn.LinearAlgebra.LanczosCoeffs R k
 
 namespace Lanczos

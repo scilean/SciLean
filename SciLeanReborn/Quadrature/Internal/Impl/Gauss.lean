@@ -17,7 +17,7 @@ namespace SciLeanReborn.Impl.Quad
 
 open NumLean SciLeanReborn SciLeanReborn.Quad SciLeanReborn.Impl.LinearAlgebra
 
-variable {R : Type} {Rs : ℕ → Type} [RealModelOps R Rs]
+variable {R : Type} {Rs : Type} [RealModelOps R Rs]
 
 /-- The Legendre recurrence after `k` steps, with `fuel` steps left (structural recursion on `fuel`,
 so that `Spec` can unfold it). It carries `(pm, dm) = (Pₖ₋₁(x), P'ₖ₋₁(x))` and

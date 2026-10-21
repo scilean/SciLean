@@ -41,7 +41,7 @@ namespace SciLeanReborn.Impl.FinDiff
 open NumLean SciLeanReborn.FinDiff
 open SciLeanReborn.Impl.LinearAlgebra (rle req rmax rmin rabs)
 
-variable {R : Type} {Rs : ℕ → Type} [RealModelOps R Rs]
+variable {R : Type} {Rs : Type} [RealModelOps R Rs]
 
 /-- The limiter function `φ(r)`: `minmod` `max 0 (min r 1)`, `vanLeer` `(r + |r|) / (1 + |r|)`,
 `superbee` `max 0 (max (min (2 r) 1) (min r 2))`, `mc` `max 0 (min (min (2 r) ((1 + r) / 2)) 2)`,

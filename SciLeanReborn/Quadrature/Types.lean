@@ -16,7 +16,7 @@ namespace SciLeanReborn.Quad
 open NumLean
 
 /-- A quadrature rule on the reference interval `[-1, 1]`: `∫ x in -1..1, g x ≈ ∑ i, wᵢ g xᵢ`. -/
-structure Rule (R : Type) (n : ℕ) {Rs : ℕ → Type} [RealModelOps R Rs] where
+structure Rule (R : Type) (n : ℕ) {Rs : Type} [RealModelOps R Rs] where
   /-- Nodes in `[-1, 1]`. -/
   nodes : R^[n]
   /-- Weights; they sum to `2`. -/
@@ -33,7 +33,7 @@ inductive RuleStatus where
   deriving Repr, DecidableEq, Inhabited
 
 /-- A rule together with the outcome of its a posteriori check. -/
-structure CertifiedRule (R : Type) (n : ℕ) {Rs : ℕ → Type} [RealModelOps R Rs] where
+structure CertifiedRule (R : Type) (n : ℕ) {Rs : Type} [RealModelOps R Rs] where
   /-- The computed rule. -/
   rule : Rule R n
   /-- Whether the check passed. -/
@@ -41,7 +41,7 @@ structure CertifiedRule (R : Type) (n : ℕ) {Rs : ℕ → Type} [RealModelOps R
 
 /-- Tolerances and limits for `integrate`. Stops when the error estimate is
 `≤ atol + rtol * ‖value‖`. -/
-structure Config (R : Type) {Rs : ℕ → Type} [RealModelOps R Rs] where
+structure Config (R : Type) {Rs : Type} [RealModelOps R Rs] where
   /-- Absolute tolerance. -/
   atol : R := 0
   /-- Relative tolerance. -/

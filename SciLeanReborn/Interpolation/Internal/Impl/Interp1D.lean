@@ -25,7 +25,7 @@ namespace SciLeanReborn.Impl.Interp
 
 open NumLean SciLeanReborn.Interp
 
-variable {R : Type} {Rs : ℕ → Type} [RealModelOps R Rs]
+variable {R : Type} {Rs : Type} [RealModelOps R Rs]
 
 -- Value types are tensor-storable (`Y^[n]`) and linear (`ValueSpace`).
 variable {Y : Type} {nY : ℕ} [HasDefaultFlatRepr Y Rs] [HasFlatRepr Y Rs nY] [ValueSpace Y R]

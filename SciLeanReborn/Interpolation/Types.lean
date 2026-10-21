@@ -41,7 +41,7 @@ inductive Method (Y : Type) where
 
 /-- An interpolant: nodes `x₀ < x₁ < ⋯ < xₙ₋₁`, values, method. Build with `interp1D`,
 `Interp1D.uniform` or directly. The nodes must be strictly increasing; nothing is checked. -/
-structure Interp1D (R Y : Type) (n : ℕ) {Rs : ℕ → Type} [RealModelOps R Rs] {nY : ℕ}
+structure Interp1D (R Y : Type) (n : ℕ) {Rs : Type} [RealModelOps R Rs] {nY : ℕ}
     [HasDefaultFlatRepr Y Rs] [HasFlatRepr Y Rs nY] where
   /-- Interpolation method. -/
   method : Method Y
@@ -52,7 +52,7 @@ structure Interp1D (R Y : Type) (n : ℕ) {Rs : ℕ → Type} [RealModelOps R Rs
 
 /-- Tensor-product interpolant on the grid `xs × ys` with values `values[i, j]` at
 `(xs[i], ys[j])`. The same method is used in both directions. -/
-structure Interp2D (R Y : Type) (n m : ℕ) {Rs : ℕ → Type} [RealModelOps R Rs] {nY : ℕ}
+structure Interp2D (R Y : Type) (n m : ℕ) {Rs : Type} [RealModelOps R Rs] {nY : ℕ}
     [HasDefaultFlatRepr Y Rs] [HasFlatRepr Y Rs nY] where
   /-- Interpolation method, used in both directions. -/
   method : Method Y

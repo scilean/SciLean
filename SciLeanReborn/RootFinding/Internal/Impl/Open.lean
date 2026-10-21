@@ -21,7 +21,7 @@ namespace SciLeanReborn.Impl.Roots
 
 open NumLean SciLeanReborn.Roots SciLeanReborn.Impl.LinearAlgebra
 
-variable {R : Type} {Rs : ℕ → Type} [RealModelOps R Rs]
+variable {R : Type} {Rs : Type} [RealModelOps R Rs]
 
 /-- The secant loop after `k` steps, with `fuel = maxIter - k` steps left (structural recursion on
 `fuel`, so that `Spec` can unfold it). It carries the previous point `(xp, fp)` and the current

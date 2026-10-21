@@ -9,7 +9,7 @@ public import NumLean.Interfaces.RealModel
 This file is deliberately small. The areas (`RootFinding`, `Optimization`, `Quadrature`,
 `Interpolation`) share only three things:
 
-1. **The scalar.** Every algorithm is generic in `{R : Type} {Rs : ℕ → Type} [RealModelOps R Rs]`
+1. **The scalar.** Every algorithm is generic in `{R : Type} {Rs : Type} [RealModelOps R Rs]`
    and runs at `Float`. Specifications and theorems are stated at `R := ℝ` on the *same*
    functions, using Mathlib's analysis (`ContinuousOn`, `intervalIntegral`, `gradient`, …).
    NumLean provides the `ℝ` model, so that this is possible.
@@ -37,10 +37,10 @@ open NumLean
 tensors `R^[J]`. Only addition, subtraction, scaling by `R` and a norm into `R` are needed. -/
 class ValueSpace (Y : Type) (R : outParam Type) extends AddGroupOps Y, SMul R Y, RNorm Y R
 
-instance instValueSpaceScalar {R : Type} {Rs : ℕ → Type} [RealModelOps R Rs] :
+instance instValueSpaceScalar {R : Type} {Rs : Type} [RealModelOps R Rs] :
     ValueSpace R R where
 
-instance instValueSpaceTensor {R : Type} {Rs : ℕ → Type} [RealModelOps R Rs]
+instance instValueSpaceTensor {R : Type} {Rs : Type} [RealModelOps R Rs]
     {J : Type} {nJ : ℕ} [IndexType J nJ] : ValueSpace (R^[J]) R where
 
 end SciLeanReborn

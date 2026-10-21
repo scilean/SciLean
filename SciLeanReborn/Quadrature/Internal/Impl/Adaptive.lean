@@ -21,7 +21,7 @@ namespace SciLeanReborn.Impl.Quad
 
 open NumLean SciLeanReborn.Quad SciLeanReborn.Impl.LinearAlgebra
 
-variable {R : Type} {Rs : ℕ → Type} [RealModelOps R Rs]
+variable {R : Type} {Rs : Type} [RealModelOps R Rs]
 
 /-- A subinterval `[l, r]` of `integrate` with its Kronrod value `K` and its error estimate
 `err = ‖K - G‖` (`G` the Gauss value). -/

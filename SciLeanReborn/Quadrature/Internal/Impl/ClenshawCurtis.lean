@@ -14,7 +14,7 @@ namespace SciLeanReborn.Impl.Quad
 
 open NumLean SciLeanReborn.Quad
 
-variable {R : Type} {Rs : ℕ → Type} [RealModelOps R Rs]
+variable {R : Type} {Rs : Type} [RealModelOps R Rs]
 
 namespace Rule
 

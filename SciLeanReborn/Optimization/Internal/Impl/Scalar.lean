@@ -15,7 +15,7 @@ namespace SciLeanReborn.Impl.Optim
 
 open NumLean SciLeanReborn.Optim SciLeanReborn.Impl.LinearAlgebra
 
-variable {R : Type} {Rs : ℕ → Type} [RealModelOps R Rs]
+variable {R : Type} {Rs : Type} [RealModelOps R Rs]
 
 /-- The step from the best point `x` by `d`, of length at least `tol1`: `x + d` if `d ≥ 0`, else
 `x - d`, with `|d|` replaced by `tol1` if it is smaller. -/

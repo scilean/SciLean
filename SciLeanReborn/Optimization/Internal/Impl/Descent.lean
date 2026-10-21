@@ -20,13 +20,13 @@ namespace SciLeanReborn.Impl.Optim
 
 open NumLean SciLeanReborn.Optim SciLeanReborn.Impl.LinearAlgebra
 
-variable {R : Type} {Rs : ℕ → Type} [RealModelOps R Rs]
+variable {R : Type} {Rs : Type} [RealModelOps R Rs]
 
 variable {I : Type} {nI : ℕ} [IndexType I nI]
 
 /-- The state of the descent loop: the current point `x`, the oracle output `o` at `x`, the method
 memory `mem`, the number of accepted steps and the number of oracle calls so far. -/
-structure DescentState (R : Type) {Rs : ℕ → Type} [RealModelOps R Rs] (I : Type) {nI : ℕ}
+structure DescentState (R : Type) {Rs : Type} [RealModelOps R Rs] (I : Type) {nI : ℕ}
     [IndexType I nI] (O M : Type) where
   /-- The current point. -/
   x : R^[I]

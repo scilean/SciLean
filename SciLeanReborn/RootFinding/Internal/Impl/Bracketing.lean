@@ -15,7 +15,7 @@ namespace SciLeanReborn.Impl.Roots
 
 open NumLean SciLeanReborn.Roots SciLeanReborn.Impl.LinearAlgebra
 
-variable {R : Type} {Rs : ℕ → Type} [RealModelOps R Rs]
+variable {R : Type} {Rs : Type} [RealModelOps R Rs]
 
 /-- The bisection loop on the bracket `(a, b)` with cached `fa = f a`, after `k` halvings and with
 `fuel = maxIter - k` halvings left (structural recursion on `fuel`, so that `Spec` can unfold it).

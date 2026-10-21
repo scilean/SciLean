@@ -21,7 +21,7 @@ namespace SciLeanReborn.Impl.FinDiff
 
 open NumLean
 
-variable {R : Type} {Rs : ℕ → Type} [RealModelOps R Rs]
+variable {R : Type} {Rs : Type} [RealModelOps R Rs]
 
 /-- The two-stage, second-order SSP Runge–Kutta method (Shu and Osher 1988, Gottlieb, Shu and
 Tadmor 2001; unchecked, from memory): the arrays of Heun's method, so `ODE.step (.custom sspRK2 2)`

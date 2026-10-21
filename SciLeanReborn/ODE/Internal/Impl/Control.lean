@@ -25,7 +25,7 @@ open NumLean
 open SciLeanReborn.ODE (Tableau Method Config)
 open SciLeanReborn.Impl.LinearAlgebra (req rlt rmin rmax rabs)
 
-variable {R : Type} {Rs : ℕ → Type} [RealModelOps R Rs]
+variable {R : Type} {Rs : Type} [RealModelOps R Rs]
 
 variable {I : Type} {nI : ℕ} [IndexType I nI]
 
@@ -72,7 +72,7 @@ def controlOrder (method : Method R) : ℕ :=
 /-- The constants of the step size controller, built once per solve from the order `q`
 (`Controller.ofOrder`). Implements the step-size rule of the `ODE.solve` docstring: the next step
 is `h * clamp (safety * err ^ expo) facMin facMax`. -/
-structure Controller (R : Type) {Rs : ℕ → Type} [RealModelOps R Rs] where
+structure Controller (R : Type) {Rs : Type} [RealModelOps R Rs] where
   /-- The safety factor, `0.9`. -/
   safety : R
   /-- The smallest factor, `0.2`. -/

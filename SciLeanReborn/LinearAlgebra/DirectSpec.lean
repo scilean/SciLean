@@ -35,7 +35,7 @@ namespace SciLeanReborn.LinearAlgebra
 
 open NumLean
 
-variable {R : Type} {Rs : ℕ → Type} [RealModelOps R Rs]
+variable {R : Type} {Rs : Type} [RealModelOps R Rs]
 variable {I : Type} {nI : ℕ} [IndexType I nI]
 variable {J : Type} {nJ : ℕ} [IndexType J nJ]
 
@@ -142,7 +142,7 @@ space: if `|lower i|` (for `0 < i`) plus `|upper i|` (for `i + 1 < n`) is less t
 every row, the result is `some`.
 Proof: routine (`Spec.LinearAlgebra.Tridiagonal.solve_isSome_of_dominant`). -/
 theorem solveTridiagonal_isSome_of_dominant {n : ℕ} {Y : Type} {nY : ℕ}
-    [HasDefaultFlatRepr Y (Vector ℝ)] [HasFlatRepr Y (Vector ℝ) nY] [ValueSpace Y ℝ]
+    [HasDefaultFlatRepr Y (Array ℝ)] [HasFlatRepr Y (Array ℝ) nY] [ValueSpace Y ℝ]
     (lower diag upper : ℝ^[n]) (b : Y^[n])
     (hdom : ∀ i : Fin n, (if 0 < (i : ℕ) then |lower[i]| else 0) +
       (if (i : ℕ) + 1 < n then |upper[i]| else 0) < |diag[i]|) :
@@ -169,7 +169,7 @@ theorem solveCyclicTridiagonal_spec_real {m : ℕ} (lower diag upper : ℝ^[m]) 
 (`|lower i| + |upper i| < |diag i|` in every row), for any value space.
 Proof: routine (`Spec.LinearAlgebra.Tridiagonal.solveCyclic_isSome_of_dominant`). -/
 theorem solveCyclicTridiagonal_isSome_of_dominant {m : ℕ} {Y : Type} {nY : ℕ}
-    [HasDefaultFlatRepr Y (Vector ℝ)] [HasFlatRepr Y (Vector ℝ) nY] [ValueSpace Y ℝ]
+    [HasDefaultFlatRepr Y (Array ℝ)] [HasFlatRepr Y (Array ℝ) nY] [ValueSpace Y ℝ]
     (lower diag upper : ℝ^[m]) (b : Y^[m])
     (hdom : ∀ i : Fin m, |lower[i]| + |upper[i]| < |diag[i]|) :
     (solveCyclicTridiagonal lower diag upper b).isSome :=

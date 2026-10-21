@@ -22,7 +22,7 @@ namespace SciLeanReborn.Spec.ODE
 open NumLean SciLeanReborn.ODE
 open SciLeanReborn.Impl.LinearAlgebra (req rle rlt rabs)
 
-variable {R : Type} {Rs : ℕ → Type} [RealModelOps R Rs]
+variable {R : Type} {Rs : Type} [RealModelOps R Rs]
 
 variable {I : Type} {nI : ℕ} [IndexType I nI]
 

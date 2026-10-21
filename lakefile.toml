@@ -14,9 +14,11 @@ name = "mathlib"
 scope = "leanprover-community"
 rev = "v4.34.1"
 
+# Pinned to github.com/scilean/NumLean (bump the rev in a dedicated commit).
 [[require]]
 name = "NumLean"
-path = "../NumLean"
+git = "git@github.com:scilean/NumLean.git"
+rev = "2be7e9cdfd887a811f348a308843fb7e91cf9792"
 
 # The library: specifications (Mathlib types), NumLean implementations, transfer theorems.
 [[lean_lib]]
@@ -31,10 +33,10 @@ name = "SciLeanRebornTests"
 [[lean_exe]]
 name = "scileantests"
 root = "SciLeanRebornTests.Main"
-moreLinkArgs = ["-L../NumLean/.lake/build/lib", "-lNumLeanNative", "-Wl,-rpath,/home/tskrivan/Documents/NumLean/.lake/build/lib"]
+moreLinkArgs = ["-L.lake/packages/NumLean/.lake/build/lib", "-lNumLeanNative", "-Wl,-rpath,$ORIGIN/../../packages/NumLean/.lake/build/lib"]
 
 # Benchmarks (timings of compiled code). `lake exe scileanbench`.
 [[lean_exe]]
 name = "scileanbench"
 root = "SciLeanRebornTests.Bench"
-moreLinkArgs = ["-L../NumLean/.lake/build/lib", "-lNumLeanNative", "-Wl,-rpath,/home/tskrivan/Documents/NumLean/.lake/build/lib"]
+moreLinkArgs = ["-L.lake/packages/NumLean/.lake/build/lib", "-lNumLeanNative", "-Wl,-rpath,$ORIGIN/../../packages/NumLean/.lake/build/lib"]
