@@ -15,6 +15,10 @@ the `AddGroupOps Y` of the implementation. This module has `example`s that
 * the same for `integrate_converged`, `integrate_value_eq` and `integrateOn_univ`, which are stated
   in `RNorm.rnorm` at a generic `Y` with an explicit `[RNorm Y ℝ]` (the L2 `instRNormProd` at a
   product); `integrate_converged` takes `rnorm (-v) = rnorm v` as a hypothesis, proved at each type;
+* `Rule.trapezoid_composite_error_le`, in `rnorm` at a generic `Y` with the laws `hadd`, `hsmul`,
+  `hcont` as hypotheses (a continuous seminorm): the former `ℝ^[J]` statement with `‖·‖`, the laws
+  proved at `ℝ^[I] × ℝ^[J]` (L2) and `ℂ^[I]`, and the theorem applied at `ℝ^[I] × ℝ^[J]`, `ℝ^[I, J]`
+  and `ℂ^[I]`;
 * `#guard_msgs` check the axioms of the generalized public theorems (only `propext`,
   `Classical.choice`, `Quot.sound`).
 -/
@@ -221,6 +225,98 @@ example (f : ℝ → ℂ^[I]) (cfg : Config ℝ) :
 
 end Adaptive
 
+/-! ### The composite trapezoid bound
+
+`Rule.trapezoid_composite_error_le` is stated in `RNorm.rnorm` at a generic `Y` with the three laws
+`hadd`, `hsmul`, `hcont` (`rnorm` is a continuous seminorm). At `ℝ^[J]` the laws are those of the
+Mathlib norm, and the former statement with `‖·‖` follows. At a product the laws are proved from the
+components (the library's `rnorm` is the L2 norm there); at `ℝ^[I, J]` and `ℂ^[I]` they follow from
+`rnorm = ‖·‖` (`rnorm_eq_norm_tensor`, `LawfulRNormOver.requiv_eq`). -/
+
+section Trapezoid
+
+open SciLeanReborn.Spec.LinearAlgebra
+
+theorem rnorm_add_tensor (u v : ℝ^[J]) :
+    RNorm.rnorm (u + v) ≤ RNorm.rnorm u + RNorm.rnorm v := by
+  simp only [rnorm_eq_norm_tensor]; exact norm_add_le u v
+
+theorem rnorm_smul_tensor (c : ℝ) (v : ℝ^[J]) : RNorm.rnorm (c • v) = |c| * RNorm.rnorm v := by
+  simp only [rnorm_eq_norm_tensor]; rw [norm_smul, Real.norm_eq_abs]
+
+theorem rnorm_cont_tensor : Continuous (RNorm.rnorm : ℝ^[J] → ℝ) := by
+  have : (RNorm.rnorm : ℝ^[J] → ℝ) = fun w => ‖w‖ := funext rnorm_eq_norm_tensor
+  rw [this]; exact continuous_norm
+
+example (m : ℕ) (hm : 0 < m) (f : ℝ → ℝ^[J]) (a b : ℝ) (hab : a ≤ b)
+    (hf : ContDiffOn ℝ 2 f (Set.Icc a b)) (M : ℝ)
+    (hM : ∀ x ∈ Set.Icc a b, ‖iteratedDeriv 2 f x‖ ≤ M) :
+    ‖Rule.trapezoid.composite m f a b - ∫ x in a..b, f x‖ ≤
+      (b - a) * ((b - a) / m) ^ 2 / 12 * M := by
+  simp only [← rnorm_eq_norm_tensor] at hM ⊢
+  exact Rule.trapezoid_composite_error_le rnorm_add_tensor rnorm_smul_tensor rnorm_cont_tensor
+    m hm f a b hab hf M hM
+
+/-! `ℝ^[I] × ℝ^[J]`, the L2 `rnorm`: `√(rnorm x.1² + rnorm x.2²)`. -/
+
+theorem rnorm_smul_prod (c : ℝ) (v : ℝ^[I] × ℝ^[J]) :
+    RNorm.rnorm (c • v) = |c| * RNorm.rnorm v := by
+  rw [rnorm_prod_def, rnorm_prod_def, Prod.smul_fst, Prod.smul_snd, rnorm_smul_tensor,
+    rnorm_smul_tensor]
+  change Real.sqrt _ = |c| * Real.sqrt _
+  rw [show |c| * RNorm.rnorm v.1 * (|c| * RNorm.rnorm v.1) + |c| * RNorm.rnorm v.2 *
+      (|c| * RNorm.rnorm v.2) = (|c| * |c|) * (RNorm.rnorm v.1 * RNorm.rnorm v.1 +
+      RNorm.rnorm v.2 * RNorm.rnorm v.2) by ring,
+    Real.sqrt_mul (mul_self_nonneg _), Real.sqrt_mul_self (abs_nonneg c)]
+
+theorem rnorm_add_prod (u v : ℝ^[I] × ℝ^[J]) :
+    RNorm.rnorm (u + v) ≤ RNorm.rnorm u + RNorm.rnorm v :=
+  LawfulNormedAddGroupOps.rnorm_add_le u v
+
+theorem rnorm_cont_prod : Continuous (RNorm.rnorm : ℝ^[I] × ℝ^[J] → ℝ) := by
+  have h : (RNorm.rnorm : ℝ^[I] × ℝ^[J] → ℝ) = fun x => Real.sqrt
+      (RNorm.rnorm x.1 * RNorm.rnorm x.1 + RNorm.rnorm x.2 * RNorm.rnorm x.2) :=
+    funext fun x => rnorm_prod_def x
+  rw [h]
+  exact Real.continuous_sqrt.comp
+    ((rnorm_cont_tensor.comp continuous_fst).mul (rnorm_cont_tensor.comp continuous_fst) |>.add
+      ((rnorm_cont_tensor.comp continuous_snd).mul (rnorm_cont_tensor.comp continuous_snd)))
+
+example (m : ℕ) (hm : 0 < m) (f : ℝ → ℝ^[I] × ℝ^[J]) (a b : ℝ) (hab : a ≤ b)
+    (hf : ContDiffOn ℝ 2 f (Set.Icc a b)) (M : ℝ)
+    (hM : ∀ x ∈ Set.Icc a b, RNorm.rnorm (iteratedDeriv 2 f x) ≤ M) :
+    RNorm.rnorm (Rule.trapezoid.composite m f a b - ∫ x in a..b, f x) ≤
+      (b - a) * ((b - a) / m) ^ 2 / 12 * M :=
+  Rule.trapezoid_composite_error_le rnorm_add_prod rnorm_smul_prod rnorm_cont_prod m hm f a b hab
+    hf M hM
+
+/-! `ℝ^[I, J]`. -/
+
+example (m : ℕ) (hm : 0 < m) (f : ℝ → ℝ^[I, J]) (a b : ℝ) (hab : a ≤ b)
+    (hf : ContDiffOn ℝ 2 f (Set.Icc a b)) (M : ℝ)
+    (hM : ∀ x ∈ Set.Icc a b, RNorm.rnorm (iteratedDeriv 2 f x) ≤ M) :
+    RNorm.rnorm (Rule.trapezoid.composite m f a b - ∫ x in a..b, f x) ≤
+      (b - a) * ((b - a) / m) ^ 2 / 12 * M :=
+  Rule.trapezoid_composite_error_le rnorm_add_tensor rnorm_smul_tensor rnorm_cont_tensor m hm f a b
+    hab hf M hM
+
+/-! `ℂ^[I]`. -/
+
+theorem rnorm_eq_norm_complex (w : ℂ^[I]) : RNorm.rnorm w = ‖w‖ :=
+  (LawfulRNormOver.requiv_eq (R := ℝ) (E := ℂ^[I]) _).symm
+
+example (m : ℕ) (hm : 0 < m) (f : ℝ → ℂ^[I]) (a b : ℝ) (hab : a ≤ b)
+    (hf : ContDiffOn ℝ 2 f (Set.Icc a b)) (M : ℝ)
+    (hM : ∀ x ∈ Set.Icc a b, RNorm.rnorm (iteratedDeriv 2 f x) ≤ M) :
+    RNorm.rnorm (Rule.trapezoid.composite m f a b - ∫ x in a..b, f x) ≤
+      (b - a) * ((b - a) / m) ^ 2 / 12 * M :=
+  Rule.trapezoid_composite_error_le (fun u v => LawfulNormedAddGroupOps.rnorm_add_le u v)
+    (fun c v => by simp only [rnorm_eq_norm_complex]; rw [norm_smul, Real.norm_eq_abs])
+    (by have : (RNorm.rnorm : ℂ^[I] → ℝ) = fun w => ‖w‖ := funext rnorm_eq_norm_complex
+        rw [this]; exact continuous_norm) m hm f a b hab hf M hM
+
+end Trapezoid
+
 /-! ### Axioms -/
 
 /--
@@ -260,5 +356,12 @@ info: 'SciLeanReborn.Quad.integrateOn_univ' depends on axioms: [propext, Classic
 -/
 #guard_msgs (whitespace := lax) in
 #print axioms SciLeanReborn.Quad.integrateOn_univ
+
+/--
+info: 'SciLeanReborn.Quad.Rule.trapezoid_composite_error_le' depends on axioms: [propext,
+Classical.choice, Quot.sound]
+-/
+#guard_msgs (whitespace := lax) in
+#print axioms SciLeanReborn.Quad.Rule.trapezoid_composite_error_le
 
 end SciLeanRebornTests.ValuesGeneral

@@ -412,6 +412,17 @@ only law is `hneg : ∀ v : Y, RNorm.rnorm (-v) = RNorm.rnorm v` of `integrate_c
 (`LawfulNormedAddGroupOps.rnorm_neg`). `ℂ^[I]` has the library's `RNorm` (`√(re ⟪x, x⟫)`), so all
 three theorems apply there. Later bounds that negate a value should take `hneg` the same way.
 
+Findings of s3 (`Rule.trapezoid_composite_error_le`): the laws `hadd`, `hsmul`, `hcont` make `rnorm`
+a continuous `Seminorm.of`; the Theory (`Theory/Seminorm.lean`, Mathlib only) has
+`exists_dual_le_seminorm` (Hahn–Banach on the line `ℝ ∙ v`), `seminorm_iteratedDerivWithin_le` (any
+order `k`) and `trapezoid_composite_error_le_seminorm`, from which the `‖·‖` theorem is derived with
+`normSeminorm`. With `[NormedAddCommGroup Y]` the Mathlib `+`, `-`, `•` of the statement meet the
+library's calls (the `AddCommGroup` bridge) with no further work. The laws hold at `ℝ^[J]` and
+`ℝ^[I, J]` from `rnorm = ‖·‖`; at the product `hsmul` is proved by hand, `hadd` is NumLean's
+`LawfulNormedAddGroupOps.rnorm_add_le` and `hcont` follows from `rnorm_prod_def`; at `ℂ^[I]`
+(`NormedSpace.complexToReal`, the library's `SMul ℝ` and `rnorm`) from `LawfulRNormOver.requiv_eq`.
+The Gauss–Legendre bound (s4) reuses these three laws and the seminorm lemmas.
+
 ## Phase 4: Explicit ODE on `X`
 
 `step`, `stepError`, `solve*`, `solveFixed*`, `solveUntil*`, dense output on general `X` with the

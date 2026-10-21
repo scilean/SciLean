@@ -32,9 +32,10 @@ Statements are at `R := ℝ` and a value type `{Y : Type}` that carries only the
 statement needs: `[AddCommGroup Y] [Module ℝ Y]` for the rule formulas (`Rule.apply_eq`,
 `Rule.composite_eq`), `[NormedAddCommGroup Y] [NormedSpace ℝ Y]` where a norm or `∫` appears
 (`[CompleteSpace Y]` for `∫`). NumLean's bridges supply the `AddGroupOps Y` of the implementation;
-a computed `rnorm` is an explicit `[RNorm Y ℝ]` with its laws as hypotheses (`integrate_converged`,
-`integrate_value_eq`, `integrateOn_univ`). The error bounds are at `ℝ^[J]` (`J := Unit` is the
-scalar case) until their generalization. Interpolation keeps its statements at `ℝ^[J]`. -/
+a computed or measured `rnorm` is an explicit `[RNorm Y ℝ]` with its laws as hypotheses
+(`integrate_converged`, `integrate_value_eq`, `integrateOn_univ`, `Rule.trapezoid_composite_error_le`).
+The Gauss–Legendre error bound is at `ℝ^[J]` (`J := Unit` is the scalar case) until its
+generalization. Interpolation keeps its statements at `ℝ^[J]`. -/
 
 variable {J : Type} {nJ : ℕ} [IndexType J nJ]
 
@@ -104,14 +105,20 @@ theorem Rule.gaussLegendre_composite_error_le (n m : ℕ) (hn : 0 < n) (hm : 0 <
           ((n.factorial : ℝ) ^ 4 / ((2 * n + 1) * ((2 * n).factorial : ℝ) ^ 3)) * M + C * δ :=
     Spec.Quad.Rule.gaussLegendre_composite_error_le n m hn hm f a b hab hf M hM
 
-/-- Error of the composite trapezoid rule: `(b - a) * h² / 12 * M` with `‖f''‖ ≤ M`.
+/-- Error of the composite trapezoid rule: `(b - a) * h² / 12 * M` with `rnorm f'' ≤ M`, where
+`rnorm` is a continuous seminorm (`hadd`, `hsmul`, `hcont`; at `ℝ^[J]` it is the Mathlib norm, at a
+product NumLean's L2 norm).
 Proof: linear interpolation error on each subinterval, integrated. -/
-theorem Rule.trapezoid_composite_error_le (m : ℕ) (hm : 0 < m) (f : ℝ → ℝ^[J])
+theorem Rule.trapezoid_composite_error_le {Y : Type} [NormedAddCommGroup Y] [NormedSpace ℝ Y]
+    [CompleteSpace Y] [RNorm Y ℝ]
+    (hadd : ∀ u v : Y, RNorm.rnorm (u + v) ≤ RNorm.rnorm u + RNorm.rnorm v)
+    (hsmul : ∀ (c : ℝ) (v : Y), RNorm.rnorm (c • v) = |c| * RNorm.rnorm v)
+    (hcont : Continuous (RNorm.rnorm : Y → ℝ)) (m : ℕ) (hm : 0 < m) (f : ℝ → Y)
     (a b : ℝ) (hab : a ≤ b) (hf : ContDiffOn ℝ 2 f (Set.Icc a b)) (M : ℝ)
-    (hM : ∀ x ∈ Set.Icc a b, ‖iteratedDeriv 2 f x‖ ≤ M) :
-    ‖Rule.trapezoid.composite m f a b - ∫ x in a..b, f x‖ ≤
+    (hM : ∀ x ∈ Set.Icc a b, RNorm.rnorm (iteratedDeriv 2 f x) ≤ M) :
+    RNorm.rnorm (Rule.trapezoid.composite m f a b - ∫ x in a..b, f x) ≤
       (b - a) * ((b - a) / m) ^ 2 / 12 * M :=
-    Spec.Quad.Rule.trapezoid_composite_error_le m hm f a b hab hf M hM
+    Spec.Quad.Rule.trapezoid_composite_error_le hadd hsmul hcont m hm f a b hab hf M hM
 
 /-- A converged `integrate` has met its tolerance, measured in `rnorm`. The value of `b < a` is
 negated, so `rnorm (-v) = rnorm v` is a hypothesis. Proof: the stopping test. -/

@@ -6,6 +6,7 @@ public import SciLeanReborn.Quadrature.Internal.Impl.Gauss
 public import SciLeanReborn.Quadrature.Internal.Impl.ClenshawCurtis
 public import SciLeanReborn.Quadrature.Internal.Theory.Rule
 public import SciLeanReborn.Quadrature.Internal.Theory.Trapezoid
+public import SciLeanReborn.Quadrature.Internal.Theory.Seminorm
 public import Mathlib.Analysis.SpecialFunctions.Integrals.Basic
 public import Mathlib.Analysis.Calculus.IteratedDeriv.Defs
 public import Mathlib.Algebra.Polynomial.Eval.Defs
@@ -136,15 +137,23 @@ theorem Rule.trapezoid_weights :
   funext i
   fin_cases i <;> simp [Impl.Quad.Rule.trapezoid, Tensor.getElem_eq_get] <;> rfl
 
-/-- Error of the composite trapezoid rule: `(b - a) * h² / 12 * M` with `‖f''‖ ≤ M`.
-Proof: routine (`Rule.composite_eq_ruleComposite`,
-`Theory.Quad.trapezoid_composite_error_le`). -/
-theorem Rule.trapezoid_composite_error_le (m : ℕ) (hm : 0 < m) (f : ℝ → ℝ^[J])
+/-- Error of the composite trapezoid rule: `(b - a) * h² / 12 * M` with `rnorm f'' ≤ M`, at a
+value type whose `rnorm` is a continuous seminorm (`hadd`, `hsmul`, `hcont`).
+Proof: routine (`Rule.composite_eq_ruleComposite`, `Theory.Quad.trapezoid_composite_error_le_seminorm`
+for the seminorm built from `rnorm`). -/
+theorem Rule.trapezoid_composite_error_le {Y : Type} [NormedAddCommGroup Y] [NormedSpace ℝ Y]
+    [CompleteSpace Y] [RNorm Y ℝ]
+    (hadd : ∀ u v : Y, RNorm.rnorm (u + v) ≤ RNorm.rnorm u + RNorm.rnorm v)
+    (hsmul : ∀ (c : ℝ) (v : Y), RNorm.rnorm (c • v) = |c| * RNorm.rnorm v)
+    (hcont : Continuous (RNorm.rnorm : Y → ℝ)) (m : ℕ) (hm : 0 < m) (f : ℝ → Y)
     (a b : ℝ) (hab : a ≤ b) (hf : ContDiffOn ℝ 2 f (Set.Icc a b)) (M : ℝ)
-    (hM : ∀ x ∈ Set.Icc a b, ‖iteratedDeriv 2 f x‖ ≤ M) :
-    ‖Impl.Quad.Rule.composite Impl.Quad.Rule.trapezoid m f a b - ∫ x in a..b, f x‖ ≤
+    (hM : ∀ x ∈ Set.Icc a b, RNorm.rnorm (iteratedDeriv 2 f x) ≤ M) :
+    RNorm.rnorm (Impl.Quad.Rule.composite Impl.Quad.Rule.trapezoid m f a b -
+        ∫ x in a..b, f x) ≤
       (b - a) * ((b - a) / m) ^ 2 / 12 * M := by
   rw [Rule.composite_eq_ruleComposite, Rule.trapezoid_nodes, Rule.trapezoid_weights]
-  exact Theory.Quad.trapezoid_composite_error_le m hm f a b hab hf M hM
+  exact Theory.Quad.trapezoid_composite_error_le_seminorm
+    (Seminorm.of (RNorm.rnorm : Y → ℝ) hadd fun c v => by rw [hsmul, Real.norm_eq_abs])
+    hcont m hm f a b hab hf M hM
 
 end SciLeanReborn.Spec.Quad
