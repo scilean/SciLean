@@ -8,3 +8,4 @@ import SciLeanRebornTests.Optimization
 import SciLeanRebornTests.ODE
 import SciLeanRebornTests.FiniteDifferences
 import SciLeanRebornTests.Generalization.Skeleton
+import SciLeanRebornTests.Generalization.Probe
