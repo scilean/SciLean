@@ -2947,3 +2947,40 @@ print("CG Complex64 Hermitian tridiagonal: eigenvalues", np.linalg.eigvalsh(CG_C
 print("  ‖b‖ =", repr(float(np.linalg.norm(CG_C_B))))
 print("  x.re =", [float(v) for v in CG_C_X.real])
 print("  x.im =", [float(v) for v in CG_C_X.imag])
+
+# Generalization plan, Phase 2: Arnoldi on `Complex64^[8]` (`SciLeanRebornTests/LinearAlgebraGeneral.lean`).
+# The non-Hermitian tridiagonal `G` with diagonal `d_i = (2 + 0.1 i) + (0.3 (i % 3) - 0.3) j`,
+# superdiagonal `u_i = (-1 + 0.1 i) + (0.5 - 0.05 i) j` (as `CG_C_H`), subdiagonal
+# `l_i = (-0.5 + 0.05 i) + (-0.2 + 0.1 i) j` (`G[i + 1, i]`), and `b` of `CG_C_B`.
+# `arnoldi_model` is complex modified Gram-Schmidt Arnoldi, `h_ij = vdot(v_i, w)` (conjugate-linear
+# in `v_i`), `h_{j+1,j} = ‖w‖` (real, positive); the 7 x 6 matrix `h` of `k = 6` steps is quoted in
+# the test (row-major, real and imaginary parts).
+def arnoldi_model(A, b, k):
+    n = len(b)
+    V = np.zeros((k + 1, n), dtype=complex)
+    H = np.zeros((k + 1, k), dtype=complex)
+    V[0] = b / np.linalg.norm(b)
+    for j in range(k):
+        w = A @ V[j]
+        for i in range(j + 1):
+            H[i, j] = np.vdot(V[i], w)
+            w = w - H[i, j] * V[i]
+        H[j + 1, j] = np.linalg.norm(w)
+        V[j + 1] = w / H[j + 1, j]
+    return V, H
+
+
+AR_C_G = np.zeros((CG_C_N, CG_C_N), dtype=complex)
+for i in range(CG_C_N):
+    AR_C_G[i, i] = complex(2.0 + 0.1 * i, 0.3 * (i % 3) - 0.3)
+for i in range(CG_C_N - 1):
+    AR_C_G[i, i + 1] = complex(-1.0 + 0.1 * i, 0.5 - 0.05 * i)
+    AR_C_G[i + 1, i] = complex(-0.5 + 0.05 * i, -0.2 + 0.1 * i)
+AR_C_V, AR_C_H = arnoldi_model(AR_C_G, CG_C_B, 6)
+assert np.allclose(AR_C_G @ AR_C_V[:6].T, AR_C_V.T @ AR_C_H, atol=1e-13)
+assert np.allclose(AR_C_V.conj() @ AR_C_V.T, np.eye(7), atol=1e-13)
+print("Arnoldi Complex64 non-Hermitian tridiagonal, k = 6: h.re (row-major 7 x 6) =",
+      [float(v) for v in AR_C_H.real.ravel()])
+print("  h.im =", [float(v) for v in AR_C_H.imag.ravel()])
+print("  eigenvalues of the Hermitian CG_C_H (Lanczos, R := Float, k = 8) =",
+      [float(v) for v in np.linalg.eigvalsh(CG_C_H)])

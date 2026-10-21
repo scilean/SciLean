@@ -28,11 +28,23 @@ state types and the run-time tests.
   (the real part of the Hermitian product): it converges to the same `x`.
 * The in-place and pure forms agree bit for bit, and a `noncomputable` call at `ℝ^[I]` elaborates.
 * `arnoldi`, `lanczos`, `lanczosCoeffs` and the Ritz values: the call shapes at the same state types
-  (`K` named or fixed by the expected type; `lanczos` real only), and at run time the
-  block-diagonal product operator against the concatenated `Float^[12]` (`k = 6`: the same `steps`,
-  `h`, `α`, `β` and vectors to `1e-12`, `lanczosCoeffs` bit for bit the coefficients of `lanczos`)
-  and `arnoldi (K := Complex64)` on the Hermitian operator (`k = 5`: orthonormal vectors for the
-  Hermitian product and the Arnoldi relation to `1e-13`, a real positive subdiagonal).
+  (`K` named or fixed by the expected type; `lanczos` real only; every entry point at `ℝ^[I]`), and
+  at run time (`k = 6`; the residuals are computed on the state type through `inner`, `axpy` and
+  `innerNorm`):
+  * the product `Float^[5] × Float^[7]` (a nonsymmetric block-diagonal operator for Arnoldi, a
+    symmetric one for Lanczos) and the nested `Float^[6, 6]` (the Sylvester-type operators
+    `X ↦ A X + X A`, `A` tridiagonal nonsymmetric and symmetric) against the same operators on the
+    flattened `Float^[12]` and `Float^[36]`: the same `steps`, `h` (`α`, `β`) and vectors to
+    `1e-12`, the same Ritz values to `1e-10`, orthonormality and relation residuals `≤ 1e-12`,
+    `lanczosCoeffs` bit for bit the coefficients of `lanczos`;
+  * `arnoldi (K := Complex64)` on the Hermitian operator (`k = 5`) and on a non-Hermitian complex
+    tridiagonal one (`k = 6`): orthonormality for the Hermitian product and the relation
+    `A vⱼ = Σ hᵢⱼ vᵢ` to `1e-12` (both fail if `Inner` were not conjugate-linear in the first
+    argument), a real positive subdiagonal (`im = 0`), `h` against the NumPy model of complex
+    modified Gram–Schmidt Arnoldi (`reference/plan_values.py`, `arnoldi_model`) to `1e-12`, the exact
+    breakdown on a complex cyclic shift and `b = 0`;
+  * `lanczos (R := Float)` on the Hermitian `Complex64^[8]` operator (the real form): the Ritz
+    values are the eigenvalues, each once (the real Krylov space has dimension `8`).
 -/
 
 namespace SciLeanRebornTests.LinearAlgebraGeneral
@@ -153,6 +165,20 @@ example (A : Complex64^[I] → Complex64^[I]) (b : Complex64^[I]) : Complex64^[I
   (arnoldi (K := Complex64) A b 4).vec 1
 noncomputable example (A : ℝ^[I] → ℝ^[I]) (b : ℝ^[I]) : Arnoldi ℝ (ℝ^[I]) 3 := arnoldi A b 3
 noncomputable example (A : ℝ^[I] → ℝ^[I]) (b : ℝ^[I]) : ℝ^[3] := (lanczos A b 3).ritzValues
+noncomputable example (A : ℝ^[I] → ℝ^[I]) (b : ℝ^[I]) : ℝ^[I] := (arnoldi (K := ℝ) A b 3).vec 1
+noncomputable example (A : ℝ^[I] → ℝ^[I]) (b : ℝ^[I]) : ℝ^[I] := (lanczos (R := ℝ) A b 3).vec 2
+noncomputable example (A : ℝ^[I] → ℝ^[I]) (b : ℝ^[I]) : LanczosCoeffs ℝ 3 := lanczosCoeffs A b 3
+noncomputable example (A : ℝ^[I] → ℝ^[I]) (b : ℝ^[I]) : ℝ^[3] × ℝ^[3] :=
+  (arnoldi (K := ℝ) A b 3).ritzValues { tol := 0 }
+noncomputable example (A : ℝ^[I] → ℝ^[I]) (b : ℝ^[I]) :
+    ℝ^[(arnoldi (K := ℝ) A b 3).ritzSize, (arnoldi (K := ℝ) A b 3).ritzSize] :=
+  (arnoldi (K := ℝ) A b 3).ritzBlock
+noncomputable example (A : ℝ^[I] → ℝ^[I]) (b : ℝ^[I]) : ℕ := (arnoldi (K := ℝ) A b 3).ritzSize
+noncomputable example (A : ℝ^[I] → ℝ^[I]) (b : ℝ^[I]) : ℝ^[3] :=
+  (lanczosCoeffs (R := ℝ) A b 3).ritzValues
+noncomputable example (A : ℝ^[I] → ℝ^[I]) (b : ℝ^[I]) :
+    ℝ^[(lanczosCoeffs (R := ℝ) A b 3).ritzSize, (lanczosCoeffs (R := ℝ) A b 3).ritzSize] :=
+  (lanczosCoeffs (R := ℝ) A b 3).ritzBlock
 
 end Calls
 
@@ -163,6 +189,12 @@ def triOp {n : ℕ} (d o : Float) (x : Float^[n]) : Float^[n] :=
   Tensor.ofFn fun i : Fin n =>
     d * x[i] + (if h : 0 < i.val then o * x[(⟨i.val - 1, by omega⟩ : Fin n)] else 0)
       + (if h : i.val + 1 < n then o * x[(⟨i.val + 1, h⟩ : Fin n)] else 0)
+
+/-- The nonsymmetric tridiagonal operator `x ↦ d x_i + lo x_{i-1} + up x_{i+1}` on `Float^[n]`. -/
+def triOp3 {n : ℕ} (d lo up : Float) (x : Float^[n]) : Float^[n] :=
+  Tensor.ofFn fun i : Fin n =>
+    d * x[i] + (if h : 0 < i.val then lo * x[(⟨i.val - 1, by omega⟩ : Fin n)] else 0)
+      + (if h : i.val + 1 < n then up * x[(⟨i.val + 1, h⟩ : Fin n)] else 0)
 
 /-- The largest absolute entry of a vector. -/
 def maxAbs {n : ℕ} (x : Float^[n]) : Float :=
@@ -180,15 +212,20 @@ def sameStats {X : Type} (u v : Result Float X) : Bool :=
 def blockProd (x : Float^[5] × Float^[7]) : Float^[5] × Float^[7] :=
   (triOp 2 (-1) x.1, triOp 3 (-0.5) x.2)
 
-/-- The same operator on the concatenation `Float^[12]`: the first five entries are the first
-block. -/
-def blockFlat (x : Float^[12]) : Float^[12] :=
+/-- A block-diagonal operator `(f₁, f₂)` on the concatenation `Float^[12]`: the first five entries
+are the first block. -/
+def blockFlatOf (f1 : Float^[5] → Float^[5]) (f2 : Float^[7] → Float^[7]) (x : Float^[12]) :
+    Float^[12] :=
   let x1 : Float^[5] := Tensor.ofFn fun i : Fin 5 => x[(⟨i.val, by omega⟩ : Fin 12)]
   let x2 : Float^[7] := Tensor.ofFn fun j : Fin 7 => x[(⟨5 + j.val, by omega⟩ : Fin 12)]
-  let y1 := triOp 2 (-1) x1
-  let y2 := triOp 3 (-0.5) x2
+  let y1 := f1 x1
+  let y2 := f2 x2
   Tensor.ofFn fun k : Fin 12 =>
     if h : k.val < 5 then y1[(⟨k.val, h⟩ : Fin 5)] else y2[(⟨k.val - 5, by omega⟩ : Fin 7)]
+
+/-- The same operator as `blockProd` on the concatenation `Float^[12]`. -/
+def blockFlat (x : Float^[12]) : Float^[12] :=
+  blockFlatOf (triOp 2 (-1)) (triOp 3 (-0.5)) x
 
 /-- The right-hand side `b₁ᵢ = i + 1` and `b₂ⱼ = 1 - 0.3 j`, as a pair and concatenated. -/
 def bEntry (k : ℕ) : Float := if k < 5 then k.toFloat + 1 else 1 - 0.3 * (k - 5).toFloat
@@ -230,19 +267,25 @@ def checkProduct : IO Unit := do
 def aEnt (i j : ℕ) : Float :=
   if i = j then 2.5 else if i + 1 = j || j + 1 = i then -1 else 0
 
-/-- The Sylvester operator `X ↦ A X + X A` on `Float^[6, 6]`. -/
-def sylvester (X : Float^[6, 6]) : Float^[6, 6] :=
+/-- The Sylvester operator `X ↦ A X + X A` on `Float^[6, 6]` for the matrix with entries `a`. -/
+def sylvesterWith (a : ℕ → ℕ → Float) (X : Float^[6, 6]) : Float^[6, 6] :=
   Tensor.ofFn fun ij : Fin 6 × Fin 6 =>
     (List.finRange 6).foldl
-      (fun s m => s + aEnt ij.1.val m.val * X[(m, ij.2)] + X[(ij.1, m)] * aEnt m.val ij.2.val) 0
+      (fun s m => s + a ij.1.val m.val * X[(m, ij.2)] + X[(ij.1, m)] * a m.val ij.2.val) 0
 
 /-- The same operator on the flattened `Float^[36]`, `k = 6 i + j`. -/
-def sylvesterFlat (v : Float^[36]) : Float^[36] :=
+def sylvesterFlatWith (a : ℕ → ℕ → Float) (v : Float^[36]) : Float^[36] :=
   Tensor.ofFn fun k : Fin 36 =>
     (List.finRange 6).foldl
       (fun s m =>
-        s + aEnt (k.val / 6) m.val * v[(⟨6 * m.val + k.val % 6, by omega⟩ : Fin 36)] +
-          v[(⟨6 * (k.val / 6) + m.val, by omega⟩ : Fin 36)] * aEnt m.val (k.val % 6)) 0
+        s + a (k.val / 6) m.val * v[(⟨6 * m.val + k.val % 6, by omega⟩ : Fin 36)] +
+          v[(⟨6 * (k.val / 6) + m.val, by omega⟩ : Fin 36)] * a m.val (k.val % 6)) 0
+
+/-- The SPD Sylvester operator of `A = tridiag(-1, 2.5, -1)`. -/
+def sylvester (X : Float^[6, 6]) : Float^[6, 6] := sylvesterWith aEnt X
+
+/-- The same operator on the flattened `Float^[36]`. -/
+def sylvesterFlat (v : Float^[36]) : Float^[36] := sylvesterFlatWith aEnt v
 
 /-- The right-hand side `Bᵢⱼ = (i + 1) - 0.5 j + (i * j) % 3`. -/
 def sylvB (k : ℕ) : Float := (k / 6 + 1).toFloat - 0.5 * (k % 6).toFloat + ((k / 6) * (k % 6) % 3).toFloat
@@ -351,59 +394,272 @@ def checkComplex : IO Unit := do
     s!"{cDev rpre.x}"
 
 
-/-! #### Arnoldi and Lanczos on a product and on complex vectors -/
+/-! #### Arnoldi, Lanczos and the Ritz values at the four state types
+
+The residuals are computed on the state type, through `inner`, `axpy` and the Hilbert norm
+`innerNorm`, never through coordinates. -/
+
+open SciLeanReborn.Impl.LinearAlgebra (innerNorm)
+
+/-- A residual in units of `1e-15`, for printing. -/
+def e15 (x : Float) : Float := x * 1e15
+
+/-- The orthonormality residual `max |⟪vᵢ, vⱼ⟫ - δᵢⱼ|` of a list of vectors. -/
+def orthRes (K : Type) {X : Type} [RCOps Float K] [Inner K X] (vs : List X) : Float :=
+  (List.finRange vs.length).foldl (fun e i => (List.finRange vs.length).foldl (fun e j =>
+    let z : K := inner K vs[i] vs[j]
+    max e (RCOps.cabs (z - if i = j then (1 : K) else 0))) e) 0
+
+/-- The Arnoldi relation residual `max ‖A vⱼ - Σᵢ hᵢⱼ vᵢ‖` over the columns `j < k`, `j ≤ steps`. -/
+def arnoldiRes (K : Type) {k : ℕ} {Ks Kc : Type} {nK : ℕ} [RCOps Float K]
+    [HasDefaultFlatRepr K Ks] [ArrayType Ks Kc] [HasFlatRepr K Ks nK] {X : Type}
+    [AddGroupOps X] [SMul K X] [Axpy K X] [Inner K X] (A : X → X) (a : Arnoldi K X k) : Float :=
+  (List.finRange k).foldl (fun e j =>
+    if j.val ≤ a.steps then
+      let s : X := (List.finRange (k + 1)).foldl (fun s i => Axpy.axpy (a.h[(i, j)]) (a.vec i) s) 0
+      max e (innerNorm K (A (a.vec ⟨j.val, by omega⟩) - s))
+    else e) 0
+
+/-- The orthonormality residual of the vectors `v₀, …, v_steps` of `a`. -/
+def arnoldiOrth (K : Type) {k : ℕ} {Ks Kc : Type} {nK : ℕ} [RCOps Float K]
+    [HasDefaultFlatRepr K Ks] [ArrayType Ks Kc] [HasFlatRepr K Ks nK] {X : Type} [Inner K X]
+    (a : Arnoldi K X k) : Float :=
+  orthRes K (((List.finRange (k + 1)).filter fun i => i.val ≤ a.steps).map a.vec)
+
+/-- The Lanczos relation residual `max ‖A vⱼ - βⱼ₋₁ vⱼ₋₁ - αⱼ vⱼ - βⱼ vⱼ₊₁‖`, `j < k`, `j ≤ steps`. -/
+def lanczosRes {k : ℕ} {X : Type} [AddGroupOps X] [SMul Float X] [Axpy Float X] [Inner Float X]
+    (A : X → X) (l : Lanczos Float X k) : Float :=
+  (List.finRange k).foldl (fun e j =>
+    if j.val ≤ l.steps then
+      let s : X := Axpy.axpy l.alpha[j] (l.vec ⟨j.val, by omega⟩) 0
+      let s : X := Axpy.axpy l.beta[j] (l.vec ⟨j.val + 1, by omega⟩) s
+      let s : X := if h : 0 < j.val then
+          Axpy.axpy l.beta[(⟨j.val - 1, by omega⟩ : Fin k)] (l.vec ⟨j.val - 1, by omega⟩) s
+        else s
+      max e (innerNorm Float (A (l.vec ⟨j.val, by omega⟩) - s))
+    else e) 0
+
+/-- The orthonormality residual of the vectors `v₀, …, v_steps` of `l`. -/
+def lanczosOrth {k : ℕ} {X : Type} [Inner Float X] (l : Lanczos Float X k) : Float :=
+  orthRes Float (((List.finRange (k + 1)).filter fun i => i.val ≤ l.steps).map l.vec)
+
+/-- The Ritz values `(re, im)` of a (nonsymmetric) Arnoldi decomposition as two sorted lists, the
+real parts ascending and the moduli of the imaginary parts ascending: independent of the order in
+which `schur` lists the eigenvalues. -/
+def ritzSorted {k : ℕ} (p : Float^[k] × Float^[k]) : List Float × List Float :=
+  ((((List.finRange k).map fun i => p.1[i]).mergeSort (fun a b => a ≤ b)),
+    (((List.finRange k).map fun i => p.2[i].abs).mergeSort (fun a b => a ≤ b)))
+
+/-- The largest deviation between two lists of the same length. -/
+def listDev (u v : List Float) : Float :=
+  (u.zip v).foldl (fun m p => max m (p.1 - p.2).abs) (if u.length = v.length then 0 else 1e300)
+
+/-- The `schur` configuration of the Ritz values (`tol = eps`, see `checkRitzWith`). -/
+def ritzCfg : Config Float := { tol := 2.220446049250313e-16 }
+
+/-- `arnoldi`, `lanczos`, `lanczosCoeffs` and the Ritz values at a state type `X` against the same
+operator on a flat `Float^[n]` (`k = 6`): the same `steps`, `h` (`α`, `β`) and vectors to `1e-12`
+(`vdiff` compares a vector of `X` with its flat version), the same Ritz values to `1e-10`,
+and the orthonormality and relation residuals `≤ 1e-12` at both; `lanczosCoeffs` equal to the
+coefficients of `lanczos` bit for bit. `A` is nonsymmetric (Arnoldi), `S` symmetric (Lanczos). -/
+def checkKrylovAgainstFlat {X : Type} {n : ℕ} (name : String)
+    [AddGroupOps X] [SMul Float X] [Axpy Float X] [Inner Float X]
+    (vdiff : X → Float^[n] → Float) (A S : X → X) (b : X)
+    (Af Sf : Float^[n] → Float^[n]) (bf : Float^[n]) : IO Unit := do
+  let ax := arnoldi (K := Float) A b 6
+  let af := arnoldi (K := Float) Af bf 6
+  expect s!"arnoldi {name}: steps" (ax.steps == 6 && af.steps == 6) s!"{ax.steps}, {af.steps}"
+  let dh := (List.finRange 7).foldl (fun m i => (List.finRange 6).foldl (fun m j =>
+    max m (ax.h[(i, j)] - af.h[(i, j)]).abs) m) 0
+  let dv := (List.finRange 7).foldl (fun m i => max m (vdiff (ax.vec i) (af.vec i))) 0
+  expect s!"arnoldi {name} = flat: h, V within 1e-12" (dh ≤ 1e-12 && dv ≤ 1e-12) s!"{dh}, {dv}"
+  let o := arnoldiOrth Float ax
+  let r := arnoldiRes Float A ax
+  IO.println s!"arnoldi {name}: |h - flat| {e15 dh}, |V - flat| {e15 dv}, orthonormality {e15 o}, \
+    relation {e15 r} (units of 1e-15)"
+  expect s!"arnoldi {name}: orthonormality and relation ≤ 1e-12" (o ≤ 1e-12 && r ≤ 1e-12)
+    s!"{o}, {r}"
+  let rx := ritzSorted (ax.ritzValues ritzCfg)
+  let rf := ritzSorted (af.ritzValues ritzCfg)
+  let dr := max (listDev rx.1 rf.1) (listDev rx.2 rf.2)
+  expect s!"arnoldi {name} = flat: Ritz values within 1e-10" (dr ≤ 1e-10) s!"{dr}"
+  -- Lanczos
+  let lx := lanczos (R := Float) S b 6
+  let lf := lanczos (R := Float) Sf bf 6
+  expect s!"lanczos {name}: steps" (lx.steps == 6 && lf.steps == 6) s!"{lx.steps}, {lf.steps}"
+  let dc := (List.finRange 6).foldl (fun m j =>
+    max m (max (lx.alpha[j] - lf.alpha[j]).abs (lx.beta[j] - lf.beta[j]).abs)) 0
+  let dl := (List.finRange 7).foldl (fun m i => max m (vdiff (lx.vec i) (lf.vec i))) 0
+  expect s!"lanczos {name} = flat: α, β, V within 1e-12" (dc ≤ 1e-12 && dl ≤ 1e-12) s!"{dc}, {dl}"
+  let lo := lanczosOrth lx
+  let lr := lanczosRes S lx
+  IO.println s!"lanczos {name}: |(α, β) - flat| {e15 dc}, |V - flat| {e15 dl}, orthonormality \
+    {e15 lo}, relation {e15 lr} (units of 1e-15)"
+  expect s!"lanczos {name}: orthonormality and relation ≤ 1e-12" (lo ≤ 1e-12 && lr ≤ 1e-12)
+    s!"{lo}, {lr}"
+  let ex := lx.ritzValues ritzCfg
+  let ef := lf.ritzValues ritzCfg
+  let der := listDev ((List.finRange 6).map fun i => ex[i]) ((List.finRange 6).map fun i => ef[i])
+  expect s!"lanczos {name} = flat: Ritz values within 1e-10" (der ≤ 1e-10) s!"{der}"
+  let cx := lanczosCoeffs (R := Float) S b 6
+  expect s!"lanczosCoeffs {name} = lanczos (bit for bit)" (cx.steps == lx.steps &&
+    (List.finRange 6).all fun j => cx.alpha[j] == lx.alpha[j] && cx.beta[j] == lx.beta[j])
+  let cr := cx.ritzValues ritzCfg
+  expect s!"lanczosCoeffs {name}: Ritz values = lanczos" ((List.finRange 6).all fun i => cr[i] == ex[i])
 
 /-- The largest deviation between a product vector and its concatenation. -/
 def prodDiff (x : Float^[5] × Float^[7]) (y : Float^[12]) : Float :=
   max (maxAbs (Tensor.ofFn fun i : Fin 5 => x.1[i] - y[(⟨i.val, by omega⟩ : Fin 12)]))
     (maxAbs (Tensor.ofFn fun j : Fin 7 => x.2[j] - y[(⟨5 + j.val, by omega⟩ : Fin 12)]))
 
-/-- `arnoldi` and `lanczos` on the block-diagonal product operator against the same operator on
-the concatenated `Float^[12]`, `k = 6`: the same `steps`, `h`, `α`, `β` and vectors to `1e-12`, and
-`lanczosCoeffs` equal to the coefficients of `lanczos` bit for bit. -/
-def checkKrylovProduct : IO Unit := do
+/-- The largest deviation between a matrix and its row-major flattening. -/
+def nestDiff (x : Float^[6, 6]) (y : Float^[36]) : Float :=
+  maxAbs (Tensor.ofFn fun k : Fin 36 =>
+    x[((⟨k.val / 6, by omega⟩, ⟨k.val % 6, by omega⟩) : Fin 6 × Fin 6)] - y[k])
+
+/-- The nonsymmetric block-diagonal operator on `Float^[5] × Float^[7]`. -/
+def blockNSProd (x : Float^[5] × Float^[7]) : Float^[5] × Float^[7] :=
+  (triOp3 2 (-1.5) (-0.5) x.1, triOp3 1.5 0.4 (-0.8) x.2)
+
+/-- The same operator on the concatenation. -/
+def blockNSFlat (x : Float^[12]) : Float^[12] :=
+  blockFlatOf (triOp3 2 (-1.5) (-0.5)) (triOp3 1.5 0.4 (-0.8)) x
+
+/-- The entries of the nonsymmetric `tridiag(-0.4, 2.5, -1.2)`. -/
+def aEntNS (i j : ℕ) : Float :=
+  if i = j then 2.5 else if i + 1 = j then -1.2 else if j + 1 = i then -0.4 else 0
+
+def checkKrylovProduct : IO Unit :=
   let b : Float^[5] × Float^[7] :=
     (Tensor.ofFn fun i : Fin 5 => bEntry i.val, Tensor.ofFn fun j : Fin 7 => bEntry (5 + j.val))
-  let bf : Float^[12] := Tensor.ofFn fun k : Fin 12 => bEntry k.val
-  let ap := arnoldi (K := Float) blockProd b 6
-  let af := arnoldi (K := Float) blockFlat bf 6
-  expect "arnoldi product = flat: steps" (ap.steps == 6 && af.steps == 6)
-    s!"{ap.steps}, {af.steps}"
-  let dh := (List.finRange 7).foldl (fun m i => (List.finRange 6).foldl (fun m j =>
-    max m (ap.h[(i, j)] - af.h[(i, j)]).abs) m) 0
-  let dv := (List.finRange 7).foldl (fun m i => max m (prodDiff (ap.vec i) (af.vec i))) 0
-  expect "arnoldi product = flat: h, V within 1e-12" (dh ≤ 1e-12 && dv ≤ 1e-12) s!"{dh}, {dv}"
-  let lp := lanczos (R := Float) blockProd b 6
-  let lf := lanczos (R := Float) blockFlat bf 6
-  expect "lanczos product = flat: steps" (lp.steps == lf.steps) s!"{lp.steps}, {lf.steps}"
-  let dc := (List.finRange 6).foldl (fun m j =>
-    max m (max (lp.alpha[j] - lf.alpha[j]).abs (lp.beta[j] - lf.beta[j]).abs)) 0
-  let dl := (List.finRange 7).foldl (fun m i => max m (prodDiff (lp.vec i) (lf.vec i))) 0
-  expect "lanczos product = flat: α, β, V within 1e-12" (dc ≤ 1e-12 && dl ≤ 1e-12)
-    s!"{dc}, {dl}"
-  let cp := lanczosCoeffs (R := Float) blockProd b 6
-  expect "lanczosCoeffs product = lanczos (bit for bit)" (cp.steps == lp.steps &&
-    (List.finRange 6).all fun j => cp.alpha[j] == lp.alpha[j] && cp.beta[j] == lp.beta[j])
+  checkKrylovAgainstFlat "product" prodDiff blockNSProd blockProd b blockNSFlat blockFlat
+    (Tensor.ofFn fun k : Fin 12 => bEntry k.val)
+
+def checkKrylovNested : IO Unit :=
+  let B : Float^[6, 6] := Tensor.ofFn fun ij : Fin 6 × Fin 6 => sylvB (6 * ij.1.val + ij.2.val)
+  checkKrylovAgainstFlat "nested" nestDiff (sylvesterWith aEntNS) sylvester B
+    (sylvesterFlatWith aEntNS) sylvesterFlat (Tensor.ofFn fun k : Fin 36 => sylvB k.val)
+
+/-! #### `Complex64^[I]` -/
+
+/-- The diagonal entry `dᵢ = (2 + 0.1 i) + (0.3 (i % 3) - 0.3) j` of the non-Hermitian operator. -/
+def dEnt (i : ℕ) : Complex64 := ⟨2.0 + 0.1 * i.toFloat, 0.3 * (i % 3).toFloat - 0.3⟩
+
+/-- The subdiagonal entry `lᵢ = (-0.5 + 0.05 i) + (-0.2 + 0.1 i) j` (`G[i + 1, i]`). -/
+def lEnt (i : ℕ) : Complex64 := ⟨-0.5 + 0.05 * i.toFloat, -0.2 + 0.1 * i.toFloat⟩
+
+/-- The non-Hermitian tridiagonal operator `G` of `reference/plan_values.py` (`AR_C_G`). -/
+def nonHerm (x : Complex64^[8]) : Complex64^[8] :=
+  Tensor.ofFn fun i : Fin 8 =>
+    dEnt i.val * x[i] +
+      (if h : i.val + 1 < 8 then uEnt i.val * x[(⟨i.val + 1, h⟩ : Fin 8)] else ⟨0, 0⟩) +
+      (if h : 0 < i.val then lEnt (i.val - 1) * x[(⟨i.val - 1, by omega⟩ : Fin 8)] else ⟨0, 0⟩)
+
+/-- `h.re` of `arnoldi_model(AR_C_G, CG_C_B, 6)` (row-major `7 × 6`; `reference/plan_values.py`). -/
+def arHre : List Float := [1.8561643835616437, 0.3283270890959864, -0.07238595659571484,
+  0.09482444245013187, 0.2096096765005048, -0.010393076823602895, 0.626347268729256,
+  1.8830316641908276, 0.4993432378336293, -0.21486699699430736, -0.1869045495569432,
+  0.15330257630681227, 0.0, 0.8655672174172804, 2.1019180876751995, 0.2593078838165018,
+  -0.025803216459111274, -0.0748049626937547, 0.0, 0.0, 0.8131024811962015, 2.1751781502341085,
+  0.12066005890814634, -0.01229968823909769, 0.0, 0.0, 0.0, 0.6162262877172859,
+  2.2982932334288306, 0.31949268343806936, 0.0, 0.0, 0.0, 0.0, 0.5840101486191647,
+  2.863476011320727, 0.0, 0.0, 0.0, 0.0, 0.0, 0.5358046585464213]
+
+/-- `h.im` of the same model. -/
+def arHim : List Float := [0.37945205479452054, -0.08756572871263879, -0.11726129482391892,
+  0.14328649500310478, 0.024147453918516554, -0.02962345845633367, 0.0, 0.14076896366298014,
+  -0.30417290721041723, -0.2477155592427774, 0.16419913413057796, -0.04477530963413308, 0.0, 0.0,
+  -0.10637197641917107, -0.43333182528664393, -0.4138629867399797, 0.12191014519393462, 0.0, 0.0,
+  0.0, -0.07336291237942949, 0.04435896462734762, -0.2759802206696242, 0.0, 0.0, 0.0, 0.0,
+  0.09629977787202448, 0.03199768059244394, 0.0, 0.0, 0.0, 0.0, 0.0, -0.38225412785946533, 0.0,
+  0.0, 0.0, 0.0, 0.0, 0.0]
+
+/-- The eigenvalues of the Hermitian operator `hermitian` (`numpy.linalg.eigvalsh`). -/
+def hermEigs : List Float := [1.3051584367794822, 1.881102218061938, 2.3228770861415353,
+  2.766366978613598, 3.2336330213864013, 3.6771229138584656, 4.118897781938062, 4.694841563220519]
+
+/-- The cyclic shift on `Complex64^[4]` with phases: `A eⱼ = i eⱼ₊₁` for `j < 3` and
+`A e₃ = (0.6 + 0.8 i) e₀`. -/
+def cyclic (x : Complex64^[4]) : Complex64^[4] :=
+  Tensor.ofFn fun i : Fin 4 =>
+    if i.val = 0 then (⟨0.6, 0.8⟩ : Complex64) * x[(3 : Fin 4)]
+    else (⟨0, 1⟩ : Complex64) * x[(⟨i.val - 1, by omega⟩ : Fin 4)]
+
+/-- Complex Arnoldi: `arnoldi (K := Complex64)` on the non-Hermitian operator `nonHerm`
+(`k = 6`) is orthonormal for the Hermitian product, satisfies `G vⱼ = Σᵢ hᵢⱼ vᵢ` (both to `1e-12`;
+both fail if `Inner` were not conjugate-linear in the first argument), has a real positive
+subdiagonal (`im = 0` exactly), and its `h` matches the NumPy model of complex modified
+Gram–Schmidt Arnoldi to `1e-12`. Then an exact breakdown on a complex cyclic shift, and `b = 0`. -/
+def checkArnoldiNonHermitian : IO Unit := do
+  let a := arnoldi (K := Complex64) nonHerm cB 6
+  expect "arnoldi Complex64 non-Hermitian: steps" (a.steps == 6) s!"{a.steps}"
+  let o := arnoldiOrth Complex64 a
+  let r := arnoldiRes Complex64 nonHerm a
+  IO.println s!"arnoldi Complex64 non-Hermitian: orthonormality {e15 o}, relation {e15 r} \
+    (units of 1e-15)"
+  expect "arnoldi Complex64 non-Hermitian: orthonormality ≤ 1e-12" (o ≤ 1e-12) s!"{o}"
+  expect "arnoldi Complex64 non-Hermitian: relation ≤ 1e-12" (r ≤ 1e-12) s!"{r}"
+  expect "arnoldi Complex64 non-Hermitian: subdiagonal real and positive"
+    ((List.finRange 6).all fun j =>
+      let z := a.h[((⟨j.val + 1, by omega⟩ : Fin 7), j)]
+      z.im == 0 && 0 < z.re)
+  let dm := (List.finRange 7).foldl (fun m i => (List.finRange 6).foldl (fun m j =>
+    let z := a.h[(i, j)]
+    max m (max (z.re - arHre[i.val * 6 + j.val]!).abs (z.im - arHim[i.val * 6 + j.val]!).abs)) m) 0
+  IO.println s!"arnoldi Complex64 non-Hermitian: |h - numpy model| {e15 dm} (units of 1e-15)"
+  expect "arnoldi Complex64 non-Hermitian: h = NumPy model to 1e-12" (dm ≤ 1e-12) s!"{dm}"
+  -- an exact breakdown on a complex cyclic shift
+  let e0 : Complex64^[4] := Tensor.ofFn fun i : Fin 4 => if i.val = 0 then (⟨1, 0⟩ : Complex64) else ⟨0, 0⟩
+  let c := arnoldi (K := Complex64) cyclic e0 5
+  expect "arnoldi cyclic shift: exact breakdown at step 3" (c.steps == 3) s!"{c.steps}"
+  expect "arnoldi cyclic shift: h[j + 1, j] = 1 (j < 3)" ((List.finRange 3).all fun j =>
+    let z := c.h[((⟨j.val + 1, by omega⟩ : Fin 6), (⟨j.val, by omega⟩ : Fin 5))]
+    z.re == 1 && z.im == 0)
+  let h03 := c.h[((0 : Fin 6), (3 : Fin 5))]
+  expect "arnoldi cyclic shift: h[0, 3] = (0.8 - 0.6 i)" ((h03.re - 0.8).abs ≤ 1e-14 &&
+    (h03.im + 0.6).abs ≤ 1e-14) s!"{h03.re} + {h03.im} i"
+  expect "arnoldi cyclic shift: the rest of column 3 and column 4 are zero"
+    (((List.finRange 6).all fun i => i.val = 0 ||
+        (c.h[(i, (3 : Fin 5))].re == 0 && c.h[(i, (3 : Fin 5))].im == 0)) &&
+      (List.finRange 6).all fun i => c.h[(i, (4 : Fin 5))].re == 0 && c.h[(i, (4 : Fin 5))].im == 0)
+  expect "arnoldi cyclic shift: vectors after steps are zero"
+    (innerNorm Complex64 (c.vec 4) == 0 && innerNorm Complex64 (c.vec 5) == 0)
+  let co := arnoldiOrth Complex64 c
+  let cr := arnoldiRes Complex64 cyclic c
+  expect "arnoldi cyclic shift: orthonormality and relation ≤ 1e-14" (co ≤ 1e-14 && cr ≤ 1e-14)
+    s!"{co}, {cr}"
+  -- `b = 0`
+  let z := arnoldi (K := Complex64) nonHerm 0 6
+  expect "arnoldi b = 0: steps = 0, h = 0, V = 0" (z.steps == 0 &&
+    (List.finRange 7).all fun i => innerNorm Complex64 (z.vec i) == 0 &&
+      (List.finRange 6).all fun j => z.h[(i, j)].re == 0 && z.h[(i, j)].im == 0)
 
 /-- `arnoldi (K := Complex64)` on the Hermitian operator, `k = 5`: no breakdown, the vectors are
-orthonormal for the Hermitian product (`max |⟪vᵢ, vⱼ⟫ - δᵢⱼ| ≤ 1e-13`), the relation
-`H vⱼ = Σᵢ hᵢⱼ vᵢ` holds to `1e-13`, and the subdiagonal is real and positive. -/
+orthonormal for the Hermitian product, the relation holds to `1e-13`, and the subdiagonal is real
+and positive. Then `lanczos (R := Float)` on the same operator, the real form: the real Krylov space
+of `b` has dimension `8` (the minimal polynomial of the Hermitian matrix has degree `8`), so the
+`8 × 8` Ritz block has the eigenvalues of the matrix (`numpy.linalg.eigvalsh`) once each, to
+`1e-9`, and the relation residual is `≤ 1e-12`. -/
 def checkArnoldiComplex : IO Unit := do
   let a := arnoldi (K := Complex64) hermitian cB 5
   expect "arnoldi Complex64 steps" (a.steps == 5) s!"{a.steps}"
-  let orth := (List.finRange 6).foldl (fun m i => (List.finRange 6).foldl (fun m j =>
-    let z : Complex64 := inner Complex64 (a.vec i) (a.vec j)
-    let e := max (z.re - if i = j then 1 else 0).abs z.im.abs
-    max m e) m) 0
-  expect "arnoldi Complex64 max |⟪vᵢ, vⱼ⟫ - δᵢⱼ|" (orth ≤ 1e-13) s!"{orth}"
-  let rel := (List.finRange 5).foldl (fun m j =>
-    let s := (List.finRange 6).foldl (fun s i => s + a.h[(i, j)] • a.vec i) (0 : Complex64^[8])
-    max m (RNorm.rnorm (hermitian (a.vec ⟨j.val, by omega⟩) - s))) 0
+  let o := arnoldiOrth Complex64 a
+  expect "arnoldi Complex64 max |⟪vᵢ, vⱼ⟫ - δᵢⱼ|" (o ≤ 1e-13) s!"{o}"
+  let rel := arnoldiRes Complex64 hermitian a
   expect "arnoldi Complex64 max ‖H vⱼ - Σ hᵢⱼ vᵢ‖" (rel ≤ 1e-13) s!"{rel}"
   let sub := (List.finRange 5).all fun j =>
     let z := a.h[((⟨j.val + 1, by omega⟩ : Fin 6), j)]
     z.im == 0 && 0 < z.re
   expect "arnoldi Complex64 subdiagonal real and positive" sub
+  let l := lanczos (R := Float) hermitian cB 8
+  let lr := lanczosRes hermitian l
+  let rv := l.ritzValues ritzCfg
+  let dev := listDev ((List.finRange 8).map fun i => rv[i]) hermEigs
+  IO.println s!"lanczos (R := Float) on Complex64: steps {l.steps}, relation {e15 lr}, \
+    |Ritz - eigvalsh| {e15 dev} (units of 1e-15)"
+  expect "lanczos Complex64: relation ≤ 1e-12" (lr ≤ 1e-12) s!"{lr}"
+  expect "lanczos Complex64: Ritz values = eigenvalues to 1e-9" (l.steps ≥ 7 && dev ≤ 1e-9)
+    s!"{l.steps}, {dev}"
 
 /-- Runs the tests of this module; throws on failure. -/
 def run : IO Unit := do
@@ -411,6 +667,8 @@ def run : IO Unit := do
   checkMatrix
   checkComplex
   checkKrylovProduct
+  checkKrylovNested
   checkArnoldiComplex
+  checkArnoldiNonHermitian
 
 end SciLeanRebornTests.LinearAlgebraGeneral
