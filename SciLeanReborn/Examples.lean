@@ -181,11 +181,11 @@ def cgLaplacian : LinearAlgebra.Result Float (Float^[20]) :=
 /-- GMRES on a small nonsymmetric operator: the 1D convection–diffusion stencil
 `tridiag(-1.5, 2, -0.5)`. -/
 def gmresConvection : LinearAlgebra.Result Float (Float^[10]) :=
-  LinearAlgebra.gmres
+  LinearAlgebra.gmres (K := Float)
     (fun x => Tensor.ofFn fun i : Fin 10 =>
       2 * x[i] - 1.5 * (if h : 0 < i.val then x[(⟨i.val - 1, by omega⟩ : Fin 10)] else 0)
         - 0.5 * (if h : i.val + 1 < 10 then x[(⟨i.val + 1, h⟩ : Fin 10)] else 0))
-    (Tensor.ofFn fun _ : Fin 10 => 1) 0 { rtol := 1e-10 }
+    (Tensor.ofFn fun _ : Fin 10 => 1) 0 { LinearAlgebra.KrylovConfig.ofDim 10 with rtol := 1e-10 }
 
 /-! ## ODE -/
 

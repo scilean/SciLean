@@ -177,18 +177,20 @@ structure Lanczos (R : Type) {Rs : Type} [RealModelOps R Rs] (X : Type) (k : ℕ
   /-- There are `k + 1` of them. -/
   basis_size : basis.size = k + 1
 
-/-- Tolerances and the iteration limit of the iterative methods: `Schur`, `SVD`, and the Krylov
-solver `gmres` (until it takes a `KrylovConfig` as `cg` does). Each field says which methods read
-it; the others ignore it. -/
+/-- Tolerances and the iteration limit of the iterative methods `Schur` and `SVD`. Each field says
+which methods read it; the others ignore it. The Krylov solvers `cg` and `gmres` take a
+`KrylovConfig` instead, so no method reads `rtol` and `atol` any more; the structure keeps its
+shape (generalization plan, settled 4). -/
 structure Config (R : Type) {Rs : Type} [RealModelOps R Rs] where
-  /-- Relative tolerance of the residual test `‖b - A x‖ ≤ max (rtol * ‖b‖) atol`; read by
-  `gmres` (SciPy default). -/
+  /-- Relative tolerance of a residual test `‖b - A x‖ ≤ max (rtol * ‖b‖) atol` (SciPy default);
+  read by no method (the Krylov solvers take `KrylovConfig.rtol`). -/
   rtol : R := 1e-5
-  /-- Absolute tolerance of the residual test above; read by `gmres` (SciPy default). -/
+  /-- Absolute tolerance of the residual test above (SciPy default); read by no method (the
+  Krylov solvers take `KrylovConfig.atol`). -/
   atol : R := 0
-  /-- Maximum number of iterations: GMRES steps (without restarts), shifted QR iterations of
-  `Schur`, or sweeps of `SVD`. `0` selects a default that depends on the size `n` of the problem:
-  `10 * n` for `gmres`, `30 * n` for `Schur` and `30` for `SVD`. -/
+  /-- Maximum number of iterations: shifted QR iterations of `Schur`, or sweeps of `SVD`. `0`
+  selects a default that depends on the size `n` of the problem: `30 * n` for `Schur` and `30`
+  for `SVD`. -/
   maxIter : ℕ := 0
   /-- The deflation threshold of the QR algorithm in `Schur` (a subdiagonal entry `t[i+1, i]`
   is set to zero when `|t[i+1, i]| ≤ tol * (|t[i, i]| + |t[i+1, i+1]|)`, see

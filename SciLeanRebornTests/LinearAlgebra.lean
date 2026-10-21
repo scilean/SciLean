@@ -2762,23 +2762,39 @@ def matVecInPlace {n : ℕ} (A : Float^[n, n]) (x y : Float^[n]) : Float^[n] := 
     y := y.set i ((List.finRange n).foldl (fun s j => s + A[(i, j)] * x[j]) (0 : Float))
   return y
 
+/-- The entry `(i, j)` of a flat row-major `m × n` matrix stored as a `Vector` (the Hessenberg
+storage of `GMRES.Storage`), `0` outside. -/
+def fentV {m n : ℕ} (a : Vector Float (m * n)) (i j : ℕ) : Float :=
+  if h : i < m ∧ j < n then a[QR.flatIdx m n i j h.1 h.2] else 0
+
+/-- The maximum absolute entry of `u - v` for two `Vector`s. -/
+def vecDiffV {n : ℕ} (u v : Vector Float n) : Float :=
+  (List.finRange n).foldl (fun m i => max m (u[i] - v[i]).abs) 0
+
+/-- `checkVecNear` for a `Vector`. -/
+def checkVecNearV {n : ℕ} (name : String) (v : Vector Float n) (ref : List Float) (tol : Float) :
+    IO Unit :=
+  for i in List.finRange n do
+    expectNear s!"{name}[{i}] (scipy)" v[i] ref[i.val]! tol
+
 /-- One GMRES cycle of length `m` on the in-place operator `A` without preconditioner (`M` returns
 its argument), from the residual `r₀`: `GMRES.start` on the zero storage with
 `β = ‖r₀‖`, then `GMRES.cycle` from `j = 0` with the threshold `thr` and the budget `fuel`. -/
 def gmresCycleOf {n : ℕ} (A : Float^[n] → Float^[n] → Float^[n]) (r0 : Float^[n]) (m : ℕ)
     (thr : Float) (fuel : ℕ) :
-    GMRES.Storage Float (Fin n) m × ℕ × ℕ × Option SciLeanReborn.LinearAlgebra.Status :=
-  let s := GMRES.start (GMRES.Storage.zero (I := Fin n) m) r0 (RNorm.rnorm r0)
+    GMRES.Storage Float Float (Float^[n]) m × ℕ × ℕ × Option SciLeanReborn.LinearAlgebra.Status :=
+  let s := GMRES.start (GMRES.Storage.zero (R := Float) (K := Float) (X := Float^[n]) m) r0
+    (RNorm.rnorm r0)
   GMRES.cycle A (fun r _ => r) thr fuel 0 s
 
 /-- Compares the storage of a cycle with the reference lists of the NumPy model (`h` by rows, `g`,
 `cs`, `sn`, and the basis one vector per row) entry by entry at the absolute tolerance `tol`. -/
-def checkGMRESStorage {n m : ℕ} (pre : String) (s : GMRES.Storage Float (Fin n) m)
+def checkGMRESStorage {n m : ℕ} (pre : String) (s : GMRES.Storage Float Float (Float^[n]) m)
     (Href : List (List Float)) (gRef csRef snRef : List Float) (Vref : List (List Float))
     (tol : Float) : IO Unit := do
   for i in List.finRange (m + 1) do
     for j in List.finRange m do
-      expectNear s!"{pre} rotated h[{i},{j}] (numpy model)" (fentM s.h i.val j.val)
+      expectNear s!"{pre} rotated h[{i},{j}] (numpy model)" (fentV s.h i.val j.val)
         ((Href[i.val]!)[j.val]!) tol
   for i in List.finRange (m + 1) do
     expectNear s!"{pre} g[{i}] (numpy model)" s.g[i] gRef[i.val]! tol
@@ -2846,14 +2862,14 @@ def checkGMRESCycle : IO Unit := do
         -0.32266424989072096, 0.29566721265957374]] 1e-12
   -- the rotated entries below the diagonal are exact zeros
   expect "GMRES cycle 6×6 R̄ upper triangular" ((List.range 5).all fun i =>
-    (List.range 4).all fun j => j ≥ i || fentM s.h i j == 0)
+    (List.range 4).all fun j => j ≥ i || fentV s.h i j == 0)
   expectRel "GMRES cycle 6×6 |g[4]| = min ‖β e₀ - H̄ y‖ (numpy lstsq)" s.g[(4 : Fin 5)].abs
     2.284179941403655 1e-12
   -- the rotations are rotations: `c² + s² = 1`
   for j in List.finRange 4 do
     expectNear s!"GMRES cycle 6×6 c{j}² + s{j}² = 1" (s.cs[j] * s.cs[j] + s.sn[j] * s.sn[j]) 1 1e-15
   let y := GMRES.backSolve 4 (by omega) s.h s.g
-  checkVecNear "GMRES cycle 6×6 backSolve y (solve_triangular)" y
+  checkVecNearV "GMRES cycle 6×6 backSolve y (solve_triangular)" y
     [-2.789966764748442, -0.7490512066187442, 1.42249424998901, 0.3449673716630607] 1e-12
   let x := GMRES.combine 4 (by omega) s.basis y
   checkVecNear "GMRES cycle 6×6 combine V y (numpy model)" x
@@ -2868,14 +2884,14 @@ def checkGMRESCycle : IO Unit := do
   -- the operator written into its buffer gives the same cycle
   let (s', steps', _, out') := gmresCycleOf (matVecInPlace arnoldiA6) b6 4 (-1) 10
   expect "GMRES cycle 6×6 in place" (steps' == 4 && out' == none &&
-    vecDiff s'.h s.h == 0
-    && vecDiff s'.g s.g == 0 && vecDiff s'.cs s.cs == 0 && vecDiff s'.sn s.sn == 0 &&
+    vecDiffV s'.h s.h == 0
+    && vecDiffV s'.g s.g == 0 && vecDiffV s'.cs s.cs == 0 && vecDiffV s'.sn s.sn == 0 &&
     (List.finRange 5).all fun i => vecDiff (s'.basis.get i) (s.basis.get i) == 0)
   -- `backSolve` with `c = 2 < m`: the entries after `c` are zero
   let y2 := GMRES.backSolve 2 (by omega) s.h s.g
   expect "GMRES cycle 6×6 backSolve c = 2 zeros" (y2[(2 : Fin 4)] == 0 && y2[(3 : Fin 4)] == 0)
   expectNear "GMRES cycle 6×6 backSolve c = 2 y[1]" y2[(1 : Fin 4)]
-    (s.g[(1 : Fin 5)] / fentM s.h 1 1) 0
+    (s.g[(1 : Fin 5)] / fentV s.h 1 1) 0
   -- the stopping test in the middle of the cycle
   let (st, stepsT, colsT, outT) := gmresCycleOf A6 b6 4 3 10
   expect "GMRES cycle 6×6 thr = 3" (stepsT == 3 && colsT == 3 && outT == some .converged)
@@ -2896,7 +2912,7 @@ def checkGMRESCycle : IO Unit := do
   let (sc, stepsC, colsC, outC) := gmresCycleOf (fun x _ => matVec shift3 x) e0 4 (-1) 10
   expect "GMRES cycle shift outcome" (stepsC == 3 && colsC == 3 && outC == some .converged)
     s!"{stepsC}, {colsC}, {repr outC}"
-  expect "GMRES cycle shift r₂₂ = 1" (fentM sc.h 2 2 == 1)
+  expect "GMRES cycle shift r₂₂ = 1" (fentV sc.h 2 2 == 1)
   checkGMRESStorage "GMRES cycle shift" sc
     [[1.0, 0.0, 0.0, 0.0], [0.0, 1.0, 0.0, 0.0], [0.0, 0.0, 1.0, 0.0], [0.0, 0.0, 0.0, 0.0],
       [0.0, 0.0, 0.0, 0.0]]
@@ -2911,14 +2927,14 @@ def checkGMRESCycle : IO Unit := do
   let (sz, stepsN, colsN, outN) := gmresCycleOf (fun x _ => matVec nil3 x) e0 4 (-1) 10
   expect "GMRES cycle nilpotent outcome" (stepsN == 3 && colsN == 2 && outN == some .breakdown)
     s!"{stepsN}, {colsN}, {repr outN}"
-  expect "GMRES cycle nilpotent column 2 zero" ((List.range 5).all fun i => fentM sz.h i 2 == 0)
+  expect "GMRES cycle nilpotent column 2 zero" ((List.range 5).all fun i => fentV sz.h i 2 == 0)
   checkGMRESStorage "GMRES cycle nilpotent" sz
     [[1.0, 0.0, 0.0, 0.0], [0.0, 1.0, 0.0, 0.0], [0.0, 0.0, 0.0, 0.0], [0.0, 0.0, 0.0, 0.0],
       [0.0, 0.0, 0.0, 0.0]]
     [0.0, 0.0, 1.0, 0.0, 0.0] [0.0, 0.0, 1.0, 0.0] [1.0, 1.0, 0.0, 0.0]
     [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0], [0.0, 0.0, 0.0], [0.0, 0.0, 0.0]] 0
   let yn := GMRES.backSolve 2 (by omega) sz.h sz.g
-  checkVecNear "GMRES cycle nilpotent y" yn [0.0, 0.0, 0.0, 0.0] 0
+  checkVecNearV "GMRES cycle nilpotent y" yn [0.0, 0.0, 0.0, 0.0] 0
   expect "GMRES cycle nilpotent residual |g[2]| = 1" (sz.g[(2 : Fin 5)].abs == 1)
 
 /-- The nonsymmetric 50×50 matrix of the GMRES tests: `30 sᵢ²` on the diagonal plus
@@ -3002,7 +3018,8 @@ SciPy agree to `2e-16` unpreconditioned.
   iterations in 15 cycles, `matvecs = 46`. -/
 def checkGMRESWith (pre : String)
     (gmIn : {n : ℕ} → (Float^[n] → Float^[n] → Float^[n]) → Float^[n] → Float^[n] →
-      SciLeanReborn.LinearAlgebra.Config Float → (Float^[n] → Float^[n] → Float^[n]) → (restart : ℕ) →
+      SciLeanReborn.LinearAlgebra.KrylovConfig Float → (Float^[n] → Float^[n] → Float^[n]) →
+      (restart : ℕ) →
       SciLeanReborn.LinearAlgebra.Result Float (Float^[n])) : IO Unit := do
   let idM {n : ℕ} : Float^[n] → Float^[n] → Float^[n] := fun r _ => r
   -- the convection stencil of `Examples.gmresConvection`
@@ -3011,10 +3028,10 @@ def checkGMRESWith (pre : String)
   let solve10 : List Float := [0.9998758086550078, 1.9995032346200312, 2.9983855125151013,
     3.99503234620031, 4.9849728472559365, 5.954794350422816, 6.864258859923455, 7.592652388425369,
     7.77783297393111, 6.333374730448333]
-  let rc := gmIn conv ones10 0 { rtol := 1e-10 } idM 20
+  let rc := gmIn conv ones10 0 (kcfg 10 1e-10) idM 20
   checkGMRESStats s!"{pre} convection10" conv ones10 rc .converged 10 1
   checkVecNear s!"{pre} convection10 x" rc.x solve10 1e-13
-  let rc4 := gmIn conv ones10 0 { rtol := 1e-10 } idM 4
+  let rc4 := gmIn conv ones10 0 (kcfg 10 1e-10) idM 4
   checkGMRESStats s!"{pre} convection10 restart 4" conv ones10 rc4 .converged 56 14
   checkVecNear s!"{pre} convection10 restart 4 x" rc4.x solve10 1e-9
   -- the nonsymmetric 50×50
@@ -3026,7 +3043,7 @@ def checkGMRESWith (pre : String)
   let case50 (name : String) (M : Float^[50] → Float^[50] → Float^[50]) (restart its cycles : ℕ)
       (e0 e17 e49 sx : Float) :
       IO (SciLeanReborn.LinearAlgebra.Result Float (Float^[50])) := do
-    let r := gmIn a50 b50 zero50 { rtol := 1e-10 } M restart
+    let r := gmIn a50 b50 zero50 (kcfg 50 1e-10) M restart
     checkGMRESStats s!"{pre} gmresA50 {name}" a50 b50 r .converged its cycles
     expect s!"{pre} gmresA50 {name} residual within 2 × threshold" (r.residualNorm ≤ 2 * thr50)
       s!"{r.residualNorm}"
@@ -3048,9 +3065,9 @@ def checkGMRESWith (pre : String)
     (-0.7245550564711146) (-0.12852724944819593) 0.4270427062117612 3.460147625354094
   let _ := rJac0
   -- in-place operator and preconditioner (written entry by entry into their buffers)
-  let rIn := gmIn (matVecInPlace gmresA50) b50 zero50 { rtol := 1e-10 } (cgJacobiInPlace gmresA50) 5
+  let rIn := gmIn (matVecInPlace gmresA50) b50 zero50 (kcfg 50 1e-10) (cgJacobiInPlace gmresA50) 5
   expect s!"{pre} gmresA50 in-place operator and preconditioner = pure" (cgSame rJac5 rIn)
-  let rIn0 := gmIn (matVecInPlace gmresA50) b50 zero50 { rtol := 1e-10 } idM 0
+  let rIn0 := gmIn (matVecInPlace gmresA50) b50 zero50 (kcfg 50 1e-10) idM 0
   expect s!"{pre} gmresA50 in-place operator, restart 0 = pure" (cgSame rPlain0 rIn0)
   -- the budget
   let bud (name : String) (M : Float^[50] → Float^[50] → Float^[50]) (restart maxIter : ℕ)
@@ -3076,40 +3093,40 @@ def checkGMRESWith (pre : String)
   let zero20 : Float^[20] := 0
   let xex : Float^[20] := Tensor.ofFn fun i : Fin 20 =>
     ((i.val + 1 : ℕ).toFloat * (20 - i.val : ℕ).toFloat) / 2
-  let re := gmIn lap ones20 xex { rtol := 1e-10 } idM 20
+  let re := gmIn lap ones20 xex (kcfg 20 1e-10) idM 20
   checkGMRESStats s!"{pre} exact x0" lap ones20 re .converged 0 1
   expect s!"{pre} exact x0 returns x0" (vecDiff re.x xex == 0)
   expect s!"{pre} exact x0 residualNorm" (re.residualNorm == 0) s!"{re.residualNorm}"
-  let reNeg := gmIn lap ones20 xex { rtol := -1, atol := -1 } idM 20
+  let reNeg := gmIn lap ones20 xex (kcfg 20 (-1) (-1)) idM 20
   checkGMRESStats s!"{pre} exact x0, negative threshold" lap ones20 reNeg .converged 0 1
   expect s!"{pre} exact x0, negative threshold returns x0" (vecDiff reNeg.x xex == 0)
-  let rz := gmIn lap zero20 zero20 { rtol := 1e-10 } idM 20
+  let rz := gmIn lap zero20 zero20 (kcfg 20 1e-10) idM 20
   checkGMRESStats s!"{pre} b = 0" lap zero20 rz .converged 0 1
   expect s!"{pre} b = 0 x = 0" (vecNorm rz.x == 0)
-  let rz1 := gmIn lap zero20 ones20 { rtol := 1e-10, atol := 1e-8 } idM 20
+  let rz1 := gmIn lap zero20 ones20 (kcfg 20 1e-10 1e-8) idM 20
   checkGMRESStats s!"{pre} b = 0, x0 = 1, atol 1e-8" lap zero20 rz1 .converged 10 1
   expect s!"{pre} b = 0, x0 = 1, atol 1e-8 residualNorm" (rz1.residualNorm ≤ 1e-8)
     s!"{rz1.residualNorm}"
   let e : Float^[0] := Tensor.ofFn fun i : Fin 0 => i.elim0
-  let r0 := gmIn (fun x _ => x) e e {} idM 20
+  let r0 := gmIn (fun x _ => x) e e (kcfg 0) idM 20
   expect s!"{pre} n = 0" (r0.status == .converged && r0.iterations == 0 && r0.matvecs == 2)
     s!"{repr r0.status}, {r0.iterations}, {r0.matvecs}"
   -- exact lucky breakdowns and the stagnation of GMRES(2)
   let shift : Float^[3] → Float^[3] → Float^[3] := fun x _ => ⊞[x[(2 : Fin 3)], x[(0 : Fin 3)], x[(1 : Fin 3)]]
   let nil : Float^[3] → Float^[3] → Float^[3] := fun x _ => ⊞[0.0, x[(0 : Fin 3)], x[(1 : Fin 3)]]
   let e0 : Float^[3] := ⊞[1.0, 0.0, 0.0]
-  let rs := gmIn shift e0 0 {} idM 20
+  let rs := gmIn shift e0 0 (kcfg 3) idM 20
   checkGMRESStats s!"{pre} cyclic shift" shift e0 rs .converged 3 1
   checkVecNear s!"{pre} cyclic shift x" rs.x [0.0, 0.0, 1.0] 0
   expect s!"{pre} cyclic shift residualNorm" (rs.residualNorm == 0) s!"{rs.residualNorm}"
-  let rs3 := gmIn shift e0 0 {} idM 3
+  let rs3 := gmIn shift e0 0 (kcfg 3) idM 3
   checkGMRESStats s!"{pre} cyclic shift restart 3" shift e0 rs3 .converged 3 1
   checkVecNear s!"{pre} cyclic shift restart 3 x" rs3.x [0.0, 0.0, 1.0] 0
-  let rn := gmIn nil e0 0 {} idM 20
+  let rn := gmIn nil e0 0 (kcfg 3) idM 20
   checkGMRESStats s!"{pre} nilpotent shift" nil e0 rn .breakdown 3 1
   checkVecNear s!"{pre} nilpotent shift x" rn.x [0.0, 0.0, 0.0] 0
   expect s!"{pre} nilpotent shift residualNorm" (rn.residualNorm == 1) s!"{rn.residualNorm}"
-  let rs2 := gmIn shift e0 0 {} idM 2
+  let rs2 := gmIn shift e0 0 (kcfg 3) idM 2
   checkGMRESStats s!"{pre} cyclic shift restart 2 (stagnates)" shift e0 rs2 .maxIter 30 15
   checkVecNear s!"{pre} cyclic shift restart 2 x" rs2.x [0.0, 0.0, 0.0] 0
   expect s!"{pre} cyclic shift restart 2 residualNorm" (rs2.residualNorm == 1) s!"{rs2.residualNorm}"
@@ -3119,21 +3136,22 @@ the same results on the convection stencil, `gmresA50` with Jacobi and `restart 
 run and the nilpotent breakdown; throws on failure. -/
 def checkGMRESPure (pre : String)
     (gmIn : {n : ℕ} → (Float^[n] → Float^[n] → Float^[n]) → Float^[n] → Float^[n] →
-      SciLeanReborn.LinearAlgebra.Config Float → (Float^[n] → Float^[n] → Float^[n]) → (restart : ℕ) →
+      SciLeanReborn.LinearAlgebra.KrylovConfig Float → (Float^[n] → Float^[n] → Float^[n]) →
+      (restart : ℕ) →
       SciLeanReborn.LinearAlgebra.Result Float (Float^[n]))
     (gmPure : {n : ℕ} → (Float^[n] → Float^[n]) → Float^[n] → Float^[n] →
-      SciLeanReborn.LinearAlgebra.Config Float → (Float^[n] → Float^[n]) → (restart : ℕ) →
+      SciLeanReborn.LinearAlgebra.KrylovConfig Float → (Float^[n] → Float^[n]) → (restart : ℕ) →
       SciLeanReborn.LinearAlgebra.Result Float (Float^[n])) : IO Unit := do
   let ones10 : Float^[10] := Tensor.ofFn fun _ : Fin 10 => 1
   expect s!"{pre} convection10"
-    (cgSame (gmPure convection10 ones10 0 { rtol := 1e-10 } (fun r => r) 20)
-      (gmIn (fun x _ => convection10 x) ones10 0 { rtol := 1e-10 } (fun r _ => r) 20))
+    (cgSame (gmPure convection10 ones10 0 (kcfg 10 1e-10) (fun r => r) 20)
+      (gmIn (fun x _ => convection10 x) ones10 0 (kcfg 10 1e-10) (fun r _ => r) 20))
   let b50 : Float^[50] := Tensor.ofFn fun i : Fin 50 => i.val.toFloat - 20.0
   let a50 : Float^[50] → Float^[50] := matVec gmresA50
   let j50 : Float^[50] → Float^[50] := fun r => cgJacobi gmresA50 r 0
-  let rj := gmPure a50 b50 0 { rtol := 1e-10 } j50 5
+  let rj := gmPure a50 b50 0 (kcfg 50 1e-10) j50 5
   expect s!"{pre} gmresA50 Jacobi restart 5"
-    (cgSame rj (gmIn (fun x _ => a50 x) b50 0 { rtol := 1e-10 } (fun r _ => j50 r) 5))
+    (cgSame rj (gmIn (fun x _ => a50 x) b50 0 (kcfg 50 1e-10) (fun r _ => j50 r) 5))
   expect s!"{pre} gmresA50 Jacobi restart 5: 13 iterations, 3 cycles"
     (rj.status == .converged && rj.iterations == 13 && rj.matvecs == 17)
     s!"{repr rj.status}, {rj.iterations}, {rj.matvecs}"
@@ -3141,7 +3159,7 @@ def checkGMRESPure (pre : String)
     (cgSame (gmPure a50 b50 0 { rtol := 1e-10, maxIter := 10 } (fun r => r) 5)
       (gmIn (fun x _ => a50 x) b50 0 { rtol := 1e-10, maxIter := 10 } (fun r _ => r) 5))
   let nil : Float^[3] → Float^[3] := fun x => ⊞[0.0, x[(0 : Fin 3)], x[(1 : Fin 3)]]
-  let rb := gmPure nil ⊞[1.0, 0.0, 0.0] 0 {} (fun r => r) 20
+  let rb := gmPure nil ⊞[1.0, 0.0, 0.0] 0 (kcfg 3) (fun r => r) 20
   expect s!"{pre} nilpotent breakdown"
     (rb.status == .breakdown && rb.iterations == 3 && rb.matvecs == 5)
     s!"{repr rb.status}, {rb.iterations}, {rb.matvecs}"
@@ -3233,9 +3251,7 @@ def SciLeanRebornTests.LinearAlgebra.run : IO Unit := do
     SciLeanReborn.Impl.LinearAlgebra.cgInPlace (K := Float) A b x0 cfg M)
   checkGMRESCycle
   checkGMRESWith "Impl" (fun A b x0 cfg M restart =>
-    SciLeanReborn.Impl.LinearAlgebra.gmresInPlace A b x0 cfg M restart)
-  expect "GMRES.maxIters default" (GMRES.maxIters 5 0 == 50) s!"{GMRES.maxIters 5 0}"
-  expect "GMRES.maxIters explicit" (GMRES.maxIters 5 3 == 3) s!"{GMRES.maxIters 5 3}"
+    SciLeanReborn.Impl.LinearAlgebra.gmresInPlace (K := Float) A b x0 cfg M restart)
   -- the default `tol = 0` at `Float` (GAP(N18)): only exact zeros deflate. The real 3×3 matrix
   -- (1 step with `tol = eps`) converges only when its converged subdiagonal entry underflows to an
   -- exact `0`, after 11 steps; `Q` stays orthogonal and `Q T Qᵀ = A` holds (see the module
@@ -3391,10 +3407,11 @@ def SciLeanRebornTests.LinearAlgebra.runBase : IO Unit := do
   checkCGWith "base cgInPlace" (fun A b x0 cfg M =>
     SciLeanReborn.LinearAlgebra.cgInPlace (K := Float) A b x0 cfg M)
   checkGMRESWith "base gmresInPlace" (fun A b x0 cfg M restart =>
-    SciLeanReborn.LinearAlgebra.gmresInPlace A b x0 cfg M restart)
+    SciLeanReborn.LinearAlgebra.gmresInPlace (K := Float) A b x0 cfg M restart)
   checkGMRESPure "base gmres"
-    (fun A b x0 cfg M restart => SciLeanReborn.LinearAlgebra.gmresInPlace A b x0 cfg M restart)
-    (fun A b x0 cfg M restart => SciLeanReborn.LinearAlgebra.gmres A b x0 cfg M restart)
+    (fun A b x0 cfg M restart =>
+      SciLeanReborn.LinearAlgebra.gmresInPlace (K := Float) A b x0 cfg M restart)
+    (fun A b x0 cfg M restart => SciLeanReborn.LinearAlgebra.gmres (K := Float) A b x0 cfg M restart)
   -- `Examples.gmresConvection` (computable): tridiag(-1.5, 2, -0.5) of size 10, `b = 1`,
   -- `rtol = 1e-10`, default restart 20: `converged` after 10 iterations in 1 cycle
   -- (`matvecs = 12`), `x` against `numpy.linalg.solve` and SciPy at `1e-12` (the model: `4.4e-15`)

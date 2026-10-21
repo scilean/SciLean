@@ -29,16 +29,18 @@ bundle:
 The area sections end with `Calls`: `example`s at `Float^[n]` (the call shapes of the tests and of
 `Examples`), `Float^[I] × Float^[J]`, `Float^[I, J]`, `Complex64^[I]` over `Float` and `ℝ^[I]`.
 The section comments record the findings; `ai/notes/scilean_reborn_generalization_plan.md`,
-`## Questions for review`, collects them. The `sorry` bodies (22) are listed there.
+`## Questions for review`, collects them. The `sorry` bodies (21) are listed there.
 * `Instances`: `inferInstance` checks of the mixins and of the flat representations, with the
   missing ones commented out. No `sorry`.
 * `Values`: `Quad.Rule.apply`, `Quad.integrate`, `Interp.interp1D` and `solveTridiagonal` at
   general values (generalized in the library by phase-1/s1; Phase 3 does their Spec and tests).
   No `sorry`.
-* `LinearAlgebra` (Phase 2): `gmres` and its in-place form (`KrylovConfig`, `cg`, `cgInPlace`,
-  `Arnoldi K X k`, `Lanczos R X k`, `arnoldi`, `lanczos`, `lanczosCoeffs`, the basis accessors and
-  the Ritz values are in the library, `SciLeanRebornTests/LinearAlgebraGeneral.lean` has their call
-  shapes). 1 `sorry` body.
+* No `LinearAlgebra` section any more: Phase 2 moved every Krylov entry point to the library
+  (`KrylovConfig`, `cg`, `cgInPlace`, `gmres`, `gmresInPlace`, `Arnoldi K X k`, `Lanczos R X k`,
+  `arnoldi`, `lanczos`, `lanczosCoeffs`, the basis accessors and the Ritz values), and
+  `SciLeanRebornTests/LinearAlgebraGeneral.lean` has their call shapes. Its findings (binders, the
+  named scalar `K`, `KrylovConfig`, the storage of `K`) are recorded in the plan note and in
+  `design.md` §12 (N23).
 * `ODE` (Phase 4): `CopyInto`, `ErrorNorm` (`wrms`, `normwise`, `Default`), `step`, `stepError`,
   `errorNorm`, `solve`, `solveFixed`, `Result.eval`, `solveUntil` and the final-state solvers.
   9 `sorry` bodies.
@@ -201,174 +203,6 @@ example (l d u : Float^[3]) (b : (Float^[I, J])^[3]) : Option ((Float^[I, J])^[3
 --   (Interp.interp1D (Interp.Method.linear) xs ys).eval 0.5
 
 end Values
-
-namespace LinearAlgebra
-
-/-! ## LinearAlgebra: Krylov methods on a general `X` (Phase 2 replaces this section)
-
-The generalized signatures of `gmresInPlace` and `gmres` (`LinearAlgebra/Iterative.lean`), with the
-contracts of the library adapted to `X`. `cgInPlace`, `cg` and `KrylovConfig` have moved to the
-library (Phase 2, step s2), and so have `Arnoldi K X k`, `Lanczos R X k`, `arnoldi`, `lanczos`,
-`lanczosCoeffs`, the basis accessors and the Ritz values (step s3, `LinearAlgebra/Krylov.lean`). The
-notes below on Arnoldi, Lanczos and the Ritz values are kept for the record.
-
-### Binders (Q2)
-
-* CG, GMRES and Arnoldi: `{R Rs} [RealModelOps R Rs] {K} [RCOps R K] {X} [AddGroupOps X]
-  [SMul K X] [Axpy K X] [Inner K X]`. `[RealModelOps R Rs]` is the smallest addition that
-  elaborates: the real scalar `R` needs its own operations (`sqrt`, the comparisons `rle`/`rlt`
-  of `Impl/Scalar.lean`, literals for the tolerances), which `RCOps R K` does not carry, and the
-  library's `Result R X` and `LanczosCoeffs R k` and the configs are stated over it.
-* Lanczos (`lanczos`, `lanczosCoeffs`) is real only: `{R Rs} [RealModelOps R Rs] {X}
-  [AddGroupOps X] [SMul R X] [Axpy R X] [Inner R X]`.
-* No `[RNorm X R]`: every norm of the contracts is the Hilbert norm `‖v‖ = √(re ⟪v, v⟫)`
-  (`ROps.sqrt (RCOps.re (inner K v v))`), which the `Inner` already gives. (At products it is the
-  L2 `rnorm` anyway; see the Q1 probe.)
-* At `K := R := Float` there is a single `RCOps Float Float` path: the direct `instRCOpsFloat` is
-  `ROps.toRCOps` of the `RealModelOps` model at instance transparency (checked in
-  `SciLeanRebornTests/LinearAlgebraGeneral.lean`).
-* **Finding: `K` is not inferable.** `X` does not determine `K` (`Complex64^[I]` has `SMul`,
-  `Axpy` and `Inner` over both `Float` and `Complex64`), `K` occurs only in instance arguments,
-  and Lean does not search `Inner ?K X`: a call without `K` fails with `typeclass instance problem
-  is stuck`. Every call names it, `cg (K := Float) …`, unless an expected result type fixes it
-  (`Arnoldi K X k` does, `Result R X` does not). Options for the review: (a) the named argument
-  at every call (used here); (b) an explicit argument `cg K A b x0 cfg`; (c) a real entry point
-  with `K := R` and a complex one (twins, against the plan). Recommendation: (a). The same holds
-  for the real scalar `R` of `lanczos`/`lanczosCoeffs` (today fixed by `R^[I]`): it comes from
-  the expected type (`Lanczos R X k`, `.ritzValues : R^[k]`) or is named, `lanczos (R := Float)`.
-
-### Iteration limit (Q4)
-
-The shared `LinearAlgebra.Config` keeps its shape: `schur` and `svd` read it, with
-`maxIter = 0 ↦ 30 n` and `30`. The Krylov solvers take a new `KrylovConfig R` (`rtol`, `atol`
-with the SciPy defaults, and `maxIter` **without a default**), and the configuration is an explicit
-argument with no default: there is no `maxIter = 0 ↦ 10 n` rule, because a general `X` has no
-`n`. `KrylovConfig.ofDim n` is `maxIter := 10 * n`, today's default at `R^[I]` with `n = nI`.
-Phase 2 added `KrylovConfig` to `LinearAlgebra/Types.lean` (a change of the public layer; `cg`
-and `cgInPlace` take it, `gmres` follows).
-
-### Storage of `K` (`Arnoldi.h : K^[k + 1, k]`)
-
-`RCOps R K` carries no tensor storage for `K`, and NumLean has no complex analogue of
-`RealModelOps` bundling it. What elaborates is the three storage binders of `Tensor`,
-`{Ks Kc nK} [HasDefaultFlatRepr K Ks] [ArrayType Ks Kc] [HasFlatRepr K Ks nK]`; they resolve at
-`Float` (`Buffer Float`) and at `Complex64` (`Buffer Complex64 16`). Recorded as a NumLean gap: a
-`ComplexModelOps`-style bundle (or storage in `RCOps`) would replace them.
-
-### Real-only pieces
-
-`Arnoldi.ritzBlock` and `Arnoldi.ritzValues` are real (`K = R`): `schur` is the real Schur form
-and `Schur.eigenvalues` returns `(re, im)`. A complex Ritz value routine needs a complex Schur
-form (a NumLean/LinearAlgebra gap). `Lanczos.ritzValues` is real with the rest of Lanczos.
-They are in the library (step s3).
-
-### Call sites that change in Phase 2
-
-* `cg A b x0 cfg M`, `cgInPlace …` (done), `gmres …`, `gmresInPlace …`: name `K`
-  (`cg (K := Float) …`), and pass a `KrylovConfig`: `{}` becomes `.ofDim nI`, and
-  `{ rtol := 1e-10 }` becomes `{ KrylovConfig.ofDim nI with rtol := 1e-10 }`. This affects
-  `SciLeanRebornTests/LinearAlgebra.lean` (`checkCGWith`, `checkCGPure`, `checkGMRESWith`,
-  `checkGMRESPure`, the `{ rtol := 1e-10, maxIter := … }` calls),
-  `Examples.cgLaplacian`, `Examples.gmresConvection`, the Poisson solve in
-  `FiniteDifferences/Operators.lean`, the inner GMRES of `RootFinding/NewtonKrylov.lean` (its
-  `NewtonKrylov.Config` documents "gmres's default `10 * n`") and `StageSolver.krylov`.
-* (done in step s3) `Arnoldi R I k` becomes `Arnoldi K X k` and `Lanczos R I k` becomes
-  `Lanczos R X k`; `basis : R^[k + 1, I]` becomes `basis : Array X` with `basis_size`.
-  `a.basis.curry[j]` becomes `a.vec j` (or `a.basis[j]`). The test helpers that read the basis
-  (`arnoldiRelErr`, `arnoldiOrthErr`, `arnoldiLayout`, `lanczosRelErr`, `lanczosOrthErr`,
-  `lanczosLayout`, `lanczosBasisDiff`) and the `KrylovSpec` statements about rows of `basis` follow.
-* (done in step s3) `arnoldi`, `lanczos`, `lanczosCoeffs` keep their arguments; `arnoldi` needs `K` named or the
-  result type ascribed. The Ritz values keep `cfg : LinearAlgebra.Config R := {}` (it configures
-  `schur`).
--/
-
-open NumLean
-
-/- The single `RCOps Float Float` path is checked in `SciLeanRebornTests/LinearAlgebraGeneral.lean`.
-`KrylovConfig` and `KrylovConfig.ofDim` are the library's (`LinearAlgebra/Types.lean`), as are `cg`
-and `cgInPlace` (`LinearAlgebra/Iterative.lean`). -/
-
-open SciLeanReborn.LinearAlgebra (KrylovConfig)
-
-/-! ### Solvers -/
-
-/-- Restarted GMRES(`restart`) (Saad, Alg. 6.9 and 9.5) with **right preconditioning**, in place:
-it solves `A M u = b` and returns `x = x₀ + M V y`, so the stopping test is on the true residual
-`b - A x`. A **cycle** starts from `r₀ = b - A x`, `β = ‖r₀‖ = √(re ⟪r₀, r₀⟫)`,
-`v₀ = r₀ / β`; its step `j` (one **iteration**) is an Arnoldi step on `A M` with modified
-Gram–Schmidt (as `arnoldi`): `w = A (M vⱼ)`, `hᵢⱼ = ⟪vᵢ, w⟫` (conjugate-linear in `vᵢ`),
-`w ← w - hᵢⱼ vᵢ`, `hⱼ₊₁ⱼ = ‖w‖` (real). The earlier **complex Givens rotations** `G = [c, s;
--conj s, c]` (`c` real, `c² + |s|² = 1`; the real rotations for `K = R`) are applied to column `j`
-of `H̄`, a new one zeroes `hⱼ₊₁ⱼ` and updates `g = β e₀`, so that `|gⱼ₊₁|` is the residual norm of
-the least squares solution over the cycle's Krylov space. Then the stopping test
-`|gⱼ₊₁| ≤ max (cfg.rtol * ‖b‖) cfg.atol`. A cycle ends when the test passes, after `restart`
-steps (`0`: no restart), at `cfg.maxIter` iterations in total, or when `hⱼ₊₁ⱼ = 0`; then `y`
-solves the triangular system and `x ← x + M (V y)`. A step with `hⱼ₊₁ⱼ = 0` is a **lucky
-breakdown**: `converged` if the rotated diagonal `rⱼⱼ ≠ 0`, `breakdown` if `rⱼⱼ = 0` (then `x` is
-the minimizer over the previous steps). A cycle with `β = 0` takes no step and reports
-`converged`. Otherwise `converged` when the test passes and `maxIter` after `cfg.maxIter`
-iterations (over all cycles). `iterations` counts the Arnoldi steps, `matvecs = iterations +
-cycles + 1`. Buffers, allocated once: the basis of `restart + 1` vectors (`Array X`), `H̄` of size
-`(restart + 1) × restart` in `K`, the rotations, `g`, `w`, `z = M vⱼ` and `x` (from `x0`);
-memory `O(restart · n)`. -/
--- GAP(N18): the breakdown tests should be relative to `machinePrec`.
-def gmresInPlace {R Rs : Type} [RealModelOps R Rs] {K : Type} [RCOps R K] {X : Type}
-    [AddGroupOps X] [SMul K X] [Axpy K X] [Inner K X] (A : X → X → X) (b x0 : X)
-    (cfg : KrylovConfig R) (M : X → X → X := fun r _ => r) (restart : ℕ := 20) :
-    SciLeanReborn.LinearAlgebra.Result R X :=
-  sorry
-
-/-- Restarted GMRES for a pure operator and preconditioner, defined from `gmresInPlace` (which
-then ignores its buffers). -/
-def gmres {R Rs : Type} [RealModelOps R Rs] {K : Type} [RCOps R K] {X : Type}
-    [AddGroupOps X] [SMul K X] [Axpy K X] [Inner K X] (A : X → X) (b x0 : X)
-    (cfg : KrylovConfig R) (M : X → X := fun r => r) (restart : ℕ := 20) :
-    SciLeanReborn.LinearAlgebra.Result R X :=
-  gmresInPlace (K := K) (fun x _ => A x) b x0 cfg (fun r _ => M r) restart
-
-/-! ### Call shapes
-
-The calls of `SciLeanRebornTests/LinearAlgebra.lean` and `Examples.lean` at `Float^[n]`, then the
-same entry points at a product (a block-diagonal operator), at a matrix-valued `Float^[I, J]`, at
-`Complex64^[I]` over `K := Complex64`. The CG, Arnoldi, Lanczos and Ritz shapes have moved to
-`SciLeanRebornTests/LinearAlgebraGeneral.lean`. -/
-
-section Calls
-
-open SciLeanReborn.LinearAlgebra (Result)
-
-/-! `Float^[n]`: `checkGMRESWith`, `checkGMRESPure`, `Examples.gmresConvection`. -/
-
-example (a50 M : Float^[50] → Float^[50]) (b50 : Float^[50]) : Result Float (Float^[50]) :=
-  gmres (K := Float) a50 b50 0 { rtol := 1e-10, maxIter := 10 } M 5
-example (a50 M : Float^[50] → Float^[50] → Float^[50]) (b50 x0 : Float^[50]) (maxIter : ℕ) :
-    Result Float (Float^[50]) :=
-  gmresInPlace (K := Float) a50 b50 x0 { rtol := 1e-10, maxIter := maxIter } M 0
-example (conv : Float^[10] → Float^[10]) : Result Float (Float^[10]) :=
-  gmres (K := Float) conv (Tensor.ofFn fun _ : Fin 10 => 1) 0
-    { KrylovConfig.ofDim 10 with rtol := 1e-10 }
-
-variable {I J : Type} {nI nJ : ℕ} [IndexType I nI] [IndexType J nJ]
-
-/-! `Float^[I] × Float^[J]`, a block-diagonal operator. -/
-
-example (A1 : Float^[I] → Float^[I]) (A2 : Float^[J] → Float^[J]) (b : Float^[I] × Float^[J]) :
-    Result Float (Float^[I] × Float^[J]) :=
-  gmres (K := Float) (fun x => (A1 x.1, A2 x.2)) b 0 (.ofDim (nI + nJ)) (fun r => r) 10
-
-/-! `Float^[I, J]`, a matrix-valued unknown (e.g. a Sylvester operator `X ↦ A X + X B`). -/
-
-example (S : Float^[I, J] → Float^[I, J]) (b : Float^[I, J]) : Result Float (Float^[I, J]) :=
-  gmres (K := Float) S b 0 (.ofDim (nI * nJ))
-
-/-! `Complex64^[I]` over `K := Complex64`, the residual norms and tolerances in `Float`. -/
-
-example (A M : Complex64^[I] → Complex64^[I]) (b : Complex64^[I]) : Result Float (Complex64^[I]) :=
-  gmres (K := Complex64) A b 0 (.ofDim nI) M 20
-
-end Calls
-
-end LinearAlgebra
 
 namespace ODE
 

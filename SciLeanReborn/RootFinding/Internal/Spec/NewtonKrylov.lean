@@ -73,7 +73,7 @@ theorem first_step_inexact (F : ℝ^[I] → ℝ^[I]) (x0 : ℝ^[I]) (cfg : Newto
     (hmax : cfg.maxIter = 1)
     (hit : 0 < (newtonKrylov F x0 (some fun x v => fderiv ℝ F x v) cfg).iterations)
     (res : LinearAlgebra.Result ℝ (ℝ^[I]))
-    (hres : res = LinearAlgebra.gmres (fun v => fderiv ℝ F x0 v) (-F x0) 0
+    (hres : res = LinearAlgebra.gmres (K := ℝ) (fun v => fderiv ℝ F x0 v) (-F x0) 0
       { rtol := cfg.eta0, atol := 0, maxIter := cfg.innerMaxIter } (fun r => r) cfg.restart)
     (hconv : res.converged = true) :
     ∃ lam : ℝ, 0 < lam ∧ lam ≤ 1 ∧

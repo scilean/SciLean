@@ -23,9 +23,9 @@ public import Mathlib.LinearAlgebra.Matrix.Symmetric
 /-!
 # Linear algebra: Iterative, specification
 
-All statements are at `R := ℝ`, except where a statement says otherwise: the CG statements are at
-`K := ℝ` on `ℝ^[I]` (the generic state type `X` is not specified yet), `cgInPlace_eq` is at any
-`R`, `K` and `X`. Matrices go through
+All statements are at `R := ℝ`, except where a statement says otherwise: the CG and GMRES
+statements are at `K := ℝ` on `ℝ^[I]` (the generic state type `X` is not specified yet),
+`cgInPlace_eq` and `gmresInPlace_eq` are at any `R`, `K` and `X`. Matrices go through
 `Tensor.matrixEquiv (K := ℝ)`, which reads a `ℝ^[I, I]` as a `Matrix (Fin nI) (Fin nI) ℝ`, and
 through Mathlib's predicates.
 
@@ -44,7 +44,7 @@ variable {J : Type} {nJ : ℕ} [IndexType J nJ]
 
 /-! ### Krylov solvers
 
-The in-place solvers with buffer-ignoring operators are the pure ones, at a general `R`. The
+The in-place solvers with buffer-ignoring operators are the pure ones, at a general `R`, `K`, `X`. The
 other statements are at `ℝ` in exact arithmetic, for a linear `A`, with `M` the identity, and
 about the iterate that the run actually returns (the stopping test may stop it early):
 `iterations` is the dimension of the Krylov space it is optimal over. `energyNorm A x` is
@@ -63,10 +63,10 @@ theorem cgInPlace_eq {K : Type} [RCOps R K] {X : Type} [AddGroupOps X] [SMul K X
 
 /-- As `cgInPlace_eq`, for `gmresInPlace`.
 Proof: routine (`funext`, then `rfl`). -/
-theorem gmresInPlace_eq (A : R^[I] → R^[I] → R^[I]) (Ap : R^[I] → R^[I])
-    (hA : ∀ x y, A x y = Ap x) (M : R^[I] → R^[I] → R^[I]) (Mp : R^[I] → R^[I])
-    (hM : ∀ r z, M r z = Mp r) (b x0 : R^[I]) (cfg : Config R) (restart : ℕ) :
-    gmresInPlace A b x0 cfg M restart = gmres Ap b x0 cfg Mp restart := by
+theorem gmresInPlace_eq {K : Type} [RCOps R K] {X : Type} [AddGroupOps X] [SMul K X] [Axpy K X]
+    [Inner K X] (A : X → X → X) (Ap : X → X) (hA : ∀ x y, A x y = Ap x) (M : X → X → X)
+    (Mp : X → X) (hM : ∀ r z, M r z = Mp r) (b x0 : X) (cfg : KrylovConfig R) (restart : ℕ) :
+    gmresInPlace (K := K) A b x0 cfg M restart = gmres (K := K) Ap b x0 cfg Mp restart := by
   obtain rfl : A = fun x _ => Ap x := funext fun x => funext (hA x)
   obtain rfl : M = fun r _ => Mp r := funext fun r => funext (hM r)
   rfl
@@ -129,8 +129,8 @@ relation in the basis `U` rotated by the Givens rotations, `A vₗ = Σ_{i ≤ l
 upper triangular, and `r₀ = Σᵢ gᵢ Uᵢ`; back substitution solves `R y = g` (`backSolveT_spec`), so
 the residual is one term `gₜ Uₜ` of the last basis vector (`0` after a lucky breakdown with
 `rⱼⱼ ≠ 0`), orthogonal to `A K_k`, and Pythagoras gives the minimum (`GmresPost.minimizes`)). -/
-theorem gmres_minimizes (A : ℝ^[I] →ₗ[ℝ] ℝ^[I]) (b x0 : ℝ^[I]) (cfg : Config ℝ) (restart : ℕ)
-    (r : Result ℝ (ℝ^[I])) (hr : gmres A b x0 cfg (fun v => v) restart = r)
+theorem gmres_minimizes (A : ℝ^[I] →ₗ[ℝ] ℝ^[I]) (b x0 : ℝ^[I]) (cfg : KrylovConfig ℝ)
+    (restart : ℕ) (r : Result ℝ (ℝ^[I])) (hr : gmres (K := ℝ) A b x0 cfg (fun v => v) restart = r)
     (hrestart : restart = 0 ∨ r.iterations ≤ restart) :
     r.x - x0 ∈ krylov A (b - A x0) r.iterations ∧
       ∀ y ∈ krylov A (b - A x0) r.iterations, ‖b - A r.x‖ ≤ ‖b - A (x0 + y)‖ :=

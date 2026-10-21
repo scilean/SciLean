@@ -15,7 +15,7 @@ deleted; its use sites carry the NumLean mixins they use. The library keeps its 
 points; the reviewed signatures are in `SciLeanRebornTests/Generalization/Skeleton.lean` (namespace
 `SciLeanReborn.Skeleton`, one section per area: `LinearAlgebra`, `ODE`, `ODE.Implicit`, `RootFinding`,
 `FinDiff`, `Optim`, plus `Instances` and `Values`; 26 `sorry` bodies, 25 after Phase 2 step s2, 22
-after s3) and the Q1 probe in `SciLeanRebornTests/Generalization/Probe.lean` (proved, no `sorry`). **Phases 2–6 replace each library
+after s3, 21 after s6, with no `LinearAlgebra` section left) and the Q1 probe in `SciLeanRebornTests/Generalization/Probe.lean` (proved, no `sorry`). **Phases 2–6 replace each library
 entry point in place with its skeleton signature (no twins) and delete it from the skeleton**; the
 skeleton module and its `sorry`s disappear with Phase 6. The owner's answers are in
 "Settled by the Phase 1 review" below and bind Phases 2–7. NumLean stays pinned at `2be7e9c`.
@@ -240,6 +240,19 @@ Same procedure, eight runs of `linalg.eigen-iterative` (median of the reported m
 Not slower than the baseline (28.92, 22.50). The Arnoldi, Lanczos and Ritz numbers of the tests are
 unchanged: the NumPy models at `1e-12`, the exact breakdowns, and `lanczosCoeffs` equal to the
 coefficients of `lanczos` bit for bit.
+
+**After s6 (GMRES on `X`, generic `Arnoldi.mgs`, `axpy` combination, `givensK`).** Same procedure,
+eight runs of `linalg.iterative.gmres` (median of the reported medians, smallest `min_s`), all
+`status: ok` (error `4.4e-9`, as at the baseline), `evals` unchanged:
+
+| problem | Lean median | Lean min | Lean evals |
+| --- | --- | --- | --- |
+| `linalg.iterative.gmres` | 5.27 | 4.10 | 482 |
+
+Faster than the baseline (9.55, 7.21): the projections of the Gram–Schmidt pass and the terms of
+`combine` no longer allocate. The GMRES numbers of the tests are unchanged: the NumPy cycle model
+at `1e-12`, the exact lucky breakdowns, the SciPy comparisons, the counts (27, 12, 32, 13; the
+stagnating GMRES(2) at `10 n = 30`), and the bitwise `combine = Σ yᵢ vᵢ` check.
 
 ## Phase 3: Quadrature, interpolation and tridiagonal values
 

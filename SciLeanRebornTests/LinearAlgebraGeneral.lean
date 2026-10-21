@@ -122,6 +122,31 @@ noncomputable example (A : ℝ^[I] → ℝ^[I]) (b : ℝ^[I]) : Result ℝ (ℝ^
 noncomputable example (A : ℝ^[I] → ℝ^[I] → ℝ^[I]) (b x0 : ℝ^[I]) : Result ℝ (ℝ^[I]) :=
   cgInPlace (K := ℝ) A b x0 { rtol := 1e-10, maxIter := 5 * nI }
 
+/-! #### GMRES
+
+`Float^[n]`: `checkGMRESWith`, `checkGMRESPure`, `Examples.gmresConvection`; then the other state
+types. `K` is named, the configuration is a `KrylovConfig`. -/
+
+example (a50 M : Float^[50] → Float^[50]) (b50 : Float^[50]) : Result Float (Float^[50]) :=
+  gmres (K := Float) a50 b50 0 { rtol := 1e-10, maxIter := 10 } M 5
+example (a50 M : Float^[50] → Float^[50] → Float^[50]) (b50 x0 : Float^[50]) (maxIter : ℕ) :
+    Result Float (Float^[50]) :=
+  gmresInPlace (K := Float) a50 b50 x0 { rtol := 1e-10, maxIter := maxIter } M 0
+example (conv : Float^[10] → Float^[10]) : Result Float (Float^[10]) :=
+  gmres (K := Float) conv (Tensor.ofFn fun _ : Fin 10 => 1) 0
+    { KrylovConfig.ofDim 10 with rtol := 1e-10 }
+example (A1 : Float^[I] → Float^[I]) (A2 : Float^[J] → Float^[J]) (b : Float^[I] × Float^[J]) :
+    Result Float (Float^[I] × Float^[J]) :=
+  gmres (K := Float) (fun x => (A1 x.1, A2 x.2)) b 0 (.ofDim (nI + nJ)) (fun r => r) 10
+example (S : Float^[I, J] → Float^[I, J]) (b : Float^[I, J]) : Result Float (Float^[I, J]) :=
+  gmres (K := Float) S b 0 (.ofDim (nI * nJ))
+example (A M : Complex64^[I] → Complex64^[I]) (b : Complex64^[I]) : Result Float (Complex64^[I]) :=
+  gmres (K := Complex64) A b 0 (.ofDim nI) M 20
+noncomputable example (A : ℝ^[I] → ℝ^[I]) (b : ℝ^[I]) : Result ℝ (ℝ^[I]) :=
+  gmres (K := ℝ) A b 0 (.ofDim nI)
+noncomputable example (A M : ℝ^[I] → ℝ^[I] → ℝ^[I]) (b x0 : ℝ^[I]) : Result ℝ (ℝ^[I]) :=
+  gmresInPlace (K := ℝ) A b x0 { rtol := 1e-10, maxIter := 5 * nI } M 0
+
 /-! #### Arnoldi, Lanczos and the Ritz values
 
 `Float^[n]`: `checkArnoldiWith`, `checkLanczosWith`, `checkRitzWith`, `Examples.ritzValues`. `K`
@@ -664,6 +689,65 @@ def checkArnoldiComplex : IO Unit := do
   expect "lanczos Complex64: Ritz values = eigenvalues to 1e-9" (l.steps ≥ 7 && dev ≤ 1e-9)
     s!"{l.steps}, {dev}"
 
+/-! #### GMRES on a product, a nested tensor and `Complex64^[I]` -/
+
+/-- `gmres (K := Float)` with `restart = 5` on the nonsymmetric block-diagonal product operator and
+on the nonsymmetric Sylvester operator, each against the same operator on the flattened vector:
+the same status, `iterations` and `matvecs`, and `x` within `1e-12`. -/
+def checkGMRESAgainstFlat : IO Unit := do
+  let b : Float^[5] × Float^[7] :=
+    (Tensor.ofFn fun i : Fin 5 => bEntry i.val, Tensor.ofFn fun j : Fin 7 => bEntry (5 + j.val))
+  let bf : Float^[12] := Tensor.ofFn fun k : Fin 12 => bEntry k.val
+  let rp := gmres (K := Float) blockNSProd b 0 { KrylovConfig.ofDim 12 with rtol := 1e-10 }
+    (fun r => r) 5
+  let rf := gmres (K := Float) blockNSFlat bf 0 { KrylovConfig.ofDim 12 with rtol := 1e-10 }
+    (fun r => r) 5
+  IO.println s!"gmres product: status {repr rp.status}, iterations {rp.iterations} \
+    (flat {rf.iterations}), |x - x_flat| {prodDiff rp.x rf.x}"
+  expect "gmres product converged" (rp.status == .converged) s!"{repr rp.status}"
+  expect "gmres product = flat: status, iterations, matvecs" (rp.status == rf.status &&
+    rp.iterations == rf.iterations && rp.matvecs == rf.matvecs)
+    s!"{rp.iterations}, {rp.matvecs} vs {rf.iterations}, {rf.matvecs}"
+  expect "gmres product = flat: x within 1e-12" (prodDiff rp.x rf.x ≤ 1e-12)
+    s!"{prodDiff rp.x rf.x}"
+  let B : Float^[6, 6] := Tensor.ofFn fun ij : Fin 6 × Fin 6 => sylvB (6 * ij.1.val + ij.2.val)
+  let Bf : Float^[36] := Tensor.ofFn fun k : Fin 36 => sylvB k.val
+  let rm := gmres (K := Float) (sylvesterWith aEntNS) B 0
+    { KrylovConfig.ofDim 36 with rtol := 1e-10 } (fun r => r) 5
+  let rmf := gmres (K := Float) (sylvesterFlatWith aEntNS) Bf 0
+    { KrylovConfig.ofDim 36 with rtol := 1e-10 } (fun r => r) 5
+  IO.println s!"gmres nested: status {repr rm.status}, iterations {rm.iterations} \
+    (flat {rmf.iterations}), |x - x_flat| {nestDiff rm.x rmf.x}"
+  expect "gmres nested converged" (rm.status == .converged) s!"{repr rm.status}"
+  expect "gmres nested = flat: status, iterations, matvecs" (rm.status == rmf.status &&
+    rm.iterations == rmf.iterations && rm.matvecs == rmf.matvecs)
+    s!"{rm.iterations}, {rm.matvecs} vs {rmf.iterations}, {rmf.matvecs}"
+  expect "gmres nested = flat: x within 1e-12" (nestDiff rm.x rmf.x ≤ 1e-12)
+    s!"{nestDiff rm.x rmf.x}"
+
+/-- `gmres (K := Complex64)` on the Hermitian operator of `checkComplex` (complex rotations):
+without restart and with `restart = 3`, it converges to `numpy.linalg.solve` (`CG_C_X`) within
+`1e-10`, the recomputed residual is within twice the threshold, and the in-place form is the pure
+one bit for bit. -/
+def checkGMRESComplex : IO Unit := do
+  let thr := 1e-12 * RNorm.rnorm cB
+  for restart in [0, 3] do
+    let r := gmres (K := Complex64) hermitian cB 0 { KrylovConfig.ofDim 8 with rtol := 1e-12 }
+      (fun r => r) restart
+    IO.println s!"gmres Complex64 restart {restart}: status {repr r.status}, iterations \
+      {r.iterations}, |x - numpy| {cDev r.x}"
+    expect s!"gmres Complex64 restart {restart} converged" (r.status == .converged)
+      s!"{repr r.status}"
+    expect s!"gmres Complex64 restart {restart} x = numpy.linalg.solve to 1e-10" (cDev r.x ≤ 1e-10)
+      s!"{cDev r.x}"
+    let res := RNorm.rnorm (cB - hermitian r.x)
+    expect s!"gmres Complex64 restart {restart} residual within the threshold" (res ≤ 2 * thr)
+      s!"{res}"
+    let rin := gmresInPlace (K := Complex64) (fun x _ => hermitian x) cB 0
+      { KrylovConfig.ofDim 8 with rtol := 1e-12 } (fun r _ => r) restart
+    expect s!"gmres Complex64 restart {restart}: in-place = pure"
+      (sameStats rin r && RNorm.rnorm (rin.x - r.x) == 0)
+
 /-! #### The complex Givens rotation `givensK`
 
 At `K = Float` it is `givens` bit for bit (signed zeros included); at `Complex64` it is unitary
@@ -739,5 +823,7 @@ def run : IO Unit := do
   checkArnoldiComplex
   checkArnoldiNonHermitian
   checkGivensK
+  checkGMRESAgainstFlat
+  checkGMRESComplex
 
 end SciLeanRebornTests.LinearAlgebraGeneral
