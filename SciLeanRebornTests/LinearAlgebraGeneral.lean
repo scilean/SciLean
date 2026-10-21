@@ -59,6 +59,13 @@ state types and the run-time tests.
   `AdjointSpace` `X` with `norm₂`: `example`s derive the former `ℝ^[I]` statements from them and
   apply them at `ℝ^[I] × ℝ^[J]` and `ℝ^[I, J]`, and `#guard_msgs` checks their axioms (only
   `propext`, `Classical.choice`, `Quot.sound`).
+* The Arnoldi, Lanczos and Ritz theorems of `KrylovSpec.lean` are stated at the same generic `X`
+  (orthonormality entry by entry for `inner ℝ`, the symmetry `⟪A u, v⟫ = ⟪u, A v⟫`,
+  `LinearMap.charpoly A` on a finite dimensional `X`): `example`s derive every former `ℝ^[I]`
+  statement (`Orthonormal` through `orthonormal_iff_ite`, `A.IsSymmetric`, the characteristic
+  polynomial of `finvecEquiv.conj A` through the `GAP(N26)` instance and
+  `LinearEquiv.charpoly_conj`) and apply them at `ℝ^[I] × ℝ^[J]` and `ℝ^[I, J]`, and
+  `#guard_msgs` checks the axioms of all eleven.
 -/
 
 namespace SciLeanRebornTests.LinearAlgebraGeneral
@@ -356,6 +363,260 @@ Quot.sound]
 -/
 #guard_msgs (whitespace := lax) in
 #print axioms SciLeanReborn.LinearAlgebra.cg_error_le
+
+/-! ### The Arnoldi, Lanczos and Ritz statements on `X`
+
+The `KrylovSpec` theorems are stated on a generic `AdjointSpace` `X`, with entry-by-entry
+orthonormality for the inner product of `X`, the symmetry `⟪A u, v⟫ = ⟪u, A v⟫` and
+`LinearMap.charpoly A` on a finite dimensional `X`. The `example`s derive the former `ℝ^[I]`
+statements (`Orthonormal` through `orthonormal_iff_ite`, `A.IsSymmetric`, and the characteristic
+polynomial in the coordinates of `Tensor.finvecEquiv` through the `GAP(N26)` instance and
+`LinearEquiv.charpoly_conj`) and apply the theorems at `ℝ^[I] × ℝ^[J]` and `ℝ^[I, J]`. -/
+
+section KrylovSpec
+
+variable {I J : Type} {nI nJ : ℕ} [IndexType I nI] [IndexType J nJ]
+
+/-- The former `ℝ^[I]` statement of `arnoldi_orthonormal`, with Mathlib's `Orthonormal`. -/
+example (A : ℝ^[I] →ₗ[ℝ] ℝ^[I]) (b : ℝ^[I]) (hb : b ≠ 0) (k : ℕ)
+    (a : Arnoldi ℝ (ℝ^[I]) k) (ha : arnoldi A b k = a) :
+    a.steps ≤ k ∧
+      Orthonormal ℝ (fun j : {j : Fin (k + 1) // (j : ℕ) ≤ a.steps} => a.vec j) ∧
+      ∀ j : Fin (k + 1), a.steps < (j : ℕ) → a.vec j = 0 := by
+  obtain ⟨h1, h2, h3⟩ := arnoldi_orthonormal A b hb k a ha
+  refine ⟨h1, orthonormal_iff_ite.mpr fun i j => ?_, h3⟩
+  refine (h2 i j i.2 j.2).trans ?_
+  congr 1
+  exact propext ⟨fun e => Subtype.ext e, fun e => congrArg Subtype.val e⟩
+
+/-- The former `ℝ^[I]` statement of `arnoldi_span`. -/
+example (A : ℝ^[I] →ₗ[ℝ] ℝ^[I]) (b : ℝ^[I]) (k : ℕ) (a : Arnoldi ℝ (ℝ^[I]) k)
+    (ha : arnoldi A b k = a) (j : Fin (k + 1)) (hj : (j : ℕ) ≤ a.steps) :
+    Submodule.span ℝ (a.vec '' Set.Iic j) = krylov A b ((j : ℕ) + 1) :=
+  arnoldi_span A b k a ha j hj
+
+/-- The former `ℝ^[I]` statement of `arnoldi_relation`. -/
+example (A : ℝ^[I] →ₗ[ℝ] ℝ^[I]) (b : ℝ^[I]) (k : ℕ) (a : Arnoldi ℝ (ℝ^[I]) k)
+    (ha : arnoldi A b k = a) :
+    (∀ j : Fin k, A (a.vec j.castSucc) =
+        ∑ i : Fin (k + 1), Tensor.matrixEquiv (K := ℝ) a.h i j • a.vec i) ∧
+      (∀ (i : Fin (k + 1)) (j : Fin k), (j : ℕ) + 1 < i → Tensor.matrixEquiv (K := ℝ) a.h i j = 0) ∧
+      ∀ j : Fin k, (j : ℕ) < a.steps → 0 < Tensor.matrixEquiv (K := ℝ) a.h j.succ j :=
+  arnoldi_relation A b k a ha
+
+/-- The former `ℝ^[I]` statement of `arnoldi_breakdown`, with the characteristic polynomial of `A`
+in the coordinates of `Tensor.finvecEquiv`. -/
+example (A : ℝ^[I] →ₗ[ℝ] ℝ^[I]) (b : ℝ^[I]) (hb : b ≠ 0) (k : ℕ)
+    (a : Arnoldi ℝ (ℝ^[I]) k) (ha : arnoldi A b k = a) (hs : a.steps < k) :
+    Tensor.matrixEquiv (K := ℝ) a.h (Fin.succ ⟨a.steps, hs⟩) ⟨a.steps, hs⟩ = 0 ∧
+      (∀ x ∈ krylov A b (a.steps + 1), A x ∈ krylov A b (a.steps + 1)) ∧
+      (Matrix.submatrix (Tensor.matrixEquiv (K := ℝ) a.h) (Fin.castLE (Nat.le_succ_of_le hs))
+          (Fin.castLE (Nat.succ_le_of_lt hs))).charpoly ∣
+        ((Tensor.finvecEquiv (K := ℝ) (I := I) (X := ℝ)).conj A).charpoly := by
+  rw [LinearEquiv.charpoly_conj]
+  exact arnoldi_breakdown A b hb k a ha hs
+
+/-- The former `ℝ^[I]` statement of `lanczos_eq_arnoldi`, with `A.IsSymmetric`. -/
+example (A : ℝ^[I] →ₗ[ℝ] ℝ^[I]) (hA : A.IsSymmetric) (b : ℝ^[I]) (k : ℕ)
+    (l : Lanczos ℝ (ℝ^[I]) k) (hl : lanczos A b k = l) (a : Arnoldi ℝ (ℝ^[I]) k)
+    (ha : arnoldi A b k = a) :
+    l.steps = a.steps ∧ l.basis = a.basis ∧
+      (∀ j : Fin k, Tensor.finvecEquiv (K := ℝ) l.alpha j =
+        Tensor.matrixEquiv (K := ℝ) a.h j.castSucc j) ∧
+      (∀ j : Fin k, Tensor.finvecEquiv (K := ℝ) l.beta j =
+        Tensor.matrixEquiv (K := ℝ) a.h j.succ j) ∧
+      (∀ i j : Fin k, Tensor.matrixEquiv (K := ℝ) a.h i.castSucc j =
+        Tensor.matrixEquiv (K := ℝ) a.h j.castSucc i) ∧
+      (∀ i j : Fin k, (i : ℕ) + 1 < j → Tensor.matrixEquiv (K := ℝ) a.h i.castSucc j = 0) ∧
+      lanczosCoeffs A b k = l.toLanczosCoeffs :=
+  lanczos_eq_arnoldi A hA b k l hl a ha
+
+/-- The former `ℝ^[I]` statement of `Arnoldi.ritzValues_spec`. -/
+example {k : ℕ} (a : Arnoldi ℝ (ℝ^[I]) k) (cfg : Config ℝ) :
+    (∀ i : Fin a.ritzSize,
+      Tensor.finvecEquiv (K := ℝ) (a.ritzValues cfg).1 (Fin.castLE (min_le_right _ _) i) =
+        Tensor.finvecEquiv (K := ℝ) (schur a.ritzBlock cfg).eigenvalues.1 i ∧
+      Tensor.finvecEquiv (K := ℝ) (a.ritzValues cfg).2 (Fin.castLE (min_le_right _ _) i) =
+        Tensor.finvecEquiv (K := ℝ) (schur a.ritzBlock cfg).eigenvalues.2 i) ∧
+    ∀ i : Fin k, a.ritzSize ≤ i →
+      Tensor.finvecEquiv (K := ℝ) (a.ritzValues cfg).1 i = 0 ∧
+        Tensor.finvecEquiv (K := ℝ) (a.ritzValues cfg).2 i = 0 :=
+  Arnoldi.ritzValues_spec a cfg
+
+/-- The former `ℝ^[I]` statement of `Arnoldi.ritzValues_charpoly`. -/
+example {k : ℕ} (a : Arnoldi ℝ (ℝ^[I]) k) (cfg : Config ℝ) (htol : cfg.tol ≤ 0)
+    (hc : (schur a.ritzBlock cfg).status = .converged) :
+    (Tensor.matrixEquiv (K := ℝ) a.ritzBlock).charpoly.map (algebraMap ℝ ℂ) =
+      ∏ i : Fin a.ritzSize, (Polynomial.X - Polynomial.C
+        (⟨Tensor.finvecEquiv (K := ℝ) (a.ritzValues cfg).1 (Fin.castLE (min_le_right _ _) i),
+          Tensor.finvecEquiv (K := ℝ) (a.ritzValues cfg).2 (Fin.castLE (min_le_right _ _) i)⟩
+          : ℂ)) :=
+  Arnoldi.ritzValues_charpoly a cfg htol hc
+
+/-- The former `ℝ^[I]` statement of `Arnoldi.ritzValues_exact_of_breakdown`, with the
+characteristic polynomial of `A` in the coordinates of `Tensor.finvecEquiv`. -/
+example (A : ℝ^[I] →ₗ[ℝ] ℝ^[I]) (b : ℝ^[I]) (hb : b ≠ 0) (k : ℕ) (a : Arnoldi ℝ (ℝ^[I]) k)
+    (ha : arnoldi A b k = a) (hs : a.steps < k) (cfg : Config ℝ) (htol : cfg.tol ≤ 0)
+    (hc : (schur a.ritzBlock cfg).status = .converged) (i : Fin a.ritzSize) :
+    (((Tensor.finvecEquiv (K := ℝ) (I := I) (X := ℝ)).conj A).charpoly.map
+      (algebraMap ℝ ℂ)).IsRoot
+        ⟨Tensor.finvecEquiv (K := ℝ) (a.ritzValues cfg).1 (Fin.castLE (min_le_right _ _) i),
+          Tensor.finvecEquiv (K := ℝ) (a.ritzValues cfg).2 (Fin.castLE (min_le_right _ _) i)⟩ := by
+  rw [LinearEquiv.charpoly_conj]
+  exact Arnoldi.ritzValues_exact_of_breakdown A b hb k a ha hs cfg htol hc i
+
+/-- The former `ℝ^[I]` statement of `Lanczos.ritzValues_exact_of_breakdown`, with
+`A.IsSymmetric` and the characteristic polynomial in the coordinates of `Tensor.finvecEquiv`. -/
+example (A : ℝ^[I] →ₗ[ℝ] ℝ^[I]) (hA : A.IsSymmetric) (b : ℝ^[I]) (hb : b ≠ 0) (k : ℕ)
+    (l : Lanczos ℝ (ℝ^[I]) k) (hl : lanczos A b k = l) (hs : l.steps < k) (cfg : Config ℝ)
+    (htol : cfg.tol ≤ 0) (hc : (schur l.toLanczosCoeffs.ritzBlock cfg).status = .converged)
+    (i : Fin l.toLanczosCoeffs.ritzSize) :
+    ((Tensor.finvecEquiv (K := ℝ) (I := I) (X := ℝ)).conj A).charpoly.IsRoot
+      (Tensor.finvecEquiv (K := ℝ) (l.ritzValues cfg) (Fin.castLE (min_le_right _ _) i)) := by
+  rw [LinearEquiv.charpoly_conj]
+  exact Lanczos.ritzValues_exact_of_breakdown A hA b hb k l hl hs cfg htol hc i
+
+/-- `arnoldi_orthonormal` at the product `ℝ^[I] × ℝ^[J]`: orthonormal for the sum of the inner
+products of the blocks. -/
+example (A : (ℝ^[I] × ℝ^[J]) →ₗ[ℝ] (ℝ^[I] × ℝ^[J])) (b : ℝ^[I] × ℝ^[J]) (hb : b ≠ 0) (k : ℕ)
+    (a : Arnoldi ℝ (ℝ^[I] × ℝ^[J]) k) (ha : arnoldi A b k = a) (i j : Fin (k + 1))
+    (hi : (i : ℕ) ≤ a.steps) (hj : (j : ℕ) ≤ a.steps) :
+    inner ℝ (a.vec i).1 (a.vec j).1 + inner ℝ (a.vec i).2 (a.vec j).2 =
+      if i = j then 1 else 0 :=
+  (arnoldi_orthonormal A b hb k a ha).2.1 i j hi hj
+
+/-- `arnoldi_span` and `arnoldi_relation` at the product. -/
+example (A : (ℝ^[I] × ℝ^[J]) →ₗ[ℝ] (ℝ^[I] × ℝ^[J])) (b : ℝ^[I] × ℝ^[J]) (k : ℕ)
+    (a : Arnoldi ℝ (ℝ^[I] × ℝ^[J]) k) (ha : arnoldi A b k = a) :
+    (∀ j : Fin (k + 1), (j : ℕ) ≤ a.steps →
+      Submodule.span ℝ (a.vec '' Set.Iic j) = krylov A b ((j : ℕ) + 1)) ∧
+    ∀ j : Fin k, A (a.vec j.castSucc) =
+      ∑ i : Fin (k + 1), Tensor.matrixEquiv (K := ℝ) a.h i j • a.vec i :=
+  ⟨fun j hj => arnoldi_span A b k a ha j hj, (arnoldi_relation A b k a ha).1⟩
+
+/-- `arnoldi_breakdown` at the product, with the characteristic polynomial of `A` on the finite
+dimensional `ℝ^[I] × ℝ^[J]`. -/
+example (A : (ℝ^[I] × ℝ^[J]) →ₗ[ℝ] (ℝ^[I] × ℝ^[J])) (b : ℝ^[I] × ℝ^[J]) (hb : b ≠ 0) (k : ℕ)
+    (a : Arnoldi ℝ (ℝ^[I] × ℝ^[J]) k) (ha : arnoldi A b k = a) (hs : a.steps < k) :
+    (Matrix.submatrix (Tensor.matrixEquiv (K := ℝ) a.h) (Fin.castLE (Nat.le_succ_of_le hs))
+        (Fin.castLE (Nat.succ_le_of_lt hs))).charpoly ∣ A.charpoly :=
+  (arnoldi_breakdown A b hb k a ha hs).2.2
+
+/-- `lanczos_eq_arnoldi` at the product, for an operator symmetric for the sum of the block inner
+products. -/
+example (A : (ℝ^[I] × ℝ^[J]) →ₗ[ℝ] (ℝ^[I] × ℝ^[J]))
+    (hA : ∀ u v, inner ℝ (A u) v = inner ℝ u (A v)) (b : ℝ^[I] × ℝ^[J]) (k : ℕ)
+    (l : Lanczos ℝ (ℝ^[I] × ℝ^[J]) k) (hl : lanczos A b k = l)
+    (a : Arnoldi ℝ (ℝ^[I] × ℝ^[J]) k) (ha : arnoldi A b k = a) :
+    l.steps = a.steps ∧ l.basis = a.basis ∧ lanczosCoeffs A b k = l.toLanczosCoeffs :=
+  have h := lanczos_eq_arnoldi A hA b k l hl a ha
+  ⟨h.1, h.2.1, h.2.2.2.2.2.2⟩
+
+/-- The two `ritzValues_exact_of_breakdown` at the product. -/
+example (A : (ℝ^[I] × ℝ^[J]) →ₗ[ℝ] (ℝ^[I] × ℝ^[J]))
+    (hA : ∀ u v, inner ℝ (A u) v = inner ℝ u (A v)) (b : ℝ^[I] × ℝ^[J]) (hb : b ≠ 0) (k : ℕ)
+    (a : Arnoldi ℝ (ℝ^[I] × ℝ^[J]) k) (ha : arnoldi A b k = a) (hs : a.steps < k)
+    (l : Lanczos ℝ (ℝ^[I] × ℝ^[J]) k) (hl : lanczos A b k = l) (hs' : l.steps < k)
+    (cfg : Config ℝ) (htol : cfg.tol ≤ 0) (hc : (schur a.ritzBlock cfg).status = .converged)
+    (hc' : (schur l.toLanczosCoeffs.ritzBlock cfg).status = .converged) (i : Fin a.ritzSize)
+    (i' : Fin l.toLanczosCoeffs.ritzSize) :
+    (A.charpoly.map (algebraMap ℝ ℂ)).IsRoot
+        ⟨Tensor.finvecEquiv (K := ℝ) (a.ritzValues cfg).1 (Fin.castLE (min_le_right _ _) i),
+          Tensor.finvecEquiv (K := ℝ) (a.ritzValues cfg).2 (Fin.castLE (min_le_right _ _) i)⟩ ∧
+      A.charpoly.IsRoot
+        (Tensor.finvecEquiv (K := ℝ) (l.ritzValues cfg) (Fin.castLE (min_le_right _ _) i')) :=
+  ⟨Arnoldi.ritzValues_exact_of_breakdown A b hb k a ha hs cfg htol hc i,
+    Lanczos.ritzValues_exact_of_breakdown A hA b hb k l hl hs' cfg htol hc' i'⟩
+
+/-- `arnoldi_breakdown` and `lanczos_eq_arnoldi` at the nested `ℝ^[I, J]`, with `A.IsSymmetric`
+(the inner product of `ℝ^[I, J]` is that of its `InnerProductSpace`). -/
+example (A : ℝ^[I, J] →ₗ[ℝ] ℝ^[I, J]) (hA : A.IsSymmetric) (b : ℝ^[I, J]) (hb : b ≠ 0) (k : ℕ)
+    (a : Arnoldi ℝ (ℝ^[I, J]) k) (ha : arnoldi A b k = a) (hs : a.steps < k)
+    (l : Lanczos ℝ (ℝ^[I, J]) k) (hl : lanczos A b k = l) :
+    (Matrix.submatrix (Tensor.matrixEquiv (K := ℝ) a.h) (Fin.castLE (Nat.le_succ_of_le hs))
+        (Fin.castLE (Nat.succ_le_of_lt hs))).charpoly ∣ A.charpoly ∧ l.basis = a.basis :=
+  ⟨(arnoldi_breakdown A b hb k a ha hs).2.2, (lanczos_eq_arnoldi A hA b k l hl a ha).2.1⟩
+
+end KrylovSpec
+
+/-! The Arnoldi, Lanczos and Ritz theorems depend only on the standard axioms (no `sorryAx`). -/
+
+/--
+info: 'SciLeanReborn.LinearAlgebra.arnoldi_orthonormal' depends on axioms: [propext,
+Classical.choice, Quot.sound]
+-/
+#guard_msgs (whitespace := lax) in
+#print axioms SciLeanReborn.LinearAlgebra.arnoldi_orthonormal
+
+/--
+info: 'SciLeanReborn.LinearAlgebra.arnoldi_span' depends on axioms: [propext,
+Classical.choice, Quot.sound]
+-/
+#guard_msgs (whitespace := lax) in
+#print axioms SciLeanReborn.LinearAlgebra.arnoldi_span
+
+/--
+info: 'SciLeanReborn.LinearAlgebra.arnoldi_relation' depends on axioms: [propext,
+Classical.choice, Quot.sound]
+-/
+#guard_msgs (whitespace := lax) in
+#print axioms SciLeanReborn.LinearAlgebra.arnoldi_relation
+
+/--
+info: 'SciLeanReborn.LinearAlgebra.arnoldi_breakdown' depends on axioms: [propext,
+Classical.choice, Quot.sound]
+-/
+#guard_msgs (whitespace := lax) in
+#print axioms SciLeanReborn.LinearAlgebra.arnoldi_breakdown
+
+/--
+info: 'SciLeanReborn.LinearAlgebra.lanczos_eq_arnoldi' depends on axioms: [propext,
+Classical.choice, Quot.sound]
+-/
+#guard_msgs (whitespace := lax) in
+#print axioms SciLeanReborn.LinearAlgebra.lanczos_eq_arnoldi
+
+/--
+info: 'SciLeanReborn.LinearAlgebra.Arnoldi.ritzValues_spec' depends on axioms: [propext,
+Classical.choice, Quot.sound]
+-/
+#guard_msgs (whitespace := lax) in
+#print axioms SciLeanReborn.LinearAlgebra.Arnoldi.ritzValues_spec
+
+/--
+info: 'SciLeanReborn.LinearAlgebra.Arnoldi.ritzValues_charpoly' depends on axioms: [propext,
+Classical.choice, Quot.sound]
+-/
+#guard_msgs (whitespace := lax) in
+#print axioms SciLeanReborn.LinearAlgebra.Arnoldi.ritzValues_charpoly
+
+/--
+info: 'SciLeanReborn.LinearAlgebra.LanczosCoeffs.ritzValues_spec' depends on axioms: [propext,
+Classical.choice, Quot.sound]
+-/
+#guard_msgs (whitespace := lax) in
+#print axioms SciLeanReborn.LinearAlgebra.LanczosCoeffs.ritzValues_spec
+
+/--
+info: 'SciLeanReborn.LinearAlgebra.LanczosCoeffs.ritzValues_charpoly' depends on axioms: [propext,
+Classical.choice, Quot.sound]
+-/
+#guard_msgs (whitespace := lax) in
+#print axioms SciLeanReborn.LinearAlgebra.LanczosCoeffs.ritzValues_charpoly
+
+/--
+info: 'SciLeanReborn.LinearAlgebra.Arnoldi.ritzValues_exact_of_breakdown' depends on axioms: [propext,
+Classical.choice, Quot.sound]
+-/
+#guard_msgs (whitespace := lax) in
+#print axioms SciLeanReborn.LinearAlgebra.Arnoldi.ritzValues_exact_of_breakdown
+
+/--
+info: 'SciLeanReborn.LinearAlgebra.Lanczos.ritzValues_exact_of_breakdown' depends on axioms: [propext,
+Classical.choice, Quot.sound]
+-/
+#guard_msgs (whitespace := lax) in
+#print axioms SciLeanReborn.LinearAlgebra.Lanczos.ritzValues_exact_of_breakdown
 
 /-! ### Run-time tests -/
 

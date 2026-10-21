@@ -27,7 +27,7 @@ storage through `Arnoldi.hV` (entry `(a, b)` at `QR.flatIdx`, `0` outside); writ
 * `zero_real`, `start_real`: `Storage.zero` and `start`;
 * `applyRotations_real` and `rotate_real`: the rotation pass (the `for_all_fast` loop is the fold
   of `rotPassStepT`) and the new rotation;
-* `step_real`: `GMRES.step` is `gmresStepT` (the generic `Arnoldi.mgs_real`,
+* `step_real`: `GMRES.step` is `gmresStepT` (the generic `Arnoldi.mgs` through `Arnoldi.mgs_real_tensor`,
   `innerNorm_eq_norm_tensor`, `req_real`; GAP(N16)), the outcome through `CG.statusOf`;
 * `cycle_real`: `GMRES.cycle` is `cycleT` (induction on the fuel);
 * `backSolve_real` and `combine_real`: back substitution (the nested `for_all_fast` loops are the
@@ -48,7 +48,7 @@ namespace SciLeanReborn.Spec.LinearAlgebra.GMRES
 
 open NumLean SciLeanReborn.Theory.LinearAlgebra.Krylov
 open SciLeanReborn.Spec.LinearAlgebra.Arnoldi (basisV basisV_set basisV_replicate hV hV_set
-  hV_replicate make_real mgs_real)
+  hV_replicate make_real mgs_real_tensor)
 
 /-! ### Scalars and readings at `ℝ` -/
 
@@ -134,7 +134,7 @@ theorem rotate_real (j : ℕ) (hj : j < m) (h : Vector ℝ ((m + 1) * m)) (g : V
 
 /-- The step at `ℝ` is `gmresStepT`, for every operator, preconditioner and storage: the storage
 (through `storeN`) and the outcome (through `CG.statusOf`).
-Proof: routine (`mgs_real`, `innerNorm_eq_norm_tensor`, `make_real`, `applyRotations_real`,
+Proof: routine (`mgs_real_tensor`, `innerNorm_eq_norm_tensor`, `make_real`, `applyRotations_real`,
 `rotate_real`, `hV_set`, `basisV_set`; `by_cases` on the Theory-form tests `‖w‖ = 0` with
 `req_real`, and `rⱼⱼ = 0` with `RCOps.cabs_real`, `abs_eq_zero`). -/
 theorem step_real (A M : ℝ^[I] → ℝ^[I]) (j : ℕ) (hj : j < m)
@@ -147,7 +147,7 @@ theorem step_real (A M : ℝ^[I] → ℝ^[I]) (j : ℕ) (hj : j < m)
   have hj1 : j < m + 1 := by omega
   have hb : basisV basis j = basis[j] := by
     simp [basisV, hj1]
-  have hm := mgs_real j hj basis (A (M basis[j])) h
+  have hm := mgs_real_tensor j hj basis (A (M basis[j])) h
   unfold Impl.LinearAlgebra.GMRES.step gmresStepT
   simp only [storeN, hb]
   generalize Impl.LinearAlgebra.Arnoldi.mgs (R := ℝ) (K := ℝ) j hj basis (A (M basis[j])) h = p

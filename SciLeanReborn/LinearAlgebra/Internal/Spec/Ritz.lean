@@ -11,6 +11,10 @@ public import SciLeanReborn.LinearAlgebra.Internal.Spec.Lanczos
 /-!
 # Spec: Ritz blocks and Ritz values at `ℝ`
 
+The statements on the Ritz values of a given result read only its `h` (or `α`, `β`) and `steps`,
+so they are at any `X`; the breakdown statements are on a finite dimensional `AdjointSpace` `X`
+(as `Spec/Arnoldi.lean`), with `LinearMap.charpoly A`.
+
 The Impl of `Impl/Ritz.lean` read through `matrixEquiv` and `finvecEquiv`:
 
 * `matrixEquiv_arnoldi_ritzBlock`: entry `(i, j)` of `Arnoldi.ritzBlock a` is the entry
@@ -96,12 +100,12 @@ theorem vec_neg {m : ℕ} (x : ℝ^[m]) : vec (-x) = fun i => -(x.get i) := by
 
 section Block
 
-variable {I : Type} {nI : ℕ} [IndexType I nI]
+variable {X : Type}
 
 /-- **The Arnoldi Ritz block is the leading block of `h`**: entry `(i, j)` of
 `Arnoldi.ritzBlock a` is entry `(castLE i, castLE j)` of `a.h`, for every `a`.
 Proof: routine (`matrixEquiv_ofFn`; the entries of `hessBlock` are `h.get (i, j)`). -/
-theorem matrixEquiv_arnoldi_ritzBlock (a : SciLeanReborn.LinearAlgebra.Arnoldi ℝ (ℝ^[I]) k)
+theorem matrixEquiv_arnoldi_ritzBlock (a : SciLeanReborn.LinearAlgebra.Arnoldi ℝ X k)
     (i j : Fin (Ritz.size a.steps k)) :
     Tensor.matrixEquiv (K := ℝ) (Impl.LinearAlgebra.Arnoldi.ritzBlock a) i j =
       Tensor.matrixEquiv (K := ℝ) a.h
@@ -179,13 +183,13 @@ namespace SciLeanReborn.Spec.LinearAlgebra.Arnoldi
 
 open NumLean SciLeanReborn.Impl.LinearAlgebra
 
-variable {I : Type} {nI : ℕ} [IndexType I nI]
+variable {X : Type}
 
 /-- The base `Arnoldi.ritzValues_spec`: the Ritz values of `a` are those of its Ritz block, the
 entries `i < m` of `a.ritzValues cfg` are the real and imaginary parts of
 `(schur a.ritzBlock cfg).eigenvalues`, and the entries from `m` on are `0`. No hypothesis on `cfg`.
 Proof: routine (unfold `Arnoldi.ritzValues`; `Ritz.pad_get`, `Ritz.finvecEquiv_get`). -/
-theorem ritzValues_spec {k : ℕ} (a : SciLeanReborn.LinearAlgebra.Arnoldi ℝ (ℝ^[I]) k)
+theorem ritzValues_spec {k : ℕ} (a : SciLeanReborn.LinearAlgebra.Arnoldi ℝ X k)
     (cfg : SciLeanReborn.LinearAlgebra.Config ℝ) :
     (∀ i : Fin (Ritz.size a.steps k),
       Tensor.finvecEquiv (K := ℝ) (Impl.LinearAlgebra.Arnoldi.ritzValues a cfg).1
@@ -251,14 +255,14 @@ namespace SciLeanReborn.Spec.LinearAlgebra.Arnoldi
 
 open NumLean SciLeanReborn.Impl.LinearAlgebra
 
-variable {I : Type} {nI : ℕ} [IndexType I nI]
+variable {X : Type}
 
 /-- The base `Arnoldi.ritzValues_charpoly`: with `cfg.tol ≤ 0` and a converged Schur iteration of
 the block, the characteristic polynomial of the Ritz block, mapped to `ℂ`, is
 `∏ᵢ (X - (re i + im i * I))` over the first `m` Ritz values.
 Proof: routine (`schur_eigenvalues` for the block, then the first clause of `ritzValues_spec`
 rewrites the eigenvalues as the Ritz values). -/
-theorem ritzValues_charpoly {k : ℕ} (a : SciLeanReborn.LinearAlgebra.Arnoldi ℝ (ℝ^[I]) k)
+theorem ritzValues_charpoly {k : ℕ} (a : SciLeanReborn.LinearAlgebra.Arnoldi ℝ X k)
     (cfg : SciLeanReborn.LinearAlgebra.Config ℝ) (htol : cfg.tol ≤ 0)
     (hc : (Impl.LinearAlgebra.schur (Impl.LinearAlgebra.Arnoldi.ritzBlock a) cfg).status =
       .converged) :
@@ -338,7 +342,7 @@ namespace SciLeanReborn.Spec.LinearAlgebra.Ritz
 
 open NumLean SciLeanReborn.Impl.LinearAlgebra
 
-variable {I : Type} {nI : ℕ} [IndexType I nI] {k : ℕ}
+variable {k : ℕ}
 
 /-- Roots transport along divisibility: a root of `p` is a root of `q` when `p ∣ q`.
 Proof: routine (`Polynomial.eval_dvd`). -/
@@ -366,7 +370,7 @@ theorem size_eq_of_lt {steps k : ℕ} (hs : steps < k) : Ritz.size steps k = ste
 submatrix of `arnoldi_breakdown` (the leading `(steps + 1) × (steps + 1)` block of `H̄ₖ`).
 Proof: routine (the block is that submatrix reindexed by `finCongr` along
 `min (steps + 1) k = steps + 1`; `Matrix.charpoly_reindex`). -/
-theorem charpoly_arnoldi_ritzBlock (a : SciLeanReborn.LinearAlgebra.Arnoldi ℝ (ℝ^[I]) k)
+theorem charpoly_arnoldi_ritzBlock {X : Type} (a : SciLeanReborn.LinearAlgebra.Arnoldi ℝ X k)
     (hs : a.steps < k) :
     (Tensor.matrixEquiv (K := ℝ) (Impl.LinearAlgebra.Arnoldi.ritzBlock a)).charpoly =
       (Matrix.submatrix (Tensor.matrixEquiv (K := ℝ) a.h) (Fin.castLE (Nat.le_succ_of_le hs))
@@ -388,9 +392,11 @@ Proof: routine (the block is that submatrix reindexed by `finCongr`; entry by en
 `matrixEquiv_lanczos_ritzBlock`, `lanczos_eq_arnoldi` (`α` is the diagonal, `β` the subdiagonal,
 `H̄` symmetric and tridiagonal) and the Hessenberg zeros of `arnoldi_relation`;
 `Matrix.charpoly_reindex`). -/
-theorem charpoly_lanczos_ritzBlock (A : ℝ^[I] →ₗ[ℝ] ℝ^[I]) (hA : A.IsSymmetric) (b : ℝ^[I])
-    (l : SciLeanReborn.LinearAlgebra.Lanczos ℝ (ℝ^[I]) k) (hl : Impl.LinearAlgebra.lanczos (R := ℝ) A b k = l)
-    (a : SciLeanReborn.LinearAlgebra.Arnoldi ℝ (ℝ^[I]) k) (ha : Impl.LinearAlgebra.arnoldi (K := ℝ) A b k = a)
+theorem charpoly_lanczos_ritzBlock {X : Type} [NormedAddCommGroup X] [NormedSpace ℝ X]
+    [Inner ℝ X] [AdjointSpace ℝ X] [Axpy ℝ X] [LawfulAxpy ℝ X] (A : X →ₗ[ℝ] X)
+    (hA : ∀ u v, inner ℝ (A u) v = inner ℝ u (A v)) (b : X)
+    (l : SciLeanReborn.LinearAlgebra.Lanczos ℝ X k) (hl : Impl.LinearAlgebra.lanczos (R := ℝ) A b k = l)
+    (a : SciLeanReborn.LinearAlgebra.Arnoldi ℝ X k) (ha : Impl.LinearAlgebra.arnoldi (K := ℝ) A b k = a)
     (hs : a.steps < k) :
     (Tensor.matrixEquiv (K := ℝ)
         (Impl.LinearAlgebra.LanczosCoeffs.ritzBlock l.toLanczosCoeffs)).charpoly =
@@ -442,21 +448,22 @@ namespace SciLeanReborn.Spec.LinearAlgebra.Arnoldi
 
 open NumLean SciLeanReborn.Impl.LinearAlgebra
 
-variable {I : Type} {nI : ℕ} [IndexType I nI]
+variable {X : Type} [NormedAddCommGroup X] [NormedSpace ℝ X] [Inner ℝ X] [AdjointSpace ℝ X]
+  [Axpy ℝ X] [LawfulAxpy ℝ X]
 
 /-- The base `Arnoldi.ritzValues_exact_of_breakdown`: at a breakdown (`steps < k`, `b ≠ 0`) with
 `cfg.tol ≤ 0` and a converged Schur iteration of the block, every Ritz value `re + im * I` of `a`
 (the first `m = steps + 1` entries) is a root over `ℂ` of the characteristic polynomial of `A`.
 Proof: routine (`ritzValues_charpoly`: it is a root of the mapped block polynomial;
 `charpoly_arnoldi_ritzBlock` and the divisibility of `arnoldi_breakdown`, mapped to `ℂ`). -/
-theorem ritzValues_exact_of_breakdown (A : ℝ^[I] →ₗ[ℝ] ℝ^[I]) (b : ℝ^[I]) (hb : b ≠ 0) (k : ℕ)
-    (a : SciLeanReborn.LinearAlgebra.Arnoldi ℝ (ℝ^[I]) k) (ha : Impl.LinearAlgebra.arnoldi (K := ℝ) A b k = a)
+theorem ritzValues_exact_of_breakdown [FiniteDimensional ℝ X] (A : X →ₗ[ℝ] X) (b : X) (hb : b ≠ 0)
+    (k : ℕ)
+    (a : SciLeanReborn.LinearAlgebra.Arnoldi ℝ X k) (ha : Impl.LinearAlgebra.arnoldi (K := ℝ) A b k = a)
     (hs : a.steps < k) (cfg : SciLeanReborn.LinearAlgebra.Config ℝ) (htol : cfg.tol ≤ 0)
     (hc : (Impl.LinearAlgebra.schur (Impl.LinearAlgebra.Arnoldi.ritzBlock a) cfg).status =
       .converged)
     (i : Fin (Ritz.size a.steps k)) :
-    (((Tensor.finvecEquiv (K := ℝ) (I := I) (X := ℝ)).conj A).charpoly.map
-      (algebraMap ℝ ℂ)).IsRoot
+    (A.charpoly.map (algebraMap ℝ ℂ)).IsRoot
         ⟨Tensor.finvecEquiv (K := ℝ) (Impl.LinearAlgebra.Arnoldi.ritzValues a cfg).1
             (Fin.castLE (Ritz.size_le a.steps k) i),
           Tensor.finvecEquiv (K := ℝ) (Impl.LinearAlgebra.Arnoldi.ritzValues a cfg).2
@@ -478,7 +485,8 @@ namespace SciLeanReborn.Spec.LinearAlgebra.Lanczos
 
 open NumLean SciLeanReborn.Impl.LinearAlgebra
 
-variable {I : Type} {nI : ℕ} [IndexType I nI]
+variable {X : Type} [NormedAddCommGroup X] [NormedSpace ℝ X] [Inner ℝ X] [AdjointSpace ℝ X]
+  [Axpy ℝ X] [LawfulAxpy ℝ X]
 
 /-- The base `Lanczos.ritzValues_exact_of_breakdown`: for a symmetric `A`, at a breakdown
 (`steps < k`, `b ≠ 0`) with `cfg.tol ≤ 0` and a converged Schur iteration of the block, every Ritz
@@ -488,14 +496,15 @@ Proof: routine (`LanczosCoeffs.ritzValues_charpoly`: it is a root of the mapped 
 `charpoly_lanczos_ritzBlock` and the divisibility of `arnoldi_breakdown`, mapped to `ℂ`; a root
 over `ℂ` of a mapped real polynomial at a real point is a real root,
 `Polynomial.isRoot_map_iff`). -/
-theorem ritzValues_exact_of_breakdown (A : ℝ^[I] →ₗ[ℝ] ℝ^[I]) (hA : A.IsSymmetric) (b : ℝ^[I])
-    (hb : b ≠ 0) (k : ℕ) (l : SciLeanReborn.LinearAlgebra.Lanczos ℝ (ℝ^[I]) k)
+theorem ritzValues_exact_of_breakdown [FiniteDimensional ℝ X] (A : X →ₗ[ℝ] X)
+    (hA : ∀ u v, inner ℝ (A u) v = inner ℝ u (A v)) (b : X) (hb : b ≠ 0) (k : ℕ)
+    (l : SciLeanReborn.LinearAlgebra.Lanczos ℝ X k)
     (hl : Impl.LinearAlgebra.lanczos (R := ℝ) A b k = l) (hs : l.steps < k)
     (cfg : SciLeanReborn.LinearAlgebra.Config ℝ) (htol : cfg.tol ≤ 0)
     (hc : (Impl.LinearAlgebra.schur (Impl.LinearAlgebra.LanczosCoeffs.ritzBlock
       l.toLanczosCoeffs) cfg).status = .converged)
     (i : Fin (Ritz.size l.toLanczosCoeffs.steps k)) :
-    ((Tensor.finvecEquiv (K := ℝ) (I := I) (X := ℝ)).conj A).charpoly.IsRoot
+    A.charpoly.IsRoot
       (Tensor.finvecEquiv (K := ℝ)
         (Impl.LinearAlgebra.LanczosCoeffs.ritzValues l.toLanczosCoeffs cfg)
         (Fin.castLE (Ritz.size_le l.toLanczosCoeffs.steps k) i)) := by

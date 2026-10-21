@@ -268,6 +268,26 @@ statements are derived in `SciLeanRebornTests/LinearAlgebraGeneral.lean` (`A.IsS
 `norm₂_eq_norm`, `finrank_tensor_real`), which also applies the three theorems at
 `ℝ^[I] × ℝ^[J]` and `ℝ^[I, J]`. `FiniteDimensional ℝ (ℝ^[I])` is a local instance (GAP(N26)).
 
+**s9 (the Arnoldi, Lanczos and Ritz Spec on a generic `X`).** Every `KrylovSpec.lean` theorem is
+stated at the same `X` and delegates in one line, with no `sorry` and only the standard axioms. The
+Impl is read on `WithLp 2 X` through `toLp`: the basis through `Arnoldi.basisL`, and the operator
+through `L2.lift` (`L2.liftLin`). The Theory is unchanged. The statements changed as follows.
+- `arnoldi_orthonormal` states orthonormality entry by entry,
+  `inner ℝ (a.vec i) (a.vec j) = if i = j then 1 else 0` for `i, j ≤ steps`, because Mathlib's
+  `Orthonormal` needs an `InnerProductSpace`.
+- `lanczos_eq_arnoldi`, `charpoly_lanczos_ritzBlock` and `Lanczos.ritzValues_exact_of_breakdown`
+  take the symmetry as `∀ u v, ⟪A u, v⟫ = ⟪u, A v⟫`.
+- `arnoldi_breakdown` and the two `ritzValues_exact_of_breakdown` take `[FiniteDimensional ℝ X]`
+  and use `LinearMap.charpoly A`.
+- The Ritz statements are at `Arnoldi ℝ X k` for any `X`.
+
+`arnoldiT_charpoly_dvd` (Spec) now holds on any finite dimensional inner product space. The
+`ℝ^[I]` Gram–Schmidt reading that GMRES uses is `Arnoldi.mgs_real_tensor`. The tests
+(`LinearAlgebraGeneral.lean`, section `KrylovSpec`) derive the former `ℝ^[I]` statements:
+`Orthonormal` through `orthonormal_iff_ite`, `A.IsSymmetric` directly, and the charpoly of
+`finvecEquiv.conj A` by `LinearEquiv.charpoly_conj` with the N26 instance. They also apply the
+theorems at `ℝ^[I] × ℝ^[J]` and `ℝ^[I, J]`, and check the axioms of all eleven with `#guard_msgs`.
+
 ## Phase 3: Quadrature, interpolation and tridiagonal values
 
 `ValueSpace` is gone (Phase 1); the mixins are in place in Quadrature, Interpolation and
