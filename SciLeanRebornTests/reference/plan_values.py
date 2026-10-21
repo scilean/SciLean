@@ -2984,3 +2984,19 @@ print("Arnoldi Complex64 non-Hermitian tridiagonal, k = 6: h.re (row-major 7 x 6
 print("  h.im =", [float(v) for v in AR_C_H.imag.ravel()])
 print("  eigenvalues of the Hermitian CG_C_H (Lanczos, R := Float, k = 8) =",
       [float(v) for v in np.linalg.eigvalsh(CG_C_H)])
+
+# Generalization plan, Phase 2: GMRES on `Complex64^[8]` (`SciLeanRebornTests/LinearAlgebraGeneral.lean`).
+# `numpy.linalg.solve(AR_C_G, CG_C_B)`, the solution of the non-Hermitian system of the Arnoldi test
+# (restarted GMRES with `K := Complex64`, with and without the diagonal right preconditioner
+# `M r = r / diag G`, and with `K := Float` on the real form, all converge to it); and the solution
+# of the cyclic shift system `A x = e_0`, `A e_j = j_unit e_{j+1}` (j < 3), `A e_3 = (0.6 + 0.8 j_unit) e_0`,
+# which is `e_3 / (0.6 + 0.8 j_unit) = (0.6 - 0.8 j_unit) e_3` (exact lucky breakdown).
+AR_C_X = np.linalg.solve(AR_C_G, CG_C_B)
+print("GMRES Complex64 non-Hermitian: x.re =", [float(v) for v in AR_C_X.real])
+print("  x.im =", [float(v) for v in AR_C_X.imag])
+print("  ‖b - G x‖ =", float(np.linalg.norm(CG_C_B - AR_C_G @ AR_C_X)))
+CYC = np.zeros((4, 4), dtype=complex)
+for j in range(3):
+    CYC[j + 1, j] = 1j
+CYC[0, 3] = 0.6 + 0.8j
+print("GMRES cyclic shift: x =", np.linalg.solve(CYC, np.array([1, 0, 0, 0], dtype=complex)).tolist())

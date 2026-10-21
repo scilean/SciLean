@@ -45,6 +45,13 @@ state types and the run-time tests.
     breakdown on a complex cyclic shift and `b = 0`;
   * `lanczos (R := Float)` on the Hermitian `Complex64^[8]` operator (the real form): the Ritz
     values are the eigenvalues, each once (the real Krylov space has dimension `8`).
+* `gmres`, `gmresInPlace`: the nonsymmetric block-diagonal product and the nonsymmetric Sylvester
+  operator against the flattened systems, without restart and with `restart = 5` (same status,
+  iterations and `matvecs`, `x` to `1e-12`); `K := Complex64` on a non-Hermitian operator (`x`
+  against `numpy.linalg.solve` to `1e-10`, with restart, with a diagonal right preconditioner,
+  `K := Float` on the real form); the rotated storage of one cycle (upper triangular, `|g[k]|` =
+  the recomputed residual of the iterate to `1e-12`, conjugation-sensitive); an exact lucky
+  breakdown on a complex cyclic shift.
 * `givensK`, the complex Givens rotation of the generalized GMRES: equal to `givens` bit for bit at
   `Float` (`±0`, tiny and huge inputs), unitary and zeroing at `Complex64`, without overflow at
   `1e300`.
@@ -691,39 +698,62 @@ def checkArnoldiComplex : IO Unit := do
 
 /-! #### GMRES on a product, a nested tensor and `Complex64^[I]` -/
 
-/-- `gmres (K := Float)` with `restart = 5` on the nonsymmetric block-diagonal product operator and
-on the nonsymmetric Sylvester operator, each against the same operator on the flattened vector:
-the same status, `iterations` and `matvecs`, and `x` within `1e-12`. -/
+/-- `gmres (K := Float)` without restart and with `restart = 5` on the nonsymmetric block-diagonal
+product operator and on the nonsymmetric Sylvester operator, each against the same operator on the
+flattened vector: the same status, `iterations` and `matvecs` (so the same number of cycles), and
+`x` within `1e-12`. The data are not borderline: with one iteration less the run stops with
+`maxIter` and a residual above `1.001` times the threshold (printed: `236733` and `3.2` without
+restart, `1.02` with restart `5`, far above the rounding differences of `1e-15`), and the final
+residual is below `0.999` times the threshold. -/
 def checkGMRESAgainstFlat : IO Unit := do
   let b : Float^[5] × Float^[7] :=
     (Tensor.ofFn fun i : Fin 5 => bEntry i.val, Tensor.ofFn fun j : Fin 7 => bEntry (5 + j.val))
   let bf : Float^[12] := Tensor.ofFn fun k : Fin 12 => bEntry k.val
-  let rp := gmres (K := Float) blockNSProd b 0 { KrylovConfig.ofDim 12 with rtol := 1e-10 }
-    (fun r => r) 5
-  let rf := gmres (K := Float) blockNSFlat bf 0 { KrylovConfig.ofDim 12 with rtol := 1e-10 }
-    (fun r => r) 5
-  IO.println s!"gmres product: status {repr rp.status}, iterations {rp.iterations} \
-    (flat {rf.iterations}), |x - x_flat| {prodDiff rp.x rf.x}"
-  expect "gmres product converged" (rp.status == .converged) s!"{repr rp.status}"
-  expect "gmres product = flat: status, iterations, matvecs" (rp.status == rf.status &&
-    rp.iterations == rf.iterations && rp.matvecs == rf.matvecs)
-    s!"{rp.iterations}, {rp.matvecs} vs {rf.iterations}, {rf.matvecs}"
-  expect "gmres product = flat: x within 1e-12" (prodDiff rp.x rf.x ≤ 1e-12)
-    s!"{prodDiff rp.x rf.x}"
   let B : Float^[6, 6] := Tensor.ofFn fun ij : Fin 6 × Fin 6 => sylvB (6 * ij.1.val + ij.2.val)
   let Bf : Float^[36] := Tensor.ofFn fun k : Fin 36 => sylvB k.val
-  let rm := gmres (K := Float) (sylvesterWith aEntNS) B 0
-    { KrylovConfig.ofDim 36 with rtol := 1e-10 } (fun r => r) 5
-  let rmf := gmres (K := Float) (sylvesterFlatWith aEntNS) Bf 0
-    { KrylovConfig.ofDim 36 with rtol := 1e-10 } (fun r => r) 5
-  IO.println s!"gmres nested: status {repr rm.status}, iterations {rm.iterations} \
-    (flat {rmf.iterations}), |x - x_flat| {nestDiff rm.x rmf.x}"
-  expect "gmres nested converged" (rm.status == .converged) s!"{repr rm.status}"
-  expect "gmres nested = flat: status, iterations, matvecs" (rm.status == rmf.status &&
-    rm.iterations == rmf.iterations && rm.matvecs == rmf.matvecs)
-    s!"{rm.iterations}, {rm.matvecs} vs {rmf.iterations}, {rmf.matvecs}"
-  expect "gmres nested = flat: x within 1e-12" (nestDiff rm.x rmf.x ≤ 1e-12)
-    s!"{nestDiff rm.x rmf.x}"
+  for restart in [0, 5] do
+    let rp := gmres (K := Float) blockNSProd b 0 { KrylovConfig.ofDim 12 with rtol := 1e-10 }
+      (fun r => r) restart
+    let rf := gmres (K := Float) blockNSFlat bf 0 { KrylovConfig.ofDim 12 with rtol := 1e-10 }
+      (fun r => r) restart
+    IO.println s!"gmres product restart {restart}: status {repr rp.status}, iterations \
+      {rp.iterations}, matvecs {rp.matvecs} (flat {rf.iterations}, {rf.matvecs}), \
+      |x - x_flat| {prodDiff rp.x rf.x}"
+    expect s!"gmres product restart {restart} converged" (rp.status == .converged)
+      s!"{repr rp.status}"
+    expect s!"gmres product restart {restart} = flat: status, iterations, matvecs"
+      (rp.status == rf.status && rp.iterations == rf.iterations && rp.matvecs == rf.matvecs)
+      s!"{rp.iterations}, {rp.matvecs} vs {rf.iterations}, {rf.matvecs}"
+    expect s!"gmres product restart {restart} = flat: x within 1e-12" (prodDiff rp.x rf.x ≤ 1e-12)
+      s!"{prodDiff rp.x rf.x}"
+    let rprev := gmres (K := Float) blockNSProd b 0
+      { rtol := 1e-10, maxIter := rp.iterations - 1 } (fun r => r) restart
+    IO.println s!"gmres product restart {restart}: residual after {rp.iterations - 1} iterations / \
+      threshold {rprev.residualNorm / (1e-10 * RNorm.rnorm b)}"
+    expect s!"gmres product restart {restart} not borderline" (rprev.status == .maxIter &&
+      rprev.residualNorm > 1.001 * 1e-10 * RNorm.rnorm b &&
+      rp.residualNorm < 0.999 * 1e-10 * RNorm.rnorm b) s!"{rprev.residualNorm}"
+    let rm := gmres (K := Float) (sylvesterWith aEntNS) B 0
+      { KrylovConfig.ofDim 36 with rtol := 1e-10 } (fun r => r) restart
+    let rmf := gmres (K := Float) (sylvesterFlatWith aEntNS) Bf 0
+      { KrylovConfig.ofDim 36 with rtol := 1e-10 } (fun r => r) restart
+    IO.println s!"gmres nested restart {restart}: status {repr rm.status}, iterations \
+      {rm.iterations}, matvecs {rm.matvecs} (flat {rmf.iterations}, {rmf.matvecs}), \
+      |x - x_flat| {nestDiff rm.x rmf.x}"
+    expect s!"gmres nested restart {restart} converged" (rm.status == .converged)
+      s!"{repr rm.status}"
+    expect s!"gmres nested restart {restart} = flat: status, iterations, matvecs"
+      (rm.status == rmf.status && rm.iterations == rmf.iterations && rm.matvecs == rmf.matvecs)
+      s!"{rm.iterations}, {rm.matvecs} vs {rmf.iterations}, {rmf.matvecs}"
+    expect s!"gmres nested restart {restart} = flat: x within 1e-12" (nestDiff rm.x rmf.x ≤ 1e-12)
+      s!"{nestDiff rm.x rmf.x}"
+    let rmprev := gmres (K := Float) (sylvesterWith aEntNS) B 0
+      { rtol := 1e-10, maxIter := rm.iterations - 1 } (fun r => r) restart
+    IO.println s!"gmres nested restart {restart}: residual after {rm.iterations - 1} iterations / \
+      threshold {rmprev.residualNorm / (1e-10 * RNorm.rnorm B)}"
+    expect s!"gmres nested restart {restart} not borderline" (rmprev.status == .maxIter &&
+      rmprev.residualNorm > 1.001 * 1e-10 * RNorm.rnorm B &&
+      rm.residualNorm < 0.999 * 1e-10 * RNorm.rnorm B) s!"{rmprev.residualNorm}"
 
 /-- `gmres (K := Complex64)` on the Hermitian operator of `checkComplex` (complex rotations):
 without restart and with `restart = 3`, it converges to `numpy.linalg.solve` (`CG_C_X`) within
@@ -747,6 +777,124 @@ def checkGMRESComplex : IO Unit := do
       { KrylovConfig.ofDim 8 with rtol := 1e-12 } (fun r _ => r) restart
     expect s!"gmres Complex64 restart {restart}: in-place = pure"
       (sameStats rin r && RNorm.rnorm (rin.x - r.x) == 0)
+
+/-- The solution `numpy.linalg.solve(G, b)` of the non-Hermitian system `nonHerm x = cB`
+(`reference/plan_values.py`, `AR_C_X`). -/
+def gXre : List Float := [1.5725590399480458, 2.4668742558923107, 2.921189286103572,
+  3.2573524030471033, 3.378332791788966, 3.488703513242727, 3.465860992232984, 3.300866983706995]
+
+/-- The imaginary parts of `numpy.linalg.solve(G, b)`. -/
+def gXim : List Float := [-1.717986977110129, -1.674304538258516, -1.2855807455898014,
+  -0.17778784577568663, -0.2706699869087877, -0.3583932138034527, 0.5479216439057237,
+  0.45305182662516696]
+
+/-- The largest deviation of `x` from `numpy.linalg.solve(G, b)`. -/
+def gDev (x : Complex64^[8]) : Float :=
+  (List.finRange 8).foldl (fun m i =>
+    max m (max (x[i].re - gXre[i.val]!).abs (x[i].im - gXim[i.val]!).abs)) 0
+
+/-- The diagonal right preconditioner `M r = r / diag G` of `nonHerm`. -/
+def diagPre (r : Complex64^[8]) : Complex64^[8] :=
+  Tensor.ofFn fun i : Fin 8 => r[i] / dEnt i.val
+
+/-- The entry `(i, j)` of the flat Hessenberg storage of `Impl.LinearAlgebra.GMRES.Storage` (`0` outside). -/
+def hEntC {m : ℕ} (a : Vector Complex64 ((m + 1) * m)) (i j : ℕ) : Complex64 :=
+  if h : i < m + 1 ∧ j < m then a[Impl.LinearAlgebra.QR.flatIdx (m + 1) m i j h.1 h.2]
+  else ⟨0, 0⟩
+
+/-- One GMRES cycle of length `m = 6` of `nonHerm` from `r₀ = b` (`Impl.LinearAlgebra.GMRES.start`, then `Impl.LinearAlgebra.GMRES.cycle`
+with the threshold `-1` and `fuel` steps), `K := Complex64`. -/
+def gmresCycleC (fuel : ℕ) :
+    Impl.LinearAlgebra.GMRES.Storage Float Complex64 (Complex64^[8]) 6 × ℕ × ℕ × Option Status :=
+  let s := Impl.LinearAlgebra.GMRES.start (Impl.LinearAlgebra.GMRES.Storage.zero (R := Float) (K := Complex64) (X := Complex64^[8]) 6) cB
+    (RNorm.rnorm cB)
+  Impl.LinearAlgebra.GMRES.cycle (fun x _ => nonHerm x) (fun r _ => r) (-1) fuel 0 s
+
+/-- `gmres (K := Complex64)` on the non-Hermitian operator `nonHerm`:
+* it converges to `numpy.linalg.solve` (`AR_C_X`) within `1e-10` without restart, with `restart =
+  3`, with the diagonal right preconditioner `diagPre`, and with `K := Float` (the real form on
+  `ℝ^{16}`), the recomputed residual within twice the threshold; the in-place form is the pure one
+  bit for bit;
+* the rotated storage of a cycle without restart (`GMRES.cycle` from `GMRES.start`, length `6`,
+  no stopping): `H̄` is upper triangular, `h[j + 1, j] = 0` exactly (the entries below the
+  diagonal too), and after `k` steps `|g[k]|` is the recomputed `‖b - A xₖ‖` of the iterate
+  `xₖ = V y` (`y` the back substitution of the rotated block) to `1e-12`; this fails under a wrong
+  conjugation convention (of the rotation or of the inner product);
+* an exact lucky breakdown on a complex cyclic shift: `A eⱼ = i eⱼ₊₁` (`j < 3`),
+  `A e₃ = (0.6 + 0.8 i) e₀`, `b = e₀`: after `4` iterations the status is `converged` and
+  `x = (0.6 - 0.8 i) e₃` to `1e-14`. -/
+def checkGMRESNonHermitian : IO Unit := do
+  let thr := 1e-12 * RNorm.rnorm cB
+  let cfg : KrylovConfig Float := { KrylovConfig.ofDim 8 with rtol := 1e-12 }
+  for restart in [0, 3] do
+    let r := gmres (K := Complex64) nonHerm cB 0 cfg (fun r => r) restart
+    IO.println s!"gmres Complex64 non-Hermitian restart {restart}: status {repr r.status}, \
+      iterations {r.iterations}, matvecs {r.matvecs}, |x - numpy| {e15 (gDev r.x)} (units of 1e-15)"
+    expect s!"gmres Complex64 non-Hermitian restart {restart} converged" (r.status == .converged)
+      s!"{repr r.status}"
+    expect s!"gmres Complex64 non-Hermitian restart {restart}: x = numpy.linalg.solve to 1e-10"
+      (gDev r.x ≤ 1e-10) s!"{gDev r.x}"
+    let res := RNorm.rnorm (cB - nonHerm r.x)
+    expect s!"gmres Complex64 non-Hermitian restart {restart}: residual within the threshold"
+      (res ≤ 2 * thr) s!"{res}"
+    let rin := gmresInPlace (K := Complex64) (fun x _ => nonHerm x) cB 0 cfg (fun r _ => r) restart
+    expect s!"gmres Complex64 non-Hermitian restart {restart}: in-place = pure"
+      (sameStats rin r && RNorm.rnorm (rin.x - r.x) == 0)
+  -- the diagonal right preconditioner
+  let rp := gmres (K := Complex64) nonHerm cB 0 cfg diagPre 0
+  IO.println s!"gmres Complex64 non-Hermitian preconditioned: status {repr rp.status}, iterations \
+    {rp.iterations}, |x - numpy| {e15 (gDev rp.x)} (units of 1e-15)"
+  expect "gmres Complex64 non-Hermitian preconditioned converged" (rp.status == .converged)
+    s!"{repr rp.status}"
+  expect "gmres Complex64 non-Hermitian preconditioned: x = numpy.linalg.solve to 1e-10"
+    (gDev rp.x ≤ 1e-10) s!"{gDev rp.x}"
+  expect "gmres Complex64 non-Hermitian preconditioned: residual within the threshold"
+    (RNorm.rnorm (cB - nonHerm rp.x) ≤ 2 * thr) s!"{RNorm.rnorm (cB - nonHerm rp.x)}"
+  let r0 := gmres (K := Complex64) nonHerm cB 0 cfg (fun r => r) 0
+  expect "gmres Complex64 non-Hermitian: the preconditioner changes the iteration"
+    (rp.iterations ≠ r0.iterations || RNorm.rnorm (rp.x - r0.x) ≠ 0)
+  -- the real form `K := Float`
+  let rr := gmres (K := Float) nonHerm cB 0 { KrylovConfig.ofDim 16 with rtol := 1e-12 }
+    (fun r => r) 0
+  IO.println s!"gmres Complex64 (K := Float): status {repr rr.status}, iterations {rr.iterations}, \
+    |x - numpy| {e15 (gDev rr.x)} (units of 1e-15)"
+  expect "gmres Complex64 (K := Float) converged" (rr.status == .converged) s!"{repr rr.status}"
+  expect "gmres Complex64 (K := Float): x = numpy.linalg.solve to 1e-10" (gDev rr.x ≤ 1e-10)
+    s!"{gDev rr.x}"
+  expect "gmres Complex64: K := Complex64 and K := Float give the same x to 1e-10"
+    (cDiff r0.x rr.x ≤ 1e-10) s!"{cDiff r0.x rr.x}"
+  -- the rotated storage of one cycle
+  let (s6, steps, cols, out) := gmresCycleC 6
+  expect "gmres cycle Complex64: 6 steps, 6 columns, budget used up"
+    (steps == 6 && cols == 6 && out == some .maxIter) s!"{steps}, {cols}, {repr out}"
+  let lower := (List.finRange 7).all fun i => (List.finRange 6).all fun j =>
+    i.val ≤ j.val || ((hEntC s6.h i.val j.val).re == 0 && (hEntC s6.h i.val j.val).im == 0)
+  expect "gmres cycle Complex64: rotated H̄ is upper triangular, h[j + 1, j] = 0" lower
+  for kf in List.finRange 6 do
+    have hk := kf.isLt
+    let k := kf.val + 1
+    let (sk, stepsk, colsk, _) := gmresCycleC k
+    let y := Impl.LinearAlgebra.GMRES.backSolve (min colsk 6) (Nat.min_le_right _ _) sk.h sk.g
+    let xk : Complex64^[8] := Impl.LinearAlgebra.GMRES.combine (min colsk 6) (Nat.min_le_right _ _) sk.basis y
+    let res := RNorm.rnorm (cB - nonHerm xk)
+    let gk : Float := RCOps.cabs (sk.g[(⟨k, by omega⟩ : Fin 7)])
+    IO.println s!"gmres cycle Complex64 step {k}: |g[{k}]| {gk}, ‖b - A x_{k}‖ {res}"
+    expect s!"gmres cycle Complex64 step {k}: |g[{k}]| = ‖b - A xₖ‖ to 1e-12"
+      (stepsk == k && (gk - res).abs ≤ 1e-12) s!"{gk} vs {res}"
+  -- an exact lucky breakdown on the complex cyclic shift
+  let e0 : Complex64^[4] := Tensor.ofFn fun i : Fin 4 =>
+    if i.val = 0 then (⟨1, 0⟩ : Complex64) else ⟨0, 0⟩
+  let rc := gmres (K := Complex64) cyclic e0 0 { rtol := 1e-12, maxIter := 10 } (fun r => r) 0
+  IO.println s!"gmres cyclic shift: status {repr rc.status}, iterations {rc.iterations}, \
+    matvecs {rc.matvecs}, residualNorm {rc.residualNorm}"
+  expect "gmres cyclic shift: lucky breakdown at the 4th step, converged"
+    (rc.status == .converged && rc.iterations == 4 && rc.matvecs == 6)
+    s!"{repr rc.status}, {rc.iterations}, {rc.matvecs}"
+  expect "gmres cyclic shift: x = (0.6 - 0.8 i) e₃ to 1e-14"
+    ((List.finRange 4).all fun i =>
+      let want : Complex64 := if i.val = 3 then ⟨0.6, -0.8⟩ else ⟨0, 0⟩
+      (rc.x[i].re - want.re).abs ≤ 1e-14 && (rc.x[i].im - want.im).abs ≤ 1e-14)
+  expect "gmres cyclic shift: residualNorm ≤ 1e-14" (rc.residualNorm ≤ 1e-14) s!"{rc.residualNorm}"
 
 /-! #### The complex Givens rotation `givensK`
 
@@ -825,5 +973,6 @@ def run : IO Unit := do
   checkGivensK
   checkGMRESAgainstFlat
   checkGMRESComplex
+  checkGMRESNonHermitian
 
 end SciLeanRebornTests.LinearAlgebraGeneral
