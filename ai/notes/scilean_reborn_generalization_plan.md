@@ -10,6 +10,11 @@ Written 2026-10-21, after the port to NumLean `2be7e9c` (`66d6471`, the `Buffer`
 resumes on the generalized API after this plan. Phase 1 wrote the public API as a skeleton and
 stopped for the owner's review.
 
+**State after Phase 2 (done).** CG, GMRES, Arnoldi, Lanczos and the Ritz values run on a general `X`
+with the skeleton signatures (`KrylovConfig`, `K` named at the call, bases `Array X`), and every Krylov
+Spec theorem is stated at a generic `AdjointSpace` `X` with `norm₂`; the skeleton's `LinearAlgebra`
+section is deleted (21 `sorry` bodies left). The details and benchmarks are under Phase 2 below.
+
 **State after Phase 1 (done, reviewed 2026-10-21, owner: "Proceed to Phase 2").** `ValueSpace` is
 deleted; its use sites carry the NumLean mixins they use. The library keeps its working `R^[I]` entry
 points; the reviewed signatures are in `SciLeanRebornTests/Generalization/Skeleton.lean` (namespace
@@ -94,6 +99,11 @@ These supersede the original recommendations of the questions below (kept for th
    `rnorm (a • v) = |a| rnorm v` (`hsmul`). `Theory/` stays Mathlib-only and is reached through the
    bridge (`open scoped NumLean.Bridge`). No `WithLp`, no new `Norm2` class: the L2 norm is the
    inner-induced `norm₂`, the computable norm is `RNorm`. `ℝ^[I]` stays an instance of every statement.
+   **As built in Phase 2:** the unchanged Mathlib-only `Theory/` is applied at `WithLp 2 X` (NumLean's
+   scoped instances) through the transport lemmas of `LinearAlgebra/Internal/Spec/L2.lean`; `WithLp`
+   stays inside `Internal/Spec` proofs, never in a public statement or an Impl. Later areas that need
+   a Theory on a generic `X` (ODE, optimization) reuse this pattern, and a `Theory/` definition that
+   only needs `Inner` is weakened to `[AddCommGroup E] [Module ℝ E] [Inner ℝ E]` (as `energyNorm`).
 2. **Krylov scalar (Q2).** `{R K} [RCOps R K]` for CG, GMRES, Arnoldi; Lanczos real only. `K` cannot
    be inferred: the call site names it, `cg (K := Float) …`, `lanczos (R := Float) …`.
 3. **Error norm (Q3).** `ErrorNorm R X` is a **trailing argument** of the adaptive solvers, `errorNorm`,
@@ -404,6 +414,9 @@ Q1 results.
 
 ## Phase 7: Examples, documentation, benchmarks, downstream notes
 
+- Documentation leftover of Phase 2: the section docstring of `LinearAlgebra/Krylov.lean` (line 35)
+  still says the theorems take `A : ℝ^[I] →ₗ[ℝ] ℝ^[I]`; they are at a generic `X`. Public files are
+  never changed by a step, so this is a `decision` for the documentation pass.
 - Examples (`SciLeanReborn/Examples` or tests): a Navier–Stokes-like product state `(u, p)` through
   GMRES and the explicit ODE solver; a complex Schrödinger toy model.
 - `design.md` §12: N20–N25 stay listed as future NumLean requests (settled 9), each with the local
