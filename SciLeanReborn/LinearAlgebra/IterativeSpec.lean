@@ -23,10 +23,9 @@ public import Mathlib.LinearAlgebra.Matrix.Symmetric
 /-!
 # Linear algebra: Iterative, specification
 
-All statements are at `R := ℝ`, except where a statement says otherwise: the CG statements are at
-`K := ℝ` on a generic state type `X` with an `AdjointSpace ℝ X` inner product and norms `norm₂`,
-the GMRES statement at `K := ℝ` on `ℝ^[I]`, and `cgInPlace_eq` and `gmresInPlace_eq` at any `R`,
-`K` and `X`. Matrices go through
+All statements are at `R := ℝ`, except where a statement says otherwise: the CG and GMRES
+statements are at `K := ℝ` on a generic state type `X` with an `AdjointSpace ℝ X` inner product and
+norms `norm₂`, and `cgInPlace_eq` and `gmresInPlace_eq` at any `R`, `K` and `X`. Matrices go through
 `Tensor.matrixEquiv (K := ℝ)`, which reads a `ℝ^[I, I]` as a `Matrix (Fin nI) (Fin nI) ℝ`, and
 through Mathlib's predicates.
 
@@ -40,8 +39,6 @@ namespace SciLeanReborn.LinearAlgebra
 open NumLean
 
 variable {R : Type} {Rs : Type} [RealModelOps R Rs]
-variable {I : Type} {nI : ℕ} [IndexType I nI]
-variable {J : Type} {nJ : ℕ} [IndexType J nJ]
 
 /-! ### Krylov solvers
 
@@ -72,7 +69,7 @@ theorem gmresInPlace_eq {K : Type} [RCOps R K] {X : Type} [AddGroupOps X] [SMul 
   obtain rfl : M = fun r _ => Mp r := funext fun r => funext (hM r)
   rfl
 
-/-! The CG statements are at a state type `X` with NumLean's law class of an inner product
+/-! The CG and GMRES statements are at a state type `X` with NumLean's law class of an inner product
 (generalization plan, settled 1): `[NormedAddCommGroup X] [NormedSpace ℝ X]` (the topology),
 `[Inner ℝ X] [AdjointSpace ℝ X]` (the inner product `⟪·, ·⟫` and its laws) and
 `[Axpy ℝ X] [LawfulAxpy ℝ X]` (the fused update of the Impl). Norms are the L2 norm
@@ -137,25 +134,26 @@ theorem cg_error_le [FiniteDimensional ℝ X] (A : X →ₗ[ℝ] X)
         energyNorm A (x0 - xstar) :=
   Spec.LinearAlgebra.cg_error_le A hA μ L hμ hlow hup b x0 xstar hstar cfg r hr
 
-end CGOnX
-
 /-- GMRES minimizes the residual: for a linear `A`, without preconditioning and without a
 restart within the run (`restart = 0` or `iterations ≤ restart`), the returned `x` lies in
-`x₀ + K_k(A, r₀)` with `k = iterations` and `r₀ = b - A x₀`, and minimizes `‖b - A y‖` over it.
+`x₀ + K_k(A, r₀)` with `k = iterations` and `r₀ = b - A x₀`, and minimizes `‖b - A y‖₂` over it
+(`‖·‖₂ = norm₂ ℝ`).
 For every status (after a breakdown `x` minimizes over the smaller space, which gives the same
 minimum).
 Proof: medium (`Spec.LinearAlgebra.gmres_minimizes`: `gmres` at `ℝ` is the Mathlib-only
-recurrence `gmresT` (`gmres_real`); without a restart within the run its result is that of the
+recurrence `gmresT` on `WithLp 2 X` (`gmres_real`); without a restart within the run its result is that of the
 first cycle (`gmresT_minimizes`), whose invariant (`GmresInv`, `cycleT_post`) holds the Arnoldi
 relation in the basis `U` rotated by the Givens rotations, `A vₗ = Σ_{i ≤ l} Rᵢₗ Uᵢ` with `R`
 upper triangular, and `r₀ = Σᵢ gᵢ Uᵢ`; back substitution solves `R y = g` (`backSolveT_spec`), so
 the residual is one term `gₜ Uₜ` of the last basis vector (`0` after a lucky breakdown with
 `rⱼⱼ ≠ 0`), orthogonal to `A K_k`, and Pythagoras gives the minimum (`GmresPost.minimizes`)). -/
-theorem gmres_minimizes (A : ℝ^[I] →ₗ[ℝ] ℝ^[I]) (b x0 : ℝ^[I]) (cfg : KrylovConfig ℝ)
-    (restart : ℕ) (r : Result ℝ (ℝ^[I])) (hr : gmres (K := ℝ) A b x0 cfg (fun v => v) restart = r)
+theorem gmres_minimizes (A : X →ₗ[ℝ] X) (b x0 : X) (cfg : KrylovConfig ℝ) (restart : ℕ)
+    (r : Result ℝ X) (hr : gmres (K := ℝ) A b x0 cfg (fun v => v) restart = r)
     (hrestart : restart = 0 ∨ r.iterations ≤ restart) :
     r.x - x0 ∈ krylov A (b - A x0) r.iterations ∧
-      ∀ y ∈ krylov A (b - A x0) r.iterations, ‖b - A r.x‖ ≤ ‖b - A (x0 + y)‖ :=
+      ∀ y ∈ krylov A (b - A x0) r.iterations, norm₂ ℝ (b - A r.x) ≤ norm₂ ℝ (b - A (x0 + y)) :=
   Spec.LinearAlgebra.gmres_minimizes A b x0 cfg restart r hr hrestart
+
+end CGOnX
 
 end SciLeanReborn.LinearAlgebra

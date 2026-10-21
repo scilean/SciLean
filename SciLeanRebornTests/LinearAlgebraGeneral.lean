@@ -66,6 +66,9 @@ state types and the run-time tests.
   polynomial of `finvecEquiv.conj A` through the `GAP(N26)` instance and
   `LinearEquiv.charpoly_conj`) and apply them at `ℝ^[I] × ℝ^[J]` and `ℝ^[I, J]`, and
   `#guard_msgs` checks the axioms of all eleven.
+* `gmres_minimizes` is stated at the same generic `X` with `norm₂`: an `example` derives the former
+  `ℝ^[I]` statement with `‖·‖` (`norm₂_eq_norm`), others apply it at `ℝ^[I] × ℝ^[J]` and
+  `ℝ^[I, J]`, and `#guard_msgs` checks its axioms.
 -/
 
 namespace SciLeanRebornTests.LinearAlgebraGeneral
@@ -363,6 +366,59 @@ Quot.sound]
 -/
 #guard_msgs (whitespace := lax) in
 #print axioms SciLeanReborn.LinearAlgebra.cg_error_le
+
+/-! ### The GMRES statement on `X`
+
+`gmres_minimizes` is stated on the same generic `AdjointSpace` `X`, with `norm₂ ℝ`. The `example`s
+derive the former `ℝ^[I]` statement with the Mathlib norm (`norm₂_eq_norm`) and apply the theorem
+at `ℝ^[I] × ℝ^[J]` (the L2 norm of the product, not its max norm) and `ℝ^[I, J]`. -/
+
+section GMRESSpec
+
+variable {I J : Type} {nI nJ : ℕ} [IndexType I nI] [IndexType J nJ]
+
+/-- The former `ℝ^[I]` statement of `gmres_minimizes`, with the Mathlib norm of `ℝ^[I]`. -/
+example (A : ℝ^[I] →ₗ[ℝ] ℝ^[I]) (b x0 : ℝ^[I]) (cfg : KrylovConfig ℝ) (restart : ℕ)
+    (r : Result ℝ (ℝ^[I])) (hr : gmres (K := ℝ) A b x0 cfg (fun v => v) restart = r)
+    (hrestart : restart = 0 ∨ r.iterations ≤ restart) :
+    r.x - x0 ∈ krylov A (b - A x0) r.iterations ∧
+      ∀ y ∈ krylov A (b - A x0) r.iterations, ‖b - A r.x‖ ≤ ‖b - A (x0 + y)‖ := by
+  obtain ⟨h1, h2⟩ := gmres_minimizes A b x0 cfg restart r hr hrestart
+  refine ⟨h1, fun y hy => ?_⟩
+  have h := h2 y hy
+  rwa [norm₂_eq_norm, norm₂_eq_norm] at h
+
+/-- `gmres_minimizes` at the product `ℝ^[I] × ℝ^[J]`, in the L2 norm `norm₂ ℝ` of the product. -/
+example (A : (ℝ^[I] × ℝ^[J]) →ₗ[ℝ] (ℝ^[I] × ℝ^[J])) (b x0 : ℝ^[I] × ℝ^[J])
+    (cfg : KrylovConfig ℝ) (restart : ℕ) (r : Result ℝ (ℝ^[I] × ℝ^[J]))
+    (hr : gmres (K := ℝ) A b x0 cfg (fun v => v) restart = r)
+    (hrestart : restart = 0 ∨ r.iterations ≤ restart) :
+    r.x - x0 ∈ krylov A (b - A x0) r.iterations ∧
+      ∀ y ∈ krylov A (b - A x0) r.iterations,
+        norm₂ ℝ (b - A r.x) ≤ norm₂ ℝ (b - A (x0 + y)) :=
+  gmres_minimizes A b x0 cfg restart r hr hrestart
+
+/-- `gmres_minimizes` at the nested `ℝ^[I, J]`, with its Mathlib norm. -/
+example (A : ℝ^[I, J] →ₗ[ℝ] ℝ^[I, J]) (b x0 : ℝ^[I, J]) (cfg : KrylovConfig ℝ) (restart : ℕ)
+    (r : Result ℝ (ℝ^[I, J])) (hr : gmres (K := ℝ) A b x0 cfg (fun v => v) restart = r)
+    (hrestart : restart = 0 ∨ r.iterations ≤ restart) :
+    r.x - x0 ∈ krylov A (b - A x0) r.iterations ∧
+      ∀ y ∈ krylov A (b - A x0) r.iterations, ‖b - A r.x‖ ≤ ‖b - A (x0 + y)‖ := by
+  obtain ⟨h1, h2⟩ := gmres_minimizes A b x0 cfg restart r hr hrestart
+  refine ⟨h1, fun y hy => ?_⟩
+  have h := h2 y hy
+  rwa [norm₂_eq_norm, norm₂_eq_norm] at h
+
+end GMRESSpec
+
+/-! `gmres_minimizes` depends only on the standard axioms (no `sorryAx`). -/
+
+/--
+info: 'SciLeanReborn.LinearAlgebra.gmres_minimizes' depends on axioms: [propext,
+Classical.choice, Quot.sound]
+-/
+#guard_msgs (whitespace := lax) in
+#print axioms SciLeanReborn.LinearAlgebra.gmres_minimizes
 
 /-! ### The Arnoldi, Lanczos and Ritz statements on `X`
 

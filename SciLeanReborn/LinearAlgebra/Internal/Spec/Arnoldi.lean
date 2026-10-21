@@ -34,8 +34,8 @@ mirror: the basis `Vector X (k + 1)` through `basisV` (entry `i` for `i ≤ k`, 
   `toLp`), the matrix `matrixEquiv h` (through `matrixEquiv_hMatrix`) and `steps` of
   `Impl.LinearAlgebra.arnoldi A b k` are those of `arnoldiT (lift A) (toLp b) k`.
 
-`mgs_real_tensor` is the same loop at `X := ℝ^[I]` against `mgsT` on `E := ℝ^[I]`
-(`inner_eq_inner_tensor`, GAP(N16)), for the GMRES Spec, which stays at `ℝ^[I]`.
+`mgs_real` is shared with the GMRES Spec (`Spec/GMRES.lean`), which reads its storage through the
+same `basisL`, `basisV` and `hV`.
 
 The base theorems `arnoldi_orthonormal`, `arnoldi_span`, `arnoldi_relation` and
 `arnoldi_breakdown` are stated here exactly as in the base file (with `Impl.LinearAlgebra.Arnoldi.vec`
@@ -147,38 +147,6 @@ theorem matrixEquiv_hMatrix (h : Vector ℝ ((k + 1) * k)) :
     h[Impl.LinearAlgebra.QR.flatIdx (k + 1) k ij.1 ij.2 ij.1.2 ij.2.2]) (i, j)
   simp only [Matrix.of_apply, hV, i.2, j.2, and_self, ↓reduceDIte]
   exact this
-
-/-! ### The Gram–Schmidt loop at `ℝ^[I]` (GMRES) -/
-
-section Tensor
-
-variable {I : Type} {nI : ℕ} [IndexType I nI]
-
-/-- The Gram–Schmidt loop `mgs` at `ℝ` on `ℝ^[I]` is `mgsT` on `E := ℝ^[I]`, for every basis, `w`
-and storage. The GMRES Spec (at `ℝ^[I]`) uses it; Arnoldi uses the generic `mgs_real`.
-Proof: routine (`LU.forAllIn'_rco_mprod`, `LU.forAllIn'_rco_result` with the invariant: the state
-read through `hV` is the fold of `mgsStepT` over `List.range i`; `inner_eq_inner_tensor`,
-`CG.axpy_eq_add_smul`, `hV_set`). -/
-theorem mgs_real_tensor (j : ℕ) (hj : j < k) (basis : Vector (ℝ^[I]) (k + 1)) (w : ℝ^[I])
-    (h : Vector ℝ ((k + 1) * k)) :
-    ((Impl.LinearAlgebra.Arnoldi.mgs (K := ℝ) j hj basis w h).1,
-        hV (Impl.LinearAlgebra.Arnoldi.mgs (K := ℝ) j hj basis w h).2) =
-      mgsT j (basisV basis) w (hV h) := by
-  unfold Impl.LinearAlgebra.Arnoldi.mgs mgsT
-  simp only [Id.run]
-  rw [LU.forAllIn'_rco_mprod]
-  refine LU.forAllIn'_rco_result 0 (j + 1) (Nat.zero_le _) _ _
-    (fun i (s : MProd (ℝ^[I]) (Vector ℝ ((k + 1) * k))) =>
-      (s.fst, hV s.snd) = (List.range i).foldl (mgsStepT j (basisV basis)) (w, hV h))
-    (fun s => (s.fst, hV s.snd) = (List.range (j + 1)).foldl (mgsStepT j (basisV basis)) (w, hV h))
-    rfl ?_ (fun s hs => hs)
-  intro i hi s hs
-  have hi' : i < j + 1 := (Std.Rco.mem_iff.mp hi).2
-  rw [List.range_succ, List.foldl_append, List.foldl_cons, List.foldl_nil, ← hs]
-  simp only [LU.id_pure, mgsStepT, basisV, show i < k + 1 by omega, ↓reduceDIte,
-    inner_eq_inner_tensor, hV_set, CG.axpy_eq_add_smul, neg_smul, ← sub_eq_add_neg]
-
-end Tensor
 
 /-! ### The kernels at `ℝ` on `X` -/
 

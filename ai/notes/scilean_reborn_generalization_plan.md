@@ -282,11 +282,24 @@ through `L2.lift` (`L2.liftLin`). The Theory is unchanged. The statements change
 - The Ritz statements are at `Arnoldi ℝ X k` for any `X`.
 
 `arnoldiT_charpoly_dvd` (Spec) now holds on any finite dimensional inner product space. The
-`ℝ^[I]` Gram–Schmidt reading that GMRES uses is `Arnoldi.mgs_real_tensor`. The tests
+`ℝ^[I]` Gram–Schmidt reading that GMRES used then was `Arnoldi.mgs_real_tensor` (deleted in s10). The tests
 (`LinearAlgebraGeneral.lean`, section `KrylovSpec`) derive the former `ℝ^[I]` statements:
 `Orthonormal` through `orthonormal_iff_ite`, `A.IsSymmetric` directly, and the charpoly of
 `finvecEquiv.conj A` by `LinearEquiv.charpoly_conj` with the N26 instance. They also apply the
 theorems at `ℝ^[I] × ℝ^[J]` and `ℝ^[I, J]`, and check the axioms of all eleven with `#guard_msgs`.
+
+**s10 (the GMRES Spec on a generic `X`).** `gmres_minimizes` is stated at the same `X`, with
+`norm₂ ℝ (b - A r.x) ≤ norm₂ ℝ (b - A (x0 + y))`, and delegates in one line, with no `sorry` and
+only the standard axioms. `Spec/GMRES.lean` reads the storage on `WithLp 2 X` (`storeN`, the basis
+through `Arnoldi.basisL`) and re-proves `zero_real`, `start_real`, `step_real` (through the generic
+`Arnoldi.mgs_real`), `cycle_real`, `combine_real` (through `toLp`, `List.foldl_hom`), `outer_real`
+and `gmres_real` (iterate through `ofLp`, `residualNorm = norm₂ ℝ (b - A x)`) against the
+unchanged `gmresT` for `L2.lift A` and `L2.lift M`; `applyRotations_real`, `rotate_real` and
+`backSolve_real` hold no state vector and are unchanged. `Arnoldi.mgs_real_tensor` is deleted. The
+`RootFinding` statements calling `gmres` at `ℝ^[I]` are unchanged. The tests (section `GMRESSpec`)
+derive the former `ℝ^[I]` statement with `‖·‖` by `norm₂_eq_norm`, apply the theorem at
+`ℝ^[I] × ℝ^[J]` and `ℝ^[I, J]`, and check its axioms with `#guard_msgs`. All Krylov statements of
+the plan are now at a generic `AdjointSpace` `X`.
 
 ## Phase 3: Quadrature, interpolation and tridiagonal values
 
