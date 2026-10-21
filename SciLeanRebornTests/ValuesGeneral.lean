@@ -19,8 +19,11 @@ the `AddGroupOps Y` of the implementation. This module has `example`s that
   `hcont` as hypotheses (a continuous seminorm): the former `ℝ^[J]` statement with `‖·‖`, the laws
   proved at `ℝ^[I] × ℝ^[J]` (L2) and `ℂ^[I]`, and the theorem applied at `ℝ^[I] × ℝ^[J]`, `ℝ^[I, J]`
   and `ℂ^[I]`;
+* `Rule.gaussLegendre_composite_error_le`, with the same laws: the former `ℝ^[J]` statement with
+  `‖·‖`, and the theorem applied at `ℝ^[I] × ℝ^[J]`, `ℝ^[I, J]` and `ℂ^[I]`;
 * `#guard_msgs` check the axioms of the generalized public theorems (only `propext`,
-  `Classical.choice`, `Quot.sound`).
+  `Classical.choice`, `Quot.sound`, plus `sorryAx` for the Gauss–Legendre bound, through the one
+  `Proof: hard` Theory theorem).
 -/
 
 namespace SciLeanRebornTests.ValuesGeneral
@@ -305,17 +308,85 @@ example (m : ℕ) (hm : 0 < m) (f : ℝ → ℝ^[I, J]) (a b : ℝ) (hab : a ≤
 theorem rnorm_eq_norm_complex (w : ℂ^[I]) : RNorm.rnorm w = ‖w‖ :=
   (LawfulRNormOver.requiv_eq (R := ℝ) (E := ℂ^[I]) _).symm
 
+theorem rnorm_add_complex (u v : ℂ^[I]) :
+    RNorm.rnorm (u + v) ≤ RNorm.rnorm u + RNorm.rnorm v :=
+  LawfulNormedAddGroupOps.rnorm_add_le u v
+
+theorem rnorm_smul_complex (c : ℝ) (v : ℂ^[I]) : RNorm.rnorm (c • v) = |c| * RNorm.rnorm v := by
+  simp only [rnorm_eq_norm_complex]; rw [norm_smul, Real.norm_eq_abs]
+
+theorem rnorm_cont_complex : Continuous (RNorm.rnorm : ℂ^[I] → ℝ) := by
+  have : (RNorm.rnorm : ℂ^[I] → ℝ) = fun w => ‖w‖ := funext rnorm_eq_norm_complex
+  rw [this]; exact continuous_norm
+
 example (m : ℕ) (hm : 0 < m) (f : ℝ → ℂ^[I]) (a b : ℝ) (hab : a ≤ b)
     (hf : ContDiffOn ℝ 2 f (Set.Icc a b)) (M : ℝ)
     (hM : ∀ x ∈ Set.Icc a b, RNorm.rnorm (iteratedDeriv 2 f x) ≤ M) :
     RNorm.rnorm (Rule.trapezoid.composite m f a b - ∫ x in a..b, f x) ≤
       (b - a) * ((b - a) / m) ^ 2 / 12 * M :=
-  Rule.trapezoid_composite_error_le (fun u v => LawfulNormedAddGroupOps.rnorm_add_le u v)
-    (fun c v => by simp only [rnorm_eq_norm_complex]; rw [norm_smul, Real.norm_eq_abs])
-    (by have : (RNorm.rnorm : ℂ^[I] → ℝ) = fun w => ‖w‖ := funext rnorm_eq_norm_complex
-        rw [this]; exact continuous_norm) m hm f a b hab hf M hM
+  Rule.trapezoid_composite_error_le rnorm_add_complex rnorm_smul_complex rnorm_cont_complex m hm f
+    a b hab hf M hM
 
 end Trapezoid
+
+/-! ### The composite Gauss–Legendre bound
+
+`Rule.gaussLegendre_composite_error_le` is stated in `RNorm.rnorm` at a generic `Y` with the same
+three laws as the trapezoid bound, and is applied with the laws proved above. At `ℝ^[J]` the former
+statement with `‖·‖` follows. -/
+
+section Gauss
+
+open SciLeanReborn.Spec.LinearAlgebra
+
+example (n m : ℕ) (hn : 0 < n) (hm : 0 < m) (f : ℝ → ℝ^[J]) (a b : ℝ) (hab : a ≤ b)
+    (hf : ContDiffOn ℝ (2 * n) f (Set.Icc a b)) (M : ℝ)
+    (hM : ∀ x ∈ Set.Icc a b, ‖iteratedDeriv (2 * n) f x‖ ≤ M) :
+    ∃ C δ₀ : ℝ, 0 < δ₀ ∧ ∀ δ : ℝ, δ < δ₀ → (Rule.gaussLegendre (R := ℝ) n δ).status = .success →
+      ‖(Rule.gaussLegendre (R := ℝ) n δ).rule.composite m f a b - ∫ x in a..b, f x‖ ≤
+        (b - a) * ((b - a) / m) ^ (2 * n) *
+          ((n.factorial : ℝ) ^ 4 / ((2 * n + 1) * ((2 * n).factorial : ℝ) ^ 3)) * M + C * δ := by
+  simp only [← rnorm_eq_norm_tensor] at hM ⊢
+  exact Rule.gaussLegendre_composite_error_le rnorm_add_tensor rnorm_smul_tensor rnorm_cont_tensor
+    n m hn hm f a b hab hf M hM
+
+/-! `ℝ^[I] × ℝ^[J]`, the L2 `rnorm`. -/
+
+example (n m : ℕ) (hn : 0 < n) (hm : 0 < m) (f : ℝ → ℝ^[I] × ℝ^[J]) (a b : ℝ) (hab : a ≤ b)
+    (hf : ContDiffOn ℝ (2 * n) f (Set.Icc a b)) (M : ℝ)
+    (hM : ∀ x ∈ Set.Icc a b, RNorm.rnorm (iteratedDeriv (2 * n) f x) ≤ M) :
+    ∃ C δ₀ : ℝ, 0 < δ₀ ∧ ∀ δ : ℝ, δ < δ₀ → (Rule.gaussLegendre (R := ℝ) n δ).status = .success →
+      RNorm.rnorm ((Rule.gaussLegendre (R := ℝ) n δ).rule.composite m f a b - ∫ x in a..b, f x) ≤
+        (b - a) * ((b - a) / m) ^ (2 * n) *
+          ((n.factorial : ℝ) ^ 4 / ((2 * n + 1) * ((2 * n).factorial : ℝ) ^ 3)) * M + C * δ :=
+  Rule.gaussLegendre_composite_error_le rnorm_add_prod rnorm_smul_prod rnorm_cont_prod n m hn hm f
+    a b hab hf M hM
+
+/-! `ℝ^[I, J]`. -/
+
+example (n m : ℕ) (hn : 0 < n) (hm : 0 < m) (f : ℝ → ℝ^[I, J]) (a b : ℝ) (hab : a ≤ b)
+    (hf : ContDiffOn ℝ (2 * n) f (Set.Icc a b)) (M : ℝ)
+    (hM : ∀ x ∈ Set.Icc a b, RNorm.rnorm (iteratedDeriv (2 * n) f x) ≤ M) :
+    ∃ C δ₀ : ℝ, 0 < δ₀ ∧ ∀ δ : ℝ, δ < δ₀ → (Rule.gaussLegendre (R := ℝ) n δ).status = .success →
+      RNorm.rnorm ((Rule.gaussLegendre (R := ℝ) n δ).rule.composite m f a b - ∫ x in a..b, f x) ≤
+        (b - a) * ((b - a) / m) ^ (2 * n) *
+          ((n.factorial : ℝ) ^ 4 / ((2 * n + 1) * ((2 * n).factorial : ℝ) ^ 3)) * M + C * δ :=
+  Rule.gaussLegendre_composite_error_le rnorm_add_tensor rnorm_smul_tensor rnorm_cont_tensor n m hn
+    hm f a b hab hf M hM
+
+/-! `ℂ^[I]`. -/
+
+example (n m : ℕ) (hn : 0 < n) (hm : 0 < m) (f : ℝ → ℂ^[I]) (a b : ℝ) (hab : a ≤ b)
+    (hf : ContDiffOn ℝ (2 * n) f (Set.Icc a b)) (M : ℝ)
+    (hM : ∀ x ∈ Set.Icc a b, RNorm.rnorm (iteratedDeriv (2 * n) f x) ≤ M) :
+    ∃ C δ₀ : ℝ, 0 < δ₀ ∧ ∀ δ : ℝ, δ < δ₀ → (Rule.gaussLegendre (R := ℝ) n δ).status = .success →
+      RNorm.rnorm ((Rule.gaussLegendre (R := ℝ) n δ).rule.composite m f a b - ∫ x in a..b, f x) ≤
+        (b - a) * ((b - a) / m) ^ (2 * n) *
+          ((n.factorial : ℝ) ^ 4 / ((2 * n + 1) * ((2 * n).factorial : ℝ) ^ 3)) * M + C * δ :=
+  Rule.gaussLegendre_composite_error_le rnorm_add_complex rnorm_smul_complex rnorm_cont_complex n m
+    hn hm f a b hab hf M hM
+
+end Gauss
 
 /-! ### Axioms -/
 
@@ -363,5 +434,29 @@ Classical.choice, Quot.sound]
 -/
 #guard_msgs (whitespace := lax) in
 #print axioms SciLeanReborn.Quad.Rule.trapezoid_composite_error_le
+
+/-! `sorryAx` comes only through the `Proof: hard` exact-rule bound
+`Theory.Quad.gaussLegendre_composite_error_le_within`, the one `sorry` of the area. -/
+
+/--
+info: 'SciLeanReborn.Quad.Rule.gaussLegendre_composite_error_le' depends on axioms: [propext,
+sorryAx, Classical.choice, Quot.sound]
+-/
+#guard_msgs (whitespace := lax) in
+#print axioms SciLeanReborn.Quad.Rule.gaussLegendre_composite_error_le
+
+/--
+info: 'SciLeanReborn.Theory.Quad.gaussLegendre_composite_error_le_seminorm' depends on axioms:
+[propext, sorryAx, Classical.choice, Quot.sound]
+-/
+#guard_msgs (whitespace := lax) in
+#print axioms SciLeanReborn.Theory.Quad.gaussLegendre_composite_error_le_seminorm
+
+/--
+info: 'SciLeanReborn.Theory.Quad.gaussLegendre_perturb_composite_seminorm' depends on axioms:
+[propext, Classical.choice, Quot.sound]
+-/
+#guard_msgs (whitespace := lax) in
+#print axioms SciLeanReborn.Theory.Quad.gaussLegendre_perturb_composite_seminorm
 
 end SciLeanRebornTests.ValuesGeneral

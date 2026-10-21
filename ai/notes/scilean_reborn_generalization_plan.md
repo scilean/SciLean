@@ -423,6 +423,26 @@ library's calls (the `AddCommGroup` bridge) with no further work. The laws hold 
 (`NormedSpace.complexToReal`, the library's `SMul ℝ` and `rnorm`) from `LawfulRNormOver.requiv_eq`.
 The Gauss–Legendre bound (s4) reuses these three laws and the seminorm lemmas.
 
+Findings of s4 (`Rule.gaussLegendre_composite_error_le`, in `rnorm` at `{Y} [NormedAddCommGroup Y]
+[NormedSpace ℝ Y] [CompleteSpace Y] [RNorm Y ℝ]` with `hadd`, `hsmul`, `hcont`): the reduction to
+the scalar case was blocked at the endpoints. The old sorry'd theorem bounds the global
+`iteratedDeriv (2 * n) (φ ∘ f)` on `Icc a b`, which at `a`, `b` need not be `φ (iteratedDeriv
+(2 * n) f)`, since `f` is only `ContDiffOn` on `Icc a b`. **Restatement of the one `Proof: hard`
+theorem:** it is now `Theory.Quad.gaussLegendre_composite_error_le_within`, the same statement at a
+real Banach space `E` with the hypothesis
+`hM : ∀ x ∈ Set.Icc a b, ‖iteratedDerivWithin (2 * n) f (Set.Icc a b) x‖ ≤ M`. That is no weaker
+than the old one: the global hypothesis implies it by `seminorm_iteratedDerivWithin_le`. It is
+still the area's only `sorry`, tagged `Proof: hard`. Derived from it in `Theory/Gauss.lean`:
+`gaussLegendre_composite_error_le_seminorm` (a continuous seminorm `p` with
+`p (iteratedDeriv (2 * n) f) ≤ M`; scalar instance applied to `φ ∘ f` with `φ` from
+`exists_dual_le_seminorm`; `a = b` is trivial). Also derived: the old `‖·‖` statement
+`gaussLegendre_composite_error_le` (via `normSeminorm`, unchanged), and
+`gaussLegendre_perturb_composite_seminorm` (`p ≤ K ‖·‖` by
+`Seminorm.bound_of_continuous_normedSpace`). The Spec proof builds the seminorm with `Seminorm.of`,
+as for the trapezoid. In `ValuesGeneral.lean` the theorem applies with the s3 laws at `ℝ^[J]` (the
+old `‖·‖` form is derived), `ℝ^[I] × ℝ^[J]`, `ℝ^[I, J]` and `ℂ^[I]`; its axioms are the standard
+three plus `sorryAx`.
+
 ## Phase 4: Explicit ODE on `X`
 
 `step`, `stepError`, `solve*`, `solveFixed*`, `solveUntil*`, dense output on general `X` with the

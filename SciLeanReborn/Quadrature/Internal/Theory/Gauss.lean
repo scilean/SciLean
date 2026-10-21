@@ -2,6 +2,7 @@ module
 
 public import SciLeanReborn.Quadrature.Internal.Theory.Legendre
 public import SciLeanReborn.Quadrature.Internal.Theory.Rule
+public import SciLeanReborn.Quadrature.Internal.Theory.Seminorm
 public import Mathlib.Analysis.Calculus.ContDiff.Operations
 public import Mathlib.Analysis.Calculus.ContDiff.Polynomial
 public import Mathlib.Analysis.Calculus.ContDiff.RCLike
@@ -566,10 +567,87 @@ theorem gaussLegendre_perturb_composite {E : Type*} [NormedAddCommGroup E] [Norm
     _ = _ := by
       rw [Finset.sum_const, Finset.card_univ, Fintype.card_fin, nsmul_eq_mul]; ring
 
+/-- The perturbation bound `gaussLegendre_perturb_composite` in a continuous seminorm `p`
+(existential `C`, `δ₀`).
+Proof: routine (`p ≤ K ‖·‖`, `Seminorm.bound_of_continuous_normedSpace`). -/
+theorem gaussLegendre_perturb_composite_seminorm {E : Type*} [NormedAddCommGroup E]
+    [NormedSpace ℝ E] (p : Seminorm ℝ E) (hp : Continuous p) (n m : ℕ) (hn : 0 < n) (f : ℝ → E)
+    (a b : ℝ) (hab : a ≤ b) (hf : ContDiffOn ℝ 1 f (Set.Icc a b)) :
+    ∃ C δ₀ : ℝ, 0 < δ₀ ∧ ∀ δ : ℝ, δ < δ₀ → ∀ x : Fin n → ℝ,
+      (∀ i, |x i - gaussLegendreNodes n i| ≤ δ) →
+        p (ruleComposite x (fun i => gaussLegendreWeightFormula n (x i)) m f a b -
+          ruleComposite (gaussLegendreNodes n) (gaussLegendreWeights n) m f a b) ≤ C * δ := by
+  obtain ⟨K, hK0, hK⟩ := p.bound_of_continuous_normedSpace hp
+  obtain ⟨C, δ₀, hδ₀, hC⟩ := gaussLegendre_perturb_composite n m hn f a b hab hf
+  refine ⟨K * C, δ₀, hδ₀, fun δ hδ x hx => ?_⟩
+  calc _ ≤ K * ‖ruleComposite x (fun i => gaussLegendreWeightFormula n (x i)) m f a b -
+          ruleComposite (gaussLegendreNodes n) (gaussLegendreWeights n) m f a b‖ := hK _
+    _ ≤ K * (C * δ) := mul_le_mul_of_nonneg_left (hC δ hδ x hx) hK0.le
+    _ = K * C * δ := by ring
+
+/-- Error of the composite exact `n`-point Gauss–Legendre rule with `m` subintervals, for an
+integrand in `C^{2n}[a, b]` whose `2n`-th derivative within `[a, b]` has norm `≤ M` there:
+`(b - a) h^{2n} (n!)⁴ / ((2n + 1) ((2n)!)³) M`, `h = (b - a)/m`. The derivative is the one within
+`[a, b]`, which `ContDiffOn` controls up to the endpoints (the global `iteratedDeriv` need not exist
+there). Proof: hard (Peano kernel of the Gauss rule, which does not change sign, with the
+explicit constant; worth stating as the classical bound the computed rule inherits). -/
+theorem gaussLegendre_composite_error_le_within {E : Type*} [NormedAddCommGroup E]
+    [NormedSpace ℝ E] [CompleteSpace E] (n m : ℕ) (hn : 0 < n) (hm : 0 < m) (f : ℝ → E)
+    (a b : ℝ) (hab : a ≤ b) (hf : ContDiffOn ℝ (2 * n) f (Set.Icc a b)) (M : ℝ)
+    (hM : ∀ x ∈ Set.Icc a b, ‖iteratedDerivWithin (2 * n) f (Set.Icc a b) x‖ ≤ M) :
+    ‖ruleComposite (gaussLegendreNodes n) (gaussLegendreWeights n) m f a b -
+        ∫ x in a..b, f x‖ ≤
+      (b - a) * ((b - a) / m) ^ (2 * n) *
+        ((n.factorial : ℝ) ^ 4 / ((2 * n + 1) * ((2 * n).factorial : ℝ) ^ 3)) * M := by
+  sorry
+
+/-- Error of the composite exact `n`-point Gauss–Legendre rule with `m` subintervals, for an
+integrand in `C^{2n}[a, b]` with values in a real Banach space, measured in a continuous seminorm
+`p`, with `p (f^{(2n)}) ≤ M` on `[a, b]`: `(b - a) h^{2n} (n!)⁴ / ((2n + 1) ((2n)!)³) M`,
+`h = (b - a)/m`.
+Proof: routine (a functional `φ` with `φ v = p v` and `|φ w| ≤ p w`, `exists_dual_le_seminorm`,
+reduces it to the scalar `gaussLegendre_composite_error_le_within` for `φ ∘ f`, whose derivative
+within `[a, b]` is bounded by `seminorm_iteratedDerivWithin_le`; for `a = b` both sides are `0`);
+depends on the `Proof: hard` `gaussLegendre_composite_error_le_within`. -/
+theorem gaussLegendre_composite_error_le_seminorm {E : Type*} [NormedAddCommGroup E]
+    [NormedSpace ℝ E] [CompleteSpace E] (p : Seminorm ℝ E) (hp : Continuous p) (n m : ℕ)
+    (hn : 0 < n) (hm : 0 < m) (f : ℝ → E) (a b : ℝ) (hab : a ≤ b)
+    (hf : ContDiffOn ℝ (2 * n) f (Set.Icc a b)) (M : ℝ)
+    (hM : ∀ x ∈ Set.Icc a b, p (iteratedDeriv (2 * n) f x) ≤ M) :
+    p (ruleComposite (gaussLegendreNodes n) (gaussLegendreWeights n) m f a b -
+        ∫ x in a..b, f x) ≤
+      (b - a) * ((b - a) / m) ^ (2 * n) *
+        ((n.factorial : ℝ) ^ 4 / ((2 * n + 1) * ((2 * n).factorial : ℝ) ^ 3)) * M := by
+  rcases hab.lt_or_eq with hlt | rfl
+  swap
+  · simp [ruleComposite, ruleApply]
+  set v := ruleComposite (gaussLegendreNodes n) (gaussLegendreWeights n) m f a b -
+    ∫ x in a..b, f x with hv_def
+  obtain ⟨φ, hφv, hφp⟩ := exists_dual_le_seminorm p hp v
+  have hint : IntervalIntegrable f MeasureTheory.volume a b :=
+    hf.continuousOn.intervalIntegrable_of_Icc hab
+  have hcomp : φ v = ruleComposite (gaussLegendreNodes n) (gaussLegendreWeights n) m (φ ∘ f) a b -
+      ∫ x in a..b, (φ ∘ f) x := by
+    rw [hv_def, map_sub, ← φ.intervalIntegral_comp_comm hint]
+    congr 1
+    simp only [ruleComposite, ruleApply, map_sum, map_smul, Function.comp_apply]
+  have hf' : ContDiffOn ℝ ((2 * n : ℕ) : WithTop ℕ∞) f (Set.Icc a b) := by exact_mod_cast hf
+  have hφf : ContDiffOn ℝ (2 * n) (φ ∘ f) (Set.Icc a b) := φ.contDiff.comp_contDiffOn hf
+  have hD : ∀ x ∈ Set.Icc a b, ‖iteratedDerivWithin (2 * n) (φ ∘ f) (Set.Icc a b) x‖ ≤ M := by
+    intro x hx
+    have hfD := seminorm_iteratedDerivWithin_le p hp (2 * n) f hlt hf' M hM x hx
+    rw [Real.norm_eq_abs, iteratedDerivWithin_eq_iteratedFDerivWithin,
+      φ.iteratedFDerivWithin_comp_left (hf' x hx) (uniqueDiffOn_Icc hlt) hx le_rfl]
+    rw [iteratedDerivWithin_eq_iteratedFDerivWithin] at hfD
+    exact (hφp _).trans hfD
+  calc p v = φ v := hφv.symm
+    _ ≤ ‖φ v‖ := (le_abs_self _).trans_eq (Real.norm_eq_abs _).symm
+    _ ≤ _ := hcomp ▸ gaussLegendre_composite_error_le_within n m hn hm (φ ∘ f) a b hab hφf M hD
+
 /-- Error of the composite exact `n`-point Gauss–Legendre rule with `m` subintervals, for an
 integrand in `C^{2n}[a, b]` with `‖f^{(2n)}‖ ≤ M`: `(b - a) h^{2n} (n!)⁴ / ((2n + 1) ((2n)!)³) M`,
-`h = (b - a)/m`. Proof: hard (Peano kernel of the Gauss rule, which does not change sign, with the
-explicit constant; worth stating as the classical bound the computed rule inherits). -/
+`h = (b - a)/m`. Proof: routine (`gaussLegendre_composite_error_le_seminorm` for the norm
+seminorm); depends on the `Proof: hard` `gaussLegendre_composite_error_le_within`. -/
 theorem gaussLegendre_composite_error_le {E : Type*} [NormedAddCommGroup E] [NormedSpace ℝ E]
     [CompleteSpace E] (n m : ℕ) (hn : 0 < n) (hm : 0 < m) (f : ℝ → E) (a b : ℝ) (hab : a ≤ b)
     (hf : ContDiffOn ℝ (2 * n) f (Set.Icc a b)) (M : ℝ)
@@ -577,8 +655,9 @@ theorem gaussLegendre_composite_error_le {E : Type*} [NormedAddCommGroup E] [Nor
     ‖ruleComposite (gaussLegendreNodes n) (gaussLegendreWeights n) m f a b -
         ∫ x in a..b, f x‖ ≤
       (b - a) * ((b - a) / m) ^ (2 * n) *
-        ((n.factorial : ℝ) ^ 4 / ((2 * n + 1) * ((2 * n).factorial : ℝ) ^ 3)) * M := by
-  sorry
+        ((n.factorial : ℝ) ^ 4 / ((2 * n + 1) * ((2 * n).factorial : ℝ) ^ 3)) * M :=
+  gaussLegendre_composite_error_le_seminorm (normSeminorm ℝ E) continuous_norm n m hn hm f a b hab
+    hf M hM
 
 /-! ### Sign-changing brackets capture the roots -/
 
