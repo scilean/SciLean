@@ -55,6 +55,10 @@ state types and the run-time tests.
 * `givensK`, the complex Givens rotation of the generalized GMRES: equal to `givens` bit for bit at
   `Float` (`±0`, tiny and huge inputs), unitary and zeroing at `Complex64`, without overflow at
   `1e300`.
+* The CG theorems (`cg_minimizes`, `cg_finite_termination`, `cg_error_le`) are stated at a generic
+  `AdjointSpace` `X` with `norm₂`: `example`s derive the former `ℝ^[I]` statements from them and
+  apply them at `ℝ^[I] × ℝ^[J]` and `ℝ^[I, J]`, and `#guard_msgs` checks their axioms (only
+  `propext`, `Classical.choice`, `Quot.sound`).
 -/
 
 namespace SciLeanRebornTests.LinearAlgebraGeneral
@@ -216,6 +220,142 @@ noncomputable example (A : ℝ^[I] → ℝ^[I]) (b : ℝ^[I]) :
   (lanczosCoeffs (R := ℝ) A b 3).ritzBlock
 
 end Calls
+
+/-! ### The CG theorems at a generic `X`
+
+`cg_minimizes`, `cg_finite_termination` and `cg_error_le` are stated at a state type with
+`[NormedAddCommGroup X] [NormedSpace ℝ X] [Inner ℝ X] [AdjointSpace ℝ X] [Axpy ℝ X]
+[LawfulAxpy ℝ X]` and norms `norm₂ ℝ`. The former `ℝ^[I]` statements follow from them
+(`A.IsSymmetric` is the symmetry hypothesis, `norm₂ ℝ x = ‖x‖` by `norm₂_eq_norm`, and
+`Module.finrank ℝ (ℝ^[I]) = nI` by `finrank_tensor_real`), and they apply at a product
+`ℝ^[I] × ℝ^[J]` (the max norm as topology, NumLean's product `Inner`, `AdjointSpace` and `Axpy`)
+and at a nested `ℝ^[I, J]`. -/
+
+section CGSpec
+
+open SciLeanReborn.Spec.LinearAlgebra (finrank_tensor_real)
+
+variable {I J : Type} {nI nJ : ℕ} [IndexType I nI] [IndexType J nJ]
+
+/-- The former `ℝ^[I]` statement of `cg_minimizes`. -/
+example (A : ℝ^[I] →ₗ[ℝ] ℝ^[I]) (hA : A.IsSymmetric)
+    (hpos : ∀ x, x ≠ 0 → 0 < inner ℝ x (A x)) (b x0 xstar : ℝ^[I]) (hstar : A xstar = b)
+    (cfg : KrylovConfig ℝ) (r : Result ℝ (ℝ^[I])) (hr : cg (K := ℝ) A b x0 cfg = r) :
+    r.x - x0 ∈ krylov A (b - A x0) r.iterations ∧
+      ∀ y ∈ krylov A (b - A x0) r.iterations,
+        energyNorm A (r.x - xstar) ≤ energyNorm A (x0 + y - xstar) :=
+  cg_minimizes A hA hpos b x0 xstar hstar cfg r hr
+
+/-- The former `ℝ^[I]` statement of `cg_finite_termination` (`nI ≤ maxIter`, at most `nI`
+iterations). -/
+example (A : ℝ^[I] →ₗ[ℝ] ℝ^[I]) (hA : A.IsSymmetric)
+    (hpos : ∀ x, x ≠ 0 → 0 < inner ℝ x (A x)) (b x0 : ℝ^[I]) (cfg : KrylovConfig ℝ)
+    (hrtol : cfg.rtol = 0) (hatol : cfg.atol = 0) (hmax : nI ≤ cfg.maxIter)
+    (r : Result ℝ (ℝ^[I])) (hr : cg (K := ℝ) A b x0 cfg = r) :
+    r.status = .converged ∧ r.iterations ≤ nI ∧ A r.x = b := by
+  have h := cg_finite_termination A hA hpos b x0 cfg hrtol hatol
+    (by rw [finrank_tensor_real]; exact hmax) r hr
+  rwa [finrank_tensor_real] at h
+
+/-- The former `ℝ^[I]` statement of `cg_error_le`, with the Mathlib norm of `ℝ^[I]`. -/
+example (A : ℝ^[I] →ₗ[ℝ] ℝ^[I]) (hA : A.IsSymmetric) (μ L : ℝ) (hμ : 0 < μ)
+    (hlow : ∀ x, μ * ‖x‖ ^ 2 ≤ inner ℝ x (A x)) (hup : ∀ x, inner ℝ x (A x) ≤ L * ‖x‖ ^ 2)
+    (b x0 xstar : ℝ^[I]) (hstar : A xstar = b) (cfg : KrylovConfig ℝ) (r : Result ℝ (ℝ^[I]))
+    (hr : cg (K := ℝ) A b x0 cfg = r) :
+    energyNorm A (r.x - xstar) ≤
+      2 * ((Real.sqrt (L / μ) - 1) / (Real.sqrt (L / μ) + 1)) ^ r.iterations *
+        energyNorm A (x0 - xstar) :=
+  cg_error_le A hA μ L hμ (fun x => by rw [norm₂_eq_norm]; exact hlow x)
+    (fun x => by rw [norm₂_eq_norm]; exact hup x) b x0 xstar hstar cfg r hr
+
+/-- `cg_minimizes` at the product `ℝ^[I] × ℝ^[J]`. -/
+example (A : (ℝ^[I] × ℝ^[J]) →ₗ[ℝ] (ℝ^[I] × ℝ^[J]))
+    (hA : ∀ u v, inner ℝ (A u) v = inner ℝ u (A v)) (hpos : ∀ x, x ≠ 0 → 0 < inner ℝ x (A x))
+    (b x0 xstar : ℝ^[I] × ℝ^[J]) (hstar : A xstar = b) (cfg : KrylovConfig ℝ)
+    (r : Result ℝ (ℝ^[I] × ℝ^[J])) (hr : cg (K := ℝ) A b x0 cfg = r) :
+    r.x - x0 ∈ krylov A (b - A x0) r.iterations ∧
+      ∀ y ∈ krylov A (b - A x0) r.iterations,
+        energyNorm A (r.x - xstar) ≤ energyNorm A (x0 + y - xstar) :=
+  cg_minimizes A hA hpos b x0 xstar hstar cfg r hr
+
+/-- `cg_finite_termination` at the product: at most `nI + nJ` iterations. -/
+example (A : (ℝ^[I] × ℝ^[J]) →ₗ[ℝ] (ℝ^[I] × ℝ^[J]))
+    (hA : ∀ u v, inner ℝ (A u) v = inner ℝ u (A v)) (hpos : ∀ x, x ≠ 0 → 0 < inner ℝ x (A x))
+    (b x0 : ℝ^[I] × ℝ^[J]) (cfg : KrylovConfig ℝ) (hrtol : cfg.rtol = 0) (hatol : cfg.atol = 0)
+    (hmax : nI + nJ ≤ cfg.maxIter) (r : Result ℝ (ℝ^[I] × ℝ^[J]))
+    (hr : cg (K := ℝ) A b x0 cfg = r) :
+    r.status = .converged ∧ r.iterations ≤ nI + nJ ∧ A r.x = b := by
+  have hd : Module.finrank ℝ (ℝ^[I] × ℝ^[J]) = nI + nJ := by
+    rw [Module.finrank_prod, finrank_tensor_real, finrank_tensor_real]
+  have h := cg_finite_termination A hA hpos b x0 cfg hrtol hatol (hd ▸ hmax) r hr
+  rwa [hd] at h
+
+/-- `cg_error_le` at the product, with the L2 norm `norm₂ ℝ` of the product (not its max norm). -/
+example (A : (ℝ^[I] × ℝ^[J]) →ₗ[ℝ] (ℝ^[I] × ℝ^[J]))
+    (hA : ∀ u v, inner ℝ (A u) v = inner ℝ u (A v)) (μ L : ℝ) (hμ : 0 < μ)
+    (hlow : ∀ x, μ * norm₂ ℝ x ^ 2 ≤ inner ℝ x (A x))
+    (hup : ∀ x, inner ℝ x (A x) ≤ L * norm₂ ℝ x ^ 2) (b x0 xstar : ℝ^[I] × ℝ^[J])
+    (hstar : A xstar = b) (cfg : KrylovConfig ℝ) (r : Result ℝ (ℝ^[I] × ℝ^[J]))
+    (hr : cg (K := ℝ) A b x0 cfg = r) :
+    energyNorm A (r.x - xstar) ≤
+      2 * ((Real.sqrt (L / μ) - 1) / (Real.sqrt (L / μ) + 1)) ^ r.iterations *
+        energyNorm A (x0 - xstar) :=
+  cg_error_le A hA μ L hμ hlow hup b x0 xstar hstar cfg r hr
+
+/-- `cg_minimizes` at the nested `ℝ^[I, J]`. -/
+example (A : ℝ^[I, J] →ₗ[ℝ] ℝ^[I, J]) (hA : A.IsSymmetric)
+    (hpos : ∀ x, x ≠ 0 → 0 < inner ℝ x (A x)) (b x0 xstar : ℝ^[I, J]) (hstar : A xstar = b)
+    (cfg : KrylovConfig ℝ) (r : Result ℝ (ℝ^[I, J])) (hr : cg (K := ℝ) A b x0 cfg = r) :
+    r.x - x0 ∈ krylov A (b - A x0) r.iterations ∧
+      ∀ y ∈ krylov A (b - A x0) r.iterations,
+        energyNorm A (r.x - xstar) ≤ energyNorm A (x0 + y - xstar) :=
+  cg_minimizes A hA hpos b x0 xstar hstar cfg r hr
+
+/-- `cg_finite_termination` at the nested `ℝ^[I, J]`: at most `nI * nJ` iterations. -/
+example (A : ℝ^[I, J] →ₗ[ℝ] ℝ^[I, J]) (hA : A.IsSymmetric)
+    (hpos : ∀ x, x ≠ 0 → 0 < inner ℝ x (A x)) (b x0 : ℝ^[I, J]) (cfg : KrylovConfig ℝ)
+    (hrtol : cfg.rtol = 0) (hatol : cfg.atol = 0) (hmax : nI * nJ ≤ cfg.maxIter)
+    (r : Result ℝ (ℝ^[I, J])) (hr : cg (K := ℝ) A b x0 cfg = r) :
+    r.status = .converged ∧ r.iterations ≤ nI * nJ ∧ A r.x = b := by
+  have h := cg_finite_termination A hA hpos b x0 cfg hrtol hatol
+    (by rw [finrank_tensor_real]; exact hmax) r hr
+  rwa [finrank_tensor_real] at h
+
+/-- `cg_error_le` at the nested `ℝ^[I, J]`, with its Mathlib norm. -/
+example (A : ℝ^[I, J] →ₗ[ℝ] ℝ^[I, J]) (hA : A.IsSymmetric) (μ L : ℝ) (hμ : 0 < μ)
+    (hlow : ∀ x, μ * ‖x‖ ^ 2 ≤ inner ℝ x (A x)) (hup : ∀ x, inner ℝ x (A x) ≤ L * ‖x‖ ^ 2)
+    (b x0 xstar : ℝ^[I, J]) (hstar : A xstar = b) (cfg : KrylovConfig ℝ) (r : Result ℝ (ℝ^[I, J]))
+    (hr : cg (K := ℝ) A b x0 cfg = r) :
+    energyNorm A (r.x - xstar) ≤
+      2 * ((Real.sqrt (L / μ) - 1) / (Real.sqrt (L / μ) + 1)) ^ r.iterations *
+        energyNorm A (x0 - xstar) :=
+  cg_error_le A hA μ L hμ (fun x => by rw [norm₂_eq_norm]; exact hlow x)
+    (fun x => by rw [norm₂_eq_norm]; exact hup x) b x0 xstar hstar cfg r hr
+
+end CGSpec
+
+/-! The three CG theorems depend only on the standard axioms (no `sorryAx`). -/
+
+/--
+info: 'SciLeanReborn.LinearAlgebra.cg_minimizes' depends on axioms: [propext, Classical.choice,
+Quot.sound]
+-/
+#guard_msgs (whitespace := lax) in
+#print axioms SciLeanReborn.LinearAlgebra.cg_minimizes
+
+/--
+info: 'SciLeanReborn.LinearAlgebra.cg_finite_termination' depends on axioms: [propext,
+Classical.choice, Quot.sound]
+-/
+#guard_msgs (whitespace := lax) in
+#print axioms SciLeanReborn.LinearAlgebra.cg_finite_termination
+
+/--
+info: 'SciLeanReborn.LinearAlgebra.cg_error_le' depends on axioms: [propext, Classical.choice,
+Quot.sound]
+-/
+#guard_msgs (whitespace := lax) in
+#print axioms SciLeanReborn.LinearAlgebra.cg_error_le
 
 /-! ### Run-time tests -/
 

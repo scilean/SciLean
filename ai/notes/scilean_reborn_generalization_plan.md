@@ -254,6 +254,20 @@ Faster than the baseline (9.55, 7.21): the projections of the Gram–Schmidt pas
 at `1e-12`, the exact lucky breakdowns, the SciPy comparisons, the counts (27, 12, 32, 13; the
 stagnating GMRES(2) at `10 n = 30`), and the bitwise `combine = Σ yᵢ vᵢ` check.
 
+**s8 (the CG Spec on a generic `X`).** `cg_minimizes`, `cg_finite_termination` and `cg_error_le`
+are stated at `{X} [NormedAddCommGroup X] [NormedSpace ℝ X] [Inner ℝ X] [AdjointSpace ℝ X]
+[Axpy ℝ X] [LawfulAxpy ℝ X]` with `norm₂ ℝ` (settled 1); the symmetry is
+`∀ u v, ⟪A u, v⟫ = ⟪u, A v⟫`, the dimension `Module.finrank ℝ X` (`[FiniteDimensional ℝ X]`). The
+unchanged Mathlib-only Theory is applied at `E := WithLp 2 X` with NumLean's scoped instances
+(`open scoped NumLean.AdjointSpace`: the inner product of `X` and the norm `norm₂ ℝ ∘ ofLp`), to the
+operator conjugated by `WithLp.linearEquiv`; the transport lemmas are in
+`LinearAlgebra/Internal/Spec/L2.lean`. **`WithLp` is used only inside the `Internal/Spec` proofs**:
+it appears in no statement of the public layer and in no Impl. `Theory/Krylov.lean`'s `energyNorm`
+now takes `[AddCommGroup E] [Module ℝ E] [Inner ℝ E]` (Mathlib only). The former `ℝ^[I]`
+statements are derived in `SciLeanRebornTests/LinearAlgebraGeneral.lean` (`A.IsSymmetric`,
+`norm₂_eq_norm`, `finrank_tensor_real`), which also applies the three theorems at
+`ℝ^[I] × ℝ^[J]` and `ℝ^[I, J]`. `FiniteDimensional ℝ (ℝ^[I])` is a local instance (GAP(N26)).
+
 ## Phase 3: Quadrature, interpolation and tridiagonal values
 
 `ValueSpace` is gone (Phase 1); the mixins are in place in Quadrature, Interpolation and
