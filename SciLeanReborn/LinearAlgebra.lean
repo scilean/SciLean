@@ -26,12 +26,12 @@ them (what they compute and what they guarantee).
 
 | Topic | Functions | Statements | Offers |
 |---|---|---|---|
-| Types | `Types` | | `LU`, `Cholesky`, `QR`, `Hessenberg`, `Schur`, `SVD`, `Arnoldi`, `Lanczos`, `Config`, `Status`, `Result` |
+| Types | `Types` | | `LU`, `Cholesky`, `QR`, `Hessenberg`, `Schur`, `SVD`, `Arnoldi`, `Lanczos`, `Config`, `KrylovConfig`, `Status`, `Result` |
 | Direct solves | `Direct` | `DirectSpec` | LU, triangular, tridiagonal and cyclic tridiagonal systems, Cholesky |
 | Least squares | `LeastSquares` | `LeastSquaresSpec` | Householder QR, Givens rotations, `lstsq` |
 | Eigenvalues and SVD | `Eigen` | `EigenSpec` | Hessenberg reduction, real Schur form, eigenvalues, SVD and truncation, minimum-norm least squares |
-| Krylov subspaces | `Krylov` | `KrylovSpec` | Arnoldi, Lanczos, Ritz values, matrix-free on a general `X` |
-| Krylov solvers | `Iterative` | `IterativeSpec` | preconditioned CG and restarted GMRES, matrix-free |
+| Krylov subspaces | `Krylov` | `KrylovSpec` | Arnoldi, Lanczos, Ritz values, matrix-free on a general state type `X` (`R^[I]`, products, nested tensors, `Complex64^[I]`) |
+| Krylov solvers | `Iterative` | `IterativeSpec` | preconditioned CG and restarted GMRES, matrix-free on a general `X`, configured by `KrylovConfig` |
 
 The directory `LinearAlgebra/Internal/` holds the machine-written implementations (`Impl`), the
 Mathlib-only mathematics (`Theory`) and the correctness proofs (`Spec`) that the files above

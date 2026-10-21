@@ -247,12 +247,12 @@ equality) and tested. The settled details and the questions for the review are i
 
 The generalization plan (`ai/notes/scilean_reborn_generalization_plan.md`) lets the algorithms work on general vector
 spaces `X` (products, nested tensors, complex states with real time) through the NumLean mixins instead of `R^[I]`.
-Its Phase 1 is done and stopped for the owner's review: `ValueSpace` is deleted (the mixins `AddGroupOps`, `SMul`,
+Its Phases 1 and 2 are done: the Krylov methods (CG, GMRES, Arnoldi, Lanczos, Ritz values) run on a general state type `X` with a named scalar `K` and a `KrylovConfig`, their theorems are stated on a generic `AdjointSpace` `X`, and they are tested at `Float^[n]`, a product, a nested tensor and `Complex64^[I]`. Phase 1 stopped for the owner's review: `ValueSpace` is deleted (the mixins `AddGroupOps`, `SMul`,
 `RNorm` stand at its use sites), the review skeleton with the generalized signatures of Krylov, explicit and implicit
 ODE, Newton–Krylov, the Jacobian-vector product and the optimizers (`sorry` bodies, instance checks at `R^[I]`,
 `R^[I] × R^[J]`, `R^[I, J]` and `Complex64^[I]`) is in `SciLeanRebornTests/Generalization/Skeleton.lean`, and the Q1 probe
 (a CG theorem and an explicit-Euler theorem at a generic `X`) in `SciLeanRebornTests/Generalization/Probe.lean`. The
-library keeps its `R^[I]` entry points until Phases 2–6 replace them. The questions for the review are in the plan note.
+library keeps its `R^[I]` entry points until Phases 3–6 replace them. The questions for the review are in the plan note.
 
 ## Build
 

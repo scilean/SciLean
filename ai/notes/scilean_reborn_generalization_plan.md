@@ -14,8 +14,7 @@ stopped for the owner's review.
 deleted; its use sites carry the NumLean mixins they use. The library keeps its working `R^[I]` entry
 points; the reviewed signatures are in `SciLeanRebornTests/Generalization/Skeleton.lean` (namespace
 `SciLeanReborn.Skeleton`, one section per area: `LinearAlgebra`, `ODE`, `ODE.Implicit`, `RootFinding`,
-`FinDiff`, `Optim`, plus `Instances` and `Values`; 26 `sorry` bodies, 25 after Phase 2 step s2, 22
-after s3, 21 after s6, with no `LinearAlgebra` section left) and the Q1 probe in `SciLeanRebornTests/Generalization/Probe.lean` (proved, no `sorry`). **Phases 2–6 replace each library
+`FinDiff`, `Optim`, plus `Instances` and `Values`; 26 `sorry` bodies at the end of Phase 1, 21 after Phase 2, with no `LinearAlgebra` section left) and the Q1 probe in `SciLeanRebornTests/Generalization/Probe.lean` (proved, no `sorry`). **Phases 2–6 replace each library
 entry point in place with its skeleton signature (no twins) and delete it from the skeleton**; the
 skeleton module and its `sorry`s disappear with Phase 6. The owner's answers are in
 "Settled by the Phase 1 review" below and bind Phases 2–7. NumLean stays pinned at `2be7e9c`.
@@ -184,7 +183,7 @@ Done (the owner chose to put the skeleton in the tests, not the library):
 
 Exit criterion met: builds (library, tests, `scileantests`), `sorry` only in the skeleton bodies.
 
-## Phase 2: Krylov methods on `X`
+## Phase 2: Krylov methods on `X` [done]
 
 CG, GMRES (restart, preconditioner), Arnoldi, Lanczos, Ritz values on general `X`, with the
 signatures of the skeleton's `LinearAlgebra` section (settled 2, 4, 6): `K` named at the call site,
@@ -300,6 +299,60 @@ unchanged `gmresT` for `L2.lift A` and `L2.lift M`; `applyRotations_real`, `rota
 derive the former `ℝ^[I]` statement with `‖·‖` by `norm₂_eq_norm`, apply the theorem at
 `ℝ^[I] × ℝ^[J]` and `ℝ^[I, J]`, and check its axioms with `#guard_msgs`. All Krylov statements of
 the plan are now at a generic `AdjointSpace` `X`.
+
+**After Phase 2 (s11).** Same procedure as the baseline (a temporary directory with the five Krylov
+problems, `lake exe scileanbench DIR` and `run_scipy.py DIR`, three runs each; median of the
+reported medians, smallest `min_s`), at commit `9ff2ed0`. All rows `status: ok`, `evals` and errors
+unchanged. SciPy's `pde.operators.cg2d` median (1019.7) is one slow run of three (the baseline was
+139.3), so only the Lean columns are compared.
+
+| problem | baseline median | baseline min | after median | after min | evals | error |
+| --- | --- | --- | --- | --- | --- | --- |
+| `linalg.iterative` (CG) | 8.30 | 8.18 | 6.64 | 6.25 | 502 | 0 |
+| `linalg.iterative.gmres` (GMRES(20)) | 9.55 | 7.21 | 5.42 | 5.10 | 482 | 4.4e-9 |
+| `linalg.eigen-iterative` (Lanczos) | 28.92 | 22.50 | 28.59 | 26.97 | 60 | 2.7e-15 |
+| `pde.operators.cg2d` (CG 2D) | 426.6 | 337.7 | 400.0 | 315.8 | 266 | 5.3e-15 |
+| `pde.operators.poisson2d` (CG, 1 iteration) | 6.81 | 5.03 | 6.42 | 5.00 | 1 | 6.7e-16 |
+
+SciPy after: 3.33 / 2.72 (Lanczos), 16.64 / 16.20 (CG), 85.04 / 76.50 (GMRES), 113.6 min (cg2d),
+10.25 / 8.12 (poisson2d). No row is slower beyond noise: the medians are equal or better. The
+Lanczos `min` (26.97 against 22.50; 22.00 in the eight runs of s3) is the spread of a run dominated
+by one 60-step recurrence on `n = 2000`; its median is unchanged. CG and GMRES are faster (the
+update, projection and `combine` temporaries are gone).
+
+**State after Phase 2.**
+- *Public declarations.* `KrylovConfig R` (`maxIter` explicit, `rtol`, `atol`) with
+  `KrylovConfig.ofDim n` (`maxIter := 10 n`) in `LinearAlgebra/Types.lean`; `Arnoldi K X k` and
+  `Lanczos R X k` carry `basis : Array X`; `cgInPlace`/`cg`, `gmresInPlace`/`gmres`, `arnoldi`,
+  `lanczos`, `lanczosCoeffs`, `Arnoldi.vec`, `Lanczos.vec`, `Arnoldi.ritz*`, `LanczosCoeffs.ritz*`
+  have the skeleton signatures: `{R Rs} [RealModelOps R Rs] {K} [RCOps R K] {X} [mixins]`, `K` named at
+  the call (`cg (K := Float) …`), an explicit `KrylovConfig`, Ritz values real only. `Config` is read
+  by no Krylov method any more (it keeps its shape).
+- *Internal choices.* `Impl.LinearAlgebra.innerNorm K v = √(re ⟪v, v⟫)`; `givensK` (complex Givens,
+  `givensK_real` reduces it to `givens`); the Hessenberg matrix, the rotation sines and the
+  right-hand side `g` are `Vector K _` (GAP(N23)), the basis a `Vector X (m + 1)`; all updates are
+  `Axpy.axpy`. `WithLp 2 X` appears only inside the `Internal/Spec` proofs (`Spec/L2.lean`:
+  `lift`, `liftLin`, `krylov_lift`, `toLp_axpy`, …), never in a statement or an Impl; the Theory is
+  unchanged except that `energyNorm` takes `[AddCommGroup E] [Module ℝ E] [Inner ℝ E]`. The local
+  instance `FiniteDimensional ℝ (ℝ^[I])` is GAP(N26).
+- *Statement forms.* Every Krylov theorem is at `{X} [NormedAddCommGroup X] [NormedSpace ℝ X]
+  [Inner ℝ X] [AdjointSpace ℝ X] [Axpy ℝ X] [LawfulAxpy ℝ X]` with `norm₂ ℝ`; symmetry as
+  `∀ u v, ⟪A u, v⟫ = ⟪u, A v⟫`; dimension as `Module.finrank ℝ X` with `[FiniteDimensional ℝ X]`;
+  `arnoldi_orthonormal` entry by entry; `LinearMap.charpoly` for the breakdown statements. All are
+  one-line delegations with only the standard axioms (`#guard_msgs` in the tests).
+- *Call sites changed.* `Examples` (`cgLaplacian`, `gmresConvection`, `poisson2D`), the tests
+  (`LinearAlgebra`, `FiniteDifferences`, their basis-reading helpers), `Bench.lean`, and the
+  `NewtonKrylov` statements (`gmres (K := ℝ)`, `KrylovConfig` literal). `NewtonKrylov.Config` and
+  `StageSolver.krylov` are unchanged. **For Phase 5:** the docstrings of `NewtonKrylov.Config.innerMaxIter`
+  (`RootFinding/Types.lean`) and of `StageSolver.krylov` (`ODE/Implicit.lean`) still describe
+  gmres's former `0 ↦ 10 n` default; with `KrylovConfig` the limit is explicit.
+- *Tests* (`SciLeanRebornTests/LinearAlgebraGeneral.lean`, plus the unchanged `ℝ^[I]` numbers of
+  `LinearAlgebra.lean`): CG, Arnoldi, Lanczos, Ritz values and GMRES at `Float^[5] × Float^[7]`
+  against `Float^[12]`, `Float^[6, 6]` against `Float^[36]`, and `Complex64^[8]` with
+  `K := Complex64` (against NumPy), with exact breakdowns, restart, preconditioner, `givensK`, and
+  `noncomputable` calls at `ℝ^[I]`.
+- *Skeleton.* 21 `sorry` bodies, no `LinearAlgebra` section left; the only other `sorry` are the
+  existing `Proof: hard` theorems and the ODE/implicit skeleton parts of Phases 4–6.
 
 ## Phase 3: Quadrature, interpolation and tridiagonal values
 
