@@ -123,7 +123,7 @@ VS = the Impl uses only vector-space operations on the state; IDX = it reads com
 | Quadrature | `apply`, `composite`, `integrate`, `integrateOn` | generic `Y` via `ValueSpace` | **general `Y`** (mixins, done in s1; `[RNorm Y R]` only for the adaptive ones). `Values` |
 | Interpolation | all | generic `Y` via `ValueSpace` + `HasFlatRepr Y` to store `Y^[n]` tables | **general `Y`** (mixins, done in s1) **+ `HasDefaultFlatRepr Y`** for the tables (Q5). `Values` |
 
-## Settled by the Phase 1 review (owner, 2026-10-21; binding for Phases 2–7; item 10 added 2026-10-22)
+## Settled by the Phase 1 review (owner, 2026-10-21; binding for Phases 2–7; item 10 added 2026-10-22; item 11 added 2026-10-22 by the PR 16 review)
 
 These supersede the original recommendations of the questions below (kept for the record) and the
 "Binding decisions" where they differ.
@@ -180,6 +180,33 @@ These supersede the original recommendations of the questions below (kept for th
     changes); anything beyond that stays a `decision`. (b) The `optim.lbfgs` slowdown at `Float^[2]`
     (0.137 → 0.19 ms) is accepted as the cost of NumLean's `Tensor` operations (N27, marked
     `GAP(N27)`); it is not worked around locally and is fixed by the next NumLean gap sweep.
+11. **PR 16 review decisions (owner, 2026-10-22, round 1).** Revises settled 1, 3, 4, 7 and 9.
+    (a) **Style.** Shared implicit and instance binders go into `variable` lines, one `section` per
+    binder set, in public, `*Spec.lean` and `Internal/` files. Signatures keep only explicit
+    arguments, defaults and the return type; `K` is still named at Krylov calls (`(K := K)`).
+    (b) **GAP(N24) as built.** Local Prop classes in `SciLeanReborn/Basic.lean`, next to
+    `CopyInto`/`LawfulCopyInto`: `LawfulRNorm X` (triangle inequality, `rnorm (c • v) = |c| * rnorm v`,
+    continuity) and `LawfulRNormInner ℝ X` (`rnorm v = norm₂ ℝ v`). They replace the hypotheses
+    `hadd`/`hsmul`/`hcont`/`hnorm` as instance arguments. This revises settled 1 ("`rnorm` + `hsmul`
+    hypothesis"), 7 (agreement "as a Spec hypothesis") and 9 (the stronger form is built locally as
+    these classes). The docstrings of `newtonKrylov`, `minimize` and `StageSolver.krylov` name
+    `LawfulRNormInner` as the assumption on `X`.
+    (c) **Three Spec levels for `X`**, one `section` each, documented in the module docstring of
+    `SciLeanReborn/Basic.lean`: (1) NumLean operations only (`AddGroupOps`, `SMul ℝ`, `Axpy ℝ`,
+    `CopyInto`): structural statements using no law; (2) `AddCommGroup`/`Module ℝ`/`Axpy`/`LawfulAxpy`
+    plus `RNorm`/`LawfulRNorm` for error bounds (`Normed…` only where derivatives or `∫` need the
+    topology); (3) Krylov/optimization rates over `NormedAddCommGroup`/`NormedSpace ℝ`/`Inner`/
+    `AdjointSpace`/`Axpy`/`LawfulAxpy`.
+    (d) **Error norm.** Revises settled 3: the low-priority `ErrorNorm.Default` instance from
+    `normwise` is deleted. `wrms` stays the default for flat storage; other states pass
+    `errNorm := ErrorNorm.normwise` (or their own) explicitly. `normwise` stays unscaled L2.
+    (e) **Config.** Revises settled 4: the dead fields `LinearAlgebra.Config.rtol`/`atol` are deleted.
+    The downstream notes list all breaking changes.
+    (f) **Complex scope.** Complex Krylov is tested, not proved (every Spec is at `K := ℝ`); complex
+    Ritz values and complex Lanczos are not offered.
+    (g) **Out of scope**, for the next NumLean gap sweep: N23 (complex `K` storage; keep `GAP(N23)`),
+    N25 (`nI * 1`), N20 (`CopyInto` stays local), N24 upstream (the lawful norm classes move to NumLean
+    later), N27, and naming `K` at Krylov calls (needs a NumLean class naming the inner-product scalar).
 
 ## Review questions for Phase 1 (answered; kept for the record)
 
