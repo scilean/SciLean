@@ -96,8 +96,9 @@ Theorems:
   `stepSpec^[k] s₀` at `ℝ`.
 - **L2 → L1 (mathematics).** Convergence orders, exactness degrees, bracket invariants, descent
   conditions, under stated hypotheses (smoothness, Lipschitz constants).
-- Float behaviour (rounding, overflow) is **not** proved: out of scope, as in the FMM. Tests cover
-  it.
+- Float behaviour (rounding, overflow) was out of scope until NumLean's rounding laws
+  (`LawfulRoundingROps`, NumLean `5c09e15`); rounding error bounds are now a statement category of
+  their own (§2.2), proved where feasible, tested otherwise.
 
 **Two layers for imperative code.** Hot kernels written with `for_all_fast`, in-place `set`, or
 tail recursion (LU, tridiagonal solve, RK stage combination) get a functional spec in L3 itself
@@ -135,6 +136,33 @@ SciLeanTests/   compile-time tests (one module per area), Main.lean (run-time), 
 - Module system: library files start with `module`, `public import …`, `@[expose] public section`
   (NumLean's convention). Test files are ordinary (non-module) files, so `#eval`/`#guard_msgs`
   work without `meta import`.
+
+### 2.2 Statement categories per topic (convention, 2026-10-22)
+
+Agreed with the owner on 2026-10-22; **not applied to the repository yet**. The first use is a
+vertical slice on one topic, composite fixed-rule quadrature (`composite` of a `Rule` on `m` subintervals,
+rules as data with an "exact up to degree d" hypothesis; adaptive integration and Gauss–Legendre
+node computation are out of scope). Other topics adopt the layout only after the slice has been
+reviewed, and then one topic at a time, never as a repository-wide reorganization.
+
+Per topic, next to `Topic.lean` (the API) and `TopicSpec.lean`, the statements are split by kind
+into separate public files, each created only when the topic has such statements:
+
+| File | Statements |
+|---|---|
+| `Topic.lean` | entry points (`def`s calling `Internal/Impl/`) |
+| `TopicSpec.lean` | exact semantics at `ℝ`: what the algorithm computes, termination, a-posteriori certificates. Kept even where `TopicRounding` at `u = η = 0` would imply it: it is the readable statement, and rounding proofs may lag behind for a long time |
+| `TopicConsistency.lean` | local truncation error, order conditions, exactness degrees |
+| `TopicStability.lean` | zero-/A-stability, growth of perturbations |
+| `TopicConvergence.lean` | global error orders, iteration rates |
+| `TopicRounding.lean` | error bounds generic over NumLean's `LawfulRounding*Ops` classes (`unitRoundoff`, `underflowBound`); `Float`/`Float32` through their instances, `ℝ` as `u = η = 0`; elementary functions through `ElementaryFnAccuracy` (or the evaluation error of a user function as a hypothesis) |
+
+- **Sensitivity** (conditioning) is a property of the *problem*, not of a solver: it is stated once,
+  in the problem's topic (e.g. the integral's sensitivity to `f`), and the solver files cite it.
+- Proofs stay under `Internal/` as before (§2.1, README); the public files hold statements and
+  one-line delegations.
+- Statements in all categories follow the project's readability rules (named binders, shared
+  binders in `variable`, `let`-named constants).
 
 ## 3. Scalars, states and values
 
