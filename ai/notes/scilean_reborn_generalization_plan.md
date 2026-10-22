@@ -10,6 +10,13 @@ Written 2026-10-21, after the port to NumLean `2be7e9c` (`66d6471`, the `Buffer`
 resumes on the generalized API after this plan. Phase 1 wrote the public API as a skeleton and
 stopped for the owner's review.
 
+**State after Phase 5 (done).** The implicit ODE API (`StageSolver R X σ`, `stepImplicit`, `stepBDF2`, the
+six `solveImplicit*`, the adapters `StageSolver.dense` and `StageSolver.krylov`), `newtonKrylov(InPlace)` and
+the finite-difference `jvp`/`jvpInPlace` run on a general `X` (`Y`) with the skeleton signatures; the
+skeleton has only its `Optim` section left (1 `sorry` body, `minimize`). The bodies of the implicit solvers,
+the adapters and `newtonKrylovInPlace` stay `sorry`: they are the stiff plan's Phase 2+. The details are
+under Phase 5 below.
+
 **State after Phase 4 (done).** The explicit ODE solvers (`step`, `stepError`, `solve*`, `solveFixed*`,
 `solveUntil*`, `Result.eval`) run on a general `X` with the skeleton signatures and a trailing
 `errNorm : ErrorNorm R X`; the Spec theorems are stated at a generic `X` (RK/Hermite in the
@@ -85,12 +92,12 @@ VS = the Impl uses only vector-space operations on the state; IDX = it reads com
 | LinearAlgebra | `solveTridiagonal(Cyclic)` | VS on `Y` (via `ValueSpace`), IDX on the index | **general `Y`** (mixins, done in s1) **+ `HasDefaultFlatRepr Y`** for the `Y^[n]` table (Q5): no products, no `Complex64^[I]`. `Values` |
 | ODE explicit | `step`, `stepError`, `solveFixed*`, `Result.eval` | VS (`axpy`, `copyInto`) | **general `X`**; the in-place forms add `[CopyInto X]` (N20). `ODE` |
 | ODE explicit | `solve*`, `solveUntil*`, `errorNorm`, `initialStep` | `errorNorm` is a component-wise WRMS norm | **general `X`** with an `ErrorNorm R X` argument: `wrms` (**`X` + `HasFlatRepr`**) is the default there, `normwise` (mixins, `RNorm X R`) elsewhere (Q3). `ODE` |
-| ODE implicit (skeleton) | `stepImplicit`, `stepBDF2`, `solveImplicit*`, `StageSolver R I σ` | `sorry` bodies; WRMS by contract | **general `X`**; `StageSolver R X σ` (Q7); the same `ErrorNorm`. `ODE.Implicit` |
-| ODE implicit | `StageSolver.dense` | assembles `M` and `W` densely, LU | **`X` + `HasFlatRepr X Rs n`**, Jacobian oracle `R → X → R^[n, n]` (Q7). `ODE.Implicit` |
-| ODE implicit | `StageSolver.krylov` | VS (GMRES) | **general `X`** with `K := R`, `maxIter` explicit. `ODE.Implicit` |
-| RootFinding | `newtonKrylov(InPlace)` (skeleton) | VS + FD JVP | **general `X`** (`Inner R X`, `RNorm X R`, `CopyInto X`); `NewtonKrylov.Config.ofDim`. `RootFinding` |
+| ODE implicit (skeleton) | `stepImplicit`, `stepBDF2`, `solveImplicit*`, `StageSolver R I σ` | `sorry` bodies; WRMS by contract | **general `X`**; `StageSolver R X σ` (Q7); the same `ErrorNorm`. Built in Phase 5 (library, `sorry` bodies). `ODE.Implicit` |
+| ODE implicit | `StageSolver.dense` | assembles `M` and `W` densely, LU | **`X` + `HasFlatRepr X Rs n`**, Jacobian oracle `R → X → R^[n, n]` (Q7). Built in Phase 5 (`ODE/ImplicitAdapters.lean`). `ODE.Implicit` |
+| ODE implicit | `StageSolver.krylov` | VS (GMRES) | **general `X`** with `K := R`, `maxIter` explicit. Built in Phase 5 (`ODE/ImplicitAdapters.lean`). `ODE.Implicit` |
+| RootFinding | `newtonKrylov(InPlace)` (skeleton) | VS + FD JVP | **general `X`** (`Inner R X`, `RNorm X R`, `CopyInto X`); `NewtonKrylov.Config.ofDim`. Built in Phase 5 (`sorry` body). `RootFinding` |
 | RootFinding | `newtonSystem` | dense Jacobian, LU | **stays `R^[I]`** |
-| FiniteDifferences | `jvp`, `jvpInPlace` | algorithm VS, Impl loops over components | **general `X`, `Y`** (vector operations; Phase 5 rewrites the Impl). `FinDiff` |
+| FiniteDifferences | `jvp`, `jvpInPlace` | algorithm VS, Impl loops over components | **general `X`, `Y`** (vector operations; rewritten and proved in Phase 5). `FinDiff` |
 | FiniteDifferences | `gradient`, `jacobian`, `hessian`, stencils, operators, conservation laws | IDX by nature | **stays** (grid functions `R^[n]`, coordinate perturbations) |
 | Optimization | `minimize` `.gradientDescent`, `.lbfgs` | VS algorithm; L-BFGS Impl uses a flat ring buffer `R^[memory·nI]` | **general `X`**; `Method` is split, L-BFGS history `Array X`. `Optim` |
 | Optimization | `.bfgs` | dense `H`, LU | **stays `R^[I]`**, as its own entry point `minimizeBFGS` (the `Method` split). `Optim` |
@@ -842,7 +849,7 @@ by-value copy cost below).
 - *Skeleton.* The `ODE` section is deleted; 12 `sorry` bodies remain (implicit 8, `newtonKrylov` 1,
   `jvp` 2, `minimize` 1).
 
-## Phase 5: Implicit ODE skeleton, Newton–Krylov, FD JVP on `X`
+## Phase 5: Implicit ODE skeleton, Newton–Krylov, FD JVP on `X` [done]
 
 `StageSolver R X σ`, `stepImplicit`, `stepBDF2`, `solveImplicit*` signatures on general `X`
 (bodies stay `sorry`: they are the stiff plan's Phases 2+), with the `ErrorNorm` of Phase 4 serving
@@ -855,6 +862,65 @@ hypothesis; implemented here if its skeleton body is the only missing piece, els
 plan). `FinDiff.Derivatives.jvp`/`jvpInPlace` rewritten with vector operations on `X` (`jvpInPlace`
 with `CopyInto`) and proved (their Spec at generic `X`). Update the stiff plan note's "Skeleton:
 settled details" for the new types.
+
+### State after Phase 5
+
+*Public declarations.*
+- `FinDiff.Derivatives.jvp`, `jvpInPlace` on `X → Y` (`[AddGroupOps X] [SMul R X] [Axpy R X] [RNorm X R]`,
+  `[AddGroupOps Y] [SMul R Y] [Axpy R Y]`; `jvpInPlace` adds `[CopyInto X] [CopyInto Y]`). Implemented and
+  proved; `updateInto` is deleted.
+- `ODE.StageSolver R X σ` (`ODE/Types.lean`), `ODE.stepImplicit`, `stepBDF2`, `solveImplicit`,
+  `solveImplicitFixed`, `solveImplicitFinal(InPlace)`, `solveImplicitFixedFinal(InPlace)` (`ODE/Implicit.lean`)
+  with the trailing `errNorm : ErrorNorm R X` (default `ErrorNorm.Default.norm`); `[CopyInto X]` only on the
+  in-place and final-state ones. The error test, the Newton norm and the initial step are in `errNorm`.
+- `ODE.StageSolver.dense` (`X` + `[HasFlatRepr X Rs n]`, Jacobian oracle `R → X → R^[n, n]`, N25: `n` is the
+  flat length, `nI * 1` at `R^[I]`) and `StageSolver.krylov` (`[Inner R X] [CopyInto X]`, `maxIter` explicit,
+  no `RNorm`, measures with `√⟪v, v⟫`) in the new public `ODE/ImplicitAdapters.lean` (in the `ODE` umbrella).
+- `Roots.NewtonKrylov.Config.ofDim n` (`innerMaxIter := 10 * n`), `Roots.newtonKrylovInPlace` and
+  `newtonKrylov` on `X` (`[AddGroupOps X] [SMul R X] [Axpy R X] [Inner R X] [RNorm X R] [CopyInto X]`, inner
+  GMRES with `K := R`). `innerMaxIter` keeps its default `100`; the limit is taken as given (`0` makes the
+  inner solve fail with `innerSolveFailed`), the rule `0 ↦ 10 n` is gone.
+
+*Internal choices.* The pure `jvp` has no `CopyInto` argument: it uses a local by-value `copyByValue` instance
+(`FiniteDifferences` must not import `ODE`). The JVP accumulator starts from the first stencil term
+(`wl • copyInto term acc`), then is scaled by `(1/h^derivative) • acc`; `v = 0` (and `k = 0`) returns `0`
+without calling `f`. `ODE/Implicit.lean` (352 lines) was split to `ODE/ImplicitAdapters.lean` (81 lines);
+`ODE/Types.lean` has 387 lines.
+
+*Statement forms and law hypotheses.* JVP: generic `X`, `Y` (`AddCommGroup`, `Module ℝ`, `Axpy`, `LawfulAxpy`,
+explicit `[RNorm X ℝ]`, `CopyInto`/`LawfulCopyInto`), with `hdef : ‖v‖ ≤ 0 → v = 0` and `hz : ‖0‖ = 0` as
+hypotheses where used; proved, with the dependencies of each theorem checked in the tests. Implicit solvers (`ImplicitSpec.lean`):
+`StageSolver.prepared`, `IsImplicitSolverStep`, `solveImplicit_accepted`, `_sizes`, `_success_end`,
+`_ts_strictMono`, `solveImplicitFixed_grid`, `solveImplicitFinal_eq`, `solveImplicitFixedFinal_eq` at a generic
+`X` with `[AddGroupOps X] [SMul ℝ X] [Axpy ℝ X]`, `[Inhabited X]` where `xs[i]!` is read, `[CopyInto X]
+[LawfulCopyInto X]` for the `…Final_eq`, and an explicit `errNorm`; proofs `sorry` (stiff plan). The two
+`…InPlace_eq` are proved (`rfl`) at a general `R`, `X`. The step residual bounds
+`stepImplicit_backwardEuler_residual_le(_one)` stay at `ℝ^[I]` (they carry `‖·‖` and `M : ℝ^[I] ≃L[ℝ] ℝ^[I]`);
+a general form in `rnorm` is left to the stiff plan. `stepImplicit_theta_linear` takes a flat Jacobian
+`Af : ℝ^[nI * 1, nI * 1]` related to `Amat` through `ofVector ∘ HasFlatRepr.toVector` (the test checks the
+hypotheses are satisfiable at `ℝ^[Fin 2]`). Newton–Krylov Spec (`NewtonKrylovSpec.lean`): the result
+statements at a generic `X` in `RNorm.rnorm` (`residual_le` gets `hnn : ∀ v, 0 ≤ rnorm v`); `first_step` and
+`local_convergence` follow the Krylov recipe (`AdjointSpace`, `norm₂`) with the **`rnorm`/inner-norm agreement
+`hnorm : ∀ v, rnorm v = norm₂ ℝ v` as a hypothesis** and `finrank ℝ X ≤ cfg.innerMaxIter`; proofs `sorry`
+(`local_convergence` is `Proof: hard`), except `newtonKrylovInPlace_eq` (`rfl`), whose dependency check still shows
+`sorryAx` because the statement mentions `newtonKrylovInPlace`.
+
+*`newtonKrylov` stays a `sorry` body, left to the stiff plan's Phase 2.* There is no Impl for it, its Spec is
+unproved and the Eisenstat–Walker and line-search formulas of its docstring are from memory and unchecked
+against the papers, so implementing it here would not have been "the only missing piece".
+
+*Tests.* `SciLeanRebornTests/FiniteDifferences.lean` (`testJvpGeneral`: product against the flat state, bitwise
+with an explicit step and within `1e-12` with the automatic one; nested `Float^[2, 3]`; a holomorphic map on
+`Complex64^[4]`; `jvpInPlace` bitwise `jvp` with reused buffers; the zero direction without evaluation; the
+theorem instances at the product and `ℝ^[I, J]`, with checks of what they depend on), `RootFinding.lean`
+(call shapes of `newtonKrylov(InPlace)` and `Config.ofDim`, the Spec instances at `ℝ^[I]` and the product) and
+`ODEGeneral.lean` (`section Implicit`: call shapes at `Float^[3]`, `Float^[n]`, the product, `Float^[I, J]`,
+`Complex64^[I]`, and the generic solver statements at `ℝ^[I]`, the product and `ℝ^[I, J]`).
+
+*Skeleton.* `Skeleton.lean` has only the `Optim` section: **1 `sorry` body** (`minimize`). The library has 9
+`sorry` bodies of the stiff plan (6 in `ODE/Implicit.lean`, 2 in `ODE/ImplicitAdapters.lean`, 1 in
+`RootFinding/NewtonKrylov.lean`), unchanged from the skeleton. The stiff plan's "Skeleton: settled details"
+is updated for the new types.
 
 ## Phase 6: Optimization on `X`
 
@@ -1279,7 +1345,8 @@ new `sorry`s are the **26 bodies** below in `SciLeanRebornTests/Generalization/S
 
 `scripts/check_layout.py` passes. The module docstring of `Skeleton.lean` lists its sections as built.
 (Phase 4 deleted the `ODE` section: 12 bodies remain, in `ODE.Implicit`, `RootFinding`,
-`FinDiff.Derivatives` and `Optim`.)
+`FinDiff.Derivatives` and `Optim`. Phase 5 deleted the `ODE.Implicit`, `RootFinding` and `FinDiff` sections:
+only `Optim` (1 body, `minimize`) remains.)
 
 Phase 1 passed its review (owner, 2026-10-21 21:10: options (a) on all items, NumLean gaps deferred;
 see "Settled by the Phase 1 review"). Phase 2 starts from the skeleton.
