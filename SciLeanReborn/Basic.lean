@@ -80,4 +80,25 @@ instance {X Y : Type} [CopyInto X] [CopyInto Y] [LawfulCopyInto X] [LawfulCopyIn
     LawfulCopyInto (X × Y) where
   copyInto_eq _ _ := Prod.ext (LawfulCopyInto.copyInto_eq _ _) (LawfulCopyInto.copyInto_eq _ _)
 
+/-- `RNorm.rnorm` is a continuous seminorm over `ℝ`: the triangle inequality, absolute
+homogeneity and continuity. A local proposal for NumLean (`GAP(N24)`: no lawful class relates
+`RNorm` to `Add` and `SMul`). It is a `Lawful*` class because rounded norms (`Float`) violate
+these laws, as with `LawfulAxpy`. The topology is a class parameter because continuity needs
+one; every statement that uses the class is over a `Normed…` `X`. Instances (in
+`LinearAlgebra/Internal/Spec/Norm.lean`): `ℝ^[J]` (so `ℝ^[I, J]`), nested `Tensor (ℝ^[J]) I`,
+products of lawful components (the L2 `instRNormProd`) and `ℂ^[I]`. -/
+class LawfulRNorm (X : Type) [Add X] [SMul ℝ X] [TopologicalSpace X] [RNorm X ℝ] : Prop where
+  rnorm_add_le : ∀ u v : X, RNorm.rnorm (u + v) ≤ RNorm.rnorm u + RNorm.rnorm v
+  rnorm_smul : ∀ (c : ℝ) (v : X), RNorm.rnorm (c • v) = |c| * RNorm.rnorm v
+  continuous_rnorm : Continuous (RNorm.rnorm : X → ℝ)
+
+/-- The computable norm is the Hilbert norm of the inner product: `rnorm v = norm₂ 𝕜 v`
+(`= √(re ⟪v, v⟫)`). A local proposal for NumLean (`GAP(N24)`: no lawful class relates `RNorm`
+and `Inner`). It is the assumption on `X` of the methods that use both norms (`newtonKrylov`,
+`minimize`, `StageSolver.krylov`). Instances (in `LinearAlgebra/Internal/Spec/Norm.lean`):
+`ℝ^[J]` (so `ℝ^[I, J]`), nested `Tensor (ℝ^[J]) I` and products of components with an
+`AdjointSpace` inner product. -/
+class LawfulRNormInner (𝕜 : Type) (X : Type) [RCLike 𝕜] [Inner 𝕜 X] [RNorm X ℝ] : Prop where
+  rnorm_eq_norm₂ : ∀ v : X, RNorm.rnorm v = norm₂ 𝕜 v
+
 end SciLeanReborn

@@ -6,7 +6,8 @@ import SciLeanReborn.Examples
 
 `inferInstance` checks of the NumLean mixins (`AddGroupOps`, `SMul`, `Axpy`, `Inner`, `RNorm`, `RCOps`)
 at `Float^[I]`, `Float^[I] × Float^[J]`, `Float^[I, J]`, `Complex64^[I]` and the same shapes at `ℝ`, and
-of the flat representations (`HasFlatRepr`, `HasDefaultFlatRepr`). The missing instances are
+of the flat representations (`HasFlatRepr`, `HasDefaultFlatRepr`) and of the local lawful norm
+classes `LawfulRNorm`, `LawfulRNormInner` (GAP(N24)). The missing instances are
 commented out; they are NumLean gaps N21 and N22 (`ai/notes/design.md` §12). No `sorry`.
 
 This module is what was left of the review skeleton (generalization plan, Phases 1–6) once every
@@ -82,6 +83,43 @@ example : Inner ℂ (ℂ^[I]) := inferInstance
 -- not a `Inner` mixin of the complex tensor), and no `Axpy ℝ (ℂ^[I])`: both fail to synthesize
 -- as of NumLean 2be7e9c. Real-scalar algorithms on complex vectors go through `Complex64^[I]` over
 -- `Float` (where `Axpy Float` and `Inner Float` exist) or through `Inner ℂ`.
+
+/-! ### The lawful norm classes (`GAP(N24)`)
+
+`LawfulRNorm` and `LawfulRNormInner ℝ` at the real shapes, `LawfulRNorm` at `ℂ^[I]`. The last
+examples apply a statement over a `Normed…` `X` with `[LawfulRNorm X]` (resp. `AdjointSpace`
+and `[LawfulRNormInner ℝ X]`), the form the Specs use, at those types: the instances found for the
+class agree with the Mathlib ones there. -/
+
+example : LawfulRNorm (ℝ^[I]) := inferInstance
+example : LawfulRNormInner ℝ (ℝ^[I]) := inferInstance
+example : LawfulRNorm (ℝ^[I, J]) := inferInstance
+example : LawfulRNormInner ℝ (ℝ^[I, J]) := inferInstance
+example : LawfulRNorm (ℝ^[I] × ℝ^[J]) := inferInstance
+example : LawfulRNormInner ℝ (ℝ^[I] × ℝ^[J]) := inferInstance
+example : LawfulRNorm (Tensor (ℝ^[J]) I) := inferInstance
+example : LawfulRNormInner ℝ (Tensor (ℝ^[J]) I) := inferInstance
+example : LawfulRNorm (ℝ^[I] × (ℝ^[I] × ℝ^[J])) := inferInstance
+example : LawfulRNormInner ℝ (ℝ^[I] × (ℝ^[I] × ℝ^[J])) := inferInstance
+example : LawfulRNorm (ℂ^[I]) := inferInstance
+
+theorem lawful_sub_le {X : Type} [NormedAddCommGroup X] [NormedSpace ℝ X] [RNorm X ℝ]
+    [LawfulRNorm X] (u v : X) : RNorm.rnorm (u - v) ≤ RNorm.rnorm u + RNorm.rnorm v := by
+  have h := LawfulRNorm.rnorm_add_le u ((-1 : ℝ) • v)
+  rwa [LawfulRNorm.rnorm_smul, neg_one_smul, ← sub_eq_add_neg, abs_neg, abs_one, one_mul] at h
+
+theorem lawful_norm₂ {X : Type} [NormedAddCommGroup X] [NormedSpace ℝ X] [Inner ℝ X]
+    [AdjointSpace ℝ X] [RNorm X ℝ] [LawfulRNormInner ℝ X] (v : X) :
+    RNorm.rnorm v ^ 2 = inner ℝ v v := by
+  rw [LawfulRNormInner.rnorm_eq_norm₂ (𝕜 := ℝ), norm₂_sq_eq_re_inner (𝕜 := ℝ)]; rfl
+
+example (u v : ℝ^[I]) : RNorm.rnorm (u - v) ≤ RNorm.rnorm u + RNorm.rnorm v := lawful_sub_le u v
+example (u v : ℝ^[I, J]) : RNorm.rnorm (u - v) ≤ RNorm.rnorm u + RNorm.rnorm v := lawful_sub_le u v
+example (u v : ℝ^[I] × ℝ^[J]) : RNorm.rnorm (u - v) ≤ RNorm.rnorm u + RNorm.rnorm v :=
+  lawful_sub_le u v
+example (u v : ℂ^[I]) : RNorm.rnorm (u - v) ≤ RNorm.rnorm u + RNorm.rnorm v := lawful_sub_le u v
+example (v : ℝ^[I]) : RNorm.rnorm v ^ 2 = inner ℝ v v := lawful_norm₂ v
+example (v : ℝ^[I] × ℝ^[J]) : RNorm.rnorm v ^ 2 = inner ℝ v v := lawful_norm₂ v
 
 /-! ### Flat representations
 

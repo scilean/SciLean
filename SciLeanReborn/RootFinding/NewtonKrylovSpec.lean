@@ -3,6 +3,7 @@ module
 public import SciLeanReborn.RootFinding.NewtonKrylov
 public import SciLeanReborn.RootFinding.Internal.Theory.NewtonKrylov
 public import SciLeanReborn.RootFinding.Internal.Spec.NewtonKrylov
+public import SciLeanReborn.LinearAlgebra.Internal.Spec.Norm
 
 /-!
 # RootFinding: Newton–Krylov, specification

@@ -10,6 +10,7 @@ public import SciLeanReborn.ODE.Internal.Spec.Fixed
 public import SciLeanReborn.ODE.Internal.Spec.Step
 public import SciLeanReborn.ODE.Internal.Spec.Tableau
 public import SciLeanReborn.ODE.Internal.Spec.Vec
+public import SciLeanReborn.LinearAlgebra.Internal.Spec.Norm
 public import SciLeanReborn.ODE.Internal.Theory.Gronwall
 public import SciLeanReborn.ODE.Internal.Theory.Hermite
 public import SciLeanReborn.ODE.Internal.Theory.Lipschitz
