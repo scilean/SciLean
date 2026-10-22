@@ -884,7 +884,9 @@ settled details" for the new types.
 *Internal choices.* The pure `jvp` has no `CopyInto` argument: it uses a local by-value `copyByValue` instance
 (`FiniteDifferences` must not import `ODE`). The JVP accumulator starts from the first stencil term
 (`wl • copyInto term acc`), then is scaled by `(1/h^derivative) • acc`; `v = 0` (and `k = 0`) returns `0`
-without calling `f`. `ODE/Implicit.lean` (352 lines) was split to `ODE/ImplicitAdapters.lean` (81 lines);
+without calling `f`; `jvpInPlace` then returns a freshly allocated `0`, not `dst`, which is at odds with its
+"nothing is allocated but by `f`" docstring (to settle when the stiff plan implements
+`newtonKrylovInPlace`). `ODE/Implicit.lean` (352 lines) was split to `ODE/ImplicitAdapters.lean` (81 lines);
 `ODE/Types.lean` has 387 lines.
 
 *Statement forms and law hypotheses.* JVP: generic `X`, `Y` (`AddCommGroup`, `Module ℝ`, `Axpy`, `LawfulAxpy`,
