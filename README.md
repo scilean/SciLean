@@ -15,10 +15,11 @@ clean specification.
 
 ## Relation to other projects
 
-- **[NumLean](../NumLean)** (dependency, by path): multidimensional arrays (`Tensor X I`,
+- **[NumLean](https://github.com/scilean/NumLean)** (git dependency, pinned in `lakefile.toml` to `2be7e9c`): multidimensional arrays (`Tensor X I`,
   `R^[n]`), scalar operation classes (`RealModelOps`, `ROps`, …), BLAS-level kernels, folds and
   fast loops (`for_all_fast`). SciLeanReborn's implementations are written on NumLean, generic in
-  the scalar `{R : Type} [RealModelOps R Rs]`, and run at `Float`.
+  the scalar `{R : Type} [RealModelOps R Rs]` and in the state type `X` (through NumLean's mixins,
+  see Design), and run at `Float`.
 - **[SciLean](https://github.com/lecopivo/SciLean)** (legacy, dormant): the original library.
   SciLeanReborn restarts its numerics on NumLean, keeping the ideas (the Optim.jl-style
   optimization interface, ODE steppers, integer-coordinate interpolation) and dropping the
@@ -46,10 +47,16 @@ clean specification.
     interpolation and optimization.
 - `scripts/check_layout.py` checks the rules: every module outside `Internal/` is listed in its
   umbrella, and the files outside `Internal/` stay short and free of long proofs.
-- `SciLeanReborn/Examples.lean` is built separately; tests live in `SciLeanRebornTests/<Area>.lean`.
+- **States are general vector spaces.** Implementations are generic in the scalar and in the state
+  type `X` (`R^[I]`, nested tensors, products, `Complex64^[I]` over `Float`), carried by NumLean's
+  mixins, one per operation (`AddGroupOps`, `SMul`, `Axpy`, `Inner`, `RNorm`, and `CopyInto` for
+  in-place forms); component-wise algorithms (dense factorizations, stencils, `ErrorNorm.wrms`,
+  `Y^[n]` tables) keep `R^[I]` or take `HasFlatRepr`/`HasDefaultFlatRepr`. See `ai/notes/design.md` §3.
+- `SciLeanReborn/Examples.lean` and `SciLeanReborn/ExamplesGeneral.lean` (a product state `(u, p)` through
+  the explicit ODE solver and GMRES, a complex Schrödinger model) are built separately; tests live in `SciLeanRebornTests/<Area>.lean`.
 - Equivalents in SciPy/Julia/GSL and the benchmark problems: [`COMPARISON.md`](COMPARISON.md).
 
-Read [`ai/notes/scilean_reborn_fill_plan.md`](ai/notes/scilean_reborn_fill_plan.md) for the plan
+Read the plan notes in [`ai/notes/`](ai/notes/) (`scilean_reborn_*_plan.md`) for the plans
 and [`ai/notes/design.md`](ai/notes/design.md) for the algorithms (its §2.1 layout and §4 core
 abstractions are superseded).
 
@@ -247,23 +254,22 @@ equality) and tested. The settled details and the questions for the review are i
 
 The generalization plan (`ai/notes/scilean_reborn_generalization_plan.md`) lets the algorithms work on general vector
 spaces `X` (products, nested tensors, complex states with real time) through the NumLean mixins instead of `R^[I]`.
-Its Phases 1–6 are done: the Krylov methods (CG, GMRES, Arnoldi, Lanczos, Ritz values) run on a general state type `X` with a named scalar `K` and a `KrylovConfig`, their theorems are stated on a generic `AdjointSpace` `X`, and they are tested at `Float^[n]`, a product, a nested tensor and `Complex64^[I]`; the quadrature rules and adaptive integration take values in a generic `Y` (their theorems are stated at a generic value type in `rnorm`) and are tested at a product, a nested tensor and `Complex64^[I]`, while interpolation and tridiagonal tables stay `Y^[n]` with `HasDefaultFlatRepr Y` (a product value is two tables); the explicit ODE solvers (`step`, `solveFixed*`, `solve*`, `solveUntil*`, dense output) run on a general `X` with a trailing error norm (`ErrorNorm`: `wrms`, `normwise`), their theorems are stated at a generic `X` (the error bounds in `rnorm`), and they are tested at a product (a split oscillator), a nested tensor and a complex Schrödinger model with real time; Phase 5 put the implicit ODE API (`StageSolver R X σ` with `.dense` on flat storage and `.krylov`, `stepImplicit`, `solveImplicit*` with the same trailing error norm), Newton–Krylov (`NewtonKrylov.Config.ofDim`) and the finite-difference Jacobian-vector product on a general `X` (the JVP implemented, proved and tested at a product, a nested tensor and `Complex64^[I]`; the implicit solvers and Newton–Krylov keep `sorry` bodies for the stiff plan). Phase 6 put the optimizers on a general `X` (`minimize` with `gradientDescent` and `lbfgs`, line searches by `Axpy.axpy`/`Inner.inner`, the L-BFGS history an `Array X` ring, `minimizeBFGS` at `R^[I]`, theorems at a generic `X` including `gdStep_rate` through `WithLp 2 X`), tested at a product, a nested tensor and `Complex64^[I]` against flat twins. Phase 1 stopped for the owner's review: `ValueSpace` is deleted (the mixins `AddGroupOps`, `SMul`,
-`RNorm` stand at its use sites), the instance checks at `R^[I]`, `R^[I] × R^[J]`, `R^[I, J]` and `Complex64^[I]` are in `SciLeanRebornTests/Generalization/Instances.lean`, and the Q1 probe
-(a CG theorem and an explicit-Euler theorem at a generic `X`) in `SciLeanRebornTests/Generalization/Probe.lean`. The questions for the review are in the plan note.
+The plan is finished (Phases 1–7 are done): the Krylov methods (CG, GMRES, Arnoldi, Lanczos, Ritz values) run on a general state type `X` with a named scalar `K` and a `KrylovConfig`, their theorems are stated on a generic `AdjointSpace` `X`, and they are tested at `Float^[n]`, a product, a nested tensor and `Complex64^[I]`; the quadrature rules and adaptive integration take values in a generic `Y` (their theorems are stated at a generic value type in `rnorm`) and are tested at a product, a nested tensor and `Complex64^[I]`, while interpolation and tridiagonal tables stay `Y^[n]` with `HasDefaultFlatRepr Y` (a product value is two tables); the explicit ODE solvers (`step`, `solveFixed*`, `solve*`, `solveUntil*`, dense output) run on a general `X` with a trailing error norm (`ErrorNorm`: `wrms`, `normwise`), their theorems are stated at a generic `X` (the error bounds in `rnorm`), and they are tested at a product (a split oscillator), a nested tensor and a complex Schrödinger model with real time; Phase 5 put the implicit ODE API (`StageSolver R X σ` with `.dense` on flat storage and `.krylov`, `stepImplicit`, `solveImplicit*` with the same trailing error norm), Newton–Krylov (`NewtonKrylov.Config.ofDim`) and the finite-difference Jacobian-vector product on a general `X` (the JVP implemented, proved and tested at a product, a nested tensor and `Complex64^[I]`; the implicit solvers and Newton–Krylov keep `sorry` bodies for the stiff plan). Phase 6 put the optimizers on a general `X` (`minimize` with `gradientDescent` and `lbfgs`, line searches by `Axpy.axpy`/`Inner.inner`, the L-BFGS history an `Array X` ring, `minimizeBFGS` at `R^[I]`, theorems at a generic `X` including `gdStep_rate` through `WithLp 2 X`), tested at a product, a nested tensor and `Complex64^[I]` against flat twins. Phase 7 added the examples (`SciLeanReborn/ExamplesGeneral.lean`: a staggered-grid acoustic model with the product state `(u, p)` through the explicit ODE solver and GMRES, and a complex Schrödinger model by `ODE.solve` and a Crank–Nicolson step with `gmres (K := Complex64)`), the documentation (`design.md` §3 and §12, `COMPARISON.md`) and the benchmark re-run against the start of the plan: no row regresses on its median, with the same evaluation counts and errors, and the only slower row by minimum time is `optim.lbfgs` at `Float^[2]` (0.137 → 0.19 ms, NumLean gap N27, accepted). The stiff ODE plan is ready to resume on the generalized API.
 
 ## Build
 
-Requires `../NumLean` (checked out next to this repository and built) and the Mathlib cache.
+Requires the Mathlib cache. NumLean is a git dependency pinned in `lakefile.toml`
+(`github.com/scilean/NumLean`, `2be7e9c`), fetched into `.lake/packages/NumLean` by Lake.
 
 ```bash
 lake exe cache get        # Mathlib oleans; never build Mathlib from source
-lake build SciLeanReborn SciLeanRebornTests scileantests SciLeanReborn.Examples
+lake build SciLeanReborn SciLeanRebornTests scileantests SciLeanReborn.Examples SciLeanReborn.ExamplesGeneral
 lake exe scileantests     # run-time tests
 lake exe scileanbench     # benchmarks
 ```
 
 Toolchain `leanprover/lean4:v4.34.1`, Mathlib `v4.34.1`. The executables link NumLean's native
-library (`../NumLean/.lake/build/lib/libNumLeanNative.so`).
+library (`.lake/packages/NumLean/.lake/build/lib/libNumLeanNative.so`).
 
 ## Website and API documentation
 

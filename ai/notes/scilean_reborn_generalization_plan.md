@@ -6,12 +6,21 @@ Workflow-allowed-escapes: sorry
 ## Status
 
 Written 2026-10-21, after the port to NumLean `2be7e9c` (`66d6471`, the `Buffer` storage). Starts from
-`master`. The stiff ODE plan (`scilean_reborn_stiff_plan.md`) is **paused after its Phase 1** and
-resumes on the generalized API after this plan. Phase 1 wrote the public API as a skeleton and
-stopped for the owner's review.
+`master`. The stiff ODE plan (`scilean_reborn_stiff_plan.md`) was **paused after its Phase 1** and
+is ready to resume on the generalized API. **The plan is done (Phases 1–7).**
+
+**State after Phase 7 (done).** Examples: `SciLeanReborn/ExamplesGeneral.lean` (a staggered-grid acoustic
+model with the product state `(u, p)` through the explicit ODE solver and GMRES, s3; a complex Schrödinger
+model by `ODE.solve` and a Crank–Nicolson step by `gmres (K := Complex64)`, s4), with run-time tests. The
+stale public docstrings are fixed (s2), `design.md` §3 and §12 are rewritten (s5, s6), the `COMPARISON`
+rows and the README are updated (s1, s9). The `scileanbench` re-run (s7) shows no row regressing on its
+median and identical counts and errors; the only slower row by minimum time is `optim.lbfgs` at `Float^[2]`
+(0.137 → 0.19 ms, N27), which the owner accepted on 2026-10-22 (marked `GAP(N27)` at `lbfgsDirection`).
+`testHeatMemory` passes. The downstream notes for LeanFEM are in "Downstream: LeanFEM", and the stiff
+plan is marked ready to resume (s8).
 
 **State after Phase 6 (done).** The optimizers run on a general `X`; see "State after Phase 6" under
-Phase 6 below. Phases 1–6 are done; Phase 7 (examples, documentation, benchmarks) is left.
+Phase 6 below. Phases 1–7 are done.
 
 **Phase 6, s9.** The review skeleton is gone: `SciLeanRebornTests/Generalization/Skeleton.lean` and its
 import are deleted, with no `sorry` body left from it. Its `Instances` section (the `inferInstance`
@@ -1178,7 +1187,12 @@ fixed per-call cost of NumLean's `Tensor` operations (N27); a local fix needs a 
 step, which Binding decision 4 forbids. `optim.lbfgs.large` is 2.7 times faster and the other rows are
 within noise. To settle in the Phase 7 benchmark re-run: accept it, or ask NumLean for a fix of N27.
 
-## Phase 7: Examples, documentation, benchmarks, downstream notes
+## Phase 7: Examples, documentation, benchmarks, downstream notes [done]
+
+Checklist (step in brackets): comparison rows and `optim.bfgs` [s1]; `optim.lbfgs` regression settled [s2,
+s6]; docstring leftovers of Phases 2 and 3 [s2]; examples [s3, s4]; `design.md` §12 [s6]; `design.md` §3 and
+README [s5, s9]; `COMPARISON.md` [s1]; benchmark re-run and `testHeatMemory` [s7]; downstream notes and
+stiff plan [s8].
 
 - The `optim.bfgs` row of `comparison.json`, `COMPARISON.md` and `docs/index.html`:
   `Optim.minimize (.bfgs ls)` → `Optim.minimizeBFGS` (Phase 6, s6).
