@@ -1199,10 +1199,123 @@ within noise. To settle in the Phase 7 benchmark re-run: accept it, or ask NumLe
   restate N24 in its stronger form (a lawful mixin `rnorm x = √⟪x, x⟫`).
 - `design.md` §3 rewritten ("states are general vector spaces; component-wise escape hatches"),
   README, `COMPARISON.md` rows where signatures changed.
-- `scileanbench` re-run; numbers in this note; `testHeatMemory` passes.
+- `scileanbench` re-run; numbers in this note; `testHeatMemory` passes. **Done (s7):** see "Phase 7
+  benchmarks" below.
 - Downstream notes (do not edit): LeanFEM uses `LinearAlgebra.cg` and `Quadrature.gaussLegendre`;
   list what changes for it (it also still needs its own port to NumLean `2be7e9c`).
 - Stiff plan note: mark it ready to resume on the generalized API.
+
+### Phase 7 benchmarks
+
+Taken at `40d2b2d` (HEAD after s6), for the end of the plan (Binding decision 5). **Baseline:** the plan's
+start commit `66d6471`, its prebuilt `scileanbench` binary and its own problem files (38 problems; its
+`optim.bfgs` entry key is the old `Optim.minimize.bfgs`, and `linalg.iterative.gmres` and
+`optim.lbfgs.large` did not exist yet). **HEAD:** `lake build scileanbench scileantests`, then
+`lake exe scileanbench` on the 40 problems of HEAD. Three interleaved rounds (HEAD, then the baseline
+binary, then the next round); the table has the median over the three rounds of the reported `median_s`
+and the smallest `min_s`, in ms (baseline | HEAD). `evals`, `error` and `status` are as reported; for
+every one of the 38 common rows they are **identical** to the baseline's in all three rounds (and `status`
+is `ok` everywhere), and for the Krylov, ODE and optimization rows they match the phase tables above
+(`linalg.iterative` 502, `linalg.iterative.gmres` 482, `linalg.eigen-iterative` 60, `pde.operators.cg2d`
+266, `ode.explicit` 2558 / 1.44e-7, `.vdp` 1436 / 8.46e-6, `.decay` 212 / 1.16e-9, `.heat` 33776 / 4.00e-8,
+`pde.conservation` 9552 / 7.68e-13, `optim.gd` 15 / 0, `.bfgs` 51 / 2.43e-11, `.lbfgs` 51 / 1.31e-10,
+`.newton` 29 / 1.21e-10, `.lbfgs.large` 1189 / 1.66e-9).
+
+**The machine was not quiet.** Other sessions kept the load average at 5–13 (18 cores) during the
+rounds, and at 15–22 during the re-checks. Single medians moved by factors of 2 to 5: the second round
+of the baseline (e.g. `linalg.eigen` 1113 ms against 197) and the third round of HEAD (about twice its
+other rounds on the short rows) are such outliers. The median over three rounds absorbs one outlier per
+binary; the smallest `min_s` is the least load-dependent number and is the one to read for the short
+rows. The individual medians are not recorded here. A row regresses if HEAD's median exceeds
+the baseline's by more than the spread (10 % on rows under 1 ms, 5 % on long rows); by that rule **no row
+regresses on its median**, and by the smallest `min_s` only `optim.lbfgs` is slower (below). Where HEAD
+is faster, it is the Phase 2 and Phase 4 kernels (CG on `X`, the generic explicit ODE solvers), as in the
+per-phase tables.
+
+| problem | baseline median / min | HEAD median / min | evals | error | status | remark |
+| --- | --- | --- | --- | --- | --- | --- |
+| `diff.finite` | 0.0856 / 0.0732 | 0.0805 / 0.0679 | 101 | 0.00177 | ok | no regression |
+| `diff.finite.jacobian` | 0.0994 / 0.0912 | 0.0967 / 0.0868 | 51 | 1.22e-06 | ok | no regression |
+| `interp.grid2d` | 0.0223 / 0.0204 | 0.0213 / 0.0192 | 400 | 0.00138 | ok | no regression |
+| `interp.lagrange` | 0.0147 / 0.0132 | 0.0142 / 0.0126 | 20 | 0 | ok | no regression |
+| `interp.linear` | 0.0025 / 0.00239 | 0.00255 / 0.00239 | 100 | 0.000106 | ok | no regression |
+| `interp.spline` | 0.0162 / 0.0156 | 0.016 / 0.0148 | 100 | 2.22e-09 | ok | no regression |
+| `linalg.eigen` | 213 / 186 | 198 / 181 | 1 | 2.27e-13 | ok | no regression |
+| `linalg.eigen-iterative` | 34.6 / 30.8 | 32.6 / 29.1 | 60 | 2.66e-15 | ok | no regression |
+| `linalg.iterative` | 9.52 / 8.64 | 7.23 / 6.75 | 502 | 0 | ok | no regression; faster (Phase 2 s2: CG on `X` with `Axpy.axpy`, no temporaries); Phase 2 after 6.69 / 5.27 ms |
+| `linalg.iterative.gmres` | no baseline | 5.8 / 5.38 | 482 | 4.42e-09 | ok | no baseline at `66d6471` (row added in Phase 2); Phase 2 baseline (`1c3354a`) 9.55 / 7.21 ms |
+| `linalg.lu` | 2.29 / 2.22 | 2.23 / 2.07 | 1 | 5.68e-14 | ok | no regression |
+| `linalg.qr` | 4.35 / 3.79 | 4.09 / 3.55 | 1 | 5.68e-14 | ok | no regression |
+| `linalg.svd` | 28.4 / 25.4 | 27.9 / 23.7 | 1 | 1.14e-12 | ok | no regression |
+| `ode.explicit` | 7.97 / 4.77 | 3.78 / 3.23 | 2558 | 1.44e-07 | ok | no regression; faster (Phase 4); Phase 4 after 2.61 / 2.31 ms |
+| `ode.explicit.decay` | 0.453 / 0.309 | 0.284 / 0.257 | 212 | 1.16e-09 | ok | no regression; faster (Phase 4); Phase 4 after 0.220 / 0.188 ms |
+| `ode.explicit.heat` | 1575 / 1153 | 1074 / 991 | 33776 | 4e-08 | ok | no regression; faster (Phase 4); Phase 4 after 826 / 775 ms |
+| `ode.explicit.vdp` | 4.47 / 2.28 | 1.97 / 1.81 | 1436 | 8.46e-06 | ok | no regression; faster (Phase 4); Phase 4 after 1.46 / 1.28 ms |
+| `optim.1d` | 0.00928 / 0.0054 | 0.00532 / 0.00505 | 18 | 7.33e-09 | ok | no regression |
+| `optim.bfgs` | 0.37 / 0.179 | 0.175 / 0.161 | 51 | 2.43e-11 | ok | no regression; baseline file has the key `Optim.minimize.bfgs`, HEAD `Optim.minimizeBFGS`; same problem; Phase 6 after 0.136 / 0.120 ms |
+| `optim.gd` | 0.0285 / 0.0139 | 0.0121 / 0.0117 | 15 | 0 | ok | no regression; faster or equal (Phase 6 after 0.0107 / 0.0083 ms) |
+| `optim.lbfgs` | 0.279 / 0.135 | 0.248 / 0.228 | 51 | 1.31e-10 | ok | regression (accepted, N27); **known regression at `Float^[2]` (N27), accepted by the owner on 2026-10-22**; see below |
+| `optim.lbfgs.large` | no baseline | 26 / 24.5 | 1189 | 1.66e-09 | ok | no baseline at `66d6471` (row added in Phase 6); Phase 6 baseline (`08e38ff`) 53.2 / 48.8 ms, Phase 6 after 19.6 / 17.0 ms |
+| `optim.neldermead` | 0.329 / 0.193 | 0.2 / 0.178 | 205 | 3.92e-07 | ok | no regression |
+| `optim.newton` | 0.0933 / 0.0624 | 0.0552 / 0.0503 | 29 | 1.21e-10 | ok | no regression; faster or equal (Phase 6 after 0.0446 / 0.0381 ms) |
+| `pde.compact` | 41.9 / 21.4 | 25.3 / 20 | 100000 | 2.4e-14 | ok | no regression |
+| `pde.conservation` | 20770 / 10256 | 9939 / 8898 | 9552 | 7.68e-13 | ok | no regression; faster (Phase 4); Phase 4 after 7956 / 7395 ms |
+| `pde.operators` | 22.7 / 20.9 | 22.5 / 21.2 | 262144 | 8.85e-09 | ok | no regression |
+| `pde.operators.cg2d` | 475 / 415 | 448 / 387 | 266 | 5.26e-15 | ok | no regression |
+| `pde.operators.poisson2d` | 8.35 / 6.86 | 7.59 / 6.75 | 1 | 6.66e-16 | ok | no regression |
+| `pde.weno` | 8.72 / 6.15 | 6.74 / 6.04 | 100000 | 1.4e-11 | ok | no regression |
+| `quad.adaptive` | 0.00557 / 0.00454 | 0.00476 / 0.00444 | 45 | 2.22e-16 | ok | no regression |
+| `quad.composite` | 0.915 / 0.556 | 0.593 / 0.522 | 5000 | 1.43e-07 | ok | no regression |
+| `quad.gauss` | 0.538 / 0.408 | 0.469 / 0.415 | 20 | 4.44e-16 | ok | no regression |
+| `quad.infinite` | 0.0727 / 0.0597 | 0.0661 / 0.06 | 465 | 4.44e-16 | ok | no regression |
+| `quad.vector` | 0.00891 / 0.00735 | 0.00777 / 0.00732 | 15 | 5.55e-17 | ok | no regression |
+| `roots.bisection` | 0.00504 / 0.00402 | 0.00465 / 0.00418 | 43 | 5.17e-14 | ok | no regression |
+| `roots.brent` | 0.00243 / 0.00196 | 0.0021 / 0.00199 | 9 | 0 | ok | no regression |
+| `roots.newton` | 0.00198 / 0.00161 | 0.00168 / 0.00159 | 5 | 0 | ok | no regression |
+| `roots.secant` | 0.00194 / 0.00152 | 0.00163 / 0.00151 | 8 | 0 | ok | no regression |
+| `roots.system` | 0.0169 / 0.0142 | 0.0148 / 0.0141 | 8 | 0 | ok | no regression |
+
+**`optim.lbfgs` at `Float^[2]` (N27): accepted, not reopened.** The owner accepted it on 2026-10-22 (to
+be fixed by the next NumLean gap sweep). Measured again: smallest `min_s` 0.228 ms against 0.135 ms in
+the three rounds (1.7 times), and in a re-check of eight interleaved runs of the two binaries on a
+directory with only this problem, 0.286 ms against 0.147 ms (1.9 times) on a busy machine and
+0.750 ms against 0.425 ms (1.8 times) on a busier one (medians of the eight medians 0.82 against 0.46 ms
+and 1.26 against 0.71 ms). That is the 0.137 → 0.19 ms (Phase 6) and 0.25 ms (s5) of the earlier notes:
+the fixed per-call cost of NumLean's `Tensor` operations at two elements. `evals`, the error and the
+iterates are unchanged. `optim.lbfgs.large` (n = 200) is 53 ms in the Phase 6 baseline and about 26 ms
+here (19.6 ms in the Phase 6 after run on a quiet machine).
+
+**Re-check of the other near-threshold rows.** No row exceeded the rule, so none needed the eight-run
+check. `roots.bisection` (smallest `min_s` 4 % above the baseline, the largest ratio after `optim.lbfgs`)
+was checked anyway with eight interleaved runs on a directory with only that problem: median of the
+medians 0.0201 ms (HEAD) against 0.0206 ms (baseline), smallest `min_s` 0.0128 against 0.0139 ms:
+no regression (the absolute numbers are inflated by the load, the ratio is 1).
+
+**For the owner.** No regression beyond the accepted `optim.lbfgs`. The SciPy runner was not run (not
+needed: the verdicts compare Lean with Lean).
+
+**`testHeatMemory`** (`lake exe scileantests`, which passes: "scileantests: all tests passed"), per
+step, at HEAD, next to the Phase 4 baseline (`f488afb`) and the Phase 4 after (`5d85281`):
+
+| case | buffers per step: baseline / Phase 4 after / HEAD | small allocations per step: baseline / Phase 4 after / HEAD | faults per step: baseline / Phase 4 after / HEAD |
+| --- | --- | --- | --- |
+| `fixed` | -0.000968 / -0.000968 / -0.000968 | 57 / 57 / 57 | -0.25 / -0.25 / -0.25 |
+| `accepted` | 0.000968 / 0.000968 / 0.000968 | 158 / 157 / 157 | 0.25 / 0.25 / 0.25 |
+| `rejected` | -0.000968 / -0.000968 / -0.000968 | 155 / 154 / 154 | -0.25 / -0.25 / -0.25 |
+| storing control | 5.0 / 7.999 / 7.999 | 58 / 49 / 49 | 1291 / 2066 / 2066 |
+
+HEAD column as printed by a run of `lake exe scileantests` (`heat buffers fixed: -0.250000 faults,
+-0.000968 buffers, 57.000000 small allocations per step`, and likewise `accepted` 0.250000 faults,
+0.000968 buffers, 157; `rejected` -0.250000, -0.000968, 154; `storing` 2065.75 faults, 7.999 buffers,
+49). The `∓0.000968` buffers and `±0.25` faults of the in-place kinds are a measurement offset of about
+1/1033 of a buffer per step (the same as in the Phase 4 baseline), i.e. **zero buffers per step**; the
+sign of the offset varies between runs, and one further run at HEAD printed `0.000000` for these
+cases. The in-place kinds (`fixed`, `accepted`, `rejected`) stay at **zero buffers per step** (the
+offset is unchanged from the baseline), the small allocations are not above the baseline, and the storing control keeps the 8 buffers of the by-value
+copies explained in "Phase 4 notes". The `n = 4000` lines: fixed, 1000 and 10000 steps +4 kB (states
+320 MB); adaptive, 464 and 4812 steps +4 kB (states 153 MB); storing control, 1000 steps +63212 kB
+(`xs, dxs` 62500 kB; Phase 4 after 63564 kB, baseline 63596 kB). The adaptive step counts 464 and
+4812 are the WRMS counts of the Q3 table.
 
 ## Questions for review
 
