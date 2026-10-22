@@ -28,28 +28,34 @@ variable {I : Type} {nI : ℕ} [IndexType I nI]
 
 /-- `solveUntil` for `t0 ≠ t1`: the storing body of `solveWith` with the event check.
 Proof: routine (`solveWith_of_ne`). -/
-theorem solveUntil_of_ne (f : R → R^[I] → R^[I]) (t0 t1 : R) (x0 : R^[I]) (g : R → R^[I] → R)
-    (method : Method R) (cfg : Config R) (errNorm : ErrorNorm R (R^[I])) (h : ¬ req t0 t1 = true) :
+theorem solveUntil_of_ne (f : ℝ → ℝ^[I] → ℝ^[I]) (t0 t1 : ℝ) (x0 : ℝ^[I]) (g : ℝ → ℝ^[I] → ℝ)
+    (method : Method ℝ) (cfg : Config ℝ) (errNorm : ErrorNorm ℝ (ℝ^[I])) (h : ¬ req t0 t1 = true) :
     Impl.ODE.solveUntil f t0 t1 x0 g method cfg errNorm =
       let e := Impl.ODE.adaptiveSolve (fun t x _ => f t x) t0 t1 x0 method cfg errNorm
         (Impl.ODE.fixedStore f (Impl.ODE.firstStageIsDerivative method.tableau))
-        ((#[], #[], #[]) : Array R × Array (R^[I]) × Array (R^[I]))
+        ((#[], #[], #[]) : Array ℝ × Array (ℝ^[I]) × Array (ℝ^[I]))
         (Impl.ODE.eventCheck (fun t x _ => f t x) g
           (Impl.ODE.firstStageIsDerivative method.tableau) (Impl.ODE.isFsal method)) (g t0 x0)
       let r := e.result
-      let dx : R^[I] :=
+      let dx : ℝ^[I] :=
         if hs : 0 < method.stages then (if e.fresh then e.ks[0] else f r.t r.x) else f r.t r.x
       { t := r.t, x := r.x, ts := e.acc.1.push r.t, xs := e.acc.2.1.push r.x,
         dxs := e.acc.2.2.push dx, status := r.status, steps := r.steps, evals := r.evals } :=
-  solveWith_of_ne f t0 t1 x0 method cfg errNorm _ _ h
+  by
+  unfold Impl.ODE.solveUntil
+  rw [copyByValue_eq_tensor]
+  exact solveWith_of_ne f t0 t1 x0 method cfg errNorm _ _ h
 
 /-- `solveUntil` for `t0 = t1`: the one-point result. Proof: routine (`solveWith_of_eq`). -/
-theorem solveUntil_of_eq (f : R → R^[I] → R^[I]) (t0 t1 : R) (x0 : R^[I]) (g : R → R^[I] → R)
-    (method : Method R) (cfg : Config R) (errNorm : ErrorNorm R (R^[I])) (h : req t0 t1 = true) :
+theorem solveUntil_of_eq (f : ℝ → ℝ^[I] → ℝ^[I]) (t0 t1 : ℝ) (x0 : ℝ^[I]) (g : ℝ → ℝ^[I] → ℝ)
+    (method : Method ℝ) (cfg : Config ℝ) (errNorm : ErrorNorm ℝ (ℝ^[I])) (h : req t0 t1 = true) :
     Impl.ODE.solveUntil f t0 t1 x0 g method cfg errNorm =
       { t := t0, x := x0, ts := #[t0], xs := #[x0], dxs := #[f t0 x0], status := .success,
         steps := 0, evals := 0 } :=
-  solveWith_of_eq f t0 t1 x0 method cfg errNorm _ _ h
+  by
+  unfold Impl.ODE.solveUntil
+  rw [copyByValue_eq_tensor]
+  exact solveWith_of_eq f t0 t1 x0 method cfg errNorm _ _ h
 
 /-- `solveUntilFinalInPlace` for `t0 ≠ t1`: the result of the loop with the event check and no
 storing. Proof: routine (`solveFinalInPlaceWith_of_ne`). -/
@@ -74,8 +80,8 @@ theorem solveUntilFinalInPlace_of_eq (f : R → R^[I] → R^[I] → R^[I]) (t0 t
 
 /-- `solveUntilFinal` is `solveUntil` without the arrays: the same step sequence and event, so
 all five fields agree. Proof: routine (`adaptiveSolve_record`, as `solveFinal_eq`). -/
-theorem solveUntilFinal_eq (f : R → R^[I] → R^[I]) (t0 t1 : R) (x0 : R^[I])
-    (g : R → R^[I] → R) (method : Method R) (cfg : Config R) (errNorm : ErrorNorm R (R^[I])) :
+theorem solveUntilFinal_eq (f : ℝ → ℝ^[I] → ℝ^[I]) (t0 t1 : ℝ) (x0 : ℝ^[I])
+    (g : ℝ → ℝ^[I] → ℝ) (method : Method ℝ) (cfg : Config ℝ) (errNorm : ErrorNorm ℝ (ℝ^[I])) :
     Impl.ODE.solveUntilFinalInPlace (fun t x _ => f t x) t0 t1 x0 g method cfg errNorm =
       (Impl.ODE.solveUntil f t0 t1 x0 g method cfg errNorm).final := by
   by_cases h : req t0 t1 = true

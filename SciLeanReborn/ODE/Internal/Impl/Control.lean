@@ -28,7 +28,7 @@ open SciLeanReborn.Impl.LinearAlgebra (req rle rlt rmin rmax rabs)
 
 variable {R : Type} {Rs : Type} [RealModelOps R Rs]
 
-variable {I : Type} {nI : ℕ} [IndexType I nI]
+variable {X : Type} [AddGroupOps X] [SMul R X] [Axpy R X]
 
 /-- Whether the tableau `tab` has the first-same-as-last shape: `0 < s`, `c₀ = 0`, `c_{s-1} = 1`,
 `b_{s-1} = 0` and `a_{s-1,j} = b_j` for every `j < s - 1`, by exact comparison. Then the last stage
@@ -125,8 +125,8 @@ and are kept as SciPy has them so that step counts can be compared with SciPy. R
 `t0 ≠ t1`. The temporaries are written into the caller's buffers `arg` (the Euler point) and `err`
 (then `f1 - f0`), which are returned for reuse: no allocation, and the stage buffers are not
 touched. -/
-def initialStep (f : R → R^[I] → R^[I] → R^[I]) (cfg : Config R) (errNorm : ErrorNorm R (R^[I]))
-    (q : ℕ) (t0 t1 : R) (x0 f0 arg err : R^[I]) : R × R^[I] × R^[I] :=
+def initialStep [CopyInto X] (f : R → X → X → X) (cfg : Config R) (errNorm : ErrorNorm R X)
+    (q : ℕ) (t0 t1 : R) (x0 f0 arg err : X) : R × X × X :=
   let tiny : R := 1e-5
   let h0tiny : R := 1e-6
   let ratio : R := 0.01

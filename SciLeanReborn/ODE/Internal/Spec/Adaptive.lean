@@ -304,27 +304,33 @@ theorem solveFinalInPlaceWith_of_eq {ε : Type} (f : R → R^[I] → R^[I] → R
 /-- `Impl.ODE.solve` for `t0 ≠ t1` (`req t0 t1` false) in terms of the projections of the loop's
 result: the storing solver is `adaptiveSolve` with the observer `fixedStore` and `noEvent`, with
 the end point pushed. Proof: routine (`solveWith_of_ne`). -/
-theorem solve_of_ne (f : R → R^[I] → R^[I]) (t0 t1 : R) (x0 : R^[I]) (method : Method R)
-    (cfg : Config R) (errNorm : ErrorNorm R (R^[I])) (h : ¬ req t0 t1 = true) :
+theorem solve_of_ne (f : ℝ → ℝ^[I] → ℝ^[I]) (t0 t1 : ℝ) (x0 : ℝ^[I]) (method : Method ℝ)
+    (cfg : Config ℝ) (errNorm : ErrorNorm ℝ (ℝ^[I])) (h : ¬ req t0 t1 = true) :
     Impl.ODE.solve f t0 t1 x0 method cfg errNorm =
       let e := Impl.ODE.adaptiveSolve (fun t x _ => f t x) t0 t1 x0 method cfg errNorm
         (Impl.ODE.fixedStore f (Impl.ODE.firstStageIsDerivative method.tableau))
-        ((#[], #[], #[]) : Array R × Array (R^[I]) × Array (R^[I])) Impl.ODE.noEvent ()
+        ((#[], #[], #[]) : Array ℝ × Array (ℝ^[I]) × Array (ℝ^[I])) Impl.ODE.noEvent ()
       let r := e.result
-      let dx : R^[I] :=
+      let dx : ℝ^[I] :=
         if hs : 0 < method.stages then (if e.fresh then e.ks[0] else f r.t r.x) else f r.t r.x
       { t := r.t, x := r.x, ts := e.acc.1.push r.t, xs := e.acc.2.1.push r.x,
         dxs := e.acc.2.2.push dx, status := r.status, steps := r.steps, evals := r.evals } :=
-  solveWith_of_ne f t0 t1 x0 method cfg errNorm _ () h
+  by
+  unfold Impl.ODE.solve
+  rw [copyByValue_eq_tensor]
+  exact solveWith_of_ne f t0 t1 x0 method cfg errNorm _ () h
 
 /-- `Impl.ODE.solve` for `t0 = t1` (`req t0 t1` true): the one-point arrays. Proof: routine
 (`solveWith_of_eq`). -/
-theorem solve_of_eq (f : R → R^[I] → R^[I]) (t0 t1 : R) (x0 : R^[I]) (method : Method R)
-    (cfg : Config R) (errNorm : ErrorNorm R (R^[I])) (h : req t0 t1 = true) :
+theorem solve_of_eq (f : ℝ → ℝ^[I] → ℝ^[I]) (t0 t1 : ℝ) (x0 : ℝ^[I]) (method : Method ℝ)
+    (cfg : Config ℝ) (errNorm : ErrorNorm ℝ (ℝ^[I])) (h : req t0 t1 = true) :
     Impl.ODE.solve f t0 t1 x0 method cfg errNorm =
       { t := t0, x := x0, ts := #[t0], xs := #[x0], dxs := #[f t0 x0], status := .success,
         steps := 0, evals := 0 } :=
-  solveWith_of_eq f t0 t1 x0 method cfg errNorm _ () h
+  by
+  unfold Impl.ODE.solve
+  rw [copyByValue_eq_tensor]
+  exact solveWith_of_eq f t0 t1 x0 method cfg errNorm _ () h
 
 /-- `Impl.ODE.solveFinalInPlace` for `t0 ≠ t1` is the result of `adaptiveSolve` with the unit
 observer and `noEvent`. Proof: routine (`solveFinalInPlaceWith_of_ne`). -/
@@ -347,8 +353,8 @@ theorem solveFinalInPlace_of_eq (f : R → R^[I] → R^[I] → R^[I]) (t0 t1 : R
 (`evals` counts only the calls the integration needs, not the calls for `dxs`). The observer of
 the loop does not influence the result.
 Proof: routine (`adaptiveSolve_record`; the other fields by unfolding). -/
-theorem solveFinal_eq (f : R → R^[I] → R^[I]) (t0 t1 : R) (x0 : R^[I]) (method : Method R)
-    (cfg : Config R) (errNorm : ErrorNorm R (R^[I])) :
+theorem solveFinal_eq (f : ℝ → ℝ^[I] → ℝ^[I]) (t0 t1 : ℝ) (x0 : ℝ^[I]) (method : Method ℝ)
+    (cfg : Config ℝ) (errNorm : ErrorNorm ℝ (ℝ^[I])) :
     Impl.ODE.solveFinalInPlace (fun t x _ => f t x) t0 t1 x0 method cfg errNorm =
       (Impl.ODE.solve f t0 t1 x0 method cfg errNorm).final := by
   by_cases h : req t0 t1 = true
@@ -360,9 +366,9 @@ theorem solveFinal_eq (f : R → R^[I] → R^[I]) (t0 t1 : R) (x0 : R^[I]) (meth
 /-- `ts`, `xs` and `dxs` of `solve` have `steps + 1` entries: the storing observer adds one entry
 to each array per accepted step, the loop adds one to `steps`, and the end point is pushed.
 Proof: routine (`adaptiveSolve_inv` with `StoreSizes`, `Array.size_push`). -/
-theorem solve_sizes (f : R → R^[I] → R^[I]) (t0 t1 : R) (x0 : R^[I]) (method : Method R)
-    (cfg : Config R)
-    (errNorm : ErrorNorm R (R^[I])) (r : Result R (R^[I])) (hr : r = Impl.ODE.solve f t0 t1 x0 method cfg errNorm) :
+theorem solve_sizes (f : ℝ → ℝ^[I] → ℝ^[I]) (t0 t1 : ℝ) (x0 : ℝ^[I]) (method : Method ℝ)
+    (cfg : Config ℝ)
+    (errNorm : ErrorNorm ℝ (ℝ^[I])) (r : Result ℝ (ℝ^[I])) (hr : r = Impl.ODE.solve f t0 t1 x0 method cfg errNorm) :
     r.ts.size = r.steps + 1 ∧ r.xs.size = r.ts.size ∧ r.dxs.size = r.ts.size := by
   subst hr
   by_cases h : req t0 t1 = true
@@ -371,7 +377,7 @@ theorem solve_sizes (f : R → R^[I] → R^[I]) (t0 t1 : R) (x0 : R^[I]) (method
   · rw [solve_of_ne _ _ _ _ _ _ _ h]
     have key := adaptiveSolve_inv (fun t x _ => f t x) t0 t1 x0 method cfg errNorm
       (Impl.ODE.fixedStore f (Impl.ODE.firstStageIsDerivative method.tableau))
-      ((#[], #[], #[]) : Array R × Array (R^[I]) × Array (R^[I])) Impl.ODE.noEvent ()
+      ((#[], #[], #[]) : Array ℝ × Array (ℝ^[I]) × Array (ℝ^[I])) Impl.ODE.noEvent ()
       (fun acc n => StoreSizes acc n)
       (fun acc n t x ks hn => by
         obtain ⟨h1, h2, h3⟩ := hn
@@ -382,12 +388,12 @@ theorem solve_sizes (f : R → R^[I] → R^[I]) (t0 t1 : R) (x0 : R^[I]) (method
 
 /-- A `solve` that ends in `.success` ends exactly at `t1`, with the last accepted point: `.success`
 is only returned after an accepted last step, whose new time is `t1` itself (or for `t0 = t1`,
-without a step), and `solve` pushes `(t, x)` last. At a general `R`, with the hypothesis that
-`req t0 t1` means `t0 = t1` (at `ℝ`, `req_real`).
+without a step), and `solve` pushes `(t, x)` last. With the hypothesis that
+`req t0 t1` means `t0 = t1` (`req_real`).
 Proof: routine (`adaptiveSolve_success`, `Array.back!` of a `push`). -/
-theorem solve_success_end_of_req [Inhabited R] [Inhabited (R^[I])] (f : R → R^[I] → R^[I]) (t0 t1 : R) (x0 : R^[I]) (method : Method R)
-    (cfg : Config R)
-    (errNorm : ErrorNorm R (R^[I])) (hreq : req t0 t1 = true → t0 = t1) (r : Result R (R^[I]))
+theorem solve_success_end_of_req [Inhabited (ℝ^[I])] (f : ℝ → ℝ^[I] → ℝ^[I]) (t0 t1 : ℝ) (x0 : ℝ^[I]) (method : Method ℝ)
+    (cfg : Config ℝ)
+    (errNorm : ErrorNorm ℝ (ℝ^[I])) (hreq : req t0 t1 = true → t0 = t1) (r : Result ℝ (ℝ^[I]))
     (hr : r = Impl.ODE.solve f t0 t1 x0 method cfg errNorm) (hsucc : r.status = .success) :
     r.t = t1 ∧ r.ts.back! = t1 ∧ r.x = r.xs.back! := by
   subst hr
@@ -397,7 +403,7 @@ theorem solve_success_end_of_req [Inhabited R] [Inhabited (R^[I])] (f : R → R^
   · rw [solve_of_ne _ _ _ _ _ _ _ h] at hsucc ⊢
     have ht := adaptiveSolve_success (fun t x _ => f t x) t0 t1 x0 method cfg errNorm
       (Impl.ODE.fixedStore f (Impl.ODE.firstStageIsDerivative method.tableau))
-      ((#[], #[], #[]) : Array R × Array (R^[I]) × Array (R^[I])) Impl.ODE.noEvent () hsucc
+      ((#[], #[], #[]) : Array ℝ × Array (ℝ^[I]) × Array (ℝ^[I])) Impl.ODE.noEvent () hsucc
     simp [ht]
 
 /-- `solve_success_end_of_req` at `ℝ`, where `req t0 t1` means `t0 = t1` (`req_real`). Proof:

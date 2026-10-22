@@ -55,4 +55,23 @@ theorem copyInto_eq (x dst : ℝ^[I]) : CopyInto.copyInto x dst = x :=
 theorem copyByValue_lawful (X : Type) : @LawfulCopyInto X Impl.ODE.copyByValue :=
   @LawfulCopyInto.mk X Impl.ODE.copyByValue fun _ _ => rfl
 
+/-- Two lawful `CopyInto` instances of the same type are equal: `CopyInto` is the one function
+`copyInto`, and both are `fun x _ => x`. So the copy by value of the pure solvers is the tensor
+instance of the in-place ones at `ℝ^[I]`. Proof: routine (`LawfulCopyInto.copyInto_eq`). -/
+theorem copyInto_ext {X : Type} (i j : CopyInto X) (hi : @LawfulCopyInto X i)
+    (hj : @LawfulCopyInto X j) : i = j := by
+  have e : ∀ x dst : X, i.copyInto x dst = j.copyInto x dst := fun x dst =>
+    (@LawfulCopyInto.copyInto_eq X i hi x dst).trans
+      (@LawfulCopyInto.copyInto_eq X j hj x dst).symm
+  cases i with | mk f =>
+  cases j with | mk g =>
+  congr
+  funext x dst
+  exact e x dst
+
+/-- The copy by value is the tensor `CopyInto` at `ℝ^[I]`. -/
+theorem copyByValue_eq_tensor :
+    (Impl.ODE.copyByValue : CopyInto (ℝ^[I])) = (inferInstance : CopyInto (ℝ^[I])) :=
+  copyInto_ext _ _ (copyByValue_lawful _) inferInstance
+
 end SciLeanReborn.Spec.ODE

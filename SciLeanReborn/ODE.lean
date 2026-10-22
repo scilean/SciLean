@@ -12,11 +12,13 @@ public import SciLeanReborn.ODE.ImplicitSpec
 /-!
 # ODE
 
-Initial value problems `x' = f t x`, `x t0 = x0` on `[t0, t1]`, states in `R^[I]`.
+Initial value problems `x' = f t x`, `x t0 = x0` on `[t0, t1]`, states in a general `X` with
+`[AddGroupOps X] [SMul R X] [Axpy R X]` (`R^[I]`, products, `R^[I, J]`, `Complex64^[I]` over
+`Float`); the in-place solvers also take `[CopyInto X]`.
 
 * `solve f t0 t1 x0 method cfg`: adaptive explicit Runge–Kutta (`heunEuler`, `dopri5`, `tsit5`,
-  a `custom` tableau with `bHat`; the other methods by step doubling), weighted RMS error control
-  (`errorNorm`).
+  a `custom` tableau with `bHat`; the other methods by step doubling), error control by the error
+  norm `ErrorNorm` (`errorNorm`, weighted RMS by default).
 * `solveFixed f t0 t1 x0 steps method`: equal steps, no error control.
 * `Result.eval r t`: dense output by cubic Hermite interpolation of the accepted points.
 * `solveUntil f t0 t1 x0 g`: `solve` stopped at the first sign change of `g t x`.

@@ -626,6 +626,30 @@ and 10000 steps +4 kB; adaptive 464 steps +4 kB and 4812 steps +4 kB; storing co
   `ode.explicit.heat` 862 / 774 / 1038 (984), `ode.explicit` 2.81 / 2.95 / 3.59 (3.62),
   `ode.explicit.vdp` 1.58 / 1.57 / 2.00 (2.08), `pde.conservation` (`solveFixedFinalInPlace`)
   8031 / 8016 / 7663 (8613); `evals` and errors unchanged.
+- **The adaptive and event solvers on a general `X` (s6).** `initialStep`, `embeddedEstimate`,
+  `attemptEmbedded`, `attemptDoubling`, `evalFirst`, `swapFirstLast`, `adaptiveLoop`, `adaptiveRun`,
+  `adaptiveSolve`, `solveFinalInPlaceWith`, `solveWith`, `solveFinalInPlace`, `solve`, `eventCheck`,
+  `solveUntil` and `solveUntilFinalInPlace` are generic in `{X} [AddGroupOps X] [SMul R X]
+  [Axpy R X]` with `errNorm : ErrorNorm R X`; `[CopyInto X]` is on `initialStep`, the attempt
+  kernels, `adaptiveRun`, `adaptiveSolve`, `solveWith`, `solveFinalInPlaceWith`,
+  `solveFinalInPlace` and `solveUntilFinalInPlace`. The pure `solve` and `solveUntil` run the loop
+  with `copyByValue`. The public `solve`, `solveUntil`, `solveFinalInPlace`, `solveUntilFinalInPlace`,
+  `solveFinal` and `solveUntilFinal` have the skeleton signatures and docstrings (general `X`,
+  trailing `errNorm`, `[CopyInto X]` on the in-place and the final-state ones). The module
+  docstrings of `ODE/Types.lean`, `ODE/Basic.lean` and the `ODE.lean` umbrella no longer say the state
+  is `R^[I]` (the implicit items are left to Phase 5). The Spec stays at `ℝ^[I]` and uses the tensor
+  `CopyInto`: the by-value `solve`/`solveUntil` are reduced to it by one lemma,
+  `Spec.ODE.copyByValue_eq_tensor` (two lawful `CopyInto` instances are equal, `copyInto_ext`), so
+  `solve_of_ne/eq`, `solveUntil_of_ne/eq` (now stated at `ℝ`) and with them `solveFinal_eq` and
+  `solveUntilFinal_eq` need no generic-instance version of the loop lemmas. Public statements are
+  unchanged. The skeleton's `ODE` section is deleted (12 `sorry` bodies: implicit 8, `newtonKrylov`
+  1, `jvp` 2, `minimize` 1); its call shapes, with the `CopyInto` instance checks, are in
+  `SciLeanRebornTests/ODEGeneral.lean`. All ODE numbers are unchanged and `testHeatMemory` passes
+  (storing control `8` buffers per step, in-place kinds `0`; small allocations per step `57`, `157`,
+  `154`, `49`). Timings of the four `ode.explicit*` rows, three runs (ms; baseline): `ode.explicit`
+  3.26 / 2.58 / 3.25 (3.62), `ode.explicit.vdp` 1.43 / 1.44 / 1.78 (2.08), `ode.explicit.decay`
+  0.264 / 0.220 / 0.265 (0.290), `ode.explicit.heat` 946 / 859 / 991 (984); `evals` and errors
+  unchanged, so the storing `solve` rows pay nothing measurable for the copies by value.
 
 ## Phase 5: Implicit ODE skeleton, Newton–Krylov, FD JVP on `X`
 

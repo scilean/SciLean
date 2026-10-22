@@ -16,7 +16,10 @@ public import SciLeanReborn.ODE.Internal.Impl.Step
 # ODE: entry points
 
 The functions of `SciLeanReborn.ODE`; the statements about them are in
-`SciLeanReborn.ODE.Spec`. The bodies delegate to `ODE/Internal/Impl`.
+`SciLeanReborn.ODE.Spec`. The bodies delegate to `ODE/Internal/Impl`. The state is a general `X`
+with `[AddGroupOps X] [SMul R X] [Axpy R X]`; the in-place solvers and the final-state solvers
+defined from them also take `[CopyInto X]`, and the adaptive ones an error norm `errNorm`
+(`ErrorNorm`, by default the one of the state type).
 -/
 
 @[expose] public section
@@ -26,8 +29,6 @@ namespace SciLeanReborn.ODE
 open NumLean
 
 variable {R : Type} {Rs : Type} [RealModelOps R Rs]
-
-variable {I : Type} {nI : ℕ} [IndexType I nI]
 
 variable {X : Type} [AddGroupOps X] [SMul R X] [Axpy R X]
 
@@ -79,10 +80,11 @@ Steps have the sign of `t1 - t0`; the bounds below are on `|h|`.
   made only to fill the last `dxs` entry (the end point of a method that is not FSAL, `x0` when no
   step is taken) are not counted, so that `solveFinal` reports the same `evals`.
 The error test is `errNorm`, by default the one of the state type (`ErrorNorm.Default`: `wrms` at
-`R^[I]`). -/
-def solve (f : R → R^[I] → R^[I]) (t0 t1 : R) (x0 : R^[I]) (method : Method R := .dopri5)
+`R^[I]`, products and nested tensors, `normwise` otherwise). -/
+def solve (f : R → X → X) (t0 t1 : R) (x0 : X) (method : Method R := .dopri5)
     (cfg : Config R := {})
-    (errNorm : ErrorNorm R (R^[I]) := by exact SciLeanReborn.ODE.ErrorNorm.Default.norm) : Result R (R^[I]) :=
+    (errNorm : ErrorNorm R X := by exact SciLeanReborn.ODE.ErrorNorm.Default.norm) :
+    Result R X :=
   Impl.ODE.solve f t0 t1 x0 method cfg errNorm
 
 /-- `steps` equal steps of `h = (t1 - t0) / steps`: `xₙ₊₁ = step method f tₙ h xₙ` with
@@ -103,9 +105,10 @@ event function: `g tᵢ xᵢ ≠ 0` and `g tᵢ xᵢ * g tᵢ₊₁ xᵢ₊₁ �
 the last entry of `ts`/`xs` (and `t`, `x`). `evals` counts as in `solve`, plus the end derivatives
 of the Hermite interpolant used for the location; the `dxs` entry of the located point is not
 counted. The error test is `errNorm`, as in `solve`. -/
-def solveUntil (f : R → R^[I] → R^[I]) (t0 t1 : R) (x0 : R^[I]) (g : R → R^[I] → R)
+def solveUntil (f : R → X → X) (t0 t1 : R) (x0 : X) (g : R → X → R)
     (method : Method R := .dopri5) (cfg : Config R := {})
-    (errNorm : ErrorNorm R (R^[I]) := by exact SciLeanReborn.ODE.ErrorNorm.Default.norm) : Result R (R^[I]) :=
+    (errNorm : ErrorNorm R X := by exact SciLeanReborn.ODE.ErrorNorm.Default.norm) :
+    Result R X :=
   Impl.ODE.solveUntil f t0 t1 x0 g method cfg errNorm
 
 /-- Final-state `solve`: the same step sequence, but only the final time, state, status and the
@@ -113,9 +116,10 @@ counts are returned, in memory `O(state)`. `f t x dx` returns `f t x` written in
 buffer `dx`, which the solver owns: it allocates its buffers once (one per stage, one for the stage
 argument, one for the error estimate), and `x0` is consumed, so its buffer becomes the state.
 The error test is `errNorm`, as in `solve`. -/
-def solveFinalInPlace (f : R → R^[I] → R^[I] → R^[I]) (t0 t1 : R) (x0 : R^[I])
+def solveFinalInPlace [CopyInto X] (f : R → X → X → X) (t0 t1 : R) (x0 : X)
     (method : Method R := .dopri5) (cfg : Config R := {})
-    (errNorm : ErrorNorm R (R^[I]) := by exact SciLeanReborn.ODE.ErrorNorm.Default.norm) : FinalResult R (R^[I]) :=
+    (errNorm : ErrorNorm R X := by exact SciLeanReborn.ODE.ErrorNorm.Default.norm) :
+    FinalResult R X :=
   Impl.ODE.solveFinalInPlace f t0 t1 x0 method cfg errNorm
 
 /-- Final-state `solveFixed` for an in-place right-hand side: `f t x dx` returns `f t x` written
@@ -130,17 +134,18 @@ def solveFixedFinalInPlace [CopyInto X] (f : R → X → X → X) (t0 t1 : R) (x
 into the scratch buffer `dx`, which the solver owns. The buffers (one per stage, one for the stage
 argument, one for the error estimate) are allocated once and `x0` is consumed, so its buffer
 becomes the state: memory `O(state)`. The error test is `errNorm`, as in `solve`. -/
-def solveUntilFinalInPlace (f : R → R^[I] → R^[I] → R^[I]) (t0 t1 : R) (x0 : R^[I])
-    (g : R → R^[I] → R) (method : Method R := .dopri5) (cfg : Config R := {})
-    (errNorm : ErrorNorm R (R^[I]) := by exact SciLeanReborn.ODE.ErrorNorm.Default.norm) :
-    FinalResult R (R^[I]) :=
+def solveUntilFinalInPlace [CopyInto X] (f : R → X → X → X) (t0 t1 : R) (x0 : X)
+    (g : R → X → R) (method : Method R := .dopri5) (cfg : Config R := {})
+    (errNorm : ErrorNorm R X := by exact SciLeanReborn.ODE.ErrorNorm.Default.norm) :
+    FinalResult R X :=
   Impl.ODE.solveUntilFinalInPlace f t0 t1 x0 g method cfg errNorm
 
 /-- Final-state `solve` for a pure right-hand side, defined from `solveFinalInPlace` (which
 ignores `dx`): the same step sequence as `solve`, without the arrays. -/
-def solveFinal (f : R → R^[I] → R^[I]) (t0 t1 : R) (x0 : R^[I]) (method : Method R := .dopri5)
+def solveFinal [CopyInto X] (f : R → X → X) (t0 t1 : R) (x0 : X) (method : Method R := .dopri5)
     (cfg : Config R := {})
-    (errNorm : ErrorNorm R (R^[I]) := by exact SciLeanReborn.ODE.ErrorNorm.Default.norm) : FinalResult R (R^[I]) :=
+    (errNorm : ErrorNorm R X := by exact SciLeanReborn.ODE.ErrorNorm.Default.norm) :
+    FinalResult R X :=
   solveFinalInPlace (fun t x _ => f t x) t0 t1 x0 method cfg errNorm
 
 /-- Final-state `solveFixed`: the same steps as `solveFixed`, without the arrays. -/
@@ -149,9 +154,10 @@ def solveFixedFinal [CopyInto X] (f : R → X → X) (t0 t1 : R) (x0 : X) (steps
   solveFixedFinalInPlace (fun t x _ => f t x) t0 t1 x0 steps method
 
 /-- Final-state `solveUntil`: the same steps and event as `solveUntil`, without the arrays. -/
-def solveUntilFinal (f : R → R^[I] → R^[I]) (t0 t1 : R) (x0 : R^[I]) (g : R → R^[I] → R)
+def solveUntilFinal [CopyInto X] (f : R → X → X) (t0 t1 : R) (x0 : X) (g : R → X → R)
     (method : Method R := .dopri5) (cfg : Config R := {})
-    (errNorm : ErrorNorm R (R^[I]) := by exact SciLeanReborn.ODE.ErrorNorm.Default.norm) : FinalResult R (R^[I]) :=
+    (errNorm : ErrorNorm R X := by exact SciLeanReborn.ODE.ErrorNorm.Default.norm) :
+    FinalResult R X :=
   solveUntilFinalInPlace (fun t x _ => f t x) t0 t1 x0 g method cfg errNorm
 
 end SciLeanReborn.ODE

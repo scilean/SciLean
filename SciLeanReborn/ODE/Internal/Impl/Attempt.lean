@@ -35,15 +35,15 @@ open SciLeanReborn.ODE (Tableau Method)
 
 variable {R : Type} {Rs : Type} [RealModelOps R Rs]
 
-variable {I : Type} {nI : ℕ} [IndexType I nI]
+variable {X : Type} [AddGroupOps X] [SMul R X] [Axpy R X]
 
 /-- The embedded estimate `h • ∑ᵢ eᵢ • kᵢ` of the stages `ks`, written into the buffer `err` (its
 old contents are not read): `copyInto` of `ks[0]`, the in-place scaling by `h * e₀`, then one `axpy`
 with `h * eᵢ` per further stage, the same operations as `combine e h ks 0 err` (`0 + h e₀ k₀ = h e₀ k₀`,
 up to the sign of zeros) without the zero vector. With no stage (`s = 0`) the estimate is
 `x - x`. -/
-def embeddedEstimate {s : ℕ} (e : R^[s]) (h : R) (ks : Vector (R^[I]) s) (x err : R^[I]) :
-    R^[I] :=
+def embeddedEstimate [CopyInto X] {s : ℕ} (e : R^[s]) (h : R) (ks : Vector X s) (x err : X) :
+    X :=
   if hs : 0 < s then
     let err := (h * e.get ⟨0, hs⟩) • CopyInto.copyInto (ks[0]'hs) err
     Id.run do
@@ -63,9 +63,9 @@ buffers, the buffer `arg` now holding `x'`, and `err`. When `fsalReady tab`, the
 `ks[s - 1]` is `f (t + h) x'` afterwards, because its stage argument is `x'` (`a_{s-1,j} = b_j`,
 `b_{s-1} = 0`, `c_{s-1} = 1`). Calls of `f`: `s - 1` when `i0 = 1`, else `s`. No allocation; the
 buffers are the stage buffers, `arg` and `err` only. -/
-def attemptEmbedded {s : ℕ} (tab : Tableau R s) (e : R^[s])
-    (f : R → R^[I] → R^[I] → R^[I]) (t h : R) (x : R^[I]) (i0 : ℕ)
-    (ks : Vector (R^[I]) s) (arg err : R^[I]) : Vector (R^[I]) s × R^[I] × R^[I] :=
+def attemptEmbedded [CopyInto X] {s : ℕ} (tab : Tableau R s) (e : R^[s])
+    (f : R → X → X → X) (t h : R) (x : X) (i0 : ℕ)
+    (ks : Vector X s) (arg err : X) : Vector X s × X × X :=
   let (ks, arg) := stages tab f t h x i0 ks arg
   let xNew := combine tab.b h ks x arg
   let err := embeddedEstimate e h ks x err
@@ -73,7 +73,7 @@ def attemptEmbedded {s : ℕ} (tab : Tableau R s) (e : R^[s])
 
 /-- Swaps `v` with the buffer in slot `0` of `ks` (the stage vector is unchanged when `s = 0`):
 returns the old `ks[0]` and the vector with `v` in its place. -/
-def swapFirst {s : ℕ} (ks : Vector (R^[I]) s) (v : R^[I]) : R^[I] × Vector (R^[I]) s :=
+def swapFirst {s : ℕ} (ks : Vector X s) (v : X) : X × Vector X s :=
   if hs : 0 < s then ks.swapAt 0 v hs else (v, ks)
 
 /-- One attempted step of the tableau `tab` without an embedded solution, by step doubling, from
@@ -89,10 +89,10 @@ with `i0 = 0`, its result by `addCombination` into `err`; swapped back; the full
 buffer `aux`. Calls of `f`: `3s - 2` with `reuse`, `3s` without. No allocation; it needs the
 buffer `aux` in addition to the stage buffers, `arg` and `err` (one more than the docstring of
 `ODE.solveFinalInPlace` lists for the embedded path). -/
-def attemptDoubling {s : ℕ} (tab : Tableau R s) (fac : R)
-    (f : R → R^[I] → R^[I] → R^[I]) (t h : R) (x : R^[I]) (reuse : Bool)
-    (ks : Vector (R^[I]) s) (arg err aux : R^[I]) :
-    Vector (R^[I]) s × R^[I] × R^[I] × R^[I] :=
+def attemptDoubling [CopyInto X] {s : ℕ} (tab : Tableau R s) (fac : R)
+    (f : R → X → X → X) (t h : R) (x : X) (reuse : Bool)
+    (ks : Vector X s) (arg err aux : X) :
+    Vector X s × X × X × X :=
   let half : R := h / 2
   let i0 : ℕ := if reuse then 1 else 0
   -- half step 1: `err := x₁`

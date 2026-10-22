@@ -35,7 +35,7 @@ open SciLeanReborn.Impl.LinearAlgebra (req rle)
 
 variable {R : Type} {Rs : Type} [RealModelOps R Rs]
 
-variable {I : Type} {nI : ℕ} [IndexType I nI]
+variable {X : Type} [AddGroupOps X] [SMul R X] [Axpy R X]
 
 /-- The event check of `solveUntil`, for the in-place right-hand side `f t x dx`, the event function
 `g` and the flags `reuse` (stage 0 is `f t x`) and `fsal` (the last stage is `f tNew xNew`) of the
@@ -50,15 +50,15 @@ the event state `gNew`. With one, the end derivatives of the step's Hermite inte
 stops at `(tE, xE)` with the counted calls. The interpolant is exact at both ends (`hermite` at
 `τ = t` and `τ = tNew` is `x` and `xNew`), so Brent's end values are `gPrev` and `gNew`, and an
 exact zero `gNew = 0` is located at `tNew`. -/
-def eventCheck {s : ℕ} (f : R → R^[I] → R^[I] → R^[I]) (g : R → R^[I] → R) (reuse fsal : Bool)
-    (gPrev : R) (t : R) (x : R^[I]) (tNew : R) (xNew : R^[I]) (ks : Vector (R^[I]) s) :
-    EventStep R (R^[I]) R :=
+def eventCheck {s : ℕ} (f : R → X → X → X) (g : R → X → R) (reuse fsal : Bool)
+    (gPrev : R) (t : R) (x : X) (tNew : R) (xNew : X) (ks : Vector X s) :
+    EventStep R X R :=
   let gNew := g tNew xNew
   -- GAP(N18): `req gPrev 0` should be `|gPrev| ≤ machinePrec * (the scale of g)`
   if !req gPrev 0 && rle (gPrev * gNew) 0 then
-    let (dxa, na) : R^[I] × ℕ :=
+    let (dxa, na) : X × ℕ :=
       if reuse then (if hs : 0 < s then (ks[0], 0) else (f t x 0, 1)) else (f t x 0, 1)
-    let (dxb, nb) : R^[I] × ℕ :=
+    let (dxb, nb) : X × ℕ :=
       if fsal then (if hs : 0 < s then (ks[s - 1], 0) else (f tNew xNew 0, 1))
       else (f tNew xNew 0, 1)
     let tE := (Roots.brent (fun τ => g τ (hermite t tNew x xNew dxa dxb τ)) t tNew).x
@@ -69,19 +69,21 @@ def eventCheck {s : ℕ} (f : R → R^[I] → R^[I] → R^[I]) (g : R → R^[I] 
 `ODE.solveUntilFinalInPlace`, whose docstring is the contract. It is `solveFinalInPlaceWith` with
 `eventCheck` (flags `reuse = firstStageIsDerivative` and `fsal = isFsal`, as in `adaptiveSolve`)
 and the initial event state `g t0 x0`. -/
-def solveUntilFinalInPlace (f : R → R^[I] → R^[I] → R^[I]) (t0 t1 : R) (x0 : R^[I])
-    (g : R → R^[I] → R) (method : Method R) (cfg : Config R) (errNorm : ErrorNorm R (R^[I])) :
-    FinalResult R (R^[I]) :=
+def solveUntilFinalInPlace [CopyInto X] (f : R → X → X → X) (t0 t1 : R) (x0 : X)
+    (g : R → X → R) (method : Method R) (cfg : Config R) (errNorm : ErrorNorm R X) :
+    FinalResult R X :=
   solveFinalInPlaceWith f t0 t1 x0 method cfg errNorm
     (eventCheck f g (firstStageIsDerivative method.tableau) (isFsal method)) (g t0 x0)
 
 /-- `solve` stopped at the first sign change of `g`: the implementation of `ODE.solveUntil`, whose
 docstring is the contract. It is `solveWith` with `eventCheck` (flags `reuse =
 firstStageIsDerivative` and `fsal = isFsal`, as in `adaptiveSolve`) and the initial event state
-`g t0 x0`. At an event the located point is pushed last, with the uncounted `dxs` entry `f tE xE`.
+`g t0 x0`, the copies by value (`copyByValue`). At an event the located point is pushed last, with
+the uncounted `dxs` entry `f tE xE`.
 -/
-def solveUntil (f : R → R^[I] → R^[I]) (t0 t1 : R) (x0 : R^[I]) (g : R → R^[I] → R)
-    (method : Method R) (cfg : Config R) (errNorm : ErrorNorm R (R^[I])) : Result R (R^[I]) :=
+def solveUntil (f : R → X → X) (t0 t1 : R) (x0 : X) (g : R → X → R)
+    (method : Method R) (cfg : Config R) (errNorm : ErrorNorm R X) : Result R X :=
+  letI : CopyInto X := copyByValue
   solveWith f t0 t1 x0 method cfg errNorm
     (eventCheck (fun t x _ => f t x) g (firstStageIsDerivative method.tableau) (isFsal method))
     (g t0 x0)

@@ -14,7 +14,8 @@ public import SciLeanReborn.ODE.Internal.Impl.Tableau
 `SciLeanReborn.ODE`.
 
 The initial value problem `x' = f t x`, `x t0 = x0` is passed as plain arguments
-`(f : R → R^[I] → R^[I]) (t0 t1 : R) (x0 : R^[I])`: there is no problem record, and the
+`(f : R → X → X) (t0 t1 : R) (x0 : X)`, for a state `X` with `[AddGroupOps X] [SMul R X]
+[Axpy R X]` (`R^[I]`, a product, `R^[I, J]`, a complex tensor): there is no problem record, and the
 right-hand side is out of place (it returns the derivative).
 -/
 
@@ -140,7 +141,7 @@ inductive Status where
   | stepTooSmall
   deriving Repr, DecidableEq, Inhabited
 
-/-- The result of an ODE solver. `X` is `R^[I]`. -/
+/-- The result of an ODE solver, for a state of type `X`. -/
 structure Result (R X : Type) where
   /-- Final time. -/
   t : R
