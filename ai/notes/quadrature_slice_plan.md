@@ -105,4 +105,14 @@ the headline statement are proved, or named `Prop`s with a recorded reason; the 
 
 ### Moved and renamed
 
-(filled by the plan)
+| Name | Old module | New module |
+|---|---|---|
+| `Rule.apply` | `SciLean.Quadrature.Basic` | `SciLean.Quadrature.Composite` |
+| `Rule.composite` | `SciLean.Quadrature.Basic` | `SciLean.Quadrature.Composite` |
+| `Rule.apply_eq` | `SciLean.Quadrature.Spec` | `SciLean.Quadrature.CompositeSpec` |
+| `Rule.composite_eq` | `SciLean.Quadrature.Spec` | `SciLean.Quadrature.CompositeSpec` |
+| `Rule.trapezoid_composite_error_le` | `SciLean.Quadrature.Spec` | `SciLean.Quadrature.CompositeConvergence` |
+| `Rule.gaussLegendre_composite_error_le` | `SciLean.Quadrature.Spec` | `SciLean.Quadrature.CompositeConvergence` |
+
+Names are unchanged. Importers of the umbrella `SciLean.Quadrature` are unaffected; direct
+importers of `SciLean.Quadrature.Basic` or `SciLean.Quadrature.Spec` must add the new modules.
