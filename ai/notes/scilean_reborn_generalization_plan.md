@@ -10,6 +10,13 @@ Written 2026-10-21, after the port to NumLean `2be7e9c` (`66d6471`, the `Buffer`
 resumes on the generalized API after this plan. Phase 1 wrote the public API as a skeleton and
 stopped for the owner's review.
 
+**State after Phase 4 (done).** The explicit ODE solvers (`step`, `stepError`, `solve*`, `solveFixed*`,
+`solveUntil*`, `Result.eval`) run on a general `X` with the skeleton signatures and a trailing
+`errNorm : ErrorNorm R X`; the Spec theorems are stated at a generic `X` (RK/Hermite in the
+`AddCommGroup`/`Module`/`Axpy`/`LawfulAxpy` recipe, error bounds in `rnorm`); the skeleton has no `ODE`
+section any more (12 `sorry` bodies). The details, the benchmarks and the cost of the pure solvers'
+by-value copies (for the owner) are under Phase 4 below.
+
 **State after Phase 3 (done).** The quadrature theorems are stated at a generic value type `Y` in
 `RNorm.rnorm` and tested at `ℝ^[I] × ℝ^[J]`, `ℝ^[I, J]` and `ℂ^[I]`; the skeleton has no `Values`
 section any more (21 `sorry` bodies). The details are under Phase 3 below.
@@ -480,7 +487,7 @@ three plus `sorryAx`.
 - *Skeleton.* The `Values` section is deleted; 21 `sorry` bodies remain (ODE 9, implicit 8,
   `newtonKrylov` 1, `jvp` 2, `minimize` 1).
 
-## Phase 4: Explicit ODE on `X`
+## Phase 4: Explicit ODE on `X` [done]
 
 `step`, `stepError`, `solve*`, `solveFixed*`, `solveUntil*`, dense output on general `X` with the
 signatures of the skeleton's `ODE` section. Error norm per settled 3: `ErrorNorm`, `ErrorNorm.wrms`,
@@ -534,6 +541,33 @@ steps must stay within this noise (a few percent on the long rows, ~10 % on the 
 and 10000 steps +4 kB; adaptive 464 steps +4 kB and 4812 steps +4 kB; storing control 1000 steps
 +63596 kB (`xs, dxs` 62500 kB). Later steps must keep the buffers per step of `fixed`, `accepted` and
 `rejected` at zero (up to the ±0.001 measurement offset) and the small allocations not above these.
+
+### Phase 4 after
+
+Same procedure and rows as the baseline, at commit `5d85281` (after s14), three runs each; the same
+columns (ms; the baseline in brackets). All rows `status: ok`, `evals` and errors identical to the
+baseline.
+
+| problem | Lean median | Lean min | Lean evals | Lean error | SciPy median | SciPy min |
+| --- | --- | --- | --- | --- | --- | --- |
+| `ode.explicit` | 2.61 (3.62) | 2.31 (2.84) | 2558 | 1.44e-7 | 22.30 (29.05) | 20.00 (20.57) |
+| `ode.explicit.vdp` | 1.46 (2.08) | 1.28 (1.87) | 1436 | 8.46e-6 | 11.74 (15.64) | 10.72 (11.02) |
+| `ode.explicit.decay` | 0.220 (0.290) | 0.188 (0.207) | 212 | 1.16e-9 | 2.122 (1.877) | 1.515 (1.472) |
+| `ode.explicit.heat` | 826.2 (983.6) | 775.1 (952.4) | 33776 | 4.00e-8 | 952.9 (1142) | 912.6 (914.4) |
+| `pde.conservation` | 7956 (8613) | 7395 (7829) | 9552 | 7.68e-13 | 19520 (20938) | 18464 (19126) |
+
+Individual Lean medians (ms): `ode.explicit` 3.27 / 2.60 / 2.61, `vdp` 1.81 / 1.46 / 1.41, `decay` 0.220 /
+0.223 / 0.213, `heat` 826 / 782 / 828, `pde.conservation` 7543 / 7956 / 8444. No Lean row is slower than
+the baseline beyond noise (the SciPy columns moved by the same order, so part of the difference is the
+machine's load). SciPy's `evals` and errors are unchanged too.
+
+`testHeatMemory` after Phase 4 (baseline in brackets): buffers per step `fixed` -0.000968 (zero),
+`accepted` 0.000968 (zero), `rejected` -0.000968 (zero), storing control **7.999 (5.0)**; small
+allocations per step `fixed` 57 (57), `accepted` 157 (158), `rejected` 154 (155), storing 49 (58);
+faults per step of the storing control 2066 (1291). Fixed n = 4000: 1000 and 10000 steps +4 kB; adaptive
+464 and 4812 steps +4 kB; storing control 1000 steps +63564 kB (63596 kB). The in-place kinds still
+allocate no state-sized buffer per step; the storing control grows by the 3 buffers of settled 8 (see the
+by-value copy cost below).
 
 ### Phase 4 notes
 
@@ -765,6 +799,47 @@ and 10000 steps +4 kB; adaptive 464 steps +4 kB and 4812 steps +4 kB; storing co
   there. `ODEGeneral.lean` derives the former `‖·‖`/`LipschitzWith` statement at `ℝ^[I]`, applies
   the bound at `ℝ^[I] × ℝ^[J]` (`rnorm_cont_prod`) and `ℝ^[I, J]` (`rnorm_cont_tensor`), and checks
   the axioms (standard three only).
+
+**State after Phase 4.**
+- *Public declarations.* `SciLeanReborn.CopyInto` (tensor and componentwise product instances) and
+  `LawfulCopyInto` (`copyInto_eq : copyInto x dst = x`; the instance at `ℝ^[I]` is in
+  `ODE/Internal/Spec/Vec.lean`) in `SciLeanReborn/Basic.lean`; `ODE/ErrorNorm.lean` with `ErrorNorm`,
+  `ErrorNorm.Default`, `ErrorNorm.wrms` and `ErrorNorm.normwise`; the public `errorNorm` generic in `X`;
+  the trailing defaulted `errNorm` on `solve`, `solveFinal`, `solveFinalInPlace`, `solveUntil`,
+  `solveUntilFinal`, `solveUntilFinalInPlace` and the statements about them. `step`, `stepError`,
+  `solveFixed`, `Result.eval` are generic in `{X} [AddGroupOps X] [SMul R X] [Axpy R X]` with no `CopyInto`;
+  `solveFixedFinalInPlace`, `solveFixedFinal`, `solveFinalInPlace`, `solveUntilFinalInPlace` and the
+  final-state ones take `[CopyInto X]`. `Config` and `ODE/Types.lean` (under 400 lines) are unchanged
+  in substance; `Impl/Vec.lean` is deleted.
+- *Internal choices.* (1) `Impl.ODE.copyByValue : CopyInto X := ⟨fun x _ => x⟩` (lawful by `rfl`) serves
+  the pure solvers, which therefore need no `CopyInto`. **Cost, for the owner:** a pure solver shares
+  `x` with its stage arguments, so the next in-place write copies: `s - 1` more state-sized buffers per
+  step than with a `CopyInto` (the storing control of `testHeatMemory` goes from 5 to 8 buffers per RK4
+  step, 1291 to 2066 faults; its expected count is now 8). The in-place solvers are unaffected (0
+  buffers per step) and the storing `solve` rows of the benchmark pay nothing measurable. Option (b) of
+  the Phase 1 item, a `CopyInto X` binder on every ODE solver, would remove the 3 buffers at the price
+  of one more binder on the pure entry points; the decision is the owner's. (2) `wrmsNorm`
+  (`Impl/Error.lean`) is the generic WRMS loop over `HasFlatRepr.getComp`, dividing by the flat length
+  `(nI * 1 : R)` at `R^[I]` (N25), so all numbers are unchanged. (3) The `initialStep` zero test is
+  `rle (rmax d1 d2) 0` instead of `req d1 0 && req d2 0` (the same for nonnegative norms), so
+  `initialStep_pos` holds for every error norm.
+- *Statement forms.* The Phase 4 recipe: `R := ℝ`, `{X}` with `[AddCommGroup X] [Module ℝ X] [Axpy ℝ X]
+  [LawfulAxpy ℝ X]` (plus `[Inhabited X]` where `xs[n]!` is read, `[CopyInto X] [LawfulCopyInto X]` for
+  the final-state solvers); statements that use no law keep the library's mixins. The `rnorm` laws are
+  hypotheses (`hadd`, `hsmul`, `hcont`) of `solveFixed_error_le`, `solve_error_le` and
+  `solve_eval_error_le`, which are in `RNorm.rnorm` at `{X} [NormedAddCommGroup X] [NormedSpace ℝ X]
+  [Axpy ℝ X] [LawfulAxpy ℝ X] [RNorm X ℝ]` over the Mathlib-only seminorm versions; the Theory
+  (`Lipschitz`, `Gronwall`, `Hermite`) is over a seminorm `p`. Error control holds for an arbitrary
+  `errNorm`. `solve_tendsto` stays at `ℝ^[I]` with the default norm (`sorry`): convergence fails for an
+  arbitrary error norm.
+- *Tests.* `SciLeanRebornTests/ODEGeneral.lean`: the `example`s restating every generic statement at
+  `ℝ^[I]`, `ℝ^[I] × ℝ^[J]` and `ℝ^[I, J]` with `#guard_msgs` checks of the dependencies; run-time tests of the split
+  oscillator at `Float^[3] × Float^[3]` (bit for bit against `Float^[6]`), a nested `Float^[2, 3]` matrix
+  ODE, `testNormwise` (the L2 counts of the Q3 table), and the complex Schrödinger toy model at
+  `Complex64^[16]` over `Float` with real time. Heat, `testHeatMemory` and all other numbers at `R^[I]`
+  unchanged.
+- *Skeleton.* The `ODE` section is deleted; 12 `sorry` bodies remain (implicit 8, `newtonKrylov` 1,
+  `jvp` 2, `minimize` 1).
 
 ## Phase 5: Implicit ODE skeleton, Newton–Krylov, FD JVP on `X`
 
