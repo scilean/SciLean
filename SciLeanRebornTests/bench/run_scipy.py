@@ -322,6 +322,24 @@ def optim_lbfgs(p):
                                         "maxiter": c["maxIter"]}))
 
 
+def optim_lbfgs_large(p):
+    """`minimize(method='L-BFGS-B')` on the extended Rosenbrock function `rosen` at dimension `n`,
+    from `x0 = (-1.2, 1, -1.2, 1, ...)`, `maxcor` = `memory`, `gtol` and `maxIter` from the
+    problem, `ftol = 0`; the error is the max-norm distance of `x` to the all-ones vector."""
+    import numpy as np
+    from scipy.optimize import minimize, rosen, rosen_der
+    n, m, c = p["args"]["n"], p["args"]["memory"], p["config"]
+
+    def solve():
+        x0 = np.where(np.arange(n) % 2 == 0, -1.2, 1.0)
+        return minimize(rosen, x0, jac=rosen_der, method="L-BFGS-B",
+                        options={"maxcor": m, "gtol": c["gtol"], "ftol": 0.0,
+                                 "maxiter": c["maxIter"]})
+    median, least, last = time_runs(p["repetitions"], solve, lambda r: float(r.x[0]) + float(r.x[-1]))
+    err = float(np.max(np.abs(last.x - 1.0))) - p["reference"]
+    return {"median_s": median, "min_s": least, "evals": int(last.nfev), "error": abs(err)}
+
+
 def optim_newton(p):
     """`minimize(method='Newton-CG')` with `jac` and `hess`; it has no gradient test, only the
     step tolerance `xtol`, which gets the problem's `gtol`."""
@@ -889,6 +907,7 @@ CATALOGUE = {
     ("Optim.nelderMead", "rosenbrock"): optim_neldermead,
     ("Optim.minimize.bfgs", "rosenbrock"): optim_bfgs,
     ("Optim.minimize.lbfgs", "rosenbrock"): optim_lbfgs,
+    ("Optim.minimize.lbfgs", "rosenbrock_chain"): optim_lbfgs_large,
     ("Optim.minimizeNewton", "rosenbrock"): optim_newton,
     ("ODE.solve", "lotka_volterra"): ode_explicit(lotka_volterra_rhs),
     ("ODE.solve", "van_der_pol"): ode_explicit(van_der_pol_rhs),

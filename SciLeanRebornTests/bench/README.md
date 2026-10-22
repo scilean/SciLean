@@ -74,6 +74,7 @@ catalogue has its `(entry, function)` pair.
 | `optim.gd` | `Optim.minimize.gradientDescent` | `quadratic` | `x0` (array) | `Optim.minimize (.gradientDescent .backtracking)` | none (`unsupported`) |
 | `optim.bfgs` | `Optim.minimize.bfgs` | `rosenbrock` | `x0` (array) | `Optim.minimize (.bfgs .strongWolfe)` | `optimize.minimize(method='BFGS')` with `jac` |
 | `optim.lbfgs` | `Optim.minimize.lbfgs` | `rosenbrock` | `x0` (array), `memory` | `Optim.minimize (.lbfgs memory .strongWolfe)` | `optimize.minimize(method='L-BFGS-B')` with `jac`, `maxcor = memory` |
+| `optim.lbfgs.large` | `Optim.minimize.lbfgs` | `rosenbrock_chain` | `n` (200), `memory` (10); `config.gtol`, `config.maxIter` | `Optim.minimize (.lbfgs memory .strongWolfe)` at `Float^[n]`, `n` a runtime value | `optimize.minimize(method='L-BFGS-B')` with `rosen`, `rosen_der`, `maxcor = memory` |
 | `optim.newton` | `Optim.minimizeNewton` | `rosenbrock` | `x0` (array) | `Optim.minimizeNewton` with the exact Hessian, `.backtracking` | `optimize.minimize(method='Newton-CG')` with `jac` and `hess` |
 | `ode.explicit` | `ODE.solve` | `lotka_volterra` | `t0`, `t1`, `x0` (array), `method` (`"dopri5"`) | `ODE.solve … .dopri5` | `integrate.solve_ivp(method='RK45')` |
 | `ode.explicit.vdp` | `ODE.solve` | `van_der_pol` | `t0`, `t1`, `x0` (array), `method` | `ODE.solve … .dopri5` | `integrate.solve_ivp(method='RK45')` |
@@ -237,6 +238,18 @@ catalogue has its `(entry, function)` pair.
   `3.9999204023267754` (the exact `∫ |u| = 4` is conserved while the solution is smooth; the
   scheme loses `8.0e-5` at the forming shock), and the two runners agree to `7.7e-13`, so
   `tol = 1e-10`.
+* `optim.lbfgs.large`: the extended Rosenbrock function of the finite-difference rows (`rosen` in
+  SciPy) with its gradient `∂ᵢ = -2 (1 - xᵢ) - 400 xᵢ (xᵢ₊₁ - xᵢ²) + 200 (xᵢ - xᵢ₋₁²)` (the first
+  term for `i < n - 1`, the last for `i > 0`), computed with the value in one pass, at `n = 200`
+  from `x₀ = (-1.2, 1, -1.2, 1, …)`, `memory = 10`, `gtol = 1e-6`, `maxIter = 5000`, `ftol = 0`
+  for SciPy. It is the one optimization row where `n` is a runtime value and the per-element work
+  and the allocations of the iteration matter (the 2-dimensional rows measure the loop overhead).
+  `output` is `x_dist`, the max-norm distance of the result to the minimizer `(1, …, 1)`
+  (`reference` `0`, `tol` `1e-4`; the error is the distance). The number of iterations grows like
+  `5 n` (`n = 1000` needs about 5000 and takes seconds per run; with the iteration limit 1000 both
+  libraries stop at a point with `f ≈ 787`), so `n = 200`, about 1000 iterations. `evals` is the
+  number of evaluations of `(f, ∇f)`: Lean's `Result.evals`, SciPy's `nfev`; the two L-BFGS
+  variants take different but similar paths.
 * Finite-difference rows: `rosenbrock_chain` is the extended Rosenbrock function
   `f x = ∑ᵢ₌₀ⁿ⁻² 100 (xᵢ₊₁ - xᵢ²)² + (1 - xᵢ)²` and `broyden_tridiagonal` the map
   `Fᵢ = (3 - 2 xᵢ) xᵢ - xᵢ₋₁ - 2 xᵢ₊₁ + 1` with `x₋₁ = xₙ = 0`; the point is

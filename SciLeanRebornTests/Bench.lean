@@ -14,9 +14,10 @@ The catalogue holds the five root-finding rows (`Roots.bisection`, `Roots.brent`
 `Roots.newton`, `Roots.newtonSystem`) on the closed-form functions `cos_minus_x` and `circle_line`,
 and the five quadrature rows (`Quad.integrate` on `exp_neg_sq` and `moments`, `Quad.integrateOn`
 on the whole line, `Quad.Rule.gaussLegendre`, `Quad.Rule.composite`) and the four interpolation rows
-(`Interp.interp1D` with `linear`, `cubicSpline` and `lagrange`, `Interp.Interp2D.eval`), and the six
+(`Interp.interp1D` with `linear`, `cubicSpline` and `lagrange`, `Interp.Interp2D.eval`), and the seven
 optimization rows (`Optim.minimize1D` on `quad_plus_sin`, `Optim.nelderMead`, `Optim.minimize` with
-`.bfgs` and `.lbfgs` and `Optim.minimizeNewton` on Rosenbrock, `Optim.minimize` with
+`.bfgs` and `.lbfgs` (also on the 200-dimensional extended Rosenbrock function) and
+`Optim.minimizeNewton` on Rosenbrock, `Optim.minimize` with
 `.gradientDescent` on a convex quadratic), the ODE rows (`ODE.solve` with `.dopri5` on
 `lotka_volterra`, `van_der_pol` and `decay`, `ODE.solveFinalInPlace` with `.dopri5` and an in-place
 right-hand side on the method-of-lines `heat1d`), and the dense solve `LinearAlgebra.LU.factor` with
@@ -584,6 +585,53 @@ def timeMinimize2 (p : Problem) (solve : Float^[2] → Optim.Result Float (Float
   let err := max (r.x[(0 : Fin 2)] - ref[0]!).abs (r.x[(1 : Fin 2)] - ref[1]!).abs
   return { medianS := median, minS := least, evals := r.evals, error := err }
 
+/-- The extended Rosenbrock function `rosenbrockChain` with its gradient in one pass over the
+entries: `∂ᵢ = -2 (1 - xᵢ) - 400 xᵢ (xᵢ₊₁ - xᵢ²) + 200 (xᵢ - xᵢ₋₁²)`, the first term only for
+`i < n - 1`, the last only for `i > 0`. -/
+def rosenbrockChainFg {n : Nat} (x : Float^[n]) : Float × Float^[n] := Id.run do
+  let mut acc : Float := 0
+  let mut g : Float^[n] := 0
+  for_all_fast hi : i in 0...n do
+    have hi' : i < n := (Std.Rco.mem_iff.mp hi).2
+    let xi : Float := x.get ⟨i, hi'⟩
+    let mut gi : Float := 0
+    if h : i + 1 < n then
+      let xj : Float := x.get ⟨i + 1, h⟩
+      let a : Float := 1 - xi
+      let b : Float := xj - xi * xi
+      acc := acc + (a * a + 100 * b * b)
+      gi := gi - 2 * a - 400 * xi * b
+    if h : 0 < i then
+      let xm : Float := x.get ⟨i - 1, by omega⟩
+      gi := gi + 200 * (xi - xm * xm)
+    g := g.set ⟨i, hi'⟩ gi
+  return (acc, g)
+
+/-- Time `Optim.minimize … (.lbfgs memory .strongWolfe)` on `rosenbrockChainFg` at runtime
+dimension `n` from `xᵢ = -1.2` (`i` even), `1` (`i` odd). The start values go through `hide`;
+`evals` is `Result.evals` of the last call, the error the max-norm distance of the result to the
+all-ones vector (the reference is `0`). -/
+def timeLbfgsChain (p : Problem) : IO Measurement := do
+  let n ← getNat p.args "n"
+  let memory ← getNat p.args "memory"
+  let ref ← scalarReference p
+  let cfg := getOptimConfig p
+  let g0 ← hide (-1.2 : Float)
+  let g1 ← hide (1 : Float)
+  let run : IO (Optim.Result Float (Float^[n])) := do
+    let u ← g0
+    let v ← g1
+    let x0 : Float^[n] := Tensor.ofFn fun i : Fin n => if i.val % 2 == 0 then u else v
+    pure (Optim.minimize rosenbrockChainFg x0 (.lbfgs memory .strongWolfe) cfg)
+  let dist (r : Optim.Result Float (Float^[n])) : Float := Id.run do
+    let mut m : Float := 0
+    for_all_fast hi : i in 0...n do
+      have hi' : i < n := (Std.Rco.mem_iff.mp hi).2
+      m := max m (r.x.get ⟨i, hi'⟩ - 1).abs
+    return m
+  let (median, least, r) ← timeRuns p.repetitions run dist
+  return { medianS := median, minS := least, evals := r.evals, error := (dist r - ref).abs }
+
 /-- The Lotka–Volterra system `u' = (1.5 u₀ - u₀ u₁, u₀ u₁ - 3 u₁)` (`lotka_volterra`). -/
 def lotkaVolterraFn (_t : Float) (u : Float^[2]) : Float^[2] :=
   ⊞[1.5 * u[0] - u[0] * u[1], u[0] * u[1] - 3 * u[1]]
@@ -1002,6 +1050,7 @@ def catalogue : List ((String × String) × (Problem → IO Measurement)) :=
       let cfg := getOptimConfig p
       timeMinimize2 p fun x0 =>
         Optim.minimize rosenbrockFg x0 (.lbfgs memory .strongWolfe) cfg)
+  , (("Optim.minimize.lbfgs", "rosenbrock_chain"), timeLbfgsChain)
   , (("Optim.minimizeNewton", "rosenbrock"), fun p => do
       let cfg := getOptimConfig p
       timeMinimize2 p fun x0 => Optim.minimizeNewton rosenbrockFgh x0 .backtracking cfg)

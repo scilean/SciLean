@@ -1,0 +1,11 @@
+{
+  "id": "optim.lbfgs.large",
+  "entry": "Optim.minimize.lbfgs",
+  "function": "rosenbrock_chain",
+  "args": {"n": 200, "memory": 10},
+  "config": {"gtol": 1e-06, "maxIter": 5000},
+  "output": "x_dist",
+  "reference": 0.0,
+  "tol": 1e-04,
+  "repetitions": 20
+}

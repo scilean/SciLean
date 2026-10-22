@@ -935,6 +935,42 @@ line searches already VS. `Method` is split (settled 8): `gradientDescent ls | l
 import in `SciLeanRebornTests.lean`) once no section is left; `Probe.lean` stays as the record of the
 Q1 results.
 
+### Phase 6 baseline
+
+Taken at commit `08e38ff` (before any Phase 6 change to `SciLeanReborn/`) on the four descent rows
+`optim.gd`, `optim.bfgs`, `optim.lbfgs`, `optim.newton` and a new row `optim.lbfgs.large`, copied to a
+temporary directory: `lake build scileanbench`, then `lake exe scileanbench DIR` and
+`python3 SciLeanRebornTests/bench/run_scipy.py DIR`, three runs each. Times in ms: the median over the
+three runs of the reported `median_s`, and the smallest `min_s` of the three runs; `evals` and the
+error as reported (the error of the first run). All rows are `status: ok`; SciPy has no gradient
+descent row (`unsupported`).
+
+`optim.lbfgs.large` (`SciLeanRebornTests/bench/problems/optim.lbfgs.large.json`, runner
+`timeLbfgsChain` in `Bench.lean`, `optim_lbfgs_large` in `run_scipy.py`): the chained Rosenbrock
+`Σ_{i<n-1} 100 (x_{i+1} - x_i²)² + (1 - x_i)²` at `Float^[n]` with a runtime `n = 200`, value and
+gradient in one `for_all_fast` pass, from `x0 = (-1.2, 1, -1.2, 1, …)`, `.lbfgs 10 .strongWolfe`,
+`gtol = 1e-6`, `maxIter = 5000`; SciPy `L-BFGS-B` with `rosen`, `rosen_der`, `maxcor = 10`. The
+error is the max-norm distance of `x` to `(1, …, 1)`. `n = 1000`, as suggested, does not fit: the
+number of iterations grows like `5 n` (SciPy: 4943 iterations at `n = 1000`, 1011 at `n = 200`), a
+run would take seconds, and with `maxIter = 1000` both libraries stop at a non-converged point
+(`f ≈ 787`, error ≈ 1). At `n = 200` both converge.
+
+| problem | Lean median | Lean min | Lean evals | Lean error | SciPy median | SciPy min | SciPy evals | SciPy error |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| `optim.gd` | 0.0137 | 0.0125 | 15 | 0 | unsupported | | | |
+| `optim.bfgs` | 0.178 | 0.164 | 51 | 2.43e-11 | 6.79 | 5.94 | 41 | 1.11e-12 |
+| `optim.lbfgs` | 0.137 | 0.127 | 51 | 1.31e-10 | 7.55 | 3.54 | 46 | 2.82e-11 |
+| `optim.newton` | 0.0544 | 0.0498 | 29 | 1.21e-10 | 29.8 | 22.6 | 107 | 7.27e-10 |
+| `optim.lbfgs.large` | 53.2 | 48.8 | 1189 | 1.66e-9 | 246.5 | 123.7 | 1201 | 1.98e-8 |
+
+Individual Lean medians of the three runs (ms): `optim.gd` 0.0137 / 0.0129 / 0.0137, `optim.bfgs`
+0.167 / 0.178 / 0.178, `optim.lbfgs` 0.138 / 0.129 / 0.137, `optim.newton` 0.0581 / 0.0544 / 0.0508,
+`optim.lbfgs.large` 53.6 / 53.2 / 50.4. (SciPy medians for noise: `optim.lbfgs` 7.55 / 3.74 / 7.71,
+`optim.lbfgs.large` 246.5 / 133.1 / 249.2: the SciPy `L-BFGS-B` timings are bimodal on this machine.)
+Later steps must stay within this noise (~10 % on the tiny 2-dimensional rows, ~5 % on
+`optim.lbfgs.large`) and keep `evals` and the errors; the iterates themselves are recorded in the
+asserted literals of `SciLeanRebornTests/Optimization.lean` (s1).
+
 ## Phase 7: Examples, documentation, benchmarks, downstream notes
 
 - Documentation leftovers of Phase 3 (public files, so a `decision` for the documentation pass):
