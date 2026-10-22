@@ -908,6 +908,118 @@ info: 'SciLeanReborn.ODE.solve_eval_error_le' depends on axioms:
 #guard_msgs (whitespace := lax) in
 #print axioms SciLeanReborn.ODE.solve_eval_error_le
 
+/-! ## The implicit solvers on a general state `X` (Phase 5)
+
+`StageSolver R X σ`, `stepImplicit`, `stepBDF2` and the `solveImplicit*` family take any `X` with
+`[AddGroupOps X] [SMul R X] [Axpy R X]` (`[CopyInto X]` for the in-place and final-state ones) and
+the trailing `errNorm : ErrorNorm R X` (default `ErrorNorm.Default`: `wrms` for flat storage,
+`normwise` otherwise). Their bodies are `sorry` until the stiff plan's Phase 2, so these are call
+shapes. The adapters are in `ODE/ImplicitAdapters.lean`: `StageSolver.dense` on a state with flat
+storage `[HasFlatRepr X Rs n]` (gap N25: the Jacobian is typed by the flat length, `nI * 1` at
+`ℝ^[I]`, `nI * 1 + nJ * 1` at a product, and a numeral `n` at `Float^[n]`) and
+`StageSolver.krylov` with the explicit `maxIter`. -/
+
+section Implicit
+
+/-! `Float^[n]` with `.dense` and `.krylov`: the heat equation `u' = L u` (mass identity). -/
+
+example (f : Float → Float^[3] → Float^[3]) (jac : Float → Float^[3] → Float^[3, 3])
+    (x0 : Float^[3]) : ImplicitFinalResult Float (Float^[3]) :=
+  solveImplicitFinal f 0 1 x0 .backwardEuler (StageSolver.dense jac)
+example (f : Float → Float^[3] → Float^[3]) (jac : Float → Float^[3] → Float^[3, 3])
+    (x0 : Float^[3]) : ImplicitResult Float (Float^[3]) :=
+  solveImplicit f 0 1 x0 .sdirk2 (StageSolver.dense jac) { rtol := 1e-6, atol := 1e-9 }
+example (f : Float → Float^[3] → Float^[3]) (jac : Float → Float^[3] → Float^[3, 3])
+    (x0 : Float^[3]) : ImplicitResult Float (Float^[3]) :=
+  solveImplicitFixed f 0 1 x0 100 .crankNicolson (StageSolver.dense jac)
+example (f : Float → Float^[3] → Float^[3]) (jac : Float → Float^[3] → Float^[3, 3])
+    (x0 : Float^[3]) : ImplicitFinalResult Float (Float^[3]) :=
+  solveImplicitFixedFinal f 0 1 x0 100 (.bdf 2) (StageSolver.dense jac)
+example (f : Float → Float^[3] → Float^[3]) (jac : Float → Float^[3] → Float^[3, 3])
+    (mass : Float^[3] → Float^[3] → Float^[3]) (x0 : Float^[3]) :
+    ImplicitFinalResult Float (Float^[3]) :=
+  solveImplicitFinal f 0 1 x0 .esdirk43 (StageSolver.dense jac mass)
+    { rtol := 1e-8, atol := 1e-10 } ErrorNorm.normwise
+example (f : Float → Float^[3] → Float^[3]) (jac : Float → Float^[3] → Float^[3, 3])
+    (x0 : Float^[3]) : ImplicitFinalResult Float (Float^[3]) × Float :=
+  stepImplicit f 0 0.1 x0 .backwardEuler (StageSolver.dense jac)
+example (f : Float → Float^[3] → Float^[3]) (jac : Float → Float^[3] → Float^[3, 3])
+    (xp x xpred : Float^[3]) : ImplicitFinalResult Float (Float^[3]) × Float :=
+  stepBDF2 f 0 0.1 1 xp x xpred (StageSolver.dense jac)
+example (n : ℕ) (rhs : Float → Float^[n] → Float^[n] → Float^[n])
+    (jvp : Float → Float^[n] → Float^[n] → Float^[n] → Float^[n]) (u0 : Float^[n]) :
+    ImplicitFinalResult Float (Float^[n]) :=
+  solveImplicitFinalInPlace rhs 0 1 u0 .sdirk2 (StageSolver.krylov jvp (10 * n))
+example (n : ℕ) (f : Float → Float^[n] → Float^[n])
+    (jvp : Float → Float^[n] → Float^[n] → Float^[n] → Float^[n]) (u0 : Float^[n]) :
+    ImplicitResult Float (Float^[n]) :=
+  solveImplicit f 0 1 u0 .sdirk2 (StageSolver.krylov jvp (10 * n) (restart := 30))
+    { rtol := 1e-6, atol := 1e-9 }
+example (n : ℕ) (rhs : Float → Float^[n] → Float^[n] → Float^[n])
+    (jvp : Float → Float^[n] → Float^[n] → Float^[n] → Float^[n])
+    (prec : Float → Float^[n] → Float → Float^[n] → Float^[n] → Float^[n]) (u0 : Float^[n]) :
+    ImplicitFinalResult Float (Float^[n]) :=
+  solveImplicitFixedFinalInPlace rhs 0 1 u0 100 .backwardEuler
+    (StageSolver.krylov jvp (10 * n) (prec := prec))
+
+/-! The oracle's types at a generic `I`: the flat length of `Float^[I]` is `nI * 1`, so the dense
+Jacobian is typed `Float^[nI * 1, nI * 1]`. -/
+
+example (f : Float → Float^[I] → Float^[I]) (jac : Float → Float^[I] → Float^[nI * 1, nI * 1])
+    (x0 : Float^[I]) : ImplicitFinalResult Float (Float^[I]) :=
+  solveImplicitFinal f 0 1 x0 .backwardEuler (StageSolver.dense jac)
+example (f : Float → Float^[I] → Float^[I])
+    (jvp : Float → Float^[I] → Float^[I] → Float^[I] → Float^[I]) (x0 : Float^[I]) :
+    ImplicitFinalResult Float (Float^[I]) :=
+  solveImplicitFinal f 0 1 x0 .backwardEuler (StageSolver.krylov jvp (10 * nI))
+
+/-! `Float^[I] × Float^[J]`: a coupled system, `.krylov` (and `.dense`, whose flat length is
+`nI * 1 + nJ * 1`). -/
+
+example (f : Float → Float^[I] × Float^[J] → Float^[I] × Float^[J])
+    (jvp : Float → Float^[I] × Float^[J] → Float^[I] × Float^[J] → Float^[I] × Float^[J] →
+      Float^[I] × Float^[J]) (x0 : Float^[I] × Float^[J]) :
+    ImplicitFinalResult Float (Float^[I] × Float^[J]) :=
+  solveImplicitFinal f 0 1 x0 .sdirk2 (StageSolver.krylov jvp (10 * (nI + nJ)))
+example (f : Float → Float^[I] × Float^[J] → Float^[I] × Float^[J])
+    (jvp : Float → Float^[I] × Float^[J] → Float^[I] × Float^[J] → Float^[I] × Float^[J] →
+      Float^[I] × Float^[J]) (x0 : Float^[I] × Float^[J]) :
+    ImplicitResult Float (Float^[I] × Float^[J]) :=
+  solveImplicit f 0 1 x0 .esdirk32 (StageSolver.krylov jvp (10 * (nI + nJ)))
+example (f : Float → Float^[I] × Float^[J] → Float^[I] × Float^[J])
+    (jac : Float → Float^[I] × Float^[J] → Float^[nI * 1 + nJ * 1, nI * 1 + nJ * 1])
+    (x0 : Float^[I] × Float^[J]) : ImplicitFinalResult Float (Float^[I] × Float^[J]) :=
+  solveImplicitFinal f 0 1 x0 .backwardEuler (StageSolver.dense jac)
+
+/-! `Complex64^[I]` over `Float`: `.krylov` only (no flat storage, so no `.dense`); the default
+error norm is `normwise`. -/
+
+example (f : Float → Complex64^[I] → Complex64^[I])
+    (jvp : Float → Complex64^[I] → Complex64^[I] → Complex64^[I] → Complex64^[I])
+    (x0 : Complex64^[I]) : ImplicitFinalResult Float (Complex64^[I]) :=
+  solveImplicitFinal f 0 1 x0 .sdirk2 (StageSolver.krylov jvp (10 * nI))
+
+/-! The hypotheses of `stepImplicit_theta_linear` are satisfiable at `ℝ^[I]`: the dense oracle's
+flat Jacobian `Af : ℝ^[nI * 1, nI * 1]` is related to the matrix `A : ℝ^[I, I]` through the flat
+vectors `HasFlatRepr.toVector`. At `I = Fin 2` (where `2 * 1` reduces to `2`) `Af = A` does it, since
+`Tensor.ofVector ∘ HasFlatRepr.toVector` is the identity of `ℝ^[Fin 2]`. -/
+
+theorem ofVector_toVector_fin2 (w : ℝ^[Fin 2]) :
+    (Tensor.ofVector (HasFlatRepr.toVector (Ks := Array ℝ) w) : ℝ^[2 * 1]) = w := by
+  apply Tensor.ext
+  intro i
+  simp [Tensor.getElem_ofVector, HasFlatRepr.toVector]
+  simp [Tensor.getElem_eq_get, Tensor.get, Tensor.offset]
+  rfl
+
+example (A : ℝ^[Fin 2, Fin 2]) :
+    ∃ Af : ℝ^[2 * 1, 2 * 1], ∀ v : ℝ^[Fin 2],
+      (Tensor.ofVector (HasFlatRepr.toVector (Ks := Array ℝ) (A *ᵥ v)) : ℝ^[2 * 1]) =
+        Af *ᵥ (Tensor.ofVector (HasFlatRepr.toVector (Ks := Array ℝ) v) : ℝ^[2 * 1]) :=
+  ⟨A, fun v => by rw [ofVector_toVector_fin2, ofVector_toVector_fin2]⟩
+
+end Implicit
+
 /-! ## Run-time tests -/
 
 section Run

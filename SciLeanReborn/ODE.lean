@@ -6,6 +6,7 @@ public import SciLeanReborn.ODE.ErrorNorm
 public import SciLeanReborn.ODE.Basic
 public import SciLeanReborn.ODE.Spec
 public import SciLeanReborn.ODE.Implicit
+public import SciLeanReborn.ODE.ImplicitAdapters
 public import SciLeanReborn.ODE.ImplicitMethodsSpec
 public import SciLeanReborn.ODE.ImplicitSpec
 
@@ -31,19 +32,23 @@ Initial value problems `x' = f t x`, `x t0 = x0` on `[t0, t1]`, states in a gene
   (component-wise WRMS, the default for a state with flat storage) and `ErrorNorm.normwise`
   (`rnorm`-based), chosen by instance search (`ErrorNorm.Default`); the adaptive solvers take it as
   their trailing argument `errNorm`.
-* `ODE.Implicit` (skeleton): mass-matrix problems `M x' = f t x` with the implicit methods
-  `ImplicitMethod` (θ-method, SDIRK/ESDIRK, BDF) and a stage-solver oracle `StageSolver`; the
-  method data (`ImplicitMethod.tableau?`, …), one step `stepImplicit` by simplified Newton,
-  the adaptive and fixed-step solvers `solveImplicit`, `solveImplicitFixed`, their final-state
-  forms `solveImplicitFinal`, `solveImplicitFixedFinal` and the in-place
-  `solveImplicitFinalInPlace`, `solveImplicitFixedFinalInPlace` they are defined from; the oracle
-  adapters `StageSolver.dense` (LU) and `StageSolver.krylov` (GMRES); `stepBDF2`, one
-  variable-step BDF2 step. `M` lives only in the oracle (`StageSolver.applyMass`; the adapters take the mass operator,
+* `ODE.Implicit` (skeleton): mass-matrix problems `M x' = f t x` on a general state `X` with the
+  implicit methods `ImplicitMethod` (θ-method, SDIRK/ESDIRK, BDF) and a stage-solver oracle
+  `StageSolver R X σ`; the method data (`ImplicitMethod.tableau?`, …), one step `stepImplicit` by
+  simplified Newton, the adaptive and fixed-step solvers `solveImplicit`, `solveImplicitFixed`,
+  their final-state forms `solveImplicitFinal`, `solveImplicitFixedFinal` and the in-place
+  `solveImplicitFinalInPlace`, `solveImplicitFixedFinalInPlace` they are defined from (these take
+  `[CopyInto X]`); `stepBDF2`, one variable-step BDF2 step. The error test, the Newton norm and the
+  initial step use the trailing argument `errNorm : ErrorNorm R X` (default `ErrorNorm.Default`).
+  `M` lives only in the oracle (`StageSolver.applyMass`; the adapters take the mass operator,
   default the identity). The mass operator `M` is assumed invertible (singular `M`, i.e. DAEs, is
   left to a later plan). Skeleton (stiff ODE plan, Phase 1, awaiting the owner's review): the types, the
   method data and the tableaus of `theta`, `backwardEuler`, `crankNicolson` and `sdirk2`, and the
   pure solvers defined from the in-place ones are implemented; every other body is `sorry`, and
   the ESDIRK coefficients are typed in Phase 4. The algorithms are fixed in the docstrings.
+* `ODE.ImplicitAdapters` (skeleton): the oracle adapters `StageSolver.dense` (LU of `M - hγ J`, on
+  any state with flat storage `[HasFlatRepr X Rs n]`, the Jacobian typed by the flat length) and
+  `StageSolver.krylov` (GMRES on `v ↦ M v - hγ J v`, with the iteration limit `maxIter` explicit).
 * `ODE.ImplicitMethodsSpec` (skeleton): the statements about the methods of `ODE.Implicit` at
   `ℝ`, on the Mathlib-only Theory of DIRK and θ steps in mass-matrix form: the closed-form
   one-step relations, order conditions and stiff accuracy of the tableaus, stability functions and
