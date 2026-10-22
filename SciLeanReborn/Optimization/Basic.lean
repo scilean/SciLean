@@ -11,7 +11,9 @@ public import SciLeanReborn.Optimization.Internal.Impl.Scalar
 /-!
 # Optimization: entry points
 
-The functions of `SciLeanReborn.Optimization`; the statements about them are in
+`minimize` works on a general vector space `X` (`AddGroupOps`, `SMul`, `Axpy`, `Inner`, `RNorm`);
+`minimizeBFGS`, `minimizeNewton` and `nelderMead` stay at `R^[I]`, `minimize1D` and `goldenSection`
+are on `R`. The functions of `SciLeanReborn.Optimization`; the statements about them are in
 `SciLeanReborn.Optimization.Spec`. The bodies delegate to `Optimization/Internal/Impl`.
 -/
 
@@ -25,10 +27,43 @@ variable {R : Type} {Rs : Type} [RealModelOps R Rs]
 
 variable {I : Type} {nI : ℕ} [IndexType I nI]
 
-/-- Minimize `f` from `x0` with a first-order method (`gradientDescent` or `lbfgs`; for BFGS see
-`minimizeBFGS`). `fg x = (f x, ∇f x)`. -/
-def minimize (fg : R^[I] → R × R^[I]) (x0 : R^[I]) (method : Method R := .lbfgs)
-    (cfg : Config R := {}) : Result R (R^[I]) := Impl.Optim.minimize fg x0 method cfg
+/-- Minimize `f` from `x0` with a first-order method. `fg x = (f x, ∇f x)`, `∇f x : X` the
+gradient for the inner product of `Inner R X` (the Riesz representative of the derivative), so `X`
+is a vector space with only `AddGroupOps`, `SMul`, `Axpy`, `Inner` and `RNorm`: `R^[I]`, products,
+`R^[I, J]`, `Complex64^[I]` over `Float`. `‖·‖` is `rnorm` of `X`; as for the Krylov solvers, `rnorm`
+and the Hilbert norm of `Inner R X` are assumed to agree (they do at those types), so that
+`‖g‖² = ⟪g, g⟫`.
+
+**Iteration.** At the iterate `x` with `(f, g) = fg x`: the direction is `d = -g` for
+`gradientDescent`, and `d = -H g` by the L-BFGS two-loop recursion for `lbfgs`; the step `α` comes
+from the line search on `φ α = f (x + α • d)` with the slope `φ' 0 = ⟪g, d⟫`, and the new point is
+`x' = x + α • d` (`axpy`).
+* *Line searches* (`LineSearch`), each trial computing `x + α • d` once and calling `fg` on it:
+  `fixed α` accepts the step `α` without a test; `backtracking c₁ ρ` starts at `α = 1` and shrinks
+  by `ρ` until the Armijo condition `φ α ≤ φ 0 + c₁ α φ' 0` (and `φ α ≤ φ 0`) holds; `strongWolfe c₁
+  c₂` also asks `|φ' α| ≤ c₂ |φ' 0|`, `φ' α = ⟪∇f (x + α • d), d⟫` (bracketing and zoom,
+  Nocedal–Wright 3.5, 3.6). If `φ' 0 ≥ 0` (not a descent direction) no trial is made and the
+  search fails.
+* *L-BFGS history.* A ring of `memory` slots of pairs `(s, y) = (x' - x, g' - g)`, held as
+  `S Y : Array X` of size `memory` (slot `k` of each), with `ρ : Array R`, `ρₖ = 1 / ⟪sₖ, yₖ⟫`, the
+  next slot to write `head`, the number of stored pairs `count ≤ memory`, and the scaling `γ`. After
+  an accepted step with `sy = ⟪s, y⟫ > 0` the pair is stored in slot `head` (overwriting the oldest
+  when full), `head ← (head + 1) % memory`, `count ← min (count + 1) memory`, `γ ← sy / ⟪y, y⟫`;
+  a pair with `sy ≤ 0` is skipped (the memory is unchanged), which keeps `H` positive definite.
+  The two-loop recursion is `q ← g`; from the newest pair to the oldest `αₖ ← ρₖ ⟪sₖ, q⟫`,
+  `q ← q - αₖ yₖ`; `r ← γ q` (`γ = 1` before the first pair); from the oldest to the newest
+  `β ← ρₖ ⟪yₖ, r⟫`, `r ← r + (αₖ - β) sₖ`; `d = -r`. With `memory = 0` (or before the first pair) it
+  is steepest descent.
+
+**Stopping.** Exit order of each pass: (1) `0 < gtol ∧ ‖g‖ ≤ gtol` gives `.converged`; (2) no
+iteration left (`cfg.maxIter` accepted steps taken) gives `.maxIter`; (3) a failed line search
+gives `.lineSearchFailed` and keeps the current point; (4) otherwise the step is accepted
+(`iterations + 1`), and `.converged` follows if `0 < ftol ∧ |f' - f| ≤ ftol * (1 + |f'|)` or
+`0 < xtol ∧ ‖x' - x‖ ≤ xtol * (1 + ‖x'‖)`. The result is the current point with `f` from its stored
+oracle output, `iterations` = accepted steps and `evals` = oracle calls (`1` plus all trials). -/
+def minimize {X : Type} [AddGroupOps X] [SMul R X] [Axpy R X] [Inner R X] [RNorm X R]
+    (fg : X → R × X) (x0 : X) (method : Method R := .lbfgs) (cfg : Config R := {}) :
+    Result R X := Impl.Optim.minimize fg x0 method cfg
 
 /-- BFGS with a dense inverse-Hessian approximation `H : R^[I, I]` (`O(n²)` memory) and the line
 search `ls` (default strong Wolfe, which gives the positive curvature BFGS needs), at `R^[I]`: the

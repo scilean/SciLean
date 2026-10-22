@@ -58,7 +58,7 @@ end Method
 when a step changes `f` by at most `ftol * (1 + |f x|)`, or moves `x` by at most
 `xtol * (1 + ‖x‖)`; a tolerance of `0` disables that test. -/
 structure Config (R : Type) {Rs : Type} [RealModelOps R Rs] where
-  /-- Gradient norm tolerance (Euclidean norm). -/
+  /-- Gradient norm tolerance (the `rnorm` of the point space, the Euclidean norm at `R^[I]`). -/
   gtol : R := 1e-8
   /-- Relative tolerance on the change of `f` between iterations. -/
   ftol : R := 0
@@ -80,7 +80,8 @@ inductive Status where
   | singular
   deriving Repr, DecidableEq, Inhabited
 
-/-- The result of a minimizer. `X` is `R^[I]` or `R`. -/
+/-- The result of a minimizer. `X` is the space of the points: a general vector space for
+`minimize`, `R^[I]` for `minimizeBFGS`, `minimizeNewton` and `nelderMead`, `R` for `minimize1D`. -/
 structure Result (R X : Type) where
   /-- The minimizer found (or the last iterate). -/
   x : X

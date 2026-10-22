@@ -1032,6 +1032,23 @@ renamed from `Optim.minimize.bfgs` to `Optim.minimizeBFGS` in `Bench.lean`, `opt
 `Optim.minimize (.bfgs ls)`: they are for Phase 7. The skeleton keeps its own `Skeleton.Optim.Method`
 and `minimizeBFGS`, which compile unchanged.
 
+### Phase 6 s7: public `minimize` on a general `X`
+
+`Optim.minimize` (`Optimization/Basic.lean`) has the skeleton's signature,
+`{X} [AddGroupOps X] [SMul R X] [Axpy R X] [Inner R X] [RNorm X R]`, `fg : X → R × X`, `Result R X`,
+with the skeleton's docstring as the contract (extended by the sentence that `rnorm` and the
+Hilbert norm of `Inner R X` are assumed to agree). `Impl.Optim.minimize` and
+`Impl.Optim.gradientDescent` are generic in `X` as well. The public Spec statements stay at `ℝ^[I]`
+(they instantiate `X := ℝ^[I]`), and `Spec/Minimize.lean` needed no change. The docstrings of the
+`Optimization` umbrella, `Types.lean` (`Result`, `Config.gtol`) and `Basic.lean` no longer say
+`R^[I]` for `minimize`. `Skeleton.lean` has only `Instances` left and no `sorry`; the `Optim` call
+shapes are in `SciLeanRebornTests/OptimizationGeneral.lean` (`Float^[2]`, `minimizeBFGS`, the FD
+gradient, the product quadratic `quadFG`, `Float^[I, J]`, `Complex64^[I]`, and the unchanged
+`minimizeNewton`, `nelderMead`, `minimize1D`, `goldenSection`). `Examples` and the existing tests
+compile unchanged and the s1 record passes; `optim.gd`, `optim.lbfgs` and `optim.lbfgs.large` run at
+the s5 times (0.0113, 0.226, 23.3 ms). Skeleton deletion itself is left to the end of the phase
+(`Instances` stays until then).
+
 ## Phase 7: Examples, documentation, benchmarks, downstream notes
 
 - Documentation leftovers of Phase 3 (public files, so a `decision` for the documentation pass):
