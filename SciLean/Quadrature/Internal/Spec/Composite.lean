@@ -2,6 +2,7 @@ module
 
 public import SciLean.Basic
 public import SciLean.Quadrature.Internal.Spec.Rule
+public import SciLean.Quadrature.Internal.Theory.CompositeError
 public import SciLean.Quadrature.Internal.Theory.Exactness
 public import SciLean.Quadrature.Internal.Theory.LocalError
 public import SciLean.Quadrature.Internal.Theory.Sensitivity
@@ -169,5 +170,26 @@ theorem Rule.composite_perturb_le {Y : Type} [AddCommGroup Y] [Module ℝ Y]
   rw [Rule.composite_eq_ruleComposite, Rule.composite_eq_ruleComposite]
   exact Theory.Quad.seminorm_ruleComposite_perturb_le (rnormSeminorm Y) hx hw hnodes hnodes' m f
     hab B L hB hL
+
+/-! ### Convergence -/
+
+/-- Error of the composite rule exact to degree `d` with nodes in `[-1, 1]`, in `rnorm`:
+`rnorm (T_m f - ∫ₐᵇ f) ≤ (W / 2 + 1) / d! * (b - a) * h^(d+1) * M` with `h = (b - a)/m`,
+`W = ∑ |wᵢ|` and `rnorm f^{(d+1)} ≤ M` on `[a, b]`.
+Proof: routine (`Rule.composite_eq_ruleComposite`, `exactToDegree_iff`,
+`Theory.Quad.seminorm_ruleComposite_sub_integral_le` for `rnormSeminorm`). -/
+theorem Rule.composite_error_le {Y : Type} [NormedAddCommGroup Y] [NormedSpace ℝ Y]
+    [CompleteSpace Y] [RNorm Y ℝ] [LawfulRNorm Y] {n d : ℕ} (r : Rule ℝ n)
+    (hr : ∀ p : Polynomial ℝ, p.natDegree ≤ d →
+      Impl.Quad.Rule.apply r p.eval (-1) 1 = ∫ x in (-1 : ℝ)..1, p.eval x)
+    (hnodes : ∀ i : Fin n, r.nodes[i] ∈ Set.Icc (-1 : ℝ) 1) (m : ℕ) (hm : 0 < m) (f : ℝ → Y)
+    (a b : ℝ) (hab : a ≤ b) (hf : ContDiffOn ℝ (d + 1) f (Set.Icc a b)) (M : ℝ)
+    (hM : ∀ x ∈ Set.Icc a b, RNorm.rnorm (iteratedDeriv (d + 1) f x) ≤ M) :
+    RNorm.rnorm (Impl.Quad.Rule.composite r m f a b - ∫ x in a..b, f x) ≤
+      ((∑ i : Fin n, |r.weights[i]|) / 2 + 1) / d.factorial * (b - a) * ((b - a) / m) ^ (d + 1) *
+        M := by
+  rw [Rule.composite_eq_ruleComposite]
+  exact Theory.Quad.seminorm_ruleComposite_sub_integral_le (rnormSeminorm Y)
+    (continuous_rnormSeminorm Y) ((exactToDegree_iff r d).mp hr) hnodes m hm f hab hf M hM
 
 end SciLean.Spec.Quad

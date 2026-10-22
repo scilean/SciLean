@@ -9,6 +9,7 @@ One `example` per public statement of the Composite topic, at `ℝ` and at `ℝ^
 * `Quad.integral_sub_integral_le` (sensitivity of the integral);
 * `Rule.composite_sub_composite_le` and `Rule.composite_sub_composite_le_of_nonneg` (stability of
   the composite rule under a perturbation of the integrand), at Simpson's rule;
+* `Rule.composite_error_le` (the generic convergence theorem), at Simpson's rule (`d = 3`);
 * `Rule.composite_perturb_le` (a perturbation of the rule data), at Simpson's rule against itself
   with an arbitrary tolerance `δ ≥ 0`;
 * `Quad.Rule.ExactToDegree` with `Rule.trapezoid_exactToDegree`, `Rule.simpson_exactToDegree` and
@@ -225,5 +226,37 @@ Quot.sound]
 -/
 #guard_msgs (whitespace := lax) in
 #print axioms SciLean.Quad.Rule.composite_perturb_le
+
+/-! ### `Rule.composite_error_le` -/
+
+example (m : ℕ) (hm : 0 < m) (f : ℝ → ℝ) (a b : ℝ) (hab : a ≤ b)
+    (hf : ContDiffOn ℝ 4 f (Set.Icc a b)) (M : ℝ)
+    (hM : ∀ x ∈ Set.Icc a b, ‖iteratedDeriv 4 f x‖ ≤ M) :
+    ‖Rule.simpson.composite m f a b - ∫ x in a..b, f x‖ ≤
+      (b - a) * ((b - a) / m) ^ 4 * (1 / 3) * M := by
+  have := Rule.composite_error_le Rule.simpson Rule.simpson_exactToDegree simpson_nodes_mem m hm
+    f a b hab hf M (fun x hx => by simpa [RNorm.rnorm] using hM x hx)
+  simp only [simpson_weight_sum] at this
+  rw [show ((2 : ℝ) / 2 + 1) / (Nat.factorial 3 : ℝ) = 1 / 3 by
+    norm_num [Nat.factorial]] at this
+  simpa [RNorm.rnorm, mul_assoc, mul_comm, mul_left_comm] using this
+
+open SciLean.Spec.LinearAlgebra in
+example (m : ℕ) (hm : 0 < m) (f : ℝ → ℝ^[J]) (a b : ℝ) (hab : a ≤ b)
+    (hf : ContDiffOn ℝ 4 f (Set.Icc a b)) (M : ℝ)
+    (hM : ∀ x ∈ Set.Icc a b, ‖iteratedDeriv 4 f x‖ ≤ M) :
+    ‖Rule.simpson.composite m f a b - ∫ x in a..b, f x‖ ≤
+      (2 / 2 + 1) / (Nat.factorial 3 : ℝ) * (b - a) * ((b - a) / m) ^ (3 + 1) * M := by
+  simp only [← rnorm_eq_norm_tensor] at hM ⊢
+  have := Rule.composite_error_le Rule.simpson Rule.simpson_exactToDegree simpson_nodes_mem m hm
+    f a b hab hf M hM
+  simpa only [simpson_weight_sum] using this
+
+/--
+info: 'SciLean.Quad.Rule.composite_error_le' depends on axioms: [propext, Classical.choice,
+Quot.sound]
+-/
+#guard_msgs (whitespace := lax) in
+#print axioms SciLean.Quad.Rule.composite_error_le
 
 end SciLeanTests.QuadratureComposite
