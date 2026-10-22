@@ -129,6 +129,209 @@ example : Result Float Float :=
   goldenSection (fun x : Float => (x - 1) * (x - 1)) 0 3
 
 
+/-! ## The statements of `Optimization/Spec.lean` at a general `X`
+
+`minimize_f`, `_antitone`, `_gradientDescent_fixed_eq` and `_converged` are stated at a general `X`
+in the recipe `[AddCommGroup X] [Module ℝ X] [Axpy ℝ X] [LawfulAxpy ℝ X] [Inner ℝ X] [RNorm X ℝ]`,
+`_converged` in `norm₂ ℝ` with the hypothesis `hnorm : ∀ v, RNorm.rnorm v = norm₂ ℝ v`. Here the
+former `ℝ^[I]` statements (oracle `fun x => (f x, gradient f x)`, `‖gradient f x‖`, `gdStep`) are
+derived from them, and the four are applied at `ℝ^[I] × ℝ^[J]` (`hnorm` is NumLean's
+`requiv_rnorm_prod_eq_norm₂`) and at `ℝ^[I, J]`. The axioms are checked at the end (the standard
+three only). -/
+
+section Spec
+
+open SciLeanReborn.Spec.LinearAlgebra (rnorm_eq_norm_tensor)
+open SciLeanReborn.Spec.Optim (gdStep_eq_add_neg)
+
+theorem hnorm_tensor {K : Type} {nK : ℕ} [IndexType K nK] (v : ℝ^[K]) :
+    RNorm.rnorm v = norm₂ ℝ v := by
+  rw [rnorm_eq_norm_tensor, norm₂_eq_norm]
+
+theorem hnorm_prod (v : ℝ^[I] × ℝ^[J]) : RNorm.rnorm v = norm₂ ℝ v :=
+  requiv_rnorm_prod_eq_norm₂ (𝕜 := ℝ)
+    (fun a => by rw [← norm₂_sq_eq_re_inner, Tensor.requiv_rnorm_eq_norm₂ (K := ℝ)])
+    (fun b => by rw [← norm₂_sq_eq_re_inner, Tensor.requiv_rnorm_eq_norm₂ (K := ℝ)]) v
+
+/-! The former `ℝ^[I]` statements. -/
+
+theorem converged_tensor (f : ℝ^[I] → ℝ) (x0 : ℝ^[I]) (method : Method ℝ) (cfg : Config ℝ)
+    (hf : cfg.ftol = 0) (hx : cfg.xtol = 0)
+    (h : (minimize (fun x => (f x, gradient f x)) x0 method cfg).status = .converged) :
+    ‖gradient f (minimize (fun x => (f x, gradient f x)) x0 method cfg).x‖ ≤ cfg.gtol := by
+  have := minimize_converged hnorm_tensor (fun x => (f x, gradient f x)) x0 method cfg hf hx h
+  rwa [norm₂_eq_norm] at this
+
+theorem f_tensor (fg : ℝ^[I] → ℝ × ℝ^[I]) (x0 : ℝ^[I]) (method : Method ℝ) (cfg : Config ℝ) :
+    (minimize fg x0 method cfg).f = (fg (minimize fg x0 method cfg).x).1 :=
+  minimize_f fg x0 method cfg
+
+theorem antitone_tensor (fg : ℝ^[I] → ℝ × ℝ^[I]) (x0 : ℝ^[I]) (method : Method ℝ)
+    (cfg : Config ℝ) (hls : method.lineSearch.Armijo) :
+    ∃ xs : ℕ → ℝ^[I], xs 0 = x0 ∧
+      (∀ k < (minimize fg x0 method cfg).iterations, (fg (xs (k + 1))).1 ≤ (fg (xs k)).1) ∧
+      (minimize fg x0 method cfg).x = xs (minimize fg x0 method cfg).iterations :=
+  minimize_antitone fg x0 method cfg hls
+
+theorem fixed_eq_tensor (f : ℝ^[I] → ℝ) (x0 : ℝ^[I]) (α : ℝ) (cfg : Config ℝ)
+    (hg : cfg.gtol = 0) (hf : cfg.ftol = 0) (hx : cfg.xtol = 0) :
+    (minimize (fun x => (f x, gradient f x)) x0 (.gradientDescent (.fixed α)) cfg).x =
+      Nat.iterate (gdStep f α) cfg.maxIter x0 := by
+  rw [minimize_gradientDescent_fixed_eq (fun x => (f x, gradient f x)) x0 α cfg hg hf hx]
+  refine congrArg (fun F => Nat.iterate F cfg.maxIter x0) (funext fun x => ?_)
+  show x - α • gradient f x = gdStep f α x
+  rw [gdStep_eq_add_neg, smul_neg, sub_eq_add_neg]
+
+/-! The product `ℝ^[I] × ℝ^[J]` and the nested tensor `ℝ^[I, J]`. -/
+
+theorem converged_prod (fg : ℝ^[I] × ℝ^[J] → ℝ × (ℝ^[I] × ℝ^[J])) (x0 : ℝ^[I] × ℝ^[J])
+    (method : Method ℝ) (cfg : Config ℝ) (hf : cfg.ftol = 0) (hx : cfg.xtol = 0)
+    (h : (minimize fg x0 method cfg).status = .converged) :
+    norm₂ ℝ (fg (minimize fg x0 method cfg).x).2 ≤ cfg.gtol :=
+  minimize_converged hnorm_prod fg x0 method cfg hf hx h
+
+theorem f_prod (fg : ℝ^[I] × ℝ^[J] → ℝ × (ℝ^[I] × ℝ^[J])) (x0 : ℝ^[I] × ℝ^[J])
+    (method : Method ℝ) (cfg : Config ℝ) :
+    (minimize fg x0 method cfg).f = (fg (minimize fg x0 method cfg).x).1 :=
+  minimize_f fg x0 method cfg
+
+theorem antitone_prod (fg : ℝ^[I] × ℝ^[J] → ℝ × (ℝ^[I] × ℝ^[J])) (x0 : ℝ^[I] × ℝ^[J])
+    (method : Method ℝ) (cfg : Config ℝ) (hls : method.lineSearch.Armijo) :
+    ∃ xs : ℕ → ℝ^[I] × ℝ^[J], xs 0 = x0 ∧
+      (∀ k < (minimize fg x0 method cfg).iterations, (fg (xs (k + 1))).1 ≤ (fg (xs k)).1) ∧
+      (minimize fg x0 method cfg).x = xs (minimize fg x0 method cfg).iterations :=
+  minimize_antitone fg x0 method cfg hls
+
+theorem fixed_eq_prod (fg : ℝ^[I] × ℝ^[J] → ℝ × (ℝ^[I] × ℝ^[J])) (x0 : ℝ^[I] × ℝ^[J]) (α : ℝ)
+    (cfg : Config ℝ) (hg : cfg.gtol = 0) (hf : cfg.ftol = 0) (hx : cfg.xtol = 0) :
+    (minimize fg x0 (.gradientDescent (.fixed α)) cfg).x =
+      Nat.iterate (fun x => x - α • (fg x).2) cfg.maxIter x0 :=
+  minimize_gradientDescent_fixed_eq fg x0 α cfg hg hf hx
+
+theorem converged_nested (fg : ℝ^[I, J] → ℝ × ℝ^[I, J]) (x0 : ℝ^[I, J]) (method : Method ℝ)
+    (cfg : Config ℝ) (hf : cfg.ftol = 0) (hx : cfg.xtol = 0)
+    (h : (minimize fg x0 method cfg).status = .converged) :
+    norm₂ ℝ (fg (minimize fg x0 method cfg).x).2 ≤ cfg.gtol :=
+  minimize_converged hnorm_tensor fg x0 method cfg hf hx h
+
+theorem f_nested (fg : ℝ^[I, J] → ℝ × ℝ^[I, J]) (x0 : ℝ^[I, J]) (method : Method ℝ)
+    (cfg : Config ℝ) :
+    (minimize fg x0 method cfg).f = (fg (minimize fg x0 method cfg).x).1 :=
+  minimize_f fg x0 method cfg
+
+theorem antitone_nested (fg : ℝ^[I, J] → ℝ × ℝ^[I, J]) (x0 : ℝ^[I, J]) (method : Method ℝ)
+    (cfg : Config ℝ) (hls : method.lineSearch.Armijo) :
+    ∃ xs : ℕ → ℝ^[I, J], xs 0 = x0 ∧
+      (∀ k < (minimize fg x0 method cfg).iterations, (fg (xs (k + 1))).1 ≤ (fg (xs k)).1) ∧
+      (minimize fg x0 method cfg).x = xs (minimize fg x0 method cfg).iterations :=
+  minimize_antitone fg x0 method cfg hls
+
+theorem fixed_eq_nested (fg : ℝ^[I, J] → ℝ × ℝ^[I, J]) (x0 : ℝ^[I, J]) (α : ℝ) (cfg : Config ℝ)
+    (hg : cfg.gtol = 0) (hf : cfg.ftol = 0) (hx : cfg.xtol = 0) :
+    (minimize fg x0 (.gradientDescent (.fixed α)) cfg).x =
+      Nat.iterate (fun x => x - α • (fg x).2) cfg.maxIter x0 :=
+  minimize_gradientDescent_fixed_eq fg x0 α cfg hg hf hx
+
+/-! The axioms: the standard three only. -/
+
+/--
+info: 'SciLeanReborn.Optim.minimize_converged' depends on axioms: [propext, Classical.choice, Quot.sound]
+-/
+#guard_msgs (whitespace := lax) in
+#print axioms SciLeanReborn.Optim.minimize_converged
+
+/--
+info: 'SciLeanReborn.Optim.minimize_f' depends on axioms: [propext, Classical.choice, Quot.sound]
+-/
+#guard_msgs (whitespace := lax) in
+#print axioms SciLeanReborn.Optim.minimize_f
+
+/--
+info: 'SciLeanReborn.Optim.minimize_antitone' depends on axioms: [propext, Classical.choice, Quot.sound]
+-/
+#guard_msgs (whitespace := lax) in
+#print axioms SciLeanReborn.Optim.minimize_antitone
+
+/--
+info: 'SciLeanReborn.Optim.minimize_gradientDescent_fixed_eq' depends on axioms: [propext, Classical.choice, Quot.sound]
+-/
+#guard_msgs (whitespace := lax) in
+#print axioms SciLeanReborn.Optim.minimize_gradientDescent_fixed_eq
+
+/--
+info: 'SciLeanRebornTests.OptimizationGeneral.converged_tensor' depends on axioms: [propext, Classical.choice, Quot.sound]
+-/
+#guard_msgs (whitespace := lax) in
+#print axioms SciLeanRebornTests.OptimizationGeneral.converged_tensor
+
+/--
+info: 'SciLeanRebornTests.OptimizationGeneral.f_tensor' depends on axioms: [propext, Classical.choice, Quot.sound]
+-/
+#guard_msgs (whitespace := lax) in
+#print axioms SciLeanRebornTests.OptimizationGeneral.f_tensor
+
+/--
+info: 'SciLeanRebornTests.OptimizationGeneral.antitone_tensor' depends on axioms: [propext, Classical.choice, Quot.sound]
+-/
+#guard_msgs (whitespace := lax) in
+#print axioms SciLeanRebornTests.OptimizationGeneral.antitone_tensor
+
+/--
+info: 'SciLeanRebornTests.OptimizationGeneral.fixed_eq_tensor' depends on axioms: [propext, Classical.choice, Quot.sound]
+-/
+#guard_msgs (whitespace := lax) in
+#print axioms SciLeanRebornTests.OptimizationGeneral.fixed_eq_tensor
+
+/--
+info: 'SciLeanRebornTests.OptimizationGeneral.converged_prod' depends on axioms: [propext, Classical.choice, Quot.sound]
+-/
+#guard_msgs (whitespace := lax) in
+#print axioms SciLeanRebornTests.OptimizationGeneral.converged_prod
+
+/--
+info: 'SciLeanRebornTests.OptimizationGeneral.f_prod' depends on axioms: [propext, Classical.choice, Quot.sound]
+-/
+#guard_msgs (whitespace := lax) in
+#print axioms SciLeanRebornTests.OptimizationGeneral.f_prod
+
+/--
+info: 'SciLeanRebornTests.OptimizationGeneral.antitone_prod' depends on axioms: [propext, Classical.choice, Quot.sound]
+-/
+#guard_msgs (whitespace := lax) in
+#print axioms SciLeanRebornTests.OptimizationGeneral.antitone_prod
+
+/--
+info: 'SciLeanRebornTests.OptimizationGeneral.fixed_eq_prod' depends on axioms: [propext, Classical.choice, Quot.sound]
+-/
+#guard_msgs (whitespace := lax) in
+#print axioms SciLeanRebornTests.OptimizationGeneral.fixed_eq_prod
+
+/--
+info: 'SciLeanRebornTests.OptimizationGeneral.converged_nested' depends on axioms: [propext, Classical.choice, Quot.sound]
+-/
+#guard_msgs (whitespace := lax) in
+#print axioms SciLeanRebornTests.OptimizationGeneral.converged_nested
+
+/--
+info: 'SciLeanRebornTests.OptimizationGeneral.f_nested' depends on axioms: [propext, Classical.choice, Quot.sound]
+-/
+#guard_msgs (whitespace := lax) in
+#print axioms SciLeanRebornTests.OptimizationGeneral.f_nested
+
+/--
+info: 'SciLeanRebornTests.OptimizationGeneral.antitone_nested' depends on axioms: [propext, Classical.choice, Quot.sound]
+-/
+#guard_msgs (whitespace := lax) in
+#print axioms SciLeanRebornTests.OptimizationGeneral.antitone_nested
+
+/--
+info: 'SciLeanRebornTests.OptimizationGeneral.fixed_eq_nested' depends on axioms: [propext, Classical.choice, Quot.sound]
+-/
+#guard_msgs (whitespace := lax) in
+#print axioms SciLeanRebornTests.OptimizationGeneral.fixed_eq_nested
+
+end Spec
+
 /-! ## Run-time tests -/
 
 section Run

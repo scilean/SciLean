@@ -30,27 +30,41 @@ variable {I : Type} {nI : ℕ} [IndexType I nI]
 
 /-! ## Specification
 
-All statements are at `R := ℝ`. `gradient` is Mathlib's; `ℝ^[I]` is a real inner product space. -/
+All statements are at `R := ℝ`. The statements about `minimize` are at a general point type `X`,
+in the recipe `[AddCommGroup X] [Module ℝ X] [Axpy ℝ X] [LawfulAxpy ℝ X] [Inner ℝ X] [RNorm X ℝ]`
+(NumLean's bridge supplies the mixins of `minimize`), with the oracle `fg : X → ℝ × X`, `(fg x).2`
+the gradient for `Inner ℝ X`, and the norm `norm₂ ℝ x = √⟪x, x⟫` of the Hilbert norm (never `‖·‖`:
+the Mathlib norm of a product is the max norm). `rnorm` of the stopping test and `norm₂` are assumed
+to agree, the hypothesis `hnorm : ∀ v, RNorm.rnorm v = norm₂ ℝ v` of `minimize_converged`; it is
+NumLean's `requiv_rnorm_prod_eq_norm₂` at a product and `rnorm_eq_norm_tensor`, `norm₂_eq_norm` at
+`ℝ^[I]`. The former `ℝ^[I]` statements, with Mathlib's `gradient f` and `‖·‖`, follow (see
+`SciLeanRebornTests/OptimizationGeneral.lean`). The BFGS statements, `minimizeNewton_step` and the
+rate of `gdStep` stay at `ℝ^[I]`. -/
 
-/-- A converged `minimize` with the `f`/`x` tests off has a small gradient. Proof: the stopping
-test. -/
-theorem minimize_converged (f : ℝ^[I] → ℝ) (x0 : ℝ^[I]) (method : Method ℝ) (cfg : Config ℝ)
-    (hf : cfg.ftol = 0) (hx : cfg.xtol = 0)
-    (h : (minimize (fun x => (f x, gradient f x)) x0 method cfg).status = .converged) :
-    ‖gradient f (minimize (fun x => (f x, gradient f x)) x0 method cfg).x‖ ≤ cfg.gtol :=
-    Spec.Optim.minimize_converged f x0 method cfg hf hx h
+/-- A converged `minimize` with the `f`/`x` tests off has a small gradient in `norm₂ ℝ`, the
+Hilbert norm of the `Inner ℝ X` for which `(fg x).2` is the gradient, if the `rnorm` of the
+stopping test agrees with it (`hnorm`; it does at `ℝ^[I]`, products and `ℝ^[I, J]`). Proof: the
+stopping test. -/
+theorem minimize_converged {X : Type} [AddCommGroup X] [Module ℝ X] [Axpy ℝ X] [LawfulAxpy ℝ X]
+    [Inner ℝ X] [RNorm X ℝ] (hnorm : ∀ v : X, RNorm.rnorm v = norm₂ ℝ v) (fg : X → ℝ × X)
+    (x0 : X) (method : Method ℝ) (cfg : Config ℝ) (hf : cfg.ftol = 0) (hx : cfg.xtol = 0)
+    (h : (minimize fg x0 method cfg).status = .converged) :
+    norm₂ ℝ (fg (minimize fg x0 method cfg).x).2 ≤ cfg.gtol :=
+    Spec.Optim.minimize_converged hnorm fg x0 method cfg hf hx h
 
 /-- `f` is reported at the returned point. Proof: by definition. -/
-theorem minimize_f (fg : ℝ^[I] → ℝ × ℝ^[I]) (x0 : ℝ^[I]) (method : Method ℝ) (cfg : Config ℝ) :
+theorem minimize_f {X : Type} [AddCommGroup X] [Module ℝ X] [Axpy ℝ X] [LawfulAxpy ℝ X]
+    [Inner ℝ X] [RNorm X ℝ] (fg : X → ℝ × X) (x0 : X) (method : Method ℝ) (cfg : Config ℝ) :
     (minimize fg x0 method cfg).f = (fg (minimize fg x0 method cfg).x).1 :=
     Spec.Optim.minimize_f fg x0 method cfg
 
 /-- With an Armijo line search (`backtracking`, `strongWolfe`), `f` decreases monotonically
 along the iterates, whatever the method, and the returned point is the last iterate. Proof:
 every accepted step satisfies the Armijo condition with `φ' 0 < 0`. -/
-theorem minimize_antitone (fg : ℝ^[I] → ℝ × ℝ^[I]) (x0 : ℝ^[I]) (method : Method ℝ)
-    (cfg : Config ℝ) (hls : method.lineSearch.Armijo) :
-    ∃ xs : ℕ → ℝ^[I], xs 0 = x0 ∧
+theorem minimize_antitone {X : Type} [AddCommGroup X] [Module ℝ X] [Axpy ℝ X] [LawfulAxpy ℝ X]
+    [Inner ℝ X] [RNorm X ℝ] (fg : X → ℝ × X) (x0 : X) (method : Method ℝ) (cfg : Config ℝ)
+    (hls : method.lineSearch.Armijo) :
+    ∃ xs : ℕ → X, xs 0 = x0 ∧
       (∀ k < (minimize fg x0 method cfg).iterations, (fg (xs (k + 1))).1 ≤ (fg (xs k)).1) ∧
       (minimize fg x0 method cfg).x = xs (minimize fg x0 method cfg).iterations :=
     Spec.Optim.minimize_antitone fg x0 method cfg hls
@@ -80,12 +94,14 @@ theorem minimizeBFGS_antitone (fg : ℝ^[I] → ℝ × ℝ^[I]) (x0 : ℝ^[I]) (
     Spec.Optim.minimizeBFGS_antitone fg x0 ls cfg hls
 
 /-- Plain gradient descent computes the textbook recurrence: with the tolerances off, the result
-after `maxIter` iterations is `gdStep^[maxIter] x0`. Proof: unfold the loop. -/
-theorem minimize_gradientDescent_fixed_eq (f : ℝ^[I] → ℝ) (x0 : ℝ^[I]) (α : ℝ) (cfg : Config ℝ)
+after `maxIter` iterations is `x ↦ x - α • ∇f x` applied `maxIter` times to `x0`, where
+`(fg x).2 = ∇f x`. Proof: unfold the loop. -/
+theorem minimize_gradientDescent_fixed_eq {X : Type} [AddCommGroup X] [Module ℝ X] [Axpy ℝ X]
+    [LawfulAxpy ℝ X] [Inner ℝ X] [RNorm X ℝ] (fg : X → ℝ × X) (x0 : X) (α : ℝ) (cfg : Config ℝ)
     (hg : cfg.gtol = 0) (hf : cfg.ftol = 0) (hx : cfg.xtol = 0) :
-    (minimize (fun x => (f x, gradient f x)) x0 (.gradientDescent (.fixed α)) cfg).x =
-      Nat.iterate (gdStep f α) cfg.maxIter x0 :=
-    Spec.Optim.minimize_gradientDescent_fixed_eq f x0 α cfg hg hf hx
+    (minimize fg x0 (.gradientDescent (.fixed α)) cfg).x =
+      Nat.iterate (fun x => x - α • (fg x).2) cfg.maxIter x0 :=
+    Spec.Optim.minimize_gradientDescent_fixed_eq fg x0 α cfg hg hf hx
 
 /-- Sublinear rate of gradient descent on a convex `L`-smooth function with step `α ≤ 1/L`:
 `f (xₖ) - f z ≤ ‖x₀ - z‖² / (2 α k)` for any minimizer `z`.

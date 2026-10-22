@@ -1070,6 +1070,26 @@ search stall once the decrease of `f` is below `1e-15` (`‖∇f‖` about `1e-7
 `gtol = 1e-8` ends in `.lineSearchFailed` at the minimizer (to printing precision), and the tests
 use `gtol = 1e-6` and accept both statuses for the default.
 
+### Phase 6 s10: the `minimize` statements at a generic `X`
+
+`minimize_f`, `minimize_antitone`, `minimize_gradientDescent_fixed_eq` and `minimize_converged`
+(`Optimization/Spec.lean`) are stated at `ℝ` and a general `X` as one-line delegations to
+`Spec.Optim.minimize_*` (`Internal/Spec/Minimize.lean`, section `General`, which also has
+`minimize_gradientDescent_eq`, `minimize_lbfgs_eq` and `minimize_eq_descentLoop` at a general `X`).
+All four use the recipe of the descent-loop Spec, `[AddCommGroup X] [Module ℝ X] [Axpy ℝ X]
+[LawfulAxpy ℝ X] [Inner ℝ X] [RNorm X ℝ]`, with no `AddGroupOps` and `SMul` binder: the library's
+mixins alone do not suffice, because `descentLoop_f`, `_antitone`, `_converged` and `_fixed` go
+through the line-search laws (`axpy_trial`). `_converged` reads `norm₂ ℝ (fg r.x).2 ≤ cfg.gtol` with
+`hnorm : ∀ v : X, RNorm.rnorm v = norm₂ ℝ v` (only `Inner ℝ X` is needed for `norm₂`, not the
+Krylov recipe); `_gradientDescent_fixed_eq` ends in
+`Nat.iterate (fun x => x - α • (fg x).2) cfg.maxIter x0`. `Optim.gdStep`, `gdStep_eq_add_neg`, the
+`minimizeBFGS_*` and `minimizeNewton_step` stay at `ℝ^[I]`. The module docstring of `Spec.lean`
+describes the forms. `OptimizationGeneral.lean` derives the former `ℝ^[I]` statements
+(`converged_tensor` via `hnorm_tensor` and `norm₂_eq_norm`, `fixed_eq_tensor` via
+`gdStep_eq_add_neg`), applies the four at `ℝ^[I] × ℝ^[J]` (`hnorm_prod` from NumLean's
+`requiv_rnorm_prod_eq_norm₂`) and at `ℝ^[I, J]` (`hnorm_tensor` at the index `I × J`), and
+`#guard_msgs` check the axioms of the public statements and of these theorems (the standard three).
+
 ## Phase 7: Examples, documentation, benchmarks, downstream notes
 
 - Documentation leftovers of Phase 3 (public files, so a `decision` for the documentation pass):
