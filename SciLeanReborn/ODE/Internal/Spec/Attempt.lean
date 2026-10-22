@@ -303,7 +303,7 @@ theorem attemptEmbedded_fsal {s : ℕ} (tab : Tableau ℝ s) (e : ℝ^[s])
 
 /-- The embedded error estimate of the one-shot `stepErrorEmbedded` is `h • ∑ᵢ (b − b̂)ᵢ • kᵢ` of
 the Theory stages. Proof: routine (`stages_eq` from `i0 = 0`, `combine_eq`). -/
-theorem stepErrorEmbedded_eq {s : ℕ} (tab : Tableau ℝ s) (bh : ℝ^[s])
+theorem stepErrorEmbedded_eq [CopyInto (ℝ^[I])] [LawfulCopyInto (ℝ^[I])] {s : ℕ} (tab : Tableau ℝ s) (bh : ℝ^[s])
     (f : ℝ → ℝ^[I] → ℝ^[I] → ℝ^[I]) (fp : ℝ → ℝ^[I] → ℝ^[I])
     (hf : ∀ t x dx, f t x dx = fp t x) (t h : ℝ) (x : ℝ^[I]) :
     Impl.ODE.stepErrorEmbedded tab bh f t h x =
@@ -355,6 +355,8 @@ theorem attemptEmbedded_contract (method : Method ℝ) (bh : ℝ^[method.stages]
   refine ⟨hx.trans (step_eq_rkStep method fp t h x).symm, ?_, ?_, ?_⟩
   · rw [hee, he]
     simp only [Impl.ODE.stepError, hbh]
+    let : CopyInto (ℝ^[I]) := Impl.ODE.copyByValue
+    have : LawfulCopyInto (ℝ^[I]) := copyByValue_lawful _
     exact (stepErrorEmbedded_eq method.tableau bh _ fp (fun _ _ _ => rfl) t h x).symm
   · intro hr hs
     obtain ⟨_, hc⟩ := firstStageIsDerivative_spec method.tableau (hreuse.trans hr)

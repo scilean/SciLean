@@ -32,16 +32,16 @@ open SciLeanReborn.Impl.LinearAlgebra (req)
 
 variable {R : Type} {Rs : Type} [RealModelOps R Rs]
 
-variable {I : Type} {nI : ℕ} [IndexType I nI]
+variable {X : Type} [AddGroupOps X] [SMul R X] [Axpy R X]
 
 /-- The fixed-step loop, `fuel` steps left from step number `n`, for the in-place right-hand side
 `f t x dx`. The arguments after the counters are the state `x`, the stage buffers `ks`, the stage
 argument buffer `arg` and the observer state; the observer `record acc tₙ x ks` is called with the
 node, the state and the stages of step `n` before the state is overwritten. Returns the final
 state and the observer state. -/
-def fixedLoop {s : ℕ} {σ : Type} (tab : Tableau R s) (f : R → R^[I] → R^[I] → R^[I])
-    (record : σ → R → R^[I] → Vector (R^[I]) s → σ) (t0 h : R) :
-    (fuel n : ℕ) → R^[I] → Vector (R^[I]) s → R^[I] → σ → R^[I] × σ
+def fixedLoop [CopyInto X] {s : ℕ} {σ : Type} (tab : Tableau R s) (f : R → X → X → X)
+    (record : σ → R → X → Vector X s → σ) (t0 h : R) :
+    (fuel n : ℕ) → X → Vector X s → X → σ → X × σ
   | 0, _, x, _, _, acc => (x, acc)
   | fuel + 1, n, x, ks, arg, acc =>
     let tn := t0 + (n : R) * h
@@ -56,11 +56,11 @@ def fixedLoop {s : ℕ} {σ : Type} (tab : Tableau R s) (f : R → R^[I] → R^[
 /-- Final-state fixed-step solve for an in-place right-hand side: the implementation of
 `ODE.solveFixedFinalInPlace`, whose docstring is the contract. The buffers are allocated once and
 `x0` is consumed as the state. -/
-def solveFixedFinalInPlace (f : R → R^[I] → R^[I] → R^[I]) (t0 t1 : R) (x0 : R^[I]) (steps : ℕ)
-    (method : Method R) : FinalResult R (R^[I]) :=
+def solveFixedFinalInPlace [CopyInto X] (f : R → X → X → X) (t0 t1 : R) (x0 : X) (steps : ℕ)
+    (method : Method R) : FinalResult R X :=
   let h : R := (t1 - t0) / (steps : R)
   let (x, _) := fixedLoop method.tableau f (fun (acc : Unit) _ _ _ => acc) t0 h steps 0 x0
-    (Vector.replicate method.stages (0 : R^[I])) (0 : R^[I]) ()
+    (Vector.replicate method.stages (0 : X)) (0 : X) ()
   { t := fixedEndTime t0 t1 steps, x, status := .success, steps, evals := steps * method.stages }
 
 /-- Whether the first stage of every step is `f tₙ xₙ`: the method has a stage and `c₀ = 0`. -/
@@ -70,25 +70,26 @@ def firstStageIsDerivative {s : ℕ} (tab : Tableau R s) : Bool :=
 /-- The storing observer of `solveFixed`: pushes node `n` (`tₙ`, `xₙ`, and `f tₙ xₙ`) to the three
 arrays `ts`, `xs`, `dxs`. The derivative is the first stage `ks[0]` when `useFirst`
 (`firstStageIsDerivative`) and the method has a stage, and one extra call of `f` otherwise. -/
-def fixedStore {s : ℕ} (f : R → R^[I] → R^[I]) (useFirst : Bool)
-    (acc : Array R × Array (R^[I]) × Array (R^[I])) (tn : R) (x : R^[I])
-    (ks : Vector (R^[I]) s) : Array R × Array (R^[I]) × Array (R^[I]) :=
-  let dx : R^[I] := if hs : 0 < s then (if useFirst then ks[0] else f tn x) else f tn x
+def fixedStore {s : ℕ} (f : R → X → X) (useFirst : Bool)
+    (acc : Array R × Array X × Array X) (tn : R) (x : X)
+    (ks : Vector X s) : Array R × Array X × Array X :=
+  let dx : X := if hs : 0 < s then (if useFirst then ks[0] else f tn x) else f tn x
   (acc.1.push tn, acc.2.1.push x, acc.2.2.push dx)
 
 /-- Fixed-step solve storing every node: the implementation of `ODE.solveFixed`, whose docstring is
-the contract. It runs `fixedLoop` with the wrapper `fun t x _ => f t x` and the observer
-`fixedStore` (arrays of capacity `steps + 1`), then pushes the end node with one extra call of
-`f`. -/
-def solveFixed (f : R → R^[I] → R^[I]) (t0 t1 : R) (x0 : R^[I]) (steps : ℕ) (method : Method R) :
-    Result R (R^[I]) :=
+the contract. It runs `fixedLoop` with the wrapper `fun t x _ => f t x`, the copies by value
+(`copyByValue`: the pure solver has no `CopyInto`) and the observer `fixedStore` (arrays of capacity
+`steps + 1`), then pushes the end node with one extra call of `f`. -/
+def solveFixed (f : R → X → X) (t0 t1 : R) (x0 : X) (steps : ℕ) (method : Method R) :
+    Result R X :=
+  letI : CopyInto X := copyByValue
   let h : R := (t1 - t0) / (steps : R)
   let useFirst : Bool := firstStageIsDerivative method.tableau
-  let init : Array R × Array (R^[I]) × Array (R^[I]) :=
+  let init : Array R × Array X × Array X :=
     (Array.emptyWithCapacity (steps + 1), Array.emptyWithCapacity (steps + 1),
       Array.emptyWithCapacity (steps + 1))
   let (x, ts, xs, dxs) := fixedLoop method.tableau (fun t x _ => f t x) (fixedStore f useFirst)
-    t0 h steps 0 x0 (Vector.replicate method.stages (0 : R^[I])) (0 : R^[I]) init
+    t0 h steps 0 x0 (Vector.replicate method.stages (0 : X)) (0 : X) init
   let tEnd := fixedEndTime t0 t1 steps
   { t := tEnd, x, ts := ts.push tEnd, xs := xs.push x, dxs := dxs.push (f tEnd x),
     status := .success, steps, evals := steps * method.stages }

@@ -23,7 +23,7 @@ open SciLeanReborn.Impl.LinearAlgebra (rle)
 
 variable {R : Type} {Rs : Type} [RealModelOps R Rs]
 
-variable {I : Type} {nI : ℕ} [IndexType I nI]
+variable {X : Type} [AddGroupOps X] [SMul R X] [Axpy R X]
 
 /-- The cubic with values `xa`, `xb` and derivatives `dxa`, `dxb` at `ta`, `tb`, evaluated at `t`:
 the formula of `Theory.ODE.hermite`, `h = tb − ta`, `s = (t − ta) / h`,
@@ -33,7 +33,7 @@ then three `axpy`. For finite data it is exact at the ends: `s = 0` gives `xa` a
 `xb` bitwise (`x / x = 1` and the other basis values are exact zeros).
 
 There is no guard on `h = 0`: the times of a solver result are distinct. -/
-def hermite (ta tb : R) (xa xb dxa dxb : R^[I]) (t : R) : R^[I] :=
+def hermite (ta tb : R) (xa xb dxa dxb : X) (t : R) : X :=
   let h := tb - ta
   let s := (t - ta) / h
   let u := 1 - s
@@ -70,7 +70,7 @@ def findStep (ts : Array R) (t : R) : ℕ :=
 /-- Dense output: the implementation of `ODE.Result.eval`, whose docstring is the contract. `0` for
 no points, `xs[0]` for one, otherwise `hermite` on the piece `i = findStep r.ts t` with the data at
 `i` and `i + 1` (missing entries of the arrays read as `0`). -/
-def Result.eval (r : Result R (R^[I])) (t : R) : R^[I] :=
+def Result.eval (r : Result R X) (t : R) : X :=
   let n := r.ts.size
   if n = 0 then 0
   else if n = 1 then r.xs.getD 0 0

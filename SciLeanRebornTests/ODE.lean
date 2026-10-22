@@ -2362,9 +2362,14 @@ reuses memory the first one freed. The six children run in parallel, and the tes
   (`atol = 1e-300`, `rtol = 0`: every attempt is rejected, then `.stepTooSmall`), which cover both
   branches of `adaptiveLoop`. All three must be below `0.1` buffers per step. Measured: at most `1`
   fault in the whole difference (`±0.25` per step, below `0.001` buffers) in three runs. The positive control is the storing `ODE.solveFixed heatOut` in the same
-  measurement. It must show `5` buffers per step (within `0.1`): the `4` results of the out-of-place
-  right-hand side and the per-step copy of the state, because `xs` keeps the old state while
-  `addCombination` writes the new one. Measured: `1291.25` faults per step, `5.00` buffers. So
+  measurement. It must show `8` buffers per step (within `0.1`): the `4` results of the out-of-place
+  right-hand side, the per-step copy of the state (`xs` keeps the old state while `addCombination`
+  writes the new one) and `3` stage arguments. The pure `ODE.solveFixed` has no `CopyInto` (settled
+  8): it runs the kernels with `copyByValue`, so the stage argument is the shared `x` after the copy
+  and the first `axpy` onto it must copy (stages `2`, `3` and `4`; stage `1` is `x` itself). With
+  the `CopyInto` of the state (`copyInto x arg` into the unique `arg`) the count was `5`: measured
+  `1291.25` faults per step, `5.00` buffers before the generic kernels, `2066` faults and `8.00`
+  buffers after. This is the cost of settled 8, not of the in-place solvers. So
   `axpy`, `copyInto`, the stage kernel `stages`, `combine`, `addCombination`, `embeddedEstimate` and
   the buffer swaps of both loops run in place on unique buffers, which answers the Phase 1 Finding.
   No Impl change was needed.
@@ -2418,7 +2423,7 @@ def testHeatMemory : IO Unit := do
   let (fBuf, _) := per "calibrate"
   IO.println s!"heat buffers n = {nb}: {fBuf} faults per buffer"
   expect "heat buffers: a buffer is seen as page faults" (fBuf ≥ 64) s!"{fBuf} faults per buffer"
-  for (k, want) in [("fixed", 0.0), ("accepted", 0.0), ("rejected", 0.0), ("storing", 5.0)] do
+  for (k, want) in [("fixed", 0.0), ("accepted", 0.0), ("rejected", 0.0), ("storing", 8.0)] do
     let (faults, small) := per k
     let buffers := faults / fBuf
     IO.println s!"heat buffers {k}: {faults} faults, {buffers} buffers, {small} small allocations per step"

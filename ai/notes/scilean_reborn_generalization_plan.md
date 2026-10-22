@@ -590,6 +590,42 @@ and 10000 steps +4 kB; adaptive 464 steps +4 kB and 4812 steps +4 kB; storing co
   `testHeatMemory`: buffers per step still zero; the small allocations per step are one more than
   before s4 (`129` accepted, `126` rejected, from the indirect call of `errNorm.eval`), still below
   the baseline.
+- **The kernels on a general `X`, the pure entry points and the cost of settled 8 (s5).**
+  `stageArg`, `stagesLoop`, `stages`, `combine`, `addCombination`, `stepWith`, `step`,
+  `stepErrorEmbedded`, `stepErrorDoubling`, `stepError`, `fixedLoop`, `solveFixedFinalInPlace`,
+  `firstStageIsDerivative`, `fixedStore`, `solveFixed`, `hermite`, `findStep` and `Result.eval` are
+  generic in `{X} [AddGroupOps X] [SMul R X] [Axpy R X]`; `[CopyInto X]` only on `stageArg`,
+  `stagesLoop`, `stages`, `combine`, `stepWith`, `stepErrorEmbedded`, `fixedLoop` and
+  `solveFixedFinalInPlace`. The pure `step`, `stepError` and `solveFixed` run the same kernels with
+  `Impl.ODE.copyByValue : CopyInto X := ⟨fun x _ => x⟩` (`@[instance_reducible]`, lawful by `rfl`:
+  `Spec.ODE.copyByValue_lawful`), so they need no `CopyInto` and compute bitwise today's values. The
+  public `step`, `stepError`, `solveFixed`, `Result.eval`, `solveFixedFinalInPlace` and
+  `solveFixedFinal` have the skeleton signatures; the adaptive Impl and solvers stay at `R^[I]`
+  (tensor `CopyInto`). The Spec stays at `ℝ^[I]`; the kernel lemmas (`stageArg_eq`, `combine_eq`,
+  `stagesLoop_eq`, `stages_eq`, `stageArg_eq_theory`, `stepWith_eq_rkStep`, `stepErrorEmbedded_eq`,
+  `fixedLoop_step_eq`, `fixedLoop_fst_eq`, `fixedLoop_fixedStore`) take any
+  `[CopyInto (ℝ^[I])] [LawfulCopyInto (ℝ^[I])]`, so they cover the tensor instance and
+  `copyByValue`; `solveFixedFinal_eq` compares the two loops through the iterates of `step`. Public
+  statements are unchanged. The skeleton has 16 `sorry` bodies (ODE 4, implicit 8, `newtonKrylov` 1,
+  `jvp` 2, `minimize` 1); the call shapes of the six moved functions compile in
+  `SciLeanRebornTests/ODEGeneral.lean` at `Float^[n]`, the product, `Float^[I, J]`,
+  `Complex64^[I]` and `ℝ^[I]`.
+  *Cost of settled 8, for the owner.* A pure solver has no `CopyInto`, so the copy shares `x` and the
+  next in-place write copies it. In RK4 (`testHeatMemory`, the storing control `ODE.solveFixed
+  heatOut`, per step): before s5 `1291.25` faults, `5.00` buffers (4 right-hand side results and the
+  state copy); after s5 `2066` faults, `8.00` buffers (those 5 and 3 stage arguments: stages 2, 3
+  and 4 each start from the shared `x`, stage 1 is `x` itself). The control's expected count is now
+  `8`, explained in the `testHeatMemory` docstring. The in-place solvers (`fixed`, `accepted`,
+  `rejected`) still show `0` buffers per step. The pure solvers `step`, `stepError` and
+  `solveFixed` therefore allocate `s - 1` more state-sized buffers per step than with a
+  `CopyInto`; option (b) of the Phase 1 item (a `CopyInto` for every ODE solver) would remove them,
+  at the price of one more binder everywhere. Small allocations per step (printed): `fixed`
+  `57`, `accepted` `157`, `rejected` `154`, storing `49`, against `51`, `129`, `126`, `52` after s4
+  and the Phase 4 baseline `57`, `158`, `155`, `58`: the generic kernels pass the instances
+  as arguments again and return to the baseline count. Timings (three runs each, ms; baseline):
+  `ode.explicit.heat` 862 / 774 / 1038 (984), `ode.explicit` 2.81 / 2.95 / 3.59 (3.62),
+  `ode.explicit.vdp` 1.58 / 1.57 / 2.00 (2.08), `pde.conservation` (`solveFixedFinalInPlace`)
+  8031 / 8016 / 7663 (8613); `evals` and errors unchanged.
 
 ## Phase 5: Implicit ODE skeleton, Newton–Krylov, FD JVP on `X`
 

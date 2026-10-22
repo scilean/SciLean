@@ -29,10 +29,12 @@ variable {R : Type} {Rs : Type} [RealModelOps R Rs]
 
 variable {I : Type} {nI : ℕ} [IndexType I nI]
 
+variable {X : Type} [AddGroupOps X] [SMul R X] [Axpy R X]
+
 /-- One step of `method` from `(t, x)` with step `h`, by the Butcher formula of `method.tableau`:
 `kᵢ = f (t + cᵢ h) (x + h • ∑ⱼ<ᵢ aᵢⱼ • kⱼ)` (only `j < i` is read), result `x + h • ∑ᵢ bᵢ • kᵢ`.
 The map `solveFixed` iterates and the state `solve` accepts. -/
-def step (method : Method R) (f : R → R^[I] → R^[I]) (t h : R) (x : R^[I]) : R^[I] :=
+def step (method : Method R) (f : R → X → X) (t h : R) (x : X) : X :=
   Impl.ODE.step method f t h x
 
 /-- Local error estimate of `step method f t h x`, `p = method.order`. With an embedded solution
@@ -41,7 +43,7 @@ def step (method : Method R) (f : R → R^[I] → R^[I]) (t h : R) (x : R^[I]) :
 `heun`, `ralston`, `rk4`, a `custom` tableau without `bHat`) it is step doubling,
 `2ᵖ/(2ᵖ − 1) · (two steps of h/2 − one step of h)`, `16/15` for `rk4` (extrapolation: the error of
 the one full step, which is the accepted state `step`; the two half steps only measure it). -/
-def stepError (method : Method R) (f : R → R^[I] → R^[I]) (t h : R) (x : R^[I]) : R^[I] :=
+def stepError (method : Method R) (f : R → X → X) (t h : R) (x : X) : X :=
   Impl.ODE.stepError method f t h x
 
 /-- The error test of the step size controller: `errNorm.eval cfg.rtol cfg.atol x x' err`, the
@@ -86,14 +88,14 @@ def solve (f : R → R^[I] → R^[I]) (t0 t1 : R) (x0 : R^[I]) (method : Method 
 /-- `steps` equal steps of `h = (t1 - t0) / steps`: `xₙ₊₁ = step method f tₙ h xₙ` with
 `tₙ = t0 + n * h`. The error estimate is not computed; `ts`, `xs`, `dxs` hold every node and the
 status is `.success`. `steps = 0` returns `x0` at `t0`. `evals` counts the stages, as in `solve`. -/
-def solveFixed (f : R → R^[I] → R^[I]) (t0 t1 : R) (x0 : R^[I]) (steps : ℕ)
-    (method : Method R := .rk4) : Result R (R^[I]) :=
+def solveFixed (f : R → X → X) (t0 t1 : R) (x0 : X) (steps : ℕ)
+    (method : Method R := .rk4) : Result R X :=
   Impl.ODE.solveFixed f t0 t1 x0 steps method
 
 /-- Dense output: the cubic Hermite interpolant of `(tᵢ, xᵢ, dxsᵢ)` on the accepted interval
 containing `t` (at a node either neighbor gives `xᵢ`); outside `[ts[0], ts[last]]` the end
 interval is extended. With one point it is `xs[0]`, with none `0`. -/
-def Result.eval (r : Result R (R^[I])) (t : R) : R^[I] := Impl.ODE.Result.eval r t
+def Result.eval (r : Result R X) (t : R) : X := Impl.ODE.Result.eval r t
 
 /-- `solve`, checking after each accepted step `(tᵢ, xᵢ) → (tᵢ₊₁, xᵢ₊₁)` for a sign change of the
 event function: `g tᵢ xᵢ ≠ 0` and `g tᵢ xᵢ * g tᵢ₊₁ xᵢ₊₁ ≤ 0`. Then it locates the root of
@@ -120,8 +122,8 @@ def solveFinalInPlace (f : R → R^[I] → R^[I] → R^[I]) (t0 t1 : R) (x0 : R^
 into the scratch buffer `dx`, which the solver owns. The buffers (one per stage, one for the stage
 argument) are allocated once and `x0` is consumed, so its buffer becomes the state: memory
 `O(state)`, whatever `steps` is. -/
-def solveFixedFinalInPlace (f : R → R^[I] → R^[I] → R^[I]) (t0 t1 : R) (x0 : R^[I]) (steps : ℕ)
-    (method : Method R := .rk4) : FinalResult R (R^[I]) :=
+def solveFixedFinalInPlace [CopyInto X] (f : R → X → X → X) (t0 t1 : R) (x0 : X) (steps : ℕ)
+    (method : Method R := .rk4) : FinalResult R X :=
   Impl.ODE.solveFixedFinalInPlace f t0 t1 x0 steps method
 
 /-- Final-state `solveUntil` for an in-place right-hand side: `f t x dx` returns `f t x` written
@@ -142,8 +144,8 @@ def solveFinal (f : R → R^[I] → R^[I]) (t0 t1 : R) (x0 : R^[I]) (method : Me
   solveFinalInPlace (fun t x _ => f t x) t0 t1 x0 method cfg errNorm
 
 /-- Final-state `solveFixed`: the same steps as `solveFixed`, without the arrays. -/
-def solveFixedFinal (f : R → R^[I] → R^[I]) (t0 t1 : R) (x0 : R^[I]) (steps : ℕ)
-    (method : Method R := .rk4) : FinalResult R (R^[I]) :=
+def solveFixedFinal [CopyInto X] (f : R → X → X) (t0 t1 : R) (x0 : X) (steps : ℕ)
+    (method : Method R := .rk4) : FinalResult R X :=
   solveFixedFinalInPlace (fun t x _ => f t x) t0 t1 x0 steps method
 
 /-- Final-state `solveUntil`: the same steps and event as `solveUntil`, without the arrays. -/

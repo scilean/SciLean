@@ -26,21 +26,21 @@ open SciLeanReborn.Impl.LinearAlgebra (rabs rmax)
 
 variable {R : Type} {Rs : Type} [RealModelOps R Rs]
 
-variable {I : Type} {nI : ℕ} [IndexType I nI]
+variable {X : Type} [AddGroupOps X] [SMul R X] [Axpy R X]
 
 /-- The embedded error estimate `h • ∑ᵢ (bᵢ − b̂ᵢ) • kᵢ` of the tableau `tab` with embedded
 weights `bHat`, for an in-place right-hand side `f t x dx`: the stages (`stages`) and then
 `combine` of the weights `b − b̂` onto `0`. The buffers (one per stage and one scratch, reused for
 the result) are allocated once, by this call. -/
-def stepErrorEmbedded {s : ℕ} (tab : Tableau R s) (bHat : R^[s])
-    (f : R → R^[I] → R^[I] → R^[I]) (t h : R) (x : R^[I]) : R^[I] :=
-  let (ks, arg) := stages tab f t h x 0 (Vector.replicate s (0 : R^[I])) (0 : R^[I])
-  combine (tab.b - bHat) h ks (0 : R^[I]) arg
+def stepErrorEmbedded [CopyInto X] {s : ℕ} (tab : Tableau R s) (bHat : R^[s])
+    (f : R → X → X → X) (t h : R) (x : X) : X :=
+  let (ks, arg) := stages tab f t h x 0 (Vector.replicate s (0 : X)) (0 : X)
+  combine (tab.b - bHat) h ks (0 : X) arg
 
 /-- The step doubling estimate `(2ᵖ / (2ᵖ − 1)) • (two steps of h/2 − one step of h)` of order `p`
 for `method`, with the two half steps from `x` and the full step as in `step`. -/
-def stepErrorDoubling (method : Method R) (f : R → R^[I] → R^[I]) (t h : R) (x : R^[I]) :
-    R^[I] :=
+def stepErrorDoubling (method : Method R) (f : R → X → X) (t h : R) (x : X) :
+    X :=
   let p2 : R := (((2 : ℕ) ^ method.order : ℕ) : R)
   let half : R := h / 2
   let twoHalves := step method f (t + half) half (step method f t half x)
@@ -50,9 +50,11 @@ def stepErrorDoubling (method : Method R) (f : R → R^[I] → R^[I]) (t h : R) 
 /-- Local error estimate of `step method f t h x`: the implementation of `ODE.stepError`, whose
 docstring is the contract. With an embedded solution (`bHat` of the tableau) it is
 `stepErrorEmbedded`, otherwise `stepErrorDoubling`. -/
-def stepError (method : Method R) (f : R → R^[I] → R^[I]) (t h : R) (x : R^[I]) : R^[I] :=
+def stepError (method : Method R) (f : R → X → X) (t h : R) (x : X) : X :=
   match method.tableau.bHat with
-  | some bHat => stepErrorEmbedded method.tableau bHat (fun t x _ => f t x) t h x
+  | some bHat =>
+    letI : CopyInto X := copyByValue
+    stepErrorEmbedded method.tableau bHat (fun t x _ => f t x) t h x
   | none => stepErrorDoubling method f t h x
 
 /-- Component-wise weighted RMS norm of the error `e` of a step from `x` to `xNew`: the

@@ -29,7 +29,7 @@ bundle:
 The area sections end with `Calls`: `example`s at `Float^[n]` (the call shapes of the tests and of
 `Examples`), `Float^[I] × Float^[J]`, `Float^[I, J]`, `Complex64^[I]` over `Float` and `ℝ^[I]`.
 The section comments record the findings; `ai/notes/scilean_reborn_generalization_plan.md`,
-`## Questions for review`, collects them. The `sorry` bodies (21) are listed there.
+`## Questions for review`, collects them. The `sorry` bodies (16) are listed there.
 * `Instances`: `inferInstance` checks of the mixins and of the flat representations, with the
   missing ones commented out. No `sorry`.
 * No `Values` section any more: Phase 3 moved the call shapes of `Quad.Rule.apply`,
@@ -41,9 +41,10 @@ The section comments record the findings; `ai/notes/scilean_reborn_generalizatio
   `SciLeanRebornTests/LinearAlgebraGeneral.lean` has their call shapes. Its findings (binders, the
   named scalar `K`, `KrylovConfig`, the storage of `K`) are recorded in the plan note and in
   `design.md` §12 (N23).
-* `ODE` (Phase 4): `CopyInto`, `ErrorNorm` (`wrms`, `normwise`, `Default`), `step`, `stepError`,
-  `errorNorm`, `solve`, `solveFixed`, `Result.eval`, `solveUntil` and the final-state solvers.
-  9 `sorry` bodies.
+* `ODE` (Phase 4): `solve`, `solveUntil`, `solveFinalInPlace`, `solveUntilFinalInPlace` and the pure
+  final-state solvers defined from them. `CopyInto`, `ErrorNorm`, `errorNorm`, `step`, `stepError`,
+  `solveFixed`, `Result.eval`, `solveFixedFinalInPlace` and `solveFixedFinal` are in the library
+  (`SciLeanRebornTests/ODEGeneral.lean` has their call shapes). 4 `sorry` bodies.
 * `ODE.Implicit` (Phase 5): `StageSolver R X σ`, `stepImplicit`, `stepBDF2`, the implicit solvers
   and the adapters `StageSolver.dense` and `StageSolver.krylov`. 8 `sorry` bodies.
 * `RootFinding` (Phase 5): `newtonKrylov(InPlace)`. 1 `sorry` body.
@@ -157,10 +158,10 @@ namespace ODE
 
 /-! ## ODE: explicit solvers on a general state `X` (Phase 4 replaces this section)
 
-The generalized signatures of `step`, `stepError`, `errorNorm`, `solve`, `solveFixed`,
-`Result.eval`, `solveUntil`, `solveFinal`, `solveFixedFinal`, `solveUntilFinal`,
-`solveFinalInPlace`, `solveFixedFinalInPlace`, `solveUntilFinalInPlace` (`ODE/Basic.lean`), with the
-contracts of the library adapted to `X`. The library's `Method R`, `Tableau R s`, `Config R`,
+The generalized signatures of `solve`, `solveUntil`, `solveFinal`, `solveUntilFinal`,
+`solveFinalInPlace` and `solveUntilFinalInPlace` (`ODE/Basic.lean`), with the contracts of the
+library adapted to `X`; `step`, `stepError`, `errorNorm`, `solveFixed`, `Result.eval`,
+`solveFixedFinal` and `solveFixedFinalInPlace` are already generalized in the library. The library's `Method R`, `Tableau R s`, `Config R`,
 `Status`, `Result R X` and `FinalResult R X` are reused unchanged (`Result` and `FinalResult` are
 already generic in `X`).
 
@@ -209,23 +210,6 @@ open SciLeanReborn.Impl.LinearAlgebra (rabs rmax)
 
 -- Phase 4 removes this sentence from the `Config` docstring: "A step is accepted when the weighted
 -- RMS error norm (`errorNorm` in the base file) is `≤ 1`; …" (the test is the `ErrorNorm`'s).
-/-- One step of `method` from `(t, x)` with step `h`, by the Butcher formula of `method.tableau`:
-`kᵢ = f (t + cᵢ h) (x + h • ∑ⱼ<ᵢ aᵢⱼ • kⱼ)` (only `j < i` is read), result `x + h • ∑ᵢ bᵢ • kᵢ`.
-The map `solveFixed` iterates and the state `solve` accepts. -/
-def step {R Rs : Type} [RealModelOps R Rs] {X : Type} [AddGroupOps X] [SMul R X] [Axpy R X]
-    (method : Method R) (f : R → X → X) (t h : R) (x : X) : X :=
-  sorry
-
-/-- Local error estimate of `step method f t h x`, `p = method.order`. With an embedded solution
-(`bHat` of the tableau: `heunEuler`, `dopri5`, `tsit5`, a `custom` tableau with `bHat`) it is
-`h • ∑ᵢ (bᵢ - b̂ᵢ) • kᵢ`, which assumes embedded order `p - 1`. Without (`euler`, `midpoint`,
-`heun`, `ralston`, `rk4`, a `custom` tableau without `bHat`) it is step doubling,
-`2ᵖ/(2ᵖ − 1) · (two steps of h/2 − one step of h)`, `16/15` for `rk4` (extrapolation: the error of
-the one full step, which is the accepted state `step`; the two half steps only measure it). -/
-def stepError {R Rs : Type} [RealModelOps R Rs] {X : Type} [AddGroupOps X] [SMul R X] [Axpy R X]
-    (method : Method R) (f : R → X → X) (t h : R) (x : X) : X :=
-  sorry
-
 /-- Adaptive solve of `x' = f t x`, `x t0 = x0` from `t0` to `t1`; `t1 < t0` integrates backwards.
 Steps have the sign of `t1 - t0`; the bounds below are on `|h|`.
 * Initial step `cfg.initStep`, or if it is `0` chosen from the scale of `x0` and `f t0 x0` (one
@@ -253,21 +237,6 @@ def solve {R Rs : Type} [RealModelOps R Rs] {X : Type} [AddGroupOps X] [SMul R X
     (errNorm : ErrorNorm R X := by exact ErrorNorm.Default.norm) : Result R X :=
   sorry
 
-/-- `steps` equal steps of `h = (t1 - t0) / steps`: `xₙ₊₁ = step method f tₙ h xₙ` with
-`tₙ = t0 + n * h`. The error estimate is not computed; `ts`, `xs`, `dxs` hold every node and the
-status is `.success`. `steps = 0` returns `x0` at `t0`. `evals` counts the stages, as in `solve`. -/
-def solveFixed {R Rs : Type} [RealModelOps R Rs] {X : Type} [AddGroupOps X] [SMul R X] [Axpy R X]
-    (f : R → X → X) (t0 t1 : R) (x0 : X) (steps : ℕ) (method : Method R := .rk4) :
-    Result R X :=
-  sorry
-
-/-- Dense output: the cubic Hermite interpolant of `(tᵢ, xᵢ, dxsᵢ)` on the accepted interval
-containing `t` (at a node either neighbor gives `xᵢ`); outside `[ts[0], ts[last]]` the end
-interval is extended. With one point it is `xs[0]`, with none `0`. -/
-def Result.eval {R Rs : Type} [RealModelOps R Rs] {X : Type} [AddGroupOps X] [SMul R X]
-    [Axpy R X] (r : Result R X) (t : R) : X :=
-  sorry
-
 /-- `solve`, checking after each accepted step `(tᵢ, xᵢ) → (tᵢ₊₁, xᵢ₊₁)` for a sign change of the
 event function: `g tᵢ xᵢ ≠ 0` and `g tᵢ xᵢ * g tᵢ₊₁ xᵢ₊₁ ≤ 0`. Then it locates the root of
 `t ↦ g t (r.eval t)` on that step by Brent and stops with status `.event`, the located point being
@@ -291,15 +260,6 @@ def solveFinalInPlace {R Rs : Type} [RealModelOps R Rs] {X : Type} [AddGroupOps 
     (errNorm : ErrorNorm R X := by exact ErrorNorm.Default.norm) : FinalResult R X :=
   sorry
 
-/-- Final-state `solveFixed` for an in-place right-hand side: `f t x dx` returns `f t x` written
-into the scratch buffer `dx`, which the solver owns. The buffers (one per stage, one for the stage
-argument) are allocated once and `x0` is consumed, so its buffer becomes the state: memory
-`O(state)`, whatever `steps` is. -/
-def solveFixedFinalInPlace {R Rs : Type} [RealModelOps R Rs] {X : Type} [AddGroupOps X]
-    [SMul R X] [Axpy R X] [CopyInto X] (f : R → X → X → X) (t0 t1 : R) (x0 : X) (steps : ℕ)
-    (method : Method R := .rk4) : FinalResult R X :=
-  sorry
-
 /-- Final-state `solveUntil` for an in-place right-hand side: `f t x dx` returns `f t x` written
 into the scratch buffer `dx`, which the solver owns. The buffers (one per stage, one for the stage
 argument, one for the error estimate) are allocated once and `x0` is consumed, so its buffer
@@ -317,12 +277,6 @@ def solveFinal {R Rs : Type} [RealModelOps R Rs] {X : Type} [AddGroupOps X] [SMu
     (cfg : Config R := {}) (errNorm : ErrorNorm R X := by exact ErrorNorm.Default.norm) :
     FinalResult R X :=
   solveFinalInPlace (fun t x _ => f t x) t0 t1 x0 method cfg errNorm
-
-/-- Final-state `solveFixed`: the same steps as `solveFixed`, without the arrays. -/
-def solveFixedFinal {R Rs : Type} [RealModelOps R Rs] {X : Type} [AddGroupOps X] [SMul R X]
-    [Axpy R X] [CopyInto X] (f : R → X → X) (t0 t1 : R) (x0 : X) (steps : ℕ)
-    (method : Method R := .rk4) : FinalResult R X :=
-  solveFixedFinalInPlace (fun t x _ => f t x) t0 t1 x0 steps method
 
 /-- Final-state `solveUntil`: the same steps and event as `solveUntil`, without the arrays. -/
 def solveUntilFinal {R Rs : Type} [RealModelOps R Rs] {X : Type} [AddGroupOps X] [SMul R X]
@@ -350,27 +304,17 @@ example (f : Float → Float^[2] → Float^[2]) (x0 : Float^[2]) : Result Float 
 example (f : Float → Float^[2] → Float^[2]) (x0 : Float^[2]) : Result Float (Float^[2]) :=
   solve f 0 10 x0 .dopri5 {} ErrorNorm.normwise
 example (f : Float → Float^[2] → Float^[2]) (x0 : Float^[2]) : Result Float (Float^[2]) :=
-  solveFixed f 0.2 1.4 x0 7 .rk4
-example (f : Float → Float^[2] → Float^[2]) (x0 : Float^[2]) : Result Float (Float^[2]) :=
   solveUntil f 0 10 x0 (fun _ x => x.get ⟨0, by omega⟩) .dopri5 { rtol := 1e-8, atol := 1e-10 }
-example (r : Result Float (Float^[2])) : Float^[2] := Result.eval r 0.5
 example (f : Float → Float^[2] → Float^[2]) (x0 : Float^[2]) : FinalResult Float (Float^[2]) :=
   solveFinal f 0 10 x0
 example (f : Float → Float^[2] → Float^[2]) (x0 : Float^[2]) : FinalResult Float (Float^[2]) :=
-  solveFixedFinal f 0 10 x0 100
-example (f : Float → Float^[2] → Float^[2]) (x0 : Float^[2]) : FinalResult Float (Float^[2]) :=
   solveUntilFinal f 0 10 x0 (fun _ x => x.get ⟨0, by omega⟩)
-example (f : Float → Float^[2] → Float^[2]) (x0 : Float^[2]) : Float^[2] × Float^[2] :=
-  (step .dopri5 f 0 0.1 x0, stepError .dopri5 f 0 0.1 x0)
 example (x x' e : Float^[2]) : Float := errorNorm {} x x' e
 example (x x' e : Float^[2]) : Float := errorNorm {} x x' e ErrorNorm.normwise
 /-- The in-place heat equation. -/
 example (n : ℕ) (rhs : Float → Float^[n] → Float^[n] → Float^[n]) (u0 : Float^[n]) :
     FinalResult Float (Float^[n]) :=
   solveFinalInPlace rhs 0 0.1 u0 .dopri5 { rtol := 1e-6, atol := 1e-9 }
-example (n : ℕ) (rhs : Float → Float^[n] → Float^[n] → Float^[n]) (u0 : Float^[n]) :
-    FinalResult Float (Float^[n]) :=
-  solveFixedFinalInPlace rhs 0 0.1 u0 1000 .rk4
 example (m : ℕ) (rhs : Float → Float^[2 * m + 1] → Float^[2 * m + 1] → Float^[2 * m + 1])
     (u0 : Float^[2 * m + 1]) : FinalResult Float (Float^[2 * m + 1]) :=
   solveUntilFinalInPlace rhs 0 1 u0 (fun _ u => u.get ⟨m, by omega⟩ - 0.25) .dopri5
@@ -382,23 +326,17 @@ example (B : Float^[J] → Float^[I]) (C : Float^[I] → Float^[J]) (x0 : Float^
     Result Float (Float^[I] × Float^[J]) :=
   solve (fun _ x => (B x.2, -C x.1)) 0 10 x0 .dopri5 { rtol := 1e-8, atol := 1e-10 }
 example (B : Float^[J] → Float^[I]) (C : Float^[I] → Float^[J]) (x0 : Float^[I] × Float^[J]) :
-    Result Float (Float^[I] × Float^[J]) :=
-  solveFixed (fun _ x => (B x.2, -C x.1)) 0 10 x0 1000
-example (B : Float^[J] → Float^[I]) (C : Float^[I] → Float^[J]) (x0 : Float^[I] × Float^[J]) :
     FinalResult Float (Float^[I] × Float^[J]) :=
   solveFinal (fun _ x => (B x.2, -C x.1)) 0 10 x0
 example (B : Float^[J] → Float^[I]) (C : Float^[I] → Float^[J]) (x0 : Float^[I] × Float^[J]) :
     FinalResult Float (Float^[I] × Float^[J]) :=
   solveFinalInPlace (fun _ x _ => (B x.2, -C x.1)) 0 10 x0
-example (r : Result Float (Float^[I] × Float^[J])) : Float^[I] × Float^[J] := Result.eval r 0.5
 example (x x' e : Float^[I] × Float^[J]) : Float := errorNorm {} x x' e
 
 /-! `Float^[I, J]`: a matrix-valued unknown `X' = A X + X B`. -/
 
 example (S : Float^[I, J] → Float^[I, J]) (x0 : Float^[I, J]) : Result Float (Float^[I, J]) :=
   solve (fun _ x => S x) 0 1 x0
-example (S : Float^[I, J] → Float^[I, J]) (x0 : Float^[I, J]) : Result Float (Float^[I, J]) :=
-  solveFixed (fun _ x => S x) 0 1 x0 100
 example (S : Float^[I, J] → Float^[I, J]) (x0 : Float^[I, J]) : FinalResult Float (Float^[I, J]) :=
   solveFinalInPlace (fun _ x _ => S x) 0 1 x0
 example (S : Float^[I, J] → Float^[I, J]) (x0 : Float^[I, J]) :
@@ -412,13 +350,9 @@ example (H : Complex64^[I] → Complex64^[I]) (ψ0 : Complex64^[I]) :
     Result Float (Complex64^[I]) :=
   solve (fun _ ψ => (⟨0, -1⟩ : Complex64) • H ψ) 0 1 ψ0 .dopri5 { rtol := 1e-8, atol := 1e-10 }
 example (H : Complex64^[I] → Complex64^[I]) (ψ0 : Complex64^[I]) :
-    Result Float (Complex64^[I]) :=
-  solveFixed (fun _ ψ => (⟨0, -1⟩ : Complex64) • H ψ) 0 1 ψ0 100 .rk4
-example (H : Complex64^[I] → Complex64^[I]) (ψ0 : Complex64^[I]) :
     FinalResult Float (Complex64^[I]) :=
   solveFinalInPlace (fun _ ψ dst => CopyInto.copyInto ((⟨0, -1⟩ : Complex64) • H ψ) dst) 0 1 ψ0
 example (ψ ψ' e : Complex64^[I]) : Float := errorNorm {} ψ ψ' e
-example (r : Result Float (Complex64^[I])) : Complex64^[I] := Result.eval r 0.5
 
 /-! `ℝ^[I]`. -/
 

@@ -1,6 +1,7 @@
 module
 
 public import SciLeanReborn.Basic
+public import SciLeanReborn.ODE.Internal.Impl.Step
 
 /-!
 # Spec: in-place vector helpers at `ℝ`
@@ -49,5 +50,9 @@ instance : LawfulCopyInto (ℝ^[I]) where
 /-- `CopyInto.copyInto` is `x`. -/
 theorem copyInto_eq (x dst : ℝ^[I]) : CopyInto.copyInto x dst = x :=
   LawfulCopyInto.copyInto_eq x dst
+
+/-- The copy by value is lawful: `copyInto x dst = x` by `rfl`. -/
+theorem copyByValue_lawful (X : Type) : @LawfulCopyInto X Impl.ODE.copyByValue :=
+  @LawfulCopyInto.mk X Impl.ODE.copyByValue fun _ _ => rfl
 
 end SciLeanReborn.Spec.ODE

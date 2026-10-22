@@ -35,7 +35,7 @@ variable {I : Type} {nI : ℕ} [IndexType I nI]
 
 /-- The state computed by `fixedLoop` does not depend on the observer or its state.
 Proof: routine (induction on the fuel; the observer only feeds its own state). -/
-theorem fixedLoop_fst_record {s : ℕ} {σ σ' : Type} (tab : Tableau R s)
+theorem fixedLoop_fst_record [CopyInto (R^[I])] {s : ℕ} {σ σ' : Type} (tab : Tableau R s)
     (f : R → R^[I] → R^[I] → R^[I]) (record : σ → R → R^[I] → Vector (R^[I]) s → σ)
     (record' : σ' → R → R^[I] → Vector (R^[I]) s → σ') (t0 h : R) (fuel n : ℕ) (x : R^[I])
     (ks : Vector (R^[I]) s) (arg : R^[I]) (acc : σ) (acc' : σ') :
@@ -56,7 +56,8 @@ variable {I : Type} {nI : ℕ} [IndexType I nI]
 /-- One loop step: the combination of the stages of the step is `Impl.ODE.step`, for an in-place
 `f` that computes `fp`, whatever the buffers hold.
 Proof: routine (`addCombination_eq`, `stages_eq` with `i0 = 0`, `step_eq_rkStep`). -/
-theorem fixedLoop_step_eq (method : Method ℝ) (f : ℝ → ℝ^[I] → ℝ^[I] → ℝ^[I])
+theorem fixedLoop_step_eq
+    [CopyInto (ℝ^[I])] [LawfulCopyInto (ℝ^[I])] (method : Method ℝ) (f : ℝ → ℝ^[I] → ℝ^[I] → ℝ^[I])
     (fp : ℝ → ℝ^[I] → ℝ^[I]) (hf : ∀ t x dx, f t x dx = fp t x) (t h : ℝ) (x : ℝ^[I])
     (ks : Vector (ℝ^[I]) method.stages) (arg : ℝ^[I]) :
     Impl.ODE.addCombination method.tableau.b h
@@ -75,7 +76,8 @@ theorem fixedLoop_step_eq (method : Method ℝ) (f : ℝ → ℝ^[I] → ℝ^[I]
 observer.
 Proof: routine (induction on `m` generalizing `n`, the buffers and the observer state;
 `fixedLoop_step_eq`). -/
-theorem fixedLoop_fst_eq {σ : Type} (method : Method ℝ) (f : ℝ → ℝ^[I] → ℝ^[I] → ℝ^[I])
+theorem fixedLoop_fst_eq
+    [CopyInto (ℝ^[I])] [LawfulCopyInto (ℝ^[I])] {σ : Type} (method : Method ℝ) (f : ℝ → ℝ^[I] → ℝ^[I] → ℝ^[I])
     (fp : ℝ → ℝ^[I] → ℝ^[I]) (hf : ∀ t x dx, f t x dx = fp t x)
     (record : σ → ℝ → ℝ^[I] → Vector (ℝ^[I]) method.stages → σ) (t0 h : ℝ) (x0 : ℝ^[I])
     (m n : ℕ) (ks : Vector (ℝ^[I]) method.stages) (arg : ℝ^[I]) (acc : σ) :
@@ -111,7 +113,8 @@ theorem push_getElem!_eq {α : Type} [Inhabited α] (a : Array α) (x : α) (n :
 `F k u = step method f (t0 + k * h) h u` from `x0`), then after `m` more steps of `fixedLoop` from
 the `n`-th iterate it holds the nodes `0 … n + m − 1`. The values of `dxs` are not tracked.
 Proof: routine (induction on `m`; `fixedLoop_step_eq` for the state, `push_getElem!_*`). -/
-theorem fixedLoop_fixedStore (method : Method ℝ) (f : ℝ → ℝ^[I] → ℝ^[I]) (useFirst : Bool)
+theorem fixedLoop_fixedStore
+    [CopyInto (ℝ^[I])] [LawfulCopyInto (ℝ^[I])] (method : Method ℝ) (f : ℝ → ℝ^[I] → ℝ^[I]) (useFirst : Bool)
     (t0 h : ℝ) (x0 : ℝ^[I]) (m n : ℕ) (ks : Vector (ℝ^[I]) method.stages) (arg : ℝ^[I])
     (acc : Array ℝ × Array (ℝ^[I]) × Array (ℝ^[I]))
     (hs1 : acc.1.size = n) (hs2 : acc.2.1.size = n) (hs3 : acc.2.2.size = n)
@@ -153,6 +156,7 @@ end Real
 theorem solveFixed_eq_loop {I : Type} {nI : ℕ} [IndexType I nI] (f : ℝ → ℝ^[I] → ℝ^[I])
     (t0 t1 : ℝ) (x0 : ℝ^[I]) (steps : ℕ) (method : Method ℝ) :
     Impl.ODE.solveFixed f t0 t1 x0 steps method =
+      letI : CopyInto (ℝ^[I]) := Impl.ODE.copyByValue
       let L := Impl.ODE.fixedLoop method.tableau (fun t x _ => f t x)
         (Impl.ODE.fixedStore f (Impl.ODE.firstStageIsDerivative method.tableau)) t0
         ((t1 - t0) / (steps : ℝ)) steps 0 x0 (Vector.replicate method.stages (0 : ℝ^[I]))
@@ -170,6 +174,7 @@ final state. Proof: routine (`fixedLoop_fixedStore`, `fixedLoop_fst_eq` from `n 
 theorem solveFixed_loop {I : Type} {nI : ℕ} [IndexType I nI] (f : ℝ → ℝ^[I] → ℝ^[I])
     (t0 t1 : ℝ) (x0 : ℝ^[I]) (steps : ℕ) (method : Method ℝ) :
     let h := (t1 - t0) / (steps : ℝ)
+    letI : CopyInto (ℝ^[I]) := Impl.ODE.copyByValue
     let L := Impl.ODE.fixedLoop method.tableau (fun t x _ => f t x)
         (Impl.ODE.fixedStore f (Impl.ODE.firstStageIsDerivative method.tableau)) t0 h steps 0 x0
         (Vector.replicate method.stages (0 : ℝ^[I])) (0 : ℝ^[I])
@@ -182,6 +187,8 @@ theorem solveFixed_loop {I : Type} {nI : ℕ} [IndexType I nI] (f : ℝ → ℝ^
     L.1 = Nat.rec (motive := fun _ => ℝ^[I]) x0
       (fun k u => Impl.ODE.step method f (t0 + k * h) h u) steps := by
   intro h L
+  let : CopyInto (ℝ^[I]) := Impl.ODE.copyByValue
+  have : LawfulCopyInto (ℝ^[I]) := copyByValue_lawful _
   have key := fixedLoop_fixedStore method f (Impl.ODE.firstStageIsDerivative method.tableau)
     t0 h x0 steps 0 (Vector.replicate method.stages (0 : ℝ^[I])) (0 : ℝ^[I])
     (Array.emptyWithCapacity (steps + 1), Array.emptyWithCapacity (steps + 1),
@@ -236,15 +243,28 @@ theorem solveFixed_eq_iterate {I : Type} {nI : ℕ} [IndexType I nI] (f : ℝ �
   · rw [push_getElem!_eq _ _ _ h2]
 
 /-- The final-state fixed-step solver is the storing one without its arrays: all five fields
-agree. Proof: routine (`fixedLoop_fst_record` for `x`; the other fields by unfolding). -/
+agree. The two solvers copy differently (the in-place one with the `CopyInto` of the state, the
+pure one by value), and both compute the iterates of `step`.
+Proof: routine (`fixedLoop_fst_eq` for both loops; the other fields by unfolding). -/
 theorem solveFixedFinal_eq {I : Type} {nI : ℕ} [IndexType I nI] (f : ℝ → ℝ^[I] → ℝ^[I])
     (t0 t1 : ℝ) (x0 : ℝ^[I]) (steps : ℕ) (method : Method ℝ) :
     Impl.ODE.solveFixedFinalInPlace (fun t x _ => f t x) t0 t1 x0 steps method =
       (Impl.ODE.solveFixed f t0 t1 x0 steps method).final := by
   unfold Impl.ODE.solveFixedFinalInPlace Impl.ODE.solveFixed Result.final
   simp only
+  have h1 := fixedLoop_fst_eq method (fun t x _ => f t x) f (fun _ _ _ => rfl)
+    (fun (acc : Unit) _ _ _ => acc) t0 ((t1 - t0) / (steps : ℝ)) x0 steps 0
+    (Vector.replicate method.stages (0 : ℝ^[I])) (0 : ℝ^[I]) ()
+  let : CopyInto (ℝ^[I]) := Impl.ODE.copyByValue
+  have : LawfulCopyInto (ℝ^[I]) := copyByValue_lawful _
+  have h2 := fixedLoop_fst_eq method (fun t x _ => f t x) f (fun _ _ _ => rfl)
+    (Impl.ODE.fixedStore f (Impl.ODE.firstStageIsDerivative method.tableau)) t0
+    ((t1 - t0) / (steps : ℝ)) x0 steps 0 (Vector.replicate method.stages (0 : ℝ^[I]))
+    (0 : ℝ^[I])
+    (Array.emptyWithCapacity (steps + 1), Array.emptyWithCapacity (steps + 1),
+      Array.emptyWithCapacity (steps + 1))
   congr 1
-  exact fixedLoop_fst_record _ _ _ _ _ _ _ _ _ _ _ _ _
+  exact h1.trans h2.symm
 
 /-- Global error `≤ C (e^{Λ (t1 − t0)} − 1) / Λ * hᵖ` of `solveFixed` along a solution `y`, for an
 `L`-Lipschitz `f`, `h * L ≤ 1`, `Λ = rkIncrementLipschitz … L > 0` and the local error bound

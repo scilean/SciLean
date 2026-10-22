@@ -105,14 +105,15 @@ theorem sum_range_dite_eq_sum_filter {E : Type} [AddCommMonoid E] {s i : ℕ} (h
 
 /-- The stage argument `x + ∑ⱼ<ᵢ (h * aᵢⱼ) • ksⱼ` at `ℝ`, read from the flat copy `a`.
 Proof: routine (`copyInto_eq`, `axpy_eq`, `forAllIn'_add_sum`). -/
-theorem stageArg_eq {s : ℕ} (a : ℝ^[s * s]) (h : ℝ) (ks : Vector (ℝ^[I]) s) (x : ℝ^[I])
+theorem stageArg_eq
+    [CopyInto (ℝ^[I])] [LawfulCopyInto (ℝ^[I])] {s : ℕ} (a : ℝ^[s * s]) (h : ℝ) (ks : Vector (ℝ^[I]) s) (x : ℝ^[I])
     (i : ℕ) (hi : i < s) (arg : ℝ^[I]) :
     Impl.ODE.stageArg a h ks x i hi arg =
       x + ∑ j ∈ Finset.range i,
         (if hj : j < s then (h * a.get (Impl.ODE.flatIndex s i j hi hj)) • ks[j] else 0) := by
   unfold Impl.ODE.stageArg
   simp only [Id.run, pure, bind]
-  rw [copyInto_eq]
+  rw [LawfulCopyInto.copyInto_eq]
   refine forAllIn'_add_sum i x _ _ ?_
   intro j hj acc
   have hj' : j < s := Nat.lt_trans (Std.Rco.mem_iff.mp hj).2 hi
@@ -120,11 +121,12 @@ theorem stageArg_eq {s : ℕ} (a : ℝ^[s * s]) (h : ℝ) (ks : Vector (ℝ^[I])
 
 /-- `combine w h ks x dst` is `x + h • ∑ᵢ wᵢ • ksᵢ`, whatever `dst` holds.
 Proof: routine (`copyInto_eq`, `axpy_eq`, `forAllIn'_add_sum`, `Finset.smul_sum`). -/
-theorem combine_eq {s : ℕ} (w : ℝ^[s]) (h : ℝ) (ks : Vector (ℝ^[I]) s) (x dst : ℝ^[I]) :
+theorem combine_eq
+    [CopyInto (ℝ^[I])] [LawfulCopyInto (ℝ^[I])] {s : ℕ} (w : ℝ^[s]) (h : ℝ) (ks : Vector (ℝ^[I]) s) (x dst : ℝ^[I]) :
     Impl.ODE.combine w h ks x dst = x + h • ∑ i : Fin s, w[i] • ks[i] := by
   unfold Impl.ODE.combine
   simp only [Id.run, pure, bind]
-  rw [copyInto_eq]
+  rw [LawfulCopyInto.copyInto_eq]
   refine (forAllIn'_add_sum s x
     (fun j => if hj : j < s then (h * w.get ⟨j, hj⟩) • ks[j] else 0) _ ?_).trans ?_
   · intro j hj acc
@@ -161,7 +163,8 @@ theorem vector_swapAt_eq {α : Type} {s : ℕ} (ks : Vector α s) (i : ℕ) (y :
 `i` are the Theory stages. The coefficients enter as a plain function `a` with
 `ha : a = fun i j => tab.a[i, j]` (GAP(N14): `tab.a[i, j] • …` in the statement times out).
 Proof: routine (`stageArg_eq`, `get_reindex_flatIndex`, `sum_range_dite_eq_sum_filter`). -/
-theorem stageArg_eq_theory {s : ℕ} (tab : Tableau ℝ s) (a : Fin s → Fin s → ℝ)
+theorem stageArg_eq_theory
+    [CopyInto (ℝ^[I])] [LawfulCopyInto (ℝ^[I])] {s : ℕ} (tab : Tableau ℝ s) (a : Fin s → Fin s → ℝ)
     (ha : a = fun i j => tab.a[i, j]) (c : Fin s → ℝ) (fp : ℝ → ℝ^[I] → ℝ^[I]) (t h : ℝ)
     (x : ℝ^[I]) (i : ℕ) (hi : i < s) (ks : Vector (ℝ^[I]) s) (arg : ℝ^[I])
     (hks : ∀ j : Fin s, j.val < i → ks[(j : ℕ)] = Theory.ODE.rkStages a c fp t h x j) :
@@ -180,7 +183,8 @@ theorem stageArg_eq_theory {s : ℕ} (tab : Tableau ℝ s) (a : Fin s → Fin s 
 /-- The stage loop from stage `i` with at least `s - i` stages of fuel computes the Theory
 stages, when the stages below `i` are already the Theory stages.
 Proof: routine (induction on the fuel, `stageArg_eq_theory`, `Theory.ODE.rkStages_eq`). -/
-theorem stagesLoop_eq {s : ℕ} (tab : Tableau ℝ s) (f : ℝ → ℝ^[I] → ℝ^[I] → ℝ^[I])
+theorem stagesLoop_eq
+    [CopyInto (ℝ^[I])] [LawfulCopyInto (ℝ^[I])] {s : ℕ} (tab : Tableau ℝ s) (f : ℝ → ℝ^[I] → ℝ^[I] → ℝ^[I])
     (fp : ℝ → ℝ^[I] → ℝ^[I]) (hf : ∀ t x dx, f t x dx = fp t x) (t h : ℝ) (x : ℝ^[I])
     (fuel i : ℕ) (hfuel : s ≤ i + fuel) (ks : Vector (ℝ^[I]) s) (arg : ℝ^[I])
     (hks : ∀ j : Fin s, j.val < i → ks[(j : ℕ)] =
@@ -212,7 +216,8 @@ theorem stagesLoop_eq {s : ℕ} (tab : Tableau ℝ s) (f : ℝ → ℝ^[I] → �
 the Theory stages (none for `i0 = 0`, the first one for an FSAL step at `i0 = 1`), every stage
 returned by `stages` is the Theory stage, for an in-place `f` that computes `fp`.
 Proof: routine (`stagesLoop_eq`). -/
-theorem stages_eq {s : ℕ} (tab : Tableau ℝ s) (f : ℝ → ℝ^[I] → ℝ^[I] → ℝ^[I])
+theorem stages_eq
+    [CopyInto (ℝ^[I])] [LawfulCopyInto (ℝ^[I])] {s : ℕ} (tab : Tableau ℝ s) (f : ℝ → ℝ^[I] → ℝ^[I] → ℝ^[I])
     (fp : ℝ → ℝ^[I] → ℝ^[I]) (hf : ∀ t x dx, f t x dx = fp t x) (t h : ℝ) (x : ℝ^[I])
     (i0 : ℕ) (ks : Vector (ℝ^[I]) s) (arg : ℝ^[I])
     (hks : ∀ j : Fin s, j.val < i0 → ks[(j : ℕ)] =
@@ -226,7 +231,8 @@ theorem stages_eq {s : ℕ} (tab : Tableau ℝ s) (f : ℝ → ℝ^[I] → ℝ^[
 
 /-- `stepWith` is the Theory step `rkStep` at the coefficients of the tableau, for an in-place
 `f` that computes `fp`. Proof: routine (`stages_eq` from `i0 = 0`, `combine_eq`). -/
-theorem stepWith_eq_rkStep {s : ℕ} (tab : Tableau ℝ s) (f : ℝ → ℝ^[I] → ℝ^[I] → ℝ^[I])
+theorem stepWith_eq_rkStep
+    [CopyInto (ℝ^[I])] [LawfulCopyInto (ℝ^[I])] {s : ℕ} (tab : Tableau ℝ s) (f : ℝ → ℝ^[I] → ℝ^[I] → ℝ^[I])
     (fp : ℝ → ℝ^[I] → ℝ^[I]) (hf : ∀ t x dx, f t x dx = fp t x) (t h : ℝ) (x : ℝ^[I]) :
     Impl.ODE.stepWith tab f t h x =
       Theory.ODE.rkStep (fun i j : Fin s => tab.a[i, j]) (fun i : Fin s => tab.b[i])
@@ -250,6 +256,8 @@ theorem step_eq_rkStep (method : Method ℝ) (f : ℝ → ℝ^[I] → ℝ^[I]) (
       Theory.ODE.rkStep (fun i j : Fin method.stages => method.tableau.a[i, j])
         (fun i : Fin method.stages => method.tableau.b[i])
         (fun i : Fin method.stages => method.tableau.c[i]) f t h x :=
+  letI : CopyInto (ℝ^[I]) := Impl.ODE.copyByValue
+  haveI : LawfulCopyInto (ℝ^[I]) := copyByValue_lawful _
   stepWith_eq_rkStep method.tableau (fun t x _ => f t x) f (fun _ _ _ => rfl) t h x
 
 /-- The base `ODE.step_eq` (stated for `Impl.ODE.step`, which `ODE.step` is): the step is the
