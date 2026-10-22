@@ -66,7 +66,7 @@ theorem minimize_eq_descentLoop (fg : ℝ^[I] → ℝ × ℝ^[I]) (x0 : ℝ^[I])
     (cfg : Config ℝ) :
     ∃ (M : Type) (dir : M → ℝ^[I] → ℝ × ℝ^[I] → Option (ℝ^[I]))
       (upd : M → ℝ^[I] → ℝ × ℝ^[I] → ℝ^[I] → ℝ × ℝ^[I] → M)
-      (s0 : Impl.Optim.DescentState ℝ I (ℝ × ℝ^[I]) M),
+      (s0 : Impl.Optim.DescentState ℝ (ℝ^[I]) (ℝ × ℝ^[I]) M),
       s0.x = x0 ∧ s0.o = fg s0.x ∧ s0.iterations = 0 ∧
       Impl.Optim.minimize fg x0 method cfg =
         Impl.Optim.descentLoop fg Prod.fst Prod.snd dir upd method.lineSearch cfg cfg.maxIter
@@ -146,7 +146,7 @@ theorem minimize_gradientDescent_fixed_eq (f : ℝ^[I] → ℝ) (x0 : ℝ^[I]) (
       Nat.iterate (gdStep f α) cfg.maxIter x0 := by
   let dir : Unit → ℝ^[I] → ℝ × ℝ^[I] → Option (ℝ^[I]) := fun _ _ o => some (-o.2)
   let upd : Unit → ℝ^[I] → ℝ × ℝ^[I] → ℝ^[I] → ℝ × ℝ^[I] → Unit := fun m _ _ _ _ => m
-  let s0 : Impl.Optim.DescentState ℝ I (ℝ × ℝ^[I]) Unit :=
+  let s0 : Impl.Optim.DescentState ℝ (ℝ^[I]) (ℝ × ℝ^[I]) Unit :=
     { x := x0, o := (f x0, gradient f x0), mem := (), iterations := 0, evals := 1 }
   have he := minimize_gradientDescent_eq (fun x => (f x, gradient f x)) x0 (.fixed α) cfg
   rw [he]

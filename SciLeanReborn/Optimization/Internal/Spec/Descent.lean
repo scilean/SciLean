@@ -38,32 +38,32 @@ variable (oracle : ℝ^[I] → O) (val : O → ℝ) (grad : O → ℝ^[I])
   (ls : LineSearch ℝ) (cfg : Config ℝ)
 
 /-- The line search that `descentStep` runs from the state `s` along the direction `d`. -/
-noncomputable def stepLS (s : DescentState ℝ I O M) (d : ℝ^[I]) : LSResult ℝ (ℝ^[I]) O :=
-  lineSearch oracle val grad ls s.x d s.o (val s.o) (Tensor.dot (grad s.o) d)
+noncomputable def stepLS (s : DescentState ℝ (ℝ^[I]) O M) (d : ℝ^[I]) : LSResult ℝ (ℝ^[I]) O :=
+  lineSearch oracle val grad ls s.x d s.o (val s.o) (Inner.inner ℝ (grad s.o) d)
 
 /-- The step from `s` to `s'` was accepted: the direction function gave some `d`, the line search
 along `d` succeeded, and `s'` holds its point and oracle output and the updated memory. -/
-def DescentAccepted (s s' : DescentState ℝ I O M) : Prop :=
+def DescentAccepted (s s' : DescentState ℝ (ℝ^[I]) O M) : Prop :=
   ∃ d, dir s.mem s.x s.o = some d ∧ (stepLS oracle val grad ls s d).ok = true ∧
     s'.x = (stepLS oracle val grad ls s d).x' ∧ s'.o = (stepLS oracle val grad ls s d).o' ∧
     s'.mem = upd s.mem s.x s.o (stepLS oracle val grad ls s d).x' (stepLS oracle val grad ls s d).o'
 
 /-- The sequence of states of the descent loop from `s0`: the iterates of `descentStep` (the
 witness sequence of `descentLoop_seq`, as `Spec.Roots.newtonSystemSeq` for `newtonSystem`). -/
-noncomputable def descentSeq (s0 : DescentState ℝ I O M) : ℕ → DescentState ℝ I O M
+noncomputable def descentSeq (s0 : DescentState ℝ (ℝ^[I]) O M) : ℕ → DescentState ℝ (ℝ^[I]) O M
   | 0 => s0
   | k + 1 => (descentStep oracle val grad dir upd ls cfg (descentSeq s0 k)).1
 
 /-- The sequence starts at `s0`.
 Proof: routine (by definition). -/
-@[simp] theorem descentSeq_zero (s0 : DescentState ℝ I O M) :
+@[simp] theorem descentSeq_zero (s0 : DescentState ℝ (ℝ^[I]) O M) :
     descentSeq oracle val grad dir upd ls cfg s0 0 = s0 := rfl
 
 /-- One step of the loop: it stops with `.singular` and the state unchanged, or with
 `.lineSearchFailed` keeping the point, the oracle output and the iteration count, or it accepts the
 step (`DescentAccepted`), counts it, and stops with `.converged` only if `stepTest` passed.
 Proof: routine (unfold `descentStep`). -/
-theorem descentStep_cases (s : DescentState ℝ I O M) :
+theorem descentStep_cases (s : DescentState ℝ (ℝ^[I]) O M) :
     ((descentStep oracle val grad dir upd ls cfg s).2 = some .singular ∧
         (descentStep oracle val grad dir upd ls cfg s).1 = s) ∨
       ((descentStep oracle val grad dir upd ls cfg s).2 = some .lineSearchFailed ∧
@@ -93,7 +93,7 @@ theorem descentStep_cases (s : DescentState ℝ I O M) :
 
 /-- An accepted step keeps the stored oracle output equal to `oracle x`.
 Proof: routine (`lineSearch_point`). -/
-theorem descentAccepted_o {s s' : DescentState ℝ I O M}
+theorem descentAccepted_o {s s' : DescentState ℝ (ℝ^[I]) O M}
     (h : DescentAccepted oracle val grad dir upd ls s s') (ho : s.o = oracle s.x) :
     s'.o = oracle s'.x := by
   obtain ⟨d, -, -, hx, ho', -⟩ := h
@@ -102,7 +102,7 @@ theorem descentAccepted_o {s s' : DescentState ℝ I O M}
 
 /-- A step keeps the stored oracle output equal to `oracle x`.
 Proof: routine (`descentStep_cases`, `descentAccepted_o`). -/
-theorem descentStep_o (s : DescentState ℝ I O M) (ho : s.o = oracle s.x) :
+theorem descentStep_o (s : DescentState ℝ (ℝ^[I]) O M) (ho : s.o = oracle s.x) :
     (descentStep oracle val grad dir upd ls cfg s).1.o =
       oracle (descentStep oracle val grad dir upd ls cfg s).1.x := by
   rcases descentStep_cases oracle val grad dir upd ls cfg s with ⟨-, h⟩ | ⟨-, hx, ho', -⟩ | ⟨h, -⟩
@@ -112,7 +112,7 @@ theorem descentStep_o (s : DescentState ℝ I O M) (ho : s.o = oracle s.x) :
 
 /-- Every state of `descentSeq` stores the oracle output of its point, if the first one does.
 Proof: routine (induction; `descentStep_o`). -/
-theorem descentSeq_o (s0 : DescentState ℝ I O M) (ho : s0.o = oracle s0.x) :
+theorem descentSeq_o (s0 : DescentState ℝ (ℝ^[I]) O M) (ho : s0.o = oracle s0.x) :
     ∀ k, (descentSeq oracle val grad dir upd ls cfg s0 k).o =
       oracle (descentSeq oracle val grad dir upd ls cfg s0 k).x
   | 0 => ho
@@ -121,7 +121,7 @@ theorem descentSeq_o (s0 : DescentState ℝ I O M) (ho : s0.o = oracle s0.x) :
 /-- A loop exit at the state `descentSeq s0 k` whose iteration count is `s0.iterations + k`
 satisfies the conclusion of `descentLoop_seq` with `n = k`.
 Proof: routine. -/
-theorem descentLoop_seq_of_stop (s0 : DescentState ℝ I O M) (k : ℕ) (r : Result ℝ (ℝ^[I]))
+theorem descentLoop_seq_of_stop (s0 : DescentState ℝ (ℝ^[I]) O M) (k : ℕ) (r : Result ℝ (ℝ^[I]))
     (hx : r.x = (descentSeq oracle val grad dir upd ls cfg s0 k).x)
     (hf : r.f = val (descentSeq oracle val grad dir upd ls cfg s0 k).o)
     (hi : r.iterations = s0.iterations + k) :
@@ -137,7 +137,7 @@ theorem descentLoop_seq_of_stop (s0 : DescentState ℝ I O M) (k : ℕ) (r : Res
 steps) returns the state number `n` of `descentSeq` for some `n ≥ k`: its point and value, and
 `iterations = s0.iterations + n`; every step `j` with `k ≤ j < n` was accepted by the line search.
 Proof: routine (induction on the fuel; `descentStep_cases`). -/
-theorem descentLoop_seq (s0 : DescentState ℝ I O M) :
+theorem descentLoop_seq (s0 : DescentState ℝ (ℝ^[I]) O M) :
     ∀ (fuel k : ℕ),
       (descentSeq oracle val grad dir upd ls cfg s0 k).iterations = s0.iterations + k →
       ∃ n, k ≤ n ∧
@@ -196,7 +196,7 @@ theorem descentLoop_seq (s0 : DescentState ℝ I O M) :
 /-- The descent loop from `s0` with no accepted steps yet returns the state number `iterations` of
 `descentSeq s0`, and every step before it was accepted by the line search.
 Proof: routine (`descentLoop_seq` with `k = 0`). -/
-theorem descentLoop_eq_seq (fuel : ℕ) (s0 : DescentState ℝ I O M) (h0 : s0.iterations = 0) :
+theorem descentLoop_eq_seq (fuel : ℕ) (s0 : DescentState ℝ (ℝ^[I]) O M) (h0 : s0.iterations = 0) :
     (descentLoop oracle val grad dir upd ls cfg fuel s0).x =
         (descentSeq oracle val grad dir upd ls cfg s0
           (descentLoop oracle val grad dir upd ls cfg fuel s0).iterations).x ∧
@@ -216,7 +216,7 @@ theorem descentLoop_eq_seq (fuel : ℕ) (s0 : DescentState ℝ I O M) (h0 : s0.i
 /-- The reported value is the value of the oracle at the returned point: `result.f =
 val (oracle result.x)`, if the starting state stores `oracle x`. This gives `minimize_f`.
 Proof: routine (`descentLoop_seq` with `k = 0`, `descentSeq_o`). -/
-theorem descentLoop_f (fuel : ℕ) (s0 : DescentState ℝ I O M) (ho : s0.o = oracle s0.x) :
+theorem descentLoop_f (fuel : ℕ) (s0 : DescentState ℝ (ℝ^[I]) O M) (ho : s0.o = oracle s0.x) :
     (descentLoop oracle val grad dir upd ls cfg fuel s0).f =
       val (oracle (descentLoop oracle val grad dir upd ls cfg fuel s0).x) := by
   obtain ⟨n, -, -, hx, hf, -⟩ := descentLoop_seq oracle val grad dir upd ls cfg s0 fuel 0 rfl
@@ -239,7 +239,7 @@ test at the returned point: `‖grad (oracle result.x)‖ ≤ gtol` with Mathlib
 the starting state stores `oracle x`. This gives `minimize_converged`.
 Proof: routine (induction on the fuel; `descentStep_cases`, `stepTest_zero`, `gradTest_real`). -/
 theorem descentLoop_converged (hf : cfg.ftol = 0) (hx : cfg.xtol = 0) :
-    ∀ (fuel : ℕ) (s : DescentState ℝ I O M), s.o = oracle s.x →
+    ∀ (fuel : ℕ) (s : DescentState ℝ (ℝ^[I]) O M), s.o = oracle s.x →
       (descentLoop oracle val grad dir upd ls cfg fuel s).status = .converged →
       ‖grad (oracle (descentLoop oracle val grad dir upd ls cfg fuel s).x)‖ ≤ cfg.gtol
   | fuel, s, ho, hc => by
@@ -266,7 +266,7 @@ theorem descentLoop_converged (hf : cfg.ftol = 0) (hx : cfg.xtol = 0) :
 /-- An accepted step with an Armijo line search (`backtracking`, `strongWolfe`) does not increase
 the value: `val (oracle s'.x) ≤ val (oracle s.x)`, if `s` stores `oracle s.x`.
 Proof: routine (`lineSearch_le`, `lineSearch_point`). -/
-theorem descentAccepted_le (hls : ls.Armijo) {s s' : DescentState ℝ I O M}
+theorem descentAccepted_le (hls : ls.Armijo) {s s' : DescentState ℝ (ℝ^[I]) O M}
     (h : DescentAccepted oracle val grad dir upd ls s s') (ho : s.o = oracle s.x) :
     val (oracle s'.x) ≤ val (oracle s.x) := by
   rw [← descentAccepted_o oracle val grad dir upd ls h ho, ← ho]
@@ -277,7 +277,7 @@ theorem descentAccepted_le (hls : ls.Armijo) {s s' : DescentState ℝ I O M}
 /-- An accepted step with the fixed step `α` is `s'.x = s.x + α • d`, where `d` is the direction
 the direction function gave at `s`.
 Proof: routine (`axpy_trial`). -/
-theorem descentAccepted_fixed (α : ℝ) {s s' : DescentState ℝ I O M}
+theorem descentAccepted_fixed (α : ℝ) {s s' : DescentState ℝ (ℝ^[I]) O M}
     (h : DescentAccepted oracle val grad dir upd (.fixed α) s s') :
     ∃ d, dir s.mem s.x s.o = some d ∧ s'.x = s.x + α • d := by
   obtain ⟨d, hd, -, hx, -⟩ := h
@@ -288,7 +288,7 @@ start at `x0`, the value does not increase along them up to the returned point, 
 point is `xs iterations`, if the starting state stores `oracle x0` and has no steps yet. This gives
 `minimize_antitone`.
 Proof: routine (`descentLoop_eq_seq`, `descentAccepted_le`, `descentSeq_o`). -/
-theorem descentLoop_antitone (hls : ls.Armijo) (fuel : ℕ) (s0 : DescentState ℝ I O M)
+theorem descentLoop_antitone (hls : ls.Armijo) (fuel : ℕ) (s0 : DescentState ℝ (ℝ^[I]) O M)
     (ho : s0.o = oracle s0.x) (h0 : s0.iterations = 0) :
     ∃ xs : ℕ → ℝ^[I], xs 0 = s0.x ∧
       (∀ k < (descentLoop oracle val grad dir upd ls cfg fuel s0).iterations,
@@ -306,7 +306,7 @@ gave `some d` at step `k`, and the returned point is `xs iterations`, if the sta
 `oracle x0` and has no steps yet. This gives `minimize_gradientDescent_fixed_eq` and
 `minimizeNewton_step`.
 Proof: routine (`descentLoop_eq_seq`, `descentAccepted_fixed`, `descentSeq_o`). -/
-theorem descentLoop_fixed (α : ℝ) (fuel : ℕ) (s0 : DescentState ℝ I O M)
+theorem descentLoop_fixed (α : ℝ) (fuel : ℕ) (s0 : DescentState ℝ (ℝ^[I]) O M)
     (ho : s0.o = oracle s0.x) (h0 : s0.iterations = 0) :
     ∃ (xs : ℕ → ℝ^[I]) (ms : ℕ → M), xs 0 = s0.x ∧ ms 0 = s0.mem ∧
       (∀ k < (descentLoop oracle val grad dir upd (.fixed α) cfg fuel s0).iterations,
@@ -325,7 +325,7 @@ theorem descentLoop_fixed (α : ℝ) (fuel : ℕ) (s0 : DescentState ℝ I O M)
 Proof: routine (induction on the fuel; `gradTest_real`, `stepTest_zero`). -/
 theorem descentLoop_fixed_iterations (α : ℝ) (hg : cfg.gtol = 0) (hf : cfg.ftol = 0)
     (hx : cfg.xtol = 0) (hdir : ∀ m x o, dir m x o ≠ none) :
-    ∀ (fuel : ℕ) (s : DescentState ℝ I O M),
+    ∀ (fuel : ℕ) (s : DescentState ℝ (ℝ^[I]) O M),
       (descentLoop oracle val grad dir upd (.fixed α) cfg fuel s).iterations = s.iterations + fuel
   | fuel, s => by
     have hgt : gradTest grad cfg.gtol s.o = false := by

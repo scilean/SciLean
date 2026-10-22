@@ -12,6 +12,14 @@ memory. It is generic in the oracle output `O` (value, gradient and, for Newton,
 by `val` and `grad`), the method memory `M` and the direction function, which returns `none` for a
 singular system. The loop is a step function on an explicit state, driven by structural recursion
 on the fuel, so that `Spec` can name the sequence of accepted points.
+
+Conventions for the point type `X`:
+* `X` carries only the mixins the loop uses: `AddGroupOps X` (the difference `x' - x` of the
+  x-test), `Axpy R X` and `Inner R X` (the line search and the slope `⟪grad o, d⟫`), and
+  `RNorm X R` (the norms of the gradient and x-tests);
+* the slope handed to the line search is `Inner.inner R (grad s.o) d` (at tensors `Tensor.dot`,
+  bitwise the same), and the trial points are those of `Impl/LineSearch.lean`;
+* the tests use `RNorm.rnorm` of `X`, not a norm fixed by the loop.
 -/
 
 @[expose] public section
@@ -22,14 +30,13 @@ open NumLean SciLeanReborn.Optim SciLeanReborn.Impl.LinearAlgebra
 
 variable {R : Type} {Rs : Type} [RealModelOps R Rs]
 
-variable {I : Type} {nI : ℕ} [IndexType I nI]
+variable {X : Type} [AddGroupOps X] [Axpy R X] [Inner R X] [RNorm X R]
 
 /-- The state of the descent loop: the current point `x`, the oracle output `o` at `x`, the method
 memory `mem`, the number of accepted steps and the number of oracle calls so far. -/
-structure DescentState (R : Type) {Rs : Type} [RealModelOps R Rs] (I : Type) {nI : ℕ}
-    [IndexType I nI] (O M : Type) where
+structure DescentState (R : Type) {Rs : Type} [RealModelOps R Rs] (X : Type) (O M : Type) where
   /-- The current point. -/
-  x : R^[I]
+  x : X
   /-- The oracle output at `x`. -/
   o : O
   /-- The method memory. -/
@@ -39,14 +46,14 @@ structure DescentState (R : Type) {Rs : Type} [RealModelOps R Rs] (I : Type) {nI
   /-- The number of oracle calls. -/
   evals : ℕ
 
-/-- The gradient test: `0 < gtol` and `‖g‖ ≤ gtol` (Euclidean norm of the gradient `g`). -/
-def gradTest {O : Type} (grad : O → R^[I]) (gtol : R) (o : O) : Bool :=
+/-- The gradient test: `0 < gtol` and `rnorm g ≤ gtol` for the gradient `g`. -/
+def gradTest {O : Type} (grad : O → X) (gtol : R) (o : O) : Bool :=
   rlt 0 gtol && rle (RNorm.rnorm (grad o)) gtol
 
 /-- The step test after an accepted step `x → x'` with values `f → f'`: the f-test
 `0 < ftol` and `|f' - f| ≤ ftol * (1 + |f'|)`, or the x-test `0 < xtol` and
-`‖x' - x‖ ≤ xtol * (1 + ‖x'‖)`. -/
-def stepTest (ftol xtol f f' : R) (x x' : R^[I]) : Bool :=
+`rnorm (x' - x) ≤ xtol * (1 + rnorm x')`. -/
+def stepTest (ftol xtol f f' : R) (x x' : X) : Bool :=
   (rlt 0 ftol && rle (rabs (f' - f)) (ftol * (1 + rabs f'))) ||
   (rlt 0 xtol && rle (RNorm.rnorm (x' - x)) (xtol * (1 + RNorm.rnorm x')))
 
@@ -61,17 +68,16 @@ the status. With `d := dir s.mem s.x s.o` and the line search `ls` on `φ α = f
   `x' = x + α • d`, `iterations` grows by `1` and `evals` by the trial calls, and the memory is
   updated by `upd s.mem s.x s.o x' o'`; if `stepTest` passes the loop stops with `.converged` at
   `x'`. -/
-def descentStep {O M : Type} (oracle : R^[I] → O) (val : O → R) (grad : O → R^[I])
-    (dir : M → R^[I] → O → Option (R^[I]))
-    (upd : M → R^[I] → O → R^[I] → O → M) (ls : LineSearch R) (cfg : Config R)
-    (s : DescentState R I O M) : DescentState R I O M × Option Status :=
+def descentStep {O M : Type} (oracle : X → O) (val : O → R) (grad : O → X)
+    (dir : M → X → O → Option X) (upd : M → X → O → X → O → M) (ls : LineSearch R)
+    (cfg : Config R) (s : DescentState R X O M) : DescentState R X O M × Option Status :=
   match dir s.mem s.x s.o with
   | none => (s, some .singular)
   | some d =>
     let r := lineSearch oracle val grad ls s.x d s.o (val s.o)
-      (Tensor.dot (grad s.o) d)
+      (Inner.inner R (grad s.o) d)
     if r.ok then
-      let s' : DescentState R I O M :=
+      let s' : DescentState R X O M :=
         { x := r.x', o := r.o', mem := upd s.mem s.x s.o r.x' r.o', iterations := s.iterations + 1,
           evals := s.evals + r.calls }
       (s', if stepTest cfg.ftol cfg.xtol (val s.o) (val r.o') s.x r.x' then some .converged
@@ -86,10 +92,9 @@ step), or continues from the new state. A tolerance `≤ 0` disables its test. T
 current point `x`, `f = val o` of its stored oracle output (so `f = val (oracle x)`), the status,
 `iterations` = accepted steps and `evals` = oracle calls (`1` for the initial point plus the trials
 of every line search). -/
-def descentLoop {O M : Type} (oracle : R^[I] → O) (val : O → R) (grad : O → R^[I])
-    (dir : M → R^[I] → O → Option (R^[I]))
-    (upd : M → R^[I] → O → R^[I] → O → M) (ls : LineSearch R) (cfg : Config R) :
-    ℕ → DescentState R I O M → Result R (R^[I])
+def descentLoop {O M : Type} (oracle : X → O) (val : O → R) (grad : O → X)
+    (dir : M → X → O → Option X) (upd : M → X → O → X → O → M) (ls : LineSearch R)
+    (cfg : Config R) : ℕ → DescentState R X O M → Result R X
   | fuel, s =>
     if gradTest grad cfg.gtol s.o then
       { x := s.x, f := val s.o, status := .converged, iterations := s.iterations, evals := s.evals }
