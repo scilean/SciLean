@@ -16,10 +16,11 @@ namespace SciLeanReborn.Impl.LinearAlgebra
 
 open NumLean
 
+variable (K : Type) {R Rs : Type} [RealModelOps R Rs] [RCOps R K] {X : Type} [Inner K X]
+
 /-- The Hilbert norm `√(re ⟪v, v⟫)` of the inner product `Inner K X`, in the real scalar `R` of
 `K`. The inner product is conjugate-linear in the first argument. -/
-@[inline] def innerNorm (K : Type) {R Rs : Type} [RealModelOps R Rs] [RCOps R K] {X : Type}
-    [Inner K X] (v : X) : R :=
+@[inline] def innerNorm (v : X) : R :=
   ROps.sqrt (RCOps.re (inner K v v))
 
 end SciLeanReborn.Impl.LinearAlgebra

@@ -90,10 +90,13 @@ section Lawful
 
 open SciLeanReborn (LawfulRNorm LawfulRNormInner)
 
+section Seminorm
+
+variable {X : Type} [AddCommGroup X] [Module ℝ X] [TopologicalSpace X] [RNorm X ℝ] [LawfulRNorm X]
+
 /-- A continuous seminorm is nonnegative: `0 = rnorm (v + (-1) • v) ≤ 2 * rnorm v`.
 Proof: routine (`rnorm 0 = 0` by `rnorm_smul` at `c = 0`, then the triangle inequality). -/
-theorem rnorm_nonneg_of_lawful {X : Type} [AddCommGroup X] [Module ℝ X] [TopologicalSpace X]
-    [RNorm X ℝ] [LawfulRNorm X] (v : X) : 0 ≤ RNorm.rnorm v := by
+theorem rnorm_nonneg_of_lawful (v : X) : 0 ≤ RNorm.rnorm v := by
   have h0 : RNorm.rnorm (0 : X) = 0 := by
     have := LawfulRNorm.rnorm_smul (0 : ℝ) (0 : X)
     rwa [zero_smul, abs_zero, zero_mul] at this
@@ -101,6 +104,8 @@ theorem rnorm_nonneg_of_lawful {X : Type} [AddCommGroup X] [Module ℝ X] [Topol
   rw [LawfulRNorm.rnorm_smul, neg_one_smul, add_neg_cancel, h0] at h
   norm_num at h
   linarith
+
+end Seminorm
 
 /-- `ℝ^[J]` (so `ℝ^[I, J]`): `rnorm` is the Mathlib norm. GAP(N24).
 Proof: routine (`rnorm_eq_norm_tensor`, `norm_add_le`, `norm_smul`, `continuous_norm`). -/

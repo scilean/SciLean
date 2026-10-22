@@ -270,6 +270,11 @@ theorem Rule.gaussLegendre_exact (n : ℕ) (hn : 0 < n) (p : Polynomial ℝ)
   rw [Spec.Quad.Rule.apply_eq_real, Rule.gaussLegendre_weights_fun n δ h]
   exact this
 
+section ErrorBounds
+
+variable {Y : Type} [NormedAddCommGroup Y] [NormedSpace ℝ Y] [CompleteSpace Y] [RNorm Y ℝ]
+  [LawfulRNorm Y]
+
 /-- Error of the composite `n`-point Gauss–Legendre rule with `m` subintervals, plus `C δ`, at a
 value type whose `rnorm` is a continuous seminorm (`LawfulRNorm`).
 Proof: routine (`Rule.composite_eq_ruleComposite`, `Rule.gaussLegendre_certified`,
@@ -277,8 +282,7 @@ Proof: routine (`Rule.composite_eq_ruleComposite`, `Rule.gaussLegendre_certified
 from `rnorm`); depends on the `Proof: hard` exact-rule bound
 `Theory.Quad.gaussLegendre_composite_error_le_within`, through
 `Theory.Quad.gaussLegendre_composite_error_le_seminorm`. -/
-theorem Rule.gaussLegendre_composite_error_le {Y : Type} [NormedAddCommGroup Y] [NormedSpace ℝ Y]
-    [CompleteSpace Y] [RNorm Y ℝ] [LawfulRNorm Y] (n m : ℕ) (hn : 0 < n) (hm : 0 < m)
+theorem Rule.gaussLegendre_composite_error_le (n m : ℕ) (hn : 0 < n) (hm : 0 < m)
     (f : ℝ → Y) (a b : ℝ) (hab : a ≤ b) (hf : ContDiffOn ℝ (2 * n) f (Set.Icc a b)) (M : ℝ)
     (hM : ∀ x ∈ Set.Icc a b, RNorm.rnorm (iteratedDeriv (2 * n) f x) ≤ M) :
     ∃ C δ₀ : ℝ, 0 < δ₀ ∧ ∀ δ : ℝ, δ < δ₀ →
@@ -313,5 +317,7 @@ theorem Rule.gaussLegendre_composite_error_le {Y : Type} [NormedAddCommGroup Y] 
         rw [show A - ∫ x in a..b, f x = (A - B) + (B - ∫ x in a..b, f x) by abel]
         exact map_add_le_add p _ _
     _ ≤ _ := by linarith
+
+end ErrorBounds
 
 end SciLeanReborn.Spec.Quad

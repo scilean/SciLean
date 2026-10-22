@@ -41,9 +41,13 @@ def givens (a b : R) : R × R :=
     let r : R := m * ROps.sqrt (x * x + y * y)
     (a / r, b / r)
 
+section Complex
+
+variable {K : Type} [RCOps R K]
+
 /-- The division `z / r` of `z : K` by a real `r : R`, componentwise (`RCOps.make (re z / r)
 (im z / r)`): no `|r|²` is formed, so it cannot overflow. At a real `K` it is `z / r`. -/
-@[inline] def divReal {K : Type} [RCOps R K] (z : K) (r : R) : K :=
+@[inline] def divReal (z : K) (r : R) : K :=
   RCOps.make (RCOps.re z / r) (RCOps.im z / r)
 
 /-- The complex Givens rotation of `(a, b)`: `(c, s)` with `c` real, `G = [c, s; -conj s, c]`,
@@ -52,7 +56,7 @@ squares cannot overflow or underflow) and `(1, 0)` for `m = 0`. For `|a| = 0`: `
 (which keeps the sign of a zero) and `s = conj b / r`. Otherwise `σ = -1` if `re a < 0` else `1`,
 `c = σ |a| / r` and `s = ((σ • (a / |a|)) * conj b) / r`. At a real `K` this is `givens a b`
 exactly (`σ |a| = a`, `σ (a / |a|) = 1`). -/
-def givensK {K : Type} [RCOps R K] (a b : K) : R × K :=
+def givensK (a b : K) : R × K :=
   let aa : R := RCOps.cabs a
   let bb : R := RCOps.cabs b
   let m : R := rmax aa bb
@@ -66,5 +70,7 @@ def givensK {K : Type} [RCOps R K] (a b : K) : R × K :=
     else
       let sigma : R := if rlt (RCOps.re a) 0 then -1 else 1
       (sigma * aa / r, divReal ((sigma • divReal a aa) * star b) r)
+
+end Complex
 
 end SciLeanReborn.Impl.LinearAlgebra

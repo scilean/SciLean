@@ -386,14 +386,18 @@ theorem charpoly_arnoldi_ritzBlock {X : Type} (a : SciLeanReborn.LinearAlgebra.A
     congr 1
   rw [h, Matrix.charpoly_reindex]
 
+section Krylov
+
+variable {X : Type} [NormedAddCommGroup X] [NormedSpace ℝ X] [Inner ℝ X] [AdjointSpace ℝ X]
+  [Axpy ℝ X] [LawfulAxpy ℝ X]
+
 /-- At a breakdown, for a symmetric `A`, the characteristic polynomial of the Lanczos Ritz block
 is that of the same submatrix of `H̄ₖ`.
 Proof: routine (the block is that submatrix reindexed by `finCongr`; entry by entry
 `matrixEquiv_lanczos_ritzBlock`, `lanczos_eq_arnoldi` (`α` is the diagonal, `β` the subdiagonal,
 `H̄` symmetric and tridiagonal) and the Hessenberg zeros of `arnoldi_relation`;
 `Matrix.charpoly_reindex`). -/
-theorem charpoly_lanczos_ritzBlock {X : Type} [NormedAddCommGroup X] [NormedSpace ℝ X]
-    [Inner ℝ X] [AdjointSpace ℝ X] [Axpy ℝ X] [LawfulAxpy ℝ X] (A : X →ₗ[ℝ] X)
+theorem charpoly_lanczos_ritzBlock (A : X →ₗ[ℝ] X)
     (hA : ∀ u v, inner ℝ (A u) v = inner ℝ u (A v)) (b : X)
     (l : SciLeanReborn.LinearAlgebra.Lanczos ℝ X k) (hl : Impl.LinearAlgebra.lanczos (R := ℝ) A b k = l)
     (a : SciLeanReborn.LinearAlgebra.Arnoldi ℝ X k) (ha : Impl.LinearAlgebra.arnoldi (K := ℝ) A b k = a)
@@ -441,6 +445,8 @@ theorem charpoly_lanczos_ritzBlock {X : Type} [NormedAddCommGroup X] [NormedSpac
       · have h5 : (i : ℕ) + 1 < j := by omega
         exact (htri ik jk (by simpa [ik, jk] using h5)).symm
   rw [h, Matrix.charpoly_reindex]
+
+end Krylov
 
 end SciLeanReborn.Spec.LinearAlgebra.Ritz
 

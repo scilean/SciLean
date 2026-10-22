@@ -19,10 +19,16 @@ open NumLean Tensor
 
 variable {I : Type} {nI : ℕ} [IndexType I nI]
 
+section Instance
+
+variable {R Rs : Type} [RealModelOps R Rs]
+
 /-- The `Axpy` instance of `R^[I]` that generic code finds from `[RealModelOps R Rs]`, as a term:
 its `Star R` comes from `RCOps`, not from Mathlib, so `axpy_eq` is stated for it to match the
 instance in `Impl` code at `R := ℝ`, which is the same term. -/
-abbrev axpyInst {R Rs : Type} [RealModelOps R Rs] : Axpy R (R^[I]) := inferInstance
+abbrev axpyInst : Axpy R (R^[I]) := inferInstance
+
+end Instance
 
 /-- `Axpy.axpy` is `y + a • x`. Proof: routine (`LawfulAxpy.axpy_eq`, `add_comm`). -/
 theorem axpy_eq (a : ℝ) (x y : ℝ^[I]) : @Axpy.axpy ℝ (ℝ^[I]) axpyInst a x y = y + a • x :=
@@ -51,11 +57,16 @@ instance : LawfulCopyInto (ℝ^[I]) where
 theorem copyInto_eq (x dst : ℝ^[I]) : CopyInto.copyInto x dst = x :=
   LawfulCopyInto.copyInto_eq x dst
 
+section Lawful
+
+variable {X : Type} [AddCommGroup X] [Module ℝ X] [Axpy ℝ X] [LawfulAxpy ℝ X]
+
 /-- At a general state `X` with the Mathlib structure and a lawful `Axpy ℝ X`, `Axpy.axpy` is
 `y + a • x`. Proof: routine (`LawfulAxpy.axpy_eq`, `add_comm`). -/
-theorem axpy_eq_add_smul {X : Type} [AddCommGroup X] [Module ℝ X] [Axpy ℝ X] [LawfulAxpy ℝ X]
-    (a : ℝ) (x y : X) : Axpy.axpy a x y = y + a • x :=
+theorem axpy_eq_add_smul (a : ℝ) (x y : X) : Axpy.axpy a x y = y + a • x :=
   (LawfulAxpy.axpy_eq a x y).trans (add_comm _ _)
+
+end Lawful
 
 /-- The copy by value is lawful: `copyInto x dst = x` by `rfl`. -/
 theorem copyByValue_lawful (X : Type) : @LawfulCopyInto X Impl.ODE.copyByValue :=

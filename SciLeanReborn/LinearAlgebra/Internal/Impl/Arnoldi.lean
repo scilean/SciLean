@@ -56,6 +56,7 @@ abbrev Arnoldi (K X : Type) {Ks Kc : Type} {nK : ℕ} [HasDefaultFlatRepr K Ks]
 
 variable {R : Type} {Rs : Type} [RealModelOps R Rs] {K : Type} [RCOps R K]
   {X : Type} [AddGroupOps X] [SMul K X] [Axpy K X] [Inner K X]
+  {Ks Kc : Type} {nK : ℕ} [HasDefaultFlatRepr K Ks] [ArrayType Ks Kc] [HasFlatRepr K Ks nK]
 
 namespace Arnoldi
 
@@ -107,13 +108,11 @@ def loop {k : ℕ} (A : X → X) :
     else (basis, h, j)
 
 /-- The flat `(k + 1) × k` storage read as the matrix `K^[k + 1, k]`, by one `Tensor.ofFn`. -/
-def hMatrix {Ks Kc : Type} {nK : ℕ} [HasDefaultFlatRepr K Ks] [ArrayType Ks Kc]
-    [HasFlatRepr K Ks nK] {k : ℕ} (h : Vector K ((k + 1) * k)) : K^[k + 1, k] :=
+def hMatrix {k : ℕ} (h : Vector K ((k + 1) * k)) : K^[k + 1, k] :=
   Tensor.ofFn fun ij : Fin (k + 1) × Fin k => h[QR.flatIdx (k + 1) k ij.1 ij.2 ij.1.2 ij.2.2]
 
 /-- The vector `vⱼ` of `a`, `a.basis[j]` (the body of the base `Arnoldi.vec`). -/
-def vec {Ks Kc : Type} {nK : ℕ} [HasDefaultFlatRepr K Ks] [ArrayType Ks Kc]
-    [HasFlatRepr K Ks nK] {k : ℕ} (a : Arnoldi K X k) (j : Fin (k + 1)) : X :=
+def vec {k : ℕ} (a : Arnoldi K X k) (j : Fin (k + 1)) : X :=
   have hj : j.1 < a.basis.size := by rw [a.basis_size]; exact j.2
   a.basis[j.1]
 
@@ -125,8 +124,7 @@ end Arnoldi
 The result has the layout of `Arnoldi`: the vectors of `basis` after `steps` and the columns of `h`
 after `steps` are zero (the storage starts at zero and the loop stops at the breakdown), and
 column `steps` keeps its coefficients at a breakdown. -/
-def arnoldi {Ks Kc : Type} {nK : ℕ} [HasDefaultFlatRepr K Ks] [ArrayType Ks Kc]
-    [HasFlatRepr K Ks nK] (A : X → X) (b : X) (k : ℕ) : Arnoldi K X k :=
+def arnoldi (A : X → X) (b : X) (k : ℕ) : Arnoldi K X k :=
   let nb : R := innerNorm K b
   let zero : Vector X (k + 1) := Vector.replicate (k + 1) 0
   -- exact by design (not a `GAP(N18)` site): any nonzero `b` normalizes, only `b = 0` is excluded

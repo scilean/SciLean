@@ -65,8 +65,12 @@ theorem forAllIn'_add_sum {β : Type} [AddCommMonoid β] (m : ℕ) (init : β) (
   rw [Finset.range_eq_Ico]
   exact rcoNatLoop_add_sum m c g hg m 0 (Nat.zero_le _) (by omega) init
 
+section Lawful
+
+variable {Y : Type} [AddCommGroup Y] [Module ℝ Y]
+
 /-- What `Rule.apply` computes. Proof: routine. -/
-theorem Rule.apply_eq {Y : Type} [AddCommGroup Y] [Module ℝ Y] {n : ℕ} (r : Rule ℝ n)
+theorem Rule.apply_eq {n : ℕ} (r : Rule ℝ n)
     (f : ℝ → Y) (a b : ℝ) :
     Impl.Quad.Rule.apply r f a b =
       ((b - a) / 2) • ∑ i : Fin n, r.weights[i] • f ((a + b) / 2 + (b - a) / 2 * r.nodes[i]) := by
@@ -83,7 +87,7 @@ theorem Rule.apply_eq {Y : Type} [AddCommGroup Y] [Module ℝ Y] {n : ℕ} (r : 
     simp only [Fin.is_lt, dite_true, zero_add, Tensor.getElem_eq_get]
 
 /-- What `Rule.composite` computes. Proof: routine. -/
-theorem Rule.composite_eq {Y : Type} [AddCommGroup Y] [Module ℝ Y] {n : ℕ} (r : Rule ℝ n)
+theorem Rule.composite_eq {n : ℕ} (r : Rule ℝ n)
     (m : ℕ) (f : ℝ → Y) (a b : ℝ) :
     Impl.Quad.Rule.composite r m f a b =
       ∑ k : Fin m,
@@ -101,7 +105,7 @@ theorem Rule.composite_eq {Y : Type} [AddCommGroup Y] [Module ℝ Y] {n : ℕ} (
 
 /-- `Rule.apply` is the Theory formula `ruleApply` at the nodes and weights of the rule.
 Proof: routine (`Rule.apply_eq`). -/
-theorem Rule.apply_eq_ruleApply {Y : Type} [AddCommGroup Y] [Module ℝ Y] {n : ℕ} (r : Rule ℝ n)
+theorem Rule.apply_eq_ruleApply {n : ℕ} (r : Rule ℝ n)
     (f : ℝ → Y) (a b : ℝ) :
     Impl.Quad.Rule.apply r f a b =
       Theory.Quad.ruleApply (fun i : Fin n => r.nodes[i]) (fun i : Fin n => r.weights[i]) f a b :=
@@ -109,13 +113,14 @@ theorem Rule.apply_eq_ruleApply {Y : Type} [AddCommGroup Y] [Module ℝ Y] {n : 
 
 /-- `Rule.composite` is the Theory formula `ruleComposite` at the nodes and weights of the rule.
 Proof: routine (`Rule.composite_eq`, `Rule.apply_eq_ruleApply`). -/
-theorem Rule.composite_eq_ruleComposite {Y : Type} [AddCommGroup Y] [Module ℝ Y] {n : ℕ}
-    (r : Rule ℝ n) (m : ℕ) (f : ℝ → Y) (a b : ℝ) :
+theorem Rule.composite_eq_ruleComposite {n : ℕ} (r : Rule ℝ n) (m : ℕ) (f : ℝ → Y) (a b : ℝ) :
     Impl.Quad.Rule.composite r m f a b =
       Theory.Quad.ruleComposite (fun i : Fin n => r.nodes[i]) (fun i : Fin n => r.weights[i]) m f
         a b := by
   rw [Rule.composite_eq]
   exact Finset.sum_congr rfl fun k _ => Rule.apply_eq_ruleApply r f _ _
+
+end Lawful
 
 /-- What `Rule.apply` computes on a scalar integrand. Proof: routine (`Rule.apply_eq_ruleApply`
 at `Y := ℝ`). -/
@@ -137,12 +142,16 @@ theorem Rule.trapezoid_weights :
   funext i
   fin_cases i <;> simp [Impl.Quad.Rule.trapezoid, Tensor.getElem_eq_get] <;> rfl
 
+section ErrorBounds
+
+variable {Y : Type} [NormedAddCommGroup Y] [NormedSpace ℝ Y] [CompleteSpace Y] [RNorm Y ℝ]
+  [LawfulRNorm Y]
+
 /-- Error of the composite trapezoid rule: `(b - a) * h² / 12 * M` with `rnorm f'' ≤ M`, at a
 value type whose `rnorm` is a continuous seminorm (`LawfulRNorm`).
 Proof: routine (`Rule.composite_eq_ruleComposite`, `Theory.Quad.trapezoid_composite_error_le_seminorm`
 for the seminorm built from `rnorm`). -/
-theorem Rule.trapezoid_composite_error_le {Y : Type} [NormedAddCommGroup Y] [NormedSpace ℝ Y]
-    [CompleteSpace Y] [RNorm Y ℝ] [LawfulRNorm Y] (m : ℕ) (hm : 0 < m) (f : ℝ → Y)
+theorem Rule.trapezoid_composite_error_le (m : ℕ) (hm : 0 < m) (f : ℝ → Y)
     (a b : ℝ) (hab : a ≤ b) (hf : ContDiffOn ℝ 2 f (Set.Icc a b)) (M : ℝ)
     (hM : ∀ x ∈ Set.Icc a b, RNorm.rnorm (iteratedDeriv 2 f x) ≤ M) :
     RNorm.rnorm (Impl.Quad.Rule.composite Impl.Quad.Rule.trapezoid m f a b -
@@ -153,5 +162,7 @@ theorem Rule.trapezoid_composite_error_le {Y : Type} [NormedAddCommGroup Y] [Nor
     (Seminorm.of (RNorm.rnorm : Y → ℝ) LawfulRNorm.rnorm_add_le fun c v => by
       rw [LawfulRNorm.rnorm_smul, Real.norm_eq_abs])
     LawfulRNorm.continuous_rnorm m hm f a b hab hf M hM
+
+end ErrorBounds
 
 end SciLeanReborn.Spec.Quad

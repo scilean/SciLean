@@ -42,12 +42,18 @@ open SciLeanReborn.Spec.LinearAlgebra.LU (forAllIn'_rco_result)
 
 variable {n : ℕ}
 
+section Lawful
+
+variable {Y : Type} [AddCommGroup Y] [Module ℝ Y]
+
 /-- Row `i` of the tridiagonal product: `lᵢ • xᵢ₋₁ + dᵢ • xᵢ + uᵢ • xᵢ₊₁`, where the first term is
 dropped for `i = 0` and the last for `i = n - 1`. -/
-def triApply {Y : Type} [AddCommGroup Y] [Module ℝ Y] (l d u : Fin n → ℝ) (x : Fin n → Y)
+def triApply (l d u : Fin n → ℝ) (x : Fin n → Y)
     (i : Fin n) : Y :=
   (if h : 0 < (i : ℕ) then l i • x ⟨i - 1, by omega⟩ else 0) + d i • x i +
     (if h : (i : ℕ) + 1 < n then u i • x ⟨i + 1, h⟩ else 0)
+
+end Lawful
 
 /-! ### The forward sweep and back substitution, for any value space -/
 
@@ -319,12 +325,16 @@ end Loops
 
 /-! ### The algebra of one row -/
 
+section Lawful
+
+variable {Y : Type} [AddCommGroup Y] [Module ℝ Y]
+
 /-- The Thomas recurrences give row `i` of the system: if `βᵢ ≠ 0`, `c'ᵢ = uᵢ (1/βᵢ)`,
 `g'ᵢ = (1/βᵢ) • (bᵢ − lᵢ • g'ᵢ₋₁)` and `x` satisfies the back recurrence at rows `i - 1` and `i`,
 then `triApply l d u x i = bᵢ`.
 Proof: routine (`βᵢ • g'ᵢ = bᵢ − lᵢ • g'ᵢ₋₁` and `uᵢ = βᵢ c'ᵢ`; substituting `xᵢ₋₁` and `xᵢ`
 leaves a linear identity, by `module`). -/
-theorem triApply_eq_of_thomas {Y : Type} [AddCommGroup Y] [Module ℝ Y]
+theorem triApply_eq_of_thomas
     (l d u c : Fin n → ℝ) (g x b : Fin n → Y) (i : Fin n)
     (hp : (if h : 0 < (i : ℕ) then d i - l i * c ⟨i - 1, by omega⟩ else d i) ≠ 0)
     (hc : c i = u i * (1 / if h : 0 < (i : ℕ) then d i - l i * c ⟨i - 1, by omega⟩ else d i))
@@ -365,6 +375,8 @@ theorem triApply_eq_of_thomas {Y : Type} [AddCommGroup Y] [Module ℝ Y]
 
 /-! ### Correctness and success -/
 
+end Lawful
+
 /-- A result `some x` of the Thomas solve solves the tridiagonal system, for values in `ℝ^[J]`:
 every row of `triApply` of `x` equals the right-hand side.
 Proof: routine (`solve_loops`, then `triApply_eq_of_thomas` row by row; the `AddGroupOps` and
@@ -401,12 +413,16 @@ theorem solve_spec_real (lower diag upper : ℝ^[n]) (b x : ℝ^[n])
     simp only [show (i : ℕ) - 1 + 1 = i by omega] at this
     exact this
 
+section Flat
+
+variable {Y : Type} {nY : ℕ} [HasDefaultFlatRepr Y (Array ℝ)] [HasFlatRepr Y (Array ℝ) nY]
+  [AddGroupOps Y] [SMul ℝ Y]
+
 /-- The Thomas solve succeeds on strictly row diagonally dominant systems, for any value space:
 if `|lᵢ|` (for `0 < i`) plus `|uᵢ|` (for `i + 1 < n`) is less than `|dᵢ|` in every row, no pivot
 is zero and the result is `some`.
 Proof: routine (`fwd_ok`; the result is `some` iff the forward sweep's flag is set). -/
-theorem solve_isSome_of_dominant {Y : Type} {nY : ℕ} [HasDefaultFlatRepr Y (Array ℝ)]
-    [HasFlatRepr Y (Array ℝ) nY] [AddGroupOps Y] [SMul ℝ Y] (lower diag upper : ℝ^[n]) (b : Y^[n])
+theorem solve_isSome_of_dominant (lower diag upper : ℝ^[n]) (b : Y^[n])
     (hdom : ∀ i : Fin n, (if 0 < (i : ℕ) then |lower[i]| else 0) +
       (if (i : ℕ) + 1 < n then |upper[i]| else 0) < |diag[i]|) :
     (Tridiagonal.solve lower diag upper b).isSome := by
@@ -417,6 +433,8 @@ theorem solve_isSome_of_dominant {Y : Type} {nY : ℕ} [HasDefaultFlatRepr Y (Ar
   · exact fwd_body lower diag upper b
 
 /-! ### The cyclic variant -/
+
+end Flat
 
 /-- Max-norm bound for a tridiagonal system: if `triApply l d u w = r` and `|wₖ|` is maximal, then
 `|wₖ| (|dₖ| − |lₖ| − |uₖ|) ≤ |rₖ|`, where `lₖ` counts for `0 < k` and `uₖ` for `k + 1 < n`.
@@ -451,9 +469,13 @@ theorem abs_le_of_triApply_eq (l d u : Fin n → ℝ) (w r : Fin n → ℝ)
   nlinarith
 
 
+section Lawful
+
+variable {Y : Type} [AddCommGroup Y] [Module ℝ Y]
+
 /-- Row `i` of the cyclic tridiagonal matrix applied to `x`: `dᵢ • xᵢ` plus `lᵢ • x` at column
 `(i - 1) mod m` plus `uᵢ • x` at column `(i + 1) mod m` (the couplings add when they meet). -/
-def cycApply {m : ℕ} {Y : Type} [AddCommGroup Y] [Module ℝ Y] (l d u : Fin m → ℝ) (x : Fin m → Y)
+def cycApply {m : ℕ} (l d u : Fin m → ℝ) (x : Fin m → Y)
     (i : Fin m) : Y :=
   l i • x ⟨((i : ℕ) + m - 1) % m, Nat.mod_lt _ i.pos⟩ + d i • x i +
     u i • x ⟨((i : ℕ) + 1) % m, Nat.mod_lt _ i.pos⟩
@@ -480,7 +502,7 @@ theorem next_mod {m i : ℕ} (hi : i < m) :
     rw [this, Nat.mod_self]
 
 /-- The solution of the bordered system: `x₀` at index `0` and `zⱼ − wⱼ • x₀` at index `j + 1`. -/
-def borderSol {k : ℕ} {Y : Type} [AddCommGroup Y] [Module ℝ Y] (z : Fin (k + 1) → Y)
+def borderSol {k : ℕ} (z : Fin (k + 1) → Y)
     (w : Fin (k + 1) → ℝ) (x0 : Y) (i : Fin (k + 2)) : Y :=
   if h : (i : ℕ) = 0 then x0 else z ⟨i - 1, by omega⟩ - w ⟨i - 1, by omega⟩ • x0
 
@@ -494,7 +516,7 @@ the coupling column `r` (`borderCol`), and `α • x₀ = b₀ − u₀ • z₁
 `α = d₀ − u₀ w₁ − l₀ w_{m-1}`, then `borderSol z w x₀` solves the cyclic system, every row.
 Proof: routine (rows `0`, and `j + 1` for the four cases `j = 0`, `j = k`, both, neither; each is
 `hz j − (hw j) • x₀` by `module`). -/
-theorem cyc_of_bordered {k : ℕ} {Y : Type} [AddCommGroup Y] [Module ℝ Y]
+theorem cyc_of_bordered {k : ℕ}
     (l d u : Fin (k + 2) → ℝ) (b : Fin (k + 2) → Y) (z : Fin (k + 1) → Y) (w : Fin (k + 1) → ℝ)
     (x0 : Y)
     (hz : ∀ j, triApply (fun j => l j.succ) (fun j => d j.succ) (fun j => u j.succ) z j =
@@ -541,6 +563,8 @@ theorem cyc_of_bordered {k : ℕ} {Y : Type} [AddCommGroup Y] [Module ℝ Y]
         simp [hj0, hjk, hj0', hjk'] at hzj hwj ⊢
         linear_combination (norm := module) hzj - hwj • x0
 
+
+end Lawful
 
 /-- Under strict dominance the block solution `w` of `T w = r` has `|wⱼ| < 1`: at a maximizing
 index, `abs_le_of_triApply_eq` gives `|wⱼ| (D + R) ≤ R` with `D = |dᵢ| − |lᵢ| − |uᵢ| > 0` and
@@ -716,13 +740,17 @@ theorem solveCyclic_spec_real {m : ℕ} (lower diag upper : ℝ^[m]) (b x : ℝ^
           exact (hmul _ _ hreq).trans rfl
     · simp at h
 
+section Flat
+
+variable {Y : Type} {nY : ℕ} [HasDefaultFlatRepr Y (Array ℝ)] [HasFlatRepr Y (Array ℝ) nY]
+  [AddGroupOps Y] [SMul ℝ Y]
+
 /-- `Tridiagonal.solveCyclic` succeeds on strictly row diagonally dominant cyclic systems
 (`|lᵢ| + |uᵢ| < |dᵢ|` for every row), for any value space.
 Proof: routine (`m = 1`: `|d₀| > |l₀ + u₀|`; `m ≥ 2`: the block is dominant, so both block solves
 succeed (`solve_isSome_of_dominant`), and `|wⱼ| < 1` (`border_abs_lt_one`) gives `α ≠ 0`
 (`alpha_ne_zero`)). -/
-theorem solveCyclic_isSome_of_dominant {m : ℕ} {Y : Type} {nY : ℕ} [HasDefaultFlatRepr Y (Array ℝ)]
-    [HasFlatRepr Y (Array ℝ) nY] [AddGroupOps Y] [SMul ℝ Y] (lower diag upper : ℝ^[m]) (b : Y^[m])
+theorem solveCyclic_isSome_of_dominant {m : ℕ} (lower diag upper : ℝ^[m]) (b : Y^[m])
     (hdom : ∀ i : Fin m, |lower[i]| + |upper[i]| < |diag[i]|) :
     (Tridiagonal.solveCyclic lower diag upper b).isSome := by
   rcases m with _ | _ | k
@@ -770,5 +798,7 @@ theorem solveCyclic_isSome_of_dominant {m : ℕ} {Y : Type} {nY : ℕ} [HasDefau
       · intro i
         simp only [Tensor.getElem_ofFn]
         exact hblk i
+
+end Flat
 
 end SciLeanReborn.Spec.LinearAlgebra.Tridiagonal

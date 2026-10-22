@@ -69,14 +69,20 @@ theorem capStep_initStep_pos (cfg : Config ℝ) (h : cfg.initStep ≠ 0) :
   rw [rabs_real]
   exact capStep_pos cfg _ (abs_pos.mpr h)
 
+section Lawful
+
+variable {Y : Type} [AddCommGroup Y] [Module ℝ Y] [Axpy ℝ Y] [CopyInto Y]
+
+-- The statement does not mention `AddCommGroup Y` and `Module ℝ Y`, but the callers (`Lawful` level)
+-- pass them, so the theorem keeps accepting them.
+set_option linter.unusedSectionVars false in
 /-- The initial step is positive for `t0 ≠ t1`, for every error norm: `h0` is `1e-6` or
 `0.01 d0 / d1` with `d0, d1 ≥ 1e-5`, and `min h0 |t1 − t0| > 0`; `h1` is `max 1e-6 …` when
 `max d1 d2 ≤ 0` and otherwise a positive real power (its base `0.01 / max d1 d2` has a positive
 denominator); and `capStep` keeps positivity. No sign of the norm is needed, and the state is a
 general `Y`: the result is a scalar, so the copy needs no law.
 Proof: routine (`Real.rpow_pos_of_pos`, `capStep_pos`). -/
-theorem initialStep_pos {Y : Type} [AddCommGroup Y] [Module ℝ Y] [Axpy ℝ Y] [CopyInto Y]
-    (f : ℝ → Y → Y → Y) (cfg : Config ℝ) (errNorm : ErrorNorm ℝ Y) (q : ℕ)
+theorem initialStep_pos (f : ℝ → Y → Y → Y) (cfg : Config ℝ) (errNorm : ErrorNorm ℝ Y) (q : ℕ)
     (t0 t1 : ℝ) (ht : t0 ≠ t1) (x0 f0 arg err : Y) :
     0 < (Impl.ODE.initialStep f cfg errNorm q t0 t1 x0 f0 arg err).1 := by
   have hspan : 0 < |t1 - t0| := abs_pos.mpr (sub_ne_zero.mpr ht.symm)
@@ -104,6 +110,8 @@ theorem initialStep_pos {Y : Type} [AddCommGroup Y] [Module ℝ Y] [Axpy ℝ Y] 
     exact lt_max_of_lt_left (by norm_num)
   · refine Real.rpow_pos_of_pos (div_pos (by norm_num) ?_) _
     simpa only [rle_real, rmax_real, decide_eq_true_eq, not_le] using hc
+
+end Lawful
 
 /-- For the controller `Controller.ofOrder q` the step factor is at least `0.2`, for every error
 norm and rejection flag: `10` for `err = 0`, else `min (max (…) 0.2) 10 ≥ 0.2`, and `min 1 …`
