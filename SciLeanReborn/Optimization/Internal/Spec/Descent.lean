@@ -38,7 +38,7 @@ variable (oracle : ℝ^[I] → O) (val : O → ℝ) (grad : O → ℝ^[I])
   (ls : LineSearch ℝ) (cfg : Config ℝ)
 
 /-- The line search that `descentStep` runs from the state `s` along the direction `d`. -/
-noncomputable def stepLS (s : DescentState ℝ I O M) (d : ℝ^[I]) : LSResult ℝ I O :=
+noncomputable def stepLS (s : DescentState ℝ I O M) (d : ℝ^[I]) : LSResult ℝ (ℝ^[I]) O :=
   lineSearch oracle val grad ls s.x d s.o (val s.o) (Tensor.dot (grad s.o) d)
 
 /-- The step from `s` to `s'` was accepted: the direction function gave some `d`, the line search
@@ -276,12 +276,12 @@ theorem descentAccepted_le (hls : ls.Armijo) {s s' : DescentState ℝ I O M}
 
 /-- An accepted step with the fixed step `α` is `s'.x = s.x + α • d`, where `d` is the direction
 the direction function gave at `s`.
-Proof: routine (`lineSearch_fixed`). -/
+Proof: routine (`axpy_trial`). -/
 theorem descentAccepted_fixed (α : ℝ) {s s' : DescentState ℝ I O M}
     (h : DescentAccepted oracle val grad dir upd (.fixed α) s s') :
     ∃ d, dir s.mem s.x s.o = some d ∧ s'.x = s.x + α • d := by
   obtain ⟨d, hd, -, hx, -⟩ := h
-  exact ⟨d, hd, hx⟩
+  exact ⟨d, hd, hx.trans (axpy_trial α d s.x)⟩
 
 /-- With an Armijo line search (`backtracking`, `strongWolfe`), the points `xs k` of `descentSeq`
 start at `x0`, the value does not increase along them up to the returned point, and the returned
@@ -346,6 +346,7 @@ theorem descentLoop_fixed_iterations (α : ℝ) (hg : cfg.gtol = 0) (hf : cfg.ft
         rw [hd]
         dsimp only [lineSearch, lsFixed]
         rw [hf, hx, stepTest_zero]
+        simp only [axpy_trial]
         rfl
       rw [hstep]
       dsimp only
