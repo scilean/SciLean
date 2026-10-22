@@ -971,6 +971,42 @@ Later steps must stay within this noise (~10 % on the tiny 2-dimensional rows, ~
 `optim.lbfgs.large`) and keep `evals` and the errors; the iterates themselves are recorded in the
 asserted literals of `SciLeanRebornTests/Optimization.lean` (s1).
 
+### Phase 6 s5: L-BFGS on a general `X`
+
+`LBFGSMem R X memory` holds `S Y : Array X`, `ρ : Array R`, `head`, `count` and `γ`; the arrays grow
+by `push` up to `memory` slots and are then overwritten by `Array.set`, so there is no `Inhabited X`
+and no zero element. The coefficient scratch `α` is a local array of the direction (`push` in the
+first loop, read back in the second), so it is not a field. `lbfgsDirection` and `lbfgsUpdate` use
+`Inner.inner`, `Axpy.axpy`, `•` and `Neg`, `ringIdx` (still needed by `NelderMead.lean`) moved
+there, and `rowDot`, `rowAxpy` and the `GAP(N11)` comment of `LBFGS.lean` are gone. The s1 record
+passes with no literal changed (the left-to-right sum of `Tensor.dot` and the order of the fused
+`axpy` agree with the old flat loops), and so do the memory-0 bitwise checks.
+
+Measured as in the baseline (same four rows plus the large one, `lake exe scileanbench DIR`, three
+runs, Lean only, after the rewrite). Median / smallest `min_s` in ms; `evals` and errors are those
+of the baseline in every run.
+
+| problem | baseline median | after median | after min | individual medians after |
+| --- | --- | --- | --- | --- |
+| `optim.gd` | 0.0137 | 0.0126 | 0.0110 | 0.0118 / 0.0127 / 0.0126 |
+| `optim.bfgs` | 0.178 | 0.155 | 0.152 | 0.164 / 0.155 / 0.155 |
+| `optim.lbfgs` | 0.137 | 0.265 | 0.249 | 0.262 / 0.265 / 0.270 |
+| `optim.newton` | 0.0544 | 0.0475 | 0.0358 | 0.0376 / 0.0544 / 0.0475 |
+| `optim.lbfgs.large` | 53.2 | 22.6 | 16.0 | 22.0 / 24.7 / 22.6 |
+
+`optim.lbfgs.large` (`n = 200`, memory 10) is 2.4 times faster than the flat-loop version, and
+`gd`, `bfgs` and `newton` (not touched by this step) are within noise. **`optim.lbfgs` at
+`Float^[2]` regresses from 0.137 to 0.265 ms (about 1.9 times).** Cause: with `n = 2` the work per
+generic call is tiny, and each `Inner.inner`, `Axpy.axpy`, `•` and `Neg` on a tensor rebuilds its
+shape and stride vectors (`loopShape`, `loopStrides`, `HTuple.toVector`: small allocations, seen in
+the generated C of the specializations) before the loop, while the old code ran fused flat loops on
+unboxed `Float`s. A step has about 4 such calls per stored pair (two in each loop), i.e. of the
+order of 1000 calls over the run (51 evals, at most 50 iterations), which for the 0.13 ms difference
+is around 100 ns per call (an estimate; I did not time a single call). It is
+not fixable in this library without giving up the generic `Inner`/`Axpy` contract of the step (a
+flat special case would be a twin), so it is recorded as NumLean gap N27 in `design.md` §12 and
+left. At `n = 200` the per-element work dominates and the version is faster.
+
 ## Phase 7: Examples, documentation, benchmarks, downstream notes
 
 - Documentation leftovers of Phase 3 (public files, so a `decision` for the documentation pass):

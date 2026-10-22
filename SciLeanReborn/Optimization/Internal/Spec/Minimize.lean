@@ -51,10 +51,10 @@ theorem minimize_lbfgs_eq (fg : ℝ^[I] → ℝ × ℝ^[I]) (x0 : ℝ^[I]) (memo
     (cfg : Config ℝ) :
     Impl.Optim.minimize fg x0 (.lbfgs memory ls) cfg =
       Impl.Optim.descentLoop fg Prod.fst Prod.snd
-        (fun (m : Impl.Optim.LBFGSMem ℝ I memory) _ o =>
+        (fun (m : Impl.Optim.LBFGSMem ℝ (ℝ^[I]) memory) _ o =>
           some (Impl.Optim.lbfgsDirection m o.2))
         (fun m x o x' o' => Impl.Optim.lbfgsUpdate m x o.2 x' o'.2) ls cfg cfg.maxIter
-        { x := x0, o := fg x0, mem := Impl.Optim.LBFGSMem.empty memory, iterations := 0,
+        { x := x0, o := fg x0, mem := Impl.Optim.LBFGSMem.empty ℝ (ℝ^[I]) memory, iterations := 0,
           evals := 1 } := by
   simp only [Impl.Optim.minimize, Impl.Optim.lbfgs]
 
@@ -83,10 +83,10 @@ theorem minimize_eq_descentLoop (fg : ℝ^[I] → ℝ × ℝ^[I]) (x0 : ℝ^[I])
       { x := x0, o := fg x0, mem := { H := Impl.Optim.scaledIdentity 1, fresh := true },
         iterations := 0, evals := 1 }, rfl, rfl, rfl, minimize_bfgs_eq fg x0 ls cfg⟩
   | lbfgs memory ls =>
-    exact ⟨Impl.Optim.LBFGSMem ℝ I memory,
-      fun (m : Impl.Optim.LBFGSMem ℝ I memory) _ o => some (Impl.Optim.lbfgsDirection m o.2),
+    exact ⟨Impl.Optim.LBFGSMem ℝ (ℝ^[I]) memory,
+      fun (m : Impl.Optim.LBFGSMem ℝ (ℝ^[I]) memory) _ o => some (Impl.Optim.lbfgsDirection m o.2),
       fun m x o x' o' => Impl.Optim.lbfgsUpdate m x o.2 x' o'.2,
-      { x := x0, o := fg x0, mem := Impl.Optim.LBFGSMem.empty memory, iterations := 0,
+      { x := x0, o := fg x0, mem := Impl.Optim.LBFGSMem.empty ℝ (ℝ^[I]) memory, iterations := 0,
         evals := 1 }, rfl, rfl, rfl, minimize_lbfgs_eq fg x0 memory ls cfg⟩
 
 /-- A converged `minimize` with the `f`/`x` tests off has a small gradient. Proof: routine (every
