@@ -6,7 +6,9 @@ import SciLeanTests.Check
 
 One `example` per public statement of the Composite topic, at `ℝ` and at `ℝ^[J]`:
 
-* `Quad.integral_sub_integral_le` (sensitivity of the integral).
+* `Quad.integral_sub_integral_le` (sensitivity of the integral);
+* `Quad.Rule.ExactToDegree` with `Rule.trapezoid_exactToDegree`, `Rule.simpson_exactToDegree` and
+  `Rule.exactToDegree_of_gaussLegendre` (scalar statements: at `ℝ` only).
 
 At `ℝ` the `LawfulRNorm` instance is local to this file: NumLean's bridge gives `RNorm ℝ ℝ` with
 `rnorm x = ‖x‖`, and the library has no instance for it.
@@ -46,5 +48,43 @@ info: 'SciLean.Quad.integral_sub_integral_le' depends on axioms: [propext, Class
 -/
 #guard_msgs (whitespace := lax) in
 #print axioms SciLean.Quad.integral_sub_integral_le
+
+/-! ### `Rule.ExactToDegree` -/
+
+example : (∫ x in (-1 : ℝ)..1, (Polynomial.X : Polynomial ℝ).eval x) =
+    Rule.trapezoid.apply (Polynomial.X : Polynomial ℝ).eval (-1) 1 :=
+  (Rule.trapezoid_exactToDegree _ (by simp)).symm
+
+example : Rule.simpson.apply ((Polynomial.X : Polynomial ℝ) ^ 3).eval (-1) 1 =
+    ∫ x in (-1 : ℝ)..1, ((Polynomial.X : Polynomial ℝ) ^ 3).eval x :=
+  Rule.simpson_exactToDegree _ (by simp)
+
+example (n : ℕ) (hn : 0 < n) (r : Rule ℝ n)
+    (hx : ∀ i : Fin n, r.nodes[i] = Theory.Quad.gaussLegendreNodes n i)
+    (hw : ∀ i : Fin n, r.weights[i] = Theory.Quad.gaussLegendreWeights n i) :
+    r.apply ((Polynomial.X : Polynomial ℝ) ^ (2 * n - 1)).eval (-1) 1 =
+      ∫ x in (-1 : ℝ)..1, ((Polynomial.X : Polynomial ℝ) ^ (2 * n - 1)).eval x :=
+  Rule.exactToDegree_of_gaussLegendre n hn r hx hw _ (by simp)
+
+/--
+info: 'SciLean.Quad.Rule.trapezoid_exactToDegree' depends on axioms: [propext, Classical.choice,
+Quot.sound]
+-/
+#guard_msgs (whitespace := lax) in
+#print axioms SciLean.Quad.Rule.trapezoid_exactToDegree
+
+/--
+info: 'SciLean.Quad.Rule.simpson_exactToDegree' depends on axioms: [propext, Classical.choice,
+Quot.sound]
+-/
+#guard_msgs (whitespace := lax) in
+#print axioms SciLean.Quad.Rule.simpson_exactToDegree
+
+/--
+info: 'SciLean.Quad.Rule.exactToDegree_of_gaussLegendre' depends on axioms: [propext,
+Classical.choice, Quot.sound]
+-/
+#guard_msgs (whitespace := lax) in
+#print axioms SciLean.Quad.Rule.exactToDegree_of_gaussLegendre
 
 end SciLeanTests.QuadratureComposite

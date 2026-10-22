@@ -1,6 +1,8 @@
 module
 
 public import SciLean.Basic
+public import SciLean.Quadrature.Internal.Spec.Rule
+public import SciLean.Quadrature.Internal.Theory.Exactness
 public import SciLean.Quadrature.Internal.Theory.Sensitivity
 
 /-!
@@ -14,7 +16,7 @@ proved from it.
 
 namespace SciLean.Spec.Quad
 
-open NumLean
+open NumLean SciLean.Quad
 
 /-- The seminorm `RNorm.rnorm` of a value type whose `rnorm` is a continuous seminorm
 (`LawfulRNorm`). -/
@@ -40,5 +42,57 @@ theorem integral_sub_integral_le {Y : Type} [NormedAddCommGroup Y] [NormedSpace 
     RNorm.rnorm ((∫ x in a..b, f x) - ∫ x in a..b, g x) ≤ (b - a) * ε :=
   Theory.Quad.seminorm_integral_sub_integral_le (rnormSeminorm Y)
     (continuous_rnormSeminorm Y) f g a b hab hf hg ε hfg
+
+/-! ### Exactness degree -/
+
+/-- The nodes of `Rule.simpson` at `ℝ` are `-1, 0, 1`. Proof: by computation. -/
+theorem Rule.simpson_nodes :
+    (fun i : Fin 3 => (Impl.Quad.Rule.simpson : Rule ℝ 3).nodes[i]) = ![-1, 0, 1] := by
+  funext i
+  fin_cases i <;> simp [Impl.Quad.Rule.simpson, Tensor.getElem_eq_get] <;> rfl
+
+/-- The weights of `Rule.simpson` at `ℝ` are `1/3, 4/3, 1/3`. Proof: by computation. -/
+theorem Rule.simpson_weights :
+    (fun i : Fin 3 => (Impl.Quad.Rule.simpson : Rule ℝ 3).weights[i]) = ![1 / 3, 4 / 3, 1 / 3] := by
+  funext i
+  fin_cases i <;> simp [Impl.Quad.Rule.simpson, Tensor.getElem_eq_get] <;> rfl
+
+/-- The unfolded predicate `Rule.ExactToDegree` is the Theory `ExactToDegree` at the nodes and
+weights of the rule. Proof: routine (`Rule.apply_eq_real`). -/
+theorem exactToDegree_iff {n : ℕ} (r : Rule ℝ n) (d : ℕ) :
+    (∀ p : Polynomial ℝ, p.natDegree ≤ d →
+      Impl.Quad.Rule.apply r p.eval (-1) 1 = ∫ x in (-1 : ℝ)..1, p.eval x) ↔
+    Theory.Quad.ExactToDegree (fun i : Fin n => r.nodes[i]) (fun i : Fin n => r.weights[i]) d := by
+  unfold Theory.Quad.ExactToDegree
+  simp only [Rule.apply_eq_real]
+
+/-- The trapezoid rule is exact to degree `1`. Proof: routine
+(`Theory.Quad.exactToDegree_trapezoid`). -/
+theorem Rule.trapezoid_exactToDegree :
+    ∀ p : Polynomial ℝ, p.natDegree ≤ 1 →
+      Impl.Quad.Rule.apply (Impl.Quad.Rule.trapezoid : Rule ℝ 2) p.eval (-1) 1 =
+        ∫ x in (-1 : ℝ)..1, p.eval x := by
+  rw [exactToDegree_iff, Rule.trapezoid_nodes, Rule.trapezoid_weights]
+  exact Theory.Quad.exactToDegree_trapezoid
+
+/-- Simpson's rule is exact to degree `3`. Proof: routine (`Theory.Quad.exactToDegree_simpson`). -/
+theorem Rule.simpson_exactToDegree :
+    ∀ p : Polynomial ℝ, p.natDegree ≤ 3 →
+      Impl.Quad.Rule.apply (Impl.Quad.Rule.simpson : Rule ℝ 3) p.eval (-1) 1 =
+        ∫ x in (-1 : ℝ)..1, p.eval x := by
+  rw [exactToDegree_iff, Rule.simpson_nodes, Rule.simpson_weights]
+  exact Theory.Quad.exactToDegree_simpson
+
+/-- A rule with the exact Gauss–Legendre nodes and weights is exact to degree `2n - 1`.
+Proof: routine (`Theory.Quad.exactToDegree_gaussLegendre`). -/
+theorem Rule.exactToDegree_of_gaussLegendre (n : ℕ) (hn : 0 < n) (r : Rule ℝ n)
+    (hx : ∀ i : Fin n, r.nodes[i] = Theory.Quad.gaussLegendreNodes n i)
+    (hw : ∀ i : Fin n, r.weights[i] = Theory.Quad.gaussLegendreWeights n i) :
+    ∀ p : Polynomial ℝ, p.natDegree ≤ 2 * n - 1 →
+      Impl.Quad.Rule.apply r p.eval (-1) 1 = ∫ x in (-1 : ℝ)..1, p.eval x := by
+  rw [exactToDegree_iff, show (fun i : Fin n => r.nodes[i]) = Theory.Quad.gaussLegendreNodes n
+    from funext hx, show (fun i : Fin n => r.weights[i]) = Theory.Quad.gaussLegendreWeights n
+    from funext hw]
+  exact Theory.Quad.exactToDegree_gaussLegendre hn
 
 end SciLean.Spec.Quad
