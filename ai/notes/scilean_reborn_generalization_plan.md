@@ -1172,10 +1172,18 @@ statements. `Skeleton.lean` is deleted; the instance checks are in `Generalizati
 *For Phase 7.* The `optim.bfgs` row of `comparison.json`, `COMPARISON.md` and `docs/index.html` still
 reads `Optim.minimize (.bfgs ls)`; it becomes `Optim.minimizeBFGS`.
 
+*For the owner (gate review of Phase 6; not blocking).* `optim.lbfgs` at `Float^[2]` went from 0.137 to
+0.19 ms (about 40 %), against Binding decision 5 ("performance unchanged at `R^[I]`"). The cause is the
+fixed per-call cost of NumLean's `Tensor` operations (N27); a local fix needs a flat twin of the L-BFGS
+step, which Binding decision 4 forbids. `optim.lbfgs.large` is 2.7 times faster and the other rows are
+within noise. To settle in the Phase 7 benchmark re-run: accept it, or ask NumLean for a fix of N27.
+
 ## Phase 7: Examples, documentation, benchmarks, downstream notes
 
 - The `optim.bfgs` row of `comparison.json`, `COMPARISON.md` and `docs/index.html`:
   `Optim.minimize (.bfgs ls)` → `Optim.minimizeBFGS` (Phase 6, s6).
+- Settle the `optim.lbfgs` regression at `Float^[2]` (0.137 → 0.19 ms, N27; see "State after Phase 6"):
+  accept it or ask NumLean for a fix, in the benchmark re-run below.
 - Documentation leftovers of Phase 3 (public files, so a `decision` for the documentation pass):
   `SciLeanReborn/Basic.lean` item 3 (`the theorems stay at ℝ^[J]`) and the `SciLeanReborn/Quadrature.lean`
   umbrella (`Y is R or a tensor`) are stale: the quadrature theorems are at a generic `Y` in `rnorm`.
@@ -1588,6 +1596,7 @@ new `sorry`s are the **26 bodies** below in `SciLeanRebornTests/Generalization/S
 (Phase 4 deleted the `ODE` section: 12 bodies remain, in `ODE.Implicit`, `RootFinding`,
 `FinDiff.Derivatives` and `Optim`. Phase 5 deleted the `ODE.Implicit`, `RootFinding` and `FinDiff` sections:
 only `Optim` (1 body, `minimize`) remains.)
+(Phase 6 filled `minimize` and deleted `Skeleton.lean`: no skeleton `sorry` is left.)
 
 Phase 1 passed its review (owner, 2026-10-21 21:10: options (a) on all items, NumLean gaps deferred;
 see "Settled by the Phase 1 review"). Phase 2 starts from the skeleton.
