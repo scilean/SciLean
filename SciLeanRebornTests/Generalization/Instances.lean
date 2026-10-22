@@ -2,70 +2,18 @@ import SciLeanReborn
 import SciLeanReborn.Examples
 
 /-!
-# Generalization review skeleton
+# Instance checks for the generalization
 
-The generalized public API of SciLeanReborn under review (generalization plan, Phase 1; owner's
-decision (b), 2026-10-21): one section per area, with `sorry` bodies. The library kept its working,
-proved `R^[I]` entry points. Phases 2–6 replaced each library entry point in place with the reviewed
-signature (no twins) and deleted its section from this module. The only section left is `Instances`,
-without `sorry`.
+`inferInstance` checks of the NumLean mixins (`AddGroupOps`, `SMul`, `Axpy`, `Inner`, `RNorm`, `RCOps`)
+at `Float^[I]`, `Float^[I] × Float^[J]`, `Float^[I, J]`, `Complex64^[I]` and the same shapes at `ℝ`, and
+of the flat representations (`HasFlatRepr`, `HasDefaultFlatRepr`). The missing instances are
+commented out; they are NumLean gaps N21 and N22 (`ai/notes/design.md` §12). No `sorry`.
 
-## Binder conventions
-
-From NumLean's `Interfaces/Algebra/README.md` ("Vector spaces"); one mixin per operation used, no
-bundle:
-* ODE: `{R Rs} [RealModelOps R Rs] {X} [AddGroupOps X] [SMul R X] [Axpy R X]`, plus `[CopyInto X]`
-  (`SciLeanReborn.CopyInto`, a local proposal) for the in-place solvers; the error norm is an
-  `ErrorNorm R X` argument;
-* Krylov: `{R K} [RCOps R K] {X} [AddGroupOps X] [SMul K X] [Axpy K X] [Inner K X]`.
-
-## The three classes of entry points
-
-1. General `X`: only the mixins above (Quadrature values, ODE states, Krylov vectors).
-2. `X` with `HasFlatRepr X Ks n`: needs flat storage (`Y^[n]` tables of interpolation and
-   `solveTridiagonal`, the component-wise WRMS error norm, finite-difference Jacobians).
-3. Stays `R^[I]`: genuinely coordinate-based (dense matrices, root finding in `R^[n]`, …).
-
-## Sections, as built
-
-The area sections end with `Calls`: `example`s at `Float^[n]` (the call shapes of the tests and of
-`Examples`), `Float^[I] × Float^[J]`, `Float^[I, J]`, `Complex64^[I]` over `Float` and `ℝ^[I]`.
-The section comments record the findings; `ai/notes/scilean_reborn_generalization_plan.md`,
-`## Questions for review`, collects them. 
-* `Instances`: `inferInstance` checks of the mixins and of the flat representations, with the
-  missing ones commented out. No `sorry`.
-* No `Values` section any more: Phase 3 moved the call shapes of `Quad.Rule.apply`,
-  `Quad.integrate`, `Interp.interp1D` and `solveTridiagonal(Cyclic)` to
-  `SciLeanRebornTests/ValuesGeneral.lean`, with their run-time tests.
-* No `LinearAlgebra` section any more: Phase 2 moved every Krylov entry point to the library
-  (`KrylovConfig`, `cg`, `cgInPlace`, `gmres`, `gmresInPlace`, `Arnoldi K X k`, `Lanczos R X k`,
-  `arnoldi`, `lanczos`, `lanczosCoeffs`, the basis accessors and the Ritz values), and
-  `SciLeanRebornTests/LinearAlgebraGeneral.lean` has their call shapes. Its findings (binders, the
-  named scalar `K`, `KrylovConfig`, the storage of `K`) are recorded in the plan note and in
-  `design.md` §12 (N23).
-* No `ODE` section any more: Phase 4 moved the explicit solvers to the library (`CopyInto` and
-  `LawfulCopyInto` in `SciLeanReborn/Basic.lean`, `ErrorNorm` (`wrms`, `normwise`, `Default`) in
-  `ODE/ErrorNorm.lean`, and `step`, `stepError`, `errorNorm`, `solve`, `solveFixed`, `Result.eval`,
-  `solveUntil` and the final-state solvers, all on a general `X`), and
-  `SciLeanRebornTests/ODEGeneral.lean` has their call shapes.
-* No `ODE.Implicit` section any more: Phase 5 moved `StageSolver R X σ`, `stepImplicit`,
-  `stepBDF2`, the implicit solvers (with the trailing `errNorm`) and the adapters
-  `StageSolver.dense` and `StageSolver.krylov` (`ODE/ImplicitAdapters.lean`) to the library, with
-  `sorry` bodies until the stiff plan's Phase 2, and `SciLeanRebornTests/ODEGeneral.lean` has their
-  call shapes.
-* No `RootFinding` section any more: Phase 5 moved `newtonKrylov(InPlace)` and
-  `NewtonKrylov.Config.ofDim` to the library (general `X`; the body of `newtonKrylovInPlace` stays
-  `sorry` until the stiff plan's Phase 2), and `SciLeanRebornTests/RootFinding.lean` has their call
-  shapes.
-* No `FinDiff` section any more: Phase 5 moved `Derivatives.jvp` and `jvpInPlace` to the library
-  (vector operations on a general `X`, `Y`; `jvpInPlace` with `CopyInto`), and
-  `SciLeanRebornTests/FiniteDifferences.lean` has their call shapes and the former `R^[I]` forms.
-* No `Optim` section any more: Phase 6 moved `minimize` on a general `X` (with the contract as its
-  docstring), the split of `Method` and `minimizeBFGS` to the library, and
-  `SciLeanRebornTests/OptimizationGeneral.lean` has their call shapes.
+This module is what was left of the review skeleton (generalization plan, Phases 1–6) once every
+entry point had moved into the library.
 -/
 
-namespace SciLeanReborn.Skeleton
+namespace SciLeanReborn.GeneralizationTests
 
 open NumLean
 
@@ -167,4 +115,4 @@ example : HasDefaultFlatRepr (ℝ^[I, J]) (Array ℝ) := inferInstance
 
 end Instances
 
-end SciLeanReborn.Skeleton
+end SciLeanReborn.GeneralizationTests

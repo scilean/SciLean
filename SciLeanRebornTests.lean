@@ -11,5 +11,5 @@ import SciLeanRebornTests.OptimizationGeneral
 import SciLeanRebornTests.ODE
 import SciLeanRebornTests.ODEGeneral
 import SciLeanRebornTests.FiniteDifferences
-import SciLeanRebornTests.Generalization.Skeleton
+import SciLeanRebornTests.Generalization.Instances
 import SciLeanRebornTests.Generalization.Probe

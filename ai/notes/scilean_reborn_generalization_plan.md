@@ -10,6 +10,12 @@ Written 2026-10-21, after the port to NumLean `2be7e9c` (`66d6471`, the `Buffer`
 resumes on the generalized API after this plan. Phase 1 wrote the public API as a skeleton and
 stopped for the owner's review.
 
+**Phase 6, s9.** The review skeleton is gone: `SciLeanRebornTests/Generalization/Skeleton.lean` and its
+import are deleted, with no `sorry` body left from it. Its `Instances` section (the `inferInstance`
+checks and the commented-out missing `HasDefaultFlatRepr`/`HasFlatRepr` instances, N21/N22) moved to
+`SciLeanRebornTests/Generalization/Instances.lean` (namespace `SciLeanReborn.GeneralizationTests`).
+`Probe.lean` stays.
+
 **State after Phase 5 (done).** The implicit ODE API (`StageSolver R X σ`, `stepImplicit`, `stepBDF2`, the
 six `solveImplicit*`, the adapters `StageSolver.dense` and `StageSolver.krylov`), `newtonKrylov(InPlace)` and
 the finite-difference `jvp`/`jvpInPlace` run on a general `X` (`Y`) with the skeleton signatures; the
