@@ -67,7 +67,7 @@ SciPy and benchmarked. Phase 3 is done: interpolation (`nearest`, `linear`, the 
 its four boundary conditions by the Thomas tridiagonal solves, barycentric Lagrange,
 `chebyshevNodes`, `deriv`, `integral`, `Interp2D.eval`) is implemented and proved except the
 clamped spline bound `5/384 h⁴` (Hall–Meyer; the one `Proof: hard` `sorry`), tested against SciPy
-and benchmarked. Phase 4 is done: optimization (`minimize` with `gradientDescent`, `bfgs`, `lbfgs`
+and benchmarked. Phase 4 is done: optimization (`minimize` with `gradientDescent`, `lbfgs`, and `minimizeBFGS`
 × `fixed`, `backtracking`, `strongWolfe`, `minimizeNewton`, `nelderMead`, `minimize1D`,
 `goldenSection`) is implemented and proved, including the `gdStep_rate` bound (Nesterov 2.1.14),
 with no `sorry` left, tested against SciPy and benchmarked. Phase 5 wrote the ODE public API

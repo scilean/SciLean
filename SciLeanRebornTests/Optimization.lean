@@ -78,7 +78,7 @@ limit.
 
 ## BFGS
 
-`Optim.minimize` with `.bfgs ls`. SciPy 1.16.2 `minimize(rosen, [-1.2, 1], jac=rosen_der,
+`Optim.minimizeBFGS f x0 ls`. SciPy 1.16.2 `minimize(rosen, [-1.2, 1], jac=rosen_der,
 method='BFGS')` (`reference/plan_values.py`; its `gtol` is the max-norm of the gradient) converges
 to `(0.9999999710014011, 0.9999999461190965)` at `gtol = 1e-5` (32 iterations, 39 function and 39
 gradient evaluations) and to `(0.999999999999463, 0.9999999999988877)` at `gtol = 1e-8` (34, 41,
@@ -198,6 +198,27 @@ info: 'SciLeanReborn.Optim.minimize_antitone' depends on axioms:
 -/
 #guard_msgs (whitespace := lax) in
 #print axioms SciLeanReborn.Optim.minimize_antitone
+
+/--
+info: 'SciLeanReborn.Optim.minimizeBFGS_converged' depends on axioms:
+[propext, Classical.choice, Quot.sound]
+-/
+#guard_msgs (whitespace := lax) in
+#print axioms SciLeanReborn.Optim.minimizeBFGS_converged
+
+/--
+info: 'SciLeanReborn.Optim.minimizeBFGS_f' depends on axioms:
+[propext, Classical.choice, Quot.sound]
+-/
+#guard_msgs (whitespace := lax) in
+#print axioms SciLeanReborn.Optim.minimizeBFGS_f
+
+/--
+info: 'SciLeanReborn.Optim.minimizeBFGS_antitone' depends on axioms:
+[propext, Classical.choice, Quot.sound]
+-/
+#guard_msgs (whitespace := lax) in
+#print axioms SciLeanReborn.Optim.minimizeBFGS_antitone
 
 /--
 info: 'SciLeanReborn.Optim.minimize_gradientDescent_fixed_eq' depends on axioms:
@@ -450,7 +471,7 @@ def SciLeanRebornTests.Optim.bfgsTests : IO Unit := do
   let lss : List (String × Optim.LineSearch Float) :=
     [("fixed 1", .fixed 1), ("backtracking", .backtracking), ("strongWolfe", .strongWolfe)]
   for (name, ls) in lss do
-    let r := Optim.minimize Examples.rosenbrock x0 (.bfgs ls) cfg
+    let r := Optim.minimizeBFGS Examples.rosenbrock x0 ls cfg
     IO.println s!"BFGS Rosenbrock {name}: status {repr r.status}, x ({r.x[0]}, {r.x[1]}), \
       {r.iterations} iterations, {r.evals} evaluations \
       (SciPy BFGS: 32 iterations, 39 evaluations at gtol 1e-5)"
@@ -462,15 +483,15 @@ def SciLeanRebornTests.Optim.bfgsTests : IO Unit := do
   -- the Armijo searches converge on Rosenbrock
   for (name, ls) in [("backtracking", Optim.LineSearch.backtracking),
       ("strongWolfe", .strongWolfe)] do
-    let r := Optim.minimize Examples.rosenbrock x0 (.bfgs ls) cfg
+    let r := Optim.minimizeBFGS Examples.rosenbrock x0 ls cfg
     expect s!"bfgs {name} converged" (r.status == .converged)
   -- `n = 5` quadratic, near-exact line search: at most `n + 1` iterations
   let q := SciLeanRebornTests.Optim.quad5
   let y0 : Float^[5] := 0
-  let exact := Optim.minimize q y0 (.bfgs (.strongWolfe (c₂ := 1e-6))) { gtol := 1e-8 }
+  let exact := Optim.minimizeBFGS q y0 (.strongWolfe (c₂ := 1e-6)) { gtol := 1e-8 }
   expect "bfgs quad5 exact status" (exact.status == .converged)
   expect "bfgs quad5 exact iterations" (exact.iterations ≤ 6)
-  let dflt := Optim.minimize q y0 (.bfgs .strongWolfe) { gtol := 1e-8 }
+  let dflt := Optim.minimizeBFGS q y0 .strongWolfe { gtol := 1e-8 }
   expect "bfgs quad5 default status" (dflt.status == .converged)
   IO.println s!"BFGS quadratic n = 5: c₂ = 1e-6: {exact.iterations} iterations, {exact.evals} \
     evaluations; c₂ = 0.9: {dflt.iterations} iterations, {dflt.evals} evaluations \
@@ -662,13 +683,13 @@ def SciLeanRebornTests.Optim.iterateRuns : List (String × SciLeanRebornTests.Op
   for (name, ls) in [("fixed 1", Optim.LineSearch.fixed 1), ("backtracking", .backtracking),
       ("strongWolfe", .strongWolfe)] do
     out := out ++ [(s!"bfgs rosenbrock {name}", SciLeanRebornTests.Optim.toRec
-      (Optim.minimize Examples.rosenbrock y0 (.bfgs ls) cfg))]
+      (Optim.minimizeBFGS Examples.rosenbrock y0 ls cfg))]
   let q5 := SciLeanRebornTests.Optim.quad5
   let z0 : Float^[5] := 0
   out := out ++ [("bfgs quad5 c₂ = 1e-6", SciLeanRebornTests.Optim.toRec
-      (Optim.minimize q5 z0 (.bfgs (.strongWolfe (c₂ := 1e-6))) { gtol := 1e-8 })),
+      (Optim.minimizeBFGS q5 z0 (.strongWolfe (c₂ := 1e-6)) { gtol := 1e-8 })),
     ("bfgs quad5 default", SciLeanRebornTests.Optim.toRec
-      (Optim.minimize q5 z0 (.bfgs .strongWolfe) { gtol := 1e-8 }))]
+      (Optim.minimizeBFGS q5 z0 .strongWolfe { gtol := 1e-8 }))]
   -- L-BFGS
   for memory in [0, 1, 10] do
     for (name, ls) in [("fixed 0.001", Optim.LineSearch.fixed 0.001), ("backtracking", .backtracking),

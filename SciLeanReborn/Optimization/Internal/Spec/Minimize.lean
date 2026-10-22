@@ -1,6 +1,7 @@
 module
 
 public import SciLeanReborn.Optimization.Types
+public import SciLeanReborn.Optimization.Internal.Impl.BFGS
 public import SciLeanReborn.Optimization.Internal.Impl.Minimize
 public import SciLeanReborn.Optimization.Internal.Spec.Defs
 public import SciLeanReborn.Optimization.Internal.Theory.LineSearch
@@ -33,17 +34,17 @@ theorem minimize_gradientDescent_eq (fg : ℝ^[I] → ℝ × ℝ^[I]) (x0 : ℝ^
         { x := x0, o := fg x0, mem := (), iterations := 0, evals := 1 } := by
   simp only [Impl.Optim.minimize, Impl.Optim.gradientDescent]
 
-/-- `Impl.Optim.minimize` with `.bfgs ls` is the descent loop with the BFGS memory.
+/-- `Impl.Optim.bfgs` (the body of `minimizeBFGS`) is the descent loop with the BFGS memory.
 Proof: routine (unfold). -/
 theorem minimize_bfgs_eq (fg : ℝ^[I] → ℝ × ℝ^[I]) (x0 : ℝ^[I]) (ls : LineSearch ℝ)
     (cfg : Config ℝ) :
-    Impl.Optim.minimize fg x0 (.bfgs ls) cfg =
+    Impl.Optim.bfgs fg x0 ls cfg =
       Impl.Optim.descentLoop fg Prod.fst Prod.snd
         (fun (m : Impl.Optim.BFGSMem ℝ I) _ o => some (-(m.H *ᵥ o.2)))
         (fun m x o x' o' => Impl.Optim.bfgsUpdate m x o.2 x' o'.2) ls cfg cfg.maxIter
         { x := x0, o := fg x0, mem := { H := Impl.Optim.scaledIdentity 1, fresh := true },
           iterations := 0, evals := 1 } := by
-  simp only [Impl.Optim.minimize, Impl.Optim.bfgs]
+  simp only [Impl.Optim.bfgs]
 
 /-- `Impl.Optim.minimize` with `.lbfgs memory ls` is the descent loop with the L-BFGS memory.
 Proof: routine (unfold). -/
@@ -58,8 +59,8 @@ theorem minimize_lbfgs_eq (fg : ℝ^[I] → ℝ × ℝ^[I]) (x0 : ℝ^[I]) (memo
           evals := 1 } := by
   simp only [Impl.Optim.minimize, Impl.Optim.lbfgs]
 
-/-- Every method of `Impl.Optim.minimize` is the generic descent loop `descentLoop` on the oracle
-`fg` with the value `Prod.fst` and the gradient `Prod.snd`, for some memory type, direction
+/-- Every method of `Impl.Optim.minimize` (BFGS, `Impl.Optim.bfgs`, is not a `Method`) is the
+generic descent loop `descentLoop` on the oracle `fg` with the value `Prod.fst` and the gradient `Prod.snd`, for some memory type, direction
 function, memory update and starting state, which stores `fg x0` and has no steps yet; the line
 search is that of the method.
 Proof: routine (by cases on the method; every branch is `rfl`). -/
@@ -77,17 +78,29 @@ theorem minimize_eq_descentLoop (fg : ℝ^[I] → ℝ × ℝ^[I]) (x0 : ℝ^[I])
     exact ⟨Unit, fun _ _ o => some (-o.2), fun m _ _ _ _ => m,
       { x := x0, o := fg x0, mem := (), iterations := 0, evals := 1 }, rfl, rfl, rfl,
       minimize_gradientDescent_eq fg x0 ls cfg⟩
-  | bfgs ls =>
-    exact ⟨Impl.Optim.BFGSMem ℝ I, fun (m : Impl.Optim.BFGSMem ℝ I) _ o => some (-(m.H *ᵥ o.2)),
-      fun m x o x' o' => Impl.Optim.bfgsUpdate m x o.2 x' o'.2,
-      { x := x0, o := fg x0, mem := { H := Impl.Optim.scaledIdentity 1, fresh := true },
-        iterations := 0, evals := 1 }, rfl, rfl, rfl, minimize_bfgs_eq fg x0 ls cfg⟩
   | lbfgs memory ls =>
     exact ⟨Impl.Optim.LBFGSMem ℝ (ℝ^[I]) memory,
       fun (m : Impl.Optim.LBFGSMem ℝ (ℝ^[I]) memory) _ o => some (Impl.Optim.lbfgsDirection m o.2),
       fun m x o x' o' => Impl.Optim.lbfgsUpdate m x o.2 x' o'.2,
       { x := x0, o := fg x0, mem := Impl.Optim.LBFGSMem.empty ℝ (ℝ^[I]) memory, iterations := 0,
         evals := 1 }, rfl, rfl, rfl, minimize_lbfgs_eq fg x0 memory ls cfg⟩
+
+/-- `Impl.Optim.bfgs` is the generic descent loop `descentLoop` on the oracle `fg`, in the form of
+`minimize_eq_descentLoop`: for some memory type, direction function, memory update and starting
+state, which stores `fg x0` and has no steps yet.
+Proof: routine (`minimize_bfgs_eq`). -/
+theorem bfgs_eq_descentLoop (fg : ℝ^[I] → ℝ × ℝ^[I]) (x0 : ℝ^[I]) (ls : LineSearch ℝ)
+    (cfg : Config ℝ) :
+    ∃ (M : Type) (dir : M → ℝ^[I] → ℝ × ℝ^[I] → Option (ℝ^[I]))
+      (upd : M → ℝ^[I] → ℝ × ℝ^[I] → ℝ^[I] → ℝ × ℝ^[I] → M)
+      (s0 : Impl.Optim.DescentState ℝ (ℝ^[I]) (ℝ × ℝ^[I]) M),
+      s0.x = x0 ∧ s0.o = fg s0.x ∧ s0.iterations = 0 ∧
+      Impl.Optim.bfgs fg x0 ls cfg =
+        Impl.Optim.descentLoop fg Prod.fst Prod.snd dir upd ls cfg cfg.maxIter s0 :=
+  ⟨Impl.Optim.BFGSMem ℝ I, fun (m : Impl.Optim.BFGSMem ℝ I) _ o => some (-(m.H *ᵥ o.2)),
+    fun m x o x' o' => Impl.Optim.bfgsUpdate m x o.2 x' o'.2,
+    { x := x0, o := fg x0, mem := { H := Impl.Optim.scaledIdentity 1, fresh := true },
+      iterations := 0, evals := 1 }, rfl, rfl, rfl, minimize_bfgs_eq fg x0 ls cfg⟩
 
 /-- A converged `minimize` with the `f`/`x` tests off has a small gradient. Proof: routine (every
 method is `descentLoop`, `minimize_eq_descentLoop`; then `descentLoop_converged`, whose `rnorm` is
@@ -131,6 +144,43 @@ theorem minimize_antitone (fg : ℝ^[I] → ℝ × ℝ^[I]) (x0 : ℝ^[I]) (meth
   rw [he]
   obtain ⟨xs, h0', hmono, hlast⟩ := descentLoop_antitone fg Prod.fst Prod.snd dir upd
     method.lineSearch cfg hls cfg.maxIter s0 ho h0
+  exact ⟨xs, h0'.trans hx0, hmono, hlast⟩
+
+/-- A converged `minimizeBFGS` with the `f`/`x` tests off has a small gradient. Proof: routine
+(`bfgs_eq_descentLoop`; then `descentLoop_converged`, whose `rnorm` is the norm by
+`rnorm_eq_norm_tensor`). -/
+theorem minimizeBFGS_converged (f : ℝ^[I] → ℝ) (x0 : ℝ^[I]) (ls : LineSearch ℝ) (cfg : Config ℝ)
+    (hf : cfg.ftol = 0) (hx : cfg.xtol = 0)
+    (h : (Impl.Optim.bfgs (fun x => (f x, gradient f x)) x0 ls cfg).status = .converged) :
+    ‖gradient f (Impl.Optim.bfgs (fun x => (f x, gradient f x)) x0 ls cfg).x‖ ≤ cfg.gtol := by
+  obtain ⟨M, dir, upd, s0, -, ho, -, he⟩ :=
+    bfgs_eq_descentLoop (fun x => (f x, gradient f x)) x0 ls cfg
+  rw [he] at h ⊢
+  rw [← Spec.LinearAlgebra.rnorm_eq_norm_tensor]
+  exact descentLoop_converged (fun x => (f x, gradient f x)) Prod.fst Prod.snd dir upd
+    ls cfg hf hx cfg.maxIter s0 ho h
+
+/-- `f` is reported at the point returned by `minimizeBFGS`. Proof: routine
+(`bfgs_eq_descentLoop`; then `descentLoop_f`). -/
+theorem minimizeBFGS_f (fg : ℝ^[I] → ℝ × ℝ^[I]) (x0 : ℝ^[I]) (ls : LineSearch ℝ)
+    (cfg : Config ℝ) :
+    (Impl.Optim.bfgs fg x0 ls cfg).f = (fg (Impl.Optim.bfgs fg x0 ls cfg).x).1 := by
+  obtain ⟨M, dir, upd, s0, -, ho, -, he⟩ := bfgs_eq_descentLoop fg x0 ls cfg
+  rw [he]
+  exact descentLoop_f fg Prod.fst Prod.snd dir upd ls cfg cfg.maxIter s0 ho
+
+/-- With an Armijo line search (`backtracking`, `strongWolfe`), `f` decreases monotonically along
+the iterates of `minimizeBFGS`, and the returned point is the last iterate. Proof: routine
+(`bfgs_eq_descentLoop`; then `descentLoop_antitone`, whose hypothesis `hls` rules out `.fixed`). -/
+theorem minimizeBFGS_antitone (fg : ℝ^[I] → ℝ × ℝ^[I]) (x0 : ℝ^[I]) (ls : LineSearch ℝ)
+    (cfg : Config ℝ) (hls : ls.Armijo) :
+    ∃ xs : ℕ → ℝ^[I], xs 0 = x0 ∧
+      (∀ k < (Impl.Optim.bfgs fg x0 ls cfg).iterations, (fg (xs (k + 1))).1 ≤ (fg (xs k)).1) ∧
+      (Impl.Optim.bfgs fg x0 ls cfg).x = xs (Impl.Optim.bfgs fg x0 ls cfg).iterations := by
+  obtain ⟨M, dir, upd, s0, hx0, ho, h0, he⟩ := bfgs_eq_descentLoop fg x0 ls cfg
+  rw [he]
+  obtain ⟨xs, h0', hmono, hlast⟩ := descentLoop_antitone fg Prod.fst Prod.snd dir upd
+    ls cfg hls cfg.maxIter s0 ho h0
   exact ⟨xs, h0'.trans hx0, hmono, hlast⟩
 
 /-- The gradient-descent step of `Optim.gdStep` is `x + α • (-∇f x)`.

@@ -72,7 +72,7 @@ catalogue has its `(entry, function)` pair.
 | `optim.1d` | `Optim.minimize1D` | `quad_plus_sin` | `a`, `b` | `Optim.minimize1D` | `optimize.minimize_scalar(method='bounded')` |
 | `optim.neldermead` | `Optim.nelderMead` | `rosenbrock` | `x0` (array), `step` | `Optim.nelderMead` | `optimize.minimize(method='Nelder-Mead')` with the same initial simplex |
 | `optim.gd` | `Optim.minimize.gradientDescent` | `quadratic` | `x0` (array) | `Optim.minimize (.gradientDescent .backtracking)` | none (`unsupported`) |
-| `optim.bfgs` | `Optim.minimize.bfgs` | `rosenbrock` | `x0` (array) | `Optim.minimize (.bfgs .strongWolfe)` | `optimize.minimize(method='BFGS')` with `jac` |
+| `optim.bfgs` | `Optim.minimizeBFGS` | `rosenbrock` | `x0` (array) | `Optim.minimizeBFGS .strongWolfe` | `optimize.minimize(method='BFGS')` with `jac` |
 | `optim.lbfgs` | `Optim.minimize.lbfgs` | `rosenbrock` | `x0` (array), `memory` | `Optim.minimize (.lbfgs memory .strongWolfe)` | `optimize.minimize(method='L-BFGS-B')` with `jac`, `maxcor = memory` |
 | `optim.lbfgs.large` | `Optim.minimize.lbfgs` | `rosenbrock_chain` | `n` (200), `memory` (10); `config.gtol`, `config.maxIter` | `Optim.minimize (.lbfgs memory .strongWolfe)` at `Float^[n]`, `n` a runtime value | `optimize.minimize(method='L-BFGS-B')` with `rosen`, `rosen_der`, `maxcor = memory` |
 | `optim.newton` | `Optim.minimizeNewton` | `rosenbrock` | `x0` (array) | `Optim.minimizeNewton` with the exact Hessian, `.backtracking` | `optimize.minimize(method='Newton-CG')` with `jac` and `hess` |

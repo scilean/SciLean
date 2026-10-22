@@ -905,7 +905,7 @@ CATALOGUE = {
     ("Interp.Interp2D.eval", "sin_sin_grid"): interp_grid2d,
     ("Optim.minimize1D", "quad_plus_sin"): optim_1d,
     ("Optim.nelderMead", "rosenbrock"): optim_neldermead,
-    ("Optim.minimize.bfgs", "rosenbrock"): optim_bfgs,
+    ("Optim.minimizeBFGS", "rosenbrock"): optim_bfgs,
     ("Optim.minimize.lbfgs", "rosenbrock"): optim_lbfgs,
     ("Optim.minimize.lbfgs", "rosenbrock_chain"): optim_lbfgs_large,
     ("Optim.minimizeNewton", "rosenbrock"): optim_newton,

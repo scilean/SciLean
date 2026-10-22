@@ -1007,6 +1007,31 @@ not fixable in this library without giving up the generic `Inner`/`Axpy` contrac
 flat special case would be a twin), so it is recorded as NumLean gap N27 in `design.md` §12 and
 left. At `n = 200` the per-element work dominates and the version is faster.
 
+### Phase 6 s6: the split of `Method`
+
+`Method R` has exactly `gradientDescent` and `lbfgs`; `.bfgs` is the entry point
+`Optim.minimizeBFGS fg x0 ls cfg` at `R^[I]` (`Optimization/Basic.lean`, body `Impl.Optim.bfgs`,
+default `ls := .strongWolfe`). `Impl.Optim.minimize` dispatches the two methods;
+`Spec.Optim.minimize_bfgs_eq` is the unfolding lemma of `Impl.Optim.bfgs`, and
+`minimize_eq_descentLoop` has no `bfgs` case. So that the split loses no guarantee of the former
+`.bfgs` calls, `Optimization/Spec.lean` has `minimizeBFGS_converged`, `minimizeBFGS_f` and
+`minimizeBFGS_antitone` (hypothesis `ls.Armijo`) at `ℝ^[I]`, the statements of `minimize_converged`,
+`minimize_f` and `minimize_antitone` with `method` replaced by `ls`; they are one-line delegations to
+`Spec.Optim.minimizeBFGS_*`, which are built from the new `Spec.Optim.bfgs_eq_descentLoop` and
+`descentLoop_converged`, `descentLoop_f`, `descentLoop_antitone`. Their `#print axioms` checks are in
+`SciLeanRebornTests/Optimization.lean` (the standard three). `Optimization/Basic.lean` and
+`Internal/Spec/Minimize.lean` now import `Impl/BFGS.lean` themselves, since `Impl/Minimize.lean` no
+longer does.
+
+Call sites changed: `bfgsTests`, the s1 record and the '## BFGS' docstring section of
+`SciLeanRebornTests/Optimization.lean` (`Optim.minimizeBFGS f x0 ls cfg`; the record is unchanged),
+the bench row (`Bench.lean`: `Optim.minimizeBFGS rosenbrockFg x0 .strongWolfe cfg`). The bench key is
+renamed from `Optim.minimize.bfgs` to `Optim.minimizeBFGS` in `Bench.lean`, `optim.bfgs.json`,
+`run_scipy.py` and the `bench/README.md` row (like `Optim.minimizeNewton`). `Examples.lean` has no
+`.bfgs` call. `comparison.json`, `COMPARISON.md` and `docs/index.html` still say
+`Optim.minimize (.bfgs ls)`: they are for Phase 7. The skeleton keeps its own `Skeleton.Optim.Method`
+and `minimizeBFGS`, which compile unchanged.
+
 ## Phase 7: Examples, documentation, benchmarks, downstream notes
 
 - Documentation leftovers of Phase 3 (public files, so a `decision` for the documentation pass):

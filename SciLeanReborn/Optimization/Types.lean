@@ -25,15 +25,14 @@ inductive LineSearch (R : Type) {Rs : Type} [RealModelOps R Rs] where
   `φ α ≤ φ 0 + c₁ α φ' 0` holds. -/
   | backtracking (c₁ : R := 1e-4) (ρ : R := 0.5)
   /-- Strong Wolfe conditions (Armijo and `|φ' α| ≤ c₂ |φ' 0|`), bracketing and zoom
-  (Nocedal–Wright, Algorithms 3.5 and 3.6). Required by `bfgs`/`lbfgs` for positive curvature. -/
+  (Nocedal–Wright, Algorithms 3.5 and 3.6). Required by `minimizeBFGS` and `lbfgs` for positive curvature. -/
   | strongWolfe (c₁ : R := 1e-4) (c₂ : R := 0.9)
 
-/-- First-order methods for `minimize`. -/
+/-- First-order methods for `minimize`. BFGS, which keeps a dense inverse-Hessian approximation
+and needs the components of the point, is not a `Method`: it is the entry point `minimizeBFGS`. -/
 inductive Method (R : Type) {Rs : Type} [RealModelOps R Rs] where
   /-- Steepest descent. -/
   | gradientDescent (ls : LineSearch R := .backtracking)
-  /-- BFGS with a dense inverse-Hessian approximation (`O(n²)` memory). -/
-  | bfgs (ls : LineSearch R := .strongWolfe)
   /-- Limited-memory BFGS keeping the last `memory` pairs (two-loop recursion). -/
   | lbfgs (memory : ℕ := 10) (ls : LineSearch R := .strongWolfe)
 
@@ -51,7 +50,7 @@ namespace Method
 
 /-- The line search a method uses. -/
 def lineSearch : Method R → LineSearch R
-  | .gradientDescent ls | .bfgs ls | .lbfgs _ ls => ls
+  | .gradientDescent ls | .lbfgs _ ls => ls
 
 end Method
 

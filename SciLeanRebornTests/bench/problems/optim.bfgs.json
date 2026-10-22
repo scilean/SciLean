@@ -1,6 +1,6 @@
 {
   "id": "optim.bfgs",
-  "entry": "Optim.minimize.bfgs",
+  "entry": "Optim.minimizeBFGS",
   "function": "rosenbrock",
   "args": {"x0": [-1.2, 1.0]},
   "config": {"gtol": 1e-08, "maxIter": 1000},

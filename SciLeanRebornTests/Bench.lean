@@ -15,8 +15,8 @@ The catalogue holds the five root-finding rows (`Roots.bisection`, `Roots.brent`
 and the five quadrature rows (`Quad.integrate` on `exp_neg_sq` and `moments`, `Quad.integrateOn`
 on the whole line, `Quad.Rule.gaussLegendre`, `Quad.Rule.composite`) and the four interpolation rows
 (`Interp.interp1D` with `linear`, `cubicSpline` and `lagrange`, `Interp.Interp2D.eval`), and the seven
-optimization rows (`Optim.minimize1D` on `quad_plus_sin`, `Optim.nelderMead`, `Optim.minimize` with
-`.bfgs` and `.lbfgs` (also on the 200-dimensional extended Rosenbrock function) and
+optimization rows (`Optim.minimize1D` on `quad_plus_sin`, `Optim.nelderMead`, `Optim.minimizeBFGS`, `Optim.minimize`
+with `.lbfgs` (also on the 200-dimensional extended Rosenbrock function) and
 `Optim.minimizeNewton` on Rosenbrock, `Optim.minimize` with
 `.gradientDescent` on a convex quadratic), the ODE rows (`ODE.solve` with `.dopri5` on
 `lotka_volterra`, `van_der_pol` and `decay`, `ODE.solveFinalInPlace` with `.dopri5` and an in-place
@@ -1042,9 +1042,9 @@ def catalogue : List ((String × String) × (Problem → IO Measurement)) :=
       let cfg := getOptimConfig p
       timeMinimize2 p fun x0 =>
         Optim.minimize quadratic2Fg x0 (.gradientDescent .backtracking) cfg)
-  , (("Optim.minimize.bfgs", "rosenbrock"), fun p => do
+  , (("Optim.minimizeBFGS", "rosenbrock"), fun p => do
       let cfg := getOptimConfig p
-      timeMinimize2 p fun x0 => Optim.minimize rosenbrockFg x0 (.bfgs .strongWolfe) cfg)
+      timeMinimize2 p fun x0 => Optim.minimizeBFGS rosenbrockFg x0 .strongWolfe cfg)
   , (("Optim.minimize.lbfgs", "rosenbrock"), fun p => do
       let memory ← getNat p.args "memory"
       let cfg := getOptimConfig p
