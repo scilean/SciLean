@@ -30,24 +30,24 @@ open NumLean SciLeanReborn.ODE
 open SciLeanReborn.Spec.LinearAlgebra
 open SciLeanReborn.Impl.LinearAlgebra (rlt req)
 
-variable {I : Type} {nI : ℕ} [IndexType I nI]
+variable {X : Type} {n : ℕ} [HasFlatRepr X (Array ℝ) n]
 
-/-- The weighted RMS error norm is nonnegative (`ROps.sqrt` at `ℝ` is `Real.sqrt`, nonnegative
-also for a negative argument). Proof: routine. -/
-theorem wrmsNorm_nonneg (rtol atol : ℝ) (x x' e : ℝ^[I]) :
+/-- The weighted RMS error norm is nonnegative at every state `X` with flat storage (`ROps.sqrt` at `ℝ`
+is `Real.sqrt`, nonnegative also for a negative argument). Proof: routine. -/
+theorem wrmsNorm_nonneg (rtol atol : ℝ) (x x' e : X) :
     0 ≤ Impl.ODE.wrmsNorm rtol atol x x' e := by
   unfold Impl.ODE.wrmsNorm
   split
   · exact le_rfl
   · exact Real.sqrt_nonneg _
 
-/-- The public `errorNorm` at `ℝ^[I]` with the default norm is `Impl.ODE.wrmsNorm`. Proof: `rfl`
+/-- The public `errorNorm` with the default norm of a state with flat storage is `Impl.ODE.wrmsNorm`. Proof: `rfl`
 (`ErrorNorm.Default` is `ErrorNorm.wrms` there). -/
-theorem errorNorm_eq (cfg : Config ℝ) (x x' e : ℝ^[I]) :
+theorem errorNorm_eq (cfg : Config ℝ) (x x' e : X) :
     errorNorm cfg x x' e = Impl.ODE.wrmsNorm cfg.rtol cfg.atol x x' e := rfl
 
 /-- The default error norm is nonnegative. Proof: routine (`errorNorm_eq`, `wrmsNorm_nonneg`). -/
-theorem errorNorm_nonneg (cfg : Config ℝ) (x x' e : ℝ^[I]) : 0 ≤ errorNorm cfg x x' e := by
+theorem errorNorm_nonneg (cfg : Config ℝ) (x x' e : X) : 0 ≤ errorNorm cfg x x' e := by
   rw [errorNorm_eq]
   exact wrmsNorm_nonneg _ _ _ _ _
 
@@ -72,11 +72,12 @@ theorem capStep_initStep_pos (cfg : Config ℝ) (h : cfg.initStep ≠ 0) :
 /-- The initial step is positive for `t0 ≠ t1`, for every error norm: `h0` is `1e-6` or
 `0.01 d0 / d1` with `d0, d1 ≥ 1e-5`, and `min h0 |t1 − t0| > 0`; `h1` is `max 1e-6 …` when
 `max d1 d2 ≤ 0` and otherwise a positive real power (its base `0.01 / max d1 d2` has a positive
-denominator); and `capStep` keeps positivity. No sign of the norm is needed.
+denominator); and `capStep` keeps positivity. No sign of the norm is needed, and the state is a
+general `Y`: the result is a scalar, so the copy needs no law.
 Proof: routine (`Real.rpow_pos_of_pos`, `capStep_pos`). -/
-theorem initialStep_pos (f : ℝ → ℝ^[I] → ℝ^[I] → ℝ^[I]) (cfg : Config ℝ)
-    (errNorm : ErrorNorm ℝ (ℝ^[I])) (q : ℕ)
-    (t0 t1 : ℝ) (ht : t0 ≠ t1) (x0 f0 arg err : ℝ^[I]) :
+theorem initialStep_pos {Y : Type} [AddCommGroup Y] [Module ℝ Y] [Axpy ℝ Y] [CopyInto Y]
+    (f : ℝ → Y → Y → Y) (cfg : Config ℝ) (errNorm : ErrorNorm ℝ Y) (q : ℕ)
+    (t0 t1 : ℝ) (ht : t0 ≠ t1) (x0 f0 arg err : Y) :
     0 < (Impl.ODE.initialStep f cfg errNorm q t0 t1 x0 f0 arg err).1 := by
   have hspan : 0 < |t1 - t0| := abs_pos.mpr (sub_ne_zero.mpr ht.symm)
   unfold Impl.ODE.initialStep

@@ -670,6 +670,17 @@ and 10000 steps +4 kB; adaptive 464 steps +4 kB and 4812 steps +4 kB; storing co
   `Spec/Attempt.lean`, `Spec/Adaptive.lean` and the FinDiff `SSP.lean`/`Harten.lean` needed no
   change. At `ℂ^[I]` there is no `Axpy ℝ (ℂ^[I])`, so the statements do not apply. The eleven
   statements depend only on `propext`, `Classical.choice`, `Quot.sound` (`#guard_msgs`).
+- **Spec at a general `X`: the attempt kernels and the step size control (s10, Internal only).**
+  `Spec/Attempt.lean` (`thStages`, `thStep`, `thStages_zero`, `thStages_last`, `embeddedEstimate_eq`,
+  `attemptEmbedded_eq`, `attemptEmbedded_fsal`, `stepErrorEmbedded_eq`, `attemptEmbedded_contract`,
+  `swapFirst_eq`, `attemptDoubling_eq`, `attemptDoubling_fsal`, `attemptDoubling_contract`) is at the
+  recipe's `{X} [AddCommGroup X] [Module ℝ X] [Axpy ℝ X] [LawfulAxpy ℝ X]` with the kernels'
+  `[CopyInto X] [LawfulCopyInto X]`. `Spec/Control.lean`: `initialStep_pos` is at a general `Y`
+  (`[AddCommGroup Y] [Module ℝ Y] [Axpy ℝ Y] [CopyInto Y]`, no law, any `errNorm`); `wrmsNorm_nonneg`,
+  `errorNorm_eq` and `errorNorm_nonneg` are at any `X` with `[HasFlatRepr X (Array ℝ) n]`; the scalar
+  lemmas (`capStep_pos`, `capStep_initStep_pos`, `stepFactor_ge`, `stepFactor_pos`, `stepDir_*`) have
+  no state. `Spec/Adaptive.lean`, `Spec/Event.lean` and `Spec/Dense.lean` instantiate them at `ℝ^[I]`
+  unchanged, and no public file changed.
 
 ## Phase 5: Implicit ODE skeleton, Newton–Krylov, FD JVP on `X`
 

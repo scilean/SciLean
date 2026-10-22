@@ -7,7 +7,11 @@ public import SciLeanReborn.ODE.Internal.Spec.Vec
 public import SciLeanReborn.LinearAlgebra.Internal.Spec.Scalar
 
 /-!
-# Spec: the attempt kernels at `ℝ`
+# Spec: the attempt kernels at `ℝ`, for a general state `X`
+
+The state is a general `X` with `[AddCommGroup X] [Module ℝ X] [Axpy ℝ X] [LawfulAxpy ℝ X]` and the
+kernels' `[CopyInto X] [LawfulCopyInto X]` (the Phase 4 recipe); the adaptive Spec instantiates the
+lemmas at `ℝ^[I]`.
 
 The in-place kernels of `Impl/Attempt.lean` compute the Theory step and its error estimate.
 
@@ -36,7 +40,7 @@ namespace SciLeanReborn.Spec.ODE
 
 open NumLean SciLeanReborn.ODE
 
-variable {I : Type} {nI : ℕ} [IndexType I nI]
+variable {X : Type} [AddCommGroup X] [Module ℝ X] [Axpy ℝ X] [LawfulAxpy ℝ X]
 
 /-! ### Loops over `a...m` -/
 
@@ -168,21 +172,22 @@ theorem fsalReady_spec {s : ℕ} (tab : Tableau ℝ s) (h : Impl.ODE.fsalReady t
 
 /-- The Theory stages `rkStages` at the coefficients of the tableau `tab` (the coefficients enter
 as plain functions, GAP(N14)). -/
-noncomputable abbrev thStages {s : ℕ} (tab : Tableau ℝ s) (fp : ℝ → ℝ^[I] → ℝ^[I]) (t h : ℝ)
-    (x : ℝ^[I]) (j : Fin s) : ℝ^[I] :=
+noncomputable abbrev thStages {s : ℕ} (tab : Tableau ℝ s) (fp : ℝ → X → X) (t h : ℝ)
+    (x : X) (j : Fin s) : X :=
   Theory.ODE.rkStages (fun i j => tab.a[i, j]) (fun i => tab.c[i]) fp t h x j
 
 /-- The Theory step `rkStep` at the coefficients of the tableau `tab`. -/
-noncomputable abbrev thStep {s : ℕ} (tab : Tableau ℝ s) (fp : ℝ → ℝ^[I] → ℝ^[I]) (t h : ℝ)
-    (x : ℝ^[I]) : ℝ^[I] :=
+noncomputable abbrev thStep {s : ℕ} (tab : Tableau ℝ s) (fp : ℝ → X → X) (t h : ℝ)
+    (x : X) : X :=
   Theory.ODE.rkStep (fun i j : Fin s => tab.a[i, j]) (fun i : Fin s => tab.b[i])
     (fun i : Fin s => tab.c[i]) fp t h x
 
+omit [Axpy ℝ X] [LawfulAxpy ℝ X] in
 /-- With `c₀ = 0` the first Theory stage is `fp t x`, whatever the step `h`: the reused stage 0 of
 an attempt is the right one for the full step and for the half steps.
 Proof: routine (`rkStages_eq`; the sum over the stages before stage `0` is empty). -/
-theorem thStages_zero {s : ℕ} (tab : Tableau ℝ s) (fp : ℝ → ℝ^[I] → ℝ^[I]) (hs : 0 < s)
-    (hc : tab.c[(⟨0, hs⟩ : Fin s)] = 0) (t h : ℝ) (x : ℝ^[I]) :
+theorem thStages_zero {s : ℕ} (tab : Tableau ℝ s) (fp : ℝ → X → X) (hs : 0 < s)
+    (hc : tab.c[(⟨0, hs⟩ : Fin s)] = 0) (t h : ℝ) (x : X) :
     thStages tab fp t h x ⟨0, hs⟩ = fp t x := by
   have hempty : Finset.univ.filter (· < (⟨0, hs⟩ : Fin s)) = ∅ := by
     ext j; simp [Fin.lt_def]
@@ -190,13 +195,14 @@ theorem thStages_zero {s : ℕ} (tab : Tableau ℝ s) (fp : ℝ → ℝ^[I] → 
   rw [Theory.ODE.rkStages_eq]
   simp only [hempty, Finset.sum_empty, smul_zero, add_zero, hc, zero_mul]
 
+omit [Axpy ℝ X] [LawfulAxpy ℝ X] in
 /-- With the FSAL shape (`c_{s-1} = 1`, `b_{s-1} = 0`, last row of `a` below the diagonal equal to
 `b`) the last Theory stage is `fp (t + h)` of the Theory step.
 Proof: routine (`rkStages_eq`, `Finset.sum_filter_add_sum_filter_not`). -/
-theorem thStages_last {s : ℕ} (tab : Tableau ℝ s) (fp : ℝ → ℝ^[I] → ℝ^[I]) (hs : 0 < s)
+theorem thStages_last {s : ℕ} (tab : Tableau ℝ s) (fp : ℝ → X → X) (hs : 0 < s)
     (hc : tab.c[(⟨s - 1, by omega⟩ : Fin s)] = 1) (hb : tab.b[(⟨s - 1, by omega⟩ : Fin s)] = 0)
     (ha : ∀ j : Fin s, j.val < s - 1 → tab.a[(⟨s - 1, by omega⟩ : Fin s), j] = tab.b[j])
-    (t h : ℝ) (x : ℝ^[I]) :
+    (t h : ℝ) (x : X) :
     thStages tab fp t h x ⟨s - 1, by omega⟩ = fp (t + h) (thStep tab fp t h x) := by
   have key : ∑ j ∈ Finset.univ.filter (fun j : Fin s => j < (⟨s - 1, by omega⟩ : Fin s)),
       tab.a[(⟨s - 1, by omega⟩ : Fin s), j] • thStages tab fp t h x j =
@@ -227,20 +233,20 @@ theorem thStages_last {s : ℕ} (tab : Tableau ℝ s) (fp : ℝ → ℝ^[I] → 
 /-! ### The embedded kernel -/
 
 /-- The embedded estimate buffer holds `h • ∑ᵢ eᵢ • ksᵢ`, whatever `err` held (for `s = 0` it is
-`x - x = 0`). Proof: routine (`copyInto_eq`, `axpy_eq`, `forAllIn'_add_sum_from` over `1...s`,
+`x - x = 0`). Proof: routine (`LawfulCopyInto.copyInto_eq`, `axpy_eq_add_smul`, `forAllIn'_add_sum_from` over `1...s`,
 `Finset.sum_eq_sum_Ico_succ_bot`). -/
-theorem embeddedEstimate_eq {s : ℕ} (e : ℝ^[s]) (h : ℝ) (ks : Vector (ℝ^[I]) s) (x err : ℝ^[I]) :
+theorem embeddedEstimate_eq [CopyInto X] [LawfulCopyInto X] {s : ℕ} (e : ℝ^[s]) (h : ℝ) (ks : Vector X s) (x err : X) :
     Impl.ODE.embeddedEstimate e h ks x err = h • ∑ i : Fin s, e[i] • ks[i] := by
   unfold Impl.ODE.embeddedEstimate
   split
   · rename_i hs
     simp only [Id.run, pure, bind]
-    rw [copyInto_eq]
+    rw [LawfulCopyInto.copyInto_eq]
     refine (forAllIn'_add_sum_from 1 s ((h * e.get ⟨0, hs⟩) • ks[0])
       (fun j => if hj : j < s then (h * e.get ⟨j, hj⟩) • ks[j] else 0) _ ?_).trans ?_
     · intro j hj acc
       have hj' : j < s := (Std.Rco.mem_iff.mp hj).2
-      simp only [hj', dite_true, axpy_eq]
+      simp only [hj', dite_true, axpy_eq_add_smul]
     have hsum : ∑ j ∈ Finset.range s, (if hj : j < s then (h * e.get ⟨j, hj⟩) • ks[j] else 0) =
         h • ∑ i : Fin s, e[i] • ks[i] := by
       rw [Finset.sum_range, Finset.smul_sum]
@@ -250,7 +256,7 @@ theorem embeddedEstimate_eq {s : ℕ} (e : ℝ^[s]) (h : ℝ) (ks : Vector (ℝ^
   · rename_i hs
     have h0 : s = 0 := by omega
     subst h0
-    rw [axpy_eq, copyInto_eq]
+    rw [axpy_eq_add_smul, LawfulCopyInto.copyInto_eq]
     simp
 
 /-- The embedded kernel computes the Theory stages, the Theory step and the estimate
@@ -258,10 +264,10 @@ theorem embeddedEstimate_eq {s : ℕ} (e : ℝ^[s]) (h : ℝ) (ks : Vector (ℝ^
 all are, the candidate is `rkStep` at the coefficients of `tab`, and the estimate is
 `h • ∑ᵢ eᵢ • rkStages … i`, for an in-place `f` that computes `fp`.
 Proof: routine (`stages_eq`, `combine_eq`, `embeddedEstimate_eq`, as `stepWith_eq_rkStep`). -/
-theorem attemptEmbedded_eq {s : ℕ} (tab : Tableau ℝ s) (e : ℝ^[s])
-    (f : ℝ → ℝ^[I] → ℝ^[I] → ℝ^[I]) (fp : ℝ → ℝ^[I] → ℝ^[I])
-    (hf : ∀ t x dx, f t x dx = fp t x) (t h : ℝ) (x : ℝ^[I]) (i0 : ℕ)
-    (ks : Vector (ℝ^[I]) s) (arg err : ℝ^[I])
+theorem attemptEmbedded_eq [CopyInto X] [LawfulCopyInto X] {s : ℕ} (tab : Tableau ℝ s) (e : ℝ^[s])
+    (f : ℝ → X → X → X) (fp : ℝ → X → X)
+    (hf : ∀ t x dx, f t x dx = fp t x) (t h : ℝ) (x : X) (i0 : ℕ)
+    (ks : Vector X s) (arg err : X)
     (hks : ∀ j : Fin s, j.val < i0 → ks[(j : ℕ)] = thStages tab fp t h x j) :
     let r := Impl.ODE.attemptEmbedded tab e f t h x i0 ks arg err
     (∀ j : Fin s, r.1[(j : ℕ)] = thStages tab fp t h x j) ∧ r.2.1 = thStep tab fp t h x ∧
@@ -287,10 +293,10 @@ is `fp (t + h)` of the candidate `x'`, because its stage argument is `x'` (`a_{s
 `b_{s-1} = 0`, `c_{s-1} = 1`, read off the run-time test by `fsalReady_spec`; nothing is assumed
 about the coefficients of any method).
 Proof: routine (`attemptEmbedded_eq`, `thStages_last`). -/
-theorem attemptEmbedded_fsal {s : ℕ} (tab : Tableau ℝ s) (e : ℝ^[s])
-    (f : ℝ → ℝ^[I] → ℝ^[I] → ℝ^[I]) (fp : ℝ → ℝ^[I] → ℝ^[I])
-    (hf : ∀ t x dx, f t x dx = fp t x) (t h : ℝ) (x : ℝ^[I]) (i0 : ℕ)
-    (ks : Vector (ℝ^[I]) s) (arg err : ℝ^[I])
+theorem attemptEmbedded_fsal [CopyInto X] [LawfulCopyInto X] {s : ℕ} (tab : Tableau ℝ s) (e : ℝ^[s])
+    (f : ℝ → X → X → X) (fp : ℝ → X → X)
+    (hf : ∀ t x dx, f t x dx = fp t x) (t h : ℝ) (x : X) (i0 : ℕ)
+    (ks : Vector X s) (arg err : X)
     (hks : ∀ j : Fin s, j.val < i0 → ks[(j : ℕ)] = thStages tab fp t h x j)
     (hfsal : Impl.ODE.fsalReady tab = true) (hs : 0 < s) :
     let r := Impl.ODE.attemptEmbedded tab e f t h x i0 ks arg err
@@ -303,9 +309,9 @@ theorem attemptEmbedded_fsal {s : ℕ} (tab : Tableau ℝ s) (e : ℝ^[s])
 
 /-- The embedded error estimate of the one-shot `stepErrorEmbedded` is `h • ∑ᵢ (b − b̂)ᵢ • kᵢ` of
 the Theory stages. Proof: routine (`stages_eq` from `i0 = 0`, `combine_eq`). -/
-theorem stepErrorEmbedded_eq [CopyInto (ℝ^[I])] [LawfulCopyInto (ℝ^[I])] {s : ℕ} (tab : Tableau ℝ s) (bh : ℝ^[s])
-    (f : ℝ → ℝ^[I] → ℝ^[I] → ℝ^[I]) (fp : ℝ → ℝ^[I] → ℝ^[I])
-    (hf : ∀ t x dx, f t x dx = fp t x) (t h : ℝ) (x : ℝ^[I]) :
+theorem stepErrorEmbedded_eq [CopyInto X] [LawfulCopyInto X] {s : ℕ} (tab : Tableau ℝ s) (bh : ℝ^[s])
+    (f : ℝ → X → X → X) (fp : ℝ → X → X)
+    (hf : ∀ t x dx, f t x dx = fp t x) (t h : ℝ) (x : X) :
     Impl.ODE.stepErrorEmbedded tab bh f t h x =
       h • ∑ i : Fin s, (tab.b - bh)[i] • thStages tab fp t h x i := by
   have hk := stages_eq tab f fp hf t h x 0 (Vector.replicate s 0) 0
@@ -326,11 +332,11 @@ and then `ks[0] = fp t x`): the candidate is `Impl.ODE.step`, the estimate is
 `fp (t + h)` of the candidate.
 Proof: routine (`attemptEmbedded_eq`, `step_eq_rkStep`, `stepErrorEmbedded_eq`, `thStages_zero`,
 `attemptEmbedded_fsal`). -/
-theorem attemptEmbedded_contract (method : Method ℝ) (bh : ℝ^[method.stages])
+theorem attemptEmbedded_contract [CopyInto X] [LawfulCopyInto X] (method : Method ℝ) (bh : ℝ^[method.stages])
     (hbh : method.tableau.bHat = some bh) (e : ℝ^[method.stages])
-    (he : e = method.tableau.b - bh) (f : ℝ → ℝ^[I] → ℝ^[I] → ℝ^[I])
-    (fp : ℝ → ℝ^[I] → ℝ^[I]) (hf : ∀ t x dx, f t x dx = fp t x) (t h : ℝ) (x : ℝ^[I])
-    (ks : Vector (ℝ^[I]) method.stages) (arg err : ℝ^[I]) (reuse : Bool)
+    (he : e = method.tableau.b - bh) (f : ℝ → X → X → X)
+    (fp : ℝ → X → X) (hf : ∀ t x dx, f t x dx = fp t x) (t h : ℝ) (x : X)
+    (ks : Vector X method.stages) (arg err : X) (reuse : Bool)
     (hreuse : Impl.ODE.firstStageIsDerivative method.tableau = reuse)
     (hks0 : reuse = true → ∀ hs : 0 < method.stages, ks[0]'hs = fp t x) :
     let r := Impl.ODE.attemptEmbedded method.tableau e f t h x (if reuse then 1 else 0) ks arg err
@@ -355,8 +361,8 @@ theorem attemptEmbedded_contract (method : Method ℝ) (bh : ℝ^[method.stages]
   refine ⟨hx.trans (step_eq_rkStep method fp t h x).symm, ?_, ?_, ?_⟩
   · rw [hee, he]
     simp only [Impl.ODE.stepError, hbh]
-    let : CopyInto (ℝ^[I]) := Impl.ODE.copyByValue
-    have : LawfulCopyInto (ℝ^[I]) := copyByValue_lawful _
+    let : CopyInto X := Impl.ODE.copyByValue
+    have : LawfulCopyInto (X) := copyByValue_lawful _
     exact (stepErrorEmbedded_eq method.tableau bh _ fp (fun _ _ _ => rfl) t h x).symm
   · intro hr hs
     obtain ⟨_, hc⟩ := firstStageIsDerivative_spec method.tableau (hreuse.trans hr)
@@ -368,9 +374,10 @@ theorem attemptEmbedded_contract (method : Method ℝ) (bh : ℝ^[method.stages]
 
 /-! ### The step doubling kernel -/
 
+omit [AddCommGroup X] [Module ℝ X] [Axpy ℝ X] [LawfulAxpy ℝ X] in
 /-- `swapFirst` returns the old first buffer and the vector with the new one in its place (for
 `s = 0` the vector is unchanged). Proof: routine (`vector_swapAt_eq`). -/
-theorem swapFirst_eq {s : ℕ} (ks : Vector (ℝ^[I]) s) (v : ℝ^[I]) :
+theorem swapFirst_eq {s : ℕ} (ks : Vector X s) (v : X) :
     Impl.ODE.swapFirst ks v =
       if hs : 0 < s then (ks[0]'hs, ks.set 0 v hs) else (v, ks) := by
   unfold Impl.ODE.swapFirst
@@ -388,10 +395,10 @@ half step). The returned stages are the stages of the full step, so with `reuse`
 Proof: routine (the five `stages`/`combine`/`addCombination` calls one after the other by
 `stages_eq`, `combine_eq`, `addCombination_eq`; the swaps of `ks[0]` with `aux` only park stage 0
 and are undone). -/
-theorem attemptDoubling_eq {s : ℕ} (tab : Tableau ℝ s) (fac : ℝ)
-    (f : ℝ → ℝ^[I] → ℝ^[I] → ℝ^[I]) (fp : ℝ → ℝ^[I] → ℝ^[I])
-    (hf : ∀ t x dx, f t x dx = fp t x) (t h : ℝ) (x : ℝ^[I]) (reuse : Bool)
-    (ks : Vector (ℝ^[I]) s) (arg err aux : ℝ^[I])
+theorem attemptDoubling_eq [CopyInto X] [LawfulCopyInto X] {s : ℕ} (tab : Tableau ℝ s) (fac : ℝ)
+    (f : ℝ → X → X → X) (fp : ℝ → X → X)
+    (hf : ∀ t x dx, f t x dx = fp t x) (t h : ℝ) (x : X) (reuse : Bool)
+    (ks : Vector X s) (arg err aux : X)
     (hreuse : reuse = true → ∀ hs : 0 < s, tab.c[(⟨0, hs⟩ : Fin s)] = 0 ∧ ks[0]'hs = fp t x) :
     let r := Impl.ODE.attemptDoubling tab fac f t h x reuse ks arg err aux
     (∀ j : Fin s, r.1[(j : ℕ)] = thStages tab fp t h x j) ∧ r.2.1 = thStep tab fp t h x ∧
@@ -461,19 +468,19 @@ theorem attemptDoubling_eq {s : ℕ} (tab : Tableau ℝ s) (fac : ℝ)
     congr 3
     funext i
     rw [Fin.getElem_fin, show S5.1[(i : ℕ)] = thStages tab fp t h x i from f6 i]
-  generalize hX : Impl.ODE.combine tab.b h S5.1 x S5.2 = X at f7 ⊢
+  generalize hX : Impl.ODE.combine tab.b h S5.1 x S5.2 = Xc at f7 ⊢
   refine ⟨f6, f7, ?_⟩
-  simp only [axpy_eq]
+  simp only [axpy_eq_add_smul]
   rw [f7, f5, f2]
 
 /-- The FSAL post-condition of the step doubling kernel: when `fsalReady tab`, the last returned
 stage is `fp (t + h)` of the candidate, because the returned stages are those of the full step
 (read off the run-time test by `fsalReady_spec`, as for `attemptEmbedded_fsal`).
 Proof: routine (`attemptDoubling_eq`, `thStages_last`). -/
-theorem attemptDoubling_fsal {s : ℕ} (tab : Tableau ℝ s) (fac : ℝ)
-    (f : ℝ → ℝ^[I] → ℝ^[I] → ℝ^[I]) (fp : ℝ → ℝ^[I] → ℝ^[I])
-    (hf : ∀ t x dx, f t x dx = fp t x) (t h : ℝ) (x : ℝ^[I]) (reuse : Bool)
-    (ks : Vector (ℝ^[I]) s) (arg err aux : ℝ^[I])
+theorem attemptDoubling_fsal [CopyInto X] [LawfulCopyInto X] {s : ℕ} (tab : Tableau ℝ s) (fac : ℝ)
+    (f : ℝ → X → X → X) (fp : ℝ → X → X)
+    (hf : ∀ t x dx, f t x dx = fp t x) (t h : ℝ) (x : X) (reuse : Bool)
+    (ks : Vector X s) (arg err aux : X)
     (hreuse : reuse = true → ∀ hs : 0 < s, tab.c[(⟨0, hs⟩ : Fin s)] = 0 ∧ ks[0]'hs = fp t x)
     (hfsal : Impl.ODE.fsalReady tab = true) (hs : 0 < s) :
     let r := Impl.ODE.attemptDoubling tab fac f t h x reuse ks arg err aux
@@ -490,12 +497,12 @@ theorem attemptDoubling_fsal {s : ℕ} (tab : Tableau ℝ s) (fac : ℝ)
 `reuse` the first-stage test `firstStageIsDerivative` (then `ks[0] = fp t x`): the candidate is
 `Impl.ODE.step`, the estimate is `Impl.ODE.stepError`, and with `reuse` the returned `ks[0]` is
 `fp t x` again. Without `reuse` all stages are recomputed.
-Proof: routine (`attemptDoubling_eq`, `step_eq_rkStep`, `axpy_eq`). -/
-theorem attemptDoubling_contract (method : Method ℝ) (hbh : method.tableau.bHat = none) (fac : ℝ)
+Proof: routine (`attemptDoubling_eq`, `step_eq_rkStep`, `axpy_eq_add_smul`). -/
+theorem attemptDoubling_contract [CopyInto X] [LawfulCopyInto X] (method : Method ℝ) (hbh : method.tableau.bHat = none) (fac : ℝ)
     (hfac : fac = (((2 : ℕ) ^ method.order : ℕ) : ℝ) / ((((2 : ℕ) ^ method.order : ℕ) : ℝ) - 1))
-    (f : ℝ → ℝ^[I] → ℝ^[I] → ℝ^[I]) (fp : ℝ → ℝ^[I] → ℝ^[I])
-    (hf : ∀ t x dx, f t x dx = fp t x) (t h : ℝ) (x : ℝ^[I])
-    (ks : Vector (ℝ^[I]) method.stages) (arg err aux : ℝ^[I]) (reuse : Bool)
+    (f : ℝ → X → X → X) (fp : ℝ → X → X)
+    (hf : ∀ t x dx, f t x dx = fp t x) (t h : ℝ) (x : X)
+    (ks : Vector X method.stages) (arg err aux : X) (reuse : Bool)
     (hreuse : Impl.ODE.firstStageIsDerivative method.tableau = reuse)
     (hks0 : reuse = true → ∀ hs : 0 < method.stages, ks[0]'hs = fp t x) :
     let r := Impl.ODE.attemptDoubling method.tableau fac f t h x reuse ks arg err aux
@@ -509,7 +516,7 @@ theorem attemptDoubling_contract (method : Method ℝ) (hbh : method.tableau.bHa
   obtain ⟨hk, hx, hee⟩ := attemptDoubling_eq method.tableau fac f fp hf t h x reuse ks arg err aux hr0
   refine ⟨hx.trans (step_eq_rkStep method fp t h x).symm, ?_, ?_⟩
   · rw [hee, hfac]
-    simp only [Impl.ODE.stepError, hbh, Impl.ODE.stepErrorDoubling, axpy_eq, step_eq_rkStep]
+    simp only [Impl.ODE.stepError, hbh, Impl.ODE.stepErrorDoubling, axpy_eq_add_smul, step_eq_rkStep]
   · intro hr hs
     obtain ⟨_, hc⟩ := firstStageIsDerivative_spec method.tableau (hreuse.trans hr)
     have := hk ⟨0, hs⟩
