@@ -1,0 +1,108 @@
+# Quadrature vertical slice: statement categories for composite rules (2026-10-22)
+
+Owner decision of 2026-10-22 (Tomáš): the statement categories of `design.md` §2.2 are tried on one
+topic before anything else adopts them: **composite fixed-rule quadrature** (`Rule.apply`,
+`Rule.composite` of a `Rule R n` on `m` equal subintervals). Rules are data with an "exact up to
+degree `d`" property; adaptive integration (`integrate`) and the computation of Gauss–Legendre
+nodes are out of scope. The slice is a pilot: its last phase reports whether the convention is
+worth rolling out, and how.
+
+Read first: `ai/notes/design.md` §2.2 (the categories) and §2.1, `README.md` (public layer vs
+`Internal/`), `SciLean/Quadrature.lean` and its files, NumLean's `NumLean/Interfaces/Rounding/ROps.lean`
+and `NumLean/Mathlib/Rounding/` (the standard-model toolkit: `IsRoundingModel`, `gamma`,
+`foldl_add_error_le`). NumLean is pinned at `5c09e15`: never change the pin.
+
+## Design rules (fixed)
+
+1. **One topic, six files.** The topic is `Composite` in the Quadrature area:
+   `Quadrature/Composite.lean` (entry points `Rule.apply`, `Rule.composite`, moved verbatim from
+   `Basic.lean`), `CompositeSpec.lean` (exact semantics at `ℝ`: `Rule.apply_eq`, `composite_eq`,
+   moved from `Spec.lean`), `CompositeConsistency.lean`, `CompositeStability.lean`,
+   `CompositeConvergence.lean`, `CompositeRounding.lean`. The problem's sensitivity (of `∫ x in a..b,
+   g x` to `g`) is one statement in `Quadrature/IntegralSensitivity.lean`, cited by the stability
+   file, not repeated. Everything else in the area (`integrate`, `integrateOn`, the rule
+   constructors, Gauss–Legendre certificates) stays where it is: **no other topic is reorganized.**
+2. **Public files hold statements only** (one-line delegations into `Internal/`, at most 300 lines,
+   docstring per theorem saying what it means and how it is proved: `Proof: routine/hard/by
+   definition`). Proofs go to `Quadrature/Internal/{Theory,Spec}/` as today; the rounding proofs to
+   `Internal/Spec/CompositeRounding.lean` (they relate the implementation to the mathematics).
+3. **Spec at `ℝ` is kept** even where the rounding bound at `u = η = 0` implies it (design §2.2).
+4. **Rounding is generic** over NumLean's laws: `[LawfulRoundingROps R]` (and the exact laws it
+   needs), constants `unitRoundoff R`, `underflowBound R`; `Float`/`Float32` only through their
+   instances, never by name in a statement. The integrand's evaluation error is a **hypothesis**
+   (no special functions, no `ElementaryFnAccuracy` in this slice). Bounds are conditional on a
+   finite result (`ROps.IsFinite`), as NumLean's are.
+5. **Only order-independent float facts** (project rule, NumLean rounding plan rule 1): error
+   bounds and finiteness; no identities that pin an evaluation order. A bound may use the loop
+   structure of `composite` (sequential sums), not a particular association of `+` inside a rule.
+6. **Statements readable** (project rules): `let`-named constants (`h`, `W := ∑ |wᵢ|`), named
+   binders before the colon, shared binders in `variable`, `R^[n]` with `x[i]`, no hand-flattened
+   indices.
+7. Renames and moves are recorded in the `### Moved and renamed` table below (old → new) for
+   downstream users (SciLeanFEM imports `Quadrature`).
+
+## Phase 1: Layout, Spec, Consistency, Stability, Convergence at ℝ
+
+- Create the topic files of rule 1; move `apply`/`composite` and their `_eq` statements; update the
+  umbrella `SciLean/Quadrature.lean` (map of the area, now naming the topic files) and imports.
+- **Consistency.** `Rule.ExactToDegree (r : Rule ℝ n) (d : ℕ) : Prop` (`r.apply p (-1) 1 = ∫ x in
+  -1..1, p x` for every polynomial of degree `≤ d`), with the instances that already follow from
+  the area: trapezoid (`d = 1`), Simpson (`d = 3`), the exact Gauss–Legendre rule (`2n - 1`, from
+  `Theory.Quad.gaussLegendre_exact`); the one-panel (local) error of a rule exact to degree `d`:
+  `O(h^{d+2})` with the `(d+1)`-th derivative bound (Peano kernel or Taylor with remainder).
+- **Stability.** Perturbation of the integrand: `rnorm (composite r m f a b - composite r m g a b) ≤
+  (b - a) / 2 * W * sup rnorm (f - g)` with `W = ∑ |wᵢ|` (`= 2` for positive weights summing to 2),
+  and of the rule data (nodes, weights within `δ`); the statement cites
+  `IntegralSensitivity` for the exact problem.
+- **Convergence.** The generic composite theorem: a rule exact to degree `d` with weight sum `W`
+  gives `rnorm (composite r m f a b - ∫ x in a..b, f x) ≤ C(d, W) * (b - a) * h^{d+1} * M` for
+  `rnorm f^{(d+1)} ≤ M`, `h = (b - a) / m`. The existing `Rule.trapezoid_composite_error_le` and
+  `Rule.gaussLegendre_composite_error_le` move here and are kept (their sharper constants), stated
+  as instances of the pattern where possible.
+- Tests: the existing quadrature tests keep passing; one test per new public statement that
+  instantiates it at `ℝ` and at `ℝ^[J]`.
+
+Workflow-step-build: changed
+
+**Exit criterion:** library and tests build with zero warnings beyond the allowed `Proof: hard`
+sorries; the six topic files and `IntegralSensitivity.lean` exist, each under 300 lines, with
+statements only; no other topic of the area changed; the moved-names table is complete. Stop for
+the owner's review of the layout before Phase 2.
+
+## Phase 2: Rounding
+
+- `CompositeRounding.lean`: for `[LawfulRoundingROps R]`, `r : Rule R n`, `f : R → R`, an exact
+  `g : ℝ → ℝ` with the evaluation hypothesis `∀ x, |toReal (f x) - g (toReal x)| ≤ εf` (and `g`
+  Lipschitz with constant `L`, for the rounded evaluation points), and a finite result:
+  `|toReal (r.composite m f a b) - compositeℝ (toReal r) m g (toReal a) (toReal b)| ≤ bound`,
+  where `compositeℝ` is the same rule with the real nodes and weights (`toReal` of each), and
+  `bound` is explicit in `u = unitRoundoff R`, `η = underflowBound R`, `n`, `m`, `W`, `εf`, `L`,
+  `(b - a)` and `sup |g|` (`gamma u k` notation from NumLean). At `u = η = εf = 0` it gives
+  `CompositeSpec` (a corollary stating this).
+- The headline statement: computed value vs `∫ x in a..b, g x` ≤ Convergence term + Rounding term +
+  rule-data term (the distance of the rule's real nodes and weights to an exact rule, as the
+  Gauss–Legendre certificate provides).
+- Proofs in `Internal/Spec/CompositeRounding.lean` from NumLean's toolkit (standard model,
+  `foldl_add_error_le`), no `sorry`: this is the part that is expected to take long; if a step is
+  out of reach, state it as a named `Prop` with "stated, not proved" (design §2.1) and say so in
+  the plan note, never `sorry`.
+- Tests at `Float`: composite trapezoid and 5-point Gauss–Legendre on `exp` and on a polynomial of
+  degree `≤ d`; the observed error against a reference (exact for the polynomial, a high-order
+  `ℝ`-free reference for `exp`) is below the bound evaluated in `Float` with a safety factor.
+
+**Exit criterion:** library and tests build with zero warnings beyond the allowed ones; the bound and
+the headline statement are proved, or named `Prop`s with a recorded reason; the `Float` tests pass.
+
+## Phase 3: Report
+
+- A section `## Report` in this note: files and line counts per category, what went well and what
+  did not (statements that did not fit a category, duplication between Spec and Rounding at
+  `u = 0`, import structure, review effort), and a recommendation for the rollout (which topics
+  next, in which order, what to change in design §2.2). Update design §2.2 only with facts the
+  slice established (the owner decides the rollout).
+
+**Exit criterion:** the report is written; design §2.2 changes, if any, are factual.
+
+### Moved and renamed
+
+(filled by the plan)
