@@ -29,11 +29,12 @@ variable {I : Type} {nI : ℕ} [IndexType I nI]
 /-- An in-place `F`, Jacobian-vector product and preconditioner that ignore their buffers and
 compute `Fp x`, `jvpp x v` and `Mp r` give `newtonKrylov Fp x0 jvpp cfg Mp`.
 Proof: routine (`funext`, then `rfl`). -/
-theorem newtonKrylovInPlace_eq (F : R^[I] → R^[I] → R^[I]) (Fp : R^[I] → R^[I])
-    (hF : ∀ x y, F x y = Fp x) (jvp : Option (R^[I] → R^[I] → R^[I] → R^[I]))
-    (jvpp : Option (R^[I] → R^[I] → R^[I]))
-    (hJ : jvp = jvpp.map fun J x v _ => J x v) (M : R^[I] → R^[I] → R^[I])
-    (Mp : R^[I] → R^[I]) (hM : ∀ r z, M r z = Mp r) (x0 : R^[I])
+theorem newtonKrylovInPlace_eq {X : Type} [AddGroupOps X] [SMul R X] [Axpy R X] [Inner R X]
+    [RNorm X R] [CopyInto X] (F : X → X → X) (Fp : X → X)
+    (hF : ∀ x y, F x y = Fp x) (jvp : Option (X → X → X → X))
+    (jvpp : Option (X → X → X))
+    (hJ : jvp = jvpp.map fun J x v _ => J x v) (M : X → X → X)
+    (Mp : X → X) (hM : ∀ r z, M r z = Mp r) (x0 : X)
     (cfg : NewtonKrylov.Config R) :
     newtonKrylovInPlace F x0 jvp cfg M = newtonKrylov Fp x0 jvpp cfg Mp := by
   obtain rfl : F = fun x _ => Fp x := funext fun x => funext (hF x)
@@ -103,8 +104,8 @@ theorem newtonKrylov_first_step (F : ℝ^[I] → ℝ^[I]) (x0 : ℝ^[I]) (cfg : 
 be `C¹` with a root `xs` at which `fderiv ℝ F xs` is invertible; let the tolerances be zero (only
 `maxIter` stops the run), the forcing terms in `[0, etaMax]` with `etaMax < 1`, `decrease < 1`,
 `gamma ≥ 0`, and the inner solves exact up to the forcing term (`restart = 0` and
-`innerMaxIter = 0` or at least `n`). Then there is `ε > 0` such that for `‖x₀ - xs‖ < ε` the
-iterate of the run with `N` iterations tends to `xs` as `N → ∞`.
+`innerMaxIter` at least the dimension `n`, the limit being taken as given). Then there is `ε > 0`
+such that for `‖x₀ - xs‖ < ε` the iterate of the run with `N` iterations tends to `xs` as `N → ∞`.
 Proof: hard (`Theory.Roots.inexactNewton_local_convergence`: near the root the line search
 accepts `λ = 1`, so the iterates are an inexact Newton sequence). -/
 theorem newtonKrylov_local_convergence (F : ℝ^[I] → ℝ^[I]) (hF : ContDiff ℝ 1 F) (xs : ℝ^[I])
@@ -112,7 +113,7 @@ theorem newtonKrylov_local_convergence (F : ℝ^[I] → ℝ^[I]) (hF : ContDiff 
     (cfg : NewtonKrylov.Config ℝ) (hf : cfg.ftol = 0) (hr : cfg.rtol = 0) (hx : cfg.xtol = 0)
     (he : 0 ≤ cfg.eta0 ∧ cfg.eta0 ≤ cfg.etaMax) (hm : 0 ≤ cfg.etaMax ∧ cfg.etaMax < 1)
     (hg : 0 ≤ cfg.gamma) (hc : 0 ≤ cfg.decrease ∧ cfg.decrease < 1)
-    (hre : cfg.restart = 0) (hin : cfg.innerMaxIter = 0 ∨ nI ≤ cfg.innerMaxIter) :
+    (hre : cfg.restart = 0) (hin : nI ≤ cfg.innerMaxIter) :
     ∃ ε > 0, ∀ x0 : ℝ^[I], ‖x0 - xs‖ < ε →
       Filter.Tendsto (fun N : ℕ =>
         (newtonKrylov F x0 (some fun x v => fderiv ℝ F x v) { cfg with maxIter := N }).x)

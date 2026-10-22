@@ -84,7 +84,7 @@ theorem first_step_inexact (F : ℝ^[I] → ℝ^[I]) (x0 : ℝ^[I]) (cfg : Newto
 /-- Local convergence of Newton–Krylov to a regular root: let `F` be `C¹` with a root `xs` where
 `fderiv ℝ F xs` is invertible, and let the tolerances be zero (so that only `maxIter` stops the
 run), the forcing terms stay in `[0, etaMax]` with `etaMax < 1`, `c < 1`, and the inner solves
-are exact up to the forcing term (no restart and at least `n` inner iterations, or the default).
+are exact up to the forcing term (no restart and at least `n` inner iterations, the limit being taken as given).
 Then there is `ε > 0` such that for `‖x₀ - xs‖ < ε` the iterate after `N` Newton iterations tends
 to `xs` as `N → ∞`.
 Proof: hard (near the root the sufficient-decrease test at `λ = 1` holds, because
@@ -96,7 +96,7 @@ theorem local_convergence (F : ℝ^[I] → ℝ^[I]) (hF : ContDiff ℝ 1 F) (xs 
     (cfg : NewtonKrylov.Config ℝ) (hf : cfg.ftol = 0) (hr : cfg.rtol = 0) (hx : cfg.xtol = 0)
     (he : 0 ≤ cfg.eta0 ∧ cfg.eta0 ≤ cfg.etaMax) (hm : 0 ≤ cfg.etaMax ∧ cfg.etaMax < 1)
     (hg : 0 ≤ cfg.gamma) (hc : 0 ≤ cfg.decrease ∧ cfg.decrease < 1)
-    (hre : cfg.restart = 0) (hin : cfg.innerMaxIter = 0 ∨ nI ≤ cfg.innerMaxIter) :
+    (hre : cfg.restart = 0) (hin : nI ≤ cfg.innerMaxIter) :
     ∃ ε > 0, ∀ x0 : ℝ^[I], ‖x0 - xs‖ < ε →
       Filter.Tendsto (fun N : ℕ =>
         (newtonKrylov F x0 (some fun x v => fderiv ℝ F x v) { cfg with maxIter := N }).x)

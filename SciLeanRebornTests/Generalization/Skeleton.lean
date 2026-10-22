@@ -7,8 +7,8 @@ import SciLeanReborn.Examples
 The generalized public API of SciLeanReborn under review (generalization plan, Phase 1; owner's
 decision (b), 2026-10-21): one section per area, with `sorry` bodies. The library keeps its working,
 proved `R^[I]` entry points. Phases 2–6 replace each library entry point in place with the reviewed
-signature (no twins) and delete its section from this module. The sections left are `ODE.Implicit`,
-`RootFinding` and `Optim`.
+signature (no twins) and delete its section from this module. The sections left are `ODE.Implicit`
+and `Optim`.
 
 ## Binder conventions
 
@@ -31,7 +31,7 @@ bundle:
 The area sections end with `Calls`: `example`s at `Float^[n]` (the call shapes of the tests and of
 `Examples`), `Float^[I] × Float^[J]`, `Float^[I, J]`, `Complex64^[I]` over `Float` and `ℝ^[I]`.
 The section comments record the findings; `ai/notes/scilean_reborn_generalization_plan.md`,
-`## Questions for review`, collects them. The `sorry` bodies (10) are listed there.
+`## Questions for review`, collects them. The `sorry` bodies (9) are listed there.
 * `Instances`: `inferInstance` checks of the mixins and of the flat representations, with the
   missing ones commented out. No `sorry`.
 * No `Values` section any more: Phase 3 moved the call shapes of `Quad.Rule.apply`,
@@ -50,7 +50,10 @@ The section comments record the findings; `ai/notes/scilean_reborn_generalizatio
   `SciLeanRebornTests/ODEGeneral.lean` has their call shapes.
 * `ODE.Implicit` (Phase 5): `StageSolver R X σ`, `stepImplicit`, `stepBDF2`, the implicit solvers
   and the adapters `StageSolver.dense` and `StageSolver.krylov`. 8 `sorry` bodies.
-* `RootFinding` (Phase 5): `newtonKrylov(InPlace)`. 1 `sorry` body.
+* No `RootFinding` section any more: Phase 5 moved `newtonKrylov(InPlace)` and
+  `NewtonKrylov.Config.ofDim` to the library (general `X`; the body of `newtonKrylovInPlace` stays
+  `sorry` until the stiff plan's Phase 2), and `SciLeanRebornTests/RootFinding.lean` has their call
+  shapes.
 * No `FinDiff` section any more: Phase 5 moved `Derivatives.jvp` and `jvpInPlace` to the library
   (vector operations on a general `X`, `Y`; `jvpInPlace` with `CopyInto`), and
   `SciLeanRebornTests/FiniteDifferences.lean` has their call shapes and the former `R^[I]` forms.
@@ -514,174 +517,6 @@ example (f : Float → Complex64^[I] → Complex64^[I])
 end Calls
 
 end ODE.Implicit
-
-namespace RootFinding
-
-/-! ## RootFinding: Newton–Krylov on a general `X` (Phase 5 replaces this section)
-
-The generalized signatures of `newtonKrylovInPlace` and `newtonKrylov`
-(`RootFinding/NewtonKrylov.lean`), with the contract of the library adapted to `X`. The library's
-`NewtonKrylov.Config`, `NewtonKrylov.Status` and `NewtonKrylov.Result R X` are reused (the result is
-already generic in `X`).
-
-### Binders
-
-`{R Rs} [RealModelOps R Rs] {X} [AddGroupOps X] [SMul R X] [Axpy R X] [Inner R X] [RNorm X R]`: the
-Newton iteration needs `axpy` (`x⁺ = xₖ + λ s`, the residual `Fₖ + J s`) and the norm `rnorm` of `X`
-for the residuals, the step tests and the line search; the inner solve is `gmresInPlace` with the
-Krylov scalar the real `R` (`K := R`, so `[Inner R X]`, as `StageSolver.krylov`). The in-place
-solver also takes `[CopyInto X]` (s6) for its buffers, and so does the pure `newtonKrylov`, which
-is defined from it. As for `StageSolver.krylov`, the norm of the contract is `rnorm` while GMRES
-stops in the Hilbert norm of `Inner R X`; they agree at `R^[I]`, products and `Complex64^[I]` over
-`Float` (a review question: whether the two should be tied by a hypothesis).
-
-### Iteration limit (Q4)
-
-The rule "`innerMaxIter = 0` selects `gmres`'s default `10 * n`" of the library's
-`NewtonKrylov.Config` needs a dimension, which a general `X` does not have. Following the Krylov
-section: the rule is dropped (the inner limit is taken as given, `innerMaxIter = 0` makes the inner
-solve fail with `innerSolveFailed`), the default `100` stays (it needs no dimension), and
-`NewtonKrylov.Config.ofDim n` gives `{ innerMaxIter := 10 * n }`, the former `0`. Phase 5 changes
-the `NewtonKrylov.Config` docstring and field accordingly.
-
-### What stays at `R^[I]`
-
-`newtonSystem` (`RootFinding/Basic.lean`): its Jacobian is a dense matrix `R^[I, I]` factored by
-LU, which is coordinate-based by nature (the same reason as the dense stage solver); it stays
-`R^[I]`, as do the scalar solvers (`R → R`). Nothing else of the RootFinding area depends on
-`ValueSpace` or on a vector space structure.
--/
-
-open SciLeanReborn.Roots
-
-/-- The configuration of today's default inner limit at dimension `n`: `innerMaxIter := 10 * n`
-(the former rule `innerMaxIter = 0`). -/
-def NewtonKrylov.Config.ofDim {R Rs : Type} [RealModelOps R Rs] (n : ℕ) :
-    SciLeanReborn.Roots.NewtonKrylov.Config R :=
-  { innerMaxIter := 10 * n }
-
-/-- Newton–Krylov for `F x = 0`, in place, from `x0` (Brown–Saad inexact Newton with a
-line search; Eisenstat–Walker, *Choosing the forcing terms in an inexact Newton method*, SIAM J.
-Sci. Comput. 17 (1996) — the formulas below are from memory and unchecked against the paper).
-`F x dst` returns `F x` written into the buffer `dst`, `jvp x v dst` returns `J(x) v` written
-into `dst`, and the preconditioner `M r z` returns `M r` written into `z`, as for `gmresInPlace`;
-the solver owns all buffers and allocates them once. `‖·‖` is `rnorm` of `X`, `ε` is
-`machinePrec`, and `thr = max cfg.ftol (cfg.rtol * ‖F x0‖)`.
-
-**Iteration.** Start with `x₀`, `F₀ = F x₀`, `η₀ = cfg.eta0`. At the iterate `xₖ` with
-`rₖ = ‖Fₖ‖`, `Fₖ = F xₖ`:
-1. *Stopping.* `rₖ ≤ thr` gives `converged` (also for `k = 0`, with `0` iterations);
-   `k = cfg.maxIter` gives `maxIter`.
-2. *Inner solve.* `s` solves `J(xₖ) s = -Fₖ` by `LinearAlgebra.gmresInPlace` (with `K := R`) with
-   the operator `v ↦ J(xₖ) v`, right-hand side `-Fₖ`, initial guess `0`, right preconditioner `M`,
-   restart `cfg.restart`, `atol = 0`, `rtol = ηₖ` and `maxIter = cfg.innerMaxIter` (taken as
-   given: Q4): it stops at `‖Fₖ + J(xₖ) s‖ ≤ ηₖ rₖ` (the inexact Newton condition) or at its
-   limit. Its `iterations` go to `innerIterations` and its `matvecs` to `jvps`. The direction is
-   used if `ρ = ‖Fₖ + J(xₖ) s‖ < rₖ` and `‖s‖ > ε (1 + ‖xₖ‖)` (also when GMRES stopped at its limit
-   or with `breakdown`); otherwise the status is `innerSolveFailed` and the result is `xₖ`.
-3. *Line search.* Backtracking on `‖F‖` along `s`: the trial step lengths are
-   `λ_j = 2 ^ (-j)`, `j = 0, 1, …, cfg.maxBacktracks` (each reduction halves `λ`), with
-   `x⁺ = xₖ + λ_j s` (`axpy`) and `F⁺ = F x⁺`. The first `j` with the sufficient-decrease test
-   `‖F⁺‖ ≤ (1 - c λ_j (1 - ηₖ)) rₖ`, `c = cfg.decrease` (Eisenstat–Walker 1994), is accepted; a
-   rejected trial point is a *backtrack*. A non-finite `‖F⁺‖` fails the test. If `j =
-   cfg.maxBacktracks` is rejected the status is `lineSearchFailed` and the result is `xₖ`. Since
-   `η < 1` the test at `λ = 1` is the usual `‖F⁺‖ < rₖ` with room for the inexactness of `s`.
-4. *Update.* `xₖ₊₁ = x⁺`, `Fₖ₊₁ = F⁺`, `rₖ₊₁ = ‖F⁺‖`, `δ = λ_j ‖s‖`, one more iteration. Then
-   the tests in this order: `rₖ₊₁ ≤ thr` → `converged`; `cfg.xtol > 0` and
-   `δ ≤ cfg.xtol (1 + ‖xₖ₊₁‖)` → `converged`; `δ ≤ ε (1 + ‖xₖ₊₁‖)` → `stagnated`.
-5. *Forcing term*, Eisenstat–Walker choice 2:
-   `ηₖ₊₁ = γ (rₖ₊₁ / rₖ) ^ α`, with `γ = cfg.gamma = 0.9` and `α = cfg.alpha = 2`;
-   the safeguard against a too fast drop: if `γ ηₖ ^ α > 1/10` then
-   `ηₖ₊₁ = max ηₖ₊₁ (γ ηₖ ^ α)`; the oversolving safeguard `ηₖ₊₁ = max ηₖ₊₁ (thr / (2 rₖ₊₁))`;
-   and the cap `ηₖ₊₁ = min ηₖ₊₁ cfg.etaMax` (`etaMax < 1`).
-   (`rₖ₊₁ > thr ≥ 0`, so no division by zero.)
-
-**Jacobian-vector product.** With `jvp = some J`, `J x v dst` is used as given. With `jvp = none`
-the product is the directional difference `FinDiff.Derivatives.jvpInPlace` with `forward1`, the
-automatic step `√ε (1 + ‖xₖ‖) / ‖v‖` (the `rnorm` of `X`) and the stored `Fₖ` as `fx`:
-`J(xₖ) v ≈ (F (xₖ + h v) - Fₖ) / h`, one evaluation of `F` per product. These evaluations are not
-in `evals`, they are the `jvps` (and `jvpInPlace` returns `0` for `v = 0` without evaluating `F`).
-
-**Counts and result.** `Result.x` is the last accepted iterate, `fx = F x`, `residualNorm = ‖F x‖`,
-`iterations` the accepted steps, `evals` the evaluations of `F` outside the JVP (`1` at `x0` and
-one per trial point), `jvps`, `innerIterations` and `backtracks` as above. Every zero or
-size test is relative to the working precision (`≤ ε · scale`, which is an exact zero test at
-`ℝ`, where `ε = 0`), and the stopping tolerances are the user's. The solver never panics: all
-failures are statuses.
-
-**Buffers.** `x`, `Fₖ`, `s`, `x⁺` and `F⁺`, the three buffers of the finite-difference product
-(shifted point, `F x`, output) and those of `gmresInPlace` (the basis of `restart + 1` vectors, the
-Hessenberg matrix and the work vectors), allocated once, each filled by `CopyInto.copyInto`; memory
-`O(restart · n)`. Cost per iteration: at most `innerMaxIter` JVPs and `maxBacktracks + 1`
-evaluations of `F`, and `O(restart · n)` per GMRES step. -/
-def newtonKrylovInPlace {R Rs : Type} [RealModelOps R Rs] {X : Type} [AddGroupOps X] [SMul R X]
-    [Axpy R X] [Inner R X] [RNorm X R] [CopyInto X] (F : X → X → X) (x0 : X)
-    (jvp : Option (X → X → X → X) := none) (cfg : NewtonKrylov.Config R := {})
-    (M : X → X → X := fun r _ => r) : NewtonKrylov.Result R X :=
-  sorry
-
-/-- Newton–Krylov for a pure `F`, `jvp x v = J(x) v` and preconditioner `M`, defined from
-`newtonKrylovInPlace` (which then ignores its buffers), so that their equality is definitional
-(`newtonKrylovInPlace_eq`). The algorithm, the counts and the finite-difference product for
-`jvp = none` are those of `newtonKrylovInPlace`. -/
-def newtonKrylov {R Rs : Type} [RealModelOps R Rs] {X : Type} [AddGroupOps X] [SMul R X]
-    [Axpy R X] [Inner R X] [RNorm X R] [CopyInto X] (F : X → X) (x0 : X)
-    (jvp : Option (X → X → X) := none) (cfg : NewtonKrylov.Config R := {})
-    (M : X → X := fun r => r) : NewtonKrylov.Result R X :=
-  newtonKrylovInPlace (fun x _ => F x) x0 (jvp.map fun J x v _ => J x v) cfg (fun r _ => M r)
-
-section Calls
-
-variable {I J : Type} {nI nJ : ℕ} [IndexType I nI] [IndexType J nJ]
-
-/-! `newtonSystem` stays at `R^[I]`. -/
-
-example (fjac : Float^[2] → Float^[2] × Float^[2, 2]) (x0 : Float^[2]) :
-    SciLeanReborn.Roots.Result (Float^[2]) :=
-  SciLeanReborn.Roots.newtonSystem fjac x0
-
-/-! `Float^[n]`: the shapes of the library docstring (the tests do not call `newtonKrylov`):
-with a `jvp` or the finite-difference product, a configuration and a preconditioner, in place. -/
-
-example (F : Float^[20] → Float^[20]) (x0 : Float^[20]) : NewtonKrylov.Result Float (Float^[20]) :=
-  newtonKrylov F x0
-example (F : Float^[20] → Float^[20]) (J : Float^[20] → Float^[20] → Float^[20])
-    (x0 : Float^[20]) : NewtonKrylov.Result Float (Float^[20]) :=
-  newtonKrylov F x0 (some J) { ftol := 1e-10, innerMaxIter := 200 }
-example (F : Float^[20] → Float^[20]) (M : Float^[20] → Float^[20]) (x0 : Float^[20]) :
-    NewtonKrylov.Result Float (Float^[20]) :=
-  newtonKrylov F x0 none { NewtonKrylov.Config.ofDim 20 with ftol := 1e-10 } M
-example (F : Float^[20] → Float^[20] → Float^[20])
-    (jvp : Float^[20] → Float^[20] → Float^[20] → Float^[20]) (x0 : Float^[20]) :
-    NewtonKrylov.Result Float (Float^[20]) :=
-  newtonKrylovInPlace F x0 (some jvp) { rtol := 1e-8 } (fun r _ => r)
-example (n : ℕ) (F : Float^[n] → Float^[n]) (x0 : Float^[n]) :
-    NewtonKrylov.Result Float (Float^[n]) :=
-  newtonKrylov F x0 none (NewtonKrylov.Config.ofDim n)
-
-/-! `Float^[I] × Float^[J]`. -/
-
-example (F : Float^[I] × Float^[J] → Float^[I] × Float^[J]) (x0 : Float^[I] × Float^[J]) :
-    NewtonKrylov.Result Float (Float^[I] × Float^[J]) :=
-  newtonKrylov F x0 none (NewtonKrylov.Config.ofDim (nI + nJ))
-example (F : Float^[I] × Float^[J] → Float^[I] × Float^[J] → Float^[I] × Float^[J])
-    (jvp : Float^[I] × Float^[J] → Float^[I] × Float^[J] → Float^[I] × Float^[J] →
-      Float^[I] × Float^[J]) (x0 : Float^[I] × Float^[J]) :
-    NewtonKrylov.Result Float (Float^[I] × Float^[J]) :=
-  newtonKrylovInPlace F x0 (some jvp) (NewtonKrylov.Config.ofDim (nI + nJ))
-
-/-! `Float^[I, J]` and `Complex64^[I]` over `Float`. -/
-
-example (F : Float^[I, J] → Float^[I, J]) (x0 : Float^[I, J]) :
-    NewtonKrylov.Result Float (Float^[I, J]) :=
-  newtonKrylov F x0 none (NewtonKrylov.Config.ofDim (nI * nJ))
-example (F : Complex64^[I] → Complex64^[I]) (x0 : Complex64^[I]) :
-    NewtonKrylov.Result Float (Complex64^[I]) :=
-  newtonKrylov F x0 none (NewtonKrylov.Config.ofDim nI)
-
-end Calls
-
-end RootFinding
 
 namespace Optim
 

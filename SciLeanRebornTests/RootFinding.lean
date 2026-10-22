@@ -316,6 +316,69 @@ def SciLeanRebornTests.Roots.systemTests : IO Unit := do
   expect "newtonSystem maxIter status" (m.status == .maxIter)
   expect "newtonSystem maxIter iterations" (m.iterations == 1)
 
+/-! ## Newton–Krylov: call shapes on a general `X`
+
+`newtonKrylov` and `newtonKrylovInPlace` take a general `X` (`AddGroupOps`, `SMul R`, `Axpy`,
+`Inner R`, `RNorm`, `CopyInto`); the body of `newtonKrylovInPlace` is `sorry` until the stiff ODE
+plan's Phase 2, so there are no run-time tests, only the call shapes at `Float^[n]`,
+`Float^[I] × Float^[J]`, `Float^[I, J]` and `Complex64^[I]` over `Float`, and the instances of the
+equality `newtonKrylovInPlace_eq`. `Config.ofDim n` is the former default inner limit `10 n`. -/
+
+section NewtonKrylovCalls
+
+open SciLeanReborn.Roots
+
+variable {I J : Type} {nI nJ : ℕ} [IndexType I nI] [IndexType J nJ]
+
+example : (NewtonKrylov.Config.ofDim 20 : NewtonKrylov.Config Float).innerMaxIter = 200 := rfl
+example : (({} : NewtonKrylov.Config Float)).innerMaxIter = 100 := rfl
+
+example (F : Float^[20] → Float^[20]) (x0 : Float^[20]) : NewtonKrylov.Result Float (Float^[20]) :=
+  newtonKrylov F x0
+example (F : Float^[20] → Float^[20]) (J : Float^[20] → Float^[20] → Float^[20])
+    (x0 : Float^[20]) : NewtonKrylov.Result Float (Float^[20]) :=
+  newtonKrylov F x0 (some J) { ftol := 1e-10, innerMaxIter := 200 }
+example (F : Float^[20] → Float^[20]) (M : Float^[20] → Float^[20]) (x0 : Float^[20]) :
+    NewtonKrylov.Result Float (Float^[20]) :=
+  newtonKrylov F x0 none { NewtonKrylov.Config.ofDim 20 with ftol := 1e-10 } M
+example (F : Float^[20] → Float^[20] → Float^[20])
+    (jvp : Float^[20] → Float^[20] → Float^[20] → Float^[20]) (x0 : Float^[20]) :
+    NewtonKrylov.Result Float (Float^[20]) :=
+  newtonKrylovInPlace F x0 (some jvp) { rtol := 1e-8 } (fun r _ => r)
+example (n : ℕ) (F : Float^[n] → Float^[n]) (x0 : Float^[n]) :
+    NewtonKrylov.Result Float (Float^[n]) :=
+  newtonKrylov F x0 none (NewtonKrylov.Config.ofDim n)
+
+example (F : Float^[I] × Float^[J] → Float^[I] × Float^[J]) (x0 : Float^[I] × Float^[J]) :
+    NewtonKrylov.Result Float (Float^[I] × Float^[J]) :=
+  newtonKrylov F x0 none (NewtonKrylov.Config.ofDim (nI + nJ))
+example (F : Float^[I] × Float^[J] → Float^[I] × Float^[J] → Float^[I] × Float^[J])
+    (jvp : Float^[I] × Float^[J] → Float^[I] × Float^[J] → Float^[I] × Float^[J] →
+      Float^[I] × Float^[J]) (x0 : Float^[I] × Float^[J]) :
+    NewtonKrylov.Result Float (Float^[I] × Float^[J]) :=
+  newtonKrylovInPlace F x0 (some jvp) (NewtonKrylov.Config.ofDim (nI + nJ))
+
+example (F : Float^[I, J] → Float^[I, J]) (x0 : Float^[I, J]) :
+    NewtonKrylov.Result Float (Float^[I, J]) :=
+  newtonKrylov F x0 none (NewtonKrylov.Config.ofDim (nI * nJ))
+example (F : Complex64^[I] → Complex64^[I]) (x0 : Complex64^[I]) :
+    NewtonKrylov.Result Float (Complex64^[I]) :=
+  newtonKrylov F x0 none (NewtonKrylov.Config.ofDim nI)
+
+/-- `newtonKrylovInPlace_eq` at `ℝ^[I]`. -/
+example (F : ℝ^[I] → ℝ^[I] → ℝ^[I]) (Fp : ℝ^[I] → ℝ^[I]) (hF : ∀ x y, F x y = Fp x)
+    (x0 : ℝ^[I]) (cfg : NewtonKrylov.Config ℝ) :
+    newtonKrylovInPlace F x0 none cfg = newtonKrylov Fp x0 none cfg :=
+  newtonKrylovInPlace_eq F Fp hF none none rfl (fun r _ => r) (fun r => r) (fun _ _ => rfl) x0 cfg
+
+/-- `newtonKrylovInPlace_eq` at the product `ℝ^[I] × ℝ^[J]`. -/
+example (F : ℝ^[I] × ℝ^[J] → ℝ^[I] × ℝ^[J] → ℝ^[I] × ℝ^[J]) (Fp : ℝ^[I] × ℝ^[J] → ℝ^[I] × ℝ^[J])
+    (hF : ∀ x y, F x y = Fp x) (x0 : ℝ^[I] × ℝ^[J]) (cfg : NewtonKrylov.Config ℝ) :
+    newtonKrylovInPlace F x0 none cfg = newtonKrylov Fp x0 none cfg :=
+  newtonKrylovInPlace_eq F Fp hF none none rfl (fun r _ => r) (fun r => r) (fun _ _ => rfl) x0 cfg
+
+end NewtonKrylovCalls
+
 /-- Runs the RootFinding tests; throws on failure. -/
 def SciLeanRebornTests.Roots.run : IO Unit := do
   SciLeanRebornTests.Roots.bisectionTests
