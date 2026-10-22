@@ -41,15 +41,21 @@ and `NumLean/Mathlib/Rounding/` (the standard-model toolkit: `IsRoundingModel`, 
 7. Renames and moves are recorded in the `### Moved and renamed` table below (old → new) for
    downstream users (SciLeanFEM imports `Quadrature`).
 
-## Phase 1: Layout, Spec, Consistency, Stability, Convergence at ℝ
+## Phase 1: Layout, Spec, Consistency, Stability, Convergence at ℝ [done]
 
 - Create the topic files of rule 1; move `apply`/`composite` and their `_eq` statements; update the
   umbrella `SciLean/Quadrature.lean` (map of the area, now naming the topic files) and imports.
+  *Done (s1):* the seven files exist and are imported by the umbrella; `Spec` imports `Composite`;
+  `CompositeRounding` is still a declaration-free stub (Phase 2).
 - **Consistency.** `Rule.ExactToDegree (r : Rule ℝ n) (d : ℕ) : Prop` (`r.apply p (-1) 1 = ∫ x in
   -1..1, p x` for every polynomial of degree `≤ d`), with the instances that already follow from
   the area: trapezoid (`d = 1`), Simpson (`d = 3`), the exact Gauss–Legendre rule (`2n - 1`, from
   `Theory.Quad.gaussLegendre_exact`); the one-panel (local) error of a rule exact to degree `d`:
   `O(h^{d+2})` with the `(d+1)`-th derivative bound (Peano kernel or Taylor with remainder).
+  *Done (s3):* `Rule.ExactToDegree` is the unfolded predicate on `Rule ℝ n`; the three instances are
+  `Rule.trapezoid_exactToDegree`, `Rule.simpson_exactToDegree`, `Rule.exactToDegree_of_gaussLegendre`
+  (the proofs are in `Internal/Theory/Exactness.lean`; `Spec.Quad.exactToDegree_iff` relates the
+  predicate to `Theory.Quad.ExactToDegree` at the rule's nodes and weights).
   *Done (s4):* `Rule.apply_error_le` (Taylor with remainder at `a`) has the constant
   `(W / 2 + 1) / d!`: `rnorm (r.apply f a b - ∫ₐᵇ f) ≤ (W / 2 + 1) / d! * (b - a)^(d+2) * M`
   (not sharp; for Simpson, `W = 2`, it is `(b - a)⁵ / 3 * M` against the sharp `/ 2880`).
@@ -57,13 +63,22 @@ and `NumLean/Mathlib/Rounding/` (the standard-model toolkit: `IsRoundingModel`, 
   (b - a) / 2 * W * sup rnorm (f - g)` with `W = ∑ |wᵢ|` (`= 2` for positive weights summing to 2),
   and of the rule data (nodes, weights within `δ`); the statement cites
   `IntegralSensitivity` for the exact problem.
+  *Done (s2, s5, s6):* `integral_sub_integral_le` (with the shared seminorm `Spec.Quad.rnormSeminorm`),
+  `Rule.composite_sub_composite_le` (+ `_of_nonneg`), `Rule.composite_perturb_le`; the proofs are in
+  `Internal/Theory/{Sensitivity,Stability}.lean`, stated for any seminorm and transferred through
+  `rnormSeminorm`. For `m = 0` the bounds hold as `≤` (left side `0`).
 - **Convergence.** The generic composite theorem: a rule exact to degree `d` with weight sum `W`
   gives `rnorm (composite r m f a b - ∫ x in a..b, f x) ≤ C(d, W) * (b - a) * h^{d+1} * M` for
   `rnorm f^{(d+1)} ≤ M`, `h = (b - a) / m`. The existing `Rule.trapezoid_composite_error_le` and
   `Rule.gaussLegendre_composite_error_le` move here and are kept (their sharper constants), stated
   as instances of the pattern where possible.
+  *Done (s7):* `Rule.composite_error_le` with `C(d, W) = (W / 2 + 1) / d!` and `h = (b - a) / m`
+  (`Internal/Theory/CompositeError.lean`: split into panels, apply the s4 local bound). The two moved
+  bounds keep their statements; their docstrings present them as the instances `d = 1` and
+  `d = 2n - 1` with their sharper constants.
 - Tests: the existing quadrature tests keep passing; one test per new public statement that
   instantiates it at `ℝ` and at `ℝ^[J]`.
+  *Done:* `SciLeanTests/QuadratureComposite.lean` (Simpson as the test rule, `#print axioms` guards).
 
 Workflow-step-build: changed
 
@@ -121,6 +136,14 @@ Names are unchanged. Importers of the umbrella `SciLean.Quadrature` are unaffect
 importers of `SciLean.Quadrature.Basic` or `SciLean.Quadrature.Spec` must add the new modules.
 
 ### Phase 1 status
+
+All Phase 1 items are done; the next step is the owner's layout review (questions below). Public
+files (lines): `Composite` 41, `CompositeSpec` 39, `CompositeConsistency` 70, `CompositeStability`
+73, `CompositeConvergence` 88, `CompositeRounding` 9 (stub), `IntegralSensitivity` 32. Proofs:
+`Internal/Theory/{Sensitivity,Exactness,LocalError,Stability,CompositeError}.lean` (Mathlib only) and
+`Internal/Spec/Composite.lean` (Impl at `ℝ` against Theory); no new `sorry` (the only one in
+Quadrature is the existing `Proof: hard` in `Theory/Gauss.lean`). Statements are stated on
+`Impl.Quad.Rule.apply`/`composite` with the unfolded exactness hypothesis in `Spec`.
 
 New public statements: `integral_sub_integral_le` (`IntegralSensitivity`); `Rule.ExactToDegree`,
 `Rule.trapezoid_exactToDegree`, `Rule.simpson_exactToDegree`, `Rule.exactToDegree_of_gaussLegendre`,
