@@ -8,11 +8,11 @@ public import Mathlib.Analysis.Calculus.IteratedDeriv.Lemmas
 /-!
 # Seminorm bounds: a dual functional and derivatives within an interval
 
-The error bounds of the quadrature rules are stated in a norm `rnorm` that need not be Mathlib's
-(on a product it is the L2 norm, Mathlib's is the max norm). They need only that the norm is a
-continuous seminorm: a dual functional `φ` with `φ v = p v` and `|φ w| ≤ p w` reduces the vector
-case to the scalar one, and a bound on `p (f^{(k)})` on `[a, b]` bounds the derivative within
-`[a, b]`. Mathlib only: no NumLean, no `Impl`.
+The error bounds of the quadrature rules are stated for any continuous seminorm `p` on the value
+type, so that they can be generalized later; the public statements are their instance at
+`normSeminorm ℝ Y`, the Mathlib norm. A dual functional `φ` with `φ v = p v` and `|φ w| ≤ p w`
+reduces the vector case to the scalar one, and a bound on `p (f^{(k)})` on `[a, b]` bounds the
+derivative within `[a, b]`. Mathlib only: no NumLean, no `Impl`.
 -/
 
 @[expose] public section

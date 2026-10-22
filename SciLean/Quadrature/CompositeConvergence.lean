@@ -28,26 +28,30 @@ section Normed
 
 variable {Y : Type} [NormedAddCommGroup Y] [NormedSpace ℝ Y] [CompleteSpace Y]
 
-section ErrorBounds
-
-variable [RNorm Y ℝ] [LawfulRNorm Y]
+section CompositeError
 
 /-- Error of the composite rule exact to degree `d` with nodes in `[-1, 1]` and `m` subintervals,
-for `f ∈ C^{d+1}[a, b]` with `rnorm f^{(d+1)} ≤ M` there:
+for `f ∈ C^{d+1}[a, b]` with `‖f^{(d+1)}‖ ≤ M` there:
 `(W / 2 + 1) / d! * (b - a) * h^(d+1) * M` with `h = (b - a)/m` and `W = ∑ |wᵢ|` (`W = 2` for
 positive weights summing to `2`), so the error is `O(h^{d+1})`. The constant is that of the
 one-panel error `Rule.apply_error_le`, summed over the panels; the instances below have sharper
-ones.
+ones. The Theory proves the bound for any continuous seminorm; this is its instance at the norm.
 Proof: routine. -/
 theorem Rule.composite_error_le {n d : ℕ} (r : Rule ℝ n) (hr : r.ExactToDegree d)
     (hnodes : ∀ i : Fin n, r.nodes[i] ∈ Set.Icc (-1 : ℝ) 1) (m : ℕ) (hm : 0 < m) (f : ℝ → Y)
     (a b : ℝ) (hab : a ≤ b) (hf : ContDiffOn ℝ (d + 1) f (Set.Icc a b)) (M : ℝ)
-    (hM : ∀ x ∈ Set.Icc a b, RNorm.rnorm (iteratedDeriv (d + 1) f x) ≤ M) :
+    (hM : ∀ x ∈ Set.Icc a b, ‖iteratedDeriv (d + 1) f x‖ ≤ M) :
     let W := ∑ i : Fin n, |r.weights[i]|
     let h := (b - a) / m
-    RNorm.rnorm (r.composite m f a b - ∫ x in a..b, f x) ≤
+    ‖r.composite m f a b - ∫ x in a..b, f x‖ ≤
       (W / 2 + 1) / d.factorial * (b - a) * h ^ (d + 1) * M :=
   Spec.Quad.Rule.composite_error_le r hr hnodes m hm f a b hab hf M hM
+
+end CompositeError
+
+section ErrorBounds
+
+variable [RNorm Y ℝ] [LawfulRNorm Y]
 
 /-- Error of the composite `n`-point Gauss–Legendre rule with `m` subintervals, for
 `f ∈ C^{2n}[a, b]` with `rnorm f^{(2n)} ≤ M` there:

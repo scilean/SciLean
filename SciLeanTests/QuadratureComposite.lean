@@ -15,9 +15,6 @@ One `example` per public statement of the Composite topic, at `ℝ` and at `ℝ^
 * `Quad.Rule.ExactToDegree` with `Rule.trapezoid_exactToDegree`, `Rule.simpson_exactToDegree` and
   `Rule.exactToDegree_of_gaussLegendre` (scalar statements: at `ℝ` only);
 * `Quad.Rule.apply_error_le` (one-panel error), with Simpson's rule (`W = 2`, `d = 3`).
-
-At `ℝ` the `LawfulRNorm` instance is local to this file: NumLean's bridge gives `RNorm ℝ ℝ` with
-`rnorm x = ‖x‖`, and the library has no instance for it.
 -/
 
 namespace SciLeanTests.QuadratureComposite
@@ -26,28 +23,19 @@ open NumLean SciLean SciLean.Quad
 
 variable {J : Type} {nJ : ℕ} [IndexType J nJ]
 
-instance : LawfulRNorm ℝ where
-  rnorm_add_le u v := by simpa [RNorm.rnorm] using norm_add_le u v
-  rnorm_smul c v := by simp [RNorm.rnorm]
-  continuous_rnorm := by simpa [RNorm.rnorm] using continuous_abs
-
 /-! ### `integral_sub_integral_le` -/
 
 example (f g : ℝ → ℝ) (a b : ℝ) (hab : a ≤ b) (hf : IntervalIntegrable f MeasureTheory.volume a b)
     (hg : IntervalIntegrable g MeasureTheory.volume a b) (ε : ℝ)
     (hfg : ∀ x ∈ Set.Icc a b, ‖f x - g x‖ ≤ ε) :
-    ‖(∫ x in a..b, f x) - ∫ x in a..b, g x‖ ≤ (b - a) * ε := by
-  have := integral_sub_integral_le f g a b hab hf hg ε (fun x hx => by
-    simpa [RNorm.rnorm] using hfg x hx)
-  simpa [RNorm.rnorm] using this
+    ‖(∫ x in a..b, f x) - ∫ x in a..b, g x‖ ≤ (b - a) * ε :=
+  integral_sub_integral_le f g a b hab hf hg ε hfg
 
-open SciLean.Spec.LinearAlgebra in
 example (f g : ℝ → ℝ^[J]) (a b : ℝ) (hab : a ≤ b) (hf : IntervalIntegrable f MeasureTheory.volume a b)
     (hg : IntervalIntegrable g MeasureTheory.volume a b) (ε : ℝ)
     (hfg : ∀ x ∈ Set.Icc a b, ‖f x - g x‖ ≤ ε) :
-    ‖(∫ x in a..b, f x) - ∫ x in a..b, g x‖ ≤ (b - a) * ε := by
-  simp only [← rnorm_eq_norm_tensor] at hfg ⊢
-  exact integral_sub_integral_le f g a b hab hf hg ε hfg
+    ‖(∫ x in a..b, f x) - ∫ x in a..b, g x‖ ≤ (b - a) * ε :=
+  integral_sub_integral_le f g a b hab hf hg ε hfg
 
 /--
 info: 'SciLean.Quad.integral_sub_integral_le' depends on axioms: [propext, Classical.choice, Quot.sound]
@@ -117,16 +105,13 @@ example (f : ℝ → ℝ) (a b : ℝ) (hab : a ≤ b) (hf : ContDiffOn ℝ 4 f (
     (hM : ∀ x ∈ Set.Icc a b, ‖iteratedDeriv 4 f x‖ ≤ M) :
     ‖Rule.simpson.apply f a b - ∫ x in a..b, f x‖ ≤ (b - a) ^ 5 / 3 * M := by
   have := Rule.apply_error_le Rule.simpson Rule.simpson_exactToDegree simpson_nodes_mem f a b hab
-    hf M (fun x hx => by simpa [RNorm.rnorm] using hM x hx)
-  simp only [simpson_weight_sum, simpson_constant] at this
-  simpa [RNorm.rnorm] using this
+    hf M hM
+  simpa only [simpson_weight_sum, simpson_constant] using this
 
-open SciLean.Spec.LinearAlgebra in
 /-- Simpson's rule on one panel at `ℝ^[J]`, in the Mathlib norm. -/
 example (f : ℝ → ℝ^[J]) (a b : ℝ) (hab : a ≤ b) (hf : ContDiffOn ℝ 4 f (Set.Icc a b)) (M : ℝ)
     (hM : ∀ x ∈ Set.Icc a b, ‖iteratedDeriv 4 f x‖ ≤ M) :
     ‖Rule.simpson.apply f a b - ∫ x in a..b, f x‖ ≤ (b - a) ^ 5 / 3 * M := by
-  simp only [← rnorm_eq_norm_tensor] at hM ⊢
   have := Rule.apply_error_le Rule.simpson Rule.simpson_exactToDegree simpson_nodes_mem f a b hab
     hf M hM
   simpa only [simpson_weight_sum, simpson_constant] using this
@@ -152,33 +137,25 @@ theorem simpson_weight_sum' : ∑ i : Fin 3, (Rule.simpson : Rule ℝ 3).weights
 example (m : ℕ) (f g : ℝ → ℝ) (a b : ℝ) (hab : a ≤ b) (ε : ℝ)
     (hfg : ∀ x ∈ Set.Icc a b, ‖f x - g x‖ ≤ ε) :
     ‖Rule.simpson.composite m f a b - Rule.simpson.composite m g a b‖ ≤
-      (b - a) / 2 * (∑ i : Fin 3, |(Rule.simpson : Rule ℝ 3).weights[i]|) * ε := by
-  have := Rule.composite_sub_composite_le Rule.simpson simpson_nodes_mem m f g a b hab ε
-    (fun x hx => by simpa [RNorm.rnorm] using hfg x hx)
-  simpa [RNorm.rnorm] using this
+      (b - a) / 2 * (∑ i : Fin 3, |(Rule.simpson : Rule ℝ 3).weights[i]|) * ε :=
+  Rule.composite_sub_composite_le Rule.simpson simpson_nodes_mem m f g a b hab ε hfg
 
 example (m : ℕ) (f g : ℝ → ℝ) (a b : ℝ) (hab : a ≤ b) (ε : ℝ)
     (hfg : ∀ x ∈ Set.Icc a b, ‖f x - g x‖ ≤ ε) :
-    ‖Rule.simpson.composite m f a b - Rule.simpson.composite m g a b‖ ≤ (b - a) * ε := by
-  have := Rule.composite_sub_composite_le_of_nonneg Rule.simpson simpson_nodes_mem
-    simpson_weights_nonneg simpson_weight_sum' m f g a b hab ε
-    (fun x hx => by simpa [RNorm.rnorm] using hfg x hx)
-  simpa [RNorm.rnorm] using this
+    ‖Rule.simpson.composite m f a b - Rule.simpson.composite m g a b‖ ≤ (b - a) * ε :=
+  Rule.composite_sub_composite_le_of_nonneg Rule.simpson simpson_nodes_mem
+    simpson_weights_nonneg simpson_weight_sum' m f g a b hab ε hfg
 
-open SciLean.Spec.LinearAlgebra in
 example (m : ℕ) (f g : ℝ → ℝ^[J]) (a b : ℝ) (hab : a ≤ b) (ε : ℝ)
     (hfg : ∀ x ∈ Set.Icc a b, ‖f x - g x‖ ≤ ε) :
     ‖Rule.simpson.composite m f a b - Rule.simpson.composite m g a b‖ ≤
-      (b - a) / 2 * (∑ i : Fin 3, |(Rule.simpson : Rule ℝ 3).weights[i]|) * ε := by
-  simp only [← rnorm_eq_norm_tensor] at hfg ⊢
-  exact Rule.composite_sub_composite_le Rule.simpson simpson_nodes_mem m f g a b hab ε hfg
+      (b - a) / 2 * (∑ i : Fin 3, |(Rule.simpson : Rule ℝ 3).weights[i]|) * ε :=
+  Rule.composite_sub_composite_le Rule.simpson simpson_nodes_mem m f g a b hab ε hfg
 
-open SciLean.Spec.LinearAlgebra in
 example (m : ℕ) (f g : ℝ → ℝ^[J]) (a b : ℝ) (hab : a ≤ b) (ε : ℝ)
     (hfg : ∀ x ∈ Set.Icc a b, ‖f x - g x‖ ≤ ε) :
-    ‖Rule.simpson.composite m f a b - Rule.simpson.composite m g a b‖ ≤ (b - a) * ε := by
-  simp only [← rnorm_eq_norm_tensor] at hfg ⊢
-  exact Rule.composite_sub_composite_le_of_nonneg Rule.simpson simpson_nodes_mem
+    ‖Rule.simpson.composite m f a b - Rule.simpson.composite m g a b‖ ≤ (b - a) * ε :=
+  Rule.composite_sub_composite_le_of_nonneg Rule.simpson simpson_nodes_mem
     simpson_weights_nonneg simpson_weight_sum' m f g a b hab ε hfg
 
 /--
@@ -202,22 +179,17 @@ example (δ : ℝ) (hδ : 0 ≤ δ) (m : ℕ) (f : ℝ → ℝ) (a b : ℝ) (hab
     (hL : ∀ y ∈ Set.Icc a b, ∀ y' ∈ Set.Icc a b, ‖f y - f y'‖ ≤ L * |y - y'|) :
     ‖Rule.simpson.composite m f a b - Rule.simpson.composite m f a b‖ ≤
       (b - a) / 2 * (3 * B + (∑ i : Fin 3, |(Rule.simpson : Rule ℝ 3).weights[i]|) * L *
-        (((b - a) / m) / 2)) * δ := by
-  have := Rule.composite_perturb_le Rule.simpson Rule.simpson simpson_nodes_mem simpson_nodes_mem
-    δ (fun i => by simpa using hδ) (fun i => by simpa using hδ) m f a b hab B L
-    (fun y hy => by simpa [RNorm.rnorm] using hB y hy)
-    (fun y hy y' hy' => by simpa [RNorm.rnorm] using hL y hy y' hy')
-  simpa [RNorm.rnorm] using this
+        (((b - a) / m) / 2)) * δ :=
+  Rule.composite_perturb_le Rule.simpson Rule.simpson simpson_nodes_mem simpson_nodes_mem
+    δ (fun i => by simpa using hδ) (fun i => by simpa using hδ) m f a b hab B L hB hL
 
-open SciLean.Spec.LinearAlgebra in
 example (δ : ℝ) (hδ : 0 ≤ δ) (m : ℕ) (f : ℝ → ℝ^[J]) (a b : ℝ) (hab : a ≤ b) (B L : ℝ)
     (hB : ∀ y ∈ Set.Icc a b, ‖f y‖ ≤ B)
     (hL : ∀ y ∈ Set.Icc a b, ∀ y' ∈ Set.Icc a b, ‖f y - f y'‖ ≤ L * |y - y'|) :
     ‖Rule.simpson.composite m f a b - Rule.simpson.composite m f a b‖ ≤
       (b - a) / 2 * (3 * B + (∑ i : Fin 3, |(Rule.simpson : Rule ℝ 3).weights[i]|) * L *
-        (((b - a) / m) / 2)) * δ := by
-  simp only [← rnorm_eq_norm_tensor] at hB hL ⊢
-  exact Rule.composite_perturb_le Rule.simpson Rule.simpson simpson_nodes_mem simpson_nodes_mem
+        (((b - a) / m) / 2)) * δ :=
+  Rule.composite_perturb_le Rule.simpson Rule.simpson simpson_nodes_mem simpson_nodes_mem
     δ (fun i => by simpa using hδ) (fun i => by simpa using hδ) m f a b hab B L hB hL
 
 /--
@@ -235,19 +207,17 @@ example (m : ℕ) (hm : 0 < m) (f : ℝ → ℝ) (a b : ℝ) (hab : a ≤ b)
     ‖Rule.simpson.composite m f a b - ∫ x in a..b, f x‖ ≤
       (b - a) * ((b - a) / m) ^ 4 * (1 / 3) * M := by
   have := Rule.composite_error_le Rule.simpson Rule.simpson_exactToDegree simpson_nodes_mem m hm
-    f a b hab hf M (fun x hx => by simpa [RNorm.rnorm] using hM x hx)
+    f a b hab hf M hM
   simp only [simpson_weight_sum] at this
   rw [show ((2 : ℝ) / 2 + 1) / (Nat.factorial 3 : ℝ) = 1 / 3 by
     norm_num [Nat.factorial]] at this
-  simpa [RNorm.rnorm, mul_assoc, mul_comm, mul_left_comm] using this
+  simpa [mul_assoc, mul_comm, mul_left_comm] using this
 
-open SciLean.Spec.LinearAlgebra in
 example (m : ℕ) (hm : 0 < m) (f : ℝ → ℝ^[J]) (a b : ℝ) (hab : a ≤ b)
     (hf : ContDiffOn ℝ 4 f (Set.Icc a b)) (M : ℝ)
     (hM : ∀ x ∈ Set.Icc a b, ‖iteratedDeriv 4 f x‖ ≤ M) :
     ‖Rule.simpson.composite m f a b - ∫ x in a..b, f x‖ ≤
       (2 / 2 + 1) / (Nat.factorial 3 : ℝ) * (b - a) * ((b - a) / m) ^ (3 + 1) * M := by
-  simp only [← rnorm_eq_norm_tensor] at hM ⊢
   have := Rule.composite_error_le Rule.simpson Rule.simpson_exactToDegree simpson_nodes_mem m hm
     f a b hab hf M hM
   simpa only [simpson_weight_sum] using this

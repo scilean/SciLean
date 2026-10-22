@@ -46,12 +46,11 @@ theorem Rule.exactToDegree_of_gaussLegendre (n : ℕ) (hn : 0 < n) (r : Rule ℝ
 
 section LocalError
 
-variable {Y : Type} [NormedAddCommGroup Y] [NormedSpace ℝ Y] [CompleteSpace Y] [RNorm Y ℝ]
-  [LawfulRNorm Y]
+variable {Y : Type} [NormedAddCommGroup Y] [NormedSpace ℝ Y] [CompleteSpace Y]
 
 /-- One-panel (local) error of a rule exact to degree `d` with nodes in `[-1, 1]`: on `[a, b]`,
-with `rnorm f^{(d+1)} ≤ M` there,
-`rnorm (r.apply f a b - ∫ x in a..b, f x) ≤ (W / 2 + 1) / d! * (b - a)^(d+2) * M`, where
+with `‖f^{(d+1)}‖ ≤ M` there,
+`‖r.apply f a b - ∫ x in a..b, f x‖ ≤ (W / 2 + 1) / d! * (b - a)^(d+2) * M`, where
 `W = ∑ |wᵢ|` (`W = 2` for positive weights summing to `2`). So the error is `O(h^{d+2})` in the
 panel width `h = b - a`; the constant `(W / 2 + 1) / d!` is not sharp (a Peano kernel or a
 midpoint expansion gives smaller ones).
@@ -59,9 +58,9 @@ Proof: routine (Taylor with remainder at a; exactness on the Taylor polynomial).
 theorem Rule.apply_error_le {n d : ℕ} (r : Rule ℝ n) (hr : r.ExactToDegree d)
     (hnodes : ∀ i : Fin n, r.nodes[i] ∈ Set.Icc (-1 : ℝ) 1) (f : ℝ → Y) (a b : ℝ) (hab : a ≤ b)
     (hf : ContDiffOn ℝ (d + 1) f (Set.Icc a b)) (M : ℝ)
-    (hM : ∀ x ∈ Set.Icc a b, RNorm.rnorm (iteratedDeriv (d + 1) f x) ≤ M) :
+    (hM : ∀ x ∈ Set.Icc a b, ‖iteratedDeriv (d + 1) f x‖ ≤ M) :
     let W := ∑ i : Fin n, |r.weights[i]|
-    RNorm.rnorm (r.apply f a b - ∫ x in a..b, f x) ≤
+    ‖r.apply f a b - ∫ x in a..b, f x‖ ≤
       (W / 2 + 1) / d.factorial * (b - a) ^ (d + 2) * M :=
   Spec.Quad.Rule.apply_error_le r hr hnodes f a b hab hf M hM
 

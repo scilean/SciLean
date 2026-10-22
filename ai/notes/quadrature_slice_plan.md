@@ -63,10 +63,10 @@ and `NumLean/Mathlib/Rounding/` (the standard-model toolkit: `IsRoundingModel`, 
   (b - a) / 2 * W * sup rnorm (f - g)` with `W = ∑ |wᵢ|` (`= 2` for positive weights summing to 2),
   and of the rule data (nodes, weights within `δ`); the statement cites
   `IntegralSensitivity` for the exact problem.
-  *Done (s2, s5, s6):* `integral_sub_integral_le` (with the shared seminorm `Spec.Quad.rnormSeminorm`),
+  *Done (s2, s5, s6):* `integral_sub_integral_le` (stated in `‖·‖`),
   `Rule.composite_sub_composite_le` (+ `_of_nonneg`), `Rule.composite_perturb_le`; the proofs are in
-  `Internal/Theory/{Sensitivity,Stability}.lean`, stated for any seminorm and transferred through
-  `rnormSeminorm`. For `m = 0` the bounds hold as `≤` (left side `0`).
+  `Internal/Theory/{Sensitivity,Stability}.lean`, stated for any seminorm and instantiated at
+  `normSeminorm ℝ Y` by the public statements. For `m = 0` the bounds hold as `≤` (left side `0`).
 - **Convergence.** The generic composite theorem: a rule exact to degree `d` with weight sum `W`
   gives `rnorm (composite r m f a b - ∫ x in a..b, f x) ≤ C(d, W) * (b - a) * h^{d+1} * M` for
   `rnorm f^{(d+1)} ≤ M`, `h = (b - a) / m`. The existing `Rule.trapezoid_composite_error_le` and

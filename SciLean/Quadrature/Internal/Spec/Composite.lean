@@ -11,8 +11,8 @@ public import SciLean.Quadrature.Internal.Theory.Stability
 /-!
 # Spec: composite rules
 
-The `rnorm` seminorm of a value type with `LawfulRNorm`, and the statements of the Composite topic
-proved from it.
+The statements of the Composite topic in the Mathlib norm `‖·‖`. The Theory proves each bound for
+any continuous seminorm `p`; here it is applied at `normSeminorm ℝ Y` with `continuous_norm`.
 -/
 
 @[expose] public section
@@ -21,30 +21,16 @@ namespace SciLean.Spec.Quad
 
 open NumLean SciLean.Quad
 
-/-- The seminorm `RNorm.rnorm` of a value type whose `rnorm` is a continuous seminorm
-(`LawfulRNorm`). -/
-def rnormSeminorm (Y : Type) [AddCommGroup Y] [Module ℝ Y] [TopologicalSpace Y] [RNorm Y ℝ]
-    [LawfulRNorm Y] : Seminorm ℝ Y :=
-  Seminorm.of (RNorm.rnorm : Y → ℝ) LawfulRNorm.rnorm_add_le fun c v => by
-    rw [LawfulRNorm.rnorm_smul, Real.norm_eq_abs]
-
-theorem continuous_rnormSeminorm (Y : Type) [AddCommGroup Y] [Module ℝ Y] [TopologicalSpace Y]
-    [RNorm Y ℝ] [LawfulRNorm Y] : Continuous (rnormSeminorm Y) :=
-  LawfulRNorm.continuous_rnorm
-
-@[simp] theorem rnormSeminorm_apply (Y : Type) [AddCommGroup Y] [Module ℝ Y] [TopologicalSpace Y]
-    [RNorm Y ℝ] [LawfulRNorm Y] (v : Y) : rnormSeminorm Y v = RNorm.rnorm v := rfl
-
-/-- Sensitivity of the integral to the integrand in `rnorm`.
-Proof: routine (`Theory.Quad.seminorm_integral_sub_integral_le` for `rnormSeminorm`). -/
+/-- Sensitivity of the integral to the integrand in `‖·‖`.
+Proof: routine (`Theory.Quad.seminorm_integral_sub_integral_le` at `normSeminorm ℝ Y`). -/
 theorem integral_sub_integral_le {Y : Type} [NormedAddCommGroup Y] [NormedSpace ℝ Y]
-    [CompleteSpace Y] [RNorm Y ℝ] [LawfulRNorm Y] (f g : ℝ → Y) (a b : ℝ) (hab : a ≤ b)
+    [CompleteSpace Y] (f g : ℝ → Y) (a b : ℝ) (hab : a ≤ b)
     (hf : IntervalIntegrable f MeasureTheory.volume a b)
     (hg : IntervalIntegrable g MeasureTheory.volume a b) (ε : ℝ)
-    (hfg : ∀ x ∈ Set.Icc a b, RNorm.rnorm (f x - g x) ≤ ε) :
-    RNorm.rnorm ((∫ x in a..b, f x) - ∫ x in a..b, g x) ≤ (b - a) * ε :=
-  Theory.Quad.seminorm_integral_sub_integral_le (rnormSeminorm Y)
-    (continuous_rnormSeminorm Y) f g a b hab hf hg ε hfg
+    (hfg : ∀ x ∈ Set.Icc a b, ‖f x - g x‖ ≤ ε) :
+    ‖(∫ x in a..b, f x) - ∫ x in a..b, g x‖ ≤ (b - a) * ε :=
+  Theory.Quad.seminorm_integral_sub_integral_le (normSeminorm ℝ Y)
+    continuous_norm f g a b hab hf hg ε hfg
 
 /-! ### Exactness degree -/
 
@@ -101,49 +87,49 @@ theorem Rule.exactToDegree_of_gaussLegendre (n : ℕ) (hn : 0 < n) (r : Rule ℝ
 /-! ### One-panel error -/
 
 /-- One-panel error of a rule exact to degree `d` with nodes in `[-1, 1]`:
-`rnorm (Q f - ∫ₐᵇ f) ≤ (W / 2 + 1) / d! * (b - a)^(d+2) * M` with `W = ∑ |wᵢ|` and
-`rnorm f^{(d+1)} ≤ M` on `[a, b]`.
+`‖Q f - ∫ₐᵇ f‖ ≤ (W / 2 + 1) / d! * (b - a)^(d+2) * M` with `W = ∑ |wᵢ|` and
+`‖f^{(d+1)}‖ ≤ M` on `[a, b]`.
 Proof: routine (`Rule.apply_eq_ruleApply`, `exactToDegree_iff`,
-`Theory.Quad.seminorm_ruleApply_sub_integral_le` for `rnormSeminorm`). -/
+`Theory.Quad.seminorm_ruleApply_sub_integral_le` at `normSeminorm ℝ Y`). -/
 theorem Rule.apply_error_le {Y : Type} [NormedAddCommGroup Y] [NormedSpace ℝ Y] [CompleteSpace Y]
-    [RNorm Y ℝ] [LawfulRNorm Y] {n d : ℕ} (r : Rule ℝ n)
+    {n d : ℕ} (r : Rule ℝ n)
     (hr : ∀ p : Polynomial ℝ, p.natDegree ≤ d →
       Impl.Quad.Rule.apply r p.eval (-1) 1 = ∫ x in (-1 : ℝ)..1, p.eval x)
     (hnodes : ∀ i : Fin n, r.nodes[i] ∈ Set.Icc (-1 : ℝ) 1) (f : ℝ → Y) (a b : ℝ) (hab : a ≤ b)
     (hf : ContDiffOn ℝ (d + 1) f (Set.Icc a b)) (M : ℝ)
-    (hM : ∀ x ∈ Set.Icc a b, RNorm.rnorm (iteratedDeriv (d + 1) f x) ≤ M) :
-    RNorm.rnorm (Impl.Quad.Rule.apply r f a b - ∫ x in a..b, f x) ≤
+    (hM : ∀ x ∈ Set.Icc a b, ‖iteratedDeriv (d + 1) f x‖ ≤ M) :
+    ‖Impl.Quad.Rule.apply r f a b - ∫ x in a..b, f x‖ ≤
       ((∑ i : Fin n, |r.weights[i]|) / 2 + 1) / d.factorial * (b - a) ^ (d + 2) * M := by
   rw [Rule.apply_eq_ruleApply]
-  exact Theory.Quad.seminorm_ruleApply_sub_integral_le (rnormSeminorm Y)
-    (continuous_rnormSeminorm Y) ((exactToDegree_iff r d).mp hr) hnodes f a b hab hf M hM
+  exact Theory.Quad.seminorm_ruleApply_sub_integral_le (normSeminorm ℝ Y)
+    continuous_norm ((exactToDegree_iff r d).mp hr) hnodes f a b hab hf M hM
 
 /-! ### Stability -/
 
-/-- Stability of the composite rule under a perturbation of the integrand, in `rnorm`:
-`rnorm (T_m f - T_m g) ≤ (b - a)/2 * W * ε` if `rnorm (f x - g x) ≤ ε` on `[a, b]` and the nodes
+/-- Stability of the composite rule under a perturbation of the integrand, in `‖·‖`:
+`‖T_m f - T_m g‖ ≤ (b - a)/2 * W * ε` if `‖f x - g x‖ ≤ ε` on `[a, b]` and the nodes
 lie in `[-1, 1]`, `W = ∑ |wᵢ|`.
 Proof: routine (`Rule.composite_eq_ruleComposite`,
-`Theory.Quad.seminorm_ruleComposite_sub_ruleComposite_le` for `rnormSeminorm`). -/
-theorem Rule.composite_sub_composite_le {Y : Type} [AddCommGroup Y] [Module ℝ Y]
-    [TopologicalSpace Y] [RNorm Y ℝ] [LawfulRNorm Y] {n : ℕ} (r : Rule ℝ n)
+`Theory.Quad.seminorm_ruleComposite_sub_ruleComposite_le` at `normSeminorm ℝ Y`). -/
+theorem Rule.composite_sub_composite_le {Y : Type} [NormedAddCommGroup Y] [NormedSpace ℝ Y]
+    {n : ℕ} (r : Rule ℝ n)
     (hnodes : ∀ i : Fin n, r.nodes[i] ∈ Set.Icc (-1 : ℝ) 1) (m : ℕ) (f g : ℝ → Y) (a b : ℝ)
-    (hab : a ≤ b) (ε : ℝ) (hfg : ∀ x ∈ Set.Icc a b, RNorm.rnorm (f x - g x) ≤ ε) :
-    RNorm.rnorm (Impl.Quad.Rule.composite r m f a b - Impl.Quad.Rule.composite r m g a b) ≤
+    (hab : a ≤ b) (ε : ℝ) (hfg : ∀ x ∈ Set.Icc a b, ‖f x - g x‖ ≤ ε) :
+    ‖Impl.Quad.Rule.composite r m f a b - Impl.Quad.Rule.composite r m g a b‖ ≤
       (b - a) / 2 * (∑ i : Fin n, |r.weights[i]|) * ε := by
   rw [Rule.composite_eq_ruleComposite, Rule.composite_eq_ruleComposite]
-  exact Theory.Quad.seminorm_ruleComposite_sub_ruleComposite_le (rnormSeminorm Y) hnodes m f g hab
+  exact Theory.Quad.seminorm_ruleComposite_sub_ruleComposite_le (normSeminorm ℝ Y) hnodes m f g hab
     ε hfg
 
 /-- For nonnegative weights summing to `2`, `W = 2` and the bound is `(b - a) * ε`, the constant of
 the exact problem (`integral_sub_integral_le`).
 Proof: routine (`Rule.composite_sub_composite_le`). -/
-theorem Rule.composite_sub_composite_le_of_nonneg {Y : Type} [AddCommGroup Y] [Module ℝ Y]
-    [TopologicalSpace Y] [RNorm Y ℝ] [LawfulRNorm Y] {n : ℕ} (r : Rule ℝ n)
+theorem Rule.composite_sub_composite_le_of_nonneg {Y : Type} [NormedAddCommGroup Y]
+    [NormedSpace ℝ Y] {n : ℕ} (r : Rule ℝ n)
     (hnodes : ∀ i : Fin n, r.nodes[i] ∈ Set.Icc (-1 : ℝ) 1) (hw : ∀ i : Fin n, 0 ≤ r.weights[i])
     (hsum : ∑ i : Fin n, r.weights[i] = 2) (m : ℕ) (f g : ℝ → Y) (a b : ℝ) (hab : a ≤ b) (ε : ℝ)
-    (hfg : ∀ x ∈ Set.Icc a b, RNorm.rnorm (f x - g x) ≤ ε) :
-    RNorm.rnorm (Impl.Quad.Rule.composite r m f a b - Impl.Quad.Rule.composite r m g a b) ≤
+    (hfg : ∀ x ∈ Set.Icc a b, ‖f x - g x‖ ≤ ε) :
+    ‖Impl.Quad.Rule.composite r m f a b - Impl.Quad.Rule.composite r m g a b‖ ≤
       (b - a) * ε := by
   have hW : ∑ i : Fin n, |r.weights[i]| = 2 := by
     rw [← hsum]
@@ -151,45 +137,45 @@ theorem Rule.composite_sub_composite_le_of_nonneg {Y : Type} [AddCommGroup Y] [M
   have := Rule.composite_sub_composite_le r hnodes m f g a b hab ε hfg
   rwa [hW, show (b - a) / 2 * 2 * ε = (b - a) * ε by ring] at this
 
-/-- Stability of the composite rule under a perturbation of the rule data, in `rnorm`: for two rules
-with nodes in `[-1, 1]` within `δ` and weights within `δ`, `rnorm (f y) ≤ B` and
-`rnorm (f y - f y') ≤ L |y - y'|` on `[a, b]`,
-`rnorm (T_m f - T'_m f) ≤ (b - a)/2 * (n B + W L h/2) * δ` with `W = ∑ |wᵢ|`, `h = (b - a)/m`.
+/-- Stability of the composite rule under a perturbation of the rule data, in `‖·‖`: for two rules
+with nodes in `[-1, 1]` within `δ` and weights within `δ`, `‖f y‖ ≤ B` and
+`‖f y - f y'‖ ≤ L |y - y'|` on `[a, b]`,
+`‖T_m f - T'_m f‖ ≤ (b - a)/2 * (n B + W L h/2) * δ` with `W = ∑ |wᵢ|`, `h = (b - a)/m`.
 Proof: routine (`Rule.composite_eq_ruleComposite`,
-`Theory.Quad.seminorm_ruleComposite_perturb_le` for `rnormSeminorm`). -/
-theorem Rule.composite_perturb_le {Y : Type} [AddCommGroup Y] [Module ℝ Y]
-    [TopologicalSpace Y] [RNorm Y ℝ] [LawfulRNorm Y] {n : ℕ} (r r' : Rule ℝ n)
+`Theory.Quad.seminorm_ruleComposite_perturb_le` at `normSeminorm ℝ Y`). -/
+theorem Rule.composite_perturb_le {Y : Type} [NormedAddCommGroup Y] [NormedSpace ℝ Y]
+    {n : ℕ} (r r' : Rule ℝ n)
     (hnodes : ∀ i : Fin n, r.nodes[i] ∈ Set.Icc (-1 : ℝ) 1)
     (hnodes' : ∀ i : Fin n, r'.nodes[i] ∈ Set.Icc (-1 : ℝ) 1) (δ : ℝ)
     (hx : ∀ i : Fin n, |r.nodes[i] - r'.nodes[i]| ≤ δ)
     (hw : ∀ i : Fin n, |r.weights[i] - r'.weights[i]| ≤ δ) (m : ℕ) (f : ℝ → Y) (a b : ℝ)
-    (hab : a ≤ b) (B L : ℝ) (hB : ∀ y ∈ Set.Icc a b, RNorm.rnorm (f y) ≤ B)
-    (hL : ∀ y ∈ Set.Icc a b, ∀ y' ∈ Set.Icc a b, RNorm.rnorm (f y - f y') ≤ L * |y - y'|) :
-    RNorm.rnorm (Impl.Quad.Rule.composite r m f a b - Impl.Quad.Rule.composite r' m f a b) ≤
+    (hab : a ≤ b) (B L : ℝ) (hB : ∀ y ∈ Set.Icc a b, ‖f y‖ ≤ B)
+    (hL : ∀ y ∈ Set.Icc a b, ∀ y' ∈ Set.Icc a b, ‖f y - f y'‖ ≤ L * |y - y'|) :
+    ‖Impl.Quad.Rule.composite r m f a b - Impl.Quad.Rule.composite r' m f a b‖ ≤
       (b - a) / 2 * (n * B + (∑ i : Fin n, |r.weights[i]|) * L * (((b - a) / m) / 2)) * δ := by
   rw [Rule.composite_eq_ruleComposite, Rule.composite_eq_ruleComposite]
-  exact Theory.Quad.seminorm_ruleComposite_perturb_le (rnormSeminorm Y) hx hw hnodes hnodes' m f
+  exact Theory.Quad.seminorm_ruleComposite_perturb_le (normSeminorm ℝ Y) hx hw hnodes hnodes' m f
     hab B L hB hL
 
 /-! ### Convergence -/
 
-/-- Error of the composite rule exact to degree `d` with nodes in `[-1, 1]`, in `rnorm`:
-`rnorm (T_m f - ∫ₐᵇ f) ≤ (W / 2 + 1) / d! * (b - a) * h^(d+1) * M` with `h = (b - a)/m`,
-`W = ∑ |wᵢ|` and `rnorm f^{(d+1)} ≤ M` on `[a, b]`.
+/-- Error of the composite rule exact to degree `d` with nodes in `[-1, 1]`, in `‖·‖`:
+`‖T_m f - ∫ₐᵇ f‖ ≤ (W / 2 + 1) / d! * (b - a) * h^(d+1) * M` with `h = (b - a)/m`,
+`W = ∑ |wᵢ|` and `‖f^{(d+1)}‖ ≤ M` on `[a, b]`.
 Proof: routine (`Rule.composite_eq_ruleComposite`, `exactToDegree_iff`,
-`Theory.Quad.seminorm_ruleComposite_sub_integral_le` for `rnormSeminorm`). -/
+`Theory.Quad.seminorm_ruleComposite_sub_integral_le` at `normSeminorm ℝ Y`). -/
 theorem Rule.composite_error_le {Y : Type} [NormedAddCommGroup Y] [NormedSpace ℝ Y]
-    [CompleteSpace Y] [RNorm Y ℝ] [LawfulRNorm Y] {n d : ℕ} (r : Rule ℝ n)
+    [CompleteSpace Y] {n d : ℕ} (r : Rule ℝ n)
     (hr : ∀ p : Polynomial ℝ, p.natDegree ≤ d →
       Impl.Quad.Rule.apply r p.eval (-1) 1 = ∫ x in (-1 : ℝ)..1, p.eval x)
     (hnodes : ∀ i : Fin n, r.nodes[i] ∈ Set.Icc (-1 : ℝ) 1) (m : ℕ) (hm : 0 < m) (f : ℝ → Y)
     (a b : ℝ) (hab : a ≤ b) (hf : ContDiffOn ℝ (d + 1) f (Set.Icc a b)) (M : ℝ)
-    (hM : ∀ x ∈ Set.Icc a b, RNorm.rnorm (iteratedDeriv (d + 1) f x) ≤ M) :
-    RNorm.rnorm (Impl.Quad.Rule.composite r m f a b - ∫ x in a..b, f x) ≤
+    (hM : ∀ x ∈ Set.Icc a b, ‖iteratedDeriv (d + 1) f x‖ ≤ M) :
+    ‖Impl.Quad.Rule.composite r m f a b - ∫ x in a..b, f x‖ ≤
       ((∑ i : Fin n, |r.weights[i]|) / 2 + 1) / d.factorial * (b - a) * ((b - a) / m) ^ (d + 1) *
         M := by
   rw [Rule.composite_eq_ruleComposite]
-  exact Theory.Quad.seminorm_ruleComposite_sub_integral_le (rnormSeminorm Y)
-    (continuous_rnormSeminorm Y) ((exactToDegree_iff r d).mp hr) hnodes m hm f hab hf M hM
+  exact Theory.Quad.seminorm_ruleComposite_sub_integral_le (normSeminorm ℝ Y)
+    continuous_norm ((exactToDegree_iff r d).mp hr) hnodes m hm f hab hf M hM
 
 end SciLean.Spec.Quad
