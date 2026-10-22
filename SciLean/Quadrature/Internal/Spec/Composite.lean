@@ -5,6 +5,7 @@ public import SciLean.Quadrature.Internal.Spec.Rule
 public import SciLean.Quadrature.Internal.Theory.Exactness
 public import SciLean.Quadrature.Internal.Theory.LocalError
 public import SciLean.Quadrature.Internal.Theory.Sensitivity
+public import SciLean.Quadrature.Internal.Theory.Stability
 
 /-!
 # Spec: composite rules
@@ -115,5 +116,38 @@ theorem Rule.apply_error_le {Y : Type} [NormedAddCommGroup Y] [NormedSpace ℝ Y
   rw [Rule.apply_eq_ruleApply]
   exact Theory.Quad.seminorm_ruleApply_sub_integral_le (rnormSeminorm Y)
     (continuous_rnormSeminorm Y) ((exactToDegree_iff r d).mp hr) hnodes f a b hab hf M hM
+
+/-! ### Stability -/
+
+/-- Stability of the composite rule under a perturbation of the integrand, in `rnorm`:
+`rnorm (T_m f - T_m g) ≤ (b - a)/2 * W * ε` if `rnorm (f x - g x) ≤ ε` on `[a, b]` and the nodes
+lie in `[-1, 1]`, `W = ∑ |wᵢ|`.
+Proof: routine (`Rule.composite_eq_ruleComposite`,
+`Theory.Quad.seminorm_ruleComposite_sub_ruleComposite_le` for `rnormSeminorm`). -/
+theorem Rule.composite_sub_composite_le {Y : Type} [AddCommGroup Y] [Module ℝ Y]
+    [TopologicalSpace Y] [RNorm Y ℝ] [LawfulRNorm Y] {n : ℕ} (r : Rule ℝ n)
+    (hnodes : ∀ i : Fin n, r.nodes[i] ∈ Set.Icc (-1 : ℝ) 1) (m : ℕ) (f g : ℝ → Y) (a b : ℝ)
+    (hab : a ≤ b) (ε : ℝ) (hfg : ∀ x ∈ Set.Icc a b, RNorm.rnorm (f x - g x) ≤ ε) :
+    RNorm.rnorm (Impl.Quad.Rule.composite r m f a b - Impl.Quad.Rule.composite r m g a b) ≤
+      (b - a) / 2 * (∑ i : Fin n, |r.weights[i]|) * ε := by
+  rw [Rule.composite_eq_ruleComposite, Rule.composite_eq_ruleComposite]
+  exact Theory.Quad.seminorm_ruleComposite_sub_ruleComposite_le (rnormSeminorm Y) hnodes m f g hab
+    ε hfg
+
+/-- For nonnegative weights summing to `2`, `W = 2` and the bound is `(b - a) * ε`, the constant of
+the exact problem (`integral_sub_integral_le`).
+Proof: routine (`Rule.composite_sub_composite_le`). -/
+theorem Rule.composite_sub_composite_le_of_nonneg {Y : Type} [AddCommGroup Y] [Module ℝ Y]
+    [TopologicalSpace Y] [RNorm Y ℝ] [LawfulRNorm Y] {n : ℕ} (r : Rule ℝ n)
+    (hnodes : ∀ i : Fin n, r.nodes[i] ∈ Set.Icc (-1 : ℝ) 1) (hw : ∀ i : Fin n, 0 ≤ r.weights[i])
+    (hsum : ∑ i : Fin n, r.weights[i] = 2) (m : ℕ) (f g : ℝ → Y) (a b : ℝ) (hab : a ≤ b) (ε : ℝ)
+    (hfg : ∀ x ∈ Set.Icc a b, RNorm.rnorm (f x - g x) ≤ ε) :
+    RNorm.rnorm (Impl.Quad.Rule.composite r m f a b - Impl.Quad.Rule.composite r m g a b) ≤
+      (b - a) * ε := by
+  have hW : ∑ i : Fin n, |r.weights[i]| = 2 := by
+    rw [← hsum]
+    exact Finset.sum_congr rfl fun i _ => abs_of_nonneg (hw i)
+  have := Rule.composite_sub_composite_le r hnodes m f g a b hab ε hfg
+  rwa [hW, show (b - a) / 2 * 2 * ε = (b - a) * ε by ring] at this
 
 end SciLean.Spec.Quad

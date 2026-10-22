@@ -7,6 +7,8 @@ import SciLeanTests.Check
 One `example` per public statement of the Composite topic, at `ℝ` and at `ℝ^[J]`:
 
 * `Quad.integral_sub_integral_le` (sensitivity of the integral);
+* `Rule.composite_sub_composite_le` and `Rule.composite_sub_composite_le_of_nonneg` (stability of
+  the composite rule under a perturbation of the integrand), at Simpson's rule;
 * `Quad.Rule.ExactToDegree` with `Rule.trapezoid_exactToDegree`, `Rule.simpson_exactToDegree` and
   `Rule.exactToDegree_of_gaussLegendre` (scalar statements: at `ℝ` only);
 * `Quad.Rule.apply_error_le` (one-panel error), with Simpson's rule (`W = 2`, `d = 3`).
@@ -131,5 +133,63 @@ info: 'SciLean.Quad.Rule.apply_error_le' depends on axioms: [propext, Classical.
 -/
 #guard_msgs (whitespace := lax) in
 #print axioms SciLean.Quad.Rule.apply_error_le
+
+/-! ### `Rule.composite_sub_composite_le` -/
+
+theorem simpson_weights_nonneg (i : Fin 3) : 0 ≤ (Rule.simpson : Rule ℝ 3).weights[i] := by
+  have := congrFun Spec.Quad.Rule.simpson_weights i
+  rw [show (Rule.simpson : Rule ℝ 3) = Impl.Quad.Rule.simpson from rfl, this]
+  fin_cases i <;> norm_num
+
+theorem simpson_weight_sum' : ∑ i : Fin 3, (Rule.simpson : Rule ℝ 3).weights[i] = 2 := by
+  rw [← simpson_weight_sum]
+  exact Finset.sum_congr rfl fun i _ => (abs_of_nonneg (simpson_weights_nonneg i)).symm
+
+/-- General weights: the bound with `W = ∑ |wᵢ|`, at Simpson's rule and `ℝ`. -/
+example (m : ℕ) (f g : ℝ → ℝ) (a b : ℝ) (hab : a ≤ b) (ε : ℝ)
+    (hfg : ∀ x ∈ Set.Icc a b, ‖f x - g x‖ ≤ ε) :
+    ‖Rule.simpson.composite m f a b - Rule.simpson.composite m g a b‖ ≤
+      (b - a) / 2 * (∑ i : Fin 3, |(Rule.simpson : Rule ℝ 3).weights[i]|) * ε := by
+  have := Rule.composite_sub_composite_le Rule.simpson simpson_nodes_mem m f g a b hab ε
+    (fun x hx => by simpa [RNorm.rnorm] using hfg x hx)
+  simpa [RNorm.rnorm] using this
+
+example (m : ℕ) (f g : ℝ → ℝ) (a b : ℝ) (hab : a ≤ b) (ε : ℝ)
+    (hfg : ∀ x ∈ Set.Icc a b, ‖f x - g x‖ ≤ ε) :
+    ‖Rule.simpson.composite m f a b - Rule.simpson.composite m g a b‖ ≤ (b - a) * ε := by
+  have := Rule.composite_sub_composite_le_of_nonneg Rule.simpson simpson_nodes_mem
+    simpson_weights_nonneg simpson_weight_sum' m f g a b hab ε
+    (fun x hx => by simpa [RNorm.rnorm] using hfg x hx)
+  simpa [RNorm.rnorm] using this
+
+open SciLean.Spec.LinearAlgebra in
+example (m : ℕ) (f g : ℝ → ℝ^[J]) (a b : ℝ) (hab : a ≤ b) (ε : ℝ)
+    (hfg : ∀ x ∈ Set.Icc a b, ‖f x - g x‖ ≤ ε) :
+    ‖Rule.simpson.composite m f a b - Rule.simpson.composite m g a b‖ ≤
+      (b - a) / 2 * (∑ i : Fin 3, |(Rule.simpson : Rule ℝ 3).weights[i]|) * ε := by
+  simp only [← rnorm_eq_norm_tensor] at hfg ⊢
+  exact Rule.composite_sub_composite_le Rule.simpson simpson_nodes_mem m f g a b hab ε hfg
+
+open SciLean.Spec.LinearAlgebra in
+example (m : ℕ) (f g : ℝ → ℝ^[J]) (a b : ℝ) (hab : a ≤ b) (ε : ℝ)
+    (hfg : ∀ x ∈ Set.Icc a b, ‖f x - g x‖ ≤ ε) :
+    ‖Rule.simpson.composite m f a b - Rule.simpson.composite m g a b‖ ≤ (b - a) * ε := by
+  simp only [← rnorm_eq_norm_tensor] at hfg ⊢
+  exact Rule.composite_sub_composite_le_of_nonneg Rule.simpson simpson_nodes_mem
+    simpson_weights_nonneg simpson_weight_sum' m f g a b hab ε hfg
+
+/--
+info: 'SciLean.Quad.Rule.composite_sub_composite_le' depends on axioms: [propext, Classical.choice,
+Quot.sound]
+-/
+#guard_msgs (whitespace := lax) in
+#print axioms SciLean.Quad.Rule.composite_sub_composite_le
+
+/--
+info: 'SciLean.Quad.Rule.composite_sub_composite_le_of_nonneg' depends on axioms: [propext,
+Classical.choice, Quot.sound]
+-/
+#guard_msgs (whitespace := lax) in
+#print axioms SciLean.Quad.Rule.composite_sub_composite_le_of_nonneg
 
 end SciLeanTests.QuadratureComposite
