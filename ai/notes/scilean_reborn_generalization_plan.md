@@ -495,6 +495,46 @@ statements in `rnorm` with `hsmul` (settled 1). Tests: heat equation at `ℝ^[n]
 product system (e.g. a split velocity/position oscillator), a complex Schrödinger toy model
 (complex state, real time).
 
+### Phase 4 baseline
+
+Taken at commit `f488afb` (before any Phase 4 change), on the five ODE rows that run `ODE.solve`,
+`ODE.solveFinalInPlace` and `ODE.solveFixedFinalInPlace`, copied to a temporary directory
+(`ode.explicit`, `ode.explicit.vdp`, `ode.explicit.decay`, `ode.explicit.heat`, `pde.conservation`):
+`lake build scileanbench`, then `lake exe scileanbench DIR` and `python3 SciLeanRebornTests/bench/run_scipy.py DIR`,
+three runs each. Times in ms: the median over the three runs of the reported `median_s`, and the
+smallest `min_s` of the three runs; `evals` and the error as reported (the error of the first run).
+For `pde.conservation` the benchmark output is `abs_sum = h ∑|uᵢ|` at t1 and the error is
+`|abs_sum - reference|` against the NumPy value 3.9999204023267754; SciPy's error is `0.0` because
+the reference is the NumPy/SciPy value itself, and the two runners agree to 7.7e-13. All rows are
+`status: ok`.
+
+| problem | Lean median | Lean min | Lean evals | Lean error | SciPy median | SciPy min | SciPy evals | SciPy error |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| `ode.explicit` | 3.62 | 2.84 | 2558 | 1.44e-7 | 29.05 | 20.57 | 2558 | 1.44e-7 |
+| `ode.explicit.vdp` | 2.08 | 1.87 | 1436 | 8.46e-6 | 15.64 | 11.02 | 1436 | 8.46e-6 |
+| `ode.explicit.decay` | 0.290 | 0.207 | 212 | 1.16e-9 | 1.877 | 1.472 | 212 | 1.16e-9 |
+| `ode.explicit.heat` | 983.6 | 952.4 | 33776 | 4.00e-8 | 1142 | 914.4 | 33776 | 4.67e-8 |
+| `pde.conservation` | 8613 | 7829 | 9552 | 7.68e-13 | 20938 | 19126 | 9552 | 0.0 |
+
+Individual Lean medians of the three runs (ms): `ode.explicit` 3.60 / 3.62 / 3.86, `vdp` 2.08 / 2.01 /
+2.17, `decay` 0.29 / 0.30 / 0.29, `heat` 1004 / 984 / 975, `pde.conservation` 8509 / 8613 / 8818. Later
+steps must stay within this noise (a few percent on the long rows, ~10 % on the short ones) and keep
+`evals` and the errors.
+
+`testHeatMemory` (`lake exe scileantests`), per step, at this commit:
+
+| case | buffers per step | small allocations per step | other |
+| --- | --- | --- | --- |
+| `fixed` | -0.000968 (zero) | 57 | -0.25 faults |
+| `accepted` | 0.000968 (zero) | 158 | 0.25 faults |
+| `rejected` | -0.000968 (zero) | 155 | -0.25 faults |
+| storing control | 5.0 | 58 | 1291 faults |
+
+(`faults per buffer` 258.25 at n = 131072.) Also printed: heat memory fixed n = 4000, 1000 steps +4 kB
+and 10000 steps +4 kB; adaptive 464 steps +4 kB and 4812 steps +4 kB; storing control 1000 steps
++63596 kB (`xs, dxs` 62500 kB). Later steps must keep the buffers per step of `fixed`, `accepted` and
+`rejected` at zero (up to the ±0.001 measurement offset) and the small allocations not above these.
+
 ## Phase 5: Implicit ODE skeleton, Newton–Krylov, FD JVP on `X`
 
 `StageSolver R X σ`, `stepImplicit`, `stepBDF2`, `solveImplicit*` signatures on general `X`
