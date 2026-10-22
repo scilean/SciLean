@@ -5,6 +5,7 @@ public import SciLeanReborn.Optimization.Internal.Impl.Minimize
 public import SciLeanReborn.Optimization.Internal.Spec.Defs
 public import SciLeanReborn.Optimization.Internal.Theory.LineSearch
 public import SciLeanReborn.Optimization.Internal.Spec.Descent
+public import SciLeanReborn.LinearAlgebra.Internal.Spec.Norm
 public import Mathlib.Analysis.Calculus.Gradient.Basic
 
 /-!
@@ -89,7 +90,8 @@ theorem minimize_eq_descentLoop (fg : ℝ^[I] → ℝ × ℝ^[I]) (x0 : ℝ^[I])
         evals := 1 }, rfl, rfl, rfl, minimize_lbfgs_eq fg x0 memory ls cfg⟩
 
 /-- A converged `minimize` with the `f`/`x` tests off has a small gradient. Proof: routine (every
-method is `descentLoop`, `minimize_eq_descentLoop`; then `descentLoop_converged`). -/
+method is `descentLoop`, `minimize_eq_descentLoop`; then `descentLoop_converged`, whose `rnorm` is
+the norm by `rnorm_eq_norm_tensor`). -/
 theorem minimize_converged (f : ℝ^[I] → ℝ) (x0 : ℝ^[I]) (method : Method ℝ) (cfg : Config ℝ)
     (hf : cfg.ftol = 0) (hx : cfg.xtol = 0)
     (h : (Impl.Optim.minimize (fun x => (f x, gradient f x)) x0 method cfg).status =
@@ -100,6 +102,7 @@ theorem minimize_converged (f : ℝ^[I] → ℝ) (x0 : ℝ^[I]) (method : Method
     minimize_eq_descentLoop (fun x => (f x, gradient f x)) x0
     method cfg
   rw [he] at h ⊢
+  rw [← Spec.LinearAlgebra.rnorm_eq_norm_tensor]
   exact descentLoop_converged (fun x => (f x, gradient f x)) Prod.fst Prod.snd dir upd
     method.lineSearch cfg hf hx cfg.maxIter s0 ho h
 
