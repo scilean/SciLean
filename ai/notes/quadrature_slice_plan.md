@@ -57,10 +57,10 @@ and `NumLean/Mathlib/Rounding/` (the standard-model toolkit: `IsRoundingModel`, 
   (the proofs are in `Internal/Theory/Exactness.lean`; `Spec.Quad.exactToDegree_iff` relates the
   predicate to `Theory.Quad.ExactToDegree` at the rule's nodes and weights).
   *Done (s4):* `Rule.apply_error_le` (Taylor with remainder at `a`) has the constant
-  `(W / 2 + 1) / d!`: `rnorm (r.apply f a b - ∫ₐᵇ f) ≤ (W / 2 + 1) / d! * (b - a)^(d+2) * M`
+  `(W / 2 + 1) / d!`: `‖r.apply f a b - ∫ₐᵇ f‖ ≤ (W / 2 + 1) / d! * (b - a)^(d+2) * M`
   (not sharp; for Simpson, `W = 2`, it is `(b - a)⁵ / 3 * M` against the sharp `/ 2880`).
-- **Stability.** Perturbation of the integrand: `rnorm (composite r m f a b - composite r m g a b) ≤
-  (b - a) / 2 * W * sup rnorm (f - g)` with `W = ∑ |wᵢ|` (`= 2` for positive weights summing to 2),
+- **Stability.** Perturbation of the integrand: `‖composite r m f a b - composite r m g a b‖ ≤
+  (b - a) / 2 * W * sup ‖f - g‖` with `W = ∑ |wᵢ|` (`= 2` for positive weights summing to 2),
   and of the rule data (nodes, weights within `δ`); the statement cites
   `IntegralSensitivity` for the exact problem.
   *Done (s2, s5, s6):* `integral_sub_integral_le` (stated in `‖·‖`),
@@ -68,13 +68,13 @@ and `NumLean/Mathlib/Rounding/` (the standard-model toolkit: `IsRoundingModel`, 
   `Internal/Theory/{Sensitivity,Stability}.lean`, stated for any seminorm and instantiated at
   `normSeminorm ℝ Y` by the public statements. For `m = 0` the bounds hold as `≤` (left side `0`).
 - **Convergence.** The generic composite theorem: a rule exact to degree `d` with weight sum `W`
-  gives `rnorm (composite r m f a b - ∫ x in a..b, f x) ≤ C(d, W) * (b - a) * h^{d+1} * M` for
-  `rnorm f^{(d+1)} ≤ M`, `h = (b - a) / m`. The existing `Rule.trapezoid_composite_error_le` and
+  gives `‖composite r m f a b - ∫ x in a..b, f x‖ ≤ C(d, W) * (b - a) * h^{d+1} * M` for
+  `‖f^{(d+1)}‖ ≤ M`, `h = (b - a) / m`. The existing `Rule.trapezoid_composite_error_le` and
   `Rule.gaussLegendre_composite_error_le` move here and are kept (their sharper constants), stated
   as instances of the pattern where possible.
   *Done (s7):* `Rule.composite_error_le` with `C(d, W) = (W / 2 + 1) / d!` and `h = (b - a) / m`
   (`Internal/Theory/CompositeError.lean`: split into panels, apply the s4 local bound). The two moved
-  bounds keep their statements; their docstrings present them as the instances `d = 1` and
+  bounds keep their constants (their statements changed to `‖·‖` in the PR 17 review, see below); their docstrings present them as the instances `d = 1` and
   `d = 2n - 1` with their sharper constants.
 - Tests: the existing quadrature tests keep passing; one test per new public statement that
   instantiates it at `ℝ` and at `ℝ^[J]`.
@@ -132,8 +132,28 @@ the headline statement are proved, or named `Prop`s with a recorded reason; the 
 | `Rule.trapezoid_composite_error_le` | `SciLean.Quadrature.Spec` | `SciLean.Quadrature.CompositeConvergence` |
 | `Rule.gaussLegendre_composite_error_le` | `SciLean.Quadrature.Spec` | `SciLean.Quadrature.CompositeConvergence` |
 
-Names are unchanged. Importers of the umbrella `SciLean.Quadrature` are unaffected; direct
+Names are unchanged, but the statements of the two moved bounds changed in the PR 17 review: `‖·‖`
+instead of `RNorm.rnorm`, and the `[RNorm Y ℝ] [LawfulRNorm Y]` binders dropped. Downstream callers
+(SciLeanFEM) at `ℝ^[J]` get the same statement up to `rnorm_eq_norm_tensor`, which is `rfl`; at a
+product they get the sup norm instead of the L2 norm. Importers of the umbrella `SciLean.Quadrature` are unaffected; direct
 importers of `SciLean.Quadrature.Basic` or `SciLean.Quadrature.Spec` must add the new modules.
+
+### PR 17 review
+
+- The Theory states each bound for a continuous seminorm; the public statements are its instance at
+  `normSeminorm` (owner, PR 17 review), so that it can be generalized later.
+- All public Consistency, Stability, Convergence and IntegralSensitivity statements are in Mathlib's
+  `‖·‖` at `[NormedAddCommGroup Y] [NormedSpace ℝ Y]`, without `[RNorm Y ℝ] [LawfulRNorm Y]`. At a
+  product this is the sup norm.
+- `rnorm` stays only where the computation uses it: `integrate_converged` and the Kronrod estimate
+  (`integrate_value_eq`) in `Spec.lean`.
+- The local `LawfulRNorm ℝ` test instance is removed, which answers question (4).
+
+### Deferred
+
+Decided by the owner in the PR 17 review, no change in this PR: a follow-up plan on approximate
+exactness of the computed rule (`|r.apply p − ∫p| ≤ C(n,p)·δ` for a rule within `δ` of an exact
+one, in the style of `Rule.ExactToDegree`) and an explicit `C` in the composite Gauss–Legendre bound.
 
 ### Phase 1 status
 
@@ -150,18 +170,19 @@ New public statements: `integral_sub_integral_le` (`IntegralSensitivity`); `Rule
 `Rule.apply_error_le` (`CompositeConsistency`); `Rule.composite_sub_composite_le`,
 `Rule.composite_sub_composite_le_of_nonneg`, `Rule.composite_perturb_le` (`CompositeStability`);
 `Rule.composite_error_le` (`CompositeConvergence`, next to the two moved bounds). Each has a test in
-`SciLeanTests/QuadratureComposite.lean` (which uses a local `LawfulRNorm ℝ` instance) at `ℝ` and
+`SciLeanTests/QuadratureComposite.lean` at `ℝ` and
 `ℝ^[J]`, except `Rule.ExactToDegree`, `Rule.trapezoid_exactToDegree`, `Rule.simpson_exactToDegree`
 and `Rule.exactToDegree_of_gaussLegendre`: these are scalar statements about `Rule ℝ n`, tested at
 `ℝ` only (a deviation from the phase text). Constants: `C(d, W) = (W / 2 + 1) / d!` (Taylor with
 remainder, not sharp; the moved trapezoid and Gauss–Legendre bounds keep their sharper constants); rule data: `(b - a) / 2 *
 (n * B + W * L * (h / 2)) * δ` for nodes and weights within `δ`, with `B` a bound and `L` a
-Lipschitz constant of `rnorm f`. Added hypotheses: nodes in `[-1, 1]` for all of them, `0 < m` for
+Lipschitz constant of `f` in `‖·‖`. Added hypotheses: nodes in `[-1, 1]` for all of them, `0 < m` for
 the convergence statements. `CompositeRounding.lean` is still a stub (Phase 2).
 
 Questions for the owner's layout review: (1) is the split into Spec/Consistency/Stability/Convergence
 files the right granularity, or should consistency and convergence be merged? (2) Keep the
 non-sharp generic constant, or require a Peano-kernel constant before Phase 2? (3) Should
 `hnodes : nodes ∈ [-1, 1]` become a field or a predicate on `Rule` instead of a hypothesis?
-(4) Is the local `LawfulRNorm ℝ` instance in the tests acceptable, or should the library provide it?
+(4) Resolved in the PR 17 review: the local `LawfulRNorm ℝ` test instance is removed (the statements
+no longer need it).
 
