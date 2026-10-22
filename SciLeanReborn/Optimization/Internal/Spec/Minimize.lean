@@ -18,7 +18,7 @@ The statements about `minimize` are at a general point type `X`, in the recipe o
 Spec (`Spec/Descent.lean`, section `Laws`): `[AddCommGroup X] [Module ℝ X] [Axpy ℝ X]
 [LawfulAxpy ℝ X] [Inner ℝ X] [RNorm X ℝ]`, with no `AddGroupOps` and `SMul` binder (NumLean's
 bridge supplies the mixins of `minimize`). The norm of the gradient in `minimize_converged` is
-`norm₂ ℝ`, the Hilbert norm of `Inner ℝ X`, and `hnorm : ∀ v, RNorm.rnorm v = norm₂ ℝ v` says that
+`norm₂ ℝ`, the Hilbert norm of `Inner ℝ X`, and `[LawfulRNormInner ℝ X]` says that
 it is the `rnorm` of the stopping test. The BFGS statements and `gdStep_eq_add_neg` stay at
 `ℝ^[I]`.
 -/
@@ -87,16 +87,16 @@ theorem minimize_eq_descentLoop (fg : X → ℝ × X) (x0 : X) (method : Method 
         evals := 1 }, rfl, rfl, rfl, minimize_lbfgs_eq fg x0 memory ls cfg⟩
 
 /-- A converged `minimize` with the `f`/`x` tests off has a small gradient in `norm₂ ℝ`, the
-Hilbert norm of `Inner ℝ X`, if `rnorm` agrees with it (`hnorm`). Proof: routine (every method is
+Hilbert norm of `Inner ℝ X`, if `rnorm` agrees with it (`LawfulRNormInner ℝ X`). Proof: routine (every method is
 `descentLoop`, `minimize_eq_descentLoop`; then `descentLoop_converged`, whose `rnorm` is `norm₂`
-by `hnorm`). -/
-theorem minimize_converged (hnorm : ∀ v : X, RNorm.rnorm v = norm₂ ℝ v) (fg : X → ℝ × X) (x0 : X)
+by `LawfulRNormInner`). -/
+theorem minimize_converged [LawfulRNormInner ℝ X] (fg : X → ℝ × X) (x0 : X)
     (method : Method ℝ) (cfg : Config ℝ) (hf : cfg.ftol = 0) (hx : cfg.xtol = 0)
     (h : (Impl.Optim.minimize fg x0 method cfg).status = .converged) :
     norm₂ ℝ (fg (Impl.Optim.minimize fg x0 method cfg).x).2 ≤ cfg.gtol := by
   obtain ⟨M, dir, upd, s0, -, ho, -, he⟩ := minimize_eq_descentLoop fg x0 method cfg
   rw [he] at h ⊢
-  rw [← hnorm]
+  rw [← LawfulRNormInner.rnorm_eq_norm₂]
   exact descentLoop_converged fg Prod.fst Prod.snd dir upd method.lineSearch cfg hf hx cfg.maxIter
     s0 ho h
 

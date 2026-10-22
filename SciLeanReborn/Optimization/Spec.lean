@@ -36,9 +36,10 @@ in the recipe `[AddCommGroup X] [Module ℝ X] [Axpy ℝ X] [LawfulAxpy ℝ X] [
 (NumLean's bridge supplies the mixins of `minimize`), with the oracle `fg : X → ℝ × X`, `(fg x).2`
 the gradient for `Inner ℝ X`, and the norm `norm₂ ℝ x = √⟪x, x⟫` of the Hilbert norm (never `‖·‖`:
 the Mathlib norm of a product is the max norm). `rnorm` of the stopping test and `norm₂` are assumed
-to agree, the hypothesis `hnorm : ∀ v, RNorm.rnorm v = norm₂ ℝ v` of `minimize_converged`; it is
-NumLean's `requiv_rnorm_prod_eq_norm₂` at a product and `rnorm_eq_norm_tensor`, `norm₂_eq_norm` at
-`ℝ^[I]`. The former `ℝ^[I]` statements, with Mathlib's `gradient f` and `‖·‖`, follow (see
+to agree, the instance argument `[LawfulRNormInner ℝ X]` of `minimize_converged`
+(`rnorm v = norm₂ ℝ v`); its instances are in `LinearAlgebra/Internal/Spec/Norm.lean`, at `ℝ^[I]`
+from `rnorm_eq_norm_tensor`, `norm₂_eq_norm`, and at a product from the components (the L2
+`instRNormProd`). The former `ℝ^[I]` statements, with Mathlib's `gradient f` and `‖·‖`, follow (see
 `SciLeanRebornTests/OptimizationGeneral.lean`).
 
 The rate `gdStep_rate` is at a point type `X` in the Krylov recipe `[NormedAddCommGroup X]
@@ -48,14 +49,14 @@ statements and `minimizeNewton_step` stay at `ℝ^[I]`. -/
 
 /-- A converged `minimize` with the `f`/`x` tests off has a small gradient in `norm₂ ℝ`, the
 Hilbert norm of the `Inner ℝ X` for which `(fg x).2` is the gradient, if the `rnorm` of the
-stopping test agrees with it (`hnorm`; it does at `ℝ^[I]`, products and `ℝ^[I, J]`). Proof: the
+stopping test agrees with it (`LawfulRNormInner ℝ X`; it does at `ℝ^[I]`, products and `ℝ^[I, J]`). Proof: the
 stopping test. -/
 theorem minimize_converged {X : Type} [AddCommGroup X] [Module ℝ X] [Axpy ℝ X] [LawfulAxpy ℝ X]
-    [Inner ℝ X] [RNorm X ℝ] (hnorm : ∀ v : X, RNorm.rnorm v = norm₂ ℝ v) (fg : X → ℝ × X)
+    [Inner ℝ X] [RNorm X ℝ] [LawfulRNormInner ℝ X] (fg : X → ℝ × X)
     (x0 : X) (method : Method ℝ) (cfg : Config ℝ) (hf : cfg.ftol = 0) (hx : cfg.xtol = 0)
     (h : (minimize fg x0 method cfg).status = .converged) :
     norm₂ ℝ (fg (minimize fg x0 method cfg).x).2 ≤ cfg.gtol :=
-    Spec.Optim.minimize_converged hnorm fg x0 method cfg hf hx h
+    Spec.Optim.minimize_converged fg x0 method cfg hf hx h
 
 /-- `f` is reported at the returned point. Proof: by definition. -/
 theorem minimize_f {X : Type} [AddCommGroup X] [Module ℝ X] [Axpy ℝ X] [LawfulAxpy ℝ X]

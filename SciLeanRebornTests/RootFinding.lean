@@ -385,10 +385,10 @@ end NewtonKrylovCalls
 the library's mixins and `RNorm.rnorm`; `_first_step` and `_local_convergence` at the Krylov recipe
 (`[NormedAddCommGroup X] [NormedSpace ℝ X] [Inner ℝ X] [AdjointSpace ℝ X] [Axpy ℝ X]
 [LawfulAxpy ℝ X]`, `[CopyInto X] [LawfulCopyInto X]`, the norm `norm₂ ℝ`) with the agreement
-hypothesis `hnorm : ∀ v, RNorm.rnorm v = norm₂ ℝ v`. At `ℝ^[I]`, `rnorm = ‖·‖ = norm₂`
-(`rnorm_eq_norm_tensor`, `norm₂_eq_norm`) and `Module.finrank ℝ (ℝ^[I]) = nI`
-(`finrank_tensor_real`), so the former statements with `‖·‖` follow; at the product `ℝ^[I] × ℝ^[J]`
-`hnorm` is NumLean's `requiv_rnorm_prod_eq_norm₂`. The axioms are checked at the end (`sorryAx` is
+instance argument `[LawfulRNormInner ℝ X]` (`rnorm v = norm₂ ℝ v`), found by instance at `ℝ^[I]`,
+`ℝ^[I, J]` and `ℝ^[I] × ℝ^[J]`. At `ℝ^[I]`, `rnorm = ‖·‖ = norm₂` (`rnorm_eq_norm_tensor`,
+`norm₂_eq_norm`) and `Module.finrank ℝ (ℝ^[I]) = nI` (`finrank_tensor_real`), so the former
+statements with `‖·‖` follow. The axioms are checked at the end (`sorryAx` is
 expected: the proofs, and the body of `newtonKrylovInPlace` that `newtonKrylovInPlace_eq` mentions, are the stiff plan's Phase 2). -/
 
 section NewtonKrylovSpec
@@ -398,21 +398,11 @@ open SciLeanReborn.Spec.LinearAlgebra (rnorm_eq_norm_tensor finrank_tensor_real)
 
 variable {I J : Type} {nI nJ : ℕ} [IndexType I nI] [IndexType J nJ]
 
-theorem hnorm_tensor (v : ℝ^[I]) : RNorm.rnorm v = norm₂ ℝ v := by
-  rw [rnorm_eq_norm_tensor, norm₂_eq_norm]
-
 theorem rnorm_nonneg_tensor (v : ℝ^[I]) : 0 ≤ RNorm.rnorm v := by
   rw [rnorm_eq_norm_tensor]; exact norm_nonneg v
 
-theorem hnorm_prod (v : ℝ^[I] × ℝ^[J]) : RNorm.rnorm v = norm₂ ℝ v :=
-  requiv_rnorm_prod_eq_norm₂ (𝕜 := ℝ)
-    (fun a => by
-      rw [← norm₂_sq_eq_re_inner, Tensor.requiv_rnorm_eq_norm₂ (K := ℝ)])
-    (fun b => by
-      rw [← norm₂_sq_eq_re_inner, Tensor.requiv_rnorm_eq_norm₂ (K := ℝ)]) v
-
 theorem rnorm_nonneg_prod (v : ℝ^[I] × ℝ^[J]) : 0 ≤ RNorm.rnorm v := by
-  rw [hnorm_prod]; exact norm₂_nonneg v
+  rw [LawfulRNormInner.rnorm_eq_norm₂ (𝕜 := ℝ)]; exact norm₂_nonneg v
 
 /-! The former `ℝ^[I]` statements, with `‖·‖`. -/
 
@@ -451,7 +441,7 @@ example (F : ℝ^[I] → ℝ^[I]) (x0 : ℝ^[I]) (cfg : NewtonKrylov.Config ℝ)
     ∃ lam : ℝ, 0 < lam ∧ lam ≤ 1 ∧
       (newtonKrylov F x0 (some fun x v => fderiv ℝ F x v) cfg).x = x0 + lam • res.x ∧
       ‖F x0 + fderiv ℝ F x0 res.x‖ ≤ cfg.eta0 * ‖F x0‖ := by
-  obtain ⟨lam, h0, h1, hx, h⟩ := newtonKrylov_first_step hnorm_tensor F x0 cfg hmax hit res hres hconv
+  obtain ⟨lam, h0, h1, hx, h⟩ := newtonKrylov_first_step F x0 cfg hmax hit res hres hconv
   rw [norm₂_eq_norm, norm₂_eq_norm] at h
   exact ⟨lam, h0, h1, hx, h⟩
 
@@ -466,7 +456,7 @@ example (F : ℝ^[I] → ℝ^[I]) (hF : ContDiff ℝ 1 F) (xs : ℝ^[I])
       Filter.Tendsto (fun N : ℕ =>
         (newtonKrylov F x0 (some fun x v => fderiv ℝ F x v) { cfg with maxIter := N }).x)
         Filter.atTop (nhds xs) := by
-  obtain ⟨ε, hε, h⟩ := newtonKrylov_local_convergence hnorm_tensor F hF xs A hA h0 cfg hf hr hx he
+  obtain ⟨ε, hε, h⟩ := newtonKrylov_local_convergence F hF xs A hA h0 cfg hf hr hx he
     hm hg hc hre (by rw [finrank_tensor_real]; exact hin)
   exact ⟨ε, hε, fun x0 hx0 => h x0 (by rwa [norm₂_eq_norm])⟩
 
@@ -510,7 +500,7 @@ example (F : ℝ^[I] × ℝ^[J] → ℝ^[I] × ℝ^[J]) (x0 : ℝ^[I] × ℝ^[J]
     ∃ lam : ℝ, 0 < lam ∧ lam ≤ 1 ∧
       (newtonKrylov F x0 (some fun x v => fderiv ℝ F x v) cfg).x = x0 + lam • res.x ∧
       norm₂ ℝ (F x0 + fderiv ℝ F x0 res.x) ≤ cfg.eta0 * norm₂ ℝ (F x0) :=
-  newtonKrylov_first_step hnorm_prod F x0 cfg hmax hit res hres hconv
+  newtonKrylov_first_step F x0 cfg hmax hit res hres hconv
 
 /-- At the product the inner limit is `nI + nJ` (`finrank`). -/
 example (F : ℝ^[I] × ℝ^[J] → ℝ^[I] × ℝ^[J]) (hF : ContDiff ℝ 1 F) (xs : ℝ^[I] × ℝ^[J])
@@ -524,7 +514,7 @@ example (F : ℝ^[I] × ℝ^[J] → ℝ^[I] × ℝ^[J]) (hF : ContDiff ℝ 1 F) 
       Filter.Tendsto (fun N : ℕ =>
         (newtonKrylov F x0 (some fun x v => fderiv ℝ F x v) { cfg with maxIter := N }).x)
         Filter.atTop (nhds xs) :=
-  newtonKrylov_local_convergence hnorm_prod F hF xs A hA h0 cfg hf hr hx he hm hg hc hre
+  newtonKrylov_local_convergence F hF xs A hA h0 cfg hf hr hx he hm hg hc hre
     (by rw [Module.finrank_prod, finrank_tensor_real, finrank_tensor_real]; exact hin)
 
 /-! The axioms: `sorryAx` for the statements whose proofs are the stiff plan's Phase 2. -/

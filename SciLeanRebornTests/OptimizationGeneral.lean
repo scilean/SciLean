@@ -135,10 +135,10 @@ example : Result Float Float :=
 
 `minimize_f`, `_antitone`, `_gradientDescent_fixed_eq` and `_converged` are stated at a general `X`
 in the recipe `[AddCommGroup X] [Module ℝ X] [Axpy ℝ X] [LawfulAxpy ℝ X] [Inner ℝ X] [RNorm X ℝ]`,
-`_converged` in `norm₂ ℝ` with the hypothesis `hnorm : ∀ v, RNorm.rnorm v = norm₂ ℝ v`. Here the
+`_converged` in `norm₂ ℝ` with `[LawfulRNormInner ℝ X]` (`rnorm v = norm₂ ℝ v`). Here the
 former `ℝ^[I]` statements (oracle `fun x => (f x, gradient f x)`, `‖gradient f x‖`, `gdStep`) are
-derived from them, and the four are applied at `ℝ^[I] × ℝ^[J]` (`hnorm` is NumLean's
-`requiv_rnorm_prod_eq_norm₂`) and at `ℝ^[I, J]`. The rate `gdStep_rate` is stated at an
+derived from them, and the four are applied at `ℝ^[I] × ℝ^[J]` (the instance is found,
+from the components) and at `ℝ^[I, J]`. The rate `gdStep_rate` is stated at an
 `AdjointSpace` `X` in `norm₂ ℝ`, with a gradient oracle `g` given by its line derivatives:
 `gdStep_rate_tensor` derives the former `ℝ^[I]` statement (`hasDerivAt_line` of the Theory for the
 line derivatives of `gradient f`, `norm₂_eq_norm` for the norms), `gdStep_rate_prod` and
@@ -148,17 +148,7 @@ The axioms are checked at the end (the standard three only). -/
 
 section Spec
 
-open SciLeanReborn.Spec.LinearAlgebra (rnorm_eq_norm_tensor)
 open SciLeanReborn.Spec.Optim (gdStep_eq_add_neg)
-
-theorem hnorm_tensor {K : Type} {nK : ℕ} [IndexType K nK] (v : ℝ^[K]) :
-    RNorm.rnorm v = norm₂ ℝ v := by
-  rw [rnorm_eq_norm_tensor, norm₂_eq_norm]
-
-theorem hnorm_prod (v : ℝ^[I] × ℝ^[J]) : RNorm.rnorm v = norm₂ ℝ v :=
-  requiv_rnorm_prod_eq_norm₂ (𝕜 := ℝ)
-    (fun a => by rw [← norm₂_sq_eq_re_inner, Tensor.requiv_rnorm_eq_norm₂ (K := ℝ)])
-    (fun b => by rw [← norm₂_sq_eq_re_inner, Tensor.requiv_rnorm_eq_norm₂ (K := ℝ)]) v
 
 /-! The former `ℝ^[I]` statements. -/
 
@@ -166,7 +156,7 @@ theorem converged_tensor (f : ℝ^[I] → ℝ) (x0 : ℝ^[I]) (method : Method �
     (hf : cfg.ftol = 0) (hx : cfg.xtol = 0)
     (h : (minimize (fun x => (f x, gradient f x)) x0 method cfg).status = .converged) :
     ‖gradient f (minimize (fun x => (f x, gradient f x)) x0 method cfg).x‖ ≤ cfg.gtol := by
-  have := minimize_converged hnorm_tensor (fun x => (f x, gradient f x)) x0 method cfg hf hx h
+  have := minimize_converged (fun x => (f x, gradient f x)) x0 method cfg hf hx h
   rwa [norm₂_eq_norm] at this
 
 theorem f_tensor (fg : ℝ^[I] → ℝ × ℝ^[I]) (x0 : ℝ^[I]) (method : Method ℝ) (cfg : Config ℝ) :
@@ -195,7 +185,7 @@ theorem converged_prod (fg : ℝ^[I] × ℝ^[J] → ℝ × (ℝ^[I] × ℝ^[J]))
     (method : Method ℝ) (cfg : Config ℝ) (hf : cfg.ftol = 0) (hx : cfg.xtol = 0)
     (h : (minimize fg x0 method cfg).status = .converged) :
     norm₂ ℝ (fg (minimize fg x0 method cfg).x).2 ≤ cfg.gtol :=
-  minimize_converged hnorm_prod fg x0 method cfg hf hx h
+  minimize_converged fg x0 method cfg hf hx h
 
 theorem f_prod (fg : ℝ^[I] × ℝ^[J] → ℝ × (ℝ^[I] × ℝ^[J])) (x0 : ℝ^[I] × ℝ^[J])
     (method : Method ℝ) (cfg : Config ℝ) :
@@ -219,7 +209,7 @@ theorem converged_nested (fg : ℝ^[I, J] → ℝ × ℝ^[I, J]) (x0 : ℝ^[I, J
     (cfg : Config ℝ) (hf : cfg.ftol = 0) (hx : cfg.xtol = 0)
     (h : (minimize fg x0 method cfg).status = .converged) :
     norm₂ ℝ (fg (minimize fg x0 method cfg).x).2 ≤ cfg.gtol :=
-  minimize_converged hnorm_tensor fg x0 method cfg hf hx h
+  minimize_converged fg x0 method cfg hf hx h
 
 theorem f_nested (fg : ℝ^[I, J] → ℝ × ℝ^[I, J]) (x0 : ℝ^[I, J]) (method : Method ℝ)
     (cfg : Config ℝ) :

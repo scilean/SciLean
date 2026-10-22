@@ -21,8 +21,9 @@ need only the library's mixins `[AddGroupOps X] [SMul ℝ X] [Axpy ℝ X] [Inner
 `LinearAlgebra/IterativeSpec.lean`: `[NormedAddCommGroup X] [NormedSpace ℝ X] [Inner ℝ X]
 [AdjointSpace ℝ X] [Axpy ℝ X] [LawfulAxpy ℝ X]` and `[CopyInto X] [LawfulCopyInto X]`, with the
 norms `norm₂ ℝ x = √⟪x, x⟫` (never `‖·‖`, the Mathlib norm of a product is the max norm) and an
-explicit `[RNorm X ℝ]` (the library's L2 norm, which the algorithm's tests read) together with the
-agreement hypothesis `hnorm : ∀ v, RNorm.rnorm v = norm₂ ℝ v`. `ℝ^[I]`, `ℝ^[I] × ℝ^[J]` and
+explicit `[RNorm X ℝ]` (the library's L2 norm, which the algorithm's tests read) together with
+`[LawfulRNormInner ℝ X]`, the agreement `rnorm v = norm₂ ℝ v` (the assumption of `newtonKrylov` on
+`X`). `ℝ^[I]`, `ℝ^[I] × ℝ^[J]` and
 `ℝ^[I, J]` are instances; at `ℝ^[I]` `rnorm = norm₂ = ‖·‖` (`rnorm_eq_norm_tensor`,
 `norm₂_eq_norm`) and `Module.finrank ℝ (ℝ^[I]) = nI` (`finrank_tensor_real`).
 
@@ -100,13 +101,13 @@ end Result
 
 /-! ### The inner solves and the local convergence, for a general state `X`
 
-The Krylov recipe: see the module docstring. `hnorm` says that the library's `rnorm` of `X` is the
-`norm₂` of the inner solves. -/
+The Krylov recipe: see the module docstring. `[LawfulRNormInner ℝ X]` says that the library's
+`rnorm` of `X` is the `norm₂` of the inner solves. -/
 
 section Krylov
 
 variable {X : Type} [NormedAddCommGroup X] [NormedSpace ℝ X] [Inner ℝ X] [AdjointSpace ℝ X]
-  [Axpy ℝ X] [LawfulAxpy ℝ X] [RNorm X ℝ] [CopyInto X] [LawfulCopyInto X]
+  [Axpy ℝ X] [LawfulAxpy ℝ X] [RNorm X ℝ] [LawfulRNormInner ℝ X] [CopyInto X] [LawfulCopyInto X]
 
 /-- With the exact Jacobian-vector product `fderiv ℝ F x v` and no preconditioner, the first
 iterate is a damped inexact Newton step: if one Newton iteration was taken (`maxIter = 1`,
@@ -115,7 +116,7 @@ side `-F x₀`, `rtol = eta0`, `atol = 0`, the limits `innerMaxIter` and `restar
 iterate is `x₀ + λ s` with `λ ∈ (0, 1]` and `s = res.x`, and `x₀ + s` is an inexact Newton step
 with forcing term `eta0`: `‖F x₀ + F'(x₀) s‖₂ ≤ eta0 ‖F x₀‖₂` (`‖·‖₂ = norm₂ ℝ`).
 Proof: routine (the inner solve is this `gmres` call, and its stopping test is the condition). -/
-theorem newtonKrylov_first_step (hnorm : ∀ v : X, RNorm.rnorm v = norm₂ ℝ v) (F : X → X) (x0 : X)
+theorem newtonKrylov_first_step (F : X → X) (x0 : X)
     (cfg : NewtonKrylov.Config ℝ) (hmax : cfg.maxIter = 1)
     (hit : 0 < (newtonKrylov F x0 (some fun x v => fderiv ℝ F x v) cfg).iterations)
     (res : LinearAlgebra.Result ℝ X)
@@ -125,7 +126,7 @@ theorem newtonKrylov_first_step (hnorm : ∀ v : X, RNorm.rnorm v = norm₂ ℝ 
     ∃ lam : ℝ, 0 < lam ∧ lam ≤ 1 ∧
       (newtonKrylov F x0 (some fun x v => fderiv ℝ F x v) cfg).x = x0 + lam • res.x ∧
       norm₂ ℝ (F x0 + fderiv ℝ F x0 res.x) ≤ cfg.eta0 * norm₂ ℝ (F x0) :=
-  Spec.Roots.first_step_inexact hnorm F x0 cfg hmax hit res hres hconv
+  Spec.Roots.first_step_inexact F x0 cfg hmax hit res hres hconv
 
 /-- Local convergence of Newton–Krylov to a regular root, from the inexact Newton theory: let `X`
 be finite dimensional and `F` be `C¹` with a root `xs` at which `fderiv ℝ F xs` is invertible
@@ -138,7 +139,7 @@ Proof: hard (`Theory.Roots.inexactNewton_local_convergence`: near the root the l
 accepts `λ = 1`, so the iterates are an inexact Newton sequence; on a finite dimensional `X` the
 norms `norm₂` and `‖·‖` are equivalent). -/
 theorem newtonKrylov_local_convergence [FiniteDimensional ℝ X]
-    (hnorm : ∀ v : X, RNorm.rnorm v = norm₂ ℝ v) (F : X → X) (hF : ContDiff ℝ 1 F) (xs : X)
+    (F : X → X) (hF : ContDiff ℝ 1 F) (xs : X)
     (A : X ≃L[ℝ] X) (hA : (A : X →L[ℝ] X) = fderiv ℝ F xs) (h0 : F xs = 0)
     (cfg : NewtonKrylov.Config ℝ) (hf : cfg.ftol = 0) (hr : cfg.rtol = 0) (hx : cfg.xtol = 0)
     (he : 0 ≤ cfg.eta0 ∧ cfg.eta0 ≤ cfg.etaMax) (hm : 0 ≤ cfg.etaMax ∧ cfg.etaMax < 1)
@@ -148,7 +149,7 @@ theorem newtonKrylov_local_convergence [FiniteDimensional ℝ X]
       Filter.Tendsto (fun N : ℕ =>
         (newtonKrylov F x0 (some fun x v => fderiv ℝ F x v) { cfg with maxIter := N }).x)
         Filter.atTop (nhds xs) :=
-  Spec.Roots.local_convergence hnorm F hF xs A hA h0 cfg hf hr hx he hm hg hc hre hin
+  Spec.Roots.local_convergence F hF xs A hA h0 cfg hf hr hx he hm hg hc hre hin
 
 end Krylov
 

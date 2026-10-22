@@ -13,9 +13,11 @@ public import SciLeanReborn.FiniteDifferences.Derivatives
   `RNorm`, `CopyInto`), with GMRES inner solves, the Eisenstat–Walker forcing term and a
   backtracking line search. The pure `newtonKrylov` is defined from the in-place one.
 
-GMRES measures with `√⟪v, v⟫` while the line search and the tests use `rnorm`: the two must agree.
-They do at `R^[I]`, products and `Complex64^[I]` over `Float`, and the Spec takes it as a
-hypothesis.
+**Assumption on `X`.** GMRES measures with `√⟪v, v⟫` while the line search and the tests use `rnorm`:
+the methods assume `rnorm v = √⟪v, v⟫` on `X`, i.e. `LawfulRNormInner ℝ X` (at `ℝ`; at `Float` the
+analogue, up to rounding). They do at `R^[I]`, products and `Complex64^[I]` over `Float`. With a
+different `RNorm` the stopping tests mix two norms (the inner solves stop in `√⟪v, v⟫`, the outer
+tests in `rnorm`). The Spec takes `[LawfulRNormInner ℝ X]` as an instance argument.
 
 The statements about these functions are in `SciLeanReborn.RootFinding.NewtonKrylovSpec`. The body
 of `newtonKrylovInPlace` is `sorry` until the stiff ODE plan's Phase 2 (the Impl is missing and the
@@ -39,6 +41,10 @@ Sci. Comput. 17 (1996) — the formulas below are from memory and unchecked agai
 into `dst`, and the preconditioner `M r z` returns `M r` written into `z`, as for `gmresInPlace`;
 the solver owns all buffers and allocates them once. `‖·‖` is `rnorm` of `X`, `ε` is
 `machinePrec`, and `thr = max cfg.ftol (cfg.rtol * ‖F x0‖)`.
+
+**Assumption on `X`.** The method assumes `rnorm v = √⟪v, v⟫` on `X`, i.e. `LawfulRNormInner ℝ X` (at
+`ℝ`; at `Float` the analogue): GMRES stops in `√⟪v, v⟫`, the line search and the outer tests use
+`rnorm`, and with a different `RNorm` they mix two norms.
 
 **Iteration.** Start with `x₀`, `F₀ = F x₀`, `η₀ = cfg.eta0`. At the iterate `xₖ` with
 `rₖ = ‖Fₖ‖`, `Fₖ = F xₖ`:
@@ -95,7 +101,9 @@ def newtonKrylovInPlace {R Rs : Type} [RealModelOps R Rs] {X : Type} [AddGroupOp
 /-- Newton–Krylov for a pure `F`, `jvp x v = J(x) v` and preconditioner `M`, defined from
 `newtonKrylovInPlace` (which then ignores its buffers), so that their equality is definitional
 (`newtonKrylovInPlace_eq`). The algorithm, the counts and the finite-difference product for
-`jvp = none` are those of `newtonKrylovInPlace`. -/
+`jvp = none` are those of `newtonKrylovInPlace`, and so is the assumption on `X`:
+`rnorm v = √⟪v, v⟫`, i.e. `LawfulRNormInner ℝ X` (at `Float` the analogue); with a different `RNorm`
+the stopping tests mix two norms. -/
 def newtonKrylov {R Rs : Type} [RealModelOps R Rs] {X : Type} [AddGroupOps X] [SMul R X]
     [Axpy R X] [Inner R X] [RNorm X R] [CopyInto X] (F : X → X) (x0 : X)
     (jvp : Option (X → X → X) := none) (cfg : NewtonKrylov.Config R := {})

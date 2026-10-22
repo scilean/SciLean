@@ -68,8 +68,10 @@ preconditioner that factors would do so here). `solve st r tol dst` is
 dimension of `X` is not known here, so there is no default; at `R^[I]` `10 * nI` is customary) and
 the **tolerance mapping** `rtol := tol`, `atol := 0`: GMRES stops at `‖r - W δ‖ ≤ tol ‖r‖` in the
 Hilbert norm `√⟪v, v⟫` of `Inner R X`, which is the contract of `StageSolver.solve` when it agrees
-with `rnorm` (it does at `R^[I]`, products and `Complex64^[I]` over `Float`; no `RNorm` is needed
-here). The forcing is therefore the solver's `tol ≤ cfg.linearRtol`; an Eisenstat–Walker choice per
+with `rnorm`: the method assumes `rnorm v = √⟪v, v⟫` on `X`, i.e. `LawfulRNormInner ℝ X` (at `ℝ`; at
+`Float` the analogue), which holds at `R^[I]`, products and `Complex64^[I]` over `Float`. No `RNorm`
+binder is needed here, but with a different `RNorm` on `X` the solver's `tol` is measured in another
+norm than the solver's own error tests. The forcing is therefore the solver's `tol ≤ cfg.linearRtol`; an Eisenstat–Walker choice per
 Newton iteration would be a smaller `tol` passed by the solver. GMRES's status (`converged`,
 `maxIter`, `breakdown`) is returned as is. -/
 def StageSolver.krylov {R Rs : Type} [RealModelOps R Rs] {X : Type} [AddGroupOps X] [SMul R X]

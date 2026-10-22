@@ -17,7 +17,7 @@ The statements about the result use the mixins `[AddGroupOps X] [SMul ℝ X] [Ax
 [RNorm X ℝ] [CopyInto X]` and `RNorm.rnorm`; those with derivatives and GMRES the Krylov recipe
 (`[NormedAddCommGroup X] [NormedSpace ℝ X] [Inner ℝ X] [AdjointSpace ℝ X] [Axpy ℝ X]
 [LawfulAxpy ℝ X]`, `[CopyInto X] [LawfulCopyInto X]`, the norm `norm₂ ℝ`) and the agreement
-hypothesis `hnorm : ∀ v, RNorm.rnorm v = norm₂ ℝ v`.
+`[LawfulRNormInner ℝ X]` (`rnorm v = norm₂ ℝ v`).
 
 * `fx_eq`, `residualNorm_eq`: the result carries `F x` and `rnorm (F x)` at the returned point.
 * `converged_residual`: `converged` with `xtol = 0` means the residual threshold passed.
@@ -75,7 +75,7 @@ end Result
 section Krylov
 
 variable {X : Type} [NormedAddCommGroup X] [NormedSpace ℝ X] [Inner ℝ X] [AdjointSpace ℝ X]
-  [Axpy ℝ X] [LawfulAxpy ℝ X] [RNorm X ℝ] [CopyInto X] [LawfulCopyInto X]
+  [Axpy ℝ X] [LawfulAxpy ℝ X] [RNorm X ℝ] [LawfulRNormInner ℝ X] [CopyInto X] [LawfulCopyInto X]
 
 /-- The first iterate is a damped inexact Newton step: if one Newton iteration was taken
 (`maxIter = 1`, `iterations = 1`), the exact Jacobian is applied, and the first inner GMRES solve
@@ -83,9 +83,9 @@ variable {X : Type} [NormedAddCommGroup X] [NormedSpace ℝ X] [Inner ℝ X] [Ad
 converged, then the iterate is `x₀ + λ s` with `λ ∈ (0, 1]` and `s = res.x`, and `x₀ + s` is an
 inexact Newton step with forcing term `η₀`.
 Proof: routine (the inner solve is exactly this `gmres` call; its stopping test is
-`‖-F x₀ - J s‖₂ ≤ η₀ ‖F x₀‖₂`, with `norm₂`, the norm of the test, `rnorm` by `hnorm`; the line
+`‖-F x₀ - J s‖₂ ≤ η₀ ‖F x₀‖₂`, with `norm₂`, the norm of the test, `rnorm` by `LawfulRNormInner`; the line
 search takes a step length `λ_j = 2 ^ (-j)`). -/
-theorem first_step_inexact (hnorm : ∀ v : X, RNorm.rnorm v = norm₂ ℝ v) (F : X → X) (x0 : X)
+theorem first_step_inexact (F : X → X) (x0 : X)
     (cfg : NewtonKrylov.Config ℝ) (hmax : cfg.maxIter = 1)
     (hit : 0 < (newtonKrylov F x0 (some fun x v => fderiv ℝ F x v) cfg).iterations)
     (res : LinearAlgebra.Result ℝ X)
@@ -110,7 +110,7 @@ sequence of `Theory.Roots.inexactNewton_local_convergence` (the Mathlib norm of 
 dimensional `X` and `norm₂` are equivalent, a ball of one contains a ball of the other), whose
 linear convergence gives the limit; GMRES without restart solves a nonsingular system exactly in
 `finrank` steps). -/
-theorem local_convergence [FiniteDimensional ℝ X] (hnorm : ∀ v : X, RNorm.rnorm v = norm₂ ℝ v)
+theorem local_convergence [FiniteDimensional ℝ X]
     (F : X → X) (hF : ContDiff ℝ 1 F) (xs : X) (A : X ≃L[ℝ] X)
     (hA : (A : X →L[ℝ] X) = fderiv ℝ F xs) (h0 : F xs = 0)
     (cfg : NewtonKrylov.Config ℝ) (hf : cfg.ftol = 0) (hr : cfg.rtol = 0) (hx : cfg.xtol = 0)

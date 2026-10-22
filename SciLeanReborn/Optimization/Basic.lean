@@ -30,9 +30,10 @@ variable {I : Type} {nI : ℕ} [IndexType I nI]
 /-- Minimize `f` from `x0` with a first-order method. `fg x = (f x, ∇f x)`, `∇f x : X` the
 gradient for the inner product of `Inner R X` (the Riesz representative of the derivative), so `X`
 is a vector space with only `AddGroupOps`, `SMul`, `Axpy`, `Inner` and `RNorm`: `R^[I]`, products,
-`R^[I, J]`, `Complex64^[I]` over `Float`. `‖·‖` is `rnorm` of `X`; as for the Krylov solvers, `rnorm`
-and the Hilbert norm of `Inner R X` are assumed to agree (they do at those types), so that
-`‖g‖² = ⟪g, g⟫`.
+`R^[I, J]`, `Complex64^[I]` over `Float`. `‖·‖` is `rnorm` of `X`; as for the Krylov solvers, the method assumes
+`rnorm v = √⟪v, v⟫` on `X`, i.e. `LawfulRNormInner ℝ X` (at `ℝ`; at `Float` the analogue), so that
+`‖g‖² = ⟪g, g⟫`. They agree at those types; with a different `RNorm` the stopping tests mix two
+norms (`gtol` is tested in `rnorm`, the line search and the directions use `⟪·, ·⟫`).
 
 **Iteration.** At the iterate `x` with `(f, g) = fg x`: the direction is `d = -g` for
 `gradientDescent`, and `d = -H g` by the L-BFGS two-loop recursion for `lbfgs`; the step `α` comes
