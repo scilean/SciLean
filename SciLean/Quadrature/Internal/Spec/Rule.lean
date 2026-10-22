@@ -144,24 +144,20 @@ theorem Rule.trapezoid_weights :
 
 section ErrorBounds
 
-variable {Y : Type} [NormedAddCommGroup Y] [NormedSpace ℝ Y] [CompleteSpace Y] [RNorm Y ℝ]
-  [LawfulRNorm Y]
+variable {Y : Type} [NormedAddCommGroup Y] [NormedSpace ℝ Y] [CompleteSpace Y]
 
-/-- Error of the composite trapezoid rule: `(b - a) * h² / 12 * M` with `rnorm f'' ≤ M`, at a
-value type whose `rnorm` is a continuous seminorm (`LawfulRNorm`).
+/-- Error of the composite trapezoid rule: `(b - a) * h² / 12 * M` with `‖f''‖ ≤ M`, in
+Mathlib's norm (the Theory proves it for any continuous seminorm).
 Proof: routine (`Rule.composite_eq_ruleComposite`, `Theory.Quad.trapezoid_composite_error_le_seminorm`
-for the seminorm built from `rnorm`). -/
+at `normSeminorm ℝ Y`). -/
 theorem Rule.trapezoid_composite_error_le (m : ℕ) (hm : 0 < m) (f : ℝ → Y)
     (a b : ℝ) (hab : a ≤ b) (hf : ContDiffOn ℝ 2 f (Set.Icc a b)) (M : ℝ)
-    (hM : ∀ x ∈ Set.Icc a b, RNorm.rnorm (iteratedDeriv 2 f x) ≤ M) :
-    RNorm.rnorm (Impl.Quad.Rule.composite Impl.Quad.Rule.trapezoid m f a b -
-        ∫ x in a..b, f x) ≤
+    (hM : ∀ x ∈ Set.Icc a b, ‖iteratedDeriv 2 f x‖ ≤ M) :
+    ‖Impl.Quad.Rule.composite Impl.Quad.Rule.trapezoid m f a b - ∫ x in a..b, f x‖ ≤
       (b - a) * ((b - a) / m) ^ 2 / 12 * M := by
   rw [Rule.composite_eq_ruleComposite, Rule.trapezoid_nodes, Rule.trapezoid_weights]
   exact Theory.Quad.trapezoid_composite_error_le_seminorm
-    (Seminorm.of (RNorm.rnorm : Y → ℝ) LawfulRNorm.rnorm_add_le fun c v => by
-      rw [LawfulRNorm.rnorm_smul, Real.norm_eq_abs])
-    LawfulRNorm.continuous_rnorm m hm f a b hab hf M hM
+    (normSeminorm ℝ Y) continuous_norm m hm f a b hab hf M hM
 
 end ErrorBounds
 
