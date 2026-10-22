@@ -9,6 +9,8 @@ One `example` per public statement of the Composite topic, at `ℝ` and at `ℝ^
 * `Quad.integral_sub_integral_le` (sensitivity of the integral);
 * `Rule.composite_sub_composite_le` and `Rule.composite_sub_composite_le_of_nonneg` (stability of
   the composite rule under a perturbation of the integrand), at Simpson's rule;
+* `Rule.composite_perturb_le` (a perturbation of the rule data), at Simpson's rule against itself
+  with an arbitrary tolerance `δ ≥ 0`;
 * `Quad.Rule.ExactToDegree` with `Rule.trapezoid_exactToDegree`, `Rule.simpson_exactToDegree` and
   `Rule.exactToDegree_of_gaussLegendre` (scalar statements: at `ℝ` only);
 * `Quad.Rule.apply_error_le` (one-panel error), with Simpson's rule (`W = 2`, `d = 3`).
@@ -191,5 +193,37 @@ Classical.choice, Quot.sound]
 -/
 #guard_msgs (whitespace := lax) in
 #print axioms SciLean.Quad.Rule.composite_sub_composite_le_of_nonneg
+
+/-! ### `Rule.composite_perturb_le` -/
+
+example (δ : ℝ) (hδ : 0 ≤ δ) (m : ℕ) (f : ℝ → ℝ) (a b : ℝ) (hab : a ≤ b) (B L : ℝ)
+    (hB : ∀ y ∈ Set.Icc a b, ‖f y‖ ≤ B)
+    (hL : ∀ y ∈ Set.Icc a b, ∀ y' ∈ Set.Icc a b, ‖f y - f y'‖ ≤ L * |y - y'|) :
+    ‖Rule.simpson.composite m f a b - Rule.simpson.composite m f a b‖ ≤
+      (b - a) / 2 * (3 * B + (∑ i : Fin 3, |(Rule.simpson : Rule ℝ 3).weights[i]|) * L *
+        (((b - a) / m) / 2)) * δ := by
+  have := Rule.composite_perturb_le Rule.simpson Rule.simpson simpson_nodes_mem simpson_nodes_mem
+    δ (fun i => by simpa using hδ) (fun i => by simpa using hδ) m f a b hab B L
+    (fun y hy => by simpa [RNorm.rnorm] using hB y hy)
+    (fun y hy y' hy' => by simpa [RNorm.rnorm] using hL y hy y' hy')
+  simpa [RNorm.rnorm] using this
+
+open SciLean.Spec.LinearAlgebra in
+example (δ : ℝ) (hδ : 0 ≤ δ) (m : ℕ) (f : ℝ → ℝ^[J]) (a b : ℝ) (hab : a ≤ b) (B L : ℝ)
+    (hB : ∀ y ∈ Set.Icc a b, ‖f y‖ ≤ B)
+    (hL : ∀ y ∈ Set.Icc a b, ∀ y' ∈ Set.Icc a b, ‖f y - f y'‖ ≤ L * |y - y'|) :
+    ‖Rule.simpson.composite m f a b - Rule.simpson.composite m f a b‖ ≤
+      (b - a) / 2 * (3 * B + (∑ i : Fin 3, |(Rule.simpson : Rule ℝ 3).weights[i]|) * L *
+        (((b - a) / m) / 2)) * δ := by
+  simp only [← rnorm_eq_norm_tensor] at hB hL ⊢
+  exact Rule.composite_perturb_le Rule.simpson Rule.simpson simpson_nodes_mem simpson_nodes_mem
+    δ (fun i => by simpa using hδ) (fun i => by simpa using hδ) m f a b hab B L hB hL
+
+/--
+info: 'SciLean.Quad.Rule.composite_perturb_le' depends on axioms: [propext, Classical.choice,
+Quot.sound]
+-/
+#guard_msgs (whitespace := lax) in
+#print axioms SciLean.Quad.Rule.composite_perturb_le
 
 end SciLeanTests.QuadratureComposite

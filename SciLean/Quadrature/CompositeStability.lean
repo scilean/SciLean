@@ -10,7 +10,7 @@ public import SciLean.Quadrature.Internal.Spec.Composite
 Statement category: stability (design §2.2). The perturbation of the integrand: a composite rule
 changes by at most `(b - a)/2 · W · ε` (`W = ∑ |wᵢ|`) when the integrand changes by at most `ε` on
 `[a, b]`. For positive weights summing to `2` this is `(b - a) ε`, the constant of the exact
-problem (`integral_sub_integral_le`). The perturbation of the rule data is stated by a later step.
+problem (`integral_sub_integral_le`). The perturbation of the rule data (nodes and weights within `δ`) is `Rule.composite_perturb_le`.
 -/
 
 @[expose] public section
@@ -46,6 +46,27 @@ theorem Rule.composite_sub_composite_le_of_nonneg {n : ℕ} (r : Rule ℝ n)
     (hfg : ∀ x ∈ Set.Icc a b, RNorm.rnorm (f x - g x) ≤ ε) :
     RNorm.rnorm (r.composite m f a b - r.composite m g a b) ≤ (b - a) * ε :=
   Spec.Quad.Rule.composite_sub_composite_le_of_nonneg r hnodes hw hsum m f g a b hab ε hfg
+
+/-- Stability of the composite rule under a perturbation of the rule data: if the nodes of `r` and
+`r'` lie in `[-1, 1]` and are within `δ`, the weights are within `δ`, and on `[a, b]`
+`rnorm (f y) ≤ B` and `rnorm (f y - f y') ≤ L |y - y'|`, then
+`rnorm (r.composite m f a b - r'.composite m f a b) ≤ (b - a)/2 * (n * B + W * L * (h / 2)) * δ`
+with `W = ∑ |wᵢ|` and `h = (b - a)/m`. This is how a computed rule, such as a certified
+Gauss–Legendre rule, inherits the error of the exact rule: the rule data differ by `δ` from the exact
+data, so the composite values differ by `C δ`.
+Proof: routine. -/
+theorem Rule.composite_perturb_le {n : ℕ} (r r' : Rule ℝ n)
+    (hnodes : ∀ i : Fin n, r.nodes[i] ∈ Set.Icc (-1 : ℝ) 1)
+    (hnodes' : ∀ i : Fin n, r'.nodes[i] ∈ Set.Icc (-1 : ℝ) 1) (δ : ℝ)
+    (hx : ∀ i : Fin n, |r.nodes[i] - r'.nodes[i]| ≤ δ)
+    (hw : ∀ i : Fin n, |r.weights[i] - r'.weights[i]| ≤ δ) (m : ℕ) (f : ℝ → Y) (a b : ℝ)
+    (hab : a ≤ b) (B L : ℝ) (hB : ∀ y ∈ Set.Icc a b, RNorm.rnorm (f y) ≤ B)
+    (hL : ∀ y ∈ Set.Icc a b, ∀ y' ∈ Set.Icc a b, RNorm.rnorm (f y - f y') ≤ L * |y - y'|) :
+    let W := ∑ i : Fin n, |r.weights[i]|
+    let h := (b - a) / m
+    RNorm.rnorm (r.composite m f a b - r'.composite m f a b) ≤
+      (b - a) / 2 * (n * B + W * L * (h / 2)) * δ :=
+  Spec.Quad.Rule.composite_perturb_le r r' hnodes hnodes' δ hx hw m f a b hab B L hB hL
 
 end Stability
 

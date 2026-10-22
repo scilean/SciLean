@@ -150,4 +150,24 @@ theorem Rule.composite_sub_composite_le_of_nonneg {Y : Type} [AddCommGroup Y] [M
   have := Rule.composite_sub_composite_le r hnodes m f g a b hab ε hfg
   rwa [hW, show (b - a) / 2 * 2 * ε = (b - a) * ε by ring] at this
 
+/-- Stability of the composite rule under a perturbation of the rule data, in `rnorm`: for two rules
+with nodes in `[-1, 1]` within `δ` and weights within `δ`, `rnorm (f y) ≤ B` and
+`rnorm (f y - f y') ≤ L |y - y'|` on `[a, b]`,
+`rnorm (T_m f - T'_m f) ≤ (b - a)/2 * (n B + W L h/2) * δ` with `W = ∑ |wᵢ|`, `h = (b - a)/m`.
+Proof: routine (`Rule.composite_eq_ruleComposite`,
+`Theory.Quad.seminorm_ruleComposite_perturb_le` for `rnormSeminorm`). -/
+theorem Rule.composite_perturb_le {Y : Type} [AddCommGroup Y] [Module ℝ Y]
+    [TopologicalSpace Y] [RNorm Y ℝ] [LawfulRNorm Y] {n : ℕ} (r r' : Rule ℝ n)
+    (hnodes : ∀ i : Fin n, r.nodes[i] ∈ Set.Icc (-1 : ℝ) 1)
+    (hnodes' : ∀ i : Fin n, r'.nodes[i] ∈ Set.Icc (-1 : ℝ) 1) (δ : ℝ)
+    (hx : ∀ i : Fin n, |r.nodes[i] - r'.nodes[i]| ≤ δ)
+    (hw : ∀ i : Fin n, |r.weights[i] - r'.weights[i]| ≤ δ) (m : ℕ) (f : ℝ → Y) (a b : ℝ)
+    (hab : a ≤ b) (B L : ℝ) (hB : ∀ y ∈ Set.Icc a b, RNorm.rnorm (f y) ≤ B)
+    (hL : ∀ y ∈ Set.Icc a b, ∀ y' ∈ Set.Icc a b, RNorm.rnorm (f y - f y') ≤ L * |y - y'|) :
+    RNorm.rnorm (Impl.Quad.Rule.composite r m f a b - Impl.Quad.Rule.composite r' m f a b) ≤
+      (b - a) / 2 * (n * B + (∑ i : Fin n, |r.weights[i]|) * L * (((b - a) / m) / 2)) * δ := by
+  rw [Rule.composite_eq_ruleComposite, Rule.composite_eq_ruleComposite]
+  exact Theory.Quad.seminorm_ruleComposite_perturb_le (rnormSeminorm Y) hx hw hnodes hnodes' m f
+    hab B L hB hL
+
 end SciLean.Spec.Quad
