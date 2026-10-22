@@ -5,6 +5,7 @@ import SciLeanTests.ValuesGeneral
 import SciLeanTests.Smoke
 import SciLeanTests.RootFinding
 import SciLeanTests.Quadrature
+import SciLeanTests.QuadratureComposite
 import SciLeanTests.Interpolation
 import SciLeanTests.Optimization
 import SciLeanTests.OptimizationGeneral
