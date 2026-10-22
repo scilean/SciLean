@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""Check the layout rules of SciLeanReborn (run from the repository root).
+"""Check the layout rules of SciLean (run from the repository root).
 
-1. Every module outside `<Area>/Internal/` is imported by its umbrella `SciLeanReborn/<Area>.lean`.
-2. Every umbrella is imported by `SciLeanReborn.lean`.
+1. Every module outside `<Area>/Internal/` is imported by its umbrella `SciLean/<Area>.lean`.
+2. Every umbrella is imported by `SciLean.lean`.
 3. Files outside `Internal/` have at most MAX_LINES lines and no proof body longer than
    MAX_PROOF_LINES lines (statements delegate to `Internal/`).
 """
@@ -10,22 +10,22 @@ import pathlib, re, sys
 
 MAX_LINES = 400
 MAX_PROOF_LINES = 8
-root = pathlib.Path("SciLeanReborn")
+root = pathlib.Path("SciLean")
 bad = []
 
 def imports(path):
-    return set(re.findall(r"^public import (SciLeanReborn\.\S+)", path.read_text(), re.M))
+    return set(re.findall(r"^public import (SciLean\.\S+)", path.read_text(), re.M))
 
-top = imports(pathlib.Path("SciLeanReborn.lean"))
+top = imports(pathlib.Path("SciLean.lean"))
 for umbrella in sorted(root.glob("*.lean")):
     area = umbrella.stem
     if not (root / area).is_dir():
         continue
-    if f"SciLeanReborn.{area}" not in top:
-        bad.append(f"SciLeanReborn.lean does not import SciLeanReborn.{area}")
+    if f"SciLean.{area}" not in top:
+        bad.append(f"SciLean.lean does not import SciLean.{area}")
     listed = imports(umbrella)
     for f in sorted((root / area).glob("*.lean")):
-        mod = f"SciLeanReborn.{area}.{f.stem}"
+        mod = f"SciLean.{area}.{f.stem}"
         if mod not in listed:
             bad.append(f"{umbrella} does not import {mod}")
     for f in [umbrella] + sorted((root / area).glob("*.lean")):

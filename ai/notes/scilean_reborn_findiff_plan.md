@@ -1,6 +1,6 @@
-# SciLeanReborn: finite differences, ENO and WENO
+# SciLean: finite differences, ENO and WENO
 
-Workflow-allowed-paths: SciLeanReborn/, SciLeanReborn.lean, SciLeanRebornTests/, SciLeanRebornTests.lean, README.md, COMPARISON.md, comparison.json, docs/, scripts/, ai/notes/
+Workflow-allowed-paths: SciLean/, SciLean.lean, SciLeanTests/, SciLeanTests.lean, README.md, COMPARISON.md, comparison.json, docs/, scripts/, ai/notes/
 Workflow-allowed-escapes: sorry
 
 ## Status
@@ -93,8 +93,8 @@ the Fornberg weights, meshes and adaptivity (LeanFEM, LeanAMR), native kernels (
 ## Conventions
 
 - **Layout**: the README's current rules (after PR #9), checked by `scripts/check_layout.py`. The
-  area is `SciLeanReborn/FiniteDifferences/`, umbrella `SciLeanReborn/FiniteDifferences.lean`
-  (imported by `SciLeanReborn.lean`, with the area's file map and a row in the root table),
+  area is `SciLean/FiniteDifferences/`, umbrella `SciLean/FiniteDifferences.lean`
+  (imported by `SciLean.lean`, with the area's file map and a row in the root table),
   shared types in `FiniteDifferences/Types.lean`, and one topic pair per Scope item:
   `Stencils.lean` + `StencilsSpec.lean`, `Derivatives.lean` + `DerivativesSpec.lean`,
   `Operators.lean` + `OperatorsSpec.lean`, `Reconstruction.lean` + `ReconstructionSpec.lean`,
@@ -102,10 +102,10 @@ the Fornberg weights, meshes and adaptivity (LeanFEM, LeanAMR), native kernels (
   Machine-written code goes under `FiniteDifferences/Internal/Theory/` (Mathlib only),
   `Internal/Impl/` (NumLean, generic in `[RealModelOps R Rs]`) and `Internal/Spec/` (Impl
   satisfies Theory at `ℝ`), namespaces `Theory.FinDiff`, `Impl.FinDiff`, `Spec.FinDiff`; public
-  declarations live in `SciLeanReborn.FinDiff`. Human files stay under 400 lines with one-line
+  declarations live in `SciLean.FinDiff`. Human files stay under 400 lines with one-line
   delegations; the fill plan's **What every phase delivers** applies with these paths (tests in
-  `SciLeanRebornTests/FiniteDifferences.lean`, reference values in
-  `SciLeanRebornTests/reference/plan_values.py`, comparison rows and benchmarks, Findings).
+  `SciLeanTests/FiniteDifferences.lean`, reference values in
+  `SciLeanTests/reference/plan_values.py`, comparison rows and benchmarks, Findings).
 - **Machine precision**: NumLean gap N18 is fixed upstream (`RCOps.machinePrec`, `0` at `ℝ`).
   This area uses it from the start: every zero test and every automatic step size is
   `machinePrec · scale` with the scale written in the docstring; no `GAP(N18)` marks and no bare
@@ -178,7 +178,7 @@ see the Status). The items and questions below are the phase's original wording;
 `Derivatives.Kind`, `UniformGrid`, `Flux` with `f'` or `Compact` coefficients `a`, `b`, the
 settled API of "API at a glance" and the subsections after it replaces them:
 
-1. `SciLeanReborn/FiniteDifferences/Types.lean`: the area's types. At least `Stencil R k`
+1. `SciLean/FiniteDifferences/Types.lean`: the area's types. At least `Stencil R k`
    (offsets and weights, derivative order, formal order), `Boundary R` (periodic, Dirichlet with
    ghost values, Neumann, one-sided), `Derivatives.Config R` / `Status` / `Result R` for the
    numerical differentiation (step, Richardson levels, error estimate, evaluations),
@@ -231,7 +231,7 @@ settled API of "API at a glance" and the subsections after it replaces them:
 4. `Examples.lean`: one small example per topic at `Float` (`noncomputable` where the body is
    `sorry`): a central difference of `sin`, a Jacobian, the 1D Poisson solve, a WENO5
    reconstruction of a step, linear advection by WENO5 + SSP-RK3 through `ODE.solveFixed`, a
-   compact derivative. A test scaffold `SciLeanRebornTests/FiniteDifferences.lean` registered in
+   compact derivative. A test scaffold `SciLeanTests/FiniteDifferences.lean` registered in
    the test runner. `comparison.json`: `diff.finite` to `api`; new area `pde` ("Finite differences
    and conservation laws") with rows `pde.stencils`, `pde.operators`, `pde.weno`,
    `pde.conservation`, `pde.compact` (status `api`; SciPy has no equivalents beyond
@@ -340,7 +340,7 @@ argument order:
 - **Defaults are the standard scheme**: `.weno5` is Jiang–Shu with `ε = 1e-6`, `p = 2`;
   `.wenoZ5` is `ε = 1e-40`, `p = 1`; `Stencil.central2` and `step := none` (automatic step).
 
-The six examples as the user writes them (`SciLeanReborn/Examples.lean`):
+The six examples as the user writes them (`SciLean/Examples.lean`):
 
 ```lean
 -- derivative of sin at 1, Richardson by default, with value / error / status
@@ -646,7 +646,7 @@ passed to `Roots.newtonSystem` (examples only; the other areas do not change). C
 Jacobian).
 
 **Findings** (Phase 3, measured by `testSciPy`, `testDerivative` and `testGradient` of
-`SciLeanRebornTests/FiniteDifferences.lean`; SciPy 1.16.2, NumPy 2.3.3, `reference/plan_values.py`).
+`SciLeanTests/FiniteDifferences.lean`; SciPy 1.16.2, NumPy 2.3.3, `reference/plan_values.py`).
 
 - **Accuracy of the automatic step** of `derivative` (`central2`, default tolerances,
   `h₀ = machinePrec ^ (1/3) · max 1 |x|`, `levels = 0 … 4`), relative error:
@@ -689,8 +689,8 @@ Jacobian).
   for `levels = 4` instead of `20`; `hessian` costs `1 + 2 n²` evaluations (19 for `n = 3`).
   `factor = 1` repeats the points (no reuse) and divides by `0` in the table (`NaN` values,
   `maxLevels`).
-- **Benchmark `diff.finite`** (`SciLeanRebornTests/bench/problems/diff.finite.json` and
-  `diff.finite.jacobian.json`; `lake exe scileanbench`, `python3 SciLeanRebornTests/bench/run_scipy.py`;
+- **Benchmark `diff.finite`** (`SciLeanTests/bench/problems/diff.finite.json` and
+  `diff.finite.jacobian.json`; `lake exe scileanbench`, `python3 SciLeanTests/bench/run_scipy.py`;
   same machine, 100 timed calls each after a warm-up; the machine was shared, so the times vary
   by a factor of about 2 between runs and the ratio is the stable number). `forward1` with
   `step = 1.4901161193847656e-8`, the formula of `optimize.approx_fprime`, `n + 1` evaluations
@@ -775,7 +775,7 @@ apply at `512 × 512` and the 2D Poisson solve by `cg` at `128 × 128`).
   `applyAxisSumInPlace` (`axis0Value + axis1Value`). Each writes each entry of `dst` once and never
   reads it; s2 used one flat loop over `p < n * m` (`i = p / m`, `j = p % m`), which s5 replaced by
   nested `i`, `j` loops (see the benchmark bullet).
-- The generated C of the `Float` specializations (`.lake/build/ir/SciLeanRebornTests/FiniteDifferences.c`,
+- The generated C of the `Float` specializations (`.lake/build/ir/SciLeanTests/FiniteDifferences.c`,
   the 45 loop functions of `axis0InPlace`, `axis1InPlace` and `applyAxisSumInPlace`) has no
   `lean_apply_*`, no closure and no `lean_box_float`. The readers are inlined. As in the 1D
   `nodeSum`, each node sum allocates the range object `0...k` of its inner `for_all_fast`.
@@ -990,7 +990,7 @@ printed digits).
 - Test reference tables (`sinErrRef`, `critErrRef`, `stepOverRef`) are full-precision outputs of the
   script; the Lean comparison is `|got - want| ≤ 1e-6 want + 1e-13` for the errors and `1e-14` absolute
   for the step values.
-- *Benchmark `pde.weno`* (`SciLeanRebornTests/bench/problems/pde.weno.json`: `FinDiff.reconstruct
+- *Benchmark `pde.weno`* (`SciLeanTests/bench/problems/pde.weno.json`: `FinDiff.reconstruct
   .weno5 .periodic`, `n = 10⁵`, periodic cell averages of `sin(2π x)` built outside the timed call,
   checksum `∑ (u⁻ᵢ + u⁺ᵢ)` against `0`, `tol = 1e-9`, 50 repetitions; NumPy: the same formulas on
   `np.roll` windows, NumPy 2.3.3). The checksum is `1.4e-11` (Lean) and `7.3e-12` (NumPy). The
@@ -999,7 +999,7 @@ printed digits).
   - *First version* (the window formulas with `x ^ 2` and `x ^ p`): Lean `min 74 … 82 ms`, median
     `100 ms`, NumPy `min 22 … 28 ms` (3 runs each, load average `10.5 … 13` on 18 logical CPUs, not
     a quiet machine): ratio `≈ 3.3`, above the target. The generated C
-    (`.lake/build/ir/SciLeanReborn/Examples.c`, the `Float` specialization of `reconstructInPlace`
+    (`.lake/build/ir/SciLean/Examples.c`, the `Float` specialization of `reconstructInPlace`
     inside `Examples.wenoStep`) had `88` calls of libm `pow` (`x ^ 2` for the `β` and `(ε + β) ^ p`, each
     about `25 ns`), which are most of the time.
   - *Change*: `sq x = x * x` for the squares and `powNat x p` (`1`, `x`, `x * x` for `p = 0, 1, 2`,
@@ -1119,7 +1119,7 @@ by WENO5 + SSP-RK3 at `n = 10⁴` to `t = 1`).
   (`advectionWENO 32 0.25`, `burgersMUSCL 32 1 0 0.5`, 16 steps each) agrees with it bit for bit
   (relative difference `0`, asserted `≤ 1e-12`).
 
-**Findings** (Phase 6, measured by `testAdvection` of `SciLeanRebornTests/FiniteDifferences.lean`;
+**Findings** (Phase 6, measured by `testAdvection` of `SciLeanTests/FiniteDifferences.lean`;
 NumPy 2.3.3 for the model, which agrees with the Lean `Float` run to the printed digits).
 
 - *Linear advection of `sin (2 π x)`, one period (`t1 = 1`, the exact solution is the initial data),
@@ -1169,7 +1169,7 @@ NumPy 2.3.3 for the model, which agrees with the Lean `Float` run to the printed
   0`), WENO5 `max u - 1 = 1.1e-4`, `-min u = 3.0e-5`.
 - *NumPy agreement* (`n = 32`, `t1 = 0.5`, 16 steps): relative difference `0` (MUSCL, shock and
   rarefaction), `3.4e-21` (WENO5, shock), `3.9e-16` (WENO5, rarefaction); asserted `≤ 1e-12`.
-- *Benchmark `pde.conservation`* (`SciLeanRebornTests/bench/problems/pde.conservation.json`, see
+- *Benchmark `pde.conservation`* (`SciLeanTests/bench/problems/pde.conservation.json`, see
   `bench/README.md`): Burgers on the periodic `[0, 2π)`, `n = 10⁴`, `u₀ = sin x`, `.weno` (WENO5-JS)
   + SSP-RK3 to `t1 = 1` with `⌈t1 / cflStep law u₀ h 0.5⌉ = 3184` fixed steps (`9552` right-hand
   sides), checksum `h ∑ |uᵢ|`. NumPy (2.3.3): `3.9999204023267754` (the reference; the exact
@@ -1188,7 +1188,7 @@ NumPy 2.3.3 for the model, which agrees with the Lean `Float` run to the printed
     NumPy run and `2.5×` faster than the NumPy run under the same load. The checksum is unchanged to
     the last printed digit, and `scileantests` (bitwise `rhsInPlace = rhs` and the NumPy-model
     tables of `testRhs`, `testAdvection`, `testBurgers`) still passes.
-- *Generated C of the `Float` rhs loop* (`.lake/build/ir/SciLeanReborn/Examples.c`, the copy
+- *Generated C of the `Float` rhs loop* (`.lake/build/ir/SciLean/Examples.c`, the copy
   `rhsInPlace___at___…Examples_advection_spec` that every `Float` caller shared before the tuning):
   the compiler specialized `Impl.FinDiff.rhsInPlace` on the `RealModelOps Float` instance only;
   `law` and `scheme` stayed run-time objects. Per interface: six `lean_apply_1` calls of the
@@ -1271,7 +1271,7 @@ derivative at `n = 10⁵`).
   from `n = 5`); `applyClosed` is `none` for `n < 4` and without a closure; `Examples.compactDerivative 64` against
   `2π cos (2π x)`; the measured orders on `sin (2π x)` (4.02, 4.00 for `first4`; 6.02, 6.00 for `first6`, `n = 16, 32, 64`).
 
-**Findings** (Phase 7, measured by `testCompactAccuracy` of `SciLeanRebornTests/FiniteDifferences.lean`; the model is
+**Findings** (Phase 7, measured by `testCompactAccuracy` of `SciLeanTests/FiniteDifferences.lean`; the model is
 `compact_model` of `reference/plan_values.py`, NumPy 2.3.3, SciPy 1.16.2, whose tables the test compares to within
 `1e-6` relative plus a rounding floor; observed orders `log₂ (eₙ / e₂ₙ)`).
 
@@ -1333,8 +1333,8 @@ derivative at `n = 10⁵`).
   scaled residual is `5e-17`, so the numbers solve the system and are meaningless (a multiple of the kernel vector
   `(-11, 1, 1, -11)` is added); this is the case the `second4` docstring warns about (`n ≥ 5`). No value is asserted.
 
-- *Benchmark `pde.compact`* (s4; `SciLeanRebornTests/bench/problems/pde.compact.json`, `lake exe scileanbench`,
-  `python3 SciLeanRebornTests/bench/run_scipy.py`; SciPy 1.16.2, NumPy 2.3.3). `Compact.applyPeriodic Compact.first6 h u` for
+- *Benchmark `pde.compact`* (s4; `SciLeanTests/bench/problems/pde.compact.json`, `lake exe scileanbench`,
+  `python3 SciLeanTests/bench/run_scipy.py`; SciPy 1.16.2, NumPy 2.3.3). `Compact.applyPeriodic Compact.first6 h u` for
   `sin (2 π xᵢ)` on `n = 100000` periodic nodes against the same system in NumPy (right side by `np.roll`, the cyclic
   system by `solve_banded` with the Sherman–Morrison correction, two banded solves); the data and the weights
   `cos (2 π xᵢ)` are built outside the timed call, the checksum is `cos_dot = h ∑ vᵢ cos (2 π xᵢ)`, exactly `π`
@@ -1344,7 +1344,7 @@ derivative at `n = 10⁵`).
   - *First version* (`bands` by three `Tensor.ofFn` with a lambda per entry): Lean `min 33.9 ms`, median `34.5 ms`;
     SciPy `min 12.0 ms`, median `15.0 ms` (load `2.2`): ratio `≈ 2.3 … 2.8`, close to the limit. Split by temporary
     runners (same load): `bands` `11.5 ms`, `rightSide` `5.1 ms` (`51 ns` per node), `bands` + solve `29.6 ms`, so the
-    solver `≈ 18 ms`. The generated C (`.lake/build/ir/SciLeanReborn/Examples.c`, the `Float` specialization in
+    solver `≈ 18 ms`. The generated C (`.lake/build/ir/SciLean/Examples.c`, the `Float` specialization in
     `Examples.compactDerivative`) showed the cause: `bands` built each array by `Tensor.ofFn` with a closure
     (`…bands…lam_0 … lam_2`, called through `lean_apply` with a boxed `Fin` and a boxed `Float` per entry).
   - *Change* (`Internal/Impl/Compact.lean` only): `bands` writes the three arrays in one `for_all_fast` loop with `set`
@@ -1371,7 +1371,7 @@ derivative at `n = 10⁵`).
     change); it is not changed here.
 
 **Settled details (as built), Theory and Spec of the exactness (step s6).** `Internal/Theory/Compact.lean`
-(`SciLeanReborn.Theory.FinDiff.Compact`, imports only `Theory/Stencils`): `residual α o w m f x h` and
+(`SciLean.Theory.FinDiff.Compact`, imports only `Theory/Stencils`): `residual α o w m f x h` and
 `closureResidual α₀ o w m f x h` on plain data; `iteratedDeriv_poly`, `residual_poly_eq`,
 `closureResidual_poly_eq` expand a polynomial of degree `< K` into its monomials, and `residual_poly_of_monomials`,
 `closureResidual_poly_of_monomials` reduce the vanishing to the monomials `y ^ i`, `i < K` (the route by monomials, not by
@@ -1447,5 +1447,5 @@ is `done` with `bench: true`. Tests: `testCompact`, `testCompactAccuracy`; bench
   `applyPeriodic_spec`, `applyClosed_interior`, `applyClosed_closure`, `applyPeriodic_isSome`, `applyClosed_isSome`,
   `applyClosed_first4_isSome`, `applyClosed_first6_isSome`, `applyClosed_second4_isSome`, the five `…_residual_poly`
   (three schemes, two closures) and the three `…_residual_bound`) gives exactly
-  `propext`, `Classical.choice`, `Quot.sound` (all 21). `grep -rn sorry SciLeanReborn/FiniteDifferences` finds
+  `propext`, `Classical.choice`, `Quot.sound` (all 21). `grep -rn sorry SciLean/FiniteDifferences` finds
   nothing.

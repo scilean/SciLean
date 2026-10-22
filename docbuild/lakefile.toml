@@ -4,9 +4,9 @@ version = "0.1.0"
 packagesDir = "../.lake/packages"
 
 # Documentation build, separate from the library so that `doc-gen4` does not become a dependency
-# of SciLean (same layout as Mathlib's `docbuild`). `lake build SciLeanReborn:docs` from here.
+# of SciLean (same layout as Mathlib's `docbuild`). `lake build SciLean:docs` from here.
 [[require]]
-name = "SciLeanReborn"
+name = "SciLean"
 path = "../"
 
 [[require]]

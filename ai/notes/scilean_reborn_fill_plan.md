@@ -1,6 +1,6 @@
-# SciLeanReborn: fill in the thin API (Theory / Impl / Spec)
+# SciLean: fill in the thin API (Theory / Impl / Spec)
 
-Workflow-allowed-paths: SciLeanReborn/, SciLeanReborn.lean, SciLeanRebornTests/, SciLeanRebornTests.lean, README.md, COMPARISON.md, comparison.json, docs/, scripts/, ai/notes/
+Workflow-allowed-paths: SciLean/, SciLean.lean, SciLeanTests/, SciLeanTests.lean, README.md, COMPARISON.md, comparison.json, docs/, scripts/, ai/notes/
 Workflow-allowed-escapes: sorry
 
 ## Status
@@ -34,25 +34,25 @@ vocabulary, and an area's `Config`/`Status`/`Result` are the only option and res
 ## Layout
 
 ```
-SciLeanReborn.lean                     root; imports Basic and the area files (not Examples)
-SciLeanReborn/Basic.lean               scalar conventions: ℝ as a NumLean scalar, literals, ValueSpace
-SciLeanReborn/<Area>.lean              the area's entry points and theorems: the public API
-SciLeanReborn/<Area>/Basic.lean        the area's Config, Status, Result (imported by Impl and Spec)
-SciLeanReborn/<Area>/Theory/*.lean     mathematics on Mathlib types; imports neither NumLean nor Impl
-SciLeanReborn/<Area>/Impl/*.lean       NumLean implementation, generic in [RealModelOps R Rs]
-SciLeanReborn/<Area>/Spec/*.lean       Impl ↔ Theory at ℝ; proves the statements the base file exports
-SciLeanReborn/LinearAlgebra/Internal/Impl/      dense LU, tridiagonal solve: an area of its own, used by the
+SciLean.lean                     root; imports Basic and the area files (not Examples)
+SciLean/Basic.lean               scalar conventions: ℝ as a NumLean scalar, literals, ValueSpace
+SciLean/<Area>.lean              the area's entry points and theorems: the public API
+SciLean/<Area>/Basic.lean        the area's Config, Status, Result (imported by Impl and Spec)
+SciLean/<Area>/Theory/*.lean     mathematics on Mathlib types; imports neither NumLean nor Impl
+SciLean/<Area>/Impl/*.lean       NumLean implementation, generic in [RealModelOps R Rs]
+SciLean/<Area>/Spec/*.lean       Impl ↔ Theory at ℝ; proves the statements the base file exports
+SciLean/LinearAlgebra/Internal/Impl/      dense LU, tridiagonal solve: an area of its own, used by the
                                        Impl of other areas (Theory/Spec when it gets a public API);
                                        `Impl/Scalar.lean` holds the shared scalar comparison helpers
                                        `rle`/`rlt`/`rabs`/`rmax`/`rmin`
-SciLeanReborn/LinearAlgebra/Internal/Spec/      the at-ℝ facts about the shared kernels that other areas' Spec
+SciLean/LinearAlgebra/Internal/Spec/      the at-ℝ facts about the shared kernels that other areas' Spec
                                        use: scalar helpers (`Spec/Scalar.lean`) and the dense LU
                                        (`Spec/LU.lean`: `factor_spec`, `solveLower_spec`,
                                        `solveUpper_spec`, `mulVec_solve`) and the tridiagonal solves
                                        (`Spec/Tridiagonal.lean`: `solve_spec`, `solveCyclic_spec`,
                                        dominance ⇒ success)
-SciLeanReborn/Examples.lean            usage at Float; built explicitly, not imported by the root
-SciLeanRebornTests/<Area>.lean         runtime tests against SciPy reference values
+SciLean/Examples.lean            usage at Float; built explicitly, not imported by the root
+SciLeanTests/<Area>.lean         runtime tests against SciPy reference values
 ```
 
 Areas: `RootFinding` (namespace `Roots`), `Quadrature` (`Quad`), `Interpolation` (`Interp`),
@@ -95,10 +95,10 @@ one sentence>).` or `Proof: hard (<why it is still worth stating>).` A `Proof: h
 file keeps the tag of the theorem it delegates to.
 
 **Names.** `<Ns>` is `Roots`, `Quad`, `Interp`, `Optim` or `LinearAlgebra`. Impl declarations
-live in `SciLeanReborn.Impl.<Ns>` and mirror the base names (`Impl.Roots.brent`,
+live in `SciLean.Impl.<Ns>` and mirror the base names (`Impl.Roots.brent`,
 `Impl.Quad.Rule.apply`, `Impl.Interp.Interp1D.eval`, `Impl.LinearAlgebra.LU.factor`). Theory
-theorems and new Theory definitions live in `SciLeanReborn.Theory.<Ns>`. Spec theorems live in
-`SciLeanReborn.Spec.<Ns>` under the base theorem's name. Definitions moved out of a base file
+theorems and new Theory definitions live in `SciLean.Theory.<Ns>`. Spec theorems live in
+`SciLean.Spec.<Ns>` under the base theorem's name. Definitions moved out of a base file
 keep their full names, so the base file re-exports them by `public import`: the Mathlib-only
 ones (`Roots.newtonStep`, `Optim.StrictUnimodalOn`) go to `<Area>/Theory/`; the ones typed on
 NumLean tensors (`Optim.gdStep`, `Interp.Nodes`, `Vals`, `span`, `meshSize`, `sample`) go to
@@ -120,15 +120,15 @@ the "no API change" diff is commit `083c748` (PR #2 as merged plus `b4957a9`).
    delegation to a `Proof: hard` theorem.
 4. **Base file**: every `sorry` replaced by a one-line delegation. Signatures, binders, types,
    defaults and docstrings unchanged; a needed change is a decision.
-5. **Tests** in `SciLeanRebornTests/<Area>.lean`: each entry point on at least the examples of
+5. **Tests** in `SciLeanTests/<Area>.lean`: each entry point on at least the examples of
    `Examples.lean`, compared with SciPy reference values from
-   `SciLeanRebornTests/reference/plan_values.py` (extend the script; record the values and the
+   `SciLeanTests/reference/plan_values.py` (extend the script; record the values and the
    SciPy version in the test file). Tolerances are documented per test. `lake exe scileantests`
    must pass.
 6. **Comparison table**: in `comparison.json` set the status of the rows the phase implements
    to `done`, then run `python3 scripts/comparison_site.py` (regenerates `COMPARISON.md` and
    the static site `docs/index.html`; both are committed, never edited by hand). Add the rows'
-   benchmark problems to `SciLeanRebornTests/bench/problems/<id>.json`, with the Lean runner
+   benchmark problems to `SciLeanTests/bench/problems/<id>.json`, with the Lean runner
    (`lake exe scileanbench`) and the SciPy runner only; Julia and GSL runners and the generated
    `bench/results.md` are outside this plan (see the Benchmarks section of `COMPARISON.md`).
    Timings are recorded in Findings, never asserted by tests.
@@ -137,8 +137,8 @@ the "no API change" diff is commit `083c748` (PR #2 as merged plus `b4957a9`).
    (never a theorem); any place where the base API turned out awkward (a question for Tomáš,
    not a change).
 
-Exit criterion of every phase: `lake build SciLeanReborn SciLeanRebornTests scileantests
-SciLeanReborn.Examples` succeeds; `lake exe scileantests` passes; stop immediately if a build
+Exit criterion of every phase: `lake build SciLean SciLeanTests scileantests
+SciLean.Examples` succeeds; `lake exe scileantests` passes; stop immediately if a build
 starts compiling Mathlib; no warnings except `sorry` warnings on `Proof: hard` theorems and their
 one-line delegations; the base files of the phase's area contain no `sorry`; no `Theory/`
 module imports NumLean; every public declaration has a docstring; a theorem-dependency audit (`#print axioms`)
@@ -151,7 +151,7 @@ base theorem needs at the right generality.
 
 Set up the directories and the delegation pattern without changing the public API.
 
-1. Split each `SciLeanReborn/<Area>.lean` into `<Area>/Basic.lean` (Config, Status, Result,
+1. Split each `SciLean/<Area>.lean` into `<Area>/Basic.lean` (Config, Status, Result,
    their helper defs such as `Result.converged`, and the area's small inductives:
    `Quad.Interval`, `Interp.Method`, `Interp.BoundaryCondition`, `Optim.LineSearch`,
    `Optim.Method`) and `<Area>.lean` (entry points and theorems, as they are).
@@ -164,10 +164,10 @@ Set up the directories and the delegation pattern without changing the public AP
    re-exported from the base file so that the base statements read as before.
 4. Create `<Area>/Spec/` with the base theorems restated about the `Impl` functions, `sorry`;
    turn every base theorem's proof into a one-line delegation.
-5. `Examples.lean` is no longer imported by the root; it is a build target. `SciLeanRebornTests`
-   imports it explicitly. `SciLeanRebornTests/<Area>.lean` scaffolds exist (empty).
+5. `Examples.lean` is no longer imported by the root; it is a build target. `SciLeanTests`
+   imports it explicitly. `SciLeanTests/<Area>.lean` scaffolds exist (empty).
 6. `README.md`: the layout above and the delegation rule, in ten lines; a link to
-   `COMPARISON.md`. `SciLeanRebornTests/bench/` scaffold: `problems/` (empty), `run_scipy.py`
+   `COMPARISON.md`. `SciLeanTests/bench/` scaffold: `problems/` (empty), `run_scipy.py`
    and `Bench.lean` reading the problem files, printing one JSON line per problem.
 
 Exit criterion: the general one, where `sorry` is still allowed everywhere in Impl, Theory and
@@ -196,7 +196,7 @@ signature, type, default or docstring.
   rest of Theory; `newtonStep_quadratic`, `integral_univ_eq_transformed` and `gdStep_rate` are
   `Proof: planned`, not yet proved. `Theory/Mesh.lean` imports
   `Mathlib.Algebra.Order.Archimedean.Real.Basic` (`Mathlib.Data.Real.Archimedean` is deprecated).
-- Spec: one theorem per base theorem, in `SciLeanReborn.Spec.<Ns>` under the base name, stated
+- Spec: one theorem per base theorem, in `SciLean.Spec.<Ns>` under the base name, stated
   about the Impl functions at `ℝ`, body `sorry`, proof tag `routine` or `planned (...)`. Files:
   `RootFinding/Spec/{Bracketing,Open,System}`, `Quadrature/Spec/{Rule,Adaptive}`,
   `Interpolation/Spec/{Interp1D,Chebyshev,Interp2D}`, `Optimization/Spec/{Minimize,Newton,Scalar}`.
@@ -215,13 +215,13 @@ signature, type, default or docstring.
   `set_option linter.unusedVariables false in` (its existential `αs` is unused in the statement). Every moved definition is re-exported by `public import`.
 - `gdStep_rate` and `integral_univ_eq_transformed` delegate directly to the Theory theorem at
   `E := ℝ^[I]` / `ℝ^[J]`: the NumLean instance path typechecks with no specializing lemma.
-- Examples is imported by `SciLeanRebornTests/Smoke.lean`, not by the root. Empty scaffolds
-  `SciLeanRebornTests/{RootFinding,Quadrature,Interpolation,Optimization}.lean`, each with
-  `SciLeanRebornTests.<Ns>.run : IO Unit := pure ()`, are called from `Main.lean`; a phase
+- Examples is imported by `SciLeanTests/Smoke.lean`, not by the root. Empty scaffolds
+  `SciLeanTests/{RootFinding,Quadrature,Interpolation,Optimization}.lean`, each with
+  `SciLeanTests.<Ns>.run : IO Unit := pure ()`, are called from `Main.lean`; a phase
   fills its `run` and keeps the call.
 - README has the Design section (layout, delegation rule, link to `COMPARISON.md`, link to this
-  plan and `design.md`). The bench scaffold: `SciLeanRebornTests/bench/{README.md,run_scipy.py,
-  problems/.gitkeep}` and `SciLeanRebornTests/Bench.lean` (`lake exe scileanbench [dir]`). The
+  plan and `design.md`). The bench scaffold: `SciLeanTests/bench/{README.md,run_scipy.py,
+  problems/.gitkeep}` and `SciLeanTests/Bench.lean` (`lake exe scileanbench [dir]`). The
   problem-file schema (required: `id`, `entry`, `function`, `args`, `config`, `output`,
   `reference`, `tol`, `repetitions`) and the output line (`id`, `runner`, `status` ok /
   unsupported / error, `median_s`, `min_s`, `evals`, `error`, `repetitions`; an unparsable
@@ -259,7 +259,7 @@ Done: all four items, and the benchmarks and comparison rows (`roots.bisection`,
 `roots.secant`, `roots.newton`, `roots.system` are `done`). No base file changed; the eight Spec
 theorems keep their statements, and the axioms of the nine base theorems (the eight plus
 `newtonStep_quadratic`, which delegates to Theory) are pinned to `propext`, `Classical.choice`,
-`Quot.sound` by `#guard_msgs` in `SciLeanRebornTests/RootFinding.lean`. Settled in the phase
+`Quot.sound` by `#guard_msgs` in `SciLeanTests/RootFinding.lean`. Settled in the phase
 (later phases follow them):
 
 - **Scalar helpers** (`LinearAlgebra/Impl/Scalar.lean`, at ℝ in `Spec/Scalar.lean`): `rle`, `rlt`,
@@ -267,7 +267,7 @@ theorems keep their statements, and the axioms of the nine base theorems (the ei
   this way in Impl). The Spec lemmas are `@[simp]` `rle_real`, `rlt_real`, `rabs_real`,
   `rmax_real`, `rmin_real`, `req_real`. Impl loops recurse structurally on a `Nat` fuel and
   compare only through these helpers. Test helpers `expect`/`expectNear` are in
-  `SciLeanRebornTests/Check.lean`.
+  `SciLeanTests/Check.lean`.
 - **Evaluation counts** (as the base docstrings): bisection `iterations + 3` (`noBracket`: 0
   iterations, 2 evals), Brent `iterations + 2`, secant `iterations + 2`, Newton `iterations + 1`,
   `newtonSystem` counts `fjac` calls (`evals ≥ iterations + 1`). Exit order of each loop is in its
@@ -365,7 +365,7 @@ tridiagonal eigensolver, which NumLean lacks (roadmap, with Golub–Welsch nodes
 
 Done: all four items, and the benchmarks and comparison rows (`quad.adaptive`, `quad.infinite`,
 `quad.vector`, `quad.gauss`, `quad.composite`; the seven quadrature rows are `done`). The axioms of
-the eleven base theorems are pinned by `#guard_msgs` in `SciLeanRebornTests/Quadrature.lean`:
+the eleven base theorems are pinned by `#guard_msgs` in `SciLeanTests/Quadrature.lean`:
 `propext`, `Classical.choice`, `Quot.sound`, plus `sorryAx` for `gaussLegendre_composite_error_le`.
 
 ### Done / settled in the phase
@@ -441,7 +441,7 @@ change; NumLean is not updated now.
 Done: all four items, and the benchmarks and comparison rows (`interp.linear`, `interp.spline`,
 `interp.lagrange`, `interp.calculus`, `interp.curves`, `interp.grid2d` are `done`). The axioms of
 nine base theorems and of `Spec.LinearAlgebra.Tridiagonal.solve_spec` are pinned by `#guard_msgs` in
-`SciLeanRebornTests/Interpolation.lean`: `propext`, `Classical.choice`, `Quot.sound`, plus `sorryAx`
+`SciLeanTests/Interpolation.lean`: `propext`, `Classical.choice`, `Quot.sound`, plus `sorryAx`
 for `cubicSpline_clamped_error_le`.
 
 ### Done / settled in the phase
@@ -541,7 +541,7 @@ to it. This is the new no-API-change baseline for `minimizeNewton` and `nelderMe
 Done: all four items, and the benchmarks and comparison rows (`optim.1d`, `optim.neldermead`,
 `optim.gd`, `optim.bfgs`, `optim.lbfgs`, `optim.newton`, `optim.linesearch` are `done`). No `sorry`
 is left in `Optimization/`. The axioms of the eight Phase 4 base theorems (the seven Spec ones and
-`gdStep_rate`) are pinned by `#guard_msgs` in `SciLeanRebornTests/Optimization.lean`: `propext`,
+`gdStep_rate`) are pinned by `#guard_msgs` in `SciLeanTests/Optimization.lean`: `propext`,
 `Classical.choice`, `Quot.sound` only.
 
 ### Done / settled in the phase
@@ -611,12 +611,12 @@ pure final-state solvers, which are proved or defined). The revised skeleton was
 accepted by Tomáš on 2026-10-08 (PR #4 and PR #5 merged); no `ODE/Impl`, `ODE/Theory` or `ODE/Spec`
 yet, they are the next ODE plan.
 
-1. `SciLeanReborn/ODE/Types.lean`: `Config` (`rtol`, `atol`, `maxSteps`, initial/min/max step),
+1. `SciLean/ODE/Types.lean`: `Config` (`rtol`, `atol`, `maxSteps`, initial/min/max step),
    `Status`, `Result` (final state, the accepted times and states, the step count), the problem
    as plain arguments `(f : R → R^[I] → R^[I]) (t0 t1 : R) (x0 : R^[I])`, `Method R` (explicit
    only: `euler`, `midpoint`, `heun`, `ralston`, `heunEuler`, `rk4`, `dopri5`, `tsit5`, `custom`;
    revised on 2026-10-08, see below), `Tableau R s` as data.
-2. `SciLeanReborn/ODE.lean`: `solve`, `solveFixed`, dense output `Result.eval (t : R)`, event
+2. `SciLean/ODE.lean`: `solve`, `solveFixed`, dense output `Result.eval (t : R)`, event
    location `solveUntil (g : R → R^[I] → R)`; theorems at `ℝ`: the one-step map equals the
    Butcher-tableau formula, the global error bound `O(h^p)` for the fixed-step method with a
    Lipschitz `f` (`Proof: planned (discrete Grönwall)`), converged ⇒ every accepted step met the
@@ -701,7 +701,7 @@ Still open (carried to the ODE Impl plan):
 
 - `Array` storage per step (design Q13, N13) and the out-of-place `f` (Q6).
 - Tsit5's 17-digit constants (N4).
-- The docstring of the base file `SciLeanReborn/Basic.lean` still names four areas; left unchanged.
+- The docstring of the base file `SciLean/Basic.lean` still names four areas; left unchanged.
 
 ## Decisions pending (not in this plan)
 

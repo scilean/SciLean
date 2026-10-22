@@ -1,7 +1,7 @@
-name = "SciLeanReborn"
+name = "SciLean"
 version = "0.1.0"
 keywords = ["math", "numerics", "scientific computing"]
-defaultTargets = ["SciLeanReborn", "SciLeanRebornTests"]
+defaultTargets = ["SciLean", "SciLeanTests"]
 
 [leanOptions]
 pp.unicode.fun = true # pretty-prints `fun a ↦ b`
@@ -22,21 +22,21 @@ rev = "5c09e15078de0f4ecc22ac0dc8b20f02a84396f7"
 
 # The library: specifications (Mathlib types), NumLean implementations, transfer theorems.
 [[lean_lib]]
-name = "SciLeanReborn"
+name = "SciLean"
 
-# Compile-time tests (`example`, `#guard`, `#guard_msgs`), aggregated by `SciLeanRebornTests.lean`.
+# Compile-time tests (`example`, `#guard`, `#guard_msgs`), aggregated by `SciLeanTests.lean`.
 # (Not `Tests`: NumLean already has a library of that name.)
 [[lean_lib]]
-name = "SciLeanRebornTests"
+name = "SciLeanTests"
 
 # Run-time tests: compiled code, NumLean native kernels. `lake exe scileantests`.
 [[lean_exe]]
 name = "scileantests"
-root = "SciLeanRebornTests.Main"
+root = "SciLeanTests.Main"
 moreLinkArgs = ["-L.lake/packages/NumLean/.lake/build/lib", "-lNumLeanNative", "-Wl,-rpath,$ORIGIN/../../packages/NumLean/.lake/build/lib"]
 
 # Benchmarks (timings of compiled code). `lake exe scileanbench`.
 [[lean_exe]]
 name = "scileanbench"
-root = "SciLeanRebornTests.Bench"
+root = "SciLeanTests.Bench"
 moreLinkArgs = ["-L.lake/packages/NumLean/.lake/build/lib", "-lNumLeanNative", "-Wl,-rpath,$ORIGIN/../../packages/NumLean/.lake/build/lib"]

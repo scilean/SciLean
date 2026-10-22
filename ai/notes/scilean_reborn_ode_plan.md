@@ -1,6 +1,6 @@
-# SciLeanReborn: implement the ODE area
+# SciLean: implement the ODE area
 
-Workflow-allowed-paths: SciLeanReborn/, SciLeanReborn.lean, SciLeanRebornTests/, SciLeanRebornTests.lean, README.md, COMPARISON.md, comparison.json, docs/, scripts/, ai/notes/
+Workflow-allowed-paths: SciLean/, SciLean.lean, SciLeanTests/, SciLeanTests.lean, README.md, COMPARISON.md, comparison.json, docs/, scripts/, ai/notes/
 Workflow-allowed-escapes: sorry
 
 ## Status
@@ -15,8 +15,8 @@ places (root imports, `Examples.lean`, test registration, `plan_values.py`, `REA
 timings measured while the other plan runs as final.
 
 The fill plan's Phase 5 wrote the ODE public API as a skeleton and Tomáš reviewed it on
-2026-10-08: `SciLeanReborn/ODE/Types.lean` (`Tableau`, `Method`, `Config`, `Status`, `Result`,
-`FinalResult`) and `SciLeanReborn/ODE.lean` (`step`, `stepError`, `errorNorm`, `solve`,
+2026-10-08: `SciLean/ODE/Types.lean` (`Tableau`, `Method`, `Config`, `Status`, `Result`,
+`FinalResult`) and `SciLean/ODE.lean` (`step`, `stepError`, `errorNorm`, `solve`,
 `solveFixed`, `Result.eval`, `solveUntil`, the final-state solvers and their in-place variants,
 and the specification theorems). Every body and proof is `sorry`, except the pure final-state
 solvers, which are defined from the in-place ones. This plan implements and proves it. **The
@@ -31,7 +31,7 @@ is a decision for Tomáš.
   line, proof tags as in the base file, tests against SciPy `solve_ivp` reference values, the
   comparison table, Findings, and the general exit criterion.
 - **Import exception.** `ODE/Basic.lean` imports the data-only `ODE/Impl/Tableau.lean` (which
-  imports only `SciLeanReborn.Basic`): the one exception to the Basic → Impl order, because
+  imports only `SciLean.Basic`): the one exception to the Basic → Impl order, because
   `Method.tableau` lives in the base types file.
 - **One loop per solver family.** Implement each adaptive and fixed-step loop once, in place
   and generic in what it records about accepted steps (nothing, for the final-state solvers;
@@ -112,7 +112,7 @@ is a decision for Tomáš.
 - **Where Phase 5 left the shared pieces** (for later areas, e.g. `ode.stiff`). `Examples.lean`
   (`## ODE`) has the pure final-state and one-step examples and the heat equation; its heat
   examples are functions of `n`, never closed constants (the test executable imports `Examples`).
-  `SciLeanRebornTests/Main.lean`'s `main` takes `List String` and hands `--ode-heat-memory`
+  `SciLeanTests/Main.lean`'s `main` takes `List String` and hands `--ode-heat-memory`
   arguments to `heatMemoryProbe`: a measurement that needs a fresh process goes there. Run-time
   allocations are counted as page faults, not with `IO.getNumHeartbeats` (design §8, the note on counting allocations). A benchmark
   row may have several problem files, `<row id>.<problem>.json`, and `id` is the file stem.
@@ -123,7 +123,7 @@ is a decision for Tomáš.
 theorems (`step_eq`, `step_euler`, `step_midpoint`, `step_heun`, `step_ralston`,
 `step_heunEuler`, `step_polynomial`, `Method.quadrature_conditions`) depend only on `propext`,
 `Classical.choice`, `Quot.sound` (`#print axioms` audits under `guard_msgs` in
-`SciLeanRebornTests/ODE.lean`). Settled:
+`SciLeanTests/ODE.lean`). Settled:
 
 - `Method.tableau` is a match with one arm per constructor over the docstringed tables in
   `ODE/Impl/Tableau.lean`; rationals are integer quotients, the `tsit5` decimals are 17-digit
@@ -139,7 +139,7 @@ theorems (`step_eq`, `step_euler`, `step_midpoint`, `step_heun`, `step_ralston`,
   heun, ralston, heunEuler, rk4, dopri5 (none for `tsit5`, as below). The coefficients enter
   `stageArg_eq_theory` as a plain function `a` with `ha : a = fun i j => tab.a[i, j]`
   (GAP(N14), elaboration timeout).
-- Tests (`SciLeanRebornTests/ODE.lean`): `testTableaux`, `testVec`, `testStep` (all nine
+- Tests (`SciLeanTests/ODE.lean`): `testTableaux`, `testVec`, `testStep` (all nine
   methods against closed formulas or an independent reference loop), `testStepError`,
   `testErrorNorm`, `testStepErrorScaling`, `testObservedOrder` (every observed order within
   ±0.15 of the expected one, on `x' = −x` and `x' = cos t`; the expected order on `cos t` is the
@@ -169,7 +169,7 @@ method on `x' = -x` and `x' = cos t`.
 theorems (`solveFixed_eq_iterate`, `solveFixed_sizes`, `solveFixedFinal_eq`,
 `solveFixed_error_le`, and `solveFixedFinalInPlace_eq`, still `rfl`) depend only on `propext`,
 `Classical.choice`, `Quot.sound` (`#print axioms` audits under `guard_msgs` in
-`SciLeanRebornTests/ODE.lean`). `solveFixed`, `solveFixedFinalInPlace` and the five proofs in
+`SciLeanTests/ODE.lean`). `solveFixed`, `solveFixedFinalInPlace` and the five proofs in
 `ODE.lean` are one-term delegations; signatures, docstrings and `ODE/Basic.lean` are unchanged.
 Settled:
 
@@ -227,7 +227,7 @@ solutions; agreement of the storing and final-state solvers to the bit.
 (`Proof: hard`, a direct `sorry` in the base file, see Findings). The proved base theorems
 `solveFinal_eq`, `solve_sizes`, `solve_success_end`, `solve_accepted`, `solve_ts_strictMono`,
 `solve_error_le` and `solveFinalInPlace_eq` depend only on `propext`, `Classical.choice`,
-`Quot.sound` (`#print axioms` audits under `guard_msgs` in `SciLeanRebornTests/ODE.lean`). `solve`,
+`Quot.sound` (`#print axioms` audits under `guard_msgs` in `SciLeanTests/ODE.lean`). `solve`,
 `solveFinalInPlace` and the proofs in `ODE.lean` are one-term delegations; signatures, docstrings
 and `ODE/Basic.lean` are unchanged.
 
@@ -282,7 +282,7 @@ at matching tolerances: errors, accepted and rejected step counts, `evals`.
 **Done.** Everything below is implemented and proved without `sorry`. The proved base theorems
 `solve_eval_node`, `solve_eval_error_le`, `solveUntilFinalInPlace_eq` and `solveUntilFinal_eq`
 depend only on `propext`, `Classical.choice`, `Quot.sound` (`#print axioms` audits under
-`guard_msgs` in `SciLeanRebornTests/ODE.lean`); `solveUntilFinalInPlace_eq` keeps its Phase 2
+`guard_msgs` in `SciLeanTests/ODE.lean`); `solveUntilFinalInPlace_eq` keeps its Phase 2
 proof, which needs no loop. In `ODE.lean` the only `sorry` left is `solve_tendsto`. `Result.eval`,
 `solveUntil`, `solveUntilFinalInPlace` and the proofs are one-term delegations; signatures,
 docstrings and `ODE/Basic.lean` are unchanged.
@@ -402,7 +402,7 @@ The final-state in-place path on a large state: the method-of-lines heat equatio
 few thousand unknowns), with an in-place right-hand side; a test that the solver's memory does
 not grow with the number of steps. Examples in `Examples.lean` for each entry point.
 Benchmarks against SciPy `solve_ivp` on the Phase 3 problems and the heat equation
-(`SciLeanRebornTests/bench/problems/`), timings in Findings. The comparison table rows for the
+(`SciLeanTests/bench/problems/`), timings in Findings. The comparison table rows for the
 ODE area set to `done`. README status for the ODE area.
 
 ## Findings
@@ -462,7 +462,7 @@ ODE area set to `done`. README status for the ODE area.
   docstring says cubic Hermite, so this would change the contract. (b) `solveUntil` stops at the
   first sign change; an exact zero at the start (`g t0 x0 = 0`) never fires until `g` leaves zero
   and changes sign again, as with SciPy.
-- Phase 5. Benchmarks (`lake exe scileanbench`, `python3 SciLeanRebornTests/bench/run_scipy.py`,
+- Phase 5. Benchmarks (`lake exe scileanbench`, `python3 SciLeanTests/bench/run_scipy.py`,
   SciPy 1.16.2 `solve_ivp(method='RK45')`, dopri5 on the Lean side, Float, one machine, 18 logical
   CPUs). **Not final**: `uptime` showed a load average of 6.6 → 5.9 (the other plans were
   running), and the heat row moved by a factor 2–3 between invocations. Median seconds per call

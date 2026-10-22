@@ -1,6 +1,6 @@
-# SciLeanReborn: algorithms on general vector spaces
+# SciLean: algorithms on general vector spaces
 
-Workflow-allowed-paths: SciLeanReborn/, SciLeanReborn.lean, SciLeanRebornTests/, SciLeanRebornTests.lean, README.md, COMPARISON.md, comparison.json, docs/, scripts/, ai/notes/
+Workflow-allowed-paths: SciLean/, SciLean.lean, SciLeanTests/, SciLeanTests.lean, README.md, COMPARISON.md, comparison.json, docs/, scripts/, ai/notes/
 Workflow-allowed-escapes: sorry
 
 ## Status
@@ -16,7 +16,7 @@ recorded scope decision.
 
 **State after the PR 16 review (round 1, 2026-10-22).** Settled 11 records the decisions. Shared binders
 are in `variable` lines, one `section` per binder set (public, `*Spec.lean` and `Internal/` files). The
-local classes `LawfulRNorm` and `LawfulRNormInner` (`GAP(N24)`, `SciLeanReborn/Basic.lean`, instances in
+local classes `LawfulRNorm` and `LawfulRNormInner` (`GAP(N24)`, `SciLean/Basic.lean`, instances in
 `LinearAlgebra/Internal/Spec/Norm.lean`) replace the hypotheses `hadd`/`hsmul`/`hcont`/`hnorm`. The Specs
 use three levels of instance arguments for `X`, tabulated in the module docstring of `Basic.lean`. The
 low-priority `ErrorNorm.Default` instance from `normwise` is deleted: states without flat storage pass
@@ -24,7 +24,7 @@ low-priority `ErrorNorm.Default` instance from `normwise` is deleted: states wit
 and N24 and the downstream notes are updated; N20, N23, N25, N27 and naming `K` at Krylov calls go to the
 next NumLean gap sweep.
 
-**State after Phase 7 (done).** Examples: `SciLeanReborn/ExamplesGeneral.lean` (a staggered-grid acoustic
+**State after Phase 7 (done).** Examples: `SciLean/ExamplesGeneral.lean` (a staggered-grid acoustic
 model with the product state `(u, p)` through the explicit ODE solver and GMRES, s3; a complex Schrödinger
 model by `ODE.solve` and a Crank–Nicolson step by `gmres (K := Complex64)`, s4), with run-time tests. The
 stale public docstrings are fixed (s2), `design.md` §3 and §12 are rewritten (s5, s6), the `COMPARISON`
@@ -37,10 +37,10 @@ plan is marked ready to resume (s8).
 **State after Phase 6 (done).** The optimizers run on a general `X`; see "State after Phase 6" under
 Phase 6 below. Phases 1–7 are done.
 
-**Phase 6, s9.** The review skeleton is gone: `SciLeanRebornTests/Generalization/Skeleton.lean` and its
+**Phase 6, s9.** The review skeleton is gone: `SciLeanTests/Generalization/Skeleton.lean` and its
 import are deleted, with no `sorry` body left from it. Its `Instances` section (the `inferInstance`
 checks and the commented-out missing `HasDefaultFlatRepr`/`HasFlatRepr` instances, N21/N22) moved to
-`SciLeanRebornTests/Generalization/Instances.lean` (namespace `SciLeanReborn.GeneralizationTests`).
+`SciLeanTests/Generalization/Instances.lean` (namespace `SciLean.GeneralizationTests`).
 `Probe.lean` stays.
 
 **State after Phase 5 (done).** The implicit ODE API (`StageSolver R X σ`, `stepImplicit`, `stepBDF2`, the
@@ -68,9 +68,9 @@ section is deleted (21 `sorry` bodies left). The details and benchmarks are unde
 
 **State after Phase 1 (done, reviewed 2026-10-21, owner: "Proceed to Phase 2").** `ValueSpace` is
 deleted; its use sites carry the NumLean mixins they use. The library keeps its working `R^[I]` entry
-points; the reviewed signatures are in `SciLeanRebornTests/Generalization/Skeleton.lean` (namespace
-`SciLeanReborn.Skeleton`, one section per area: `LinearAlgebra`, `ODE`, `ODE.Implicit`, `RootFinding`,
-`FinDiff`, `Optim`, plus `Instances` and `Values`; 26 `sorry` bodies at the end of Phase 1, 21 after Phase 2, with no `LinearAlgebra` section left; Phase 3 deleted `Values`) and the Q1 probe in `SciLeanRebornTests/Generalization/Probe.lean` (proved, no `sorry`). **Phases 2–6 replace each library
+points; the reviewed signatures are in `SciLeanTests/Generalization/Skeleton.lean` (namespace
+`SciLean.Skeleton`, one section per area: `LinearAlgebra`, `ODE`, `ODE.Implicit`, `RootFinding`,
+`FinDiff`, `Optim`, plus `Instances` and `Values`; 26 `sorry` bodies at the end of Phase 1, 21 after Phase 2, with no `LinearAlgebra` section left; Phase 3 deleted `Values`) and the Q1 probe in `SciLeanTests/Generalization/Probe.lean` (proved, no `sorry`). **Phases 2–6 replace each library
 entry point in place with its skeleton signature (no twins) and delete it from the skeleton**; the
 skeleton module and its `sorry`s disappear with Phase 6. The owner's answers are in
 "Settled by the Phase 1 review" below and bind Phases 2–7. NumLean stays pinned at `2be7e9c`.
@@ -96,7 +96,7 @@ real time variable (Schrödinger), and LeanFEM's own vector types. NumLean now h
    method `{R Rs} [RealModelOps R Rs] {K} [RCOps R K] {X} [AddGroupOps X] [SMul K X] [Axpy K X]
    [Inner K X]` (as built in the skeleton). There is no
    `VectorSpaceOps` class and none may be introduced here (it creates diamonds; see the README).
-   SciLeanReborn's local `ValueSpace` is replaced by the mixins and deleted.
+   SciLean's local `ValueSpace` is replaced by the mixins and deleted.
 3. **Escape hatches for component-wise algorithms.** Algorithms that genuinely need components keep
    them explicitly: either they stay on `R^[I]`, or they take `[HasFlatRepr X Ks n]` (dense
    Jacobians and LU, finite-difference gradients/Jacobians/Hessians, Nelder–Mead, dense BFGS,
@@ -180,7 +180,7 @@ These supersede the original recommendations of the questions below (kept for th
    `StageSolver.krylov` drops `RNorm` and measures with `√⟪v, v⟫`. `newtonKrylov` and `minimize` keep
    both `RNorm` and `Inner`, with `rnorm`/inner-norm agreement as a **Spec hypothesis**.
 8. **Structure.** A local `CopyInto X` (`GAP(N20)`) for the in-place solvers only (ODE, implicit,
-   `newtonKrylovInPlace`, `jvpInPlace`); it goes to `SciLeanReborn/Basic.lean` (Phase 4). `minimize`'s
+   `newtonKrylovInPlace`, `jvpInPlace`); it goes to `SciLean/Basic.lean` (Phase 4). `minimize`'s
    `Method` is split: `gradientDescent ls | lbfgs memory ls`; `.bfgs` becomes the entry point
    `minimizeBFGS` at `R^[I]`. `ErrorNorm` lives in a new public `ODE/ErrorNorm.lean` (in the `ODE`
    umbrella; Phase 4). `ODE/Implicit.lean` splits in Phase 5 (`ODE/ImplicitAdapters.lean`), and
@@ -199,7 +199,7 @@ These supersede the original recommendations of the questions below (kept for th
     (a) **Style.** Shared implicit and instance binders go into `variable` lines, one `section` per
     binder set, in public, `*Spec.lean` and `Internal/` files. Signatures keep only explicit
     arguments, defaults and the return type; `K` is still named at Krylov calls (`(K := K)`).
-    (b) **GAP(N24) as built.** Local Prop classes in `SciLeanReborn/Basic.lean`, next to
+    (b) **GAP(N24) as built.** Local Prop classes in `SciLean/Basic.lean`, next to
     `CopyInto`/`LawfulCopyInto`: `LawfulRNorm X` (triangle inequality, `rnorm (c • v) = |c| * rnorm v`,
     continuity) and `LawfulRNormInner ℝ X` (`rnorm v = norm₂ ℝ v`). They replace the hypotheses
     `hadd`/`hsmul`/`hcont`/`hnorm` as instance arguments. This revises settled 1 ("`rnorm` + `hsmul`
@@ -207,7 +207,7 @@ These supersede the original recommendations of the questions below (kept for th
     these classes). The docstrings of `newtonKrylov`, `minimize` and `StageSolver.krylov` name
     `LawfulRNormInner` as the assumption on `X`.
     (c) **Three Spec levels for `X`**, one `section` each, documented in the module docstring of
-    `SciLeanReborn/Basic.lean`: (1) NumLean operations only (`AddGroupOps`, `SMul ℝ`, `Axpy ℝ`,
+    `SciLean/Basic.lean`: (1) NumLean operations only (`AddGroupOps`, `SMul ℝ`, `Axpy ℝ`,
     `CopyInto`): structural statements using no law; (2) `AddCommGroup`/`Module ℝ`/`Axpy`/`LawfulAxpy`
     plus `RNorm`/`LawfulRNorm` for error bounds (`Normed…` only where derivatives or `∫` need the
     topology); (3) Krylov/optimization rates over `NormedAddCommGroup`/`NormedSpace ℝ`/`Inner`/
@@ -261,15 +261,15 @@ These supersede the original recommendations of the questions below (kept for th
 Done (the owner chose to put the skeleton in the tests, not the library):
 
 - [x] Every entry point of the inventory has its generalized public signature (binders, docstrings
-  with the contract) in `SciLeanRebornTests/Generalization/Skeleton.lean`, with `sorry` bodies where
+  with the contract) in `SciLeanTests/Generalization/Skeleton.lean`, with `sorry` bodies where
   the Impl is not rewritten (26) and `#synth`/`example` checks at `R^[I]`, `R^[I] × R^[J]`,
   `R^[I, J]`, `Complex64^[I]` over `Float` and the call shapes of the existing tests. The library
   keeps its `R^[I]` entry points; Phases 2–6 replace them in place and delete the skeleton section.
 - [x] `ValueSpace` deleted (`Basic.lean`); the mixins at its use sites (`[RNorm Y R]` only in
   `integrate`, `integrateOn`, `Quadrature/Internal/Impl/Adaptive.lean`).
-- [x] The Q1 probe (`SciLeanRebornTests/Generalization/Probe.lean`): a CG theorem and an explicit-ODE
+- [x] The Q1 probe (`SciLeanTests/Generalization/Probe.lean`): a CG theorem and an explicit-ODE
   theorem at a generic `X`, proved, with instances at `ℝ^[I]` and `ℝ^[I] × ℝ^[J]`.
-- [x] `SciLeanRebornTests/reference/ode_error_norm.py`: SciPy RK45/RK23 with a pluggable error norm,
+- [x] `SciLeanTests/reference/ode_error_norm.py`: SciPy RK45/RK23 with a pluggable error norm,
   the source of the Q3 inventory.
 - [x] `## Questions for review` (Q1–Q7, new items, the `sorry` audit), answered by the owner
   (above). `design.md` §12 has the gap rows N20–N25.
@@ -293,7 +293,7 @@ CG/GMRES at `Float^[n]` do not regress.
 
 Taken at commit `1c3354a` (before any Krylov change; plus the new `linalg.iterative.gmres` problem),
 on the five Krylov problems copied to a temporary directory: `lake exe scileanbench DIR` and
-`python3 SciLeanRebornTests/bench/run_scipy.py DIR`, three runs each. Times in ms: the median over
+`python3 SciLeanTests/bench/run_scipy.py DIR`, three runs each. Times in ms: the median over
 the three runs of the reported `median_s`, and the smallest `min_s` of the three runs; `evals` as
 reported (Lean's `matvecs` includes the initial and final residuals, SciPy counts iterations). All
 rows are `status: ok` within `tol`. Phase 2 must stay within noise of the Lean columns (the runs
@@ -356,7 +356,7 @@ operator conjugated by `WithLp.linearEquiv`; the transport lemmas are in
 `LinearAlgebra/Internal/Spec/L2.lean`. **`WithLp` is used only inside the `Internal/Spec` proofs**:
 it appears in no statement of the public layer and in no Impl. `Theory/Krylov.lean`'s `energyNorm`
 now takes `[AddCommGroup E] [Module ℝ E] [Inner ℝ E]` (Mathlib only). The former `ℝ^[I]`
-statements are derived in `SciLeanRebornTests/LinearAlgebraGeneral.lean` (`A.IsSymmetric`,
+statements are derived in `SciLeanTests/LinearAlgebraGeneral.lean` (`A.IsSymmetric`,
 `norm₂_eq_norm`, `finrank_tensor_real`), which also applies the three theorems at
 `ℝ^[I] × ℝ^[J]` and `ℝ^[I, J]`. `FiniteDimensional ℝ (ℝ^[I])` is a local instance (GAP(N26)).
 
@@ -439,7 +439,7 @@ update, projection and `combine` temporaries are gone).
   `StageSolver.krylov` are unchanged. **For Phase 5:** the docstrings of `NewtonKrylov.Config.innerMaxIter`
   (`RootFinding/Types.lean`) and of `StageSolver.krylov` (`ODE/Implicit.lean`) still describe
   gmres's former `0 ↦ 10 n` default; with `KrylovConfig` the limit is explicit.
-- *Tests* (`SciLeanRebornTests/LinearAlgebraGeneral.lean`, plus the unchanged `ℝ^[I]` numbers of
+- *Tests* (`SciLeanTests/LinearAlgebraGeneral.lean`, plus the unchanged `ℝ^[I]` numbers of
   `LinearAlgebra.lean`): CG, Arnoldi, Lanczos, Ritz values and GMRES at `Float^[5] × Float^[7]`
   against `Float^[12]`, `Float^[6, 6]` against `Float^[36]`, and `Complex64^[8]` with
   `K := Complex64` (against NumPy), with exact breakdowns, restart, preconditioner, `givensK`, and
@@ -476,7 +476,7 @@ The recipe for every Phase 3 quadrature theorem (settled 1 and 7):
   `AddGroupOps Y`.
 - Every statement must apply, with exactly the library's instances, to the library's calls at
   `ℝ^[J]` (the former statement is derived from it), at `ℝ^[I] × ℝ^[J]` and at `ℝ^[I, J]`, and at
-  `ℂ^[I]` where its `SMul ℝ (ℂ^[I])` allows; `SciLeanRebornTests/ValuesGeneral.lean` has the
+  `ℂ^[I]` where its `SMul ℝ (ℂ^[I])` allows; `SciLeanTests/ValuesGeneral.lean` has the
   `example`s.
 - Interpolation and the tridiagonal solves keep their Spec at `ℝ^[J]` (settled 5).
 
@@ -549,7 +549,7 @@ three plus `sorryAx`.
 - *Interpolation and tridiagonal.* The Spec stays at `ℝ^[J]` (settled 5); tables stay `Y^[n]` with
   `HasDefaultFlatRepr Y`, so products and `Complex64^[I]` are not values there (N21/N22); a product
   value is two tables (`interpPair`). No Impl changed in Phase 3, so no benchmark was run.
-- *Tests* (`SciLeanRebornTests/ValuesGeneral.lean`): the `example`s deriving the former `ℝ^[J]`
+- *Tests* (`SciLeanTests/ValuesGeneral.lean`): the `example`s deriving the former `ℝ^[J]`
   statements and applying the theorems at the three types, with `#guard_msgs` checks of the dependencies of the theorems; `run`:
   `Rule.apply`, `Rule.composite`, `integrate`, `integrateOn` at `Float^[3] × Float^[2]`,
   `Float^[2, 3]`, `Complex64^[3]` against the flat runs and closed forms; `interp1D` (all methods and
@@ -566,7 +566,7 @@ signatures of the skeleton's `ODE` section. Error norm per settled 3: `ErrorNorm
 `ErrorNorm.normwise` and `ErrorNorm.Default` in the new public `ODE/ErrorNorm.lean`, the trailing
 `errNorm` argument, `initialStep` on the same norm; `Config` unchanged and all existing numbers
 unchanged at `R^[I]`. `CopyInto` (with its tensor and product instances) moves from the skeleton to
-`SciLeanReborn/Basic.lean`; the in-place solvers take it, the pure ones do not.
+`SciLean/Basic.lean`; the in-place solvers take it, the pure ones do not.
 `Impl/Vec.lean`'s `axpy` becomes the `Axpy` instance and `copyInto` the `CopyInto` instance (keep the
 memory behaviour: `testHeatMemory` passes). Keep `ODE/Types.lean` under 400 lines. Spec: the
 RK/Hermite theorems at generic `X`, error control for an arbitrary error norm, norm-carrying
@@ -579,7 +579,7 @@ product system (e.g. a split velocity/position oscillator), a complex Schröding
 Taken at commit `f488afb` (before any Phase 4 change), on the five ODE rows that run `ODE.solve`,
 `ODE.solveFinalInPlace` and `ODE.solveFixedFinalInPlace`, copied to a temporary directory
 (`ode.explicit`, `ode.explicit.vdp`, `ode.explicit.decay`, `ode.explicit.heat`, `pde.conservation`):
-`lake build scileanbench`, then `lake exe scileanbench DIR` and `python3 SciLeanRebornTests/bench/run_scipy.py DIR`,
+`lake build scileanbench`, then `lake exe scileanbench DIR` and `python3 SciLeanTests/bench/run_scipy.py DIR`,
 three runs each. Times in ms: the median over the three runs of the reported `median_s`, and the
 smallest `min_s` of the three runs; `evals` and the error as reported (the error of the first run).
 For `pde.conservation` the benchmark output is `abs_sum = h ∑|uᵢ|` at t1 and the error is
@@ -645,7 +645,7 @@ by-value copy cost below).
 
 - **`CopyInto` and `LawfulCopyInto` (s2).** `CopyInto` (`copyInto : X → X → X`, `GAP(N20)`), its
   tensor instance (`TensorType.copySlice`, identity layouts, any element storage) and its
-  componentwise product instance are in `SciLeanReborn/Basic.lean`, with the law
+  componentwise product instance are in `SciLean/Basic.lean`, with the law
   `class LawfulCopyInto (X) [CopyInto X] : Prop` (`copyInto_eq : copyInto x dst = x`, the lawful
   form N20 proposes, in the style of NumLean's `LawfulAxpy`), its product instance (one line) in the
   same file and its instance at `ℝ^[I]` (any `IndexType I`, so `ℝ^[I, J]` too) in
@@ -660,14 +660,14 @@ by-value copy cost below).
   `Default` instances; it imports `Impl/Error.lean`, so the adaptive Impl (s4 on) imports it, not the
   other way round. `Impl.ODE.errorNorm cfg x x' e` is replaced by `wrmsNorm cfg.rtol cfg.atol x x' e`
   in `Control`, `Adaptive` and the Spec. The public `errorNorm` is generic in `X` with the trailing
-  `errNorm`, whose default is spelled `SciLeanReborn.ODE.ErrorNorm.Default.norm`, so that a caller
-  need not open `SciLeanReborn.ODE`. At `R^[I]` the flat length is `nI * 1` (`GAP(N25)`), so
+  `errNorm`, whose default is spelled `SciLean.ODE.ErrorNorm.Default.norm`, so that a caller
+  need not open `SciLean.ODE`. At `R^[I]` the flat length is `nI * 1` (`GAP(N25)`), so
   `wrmsNorm` divides by `(nI * 1 : R)`, equal to `nI`: all numbers are unchanged (`testErrorNorm`
   literal `0.9016402019834`, the SciPy step counts, `dopri5 steps 56 (RK45 56)` and so on).
   `Spec.ODE.errorNorm_eq` (`rfl`) relates the public `errorNorm` at `ℝ^[I]` to `wrmsNorm`;
   `wrmsNorm_nonneg` and `errorNorm_nonneg` follow. `normwise` is checked at `Float^[3]` against the
   L2 value `0.999563754612624` of `reference/ode_error_norm.py` (`UNIT`). The `Default` checks are
-  in `SciLeanRebornTests/ODEGeneral.lean`.
+  in `SciLeanTests/ODEGeneral.lean`.
 - **Heat row after s3** (`ode.explicit.heat`, `lake exe scileanbench` on a copy of the problem file,
   three runs): Lean median 989 / 794 / 774 ms against the baseline 984 ms (the first run is on a
   busy machine; evals `33776` and error `4.00e-8` unchanged); `ode.explicit` 3.53 / 2.79 / 2.92 ms
@@ -714,7 +714,7 @@ by-value copy cost below).
   `copyByValue`; `solveFixedFinal_eq` compares the two loops through the iterates of `step`. Public
   statements are unchanged. The skeleton has 16 `sorry` bodies (ODE 4, implicit 8, `newtonKrylov` 1,
   `jvp` 2, `minimize` 1); the call shapes of the six moved functions compile in
-  `SciLeanRebornTests/ODEGeneral.lean` at `Float^[n]`, the product, `Float^[I, J]`,
+  `SciLeanTests/ODEGeneral.lean` at `Float^[n]`, the product, `Float^[I, J]`,
   `Complex64^[I]` and `ℝ^[I]`.
   *Cost of settled 8, for the owner.* A pure solver has no `CopyInto`, so the copy shares `x` and the
   next in-place write copies it. In RK4 (`testHeatMemory`, the storing control `ODE.solveFixed
@@ -751,7 +751,7 @@ by-value copy cost below).
   `solveUntilFinal_eq` need no generic-instance version of the loop lemmas. Public statements are
   unchanged. The skeleton's `ODE` section is deleted (12 `sorry` bodies: implicit 8, `newtonKrylov`
   1, `jvp` 2, `minimize` 1); its call shapes, with the `CopyInto` instance checks, are in
-  `SciLeanRebornTests/ODEGeneral.lean`. All ODE numbers are unchanged and `testHeatMemory` passes
+  `SciLeanTests/ODEGeneral.lean`. All ODE numbers are unchanged and `testHeatMemory` passes
   (storing control `8` buffers per step, in-place kinds `0`; small allocations per step `57`, `157`,
   `154`, `49`). Timings of the four `ode.explicit*` rows, three runs (ms; baseline): `ode.explicit`
   3.26 / 2.58 / 3.25 (3.62), `ode.explicit.vdp` 1.43 / 1.44 / 1.78 (2.08), `ode.explicit.decay`
@@ -874,9 +874,9 @@ by-value copy cost below).
   the axioms (standard three only).
 
 **State after Phase 4.**
-- *Public declarations.* `SciLeanReborn.CopyInto` (tensor and componentwise product instances) and
+- *Public declarations.* `SciLean.CopyInto` (tensor and componentwise product instances) and
   `LawfulCopyInto` (`copyInto_eq : copyInto x dst = x`; the instance at `ℝ^[I]` is in
-  `ODE/Internal/Spec/Vec.lean`) in `SciLeanReborn/Basic.lean`; `ODE/ErrorNorm.lean` with `ErrorNorm`,
+  `ODE/Internal/Spec/Vec.lean`) in `SciLean/Basic.lean`; `ODE/ErrorNorm.lean` with `ErrorNorm`,
   `ErrorNorm.Default`, `ErrorNorm.wrms` and `ErrorNorm.normwise`; the public `errorNorm` generic in `X`;
   the trailing defaulted `errNorm` on `solve`, `solveFinal`, `solveFinalInPlace`, `solveUntil`,
   `solveUntilFinal`, `solveUntilFinalInPlace` and the statements about them. `step`, `stepError`,
@@ -905,7 +905,7 @@ by-value copy cost below).
   (`Lipschitz`, `Gronwall`, `Hermite`) is over a seminorm `p`. Error control holds for an arbitrary
   `errNorm`. `solve_tendsto` stays at `ℝ^[I]` with the default norm (`sorry`): convergence fails for an
   arbitrary error norm.
-- *Tests.* `SciLeanRebornTests/ODEGeneral.lean`: the `example`s restating every generic statement at
+- *Tests.* `SciLeanTests/ODEGeneral.lean`: the `example`s restating every generic statement at
   `ℝ^[I]`, `ℝ^[I] × ℝ^[J]` and `ℝ^[I, J]` with `#guard_msgs` checks of the dependencies; run-time tests of the split
   oscillator at `Float^[3] × Float^[3]` (bit for bit against `Float^[6]`), a nested `Float^[2, 3]` matrix
   ODE, `testNormwise` (the L2 counts of the Q3 table), and the complex Schrödinger toy model at
@@ -976,7 +976,7 @@ statements at a generic `X` in `RNorm.rnorm` (`residual_le` gets `hnn : ∀ v, 0
 unproved and the Eisenstat–Walker and line-search formulas of its docstring are from memory and unchecked
 against the papers, so implementing it here would not have been "the only missing piece".
 
-*Tests.* `SciLeanRebornTests/FiniteDifferences.lean` (`testJvpGeneral`: product against the flat state, bitwise
+*Tests.* `SciLeanTests/FiniteDifferences.lean` (`testJvpGeneral`: product against the flat state, bitwise
 with an explicit step and within `1e-12` with the automatic one; nested `Float^[2, 3]`; a holomorphic map on
 `Complex64^[4]`; `jvpInPlace` bitwise `jvp` with reused buffers; the zero direction without evaluation; the
 theorem instances at the product and `ℝ^[I, J]`, with checks of what they depend on), `RootFinding.lean`
@@ -997,20 +997,20 @@ line searches already VS. `Method` is split (settled 8): `gradientDescent ls | l
 `Examples`) change. Newton and Nelder–Mead stay `R^[I]`. Spec theorems at generic `X` over
 `AdjointSpace`/`norm₂` (settled 1), `rnorm`/inner-norm agreement as a hypothesis. Tests at `ℝ^[n]`
 (same iterates as before within rounding) and a product. Phase 6 deletes `Skeleton.lean` (and its
-import in `SciLeanRebornTests.lean`) once no section is left; `Probe.lean` stays as the record of the
+import in `SciLeanTests.lean`) once no section is left; `Probe.lean` stays as the record of the
 Q1 results.
 
 ### Phase 6 baseline
 
-Taken at commit `08e38ff` (before any Phase 6 change to `SciLeanReborn/`) on the four descent rows
+Taken at commit `08e38ff` (before any Phase 6 change to `SciLean/`) on the four descent rows
 `optim.gd`, `optim.bfgs`, `optim.lbfgs`, `optim.newton` and a new row `optim.lbfgs.large`, copied to a
 temporary directory: `lake build scileanbench`, then `lake exe scileanbench DIR` and
-`python3 SciLeanRebornTests/bench/run_scipy.py DIR`, three runs each. Times in ms: the median over the
+`python3 SciLeanTests/bench/run_scipy.py DIR`, three runs each. Times in ms: the median over the
 three runs of the reported `median_s`, and the smallest `min_s` of the three runs; `evals` and the
 error as reported (the error of the first run). All rows are `status: ok`; SciPy has no gradient
 descent row (`unsupported`).
 
-`optim.lbfgs.large` (`SciLeanRebornTests/bench/problems/optim.lbfgs.large.json`, runner
+`optim.lbfgs.large` (`SciLeanTests/bench/problems/optim.lbfgs.large.json`, runner
 `timeLbfgsChain` in `Bench.lean`, `optim_lbfgs_large` in `run_scipy.py`): the chained Rosenbrock
 `Σ_{i<n-1} 100 (x_{i+1} - x_i²)² + (1 - x_i)²` at `Float^[n]` with a runtime `n = 200`, value and
 gradient in one `for_all_fast` pass, from `x0 = (-1.2, 1, -1.2, 1, …)`, `.lbfgs 10 .strongWolfe`,
@@ -1034,7 +1034,7 @@ Individual Lean medians of the three runs (ms): `optim.gd` 0.0137 / 0.0129 / 0.0
 `optim.lbfgs.large` 246.5 / 133.1 / 249.2: the SciPy `L-BFGS-B` timings are bimodal on this machine.)
 Later steps must stay within this noise (~10 % on the tiny 2-dimensional rows, ~5 % on
 `optim.lbfgs.large`) and keep `evals` and the errors; the iterates themselves are recorded in the
-asserted literals of `SciLeanRebornTests/Optimization.lean` (s1).
+asserted literals of `SciLeanTests/Optimization.lean` (s1).
 
 ### Phase 6 after
 
@@ -1108,12 +1108,12 @@ default `ls := .strongWolfe`). `Impl.Optim.minimize` dispatches the two methods;
 `minimize_f` and `minimize_antitone` with `method` replaced by `ls`; they are one-line delegations to
 `Spec.Optim.minimizeBFGS_*`, which are built from the new `Spec.Optim.bfgs_eq_descentLoop` and
 `descentLoop_converged`, `descentLoop_f`, `descentLoop_antitone`. Their `#print axioms` checks are in
-`SciLeanRebornTests/Optimization.lean` (the standard three). `Optimization/Basic.lean` and
+`SciLeanTests/Optimization.lean` (the standard three). `Optimization/Basic.lean` and
 `Internal/Spec/Minimize.lean` now import `Impl/BFGS.lean` themselves, since `Impl/Minimize.lean` no
 longer does.
 
 Call sites changed: `bfgsTests`, the s1 record and the '## BFGS' docstring section of
-`SciLeanRebornTests/Optimization.lean` (`Optim.minimizeBFGS f x0 ls cfg`; the record is unchanged),
+`SciLeanTests/Optimization.lean` (`Optim.minimizeBFGS f x0 ls cfg`; the record is unchanged),
 the bench row (`Bench.lean`: `Optim.minimizeBFGS rosenbrockFg x0 .strongWolfe cfg`). The bench key is
 renamed from `Optim.minimize.bfgs` to `Optim.minimizeBFGS` in `Bench.lean`, `optim.bfgs.json`,
 `run_scipy.py` and the `bench/README.md` row (like `Optim.minimizeNewton`). `Examples.lean` has no
@@ -1131,7 +1131,7 @@ Hilbert norm of `Inner R X` are assumed to agree). `Impl.Optim.minimize` and
 (they instantiate `X := ℝ^[I]`), and `Spec/Minimize.lean` needed no change. The docstrings of the
 `Optimization` umbrella, `Types.lean` (`Result`, `Config.gtol`) and `Basic.lean` no longer say
 `R^[I]` for `minimize`. `Skeleton.lean` has only `Instances` left and no `sorry`; the `Optim` call
-shapes are in `SciLeanRebornTests/OptimizationGeneral.lean` (`Float^[2]`, `minimizeBFGS`, the FD
+shapes are in `SciLeanTests/OptimizationGeneral.lean` (`Float^[2]`, `minimizeBFGS`, the FD
 gradient, the product quadratic `quadFG`, `Float^[I, J]`, `Complex64^[I]`, and the unchanged
 `minimizeNewton`, `nelderMead`, `minimize1D`, `goldenSection`). `Examples` and the existing tests
 compile unchanged and the s1 record passes; `optim.gd`, `optim.lbfgs` and `optim.lbfgs.large` run at
@@ -1140,7 +1140,7 @@ the s5 times (0.0113, 0.226, 23.3 ms). Skeleton deletion itself is left to the e
 
 ### Phase 6 s8: run-time tests at a product, a nested tensor and `Complex64^[I]`
 
-`SciLeanRebornTests/OptimizationGeneral.lean` has `run` (called from `Main.lean`); its module
+`SciLeanTests/OptimizationGeneral.lean` has `run` (called from `Main.lean`); its module
 docstring lists the tests. Gradient descent and L-BFGS (memory 0, 1, 5, 10) with `.fixed 0.1`,
 `.backtracking` and `.strongWolfe` on two quadratics at `Float^[3] × Float^[2]` (uncoupled and
 coupled) against the flat twin `Float^[5]`, on `½ ‖A X - B‖²_F` at `Float^[2, 3]` against
@@ -1247,13 +1247,13 @@ stiff plan [s8].
   accept it or ask NumLean for a fix, in the benchmark re-run below (binding: "Settled by the Phase 1
   review", item 10).
   **Owner (2026-10-22): option (A), accepted; to be fixed by the next NumLean gap sweep (N27).**
-- Documentation leftovers of Phase 3 (public files): `SciLeanReborn/Basic.lean` item 3
-  (`the theorems stay at ℝ^[J]`) and the `SciLeanReborn/Quadrature.lean` umbrella (`Y is R or a tensor`)
+- Documentation leftovers of Phase 3 (public files): `SciLean/Basic.lean` item 3
+  (`the theorems stay at ℝ^[J]`) and the `SciLean/Quadrature.lean` umbrella (`Y is R or a tensor`)
   were stale: the quadrature theorems are at a generic `Y` in `rnorm`. **Fixed in s2.**
 - Documentation leftover of Phase 2: the section docstring of `LinearAlgebra/Krylov.lean` (line 35)
   said the theorems take `A : ℝ^[I] →ₗ[ℝ] ℝ^[I]`; they are at a generic `X`.
   **Owner (2026-10-22): option (A), "you can fix the doc strings"; fixed in step s2 (Phase 3 and Phase 2 leftovers, and the other stale public docstrings found by a grep).**
-- Examples (`SciLeanReborn/Examples` or tests): a Navier–Stokes-like product state `(u, p)` through
+- Examples (`SciLean/Examples` or tests): a Navier–Stokes-like product state `(u, p)` through
   GMRES and the explicit ODE solver; a complex Schrödinger toy model.
 - `design.md` §12: N20–N25 stay listed as future NumLean requests (settled 9), each with the local
   workaround that the phases use; record there which workarounds the generalization added, and
@@ -1384,7 +1384,7 @@ copies explained in "Phase 4 notes". The `n = 4000` lines: fixed, 1000 and 10000
 
 Read from `~/Documents/LeanFEM` (not edited): its plan `ai/notes/leanfem_scileanreborn_alignment_plan.md`,
 Phase 4, replaces LeanFE's own CG (`LeanFE/Assembly/Impl/CG.lean`: `cg A b x0 tol maxIter` with the Jacobi
-preconditioner `1 / diag A`, `CGResult`) by `SciLeanReborn.LinearAlgebra.cg`, and the Gauss–Jacobi rules by
+preconditioner `1 / diag A`, `CGResult`) by `SciLean.LinearAlgebra.cg`, and the Gauss–Jacobi rules by
 `Quadrature.Rule.gaussLegendre` with `Rule.gaussLegendre_exact`; it also plans to use `cg_finite_termination`,
 `cg_minimizes` and `cg_error_le`. It was written against `66d6471` / `master`. What changes, with the
 declarations at HEAD:
@@ -1421,7 +1421,7 @@ are stated at a generic `X` with `[NormedAddCommGroup X] [NormedSpace ℝ X] [In
   and concludes `r.iterations ≤ Module.finrank ℝ X`;
 - `cg_error_le` takes `hlow`/`hup` in `norm₂ ℝ x ^ 2`.
 
-*Recovering the former `ℝ^[I]` forms* (done as `example`s in `SciLeanRebornTests/LinearAlgebraGeneral.lean`,
+*Recovering the former `ℝ^[I]` forms* (done as `example`s in `SciLeanTests/LinearAlgebraGeneral.lean`,
 section `CGSpec`): `ℝ^[I]` is an instance of the hypotheses; `norm₂ ℝ x = ‖x‖` is `NumLean.norm₂_eq_norm`;
 `hA` is `A.IsSymmetric` (the same statement); `Module.finrank ℝ (ℝ^[I]) = nI` is
 `Spec.LinearAlgebra.finrank_tensor_real`, and `FiniteDimensional ℝ (ℝ^[I])` comes from the local
@@ -1430,7 +1430,7 @@ tensors). The Krylov space and the energy norm in the statements are `LinearAlge
 `LinearAlgebra.energyNorm`. For LeanFEM's `ℝ^[Fin n]` tensors this gives back exactly the statements it
 planned, with `finrank_tensor_real` instead of `nI` and `rw [norm₂_eq_norm]`.
 
-*Quadrature.* Check with `git diff 66d6471 -- SciLeanReborn/Quadrature`: **`Rule.gaussLegendre n δ :
+*Quadrature.* Check with `git diff 66d6471 -- SciLean/Quadrature`: **`Rule.gaussLegendre n δ :
 CertifiedRule R n` (fields `rule`, `status`) and `Rule.gaussLegendre_exact` (scalar polynomials, `|rule.apply
 p.eval a b - ∫ x in a..b, p.eval x| ≤ C * δ`) are unchanged**, as are `Rule.gaussLegendre_certified` and
 `Rule.gaussLegendre_nodes_weights`. What changed is the value type: `Rule.apply` and `Rule.composite` take
@@ -1457,7 +1457,7 @@ mixins it uses instead (`AddGroupOps Y`, `SMul R Y`, `RNorm Y R`).
 
 *Still to do in LeanFEM, not part of this plan:* its own port to NumLean `2be7e9c` (the `Buffer` storage). At
 its current commit LeanFEM is written against the older NumLean (`variable {Rs : ℕ → Type} [RealModelOps R
-Rs]`, the `R^[Fin n]` of that version); SciLeanReborn at HEAD has `Rs : Type` and does not build against
+Rs]`, the `R^[Fin n]` of that version); SciLean at HEAD has `Rs : Type` and does not build against
 that NumLean, so LeanFEM cannot build against this version before the port. That port, the rename
 LeanFE → LeanFEM and Phase 4 of its plan are LeanFEM's work. Whether `AddGroupOps R`/`SMul R R` follow from
 `RealModelOps R Rs` at a generic `R` (the instances `Quadrature.Rule.apply` needs at `Y := R`) was not
@@ -1466,8 +1466,8 @@ checked here.
 ## Questions for review
 
 Written at the Phase 1 stop, now answered (see "Settled by the Phase 1 review"). For each of Q1–Q7 the owner's
-answer (2026-10-21) in one line, what the skeleton (`SciLeanRebornTests/Generalization/Skeleton.lean`)
-and the probe (`SciLeanRebornTests/Generalization/Probe.lean`) found, and the new questions with
+answer (2026-10-21) in one line, what the skeleton (`SciLeanTests/Generalization/Skeleton.lean`)
+and the probe (`SciLeanTests/Generalization/Probe.lean`) found, and the new questions with
 options and a recommendation. Where the survey above assumed something that the skeleton refuted, the
 item says so.
 
@@ -1579,7 +1579,7 @@ the table predicts what `ErrorNorm.normwise` would give if it were used instead,
 Euclidean `rnorm` of `R^[I]`, what the skeleton's `normwise` computes) and as **RMS** (`normwise`
 with the norm `‖v‖₂/√n` of an RMS type synonym).
 
-Source: `SciLeanRebornTests/reference/ode_error_norm.py` (SciPy 1.16.2 `RK45`/`RK23` with the
+Source: `SciLeanTests/reference/ode_error_norm.py` (SciPy 1.16.2 `RK45`/`RK23` with the
 error ratio and `select_initial_step` made pluggable; run `python3 -I` from the repository root).
 Its self-check confirms that mode `wrms` reproduces stock `solve_ivp` bitwise on every problem
 (nfev, steps, `y(t1)`, event times, dense output), so the WRMS column is today's numbers: RK45 is
@@ -1810,13 +1810,13 @@ a complex LU is out of scope, so complex states use `.krylov`. `StageSolver.kryl
   (built, recommended); (b) require it for every ODE solver, so `solve` can reuse buffers
   (the cost: one more binder everywhere, no gain unless Phase 4 measures one); (c) no class, the
   in-place solvers stay at `R^[I]`/`HasFlatRepr` (against Binding decision 5 for general `X`).
-  Phase 4 moved the class from the skeleton to `SciLeanReborn/Basic.lean` (with `LawfulCopyInto`) and
+  Phase 4 moved the class from the skeleton to `SciLean/Basic.lean` (with `LawfulCopyInto`) and
   built option (a); the pure ODE solvers use `Impl.ODE.copyByValue`, whose cost, and option (b), are
   recorded under "State after Phase 4".
 - **The `Method` split of `minimize`** (`Optim`). `.bfgs` needs a dense `H` and LU, so it cannot take a
   general `X`. Built: `Method R` has `gradientDescent ls | lbfgs memory ls`; `.bfgs` becomes the
   entry point `minimizeBFGS q x0 ls cfg` at `R^[I]`, implemented as the library's `Impl.Optim.bfgs`.
-  Only the `.bfgs` call sites change (`SciLeanRebornTests/Optimization.lean`, `Examples`).
+  Only the `.bfgs` call sites change (`SciLeanTests/Optimization.lean`, `Examples`).
   Alternatives: (b) keep `.bfgs` in `Method` and gate it by `[HasFlatRepr X Rs n]`, which an
   inductive constructor cannot express, so `minimize` would need `HasFlatRepr` for every method
   or reject `.bfgs` at run time; (c) a second `minimize` at `R^[I]` (a twin, against Binding decision
@@ -1828,7 +1828,7 @@ a complex LU is out of scope, so complex states use `.krylov`. `StageSolver.kryl
   declarations are `ErrorNorm` (`wrms`, `normwise`, `Default`), `CopyInto` and, in `Implicit`, the
   widened `StageSolver` docstrings. Recommendation: `ErrorNorm` and `CopyInto` go to a new public
   file `ODE/ErrorNorm.lean` (listed in the `ODE` umbrella), `CopyInto` itself to
-  `SciLeanReborn/Basic.lean`; `ODE/Implicit.lean` splits into the solvers and the adapters
+  `SciLean/Basic.lean`; `ODE/Implicit.lean` splits into the solvers and the adapters
   (`ODE/ImplicitAdapters.lean`) in Phase 5. `check_layout.py` enforces the limit.
 - **The shared mixins on products are L2, the Mathlib norm there is max** (Q1): every Spec statement
   about a norm at a product must be in `rnorm`/`norm₂`.
@@ -1838,9 +1838,9 @@ a complex LU is out of scope, so complex states use `.krylov`. `StageSolver.kryl
 
 ### The `sorry` audit
 
-`git grep -n sorry` of `SciLeanReborn` and `SciLeanRebornTests` against `master`: the library has no
+`git grep -n sorry` of `SciLean` and `SciLeanTests` against `master`: the library has no
 new `sorry`, `Probe.lean` has none (its one match is "no `sorryAx`" in a docstring), and the only
-new `sorry`s are the **26 bodies** below in `SciLeanRebornTests/Generalization/Skeleton.lean`
+new `sorry`s are the **26 bodies** below in `SciLeanTests/Generalization/Skeleton.lean`
 (the other matches are comments). No closed `sorry` constant and no
 `sorry` in an `Instances`/`Values`/`Calls` check.
 - `LinearAlgebra` (5): `cgInPlace`, `gmresInPlace`, `arnoldi`, `lanczos`, `lanczosCoeffs`.

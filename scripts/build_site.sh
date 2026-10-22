@@ -19,7 +19,7 @@ if [ "${1:-}" != "--no-api" ]; then
   if [ -d docbuild/.lake/build/doc ]; then
     cp -r docbuild/.lake/build/doc _site/api
   else
-    echo "no docbuild/.lake/build/doc: run 'cd docbuild && lake build SciLeanReborn:docs' first (or pass --no-api)" >&2
+    echo "no docbuild/.lake/build/doc: run 'cd docbuild && lake build SciLean:docs' first (or pass --no-api)" >&2
     exit 1
   fi
 fi

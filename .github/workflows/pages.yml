@@ -47,11 +47,11 @@ jobs:
 
       - name: Build the library
         working-directory: SciLean
-        run: lake build SciLeanReborn
+        run: lake build SciLean
 
       - name: Generate the API documentation (doc-gen4)
         working-directory: SciLean/docbuild
-        run: lake build SciLeanReborn:docs
+        run: lake build SciLean:docs
 
       - name: Assemble the site
         working-directory: SciLean

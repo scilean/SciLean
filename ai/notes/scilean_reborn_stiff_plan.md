@@ -1,6 +1,6 @@
-# SciLeanReborn: implicit ODE solvers in mass-matrix form, Newton–Krylov
+# SciLean: implicit ODE solvers in mass-matrix form, Newton–Krylov
 
-Workflow-allowed-paths: SciLeanReborn/, SciLeanReborn.lean, SciLeanRebornTests/, SciLeanRebornTests.lean, README.md, COMPARISON.md, comparison.json, docs/, scripts/, ai/notes/
+Workflow-allowed-paths: SciLean/, SciLean.lean, SciLeanTests/, SciLeanTests.lean, README.md, COMPARISON.md, comparison.json, docs/, scripts/, ai/notes/
 Workflow-allowed-escapes: sorry
 
 ## Status
@@ -49,10 +49,10 @@ details are authoritative. **Ready to resume on the generalized API** (generaliz
   so the Jacobian is typed `Float^[nI * 1, nI * 1]` at a generic `I` until NumLean normalizes the instance.
   Also: `newtonKrylov`'s `rnorm`/inner-norm agreement `hnorm : ∀ v, rnorm v = norm₂ ℝ v` is a hypothesis of
   its Spec; `StageSolver.krylov` measures with `√⟪v, v⟫` and has no `RNorm`.
-- **Phase 6 examples** can follow `SciLeanReborn/ExamplesGeneral.lean`: a product state `(u, p)` through
+- **Phase 6 examples** can follow `SciLean/ExamplesGeneral.lean`: a product state `(u, p)` through
   the explicit solver and GMRES, and a complex Schrödinger model (`Complex64^[16]` over `Float`, real time,
   `ErrorNorm.normwise`, a Crank–Nicolson step by `gmres (K := Complex64)`); the matching tests are
-  `SciLeanRebornTests/ExamplesGeneral.lean`. The implicit versions would replace the explicit
+  `SciLeanTests/ExamplesGeneral.lean`. The implicit versions would replace the explicit
   `acoustic`/`schrodinger` and the hand-written `acousticStep`/`schrodingerCN` by `solveImplicit` with
   `StageSolver.krylov`.
 
@@ -61,7 +61,7 @@ deferred to a later plan; `M` lives only in the stage-solver oracle (`StageSolve
 answers to the review items are in "Skeleton: settled details" below. **The plan pauses after
 Phase 1**: the owner merges it, and Phase 2 starts only on the owner's word.
 
-Motivation: LeanFEM (`~/Documents/LeanFEM`, depends on SciLeanReborn by path) needs implicit time
+Motivation: LeanFEM (`~/Documents/LeanFEM`, depends on SciLean by path) needs implicit time
 stepping for `M u' = F(u)` (heat equation, then the momentum equation of Navier–Stokes with
 Crank–Nicolson / θ-schemes / BDF2; the pressure constraint, a DAE, is for a later plan). Its gaps S4 (implicit steppers in mass-matrix form with a
 stage-solver oracle) and S5 (matrix-free Newton–Krylov) are this plan.
@@ -127,15 +127,15 @@ Out of scope: **singular `M` / DAEs of any index, deferred to a later plan (owne
 2026-10-19)**, fully implicit `F(t, x, x') = 0`, variable-order BDF, Radau IIA, Rosenbrock
 methods (a later plan; they reuse the oracle with `W` only), IMEX splitting (a later plan; keep
 `f` a single function now), time-dependent `M`, automatic Jacobians (LeanAD provides JVPs to
-callers; SciLeanReborn does not depend on LeanAD).
+callers; SciLean does not depend on LeanAD).
 
 ## Conventions
 
 - **Layout**: the README's rules, checked by `scripts/check_layout.py`. New topic pairs:
-  `SciLeanReborn/ODE/Implicit.lean` + `ODE/ImplicitSpec.lean` (problem form, methods, solvers,
+  `SciLean/ODE/Implicit.lean` + `ODE/ImplicitSpec.lean` (problem form, methods, solvers,
   entry points; the statements about the methods are in the extra file
   `ODE/ImplicitMethodsSpec.lean`, so that `ImplicitSpec.lean` keeps room for the solver
-  statements under 400 lines), `SciLeanReborn/RootFinding/NewtonKrylov.lean` +
+  statements under 400 lines), `SciLean/RootFinding/NewtonKrylov.lean` +
   `RootFinding/NewtonKrylovSpec.lean`; new types in the areas' `Types.lean` (the plan names them;
   `ODE.Method` stays explicit only). Machine-written code under `ODE/Internal/{Theory,Impl,Spec}/`
   and `RootFinding/Internal/…`, namespaces as the areas use. Umbrella docstrings get the new

@@ -1,6 +1,6 @@
-# SciLeanReborn: public linear algebra API
+# SciLean: public linear algebra API
 
-Workflow-allowed-paths: SciLeanReborn/, SciLeanReborn.lean, SciLeanRebornTests/, SciLeanRebornTests.lean, README.md, COMPARISON.md, comparison.json, docs/, scripts/, ai/notes/
+Workflow-allowed-paths: SciLean/, SciLean.lean, SciLeanTests/, SciLeanTests.lean, README.md, COMPARISON.md, comparison.json, docs/, scripts/, ai/notes/
 Workflow-allowed-escapes: sorry
 
 ## Status
@@ -156,9 +156,9 @@ eigenproblems, matrix functions.
 Done. Written in the style of the existing base files and stopped for review; the owner has
 reviewed and merged it (PR #7). All four items below exist.
 
-1. `SciLeanReborn/LinearAlgebra/Types.lean`: the area's types: factorization structures (LU,
+1. `SciLean/LinearAlgebra/Types.lean`: the area's types: factorization structures (LU,
    Cholesky, QR, Schur, SVD), `Config`, `Status`, `Result` for the iterative methods.
-2. `SciLeanReborn/LinearAlgebra.lean`: entry points for every topic of the Scope, matrices as
+2. `SciLean/LinearAlgebra.lean`: entry points for every topic of the Scope, matrices as
    `R^[I, J]`, Krylov methods matrix-free on operators `R^[I] → R^[I]`. Entry points with an
    existing Impl (LU, triangular, tridiagonal solves) delegate to it now; all others are `sorry`.
 3. Specification theorems at `ℝ` for every entry point, each with its proof tag. At least:
@@ -203,7 +203,7 @@ as recommended. The review also kept the Ritz-value return types (see the settle
 
 Settled by the planner:
 
-- The public `LU` structure moved from `Impl` to `Basic.lean` as `SciLeanReborn.LinearAlgebra.LU`;
+- The public `LU` structure moved from `Impl` to `Basic.lean` as `SciLean.LinearAlgebra.LU`;
   `Impl.LinearAlgebra.LU` is an `abbrev` of it, so `RootFinding`, `Optimization`, their `Spec`
   files and the tests did not change.
 - Shapes: matrices are `R^[I, J]` with index types; the tall factorizations (`QR`, `SVD`,
@@ -319,7 +319,7 @@ Conventions fixed by the skeleton, which Phases 2–7 keep:
 The remaining phases (2 to 7) below were revised after the review to match this API: each
 phase implements the `sorry` bodies of its topic in `Impl/`, states the algorithm in `Theory/`,
 proves the topic's `sorry` theorems in `Spec/`, makes the base theorems one-line delegations,
-adds the tests against SciPy values (the scaffold is `SciLeanRebornTests/LinearAlgebra.lean`,
+adds the tests against SciPy values (the scaffold is `SciLeanTests/LinearAlgebra.lean`,
 with `runBase` for the base names), and updates `Examples.lean` (the `noncomputable` examples
 become computable), the comparison row and Findings.
 
@@ -696,7 +696,7 @@ Spec: the computed form is an orthogonal similarity; convergence of the QR algor
   equal characteristic polynomials, `schur_spec` the quasi-triangular `T` on `converged`, and
   `charpoly_map_eq_prod_blockEigs` the product; the base theorem is a one-term delegation, and the
   Phase 4 topic has no `sorry` left in the base file.
-- Benchmark `linalg.eigen` (`SciLeanRebornTests/bench/problems/linalg.eigen.json`; Lean runner entry
+- Benchmark `linalg.eigen` (`SciLeanTests/bench/problems/linalg.eigen.json`; Lean runner entry
   `("LinearAlgebra.schur", "dense_nonsymmetric")`, SciPy runner `linalg_eigen`): `schur` with
   `tol = 2.220446049250313e-16` and `Schur.eigenvalues` on the 100×100 matrix
   `(((13 i + 29 j + 7 i j + 3 i² + 11 j²) % 103) - 51) / 51` (full rank, condition number 1034,
@@ -851,7 +851,7 @@ the rectangular `m × n` matrices of `svd`.
   allowance of the test) and did not help the wide 2×3, which ends in `maxIter` for every `tol`
   tried (see the Findings). The default `tol = 0` is tested separately (`Examples.svd`,
   `Examples.lineFitMinNorm`, and a generic 5×3 that runs 30 sweeps).
-- Benchmark `linalg.svd` (`SciLeanRebornTests/bench/problems/linalg.svd.json`; Lean runner entry
+- Benchmark `linalg.svd` (`SciLeanTests/bench/problems/linalg.svd.json`; Lean runner entry
   `("LinearAlgebra.svd", "dense_rect")`, SciPy runner `linalg_svd`): `svd` with
   `tol = 2.220446049250313e-16` on the 100×50 matrix
   `(((13 i + 29 j + 7 i j + 3 i² + 11 j²) % 103) - 51) / 51` (the leading block of the `linalg.eigen`
@@ -1024,7 +1024,7 @@ them only numerically.
   `charpoly_lanczos_ritzBlock` identifies the tridiagonal block entry by entry with it, through
   `lanczos_eq_arnoldi` and the Hessenberg zeros of `arnoldi_relation`; a complex root of a mapped
   real polynomial at a real point is a real root (`Polynomial.isRoot_map_iff`).
-- Tests (`SciLeanRebornTests/LinearAlgebra.lean`, `checkArnoldiWith`, `checkLanczosWith`,
+- Tests (`SciLeanTests/LinearAlgebra.lean`, `checkArnoldiWith`, `checkLanczosWith`,
   `checkRitzWith`, called from `run` for the Impl and `runBase` for the base names; references in
   `reference/plan_values.py`, NumPy 2.3.3 and SciPy 1.16.2; SciPy has no fixed-`k` Arnoldi or
   Lanczos, so the references are NumPy models of the same recurrences): Arnoldi on a generic
@@ -1147,7 +1147,7 @@ lemmas of `Spec/Arnoldi.lean` (`GAP(N19)`); `Lanczos`-style breakdown tests are 
   `rⱼⱼ ≠ 0`), orthogonal to `A Kₖ`, and Pythagoras (`GmresPost.minimizes`); a run without a
   restart within the run (`restart = 0 ∨ iterations ≤ restart`) is the first cycle
   (`gmresT_minimizes`). The theorem is for `M = id`, as the base statement.
-- Tests (`SciLeanRebornTests/LinearAlgebra.lean`; references in `reference/plan_values.py`):
+- Tests (`SciLeanTests/LinearAlgebra.lean`; references in `reference/plan_values.py`):
   `checkCGWith` on the Impl and the base `cgInPlace`, `checkCGPure` (the base `cg` equal to
   `cgInPlace` bit for bit), `checkGMRESCycle`, `checkGMRESWith`, `checkGMRESPure`,
   `Examples.cgLaplacian` and `Examples.gmresConvection`; cases and tolerances are documented at

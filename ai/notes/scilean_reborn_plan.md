@@ -1,8 +1,8 @@
-# SciLeanReborn: basic numerical algorithms with specifications
+# SciLean: basic numerical algorithms with specifications
 
 Workflow-archived: 2026-10-08, superseded by the API-first plans (`scilean_reborn_fill_plan.md`); its run (Phase 1 Core done, Phase 2 LU to step s27) is tagged `archive/scilean-reborn-v1`. Kept as design input.
 
-Workflow-allowed-paths: SciLeanReborn/, SciLeanReborn.lean, SciLeanRebornTests/, SciLeanRebornTests.lean, README.md, ai/notes/
+Workflow-allowed-paths: SciLean/, SciLean.lean, SciLeanTests/, SciLeanTests.lean, README.md, ai/notes/
 
 ## Status
 
@@ -26,8 +26,8 @@ and where the areas share one set of core abstractions and use each other (desig
 ## Rules for every phase
 
 1. **Paths.** Only the paths in `Workflow-allowed-paths`. Never edit `lakefile.toml`,
-   `lean-toolchain`, `lake-manifest.json` (the skeleton is complete: libraries `SciLeanReborn`,
-   `SciLeanRebornTests`; executables `scileantests`, `scileanbench`). Never edit `../NumLean` or
+   `lean-toolchain`, `lake-manifest.json` (the skeleton is complete: libraries `SciLean`,
+   `SciLeanTests`; executables `scileantests`, `scileanbench`). Never edit `../NumLean` or
    any other repository.
 2. **Builds.** `lake build` (default targets: both libraries), `lake exe scileantests` (run-time
    tests), `lake exe scileanbench` (benchmarks, only where a phase asks for it). Never compile
@@ -40,17 +40,17 @@ and where the areas share one set of core abstractions and use each other (desig
    `Classical.choice`, `Quot.sound`.
 4. **Scalars.** Implementations are generic in `{R : Type} {Rs : ℕ → Type} [RealModelOps R Rs]`
    (or the weakest of `[ROps R]` that suffices); **no universe polymorphism**. They run at `Float`
-   and are proved at `ℝ` (with `SciLeanReborn/Core/Real.lean`). States are `Tensor R I` with
+   and are proved at `ℝ` (with `SciLean/Core/Real.lean`). States are `Tensor R I` with
    `{I : Type} {nI : ℕ} [IndexType I nI]`; values (integrands, interpolated data) use
    `ValueOps Y R` (design §3).
-5. **Layers and files.** Spec files `SciLeanReborn/<Area>/Spec/*.lean` import only Mathlib and
-   other `Spec` modules (never NumLean). Implementation files `SciLeanReborn/<Area>/*.lean`.
-   Transfer theorems (implementation at `ℝ` = spec) in `SciLeanReborn/<Area>/Transfer/*.lean`.
+5. **Layers and files.** Spec files `SciLean/<Area>/Spec/*.lean` import only Mathlib and
+   other `Spec` modules (never NumLean). Implementation files `SciLean/<Area>/*.lean`.
+   Transfer theorems (implementation at `ℝ` = spec) in `SciLean/<Area>/Transfer/*.lean`.
    Names: implementation `foo`, L2 spec `fooSpec`, transfer `foo_eq_fooSpec`, math theorems
    descriptive. Every public definition and theorem has a docstring.
 6. **Module system.** Library files: `module`, `public import …`, `@[expose] public section`
    (NumLean's convention). Test files: ordinary files (no `module`).
-7. **Every algorithm is an `Iteration`** (`SciLeanReborn/Core/Iteration.lean`) run by the shared
+7. **Every algorithm is an `Iteration`** (`SciLean/Core/Iteration.lean`) run by the shared
    driver, reports `Retcode` and `Stats`, takes tolerances as `Tol R`, and is exposed through the
    area's entry point (design §4.5, §5) plus an `Algorithm` instance. Inner solvers add their
    `Stats` to the outer ones.
@@ -62,11 +62,11 @@ and where the areas share one set of core abstractions and use each other (desig
    operations and the fused helpers of `Core/VecOps.lean`. Where a phase sets an allocation or
    timing target, check it by reading the specialized function in `.lake/build/ir/**.c`
    (`lean_alloc_ctor`, `lean_box_float`, `Float_ofScientific`, `lean_apply_`).
-9. **Tests.** One test module per area, `SciLeanRebornTests/<Area>.lean`, imported by
-   `SciLeanRebornTests.lean`; run-time checks are a `run : IO Unit` that throws on failure, called
-   from `SciLeanRebornTests/Main.lean`. Every reference value states its source (closed form,
+9. **Tests.** One test module per area, `SciLeanTests/<Area>.lean`, imported by
+   `SciLeanTests.lean`; run-time checks are a `run : IO Unit` that throws on failure, called
+   from `SciLeanTests/Main.lean`. Every reference value states its source (closed form,
    DLMF/Abramowitz–Stegun, QUADPACK constants, or a script). Reference values computed with
-   SciPy (1.16.2 is installed) come from a script in `SciLeanRebornTests/reference/*.py` that the
+   SciPy (1.16.2 is installed) come from a script in `SciLeanTests/reference/*.py` that the
    test names; values quoted in this plan were computed that way on 2026-10-03. Compare floats
    with a stated tolerance, never `==` (except bitwise tests that say so).
 10. **NumLean gaps.** A missing NumLean feature gets a local workaround marked `-- GAP(N<k>)`
@@ -75,46 +75,46 @@ and where the areas share one set of core abstractions and use each other (desig
 11. **API stability.** Signatures of earlier phases are changed only when a phase says so or when
     the change is recorded in the phase's notes (the gate reviews unasked changes of APIs,
     binders, instances and semantics).
-12. **Root files.** Each phase adds its modules to `SciLeanReborn.lean` and its tests to
-    `SciLeanRebornTests.lean` and `SciLeanRebornTests/Main.lean`.
+12. **Root files.** Each phase adds its modules to `SciLean.lean` and its tests to
+    `SciLeanTests.lean` and `SciLeanTests/Main.lean`.
 
 ## Phase 1: Core abstractions
 
 The shared vocabulary of all areas (design §3, §4). No numerical area yet.
 
-1. `SciLeanReborn/Core/Scalar.lean`: `rle`, `rlt` (GAP(N3)), `rabs`, `rmax`, `rmin`, `rsign`,
+1. `SciLean/Core/Scalar.lean`: `rle`, `rlt` (GAP(N3)), `rabs`, `rmax`, `rmin`, `rsign`,
    `rclamp`, with `@[simp] rle_eq`/`rlt_eq` (`= decide (a ≤ b)`, by `rfl`). Binder `[ROps R]`.
-   Literals (GAP(N4)): namespace `SciLeanReborn.Literals` with a scoped low-priority
+   Literals (GAP(N4)): namespace `SciLean.Literals` with a scoped low-priority
    `instOfScientific [RatCast R] : OfScientific R` that converts the decimal through `ℚ`, written
    so that 17-digit mantissas are converted with at most one rounding beyond the decimal (split
    the mantissa into two parts below 2⁵³ and add the two quotients); `ofRat (q : ℚ) : R`.
-2. `SciLeanReborn/Core/Tol.lean`: `Tol R` (`abs`, `rel`), `Tol.bound`, `Tol.accepts`.
-   `SciLeanReborn/Core/Spec/Tol.lean`: `Tol.Accepts` over `ℝ`. `Core/Tol` also proves
+2. `SciLean/Core/Tol.lean`: `Tol R` (`abs`, `rel`), `Tol.bound`, `Tol.accepts`.
+   `SciLean/Core/Spec/Tol.lean`: `Tol.Accepts` over `ℝ`. `Core/Tol` also proves
    `Tol.accepts_iff` at `R = ℝ` (NumLean's `ROps ℝ` instance).
-3. `SciLeanReborn/Core/Retcode.lean`: `Retcode` (constructors of design §4.2), `Retcode.isSuccess`,
+3. `SciLean/Core/Retcode.lean`: `Retcode` (constructors of design §4.2), `Retcode.isSuccess`,
    `Stats` with `Add`, `Stats.zero_add`/`add_zero` (`@[simp]`), small helpers (`Stats.addF n` etc.).
-4. `SciLeanReborn/Core/Iteration.lean`: `Iteration S`, `Control`, `RunResult S`,
+4. `SciLean/Core/Iteration.lean`: `Iteration S`, `Control`, `RunResult S`,
    `Iteration.run` (tail recursive on the fuel), `Iteration.runM` (callback after every step;
    `halt` → `.terminated`; fuel exhausted → `.maxIters`).
-   `SciLeanReborn/Core/Spec/Iteration.lean` (may import `Core/Iteration`, which has no NumLean
+   `SciLean/Core/Spec/Iteration.lean` (may import `Core/Iteration`, which has no NumLean
    dependency): `run_state`, `run_iters_le`, `run_stop`, `run_eq_runM`, `run_invariant`, and
    `runM_spec` as a `Std.Do` triple for any `[WPMonad m ps]` (preferred) or as Batteries
    `SatisfiesM` (acceptable; say which in the docstring).
-5. `SciLeanReborn/Core/Trace.lean`: callback combinators `Callback.none`, `every`, `andThen`,
+5. `SciLean/Core/Trace.lean`: callback combinators `Callback.none`, `every`, `andThen`,
    `record (proj : S → T) : ℕ → S → StateM (Array T) Control`, `print`, `haltWhen`; a lemma that
    `record` never halts.
-6. `SciLeanReborn/Core/Algorithm.lean`: `SolveOptions`, class `Algorithm A P O S Sol`
+6. `SciLean/Core/Algorithm.lean`: `SolveOptions`, class `Algorithm A P O S Sol`
    (design §4.5), `solve`, `solveM`, `solve_eq_solveM`, `solveM_spec` (from `runM_spec`).
-7. `SciLeanReborn/Core/Oracle.lean`: `DiffFn`, `VecFn`, `JacFn`, `Objective`, `DiffObjective`,
+7. `SciLean/Core/Oracle.lean`: `DiffFn`, `VecFn`, `JacFn`, `Objective`, `DiffObjective`,
    `HessObjective` (design §4.3), and the unlawful constructors `DiffFn.ofCentralDiff`,
    `JacFn.ofForwardDiff`, `DiffObjective.ofCentralDiff` (step `h` as an argument). The `Lawful`
    predicates come in Phase 2.
-8. `SciLeanReborn/Core/Value.lean`: class `ValueOps Y R` and instances for `R` and `Tensor R J`
+8. `SciLean/Core/Value.lean`: class `ValueOps Y R` and instances for `R` and `Tensor R J`
    (`axpy` through NumLean's `tensorAxpy`, see Phase 2 item 3 for the shared helper; here a
    direct definition is fine).
-9. Remove the skeleton placeholder `SciLeanReborn/Basic.lean` (and its use in
-   `SciLeanRebornTests/Smoke.lean`, `Main.lean`); `SciLeanReborn.lean` imports the `Core` modules.
-10. Tests `SciLeanRebornTests/Core.lean`: an `Iteration` for the Babylonian square root of 2 with
+9. Remove the skeleton placeholder `SciLean/Basic.lean` (and its use in
+   `SciLeanTests/Smoke.lean`, `Main.lean`); `SciLean.lean` imports the `Core` modules.
+10. Tests `SciLeanTests/Core.lean`: an `Iteration` for the Babylonian square root of 2 with
     a `Tol` stop (converges to `1.4142135623730951`, `Float.sqrt 2`, in ≤ 6 iterations from 1);
     `maxIters` when the fuel is 2; `terminated` from a callback halting at iteration 3; a
     `record` trace of length = `iters`; `Stats` addition; `rabs`/`rmax`/`rmin` at `Float`
@@ -132,53 +132,53 @@ what they use.
 Everything needed to prove "implementation at `ℝ` = spec" (design §2), and the linear solves used
 by Newton, implicit ODEs and splines (design §5.1).
 
-1. `SciLeanReborn/Core/Real.lean` (GAP(N1)): `noncomputable instance : RealModelOps ℝ (Vector ℝ)
+1. `SciLean/Core/Real.lean` (GAP(N1)): `noncomputable instance : RealModelOps ℝ (Vector ℝ)
    where` and `noncomputable instance : LawfulRealModel ℝ := {}` (probed: all fields are
    inferred). Diamond checks as `example`s by `rfl`: `+`, `*`, `0`, `1`, `•` on `ℝ` through
    `RealModelOps` agree with Mathlib's; `x + y` on `Tensor ℝ I` through Mathlib's `AddCommGroup`
    is NumLean's `x + y` (probed `rfl`); the same for `•`, `-`, `0`. Document any non-`rfl`
    agreement as a lemma instead.
-2. `SciLeanReborn/Core/ForAll.lean` (GAP(N12)): `for_all_fast` loops over `Nat` ranges as left
+2. `SciLean/Core/ForAll.lean` (GAP(N12)): `for_all_fast` loops over `Nat` ranges as left
    folds over `List.range'` (port of `FastMultipoleMethod/FMMImpl/ForAll.lean`,
    `forAllIn'_eq_foldl_range'`, with attribution), plus `ifPos`/`ifNeg` helpers if needed.
-3. `SciLeanReborn/Core/VecOps.lean` (GAP(N7), GAP(N8)): fused, in-place-when-unique
+3. `SciLean/Core/VecOps.lean` (GAP(N7), GAP(N8)): fused, in-place-when-unique
    `axpy (a : R) (x y : Tensor R I) : Tensor R I` (`y + a • x`, built on
    `TensorRingOps.tensorAxpy` with `Layout.id` as NumLean's `instAdd`), `axpby`, `scal`,
    `lincomb (c : R^[s]) (K : Tensor R (Fin s × I)) : Tensor R I` (= `c *ᵥ K`), `maxAbs`, `sumSq`,
    `wrmsNorm (t : Tol R) (e u v : Tensor R I) : R` (one `for_all_fast` pass over the flat data),
    `Tensor.mapR`/`zipWithR` (flat `for_all_fast` loops). `Core/Value.lean` switches its tensor
    `axpy` to `VecOps.axpy`.
-4. `SciLeanReborn/Core/Transfer.lean` (GAP(N2)): `register_simp_attr scilean_transfer`; at `ℝ`,
+4. `SciLean/Core/Transfer.lean` (GAP(N2)): `register_simp_attr scilean_transfer`; at `ℝ`,
    with `toE := Tensor.euclideanEquiv`: lemmas for `toE` of `0`, `+`, `-`, `•`, `axpy`, `axpby`,
    `scal`, `lincomb` (vs `Matrix.vecMul` of `matrixEquiv`), `Tensor.ofFn`, `getElem`;
    `Tensor.dot x y = inner (toE x) (toE y)`; `RNorm.rnorm x = ‖toE x‖` and `= ‖x‖` (Mathlib norm
    on `Tensor ℝ I`); `maxAbs x = ‖toE x‖∞`-style statement via `Finset.sup'`; `wrmsNorm` vs
    `wrmsNormSpec` (the latter added to `Core/Spec/Tol.lean`). Tag them `@[scilean_transfer]`
    (and `@[simp]` only when they are normal-form lemmas, see `NumLean/ai/skills/lean-performance`).
-5. `SciLeanReborn/Core/Spec/Oracle.lean`: `DiffFn.Lawful`, `JacFn.Lawful`,
-   `DiffObjective.Lawful`, `HessObjective.Lawful` (design §4.3). `SciLeanReborn/Core/Spec/Value.lean`:
+5. `SciLean/Core/Spec/Oracle.lean`: `DiffFn.Lawful`, `JacFn.Lawful`,
+   `DiffObjective.Lawful`, `HessObjective.Lawful` (design §4.3). `SciLean/Core/Spec/Value.lean`:
    `LawfulValueOps` and its instances for `ℝ` and `Tensor ℝ J`.
-6. `SciLeanReborn/LinearAlgebra/Internal/Spec/Dense.lean`: specs on `Matrix (Fin n) (Fin n) ℝ`:
+6. `SciLean/LinearAlgebra/Internal/Spec/Dense.lean`: specs on `Matrix (Fin n) (Fin n) ℝ`:
    forward/back substitution `solveLowerSpec`/`solveUpperSpec`, LU with partial pivoting
    `luSpec` (as a function returning permutation, `L`, `U`, or failure), `tridiagSpec`.
-7. `SciLeanReborn/LinearAlgebra/Dense/Triangular.lean`, `Dense/LU.lean`, `Tridiagonal.lean`:
+7. `SciLean/LinearAlgebra/Dense/Triangular.lean`, `Dense/LU.lean`, `Tridiagonal.lean`:
    `solveLower`, `solveUpper` (unit/non-unit diagonal), `LU.factor : R^[n, n] → Except Retcode
    (LU R n)` (partial pivoting by `rabs` and `rlt`, `.singular` when the pivot is `0`),
    `LU.solve`, `LU.solveInPlace`, `Tridiag.solve` (Thomas, `.singular` on zero pivot). Flat
    indices, `for_all_fast`, in place.
-8. `SciLeanReborn/LinearAlgebra/Transfer/Dense.lean` at `ℝ`: `solveLower_eq_spec`,
+8. `SciLean/LinearAlgebra/Transfer/Dense.lean` at `ℝ`: `solveLower_eq_spec`,
    `solveUpper_eq_spec`, `LU.factor_spec` (on `.ok f`: `P A = L U` as matrices),
    `LU.solve_spec` (`matrixEquiv A *ᵥ toE (f.solve b) = toE b`), `LU.factor_ok_of_det_ne_zero`,
    `Tridiag.solve_spec` (under nonzero pivots, e.g. strict diagonal dominance:
    `Tridiag.pivots_ne_zero_of_diagDominant`).
-9. Tests `SciLeanRebornTests/LinearAlgebra.lean`: 3×3 system with integer solution
+9. Tests `SciLeanTests/LinearAlgebra.lean`: 3×3 system with integer solution
    `(1, -2, 3)` (hand-computed right side); the 5×5 Hilbert matrix with `b = H·1`: solution within
    `1e-10` of `1` (condition ≈ 4.8e5); a deterministic pseudo-random 50×50 system: residual
    `‖Ax − b‖/‖b‖ < 1e-12`; a singular matrix → `.singular`; tridiagonal `(-1, 2, -1)` of size 100
    against the dense LU (`< 1e-12`). Transfer `example`s at `ℝ` with concrete 2×2 matrices.
-10. Benchmark `SciLeanRebornTests/Bench.lean`: LU factor + solve for `n = 100, 200` (minimum of 3
+10. Benchmark `SciLeanTests/Bench.lean`: LU factor + solve for `n = 100, 200` (minimum of 3
     runs); record the times and `numpy.linalg.solve` times on the same machine (script
-    `SciLeanRebornTests/reference/linsolve_bench.py`) in Findings.
+    `SciLeanTests/reference/linsolve_bench.py`) in Findings.
 
 Exit criterion: builds and tests pass; the ℝ instances exist with diamond checks; the transfer
 lemmas of item 4 and the linear-solve theorems of item 8 are proved; the LU inner loop allocates
@@ -188,32 +188,32 @@ nothing per element (checked in the C); benchmark numbers recorded.
 
 Design §5.2 (scalar part). Entry point `Roots.findZero`.
 
-1. `SciLeanReborn/RootFinding/Problem.lean`: `ZeroProblem R`, `DiffZeroProblem R`,
+1. `SciLean/RootFinding/Problem.lean`: `ZeroProblem R`, `DiffZeroProblem R`,
    `ZeroOptions R` (extends `SolveOptions`; `xtol`, `ftol : Tol R`, `eps : R`, with a
    `ZeroOptions.default` at `Float` using `MachinePrecision`), `ZeroSolution R`; `Roots.findZero`
    and `Roots.findZeroM` (callback).
-2. `SciLeanReborn/RootFinding/Bracketing.lean`: `Bisection` and `Brent` (Brent–Dekker:
+2. `SciLean/RootFinding/Bracketing.lean`: `Bisection` and `Brent` (Brent–Dekker:
    inverse quadratic interpolation / secant / bisection with Brent's acceptance tests, as in
    Brent 1973 ch. 4 / SciPy `brentq`), each as an `Iteration` on a state
    `{a b c fa fb fc d e : R, stats : Stats}` and an `Algorithm` instance; `noBracket` when
    `f a`, `f b` have the same sign; `success` when the bracket width ≤ `xtol.bound |b|` or
    `f b = 0` or `|f b| ≤ ftol`.
-3. `SciLeanReborn/RootFinding/Newton.lean`: `Newton`, `Secant`, `SafeNewton` (Newton inside a
+3. `SciLean/RootFinding/Newton.lean`: `Newton`, `Secant`, `SafeNewton` (Newton inside a
    maintained bracket, bisection when the Newton step leaves it or does not halve `|f|`);
    `singular` on a zero derivative (Newton), `stalled` when the step is below `eps·|x|`.
-4. `SciLeanReborn/RootFinding/Internal/Spec/Bracketing.lean`: `SignChange f a b`, `bisectStepSpec`,
+4. `SciLean/RootFinding/Internal/Spec/Bracketing.lean`: `SignChange f a b`, `bisectStepSpec`,
    `bisect_signChange` (invariant), `bisect_width` (`(b₀ − a₀)/2ᵏ`), `exists_root_mem_bracket`
    (IVT), `bisect_error_le` (`|midpoint − x*| ≤ (b₀ − a₀)/2^{k+1}` for some root `x*`);
    `BrentInvariant` (sign change, `|f b| ≤ |f a|`, nesting) and `brentStepSpec`.
-5. `SciLeanReborn/RootFinding/Internal/Spec/Newton.lean`: `newtonStepSpec f f' x := x − f x / f' x`;
+5. `SciLean/RootFinding/Internal/Spec/Newton.lean`: `newtonStepSpec f f' x := x − f x / f' x`;
    `newton_quadratic`: `f ∈ C²` on a neighbourhood, `f x* = 0`, `|f'| ≥ m > 0` and `|f''| ≤ M`
    there ⇒ `|x_{k+1} − x*| ≤ M/(2m) · |x_k − x*|²` (proved, Taylor with Lagrange remainder);
    corollary: convergence when `M/(2m)·|x₀ − x*| < 1`.
-6. `SciLeanReborn/RootFinding/Transfer/Scalar.lean` at `ℝ`: the bisection step is
+6. `SciLean/RootFinding/Transfer/Scalar.lean` at `ℝ`: the bisection step is
    `bisectStepSpec`; every Brent step preserves `BrentInvariant` (so `run_invariant` gives it for
    the result) and a `success` result lies in a bracket of width `≤ xtol.bound`; the Newton step is
    `newtonStepSpec` with `F.fdf` (for `F.Lawful`, `f' = deriv f`).
-7. Tests `SciLeanRebornTests/RootFinding.lean` (reference: `SciLeanRebornTests/reference/roots.py`,
+7. Tests `SciLeanTests/RootFinding.lean` (reference: `SciLeanTests/reference/roots.py`,
    SciPy `brentq` with `xtol=1e-15`): `x³ − 2x − 5` on `[2, 3]` → `2.094551481542327` (Wallis);
    `cos x − x` on `[0, 1]` → `0.7390851332151607`; Kepler `E − 0.5 sin E − 1` on `[0, 2]` →
    `1.4987011335178484`; all methods to `1e-14`; Newton on `(x − 1)³` converges linearly
@@ -227,7 +227,7 @@ works with each method through the `Algorithm` interface and with a tracing call
 
 Design §5.2 (systems). Entry point `Roots.solveSystem`. Uses Phase 2 (LU) and Phase 3 patterns.
 
-1. `SciLeanReborn/RootFinding/System.lean`: `SystemProblem R I` (`F : JacFn R I I`, `x0`),
+1. `SciLean/RootFinding/System.lean`: `SystemProblem R I` (`F : JacFn R I I`, `x0`),
    `SystemOptions R` (`tol : Tol R` for `wrmsNorm` of `F x` and of the step, `maxDamping`),
    `SystemSolution R I`; `Roots.solveSystem`, `Roots.solveSystemM`.
 2. `Newton` (damped: full step, then halving while `½‖F‖²` does not decrease by the Armijo factor
@@ -238,16 +238,16 @@ Design §5.2 (systems). Entry point `Roots.solveSystem`. Uses Phase 2 (LU) and P
    (`θ ≥ 1` → `.stalled`) or exceeds `maxIters` (default 7). API:
    `SimplifiedNewton.solve (lu : LU R nI) (r : Tensor R I → Tensor R I) (x0 : Tensor R I)
    (opts) : SystemSolution R I`.
-4. `SciLeanReborn/RootFinding/Internal/Spec/System.lean`: `newtonSystemStepSpec` (on
+4. `SciLean/RootFinding/Internal/Spec/System.lean`: `newtonSystemStepSpec` (on
    `EuclideanSpace ℝ (Fin n)` with `fderiv`/`Matrix` inverse); the contraction theorem for
    simplified Newton: if `x ↦ x − M⁻¹ r(x)` is `ContractingWith θ` on a closed ball that it maps
    into itself, the iteration converges to the unique zero in the ball with
    `‖xₖ − x*‖ ≤ θᵏ/(1−θ)·‖x₁ − x₀‖` (proved from Mathlib's `ContractingWith`); `NewtonKantorovich`
    as a named `Prop` (stated, not proved).
-5. `SciLeanReborn/RootFinding/Transfer/System.lean` at `ℝ`: the undamped Newton step is
+5. `SciLean/RootFinding/Transfer/System.lean` at `ℝ`: the undamped Newton step is
    `newtonSystemStepSpec` for `F.Lawful` and nonsingular Jacobian (via `LU.solve_spec`); the
    simplified Newton step is the spec map of item 4.
-6. Tests `SciLeanRebornTests/System.lean`: `x² + y² = 4, xy = 1` from `(2, 0.5)` →
+6. Tests `SciLeanTests/System.lean`: `x² + y² = 4, xy = 1` from `(2, 0.5)` →
    `(1.9318516525781366, 0.5176380902050415)` (closed form `((√6+√2)/2, (√6−√2)/2)`); the gradient
    of Rosenbrock = 0 from `(−1.2, 1)` → `(1, 1)`; Broyden tridiagonal `n = 100` (Moré–Garbow–
    Hillstrom 1981 problem 30) residual `< 1e-10`; finite-difference Jacobian (`JacFn.ofForwardDiff`)
@@ -262,36 +262,36 @@ refactorize.
 
 Design §5.3 (1D). The `Interp1D` interface shared with ODE dense output and quadrature.
 
-1. `SciLeanReborn/Interpolation/Interp1D.lean`: class `Interp1D T R Y` (`domain`, `eval`,
+1. `SciLean/Interpolation/Interp1D.lean`: class `Interp1D T R Y` (`domain`, `eval`,
    `deriv`, `integral`); `Extrapolation` (`.flat | .linear | .throw` (returns the boundary value
    and is documented), `.periodic`).
-2. `SciLeanReborn/Interpolation/Search.lean`: interval lookup on a sorted grid `R^[n+1]` by binary
+2. `SciLean/Interpolation/Search.lean`: interval lookup on a sorted grid `R^[n+1]` by binary
    search (`rlt`), and on a uniform grid by `ROps.floor` with clamping; spec lemma: the returned
    `i` satisfies `xs[i] ≤ x < xs[i+1]` (or the boundary cases) at `ℝ`.
-3. `SciLeanReborn/Interpolation/Linear.lean`: `PiecewiseLinear R Y n` (grid `R^[n+1]` and values
+3. `SciLean/Interpolation/Linear.lean`: `PiecewiseLinear R Y n` (grid `R^[n+1]` and values
    `Tensor Y (Fin (n+1))`: NumLean packs nested tensors flat, so `Y = R` and `Y = Tensor R J` share
    one representation), `fit`, `eval`, `deriv`, `integral`; `Interp1D` instance.
-4. `SciLeanReborn/Interpolation/Hermite.lean`: `CubicHermite R Y n` (values + derivatives), the
+4. `SciLean/Interpolation/Hermite.lean`: `CubicHermite R Y n` (values + derivatives), the
    same API; plus `cubicHermiteMin` (minimizer of the cubic through `(a, φa, φ'a)`, `(b, φb, φ'b)`
    inside `[a, b]`, used by line searches in Phase 12).
-5. `SciLeanReborn/Interpolation/Spline.lean`: `CubicSpline R n` for scalar data with boundary
+5. `SciLean/Interpolation/Spline.lean`: `CubicSpline R n` for scalar data with boundary
    conditions `.natural`, `.clamped d0 dn`, `.notAKnot`, moments by `Tridiag.solve` (not-a-knot via
    the bordered system or the standard reduction), `Interp1D` instance.
-6. `SciLeanReborn/Interpolation/Barycentric.lean`: `Barycentric R n` (nodes, values, weights),
+6. `SciLean/Interpolation/Barycentric.lean`: `Barycentric R n` (nodes, values, weights),
    `chebyshevNodes2 n` (Chebyshev points of the 2nd kind on `[-1,1]`, weights `(−1)ʲ`, halved at
    the ends), general weights by the `O(n²)` formula, evaluation by the 2nd barycentric formula
    (exact node hits handled).
-7. Specs `SciLeanReborn/Interpolation/Internal/Spec/*.lean`: piecewise-linear and Hermite interpolants as
+7. Specs `SciLean/Interpolation/Internal/Spec/*.lean`: piecewise-linear and Hermite interpolants as
    functions `ℝ → E`; `cubicSplineSpec` (conditions: interpolation, C², boundary condition);
    Lagrange via Mathlib `Lagrange.interpolate`; `LawfulInterp1D` class (design §5.3).
    Theorems: interpolation conditions for all four; Hermite derivative conditions;
    `piecewiseLinear_error_le` (`|f x − Lf x| ≤ h²/8 · sup|f''|` for `f ∈ C²`, proved);
    `integral` equals the integral (each); `CubicSplineError` (`O(h⁴)`) as named `Prop`.
-8. Transfer `SciLeanReborn/Interpolation/Transfer/*.lean` at `ℝ`: each `eval` = spec;
+8. Transfer `SciLean/Interpolation/Transfer/*.lean` at `ℝ`: each `eval` = spec;
    spline moments solve the spline system (from `Tridiag.solve_spec`), hence `cubicSplineSpec`
    holds; `Barycentric.eval = (Lagrange.interpolate …).eval` off the nodes; `LawfulInterp1D`
    instances.
-9. Tests `SciLeanRebornTests/Interpolation.lean` (reference `reference/interp.py`, SciPy
+9. Tests `SciLeanTests/Interpolation.lean` (reference `reference/interp.py`, SciPy
    `CubicSpline`, `BarycentricInterpolator`): natural spline of `sin` on 5 equispaced points of
    `[0, π]`: at `1.0` → `0.8407260352908077`, at `2.5` → `0.5984273341927101`; not-a-knot at `1.0`
    → `0.8391090935100901`; piecewise linear of `x²` on a uniform grid: max error `h²/4`
@@ -308,21 +308,21 @@ uniform grid allocates nothing for `Y = R` (checked in the C).
 
 The vision's two layers (canonical domains + transport), design §5.3.
 
-1. `SciLeanReborn/Domain/IntervalMap.lean`: `IntervalMap R` (`toFun`, `deriv`), `affine a b`
+1. `SciLean/Domain/IntervalMap.lean`: `IntervalMap R` (`toFun`, `deriv`), `affine a b`
    (from `[-1, 1]` and from `[0, 1]`), `ofGrid xs` (integer coordinates `[0, n]` → the
    nonuniform grid, monotone piecewise linear), `halfInfinite a` (`t ↦ a + t/(1−t)`),
    `infinite` (`t ↦ t/(1−t²)`), `comp`, `inverse` for `affine`/`ofGrid` (by `Search`).
-2. `SciLeanReborn/Domain/Spec/IntervalMap.lean`: `IntervalMap.Lawful` (strictly monotone,
+2. `SciLean/Domain/Spec/IntervalMap.lean`: `IntervalMap.Lawful` (strictly monotone,
    `HasDerivAt`), lawfulness of each map at `ℝ`, and change of variables:
    `∫ x in φ a..φ b, f x = ∫ t in a..b, f (φ t) * φ' t` for lawful `φ` (from
    `intervalIntegral.integral_comp_mul_deriv`), and the improper versions for `halfInfinite`
    and `infinite` (integrable `f`; `MeasureTheory.integral_comp_…` / `integral_Ioi_…` lemmas).
-3. `SciLeanReborn/Interpolation/Grid.lean`: `GridLinear2 R` (bilinear) on `R^[n, m]` with an
+3. `SciLean/Interpolation/Grid.lean`: `GridLinear2 R` (bilinear) on `R^[n, m]` with an
    `IntervalMap` per axis and per-axis extrapolation (incl. periodic), `eval`, partial derivatives;
    `GridLinear3` (trilinear). The vision example: data on `(θ, φ)` with `φ` periodic.
 4. Specs/transfer: bilinear = linear in `x` of linear in `y` (composition of 1D specs);
    interpolation of grid values; reproduction of affine functions; `eval` at `ℝ` = spec.
-5. Tests `SciLeanRebornTests/Domain.lean`: affine and `ofGrid` maps round-trip with `inverse`;
+5. Tests `SciLeanTests/Domain.lean`: affine and `ofGrid` maps round-trip with `inverse`;
    bilinear reproduces `x + 2y + 3` exactly at random points; periodic wrap at `φ = 2π`;
    `ofGrid` + uniform linear interpolation equals nonuniform `PiecewiseLinear` on the same grid.
 
@@ -333,22 +333,22 @@ specs are proved.
 
 Design §5.4 (rules). Entry point `Quad.integrate` with the non-adaptive `FixedRule`.
 
-1. `SciLeanReborn/Quadrature/Rule.lean`: `Rule R n`, `KronrodRule R n`, `Rule.apply`
+1. `SciLean/Quadrature/Rule.lean`: `Rule R n`, `KronrodRule R n`, `Rule.apply`
    (`[ValueOps Y R]`, affine transport from `[-1, 1]`), `Rule.applyBatch` (one call
    `R^[n] → Tensor R (Fin n × J)` or `R^[n] → R^[n]`), `KronrodRule.applyWithError` (Kronrod value,
    `‖K − G‖` estimate).
-2. `SciLeanReborn/Quadrature/Rules.lean`: `midpoint`, `trapezoid`, `simpson`, `gauss2`
+2. `SciLean/Quadrature/Rules.lean`: `midpoint`, `trapezoid`, `simpson`, `gauss2`
    (nodes `±1/√3`), `gauss3` (`0, ±√(3/5)`, weights `8/9, 5/9`), built with `ROps.sqrt` at `init`.
-3. `SciLeanReborn/Quadrature/GaussLegendre.lean`: `gaussLegendre n : Rule R n` by `SafeNewton`
+3. `SciLean/Quadrature/GaussLegendre.lean`: `gaussLegendre n : Rule R n` by `SafeNewton`
    (Phase 3) on `Pₙ` evaluated with the three-term recurrence (value and derivative together),
    initial guesses `cos(π(i − 1/4)/(n + 1/2))` and brackets between consecutive guesses;
    symmetric (compute half), weights `2/((1 − x²) Pₙ'(x)²)`.
-4. `SciLeanReborn/Quadrature/GaussKronrod.lean`: `gaussKronrod7 : KronrodRule R 7` (G7K15) from
+4. `SciLean/Quadrature/GaussKronrod.lean`: `gaussKronrod7 : KronrodRule R 7` (G7K15) from
    the QUADPACK `qk15` constants (as in SciPy `scipy.integrate._quad_vec._quadrature_gk15`), at 17
    significant digits via the Phase 1 literals; `FixedRule` composite algorithm (`m` equal
    segments, Gauss–Legendre or Kronrod), `Algorithm` instance, `Quad.integrate` /
    `IntegralProblem` / `QuadOptions` / `QuadSolution` (design §5.4) with `Domain.Icc` only.
-5. `SciLeanReborn/Quadrature/Internal/Spec/Rule.lean`: `Rule.applySpec` over normed spaces,
+5. `SciLean/Quadrature/Internal/Spec/Rule.lean`: `Rule.applySpec` over normed spaces,
    `Rule.ExactFor r d`, interpolatory weights `wᵢ = ∫ Lagrange.basis s v i`; theorems:
    interpolatory rules on `n` distinct nodes are exact for degree `≤ n − 1`; **Gauss theorem**:
    an interpolatory rule whose nodes are the roots of a degree-`n` polynomial `p` with
@@ -356,10 +356,10 @@ Design §5.4 (rules). Entry point `Quad.integrate` with the non-adaptive `FixedR
    division `f = q p + r`); `ExactFor` for midpoint (1), trapezoid (1), Simpson (3), `gauss2` (3),
    `gauss3` (5) proved directly; composite trapezoid error from Mathlib's
    `trapezoidal_error_le`; `LegendreOrthogonal n` and `GaussErrorBound n` as named `Prop`s.
-6. `SciLeanReborn/Quadrature/Transfer/Rule.lean` at `ℝ`: `Rule.apply = Rule.applySpec`
+6. `SciLean/Quadrature/Transfer/Rule.lean` at `ℝ`: `Rule.apply = Rule.applySpec`
    (structural); the fixed small rules at `ℝ` equal their spec rules (exact `√`), so they inherit
    `ExactFor`; `FixedRule` result = sum of `applySpec` over the segments.
-7. Tests `SciLeanRebornTests/Quadrature.lean` (reference `reference/quad.py`): `gaussLegendre 5`
+7. Tests `SciLeanTests/Quadrature.lean` (reference `reference/quad.py`): `gaussLegendre 5`
    nodes `±0.906179845938664, ±0.5384693101056831, 0` and weights `0.23692688505618928,
    0.4786286704993663, 0.5688888888888887` (NumPy `leggauss`) to `1e-15`; `gaussLegendre 20`:
    `∑ wᵢ = 2`, residuals `|P₂₀(xᵢ)| < 1e-13`, exact on `x^k`, `k ≤ 39` (to `1e-14`); G7K15
@@ -375,7 +375,7 @@ there); `gaussLegendre` uses the Phase 3 root finder (not a separate Newton loop
 
 Design §5.4 (adaptive). `QuadGK` becomes the default algorithm of `Quad.integrate`.
 
-1. `SciLeanReborn/Quadrature/Adaptive.lean`: `QuadGK` (order 7 = G7K15): segment store as an
+1. `SciLean/Quadrature/Adaptive.lean`: `QuadGK` (order 7 = G7K15): segment store as an
    array-backed binary max-heap on the error estimate (`Array` of small structures), initial
    segments (the domain, or a user-given list of breakpoints), bisect the worst segment, update
    the totals, stop when `errEst ≤ tol.bound (norm value)` (`success`), `maxSegments`/`maxEvals`
@@ -386,12 +386,12 @@ Design §5.4 (adaptive). `QuadGK` becomes the default algorithm of `Quad.integra
    nodes are interior).
 3. `Quad.integrateInterp [Interp1D T R Y]` (exact `integral`, no quadrature) and
    `Quad.integrateFn`, so callers can choose; documentation says when each applies.
-4. `SciLeanReborn/Quadrature/Internal/Spec/Adaptive.lean`: `Partition a b segs` (sorted, adjacent,
+4. `SciLean/Quadrature/Internal/Spec/Adaptive.lean`: `Partition a b segs` (sorted, adjacent,
    covering); `adaptiveSpec` result = `∑` of `applySpec` over a partition; theorems:
    `integral_eq_sum_of_partition` (additivity of the interval integral),
    `integral_sub_le_of_reliable` (if `|∫_seg f − K_seg| ≤ est_seg` on every segment then
    `|∫ₐᵇ f − value| ≤ ∑ est = errEst`), transport of `.Ici`/`.univ` integrals (Phase 6).
-5. `SciLeanReborn/Quadrature/Transfer/Adaptive.lean` at `ℝ`: every state of `QuadGK` stores a
+5. `SciLean/Quadrature/Transfer/Adaptive.lean` at `ℝ`: every state of `QuadGK` stores a
    partition of the domain and `value = ∑ K_seg`, `errEst = ∑ est_seg` (invariant via
    `run_invariant`; heap operations preserve the multiset of segments).
 6. Tests (reference `reference/quad.py`, SciPy `quad`): `∫₀¹ √x = 2/3`, `∫₀¹ log x = −1` (endpoint
@@ -411,20 +411,20 @@ Findings.
 
 Design §5.5 (explicit, fixed step). Entry point `ODE.solve`.
 
-1. `SciLeanReborn/ODE/Problem.lean`: `ODEProblem R I`, `JacODEProblem`, `ODEOptions R`,
+1. `SciLean/ODE/Problem.lean`: `ODEProblem R I`, `JacODEProblem`, `ODEOptions R`,
    `ODESolution R I` (design §5.5); `ODE.solve`, `ODE.solveM`; `ODESolution.final`.
-2. `SciLeanReborn/ODE/Tableau.lean`: `Tableau s` over `ℚ` (design §5.5),
+2. `SciLean/ODE/Tableau.lean`: `Tableau s` over `ℚ` (design §5.5),
    `Tableau.toR : Tableau s → TableauR R s` (coefficients as `R^[s, s]`, `R^[s]`, built once);
    `euler`, `heun`, `midpoint`, `rk4`, `bs3` (with `bHat`), `dp5` (with `bHat` and the dense-output
    coefficients). `Tableau.HasOrder tab p` (order conditions up to `p = 5` as rational
    identities) with `example`s proving `HasOrder` for each by `decide`/`norm_num` (no
    `native_decide`).
-3. `SciLeanReborn/ODE/ExplicitRK.lean`: `rkStep (tab : TableauR R s) (f) (t h : R) (x : Tensor R I)
+3. `SciLean/ODE/ExplicitRK.lean`: `rkStep (tab : TableauR R s) (f) (t h : R) (x : Tensor R I)
    (K : Tensor R (Fin s × I)) : Tensor R I × Tensor R (Fin s × I)` (stage buffer reused: stage
    `i` = `f (t + cᵢh) (x + h • (aᵢ *ᵥ K))`, written into row `i`; result `x + h • (b *ᵥ K)`);
    fixed-step algorithms `Euler`, `Heun`, `RK4`, `ExplicitRK tab` as `Iteration`s (`dt` from
    options or `(t1 − t0)/nSteps`; last step hits `t1` exactly), `Algorithm` instances.
-4. `SciLeanReborn/ODE/Internal/Spec/OneStep.lean` (over a normed space `E`): `IsODESolution`;
+4. `SciLean/ODE/Internal/Spec/OneStep.lean` (over a normed space `E`): `IsODESolution`;
    `rkStageSpec`, `rkStepSpec`; one-step method convergence: `globalError_le` — if the increment
    `Φ` is Lipschitz in `x` with constant `L` (uniformly for `h ≤ h₀`) and the local error
    `‖x(t+h) − (x(t) + hΦ(t, x(t), h))‖ ≤ C h^{p+1}`, then on any mesh with steps `≤ h` in
@@ -432,10 +432,10 @@ Design §5.5 (explicit, fixed step). Entry point `ODE.solve`.
    `discrete_gronwall`); local error `O(h²)` for Euler and `O(h³)` for Heun from Taylor
    (proved, `f ∈ C¹`/`C²` with bounds); `rkStepSpec` Lipschitz for Lipschitz `f` (proved);
    `RKLocalError tab p` as named `Prop` for general tableaux.
-5. `SciLeanReborn/ODE/Transfer/ExplicitRK.lean` at `ℝ`: `rkStep_eq_rkStepSpec` (structural, with
+5. `SciLean/ODE/Transfer/ExplicitRK.lean` at `ℝ`: `rkStep_eq_rkStepSpec` (structural, with
    `E := Tensor ℝ I`; `lincomb` lemma), fixed-step solution states are `rkStepSpec` iterates
    (driver theorem), so `globalError_le` applies to `ODE.solve` results.
-6. Tests `SciLeanRebornTests/ODE.lean` (reference `reference/ode.py`, SciPy `solve_ivp` DOP853 at
+6. Tests `SciLeanTests/ODE.lean` (reference `reference/ode.py`, SciPy `solve_ivp` DOP853 at
    `rtol = atol = 1e-13`): `x' = −x` vs `e^{−t}`; observed orders on `x' = −x` and the harmonic
    oscillator (error ratio when halving `h` within 10% of `2ᵖ`, `p = 1, 2, 2, 4`); Lotka–Volterra
    `x' = 1.5x − xy, y' = −3y + xy`, `(1, 1)`, `t = 10` → `(1.0263447675750297, 0.9096910781362731)`
@@ -453,17 +453,17 @@ recorded in Findings from the measurements.
 
 Design §5.5 (adaptive). `DP5` becomes the default explicit method.
 
-1. `SciLeanReborn/ODE/StepControl.lean`: error norm `wrmsNorm opts.tol` (Phase 2), PI controller
+1. `SciLean/ODE/StepControl.lean`: error norm `wrmsNorm opts.tol` (Phase 2), PI controller
    (`β₁ = 0.7/p`, `β₂ = 0.4/p` Hairer–Wanner IV.2), `safety`, `facMin`, `facMax`, `dtMax`,
    initial step selection (Hairer–Nørsett–Wanner II.4 algorithm), step rejection.
-2. `SciLeanReborn/ODE/Adaptive.lean`: `BS3`, `DP5` (FSAL) as `Iteration`s whose state holds `t`,
+2. `SciLean/ODE/Adaptive.lean`: `BS3`, `DP5` (FSAL) as `Iteration`s whose state holds `t`,
    `x`, `f(t, x)`, `h`, previous error, stage buffer, the growing `ODESolution` and `Stats`;
    `stepTooSmall` when `h < dtMin` (or below `eps·|t|`); `nonFinite` via the GAP(N5) check;
    `saveAt` times filled from dense output.
-3. `SciLeanReborn/ODE/DenseOutput.lean`: cubic Hermite dense output from `(tᵢ, xᵢ, fᵢ)`
+3. `SciLean/ODE/DenseOutput.lean`: cubic Hermite dense output from `(tᵢ, xᵢ, fᵢ)`
    (Phase 5 `CubicHermite`), DP5's 4th-order continuous extension from stored stages;
    `instance : Interp1D (ODESolution R I) R (Tensor R I)` (`eval`, `deriv`, `integral`).
-4. `SciLeanReborn/ODE/Events.lean`: `ContinuousEvent R I` (`g : R → Tensor R I → R`,
+4. `SciLean/ODE/Events.lean`: `ContinuousEvent R I` (`g : R → Tensor R I → R`,
    `terminal : Bool`, direction); after each accepted step, sign change of `g` → locate the time by
    `Roots.findZero` with `Brent` on `t ↦ g t (dense t)`; terminal events end the solve
    (`success`), others are recorded in `ODESolution.events`.
@@ -487,14 +487,14 @@ Exit criterion: builds and tests pass; the theorems of item 5 are proved; `ODESo
 
 Design §5.5 (implicit). Uses Phase 4 (`SimplifiedNewton`) and Phase 2 (LU).
 
-1. `SciLeanReborn/ODE/Implicit.lean`: `BackwardEuler NL`, `Trapezoid NL`, `ImplicitMidpoint NL`
+1. `SciLean/ODE/Implicit.lean`: `BackwardEuler NL`, `Trapezoid NL`, `ImplicitMidpoint NL`
    (fixed or adaptive with step-doubling / embedded estimates where cheap), `SDIRK2 NL`
    (L-stable, `γ = 1 − 1/√2`, embedded first-order estimate); Jacobian from `JacODEProblem.jac`
    or finite differences (`JacFn.ofForwardDiff`); one LU of `I − hγJ` per step, reused by all
    stages and all Newton iterations; Jacobian reused across steps while Newton converges fast
    (Hairer's strategy simplified: recompute after a rejected step or slow convergence); Newton
    failure → reject the step and halve `h`.
-2. `SciLeanReborn/ODE/Internal/Spec/Implicit.lean`: `backwardEulerStepSpec` (fixed point of
+2. `SciLean/ODE/Internal/Spec/Implicit.lean`: `backwardEulerStepSpec` (fixed point of
    `y ↦ x + h • f (t+h) y` for `h·L < 1`, via `ContractingWith.fixedPoint`), likewise the
    trapezoid/midpoint/SDIRK stage specs; `implicit_step_near_spec`: a `y` with stage residual
    `≤ r` is within `r/(1 − hL)` of the spec step (proved); stability functions of the four
@@ -518,22 +518,22 @@ stated tolerances and step counts.
 
 Design §5.6 (line searches, univariate). Ports the ideas of SciLean's `Optimjl/LinerSearches`.
 
-1. `SciLeanReborn/Optimization/LineSearch.lean`: class `LineSearch LS R`, `LineSearchResult R`;
+1. `SciLean/Optimization/LineSearch.lean`: class `LineSearch LS R`, `LineSearchResult R`;
    `BackTracking` (Armijo with quadratic first then cubic interpolation, safeguards `ρLo/ρHi`,
    as LineSearches.jl `BackTracking`, port of SciLean `BackTracking.lean` without `panic!`),
    `StrongWolfe` (Nocedal–Wright Algorithms 3.5/3.6: bracketing phase and `zoom` with
    `cubicHermiteMin` from Phase 5, bisection safeguard), initial step policies `InitialStatic`,
    `InitialPrevious`.
-2. `SciLeanReborn/Optimization/Univariate.lean`: `GoldenSection`, `BrentMin` (Brent 1973 ch. 5:
+2. `SciLean/Optimization/Univariate.lean`: `GoldenSection`, `BrentMin` (Brent 1973 ch. 5:
    golden section + parabolic interpolation, sharing the bracket state and tolerance tests with
    `Roots.Brent`), `Optim.minimize1D (f : R → R) (a b : R) (alg) (opts)`.
-3. `SciLeanReborn/Optimization/Internal/Spec/LineSearch.lean`: `Armijo φ c₁ α`, `StrongWolfeCond φ c₁ c₂ α`;
+3. `SciLean/Optimization/Internal/Spec/LineSearch.lean`: `Armijo φ c₁ α`, `StrongWolfeCond φ c₁ c₂ α`;
    theorems: `BackTracking` result with `ok = true` satisfies `Armijo` and `StrongWolfe` with
    `ok = true` satisfies `StrongWolfeCond` (at `ℝ`, from the acceptance tests); existence of
    strong-Wolfe steps for `C¹` `φ` bounded below with `φ'(0) < 0` and `0 < c₁ < c₂ < 1` (proved;
    Nocedal–Wright Lemma 3.1); `cubicHermiteMin` returns a minimizer of the Hermite cubic on the
    interval (proved). `BrentMin`: the bracket invariant (`f x ≤ f a, f b`) (proved).
-4. Tests `SciLeanRebornTests/LineSearch.lean`: `φ(α) = (α − 2)²` from `α₀ = 1`; the Moré–Thuente
+4. Tests `SciLeanTests/LineSearch.lean`: `φ(α) = (α − 2)²` from `α₀ = 1`; the Moré–Thuente
    (1994) test functions 1–3 (`φ(α) = −α/(α² + β)` with `β = 2`; `φ(α) = (α + β)⁵ − 2(α + β)⁴`
    with `β = 0.004`; the wiggly function with `β = 0.01, l = 39`) with `c₁ = 1e-3`, `c₂ = 0.1`:
    result satisfies strong Wolfe, evaluation counts recorded vs the paper's tables;
@@ -546,17 +546,17 @@ Exit criterion: builds and tests pass; theorems of item 3 proved.
 
 Design §5.6. Entry point `Optim.minimize`; default `LBFGS StrongWolfe`.
 
-1. `SciLeanReborn/Optimization/Problem.lean`: `OptimProblem R I`, `OptimOptions R`,
+1. `SciLean/Optimization/Problem.lean`: `OptimProblem R I`, `OptimOptions R`,
    `OptimSolution R I` (design §5.6); convergence assessment shared by all methods
    (`x/f/g` flags, `successiveFTol`, `allowFIncrease`, as Optim.jl `assess_convergence`);
    `Optim.minimize`, `Optim.minimizeM`; state summaries for traces.
-2. `SciLeanReborn/Optimization/GradientDescent.lean`, `BFGS.lean` (dense inverse Hessian
+2. `SciLean/Optimization/GradientDescent.lean`, `BFGS.lean` (dense inverse Hessian
    `R^[n, n]`, update skipped when `yᵀs ≤ eps`), `LBFGS.lean` (ring buffers `S, Y : R^[m, n]`,
    two-loop recursion with initial scaling `γ = sᵀy/yᵀy`, reset on failure), `Newton.lean`
    (`HessObjective`, LU, fallback to gradient step when not a descent direction),
    `NelderMead.lean` (Gao–Han adaptive parameters, `Objective` only), each an `Iteration` +
    `Algorithm` instance parameterized by its line search.
-3. `SciLeanReborn/Optimization/Internal/Spec/*.lean`: `IsMinOn`/stationarity targets; `gdStepSpec`,
+3. `SciLean/Optimization/Internal/Spec/*.lean`: `IsMinOn`/stationarity targets; `gdStepSpec`,
    `bfgsUpdateSpec` (inverse-Hessian form), `lbfgsTwoLoopSpec`; theorems: descent lemma for
    `L`-smooth `f`; gradient descent with Armijo backtracking on `L`-smooth, bounded-below `f`:
    `∑ ‖∇f xₖ‖² < ∞` and `liminf ‖∇f xₖ‖ = 0` (proved); `bfgsUpdateSpec` preserves
@@ -565,7 +565,7 @@ Design §5.6. Entry point `Optim.minimize`; default `LBFGS StrongWolfe`.
    too long, with a test against the dense BFGS at `m ≥ k`); Newton step `= −(∇²f)⁻¹∇f` (via LU).
 4. Transfer at `ℝ`: each method's step = its spec step (structural + coordinate transfer,
    `DiffObjective.Lawful`), so the results are iterates of the specs (driver theorem).
-5. Tests `SciLeanRebornTests/Optimization.lean` (reference: closed forms; Optim.jl
+5. Tests `SciLeanTests/Optimization.lean` (reference: closed forms; Optim.jl
    `UnconstrainedProblems` starting points): Rosenbrock from `(−1.2, 1)` → `(1, 1)` (all
    gradient methods, `gtol = 1e-8`; record iterations and evaluations, compare with Optim.jl's
    documented L-BFGS run of ~30–40 iterations); Beale from `(1, 1)` → `(3, 0.5)`; Himmelblau from
@@ -583,23 +583,23 @@ named `Prop` with its test); benchmark recorded.
 
 Design §7. Prepares NumLeanAD without depending on it.
 
-1. `SciLeanReborn/ODE/Sensitivity.lean`: `ParamODEProblem R I P` (design §5.5) and
+1. `SciLean/ODE/Sensitivity.lean`: `ParamODEProblem R I P` (design §5.5) and
    `ParamODEProblem.forwardSensitivity (p) (θ : Tensor R P) : ODEProblem R (Fin (nP + 1) × I)`
    (row 0 = state, rows `1…nP` = `∂x/∂θⱼ`), RHS `S' = ∂ₓf · S + ∂_θf` with one GEMM;
    `ODESolution.sensitivities` accessor; works with every method (explicit and implicit; the
    augmented Jacobian is block lower triangular, documented).
-2. `SciLeanReborn/ODE/Internal/Spec/Sensitivity.lean`: the sensitivity equation spec; theorem: the
+2. `SciLean/ODE/Internal/Spec/Sensitivity.lean`: the sensitivity equation spec; theorem: the
    augmented RHS at `ℝ` equals the spec RHS (transfer); `SensitivityEquation` (if the solution
    family is differentiable in `θ`, its derivative solves the sensitivity ODE) proved if Mathlib's
    ODE uniqueness + differentiability under the integral suffice, otherwise named `Prop`.
-3. `SciLeanReborn/Core/Spec/SolutionDerivatives.lean`: derivative rules of solution maps, as
+3. `SciLean/Core/Spec/SolutionDerivatives.lean`: derivative rules of solution maps, as
    theorems where Mathlib has the tool, named `Prop`s otherwise: implicit differentiation of a
    root (`HasStrictFDerivAt.implicitFunction`), derivative of a parameter integral
    (`hasDerivAt_integral_of_dominated_loc_of_deriv_le`), envelope theorem for minima.
-4. `SciLeanReborn/Core/Oracle.lean` docs + `SciLeanReborn/Core/Spec/Oracle.lean`: the bridge
+4. `SciLean/Core/Oracle.lean` docs + `SciLean/Core/Spec/Oracle.lean`: the bridge
    statements NumLeanAD will use, stated against Mathlib only (e.g. `HasFDerivAt` of the
    value-gradient pair ⇒ `DiffObjective.Lawful`), so NumLeanAD's relations need one lemma each.
-5. Tests `SciLeanRebornTests/Sensitivity.lean`: `x' = −θx`, `x(0) = 1`: `∂x/∂θ = −t e^{−θt}`
+5. Tests `SciLeanTests/Sensitivity.lean`: `x' = −θx`, `x(0) = 1`: `∂x/∂θ = −t e^{−θt}`
    (closed form) to `1e-8`; Lotka–Volterra sensitivities w.r.t. `(α, β, γ, δ)` against central
    finite differences of the solution (`h = 1e-6`, relative `1e-6`); a root `x(θ)` of
    `x³ − θ = 0`: implicit derivative `1/(3x²)` matches finite differences.
@@ -612,7 +612,7 @@ allowed there.
 Combines ODE solving, dense output, interpolation, quadrature, sensitivities and optimization
 (design §6), as a user would write it.
 
-1. `SciLeanReborn/Examples/ParameterFit.lean`: Lotka–Volterra with `θ = (α, β, γ, δ)`, true
+1. `SciLean/Examples/ParameterFit.lean`: Lotka–Volterra with `θ = (α, β, γ, δ)`, true
    `θ* = (1.5, 1, 3, 1)`, `x(0) = (1, 1)`, `t ∈ [0, 10]`. Data: the solution at `θ*` sampled at 21
    equispaced times (deterministic, optionally perturbed by a fixed pseudo-random noise of size
    `1e-3`), represented by a `CubicSpline` per component (`d(t)`). Loss
@@ -629,7 +629,7 @@ Combines ODE solving, dense output, interpolation, quadrature, sensitivities and
    the dense output (driver + transfer theorems). Any remaining gap between "computed" and
    "exact" is stated explicitly in the module docstring (discretization errors, estimate
    reliability), not hidden.
-4. Tests `SciLeanRebornTests/ParameterFit.lean`: noise-free data: recovered `θ` within `1e-4` of
+4. Tests `SciLeanTests/ParameterFit.lean`: noise-free data: recovered `θ` within `1e-4` of
    `θ*`; noisy data: within `1e-2` and equal (to `1e-6`) to the SciPy reference fit
    (`reference/param_fit.py`: `solve_ivp` DOP853 + `scipy.integrate.quad_vec` + `L-BFGS-B` with the
    same loss); the gradient oracle vs central finite differences of `L` (relative `1e-5`).
