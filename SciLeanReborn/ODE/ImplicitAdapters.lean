@@ -35,6 +35,14 @@ namespace SciLeanReborn.ODE
 
 open NumLean
 
+variable {R Rs : Type} [RealModelOps R Rs]
+
+section Dense
+
+-- `StageSolver.dense` keeps `[HasFlatRepr X Rs n]` inline: a `def` includes a section instance
+-- variable only if its body uses it, and the body is a `sorry` skeleton.
+variable {X : Type} {n : ℕ}
+
 /-- The **dense** stage solver, on any state with flat storage `[HasFlatRepr X Rs n]` (module
 docstring: the choice and its price, gap N25: the Jacobian is typed by the flat length, `nI * 1` at
 `R^[I]`). `jac t x` is the Jacobian `∂f/∂x (t, x)` in the flat components, `R^[n, n]`; `mass v dst`
@@ -51,10 +59,16 @@ GAP(N18): the test should be `|pivot| ≤ machinePrec · ‖W‖`). `solve st r 
 ignored (the solve is direct); without a factorization it returns `dst` unchanged with `breakdown`.
 The factorization is reused by every stage and Newton iteration until the next `jacobian` or
 `factor`. -/
-def StageSolver.dense {R Rs : Type} [RealModelOps R Rs] {X : Type} {n : ℕ} [HasFlatRepr X Rs n]
-    (jac : R → X → R^[n, n]) (mass : X → X → X := fun v _ => v) :
+def StageSolver.dense [HasFlatRepr X Rs n] (jac : R → X → R^[n, n]) (mass : X → X → X := fun v _ => v) :
     StageSolver R X (R^[n, n] × Option (SciLeanReborn.LinearAlgebra.LU R (Fin n))) :=
   sorry
+
+end Dense
+
+section Krylov
+
+-- As for `StageSolver.dense`, the instance binders stay inline.
+variable {X : Type}
 
 /-- The **Krylov** (matrix-free) stage solver, in place, on any `X` with the binders of GMRES
 (`[Inner R X]`: the Krylov scalar is the real `R`). `jvp t x v dst` writes `J(t, x) v` into `dst`,
@@ -71,13 +85,14 @@ Hilbert norm `√⟪v, v⟫` of `Inner R X`, which is the contract of `StageSolv
 with `rnorm`: the method assumes `rnorm v = √⟪v, v⟫` on `X`, i.e. `LawfulRNormInner ℝ X` (at `ℝ`; at
 `Float` the analogue), which holds at `R^[I]`, products and `Complex64^[I]` over `Float`. No `RNorm`
 binder is needed here, but with a different `RNorm` on `X` the solver's `tol` is measured in another
-norm than the solver's own error tests. The forcing is therefore the solver's `tol ≤ cfg.linearRtol`; an Eisenstat–Walker choice per
-Newton iteration would be a smaller `tol` passed by the solver. GMRES's status (`converged`,
-`maxIter`, `breakdown`) is returned as is. -/
-def StageSolver.krylov {R Rs : Type} [RealModelOps R Rs] {X : Type} [AddGroupOps X] [SMul R X]
-    [Axpy R X] [Inner R X] [CopyInto X] (jvp : R → X → X → X → X) (maxIter : ℕ)
+norm than the solver's own error tests. The forcing is therefore the solver's
+`tol ≤ cfg.linearRtol`; an Eisenstat–Walker choice per Newton iteration would be a smaller `tol`
+passed by the solver. GMRES's status (`converged`, `maxIter`, `breakdown`) is returned as is. -/
+def StageSolver.krylov [AddGroupOps X] [SMul R X] [Axpy R X] [Inner R X] [CopyInto X] (jvp : R → X → X → X → X) (maxIter : ℕ)
     (mass : X → X → X := fun v _ => v) (prec : R → X → R → X → X → X := fun _ _ _ r _ => r)
     (restart : ℕ := 20) : StageSolver R X (R × X × R) :=
   sorry
+
+end Krylov
 
 end SciLeanReborn.ODE

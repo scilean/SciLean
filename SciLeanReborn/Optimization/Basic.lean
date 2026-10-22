@@ -27,6 +27,10 @@ variable {R : Type} {Rs : Type} [RealModelOps R Rs]
 
 variable {I : Type} {nI : ℕ} [IndexType I nI]
 
+section NumLeanOps
+
+variable {X : Type} [AddGroupOps X] [SMul R X] [Axpy R X] [Inner R X] [RNorm X R]
+
 /-- Minimize `f` from `x0` with a first-order method. `fg x = (f x, ∇f x)`, `∇f x : X` the
 gradient for the inner product of `Inner R X` (the Riesz representative of the derivative), so `X`
 is a vector space with only `AddGroupOps`, `SMul`, `Axpy`, `Inner` and `RNorm`: `R^[I]`, products,
@@ -62,9 +66,10 @@ gives `.lineSearchFailed` and keeps the current point; (4) otherwise the step is
 (`iterations + 1`), and `.converged` follows if `0 < ftol ∧ |f' - f| ≤ ftol * (1 + |f'|)` or
 `0 < xtol ∧ ‖x' - x‖ ≤ xtol * (1 + ‖x'‖)`. The result is the current point with `f` from its stored
 oracle output, `iterations` = accepted steps and `evals` = oracle calls (`1` plus all trials). -/
-def minimize {X : Type} [AddGroupOps X] [SMul R X] [Axpy R X] [Inner R X] [RNorm X R]
-    (fg : X → R × X) (x0 : X) (method : Method R := .lbfgs) (cfg : Config R := {}) :
+def minimize (fg : X → R × X) (x0 : X) (method : Method R := .lbfgs) (cfg : Config R := {}) :
     Result R X := Impl.Optim.minimize fg x0 method cfg
+
+end NumLeanOps
 
 /-- BFGS with a dense inverse-Hessian approximation `H : R^[I, I]` (`O(n²)` memory) and the line
 search `ls` (default strong Wolfe, which gives the positive curvature BFGS needs), at `R^[I]`: the

@@ -28,13 +28,18 @@ namespace Rule
 
 variable {n : ℕ}
 
+section Apply
+
+variable {Y : Type} [AddGroupOps Y] [SMul R Y]
+
 /-- Apply the rule on `[a, b]`: `(b - a)/2 • ∑ i, wᵢ • f ((a + b)/2 + (b - a)/2 * xᵢ)`. -/
-def apply {Y : Type} [AddGroupOps Y] [SMul R Y] (r : Rule R n) (f : R → Y) (a b : R) :
-    Y := Impl.Quad.Rule.apply r f a b
+def apply (r : Rule R n) (f : R → Y) (a b : R) : Y := Impl.Quad.Rule.apply r f a b
 
 /-- Composite rule: `[a, b]` split into `m` equal subintervals, the rule applied on each. -/
-def composite {Y : Type} [AddGroupOps Y] [SMul R Y] (r : Rule R n) (m : ℕ) (f : R → Y) (a b : R) :
-    Y := Impl.Quad.Rule.composite r m f a b
+def composite (r : Rule R n) (m : ℕ) (f : R → Y) (a b : R) : Y :=
+  Impl.Quad.Rule.composite r m f a b
+
+end Apply
 
 /-- `n`-point Gauss–Legendre rule with an a posteriori check of tolerance `δ`.
 * Each node is found by Newton's method on the Legendre polynomial `Pₙ` (three-term recurrence)
@@ -68,17 +73,22 @@ end Rule
 
 /-! ## Adaptive integration -/
 
+section Integrate
+
+variable {Y : Type} [AddGroupOps Y] [SMul R Y] [RNorm Y R]
+
 /-- Adaptive Gauss–Kronrod integration of `f` over `[a, b]` (`a > b` flips the sign). The
 subinterval with the largest error estimate is bisected until the total estimate meets the
 tolerance. -/
-def integrate {Y : Type} [AddGroupOps Y] [SMul R Y] [RNorm Y R] (f : R → Y) (a b : R) (cfg : Config R := {}) :
-    Result R Y := Impl.Quad.integrate f a b cfg
+def integrate (f : R → Y) (a b : R) (cfg : Config R := {}) : Result R Y :=
+  Impl.Quad.integrate f a b cfg
 
 /-- Integrate over a possibly unbounded interval. Half-lines use `x = a + t/(1 - t)` on
 `[0, 1)`, the whole line uses `x = t/(1 - t²)` on `(-1, 1)`; then `integrate`. The integrand
 must decay fast enough for the transformed integrand to be integrable near the endpoints. -/
-def integrateOn {Y : Type} [AddGroupOps Y] [SMul R Y] [RNorm Y R] (f : R → Y) (d : Interval R)
-    (cfg : Config R := {}) :
-    Result R Y := Impl.Quad.integrateOn f d cfg
+def integrateOn (f : R → Y) (d : Interval R) (cfg : Config R := {}) : Result R Y :=
+  Impl.Quad.integrateOn f d cfg
+
+end Integrate
 
 end SciLeanReborn.Quad

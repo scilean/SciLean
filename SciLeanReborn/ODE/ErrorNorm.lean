@@ -39,23 +39,32 @@ with flat storage. A state without flat storage has no default and passes its no
 class ErrorNorm.Default (R X : Type) {Rs : Type} [RealModelOps R Rs] where
   norm : ErrorNorm R X
 
+section Flat
+
+variable {R Rs : Type} [RealModelOps R Rs] {X : Type} {n : ℕ} [HasFlatRepr X Rs n]
+
 /-- Component-wise weighted RMS norm: `√(1/n ∑ᵢ (eᵢ / (atol + rtol * max |xᵢ| |xNewᵢ|))²)` over
 the `n` flat components (`0` for `n = 0`), the norm of the library at `R^[I]` (`n = nI`). -/
-def ErrorNorm.wrms {R Rs : Type} [RealModelOps R Rs] {X : Type} {n : ℕ} [HasFlatRepr X Rs n] :
-    ErrorNorm R X where
+def ErrorNorm.wrms : ErrorNorm R X where
   eval rtol atol x xNew e := Impl.ODE.wrmsNorm rtol atol x xNew e
+
+instance instDefaultOfHasFlatRepr : ErrorNorm.Default R X := ⟨ErrorNorm.wrms⟩
+
+end Flat
+
+section Normwise
+
+variable {R Rs : Type} [RealModelOps R Rs] {X : Type} [RNorm X R]
 
 /-- Normwise error norm: `rnorm e / (atol + rtol * max (rnorm x) (rnorm xNew))`, for any state with
 an `RNorm`. A different norm is attached to a state by a type synonym with its own `RNorm` (and
 Mathlib `Norm`) instance. At `R^[I]`, `rnorm` is the Euclidean norm, not RMS: the test depends on
 the dimension (it is `√n` times the RMS one), unlike `wrms`, so the same `rtol`/`atol` mean something
 different. It is never chosen implicitly: pass `errNorm := ErrorNorm.normwise` or your own. -/
-def ErrorNorm.normwise {R Rs : Type} [RealModelOps R Rs] {X : Type} [RNorm X R] :
-    ErrorNorm R X where
+def ErrorNorm.normwise : ErrorNorm R X where
   eval rtol atol x xNew e :=
     RNorm.rnorm e / (atol + rtol * rmax (RNorm.rnorm x) (RNorm.rnorm xNew))
 
-instance {R Rs : Type} [RealModelOps R Rs] {X : Type} {n : ℕ} [HasFlatRepr X Rs n] :
-    ErrorNorm.Default R X := ⟨ErrorNorm.wrms⟩
+end Normwise
 
 end SciLeanReborn.ODE

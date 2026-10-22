@@ -79,6 +79,12 @@ def jacobian {k : ℕ} (f : R^[I] → R^[J]) (x : R^[I])
     (step : Option R := none) : R^[J, I] :=
   Impl.FinDiff.Derivatives.jacobian f x s step
 
+section Jvp
+
+-- `AddGroupOps X` and `SMul R X` stay inline in `jvp` and `jvpInPlace`: a `def` includes a section
+-- instance variable only if its body uses it, and the Impl needs neither.
+variable {X : Type} [Axpy R X] [RNorm X R] {Y : Type} [AddGroupOps Y] [SMul R Y] [Axpy R Y]
+
 /-- The Jacobian-vector product `Df(x) v` of `f : X → Y`, by a directional difference with a
 first-derivative stencil `s` (`s.derivative = 1`; default `forward1`): the derivative at `0` of
 `t ↦ f (x + t v)` by `s`, `(∑ₗ wₗ f (x + (oₗ h) • v)) / h`, where `x + c • v` is `axpy c v x` and
@@ -92,11 +98,14 @@ term, `copyInto` of it into the accumulator: the value is the sum from `0`), the
 caller's known value of `f x`; with `none`, `f x` is evaluated once, and only if `0` is an offset.
 So `forward1` costs one evaluation of `f` with `fx = some (f x)` and two without, and `central2`
 two. The value is the same either way (bitwise at `Float`). -/
-def jvp {k : ℕ} {X : Type} [AddGroupOps X] [SMul R X] [Axpy R X] [RNorm X R] {Y : Type}
-    [AddGroupOps Y] [SMul R Y] [Axpy R Y] (f : X → Y) (x v : X)
+def jvp {k : ℕ} [AddGroupOps X] [SMul R X] (f : X → Y) (x v : X)
     (s : Stencil R k := by exact SciLeanReborn.FinDiff.Stencil.forward1)
     (step : Option R := none) (fx : Option Y := none) : Y :=
   Impl.FinDiff.Derivatives.jvp f x v s step fx
+
+section CopyInto
+
+variable [CopyInto X] [CopyInto Y]
 
 /-- `jvp` for an in-place `f`, destination-passing: `f y b` returns `f y` written into the buffer
 `b`. The caller owns the buffers and passes them once: `xs` (the shifted point `x + (oₗ h) • v`,
@@ -105,12 +114,15 @@ def jvp {k : ℕ} {X : Type} [AddGroupOps X] [SMul R X] [Axpy R X] [RNorm X R] {
 is returned as the result). Their contents on entry do not matter, and nothing is allocated but by
 `f`, so that `newtonKrylovInPlace` allocates nothing per product. The value is that of `jvp`
 (`jvpInPlace_eq`). -/
-def jvpInPlace {k : ℕ} {X : Type} [AddGroupOps X] [SMul R X] [Axpy R X] [RNorm X R] [CopyInto X]
-    {Y : Type} [AddGroupOps Y] [SMul R Y] [Axpy R Y] [CopyInto Y] (f : X → Y → Y)
+def jvpInPlace {k : ℕ} [AddGroupOps X] [SMul R X] (f : X → Y → Y)
     (x v xs : X) (fxb w dst : Y)
     (s : Stencil R k := by exact SciLeanReborn.FinDiff.Stencil.forward1)
     (step : Option R := none) (fx : Option Y := none) : Y :=
   Impl.FinDiff.Derivatives.jvpInPlace f x v xs fxb w dst s step fx
+
+end CopyInto
+
+end Jvp
 
 /-- The Hessian of `f : R^[I] → R` at `x`, the symmetric matrix with `[i, j] = ∂²f/∂xᵢ∂xⱼ`, by
 central second differences: `Stencil.secondCentral2` applied to `f` along the coordinate `i` on

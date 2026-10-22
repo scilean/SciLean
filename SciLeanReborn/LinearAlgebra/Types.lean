@@ -203,10 +203,16 @@ structure KrylovConfig (R : Type) {Rs : Type} [RealModelOps R Rs] where
   /-- Maximum number of iterations; no default. -/
   maxIter : ℕ
 
+section Defaults
+
+variable {R Rs : Type} [RealModelOps R Rs]
+
 /-- The configuration of the former default at dimension `n`: `maxIter := 10 * n`, SciPy's
 tolerances. -/
-def KrylovConfig.ofDim {R Rs : Type} [RealModelOps R Rs] (n : ℕ) : KrylovConfig R :=
+def KrylovConfig.ofDim (n : ℕ) : KrylovConfig R :=
   { maxIter := 10 * n }
+
+end Defaults
 
 /-- The result of a Krylov solver. `X` is any state type. -/
 structure Result (R X : Type) where

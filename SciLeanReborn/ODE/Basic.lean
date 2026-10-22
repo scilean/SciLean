@@ -113,12 +113,16 @@ def solveUntil (f : R → X → X) (t0 t1 : R) (x0 : X) (g : R → X → R)
     Result R X :=
   Impl.ODE.solveUntil f t0 t1 x0 g method cfg errNorm
 
+section CopyInto
+
+variable [CopyInto X]
+
 /-- Final-state `solve`: the same step sequence, but only the final time, state, status and the
 counts are returned, in memory `O(state)`. `f t x dx` returns `f t x` written into the scratch
 buffer `dx`, which the solver owns: it allocates its buffers once (one per stage, one for the stage
 argument, one for the error estimate), and `x0` is consumed, so its buffer becomes the state.
 The error test is `errNorm`, as in `solve`. -/
-def solveFinalInPlace [CopyInto X] (f : R → X → X → X) (t0 t1 : R) (x0 : X)
+def solveFinalInPlace (f : R → X → X → X) (t0 t1 : R) (x0 : X)
     (method : Method R := .dopri5) (cfg : Config R := {})
     (errNorm : ErrorNorm R X := by exact SciLeanReborn.ODE.ErrorNorm.Default.norm) :
     FinalResult R X :=
@@ -128,7 +132,7 @@ def solveFinalInPlace [CopyInto X] (f : R → X → X → X) (t0 t1 : R) (x0 : X
 into the scratch buffer `dx`, which the solver owns. The buffers (one per stage, one for the stage
 argument) are allocated once and `x0` is consumed, so its buffer becomes the state: memory
 `O(state)`, whatever `steps` is. -/
-def solveFixedFinalInPlace [CopyInto X] (f : R → X → X → X) (t0 t1 : R) (x0 : X) (steps : ℕ)
+def solveFixedFinalInPlace (f : R → X → X → X) (t0 t1 : R) (x0 : X) (steps : ℕ)
     (method : Method R := .rk4) : FinalResult R X :=
   Impl.ODE.solveFixedFinalInPlace f t0 t1 x0 steps method
 
@@ -136,7 +140,7 @@ def solveFixedFinalInPlace [CopyInto X] (f : R → X → X → X) (t0 t1 : R) (x
 into the scratch buffer `dx`, which the solver owns. The buffers (one per stage, one for the stage
 argument, one for the error estimate) are allocated once and `x0` is consumed, so its buffer
 becomes the state: memory `O(state)`. The error test is `errNorm`, as in `solve`. -/
-def solveUntilFinalInPlace [CopyInto X] (f : R → X → X → X) (t0 t1 : R) (x0 : X)
+def solveUntilFinalInPlace (f : R → X → X → X) (t0 t1 : R) (x0 : X)
     (g : R → X → R) (method : Method R := .dopri5) (cfg : Config R := {})
     (errNorm : ErrorNorm R X := by exact SciLeanReborn.ODE.ErrorNorm.Default.norm) :
     FinalResult R X :=
@@ -144,22 +148,24 @@ def solveUntilFinalInPlace [CopyInto X] (f : R → X → X → X) (t0 t1 : R) (x
 
 /-- Final-state `solve` for a pure right-hand side, defined from `solveFinalInPlace` (which
 ignores `dx`): the same step sequence as `solve`, without the arrays. -/
-def solveFinal [CopyInto X] (f : R → X → X) (t0 t1 : R) (x0 : X) (method : Method R := .dopri5)
+def solveFinal (f : R → X → X) (t0 t1 : R) (x0 : X) (method : Method R := .dopri5)
     (cfg : Config R := {})
     (errNorm : ErrorNorm R X := by exact SciLeanReborn.ODE.ErrorNorm.Default.norm) :
     FinalResult R X :=
   solveFinalInPlace (fun t x _ => f t x) t0 t1 x0 method cfg errNorm
 
 /-- Final-state `solveFixed`: the same steps as `solveFixed`, without the arrays. -/
-def solveFixedFinal [CopyInto X] (f : R → X → X) (t0 t1 : R) (x0 : X) (steps : ℕ)
+def solveFixedFinal (f : R → X → X) (t0 t1 : R) (x0 : X) (steps : ℕ)
     (method : Method R := .rk4) : FinalResult R X :=
   solveFixedFinalInPlace (fun t x _ => f t x) t0 t1 x0 steps method
 
 /-- Final-state `solveUntil`: the same steps and event as `solveUntil`, without the arrays. -/
-def solveUntilFinal [CopyInto X] (f : R → X → X) (t0 t1 : R) (x0 : X) (g : R → X → R)
+def solveUntilFinal (f : R → X → X) (t0 t1 : R) (x0 : X) (g : R → X → R)
     (method : Method R := .dopri5) (cfg : Config R := {})
     (errNorm : ErrorNorm R X := by exact SciLeanReborn.ODE.ErrorNorm.Default.norm) :
     FinalResult R X :=
   solveUntilFinalInPlace (fun t x _ => f t x) t0 t1 x0 g method cfg errNorm
+
+end CopyInto
 
 end SciLeanReborn.ODE

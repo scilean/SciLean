@@ -34,6 +34,12 @@ open NumLean
 
 variable {R : Type} {Rs : Type} [RealModelOps R Rs]
 
+section NumLeanOps
+
+-- A `def` includes a section instance variable only if its body uses it, and the body here is a
+-- `sorry` skeleton: the instance binders stay inline so that the signature is the contract.
+variable {X : Type}
+
 /-- Newton–Krylov for `F x = 0`, in place, from `x0` (Brown–Saad inexact Newton with a
 line search; Eisenstat–Walker, *Choosing the forcing terms in an inexact Newton method*, SIAM J.
 Sci. Comput. 17 (1996) — the formulas below are from memory and unchecked against the paper).
@@ -92,8 +98,8 @@ failures are statuses.
 Hessenberg matrix and the work vectors), allocated once, each filled by `CopyInto.copyInto`; memory
 `O(restart · n)`. Cost per iteration: at most `innerMaxIter` JVPs and `maxBacktracks + 1`
 evaluations of `F`, and `O(restart · n)` per GMRES step. -/
-def newtonKrylovInPlace {R Rs : Type} [RealModelOps R Rs] {X : Type} [AddGroupOps X] [SMul R X]
-    [Axpy R X] [Inner R X] [RNorm X R] [CopyInto X] (F : X → X → X) (x0 : X)
+def newtonKrylovInPlace [AddGroupOps X] [SMul R X] [Axpy R X] [Inner R X] [RNorm X R] [CopyInto X]
+    (F : X → X → X) (x0 : X)
     (jvp : Option (X → X → X → X) := none) (cfg : NewtonKrylov.Config R := {})
     (M : X → X → X := fun r _ => r) : NewtonKrylov.Result R X :=
   sorry
@@ -104,10 +110,12 @@ def newtonKrylovInPlace {R Rs : Type} [RealModelOps R Rs] {X : Type} [AddGroupOp
 `jvp = none` are those of `newtonKrylovInPlace`, and so is the assumption on `X`:
 `rnorm v = √⟪v, v⟫`, i.e. `LawfulRNormInner ℝ X` (at `Float` the analogue); with a different `RNorm`
 the stopping tests mix two norms. -/
-def newtonKrylov {R Rs : Type} [RealModelOps R Rs] {X : Type} [AddGroupOps X] [SMul R X]
-    [Axpy R X] [Inner R X] [RNorm X R] [CopyInto X] (F : X → X) (x0 : X)
+def newtonKrylov [AddGroupOps X] [SMul R X] [Axpy R X] [Inner R X] [RNorm X R] [CopyInto X]
+    (F : X → X) (x0 : X)
     (jvp : Option (X → X → X) := none) (cfg : NewtonKrylov.Config R := {})
     (M : X → X := fun r => r) : NewtonKrylov.Result R X :=
   newtonKrylovInPlace (fun x _ => F x) x0 (jvp.map fun J x v _ => J x v) cfg (fun r _ => M r)
+
+end NumLeanOps
 
 end SciLeanReborn.Roots

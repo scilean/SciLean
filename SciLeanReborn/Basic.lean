@@ -87,13 +87,18 @@ instance : CopyInto (Tensor X I) where
 
 end CopyInto
 
+section Prod
+
+variable {X Y : Type} [CopyInto X] [CopyInto Y]
+
 /-- Products: componentwise. -/
-instance {X Y : Type} [CopyInto X] [CopyInto Y] : CopyInto (X × Y) where
+instance : CopyInto (X × Y) where
   copyInto x dst := (CopyInto.copyInto x.1 dst.1, CopyInto.copyInto x.2 dst.2)
 
-instance {X Y : Type} [CopyInto X] [CopyInto Y] [LawfulCopyInto X] [LawfulCopyInto Y] :
-    LawfulCopyInto (X × Y) where
+instance [LawfulCopyInto X] [LawfulCopyInto Y] : LawfulCopyInto (X × Y) where
   copyInto_eq _ _ := Prod.ext (LawfulCopyInto.copyInto_eq _ _) (LawfulCopyInto.copyInto_eq _ _)
+
+end Prod
 
 /-- `RNorm.rnorm` is a continuous seminorm over `ℝ`: the triangle inequality, absolute
 homogeneity and continuity. A local proposal for NumLean (`GAP(N24)`: no lawful class relates

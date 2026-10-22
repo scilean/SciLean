@@ -191,6 +191,12 @@ end Method
 
 /-! ## One step -/
 
+section Solvers
+
+-- A `def` includes a section instance variable only if its body uses it, and these bodies are
+-- `sorry` skeletons: the instance binders stay inline so that the signatures are the contract.
+variable {X : Type} {σ : Type}
+
 /-- One step of `method` from `(t, x)` with step `h` for `M x' = f t x`, with the oracle `oracle`
 (started from `oracle.init`) and the Newton options of `cfg`; for `bdf` it is the BDF1 step,
 backward Euler (the variable-step BDF2 step needs the history, kept by the solvers). Returns
@@ -259,7 +265,7 @@ residual `ρ(z) = ∑ⱼ<ᵢ aᵢⱼ gⱼ + aᵢᵢ h f (t + cᵢ h) (x + z) - M
 **Counts.** `newtonIters` the iterations of all stages; `jacobians = 1`; `factorizations` the
 `factor` calls; `solves` the `solve` calls; `evals` the evaluations of `f` (one per Newton
 iteration, plus `g₀` of an explicit first stage). Applications of `M` are not counted. -/
-def stepImplicit {X : Type} [AddGroupOps X] [SMul R X] [Axpy R X] {σ : Type} (f : R → X → X)
+def stepImplicit [AddGroupOps X] [SMul R X] [Axpy R X] (f : R → X → X)
     (t h : R) (x : X) (method : ImplicitMethod R) (oracle : StageSolver R X σ)
     (cfg : ImplicitConfig R := {}) (eta : R := 1)
     (errNorm : ErrorNorm R X := by exact ErrorNorm.Default.norm) :
@@ -273,7 +279,7 @@ through `oracle.applyMass` (as in `stepImplicit`), by the simplified
 Newton iteration of `stepImplicit` (its norm, rates, tests, failures and counts) started from the
 predictor, `z⁰ = xpred - x`; `jacobian st t x` once and `factor st (h γ)` once. Returns
 `(res, η)` as `stepImplicit`, with `res.x = x + z` on success. -/
-def stepBDF2 {X : Type} [AddGroupOps X] [SMul R X] [Axpy R X] {σ : Type} (f : R → X → X)
+def stepBDF2 [AddGroupOps X] [SMul R X] [Axpy R X] (f : R → X → X)
     (t h ω : R) (xp x xpred : X) (oracle : StageSolver R X σ) (cfg : ImplicitConfig R := {})
     (eta : R := 1) (errNorm : ErrorNorm R X := by exact ErrorNorm.Default.norm) :
     ImplicitFinalResult R X × R :=
@@ -295,8 +301,8 @@ predictor–corrector difference for `bdf`), step-size control, initial step, Ra
 Newton failures, Jacobian reuse, statuses and counts: module docstring, *Algorithms*, with the
 error test, the Newton norm and the initial step in the error norm `errNorm`. The oracle is an
 argument; the Impl definition is `@[specialize oracle]` (the stiff plan's Phase 2). -/
-def solveImplicitFinalInPlace {X : Type} [AddGroupOps X] [SMul R X] [Axpy R X] [CopyInto X]
-    {σ : Type} (f : R → X → X → X) (t0 t1 : R) (x0 : X) (method : ImplicitMethod R)
+def solveImplicitFinalInPlace [AddGroupOps X] [SMul R X] [Axpy R X] [CopyInto X]
+    (f : R → X → X → X) (t0 t1 : R) (x0 : X) (method : ImplicitMethod R)
     (oracle : StageSolver R X σ) (cfg : ImplicitConfig R := {})
     (errNorm : ErrorNorm R X := by exact ErrorNorm.Default.norm) : ImplicitFinalResult R X :=
   sorry
@@ -308,15 +314,15 @@ rules (*Algorithms*), `bdf` is BDF1 for the first step and BDF2 with `ω = 1` af
 `maxOrder ≥ 2`), and Rannacher startup keeps the grid. A Newton or oracle failure, after one retry
 with a fresh Jacobian if it was reused, stops at the last node with `newtonFailed` or
 `oracleFailed`; otherwise the status is `success`. `steps = 0` returns `x0` at `t0`. -/
-def solveImplicitFixedFinalInPlace {X : Type} [AddGroupOps X] [SMul R X] [Axpy R X]
-    [CopyInto X] {σ : Type} (f : R → X → X → X) (t0 t1 : R) (x0 : X) (steps : ℕ)
+def solveImplicitFixedFinalInPlace [AddGroupOps X] [SMul R X] [Axpy R X]
+    [CopyInto X] (f : R → X → X → X) (t0 t1 : R) (x0 : X) (steps : ℕ)
     (method : ImplicitMethod R) (oracle : StageSolver R X σ) (cfg : ImplicitConfig R := {})
     (errNorm : ErrorNorm R X := by exact ErrorNorm.Default.norm) : ImplicitFinalResult R X :=
   sorry
 
 /-- Final-state adaptive solve for a pure `f`, defined from `solveImplicitFinalInPlace`
 (which then ignores its buffers), so that their equality is definitional. -/
-def solveImplicitFinal {X : Type} [AddGroupOps X] [SMul R X] [Axpy R X] [CopyInto X] {σ : Type}
+def solveImplicitFinal [AddGroupOps X] [SMul R X] [Axpy R X] [CopyInto X]
     (f : R → X → X) (t0 t1 : R) (x0 : X) (method : ImplicitMethod R)
     (oracle : StageSolver R X σ) (cfg : ImplicitConfig R := {})
     (errNorm : ErrorNorm R X := by exact ErrorNorm.Default.norm) : ImplicitFinalResult R X :=
@@ -325,8 +331,8 @@ def solveImplicitFinal {X : Type} [AddGroupOps X] [SMul R X] [Axpy R X] [CopyInt
 /-- Final-state fixed-step solve for a pure `f`, defined from
 `solveImplicitFixedFinalInPlace`. `M` comes from `oracle.applyMass` (its `dst` is the buffer the
 in-place solver passes). -/
-def solveImplicitFixedFinal {X : Type} [AddGroupOps X] [SMul R X] [Axpy R X] [CopyInto X]
-    {σ : Type} (f : R → X → X) (t0 t1 : R) (x0 : X) (steps : ℕ) (method : ImplicitMethod R)
+def solveImplicitFixedFinal [AddGroupOps X] [SMul R X] [Axpy R X] [CopyInto X]
+    (f : R → X → X) (t0 t1 : R) (x0 : X) (steps : ℕ) (method : ImplicitMethod R)
     (oracle : StageSolver R X σ) (cfg : ImplicitConfig R := {})
     (errNorm : ErrorNorm R X := by exact ErrorNorm.Default.norm) : ImplicitFinalResult R X :=
   solveImplicitFixedFinalInPlace (fun t x _ => f t x) t0 t1 x0 steps method oracle cfg errNorm
@@ -335,18 +341,19 @@ def solveImplicitFixedFinal {X : Type} [AddGroupOps X] [SMul R X] [Axpy R X] [Co
 `solveImplicitFinal`, with `ts` (`t0` first, `t1` last on success) and `xs` the states there.
 There is no dense output in this plan (`x' = M⁻¹ f t x` would need an oracle solve per
 evaluation). -/
-def solveImplicit {X : Type} [AddGroupOps X] [SMul R X] [Axpy R X] {σ : Type}
-    (f : R → X → X) (t0 t1 : R) (x0 : X) (method : ImplicitMethod R)
-    (oracle : StageSolver R X σ) (cfg : ImplicitConfig R := {})
+def solveImplicit [AddGroupOps X] [SMul R X] [Axpy R X] (f : R → X → X) (t0 t1 : R) (x0 : X)
+    (method : ImplicitMethod R) (oracle : StageSolver R X σ) (cfg : ImplicitConfig R := {})
     (errNorm : ErrorNorm R X := by exact ErrorNorm.Default.norm) : ImplicitResult R X :=
   sorry
 
 /-- Fixed-step solve storing every grid node `tₙ = t0 + n h` in `ts` and `xs` (not the Rannacher
 half-step points): the same steps as `solveImplicitFixedFinal`; no dense output. -/
-def solveImplicitFixed {X : Type} [AddGroupOps X] [SMul R X] [Axpy R X] {σ : Type}
+def solveImplicitFixed [AddGroupOps X] [SMul R X] [Axpy R X]
     (f : R → X → X) (t0 t1 : R) (x0 : X) (steps : ℕ) (method : ImplicitMethod R)
     (oracle : StageSolver R X σ) (cfg : ImplicitConfig R := {})
     (errNorm : ErrorNorm R X := by exact ErrorNorm.Default.norm) : ImplicitResult R X :=
   sorry
+
+end Solvers
 
 end SciLeanReborn.ODE

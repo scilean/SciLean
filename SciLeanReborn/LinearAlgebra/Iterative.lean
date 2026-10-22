@@ -43,6 +43,12 @@ default (`KrylovConfig.ofDim n` is `10 * n`). The result
 included; applications of `M` are not counted. Restarts, preconditioners and further solvers
 (MINRES, BiCGSTAB) are review questions; the recommendation is CG and restarted GMRES only. -/
 
+section Krylov
+
+-- `[SMul K X]` stays inline: `cg` and `cgInPlace` do not use it in their bodies (the Impl needs only
+-- `Axpy`), and a `def` includes a section instance variable only if its body uses it.
+variable {K : Type} [RCOps R K] {X : Type} [AddGroupOps X] [Axpy K X] [Inner K X]
+
 /-- Preconditioned conjugate gradients (Saad, Alg. 9.1) for a Hermitian positive definite `A`
 (`⟪A u, v⟫ = ⟪u, A v⟫`, `re ⟪u, A u⟫ > 0` for `u ≠ 0`; symmetric positive definite for `K = R`),
 in place, with a Hermitian positive definite preconditioner `M ≈ A⁻¹` (default: none). The inner
@@ -62,15 +68,14 @@ iteration: one `A`, one `M` and `O(n)`. The scalar `K` of the inner product is n
 `X`: name it at the call, `cg (K := Float) …`. -/
 -- GAP(N18): the breakdown tests should be relative to `machinePrec`:
 -- `re δ ≤ machinePrec · ‖p‖ ‖q‖` and `re ρ ≤ machinePrec · ‖r‖ ‖z‖` (for `ρ₀` and `ρ'`).
-def cgInPlace {K : Type} [RCOps R K] {X : Type} [AddGroupOps X] [SMul K X] [Axpy K X]
-    [Inner K X] (A : X → X → X) (b x0 : X) (cfg : KrylovConfig R)
+def cgInPlace [SMul K X] (A : X → X → X) (b x0 : X) (cfg : KrylovConfig R)
     (M : X → X → X := fun r _ => r) : Result R X :=
   Impl.LinearAlgebra.cgInPlace (K := K) A b x0 cfg M
 
 /-- Conjugate gradients for a pure operator and preconditioner, defined from `cgInPlace` (which
 then ignores its buffers). -/
-def cg {K : Type} [RCOps R K] {X : Type} [AddGroupOps X] [SMul K X] [Axpy K X] [Inner K X]
-    (A : X → X) (b x0 : X) (cfg : KrylovConfig R) (M : X → X := fun r => r) : Result R X :=
+def cg [SMul K X] (A : X → X) (b x0 : X) (cfg : KrylovConfig R) (M : X → X := fun r => r) :
+    Result R X :=
   cgInPlace (K := K) (fun x _ => A x) b x0 cfg (fun r _ => M r)
 
 /-- Restarted GMRES(`restart`) (Saad, Alg. 6.9 and 9.5) with **right preconditioning**, in place:
@@ -99,16 +104,16 @@ rotations, `g`, `w`, `z = M vⱼ` and `x` (from `x0`); memory `O(restart · n)`.
 inner product is not determined by `X`: name it at the call, `gmres (K := Float) …`. -/
 -- GAP(N18): the breakdown tests should be `hⱼ₊₁ⱼ ≤ machinePrec · ‖A (M vⱼ)‖` and
 -- `|rⱼⱼ| ≤ machinePrec · ‖H̄‖`; the start test `β = 0` should be `β ≤ machinePrec · ‖b‖`.
-def gmresInPlace {K : Type} [RCOps R K] {X : Type} [AddGroupOps X] [SMul K X] [Axpy K X]
-    [Inner K X] (A : X → X → X) (b x0 : X) (cfg : KrylovConfig R)
+def gmresInPlace [SMul K X] (A : X → X → X) (b x0 : X) (cfg : KrylovConfig R)
     (M : X → X → X := fun r _ => r) (restart : ℕ := 20) : Result R X :=
   Impl.LinearAlgebra.gmresInPlace (K := K) A b x0 cfg M restart
 
 /-- Restarted GMRES for a pure operator and preconditioner, defined from `gmresInPlace` (which
 then ignores its buffers). -/
-def gmres {K : Type} [RCOps R K] {X : Type} [AddGroupOps X] [SMul K X] [Axpy K X] [Inner K X]
-    (A : X → X) (b x0 : X) (cfg : KrylovConfig R) (M : X → X := fun r => r)
+def gmres [SMul K X] (A : X → X) (b x0 : X) (cfg : KrylovConfig R) (M : X → X := fun r => r)
     (restart : ℕ := 20) : Result R X :=
   gmresInPlace (K := K) (fun x _ => A x) b x0 cfg (fun r _ => M r) restart
+
+end Krylov
 
 end SciLeanReborn.LinearAlgebra

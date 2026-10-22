@@ -100,10 +100,16 @@ structure Config (R : Type) {Rs : Type} [RealModelOps R Rs] where
   `‖F (x + λ s)‖ ≤ (1 - c * λ * (1 - ηₖ)) * ‖F x‖`. -/
   decrease : R := 1e-4
 
+section Defaults
+
+variable {R Rs : Type} [RealModelOps R Rs]
+
 /-- The configuration of the former default inner limit at dimension `n`:
 `innerMaxIter := 10 * n` (the former rule `innerMaxIter = 0`). -/
-def Config.ofDim {R Rs : Type} [RealModelOps R Rs] (n : ℕ) : Config R :=
+def Config.ofDim (n : ℕ) : Config R :=
   { innerMaxIter := 10 * n }
+
+end Defaults
 
 /-- Why `newtonKrylov` stopped. -/
 inductive Status where
