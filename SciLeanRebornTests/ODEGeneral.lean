@@ -10,7 +10,8 @@ The `example`s state the generalized one-step and fixed-step theorems of `ODE/Sp
 `solveFixedFinalInPlace_eq`, and `solve_sizes`, `solve_success_end`, `solveFinal_eq`,
 `solveUntilFinal_eq`, `solveFinalInPlace_eq`, `solveUntilFinalInPlace_eq` with the error norm
 `errNorm`, `solve_accepted`, `solve_ts_strictMono`, `solve_eval_node`, and the error bounds
-`solveFixed_error_le`, `solve_error_le` in `rnorm`) at `ℝ^[I]` (the former statements, derived from the general ones), at
+`solveFixed_error_le`, `solve_error_le`, `solve_eval_error_le` in `rnorm`) at `ℝ^[I]` (the former
+statements, derived from the general ones), at
 `ℝ^[I] × ℝ^[J]` and at `ℝ^[I, J]`, with the library's instances, and `#guard_msgs` check their
 axioms (only `propext`, `Classical.choice`, `Quot.sound`).
 
@@ -670,6 +671,78 @@ example (f : ℝ → ℝ^[I, J] → ℝ^[I, J]) (y : ℝ → ℝ^[I, J]) (t0 t1 
   exact solve_error_le rnorm_add_tensor rnorm_smul_tensor f y t0 t1 ht hy method cfg errNorm r hr
     hsucc L hL hh
 
+/-! ## The dense-output bound in `rnorm`
+
+`solve_eval_error_le` is at a general `X`, in `RNorm.rnorm` with the laws of a continuous seminorm
+`hadd`, `hsmul` and `hcont`; the Lipschitz bound of `f`, the bound `M4` of the fourth derivative and
+the node errors are in `rnorm` too, for every error norm. At `ℝ^[I]` `rnorm = ‖·‖`, so the former
+statement with `‖·‖` and `LipschitzWith` follows; at a product and at `ℝ^[I, J]` the laws are those
+of `ValuesGeneral.lean` (`rnorm_cont_prod`, `rnorm_cont_tensor` as in Phase 3). -/
+
+open SciLeanRebornTests.ValuesGeneral (rnorm_cont_tensor rnorm_cont_prod)
+
+/-! ### The former `ℝ^[I]` statement, with `‖·‖` and `LipschitzWith` -/
+
+example (f : ℝ → ℝ^[I] → ℝ^[I]) (y : ℝ → ℝ^[I]) (t0 t1 : ℝ) (ht : t0 ≤ t1)
+    (hy : ∀ t ∈ Set.Icc t0 t1, HasDerivWithinAt y (f t (y t)) (Set.Icc t0 t1) t)
+    (method : Method ℝ) (cfg : Config ℝ) (errNorm : ErrorNorm ℝ (ℝ^[I])) (x0 : ℝ^[I])
+    (r : Result ℝ (ℝ^[I])) (hr : r = solve f t0 t1 x0 method cfg errNorm) (L : NNReal)
+    (hL : ∀ t, LipschitzWith L (f t))
+    (i : ℕ) (hi : i + 1 < r.ts.size) (hy4 : ContDiffOn ℝ 4 y (Set.Icc r.ts[i]! r.ts[i + 1]!))
+    (M4 : ℝ) (hM : ∀ s ∈ Set.Icc r.ts[i]! r.ts[i + 1]!,
+      ‖iteratedDerivWithin 4 y (Set.Icc r.ts[i]! r.ts[i + 1]!) s‖ ≤ M4)
+    (t : ℝ) (htm : t ∈ Set.Icc r.ts[i]! r.ts[i + 1]!) :
+    ‖r.eval t - y t‖ ≤
+      max ‖r.xs[i]! - y r.ts[i]!‖ ‖r.xs[i + 1]! - y r.ts[i + 1]!‖ +
+      (r.ts[i + 1]! - r.ts[i]!) * (4 / 27) * L *
+        (‖r.xs[i]! - y r.ts[i]!‖ + ‖r.xs[i + 1]! - y r.ts[i + 1]!‖) +
+      (r.ts[i + 1]! - r.ts[i]!) ^ 4 / 384 * M4 := by
+  simp only [← rnorm_eq_norm_tensor] at hM ⊢
+  exact solve_eval_error_le rnorm_add_tensor rnorm_smul_tensor rnorm_cont_tensor f y t0 t1 ht hy
+    method cfg errNorm x0 r hr L
+    (fun t u v => by
+      rw [rnorm_eq_norm_tensor, rnorm_eq_norm_tensor]; exact (hL t).norm_sub_le u v)
+    i hi hy4 M4 hM t htm
+
+/-! ### Products `ℝ^[I] × ℝ^[J]` -/
+
+example (f : ℝ → ℝ^[I] × ℝ^[J] → ℝ^[I] × ℝ^[J]) (y : ℝ → ℝ^[I] × ℝ^[J]) (t0 t1 : ℝ)
+    (ht : t0 ≤ t1) (hy : ∀ t ∈ Set.Icc t0 t1, HasDerivWithinAt y (f t (y t)) (Set.Icc t0 t1) t)
+    (method : Method ℝ) (cfg : Config ℝ) (errNorm : ErrorNorm ℝ (ℝ^[I] × ℝ^[J]))
+    (x0 : ℝ^[I] × ℝ^[J]) (r : Result ℝ (ℝ^[I] × ℝ^[J]))
+    (hr : r = solve f t0 t1 x0 method cfg errNorm) (L : NNReal)
+    (hL : ∀ t u v, RNorm.rnorm (f t u - f t v) ≤ L * RNorm.rnorm (u - v))
+    (i : ℕ) (hi : i + 1 < r.ts.size) (hy4 : ContDiffOn ℝ 4 y (Set.Icc r.ts[i]! r.ts[i + 1]!))
+    (M4 : ℝ) (hM : ∀ s ∈ Set.Icc r.ts[i]! r.ts[i + 1]!,
+      RNorm.rnorm (iteratedDerivWithin 4 y (Set.Icc r.ts[i]! r.ts[i + 1]!) s) ≤ M4)
+    (t : ℝ) (htm : t ∈ Set.Icc r.ts[i]! r.ts[i + 1]!) :
+    RNorm.rnorm (r.eval t - y t) ≤
+      max (RNorm.rnorm (r.xs[i]! - y r.ts[i]!)) (RNorm.rnorm (r.xs[i + 1]! - y r.ts[i + 1]!)) +
+      (r.ts[i + 1]! - r.ts[i]!) * (4 / 27) * L *
+        (RNorm.rnorm (r.xs[i]! - y r.ts[i]!) + RNorm.rnorm (r.xs[i + 1]! - y r.ts[i + 1]!)) +
+      (r.ts[i + 1]! - r.ts[i]!) ^ 4 / 384 * M4 :=
+  solve_eval_error_le rnorm_add_prod rnorm_smul_prod rnorm_cont_prod f y t0 t1 ht hy method cfg
+    errNorm x0 r hr L hL i hi hy4 M4 hM t htm
+
+/-! ### Matrices `ℝ^[I, J]` -/
+
+example (f : ℝ → ℝ^[I, J] → ℝ^[I, J]) (y : ℝ → ℝ^[I, J]) (t0 t1 : ℝ) (ht : t0 ≤ t1)
+    (hy : ∀ t ∈ Set.Icc t0 t1, HasDerivWithinAt y (f t (y t)) (Set.Icc t0 t1) t)
+    (method : Method ℝ) (cfg : Config ℝ) (errNorm : ErrorNorm ℝ (ℝ^[I, J])) (x0 : ℝ^[I, J])
+    (r : Result ℝ (ℝ^[I, J])) (hr : r = solve f t0 t1 x0 method cfg errNorm) (L : NNReal)
+    (hL : ∀ t u v, RNorm.rnorm (f t u - f t v) ≤ L * RNorm.rnorm (u - v))
+    (i : ℕ) (hi : i + 1 < r.ts.size) (hy4 : ContDiffOn ℝ 4 y (Set.Icc r.ts[i]! r.ts[i + 1]!))
+    (M4 : ℝ) (hM : ∀ s ∈ Set.Icc r.ts[i]! r.ts[i + 1]!,
+      RNorm.rnorm (iteratedDerivWithin 4 y (Set.Icc r.ts[i]! r.ts[i + 1]!) s) ≤ M4)
+    (t : ℝ) (htm : t ∈ Set.Icc r.ts[i]! r.ts[i + 1]!) :
+    RNorm.rnorm (r.eval t - y t) ≤
+      max (RNorm.rnorm (r.xs[i]! - y r.ts[i]!)) (RNorm.rnorm (r.xs[i + 1]! - y r.ts[i + 1]!)) +
+      (r.ts[i + 1]! - r.ts[i]!) * (4 / 27) * L *
+        (RNorm.rnorm (r.xs[i]! - y r.ts[i]!) + RNorm.rnorm (r.xs[i + 1]! - y r.ts[i + 1]!)) +
+      (r.ts[i + 1]! - r.ts[i]!) ^ 4 / 384 * M4 :=
+  solve_eval_error_le rnorm_add_tensor rnorm_smul_tensor rnorm_cont_tensor f y t0 t1 ht hy method
+    cfg errNorm x0 r hr L hL i hi hy4 M4 hM t htm
+
 /-! ## Axioms of the generalized statements
 
 Only `propext`, `Classical.choice` and `Quot.sound`: no `sorryAx`. -/
@@ -827,6 +900,13 @@ info: 'SciLeanReborn.ODE.solve_error_le' depends on axioms:
 -/
 #guard_msgs (whitespace := lax) in
 #print axioms SciLeanReborn.ODE.solve_error_le
+
+/--
+info: 'SciLeanReborn.ODE.solve_eval_error_le' depends on axioms:
+[propext, Classical.choice, Quot.sound]
+-/
+#guard_msgs (whitespace := lax) in
+#print axioms SciLeanReborn.ODE.solve_eval_error_le
 
 /-! ## Run-time tests -/
 

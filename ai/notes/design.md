@@ -1091,7 +1091,9 @@ the accepted points and `dxs` (`ODE/Impl/Dense.lean`), with a direction-aware bi
 piece (`findStep`); outside the nodes the end pieces extend. Its error on an accepted step is
 the sum of the remainder `M₄/24 (t − a)²(b − t)²` and a term for the data error: the stored
 derivatives are `f` at the stored points (`solve_dxs`), so the data error is `L` times the state
-error (`norm_hermite_error_le`), proved by Cauchy's remainder with Rolle and a norming functional, not an integral Peano kernel.
+error (`norm_hermite_error_le`, in a continuous seminorm such as `rnorm`), proved by Cauchy's
+remainder with Rolle and a Hahn–Banach functional dominated by the seminorm, not an integral Peano
+kernel.
 Events are one more argument of the single adaptive loop (`EventStep`, `noEvent`, `solveWith`,
 `solveFinalInPlaceWith`): the check runs in the acceptance branch, after the observer.
 `solveUntil` and `solveUntilFinalInPlace` (`ODE/Impl/Event.lean`) test `g` for a sign change between

@@ -749,6 +749,22 @@ and 10000 steps +4 kB; adaptive 464 steps +4 kB and 4812 steps +4 kB; storing co
   statements at `ℝ^[I]` through `rnorm_eq_norm_tensor` and `LipschitzWith.norm_sub_le`, applies the
   bounds at `ℝ^[I] × ℝ^[J]` (the laws `rnorm_add_prod`, `rnorm_smul_prod` of `ValuesGeneral.lean`,
   for the L2 `instRNormProd`) and at `ℝ^[I, J]`, and checks the axioms (standard three only).
+- **The dense-output bound in `rnorm` (s14).** `Theory/Hermite.lean`: `norm_hermite_sub_hermite_le`
+  is over `[AddCommGroup E] [Module ℝ E]` with an explicit `p : Seminorm ℝ E` (it moved to the
+  algebraic section); `norm_sub_hermite_le`, `norm_sub_hermite_le'` and `norm_hermite_error_le` take a
+  continuous seminorm `p` (`hp : Continuous p`) with `p y⁗ ≤ M`, and use
+  `Theory.Quad.exists_dual_le_seminorm` in place of `exists_dual_vector''` (the ODE Theory now
+  imports the Mathlib-only `Quadrature/Internal/Theory/Seminorm.lean`). They replace the `‖·‖`
+  forms under the same names (nothing else used those; the norm is `normSeminorm ℝ E`).
+  `Spec/Dense.lean` has `solve_eval_error_le_seminorm` and `solve_eval_error_le` in `rnorm` at
+  `{X} [NormedAddCommGroup X] [NormedSpace ℝ X] [Axpy ℝ X] [LawfulAxpy ℝ X] [Inhabited X]
+  [RNorm X ℝ]` with `hadd`, `hsmul`, `hcont` and any `errNorm` (`Seminorm.of`; its coercion is
+  `rnorm` by definition, so `hcont` is passed as is). `[Inhabited X]` is needed for `r.xs[i]!`, as
+  in `solve_eval_node`. The public `solve_eval_error_le` is restated the same way as a one-line
+  delegation (`ODE/Spec.lean` is 365 lines); `solve_tendsto` is the only `ℝ^[I]` statement left
+  there. `ODEGeneral.lean` derives the former `‖·‖`/`LipschitzWith` statement at `ℝ^[I]`, applies
+  the bound at `ℝ^[I] × ℝ^[J]` (`rnorm_cont_prod`) and `ℝ^[I, J]` (`rnorm_cont_tensor`), and checks
+  the axioms (standard three only).
 
 ## Phase 5: Implicit ODE skeleton, Newton–Krylov, FD JVP on `X`
 

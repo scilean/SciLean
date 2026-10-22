@@ -53,12 +53,12 @@ the adaptive solvers (`solve_sizes`, `solve_success_end`, `solveFinal_eq`, `solv
 statements about the accepted steps and times and the dense output at the nodes (`solve_accepted`,
 `solve_ts_strictMono`, `solve_eval_node`) are at a general `X` with the Mathlib structure of the
 fixed-step ones, for an arbitrary error norm (the acceptance test is `errorNorm … errNorm ≤ 1`). The
-global error bounds (`solveFixed_error_le`, `solve_error_le`) are at a general `X` with
+global error bounds (`solveFixed_error_le`, `solve_error_le`) and the error of the dense output
+(`solve_eval_error_le`) are at a general `X` with
 `[NormedAddCommGroup X] [NormedSpace ℝ X] [Axpy ℝ X] [LawfulAxpy ℝ X] [RNorm X ℝ]`, in
-`RNorm.rnorm` with the seminorm laws `hadd` and `hsmul` as hypotheses (the `RNorm` is a binder, so
-that it is the L2 `instRNormProd` at a product). The others, which measure a norm
-(`solve_eval_error_le`) or need the default error norm (`solve_tendsto`), stay at `ℝ^[I]`, which
-carries Mathlib's Euclidean norm. -/
+`RNorm.rnorm` with the seminorm laws `hadd` and `hsmul` as hypotheses, and `hcont` (`rnorm` is
+continuous) for the dense output (the `RNorm` is a binder, so that it is the L2 `instRNormProd` at a
+product). Only `solve_tendsto`, which needs the default error norm, stays at `ℝ^[I]`. -/
 
 section GeneralState
 
@@ -281,27 +281,32 @@ theorem solve_eval_node [Inhabited X] (f : ℝ → X → X) (t0 t1 : ℝ) (x0 : 
 
 end GeneralState
 
-/-- Error of the dense output on a step `[tᵢ, tᵢ₊₁]`, `hᵢ = tᵢ₊₁ − tᵢ`, `eⱼ = ‖xⱼ − y tⱼ‖`, `M4`
-a bound of `‖y⁗‖` there: the node error plus the cubic Hermite remainder,
-`‖r.eval t − y t‖ ≤ max eᵢ eᵢ₊₁ + hᵢ (4/27) L (eᵢ + eᵢ₊₁) + hᵢ⁴/384 M4`. (The Hermite basis has
-`H₀₀, H₀₁ ≥ 0` with sum `1` and `|H₁₀|, |H₁₁| ≤ 4/27`, `dxsⱼ = f tⱼ xⱼ` is `L eⱼ` away from
-`y' tⱼ`, and the remainder is `s²(1 − s)²/24 ≤ 1/384` times `hᵢ⁴ M4`; any norm.)
-Proof: planned (Peano kernel of the Hermite remainder). -/
-theorem solve_eval_error_le (f : ℝ → ℝ^[I] → ℝ^[I]) (y : ℝ → ℝ^[I]) (t0 t1 : ℝ) (ht : t0 ≤ t1)
-    (hy : ∀ t ∈ Set.Icc t0 t1, HasDerivWithinAt y (f t (y t)) (Set.Icc t0 t1) t)
-    (method : Method ℝ) (cfg : Config ℝ) (errNorm : ErrorNorm ℝ (ℝ^[I])) (x0 : ℝ^[I])
-    (r : Result ℝ (ℝ^[I])) (hr : r = solve f t0 t1 x0 method cfg errNorm) (L : NNReal)
-    (hL : ∀ t, LipschitzWith L (f t))
+/-- Error of the dense output on a step `[tᵢ, tᵢ₊₁]`, `hᵢ = tᵢ₊₁ − tᵢ`, `eⱼ = rnorm (xⱼ − y tⱼ)`,
+`M4` a bound of `rnorm y⁗` there: the node error plus the cubic Hermite remainder,
+`rnorm (r.eval t − y t) ≤ max eᵢ eᵢ₊₁ + hᵢ (4/27) L (eᵢ + eᵢ₊₁) + hᵢ⁴/384 M4`. (The Hermite basis
+has `H₀₀, H₀₁ ≥ 0` with sum `1` and `|H₁₀|, |H₁₁| ≤ 4/27`, `dxsⱼ = f tⱼ xⱼ` is `L eⱼ` away from
+`y' tⱼ`, and the remainder is `s²(1 − s)²/24 ≤ 1/384` times `hᵢ⁴ M4`.) It holds for an arbitrary
+error norm `errNorm`, and is measured in `RNorm.rnorm`, a continuous seminorm (`hadd`, `hsmul`,
+`hcont`). Proof: routine (Cauchy's form of the Hermite remainder, through a dual functional). -/
+theorem solve_eval_error_le {X : Type} [NormedAddCommGroup X] [NormedSpace ℝ X] [Axpy ℝ X]
+    [LawfulAxpy ℝ X] [RNorm X ℝ] [Inhabited X]
+    (hadd : ∀ u v : X, RNorm.rnorm (u + v) ≤ RNorm.rnorm u + RNorm.rnorm v)
+    (hsmul : ∀ (c : ℝ) (v : X), RNorm.rnorm (c • v) = |c| * RNorm.rnorm v)
+    (hcont : Continuous (RNorm.rnorm : X → ℝ)) (f : ℝ → X → X) (y : ℝ → X) (t0 t1 : ℝ)
+    (ht : t0 ≤ t1) (hy : ∀ t ∈ Set.Icc t0 t1, HasDerivWithinAt y (f t (y t)) (Set.Icc t0 t1) t)
+    (method : Method ℝ) (cfg : Config ℝ) (errNorm : ErrorNorm ℝ X) (x0 : X)
+    (r : Result ℝ X) (hr : r = solve f t0 t1 x0 method cfg errNorm) (L : NNReal)
+    (hL : ∀ t u v, RNorm.rnorm (f t u - f t v) ≤ L * RNorm.rnorm (u - v))
     (i : ℕ) (hi : i + 1 < r.ts.size) (hy4 : ContDiffOn ℝ 4 y (Set.Icc r.ts[i]! r.ts[i + 1]!))
     (M4 : ℝ) (hM : ∀ s ∈ Set.Icc r.ts[i]! r.ts[i + 1]!,
-      ‖iteratedDerivWithin 4 y (Set.Icc r.ts[i]! r.ts[i + 1]!) s‖ ≤ M4)
+      RNorm.rnorm (iteratedDerivWithin 4 y (Set.Icc r.ts[i]! r.ts[i + 1]!) s) ≤ M4)
     (t : ℝ) (htm : t ∈ Set.Icc r.ts[i]! r.ts[i + 1]!) :
-    ‖r.eval t - y t‖ ≤
-      max ‖r.xs[i]! - y r.ts[i]!‖ ‖r.xs[i + 1]! - y r.ts[i + 1]!‖ +
+    RNorm.rnorm (r.eval t - y t) ≤
+      max (RNorm.rnorm (r.xs[i]! - y r.ts[i]!)) (RNorm.rnorm (r.xs[i + 1]! - y r.ts[i + 1]!)) +
       (r.ts[i + 1]! - r.ts[i]!) * (4 / 27) * L *
-        (‖r.xs[i]! - y r.ts[i]!‖ + ‖r.xs[i + 1]! - y r.ts[i + 1]!‖) +
+        (RNorm.rnorm (r.xs[i]! - y r.ts[i]!) + RNorm.rnorm (r.xs[i + 1]! - y r.ts[i + 1]!)) +
       (r.ts[i + 1]! - r.ts[i]!) ^ 4 / 384 * M4 :=
-  Spec.ODE.solve_eval_error_le f y t0 t1 ht hy method cfg errNorm x0 r hr L hL i hi hy4 M4 hM t htm
+  Spec.ODE.solve_eval_error_le hadd hsmul hcont f y t0 t1 ht hy method cfg errNorm x0 r hr L hL i hi hy4 M4 hM t htm
 
 /-- An in-place right-hand side that ignores `dx` and computes `fp t x` gives `solveFinal fp`.
 Proof: routine (`funext`, then `rfl`). -/

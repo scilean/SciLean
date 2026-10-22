@@ -22,8 +22,8 @@ base statement, from `solve_ts_strictMono` and `solve_sizes`.
 * `findStepLoop_spec`, `findStep_spec`: the invariant of the search and its contract.
 * `eval_eq_hermite`, `eval_node`: `Result.eval` on a result with strictly monotone times.
 * `solve_eval_node`: `solve`'s dense output interpolates the accepted states.
-* `solve_eval_error_le`: the error of the dense output on a step, from `solve_dxs` and
-  `Theory.ODE.norm_hermite_error_le`.
+* `solve_eval_error_le_seminorm`, `solve_eval_error_le`: the error of the dense output on a step,
+  in a continuous seminorm and in `rnorm`, from `solve_dxs` and `Theory.ODE.norm_hermite_error_le`.
 -/
 
 @[expose] public section
@@ -304,28 +304,30 @@ end Solve
 
 section Error
 
-variable {I : Type} {nI : ℕ} [IndexType I nI]
+variable {X : Type} [NormedAddCommGroup X] [NormedSpace ℝ X] [Axpy ℝ X] [LawfulAxpy ℝ X]
+  [Inhabited X]
 
-/-- Error of the dense output of `solve` on a step: the implementation of the base theorem
-`ODE.solve_eval_error_le`, whose docstring is the contract. Proof: routine (`solve_ts_strictMono`
-gives `t0 < t1` and the points of the step in `[t0, t1]`; `eval_eq_hermite` turns the dense output
-into `Theory.ODE.hermite`; `solve_dxs` and `hL` bound the derivative data by `L` times the node
-errors; `HasDerivWithinAt.mono` restricts `hy` to the step; then `Theory.ODE.norm_hermite_error_le`). -/
-theorem solve_eval_error_le (f : ℝ → ℝ^[I] → ℝ^[I])
-    (y : ℝ → ℝ^[I]) (t0 t1 : ℝ) (ht : t0 ≤ t1)
+/-- Error of the dense output of `solve` on a step, in a continuous seminorm `p`, for an arbitrary
+error norm `errNorm`; the Lipschitz bound of `f` and the bound `M4` of the fourth derivative are in
+`p` too. Proof: routine (`solve_ts_strictMono` gives `t0 < t1` and the points of the step in
+`[t0, t1]`; `eval_eq_hermite` turns the dense output into `Theory.ODE.hermite`; `solve_dxs` and
+`hL` bound the derivative data by `L` times the node errors; `HasDerivWithinAt.mono` restricts `hy`
+to the step; then `Theory.ODE.norm_hermite_error_le`). -/
+theorem solve_eval_error_le_seminorm (p : Seminorm ℝ X) (hp : Continuous p) (f : ℝ → X → X)
+    (y : ℝ → X) (t0 t1 : ℝ) (ht : t0 ≤ t1)
     (hy : ∀ t ∈ Set.Icc t0 t1, HasDerivWithinAt y (f t (y t)) (Set.Icc t0 t1) t)
     (method : SciLeanReborn.ODE.Method ℝ) (cfg : SciLeanReborn.ODE.Config ℝ)
-    (errNorm : SciLeanReborn.ODE.ErrorNorm ℝ (ℝ^[I])) (x0 : ℝ^[I])
-    (r : Result ℝ (ℝ^[I])) (hr : r = Impl.ODE.solve f t0 t1 x0 method cfg errNorm) (L : NNReal)
-    (hL : ∀ t, LipschitzWith L (f t))
+    (errNorm : SciLeanReborn.ODE.ErrorNorm ℝ X) (x0 : X)
+    (r : Result ℝ X) (hr : r = Impl.ODE.solve f t0 t1 x0 method cfg errNorm) (L : NNReal)
+    (hL : ∀ t u v, p (f t u - f t v) ≤ L * p (u - v))
     (i : ℕ) (hi : i + 1 < r.ts.size) (hy4 : ContDiffOn ℝ 4 y (Set.Icc r.ts[i]! r.ts[i + 1]!))
     (M4 : ℝ) (hM : ∀ s ∈ Set.Icc r.ts[i]! r.ts[i + 1]!,
-      ‖iteratedDerivWithin 4 y (Set.Icc r.ts[i]! r.ts[i + 1]!) s‖ ≤ M4)
+      p (iteratedDerivWithin 4 y (Set.Icc r.ts[i]! r.ts[i + 1]!) s) ≤ M4)
     (t : ℝ) (htm : t ∈ Set.Icc r.ts[i]! r.ts[i + 1]!) :
-    ‖Impl.ODE.Result.eval r t - y t‖ ≤
-      max ‖r.xs[i]! - y r.ts[i]!‖ ‖r.xs[i + 1]! - y r.ts[i + 1]!‖ +
+    p (Impl.ODE.Result.eval r t - y t) ≤
+      max (p (r.xs[i]! - y r.ts[i]!)) (p (r.xs[i + 1]! - y r.ts[i + 1]!)) +
       (r.ts[i + 1]! - r.ts[i]!) * (4 / 27) * L *
-        (‖r.xs[i]! - y r.ts[i]!‖ + ‖r.xs[i + 1]! - y r.ts[i + 1]!‖) +
+        (p (r.xs[i]! - y r.ts[i]!) + p (r.xs[i + 1]! - y r.ts[i + 1]!)) +
       (r.ts[i + 1]! - r.ts[i]!) ^ 4 / 384 * M4 := by
   obtain ⟨hs, hxs, hdxs⟩ := solve_sizes f t0 t1 x0 method cfg errNorm r hr
   obtain ⟨-, hmem, hmono, hone⟩ := solve_ts_strictMono f t0 t1 x0 method cfg errNorm r hr
@@ -347,10 +349,10 @@ theorem solve_eval_error_le (f : ℝ → ℝ^[I] → ℝ^[I])
   have hsub : Set.Icc r.ts[i]! r.ts[i + 1]! ⊆ Set.Icc t0 t1 :=
     Set.Icc_subset_Icc ha.1 hb.2
   have hLip : ∀ j, j < r.ts.size →
-      ‖r.dxs[j]! - f r.ts[j]! (y r.ts[j]!)‖ ≤ L * ‖r.xs[j]! - y r.ts[j]!‖ := by
+      p (r.dxs[j]! - f r.ts[j]! (y r.ts[j]!)) ≤ L * p (r.xs[j]! - y r.ts[j]!) := by
     intro j hj
-    rw [hdx j hj, ← dist_eq_norm, ← dist_eq_norm]
-    exact (hL _).dist_le_mul _ _
+    rw [hdx j hj]
+    exact hL _ _ _
   have hdir : (1 : ℝ) = 1 ∨ (1 : ℝ) = -1 := Or.inl rfl
   have hts1 : ∀ k, k + 1 < r.ts.size → 0 < 1 * (r.ts[k + 1]! - r.ts[k]!) := by
     intro k hk
@@ -359,8 +361,36 @@ theorem solve_eval_error_le (f : ℝ → ℝ^[I] → ℝ^[I])
     by_contra hc
     nlinarith
   rw [eval_eq_hermite r 1 hdir hxs hdxs hts1 hi (by rwa [Set.uIcc_of_le hstep.le])]
-  exact Theory.ODE.norm_hermite_error_le hstep hy4 ((hy _ ha).mono hsub) ((hy _ hb).mono hsub) hM
-    _ _ _ _ (hLip i (by omega)) (hLip (i + 1) hi) htm
+  exact Theory.ODE.norm_hermite_error_le p hp hstep hy4 ((hy _ ha).mono hsub)
+    ((hy _ hb).mono hsub) hM _ _ _ _ (hLip i (by omega)) (hLip (i + 1) hi) htm
+
+/-- Error of the dense output of `solve` on a step in `RNorm.rnorm`: the implementation of the base
+theorem `ODE.solve_eval_error_le`, whose docstring is the contract. Proof: routine
+(`solve_eval_error_le_seminorm` for the seminorm built from `rnorm` by `hadd`, `hsmul`, continuous
+by `hcont`). -/
+theorem solve_eval_error_le [RNorm X ℝ]
+    (hadd : ∀ u v : X, RNorm.rnorm (u + v) ≤ RNorm.rnorm u + RNorm.rnorm v)
+    (hsmul : ∀ (c : ℝ) (v : X), RNorm.rnorm (c • v) = |c| * RNorm.rnorm v)
+    (hcont : Continuous (RNorm.rnorm : X → ℝ)) (f : ℝ → X → X)
+    (y : ℝ → X) (t0 t1 : ℝ) (ht : t0 ≤ t1)
+    (hy : ∀ t ∈ Set.Icc t0 t1, HasDerivWithinAt y (f t (y t)) (Set.Icc t0 t1) t)
+    (method : SciLeanReborn.ODE.Method ℝ) (cfg : SciLeanReborn.ODE.Config ℝ)
+    (errNorm : SciLeanReborn.ODE.ErrorNorm ℝ X) (x0 : X)
+    (r : Result ℝ X) (hr : r = Impl.ODE.solve f t0 t1 x0 method cfg errNorm) (L : NNReal)
+    (hL : ∀ t u v, RNorm.rnorm (f t u - f t v) ≤ L * RNorm.rnorm (u - v))
+    (i : ℕ) (hi : i + 1 < r.ts.size) (hy4 : ContDiffOn ℝ 4 y (Set.Icc r.ts[i]! r.ts[i + 1]!))
+    (M4 : ℝ) (hM : ∀ s ∈ Set.Icc r.ts[i]! r.ts[i + 1]!,
+      RNorm.rnorm (iteratedDerivWithin 4 y (Set.Icc r.ts[i]! r.ts[i + 1]!) s) ≤ M4)
+    (t : ℝ) (htm : t ∈ Set.Icc r.ts[i]! r.ts[i + 1]!) :
+    RNorm.rnorm (Impl.ODE.Result.eval r t - y t) ≤
+      max (RNorm.rnorm (r.xs[i]! - y r.ts[i]!)) (RNorm.rnorm (r.xs[i + 1]! - y r.ts[i + 1]!)) +
+      (r.ts[i + 1]! - r.ts[i]!) * (4 / 27) * L *
+        (RNorm.rnorm (r.xs[i]! - y r.ts[i]!) + RNorm.rnorm (r.xs[i + 1]! - y r.ts[i + 1]!)) +
+      (r.ts[i + 1]! - r.ts[i]!) ^ 4 / 384 * M4 :=
+  solve_eval_error_le_seminorm
+    (Seminorm.of (RNorm.rnorm : X → ℝ) hadd fun c v => by rw [hsmul, Real.norm_eq_abs]) hcont
+    f y t0 t1 ht hy method cfg errNorm x0 r hr L hL i hi hy4 M4 hM t htm
+
 end Error
 
 end SciLeanReborn.Spec.ODE
