@@ -1,9 +1,8 @@
 module
 
 public import SciLeanReborn.ODE.Internal.Theory.RungeKutta
-public import Mathlib.Analysis.Normed.Module.Basic
+public import Mathlib.Analysis.Normed.Module.Seminorm.Basic
 public import Mathlib.Algebra.Order.Archimedean.Real.Basic
-public import Mathlib.Topology.EMetricSpace.Lipschitz
 
 /-!
 # Theory: Lipschitz bound of the explicit Runge–Kutta step
@@ -14,6 +13,11 @@ stages, the increment and the step of the explicit Runge–Kutta method are Lips
 `Λ = L (∑ᵢ |bᵢ|) (1 + α)^(s-1)`-Lipschitz (`rkIncrementLipschitz`) and the step is
 `(1 + h Λ)`-Lipschitz: the rate of the discrete Grönwall argument. Mathlib only: no NumLean.
 
+The bounds are stated in a seminorm `p : Seminorm ℝ E` on any real vector space `E`, with the
+Lipschitz hypothesis `∀ t u v, p (f t u - f t v) ≤ L * p (u - v)`; the norm of a normed space is the
+case `p = normSeminorm ℝ E`.
+
+* `seminorm_sum_le`: the triangle inequality of a seminorm for a finite sum.
 * `rkIncrementLipschitz`: the constant `Λ`.
 * `rkStages_lipschitz`, `rkIncrement_lipschitz`, `rkStep_lipschitz`: the bounds.
 -/
@@ -24,7 +28,13 @@ namespace SciLeanReborn.Theory.ODE
 
 open Finset
 
-variable {E : Type*} [NormedAddCommGroup E] [NormedSpace ℝ E] {s : ℕ}
+variable {E : Type*} [AddCommGroup E] [Module ℝ E] (p : Seminorm ℝ E) {s : ℕ}
+
+/-- The triangle inequality of a seminorm for a finite sum. Proof: routine
+(`Finset.le_sum_of_subadditive`). -/
+theorem seminorm_sum_le {ι : Type*} (s : Finset ι) (g : ι → E) :
+    p (∑ i ∈ s, g i) ≤ ∑ i ∈ s, p (g i) :=
+  Finset.le_sum_of_subadditive p (map_zero p).le (map_add_le_add p) s g
 
 /-- The Lipschitz constant `L (∑ᵢ |bᵢ|) (1 + α)^(s-1)`, `α = maxᵢ ∑ⱼ<ᵢ |aᵢⱼ|`, of the increment
 `rkIncrement a b c f t h` in `x` for an `L`-Lipschitz `f t` and `0 ≤ h`, `h L ≤ 1`
@@ -48,18 +58,19 @@ theorem rk_iSup_nonneg (a : Fin s → Fin s → ℝ) :
 
 /-- The stage `i` is `L (1 + α)ⁱ`-Lipschitz in `x`, `α = maxᵢ ∑ⱼ<ᵢ |aᵢⱼ|`, for an `L`-Lipschitz
 `f t`, `0 ≤ h` and `h L ≤ 1`. Proof: routine (strong induction on the stage index:
-`‖kᵢ − kᵢ'‖ ≤ L (1 + h ∑ⱼ<ᵢ |aᵢⱼ| L (1 + α)^(i-1)) ‖x − x'‖` and
+`p (kᵢ − kᵢ') ≤ L (1 + h ∑ⱼ<ᵢ |aᵢⱼ| L (1 + α)^(i-1)) p (x − x')` and
 `1 + α (1 + α)^(i-1) ≤ (1 + α)ⁱ`). -/
 theorem rkStages_lipschitz (a : Fin s → Fin s → ℝ) (c : Fin s → ℝ) (f : ℝ → E → E) (t h : ℝ)
-    (x x' : E) (L : NNReal) (hf : ∀ t, LipschitzWith L (f t)) (hh : 0 ≤ h) (hhL : h * L ≤ 1)
+    (x x' : E) (L : NNReal) (hf : ∀ t u v, p (f t u - f t v) ≤ L * p (u - v))
+    (hh : 0 ≤ h) (hhL : h * L ≤ 1)
     (i : Fin s) :
-    ‖rkStages a c f t h x i - rkStages a c f t h x' i‖ ≤
+    p (rkStages a c f t h x i - rkStages a c f t h x' i) ≤
       L * (1 + ⨆ i : Fin s, ∑ j ∈ Finset.univ.filter (· < i), |a i j|) ^ (i : ℕ) *
-        ‖x - x'‖ := by
+        p (x - x') := by
   have hα0 := rk_iSup_nonneg a
   set α := ⨆ i : Fin s, ∑ j ∈ Finset.univ.filter (· < i), |a i j| with hα
-  set D := ‖x - x'‖ with hD
-  have hD0 : 0 ≤ D := norm_nonneg _
+  set D := p (x - x') with hD
+  have hD0 : 0 ≤ D := apply_nonneg p _
   have hL0 : (0 : ℝ) ≤ L := L.2
   induction i using WellFounded.induction (r := fun i j : Fin s => i < j) with
   | hwf => exact wellFounded_lt
@@ -68,7 +79,7 @@ theorem rkStages_lipschitz (a : Fin s → Fin s → ℝ) (c : Fin s → ℝ) (f 
     set β := (1 + α) ^ ((i : ℕ) - 1) with hβ
     -- the earlier stages are `L β`-Lipschitz
     have hj : ∀ j ∈ Finset.univ.filter (· < i),
-        ‖rkStages a c f t h x j - rkStages a c f t h x' j‖ ≤ L * β * D := by
+        p (rkStages a c f t h x j - rkStages a c f t h x' j) ≤ L * β * D := by
       intro j hj
       have hji : j < i := (Finset.mem_filter.mp hj).2
       refine (ih j hji).trans ?_
@@ -77,11 +88,11 @@ theorem rkStages_lipschitz (a : Fin s → Fin s → ℝ) (c : Fin s → ℝ) (f 
       · linarith
       · exact Nat.le_sub_one_of_lt hji
     -- the stage sums differ by at most `r L β D`
-    have hS : ‖∑ j ∈ Finset.univ.filter (· < i), a i j • rkStages a c f t h x j -
-        ∑ j ∈ Finset.univ.filter (· < i), a i j • rkStages a c f t h x' j‖ ≤ r * (L * β * D) := by
+    have hS : p (∑ j ∈ Finset.univ.filter (· < i), a i j • rkStages a c f t h x j -
+        ∑ j ∈ Finset.univ.filter (· < i), a i j • rkStages a c f t h x' j) ≤ r * (L * β * D) := by
       rw [← Finset.sum_sub_distrib, hr, Finset.sum_mul]
-      refine (norm_sum_le _ _).trans (Finset.sum_le_sum fun j hj' => ?_)
-      rw [← smul_sub, norm_smul, Real.norm_eq_abs]
+      refine (seminorm_sum_le p _ _).trans (Finset.sum_le_sum fun j hj' => ?_)
+      rw [← smul_sub, map_smul_eq_mul, Real.norm_eq_abs]
       exact mul_le_mul_of_nonneg_left (hj j hj') (abs_nonneg _)
     -- `r β ≤ (1 + α)ⁱ - 1`
     have hrβ : r * β ≤ (1 + α) ^ (i : ℕ) - 1 := by
@@ -98,18 +109,18 @@ theorem rkStages_lipschitz (a : Fin s → Fin s → ℝ) (c : Fin s → ℝ) (f 
     have hr0 : 0 ≤ r := Finset.sum_nonneg fun _ _ => abs_nonneg _
     have hβ0 : 0 ≤ β := pow_nonneg (by linarith) _
     rw [rkStages_eq, rkStages_eq a c f t h x']
-    refine ((hf _).norm_sub_le _ _).trans ?_
+    refine (hf _ _ _).trans ?_
     have hsplit : x + h • ∑ j ∈ Finset.univ.filter (· < i), a i j • rkStages a c f t h x j -
         (x' + h • ∑ j ∈ Finset.univ.filter (· < i), a i j • rkStages a c f t h x' j) =
         (x - x') + h • (∑ j ∈ Finset.univ.filter (· < i), a i j • rkStages a c f t h x j -
           ∑ j ∈ Finset.univ.filter (· < i), a i j • rkStages a c f t h x' j) := by
       rw [smul_sub]; abel
     rw [hsplit]
-    have hnorm : ‖(x - x') + h • (∑ j ∈ Finset.univ.filter (· < i), a i j • rkStages a c f t h x j -
-          ∑ j ∈ Finset.univ.filter (· < i), a i j • rkStages a c f t h x' j)‖ ≤
+    have hnorm : p ((x - x') + h • (∑ j ∈ Finset.univ.filter (· < i), a i j • rkStages a c f t h x j -
+          ∑ j ∈ Finset.univ.filter (· < i), a i j • rkStages a c f t h x' j)) ≤
         D + h * (r * (L * β * D)) := by
-      refine (norm_add_le _ _).trans ?_
-      rw [norm_smul, Real.norm_eq_abs, abs_of_nonneg hh]
+      refine (map_add_le_add p _ _).trans ?_
+      rw [map_smul_eq_mul, Real.norm_eq_abs, abs_of_nonneg hh]
       gcongr
     -- `h r L β D ≤ r β D ≤ ((1 + α)ⁱ - 1) D`
     have hfin : D + h * (r * (L * β * D)) ≤ (1 + α) ^ (i : ℕ) * D := by
@@ -118,9 +129,9 @@ theorem rkStages_lipschitz (a : Fin s → Fin s → ℝ) (c : Fin s → ℝ) (f 
         mul_le_of_le_one_left (by positivity) hhL
       have e3 : r * β * D ≤ ((1 + α) ^ (i : ℕ) - 1) * D := mul_le_mul_of_nonneg_right hrβ hD0
       nlinarith
-    calc (L : ℝ) * ‖(x - x') + h • (∑ j ∈ Finset.univ.filter (· < i),
+    calc (L : ℝ) * p ((x - x') + h • (∑ j ∈ Finset.univ.filter (· < i),
             a i j • rkStages a c f t h x j -
-          ∑ j ∈ Finset.univ.filter (· < i), a i j • rkStages a c f t h x' j)‖
+          ∑ j ∈ Finset.univ.filter (· < i), a i j • rkStages a c f t h x' j))
         ≤ L * ((1 + α) ^ (i : ℕ) * D) :=
           mul_le_mul_of_nonneg_left (hnorm.trans hfin) hL0
       _ = L * (1 + α) ^ (i : ℕ) * D := by ring
@@ -129,43 +140,45 @@ theorem rkStages_lipschitz (a : Fin s → Fin s → ℝ) (c : Fin s → ℝ) (f 
 `0 ≤ h` and `h L ≤ 1`. Proof: routine (`rkStages_lipschitz` and `(1 + α)ⁱ ≤ (1 + α)^(s-1)` for
 `i < s`). -/
 theorem rkIncrement_lipschitz (a : Fin s → Fin s → ℝ) (b c : Fin s → ℝ) (f : ℝ → E → E)
-    (t h : ℝ) (x x' : E) (L : NNReal) (hf : ∀ t, LipschitzWith L (f t)) (hh : 0 ≤ h)
+    (t h : ℝ) (x x' : E) (L : NNReal) (hf : ∀ t u v, p (f t u - f t v) ≤ L * p (u - v))
+    (hh : 0 ≤ h)
     (hhL : h * L ≤ 1) :
-    ‖rkIncrement a b c f t h x - rkIncrement a b c f t h x'‖ ≤
-      rkIncrementLipschitz a b L * ‖x - x'‖ := by
+    p (rkIncrement a b c f t h x - rkIncrement a b c f t h x') ≤
+      rkIncrementLipschitz a b L * p (x - x') := by
   have hα0 := rk_iSup_nonneg a
   set α := ⨆ i : Fin s, ∑ j ∈ Finset.univ.filter (· < i), |a i j| with hα
   have hL0 : (0 : ℝ) ≤ L := L.2
-  have hD0 : 0 ≤ ‖x - x'‖ := norm_nonneg _
-  have hk : ∀ i : Fin s, ‖rkStages a c f t h x i - rkStages a c f t h x' i‖ ≤
-      L * (1 + α) ^ (s - 1) * ‖x - x'‖ := fun i => by
-    refine (rkStages_lipschitz a c f t h x x' L hf hh hhL i).trans ?_
+  have hD0 : 0 ≤ p (x - x') := apply_nonneg p _
+  have hk : ∀ i : Fin s, p (rkStages a c f t h x i - rkStages a c f t h x' i) ≤
+      L * (1 + α) ^ (s - 1) * p (x - x') := fun i => by
+    refine (rkStages_lipschitz p a c f t h x x' L hf hh hhL i).trans ?_
     gcongr
     · linarith
     · omega
   rw [rkIncrementLipschitz, rkIncrement, rkIncrement, ← Finset.sum_sub_distrib]
-  calc ‖∑ i, (b i • rkStages a c f t h x i - b i • rkStages a c f t h x' i)‖
-      ≤ ∑ i, |b i| * (L * (1 + α) ^ (s - 1) * ‖x - x'‖) := by
-        refine (norm_sum_le _ _).trans (Finset.sum_le_sum fun i _ => ?_)
-        rw [← smul_sub, norm_smul, Real.norm_eq_abs]
+  calc p (∑ i, (b i • rkStages a c f t h x i - b i • rkStages a c f t h x' i))
+      ≤ ∑ i, |b i| * (L * (1 + α) ^ (s - 1) * p (x - x')) := by
+        refine (seminorm_sum_le p _ _).trans (Finset.sum_le_sum fun i _ => ?_)
+        rw [← smul_sub, map_smul_eq_mul, Real.norm_eq_abs]
         exact mul_le_mul_of_nonneg_left (hk i) (abs_nonneg _)
-    _ = L * (∑ i, |b i|) * (1 + α) ^ (s - 1) * ‖x - x'‖ := by
+    _ = L * (∑ i, |b i|) * (1 + α) ^ (s - 1) * p (x - x') := by
         rw [← Finset.sum_mul]; ring
 
 /-- The step is `(1 + h rkIncrementLipschitz a b L)`-Lipschitz in `x` for an `L`-Lipschitz
 `f t`, `0 ≤ h` and `h L ≤ 1`. Proof: routine (`rkIncrement_lipschitz`, triangle inequality). -/
 theorem rkStep_lipschitz (a : Fin s → Fin s → ℝ) (b c : Fin s → ℝ) (f : ℝ → E → E)
-    (t h : ℝ) (x x' : E) (L : NNReal) (hf : ∀ t, LipschitzWith L (f t)) (hh : 0 ≤ h)
+    (t h : ℝ) (x x' : E) (L : NNReal) (hf : ∀ t u v, p (f t u - f t v) ≤ L * p (u - v))
+    (hh : 0 ≤ h)
     (hhL : h * L ≤ 1) :
-    ‖rkStep a b c f t h x - rkStep a b c f t h x'‖ ≤
-      (1 + h * rkIncrementLipschitz a b L) * ‖x - x'‖ := by
-  have hI := rkIncrement_lipschitz a b c f t h x x' L hf hh hhL
+    p (rkStep a b c f t h x - rkStep a b c f t h x') ≤
+      (1 + h * rkIncrementLipschitz a b L) * p (x - x') := by
+  have hI := rkIncrement_lipschitz p a b c f t h x x' L hf hh hhL
   have hsplit : rkStep a b c f t h x - rkStep a b c f t h x' =
       (x - x') + h • (rkIncrement a b c f t h x - rkIncrement a b c f t h x') := by
     rw [rkStep, rkStep, smul_sub]; abel
   rw [hsplit]
-  refine (norm_add_le _ _).trans ?_
-  rw [norm_smul, Real.norm_eq_abs, abs_of_nonneg hh]
+  refine (map_add_le_add p _ _).trans ?_
+  rw [map_smul_eq_mul, Real.norm_eq_abs, abs_of_nonneg hh]
   have := mul_le_mul_of_nonneg_left hI hh
   nlinarith
 

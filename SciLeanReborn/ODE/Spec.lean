@@ -53,8 +53,12 @@ the adaptive solvers (`solve_sizes`, `solve_success_end`, `solveFinal_eq`, `solv
 statements about the accepted steps and times and the dense output at the nodes (`solve_accepted`,
 `solve_ts_strictMono`, `solve_eval_node`) are at a general `X` with the Mathlib structure of the
 fixed-step ones, for an arbitrary error norm (the acceptance test is `errorNorm … errNorm ≤ 1`). The
-others, which measure a norm (`solve_error_le`, `solve_eval_error_le`) or need the default error
-norm (`solve_tendsto`), stay at `ℝ^[I]`, which carries Mathlib's Euclidean norm. -/
+global error bounds (`solveFixed_error_le`, `solve_error_le`) are at a general `X` with
+`[NormedAddCommGroup X] [NormedSpace ℝ X] [Axpy ℝ X] [LawfulAxpy ℝ X] [RNorm X ℝ]`, in
+`RNorm.rnorm` with the seminorm laws `hadd` and `hsmul` as hypotheses (the `RNorm` is a binder, so
+that it is the L2 `instRNormProd` at a product). The others, which measure a norm
+(`solve_eval_error_le`) or need the default error norm (`solve_tendsto`), stay at `ℝ^[I]`, which
+carries Mathlib's Euclidean norm. -/
 
 section GeneralState
 
@@ -134,36 +138,48 @@ solution `y` (`hy`) for an `L`-Lipschitz `f`, `h * L ≤ 1` and `Λ = method.inc
 `≤ C (e^{Λ (t1 − t0)} − 1) / Λ * hᵖ`. The Grönwall rate is `Λ`, not `L`: the step map is
 `(1 + Λ h)`-Lipschitz, and `Λ ≠ L` in general (rk4: `Λ ≈ L (1 + hL/2 + …)`). `hloc`, the local
 error `≤ C hᵖ⁺¹` along `y`, is the consistency assumption; deriving it from smoothness and the
-order conditions by Butcher series is a later theorem (`Proof: hard`). Proof: planned (discrete
-Grönwall: `Λ`-Lipschitz increment by induction over the stages; Mathlib's `discrete_gronwall`). -/
-theorem solveFixed_error_le (method : Method ℝ) (f : ℝ → ℝ^[I] → ℝ^[I]) (y : ℝ → ℝ^[I])
+order conditions by Butcher series is a later theorem (`Proof: hard`). The error, the Lipschitz
+bound and `hloc` are measured in `RNorm.rnorm` at a state `X` whose `rnorm` is a seminorm (`hadd`,
+`hsmul`; at `ℝ^[I]` it is the Mathlib norm, at a product NumLean's L2 norm). Proof: planned
+(discrete Grönwall: `Λ`-Lipschitz increment by induction over the stages; `iterate_error_le`). -/
+theorem solveFixed_error_le {X : Type} [NormedAddCommGroup X] [NormedSpace ℝ X] [Axpy ℝ X]
+    [LawfulAxpy ℝ X] [RNorm X ℝ]
+    (hadd : ∀ u v : X, RNorm.rnorm (u + v) ≤ RNorm.rnorm u + RNorm.rnorm v)
+    (hsmul : ∀ (c : ℝ) (v : X), RNorm.rnorm (c • v) = |c| * RNorm.rnorm v)
+    (method : Method ℝ) (f : ℝ → X → X) (y : ℝ → X)
     (t0 t1 : ℝ) (ht : t0 ≤ t1)
     (hy : ∀ t ∈ Set.Icc t0 t1, HasDerivWithinAt y (f t (y t)) (Set.Icc t0 t1) t)
-    (L : NNReal) (hL : ∀ t, LipschitzWith L (f t)) (hΛ : 0 < method.incrementLipschitz L)
-    (C : ℝ)
+    (L : NNReal) (hL : ∀ t u v, RNorm.rnorm (f t u - f t v) ≤ L * RNorm.rnorm (u - v))
+    (hΛ : 0 < method.incrementLipschitz L) (C : ℝ)
     (hloc : ∀ t h, t0 ≤ t → 0 ≤ h → t + h ≤ t1 →
-      ‖y (t + h) - step method f t h (y t)‖ ≤ C * h ^ (method.order + 1))
+      RNorm.rnorm (y (t + h) - step method f t h (y t)) ≤ C * h ^ (method.order + 1))
     (steps : ℕ) (hsteps : 0 < steps) (hh : (t1 - t0) / steps * L ≤ 1) :
-    ‖(solveFixed f t0 t1 (y t0) steps method).x - y t1‖ ≤
+    RNorm.rnorm ((solveFixed f t0 t1 (y t0) steps method).x - y t1) ≤
       C * (Real.exp (method.incrementLipschitz L * (t1 - t0)) - 1) /
         method.incrementLipschitz L * ((t1 - t0) / steps) ^ method.order :=
-  Spec.ODE.solveFixed_error_le method f y t0 t1 ht hy L hL hΛ C hloc steps hsteps hh
+  Spec.ODE.solveFixed_error_le hadd hsmul method f y t0 t1 ht hy L hL hΛ C hloc steps hsteps hh
 
 /-- Global error of `solve` along the solution `y` with `y t0 = x0`, for an `L`-Lipschitz `f`:
 if it ends in `.success` and every accepted step `hᵢ = tᵢ₊₁ − tᵢ` has `hᵢ * L ≤ 1`, then
-`‖r.x − y t1‖ ≤ ∑ᵢ e^{Λ (t1 − tᵢ₊₁)} * ‖y tᵢ₊₁ − step … tᵢ hᵢ (y tᵢ)‖`, `Λ` as in
+`rnorm (r.x − y t1) ≤ ∑ᵢ e^{Λ (t1 − tᵢ₊₁)} * rnorm (y tᵢ₊₁ − step … tᵢ hᵢ (y tᵢ))`, `Λ` as in
 `solveFixed_error_le`: the true local errors of the accepted steps, propagated by Grönwall
-(`eᵢ₊₁ ≤ (1 + Λ hᵢ) eᵢ + δᵢ`, `∏ⱼ>ᵢ (1 + Λ hⱼ) ≤ e^{Λ (t1 − tᵢ₊₁)}`). Proof: planned (Grönwall). -/
-theorem solve_error_le (f : ℝ → ℝ^[I] → ℝ^[I]) (y : ℝ → ℝ^[I]) (t0 t1 : ℝ) (ht : t0 ≤ t1)
+(`eᵢ₊₁ ≤ (1 + Λ hᵢ) eᵢ + δᵢ`, `∏ⱼ>ᵢ (1 + Λ hⱼ) ≤ e^{Λ (t1 − tᵢ₊₁)}`). It holds for an arbitrary
+error norm `errNorm`, and is measured in `RNorm.rnorm` with the seminorm laws `hadd`, `hsmul` as in
+`solveFixed_error_le`. Proof: planned (Grönwall). -/
+theorem solve_error_le {X : Type} [NormedAddCommGroup X] [NormedSpace ℝ X] [Axpy ℝ X]
+    [LawfulAxpy ℝ X] [RNorm X ℝ]
+    (hadd : ∀ u v : X, RNorm.rnorm (u + v) ≤ RNorm.rnorm u + RNorm.rnorm v)
+    (hsmul : ∀ (c : ℝ) (v : X), RNorm.rnorm (c • v) = |c| * RNorm.rnorm v)
+    (f : ℝ → X → X) (y : ℝ → X) (t0 t1 : ℝ) (ht : t0 ≤ t1)
     (hy : ∀ t ∈ Set.Icc t0 t1, HasDerivWithinAt y (f t (y t)) (Set.Icc t0 t1) t)
-    (method : Method ℝ) (cfg : Config ℝ) (errNorm : ErrorNorm ℝ (ℝ^[I])) (r : Result ℝ (ℝ^[I]))
+    (method : Method ℝ) (cfg : Config ℝ) (errNorm : ErrorNorm ℝ X) (r : Result ℝ X)
     (hr : r = solve f t0 t1 (y t0) method cfg errNorm) (hsucc : r.status = .success)
-    (L : NNReal) (hL : ∀ t, LipschitzWith L (f t))
+    (L : NNReal) (hL : ∀ t u v, RNorm.rnorm (f t u - f t v) ≤ L * RNorm.rnorm (u - v))
     (hh : ∀ i, i < r.steps → (r.ts[i + 1]! - r.ts[i]!) * L ≤ 1) :
-    ‖r.x - y t1‖ ≤ ∑ i ∈ Finset.range r.steps,
+    RNorm.rnorm (r.x - y t1) ≤ ∑ i ∈ Finset.range r.steps,
       Real.exp (method.incrementLipschitz L * (t1 - r.ts[i + 1]!)) *
-        ‖y r.ts[i + 1]! - step method f r.ts[i]! (r.ts[i + 1]! - r.ts[i]!) (y r.ts[i]!)‖ :=
-  Spec.ODE.solve_error_le f y t0 t1 ht hy method cfg errNorm r hr hsucc L hL hh
+        RNorm.rnorm (y r.ts[i + 1]! - step method f r.ts[i]! (r.ts[i + 1]! - r.ts[i]!) (y r.ts[i]!)) :=
+  Spec.ODE.solve_error_le hadd hsmul f y t0 t1 ht hy method cfg errNorm r hr hsucc L hL hh
 
 /-- Convergence of `solve` to the solution `y` (with `y t0 = x0`) of `x' = f t x` as the
 tolerances go to `0` with an unlimited step budget (`maxSteps` is a ℕ, so: large enough) and

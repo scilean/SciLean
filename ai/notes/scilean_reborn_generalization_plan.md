@@ -729,6 +729,26 @@ and 10000 steps +4 kB; adaptive 464 steps +4 kB and 4812 steps +4 kB; storing co
   restates the three at `ℝ^[I]` (the former forms, with the default `wrms`), `ℝ^[I] × ℝ^[J]` and
   `ℝ^[I, J]`, applies `solve_accepted` at `ℝ^[I]` with the error norm that is identically `0`, and
   checks their axioms (only `propext`, `Classical.choice`, `Quot.sound`).
+- **The global error bounds in `rnorm` (s13).** `Theory/Lipschitz.lean` (`rkStages_lipschitz`,
+  `rkIncrement_lipschitz`, `rkStep_lipschitz`, with the new `seminorm_sum_le`) and
+  `Theory/Gronwall.lean` (`iterate_error_le`, `chain_error_le`, `chain_error_le_times`) are over
+  `[AddCommGroup E] [Module ℝ E]` with an explicit `p : Seminorm ℝ E` and the Lipschitz hypothesis
+  `∀ t u v, p (f t u - f t v) ≤ L * p (u - v)`; they replace the `‖·‖` forms under the same names
+  (nothing else used those), so the Theory is still Mathlib only. `Spec/Fixed.lean` has
+  `solveFixed_error_le_seminorm` (general `X` with `[AddCommGroup X] [Module ℝ X] [Axpy ℝ X]
+  [LawfulAxpy ℝ X]`, no `Inhabited`) and `solveFixed_error_le` in `RNorm.rnorm` at
+  `{X} [NormedAddCommGroup X] [NormedSpace ℝ X] [Axpy ℝ X] [LawfulAxpy ℝ X] [RNorm X ℝ]` with
+  `hadd` and `hsmul` as hypotheses (`Seminorm.of`, as `Rule.trapezoid_composite_error_le`).
+  `Spec/Adaptive.lean` has `solve_error_le_of_lipschitz_seminorm` and `solve_error_le_seminorm` (in
+  `ChainLaws`, without `Inhabited`: the proof takes `⟨0⟩`) and `solve_error_le_of_lipschitz` and
+  `solve_error_le` in `rnorm`. The public `solveFixed_error_le` and `solve_error_le` (any
+  `errNorm`) are restated the same way, with the Lipschitz bound `∀ t u v, rnorm (f t u - f t v) ≤
+  L * rnorm (u - v)` and `hloc` in `rnorm`, as one-line delegations (`ODE/Spec.lean` is 356 lines);
+  `hy` stays a hypothesis of both (it is unused, as before). `solve_eval_error_le` and
+  `solve_tendsto` stay at `ℝ^[I]`. `ODEGeneral.lean` derives the former `‖·‖`/`LipschitzWith`
+  statements at `ℝ^[I]` through `rnorm_eq_norm_tensor` and `LipschitzWith.norm_sub_le`, applies the
+  bounds at `ℝ^[I] × ℝ^[J]` (the laws `rnorm_add_prod`, `rnorm_smul_prod` of `ValuesGeneral.lean`,
+  for the L2 `instRNormProd`) and at `ℝ^[I, J]`, and checks the axioms (standard three only).
 
 ## Phase 5: Implicit ODE skeleton, Newton–Krylov, FD JVP on `X`
 

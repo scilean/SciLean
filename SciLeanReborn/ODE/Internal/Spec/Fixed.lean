@@ -269,24 +269,27 @@ theorem solveFixedFinal_eq [CopyInto X] [LawfulCopyInto X] (f : ℝ → X → X)
 
 end Real
 
+section Seminorm
+
+variable {X : Type} [AddCommGroup X] [Module ℝ X] [Axpy ℝ X] [LawfulAxpy ℝ X]
+
 /-- Global error `≤ C (e^{Λ (t1 − t0)} − 1) / Λ * hᵖ` of `solveFixed` along a solution `y`, for an
 `L`-Lipschitz `f`, `h * L ≤ 1`, `Λ = rkIncrementLipschitz … L > 0` and the local error bound
 `hloc`. The coefficients enter `Λ` as plain functions (GAP(N14)); the base
-`Method.incrementLipschitz` unfolds to this. Consistency is carried by `hloc`, so `_hy` is unused.
+`Method.incrementLipschitz` unfolds to this. Consistency is carried by `hloc`. The error is measured in a seminorm `p`.
 Proof: planned (`solveFixed_eq_iterate`, `rkStep_lipschitz` with `q = h Λ`, `iterate_error_le`
 with `δ = C hᵖ⁺¹`; `h = 0` is the identity step). -/
-theorem solveFixed_error_le {I : Type} {nI : ℕ} [IndexType I nI] (method : Method ℝ)
-    (f : ℝ → ℝ^[I] → ℝ^[I]) (y : ℝ → ℝ^[I]) (t0 t1 : ℝ) (ht : t0 ≤ t1)
-    (_hy : ∀ t ∈ Set.Icc t0 t1, HasDerivWithinAt y (f t (y t)) (Set.Icc t0 t1) t)
-    (L : NNReal) (hL : ∀ t, LipschitzWith L (f t))
+theorem solveFixed_error_le_seminorm (p : Seminorm ℝ X) (method : Method ℝ)
+    (f : ℝ → X → X) (y : ℝ → X) (t0 t1 : ℝ) (ht : t0 ≤ t1)
+    (L : NNReal) (hL : ∀ t u v, p (f t u - f t v) ≤ L * p (u - v))
     (hΛ : 0 < Theory.ODE.rkIncrementLipschitz
       (fun i j : Fin method.stages => method.tableau.a[i, j])
       (fun i : Fin method.stages => method.tableau.b[i]) L)
     (C : ℝ)
     (hloc : ∀ t h, t0 ≤ t → 0 ≤ h → t + h ≤ t1 →
-      ‖y (t + h) - Impl.ODE.step method f t h (y t)‖ ≤ C * h ^ (method.order + 1))
+      p (y (t + h) - Impl.ODE.step method f t h (y t)) ≤ C * h ^ (method.order + 1))
     (steps : ℕ) (hsteps : 0 < steps) (hh : (t1 - t0) / steps * L ≤ 1) :
-    ‖(Impl.ODE.solveFixed f t0 t1 (y t0) steps method).x - y t1‖ ≤
+    p ((Impl.ODE.solveFixed f t0 t1 (y t0) steps method).x - y t1) ≤
       C * (Real.exp (Theory.ODE.rkIncrementLipschitz
           (fun i j : Fin method.stages => method.tableau.a[i, j])
           (fun i : Fin method.stages => method.tableau.b[i]) L * (t1 - t0)) - 1) /
@@ -298,16 +301,17 @@ theorem solveFixed_error_le {I : Type} {nI : ℕ} [IndexType I nI] (method : Met
   have hne : (steps : ℝ) ≠ 0 := by exact_mod_cast hsteps.ne'
   have hs : (steps : ℝ) * h = t1 - t0 := by rw [hhdef]; field_simp
   have h0 : 0 ≤ h := div_nonneg (by linarith) (Nat.cast_nonneg _)
+  have : Inhabited X := ⟨0⟩
   obtain ⟨-, -, hxx, -⟩ := solveFixed_eq_iterate f t0 t1 (y t0) steps method hsteps _ rfl
   have hit := (solveFixed_eq_iterate f t0 t1 (y t0) steps method hsteps _ rfl).1 steps le_rfl
   rw [← hhdef] at hit
   rw [hxx, hit.2]
   rcases h0.eq_or_lt with h00 | hpos
   · -- `h = 0`: every step is the identity
-    have hF : ∀ k : ℕ, ∀ u : ℝ^[I], Impl.ODE.step method f (t0 + k * h) h u = u := by
+    have hF : ∀ k : ℕ, ∀ u : X, Impl.ODE.step method f (t0 + k * h) h u = u := by
       intro k u
       rw [← h00, step_eq_rkStep, Theory.ODE.rkStep_zero]
-    have hrec : ∀ n : ℕ, Nat.rec (motive := fun _ => ℝ^[I]) (y t0)
+    have hrec : ∀ n : ℕ, Nat.rec (motive := fun _ => X) (y t0)
         (fun k x => Impl.ODE.step method f (t0 + k * h) h x) n = y t0 := by
       intro n
       induction n with
@@ -315,18 +319,18 @@ theorem solveFixed_error_le {I : Type} {nI : ℕ} [IndexType I nI] (method : Met
       | succ n ih => exact (hF n _).trans ih
     have h1 : t1 = t0 := by
       have := hs; rw [← h00] at this; linarith
-    rw [hrec, h1, sub_self, norm_zero]
+    rw [hrec, h1, sub_self, map_zero p]
     simp
   · have hq : 0 < h * Λ := mul_pos hpos hΛ
-    have hlip : ∀ k < steps, ∀ u v : ℝ^[I],
-        ‖Impl.ODE.step method f (t0 + k * h) h u - Impl.ODE.step method f (t0 + k * h) h v‖ ≤
-          (1 + h * Λ) * ‖u - v‖ := by
+    have hlip : ∀ k < steps, ∀ u v : X,
+        p (Impl.ODE.step method f (t0 + k * h) h u - Impl.ODE.step method f (t0 + k * h) h v) ≤
+          (1 + h * Λ) * p (u - v) := by
       intro k _ u v
       rw [step_eq_rkStep, step_eq_rkStep]
       rw [← hΛdef]
-      exact Theory.ODE.rkStep_lipschitz _ _ _ f _ h u v L hL h0 hh
-    have hloc' : ∀ k < steps, ‖y (t0 + ((k + 1 : ℕ) : ℝ) * h) -
-        Impl.ODE.step method f (t0 + k * h) h (y (t0 + k * h))‖ ≤ C * h ^ (method.order + 1) := by
+      exact Theory.ODE.rkStep_lipschitz p _ _ _ f _ h u v L hL h0 hh
+    have hloc' : ∀ k < steps, p (y (t0 + ((k + 1 : ℕ) : ℝ) * h) -
+        Impl.ODE.step method f (t0 + k * h) h (y (t0 + k * h))) ≤ C * h ^ (method.order + 1) := by
       intro k hk
       have hk' : (k + 1 : ℝ) ≤ steps := by exact_mod_cast hk
       have hk0 : (0 : ℝ) ≤ k := Nat.cast_nonneg k
@@ -337,7 +341,7 @@ theorem solveFixed_error_le {I : Type} {nI : ℕ} [IndexType I nI] (method : Met
         linarith
       rw [e]
       exact hloc (t0 + k * h) h hle1 h0 hle2
-    have key := Theory.ODE.iterate_error_le
+    have key := Theory.ODE.iterate_error_le p
       (fun k u => Impl.ODE.step method f (t0 + k * h) h u) (fun k : ℕ => y (t0 + k * h)) steps
       (h * Λ) (C * h ^ (method.order + 1)) hq hlip hloc'
     have e0 : y (t0 + ((0 : ℕ) : ℝ) * h) = y t0 := by simp
@@ -348,5 +352,39 @@ theorem solveFixed_error_le {I : Type} {nI : ℕ} [IndexType I nI] (method : Met
     rw [this]
     field_simp
     ring
+
+end Seminorm
+
+section Rnorm
+
+/-- Global error of `solveFixed` in `RNorm.rnorm`: `solveFixed_error_le_seminorm` for the seminorm
+built from `rnorm` (`hadd`, `hsmul`), with the Lipschitz bound of `f` and the local error `hloc` in
+`rnorm` too. Proof: routine (`solveFixed_error_le_seminorm`). -/
+theorem solveFixed_error_le {X : Type} [NormedAddCommGroup X] [NormedSpace ℝ X] [Axpy ℝ X]
+    [LawfulAxpy ℝ X] [RNorm X ℝ]
+    (hadd : ∀ u v : X, RNorm.rnorm (u + v) ≤ RNorm.rnorm u + RNorm.rnorm v)
+    (hsmul : ∀ (c : ℝ) (v : X), RNorm.rnorm (c • v) = |c| * RNorm.rnorm v)
+    (method : Method ℝ) (f : ℝ → X → X) (y : ℝ → X) (t0 t1 : ℝ) (ht : t0 ≤ t1)
+    (_hy : ∀ t ∈ Set.Icc t0 t1, HasDerivWithinAt y (f t (y t)) (Set.Icc t0 t1) t)
+    (L : NNReal) (hL : ∀ t u v, RNorm.rnorm (f t u - f t v) ≤ L * RNorm.rnorm (u - v))
+    (hΛ : 0 < Theory.ODE.rkIncrementLipschitz
+      (fun i j : Fin method.stages => method.tableau.a[i, j])
+      (fun i : Fin method.stages => method.tableau.b[i]) L)
+    (C : ℝ)
+    (hloc : ∀ t h, t0 ≤ t → 0 ≤ h → t + h ≤ t1 →
+      RNorm.rnorm (y (t + h) - Impl.ODE.step method f t h (y t)) ≤ C * h ^ (method.order + 1))
+    (steps : ℕ) (hsteps : 0 < steps) (hh : (t1 - t0) / steps * L ≤ 1) :
+    RNorm.rnorm ((Impl.ODE.solveFixed f t0 t1 (y t0) steps method).x - y t1) ≤
+      C * (Real.exp (Theory.ODE.rkIncrementLipschitz
+          (fun i j : Fin method.stages => method.tableau.a[i, j])
+          (fun i : Fin method.stages => method.tableau.b[i]) L * (t1 - t0)) - 1) /
+        Theory.ODE.rkIncrementLipschitz (fun i j : Fin method.stages => method.tableau.a[i, j])
+          (fun i : Fin method.stages => method.tableau.b[i]) L *
+        ((t1 - t0) / steps) ^ method.order :=
+  solveFixed_error_le_seminorm
+    (Seminorm.of (RNorm.rnorm : X → ℝ) hadd fun c v => by rw [hsmul, Real.norm_eq_abs])
+    method f y t0 t1 ht L hL hΛ C hloc steps hsteps hh
+
+end Rnorm
 
 end SciLeanReborn.Spec.ODE

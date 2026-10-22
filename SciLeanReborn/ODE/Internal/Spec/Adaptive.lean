@@ -1296,30 +1296,31 @@ theorem solve_ts_strictMono (f : ℝ → X → X)
       (Impl.ODE.firstStageIsDerivative method.tableau)
     exact ⟨h0, h1, h2, fun heq => absurd heq ht⟩
 
-end ChainLaws
 
 /-! ### The global error -/
 
-/-- The chain bound of `solve_error_le` for an abstract rate `Λ ≥ 0`: if on every accepted step
+omit [Inhabited X] in
+/-- The chain bound of `solve_error_le_seminorm` for an abstract rate `Λ ≥ 0`: if on every accepted step
 `hᵢ = tᵢ₊₁ − tᵢ ≥ 0` the step map `u ↦ step … tᵢ hᵢ u` is `(1 + Λ hᵢ)`-Lipschitz, then
-`‖r.x − y t1‖ ≤ ∑ᵢ e^{Λ (t1 − tᵢ₊₁)} * ‖y tᵢ₊₁ − step … tᵢ hᵢ (y tᵢ)‖`. The accepted points form the
+`p (r.x − y t1) ≤ ∑ᵢ e^{Λ (t1 − tᵢ₊₁)} * p (y tᵢ₊₁ − step … tᵢ hᵢ (y tᵢ))`. The accepted points form the
 chain `xᵢ₊₁ = step … tᵢ hᵢ xᵢ` (`solve_accepted`) from `x₀ = y t0` to `r.x` at the time `t1`
 (`solve_success_end`, `solve_sizes`), with increasing times (`solve_ts_strictMono`), so
 `chain_error_le_times` applies with `τ i = tsᵢ`; `t0 = t1` has no step, an empty sum, and
 `r.x = y t0 = y t1`. Proof: routine (those theorems). -/
-theorem solve_error_le_of_lipschitz {I : Type} {nI : ℕ} [IndexType I nI]
-    (f : ℝ → ℝ^[I] → ℝ^[I]) (y : ℝ → ℝ^[I]) (t0 t1 : ℝ) (ht : t0 ≤ t1)
-    (method : Method ℝ) (cfg : Config ℝ) (errNorm : ErrorNorm ℝ (ℝ^[I])) (r : Result ℝ (ℝ^[I]))
+theorem solve_error_le_of_lipschitz_seminorm (p : Seminorm ℝ X) (f : ℝ → X → X) (y : ℝ → X)
+    (t0 t1 : ℝ) (ht : t0 ≤ t1)
+    (method : Method ℝ) (cfg : Config ℝ) (errNorm : ErrorNorm ℝ X) (r : Result ℝ X)
     (hr : r = Impl.ODE.solve f t0 t1 (y t0) method cfg errNorm) (hsucc : r.status = .success)
     (Λ : ℝ) (hΛ0 : 0 ≤ Λ)
     (hlip : ∀ k, k < r.steps → 0 ≤ r.ts[k + 1]! - r.ts[k]! → ∀ u v,
-      ‖Impl.ODE.step method f r.ts[k]! (r.ts[k + 1]! - r.ts[k]!) u -
-          Impl.ODE.step method f r.ts[k]! (r.ts[k + 1]! - r.ts[k]!) v‖ ≤
-        (1 + Λ * (r.ts[k + 1]! - r.ts[k]!)) * ‖u - v‖) :
-    ‖r.x - y t1‖ ≤ ∑ i ∈ Finset.range r.steps,
+      p (Impl.ODE.step method f r.ts[k]! (r.ts[k + 1]! - r.ts[k]!) u -
+          Impl.ODE.step method f r.ts[k]! (r.ts[k + 1]! - r.ts[k]!) v) ≤
+        (1 + Λ * (r.ts[k + 1]! - r.ts[k]!)) * p (u - v)) :
+    p (r.x - y t1) ≤ ∑ i ∈ Finset.range r.steps,
       Real.exp (Λ * (t1 - r.ts[i + 1]!)) *
-        ‖y r.ts[i + 1]! - Impl.ODE.step method f r.ts[i]! (r.ts[i + 1]! - r.ts[i]!)
-          (y r.ts[i]!)‖ := by
+        p (y r.ts[i + 1]! - Impl.ODE.step method f r.ts[i]! (r.ts[i + 1]! - r.ts[i]!)
+          (y r.ts[i]!)) := by
+  have : Inhabited X := ⟨0⟩
   obtain ⟨hsz1, hsz2, -⟩ := solve_sizes f t0 t1 (y t0) method cfg errNorm r hr
   obtain ⟨-, hend1, hend2⟩ := solve_success_end f t0 t1 (y t0) method cfg errNorm r hr hsucc
   obtain ⟨hts0, -, hmono, hsingle⟩ := solve_ts_strictMono f t0 t1 (y t0) method cfg errNorm r hr
@@ -1334,14 +1335,14 @@ theorem solve_error_le_of_lipschitz {I : Type} {nI : ℕ} [IndexType I nI]
     rw [hn]
     simp only [Finset.range_zero, Finset.sum_empty]
     have : r.x = y t0 := by rw [hend2, hback_xs, hn, hxs0]
-    rw [this, sub_self, norm_zero]
+    rw [this, sub_self, map_zero p]
   · -- the chain
     have hpos : ∀ k, k < r.steps → 0 < r.ts[k + 1]! - r.ts[k]! := by
       intro k hk
       have := hmono k (by omega)
       have h01' : 0 < t1 - t0 := sub_pos.mpr h01
       exact pos_of_mul_pos_right this h01'.le
-    have key := Theory.ODE.chain_error_le_times
+    have key := Theory.ODE.chain_error_le_times p
       (fun k u => Impl.ODE.step method f r.ts[k]! (r.ts[k + 1]! - r.ts[k]!) u)
       (fun k => r.ts[k]!) Λ r.steps hΛ0 (fun k hk => sub_nonneg.mp (hpos k hk).le)
       (fun k hk u v => hlip k hk (hpos k hk).le u v)
@@ -1351,28 +1352,28 @@ theorem solve_error_le_of_lipschitz {I : Type} {nI : ℕ} [IndexType I nI]
     rw [← hback_ts, hend1, ← hback_xs, ← hend2] at key
     exact key
 
-/-- Global error of `solve` along the solution `y` with `y t0 = x0`, for an `L`-Lipschitz `f`: if
+omit [Inhabited X] in
+/-- Global error of `solve` along the solution `y` with `y t0 = x0`, for an `L`-Lipschitz `f` (in the seminorm `p`): if
 it ends in `.success` and every accepted step `hᵢ = tᵢ₊₁ − tᵢ` has `hᵢ L ≤ 1`, then
-`‖r.x − y t1‖ ≤ ∑ᵢ e^{Λ (t1 − tᵢ₊₁)} * ‖y tᵢ₊₁ − step … tᵢ hᵢ (y tᵢ)‖`, with
+`p (r.x − y t1) ≤ ∑ᵢ e^{Λ (t1 − tᵢ₊₁)} * p (y tᵢ₊₁ − step … tᵢ hᵢ (y tᵢ))`, with
 `Λ = rkIncrementLipschitz … L` (the coefficients enter as plain functions, GAP(N14); the base
 `Method.incrementLipschitz` unfolds to this). Each step is `(1 + hᵢ Λ)`-Lipschitz
 (`rkStep_lipschitz` through `step_eq_rkStep`, `Λ ≥ 0` by `rk_iSup_nonneg`), so
-`solve_error_le_of_lipschitz` applies. `hy` is unused (consistency is not needed: the local errors
-are the terms of the sum).
-Proof: routine (`solve_error_le_of_lipschitz`, `rkStep_lipschitz`). -/
-theorem solve_error_le {I : Type} {nI : ℕ} [IndexType I nI] (f : ℝ → ℝ^[I] → ℝ^[I])
-    (y : ℝ → ℝ^[I]) (t0 t1 : ℝ) (ht : t0 ≤ t1)
-    (_hy : ∀ t ∈ Set.Icc t0 t1, HasDerivWithinAt y (f t (y t)) (Set.Icc t0 t1) t)
-    (method : Method ℝ) (cfg : Config ℝ) (errNorm : ErrorNorm ℝ (ℝ^[I])) (r : Result ℝ (ℝ^[I]))
+`solve_error_le_of_lipschitz_seminorm` applies. Consistency is not needed: the local errors are the
+terms of the sum.
+Proof: routine (`solve_error_le_of_lipschitz_seminorm`, `rkStep_lipschitz`). -/
+theorem solve_error_le_seminorm (p : Seminorm ℝ X) (f : ℝ → X → X)
+    (y : ℝ → X) (t0 t1 : ℝ) (ht : t0 ≤ t1)
+    (method : Method ℝ) (cfg : Config ℝ) (errNorm : ErrorNorm ℝ X) (r : Result ℝ X)
     (hr : r = Impl.ODE.solve f t0 t1 (y t0) method cfg errNorm) (hsucc : r.status = .success)
-    (L : NNReal) (hL : ∀ t, LipschitzWith L (f t))
+    (L : NNReal) (hL : ∀ t u v, p (f t u - f t v) ≤ L * p (u - v))
     (hh : ∀ i, i < r.steps → (r.ts[i + 1]! - r.ts[i]!) * L ≤ 1) :
-    ‖r.x - y t1‖ ≤ ∑ i ∈ Finset.range r.steps,
+    p (r.x - y t1) ≤ ∑ i ∈ Finset.range r.steps,
       Real.exp (Theory.ODE.rkIncrementLipschitz
           (fun i j : Fin method.stages => method.tableau.a[i, j])
           (fun i : Fin method.stages => method.tableau.b[i]) L * (t1 - r.ts[i + 1]!)) *
-        ‖y r.ts[i + 1]! - Impl.ODE.step method f r.ts[i]! (r.ts[i + 1]! - r.ts[i]!)
-          (y r.ts[i]!)‖ := by
+        p (y r.ts[i + 1]! - Impl.ODE.step method f r.ts[i]! (r.ts[i + 1]! - r.ts[i]!)
+          (y r.ts[i]!)) := by
   have hΛ0 : 0 ≤ Theory.ODE.rkIncrementLipschitz
       (fun i j : Fin method.stages => method.tableau.a[i, j])
       (fun i : Fin method.stages => method.tableau.b[i]) L := by
@@ -1380,10 +1381,62 @@ theorem solve_error_le {I : Type} {nI : ℕ} [IndexType I nI] (f : ℝ → ℝ^[
     have hα := Theory.ODE.rk_iSup_nonneg (fun i j : Fin method.stages => method.tableau.a[i, j])
     have hL0 : (0 : ℝ) ≤ L := L.2
     positivity
-  refine solve_error_le_of_lipschitz f y t0 t1 ht method cfg errNorm r hr hsucc _ hΛ0
+  refine solve_error_le_of_lipschitz_seminorm p f y t0 t1 ht method cfg errNorm r hr hsucc _ hΛ0
     (fun k hk hk0 u v => ?_)
   simp only [step_eq_rkStep]
-  refine (Theory.ODE.rkStep_lipschitz _ _ _ f _ _ u v L hL hk0 (hh k hk)).trans (le_of_eq ?_)
+  refine (Theory.ODE.rkStep_lipschitz p _ _ _ f _ _ u v L hL hk0 (hh k hk)).trans (le_of_eq ?_)
   ring
+
+end ChainLaws
+
+section Rnorm
+
+variable {X : Type} [NormedAddCommGroup X] [NormedSpace ℝ X] [Axpy ℝ X] [LawfulAxpy ℝ X]
+  [RNorm X ℝ]
+
+/-- `solve_error_le_of_lipschitz_seminorm` in `RNorm.rnorm`, with the laws `hadd`, `hsmul` of a
+seminorm as hypotheses. Proof: routine (`Seminorm.of`). -/
+theorem solve_error_le_of_lipschitz
+    (hadd : ∀ u v : X, RNorm.rnorm (u + v) ≤ RNorm.rnorm u + RNorm.rnorm v)
+    (hsmul : ∀ (c : ℝ) (v : X), RNorm.rnorm (c • v) = |c| * RNorm.rnorm v)
+    (f : ℝ → X → X) (y : ℝ → X) (t0 t1 : ℝ) (ht : t0 ≤ t1)
+    (method : Method ℝ) (cfg : Config ℝ) (errNorm : ErrorNorm ℝ X) (r : Result ℝ X)
+    (hr : r = Impl.ODE.solve f t0 t1 (y t0) method cfg errNorm) (hsucc : r.status = .success)
+    (Λ : ℝ) (hΛ0 : 0 ≤ Λ)
+    (hlip : ∀ k, k < r.steps → 0 ≤ r.ts[k + 1]! - r.ts[k]! → ∀ u v,
+      RNorm.rnorm (Impl.ODE.step method f r.ts[k]! (r.ts[k + 1]! - r.ts[k]!) u -
+          Impl.ODE.step method f r.ts[k]! (r.ts[k + 1]! - r.ts[k]!) v) ≤
+        (1 + Λ * (r.ts[k + 1]! - r.ts[k]!)) * RNorm.rnorm (u - v)) :
+    RNorm.rnorm (r.x - y t1) ≤ ∑ i ∈ Finset.range r.steps,
+      Real.exp (Λ * (t1 - r.ts[i + 1]!)) *
+        RNorm.rnorm (y r.ts[i + 1]! - Impl.ODE.step method f r.ts[i]! (r.ts[i + 1]! - r.ts[i]!)
+          (y r.ts[i]!)) :=
+  solve_error_le_of_lipschitz_seminorm
+    (Seminorm.of (RNorm.rnorm : X → ℝ) hadd fun c v => by rw [hsmul, Real.norm_eq_abs])
+    f y t0 t1 ht method cfg errNorm r hr hsucc Λ hΛ0 hlip
+
+/-- `solve_error_le_seminorm` in `RNorm.rnorm`: the global error of `solve` along `y`, for an
+`L`-Lipschitz `f` in `rnorm`, with the laws `hadd`, `hsmul`. `_hy` is unused. Proof: routine
+(`Seminorm.of`). -/
+theorem solve_error_le
+    (hadd : ∀ u v : X, RNorm.rnorm (u + v) ≤ RNorm.rnorm u + RNorm.rnorm v)
+    (hsmul : ∀ (c : ℝ) (v : X), RNorm.rnorm (c • v) = |c| * RNorm.rnorm v)
+    (f : ℝ → X → X) (y : ℝ → X) (t0 t1 : ℝ) (ht : t0 ≤ t1)
+    (_hy : ∀ t ∈ Set.Icc t0 t1, HasDerivWithinAt y (f t (y t)) (Set.Icc t0 t1) t)
+    (method : Method ℝ) (cfg : Config ℝ) (errNorm : ErrorNorm ℝ X) (r : Result ℝ X)
+    (hr : r = Impl.ODE.solve f t0 t1 (y t0) method cfg errNorm) (hsucc : r.status = .success)
+    (L : NNReal) (hL : ∀ t u v, RNorm.rnorm (f t u - f t v) ≤ L * RNorm.rnorm (u - v))
+    (hh : ∀ i, i < r.steps → (r.ts[i + 1]! - r.ts[i]!) * L ≤ 1) :
+    RNorm.rnorm (r.x - y t1) ≤ ∑ i ∈ Finset.range r.steps,
+      Real.exp (Theory.ODE.rkIncrementLipschitz
+          (fun i j : Fin method.stages => method.tableau.a[i, j])
+          (fun i : Fin method.stages => method.tableau.b[i]) L * (t1 - r.ts[i + 1]!)) *
+        RNorm.rnorm (y r.ts[i + 1]! - Impl.ODE.step method f r.ts[i]! (r.ts[i + 1]! - r.ts[i]!)
+          (y r.ts[i]!)) :=
+  solve_error_le_seminorm
+    (Seminorm.of (RNorm.rnorm : X → ℝ) hadd fun c v => by rw [hsmul, Real.norm_eq_abs])
+    f y t0 t1 ht method cfg errNorm r hr hsucc L hL hh
+
+end Rnorm
 
 end SciLeanReborn.Spec.ODE

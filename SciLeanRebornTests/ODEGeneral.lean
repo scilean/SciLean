@@ -1,5 +1,6 @@
 import SciLeanReborn
 import SciLeanRebornTests.Check
+import SciLeanRebornTests.ValuesGeneral
 
 /-!
 # Explicit ODE on a general state `X` (generalization plan, Phase 4)
@@ -8,7 +9,8 @@ The `example`s state the generalized one-step and fixed-step theorems of `ODE/Sp
 … `step_polynomial`, `solveFixed_eq_iterate`, `solveFixed_sizes`, `solveFixedFinal_eq`,
 `solveFixedFinalInPlace_eq`, and `solve_sizes`, `solve_success_end`, `solveFinal_eq`,
 `solveUntilFinal_eq`, `solveFinalInPlace_eq`, `solveUntilFinalInPlace_eq` with the error norm
-`errNorm`, and `solve_accepted`, `solve_ts_strictMono`, `solve_eval_node`) at `ℝ^[I]` (the former statements, derived from the general ones), at
+`errNorm`, `solve_accepted`, `solve_ts_strictMono`, `solve_eval_node`, and the error bounds
+`solveFixed_error_le`, `solve_error_le` in `rnorm`) at `ℝ^[I]` (the former statements, derived from the general ones), at
 `ℝ^[I] × ℝ^[J]` and at `ℝ^[I, J]`, with the library's instances, and `#guard_msgs` check their
 axioms (only `propext`, `Classical.choice`, `Quot.sound`).
 
@@ -566,6 +568,108 @@ example (f : ℝ → ℝ^[I] → ℝ^[I]) (t0 t1 : ℝ) (x0 : ℝ^[I]) (method :
         (stepError method f r.ts[i]! (r.ts[i + 1]! - r.ts[i]!) r.xs[i]!) zero ≤ 1 :=
   solve_accepted f t0 t1 x0 method cfg ⟨fun _ _ _ _ _ => 0⟩
 
+/-! ## The global error bounds in `rnorm`
+
+`solveFixed_error_le` and `solve_error_le` are stated at a general state `X` with
+`[NormedAddCommGroup X] [NormedSpace ℝ X] [Axpy ℝ X] [LawfulAxpy ℝ X] [RNorm X ℝ]`, in
+`RNorm.rnorm`, with the laws of a seminorm `hadd` and `hsmul` as hypotheses; the Lipschitz bound of
+`f` and the local error `hloc` are in `rnorm` too, and `solve_error_le` holds for every error norm.
+At `ℝ^[I]` `rnorm = ‖·‖` (`rnorm_eq_norm_tensor`), so the former statements with `‖·‖` and
+`LipschitzWith` follow; at a product the laws are those proved in `ValuesGeneral.lean` for NumLean's
+L2 `instRNormProd`, and at `ℝ^[I, J]` those of the tensors. -/
+
+open SciLeanReborn.Spec.LinearAlgebra (rnorm_eq_norm_tensor)
+open SciLeanRebornTests.ValuesGeneral (rnorm_add_tensor rnorm_smul_tensor rnorm_add_prod
+  rnorm_smul_prod)
+
+/-! ### The former `ℝ^[I]` statements, with `‖·‖` and `LipschitzWith` -/
+
+example (method : Method ℝ) (f : ℝ → ℝ^[I] → ℝ^[I]) (y : ℝ → ℝ^[I]) (t0 t1 : ℝ) (ht : t0 ≤ t1)
+    (hy : ∀ t ∈ Set.Icc t0 t1, HasDerivWithinAt y (f t (y t)) (Set.Icc t0 t1) t)
+    (L : NNReal) (hL : ∀ t, LipschitzWith L (f t))
+    (hΛ : 0 < method.incrementLipschitz L) (C : ℝ)
+    (hloc : ∀ t h, t0 ≤ t → 0 ≤ h → t + h ≤ t1 →
+      ‖y (t + h) - step method f t h (y t)‖ ≤ C * h ^ (method.order + 1))
+    (steps : ℕ) (hsteps : 0 < steps) (hh : (t1 - t0) / steps * L ≤ 1) :
+    ‖(solveFixed f t0 t1 (y t0) steps method).x - y t1‖ ≤
+      C * (Real.exp (method.incrementLipschitz L * (t1 - t0)) - 1) /
+        method.incrementLipschitz L * ((t1 - t0) / steps) ^ method.order := by
+  simp only [← rnorm_eq_norm_tensor] at hloc ⊢
+  exact solveFixed_error_le rnorm_add_tensor rnorm_smul_tensor method f y t0 t1 ht hy L
+    (fun t u v => by
+      rw [rnorm_eq_norm_tensor, rnorm_eq_norm_tensor]; exact (hL t).norm_sub_le u v)
+    hΛ C hloc steps hsteps hh
+example (f : ℝ → ℝ^[I] → ℝ^[I]) (y : ℝ → ℝ^[I]) (t0 t1 : ℝ) (ht : t0 ≤ t1)
+    (hy : ∀ t ∈ Set.Icc t0 t1, HasDerivWithinAt y (f t (y t)) (Set.Icc t0 t1) t)
+    (method : Method ℝ) (cfg : Config ℝ) (r : Result ℝ (ℝ^[I]))
+    (hr : r = solve f t0 t1 (y t0) method cfg) (hsucc : r.status = .success)
+    (L : NNReal) (hL : ∀ t, LipschitzWith L (f t))
+    (hh : ∀ i, i < r.steps → (r.ts[i + 1]! - r.ts[i]!) * L ≤ 1) :
+    ‖r.x - y t1‖ ≤ ∑ i ∈ Finset.range r.steps,
+      Real.exp (method.incrementLipschitz L * (t1 - r.ts[i + 1]!)) *
+        ‖y r.ts[i + 1]! - step method f r.ts[i]! (r.ts[i + 1]! - r.ts[i]!) (y r.ts[i]!)‖ := by
+  simp only [← rnorm_eq_norm_tensor] at ⊢
+  exact solve_error_le rnorm_add_tensor rnorm_smul_tensor f y t0 t1 ht hy method cfg _ r hr hsucc L
+    (fun t u v => by
+      rw [rnorm_eq_norm_tensor, rnorm_eq_norm_tensor]; exact (hL t).norm_sub_le u v)
+    hh
+
+/-! ### Products `ℝ^[I] × ℝ^[J]` -/
+
+example (method : Method ℝ) (f : ℝ → ℝ^[I] × ℝ^[J] → ℝ^[I] × ℝ^[J]) (y : ℝ → ℝ^[I] × ℝ^[J])
+    (t0 t1 : ℝ) (ht : t0 ≤ t1)
+    (hy : ∀ t ∈ Set.Icc t0 t1, HasDerivWithinAt y (f t (y t)) (Set.Icc t0 t1) t)
+    (L : NNReal) (hL : ∀ t u v, RNorm.rnorm (f t u - f t v) ≤ L * RNorm.rnorm (u - v))
+    (hΛ : 0 < method.incrementLipschitz L) (C : ℝ)
+    (hloc : ∀ t h, t0 ≤ t → 0 ≤ h → t + h ≤ t1 →
+      RNorm.rnorm (y (t + h) - step method f t h (y t)) ≤ C * h ^ (method.order + 1))
+    (steps : ℕ) (hsteps : 0 < steps) (hh : (t1 - t0) / steps * L ≤ 1) :
+    RNorm.rnorm ((solveFixed f t0 t1 (y t0) steps method).x - y t1) ≤
+      C * (Real.exp (method.incrementLipschitz L * (t1 - t0)) - 1) /
+        method.incrementLipschitz L * ((t1 - t0) / steps) ^ method.order := by
+  exact solveFixed_error_le rnorm_add_prod rnorm_smul_prod method f y t0 t1 ht hy L hL hΛ C hloc
+    steps hsteps hh
+example (f : ℝ → ℝ^[I] × ℝ^[J] → ℝ^[I] × ℝ^[J]) (y : ℝ → ℝ^[I] × ℝ^[J])
+    (t0 t1 : ℝ) (ht : t0 ≤ t1)
+    (hy : ∀ t ∈ Set.Icc t0 t1, HasDerivWithinAt y (f t (y t)) (Set.Icc t0 t1) t)
+    (method : Method ℝ) (cfg : Config ℝ)
+    (errNorm : ErrorNorm ℝ (ℝ^[I] × ℝ^[J])) (r : Result ℝ (ℝ^[I] × ℝ^[J]))
+    (hr : r = solve f t0 t1 (y t0) method cfg errNorm) (hsucc : r.status = .success)
+    (L : NNReal) (hL : ∀ t u v, RNorm.rnorm (f t u - f t v) ≤ L * RNorm.rnorm (u - v))
+    (hh : ∀ i, i < r.steps → (r.ts[i + 1]! - r.ts[i]!) * L ≤ 1) :
+    RNorm.rnorm (r.x - y t1) ≤ ∑ i ∈ Finset.range r.steps,
+      Real.exp (method.incrementLipschitz L * (t1 - r.ts[i + 1]!)) *
+        RNorm.rnorm (y r.ts[i + 1]! - step method f r.ts[i]! (r.ts[i + 1]! - r.ts[i]!) (y r.ts[i]!)) := by
+  exact solve_error_le rnorm_add_prod rnorm_smul_prod f y t0 t1 ht hy method cfg errNorm r hr
+    hsucc L hL hh
+
+/-! ### Matrices `ℝ^[I, J]` -/
+
+example (method : Method ℝ) (f : ℝ → ℝ^[I, J] → ℝ^[I, J]) (y : ℝ → ℝ^[I, J]) (t0 t1 : ℝ) (ht : t0 ≤ t1)
+    (hy : ∀ t ∈ Set.Icc t0 t1, HasDerivWithinAt y (f t (y t)) (Set.Icc t0 t1) t)
+    (L : NNReal) (hL : ∀ t u v, RNorm.rnorm (f t u - f t v) ≤ L * RNorm.rnorm (u - v))
+    (hΛ : 0 < method.incrementLipschitz L) (C : ℝ)
+    (hloc : ∀ t h, t0 ≤ t → 0 ≤ h → t + h ≤ t1 →
+      RNorm.rnorm (y (t + h) - step method f t h (y t)) ≤ C * h ^ (method.order + 1))
+    (steps : ℕ) (hsteps : 0 < steps) (hh : (t1 - t0) / steps * L ≤ 1) :
+    RNorm.rnorm ((solveFixed f t0 t1 (y t0) steps method).x - y t1) ≤
+      C * (Real.exp (method.incrementLipschitz L * (t1 - t0)) - 1) /
+        method.incrementLipschitz L * ((t1 - t0) / steps) ^ method.order := by
+  exact solveFixed_error_le rnorm_add_tensor rnorm_smul_tensor method f y t0 t1 ht hy L hL hΛ C hloc
+    steps hsteps hh
+example (f : ℝ → ℝ^[I, J] → ℝ^[I, J]) (y : ℝ → ℝ^[I, J]) (t0 t1 : ℝ) (ht : t0 ≤ t1)
+    (hy : ∀ t ∈ Set.Icc t0 t1, HasDerivWithinAt y (f t (y t)) (Set.Icc t0 t1) t)
+    (method : Method ℝ) (cfg : Config ℝ)
+    (errNorm : ErrorNorm ℝ (ℝ^[I, J])) (r : Result ℝ (ℝ^[I, J]))
+    (hr : r = solve f t0 t1 (y t0) method cfg errNorm) (hsucc : r.status = .success)
+    (L : NNReal) (hL : ∀ t u v, RNorm.rnorm (f t u - f t v) ≤ L * RNorm.rnorm (u - v))
+    (hh : ∀ i, i < r.steps → (r.ts[i + 1]! - r.ts[i]!) * L ≤ 1) :
+    RNorm.rnorm (r.x - y t1) ≤ ∑ i ∈ Finset.range r.steps,
+      Real.exp (method.incrementLipschitz L * (t1 - r.ts[i + 1]!)) *
+        RNorm.rnorm (y r.ts[i + 1]! - step method f r.ts[i]! (r.ts[i + 1]! - r.ts[i]!) (y r.ts[i]!)) := by
+  exact solve_error_le rnorm_add_tensor rnorm_smul_tensor f y t0 t1 ht hy method cfg errNorm r hr
+    hsucc L hL hh
+
 /-! ## Axioms of the generalized statements
 
 Only `propext`, `Classical.choice` and `Quot.sound`: no `sorryAx`. -/
@@ -709,6 +813,20 @@ info: 'SciLeanReborn.ODE.solve_eval_node' depends on axioms:
 -/
 #guard_msgs (whitespace := lax) in
 #print axioms SciLeanReborn.ODE.solve_eval_node
+
+/--
+info: 'SciLeanReborn.ODE.solveFixed_error_le' depends on axioms:
+[propext, Classical.choice, Quot.sound]
+-/
+#guard_msgs (whitespace := lax) in
+#print axioms SciLeanReborn.ODE.solveFixed_error_le
+
+/--
+info: 'SciLeanReborn.ODE.solve_error_le' depends on axioms:
+[propext, Classical.choice, Quot.sound]
+-/
+#guard_msgs (whitespace := lax) in
+#print axioms SciLeanReborn.ODE.solve_error_le
 
 /-! ## Run-time tests -/
 
