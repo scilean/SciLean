@@ -3,6 +3,7 @@ module
 public import SciLean.Basic
 public import SciLean.Quadrature.Internal.Spec.Rule
 public import SciLean.Quadrature.Internal.Theory.Exactness
+public import SciLean.Quadrature.Internal.Theory.LocalError
 public import SciLean.Quadrature.Internal.Theory.Sensitivity
 
 /-!
@@ -94,5 +95,25 @@ theorem Rule.exactToDegree_of_gaussLegendre (n : ℕ) (hn : 0 < n) (r : Rule ℝ
     from funext hx, show (fun i : Fin n => r.weights[i]) = Theory.Quad.gaussLegendreWeights n
     from funext hw]
   exact Theory.Quad.exactToDegree_gaussLegendre hn
+
+/-! ### One-panel error -/
+
+/-- One-panel error of a rule exact to degree `d` with nodes in `[-1, 1]`:
+`rnorm (Q f - ∫ₐᵇ f) ≤ (W / 2 + 1) / d! * (b - a)^(d+2) * M` with `W = ∑ |wᵢ|` and
+`rnorm f^{(d+1)} ≤ M` on `[a, b]`.
+Proof: routine (`Rule.apply_eq_ruleApply`, `exactToDegree_iff`,
+`Theory.Quad.seminorm_ruleApply_sub_integral_le` for `rnormSeminorm`). -/
+theorem Rule.apply_error_le {Y : Type} [NormedAddCommGroup Y] [NormedSpace ℝ Y] [CompleteSpace Y]
+    [RNorm Y ℝ] [LawfulRNorm Y] {n d : ℕ} (r : Rule ℝ n)
+    (hr : ∀ p : Polynomial ℝ, p.natDegree ≤ d →
+      Impl.Quad.Rule.apply r p.eval (-1) 1 = ∫ x in (-1 : ℝ)..1, p.eval x)
+    (hnodes : ∀ i : Fin n, r.nodes[i] ∈ Set.Icc (-1 : ℝ) 1) (f : ℝ → Y) (a b : ℝ) (hab : a ≤ b)
+    (hf : ContDiffOn ℝ (d + 1) f (Set.Icc a b)) (M : ℝ)
+    (hM : ∀ x ∈ Set.Icc a b, RNorm.rnorm (iteratedDeriv (d + 1) f x) ≤ M) :
+    RNorm.rnorm (Impl.Quad.Rule.apply r f a b - ∫ x in a..b, f x) ≤
+      ((∑ i : Fin n, |r.weights[i]|) / 2 + 1) / d.factorial * (b - a) ^ (d + 2) * M := by
+  rw [Rule.apply_eq_ruleApply]
+  exact Theory.Quad.seminorm_ruleApply_sub_integral_le (rnormSeminorm Y)
+    (continuous_rnormSeminorm Y) ((exactToDegree_iff r d).mp hr) hnodes f a b hab hf M hM
 
 end SciLean.Spec.Quad

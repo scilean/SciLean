@@ -50,6 +50,9 @@ and `NumLean/Mathlib/Rounding/` (the standard-model toolkit: `IsRoundingModel`, 
   the area: trapezoid (`d = 1`), Simpson (`d = 3`), the exact Gauss–Legendre rule (`2n - 1`, from
   `Theory.Quad.gaussLegendre_exact`); the one-panel (local) error of a rule exact to degree `d`:
   `O(h^{d+2})` with the `(d+1)`-th derivative bound (Peano kernel or Taylor with remainder).
+  *Done (s4):* `Rule.apply_error_le` (Taylor with remainder at `a`) has the constant
+  `(W / 2 + 1) / d!`: `rnorm (r.apply f a b - ∫ₐᵇ f) ≤ (W / 2 + 1) / d! * (b - a)^(d+2) * M`
+  (not sharp; for Simpson, `W = 2`, it is `(b - a)⁵ / 3 * M` against the sharp `/ 2880`).
 - **Stability.** Perturbation of the integrand: `rnorm (composite r m f a b - composite r m g a b) ≤
   (b - a) / 2 * W * sup rnorm (f - g)` with `W = ∑ |wᵢ|` (`= 2` for positive weights summing to 2),
   and of the rule data (nodes, weights within `δ`); the statement cites
