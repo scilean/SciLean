@@ -64,7 +64,7 @@ theorem seminorm_iteratedDerivWithin_le {E : Type*} [NormedAddCommGroup E] [Norm
     (hf : ContDiffOn ℝ k f (Icc a b)) (M : ℝ)
     (hM : ∀ x ∈ Icc a b, p (iteratedDeriv k f x) ≤ M) :
     ∀ x ∈ Icc a b, p (iteratedDerivWithin k f (Icc a b) x) ≤ M := by
-  have hcont : ContinuousOn (iteratedDerivWithin k f (Icc a b)) (Icc a b) :=
+  have hcdf : ContinuousOn (iteratedDerivWithin k f (Icc a b)) (Icc a b) :=
     hf.continuousOn_iteratedDerivWithin le_rfl (uniqueDiffOn_Icc hab)
   have hin : ∀ y ∈ Ioo a b, p (iteratedDerivWithin k f (Icc a b) y) ≤ M := fun y hy => by
     rw [iteratedDerivWithin_eq_iteratedDeriv (uniqueDiffOn_Icc hab)
@@ -73,7 +73,7 @@ theorem seminorm_iteratedDerivWithin_le {E : Type*} [NormedAddCommGroup E] [Norm
   intro x hx
   have hxc : x ∈ closure (Ioo a b) := by rw [closure_Ioo hab.ne]; exact hx
   exact ContinuousWithinAt.closure_le hxc
-    ((hp.continuousAt.comp_continuousWithinAt (hcont x hx)).mono Ioo_subset_Icc_self)
+    ((hp.continuousAt.comp_continuousWithinAt (hcdf x hx)).mono Ioo_subset_Icc_self)
     continuousWithinAt_const hin
 
 end SciLeanReborn.Theory.Quad

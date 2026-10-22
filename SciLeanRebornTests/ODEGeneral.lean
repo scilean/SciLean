@@ -577,15 +577,14 @@ example (f : ℝ → ℝ^[I] → ℝ^[I]) (t0 t1 : ℝ) (x0 : ℝ^[I]) (method :
 
 `solveFixed_error_le` and `solve_error_le` are stated at a general state `X` with
 `[NormedAddCommGroup X] [NormedSpace ℝ X] [Axpy ℝ X] [LawfulAxpy ℝ X] [RNorm X ℝ]`, in
-`RNorm.rnorm`, with the laws of a seminorm `hadd` and `hsmul` as hypotheses; the Lipschitz bound of
+`RNorm.rnorm`, with `[LawfulRNorm X]` (`rnorm` is a continuous seminorm); the Lipschitz bound of
 `f` and the local error `hloc` are in `rnorm` too, and `solve_error_le` holds for every error norm.
 At `ℝ^[I]` `rnorm = ‖·‖` (`rnorm_eq_norm_tensor`), so the former statements with `‖·‖` and
-`LipschitzWith` follow; at a product the laws are those proved in `ValuesGeneral.lean` for NumLean's
-L2 `instRNormProd`, and at `ℝ^[I, J]` those of the tensors. -/
+`LipschitzWith` follow; the laws are found by instance (`LinearAlgebra/Internal/Spec/Norm.lean`):
+at a product they are those of NumLean's L2 `instRNormProd`, and at `ℝ^[I, J]` those of the
+tensors. -/
 
 open SciLeanReborn.Spec.LinearAlgebra (rnorm_eq_norm_tensor)
-open SciLeanRebornTests.ValuesGeneral (rnorm_add_tensor rnorm_smul_tensor rnorm_add_prod
-  rnorm_smul_prod)
 
 /-! ### The former `ℝ^[I]` statements, with `‖·‖` and `LipschitzWith` -/
 
@@ -600,7 +599,7 @@ example (method : Method ℝ) (f : ℝ → ℝ^[I] → ℝ^[I]) (y : ℝ → ℝ
       C * (Real.exp (method.incrementLipschitz L * (t1 - t0)) - 1) /
         method.incrementLipschitz L * ((t1 - t0) / steps) ^ method.order := by
   simp only [← rnorm_eq_norm_tensor] at hloc ⊢
-  exact solveFixed_error_le rnorm_add_tensor rnorm_smul_tensor method f y t0 t1 ht hy L
+  exact solveFixed_error_le method f y t0 t1 ht hy L
     (fun t u v => by
       rw [rnorm_eq_norm_tensor, rnorm_eq_norm_tensor]; exact (hL t).norm_sub_le u v)
     hΛ C hloc steps hsteps hh
@@ -614,7 +613,7 @@ example (f : ℝ → ℝ^[I] → ℝ^[I]) (y : ℝ → ℝ^[I]) (t0 t1 : ℝ) (h
       Real.exp (method.incrementLipschitz L * (t1 - r.ts[i + 1]!)) *
         ‖y r.ts[i + 1]! - step method f r.ts[i]! (r.ts[i + 1]! - r.ts[i]!) (y r.ts[i]!)‖ := by
   simp only [← rnorm_eq_norm_tensor] at ⊢
-  exact solve_error_le rnorm_add_tensor rnorm_smul_tensor f y t0 t1 ht hy method cfg _ r hr hsucc L
+  exact solve_error_le f y t0 t1 ht hy method cfg _ r hr hsucc L
     (fun t u v => by
       rw [rnorm_eq_norm_tensor, rnorm_eq_norm_tensor]; exact (hL t).norm_sub_le u v)
     hh
@@ -632,7 +631,7 @@ example (method : Method ℝ) (f : ℝ → ℝ^[I] × ℝ^[J] → ℝ^[I] × ℝ
     RNorm.rnorm ((solveFixed f t0 t1 (y t0) steps method).x - y t1) ≤
       C * (Real.exp (method.incrementLipschitz L * (t1 - t0)) - 1) /
         method.incrementLipschitz L * ((t1 - t0) / steps) ^ method.order := by
-  exact solveFixed_error_le rnorm_add_prod rnorm_smul_prod method f y t0 t1 ht hy L hL hΛ C hloc
+  exact solveFixed_error_le method f y t0 t1 ht hy L hL hΛ C hloc
     steps hsteps hh
 example (f : ℝ → ℝ^[I] × ℝ^[J] → ℝ^[I] × ℝ^[J]) (y : ℝ → ℝ^[I] × ℝ^[J])
     (t0 t1 : ℝ) (ht : t0 ≤ t1)
@@ -645,7 +644,7 @@ example (f : ℝ → ℝ^[I] × ℝ^[J] → ℝ^[I] × ℝ^[J]) (y : ℝ → ℝ
     RNorm.rnorm (r.x - y t1) ≤ ∑ i ∈ Finset.range r.steps,
       Real.exp (method.incrementLipschitz L * (t1 - r.ts[i + 1]!)) *
         RNorm.rnorm (y r.ts[i + 1]! - step method f r.ts[i]! (r.ts[i + 1]! - r.ts[i]!) (y r.ts[i]!)) := by
-  exact solve_error_le rnorm_add_prod rnorm_smul_prod f y t0 t1 ht hy method cfg errNorm r hr
+  exact solve_error_le f y t0 t1 ht hy method cfg errNorm r hr
     hsucc L hL hh
 
 /-! ### Matrices `ℝ^[I, J]` -/
@@ -660,7 +659,7 @@ example (method : Method ℝ) (f : ℝ → ℝ^[I, J] → ℝ^[I, J]) (y : ℝ �
     RNorm.rnorm ((solveFixed f t0 t1 (y t0) steps method).x - y t1) ≤
       C * (Real.exp (method.incrementLipschitz L * (t1 - t0)) - 1) /
         method.incrementLipschitz L * ((t1 - t0) / steps) ^ method.order := by
-  exact solveFixed_error_le rnorm_add_tensor rnorm_smul_tensor method f y t0 t1 ht hy L hL hΛ C hloc
+  exact solveFixed_error_le method f y t0 t1 ht hy L hL hΛ C hloc
     steps hsteps hh
 example (f : ℝ → ℝ^[I, J] → ℝ^[I, J]) (y : ℝ → ℝ^[I, J]) (t0 t1 : ℝ) (ht : t0 ≤ t1)
     (hy : ∀ t ∈ Set.Icc t0 t1, HasDerivWithinAt y (f t (y t)) (Set.Icc t0 t1) t)
@@ -672,18 +671,16 @@ example (f : ℝ → ℝ^[I, J] → ℝ^[I, J]) (y : ℝ → ℝ^[I, J]) (t0 t1 
     RNorm.rnorm (r.x - y t1) ≤ ∑ i ∈ Finset.range r.steps,
       Real.exp (method.incrementLipschitz L * (t1 - r.ts[i + 1]!)) *
         RNorm.rnorm (y r.ts[i + 1]! - step method f r.ts[i]! (r.ts[i + 1]! - r.ts[i]!) (y r.ts[i]!)) := by
-  exact solve_error_le rnorm_add_tensor rnorm_smul_tensor f y t0 t1 ht hy method cfg errNorm r hr
+  exact solve_error_le f y t0 t1 ht hy method cfg errNorm r hr
     hsucc L hL hh
 
 /-! ## The dense-output bound in `rnorm`
 
-`solve_eval_error_le` is at a general `X`, in `RNorm.rnorm` with the laws of a continuous seminorm
-`hadd`, `hsmul` and `hcont`; the Lipschitz bound of `f`, the bound `M4` of the fourth derivative and
+`solve_eval_error_le` is at a general `X`, in `RNorm.rnorm` with `[LawfulRNorm X]` (a continuous
+seminorm); the Lipschitz bound of `f`, the bound `M4` of the fourth derivative and
 the node errors are in `rnorm` too, for every error norm. At `ℝ^[I]` `rnorm = ‖·‖`, so the former
-statement with `‖·‖` and `LipschitzWith` follows; at a product and at `ℝ^[I, J]` the laws are those
-of `ValuesGeneral.lean` (`rnorm_cont_prod`, `rnorm_cont_tensor` as in Phase 3). -/
-
-open SciLeanRebornTests.ValuesGeneral (rnorm_cont_tensor rnorm_cont_prod)
+statement with `‖·‖` and `LipschitzWith` follows; at a product and at `ℝ^[I, J]` the laws are found
+by instance. -/
 
 /-! ### The former `ℝ^[I]` statement, with `‖·‖` and `LipschitzWith` -/
 
@@ -702,7 +699,7 @@ example (f : ℝ → ℝ^[I] → ℝ^[I]) (y : ℝ → ℝ^[I]) (t0 t1 : ℝ) (h
         (‖r.xs[i]! - y r.ts[i]!‖ + ‖r.xs[i + 1]! - y r.ts[i + 1]!‖) +
       (r.ts[i + 1]! - r.ts[i]!) ^ 4 / 384 * M4 := by
   simp only [← rnorm_eq_norm_tensor] at hM ⊢
-  exact solve_eval_error_le rnorm_add_tensor rnorm_smul_tensor rnorm_cont_tensor f y t0 t1 ht hy
+  exact solve_eval_error_le f y t0 t1 ht hy
     method cfg errNorm x0 r hr L
     (fun t u v => by
       rw [rnorm_eq_norm_tensor, rnorm_eq_norm_tensor]; exact (hL t).norm_sub_le u v)
@@ -725,7 +722,7 @@ example (f : ℝ → ℝ^[I] × ℝ^[J] → ℝ^[I] × ℝ^[J]) (y : ℝ → ℝ
       (r.ts[i + 1]! - r.ts[i]!) * (4 / 27) * L *
         (RNorm.rnorm (r.xs[i]! - y r.ts[i]!) + RNorm.rnorm (r.xs[i + 1]! - y r.ts[i + 1]!)) +
       (r.ts[i + 1]! - r.ts[i]!) ^ 4 / 384 * M4 :=
-  solve_eval_error_le rnorm_add_prod rnorm_smul_prod rnorm_cont_prod f y t0 t1 ht hy method cfg
+  solve_eval_error_le f y t0 t1 ht hy method cfg
     errNorm x0 r hr L hL i hi hy4 M4 hM t htm
 
 /-! ### Matrices `ℝ^[I, J]` -/
@@ -744,7 +741,7 @@ example (f : ℝ → ℝ^[I, J] → ℝ^[I, J]) (y : ℝ → ℝ^[I, J]) (t0 t1 
       (r.ts[i + 1]! - r.ts[i]!) * (4 / 27) * L *
         (RNorm.rnorm (r.xs[i]! - y r.ts[i]!) + RNorm.rnorm (r.xs[i + 1]! - y r.ts[i + 1]!)) +
       (r.ts[i + 1]! - r.ts[i]!) ^ 4 / 384 * M4 :=
-  solve_eval_error_le rnorm_add_tensor rnorm_smul_tensor rnorm_cont_tensor f y t0 t1 ht hy method
+  solve_eval_error_le f y t0 t1 ht hy method
     cfg errNorm x0 r hr L hL i hi hy4 M4 hM t htm
 
 /-! ## Axioms of the generalized statements

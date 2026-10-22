@@ -366,12 +366,9 @@ theorem solve_eval_error_le_seminorm (p : Seminorm ℝ X) (hp : Continuous p) (f
 
 /-- Error of the dense output of `solve` on a step in `RNorm.rnorm`: the implementation of the base
 theorem `ODE.solve_eval_error_le`, whose docstring is the contract. Proof: routine
-(`solve_eval_error_le_seminorm` for the seminorm built from `rnorm` by `hadd`, `hsmul`, continuous
-by `hcont`). -/
-theorem solve_eval_error_le [RNorm X ℝ]
-    (hadd : ∀ u v : X, RNorm.rnorm (u + v) ≤ RNorm.rnorm u + RNorm.rnorm v)
-    (hsmul : ∀ (c : ℝ) (v : X), RNorm.rnorm (c • v) = |c| * RNorm.rnorm v)
-    (hcont : Continuous (RNorm.rnorm : X → ℝ)) (f : ℝ → X → X)
+(`solve_eval_error_le_seminorm` for the seminorm built from `rnorm`, a continuous seminorm by
+`LawfulRNorm`). -/
+theorem solve_eval_error_le [RNorm X ℝ] [LawfulRNorm X] (f : ℝ → X → X)
     (y : ℝ → X) (t0 t1 : ℝ) (ht : t0 ≤ t1)
     (hy : ∀ t ∈ Set.Icc t0 t1, HasDerivWithinAt y (f t (y t)) (Set.Icc t0 t1) t)
     (method : SciLeanReborn.ODE.Method ℝ) (cfg : SciLeanReborn.ODE.Config ℝ)
@@ -388,7 +385,9 @@ theorem solve_eval_error_le [RNorm X ℝ]
         (RNorm.rnorm (r.xs[i]! - y r.ts[i]!) + RNorm.rnorm (r.xs[i + 1]! - y r.ts[i + 1]!)) +
       (r.ts[i + 1]! - r.ts[i]!) ^ 4 / 384 * M4 :=
   solve_eval_error_le_seminorm
-    (Seminorm.of (RNorm.rnorm : X → ℝ) hadd fun c v => by rw [hsmul, Real.norm_eq_abs]) hcont
+    (Seminorm.of (RNorm.rnorm : X → ℝ) LawfulRNorm.rnorm_add_le fun c v => by
+      rw [LawfulRNorm.rnorm_smul, Real.norm_eq_abs])
+    LawfulRNorm.continuous_rnorm
     f y t0 t1 ht hy method cfg errNorm x0 r hr L hL i hi hy4 M4 hM t htm
 
 end Error

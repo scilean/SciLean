@@ -271,17 +271,14 @@ theorem Rule.gaussLegendre_exact (n : ℕ) (hn : 0 < n) (p : Polynomial ℝ)
   exact this
 
 /-- Error of the composite `n`-point Gauss–Legendre rule with `m` subintervals, plus `C δ`, at a
-value type whose `rnorm` is a continuous seminorm (`hadd`, `hsmul`, `hcont`).
+value type whose `rnorm` is a continuous seminorm (`LawfulRNorm`).
 Proof: routine (`Rule.composite_eq_ruleComposite`, `Rule.gaussLegendre_certified`,
 `Theory.Quad.gaussLegendre_perturb_composite_seminorm`, triangle inequality, for the seminorm built
 from `rnorm`); depends on the `Proof: hard` exact-rule bound
 `Theory.Quad.gaussLegendre_composite_error_le_within`, through
 `Theory.Quad.gaussLegendre_composite_error_le_seminorm`. -/
 theorem Rule.gaussLegendre_composite_error_le {Y : Type} [NormedAddCommGroup Y] [NormedSpace ℝ Y]
-    [CompleteSpace Y] [RNorm Y ℝ]
-    (hadd : ∀ u v : Y, RNorm.rnorm (u + v) ≤ RNorm.rnorm u + RNorm.rnorm v)
-    (hsmul : ∀ (c : ℝ) (v : Y), RNorm.rnorm (c • v) = |c| * RNorm.rnorm v)
-    (hcont : Continuous (RNorm.rnorm : Y → ℝ)) (n m : ℕ) (hn : 0 < n) (hm : 0 < m)
+    [CompleteSpace Y] [RNorm Y ℝ] [LawfulRNorm Y] (n m : ℕ) (hn : 0 < n) (hm : 0 < m)
     (f : ℝ → Y) (a b : ℝ) (hab : a ≤ b) (hf : ContDiffOn ℝ (2 * n) f (Set.Icc a b)) (M : ℝ)
     (hM : ∀ x ∈ Set.Icc a b, RNorm.rnorm (iteratedDeriv (2 * n) f x) ≤ M) :
     ∃ C δ₀ : ℝ, 0 < δ₀ ∧ ∀ δ : ℝ, δ < δ₀ →
@@ -291,8 +288,9 @@ theorem Rule.gaussLegendre_composite_error_le {Y : Type} [NormedAddCommGroup Y] 
         (b - a) * ((b - a) / m) ^ (2 * n) *
           ((n.factorial : ℝ) ^ 4 / ((2 * n + 1) * ((2 * n).factorial : ℝ) ^ 3)) * M + C * δ := by
   let p : Seminorm ℝ Y :=
-    Seminorm.of (RNorm.rnorm : Y → ℝ) hadd fun c v => by rw [hsmul, Real.norm_eq_abs]
-  have hp : Continuous p := hcont
+    Seminorm.of (RNorm.rnorm : Y → ℝ) LawfulRNorm.rnorm_add_le fun c v => by
+      rw [LawfulRNorm.rnorm_smul, Real.norm_eq_abs]
+  have hp : Continuous p := LawfulRNorm.continuous_rnorm
   have hf1 : ContDiffOn ℝ 1 f (Set.Icc a b) := by
     refine hf.of_le ?_
     exact_mod_cast (by omega : 1 ≤ 2 * n)

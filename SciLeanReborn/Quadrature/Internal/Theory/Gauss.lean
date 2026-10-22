@@ -667,14 +667,14 @@ theorem exists_root_of_bracket (n : ℕ) (c δ : ℝ) (hδ : 0 < δ)
     (hsign : (legendre n).eval (c - δ) * (legendre n).eval (c + δ) < 0) :
     ∃ r ∈ Set.Ioo (c - δ) (c + δ), (legendre n).eval r = 0 := by
   have hle : c - δ ≤ c + δ := by linarith
-  have hcont : ContinuousOn (fun t => (legendre n).eval t) (Set.Icc (c - δ) (c + δ)) :=
+  have hcon : ContinuousOn (fun t => (legendre n).eval t) (Set.Icc (c - δ) (c + δ)) :=
     (legendre n).continuous.continuousOn
   rcases mul_neg_iff.mp hsign with ⟨ha, hb⟩ | ⟨ha, hb⟩
   · have h0 : (0 : ℝ) ∈ Set.Ioo ((legendre n).eval (c + δ)) ((legendre n).eval (c - δ)) := ⟨hb, ha⟩
-    obtain ⟨r, hr, hr0⟩ := intermediate_value_Ioo' hle hcont h0
+    obtain ⟨r, hr, hr0⟩ := intermediate_value_Ioo' hle hcon h0
     exact ⟨r, hr, hr0⟩
   · have h0 : (0 : ℝ) ∈ Set.Ioo ((legendre n).eval (c - δ)) ((legendre n).eval (c + δ)) := ⟨ha, hb⟩
-    obtain ⟨r, hr, hr0⟩ := intermediate_value_Ioo hle hcont h0
+    obtain ⟨r, hr, hr0⟩ := intermediate_value_Ioo hle hcon h0
     exact ⟨r, hr, hr0⟩
 
 /-- The roots found in the brackets: they are strictly increasing, and they are all the roots of

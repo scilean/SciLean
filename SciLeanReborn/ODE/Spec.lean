@@ -57,9 +57,8 @@ fixed-step ones, for an arbitrary error norm (the acceptance test is `errorNorm 
 global error bounds (`solveFixed_error_le`, `solve_error_le`) and the error of the dense output
 (`solve_eval_error_le`) are at a general `X` with
 `[NormedAddCommGroup X] [NormedSpace ℝ X] [Axpy ℝ X] [LawfulAxpy ℝ X] [RNorm X ℝ]`, in
-`RNorm.rnorm` with the seminorm laws `hadd` and `hsmul` as hypotheses, and `hcont` (`rnorm` is
-continuous) for the dense output (the `RNorm` is a binder, so that it is the L2 `instRNormProd` at a
-product). Only `solve_tendsto`, which needs the default error norm, stays at `ℝ^[I]`. -/
+`RNorm.rnorm`, a continuous seminorm (`[LawfulRNorm X]`, an instance argument: the `RNorm` is a
+binder, so that it is the L2 `instRNormProd` at a product). Only `solve_tendsto`, which needs the default error norm, stays at `ℝ^[I]`. -/
 
 section GeneralState
 
@@ -140,13 +139,11 @@ solution `y` (`hy`) for an `L`-Lipschitz `f`, `h * L ≤ 1` and `Λ = method.inc
 `(1 + Λ h)`-Lipschitz, and `Λ ≠ L` in general (rk4: `Λ ≈ L (1 + hL/2 + …)`). `hloc`, the local
 error `≤ C hᵖ⁺¹` along `y`, is the consistency assumption; deriving it from smoothness and the
 order conditions by Butcher series is a later theorem (`Proof: hard`). The error, the Lipschitz
-bound and `hloc` are measured in `RNorm.rnorm` at a state `X` whose `rnorm` is a seminorm (`hadd`,
-`hsmul`; at `ℝ^[I]` it is the Mathlib norm, at a product NumLean's L2 norm). Proof: planned
+bound and `hloc` are measured in `RNorm.rnorm` at a state `X` whose `rnorm` is a continuous seminorm
+(`LawfulRNorm`; at `ℝ^[I]` it is the Mathlib norm, at a product NumLean's L2 norm). Proof: planned
 (discrete Grönwall: `Λ`-Lipschitz increment by induction over the stages; `iterate_error_le`). -/
 theorem solveFixed_error_le {X : Type} [NormedAddCommGroup X] [NormedSpace ℝ X] [Axpy ℝ X]
-    [LawfulAxpy ℝ X] [RNorm X ℝ]
-    (hadd : ∀ u v : X, RNorm.rnorm (u + v) ≤ RNorm.rnorm u + RNorm.rnorm v)
-    (hsmul : ∀ (c : ℝ) (v : X), RNorm.rnorm (c • v) = |c| * RNorm.rnorm v)
+    [LawfulAxpy ℝ X] [RNorm X ℝ] [LawfulRNorm X]
     (method : Method ℝ) (f : ℝ → X → X) (y : ℝ → X)
     (t0 t1 : ℝ) (ht : t0 ≤ t1)
     (hy : ∀ t ∈ Set.Icc t0 t1, HasDerivWithinAt y (f t (y t)) (Set.Icc t0 t1) t)
@@ -158,19 +155,17 @@ theorem solveFixed_error_le {X : Type} [NormedAddCommGroup X] [NormedSpace ℝ X
     RNorm.rnorm ((solveFixed f t0 t1 (y t0) steps method).x - y t1) ≤
       C * (Real.exp (method.incrementLipschitz L * (t1 - t0)) - 1) /
         method.incrementLipschitz L * ((t1 - t0) / steps) ^ method.order :=
-  Spec.ODE.solveFixed_error_le hadd hsmul method f y t0 t1 ht hy L hL hΛ C hloc steps hsteps hh
+  Spec.ODE.solveFixed_error_le method f y t0 t1 ht hy L hL hΛ C hloc steps hsteps hh
 
 /-- Global error of `solve` along the solution `y` with `y t0 = x0`, for an `L`-Lipschitz `f`:
 if it ends in `.success` and every accepted step `hᵢ = tᵢ₊₁ − tᵢ` has `hᵢ * L ≤ 1`, then
 `rnorm (r.x − y t1) ≤ ∑ᵢ e^{Λ (t1 − tᵢ₊₁)} * rnorm (y tᵢ₊₁ − step … tᵢ hᵢ (y tᵢ))`, `Λ` as in
 `solveFixed_error_le`: the true local errors of the accepted steps, propagated by Grönwall
 (`eᵢ₊₁ ≤ (1 + Λ hᵢ) eᵢ + δᵢ`, `∏ⱼ>ᵢ (1 + Λ hⱼ) ≤ e^{Λ (t1 − tᵢ₊₁)}`). It holds for an arbitrary
-error norm `errNorm`, and is measured in `RNorm.rnorm` with the seminorm laws `hadd`, `hsmul` as in
+error norm `errNorm`, and is measured in `RNorm.rnorm`, a continuous seminorm (`LawfulRNorm`) as in
 `solveFixed_error_le`. Proof: planned (Grönwall). -/
 theorem solve_error_le {X : Type} [NormedAddCommGroup X] [NormedSpace ℝ X] [Axpy ℝ X]
-    [LawfulAxpy ℝ X] [RNorm X ℝ]
-    (hadd : ∀ u v : X, RNorm.rnorm (u + v) ≤ RNorm.rnorm u + RNorm.rnorm v)
-    (hsmul : ∀ (c : ℝ) (v : X), RNorm.rnorm (c • v) = |c| * RNorm.rnorm v)
+    [LawfulAxpy ℝ X] [RNorm X ℝ] [LawfulRNorm X]
     (f : ℝ → X → X) (y : ℝ → X) (t0 t1 : ℝ) (ht : t0 ≤ t1)
     (hy : ∀ t ∈ Set.Icc t0 t1, HasDerivWithinAt y (f t (y t)) (Set.Icc t0 t1) t)
     (method : Method ℝ) (cfg : Config ℝ) (errNorm : ErrorNorm ℝ X) (r : Result ℝ X)
@@ -180,7 +175,7 @@ theorem solve_error_le {X : Type} [NormedAddCommGroup X] [NormedSpace ℝ X] [Ax
     RNorm.rnorm (r.x - y t1) ≤ ∑ i ∈ Finset.range r.steps,
       Real.exp (method.incrementLipschitz L * (t1 - r.ts[i + 1]!)) *
         RNorm.rnorm (y r.ts[i + 1]! - step method f r.ts[i]! (r.ts[i + 1]! - r.ts[i]!) (y r.ts[i]!)) :=
-  Spec.ODE.solve_error_le hadd hsmul f y t0 t1 ht hy method cfg errNorm r hr hsucc L hL hh
+  Spec.ODE.solve_error_le f y t0 t1 ht hy method cfg errNorm r hr hsucc L hL hh
 
 /-- Convergence of `solve` to the solution `y` (with `y t0 = x0`) of `x' = f t x` as the
 tolerances go to `0` with an unlimited step budget (`maxSteps` is a ℕ, so: large enough) and
@@ -287,13 +282,10 @@ end GeneralState
 `rnorm (r.eval t − y t) ≤ max eᵢ eᵢ₊₁ + hᵢ (4/27) L (eᵢ + eᵢ₊₁) + hᵢ⁴/384 M4`. (The Hermite basis
 has `H₀₀, H₀₁ ≥ 0` with sum `1` and `|H₁₀|, |H₁₁| ≤ 4/27`, `dxsⱼ = f tⱼ xⱼ` is `L eⱼ` away from
 `y' tⱼ`, and the remainder is `s²(1 − s)²/24 ≤ 1/384` times `hᵢ⁴ M4`.) It holds for an arbitrary
-error norm `errNorm`, and is measured in `RNorm.rnorm`, a continuous seminorm (`hadd`, `hsmul`,
-`hcont`). Proof: routine (Cauchy's form of the Hermite remainder, through a dual functional). -/
+error norm `errNorm`, and is measured in `RNorm.rnorm`, a continuous seminorm (`LawfulRNorm`). Proof: routine (Cauchy's form of the Hermite remainder, through a dual functional). -/
 theorem solve_eval_error_le {X : Type} [NormedAddCommGroup X] [NormedSpace ℝ X] [Axpy ℝ X]
-    [LawfulAxpy ℝ X] [RNorm X ℝ] [Inhabited X]
-    (hadd : ∀ u v : X, RNorm.rnorm (u + v) ≤ RNorm.rnorm u + RNorm.rnorm v)
-    (hsmul : ∀ (c : ℝ) (v : X), RNorm.rnorm (c • v) = |c| * RNorm.rnorm v)
-    (hcont : Continuous (RNorm.rnorm : X → ℝ)) (f : ℝ → X → X) (y : ℝ → X) (t0 t1 : ℝ)
+    [LawfulAxpy ℝ X] [RNorm X ℝ] [LawfulRNorm X] [Inhabited X]
+    (f : ℝ → X → X) (y : ℝ → X) (t0 t1 : ℝ)
     (ht : t0 ≤ t1) (hy : ∀ t ∈ Set.Icc t0 t1, HasDerivWithinAt y (f t (y t)) (Set.Icc t0 t1) t)
     (method : Method ℝ) (cfg : Config ℝ) (errNorm : ErrorNorm ℝ X) (x0 : X)
     (r : Result ℝ X) (hr : r = solve f t0 t1 x0 method cfg errNorm) (L : NNReal)
@@ -307,7 +299,7 @@ theorem solve_eval_error_le {X : Type} [NormedAddCommGroup X] [NormedSpace ℝ X
       (r.ts[i + 1]! - r.ts[i]!) * (4 / 27) * L *
         (RNorm.rnorm (r.xs[i]! - y r.ts[i]!) + RNorm.rnorm (r.xs[i + 1]! - y r.ts[i + 1]!)) +
       (r.ts[i + 1]! - r.ts[i]!) ^ 4 / 384 * M4 :=
-  Spec.ODE.solve_eval_error_le hadd hsmul hcont f y t0 t1 ht hy method cfg errNorm x0 r hr L hL i hi hy4 M4 hM t htm
+  Spec.ODE.solve_eval_error_le f y t0 t1 ht hy method cfg errNorm x0 r hr L hL i hi hy4 M4 hM t htm
 
 /-- An in-place right-hand side that ignores `dx` and computes `fp t x` gives `solveFinal fp`.
 Proof: routine (`funext`, then `rfl`). -/

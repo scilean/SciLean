@@ -1392,13 +1392,10 @@ end ChainLaws
 section Rnorm
 
 variable {X : Type} [NormedAddCommGroup X] [NormedSpace ℝ X] [Axpy ℝ X] [LawfulAxpy ℝ X]
-  [RNorm X ℝ]
+  [RNorm X ℝ] [LawfulRNorm X]
 
-/-- `solve_error_le_of_lipschitz_seminorm` in `RNorm.rnorm`, with the laws `hadd`, `hsmul` of a
-seminorm as hypotheses. Proof: routine (`Seminorm.of`). -/
+/-- `solve_error_le_of_lipschitz_seminorm` in `RNorm.rnorm`, a seminorm (`LawfulRNorm`). Proof: routine (`Seminorm.of`). -/
 theorem solve_error_le_of_lipschitz
-    (hadd : ∀ u v : X, RNorm.rnorm (u + v) ≤ RNorm.rnorm u + RNorm.rnorm v)
-    (hsmul : ∀ (c : ℝ) (v : X), RNorm.rnorm (c • v) = |c| * RNorm.rnorm v)
     (f : ℝ → X → X) (y : ℝ → X) (t0 t1 : ℝ) (ht : t0 ≤ t1)
     (method : Method ℝ) (cfg : Config ℝ) (errNorm : ErrorNorm ℝ X) (r : Result ℝ X)
     (hr : r = Impl.ODE.solve f t0 t1 (y t0) method cfg errNorm) (hsucc : r.status = .success)
@@ -1412,15 +1409,14 @@ theorem solve_error_le_of_lipschitz
         RNorm.rnorm (y r.ts[i + 1]! - Impl.ODE.step method f r.ts[i]! (r.ts[i + 1]! - r.ts[i]!)
           (y r.ts[i]!)) :=
   solve_error_le_of_lipschitz_seminorm
-    (Seminorm.of (RNorm.rnorm : X → ℝ) hadd fun c v => by rw [hsmul, Real.norm_eq_abs])
+    (Seminorm.of (RNorm.rnorm : X → ℝ) LawfulRNorm.rnorm_add_le fun c v => by
+      rw [LawfulRNorm.rnorm_smul, Real.norm_eq_abs])
     f y t0 t1 ht method cfg errNorm r hr hsucc Λ hΛ0 hlip
 
 /-- `solve_error_le_seminorm` in `RNorm.rnorm`: the global error of `solve` along `y`, for an
-`L`-Lipschitz `f` in `rnorm`, with the laws `hadd`, `hsmul`. `_hy` is unused. Proof: routine
+`L`-Lipschitz `f` in `rnorm`, a seminorm (`LawfulRNorm`). `_hy` is unused. Proof: routine
 (`Seminorm.of`). -/
 theorem solve_error_le
-    (hadd : ∀ u v : X, RNorm.rnorm (u + v) ≤ RNorm.rnorm u + RNorm.rnorm v)
-    (hsmul : ∀ (c : ℝ) (v : X), RNorm.rnorm (c • v) = |c| * RNorm.rnorm v)
     (f : ℝ → X → X) (y : ℝ → X) (t0 t1 : ℝ) (ht : t0 ≤ t1)
     (_hy : ∀ t ∈ Set.Icc t0 t1, HasDerivWithinAt y (f t (y t)) (Set.Icc t0 t1) t)
     (method : Method ℝ) (cfg : Config ℝ) (errNorm : ErrorNorm ℝ X) (r : Result ℝ X)
@@ -1434,7 +1430,8 @@ theorem solve_error_le
         RNorm.rnorm (y r.ts[i + 1]! - Impl.ODE.step method f r.ts[i]! (r.ts[i + 1]! - r.ts[i]!)
           (y r.ts[i]!)) :=
   solve_error_le_seminorm
-    (Seminorm.of (RNorm.rnorm : X → ℝ) hadd fun c v => by rw [hsmul, Real.norm_eq_abs])
+    (Seminorm.of (RNorm.rnorm : X → ℝ) LawfulRNorm.rnorm_add_le fun c v => by
+      rw [LawfulRNorm.rnorm_smul, Real.norm_eq_abs])
     f y t0 t1 ht method cfg errNorm r hr hsucc L hL hh
 
 end Rnorm

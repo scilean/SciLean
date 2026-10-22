@@ -358,12 +358,10 @@ end Seminorm
 section Rnorm
 
 /-- Global error of `solveFixed` in `RNorm.rnorm`: `solveFixed_error_le_seminorm` for the seminorm
-built from `rnorm` (`hadd`, `hsmul`), with the Lipschitz bound of `f` and the local error `hloc` in
+built from `rnorm` (a continuous seminorm: `LawfulRNorm`), with the Lipschitz bound of `f` and the local error `hloc` in
 `rnorm` too. Proof: routine (`solveFixed_error_le_seminorm`). -/
 theorem solveFixed_error_le {X : Type} [NormedAddCommGroup X] [NormedSpace ℝ X] [Axpy ℝ X]
-    [LawfulAxpy ℝ X] [RNorm X ℝ]
-    (hadd : ∀ u v : X, RNorm.rnorm (u + v) ≤ RNorm.rnorm u + RNorm.rnorm v)
-    (hsmul : ∀ (c : ℝ) (v : X), RNorm.rnorm (c • v) = |c| * RNorm.rnorm v)
+    [LawfulAxpy ℝ X] [RNorm X ℝ] [LawfulRNorm X]
     (method : Method ℝ) (f : ℝ → X → X) (y : ℝ → X) (t0 t1 : ℝ) (ht : t0 ≤ t1)
     (_hy : ∀ t ∈ Set.Icc t0 t1, HasDerivWithinAt y (f t (y t)) (Set.Icc t0 t1) t)
     (L : NNReal) (hL : ∀ t u v, RNorm.rnorm (f t u - f t v) ≤ L * RNorm.rnorm (u - v))
@@ -382,7 +380,8 @@ theorem solveFixed_error_le {X : Type} [NormedAddCommGroup X] [NormedSpace ℝ X
           (fun i : Fin method.stages => method.tableau.b[i]) L *
         ((t1 - t0) / steps) ^ method.order :=
   solveFixed_error_le_seminorm
-    (Seminorm.of (RNorm.rnorm : X → ℝ) hadd fun c v => by rw [hsmul, Real.norm_eq_abs])
+    (Seminorm.of (RNorm.rnorm : X → ℝ) LawfulRNorm.rnorm_add_le fun c v => by
+      rw [LawfulRNorm.rnorm_smul, Real.norm_eq_abs])
     method f y t0 t1 ht L hL hΛ C hloc steps hsteps hh
 
 end Rnorm
