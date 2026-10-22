@@ -24,6 +24,15 @@ import SciLeanRebornTests.Check
 * **A nested tensor, `X' = A X`** at `Float^[2, 3]` (the rows of `X` are coupled by the `2 × 2`
   matrix `A`) against `Float^[6]` (component `3 i + j`), bit for bit for `solve` and `solveFixed`.
 
+* **A complex Schrödinger toy model with real time**, `ψ' = -i H ψ` at `Complex64^[16]` over `Float`,
+  `H` the periodic lattice Laplacian, `ψ(0)` two plane waves, with the closed form
+  `∑ₘ cₘ e^{i (kₘ j − Eₘ t)}`. No flat storage, so the default error norm is `normwise`. `solve` is
+  compared with the exact solution (the steps' local errors add up), `solveFixed` with `rk4` has
+  the observed order 4, the final-state and in-place solvers equal `solve`'s `final`, `Result.eval`
+  is compared with the exact solution between the nodes, the norm is conserved up to the global
+  error (and the `rk4` amplification factor), and the interleaved real twin at `Float^[32]` with
+  `normwise` has the same steps and `evals`.
+
 The heat equation at `ℝ^[n]` is `testHeat` of `ODE.lean`, unchanged.
 
 Compile-time checks of the default error norm `ErrorNorm.Default.norm`: it is `ErrorNorm.wrms` for
@@ -430,10 +439,160 @@ def testNested : IO Unit := do
   expect "nested solveFixed rk4 = flat" (sameResN rn rf)
   expect "nested Result.eval = flat" (sameN (Result.eval rn 1.234) (Result.eval rf 1.234))
 
+/-! ### A complex Schrödinger toy model with real time
+
+`ψ' = -i H ψ` at `Complex64^[16]` over `Float`, `H` the periodic lattice Laplacian
+`(H ψ)ⱼ = 2ψⱼ − ψⱼ₋₁ − ψⱼ₊₁`, `ψ(0) = e^{i k₁ j} + ½ e^{i k₂ j}` with `kₘ = 2π mₘ / 16`
+(`m₁ = 1`, `m₂ = 3`). The plane waves are eigenvectors of `H` with `Eₘ = 2 − 2 cos kₘ`, so
+`ψⱼ(t) = e^{i (k₁ j − E₁ t)} + ½ e^{i (k₂ j − E₂ t)}`, and the evolution is unitary. The state has no
+flat storage, so the default error norm is `normwise` (the L2 `rnorm`). -/
+
+/-- The state of the Schrödinger model. -/
+abbrev CState := Complex64^[16]
+
+/-- The interleaved real twin: `re, im` per site, component `2 j` and `2 j + 1`. -/
+abbrev RState := Float^[32]
+
+/-- The wave numbers `kₘ = 2π m / 16` of the two plane waves, `m = 1, 3`. -/
+def kWave (m : Nat) : Float := 2 * 3.141592653589793 * m.toFloat / 16
+
+/-- The energies `Eₘ = 2 − 2 cos kₘ` of the plane waves. -/
+def eWave (m : Nat) : Float := 2 - 2 * Float.cos (kWave m)
+
+/-- The wave function at time `t`: `∑ₘ cₘ e^{i (kₘ j − Eₘ t)}`, `c = (1, ½)`, `m = (1, 3)`. -/
+def psiExact (t : Float) : CState :=
+  Tensor.ofFn fun j : Fin 16 =>
+    let θ1 := kWave 1 * j.val.toFloat - eWave 1 * t
+    let θ3 := kWave 3 * j.val.toFloat - eWave 3 * t
+    (⟨Float.cos θ1 + 0.5 * Float.cos θ3, Float.sin θ1 + 0.5 * Float.sin θ3⟩ : Complex64)
+
+/-- The lattice Laplacian `2 aⱼ − aⱼ₋₁ − aⱼ₊₁` of the real or imaginary parts `a`, periodic. -/
+def lap (a : Fin 16 → Float) (j : Fin 16) : Float :=
+  2 * a j - a ⟨(j.val + 15) % 16, by omega⟩ - a ⟨(j.val + 1) % 16, by omega⟩
+
+/-- `ψ' = -i H ψ`: `-i (u + i v) = v − i u` with `u + i v = (H ψ)ⱼ`. -/
+def fS (_ : Float) (ψ : CState) : CState :=
+  Tensor.ofFn fun j : Fin 16 =>
+    (⟨lap (fun k => ψ[k].im) j, -lap (fun k => ψ[k].re) j⟩ : Complex64)
+
+/-- The in-place right-hand side: `f t ψ` copied into the buffer by `CopyInto (Complex64^[16])`. -/
+def fSi (t : Float) (ψ dst : CState) : CState := CopyInto.copyInto (fS t ψ) dst
+
+/-- The interleaved real form of a state. -/
+def interleave (ψ : CState) : RState :=
+  Tensor.ofFn fun c : Fin 32 =>
+    let z := ψ[(⟨c.val / 2, by omega⟩ : Fin 16)]
+    if c.val % 2 == 0 then z.re else z.im
+
+/-- The real twin of `fS`, the same arithmetic on the same numbers. -/
+def fR (_ : Float) (u : RState) : RState :=
+  Tensor.ofFn fun c : Fin 32 =>
+    let j : Fin 16 := ⟨c.val / 2, by omega⟩
+    let a := lap (fun k => u[(⟨2 * k.val, by omega⟩ : Fin 32)]) j
+    let b := lap (fun k => u[(⟨2 * k.val + 1, by omega⟩ : Fin 32)]) j
+    if c.val % 2 == 0 then b else -a
+
+/-- Bitwise equality of two states. -/
+def sameC (a b : CState) : Bool :=
+  (List.finRange 16).all fun j => a[j].re == b[j].re && a[j].im == b[j].im
+
+/-- The L2 norm of the difference of two states. -/
+def distC (a b : CState) : Float :=
+  Float.sqrt ((List.finRange 16).foldl
+    (fun m j => m + (a[j].re - b[j].re) * (a[j].re - b[j].re) +
+      (a[j].im - b[j].im) * (a[j].im - b[j].im)) 0)
+
+/-- The library's L2 norm `rnorm` of a state. -/
+def normC (a : CState) : Float := RNorm.rnorm a
+
+/-- The largest distance of the stored states of `r` from the exact solution. -/
+def maxExactErrC (r : Result Float CState) : Float :=
+  (List.range r.ts.size).foldl (fun m i => max m (distC (r.xs.getD i (psiExact 0)) (psiExact r.ts[i]!))) 0
+
+/-- The largest drift of the norm along the stored states of `r`. -/
+def maxDriftC (r : Result Float CState) : Float :=
+  (List.range r.ts.size).foldl (fun m i => max m (normC (r.xs.getD i (psiExact 0)) - normC (psiExact 0)).abs) 0
+
+/-- The Schrödinger model. -/
+def testSchrodinger : IO Unit := do
+  let ψ0 := psiExact 0
+  let n0 := normC ψ0
+  let cfg : Config Float := { rtol := 1e-8, atol := 1e-10 }
+  IO.println s!"schrodinger: ‖ψ0‖ {n0}, E₁ {eWave 1}, E₃ {eWave 3}"
+  expect "schrodinger: ‖ψ0‖² = 16 (1 + 1/4) (the plane waves are orthogonal)"
+    ((n0 * n0 - 20).abs ≤ 1e-12) s!"{n0}"
+  -- the exact solution satisfies the equation: `ψ'(t) = -i H ψ(t)` by a central difference
+  let hh := 1e-5
+  let dpsi := Tensor.ofFn fun j : Fin 16 =>
+    (⟨((psiExact (0.7 + hh))[j].re - (psiExact (0.7 - hh))[j].re) / (2 * hh),
+      ((psiExact (0.7 + hh))[j].im - (psiExact (0.7 - hh))[j].im) / (2 * hh)⟩ : Complex64)
+  expect "schrodinger: the closed form solves ψ' = -i H ψ" (distC dpsi (fS 0.7 (psiExact 0.7)) ≤ 1e-8)
+    s!"{distC dpsi (fS 0.7 (psiExact 0.7))}"
+  -- `solve` against the exact solution; the global error of the steps adds up
+  let r := solve fS 0 10 ψ0 .dopri5 cfg
+  expect "schrodinger solve success" (r.status == .success && r.t == 10)
+  -- the local error of a step is `atol + rtol ‖ψ‖` in the L2 norm and the steps add up (unitary
+  -- evolution: no amplification)
+  let bound := 2 * r.steps.toFloat * (cfg.atol + cfg.rtol * n0)
+  let e := maxExactErrC r
+  IO.println s!"schrodinger solve dopri5: steps {r.steps}, evals {r.evals}, max L2 error vs exact {sci e} (bound {sci bound})"
+  expect "schrodinger solve exact" (e ≤ bound) s!"{e} vs {bound}"
+  -- norm conservation: `|‖ψ‖ − ‖ψ(0)‖| ≤ ‖ψ − ψ_exact‖`, and the exact norm is constant
+  let d := maxDriftC r
+  IO.println s!"schrodinger solve dopri5: max norm drift {sci d}"
+  expect "schrodinger norm conservation" (d ≤ bound + 1e-13) s!"{d} vs {bound}"
+  -- the final-state solvers are `solve`'s `final`, field by field
+  let fin := r.final
+  let sameFinC (a b : FinalResult Float CState) : Bool :=
+    a.t == b.t && sameC a.x b.x && a.status == b.status && a.steps == b.steps && a.evals == b.evals
+  expect "schrodinger solveFinal = solve.final" (sameFinC (solveFinal fS 0 10 ψ0 .dopri5 cfg) fin)
+  expect "schrodinger solveFinalInPlace = solve.final"
+    (sameFinC (solveFinalInPlace fSi 0 10 ψ0 .dopri5 cfg) fin)
+  -- dense output between the nodes: the node error, the derivative error (`‖H‖ ≤ 4`) and the
+  -- cubic Hermite remainder `h⁴/384 ‖ψ‖`, `‖ψ‖ ≤ E₃⁴ ‖ψ‖`
+  let hmax := (List.range (r.ts.size - 1)).foldl (fun m i => max m (r.ts[i + 1]! - r.ts[i]!).abs) 0
+  let hermiteBound := 3 * bound + hmax ^ 4 / 384 * (eWave 3) ^ 4 * n0
+  let eEval := (List.range (r.ts.size - 1)).foldl (fun m i =>
+    let t := (r.ts[i]! + r.ts[i + 1]!) / 2
+    max m (distC (Result.eval r t) (psiExact t))) 0
+  IO.println s!"schrodinger Result.eval at the midpoints: max L2 error {sci eEval} (bound {sci hermiteBound})"
+  expect "schrodinger Result.eval exact" (eEval ≤ hermiteBound) s!"{eEval} vs {hermiteBound}"
+  expect "schrodinger Result.eval at the nodes" ((List.range r.ts.size).all fun i =>
+    sameC (Result.eval r r.ts[i]!) (r.xs.getD i (psiExact 0)))
+  -- `solveFixed` with `rk4`: observed order 4 when `h` is halved (`ω h ≈ 0.1`)
+  let errs := [40, 80, 160].map fun steps =>
+    let rf := solveFixed fS 0 4 ψ0 steps .rk4
+    (distC rf.x (psiExact 4), (normC rf.x - n0).abs)
+  let o1 := Float.log (errs[0]!.1 / errs[1]!.1) / Float.log 2
+  let o2 := Float.log (errs[1]!.1 / errs[2]!.1) / Float.log 2
+  IO.println s!"schrodinger solveFixed rk4: errors {errs.map (sci ·.1)}, orders {o1}, {o2}, norm drifts {errs.map (sci ·.2)}"
+  expect "schrodinger rk4 observed order" (o1 > 3.8 && o1 < 4.3 && o2 > 3.8 && o2 < 4.3) s!"{o1}, {o2}"
+  -- the amplification factor of rk4 is `|R(i y)|² = 1 − y⁶/72 + …`, `y = h E₃`; 40 steps of 0.1
+  let y := 0.1 * eWave 3
+  let driftBound := 2 * 40 * y ^ 6 / 144 * n0
+  expect "schrodinger rk4 norm drift (40 steps)" (errs[0]!.2 ≤ driftBound + 1e-13)
+    s!"{errs[0]!.2} vs {driftBound}"
+  let rf := solveFixed fS 0 4 ψ0 160 .rk4
+  expect "schrodinger solveFixedFinal = solveFixed.final"
+    (sameFinC (solveFixedFinal fS 0 4 ψ0 160 .rk4) rf.final)
+  expect "schrodinger solveFixedFinalInPlace = solveFixed.final"
+    (sameFinC (solveFixedFinalInPlace fSi 0 4 ψ0 160 .rk4) rf.final)
+  -- the interleaved real twin with `normwise`: the same L2 norm up to rounding
+  let u0 := interleave ψ0
+  let rr := solve fR 0 10 u0 .dopri5 cfg ErrorNorm.normwise
+  let dx := distC r.x (Tensor.ofFn fun j : Fin 16 =>
+    (⟨rr.x[(⟨2 * j.val, by omega⟩ : Fin 32)], rr.x[(⟨2 * j.val + 1, by omega⟩ : Fin 32)]⟩ : Complex64))
+  IO.println s!"schrodinger real twin: steps {rr.steps} (complex {r.steps}), evals {rr.evals} ({r.evals}), |x - x_twin| {sci dx}"
+  -- the attempts and the step sizes agree, the states differ by rounding (measured `9e-15`, not
+  -- bitwise): the complex `rnorm` sums `re² + im²` per site, the real one a single sum
+  expect "schrodinger twin steps and evals" (rr.steps == r.steps && rr.evals == r.evals)
+  expect "schrodinger twin state" (dx ≤ 1e-9) s!"{dx}"
+
 /-- Runs the tests of this module. -/
 def run : IO Unit := do
   testProduct
   testNested
+  testSchrodinger
 
 end Run
 
