@@ -692,9 +692,9 @@ and 10000 steps +4 kB; adaptive 464 steps +4 kB and 4812 steps +4 kB; storing co
   `Impl.ODE.copyByValue`, applies them with `(ci := copyByValue)`). The pure and the in-place solvers
   are compared (`solveFinal_eq`, `solveUntilFinal_eq`) through `copyInto_ext`: two lawful `CopyInto`
   instances are equal, so `copyByValue = ci` and the loop lemmas apply unchanged; this replaces the
-  tensor-only `copyByValue_eq_tensor` (kept, for `solve_of_ne_tensor`, the form the `ℝ^[I]` chain
-  lemmas below use). The chain part (`AcceptedChain` and what follows: `solve_accepted`, `solve_dxs`,
-  `solve_ts_strictMono`, `solve_error_le`) keeps its `ℝ^[I]` binders. Public: `solve_sizes`,
+  tensor-only `copyByValue_eq_tensor` (deleted in s12 with `solve_of_ne_tensor`, which only the
+  chain lemmas used). The chain part (`AcceptedChain` and what follows) was left at `ℝ^[I]` here and
+  is generalized in s12. Public: `solve_sizes`,
   `solve_success_end`, `solveFinal_eq`, `solveUntilFinal_eq` (`[CopyInto X] [LawfulCopyInto X]`),
   `solveFinalInPlace_eq` and `solveUntilFinalInPlace_eq` are at a general `X` with `errNorm`, in the
   library's mixins `[AddGroupOps X] [SMul ℝ X] [Axpy ℝ X]` rather than the `AddCommGroup`/`Module`
@@ -702,6 +702,33 @@ and 10000 steps +4 kB; adaptive 464 steps +4 kB and 4812 steps +4 kB; storing co
   the product or at `ℝ^[I, J]` supplies the library's own instances), as one-line delegations;
   `ODE/Spec.lean` is under 400 lines. `ODEGeneral.lean` restates them at `ℝ^[I]`, `ℝ^[I] × ℝ^[J]` and
   `ℝ^[I, J]` and checks that they depend only on `propext`, `Classical.choice`, `Quot.sound`.
+- **Spec at a general `X`: the accepted steps and times and the dense output at the nodes (s12).**
+  The chain part of `Spec/Adaptive.lean` is at `R := ℝ` and a general `X`, for an arbitrary
+  `errNorm : ErrorNorm ℝ X` (the acceptance test is `errNorm.eval cfg.rtol cfg.atol … ≤ 1`). The file
+  has three sections. `Structural` (general `R`, `[AddGroupOps X] [SMul R X] [Axpy R X]`) also holds
+  `evalFirst_zero`, `swapFirstLast_zero` and `fsalReady_of_isFsal`. `Chain` has
+  `[AddGroupOps X] [SMul ℝ X] [Axpy ℝ X] [Inhabited X]` and holds the definitions `AcceptedChain`,
+  `StoreChain`, `AttemptContract`, `StoreDxs` and `TimeChain`, with `acceptedChain_single`,
+  `AcceptedChain.push`, `loopPreserves_storeChain`, `loopPreserves_storeDxs`,
+  `adaptiveRun_storeChain`, `adaptiveRun_storeDxs`, `time_step` and `loopPreservesUntil_time`; they
+  use no law, so the definitions keep the library's mixins as binders. `ChainLaws` has
+  `[AddCommGroup X] [Module ℝ X] [Axpy ℝ X] [LawfulAxpy ℝ X] [Inhabited X]` (the structure of the
+  attempt contracts of s10) and holds `adaptiveSolve_storeChain`, `adaptiveSolve_storeDxs`
+  (`[CopyInto X] [LawfulCopyInto X]`), `solve_accepted`, `solve_dxs`, `adaptiveRun_timeChain`,
+  `adaptiveSolve_timeChain` and `solve_ts_strictMono`; the time ones use `initialStep_pos` and no
+  law, so they `omit [LawfulAxpy ℝ X] [Inhabited X]`. The pure `solve` is related to the loops with
+  `(ci := copyByValue)` and `copyByValue_lawful`, so `solve_of_ne_tensor` and
+  `copyByValue_eq_tensor` are deleted. `Spec/Dense.lean`'s `solve_eval_node` is at the same general
+  `X`. `solve_error_le_of_lipschitz` and `solve_eval_error_le` keep their `ℝ^[I]` binders and
+  instantiate the generic lemmas (the `rnorm` steps generalize them). Public: `solve_accepted`
+  (`[Inhabited X]`, with `errorNorm cfg … errNorm ≤ 1`), `solve_ts_strictMono` (no `LawfulAxpy`) and
+  `solve_eval_node` (`[Inhabited X]`) are at a general `X` with the recipe's
+  `[AddCommGroup X] [Module ℝ X] [Axpy ℝ X] [LawfulAxpy ℝ X]` and delegate in one line; `solve_tendsto`
+  is unchanged but for its docstring, which says that convergence fails for an arbitrary error norm
+  (one that is identically `0` accepts every step). `ODE/Spec.lean` is 339 lines. `ODEGeneral.lean`
+  restates the three at `ℝ^[I]` (the former forms, with the default `wrms`), `ℝ^[I] × ℝ^[J]` and
+  `ℝ^[I, J]`, applies `solve_accepted` at `ℝ^[I]` with the error norm that is identically `0`, and
+  checks their axioms (only `propext`, `Classical.choice`, `Quot.sound`).
 
 ## Phase 5: Implicit ODE skeleton, Newton–Krylov, FD JVP on `X`
 

@@ -274,15 +274,15 @@ end Eval
 
 section Solve
 
-variable {I : Type} {nI : ℕ} [IndexType I nI]
+variable {X : Type} [AddCommGroup X] [Module ℝ X] [Axpy ℝ X] [LawfulAxpy ℝ X] [Inhabited X]
 
 /-- Dense output of `solve` interpolates the accepted states: the implementation of the base
-theorem `ODE.solve_eval_node`. Proof: routine (`solve_sizes` and `solve_ts_strictMono` give the
+theorem `ODE.solve_eval_node`, at a general state. Proof: routine (`solve_sizes` and `solve_ts_strictMono` give the
 hypotheses of `eval_node` with the direction `d = 1` for `t0 ≤ t1` and `-1` otherwise; for
 `t0 = t1` there is one point and the monotonicity is vacuous). -/
-theorem solve_eval_node (f : ℝ → ℝ^[I] → ℝ^[I]) (t0 t1 : ℝ) (x0 : ℝ^[I])
+theorem solve_eval_node (f : ℝ → X → X) (t0 t1 : ℝ) (x0 : X)
     (method : SciLeanReborn.ODE.Method ℝ) (cfg : SciLeanReborn.ODE.Config ℝ)
-    (errNorm : SciLeanReborn.ODE.ErrorNorm ℝ (ℝ^[I])) (i : ℕ)
+    (errNorm : SciLeanReborn.ODE.ErrorNorm ℝ X) (i : ℕ)
     (hi : i < (Impl.ODE.solve f t0 t1 x0 method cfg errNorm).ts.size) :
     Impl.ODE.Result.eval (Impl.ODE.solve f t0 t1 x0 method cfg errNorm)
         (Impl.ODE.solve f t0 t1 x0 method cfg errNorm).ts[i]! =

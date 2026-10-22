@@ -50,8 +50,11 @@ the adaptive solvers (`solve_sizes`, `solve_success_end`, `solveFinal_eq`, `solv
 `solveFinalInPlace_eq`, `solveUntilFinalInPlace_eq`, with the error norm `errNorm`) are at a general
 `X` with the library's mixins `[AddGroupOps X] [SMul ℝ X] [Axpy ℝ X]` (they use no law of them), and
 `[CopyInto X] [LawfulCopyInto X]` where the pure solver is compared with the in-place one. The
-others, which measure a norm or follow the chain of accepted steps, stay at `ℝ^[I]`, which carries
-Mathlib's Euclidean norm. -/
+statements about the accepted steps and times and the dense output at the nodes (`solve_accepted`,
+`solve_ts_strictMono`, `solve_eval_node`) are at a general `X` with the Mathlib structure of the
+fixed-step ones, for an arbitrary error norm (the acceptance test is `errorNorm … errNorm ≤ 1`). The
+others, which measure a norm (`solve_error_le`, `solve_eval_error_le`) or need the default error
+norm (`solve_tendsto`), stay at `ℝ^[I]`, which carries Mathlib's Euclidean norm. -/
 
 section GeneralState
 
@@ -164,7 +167,9 @@ theorem solve_error_le (f : ℝ → ℝ^[I] → ℝ^[I]) (y : ℝ → ℝ^[I]) (
 
 /-- Convergence of `solve` to the solution `y` (with `y t0 = x0`) of `x' = f t x` as the
 tolerances go to `0` with an unlimited step budget (`maxSteps` is a ℕ, so: large enough) and
-`minStep = 0`, for a `C^{p+1}` right-hand side, `p = method.order`. Proof: hard (the error
+`minStep = 0`, for a `C^{p+1}` right-hand side, `p = method.order`. It is stated with the default
+error norm (`wrms`) at `ℝ^[I]`: convergence fails for an arbitrary error norm, for example one
+that is identically `0`, which accepts every step however large its error. Proof: hard (the error
 estimator controls the local error, `solve_error_le` sums it; the step count stays finite). -/
 theorem solve_tendsto (method : Method ℝ) (f : ℝ → ℝ^[I] → ℝ^[I])
     (hf : ContDiff ℝ (method.order + 1) f.uncurry) (y : ℝ → ℝ^[I]) (t0 t1 : ℝ) (ht : t0 ≤ t1)
@@ -199,11 +204,15 @@ theorem solveFixed_sizes (f : ℝ → X → X) (t0 t1 : ℝ) (x0 : X) (steps : �
 
 end GeneralState
 
+section GeneralState
+
+variable {X : Type} [AddCommGroup X] [Module ℝ X] [Axpy ℝ X] [LawfulAxpy ℝ X]
+
 /-- `solve` starts at `(t0, x0)`, and every accepted step is a `step` of the method from the
 previous accepted point that passed the error test; for every status. Proof: planned (loop
 invariant: a step is appended only after its error test passes). -/
-theorem solve_accepted (f : ℝ → ℝ^[I] → ℝ^[I]) (t0 t1 : ℝ) (x0 : ℝ^[I]) (method : Method ℝ)
-    (cfg : Config ℝ) (errNorm : ErrorNorm ℝ (ℝ^[I])) :
+theorem solve_accepted [Inhabited X] (f : ℝ → X → X) (t0 t1 : ℝ) (x0 : X) (method : Method ℝ)
+    (cfg : Config ℝ) (errNorm : ErrorNorm ℝ X) :
     let r := solve f t0 t1 x0 method cfg errNorm
     r.ts[0]! = t0 ∧ r.xs[0]! = x0 ∧
     ∀ i, i + 1 < r.ts.size →
@@ -211,6 +220,8 @@ theorem solve_accepted (f : ℝ → ℝ^[I] → ℝ^[I]) (t0 t1 : ℝ) (x0 : ℝ
       errorNorm cfg r.xs[i]! r.xs[i + 1]!
         (stepError method f r.ts[i]! (r.ts[i + 1]! - r.ts[i]!) r.xs[i]!) errNorm ≤ 1 :=
   Spec.ODE.solve_accepted f t0 t1 x0 method cfg errNorm
+
+end GeneralState
 
 /-- A `solve` that ends in `.success` ends exactly at `t1`, with the last accepted point. Proof:
 planned. -/
@@ -221,16 +232,6 @@ theorem solve_success_end {X : Type} [AddGroupOps X] [SMul ℝ X] [Axpy ℝ X] [
     r.t = t1 ∧ r.ts.back! = t1 ∧ r.x = r.xs.back! :=
   Spec.ODE.solve_success_end f t0 t1 x0 method cfg errNorm r hr hsucc
 
-/-- The accepted times start at `t0`, lie between `t0` and `t1` and move strictly towards `t1`;
-for `t0 = t1` there is only `t0`. Proof: planned. -/
-theorem solve_ts_strictMono (f : ℝ → ℝ^[I] → ℝ^[I]) (t0 t1 : ℝ) (x0 : ℝ^[I])
-    (method : Method ℝ) (cfg : Config ℝ) (errNorm : ErrorNorm ℝ (ℝ^[I])) (r : Result ℝ (ℝ^[I]))
-    (hr : r = solve f t0 t1 x0 method cfg errNorm) :
-    r.ts[0]! = t0 ∧ (∀ i, i < r.ts.size → r.ts[i]! ∈ Set.uIcc t0 t1) ∧
-    (∀ i, i + 1 < r.ts.size → 0 < (t1 - t0) * (r.ts[i + 1]! - r.ts[i]!)) ∧
-    (t0 = t1 → r.ts.size = 1) :=
-  Spec.ODE.solve_ts_strictMono f t0 t1 x0 method cfg errNorm r hr
-
 /-- `ts`, `xs` and `dxs` of `solve` have `steps + 1` entries. Proof: planned. -/
 theorem solve_sizes {X : Type} [AddGroupOps X] [SMul ℝ X] [Axpy ℝ X]
     (f : ℝ → X → X) (t0 t1 : ℝ) (x0 : X) (method : Method ℝ)
@@ -239,14 +240,30 @@ theorem solve_sizes {X : Type} [AddGroupOps X] [SMul ℝ X] [Axpy ℝ X]
     r.ts.size = r.steps + 1 ∧ r.xs.size = r.ts.size ∧ r.dxs.size = r.ts.size :=
   Spec.ODE.solve_sizes f t0 t1 x0 method cfg errNorm r hr
 
+section GeneralState
+
+variable {X : Type} [AddCommGroup X] [Module ℝ X] [Axpy ℝ X] [LawfulAxpy ℝ X]
+
+omit [LawfulAxpy ℝ X] in
+/-- The accepted times start at `t0`, lie between `t0` and `t1` and move strictly towards `t1`;
+for `t0 = t1` there is only `t0`. Proof: planned. -/
+theorem solve_ts_strictMono (f : ℝ → X → X) (t0 t1 : ℝ) (x0 : X)
+    (method : Method ℝ) (cfg : Config ℝ) (errNorm : ErrorNorm ℝ X) (r : Result ℝ X)
+    (hr : r = solve f t0 t1 x0 method cfg errNorm) :
+    r.ts[0]! = t0 ∧ (∀ i, i < r.ts.size → r.ts[i]! ∈ Set.uIcc t0 t1) ∧
+    (∀ i, i + 1 < r.ts.size → 0 < (t1 - t0) * (r.ts[i + 1]! - r.ts[i]!)) ∧
+    (t0 = t1 → r.ts.size = 1) :=
+  Spec.ODE.solve_ts_strictMono f t0 t1 x0 method cfg errNorm r hr
+
 /-- Dense output interpolates the accepted states. Proof: routine. -/
-theorem solve_eval_node (f : ℝ → ℝ^[I] → ℝ^[I]) (t0 t1 : ℝ) (x0 : ℝ^[I]) (method : Method ℝ)
-    (cfg : Config ℝ) (errNorm : ErrorNorm ℝ (ℝ^[I])) (i : ℕ)
+theorem solve_eval_node [Inhabited X] (f : ℝ → X → X) (t0 t1 : ℝ) (x0 : X) (method : Method ℝ)
+    (cfg : Config ℝ) (errNorm : ErrorNorm ℝ X) (i : ℕ)
     (hi : i < (solve f t0 t1 x0 method cfg errNorm).ts.size) :
     (solve f t0 t1 x0 method cfg errNorm).eval (solve f t0 t1 x0 method cfg errNorm).ts[i]! =
       (solve f t0 t1 x0 method cfg errNorm).xs[i]! :=
   Spec.ODE.solve_eval_node f t0 t1 x0 method cfg errNorm i hi
 
+end GeneralState
 
 /-- Error of the dense output on a step `[tᵢ, tᵢ₊₁]`, `hᵢ = tᵢ₊₁ − tᵢ`, `eⱼ = ‖xⱼ − y tⱼ‖`, `M4`
 a bound of `‖y⁗‖` there: the node error plus the cubic Hermite remainder,

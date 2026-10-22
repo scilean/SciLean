@@ -12,10 +12,12 @@ public import SciLeanReborn.LinearAlgebra.Internal.Spec.Scalar
 
 What `Impl.ODE.adaptiveLoop` does: the loop returns the same result whatever its observer does,
 the storing observer adds one entry to each array per accepted step, `.success` is only returned
-at the time `t1`, and at `ℝ` every accepted step is a `step` that passed the error test and the
-accepted times move strictly from `t0` towards `t1`. The generic statements hold for every event
-check and event state; the `ℝ` instances are for `noEvent` (`solve`), where the check never
-stops.
+at the time `t1`, and at `R := ℝ` every accepted step is a `step` that passed the error test and the
+accepted times move strictly from `t0` towards `t1`. The structural statements are at a general
+`R` and state `X` (`[AddGroupOps X] [SMul R X] [Axpy R X]`, an arbitrary error norm); the chain and
+time statements at `ℝ` and a general `X` with the Mathlib structure of the one-step Spec. The
+generic statements hold for every event check and event state; the `ℝ` instances are for `noEvent`
+(`solve`), where the check never stops.
 
 * `adaptiveLoop_record`: the result, the stage buffers and the `fresh` flag do not depend on the
   observer or its state (induction on the fuel, like `fixedLoop_fst_record`); `adaptiveRun_record`
@@ -63,6 +65,8 @@ open NumLean SciLeanReborn.ODE
 open SciLeanReborn.Impl.LinearAlgebra (req rle rlt rabs)
 
 variable {R : Type} {Rs : Type} [RealModelOps R Rs]
+
+section Structural
 
 variable {X : Type} [AddGroupOps X] [SMul R X] [Axpy R X]
 
@@ -332,23 +336,6 @@ theorem solve_of_eq (f : R → X → X) (t0 t1 : R) (x0 : X) (method : Method R)
       { t := t0, x := x0, ts := #[t0], xs := #[x0], dxs := #[f t0 x0], status := .success,
         steps := 0, evals := 0 } :=
   solveWith_of_eq (ci := Impl.ODE.copyByValue) f t0 t1 x0 method cfg errNorm _ () h
-
-/-- `solve_of_ne` at `ℝ^[I]`, with the copies by value replaced by the tensor `CopyInto` (the two
-are equal by `copyByValue_eq_tensor`), which is the instance of the chain lemmas below. Proof:
-routine (`solve_of_ne`, `copyByValue_eq_tensor`). -/
-theorem solve_of_ne_tensor {I : Type} {nI : ℕ} [IndexType I nI] (f : ℝ → ℝ^[I] → ℝ^[I])
-    (t0 t1 : ℝ) (x0 : ℝ^[I]) (method : Method ℝ) (cfg : Config ℝ)
-    (errNorm : ErrorNorm ℝ (ℝ^[I])) (h : ¬ req t0 t1 = true) :
-    Impl.ODE.solve f t0 t1 x0 method cfg errNorm =
-      let e := Impl.ODE.adaptiveSolve (fun t x _ => f t x) t0 t1 x0 method cfg errNorm
-        (Impl.ODE.fixedStore f (Impl.ODE.firstStageIsDerivative method.tableau))
-        ((#[], #[], #[]) : Array ℝ × Array (ℝ^[I]) × Array (ℝ^[I])) Impl.ODE.noEvent ()
-      let r := e.result
-      let dx : ℝ^[I] :=
-        if hs : 0 < method.stages then (if e.fresh then e.ks[0] else f r.t r.x) else f r.t r.x
-      { t := r.t, x := r.x, ts := e.acc.1.push r.t, xs := e.acc.2.1.push r.x,
-        dxs := e.acc.2.2.push dx, status := r.status, steps := r.steps, evals := r.evals } := by
-  rw [solve_of_ne _ _ _ _ _ _ _ h, copyByValue_eq_tensor]
 
 /-- `Impl.ODE.solveFinalInPlace` for `t0 ≠ t1` is the result of `adaptiveSolve` with the unit
 observer and `noEvent`. Proof: routine (`solveFinalInPlaceWith_of_ne`). -/
@@ -668,8 +655,36 @@ theorem adaptiveRun_induct [ci : CopyInto X] {s : ℕ} {α σ ε : Type} (f : R 
     scratch acc ev P _
     (loopPreservesUntil_of_loopPreserves f attempt record check cfg errNorm _ t1 _ reuse fsal P hP)
     hauto hgiven
+omit [AddGroupOps X] [SMul R X] [Axpy R X] in
+/-- `evalFirst` writes `f t x` into `ks[0]`. Proof: routine (`vector_swapAt_eq`). -/
+theorem evalFirst_zero {s : ℕ} (f : R → X → X → X) (t : R) (x : X)
+    (ks : Vector X s) (hs : 0 < s) :
+    (Impl.ODE.evalFirst f t x ks)[0] = f t x ks[0] := by
+  unfold Impl.ODE.evalFirst
+  simp [hs, vector_swapAt_eq]
 
-/-! ### The accepted steps at `ℝ` -/
+omit [AddGroupOps X] in
+/-- `swapFirstLast` puts the last stage into `ks[0]`. Proof: routine. -/
+theorem swapFirstLast_zero {s : ℕ} (ks : Vector X s) (hs : 0 < s) :
+    (Impl.ODE.swapFirstLast ks)[0] = ks[s - 1] := by
+  unfold Impl.ODE.swapFirstLast
+  simp [hs]
+
+/-- `isFsal` implies the shape test `fsalReady`. Proof: routine. -/
+theorem fsalReady_of_isFsal (method : Method R) (h : Impl.ODE.isFsal method = true) :
+    Impl.ODE.fsalReady method.tableau = true := by
+  unfold Impl.ODE.isFsal at h
+  exact (Bool.and_eq_true _ _ |>.mp h).2
+
+end Structural
+
+/-! ### The accepted steps
+
+At `R := ℝ` and a general state `X`. -/
+
+section Chain
+
+variable {X : Type} [AddGroupOps X] [SMul ℝ X] [Axpy ℝ X] [Inhabited X]
 
 /-- The entries of an array before a pushed one. Proof: routine. -/
 theorem getElem!_push_lt {α : Type} [Inhabited α] (a : Array α) (v : α) (i : ℕ)
@@ -684,10 +699,10 @@ theorem getElem!_push_size {α : Type} [Inhabited α] (a : Array α) (v : α) :
 /-- The arrays `ts`, `xs` form a chain of accepted steps from `(t0, x0)`: they have the same
 size, start at `(t0, x0)`, and every consecutive pair is a `step` of the method over
 `ts[i+1] − ts[i]` whose error estimate passes the test `errorNorm ≤ 1`. -/
-def AcceptedChain {I : Type} {nI : ℕ} [IndexType I nI] (method : Method ℝ)
-    (fp : ℝ → ℝ^[I] → ℝ^[I]) (cfg : Config ℝ)
-    (errNorm : ErrorNorm ℝ (ℝ^[I])) (t0 : ℝ) (x0 : ℝ^[I]) (ts : Array ℝ)
-    (xs : Array (ℝ^[I])) : Prop :=
+def AcceptedChain (method : Method ℝ)
+    (fp : ℝ → X → X) (cfg : Config ℝ)
+    (errNorm : ErrorNorm ℝ X) (t0 : ℝ) (x0 : X) (ts : Array ℝ)
+    (xs : Array X) : Prop :=
   xs.size = ts.size ∧ ts[0]! = t0 ∧ xs[0]! = x0 ∧
     ∀ i, i + 1 < ts.size →
       xs[i + 1]! = Impl.ODE.step method fp ts[i]! (ts[i + 1]! - ts[i]!) xs[i]! ∧
@@ -695,17 +710,17 @@ def AcceptedChain {I : Type} {nI : ℕ} [IndexType I nI] (method : Method ℝ)
         (Impl.ODE.stepError method fp ts[i]! (ts[i + 1]! - ts[i]!) xs[i]!) ≤ 1
 
 /-- The one-point chain `#[t0]`, `#[x0]`. Proof: routine. -/
-theorem acceptedChain_single {I : Type} {nI : ℕ} [IndexType I nI] (method : Method ℝ)
-    (fp : ℝ → ℝ^[I] → ℝ^[I]) (cfg : Config ℝ)
-    (errNorm : ErrorNorm ℝ (ℝ^[I])) (t0 : ℝ) (x0 : ℝ^[I]) :
+theorem acceptedChain_single (method : Method ℝ)
+    (fp : ℝ → X → X) (cfg : Config ℝ)
+    (errNorm : ErrorNorm ℝ X) (t0 : ℝ) (x0 : X) :
     AcceptedChain method fp cfg errNorm t0 x0 #[t0] #[x0] :=
   ⟨rfl, by simp, by simp, fun i hi => absurd hi (by simp)⟩
 
 /-- A chain that ends at `(t, x)` extends by an accepted step to `(t', x')`.
 Proof: routine (`getElem!_push_lt` for the old pairs). -/
-theorem AcceptedChain.push {I : Type} {nI : ℕ} [IndexType I nI] {method : Method ℝ}
-    {fp : ℝ → ℝ^[I] → ℝ^[I]} {cfg : Config ℝ} {errNorm : ErrorNorm ℝ (ℝ^[I])} {t0 : ℝ} {x0 : ℝ^[I]} {ts : Array ℝ}
-    {xs : Array (ℝ^[I])} {t t' : ℝ} {x x' : ℝ^[I]}
+theorem AcceptedChain.push {method : Method ℝ}
+    {fp : ℝ → X → X} {cfg : Config ℝ} {errNorm : ErrorNorm ℝ X} {t0 : ℝ} {x0 : X} {ts : Array ℝ}
+    {xs : Array X} {t t' : ℝ} {x x' : X}
     (hc : AcceptedChain method fp cfg errNorm t0 x0 (ts.push t) (xs.push x))
     (hx : x' = Impl.ODE.step method fp t (t' - t) x)
     (he : errNorm.eval cfg.rtol cfg.atol x x' (Impl.ODE.stepError method fp t (t' - t) x) ≤ 1) :
@@ -740,29 +755,14 @@ theorem AcceptedChain.push {I : Type} {nI : ℕ} [IndexType I nI] {method : Meth
       rw [e1, e2, e3, e4]
       exact ⟨hx, hx ▸ he⟩
 
-omit [AddGroupOps X] [SMul R X] [Axpy R X] in
-/-- `evalFirst` writes `f t x` into `ks[0]`. Proof: routine (`vector_swapAt_eq`). -/
-theorem evalFirst_zero {s : ℕ} (f : R → X → X → X) (t : R) (x : X)
-    (ks : Vector X s) (hs : 0 < s) :
-    (Impl.ODE.evalFirst f t x ks)[0] = f t x ks[0] := by
-  unfold Impl.ODE.evalFirst
-  simp [hs, vector_swapAt_eq]
-
-omit [AddGroupOps X] in
-/-- `swapFirstLast` puts the last stage into `ks[0]`. Proof: routine. -/
-theorem swapFirstLast_zero {s : ℕ} (ks : Vector X s) (hs : 0 < s) :
-    (Impl.ODE.swapFirstLast ks)[0] = ks[s - 1] := by
-  unfold Impl.ODE.swapFirstLast
-  simp [hs]
-
 /-- The invariant of the storing loop at `ℝ`: the stored points followed by the current point
 `(t, x)` form a chain of accepted steps from `(t0, x0)` (`AcceptedChain`), and when `ks[0]` is
 marked valid (`fresh`) it is `fp t x`. -/
-def StoreChain {I : Type} {nI : ℕ} [IndexType I nI] {s : ℕ} (method : Method ℝ)
-    (fp : ℝ → ℝ^[I] → ℝ^[I]) (cfg : Config ℝ)
-    (errNorm : ErrorNorm ℝ (ℝ^[I])) (t0 : ℝ) (x0 : ℝ^[I]) (t : ℝ) (x : ℝ^[I])
-    (_habs : ℝ) (ks : Vector (ℝ^[I]) s) (fresh : Bool)
-    (acc : Array ℝ × Array (ℝ^[I]) × Array (ℝ^[I])) : Prop :=
+def StoreChain {s : ℕ} (method : Method ℝ)
+    (fp : ℝ → X → X) (cfg : Config ℝ)
+    (errNorm : ErrorNorm ℝ X) (t0 : ℝ) (x0 : X) (t : ℝ) (x : X)
+    (_habs : ℝ) (ks : Vector X s) (fresh : Bool)
+    (acc : Array ℝ × Array X × Array X) : Prop :=
   AcceptedChain method fp cfg errNorm t0 x0 (acc.1.push t) (acc.2.1.push x) ∧
     (fresh = true → ∀ hs : 0 < s, ks[0]'hs = fp t x)
 
@@ -770,10 +770,10 @@ def StoreChain {I : Type} {nI : ℕ} [IndexType I nI] {s : ℕ} (method : Method
 stage 0 is reused, it returns the candidate `Impl.ODE.step`, the estimate `Impl.ODE.stepError`,
 stages with `ks[0] = fp t x` again when stage 0 is reused, and for an FSAL method the last stage
 `fp (t + h)` of the candidate. -/
-def AttemptContract {I : Type} {nI : ℕ} [IndexType I nI] {α : Type} (method : Method ℝ)
-    (fp : ℝ → ℝ^[I] → ℝ^[I])
-    (attempt : ℝ → ℝ → ℝ^[I] → Vector (ℝ^[I]) method.stages → ℝ^[I] → ℝ^[I] → α →
-      Vector (ℝ^[I]) method.stages × ℝ^[I] × ℝ^[I] × α) (reuse fsal : Bool) : Prop :=
+def AttemptContract {α : Type} (method : Method ℝ)
+    (fp : ℝ → X → X)
+    (attempt : ℝ → ℝ → X → Vector X method.stages → X → X → α →
+      Vector X method.stages × X × X × α) (reuse fsal : Bool) : Prop :=
   ∀ t h x ks arg err scratch, (reuse = true → ∀ hs : 0 < method.stages, ks[0]'hs = fp t x) →
     let r := attempt t h x ks arg err scratch
     r.2.1 = Impl.ODE.step method fp t h x ∧ r.2.2.1 = Impl.ODE.stepError method fp t h x ∧
@@ -789,12 +789,12 @@ the new point only for an FSAL method, where it is the swapped last stage `fp (t
 rejected step keeps the arrays and the point, and `ks[0]` stays `fp t x` when stage 0 is reused.
 The event check is `noEvent`, so the stop case is vacuous.
 Proof: routine (`AcceptedChain.push`, `evalFirst_zero`, `swapFirstLast_zero`). -/
-theorem loopPreserves_storeChain {I : Type} {nI : ℕ} [IndexType I nI] {α : Type}
-    (method : Method ℝ) (fp : ℝ → ℝ^[I] → ℝ^[I])
-    (attempt : ℝ → ℝ → ℝ^[I] → Vector (ℝ^[I]) method.stages → ℝ^[I] → ℝ^[I] → α →
-      Vector (ℝ^[I]) method.stages × ℝ^[I] × ℝ^[I] × α)
+theorem loopPreserves_storeChain {α : Type}
+    (method : Method ℝ) (fp : ℝ → X → X)
+    (attempt : ℝ → ℝ → X → Vector X method.stages → X → X → α →
+      Vector X method.stages × X × X × α)
     (cfg : Config ℝ)
-    (errNorm : ErrorNorm ℝ (ℝ^[I])) (ctl : Impl.ODE.Controller ℝ) (t0 t1 dir : ℝ) (x0 : ℝ^[I])
+    (errNorm : ErrorNorm ℝ X) (ctl : Impl.ODE.Controller ℝ) (t0 t1 dir : ℝ) (x0 : X)
     (useFirst reuse fsal : Bool) (hatt : AttemptContract method fp attempt reuse fsal) :
     LoopPreserves (fun t x _ => fp t x) attempt (Impl.ODE.fixedStore fp useFirst) Impl.ODE.noEvent
       cfg errNorm ctl t1 dir reuse fsal (StoreChain method fp cfg errNorm t0 x0) := by
@@ -831,20 +831,22 @@ theorem loopPreserves_storeChain {I : Type} {nI : ℕ} [IndexType I nI] {α : Ty
 
 /-- The stored derivatives are `fp` at the stored points: the three arrays have the same size and
 `dxs[j] = fp ts[j] xs[j]`. -/
-def StoreDxs {I : Type} {nI : ℕ} [IndexType I nI] (fp : ℝ → ℝ^[I] → ℝ^[I])
-    (acc : Array ℝ × Array (ℝ^[I]) × Array (ℝ^[I])) : Prop :=
+def StoreDxs (fp : ℝ → X → X)
+    (acc : Array ℝ × Array X × Array X) : Prop :=
   acc.2.1.size = acc.1.size ∧ acc.2.2.size = acc.1.size ∧
     ∀ j, j < acc.1.size → acc.2.2[j]! = fp acc.1[j]! acc.2.1[j]!
 
+omit [AddGroupOps X] [SMul ℝ X] [Axpy ℝ X] in
 /-- The empty arrays store no derivative wrongly. Proof: routine. -/
-theorem storeDxs_empty {I : Type} {nI : ℕ} [IndexType I nI] (fp : ℝ → ℝ^[I] → ℝ^[I]) :
-    StoreDxs fp ((#[], #[], #[]) : Array ℝ × Array (ℝ^[I]) × Array (ℝ^[I])) :=
+theorem storeDxs_empty (fp : ℝ → X → X) :
+    StoreDxs fp ((#[], #[], #[]) : Array ℝ × Array X × Array X) :=
   ⟨rfl, rfl, fun j hj => absurd hj (by simp)⟩
 
+omit [AddGroupOps X] [SMul ℝ X] [Axpy ℝ X] in
 /-- Pushing a point with its derivative `fp t x` keeps `StoreDxs`.
 Proof: routine (`getElem!_push_lt`, `getElem!_push_size`). -/
-theorem StoreDxs.push {I : Type} {nI : ℕ} [IndexType I nI] {fp : ℝ → ℝ^[I] → ℝ^[I]}
-    {acc : Array ℝ × Array (ℝ^[I]) × Array (ℝ^[I])} (h : StoreDxs fp acc) (t : ℝ) (x : ℝ^[I]) :
+theorem StoreDxs.push {fp : ℝ → X → X}
+    {acc : Array ℝ × Array X × Array X} (h : StoreDxs fp acc) (t : ℝ) (x : X) :
     StoreDxs fp (acc.1.push t, acc.2.1.push x, acc.2.2.push (fp t x)) := by
   obtain ⟨h1, h2, h3⟩ := h
   refine ⟨by simp [h1], by simp [h2], fun j hj => ?_⟩
@@ -868,12 +870,12 @@ because it pushes the first stage `ks[0]` only when `useFirst`, which implies th
 reused (`huse`), and then `ks[0] = fp t x` by `AttemptContract`; otherwise it calls `fp`. The chain
 part is `loopPreserves_storeChain`.
 Proof: routine (`loopPreserves_storeChain` for the chain, `StoreDxs.push`). -/
-theorem loopPreserves_storeDxs {I : Type} {nI : ℕ} [IndexType I nI] {α : Type}
-    (method : Method ℝ) (fp : ℝ → ℝ^[I] → ℝ^[I])
-    (attempt : ℝ → ℝ → ℝ^[I] → Vector (ℝ^[I]) method.stages → ℝ^[I] → ℝ^[I] → α →
-      Vector (ℝ^[I]) method.stages × ℝ^[I] × ℝ^[I] × α)
+theorem loopPreserves_storeDxs {α : Type}
+    (method : Method ℝ) (fp : ℝ → X → X)
+    (attempt : ℝ → ℝ → X → Vector X method.stages → X → X → α →
+      Vector X method.stages × X × X × α)
     (cfg : Config ℝ)
-    (errNorm : ErrorNorm ℝ (ℝ^[I])) (ctl : Impl.ODE.Controller ℝ) (t0 t1 dir : ℝ) (x0 : ℝ^[I])
+    (errNorm : ErrorNorm ℝ X) (ctl : Impl.ODE.Controller ℝ) (t0 t1 dir : ℝ) (x0 : X)
     (useFirst reuse fsal : Bool) (huse : useFirst = true → reuse = true)
     (hatt : AttemptContract method fp attempt reuse fsal) :
     LoopPreserves (fun t x _ => fp t x) attempt (Impl.ODE.fixedStore fp useFirst) Impl.ODE.noEvent
@@ -912,92 +914,53 @@ theorem loopPreserves_storeDxs {I : Type} {nI : ℕ} [IndexType I nI] {α : Type
   simp only [hdx]
   exact hd.push t x
 
-/-- `isFsal` implies the shape test `fsalReady`. Proof: routine. -/
-theorem fsalReady_of_isFsal (method : Method R) (h : Impl.ODE.isFsal method = true) :
-    Impl.ODE.fsalReady method.tableau = true := by
-  unfold Impl.ODE.isFsal at h
-  exact (Bool.and_eq_true _ _ |>.mp h).2
-
 /-- The storing `adaptiveRun` at `ℝ`, with an attempt kernel that meets `AttemptContract`: the
 stored points followed by the returned point form a chain of accepted steps from `(t0, x0)`. The
 loop starts from `(t0, x0)` with empty arrays; with the automatic initial step `ks[0]` is
 `fp t0 x0` from `evalFirst` (`initialStep` only writes `arg` and `err`), otherwise it is not
 marked valid.
 Proof: routine (`adaptiveRun_induct` with `loopPreserves_storeChain`, `evalFirst_zero`). -/
-theorem adaptiveRun_storeChain {I : Type} {nI : ℕ} [IndexType I nI] {α : Type}
-    (method : Method ℝ) (fp : ℝ → ℝ^[I] → ℝ^[I])
-    (attempt : ℝ → ℝ → ℝ^[I] → Vector (ℝ^[I]) method.stages → ℝ^[I] → ℝ^[I] → α →
-      Vector (ℝ^[I]) method.stages × ℝ^[I] × ℝ^[I] × α)
+theorem adaptiveRun_storeChain [ci : CopyInto X] {α : Type}
+    (method : Method ℝ) (fp : ℝ → X → X)
+    (attempt : ℝ → ℝ → X → Vector X method.stages → X → X → α →
+      Vector X method.stages × X × X × α)
     (attemptEvals : ℕ) (cfg : Config ℝ)
-    (errNorm : ErrorNorm ℝ (ℝ^[I])) (q : ℕ) (t0 t1 : ℝ) (x0 : ℝ^[I])
-    (useFirst reuse fsal : Bool) (ks : Vector (ℝ^[I]) method.stages) (arg err : ℝ^[I])
+    (errNorm : ErrorNorm ℝ X) (q : ℕ) (t0 t1 : ℝ) (x0 : X)
+    (useFirst reuse fsal : Bool) (ks : Vector X method.stages) (arg err : X)
     (scratch : α) (hatt : AttemptContract method fp attempt reuse fsal) :
     let a := Impl.ODE.adaptiveRun (fun t x _ => fp t x) attempt attemptEvals
       (Impl.ODE.fixedStore fp useFirst) Impl.ODE.noEvent cfg errNorm q t0 t1 x0 reuse fsal ks arg err
-      scratch ((#[], #[], #[]) : Array ℝ × Array (ℝ^[I]) × Array (ℝ^[I])) ()
+      scratch ((#[], #[], #[]) : Array ℝ × Array X × Array X) ()
     AcceptedChain method fp cfg errNorm t0 x0 (a.acc.1.push a.result.t) (a.acc.2.1.push a.result.x) := by
   obtain ⟨_, h, _⟩ := adaptiveRun_induct (fun t x _ => fp t x) attempt attemptEvals
     (Impl.ODE.fixedStore fp useFirst) Impl.ODE.noEvent cfg errNorm q t0 t1 x0 reuse fsal ks arg err scratch
-    ((#[], #[], #[]) : Array ℝ × Array (ℝ^[I]) × Array (ℝ^[I])) () (StoreChain method fp cfg errNorm t0 x0)
+    ((#[], #[], #[]) : Array ℝ × Array X × Array X) () (StoreChain method fp cfg errNorm t0 x0)
     (loopPreserves_storeChain method fp attempt cfg errNorm _ t0 t1 _ x0 useFirst reuse fsal hatt)
     (fun _ => ⟨acceptedChain_single method fp cfg errNorm t0 x0, fun _ hs => evalFirst_zero _ _ _ _ hs⟩)
     (fun _ => ⟨acceptedChain_single method fp cfg errNorm t0 x0, fun h => absurd h (by simp)⟩)
   exact h
 
-/-- The storing `adaptiveSolve` at `ℝ`: the stored points followed by the returned point form a
-chain of accepted steps from `(t0, x0)`. Both kernels meet `AttemptContract`
-(`attemptEmbedded_contract` with `attemptEmbedded_fsal`; `attemptDoubling_contract` with
-`attemptDoubling_fsal`), and the loop starts from `(t0, x0)` with empty arrays, where `ks[0]` is
-`fp t0 x0` from the initial step's `evalFirst` (`initialStep` does not write the stages).
-Proof: routine (`adaptiveRun_induct` with `loopPreserves_storeChain`). -/
-theorem adaptiveSolve_storeChain {I : Type} {nI : ℕ} [IndexType I nI] (fp : ℝ → ℝ^[I] → ℝ^[I])
-    (t0 t1 : ℝ) (x0 : ℝ^[I]) (method : Method ℝ) (cfg : Config ℝ)
-    (errNorm : ErrorNorm ℝ (ℝ^[I])) (useFirst : Bool) :
-    let e := Impl.ODE.adaptiveSolve (fun t x _ => fp t x) t0 t1 x0 method cfg errNorm
-      (Impl.ODE.fixedStore fp useFirst) ((#[], #[], #[]) : Array ℝ × Array (ℝ^[I]) × Array (ℝ^[I]))
-      Impl.ODE.noEvent ()
-    AcceptedChain method fp cfg errNorm t0 x0 (e.acc.1.push e.result.t) (e.acc.2.1.push e.result.x) := by
-  unfold Impl.ODE.adaptiveSolve
-  dsimp only
-  split
-  · rename_i bHat hbh
-    refine adaptiveRun_storeChain method fp _ _ cfg errNorm _ t0 t1 x0 useFirst _ _ _ _ _ _ ?_
-    intro t h x ks arg err _ hks
-    obtain ⟨hx, he, h0, hf⟩ := attemptEmbedded_contract method bHat hbh _ rfl
-      (fun t x _ => fp t x) fp (fun _ _ _ => rfl) t h x ks arg err _ rfl hks
-    exact ⟨hx, he, h0, fun hfs hs => hf (fsalReady_of_isFsal method hfs) hs⟩
-  · rename_i hbh
-    refine adaptiveRun_storeChain method fp _ _ cfg errNorm _ t0 t1 x0 useFirst _ _ _ _ _ _ ?_
-    intro t h x ks arg err aux hks
-    obtain ⟨hx, he, h0⟩ := attemptDoubling_contract method hbh _ rfl (fun t x _ => fp t x) fp
-      (fun _ _ _ => rfl) t h x ks arg err aux _ rfl hks
-    refine ⟨hx, he, h0, fun hfs hs => ?_⟩
-    refine attemptDoubling_fsal method.tableau _ (fun t x _ => fp t x) fp (fun _ _ _ => rfl) t h x
-      _ ks arg err aux (fun hr hs => ?_) (fsalReady_of_isFsal method hfs) hs
-    obtain ⟨_, hc⟩ := firstStageIsDerivative_spec method.tableau hr
-    exact ⟨hc, hks hr hs⟩
-
 /-- The storing `adaptiveRun` at `ℝ`, with an attempt kernel that meets `AttemptContract` and
 `useFirst` implying `reuse`: the stored derivatives are `fp` at the stored points, and a valid
 `ks[0]` is `fp` at the end point (the two facts that make the end point's derivative `fp`).
 Proof: routine (`adaptiveRun_induct` with `loopPreserves_storeDxs`, as `adaptiveRun_storeChain`). -/
-theorem adaptiveRun_storeDxs {I : Type} {nI : ℕ} [IndexType I nI] {α : Type}
-    (method : Method ℝ) (fp : ℝ → ℝ^[I] → ℝ^[I])
-    (attempt : ℝ → ℝ → ℝ^[I] → Vector (ℝ^[I]) method.stages → ℝ^[I] → ℝ^[I] → α →
-      Vector (ℝ^[I]) method.stages × ℝ^[I] × ℝ^[I] × α)
+theorem adaptiveRun_storeDxs [ci : CopyInto X] {α : Type}
+    (method : Method ℝ) (fp : ℝ → X → X)
+    (attempt : ℝ → ℝ → X → Vector X method.stages → X → X → α →
+      Vector X method.stages × X × X × α)
     (attemptEvals : ℕ) (cfg : Config ℝ)
-    (errNorm : ErrorNorm ℝ (ℝ^[I])) (q : ℕ) (t0 t1 : ℝ) (x0 : ℝ^[I])
-    (useFirst reuse fsal : Bool) (ks : Vector (ℝ^[I]) method.stages) (arg err : ℝ^[I])
+    (errNorm : ErrorNorm ℝ X) (q : ℕ) (t0 t1 : ℝ) (x0 : X)
+    (useFirst reuse fsal : Bool) (ks : Vector X method.stages) (arg err : X)
     (scratch : α) (huse : useFirst = true → reuse = true)
     (hatt : AttemptContract method fp attempt reuse fsal) :
     let a := Impl.ODE.adaptiveRun (fun t x _ => fp t x) attempt attemptEvals
       (Impl.ODE.fixedStore fp useFirst) Impl.ODE.noEvent cfg errNorm q t0 t1 x0 reuse fsal ks arg err
-      scratch ((#[], #[], #[]) : Array ℝ × Array (ℝ^[I]) × Array (ℝ^[I])) ()
+      scratch ((#[], #[], #[]) : Array ℝ × Array X × Array X) ()
     StoreDxs fp a.acc ∧ (a.fresh = true → ∀ hs : 0 < method.stages,
       a.ks[0]'hs = fp a.result.t a.result.x) := by
   obtain ⟨_, ⟨_, hf⟩, hd⟩ := adaptiveRun_induct (fun t x _ => fp t x) attempt attemptEvals
     (Impl.ODE.fixedStore fp useFirst) Impl.ODE.noEvent cfg errNorm q t0 t1 x0 reuse fsal ks arg err scratch
-    ((#[], #[], #[]) : Array ℝ × Array (ℝ^[I]) × Array (ℝ^[I])) ()
+    ((#[], #[], #[]) : Array ℝ × Array X × Array X) ()
     (fun t x habs ks fresh acc =>
       StoreChain method fp cfg errNorm t0 x0 t x habs ks fresh acc ∧ StoreDxs fp acc)
     (loopPreserves_storeDxs method fp attempt cfg errNorm _ t0 t1 _ x0 useFirst reuse fsal huse hatt)
@@ -1007,103 +970,7 @@ theorem adaptiveRun_storeDxs {I : Type} {nI : ℕ} [IndexType I nI] {α : Type}
       storeDxs_empty fp⟩)
   exact ⟨hd, hf⟩
 
-/-- The storing `adaptiveSolve` at `ℝ`, with `useFirst` implying that stage 0 is reused: as
-`adaptiveRun_storeDxs`, for both kernels.
-Proof: routine (`adaptiveRun_storeDxs`, with the contracts as in `adaptiveSolve_storeChain`). -/
-theorem adaptiveSolve_storeDxs {I : Type} {nI : ℕ} [IndexType I nI] (fp : ℝ → ℝ^[I] → ℝ^[I])
-    (t0 t1 : ℝ) (x0 : ℝ^[I]) (method : Method ℝ) (cfg : Config ℝ)
-    (errNorm : ErrorNorm ℝ (ℝ^[I])) (useFirst : Bool)
-    (huse : useFirst = true → Impl.ODE.firstStageIsDerivative method.tableau = true) :
-    let e := Impl.ODE.adaptiveSolve (fun t x _ => fp t x) t0 t1 x0 method cfg errNorm
-      (Impl.ODE.fixedStore fp useFirst) ((#[], #[], #[]) : Array ℝ × Array (ℝ^[I]) × Array (ℝ^[I]))
-      Impl.ODE.noEvent ()
-    StoreDxs fp e.acc ∧ (e.fresh = true → ∀ hs : 0 < method.stages,
-      e.ks[0]'hs = fp e.result.t e.result.x) := by
-  unfold Impl.ODE.adaptiveSolve
-  dsimp only
-  split
-  · rename_i bHat hbh
-    refine adaptiveRun_storeDxs method fp _ _ cfg errNorm _ t0 t1 x0 useFirst _ _ _ _ _ _ huse ?_
-    intro t h x ks arg err _ hks
-    obtain ⟨hx, he, h0, hf⟩ := attemptEmbedded_contract method bHat hbh _ rfl
-      (fun t x _ => fp t x) fp (fun _ _ _ => rfl) t h x ks arg err _ rfl hks
-    exact ⟨hx, he, h0, fun hfs hs => hf (fsalReady_of_isFsal method hfs) hs⟩
-  · rename_i hbh
-    refine adaptiveRun_storeDxs method fp _ _ cfg errNorm _ t0 t1 x0 useFirst _ _ _ _ _ _ huse ?_
-    intro t h x ks arg err aux hks
-    obtain ⟨hx, he, h0⟩ := attemptDoubling_contract method hbh _ rfl (fun t x _ => fp t x) fp
-      (fun _ _ _ => rfl) t h x ks arg err aux _ rfl hks
-    refine ⟨hx, he, h0, fun hfs hs => ?_⟩
-    refine attemptDoubling_fsal method.tableau _ (fun t x _ => fp t x) fp (fun _ _ _ => rfl) t h x
-      _ ks arg err aux (fun hr hs => ?_) (fsalReady_of_isFsal method hfs) hs
-    obtain ⟨_, hc⟩ := firstStageIsDerivative_spec method.tableau hr
-    exact ⟨hc, hks hr hs⟩
-
-/-- `solve` starts at `(t0, x0)`, and every accepted step is a `step` of the method from the
-previous accepted point that passed the error test; for every status. The stored points of the
-loop followed by its end point form the chain (`adaptiveSolve_storeChain`), and `solve` pushes
-that end point; for `t0 = t1` there is one point.
-Proof: routine (`adaptiveSolve_storeChain`, `solve_of_ne`, `solve_of_eq`). -/
-theorem solve_accepted {I : Type} {nI : ℕ} [IndexType I nI] (f : ℝ → ℝ^[I] → ℝ^[I])
-    (t0 t1 : ℝ) (x0 : ℝ^[I]) (method : Method ℝ) (cfg : Config ℝ) (errNorm : ErrorNorm ℝ (ℝ^[I])) :
-    (Impl.ODE.solve f t0 t1 x0 method cfg errNorm).ts[0]! = t0 ∧
-    (Impl.ODE.solve f t0 t1 x0 method cfg errNorm).xs[0]! = x0 ∧
-    ∀ i, i + 1 < (Impl.ODE.solve f t0 t1 x0 method cfg errNorm).ts.size →
-      (Impl.ODE.solve f t0 t1 x0 method cfg errNorm).xs[i + 1]! =
-        Impl.ODE.step method f (Impl.ODE.solve f t0 t1 x0 method cfg errNorm).ts[i]!
-          ((Impl.ODE.solve f t0 t1 x0 method cfg errNorm).ts[i + 1]! -
-            (Impl.ODE.solve f t0 t1 x0 method cfg errNorm).ts[i]!)
-          (Impl.ODE.solve f t0 t1 x0 method cfg errNorm).xs[i]! ∧
-      errNorm.eval cfg.rtol cfg.atol (Impl.ODE.solve f t0 t1 x0 method cfg errNorm).xs[i]!
-        (Impl.ODE.solve f t0 t1 x0 method cfg errNorm).xs[i + 1]!
-        (Impl.ODE.stepError method f (Impl.ODE.solve f t0 t1 x0 method cfg errNorm).ts[i]!
-          ((Impl.ODE.solve f t0 t1 x0 method cfg errNorm).ts[i + 1]! -
-            (Impl.ODE.solve f t0 t1 x0 method cfg errNorm).ts[i]!)
-          (Impl.ODE.solve f t0 t1 x0 method cfg errNorm).xs[i]!) ≤ 1 := by
-  by_cases h : req t0 t1 = true
-  · rw [solve_of_eq _ _ _ _ _ _ _ h]
-    obtain ⟨-, h0, h1, hl⟩ := acceptedChain_single method f cfg errNorm t0 x0
-    exact ⟨h0, h1, hl⟩
-  · rw [solve_of_ne_tensor _ _ _ _ _ _ _ h]
-    obtain ⟨-, h0, h1, hl⟩ := adaptiveSolve_storeChain f t0 t1 x0 method cfg errNorm
-      (Impl.ODE.firstStageIsDerivative method.tableau)
-    exact ⟨h0, h1, hl⟩
-
-/-- The derivative array of `solve` holds `f` at the stored points: `dxs[j] = f ts[j] xs[j]` for
-every `j`, the end point included (its entry is `ks[0]` only when that is valid, otherwise a call
-of `f`). For `t0 = t1` the arrays are `#[f t0 x0]`.
-Proof: routine (`adaptiveSolve_storeDxs`, `solve_of_ne`, `solve_of_eq`). -/
-theorem solve_dxs {I : Type} {nI : ℕ} [IndexType I nI] (f : ℝ → ℝ^[I] → ℝ^[I])
-    (t0 t1 : ℝ) (x0 : ℝ^[I]) (method : Method ℝ) (cfg : Config ℝ) (errNorm : ErrorNorm ℝ (ℝ^[I])) :
-    ∀ j, j < (Impl.ODE.solve f t0 t1 x0 method cfg errNorm).ts.size →
-      (Impl.ODE.solve f t0 t1 x0 method cfg errNorm).dxs[j]! =
-        f (Impl.ODE.solve f t0 t1 x0 method cfg errNorm).ts[j]!
-          (Impl.ODE.solve f t0 t1 x0 method cfg errNorm).xs[j]! := by
-  by_cases h : req t0 t1 = true
-  · rw [solve_of_eq _ _ _ _ _ _ _ h]
-    intro j hj
-    have : j = 0 := by simpa using hj
-    subst this
-    simp
-  · rw [solve_of_ne_tensor _ _ _ _ _ _ _ h]
-    obtain ⟨hD, hF⟩ := adaptiveSolve_storeDxs f t0 t1 x0 method cfg errNorm
-      (Impl.ODE.firstStageIsDerivative method.tableau) id
-    dsimp only at hD hF ⊢
-    generalize Impl.ODE.adaptiveSolve (fun t x _ => f t x) t0 t1 x0 method cfg errNorm
-      (Impl.ODE.fixedStore f (Impl.ODE.firstStageIsDerivative method.tableau))
-      ((#[], #[], #[]) : Array ℝ × Array (ℝ^[I]) × Array (ℝ^[I])) Impl.ODE.noEvent () = e at hD hF ⊢
-    have hdx : (if hs : 0 < method.stages then (if e.fresh = true then e.ks[0] else
-        f e.result.t e.result.x) else f e.result.t e.result.x) = f e.result.t e.result.x := by
-      split
-      · rename_i hs
-        split
-        · rename_i hfr; exact hF hfr hs
-        · rfl
-      · rfl
-    simp only [hdx]
-    exact (hD.push e.result.t e.result.x).2.2
-
-/-! ### The accepted times at `ℝ` -/
+/-! ### The accepted times -/
 
 /-- The times `ts` start at `t0`, lie in `Set.uIcc t0 t1` and move strictly towards `t1`. -/
 def TimeChain (t0 t1 : ℝ) (ts : Array ℝ) : Prop :=
@@ -1166,6 +1033,7 @@ theorem time_step (t0 t1 dir t t' : ℝ) (hdir : dir = 1 ∨ dir = -1) (hd : 0 <
     refine ⟨Or.inr ⟨by linarith, by rcases ht with ⟨_, _⟩ | ⟨_, _⟩ <;> linarith⟩, ?_⟩
     exact mul_pos_of_neg_of_neg (by linarith) (by linarith)
 
+omit [AddGroupOps X] [SMul ℝ X] [Axpy ℝ X] [Inhabited X] in
 /-- The time invariant of the storing loop at `ℝ`, for the direction `dir = ±1` towards `t1`
 (`0 < (t1 − t0) · dir`) and the controller `Controller.ofOrder q`: while the loop runs, the step
 size is positive, the current time is strictly before `t1` in the direction, and the stored times
@@ -1175,12 +1043,12 @@ accepted step that is not the last one moves by `h = dir · |h|` and stays befor
 `capStep_pos` and `stepFactor_pos`, since `h ≠ 0`. Any kernel and right-hand side; the event check
 is `noEvent`, so the stop case is vacuous.
 Proof: routine (`time_step`, `TimeChain.push`). -/
-theorem loopPreservesUntil_time {I : Type} {nI : ℕ} [IndexType I nI] {s : ℕ} {α : Type}
-    (f : ℝ → ℝ^[I] → ℝ^[I] → ℝ^[I])
-    (attempt : ℝ → ℝ → ℝ^[I] → Vector (ℝ^[I]) s → ℝ^[I] → ℝ^[I] → α →
-      Vector (ℝ^[I]) s × ℝ^[I] × ℝ^[I] × α)
-    (fp : ℝ → ℝ^[I] → ℝ^[I]) (useFirst : Bool) (cfg : Config ℝ)
-    (errNorm : ErrorNorm ℝ (ℝ^[I])) (q : ℕ) (t0 t1 dir : ℝ)
+theorem loopPreservesUntil_time {s : ℕ} {α : Type}
+    (f : ℝ → X → X → X)
+    (attempt : ℝ → ℝ → X → Vector X s → X → X → α →
+      Vector X s × X × X × α)
+    (fp : ℝ → X → X) (useFirst : Bool) (cfg : Config ℝ)
+    (errNorm : ErrorNorm ℝ X) (q : ℕ) (t0 t1 dir : ℝ)
     (reuse fsal : Bool) (hdir : dir = 1 ∨ dir = -1) (hd : 0 < (t1 - t0) * dir) :
     LoopPreservesUntil f attempt (Impl.ODE.fixedStore fp useFirst) Impl.ODE.noEvent cfg errNorm
       (Impl.ODE.Controller.ofOrder q) t1 dir reuse fsal
@@ -1223,22 +1091,162 @@ theorem loopPreservesUntil_time {I : Type} {nI : ℕ} [IndexType I nI] {s : ℕ}
     obtain ⟨hmem, hlt⟩ := time_step t0 t1 dir t _ hdir hd ht h1 h2.le
     exact ⟨h2, hch.push hmem hlt⟩
 
+end Chain
+
+section ChainLaws
+
+variable {X : Type} [AddCommGroup X] [Module ℝ X] [Axpy ℝ X] [LawfulAxpy ℝ X] [Inhabited X]
+
+/-- The storing `adaptiveSolve` at `ℝ`: the stored points followed by the returned point form a
+chain of accepted steps from `(t0, x0)`. Both kernels meet `AttemptContract`
+(`attemptEmbedded_contract` with `attemptEmbedded_fsal`; `attemptDoubling_contract` with
+`attemptDoubling_fsal`), and the loop starts from `(t0, x0)` with empty arrays, where `ks[0]` is
+`fp t0 x0` from the initial step's `evalFirst` (`initialStep` does not write the stages).
+Proof: routine (`adaptiveRun_induct` with `loopPreserves_storeChain`). -/
+theorem adaptiveSolve_storeChain [ci : CopyInto X] [LawfulCopyInto X] (fp : ℝ → X → X)
+    (t0 t1 : ℝ) (x0 : X) (method : Method ℝ) (cfg : Config ℝ)
+    (errNorm : ErrorNorm ℝ X) (useFirst : Bool) :
+    let e := Impl.ODE.adaptiveSolve (fun t x _ => fp t x) t0 t1 x0 method cfg errNorm
+      (Impl.ODE.fixedStore fp useFirst) ((#[], #[], #[]) : Array ℝ × Array X × Array X)
+      Impl.ODE.noEvent ()
+    AcceptedChain method fp cfg errNorm t0 x0 (e.acc.1.push e.result.t) (e.acc.2.1.push e.result.x) := by
+  unfold Impl.ODE.adaptiveSolve
+  dsimp only
+  split
+  · rename_i bHat hbh
+    refine adaptiveRun_storeChain method fp _ _ cfg errNorm _ t0 t1 x0 useFirst _ _ _ _ _ _ ?_
+    intro t h x ks arg err _ hks
+    obtain ⟨hx, he, h0, hf⟩ := attemptEmbedded_contract method bHat hbh _ rfl
+      (fun t x _ => fp t x) fp (fun _ _ _ => rfl) t h x ks arg err _ rfl hks
+    exact ⟨hx, he, h0, fun hfs hs => hf (fsalReady_of_isFsal method hfs) hs⟩
+  · rename_i hbh
+    refine adaptiveRun_storeChain method fp _ _ cfg errNorm _ t0 t1 x0 useFirst _ _ _ _ _ _ ?_
+    intro t h x ks arg err aux hks
+    obtain ⟨hx, he, h0⟩ := attemptDoubling_contract method hbh _ rfl (fun t x _ => fp t x) fp
+      (fun _ _ _ => rfl) t h x ks arg err aux _ rfl hks
+    refine ⟨hx, he, h0, fun hfs hs => ?_⟩
+    refine attemptDoubling_fsal method.tableau _ (fun t x _ => fp t x) fp (fun _ _ _ => rfl) t h x
+      _ ks arg err aux (fun hr hs => ?_) (fsalReady_of_isFsal method hfs) hs
+    obtain ⟨_, hc⟩ := firstStageIsDerivative_spec method.tableau hr
+    exact ⟨hc, hks hr hs⟩
+
+/-- The storing `adaptiveSolve` at `ℝ`, with `useFirst` implying that stage 0 is reused: as
+`adaptiveRun_storeDxs`, for both kernels.
+Proof: routine (`adaptiveRun_storeDxs`, with the contracts as in `adaptiveSolve_storeChain`). -/
+theorem adaptiveSolve_storeDxs [ci : CopyInto X] [LawfulCopyInto X] (fp : ℝ → X → X)
+    (t0 t1 : ℝ) (x0 : X) (method : Method ℝ) (cfg : Config ℝ)
+    (errNorm : ErrorNorm ℝ X) (useFirst : Bool)
+    (huse : useFirst = true → Impl.ODE.firstStageIsDerivative method.tableau = true) :
+    let e := Impl.ODE.adaptiveSolve (fun t x _ => fp t x) t0 t1 x0 method cfg errNorm
+      (Impl.ODE.fixedStore fp useFirst) ((#[], #[], #[]) : Array ℝ × Array X × Array X)
+      Impl.ODE.noEvent ()
+    StoreDxs fp e.acc ∧ (e.fresh = true → ∀ hs : 0 < method.stages,
+      e.ks[0]'hs = fp e.result.t e.result.x) := by
+  unfold Impl.ODE.adaptiveSolve
+  dsimp only
+  split
+  · rename_i bHat hbh
+    refine adaptiveRun_storeDxs method fp _ _ cfg errNorm _ t0 t1 x0 useFirst _ _ _ _ _ _ huse ?_
+    intro t h x ks arg err _ hks
+    obtain ⟨hx, he, h0, hf⟩ := attemptEmbedded_contract method bHat hbh _ rfl
+      (fun t x _ => fp t x) fp (fun _ _ _ => rfl) t h x ks arg err _ rfl hks
+    exact ⟨hx, he, h0, fun hfs hs => hf (fsalReady_of_isFsal method hfs) hs⟩
+  · rename_i hbh
+    refine adaptiveRun_storeDxs method fp _ _ cfg errNorm _ t0 t1 x0 useFirst _ _ _ _ _ _ huse ?_
+    intro t h x ks arg err aux hks
+    obtain ⟨hx, he, h0⟩ := attemptDoubling_contract method hbh _ rfl (fun t x _ => fp t x) fp
+      (fun _ _ _ => rfl) t h x ks arg err aux _ rfl hks
+    refine ⟨hx, he, h0, fun hfs hs => ?_⟩
+    refine attemptDoubling_fsal method.tableau _ (fun t x _ => fp t x) fp (fun _ _ _ => rfl) t h x
+      _ ks arg err aux (fun hr hs => ?_) (fsalReady_of_isFsal method hfs) hs
+    obtain ⟨_, hc⟩ := firstStageIsDerivative_spec method.tableau hr
+    exact ⟨hc, hks hr hs⟩
+
+/-- `solve` starts at `(t0, x0)`, and every accepted step is a `step` of the method from the
+previous accepted point that passed the error test; for every status. The stored points of the
+loop followed by its end point form the chain (`adaptiveSolve_storeChain`), and `solve` pushes
+that end point; for `t0 = t1` there is one point.
+Proof: routine (`adaptiveSolve_storeChain`, `solve_of_ne`, `solve_of_eq`). -/
+theorem solve_accepted (f : ℝ → X → X)
+    (t0 t1 : ℝ) (x0 : X) (method : Method ℝ) (cfg : Config ℝ) (errNorm : ErrorNorm ℝ X) :
+    (Impl.ODE.solve f t0 t1 x0 method cfg errNorm).ts[0]! = t0 ∧
+    (Impl.ODE.solve f t0 t1 x0 method cfg errNorm).xs[0]! = x0 ∧
+    ∀ i, i + 1 < (Impl.ODE.solve f t0 t1 x0 method cfg errNorm).ts.size →
+      (Impl.ODE.solve f t0 t1 x0 method cfg errNorm).xs[i + 1]! =
+        Impl.ODE.step method f (Impl.ODE.solve f t0 t1 x0 method cfg errNorm).ts[i]!
+          ((Impl.ODE.solve f t0 t1 x0 method cfg errNorm).ts[i + 1]! -
+            (Impl.ODE.solve f t0 t1 x0 method cfg errNorm).ts[i]!)
+          (Impl.ODE.solve f t0 t1 x0 method cfg errNorm).xs[i]! ∧
+      errNorm.eval cfg.rtol cfg.atol (Impl.ODE.solve f t0 t1 x0 method cfg errNorm).xs[i]!
+        (Impl.ODE.solve f t0 t1 x0 method cfg errNorm).xs[i + 1]!
+        (Impl.ODE.stepError method f (Impl.ODE.solve f t0 t1 x0 method cfg errNorm).ts[i]!
+          ((Impl.ODE.solve f t0 t1 x0 method cfg errNorm).ts[i + 1]! -
+            (Impl.ODE.solve f t0 t1 x0 method cfg errNorm).ts[i]!)
+          (Impl.ODE.solve f t0 t1 x0 method cfg errNorm).xs[i]!) ≤ 1 := by
+  by_cases h : req t0 t1 = true
+  · rw [solve_of_eq _ _ _ _ _ _ _ h]
+    obtain ⟨-, h0, h1, hl⟩ := acceptedChain_single method f cfg errNorm t0 x0
+    exact ⟨h0, h1, hl⟩
+  · rw [solve_of_ne _ _ _ _ _ _ _ h]
+    let _ : CopyInto X := Impl.ODE.copyByValue
+    have : LawfulCopyInto X := copyByValue_lawful X
+    obtain ⟨-, h0, h1, hl⟩ := adaptiveSolve_storeChain (ci := Impl.ODE.copyByValue) f t0 t1 x0 method cfg errNorm
+      (Impl.ODE.firstStageIsDerivative method.tableau)
+    exact ⟨h0, h1, hl⟩
+
+/-- The derivative array of `solve` holds `f` at the stored points: `dxs[j] = f ts[j] xs[j]` for
+every `j`, the end point included (its entry is `ks[0]` only when that is valid, otherwise a call
+of `f`). For `t0 = t1` the arrays are `#[f t0 x0]`.
+Proof: routine (`adaptiveSolve_storeDxs`, `solve_of_ne`, `solve_of_eq`). -/
+theorem solve_dxs (f : ℝ → X → X)
+    (t0 t1 : ℝ) (x0 : X) (method : Method ℝ) (cfg : Config ℝ) (errNorm : ErrorNorm ℝ X) :
+    ∀ j, j < (Impl.ODE.solve f t0 t1 x0 method cfg errNorm).ts.size →
+      (Impl.ODE.solve f t0 t1 x0 method cfg errNorm).dxs[j]! =
+        f (Impl.ODE.solve f t0 t1 x0 method cfg errNorm).ts[j]!
+          (Impl.ODE.solve f t0 t1 x0 method cfg errNorm).xs[j]! := by
+  by_cases h : req t0 t1 = true
+  · rw [solve_of_eq _ _ _ _ _ _ _ h]
+    intro j hj
+    have : j = 0 := by simpa using hj
+    subst this
+    simp
+  · rw [solve_of_ne _ _ _ _ _ _ _ h]
+    let _ : CopyInto X := Impl.ODE.copyByValue
+    have : LawfulCopyInto X := copyByValue_lawful X
+    obtain ⟨hD, hF⟩ := adaptiveSolve_storeDxs (ci := Impl.ODE.copyByValue) f t0 t1 x0 method cfg errNorm
+      (Impl.ODE.firstStageIsDerivative method.tableau) id
+    dsimp only at hD hF ⊢
+    generalize Impl.ODE.adaptiveSolve (fun t x _ => f t x) t0 t1 x0 method cfg errNorm
+      (Impl.ODE.fixedStore f (Impl.ODE.firstStageIsDerivative method.tableau))
+      ((#[], #[], #[]) : Array ℝ × Array X × Array X) Impl.ODE.noEvent () = e at hD hF ⊢
+    have hdx : (if hs : 0 < method.stages then (if e.fresh = true then e.ks[0] else
+        f e.result.t e.result.x) else f e.result.t e.result.x) = f e.result.t e.result.x := by
+      split
+      · rename_i hs
+        split
+        · rename_i hfr; exact hF hfr hs
+        · rfl
+      · rfl
+    simp only [hdx]
+    exact (hD.push e.result.t e.result.x).2.2
+
+omit [LawfulAxpy ℝ X] [Inhabited X] in
 /-- The storing `adaptiveRun` at `ℝ` from `t0 ≠ t1`: the stored times followed by the returned
 time form a `TimeChain`. The loop starts at `t0` with a positive step size (`initialStep_pos`, or
 `capStep_initStep_pos` for a given `cfg.initStep ≠ 0`) in the direction `stepDir t0 t1`
 (`stepDir_eq`, `stepDir_mul_pos`). Any kernel and right-hand side.
 Proof: routine (`adaptiveRun_induct_until` with `loopPreservesUntil_time`). -/
-theorem adaptiveRun_timeChain {I : Type} {nI : ℕ} [IndexType I nI] {s : ℕ} {α : Type}
-    (f : ℝ → ℝ^[I] → ℝ^[I] → ℝ^[I])
-    (attempt : ℝ → ℝ → ℝ^[I] → Vector (ℝ^[I]) s → ℝ^[I] → ℝ^[I] → α →
-      Vector (ℝ^[I]) s × ℝ^[I] × ℝ^[I] × α)
-    (attemptEvals : ℕ) (fp : ℝ → ℝ^[I] → ℝ^[I]) (useFirst : Bool) (cfg : Config ℝ)
-    (errNorm : ErrorNorm ℝ (ℝ^[I])) (q : ℕ)
-    (t0 t1 : ℝ) (ht : t0 ≠ t1) (x0 : ℝ^[I]) (reuse fsal : Bool) (ks : Vector (ℝ^[I]) s)
-    (arg err : ℝ^[I]) (scratch : α) :
+theorem adaptiveRun_timeChain [ci : CopyInto X] {s : ℕ} {α : Type}
+    (f : ℝ → X → X → X)
+    (attempt : ℝ → ℝ → X → Vector X s → X → X → α →
+      Vector X s × X × X × α)
+    (attemptEvals : ℕ) (fp : ℝ → X → X) (useFirst : Bool) (cfg : Config ℝ)
+    (errNorm : ErrorNorm ℝ X) (q : ℕ)
+    (t0 t1 : ℝ) (ht : t0 ≠ t1) (x0 : X) (reuse fsal : Bool) (ks : Vector X s)
+    (arg err : X) (scratch : α) :
     let a := Impl.ODE.adaptiveRun f attempt attemptEvals (Impl.ODE.fixedStore fp useFirst)
       Impl.ODE.noEvent cfg errNorm q t0 t1 x0 reuse fsal ks arg err scratch
-      ((#[], #[], #[]) : Array ℝ × Array (ℝ^[I]) × Array (ℝ^[I])) ()
+      ((#[], #[], #[]) : Array ℝ × Array X × Array X) ()
     TimeChain t0 t1 (a.acc.1.push a.result.t) := by
   have hd := stepDir_mul_pos t0 t1 ht
   exact adaptiveRun_induct_until f attempt attemptEvals (Impl.ODE.fixedStore fp useFirst)
@@ -1248,27 +1256,29 @@ theorem adaptiveRun_timeChain {I : Type} {nI : ℕ} [IndexType I nI] {s : ℕ} {
     (fun h => ⟨capStep_initStep_pos cfg (by simpa [Spec.LinearAlgebra.req_real] using h), hd,
       timeChain_single t0 t1⟩)
 
+omit [LawfulAxpy ℝ X] [Inhabited X] in
 /-- The storing `adaptiveSolve` at `ℝ` from `t0 ≠ t1`: the stored times followed by the returned
 time form a `TimeChain`. Proof: routine (`adaptiveRun_timeChain` for both kernels). -/
-theorem adaptiveSolve_timeChain {I : Type} {nI : ℕ} [IndexType I nI] (fp : ℝ → ℝ^[I] → ℝ^[I])
-    (t0 t1 : ℝ) (ht : t0 ≠ t1) (x0 : ℝ^[I]) (method : Method ℝ) (cfg : Config ℝ)
-    (errNorm : ErrorNorm ℝ (ℝ^[I]))
+theorem adaptiveSolve_timeChain [ci : CopyInto X] (fp : ℝ → X → X)
+    (t0 t1 : ℝ) (ht : t0 ≠ t1) (x0 : X) (method : Method ℝ) (cfg : Config ℝ)
+    (errNorm : ErrorNorm ℝ X)
     (useFirst : Bool) :
     let e := Impl.ODE.adaptiveSolve (fun t x _ => fp t x) t0 t1 x0 method cfg errNorm
-      (Impl.ODE.fixedStore fp useFirst) ((#[], #[], #[]) : Array ℝ × Array (ℝ^[I]) × Array (ℝ^[I]))
+      (Impl.ODE.fixedStore fp useFirst) ((#[], #[], #[]) : Array ℝ × Array X × Array X)
       Impl.ODE.noEvent ()
     TimeChain t0 t1 (e.acc.1.push e.result.t) := by
   unfold Impl.ODE.adaptiveSolve
   dsimp only
   split <;> exact adaptiveRun_timeChain _ _ _ fp useFirst cfg errNorm _ t0 t1 ht x0 _ _ _ _ _ _
 
+omit [LawfulAxpy ℝ X] [Inhabited X] in
 /-- The accepted times start at `t0`, lie between `t0` and `t1` and move strictly towards `t1`;
 for `t0 = t1` there is only `t0`. The stored times of the loop followed by its end time form a
 `TimeChain` (`adaptiveSolve_timeChain`), and `solve` pushes that end time.
 Proof: routine (`adaptiveSolve_timeChain`, `solve_of_ne`, `solve_of_eq`, `req_real`). -/
-theorem solve_ts_strictMono {I : Type} {nI : ℕ} [IndexType I nI] (f : ℝ → ℝ^[I] → ℝ^[I])
-    (t0 t1 : ℝ) (x0 : ℝ^[I]) (method : Method ℝ) (cfg : Config ℝ)
-    (errNorm : ErrorNorm ℝ (ℝ^[I])) (r : Result ℝ (ℝ^[I]))
+theorem solve_ts_strictMono (f : ℝ → X → X)
+    (t0 t1 : ℝ) (x0 : X) (method : Method ℝ) (cfg : Config ℝ)
+    (errNorm : ErrorNorm ℝ X) (r : Result ℝ X)
     (hr : r = Impl.ODE.solve f t0 t1 x0 method cfg errNorm) :
     r.ts[0]! = t0 ∧ (∀ i, i < r.ts.size → r.ts[i]! ∈ Set.uIcc t0 t1) ∧
     (∀ i, i + 1 < r.ts.size → 0 < (t1 - t0) * (r.ts[i + 1]! - r.ts[i]!)) ∧
@@ -1279,10 +1289,14 @@ theorem solve_ts_strictMono {I : Type} {nI : ℕ} [IndexType I nI] (f : ℝ → 
     obtain ⟨h0, h1, h2⟩ := timeChain_single t0 t1
     exact ⟨h0, h1, h2, fun _ => rfl⟩
   · have ht : t0 ≠ t1 := fun heq => h (by simp [Spec.LinearAlgebra.req_real, heq])
-    rw [solve_of_ne_tensor _ _ _ _ _ _ _ h]
-    obtain ⟨h0, h1, h2⟩ := adaptiveSolve_timeChain f t0 t1 ht x0 method cfg errNorm
+    rw [solve_of_ne _ _ _ _ _ _ _ h]
+    let _ : CopyInto X := Impl.ODE.copyByValue
+    have : LawfulCopyInto X := copyByValue_lawful X
+    obtain ⟨h0, h1, h2⟩ := adaptiveSolve_timeChain (ci := Impl.ODE.copyByValue) f t0 t1 ht x0 method cfg errNorm
       (Impl.ODE.firstStageIsDerivative method.tableau)
     exact ⟨h0, h1, h2, fun heq => absurd heq ht⟩
+
+end ChainLaws
 
 /-! ### The global error -/
 

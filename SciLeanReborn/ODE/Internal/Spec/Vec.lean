@@ -75,9 +75,4 @@ theorem copyInto_ext {X : Type} (i j : CopyInto X) (hi : @LawfulCopyInto X i)
   funext x dst
   exact e x dst
 
-/-- The copy by value is the tensor `CopyInto` at `ℝ^[I]`. -/
-theorem copyByValue_eq_tensor :
-    (Impl.ODE.copyByValue : CopyInto (ℝ^[I])) = (inferInstance : CopyInto (ℝ^[I])) :=
-  copyInto_ext _ _ (copyByValue_lawful _) inferInstance
-
 end SciLeanReborn.Spec.ODE

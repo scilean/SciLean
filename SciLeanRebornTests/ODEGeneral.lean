@@ -8,7 +8,7 @@ The `example`s state the generalized one-step and fixed-step theorems of `ODE/Sp
 … `step_polynomial`, `solveFixed_eq_iterate`, `solveFixed_sizes`, `solveFixedFinal_eq`,
 `solveFixedFinalInPlace_eq`, and `solve_sizes`, `solve_success_end`, `solveFinal_eq`,
 `solveUntilFinal_eq`, `solveFinalInPlace_eq`, `solveUntilFinalInPlace_eq` with the error norm
-`errNorm`) at `ℝ^[I]` (the former statements, derived from the general ones), at
+`errNorm`, and `solve_accepted`, `solve_ts_strictMono`, `solve_eval_node`) at `ℝ^[I]` (the former statements, derived from the general ones), at
 `ℝ^[I] × ℝ^[J]` and at `ℝ^[I, J]`, with the library's instances, and `#guard_msgs` check their
 axioms (only `propext`, `Classical.choice`, `Quot.sound`).
 
@@ -473,6 +473,99 @@ example (f : ℝ → ℝ^[I, J] → ℝ^[I, J] → ℝ^[I, J]) (fp : ℝ → ℝ
       solveUntilFinal fp t0 t1 x0 g method cfg errNorm :=
   solveUntilFinalInPlace_eq f fp hf t0 t1 x0 g method cfg errNorm
 
+/-! ## The generalized statements about the accepted steps, times and nodes
+
+`solve_accepted`, `solve_ts_strictMono` and `solve_eval_node` are stated at a general state `X` with
+`[AddCommGroup X] [Module ℝ X] [Axpy ℝ X] [LawfulAxpy ℝ X]` (and `[Inhabited X]` where `xs[i]!` is
+read) for an arbitrary error norm `errNorm`: the acceptance test is `errorNorm cfg … errNorm ≤ 1`.
+`solve_tendsto` stays at `ℝ^[I]` with the default error norm. The `example`s state the former
+`ℝ^[I]` statements (with the default error norm, `wrms`), the applications at `ℝ^[I] × ℝ^[J]` and
+`ℝ^[I, J]`, and the application at `ℝ^[I]` with an error norm that is identically `0`. -/
+
+/-! ### The former `ℝ^[I]` statements -/
+
+example (f : ℝ → ℝ^[I] → ℝ^[I]) (t0 t1 : ℝ) (x0 : ℝ^[I]) (method : Method ℝ) (cfg : Config ℝ) :
+    let r := solve f t0 t1 x0 method cfg
+    r.ts[0]! = t0 ∧ r.xs[0]! = x0 ∧
+    ∀ i, i + 1 < r.ts.size →
+      r.xs[i + 1]! = step method f r.ts[i]! (r.ts[i + 1]! - r.ts[i]!) r.xs[i]! ∧
+      errorNorm cfg r.xs[i]! r.xs[i + 1]!
+        (stepError method f r.ts[i]! (r.ts[i + 1]! - r.ts[i]!) r.xs[i]!) ≤ 1 :=
+  solve_accepted f t0 t1 x0 method cfg _
+example (f : ℝ → ℝ^[I] → ℝ^[I]) (t0 t1 : ℝ) (x0 : ℝ^[I]) (method : Method ℝ) (cfg : Config ℝ)
+    (r : Result ℝ (ℝ^[I])) (hr : r = solve f t0 t1 x0 method cfg) :
+    r.ts[0]! = t0 ∧ (∀ i, i < r.ts.size → r.ts[i]! ∈ Set.uIcc t0 t1) ∧
+    (∀ i, i + 1 < r.ts.size → 0 < (t1 - t0) * (r.ts[i + 1]! - r.ts[i]!)) ∧
+    (t0 = t1 → r.ts.size = 1) :=
+  solve_ts_strictMono f t0 t1 x0 method cfg _ r hr
+example (f : ℝ → ℝ^[I] → ℝ^[I]) (t0 t1 : ℝ) (x0 : ℝ^[I]) (method : Method ℝ) (cfg : Config ℝ) (i : ℕ)
+    (hi : i < (solve f t0 t1 x0 method cfg).ts.size) :
+    (solve f t0 t1 x0 method cfg).eval (solve f t0 t1 x0 method cfg).ts[i]! =
+      (solve f t0 t1 x0 method cfg).xs[i]! :=
+  solve_eval_node f t0 t1 x0 method cfg _ i hi
+
+/-! ### Products `ℝ^[I] × ℝ^[J]` -/
+
+example (f : ℝ → ℝ^[I] × ℝ^[J] → ℝ^[I] × ℝ^[J]) (t0 t1 : ℝ) (x0 : ℝ^[I] × ℝ^[J]) (method : Method ℝ) (cfg : Config ℝ)
+    (errNorm : ErrorNorm ℝ (ℝ^[I] × ℝ^[J])) :
+    let r := solve f t0 t1 x0 method cfg errNorm
+    r.ts[0]! = t0 ∧ r.xs[0]! = x0 ∧
+    ∀ i, i + 1 < r.ts.size →
+      r.xs[i + 1]! = step method f r.ts[i]! (r.ts[i + 1]! - r.ts[i]!) r.xs[i]! ∧
+      errorNorm cfg r.xs[i]! r.xs[i + 1]!
+        (stepError method f r.ts[i]! (r.ts[i + 1]! - r.ts[i]!) r.xs[i]!) errNorm ≤ 1 :=
+  solve_accepted f t0 t1 x0 method cfg errNorm
+example (f : ℝ → ℝ^[I] × ℝ^[J] → ℝ^[I] × ℝ^[J]) (t0 t1 : ℝ) (x0 : ℝ^[I] × ℝ^[J]) (method : Method ℝ) (cfg : Config ℝ)
+    (errNorm : ErrorNorm ℝ (ℝ^[I] × ℝ^[J]))
+    (r : Result ℝ (ℝ^[I] × ℝ^[J])) (hr : r = solve f t0 t1 x0 method cfg errNorm) :
+    r.ts[0]! = t0 ∧ (∀ i, i < r.ts.size → r.ts[i]! ∈ Set.uIcc t0 t1) ∧
+    (∀ i, i + 1 < r.ts.size → 0 < (t1 - t0) * (r.ts[i + 1]! - r.ts[i]!)) ∧
+    (t0 = t1 → r.ts.size = 1) :=
+  solve_ts_strictMono f t0 t1 x0 method cfg errNorm r hr
+example (f : ℝ → ℝ^[I] × ℝ^[J] → ℝ^[I] × ℝ^[J]) (t0 t1 : ℝ) (x0 : ℝ^[I] × ℝ^[J]) (method : Method ℝ) (cfg : Config ℝ)
+    (errNorm : ErrorNorm ℝ (ℝ^[I] × ℝ^[J])) (i : ℕ)
+    (hi : i < (solve f t0 t1 x0 method cfg errNorm).ts.size) :
+    (solve f t0 t1 x0 method cfg errNorm).eval (solve f t0 t1 x0 method cfg errNorm).ts[i]! =
+      (solve f t0 t1 x0 method cfg errNorm).xs[i]! :=
+  solve_eval_node f t0 t1 x0 method cfg errNorm i hi
+
+/-! ### Matrices `ℝ^[I, J]` -/
+
+example (f : ℝ → ℝ^[I, J] → ℝ^[I, J]) (t0 t1 : ℝ) (x0 : ℝ^[I, J]) (method : Method ℝ) (cfg : Config ℝ)
+    (errNorm : ErrorNorm ℝ (ℝ^[I, J])) :
+    let r := solve f t0 t1 x0 method cfg errNorm
+    r.ts[0]! = t0 ∧ r.xs[0]! = x0 ∧
+    ∀ i, i + 1 < r.ts.size →
+      r.xs[i + 1]! = step method f r.ts[i]! (r.ts[i + 1]! - r.ts[i]!) r.xs[i]! ∧
+      errorNorm cfg r.xs[i]! r.xs[i + 1]!
+        (stepError method f r.ts[i]! (r.ts[i + 1]! - r.ts[i]!) r.xs[i]!) errNorm ≤ 1 :=
+  solve_accepted f t0 t1 x0 method cfg errNorm
+example (f : ℝ → ℝ^[I, J] → ℝ^[I, J]) (t0 t1 : ℝ) (x0 : ℝ^[I, J]) (method : Method ℝ) (cfg : Config ℝ)
+    (errNorm : ErrorNorm ℝ (ℝ^[I, J]))
+    (r : Result ℝ (ℝ^[I, J])) (hr : r = solve f t0 t1 x0 method cfg errNorm) :
+    r.ts[0]! = t0 ∧ (∀ i, i < r.ts.size → r.ts[i]! ∈ Set.uIcc t0 t1) ∧
+    (∀ i, i + 1 < r.ts.size → 0 < (t1 - t0) * (r.ts[i + 1]! - r.ts[i]!)) ∧
+    (t0 = t1 → r.ts.size = 1) :=
+  solve_ts_strictMono f t0 t1 x0 method cfg errNorm r hr
+example (f : ℝ → ℝ^[I, J] → ℝ^[I, J]) (t0 t1 : ℝ) (x0 : ℝ^[I, J]) (method : Method ℝ) (cfg : Config ℝ)
+    (errNorm : ErrorNorm ℝ (ℝ^[I, J])) (i : ℕ)
+    (hi : i < (solve f t0 t1 x0 method cfg errNorm).ts.size) :
+    (solve f t0 t1 x0 method cfg errNorm).eval (solve f t0 t1 x0 method cfg errNorm).ts[i]! =
+      (solve f t0 t1 x0 method cfg errNorm).xs[i]! :=
+  solve_eval_node f t0 t1 x0 method cfg errNorm i hi
+
+/-! ### An arbitrary error norm: identically `0` accepts every step -/
+
+example (f : ℝ → ℝ^[I] → ℝ^[I]) (t0 t1 : ℝ) (x0 : ℝ^[I]) (method : Method ℝ) (cfg : Config ℝ) :
+    let zero : ErrorNorm ℝ (ℝ^[I]) := ⟨fun _ _ _ _ _ => 0⟩
+    let r := solve f t0 t1 x0 method cfg zero
+    r.ts[0]! = t0 ∧ r.xs[0]! = x0 ∧
+    ∀ i, i + 1 < r.ts.size →
+      r.xs[i + 1]! = step method f r.ts[i]! (r.ts[i + 1]! - r.ts[i]!) r.xs[i]! ∧
+      errorNorm cfg r.xs[i]! r.xs[i + 1]!
+        (stepError method f r.ts[i]! (r.ts[i + 1]! - r.ts[i]!) r.xs[i]!) zero ≤ 1 :=
+  solve_accepted f t0 t1 x0 method cfg ⟨fun _ _ _ _ _ => 0⟩
+
 /-! ## Axioms of the generalized statements
 
 Only `propext`, `Classical.choice` and `Quot.sound`: no `sorryAx`. -/
@@ -595,6 +688,27 @@ info: 'SciLeanReborn.ODE.solveUntilFinalInPlace_eq' depends on axioms:
 -/
 #guard_msgs (whitespace := lax) in
 #print axioms SciLeanReborn.ODE.solveUntilFinalInPlace_eq
+
+/--
+info: 'SciLeanReborn.ODE.solve_accepted' depends on axioms:
+[propext, Classical.choice, Quot.sound]
+-/
+#guard_msgs (whitespace := lax) in
+#print axioms SciLeanReborn.ODE.solve_accepted
+
+/--
+info: 'SciLeanReborn.ODE.solve_ts_strictMono' depends on axioms:
+[propext, Classical.choice, Quot.sound]
+-/
+#guard_msgs (whitespace := lax) in
+#print axioms SciLeanReborn.ODE.solve_ts_strictMono
+
+/--
+info: 'SciLeanReborn.ODE.solve_eval_node' depends on axioms:
+[propext, Classical.choice, Quot.sound]
+-/
+#guard_msgs (whitespace := lax) in
+#print axioms SciLeanReborn.ODE.solve_eval_node
 
 /-! ## Run-time tests -/
 
