@@ -6,7 +6,9 @@ import SciLeanRebornTests.Check
 
 The `example`s state the generalized one-step and fixed-step theorems of `ODE/Spec.lean` (`step_eq`
 … `step_polynomial`, `solveFixed_eq_iterate`, `solveFixed_sizes`, `solveFixedFinal_eq`,
-`solveFixedFinalInPlace_eq`) at `ℝ^[I]` (the former statements, derived from the general ones), at
+`solveFixedFinalInPlace_eq`, and `solve_sizes`, `solve_success_end`, `solveFinal_eq`,
+`solveUntilFinal_eq`, `solveFinalInPlace_eq`, `solveUntilFinalInPlace_eq` with the error norm
+`errNorm`) at `ℝ^[I]` (the former statements, derived from the general ones), at
 `ℝ^[I] × ℝ^[J]` and at `ℝ^[I, J]`, with the library's instances, and `#guard_msgs` check their
 axioms (only `propext`, `Classical.choice`, `Quot.sound`).
 
@@ -372,6 +374,105 @@ example (f : ℝ → ℝ^[I, J] → ℝ^[I, J] → ℝ^[I, J]) (fp : ℝ → ℝ
     solveFixedFinalInPlace f t0 t1 x0 steps method = solveFixedFinal fp t0 t1 x0 steps method :=
   solveFixedFinalInPlace_eq f fp hf t0 t1 x0 steps method
 
+/-! ## The generalized statements about the adaptive solvers
+
+`solve_sizes`, `solve_success_end`, `solveFinal_eq`, `solveUntilFinal_eq`, `solveFinalInPlace_eq`
+and `solveUntilFinalInPlace_eq` are stated at a general state `X` with the library's mixins
+`[AddGroupOps X] [SMul ℝ X] [Axpy ℝ X]` (they use no law of them) and an arbitrary error norm
+`errNorm`; the two comparisons of the pure solver with the in-place one add
+`[CopyInto X] [LawfulCopyInto X]`. As above, the `example`s state them at `ℝ^[I]`, `ℝ^[I] × ℝ^[J]`
+and `ℝ^[I, J]`, and prove them from the general statements. -/
+
+/-! ### The former `ℝ^[I]` statements -/
+
+example (f : ℝ → ℝ^[I] → ℝ^[I]) (t0 t1 : ℝ) (x0 : ℝ^[I]) (method : Method ℝ) (cfg : Config ℝ)
+    (errNorm : ErrorNorm ℝ (ℝ^[I])) (r : Result ℝ (ℝ^[I])) (hr : r = solve f t0 t1 x0 method cfg errNorm) :
+    r.ts.size = r.steps + 1 ∧ r.xs.size = r.ts.size ∧ r.dxs.size = r.ts.size :=
+  solve_sizes f t0 t1 x0 method cfg errNorm r hr
+example (f : ℝ → ℝ^[I] → ℝ^[I]) (t0 t1 : ℝ) (x0 : ℝ^[I]) (method : Method ℝ) (cfg : Config ℝ)
+    (errNorm : ErrorNorm ℝ (ℝ^[I])) (r : Result ℝ (ℝ^[I])) (hr : r = solve f t0 t1 x0 method cfg errNorm)
+    (hsucc : r.status = .success) : r.t = t1 ∧ r.ts.back! = t1 ∧ r.x = r.xs.back! :=
+  solve_success_end f t0 t1 x0 method cfg errNorm r hr hsucc
+example (f : ℝ → ℝ^[I] → ℝ^[I]) (t0 t1 : ℝ) (x0 : ℝ^[I]) (method : Method ℝ) (cfg : Config ℝ)
+    (errNorm : ErrorNorm ℝ (ℝ^[I])) :
+    solveFinal f t0 t1 x0 method cfg errNorm = (solve f t0 t1 x0 method cfg errNorm).final :=
+  solveFinal_eq f t0 t1 x0 method cfg errNorm
+example (f : ℝ → ℝ^[I] → ℝ^[I]) (t0 t1 : ℝ) (x0 : ℝ^[I]) (g : ℝ → ℝ^[I] → ℝ) (method : Method ℝ)
+    (cfg : Config ℝ) (errNorm : ErrorNorm ℝ (ℝ^[I])) :
+    solveUntilFinal f t0 t1 x0 g method cfg errNorm =
+      (solveUntil f t0 t1 x0 g method cfg errNorm).final :=
+  solveUntilFinal_eq f t0 t1 x0 g method cfg errNorm
+example (f : ℝ → ℝ^[I] → ℝ^[I] → ℝ^[I]) (fp : ℝ → ℝ^[I] → ℝ^[I]) (hf : ∀ t x dx, f t x dx = fp t x)
+    (t0 t1 : ℝ) (x0 : ℝ^[I]) (method : Method ℝ) (cfg : Config ℝ) (errNorm : ErrorNorm ℝ (ℝ^[I])) :
+    solveFinalInPlace f t0 t1 x0 method cfg errNorm = solveFinal fp t0 t1 x0 method cfg errNorm :=
+  solveFinalInPlace_eq f fp hf t0 t1 x0 method cfg errNorm
+example (f : ℝ → ℝ^[I] → ℝ^[I] → ℝ^[I]) (fp : ℝ → ℝ^[I] → ℝ^[I]) (hf : ∀ t x dx, f t x dx = fp t x)
+    (t0 t1 : ℝ) (x0 : ℝ^[I]) (g : ℝ → ℝ^[I] → ℝ) (method : Method ℝ) (cfg : Config ℝ)
+    (errNorm : ErrorNorm ℝ (ℝ^[I])) :
+    solveUntilFinalInPlace f t0 t1 x0 g method cfg errNorm =
+      solveUntilFinal fp t0 t1 x0 g method cfg errNorm :=
+  solveUntilFinalInPlace_eq f fp hf t0 t1 x0 g method cfg errNorm
+
+/-! ### Products `ℝ^[I] × ℝ^[J]` -/
+
+example (f : ℝ → ℝ^[I] × ℝ^[J] → ℝ^[I] × ℝ^[J]) (t0 t1 : ℝ) (x0 : ℝ^[I] × ℝ^[J]) (method : Method ℝ) (cfg : Config ℝ)
+    (errNorm : ErrorNorm ℝ (ℝ^[I] × ℝ^[J])) (r : Result ℝ (ℝ^[I] × ℝ^[J])) (hr : r = solve f t0 t1 x0 method cfg errNorm) :
+    r.ts.size = r.steps + 1 ∧ r.xs.size = r.ts.size ∧ r.dxs.size = r.ts.size :=
+  solve_sizes f t0 t1 x0 method cfg errNorm r hr
+example (f : ℝ → ℝ^[I] × ℝ^[J] → ℝ^[I] × ℝ^[J]) (t0 t1 : ℝ) (x0 : ℝ^[I] × ℝ^[J]) (method : Method ℝ) (cfg : Config ℝ)
+    (errNorm : ErrorNorm ℝ (ℝ^[I] × ℝ^[J])) (r : Result ℝ (ℝ^[I] × ℝ^[J])) (hr : r = solve f t0 t1 x0 method cfg errNorm)
+    (hsucc : r.status = .success) : r.t = t1 ∧ r.ts.back! = t1 ∧ r.x = r.xs.back! :=
+  solve_success_end f t0 t1 x0 method cfg errNorm r hr hsucc
+example (f : ℝ → ℝ^[I] × ℝ^[J] → ℝ^[I] × ℝ^[J]) (t0 t1 : ℝ) (x0 : ℝ^[I] × ℝ^[J]) (method : Method ℝ) (cfg : Config ℝ)
+    (errNorm : ErrorNorm ℝ (ℝ^[I] × ℝ^[J])) :
+    solveFinal f t0 t1 x0 method cfg errNorm = (solve f t0 t1 x0 method cfg errNorm).final :=
+  solveFinal_eq f t0 t1 x0 method cfg errNorm
+example (f : ℝ → ℝ^[I] × ℝ^[J] → ℝ^[I] × ℝ^[J]) (t0 t1 : ℝ) (x0 : ℝ^[I] × ℝ^[J]) (g : ℝ → ℝ^[I] × ℝ^[J] → ℝ) (method : Method ℝ)
+    (cfg : Config ℝ) (errNorm : ErrorNorm ℝ (ℝ^[I] × ℝ^[J])) :
+    solveUntilFinal f t0 t1 x0 g method cfg errNorm =
+      (solveUntil f t0 t1 x0 g method cfg errNorm).final :=
+  solveUntilFinal_eq f t0 t1 x0 g method cfg errNorm
+example (f : ℝ → ℝ^[I] × ℝ^[J] → ℝ^[I] × ℝ^[J] → ℝ^[I] × ℝ^[J]) (fp : ℝ → ℝ^[I] × ℝ^[J] → ℝ^[I] × ℝ^[J]) (hf : ∀ t x dx, f t x dx = fp t x)
+    (t0 t1 : ℝ) (x0 : ℝ^[I] × ℝ^[J]) (method : Method ℝ) (cfg : Config ℝ) (errNorm : ErrorNorm ℝ (ℝ^[I] × ℝ^[J])) :
+    solveFinalInPlace f t0 t1 x0 method cfg errNorm = solveFinal fp t0 t1 x0 method cfg errNorm :=
+  solveFinalInPlace_eq f fp hf t0 t1 x0 method cfg errNorm
+example (f : ℝ → ℝ^[I] × ℝ^[J] → ℝ^[I] × ℝ^[J] → ℝ^[I] × ℝ^[J]) (fp : ℝ → ℝ^[I] × ℝ^[J] → ℝ^[I] × ℝ^[J]) (hf : ∀ t x dx, f t x dx = fp t x)
+    (t0 t1 : ℝ) (x0 : ℝ^[I] × ℝ^[J]) (g : ℝ → ℝ^[I] × ℝ^[J] → ℝ) (method : Method ℝ) (cfg : Config ℝ)
+    (errNorm : ErrorNorm ℝ (ℝ^[I] × ℝ^[J])) :
+    solveUntilFinalInPlace f t0 t1 x0 g method cfg errNorm =
+      solveUntilFinal fp t0 t1 x0 g method cfg errNorm :=
+  solveUntilFinalInPlace_eq f fp hf t0 t1 x0 g method cfg errNorm
+
+/-! ### Matrices `ℝ^[I, J]` -/
+
+example (f : ℝ → ℝ^[I, J] → ℝ^[I, J]) (t0 t1 : ℝ) (x0 : ℝ^[I, J]) (method : Method ℝ) (cfg : Config ℝ)
+    (errNorm : ErrorNorm ℝ (ℝ^[I, J])) (r : Result ℝ (ℝ^[I, J])) (hr : r = solve f t0 t1 x0 method cfg errNorm) :
+    r.ts.size = r.steps + 1 ∧ r.xs.size = r.ts.size ∧ r.dxs.size = r.ts.size :=
+  solve_sizes f t0 t1 x0 method cfg errNorm r hr
+example (f : ℝ → ℝ^[I, J] → ℝ^[I, J]) (t0 t1 : ℝ) (x0 : ℝ^[I, J]) (method : Method ℝ) (cfg : Config ℝ)
+    (errNorm : ErrorNorm ℝ (ℝ^[I, J])) (r : Result ℝ (ℝ^[I, J])) (hr : r = solve f t0 t1 x0 method cfg errNorm)
+    (hsucc : r.status = .success) : r.t = t1 ∧ r.ts.back! = t1 ∧ r.x = r.xs.back! :=
+  solve_success_end f t0 t1 x0 method cfg errNorm r hr hsucc
+example (f : ℝ → ℝ^[I, J] → ℝ^[I, J]) (t0 t1 : ℝ) (x0 : ℝ^[I, J]) (method : Method ℝ) (cfg : Config ℝ)
+    (errNorm : ErrorNorm ℝ (ℝ^[I, J])) :
+    solveFinal f t0 t1 x0 method cfg errNorm = (solve f t0 t1 x0 method cfg errNorm).final :=
+  solveFinal_eq f t0 t1 x0 method cfg errNorm
+example (f : ℝ → ℝ^[I, J] → ℝ^[I, J]) (t0 t1 : ℝ) (x0 : ℝ^[I, J]) (g : ℝ → ℝ^[I, J] → ℝ) (method : Method ℝ)
+    (cfg : Config ℝ) (errNorm : ErrorNorm ℝ (ℝ^[I, J])) :
+    solveUntilFinal f t0 t1 x0 g method cfg errNorm =
+      (solveUntil f t0 t1 x0 g method cfg errNorm).final :=
+  solveUntilFinal_eq f t0 t1 x0 g method cfg errNorm
+example (f : ℝ → ℝ^[I, J] → ℝ^[I, J] → ℝ^[I, J]) (fp : ℝ → ℝ^[I, J] → ℝ^[I, J]) (hf : ∀ t x dx, f t x dx = fp t x)
+    (t0 t1 : ℝ) (x0 : ℝ^[I, J]) (method : Method ℝ) (cfg : Config ℝ) (errNorm : ErrorNorm ℝ (ℝ^[I, J])) :
+    solveFinalInPlace f t0 t1 x0 method cfg errNorm = solveFinal fp t0 t1 x0 method cfg errNorm :=
+  solveFinalInPlace_eq f fp hf t0 t1 x0 method cfg errNorm
+example (f : ℝ → ℝ^[I, J] → ℝ^[I, J] → ℝ^[I, J]) (fp : ℝ → ℝ^[I, J] → ℝ^[I, J]) (hf : ∀ t x dx, f t x dx = fp t x)
+    (t0 t1 : ℝ) (x0 : ℝ^[I, J]) (g : ℝ → ℝ^[I, J] → ℝ) (method : Method ℝ) (cfg : Config ℝ)
+    (errNorm : ErrorNorm ℝ (ℝ^[I, J])) :
+    solveUntilFinalInPlace f t0 t1 x0 g method cfg errNorm =
+      solveUntilFinal fp t0 t1 x0 g method cfg errNorm :=
+  solveUntilFinalInPlace_eq f fp hf t0 t1 x0 g method cfg errNorm
+
 /-! ## Axioms of the generalized statements
 
 Only `propext`, `Classical.choice` and `Quot.sound`: no `sorryAx`. -/
@@ -452,6 +553,48 @@ info: 'SciLeanReborn.ODE.solveFixedFinalInPlace_eq' depends on axioms:
 -/
 #guard_msgs (whitespace := lax) in
 #print axioms SciLeanReborn.ODE.solveFixedFinalInPlace_eq
+
+/--
+info: 'SciLeanReborn.ODE.solve_sizes' depends on axioms:
+[propext, Classical.choice, Quot.sound]
+-/
+#guard_msgs (whitespace := lax) in
+#print axioms SciLeanReborn.ODE.solve_sizes
+
+/--
+info: 'SciLeanReborn.ODE.solve_success_end' depends on axioms:
+[propext, Classical.choice, Quot.sound]
+-/
+#guard_msgs (whitespace := lax) in
+#print axioms SciLeanReborn.ODE.solve_success_end
+
+/--
+info: 'SciLeanReborn.ODE.solveFinal_eq' depends on axioms:
+[propext, Classical.choice, Quot.sound]
+-/
+#guard_msgs (whitespace := lax) in
+#print axioms SciLeanReborn.ODE.solveFinal_eq
+
+/--
+info: 'SciLeanReborn.ODE.solveUntilFinal_eq' depends on axioms:
+[propext, Classical.choice, Quot.sound]
+-/
+#guard_msgs (whitespace := lax) in
+#print axioms SciLeanReborn.ODE.solveUntilFinal_eq
+
+/--
+info: 'SciLeanReborn.ODE.solveFinalInPlace_eq' depends on axioms:
+[propext, Classical.choice, Quot.sound]
+-/
+#guard_msgs (whitespace := lax) in
+#print axioms SciLeanReborn.ODE.solveFinalInPlace_eq
+
+/--
+info: 'SciLeanReborn.ODE.solveUntilFinalInPlace_eq' depends on axioms:
+[propext, Classical.choice, Quot.sound]
+-/
+#guard_msgs (whitespace := lax) in
+#print axioms SciLeanReborn.ODE.solveUntilFinalInPlace_eq
 
 /-! ## Run-time tests -/
 

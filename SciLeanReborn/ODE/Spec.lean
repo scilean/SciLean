@@ -45,8 +45,13 @@ The statements are at `R := ℝ`, except `solveFinalInPlace_eq`, `solveFixedFina
 the fixed-step solvers (`step_eq` … `step_polynomial`, `solveFixed_eq_iterate`, `solveFixed_sizes`,
 `solveFixedFinal_eq`) are at a general state `X` with `[AddCommGroup X] [Module ℝ X] [Axpy ℝ X]
 [LawfulAxpy ℝ X]` (and `[CopyInto X] [LawfulCopyInto X]` for the final-state solver);
-`solveFixedFinalInPlace_eq` is at a general `X` with `[CopyInto X]`. The others, which measure a
-norm or use the adaptive solvers, stay at `ℝ^[I]`, which carries Mathlib's Euclidean norm. -/
+`solveFixedFinalInPlace_eq` is at a general `X` with `[CopyInto X]`. The structural statements of
+the adaptive solvers (`solve_sizes`, `solve_success_end`, `solveFinal_eq`, `solveUntilFinal_eq`,
+`solveFinalInPlace_eq`, `solveUntilFinalInPlace_eq`, with the error norm `errNorm`) are at a general
+`X` with the library's mixins `[AddGroupOps X] [SMul ℝ X] [Axpy ℝ X]` (they use no law of them), and
+`[CopyInto X] [LawfulCopyInto X]` where the pure solver is compared with the in-place one. The
+others, which measure a norm or follow the chain of accepted steps, stay at `ℝ^[I]`, which carries
+Mathlib's Euclidean norm. -/
 
 section GeneralState
 
@@ -209,8 +214,9 @@ theorem solve_accepted (f : ℝ → ℝ^[I] → ℝ^[I]) (t0 t1 : ℝ) (x0 : ℝ
 
 /-- A `solve` that ends in `.success` ends exactly at `t1`, with the last accepted point. Proof:
 planned. -/
-theorem solve_success_end (f : ℝ → ℝ^[I] → ℝ^[I]) (t0 t1 : ℝ) (x0 : ℝ^[I]) (method : Method ℝ)
-    (cfg : Config ℝ) (errNorm : ErrorNorm ℝ (ℝ^[I])) (r : Result ℝ (ℝ^[I]))
+theorem solve_success_end {X : Type} [AddGroupOps X] [SMul ℝ X] [Axpy ℝ X] [Inhabited X]
+    (f : ℝ → X → X) (t0 t1 : ℝ) (x0 : X) (method : Method ℝ)
+    (cfg : Config ℝ) (errNorm : ErrorNorm ℝ X) (r : Result ℝ X)
     (hr : r = solve f t0 t1 x0 method cfg errNorm) (hsucc : r.status = .success) :
     r.t = t1 ∧ r.ts.back! = t1 ∧ r.x = r.xs.back! :=
   Spec.ODE.solve_success_end f t0 t1 x0 method cfg errNorm r hr hsucc
@@ -226,8 +232,9 @@ theorem solve_ts_strictMono (f : ℝ → ℝ^[I] → ℝ^[I]) (t0 t1 : ℝ) (x0 
   Spec.ODE.solve_ts_strictMono f t0 t1 x0 method cfg errNorm r hr
 
 /-- `ts`, `xs` and `dxs` of `solve` have `steps + 1` entries. Proof: planned. -/
-theorem solve_sizes (f : ℝ → ℝ^[I] → ℝ^[I]) (t0 t1 : ℝ) (x0 : ℝ^[I]) (method : Method ℝ)
-    (cfg : Config ℝ) (errNorm : ErrorNorm ℝ (ℝ^[I])) (r : Result ℝ (ℝ^[I]))
+theorem solve_sizes {X : Type} [AddGroupOps X] [SMul ℝ X] [Axpy ℝ X]
+    (f : ℝ → X → X) (t0 t1 : ℝ) (x0 : X) (method : Method ℝ)
+    (cfg : Config ℝ) (errNorm : ErrorNorm ℝ X) (r : Result ℝ X)
     (hr : r = solve f t0 t1 x0 method cfg errNorm) :
     r.ts.size = r.steps + 1 ∧ r.xs.size = r.ts.size ∧ r.dxs.size = r.ts.size :=
   Spec.ODE.solve_sizes f t0 t1 x0 method cfg errNorm r hr
@@ -265,9 +272,10 @@ theorem solve_eval_error_le (f : ℝ → ℝ^[I] → ℝ^[I]) (y : ℝ → ℝ^[
 
 /-- An in-place right-hand side that ignores `dx` and computes `fp t x` gives `solveFinal fp`.
 Proof: routine (`funext`, then `rfl`). -/
-theorem solveFinalInPlace_eq (f : R → R^[I] → R^[I] → R^[I]) (fp : R → R^[I] → R^[I])
-    (hf : ∀ t x dx, f t x dx = fp t x) (t0 t1 : R) (x0 : R^[I]) (method : Method R)
-    (cfg : Config R) (errNorm : ErrorNorm R (R^[I])) :
+theorem solveFinalInPlace_eq {X : Type} [AddGroupOps X] [SMul R X] [Axpy R X] [CopyInto X]
+    (f : R → X → X → X) (fp : R → X → X)
+    (hf : ∀ t x dx, f t x dx = fp t x) (t0 t1 : R) (x0 : X) (method : Method R)
+    (cfg : Config R) (errNorm : ErrorNorm R X) :
     solveFinalInPlace f t0 t1 x0 method cfg errNorm =
       solveFinal fp t0 t1 x0 method cfg errNorm := by
   obtain rfl : f = fun t x _ => fp t x := funext fun t => funext fun x => funext (hf t x)
@@ -283,9 +291,10 @@ theorem solveFixedFinalInPlace_eq {X : Type} [AddGroupOps X] [SMul R X] [Axpy R 
   rfl
 
 /-- As `solveFinalInPlace_eq`, for `solveUntilFinalInPlace`. Proof: routine. -/
-theorem solveUntilFinalInPlace_eq (f : R → R^[I] → R^[I] → R^[I]) (fp : R → R^[I] → R^[I])
-    (hf : ∀ t x dx, f t x dx = fp t x) (t0 t1 : R) (x0 : R^[I]) (g : R → R^[I] → R)
-    (method : Method R) (cfg : Config R) (errNorm : ErrorNorm R (R^[I])) :
+theorem solveUntilFinalInPlace_eq {X : Type} [AddGroupOps X] [SMul R X] [Axpy R X] [CopyInto X]
+    (f : R → X → X → X) (fp : R → X → X)
+    (hf : ∀ t x dx, f t x dx = fp t x) (t0 t1 : R) (x0 : X) (g : R → X → R)
+    (method : Method R) (cfg : Config R) (errNorm : ErrorNorm R X) :
     solveUntilFinalInPlace f t0 t1 x0 g method cfg errNorm =
       solveUntilFinal fp t0 t1 x0 g method cfg errNorm := by
   obtain rfl : f = fun t x _ => fp t x := funext fun t => funext fun x => funext (hf t x)
@@ -294,8 +303,9 @@ theorem solveUntilFinalInPlace_eq (f : R → R^[I] → R^[I] → R^[I]) (fp : R 
 /-- `solveFinal` is `solve` without the arrays: the same step sequence, so all five fields agree
 (`evals` counts only the calls the integration needs, see `solve`). Proof: planned (the loops
 are the same; the storing one appends to the arrays). -/
-theorem solveFinal_eq (f : ℝ → ℝ^[I] → ℝ^[I]) (t0 t1 : ℝ) (x0 : ℝ^[I]) (method : Method ℝ)
-    (cfg : Config ℝ) (errNorm : ErrorNorm ℝ (ℝ^[I])) :
+theorem solveFinal_eq {X : Type} [AddGroupOps X] [SMul ℝ X] [Axpy ℝ X] [CopyInto X] [LawfulCopyInto X]
+    (f : ℝ → X → X) (t0 t1 : ℝ) (x0 : X) (method : Method ℝ)
+    (cfg : Config ℝ) (errNorm : ErrorNorm ℝ X) :
     solveFinal f t0 t1 x0 method cfg errNorm = (solve f t0 t1 x0 method cfg errNorm).final :=
   Spec.ODE.solveFinal_eq f t0 t1 x0 method cfg errNorm
 
@@ -307,8 +317,9 @@ theorem solveFixedFinal_eq {X : Type} [AddCommGroup X] [Module ℝ X] [Axpy ℝ 
   Spec.ODE.solveFixedFinal_eq f t0 t1 x0 steps method
 
 /-- `solveUntilFinal` is `solveUntil` without the arrays. Proof: planned. -/
-theorem solveUntilFinal_eq (f : ℝ → ℝ^[I] → ℝ^[I]) (t0 t1 : ℝ) (x0 : ℝ^[I])
-    (g : ℝ → ℝ^[I] → ℝ) (method : Method ℝ) (cfg : Config ℝ) (errNorm : ErrorNorm ℝ (ℝ^[I])) :
+theorem solveUntilFinal_eq {X : Type} [AddGroupOps X] [SMul ℝ X] [Axpy ℝ X] [CopyInto X] [LawfulCopyInto X]
+    (f : ℝ → X → X) (t0 t1 : ℝ) (x0 : X)
+    (g : ℝ → X → ℝ) (method : Method ℝ) (cfg : Config ℝ) (errNorm : ErrorNorm ℝ X) :
     solveUntilFinal f t0 t1 x0 g method cfg errNorm =
       (solveUntil f t0 t1 x0 g method cfg errNorm).final :=
   Spec.ODE.solveUntilFinal_eq f t0 t1 x0 g method cfg errNorm

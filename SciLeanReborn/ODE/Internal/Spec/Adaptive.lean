@@ -64,22 +64,23 @@ open SciLeanReborn.Impl.LinearAlgebra (req rle rlt rabs)
 
 variable {R : Type} {Rs : Type} [RealModelOps R Rs]
 
-variable {I : Type} {nI : ℕ} [IndexType I nI]
+variable {X : Type} [AddGroupOps X] [SMul R X] [Axpy R X]
 
 /-! ### Independence of the observer -/
 
+omit [AddGroupOps X] [SMul R X] [Axpy R X] in
 /-- Everything `adaptiveLoop` returns except the observer state (the result, the stage buffers and
 the `fresh` flag) does not depend on the observer or on its initial state.
 Proof: routine (induction on the fuel; the observer only feeds its own state). -/
-theorem adaptiveLoop_record {s : ℕ} {α σ σ' ε : Type} (f : R → R^[I] → R^[I] → R^[I])
-    (attempt : R → R → R^[I] → Vector (R^[I]) s → R^[I] → R^[I] → α →
-      Vector (R^[I]) s × R^[I] × R^[I] × α)
-    (attemptEvals : ℕ) (record : σ → R → R^[I] → Vector (R^[I]) s → σ)
-    (record' : σ' → R → R^[I] → Vector (R^[I]) s → σ')
-    (check : ε → R → R^[I] → R → R^[I] → Vector (R^[I]) s → Impl.ODE.EventStep R (R^[I]) ε)
+theorem adaptiveLoop_record {s : ℕ} {α σ σ' ε : Type} (f : R → X → X → X)
+    (attempt : R → R → X → Vector X s → X → X → α →
+      Vector X s × X × X × α)
+    (attemptEvals : ℕ) (record : σ → R → X → Vector X s → σ)
+    (record' : σ' → R → X → Vector X s → σ')
+    (check : ε → R → X → R → X → Vector X s → Impl.ODE.EventStep R X ε)
     (cfg : Config R)
-    (errNorm : ErrorNorm R (R^[I])) (ctl : Impl.ODE.Controller R) (t1 dir : R) (reuse fsal : Bool) (fuel : ℕ)
-    (t : R) (x : R^[I]) (habs : R) (ks : Vector (R^[I]) s) (arg err : R^[I]) (scratch : α)
+    (errNorm : ErrorNorm R X) (ctl : Impl.ODE.Controller R) (t1 dir : R) (reuse fsal : Bool) (fuel : ℕ)
+    (t : R) (x : X) (habs : R) (ks : Vector X s) (arg err : X) (scratch : α)
     (fresh rejected : Bool) (steps evals : ℕ) (acc : σ) (acc' : σ') (ev : ε) :
     let a := Impl.ODE.adaptiveLoop f attempt attemptEvals record check cfg errNorm ctl t1 dir reuse fsal
       fuel t x habs ks arg err scratch fresh rejected steps evals acc ev
@@ -92,19 +93,20 @@ theorem adaptiveLoop_record {s : ℕ} {α σ σ' ε : Type} (f : R → R^[I] →
     simp only [Impl.ODE.adaptiveLoop]
     split_ifs <;> (try split) <;> first | exact ih .. | simp
 
+omit [AddGroupOps X] [SMul R X] [Axpy R X] in
 /-- An invariant `P` of the observer state, indexed by the number of accepted steps, that each
 recorded step maintains, holds at the end of the loop, with the number of accepted steps of the
 result (also after a stop of the event check, which comes after the observer and `steps + 1`).
 Proof: routine (induction on the fuel; only the accepted branches call the observer). -/
-theorem adaptiveLoop_inv {s : ℕ} {α σ ε : Type} (f : R → R^[I] → R^[I] → R^[I])
-    (attempt : R → R → R^[I] → Vector (R^[I]) s → R^[I] → R^[I] → α →
-      Vector (R^[I]) s × R^[I] × R^[I] × α)
-    (attemptEvals : ℕ) (record : σ → R → R^[I] → Vector (R^[I]) s → σ)
-    (check : ε → R → R^[I] → R → R^[I] → Vector (R^[I]) s → Impl.ODE.EventStep R (R^[I]) ε)
+theorem adaptiveLoop_inv {s : ℕ} {α σ ε : Type} (f : R → X → X → X)
+    (attempt : R → R → X → Vector X s → X → X → α →
+      Vector X s × X × X × α)
+    (attemptEvals : ℕ) (record : σ → R → X → Vector X s → σ)
+    (check : ε → R → X → R → X → Vector X s → Impl.ODE.EventStep R X ε)
     (cfg : Config R)
-    (errNorm : ErrorNorm R (R^[I])) (ctl : Impl.ODE.Controller R) (t1 dir : R) (reuse fsal : Bool)
+    (errNorm : ErrorNorm R X) (ctl : Impl.ODE.Controller R) (t1 dir : R) (reuse fsal : Bool)
     (P : σ → ℕ → Prop) (hP : ∀ acc n t x ks, P acc n → P (record acc t x ks) (n + 1)) (fuel : ℕ)
-    (t : R) (x : R^[I]) (habs : R) (ks : Vector (R^[I]) s) (arg err : R^[I]) (scratch : α)
+    (t : R) (x : X) (habs : R) (ks : Vector X s) (arg err : X) (scratch : α)
     (fresh rejected : Bool) (steps evals : ℕ) (acc : σ) (ev : ε) (h0 : P acc steps) :
     let a := Impl.ODE.adaptiveLoop f attempt attemptEvals record check cfg errNorm ctl t1 dir reuse fsal
       fuel t x habs ks arg err scratch fresh rejected steps evals acc ev
@@ -120,18 +122,19 @@ theorem adaptiveLoop_inv {s : ℕ} {α σ ε : Type} (f : R → R^[I] → R^[I] 
       | exact hP _ _ _ _ _ h0
       | simpa using h0
 
+omit [AddGroupOps X] [SMul R X] [Axpy R X] in
 /-- A loop that returns `.success` returns the time `t1`, whatever the event check (a stop returns
 `.event`).
 Proof: routine (induction on the fuel; `.success` is only produced by the accepted last step,
 whose new time is `t1`). -/
-theorem adaptiveLoop_success {s : ℕ} {α σ ε : Type} (f : R → R^[I] → R^[I] → R^[I])
-    (attempt : R → R → R^[I] → Vector (R^[I]) s → R^[I] → R^[I] → α →
-      Vector (R^[I]) s × R^[I] × R^[I] × α)
-    (attemptEvals : ℕ) (record : σ → R → R^[I] → Vector (R^[I]) s → σ)
-    (check : ε → R → R^[I] → R → R^[I] → Vector (R^[I]) s → Impl.ODE.EventStep R (R^[I]) ε)
+theorem adaptiveLoop_success {s : ℕ} {α σ ε : Type} (f : R → X → X → X)
+    (attempt : R → R → X → Vector X s → X → X → α →
+      Vector X s × X × X × α)
+    (attemptEvals : ℕ) (record : σ → R → X → Vector X s → σ)
+    (check : ε → R → X → R → X → Vector X s → Impl.ODE.EventStep R X ε)
     (cfg : Config R)
-    (errNorm : ErrorNorm R (R^[I])) (ctl : Impl.ODE.Controller R) (t1 dir : R) (reuse fsal : Bool) (fuel : ℕ)
-    (t : R) (x : R^[I]) (habs : R) (ks : Vector (R^[I]) s) (arg err : R^[I]) (scratch : α)
+    (errNorm : ErrorNorm R X) (ctl : Impl.ODE.Controller R) (t1 dir : R) (reuse fsal : Bool) (fuel : ℕ)
+    (t : R) (x : X) (habs : R) (ks : Vector X s) (arg err : X) (scratch : α)
     (fresh rejected : Bool) (steps evals : ℕ) (acc : σ) (ev : ε) :
     let a := Impl.ODE.adaptiveLoop f attempt attemptEvals record check cfg errNorm ctl t1 dir reuse fsal
       fuel t x habs ks arg err scratch fresh rejected steps evals acc ev
@@ -148,17 +151,18 @@ theorem adaptiveLoop_success {s : ℕ} {α σ ε : Type} (f : R → R^[I] → R^
 
 /-! ### The set-up: `adaptiveRun` and `adaptiveSolve` -/
 
+omit [SMul R X] in
 /-- `adaptiveRun` returns the same result, stage buffers and `fresh` flag whatever the observer.
 Proof: routine (both branches run `adaptiveLoop`; `adaptiveLoop_record`). -/
-theorem adaptiveRun_record {s : ℕ} {α σ σ' ε : Type} (f : R → R^[I] → R^[I] → R^[I])
-    (attempt : R → R → R^[I] → Vector (R^[I]) s → R^[I] → R^[I] → α →
-      Vector (R^[I]) s × R^[I] × R^[I] × α)
-    (attemptEvals : ℕ) (record : σ → R → R^[I] → Vector (R^[I]) s → σ)
-    (record' : σ' → R → R^[I] → Vector (R^[I]) s → σ')
-    (check : ε → R → R^[I] → R → R^[I] → Vector (R^[I]) s → Impl.ODE.EventStep R (R^[I]) ε)
+theorem adaptiveRun_record [ci : CopyInto X] {s : ℕ} {α σ σ' ε : Type} (f : R → X → X → X)
+    (attempt : R → R → X → Vector X s → X → X → α →
+      Vector X s × X × X × α)
+    (attemptEvals : ℕ) (record : σ → R → X → Vector X s → σ)
+    (record' : σ' → R → X → Vector X s → σ')
+    (check : ε → R → X → R → X → Vector X s → Impl.ODE.EventStep R X ε)
     (cfg : Config R)
-    (errNorm : ErrorNorm R (R^[I])) (q : ℕ) (t0 t1 : R) (x0 : R^[I]) (reuse fsal : Bool) (ks : Vector (R^[I]) s)
-    (arg err : R^[I]) (scratch : α) (acc : σ) (acc' : σ') (ev : ε) :
+    (errNorm : ErrorNorm R X) (q : ℕ) (t0 t1 : R) (x0 : X) (reuse fsal : Bool) (ks : Vector X s)
+    (arg err : X) (scratch : α) (acc : σ) (acc' : σ') (ev : ε) :
     let a := Impl.ODE.adaptiveRun f attempt attemptEvals record check cfg errNorm q t0 t1 x0 reuse fsal ks
       arg err scratch acc ev
     let b := Impl.ODE.adaptiveRun f attempt attemptEvals record' check cfg errNorm q t0 t1 x0 reuse fsal ks
@@ -167,16 +171,17 @@ theorem adaptiveRun_record {s : ℕ} {α σ σ' ε : Type} (f : R → R^[I] → 
   simp only [Impl.ODE.adaptiveRun]
   split_ifs <;> exact adaptiveLoop_record ..
 
+omit [SMul R X] in
 /-- The invariant of `adaptiveLoop_inv` for `adaptiveRun`, which starts with no accepted step.
 Proof: routine. -/
-theorem adaptiveRun_inv {s : ℕ} {α σ ε : Type} (f : R → R^[I] → R^[I] → R^[I])
-    (attempt : R → R → R^[I] → Vector (R^[I]) s → R^[I] → R^[I] → α →
-      Vector (R^[I]) s × R^[I] × R^[I] × α)
-    (attemptEvals : ℕ) (record : σ → R → R^[I] → Vector (R^[I]) s → σ)
-    (check : ε → R → R^[I] → R → R^[I] → Vector (R^[I]) s → Impl.ODE.EventStep R (R^[I]) ε)
+theorem adaptiveRun_inv [ci : CopyInto X] {s : ℕ} {α σ ε : Type} (f : R → X → X → X)
+    (attempt : R → R → X → Vector X s → X → X → α →
+      Vector X s × X × X × α)
+    (attemptEvals : ℕ) (record : σ → R → X → Vector X s → σ)
+    (check : ε → R → X → R → X → Vector X s → Impl.ODE.EventStep R X ε)
     (cfg : Config R)
-    (errNorm : ErrorNorm R (R^[I])) (q : ℕ) (t0 t1 : R) (x0 : R^[I]) (reuse fsal : Bool) (ks : Vector (R^[I]) s)
-    (arg err : R^[I]) (scratch : α) (acc : σ) (ev : ε) (P : σ → ℕ → Prop)
+    (errNorm : ErrorNorm R X) (q : ℕ) (t0 t1 : R) (x0 : X) (reuse fsal : Bool) (ks : Vector X s)
+    (arg err : X) (scratch : α) (acc : σ) (ev : ε) (P : σ → ℕ → Prop)
     (hP : ∀ acc n t x ks, P acc n → P (record acc t x ks) (n + 1)) (h0 : P acc 0) :
     let a := Impl.ODE.adaptiveRun f attempt attemptEvals record check cfg errNorm q t0 t1 x0 reuse fsal ks
       arg err scratch acc ev
@@ -184,15 +189,16 @@ theorem adaptiveRun_inv {s : ℕ} {α σ ε : Type} (f : R → R^[I] → R^[I] �
   simp only [Impl.ODE.adaptiveRun]
   split_ifs <;> exact adaptiveLoop_inv _ _ _ _ _ _ _ _ _ _ _ _ P hP _ _ _ _ _ _ _ _ _ _ _ _ _ _ h0
 
+omit [SMul R X] in
 /-- `adaptiveRun` returns `.success` only at the time `t1`. Proof: routine. -/
-theorem adaptiveRun_success {s : ℕ} {α σ ε : Type} (f : R → R^[I] → R^[I] → R^[I])
-    (attempt : R → R → R^[I] → Vector (R^[I]) s → R^[I] → R^[I] → α →
-      Vector (R^[I]) s × R^[I] × R^[I] × α)
-    (attemptEvals : ℕ) (record : σ → R → R^[I] → Vector (R^[I]) s → σ)
-    (check : ε → R → R^[I] → R → R^[I] → Vector (R^[I]) s → Impl.ODE.EventStep R (R^[I]) ε)
+theorem adaptiveRun_success [ci : CopyInto X] {s : ℕ} {α σ ε : Type} (f : R → X → X → X)
+    (attempt : R → R → X → Vector X s → X → X → α →
+      Vector X s × X × X × α)
+    (attemptEvals : ℕ) (record : σ → R → X → Vector X s → σ)
+    (check : ε → R → X → R → X → Vector X s → Impl.ODE.EventStep R X ε)
     (cfg : Config R)
-    (errNorm : ErrorNorm R (R^[I])) (q : ℕ) (t0 t1 : R) (x0 : R^[I]) (reuse fsal : Bool) (ks : Vector (R^[I]) s)
-    (arg err : R^[I]) (scratch : α) (acc : σ) (ev : ε) :
+    (errNorm : ErrorNorm R X) (q : ℕ) (t0 t1 : R) (x0 : X) (reuse fsal : Bool) (ks : Vector X s)
+    (arg err : X) (scratch : α) (acc : σ) (ev : ε) :
     let a := Impl.ODE.adaptiveRun f attempt attemptEvals record check cfg errNorm q t0 t1 x0 reuse fsal ks
       arg err scratch acc ev
     a.result.status = .success → a.result.t = t1 := by
@@ -201,12 +207,12 @@ theorem adaptiveRun_success {s : ℕ} {α σ ε : Type} (f : R → R^[I] → R^[
 
 /-- `adaptiveSolve` returns the same result, stage buffers and `fresh` flag whatever the observer.
 Proof: routine (`adaptiveRun_record` in both branches of the kernel choice). -/
-theorem adaptiveSolve_record {σ σ' ε : Type} (f : R → R^[I] → R^[I] → R^[I]) (t0 t1 : R)
-    (x0 : R^[I]) (method : Method R) (cfg : Config R) (errNorm : ErrorNorm R (R^[I]))
-    (record : σ → R → R^[I] → Vector (R^[I]) method.stages → σ)
-    (record' : σ' → R → R^[I] → Vector (R^[I]) method.stages → σ') (acc : σ) (acc' : σ')
-    (check : ε → R → R^[I] → R → R^[I] → Vector (R^[I]) method.stages →
-      Impl.ODE.EventStep R (R^[I]) ε) (ev : ε) :
+theorem adaptiveSolve_record [ci : CopyInto X] {σ σ' ε : Type} (f : R → X → X → X) (t0 t1 : R)
+    (x0 : X) (method : Method R) (cfg : Config R) (errNorm : ErrorNorm R X)
+    (record : σ → R → X → Vector X method.stages → σ)
+    (record' : σ' → R → X → Vector X method.stages → σ') (acc : σ) (acc' : σ')
+    (check : ε → R → X → R → X → Vector X method.stages →
+      Impl.ODE.EventStep R X ε) (ev : ε) :
     let a := Impl.ODE.adaptiveSolve f t0 t1 x0 method cfg errNorm record acc check ev
     let b := Impl.ODE.adaptiveSolve f t0 t1 x0 method cfg errNorm record' acc' check ev
     a.result = b.result ∧ a.ks = b.ks ∧ a.fresh = b.fresh := by
@@ -215,11 +221,11 @@ theorem adaptiveSolve_record {σ σ' ε : Type} (f : R → R^[I] → R^[I] → R
   split <;> exact adaptiveRun_record ..
 
 /-- The invariant of `adaptiveLoop_inv` for `adaptiveSolve`. Proof: routine. -/
-theorem adaptiveSolve_inv {σ ε : Type} (f : R → R^[I] → R^[I] → R^[I]) (t0 t1 : R)
-    (x0 : R^[I]) (method : Method R) (cfg : Config R) (errNorm : ErrorNorm R (R^[I]))
-    (record : σ → R → R^[I] → Vector (R^[I]) method.stages → σ) (acc : σ)
-    (check : ε → R → R^[I] → R → R^[I] → Vector (R^[I]) method.stages →
-      Impl.ODE.EventStep R (R^[I]) ε) (ev : ε) (P : σ → ℕ → Prop)
+theorem adaptiveSolve_inv [ci : CopyInto X] {σ ε : Type} (f : R → X → X → X) (t0 t1 : R)
+    (x0 : X) (method : Method R) (cfg : Config R) (errNorm : ErrorNorm R X)
+    (record : σ → R → X → Vector X method.stages → σ) (acc : σ)
+    (check : ε → R → X → R → X → Vector X method.stages →
+      Impl.ODE.EventStep R X ε) (ev : ε) (P : σ → ℕ → Prop)
     (hP : ∀ acc n t x ks, P acc n → P (record acc t x ks) (n + 1)) (h0 : P acc 0) :
     let a := Impl.ODE.adaptiveSolve f t0 t1 x0 method cfg errNorm record acc check ev
     P a.acc a.result.steps := by
@@ -228,11 +234,11 @@ theorem adaptiveSolve_inv {σ ε : Type} (f : R → R^[I] → R^[I] → R^[I]) (
   split <;> exact adaptiveRun_inv _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ P hP h0
 
 /-- `adaptiveSolve` returns `.success` only at the time `t1`. Proof: routine. -/
-theorem adaptiveSolve_success {σ ε : Type} (f : R → R^[I] → R^[I] → R^[I]) (t0 t1 : R)
-    (x0 : R^[I]) (method : Method R) (cfg : Config R) (errNorm : ErrorNorm R (R^[I]))
-    (record : σ → R → R^[I] → Vector (R^[I]) method.stages → σ) (acc : σ)
-    (check : ε → R → R^[I] → R → R^[I] → Vector (R^[I]) method.stages →
-      Impl.ODE.EventStep R (R^[I]) ε) (ev : ε) :
+theorem adaptiveSolve_success [ci : CopyInto X] {σ ε : Type} (f : R → X → X → X) (t0 t1 : R)
+    (x0 : X) (method : Method R) (cfg : Config R) (errNorm : ErrorNorm R X)
+    (record : σ → R → X → Vector X method.stages → σ) (acc : σ)
+    (check : ε → R → X → R → X → Vector X method.stages →
+      Impl.ODE.EventStep R X ε) (ev : ε) :
     let a := Impl.ODE.adaptiveSolve f t0 t1 x0 method cfg errNorm record acc check ev
     a.result.status = .success → a.result.t = t1 := by
   unfold Impl.ODE.adaptiveSolve
@@ -248,16 +254,16 @@ def StoreSizes {σ' : Type} (acc : Array R × Array σ' × Array σ') (n : ℕ) 
 /-- `Impl.ODE.solveWith` for `t0 ≠ t1` (`req t0 t1` false) in terms of the projections of the
 loop's result: `adaptiveSolve` with the observer `fixedStore` and the event check, with the end
 point pushed. Proof: `rfl` after the `if`. -/
-theorem solveWith_of_ne {ε : Type} (f : R → R^[I] → R^[I]) (t0 t1 : R) (x0 : R^[I])
-    (method : Method R) (cfg : Config R) (errNorm : ErrorNorm R (R^[I]))
-    (check : ε → R → R^[I] → R → R^[I] → Vector (R^[I]) method.stages →
-      Impl.ODE.EventStep R (R^[I]) ε) (ev0 : ε) (h : ¬ req t0 t1 = true) :
+theorem solveWith_of_ne [ci : CopyInto X] {ε : Type} (f : R → X → X) (t0 t1 : R) (x0 : X)
+    (method : Method R) (cfg : Config R) (errNorm : ErrorNorm R X)
+    (check : ε → R → X → R → X → Vector X method.stages →
+      Impl.ODE.EventStep R X ε) (ev0 : ε) (h : ¬ req t0 t1 = true) :
     Impl.ODE.solveWith f t0 t1 x0 method cfg errNorm check ev0 =
       let e := Impl.ODE.adaptiveSolve (fun t x _ => f t x) t0 t1 x0 method cfg errNorm
         (Impl.ODE.fixedStore f (Impl.ODE.firstStageIsDerivative method.tableau))
-        ((#[], #[], #[]) : Array R × Array (R^[I]) × Array (R^[I])) check ev0
+        ((#[], #[], #[]) : Array R × Array X × Array X) check ev0
       let r := e.result
-      let dx : R^[I] :=
+      let dx : X :=
         if hs : 0 < method.stages then (if e.fresh then e.ks[0] else f r.t r.x) else f r.t r.x
       { t := r.t, x := r.x, ts := e.acc.1.push r.t, xs := e.acc.2.1.push r.x,
         dxs := e.acc.2.2.push dx, status := r.status, steps := r.steps, evals := r.evals } := by
@@ -267,10 +273,10 @@ theorem solveWith_of_ne {ε : Type} (f : R → R^[I] → R^[I]) (t0 t1 : R) (x0 
 
 /-- `Impl.ODE.solveWith` for `t0 = t1` (`req t0 t1` true): the one-point arrays. Proof: `rfl`
 after the `if`. -/
-theorem solveWith_of_eq {ε : Type} (f : R → R^[I] → R^[I]) (t0 t1 : R) (x0 : R^[I])
-    (method : Method R) (cfg : Config R) (errNorm : ErrorNorm R (R^[I]))
-    (check : ε → R → R^[I] → R → R^[I] → Vector (R^[I]) method.stages →
-      Impl.ODE.EventStep R (R^[I]) ε) (ev0 : ε) (h : req t0 t1 = true) :
+theorem solveWith_of_eq [ci : CopyInto X] {ε : Type} (f : R → X → X) (t0 t1 : R) (x0 : X)
+    (method : Method R) (cfg : Config R) (errNorm : ErrorNorm R X)
+    (check : ε → R → X → R → X → Vector X method.stages →
+      Impl.ODE.EventStep R X ε) (ev0 : ε) (h : req t0 t1 = true) :
     Impl.ODE.solveWith f t0 t1 x0 method cfg errNorm check ev0 =
       { t := t0, x := x0, ts := #[t0], xs := #[x0], dxs := #[f t0 x0], status := .success,
         steps := 0, evals := 0 } := by
@@ -279,33 +285,60 @@ theorem solveWith_of_eq {ε : Type} (f : R → R^[I] → R^[I]) (t0 t1 : R) (x0 
 
 /-- `Impl.ODE.solveFinalInPlaceWith` for `t0 ≠ t1` is the result of `adaptiveSolve` with the unit
 observer and the event check. Proof: `rfl` after the `if`. -/
-theorem solveFinalInPlaceWith_of_ne {ε : Type} (f : R → R^[I] → R^[I] → R^[I]) (t0 t1 : R)
-    (x0 : R^[I]) (method : Method R) (cfg : Config R) (errNorm : ErrorNorm R (R^[I]))
-    (check : ε → R → R^[I] → R → R^[I] → Vector (R^[I]) method.stages →
-      Impl.ODE.EventStep R (R^[I]) ε) (ev0 : ε) (h : ¬ req t0 t1 = true) :
+theorem solveFinalInPlaceWith_of_ne [ci : CopyInto X] {ε : Type} (f : R → X → X → X) (t0 t1 : R)
+    (x0 : X) (method : Method R) (cfg : Config R) (errNorm : ErrorNorm R X)
+    (check : ε → R → X → R → X → Vector X method.stages →
+      Impl.ODE.EventStep R X ε) (ev0 : ε) (h : ¬ req t0 t1 = true) :
     Impl.ODE.solveFinalInPlaceWith f t0 t1 x0 method cfg errNorm check ev0 =
       (Impl.ODE.adaptiveSolve f t0 t1 x0 method cfg errNorm
-        (fun (acc : Unit) (_ : R) (_ : R^[I]) (_ : Vector (R^[I]) method.stages) => acc) ()
+        (fun (acc : Unit) (_ : R) (_ : X) (_ : Vector X method.stages) => acc) ()
         check ev0).result := by
   unfold Impl.ODE.solveFinalInPlaceWith
   simp only [Bool.not_eq_true] at h
   simp only [h, Bool.false_eq_true, ↓reduceIte]
 
 /-- `Impl.ODE.solveFinalInPlaceWith` for `t0 = t1`. Proof: `rfl` after the `if`. -/
-theorem solveFinalInPlaceWith_of_eq {ε : Type} (f : R → R^[I] → R^[I] → R^[I]) (t0 t1 : R)
-    (x0 : R^[I]) (method : Method R) (cfg : Config R) (errNorm : ErrorNorm R (R^[I]))
-    (check : ε → R → R^[I] → R → R^[I] → Vector (R^[I]) method.stages →
-      Impl.ODE.EventStep R (R^[I]) ε) (ev0 : ε) (h : req t0 t1 = true) :
+theorem solveFinalInPlaceWith_of_eq [ci : CopyInto X] {ε : Type} (f : R → X → X → X) (t0 t1 : R)
+    (x0 : X) (method : Method R) (cfg : Config R) (errNorm : ErrorNorm R X)
+    (check : ε → R → X → R → X → Vector X method.stages →
+      Impl.ODE.EventStep R X ε) (ev0 : ε) (h : req t0 t1 = true) :
     Impl.ODE.solveFinalInPlaceWith f t0 t1 x0 method cfg errNorm check ev0 =
       { t := t0, x := x0, status := .success, steps := 0, evals := 0 } := by
   unfold Impl.ODE.solveFinalInPlaceWith
   simp only [h, ↓reduceIte]
 
 /-- `Impl.ODE.solve` for `t0 ≠ t1` (`req t0 t1` false) in terms of the projections of the loop's
-result: the storing solver is `adaptiveSolve` with the observer `fixedStore` and `noEvent`, with
-the end point pushed. Proof: routine (`solveWith_of_ne`). -/
-theorem solve_of_ne (f : ℝ → ℝ^[I] → ℝ^[I]) (t0 t1 : ℝ) (x0 : ℝ^[I]) (method : Method ℝ)
-    (cfg : Config ℝ) (errNorm : ErrorNorm ℝ (ℝ^[I])) (h : ¬ req t0 t1 = true) :
+result: the storing solver is `adaptiveSolve` with the copies by value, the observer `fixedStore`
+and `noEvent`, with the end point pushed. Proof: routine (`solveWith_of_ne`). -/
+theorem solve_of_ne (f : R → X → X) (t0 t1 : R) (x0 : X) (method : Method R)
+    (cfg : Config R) (errNorm : ErrorNorm R X) (h : ¬ req t0 t1 = true) :
+    Impl.ODE.solve f t0 t1 x0 method cfg errNorm =
+      letI : CopyInto X := Impl.ODE.copyByValue
+      let e := Impl.ODE.adaptiveSolve (fun t x _ => f t x) t0 t1 x0 method cfg errNorm
+        (Impl.ODE.fixedStore f (Impl.ODE.firstStageIsDerivative method.tableau))
+        ((#[], #[], #[]) : Array R × Array X × Array X) Impl.ODE.noEvent ()
+      let r := e.result
+      let dx : X :=
+        if hs : 0 < method.stages then (if e.fresh then e.ks[0] else f r.t r.x) else f r.t r.x
+      { t := r.t, x := r.x, ts := e.acc.1.push r.t, xs := e.acc.2.1.push r.x,
+        dxs := e.acc.2.2.push dx, status := r.status, steps := r.steps, evals := r.evals } :=
+  solveWith_of_ne (ci := Impl.ODE.copyByValue) f t0 t1 x0 method cfg errNorm _ () h
+
+/-- `Impl.ODE.solve` for `t0 = t1` (`req t0 t1` true): the one-point arrays. Proof: routine
+(`solveWith_of_eq`). -/
+theorem solve_of_eq (f : R → X → X) (t0 t1 : R) (x0 : X) (method : Method R)
+    (cfg : Config R) (errNorm : ErrorNorm R X) (h : req t0 t1 = true) :
+    Impl.ODE.solve f t0 t1 x0 method cfg errNorm =
+      { t := t0, x := x0, ts := #[t0], xs := #[x0], dxs := #[f t0 x0], status := .success,
+        steps := 0, evals := 0 } :=
+  solveWith_of_eq (ci := Impl.ODE.copyByValue) f t0 t1 x0 method cfg errNorm _ () h
+
+/-- `solve_of_ne` at `ℝ^[I]`, with the copies by value replaced by the tensor `CopyInto` (the two
+are equal by `copyByValue_eq_tensor`), which is the instance of the chain lemmas below. Proof:
+routine (`solve_of_ne`, `copyByValue_eq_tensor`). -/
+theorem solve_of_ne_tensor {I : Type} {nI : ℕ} [IndexType I nI] (f : ℝ → ℝ^[I] → ℝ^[I])
+    (t0 t1 : ℝ) (x0 : ℝ^[I]) (method : Method ℝ) (cfg : Config ℝ)
+    (errNorm : ErrorNorm ℝ (ℝ^[I])) (h : ¬ req t0 t1 = true) :
     Impl.ODE.solve f t0 t1 x0 method cfg errNorm =
       let e := Impl.ODE.adaptiveSolve (fun t x _ => f t x) t0 t1 x0 method cfg errNorm
         (Impl.ODE.fixedStore f (Impl.ODE.firstStageIsDerivative method.tableau))
@@ -314,70 +347,60 @@ theorem solve_of_ne (f : ℝ → ℝ^[I] → ℝ^[I]) (t0 t1 : ℝ) (x0 : ℝ^[I
       let dx : ℝ^[I] :=
         if hs : 0 < method.stages then (if e.fresh then e.ks[0] else f r.t r.x) else f r.t r.x
       { t := r.t, x := r.x, ts := e.acc.1.push r.t, xs := e.acc.2.1.push r.x,
-        dxs := e.acc.2.2.push dx, status := r.status, steps := r.steps, evals := r.evals } :=
-  by
-  unfold Impl.ODE.solve
-  rw [copyByValue_eq_tensor]
-  exact solveWith_of_ne f t0 t1 x0 method cfg errNorm _ () h
-
-/-- `Impl.ODE.solve` for `t0 = t1` (`req t0 t1` true): the one-point arrays. Proof: routine
-(`solveWith_of_eq`). -/
-theorem solve_of_eq (f : ℝ → ℝ^[I] → ℝ^[I]) (t0 t1 : ℝ) (x0 : ℝ^[I]) (method : Method ℝ)
-    (cfg : Config ℝ) (errNorm : ErrorNorm ℝ (ℝ^[I])) (h : req t0 t1 = true) :
-    Impl.ODE.solve f t0 t1 x0 method cfg errNorm =
-      { t := t0, x := x0, ts := #[t0], xs := #[x0], dxs := #[f t0 x0], status := .success,
-        steps := 0, evals := 0 } :=
-  by
-  unfold Impl.ODE.solve
-  rw [copyByValue_eq_tensor]
-  exact solveWith_of_eq f t0 t1 x0 method cfg errNorm _ () h
+        dxs := e.acc.2.2.push dx, status := r.status, steps := r.steps, evals := r.evals } := by
+  rw [solve_of_ne _ _ _ _ _ _ _ h, copyByValue_eq_tensor]
 
 /-- `Impl.ODE.solveFinalInPlace` for `t0 ≠ t1` is the result of `adaptiveSolve` with the unit
 observer and `noEvent`. Proof: routine (`solveFinalInPlaceWith_of_ne`). -/
-theorem solveFinalInPlace_of_ne (f : R → R^[I] → R^[I] → R^[I]) (t0 t1 : R) (x0 : R^[I])
-    (method : Method R) (cfg : Config R) (errNorm : ErrorNorm R (R^[I])) (h : ¬ req t0 t1 = true) :
+theorem solveFinalInPlace_of_ne [ci : CopyInto X] (f : R → X → X → X) (t0 t1 : R) (x0 : X)
+    (method : Method R) (cfg : Config R) (errNorm : ErrorNorm R X) (h : ¬ req t0 t1 = true) :
     Impl.ODE.solveFinalInPlace f t0 t1 x0 method cfg errNorm =
       (Impl.ODE.adaptiveSolve f t0 t1 x0 method cfg errNorm
-        (fun (acc : Unit) (_ : R) (_ : R^[I]) (_ : Vector (R^[I]) method.stages) => acc) ()
+        (fun (acc : Unit) (_ : R) (_ : X) (_ : Vector X method.stages) => acc) ()
         Impl.ODE.noEvent ()).result :=
   solveFinalInPlaceWith_of_ne f t0 t1 x0 method cfg errNorm _ () h
 
 /-- `Impl.ODE.solveFinalInPlace` for `t0 = t1`. Proof: routine (`solveFinalInPlaceWith_of_eq`). -/
-theorem solveFinalInPlace_of_eq (f : R → R^[I] → R^[I] → R^[I]) (t0 t1 : R) (x0 : R^[I])
-    (method : Method R) (cfg : Config R) (errNorm : ErrorNorm R (R^[I])) (h : req t0 t1 = true) :
+theorem solveFinalInPlace_of_eq [ci : CopyInto X] (f : R → X → X → X) (t0 t1 : R) (x0 : X)
+    (method : Method R) (cfg : Config R) (errNorm : ErrorNorm R X) (h : req t0 t1 = true) :
     Impl.ODE.solveFinalInPlace f t0 t1 x0 method cfg errNorm =
       { t := t0, x := x0, status := .success, steps := 0, evals := 0 } :=
   solveFinalInPlaceWith_of_eq f t0 t1 x0 method cfg errNorm _ () h
 
 /-- The final-state adaptive solver is the storing one without its arrays: all five fields agree
 (`evals` counts only the calls the integration needs, not the calls for `dxs`). The observer of
-the loop does not influence the result.
-Proof: routine (`adaptiveSolve_record`; the other fields by unfolding). -/
-theorem solveFinal_eq (f : ℝ → ℝ^[I] → ℝ^[I]) (t0 t1 : ℝ) (x0 : ℝ^[I]) (method : Method ℝ)
-    (cfg : Config ℝ) (errNorm : ErrorNorm ℝ (ℝ^[I])) :
+the loop does not influence the result, and the two solvers copy differently (the in-place one with
+the `CopyInto` of the state, the pure one by value), which is the same copy by `LawfulCopyInto`.
+Proof: routine (`adaptiveSolve_record`, `copyInto_ext`; the other fields by unfolding). -/
+theorem solveFinal_eq [ci : CopyInto X] [LawfulCopyInto X] (f : R → X → X) (t0 t1 : R) (x0 : X)
+    (method : Method R) (cfg : Config R) (errNorm : ErrorNorm R X) :
     Impl.ODE.solveFinalInPlace (fun t x _ => f t x) t0 t1 x0 method cfg errNorm =
       (Impl.ODE.solve f t0 t1 x0 method cfg errNorm).final := by
   by_cases h : req t0 t1 = true
   · rw [solveFinalInPlace_of_eq _ _ _ _ _ _ _ h, solve_of_eq _ _ _ _ _ _ _ h]
     rfl
   · rw [solveFinalInPlace_of_ne _ _ _ _ _ _ _ h, solve_of_ne _ _ _ _ _ _ _ h]
+    have e : (Impl.ODE.copyByValue : CopyInto X) = ci :=
+      copyInto_ext _ _ (copyByValue_lawful X) inferInstance
+    rw [e]
     exact (adaptiveSolve_record (fun t x _ => f t x) t0 t1 x0 method cfg errNorm _ _ _ _ _ _).1
 
 /-- `ts`, `xs` and `dxs` of `solve` have `steps + 1` entries: the storing observer adds one entry
 to each array per accepted step, the loop adds one to `steps`, and the end point is pushed.
 Proof: routine (`adaptiveSolve_inv` with `StoreSizes`, `Array.size_push`). -/
-theorem solve_sizes (f : ℝ → ℝ^[I] → ℝ^[I]) (t0 t1 : ℝ) (x0 : ℝ^[I]) (method : Method ℝ)
-    (cfg : Config ℝ)
-    (errNorm : ErrorNorm ℝ (ℝ^[I])) (r : Result ℝ (ℝ^[I])) (hr : r = Impl.ODE.solve f t0 t1 x0 method cfg errNorm) :
+theorem solve_sizes (f : R → X → X) (t0 t1 : R) (x0 : X) (method : Method R)
+    (cfg : Config R) (errNorm : ErrorNorm R X) (r : Result R X)
+    (hr : r = Impl.ODE.solve f t0 t1 x0 method cfg errNorm) :
     r.ts.size = r.steps + 1 ∧ r.xs.size = r.ts.size ∧ r.dxs.size = r.ts.size := by
   subst hr
   by_cases h : req t0 t1 = true
   · rw [solve_of_eq _ _ _ _ _ _ _ h]
     simp
   · rw [solve_of_ne _ _ _ _ _ _ _ h]
-    have key := adaptiveSolve_inv (fun t x _ => f t x) t0 t1 x0 method cfg errNorm
+    have key := adaptiveSolve_inv (ci := Impl.ODE.copyByValue) (fun t x _ => f t x) t0 t1 x0
+      method cfg errNorm
       (Impl.ODE.fixedStore f (Impl.ODE.firstStageIsDerivative method.tableau))
-      ((#[], #[], #[]) : Array ℝ × Array (ℝ^[I]) × Array (ℝ^[I])) Impl.ODE.noEvent ()
+      ((#[], #[], #[]) : Array R × Array X × Array X) Impl.ODE.noEvent ()
       (fun acc n => StoreSizes acc n)
       (fun acc n t x ks hn => by
         obtain ⟨h1, h2, h3⟩ := hn
@@ -391,9 +414,9 @@ is only returned after an accepted last step, whose new time is `t1` itself (or 
 without a step), and `solve` pushes `(t, x)` last. With the hypothesis that
 `req t0 t1` means `t0 = t1` (`req_real`).
 Proof: routine (`adaptiveSolve_success`, `Array.back!` of a `push`). -/
-theorem solve_success_end_of_req [Inhabited (ℝ^[I])] (f : ℝ → ℝ^[I] → ℝ^[I]) (t0 t1 : ℝ) (x0 : ℝ^[I]) (method : Method ℝ)
-    (cfg : Config ℝ)
-    (errNorm : ErrorNorm ℝ (ℝ^[I])) (hreq : req t0 t1 = true → t0 = t1) (r : Result ℝ (ℝ^[I]))
+theorem solve_success_end_of_req [Inhabited R] [Inhabited X] (f : R → X → X) (t0 t1 : R) (x0 : X)
+    (method : Method R) (cfg : Config R) (errNorm : ErrorNorm R X)
+    (hreq : req t0 t1 = true → t0 = t1) (r : Result R X)
     (hr : r = Impl.ODE.solve f t0 t1 x0 method cfg errNorm) (hsucc : r.status = .success) :
     r.t = t1 ∧ r.ts.back! = t1 ∧ r.x = r.xs.back! := by
   subst hr
@@ -401,16 +424,16 @@ theorem solve_success_end_of_req [Inhabited (ℝ^[I])] (f : ℝ → ℝ^[I] → 
   · rw [solve_of_eq _ _ _ _ _ _ _ h]
     simp [hreq h]
   · rw [solve_of_ne _ _ _ _ _ _ _ h] at hsucc ⊢
-    have ht := adaptiveSolve_success (fun t x _ => f t x) t0 t1 x0 method cfg errNorm
+    have ht := adaptiveSolve_success (ci := Impl.ODE.copyByValue) (fun t x _ => f t x) t0 t1 x0 method cfg errNorm
       (Impl.ODE.fixedStore f (Impl.ODE.firstStageIsDerivative method.tableau))
-      ((#[], #[], #[]) : Array ℝ × Array (ℝ^[I]) × Array (ℝ^[I])) Impl.ODE.noEvent () hsucc
+      ((#[], #[], #[]) : Array R × Array X × Array X) Impl.ODE.noEvent () hsucc
     simp [ht]
 
 /-- `solve_success_end_of_req` at `ℝ`, where `req t0 t1` means `t0 = t1` (`req_real`). Proof:
 routine. -/
-theorem solve_success_end {I : Type} {nI : ℕ} [IndexType I nI] (f : ℝ → ℝ^[I] → ℝ^[I])
-    (t0 t1 : ℝ) (x0 : ℝ^[I]) (method : Method ℝ) (cfg : Config ℝ)
-    (errNorm : ErrorNorm ℝ (ℝ^[I])) (r : Result ℝ (ℝ^[I]))
+theorem solve_success_end [Inhabited X] [SMul ℝ X] [Axpy ℝ X] (f : ℝ → X → X)
+    (t0 t1 : ℝ) (x0 : X) (method : Method ℝ) (cfg : Config ℝ)
+    (errNorm : ErrorNorm ℝ X) (r : Result ℝ X)
     (hr : r = Impl.ODE.solve f t0 t1 x0 method cfg errNorm) (hsucc : r.status = .success) :
     r.t = t1 ∧ r.ts.back! = t1 ∧ r.x = r.xs.back! :=
   solve_success_end_of_req f t0 t1 x0 method cfg errNorm
@@ -428,15 +451,15 @@ fails, with the next step size `habs'`. When the error test passes and the event
 located point, `P` must hold there for some step size, with the stages of the attempt and
 `fresh = false`. The buffers, the scratch, the rejection flag and the event state are arbitrary
 (`P` does not see the event state). -/
-def LoopPreserves {s : ℕ} {α σ ε : Type} (f : R → R^[I] → R^[I] → R^[I])
-    (attempt : R → R → R^[I] → Vector (R^[I]) s → R^[I] → R^[I] → α →
-      Vector (R^[I]) s × R^[I] × R^[I] × α)
-    (record : σ → R → R^[I] → Vector (R^[I]) s → σ)
-    (check : ε → R → R^[I] → R → R^[I] → Vector (R^[I]) s → Impl.ODE.EventStep R (R^[I]) ε)
+def LoopPreserves {s : ℕ} {α σ ε : Type} (f : R → X → X → X)
+    (attempt : R → R → X → Vector X s → X → X → α →
+      Vector X s × X × X × α)
+    (record : σ → R → X → Vector X s → σ)
+    (check : ε → R → X → R → X → Vector X s → Impl.ODE.EventStep R X ε)
     (cfg : Config R)
-    (errNorm : ErrorNorm R (R^[I])) (ctl : Impl.ODE.Controller R) (t1 dir : R) (reuse fsal : Bool)
-    (P : R → R^[I] → R → Vector (R^[I]) s → Bool → σ → Prop) : Prop :=
-  ∀ t x habs ks fresh acc (ev : ε) (rejected : Bool) (arg err : R^[I]) (scratch : α),
+    (errNorm : ErrorNorm R X) (ctl : Impl.ODE.Controller R) (t1 dir : R) (reuse fsal : Bool)
+    (P : R → X → R → Vector X s → Bool → σ → Prop) : Prop :=
+  ∀ t x habs ks fresh acc (ev : ε) (rejected : Bool) (arg err : X) (scratch : α),
     P t x habs ks fresh acc → ¬ rlt habs cfg.minStep = true →
     let last : Bool := rle 0 (dir * (t + dir * habs - t1))
     let h : R := if last then t1 - t else dir * habs
@@ -459,17 +482,17 @@ not the last one leads from `P` to `P` at `t + h`, an accepted last step leads f
 stages of the attempt and `fresh = false`), and a rejected step leads from `P` to `P` at the same
 point. So `P` may say that the loop is still before `t1`, which the end state need not satisfy.
 The predicates do not see the event state, which is arbitrary. -/
-def LoopPreservesUntil {s : ℕ} {α σ ε : Type} (f : R → R^[I] → R^[I] → R^[I])
-    (attempt : R → R → R^[I] → Vector (R^[I]) s → R^[I] → R^[I] → α →
-      Vector (R^[I]) s × R^[I] × R^[I] × α)
-    (record : σ → R → R^[I] → Vector (R^[I]) s → σ)
-    (check : ε → R → R^[I] → R → R^[I] → Vector (R^[I]) s → Impl.ODE.EventStep R (R^[I]) ε)
+def LoopPreservesUntil {s : ℕ} {α σ ε : Type} (f : R → X → X → X)
+    (attempt : R → R → X → Vector X s → X → X → α →
+      Vector X s × X × X × α)
+    (record : σ → R → X → Vector X s → σ)
+    (check : ε → R → X → R → X → Vector X s → Impl.ODE.EventStep R X ε)
     (cfg : Config R)
-    (errNorm : ErrorNorm R (R^[I])) (ctl : Impl.ODE.Controller R) (t1 dir : R) (reuse fsal : Bool)
-    (P : R → R^[I] → R → Vector (R^[I]) s → Bool → σ → Prop)
-    (Q : R → R^[I] → Vector (R^[I]) s → Bool → σ → Prop) : Prop :=
+    (errNorm : ErrorNorm R X) (ctl : Impl.ODE.Controller R) (t1 dir : R) (reuse fsal : Bool)
+    (P : R → X → R → Vector X s → Bool → σ → Prop)
+    (Q : R → X → Vector X s → Bool → σ → Prop) : Prop :=
   (∀ t x habs ks fresh acc, P t x habs ks fresh acc → Q t x ks fresh acc) ∧
-  ∀ t x habs ks fresh acc (ev : ε) (rejected : Bool) (arg err : R^[I]) (scratch : α),
+  ∀ t x habs ks fresh acc (ev : ε) (rejected : Bool) (arg err : X) (scratch : α),
     P t x habs ks fresh acc → ¬ rlt habs cfg.minStep = true →
     let last : Bool := rle 0 (dir * (t + dir * habs - t1))
     let h : R := if last then t1 - t else dir * habs
@@ -485,21 +508,22 @@ def LoopPreservesUntil {s : ℕ} {α σ ε : Type} (f : R → R^[I] → R^[I] �
     (rle errn 1 = true → last = false → P (t + h) r.2.1 habs' ks' fsal (record acc t x r.1)) ∧
     (rle errn 1 = false → P t x habs' r.1 reuse acc)
 
+omit [AddGroupOps X] [SMul R X] [Axpy R X] in
 /-- The induction principle of `adaptiveLoop` with an end predicate (`LoopPreservesUntil`): from
 a `P`-state the loop ends in a `Q`-state.
 Proof: routine (induction on the fuel; the stopping branches use `P → Q`, a stop of the event
 check its own case). -/
-theorem adaptiveLoop_induct_until {s : ℕ} {α σ ε : Type} (f : R → R^[I] → R^[I] → R^[I])
-    (attempt : R → R → R^[I] → Vector (R^[I]) s → R^[I] → R^[I] → α →
-      Vector (R^[I]) s × R^[I] × R^[I] × α)
-    (attemptEvals : ℕ) (record : σ → R → R^[I] → Vector (R^[I]) s → σ)
-    (check : ε → R → R^[I] → R → R^[I] → Vector (R^[I]) s → Impl.ODE.EventStep R (R^[I]) ε)
+theorem adaptiveLoop_induct_until {s : ℕ} {α σ ε : Type} (f : R → X → X → X)
+    (attempt : R → R → X → Vector X s → X → X → α →
+      Vector X s × X × X × α)
+    (attemptEvals : ℕ) (record : σ → R → X → Vector X s → σ)
+    (check : ε → R → X → R → X → Vector X s → Impl.ODE.EventStep R X ε)
     (cfg : Config R)
-    (errNorm : ErrorNorm R (R^[I])) (ctl : Impl.ODE.Controller R) (t1 dir : R) (reuse fsal : Bool)
-    (P : R → R^[I] → R → Vector (R^[I]) s → Bool → σ → Prop)
-    (Q : R → R^[I] → Vector (R^[I]) s → Bool → σ → Prop)
+    (errNorm : ErrorNorm R X) (ctl : Impl.ODE.Controller R) (t1 dir : R) (reuse fsal : Bool)
+    (P : R → X → R → Vector X s → Bool → σ → Prop)
+    (Q : R → X → Vector X s → Bool → σ → Prop)
     (hP : LoopPreservesUntil f attempt record check cfg errNorm ctl t1 dir reuse fsal P Q)
-    (fuel : ℕ) (t : R) (x : R^[I]) (habs : R) (ks : Vector (R^[I]) s) (arg err : R^[I])
+    (fuel : ℕ) (t : R) (x : X) (habs : R) (ks : Vector X s) (arg err : X)
     (scratch : α) (fresh rejected : Bool) (steps evals : ℕ) (acc : σ) (ev : ε)
     (h0 : P t x habs ks fresh acc) :
     let a := Impl.ODE.adaptiveLoop f attempt attemptEvals record check cfg errNorm ctl t1 dir reuse fsal
@@ -535,18 +559,19 @@ theorem adaptiveLoop_induct_until {s : ℕ} {α σ ε : Type} (f : R → R^[I] �
           · exact ih _ _ _ _ _ _ _ _ _ _ _ _ _ (hN trivial trivial)
           · exact hL trivial trivial
 
+omit [SMul R X] in
 /-- The induction principle of `adaptiveRun` with an end predicate: `adaptiveRun_induct` for
 `LoopPreservesUntil`. Proof: routine (`adaptiveLoop_induct_until` in both branches). -/
-theorem adaptiveRun_induct_until {s : ℕ} {α σ ε : Type} (f : R → R^[I] → R^[I] → R^[I])
-    (attempt : R → R → R^[I] → Vector (R^[I]) s → R^[I] → R^[I] → α →
-      Vector (R^[I]) s × R^[I] × R^[I] × α)
-    (attemptEvals : ℕ) (record : σ → R → R^[I] → Vector (R^[I]) s → σ)
-    (check : ε → R → R^[I] → R → R^[I] → Vector (R^[I]) s → Impl.ODE.EventStep R (R^[I]) ε)
+theorem adaptiveRun_induct_until [ci : CopyInto X] {s : ℕ} {α σ ε : Type} (f : R → X → X → X)
+    (attempt : R → R → X → Vector X s → X → X → α →
+      Vector X s × X × X × α)
+    (attemptEvals : ℕ) (record : σ → R → X → Vector X s → σ)
+    (check : ε → R → X → R → X → Vector X s → Impl.ODE.EventStep R X ε)
     (cfg : Config R)
-    (errNorm : ErrorNorm R (R^[I])) (q : ℕ) (t0 t1 : R) (x0 : R^[I]) (reuse fsal : Bool) (ks : Vector (R^[I]) s)
-    (arg err : R^[I]) (scratch : α) (acc : σ) (ev : ε)
-    (P : R → R^[I] → R → Vector (R^[I]) s → Bool → σ → Prop)
-    (Q : R → R^[I] → Vector (R^[I]) s → Bool → σ → Prop)
+    (errNorm : ErrorNorm R X) (q : ℕ) (t0 t1 : R) (x0 : X) (reuse fsal : Bool) (ks : Vector X s)
+    (arg err : X) (scratch : α) (acc : σ) (ev : ε)
+    (P : R → X → R → Vector X s → Bool → σ → Prop)
+    (Q : R → X → Vector X s → Bool → σ → Prop)
     (hP : LoopPreservesUntil f attempt record check cfg errNorm (Impl.ODE.Controller.ofOrder q) t1
       (Impl.ODE.stepDir t0 t1) reuse fsal P Q)
     (hauto : req cfg.initStep 0 = true →
@@ -567,16 +592,17 @@ theorem adaptiveRun_induct_until {s : ℕ} {α σ ε : Type} (f : R → R^[I] �
     exact adaptiveLoop_induct_until _ _ _ _ _ _ _ _ _ _ _ _ P Q hP _ _ _ _ _ _ _ _ _ _ _ _ _ _
       (hauto h)
 
+omit [AddGroupOps X] [SMul R X] [Axpy R X] in
 /-- A predicate that every iteration preserves (`LoopPreserves`) is preserved until the end with
 `Q = ∃ habs, P` (`LoopPreservesUntil`). Proof: routine. -/
-theorem loopPreservesUntil_of_loopPreserves {s : ℕ} {α σ ε : Type} (f : R → R^[I] → R^[I] → R^[I])
-    (attempt : R → R → R^[I] → Vector (R^[I]) s → R^[I] → R^[I] → α →
-      Vector (R^[I]) s × R^[I] × R^[I] × α)
-    (record : σ → R → R^[I] → Vector (R^[I]) s → σ)
-    (check : ε → R → R^[I] → R → R^[I] → Vector (R^[I]) s → Impl.ODE.EventStep R (R^[I]) ε)
+theorem loopPreservesUntil_of_loopPreserves {s : ℕ} {α σ ε : Type} (f : R → X → X → X)
+    (attempt : R → R → X → Vector X s → X → X → α →
+      Vector X s × X × X × α)
+    (record : σ → R → X → Vector X s → σ)
+    (check : ε → R → X → R → X → Vector X s → Impl.ODE.EventStep R X ε)
     (cfg : Config R)
-    (errNorm : ErrorNorm R (R^[I])) (ctl : Impl.ODE.Controller R) (t1 dir : R) (reuse fsal : Bool)
-    (P : R → R^[I] → R → Vector (R^[I]) s → Bool → σ → Prop)
+    (errNorm : ErrorNorm R X) (ctl : Impl.ODE.Controller R) (t1 dir : R) (reuse fsal : Bool)
+    (P : R → X → R → Vector X s → Bool → σ → Prop)
     (hP : LoopPreserves f attempt record check cfg errNorm ctl t1 dir reuse fsal P) :
     LoopPreservesUntil f attempt record check cfg errNorm ctl t1 dir reuse fsal P
       (fun t x ks fresh acc => ∃ habs, P t x habs ks fresh acc) := by
@@ -587,20 +613,21 @@ theorem loopPreservesUntil_of_loopPreserves {s : ℕ} {α σ ε : Type} (f : R �
   refine ⟨hS, fun hb hl => ⟨_, by simpa [hl] using hA hb⟩,
     fun hb hl => by simpa [hl] using hA hb, hR⟩
 
+omit [AddGroupOps X] [SMul R X] [Axpy R X] in
 /-- The induction principle of `adaptiveLoop`: a predicate that every iteration preserves
 (`LoopPreserves`) holds at the end, for the returned point, stage buffers, `fresh` flag and
 observer state (and some step size).
 Proof: routine (`adaptiveLoop_induct_until` with `Q = ∃ habs, P`). -/
-theorem adaptiveLoop_induct {s : ℕ} {α σ ε : Type} (f : R → R^[I] → R^[I] → R^[I])
-    (attempt : R → R → R^[I] → Vector (R^[I]) s → R^[I] → R^[I] → α →
-      Vector (R^[I]) s × R^[I] × R^[I] × α)
-    (attemptEvals : ℕ) (record : σ → R → R^[I] → Vector (R^[I]) s → σ)
-    (check : ε → R → R^[I] → R → R^[I] → Vector (R^[I]) s → Impl.ODE.EventStep R (R^[I]) ε)
+theorem adaptiveLoop_induct {s : ℕ} {α σ ε : Type} (f : R → X → X → X)
+    (attempt : R → R → X → Vector X s → X → X → α →
+      Vector X s × X × X × α)
+    (attemptEvals : ℕ) (record : σ → R → X → Vector X s → σ)
+    (check : ε → R → X → R → X → Vector X s → Impl.ODE.EventStep R X ε)
     (cfg : Config R)
-    (errNorm : ErrorNorm R (R^[I])) (ctl : Impl.ODE.Controller R) (t1 dir : R) (reuse fsal : Bool)
-    (P : R → R^[I] → R → Vector (R^[I]) s → Bool → σ → Prop)
+    (errNorm : ErrorNorm R X) (ctl : Impl.ODE.Controller R) (t1 dir : R) (reuse fsal : Bool)
+    (P : R → X → R → Vector X s → Bool → σ → Prop)
     (hP : LoopPreserves f attempt record check cfg errNorm ctl t1 dir reuse fsal P)
-    (fuel : ℕ) (t : R) (x : R^[I]) (habs : R) (ks : Vector (R^[I]) s) (arg err : R^[I])
+    (fuel : ℕ) (t : R) (x : X) (habs : R) (ks : Vector X s) (arg err : X)
     (scratch : α) (fresh rejected : Bool) (steps evals : ℕ) (acc : σ) (ev : ε)
     (h0 : P t x habs ks fresh acc) :
     let a := Impl.ODE.adaptiveLoop f attempt attemptEvals record check cfg errNorm ctl t1 dir reuse fsal
@@ -610,21 +637,22 @@ theorem adaptiveLoop_induct {s : ℕ} {α σ ε : Type} (f : R → R^[I] → R^[
     (loopPreservesUntil_of_loopPreserves f attempt record check cfg errNorm ctl t1 dir reuse fsal P hP)
     fuel t x habs ks arg err scratch fresh rejected steps evals acc ev h0
 
+omit [SMul R X] in
 /-- The induction principle of `adaptiveRun`: a predicate that every iteration of its loop
 preserves (with the controller `Controller.ofOrder q` and the direction `stepDir t0 t1`) and that
 holds at the start of the loop holds at the end. The start is `(t0, x0)` with the initial step of
 `initialStep` and the stages `evalFirst f t0 x0 ks`, `fresh = reuse`, when `cfg.initStep = 0`, and
 with `capStep cfg |cfg.initStep|`, the stages `ks` and `fresh = false` otherwise.
 Proof: routine (`adaptiveRun_induct_until` with `Q = ∃ habs, P`). -/
-theorem adaptiveRun_induct {s : ℕ} {α σ ε : Type} (f : R → R^[I] → R^[I] → R^[I])
-    (attempt : R → R → R^[I] → Vector (R^[I]) s → R^[I] → R^[I] → α →
-      Vector (R^[I]) s × R^[I] × R^[I] × α)
-    (attemptEvals : ℕ) (record : σ → R → R^[I] → Vector (R^[I]) s → σ)
-    (check : ε → R → R^[I] → R → R^[I] → Vector (R^[I]) s → Impl.ODE.EventStep R (R^[I]) ε)
+theorem adaptiveRun_induct [ci : CopyInto X] {s : ℕ} {α σ ε : Type} (f : R → X → X → X)
+    (attempt : R → R → X → Vector X s → X → X → α →
+      Vector X s × X × X × α)
+    (attemptEvals : ℕ) (record : σ → R → X → Vector X s → σ)
+    (check : ε → R → X → R → X → Vector X s → Impl.ODE.EventStep R X ε)
     (cfg : Config R)
-    (errNorm : ErrorNorm R (R^[I])) (q : ℕ) (t0 t1 : R) (x0 : R^[I]) (reuse fsal : Bool) (ks : Vector (R^[I]) s)
-    (arg err : R^[I]) (scratch : α) (acc : σ) (ev : ε)
-    (P : R → R^[I] → R → Vector (R^[I]) s → Bool → σ → Prop)
+    (errNorm : ErrorNorm R X) (q : ℕ) (t0 t1 : R) (x0 : X) (reuse fsal : Bool) (ks : Vector X s)
+    (arg err : X) (scratch : α) (acc : σ) (ev : ε)
+    (P : R → X → R → Vector X s → Bool → σ → Prop)
     (hP : LoopPreserves f attempt record check cfg errNorm (Impl.ODE.Controller.ofOrder q) t1
       (Impl.ODE.stepDir t0 t1) reuse fsal P)
     (hauto : req cfg.initStep 0 = true →
@@ -712,15 +740,17 @@ theorem AcceptedChain.push {I : Type} {nI : ℕ} [IndexType I nI] {method : Meth
       rw [e1, e2, e3, e4]
       exact ⟨hx, hx ▸ he⟩
 
+omit [AddGroupOps X] [SMul R X] [Axpy R X] in
 /-- `evalFirst` writes `f t x` into `ks[0]`. Proof: routine (`vector_swapAt_eq`). -/
-theorem evalFirst_zero {s : ℕ} (f : R → R^[I] → R^[I] → R^[I]) (t : R) (x : R^[I])
-    (ks : Vector (R^[I]) s) (hs : 0 < s) :
+theorem evalFirst_zero {s : ℕ} (f : R → X → X → X) (t : R) (x : X)
+    (ks : Vector X s) (hs : 0 < s) :
     (Impl.ODE.evalFirst f t x ks)[0] = f t x ks[0] := by
   unfold Impl.ODE.evalFirst
   simp [hs, vector_swapAt_eq]
 
+omit [AddGroupOps X] in
 /-- `swapFirstLast` puts the last stage into `ks[0]`. Proof: routine. -/
-theorem swapFirstLast_zero {s : ℕ} (ks : Vector (R^[I]) s) (hs : 0 < s) :
+theorem swapFirstLast_zero {s : ℕ} (ks : Vector X s) (hs : 0 < s) :
     (Impl.ODE.swapFirstLast ks)[0] = ks[s - 1] := by
   unfold Impl.ODE.swapFirstLast
   simp [hs]
@@ -1034,7 +1064,7 @@ theorem solve_accepted {I : Type} {nI : ℕ} [IndexType I nI] (f : ℝ → ℝ^[
   · rw [solve_of_eq _ _ _ _ _ _ _ h]
     obtain ⟨-, h0, h1, hl⟩ := acceptedChain_single method f cfg errNorm t0 x0
     exact ⟨h0, h1, hl⟩
-  · rw [solve_of_ne _ _ _ _ _ _ _ h]
+  · rw [solve_of_ne_tensor _ _ _ _ _ _ _ h]
     obtain ⟨-, h0, h1, hl⟩ := adaptiveSolve_storeChain f t0 t1 x0 method cfg errNorm
       (Impl.ODE.firstStageIsDerivative method.tableau)
     exact ⟨h0, h1, hl⟩
@@ -1055,7 +1085,7 @@ theorem solve_dxs {I : Type} {nI : ℕ} [IndexType I nI] (f : ℝ → ℝ^[I] �
     have : j = 0 := by simpa using hj
     subst this
     simp
-  · rw [solve_of_ne _ _ _ _ _ _ _ h]
+  · rw [solve_of_ne_tensor _ _ _ _ _ _ _ h]
     obtain ⟨hD, hF⟩ := adaptiveSolve_storeDxs f t0 t1 x0 method cfg errNorm
       (Impl.ODE.firstStageIsDerivative method.tableau) id
     dsimp only at hD hF ⊢
@@ -1249,7 +1279,7 @@ theorem solve_ts_strictMono {I : Type} {nI : ℕ} [IndexType I nI] (f : ℝ → 
     obtain ⟨h0, h1, h2⟩ := timeChain_single t0 t1
     exact ⟨h0, h1, h2, fun _ => rfl⟩
   · have ht : t0 ≠ t1 := fun heq => h (by simp [Spec.LinearAlgebra.req_real, heq])
-    rw [solve_of_ne _ _ _ _ _ _ _ h]
+    rw [solve_of_ne_tensor _ _ _ _ _ _ _ h]
     obtain ⟨h0, h1, h2⟩ := adaptiveSolve_timeChain f t0 t1 ht x0 method cfg errNorm
       (Impl.ODE.firstStageIsDerivative method.tableau)
     exact ⟨h0, h1, h2, fun heq => absurd heq ht⟩

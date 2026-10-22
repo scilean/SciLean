@@ -681,6 +681,27 @@ and 10000 steps +4 kB; adaptive 464 steps +4 kB and 4812 steps +4 kB; storing co
   lemmas (`capStep_pos`, `capStep_initStep_pos`, `stepFactor_ge`, `stepFactor_pos`, `stepDir_*`) have
   no state. `Spec/Adaptive.lean`, `Spec/Event.lean` and `Spec/Dense.lean` instantiate them at `ℝ^[I]`
   unchanged, and no public file changed.
+- **Spec at a general `X`: the adaptive loop's structural theorems and the events (s11).**
+  `Spec/Adaptive.lean` up to the induction principles (`adaptiveLoop_record/inv/success`, the
+  `adaptiveRun_*` and `adaptiveSolve_*` lifts, `StoreSizes`, the `solveWith`/`solveFinalInPlaceWith`/
+  `solve`/`solveFinalInPlace` wrappers, `solveFinal_eq`, `solve_sizes`, `solve_success_end(_of_req)`,
+  `LoopPreserves(Until)`, `adaptiveLoop_induct(_until)`, `adaptiveRun_induct(_until)`) and
+  `Spec/Event.lean` are stated at a general `R` and `{X} [AddGroupOps X] [SMul R X] [Axpy R X]` with an
+  arbitrary `errNorm : ErrorNorm R X`: no law is used, so no Mathlib structure is needed. The lemmas
+  on the loops that copy take `[ci : CopyInto X]` (named, so that the pure `solve`, whose copies are
+  `Impl.ODE.copyByValue`, applies them with `(ci := copyByValue)`). The pure and the in-place solvers
+  are compared (`solveFinal_eq`, `solveUntilFinal_eq`) through `copyInto_ext`: two lawful `CopyInto`
+  instances are equal, so `copyByValue = ci` and the loop lemmas apply unchanged; this replaces the
+  tensor-only `copyByValue_eq_tensor` (kept, for `solve_of_ne_tensor`, the form the `ℝ^[I]` chain
+  lemmas below use). The chain part (`AcceptedChain` and what follows: `solve_accepted`, `solve_dxs`,
+  `solve_ts_strictMono`, `solve_error_le`) keeps its `ℝ^[I]` binders. Public: `solve_sizes`,
+  `solve_success_end`, `solveFinal_eq`, `solveUntilFinal_eq` (`[CopyInto X] [LawfulCopyInto X]`),
+  `solveFinalInPlace_eq` and `solveUntilFinalInPlace_eq` are at a general `X` with `errNorm`, in the
+  library's mixins `[AddGroupOps X] [SMul ℝ X] [Axpy ℝ X]` rather than the `AddCommGroup`/`Module`
+  of the recipe (the statements use no law, so the mixin form is the more general one, and a call at
+  the product or at `ℝ^[I, J]` supplies the library's own instances), as one-line delegations;
+  `ODE/Spec.lean` is under 400 lines. `ODEGeneral.lean` restates them at `ℝ^[I]`, `ℝ^[I] × ℝ^[J]` and
+  `ℝ^[I, J]` and checks that they depend only on `propext`, `Classical.choice`, `Quot.sound`.
 
 ## Phase 5: Implicit ODE skeleton, Newton–Krylov, FD JVP on `X`
 
