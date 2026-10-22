@@ -10,6 +10,7 @@ import SciLeanRebornTests.Optimization
 import SciLeanRebornTests.OptimizationGeneral
 import SciLeanRebornTests.ODE
 import SciLeanRebornTests.ODEGeneral
+import SciLeanRebornTests.ExamplesGeneral
 import SciLeanRebornTests.FiniteDifferences
 import SciLeanRebornTests.Generalization.Instances
 import SciLeanRebornTests.Generalization.Probe

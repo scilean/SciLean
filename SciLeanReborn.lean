@@ -31,6 +31,8 @@ Layout of an area `A`. `A/Types.lean` has the shared structures. The functions a
 `A/Spec.lean` (or `…Spec.lean`). The directory `A/Internal/` is machine-written (implementations,
 Mathlib-only mathematics, correctness proofs) and is not meant to be read.
 
-Conventions: `SciLeanReborn/Basic.lean`. Usage: `SciLeanReborn/Examples.lean`, which is built
-separately (`lake build SciLeanReborn.Examples`); nothing in the library imports it.
+Conventions: `SciLeanReborn/Basic.lean`. Usage: `SciLeanReborn/Examples.lean` (at `Float`) and
+`SciLeanReborn/ExamplesGeneral.lean` (a product state), which are built separately
+(`lake build SciLeanReborn.Examples`, `lake build SciLeanReborn.ExamplesGeneral`); nothing in the
+library imports them.
 -/

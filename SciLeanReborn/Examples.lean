@@ -11,9 +11,10 @@ public import SciLeanReborn.FiniteDifferences
 /-!
 # Examples
 
-What calling the API looks like at `Float`. Every example is implemented and computable,
-except the linear algebra ones whose entry point is still `sorry` (the LU, Cholesky and
-tridiagonal solves are computable), which are `noncomputable` until that area is implemented; `scileantests` runs the computable ones and checks the results.
+What calling the API looks like at `Float`. Every example is implemented and computable, in every
+area (the linear algebra entry points included); `scileantests` runs them and checks the results.
+The examples on states that are not a single `Float^[n]` (a product state) are in
+`SciLeanReborn/ExamplesGeneral.lean`.
 -/
 
 @[expose] public section
@@ -120,10 +121,6 @@ def tridiagonal : Option (Float^[4]) :=
   LinearAlgebra.solveTridiagonal ⊞[0.0, -1, -1, -1] ⊞[2.0, 2, 2, 2] ⊞[-1.0, -1, -1, 0]
     ⊞[1.0, 0, 0, 1]
 
--- `noncomputable` on the constants of the ODE section whose entry point is still `sorry`: drop it
--- when that entry point is implemented (a closed constant would run at module initialization).
--- The direct solvers, `qr`, `lineFit`, `lineFitMinNorm`, `schur`, `schurEigenvalues`, `svd`,
--- `ritzValues`, `cgLaplacian` and `gmresConvection` are computable.
 /-- Cholesky factorization of a 3×3 symmetric positive definite matrix. -/
 def cholesky : Option (LinearAlgebra.Cholesky Float (Fin 3)) :=
   LinearAlgebra.Cholesky.factor

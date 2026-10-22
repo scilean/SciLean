@@ -1,5 +1,6 @@
 import SciLeanReborn
 import SciLeanReborn.Examples
+import SciLeanReborn.ExamplesGeneral
 
 /-! Compile-time smoke test: the examples elaborate and the result types are what the docs say. -/
 
@@ -42,5 +43,9 @@ example : LinearAlgebra.SVD Float (Fin 3) (Fin 2) := Examples.svd
 example : Float^[5] := Examples.ritzValues
 example : LinearAlgebra.Result Float (Float^[20]) := Examples.cgLaplacian
 example : LinearAlgebra.Result Float (Float^[10]) := Examples.gmresConvection
+example : Float^[31] × Float^[32] := Examples.acousticOp 31 0.01 1 (Examples.acousticInit 31)
+example : Float^[31] × Float^[32] := Examples.acousticPulse 31
+example : ODE.Result Float (Float^[31] × Float^[32]) := Examples.acoustic 31 0.01 1 2
+example : LinearAlgebra.Result Float (Float^[31] × Float^[32]) := Examples.acousticStep 31 0.01 1 0.005
 
 end
