@@ -1325,6 +1325,126 @@ example (f : Complex64^[I] → Complex64^[I] → Complex64^[I]) (x v xs fxb w ds
 
 end JvpCalls
 
+/-! #### Run-time tests of the general JVP -/
+
+/-- A smooth map `ℝⁿ → ℝ²` of the entries `a 0, …, a (n-1)`: `(Σ sin(aₖ)(k+1), Σ aₖ a_{k+1 mod n})`. -/
+def jvpG (n : ℕ) (a : ℕ → Float) : Float^[2] :=
+  ⊞[(List.range n).foldl (fun s k => s + Float.sin (a k) * (k + 1).toFloat) 0,
+    (List.range n).foldl (fun s k => s + a k * a ((k + 1) % n)) 0]
+
+/-- `jvpG 5` on the flat `Float^[5]`. -/
+def jvpG5 (y : Float^[5]) : Float^[2] :=
+  jvpG 5 fun k => if h : k < 5 then y[(⟨k, h⟩ : Fin 5)] else 0
+
+/-- `jvpG 5` on the product `Float^[3] × Float^[2]`, the same entries in the same order. -/
+def jvpGP (y : Float^[3] × Float^[2]) : Float^[2] :=
+  jvpG 5 fun k => if h : k < 3 then y.1[(⟨k, h⟩ : Fin 3)]
+    else if h : k < 5 then y.2[(⟨k - 3, by omega⟩ : Fin 2)] else 0
+
+/-- `jvpG 6` on the flat `Float^[6]`. -/
+def jvpG6 (y : Float^[6]) : Float^[2] :=
+  jvpG 6 fun k => if h : k < 6 then y[(⟨k, h⟩ : Fin 6)] else 0
+
+/-- `jvpG 6` on the nested `Float^[2, 3]`, the entry `(i, j)` being the flat entry `3 i + j`. -/
+def jvpGN (y : Float^[2, 3]) : Float^[2] :=
+  jvpG 6 fun k => if h : k < 6 then y[(⟨k / 3, by omega⟩ : Fin 2), (⟨k % 3, by omega⟩ : Fin 3)]
+    else 0
+
+/-- A function counting its calls in `r` (the side effect is a hidden counter, so it needs
+`unsafe`). -/
+unsafe def jvpCountImpl {α β : Type} [Inhabited β] (r : IO.Ref ℕ) (f : α → β) (y : α) : β :=
+  unsafeBaseIO (do r.modify (· + 1); pure (f y))
+
+@[implemented_by jvpCountImpl] opaque jvpCount {α β : Type} [Inhabited β] (r : IO.Ref ℕ)
+    (f : α → β) (y : α) : β
+
+/-- `z ↦ z²` on `Complex64^[4]`, holomorphic. -/
+def jvpSq (z : Complex64^[4]) : Complex64^[4] :=
+  Tensor.ofFn fun j => (⟨z[j].re * z[j].re - z[j].im * z[j].im, 2 * z[j].re * z[j].im⟩ : Complex64)
+
+/-- (d) of `testJvpGeneral`, for the stencil `st`: `jvpInPlace` at the product is bitwise `jvp`, with
+the same buffers reused for a second direction. -/
+def jvpInPlaceProduct {k : ℕ} (name : String) (st : Stencil Float k) : IO Unit := do
+  let xP : Float^[3] × Float^[2] := (⊞[0.3, -0.7, 1.1], ⊞[0.4, -0.2])
+  let vP : Float^[3] × Float^[2] := (⊞[1.0, -2.0, 0.5], ⊞[0.25, 1.5])
+  let vP2 : Float^[3] × Float^[2] := (⊞[-0.5, 0.75, 2.0], ⊞[1.0, -1.25])
+  let xs : Float^[3] × Float^[2] := (0, 0)
+  let fxb : Float^[2] := 0
+  let w0 : Float^[2] := 0
+  let dst : Float^[2] := 0
+  let fIn := fun (y : Float^[3] × Float^[2]) (d : Float^[2]) => CopyInto.copyInto (jvpGP y) d
+  let a := Derivatives.jvp jvpGP xP vP st
+  let b := Derivatives.jvpInPlace fIn xP vP xs fxb w0 dst st
+  let a2 := Derivatives.jvp jvpGP xP vP2 st
+  let b2 := Derivatives.jvpInPlace fIn xP vP2 xs fxb w0 dst st
+  for i in List.finRange 2 do
+    expect s!"jvpInPlace product {name} = jvp {i}" (a[i] == b[i])
+    expect s!"jvpInPlace product {name} reused buffers {i}" (a2[i] == b2[i])
+
+/-- `Derivatives.jvp` at a product, a nested tensor and `Complex64^[4]` (over `Float`).
+
+* (a) `jvpGP` on `Float^[3] × Float^[2]` against `jvpG5` on the flat `Float^[5]`: with an explicit
+  step the values are bitwise equal for `forward1` and `central2`, with the automatic step they
+  agree within `1e-12` relative (the product `rnorm` sums in a different order);
+* (b) `jvpGN` on `Float^[2, 3]` against `jvpG6` on `Float^[6]`, the same way;
+* (c) `z ↦ z²` on `Complex64^[4]` in a real direction `v`: `2 z v`, `central2` is exact for a
+  quadratic up to rounding;
+* (d) `jvpInPlace` at the product is bitwise `jvp`, also with reused buffers;
+* (e) the zero direction makes no evaluation of `f`. -/
+def testJvpGeneral : IO Unit := do
+  let x5 : Float^[5] := ⊞[0.3, -0.7, 1.1, 0.4, -0.2]
+  let v5 : Float^[5] := ⊞[1.0, -2.0, 0.5, 0.25, 1.5]
+  let xP : Float^[3] × Float^[2] := (⊞[0.3, -0.7, 1.1], ⊞[0.4, -0.2])
+  let vP : Float^[3] × Float^[2] := (⊞[1.0, -2.0, 0.5], ⊞[0.25, 1.5])
+  -- (a)
+  for (name, st) in [("forward1", Stencil.forward1), ("central2", Stencil.central2)] do
+    let a := Derivatives.jvp jvpG5 x5 v5 st (some 1e-6)
+    let b := Derivatives.jvp jvpGP xP vP st (some 1e-6)
+    for i in List.finRange 2 do
+      expect s!"jvp product {name} explicit step bitwise {i}" (a[i] == b[i])
+    let a := jvpEntries (Derivatives.jvp jvpG5 x5 v5 st)
+    let b := jvpEntries (Derivatives.jvp jvpGP xP vP st)
+    let e := jvpRelError b a
+    IO.println s!"jvp product {name} automatic step: relative difference to flat {e}"
+    expect s!"jvp product {name} automatic step" (e < 1e-12) s!"{e}"
+  -- (b)
+  let x6 : Float^[6] := ⊞[0.3, -0.7, 1.1, 0.4, -0.2, 0.9]
+  let v6 : Float^[6] := ⊞[1.0, -2.0, 0.5, 0.25, 1.5, -1.0]
+  let xN : Float^[2, 3] := Tensor.ofFn fun ij : Fin 2 × Fin 3 => x6[(⟨3 * ij.1.val + ij.2.val, by omega⟩ : Fin 6)]
+  let vN : Float^[2, 3] := Tensor.ofFn fun ij : Fin 2 × Fin 3 => v6[(⟨3 * ij.1.val + ij.2.val, by omega⟩ : Fin 6)]
+  for (name, st) in [("forward1", Stencil.forward1), ("central2", Stencil.central2)] do
+    let a := Derivatives.jvp jvpG6 x6 v6 st (some 1e-6)
+    let b := Derivatives.jvp jvpGN xN vN st (some 1e-6)
+    for i in List.finRange 2 do
+      expect s!"jvp nested {name} explicit step bitwise {i}" (a[i] == b[i])
+    let e := jvpRelError (jvpEntries (Derivatives.jvp jvpGN xN vN st))
+      (jvpEntries (Derivatives.jvp jvpG6 x6 v6 st))
+    IO.println s!"jvp nested {name} automatic step: relative difference to flat {e}"
+    expect s!"jvp nested {name} automatic step" (e < 1e-12) s!"{e}"
+  -- (c)
+  let z : Complex64^[4] := Tensor.ofFn fun j : Fin 4 =>
+    (⟨0.3 + 0.2 * j.val.toFloat, 0.5 - 0.1 * j.val.toFloat⟩ : Complex64)
+  let w : Complex64^[4] := Tensor.ofFn fun j : Fin 4 =>
+    (⟨1.0 - 0.3 * j.val.toFloat, 0.25 + 0.4 * j.val.toFloat⟩ : Complex64)
+  let g := Derivatives.jvp jvpSq z w Stencil.central2
+  for j in List.finRange 4 do
+    let (zr, zi, wr, wi) := (z[j].re, z[j].im, w[j].re, w[j].im)
+    expectNear s!"jvp complex re {j}" g[j].re (2 * (zr * wr - zi * wi)) 1e-7
+    expectNear s!"jvp complex im {j}" g[j].im (2 * (zr * wi + zi * wr)) 1e-7
+  -- (d)
+  jvpInPlaceProduct "forward1" Stencil.forward1
+  jvpInPlaceProduct "central4" Stencil.central4
+  -- (e)
+  let r ← IO.mkRef 0
+  let g0 := Derivatives.jvp (jvpCount r jvpGP) xP 0
+  expect "jvp product zero direction" (g0[(0 : Fin 2)] == 0 && g0[(1 : Fin 2)] == 0)
+  let g0' := Derivatives.jvp (jvpCount r jvpGP) xP 0 Stencil.central2 (some 1e-3)
+  expect "jvp product zero direction central2" (g0'[(0 : Fin 2)] == 0 && g0'[(1 : Fin 2)] == 0)
+  expect "jvp product zero direction evals" ((← r.get) == 0) s!"{← r.get}"
+  let gc := Derivatives.jvp (jvpCount r jvpGP) xP vP Stencil.central2
+  expect "jvp product value" gc[(0 : Fin 2)].isFinite
+  expect "jvp product evals" ((← r.get) == 2) s!"{← r.get}"
+
 /-- One row of `sciDerRef` (`scipy.differentiate.derivative` at `x`). -/
 structure SciDerCase where
   fn : ℕ
@@ -4278,6 +4398,7 @@ def run : IO Unit := do
   testDerivative
   testGradient
   testJvp
+  testJvpGeneral
   testSciPy
   testExamples
   testReconstruct
