@@ -44,7 +44,8 @@ inductive Status where
   deriving Repr, DecidableEq, Inhabited
 
 /-- The result of a root finder: the point, the residual there, why it stopped, and how much
-work it did. `X` is `R` for scalar equations and `R^[I]` for systems. -/
+work it did. `X` is `R` (scalar equations), `R^[I]` (`newtonSystem`) or a general state
+(`newtonKrylov`). -/
 structure Result (X : Type) where
   /-- The computed root (or the last iterate). -/
   x : X

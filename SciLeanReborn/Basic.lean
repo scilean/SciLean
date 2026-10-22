@@ -7,7 +7,7 @@ public import NumLean.Interfaces.RealModel
 # SciLeanReborn: shared conventions
 
 This file is deliberately small. The areas (`RootFinding`, `Optimization`, `Quadrature`,
-`Interpolation`) share only three things:
+`Interpolation`, `LinearAlgebra`, `ODE`, `FiniteDifferences`) share only three things:
 
 1. **The scalar.** Every algorithm is generic in `{R : Type} {Rs : Type} [RealModelOps R Rs]`
    and runs at `Float`. Specifications and theorems are stated at `R := ℝ` on the *same*
@@ -15,12 +15,17 @@ This file is deliberately small. The areas (`RootFinding`, `Optimization`, `Quad
    NumLean provides the `ℝ` model, so that this is possible.
 2. **Scientific literals.** NumLean scalars have `RatCast`; Mathlib's `NNRatCast.toOfScientific`
    serves generic scalars (option defaults read `1e-8`), `Float` and `ℝ` keep their own.
-3. **Value types.** Integrands and interpolated data take values in `Y`, and generic code takes
-   one NumLean mixin per operation it uses: `[AddGroupOps Y] [SMul R Y]`, plus `[RNorm Y R]` where
-   a norm is taken. `R` and `R^[J]` are instances (`J := Unit` is the scalar case), and the
-   theorems stay at `ℝ^[J]`: the norm of `ℝ^[J]` in Mathlib is `Real.sqrt (∑ ‖xᵢ‖²)`, which is
-   not definitionally NumLean's `rnorm` (gap N16), so an instance bundling a norm derived from a
-   Mathlib structure would form a non-defeq diamond with the one derived from the operations.
+3. **States and values are general vector spaces.** Integrands, interpolated data and solver
+   states take values in `X` (or `Y`), and generic code takes one NumLean mixin per operation it
+   uses: `[AddGroupOps X] [SMul R X]`, `[Axpy R X]`, `[Inner K X]`, `[RNorm X R]` where a norm is
+   taken, `[CopyInto X]` for in-place forms. There is no bundle class (a norm derived from a
+   Mathlib structure would form a non-defeq diamond with the one derived from the operations,
+   gap N16). Instances: `R`, `R^[I]`, nested tensors, products, and `Complex64^[I]` over `Float`.
+   Component-wise algorithms stay at `R^[I]` or take `[HasFlatRepr X Rs n]`; `Y^[n]` tables need
+   `HasDefaultFlatRepr Y`. Statements are at `ℝ` on a generic `X`/`Y`. Their norms are written
+   `RNorm.rnorm`, with laws such as `hsmul` as hypotheses, or `norm₂` over `AdjointSpace` for
+   Krylov; they never use Mathlib's `‖·‖`, which is the max norm on a product. `ℝ^[I]` stays an
+   instance of every statement.
 
 There is no shared problem/algorithm/options/result abstraction, no common return-code type and
 no common statistics record: each area has one small `Config`, one `Result` and one `Status`

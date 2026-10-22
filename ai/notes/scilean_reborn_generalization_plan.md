@@ -1184,12 +1184,14 @@ within noise. To settle in the Phase 7 benchmark re-run: accept it, or ask NumLe
   `Optim.minimize (.bfgs ls)` → `Optim.minimizeBFGS` (Phase 6, s6).
 - Settle the `optim.lbfgs` regression at `Float^[2]` (0.137 → 0.19 ms, N27; see "State after Phase 6"):
   accept it or ask NumLean for a fix, in the benchmark re-run below.
+  **Owner (2026-10-22): option (A), accepted; to be fixed by the next NumLean gap sweep (N27).**
 - Documentation leftovers of Phase 3 (public files, so a `decision` for the documentation pass):
   `SciLeanReborn/Basic.lean` item 3 (`the theorems stay at ℝ^[J]`) and the `SciLeanReborn/Quadrature.lean`
   umbrella (`Y is R or a tensor`) are stale: the quadrature theorems are at a generic `Y` in `rnorm`.
 - Documentation leftover of Phase 2: the section docstring of `LinearAlgebra/Krylov.lean` (line 35)
   still says the theorems take `A : ℝ^[I] →ₗ[ℝ] ℝ^[I]`; they are at a generic `X`. Public files are
   never changed by a step, so this is a `decision` for the documentation pass.
+  **Owner (2026-10-22): option (A), "you can fix the doc strings"; fixed in step s2 (Phase 3 and Phase 2 leftovers, and the other stale public docstrings found by a grep).**
 - Examples (`SciLeanReborn/Examples` or tests): a Navier–Stokes-like product state `(u, p)` through
   GMRES and the explicit ODE solver; a complex Schrödinger toy model.
 - `design.md` §12: N20–N25 stay listed as future NumLean requests (settled 9), each with the local

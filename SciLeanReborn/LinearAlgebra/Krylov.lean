@@ -32,7 +32,8 @@ The operator is a function `A : X → X` (matrix-free) on a state type with the 
 vectors, `K := Complex64` over `R := Float` for complex ones. The norm is `‖v‖ = √(re ⟪v, v⟫)`;
 no `RNorm` is used. `K` is not determined by `X`: a call names it, `arnoldi (K := Float) A b k`,
 unless the expected type `Arnoldi K X k` fixes it; Lanczos is real only, `lanczos (R := Float) …`.
-At `ℝ` the theorems take a linear map `A : ℝ^[I] →ₗ[ℝ] ℝ^[I]` applied as a function. -/
+At `ℝ` the theorems take a linear map `A : X →ₗ[ℝ] X` on a generic `AdjointSpace` `X`, applied as
+a function, with norms in `norm₂` (see `KrylovSpec`). -/
 
 /-- The Arnoldi process with modified Gram–Schmidt (Saad, *Iterative Methods for Sparse Linear
 Systems*, Alg. 6.2): `v₀ = b / ‖b‖`; for `j = 0, …, k - 1`: `w = A vⱼ`, then for `i = 0, …, j`

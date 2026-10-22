@@ -10,7 +10,8 @@ public import SciLeanReborn.RootFinding.Spec
 /-!
 # Root finding
 
-Scalar equations `f x = 0` and square systems `F x = 0`, `F : R^[I] → R^[I]`.
+Scalar equations `f x = 0`, square systems `F : R^[I] → R^[I]` (`newtonSystem`) and, by
+Newton–Krylov, `F : X → X` on a general state `X`.
 
 * **Bracketing methods** (`bisection`, `brent`) take a bracket `a b` with `f a * f b ≤ 0` and
   always return a point inside a bracket of width `≤ xtol + rtol * |x|`. `findZero` is `brent`.

@@ -166,7 +166,7 @@ theorem solveCyclicTridiagonal_spec_real {m : ℕ} (lower diag upper : ℝ^[m]) 
   Spec.LinearAlgebra.Tridiagonal.solveCyclic_spec_real lower diag upper b x i h
 
 /-- `solveCyclicTridiagonal` succeeds on strictly row diagonally dominant cyclic systems
-(`|lower i| + |upper i| < |diag i|` in every row), for any value space.
+(`|lower i| + |upper i| < |diag i|` in every row), for any values `Y`.
 Proof: routine (`Spec.LinearAlgebra.Tridiagonal.solveCyclic_isSome_of_dominant`). -/
 theorem solveCyclicTridiagonal_isSome_of_dominant {m : ℕ} {Y : Type} {nY : ℕ}
     [HasDefaultFlatRepr Y (Array ℝ)] [HasFlatRepr Y (Array ℝ) nY] [AddGroupOps Y] [SMul ℝ Y]
