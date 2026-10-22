@@ -10,6 +10,9 @@ Written 2026-10-21, after the port to NumLean `2be7e9c` (`66d6471`, the `Buffer`
 resumes on the generalized API after this plan. Phase 1 wrote the public API as a skeleton and
 stopped for the owner's review.
 
+**State after Phase 6 (done).** The optimizers run on a general `X`; see "State after Phase 6" under
+Phase 6 below. Phases 1–6 are done; Phase 7 (examples, documentation, benchmarks) is left.
+
 **Phase 6, s9.** The review skeleton is gone: `SciLeanRebornTests/Generalization/Skeleton.lean` and its
 import are deleted, with no `sorry` body left from it. Its `Instances` section (the `inferInstance`
 checks and the commented-out missing `HasDefaultFlatRepr`/`HasFlatRepr` instances, N21/N22) moved to
@@ -930,7 +933,7 @@ theorem instances at the product and `ℝ^[I, J]`, with checks of what they depe
 `RootFinding/NewtonKrylov.lean`), unchanged from the skeleton. The stiff plan's "Skeleton: settled details"
 is updated for the new types.
 
-## Phase 6: Optimization on `X`
+## Phase 6: Optimization on `X` [done]
 
 Gradient descent and L-BFGS on general `X` (L-BFGS history as `S Y : Array X` ring, `ρ : Array R`),
 line searches already VS. `Method` is split (settled 8): `gradientDescent ls | lbfgs memory ls`, and
@@ -976,6 +979,30 @@ Individual Lean medians of the three runs (ms): `optim.gd` 0.0137 / 0.0129 / 0.0
 Later steps must stay within this noise (~10 % on the tiny 2-dimensional rows, ~5 % on
 `optim.lbfgs.large`) and keep `evals` and the errors; the iterates themselves are recorded in the
 asserted literals of `SciLeanRebornTests/Optimization.lean` (s1).
+
+### Phase 6 after
+
+Same procedure as the baseline (`lake exe scileanbench DIR` on a copy of the five problems, three
+runs, Lean only; SciPy is unchanged), at the end of Phase 6. The first three runs happened to be on
+a busy machine (medians up to 2–3 times higher, e.g. `optim.lbfgs.large` 82 / 37 / 24 ms); the table
+is from three further runs on a quiet machine. Median over the three runs of `median_s`, smallest
+`min_s`, in ms; `evals`, error and `status: ok` are identical to the baseline in every run.
+
+| problem | baseline median | after median | after min | evals | error | individual medians after |
+| --- | --- | --- | --- | --- | --- | --- |
+| `optim.gd` | 0.0137 | 0.0107 | 0.0083 | 15 | 0 | 0.0089 / 0.0120 / 0.0107 |
+| `optim.bfgs` | 0.178 | 0.136 | 0.120 | 51 | 2.43e-11 | 0.136 / 0.164 / 0.128 |
+| `optim.lbfgs` | 0.137 | 0.192 | 0.162 | 51 | 1.31e-10 | 0.165 / 0.192 / 0.215 |
+| `optim.newton` | 0.0544 | 0.0446 | 0.0381 | 29 | 1.21e-10 | 0.0427 / 0.0446 / 0.0451 |
+| `optim.lbfgs.large` | 53.2 | 19.6 | 17.0 | 1189 | 1.66e-9 | 23.7 / 19.5 / 19.6 |
+
+`gd`, `bfgs` and `newton` are faster than the baseline or within noise, and `optim.lbfgs.large` is
+2.7 times faster (the flat loops are replaced by `Inner.inner`/`Axpy.axpy`, whose per-element work
+dominates at `n = 200`). The one regression is the known one of s5: `optim.lbfgs` at `Float^[2]`
+(0.137 → 0.19 ms; 0.265 in s5 and 0.25–0.55 on the busy runs): the fixed per-call cost of the
+`Tensor` operations (shape/stride vectors rebuilt, NumLean gap N27) outweighs the two-element loop.
+It is not fixable here without a flat twin of the step. The remaining rows did not change (the
+descent loop, the line searches and BFGS only changed in their binders).
 
 ### Phase 6 s5: L-BFGS on a general `X`
 
@@ -1113,8 +1140,42 @@ product is that of `X` by definition), convexity by `ConvexOn.comp_linearMap` al
 composes it with `minimize_gradientDescent_fixed_eq` at `ℝ^[I]` and the product
 (`minimize_rate_tensor`, `minimize_rate_prod`); `#guard_msgs` checks the axioms (standard three).
 
+### State after Phase 6
+
+*Public declarations.* `Method` has exactly `gradientDescent ls` and `lbfgs memory ls` (settled 8).
+BFGS is the entry point `Optim.minimizeBFGS fg x0 ls cfg` at `R^[I]` (default `.strongWolfe`), with the
+statements `minimizeBFGS_converged`, `_f` and `_antitone` (Armijo hypothesis), one-line delegations.
+`Optim.minimize` is on a general `X` with `[AddGroupOps X] [SMul R X] [Axpy R X] [Inner R X]
+[RNorm X R]`, `fg : X → R × X`, returning `Result R X`; its docstring is the skeleton's contract.
+Newton, Nelder–Mead and the one-dimensional methods stay at `R^[I]` (`R`).
+
+*Internal choices.* The line-search trials are `Axpy.axpy α d x` (fused, one temporary fewer) and the
+slopes `Inner.inner R (grad o') d`; the descent loop, `lbfgs` and `lsXxx` are generic in `X`. The
+L-BFGS history is a ring `S Y : Array X`, `ρ : Array R`, grown by `push` up to `memory` slots and then
+overwritten by `Array.set` (no zero element, no `Inhabited X`); per iteration it allocates the pair
+`s`, `y`, one copy of `g`, and an `O(memory)` coefficient array. `ringIdx` moved to `NelderMead.lean`.
+
+*Statement forms.* `minimize_f`, `_antitone`, `_gradientDescent_fixed_eq`, `_converged` are at `ℝ` and
+a general `X` with the recipe `[AddCommGroup X] [Module ℝ X] [Axpy ℝ X] [LawfulAxpy ℝ X] [Inner ℝ X]
+[RNorm X ℝ]`; `_converged` takes `hnorm : ∀ v, RNorm.rnorm v = norm₂ ℝ v` and concludes in `norm₂`.
+`gdStep_rate` is at `[NormedAddCommGroup X] [NormedSpace ℝ X] [Inner ℝ X] [AdjointSpace ℝ X]` with an
+oracle `g`, proved through `WithLp 2 X` (Theory at an inner product space, Mathlib only).
+
+*Tests.* `Optimization.lean` keeps the s1 iterate record (unchanged literals);
+`OptimizationGeneral.lean` has the call shapes, the run-time comparisons at `Float^[3] × Float^[2]`,
+`Float^[2, 3]` and `Complex64^[3]` over `Float` (15 methods each), and derives the former `ℝ^[I]`
+statements. `Skeleton.lean` is deleted; the instance checks are in `Generalization/Instances.lean`;
+`Probe.lean` stays.
+
+*Benchmarks.* See "Phase 6 after": no regression beyond the known `optim.lbfgs` at `Float^[2]` (N27).
+
+*For Phase 7.* The `optim.bfgs` row of `comparison.json`, `COMPARISON.md` and `docs/index.html` still
+reads `Optim.minimize (.bfgs ls)`; it becomes `Optim.minimizeBFGS`.
+
 ## Phase 7: Examples, documentation, benchmarks, downstream notes
 
+- The `optim.bfgs` row of `comparison.json`, `COMPARISON.md` and `docs/index.html`:
+  `Optim.minimize (.bfgs ls)` → `Optim.minimizeBFGS` (Phase 6, s6).
 - Documentation leftovers of Phase 3 (public files, so a `decision` for the documentation pass):
   `SciLeanReborn/Basic.lean` item 3 (`the theorems stay at ℝ^[J]`) and the `SciLeanReborn/Quadrature.lean`
   umbrella (`Y is R or a tensor`) are stale: the quadrature theorems are at a generic `Y` in `rnorm`.
