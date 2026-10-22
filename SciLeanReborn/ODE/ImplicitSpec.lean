@@ -29,8 +29,10 @@ files (`dirk_error_le`).
   `rnorm` is left to the stiff plan.
 * *Global error* of the exact steps for invertible `M`: θ order 1, Crank–Nicolson order 2, DIRK
   order `p` from the order conditions.
-* *Solvers*, at a generic `X` (`[AddGroupOps X] [SMul ℝ X] [Axpy ℝ X]`, `[Inhabited X]` where
-  `xs[i]!` is read, `[CopyInto X] [LawfulCopyInto X]` for the `…Final_eq`) and an explicit
+* *Solvers*, at a generic `X` in the level `NumLeanOps` of `SciLeanReborn/Basic.lean`
+  (`[AddGroupOps X] [SMul ℝ X] [Axpy ℝ X]`, `[Inhabited X]` where `xs[i]!` is read, `[CopyInto X]
+  [LawfulCopyInto X]` for the `…Final_eq`, the nested section `CopyInto`; the `…InPlace_eq` at a
+  general scalar are in `NumLeanOpsInPlace`) and an explicit
   `errNorm : ErrorNorm ℝ X`, which no structural statement constrains. Accepted steps are solver
   steps (`IsImplicitSolverStep`, with the states the oracle prepared, so that Jacobian reuse does
   not falsify it), sizes, end point, monotone times, the fixed grid, `…Final_eq`, `…InPlace_eq`.
@@ -161,7 +163,7 @@ end GlobalError
 
 /-! ## The solvers -/
 
-section Solvers
+section NumLeanOps
 
 variable {X : Type} [AddGroupOps X] [SMul ℝ X] [Axpy ℝ X] {σ : Type}
 
@@ -262,29 +264,33 @@ theorem solveImplicitFixed_grid [Inhabited X] (f : ℝ → X → X) (t0 t1 : ℝ
     (r.status = .success → r.ts.size = steps + 1 ∧ r.t = t1 ∧ r.x = r.xs.back!) := by
   sorry
 
+section CopyInto
+
+variable [CopyInto X] [LawfulCopyInto X]
+
 /-- `solveImplicitFinal` is `solveImplicit` without the arrays: the same steps, so the final
 point, the status and every count agree. Proof: planned (the loops are the same; the storing one
 appends to the arrays). -/
-theorem solveImplicitFinal_eq [CopyInto X] [LawfulCopyInto X] (f : ℝ → X → X) (t0 t1 : ℝ)
-    (x0 : X) (method : ImplicitMethod ℝ) (oracle : StageSolver ℝ X σ) (cfg : ImplicitConfig ℝ)
-    (errNorm : ErrorNorm ℝ X) :
+theorem solveImplicitFinal_eq (f : ℝ → X → X) (t0 t1 : ℝ) (x0 : X) (method : ImplicitMethod ℝ)
+    (oracle : StageSolver ℝ X σ) (cfg : ImplicitConfig ℝ) (errNorm : ErrorNorm ℝ X) :
     solveImplicitFinal f t0 t1 x0 method oracle cfg errNorm =
       (solveImplicit f t0 t1 x0 method oracle cfg errNorm).final := by
   sorry
 
 /-- `solveImplicitFixedFinal` is `solveImplicitFixed` without the arrays. Proof: planned. -/
-theorem solveImplicitFixedFinal_eq [CopyInto X] [LawfulCopyInto X] (f : ℝ → X → X)
-    (t0 t1 : ℝ) (x0 : X) (steps : ℕ) (method : ImplicitMethod ℝ)
-    (oracle : StageSolver ℝ X σ) (cfg : ImplicitConfig ℝ) (errNorm : ErrorNorm ℝ X) :
+theorem solveImplicitFixedFinal_eq (f : ℝ → X → X) (t0 t1 : ℝ) (x0 : X) (steps : ℕ)
+    (method : ImplicitMethod ℝ) (oracle : StageSolver ℝ X σ) (cfg : ImplicitConfig ℝ) (errNorm : ErrorNorm ℝ X) :
     solveImplicitFixedFinal f t0 t1 x0 steps method oracle cfg errNorm =
       (solveImplicitFixed f t0 t1 x0 steps method oracle cfg errNorm).final := by
   sorry
 
-end Solvers
+end CopyInto
+
+end NumLeanOps
 
 /-! ## In-place solvers -/
 
-section InPlace
+section NumLeanOpsInPlace
 
 variable {R : Type} {Rs : Type} [RealModelOps R Rs] {X : Type} [AddGroupOps X] [SMul R X]
   [Axpy R X] [CopyInto X] {σ : Type}
@@ -310,6 +316,6 @@ theorem solveImplicitFixedFinalInPlace_eq (f : R → X → X → X) (fp : R → 
   obtain rfl : f = fun t x _ => fp t x := funext fun t => funext fun x => funext (hf t x)
   rfl
 
-end InPlace
+end NumLeanOpsInPlace
 
 end SciLeanReborn.ODE

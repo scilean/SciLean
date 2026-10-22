@@ -25,7 +25,8 @@ public import Mathlib.LinearAlgebra.Matrix.Symmetric
 
 All statements are at `R := ℝ`, except where a statement says otherwise: the CG and GMRES
 statements are at `K := ℝ` on a generic state type `X` with an `AdjointSpace ℝ X` inner product and
-norms `norm₂`, and `cgInPlace_eq` and `gmresInPlace_eq` at any `R`, `K` and `X`. Matrices go through
+norms `norm₂`, and `cgInPlace_eq` and `gmresInPlace_eq` at any `R`, `K` and `X` (the section
+`NumLeanOpsInPlace`). Matrices go through
 `Tensor.matrixEquiv (K := ℝ)`, which reads a `ℝ^[I, I]` as a `Matrix (Fin nI) (Fin nI) ℝ`, and
 through Mathlib's predicates.
 
@@ -48,11 +49,14 @@ about the iterate that the run actually returns (the stopping test may stop it e
 `iterations` is the dimension of the Krylov space it is optimal over. `energyNorm A x` is
 `√⟪x, A x⟫` (`Internal/Theory/Krylov.lean`). -/
 
+section NumLeanOpsInPlace
+
+variable {K : Type} [RCOps R K] {X : Type} [AddGroupOps X] [SMul K X] [Axpy K X] [Inner K X]
+
 /-- An in-place operator and preconditioner that ignore their buffers and compute `Ap` and `Mp`
 give `cg Ap b x0 cfg Mp`, at any scalar `K` and state type `X`.
 Proof: routine (`funext`, then `rfl`). -/
-theorem cgInPlace_eq {K : Type} [RCOps R K] {X : Type} [AddGroupOps X] [SMul K X] [Axpy K X]
-    [Inner K X] (A : X → X → X) (Ap : X → X) (hA : ∀ x y, A x y = Ap x) (M : X → X → X)
+theorem cgInPlace_eq (A : X → X → X) (Ap : X → X) (hA : ∀ x y, A x y = Ap x) (M : X → X → X)
     (Mp : X → X) (hM : ∀ r z, M r z = Mp r) (b x0 : X) (cfg : KrylovConfig R) :
     cgInPlace (K := K) A b x0 cfg M = cg (K := K) Ap b x0 cfg Mp := by
   obtain rfl : A = fun x _ => Ap x := funext fun x => funext (hA x)
@@ -61,15 +65,17 @@ theorem cgInPlace_eq {K : Type} [RCOps R K] {X : Type} [AddGroupOps X] [SMul K X
 
 /-- As `cgInPlace_eq`, for `gmresInPlace`.
 Proof: routine (`funext`, then `rfl`). -/
-theorem gmresInPlace_eq {K : Type} [RCOps R K] {X : Type} [AddGroupOps X] [SMul K X] [Axpy K X]
-    [Inner K X] (A : X → X → X) (Ap : X → X) (hA : ∀ x y, A x y = Ap x) (M : X → X → X)
-    (Mp : X → X) (hM : ∀ r z, M r z = Mp r) (b x0 : X) (cfg : KrylovConfig R) (restart : ℕ) :
+theorem gmresInPlace_eq (A : X → X → X) (Ap : X → X) (hA : ∀ x y, A x y = Ap x)
+    (M : X → X → X) (Mp : X → X) (hM : ∀ r z, M r z = Mp r) (b x0 : X) (cfg : KrylovConfig R) (restart : ℕ) :
     gmresInPlace (K := K) A b x0 cfg M restart = gmres (K := K) Ap b x0 cfg Mp restart := by
   obtain rfl : A = fun x _ => Ap x := funext fun x => funext (hA x)
   obtain rfl : M = fun r _ => Mp r := funext fun r => funext (hM r)
   rfl
 
-/-! The CG and GMRES statements are at a state type `X` with NumLean's law class of an inner product
+end NumLeanOpsInPlace
+
+/-! The CG and GMRES statements are at a state type `X` in the level `Krylov` of
+`SciLeanReborn/Basic.lean` (section `Krylov`), with NumLean's law class of an inner product
 (generalization plan, settled 1): `[NormedAddCommGroup X] [NormedSpace ℝ X]` (the topology),
 `[Inner ℝ X] [AdjointSpace ℝ X]` (the inner product `⟪·, ·⟫` and its laws) and
 `[Axpy ℝ X] [LawfulAxpy ℝ X]` (the fused update of the Impl). Norms are the L2 norm
@@ -77,7 +83,7 @@ theorem gmresInPlace_eq {K : Type} [RCOps R K] {X : Type} [AddGroupOps X] [SMul 
 `ℝ^[I] × ℝ^[J]` and `ℝ^[I, J]` are instances; at `ℝ^[I]`, `norm₂ ℝ x = ‖x‖` (`norm₂_eq_norm`),
 `hA` is `A.IsSymmetric` and `Module.finrank ℝ (ℝ^[I]) = nI`. -/
 
-section CGOnX
+section Krylov
 
 variable {X : Type} [NormedAddCommGroup X] [NormedSpace ℝ X] [Inner ℝ X] [AdjointSpace ℝ X]
   [Axpy ℝ X] [LawfulAxpy ℝ X]
@@ -154,6 +160,6 @@ theorem gmres_minimizes (A : X →ₗ[ℝ] X) (b x0 : X) (cfg : KrylovConfig ℝ
       ∀ y ∈ krylov A (b - A x0) r.iterations, norm₂ ℝ (b - A r.x) ≤ norm₂ ℝ (b - A (x0 + y)) :=
   Spec.LinearAlgebra.gmres_minimizes A b x0 cfg restart r hr hrestart
 
-end CGOnX
+end Krylov
 
 end SciLeanReborn.LinearAlgebra

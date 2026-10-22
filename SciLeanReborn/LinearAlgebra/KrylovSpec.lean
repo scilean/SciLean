@@ -23,9 +23,10 @@ public import Mathlib.LinearAlgebra.Matrix.Symmetric
 /-!
 # Linear algebra: Krylov, specification
 
-All statements are at `R := ℝ`, `K := ℝ`, on a state type
-`{X} [NormedAddCommGroup X] [NormedSpace ℝ X] [Inner ℝ X] [AdjointSpace ℝ X] [Axpy ℝ X]
-[LawfulAxpy ℝ X]` (generalization plan, settled 1): orthonormality is stated with `inner ℝ` of
+All statements are at `R := ℝ`, `K := ℝ`, on a state type in the level `Krylov` of
+`SciLeanReborn/Basic.lean`, the sections `Krylov` and `KrylovRitz`: `{X} [NormedAddCommGroup X]
+[NormedSpace ℝ X] [Inner ℝ X] [AdjointSpace ℝ X] [Axpy ℝ X] [LawfulAxpy ℝ X]` (generalization plan,
+settled 1); the section `Ritz` reads only the result, at any `X`: orthonormality is stated with `inner ℝ` of
 `X`, the symmetry of `A` as `∀ u v, ⟪A u, v⟫ = ⟪u, A v⟫`, and the characteristic polynomial is
 `LinearMap.charpoly A` on a finite dimensional `X`. The norm of `X` is only its topology (the max
 norm at a product). `ℝ^[I]`, `ℝ^[I] × ℝ^[J]` and `ℝ^[I, J]` are instances
@@ -52,7 +53,7 @@ of `Arnoldi`: `v₀, …, v_steps` exist in both cases, and `steps < k` means th
 down, `h[steps + 1, steps] = 0`. Mathlib's `Orthonormal` needs an `InnerProductSpace`, which `X`
 is not, so orthonormality is stated entry by entry. -/
 
-section KrylovOnX
+section Krylov
 
 variable {X : Type} [NormedAddCommGroup X] [NormedSpace ℝ X] [Inner ℝ X] [AdjointSpace ℝ X]
   [Axpy ℝ X] [LawfulAxpy ℝ X]
@@ -140,7 +141,7 @@ theorem lanczos_eq_arnoldi (A : X →ₗ[ℝ] X) (hA : ∀ u v, inner ℝ (A u) 
       lanczosCoeffs A b k = l.toLanczosCoeffs :=
   Spec.LinearAlgebra.lanczos_eq_arnoldi A hA b k l hl a ha
 
-end KrylovOnX
+end Krylov
 
 /-! ### Ritz values
 
@@ -214,7 +215,7 @@ theorem LanczosCoeffs.ritzValues_charpoly {k : ℕ} (c : LanczosCoeffs ℝ k) (c
 
 end Ritz
 
-section RitzOnX
+section KrylovRitz
 
 variable {X : Type} [NormedAddCommGroup X] [NormedSpace ℝ X] [Inner ℝ X] [AdjointSpace ℝ X]
   [Axpy ℝ X] [LawfulAxpy ℝ X]
@@ -259,6 +260,6 @@ theorem Lanczos.ritzValues_exact_of_breakdown [FiniteDimensional ℝ X] (A : X �
       (Tensor.finvecEquiv (K := ℝ) (l.ritzValues cfg) (Fin.castLE (min_le_right _ _) i)) :=
   Spec.LinearAlgebra.Lanczos.ritzValues_exact_of_breakdown A hA b hb k l hl hs cfg htol hc i
 
-end RitzOnX
+end KrylovRitz
 
 end SciLeanReborn.LinearAlgebra

@@ -15,17 +15,19 @@ state type `X`, mostly with the exact Jacobian-vector product `fderiv ℝ F x v`
 preconditioner, and each delegates to `RootFinding/Internal/Spec/NewtonKrylov.lean`.
 
 The statements about the result (`newtonKrylov_fx`, `_residualNorm`, `_converged`, `_residual_le`)
-need only the library's mixins `[AddGroupOps X] [SMul ℝ X] [Axpy ℝ X] [Inner ℝ X] [RNorm X ℝ]
-[CopyInto X]` and are in `RNorm.rnorm`. The statements with derivatives and GMRES
-(`newtonKrylov_first_step`, `_local_convergence`) follow the Krylov recipe of
-`LinearAlgebra/IterativeSpec.lean`: `[NormedAddCommGroup X] [NormedSpace ℝ X] [Inner ℝ X]
+are in the level `NumLeanOps` of `SciLeanReborn/Basic.lean`: the library's mixins `[AddGroupOps X]
+[SMul ℝ X] [Axpy ℝ X]`, with `[Inner ℝ X] [RNorm X ℝ] [CopyInto X]` that `newtonKrylov` needs, and
+are in `RNorm.rnorm`. The statements with derivatives and GMRES (`newtonKrylov_first_step`,
+`_local_convergence`) are in the level `Krylov` (the Krylov recipe of
+`LinearAlgebra/IterativeSpec.lean`): `[NormedAddCommGroup X] [NormedSpace ℝ X] [Inner ℝ X]
 [AdjointSpace ℝ X] [Axpy ℝ X] [LawfulAxpy ℝ X]` and `[CopyInto X] [LawfulCopyInto X]`, with the
 norms `norm₂ ℝ x = √⟪x, x⟫` (never `‖·‖`, the Mathlib norm of a product is the max norm) and an
 explicit `[RNorm X ℝ]` (the library's L2 norm, which the algorithm's tests read) together with
 `[LawfulRNormInner ℝ X]`, the agreement `rnorm v = norm₂ ℝ v` (the assumption of `newtonKrylov` on
-`X`). `ℝ^[I]`, `ℝ^[I] × ℝ^[J]` and
-`ℝ^[I, J]` are instances; at `ℝ^[I]` `rnorm = norm₂ = ‖·‖` (`rnorm_eq_norm_tensor`,
-`norm₂_eq_norm`) and `Module.finrank ℝ (ℝ^[I]) = nI` (`finrank_tensor_real`).
+`X`). `ℝ^[I]`, `ℝ^[I] × ℝ^[J]` and `ℝ^[I, J]` are instances; at `ℝ^[I]` `rnorm = norm₂ = ‖·‖`
+(`rnorm_eq_norm_tensor`, `norm₂_eq_norm`) and `Module.finrank ℝ (ℝ^[I]) = nI`
+(`finrank_tensor_real`). `newtonKrylovInPlace_eq`, at any scalar, is in the section
+`NumLeanOpsInPlace`.
 
 In Phase 1 of the stiff ODE plan their proofs are `sorry` (except `newtonKrylovInPlace_eq`); they are proved in Phase 2, and the local convergence
 (`Proof: hard`) from `Theory.Roots.inexactNewton_local_convergence`, the local convergence theorem
@@ -40,11 +42,14 @@ open NumLean SciLeanReborn.Theory.Roots
 
 variable {R : Type} {Rs : Type} [RealModelOps R Rs]
 
+section NumLeanOpsInPlace
+
+variable {X : Type} [AddGroupOps X] [SMul R X] [Axpy R X] [Inner R X] [RNorm X R] [CopyInto X]
+
 /-- An in-place `F`, Jacobian-vector product and preconditioner that ignore their buffers and
 compute `Fp x`, `jvpp x v` and `Mp r` give `newtonKrylov Fp x0 jvpp cfg Mp`.
 Proof: routine (`funext`, then `rfl`). -/
-theorem newtonKrylovInPlace_eq {X : Type} [AddGroupOps X] [SMul R X] [Axpy R X] [Inner R X]
-    [RNorm X R] [CopyInto X] (F : X → X → X) (Fp : X → X)
+theorem newtonKrylovInPlace_eq (F : X → X → X) (Fp : X → X)
     (hF : ∀ x y, F x y = Fp x) (jvp : Option (X → X → X → X))
     (jvpp : Option (X → X → X))
     (hJ : jvp = jvpp.map fun J x v _ => J x v) (M : X → X → X)
@@ -56,9 +61,11 @@ theorem newtonKrylovInPlace_eq {X : Type} [AddGroupOps X] [SMul R X] [Axpy R X] 
   subst hJ
   rfl
 
+end NumLeanOpsInPlace
+
 /-! ### The result at `ℝ`, for a general state `X` -/
 
-section Result
+section NumLeanOps
 
 variable {X : Type} [AddGroupOps X] [SMul ℝ X] [Axpy ℝ X] [Inner ℝ X] [RNorm X ℝ] [CopyInto X]
 
@@ -97,7 +104,7 @@ theorem newtonKrylov_residual_le (hnn : ∀ v : X, 0 ≤ RNorm.rnorm v) (F : X �
     RNorm.rnorm (F (newtonKrylov F x0 jvp cfg M).x) ≤ RNorm.rnorm (F x0) :=
   Spec.Roots.residual_le hnn F x0 jvp cfg M h1 h2 h3
 
-end Result
+end NumLeanOps
 
 /-! ### The inner solves and the local convergence, for a general state `X`
 

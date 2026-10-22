@@ -188,9 +188,11 @@ theorem hessian_symm [DecidableEq I] (f : ℝ^[I] → ℝ) (x : ℝ^[I]) (step :
 
 /-! ### The Jacobian-vector product
 
-For `f : X → Y` between vector spaces `X`, `Y` with `[AddCommGroup _] [Module ℝ _] [Axpy ℝ _]
-[LawfulAxpy ℝ _]` (`ℝ^[I]`, the products and `ℝ^[I, J]` are instances), `[RNorm X ℝ]` the library's
-norm of `X` (`‖·‖` below) and, for `jvpInPlace`, `[CopyInto _] [LawfulCopyInto _]`. The laws of
+For `f : X → Y` between vector spaces `X`, `Y` in the level `Lawful` of `SciLeanReborn/Basic.lean`
+(`[AddCommGroup _] [Module ℝ _] [Axpy ℝ _] [LawfulAxpy ℝ _]`; `ℝ^[I]`, the products and `ℝ^[I, J]`
+are instances; the section `Jvp`), `[RNorm X ℝ]` the library's norm of `X` (`‖·‖` below) and, for
+`jvpInPlace`, `[CopyInto _] [LawfulCopyInto _]` (the nested section `CopyInto`). The statements with
+a limit (`JvpNormed`) add `[NormedAddCommGroup _] [NormedSpace ℝ _]`, the topology. The laws of
 `rnorm` are hypotheses: `hz : ‖0‖ = 0` and definiteness `hdef : ‖v‖ ≤ 0 → v = 0`. -/
 
 section Jvp
@@ -242,14 +244,20 @@ theorem jvp_zero (hz : RNorm.rnorm (0 : X) = 0) {k : ℕ} (f : X → Y) (x : X) 
     (step : Option ℝ) (fx : Option Y) : jvp f x 0 s step fx = 0 :=
   Spec.FinDiff.Derivatives.jvp_zero hz f x s step fx
 
+section CopyInto
+
+variable [CopyInto X] [LawfulCopyInto X] [CopyInto Y] [LawfulCopyInto Y]
+
 /-- The in-place JVP is the pure one: if the in-place `f y b` is `fp y` for every buffer `b`
 (it computes `fp y` into `b`), then `jvpInPlace f` with any buffers is `jvp fp`.
 Proof: routine (both are the same stencil sum, and a zero offset reads the same `f x`). -/
-theorem jvpInPlace_eq [CopyInto X] [LawfulCopyInto X] [CopyInto Y] [LawfulCopyInto Y] {k : ℕ}
+theorem jvpInPlace_eq {k : ℕ}
     (f : X → Y → Y) (fp : X → Y) (hf : ∀ y b, f y b = fp y) (x v xs : X) (fxb w dst : Y)
     (s : Stencil ℝ k) (step : Option ℝ) (fx : Option Y) :
     jvpInPlace f x v xs fxb w dst s step fx = jvp fp x v s step fx :=
   Spec.FinDiff.Derivatives.jvpInPlace_eq_jvp f fp hf x v xs fxb w dst s step fx
+
+end CopyInto
 
 end Jvp
 

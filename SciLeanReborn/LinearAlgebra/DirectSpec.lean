@@ -26,6 +26,10 @@ All statements are at `R := ℝ`, except where a statement says otherwise. Matri
 `Tensor.matrixEquiv (K := ℝ)`, which reads a `ℝ^[I, I]` as a `Matrix (Fin nI) (Fin nI) ℝ`, and
 through Mathlib's predicates.
 
+The two `…_isSome_of_dominant` statements are for any value type `Y` with flat storage, in the
+section `NumLeanOpsFlat` (`[HasDefaultFlatRepr Y (Array ℝ)] [HasFlatRepr Y (Array ℝ) nY]
+[AddGroupOps Y] [SMul ℝ Y]`: they use no law of the operations).
+
 Each statement delegates to `LinearAlgebra/Internal/Spec` or `LinearAlgebra/Internal/Theory`.
 -/
 
@@ -137,18 +141,6 @@ theorem solveTridiagonal_spec_real {n : ℕ} (lower diag upper : ℝ^[n]) (b x :
     Spec.LinearAlgebra.Tridiagonal.triApply (lower[·]) (diag[·]) (upper[·]) (x[·]) i = b[i] :=
   Spec.LinearAlgebra.Tridiagonal.solve_spec_real lower diag upper b x h i
 
-/-- `solveTridiagonal` succeeds on strictly row diagonally dominant systems, for any value
-space: if `|lower i|` (for `0 < i`) plus `|upper i|` (for `i + 1 < n`) is less than `|diag i|` in
-every row, the result is `some`.
-Proof: routine (`Spec.LinearAlgebra.Tridiagonal.solve_isSome_of_dominant`). -/
-theorem solveTridiagonal_isSome_of_dominant {n : ℕ} {Y : Type} {nY : ℕ}
-    [HasDefaultFlatRepr Y (Array ℝ)] [HasFlatRepr Y (Array ℝ) nY] [AddGroupOps Y] [SMul ℝ Y]
-    (lower diag upper : ℝ^[n]) (b : Y^[n])
-    (hdom : ∀ i : Fin n, (if 0 < (i : ℕ) then |lower[i]| else 0) +
-      (if (i : ℕ) + 1 < n then |upper[i]| else 0) < |diag[i]|) :
-    (solveTridiagonal lower diag upper b).isSome :=
-  Spec.LinearAlgebra.Tridiagonal.solve_isSome_of_dominant lower diag upper b hdom
-
 /-- A result `some x` of `solveCyclicTridiagonal` solves the cyclic system, for values in
 `ℝ^[J]`.
 Proof: routine (`Spec.LinearAlgebra.Tridiagonal.solveCyclic_spec`). -/
@@ -165,15 +157,30 @@ theorem solveCyclicTridiagonal_spec_real {m : ℕ} (lower diag upper : ℝ^[m]) 
     Spec.LinearAlgebra.Tridiagonal.cycApply (lower[·]) (diag[·]) (upper[·]) (x[·]) i = b[i] :=
   Spec.LinearAlgebra.Tridiagonal.solveCyclic_spec_real lower diag upper b x i h
 
+section NumLeanOpsFlat
+
+variable {Y : Type} {nY : ℕ} [HasDefaultFlatRepr Y (Array ℝ)] [HasFlatRepr Y (Array ℝ) nY]
+  [AddGroupOps Y] [SMul ℝ Y]
+
+/-- `solveTridiagonal` succeeds on strictly row diagonally dominant systems, for any value
+space: if `|lower i|` (for `0 < i`) plus `|upper i|` (for `i + 1 < n`) is less than `|diag i|` in
+every row, the result is `some`.
+Proof: routine (`Spec.LinearAlgebra.Tridiagonal.solve_isSome_of_dominant`). -/
+theorem solveTridiagonal_isSome_of_dominant {n : ℕ} (lower diag upper : ℝ^[n]) (b : Y^[n])
+    (hdom : ∀ i : Fin n, (if 0 < (i : ℕ) then |lower[i]| else 0) +
+      (if (i : ℕ) + 1 < n then |upper[i]| else 0) < |diag[i]|) :
+    (solveTridiagonal lower diag upper b).isSome :=
+  Spec.LinearAlgebra.Tridiagonal.solve_isSome_of_dominant lower diag upper b hdom
+
 /-- `solveCyclicTridiagonal` succeeds on strictly row diagonally dominant cyclic systems
 (`|lower i| + |upper i| < |diag i|` in every row), for any values `Y`.
 Proof: routine (`Spec.LinearAlgebra.Tridiagonal.solveCyclic_isSome_of_dominant`). -/
-theorem solveCyclicTridiagonal_isSome_of_dominant {m : ℕ} {Y : Type} {nY : ℕ}
-    [HasDefaultFlatRepr Y (Array ℝ)] [HasFlatRepr Y (Array ℝ) nY] [AddGroupOps Y] [SMul ℝ Y]
-    (lower diag upper : ℝ^[m]) (b : Y^[m])
+theorem solveCyclicTridiagonal_isSome_of_dominant {m : ℕ} (lower diag upper : ℝ^[m]) (b : Y^[m])
     (hdom : ∀ i : Fin m, |lower[i]| + |upper[i]| < |diag[i]|) :
     (solveCyclicTridiagonal lower diag upper b).isSome :=
   Spec.LinearAlgebra.Tridiagonal.solveCyclic_isSome_of_dominant lower diag upper b hdom
+
+end NumLeanOpsFlat
 
 /-! ### Cholesky
 
