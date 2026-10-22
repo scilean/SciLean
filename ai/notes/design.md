@@ -1,7 +1,9 @@
 # SciLeanReborn: design
 
-Written 2026-10-03. Status: design for the plan `ai/notes/scilean_reborn_plan.md`; nothing below is
-implemented yet beyond the project skeleton.
+Written 2026-10-03. Status: the design reference of the library. §2.1 (layout) and §4 (core
+abstractions) are superseded: there is no shared solver vocabulary, and the layout is the one in
+`README.md`. §3 describes the built state and value types; the algorithm sections (§5), the
+performance notes (§8) and the NumLean gaps (§12) are current.
 
 SciLeanReborn is the "SciPy, but verified" layer of the vision in
 `~/Documents/MyLeanBlog/Blog/Posts/VisionForSciLean.lean`: basic numerical algorithms
@@ -137,14 +139,13 @@ SciLeanRebornTests/   compile-time tests (one module per area), Main.lean (run-t
 ## 3. Scalars, states and values
 
 **Scalar.** Every implementation is generic in
-`{R : Type} {Rs : ℕ → Type} [RealModelOps R Rs]` (no universe polymorphism; required by
+`{R : Type} {Rs : Type} [RealModelOps R Rs]` (no universe polymorphism; required by
 NumLeanAD and by `Nat`-indexed loops). It runs at `R = Float` (`RealModelOps Float64
-Float64Vector`, `Float64 = Float`) and is proved at `R = ℝ`. NumLean has no `RealModelOps ℝ`
-instance (gap N1), but `noncomputable instance : RealModelOps ℝ (Vector ℝ) where` and
-`LawfulRealModel ℝ := {}` elaborate with all fields inferred (probed 2026-10-03); Phase 2 adds them
-locally in `Core/Real.lean`, marked `GAP(N1)`.
+Float64Vector`, `Float64 = Float`) and is proved at `R = ℝ`. NumLean provides the `ℝ` model
+(`RealModelOps ℝ`, `LawfulRealModel ℝ`; gap N1, fixed upstream in NumLean `ad1570b`).
 
-Scalar helpers (`LinearAlgebra/Impl/Scalar.lean`), because of NumLean gaps N3–N6:
+Scalar helpers (`LinearAlgebra/Impl/Scalar.lean`), written when NumLean lacked a fast generic
+comparison (gap N3, fixed upstream in `ad1570b`) and for gaps N4–N6:
 
 ```lean
 @[inline] def rle (a b : R) : Bool :=   -- fast `a ≤ b` (gap N3: generic `≤` costs ~200 ns)
@@ -157,7 +158,9 @@ Scalar helpers (`LinearAlgebra/Impl/Scalar.lean`), because of NumLean gaps N3–
 @[simp] theorem rle_eq (a b : R) : rle a b = decide (a ≤ b) := rfl
 ```
 
-Literals: `Float` constants (Gauss–Kronrod nodes, Butcher coefficients, default tolerances) must
+Literals (the mechanism is item 2 of `SciLeanReborn/Basic.lean`: NumLean scalars have `RatCast`,
+and Mathlib's `NNRatCast.toOfScientific` serves generic scalars; `Float` and `ℝ` keep their own
+`OfScientific`). The original analysis follows, kept for the reasons: `Float` constants (Gauss–Kronrod nodes, Butcher coefficients, default tolerances) must
 be written generically. `OfScientific R` is missing (gap N4) and `RatCast Float` is not correctly
 rounded (`num.toInt64.toFloat / den.toFloat`: 1 ulp off for 17-digit constants, wraps around for
 numerators ≥ 2⁶³; probed). Decision: a scoped low-priority instance
@@ -166,36 +169,43 @@ works in generic code; constants are written with at most 17 significant digits 
 loops (precomputed tables built once per solve). At `ℝ` a simp lemma rewrites the literal to
 Mathlib's `OfScientific ℝ` value (both are the rational cast).
 
-**State.** ODE states, unknowns of nonlinear systems and optimization variables are
-`Tensor R I` with `{I : Type} {nI : ℕ} [IndexType I nI]` (so `R^[n]`, `R^[3, n]` for many
-particles, `R^[m, n]` for ensembles). Not an abstract vector type (container polymorphism was
-rejected): algorithms access components (error norms, LU, finite differences).
+**States and values are general vector spaces.** ODE states, unknowns of nonlinear systems,
+optimization variables, Krylov vectors, integrands and interpolated data live in a type `X` (`Y`
+for values) that is only required to carry the operations the algorithm uses. NumLean's mixins
+provide them, one per operation (Binding decision 2): `[AddGroupOps X]`, `[SMul R X]`,
+`[Axpy R X]`, `[Inner K X]`, `[RNorm X R]` where a norm is taken, and the local `[CopyInto X]`
+(`SciLeanReborn/Basic.lean`, gap N20) for the in-place forms. There is no bundle class: one
+bundling a norm derived from a Mathlib structure would be a non-defeq diamond with the one derived
+from the operations (gap N16). Instances: `R`, `R^[I]`, nested tensors, products (with the L2
+`rnorm` and `Inner`, not Mathlib's max norm), and `Complex64^[I]` over `Float` with real time. The
+scalar `K` of a Krylov inner product is not determined by `X`, so a call names it,
+`cg (K := Float) A b x0 cfg` (settled 2). The error test of the adaptive ODE solvers is a trailing
+argument `errNorm : ErrorNorm R X`: `ErrorNorm.wrms` (SciPy's, the default wherever `HasFlatRepr`
+exists) or `ErrorNorm.normwise` (`rnorm`, any `X`) (settled 3).
 
-**Values.** Integrands, interpolated data and dense-output values are either scalars `R` or
-tensors `Tensor R J`; algorithms only combine them linearly. A tiny local class captures this
-(open question Q9):
+**Component-wise escape hatches** (Binding decision 3). Algorithms that need components keep a
+narrower type, and say so in the signature:
+- stays at `R^[I]`: dense LU/QR/Schur/SVD, `newtonSystem`, `minimizeNewton`, `nelderMead`,
+  `minimizeBFGS`, the finite-difference gradient, Jacobian and Hessian, stencils and grid
+  operators;
+- `X` with `[HasFlatRepr X Rs n]`: `ErrorNorm.wrms`, `StageSolver.dense`;
+- `[HasDefaultFlatRepr Y Ks]` for the `Y^[n]` tables: interpolation and tridiagonal solves (a
+  product value is passed as two tables; gaps N21, N22);
+- user-supplied linear-solve oracles: `StageSolver` (`.krylov` is the matrix-free one).
 
-```lean
-/-- Values that quadrature and interpolation combine linearly: `R` and `Tensor R J`. -/
-class ValueOps (Y : Type) (R : outParam Type) where
-  zero : Y
-  add : Y → Y → Y
-  smul : R → Y → Y
-  axpy : R → Y → Y → Y        -- `axpy a x y = y + a • x`, consumes `y`
-  norm : Y → R                -- Euclidean norm (`rnorm`)
-/-- At `ℝ`: the operations are those of a Mathlib normed space. -/
-class LawfulValueOps (Y : Type) [NormedAddCommGroup Y] [NormedSpace ℝ Y] [ValueOps Y ℝ] : Prop where
-  zero_eq : ValueOps.zero = (0 : Y)
-  add_eq : ∀ x y : Y, ValueOps.add x y = x + y
-  smul_eq : ∀ (a : ℝ) (x : Y), ValueOps.smul a x = a • x
-  axpy_eq : ∀ (a : ℝ) (x y : Y), ValueOps.axpy a x y = y + a • x
-  norm_eq : ∀ x : Y, ValueOps.norm x = ‖x‖
-```
+The full list is the plan's Inventory table (`ai/notes/scilean_reborn_generalization_plan.md`).
 
-Instances: `ValueOps R R`, `ValueOps (Tensor R J) R`, and their lawful versions at `ℝ`.
-Collections of values are stored as `Tensor Y (Fin n)`: NumLean packs nested tensors flat
-(`HasFlatRepr (Tensor X I) Ks (nI * nX)`), so `Tensor (Tensor R J) (Fin n)` is one packed array and
-scalar and vector data share one representation.
+**Specifications** are stated at `ℝ` on a generic `X` (settled 1): with `rnorm` and the law
+hypotheses it needs (`hsmul`, …), or with `norm₂` over `AdjointSpace` for the Krylov methods;
+never with Mathlib's `‖·‖`, which is the max norm on a product. `ℝ^[I]` is an instance of every
+statement. `Theory/` stays Mathlib-only; it is reached through `WithLp 2 X` inside `Internal/Spec`
+only.
+
+**Storage of collections.** `Y^[n]` (`Tensor Y (Fin n)`): NumLean packs nested tensors flat
+(`HasFlatRepr (Tensor X I) Ks (nI * nX)`), so scalar and vector data share one representation;
+or `Array X` where the elements are general states: the Krylov bases and the L-BFGS history.
+
+The earlier design had a local class `ValueOps Y R` for values (Q9, below); the mixins replaced it.
 
 ## 4. Core abstractions
 
@@ -411,7 +421,7 @@ All entry points also have an `…M` version with a callback.
 ## 5. The areas
 
 Signatures below are targets; the plan's planner may adjust binders, but not the structure.
-Binders omitted below are always `{R : Type} {Rs : ℕ → Type} [RealModelOps R Rs]` and
+Binders omitted below are always `{R : Type} {Rs : Type} [RealModelOps R Rs]` and
 `{I : Type} {nI : ℕ} [IndexType I nI]`.
 
 ### 5.1 Dense linear solves (support)
@@ -850,7 +860,8 @@ class LawfulInterp1D (T Y) [Interp1D T ℝ Y] [NormedAddCommGroup Y] [NormedSpac
   integral_eq : ∀ t a b, … → integral t a b = ∫ x in a..b, eval t x
 ```
 
-**Methods** (1D, data values `Y` with `[ValueOps Y R]`):
+**Methods** (1D, data values `Y` with `[ValueOps Y R]`; the built API uses the mixins of §3 plus
+`HasDefaultFlatRepr Y` for the tables):
 
 | Interpolant | Data | Notes |
 |---|---|---|
@@ -887,6 +898,7 @@ structure KronrodRule (R : Type) (n : ℕ) where
   nodes : R^[2*n+1]
   kWeights : R^[2*n+1]
   gWeights : R^[n]
+-- built API: the mixins of §3 (`[AddGroupOps Y] [SMul R Y]`) instead of `[ValueOps Y R]`
 def Rule.apply [ValueOps Y R] (r : Rule R n) (f : R → Y) (a b : R) : Y      -- affine transport
 def Rule.applyBatch (r : Rule R n) (fb : R^[n] → Tensor R (Fin n × J)) …    -- batched integrand
 def gaussLegendre (n : ℕ) (opts : ZeroOptions R := {}) : Rule R n   -- nodes by Newton on the three-term recurrence
@@ -1525,7 +1537,8 @@ standard in ODEs); document the factor-2 difference from QuadGK's `max`.
 separate structures (`DiffObjective extends Objective`): the requirement is in the type, no run-time
 "gradient missing" failure, and `Lawful` predicates attach to exactly what exists.
 
-**Q9. Value types for quadrature/interpolation.** Integrands and interpolated data are `R` or
+**Q9. Value types for quadrature/interpolation.** *Superseded: `ValueOps` was replaced by NumLean's
+mixins, see §3.* Integrands and interpolated data are `R` or
 `Tensor R J`. Options: (a) everything over `Tensor R J` (scalar = `J := Unit`, rank-0 tensors exist
 since NumLean's FMM-gaps Phase 3) – one code path, but an allocation per scalar evaluation;
 (b) a tiny `ValueOps Y R` class with two instances and a lawful class at `ℝ`.
