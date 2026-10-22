@@ -15,7 +15,9 @@ public import SciLeanReborn.Interpolation.Internal.Theory.Lagrange
 
 The cubic `hermite a b ya yb da db` with values `ya`, `yb` and derivatives `da`, `db` at `a`, `b`,
 in the basis `hermite00, hermite01, hermite10, hermite11` of the unit interval. It is the dense
-output of the ODE solvers. Everything is over a real normed space `E`. Mathlib only: no NumLean.
+output of the ODE solvers. The definition and the pointwise lemmas that only use `+` and `•` (`hermite_left`, `hermite_right`,
+`hermite_sub_hermite`) are over a real vector space `E`; the rest is over a real normed space.
+Mathlib only: no NumLean.
 
 * `hermite00`, `hermite01`, `hermite10`, `hermite11`: the basis on `[0, 1]`.
 * `hermite`: the interpolant on `[a, b]`.
@@ -63,7 +65,7 @@ def hermite11 (s : ℝ) : ℝ := s ^ 2 * (s - 1)
 
 /-- The cubic on `[a, b]` with values `ya`, `yb` and derivatives `da`, `db` at `a`, `b`, written in
 the Hermite basis of `s = (t − a) / (b − a)`. Proof: n/a (definition). -/
-noncomputable def hermite {E : Type*} [NormedAddCommGroup E] [NormedSpace ℝ E]
+noncomputable def hermite {E : Type*} [AddCommGroup E] [Module ℝ E]
     (a b : ℝ) (ya yb da db : E) (t : ℝ) : E :=
   let h := b - a
   let s := (t - a) / h
@@ -103,9 +105,9 @@ theorem abs_hermite11_le {s : ℝ} (hs : s ∈ Set.Icc (0 : ℝ) 1) : |hermite11
 
 end Basis
 
-section Interpolant
+section Algebraic
 
-variable {E : Type*} [NormedAddCommGroup E] [NormedSpace ℝ E]
+variable {E : Type*} [AddCommGroup E] [Module ℝ E]
 
 /-- The interpolant takes the value `ya` at `a`. Proof: routine (`s = 0`, unfold and simplify). -/
 theorem hermite_left {a b : ℝ} (_hab : a ≠ b) (ya yb da db : E) :
@@ -118,6 +120,20 @@ theorem hermite_right {a b : ℝ} (hab : a ≠ b) (ya yb da db : E) :
   have h : b - a ≠ 0 := sub_ne_zero.mpr hab.symm
   simp [hermite, hermite00, hermite01, hermite10, hermite11, div_self h]
   norm_num
+
+/-- `hermite` is affine in the data: the difference of two interpolants is the interpolant of the
+differences. Proof: routine (`smul_sub` and `ring`-style regrouping). -/
+theorem hermite_sub_hermite (a b : ℝ) (xa xb dxa dxb ya yb da db : E) (t : ℝ) :
+    hermite a b xa xb dxa dxb t - hermite a b ya yb da db t =
+      hermite a b (xa - ya) (xb - yb) (dxa - da) (dxb - db) t := by
+  simp only [hermite, smul_sub]
+  abel
+
+end Algebraic
+
+section Interpolant
+
+variable {E : Type*} [NormedAddCommGroup E] [NormedSpace ℝ E]
 
 /-- The derivative of `hermite00`. Proof: routine (product and power rules). -/
 private theorem hasDerivAt_hermite00 (s : ℝ) :
@@ -192,14 +208,6 @@ theorem hasDerivAt_hermite_right {a b : ℝ} (hab : a ≠ b) (ya yb da db : E) :
 theorem apply_hermite (φ : E →L[ℝ] ℝ) (a b : ℝ) (ya yb da db : E) (t : ℝ) :
     φ (hermite a b ya yb da db t) = hermite a b (φ ya) (φ yb) (φ da) (φ db) t := by
   simp [hermite]
-
-/-- `hermite` is affine in the data: the difference of two interpolants is the interpolant of the
-differences. Proof: routine (`smul_sub` and `ring`-style regrouping). -/
-theorem hermite_sub_hermite (a b : ℝ) (xa xb dxa dxb ya yb da db : E) (t : ℝ) :
-    hermite a b xa xb dxa dxb t - hermite a b ya yb da db t =
-      hermite a b (xa - ya) (xb - yb) (dxa - da) (dxb - db) t := by
-  simp only [hermite, smul_sub]
-  abel
 
 /-- For `a < b` and `t ∈ [a, b]` the interpolants of two data sets differ by at most the larger
 value error plus `(b − a) * 4 / 27` times the sum of the derivative errors. Proof: routine (the

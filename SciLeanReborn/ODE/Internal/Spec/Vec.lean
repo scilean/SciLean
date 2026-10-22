@@ -51,6 +51,12 @@ instance : LawfulCopyInto (ℝ^[I]) where
 theorem copyInto_eq (x dst : ℝ^[I]) : CopyInto.copyInto x dst = x :=
   LawfulCopyInto.copyInto_eq x dst
 
+/-- At a general state `X` with the Mathlib structure and a lawful `Axpy ℝ X`, `Axpy.axpy` is
+`y + a • x`. Proof: routine (`LawfulAxpy.axpy_eq`, `add_comm`). -/
+theorem axpy_eq_add_smul {X : Type} [AddCommGroup X] [Module ℝ X] [Axpy ℝ X] [LawfulAxpy ℝ X]
+    (a : ℝ) (x y : X) : Axpy.axpy a x y = y + a • x :=
+  (LawfulAxpy.axpy_eq a x y).trans (add_comm _ _)
+
 /-- The copy by value is lawful: `copyInto x dst = x` by `rfl`. -/
 theorem copyByValue_lawful (X : Type) : @LawfulCopyInto X Impl.ODE.copyByValue :=
   @LawfulCopyInto.mk X Impl.ODE.copyByValue fun _ _ => rfl

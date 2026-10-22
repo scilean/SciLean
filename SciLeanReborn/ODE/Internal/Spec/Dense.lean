@@ -8,7 +8,8 @@ public import SciLeanReborn.ODE.Internal.Theory.Hermite
 /-!
 # Spec: dense output at `ℝ`
 
-`Impl.ODE.hermite` is `Theory.ODE.hermite` (`hermite_eq`). The binary search `Impl.ODE.findStep`
+`Impl.ODE.hermite` is `Theory.ODE.hermite` (`hermite_eq`), for a general state `X` with the Mathlib
+structure and a lawful `Axpy ℝ X`. The binary search `Impl.ODE.findStep`
 on times that are strictly monotone in a direction `d = ±1` returns a piece `i ≤ n − 2` with
 `d tᵢ ≤ d t` (or `i = 0`) and `d t < d tᵢ₊₁` (or `i = n − 2`) (`findStep_spec`, by the window
 invariant of the loop, as `Spec.Interp.findIntervalLoop_eq`). So `Result.eval` is the Theory
@@ -36,11 +37,11 @@ open SciLeanReborn.Impl.LinearAlgebra (rle)
 
 section Hermite
 
-variable {I : Type} {nI : ℕ} [IndexType I nI]
+variable {X : Type} [AddCommGroup X] [Module ℝ X] [Axpy ℝ X] [LawfulAxpy ℝ X]
 
 /-- At `ℝ`, `Impl.ODE.hermite` is `Theory.ODE.hermite`. Proof: routine (`axpy_eq` four times, and
 the factored basis of the Impl is the basis of the Theory by `ring`). -/
-theorem hermite_eq (ta tb : ℝ) (xa xb dxa dxb : ℝ^[I]) (t : ℝ) :
+theorem hermite_eq (ta tb : ℝ) (xa xb dxa dxb : X) (t : ℝ) :
     Impl.ODE.hermite ta tb xa xb dxa dxb t = Theory.ODE.hermite ta tb xa xb dxa dxb t := by
   have e00 : (1 + 2 * ((t - ta) / (tb - ta))) * ((1 - (t - ta) / (tb - ta)) *
       (1 - (t - ta) / (tb - ta))) = Theory.ODE.hermite00 ((t - ta) / (tb - ta)) := by
@@ -54,7 +55,7 @@ theorem hermite_eq (ta tb : ℝ) (xa xb dxa dxb : ℝ^[I]) (t : ℝ) :
   have e11 : ((t - ta) / (tb - ta) * ((t - ta) / (tb - ta))) * ((t - ta) / (tb - ta) - 1) =
       Theory.ODE.hermite11 ((t - ta) / (tb - ta)) := by
     simp only [Theory.ODE.hermite11]; ring
-  simp only [Impl.ODE.hermite, Theory.ODE.hermite, axpy_eq, e00, e01, e10, e11]
+  simp only [Impl.ODE.hermite, Theory.ODE.hermite, axpy_eq_add_smul, e00, e01, e10, e11]
 
 end Hermite
 
@@ -174,11 +175,11 @@ end Search
 
 section Eval
 
-variable {I : Type} {nI : ℕ} [IndexType I nI]
+variable {X : Type} [AddCommGroup X] [Module ℝ X] [Axpy ℝ X] [LawfulAxpy ℝ X]
 
 /-- On a result with `2 ≤ n` points, `Result.eval` is the Theory Hermite interpolant of the piece
 `j = findStep ts t`. Proof: routine (unfold, `getD` in range, `hermite_eq`). -/
-theorem eval_eq_findStep (r : Result ℝ (ℝ^[I])) (hxs : r.xs.size = r.ts.size)
+theorem eval_eq_findStep [Inhabited X] (r : Result ℝ X) (hxs : r.xs.size = r.ts.size)
     (hdxs : r.dxs.size = r.ts.size) (hn : 2 ≤ r.ts.size) (t : ℝ)
     (hj : Impl.ODE.findStep r.ts t ≤ r.ts.size - 2) :
     Impl.ODE.Result.eval r t =
@@ -198,7 +199,7 @@ At a shared node the neighbouring piece gives the same value (`hermite_left`, `h
 Proof: routine (`findStep_spec` and the monotonicity of the times give `findStep = i`, or `i + 1`
 with `t = tᵢ₊₁`; then the value is that of the neighbouring piece at its left end, which is
 `xᵢ₊₁`, as is the value of piece `i` at its right end). -/
-theorem eval_eq_hermite (r : Result ℝ (ℝ^[I])) (d : ℝ) (hd : d = 1 ∨ d = -1)
+theorem eval_eq_hermite [Inhabited X] (r : Result ℝ X) (d : ℝ) (hd : d = 1 ∨ d = -1)
     (hxs : r.xs.size = r.ts.size) (hdxs : r.dxs.size = r.ts.size)
     (hts : ∀ i, i + 1 < r.ts.size → 0 < d * (r.ts[i + 1]! - r.ts[i]!))
     {i : ℕ} (hi : i + 1 < r.ts.size) {t : ℝ} (ht : t ∈ Set.uIcc r.ts[i]! r.ts[i + 1]!) :
@@ -247,7 +248,7 @@ theorem eval_eq_hermite (r : Result ℝ (ℝ^[I])) (d : ℝ) (hd : d = 1 ∨ d =
 `Result.eval r tᵢ = xᵢ` for every `i < n`, also for a one-point result. Proof: routine (a point has
 a piece on its left or on its right; `eval_eq_hermite`, `hermite_left`, `hermite_right`; one point:
 `Result.eval` reads `xs[0]`). -/
-theorem eval_node (r : Result ℝ (ℝ^[I])) (d : ℝ) (hd : d = 1 ∨ d = -1)
+theorem eval_node [Inhabited X] (r : Result ℝ X) (d : ℝ) (hd : d = 1 ∨ d = -1)
     (hxs : r.xs.size = r.ts.size) (hdxs : r.dxs.size = r.ts.size)
     (hts : ∀ i, i + 1 < r.ts.size → 0 < d * (r.ts[i + 1]! - r.ts[i]!))
     {i : ℕ} (hi : i < r.ts.size) : Impl.ODE.Result.eval r r.ts[i]! = r.xs[i]! := by

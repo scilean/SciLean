@@ -650,6 +650,26 @@ and 10000 steps +4 kB; adaptive 464 steps +4 kB and 4812 steps +4 kB; storing co
   3.26 / 2.58 / 3.25 (3.62), `ode.explicit.vdp` 1.43 / 1.44 / 1.78 (2.08), `ode.explicit.decay`
   0.264 / 0.220 / 0.265 (0.290), `ode.explicit.heat` 946 / 859 / 991 (984); `evals` and errors
   unchanged, so the storing `solve` rows pay nothing measurable for the copies by value.
+- **Spec at a general `X`: the recipe (s9).** The one-step and fixed-step statements are stated at
+  `R := ℝ` and `{X : Type}` with
+  `[AddCommGroup X] [Module ℝ X] [Axpy ℝ X] [LawfulAxpy ℝ X]`, plus `[Inhabited X]` where
+  `xs[n]!` is read (`solveFixed_eq_iterate`) and `[CopyInto X] [LawfulCopyInto X]` for the in-place
+  and final-state solvers (`solveFixedFinal_eq`; `solveFixedFinalInPlace_eq` is at a general `R` and
+  `X` with `[CopyInto X]` only). NumLean's priority-50 `AddCommGroup` bridge gives the library's
+  `AddGroupOps X` and `Module ℝ X` its `SMul ℝ X`. The kernel lemmas (`Spec/Step.lean`,
+  `Spec/Fixed.lean` but `solveFixed_error_le`, `Spec/Dense.lean` `hermite_eq`, `eval_eq_findStep`,
+  `eval_eq_hermite`, `eval_node`) use `Spec.ODE.axpy_eq_add_smul` (`Axpy.axpy a x y = y + a • x`,
+  from `LawfulAxpy.axpy_eq`) in place of the `ℝ^[I]`-only `axpy_eq`, and `LawfulCopyInto.copyInto_eq`.
+  `Theory.ODE.hermite`, `hermite_left`, `hermite_right` and `hermite_sub_hermite` are over
+  `[AddCommGroup E] [Module ℝ E]` (the rest of `Theory/Hermite.lean` stays normed); `Theory.ODE.rkStep`
+  was already algebraic. The adaptive statements, `solveFixed_error_le` and the dense-output error
+  bound stay at `ℝ^[I]` (they measure a norm; the `rnorm` step is next). Findings: the library's
+  instances at `ℝ^[I]`, `ℝ^[I] × ℝ^[J]` and `ℝ^[I, J]` meet the general statements by plain
+  unification (the 33 `example`s of `ODEGeneral.lean` restate each statement at those types and prove
+  it from the general one, with no `with_reducible` workaround and no new `abbrev` like `axpyInst`);
+  `Spec/Attempt.lean`, `Spec/Adaptive.lean` and the FinDiff `SSP.lean`/`Harten.lean` needed no
+  change. At `ℂ^[I]` there is no `Axpy ℝ (ℂ^[I])`, so the statements do not apply. The eleven
+  statements depend only on `propext`, `Classical.choice`, `Quot.sound` (`#guard_msgs`).
 
 ## Phase 5: Implicit ODE skeleton, Newton–Krylov, FD JVP on `X`
 

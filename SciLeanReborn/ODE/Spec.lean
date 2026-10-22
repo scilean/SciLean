@@ -41,39 +41,48 @@ variable {I : Type} {nI : ℕ} [IndexType I nI]
 /-! ## Specification
 
 The statements are at `R := ℝ`, except `solveFinalInPlace_eq`, `solveFixedFinalInPlace_eq` and
-`solveUntilFinalInPlace_eq`, which hold at a general `R`. `ℝ^[I]` carries Mathlib's Euclidean
-norm. -/
+`solveUntilFinalInPlace_eq`, which hold at a general `R`. The statements about the one-step map and
+the fixed-step solvers (`step_eq` … `step_polynomial`, `solveFixed_eq_iterate`, `solveFixed_sizes`,
+`solveFixedFinal_eq`) are at a general state `X` with `[AddCommGroup X] [Module ℝ X] [Axpy ℝ X]
+[LawfulAxpy ℝ X]` (and `[CopyInto X] [LawfulCopyInto X]` for the final-state solver);
+`solveFixedFinalInPlace_eq` is at a general `X` with `[CopyInto X]`. The others, which measure a
+norm or use the adaptive solvers, stay at `ℝ^[I]`, which carries Mathlib's Euclidean norm. -/
+
+section GeneralState
+
+variable {X : Type} [AddCommGroup X] [Module ℝ X] [Axpy ℝ X] [LawfulAxpy ℝ X]
 
 /-- The one-step map is the Butcher formula of `method.tableau`, which `step` reads only for
 `j < i` (a `custom` tableau may have other nonzero entries); the stage vector `k` is then unique.
 Proof: routine. -/
-theorem step_eq (method : Method ℝ) (f : ℝ → ℝ^[I] → ℝ^[I]) (t h : ℝ) (x : ℝ^[I]) :
-    ∃ k : Fin method.stages → ℝ^[I],
+theorem step_eq (method : Method ℝ) (f : ℝ → X → X) (t h : ℝ) (x : X) :
+    ∃ k : Fin method.stages → X,
       (∀ i, k i = f (t + method.tableau.c[i] * h)
         (x + h • ∑ j ∈ Finset.univ.filter (· < i), method.tableau.a[i, j] • k j)) ∧
       step method f t h x = x + h • ∑ i, method.tableau.b[i] • k i :=
   Spec.ODE.step_eq method f t h x
 
 /-- The one-step formulas of the named methods. Proof: routine. -/
-theorem step_euler (f : ℝ → ℝ^[I] → ℝ^[I]) (t h : ℝ) (x : ℝ^[I]) :
+theorem step_euler (f : ℝ → X → X) (t h : ℝ) (x : X) :
     step (.euler : Method ℝ) f t h x = x + h • f t x :=
   Spec.ODE.step_euler f t h x
 
-theorem step_midpoint (f : ℝ → ℝ^[I] → ℝ^[I]) (t h : ℝ) (x : ℝ^[I]) :
+theorem step_midpoint (f : ℝ → X → X) (t h : ℝ) (x : X) :
     step (.midpoint : Method ℝ) f t h x = x + h • f (t + h / 2) (x + (h / 2) • f t x) :=
   Spec.ODE.step_midpoint f t h x
 
-theorem step_heun (f : ℝ → ℝ^[I] → ℝ^[I]) (t h : ℝ) (x : ℝ^[I]) :
+theorem step_heun (f : ℝ → X → X) (t h : ℝ) (x : X) :
     step (.heun : Method ℝ) f t h x = x + (h / 2) • (f t x + f (t + h) (x + h • f t x)) :=
   Spec.ODE.step_heun f t h x
 
-theorem step_ralston (f : ℝ → ℝ^[I] → ℝ^[I]) (t h : ℝ) (x : ℝ^[I]) :
+theorem step_ralston (f : ℝ → X → X) (t h : ℝ) (x : X) :
     step (.ralston : Method ℝ) f t h x =
       x + h • ((1 / 4 : ℝ) • f t x +
         (3 / 4 : ℝ) • f (t + 2 * h / 3) (x + (2 * h / 3) • f t x)) :=
   Spec.ODE.step_ralston f t h x
 
-theorem step_heunEuler (f : ℝ → ℝ^[I] → ℝ^[I]) (t h : ℝ) (x : ℝ^[I]) :
+omit [Module ℝ X] [LawfulAxpy ℝ X] in
+theorem step_heunEuler (f : ℝ → X → X) (t h : ℝ) (x : X) :
     step (.heunEuler : Method ℝ) f t h x = step (.heun : Method ℝ) f t h x :=
   Spec.ODE.step_heunEuler f t h x
 
@@ -86,11 +95,13 @@ Proof: routine. -/
 theorem step_polynomial (method : Method ℝ)
     (hord : ∀ k : ℕ, 1 ≤ k → k ≤ method.order →
       ∑ i : Fin method.stages, method.tableau.b[i] * method.tableau.c[i] ^ (k - 1) = 1 / k)
-    (a : Fin method.order → ℝ^[I]) (t h : ℝ) :
+    (a : Fin method.order → X) (t h : ℝ) :
     step method (fun s _ => ∑ k : Fin method.order, s ^ (k : ℕ) • a k) t h
         (∑ k : Fin method.order, (t ^ ((k : ℕ) + 1) / ((k : ℕ) + 1)) • a k) =
       ∑ k : Fin method.order, ((t + h) ^ ((k : ℕ) + 1) / ((k : ℕ) + 1)) • a k :=
   Spec.ODE.step_polynomial method hord a t h
+
+end GeneralState
 
 /-- The conditions `hord` of `step_polynomial` hold for the named methods with rational
 coefficients (all but `tsit5` and `custom`; `tsit5` has decimal coefficients that satisfy them only
@@ -159,23 +170,29 @@ theorem solve_tendsto (method : Method ℝ) (f : ℝ → ℝ^[I] → ℝ^[I])
         (solve f t0 t1 (y t0) method { cfg with rtol, atol, maxSteps }).status = .success ∧
         ‖(solve f t0 t1 (y t0) method { cfg with rtol, atol, maxSteps }).x - y t1‖ < ε := sorry
 
+section GeneralState
+
+variable {X : Type} [AddCommGroup X] [Module ℝ X] [Axpy ℝ X] [LawfulAxpy ℝ X]
+
 /-- `solveFixed` is the `steps`-fold iterate of `step` on the grid `tₙ = t0 + n h`, `h = (t1 − t0) /
 steps`: `ts[n]! = t0 + n h` and `xs[n]!` is the `n`-th iterate from `x0`, for `n ≤ steps`; it ends
 at `t1` with `x = xs[steps]!` and status `.success`. Proof: planned (induction on `n`). -/
-theorem solveFixed_eq_iterate (f : ℝ → ℝ^[I] → ℝ^[I]) (t0 t1 : ℝ) (x0 : ℝ^[I]) (steps : ℕ)
-    (method : Method ℝ) (hsteps : 0 < steps) (r : Result ℝ (ℝ^[I]))
+theorem solveFixed_eq_iterate [Inhabited X] (f : ℝ → X → X) (t0 t1 : ℝ) (x0 : X) (steps : ℕ)
+    (method : Method ℝ) (hsteps : 0 < steps) (r : Result ℝ X)
     (hr : r = solveFixed f t0 t1 x0 steps method) :
     (∀ n, n ≤ steps → r.ts[n]! = t0 + n * ((t1 - t0) / steps) ∧
-      r.xs[n]! = Nat.rec (motive := fun _ => ℝ^[I]) x0
+      r.xs[n]! = Nat.rec (motive := fun _ => X) x0
         (fun k x => step method f (t0 + k * ((t1 - t0) / steps)) ((t1 - t0) / steps) x) n) ∧
     r.t = t1 ∧ r.x = r.xs[steps]! ∧ r.status = .success :=
   Spec.ODE.solveFixed_eq_iterate f t0 t1 x0 steps method hsteps r hr
 
 /-- `ts`, `xs` and `dxs` of `solveFixed` have `steps + 1` entries. Proof: planned. -/
-theorem solveFixed_sizes (f : ℝ → ℝ^[I] → ℝ^[I]) (t0 t1 : ℝ) (x0 : ℝ^[I]) (steps : ℕ)
-    (method : Method ℝ) (r : Result ℝ (ℝ^[I])) (hr : r = solveFixed f t0 t1 x0 steps method) :
+theorem solveFixed_sizes (f : ℝ → X → X) (t0 t1 : ℝ) (x0 : X) (steps : ℕ)
+    (method : Method ℝ) (r : Result ℝ X) (hr : r = solveFixed f t0 t1 x0 steps method) :
     r.ts.size = steps + 1 ∧ r.xs.size = r.ts.size ∧ r.dxs.size = r.ts.size :=
   Spec.ODE.solveFixed_sizes f t0 t1 x0 steps method r hr
+
+end GeneralState
 
 /-- `solve` starts at `(t0, x0)`, and every accepted step is a `step` of the method from the
 previous accepted point that passed the error test; for every status. Proof: planned (loop
@@ -257,8 +274,9 @@ theorem solveFinalInPlace_eq (f : R → R^[I] → R^[I] → R^[I]) (fp : R → R
   rfl
 
 /-- As `solveFinalInPlace_eq`, for `solveFixedFinalInPlace`. Proof: routine. -/
-theorem solveFixedFinalInPlace_eq (f : R → R^[I] → R^[I] → R^[I]) (fp : R → R^[I] → R^[I])
-    (hf : ∀ t x dx, f t x dx = fp t x) (t0 t1 : R) (x0 : R^[I]) (steps : ℕ)
+theorem solveFixedFinalInPlace_eq {X : Type} [AddGroupOps X] [SMul R X] [Axpy R X]
+    [CopyInto X] (f : R → X → X → X) (fp : R → X → X)
+    (hf : ∀ t x dx, f t x dx = fp t x) (t0 t1 : R) (x0 : X) (steps : ℕ)
     (method : Method R) :
     solveFixedFinalInPlace f t0 t1 x0 steps method = solveFixedFinal fp t0 t1 x0 steps method := by
   obtain rfl : f = fun t x _ => fp t x := funext fun t => funext fun x => funext (hf t x)
@@ -282,7 +300,8 @@ theorem solveFinal_eq (f : ℝ → ℝ^[I] → ℝ^[I]) (t0 t1 : ℝ) (x0 : ℝ^
   Spec.ODE.solveFinal_eq f t0 t1 x0 method cfg errNorm
 
 /-- `solveFixedFinal` is `solveFixed` without the arrays. Proof: planned. -/
-theorem solveFixedFinal_eq (f : ℝ → ℝ^[I] → ℝ^[I]) (t0 t1 : ℝ) (x0 : ℝ^[I]) (steps : ℕ)
+theorem solveFixedFinal_eq {X : Type} [AddCommGroup X] [Module ℝ X] [Axpy ℝ X] [LawfulAxpy ℝ X]
+    [CopyInto X] [LawfulCopyInto X] (f : ℝ → X → X) (t0 t1 : ℝ) (x0 : X) (steps : ℕ)
     (method : Method ℝ) :
     solveFixedFinal f t0 t1 x0 steps method = (solveFixed f t0 t1 x0 steps method).final :=
   Spec.ODE.solveFixedFinal_eq f t0 t1 x0 steps method

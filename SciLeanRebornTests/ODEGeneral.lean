@@ -4,6 +4,12 @@ import SciLeanRebornTests.Check
 /-!
 # Explicit ODE on a general state `X` (generalization plan, Phase 4)
 
+The `example`s state the generalized one-step and fixed-step theorems of `ODE/Spec.lean` (`step_eq`
+… `step_polynomial`, `solveFixed_eq_iterate`, `solveFixed_sizes`, `solveFixedFinal_eq`,
+`solveFixedFinalInPlace_eq`) at `ℝ^[I]` (the former statements, derived from the general ones), at
+`ℝ^[I] × ℝ^[J]` and at `ℝ^[I, J]`, with the library's instances, and `#guard_msgs` check their
+axioms (only `propext`, `Classical.choice`, `Quot.sound`).
+
 `run` (called from `Main.lean`) tests the explicit solvers at states that are not `Float^[n]`:
 
 * **A product state, the split oscillator.** `q' = p`, `p' = -Ω² q` with `Ω = diag(1, 2, 3)` at
@@ -201,6 +207,251 @@ example (ψ ψ' e : Complex64^[I]) : Float := errorNorm {} ψ ψ' e
 
 noncomputable example (f : ℝ → ℝ^[I] → ℝ^[I]) (x0 : ℝ^[I]) : Result ℝ (ℝ^[I]) :=
   solve f 0 1 x0
+
+/-! ## The generalized one-step and fixed-step statements
+
+`step_eq` … `step_polynomial`, `solveFixed_eq_iterate`, `solveFixed_sizes`, `solveFixedFinal_eq` and
+`solveFixedFinalInPlace_eq` (`ODE/Spec.lean`) are stated at a general state `X` with
+`[AddCommGroup X] [Module ℝ X] [Axpy ℝ X] [LawfulAxpy ℝ X]` (and `[CopyInto X] [LawfulCopyInto X]`
+for the final-state solver). Each of the `example`s below states one of them at a concrete type,
+with the instances the library finds there, and proves it from the general statement: the former
+`ℝ^[I]` statements, and the applications at `ℝ^[I] × ℝ^[J]` and `ℝ^[I, J]`. At `ℂ^[I]` there is no
+`Axpy ℝ (ℂ^[I])` (NumLean has the real-on-complex `axpy` only at `Complex64`), so the statements
+do not apply there. -/
+
+/-! ### The former `ℝ^[I]` statements -/
+
+example (method : Method ℝ) (f : ℝ → ℝ^[I] → ℝ^[I]) (t h : ℝ) (x : ℝ^[I]) :
+    ∃ k : Fin method.stages → ℝ^[I],
+      (∀ i, k i = f (t + method.tableau.c[i] * h)
+        (x + h • ∑ j ∈ Finset.univ.filter (· < i), method.tableau.a[i, j] • k j)) ∧
+      step method f t h x = x + h • ∑ i, method.tableau.b[i] • k i :=
+  step_eq method f t h x
+example (f : ℝ → ℝ^[I] → ℝ^[I]) (t h : ℝ) (x : ℝ^[I]) :
+    step (.euler : Method ℝ) f t h x = x + h • f t x :=
+  step_euler f t h x
+example (f : ℝ → ℝ^[I] → ℝ^[I]) (t h : ℝ) (x : ℝ^[I]) :
+    step (.midpoint : Method ℝ) f t h x = x + h • f (t + h / 2) (x + (h / 2) • f t x) :=
+  step_midpoint f t h x
+example (f : ℝ → ℝ^[I] → ℝ^[I]) (t h : ℝ) (x : ℝ^[I]) :
+    step (.heun : Method ℝ) f t h x = x + (h / 2) • (f t x + f (t + h) (x + h • f t x)) :=
+  step_heun f t h x
+example (f : ℝ → ℝ^[I] → ℝ^[I]) (t h : ℝ) (x : ℝ^[I]) :
+    step (.ralston : Method ℝ) f t h x =
+      x + h • ((1 / 4 : ℝ) • f t x + (3 / 4 : ℝ) • f (t + 2 * h / 3) (x + (2 * h / 3) • f t x)) :=
+  step_ralston f t h x
+example (f : ℝ → ℝ^[I] → ℝ^[I]) (t h : ℝ) (x : ℝ^[I]) :
+    step (.heunEuler : Method ℝ) f t h x = step (.heun : Method ℝ) f t h x :=
+  step_heunEuler f t h x
+example (method : Method ℝ)
+    (hord : ∀ k : ℕ, 1 ≤ k → k ≤ method.order →
+      ∑ i : Fin method.stages, method.tableau.b[i] * method.tableau.c[i] ^ (k - 1) = 1 / k)
+    (a : Fin method.order → ℝ^[I]) (t h : ℝ) :
+    step method (fun s _ => ∑ k : Fin method.order, s ^ (k : ℕ) • a k) t h
+        (∑ k : Fin method.order, (t ^ ((k : ℕ) + 1) / ((k : ℕ) + 1)) • a k) =
+      ∑ k : Fin method.order, ((t + h) ^ ((k : ℕ) + 1) / ((k : ℕ) + 1)) • a k :=
+  step_polynomial method hord a t h
+example (f : ℝ → ℝ^[I] → ℝ^[I]) (t0 t1 : ℝ) (x0 : ℝ^[I]) (steps : ℕ) (method : Method ℝ)
+    (hsteps : 0 < steps) (r : Result ℝ (ℝ^[I])) (hr : r = solveFixed f t0 t1 x0 steps method) :
+    (∀ n, n ≤ steps → r.ts[n]! = t0 + n * ((t1 - t0) / steps) ∧
+      r.xs[n]! = Nat.rec (motive := fun _ => ℝ^[I]) x0
+        (fun k x => step method f (t0 + k * ((t1 - t0) / steps)) ((t1 - t0) / steps) x) n) ∧
+    r.t = t1 ∧ r.x = r.xs[steps]! ∧ r.status = .success :=
+  solveFixed_eq_iterate f t0 t1 x0 steps method hsteps r hr
+example (f : ℝ → ℝ^[I] → ℝ^[I]) (t0 t1 : ℝ) (x0 : ℝ^[I]) (steps : ℕ) (method : Method ℝ)
+    (r : Result ℝ (ℝ^[I])) (hr : r = solveFixed f t0 t1 x0 steps method) :
+    r.ts.size = steps + 1 ∧ r.xs.size = r.ts.size ∧ r.dxs.size = r.ts.size :=
+  solveFixed_sizes f t0 t1 x0 steps method r hr
+example (f : ℝ → ℝ^[I] → ℝ^[I]) (t0 t1 : ℝ) (x0 : ℝ^[I]) (steps : ℕ) (method : Method ℝ) :
+    solveFixedFinal f t0 t1 x0 steps method = (solveFixed f t0 t1 x0 steps method).final :=
+  solveFixedFinal_eq f t0 t1 x0 steps method
+example (f : ℝ → ℝ^[I] → ℝ^[I] → ℝ^[I]) (fp : ℝ → ℝ^[I] → ℝ^[I]) (hf : ∀ t x dx, f t x dx = fp t x)
+    (t0 t1 : ℝ) (x0 : ℝ^[I]) (steps : ℕ) (method : Method ℝ) :
+    solveFixedFinalInPlace f t0 t1 x0 steps method = solveFixedFinal fp t0 t1 x0 steps method :=
+  solveFixedFinalInPlace_eq f fp hf t0 t1 x0 steps method
+
+/-! ### Products `ℝ^[I] × ℝ^[J]` -/
+
+example (method : Method ℝ) (f : ℝ → ℝ^[I] × ℝ^[J] → ℝ^[I] × ℝ^[J]) (t h : ℝ) (x : ℝ^[I] × ℝ^[J]) :
+    ∃ k : Fin method.stages → ℝ^[I] × ℝ^[J],
+      (∀ i, k i = f (t + method.tableau.c[i] * h)
+        (x + h • ∑ j ∈ Finset.univ.filter (· < i), method.tableau.a[i, j] • k j)) ∧
+      step method f t h x = x + h • ∑ i, method.tableau.b[i] • k i :=
+  step_eq method f t h x
+example (f : ℝ → ℝ^[I] × ℝ^[J] → ℝ^[I] × ℝ^[J]) (t h : ℝ) (x : ℝ^[I] × ℝ^[J]) :
+    step (.euler : Method ℝ) f t h x = x + h • f t x :=
+  step_euler f t h x
+example (f : ℝ → ℝ^[I] × ℝ^[J] → ℝ^[I] × ℝ^[J]) (t h : ℝ) (x : ℝ^[I] × ℝ^[J]) :
+    step (.midpoint : Method ℝ) f t h x = x + h • f (t + h / 2) (x + (h / 2) • f t x) :=
+  step_midpoint f t h x
+example (f : ℝ → ℝ^[I] × ℝ^[J] → ℝ^[I] × ℝ^[J]) (t h : ℝ) (x : ℝ^[I] × ℝ^[J]) :
+    step (.heun : Method ℝ) f t h x = x + (h / 2) • (f t x + f (t + h) (x + h • f t x)) :=
+  step_heun f t h x
+example (f : ℝ → ℝ^[I] × ℝ^[J] → ℝ^[I] × ℝ^[J]) (t h : ℝ) (x : ℝ^[I] × ℝ^[J]) :
+    step (.ralston : Method ℝ) f t h x =
+      x + h • ((1 / 4 : ℝ) • f t x + (3 / 4 : ℝ) • f (t + 2 * h / 3) (x + (2 * h / 3) • f t x)) :=
+  step_ralston f t h x
+example (f : ℝ → ℝ^[I] × ℝ^[J] → ℝ^[I] × ℝ^[J]) (t h : ℝ) (x : ℝ^[I] × ℝ^[J]) :
+    step (.heunEuler : Method ℝ) f t h x = step (.heun : Method ℝ) f t h x :=
+  step_heunEuler f t h x
+example (method : Method ℝ)
+    (hord : ∀ k : ℕ, 1 ≤ k → k ≤ method.order →
+      ∑ i : Fin method.stages, method.tableau.b[i] * method.tableau.c[i] ^ (k - 1) = 1 / k)
+    (a : Fin method.order → ℝ^[I] × ℝ^[J]) (t h : ℝ) :
+    step method (fun s _ => ∑ k : Fin method.order, s ^ (k : ℕ) • a k) t h
+        (∑ k : Fin method.order, (t ^ ((k : ℕ) + 1) / ((k : ℕ) + 1)) • a k) =
+      ∑ k : Fin method.order, ((t + h) ^ ((k : ℕ) + 1) / ((k : ℕ) + 1)) • a k :=
+  step_polynomial method hord a t h
+example (f : ℝ → ℝ^[I] × ℝ^[J] → ℝ^[I] × ℝ^[J]) (t0 t1 : ℝ) (x0 : ℝ^[I] × ℝ^[J]) (steps : ℕ) (method : Method ℝ)
+    (hsteps : 0 < steps) (r : Result ℝ (ℝ^[I] × ℝ^[J])) (hr : r = solveFixed f t0 t1 x0 steps method) :
+    (∀ n, n ≤ steps → r.ts[n]! = t0 + n * ((t1 - t0) / steps) ∧
+      r.xs[n]! = Nat.rec (motive := fun _ => ℝ^[I] × ℝ^[J]) x0
+        (fun k x => step method f (t0 + k * ((t1 - t0) / steps)) ((t1 - t0) / steps) x) n) ∧
+    r.t = t1 ∧ r.x = r.xs[steps]! ∧ r.status = .success :=
+  solveFixed_eq_iterate f t0 t1 x0 steps method hsteps r hr
+example (f : ℝ → ℝ^[I] × ℝ^[J] → ℝ^[I] × ℝ^[J]) (t0 t1 : ℝ) (x0 : ℝ^[I] × ℝ^[J]) (steps : ℕ) (method : Method ℝ)
+    (r : Result ℝ (ℝ^[I] × ℝ^[J])) (hr : r = solveFixed f t0 t1 x0 steps method) :
+    r.ts.size = steps + 1 ∧ r.xs.size = r.ts.size ∧ r.dxs.size = r.ts.size :=
+  solveFixed_sizes f t0 t1 x0 steps method r hr
+example (f : ℝ → ℝ^[I] × ℝ^[J] → ℝ^[I] × ℝ^[J]) (t0 t1 : ℝ) (x0 : ℝ^[I] × ℝ^[J]) (steps : ℕ) (method : Method ℝ) :
+    solveFixedFinal f t0 t1 x0 steps method = (solveFixed f t0 t1 x0 steps method).final :=
+  solveFixedFinal_eq f t0 t1 x0 steps method
+example (f : ℝ → ℝ^[I] × ℝ^[J] → ℝ^[I] × ℝ^[J] → ℝ^[I] × ℝ^[J]) (fp : ℝ → ℝ^[I] × ℝ^[J] → ℝ^[I] × ℝ^[J]) (hf : ∀ t x dx, f t x dx = fp t x)
+    (t0 t1 : ℝ) (x0 : ℝ^[I] × ℝ^[J]) (steps : ℕ) (method : Method ℝ) :
+    solveFixedFinalInPlace f t0 t1 x0 steps method = solveFixedFinal fp t0 t1 x0 steps method :=
+  solveFixedFinalInPlace_eq f fp hf t0 t1 x0 steps method
+
+/-! ### Matrices `ℝ^[I, J]` -/
+
+example (method : Method ℝ) (f : ℝ → ℝ^[I, J] → ℝ^[I, J]) (t h : ℝ) (x : ℝ^[I, J]) :
+    ∃ k : Fin method.stages → ℝ^[I, J],
+      (∀ i, k i = f (t + method.tableau.c[i] * h)
+        (x + h • ∑ j ∈ Finset.univ.filter (· < i), method.tableau.a[i, j] • k j)) ∧
+      step method f t h x = x + h • ∑ i, method.tableau.b[i] • k i :=
+  step_eq method f t h x
+example (f : ℝ → ℝ^[I, J] → ℝ^[I, J]) (t h : ℝ) (x : ℝ^[I, J]) :
+    step (.euler : Method ℝ) f t h x = x + h • f t x :=
+  step_euler f t h x
+example (f : ℝ → ℝ^[I, J] → ℝ^[I, J]) (t h : ℝ) (x : ℝ^[I, J]) :
+    step (.midpoint : Method ℝ) f t h x = x + h • f (t + h / 2) (x + (h / 2) • f t x) :=
+  step_midpoint f t h x
+example (f : ℝ → ℝ^[I, J] → ℝ^[I, J]) (t h : ℝ) (x : ℝ^[I, J]) :
+    step (.heun : Method ℝ) f t h x = x + (h / 2) • (f t x + f (t + h) (x + h • f t x)) :=
+  step_heun f t h x
+example (f : ℝ → ℝ^[I, J] → ℝ^[I, J]) (t h : ℝ) (x : ℝ^[I, J]) :
+    step (.ralston : Method ℝ) f t h x =
+      x + h • ((1 / 4 : ℝ) • f t x + (3 / 4 : ℝ) • f (t + 2 * h / 3) (x + (2 * h / 3) • f t x)) :=
+  step_ralston f t h x
+example (f : ℝ → ℝ^[I, J] → ℝ^[I, J]) (t h : ℝ) (x : ℝ^[I, J]) :
+    step (.heunEuler : Method ℝ) f t h x = step (.heun : Method ℝ) f t h x :=
+  step_heunEuler f t h x
+example (method : Method ℝ)
+    (hord : ∀ k : ℕ, 1 ≤ k → k ≤ method.order →
+      ∑ i : Fin method.stages, method.tableau.b[i] * method.tableau.c[i] ^ (k - 1) = 1 / k)
+    (a : Fin method.order → ℝ^[I, J]) (t h : ℝ) :
+    step method (fun s _ => ∑ k : Fin method.order, s ^ (k : ℕ) • a k) t h
+        (∑ k : Fin method.order, (t ^ ((k : ℕ) + 1) / ((k : ℕ) + 1)) • a k) =
+      ∑ k : Fin method.order, ((t + h) ^ ((k : ℕ) + 1) / ((k : ℕ) + 1)) • a k :=
+  step_polynomial method hord a t h
+example (f : ℝ → ℝ^[I, J] → ℝ^[I, J]) (t0 t1 : ℝ) (x0 : ℝ^[I, J]) (steps : ℕ) (method : Method ℝ)
+    (hsteps : 0 < steps) (r : Result ℝ (ℝ^[I, J])) (hr : r = solveFixed f t0 t1 x0 steps method) :
+    (∀ n, n ≤ steps → r.ts[n]! = t0 + n * ((t1 - t0) / steps) ∧
+      r.xs[n]! = Nat.rec (motive := fun _ => ℝ^[I, J]) x0
+        (fun k x => step method f (t0 + k * ((t1 - t0) / steps)) ((t1 - t0) / steps) x) n) ∧
+    r.t = t1 ∧ r.x = r.xs[steps]! ∧ r.status = .success :=
+  solveFixed_eq_iterate f t0 t1 x0 steps method hsteps r hr
+example (f : ℝ → ℝ^[I, J] → ℝ^[I, J]) (t0 t1 : ℝ) (x0 : ℝ^[I, J]) (steps : ℕ) (method : Method ℝ)
+    (r : Result ℝ (ℝ^[I, J])) (hr : r = solveFixed f t0 t1 x0 steps method) :
+    r.ts.size = steps + 1 ∧ r.xs.size = r.ts.size ∧ r.dxs.size = r.ts.size :=
+  solveFixed_sizes f t0 t1 x0 steps method r hr
+example (f : ℝ → ℝ^[I, J] → ℝ^[I, J]) (t0 t1 : ℝ) (x0 : ℝ^[I, J]) (steps : ℕ) (method : Method ℝ) :
+    solveFixedFinal f t0 t1 x0 steps method = (solveFixed f t0 t1 x0 steps method).final :=
+  solveFixedFinal_eq f t0 t1 x0 steps method
+example (f : ℝ → ℝ^[I, J] → ℝ^[I, J] → ℝ^[I, J]) (fp : ℝ → ℝ^[I, J] → ℝ^[I, J]) (hf : ∀ t x dx, f t x dx = fp t x)
+    (t0 t1 : ℝ) (x0 : ℝ^[I, J]) (steps : ℕ) (method : Method ℝ) :
+    solveFixedFinalInPlace f t0 t1 x0 steps method = solveFixedFinal fp t0 t1 x0 steps method :=
+  solveFixedFinalInPlace_eq f fp hf t0 t1 x0 steps method
+
+/-! ## Axioms of the generalized statements
+
+Only `propext`, `Classical.choice` and `Quot.sound`: no `sorryAx`. -/
+
+/--
+info: 'SciLeanReborn.ODE.step_eq' depends on axioms:
+[propext, Classical.choice, Quot.sound]
+-/
+#guard_msgs (whitespace := lax) in
+#print axioms SciLeanReborn.ODE.step_eq
+
+/--
+info: 'SciLeanReborn.ODE.step_euler' depends on axioms:
+[propext, Classical.choice, Quot.sound]
+-/
+#guard_msgs (whitespace := lax) in
+#print axioms SciLeanReborn.ODE.step_euler
+
+/--
+info: 'SciLeanReborn.ODE.step_midpoint' depends on axioms:
+[propext, Classical.choice, Quot.sound]
+-/
+#guard_msgs (whitespace := lax) in
+#print axioms SciLeanReborn.ODE.step_midpoint
+
+/--
+info: 'SciLeanReborn.ODE.step_heun' depends on axioms:
+[propext, Classical.choice, Quot.sound]
+-/
+#guard_msgs (whitespace := lax) in
+#print axioms SciLeanReborn.ODE.step_heun
+
+/--
+info: 'SciLeanReborn.ODE.step_ralston' depends on axioms:
+[propext, Classical.choice, Quot.sound]
+-/
+#guard_msgs (whitespace := lax) in
+#print axioms SciLeanReborn.ODE.step_ralston
+
+/--
+info: 'SciLeanReborn.ODE.step_heunEuler' depends on axioms:
+[propext, Classical.choice, Quot.sound]
+-/
+#guard_msgs (whitespace := lax) in
+#print axioms SciLeanReborn.ODE.step_heunEuler
+
+/--
+info: 'SciLeanReborn.ODE.step_polynomial' depends on axioms:
+[propext, Classical.choice, Quot.sound]
+-/
+#guard_msgs (whitespace := lax) in
+#print axioms SciLeanReborn.ODE.step_polynomial
+
+/--
+info: 'SciLeanReborn.ODE.solveFixed_eq_iterate' depends on axioms:
+[propext, Classical.choice, Quot.sound]
+-/
+#guard_msgs (whitespace := lax) in
+#print axioms SciLeanReborn.ODE.solveFixed_eq_iterate
+
+/--
+info: 'SciLeanReborn.ODE.solveFixed_sizes' depends on axioms:
+[propext, Classical.choice, Quot.sound]
+-/
+#guard_msgs (whitespace := lax) in
+#print axioms SciLeanReborn.ODE.solveFixed_sizes
+
+/--
+info: 'SciLeanReborn.ODE.solveFixedFinal_eq' depends on axioms:
+[propext, Classical.choice, Quot.sound]
+-/
+#guard_msgs (whitespace := lax) in
+#print axioms SciLeanReborn.ODE.solveFixedFinal_eq
+
+/--
+info: 'SciLeanReborn.ODE.solveFixedFinalInPlace_eq' depends on axioms:
+[propext, Classical.choice, Quot.sound]
+-/
+#guard_msgs (whitespace := lax) in
+#print axioms SciLeanReborn.ODE.solveFixedFinalInPlace_eq
 
 /-! ## Run-time tests -/
 
