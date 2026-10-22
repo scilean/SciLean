@@ -137,14 +137,14 @@ if it ends in `.success` and every accepted step `hᵢ = tᵢ₊₁ − tᵢ` ha
 (`eᵢ₊₁ ≤ (1 + Λ hᵢ) eᵢ + δᵢ`, `∏ⱼ>ᵢ (1 + Λ hⱼ) ≤ e^{Λ (t1 − tᵢ₊₁)}`). Proof: planned (Grönwall). -/
 theorem solve_error_le (f : ℝ → ℝ^[I] → ℝ^[I]) (y : ℝ → ℝ^[I]) (t0 t1 : ℝ) (ht : t0 ≤ t1)
     (hy : ∀ t ∈ Set.Icc t0 t1, HasDerivWithinAt y (f t (y t)) (Set.Icc t0 t1) t)
-    (method : Method ℝ) (cfg : Config ℝ) (r : Result ℝ (ℝ^[I]))
-    (hr : r = solve f t0 t1 (y t0) method cfg) (hsucc : r.status = .success)
+    (method : Method ℝ) (cfg : Config ℝ) (errNorm : ErrorNorm ℝ (ℝ^[I])) (r : Result ℝ (ℝ^[I]))
+    (hr : r = solve f t0 t1 (y t0) method cfg errNorm) (hsucc : r.status = .success)
     (L : NNReal) (hL : ∀ t, LipschitzWith L (f t))
     (hh : ∀ i, i < r.steps → (r.ts[i + 1]! - r.ts[i]!) * L ≤ 1) :
     ‖r.x - y t1‖ ≤ ∑ i ∈ Finset.range r.steps,
       Real.exp (method.incrementLipschitz L * (t1 - r.ts[i + 1]!)) *
         ‖y r.ts[i + 1]! - step method f r.ts[i]! (r.ts[i + 1]! - r.ts[i]!) (y r.ts[i]!)‖ :=
-  Spec.ODE.solve_error_le f y t0 t1 ht hy method cfg r hr hsucc L hL hh
+  Spec.ODE.solve_error_le f y t0 t1 ht hy method cfg errNorm r hr hsucc L hL hh
 
 /-- Convergence of `solve` to the solution `y` (with `y t0 = x0`) of `x' = f t x` as the
 tolerances go to `0` with an unlimited step budget (`maxSteps` is a ℕ, so: large enough) and
@@ -181,48 +181,47 @@ theorem solveFixed_sizes (f : ℝ → ℝ^[I] → ℝ^[I]) (t0 t1 : ℝ) (x0 : �
 previous accepted point that passed the error test; for every status. Proof: planned (loop
 invariant: a step is appended only after its error test passes). -/
 theorem solve_accepted (f : ℝ → ℝ^[I] → ℝ^[I]) (t0 t1 : ℝ) (x0 : ℝ^[I]) (method : Method ℝ)
-    (cfg : Config ℝ) :
-    (solve f t0 t1 x0 method cfg).ts[0]! = t0 ∧ (solve f t0 t1 x0 method cfg).xs[0]! = x0 ∧
-    ∀ i, i + 1 < (solve f t0 t1 x0 method cfg).ts.size →
-      (solve f t0 t1 x0 method cfg).xs[i + 1]! =
-        step method f (solve f t0 t1 x0 method cfg).ts[i]!
-          ((solve f t0 t1 x0 method cfg).ts[i + 1]! - (solve f t0 t1 x0 method cfg).ts[i]!)
-          (solve f t0 t1 x0 method cfg).xs[i]! ∧
-      errorNorm cfg (solve f t0 t1 x0 method cfg).xs[i]! (solve f t0 t1 x0 method cfg).xs[i + 1]!
-        (stepError method f (solve f t0 t1 x0 method cfg).ts[i]!
-          ((solve f t0 t1 x0 method cfg).ts[i + 1]! - (solve f t0 t1 x0 method cfg).ts[i]!)
-          (solve f t0 t1 x0 method cfg).xs[i]!) ≤ 1 :=
-  Spec.ODE.solve_accepted f t0 t1 x0 method cfg
+    (cfg : Config ℝ) (errNorm : ErrorNorm ℝ (ℝ^[I])) :
+    let r := solve f t0 t1 x0 method cfg errNorm
+    r.ts[0]! = t0 ∧ r.xs[0]! = x0 ∧
+    ∀ i, i + 1 < r.ts.size →
+      r.xs[i + 1]! = step method f r.ts[i]! (r.ts[i + 1]! - r.ts[i]!) r.xs[i]! ∧
+      errorNorm cfg r.xs[i]! r.xs[i + 1]!
+        (stepError method f r.ts[i]! (r.ts[i + 1]! - r.ts[i]!) r.xs[i]!) errNorm ≤ 1 :=
+  Spec.ODE.solve_accepted f t0 t1 x0 method cfg errNorm
 
 /-- A `solve` that ends in `.success` ends exactly at `t1`, with the last accepted point. Proof:
 planned. -/
 theorem solve_success_end (f : ℝ → ℝ^[I] → ℝ^[I]) (t0 t1 : ℝ) (x0 : ℝ^[I]) (method : Method ℝ)
-    (cfg : Config ℝ) (r : Result ℝ (ℝ^[I])) (hr : r = solve f t0 t1 x0 method cfg)
-    (hsucc : r.status = .success) : r.t = t1 ∧ r.ts.back! = t1 ∧ r.x = r.xs.back! :=
-  Spec.ODE.solve_success_end f t0 t1 x0 method cfg r hr hsucc
+    (cfg : Config ℝ) (errNorm : ErrorNorm ℝ (ℝ^[I])) (r : Result ℝ (ℝ^[I]))
+    (hr : r = solve f t0 t1 x0 method cfg errNorm) (hsucc : r.status = .success) :
+    r.t = t1 ∧ r.ts.back! = t1 ∧ r.x = r.xs.back! :=
+  Spec.ODE.solve_success_end f t0 t1 x0 method cfg errNorm r hr hsucc
 
 /-- The accepted times start at `t0`, lie between `t0` and `t1` and move strictly towards `t1`;
 for `t0 = t1` there is only `t0`. Proof: planned. -/
 theorem solve_ts_strictMono (f : ℝ → ℝ^[I] → ℝ^[I]) (t0 t1 : ℝ) (x0 : ℝ^[I])
-    (method : Method ℝ) (cfg : Config ℝ) (r : Result ℝ (ℝ^[I]))
-    (hr : r = solve f t0 t1 x0 method cfg) :
+    (method : Method ℝ) (cfg : Config ℝ) (errNorm : ErrorNorm ℝ (ℝ^[I])) (r : Result ℝ (ℝ^[I]))
+    (hr : r = solve f t0 t1 x0 method cfg errNorm) :
     r.ts[0]! = t0 ∧ (∀ i, i < r.ts.size → r.ts[i]! ∈ Set.uIcc t0 t1) ∧
     (∀ i, i + 1 < r.ts.size → 0 < (t1 - t0) * (r.ts[i + 1]! - r.ts[i]!)) ∧
     (t0 = t1 → r.ts.size = 1) :=
-  Spec.ODE.solve_ts_strictMono f t0 t1 x0 method cfg r hr
+  Spec.ODE.solve_ts_strictMono f t0 t1 x0 method cfg errNorm r hr
 
 /-- `ts`, `xs` and `dxs` of `solve` have `steps + 1` entries. Proof: planned. -/
 theorem solve_sizes (f : ℝ → ℝ^[I] → ℝ^[I]) (t0 t1 : ℝ) (x0 : ℝ^[I]) (method : Method ℝ)
-    (cfg : Config ℝ) (r : Result ℝ (ℝ^[I])) (hr : r = solve f t0 t1 x0 method cfg) :
+    (cfg : Config ℝ) (errNorm : ErrorNorm ℝ (ℝ^[I])) (r : Result ℝ (ℝ^[I]))
+    (hr : r = solve f t0 t1 x0 method cfg errNorm) :
     r.ts.size = r.steps + 1 ∧ r.xs.size = r.ts.size ∧ r.dxs.size = r.ts.size :=
-  Spec.ODE.solve_sizes f t0 t1 x0 method cfg r hr
+  Spec.ODE.solve_sizes f t0 t1 x0 method cfg errNorm r hr
 
 /-- Dense output interpolates the accepted states. Proof: routine. -/
 theorem solve_eval_node (f : ℝ → ℝ^[I] → ℝ^[I]) (t0 t1 : ℝ) (x0 : ℝ^[I]) (method : Method ℝ)
-    (cfg : Config ℝ) (i : ℕ) (hi : i < (solve f t0 t1 x0 method cfg).ts.size) :
-    (solve f t0 t1 x0 method cfg).eval (solve f t0 t1 x0 method cfg).ts[i]! =
-      (solve f t0 t1 x0 method cfg).xs[i]! :=
-  Spec.ODE.solve_eval_node f t0 t1 x0 method cfg i hi
+    (cfg : Config ℝ) (errNorm : ErrorNorm ℝ (ℝ^[I])) (i : ℕ)
+    (hi : i < (solve f t0 t1 x0 method cfg errNorm).ts.size) :
+    (solve f t0 t1 x0 method cfg errNorm).eval (solve f t0 t1 x0 method cfg errNorm).ts[i]! =
+      (solve f t0 t1 x0 method cfg errNorm).xs[i]! :=
+  Spec.ODE.solve_eval_node f t0 t1 x0 method cfg errNorm i hi
 
 
 /-- Error of the dense output on a step `[tᵢ, tᵢ₊₁]`, `hᵢ = tᵢ₊₁ − tᵢ`, `eⱼ = ‖xⱼ − y tⱼ‖`, `M4`
@@ -233,8 +232,9 @@ a bound of `‖y⁗‖` there: the node error plus the cubic Hermite remainder,
 Proof: planned (Peano kernel of the Hermite remainder). -/
 theorem solve_eval_error_le (f : ℝ → ℝ^[I] → ℝ^[I]) (y : ℝ → ℝ^[I]) (t0 t1 : ℝ) (ht : t0 ≤ t1)
     (hy : ∀ t ∈ Set.Icc t0 t1, HasDerivWithinAt y (f t (y t)) (Set.Icc t0 t1) t)
-    (method : Method ℝ) (cfg : Config ℝ) (x0 : ℝ^[I]) (r : Result ℝ (ℝ^[I]))
-    (hr : r = solve f t0 t1 x0 method cfg) (L : NNReal) (hL : ∀ t, LipschitzWith L (f t))
+    (method : Method ℝ) (cfg : Config ℝ) (errNorm : ErrorNorm ℝ (ℝ^[I])) (x0 : ℝ^[I])
+    (r : Result ℝ (ℝ^[I])) (hr : r = solve f t0 t1 x0 method cfg errNorm) (L : NNReal)
+    (hL : ∀ t, LipschitzWith L (f t))
     (i : ℕ) (hi : i + 1 < r.ts.size) (hy4 : ContDiffOn ℝ 4 y (Set.Icc r.ts[i]! r.ts[i + 1]!))
     (M4 : ℝ) (hM : ∀ s ∈ Set.Icc r.ts[i]! r.ts[i + 1]!,
       ‖iteratedDerivWithin 4 y (Set.Icc r.ts[i]! r.ts[i + 1]!) s‖ ≤ M4)
@@ -244,14 +244,15 @@ theorem solve_eval_error_le (f : ℝ → ℝ^[I] → ℝ^[I]) (y : ℝ → ℝ^[
       (r.ts[i + 1]! - r.ts[i]!) * (4 / 27) * L *
         (‖r.xs[i]! - y r.ts[i]!‖ + ‖r.xs[i + 1]! - y r.ts[i + 1]!‖) +
       (r.ts[i + 1]! - r.ts[i]!) ^ 4 / 384 * M4 :=
-  Spec.ODE.solve_eval_error_le f y t0 t1 ht hy method cfg x0 r hr L hL i hi hy4 M4 hM t htm
+  Spec.ODE.solve_eval_error_le f y t0 t1 ht hy method cfg errNorm x0 r hr L hL i hi hy4 M4 hM t htm
 
 /-- An in-place right-hand side that ignores `dx` and computes `fp t x` gives `solveFinal fp`.
 Proof: routine (`funext`, then `rfl`). -/
 theorem solveFinalInPlace_eq (f : R → R^[I] → R^[I] → R^[I]) (fp : R → R^[I] → R^[I])
     (hf : ∀ t x dx, f t x dx = fp t x) (t0 t1 : R) (x0 : R^[I]) (method : Method R)
-    (cfg : Config R) :
-    solveFinalInPlace f t0 t1 x0 method cfg = solveFinal fp t0 t1 x0 method cfg := by
+    (cfg : Config R) (errNorm : ErrorNorm R (R^[I])) :
+    solveFinalInPlace f t0 t1 x0 method cfg errNorm =
+      solveFinal fp t0 t1 x0 method cfg errNorm := by
   obtain rfl : f = fun t x _ => fp t x := funext fun t => funext fun x => funext (hf t x)
   rfl
 
@@ -266,8 +267,9 @@ theorem solveFixedFinalInPlace_eq (f : R → R^[I] → R^[I] → R^[I]) (fp : R 
 /-- As `solveFinalInPlace_eq`, for `solveUntilFinalInPlace`. Proof: routine. -/
 theorem solveUntilFinalInPlace_eq (f : R → R^[I] → R^[I] → R^[I]) (fp : R → R^[I] → R^[I])
     (hf : ∀ t x dx, f t x dx = fp t x) (t0 t1 : R) (x0 : R^[I]) (g : R → R^[I] → R)
-    (method : Method R) (cfg : Config R) :
-    solveUntilFinalInPlace f t0 t1 x0 g method cfg = solveUntilFinal fp t0 t1 x0 g method cfg := by
+    (method : Method R) (cfg : Config R) (errNorm : ErrorNorm R (R^[I])) :
+    solveUntilFinalInPlace f t0 t1 x0 g method cfg errNorm =
+      solveUntilFinal fp t0 t1 x0 g method cfg errNorm := by
   obtain rfl : f = fun t x _ => fp t x := funext fun t => funext fun x => funext (hf t x)
   rfl
 
@@ -275,9 +277,9 @@ theorem solveUntilFinalInPlace_eq (f : R → R^[I] → R^[I] → R^[I]) (fp : R 
 (`evals` counts only the calls the integration needs, see `solve`). Proof: planned (the loops
 are the same; the storing one appends to the arrays). -/
 theorem solveFinal_eq (f : ℝ → ℝ^[I] → ℝ^[I]) (t0 t1 : ℝ) (x0 : ℝ^[I]) (method : Method ℝ)
-    (cfg : Config ℝ) :
-    solveFinal f t0 t1 x0 method cfg = (solve f t0 t1 x0 method cfg).final :=
-  Spec.ODE.solveFinal_eq f t0 t1 x0 method cfg
+    (cfg : Config ℝ) (errNorm : ErrorNorm ℝ (ℝ^[I])) :
+    solveFinal f t0 t1 x0 method cfg errNorm = (solve f t0 t1 x0 method cfg errNorm).final :=
+  Spec.ODE.solveFinal_eq f t0 t1 x0 method cfg errNorm
 
 /-- `solveFixedFinal` is `solveFixed` without the arrays. Proof: planned. -/
 theorem solveFixedFinal_eq (f : ℝ → ℝ^[I] → ℝ^[I]) (t0 t1 : ℝ) (x0 : ℝ^[I]) (steps : ℕ)
@@ -287,8 +289,9 @@ theorem solveFixedFinal_eq (f : ℝ → ℝ^[I] → ℝ^[I]) (t0 t1 : ℝ) (x0 :
 
 /-- `solveUntilFinal` is `solveUntil` without the arrays. Proof: planned. -/
 theorem solveUntilFinal_eq (f : ℝ → ℝ^[I] → ℝ^[I]) (t0 t1 : ℝ) (x0 : ℝ^[I])
-    (g : ℝ → ℝ^[I] → ℝ) (method : Method ℝ) (cfg : Config ℝ) :
-    solveUntilFinal f t0 t1 x0 g method cfg = (solveUntil f t0 t1 x0 g method cfg).final :=
-  Spec.ODE.solveUntilFinal_eq f t0 t1 x0 g method cfg
+    (g : ℝ → ℝ^[I] → ℝ) (method : Method ℝ) (cfg : Config ℝ) (errNorm : ErrorNorm ℝ (ℝ^[I])) :
+    solveUntilFinal f t0 t1 x0 g method cfg errNorm =
+      (solveUntil f t0 t1 x0 g method cfg errNorm).final :=
+  Spec.ODE.solveUntilFinal_eq f t0 t1 x0 g method cfg errNorm
 
 end SciLeanReborn.ODE

@@ -842,10 +842,12 @@ def testLotkaVolterraRK4 : IO Unit := do
 def fVdP (_ : Float) (u : Float^[2]) : Float^[2] :=
   ⊞[u[(1 : Fin 2)], (1 - u[(0 : Fin 2)] * u[(0 : Fin 2)]) * u[(1 : Fin 2)] - u[(0 : Fin 2)]]
 
-/-- `Impl.ODE.initialStep` for the out-of-place `f`, with fresh buffers: the value `|h|`. -/
+/-- `Impl.ODE.initialStep` for the out-of-place `f`, with fresh buffers: the value `|h|`, for the
+error norm `errNorm` (default `wrms`). -/
 def initialStepOf (f : Float → Float^[2] → Float^[2]) (cfg : ODE.Config Float) (q : ℕ)
-    (t0 t1 : Float) (x0 : Float^[2]) : Float :=
-  (Impl.ODE.initialStep (fun t x _ => f t x) cfg q t0 t1 x0 (f t0 x0) (0 : Float^[2])
+    (t0 t1 : Float) (x0 : Float^[2])
+    (errNorm : ODE.ErrorNorm Float (Float^[2]) := ODE.ErrorNorm.wrms) : Float :=
+  (Impl.ODE.initialStep (fun t x _ => f t x) cfg errNorm q t0 t1 x0 (f t0 x0) (0 : Float^[2])
     (0 : Float^[2])).1
 
 /-- The pieces of the step size control (`Impl/Control.lean`).
@@ -1187,7 +1189,7 @@ def testSolveFinal : IO Unit := do
   for (name, m, sh) in methods do
     let o ← checkAdaptive s!"{name} maxStep" m sh fTensor 0 10 x0 cfgMax
     expect s!"solveFinal {name} maxStep bounds the reference steps" (o.hs.all (·.abs ≤ 0.05))
-    let e := Impl.ODE.adaptiveSolve fInPlace 0 10 x0 m cfgMax
+    let e := Impl.ODE.adaptiveSolve fInPlace 0 10 x0 m cfgMax ODE.ErrorNorm.wrms
       (fun (acc : Array (Float × Float^[2] × Bool)) t x ks =>
         if hs : 0 < m.stages then acc.push (t, x, eq2 ks[0] (fTensor t x)) else acc)
       #[] Impl.ODE.noEvent ()
@@ -1462,6 +1464,50 @@ def testSolveSciPy : IO Unit := do
     rk23 := [0.1999999906295731], acc23 := 336, rej23 := 5, nfev23 := 1025 } : SciPyRow 1) 1e-9 600
   let a := ODE.solveFinal Examples.lotkaVolterraRhs 0 15 (⊞[10.0, 5.0] : Float^[2]) .dopri5 { rtol := 1e-8, atol := 1e-8 }
   expect "solveFinal = Examples.lotkaVolterra.final" (sameFinal a Examples.lotkaVolterra.final)
+
+/-- The normwise error test `ErrorNorm.normwise` (`rnorm e / (atol + rtol · max (rnorm x)
+(rnorm x'))`, the Euclidean `rnorm` of `Float^[2]`) in `ODE.solve` and in the initial step,
+against the `l2` column of `reference/ode_error_norm.py` (SciPy 1.16.2 `RK45` with the ratio
+replaced; the table of the generalization plan's Q3). `dopri5`, accepted/rejected/`evals`:
+Lotka–Volterra `1e-8` 400/25/2552, defaults 51/13/386, backward `1e-8` 388/20/2450; Van der Pol
+defaults 47/17/386, `1e-6/1e-9` 148/45/1160; the final states agree to `1e-7` (the script prints
+nine digits). The initial steps `select_initial_step` (`rtol = atol = 1e-8` on `[0, 15]`, the
+defaults on `[0, 20]` for Van der Pol, `[15, 0]` backward) are `0.005534465915429862`,
+`0.07944076516659533` and `0.005502393892376133` to `1e-12` (relative). The storing `ODE.solve`
+and `ODE.solveFinal` agree on all of them. -/
+def testNormwise : IO Unit := do
+  let nw : ODE.ErrorNorm Float (Float^[2]) := ODE.ErrorNorm.normwise
+  let lv : ODE.Config Float := { rtol := 1e-8, atol := 1e-8 }
+  let near (name : String) (got want : Float) : IO Unit :=
+    expect s!"normwise initialStep {name}" (Float.abs (got - want) ≤ 1e-12 * Float.abs want)
+      s!"{got} vs {want}"
+  near "Lotka–Volterra" (initialStepOf Examples.lotkaVolterraRhs lv 5 0 15 ⊞[10.0, 5.0] nw)
+    0.005534465915429862
+  near "Van der Pol" (initialStepOf fVdP {} 5 0 20 ⊞[2.0, 0.0] nw) 0.07944076516659533
+  near "Lotka–Volterra backward" (initialStepOf Examples.lotkaVolterraRhs lv 5 15 0 ⊞[10.0, 5.0] nw)
+    0.005502393892376133
+  let rows : List (String × (Float → Float^[2] → Float^[2]) × Float × Float × ODE.Config Float ×
+      ℕ × ℕ × ℕ × List Float) := [
+    ("LV 1e-8", Examples.lotkaVolterraRhs, 0, 15, lv, 400, 25, 2552, [0.713751812, 0.0754077652]),
+    ("LV defaults", Examples.lotkaVolterraRhs, 0, 15, {}, 51, 13, 386, [0.902218537, 0.0650938597]),
+    ("LV backward 1e-8", Examples.lotkaVolterraRhs, 15, 0, lv, 388, 20, 2450,
+      [0.799767789, 0.0630839771]),
+    ("VdP defaults", fVdP, 0, 20, {}, 47, 17, 386, [2.00872125, -0.0301612423]),
+    ("VdP 1e-6/1e-9", fVdP, 0, 20, { rtol := 1e-6, atol := 1e-9 }, 148, 45, 1160,
+      [2.00814939, -0.0425217009])]
+  for (name, f, t0, t1, cfg, acc, rej, nfev, state) in rows do
+    let x0 : Float^[2] := if name.startsWith "VdP" then ⊞[2.0, 0.0] else ⊞[10.0, 5.0]
+    let r := ODE.solveFinal f t0 t1 x0 .dopri5 cfg nw
+    let rejected := (r.evals - 2) / 6 - r.steps
+    let d := maxAbsErr r.x state
+    IO.println s!"normwise {name}: dopri5 steps {r.steps} ({acc}), rejected {rejected} ({rej}), evals {r.evals} ({nfev}), |x - RK45 l2| {sci d}"
+    expect s!"normwise {name} success" (r.status == .success && r.t == t1)
+    expect s!"normwise {name} steps" (r.steps == acc) s!"{r.steps} vs {acc}"
+    expect s!"normwise {name} rejected" (rejected == rej) s!"{rejected} vs {rej}"
+    expect s!"normwise {name} evals" (r.evals == nfev) s!"{r.evals} vs {nfev}"
+    expect s!"normwise {name} state" (d ≤ 1e-7) s!"{d}"
+    let s := ODE.solve f t0 t1 x0 .dopri5 cfg nw
+    expect s!"normwise {name} solve = solveFinal" (sameFinal s.final r)
 
 /-! ## Dense output -/
 
@@ -2397,6 +2443,7 @@ def run : IO Unit := do
   testSolveFinal
   testSolve
   testSolveSciPy
+  testNormwise
   testEval
   testSolveUntil
   testExamples

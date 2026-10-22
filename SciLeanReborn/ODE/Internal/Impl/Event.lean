@@ -30,7 +30,7 @@ method. Otherwise they cost one call of `f` each, into a new buffer; those calls
 namespace SciLeanReborn.Impl.ODE
 
 open NumLean
-open SciLeanReborn.ODE (Method Config Result FinalResult Status)
+open SciLeanReborn.ODE (Method Config Result FinalResult Status ErrorNorm)
 open SciLeanReborn.Impl.LinearAlgebra (req rle)
 
 variable {R : Type} {Rs : Type} [RealModelOps R Rs]
@@ -70,8 +70,9 @@ def eventCheck {s : ℕ} (f : R → R^[I] → R^[I] → R^[I]) (g : R → R^[I] 
 `eventCheck` (flags `reuse = firstStageIsDerivative` and `fsal = isFsal`, as in `adaptiveSolve`)
 and the initial event state `g t0 x0`. -/
 def solveUntilFinalInPlace (f : R → R^[I] → R^[I] → R^[I]) (t0 t1 : R) (x0 : R^[I])
-    (g : R → R^[I] → R) (method : Method R) (cfg : Config R) : FinalResult R (R^[I]) :=
-  solveFinalInPlaceWith f t0 t1 x0 method cfg
+    (g : R → R^[I] → R) (method : Method R) (cfg : Config R) (errNorm : ErrorNorm R (R^[I])) :
+    FinalResult R (R^[I]) :=
+  solveFinalInPlaceWith f t0 t1 x0 method cfg errNorm
     (eventCheck f g (firstStageIsDerivative method.tableau) (isFsal method)) (g t0 x0)
 
 /-- `solve` stopped at the first sign change of `g`: the implementation of `ODE.solveUntil`, whose
@@ -80,8 +81,8 @@ firstStageIsDerivative` and `fsal = isFsal`, as in `adaptiveSolve`) and the init
 `g t0 x0`. At an event the located point is pushed last, with the uncounted `dxs` entry `f tE xE`.
 -/
 def solveUntil (f : R → R^[I] → R^[I]) (t0 t1 : R) (x0 : R^[I]) (g : R → R^[I] → R)
-    (method : Method R) (cfg : Config R) : Result R (R^[I]) :=
-  solveWith f t0 t1 x0 method cfg
+    (method : Method R) (cfg : Config R) (errNorm : ErrorNorm R (R^[I])) : Result R (R^[I]) :=
+  solveWith f t0 t1 x0 method cfg errNorm
     (eventCheck (fun t x _ => f t x) g (firstStageIsDerivative method.tableau) (isFsal method))
     (g t0 x0)
 

@@ -280,13 +280,14 @@ theorem `ODE.solve_eval_node`. Proof: routine (`solve_sizes` and `solve_ts_stric
 hypotheses of `eval_node` with the direction `d = 1` for `t0 ≤ t1` and `-1` otherwise; for
 `t0 = t1` there is one point and the monotonicity is vacuous). -/
 theorem solve_eval_node (f : ℝ → ℝ^[I] → ℝ^[I]) (t0 t1 : ℝ) (x0 : ℝ^[I])
-    (method : SciLeanReborn.ODE.Method ℝ) (cfg : SciLeanReborn.ODE.Config ℝ) (i : ℕ)
-    (hi : i < (Impl.ODE.solve f t0 t1 x0 method cfg).ts.size) :
-    Impl.ODE.Result.eval (Impl.ODE.solve f t0 t1 x0 method cfg)
-        (Impl.ODE.solve f t0 t1 x0 method cfg).ts[i]! =
-      (Impl.ODE.solve f t0 t1 x0 method cfg).xs[i]! := by
-  obtain ⟨hs, hxs, hdxs⟩ := solve_sizes f t0 t1 x0 method cfg _ rfl
-  obtain ⟨-, -, hmono, hone⟩ := solve_ts_strictMono f t0 t1 x0 method cfg _ rfl
+    (method : SciLeanReborn.ODE.Method ℝ) (cfg : SciLeanReborn.ODE.Config ℝ)
+    (errNorm : SciLeanReborn.ODE.ErrorNorm ℝ (ℝ^[I])) (i : ℕ)
+    (hi : i < (Impl.ODE.solve f t0 t1 x0 method cfg errNorm).ts.size) :
+    Impl.ODE.Result.eval (Impl.ODE.solve f t0 t1 x0 method cfg errNorm)
+        (Impl.ODE.solve f t0 t1 x0 method cfg errNorm).ts[i]! =
+      (Impl.ODE.solve f t0 t1 x0 method cfg errNorm).xs[i]! := by
+  obtain ⟨hs, hxs, hdxs⟩ := solve_sizes f t0 t1 x0 method cfg errNorm _ rfl
+  obtain ⟨-, -, hmono, hone⟩ := solve_ts_strictMono f t0 t1 x0 method cfg errNorm _ rfl
   rcases lt_trichotomy t0 t1 with h | h | h
   · refine eval_node _ 1 (Or.inl rfl) hxs hdxs (fun j hj => ?_) hi
     have := hmono j hj
@@ -312,8 +313,9 @@ errors; `HasDerivWithinAt.mono` restricts `hy` to the step; then `Theory.ODE.nor
 theorem solve_eval_error_le (f : ℝ → ℝ^[I] → ℝ^[I])
     (y : ℝ → ℝ^[I]) (t0 t1 : ℝ) (ht : t0 ≤ t1)
     (hy : ∀ t ∈ Set.Icc t0 t1, HasDerivWithinAt y (f t (y t)) (Set.Icc t0 t1) t)
-    (method : SciLeanReborn.ODE.Method ℝ) (cfg : SciLeanReborn.ODE.Config ℝ) (x0 : ℝ^[I])
-    (r : Result ℝ (ℝ^[I])) (hr : r = Impl.ODE.solve f t0 t1 x0 method cfg) (L : NNReal)
+    (method : SciLeanReborn.ODE.Method ℝ) (cfg : SciLeanReborn.ODE.Config ℝ)
+    (errNorm : SciLeanReborn.ODE.ErrorNorm ℝ (ℝ^[I])) (x0 : ℝ^[I])
+    (r : Result ℝ (ℝ^[I])) (hr : r = Impl.ODE.solve f t0 t1 x0 method cfg errNorm) (L : NNReal)
     (hL : ∀ t, LipschitzWith L (f t))
     (i : ℕ) (hi : i + 1 < r.ts.size) (hy4 : ContDiffOn ℝ 4 y (Set.Icc r.ts[i]! r.ts[i + 1]!))
     (M4 : ℝ) (hM : ∀ s ∈ Set.Icc r.ts[i]! r.ts[i + 1]!,
@@ -324,9 +326,9 @@ theorem solve_eval_error_le (f : ℝ → ℝ^[I] → ℝ^[I])
       (r.ts[i + 1]! - r.ts[i]!) * (4 / 27) * L *
         (‖r.xs[i]! - y r.ts[i]!‖ + ‖r.xs[i + 1]! - y r.ts[i + 1]!‖) +
       (r.ts[i + 1]! - r.ts[i]!) ^ 4 / 384 * M4 := by
-  obtain ⟨hs, hxs, hdxs⟩ := solve_sizes f t0 t1 x0 method cfg r hr
-  obtain ⟨-, hmem, hmono, hone⟩ := solve_ts_strictMono f t0 t1 x0 method cfg r hr
-  have hdx := solve_dxs f t0 t1 x0 method cfg
+  obtain ⟨hs, hxs, hdxs⟩ := solve_sizes f t0 t1 x0 method cfg errNorm r hr
+  obtain ⟨-, hmem, hmono, hone⟩ := solve_ts_strictMono f t0 t1 x0 method cfg errNorm r hr
+  have hdx := solve_dxs f t0 t1 x0 method cfg errNorm
   rw [← hr] at hdx
   have hlt : t0 < t1 := by
     rcases ht.lt_or_eq with h | h

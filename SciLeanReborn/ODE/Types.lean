@@ -110,8 +110,8 @@ def Method.tableau : (m : Method R) → Tableau R m.stages
 
 end Method
 
-/-- Tolerances, step bounds and the step budget of `solve`. A step is accepted when the weighted
-RMS error norm (`errorNorm` in the base file) is `≤ 1`; the step size controller has the fixed
+/-- Tolerances, step bounds and the step budget of `solve`. A step is accepted when the
+error norm (`ErrorNorm`) is `≤ 1`; the step size controller has the fixed
 safety factor `0.9` and changes `h` by a factor in `[0.2, 10]`. -/
 structure Config (R : Type) {Rs : Type} [RealModelOps R Rs] where
   /-- Relative tolerance. -/

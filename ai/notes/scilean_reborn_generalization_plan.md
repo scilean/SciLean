@@ -567,6 +567,29 @@ and 10000 steps +4 kB; adaptive 464 steps +4 kB and 4812 steps +4 kB; storing co
   busy machine; evals `33776` and error `4.00e-8` unchanged); `ode.explicit` 3.53 / 2.79 / 2.92 ms
   against 3.62. `getComp` is no slower than `reindex` and `get`, so the loop reads the flat storage
   through `getComp` and no change was needed.
+- **The adaptive solvers take `errNorm` (s4).** `Impl.ODE.initialStep`, `adaptiveLoop`, `adaptiveRun`,
+  `adaptiveSolve`, `solveWith`, `solveFinalInPlaceWith`, `solve`, `solveFinalInPlace`, `solveUntil`
+  and `solveUntilFinalInPlace` take an `errNorm : ErrorNorm R (R^[I])` (right after `cfg` in the
+  internal ones, last in `solve`, `solveFinalInPlace`, `solveUntil`, `solveUntilFinalInPlace`), and
+  test with `errNorm.eval cfg.rtol cfg.atol x xNew e`; `Impl.ODE.errorNorm` is gone. The public
+  `solve`, `solveFinal`, `solveFinalInPlace`, `solveUntil`, `solveUntilFinal` and
+  `solveUntilFinalInPlace` stay at `R^[I]` with the trailing defaulted `errNorm`. `initialStep`
+  computes `d0`, `d1`, `d2` with it, and its zero test `req d1 0 && req d2 0` is now
+  `rle (rmax d1 d2) 0`, the `max d1 d2 ≤ machinePrec` of the `GAP(N18)` comment, the same for
+  nonnegative values; `initialStep_pos` therefore holds for every error norm, with no hypothesis on
+  its sign. The public statements `solve_accepted` (with `errorNorm cfg … errNorm ≤ 1`),
+  `solve_success_end`, `solve_ts_strictMono`, `solve_sizes`, `solve_eval_node`, `solve_error_le`,
+  `solve_eval_error_le`, `solveFinal_eq`, `solveUntilFinal_eq`, `solveFinalInPlace_eq` and
+  `solveUntilFinalInPlace_eq` take `errNorm`; `solve_tendsto` is unchanged (default norm, `sorry`).
+  `testNormwise` reproduces the `l2` column of the Q3 table through `ErrorNorm.normwise`
+  (accepted/rejected/`evals` 400/25/2552, 51/13/386, 388/20/2450, 47/17/386, 148/45/1160 and the
+  three initial steps `0.005534465915429862`, `0.07944076516659533`, `0.005502393892376133`); no
+  mismatch. All other ODE numbers are unchanged. Heat row after s4 (three runs): Lean median
+  929 / 907 / 887 ms against 984 ms, `ode.explicit` 3.48 / 2.86 / 3.40 ms against 3.62 ms,
+  `ode.explicit.vdp` 1.84 / 1.61 / 1.95 ms against 2.08 ms; `evals` and errors unchanged.
+  `testHeatMemory`: buffers per step still zero; the small allocations per step are one more than
+  before s4 (`129` accepted, `126` rejected, from the indirect call of `errNorm.eval`), still below
+  the baseline.
 
 ## Phase 5: Implicit ODE skeleton, Newton–Krylov, FD JVP on `X`
 

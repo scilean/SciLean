@@ -59,9 +59,9 @@ def errorNorm {X : Type} (cfg : Config R) (x x' err : X)
 /-- Adaptive solve of `x' = f t x`, `x t0 = x0` from `t0` to `t1`; `t1 < t0` integrates backwards.
 Steps have the sign of `t1 - t0`; the bounds below are on `|h|`.
 * Initial step `cfg.initStep`, or if it is `0` chosen from the scale of `x0` and `f t0 x0` (one
-  extra `f` call).
-* A step is accepted iff `errorNorm cfg x x' (stepError …) ≤ 1`, `x' = step …`; a rejected step
-  is retried from the same point. The next `h` is `h * clamp (0.9 * err ^ (-1/q)) 0.2 10`, with
+  extra `f` call), with the error norm `errNorm` in place of the norm of the heuristic.
+* A step is accepted iff `errorNorm cfg x x' (stepError …) errNorm ≤ 1`, `x' = step …`; a
+  rejected step is retried from the same point. The next `h` is `h * clamp (0.9 * err ^ (-1/q)) 0.2 10`, with
   `q = p` for a method with an embedded solution and `q = p + 1` for step doubling (`-1/5` for
   `dopri5`, `tsit5`, `rk4`), `p = method.order`; `err = 0` (an exact step) gives the factor `10`
   (not `0 ^ (-1/q) = 0` of ℝ); the factor is `≤ 1` right after a rejection; then `h` is capped by
@@ -75,10 +75,13 @@ Steps have the sign of `t1 - t0`; the bounds below are on `|h|`.
 * `evals` counts the calls of `f` the integration needs: the stages (a stage shared with the next
   step or the `dxs` entry counts once), the initial step choice and the rejected steps. The calls
   made only to fill the last `dxs` entry (the end point of a method that is not FSAL, `x0` when no
-  step is taken) are not counted, so that `solveFinal` reports the same `evals`. -/
+  step is taken) are not counted, so that `solveFinal` reports the same `evals`.
+The error test is `errNorm`, by default the one of the state type (`ErrorNorm.Default`: `wrms` at
+`R^[I]`). -/
 def solve (f : R → R^[I] → R^[I]) (t0 t1 : R) (x0 : R^[I]) (method : Method R := .dopri5)
-    (cfg : Config R := {}) : Result R (R^[I]) :=
-  Impl.ODE.solve f t0 t1 x0 method cfg
+    (cfg : Config R := {})
+    (errNorm : ErrorNorm R (R^[I]) := by exact SciLeanReborn.ODE.ErrorNorm.Default.norm) : Result R (R^[I]) :=
+  Impl.ODE.solve f t0 t1 x0 method cfg errNorm
 
 /-- `steps` equal steps of `h = (t1 - t0) / steps`: `xₙ₊₁ = step method f tₙ h xₙ` with
 `tₙ = t0 + n * h`. The error estimate is not computed; `ts`, `xs`, `dxs` hold every node and the
@@ -97,18 +100,21 @@ event function: `g tᵢ xᵢ ≠ 0` and `g tᵢ xᵢ * g tᵢ₊₁ xᵢ₊₁ �
 `t ↦ g t (r.eval t)` on that step by Brent and stops with status `.event`, the located point being
 the last entry of `ts`/`xs` (and `t`, `x`). `evals` counts as in `solve`, plus the end derivatives
 of the Hermite interpolant used for the location; the `dxs` entry of the located point is not
-counted. -/
+counted. The error test is `errNorm`, as in `solve`. -/
 def solveUntil (f : R → R^[I] → R^[I]) (t0 t1 : R) (x0 : R^[I]) (g : R → R^[I] → R)
-    (method : Method R := .dopri5) (cfg : Config R := {}) : Result R (R^[I]) :=
-  Impl.ODE.solveUntil f t0 t1 x0 g method cfg
+    (method : Method R := .dopri5) (cfg : Config R := {})
+    (errNorm : ErrorNorm R (R^[I]) := by exact SciLeanReborn.ODE.ErrorNorm.Default.norm) : Result R (R^[I]) :=
+  Impl.ODE.solveUntil f t0 t1 x0 g method cfg errNorm
 
 /-- Final-state `solve`: the same step sequence, but only the final time, state, status and the
 counts are returned, in memory `O(state)`. `f t x dx` returns `f t x` written into the scratch
 buffer `dx`, which the solver owns: it allocates its buffers once (one per stage, one for the stage
-argument, one for the error estimate), and `x0` is consumed, so its buffer becomes the state. -/
+argument, one for the error estimate), and `x0` is consumed, so its buffer becomes the state.
+The error test is `errNorm`, as in `solve`. -/
 def solveFinalInPlace (f : R → R^[I] → R^[I] → R^[I]) (t0 t1 : R) (x0 : R^[I])
-    (method : Method R := .dopri5) (cfg : Config R := {}) : FinalResult R (R^[I]) :=
-  Impl.ODE.solveFinalInPlace f t0 t1 x0 method cfg
+    (method : Method R := .dopri5) (cfg : Config R := {})
+    (errNorm : ErrorNorm R (R^[I]) := by exact SciLeanReborn.ODE.ErrorNorm.Default.norm) : FinalResult R (R^[I]) :=
+  Impl.ODE.solveFinalInPlace f t0 t1 x0 method cfg errNorm
 
 /-- Final-state `solveFixed` for an in-place right-hand side: `f t x dx` returns `f t x` written
 into the scratch buffer `dx`, which the solver owns. The buffers (one per stage, one for the stage
@@ -121,17 +127,19 @@ def solveFixedFinalInPlace (f : R → R^[I] → R^[I] → R^[I]) (t0 t1 : R) (x0
 /-- Final-state `solveUntil` for an in-place right-hand side: `f t x dx` returns `f t x` written
 into the scratch buffer `dx`, which the solver owns. The buffers (one per stage, one for the stage
 argument, one for the error estimate) are allocated once and `x0` is consumed, so its buffer
-becomes the state: memory `O(state)`. -/
+becomes the state: memory `O(state)`. The error test is `errNorm`, as in `solve`. -/
 def solveUntilFinalInPlace (f : R → R^[I] → R^[I] → R^[I]) (t0 t1 : R) (x0 : R^[I])
-    (g : R → R^[I] → R) (method : Method R := .dopri5) (cfg : Config R := {}) :
+    (g : R → R^[I] → R) (method : Method R := .dopri5) (cfg : Config R := {})
+    (errNorm : ErrorNorm R (R^[I]) := by exact SciLeanReborn.ODE.ErrorNorm.Default.norm) :
     FinalResult R (R^[I]) :=
-  Impl.ODE.solveUntilFinalInPlace f t0 t1 x0 g method cfg
+  Impl.ODE.solveUntilFinalInPlace f t0 t1 x0 g method cfg errNorm
 
 /-- Final-state `solve` for a pure right-hand side, defined from `solveFinalInPlace` (which
 ignores `dx`): the same step sequence as `solve`, without the arrays. -/
 def solveFinal (f : R → R^[I] → R^[I]) (t0 t1 : R) (x0 : R^[I]) (method : Method R := .dopri5)
-    (cfg : Config R := {}) : FinalResult R (R^[I]) :=
-  solveFinalInPlace (fun t x _ => f t x) t0 t1 x0 method cfg
+    (cfg : Config R := {})
+    (errNorm : ErrorNorm R (R^[I]) := by exact SciLeanReborn.ODE.ErrorNorm.Default.norm) : FinalResult R (R^[I]) :=
+  solveFinalInPlace (fun t x _ => f t x) t0 t1 x0 method cfg errNorm
 
 /-- Final-state `solveFixed`: the same steps as `solveFixed`, without the arrays. -/
 def solveFixedFinal (f : R → R^[I] → R^[I]) (t0 t1 : R) (x0 : R^[I]) (steps : ℕ)
@@ -140,7 +148,8 @@ def solveFixedFinal (f : R → R^[I] → R^[I]) (t0 t1 : R) (x0 : R^[I]) (steps 
 
 /-- Final-state `solveUntil`: the same steps and event as `solveUntil`, without the arrays. -/
 def solveUntilFinal (f : R → R^[I] → R^[I]) (t0 t1 : R) (x0 : R^[I]) (g : R → R^[I] → R)
-    (method : Method R := .dopri5) (cfg : Config R := {}) : FinalResult R (R^[I]) :=
-  solveUntilFinalInPlace (fun t x _ => f t x) t0 t1 x0 g method cfg
+    (method : Method R := .dopri5) (cfg : Config R := {})
+    (errNorm : ErrorNorm R (R^[I]) := by exact SciLeanReborn.ODE.ErrorNorm.Default.norm) : FinalResult R (R^[I]) :=
+  solveUntilFinalInPlace (fun t x _ => f t x) t0 t1 x0 g method cfg errNorm
 
 end SciLeanReborn.ODE

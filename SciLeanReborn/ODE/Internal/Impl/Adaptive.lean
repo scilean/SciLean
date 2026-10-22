@@ -25,7 +25,7 @@ One iteration of `adaptiveLoop` from `(t, x)` with the controller's step size `|
 3. `h = dir · |h|`. If `t + h` reaches or passes `t1` in the direction (`dir · (t + h − t1) ≥ 0`),
    `h = t1 − t` and the step is the last one.
 4. If stage 0 is reused (`c₀ = 0`) and `ks[0]` is stale, `ks[0] := f t x`.
-5. The attempt gives `x'` and the estimate `e`; `err = wrmsNorm cfg.rtol cfg.atol x x' e`.
+5. The attempt gives `x'` and the estimate `e`; `err = errNorm.eval cfg.rtol cfg.atol x x' e`.
 6. Accepted iff `err ≤ 1`. The observer sees `t`, `x` and the stages. `steps + 1`. The new time
    `tNew` is `t1` for the last step and `t + h` otherwise. The event check sees its state, the old
    point `(t, x)`, the new point `(tNew, x')` and the stages of the attempt (so `ks[0] = f t x`
@@ -72,7 +72,7 @@ The loop threads the buffers uniquely, so the steps allocate nothing beyond what
 namespace SciLeanReborn.Impl.ODE
 
 open NumLean
-open SciLeanReborn.ODE (Tableau Method Config Result FinalResult Status)
+open SciLeanReborn.ODE (Tableau Method Config Result FinalResult Status ErrorNorm)
 open SciLeanReborn.Impl.LinearAlgebra (req rle rlt rabs)
 
 variable {R : Type} {Rs : Type} [RealModelOps R Rs]
@@ -142,7 +142,8 @@ def adaptiveLoop {s : ℕ} {α σ ε : Type} (f : R → R^[I] → R^[I] → R^[I
       Vector (R^[I]) s × R^[I] × R^[I] × α)
     (attemptEvals : ℕ) (record : σ → R → R^[I] → Vector (R^[I]) s → σ)
     (check : ε → R → R^[I] → R → R^[I] → Vector (R^[I]) s → EventStep R (R^[I]) ε)
-    (cfg : Config R) (ctl : Controller R) (t1 dir : R) (reuse fsal : Bool) :
+    (cfg : Config R) (errNorm : ErrorNorm R (R^[I])) (ctl : Controller R) (t1 dir : R)
+    (reuse fsal : Bool) :
     (fuel : ℕ) → (t : R) → (x : R^[I]) → (habs : R) → Vector (R^[I]) s → (arg err : R^[I]) → α →
       (fresh rejected : Bool) → (steps evals : ℕ) → σ → ε → AdaptiveEnd R (R^[I]) σ s
   | 0, t, x, _, ks, _, _, _, fresh, _, steps, evals, acc, _ =>
@@ -158,7 +159,7 @@ def adaptiveLoop {s : ℕ} {α σ ε : Type} (f : R → R^[I] → R^[I] → R^[I
         if reuse && !fresh then (evalFirst f t x ks, evals + 1) else (ks, evals)
       let (ks, xNew, err, scratch) := attempt t h x ks arg err scratch
       let evals := evals + attemptEvals
-      let errn : R := wrmsNorm cfg.rtol cfg.atol x xNew err
+      let errn : R := errNorm.eval cfg.rtol cfg.atol x xNew err
       let habs := capStep cfg (rabs h * stepFactor ctl rejected errn)
       if rle errn 1 then
         let acc := record acc t x ks
@@ -173,11 +174,11 @@ def adaptiveLoop {s : ℕ} {α σ ε : Type} (f : R → R^[I] → R^[I] → R^[I
             { result := { t := t1, x := xNew, status := .success, steps, evals }, acc, ks,
               fresh := fsal }
           else
-            adaptiveLoop f attempt attemptEvals record check cfg ctl t1 dir reuse fsal fuel (t + h)
-              xNew habs ks x err scratch fsal false steps evals acc ev
+            adaptiveLoop f attempt attemptEvals record check cfg errNorm ctl t1 dir reuse fsal fuel
+              (t + h) xNew habs ks x err scratch fsal false steps evals acc ev
       else
-        adaptiveLoop f attempt attemptEvals record check cfg ctl t1 dir reuse fsal fuel t x habs ks
-          xNew err scratch reuse true steps evals acc ev
+        adaptiveLoop f attempt attemptEvals record check cfg errNorm ctl t1 dir reuse fsal fuel t x
+          habs ks xNew err scratch reuse true steps evals acc ev
 
 /-- The adaptive solve from `t0 ≠ t1` with the given attempt kernel and observer: chooses the
 initial step and runs `adaptiveLoop` with `cfg.maxSteps` attempts. With `cfg.initStep = 0` it is
@@ -191,20 +192,21 @@ def adaptiveRun {s : ℕ} {α σ ε : Type} (f : R → R^[I] → R^[I] → R^[I]
       Vector (R^[I]) s × R^[I] × R^[I] × α)
     (attemptEvals : ℕ) (record : σ → R → R^[I] → Vector (R^[I]) s → σ)
     (check : ε → R → R^[I] → R → R^[I] → Vector (R^[I]) s → EventStep R (R^[I]) ε)
-    (cfg : Config R) (q : ℕ) (t0 t1 : R) (x0 : R^[I]) (reuse fsal : Bool) (ks : Vector (R^[I]) s)
+    (cfg : Config R) (errNorm : ErrorNorm R (R^[I])) (q : ℕ) (t0 t1 : R) (x0 : R^[I])
+    (reuse fsal : Bool) (ks : Vector (R^[I]) s)
     (arg err : R^[I]) (scratch : α) (acc : σ) (ev : ε) : AdaptiveEnd R (R^[I]) σ s :=
   let ctl : Controller R := Controller.ofOrder q
   let dir : R := stepDir t0 t1
   if req cfg.initStep 0 then
     let ks := evalFirst f t0 x0 ks
     let f0 : R^[I] := if hs : 0 < s then ks[0] else f t0 x0 0
-    let (habs, arg, err) := initialStep f cfg q t0 t1 x0 f0 arg err
-    adaptiveLoop f attempt attemptEvals record check cfg ctl t1 dir reuse fsal cfg.maxSteps t0 x0
-      habs ks arg err scratch reuse false 0 2 acc ev
+    let (habs, arg, err) := initialStep f cfg errNorm q t0 t1 x0 f0 arg err
+    adaptiveLoop f attempt attemptEvals record check cfg errNorm ctl t1 dir reuse fsal
+      cfg.maxSteps t0 x0 habs ks arg err scratch reuse false 0 2 acc ev
   else
     let habs := capStep cfg (rabs cfg.initStep)
-    adaptiveLoop f attempt attemptEvals record check cfg ctl t1 dir reuse fsal cfg.maxSteps t0 x0
-      habs ks arg err scratch false false 0 0 acc ev
+    adaptiveLoop f attempt attemptEvals record check cfg errNorm ctl t1 dir reuse fsal
+      cfg.maxSteps t0 x0 habs ks arg err scratch false false 0 0 acc ev
 
 /-- The calls of `f` per attempt of an embedded pair with `s` stages: `s − 1` when stage 0 is
 reused, else `s`. -/
@@ -230,7 +232,7 @@ the kernel's count of `f` calls) are computed once. The embedded pair is used wh
 has `bHat`, step doubling otherwise. `solveFinalInPlaceWith` runs it with the unit observer and
 `solveWith` with `fixedStore`. -/
 def adaptiveSolve {σ ε : Type} (f : R → R^[I] → R^[I] → R^[I]) (t0 t1 : R) (x0 : R^[I])
-    (method : Method R) (cfg : Config R)
+    (method : Method R) (cfg : Config R) (errNorm : ErrorNorm R (R^[I]))
     (record : σ → R → R^[I] → Vector (R^[I]) method.stages → σ) (acc : σ)
     (check : ε → R → R^[I] → R → R^[I] → Vector (R^[I]) method.stages → EventStep R (R^[I]) ε)
     (ev : ε) : AdaptiveEnd R (R^[I]) σ method.stages :=
@@ -246,26 +248,26 @@ def adaptiveSolve {σ ε : Type} (f : R → R^[I] → R^[I] → R^[I]) (t0 t1 : 
     let attempt := fun (t h : R) (x : R^[I]) ks arg err (u : Unit) =>
       let (ks, xNew, err) := attemptEmbedded tab e f t h x i0 ks arg err
       (ks, xNew, err, u)
-    adaptiveRun f attempt (embeddedEvals method.stages reuse) record check cfg q t0 t1 x0 reuse
-      fsal ks 0 0 () acc ev
+    adaptiveRun f attempt (embeddedEvals method.stages reuse) record check cfg errNorm q t0 t1 x0
+      reuse fsal ks 0 0 () acc ev
   | none =>
     let fac : R := doublingFactor method.order
     let attempt := fun (t h : R) (x : R^[I]) ks arg err (aux : R^[I]) =>
       attemptDoubling tab fac f t h x reuse ks arg err aux
-    adaptiveRun f attempt (doublingEvals method.stages reuse) record check cfg q t0 t1 x0 reuse
-      fsal ks 0 0 (0 : R^[I]) acc ev
+    adaptiveRun f attempt (doublingEvals method.stages reuse) record check cfg errNorm q t0 t1 x0
+      reuse fsal ks 0 0 (0 : R^[I]) acc ev
 
 /-- Final-state adaptive solve for an in-place right-hand side with the event check `check` and
 its initial state `ev0`. `t0 = t1` returns `x0` at `t0` with `.success`, no step and no call (the
 check is not called). Otherwise it is `adaptiveSolve` with the unit observer: the buffers are
 allocated once, `x0` is consumed as the state and the constants are computed once. -/
 def solveFinalInPlaceWith {ε : Type} (f : R → R^[I] → R^[I] → R^[I]) (t0 t1 : R) (x0 : R^[I])
-    (method : Method R) (cfg : Config R)
+    (method : Method R) (cfg : Config R) (errNorm : ErrorNorm R (R^[I]))
     (check : ε → R → R^[I] → R → R^[I] → Vector (R^[I]) method.stages → EventStep R (R^[I]) ε)
     (ev0 : ε) : FinalResult R (R^[I]) :=
   if req t0 t1 then { t := t0, x := x0, status := .success, steps := 0, evals := 0 }
   else
-    (adaptiveSolve f t0 t1 x0 method cfg
+    (adaptiveSolve f t0 t1 x0 method cfg errNorm
       (fun (acc : Unit) (_ : R) (_ : R^[I]) (_ : Vector (R^[I]) method.stages) => acc) ()
       check ev0).result
 
@@ -273,8 +275,9 @@ def solveFinalInPlaceWith {ε : Type} (f : R → R^[I] → R^[I] → R^[I]) (t0 
 `ODE.solveFinalInPlace`, whose docstring is the contract (with the rules of `ODE.solve` and the
 `evals` rule of the module docstring). It is `solveFinalInPlaceWith` with `noEvent`. -/
 def solveFinalInPlace (f : R → R^[I] → R^[I] → R^[I]) (t0 t1 : R) (x0 : R^[I])
-    (method : Method R) (cfg : Config R) : FinalResult R (R^[I]) :=
-  solveFinalInPlaceWith f t0 t1 x0 method cfg noEvent ()
+    (method : Method R) (cfg : Config R) (errNorm : ErrorNorm R (R^[I])) :
+    FinalResult R (R^[I]) :=
+  solveFinalInPlaceWith f t0 t1 x0 method cfg errNorm noEvent ()
 
 /-- Storing adaptive solve with the event check `check` and its initial state `ev0`. It is
 `adaptiveSolve` (the set-up of `solveFinalInPlaceWith`) with the wrapper `fun t x _ => f t x` and
@@ -287,7 +290,7 @@ holds `f t x` (`fresh`: after an FSAL step, where it is the last stage `f (t + h
 `evals`. `t0 = t1` gives `ts = #[t0]`, `xs = #[x0]`, `dxs = #[f t0 x0]` (uncounted), `.success`, no
 step and no call counted (the check is not called). -/
 def solveWith {ε : Type} (f : R → R^[I] → R^[I]) (t0 t1 : R) (x0 : R^[I]) (method : Method R)
-    (cfg : Config R)
+    (cfg : Config R) (errNorm : ErrorNorm R (R^[I]))
     (check : ε → R → R^[I] → R → R^[I] → Vector (R^[I]) method.stages → EventStep R (R^[I]) ε)
     (ev0 : ε) : Result R (R^[I]) :=
   if req t0 t1 then
@@ -296,8 +299,8 @@ def solveWith {ε : Type} (f : R → R^[I] → R^[I]) (t0 t1 : R) (x0 : R^[I]) (
   else
     let useFirst : Bool := firstStageIsDerivative method.tableau
     let init : Array R × Array (R^[I]) × Array (R^[I]) := (#[], #[], #[])
-    let e := adaptiveSolve (fun t x _ => f t x) t0 t1 x0 method cfg (fixedStore f useFirst) init
-      check ev0
+    let e := adaptiveSolve (fun t x _ => f t x) t0 t1 x0 method cfg errNorm (fixedStore f useFirst)
+      init check ev0
     let r := e.result
     let dx : R^[I] :=
       if hs : 0 < method.stages then (if e.fresh then e.ks[0] else f r.t r.x) else f r.t r.x
@@ -306,8 +309,8 @@ def solveWith {ε : Type} (f : R → R^[I] → R^[I]) (t0 t1 : R) (x0 : R^[I]) (
 
 /-- Storing adaptive solve: the implementation of `ODE.solve`, whose docstring is the contract (with
 the `evals` rule of the module docstring). It is `solveWith` with `noEvent`. -/
-def solve (f : R → R^[I] → R^[I]) (t0 t1 : R) (x0 : R^[I]) (method : Method R) (cfg : Config R) :
-    Result R (R^[I]) :=
-  solveWith f t0 t1 x0 method cfg noEvent ()
+def solve (f : R → R^[I] → R^[I]) (t0 t1 : R) (x0 : R^[I]) (method : Method R) (cfg : Config R)
+    (errNorm : ErrorNorm R (R^[I])) : Result R (R^[I]) :=
+  solveWith f t0 t1 x0 method cfg errNorm noEvent ()
 
 end SciLeanReborn.Impl.ODE

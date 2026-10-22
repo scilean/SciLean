@@ -27,7 +27,8 @@ Initial value problems `x' = f t x`, `x t0 = x0` on `[t0, t1]`, states in `R^[I]
 * `step`, `stepError`, `errorNorm`: one step, its error estimate and the acceptance test.
 * `ErrorNorm` (`ODE/ErrorNorm.lean`): the pluggable error norm of that test, `ErrorNorm.wrms`
   (component-wise WRMS, the default for a state with flat storage) and `ErrorNorm.normwise`
-  (`rnorm`-based), chosen by instance search (`ErrorNorm.Default`).
+  (`rnorm`-based), chosen by instance search (`ErrorNorm.Default`); the adaptive solvers take it as
+  their trailing argument `errNorm`.
 * `ODE.Implicit` (skeleton): mass-matrix problems `M x' = f t x` with the implicit methods
   `ImplicitMethod` (θ-method, SDIRK/ESDIRK, BDF) and a stage-solver oracle `StageSolver`; the
   method data (`ImplicitMethod.tableau?`, …), one step `stepImplicit` by simplified Newton,
