@@ -40,7 +40,7 @@ structure CertifiedRule (R : Type) (n : ℕ) {Rs : Type} [RealModelOps R Rs] whe
   status : RuleStatus
 
 /-- Tolerances and limits for `integrate`. Stops when the error estimate is
-`≤ atol + rtol * ‖value‖`. -/
+`≤ atol + rtol * rnorm value`. -/
 structure Config (R : Type) {Rs : Type} [RealModelOps R Rs] where
   /-- Absolute tolerance. -/
   atol : R := 0

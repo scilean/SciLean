@@ -7,14 +7,17 @@ public import SciLeanReborn.LinearAlgebra.Internal.Impl.Scalar
 # Line searches
 
 The three line searches of `Optim.LineSearch` on `φ α = f (x + α • d)`, shared by `minimize` and
-`minimizeNewton`. They are generic in the output type `O` of the oracle (`R × R^[I]` for
-`minimize`, `R × R^[I] × R^[I, I]` for `minimizeNewton`), with projections `val` to the value and
-`grad` to the gradient. The inputs are the oracle, the point `x`, the direction `d`, the oracle
+`minimizeNewton`. They are generic in the output type `O` of the oracle (`R × X` for
+`minimize`, `R × X × H` with a Hessian `H` for `minimizeNewton`), with projections `val` to the
+value and `grad` to the gradient. The inputs are the oracle, the point `x`, the direction `d`, the oracle
 output `o0` at `x`, `φ0 = f x` and `dφ0 = ⟪∇f x, d⟫`.
 
 Conventions, which the `Spec` of `minimize_antitone` relies on:
-* every trial computes `x' := x + α • d` once and calls the oracle on that tensor; the returned
-  `x'` and `o'` are those of one trial;
+* the point type `X` carries only the mixins the searches use: `Axpy R X` (the fused update) and
+  `Inner R X` (the slopes); the scalar tests and the cubic are scalar code on `R`;
+* every trial computes `x' := Axpy.axpy α d x` (the fused `x + α • d`, no `α • d` temporary) once
+  and calls the oracle on that point; the returned `x'` and `o'` are those of one trial;
+* every slope is `Inner.inner R (grad o') d` (at tensors `Tensor.dot`, bitwise the same);
 * the Armijo test is `armijoOk`, and every `ok = true` exit of `backtracking` and `strongWolfe`
   returns a trial that passed it;
 * when no trial is made (`dφ0 ≥ 0`), the result is the starting point: `α = 0`, `x' = x`, `o' = o0`,
@@ -29,16 +32,15 @@ open NumLean SciLeanReborn.Optim SciLeanReborn.Impl.LinearAlgebra
 
 variable {R : Type} {Rs : Type} [RealModelOps R Rs]
 
-variable {I : Type} {nI : ℕ} [IndexType I nI]
+variable {X : Type} [Axpy R X] [Inner R X]
 
 /-- The result of a line search: the step `α`, the new point `x' = x + α • d`, the oracle output
 `o'` at `x'`, the number of oracle calls, and whether the search succeeded. -/
-structure LSResult (R : Type) {Rs : Type} [RealModelOps R Rs] (I : Type) {nI : ℕ}
-    [IndexType I nI] (O : Type) where
+structure LSResult (R : Type) {Rs : Type} [RealModelOps R Rs] (X : Type) (O : Type) where
   /-- The step. -/
   α : R
   /-- The new point `x + α • d`. -/
-  x' : R^[I]
+  x' : X
   /-- The oracle output at `x'`. -/
   o' : O
   /-- The number of calls of the oracle. -/
@@ -52,18 +54,18 @@ the decrease hold for any parameters. -/
 def armijoOk (c₁ φ0 dφ0 α φα : R) : Bool := rle φα (φ0 + c₁ * α * dφ0) && rle φα φ0
 
 /-- Constant step: one trial at `α`, always accepted, no test. -/
-def lsFixed {O : Type} (o : R^[I] → O) (x d : R^[I]) (α : R) : LSResult R I O :=
-  let x' := x + α • d
+def lsFixed {O : Type} (o : X → O) (x d : X) (α : R) : LSResult R X O :=
+  let x' : X := Axpy.axpy α d x
   { α, x', o' := o x', calls := 1, ok := true }
 
 /-- The backtracking loop: the trial `α`, then `ρ α`, … with `fuel` retrials left after this one
 (structural recursion on `fuel`). A trial that passes `armijoOk` is accepted; otherwise the next one
 follows, or, with `fuel = 0`, the search fails with the last trial. `calls` counts the earlier
 trials. -/
-def lsBacktrackLoop {O : Type} (o : R^[I] → O) (val : O → R) (c₁ ρ φ0 dφ0 : R) (x d : R^[I]) :
-    ℕ → R → ℕ → LSResult R I O
+def lsBacktrackLoop {O : Type} (o : X → O) (val : O → R) (c₁ ρ φ0 dφ0 : R) (x d : X) :
+    ℕ → R → ℕ → LSResult R X O
   | fuel, α, calls =>
-    let x' := x + α • d
+    let x' : X := Axpy.axpy α d x
     let o' := o x'
     if armijoOk c₁ φ0 dφ0 α (val o') then
       { α, x', o', calls := calls + 1, ok := true }
@@ -75,8 +77,8 @@ def lsBacktrackLoop {O : Type} (o : R^[I] → O) (val : O → R) (c₁ ρ φ0 d�
 /-- Backtracking from `α = 1`, shrinking by `ρ` until `armijoOk` passes: the trials are
 `1, ρ, ρ², …`, at most `1000` of them (then `ok = false` with the last trial). It requires a descent
 direction `dφ0 < 0`; otherwise it makes no trial (`ok = false`, `calls = 0`, the starting point). -/
-def lsBacktracking {O : Type} (o : R^[I] → O) (val : O → R) (c₁ ρ : R) (x d : R^[I]) (o0 : O)
-    (φ0 dφ0 : R) : LSResult R I O :=
+def lsBacktracking {O : Type} (o : X → O) (val : O → R) (c₁ ρ : R) (x d : X) (o0 : O)
+    (φ0 dφ0 : R) : LSResult R X O :=
   if rlt dφ0 0 then lsBacktrackLoop o val c₁ ρ φ0 dφ0 x d 999 1 0
   else { α := 0, x' := x, o' := o0, calls := 0, ok := false }
 
@@ -103,15 +105,15 @@ one (structural recursion on `fuel`). The trial `α` is `cubicOrBisect`. If it f
 `φα ≥ φlo`, it replaces `αhi`; otherwise it is accepted if `|dφα| ≤ c₂ |dφ0|` (this exit follows
 the `armijoOk` test), else it replaces `αlo` and `αhi` becomes `αlo` if `dφα (αhi - αlo) ≥ 0`.
 With `fuel = 0` and no acceptance the search fails with the last trial. -/
-def lsZoomLoop {O : Type} (o : R^[I] → O) (val : O → R) (grad : O → R^[I])
-    (c₁ c₂ margin φ0 dφ0 : R) (x d : R^[I]) :
-    ℕ → R → R → R → R → R → R → ℕ → LSResult R I O
+def lsZoomLoop {O : Type} (o : X → O) (val : O → R) (grad : O → X)
+    (c₁ c₂ margin φ0 dφ0 : R) (x d : X) :
+    ℕ → R → R → R → R → R → R → ℕ → LSResult R X O
   | fuel, αlo, φlo, dφlo, αhi, φhi, dφhi, calls =>
     let α := cubicOrBisect margin αlo φlo dφlo αhi φhi dφhi
-    let x' := x + α • d
+    let x' : X := Axpy.axpy α d x
     let o' := o x'
     let φα := val o'
-    let dφα := Tensor.dot (grad o') d
+    let dφα := Inner.inner R (grad o') d
     if !armijoOk c₁ φ0 dφ0 α φα || rle φlo φα then
       match fuel with
       | 0 => { α, x', o', calls := calls + 1, ok := false }
@@ -135,14 +137,14 @@ first, the zoom runs on `(αp, α)`; else the trial is accepted if `|dφα| ≤ 
 `dφα ≥ 0` the zoom runs on `(α, αp)`; else the step doubles (capped at `αmax`). With `fuel = 0`, or
 a trial already at `αmax`, and no acceptance, the search fails with the last trial. Every zoom runs
 at most `zoomFuel + 1` trials. -/
-def lsBracketLoop {O : Type} (o : R^[I] → O) (val : O → R) (grad : O → R^[I])
-    (c₁ c₂ αmax margin φ0 dφ0 : R) (zoomFuel : ℕ) (x d : R^[I]) :
-    ℕ → Bool → R → R → R → R → ℕ → LSResult R I O
+def lsBracketLoop {O : Type} (o : X → O) (val : O → R) (grad : O → X)
+    (c₁ c₂ αmax margin φ0 dφ0 : R) (zoomFuel : ℕ) (x d : X) :
+    ℕ → Bool → R → R → R → R → ℕ → LSResult R X O
   | fuel, first, αp, φp, dφp, α, calls =>
-    let x' := x + α • d
+    let x' : X := Axpy.axpy α d x
     let o' := o x'
     let φα := val o'
-    let dφα := Tensor.dot (grad o') d
+    let dφα := Inner.inner R (grad o') d
     if !armijoOk c₁ φ0 dφ0 α φα || (!first && rle φp φα) then
       lsZoomLoop o val grad c₁ c₂ margin φ0 dφ0 x d zoomFuel αp φp dφp α φα dφα (calls + 1)
     else if rle (rabs dφα) (c₂ * rabs dφ0) then
@@ -164,15 +166,15 @@ from its ends). Acceptance is `armijoOk` and `|φ' α| ≤ c₂ |dφ0|`. At most
 bracketing and `30` in each zoom (so at most `60`), else `ok = false` with the last trial. It
 requires a descent direction `dφ0 < 0`; otherwise it makes no trial (`ok = false`, `calls = 0`, the
 starting point). A function unbounded below along `d` fails after the trial at `αmax`. -/
-def lsStrongWolfe {O : Type} (o : R^[I] → O) (val : O → R) (grad : O → R^[I]) (c₁ c₂ : R)
-    (x d : R^[I]) (o0 : O) (φ0 dφ0 : R) : LSResult R I O :=
+def lsStrongWolfe {O : Type} (o : X → O) (val : O → R) (grad : O → X) (c₁ c₂ : R)
+    (x d : X) (o0 : O) (φ0 dφ0 : R) : LSResult R X O :=
   if rlt dφ0 0 then
     lsBracketLoop o val grad c₁ c₂ 65536 0.1 φ0 dφ0 29 x d 29 true 0 φ0 dφ0 1 0
   else { α := 0, x' := x, o' := o0, calls := 0, ok := false }
 
 /-- Dispatch on the line search of a method. -/
-def lineSearch {O : Type} (o : R^[I] → O) (val : O → R) (grad : O → R^[I]) (ls : LineSearch R)
-    (x d : R^[I]) (o0 : O) (φ0 dφ0 : R) : LSResult R I O :=
+def lineSearch {O : Type} (o : X → O) (val : O → R) (grad : O → X) (ls : LineSearch R)
+    (x d : X) (o0 : O) (φ0 dφ0 : R) : LSResult R X O :=
   match ls with
   | .fixed α => lsFixed o x d α
   | .backtracking c₁ ρ => lsBacktracking o val c₁ ρ x d o0 φ0 dφ0

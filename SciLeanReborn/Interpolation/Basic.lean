@@ -21,8 +21,8 @@ open NumLean
 
 variable {R : Type} {Rs : Type} [RealModelOps R Rs]
 
--- Value types are tensor-storable (`Y^[n]`) and linear (`ValueSpace`).
-variable {Y : Type} {nY : ℕ} [HasDefaultFlatRepr Y Rs] [HasFlatRepr Y Rs nY] [ValueSpace Y R]
+-- Value types are tensor-storable (`Y^[n]`) and linear (`AddGroupOps`, `SMul R`).
+variable {Y : Type} {nY : ℕ} [HasDefaultFlatRepr Y Rs] [HasFlatRepr Y Rs nY] [AddGroupOps Y] [SMul R Y]
 
 /-- Interpolate the data `(xs[i], ys[i])` with `method`. -/
 @[inline] def interp1D {n : ℕ} (method : Method Y) (xs : R^[n]) (ys : Y^[n]) :

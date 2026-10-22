@@ -25,15 +25,14 @@ inductive LineSearch (R : Type) {Rs : Type} [RealModelOps R Rs] where
   `φ α ≤ φ 0 + c₁ α φ' 0` holds. -/
   | backtracking (c₁ : R := 1e-4) (ρ : R := 0.5)
   /-- Strong Wolfe conditions (Armijo and `|φ' α| ≤ c₂ |φ' 0|`), bracketing and zoom
-  (Nocedal–Wright, Algorithms 3.5 and 3.6). Required by `bfgs`/`lbfgs` for positive curvature. -/
+  (Nocedal–Wright, Algorithms 3.5 and 3.6). Required by `minimizeBFGS` and `lbfgs` for positive curvature. -/
   | strongWolfe (c₁ : R := 1e-4) (c₂ : R := 0.9)
 
-/-- First-order methods for `minimize`. -/
+/-- First-order methods for `minimize`. BFGS, which keeps a dense inverse-Hessian approximation
+and needs the components of the point, is not a `Method`: it is the entry point `minimizeBFGS`. -/
 inductive Method (R : Type) {Rs : Type} [RealModelOps R Rs] where
   /-- Steepest descent. -/
   | gradientDescent (ls : LineSearch R := .backtracking)
-  /-- BFGS with a dense inverse-Hessian approximation (`O(n²)` memory). -/
-  | bfgs (ls : LineSearch R := .strongWolfe)
   /-- Limited-memory BFGS keeping the last `memory` pairs (two-loop recursion). -/
   | lbfgs (memory : ℕ := 10) (ls : LineSearch R := .strongWolfe)
 
@@ -51,7 +50,7 @@ namespace Method
 
 /-- The line search a method uses. -/
 def lineSearch : Method R → LineSearch R
-  | .gradientDescent ls | .bfgs ls | .lbfgs _ ls => ls
+  | .gradientDescent ls | .lbfgs _ ls => ls
 
 end Method
 
@@ -59,7 +58,7 @@ end Method
 when a step changes `f` by at most `ftol * (1 + |f x|)`, or moves `x` by at most
 `xtol * (1 + ‖x‖)`; a tolerance of `0` disables that test. -/
 structure Config (R : Type) {Rs : Type} [RealModelOps R Rs] where
-  /-- Gradient norm tolerance (Euclidean norm). -/
+  /-- Gradient norm tolerance (the `rnorm` of the point space, the Euclidean norm at `R^[I]`). -/
   gtol : R := 1e-8
   /-- Relative tolerance on the change of `f` between iterations. -/
   ftol : R := 0
@@ -81,7 +80,8 @@ inductive Status where
   | singular
   deriving Repr, DecidableEq, Inhabited
 
-/-- The result of a minimizer. `X` is `R^[I]` or `R`. -/
+/-- The result of a minimizer. `X` is the space of the points: a general vector space for
+`minimize`, `R^[I]` for `minimizeBFGS`, `minimizeNewton` and `nelderMead`, `R` for `minimize1D`. -/
 structure Result (R X : Type) where
   /-- The minimizer found (or the last iterate). -/
   x : X

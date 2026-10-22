@@ -1,5 +1,6 @@
 module
 
+public import SciLeanReborn.ODE.Basic
 public import SciLeanReborn.ODE.Internal.Impl.Control
 public import SciLeanReborn.LinearAlgebra.Internal.Spec.Scalar
 
@@ -29,16 +30,26 @@ open NumLean SciLeanReborn.ODE
 open SciLeanReborn.Spec.LinearAlgebra
 open SciLeanReborn.Impl.LinearAlgebra (rlt req)
 
-variable {I : Type} {nI : ℕ} [IndexType I nI]
+variable {X : Type} {n : ℕ} [HasFlatRepr X (Array ℝ) n]
 
-/-- The weighted RMS error norm is nonnegative (`ROps.sqrt` at `ℝ` is `Real.sqrt`, nonnegative
-also for a negative argument). Proof: routine. -/
-theorem errorNorm_nonneg (cfg : Config ℝ) (x x' e : ℝ^[I]) :
-    0 ≤ Impl.ODE.errorNorm cfg x x' e := by
-  unfold Impl.ODE.errorNorm
+/-- The weighted RMS error norm is nonnegative at every state `X` with flat storage (`ROps.sqrt` at `ℝ`
+is `Real.sqrt`, nonnegative also for a negative argument). Proof: routine. -/
+theorem wrmsNorm_nonneg (rtol atol : ℝ) (x x' e : X) :
+    0 ≤ Impl.ODE.wrmsNorm rtol atol x x' e := by
+  unfold Impl.ODE.wrmsNorm
   split
   · exact le_rfl
   · exact Real.sqrt_nonneg _
+
+/-- The public `errorNorm` with the default norm of a state with flat storage is `Impl.ODE.wrmsNorm`. Proof: `rfl`
+(`ErrorNorm.Default` is `ErrorNorm.wrms` there). -/
+theorem errorNorm_eq (cfg : Config ℝ) (x x' e : X) :
+    errorNorm cfg x x' e = Impl.ODE.wrmsNorm cfg.rtol cfg.atol x x' e := rfl
+
+/-- The default error norm is nonnegative. Proof: routine (`errorNorm_eq`, `wrmsNorm_nonneg`). -/
+theorem errorNorm_nonneg (cfg : Config ℝ) (x x' e : X) : 0 ≤ errorNorm cfg x x' e := by
+  rw [errorNorm_eq]
+  exact wrmsNorm_nonneg _ _ _ _ _
 
 /-- `capStep` keeps a positive step size positive: it is `habs`, or `min habs cfg.maxStep` with
 `0 < cfg.maxStep`. Proof: routine (`rlt_real`, `rmin_real`). -/
@@ -58,47 +69,49 @@ theorem capStep_initStep_pos (cfg : Config ℝ) (h : cfg.initStep ≠ 0) :
   rw [rabs_real]
   exact capStep_pos cfg _ (abs_pos.mpr h)
 
-/-- The initial step is positive for `t0 ≠ t1`: `h0` is `1e-6` or `0.01 d0 / d1` with
-`d0, d1 ≥ 1e-5`, and `min h0 |t1 − t0| > 0`; `h1` is `max 1e-6 …` or a positive real power (its
-base `0.01 / max d1 d2` is positive when `d1` and `d2` are not both `0`: they are nonnegative); and
-`capStep` keeps positivity.
-Proof: routine (`errorNorm_nonneg`, `Real.rpow_pos_of_pos`, `capStep_pos`). -/
-theorem initialStep_pos (f : ℝ → ℝ^[I] → ℝ^[I] → ℝ^[I]) (cfg : Config ℝ) (q : ℕ)
-    (t0 t1 : ℝ) (ht : t0 ≠ t1) (x0 f0 arg err : ℝ^[I]) :
-    0 < (Impl.ODE.initialStep f cfg q t0 t1 x0 f0 arg err).1 := by
+section Lawful
+
+variable {Y : Type} [AddCommGroup Y] [Module ℝ Y] [Axpy ℝ Y] [CopyInto Y]
+
+-- The statement does not mention `AddCommGroup Y` and `Module ℝ Y`, but the callers (`Lawful` level)
+-- pass them, so the theorem keeps accepting them.
+set_option linter.unusedSectionVars false in
+/-- The initial step is positive for `t0 ≠ t1`, for every error norm: `h0` is `1e-6` or
+`0.01 d0 / d1` with `d0, d1 ≥ 1e-5`, and `min h0 |t1 − t0| > 0`; `h1` is `max 1e-6 …` when
+`max d1 d2 ≤ 0` and otherwise a positive real power (its base `0.01 / max d1 d2` has a positive
+denominator); and `capStep` keeps positivity. No sign of the norm is needed, and the state is a
+general `Y`: the result is a scalar, so the copy needs no law.
+Proof: routine (`Real.rpow_pos_of_pos`, `capStep_pos`). -/
+theorem initialStep_pos (f : ℝ → Y → Y → Y) (cfg : Config ℝ) (errNorm : ErrorNorm ℝ Y) (q : ℕ)
+    (t0 t1 : ℝ) (ht : t0 ≠ t1) (x0 f0 arg err : Y) :
+    0 < (Impl.ODE.initialStep f cfg errNorm q t0 t1 x0 f0 arg err).1 := by
   have hspan : 0 < |t1 - t0| := abs_pos.mpr (sub_ne_zero.mpr ht.symm)
   unfold Impl.ODE.initialStep
   simp only []
   refine capStep_pos cfg _ ?_
   simp only [rmin_real, rabs_real]
+  generalize errNorm.eval cfg.rtol cfg.atol x0 x0 x0 = d0
+  generalize errNorm.eval cfg.rtol cfg.atol x0 x0 f0 = d1
   -- the first guess `h0`
-  have h0pos : 0 < min (if rlt (Impl.ODE.errorNorm cfg x0 x0 x0) (1e-5 : ℝ) ||
-        rlt (Impl.ODE.errorNorm cfg x0 x0 f0) (1e-5 : ℝ) then (1e-6 : ℝ)
-      else (0.01 : ℝ) * Impl.ODE.errorNorm cfg x0 x0 x0 / Impl.ODE.errorNorm cfg x0 x0 f0)
-      |t1 - t0| := by
+  have h0pos : 0 < min (if rlt d0 (1e-5 : ℝ) || rlt d1 (1e-5 : ℝ) then (1e-6 : ℝ)
+      else (0.01 : ℝ) * d0 / d1) |t1 - t0| := by
     refine lt_min ?_ hspan
     split_ifs with hc
     · norm_num
     · simp only [Bool.or_eq_true, rlt_real, decide_eq_true_eq, not_or, not_lt] at hc
       have := lt_of_lt_of_le (by norm_num : (0 : ℝ) < 1e-5) hc.2
       exact div_pos (mul_pos (by norm_num) (lt_of_lt_of_le (by norm_num) hc.1)) this
-  generalize min (if rlt (Impl.ODE.errorNorm cfg x0 x0 x0) (1e-5 : ℝ) ||
-        rlt (Impl.ODE.errorNorm cfg x0 x0 f0) (1e-5 : ℝ) then (1e-6 : ℝ)
-      else (0.01 : ℝ) * Impl.ODE.errorNorm cfg x0 x0 x0 / Impl.ODE.errorNorm cfg x0 x0 f0)
-      |t1 - t0| = h0 at h0pos ⊢
+  generalize min (if rlt d0 (1e-5 : ℝ) || rlt d1 (1e-5 : ℝ) then (1e-6 : ℝ)
+      else (0.01 : ℝ) * d0 / d1) |t1 - t0| = h0 at h0pos ⊢
   refine lt_min (lt_min (mul_pos (by norm_num) h0pos) ?_) hspan
-  have hd1 := errorNorm_nonneg cfg x0 x0 f0
-  have hd2 : ∀ e : ℝ^[I], 0 ≤ Impl.ODE.errorNorm cfg x0 x0 e / h0 :=
-    fun e => div_nonneg (errorNorm_nonneg cfg x0 x0 e) h0pos.le
+  generalize errNorm.eval cfg.rtol cfg.atol x0 x0 _ = d2
   split_ifs with hc
   · rw [rmax_real]
     exact lt_max_of_lt_left (by norm_num)
   · refine Real.rpow_pos_of_pos (div_pos (by norm_num) ?_) _
-    rw [rmax_real]
-    simp only [Bool.and_eq_true, req_real, decide_eq_true_eq, not_and_or] at hc
-    rcases hc with hc | hc
-    · exact lt_max_of_lt_left (lt_of_le_of_ne hd1 (Ne.symm hc))
-    · exact lt_max_of_lt_right (lt_of_le_of_ne (hd2 _) (Ne.symm hc))
+    simpa only [rle_real, rmax_real, decide_eq_true_eq, not_le] using hc
+
+end Lawful
 
 /-- For the controller `Controller.ofOrder q` the step factor is at least `0.2`, for every error
 norm and rejection flag: `10` for `err = 0`, else `min (max (…) 0.2) 10 ≥ 0.2`, and `min 1 …`

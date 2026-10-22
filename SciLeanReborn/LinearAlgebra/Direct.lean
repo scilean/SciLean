@@ -11,7 +11,7 @@ public import SciLeanReborn.LinearAlgebra.Internal.Impl.Tridiagonal
 
 * `LU.factor`, `LU.solve`, `LU.lower`, `LU.upper`, `LU.det`: LU with partial pivoting.
 * `solveUpperTriangular`, `solveLowerTriangular`: substitution.
-* `solveTridiagonal`, `solveCyclicTridiagonal`: the Thomas algorithm and its cyclic variant, for values in any value space.
+* `solveTridiagonal`, `solveCyclicTridiagonal`: the Thomas algorithm and its cyclic variant, for values `Y` with `HasDefaultFlatRepr Y` (scalars, tensors, nested tensors).
 * `Cholesky.factor`, `Cholesky.solve`: for symmetric positive definite matrices.
 
 The statements about these functions are in `SciLeanReborn.LinearAlgebra.DirectSpec`; the bodies delegate to
@@ -84,12 +84,12 @@ def solveLowerTriangular (L : R^[I, I]) (b : R^[I]) (unitDiagonal : Bool := fals
 
 /-- Solves the tridiagonal system with sub-diagonal `lower`, diagonal `diag` and super-diagonal
 `upper` by the Thomas algorithm (no pivoting); `lower[0]` and `upper[n-1]` are ignored. The
-right-hand side `b` has values in a value space `Y` (`R`, or vectors `R^[J]` for the spline
-moments). `none` when a pivot of the forward sweep is exactly zero; this does not happen for
+right-hand side `b` has values `Y` with `HasDefaultFlatRepr Y` (`R`, vectors `R^[J]` for the spline
+moments, nested tensors). `none` when a pivot of the forward sweep is exactly zero; this does not happen for
 strictly row diagonally dominant systems. -/
 -- GAP(N18): the pivot test `βᵢ = 0` should be `|βᵢ| ≤ machinePrec · (|lᵢ| |c'ᵢ₋₁| + |dᵢ|)`.
 def solveTridiagonal {n : ℕ} {Y : Type} {nY : ℕ} [HasDefaultFlatRepr Y Rs]
-    [HasFlatRepr Y Rs nY] [ValueSpace Y R] (lower diag upper : R^[n]) (b : Y^[n]) :
+    [HasFlatRepr Y Rs nY] [AddGroupOps Y] [SMul R Y] (lower diag upper : R^[n]) (b : Y^[n]) :
     Option (Y^[n]) :=
   Impl.LinearAlgebra.Tridiagonal.solve lower diag upper b
 
@@ -101,7 +101,7 @@ not happen when `|lower i| + |upper i| < |diag i|` in every row. -/
 -- be `|s| ≤ machinePrec · (|d₀| + |l₀| + |u₀|)`, and the bordering pivot test `α = 0` should be
 -- `|α| ≤ machinePrec · (|d₀| + |u₀ w₁| + |l₀ w_{m-1}|)`.
 def solveCyclicTridiagonal {m : ℕ} {Y : Type} {nY : ℕ} [HasDefaultFlatRepr Y Rs]
-    [HasFlatRepr Y Rs nY] [ValueSpace Y R] (lower diag upper : R^[m]) (b : Y^[m]) :
+    [HasFlatRepr Y Rs nY] [AddGroupOps Y] [SMul R Y] (lower diag upper : R^[m]) (b : Y^[m]) :
     Option (Y^[m]) :=
   Impl.LinearAlgebra.Tridiagonal.solveCyclic lower diag upper b
 

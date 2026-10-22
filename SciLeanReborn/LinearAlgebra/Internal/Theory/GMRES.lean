@@ -10,7 +10,8 @@ public import SciLeanReborn.LinearAlgebra.Internal.Theory.Rotation
 Mathlib only: no NumLean, no `Impl`. The cycle kernels of `Impl/GMRES.lean` mirrored on an
 abstract real inner product space `E` with an operator and a right preconditioner `A M : E → E`,
 one definition per Impl function and formula by formula (`inner ℝ`, `‖·‖`, `|·|`, `givensT` where
-the Impl has `Tensor.dot`, `rnorm`, `rabs`, `givens`; the exact tests `req β 0` are `β = 0`). The
+the Impl at `K := ℝ` has `inner K`, `innerNorm K`, `RCOps.cabs`, `givensK`; `star` and
+`RCOps.make x 0` are trivial at `ℝ`; the exact tests `req β 0` are `β = 0`). The
 operator buffers `w` and `z` do not exist here: an in-place operator that ignores its buffer is a
 function `E → E`, and the step operator is `A (M v)`.
 

@@ -11,9 +11,10 @@ public import SciLeanReborn.FiniteDifferences
 /-!
 # Examples
 
-What calling the API looks like at `Float`. Every example is implemented and computable,
-except the linear algebra ones whose entry point is still `sorry` (the LU, Cholesky and
-tridiagonal solves are computable), which are `noncomputable` until that area is implemented; `scileantests` runs the computable ones and checks the results.
+What calling the API looks like at `Float`. Every example is implemented and computable, in every
+area (the linear algebra entry points included); `scileantests` runs them and checks the results.
+The examples on states that are not a single `Float^[n]` (a product state) are in
+`SciLeanReborn/ExamplesGeneral.lean`.
 -/
 
 @[expose] public section
@@ -120,10 +121,6 @@ def tridiagonal : Option (Float^[4]) :=
   LinearAlgebra.solveTridiagonal ⊞[0.0, -1, -1, -1] ⊞[2.0, 2, 2, 2] ⊞[-1.0, -1, -1, 0]
     ⊞[1.0, 0, 0, 1]
 
--- `noncomputable` on the constants of the ODE section whose entry point is still `sorry`: drop it
--- when that entry point is implemented (a closed constant would run at module initialization).
--- The direct solvers, `qr`, `lineFit`, `lineFitMinNorm`, `schur`, `schurEigenvalues`, `svd`,
--- `ritzValues`, `cgLaplacian` and `gmresConvection` are computable.
 /-- Cholesky factorization of a 3×3 symmetric positive definite matrix. -/
 def cholesky : Option (LinearAlgebra.Cholesky Float (Fin 3)) :=
   LinearAlgebra.Cholesky.factor
@@ -175,17 +172,17 @@ def ritzValues : Float^[5] :=
 
 /-- Conjugate gradients on the 1D Laplacian given matrix-free. -/
 def cgLaplacian : LinearAlgebra.Result Float (Float^[20]) :=
-  LinearAlgebra.cg (fun x => laplacian1D 20 x) (Tensor.ofFn fun _ : Fin 20 => 1) 0
-    { rtol := 1e-10 }
+  LinearAlgebra.cg (K := Float) (fun x => laplacian1D 20 x) (Tensor.ofFn fun _ : Fin 20 => 1) 0
+    { LinearAlgebra.KrylovConfig.ofDim 20 with rtol := 1e-10 }
 
 /-- GMRES on a small nonsymmetric operator: the 1D convection–diffusion stencil
 `tridiag(-1.5, 2, -0.5)`. -/
 def gmresConvection : LinearAlgebra.Result Float (Float^[10]) :=
-  LinearAlgebra.gmres
+  LinearAlgebra.gmres (K := Float)
     (fun x => Tensor.ofFn fun i : Fin 10 =>
       2 * x[i] - 1.5 * (if h : 0 < i.val then x[(⟨i.val - 1, by omega⟩ : Fin 10)] else 0)
         - 0.5 * (if h : i.val + 1 < 10 then x[(⟨i.val + 1, h⟩ : Fin 10)] else 0))
-    (Tensor.ofFn fun _ : Fin 10 => 1) 0 { rtol := 1e-10 }
+    (Tensor.ofFn fun _ : Fin 10 => 1) 0 { LinearAlgebra.KrylovConfig.ofDim 10 with rtol := 1e-10 }
 
 /-! ## ODE -/
 
@@ -334,9 +331,9 @@ def poisson2D (n : ℕ) : LinearAlgebra.Result Float (Float^[n, n]) :=
   let f : Float^[n, n] := Tensor.ofFn fun ij : Fin n × Fin n =>
     2 * pi * pi * Float.sin (pi * ((ij.1.1 + 1).toFloat * h)) *
       Float.sin (pi * ((ij.2.1 + 1).toFloat * h))
-  LinearAlgebra.cgInPlace
+  LinearAlgebra.cgInPlace (K := Float)
     (fun u dst => (-1 : Float) • FinDiff.laplacian2DInPlace (.dirichlet 0 0) h h u dst)
-    f 0 { rtol := 1e-10 }
+    f 0 { LinearAlgebra.KrylovConfig.ofDim (n * n) with rtol := 1e-10 }
 
 /-- The WENO5 (Jiang–Shu) interface values of a step: the left and right states at the
 interfaces `i + 1/2` of eight cells, `0` on the left half and `1` on the right half, with the

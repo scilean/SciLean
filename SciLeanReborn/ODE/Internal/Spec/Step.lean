@@ -7,13 +7,18 @@ public import SciLeanReborn.ODE.Internal.Theory.Polynomial
 public import SciLeanReborn.ODE.Internal.Theory.RungeKutta
 
 /-!
-# Spec: the single Runge–Kutta step at `ℝ`
+# Spec: the single Runge–Kutta step at `ℝ`, for a general state `X`
+
+The states are a general `X` with `[AddCommGroup X] [Module ℝ X] [Axpy ℝ X] [LawfulAxpy ℝ X]`
+(NumLean's priority-50 bridge gives the library's `AddGroupOps X`, `Module ℝ X` its `SMul ℝ X`), and
+`[CopyInto X] [LawfulCopyInto X]` for the in-place kernels. `ℝ^[I]`, the product and `ℝ^[I, J]` are
+instances.
 
 The in-place stage kernel `Impl.ODE.stages` computes the stages of the Theory recurrence
 `Theory.ODE.rkStages`, and `Impl.ODE.step` is `Theory.ODE.rkStep` at the coefficients of the
 tableau; `step_eq` is the base statement.
 
-* `stageArg_eq`, `combine_eq`: the two loops at `ℝ` (`axpy_eq`, `copyInto_eq`).
+* `stageArg_eq`, `combine_eq`: the two loops at `ℝ` (`axpy_eq_add_smul`, `LawfulCopyInto.copyInto_eq`).
 * `stages_eq`: the invariant form, stages below `i0` given (Phase 3 uses it with `i0 = 1`).
 * `stepWith_eq_rkStep`, `step_eq_rkStep`, `step_eq`, and the formulas `step_euler`, `step_midpoint`,
   `step_heun`, `step_ralston`, `step_heunEuler` (coefficients in `Spec/Tableau.lean`).
@@ -28,7 +33,7 @@ namespace SciLeanReborn.Spec.ODE
 
 open NumLean SciLeanReborn.ODE
 
-variable {I : Type} {nI : ℕ} [IndexType I nI]
+variable {X : Type} [AddCommGroup X] [Module ℝ X] [Axpy ℝ X] [LawfulAxpy ℝ X]
 
 /-! ### `for_all_fast` loops over `0...m` -/
 
@@ -104,39 +109,41 @@ theorem sum_range_dite_eq_sum_filter {E : Type} [AddCommMonoid E] {s i : ℕ} (h
     simp [this]
 
 /-- The stage argument `x + ∑ⱼ<ᵢ (h * aᵢⱼ) • ksⱼ` at `ℝ`, read from the flat copy `a`.
-Proof: routine (`copyInto_eq`, `axpy_eq`, `forAllIn'_add_sum`). -/
-theorem stageArg_eq {s : ℕ} (a : ℝ^[s * s]) (h : ℝ) (ks : Vector (ℝ^[I]) s) (x : ℝ^[I])
-    (i : ℕ) (hi : i < s) (arg : ℝ^[I]) :
+Proof: routine (`LawfulCopyInto.copyInto_eq`, `axpy_eq_add_smul`, `forAllIn'_add_sum`). -/
+theorem stageArg_eq
+    [CopyInto X] [LawfulCopyInto X] {s : ℕ} (a : ℝ^[s * s]) (h : ℝ) (ks : Vector X s) (x : X)
+    (i : ℕ) (hi : i < s) (arg : X) :
     Impl.ODE.stageArg a h ks x i hi arg =
       x + ∑ j ∈ Finset.range i,
         (if hj : j < s then (h * a.get (Impl.ODE.flatIndex s i j hi hj)) • ks[j] else 0) := by
   unfold Impl.ODE.stageArg
   simp only [Id.run, pure, bind]
-  rw [copyInto_eq]
+  rw [LawfulCopyInto.copyInto_eq]
   refine forAllIn'_add_sum i x _ _ ?_
   intro j hj acc
   have hj' : j < s := Nat.lt_trans (Std.Rco.mem_iff.mp hj).2 hi
-  simp only [hj', dite_true, axpy_eq]
+  simp only [hj', dite_true, axpy_eq_add_smul]
 
 /-- `combine w h ks x dst` is `x + h • ∑ᵢ wᵢ • ksᵢ`, whatever `dst` holds.
-Proof: routine (`copyInto_eq`, `axpy_eq`, `forAllIn'_add_sum`, `Finset.smul_sum`). -/
-theorem combine_eq {s : ℕ} (w : ℝ^[s]) (h : ℝ) (ks : Vector (ℝ^[I]) s) (x dst : ℝ^[I]) :
+Proof: routine (`LawfulCopyInto.copyInto_eq`, `axpy_eq_add_smul`, `forAllIn'_add_sum`, `Finset.smul_sum`). -/
+theorem combine_eq
+    [CopyInto X] [LawfulCopyInto X] {s : ℕ} (w : ℝ^[s]) (h : ℝ) (ks : Vector X s) (x dst : X) :
     Impl.ODE.combine w h ks x dst = x + h • ∑ i : Fin s, w[i] • ks[i] := by
   unfold Impl.ODE.combine
   simp only [Id.run, pure, bind]
-  rw [copyInto_eq]
+  rw [LawfulCopyInto.copyInto_eq]
   refine (forAllIn'_add_sum s x
     (fun j => if hj : j < s then (h * w.get ⟨j, hj⟩) • ks[j] else 0) _ ?_).trans ?_
   · intro j hj acc
     have hj' : j < s := (Std.Rco.mem_iff.mp hj).2
-    simp only [hj', dite_true, axpy_eq]
+    simp only [hj', dite_true, axpy_eq_add_smul]
   · rw [Finset.sum_range, Finset.smul_sum]
     simp only [Fin.is_lt, dite_true, smul_smul, Tensor.getElem_eq_get, Fin.getElem_fin]
 
 /-- `addCombination w h ks x` is `x + h • ∑ᵢ wᵢ • ksᵢ`.
-Proof: routine (`axpy_eq`, `forAllIn'_add_sum`, `Finset.smul_sum`; as `combine_eq` without the
+Proof: routine (`axpy_eq_add_smul`, `forAllIn'_add_sum`, `Finset.smul_sum`; as `combine_eq` without the
 `copyInto`). -/
-theorem addCombination_eq {s : ℕ} (w : ℝ^[s]) (h : ℝ) (ks : Vector (ℝ^[I]) s) (x : ℝ^[I]) :
+theorem addCombination_eq {s : ℕ} (w : ℝ^[s]) (h : ℝ) (ks : Vector X s) (x : X) :
     Impl.ODE.addCombination w h ks x = x + h • ∑ i : Fin s, w[i] • ks[i] := by
   unfold Impl.ODE.addCombination
   simp only [Id.run, pure, bind]
@@ -144,7 +151,7 @@ theorem addCombination_eq {s : ℕ} (w : ℝ^[s]) (h : ℝ) (ks : Vector (ℝ^[I
     (fun j => if hj : j < s then (h * w.get ⟨j, hj⟩) • ks[j] else 0) _ ?_).trans ?_
   · intro j hj acc
     have hj' : j < s := (Std.Rco.mem_iff.mp hj).2
-    simp only [hj', dite_true, axpy_eq]
+    simp only [hj', dite_true, axpy_eq_add_smul]
   · rw [Finset.sum_range, Finset.smul_sum]
     simp only [Fin.is_lt, dite_true, smul_smul, Tensor.getElem_eq_get, Fin.getElem_fin]
 
@@ -161,9 +168,10 @@ theorem vector_swapAt_eq {α : Type} {s : ℕ} (ks : Vector α s) (i : ℕ) (y :
 `i` are the Theory stages. The coefficients enter as a plain function `a` with
 `ha : a = fun i j => tab.a[i, j]` (GAP(N14): `tab.a[i, j] • …` in the statement times out).
 Proof: routine (`stageArg_eq`, `get_reindex_flatIndex`, `sum_range_dite_eq_sum_filter`). -/
-theorem stageArg_eq_theory {s : ℕ} (tab : Tableau ℝ s) (a : Fin s → Fin s → ℝ)
-    (ha : a = fun i j => tab.a[i, j]) (c : Fin s → ℝ) (fp : ℝ → ℝ^[I] → ℝ^[I]) (t h : ℝ)
-    (x : ℝ^[I]) (i : ℕ) (hi : i < s) (ks : Vector (ℝ^[I]) s) (arg : ℝ^[I])
+theorem stageArg_eq_theory
+    [CopyInto X] [LawfulCopyInto X] {s : ℕ} (tab : Tableau ℝ s) (a : Fin s → Fin s → ℝ)
+    (ha : a = fun i j => tab.a[i, j]) (c : Fin s → ℝ) (fp : ℝ → X → X) (t h : ℝ)
+    (x : X) (i : ℕ) (hi : i < s) (ks : Vector X s) (arg : X)
     (hks : ∀ j : Fin s, j.val < i → ks[(j : ℕ)] = Theory.ODE.rkStages a c fp t h x j) :
     Impl.ODE.stageArg (tab.a.reindex (J := Fin (s * s))) h ks x i hi arg =
       x + h • ∑ j ∈ Finset.univ.filter (· < (⟨i, hi⟩ : Fin s)),
@@ -180,9 +188,10 @@ theorem stageArg_eq_theory {s : ℕ} (tab : Tableau ℝ s) (a : Fin s → Fin s 
 /-- The stage loop from stage `i` with at least `s - i` stages of fuel computes the Theory
 stages, when the stages below `i` are already the Theory stages.
 Proof: routine (induction on the fuel, `stageArg_eq_theory`, `Theory.ODE.rkStages_eq`). -/
-theorem stagesLoop_eq {s : ℕ} (tab : Tableau ℝ s) (f : ℝ → ℝ^[I] → ℝ^[I] → ℝ^[I])
-    (fp : ℝ → ℝ^[I] → ℝ^[I]) (hf : ∀ t x dx, f t x dx = fp t x) (t h : ℝ) (x : ℝ^[I])
-    (fuel i : ℕ) (hfuel : s ≤ i + fuel) (ks : Vector (ℝ^[I]) s) (arg : ℝ^[I])
+theorem stagesLoop_eq
+    [CopyInto X] [LawfulCopyInto X] {s : ℕ} (tab : Tableau ℝ s) (f : ℝ → X → X → X)
+    (fp : ℝ → X → X) (hf : ∀ t x dx, f t x dx = fp t x) (t h : ℝ) (x : X)
+    (fuel i : ℕ) (hfuel : s ≤ i + fuel) (ks : Vector X s) (arg : X)
     (hks : ∀ j : Fin s, j.val < i → ks[(j : ℕ)] =
       Theory.ODE.rkStages (fun i j => tab.a[i, j]) (fun i => tab.c[i]) fp t h x j)
     (j : Fin s) :
@@ -212,9 +221,10 @@ theorem stagesLoop_eq {s : ℕ} (tab : Tableau ℝ s) (f : ℝ → ℝ^[I] → �
 the Theory stages (none for `i0 = 0`, the first one for an FSAL step at `i0 = 1`), every stage
 returned by `stages` is the Theory stage, for an in-place `f` that computes `fp`.
 Proof: routine (`stagesLoop_eq`). -/
-theorem stages_eq {s : ℕ} (tab : Tableau ℝ s) (f : ℝ → ℝ^[I] → ℝ^[I] → ℝ^[I])
-    (fp : ℝ → ℝ^[I] → ℝ^[I]) (hf : ∀ t x dx, f t x dx = fp t x) (t h : ℝ) (x : ℝ^[I])
-    (i0 : ℕ) (ks : Vector (ℝ^[I]) s) (arg : ℝ^[I])
+theorem stages_eq
+    [CopyInto X] [LawfulCopyInto X] {s : ℕ} (tab : Tableau ℝ s) (f : ℝ → X → X → X)
+    (fp : ℝ → X → X) (hf : ∀ t x dx, f t x dx = fp t x) (t h : ℝ) (x : X)
+    (i0 : ℕ) (ks : Vector X s) (arg : X)
     (hks : ∀ j : Fin s, j.val < i0 → ks[(j : ℕ)] =
       Theory.ODE.rkStages (fun i j => tab.a[i, j]) (fun i => tab.c[i]) fp t h x j)
     (j : Fin s) :
@@ -226,8 +236,9 @@ theorem stages_eq {s : ℕ} (tab : Tableau ℝ s) (f : ℝ → ℝ^[I] → ℝ^[
 
 /-- `stepWith` is the Theory step `rkStep` at the coefficients of the tableau, for an in-place
 `f` that computes `fp`. Proof: routine (`stages_eq` from `i0 = 0`, `combine_eq`). -/
-theorem stepWith_eq_rkStep {s : ℕ} (tab : Tableau ℝ s) (f : ℝ → ℝ^[I] → ℝ^[I] → ℝ^[I])
-    (fp : ℝ → ℝ^[I] → ℝ^[I]) (hf : ∀ t x dx, f t x dx = fp t x) (t h : ℝ) (x : ℝ^[I]) :
+theorem stepWith_eq_rkStep
+    [CopyInto X] [LawfulCopyInto X] {s : ℕ} (tab : Tableau ℝ s) (f : ℝ → X → X → X)
+    (fp : ℝ → X → X) (hf : ∀ t x dx, f t x dx = fp t x) (t h : ℝ) (x : X) :
     Impl.ODE.stepWith tab f t h x =
       Theory.ODE.rkStep (fun i j : Fin s => tab.a[i, j]) (fun i : Fin s => tab.b[i])
         (fun i : Fin s => tab.c[i]) fp t h x := by
@@ -245,17 +256,19 @@ theorem stepWith_eq_rkStep {s : ℕ} (tab : Tableau ℝ s) (f : ℝ → ℝ^[I] 
 
 /-- `Impl.ODE.step` is the Theory step `rkStep` at the coefficients of `method.tableau`.
 Proof: routine (`stepWith_eq_rkStep`). -/
-theorem step_eq_rkStep (method : Method ℝ) (f : ℝ → ℝ^[I] → ℝ^[I]) (t h : ℝ) (x : ℝ^[I]) :
+theorem step_eq_rkStep (method : Method ℝ) (f : ℝ → X → X) (t h : ℝ) (x : X) :
     Impl.ODE.step method f t h x =
       Theory.ODE.rkStep (fun i j : Fin method.stages => method.tableau.a[i, j])
         (fun i : Fin method.stages => method.tableau.b[i])
         (fun i : Fin method.stages => method.tableau.c[i]) f t h x :=
+  letI : CopyInto X := Impl.ODE.copyByValue
+  haveI : LawfulCopyInto X := copyByValue_lawful _
   stepWith_eq_rkStep method.tableau (fun t x _ => f t x) f (fun _ _ _ => rfl) t h x
 
 /-- The base `ODE.step_eq` (stated for `Impl.ODE.step`, which `ODE.step` is): the step is the
 Butcher formula with the stages `rkStages`, which satisfy the recurrence. Proof: routine (`step_eq_rkStep`, `Theory.ODE.rkStages_eq`). -/
-theorem step_eq (method : Method ℝ) (f : ℝ → ℝ^[I] → ℝ^[I]) (t h : ℝ) (x : ℝ^[I]) :
-    ∃ k : Fin method.stages → ℝ^[I],
+theorem step_eq (method : Method ℝ) (f : ℝ → X → X) (t h : ℝ) (x : X) :
+    ∃ k : Fin method.stages → X,
       (∀ i, k i = f (t + method.tableau.c[i] * h)
         (x + h • ∑ j ∈ Finset.univ.filter (· < i), method.tableau.a[i, j] • k j)) ∧
       Impl.ODE.step method f t h x = x + h • ∑ i, method.tableau.b[i] • k i :=
@@ -265,7 +278,7 @@ theorem step_eq (method : Method ℝ) (f : ℝ → ℝ^[I] → ℝ^[I]) (t h : �
 
 /-- The one-step formula of Euler's method. Proof: routine (`step_eq_rkStep`, `rkStep_one`, the
 coefficients `euler_b`, `euler_c`). -/
-theorem step_euler (f : ℝ → ℝ^[I] → ℝ^[I]) (t h : ℝ) (x : ℝ^[I]) :
+theorem step_euler (f : ℝ → X → X) (t h : ℝ) (x : X) :
     Impl.ODE.step (.euler : Method ℝ) f t h x = x + h • f t x := by
   rw [step_eq_rkStep, euler_b, euler_c]
   refine Eq.trans (Theory.ODE.rkStep_one _ _ _ f t h x) ?_
@@ -273,7 +286,7 @@ theorem step_euler (f : ℝ → ℝ^[I] → ℝ^[I]) (t h : ℝ) (x : ℝ^[I]) :
 
 /-- The one-step formula of the midpoint method. Proof: routine (`step_eq_rkStep`, `rkStep_two`,
 the coefficients `midpoint_b`, `midpoint_c`, `midpoint_a`). -/
-theorem step_midpoint (f : ℝ → ℝ^[I] → ℝ^[I]) (t h : ℝ) (x : ℝ^[I]) :
+theorem step_midpoint (f : ℝ → X → X) (t h : ℝ) (x : X) :
     Impl.ODE.step (.midpoint : Method ℝ) f t h x =
       x + h • f (t + h / 2) (x + (h / 2) • f t x) := by
   rw [step_eq_rkStep, midpoint_b, midpoint_c]
@@ -284,7 +297,7 @@ theorem step_midpoint (f : ℝ → ℝ^[I] → ℝ^[I]) (t h : ℝ) (x : ℝ^[I]
 
 /-- The one-step formula of Heun's method. Proof: routine (`step_eq_rkStep`, `rkStep_two`, the
 coefficients `heun_b`, `heun_c`, `heun_a`). -/
-theorem step_heun (f : ℝ → ℝ^[I] → ℝ^[I]) (t h : ℝ) (x : ℝ^[I]) :
+theorem step_heun (f : ℝ → X → X) (t h : ℝ) (x : X) :
     Impl.ODE.step (.heun : Method ℝ) f t h x =
       x + (h / 2) • (f t x + f (t + h) (x + h • f t x)) := by
   rw [step_eq_rkStep, heun_b, heun_c]
@@ -295,7 +308,7 @@ theorem step_heun (f : ℝ → ℝ^[I] → ℝ^[I]) (t h : ℝ) (x : ℝ^[I]) :
 
 /-- The one-step formula of Ralston's method. Proof: routine (`step_eq_rkStep`, `rkStep_two`, the
 coefficients `ralston_b`, `ralston_c`, `ralston_a`). -/
-theorem step_ralston (f : ℝ → ℝ^[I] → ℝ^[I]) (t h : ℝ) (x : ℝ^[I]) :
+theorem step_ralston (f : ℝ → X → X) (t h : ℝ) (x : X) :
     Impl.ODE.step (.ralston : Method ℝ) f t h x =
       x + h • ((1 / 4 : ℝ) • f t x +
         (3 / 4 : ℝ) • f (t + 2 * h / 3) (x + (2 * h / 3) • f t x)) := by
@@ -305,10 +318,11 @@ theorem step_ralston (f : ℝ → ℝ^[I] → ℝ^[I]) (t h : ℝ) (x : ℝ^[I])
   simp [smul_smul]
   rw [show t + 2 / 3 * h = t + 2 * h / 3 by ring, show h * (2 / 3) = 2 * h / 3 by ring]
 
+omit [Module ℝ X] [LawfulAxpy ℝ X] in
 /-- Heun–Euler takes the same step as Heun's method: the step reads only `a`, `b`, `c`, which
 `heunEuler_tableau` shows equal (only `bHat` differs). Proof: routine (`rfl` after unfolding the
 step: both are `stepWith` of tableaux with the same `a`, `b`, `c`). -/
-theorem step_heunEuler (f : ℝ → ℝ^[I] → ℝ^[I]) (t h : ℝ) (x : ℝ^[I]) :
+theorem step_heunEuler (f : ℝ → X → X) (t h : ℝ) (x : X) :
     Impl.ODE.step (.heunEuler : Method ℝ) f t h x = Impl.ODE.step (.heun : Method ℝ) f t h x :=
   rfl
 
@@ -323,7 +337,7 @@ integrates a polynomial right-hand side of degree `< order` exactly. Proof: rout
 theorem step_polynomial (method : Method ℝ)
     (hord : ∀ k : ℕ, 1 ≤ k → k ≤ method.order →
       ∑ i : Fin method.stages, method.tableau.b[i] * method.tableau.c[i] ^ (k - 1) = 1 / k)
-    (a : Fin method.order → ℝ^[I]) (t h : ℝ) :
+    (a : Fin method.order → X) (t h : ℝ) :
     Impl.ODE.step method (fun s _ => ∑ k : Fin method.order, s ^ (k : ℕ) • a k) t h
         (∑ k : Fin method.order, (t ^ ((k : ℕ) + 1) / ((k : ℕ) + 1)) • a k) =
       ∑ k : Fin method.order, ((t + h) ^ ((k : ℕ) + 1) / ((k : ℕ) + 1)) • a k := by

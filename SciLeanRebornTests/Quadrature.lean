@@ -357,7 +357,7 @@ def testSegmentHeap : IO Unit := do
 
 The base theorems of the area depend only on the three standard axioms, except
 `Rule.gaussLegendre_composite_error_le`, which also depends on `sorryAx` through the one
-`Proof: hard` Theory bound (`Theory.Quad.gaussLegendre_composite_error_le`). -/
+`Proof: hard` Theory bound (`Theory.Quad.gaussLegendre_composite_error_le_within`). -/
 
 /--
 info: 'SciLeanReborn.Quad.Rule.apply_eq' depends on axioms:

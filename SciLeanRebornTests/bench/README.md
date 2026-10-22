@@ -72,8 +72,9 @@ catalogue has its `(entry, function)` pair.
 | `optim.1d` | `Optim.minimize1D` | `quad_plus_sin` | `a`, `b` | `Optim.minimize1D` | `optimize.minimize_scalar(method='bounded')` |
 | `optim.neldermead` | `Optim.nelderMead` | `rosenbrock` | `x0` (array), `step` | `Optim.nelderMead` | `optimize.minimize(method='Nelder-Mead')` with the same initial simplex |
 | `optim.gd` | `Optim.minimize.gradientDescent` | `quadratic` | `x0` (array) | `Optim.minimize (.gradientDescent .backtracking)` | none (`unsupported`) |
-| `optim.bfgs` | `Optim.minimize.bfgs` | `rosenbrock` | `x0` (array) | `Optim.minimize (.bfgs .strongWolfe)` | `optimize.minimize(method='BFGS')` with `jac` |
+| `optim.bfgs` | `Optim.minimizeBFGS` | `rosenbrock` | `x0` (array) | `Optim.minimizeBFGS .strongWolfe` | `optimize.minimize(method='BFGS')` with `jac` |
 | `optim.lbfgs` | `Optim.minimize.lbfgs` | `rosenbrock` | `x0` (array), `memory` | `Optim.minimize (.lbfgs memory .strongWolfe)` | `optimize.minimize(method='L-BFGS-B')` with `jac`, `maxcor = memory` |
+| `optim.lbfgs.large` | `Optim.minimize.lbfgs` | `rosenbrock_chain` | `n` (200), `memory` (10); `config.gtol`, `config.maxIter` | `Optim.minimize (.lbfgs memory .strongWolfe)` at `Float^[n]`, `n` a runtime value | `optimize.minimize(method='L-BFGS-B')` with `rosen`, `rosen_der`, `maxcor = memory` |
 | `optim.newton` | `Optim.minimizeNewton` | `rosenbrock` | `x0` (array) | `Optim.minimizeNewton` with the exact Hessian, `.backtracking` | `optimize.minimize(method='Newton-CG')` with `jac` and `hess` |
 | `ode.explicit` | `ODE.solve` | `lotka_volterra` | `t0`, `t1`, `x0` (array), `method` (`"dopri5"`) | `ODE.solve … .dopri5` | `integrate.solve_ivp(method='RK45')` |
 | `ode.explicit.vdp` | `ODE.solve` | `van_der_pol` | `t0`, `t1`, `x0` (array), `method` | `ODE.solve … .dopri5` | `integrate.solve_ivp(method='RK45')` |
@@ -108,6 +109,7 @@ catalogue has its `(entry, function)` pair.
 | `linalg.svd` | `LinearAlgebra.svd` | `dense_rect` | `m` (100), `n` (50); `config.tol` | `svd` (one-sided Jacobi, `U`, `σ`, `V`) | `linalg.svd(full_matrices=False)` |
 | `linalg.eigen-iterative` | `LinearAlgebra.lanczosCoeffs` | `laplacian1d` | `n` (2000), `k` (60); `config.tol` | `lanczosCoeffs` then `LanczosCoeffs.ritzValues` | the same `k`-step recurrence (NumPy, `sparse.diags`) then `linalg.eigh_tridiagonal` (SciPy has no fixed-`k` Lanczos: `eigsh` restarts) |
 | `linalg.iterative` | `LinearAlgebra.cg` | `laplacian1d` | `n` (1000); `config.rtol` | `cg` (matrix-free, unpreconditioned, `atol = 0`) | `sparse.linalg.cg` on a `sparse.diags` matrix (`rtol`, `atol = 0`) |
+| `linalg.iterative.gmres` | `LinearAlgebra.gmres` | `convection1d` | `n` (200), `restart` (20); `config.rtol` | `gmres` (matrix-free, unpreconditioned, `atol = 0`) | `sparse.linalg.gmres` on a `sparse.diags` matrix (`restart`, `rtol`, `atol = 0`) |
 
 * Interpolation rows: the timed call samples `sin` (or `sin x sin y`) at the nodes, builds the
   interpolant and evaluates it once at `x` (`(x, y)`), since the base `Interp1D` stores data only and
@@ -167,6 +169,14 @@ catalogue has its `(entry, function)` pair.
   an untimed run with a callback (SciPy skips `A x₀` for `x₀ = 0`). The Lean runner reports NaN
   unless the status is `converged`. The SciPy runner times `scipy.sparse.linalg.cg` on a
   `sparse.diags` matrix built inside the timed call.
+* `convection1d` (`linalg.iterative.gmres`): the matrix-free 1D convection–diffusion operator
+  `(A x)ᵢ = 2 xᵢ - 1.5 xᵢ₋₁ - 0.5 xᵢ₊₁` (`tridiag(-1.5, 2, -0.5)`, the stencil of
+  `Examples.gmresConvection`) of size `n = 200` with `b = 1`, `x₀ = 0`, `restart = 20` and
+  `rtol = 1e-10` (`atol = 0`, no preconditioner); `output` is `x_max`, the largest entry of the
+  solution (`reference` `195.17283950617283` from `scipy.linalg.solve_banded`; restarted GMRES
+  reaches `4e-9` of it, `tol = 1e-6`). Lean's `matvecs` is 482, SciPy's inner iterations 458. `evals` is the
+  number of applications of `A`: Lean's `matvecs`, SciPy's inner iterations from an untimed run
+  with a callback. The Lean runner reports NaN unless the status is `converged`.
 * Grid operator rows (`pde.operators`, three problem files): `sin_sin_grid` is the grid
   `u = sin(π x) sin(π y)` at the `n × n` interior nodes `((i + 1) h, (j + 1) h)`, `h = 1 / (n + 1)`
   (`n = 512`), built **outside** the timed call (and passed through `hide`); the timed call is the
@@ -228,6 +238,18 @@ catalogue has its `(entry, function)` pair.
   `3.9999204023267754` (the exact `∫ |u| = 4` is conserved while the solution is smooth; the
   scheme loses `8.0e-5` at the forming shock), and the two runners agree to `7.7e-13`, so
   `tol = 1e-10`.
+* `optim.lbfgs.large`: the extended Rosenbrock function of the finite-difference rows (`rosen` in
+  SciPy) with its gradient `∂ᵢ = -2 (1 - xᵢ) - 400 xᵢ (xᵢ₊₁ - xᵢ²) + 200 (xᵢ - xᵢ₋₁²)` (the first
+  term for `i < n - 1`, the last for `i > 0`), computed with the value in one pass, at `n = 200`
+  from `x₀ = (-1.2, 1, -1.2, 1, …)`, `memory = 10`, `gtol = 1e-6`, `maxIter = 5000`, `ftol = 0`
+  for SciPy. It is the one optimization row where `n` is a runtime value and the per-element work
+  and the allocations of the iteration matter (the 2-dimensional rows measure the loop overhead).
+  `output` is `x_dist`, the max-norm distance of the result to the minimizer `(1, …, 1)`
+  (`reference` `0`, `tol` `1e-4`; the error is the distance). The number of iterations grows like
+  `5 n` (`n = 1000` needs about 5000 and takes seconds per run; with the iteration limit 1000 both
+  libraries stop at a point with `f ≈ 787`), so `n = 200`, about 1000 iterations. `evals` is the
+  number of evaluations of `(f, ∇f)`: Lean's `Result.evals`, SciPy's `nfev`; the two L-BFGS
+  variants take different but similar paths.
 * Finite-difference rows: `rosenbrock_chain` is the extended Rosenbrock function
   `f x = ∑ᵢ₌₀ⁿ⁻² 100 (xᵢ₊₁ - xᵢ²)² + (1 - xᵢ)²` and `broyden_tridiagonal` the map
   `Fᵢ = (3 - 2 xᵢ) xᵢ - xᵢ₋₁ - 2 xᵢ₊₁ + 1` with `x₋₁ = xₙ = 0`; the point is

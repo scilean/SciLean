@@ -68,13 +68,18 @@ structure Stencil (R : Type) (k : ℕ) {Rs : Type} [RealModelOps R Rs] where
   it is `k - m` rounded up to even. -/
   order : ℕ
 
+section Stencil
+
+variable {R Rs : Type} [RealModelOps R Rs]
+
 /-- Whether the offsets of a stencil are symmetric about the node (`-o` is an offset whenever
 `o` is). The error of a symmetric stencil has an expansion in `h ^ p, h ^ (p + 2), …`, that of
 any other stencil in `h ^ p, h ^ (p + 1), …`, `p = order`; Richardson extrapolation
 (`Derivatives.derivative`) eliminates the terms one by one. -/
-def Stencil.isSymmetric {R : Type} {k : ℕ} {Rs : Type} [RealModelOps R Rs]
-    (s : Stencil R k) : Bool :=
+def Stencil.isSymmetric {k : ℕ} (s : Stencil R k) : Bool :=
   s.offsets.toArray.all fun o => s.offsets.toArray.contains (-o)
+
+end Stencil
 
 /-- Treatment of the ends of a grid `R^[n]` when a stencil reaches outside `0, …, n - 1`.
 `Boundary` is data: operators are applied to the boundary treatment `bc`, and the padded (ghost

@@ -1143,6 +1143,308 @@ def testJvp : IO Unit := do
     expect s!"jvpInPlace reused buffers {i}" (b2[i] == (Derivatives.jvp jvpF x v2)[i])
     expect s!"jvpInPlace first {i}" ((b1)[i] == (Derivatives.jvp jvpF x v)[i])
 
+/-! ### The Jacobian-vector product on a general `X`, `Y`
+
+`Derivatives.jvp_eq_applyAt`, `jvp_forward1`, `jvp_zero`, `jvp_forward1_tendsto` and `jvpInPlace_eq`
+are stated at vector spaces `X`, `Y` with `[RNorm X ℝ]`, the laws of `rnorm` being hypotheses
+(`hz : ‖0‖ = 0`, `hdef : ‖v‖ ≤ 0 → v = 0`). At `ℝ^[I] → ℝ^[J]` `rnorm = ‖·‖`
+(`rnorm_eq_norm_tensor`), so the former statements follow: the component `j` is the linear
+functional `coord j`, and `v ≠ 0` is `0 < ‖v‖` (`norm_pos_iff`). At a product `ℝ^[I] × ℝ^[J]` the
+laws are those of NumLean's L2 `instRNormProd`. -/
+
+section JvpGeneral
+
+open SciLeanReborn.Spec.LinearAlgebra (rnorm_eq_norm_tensor)
+
+variable {I : Type} {nI : ℕ} [IndexType I nI] {J : Type} {nJ : ℕ} [IndexType J nJ]
+
+/-- The coordinate functional `y ↦ y[j]` of `ℝ^[J]`. -/
+noncomputable def coord (j : J) : ℝ^[J] →ₗ[ℝ] ℝ where
+  toFun y := y[j]
+  map_add' y z := Tensor.getElem_add y z j
+  map_smul' c y := Tensor.getElem_smul c y j
+
+theorem rnorm_zero_tensor : RNorm.rnorm (0 : ℝ^[J]) = 0 := by
+  rw [rnorm_eq_norm_tensor, norm_zero]
+
+theorem rnorm_def_tensor (v : ℝ^[J]) (h : RNorm.rnorm v ≤ 0) : v = 0 := by
+  rw [rnorm_eq_norm_tensor] at h
+  exact norm_le_zero_iff.mp h
+
+theorem rnorm_pos_tensor {v : ℝ^[J]} (hv : v ≠ 0) : 0 < RNorm.rnorm v := by
+  rw [rnorm_eq_norm_tensor]
+  exact norm_pos_iff.mpr hv
+
+theorem rnorm_zero_prod : RNorm.rnorm (0 : ℝ^[I] × ℝ^[J]) = 0 := by
+  rw [rnorm_prod_def]
+  simp only [Prod.fst_zero, Prod.snd_zero, rnorm_zero_tensor, mul_zero, add_zero]
+  exact Real.sqrt_zero
+
+theorem rnorm_def_prod (v : ℝ^[I] × ℝ^[J]) (h : RNorm.rnorm v ≤ 0) : v = 0 := by
+  rw [rnorm_prod_def] at h
+  have hS := Real.sqrt_eq_zero'.mp (le_antisymm h (Real.sqrt_nonneg _))
+  have h1 : RNorm.rnorm v.1 * RNorm.rnorm v.1 = 0 := by
+    nlinarith [mul_self_nonneg (RNorm.rnorm v.1), mul_self_nonneg (RNorm.rnorm v.2)]
+  have h2 : RNorm.rnorm v.2 * RNorm.rnorm v.2 = 0 := by
+    nlinarith [mul_self_nonneg (RNorm.rnorm v.1), mul_self_nonneg (RNorm.rnorm v.2)]
+  exact Prod.ext (rnorm_def_tensor _ (mul_self_eq_zero.mp h1).le)
+    (rnorm_def_tensor _ (mul_self_eq_zero.mp h2).le)
+
+/-- The component form of the former `Derivatives.jvp_eq_applyAt` at `ℝ^[I] → ℝ^[J]`. -/
+example {k : ℕ} (f : ℝ^[I] → ℝ^[J]) (x v : ℝ^[I]) (hv : v ≠ 0) (s : Stencil ℝ k) (h : ℝ)
+    (j : J) :
+    (Derivatives.jvp f x v s (some h))[j] = s.applyAt (fun t => (f (x + t • v))[j]) 0 h :=
+  Derivatives.jvp_eq_applyAt f x v (rnorm_pos_tensor hv) s h (coord j)
+
+example (f : ℝ^[I] → ℝ^[J]) (x v : ℝ^[I]) (h : ℝ) (hh : h ≠ 0) :
+    Derivatives.jvp f x v Stencil.forward1 (some h) = h⁻¹ • (f (x + h • v) - f x) :=
+  Derivatives.jvp_forward1 rnorm_def_tensor f x v h hh
+
+example {k : ℕ} (f : ℝ^[I] → ℝ^[J]) (x : ℝ^[I]) (s : Stencil ℝ k) (step : Option ℝ)
+    (fx : Option (ℝ^[J])) : Derivatives.jvp f x 0 s step fx = 0 :=
+  Derivatives.jvp_zero rnorm_zero_tensor f x s step fx
+
+open Filter Topology in
+example (f : ℝ^[I] → ℝ^[J]) (x v : ℝ^[I]) (hf : DifferentiableAt ℝ f x) :
+    Tendsto (fun h : ℝ => Derivatives.jvp f x v Stencil.forward1 (some h)) (𝓝[≠] 0)
+      (𝓝 (fderiv ℝ f x v)) :=
+  Derivatives.jvp_forward1_tendsto rnorm_def_tensor f x v hf
+
+example {k : ℕ} (f : ℝ^[I] → ℝ^[J] → ℝ^[J]) (fp : ℝ^[I] → ℝ^[J]) (hf : ∀ y b, f y b = fp y)
+    (x v xs : ℝ^[I]) (fxb w dst : ℝ^[J]) (s : Stencil ℝ k) (step : Option ℝ)
+    (fx : Option (ℝ^[J])) :
+    Derivatives.jvpInPlace f x v xs fxb w dst s step fx = Derivatives.jvp fp x v s step fx :=
+  Derivatives.jvpInPlace_eq f fp hf x v xs fxb w dst s step fx
+
+/-! The domain a product, the values a product, and the matrices `ℝ^[I, J]`. -/
+
+example (f : ℝ^[I] × ℝ^[J] → ℝ^[I] × ℝ^[J]) (x v : ℝ^[I] × ℝ^[J]) (h : ℝ) (hh : h ≠ 0) :
+    Derivatives.jvp f x v Stencil.forward1 (some h) = h⁻¹ • (f (x + h • v) - f x) :=
+  Derivatives.jvp_forward1 rnorm_def_prod f x v h hh
+
+example {k : ℕ} (f : ℝ^[I] × ℝ^[J] → ℝ^[J]) (x : ℝ^[I] × ℝ^[J]) (s : Stencil ℝ k)
+    (step : Option ℝ) (fx : Option (ℝ^[J])) : Derivatives.jvp f x 0 s step fx = 0 :=
+  Derivatives.jvp_zero rnorm_zero_prod f x s step fx
+
+example (f : ℝ^[I, J] → ℝ^[I, J]) (x v : ℝ^[I, J]) (h : ℝ) (hh : h ≠ 0) :
+    Derivatives.jvp f x v Stencil.forward1 (some h) = h⁻¹ • (f (x + h • v) - f x) :=
+  Derivatives.jvp_forward1 rnorm_def_tensor f x v h hh
+
+/-! The axioms of the generalized public theorems: only `propext`, `Classical.choice` and
+`Quot.sound`. -/
+
+/--
+info: 'SciLeanReborn.FinDiff.Derivatives.jvp_eq_sum' depends on axioms:
+[propext, Classical.choice, Quot.sound]
+-/
+#guard_msgs (whitespace := lax) in
+#print axioms Derivatives.jvp_eq_sum
+
+/--
+info: 'SciLeanReborn.FinDiff.Derivatives.jvp_eq_applyAt' depends on axioms:
+[propext, Classical.choice, Quot.sound]
+-/
+#guard_msgs (whitespace := lax) in
+#print axioms Derivatives.jvp_eq_applyAt
+
+/--
+info: 'SciLeanReborn.FinDiff.Derivatives.jvp_forward1' depends on axioms:
+[propext, Classical.choice, Quot.sound]
+-/
+#guard_msgs (whitespace := lax) in
+#print axioms Derivatives.jvp_forward1
+
+/--
+info: 'SciLeanReborn.FinDiff.Derivatives.jvp_fx' depends on axioms:
+[propext, Classical.choice, Quot.sound]
+-/
+#guard_msgs (whitespace := lax) in
+#print axioms Derivatives.jvp_fx
+
+/--
+info: 'SciLeanReborn.FinDiff.Derivatives.jvp_zero' depends on axioms:
+[propext, Classical.choice, Quot.sound]
+-/
+#guard_msgs (whitespace := lax) in
+#print axioms Derivatives.jvp_zero
+
+/--
+info: 'SciLeanReborn.FinDiff.Derivatives.jvp_forward1_tendsto' depends on axioms:
+[propext, Classical.choice, Quot.sound]
+-/
+#guard_msgs (whitespace := lax) in
+#print axioms Derivatives.jvp_forward1_tendsto
+
+/--
+info: 'SciLeanReborn.FinDiff.Derivatives.jvpInPlace_eq' depends on axioms:
+[propext, Classical.choice, Quot.sound]
+-/
+#guard_msgs (whitespace := lax) in
+#print axioms Derivatives.jvpInPlace_eq
+
+end JvpGeneral
+
+/-! #### Call shapes (the types the skeleton of the generalization plan fixed)
+
+`Float^[n]` (`testJvp`), a product domain, `Float^[I, J]` and `Complex64^[I]` over `Float` (a real
+directional derivative of a complex function: the offsets and weights are real). -/
+
+section JvpCalls
+
+variable {I : Type} {nI : ℕ} [IndexType I nI] {J : Type} {nJ : ℕ} [IndexType J nJ]
+
+example (f : Float^[3] → Float^[2]) (x v : Float^[3]) : Float^[2] := Derivatives.jvp f x v
+example (f : Float^[3] → Float^[2]) (x v : Float^[3]) : Float^[2] :=
+  Derivatives.jvp f x v Stencil.central2
+example (f : Float^[3] → Float^[2]) (x v : Float^[3]) : Float^[2] :=
+  Derivatives.jvp f x v Stencil.forward1 (some 1e-6)
+example (f : Float^[3] → Float^[2]) (x v : Float^[3]) : Float^[2] :=
+  Derivatives.jvp f x v Stencil.forward1 none (some (f x))
+example (f : Float^[3] → Float^[2] → Float^[2]) (x v xs : Float^[3]) (fxb w dst : Float^[2]) :
+    Float^[2] :=
+  Derivatives.jvpInPlace f x v xs fxb w dst Stencil.forward1 (some 1e-3)
+example (f : Float^[3] → Float^[2] → Float^[2]) (x v xs : Float^[3]) (fxb w dst : Float^[2]) :
+    Float^[2] :=
+  Derivatives.jvpInPlace f x v xs fxb w dst
+example (f : Float^[I] × Float^[J] → Float^[J]) (x v : Float^[I] × Float^[J]) : Float^[J] :=
+  Derivatives.jvp f x v
+example (f : Float^[I] × Float^[J] → Float^[I] × Float^[J]) (x v : Float^[I] × Float^[J]) :
+    Float^[I] × Float^[J] :=
+  Derivatives.jvp f x v Stencil.central2
+example (f : Float^[I] × Float^[J] → Float^[I] × Float^[J] → Float^[I] × Float^[J])
+    (x v xs : Float^[I] × Float^[J]) (fxb w dst : Float^[I] × Float^[J]) :
+    Float^[I] × Float^[J] :=
+  Derivatives.jvpInPlace f x v xs fxb w dst
+example (f : Float^[I, J] → Float^[I, J]) (x v : Float^[I, J]) : Float^[I, J] :=
+  Derivatives.jvp f x v
+example (f : Complex64^[I] → Complex64^[I]) (x v : Complex64^[I]) : Complex64^[I] :=
+  Derivatives.jvp f x v
+example (f : Complex64^[I] → Complex64^[I] → Complex64^[I]) (x v xs fxb w dst : Complex64^[I]) :
+    Complex64^[I] :=
+  Derivatives.jvpInPlace f x v xs fxb w dst Stencil.central2
+
+end JvpCalls
+
+/-! #### Run-time tests of the general JVP -/
+
+/-- A smooth map `ℝⁿ → ℝ²` of the entries `a 0, …, a (n-1)`: `(Σ sin(aₖ)(k+1), Σ aₖ a_{k+1 mod n})`. -/
+def jvpG (n : ℕ) (a : ℕ → Float) : Float^[2] :=
+  ⊞[(List.range n).foldl (fun s k => s + Float.sin (a k) * (k + 1).toFloat) 0,
+    (List.range n).foldl (fun s k => s + a k * a ((k + 1) % n)) 0]
+
+/-- `jvpG 5` on the flat `Float^[5]`. -/
+def jvpG5 (y : Float^[5]) : Float^[2] :=
+  jvpG 5 fun k => if h : k < 5 then y[(⟨k, h⟩ : Fin 5)] else 0
+
+/-- `jvpG 5` on the product `Float^[3] × Float^[2]`, the same entries in the same order. -/
+def jvpGP (y : Float^[3] × Float^[2]) : Float^[2] :=
+  jvpG 5 fun k => if h : k < 3 then y.1[(⟨k, h⟩ : Fin 3)]
+    else if h : k < 5 then y.2[(⟨k - 3, by omega⟩ : Fin 2)] else 0
+
+/-- `jvpG 6` on the flat `Float^[6]`. -/
+def jvpG6 (y : Float^[6]) : Float^[2] :=
+  jvpG 6 fun k => if h : k < 6 then y[(⟨k, h⟩ : Fin 6)] else 0
+
+/-- `jvpG 6` on the nested `Float^[2, 3]`, the entry `(i, j)` being the flat entry `3 i + j`. -/
+def jvpGN (y : Float^[2, 3]) : Float^[2] :=
+  jvpG 6 fun k => if h : k < 6 then y[(⟨k / 3, by omega⟩ : Fin 2), (⟨k % 3, by omega⟩ : Fin 3)]
+    else 0
+
+/-- A function counting its calls in `r` (the side effect is a hidden counter, so it needs
+`unsafe`). -/
+unsafe def jvpCountImpl {α β : Type} [Inhabited β] (r : IO.Ref ℕ) (f : α → β) (y : α) : β :=
+  unsafeBaseIO (do r.modify (· + 1); pure (f y))
+
+@[implemented_by jvpCountImpl] opaque jvpCount {α β : Type} [Inhabited β] (r : IO.Ref ℕ)
+    (f : α → β) (y : α) : β
+
+/-- `z ↦ z²` on `Complex64^[4]`, holomorphic. -/
+def jvpSq (z : Complex64^[4]) : Complex64^[4] :=
+  Tensor.ofFn fun j => (⟨z[j].re * z[j].re - z[j].im * z[j].im, 2 * z[j].re * z[j].im⟩ : Complex64)
+
+/-- (d) of `testJvpGeneral`, for the stencil `st`: `jvpInPlace` at the product is bitwise `jvp`, with
+the same buffers reused for a second direction. -/
+def jvpInPlaceProduct {k : ℕ} (name : String) (st : Stencil Float k) : IO Unit := do
+  let xP : Float^[3] × Float^[2] := (⊞[0.3, -0.7, 1.1], ⊞[0.4, -0.2])
+  let vP : Float^[3] × Float^[2] := (⊞[1.0, -2.0, 0.5], ⊞[0.25, 1.5])
+  let vP2 : Float^[3] × Float^[2] := (⊞[-0.5, 0.75, 2.0], ⊞[1.0, -1.25])
+  let xs : Float^[3] × Float^[2] := (0, 0)
+  let fxb : Float^[2] := 0
+  let w0 : Float^[2] := 0
+  let dst : Float^[2] := 0
+  let fIn := fun (y : Float^[3] × Float^[2]) (d : Float^[2]) => CopyInto.copyInto (jvpGP y) d
+  let a := Derivatives.jvp jvpGP xP vP st
+  let b := Derivatives.jvpInPlace fIn xP vP xs fxb w0 dst st
+  let a2 := Derivatives.jvp jvpGP xP vP2 st
+  let b2 := Derivatives.jvpInPlace fIn xP vP2 xs fxb w0 dst st
+  for i in List.finRange 2 do
+    expect s!"jvpInPlace product {name} = jvp {i}" (a[i] == b[i])
+    expect s!"jvpInPlace product {name} reused buffers {i}" (a2[i] == b2[i])
+
+/-- `Derivatives.jvp` at a product, a nested tensor and `Complex64^[4]` (over `Float`).
+
+* (a) `jvpGP` on `Float^[3] × Float^[2]` against `jvpG5` on the flat `Float^[5]`: with an explicit
+  step the values are bitwise equal for `forward1` and `central2`, with the automatic step they
+  agree within `1e-12` relative (the product `rnorm` sums in a different order);
+* (b) `jvpGN` on `Float^[2, 3]` against `jvpG6` on `Float^[6]`, the same way;
+* (c) `z ↦ z²` on `Complex64^[4]` in a real direction `v`: `2 z v`, `central2` is exact for a
+  quadratic up to rounding;
+* (d) `jvpInPlace` at the product is bitwise `jvp`, also with reused buffers;
+* (e) the zero direction makes no evaluation of `f`. -/
+def testJvpGeneral : IO Unit := do
+  let x5 : Float^[5] := ⊞[0.3, -0.7, 1.1, 0.4, -0.2]
+  let v5 : Float^[5] := ⊞[1.0, -2.0, 0.5, 0.25, 1.5]
+  let xP : Float^[3] × Float^[2] := (⊞[0.3, -0.7, 1.1], ⊞[0.4, -0.2])
+  let vP : Float^[3] × Float^[2] := (⊞[1.0, -2.0, 0.5], ⊞[0.25, 1.5])
+  -- (a)
+  for (name, st) in [("forward1", Stencil.forward1), ("central2", Stencil.central2)] do
+    let a := Derivatives.jvp jvpG5 x5 v5 st (some 1e-6)
+    let b := Derivatives.jvp jvpGP xP vP st (some 1e-6)
+    for i in List.finRange 2 do
+      expect s!"jvp product {name} explicit step bitwise {i}" (a[i] == b[i])
+    let a := jvpEntries (Derivatives.jvp jvpG5 x5 v5 st)
+    let b := jvpEntries (Derivatives.jvp jvpGP xP vP st)
+    let e := jvpRelError b a
+    IO.println s!"jvp product {name} automatic step: relative difference to flat {e}"
+    expect s!"jvp product {name} automatic step" (e < 1e-12) s!"{e}"
+  -- (b)
+  let x6 : Float^[6] := ⊞[0.3, -0.7, 1.1, 0.4, -0.2, 0.9]
+  let v6 : Float^[6] := ⊞[1.0, -2.0, 0.5, 0.25, 1.5, -1.0]
+  let xN : Float^[2, 3] := Tensor.ofFn fun ij : Fin 2 × Fin 3 => x6[(⟨3 * ij.1.val + ij.2.val, by omega⟩ : Fin 6)]
+  let vN : Float^[2, 3] := Tensor.ofFn fun ij : Fin 2 × Fin 3 => v6[(⟨3 * ij.1.val + ij.2.val, by omega⟩ : Fin 6)]
+  for (name, st) in [("forward1", Stencil.forward1), ("central2", Stencil.central2)] do
+    let a := Derivatives.jvp jvpG6 x6 v6 st (some 1e-6)
+    let b := Derivatives.jvp jvpGN xN vN st (some 1e-6)
+    for i in List.finRange 2 do
+      expect s!"jvp nested {name} explicit step bitwise {i}" (a[i] == b[i])
+    let e := jvpRelError (jvpEntries (Derivatives.jvp jvpGN xN vN st))
+      (jvpEntries (Derivatives.jvp jvpG6 x6 v6 st))
+    IO.println s!"jvp nested {name} automatic step: relative difference to flat {e}"
+    expect s!"jvp nested {name} automatic step" (e < 1e-12) s!"{e}"
+  -- (c)
+  let z : Complex64^[4] := Tensor.ofFn fun j : Fin 4 =>
+    (⟨0.3 + 0.2 * j.val.toFloat, 0.5 - 0.1 * j.val.toFloat⟩ : Complex64)
+  let w : Complex64^[4] := Tensor.ofFn fun j : Fin 4 =>
+    (⟨1.0 - 0.3 * j.val.toFloat, 0.25 + 0.4 * j.val.toFloat⟩ : Complex64)
+  let g := Derivatives.jvp jvpSq z w Stencil.central2
+  for j in List.finRange 4 do
+    let (zr, zi, wr, wi) := (z[j].re, z[j].im, w[j].re, w[j].im)
+    expectNear s!"jvp complex re {j}" g[j].re (2 * (zr * wr - zi * wi)) 1e-7
+    expectNear s!"jvp complex im {j}" g[j].im (2 * (zr * wi + zi * wr)) 1e-7
+  -- (d)
+  jvpInPlaceProduct "forward1" Stencil.forward1
+  jvpInPlaceProduct "central4" Stencil.central4
+  -- (e)
+  let r ← IO.mkRef 0
+  let g0 := Derivatives.jvp (jvpCount r jvpGP) xP 0
+  expect "jvp product zero direction" (g0[(0 : Fin 2)] == 0 && g0[(1 : Fin 2)] == 0)
+  let g0' := Derivatives.jvp (jvpCount r jvpGP) xP 0 Stencil.central2 (some 1e-3)
+  expect "jvp product zero direction central2" (g0'[(0 : Fin 2)] == 0 && g0'[(1 : Fin 2)] == 0)
+  expect "jvp product zero direction evals" ((← r.get) == 0) s!"{← r.get}"
+  let gc := Derivatives.jvp (jvpCount r jvpGP) xP vP Stencil.central2
+  expect "jvp product value" gc[(0 : Fin 2)].isFinite
+  expect "jvp product evals" ((← r.get) == 2) s!"{← r.get}"
+
 /-- One row of `sciDerRef` (`scipy.differentiate.derivative` at `x`). -/
 structure SciDerCase where
   fn : ℕ
@@ -1788,9 +2090,10 @@ def cgOnesRef : List ℕ := [31, 66, 132, 266]
 `x₀ = 0`, `rtol = 1e-10`: the operator of `Examples.poisson2D`. -/
 def cgOnes (n : ℕ) : LinearAlgebra.Result Float (Float^[n, n]) :=
   let h : Float := 1 / (n + 1).toFloat
-  LinearAlgebra.cgInPlace
+  LinearAlgebra.cgInPlace (K := Float)
     (fun u dst => (-1 : Float) • laplacian2DInPlace (.dirichlet 0 0) h h u dst)
-    (Tensor.ofFn fun _ : Fin n × Fin n => (1 : Float)) 0 { rtol := 1e-10 }
+    (Tensor.ofFn fun _ : Fin n × Fin n => (1 : Float)) 0
+    { LinearAlgebra.KrylovConfig.ofDim (n * n) with rtol := 1e-10 }
 
 /-- The Poisson problems of `Operators.lean` and `Examples.lean`.
 
@@ -4095,6 +4398,7 @@ def run : IO Unit := do
   testDerivative
   testGradient
   testJvp
+  testJvpGeneral
   testSciPy
   testExamples
   testReconstruct

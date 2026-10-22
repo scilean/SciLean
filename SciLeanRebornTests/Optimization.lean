@@ -35,6 +35,16 @@ monotone function): recorded, not asserted.
   printed counts; the bracket `[0, 3]` has width `3` and shrinks by `1/φ ≈ 0.618` per iteration).
 * `|x - 0.3|`: `x = 0.3000000007908762`, 42 iterations, 47 evaluations.
 
+## Phase 6 record
+
+`iterateRecordTests` is the reference for 'same iterates as before within rounding' (generalization
+plan, Phase 6). It asserts the outputs of the implementation before Phase 6 for every first-order
+and Newton run of this module (the gradient-descent runs of `descentTests`, the BFGS, L-BFGS and
+Newton runs of the following tests, `Examples.rosenbrockGD`, `rosenbrockMin`, `rosenbrockFD`) at
+`Float^[n]`: `status`, `iterations` and `evals` exactly, every component of `x` and `f` within
+relative `1e-12`. The literals are the full-precision values the unchanged code produced. Every
+Phase 6 step keeps these asserts; a step whose rounding changes a literal updates it and says why.
+
 ## Brent's bounded minimizer
 
 SciPy 1.16.2 `minimize_scalar(method='bounded', options={'xatol': 1e-8})`
@@ -68,7 +78,7 @@ limit.
 
 ## BFGS
 
-`Optim.minimize` with `.bfgs ls`. SciPy 1.16.2 `minimize(rosen, [-1.2, 1], jac=rosen_der,
+`Optim.minimizeBFGS f x0 ls`. SciPy 1.16.2 `minimize(rosen, [-1.2, 1], jac=rosen_der,
 method='BFGS')` (`reference/plan_values.py`; its `gtol` is the max-norm of the gradient) converges
 to `(0.9999999710014011, 0.9999999461190965)` at `gtol = 1e-5` (32 iterations, 39 function and 39
 gradient evaluations) and to `(0.999999999999463, 0.9999999999988877)` at `gtol = 1e-8` (34, 41,
@@ -188,6 +198,27 @@ info: 'SciLeanReborn.Optim.minimize_antitone' depends on axioms:
 -/
 #guard_msgs (whitespace := lax) in
 #print axioms SciLeanReborn.Optim.minimize_antitone
+
+/--
+info: 'SciLeanReborn.Optim.minimizeBFGS_converged' depends on axioms:
+[propext, Classical.choice, Quot.sound]
+-/
+#guard_msgs (whitespace := lax) in
+#print axioms SciLeanReborn.Optim.minimizeBFGS_converged
+
+/--
+info: 'SciLeanReborn.Optim.minimizeBFGS_f' depends on axioms:
+[propext, Classical.choice, Quot.sound]
+-/
+#guard_msgs (whitespace := lax) in
+#print axioms SciLeanReborn.Optim.minimizeBFGS_f
+
+/--
+info: 'SciLeanReborn.Optim.minimizeBFGS_antitone' depends on axioms:
+[propext, Classical.choice, Quot.sound]
+-/
+#guard_msgs (whitespace := lax) in
+#print axioms SciLeanReborn.Optim.minimizeBFGS_antitone
 
 /--
 info: 'SciLeanReborn.Optim.minimize_gradientDescent_fixed_eq' depends on axioms:
@@ -440,7 +471,7 @@ def SciLeanRebornTests.Optim.bfgsTests : IO Unit := do
   let lss : List (String × Optim.LineSearch Float) :=
     [("fixed 1", .fixed 1), ("backtracking", .backtracking), ("strongWolfe", .strongWolfe)]
   for (name, ls) in lss do
-    let r := Optim.minimize Examples.rosenbrock x0 (.bfgs ls) cfg
+    let r := Optim.minimizeBFGS Examples.rosenbrock x0 ls cfg
     IO.println s!"BFGS Rosenbrock {name}: status {repr r.status}, x ({r.x[0]}, {r.x[1]}), \
       {r.iterations} iterations, {r.evals} evaluations \
       (SciPy BFGS: 32 iterations, 39 evaluations at gtol 1e-5)"
@@ -452,15 +483,15 @@ def SciLeanRebornTests.Optim.bfgsTests : IO Unit := do
   -- the Armijo searches converge on Rosenbrock
   for (name, ls) in [("backtracking", Optim.LineSearch.backtracking),
       ("strongWolfe", .strongWolfe)] do
-    let r := Optim.minimize Examples.rosenbrock x0 (.bfgs ls) cfg
+    let r := Optim.minimizeBFGS Examples.rosenbrock x0 ls cfg
     expect s!"bfgs {name} converged" (r.status == .converged)
   -- `n = 5` quadratic, near-exact line search: at most `n + 1` iterations
   let q := SciLeanRebornTests.Optim.quad5
   let y0 : Float^[5] := 0
-  let exact := Optim.minimize q y0 (.bfgs (.strongWolfe (c₂ := 1e-6))) { gtol := 1e-8 }
+  let exact := Optim.minimizeBFGS q y0 (.strongWolfe (c₂ := 1e-6)) { gtol := 1e-8 }
   expect "bfgs quad5 exact status" (exact.status == .converged)
   expect "bfgs quad5 exact iterations" (exact.iterations ≤ 6)
-  let dflt := Optim.minimize q y0 (.bfgs .strongWolfe) { gtol := 1e-8 }
+  let dflt := Optim.minimizeBFGS q y0 .strongWolfe { gtol := 1e-8 }
   expect "bfgs quad5 default status" (dflt.status == .converged)
   IO.println s!"BFGS quadratic n = 5: c₂ = 1e-6: {exact.iterations} iterations, {exact.evals} \
     evaluations; c₂ = 0.9: {dflt.iterations} iterations, {dflt.evals} evaluations \
@@ -616,6 +647,190 @@ def SciLeanRebornTests.Optim.nelderMeadTests : IO Unit := do
   let c := Optim.nelderMead (fun _ : Float^[2] => 1.0) ⊞[0.0, 0.0] (step := 1e-5)
   expect "nm flat converged at once" (c.status == .converged && c.iterations == 0 && c.evals == 3)
 
+/-- A recorded run: status, iterations, evaluations, the components of `x`, and `f`. -/
+abbrev SciLeanRebornTests.Optim.Rec := Optim.Status × Nat × Nat × List Float × Float
+
+/-- The record of a run. -/
+def SciLeanRebornTests.Optim.toRec {n : Nat} (r : Optim.Result Float (Float^[n])) :
+    SciLeanRebornTests.Optim.Rec :=
+  (r.status, r.iterations, r.evals, (List.range n).map fun i => r.x[i]!, r.f)
+
+/-- The runs of the first-order and Newton tests, by name: the current implementation's outputs
+are asserted in `iterateRecordTests`. -/
+def SciLeanRebornTests.Optim.iterateRuns : List (String × SciLeanRebornTests.Optim.Rec) := Id.run do
+  let mut out : List (String × SciLeanRebornTests.Optim.Rec) := []
+  -- gradient descent
+  let x0 : Float^[2] := ⊞[-3.0, 4.0]
+  let q := SciLeanRebornTests.Optim.quad2
+  for (name, ls) in [("fixed 0.2", Optim.LineSearch.fixed 0.2), ("backtracking", .backtracking),
+      ("strongWolfe", .strongWolfe)] do
+    out := out ++ [(s!"gd {name}", SciLeanRebornTests.Optim.toRec
+      (Optim.minimize q x0 (.gradientDescent ls) { gtol := 1e-8, maxIter := 10000 }))]
+  out := out ++ [("gd fixed 0.1 25", SciLeanRebornTests.Optim.toRec
+      (Optim.minimize q x0 (.gradientDescent (.fixed 0.1)) { gtol := 0, maxIter := 25 })),
+    ("gd f-test", SciLeanRebornTests.Optim.toRec
+      (Optim.minimize q x0 (.gradientDescent (.fixed 0.2)) { gtol := 0, ftol := 1e-8 })),
+    ("gd x-test", SciLeanRebornTests.Optim.toRec
+      (Optim.minimize q x0 (.gradientDescent (.fixed 0.2)) { gtol := 0, xtol := 1e-9 })),
+    ("gd maxIter", SciLeanRebornTests.Optim.toRec
+      (Optim.minimize q x0 (.gradientDescent .backtracking) { gtol := 0, maxIter := 3 })),
+    ("gd at minimizer", SciLeanRebornTests.Optim.toRec
+      (Optim.minimize q ⊞[1.0, 0.5] (.gradientDescent .backtracking) {})),
+    ("rosenbrockGD", SciLeanRebornTests.Optim.toRec Examples.rosenbrockGD)]
+  -- BFGS
+  let y0 : Float^[2] := ⊞[-1.2, 1.0]
+  let cfg : Optim.Config Float := { gtol := 1e-6, maxIter := 1000 }
+  for (name, ls) in [("fixed 1", Optim.LineSearch.fixed 1), ("backtracking", .backtracking),
+      ("strongWolfe", .strongWolfe)] do
+    out := out ++ [(s!"bfgs rosenbrock {name}", SciLeanRebornTests.Optim.toRec
+      (Optim.minimizeBFGS Examples.rosenbrock y0 ls cfg))]
+  let q5 := SciLeanRebornTests.Optim.quad5
+  let z0 : Float^[5] := 0
+  out := out ++ [("bfgs quad5 c₂ = 1e-6", SciLeanRebornTests.Optim.toRec
+      (Optim.minimizeBFGS q5 z0 (.strongWolfe (c₂ := 1e-6)) { gtol := 1e-8 })),
+    ("bfgs quad5 default", SciLeanRebornTests.Optim.toRec
+      (Optim.minimizeBFGS q5 z0 .strongWolfe { gtol := 1e-8 }))]
+  -- L-BFGS
+  for memory in [0, 1, 10] do
+    for (name, ls) in [("fixed 0.001", Optim.LineSearch.fixed 0.001), ("backtracking", .backtracking),
+        ("strongWolfe", .strongWolfe)] do
+      out := out ++ [(s!"lbfgs rosenbrock m = {memory} {name}", SciLeanRebornTests.Optim.toRec
+        (Optim.minimize Examples.rosenbrock y0 (.lbfgs memory ls) cfg))]
+  for memory in [5, 10] do
+    out := out ++ [(s!"lbfgs quad5 m = {memory} c₂ = 1e-6", SciLeanRebornTests.Optim.toRec
+      (Optim.minimize q5 z0 (.lbfgs memory (.strongWolfe (c₂ := 1e-6))) { gtol := 1e-8 }))]
+  out := out ++ [("lbfgs quad5 m = 10 default", SciLeanRebornTests.Optim.toRec
+      (Optim.minimize q5 z0 (.lbfgs 10 .strongWolfe) { gtol := 1e-8 })),
+    ("rosenbrockMin", SciLeanRebornTests.Optim.toRec Examples.rosenbrockMin),
+    ("rosenbrockFD", SciLeanRebornTests.Optim.toRec Examples.rosenbrockFD)]
+  -- Newton
+  for (name, ls) in [("fixed 1", Optim.LineSearch.fixed 1), ("backtracking", .backtracking),
+      ("strongWolfe", .strongWolfe)] do
+    out := out ++ [(s!"newton rosenH {name}", SciLeanRebornTests.Optim.toRec
+      (Optim.minimizeNewton SciLeanRebornTests.Optim.rosenH y0 ls
+        { gtol := 1e-8, maxIter := 1000 }))]
+  return out
+
+/-- The outputs of the current first-order and Newton implementations at `Float^[n]`, by run name
+(`Phase 6 record` in the module docstring): status, iterations, evaluations, the components of
+`x`, and `f`, as printed at full precision. -/
+def SciLeanRebornTests.Optim.iterateRecord : List (String × SciLeanRebornTests.Optim.Rec) :=
+  [
+    ("gd fixed 0.2", .converged, 89, 90,
+      [0.999999990514312, 0.5],
+      (-1.0)),
+    ("gd backtracking", .converged, 7, 15,
+      [1.0, 0.5],
+      (-1.0)),
+    ("gd strongWolfe", .converged, 3, 6,
+      [1.0, 0.5],
+      (-1.0)),
+    ("gd fixed 0.1 25", .maxIter, 25, 26,
+      [0.7128408049232589, 0.5000099506008104],
+      (-0.9587697981434101)),
+    ("gd f-test", .converged, 44, 45,
+      [0.9997822192851705, 0.5],
+      (-0.9999999762857802)),
+    ("gd x-test", .converged, 90, 91,
+      [0.9999999924114495, 0.5],
+      (-1.0)),
+    ("gd maxIter", .maxIter, 3, 7,
+      [0.5, (-3.0)],
+      23.625),
+    ("gd at minimizer", .converged, 0, 1,
+      [1.0, 0.5],
+      (-1.0)),
+    ("rosenbrockGD", .maxIter, 10000, 99388,
+      [0.9999835725422228, 0.9999670397039467],
+      2.7097756888322357e-10),
+    ("bfgs rosenbrock fixed 1", .converged, 76, 77,
+      [0.9999999999658061, 0.9999999999401138],
+      8.39682675645144e-21),
+    ("bfgs rosenbrock backtracking", .converged, 37, 55,
+      [1.0000000009808052, 1.0000000018469308],
+      2.2771199155499112e-18),
+    ("bfgs rosenbrock strongWolfe", .converged, 35, 50,
+      [1.0000000061941714, 1.0000000124783028],
+      3.91770401772757e-17),
+    ("bfgs quad5 c₂ = 1e-6", .converged, 5, 19,
+      [(-0.16731517509724195), 0.4163424124514241, 0.6108949416342948, 0.7081712062256104, 0.7665369649805378],
+      (-4.58171206225681)),
+    ("bfgs quad5 default", .converged, 15, 17,
+      [(-0.1673151753330757), 0.4163424120579963, 0.6108949417983404, 0.7081712061690656, 0.7665369651390317],
+      (-4.581712062256809)),
+    ("lbfgs rosenbrock m = 0 fixed 0.001", .maxIter, 1000, 1001,
+      [0.32726277475284604, 0.10401280036956499],
+      0.45352902482768304),
+    ("lbfgs rosenbrock m = 0 backtracking", .maxIter, 1000, 9834,
+      [0.9727759362126378, 0.9460232983938567],
+      0.000748424735481543),
+    ("lbfgs rosenbrock m = 0 strongWolfe", .maxIter, 1000, 7437,
+      [0.9156214438391251, 0.8383415981992611],
+      0.007119784966804119),
+    ("lbfgs rosenbrock m = 1 fixed 0.001", .maxIter, 1000, 1001,
+      [(-0.11957079862264491), 0.010119441627697534],
+      1.2551841194795543),
+    ("lbfgs rosenbrock m = 1 backtracking", .converged, 700, 765,
+      [0.9999997366346021, 0.999999472957839],
+      6.937103197675694e-14),
+    ("lbfgs rosenbrock m = 1 strongWolfe", .converged, 41, 119,
+      [0.9999999971472657, 0.9999999940587488],
+      1.3697437005578246e-17),
+    ("lbfgs rosenbrock m = 10 fixed 0.001", .maxIter, 1000, 1001,
+      [0.3330784589332009, 0.10811776939731163],
+      0.4455815517473234),
+    ("lbfgs rosenbrock m = 10 backtracking", .converged, 672, 699,
+      [0.9999999998809025, 0.9999999997934254],
+      1.141690155820708e-19),
+    ("lbfgs rosenbrock m = 10 strongWolfe", .converged, 33, 50,
+      [1.0000000010543069, 1.0000000029823115],
+      7.744634417927678e-17),
+    ("lbfgs quad5 m = 5 c₂ = 1e-6", .converged, 5, 15,
+      [(-0.16731517509725327), 0.4163424124515043, 0.6108949416342182, 0.7081712062256414, 0.7665369649805286],
+      (-4.581712062256809)),
+    ("lbfgs quad5 m = 10 c₂ = 1e-6", .converged, 5, 15,
+      [(-0.16731517509725327), 0.4163424124515043, 0.6108949416342182, 0.7081712062256414, 0.7665369649805286],
+      (-4.581712062256809)),
+    ("lbfgs quad5 m = 10 default", .converged, 10, 12,
+      [(-0.16731517509716878), 0.41634241245151143, 0.6108949416343511, 0.7081712062254778, 0.7665369649805549],
+      (-4.581712062256809)),
+    ("rosenbrockMin", .converged, 34, 51,
+      [1.0000000000629952, 1.0000000001314304],
+      6.927851757796163e-21),
+    ("rosenbrockFD", .converged, 33, 50,
+      [0.9999999921839329, 0.9999999848023609],
+      7.996949544624973e-17),
+    ("newton rosenH fixed 1", .converged, 6, 7,
+      [0.9999999999999999, 0.9999999999814724],
+      3.4326461875363225e-20),
+    ("newton rosenH backtracking", .converged, 21, 29,
+      [0.9999999999400667, 0.9999999998789006],
+      3.743975643139474e-21),
+    ("newton rosenH strongWolfe", .converged, 22, 29,
+      [0.9999999999999998, 0.9999999999999994],
+      1.2818989709841442e-30)
+  ]
+
+/-- Asserts `iterateRuns` against `iterateRecord`: `status`, `iterations`, `evals` exactly, `x` and
+`f` within relative `1e-12`; throws on failure. -/
+def SciLeanRebornTests.Optim.iterateRecordTests : IO Unit := do
+  let runs := SciLeanRebornTests.Optim.iterateRuns
+  expect "iterate record: all runs recorded" (runs.length == SciLeanRebornTests.Optim.iterateRecord.length)
+  let close := fun (name : String) (got want : Float) =>
+    expect name (if want == 0 then got == 0 else (got - want).abs ≤ 1e-12 * want.abs)
+      s!"got {got}, want {want}"
+  for (name, (status, iters, evals, xs, f)) in SciLeanRebornTests.Optim.iterateRecord do
+    match runs.lookup name with
+    | none => throw <| IO.userError s!"test failed: iterate record: no run {name}"
+    | some (status', iters', evals', xs', f') =>
+      expect s!"{name} status" (status' == status)
+      expect s!"{name} iterations" (iters' == iters) s!"got {iters'}, want {iters}"
+      expect s!"{name} evals" (evals' == evals) s!"got {evals'}, want {evals}"
+      expect s!"{name} dimension" (xs'.length == xs.length)
+      for ((x', x), i) in (xs'.zip xs).zipIdx do
+        close s!"{name} x{i}" x' x
+      close s!"{name} f" f' f
+
 /-- Runs the Optimization tests; throws on failure. -/
 def SciLeanRebornTests.Optim.run : IO Unit := do
   SciLeanRebornTests.Optim.goldenTests
@@ -625,4 +840,5 @@ def SciLeanRebornTests.Optim.run : IO Unit := do
   SciLeanRebornTests.Optim.bfgsTests
   SciLeanRebornTests.Optim.lbfgsTests
   SciLeanRebornTests.Optim.newtonTests
+  SciLeanRebornTests.Optim.iterateRecordTests
   SciLeanRebornTests.Optim.nelderMeadTests

@@ -10,6 +10,11 @@ public import SciLeanReborn.LinearAlgebra.Internal.Spec.Scalar
 and `-s a + c b = 0`. For `m = max (|a|, |b|) > 0` the scaled radius is
 `m √((a / m)² + (b / m)²) = √(a² + b²)` (`scaled_radius`), which is positive; then `c = a / r`,
 `s = b / r` give the three equations by field algebra. For `a = b = 0` the result is `(1, 0)`.
+
+`givensK_real`: the complex rotation `givensK` at `K = ℝ` is `givens` (every `RCOps` operation at
+`ℝ` is the real one: `cabs = |·|`, `re = id`, `star = id`, `make x y = x`, the action of `R` is the
+product; then the cases `m = 0`, `a = 0`, `a < 0`, `a > 0`), so `givens_spec` and `givensT` apply
+to it.
 -/
 
 @[expose] public section
@@ -69,5 +74,43 @@ theorem givens_spec (a b : ℝ) :
     have hrpos : 0 < Real.sqrt (a ^ 2 + b ^ 2) := Real.sqrt_pos.mpr hab
     simp only [hm, decide_false, Bool.false_eq_true, ite_false, hr]
     exact rotation_of_radius a b _ hrpos (Real.sq_sqrt hab.le)
+
+/-- At `ℝ`, the componentwise division `divReal` is the division.
+Proof: routine (`make x y = x + y I` with `I = 0`). -/
+theorem divReal_real (z r : ℝ) : divReal (K := ℝ) z r = z / r := by
+  show (RCOps.make (z / r) (0 / r) : ℝ) = z / r
+  show (algebraMap ℝ ℝ) (z / r) + (algebraMap ℝ ℝ) (0 / r) * RCLike.I = z / r
+  simp
+
+/-- `|a| / m * (|a| / m) = a / m * (a / m)`: the scaled squares do not see the sign.
+Proof: routine. -/
+theorem abs_div_mul_abs_div (a m : ℝ) : |a| / m * (|a| / m) = a / m * (a / m) := by
+  rw [div_mul_div_comm, div_mul_div_comm, abs_mul_abs_self]
+
+/-- **The complex Givens rotation at `ℝ` is `givens`**, exactly: `givensK a b = givens a b`, so
+that `givens_spec` (and the Theory `givensT`) apply to it.
+Proof: routine (unfold; `RCOps.cabs_real`, `divReal_real`, `abs_div_mul_abs_div`; cases `m = 0`,
+`a = 0`, `a < 0`, `0 ≤ a`). -/
+theorem givensK_real (a b : ℝ) : givensK (K := ℝ) a b = givens a b := by
+  unfold givensK givens
+  have hre : ∀ x : ℝ, (RCOps.re x : ℝ) = x := fun _ => rfl
+  have hstar : ∀ x : ℝ, (star x : ℝ) = x := fun _ => rfl
+  have hsmul : ∀ s x : ℝ, (s • x : ℝ) = s * x := fun _ _ => rfl
+  simp only [RCOps.cabs_real, rmax_real, rabs_real, req_real, rlt_real, divReal_real, hre, hstar,
+    hsmul, abs_div_mul_abs_div]
+  by_cases hm : max |a| |b| = 0
+  · simp [hm]
+  · simp only [hm, decide_false, Bool.false_eq_true, ↓reduceIte]
+    by_cases ha : |a| = 0
+    · have : a = 0 := abs_eq_zero.mp ha
+      subst this
+      simp
+    · have ha0 : a ≠ 0 := fun h0 => ha (by simp [h0])
+      simp only [ha, decide_false, Bool.false_eq_true, ↓reduceIte]
+      rcases lt_or_ge a 0 with h | h
+      · have : |a| = -a := abs_of_neg h
+        simp [h, this, div_neg, div_self ha0]
+      · have : |a| = a := abs_of_nonneg h
+        simp [not_lt.mpr h, this, div_self ha0]
 
 end SciLeanReborn.Spec.LinearAlgebra

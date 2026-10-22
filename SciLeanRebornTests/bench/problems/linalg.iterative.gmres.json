@@ -1,0 +1,11 @@
+{
+  "id": "linalg.iterative.gmres",
+  "entry": "LinearAlgebra.gmres",
+  "function": "convection1d",
+  "args": {"n": 200, "restart": 20},
+  "config": {"rtol": 1e-10},
+  "output": "x_max",
+  "reference": 195.17283950617283,
+  "tol": 1e-6,
+  "repetitions": 20
+}

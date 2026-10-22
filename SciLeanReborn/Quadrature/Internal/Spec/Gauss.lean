@@ -25,8 +25,6 @@ namespace SciLeanReborn.Spec.Quad
 
 open NumLean SciLeanReborn.Quad SciLeanReborn.Impl.LinearAlgebra SciLeanReborn.Spec.LinearAlgebra
 
-variable {J : Type} {nJ : ℕ} [IndexType J nJ]
-
 /-! ### `legendreEval` at `ℝ` -/
 
 /-- The loop `legendreLoop` started at step `k + 1` from the values of `Pₖ, P'ₖ, Pₖ₊₁, P'ₖ₊₁`
@@ -272,38 +270,54 @@ theorem Rule.gaussLegendre_exact (n : ℕ) (hn : 0 < n) (p : Polynomial ℝ)
   rw [Spec.Quad.Rule.apply_eq_real, Rule.gaussLegendre_weights_fun n δ h]
   exact this
 
-/-- Error of the composite `n`-point Gauss–Legendre rule with `m` subintervals, plus `C δ`.
+section ErrorBounds
+
+variable {Y : Type} [NormedAddCommGroup Y] [NormedSpace ℝ Y] [CompleteSpace Y] [RNorm Y ℝ]
+  [LawfulRNorm Y]
+
+/-- Error of the composite `n`-point Gauss–Legendre rule with `m` subintervals, plus `C δ`, at a
+value type whose `rnorm` is a continuous seminorm (`LawfulRNorm`).
 Proof: routine (`Rule.composite_eq_ruleComposite`, `Rule.gaussLegendre_certified`,
-`Theory.Quad.gaussLegendre_perturb_composite`, triangle inequality); depends on the
-`Proof: hard` exact-rule bound `Theory.Quad.gaussLegendre_composite_error_le`. -/
+`Theory.Quad.gaussLegendre_perturb_composite_seminorm`, triangle inequality, for the seminorm built
+from `rnorm`); depends on the `Proof: hard` exact-rule bound
+`Theory.Quad.gaussLegendre_composite_error_le_within`, through
+`Theory.Quad.gaussLegendre_composite_error_le_seminorm`. -/
 theorem Rule.gaussLegendre_composite_error_le (n m : ℕ) (hn : 0 < n) (hm : 0 < m)
-    (f : ℝ → ℝ^[J]) (a b : ℝ) (hab : a ≤ b) (hf : ContDiffOn ℝ (2 * n) f (Set.Icc a b)) (M : ℝ)
-    (hM : ∀ x ∈ Set.Icc a b, ‖iteratedDeriv (2 * n) f x‖ ≤ M) :
+    (f : ℝ → Y) (a b : ℝ) (hab : a ≤ b) (hf : ContDiffOn ℝ (2 * n) f (Set.Icc a b)) (M : ℝ)
+    (hM : ∀ x ∈ Set.Icc a b, RNorm.rnorm (iteratedDeriv (2 * n) f x) ≤ M) :
     ∃ C δ₀ : ℝ, 0 < δ₀ ∧ ∀ δ : ℝ, δ < δ₀ →
       (Impl.Quad.Rule.gaussLegendre (R := ℝ) n δ).status = .success →
-      ‖Impl.Quad.Rule.composite (Impl.Quad.Rule.gaussLegendre (R := ℝ) n δ).rule m f a b -
-          ∫ x in a..b, f x‖ ≤
+      RNorm.rnorm (Impl.Quad.Rule.composite (Impl.Quad.Rule.gaussLegendre (R := ℝ) n δ).rule m f
+          a b - ∫ x in a..b, f x) ≤
         (b - a) * ((b - a) / m) ^ (2 * n) *
           ((n.factorial : ℝ) ^ 4 / ((2 * n + 1) * ((2 * n).factorial : ℝ) ^ 3)) * M + C * δ := by
+  let p : Seminorm ℝ Y :=
+    Seminorm.of (RNorm.rnorm : Y → ℝ) LawfulRNorm.rnorm_add_le fun c v => by
+      rw [LawfulRNorm.rnorm_smul, Real.norm_eq_abs]
+  have hp : Continuous p := LawfulRNorm.continuous_rnorm
   have hf1 : ContDiffOn ℝ 1 f (Set.Icc a b) := by
     refine hf.of_le ?_
     exact_mod_cast (by omega : 1 ≤ 2 * n)
-  obtain ⟨C, δ₀, hδ₀, hC⟩ := Theory.Quad.gaussLegendre_perturb_composite n m hn f a b hab hf1
+  obtain ⟨C, δ₀, hδ₀, hC⟩ :=
+    Theory.Quad.gaussLegendre_perturb_composite_seminorm p hp n m hn f a b hab hf1
   refine ⟨C, δ₀, hδ₀, fun δ hδ h => ?_⟩
   obtain ⟨hnear, -⟩ := Rule.gaussLegendre_certified n δ h
   have hpert := hC δ hδ (fun i => (Impl.Quad.Rule.gaussLegendre (R := ℝ) n δ).rule.nodes[i])
     fun i => (hnear i).le
-  have hexact := Theory.Quad.gaussLegendre_composite_error_le n m hn hm f a b hab hf M hM
+  have hexact := Theory.Quad.gaussLegendre_composite_error_le_seminorm p hp n m hn hm f a b hab hf
+    M hM
   rw [Spec.Quad.Rule.composite_eq_ruleComposite, Rule.gaussLegendre_weights_fun n δ h]
-  calc _ ≤ ‖Theory.Quad.ruleComposite
-          (fun i : Fin n => (Impl.Quad.Rule.gaussLegendre (R := ℝ) n δ).rule.nodes[i])
-          (fun i => Theory.Quad.gaussLegendreWeightFormula n
-            ((Impl.Quad.Rule.gaussLegendre (R := ℝ) n δ).rule.nodes[i])) m f a b -
-        Theory.Quad.ruleComposite (Theory.Quad.gaussLegendreNodes n)
-          (Theory.Quad.gaussLegendreWeights n) m f a b‖ +
-      ‖Theory.Quad.ruleComposite (Theory.Quad.gaussLegendreNodes n)
-          (Theory.Quad.gaussLegendreWeights n) m f a b - ∫ x in a..b, f x‖ :=
-        norm_sub_le_norm_sub_add_norm_sub _ _ _
+  set A := Theory.Quad.ruleComposite
+    (fun i : Fin n => (Impl.Quad.Rule.gaussLegendre (R := ℝ) n δ).rule.nodes[i])
+    (fun i => Theory.Quad.gaussLegendreWeightFormula n
+      ((Impl.Quad.Rule.gaussLegendre (R := ℝ) n δ).rule.nodes[i])) m f a b
+  set B := Theory.Quad.ruleComposite (Theory.Quad.gaussLegendreNodes n)
+    (Theory.Quad.gaussLegendreWeights n) m f a b
+  calc p (A - ∫ x in a..b, f x) ≤ p (A - B) + p (B - ∫ x in a..b, f x) := by
+        rw [show A - ∫ x in a..b, f x = (A - B) + (B - ∫ x in a..b, f x) by abel]
+        exact map_add_le_add p _ _
     _ ≤ _ := by linarith
+
+end ErrorBounds
 
 end SciLeanReborn.Spec.Quad

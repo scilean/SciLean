@@ -2926,3 +2926,92 @@ for name, (al, a, b) in CA_ABAL.items():
 for name, f in (("central2", lambda w: np.sin(w)), ("central4", lambda w: 4 / 3 * np.sin(w) - np.sin(2 * w) / 6)):
     print(f"  {name}: {['%.6f' % (f(w) / w) for w in CA_W]}")
 print("  secondCentral2:", ['%.6f' % (2 * (1 - np.cos(w)) / w ** 2) for w in CA_W])
+
+# Generalization plan, Phase 2: CG on `Complex64^[8]` (`SciLeanRebornTests/LinearAlgebraGeneral.lean`).
+# The Hermitian positive definite tridiagonal `H` with diagonal 3 and superdiagonal
+# `u_i = (-1 + 0.1 i) + (0.5 - 0.05 i) j` (i = 0 .. 6), subdiagonal `conj u_i`, and
+# `b_i = (i + 1) + (0.5 i - 1) j`. `numpy.linalg.solve` gives `x` (the K := Complex64 run and the
+# real-symmetric K := Float run of the same operator both converge to it).
+CG_C_N = 8
+CG_C_H = np.zeros((CG_C_N, CG_C_N), dtype=complex)
+for i in range(CG_C_N):
+    CG_C_H[i, i] = 3.0
+for i in range(CG_C_N - 1):
+    u = complex(-1.0 + 0.1 * i, 0.5 - 0.05 * i)
+    CG_C_H[i, i + 1] = u
+    CG_C_H[i + 1, i] = np.conj(u)
+CG_C_B = np.array([complex(i + 1.0, 0.5 * i - 1.0) for i in range(CG_C_N)])
+assert np.allclose(CG_C_H, CG_C_H.conj().T) and np.linalg.eigvalsh(CG_C_H).min() > 0
+CG_C_X = np.linalg.solve(CG_C_H, CG_C_B)
+print("CG Complex64 Hermitian tridiagonal: eigenvalues", np.linalg.eigvalsh(CG_C_H).tolist())
+print("  ‖b‖ =", repr(float(np.linalg.norm(CG_C_B))))
+print("  x.re =", [float(v) for v in CG_C_X.real])
+print("  x.im =", [float(v) for v in CG_C_X.imag])
+
+# Generalization plan, Phase 2: Arnoldi on `Complex64^[8]` (`SciLeanRebornTests/LinearAlgebraGeneral.lean`).
+# The non-Hermitian tridiagonal `G` with diagonal `d_i = (2 + 0.1 i) + (0.3 (i % 3) - 0.3) j`,
+# superdiagonal `u_i = (-1 + 0.1 i) + (0.5 - 0.05 i) j` (as `CG_C_H`), subdiagonal
+# `l_i = (-0.5 + 0.05 i) + (-0.2 + 0.1 i) j` (`G[i + 1, i]`), and `b` of `CG_C_B`.
+# `arnoldi_model` is complex modified Gram-Schmidt Arnoldi, `h_ij = vdot(v_i, w)` (conjugate-linear
+# in `v_i`), `h_{j+1,j} = ‖w‖` (real, positive); the 7 x 6 matrix `h` of `k = 6` steps is quoted in
+# the test (row-major, real and imaginary parts).
+def arnoldi_model(A, b, k):
+    n = len(b)
+    V = np.zeros((k + 1, n), dtype=complex)
+    H = np.zeros((k + 1, k), dtype=complex)
+    V[0] = b / np.linalg.norm(b)
+    for j in range(k):
+        w = A @ V[j]
+        for i in range(j + 1):
+            H[i, j] = np.vdot(V[i], w)
+            w = w - H[i, j] * V[i]
+        H[j + 1, j] = np.linalg.norm(w)
+        V[j + 1] = w / H[j + 1, j]
+    return V, H
+
+
+AR_C_G = np.zeros((CG_C_N, CG_C_N), dtype=complex)
+for i in range(CG_C_N):
+    AR_C_G[i, i] = complex(2.0 + 0.1 * i, 0.3 * (i % 3) - 0.3)
+for i in range(CG_C_N - 1):
+    AR_C_G[i, i + 1] = complex(-1.0 + 0.1 * i, 0.5 - 0.05 * i)
+    AR_C_G[i + 1, i] = complex(-0.5 + 0.05 * i, -0.2 + 0.1 * i)
+AR_C_V, AR_C_H = arnoldi_model(AR_C_G, CG_C_B, 6)
+assert np.allclose(AR_C_G @ AR_C_V[:6].T, AR_C_V.T @ AR_C_H, atol=1e-13)
+assert np.allclose(AR_C_V.conj() @ AR_C_V.T, np.eye(7), atol=1e-13)
+print("Arnoldi Complex64 non-Hermitian tridiagonal, k = 6: h.re (row-major 7 x 6) =",
+      [float(v) for v in AR_C_H.real.ravel()])
+print("  h.im =", [float(v) for v in AR_C_H.imag.ravel()])
+print("  eigenvalues of the Hermitian CG_C_H (Lanczos, R := Float, k = 8) =",
+      [float(v) for v in np.linalg.eigvalsh(CG_C_H)])
+
+# Generalization plan, Phase 2: GMRES on `Complex64^[8]` (`SciLeanRebornTests/LinearAlgebraGeneral.lean`).
+# `numpy.linalg.solve(AR_C_G, CG_C_B)`, the solution of the non-Hermitian system of the Arnoldi test
+# (restarted GMRES with `K := Complex64`, with and without the diagonal right preconditioner
+# `M r = r / diag G`, and with `K := Float` on the real form, all converge to it); and the solution
+# of the cyclic shift system `A x = e_0`, `A e_j = j_unit e_{j+1}` (j < 3), `A e_3 = (0.6 + 0.8 j_unit) e_0`,
+# which is `e_3 / (0.6 + 0.8 j_unit) = (0.6 - 0.8 j_unit) e_3` (exact lucky breakdown).
+AR_C_X = np.linalg.solve(AR_C_G, CG_C_B)
+print("GMRES Complex64 non-Hermitian: x.re =", [float(v) for v in AR_C_X.real])
+print("  x.im =", [float(v) for v in AR_C_X.imag])
+print("  ‖b - G x‖ =", float(np.linalg.norm(CG_C_B - AR_C_G @ AR_C_X)))
+CYC = np.zeros((4, 4), dtype=complex)
+for j in range(3):
+    CYC[j + 1, j] = 1j
+CYC[0, 3] = 0.6 + 0.8j
+print("GMRES cyclic shift: x =", np.linalg.solve(CYC, np.array([1, 0, 0, 0], dtype=complex)).tolist())
+
+# Quadrature at other value types (`SciLeanRebornTests/ValuesGeneral.lean`): the closed forms used
+# there, against SciPy `quad` (complex_func=True for the complex integrands)
+import math
+for k in range(6):
+    exact = math.factorial(k) * (1 - math.exp(-6) * sum(6 ** j / math.factorial(j) for j in range(k + 1)))
+    print(f"int_0^6 x^{k} e^-x =", repr(exact), "quad", repr(integrate.quad(lambda x: x ** k * np.exp(-x), 0, 6)[0]))
+for k in range(3):
+    closed = 1 if k == 0 else (np.exp(1j * k) - 1) / (1j * k)
+    num = integrate.quad(lambda x: np.exp(1j * k * x), 0, 1, complex_func=True)[0]
+    print(f"int_0^1 e^(i {k} x) =", repr(complex(closed)), "quad", repr(num))
+    closed = np.sqrt(np.pi) * np.exp(-k * k / 4) * np.exp(1j * k)
+    num = integrate.quad(lambda x: np.exp(-(x - 1) ** 2) * np.exp(1j * k * x), -np.inf, np.inf,
+                         complex_func=True)[0]
+    print(f"int_R e^(-(x-1)^2) e^(i {k} x) =", repr(complex(closed)), "quad", repr(num))

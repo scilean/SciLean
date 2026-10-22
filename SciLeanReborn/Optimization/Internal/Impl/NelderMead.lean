@@ -1,7 +1,6 @@
 module
 
 public import SciLeanReborn.Optimization.Types
-public import SciLeanReborn.Optimization.Internal.Impl.LBFGS
 public import SciLeanReborn.LinearAlgebra.Internal.Impl.Scalar
 
 /-!
@@ -24,6 +23,13 @@ open NumLean SciLeanReborn.Optim SciLeanReborn.Impl.LinearAlgebra
 variable {R : Type} {Rs : Type} [RealModelOps R Rs]
 
 variable {I : Type} {nI : ℕ} [IndexType I nI]
+
+/-- The flat row-major index `i * n + j` of the entry `(i, j)` of an `m × n` matrix. -/
+@[inline] def ringIdx (m n i j : ℕ) (hi : i < m) (hj : j < n) : Fin (m * n) :=
+  ⟨i * n + j, calc
+    i * n + j < i * n + n := Nat.add_lt_add_left hj _
+    _ = (i + 1) * n := by rw [Nat.succ_mul]
+    _ ≤ m * n := Nat.mul_le_mul_right n hi⟩
 
 /-- Row `i` (a vertex) of the flat simplex `V`. -/
 def nmRow (V : R^[(nI + 1) * nI]) (i : ℕ) (hi : i < nI + 1) : R^[nI] := Id.run do

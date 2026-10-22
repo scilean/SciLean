@@ -254,8 +254,8 @@ def testTableaux : IO Unit := do
   checkFsal "dopri5" (ODE.Method.dopri5 : ODE.Method Float).tableau
   checkFsal "tsit5" (ODE.Method.tsit5 : ODE.Method Float).tableau
 
-/-- `ODE` vector helpers at `Float`: `axpy a x y` agrees with `y + a • x` (bitwise: the same
-products and sums), and `copyInto x dst` is `x` also when `dst` holds `NaN` and `∞` (the old
+/-- The vector kernels of `ODE` at `Float`: `Axpy.axpy a x y` agrees with `y + a • x` (bitwise: the
+same products and sums), and `CopyInto.copyInto x dst` is `x` also when `dst` holds `NaN` and `∞` (the old
 contents are not read: `0 • dst` would not give `x`). Both are called on fresh (unique) buffers,
 where they work in place. -/
 def testVec : IO Unit := do
@@ -265,18 +265,18 @@ def testVec : IO Unit := do
   let x := mk 1.5 (-2.0) 0.25 4.0
   let y := mk 0.5 3.0 (-1.0) 0.125
   for a in [0.0, 1.0, -0.75, 3.0] do
-    let got := Impl.ODE.axpy a (mk 1.5 (-2.0) 0.25 4.0) (mk 0.5 3.0 (-1.0) 0.125)
+    let got := NumLean.Axpy.axpy a (mk 1.5 (-2.0) 0.25 4.0) (mk 0.5 3.0 (-1.0) 0.125)
     let want := y + a • x
     for i in List.finRange 4 do
       expect s!"axpy {a} [{i}]" (got[i] == want[i]) s!"got {got[i]}, want {want[i]}"
   -- `x` and `y` stay as they were (`x` is only read, `y` was shared here)
-  let shared := Impl.ODE.axpy 2.0 x y
+  let shared := NumLean.Axpy.axpy 2.0 x y
   for i in List.finRange 4 do
     expect s!"axpy shared y [{i}]" (y[i] == (mk 0.5 3.0 (-1.0) 0.125)[i])
     expect s!"axpy shared x [{i}]" (x[i] == (mk 1.5 (-2.0) 0.25 4.0)[i])
     expect s!"axpy shared result [{i}]" (shared[i] == y[i] + 2.0 * x[i])
   for dst in [mk nan nan nan nan, mk inf (-inf) nan 0.0, mk 7.0 8.0 9.0 10.0] do
-    let got := Impl.ODE.copyInto (mk 1.5 (-2.0) 0.25 4.0) dst
+    let got := CopyInto.copyInto (mk 1.5 (-2.0) 0.25 4.0) dst
     for i in List.finRange 4 do
       expect s!"copyInto [{i}]" (got[i] == x[i]) s!"got {got[i]}, want {x[i]}"
 
@@ -487,7 +487,9 @@ def testStepError : IO Unit := do
 `err = (1e-3, -2e-3, 5e-4)`; the scales are `1e-6 + 1e-3 · (1.5, 2, 0.5)`
 `= (1.501e-3, 2.001e-3, 5.01e-4)`, the ratios `(0.66622…, -0.99950…, 0.99800…)` and the norm
 `√((0.66622² + 0.99950² + 0.99800²)/3) = 0.90164…` (value of the closed form below, relative
-tolerance `1e-13`). Also an empty state gives `0`, and `err = 0` gives `0` exactly. -/
+tolerance `1e-13`). Also an empty state gives `0`, and `err = 0` gives `0` exactly. The normwise
+norm `ErrorNorm.normwise` on the same data is `‖err‖₂ / (atol + rtol · max ‖x‖₂ ‖x'‖₂)`, against the
+L2 value `0.999563754612624` of `reference/ode_error_norm.py` (`UNIT`, mode `l2`). -/
 def testErrorNorm : IO Unit := do
   let cfg : ODE.Config Float := { rtol := 1e-3, atol := 1e-6 }
   let x : Float^[3] := ⊞[1.0, -2.0, 0.5]
@@ -500,6 +502,15 @@ def testErrorNorm : IO Unit := do
   expectNear "errorNorm 3 components" (ODE.errorNorm cfg x x' err) want 1e-13
   expectNear "errorNorm 3 components (literal)" (ODE.errorNorm cfg x x' err) 0.9016402019834 1e-12
   expectNear "errorNorm zero error" (ODE.errorNorm cfg x x' (0 : Float^[3])) 0 0
+  expectNear "errorNorm wrms = Default" (ODE.errorNorm cfg x x' err ODE.ErrorNorm.wrms)
+    (ODE.errorNorm cfg x x' err) 0
+  let nw := ODE.errorNorm cfg x x' err ODE.ErrorNorm.normwise
+  expectNear "errorNorm normwise 3 components" nw 0.999563754612624 1e-12
+  expectNear "errorNorm normwise hand computation" nw
+    (Float.sqrt (1e-3 * 1e-3 + 2e-3 * 2e-3 + 5e-4 * 5e-4) /
+      (1e-6 + 1e-3 * max (Float.sqrt (1 + 4 + 0.25)) (Float.sqrt (2.25 + 1 + 0.0625)))) 1e-13
+  expectNear "errorNorm normwise zero error" (ODE.errorNorm cfg x x' (0 : Float^[3])
+    ODE.ErrorNorm.normwise) 0 0
   expectNear "errorNorm n = 0" (ODE.errorNorm cfg (0 : Float^[Fin 0]) (0 : Float^[Fin 0])
     (0 : Float^[Fin 0])) 0 0
 
@@ -640,7 +651,7 @@ def lateEuler : ODE.Method Float :=
 
 /-- `fTensor` as an in-place right-hand side: `f t x` is written into `dx` (`copyInto`). -/
 def fInPlace (t : Float) (x dx : Float^[2]) : Float^[2] :=
-  Impl.ODE.copyInto (fTensor t x) dx
+  CopyInto.copyInto (fTensor t x) dx
 
 /-- `ODE.solveFixed` and `ODE.solveFixedFinal(InPlace)` on the forced pendulum, all checks exact
 (`==` on every component, no tolerance).
@@ -831,10 +842,12 @@ def testLotkaVolterraRK4 : IO Unit := do
 def fVdP (_ : Float) (u : Float^[2]) : Float^[2] :=
   ⊞[u[(1 : Fin 2)], (1 - u[(0 : Fin 2)] * u[(0 : Fin 2)]) * u[(1 : Fin 2)] - u[(0 : Fin 2)]]
 
-/-- `Impl.ODE.initialStep` for the out-of-place `f`, with fresh buffers: the value `|h|`. -/
+/-- `Impl.ODE.initialStep` for the out-of-place `f`, with fresh buffers: the value `|h|`, for the
+error norm `errNorm` (default `wrms`). -/
 def initialStepOf (f : Float → Float^[2] → Float^[2]) (cfg : ODE.Config Float) (q : ℕ)
-    (t0 t1 : Float) (x0 : Float^[2]) : Float :=
-  (Impl.ODE.initialStep (fun t x _ => f t x) cfg q t0 t1 x0 (f t0 x0) (0 : Float^[2])
+    (t0 t1 : Float) (x0 : Float^[2])
+    (errNorm : ODE.ErrorNorm Float (Float^[2]) := ODE.ErrorNorm.wrms) : Float :=
+  (Impl.ODE.initialStep (fun t x _ => f t x) cfg errNorm q t0 t1 x0 (f t0 x0) (0 : Float^[2])
     (0 : Float^[2])).1
 
 /-- The pieces of the step size control (`Impl/Control.lean`).
@@ -1085,7 +1098,7 @@ def checkAdaptive {k : ℕ} (tag : String) (m : ODE.Method Float) (sh : EvalShap
 
 /-- `fNeg` as an in-place right-hand side. -/
 def fNegInPlace (t : Float) (x dx : Float^[1]) : Float^[1] :=
-  Impl.ODE.copyInto (fNeg t x) dx
+  CopyInto.copyInto (fNeg t x) dx
 
 /-- A `custom` tableau without stages and with an embedded pair (`x' = x`, estimate `0`). -/
 def noStages : ODE.Method Float :=
@@ -1176,7 +1189,7 @@ def testSolveFinal : IO Unit := do
   for (name, m, sh) in methods do
     let o ← checkAdaptive s!"{name} maxStep" m sh fTensor 0 10 x0 cfgMax
     expect s!"solveFinal {name} maxStep bounds the reference steps" (o.hs.all (·.abs ≤ 0.05))
-    let e := Impl.ODE.adaptiveSolve fInPlace 0 10 x0 m cfgMax
+    let e := Impl.ODE.adaptiveSolve fInPlace 0 10 x0 m cfgMax ODE.ErrorNorm.wrms
       (fun (acc : Array (Float × Float^[2] × Bool)) t x ks =>
         if hs : 0 < m.stages then acc.push (t, x, eq2 ks[0] (fTensor t x)) else acc)
       #[] Impl.ODE.noEvent ()
@@ -1452,6 +1465,50 @@ def testSolveSciPy : IO Unit := do
   let a := ODE.solveFinal Examples.lotkaVolterraRhs 0 15 (⊞[10.0, 5.0] : Float^[2]) .dopri5 { rtol := 1e-8, atol := 1e-8 }
   expect "solveFinal = Examples.lotkaVolterra.final" (sameFinal a Examples.lotkaVolterra.final)
 
+/-- The normwise error test `ErrorNorm.normwise` (`rnorm e / (atol + rtol · max (rnorm x)
+(rnorm x'))`, the Euclidean `rnorm` of `Float^[2]`) in `ODE.solve` and in the initial step,
+against the `l2` column of `reference/ode_error_norm.py` (SciPy 1.16.2 `RK45` with the ratio
+replaced; the table of the generalization plan's Q3). `dopri5`, accepted/rejected/`evals`:
+Lotka–Volterra `1e-8` 400/25/2552, defaults 51/13/386, backward `1e-8` 388/20/2450; Van der Pol
+defaults 47/17/386, `1e-6/1e-9` 148/45/1160; the final states agree to `1e-7` (the script prints
+nine digits). The initial steps `select_initial_step` (`rtol = atol = 1e-8` on `[0, 15]`, the
+defaults on `[0, 20]` for Van der Pol, `[15, 0]` backward) are `0.005534465915429862`,
+`0.07944076516659533` and `0.005502393892376133` to `1e-12` (relative). The storing `ODE.solve`
+and `ODE.solveFinal` agree on all of them. -/
+def testNormwise : IO Unit := do
+  let nw : ODE.ErrorNorm Float (Float^[2]) := ODE.ErrorNorm.normwise
+  let lv : ODE.Config Float := { rtol := 1e-8, atol := 1e-8 }
+  let near (name : String) (got want : Float) : IO Unit :=
+    expect s!"normwise initialStep {name}" (Float.abs (got - want) ≤ 1e-12 * Float.abs want)
+      s!"{got} vs {want}"
+  near "Lotka–Volterra" (initialStepOf Examples.lotkaVolterraRhs lv 5 0 15 ⊞[10.0, 5.0] nw)
+    0.005534465915429862
+  near "Van der Pol" (initialStepOf fVdP {} 5 0 20 ⊞[2.0, 0.0] nw) 0.07944076516659533
+  near "Lotka–Volterra backward" (initialStepOf Examples.lotkaVolterraRhs lv 5 15 0 ⊞[10.0, 5.0] nw)
+    0.005502393892376133
+  let rows : List (String × (Float → Float^[2] → Float^[2]) × Float × Float × ODE.Config Float ×
+      ℕ × ℕ × ℕ × List Float) := [
+    ("LV 1e-8", Examples.lotkaVolterraRhs, 0, 15, lv, 400, 25, 2552, [0.713751812, 0.0754077652]),
+    ("LV defaults", Examples.lotkaVolterraRhs, 0, 15, {}, 51, 13, 386, [0.902218537, 0.0650938597]),
+    ("LV backward 1e-8", Examples.lotkaVolterraRhs, 15, 0, lv, 388, 20, 2450,
+      [0.799767789, 0.0630839771]),
+    ("VdP defaults", fVdP, 0, 20, {}, 47, 17, 386, [2.00872125, -0.0301612423]),
+    ("VdP 1e-6/1e-9", fVdP, 0, 20, { rtol := 1e-6, atol := 1e-9 }, 148, 45, 1160,
+      [2.00814939, -0.0425217009])]
+  for (name, f, t0, t1, cfg, acc, rej, nfev, state) in rows do
+    let x0 : Float^[2] := if name.startsWith "VdP" then ⊞[2.0, 0.0] else ⊞[10.0, 5.0]
+    let r := ODE.solveFinal f t0 t1 x0 .dopri5 cfg nw
+    let rejected := (r.evals - 2) / 6 - r.steps
+    let d := maxAbsErr r.x state
+    IO.println s!"normwise {name}: dopri5 steps {r.steps} ({acc}), rejected {rejected} ({rej}), evals {r.evals} ({nfev}), |x - RK45 l2| {sci d}"
+    expect s!"normwise {name} success" (r.status == .success && r.t == t1)
+    expect s!"normwise {name} steps" (r.steps == acc) s!"{r.steps} vs {acc}"
+    expect s!"normwise {name} rejected" (rejected == rej) s!"{rejected} vs {rej}"
+    expect s!"normwise {name} evals" (r.evals == nfev) s!"{r.evals} vs {nfev}"
+    expect s!"normwise {name} state" (d ≤ 1e-7) s!"{d}"
+    let s := ODE.solve f t0 t1 x0 .dopri5 cfg nw
+    expect s!"normwise {name} solve = solveFinal" (sameFinal s.final r)
+
 /-! ## Dense output -/
 
 /-- The Euclidean norm of `x - want`. -/
@@ -1651,7 +1708,7 @@ def fBall (_ : Float) (u : Float^[2]) : Float^[2] := ⊞[u[(1 : Fin 2)], -9.81]
 def gHeight (_ : Float) (u : Float^[2]) : Float := u[(0 : Fin 2)]
 
 /-- `fBall` as an in-place right-hand side. -/
-def fBallInPlace (t : Float) (x dx : Float^[2]) : Float^[2] := Impl.ODE.copyInto (fBall t x) dx
+def fBallInPlace (t : Float) (x dx : Float^[2]) : Float^[2] := CopyInto.copyInto (fBall t x) dx
 
 /-- The reference loop of `refLoop` with an event: after an accepted step to `(tNew, xNew)` it stops
 (status `.event`, `t` and `x` the end of that step, not the located point) if `gPrev ≠ 0` and
@@ -2305,9 +2362,14 @@ reuses memory the first one freed. The six children run in parallel, and the tes
   (`atol = 1e-300`, `rtol = 0`: every attempt is rejected, then `.stepTooSmall`), which cover both
   branches of `adaptiveLoop`. All three must be below `0.1` buffers per step. Measured: at most `1`
   fault in the whole difference (`±0.25` per step, below `0.001` buffers) in three runs. The positive control is the storing `ODE.solveFixed heatOut` in the same
-  measurement. It must show `5` buffers per step (within `0.1`): the `4` results of the out-of-place
-  right-hand side and the per-step copy of the state, because `xs` keeps the old state while
-  `addCombination` writes the new one. Measured: `1291.25` faults per step, `5.00` buffers. So
+  measurement. It must show `8` buffers per step (within `0.1`): the `4` results of the out-of-place
+  right-hand side, the per-step copy of the state (`xs` keeps the old state while `addCombination`
+  writes the new one) and `3` stage arguments. The pure `ODE.solveFixed` has no `CopyInto` (settled
+  8): it runs the kernels with `copyByValue`, so the stage argument is the shared `x` after the copy
+  and the first `axpy` onto it must copy (stages `2`, `3` and `4`; stage `1` is `x` itself). With
+  the `CopyInto` of the state (`copyInto x arg` into the unique `arg`) the count was `5`: measured
+  `1291.25` faults per step, `5.00` buffers before the generic kernels, `2066` faults and `8.00`
+  buffers after. This is the cost of settled 8, not of the in-place solvers. So
   `axpy`, `copyInto`, the stage kernel `stages`, `combine`, `addCombination`, `embeddedEstimate` and
   the buffer swaps of both loops run in place on unique buffers, which answers the Phase 1 Finding.
   No Impl change was needed.
@@ -2361,7 +2423,7 @@ def testHeatMemory : IO Unit := do
   let (fBuf, _) := per "calibrate"
   IO.println s!"heat buffers n = {nb}: {fBuf} faults per buffer"
   expect "heat buffers: a buffer is seen as page faults" (fBuf ≥ 64) s!"{fBuf} faults per buffer"
-  for (k, want) in [("fixed", 0.0), ("accepted", 0.0), ("rejected", 0.0), ("storing", 5.0)] do
+  for (k, want) in [("fixed", 0.0), ("accepted", 0.0), ("rejected", 0.0), ("storing", 8.0)] do
     let (faults, small) := per k
     let buffers := faults / fBuf
     IO.println s!"heat buffers {k}: {faults} faults, {buffers} buffers, {small} small allocations per step"
@@ -2386,6 +2448,7 @@ def run : IO Unit := do
   testSolveFinal
   testSolve
   testSolveSciPy
+  testNormwise
   testEval
   testSolveUntil
   testExamples

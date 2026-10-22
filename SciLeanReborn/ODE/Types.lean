@@ -14,7 +14,8 @@ public import SciLeanReborn.ODE.Internal.Impl.Tableau
 `SciLeanReborn.ODE`.
 
 The initial value problem `x' = f t x`, `x t0 = x0` is passed as plain arguments
-`(f : R → R^[I] → R^[I]) (t0 t1 : R) (x0 : R^[I])`: there is no problem record, and the
+`(f : R → X → X) (t0 t1 : R) (x0 : X)`, for a state `X` with `[AddGroupOps X] [SMul R X]
+[Axpy R X]` (`R^[I]`, a product, `R^[I, J]`, a complex tensor): there is no problem record, and the
 right-hand side is out of place (it returns the derivative).
 -/
 
@@ -110,8 +111,8 @@ def Method.tableau : (m : Method R) → Tableau R m.stages
 
 end Method
 
-/-- Tolerances, step bounds and the step budget of `solve`. A step is accepted when the weighted
-RMS error norm (`errorNorm` in the base file) is `≤ 1`; the step size controller has the fixed
+/-- Tolerances, step bounds and the step budget of `solve`. A step is accepted when the
+error norm (`ErrorNorm`) is `≤ 1`; the step size controller has the fixed
 safety factor `0.9` and changes `h` by a factor in `[0.2, 10]`. -/
 structure Config (R : Type) {Rs : Type} [RealModelOps R Rs] where
   /-- Relative tolerance. -/
@@ -140,7 +141,7 @@ inductive Status where
   | stepTooSmall
   deriving Repr, DecidableEq, Inhabited
 
-/-- The result of an ODE solver. `X` is `R^[I]`. -/
+/-- The result of an ODE solver, for a state of type `X`. -/
 structure Result (R X : Type) where
   /-- Final time. -/
   t : R
@@ -256,36 +257,35 @@ before the first call. `x` and `r` are borrowed (copy `x` to keep it). `dst` is 
 buffer whose entries on entry are not read (the initial guess is `0`); `solve` writes `δ` into it
 and returns it, as does `applyMass`. `solve` and `applyMass` only read the state.
 
-**Tolerance.** `solve st r tol dst` returns `δ` with `‖r - W δ‖₂ ≤ tol * ‖r‖₂`, a relative
-residual in the Euclidean norm (a forcing term, as `rtol` of `gmres`); a direct solver may ignore
-`tol`. The solver passes `tol ≤ ImplicitConfig.linearRtol`. (An absolute tolerance in the error
-test's weighted RMS norm is the alternative, for the review.)
+**Tolerance.** `solve st r tol dst` returns `δ` with `rnorm (r - W δ) ≤ tol * rnorm r`, a relative
+residual in the norm of `X` (a forcing term, as `rtol` of `gmres`; the Krylov adapter measures
+`√⟪v, v⟫`, which is the same at `R^[I]`, products and `Complex64^[I]`); a direct solver may ignore
+`tol`. The solver passes `tol ≤ ImplicitConfig.linearRtol`.
 
 **Status** (`LinearAlgebra.Status`): `converged` when the bound holds; `maxIter` when an
 iterative oracle stopped early (`δ` is still used; the Newton rate test catches poor
 corrections); `breakdown` when `W` is singular (`factor`) or the solve failed: a Newton failure,
 the step is retried with a smaller `h`. -/
-structure StageSolver (R : Type) {Rs : Type} [RealModelOps R Rs] (I : Type) {nI : ℕ}
-    [IndexType I nI] (σ : Type) where
+structure StageSolver (R : Type) {Rs : Type} [RealModelOps R Rs] (X : Type) (σ : Type) where
   /-- The state before the first `jacobian` call. -/
   init : σ
   /-- `applyMass v dst` writes `M v` into the solver-owned `dst` and returns it (the entries of
   `dst` on entry are not read; `v` is borrowed). `M` must be linear and invertible: the identity,
   an SPD FEM mass matrix or a lumped diagonal one. It is the only way the solvers apply `M`: in the
   Newton residual, in the recovery of the `gᵢ`, and in the error filter. -/
-  applyMass : (v : R^[I]) → (dst : R^[I]) → R^[I]
+  applyMass : (v : X) → (dst : X) → X
   /-- `jacobian st t x` evaluates (or records, for a matrix-free oracle) the Jacobian
   `∂f/∂x (t, x)` into the state. A factorization in `st` is invalid afterwards. -/
-  jacobian : (st : σ) → (t : R) → (x : R^[I]) → σ
+  jacobian : (st : σ) → (t : R) → (x : X) → σ
   /-- `factor st hγ` prepares the solves with `W = M - hγ J` for the last Jacobian (dense: assembly
   and LU; Krylov: the preconditioner); status `converged` or `breakdown`. -/
   factor : (st : σ) → (hγ : R) → σ × LinearAlgebra.Status
   /-- `solve st r tol dst` returns `δ ≈ W⁻¹ r`, written into `dst`, and its status, for the
   `W` of the last `factor`. -/
-  solve : (st : σ) → (r : R^[I]) → (tol : R) → (dst : R^[I]) → R^[I] × LinearAlgebra.Status
+  solve : (st : σ) → (r : X) → (tol : R) → (dst : X) → X × LinearAlgebra.Status
 
 /-- Tolerances, step bounds, Newton limits and options of the implicit solvers. A step is
-accepted when the weighted RMS error norm (`errorNorm`, scale `atol + rtol |xᵢ|`) is `≤ 1`. -/
+accepted when the error norm (`ErrorNorm`, argument `errNorm` of the solvers) is `≤ 1`. -/
 structure ImplicitConfig (R : Type) {Rs : Type} [RealModelOps R Rs] where
   /-- Relative tolerance. -/
   rtol : R := 1e-3
@@ -340,7 +340,7 @@ inductive ImplicitStatus where
   deriving Repr, DecidableEq, Inhabited
 
 /-- The result of a final-state implicit solver: the final point, the status and the counts,
-without arrays (memory `O(state)`). `X` is `R^[I]`. -/
+without arrays (memory `O(state)`). -/
 structure ImplicitFinalResult (R X : Type) where
   /-- Final time. -/
   t : R

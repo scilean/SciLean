@@ -756,7 +756,7 @@
    "scilean": [
     {
      "fn": "Quad.integrate",
-     "note": "with ValueSpace Y"
+     "note": "values in any Y with AddGroupOps and SMul R, plus RNorm for integrate; covers tensors, products and Complex64^[I]; the theorems are at a generic Y in rnorm"
     }
    ],
    "scipy": [
@@ -1863,7 +1863,7 @@
    "scilean": [
     {
      "fn": "Interp.interp1D",
-     "note": "values in any ValueSpace Y"
+     "note": "values in any Y with AddGroupOps, SMul R; values Y with the mixins plus HasDefaultFlatRepr Y for the Y^[n] tables; a product value is passed as two tables"
     }
    ],
    "scipy": [
@@ -2183,7 +2183,8 @@
    "bench": true,
    "scilean": [
     {
-     "fn": "Optim.minimize (.gradientDescent ls)"
+     "fn": "Optim.minimize (.gradientDescent ls)",
+     "note": "Optim.minimize runs on a general state X (R^[I], products, nested tensors, Complex64^[I] over Float)"
     }
    ],
    "scipy": [],
@@ -2241,7 +2242,8 @@
    "bench": true,
    "scilean": [
     {
-     "fn": "Optim.minimize (.bfgs ls)"
+     "fn": "Optim.minimizeBFGS",
+     "note": "dense inverse-Hessian BFGS at R^[I], default line search .strongWolfe"
     }
    ],
    "scipy": [
@@ -2285,7 +2287,8 @@
    "bench": true,
    "scilean": [
     {
-     "fn": "Optim.minimize (.lbfgs m ls)"
+     "fn": "Optim.minimize (.lbfgs m ls)",
+     "note": "Optim.minimize runs on a general state X (R^[I], products, nested tensors, Complex64^[I] over Float)"
     }
    ],
    "scipy": [
@@ -2763,6 +2766,10 @@
      "fn": "FinDiff.Derivatives.hessian"
     },
     {
+     "fn": "FinDiff.Derivatives.jvp, jvpInPlace",
+     "note": "directional difference of f : X → Y on general X and Y"
+    },
+    {
      "note": "Examples.rosenbrockFD (the FD gradient as the fg oracle of Optim.minimize) and Examples.circleLineFD (the FD Jacobian for Roots.newtonSystem)"
     }
    ],
@@ -2846,7 +2853,7 @@
    "scilean": [
     {
      "fn": "ODE.solve",
-     "note": "heunEuler (Heun–Euler 2(1)), dopri5, tsit5, custom tableau with bHat; step doubling for methods without bHat. Benchmarked on Lotka–Volterra, Van der Pol, x' = −2 t x² and the 1D heat equation (n = 2001)"
+     "note": "heunEuler (Heun–Euler 2(1)), dopri5, tsit5, custom tableau with bHat; step doubling for methods without bHat. Benchmarked on Lotka–Volterra, Van der Pol, x' = −2 t x² and the 1D heat equation (n = 2001); general state X (products, nested tensors, complex states with real time); the in-place forms take [CopyInto X]"
     },
     {
      "fn": "ODE.solveFinal",
@@ -2890,7 +2897,7 @@
    "scilean": [
     {
      "fn": "ODE.solveFixed",
-     "note": "every Method: euler, midpoint, heun, ralston, rk4, heunEuler, dopri5, tsit5, custom tableau"
+     "note": "every Method: euler, midpoint, heun, ralston, rk4, heunEuler, dopri5, tsit5, custom tableau; general state X (products, nested tensors, complex states with real time); the in-place forms take [CopyInto X]"
     },
     {
      "fn": "ODE.solveFixedFinal",
@@ -2932,7 +2939,7 @@
    "bench": false,
    "scilean": [
     {
-     "note": "Config rtol, atol, step limits; SciPy's controller (safety 0.9, factor clamps 0.2 to 10, exponent −1/q, no PI/PID) and Hairer's initial step"
+     "note": "Config rtol, atol, step limits; SciPy's controller (safety 0.9, factor clamps 0.2 to 10, exponent −1/q, no PI/PID) and Hairer's initial step; the error test is a pluggable trailing errNorm : ErrorNorm R X, either ErrorNorm.wrms (SciPy's, the default wherever HasFlatRepr exists) or ErrorNorm.normwise (rnorm, any X)"
     }
    ],
    "scipy": [
@@ -3075,7 +3082,8 @@
    "bench": false,
    "scilean": [
     {
-     "fn": "ODE.Result.eval"
+     "fn": "ODE.Result.eval",
+     "note": "general state X (products, nested tensors, complex states with real time); the in-place forms take [CopyInto X]"
     }
    ],
    "scipy": [
@@ -3104,7 +3112,7 @@
    "scilean": [
     {
      "fn": "ODE.solveUntil",
-     "note": "first sign change of g, located on the cubic Hermite dense output"
+     "note": "first sign change of g, located on the cubic Hermite dense output; general state X (products, nested tensors, complex states with real time); the in-place forms take [CopyInto X]"
     },
     {
      "fn": "ODE.solveUntilFinal",
@@ -3309,7 +3317,7 @@
    "scilean": [
     {
      "fn": "LinearAlgebra.solveTridiagonal",
-     "note": "Thomas algorithm, values in a value space; delegates to the Impl"
+     "note": "Thomas algorithm, values Y with HasDefaultFlatRepr Y (scalars, tensors, nested tensors; not products or complex tensors, N21/N22); delegates to the Impl"
     },
     {
      "fn": "LinearAlgebra.solveCyclicTridiagonal",
@@ -3572,7 +3580,7 @@
    "scilean": [
     {
      "fn": "LinearAlgebra.cg",
-     "note": "preconditioned CG, matrix-free; cgInPlace is the in-place form (buffers x, r, z, p, q allocated once, matvecs = iterations + 2, the stopping test before every breakdown test); proved at ℝ for a symmetric positive definite A: the iterate lies in x₀ + K_k and minimizes the error in the energy norm over it (cg_minimizes), it converges in at most n iterations to the exact solution with a zero threshold (cg_finite_termination), and the A-norm error is at most 2((√κ - 1)/(√κ + 1))ᵏ times the initial one (cg_error_le, from a Chebyshev polynomial bound proved here); the three breakdown tests are exact sign tests (GAP(N18)), so a breakdown of a generic matrix at Float is not detected before the residual underflows"
+     "note": "preconditioned CG, matrix-free; cgInPlace is the in-place form (buffers x, r, z, p, q allocated once, matvecs = iterations + 2, the stopping test before every breakdown test); proved at ℝ for a symmetric positive definite A: the iterate lies in x₀ + K_k and minimizes the error in the energy norm over it (cg_minimizes), it converges in at most n iterations to the exact solution with a zero threshold (cg_finite_termination), and the A-norm error is at most 2((√κ - 1)/(√κ + 1))ᵏ times the initial one (cg_error_le, from a Chebyshev polynomial bound proved here); the three breakdown tests are exact sign tests (GAP(N18)), so a breakdown of a generic matrix at Float is not detected before the residual underflows; cg and gmres run on a general X; the scalar K of the inner product is named at the call (cg (K := Float) A b x0 cfg); they take an explicit KrylovConfig whose maxIter has no default (KrylovConfig.ofDim n gives 10 n); the theorems are stated at a generic AdjointSpace X in norm₂, and the complex case K := Complex64 is tested"
     },
     {
      "fn": "LinearAlgebra.gmres",
@@ -3666,7 +3674,7 @@
    "scilean": [
     {
      "fn": "LinearAlgebra.arnoldi, lanczos",
-     "note": "the Arnoldi process (modified Gram–Schmidt, one pass) and the Lanczos three-term recurrence (Paige's ordering) on matrix-free operators, with an exact breakdown test and no reorthogonalization; lanczosCoeffs is the storage-free form (same coefficients bit for bit); proved at ℝ: orthonormal vectors, the Arnoldi relation A Vₖ = Vₖ₊₁ H̄ₖ with H̄ₖ upper Hessenberg, the vectors span the Krylov spaces, a breakdown gives an invariant Krylov space whose block divides the characteristic polynomial of A, and for symmetric A Lanczos is Arnoldi (H̄ₖ tridiagonal); at Float the orthogonality is lost slowly (measured, not stated) and the exact breakdown test fires only on exactly dependent data (GAP(N18))"
+     "note": "the Arnoldi process (modified Gram–Schmidt, one pass) and the Lanczos three-term recurrence (Paige's ordering) on matrix-free operators, with an exact breakdown test and no reorthogonalization; lanczosCoeffs is the storage-free form (same coefficients bit for bit); proved at ℝ: orthonormal vectors, the Arnoldi relation A Vₖ = Vₖ₊₁ H̄ₖ with H̄ₖ upper Hessenberg, the vectors span the Krylov spaces, a breakdown gives an invariant Krylov space whose block divides the characteristic polynomial of A, and for symmetric A Lanczos is Arnoldi (H̄ₖ tridiagonal); at Float the orthogonality is lost slowly (measured, not stated) and the exact breakdown test fires only on exactly dependent data (GAP(N18)); general X, bases Array X, Ritz values real only"
     },
     {
      "fn": "LinearAlgebra.Arnoldi.ritzValues, Lanczos.ritzValues",

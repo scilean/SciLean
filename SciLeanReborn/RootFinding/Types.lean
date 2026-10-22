@@ -44,7 +44,8 @@ inductive Status where
   deriving Repr, DecidableEq, Inhabited
 
 /-- The result of a root finder: the point, the residual there, why it stopped, and how much
-work it did. `X` is `R` for scalar equations and `R^[I]` for systems. -/
+work it did. `X` is `R` (scalar equations), `R^[I]` (`newtonSystem`) or a general state
+(`newtonKrylov`). -/
 structure Result (X : Type) where
   /-- The computed root (or the last iterate). -/
   x : X
@@ -88,8 +89,9 @@ structure Config (R : Type) {Rs : Type} [RealModelOps R Rs] where
   /-- The restart length of the inner GMRES (`LinearAlgebra.gmresInPlace`'s `restart`; `0` means
   no restart). -/
   restart : ℕ := 20
-  /-- The limit on the iterations of one inner GMRES solve (restarts included); `0` selects
-  `gmres`'s default `10 * n`. -/
+  /-- The limit on the iterations of one inner GMRES solve (restarts included), taken as given:
+  `0` makes the inner solve fail (`innerSolveFailed`). The former rule `0 ↦ 10 n` is gone (a
+  general `X` has no dimension); use `Config.ofDim n` for the former default. -/
   innerMaxIter : ℕ := 100
   /-- The maximum number of backtracking reductions of the line search per Newton iteration (the
   step length is tried at `1, 1/2, …, 2 ^ (-maxBacktracks)`). -/
@@ -97,6 +99,17 @@ structure Config (R : Type) {Rs : Type} [RealModelOps R Rs] where
   /-- The sufficient-decrease constant `c` of the line search:
   `‖F (x + λ s)‖ ≤ (1 - c * λ * (1 - ηₖ)) * ‖F x‖`. -/
   decrease : R := 1e-4
+
+section Defaults
+
+variable {R Rs : Type} [RealModelOps R Rs]
+
+/-- The configuration of the former default inner limit at dimension `n`:
+`innerMaxIter := 10 * n` (the former rule `innerMaxIter = 0`). -/
+def Config.ofDim (n : ℕ) : Config R :=
+  { innerMaxIter := 10 * n }
+
+end Defaults
 
 /-- Why `newtonKrylov` stopped. -/
 inductive Status where
@@ -117,7 +130,7 @@ inductive Status where
   | stagnated
   deriving Repr, DecidableEq, Inhabited
 
-/-- The result of `newtonKrylov`. `X` is `R^[I]`. -/
+/-- The result of `newtonKrylov`. -/
 structure Result (R X : Type) where
   /-- The last accepted iterate. -/
   x : X

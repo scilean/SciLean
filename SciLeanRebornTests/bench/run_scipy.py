@@ -322,6 +322,24 @@ def optim_lbfgs(p):
                                         "maxiter": c["maxIter"]}))
 
 
+def optim_lbfgs_large(p):
+    """`minimize(method='L-BFGS-B')` on the extended Rosenbrock function `rosen` at dimension `n`,
+    from `x0 = (-1.2, 1, -1.2, 1, ...)`, `maxcor` = `memory`, `gtol` and `maxIter` from the
+    problem, `ftol = 0`; the error is the max-norm distance of `x` to the all-ones vector."""
+    import numpy as np
+    from scipy.optimize import minimize, rosen, rosen_der
+    n, m, c = p["args"]["n"], p["args"]["memory"], p["config"]
+
+    def solve():
+        x0 = np.where(np.arange(n) % 2 == 0, -1.2, 1.0)
+        return minimize(rosen, x0, jac=rosen_der, method="L-BFGS-B",
+                        options={"maxcor": m, "gtol": c["gtol"], "ftol": 0.0,
+                                 "maxiter": c["maxIter"]})
+    median, least, last = time_runs(p["repetitions"], solve, lambda r: float(r.x[0]) + float(r.x[-1]))
+    err = float(np.max(np.abs(last.x - 1.0))) - p["reference"]
+    return {"median_s": median, "min_s": least, "evals": int(last.nfev), "error": abs(err)}
+
+
 def optim_newton(p):
     """`minimize(method='Newton-CG')` with `jac` and `hess`; it has no gradient test, only the
     step tolerance `xtol`, which gets the problem's `gtol`."""
@@ -551,6 +569,38 @@ def linalg_iterative(p):
     def tick(_):
         count[0] += 1
     cg(a, b, rtol=rtol, atol=0.0, callback=tick)
+    return {"median_s": median, "min_s": least, "evals": count[0],
+            "error": abs(last - p["reference"])}
+
+
+def linalg_iterative_gmres(p):
+    """`scipy.sparse.linalg.gmres` on the convection–diffusion operator `tridiag(-1.5, 2, -0.5)` of
+    size `n` (a `scipy.sparse.diags` matrix) with `b = 1`, `x0 = 0`, `restart` from `args`, `rtol`
+    from `config` and `atol = 0`, as `LinearAlgebra.gmres` with `cfg.rtol := rtol` and no
+    preconditioner. The matrix and `b` are built inside the timed call; the reported value is the
+    largest entry of the solution. `evals` is the number of applications of `A` (inner iterations,
+    counted by one untimed run with a callback; Lean's `matvecs` adds one per cycle and one)."""
+    import numpy as np
+    import scipy.sparse as sp
+    from scipy.sparse.linalg import gmres
+    n, restart, rtol = p["args"]["n"], p["args"]["restart"], p["config"]["rtol"]
+
+    def build():
+        a = sp.diags([-1.5 * np.ones(n - 1), 2.0 * np.ones(n), -0.5 * np.ones(n - 1)], [-1, 0, 1],
+                     format="csr")
+        return a, np.ones(n)
+
+    def solve():
+        a, b = build()
+        x, info = gmres(a, b, restart=restart, rtol=rtol, atol=0.0)
+        return float(x.max()) if info == 0 else float("nan")
+    median, least, last = time_runs(p["repetitions"], solve, lambda x: x)
+    a, b = build()
+    count = [0]
+
+    def tick(_):
+        count[0] += 1
+    gmres(a, b, restart=restart, rtol=rtol, atol=0.0, callback=tick, callback_type="pr_norm")
     return {"median_s": median, "min_s": least, "evals": count[0],
             "error": abs(last - p["reference"])}
 
@@ -840,6 +890,7 @@ CATALOGUE = {
     ("LinearAlgebra.svd", "dense_rect"): linalg_svd,
     ("LinearAlgebra.lanczosCoeffs", "laplacian1d"): linalg_eigen_iterative,
     ("LinearAlgebra.cg", "laplacian1d"): linalg_iterative,
+    ("LinearAlgebra.gmres", "convection1d"): linalg_iterative_gmres,
     ("FinDiff.Derivatives.gradient", "rosenbrock_chain"): diff_gradient,
     ("FinDiff.Derivatives.jacobian", "broyden_tridiagonal"): diff_jacobian,
     ("FinDiff.laplacian2D", "sin_sin_grid"): pde_operators,
@@ -854,8 +905,9 @@ CATALOGUE = {
     ("Interp.Interp2D.eval", "sin_sin_grid"): interp_grid2d,
     ("Optim.minimize1D", "quad_plus_sin"): optim_1d,
     ("Optim.nelderMead", "rosenbrock"): optim_neldermead,
-    ("Optim.minimize.bfgs", "rosenbrock"): optim_bfgs,
+    ("Optim.minimizeBFGS", "rosenbrock"): optim_bfgs,
     ("Optim.minimize.lbfgs", "rosenbrock"): optim_lbfgs,
+    ("Optim.minimize.lbfgs", "rosenbrock_chain"): optim_lbfgs_large,
     ("Optim.minimizeNewton", "rosenbrock"): optim_newton,
     ("ODE.solve", "lotka_volterra"): ode_explicit(lotka_volterra_rhs),
     ("ODE.solve", "van_der_pol"): ode_explicit(van_der_pol_rhs),

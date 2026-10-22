@@ -2,6 +2,7 @@ module
 
 public import SciLeanReborn.ODE.Internal.Impl.Error
 public import SciLeanReborn.ODE.Internal.Impl.Fixed
+public import SciLeanReborn.ODE.ErrorNorm
 public import SciLeanReborn.LinearAlgebra.Internal.Impl.Scalar
 
 /-!
@@ -22,12 +23,12 @@ are hoisted out of the computation (GAP(N4)).
 namespace SciLeanReborn.Impl.ODE
 
 open NumLean
-open SciLeanReborn.ODE (Tableau Method Config)
-open SciLeanReborn.Impl.LinearAlgebra (req rlt rmin rmax rabs)
+open SciLeanReborn.ODE (Tableau Method Config ErrorNorm)
+open SciLeanReborn.Impl.LinearAlgebra (req rle rlt rmin rmax rabs)
 
 variable {R : Type} {Rs : Type} [RealModelOps R Rs]
 
-variable {I : Type} {nI : ℕ} [IndexType I nI]
+variable {X : Type} [AddGroupOps X] [SMul R X] [Axpy R X]
 
 /-- Whether the tableau `tab` has the first-same-as-last shape: `0 < s`, `c₀ = 0`, `c_{s-1} = 1`,
 `b_{s-1} = 0` and `a_{s-1,j} = b_j` for every `j < s - 1`, by exact comparison. Then the last stage
@@ -113,8 +114,8 @@ def stepDir (t0 t1 : R) : R :=
 
 /-- The initial step `|h|` of the `ODE.solve` docstring when `cfg.initStep = 0`: SciPy 1.16's
 `select_initial_step` (Hairer–Nørsett–Wanner I, §II.4), for the in-place right-hand side
-`f t x dx`, controller order `q` and `f0 = f t0 x0`. With the weighted norm `errorNorm` of the
-scale `atol + rtol |x0|`: `d0 = ‖x0‖`, `d1 = ‖f0‖`, `h0 = 0.01 d0 / d1` (`1e-6` if `d0` or `d1`
+`f t x dx`, controller order `q` and `f0 = f t0 x0`. With the error norm `errNorm` (at the
+scale `atol + rtol |x0|`, for `x = xNew = x0`): `d0 = ‖x0‖`, `d1 = ‖f0‖`, `h0 = 0.01 d0 / d1` (`1e-6` if `d0` or `d1`
 is below `1e-5`) at most `|t1 - t0|`; one Euler step of size `h0` in the direction of `t1`, with
 the one extra call `f1 = f (t0 + dir h0) (x0 + dir h0 f0)`, gives `d2 = ‖f1 - f0‖ / h0`; then
 `h1 = (0.01 / max d1 d2) ^ (1/q)` (`max 1e-6 (1e-3 h0)` if both are `0`), and the result is
@@ -124,26 +125,26 @@ and are kept as SciPy has them so that step counts can be compared with SciPy. R
 `t0 ≠ t1`. The temporaries are written into the caller's buffers `arg` (the Euler point) and `err`
 (then `f1 - f0`), which are returned for reuse: no allocation, and the stage buffers are not
 touched. -/
-def initialStep (f : R → R^[I] → R^[I] → R^[I]) (cfg : Config R) (q : ℕ) (t0 t1 : R)
-    (x0 f0 arg err : R^[I]) : R × R^[I] × R^[I] :=
+def initialStep [CopyInto X] (f : R → X → X → X) (cfg : Config R) (errNorm : ErrorNorm R X)
+    (q : ℕ) (t0 t1 : R) (x0 f0 arg err : X) : R × X × X :=
   let tiny : R := 1e-5
   let h0tiny : R := 1e-6
   let ratio : R := 0.01
   let hundred : R := 100
   let milli : R := 1e-3
   let span : R := rabs (t1 - t0)
-  let d0 : R := errorNorm cfg x0 x0 x0
-  let d1 : R := errorNorm cfg x0 x0 f0
+  let d0 : R := errNorm.eval cfg.rtol cfg.atol x0 x0 x0
+  let d1 : R := errNorm.eval cfg.rtol cfg.atol x0 x0 f0
   let h0 : R := if rlt d0 tiny || rlt d1 tiny then h0tiny else ratio * d0 / d1
   let h0 : R := rmin h0 span
   let dh : R := stepDir t0 t1 * h0
-  let arg := axpy dh f0 (copyInto x0 arg)
+  let arg := Axpy.axpy dh f0 (CopyInto.copyInto x0 arg)
   let err := f (t0 + dh) arg err
-  let err := axpy (-1) f0 err
-  let d2 : R := errorNorm cfg x0 x0 err / h0
+  let err := Axpy.axpy (-1 : R) f0 err
+  let d2 : R := errNorm.eval cfg.rtol cfg.atol x0 x0 err / h0
   let h1 : R :=
     -- GAP(N18): max d1 d2 ≤ machinePrec
-    if req d1 0 && req d2 0 then rmax h0tiny (h0 * milli)
+    if rle (rmax d1 d2) 0 then rmax h0tiny (h0 * milli)
     else ROps.pow (ratio / rmax d1 d2) (1 / (q : R))
   (capStep cfg (rmin (rmin (hundred * h0) h1) span), arg, err)
 

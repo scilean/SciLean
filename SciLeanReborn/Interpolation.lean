@@ -8,7 +8,8 @@ public import SciLeanReborn.Interpolation.Spec
 /-!
 # Interpolation
 
-Data `(xᵢ, yᵢ)` on strictly increasing nodes, with values in `R` or in a tensor `R^[J]`.
+Data `(xᵢ, yᵢ)` on strictly increasing nodes, with values `Y` with `HasDefaultFlatRepr Y` (`R`, `R^[J]`, nested tensors); a product value is
+passed as two tables.
 
 * `Interp1D R Y n` is **data**: nodes, values, the method. `eval`, `deriv` and `integral` are
   functions of that data; nothing is precomputed or hidden in closures, so the theorems are

@@ -14,6 +14,48 @@ extended to mass-matrix problems with an invertible `M`, plus matrix-free Newton
 `RootFinding`. Phase 1 writes the public API as a skeleton and **stops for the owner's review**
 (a `decision`); Phases 2–6 fill it in.
 
+**Generalization (2026-10-22).** The states of this plan are general vector spaces `X`, not only
+`R^[I]` (the generalization plan, Phase 5; see "Skeleton: settled details", items 1, 4, 14, 16, 17, and
+"Phase 1 as built"). The text below that still says `R^[I]` describes the Phase 1 skeleton; the settled
+details are authoritative. **Ready to resume on the generalized API** (generalization plan, Phase 7,
+2026-10-22): the owner's word starts Phase 2. The hand-over:
+- **`sorry` bodies** (checked with `grep -n sorry`): 9 in the library, all in the public skeleton files:
+  6 in `ODE/Implicit.lean` (`stepImplicit`, `stepBDF2`, `solveImplicitFinalInPlace`,
+  `solveImplicitFixedFinalInPlace`, `solveImplicit`, `solveImplicitFixed`), 2 in `ODE/ImplicitAdapters.lean`
+  (`StageSolver.dense`, `StageSolver.krylov`) and 1 in `RootFinding/NewtonKrylov.lean`
+  (`newtonKrylovInPlace`; `newtonKrylov` is defined from it). There is no Impl for the implicit solvers or
+  Newton–Krylov. `FiniteDifferences` (`jvp`, `jvpInPlace`) and the `…InPlace_eq` equalities are done.
+  `ODE/Internal/Impl/ImplicitTableau.lean` has 8 `sorry` coefficient definitions (`esdirk32{A,B,C,BHat}`,
+  `esdirk43{A,B,C,BHat}`: Phase 4 of this plan).
+- **Spec proofs that are still `sorry`:** 11 in `ODE/ImplicitSpec.lean`
+  (`stepImplicit_backwardEuler_residual_le`, `…_le_one`, `theta_error_le`, `crankNicolson_error_le`, and the
+  solver statements `solveImplicit_accepted`, `_sizes`, `_success_end`, `_ts_strictMono`,
+  `solveImplicitFixed_grid`, `solveImplicitFinal_eq`, `solveImplicitFixedFinal_eq` at a generic `X`), 32 in
+  `ODE/ImplicitMethodsSpec.lean` (the method properties), and in `RootFinding/NewtonKrylovSpec.lean` the
+  delegations (`newtonKrylov_fx`, `_residualNorm`, `_converged`, `_residual_le`, `_first_step`,
+  `_local_convergence`) to the 6 `sorry`s of `RootFinding/Internal/Spec/NewtonKrylov.lean` (`newtonKrylovInPlace_eq`
+  is proved); the `Proof: hard` ones
+  are the Theory `sorry`s `bdf2_zeroStable` (`ODE/Internal/Theory/BDF.lean`), `dirk_error_le`
+  (`ODE/Internal/Theory/Implicit.lean`), `inexactNewton_local_convergence`
+  (`RootFinding/Internal/Theory/NewtonKrylov.lean`) and the run-level `newtonKrylov_local_convergence`.
+  (`solve_tendsto` in `ODE/Spec.lean` is `Proof: hard` and not part of this plan.)
+- **Open points from the generalization plan, "State after Phase 5":** (1) `jvpInPlace` returns a freshly
+  allocated `0` for `v = 0` instead of `dst`, at odds with its "nothing is allocated but by `f`" docstring:
+  settle it when `newtonKrylovInPlace` is implemented; (2) the step residual bounds
+  `stepImplicit_backwardEuler_residual_le(_one)` are still at `ℝ^[I]` in `‖·‖` with
+  `M : ℝ^[I] ≃L[ℝ] ℝ^[I]`: prove a general form in `rnorm`, or keep them; (3) the Eisenstat–Walker and
+  line-search formulas of `newtonKrylov` are written from memory and not yet checked against the papers;
+  (4) N25 for `StageSolver.dense`: the flat length is `nI * 1` at `R^[I]` and `nI * 1 + nJ * 1` at a product,
+  so the Jacobian is typed `Float^[nI * 1, nI * 1]` at a generic `I` until NumLean normalizes the instance.
+  Also: `newtonKrylov`'s `rnorm`/inner-norm agreement `hnorm : ∀ v, rnorm v = norm₂ ℝ v` is a hypothesis of
+  its Spec; `StageSolver.krylov` measures with `√⟪v, v⟫` and has no `RNorm`.
+- **Phase 6 examples** can follow `SciLeanReborn/ExamplesGeneral.lean`: a product state `(u, p)` through
+  the explicit solver and GMRES, and a complex Schrödinger model (`Complex64^[16]` over `Float`, real time,
+  `ErrorNorm.normwise`, a Crank–Nicolson step by `gmres (K := Complex64)`); the matching tests are
+  `SciLeanRebornTests/ExamplesGeneral.lean`. The implicit versions would replace the explicit
+  `acoustic`/`schrodinger` and the hand-written `acousticStep`/`schrodingerCN` by `solveImplicit` with
+  `StageSolver.krylov`.
+
 **Review of Phase 1 (owner, 2026-10-19), applied:** `M` is invertible and singular `M` (DAEs) is
 deferred to a later plan; `M` lives only in the stage-solver oracle (`StageSolver.applyMass`); the
 answers to the review items are in "Skeleton: settled details" below. **The plan pauses after
@@ -185,8 +227,9 @@ a mass argument.
   from `a`).
 - `ImplicitMethod R`: `theta θ`, `backwardEuler`, `crankNicolson`, `sdirk2`, `esdirk32`,
   `esdirk43`, `bdf maxOrder`, `customDIRK tableau order`.
-- `StageSolver R I σ`: the oracle `init`, `applyMass` (`M v` into a solver-owned `dst`; `M` linear
-  and invertible, applied only through it), `jacobian`, `factor`, `solve` (state `σ`).
+- `StageSolver R X σ` (generalization plan, Phase 5; was `StageSolver R I σ`): the oracle `init`,
+  `applyMass` (`M v` into a solver-owned `dst`; `M` linear and invertible, applied only through it),
+  `jacobian`, `factor`, `solve` (state `σ`).
 - `ImplicitConfig R` (tolerances, step bounds, `kmax`, `kappa`, `linearRtol`, `jacobianRate`,
   `keepStep`, `maxStepRatio`, `maxNewtonFailures`, `rannacherSteps`; plain data, no functions).
 - `ImplicitStatus`, `ImplicitFinalResult R X`, `ImplicitResult R X` (extends the former by `ts`,
@@ -228,20 +271,29 @@ local convergence; the FinDiff `jvp` theorems (proved).
 The review items of the skeleton and the owner's answers of 2026-10-19; Phases 2–6 take them as
 given.
 
-1. **Oracle tolerance protocol: (a).** `solve st r tol dst` returns `δ` with `‖r − Wδ‖₂ ≤ tol ‖r‖₂`,
-   relative, Euclidean norm; a direct solver ignores `tol`; the solver passes `tol = cfg.linearRtol`
-   (`10⁻³`) at every Newton iteration, and the Newton stopping test `Θ/(1 − Θ) ‖Δ‖ ≤ κ`
-   (`κ = cfg.kappa`, `0.1`) is in the weighted RMS norm of the error test, so `tol` and `κ` are
-   independent. `krylov` maps `tol` to GMRES's `rtol` and `atol = 0`. Revisit an Eisenstat–Walker
+1. **Oracle tolerance protocol: (a).** `solve st r tol dst` returns `δ` with `‖r − Wδ‖ ≤ tol ‖r‖`,
+   relative, in the norm of `X` (generalization plan, Phase 5: `rnorm` of `X`; the Euclidean norm at
+   `R^[I]`; `StageSolver.krylov` has no `RNorm` and measures with `√⟪v, v⟫` of `Inner R X`, which
+   agrees with `rnorm` at `R^[I]`, products and `Complex64^[I]` over `Float`); a direct solver ignores
+   `tol`; the solver passes `tol = cfg.linearRtol` (`10⁻³`) at every Newton iteration, and the Newton
+   stopping test `Θ/(1 − Θ) ‖Δ‖ ≤ κ` (`κ = cfg.kappa`, `0.1`) is in the norm of the error test, the
+   trailing argument `errNorm : ErrorNorm R X` of the solvers (`ErrorNorm.wrms` by default wherever
+   `X` has `HasFlatRepr`, else `normwise`; the same norm serves the error test, the Newton norm and the
+   initial step), so `tol` and `κ` are independent. `krylov` maps `tol` to GMRES's `rtol` and
+   `atol = 0`. Revisit an Eisenstat–Walker
    forcing term per Newton iteration in Phase 4 only if over-solving is measured.
 2. **`M` as operator only: (b).** `M` is the oracle's `applyMass`; `StageSolver.dense` takes the
    mass operator only and assembles the dense `M` by applying it to the unit vectors once; `krylov`
    is operator-only. One source of truth, no `Mmat` argument.
 3. *DAE error-control default*: settled by removal (no DAEs in this plan).
-4. **Oracle structure: (a).** `StageSolver R I σ` with an explicit state type `σ` and the parts
-   `init`, `jacobian`, `factor`, `solve`, plus `applyMass`; the state used linearly, `x` and `r`
-   borrowed, `dst` a solver-owned buffer. The oracle is a separate argument of the solvers, never a
-   field of `ImplicitConfig`.
+4. **Oracle structure: (a).** `StageSolver R X σ` (generalization plan, settled 7; was `StageSolver R I σ`)
+   with an explicit state type `σ` and the parts `init`, `jacobian`, `factor`, `solve`, plus `applyMass`;
+   the state used linearly, `x` and `r` borrowed, `dst` a solver-owned buffer. The oracle is a separate
+   argument of the solvers, never a field of `ImplicitConfig`. The adapters are in
+   `ODE/ImplicitAdapters.lean`: `StageSolver.dense` on `X` + `[HasFlatRepr X Rs n]` with the Jacobian oracle
+   `R → X → R^[n, n]` typed by the flat length (N25: `nI * 1` at `R^[I]`, `nI * 1 + nJ * 1` at a product;
+   no `Complex64^[I]`), and `StageSolver.krylov` on `X` with `[Inner R X] [CopyInto X]`, the iteration limit
+   `maxIter : ℕ` explicit (no `10 n` default: `X` has no dimension) and no `RNorm`.
 5. *The `algebraic` mask*: settled by removal.
 6. **Public `stepImplicit`**: public, as `ODE.step`, without an `M` argument; the unit that
    Phases 3–5 test against the closed forms. A public `stepImplicitError` (gate question 6): no,
@@ -269,7 +321,10 @@ given.
     `lineSearchFailed`, `innerSolveFailed`, `stagnated`; `Roots.Status` is not changed.
 14. **The FinDiff `jvp` API (decision of 2026-10-19):** `forward1` stays the default of
     `newtonKrylov`'s fallback (one evaluation per product, the inexact Newton test absorbs the
-    error); `cfg` may choose `central2` later. Implemented, proved and tested.
+    error); `cfg` may choose `central2` later. Implemented, proved and tested. Generalization plan,
+    Phase 5: `jvp`/`jvpInPlace` are on `X → Y` with vector operations (`Axpy`, `•`); `jvpInPlace` has
+    `[RNorm X R] [CopyInto X] [CopyInto Y]` (the step `√ε (1 + ‖x‖)/‖v‖` is in `rnorm`), and the Spec is
+    stated at a generic `X`, `Y`.
 15. **Initial step: `f t0 x0`.** The initial-step heuristic uses `f t0 x0` as the derivative (exact
     for `M = 1`; for another `M` the first error tests correct it by rejections); it needs no
     oracle call. `M⁻¹ f` through the oracle at `hγ = 0` stays the documented alternative.
@@ -277,9 +332,20 @@ given.
     `newton_krylov`), `eta0 = 0.1`, `etaMax = 0.9`, `γ = 0.9`, `α = 2`, a halving line search with
     `c = 10⁻⁴`; the forcing-term and line-search formulas are written from memory
     (Eisenstat–Walker 1994/1996), marked unchecked, and checked against the papers in Phase 2.
-17. **States stay `R^[I]`** (owner, 2026-10-19). A separate, later plan generalizes Krylov, the
-    explicit and implicit ODE, quadrature, interpolation, roots and optimization to general vector
-    spaces; nothing here prepares it.
+    Generalization plan, Phase 5: `newtonKrylov(InPlace)` are on `X` with
+    `[AddGroupOps X] [SMul R X] [Axpy R X] [Inner R X] [RNorm X R] [CopyInto X]` (inner GMRES with
+    `K := R`, `‖·‖` is `rnorm`). `innerMaxIter` keeps its default `100`; it is taken as given (`0` makes
+    the inner solve fail with `innerSolveFailed`), the rule `0 ↦ 10 n` is gone, and
+    `NewtonKrylov.Config.ofDim n` is `{ innerMaxIter := 10 * n }`. GMRES measures with `√⟪v, v⟫` while the
+    line search uses `rnorm`: their agreement is a hypothesis of the Spec (`hnorm : rnorm v = norm₂ ℝ v`),
+    not an instance argument. The body of `newtonKrylovInPlace` is still `sorry`: Phase 2 implements it.
+17. ~~**States stay `R^[I]`** (owner, 2026-10-19).~~ **Superseded** by the generalization plan
+    (`scilean_reborn_generalization_plan.md`, Phases 1–5): the states `X` of the implicit solvers,
+    `StageSolver`, `newtonKrylov` and `jvp` are general vector spaces (`R^[I]`, products `R^[I] × R^[J]`,
+    `R^[I, J]`, `Complex64^[I]` over `Float` with `.krylov`), the Spec statements are at a generic `X`
+    where they use no norm law, and the Phase 2+ proofs are on that API. What stays at `ℝ^[I]`: the step
+    residual bounds `stepImplicit_backwardEuler_residual_le(_one)` (they carry `‖·‖` and
+    `M : ℝ^[I] ≃L[ℝ] ℝ^[I]`; prove a general form in `rnorm`, or keep them), and `newtonSystem`.
 
 **`Proof: hard` statements** (the `sorry`s allowed to remain at the end of the plan):
 `Theory.ODE.bdf2_zeroStable` (`BDF.lean`; public `bdf2_zeroStable`), `Theory.ODE.dirk_error_le`
@@ -300,13 +366,29 @@ coefficient arrays), `ODE/ImplicitMethodsSpec.lean`, `ODE/ImplicitSpec.lean`,
 `newtonKrylovInPlace_eq`, the `…InPlace_eq` of the solvers and `stage_residual_le` are proved. Every
 new theorem has a `Proof:` tag.
 
+**As built after the generalization plan's Phase 5.** Layout: `ODE/Implicit.lean` (solvers),
+`ODE/ImplicitAdapters.lean` (`StageSolver.dense`, `StageSolver.krylov`), `ODE/ImplicitSpec.lean`,
+`ODE/ImplicitMethodsSpec.lean`, `RootFinding/NewtonKrylov.lean`. Types: `StageSolver R X σ`,
+`ImplicitConfig R`, `ImplicitResult R X`; `stepImplicit`, `stepBDF2` and the `solveImplicit*` take a trailing
+`errNorm : ErrorNorm R X`; only the in-place and final-state solvers take `[CopyInto X]`. Spec statements at
+a generic `X` (`[AddGroupOps X] [SMul ℝ X] [Axpy ℝ X]`, `[Inhabited X]` where `xs[i]!` is read, `[CopyInto X]
+[LawfulCopyInto X]` for the `…Final_eq`, explicit `errNorm`): `StageSolver.prepared`, `IsImplicitSolverStep`,
+`solveImplicit_accepted`, `_sizes`, `_success_end`, `_ts_strictMono`, `solveImplicitFixed_grid`,
+`solveImplicitFinal_eq`, `solveImplicitFixedFinal_eq` (proofs `sorry`); the `…InPlace_eq` are proved at a
+general `R`, `X`. At `ℝ^[I]` stay `implicitStage_residual_le` (Theory, any normed `E`), the two step residual
+bounds, the global errors of the exact steps (`E` normed) and `stepImplicit_theta_linear` (`ImplicitMethodsSpec`),
+as built: it takes the flat Jacobian `Af : ℝ^[nI * 1, nI * 1]` related to `Amat` by `hAf` through
+`ofVector ∘ HasFlatRepr.toVector` (a test checks it is satisfiable at `ℝ^[Fin 2]`). Newton–Krylov Spec at a
+generic `X` with `hnorm`. The set of `sorry` declarations is the Phase 1 one.
+
 Adjustments to later phases (details the skeleton settled): Phase 2 builds the oracle with the
 `applyMass`/`jacobian`/`factor`/`solve` split (owner's decision 2026-10-19: `M` lives only in the
 oracle, the solvers have no `M` argument; the dense adapter takes the in-place mass operator and
 assembles `M` by applying it to the unit vectors once, then `M − hγ J` once per `(hγ, J)`; every Impl
 definition that takes the oracle is `@[specialize oracle]`, `ImplicitConfig` stays plain data;
 `krylov` maps `tol` to `rtol`), and `newtonKrylov` as in the docstring of `newtonKrylovInPlace`
-(five statuses, halving line search); Phase 4 reuses the elementary controller of the explicit
+(five statuses, halving line search; `‖·‖` is `rnorm` of `X`, the GMRES vectors are `X`, `jvpInPlace`
+and the buffers use `CopyInto`, the inner limit is `cfg.innerMaxIter` as given); Phase 4 reuses the elementary controller of the explicit
 solver, not a PI controller (PI is item 8); Phase 2 also tidies three public docstrings
 (`ODE/Types.lean` near line 262, `ODE/Implicit.lean` near lines 69 and 371)
 that still call the questions settled by the owner's answers above "review questions", and
