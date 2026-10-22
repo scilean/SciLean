@@ -123,7 +123,7 @@ VS = the Impl uses only vector-space operations on the state; IDX = it reads com
 | Quadrature | `apply`, `composite`, `integrate`, `integrateOn` | generic `Y` via `ValueSpace` | **general `Y`** (mixins, done in s1; `[RNorm Y R]` only for the adaptive ones). `Values` |
 | Interpolation | all | generic `Y` via `ValueSpace` + `HasFlatRepr Y` to store `Y^[n]` tables | **general `Y`** (mixins, done in s1) **+ `HasDefaultFlatRepr Y`** for the tables (Q5). `Values` |
 
-## Settled by the Phase 1 review (owner, 2026-10-21; binding for Phases 2–7)
+## Settled by the Phase 1 review (owner, 2026-10-21; binding for Phases 2–7; item 10 added 2026-10-22)
 
 These supersede the original recommendations of the questions below (kept for the record) and the
 "Binding decisions" where they differ.
@@ -175,6 +175,11 @@ These supersede the original recommendations of the questions below (kept for th
    stronger form:** a lawful mixin `rnorm x = √⟪x, x⟫` (at `ℝ` via `requiv`) wherever both `RNorm` and
    `Inner` exist; it implies the scaling law and would later replace the `hsmul` and the
    norm-agreement Spec hypotheses by instance arguments.
+10. **Phase 7 answers (owner, 2026-10-22).** (a) A public docstring that no longer matches the code
+    may be fixed by a step as a comment-only edit (no declaration, binder, statement, default or import
+    changes); anything beyond that stays a `decision`. (b) The `optim.lbfgs` slowdown at `Float^[2]`
+    (0.137 → 0.19 ms) is accepted as the cost of NumLean's `Tensor` operations (N27, marked
+    `GAP(N27)`); it is not worked around locally and is fixed by the next NumLean gap sweep.
 
 ## Review questions for Phase 1 (answered; kept for the record)
 
@@ -1178,14 +1183,14 @@ statements. `Skeleton.lean` is deleted; the instance checks are in `Generalizati
 
 *Benchmarks.* See "Phase 6 after": no regression beyond the known `optim.lbfgs` at `Float^[2]` (N27).
 
-*For Phase 7.* The `optim.bfgs` row of `comparison.json`, `COMPARISON.md` and `docs/index.html` still
-reads `Optim.minimize (.bfgs ls)`; it becomes `Optim.minimizeBFGS`.
+*For Phase 7 (done in s1).* The `optim.bfgs` row of `comparison.json`, `COMPARISON.md` and `docs/index.html`
+read `Optim.minimize (.bfgs ls)`; it is now `Optim.minimizeBFGS`.
 
 *For the owner (gate review of Phase 6; not blocking).* `optim.lbfgs` at `Float^[2]` went from 0.137 to
 0.19 ms (about 40 %), against Binding decision 5 ("performance unchanged at `R^[I]`"). The cause is the
 fixed per-call cost of NumLean's `Tensor` operations (N27); a local fix needs a flat twin of the L-BFGS
 step, which Binding decision 4 forbids. `optim.lbfgs.large` is 2.7 times faster and the other rows are
-within noise. To settle in the Phase 7 benchmark re-run: accept it, or ask NumLean for a fix of N27.
+within noise. Settled in Phase 7: accepted (owner, 2026-10-22), to be fixed by the next NumLean gap sweep.
 
 ## Phase 7: Examples, documentation, benchmarks, downstream notes [done]
 
@@ -1197,14 +1202,14 @@ stiff plan [s8].
 - The `optim.bfgs` row of `comparison.json`, `COMPARISON.md` and `docs/index.html`:
   `Optim.minimize (.bfgs ls)` → `Optim.minimizeBFGS` (Phase 6, s6).
 - Settle the `optim.lbfgs` regression at `Float^[2]` (0.137 → 0.19 ms, N27; see "State after Phase 6"):
-  accept it or ask NumLean for a fix, in the benchmark re-run below.
+  accept it or ask NumLean for a fix, in the benchmark re-run below (binding: "Settled by the Phase 1
+  review", item 10).
   **Owner (2026-10-22): option (A), accepted; to be fixed by the next NumLean gap sweep (N27).**
-- Documentation leftovers of Phase 3 (public files, so a `decision` for the documentation pass):
-  `SciLeanReborn/Basic.lean` item 3 (`the theorems stay at ℝ^[J]`) and the `SciLeanReborn/Quadrature.lean`
-  umbrella (`Y is R or a tensor`) are stale: the quadrature theorems are at a generic `Y` in `rnorm`.
+- Documentation leftovers of Phase 3 (public files): `SciLeanReborn/Basic.lean` item 3
+  (`the theorems stay at ℝ^[J]`) and the `SciLeanReborn/Quadrature.lean` umbrella (`Y is R or a tensor`)
+  were stale: the quadrature theorems are at a generic `Y` in `rnorm`. **Fixed in s2.**
 - Documentation leftover of Phase 2: the section docstring of `LinearAlgebra/Krylov.lean` (line 35)
-  still says the theorems take `A : ℝ^[I] →ₗ[ℝ] ℝ^[I]`; they are at a generic `X`. Public files are
-  never changed by a step, so this is a `decision` for the documentation pass.
+  said the theorems take `A : ℝ^[I] →ₗ[ℝ] ℝ^[I]`; they are at a generic `X`.
   **Owner (2026-10-22): option (A), "you can fix the doc strings"; fixed in step s2 (Phase 3 and Phase 2 leftovers, and the other stale public docstrings found by a grep).**
 - Examples (`SciLeanReborn/Examples` or tests): a Navier–Stokes-like product state `(u, p)` through
   GMRES and the explicit ODE solver; a complex Schrödinger toy model.
@@ -1270,7 +1275,7 @@ per-phase tables.
 | `optim.1d` | 0.00928 / 0.0054 | 0.00532 / 0.00505 | 18 | 7.33e-09 | ok | no regression |
 | `optim.bfgs` | 0.37 / 0.179 | 0.175 / 0.161 | 51 | 2.43e-11 | ok | no regression; baseline file has the key `Optim.minimize.bfgs`, HEAD `Optim.minimizeBFGS`; same problem; Phase 6 after 0.136 / 0.120 ms |
 | `optim.gd` | 0.0285 / 0.0139 | 0.0121 / 0.0117 | 15 | 0 | ok | no regression; faster or equal (Phase 6 after 0.0107 / 0.0083 ms) |
-| `optim.lbfgs` | 0.279 / 0.135 | 0.248 / 0.228 | 51 | 1.31e-10 | ok | regression (accepted, N27); **known regression at `Float^[2]` (N27), accepted by the owner on 2026-10-22**; see below |
+| `optim.lbfgs` | 0.279 / 0.135 | 0.248 / 0.228 | 51 | 1.31e-10 | ok | slower by minimum time at `Float^[2]` (N27), accepted by the owner on 2026-10-22; see below |
 | `optim.lbfgs.large` | no baseline | 26 / 24.5 | 1189 | 1.66e-09 | ok | no baseline at `66d6471` (row added in Phase 6); Phase 6 baseline (`08e38ff`) 53.2 / 48.8 ms, Phase 6 after 19.6 / 17.0 ms |
 | `optim.neldermead` | 0.329 / 0.193 | 0.2 / 0.178 | 205 | 3.92e-07 | ok | no regression |
 | `optim.newton` | 0.0933 / 0.0624 | 0.0552 / 0.0503 | 29 | 1.21e-10 | ok | no regression; faster or equal (Phase 6 after 0.0446 / 0.0381 ms) |
