@@ -1202,8 +1202,10 @@ within noise. To settle in the Phase 7 benchmark re-run: accept it, or ask NumLe
 - `scileanbench` re-run; numbers in this note; `testHeatMemory` passes. **Done (s7):** see "Phase 7
   benchmarks" below.
 - Downstream notes (do not edit): LeanFEM uses `LinearAlgebra.cg` and `Quadrature.gaussLegendre`;
-  list what changes for it (it also still needs its own port to NumLean `2be7e9c`).
-- Stiff plan note: mark it ready to resume on the generalized API.
+  list what changes for it (it also still needs its own port to NumLean `2be7e9c`). **Done (s8):** see
+  "Downstream: LeanFEM" below.
+- Stiff plan note: mark it ready to resume on the generalized API. **Done (s8):** `scilean_reborn_stiff_plan.md`,
+  "Generalization (2026-10-22)".
 
 ### Phase 7 benchmarks
 
@@ -1316,6 +1318,78 @@ copies explained in "Phase 4 notes". The `n = 4000` lines: fixed, 1000 and 10000
 320 MB); adaptive, 464 and 4812 steps +4 kB (states 153 MB); storing control, 1000 steps +63212 kB
 (`xs, dxs` 62500 kB; Phase 4 after 63564 kB, baseline 63596 kB). The adaptive step counts 464 and
 4812 are the WRMS counts of the Q3 table.
+
+### Downstream: LeanFEM
+
+Read from `~/Documents/LeanFEM` (not edited): its plan `ai/notes/leanfem_scileanreborn_alignment_plan.md`,
+Phase 4, replaces LeanFE's own CG (`LeanFE/Assembly/Impl/CG.lean`: `cg A b x0 tol maxIter` with the Jacobi
+preconditioner `1 / diag A`, `CGResult`) by `SciLeanReborn.LinearAlgebra.cg`, and the Gauss–Jacobi rules by
+`Quadrature.Rule.gaussLegendre` with `Rule.gaussLegendre_exact`; it also plans to use `cg_finite_termination`,
+`cg_minimizes` and `cg_error_le`. It was written against `66d6471` / `master`. What changes, with the
+declarations at HEAD:
+
+*The solver call.*
+- `cg` is `LinearAlgebra.cg (K := R) A b x0 cfg M` with the scalar of the inner product **named**
+  (`K := ℝ` or `K := Float`; `K` cannot be inferred, settled 2). `cfg : KrylovConfig R` replaces
+  `Config R`: `KrylovConfig` has `rtol` (`1e-5`), `atol` (`0`) and **`maxIter` without a default**; the old
+  rule `maxIter = 0 ↦ 10 n` is gone, so a call writes `{ KrylovConfig.ofDim n with rtol := … }` or
+  `{ rtol := …, maxIter := … }` (`KrylovConfig.ofDim n` has `maxIter := 10 * n`). `LinearAlgebra.Config` no
+  longer has a meaning for CG or GMRES (`schur` and `svd` read it). The stopping test is
+  `‖r‖ ≤ max (cfg.rtol * ‖b‖) cfg.atol`, as the old `tol * ‖b‖` with `atol = 0`; LeanFE's `b = 0` convention
+  (`≤ tol`) becomes `cfg.atol`.
+- `M` is the pure preconditioner `X → X` **after `cfg`** (as before), default the identity: the Jacobi
+  preconditioner is `fun r => minv ⊙ r`. The result is `LinearAlgebra.Result R X` with `x`, `residualNorm`
+  (recomputed `‖b - A x‖`, not the recurrence's), `status : Status` (`converged`, `maxIter`, `breakdown`;
+  replaces `CGResult.converged : Bool`), `iterations` and `matvecs`.
+- `cgInPlace` is the matrix-free form: `A : X → X → X` writes `A x` into the scratch buffer `y` (`A x y`) and
+  `M : X → X → X` writes `M r` into `z` (`M r z`); the solver owns the buffers and consumes `x0`.
+  `cg` is defined from it (`cgInPlace_eq`). A CSR `matVec` that allocates its output fits `cg`; one that can
+  write into a buffer fits `cgInPlace`.
+- `X` is a general state type with `[AddGroupOps X] [SMul K X] [Axpy K X] [Inner K X]`; `R^[Fin n]` is one
+  (`Float^[n]` at run time). `[RealModelOps R Rs]` and `[RCOps R K]` are needed; at `K := R := Float` there is a
+  single path.
+
+*The theorems.* `cg_minimizes`, `cg_finite_termination` and `cg_error_le` (`LinearAlgebra/IterativeSpec.lean`)
+are stated at a generic `X` with `[NormedAddCommGroup X] [NormedSpace ℝ X] [Inner ℝ X] [AdjointSpace ℝ X]
+[Axpy ℝ X] [LawfulAxpy ℝ X]`, norms in `norm₂ ℝ x = √⟪x, x⟫`, never `‖·‖`:
+- symmetry is `hA : ∀ u v, inner ℝ (A u) v = inner ℝ u (A v)` (for `A : X →ₗ[ℝ] X`) and positivity
+  `hpos : ∀ x, x ≠ 0 → 0 < inner ℝ x (A x)`; the call is `cg (K := ℝ) A b x0 cfg = r` with
+  `cfg : KrylovConfig ℝ`;
+- the dimension is `Module.finrank ℝ X` with `[FiniteDimensional ℝ X]`: `cg_finite_termination` needs
+  `hmax : Module.finrank ℝ X ≤ cfg.maxIter` (the old disjunct `cfg.maxIter = 0 ∨ nI ≤ cfg.maxIter` is gone)
+  and concludes `r.iterations ≤ Module.finrank ℝ X`;
+- `cg_error_le` takes `hlow`/`hup` in `norm₂ ℝ x ^ 2`.
+
+*Recovering the former `ℝ^[I]` forms* (done as `example`s in `SciLeanRebornTests/LinearAlgebraGeneral.lean`,
+section `CGSpec`): `ℝ^[I]` is an instance of the hypotheses; `norm₂ ℝ x = ‖x‖` is `NumLean.norm₂_eq_norm`;
+`hA` is `A.IsSymmetric` (the same statement); `Module.finrank ℝ (ℝ^[I]) = nI` is
+`Spec.LinearAlgebra.finrank_tensor_real`, and `FiniteDimensional ℝ (ℝ^[I])` comes from the local
+`Spec.LinearAlgebra.instFiniteDimensionalTensorReal` (`GAP(N26)`: NumLean has no `Module.Finite` on real
+tensors). The Krylov space and the energy norm in the statements are `LinearAlgebra.krylov` and
+`LinearAlgebra.energyNorm`. For LeanFEM's `ℝ^[Fin n]` tensors this gives back exactly the statements it
+planned, with `finrank_tensor_real` instead of `nI` and `rw [norm₂_eq_norm]`.
+
+*Quadrature.* Check with `git diff 66d6471 -- SciLeanReborn/Quadrature`: **`Rule.gaussLegendre n δ :
+CertifiedRule R n` (fields `rule`, `status`) and `Rule.gaussLegendre_exact` (scalar polynomials, `|rule.apply
+p.eval a b - ∫ x in a..b, p.eval x| ≤ C * δ`) are unchanged**, as are `Rule.gaussLegendre_certified` and
+`Rule.gaussLegendre_nodes_weights`. What changed is the value type: `Rule.apply` and `Rule.composite` take
+any `Y` with `[AddGroupOps Y] [SMul R Y]` (they had `[ValueSpace Y R]`), `integrate`/`integrateOn` add
+`[RNorm Y R]`, and `Rule.apply_eq` / `Rule.composite_eq` are at `{Y : Type} [AddCommGroup Y] [Module ℝ Y]`
+(they were at `ℝ^[J]`); the error theorems carry `rnorm` with `hadd`, `hsmul`, `hcont` as hypotheses
+(`Rule.gaussLegendre_composite_error_le`, `Rule.trapezoid_composite_error_le`). For LeanFEM's scalar
+integrands (`Y := ℝ`, `Float`) every call elaborates as before; a `ValueSpace` instance argument is gone
+from any signature it wrote.
+
+*`ValueSpace` is deleted* (generalization Phase 1): LeanFEM code that named `ValueSpace Y R` writes the
+mixins it uses instead (`AddGroupOps Y`, `SMul R Y`, `RNorm Y R`).
+
+*Still to do in LeanFEM, not part of this plan:* its own port to NumLean `2be7e9c` (the `Buffer` storage). At
+its current commit LeanFEM is written against the older NumLean (`variable {Rs : ℕ → Type} [RealModelOps R
+Rs]`, the `R^[Fin n]` of that version); SciLeanReborn at HEAD has `Rs : Type` and does not build against
+that NumLean, so LeanFEM cannot build against this version before the port. That port, the rename
+LeanFE → LeanFEM and Phase 4 of its plan are LeanFEM's work. Whether `AddGroupOps R`/`SMul R R` follow from
+`RealModelOps R Rs` at a generic `R` (the instances `Quadrature.Rule.apply` needs at `Y := R`) was not
+checked here.
 
 ## Questions for review
 

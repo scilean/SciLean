@@ -17,8 +17,44 @@ extended to mass-matrix problems with an invertible `M`, plus matrix-free Newton
 **Generalization (2026-10-22).** The states of this plan are general vector spaces `X`, not only
 `R^[I]` (the generalization plan, Phase 5; see "Skeleton: settled details", items 1, 4, 14, 16, 17, and
 "Phase 1 as built"). The text below that still says `R^[I]` describes the Phase 1 skeleton; the settled
-details are authoritative. The plan stays paused until the owner resumes it (Phase 7 of the
-generalization plan records the hand-over).
+details are authoritative. **Ready to resume on the generalized API** (generalization plan, Phase 7,
+2026-10-22): the owner's word starts Phase 2. The hand-over:
+- **`sorry` bodies** (checked with `grep -n sorry`): 9 in the library, all in the public skeleton files:
+  6 in `ODE/Implicit.lean` (`stepImplicit`, `stepBDF2`, `solveImplicitFinalInPlace`,
+  `solveImplicitFixedFinalInPlace`, `solveImplicit`, `solveImplicitFixed`), 2 in `ODE/ImplicitAdapters.lean`
+  (`StageSolver.dense`, `StageSolver.krylov`) and 1 in `RootFinding/NewtonKrylov.lean`
+  (`newtonKrylovInPlace`; `newtonKrylov` is defined from it). There is no Impl for the implicit solvers or
+  Newton–Krylov. `FiniteDifferences` (`jvp`, `jvpInPlace`) and the `…InPlace_eq` equalities are done.
+  `ODE/Internal/Impl/ImplicitTableau.lean` has 8 `sorry` coefficient definitions (`esdirk32{A,B,C,BHat}`,
+  `esdirk43{A,B,C,BHat}`: Phase 4 of this plan).
+- **Spec proofs that are still `sorry`:** 11 in `ODE/ImplicitSpec.lean`
+  (`stepImplicit_backwardEuler_residual_le`, `…_le_one`, `theta_error_le`, `crankNicolson_error_le`, and the
+  solver statements `solveImplicit_accepted`, `_sizes`, `_success_end`, `_ts_strictMono`,
+  `solveImplicitFixed_grid`, `solveImplicitFinal_eq`, `solveImplicitFixedFinal_eq` at a generic `X`), 32 in
+  `ODE/ImplicitMethodsSpec.lean` (the method properties), and in `RootFinding/NewtonKrylovSpec.lean` the
+  delegations (`newtonKrylov_fx`, `_residualNorm`, `_converged`, `_residual_le`, `_first_step`,
+  `_local_convergence`) to the 6 `sorry`s of `RootFinding/Internal/Spec/NewtonKrylov.lean` (`newtonKrylovInPlace_eq`
+  is proved); the `Proof: hard` ones
+  are the Theory `sorry`s `bdf2_zeroStable` (`ODE/Internal/Theory/BDF.lean`), `dirk_error_le`
+  (`ODE/Internal/Theory/Implicit.lean`), `inexactNewton_local_convergence`
+  (`RootFinding/Internal/Theory/NewtonKrylov.lean`) and the run-level `newtonKrylov_local_convergence`.
+  (`solve_tendsto` in `ODE/Spec.lean` is `Proof: hard` and not part of this plan.)
+- **Open points from the generalization plan, "State after Phase 5":** (1) `jvpInPlace` returns a freshly
+  allocated `0` for `v = 0` instead of `dst`, at odds with its "nothing is allocated but by `f`" docstring:
+  settle it when `newtonKrylovInPlace` is implemented; (2) the step residual bounds
+  `stepImplicit_backwardEuler_residual_le(_one)` are still at `ℝ^[I]` in `‖·‖` with
+  `M : ℝ^[I] ≃L[ℝ] ℝ^[I]`: prove a general form in `rnorm`, or keep them; (3) the Eisenstat–Walker and
+  line-search formulas of `newtonKrylov` are written from memory and not yet checked against the papers;
+  (4) N25 for `StageSolver.dense`: the flat length is `nI * 1` at `R^[I]` and `nI * 1 + nJ * 1` at a product,
+  so the Jacobian is typed `Float^[nI * 1, nI * 1]` at a generic `I` until NumLean normalizes the instance.
+  Also: `newtonKrylov`'s `rnorm`/inner-norm agreement `hnorm : ∀ v, rnorm v = norm₂ ℝ v` is a hypothesis of
+  its Spec; `StageSolver.krylov` measures with `√⟪v, v⟫` and has no `RNorm`.
+- **Phase 6 examples** can follow `SciLeanReborn/ExamplesGeneral.lean`: a product state `(u, p)` through
+  the explicit solver and GMRES, and a complex Schrödinger model (`Complex64^[16]` over `Float`, real time,
+  `ErrorNorm.normwise`, a Crank–Nicolson step by `gmres (K := Complex64)`); the matching tests are
+  `SciLeanRebornTests/ExamplesGeneral.lean`. The implicit versions would replace the explicit
+  `acoustic`/`schrodinger` and the hand-written `acousticStep`/`schrodingerCN` by `solveImplicit` with
+  `StageSolver.krylov`.
 
 **Review of Phase 1 (owner, 2026-10-19), applied:** `M` is invertible and singular `M` (DAEs) is
 deferred to a later plan; `M` lives only in the stage-solver oracle (`StageSolver.applyMass`); the
