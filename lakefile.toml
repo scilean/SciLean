@@ -18,7 +18,7 @@ rev = "v4.34.1"
 [[require]]
 name = "NumLean"
 git = "git@github.com:scilean/NumLean.git"
-rev = "2be7e9cdfd887a811f348a308843fb7e91cf9792"
+rev = "5c09e15078de0f4ecc22ac0dc8b20f02a84396f7"
 
 # The library: specifications (Mathlib types), NumLean implementations, transfer theorems.
 [[lean_lib]]

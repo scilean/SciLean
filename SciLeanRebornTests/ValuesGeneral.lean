@@ -242,7 +242,7 @@ example (f : ℝ → ℂ^[I]) (a b : ℝ) (cfg : Config ℝ)
     (h : (integrate f a b cfg).status = .converged) :
     (integrate f a b cfg).errorEstimate ≤
       cfg.atol + cfg.rtol * RNorm.rnorm (integrate f a b cfg).value :=
-  integrate_converged LawfulNormedAddGroupOps.rnorm_neg f a b cfg h
+  integrate_converged (fun v => LawfulNormedAddGroupOps.rnorm_neg v) f a b cfg h
 
 example (f : ℝ → ℂ^[I]) (a b : ℝ) (cfg : Config ℝ) (hab : a ≤ b) :
     ∃ t : Fin ((integrate f a b cfg).subintervals + 1) → ℝ,

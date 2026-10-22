@@ -46,7 +46,7 @@ structure CGState (K X : Type) where
   p : X
   rho : K
 
-variable {R K : Type} [RCOps R K] {X : Type} [AddGroupOps X] [SMul K X] [Axpy K X] [Inner K X]
+variable {R K : Type} [FieldOps R] [RCOps R K] {X : Type} [AddGroupOps X] [SMul K X] [Axpy K X] [Inner K X]
 
 /-- The initial state: `r₀ = b - A x₀`, `p₀ = r₀`, `rho₀ = ⟪r₀, r₀⟫`. -/
 def cgInit (A : X → X) (b x0 : X) : CGState K X :=
@@ -206,8 +206,8 @@ example (A : ℝ^[I] →L[ℝ] ℝ^[I]) (b x0 : ℝ^[I]) :
 example (A : ℝ^[I] →L[ℝ] ℝ^[I]) (hA : ∀ u v, ⟪A u, v⟫_ℝ = ⟪u, A v⟫_ℝ) (b : ℝ^[I])
     (s : CGState ℝ (ℝ^[I])) (hr : s.r = b - A s.x) (hrho : s.rho = ⟪s.r, s.r⟫_ℝ)
     (hrp : ⟪s.r, s.p⟫_ℝ = s.rho) (hpAp : ⟪s.p, A s.p⟫_ℝ ≠ 0) :
-    (@cgIter ℝ ℝ _ (ℝ^[I]) Tensor.instAxpy Tensor.instInnerTensor A s).r =
-      b - A (@cgIter ℝ ℝ _ (ℝ^[I]) Tensor.instAxpy Tensor.instInnerTensor A s).x :=
+    (@cgIter ℝ ℝ _ _ (ℝ^[I]) Tensor.instAxpy Tensor.instInnerTensor A s).r =
+      b - A (@cgIter ℝ ℝ _ _ (ℝ^[I]) Tensor.instAxpy Tensor.instInnerTensor A s).x :=
   (cgIter_spec A hA b s hr hrho hrp hpAp).1
 
 end CGTensor
@@ -268,7 +268,7 @@ variable {E F : Type} [NormedAddCommGroup E] [InnerProductSpace ℝ E] [Axpy ℝ
 /-- Transport of `cgIter` from `E × F` (the library call: `instAxpyProd`, `instInnerProd`) to
 `WithLp 2 (E × F)` (Mathlib's inner product, the opt-in `Axpy.ofSMulAdd`). -/
 theorem cgIter_toLp (A : E × F → E × F) (s : CGState ℝ (E × F)) :
-    @cgIter ℝ ℝ _ (WithLp 2 (E × F)) (Axpy.ofSMulAdd ℝ _) _
+    @cgIter ℝ ℝ _ _ (WithLp 2 (E × F)) (Axpy.ofSMulAdd ℝ _) _
         (fun w => WithLp.toLp 2 (A (WithLp.ofLp w))) (s.map (WithLp.toLp 2)) =
       (cgIter A s).map (WithLp.toLp 2) := by
   have := Axpy.lawfulAxpy_ofSMulAdd ℝ (WithLp 2 (E × F))
@@ -372,7 +372,7 @@ variable {I J : Type} {nI nJ : ℕ} [IndexType I nI] [IndexType J nJ]
 example (A : ℝ^[I] →L[ℝ] ℝ^[I]) (hA : ∀ u v, ⟪A u, v⟫_ℝ = ⟪u, A v⟫_ℝ) (b : ℝ^[I])
     (s : CGState ℝ (ℝ^[I])) (hr : s.r = b - A s.x) (hrho : s.rho = ⟪s.r, s.r⟫_ℝ)
     (hrp : ⟪s.r, s.p⟫_ℝ = s.rho) (hpAp : ⟪s.p, A s.p⟫_ℝ ≠ 0) :
-    (@cgIter ℝ ℝ _ (ℝ^[I]) Tensor.instAxpy Tensor.instInnerTensor A s).r =
+    (@cgIter ℝ ℝ _ _ (ℝ^[I]) Tensor.instAxpy Tensor.instInnerTensor A s).r =
       b - A (cgIter A s).x ∧ ⟪(cgIter A s).r, s.p⟫_ℝ = 0 :=
   have h := cgIter_spec_adjoint A hA b s hr hrho hrp hpAp
   ⟨h.1, h.2.1⟩
@@ -383,7 +383,7 @@ example : (inferInstance : AdjointSpace ℝ (ℝ^[I])) = instAdjointSpaceOfInner
 example (A : (ℝ^[I] × ℝ^[J]) →L[ℝ] (ℝ^[I] × ℝ^[J])) (hA : ∀ u v, ⟪A u, v⟫_ℝ = ⟪u, A v⟫_ℝ)
     (b : ℝ^[I] × ℝ^[J]) (s : CGState ℝ (ℝ^[I] × ℝ^[J])) (hr : s.r = b - A s.x)
     (hrho : s.rho = ⟪s.r, s.r⟫_ℝ) (hrp : ⟪s.r, s.p⟫_ℝ = s.rho) (hpAp : ⟪s.p, A s.p⟫_ℝ ≠ 0) :
-    (@cgIter ℝ ℝ _ (ℝ^[I] × ℝ^[J]) instAxpyProd instInnerProd A s).r =
+    (@cgIter ℝ ℝ _ _ (ℝ^[I] × ℝ^[J]) instAxpyProd instInnerProd A s).r =
         b - A (cgIter A s).x ∧ ⟪(cgIter A s).r, s.p⟫_ℝ = 0 ∧
       (cgIter A s).rho = ⟪(cgIter A s).r, (cgIter A s).r⟫_ℝ ∧
       ⟪(cgIter A s).r, (cgIter A s).p⟫_ℝ = (cgIter A s).rho ∧
@@ -485,7 +485,7 @@ hypothesis is needed.
    `[Axpy ℝ X] [LawfulAxpy ℝ X]`.
 2. Norms in those statements (residual bounds, `residualNorm`, convergence rates) must be the
    Hilbert norm `norm₂ ℝ x = √⟪x, x⟫` (`= requiv (rnorm x)` on tensors and products,
-   `requiv_rnorm_prod_eq_norm₂`), not Mathlib's `‖x‖`, which is the max norm on products.
+   `toReal_rnorm_prod_eq_norm₂`), not Mathlib's `‖x‖`, which is the max norm on products.
 3. The `Theory/` files are over a Mathlib `InnerProductSpace E`. Under the recommendation they are
    either restated over `AdjointSpace` (the primed lemmas suffice for one CG step), or applied at
    `WithLp 2 X` through the scoped `NumLean.AdjointSpace.toInnerProductSpaceWithL2` and transported
@@ -689,8 +689,8 @@ end ODEProd
 
 /-! ### Alternative (i): statements in NumLean's norm
 
-`{X} [NormedAddGroupOps ℝ X] [LawfulDataNormedAddGroupOps X] [LawfulNormedAddGroupOps X]
-[LawfulRNormOver ℝ X] [SMul ℝ X] [LawfulModuleOps ℝ X] [Axpy ℝ X] [LawfulAxpy ℝ X]`, statements in
+`{X} [NormedAddGroupOps ℝ X] [LawfulNormedAddGroupOps X] [SMul ℝ X] [LawfulModuleOps ℝ X]
+[Axpy ℝ X] [LawfulAxpy ℝ X]`, statements in
 `rnorm`. The proof goes through NumLean's scoped `Bridge` (`instNormedAddCommGroupOfOps`,
 `instModuleOfOps`: Mathlib's structure with `‖x‖ = rnorm x`) and reuses the Mathlib theorem
 `eulerStep_lipschitz`; the ratio is `errRatio_eq_rnorm`. NumLean has no law for
@@ -703,8 +703,8 @@ section ODERNorm
 
 open scoped NumLean.Bridge
 
-variable {X : Type} [NormedAddGroupOps ℝ X] [LawfulDataNormedAddGroupOps X]
-  [LawfulNormedAddGroupOps X] [LawfulRNormOver ℝ X] [SMul ℝ X] [LawfulModuleOps ℝ X]
+variable {X : Type} [NormedAddGroupOps ℝ X]
+  [LawfulNormedAddGroupOps X] [SMul ℝ X] [LawfulModuleOps ℝ X]
   [Axpy ℝ X] [LawfulAxpy ℝ X]
 
 /-- `eulerStep_lipschitz` in NumLean's norm. -/
@@ -714,7 +714,7 @@ theorem eulerStep_lipschitz_rnorm
     (hf : ∀ x y, RNorm.rnorm (f t x - f t y) ≤ L * RNorm.rnorm (x - y)) (x y : X) :
     RNorm.rnorm (eulerStep f t h x - eulerStep f t h y) ≤
       (1 + |h| * L) * RNorm.rnorm (x - y) := by
-  have hn : ∀ v : X, ‖v‖ = RNorm.rnorm v := fun v => LawfulRNormOver.requiv_eq (R := ℝ) _
+  have hn : ∀ v : X, ‖v‖ = RNorm.rnorm v := fun _ => rfl
   let _ : NormedSpace ℝ X :=
     { norm_smul_le := fun a v => by rw [hn, hn, hsmul, Real.norm_eq_abs] }
   have hL : LipschitzWith L (f t) := LipschitzWith.of_dist_le_mul fun x y => by
@@ -831,7 +831,7 @@ end ODEHyp
 
 `NormedSpace ℝ (ℂ^[I])` resolves (`NormedSpace.complexToReal`), so do `SMul ℝ (ℂ^[I])` and
 `RNorm (ℂ^[I]) ℝ` (`Tensor.instRNorm`, equal to the bridged one), and the alternative (i) classes
-(`Tensor.instNormedAddGroupOps`, `instLawfulModuleOpsOfModule`, `Tensor.instLawfulRNormOver`).
+(`Tensor.instNormedAddGroupOps`, `instLawfulModuleOpsOfModule`).
 `Axpy ℝ (ℂ^[I])` does not (NumLean has the real-on-complex `axpy` only at `Complex64`), so the
 library cannot make a real-time call at `ℂ^[I]`; the theorem instantiates with the opt-in
 `Axpy.ofSMulAdd`. -/
@@ -965,8 +965,8 @@ info: 'SciLeanReborn.Probe.norm_three_four' depends on axioms:
   about a ratio the library does not compute. Norm-free statements (the algebra of a step) and
   Lipschitz bounds in the max norm stay true, but do not describe the library's error control.
 * *(i) Statements in NumLean's norm*:
-  `{X} [NormedAddGroupOps ℝ X] [LawfulDataNormedAddGroupOps X] [LawfulNormedAddGroupOps X]
-  [LawfulRNormOver ℝ X] [SMul ℝ X] [LawfulModuleOps ℝ X] [Axpy ℝ X] [LawfulAxpy ℝ X]`, stated in
+  `{X} [NormedAddGroupOps ℝ X] [LawfulNormedAddGroupOps X] [SMul ℝ X] [LawfulModuleOps ℝ X]
+  [Axpy ℝ X] [LawfulAxpy ℝ X]`, stated in
   `rnorm`, proved by reusing the Mathlib theorem through `open scoped NumLean.Bridge`
   (`eulerStep_lipschitz_rnorm`, `errRatio_eq_rnorm`). They instantiate at `ℝ^[I]`,
   `ℝ^[I] × ℝ^[J]` and `ℂ^[I]` with the library's instances and describe what the library computes.

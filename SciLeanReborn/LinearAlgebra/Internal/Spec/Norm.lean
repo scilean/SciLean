@@ -145,10 +145,10 @@ instance instLawfulRNormInnerTensorNested {I : Type} {nI : ℕ} [IndexType I nI]
   rnorm_eq_norm₂ v := by rw [rnorm_eq_norm_tensor_nested, norm₂_eq_norm]
 
 /-- At `ℝ`, NumLean's `rnorm` of a complex tensor is its Mathlib norm (the bridge norm
-`‖w‖ = requiv (rnorm w)`, read through `ℝ`). GAP(N16).
-Proof: routine (`LawfulRNormOver.requiv_eq`). -/
+`‖w‖ = toReal (rnorm w)`, read through `ℝ`). GAP(N16).
+Proof: routine (`norm_eq_toReal_rnorm`). -/
 theorem rnorm_eq_norm_complex (w : ℂ^[J]) : RNorm.rnorm w = ‖w‖ :=
-  (LawfulRNormOver.requiv_eq (R := ℝ) (E := ℂ^[J]) _).symm
+  (norm_eq_toReal_rnorm w).symm
 
 /-- `ℂ^[J]` over `ℝ`: `rnorm` is the Mathlib norm (`√(re ⟪w, w⟫)` with the Hermitian product).
 Only `LawfulRNorm`: the quadrature bounds are tested there. GAP(N24).
@@ -195,7 +195,7 @@ instance instLawfulRNormProd {X Y : Type} [AddCommGroup X] [Module ℝ X] [Topol
 /-- Products of lawful components whose inner products are nonnegative on the diagonal
 (`AdjointSpace`), with the L2 `instRNormProd` and the sum `instInnerProd`. GAP(N24).
 Proof: routine (`norm₂_sq_eq_re_inner` on the components; the computation of
-`requiv_rnorm_prod_eq_norm₂` without its `requiv`). -/
+`toReal_rnorm_prod_eq_norm₂` without its `toReal`). -/
 instance instLawfulRNormInnerProd {𝕜 : Type} [RCLike 𝕜] {X Y : Type} [NormedAddCommGroup X]
     [NormedSpace 𝕜 X] [Inner 𝕜 X] [AdjointSpace 𝕜 X] [RNorm X ℝ] [LawfulRNormInner 𝕜 X]
     [NormedAddCommGroup Y] [NormedSpace 𝕜 Y] [Inner 𝕜 Y] [AdjointSpace 𝕜 Y] [RNorm Y ℝ]
