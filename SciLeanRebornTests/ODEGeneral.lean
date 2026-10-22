@@ -4,6 +4,28 @@ import SciLeanRebornTests.Check
 /-!
 # Explicit ODE on a general state `X` (generalization plan, Phase 4)
 
+`run` (called from `Main.lean`) tests the explicit solvers at states that are not `Float^[n]`:
+
+* **A product state, the split oscillator.** `q' = p`, `p' = -Ω² q` with `Ω = diag(1, 2, 3)` at
+  `Float^[3] × Float^[3]`, and its flat twin at `Float^[6]` (components `q` then `p`, the order of
+  the product's flat representation). With the default error norm (`wrms` over the flat components
+  at both types) every operation is the same, componentwise, so the two runs agree bit for bit:
+  `solve` with `dopri5` (embedded pair) and with `rk4` (step doubling), `solveFixed` with `rk4`
+  (`ts`, `xs`, `dxs`, `steps`, `evals`, `status`), `solveFinal` and `solveFinalInPlace` (an in-place
+  right-hand side writing by `CopyInto.copyInto`, on the product and componentwise) against
+  `solve`'s `final`, `solveFixedFinal(InPlace)` against `solveFixed`'s `final`, `solveUntil` and
+  `solveUntilFinalInPlace` with the event `q₀ = 0` (`t = π/2`), and `Result.eval` at interior times.
+  The runs are also compared with the exact solution `qₖ(t) = qₖ(0) cos ωₖt + pₖ(0)/ωₖ sin ωₖt`
+  within the tolerance of the global error of the step size control.
+* **`ErrorNorm.normwise`** on the product (the L2 `instRNormProd`) against the flat `rnorm`: the two
+  norms are the same real number computed with a different summation order, so the test of an
+  attempt can differ only for an attempt within rounding of the threshold `1`. The counts and the
+  states are compared with the flat run, as asserted below.
+* **A nested tensor, `X' = A X`** at `Float^[2, 3]` (the rows of `X` are coupled by the `2 × 2`
+  matrix `A`) against `Float^[6]` (component `3 i + j`), bit for bit for `solve` and `solveFixed`.
+
+The heat equation at `ℝ^[n]` is `testHeat` of `ODE.lean`, unchanged.
+
 Compile-time checks of the default error norm `ErrorNorm.Default.norm`: it is `ErrorNorm.wrms` for
 a state with flat storage (`Float^[I]`, products, nested tensors) and `ErrorNorm.normwise`
 otherwise (`Complex64^[I]`, which has an `RNorm` but no `HasFlatRepr`). The run-time values of both
@@ -170,5 +192,249 @@ example (ψ ψ' e : Complex64^[I]) : Float := errorNorm {} ψ ψ' e
 
 noncomputable example (f : ℝ → ℝ^[I] → ℝ^[I]) (x0 : ℝ^[I]) : Result ℝ (ℝ^[I]) :=
   solve f 0 1 x0
+
+/-! ## Run-time tests -/
+
+section Run
+
+/-- The product state of the split oscillator. -/
+abbrev PState := Float^[3] × Float^[3]
+
+/-- The flat twin: components `q₀ q₁ q₂ p₀ p₁ p₂`. -/
+abbrev FState := Float^[6]
+
+/-- `Ω²` of the component `k`: `Ω = diag(1, 2, 3)`. -/
+def om2 (k : Nat) : Float := (k.toFloat + 1) * (k.toFloat + 1)
+
+/-- The split oscillator `q' = p`, `p' = -Ω² q`. -/
+def fP (_ : Float) (x : PState) : PState :=
+  (x.2, Tensor.ofFn fun k : Fin 3 => -(om2 k.val * x.1[k]))
+
+/-- Its flat twin, with the same arithmetic on the same components. -/
+def fF (_ : Float) (u : FState) : FState :=
+  Tensor.ofFn fun i : Fin 6 =>
+    if h : i.val < 3 then u[(⟨i.val + 3, by omega⟩ : Fin 6)]
+    else -(om2 (i.val - 3) * u[(⟨i.val - 3, by omega⟩ : Fin 6)])
+
+/-- The in-place right-hand side of the product: `f t x` copied into the buffer by the `CopyInto`
+of the product. -/
+def fPi (t : Float) (x dst : PState) : PState := CopyInto.copyInto (fP t x) dst
+
+/-- The same, componentwise. -/
+def fPc (t : Float) (x dst : PState) : PState :=
+  (CopyInto.copyInto (fP t x).1 dst.1, CopyInto.copyInto (fP t x).2 dst.2)
+
+/-- The in-place right-hand side of the flat twin. -/
+def fFi (t : Float) (u dst : FState) : FState := CopyInto.copyInto (fF t u) dst
+
+/-- The flat form of a product state. -/
+def flat (x : PState) : FState :=
+  Tensor.ofFn fun i : Fin 6 =>
+    if h : i.val < 3 then x.1[(⟨i.val, h⟩ : Fin 3)] else x.2[(⟨i.val - 3, by omega⟩ : Fin 3)]
+
+/-- The product form of a flat state. -/
+def unflat (u : FState) : PState :=
+  (Tensor.ofFn fun k : Fin 3 => u[(⟨k.val, by omega⟩ : Fin 6)],
+    Tensor.ofFn fun k : Fin 3 => u[(⟨k.val + 3, by omega⟩ : Fin 6)])
+
+/-- Bitwise (`==`) equality of a product state and a flat state. -/
+def sameP (a : PState) (b : FState) : Bool :=
+  (List.finRange 6).all fun i => (flat a)[i] == b[i]
+
+/-- Bitwise equality of two flat states. -/
+def same6 (a b : FState) : Bool := (List.finRange 6).all fun i => a[i] == b[i]
+
+/-- Bitwise equality of an array of product states and one of flat states. -/
+def samePs (a : Array PState) (b : Array FState) : Bool :=
+  a.size == b.size && (List.range a.size).all fun i => sameP a[i]! b[i]!
+
+/-- All fields of a product result and a flat result, bitwise. -/
+def sameRes (a : Result Float PState) (b : Result Float FState) : Bool :=
+  a.t == b.t && sameP a.x b.x && a.ts == b.ts && samePs a.xs b.xs && samePs a.dxs b.dxs &&
+    a.status == b.status && a.steps == b.steps && a.evals == b.evals
+
+/-- All fields of a product final result and a flat final result, bitwise. -/
+def sameFin (a : FinalResult Float PState) (b : FinalResult Float FState) : Bool :=
+  a.t == b.t && sameP a.x b.x && a.status == b.status && a.steps == b.steps && a.evals == b.evals
+
+/-- The `final` of a result against a final result, on the product. -/
+def sameFinP (a b : FinalResult Float PState) : Bool :=
+  a.t == b.t && same6 (flat a.x) (flat b.x) && a.status == b.status && a.steps == b.steps &&
+    a.evals == b.evals
+
+/-- The exact solution `qₖ(t) = qₖ(0) cos ωₖt + pₖ(0)/ωₖ sin ωₖt`, `pₖ = qₖ'`, `ωₖ = k + 1`. -/
+def exact (q0 p0 : Float^[3]) (t : Float) : PState :=
+  (Tensor.ofFn fun k : Fin 3 =>
+      q0[k] * Float.cos ((k.val.toFloat + 1) * t) +
+        p0[k] / (k.val.toFloat + 1) * Float.sin ((k.val.toFloat + 1) * t),
+    Tensor.ofFn fun k : Fin 3 =>
+      -(q0[k] * (k.val.toFloat + 1)) * Float.sin ((k.val.toFloat + 1) * t) +
+        p0[k] * Float.cos ((k.val.toFloat + 1) * t))
+
+/-- The largest componentwise distance of two product states. -/
+def distP (a b : PState) : Float :=
+  (List.finRange 6).foldl (fun m i => max m ((flat a)[i] - (flat b)[i]).abs) 0
+
+/-- The initial state of the oscillator. -/
+def x0P : PState := (⊞[1.0, 0.5, -0.25], ⊞[0.0, 1.0, 2.0])
+
+/-- The largest distance of the stored states of a result from the exact solution. -/
+def maxExactErr (r : Result Float PState) : Float :=
+  (List.range r.ts.size).foldl
+    (fun m i => max m (distP r.xs[i]! (exact x0P.1 x0P.2 r.ts[i]!))) 0
+
+/-- A number in scientific notation with three digits (`0` for `0`). -/
+def sci (x : Float) : String :=
+  if x == 0 then "0" else
+    let e := Float.floor (Float.log10 x.abs)
+    let m := Float.round (x / Float.pow 10 e * 100) / 100
+    s!"{m}e{e.toInt64.toInt}"
+
+/-- The bound for the global error of an adaptive run with `steps` accepted steps: the local error
+of every step is controlled to `atol + rtol |x|`, and the errors of the steps add up (the
+oscillator is neutrally stable, so they are not amplified): `2 · steps · (atol + rtol · xmax)` with
+`xmax = 3` above the largest component of the exact solution (`2.3`). -/
+def globalBound (cfg : Config Float) (steps : ℕ) : Float :=
+  2 * steps.toFloat * (cfg.atol + cfg.rtol * 3)
+
+/-- The product runs against the flat runs. -/
+def testProduct : IO Unit := do
+  let x0F := flat x0P
+  let cfg : Config Float := { rtol := 1e-8, atol := 1e-10 }
+  -- `solve`: an embedded pair and step doubling
+  for (name, m) in [("dopri5", Method.dopri5), ("rk4", Method.rk4)] do
+    let rp := solve fP 0 10 x0P m cfg
+    let rf := solve fF 0 10 x0F m cfg
+    expect s!"product solve {name} = flat" (sameRes rp rf)
+    let e := maxExactErr rp
+    let tol := globalBound cfg rp.steps
+    IO.println s!"product solve {name}: steps {rp.steps}, evals {rp.evals}, max error vs exact {sci e} (bound {sci tol})"
+    expect s!"product solve {name} success" (rp.status == .success && rp.t == 10)
+    expect s!"product solve {name} exact" (e ≤ tol) s!"{e}"
+    -- the final-state solvers against `solve`
+    expect s!"product solveFinal {name}" (sameFinP (solveFinal fP 0 10 x0P m cfg) rp.final)
+    expect s!"product solveFinalInPlace {name} (CopyInto)"
+      (sameFinP (solveFinalInPlace fPi 0 10 x0P m cfg) rp.final)
+    expect s!"product solveFinalInPlace {name} (componentwise)"
+      (sameFinP (solveFinalInPlace fPc 0 10 x0P m cfg) rp.final)
+    expect s!"flat solveFinalInPlace {name}" (sameFin (solveFinalInPlace fPc 0 10 x0P m cfg)
+      (solveFinalInPlace fFi 0 10 x0F m cfg))
+  -- `solveFixed`
+  let rp := solveFixed fP 0 10 x0P 1000 .rk4
+  let rf := solveFixed fF 0 10 x0F 1000 .rk4
+  expect "product solveFixed rk4 = flat" (sameRes rp rf)
+  let e := maxExactErr rp
+  IO.println s!"product solveFixed rk4: 1000 steps, max error vs exact {sci e}"
+  -- `rk4` is of order 4: the global error is about `ω⁵ t h⁴ / 120` times the amplitude, `ω = 3`,
+  -- `t = 10`, `h = 0.01`; measured `4.2e-7`
+  expect "product solveFixed rk4 exact" (e ≤ 1e-6) s!"{e}"
+  expect "product solveFixedFinal" (sameFinP (solveFixedFinal fP 0 10 x0P 1000 .rk4) rp.final)
+  expect "product solveFixedFinalInPlace"
+    (sameFinP (solveFixedFinalInPlace fPi 0 10 x0P 1000 .rk4) rp.final)
+  -- the event `q₀ = 0` at `t = π/2`
+  let gP : Float → PState → Float := fun _ x => x.1[(0 : Fin 3)]
+  let gF : Float → FState → Float := fun _ u => u[(0 : Fin 6)]
+  let pi2 := 1.5707963267948966
+  for (name, m) in [("dopri5", Method.dopri5), ("rk4", Method.rk4)] do
+    let up := solveUntil fP 0 10 x0P gP m cfg
+    let uf := solveUntil fF 0 10 x0F gF m cfg
+    expect s!"product solveUntil {name} = flat" (sameRes up uf)
+    expect s!"product solveUntil {name} event" (up.status == .event)
+    IO.println s!"product solveUntil {name}: t {up.t}, |t - π/2| {sci (up.t - pi2).abs}"
+    -- the root of the Hermite interpolant of the step: its error is of the order of the local error
+    expect s!"product solveUntil {name} at π/2" ((up.t - pi2).abs ≤ 1e-7) s!"{up.t}"
+    expect s!"product solveUntilFinal {name}" (sameFinP (solveUntilFinal fP 0 10 x0P gP m cfg) up.final)
+    expect s!"product solveUntilFinalInPlace {name}"
+      (sameFinP (solveUntilFinalInPlace fPi 0 10 x0P gP m cfg) up.final)
+    expect s!"flat solveUntilFinalInPlace {name}"
+      (sameFin (solveUntilFinalInPlace fPc 0 10 x0P gP m cfg) (solveUntilFinalInPlace fFi 0 10 x0F gF m cfg))
+  -- dense output
+  let rp := solve fP 0 10 x0P .dopri5 cfg
+  let rf := solve fF 0 10 x0F .dopri5 cfg
+  for t in [0.37, 2.9, 5.55, 7.123, 9.99] do
+    expect s!"product Result.eval {t} = flat" (sameP (Result.eval rp t) (Result.eval rf t))
+    let e := distP (Result.eval rp t) (exact x0P.1 x0P.2 t)
+    IO.println s!"product Result.eval {t}: error vs exact {sci e}"
+    expect s!"product Result.eval {t} exact" (e ≤ globalBound cfg rp.steps) s!"{e}"
+  -- the normwise error test: the L2 `rnorm` of the product against the flat `rnorm`
+  for (name, m) in [("dopri5", Method.dopri5), ("rk4", Method.rk4)] do
+    let np := solve fP 0 10 x0P m cfg ErrorNorm.normwise
+    let nf := solve fF 0 10 x0F m cfg ErrorNorm.normwise
+    let wp := solve fP 0 10 x0P m cfg
+    let dx := distP np.x (unflat nf.x)
+    IO.println s!"product normwise {name}: steps {np.steps} (flat {nf.steps}, wrms {wp.steps}), evals {np.evals} (flat {nf.evals}), identical to flat {sameRes np nf}, |x - x_flat| {sci dx}"
+    expect s!"product normwise {name} status" (np.status == .success && nf.status == .success)
+    expect s!"product normwise {name} steps and evals" (np.steps == nf.steps && np.evals == nf.evals)
+    -- the states are not bitwise equal (measured `4e-14`, `1e-14`): the attempts and the step
+    -- sizes agree, but the norm of the product is `√(‖q‖² + ‖p‖²)` and the flat one a single sum
+    expect s!"product normwise {name} state vs flat" (dx ≤ 1e-9) s!"{dx}"
+    IO.println s!"product normwise {name}: max error vs exact {sci (maxExactErr np)}"
+    expect s!"product normwise {name} exact" (maxExactErr np ≤ globalBound cfg np.steps)
+      s!"{maxExactErr np}"
+
+/-- The nested state `X : Float^[2, 3]`. -/
+abbrev NState := Float^[2, 3]
+
+/-- The coupling matrix `A = [[-1/2, 1], [-1, -1/2]]` of `X' = A X`, `Aᵢₖ` as `a i k`. -/
+def aEntry (i k : Fin 2) : Float :=
+  if i.val == k.val then -0.5 else if i.val == 0 then 1 else -1
+
+/-- `X' = A X` at `Float^[2, 3]`: `(A X)ᵢⱼ = Aᵢ₀ X₀ⱼ + Aᵢ₁ X₁ⱼ`. -/
+def fN (_ : Float) (x : NState) : NState :=
+  Tensor.ofFn fun ij : Fin 2 × Fin 3 =>
+    aEntry ij.1 0 * x[((0 : Fin 2), ij.2)] + aEntry ij.1 1 * x[((1 : Fin 2), ij.2)]
+
+/-- Its flat twin, component `3 i + j`, with the same arithmetic. -/
+def fNF (_ : Float) (u : FState) : FState :=
+  Tensor.ofFn fun c : Fin 6 =>
+    let i : Fin 2 := ⟨c.val / 3, by omega⟩
+    aEntry i 0 * u[(⟨c.val % 3, by omega⟩ : Fin 6)] +
+      aEntry i 1 * u[(⟨3 + c.val % 3, by omega⟩ : Fin 6)]
+
+/-- The flat form of a nested state, component `3 i + j`. -/
+def flatN (x : NState) : FState :=
+  Tensor.ofFn fun c : Fin 6 => x[((⟨c.val / 3, by omega⟩ : Fin 2), (⟨c.val % 3, by omega⟩ : Fin 3))]
+
+/-- Bitwise equality of a nested state and a flat state. -/
+def sameN (a : NState) (b : FState) : Bool := same6 (flatN a) b
+
+/-- The initial nested state, component `3 i + j`. -/
+def x0N : NState := Tensor.ofFn fun ij : Fin 2 × Fin 3 => 1.0 + 0.5 * ij.1.val.toFloat - 0.25 * ij.2.val.toFloat
+
+/-- The exact solution `X(t) = e^{-t/2} (cos t X₀ + sin t J X₀)`, `J = [[0, 1], [-1, 0]]`. -/
+def exactN (t : Float) : NState :=
+  Tensor.ofFn fun ij : Fin 2 × Fin 3 =>
+    Float.exp (-0.5 * t) *
+      (Float.cos t * x0N[ij] +
+        Float.sin t * (if ij.1.val == 0 then x0N[((1 : Fin 2), ij.2)] else -x0N[((0 : Fin 2), ij.2)]))
+
+/-- The nested runs against the flat runs. -/
+def testNested : IO Unit := do
+  let x0F := flatN x0N
+  let cfg : Config Float := { rtol := 1e-8, atol := 1e-10 }
+  let sameResN (a : Result Float NState) (b : Result Float FState) : Bool :=
+    a.t == b.t && sameN a.x b.x && a.ts == b.ts && a.xs.size == b.xs.size &&
+      (List.range a.xs.size).all (fun i => sameN a.xs[i]! b.xs[i]!) &&
+      (List.range a.dxs.size).all (fun i => sameN a.dxs[i]! b.dxs[i]!) && a.dxs.size == b.dxs.size &&
+      a.status == b.status && a.steps == b.steps && a.evals == b.evals
+  for (name, m) in [("dopri5", Method.dopri5), ("rk4", Method.rk4)] do
+    let rn := solve fN 0 5 x0N m cfg
+    let rf := solve fNF 0 5 x0F m cfg
+    expect s!"nested solve {name} = flat" (sameResN rn rf)
+    let e := (List.range rn.ts.size).foldl (fun m i =>
+      max m (((List.finRange 6).foldl (fun m c => max m ((flatN rn.xs[i]!)[c] - (flatN (exactN rn.ts[i]!))[c]).abs) 0))) 0
+    IO.println s!"nested solve {name}: steps {rn.steps}, evals {rn.evals}, max error vs exact {sci e}"
+    expect s!"nested solve {name} exact" (e ≤ globalBound cfg rn.steps) s!"{e}"
+  let rn := solveFixed fN 0 5 x0N 500 .rk4
+  let rf := solveFixed fNF 0 5 x0F 500 .rk4
+  expect "nested solveFixed rk4 = flat" (sameResN rn rf)
+  expect "nested Result.eval = flat" (sameN (Result.eval rn 1.234) (Result.eval rf 1.234))
+
+/-- Runs the tests of this module. -/
+def run : IO Unit := do
+  testProduct
+  testNested
+
+end Run
 
 end SciLeanRebornTests.ODEGeneral
