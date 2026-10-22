@@ -673,7 +673,8 @@ by-value copy cost below).
   docstrings of `ODE/Types.lean`, `ODE/Basic.lean` and the `ODE.lean` umbrella no longer say the state
   is `R^[I]` (the implicit items are left to Phase 5). The Spec stays at `ℝ^[I]` and uses the tensor
   `CopyInto`: the by-value `solve`/`solveUntil` are reduced to it by one lemma,
-  `Spec.ODE.copyByValue_eq_tensor` (two lawful `CopyInto` instances are equal, `copyInto_ext`), so
+  `Spec.ODE.copyByValue_eq_tensor` (two lawful `CopyInto` instances are equal, `copyInto_ext`; deleted
+  in s12), so
   `solve_of_ne/eq`, `solveUntil_of_ne/eq` (now stated at `ℝ`) and with them `solveFinal_eq` and
   `solveUntilFinal_eq` need no generic-instance version of the loop lemmas. Public statements are
   unchanged. The skeleton's `ODE` section is deleted (12 `sorry` bodies: implicit 8, `newtonKrylov`
@@ -1233,7 +1234,9 @@ a complex LU is out of scope, so complex states use `.krylov`. `StageSolver.kryl
   (built, recommended); (b) require it for every ODE solver, so `solve` can reuse buffers
   (the cost: one more binder everywhere, no gain unless Phase 4 measures one); (c) no class, the
   in-place solvers stay at `R^[I]`/`HasFlatRepr` (against Binding decision 5 for general `X`).
-  Phase 4 moves the class from the skeleton to `SciLeanReborn/Basic.lean`.
+  Phase 4 moved the class from the skeleton to `SciLeanReborn/Basic.lean` (with `LawfulCopyInto`) and
+  built option (a); the pure ODE solvers use `Impl.ODE.copyByValue`, whose cost, and option (b), are
+  recorded under "State after Phase 4".
 - **The `Method` split of `minimize`** (`Optim`). `.bfgs` needs a dense `H` and LU, so it cannot take a
   general `X`. Built: `Method R` has `gradientDescent ls | lbfgs memory ls`; `.bfgs` becomes the
   entry point `minimizeBFGS q x0 ls cfg` at `R^[I]`, implemented as the library's `Impl.Optim.bfgs`.
@@ -1244,7 +1247,8 @@ a complex LU is out of scope, so complex states use `.krylov`. `StageSolver.kryl
   4). Recommendation: the split (a). `minimizeNewton`, `nelderMead`, `minimize1D` and
   `goldenSection` are unchanged. L-BFGS keeps its history as `S Y : Array X`, `ρ : Array R`,
   `head`, `count`, `γ`.
-- **The 400-line limit.** `ODE/Types.lean` has 387 lines and `ODE/Implicit.lean` 379. The new public
+- **The 400-line limit.** `ODE/Types.lean` has 388 lines (after Phase 4; `ODE/ErrorNorm.lean` holds
+  `ErrorNorm`, as recommended below) and `ODE/Implicit.lean` 379. The new public
   declarations are `ErrorNorm` (`wrms`, `normwise`, `Default`), `CopyInto` and, in `Implicit`, the
   widened `StageSolver` docstrings. Recommendation: `ErrorNorm` and `CopyInto` go to a new public
   file `ODE/ErrorNorm.lean` (listed in the `ODE` umbrella), `CopyInto` itself to
@@ -1274,6 +1278,8 @@ new `sorry`s are the **26 bodies** below in `SciLeanRebornTests/Generalization/S
 - `Optim` (1): `minimize`.
 
 `scripts/check_layout.py` passes. The module docstring of `Skeleton.lean` lists its sections as built.
+(Phase 4 deleted the `ODE` section: 12 bodies remain, in `ODE.Implicit`, `RootFinding`,
+`FinDiff.Derivatives` and `Optim`.)
 
 Phase 1 passed its review (owner, 2026-10-21 21:10: options (a) on all items, NumLean gaps deferred;
 see "Settled by the Phase 1 review"). Phase 2 starts from the skeleton.
