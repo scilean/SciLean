@@ -6,6 +6,7 @@ public import SciLeanReborn.Optimization.Internal.Theory.Unimodal
 public import SciLeanReborn.Optimization.Internal.Spec.Defs
 public import SciLeanReborn.Optimization.Internal.Spec.Minimize
 public import SciLeanReborn.Optimization.Internal.Spec.Newton
+public import SciLeanReborn.Optimization.Internal.Spec.GradientDescent
 public import SciLeanReborn.Optimization.Internal.Spec.Scalar
 public import Mathlib.Analysis.Calculus.Gradient.Basic
 public import Mathlib.Analysis.Convex.Function
@@ -38,8 +39,12 @@ the Mathlib norm of a product is the max norm). `rnorm` of the stopping test and
 to agree, the hypothesis `hnorm : ∀ v, RNorm.rnorm v = norm₂ ℝ v` of `minimize_converged`; it is
 NumLean's `requiv_rnorm_prod_eq_norm₂` at a product and `rnorm_eq_norm_tensor`, `norm₂_eq_norm` at
 `ℝ^[I]`. The former `ℝ^[I]` statements, with Mathlib's `gradient f` and `‖·‖`, follow (see
-`SciLeanRebornTests/OptimizationGeneral.lean`). The BFGS statements, `minimizeNewton_step` and the
-rate of `gdStep` stay at `ℝ^[I]`. -/
+`SciLeanRebornTests/OptimizationGeneral.lean`).
+
+The rate `gdStep_rate` is at a point type `X` in the Krylov recipe `[NormedAddCommGroup X]
+[NormedSpace ℝ X] [Inner ℝ X] [AdjointSpace ℝ X]` (the norm of `X` is only its topology), with a
+gradient oracle `g : X → X` given by its line derivatives and the norm `norm₂ ℝ`. The BFGS
+statements and `minimizeNewton_step` stay at `ℝ^[I]`. -/
 
 /-- A converged `minimize` with the `f`/`x` tests off has a small gradient in `norm₂ ℝ`, the
 Hilbert norm of the `Inner ℝ X` for which `(fg x).2` is the gradient, if the `rnorm` of the
@@ -103,15 +108,20 @@ theorem minimize_gradientDescent_fixed_eq {X : Type} [AddCommGroup X] [Module �
       Nat.iterate (fun x => x - α • (fg x).2) cfg.maxIter x0 :=
     Spec.Optim.minimize_gradientDescent_fixed_eq fg x0 α cfg hg hf hx
 
-/-- Sublinear rate of gradient descent on a convex `L`-smooth function with step `α ≤ 1/L`:
-`f (xₖ) - f z ≤ ‖x₀ - z‖² / (2 α k)` for any minimizer `z`.
-Proof: descent lemma `f y ≤ f x + ⟪∇f x, y - x⟫ + L/2 ‖y - x‖²`, convexity, telescoping
-(Nesterov, Theorem 2.1.14). -/
-theorem gdStep_rate (f : ℝ^[I] → ℝ) (hconv : ConvexOn ℝ Set.univ f) (hdiff : Differentiable ℝ f)
-    (L : NNReal) (hL : LipschitzWith L (gradient f)) (α : ℝ) (hα₀ : 0 < α) (hα : α ≤ 1 / L)
-    (z : ℝ^[I]) (hz : ∀ x, f z ≤ f x) (x0 : ℝ^[I]) (k : ℕ) (hk : 0 < k) :
-    f (Nat.iterate (gdStep f α) k x0) - f z ≤ ‖x0 - z‖ ^ 2 / (2 * α * k) :=
-    Theory.Optim.gdStep_rate f hconv hdiff L hL α hα₀ hα z hz x0 k hk
+/-- Sublinear rate of gradient descent `x ↦ x - α • g x` on a convex function whose gradient
+oracle `g` is `L`-Lipschitz in `norm₂ ℝ`, with step `0 < α ≤ 1/L`:
+`f (xₖ) - f z ≤ norm₂ (x₀ - z)² / (2 α k)` for any minimizer `z`. `g` is the gradient for the
+`Inner ℝ X`: the derivative of `f` along every line `t ↦ x + t • v` at `0` is `⟪g x, v⟫` (`hg`).
+Proof: descent lemma `f y ≤ f x + ⟪g x, y - x⟫ + L/2 ‖y - x‖²`, convexity, telescoping
+(Nesterov, Theorem 2.1.14), on `WithLp 2 X`. -/
+theorem gdStep_rate {X : Type} [NormedAddCommGroup X] [NormedSpace ℝ X] [Inner ℝ X]
+    [AdjointSpace ℝ X] (f : X → ℝ) (g : X → X)
+    (hg : ∀ x v, HasDerivAt (fun t : ℝ => f (x + t • v)) (inner ℝ (g x) v) 0)
+    (hconv : ConvexOn ℝ Set.univ f) (L : NNReal)
+    (hL : ∀ x y, norm₂ ℝ (g x - g y) ≤ L * norm₂ ℝ (x - y)) (α : ℝ) (hα₀ : 0 < α)
+    (hα : α ≤ 1 / L) (z : X) (hz : ∀ x, f z ≤ f x) (x0 : X) (k : ℕ) (hk : 0 < k) :
+    f (Nat.iterate (fun x => x - α • g x) k x0) - f z ≤ norm₂ ℝ (x0 - z) ^ 2 / (2 * α * k) :=
+    Spec.Optim.gdStep_rate f g hg hconv L hL α hα₀ hα z hz x0 k hk
 
 -- `αs` is existential and unused in the statement; the term proof does not mention it.
 set_option linter.unusedVariables false in

@@ -17,7 +17,9 @@ The `example`s only have to elaborate; the iterates at `Float^[n]` are tested in
 * `Float^[I, J]` and `Complex64^[I]` over `Float` (the real part of the Hermitian product);
 * unchanged: `minimizeNewton` and `nelderMead` at `R^[I]`, `minimize1D` and `goldenSection` at `R`.
 
-The Spec statements of `Optimization/Spec.lean` stay at `ℝ^[I]` (`Optimization.lean`).
+The `minimize` statements and `gdStep_rate` of `Optimization/Spec.lean` are at a generic `X`; the
+section `Spec` derives the former `ℝ^[I]` statements from them and applies them at `ℝ^[I] × ℝ^[J]`
+and `ℝ^[I, J]`.
 
 `run` (called from `Main.lean`) tests `minimize` at states that are not `Float^[n]`. The methods are
 gradient descent and L-BFGS with memory 0, 1, 5 and 10, each with the line searches `.fixed 0.1`,
@@ -136,8 +138,13 @@ in the recipe `[AddCommGroup X] [Module ℝ X] [Axpy ℝ X] [LawfulAxpy ℝ X] [
 `_converged` in `norm₂ ℝ` with the hypothesis `hnorm : ∀ v, RNorm.rnorm v = norm₂ ℝ v`. Here the
 former `ℝ^[I]` statements (oracle `fun x => (f x, gradient f x)`, `‖gradient f x‖`, `gdStep`) are
 derived from them, and the four are applied at `ℝ^[I] × ℝ^[J]` (`hnorm` is NumLean's
-`requiv_rnorm_prod_eq_norm₂`) and at `ℝ^[I, J]`. The axioms are checked at the end (the standard
-three only). -/
+`requiv_rnorm_prod_eq_norm₂`) and at `ℝ^[I, J]`. The rate `gdStep_rate` is stated at an
+`AdjointSpace` `X` in `norm₂ ℝ`, with a gradient oracle `g` given by its line derivatives:
+`gdStep_rate_tensor` derives the former `ℝ^[I]` statement (`hasDerivAt_line` of the Theory for the
+line derivatives of `gradient f`, `norm₂_eq_norm` for the norms), `gdStep_rate_prod` and
+`gdStep_rate_nested` apply it, and `minimize_rate_tensor`, `minimize_rate_prod` compose it with
+`minimize_gradientDescent_fixed_eq`: the rate of the library's gradient descent with a fixed step.
+The axioms are checked at the end (the standard three only). -/
 
 section Spec
 
@@ -231,6 +238,69 @@ theorem fixed_eq_nested (fg : ℝ^[I, J] → ℝ × ℝ^[I, J]) (x0 : ℝ^[I, J]
     (minimize fg x0 (.gradientDescent (.fixed α)) cfg).x =
       Nat.iterate (fun x => x - α • (fg x).2) cfg.maxIter x0 :=
   minimize_gradientDescent_fixed_eq fg x0 α cfg hg hf hx
+
+/-! The rate `gdStep_rate` at a generic `AdjointSpace` `X`: the former `ℝ^[I]` statement (Mathlib's
+`gradient f`, `Differentiable ℝ f`, `LipschitzWith L (gradient f)`, `‖x0 - z‖`, `gdStep`) and the
+product and nested tensor. -/
+
+theorem gdStep_rate_tensor (f : ℝ^[I] → ℝ) (hconv : ConvexOn ℝ Set.univ f)
+    (hdiff : Differentiable ℝ f) (L : NNReal) (hL : LipschitzWith L (gradient f)) (α : ℝ)
+    (hα₀ : 0 < α) (hα : α ≤ 1 / L) (z : ℝ^[I]) (hz : ∀ x, f z ≤ f x) (x0 : ℝ^[I]) (k : ℕ)
+    (hk : 0 < k) :
+    f (Nat.iterate (gdStep f α) k x0) - f z ≤ ‖x0 - z‖ ^ 2 / (2 * α * k) := by
+  have hg : ∀ x v : ℝ^[I],
+      HasDerivAt (fun t : ℝ => f (x + t • v)) (inner ℝ (gradient f x) v) 0 := fun x v => by
+    simpa using Theory.Optim.hasDerivAt_line f hdiff x v 0
+  have hL' : ∀ x y : ℝ^[I],
+      norm₂ ℝ (gradient f x - gradient f y) ≤ L * norm₂ ℝ (x - y) := fun x y => by
+    rw [norm₂_eq_norm, norm₂_eq_norm, ← dist_eq_norm, ← dist_eq_norm]
+    exact hL.dist_le_mul x y
+  have h := gdStep_rate f (gradient f) hg hconv L hL' α hα₀ hα z hz x0 k hk
+  rwa [norm₂_eq_norm] at h
+
+theorem gdStep_rate_prod (f : ℝ^[I] × ℝ^[J] → ℝ) (g : ℝ^[I] × ℝ^[J] → ℝ^[I] × ℝ^[J])
+    (hg : ∀ x v, HasDerivAt (fun t : ℝ => f (x + t • v)) (inner ℝ (g x) v) 0)
+    (hconv : ConvexOn ℝ Set.univ f) (L : NNReal)
+    (hL : ∀ x y, norm₂ ℝ (g x - g y) ≤ L * norm₂ ℝ (x - y)) (α : ℝ) (hα₀ : 0 < α)
+    (hα : α ≤ 1 / L) (z : ℝ^[I] × ℝ^[J]) (hz : ∀ x, f z ≤ f x) (x0 : ℝ^[I] × ℝ^[J]) (k : ℕ)
+    (hk : 0 < k) :
+    f (Nat.iterate (fun x => x - α • g x) k x0) - f z ≤ norm₂ ℝ (x0 - z) ^ 2 / (2 * α * k) :=
+  gdStep_rate f g hg hconv L hL α hα₀ hα z hz x0 k hk
+
+theorem gdStep_rate_nested (f : ℝ^[I, J] → ℝ) (g : ℝ^[I, J] → ℝ^[I, J])
+    (hg : ∀ x v, HasDerivAt (fun t : ℝ => f (x + t • v)) (inner ℝ (g x) v) 0)
+    (hconv : ConvexOn ℝ Set.univ f) (L : NNReal)
+    (hL : ∀ x y, norm₂ ℝ (g x - g y) ≤ L * norm₂ ℝ (x - y)) (α : ℝ) (hα₀ : 0 < α)
+    (hα : α ≤ 1 / L) (z : ℝ^[I, J]) (hz : ∀ x, f z ≤ f x) (x0 : ℝ^[I, J]) (k : ℕ)
+    (hk : 0 < k) :
+    f (Nat.iterate (fun x => x - α • g x) k x0) - f z ≤ norm₂ ℝ (x0 - z) ^ 2 / (2 * α * k) :=
+  gdStep_rate f g hg hconv L hL α hα₀ hα z hz x0 k hk
+
+/-! The rate of the library's gradient descent with a fixed step:
+`minimize_gradientDescent_fixed_eq` composed with `gdStep_rate`, at `ℝ^[I]` and at the product. -/
+
+theorem minimize_rate_tensor (f : ℝ^[I] → ℝ) (g : ℝ^[I] → ℝ^[I])
+    (hg : ∀ x v, HasDerivAt (fun t : ℝ => f (x + t • v)) (inner ℝ (g x) v) 0)
+    (hconv : ConvexOn ℝ Set.univ f) (L : NNReal)
+    (hL : ∀ x y, norm₂ ℝ (g x - g y) ≤ L * norm₂ ℝ (x - y)) (α : ℝ) (hα₀ : 0 < α)
+    (hα : α ≤ 1 / L) (z : ℝ^[I]) (hz : ∀ x, f z ≤ f x) (x0 : ℝ^[I]) (cfg : Config ℝ)
+    (hgt : cfg.gtol = 0) (hf : cfg.ftol = 0) (hx : cfg.xtol = 0) (hk : 0 < cfg.maxIter) :
+    f (minimize (fun x => (f x, g x)) x0 (.gradientDescent (.fixed α)) cfg).x - f z ≤
+      norm₂ ℝ (x0 - z) ^ 2 / (2 * α * cfg.maxIter) := by
+  rw [minimize_gradientDescent_fixed_eq (fun x => (f x, g x)) x0 α cfg hgt hf hx]
+  exact gdStep_rate f g hg hconv L hL α hα₀ hα z hz x0 cfg.maxIter hk
+
+theorem minimize_rate_prod (f : ℝ^[I] × ℝ^[J] → ℝ) (g : ℝ^[I] × ℝ^[J] → ℝ^[I] × ℝ^[J])
+    (hg : ∀ x v, HasDerivAt (fun t : ℝ => f (x + t • v)) (inner ℝ (g x) v) 0)
+    (hconv : ConvexOn ℝ Set.univ f) (L : NNReal)
+    (hL : ∀ x y, norm₂ ℝ (g x - g y) ≤ L * norm₂ ℝ (x - y)) (α : ℝ) (hα₀ : 0 < α)
+    (hα : α ≤ 1 / L) (z : ℝ^[I] × ℝ^[J]) (hz : ∀ x, f z ≤ f x) (x0 : ℝ^[I] × ℝ^[J])
+    (cfg : Config ℝ) (hgt : cfg.gtol = 0) (hf : cfg.ftol = 0) (hx : cfg.xtol = 0)
+    (hk : 0 < cfg.maxIter) :
+    f (minimize (fun x => (f x, g x)) x0 (.gradientDescent (.fixed α)) cfg).x - f z ≤
+      norm₂ ℝ (x0 - z) ^ 2 / (2 * α * cfg.maxIter) := by
+  rw [minimize_gradientDescent_fixed_eq (fun x => (f x, g x)) x0 α cfg hgt hf hx]
+  exact gdStep_rate f g hg hconv L hL α hα₀ hα z hz x0 cfg.maxIter hk
 
 /-! The axioms: the standard three only. -/
 
@@ -329,6 +399,42 @@ info: 'SciLeanRebornTests.OptimizationGeneral.fixed_eq_nested' depends on axioms
 -/
 #guard_msgs (whitespace := lax) in
 #print axioms SciLeanRebornTests.OptimizationGeneral.fixed_eq_nested
+
+/--
+info: 'SciLeanReborn.Optim.gdStep_rate' depends on axioms: [propext, Classical.choice, Quot.sound]
+-/
+#guard_msgs (whitespace := lax) in
+#print axioms SciLeanReborn.Optim.gdStep_rate
+
+/--
+info: 'SciLeanRebornTests.OptimizationGeneral.gdStep_rate_tensor' depends on axioms: [propext, Classical.choice, Quot.sound]
+-/
+#guard_msgs (whitespace := lax) in
+#print axioms SciLeanRebornTests.OptimizationGeneral.gdStep_rate_tensor
+
+/--
+info: 'SciLeanRebornTests.OptimizationGeneral.gdStep_rate_prod' depends on axioms: [propext, Classical.choice, Quot.sound]
+-/
+#guard_msgs (whitespace := lax) in
+#print axioms SciLeanRebornTests.OptimizationGeneral.gdStep_rate_prod
+
+/--
+info: 'SciLeanRebornTests.OptimizationGeneral.gdStep_rate_nested' depends on axioms: [propext, Classical.choice, Quot.sound]
+-/
+#guard_msgs (whitespace := lax) in
+#print axioms SciLeanRebornTests.OptimizationGeneral.gdStep_rate_nested
+
+/--
+info: 'SciLeanRebornTests.OptimizationGeneral.minimize_rate_tensor' depends on axioms: [propext, Classical.choice, Quot.sound]
+-/
+#guard_msgs (whitespace := lax) in
+#print axioms SciLeanRebornTests.OptimizationGeneral.minimize_rate_tensor
+
+/--
+info: 'SciLeanRebornTests.OptimizationGeneral.minimize_rate_prod' depends on axioms: [propext, Classical.choice, Quot.sound]
+-/
+#guard_msgs (whitespace := lax) in
+#print axioms SciLeanRebornTests.OptimizationGeneral.minimize_rate_prod
 
 end Spec
 

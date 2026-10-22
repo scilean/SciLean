@@ -1090,6 +1090,29 @@ describes the forms. `OptimizationGeneral.lean` derives the former `ℝ^[I]` sta
 `requiv_rnorm_prod_eq_norm₂`) and at `ℝ^[I, J]` (`hnorm_tensor` at the index `I × J`), and
 `#guard_msgs` check the axioms of the public statements and of these theorems (the standard three).
 
+### Phase 6 s11: `gdStep_rate` at a generic `AdjointSpace` `X`
+
+The public `gdStep_rate` (`Optimization/Spec.lean`) is stated at `{X} [NormedAddCommGroup X]
+[NormedSpace ℝ X] [Inner ℝ X] [AdjointSpace ℝ X]` (settled 1) for `f : X → ℝ` and a gradient oracle
+`g : X → X`, with `hg : ∀ x v, HasDerivAt (fun t : ℝ => f (x + t • v)) (inner ℝ (g x) v) 0`,
+`ConvexOn ℝ Set.univ f`, `hL : ∀ x y, norm₂ ℝ (g x - g y) ≤ L * norm₂ ℝ (x - y)`, and concludes
+`f (Nat.iterate (fun x => x - α • g x) k x0) - f z ≤ norm₂ ℝ (x0 - z) ^ 2 / (2 * α * k)`; a one-line
+delegation to `Spec.Optim.gdStep_rate` (new `Internal/Spec/GradientDescent.lean`). The Theory
+(`Theory/GradientDescent.lean`, Mathlib only) states `descent_lemma`, `convex_first_order`,
+`gdStep_le`, `gdStep_sub_le` and `gdStep_rate` at a real inner product space `E` without
+`CompleteSpace`, for the oracle `g` with the same line-derivative hypothesis and
+`‖g x - g y‖ ≤ L ‖x - y‖`; the new `hasDerivAt_line_of_oracle` shifts `hg` from `t = 0` to any `t`
+(`HasDerivAt.comp_sub_const`). `gdStep` and `hasDerivAt_line` (for `gradient f`, `[CompleteSpace E]`)
+stay for `Optim.gdStep` and for deriving `hg`; the former `gradient f` form of the rate is not kept
+in the library, since nothing uses it (it is derived in the tests). The Spec applies the Theory at
+`E := WithLp 2 X` to `f ∘ ofLp` and `L2.lift g`: `hg` by `WithLp.ofLp_add`/`ofLp_smul` (the inner
+product is that of `X` by definition), convexity by `ConvexOn.comp_linearMap` along
+`WithLp.linearEquiv`, the norms by `L2.norm_toLp`, the iterates by the local `lift_gdStep` and
+`L2.iterate_lift`; `L2.lean` needed no new lemma. `OptimizationGeneral.lean` derives the former
+`ℝ^[I]` statement (`gdStep_rate_tensor`), applies the rate at `ℝ^[I] × ℝ^[J]` and `ℝ^[I, J]`, and
+composes it with `minimize_gradientDescent_fixed_eq` at `ℝ^[I]` and the product
+(`minimize_rate_tensor`, `minimize_rate_prod`); `#guard_msgs` checks the axioms (standard three).
+
 ## Phase 7: Examples, documentation, benchmarks, downstream notes
 
 - Documentation leftovers of Phase 3 (public files, so a `decision` for the documentation pass):
