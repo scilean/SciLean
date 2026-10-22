@@ -48,7 +48,7 @@ values are not bitwise equal.
 (`m = 1, 3`, `c = (1, ½)`), with the closed form `ψ(t) = ∑ₘ cₘ e^{i (kₘ j - Eₘ t)}` of
 `ODEGeneral.psiExact` (whose helpers are shared). `schrodinger` is compared with it at every stored
 state, within `2 · steps · (atol + rtol ‖ψ‖)` (the local error of a step is controlled in the L2
-norm, `normwise`, and the errors of the steps add up: the evolution is unitary), and `‖ψ‖` is
+norm, `normwise` (passed explicitly), and the errors of the steps add up: the evolution is unitary), and `‖ψ‖` is
 conserved within the same bound (`|‖ψ‖ - ‖ψ_exact‖| ≤ ‖ψ - ψ_exact‖`). `schrodingerCN` solves
 `(I + i τ H / 2) ψ¹ = (I - i τ H / 2) ψ⁰` with `τ = 1`; on a plane wave `H` is the number `Eₘ`, so
 `ψ¹ = ∑ₘ cₘ (1 - i τ Eₘ/2)/(1 + i τ Eₘ/2) e^{i kₘ j}`, a unit-modulus factor per wave, and
@@ -253,7 +253,7 @@ def testSchrodinger : IO Unit := do
   expect "schrodinger vs closed form" (e ≤ bound) s!"{e} vs {bound}"
   expect "schrodinger norm conserved" (d ≤ bound + 1e-13) s!"{d} vs {bound}"
   -- the same run as `ODEGeneral.testSchrodinger`'s, with the same arithmetic: bit for bit
-  let r0 := ODE.solve fS 0 10 ψ0 .dopri5 cfg
+  let r0 := ODE.solve fS 0 10 ψ0 .dopri5 cfg ODE.ErrorNorm.normwise
   expect "schrodinger = ODEGeneral run" (r.steps == r0.steps && r.evals == r0.evals && sameC r.x r0.x)
     s!"{r.steps}, {r.evals} vs {r0.steps}, {r0.evals}"
   -- Crank–Nicolson

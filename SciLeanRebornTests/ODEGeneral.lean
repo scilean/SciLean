@@ -37,7 +37,7 @@ axioms (only `propext`, `Classical.choice`, `Quot.sound`).
 
 * **A complex Schrödinger toy model with real time**, `ψ' = -i H ψ` at `Complex64^[16]` over `Float`,
   `H` the periodic lattice Laplacian, `ψ(0)` two plane waves, with the closed form
-  `∑ₘ cₘ e^{i (kₘ j − Eₘ t)}`. No flat storage, so the default error norm is `normwise`. `solve` is
+  `∑ₘ cₘ e^{i (kₘ j − Eₘ t)}`. No flat storage, so there is no default error norm and the calls pass `ErrorNorm.normwise`. `solve` is
   compared with the exact solution (the steps' local errors add up), `solveFixed` with `rk4` has
   the observed order 4, the final-state and in-place solvers equal `solve`'s `final`, `Result.eval`
   is compared with the exact solution between the nodes, the norm is conserved up to the global
@@ -47,8 +47,8 @@ axioms (only `propext`, `Classical.choice`, `Quot.sound`).
 The heat equation at `ℝ^[n]` is `testHeat` of `ODE.lean`, unchanged.
 
 Compile-time checks of the default error norm `ErrorNorm.Default.norm`: it is `ErrorNorm.wrms` for
-a state with flat storage (`Float^[I]`, products, nested tensors) and `ErrorNorm.normwise`
-otherwise (`Complex64^[I]`, which has an `RNorm` but no `HasFlatRepr`). The run-time values of both
+a state with flat storage (`Float^[I]`, products, nested tensors) and does not exist otherwise
+(`Complex64^[I]`, which has an `RNorm` but no `HasFlatRepr`, passes `ErrorNorm.normwise`). The run-time values of both
 norms are in `testErrorNorm` (`SciLeanRebornTests/ODE.lean`).
 
 Call shapes of the entry points that are generic in the state `X` (Phase 4): `ODE.step`,
@@ -71,8 +71,10 @@ example : (ErrorNorm.Default.norm : ErrorNorm Float (Float^[I] × Float^[J])) = 
   with_reducible_and_instances rfl
 example : (ErrorNorm.Default.norm : ErrorNorm Float (Float^[I, J])) = ErrorNorm.wrms := by
   with_reducible_and_instances rfl
-example : (ErrorNorm.Default.norm : ErrorNorm Float (Complex64^[I])) = ErrorNorm.normwise := by
-  with_reducible_and_instances rfl
+example : True := by
+  fail_if_success
+    have _ : ErrorNorm.Default Float (Complex64^[I]) := inferInstance
+  trivial
 
 /-! ### `Float^[n]` -/
 
@@ -139,8 +141,8 @@ noncomputable example (f : ℝ → ℝ^[I] → ℝ^[I]) (x0 : ℝ^[I]) : FinalRe
 
 `ODE.solve`, `solveUntil` (pure, no `CopyInto`), `solveFinalInPlace`, `solveUntilFinalInPlace`,
 `solveFinal` and `solveUntilFinal` (`[CopyInto X]`), with the trailing error norm `errNorm`
-(default `ErrorNorm.Default`: `wrms` at `Float^[n]`, the product and `Float^[I, J]`, `normwise` at
-`Complex64^[I]`). These are the call shapes of the generalization skeleton, which has no `ODE`
+(default `ErrorNorm.Default`: `wrms` at `Float^[n]`, the product and `Float^[I, J]`, no default at
+`Complex64^[I]`, which passes `ErrorNorm.normwise`). These are the call shapes of the generalization skeleton, which has no `ODE`
 section any more. -/
 
 example : CopyInto (Float^[I]) := inferInstance
@@ -198,15 +200,17 @@ example (S : Float^[I, J] → Float^[I, J]) (x0 : Float^[I, J]) :
   solveUntilFinal (fun _ x => S x) 0 1 x0 (fun _ _ => 0)
 
 /-! #### `Complex64^[I]` with real time `Float`: the Schrödinger equation `ψ' = -i H ψ`. No flat
-storage, so the default error norm is `normwise`. -/
+storage, so there is no default error norm: the calls pass `ErrorNorm.normwise`. -/
 
 example (H : Complex64^[I] → Complex64^[I]) (ψ0 : Complex64^[I]) :
     Result Float (Complex64^[I]) :=
   solve (fun _ ψ => (⟨0, -1⟩ : Complex64) • H ψ) 0 1 ψ0 .dopri5 { rtol := 1e-8, atol := 1e-10 }
+    ErrorNorm.normwise
 example (H : Complex64^[I] → Complex64^[I]) (ψ0 : Complex64^[I]) :
     FinalResult Float (Complex64^[I]) :=
   solveFinalInPlace (fun _ ψ dst => CopyInto.copyInto ((⟨0, -1⟩ : Complex64) • H ψ) dst) 0 1 ψ0
-example (ψ ψ' e : Complex64^[I]) : Float := errorNorm {} ψ ψ' e
+    .dopri5 {} ErrorNorm.normwise
+example (ψ ψ' e : Complex64^[I]) : Float := errorNorm {} ψ ψ' e ErrorNorm.normwise
 
 /-! #### `ℝ^[I]` -/
 
@@ -912,8 +916,8 @@ info: 'SciLeanReborn.ODE.solve_eval_error_le' depends on axioms:
 
 `StageSolver R X σ`, `stepImplicit`, `stepBDF2` and the `solveImplicit*` family take any `X` with
 `[AddGroupOps X] [SMul R X] [Axpy R X]` (`[CopyInto X]` for the in-place and final-state ones) and
-the trailing `errNorm : ErrorNorm R X` (default `ErrorNorm.Default`: `wrms` for flat storage,
-`normwise` otherwise). Their bodies are `sorry` until the stiff plan's Phase 2, so these are call
+the trailing `errNorm : ErrorNorm R X` (default `ErrorNorm.Default`: `wrms`, for flat storage
+only). Their bodies are `sorry` until the stiff plan's Phase 2, so these are call
 shapes. The adapters are in `ODE/ImplicitAdapters.lean`: `StageSolver.dense` on a state with flat
 storage `[HasFlatRepr X Rs n]` (gap N25: the Jacobian is typed by the flat length, `nI * 1` at
 `ℝ^[I]`, `nI * 1 + nJ * 1` at a product, and a numeral `n` at `Float^[n]`) and
@@ -991,13 +995,14 @@ example (f : Float → Float^[I] × Float^[J] → Float^[I] × Float^[J])
     (x0 : Float^[I] × Float^[J]) : ImplicitFinalResult Float (Float^[I] × Float^[J]) :=
   solveImplicitFinal f 0 1 x0 .backwardEuler (StageSolver.dense jac)
 
-/-! `Complex64^[I]` over `Float`: `.krylov` only (no flat storage, so no `.dense`); the default
-error norm is `normwise`. -/
+/-! `Complex64^[I]` over `Float`: `.krylov` only (no flat storage, so no `.dense`); there is no
+default error norm, so the calls pass `ErrorNorm.normwise`. -/
 
 example (f : Float → Complex64^[I] → Complex64^[I])
     (jvp : Float → Complex64^[I] → Complex64^[I] → Complex64^[I] → Complex64^[I])
     (x0 : Complex64^[I]) : ImplicitFinalResult Float (Complex64^[I]) :=
   solveImplicitFinal f 0 1 x0 .sdirk2 (StageSolver.krylov jvp (10 * nI))
+    {} ErrorNorm.normwise
 
 /-! The hypotheses of `stepImplicit_theta_linear` are satisfiable at `ℝ^[I]`: the dense oracle's
 flat Jacobian `Af : ℝ^[nI * 1, nI * 1]` is related to the matrix `A : ℝ^[I, I]` through the flat
@@ -1332,7 +1337,8 @@ def testNested : IO Unit := do
 `(H ψ)ⱼ = 2ψⱼ − ψⱼ₋₁ − ψⱼ₊₁`, `ψ(0) = e^{i k₁ j} + ½ e^{i k₂ j}` with `kₘ = 2π mₘ / 16`
 (`m₁ = 1`, `m₂ = 3`). The plane waves are eigenvectors of `H` with `Eₘ = 2 − 2 cos kₘ`, so
 `ψⱼ(t) = e^{i (k₁ j − E₁ t)} + ½ e^{i (k₂ j − E₂ t)}`, and the evolution is unitary. The state has no
-flat storage, so the default error norm is `normwise` (the L2 `rnorm`). -/
+flat storage, so there is no default error norm and the solves pass `ErrorNorm.normwise` (the L2
+`rnorm`). -/
 
 /-- The state of the Schrödinger model. -/
 abbrev CState := Complex64^[16]
@@ -1416,7 +1422,7 @@ def testSchrodinger : IO Unit := do
   expect "schrodinger: the closed form solves ψ' = -i H ψ" (distC dpsi (fS 0.7 (psiExact 0.7)) ≤ 1e-8)
     s!"{distC dpsi (fS 0.7 (psiExact 0.7))}"
   -- `solve` against the exact solution; the global error of the steps adds up
-  let r := solve fS 0 10 ψ0 .dopri5 cfg
+  let r := solve fS 0 10 ψ0 .dopri5 cfg ErrorNorm.normwise
   expect "schrodinger solve success" (r.status == .success && r.t == 10)
   -- the local error of a step is `atol + rtol ‖ψ‖` in the L2 norm and the steps add up (unitary
   -- evolution: no amplification)
@@ -1432,9 +1438,9 @@ def testSchrodinger : IO Unit := do
   let fin := r.final
   let sameFinC (a b : FinalResult Float CState) : Bool :=
     a.t == b.t && sameC a.x b.x && a.status == b.status && a.steps == b.steps && a.evals == b.evals
-  expect "schrodinger solveFinal = solve.final" (sameFinC (solveFinal fS 0 10 ψ0 .dopri5 cfg) fin)
+  expect "schrodinger solveFinal = solve.final" (sameFinC (solveFinal fS 0 10 ψ0 .dopri5 cfg ErrorNorm.normwise) fin)
   expect "schrodinger solveFinalInPlace = solve.final"
-    (sameFinC (solveFinalInPlace fSi 0 10 ψ0 .dopri5 cfg) fin)
+    (sameFinC (solveFinalInPlace fSi 0 10 ψ0 .dopri5 cfg ErrorNorm.normwise) fin)
   -- dense output between the nodes: the node error, the derivative error (`‖H‖ ≤ 4`) and the
   -- cubic Hermite remainder `h⁴/384 ‖ψ‖`, `‖ψ‖ ≤ E₃⁴ ‖ψ‖`
   let hmax := (List.range (r.ts.size - 1)).foldl (fun m i => max m (r.ts[i + 1]! - r.ts[i]!).abs) 0

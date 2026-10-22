@@ -30,8 +30,9 @@ Initial value problems `x' = f t x`, `x t0 = x0` on `[t0, t1]`, states in a gene
 * `step`, `stepError`, `errorNorm`: one step, its error estimate and the acceptance test.
 * `ErrorNorm` (`ODE/ErrorNorm.lean`): the pluggable error norm of that test, `ErrorNorm.wrms`
   (component-wise WRMS, the default for a state with flat storage) and `ErrorNorm.normwise`
-  (`rnorm`-based), chosen by instance search (`ErrorNorm.Default`); the adaptive solvers take it as
-  their trailing argument `errNorm`.
+  (`rnorm`-based, never chosen implicitly); `ErrorNorm.Default` (instance search) exists only for a
+  state with flat storage and is `wrms`; a state without flat storage passes
+  `errNorm := ErrorNorm.normwise`. The adaptive solvers take it as their trailing argument `errNorm`.
 * `ODE.Implicit` (skeleton): mass-matrix problems `M x' = f t x` on a general state `X` with the
   implicit methods `ImplicitMethod` (θ-method, SDIRK/ESDIRK, BDF) and a stage-solver oracle
   `StageSolver R X σ`; the method data (`ImplicitMethod.tableau?`, …), one step `stepImplicit` by
@@ -39,7 +40,7 @@ Initial value problems `x' = f t x`, `x t0 = x0` on `[t0, t1]`, states in a gene
   their final-state forms `solveImplicitFinal`, `solveImplicitFixedFinal` and the in-place
   `solveImplicitFinalInPlace`, `solveImplicitFixedFinalInPlace` they are defined from (these take
   `[CopyInto X]`); `stepBDF2`, one variable-step BDF2 step. The error test, the Newton norm and the
-  initial step use the trailing argument `errNorm : ErrorNorm R X` (default `ErrorNorm.Default`).
+  initial step use the trailing argument `errNorm : ErrorNorm R X` (default `ErrorNorm.Default`, for a state with flat storage only).
   `M` lives only in the oracle (`StageSolver.applyMass`; the adapters take the mass operator,
   default the identity). The mass operator `M` is assumed invertible (singular `M`, i.e. DAEs, is
   left to a later plan). Skeleton (stiff ODE plan, Phase 1, awaiting the owner's review): the types, the

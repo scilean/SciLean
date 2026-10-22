@@ -116,8 +116,8 @@ real time `t : Float` (the scalars of the state are complex, the time and the to
 positive semidefinite operator. The plane waves `e^{i kₘ j}`, `kₘ = 2 π m / 16`, are its
 eigenvectors with the energies `Eₘ = 2 - 2 cos kₘ`, so for `ψ(0) = ∑ₘ cₘ e^{i kₘ j}`
 (`m = 1, 3`, `c = (1, 1/2)`) the solution is `ψ(t) = ∑ₘ cₘ e^{i (kₘ j - Eₘ t)}` and `‖ψ(t)‖` is
-constant. A tensor of complex numbers has no flat real storage, so the default error norm of the
-ODE solver is `ErrorNorm.normwise` (the L2 `rnorm` of the state). -/
+constant. A tensor of complex numbers has no flat real storage, so the ODE solver has no default
+error norm and the example passes `ErrorNorm.normwise` (the L2 `rnorm` of the state) explicitly. -/
 
 /-- The lattice Laplacian `(H ψ)ⱼ = 2 ψⱼ - ψⱼ₋₁ - ψⱼ₊₁` with periodic neighbours, applied to the real
 and the imaginary parts. -/
@@ -141,12 +141,13 @@ def schrodingerInit : Complex64^[16] :=
     (⟨Float.cos θ1 + 0.5 * Float.cos θ3, Float.sin θ1 + 0.5 * Float.sin θ3⟩ : Complex64)
 
 /-- `ψ' = -i H ψ` from `schrodingerInit` on `[0, t1]` by adaptive Dormand–Prince, relative
-tolerance `1e-8` and absolute tolerance `1e-10`, with the default error norm of `Complex64^[16]`,
-`ErrorNorm.normwise`. Expected: the closed form `ψ(t) = ∑ₘ cₘ e^{i (kₘ j - Eₘ t)}` up to the global
-error of the step size control (at `t1 = 10`: 113 steps, 680 evaluations, error `1e-7`), and the
+tolerance `1e-8` and absolute tolerance `1e-10`, with the error norm passed explicitly (a complex
+tensor has no default), `ErrorNorm.normwise`. Expected: the closed form
+`ψ(t) = ∑ₘ cₘ e^{i (kₘ j - Eₘ t)}` up to the global error of the step size control (at `t1 = 10`: 113 steps, 680 evaluations, error `1e-7`), and the
 norm `√20` conserved up to it (to `5e-8`). -/
 def schrodinger (t1 : Float) : ODE.Result Float (Complex64^[16]) :=
   ODE.solve schrodingerRhs 0 t1 schrodingerInit .dopri5 { rtol := 1e-8, atol := 1e-10 }
+    ODE.ErrorNorm.normwise
 
 /-- One Crank–Nicolson step of size `τ` from `schrodingerInit`:
 `(I + i τ H / 2) ψ¹ = (I - i τ H / 2) ψ⁰`, solved by GMRES (no restart needed below 16 iterations;

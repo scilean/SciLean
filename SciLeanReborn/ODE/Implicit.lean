@@ -65,7 +65,7 @@ with `newtonFailed` (`oracleFailed` if the last was the oracle's `breakdown`).
   raw estimate, which needs `M⁻¹`. A `customDIRK` without `bHat` uses step doubling.
 * `bdf`: the predictor–corrector difference times the variable-step constant (*BDF*).
 The error norm is the argument `errNorm : ErrorNorm R X` (default `ErrorNorm.Default.norm`:
-`wrms` for a state with flat storage, `normwise` otherwise), with the tolerances `cfg.rtol`,
+`wrms`, for a state with flat storage only; other states pass e.g. `ErrorNorm.normwise`), with the tolerances `cfg.rtol`,
 `cfg.atol`: `err = errNorm.eval cfg.rtol cfg.atol x x₁ e`, as `errorNorm` of the explicit solvers.
 An attempt is accepted iff `err ≤ 1`.
 

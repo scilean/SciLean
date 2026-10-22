@@ -10,8 +10,10 @@ public import SciLeanReborn.LinearAlgebra.Internal.Impl.Scalar
 `ErrorNorm R X` is the function that scales the local error of a step: a step is accepted when it
 is `≤ 1`, and the same function serves the initial step heuristic. The library gives two,
 `ErrorNorm.wrms` (component-wise, today's norm, for a state with flat storage) and
-`ErrorNorm.normwise` (for a state with an `RNorm`), and the default of a state type is chosen by
-instance search (`ErrorNorm.Default`). The adaptive solvers take the norm as their trailing
+`ErrorNorm.normwise` (for a state with an `RNorm`). The default exists only for a state with flat
+storage (`ErrorNorm.Default`, instance search: `wrms`); there is no silent fallback to `normwise`,
+a state without flat storage (e.g. `Complex64^[I]`) passes `errNorm := ErrorNorm.normwise` (or its
+own norm) explicitly. The adaptive solvers take the norm as their trailing
 argument `errNorm`. The public `errorNorm` of `ODE/Basic.lean` evaluates it with the tolerances of a
 `Config`.
 -/
@@ -31,8 +33,9 @@ structure ErrorNorm (R X : Type) {Rs : Type} [RealModelOps R Rs] where
   with the relative and absolute tolerances `rtol`, `atol`. -/
   eval : (rtol atol : R) → X → X → X → R
 
-/-- The default error norm of a state type, by instance search: `ErrorNorm.wrms` for a state with
-flat storage, else `ErrorNorm.normwise`. -/
+/-- The default error norm of a state type, by instance search: `ErrorNorm.wrms`, and only for a state
+with flat storage. A state without flat storage has no default and passes its norm explicitly
+(`errNorm := ErrorNorm.normwise`). -/
 class ErrorNorm.Default (R X : Type) {Rs : Type} [RealModelOps R Rs] where
   norm : ErrorNorm R X
 
@@ -45,14 +48,12 @@ def ErrorNorm.wrms {R Rs : Type} [RealModelOps R Rs] {X : Type} {n : ℕ} [HasFl
 /-- Normwise error norm: `rnorm e / (atol + rtol * max (rnorm x) (rnorm xNew))`, for any state with
 an `RNorm`. A different norm is attached to a state by a type synonym with its own `RNorm` (and
 Mathlib `Norm`) instance. At `R^[I]`, `rnorm` is the Euclidean norm, not RMS: the test depends on
-the dimension (it is `√n` times the RMS one), unlike `wrms`. -/
+the dimension (it is `√n` times the RMS one), unlike `wrms`, so the same `rtol`/`atol` mean something
+different. It is never chosen implicitly: pass `errNorm := ErrorNorm.normwise` or your own. -/
 def ErrorNorm.normwise {R Rs : Type} [RealModelOps R Rs] {X : Type} [RNorm X R] :
     ErrorNorm R X where
   eval rtol atol x xNew e :=
     RNorm.rnorm e / (atol + rtol * rmax (RNorm.rnorm x) (RNorm.rnorm xNew))
-
-instance (priority := low) {R Rs : Type} [RealModelOps R Rs] {X : Type} [RNorm X R] :
-    ErrorNorm.Default R X := ⟨ErrorNorm.normwise⟩
 
 instance {R Rs : Type} [RealModelOps R Rs] {X : Type} {n : ℕ} [HasFlatRepr X Rs n] :
     ErrorNorm.Default R X := ⟨ErrorNorm.wrms⟩
