@@ -11,7 +11,8 @@ examples at `Float^[n]`; this module has a Navier–Stokes-like **product state*
 velocity and a pressure of different sizes, through the explicit ODE solver and through GMRES. Like
 `Examples.lean`, it is built separately (`lake build SciLeanReborn.ExamplesGeneral`) and nothing in
 the library imports it; `scileantests` runs these examples and checks the results
-(`SciLeanRebornTests/ExamplesGeneral.lean`).
+(`SciLeanRebornTests/ExamplesGeneral.lean`). A second example is a **complex** state, a
+Schrödinger toy model with real time (`Complex64^[16]` over `Float`).
 
 ## The model: linear acoustics with viscosity
 
@@ -106,5 +107,58 @@ def acousticStep (n : ℕ) (ν c τ : Float) :
     LinearAlgebra.Result Float (Float^[n] × Float^[n + 1]) :=
   LinearAlgebra.gmres (K := Float) (fun x => x - τ • acousticOp n ν c x) (acousticPulse n) 0
     { rtol := 1e-12, maxIter := 10 * (2 * n + 1) } (restart := 30)
+
+/-! ## The second model: a Schrödinger toy model with real time
+
+The state is the wave function `ψ : Complex64^[16]` on a periodic lattice of 16 sites, with the
+real time `t : Float` (the scalars of the state are complex, the time and the tolerances real).
+`i ψ' = H ψ` for `H` the lattice Laplacian `(H ψ)ⱼ = 2 ψⱼ - ψⱼ₋₁ - ψⱼ₊₁` (periodic), a Hermitian
+positive semidefinite operator. The plane waves `e^{i kₘ j}`, `kₘ = 2 π m / 16`, are its
+eigenvectors with the energies `Eₘ = 2 - 2 cos kₘ`, so for `ψ(0) = ∑ₘ cₘ e^{i kₘ j}`
+(`m = 1, 3`, `c = (1, 1/2)`) the solution is `ψ(t) = ∑ₘ cₘ e^{i (kₘ j - Eₘ t)}` and `‖ψ(t)‖` is
+constant. A tensor of complex numbers has no flat real storage, so the default error norm of the
+ODE solver is `ErrorNorm.normwise` (the L2 `rnorm` of the state). -/
+
+/-- The lattice Laplacian `(H ψ)ⱼ = 2 ψⱼ - ψⱼ₋₁ - ψⱼ₊₁` with periodic neighbours, applied to the real
+and the imaginary parts. -/
+def schrodingerH (ψ : Complex64^[16]) : Complex64^[16] :=
+  let lap (a : Fin 16 → Float) (j : Fin 16) : Float :=
+    2 * a j - a ⟨(j.val + 15) % 16, by omega⟩ - a ⟨(j.val + 1) % 16, by omega⟩
+  Tensor.ofFn fun j : Fin 16 =>
+    (⟨lap (fun k => ψ[k].re) j, lap (fun k => ψ[k].im) j⟩ : Complex64)
+
+/-- The right-hand side `ψ' = -i H ψ` of the Schrödinger equation: the scalar `-i` acts on the
+complex tensor `H ψ`. -/
+def schrodingerRhs (_ : Float) (ψ : Complex64^[16]) : Complex64^[16] :=
+  (⟨0, -1⟩ : Complex64) • schrodingerH ψ
+
+/-- The initial state `ψ(0) = ∑ₘ cₘ e^{i kₘ j}` of two plane waves, `m = 1, 3`, `c = (1, 1/2)`,
+`kₘ = 2 π m / 16`. Its norm is `√20`. -/
+def schrodingerInit : Complex64^[16] :=
+  Tensor.ofFn fun j : Fin 16 =>
+    let θ1 := 2 * 3.141592653589793 * 1 / 16 * j.val.toFloat
+    let θ3 := 2 * 3.141592653589793 * 3 / 16 * j.val.toFloat
+    (⟨Float.cos θ1 + 0.5 * Float.cos θ3, Float.sin θ1 + 0.5 * Float.sin θ3⟩ : Complex64)
+
+/-- `ψ' = -i H ψ` from `schrodingerInit` on `[0, t1]` by adaptive Dormand–Prince, relative
+tolerance `1e-8` and absolute tolerance `1e-10`, with the default error norm of `Complex64^[16]`,
+`ErrorNorm.normwise`. Expected: the closed form `ψ(t) = ∑ₘ cₘ e^{i (kₘ j - Eₘ t)}` up to the global
+error of the step size control (at `t1 = 10`: 113 steps, 680 evaluations, error `1e-7`), and the
+norm `√20` conserved up to it (to `5e-8`). -/
+def schrodinger (t1 : Float) : ODE.Result Float (Complex64^[16]) :=
+  ODE.solve schrodingerRhs 0 t1 schrodingerInit .dopri5 { rtol := 1e-8, atol := 1e-10 }
+
+/-- One Crank–Nicolson step of size `τ` from `schrodingerInit`:
+`(I + i τ H / 2) ψ¹ = (I - i τ H / 2) ψ⁰`, solved by GMRES (no restart needed below 16 iterations;
+relative residual `1e-12`, at most 160 iterations) with the **complex** scalar named at the call,
+`gmres (K := Complex64)`. The operator is normal, with the eigenvalues `1 + i τ Eₘ / 2` of modulus
+`≥ 1`, so the step is unitary. Expected: `converged`, in at most one iteration per distinct
+eigenvalue present in the right-hand side (two plane waves: 2 iterations), and
+`ψ¹ = ∑ₘ cₘ (1 - i τ Eₘ / 2) / (1 + i τ Eₘ / 2) e^{i kₘ j}` with `‖ψ¹‖ = ‖ψ⁰‖`. -/
+def schrodingerCN (τ : Float) : LinearAlgebra.Result Float (Complex64^[16]) :=
+  let half : Complex64 := ⟨0, τ / 2⟩
+  LinearAlgebra.gmres (K := Complex64)
+    (fun ψ => ψ + half • schrodingerH ψ) (schrodingerInit - half • schrodingerH schrodingerInit) 0
+    { rtol := 1e-12, maxIter := 160 } (restart := 16)
 
 end SciLeanReborn.Examples

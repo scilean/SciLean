@@ -1,6 +1,7 @@
 import SciLeanReborn
 import SciLeanReborn.ExamplesGeneral
 import SciLeanRebornTests.Check
+import SciLeanRebornTests.ODEGeneral
 
 /-!
 # Run-time tests of `SciLeanReborn/ExamplesGeneral.lean`: linear acoustics on a product state
@@ -40,11 +41,24 @@ recomputed here is below `rtol ‖b‖`; the solution agrees within `1e-10` with
 of the unit vectors); GMRES on the flat twin takes the same number of iterations with the same
 values within `1e-12`. The inner product of the product sums the two blocks separately, so the
 values are not bitwise equal.
+
+## The Schrödinger toy model (`Examples.schrodinger`, `Examples.schrodingerCN`)
+
+`ψ' = -i H ψ` at `Complex64^[16]`, `H` the periodic lattice Laplacian, `ψ(0) = ∑ₘ cₘ e^{i kₘ j}`
+(`m = 1, 3`, `c = (1, ½)`), with the closed form `ψ(t) = ∑ₘ cₘ e^{i (kₘ j - Eₘ t)}` of
+`ODEGeneral.psiExact` (whose helpers are shared). `schrodinger` is compared with it at every stored
+state, within `2 · steps · (atol + rtol ‖ψ‖)` (the local error of a step is controlled in the L2
+norm, `normwise`, and the errors of the steps add up: the evolution is unitary), and `‖ψ‖` is
+conserved within the same bound (`|‖ψ‖ - ‖ψ_exact‖| ≤ ‖ψ - ψ_exact‖`). `schrodingerCN` solves
+`(I + i τ H / 2) ψ¹ = (I - i τ H / 2) ψ⁰` with `τ = 1`; on a plane wave `H` is the number `Eₘ`, so
+`ψ¹ = ∑ₘ cₘ (1 - i τ Eₘ/2)/(1 + i τ Eₘ/2) e^{i kₘ j}`, a unit-modulus factor per wave, and
+`‖ψ¹‖ = ‖ψ⁰‖`. The status is `converged` and the recomputed residual is below `rtol ‖b‖`.
 -/
 
 namespace SciLeanRebornTests.ExamplesGeneral
 
 open NumLean SciLeanReborn SciLeanReborn.Examples
+open SciLeanRebornTests.ODEGeneral (psiExact distC normC maxExactErrC maxDriftC fS sameC)
 
 /-- The product state of the test, `n = 31`. -/
 abbrev PS := Float^[31] × Float^[31 + 1]
@@ -206,9 +220,65 @@ def testStep : IO Unit := do
     s!"{r.iterations}, {r.matvecs} vs {rf.iterations}, {rf.matvecs}"
   expect "acousticStep = flat within 1e-12" (d ≤ 1e-12) s!"{d}"
 
+/-- The Crank–Nicolson factor `(1 - i y)/(1 + i y)` of the plane wave `m` applied to
+`e^{i kₘ j}`, `y = τ Eₘ / 2`: the real and imaginary parts of `cₘ · factor · e^{i kₘ j}` at site
+`j`. -/
+def cnWave (τ : Float) (m : Nat) (j : Nat) : Float × Float :=
+  let y := τ * ODEGeneral.eWave m / 2
+  let fr := (1 - y * y) / (1 + y * y)
+  let fi := -(2 * y) / (1 + y * y)
+  let θ := ODEGeneral.kWave m * j.toFloat
+  (fr * Float.cos θ - fi * Float.sin θ, fr * Float.sin θ + fi * Float.cos θ)
+
+/-- The exact Crank–Nicolson step of the two plane waves, `c = (1, ½)`. -/
+def cnExact (τ : Float) : ODEGeneral.CState :=
+  Tensor.ofFn fun j : Fin 16 =>
+    let a := cnWave τ 1 j.val
+    let b := cnWave τ 3 j.val
+    (⟨a.1 + 0.5 * b.1, a.2 + 0.5 * b.2⟩ : Complex64)
+
+/-- The Schrödinger model. -/
+def testSchrodinger : IO Unit := do
+  let ψ0 := psiExact 0
+  expect "schrodingerInit = psiExact 0" (distC schrodingerInit ψ0 ≤ 1e-15) s!"{distC schrodingerInit ψ0}"
+  let n0 := normC ψ0
+  let cfg : ODE.Config Float := { rtol := 1e-8, atol := 1e-10 }
+  let r := schrodinger 10
+  let bound := 2 * r.steps.toFloat * (cfg.atol + cfg.rtol * n0)
+  let e := maxExactErrC r
+  let d := maxDriftC r
+  IO.println s!"schrodinger: steps {r.steps}, evals {r.evals}, max L2 error vs closed form {sci e} \
+    (bound {sci bound}), max norm drift {sci d}, ‖ψ‖ {normC r.x} (√20 = {Float.sqrt 20})"
+  expect "schrodinger success" (r.status == .success && r.t == 10)
+  expect "schrodinger vs closed form" (e ≤ bound) s!"{e} vs {bound}"
+  expect "schrodinger norm conserved" (d ≤ bound + 1e-13) s!"{d} vs {bound}"
+  -- the same run as `ODEGeneral.testSchrodinger`'s, with the same arithmetic: bit for bit
+  let r0 := ODE.solve fS 0 10 ψ0 .dopri5 cfg
+  expect "schrodinger = ODEGeneral run" (r.steps == r0.steps && r.evals == r0.evals && sameC r.x r0.x)
+    s!"{r.steps}, {r.evals} vs {r0.steps}, {r0.evals}"
+  -- Crank–Nicolson
+  let τ := 1
+  let c := schrodingerCN τ
+  let ψ1 := cnExact τ
+  let d1 := distC c.x ψ1
+  let dn := (normC c.x - n0).abs
+  -- the residual, recomputed
+  let half : Complex64 := ⟨0, τ / 2⟩
+  let b := schrodingerInit - half • schrodingerH schrodingerInit
+  let res := normC (b - (c.x + half • schrodingerH c.x))
+  IO.println s!"schrodingerCN τ={τ}: status {repr c.status}, iterations {c.iterations}, matvecs \
+    {c.matvecs}, residual {sci res} (threshold {sci (1e-12 * normC b)}), |ψ¹ - exact| {sci d1}, \
+    |‖ψ¹‖ - ‖ψ⁰‖| {sci dn}"
+  expect "schrodingerCN converged" (c.status == .converged) s!"{repr c.status}"
+  expect "schrodingerCN residual ≤ rtol ‖b‖" (res ≤ 1e-12 * normC b) s!"{res}"
+  expect "schrodingerCN = exact Crank–Nicolson factor" (d1 ≤ 1e-10) s!"{d1}"
+  expect "schrodingerCN unitary" (dn ≤ 1e-10) s!"{dn}"
+  expect "schrodingerCN is not the identity" (distC c.x ψ0 ≥ 0.1) s!"{distC c.x ψ0}"
+
 /-- All the tests of this module. -/
 def run : IO Unit := do
   testAcoustic
   testStep
+  testSchrodinger
 
 end SciLeanRebornTests.ExamplesGeneral

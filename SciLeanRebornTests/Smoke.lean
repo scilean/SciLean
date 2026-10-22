@@ -47,5 +47,9 @@ example : Float^[31] × Float^[32] := Examples.acousticOp 31 0.01 1 (Examples.ac
 example : Float^[31] × Float^[32] := Examples.acousticPulse 31
 example : ODE.Result Float (Float^[31] × Float^[32]) := Examples.acoustic 31 0.01 1 2
 example : LinearAlgebra.Result Float (Float^[31] × Float^[32]) := Examples.acousticStep 31 0.01 1 0.005
+example : Complex64^[16] := Examples.schrodingerInit
+example : Complex64^[16] := Examples.schrodingerRhs 0 Examples.schrodingerInit
+example : ODE.Result Float (Complex64^[16]) := Examples.schrodinger 10
+example : LinearAlgebra.Result Float (Complex64^[16]) := Examples.schrodingerCN 1
 
 end
