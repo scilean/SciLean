@@ -45,14 +45,14 @@ up to the sign of zeros) without the zero vector. With no stage (`s = 0`) the es
 def embeddedEstimate {s : ℕ} (e : R^[s]) (h : R) (ks : Vector (R^[I]) s) (x err : R^[I]) :
     R^[I] :=
   if hs : 0 < s then
-    let err := (h * e.get ⟨0, hs⟩) • copyInto (ks[0]'hs) err
+    let err := (h * e.get ⟨0, hs⟩) • CopyInto.copyInto (ks[0]'hs) err
     Id.run do
       let mut err := err
       for_all_fast hi : i in 1...s do
         have hi' : i < s := (Std.Rco.mem_iff.mp hi).2
-        err := axpy (h * e.get ⟨i, hi'⟩) (ks[i]'hi') err
+        err := Axpy.axpy (h * e.get ⟨i, hi'⟩) (ks[i]'hi') err
       return err
-  else axpy (-1) x (copyInto x err)
+  else Axpy.axpy (-1 : R) x (CopyInto.copyInto x err)
 
 /-- One attempted step of the tableau `tab` with an embedded solution from `(t, x)` with step `h`,
 for the in-place right-hand side `f t x dx`; `e = tab.b - bHat` is computed by the caller once per
@@ -106,7 +106,7 @@ def attemptDoubling {s : ℕ} (tab : Tableau R s) (fac : R)
   -- the full step
   let (ks, arg) := stages tab f t h x i0 ks arg
   let xNew := combine tab.b h ks x arg
-  let err := fac • axpy (-1) xNew err
+  let err := fac • Axpy.axpy (-1 : R) xNew err
   (ks, xNew, err, aux)
 
 end SciLeanReborn.Impl.ODE

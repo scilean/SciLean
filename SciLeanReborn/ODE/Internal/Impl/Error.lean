@@ -43,7 +43,7 @@ def stepErrorDoubling (method : Method R) (f : R → R^[I] → R^[I]) (t h : R) 
   let half : R := h / 2
   let twoHalves := step method f (t + half) half (step method f t half x)
   let full := step method f t h x
-  (p2 / (p2 - 1)) • axpy (-1) full twoHalves
+  (p2 / (p2 - 1)) • Axpy.axpy (-1 : R) full twoHalves
 
 /-- Local error estimate of `step method f t h x`: the implementation of `ODE.stepError`, whose
 docstring is the contract. With an embedded solution (`bHat` of the tableau) it is

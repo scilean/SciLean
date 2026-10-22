@@ -535,6 +535,20 @@ and 10000 steps +4 kB; adaptive 464 steps +4 kB and 4812 steps +4 kB; storing co
 +63596 kB (`xs, dxs` 62500 kB). Later steps must keep the buffers per step of `fixed`, `accepted` and
 `rejected` at zero (up to the ±0.001 measurement offset) and the small allocations not above these.
 
+### Phase 4 notes
+
+- **`CopyInto` and `LawfulCopyInto` (s2).** `CopyInto` (`copyInto : X → X → X`, `GAP(N20)`), its
+  tensor instance (`TensorType.copySlice`, identity layouts, any element storage) and its
+  componentwise product instance are in `SciLeanReborn/Basic.lean`, with the law
+  `class LawfulCopyInto (X) [CopyInto X] : Prop` (`copyInto_eq : copyInto x dst = x`, the lawful
+  form N20 proposes, in the style of NumLean's `LawfulAxpy`), its product instance (one line) in the
+  same file and its instance at `ℝ^[I]` (any `IndexType I`, so `ℝ^[I, J]` too) in
+  `ODE/Internal/Spec/Vec.lean`. The law is a separate class so that generic Impl code takes only
+  `[CopyInto X]` and only the Spec proofs take `[LawfulCopyInto X]`. The ODE kernels call
+  `Axpy.axpy` and `CopyInto.copyInto`; `Impl/Vec.lean` is deleted. `Spec.ODE.axpy_eq` stays as
+  `Axpy.axpy a x y = y + a • x` at `ℝ^[I]` (from `LawfulAxpy.axpy_eq`, which has `a • x + y`), and
+  `Spec.ODE.copyInto_eq` is `LawfulCopyInto.copyInto_eq`.
+
 ## Phase 5: Implicit ODE skeleton, Newton–Krylov, FD JVP on `X`
 
 `StageSolver R X σ`, `stepImplicit`, `stepBDF2`, `solveImplicit*` signatures on general `X`

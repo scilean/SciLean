@@ -10,7 +10,6 @@ public import SciLeanReborn.ODE.Internal.Impl.Error
 public import SciLeanReborn.ODE.Internal.Impl.Event
 public import SciLeanReborn.ODE.Internal.Impl.Fixed
 public import SciLeanReborn.ODE.Internal.Impl.Step
-public import SciLeanReborn.ODE.Internal.Impl.Vec
 
 /-!
 # ODE: entry points

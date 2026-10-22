@@ -1,7 +1,7 @@
 module
 
 public import SciLeanReborn.ODE.Types
-public import SciLeanReborn.ODE.Internal.Impl.Vec
+public import SciLeanReborn.Basic
 public import SciLeanReborn.LinearAlgebra.Internal.Impl.Scalar
 
 /-!
@@ -41,7 +41,7 @@ def hermite (ta tb : R) (xa xb dxa dxb : R^[I]) (t : R) : R^[I] :=
   let h01 := (s * s) * (3 - 2 * s)
   let h10 := s * (u * u)
   let h11 := (s * s) * (s - 1)
-  axpy (h * h11) dxb (axpy (h * h10) dxa (axpy h01 xb (h00 • xa)))
+  Axpy.axpy (h * h11) dxb (Axpy.axpy (h * h10) dxa (Axpy.axpy h01 xb (h00 • xa)))
 
 /-- The binary search loop on the times `ts`, from the window `lo < hi` (with `dir·ts[lo] ≤ dir·t`
 or `lo = 0`), with `fuel` halvings left (structural recursion on `fuel`): it keeps the window to the

@@ -197,44 +197,15 @@ changes to "the error norm (`ErrorNorm`)" (the removed sentence is quoted at `Er
 
 ### The in-place copy mixin
 
-`Impl.ODE.copyInto` is `R^[I]` only and NumLean 2be7e9c has no in-place copy mixin. `CopyInto X`
-below is a local proposal, `GAP(N20)` (`design.md` §12): `copyInto x dst` is the
-value of `x` written into `dst`, whose old contents are never read, and `dst` is reused when it is
-unique. Instances: tensors (the `TensorType.copySlice` code of `Impl.ODE.copyInto`, for any element
-storage, so also `Complex64^[I]`), products (componentwise).
+NumLean 2be7e9c has no in-place copy mixin. `SciLeanReborn.CopyInto X` (`SciLeanReborn/Basic.lean`,
+`GAP(N20)`, `design.md` §12) is the local one: `copyInto x dst` is the value of `x` written into
+`dst`, whose old contents are never read, and `dst` is reused when it is unique. Instances: tensors
+(the `TensorType.copySlice` code, for any element storage, so also `Complex64^[I]`), products
+(componentwise). The law is `LawfulCopyInto`.
 -/
 
 open SciLeanReborn.ODE (Method Tableau Config Status Result FinalResult)
 open SciLeanReborn.Impl.LinearAlgebra (rabs rmax)
-
-/-- The value of `x` written into `dst`: the result is `x`. The old contents of `dst` are never
-read (a `0 • dst` would turn a `NaN` there into `NaN`), and the buffer of `dst` is reused when it
-is unique; `x` is only read. A local proposal for NumLean (`GAP(N20)`: no in-place copy
-mixin). -/
-class CopyInto (X : Type) where
-  /-- `copyInto x dst`: `x` written into `dst`. -/
-  copyInto : X → X → X
-
-section CopyInto
-
-open Tensor
-
-variable {X : Type} {I : Type} {Ks : Type} {K : Type} {nX nI : ℕ}
-  [HasDefaultFlatRepr X Ks] [ArrayType Ks K] [HasDefaultFlatRepr K Ks] [TensorType Ks (K := K)]
-  [HasFlatRepr X Ks nX] [IndexType I nI]
-
-/-- Tensors: one `copySlice` call with the identity layout (the code of `Impl.ODE.copyInto`). -/
-instance : CopyInto (Tensor X I) where
-  copyInto x dst :=
-    let map : Layout h(nI * nX) h(nI * nX) := Layout.id h(nI * nX)
-    let hmap : map.Injective := by simpa [map] using FinHTupleMap.injective_id h(nI * nX)
-    Tensor.ofFlat (TensorType.copySlice x.flat map dst.flat map hmap)
-
-end CopyInto
-
-/-- Products: componentwise. -/
-instance {X Y : Type} [CopyInto X] [CopyInto Y] : CopyInto (X × Y) where
-  copyInto x dst := (CopyInto.copyInto x.1 dst.1, CopyInto.copyInto x.2 dst.2)
 
 -- Phase 4 removes this sentence from the `Config` docstring: "A step is accepted when the weighted
 -- RMS error norm (`errorNorm` in the base file) is `≤ 1`; …" (the test is the `ErrorNorm`'s).
@@ -920,7 +891,6 @@ LU, which is coordinate-based by nature (the same reason as the dense stage solv
 -/
 
 open SciLeanReborn.Roots
-open SciLeanReborn.Skeleton.ODE (CopyInto)
 
 /-- The configuration of today's default inner limit at dimension `n`: `innerMaxIter := 10 * n`
 (the former rule `innerMaxIter = 0`). -/
@@ -1081,7 +1051,6 @@ nodes or matrix entries) and stay as they are, at `R^[I]` and `R^[I, J]`. `deriv
 namespace Derivatives
 
 open SciLeanReborn.FinDiff (Stencil)
-open SciLeanReborn.Skeleton.ODE (CopyInto)
 
 /-- The Jacobian-vector product `Df(x) v` of `f : X → Y`, by a directional difference with a
 first-derivative stencil `s` (`s.derivative = 1`; default `forward1`): the derivative at `0` of

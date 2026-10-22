@@ -254,8 +254,8 @@ def testTableaux : IO Unit := do
   checkFsal "dopri5" (ODE.Method.dopri5 : ODE.Method Float).tableau
   checkFsal "tsit5" (ODE.Method.tsit5 : ODE.Method Float).tableau
 
-/-- `ODE` vector helpers at `Float`: `axpy a x y` agrees with `y + a • x` (bitwise: the same
-products and sums), and `copyInto x dst` is `x` also when `dst` holds `NaN` and `∞` (the old
+/-- The vector kernels of `ODE` at `Float`: `Axpy.axpy a x y` agrees with `y + a • x` (bitwise: the
+same products and sums), and `CopyInto.copyInto x dst` is `x` also when `dst` holds `NaN` and `∞` (the old
 contents are not read: `0 • dst` would not give `x`). Both are called on fresh (unique) buffers,
 where they work in place. -/
 def testVec : IO Unit := do
@@ -265,18 +265,18 @@ def testVec : IO Unit := do
   let x := mk 1.5 (-2.0) 0.25 4.0
   let y := mk 0.5 3.0 (-1.0) 0.125
   for a in [0.0, 1.0, -0.75, 3.0] do
-    let got := Impl.ODE.axpy a (mk 1.5 (-2.0) 0.25 4.0) (mk 0.5 3.0 (-1.0) 0.125)
+    let got := NumLean.Axpy.axpy a (mk 1.5 (-2.0) 0.25 4.0) (mk 0.5 3.0 (-1.0) 0.125)
     let want := y + a • x
     for i in List.finRange 4 do
       expect s!"axpy {a} [{i}]" (got[i] == want[i]) s!"got {got[i]}, want {want[i]}"
   -- `x` and `y` stay as they were (`x` is only read, `y` was shared here)
-  let shared := Impl.ODE.axpy 2.0 x y
+  let shared := NumLean.Axpy.axpy 2.0 x y
   for i in List.finRange 4 do
     expect s!"axpy shared y [{i}]" (y[i] == (mk 0.5 3.0 (-1.0) 0.125)[i])
     expect s!"axpy shared x [{i}]" (x[i] == (mk 1.5 (-2.0) 0.25 4.0)[i])
     expect s!"axpy shared result [{i}]" (shared[i] == y[i] + 2.0 * x[i])
   for dst in [mk nan nan nan nan, mk inf (-inf) nan 0.0, mk 7.0 8.0 9.0 10.0] do
-    let got := Impl.ODE.copyInto (mk 1.5 (-2.0) 0.25 4.0) dst
+    let got := CopyInto.copyInto (mk 1.5 (-2.0) 0.25 4.0) dst
     for i in List.finRange 4 do
       expect s!"copyInto [{i}]" (got[i] == x[i]) s!"got {got[i]}, want {x[i]}"
 
@@ -640,7 +640,7 @@ def lateEuler : ODE.Method Float :=
 
 /-- `fTensor` as an in-place right-hand side: `f t x` is written into `dx` (`copyInto`). -/
 def fInPlace (t : Float) (x dx : Float^[2]) : Float^[2] :=
-  Impl.ODE.copyInto (fTensor t x) dx
+  CopyInto.copyInto (fTensor t x) dx
 
 /-- `ODE.solveFixed` and `ODE.solveFixedFinal(InPlace)` on the forced pendulum, all checks exact
 (`==` on every component, no tolerance).
@@ -1085,7 +1085,7 @@ def checkAdaptive {k : ℕ} (tag : String) (m : ODE.Method Float) (sh : EvalShap
 
 /-- `fNeg` as an in-place right-hand side. -/
 def fNegInPlace (t : Float) (x dx : Float^[1]) : Float^[1] :=
-  Impl.ODE.copyInto (fNeg t x) dx
+  CopyInto.copyInto (fNeg t x) dx
 
 /-- A `custom` tableau without stages and with an embedded pair (`x' = x`, estimate `0`). -/
 def noStages : ODE.Method Float :=
@@ -1651,7 +1651,7 @@ def fBall (_ : Float) (u : Float^[2]) : Float^[2] := ⊞[u[(1 : Fin 2)], -9.81]
 def gHeight (_ : Float) (u : Float^[2]) : Float := u[(0 : Fin 2)]
 
 /-- `fBall` as an in-place right-hand side. -/
-def fBallInPlace (t : Float) (x dx : Float^[2]) : Float^[2] := Impl.ODE.copyInto (fBall t x) dx
+def fBallInPlace (t : Float) (x dx : Float^[2]) : Float^[2] := CopyInto.copyInto (fBall t x) dx
 
 /-- The reference loop of `refLoop` with an event: after an accepted step to `(tNew, xNew)` it stops
 (status `.event`, `t` and `x` the end of that step, not the located point) if `gPrev ≠ 0` and

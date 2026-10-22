@@ -137,9 +137,9 @@ def initialStep (f : R → R^[I] → R^[I] → R^[I]) (cfg : Config R) (q : ℕ)
   let h0 : R := if rlt d0 tiny || rlt d1 tiny then h0tiny else ratio * d0 / d1
   let h0 : R := rmin h0 span
   let dh : R := stepDir t0 t1 * h0
-  let arg := axpy dh f0 (copyInto x0 arg)
+  let arg := Axpy.axpy dh f0 (CopyInto.copyInto x0 arg)
   let err := f (t0 + dh) arg err
-  let err := axpy (-1) f0 err
+  let err := Axpy.axpy (-1 : R) f0 err
   let d2 : R := errorNorm cfg x0 x0 err / h0
   let h1 : R :=
     -- GAP(N18): max d1 d2 ≤ machinePrec
