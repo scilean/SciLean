@@ -38,10 +38,12 @@ rules are the intended route.
 * Composite rules (topic):
   * `Composite`: `Rule.apply`, `Rule.composite`.
   * `CompositeSpec`: specification, `Rule.apply_eq`, `Rule.composite_eq`.
-  * `CompositeConsistency`: exactness degree and local error (statements to come).
-  * `CompositeStability`: perturbation of the integrand and of the rule data (to come).
-  * `CompositeConvergence`: `Rule.trapezoid_composite_error_le`,
-    `Rule.gaussLegendre_composite_error_le`.
+  * `CompositeConsistency`: `Rule.ExactToDegree` (trapezoid, Simpson, Gauss–Legendre) and the one-panel error
+    `Rule.apply_error_le`.
+  * `CompositeStability`: perturbation of the integrand (`Rule.composite_sub_composite_le`) and of the rule
+    data (`Rule.composite_perturb_le`).
+  * `CompositeConvergence`: the generic `Rule.composite_error_le` and its sharper instances
+    `Rule.trapezoid_composite_error_le`, `Rule.gaussLegendre_composite_error_le`.
   * `CompositeRounding`: rounding bounds (Phase 2, to come).
-  * `IntegralSensitivity`: sensitivity of `∫ x in a..b, g x` to `g` (to come).
+  * `IntegralSensitivity`: sensitivity of `∫ x in a..b, g x` to `g` (`integral_sub_integral_le`).
 -/

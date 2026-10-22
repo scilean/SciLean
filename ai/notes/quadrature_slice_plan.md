@@ -119,3 +119,26 @@ the headline statement are proved, or named `Prop`s with a recorded reason; the 
 
 Names are unchanged. Importers of the umbrella `SciLean.Quadrature` are unaffected; direct
 importers of `SciLean.Quadrature.Basic` or `SciLean.Quadrature.Spec` must add the new modules.
+
+### Phase 1 status
+
+New public statements: `integral_sub_integral_le` (`IntegralSensitivity`); `Rule.ExactToDegree`,
+`Rule.trapezoid_exactToDegree`, `Rule.simpson_exactToDegree`, `Rule.exactToDegree_of_gaussLegendre`,
+`Rule.apply_error_le` (`CompositeConsistency`); `Rule.composite_sub_composite_le`,
+`Rule.composite_sub_composite_le_of_nonneg`, `Rule.composite_perturb_le` (`CompositeStability`);
+`Rule.composite_error_le` (`CompositeConvergence`, next to the two moved bounds). Each has a test in
+`SciLeanTests/QuadratureComposite.lean` (which uses a local `LawfulRNorm ℝ` instance) at `ℝ` and
+`ℝ^[J]`, except `Rule.ExactToDegree`, `Rule.trapezoid_exactToDegree`, `Rule.simpson_exactToDegree`
+and `Rule.exactToDegree_of_gaussLegendre`: these are scalar statements about `Rule ℝ n`, tested at
+`ℝ` only (a deviation from the phase text). Constants: `C(d, W) = (W / 2 + 1) / d!` (Taylor with
+remainder, not sharp; the moved trapezoid and Gauss–Legendre bounds keep their sharper constants); rule data: `(b - a) / 2 *
+(n * B + W * L * (h / 2)) * δ` for nodes and weights within `δ`, with `B` a bound and `L` a
+Lipschitz constant of `rnorm f`. Added hypotheses: nodes in `[-1, 1]` for all of them, `0 < m` for
+the convergence statements. `CompositeRounding.lean` is still a stub (Phase 2).
+
+Questions for the owner's layout review: (1) is the split into Spec/Consistency/Stability/Convergence
+files the right granularity, or should consistency and convergence be merged? (2) Keep the
+non-sharp generic constant, or require a Peano-kernel constant before Phase 2? (3) Should
+`hnodes : nodes ∈ [-1, 1]` become a field or a predicate on `Rule` instead of a hypothesis?
+(4) Is the local `LawfulRNorm ℝ` instance in the tests acceptable, or should the library provide it?
+

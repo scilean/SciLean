@@ -139,11 +139,12 @@ SciLeanTests/   compile-time tests (one module per area), Main.lean (run-time), 
 
 ### 2.2 Statement categories per topic (convention, 2026-10-22)
 
-Agreed with the owner on 2026-10-22; **not applied to the repository yet**. The first use is a
-vertical slice on one topic, composite fixed-rule quadrature (`composite` of a `Rule` on `m` subintervals,
-rules as data with an "exact up to degree d" hypothesis; adaptive integration and Gauss–Legendre
-node computation are out of scope). Other topics adopt the layout only after the slice has been
-reviewed, and then one topic at a time, never as a repository-wide reorganization.
+Agreed with the owner on 2026-10-22; the Quadrature `Composite` topic is laid out this way as the
+pilot (Phase 1 of the slice plan). The first use is a vertical slice on one topic, composite
+fixed-rule quadrature (`composite` of a `Rule` on `m` subintervals, rules as data with an "exact up
+to degree d" hypothesis; adaptive integration and Gauss–Legendre node computation are out of
+scope). Other topics adopt the layout only after the slice has been reviewed, and then one topic at
+a time, never as a repository-wide reorganization.
 
 Per topic, next to `Topic.lean` (the API) and `TopicSpec.lean`, the statements are split by kind
 into separate public files, each created only when the topic has such statements:
