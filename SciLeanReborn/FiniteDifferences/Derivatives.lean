@@ -14,10 +14,12 @@ public import SciLeanReborn.FiniteDifferences.Internal.Impl.Jvp
   extrapolation and an error estimate (`Result`).
 * `Derivatives.gradient`, `Derivatives.jacobian`, `Derivatives.hessian`: one fixed difference
   formula per entry, as `approx_fprime`; no extrapolation and no error estimate.
-* `Derivatives.jvp`, `Derivatives.jvpInPlace`: the Jacobian-vector product `Df(x) v` by a
-  directional difference, with one evaluation of `f` for `forward1` when `f x` is known (the
-  matrix-free fallback of `newtonKrylov`); `jvpInPlace` is destination-passing, the caller owns
-  the buffers.
+* `Derivatives.jvp`, `Derivatives.jvpInPlace`: the Jacobian-vector product `Df(x) v` of
+  `f : X → Y` between general vector spaces (`R^[I]`, products, `R^[I, J]`, … with the NumLean
+  mixins `AddGroupOps`, `SMul R`, `Axpy R`, and `RNorm X R`), by a directional difference written
+  with vector operations only, with one evaluation of `f` for `forward1` when `f x` is known (the
+  matrix-free fallback of `newtonKrylov`); `jvpInPlace` is destination-passing (it takes
+  `CopyInto`), the caller owns the buffers.
 
 The difference quotient is always a `Stencil` applied by `Stencil.applyAt` (default
 `Stencil.central2`); the step and the Richardson options are in `Derivatives.Config` (only
@@ -77,32 +79,37 @@ def jacobian {k : ℕ} (f : R^[I] → R^[J]) (x : R^[I])
     (step : Option R := none) : R^[J, I] :=
   Impl.FinDiff.Derivatives.jacobian f x s step
 
-/-- The Jacobian-vector product `Df(x) v` of `f : R^[I] → R^[J]`, by a directional difference
-with a first-derivative stencil `s` (`s.derivative = 1`; default `forward1`): the derivative at
-`0` of `t ↦ f (x + t v)` by `s`, `(∑ₗ wₗ f (x + (oₗ h) v)) / h`, that is `s.applyAt` of this
-function at `0` with the step `h`, in each component. The step is `h = step`, or when that is
-`none` the automatic step `machinePrec ^ (1 / (s.order + 1)) · (1 + ‖x‖) / ‖v‖` with Euclidean
-norms (for `forward1` `√machinePrec · (1 + ‖x‖) / ‖v‖`), so that the argument moves by
-`machinePrec ^ (1 / (s.order + 1)) · (1 + ‖x‖)` whatever the length of `v`. `v = 0` gives `0`
-without evaluating `f`. A zero offset reads `fx` when it is `some (f x)`, the caller's known value
-of `f x`; with `none`, `f x` is evaluated once, and only if `0` is an offset. So `forward1` costs
-one evaluation of `f` with `fx = some (f x)` and two without, and `central2` two. The value is
-the same either way (bitwise at `Float`). -/
-def jvp {k : ℕ} (f : R^[I] → R^[J]) (x v : R^[I])
+/-- The Jacobian-vector product `Df(x) v` of `f : X → Y`, by a directional difference with a
+first-derivative stencil `s` (`s.derivative = 1`; default `forward1`): the derivative at `0` of
+`t ↦ f (x + t v)` by `s`, `(∑ₗ wₗ f (x + (oₗ h) • v)) / h`, where `x + c • v` is `axpy c v x` and
+the sum is accumulated by `axpy wₗ (f ·)` in the order of the offsets (starting from the first
+term, `copyInto` of it into the accumulator: the value is the sum from `0`), then scaled by
+`1 / h ^ s.derivative`. The step is `h = step`, or when that is `none` the automatic step
+`machinePrec ^ (1 / (s.order + 1)) · (1 + ‖x‖) / ‖v‖` with `‖·‖` the `rnorm` of `X` (for `forward1`
+`√machinePrec · (1 + ‖x‖) / ‖v‖`), so that the argument moves by
+`machinePrec ^ (1 / (s.order + 1)) · (1 + ‖x‖)` whatever the length of `v`. `v = 0` (that is
+`‖v‖ ≤ 0`) gives `0` without evaluating `f`. A zero offset reads `fx` when it is `some (f x)`, the
+caller's known value of `f x`; with `none`, `f x` is evaluated once, and only if `0` is an offset.
+So `forward1` costs one evaluation of `f` with `fx = some (f x)` and two without, and `central2`
+two. The value is the same either way (bitwise at `Float`). -/
+def jvp {k : ℕ} {X : Type} [AddGroupOps X] [SMul R X] [Axpy R X] [RNorm X R] {Y : Type}
+    [AddGroupOps Y] [SMul R Y] [Axpy R Y] (f : X → Y) (x v : X)
     (s : Stencil R k := by exact SciLeanReborn.FinDiff.Stencil.forward1)
-    (step : Option R := none) (fx : Option (R^[J]) := none) : R^[J] :=
+    (step : Option R := none) (fx : Option Y := none) : Y :=
   Impl.FinDiff.Derivatives.jvp f x v s step fx
 
 /-- `jvp` for an in-place `f`, destination-passing: `f y b` returns `f y` written into the buffer
-`b`. The caller owns the buffers and passes them once: `xs` (the shifted point `x + (oₗ h) v`,
-overwritten at every offset), `fxb` (the destination of `f x`, used only if `fx = none` and `0` is
-an offset), `w` (the destination of `f xs`) and `dst` (the accumulator, which is returned as the
-result). Their contents on entry do not matter, and nothing is allocated but by `f`, so that
-`newtonKrylovInPlace` allocates nothing per product. The value is that of `jvp`
+`b`. The caller owns the buffers and passes them once: `xs` (the shifted point `x + (oₗ h) • v`,
+`axpy (oₗ h) v (copyInto x xs)` at every offset), `fxb` (the destination of `f x`, used only if
+`fx = none` and `0` is an offset), `w` (the destination of `f xs`) and `dst` (the accumulator, which
+is returned as the result). Their contents on entry do not matter, and nothing is allocated but by
+`f`, so that `newtonKrylovInPlace` allocates nothing per product. The value is that of `jvp`
 (`jvpInPlace_eq`). -/
-def jvpInPlace {k : ℕ} (f : R^[I] → R^[J] → R^[J]) (x v xs : R^[I]) (fxb w dst : R^[J])
+def jvpInPlace {k : ℕ} {X : Type} [AddGroupOps X] [SMul R X] [Axpy R X] [RNorm X R] [CopyInto X]
+    {Y : Type} [AddGroupOps Y] [SMul R Y] [Axpy R Y] [CopyInto Y] (f : X → Y → Y)
+    (x v xs : X) (fxb w dst : Y)
     (s : Stencil R k := by exact SciLeanReborn.FinDiff.Stencil.forward1)
-    (step : Option R := none) (fx : Option (R^[J]) := none) : R^[J] :=
+    (step : Option R := none) (fx : Option Y := none) : Y :=
   Impl.FinDiff.Derivatives.jvpInPlace f x v xs fxb w dst s step fx
 
 /-- The Hessian of `f : R^[I] → R` at `x`, the symmetric matrix with `[i, j] = ∂²f/∂xᵢ∂xⱼ`, by

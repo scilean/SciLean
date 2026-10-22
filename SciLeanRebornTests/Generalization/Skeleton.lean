@@ -8,7 +8,7 @@ The generalized public API of SciLeanReborn under review (generalization plan, P
 decision (b), 2026-10-21): one section per area, with `sorry` bodies. The library keeps its working,
 proved `R^[I]` entry points. Phases 2–6 replace each library entry point in place with the reviewed
 signature (no twins) and delete its section from this module. The sections left are `ODE.Implicit`,
-`RootFinding`, `FinDiff` and `Optim`.
+`RootFinding` and `Optim`.
 
 ## Binder conventions
 
@@ -31,7 +31,7 @@ bundle:
 The area sections end with `Calls`: `example`s at `Float^[n]` (the call shapes of the tests and of
 `Examples`), `Float^[I] × Float^[J]`, `Float^[I, J]`, `Complex64^[I]` over `Float` and `ℝ^[I]`.
 The section comments record the findings; `ai/notes/scilean_reborn_generalization_plan.md`,
-`## Questions for review`, collects them. The `sorry` bodies (12) are listed there.
+`## Questions for review`, collects them. The `sorry` bodies (10) are listed there.
 * `Instances`: `inferInstance` checks of the mixins and of the flat representations, with the
   missing ones commented out. No `sorry`.
 * No `Values` section any more: Phase 3 moved the call shapes of `Quad.Rule.apply`,
@@ -51,7 +51,9 @@ The section comments record the findings; `ai/notes/scilean_reborn_generalizatio
 * `ODE.Implicit` (Phase 5): `StageSolver R X σ`, `stepImplicit`, `stepBDF2`, the implicit solvers
   and the adapters `StageSolver.dense` and `StageSolver.krylov`. 8 `sorry` bodies.
 * `RootFinding` (Phase 5): `newtonKrylov(InPlace)`. 1 `sorry` body.
-* `FinDiff` (Phase 5): `Derivatives.jvp(InPlace)`. 2 `sorry` bodies.
+* No `FinDiff` section any more: Phase 5 moved `Derivatives.jvp` and `jvpInPlace` to the library
+  (vector operations on a general `X`, `Y`; `jvpInPlace` with `CopyInto`), and
+  `SciLeanRebornTests/FiniteDifferences.lean` has their call shapes and the former `R^[I]` forms.
 * `Optim` (Phase 6): `minimize` on `X`, the split of `Method` and `minimizeBFGS`. 1 `sorry` body.
 -/
 
@@ -680,118 +682,6 @@ example (F : Complex64^[I] → Complex64^[I]) (x0 : Complex64^[I]) :
 end Calls
 
 end RootFinding
-
-namespace FinDiff
-
-/-! ## FinDiff: the Jacobian-vector product on general vector spaces (Phase 5 replaces this)
-
-The generalized signatures of `Derivatives.jvp` and `Derivatives.jvpInPlace`
-(`FiniteDifferences/Derivatives.lean`), for `f : X → Y` between two vector spaces; the contract is
-rewritten in vector operations.
-
-### Binders
-
-`{R Rs} [RealModelOps R Rs]`, the domain `{X} [AddGroupOps X] [SMul R X] [Axpy R X] [RNorm X R]`
-(the shifted point `x + (oₗ h) • v` is `axpy`, and the automatic step needs `rnorm x` and
-`rnorm v`) and the values `{Y} [AddGroupOps Y] [SMul R Y] [Axpy R Y]` (the quotient accumulates
-`axpy wₗ (f xₗ)`). `jvpInPlace` also takes `[CopyInto X] [CopyInto Y]`: the shifted point `xs` is
-`axpy (oₗ h) v (copyInto x xs)`, and the accumulator `dst` is started by `copyInto` of the first
-term (a `0 • dst` would turn a `NaN` in `dst` into `NaN`). `Stencil R k` is unchanged.
-
-### What stays at `R^[I]`
-
-`gradient`, `jacobian`, `hessian`, the stencils (`Stencil`, `applyAt`), the grid operators
-(`applyAxis`, `laplacian2D`, `toMatrix`, `tridiagonal`, `poisson1D`, `poisson2D`), the ENO/WENO
-reconstruction (`wenoStep`), the scalar conservation laws (`advection`, `burgersMUSCL`, …) and the
-compact schemes (`compactDerivative`) are component-wise by nature (they index entries `xᵢ`, grid
-nodes or matrix entries) and stay as they are, at `R^[I]` and `R^[I, J]`. `derivative` is scalar.
-`poisson1D` reaches `solveTridiagonal`, whose value type is the `Y^[n]` of Q5, unchanged.
--/
-
-namespace Derivatives
-
-open SciLeanReborn.FinDiff (Stencil)
-
-/-- The Jacobian-vector product `Df(x) v` of `f : X → Y`, by a directional difference with a
-first-derivative stencil `s` (`s.derivative = 1`; default `forward1`): the derivative at `0` of
-`t ↦ f (x + t v)` by `s`, `(∑ₗ wₗ f (x + (oₗ h) • v)) / h`, where `x + c • v` is `axpy c v x` and
-the sum is accumulated by `axpy wₗ (f ·)` in the order of the offsets starting from `0`, then
-scaled by `1 / h ^ s.derivative`. The step is `h = step`, or when that is `none` the automatic step
-`machinePrec ^ (1 / (s.order + 1)) · (1 + ‖x‖) / ‖v‖` with `‖·‖` the `rnorm` of `X` (for `forward1`
-`√machinePrec · (1 + ‖x‖) / ‖v‖`), so that the argument moves by
-`machinePrec ^ (1 / (s.order + 1)) · (1 + ‖x‖)` whatever the length of `v`. `v = 0` (that is
-`‖v‖ ≤ 0`) gives `0` without evaluating `f`. A zero offset reads `fx` when it is `some (f x)`, the
-caller's known value of `f x`; with `none`, `f x` is evaluated once, and only if `0` is an offset.
-So `forward1` costs one evaluation of `f` with `fx = some (f x)` and two without, and `central2`
-two. The value is the same either way (bitwise at `Float`). -/
-def jvp {R Rs : Type} [RealModelOps R Rs] {k : ℕ} {X : Type} [AddGroupOps X] [SMul R X]
-    [Axpy R X] [RNorm X R] {Y : Type} [AddGroupOps Y] [SMul R Y] [Axpy R Y] (f : X → Y)
-    (x v : X) (s : Stencil R k := by exact SciLeanReborn.FinDiff.Stencil.forward1)
-    (step : Option R := none) (fx : Option Y := none) : Y :=
-  sorry
-
-/-- `jvp` for an in-place `f`, destination-passing: `f y b` returns `f y` written into the buffer
-`b`. The caller owns the buffers and passes them once: `xs` (the shifted point `x + (oₗ h) • v`,
-`axpy (oₗ h) v (copyInto x xs)` at every offset), `fxb` (the destination of `f x`, used only if
-`fx = none` and `0` is an offset), `w` (the destination of `f xs`) and `dst` (the accumulator, which
-is returned as the result). Their contents on entry do not matter, and nothing is allocated but by
-`f`, so that `newtonKrylovInPlace` allocates nothing per product. The value is that of `jvp`
-(`jvpInPlace_eq`). -/
-def jvpInPlace {R Rs : Type} [RealModelOps R Rs] {k : ℕ} {X : Type} [AddGroupOps X] [SMul R X]
-    [Axpy R X] [RNorm X R] [CopyInto X] {Y : Type} [AddGroupOps Y] [SMul R Y] [Axpy R Y]
-    [CopyInto Y] (f : X → Y → Y) (x v xs : X) (fxb w dst : Y)
-    (s : Stencil R k := by exact SciLeanReborn.FinDiff.Stencil.forward1)
-    (step : Option R := none) (fx : Option Y := none) : Y :=
-  sorry
-
-section Calls
-
-variable {I J : Type} {nI nJ : ℕ} [IndexType I nI] [IndexType J nJ]
-
-open SciLeanReborn.FinDiff (Stencil)
-
-/-! `Float^[n]`: `testJvp` (`jvpF : Float^[3] → Float^[2]`, its in-place form, the counted one). -/
-
-example (f : Float^[3] → Float^[2]) (x v : Float^[3]) : Float^[2] := jvp f x v
-example (f : Float^[3] → Float^[2]) (x v : Float^[3]) : Float^[2] :=
-  jvp f x v Stencil.central2
-example (f : Float^[3] → Float^[2]) (x v : Float^[3]) : Float^[2] :=
-  jvp f x v Stencil.forward1 (some 1e-6)
-example (f : Float^[3] → Float^[2]) (x v : Float^[3]) : Float^[2] :=
-  jvp f x v Stencil.forward1 none (some (f x))
-example (f : Float^[3] → Float^[2] → Float^[2]) (x v xs : Float^[3]) (fxb w dst : Float^[2]) :
-    Float^[2] :=
-  jvpInPlace f x v xs fxb w dst Stencil.forward1 (some 1e-3)
-example (f : Float^[3] → Float^[2] → Float^[2]) (x v xs : Float^[3]) (fxb w dst : Float^[2]) :
-    Float^[2] :=
-  jvpInPlace f x v xs fxb w dst
-
-/-! `Float^[I] × Float^[J]`: the domain a product, the values in `Float^[J]` or a product. -/
-
-example (f : Float^[I] × Float^[J] → Float^[J]) (x v : Float^[I] × Float^[J]) : Float^[J] :=
-  jvp f x v
-example (f : Float^[I] × Float^[J] → Float^[I] × Float^[J]) (x v : Float^[I] × Float^[J]) :
-    Float^[I] × Float^[J] :=
-  jvp f x v Stencil.central2
-example (f : Float^[I] × Float^[J] → Float^[I] × Float^[J] → Float^[I] × Float^[J])
-    (x v xs : Float^[I] × Float^[J]) (fxb w dst : Float^[I] × Float^[J]) :
-    Float^[I] × Float^[J] :=
-  jvpInPlace f x v xs fxb w dst
-
-/-! `Float^[I, J]` and `Complex64^[I]` over `Float` (a real directional derivative of a complex
-function: the offsets and weights are real). -/
-
-example (f : Float^[I, J] → Float^[I, J]) (x v : Float^[I, J]) : Float^[I, J] := jvp f x v
-example (f : Complex64^[I] → Complex64^[I]) (x v : Complex64^[I]) : Complex64^[I] := jvp f x v
-example (f : Complex64^[I] → Complex64^[I] → Complex64^[I]) (x v xs fxb w dst : Complex64^[I]) :
-    Complex64^[I] :=
-  jvpInPlace f x v xs fxb w dst Stencil.central2
-
-end Calls
-
-end Derivatives
-
-end FinDiff
 
 namespace Optim
 
