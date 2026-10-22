@@ -24,12 +24,16 @@ ODE plan the proofs are `sorry`, except the stage residual bound (proved in Theo
 files (`dirk_error_le`).
 
 * *Stage residual.* `implicitStage_residual_le` and its form for `stepImplicit`'s backward Euler
-  step, `‖y - y*‖ ≤ ‖M⁻¹‖ r / (1 - h L ‖M⁻¹‖)` (`r / (1 - h L)` for `M = 1`).
+  step, `‖y - y*‖ ≤ ‖M⁻¹‖ r / (1 - h L ‖M⁻¹‖)` (`r / (1 - h L)` for `M = 1`). The two step
+  residual bounds carry `‖·‖` and `M : ℝ^[I] ≃L[ℝ] ℝ^[I]` and stay at `ℝ^[I]`; a general form in
+  `rnorm` is left to the stiff plan.
 * *Global error* of the exact steps for invertible `M`: θ order 1, Crank–Nicolson order 2, DIRK
   order `p` from the order conditions.
-* *Solvers.* Accepted steps are solver steps (`IsImplicitSolverStep`, with the states the oracle
-  prepared, so that Jacobian reuse does not falsify it), sizes, end point, monotone times, the
-  fixed grid, `…Final_eq`, `…InPlace_eq`.
+* *Solvers*, at a generic `X` (`[AddGroupOps X] [SMul ℝ X] [Axpy ℝ X]`, `[Inhabited X]` where
+  `xs[i]!` is read, `[CopyInto X] [LawfulCopyInto X]` for the `…Final_eq`) and an explicit
+  `errNorm : ErrorNorm ℝ X`, which no structural statement constrains. Accepted steps are solver
+  steps (`IsImplicitSolverStep`, with the states the oracle prepared, so that Jacobian reuse does
+  not falsify it), sizes, end point, monotone times, the fixed grid, `…Final_eq`, `…InPlace_eq`.
 -/
 
 @[expose] public section
@@ -66,6 +70,8 @@ variable {I : Type} {nI : ℕ} [IndexType I nI]
 `r = ‖M (y - x) - h f (t + h) y‖` of the stage equation at `y = res.x`, and `ys` the exact step
 (`IsThetaStep M 1 f t h x ys`), `‖y - ys‖ ≤ ‖M⁻¹‖ r / (1 - h L ‖M⁻¹‖)` for an `L`-Lipschitz
 `f (t + h)`, `0 ≤ h` and `h L ‖M⁻¹‖ < 1`.
+This statement stays at `ℝ^[I]`: it carries `‖·‖` and `M : ℝ^[I] ≃L[ℝ] ℝ^[I]`; a general form in
+`rnorm` is left to the stiff plan when it proves it.
 Proof: routine (`implicitStage_residual_le` with `z = y - x`, `zs = ys - x`, `rhs = 0`). -/
 theorem stepImplicit_backwardEuler_residual_le {σ : Type} (M : ℝ^[I] ≃L[ℝ] ℝ^[I])
     (f : ℝ → ℝ^[I] → ℝ^[I]) (t h eta : ℝ) (x ys : ℝ^[I]) (oracle : StageSolver ℝ (ℝ^[I]) σ)
@@ -79,8 +85,8 @@ theorem stepImplicit_backwardEuler_residual_le {σ : Type} (M : ℝ^[I] ≃L[ℝ
   sorry
 
 /-- The same for the identity mass (`oracle.applyMass v dst = v`, the default of the adapters):
-`‖y - ys‖ ≤ r / (1 - h L)` with
-`r = ‖y - x - h f (t + h) y‖`, the bound of `design.md` §5.
+`‖y - ys‖ ≤ r / (1 - h L)` with `r = ‖y - x - h f (t + h) y‖`, the bound of `design.md` §5.
+It stays at `ℝ^[I]`, as `stepImplicit_backwardEuler_residual_le`.
 Proof: routine (`stepImplicit_backwardEuler_residual_le` with `M = 1`, `‖1‖ ≤ 1`). -/
 theorem stepImplicit_backwardEuler_residual_le_one {σ : Type} (f : ℝ → ℝ^[I] → ℝ^[I])
     (t h eta : ℝ) (x ys : ℝ^[I]) (oracle : StageSolver ℝ (ℝ^[I]) σ) (cfg : ImplicitConfig ℝ)
@@ -157,12 +163,12 @@ end GlobalError
 
 section Solvers
 
-variable {I : Type} {nI : ℕ} [IndexType I nI] {σ : Type}
+variable {X : Type} [AddGroupOps X] [SMul ℝ X] [Axpy ℝ X] {σ : Type}
 
 /-- The oracle `S` with prepared states: `factor _ hγ` returns `P hγ` (status `converged`),
 `jacobian` does nothing, and `solve` and `applyMass` are those of `S`. An accepted step of the solvers is a step of
 `stepImplicit` (or `stepBDF2`) with such an oracle, whatever Jacobian reuse prepared the states. -/
-def StageSolver.prepared (S : StageSolver ℝ (ℝ^[I]) σ) (P : ℝ → σ) : StageSolver ℝ (ℝ^[I]) σ where
+def StageSolver.prepared (S : StageSolver ℝ X σ) (P : ℝ → σ) : StageSolver ℝ X σ where
   init := P 0
   applyMass := S.applyMass
   jacobian := fun st _ _ => st
@@ -178,22 +184,22 @@ some starting rates `η`, `y` is
   startup), or
 * for `bdf`, one `stepBDF2` step with ratio `h / (t - tp)` from some predictor;
 each with status `success`. -/
-def IsImplicitSolverStep (f : ℝ → ℝ^[I] → ℝ^[I]) (method : ImplicitMethod ℝ)
-    (oracle : StageSolver ℝ (ℝ^[I]) σ) (cfg : ImplicitConfig ℝ) (tp : ℝ) (xp : ℝ^[I]) (t h : ℝ)
-    (x y : ℝ^[I]) : Prop :=
+def IsImplicitSolverStep (f : ℝ → X → X) (method : ImplicitMethod ℝ)
+    (oracle : StageSolver ℝ X σ) (cfg : ImplicitConfig ℝ) (errNorm : ErrorNorm ℝ X) (tp : ℝ)
+    (xp : X) (t h : ℝ) (x y : X) : Prop :=
   ∃ P : ℝ → σ, (∀ hγ, ∃ st, (oracle.factor st hγ).1 = P hγ) ∧
-    ((∃ η, (stepImplicit f t h x method (oracle.prepared P) cfg η).1.status = .success ∧
-        (stepImplicit f t h x method (oracle.prepared P) cfg η).1.x = y) ∨
-      (∃ m : ImplicitMethod ℝ, (m = method ∨ m = .backwardEuler) ∧ ∃ (η₁ η₂ : ℝ) (xm : ℝ^[I]),
-        (stepImplicit f t (h / 2) x m (oracle.prepared P) cfg η₁).1.status = .success ∧
-        (stepImplicit f t (h / 2) x m (oracle.prepared P) cfg η₁).1.x = xm ∧
-        (stepImplicit f (t + h / 2) (h / 2) xm m (oracle.prepared P) cfg η₂).1.status =
+    ((∃ η, (stepImplicit f t h x method (oracle.prepared P) cfg η errNorm).1.status = .success ∧
+        (stepImplicit f t h x method (oracle.prepared P) cfg η errNorm).1.x = y) ∨
+      (∃ m : ImplicitMethod ℝ, (m = method ∨ m = .backwardEuler) ∧ ∃ (η₁ η₂ : ℝ) (xm : X),
+        (stepImplicit f t (h / 2) x m (oracle.prepared P) cfg η₁ errNorm).1.status = .success ∧
+        (stepImplicit f t (h / 2) x m (oracle.prepared P) cfg η₁ errNorm).1.x = xm ∧
+        (stepImplicit f (t + h / 2) (h / 2) xm m (oracle.prepared P) cfg η₂ errNorm).1.status =
           .success ∧
-        (stepImplicit f (t + h / 2) (h / 2) xm m (oracle.prepared P) cfg η₂).1.x = y) ∨
-      (method.isBDF = true ∧ ∃ (xpred : ℝ^[I]) (η : ℝ),
-        (stepBDF2 f t h (h / (t - tp)) xp x xpred (oracle.prepared P) cfg η).1.status =
+        (stepImplicit f (t + h / 2) (h / 2) xm m (oracle.prepared P) cfg η₂ errNorm).1.x = y) ∨
+      (method.isBDF = true ∧ ∃ (xpred : X) (η : ℝ),
+        (stepBDF2 f t h (h / (t - tp)) xp x xpred (oracle.prepared P) cfg η errNorm).1.status =
           .success ∧
-        (stepBDF2 f t h (h / (t - tp)) xp x xpred (oracle.prepared P) cfg η).1.x = y))
+        (stepBDF2 f t h (h / (t - tp)) xp x xpred (oracle.prepared P) cfg η errNorm).1.x = y))
 
 /-- **Every accepted step of `solveImplicit` is a solver step**: the result starts at
 `(t0, x0)`, and each accepted point is an `IsImplicitSolverStep` from the previous one (the
@@ -201,39 +207,39 @@ previous-but-one point is the BDF2 history; at `i = 0` it is `(t0, x0)` again, u
 with prepared states is not falsified by Jacobian or factorization reuse; the error test of the
 attempt is not part of the statement (its estimate is internal to the solver). For every status.
 Proof: planned (loop invariant: a point is appended only after an attempt succeeded). -/
-theorem solveImplicit_accepted (f : ℝ → ℝ^[I] → ℝ^[I]) (t0 t1 : ℝ) (x0 : ℝ^[I])
-    (method : ImplicitMethod ℝ) (oracle : StageSolver ℝ (ℝ^[I]) σ) (cfg : ImplicitConfig ℝ)
-    (r : ImplicitResult ℝ (ℝ^[I]))
-    (hr : r = solveImplicit f t0 t1 x0 method oracle cfg) :
+theorem solveImplicit_accepted [Inhabited X] (f : ℝ → X → X) (t0 t1 : ℝ) (x0 : X)
+    (method : ImplicitMethod ℝ) (oracle : StageSolver ℝ X σ) (cfg : ImplicitConfig ℝ)
+    (errNorm : ErrorNorm ℝ X) (r : ImplicitResult ℝ X)
+    (hr : r = solveImplicit f t0 t1 x0 method oracle cfg errNorm) :
     r.ts[0]! = t0 ∧ r.xs[0]! = x0 ∧
     ∀ i, i + 1 < r.ts.size →
-      IsImplicitSolverStep f method oracle cfg r.ts[i - 1]! r.xs[i - 1]! r.ts[i]!
+      IsImplicitSolverStep f method oracle cfg errNorm r.ts[i - 1]! r.xs[i - 1]! r.ts[i]!
         (r.ts[i + 1]! - r.ts[i]!) r.xs[i]! r.xs[i + 1]! := by
   sorry
 
 /-- `ts` and `xs` of `solveImplicit` have `steps + 1` entries. Proof: planned. -/
-theorem solveImplicit_sizes (f : ℝ → ℝ^[I] → ℝ^[I]) (t0 t1 : ℝ) (x0 : ℝ^[I])
-    (method : ImplicitMethod ℝ) (oracle : StageSolver ℝ (ℝ^[I]) σ) (cfg : ImplicitConfig ℝ)
-    (r : ImplicitResult ℝ (ℝ^[I]))
-    (hr : r = solveImplicit f t0 t1 x0 method oracle cfg) :
+theorem solveImplicit_sizes (f : ℝ → X → X) (t0 t1 : ℝ) (x0 : X)
+    (method : ImplicitMethod ℝ) (oracle : StageSolver ℝ X σ) (cfg : ImplicitConfig ℝ)
+    (errNorm : ErrorNorm ℝ X) (r : ImplicitResult ℝ X)
+    (hr : r = solveImplicit f t0 t1 x0 method oracle cfg errNorm) :
     r.ts.size = r.steps + 1 ∧ r.xs.size = r.ts.size := by
   sorry
 
 /-- A `solveImplicit` that ends in `success` ends exactly at `t1`, with the last accepted point.
 Proof: planned (the last step is shortened to end at `t1`). -/
-theorem solveImplicit_success_end (f : ℝ → ℝ^[I] → ℝ^[I]) (t0 t1 : ℝ) (x0 : ℝ^[I])
-    (method : ImplicitMethod ℝ) (oracle : StageSolver ℝ (ℝ^[I]) σ) (cfg : ImplicitConfig ℝ)
-    (r : ImplicitResult ℝ (ℝ^[I]))
-    (hr : r = solveImplicit f t0 t1 x0 method oracle cfg) (hsucc : r.status = .success) :
+theorem solveImplicit_success_end [Inhabited X] (f : ℝ → X → X) (t0 t1 : ℝ) (x0 : X)
+    (method : ImplicitMethod ℝ) (oracle : StageSolver ℝ X σ) (cfg : ImplicitConfig ℝ)
+    (errNorm : ErrorNorm ℝ X) (r : ImplicitResult ℝ X)
+    (hr : r = solveImplicit f t0 t1 x0 method oracle cfg errNorm) (hsucc : r.status = .success) :
     r.t = t1 ∧ r.ts.back! = t1 ∧ r.x = r.xs.back! := by
   sorry
 
 /-- The accepted times start at `t0`, lie between `t0` and `t1` and move strictly towards `t1`;
 for `t0 = t1` there is only `t0`. Proof: planned. -/
-theorem solveImplicit_ts_strictMono (f : ℝ → ℝ^[I] → ℝ^[I]) (t0 t1 : ℝ) (x0 : ℝ^[I])
-    (method : ImplicitMethod ℝ) (oracle : StageSolver ℝ (ℝ^[I]) σ) (cfg : ImplicitConfig ℝ)
-    (r : ImplicitResult ℝ (ℝ^[I]))
-    (hr : r = solveImplicit f t0 t1 x0 method oracle cfg) :
+theorem solveImplicit_ts_strictMono (f : ℝ → X → X) (t0 t1 : ℝ) (x0 : X)
+    (method : ImplicitMethod ℝ) (oracle : StageSolver ℝ X σ) (cfg : ImplicitConfig ℝ)
+    (errNorm : ErrorNorm ℝ X) (r : ImplicitResult ℝ X)
+    (hr : r = solveImplicit f t0 t1 x0 method oracle cfg errNorm) :
     r.ts[0]! = t0 ∧ (∀ i, i < r.ts.size → r.ts[i]! ∈ Set.uIcc t0 t1) ∧
     (∀ i, i + 1 < r.ts.size → 0 < (t1 - t0) * (r.ts[i + 1]! - r.ts[i]!)) ∧
     (t0 = t1 → r.ts.size = 1) := by
@@ -243,14 +249,14 @@ theorem solveImplicit_ts_strictMono (f : ℝ → ℝ^[I] → ℝ^[I]) (t0 t1 : �
 `h = (t1 - t0) / steps`, from `(t0, x0)`, each step is an `IsImplicitSolverStep` of size `h`, the
 status is `success`, `newtonFailed` or `oracleFailed`, and a success stores all `steps + 1` nodes
 and ends at `t1`. Proof: planned (induction on the steps). -/
-theorem solveImplicitFixed_grid (f : ℝ → ℝ^[I] → ℝ^[I]) (t0 t1 : ℝ) (x0 : ℝ^[I]) (steps : ℕ)
-    (hsteps : 0 < steps) (method : ImplicitMethod ℝ) (oracle : StageSolver ℝ (ℝ^[I]) σ)
-    (cfg : ImplicitConfig ℝ) (r : ImplicitResult ℝ (ℝ^[I]))
-    (hr : r = solveImplicitFixed f t0 t1 x0 steps method oracle cfg) :
+theorem solveImplicitFixed_grid [Inhabited X] (f : ℝ → X → X) (t0 t1 : ℝ) (x0 : X) (steps : ℕ)
+    (hsteps : 0 < steps) (method : ImplicitMethod ℝ) (oracle : StageSolver ℝ X σ)
+    (cfg : ImplicitConfig ℝ) (errNorm : ErrorNorm ℝ X) (r : ImplicitResult ℝ X)
+    (hr : r = solveImplicitFixed f t0 t1 x0 steps method oracle cfg errNorm) :
     r.ts.size = r.steps + 1 ∧ r.xs.size = r.ts.size ∧ r.ts.size ≤ steps + 1 ∧
     (∀ n, n < r.ts.size → r.ts[n]! = t0 + n * ((t1 - t0) / steps)) ∧ r.xs[0]! = x0 ∧
     (∀ n, n + 1 < r.ts.size →
-      IsImplicitSolverStep f method oracle cfg r.ts[n - 1]! r.xs[n - 1]! r.ts[n]!
+      IsImplicitSolverStep f method oracle cfg errNorm r.ts[n - 1]! r.xs[n - 1]! r.ts[n]!
         ((t1 - t0) / steps) r.xs[n]! r.xs[n + 1]!) ∧
     (r.status = .success ∨ r.status = .newtonFailed ∨ r.status = .oracleFailed) ∧
     (r.status = .success → r.ts.size = steps + 1 ∧ r.t = t1 ∧ r.x = r.xs.back!) := by
@@ -259,17 +265,19 @@ theorem solveImplicitFixed_grid (f : ℝ → ℝ^[I] → ℝ^[I]) (t0 t1 : ℝ) 
 /-- `solveImplicitFinal` is `solveImplicit` without the arrays: the same steps, so the final
 point, the status and every count agree. Proof: planned (the loops are the same; the storing one
 appends to the arrays). -/
-theorem solveImplicitFinal_eq (f : ℝ → ℝ^[I] → ℝ^[I]) (t0 t1 : ℝ) (x0 : ℝ^[I])
-    (method : ImplicitMethod ℝ) (oracle : StageSolver ℝ (ℝ^[I]) σ) (cfg : ImplicitConfig ℝ) :
-    solveImplicitFinal f t0 t1 x0 method oracle cfg =
-      (solveImplicit f t0 t1 x0 method oracle cfg).final := by
+theorem solveImplicitFinal_eq [CopyInto X] [LawfulCopyInto X] (f : ℝ → X → X) (t0 t1 : ℝ)
+    (x0 : X) (method : ImplicitMethod ℝ) (oracle : StageSolver ℝ X σ) (cfg : ImplicitConfig ℝ)
+    (errNorm : ErrorNorm ℝ X) :
+    solveImplicitFinal f t0 t1 x0 method oracle cfg errNorm =
+      (solveImplicit f t0 t1 x0 method oracle cfg errNorm).final := by
   sorry
 
 /-- `solveImplicitFixedFinal` is `solveImplicitFixed` without the arrays. Proof: planned. -/
-theorem solveImplicitFixedFinal_eq (f : ℝ → ℝ^[I] → ℝ^[I]) (t0 t1 : ℝ) (x0 : ℝ^[I]) (steps : ℕ)
-    (method : ImplicitMethod ℝ) (oracle : StageSolver ℝ (ℝ^[I]) σ) (cfg : ImplicitConfig ℝ) :
-    solveImplicitFixedFinal f t0 t1 x0 steps method oracle cfg =
-      (solveImplicitFixed f t0 t1 x0 steps method oracle cfg).final := by
+theorem solveImplicitFixedFinal_eq [CopyInto X] [LawfulCopyInto X] (f : ℝ → X → X)
+    (t0 t1 : ℝ) (x0 : X) (steps : ℕ) (method : ImplicitMethod ℝ)
+    (oracle : StageSolver ℝ X σ) (cfg : ImplicitConfig ℝ) (errNorm : ErrorNorm ℝ X) :
+    solveImplicitFixedFinal f t0 t1 x0 steps method oracle cfg errNorm =
+      (solveImplicitFixed f t0 t1 x0 steps method oracle cfg errNorm).final := by
   sorry
 
 end Solvers

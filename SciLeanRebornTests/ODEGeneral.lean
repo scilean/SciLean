@@ -1018,6 +1018,75 @@ example (A : ℝ^[Fin 2, Fin 2]) :
         Af *ᵥ (Tensor.ofVector (HasFlatRepr.toVector (Ks := Array ℝ) v) : ℝ^[2 * 1]) :=
   ⟨A, fun v => by rw [ofVector_toVector_fin2, ofVector_toVector_fin2]⟩
 
+/-! The generic solver statements of `ODE/ImplicitSpec.lean` at `ℝ^[I]` (default `wrms`),
+`ℝ^[I] × ℝ^[J]` and `ℝ^[I, J]` with the library's instances, by plain application. -/
+
+section SolversI
+
+variable {σ : Type} (f : ℝ → ℝ^[I] → ℝ^[I]) (t0 t1 : ℝ) (x0 : ℝ^[I]) (m : ImplicitMethod ℝ)
+  (o : StageSolver ℝ (ℝ^[I]) σ) (cfg : ImplicitConfig ℝ)
+
+example (r : ImplicitResult ℝ (ℝ^[I])) (hr : r = solveImplicit f t0 t1 x0 m o cfg ErrorNorm.Default.norm) :=
+  solveImplicit_accepted f t0 t1 x0 m o cfg ErrorNorm.Default.norm r hr
+example (r : ImplicitResult ℝ (ℝ^[I])) (hr : r = solveImplicit f t0 t1 x0 m o cfg ErrorNorm.Default.norm) :=
+  solveImplicit_sizes f t0 t1 x0 m o cfg ErrorNorm.Default.norm r hr
+example (r : ImplicitResult ℝ (ℝ^[I])) (hr : r = solveImplicit f t0 t1 x0 m o cfg ErrorNorm.Default.norm) :=
+  solveImplicit_ts_strictMono f t0 t1 x0 m o cfg ErrorNorm.Default.norm r hr
+example (r : ImplicitResult ℝ (ℝ^[I])) (hr : r = solveImplicit f t0 t1 x0 m o cfg ErrorNorm.Default.norm)
+    (hs : r.status = .success) :=
+  solveImplicit_success_end f t0 t1 x0 m o cfg ErrorNorm.Default.norm r hr hs
+example (n : ℕ) (hn : 0 < n) (r : ImplicitResult ℝ (ℝ^[I]))
+    (hr : r = solveImplicitFixed f t0 t1 x0 n m o cfg ErrorNorm.Default.norm) :=
+  solveImplicitFixed_grid f t0 t1 x0 n hn m o cfg ErrorNorm.Default.norm r hr
+example := solveImplicitFinal_eq f t0 t1 x0 m o cfg ErrorNorm.Default.norm
+example (n : ℕ) := solveImplicitFixedFinal_eq f t0 t1 x0 n m o cfg ErrorNorm.Default.norm
+
+end SolversI
+
+section SolversP
+
+variable {σ : Type} (f : ℝ → ℝ^[I] × ℝ^[J] → ℝ^[I] × ℝ^[J]) (t0 t1 : ℝ) (x0 : ℝ^[I] × ℝ^[J]) (m : ImplicitMethod ℝ)
+  (o : StageSolver ℝ (ℝ^[I] × ℝ^[J]) σ) (cfg : ImplicitConfig ℝ)
+
+example (r : ImplicitResult ℝ (ℝ^[I] × ℝ^[J])) (hr : r = solveImplicit f t0 t1 x0 m o cfg ErrorNorm.Default.norm) :=
+  solveImplicit_accepted f t0 t1 x0 m o cfg ErrorNorm.Default.norm r hr
+example (r : ImplicitResult ℝ (ℝ^[I] × ℝ^[J])) (hr : r = solveImplicit f t0 t1 x0 m o cfg ErrorNorm.Default.norm) :=
+  solveImplicit_sizes f t0 t1 x0 m o cfg ErrorNorm.Default.norm r hr
+example (r : ImplicitResult ℝ (ℝ^[I] × ℝ^[J])) (hr : r = solveImplicit f t0 t1 x0 m o cfg ErrorNorm.Default.norm) :=
+  solveImplicit_ts_strictMono f t0 t1 x0 m o cfg ErrorNorm.Default.norm r hr
+example (r : ImplicitResult ℝ (ℝ^[I] × ℝ^[J])) (hr : r = solveImplicit f t0 t1 x0 m o cfg ErrorNorm.Default.norm)
+    (hs : r.status = .success) :=
+  solveImplicit_success_end f t0 t1 x0 m o cfg ErrorNorm.Default.norm r hr hs
+example (n : ℕ) (hn : 0 < n) (r : ImplicitResult ℝ (ℝ^[I] × ℝ^[J]))
+    (hr : r = solveImplicitFixed f t0 t1 x0 n m o cfg ErrorNorm.Default.norm) :=
+  solveImplicitFixed_grid f t0 t1 x0 n hn m o cfg ErrorNorm.Default.norm r hr
+example := solveImplicitFinal_eq f t0 t1 x0 m o cfg ErrorNorm.Default.norm
+example (n : ℕ) := solveImplicitFixedFinal_eq f t0 t1 x0 n m o cfg ErrorNorm.Default.norm
+
+end SolversP
+
+section SolversM
+
+variable {σ : Type} (f : ℝ → ℝ^[I, J] → ℝ^[I, J]) (t0 t1 : ℝ) (x0 : ℝ^[I, J]) (m : ImplicitMethod ℝ)
+  (o : StageSolver ℝ (ℝ^[I, J]) σ) (cfg : ImplicitConfig ℝ)
+
+example (r : ImplicitResult ℝ (ℝ^[I, J])) (hr : r = solveImplicit f t0 t1 x0 m o cfg ErrorNorm.Default.norm) :=
+  solveImplicit_accepted f t0 t1 x0 m o cfg ErrorNorm.Default.norm r hr
+example (r : ImplicitResult ℝ (ℝ^[I, J])) (hr : r = solveImplicit f t0 t1 x0 m o cfg ErrorNorm.Default.norm) :=
+  solveImplicit_sizes f t0 t1 x0 m o cfg ErrorNorm.Default.norm r hr
+example (r : ImplicitResult ℝ (ℝ^[I, J])) (hr : r = solveImplicit f t0 t1 x0 m o cfg ErrorNorm.Default.norm) :=
+  solveImplicit_ts_strictMono f t0 t1 x0 m o cfg ErrorNorm.Default.norm r hr
+example (r : ImplicitResult ℝ (ℝ^[I, J])) (hr : r = solveImplicit f t0 t1 x0 m o cfg ErrorNorm.Default.norm)
+    (hs : r.status = .success) :=
+  solveImplicit_success_end f t0 t1 x0 m o cfg ErrorNorm.Default.norm r hr hs
+example (n : ℕ) (hn : 0 < n) (r : ImplicitResult ℝ (ℝ^[I, J]))
+    (hr : r = solveImplicitFixed f t0 t1 x0 n m o cfg ErrorNorm.Default.norm) :=
+  solveImplicitFixed_grid f t0 t1 x0 n hn m o cfg ErrorNorm.Default.norm r hr
+example := solveImplicitFinal_eq f t0 t1 x0 m o cfg ErrorNorm.Default.norm
+example (n : ℕ) := solveImplicitFixedFinal_eq f t0 t1 x0 n m o cfg ErrorNorm.Default.norm
+
+end SolversM
+
 end Implicit
 
 /-! ## Run-time tests -/
