@@ -487,7 +487,9 @@ def testStepError : IO Unit := do
 `err = (1e-3, -2e-3, 5e-4)`; the scales are `1e-6 + 1e-3 · (1.5, 2, 0.5)`
 `= (1.501e-3, 2.001e-3, 5.01e-4)`, the ratios `(0.66622…, -0.99950…, 0.99800…)` and the norm
 `√((0.66622² + 0.99950² + 0.99800²)/3) = 0.90164…` (value of the closed form below, relative
-tolerance `1e-13`). Also an empty state gives `0`, and `err = 0` gives `0` exactly. -/
+tolerance `1e-13`). Also an empty state gives `0`, and `err = 0` gives `0` exactly. The normwise
+norm `ErrorNorm.normwise` on the same data is `‖err‖₂ / (atol + rtol · max ‖x‖₂ ‖x'‖₂)`, against the
+L2 value `0.999563754612624` of `reference/ode_error_norm.py` (`UNIT`, mode `l2`). -/
 def testErrorNorm : IO Unit := do
   let cfg : ODE.Config Float := { rtol := 1e-3, atol := 1e-6 }
   let x : Float^[3] := ⊞[1.0, -2.0, 0.5]
@@ -500,6 +502,15 @@ def testErrorNorm : IO Unit := do
   expectNear "errorNorm 3 components" (ODE.errorNorm cfg x x' err) want 1e-13
   expectNear "errorNorm 3 components (literal)" (ODE.errorNorm cfg x x' err) 0.9016402019834 1e-12
   expectNear "errorNorm zero error" (ODE.errorNorm cfg x x' (0 : Float^[3])) 0 0
+  expectNear "errorNorm wrms = Default" (ODE.errorNorm cfg x x' err ODE.ErrorNorm.wrms)
+    (ODE.errorNorm cfg x x' err) 0
+  let nw := ODE.errorNorm cfg x x' err ODE.ErrorNorm.normwise
+  expectNear "errorNorm normwise 3 components" nw 0.999563754612624 1e-12
+  expectNear "errorNorm normwise hand computation" nw
+    (Float.sqrt (1e-3 * 1e-3 + 2e-3 * 2e-3 + 5e-4 * 5e-4) /
+      (1e-6 + 1e-3 * max (Float.sqrt (1 + 4 + 0.25)) (Float.sqrt (2.25 + 1 + 0.0625)))) 1e-13
+  expectNear "errorNorm normwise zero error" (ODE.errorNorm cfg x x' (0 : Float^[3])
+    ODE.ErrorNorm.normwise) 0 0
   expectNear "errorNorm n = 0" (ODE.errorNorm cfg (0 : Float^[Fin 0]) (0 : Float^[Fin 0])
     (0 : Float^[Fin 0])) 0 0
 

@@ -113,7 +113,7 @@ def stepDir (t0 t1 : R) : R :=
 
 /-- The initial step `|h|` of the `ODE.solve` docstring when `cfg.initStep = 0`: SciPy 1.16's
 `select_initial_step` (Hairer–Nørsett–Wanner I, §II.4), for the in-place right-hand side
-`f t x dx`, controller order `q` and `f0 = f t0 x0`. With the weighted norm `errorNorm` of the
+`f t x dx`, controller order `q` and `f0 = f t0 x0`. With the weighted norm `wrmsNorm` of the
 scale `atol + rtol |x0|`: `d0 = ‖x0‖`, `d1 = ‖f0‖`, `h0 = 0.01 d0 / d1` (`1e-6` if `d0` or `d1`
 is below `1e-5`) at most `|t1 - t0|`; one Euler step of size `h0` in the direction of `t1`, with
 the one extra call `f1 = f (t0 + dir h0) (x0 + dir h0 f0)`, gives `d2 = ‖f1 - f0‖ / h0`; then
@@ -132,15 +132,15 @@ def initialStep (f : R → R^[I] → R^[I] → R^[I]) (cfg : Config R) (q : ℕ)
   let hundred : R := 100
   let milli : R := 1e-3
   let span : R := rabs (t1 - t0)
-  let d0 : R := errorNorm cfg x0 x0 x0
-  let d1 : R := errorNorm cfg x0 x0 f0
+  let d0 : R := wrmsNorm cfg.rtol cfg.atol x0 x0 x0
+  let d1 : R := wrmsNorm cfg.rtol cfg.atol x0 x0 f0
   let h0 : R := if rlt d0 tiny || rlt d1 tiny then h0tiny else ratio * d0 / d1
   let h0 : R := rmin h0 span
   let dh : R := stepDir t0 t1 * h0
   let arg := Axpy.axpy dh f0 (CopyInto.copyInto x0 arg)
   let err := f (t0 + dh) arg err
   let err := Axpy.axpy (-1 : R) f0 err
-  let d2 : R := errorNorm cfg x0 x0 err / h0
+  let d2 : R := wrmsNorm cfg.rtol cfg.atol x0 x0 err / h0
   let h1 : R :=
     -- GAP(N18): max d1 d2 ≤ machinePrec
     if req d1 0 && req d2 0 then rmax h0tiny (h0 * milli)

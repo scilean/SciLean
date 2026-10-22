@@ -548,6 +548,25 @@ and 10000 steps +4 kB; adaptive 464 steps +4 kB and 4812 steps +4 kB; storing co
   `Axpy.axpy` and `CopyInto.copyInto`; `Impl/Vec.lean` is deleted. `Spec.ODE.axpy_eq` stays as
   `Axpy.axpy a x y = y + a • x` at `ℝ^[I]` (from `LawfulAxpy.axpy_eq`, which has `a • x + y`), and
   `Spec.ODE.copyInto_eq` is `LawfulCopyInto.copyInto_eq`.
+- **`ErrorNorm` (s3).** `ODE/ErrorNorm.lean` holds `ErrorNorm`, `ErrorNorm.Default`, `ErrorNorm.wrms`
+  (one line, delegating to the generic Impl loop `Impl.ODE.wrmsNorm rtol atol x xNew e` in
+  `Impl/Error.lean`, which reads `HasFlatRepr.getComp`) and `ErrorNorm.normwise`, with the two
+  `Default` instances; it imports `Impl/Error.lean`, so the adaptive Impl (s4 on) imports it, not the
+  other way round. `Impl.ODE.errorNorm cfg x x' e` is replaced by `wrmsNorm cfg.rtol cfg.atol x x' e`
+  in `Control`, `Adaptive` and the Spec. The public `errorNorm` is generic in `X` with the trailing
+  `errNorm`, whose default is spelled `SciLeanReborn.ODE.ErrorNorm.Default.norm`, so that a caller
+  need not open `SciLeanReborn.ODE`. At `R^[I]` the flat length is `nI * 1` (`GAP(N25)`), so
+  `wrmsNorm` divides by `(nI * 1 : R)`, equal to `nI`: all numbers are unchanged (`testErrorNorm`
+  literal `0.9016402019834`, the SciPy step counts, `dopri5 steps 56 (RK45 56)` and so on).
+  `Spec.ODE.errorNorm_eq` (`rfl`) relates the public `errorNorm` at `ℝ^[I]` to `wrmsNorm`;
+  `wrmsNorm_nonneg` and `errorNorm_nonneg` follow. `normwise` is checked at `Float^[3]` against the
+  L2 value `0.999563754612624` of `reference/ode_error_norm.py` (`UNIT`). The `Default` checks are
+  in `SciLeanRebornTests/ODEGeneral.lean`.
+- **Heat row after s3** (`ode.explicit.heat`, `lake exe scileanbench` on a copy of the problem file,
+  three runs): Lean median 989 / 794 / 774 ms against the baseline 984 ms (the first run is on a
+  busy machine; evals `33776` and error `4.00e-8` unchanged); `ode.explicit` 3.53 / 2.79 / 2.92 ms
+  against 3.62. `getComp` is no slower than `reindex` and `get`, so the loop reads the flat storage
+  through `getComp` and no change was needed.
 
 ## Phase 5: Implicit ODE skeleton, Newton–Krylov, FD JVP on `X`
 

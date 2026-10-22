@@ -1,0 +1,60 @@
+module
+
+public import SciLeanReborn.Basic
+public import SciLeanReborn.ODE.Internal.Impl.Error
+public import SciLeanReborn.LinearAlgebra.Internal.Impl.Scalar
+
+/-!
+# ODE: the error norm of the step size controller
+
+`ErrorNorm R X` is the function that scales the local error of a step: a step is accepted when it
+is `≤ 1`, and the same function serves the initial step heuristic. The library gives two,
+`ErrorNorm.wrms` (component-wise, today's norm, for a state with flat storage) and
+`ErrorNorm.normwise` (for a state with an `RNorm`), and the default of a state type is chosen by
+instance search (`ErrorNorm.Default`). The adaptive solvers take the norm as their trailing
+argument `errNorm`. The public `errorNorm` of `ODE/Basic.lean` evaluates it with the tolerances of a
+`Config`.
+-/
+
+@[expose] public section
+
+namespace SciLeanReborn.ODE
+
+open NumLean
+open SciLeanReborn.Impl.LinearAlgebra (rmax)
+
+/-- The error norm of the step size controller: a scaled norm of the local error `e` of a step from
+`x` to `xNew`; a step is accepted when it is `≤ 1`. The tolerances are passed as scalars, so that
+the explicit (`Config`) and the implicit (`ImplicitConfig`) solvers share the norms. -/
+structure ErrorNorm (R X : Type) {Rs : Type} [RealModelOps R Rs] where
+  /-- `eval rtol atol x xNew e`: the scaled norm of the error `e` of the step from `x` to `xNew`
+  with the relative and absolute tolerances `rtol`, `atol`. -/
+  eval : (rtol atol : R) → X → X → X → R
+
+/-- The default error norm of a state type, by instance search: `ErrorNorm.wrms` for a state with
+flat storage, else `ErrorNorm.normwise`. -/
+class ErrorNorm.Default (R X : Type) {Rs : Type} [RealModelOps R Rs] where
+  norm : ErrorNorm R X
+
+/-- Component-wise weighted RMS norm: `√(1/n ∑ᵢ (eᵢ / (atol + rtol * max |xᵢ| |xNewᵢ|))²)` over
+the `n` flat components (`0` for `n = 0`), the norm of the library at `R^[I]` (`n = nI`). -/
+def ErrorNorm.wrms {R Rs : Type} [RealModelOps R Rs] {X : Type} {n : ℕ} [HasFlatRepr X Rs n] :
+    ErrorNorm R X where
+  eval rtol atol x xNew e := Impl.ODE.wrmsNorm rtol atol x xNew e
+
+/-- Normwise error norm: `rnorm e / (atol + rtol * max (rnorm x) (rnorm xNew))`, for any state with
+an `RNorm`. A different norm is attached to a state by a type synonym with its own `RNorm` (and
+Mathlib `Norm`) instance. At `R^[I]`, `rnorm` is the Euclidean norm, not RMS: the test depends on
+the dimension (it is `√n` times the RMS one), unlike `wrms`. -/
+def ErrorNorm.normwise {R Rs : Type} [RealModelOps R Rs] {X : Type} [RNorm X R] :
+    ErrorNorm R X where
+  eval rtol atol x xNew e :=
+    RNorm.rnorm e / (atol + rtol * rmax (RNorm.rnorm x) (RNorm.rnorm xNew))
+
+instance (priority := low) {R Rs : Type} [RealModelOps R Rs] {X : Type} [RNorm X R] :
+    ErrorNorm.Default R X := ⟨ErrorNorm.normwise⟩
+
+instance {R Rs : Type} [RealModelOps R Rs] {X : Type} {n : ℕ} [HasFlatRepr X Rs n] :
+    ErrorNorm.Default R X := ⟨ErrorNorm.wrms⟩
+
+end SciLeanReborn.ODE

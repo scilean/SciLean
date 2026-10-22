@@ -7,11 +7,13 @@ public import SciLeanReborn.LinearAlgebra.Internal.Impl.Scalar
 # ODE: the error estimate of a step and the error norm
 
 `stepError` is the local error estimate of a step: the embedded pair of the tableau when it has
-one, step doubling otherwise. `errorNorm` is the weighted RMS norm that the step size controller
-compares with `1`. The contracts are the docstrings of `ODE.stepError` and `ODE.errorNorm`.
+one, step doubling otherwise. `wrmsNorm` is the weighted RMS norm that the step size controller
+compares with `1`, the loop of `ErrorNorm.wrms`. The contracts are the docstrings of `ODE.stepError`
+and `ErrorNorm.wrms`.
 
--- GAP(N8): NumLean has no `Tensor.map`/`zipWith`/reductions, so `errorNorm` is one loop over the
-flat copy of the three vectors (`reindex` to `R^[nI]`, no copy).
+-- GAP(N8): NumLean has no `Tensor.map`/`zipWith`/reductions, so `wrmsNorm` is one loop over the
+flat components of the three states (`HasFlatRepr.getComp`). At `R^[I]` the flat length is
+`nI * 1` (GAP(N25)).
 -/
 
 @[expose] public section
@@ -19,7 +21,7 @@ flat copy of the three vectors (`reindex` to `R^[nI]`, no copy).
 namespace SciLeanReborn.Impl.ODE
 
 open NumLean
-open SciLeanReborn.ODE (Tableau Method Config)
+open SciLeanReborn.ODE (Tableau Method)
 open SciLeanReborn.Impl.LinearAlgebra (rabs rmax)
 
 variable {R : Type} {Rs : Type} [RealModelOps R Rs]
@@ -53,23 +55,19 @@ def stepError (method : Method R) (f : R → R^[I] → R^[I]) (t h : R) (x : R^[
   | some bHat => stepErrorEmbedded method.tableau bHat (fun t x _ => f t x) t h x
   | none => stepErrorDoubling method f t h x
 
-/-- Weighted RMS norm of the error `err` of a step from `x` to `x'`: the implementation of
-`ODE.errorNorm`, whose docstring is the contract (`0` for `nI = 0`). One pass over the flat
-components, accumulating `(errᵢ / (atol + rtol * max |xᵢ| |x'ᵢ|))²`. -/
-def errorNorm (cfg : Config R) (x x' err : R^[I]) : R :=
-  if nI = 0 then 0 else
-    let xf : R^[nI] := x.reindex (J := Fin nI)
-    let x'f : R^[nI] := x'.reindex (J := Fin nI)
-    let ef : R^[nI] := err.reindex (J := Fin nI)
-    let sumSq : R := Id.run do
-      let mut acc : R := 0
-      for_all_fast hi : i in 0...nI do
-        have hi' : i < nI := (Std.Rco.mem_iff.mp hi).2
-        let big : R := rmax (rabs (xf.get ⟨i, hi'⟩)) (rabs (x'f.get ⟨i, hi'⟩))
-        let sc : R := cfg.atol + cfg.rtol * big
-        let d : R := ef.get ⟨i, hi'⟩ / sc
-        acc := acc + d * d
-      return acc
-    ROps.sqrt (sumSq / (nI : R))
+/-- Component-wise weighted RMS norm of the error `e` of a step from `x` to `xNew`: the
+implementation of `ErrorNorm.wrms`, whose docstring is the contract (`0` for `n = 0`). One pass
+over the `n` flat components, accumulating `(eᵢ / (atol + rtol * max |xᵢ| |xNewᵢ|))²`. -/
+def wrmsNorm {X : Type} {n : ℕ} [HasFlatRepr X Rs n] (rtol atol : R) (x xNew e : X) : R :=
+  Id.run do
+    if n = 0 then return 0
+    let mut acc : R := 0
+    for_all_fast hi : i in 0...n do
+      have hi' : i < n := (Std.Rco.mem_iff.mp hi).2
+      let big : R := rmax (rabs (HasFlatRepr.getComp (Ks := Rs) x i hi'))
+        (rabs (HasFlatRepr.getComp (Ks := Rs) xNew i hi'))
+      let d : R := HasFlatRepr.getComp (Ks := Rs) e i hi' / (atol + rtol * big)
+      acc := acc + d * d
+    return ROps.sqrt (acc / (n : R))
 
 end SciLeanReborn.Impl.ODE

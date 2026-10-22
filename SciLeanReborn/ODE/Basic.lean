@@ -2,6 +2,7 @@ module
 
 public import SciLeanReborn.Basic
 public import SciLeanReborn.ODE.Types
+public import SciLeanReborn.ODE.ErrorNorm
 public import SciLeanReborn.ODE.Internal.Impl.Adaptive
 public import SciLeanReborn.ODE.Internal.Impl.Attempt
 public import SciLeanReborn.ODE.Internal.Impl.Control
@@ -43,10 +44,17 @@ the one full step, which is the accepted state `step`; the two half steps only m
 def stepError (method : Method R) (f : R → R^[I] → R^[I]) (t h : R) (x : R^[I]) : R^[I] :=
   Impl.ODE.stepError method f t h x
 
-/-- Weighted RMS norm of the error `err` of a step from `x` to `x'`:
-`√(1/n ∑ᵢ (errᵢ / (atol + rtol * max |xᵢ| |x'ᵢ|))²)`, `n = nI` (`0` if `n = 0`). A step is
-accepted iff it is `≤ 1`. -/
-def errorNorm (cfg : Config R) (x x' err : R^[I]) : R := Impl.ODE.errorNorm cfg x x' err
+/-- The error test of the step size controller: `errNorm.eval cfg.rtol cfg.atol x x' err`, the
+scaled norm of the error `err` of a step from `x` to `x'`. A step is accepted iff it is `≤ 1`.
+The norm is chosen by instance search (`ErrorNorm.Default`): at `R^[I]`, on products and nested
+tensors it is the component-wise weighted RMS norm `ErrorNorm.wrms`,
+`√(1/n ∑ᵢ (errᵢ / (atol + rtol * max |xᵢ| |x'ᵢ|))²)`, `n` the number of flat components (`0` if
+`n = 0`; `n = nI` at `R^[I]`), so that step counts match SciPy; on a state without flat storage it
+is `ErrorNorm.normwise`, `rnorm err / (atol + rtol * max (rnorm x) (rnorm x'))`. A different norm
+is attached to a state by a type synonym with its own `RNorm` instance, or passed as `errNorm`. -/
+def errorNorm {X : Type} (cfg : Config R) (x x' err : X)
+    (errNorm : ErrorNorm R X := by exact SciLeanReborn.ODE.ErrorNorm.Default.norm) : R :=
+  errNorm.eval cfg.rtol cfg.atol x x' err
 
 /-- Adaptive solve of `x' = f t x`, `x t0 = x0` from `t0` to `t1`; `t1 < t0` integrates backwards.
 Steps have the sign of `t1 - t0`; the bounds below are on `|h|`.

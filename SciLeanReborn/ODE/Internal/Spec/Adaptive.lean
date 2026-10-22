@@ -426,7 +426,7 @@ def LoopPreserves {s : ℕ} {α σ ε : Type} (f : R → R^[I] → R^[I] → R^[
     let h : R := if last then t1 - t else dir * habs
     let ks₁ := if (reuse && !fresh) = true then Impl.ODE.evalFirst f t x ks else ks
     let r := attempt t h x ks₁ arg err scratch
-    let errn : R := Impl.ODE.errorNorm cfg x r.2.1 r.2.2.1
+    let errn : R := Impl.ODE.wrmsNorm cfg.rtol cfg.atol x r.2.1 r.2.2.1
     let habs' := Impl.ODE.capStep cfg (rabs h * Impl.ODE.stepFactor ctl rejected errn)
     (rle errn 1 = true →
       P (if last then t1 else t + h) r.2.1 habs'
@@ -458,7 +458,7 @@ def LoopPreservesUntil {s : ℕ} {α σ ε : Type} (f : R → R^[I] → R^[I] �
     let h : R := if last then t1 - t else dir * habs
     let ks₁ := if (reuse && !fresh) = true then Impl.ODE.evalFirst f t x ks else ks
     let r := attempt t h x ks₁ arg err scratch
-    let errn : R := Impl.ODE.errorNorm cfg x r.2.1 r.2.2.1
+    let errn : R := Impl.ODE.wrmsNorm cfg.rtol cfg.atol x r.2.1 r.2.2.1
     let habs' := Impl.ODE.capStep cfg (rabs h * Impl.ODE.stepFactor ctl rejected errn)
     let ks' := if fsal then Impl.ODE.swapFirstLast r.1 else r.1
     (rle errn 1 = true → ∀ tE xE n,
@@ -506,7 +506,7 @@ theorem adaptiveLoop_induct_until {s : ℕ} {α σ ε : Type} (f : R → R^[I] �
         at hS hL hN hR ⊢
       generalize check ev t x (if last = true then t1 else t + if last = true then t1 - t
         else dir * habs) r.2.1 r.1 = c at hS ⊢
-      generalize rle (Impl.ODE.errorNorm cfg x r.2.1 r.2.2.1) 1 = b at hS hL hN hR ⊢
+      generalize rle (Impl.ODE.wrmsNorm cfg.rtol cfg.atol x r.2.1 r.2.2.1) 1 = b at hS hL hN hR ⊢
       cases b
       · cases last <;> simp only [Bool.false_eq_true, ↓reduceIte] at hR ⊢ <;>
           exact ih _ _ _ _ _ _ _ _ _ _ _ _ _ (hR trivial)
@@ -640,7 +640,7 @@ def AcceptedChain {I : Type} {nI : ℕ} [IndexType I nI] (method : Method ℝ)
   xs.size = ts.size ∧ ts[0]! = t0 ∧ xs[0]! = x0 ∧
     ∀ i, i + 1 < ts.size →
       xs[i + 1]! = Impl.ODE.step method fp ts[i]! (ts[i + 1]! - ts[i]!) xs[i]! ∧
-      Impl.ODE.errorNorm cfg xs[i]! xs[i + 1]!
+      Impl.ODE.wrmsNorm cfg.rtol cfg.atol xs[i]! xs[i + 1]!
         (Impl.ODE.stepError method fp ts[i]! (ts[i + 1]! - ts[i]!) xs[i]!) ≤ 1
 
 /-- The one-point chain `#[t0]`, `#[x0]`. Proof: routine. -/
@@ -656,7 +656,7 @@ theorem AcceptedChain.push {I : Type} {nI : ℕ} [IndexType I nI] {method : Meth
     {xs : Array (ℝ^[I])} {t t' : ℝ} {x x' : ℝ^[I]}
     (hc : AcceptedChain method fp cfg t0 x0 (ts.push t) (xs.push x))
     (hx : x' = Impl.ODE.step method fp t (t' - t) x)
-    (he : Impl.ODE.errorNorm cfg x x' (Impl.ODE.stepError method fp t (t' - t) x) ≤ 1) :
+    (he : Impl.ODE.wrmsNorm cfg.rtol cfg.atol x x' (Impl.ODE.stepError method fp t (t' - t) x) ≤ 1) :
     AcceptedChain method fp cfg t0 x0 ((ts.push t).push t') ((xs.push x).push x') := by
   obtain ⟨hsz, h0, h1, hl⟩ := hc
   have hsz' : xs.size = ts.size := by simpa using hsz
@@ -765,7 +765,7 @@ theorem loopPreserves_storeChain {I : Type} {nI : ℕ} [IndexType I nI] {α : Ty
   generalize attempt t h x ks₁ arg err scratch = r at hx he h0 hfsal
   refine ⟨fun hb => ⟨?_, fun hf hs => ?_⟩, fun _ _ _ _ hc => by simp [Impl.ODE.noEvent] at hc,
     fun _ => ⟨hch, fun hr hs => h0 hr hs⟩⟩
-  · have hle : Impl.ODE.errorNorm cfg x r.2.1 r.2.2.1 ≤ 1 := by
+  · have hle : Impl.ODE.wrmsNorm cfg.rtol cfg.atol x r.2.1 r.2.2.1 ≤ 1 := by
       simpa [Spec.LinearAlgebra.rle_real] using hb
     have hsub : t + h - t = h := by ring
     exact AcceptedChain.push hch (by rw [hsub]; exact hx) (by rw [hsub, ← he]; exact hle)
@@ -993,7 +993,7 @@ theorem solve_accepted {I : Type} {nI : ℕ} [IndexType I nI] (f : ℝ → ℝ^[
           ((Impl.ODE.solve f t0 t1 x0 method cfg).ts[i + 1]! -
             (Impl.ODE.solve f t0 t1 x0 method cfg).ts[i]!)
           (Impl.ODE.solve f t0 t1 x0 method cfg).xs[i]! ∧
-      Impl.ODE.errorNorm cfg (Impl.ODE.solve f t0 t1 x0 method cfg).xs[i]!
+      Impl.ODE.wrmsNorm cfg.rtol cfg.atol (Impl.ODE.solve f t0 t1 x0 method cfg).xs[i]!
         (Impl.ODE.solve f t0 t1 x0 method cfg).xs[i + 1]!
         (Impl.ODE.stepError method f (Impl.ODE.solve f t0 t1 x0 method cfg).ts[i]!
           ((Impl.ODE.solve f t0 t1 x0 method cfg).ts[i + 1]! -

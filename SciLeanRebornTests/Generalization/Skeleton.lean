@@ -204,55 +204,11 @@ NumLean 2be7e9c has no in-place copy mixin. `SciLeanReborn.CopyInto X` (`SciLean
 (componentwise). The law is `LawfulCopyInto`.
 -/
 
-open SciLeanReborn.ODE (Method Tableau Config Status Result FinalResult)
+open SciLeanReborn.ODE (Method Tableau Config Status Result FinalResult ErrorNorm errorNorm)
 open SciLeanReborn.Impl.LinearAlgebra (rabs rmax)
 
 -- Phase 4 removes this sentence from the `Config` docstring: "A step is accepted when the weighted
 -- RMS error norm (`errorNorm` in the base file) is `≤ 1`; …" (the test is the `ErrorNorm`'s).
-/-- The error norm of the step size controller: a scaled norm of the local error `e` of a step from
-`x` to `xNew`; a step is accepted when it is `≤ 1`. The tolerances are passed as scalars, so that
-the explicit (`Config`) and the implicit (`ImplicitConfig`) solvers share the norms. -/
-structure ErrorNorm (R X : Type) {Rs : Type} [RealModelOps R Rs] where
-  /-- `eval rtol atol x xNew e`: the scaled norm of the error `e` of the step from `x` to `xNew`
-  with the relative and absolute tolerances `rtol`, `atol`. -/
-  eval : (rtol atol : R) → X → X → X → R
-
-/-- The default error norm of a state type, by instance search: `ErrorNorm.wrms` for a state with
-flat storage, else `ErrorNorm.normwise`. -/
-class ErrorNorm.Default (R X : Type) {Rs : Type} [RealModelOps R Rs] where
-  norm : ErrorNorm R X
-
-/-- Component-wise weighted RMS norm: `√(1/n ∑ᵢ (eᵢ / (atol + rtol * max |xᵢ| |xNewᵢ|))²)` over
-the `n` flat components (`0` for `n = 0`), the norm of the library today. At `R^[I]` it is
-`Impl.ODE.errorNorm`. -/
-def ErrorNorm.wrms {R Rs : Type} [RealModelOps R Rs] {X : Type} {n : ℕ} [HasFlatRepr X Rs n] :
-    ErrorNorm R X where
-  eval rtol atol x xNew e := Id.run do
-    if n = 0 then return 0
-    let mut acc : R := 0
-    for_all_fast hi : i in 0...n do
-      have hi' : i < n := (Std.Rco.mem_iff.mp hi).2
-      let big : R := rmax (rabs (HasFlatRepr.getComp (Ks := Rs) x i hi'))
-        (rabs (HasFlatRepr.getComp (Ks := Rs) xNew i hi'))
-      let d : R := HasFlatRepr.getComp (Ks := Rs) e i hi' / (atol + rtol * big)
-      acc := acc + d * d
-    return ROps.sqrt (acc / (n : R))
-
-/-- Normwise error norm: `rnorm e / (atol + rtol * max (rnorm x) (rnorm xNew))`, for any state with
-an `RNorm`. A different norm is attached to a state by a type synonym with its own `RNorm` (and
-Mathlib `Norm`) instance. At `R^[I]`, `rnorm` is the Euclidean norm, not RMS: the test depends on
-the dimension, unlike `wrms`. -/
-def ErrorNorm.normwise {R Rs : Type} [RealModelOps R Rs] {X : Type} [RNorm X R] :
-    ErrorNorm R X where
-  eval rtol atol x xNew e :=
-    RNorm.rnorm e / (atol + rtol * rmax (RNorm.rnorm x) (RNorm.rnorm xNew))
-
-instance (priority := low) {R Rs : Type} [RealModelOps R Rs] {X : Type} [RNorm X R] :
-    ErrorNorm.Default R X := ⟨ErrorNorm.normwise⟩
-
-instance {R Rs : Type} [RealModelOps R Rs] {X : Type} {n : ℕ} [HasFlatRepr X Rs n] :
-    ErrorNorm.Default R X := ⟨ErrorNorm.wrms⟩
-
 /-- One step of `method` from `(t, x)` with step `h`, by the Butcher formula of `method.tableau`:
 `kᵢ = f (t + cᵢ h) (x + h • ∑ⱼ<ᵢ aᵢⱼ • kⱼ)` (only `j < i` is read), result `x + h • ∑ᵢ bᵢ • kᵢ`.
 The map `solveFixed` iterates and the state `solve` accepts. -/
@@ -269,19 +225,6 @@ the one full step, which is the accepted state `step`; the two half steps only m
 def stepError {R Rs : Type} [RealModelOps R Rs] {X : Type} [AddGroupOps X] [SMul R X] [Axpy R X]
     (method : Method R) (f : R → X → X) (t h : R) (x : X) : X :=
   sorry
-
-/-- The error test of the step size controller: `errNorm.eval cfg.rtol cfg.atol x x' err`, the
-scaled norm of the error `err` of a step from `x` to `x'`. A step is accepted iff it is `≤ 1`.
-The norm is chosen by
-instance search (`ErrorNorm.Default`): at `R^[I]`, on products and nested tensors it is the
-component-wise weighted RMS norm `ErrorNorm.wrms`,
-`√(1/n ∑ᵢ (errᵢ / (atol + rtol * max |xᵢ| |x'ᵢ|))²)`, `n` the number of flat components (`0` if
-`n = 0`), so that step counts match SciPy; on a state without flat storage it is
-`ErrorNorm.normwise`, `rnorm err / (atol + rtol * max (rnorm x) (rnorm x'))`. A different norm is
-attached to a state by a type synonym with its own `RNorm` instance, or passed as `errNorm`. -/
-def errorNorm {R Rs : Type} [RealModelOps R Rs] {X : Type} (cfg : Config R) (x x' err : X)
-    (errNorm : ErrorNorm R X := by exact ErrorNorm.Default.norm) : R :=
-  errNorm.eval cfg.rtol cfg.atol x x' err
 
 /-- Adaptive solve of `x' = f t x`, `x t0 = x0` from `t0` to `t1`; `t1 < t0` integrates backwards.
 Steps have the sign of `t1 - t0`; the bounds below are on `|h|`.
@@ -390,19 +333,8 @@ def solveUntilFinal {R Rs : Type} [RealModelOps R Rs] {X : Type} [AddGroupOps X]
 
 section Calls
 
-/-! `ErrorNorm.Default` at the four state types: `wrms` where the state has flat storage,
-`normwise` otherwise. -/
-
 variable {I J : Type} {nI nJ : ℕ} [IndexType I nI] [IndexType J nJ]
 
-example : (ErrorNorm.Default.norm : ErrorNorm Float (Float^[I])) = ErrorNorm.wrms := by
-  with_reducible_and_instances rfl
-example : (ErrorNorm.Default.norm : ErrorNorm Float (Float^[I] × Float^[J])) = ErrorNorm.wrms := by
-  with_reducible_and_instances rfl
-example : (ErrorNorm.Default.norm : ErrorNorm Float (Float^[I, J])) = ErrorNorm.wrms := by
-  with_reducible_and_instances rfl
-example : (ErrorNorm.Default.norm : ErrorNorm Float (Complex64^[I])) = ErrorNorm.normwise := by
-  with_reducible_and_instances rfl
 example : CopyInto (Float^[I]) := inferInstance
 example : CopyInto (Float^[I] × Float^[J]) := inferInstance
 example : CopyInto (Float^[I, J]) := inferInstance
@@ -572,7 +504,7 @@ GMRES `KrylovConfig.maxIter` (an argument, not a default, so it precedes the def
 -- accepted when the error norm (`ErrorNorm`) is `≤ 1`", and the `κ` field's "in the error norm"
 -- stays.
 
-open SciLeanReborn.ODE (ImplicitMethod ImplicitConfig ImplicitFinalResult ImplicitResult)
+open SciLeanReborn.ODE (ImplicitMethod ImplicitConfig ImplicitFinalResult ImplicitResult ErrorNorm)
 
 /-- The **stage-solver oracle**: a linear solver for `W = M - hγ J` with `J ≈ ∂f/∂x (t, x)` frozen
 at a point `(t, x)`, threading a state `σ` (Jacobian, factorization, preconditioner). The mass

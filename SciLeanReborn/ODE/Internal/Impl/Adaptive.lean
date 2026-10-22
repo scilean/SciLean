@@ -25,7 +25,7 @@ One iteration of `adaptiveLoop` from `(t, x)` with the controller's step size `|
 3. `h = dir · |h|`. If `t + h` reaches or passes `t1` in the direction (`dir · (t + h − t1) ≥ 0`),
    `h = t1 − t` and the step is the last one.
 4. If stage 0 is reused (`c₀ = 0`) and `ks[0]` is stale, `ks[0] := f t x`.
-5. The attempt gives `x'` and the estimate `e`; `err = errorNorm cfg x x' e`.
+5. The attempt gives `x'` and the estimate `e`; `err = wrmsNorm cfg.rtol cfg.atol x x' e`.
 6. Accepted iff `err ≤ 1`. The observer sees `t`, `x` and the stages. `steps + 1`. The new time
    `tNew` is `t1` for the last step and `t + h` otherwise. The event check sees its state, the old
    point `(t, x)`, the new point `(tNew, x')` and the stages of the attempt (so `ks[0] = f t x`
@@ -158,7 +158,7 @@ def adaptiveLoop {s : ℕ} {α σ ε : Type} (f : R → R^[I] → R^[I] → R^[I
         if reuse && !fresh then (evalFirst f t x ks, evals + 1) else (ks, evals)
       let (ks, xNew, err, scratch) := attempt t h x ks arg err scratch
       let evals := evals + attemptEvals
-      let errn : R := errorNorm cfg x xNew err
+      let errn : R := wrmsNorm cfg.rtol cfg.atol x xNew err
       let habs := capStep cfg (rabs h * stepFactor ctl rejected errn)
       if rle errn 1 then
         let acc := record acc t x ks

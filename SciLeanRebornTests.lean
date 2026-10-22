@@ -8,6 +8,7 @@ import SciLeanRebornTests.Quadrature
 import SciLeanRebornTests.Interpolation
 import SciLeanRebornTests.Optimization
 import SciLeanRebornTests.ODE
+import SciLeanRebornTests.ODEGeneral
 import SciLeanRebornTests.FiniteDifferences
 import SciLeanRebornTests.Generalization.Skeleton
 import SciLeanRebornTests.Generalization.Probe

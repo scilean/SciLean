@@ -1,5 +1,6 @@
 module
 
+public import SciLeanReborn.ODE.Basic
 public import SciLeanReborn.ODE.Internal.Impl.Control
 public import SciLeanReborn.LinearAlgebra.Internal.Spec.Scalar
 
@@ -33,12 +34,22 @@ variable {I : Type} {nI : ℕ} [IndexType I nI]
 
 /-- The weighted RMS error norm is nonnegative (`ROps.sqrt` at `ℝ` is `Real.sqrt`, nonnegative
 also for a negative argument). Proof: routine. -/
-theorem errorNorm_nonneg (cfg : Config ℝ) (x x' e : ℝ^[I]) :
-    0 ≤ Impl.ODE.errorNorm cfg x x' e := by
-  unfold Impl.ODE.errorNorm
+theorem wrmsNorm_nonneg (rtol atol : ℝ) (x x' e : ℝ^[I]) :
+    0 ≤ Impl.ODE.wrmsNorm rtol atol x x' e := by
+  unfold Impl.ODE.wrmsNorm
   split
   · exact le_rfl
   · exact Real.sqrt_nonneg _
+
+/-- The public `errorNorm` at `ℝ^[I]` with the default norm is `Impl.ODE.wrmsNorm`. Proof: `rfl`
+(`ErrorNorm.Default` is `ErrorNorm.wrms` there). -/
+theorem errorNorm_eq (cfg : Config ℝ) (x x' e : ℝ^[I]) :
+    errorNorm cfg x x' e = Impl.ODE.wrmsNorm cfg.rtol cfg.atol x x' e := rfl
+
+/-- The default error norm is nonnegative. Proof: routine (`errorNorm_eq`, `wrmsNorm_nonneg`). -/
+theorem errorNorm_nonneg (cfg : Config ℝ) (x x' e : ℝ^[I]) : 0 ≤ errorNorm cfg x x' e := by
+  rw [errorNorm_eq]
+  exact wrmsNorm_nonneg _ _ _ _ _
 
 /-- `capStep` keeps a positive step size positive: it is `habs`, or `min habs cfg.maxStep` with
 `0 < cfg.maxStep`. Proof: routine (`rlt_real`, `rmin_real`). -/
@@ -72,9 +83,9 @@ theorem initialStep_pos (f : ℝ → ℝ^[I] → ℝ^[I] → ℝ^[I]) (cfg : Con
   refine capStep_pos cfg _ ?_
   simp only [rmin_real, rabs_real]
   -- the first guess `h0`
-  have h0pos : 0 < min (if rlt (Impl.ODE.errorNorm cfg x0 x0 x0) (1e-5 : ℝ) ||
-        rlt (Impl.ODE.errorNorm cfg x0 x0 f0) (1e-5 : ℝ) then (1e-6 : ℝ)
-      else (0.01 : ℝ) * Impl.ODE.errorNorm cfg x0 x0 x0 / Impl.ODE.errorNorm cfg x0 x0 f0)
+  have h0pos : 0 < min (if rlt (Impl.ODE.wrmsNorm cfg.rtol cfg.atol x0 x0 x0) (1e-5 : ℝ) ||
+        rlt (Impl.ODE.wrmsNorm cfg.rtol cfg.atol x0 x0 f0) (1e-5 : ℝ) then (1e-6 : ℝ)
+      else (0.01 : ℝ) * Impl.ODE.wrmsNorm cfg.rtol cfg.atol x0 x0 x0 / Impl.ODE.wrmsNorm cfg.rtol cfg.atol x0 x0 f0)
       |t1 - t0| := by
     refine lt_min ?_ hspan
     split_ifs with hc
@@ -82,14 +93,14 @@ theorem initialStep_pos (f : ℝ → ℝ^[I] → ℝ^[I] → ℝ^[I]) (cfg : Con
     · simp only [Bool.or_eq_true, rlt_real, decide_eq_true_eq, not_or, not_lt] at hc
       have := lt_of_lt_of_le (by norm_num : (0 : ℝ) < 1e-5) hc.2
       exact div_pos (mul_pos (by norm_num) (lt_of_lt_of_le (by norm_num) hc.1)) this
-  generalize min (if rlt (Impl.ODE.errorNorm cfg x0 x0 x0) (1e-5 : ℝ) ||
-        rlt (Impl.ODE.errorNorm cfg x0 x0 f0) (1e-5 : ℝ) then (1e-6 : ℝ)
-      else (0.01 : ℝ) * Impl.ODE.errorNorm cfg x0 x0 x0 / Impl.ODE.errorNorm cfg x0 x0 f0)
+  generalize min (if rlt (Impl.ODE.wrmsNorm cfg.rtol cfg.atol x0 x0 x0) (1e-5 : ℝ) ||
+        rlt (Impl.ODE.wrmsNorm cfg.rtol cfg.atol x0 x0 f0) (1e-5 : ℝ) then (1e-6 : ℝ)
+      else (0.01 : ℝ) * Impl.ODE.wrmsNorm cfg.rtol cfg.atol x0 x0 x0 / Impl.ODE.wrmsNorm cfg.rtol cfg.atol x0 x0 f0)
       |t1 - t0| = h0 at h0pos ⊢
   refine lt_min (lt_min (mul_pos (by norm_num) h0pos) ?_) hspan
-  have hd1 := errorNorm_nonneg cfg x0 x0 f0
-  have hd2 : ∀ e : ℝ^[I], 0 ≤ Impl.ODE.errorNorm cfg x0 x0 e / h0 :=
-    fun e => div_nonneg (errorNorm_nonneg cfg x0 x0 e) h0pos.le
+  have hd1 := wrmsNorm_nonneg cfg.rtol cfg.atol x0 x0 f0
+  have hd2 : ∀ e : ℝ^[I], 0 ≤ Impl.ODE.wrmsNorm cfg.rtol cfg.atol x0 x0 e / h0 :=
+    fun e => div_nonneg (wrmsNorm_nonneg cfg.rtol cfg.atol x0 x0 e) h0pos.le
   split_ifs with hc
   · rw [rmax_real]
     exact lt_max_of_lt_left (by norm_num)
