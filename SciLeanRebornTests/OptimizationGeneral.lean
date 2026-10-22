@@ -1,12 +1,14 @@
 import SciLeanReborn
 import SciLeanReborn.Examples
+import SciLeanRebornTests.Check
 
 /-!
 # Optimization on a general point type `X` (generalization plan, Phase 6)
 
 Call shapes of `Optim.minimize`, which takes `{X} [AddGroupOps X] [SMul R X] [Axpy R X] [Inner R X]
 [RNorm X R]` and the oracle `fg : X → R × X`, and of `Optim.minimizeBFGS`, which stays at `R^[I]`.
-The `example`s only have to elaborate; the iterates are tested in `Optimization.lean`.
+The `example`s only have to elaborate; the iterates at `Float^[n]` are tested in
+`Optimization.lean`.
 
 * `Float^[2]`: the Rosenbrock calls of `Examples` and of the tests (`testGradientDescent`,
   `testBFGS`, `testLBFGS`) with `.gradientDescent` (`.fixed`, `.backtracking`) and `.lbfgs`, the
@@ -16,6 +18,39 @@ The `example`s only have to elaborate; the iterates are tested in `Optimization.
 * unchanged: `minimizeNewton` and `nelderMead` at `R^[I]`, `minimize1D` and `goldenSection` at `R`.
 
 The Spec statements of `Optimization/Spec.lean` stay at `ℝ^[I]` (`Optimization.lean`).
+
+`run` (called from `Main.lean`) tests `minimize` at states that are not `Float^[n]`. The methods are
+gradient descent and L-BFGS with memory 0, 1, 5 and 10, each with the line searches `.fixed 0.1`,
+`.backtracking` and `.strongWolfe` (15 methods), from the origin, with `gtol = 1e-10`:
+
+* **A product state `Float^[3] × Float^[2]`** against its flat twin at `Float^[5]` (components
+  `u₀ u₁ u₂ w₀ w₁`, the order of the flat representation). Two quadratics `½ (v - c)ᵀ Q (v - c)`:
+  the uncoupled one of the skeleton (`Q = diag (1, 1, 1, 4, 4)`, gradient `(u - a, 4 (w - b))`) and
+  a coupled one (`Q` symmetric, diagonally dominant, with entries between `u` and `w`, so that the
+  L-BFGS pairs are not those of the coordinates). The product oracle calls the flat one on `flat p`,
+  so both oracles are bitwise the same function. Asserted: same `status` (`.converged`),
+  `iterations` and `evals`; `x` within `1e-9` and `f` within `1e-12` of the flat run;
+  convergence to the closed-form minimizer `c` within `1e-8`; `lbfgs 0` equals `gradientDescent`
+  bitwise (`x`, `f`, `status`, `iterations`, `evals`) for each line search; the default `minimize`
+  (`.lbfgs 10 .strongWolfe`, `gtol = 1e-8`) converges to `c` within `1e-6`. **Bitwise or not:** the
+  product's `inner` is `⟪u, u⟫ + ⟪w, w⟫` and its `rnorm` is `√(‖u‖² + ‖w‖²)`, while the flat ones
+  sum all five components in one pass, so the two differ in the last bit in general (the test
+  records `(1e8, 1, 1, 1, 1)`: `10000000000000002` against `10000000000000000`). On these 30 runs
+  all iterates nevertheless agree bitwise (measured: 30 of 30 bitwise equal in `x` and `f`), because
+  no decision of the line searches or of the stopping tests falls within the rounding difference;
+  the asserted tolerances are those a different sum order could use.
+* **A nested tensor `Float^[2, 3]`**, `f X = ½ ‖A X - B‖²_F`, `∇f X = Aᵀ (A X - B)` with
+  `A = [[2, 1], [-1, 3]]` (smallest eigenvalue of `Aᵀ A` about `4.8`) and `B = A X*`, against
+  `Float^[6]` (component `3 i + j`): the same assertions as above (counts, `x`, `f`, the minimizer
+  `X*` within `1e-8`); measured: 15 of 15 runs bitwise equal.
+* **`Complex64^[3]` over `Float`**, the real inner product `Re⟪·, ·⟫` of the Hermitian one:
+  `f z = ½ Re⟪z, H z⟫ - Re⟪b, z⟫` for a Hermitian positive definite `H` with `b = H z*`, gradient
+  `H z - b`. Asserted: all 15 methods converge with `gtol = 1e-6` to `z*` within `1e-6` (the
+  smallest eigenvalue of `H` is `≥ 1.5`), `f` within `1e-10` of `f z*`, and `f = f x`. The value
+  `f z* ≈ -9` limits the progress of a line search to decreases of `f` of order `1e-15`, so `gtol`
+  cannot be much below `1e-7` (`cfgC`): with the default `gtol = 1e-8` the default `minimize`
+  reaches `z*` to printing precision but stops with `.lineSearchFailed`, which the test accepts
+  (as well as `.converged`) and records.
 -/
 
 namespace SciLeanRebornTests.OptimizationGeneral
@@ -92,5 +127,275 @@ example : Result Float Float :=
   minimize1D (fun x : Float => (x - 1) * (x - 1) + Float.sin x) 0 3
 example : Result Float Float :=
   goldenSection (fun x : Float => (x - 1) * (x - 1)) 0 3
+
+
+/-! ## Run-time tests -/
+
+section Run
+
+/-- The product state: `u : Float^[3]` and `w : Float^[2]`. -/
+abbrev PState := Float^[3] × Float^[2]
+
+/-- Its flat twin, components `u₀ u₁ u₂ w₀ w₁` (the order of the flat representation of the
+product). -/
+abbrev FState := Float^[5]
+
+/-- The flat form of a product state. -/
+def flat (x : PState) : FState :=
+  Tensor.ofFn fun i : Fin 5 =>
+    if h : i.val < 3 then x.1[(⟨i.val, h⟩ : Fin 3)] else x.2[(⟨i.val - 3, by omega⟩ : Fin 2)]
+
+/-- The product form of a flat state. -/
+def unflat (u : FState) : PState :=
+  (Tensor.ofFn fun k : Fin 3 => u[(⟨k.val, by omega⟩ : Fin 5)],
+    Tensor.ofFn fun k : Fin 2 => u[(⟨k.val + 3, by omega⟩ : Fin 5)])
+
+/-- The Hessian of the uncoupled quadratic `½ ‖u - a‖² + 2 ‖w - b‖²` (the one of `quadFG`; the
+gradient of the second part is `4 (w - b)`): `diag (1, 1, 1, 4, 4)`. -/
+def qDiag (i j : Fin 5) : Float :=
+  if i == j then (if i.val < 3 then 1 else 4) else 0
+
+/-- The Hessian of the coupled quadratic: a symmetric, diagonally dominant (so positive definite)
+matrix with the diagonal `2 + i`, `0.5` on the two neighbouring diagonals (which couples `u₂` with
+`w₀`) and `0.3` between `u₀` and `w₁`. -/
+def qCoupled (i j : Fin 5) : Float :=
+  if i == j then 2 + i.val.toFloat
+  else if i.val + 1 == j.val || j.val + 1 == i.val then 0.5
+  else if (i.val == 0 && j.val == 4) || (i.val == 4 && j.val == 0) then 0.3 else 0
+
+/-- The minimizer of the quadratics (`u = a`, `w = b`), flat. -/
+def cStar : FState := ⊞[1.0, -2.0, 0.5, 3.0, -1.0]
+
+/-- The oracle `(f, ∇f)` of `½ (v - c)ᵀ Q (v - c)` at the flat state. -/
+def quadF (Q : Fin 5 → Fin 5 → Float) (v : FState) : Float × FState :=
+  let r : FState := Tensor.ofFn fun i : Fin 5 => v[i] - cStar[i]
+  let g : FState := Tensor.ofFn fun i : Fin 5 =>
+    (List.finRange 5).foldl (fun acc j => acc + Q i j * r[j]) 0
+  (0.5 * Inner.inner Float r g, g)
+
+/-- The same at the product state: the same arithmetic on the same components, so the oracles agree
+bitwise and the runs can differ only through `inner`, `rnorm` (which sum `u` and `w` separately) and
+the line searches' decisions that depend on them. -/
+def quadP (Q : Fin 5 → Fin 5 → Float) (p : PState) : Float × PState :=
+  let r := quadF Q (flat p)
+  (r.1, unflat r.2)
+
+/-- The largest absolute difference of a product state and a flat state. -/
+def distPF (a : PState) (b : FState) : Float :=
+  (List.finRange 5).foldl (fun m i => max m ((flat a)[i] - b[i]).abs) 0
+
+/-- The line searches of the tests (`fixed` with a step small enough for the quadratics). -/
+def lineSearches : List (String × LineSearch Float) :=
+  [("fixed 0.1", .fixed 0.1), ("backtracking", .backtracking), ("strongWolfe", .strongWolfe)]
+
+/-- Gradient descent and L-BFGS with memory 0, 1, 5, 10, each with the three line searches. -/
+def methods : List (String × Method Float) :=
+  lineSearches.map (fun (n, ls) => (s!"gd {n}", Method.gradientDescent ls)) ++
+  lineSearches.flatMap fun (n, ls) =>
+    [0, 1, 5, 10].map fun m => (s!"lbfgs {m} {n}", Method.lbfgs m ls)
+
+/-- The tolerances of the quadratic runs. -/
+def cfgQ : Config Float := { gtol := 1e-10, maxIter := 5000 }
+
+/-- The product runs against the flat twin. -/
+def testProduct : IO Unit := do
+  let mut bitwise := 0
+  let mut total := 0
+  let mut worst : Float := 0
+  let x0F : FState := 0
+  let x0P : PState := unflat x0F
+  for (qname, Q) in [("uncoupled", qDiag), ("coupled", qCoupled)] do
+    for (name, m) in methods do
+      let rp := minimize (quadP Q) x0P m cfgQ
+      let rf := minimize (quadF Q) x0F m cfgQ
+      let tag := s!"product {qname} {name}"
+      expect s!"{tag} status" (rp.status == rf.status && rp.status == .converged)
+      expect s!"{tag} iterations" (rp.iterations == rf.iterations)
+        s!"{rp.iterations} vs {rf.iterations}"
+      expect s!"{tag} evals" (rp.evals == rf.evals) s!"{rp.evals} vs {rf.evals}"
+      let dx := distPF rp.x rf.x
+      expect s!"{tag} x vs flat" (dx ≤ 1e-9) s!"{dx}"
+      expect s!"{tag} f vs flat" ((rp.f - rf.f).abs ≤ 1e-12) s!"{rp.f} vs {rf.f}"
+      -- the closed-form minimizer: `‖g‖ ≤ 1e-10` and the smallest eigenvalue of `Q` is `≥ 1`
+      expect s!"{tag} minimizer" (distPF rp.x cStar ≤ 1e-8) s!"{distPF rp.x cStar}"
+      total := total + 1
+      worst := max worst dx
+      if dx == 0 && rp.f == rf.f then bitwise := bitwise + 1
+  IO.println s!"product vs flat: {total} runs, same counts; {bitwise} bitwise equal in x and f, \
+    largest difference in x {worst}"
+  -- the two summation orders: the product's `inner` is `⟪u, u⟫ + ⟪w, w⟫`, the flat one a single sum
+  let sample : FState := ⊞[1.0e8, 1.0, 1.0, 1.0, 1.0]
+  let ip := Inner.inner Float (unflat sample) (unflat sample)
+  let ifl := Inner.inner Float sample sample
+  expect "product inner = inner u + inner w"
+    (ip == Inner.inner Float (unflat sample).1 (unflat sample).1 +
+      Inner.inner Float (unflat sample).2 (unflat sample).2)
+  expect "product inner vs flat" ((ip - ifl).abs ≤ 4) s!"{ip} vs {ifl}"
+  IO.println s!"product inner vs flat on a sample: {ip} vs {ifl}, bitwise equal {ip == ifl}"
+  -- memory 0 is gradient descent, bitwise
+  for (qname, Q) in [("uncoupled", qDiag), ("coupled", qCoupled)] do
+    for (n, ls) in lineSearches do
+      let a := minimize (quadP Q) x0P (.lbfgs 0 ls) cfgQ
+      let b := minimize (quadP Q) x0P (.gradientDescent ls) cfgQ
+      expect s!"product {qname} lbfgs 0 {n} = gradient descent"
+        (distPF a.x (flat b.x) == 0 && a.f == b.f && a.status == b.status &&
+          a.iterations == b.iterations && a.evals == b.evals)
+  -- the defaults (`.lbfgs 10 .strongWolfe`, `gtol = 1e-8`)
+  for (qname, Q) in [("uncoupled", qDiag), ("coupled", qCoupled)] do
+    let r := minimize (quadP Q) x0P
+    expect s!"product {qname} default status" (r.status == .converged)
+    expect s!"product {qname} default minimizer" (distPF r.x cStar ≤ 1e-6) s!"{distPF r.x cStar}"
+    IO.println s!"product {qname} default: {r.iterations} iterations, {r.evals} evals"
+
+/-- The nested state `X : Float^[2, 3]` and its flat twin, component `3 i + j`. -/
+abbrev NState := Float^[2, 3]
+
+/-- The matrix `A = [[2, 1], [-1, 3]]` of `½ ‖A X - B‖²_F`. -/
+def nA (i k : Fin 2) : Float :=
+  if i.val == 0 then (if k.val == 0 then 2 else 1) else (if k.val == 0 then -1 else 3)
+
+/-- The minimizer `X*`. -/
+def nStar : NState :=
+  Tensor.ofFn fun ij : Fin 2 × Fin 3 => 1.0 + 0.5 * ij.1.val.toFloat - 0.25 * ij.2.val.toFloat
+
+/-- The flat form of a nested state. -/
+def flatN (x : NState) : Float^[6] :=
+  Tensor.ofFn fun c : Fin 6 =>
+    x[((⟨c.val / 3, by omega⟩ : Fin 2), (⟨c.val % 3, by omega⟩ : Fin 3))]
+
+/-- The nested state of a flat one. -/
+def unflatN (u : Float^[6]) : NState :=
+  Tensor.ofFn fun ij : Fin 2 × Fin 3 => u[(⟨3 * ij.1.val + ij.2.val, by omega⟩ : Fin 6)]
+
+/-- `B = A X*`. -/
+def nB : NState :=
+  Tensor.ofFn fun ij : Fin 2 × Fin 3 =>
+    nA ij.1 0 * nStar[((0 : Fin 2), ij.2)] + nA ij.1 1 * nStar[((1 : Fin 2), ij.2)]
+
+/-- The oracle of `f X = ½ ‖A X - B‖²_F`, `∇f X = Aᵀ (A X - B)`. -/
+def nFG (x : NState) : Float × NState :=
+  let r : NState := Tensor.ofFn fun ij : Fin 2 × Fin 3 =>
+    nA ij.1 0 * x[((0 : Fin 2), ij.2)] + nA ij.1 1 * x[((1 : Fin 2), ij.2)] - nB[ij]
+  let g : NState := Tensor.ofFn fun ij : Fin 2 × Fin 3 =>
+    nA 0 ij.1 * r[((0 : Fin 2), ij.2)] + nA 1 ij.1 * r[((1 : Fin 2), ij.2)]
+  (0.5 * Inner.inner Float r r, g)
+
+/-- The flat twin, the same arithmetic on the component `3 i + j`. -/
+def nFGF (u : Float^[6]) : Float × Float^[6] :=
+  let at_ (c : Fin 6) (k : Fin 2) : Fin 6 := ⟨3 * k.val + c.val % 3, by omega⟩
+  let row (c : Fin 6) : Fin 2 := ⟨c.val / 3, by omega⟩
+  let r : Float^[6] := Tensor.ofFn fun c : Fin 6 =>
+    nA (row c) 0 * u[at_ c 0] + nA (row c) 1 * u[at_ c 1] - (flatN nB)[c]
+  let g : Float^[6] := Tensor.ofFn fun c : Fin 6 =>
+    nA 0 (row c) * r[at_ c 0] + nA 1 (row c) * r[at_ c 1]
+  (0.5 * Inner.inner Float r r, g)
+
+/-- The largest absolute difference of a nested state and a flat state. -/
+def distNF (a : NState) (b : Float^[6]) : Float :=
+  (List.finRange 6).foldl (fun m i => max m ((flatN a)[i] - b[i]).abs) 0
+
+/-- The nested runs against the flat twin, and against the closed-form minimizer `X*`. -/
+def testNested : IO Unit := do
+  let mut bitwise := 0
+  let mut total := 0
+  let mut worst : Float := 0
+  let x0F : Float^[6] := 0
+  let x0N : NState := unflatN x0F
+  for (name, m) in methods do
+    let rn := minimize nFG x0N m cfgQ
+    let rf := minimize nFGF x0F m cfgQ
+    let tag := s!"nested {name}"
+    expect s!"{tag} status" (rn.status == rf.status && rn.status == .converged)
+    expect s!"{tag} iterations" (rn.iterations == rf.iterations)
+      s!"{rn.iterations} vs {rf.iterations}"
+    expect s!"{tag} evals" (rn.evals == rf.evals) s!"{rn.evals} vs {rf.evals}"
+    let dx := distNF rn.x rf.x
+    expect s!"{tag} x vs flat" (dx ≤ 1e-9) s!"{dx}"
+    expect s!"{tag} f vs flat" ((rn.f - rf.f).abs ≤ 1e-12) s!"{rn.f} vs {rf.f}"
+    -- the Hessian `Aᵀ A` has the smallest eigenvalue `≈ 4.8`
+    expect s!"{tag} minimizer" (distNF rn.x (flatN nStar) ≤ 1e-8) s!"{distNF rn.x (flatN nStar)}"
+    total := total + 1
+    worst := max worst dx
+    if dx == 0 && rn.f == rf.f then bitwise := bitwise + 1
+  IO.println s!"nested vs flat: {total} runs, same counts; {bitwise} bitwise equal in x and f, \
+    largest difference in x {worst}"
+
+/-- The complex state `z : Complex64^[3]`. -/
+abbrev CState := Complex64^[3]
+
+/-- The real and imaginary part of the entry `Hᵢⱼ` of the Hermitian matrix `H` (diagonal `3, 4, 5`,
+`H₀₁ = 1 + 0.5 i`, `H₀₂ = 0.2 - 0.3 i`, `H₁₂ = -0.5 + 0.25 i`; diagonally dominant, so positive
+definite). -/
+def hEntry (i j : Fin 3) : Float × Float :=
+  let up (i j : Fin 3) : Float × Float :=
+    match i.val, j.val with
+    | 0, 1 => (1, 0.5)
+    | 0, 2 => (0.2, -0.3)
+    | _, _ => (-0.5, 0.25)
+  if i == j then (3 + i.val.toFloat, 0)
+  else if i.val < j.val then up i j
+  else ((up j i).1, -(up j i).2)
+
+/-- `H z`. -/
+def hMul (z : CState) : CState :=
+  Tensor.ofFn fun i : Fin 3 =>
+    (⟨(List.finRange 3).foldl
+        (fun acc j => acc + (hEntry i j).1 * z[j].re - (hEntry i j).2 * z[j].im) 0,
+      (List.finRange 3).foldl
+        (fun acc j => acc + (hEntry i j).1 * z[j].im + (hEntry i j).2 * z[j].re) 0⟩ : Complex64)
+
+/-- The minimizer `z*`. -/
+def zStar : CState :=
+  Tensor.ofFn fun k : Fin 3 =>
+    (⟨1.0 - 0.5 * k.val.toFloat, 0.25 + 0.75 * k.val.toFloat⟩ : Complex64)
+
+/-- `b = H z*`. -/
+def bVec : CState := hMul zStar
+
+/-- The oracle of `f z = ½ Re⟪z, H z⟫ - Re⟪b, z⟫` for the real inner product of `Complex64^[3]` over
+`Float` (`Re` of the Hermitian one): the gradient is `H z - b` since `H` is Hermitian. -/
+def cFG (z : CState) : Float × CState :=
+  let hz := hMul z
+  (0.5 * Inner.inner Float z hz - Inner.inner Float bVec z,
+    Tensor.ofFn fun k : Fin 3 => (⟨hz[k].re - bVec[k].re, hz[k].im - bVec[k].im⟩ : Complex64))
+
+/-- The largest absolute difference of the real and imaginary parts of two complex states. -/
+def distC (a b : CState) : Float :=
+  (List.finRange 3).foldl (fun m k => max m (max (a[k].re - b[k].re).abs (a[k].im - b[k].im).abs)) 0
+
+/-- The tolerances of the complex runs. The value at the minimizer is `f* = -½ Re⟪b, z*⟫ ≈ -9`, so
+a decrease of `f` below `1e-15` is not visible and a line search cannot make progress once
+`‖∇f‖² / λ` is of that order (`‖∇f‖ ≈ 1e-7`): `gtol` is `1e-6`. -/
+def cfgC : Config Float := { gtol := 1e-6, maxIter := 5000 }
+
+/-- The complex runs against the closed-form minimizer. -/
+def testComplex : IO Unit := do
+  let z0 : CState := 0
+  let fStar := cFG zStar
+  expect "complex gradient at z* is zero" (distC (cFG zStar).2 0 ≤ 1e-14)
+  for (name, m) in methods do
+    let r := minimize cFG z0 m cfgC
+    let tag := s!"complex {name}"
+    expect s!"{tag} status" (r.status == .converged)
+    -- `‖∇f‖ ≤ 1e-6` and the smallest eigenvalue of `H` is `≥ 1.5`
+    expect s!"{tag} minimizer" (distC r.x zStar ≤ 1e-6) s!"{distC r.x zStar}"
+    expect s!"{tag} f" ((r.f - fStar.1).abs ≤ 1e-10) s!"{r.f} vs {fStar.1}"
+    expect s!"{tag} f = f x" (r.f == (cFG r.x).1)
+  let r := minimize cFG z0
+  -- the default `gtol = 1e-8` is below the floor `f*` imposes (see `cfgC`): the line search can
+  -- fail at the minimizer
+  expect "complex default status" (r.status == .converged || r.status == .lineSearchFailed)
+    s!"{repr r.status}"
+  expect "complex default minimizer" (distC r.x zStar ≤ 1e-6) s!"{distC r.x zStar}"
+  IO.println s!"complex default: {r.iterations} iterations, {r.evals} evals, \
+    status {repr r.status}, |x - z*| {distC r.x zStar}, f - f* {r.f - fStar.1}"
+
+/-- All run-time tests of this module. -/
+def run : IO Unit := do
+  testProduct
+  testNested
+  testComplex
+
+end Run
 
 end SciLeanRebornTests.OptimizationGeneral

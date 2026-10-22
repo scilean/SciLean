@@ -1049,6 +1049,21 @@ compile unchanged and the s1 record passes; `optim.gd`, `optim.lbfgs` and `optim
 the s5 times (0.0113, 0.226, 23.3 ms). Skeleton deletion itself is left to the end of the phase
 (`Instances` stays until then).
 
+### Phase 6 s8: run-time tests at a product, a nested tensor and `Complex64^[I]`
+
+`SciLeanRebornTests/OptimizationGeneral.lean` has `run` (called from `Main.lean`); its module
+docstring lists the tests. Gradient descent and L-BFGS (memory 0, 1, 5, 10) with `.fixed 0.1`,
+`.backtracking` and `.strongWolfe` on two quadratics at `Float^[3] × Float^[2]` (uncoupled and
+coupled) against the flat twin `Float^[5]`, on `½ ‖A X - B‖²_F` at `Float^[2, 3]` against
+`Float^[6]`, and on a Hermitian quadratic at `Complex64^[3]` over `Float` against its closed-form
+minimizer. Findings: the counts agree and in fact all 30 product and 15 nested runs are bitwise
+equal to the flat ones, although the sum orders differ (the product's `inner` is the sum of the
+component products: `(1e8, 1, 1, 1, 1)` gives `...002` against `...000`); `lbfgs 0` equals
+`gradientDescent` bitwise on the product; at `Complex64^[3]` the value `f z* ≈ -9` makes the line
+search stall once the decrease of `f` is below `1e-15` (`‖∇f‖` about `1e-7`), so the default
+`gtol = 1e-8` ends in `.lineSearchFailed` at the minimizer (to printing precision), and the tests
+use `gtol = 1e-6` and accept both statuses for the default.
+
 ## Phase 7: Examples, documentation, benchmarks, downstream notes
 
 - Documentation leftovers of Phase 3 (public files, so a `decision` for the documentation pass):
