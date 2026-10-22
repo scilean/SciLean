@@ -62,6 +62,11 @@ abstractions are superseded).
 
 ## Status
 
+**Complex scope.** Complex `K` is implemented and tested (CG, GMRES, Arnoldi, the Schrödinger example),
+but every Spec is at `K := ℝ`, so complex Krylov is tested, not proved. Ritz values are real only and
+Lanczos is real only: complex Ritz values and complex Lanczos are not offered. This is a recorded scope
+decision.
+
 The thin public API is in place (PR #2: root finding, quadrature, interpolation, optimization).
 The fill plan completes it: Phase 0 the layout, Phases 1–4 the four areas,
 Phase 5 the ODE public API skeleton. Phase 1 is done: root finding (`bisection`, `brent`,

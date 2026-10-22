@@ -9,6 +9,21 @@ Written 2026-10-21, after the port to NumLean `2be7e9c` (`66d6471`, the `Buffer`
 `master`. The stiff ODE plan (`scilean_reborn_stiff_plan.md`) was **paused after its Phase 1** and
 is ready to resume on the generalized API. **The plan is done (Phases 1–7).**
 
+**Complex scope (owner, 2026-10-22).** Complex `K` is implemented and tested (CG, GMRES, Arnoldi, the
+Schrödinger example), but every Spec is at `K := ℝ`: complex Krylov is tested, not proved. Ritz values are
+real only and Lanczos is real only; complex Ritz values and complex Lanczos are not offered. This is a
+recorded scope decision.
+
+**State after the PR 16 review (round 1, 2026-10-22).** Settled 11 records the decisions. Shared binders
+are in `variable` lines, one `section` per binder set (public, `*Spec.lean` and `Internal/` files). The
+local classes `LawfulRNorm` and `LawfulRNormInner` (`GAP(N24)`, `SciLeanReborn/Basic.lean`, instances in
+`LinearAlgebra/Internal/Spec/Norm.lean`) replace the hypotheses `hadd`/`hsmul`/`hcont`/`hnorm`. The Specs
+use three levels of instance arguments for `X`, tabulated in the module docstring of `Basic.lean`. The
+low-priority `ErrorNorm.Default` instance from `normwise` is deleted: states without flat storage pass
+`ErrorNorm.normwise`. The dead fields `LinearAlgebra.Config.rtol`/`atol` are deleted. `design.md` §3, N22
+and N24 and the downstream notes are updated; N20, N23, N25, N27 and naming `K` at Krylov calls go to the
+next NumLean gap sweep.
+
 **State after Phase 7 (done).** Examples: `SciLeanReborn/ExamplesGeneral.lean` (a staggered-grid acoustic
 model with the product state `(u, p)` through the explicit ODE solver and GMRES, s3; a complex Schrödinger
 model by `ODE.solve` and a Crank–Nicolson step by `gmres (K := Complex64)`, s4), with run-time tests. The
@@ -1421,10 +1436,21 @@ p.eval a b - ∫ x in a..b, p.eval x| ≤ C * δ`) are unchanged**, as are `Rule
 `Rule.gaussLegendre_nodes_weights`. What changed is the value type: `Rule.apply` and `Rule.composite` take
 any `Y` with `[AddGroupOps Y] [SMul R Y]` (they had `[ValueSpace Y R]`), `integrate`/`integrateOn` add
 `[RNorm Y R]`, and `Rule.apply_eq` / `Rule.composite_eq` are at `{Y : Type} [AddCommGroup Y] [Module ℝ Y]`
-(they were at `ℝ^[J]`); the error theorems carry `rnorm` with `hadd`, `hsmul`, `hcont` as hypotheses
-(`Rule.gaussLegendre_composite_error_le`, `Rule.trapezoid_composite_error_le`). For LeanFEM's scalar
+(they were at `ℝ^[J]`); the error theorems carry `rnorm` with `[LawfulRNorm Y]` as an instance argument
+instead of `hadd`, `hsmul`, `hcont` (`Rule.gaussLegendre_composite_error_le`,
+`Rule.trapezoid_composite_error_le`). For LeanFEM's scalar
 integrands (`Y := ℝ`, `Float`) every call elaborates as before; a `ValueSpace` instance argument is gone
 from any signature it wrote.
+
+*Breaking changes (complete list, PR 16 review included).*
+- `ValueSpace` is removed (mixins instead).
+- `minimize` `.bfgs` becomes the entry point `minimizeBFGS` at `R^[I]`.
+- `KrylovConfig.maxIter` has no default (`KrylovConfig.ofDim n`); `NewtonKrylov.Config.ofDim n`.
+- `NewtonKrylov.Config.innerMaxIter = 0` now means no inner iterations (it fails) instead of `10 n`.
+- `LinearAlgebra.Config.rtol`/`atol` are deleted (`Config` has `maxIter` and `tol`; Krylov tolerances are in `KrylovConfig`).
+- No default error norm for states without flat storage (`Complex64^[I]`): pass `errNorm := ErrorNorm.normwise`.
+- The quadrature error bounds take `[LawfulRNorm Y]` instead of `hadd`/`hsmul`/`hcont`; the Newton–Krylov and `minimize_converged` theorems take `[LawfulRNormInner ℝ X]` instead of `hnorm`.
+- The implicit-argument order of the public declarations changed with the `variable` layout (affects only `@`-explicit calls).
 
 *`ValueSpace` is deleted* (generalization Phase 1): LeanFEM code that named `ValueSpace Y R` writes the
 mixins it uses instead (`AddGroupOps Y`, `SMul R Y`, `RNorm Y R`).
