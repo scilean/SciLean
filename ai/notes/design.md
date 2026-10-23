@@ -140,11 +140,28 @@ SciLeanTests/   compile-time tests (one module per area), Main.lean (run-time), 
 ### 2.2 Statement categories per topic (convention, 2026-10-22)
 
 Agreed with the owner on 2026-10-22; the Quadrature `Composite` topic is laid out this way as the
-pilot (Phase 1 of the slice plan). The first use is a vertical slice on one topic, composite
+pilot. The pilot is done (Phases 1–2 of the slice plan: all six categories plus the problem's
+sensitivity, everything proved); its report is in `## Report` of `ai/notes/quadrature_slice_plan.md`.
+The first use is a vertical slice on one topic, composite
 fixed-rule quadrature (`composite` of a `Rule` on `m` subintervals, rules as data with an "exact up
 to degree d" hypothesis; adaptive integration and Gauss–Legendre node computation are out of
 scope). Other topics adopt the layout only after the slice has been reviewed, and then one topic at
 a time, never as a repository-wide reorganization.
+
+Established by the pilot:
+
+- The problem's sensitivity is an area-level file (`Quadrature/IntegralSensitivity.lean`), cited by
+  `CompositeStability`.
+- The rounding proofs are in `Internal/Spec/<Topic>Rounding.lean`; in the pilot they were 1443 lines
+  (+65 for the N28 class) against 187 public lines.
+- Rounding statements need a finiteness hypothesis on intermediate values (`Rule.CompositeFinite`),
+  because NumLean's model does not propagate finiteness through `/` or a user function, plus
+  smallness hypotheses (`gamma` validity, `η ≤ u`).
+- The exact-arithmetic corollary of the rounding bound (`Rule.composite_rounding_eq_of_exact`) needs
+  hypotheses that the Spec statement does not, so the ℝ Spec is not subsumed.
+- The cross-category headline (convergence + rule data + rounding) is in `<Topic>Rounding`.
+- Category files also hold the definitions their statements use (`Rule.ExactToDegree`, `Rule.toReal`,
+  `Rule.CompositeFinite`).
 
 Per topic, next to `Topic.lean` (the API) and `TopicSpec.lean`, the statements are split by kind
 into separate public files, each created only when the topic has such statements:

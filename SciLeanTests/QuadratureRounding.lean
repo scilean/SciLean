@@ -32,7 +32,8 @@ The grid finiteness (`Rule.CompositeFinite`) is checked by computing `ROps.isFin
 `(m : Float)`, `2`, of `a_k + b_k`, `b_k - a_k` and every evaluation point, for every panel, and the
 result is checked finite. For the polynomial cases with an exact rule (the trapezoid, and the
 Gauss–Legendre rule with a tiny `δ`) the bound is pure rounding plus a tiny rule-data term, so it
-is also checked not to be vacuous: below `1e-10` for `m ≤ 100` (it grows linearly in `m`, as
+is also checked not to be vacuous: below `1e-10` for the trapezoid polynomial and `1e-8` for the
+Gauss–Legendre polynomial, for `m ≤ 100` (it grows linearly in `m`, as
 `m u A W G`, and is `3e-10` at `m = 1000`).
 
 Observed error / bound (printed by the test under `rounding …`; `m = 1, 10, 100, 1000`):

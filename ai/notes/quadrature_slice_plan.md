@@ -184,12 +184,12 @@ the grid, and holds with `L = 0` at `Ex = 0`). The `Float` tests take `u = 2^-53
 assumption; the Gauss–Legendre 5 rule data `δ` is measured against the NumPy values plus a margin.
 The non-vacuity caps are `1e-10` (trapezoid polynomial) and `1e-8` (Gauss–Legendre polynomial), for
 `m ≤ 100` only, since the bound grows linearly in `m`; the module docstring of
-`SciLeanTests/QuadratureRounding.lean` still says `1e-10` for both (to fix).
+`SciLeanTests/QuadratureRounding.lean` now names both caps (fixed in Phase 3).
 For the Phase 3 report: the rounding proofs are 1443 lines against 187 public lines; at `u = η = 0`
 the bound again gives `CompositeSpec` (`Rule.composite_rounding_eq_of_exact`), so that corollary
 and `Rule.composite_eq` duplicate each other by design (rule 3); the one NumLean gap found is N28.
 
-## Phase 3: Report
+## Phase 3: Report [done]
 
 - A section `## Report` in this note: files and line counts per category, what went well and what
   did not (statements that did not fit a category, duplication between Spec and Rounding at
