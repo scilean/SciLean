@@ -36,7 +36,9 @@ clean specification.
   - `<Area>/Types.lean`: the shared structures (`Config`, `Status`, `Result`, factorizations).
   - `<Area>/Basic.lean` and `<Area>/Spec.lean`: the entry points, and the statements about them
     (what they compute, what they guarantee). A large area has one pair per topic instead:
-    `LinearAlgebra/Direct.lean` and `LinearAlgebra/DirectSpec.lean`, and so on.
+    `LinearAlgebra/Direct.lean` and `LinearAlgebra/DirectSpec.lean`, and so on. A topic may add
+    category files `<Topic>Spec.lean`, `<Topic>Consistency.lean`, … (design §2.2) next to `Basic.lean`,
+    without a `<Topic>.lean`.
 - **`<Area>/Internal/` is machine-written** and not meant to be read; the statements above are the
   contract. Entry points are `def`s that call `Internal/Impl/`, theorems are one-line applications
   of `Internal/Spec/` or `Internal/Theory/` theorems.

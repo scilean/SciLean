@@ -14,9 +14,10 @@ and `NumLean/Mathlib/Rounding/` (the standard-model toolkit: `IsRoundingModel`, 
 
 ## Design rules (fixed)
 
-1. **One topic, six files.** The topic is `Composite` in the Quadrature area:
-   `Quadrature/Composite.lean` (entry points `Rule.apply`, `Rule.composite`, moved verbatim from
-   `Basic.lean`), `CompositeSpec.lean` (exact semantics at `ℝ`: `Rule.apply_eq`, `composite_eq`,
+1. **One topic, five files plus the entry points in `Basic.lean`.** The topic is `Composite` in the
+   Quadrature area. (Changed in the PR 17 review, round 2: first there was a sixth file
+   `Quadrature/Composite.lean` with `Rule.apply`, `Rule.composite`; they are back in
+   `Quadrature/Basic.lean`, and a topic needs no `Topic.lean`.) The files are `CompositeSpec.lean` (exact semantics at `ℝ`: `Rule.apply_eq`, `composite_eq`,
    moved from `Spec.lean`), `CompositeConsistency.lean`, `CompositeStability.lean`,
    `CompositeConvergence.lean`, `CompositeRounding.lean`. The problem's sensitivity (of `∫ x in a..b,
    g x` to `g`) is one statement in `Quadrature/IntegralSensitivity.lean`, cited by the stability
@@ -45,7 +46,7 @@ and `NumLean/Mathlib/Rounding/` (the standard-model toolkit: `IsRoundingModel`, 
 
 - Create the topic files of rule 1; move `apply`/`composite` and their `_eq` statements; update the
   umbrella `SciLean/Quadrature.lean` (map of the area, now naming the topic files) and imports.
-  *Done (s1):* the seven files exist and are imported by the umbrella; `Spec` imports `Composite`;
+  *Done (s1):* the seven files existed and were imported by the umbrella; `Spec` imported `Composite` (since removed, PR 17 review round 2);
   `CompositeRounding` is still a declaration-free stub (Phase 2).
 - **Consistency.** `Rule.ExactToDegree (r : Rule ℝ n) (d : ℕ) : Prop` (`r.apply p (-1) 1 = ∫ x in
   -1..1, p x` for every polynomial of degree `≤ d`), with the instances that already follow from
@@ -113,8 +114,8 @@ the headline statement are proved, or named `Prop`s with a recorded reason; the 
 
 *Done (s1–s8):* the `composite` bound, its exact-arithmetic corollary and the headline statement are
 proved outright, with no named `Prop`. Public (`CompositeRounding.lean`, namespace
-`SciLean.Quad`): `Rule.toReal` (the rule with the real image of nodes and weights, an `abbrev` of
-`Spec.Quad.Rule.toReal`), `Rule.CompositeFinite`, `Rule.composite_rounding_le`,
+`SciLean.Quad`): `Rule.real` (the rule with the real image of nodes and weights, an `abbrev` of
+`Spec.Quad.Rule.real`; first named `Rule.toReal`, renamed in the PR 17 review, round 2), `Rule.CompositeFinite`, `Rule.composite_rounding_le`,
 `Rule.composite_rounding_eq_of_exact` and `Rule.composite_rounding_integral_le`. With `u, η`,
 `H = b̂ - â`, `A = |â| + |b̂|`, `W = ∑ |ŵᵢ|`, `h = H/m`, `ρ = H/(2m)` the constants (crude, not tight)
 are
@@ -162,7 +163,7 @@ The three public statements depend only on the standard foundations (`propext`, 
 
 All Phase 2 items are done. Public file `CompositeRounding.lean`: 187 lines; Internal
 `Internal/Spec/CompositeRounding.lean`: 1443 lines, plus `Internal/Spec/RoundingNatCast.lean`: 65.
-New public names: `Rule.toReal`, `Rule.CompositeFinite`, `Rule.composite_rounding_le`,
+New public names: `Rule.real`, `Rule.CompositeFinite`, `Rule.composite_rounding_le`,
 `Rule.composite_rounding_eq_of_exact`, `Rule.composite_rounding_integral_le`, and the class
 `LawfulRoundingNatCast` (local, `GAP(N28)`). Tests: `SciLeanTests/QuadratureComposite.lean`
 (instances of the class at `ℝ`, `Float`, `Float32`; the statements instantiated at `Float` with
@@ -203,14 +204,13 @@ and `Rule.composite_eq` duplicate each other by design (rule 3); the one NumLean
 
 | Name | Old module | New module |
 |---|---|---|
-| `Rule.apply` | `SciLean.Quadrature.Basic` | `SciLean.Quadrature.Composite` |
-| `Rule.composite` | `SciLean.Quadrature.Basic` | `SciLean.Quadrature.Composite` |
 | `Rule.apply_eq` | `SciLean.Quadrature.Spec` | `SciLean.Quadrature.CompositeSpec` |
 | `Rule.composite_eq` | `SciLean.Quadrature.Spec` | `SciLean.Quadrature.CompositeSpec` |
 | `Rule.trapezoid_composite_error_le` | `SciLean.Quadrature.Spec` | `SciLean.Quadrature.CompositeConvergence` |
 | `Rule.gaussLegendre_composite_error_le` | `SciLean.Quadrature.Spec` | `SciLean.Quadrature.CompositeConvergence` |
 
-Names are unchanged, but the statements of the two moved bounds changed in the PR 17 review: `‖·‖`
+`Rule.apply` and `Rule.composite` are back in `SciLean.Quadrature.Basic` (they were in a file
+`Composite.lean` for a while), so direct importers of `Basic` are unaffected for them. Names are unchanged, but the statements of the two moved bounds changed in the PR 17 review: `‖·‖`
 instead of `RNorm.rnorm`, and the `[RNorm Y ℝ] [LawfulRNorm Y]` binders dropped. Downstream callers
 (SciLeanFEM) at `ℝ^[J]` get the same statement up to `rnorm_eq_norm_tensor`, which is `rfl`; at a
 product they get the sup norm instead of the L2 norm. Importers of the umbrella `SciLean.Quadrature` are unaffected; direct
@@ -227,6 +227,14 @@ importers of `SciLean.Quadrature.Basic` or `SciLean.Quadrature.Spec` must add th
   (`integrate_value_eq`) in `Spec.lean`.
 - The local `LawfulRNorm ℝ` test instance is removed, which answers question (4).
 
+Round 2:
+
+- `Composite.lean` is folded back into `Basic.lean` (`Rule.apply`, `Rule.composite`): `Topic*.lean`
+  files need no `Topic.lean`; likewise `Adaptive*.lean` later. Design §2.2 and the README say so.
+- `Rule.toReal` is renamed `Rule.real`, so that the statements use the bare `toReal` exported by
+  NumLean (`export ToReal (toReal)`) instead of `ToReal.toReal`. It cannot be a `ToReal` instance,
+  since its value is a `Rule ℝ n`, not a real number.
+
 ### Deferred
 
 Decided by the owner in the PR 17 review, no change in this PR: a follow-up plan on approximate
@@ -236,7 +244,7 @@ one, in the style of `Rule.ExactToDegree`) and an explicit `C` in the composite 
 ### Phase 1 status
 
 All Phase 1 items are done; the next step is the owner's layout review (questions below). Public
-files (lines): `Composite` 41, `CompositeSpec` 39, `CompositeConsistency` 70, `CompositeStability`
+files (lines): `Composite` 41 (file since removed, round 2), `CompositeSpec` 39, `CompositeConsistency` 70, `CompositeStability`
 73, `CompositeConvergence` 88, `CompositeRounding` 9 (stub), `IntegralSensitivity` 32. Proofs:
 `Internal/Theory/{Sensitivity,Exactness,LocalError,Stability,CompositeError}.lean` (Mathlib only) and
 `Internal/Spec/Composite.lean` (Impl at `ℝ` against Theory); no new `sorry` (the only one in
@@ -275,7 +283,7 @@ Counts are `wc -l` at the Phase 2 gate commit (`12c33fc`) and agree with `git di
 
 | Category | Public file (lines) | Internal proof files (lines) | Test module(s) |
 |---|---|---|---|
-| API | `Composite` (41) | none of its own (`Impl` definitions are older) | `QuadratureComposite` |
+| API | `Basic` (`Rule.apply`, `Rule.composite`: 16 of its 94 lines; was `Composite`, 41) | none of its own (`Impl` definitions are older) | `QuadratureComposite` |
 | Spec | `CompositeSpec` (39) | `Spec/Composite` (181, shared bridge, see below) | `QuadratureComposite` |
 | Consistency | `CompositeConsistency` (69) | `Theory/Exactness` (116), `Theory/LocalError` (166): 282 | `QuadratureComposite` |
 | Stability | `CompositeStability` (73) | `Theory/Stability` (196) | `QuadratureComposite` |
@@ -369,8 +377,8 @@ call durations, so they are an upper bound on elapsed time if calls overlapped a
   `LawfulRoundingNatCast` with instances at `ℝ`, `Float`, `Float32` (`Internal/Spec/RoundingNatCast.lean`, 65
   lines, design §12). The standard-model toolkit (`gamma`, `foldl_zero_add_error_le_of_approx`, the
   `*_of_approx` lemmas) otherwise sufficed.
-- **No other topic of the area was reorganized** (rule 1): the moves are six names (table above), and
-  `Basic.lean`, `Spec.lean` changed by 18 and 66 lines.
+- **No other topic of the area was reorganized** (rule 1): the moves are four names (table above; `Rule.apply`/`composite` are back in `Basic`), and
+  `Spec.lean` changed by 66 lines, `Basic.lean` by none (round 2).
 - **The category split gave most statements a clear address:** a statement of one kind sits in the file named
   for it (see (a) for those that do not), and each public statement has a test at `ℝ` (and at `ℝ^[J]` where it
   applies).
@@ -382,8 +390,8 @@ call durations, so they are an upper bound on elapsed time if calls overlapped a
 - The headline `Rule.composite_rounding_integral_le` combines Convergence (`Rule.composite_error_le`),
   Stability (the rule-data term `Rule.composite_perturb_le`) and Rounding. It sits in `CompositeRounding.lean`
   only because it is the last in the import chain; there is no file for a cross-category statement.
-- **Definitions sit in statement files:** `Rule.ExactToDegree` in `CompositeConsistency`, `Rule.toReal` and
-  `Rule.CompositeFinite` in `CompositeRounding`. The `Topic.lean`/`TopicSpec.lean` split has no home for
+- **Definitions sit in statement files:** `Rule.ExactToDegree` in `CompositeConsistency`, `Rule.real` (first `Rule.toReal`) and
+  `Rule.CompositeFinite` in `CompositeRounding`. The entry-point/`TopicSpec.lean` split has no home for
   predicates, so they went to the first category that needed them, and later categories import that file
   (see (c)).
 - `Rule.composite_perturb_le` is in `CompositeStability`, but it is stability under perturbation of the *rule
@@ -420,17 +428,19 @@ cost of keeping both is small (39 public lines).
 - `CompositeConsistency` and `CompositeConvergence` import `SciLean.Quadrature.Basic`, for the rule
   constructors (`Rule.trapezoid`, `simpson`, `gaussLegendre`) that their instance statements name. So the
   topic is not independent of the rest of the area: it pulls in `Basic` and with it `Impl/Gauss`,
-  `Impl/ClenshawCurtis` and `Impl/Adaptive`. `CompositeStability` imports `Composite`, `IntegralSensitivity`
-  and `Internal/Spec/Composite`; `CompositeSpec` imports `Composite` and `Internal/Spec/Rule`; `Composite`
-  itself imports `Types` and `Internal/Impl/Rule`.
+  `Impl/ClenshawCurtis` and `Impl/Adaptive`. `CompositeStability` imports `Basic`, `IntegralSensitivity`
+  and `Internal/Spec/Composite`; `CompositeSpec` imports `Basic` and `Internal/Spec/Rule`;
+  `CompositeRounding` imports `Basic` and `CompositeConsistency`. (Before round 2 these imported a file
+  `Composite`, which held `Rule.apply`/`composite` and imported `Types` and `Internal/Impl/Rule`.)
 - `IntegralSensitivity` imports the whole `Internal/Spec/Composite.lean`, although its problem statement needs
   only `Internal/Theory/Sensitivity`; `Internal/Spec/Composite.lean` imports five Theory files
   (`CompositeError`, `Exactness`, `LocalError`, `Sensitivity`, `Stability`). A change in any of them rebuilds
   the problem-level statement.
 - The chain is `CompositeStability → IntegralSensitivity`, `CompositeRounding → CompositeConsistency`
   (for `Rule.ExactToDegree` in the headline), `CompositeConvergence → CompositeConsistency`, and `Spec.lean`
-  imports `Composite`, so the old topic files of the area depend on the new one. The umbrella
-  `SciLean/Quadrature.lean` imports all seven files.
+  no longer depends on the topic (round 2). The umbrella
+  `SciLean/Quadrature.lean` imports `Basic`, `Spec` and the six topic files (`CompositeSpec`, `CompositeConsistency`,
+  `CompositeStability`, `CompositeConvergence`, `CompositeRounding`, `IntegralSensitivity`).
 - `Internal/Spec/Composite.lean` (181 lines) is a single bridge for five categories (see the notes under the
   table of files). It is convenient (the Impl-to-Theory step is done once) but couples the categories at the
   build level.

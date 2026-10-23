@@ -160,15 +160,19 @@ Established by the pilot:
 - The exact-arithmetic corollary of the rounding bound (`Rule.composite_rounding_eq_of_exact`) needs
   hypotheses that the Spec statement does not, so the ℝ Spec is not subsumed.
 - The cross-category headline (convergence + rule data + rounding) is in `<Topic>Rounding`.
-- Category files also hold the definitions their statements use (`Rule.ExactToDegree`, `Rule.toReal`,
+- Category files also hold the definitions their statements use (`Rule.ExactToDegree`, `Rule.real`,
   `Rule.CompositeFinite`).
 
-Per topic, next to `Topic.lean` (the API) and `TopicSpec.lean`, the statements are split by kind
-into separate public files, each created only when the topic has such statements:
+Entry points stay in `<Area>/Basic.lean` (or the topic pair of a large area, §2.1). Per topic, the
+statements are split by kind into separate public files `<Topic>Spec.lean`, `<Topic>Consistency.lean`,
+`<Topic>Stability.lean`, `<Topic>Convergence.lean`, `<Topic>Rounding.lean`, each created only when the
+topic has such statements. A topic has no `<Topic>.lean` of its own: the Quadrature `Composite*` files
+have `Rule.apply`/`Rule.composite` in `Quadrature/Basic.lean`, and `Adaptive*.lean` will follow for
+`integrate` (owner, PR 17 review):
 
 | File | Statements |
 |---|---|
-| `Topic.lean` | entry points (`def`s calling `Internal/Impl/`) |
+| `Basic.lean` (no `Topic.lean`) | entry points (`def`s calling `Internal/Impl/`) |
 | `TopicSpec.lean` | exact semantics at `ℝ`: what the algorithm computes, termination, a-posteriori certificates. Kept even where `TopicRounding` at `u = η = 0` would imply it: it is the readable statement, and rounding proofs may lag behind for a long time |
 | `TopicConsistency.lean` | local truncation error, order conditions, exactness degrees |
 | `TopicStability.lean` | zero-/A-stability, growth of perturbations |
