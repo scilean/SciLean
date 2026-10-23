@@ -423,6 +423,59 @@ theorem halfWidthErr_nonneg {u η : ℝ} (m : ℕ) {A H : ℝ} (hu : 0 ≤ u) (h
 theorem halfWidthErr_zero (m : ℕ) (A H : ℝ) : halfWidthErr 0 0 m A H = 0 := by
   unfold halfWidthErr; rw [endpointErr_zero]; exact halfErr_zero _
 
+/-- The summed leaf errors of the inner loop of `Rule.apply`: `n` products `wᵢ * f x̃ᵢ`, each within
+`(1 + u) |ŵᵢ| (εf + L Ex) + u |ŵᵢ| G + η` of `ŵᵢ g xᵢ`, `W = Σ |ŵᵢ|`.
+Proof: by definition. -/
+noncomputable def leafSumErr (u η : ℝ) (n : ℕ) (W εf L Ex G : ℝ) : ℝ :=
+  (1 + u) * W * (εf + L * Ex) + u * (W * G) + n * η
+
+/-- The error of the inner loop of `Rule.apply` against `Σ ŵᵢ g xᵢ`: `γ_{n-1}` times the summed
+magnitudes and leaf errors, plus the leaf errors. `γ_{n-1}` is valid for every summation order of
+`n` terms.
+Proof: by definition. -/
+noncomputable def panelSumErr (u η : ℝ) (n : ℕ) (W εf L Ex G : ℝ) : ℝ :=
+  Rounding.gamma u (n - 1) * (W * G + leafSumErr u η n W εf L Ex G) + leafSumErr u η n W εf L Ex G
+
+/-- The rounding error of one panel `Impl.Quad.Rule.apply r f a' b'` against
+`ρ Σ ŵᵢ g (μ + ρ x̂ᵢ)`: the inner loop (`panelSumErr`), the half-width error `Eh` and the final
+product.
+Proof: by definition. -/
+noncomputable def panelErr (u η : ℝ) (n : ℕ) (W εf L Ex Eh ρ G : ℝ) : ℝ :=
+  (1 + u) * (Eh * (W * G + panelSumErr u η n W εf L Ex G) + ρ * panelSumErr u η n W εf L Ex G) +
+    u * (ρ * (W * G)) + η
+
+/-- `leafSumErr` is nonnegative. Proof: routine. -/
+theorem leafSumErr_nonneg {u η W εf L Ex G : ℝ} (n : ℕ) (hu : 0 ≤ u) (hη : 0 ≤ η) (hW : 0 ≤ W)
+    (hεf : 0 ≤ εf) (hL : 0 ≤ L) (hEx : 0 ≤ Ex) (hG : 0 ≤ G) : 0 ≤ leafSumErr u η n W εf L Ex G := by
+  unfold leafSumErr; positivity
+
+/-- `leafSumErr` vanishes at `u = η = εf = Ex = 0`. Proof: routine. -/
+theorem leafSumErr_zero (n : ℕ) (W L G : ℝ) : leafSumErr 0 0 n W 0 L 0 G = 0 := by
+  simp [leafSumErr]
+
+/-- `panelSumErr` is nonnegative. Proof: routine. -/
+theorem panelSumErr_nonneg {u η W εf L Ex G : ℝ} (n : ℕ) (hu : 0 ≤ u) (hη : 0 ≤ η)
+    (hγ : Rounding.GammaValid u (n - 1)) (hW : 0 ≤ W) (hεf : 0 ≤ εf) (hL : 0 ≤ L) (hEx : 0 ≤ Ex)
+    (hG : 0 ≤ G) : 0 ≤ panelSumErr u η n W εf L Ex G := by
+  have := leafSumErr_nonneg n hu hη hW hεf hL hEx hG (u := u)
+  have := Rounding.gamma_nonneg hu hγ
+  unfold panelSumErr; positivity
+
+/-- `panelSumErr` vanishes at `u = η = εf = Ex = 0`. Proof: routine. -/
+theorem panelSumErr_zero (n : ℕ) (W L G : ℝ) : panelSumErr 0 0 n W 0 L 0 G = 0 := by
+  simp [panelSumErr, leafSumErr_zero, Rounding.gamma]
+
+/-- `panelErr` is nonnegative. Proof: routine. -/
+theorem panelErr_nonneg {u η W εf L Ex Eh ρ G : ℝ} (n : ℕ) (hu : 0 ≤ u) (hη : 0 ≤ η)
+    (hγ : Rounding.GammaValid u (n - 1)) (hW : 0 ≤ W) (hεf : 0 ≤ εf) (hL : 0 ≤ L) (hEx : 0 ≤ Ex)
+    (hEh : 0 ≤ Eh) (hρ : 0 ≤ ρ) (hG : 0 ≤ G) : 0 ≤ panelErr u η n W εf L Ex Eh ρ G := by
+  have := panelSumErr_nonneg n hu hη hγ hW hεf hL hEx hG (u := u)
+  unfold panelErr; positivity
+
+/-- `panelErr` vanishes at `u = η = εf = Ex = Eh = 0`. Proof: routine. -/
+theorem panelErr_zero (n : ℕ) (W L ρ G : ℝ) : panelErr 0 0 n W 0 L 0 0 ρ G = 0 := by
+  simp [panelErr, panelSumErr_zero]
+
 section Generic
 
 variable {R Rs : Type} [RealModelOps R Rs] {n : ℕ}
@@ -899,6 +952,128 @@ theorem compositeHalf_error_le (m : ℕ) (a b : R) (k : ℕ) (hk : k < m)
       (ToReal.toReal b - ToReal.toReal a) / (2 * m) := by rw [div_div, mul_comm]
   rw [e1, e2] at h
   exact h.trans (halfErr_mono hu hqH)
+
+omit [LawfulRoundingNatCast R] in
+/-- The rounding error of one product `wᵢ * f x̃ᵢ` of the inner loop of `Rule.apply`: if `x̃ᵢ` is
+finite and within `Ex` of `xᵢ`, `f` is within `εf` of `g` at finite points with finite values, `g` is
+`L`-Lipschitz near `xᵢ` and `|g xᵢ| ≤ G`, then the finite product is within
+`(1 + u) |ŵᵢ| (εf + L Ex) + u |ŵᵢ| G + η` of `ŵᵢ g xᵢ`.
+Proof: routine (`Rounding.mul_error_le_of_approx_right`). -/
+theorem leaf_error_le (f : R → R) (g : ℝ → ℝ) (w x' : R) {x εf L Ex G : ℝ} (hL0 : 0 ≤ L)
+    (hx : |toReal x' - x| ≤ Ex)
+    (hf : ∀ y : R, ROps.IsFinite y → ROps.IsFinite (f y) → |toReal (f y) - g (toReal y)| ≤ εf)
+    (hLip : ∀ y, |y - x| ≤ Ex → |g y - g x| ≤ L * |y - x|) (hG : |g x| ≤ G)
+    (hx' : ROps.IsFinite x') (hp : ROps.IsFinite (w * f x')) :
+    |toReal (w * f x') - toReal w * g x| ≤
+      (1 + unitRoundoff R) * |toReal w| * (εf + L * Ex) + unitRoundoff R * |toReal w| * G +
+        underflowBound R := by
+  have hu := LawfulRoundingROps.unitRoundoff_nonneg (R := R)
+  obtain ⟨_, hfx⟩ := LawfulRoundingROps.isFinite_mul hp
+  have ha : |toReal (f x') - g x| ≤ εf + L * Ex := by
+    have h1 := hf x' hx' hfx
+    have h2 : |g (toReal x') - g x| ≤ L * Ex :=
+      (hLip _ hx).trans (mul_le_mul_of_nonneg_left hx hL0)
+    calc |toReal (f x') - g x| ≤ |toReal (f x') - g (toReal x')| + |g (toReal x') - g x| :=
+          abs_sub_le _ _ _
+      _ ≤ εf + L * Ex := add_le_add h1 h2
+  have h := Rounding.mul_error_le_of_approx_right (LawfulRoundingROps.isRoundingModel (R := R))
+    (a := f x') (b := w) ha hp
+  have hwg : |toReal w * g x| ≤ |toReal w| * G := by
+    rw [abs_mul]; exact mul_le_mul_of_nonneg_left hG (abs_nonneg _)
+  have := mul_le_mul_of_nonneg_left hwg hu
+  nlinarith
+
+omit [LawfulRoundingNatCast R] in
+/-- **Rounding error of one panel.** Let `x̂ᵢ = toReal r.nodes[i]`, `ŵᵢ = toReal r.weights[i]`,
+`W = Σ |ŵᵢ|` and `xᵢ = μ + ρ x̂ᵢ` (the exact points of a panel with midpoint `μ` and half-width
+`ρ ≥ 0`). If the computed half-width is within `Eh` of `ρ`, each computed evaluation point is finite
+and within `Ex` of `xᵢ`, `f` is within `εf` of `g` at finite points with finite values, `g` is
+`L`-Lipschitz (`L ≥ 0`) on the `Ex`-neighbourhood of each `xᵢ`, `|g xᵢ| ≤ G`, `γ_{n-1}` is valid and
+the result is finite, then `Impl.Quad.Rule.apply r f a' b'` is within
+`panelErr u η n W εf L Ex Eh ρ G` of `ρ Σ ŵᵢ g xᵢ`. The inner loop is bounded with `γ_{n-1}`, which
+holds for every summation order of `n` terms.
+Proof: routine (`Rule.apply_eq_foldl`, `leaf_error_le`,
+`Rounding.foldl_zero_add_error_le_of_approx`, `Rounding.abs_sub_le_of_rounded`). -/
+theorem Rule.apply_rounding_le {n : ℕ} (r : Rule R n) (f : R → R) (g : ℝ → ℝ) (a' b' : R)
+    {μ ρ εf L Ex Eh G : ℝ} (hρ : 0 ≤ ρ) (hL0 : 0 ≤ L)
+    (hγ : Rounding.GammaValid (unitRoundoff R) (n - 1))
+    (hhalf : |ToReal.toReal (panelHalf a' b') - ρ| ≤ Eh)
+    (hx : ∀ i : Fin n, |ToReal.toReal (Rule.evalPoint r a' b' i) - (μ + ρ * ToReal.toReal r.nodes[i])| ≤ Ex)
+    (hf : ∀ x : R, ROps.IsFinite x → ROps.IsFinite (f x) →
+      |ToReal.toReal (f x) - g (ToReal.toReal x)| ≤ εf)
+    (hLip : ∀ (i : Fin n) y, |y - (μ + ρ * ToReal.toReal r.nodes[i])| ≤ Ex →
+      |g y - g (μ + ρ * ToReal.toReal r.nodes[i])| ≤ L * |y - (μ + ρ * ToReal.toReal r.nodes[i])|)
+    (hG : ∀ i : Fin n, |g (μ + ρ * ToReal.toReal r.nodes[i])| ≤ G)
+    (hev : ∀ i : Fin n, ROps.IsFinite (Rule.evalPoint r a' b' i))
+    (hfin : ROps.IsFinite (Impl.Quad.Rule.apply r f a' b')) :
+    |ToReal.toReal (Impl.Quad.Rule.apply r f a' b') -
+        ρ * ∑ i : Fin n, ToReal.toReal r.weights[i] * g (μ + ρ * ToReal.toReal r.nodes[i])| ≤
+      panelErr (unitRoundoff R) (underflowBound R) n (∑ i : Fin n, |ToReal.toReal r.weights[i]|) εf L Ex
+        Eh ρ G := by
+  have hR := LawfulRoundingROps.isRoundingModel (R := R)
+  have hu := LawfulRoundingROps.unitRoundoff_nonneg (R := R)
+  have hη := LawfulRoundingROps.underflowBound_nonneg (R := R)
+  set u := unitRoundoff R with hu_def
+  set η := underflowBound R with hη_def
+  set W := ∑ i : Fin n, |ToReal.toReal r.weights[i]| with hW
+  set S := ∑ i : Fin n, ToReal.toReal r.weights[i] * g (μ + ρ * ToReal.toReal r.nodes[i]) with hS
+  set acc := (List.finRange n).foldl
+    (fun acc i => acc + r.weights[i] * f (Rule.evalPoint r a' b' i)) 0 with hacc
+  have happly : Impl.Quad.Rule.apply r f a' b' = panelHalf a' b' * acc :=
+    Rule.apply_eq_foldl r f a' b'
+  rw [happly] at hfin ⊢
+  obtain ⟨hhfin, haccfin⟩ := LawfulRoundingROps.isFinite_mul hfin
+  -- the inner loop
+  have hloop := Rounding.foldl_zero_add_error_le_of_approx hR (List.finRange n)
+    (fun i => r.weights[i] * f (Rule.evalPoint r a' b' i))
+    (fun i => ToReal.toReal r.weights[i] * g (μ + ρ * ToReal.toReal r.nodes[i]))
+    (fun i => (1 + u) * |ToReal.toReal r.weights[i]| * (εf + L * Ex) +
+      u * |ToReal.toReal r.weights[i]| * G + η)
+    (fun i _ hp => leaf_error_le f g _ _ hL0 (hx i) hf (hLip i) (hG i) (hev i) hp)
+    haccfin (by simpa using hγ)
+  simp only [List.length_finRange, ← Fin.sum_univ_def] at hloop
+  have hSW : |S| ≤ W * G := by
+    refine (Finset.abs_sum_le_sum_abs _ _).trans ?_
+    rw [hW, Finset.sum_mul]
+    refine Finset.sum_le_sum fun i _ => ?_
+    rw [abs_mul]; exact mul_le_mul_of_nonneg_left (hG i) (abs_nonneg _)
+  have hmag : ∑ i : Fin n, |ToReal.toReal r.weights[i] * g (μ + ρ * ToReal.toReal r.nodes[i])| ≤ W * G := by
+    rw [hW, Finset.sum_mul]
+    refine Finset.sum_le_sum fun i _ => ?_
+    rw [abs_mul]; exact mul_le_mul_of_nonneg_left (hG i) (abs_nonneg _)
+  have hε : ∑ i : Fin n, ((1 + u) * |ToReal.toReal r.weights[i]| * (εf + L * Ex) +
+      u * |ToReal.toReal r.weights[i]| * G + η) = leafSumErr u η n W εf L Ex G := by
+    simp only [Finset.sum_add_distrib, ← Finset.sum_mul, ← Finset.mul_sum, Finset.sum_const,
+      Finset.card_univ, Fintype.card_fin, nsmul_eq_mul, leafSumErr, hW]
+    ring
+  rw [Finset.sum_add_distrib, hε] at hloop
+  have hg := Rounding.gamma_nonneg hu hγ
+  have hEs : |ToReal.toReal acc - S| ≤ panelSumErr u η n W εf L Ex G := by
+    refine hloop.trans ?_
+    unfold panelSumErr
+    gcongr
+  -- the final product
+  set Es := panelSumErr u η n W εf L Ex G with hEs_def
+  have hEh0 : 0 ≤ Eh := le_trans (abs_nonneg _) hhalf
+  have hEs0 : 0 ≤ Es := le_trans (abs_nonneg _) hEs
+  have hacc' : |ToReal.toReal acc| ≤ W * G + Es := by
+    have := abs_sub_abs_le_abs_sub (ToReal.toReal acc) S
+    linarith
+  have hD : |ToReal.toReal (panelHalf a' b') * ToReal.toReal acc - ρ * S| ≤
+      Eh * (W * G + Es) + ρ * Es := by
+    have e : ToReal.toReal (panelHalf a' b') * ToReal.toReal acc - ρ * S =
+        (ToReal.toReal (panelHalf a' b') - ρ) * ToReal.toReal acc + ρ * (ToReal.toReal acc - S) := by
+      ring
+    rw [e]
+    refine (abs_add_le _ _).trans ?_
+    rw [abs_mul, abs_mul, abs_of_nonneg hρ]
+    gcongr
+  have hρS : |ρ * S| ≤ ρ * (W * G) := by
+    rw [abs_mul, abs_of_nonneg hρ]; exact mul_le_mul_of_nonneg_left hSW hρ
+  have h := Rounding.abs_sub_le_of_rounded hu (LawfulRoundingROps.mul_error_le hfin) hD
+  unfold panelErr
+  have := mul_le_mul_of_nonneg_left hρS hu
+  linarith
 
 end Rounding
 
