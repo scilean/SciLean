@@ -281,6 +281,148 @@ theorem endpointErr_nonneg {u η : ℝ} (m : ℕ) {A H : ℝ} (hu : 0 ≤ u) (h�
 theorem endpointErr_zero (m : ℕ) (A H : ℝ) : endpointErr 0 0 m A H = 0 := by
   simp [endpointErr]
 
+/-- The error constant of `panelMid`: `6/5 E + 2 u M + η`, for computed endpoints within `E` of reals
+`α, β` and `M = |α| + |β|`.
+Proof: by definition. -/
+noncomputable def midErr (u η E M : ℝ) : ℝ := 6 / 5 * E + 2 * u * M + η
+
+/-- The error constant of `panelHalf`: `6/5 E + 2 u H + η`, for computed endpoints within `E` of reals
+`α ≤ β` and `H = β - α`.
+Proof: by definition. -/
+noncomputable def halfErr (u η E H : ℝ) : ℝ := midErr u η E H
+
+/-- The error constant of `Rule.evalPoint`: `3 E + 4 u (A + H) + 4 η`, for computed endpoints within
+`E` of reals `α ≤ β`, `A = |α| + |β|` and `H = β - α`.
+Proof: by definition. -/
+noncomputable def evalPtErr (u η E A H : ℝ) : ℝ := 3 * E + 4 * u * (A + H) + 4 * η
+
+/-- `midErr` is nonnegative. Proof: routine. -/
+theorem midErr_nonneg {u η E M : ℝ} (hu : 0 ≤ u) (hη : 0 ≤ η) (hE : 0 ≤ E) (hM : 0 ≤ M) :
+    0 ≤ midErr u η E M := by
+  unfold midErr; positivity
+
+/-- `midErr` vanishes at `u = η = E = 0`. Proof: routine. -/
+theorem midErr_zero (M : ℝ) : midErr 0 0 0 M = 0 := by simp [midErr]
+
+/-- `halfErr` is nonnegative. Proof: routine. -/
+theorem halfErr_nonneg {u η E H : ℝ} (hu : 0 ≤ u) (hη : 0 ≤ η) (hE : 0 ≤ E) (hH : 0 ≤ H) :
+    0 ≤ halfErr u η E H := midErr_nonneg hu hη hE hH
+
+/-- `halfErr` vanishes at `u = η = E = 0`. Proof: routine. -/
+theorem halfErr_zero (H : ℝ) : halfErr 0 0 0 H = 0 := midErr_zero H
+
+/-- `halfErr` is monotone in `H`. Proof: routine. -/
+theorem halfErr_mono {u η E H H' : ℝ} (hu : 0 ≤ u) (h : H ≤ H') :
+    halfErr u η E H ≤ halfErr u η E H' := by
+  unfold halfErr midErr; nlinarith [mul_le_mul_of_nonneg_left h hu]
+
+/-- `evalPtErr` is nonnegative. Proof: routine. -/
+theorem evalPtErr_nonneg {u η E A H : ℝ} (hu : 0 ≤ u) (hη : 0 ≤ η) (hE : 0 ≤ E) (hA : 0 ≤ A)
+    (hH : 0 ≤ H) : 0 ≤ evalPtErr u η E A H := by
+  unfold evalPtErr; positivity
+
+/-- `evalPtErr` vanishes at `u = η = E = 0`. Proof: routine. -/
+theorem evalPtErr_zero (A H : ℝ) : evalPtErr 0 0 0 A H = 0 := by simp [evalPtErr]
+
+/-- `evalPtErr` is monotone in `A` and `H`. Proof: routine. -/
+theorem evalPtErr_mono {u η E A A' H H' : ℝ} (hu : 0 ≤ u) (hA : A ≤ A') (hH : H ≤ H') :
+    evalPtErr u η E A H ≤ evalPtErr u η E A' H' := by
+  unfold evalPtErr; nlinarith [mul_le_mul_of_nonneg_left (add_le_add hA hH) hu]
+
+/-- The real core of `panelMid_error_le` and `panelHalf_error_le`: a computed quotient `c ≈ S / t` of a
+computed sum `S ≈ σ` (within `2 (1 + u) E + u M`, `|σ| ≤ M`) by an approximate cast `t ≈ 2` is within
+`midErr u η E M` of `σ / 2`, for `η ≤ u ≤ 1/20`.
+Proof: routine (`t ≥ 37/20`, then the three errors). -/
+theorem half_real_error_le {u η E σ M S t c : ℝ} (hu : 0 ≤ u) (hηu : η ≤ u)
+    (hu20 : u ≤ 1 / 20) (hE : 0 ≤ E) (hσ : |σ| ≤ M)
+    (hS : |S - σ| ≤ 2 * (1 + u) * E + u * M) (ht : |t - 2| ≤ u * 2 + η)
+    (hc : |c - S / t| ≤ u * |S / t| + η) :
+    |c - σ / 2| ≤ midErr u η E M := by
+  have hM0 : 0 ≤ M := le_trans (abs_nonneg _) hσ
+  have ht1 : 37 / 20 ≤ t := by
+    have := (abs_le.mp ht).1
+    linarith
+  have htpos : 0 < t := by linarith
+  set X := S / t with hX
+  set D := 2 * (1 + u) * E + u * M with hD
+  have hD0 : 0 ≤ D := by positivity
+  have hXt : |X| * t = |S| := by
+    rw [hX, abs_div, abs_of_pos htpos]; field_simp
+  have hS' : |S| ≤ M + D := by
+    have := abs_sub_abs_le_abs_sub S σ
+    linarith
+  have hXσ : |X - σ / 2| * (2 * t) = |2 * S - σ * t| := by
+    have : (X - σ / 2) * (2 * t) = 2 * S - σ * t := by rw [hX]; field_simp
+    rw [← abs_of_pos (by linarith : 0 < 2 * t), ← abs_mul, this]
+  have hb : |2 * S - σ * t| ≤ 2 * D + M * (u * 2 + η) := by
+    have : 2 * S - σ * t = 2 * (S - σ) - σ * (t - 2) := by ring
+    rw [this]
+    refine (abs_sub _ _).trans ?_
+    rw [abs_mul, abs_mul]
+    have h1 : 2 * |S - σ| ≤ 2 * D := by linarith
+    have h2 : |σ| * |t - 2| ≤ M * (u * 2 + η) := mul_le_mul hσ ht (abs_nonneg _) hM0
+    norm_num at h1 ⊢
+    linarith
+  have hW : t * (u * |X| + |X - σ / 2|) ≤ u * (M + D) + (2 * D + M * (u * 2 + η)) / 2 := by
+    have e : t * (u * |X| + |X - σ / 2|) = u * (|X| * t) + (|X - σ / 2| * (2 * t)) / 2 := by ring
+    rw [e, hXt, hXσ]
+    have := mul_le_mul_of_nonneg_left hS' hu
+    linarith
+  have hR : u * (M + D) + (2 * D + M * (u * 2 + η)) / 2 ≤ 37 / 20 * (6 / 5 * E + 2 * u * M) := by
+    rw [hD]
+    nlinarith [mul_nonneg hu hE, mul_nonneg (mul_nonneg hu hu) hE, mul_nonneg hu hM0,
+      mul_nonneg (mul_nonneg hu hu) hM0, mul_nonneg hM0 (sub_nonneg.mpr hηu)]
+  have hW' : u * |X| + |X - σ / 2| ≤ 6 / 5 * E + 2 * u * M := by
+    have h0 : 0 ≤ 6 / 5 * E + 2 * u * M := by positivity
+    refine le_of_mul_le_mul_left ?_ htpos
+    calc t * (u * |X| + |X - σ / 2|) ≤ _ := hW.trans hR
+      _ ≤ t * (6 / 5 * E + 2 * u * M) := mul_le_mul_of_nonneg_right ht1 h0
+  have := abs_sub_le c X (σ / 2)
+  unfold midErr
+  linarith
+
+/-- The numeric estimate of `Rule.evalPoint_error_le`. Proof: routine (`u ≤ 1/20`, nlinarith). -/
+theorem eval_numeric_le {u η E A H : ℝ} (hu : 0 ≤ u) (hη : 0 ≤ η) (hu20 : u ≤ 1 / 20)
+    (hE : 0 ≤ E) (hA : 0 ≤ A) (hH : 0 ≤ H) :
+    (1 + u) * (midErr u η E A + ((1 + u) * midErr u η E H + u * (H / 2) + η)) + u * A ≤
+      evalPtErr u η E A H := by
+  unfold midErr evalPtErr
+  have h := sub_nonneg.mpr hu20
+  nlinarith [mul_nonneg h hE, mul_nonneg h hη, mul_nonneg h (mul_nonneg hu hA),
+    mul_nonneg h (mul_nonneg hu hH), mul_nonneg hu hE, mul_nonneg hu hη, mul_nonneg hu hA,
+    mul_nonneg hu hH, mul_nonneg (mul_nonneg hu hu) hA, mul_nonneg (mul_nonneg hu hu) hH,
+    mul_nonneg (mul_nonneg hu hu) hE, mul_nonneg (mul_nonneg hu hu) hη]
+
+/-- The error constant of the evaluation points of `composite`:
+`evalPtErr u η (endpointErr u η m A H) (2 A) H`, for `A = |â| + |b̂|` and the width `H` of `[a, b]`.
+Proof: by definition. -/
+noncomputable def evalErr (u η : ℝ) (m : ℕ) (A H : ℝ) : ℝ :=
+  evalPtErr u η (endpointErr u η m A H) (2 * A) H
+
+/-- The error constant of the half-width of a panel of `composite`:
+`halfErr u η (endpointErr u η m A H) H`.
+Proof: by definition. -/
+noncomputable def halfWidthErr (u η : ℝ) (m : ℕ) (A H : ℝ) : ℝ :=
+  halfErr u η (endpointErr u η m A H) H
+
+/-- `evalErr` is nonnegative. Proof: routine. -/
+theorem evalErr_nonneg {u η : ℝ} (m : ℕ) {A H : ℝ} (hu : 0 ≤ u) (hη : 0 ≤ η)
+    (hγ : Rounding.GammaValid u 20) (hA : 0 ≤ A) (hH : 0 ≤ H) : 0 ≤ evalErr u η m A H :=
+  evalPtErr_nonneg hu hη (endpointErr_nonneg m hu hη hγ hA hH) (by positivity) hH
+
+/-- `evalErr` vanishes at `u = η = 0`. Proof: routine. -/
+theorem evalErr_zero (m : ℕ) (A H : ℝ) : evalErr 0 0 m A H = 0 := by
+  unfold evalErr; rw [endpointErr_zero]; exact evalPtErr_zero _ _
+
+/-- `halfWidthErr` is nonnegative. Proof: routine. -/
+theorem halfWidthErr_nonneg {u η : ℝ} (m : ℕ) {A H : ℝ} (hu : 0 ≤ u) (hη : 0 ≤ η)
+    (hγ : Rounding.GammaValid u 20) (hA : 0 ≤ A) (hH : 0 ≤ H) : 0 ≤ halfWidthErr u η m A H :=
+  halfErr_nonneg hu hη (endpointErr_nonneg m hu hη hγ hA hH) hH
+
+/-- `halfWidthErr` vanishes at `u = η = 0`. Proof: routine. -/
+theorem halfWidthErr_zero (m : ℕ) (A H : ℝ) : halfWidthErr 0 0 m A H = 0 := by
+  unfold halfWidthErr; rw [endpointErr_zero]; exact halfErr_zero _
+
 section Generic
 
 variable {R Rs : Type} [RealModelOps R Rs] {n : ℕ}
@@ -509,6 +651,254 @@ theorem panelRight_error_le (m : ℕ) (a b : R) (k : ℕ) (hk : k < m)
   refine hadd.trans ?_
   nlinarith [mul_nonneg hu hk0, mul_nonneg hu hu, mul_nonneg (mul_nonneg hu hu) hk0,
     mul_nonneg hu hη]
+
+omit [LawfulRoundingROps R] in
+/-- The rounding error of the literal `2 : R`: `|toReal 2 - 2| ≤ 2 u + η`.
+Proof: routine (`LawfulRoundingNatCast.natCast_error_le` at `2`). -/
+theorem toReal_two_error_le (h2 : ROps.IsFinite (2 : R)) :
+    |toReal (2 : R) - 2| ≤ unitRoundoff R * 2 + underflowBound R := by
+  have := LawfulRoundingNatCast.natCast_error_le (R := R) (n := 2) (by simpa using h2)
+  simpa using this
+
+/-- **Rounding error of the midpoint.** If the computed `a', b'` are within `E` of reals `α, β`,
+`20 u < 1`, `η ≤ u`, and `a' + b'`, `2` and `panelMid a' b'` are finite, then `panelMid a' b'` is
+within `midErr u η E (|α| + |β|) = 6/5 E + 2 u (|α| + |β|) + η` of `(α + β) / 2`. The sum, the
+literal `2` (not exact) and the division are three roundings.
+Proof: routine (`Rounding.add_error_le_of_approx_both`, `half_real_error_le`). -/
+theorem panelMid_error_le (a' b' : R) {α β E : ℝ} (hγ : Rounding.GammaValid (unitRoundoff R) 20)
+    (hηu : underflowBound R ≤ unitRoundoff R) (ha : |toReal a' - α| ≤ E) (hb : |toReal b' - β| ≤ E)
+    (hsum : ROps.IsFinite (a' + b')) (h2 : ROps.IsFinite (2 : R))
+    (hmid : ROps.IsFinite (panelMid a' b')) :
+    |toReal (panelMid a' b') - (α + β) / 2| ≤
+      midErr (unitRoundoff R) (underflowBound R) E (|α| + |β|) := by
+  have hu := LawfulRoundingROps.unitRoundoff_nonneg (R := R)
+  have h20 : 20 * unitRoundoff R < 1 := by simpa [Rounding.GammaValid] using hγ
+  have hE : 0 ≤ E := le_trans (abs_nonneg _) ha
+  have hS := Rounding.add_error_le_of_approx_both
+    (LawfulRoundingROps.isRoundingModel (R := R)) ha hb hsum
+  have hS' : |toReal (a' + b') - (α + β)| ≤
+      2 * (1 + unitRoundoff R) * E + unitRoundoff R * (|α| + |β|) := by
+    have := mul_le_mul_of_nonneg_left (abs_add_le α β) hu
+    linarith
+  unfold panelMid at hmid ⊢
+  exact half_real_error_le hu hηu (by linarith) hE (abs_add_le α β) hS'
+    (toReal_two_error_le h2) (LawfulRoundingROps.div_error_le hsum h2 hmid)
+
+/-- **Rounding error of the half-width.** If the computed `a', b'` are within `E` of reals `α ≤ β`,
+`20 u < 1`, `η ≤ u`, and `b' - a'`, `2` and `panelHalf a' b'` are finite, then `panelHalf a' b'` is
+within `halfErr u η E (β - α) = 6/5 E + 2 u (β - α) + η` of `(β - α) / 2`.
+Proof: routine (`Rounding.abs_sub_le_of_rounded`, `half_real_error_le`). -/
+theorem panelHalf_error_le (a' b' : R) {α β E : ℝ} (hγ : Rounding.GammaValid (unitRoundoff R) 20)
+    (hηu : underflowBound R ≤ unitRoundoff R) (hαβ : α ≤ β) (ha : |toReal a' - α| ≤ E)
+    (hb : |toReal b' - β| ≤ E) (hdiff : ROps.IsFinite (b' - a')) (h2 : ROps.IsFinite (2 : R))
+    (hhalf : ROps.IsFinite (panelHalf a' b')) :
+    |toReal (panelHalf a' b') - (β - α) / 2| ≤
+      halfErr (unitRoundoff R) (underflowBound R) E (β - α) := by
+  have hu := LawfulRoundingROps.unitRoundoff_nonneg (R := R)
+  have h20 : 20 * unitRoundoff R < 1 := by simpa [Rounding.GammaValid] using hγ
+  have hE : 0 ≤ E := le_trans (abs_nonneg _) ha
+  have hw : |toReal b' - toReal a' - (β - α)| ≤ 2 * E := by
+    have : toReal b' - toReal a' - (β - α) = (toReal b' - β) - (toReal a' - α) := by ring
+    rw [this]
+    exact (abs_sub _ _).trans (by linarith)
+  have hS := Rounding.abs_sub_le_of_rounded (η := 0) hu
+    (by simpa using LawfulRoundingROps.sub_error_le hdiff) hw
+  have hS' : |toReal (b' - a') - (β - α)| ≤
+      2 * (1 + unitRoundoff R) * E + unitRoundoff R * (β - α) := by
+    rw [abs_of_nonneg (by linarith : 0 ≤ β - α)] at hS
+    linarith
+  unfold panelHalf at hhalf ⊢
+  exact half_real_error_le hu hηu (by linarith) hE (le_of_eq (abs_of_nonneg (by linarith))) hS'
+    (toReal_two_error_le h2) (LawfulRoundingROps.div_error_le hdiff h2 hhalf)
+
+/-- **Rounding error of an evaluation point.** If the computed `a', b'` are within `E` of reals
+`α ≤ β`, `20 u < 1`, `η ≤ u`, the node satisfies `|toReal r.nodes[i]| ≤ 1`, and `a' + b'`, `b' - a'`,
+`2` and the evaluation point are finite, then `Rule.evalPoint r a' b' i` is within
+`evalPtErr u η E (|α| + |β|) (β - α) = 3 E + 4 u (|α| + |β| + (β - α)) + 4 η` of
+`(α + β) / 2 + (β - α) / 2 * toReal r.nodes[i]`.
+Proof: routine (`panelMid_error_le`, `panelHalf_error_le`, `Rounding.add_error_le_of_approx_both`). -/
+theorem Rule.evalPoint_error_le {n : ℕ} (r : Rule R n) (a' b' : R) (i : Fin n) {α β E : ℝ}
+    (hγ : Rounding.GammaValid (unitRoundoff R) 20) (hηu : underflowBound R ≤ unitRoundoff R)
+    (hαβ : α ≤ β) (ha : |ToReal.toReal a' - α| ≤ E) (hb : |ToReal.toReal b' - β| ≤ E)
+    (hnode : |ToReal.toReal r.nodes[i]| ≤ 1) (hsum : ROps.IsFinite (a' + b'))
+    (hdiff : ROps.IsFinite (b' - a')) (h2 : ROps.IsFinite (2 : R))
+    (hev : ROps.IsFinite (Rule.evalPoint r a' b' i)) :
+    |ToReal.toReal (Rule.evalPoint r a' b' i) - ((α + β) / 2 + (β - α) / 2 * ToReal.toReal r.nodes[i])| ≤
+      evalPtErr (unitRoundoff R) (underflowBound R) E (|α| + |β|) (β - α) := by
+  have hu := LawfulRoundingROps.unitRoundoff_nonneg (R := R)
+  have hη := LawfulRoundingROps.underflowBound_nonneg (R := R)
+  have h20 : 20 * unitRoundoff R < 1 := by simpa [Rounding.GammaValid] using hγ
+  have hE : 0 ≤ E := le_trans (abs_nonneg _) ha
+  unfold Rule.evalPoint at hev ⊢
+  obtain ⟨hmid, hp⟩ := LawfulRoundingROps.isFinite_add hev
+  obtain ⟨hhalf, _⟩ := LawfulRoundingROps.isFinite_mul hp
+  have Em := panelMid_error_le a' b' hγ hηu ha hb hsum h2 hmid
+  have Eh := panelHalf_error_le a' b' hγ hηu hαβ ha hb hdiff h2 hhalf
+  have hp' := LawfulRoundingROps.mul_error_le hp
+  set θ := ToReal.toReal r.nodes[i] with hθ
+  set ĥ := ToReal.toReal (panelHalf a' b') with hĥ
+  set h := (β - α) / 2 with hh
+  have hh0 : 0 ≤ h := by rw [hh]; linarith
+  have hEh : |ĥ - h| ≤ halfErr (unitRoundoff R) (underflowBound R) E (β - α) := by
+    have e : h = (β - α) / 2 := hh
+    rw [e]; exact Eh
+  set Eh' := halfErr (unitRoundoff R) (underflowBound R) E (β - α) with hEh'
+  have hEh0 : 0 ≤ Eh' := halfErr_nonneg hu hη hE (by linarith)
+  have hĥθ : |ĥ * θ - h * θ| ≤ Eh' := by
+    rw [← sub_mul, abs_mul]
+    calc |ĥ - h| * |θ| ≤ Eh' * 1 := mul_le_mul hEh hnode (abs_nonneg _) hEh0
+      _ = Eh' := mul_one _
+  have hĥ' : |ĥ * θ| ≤ h + Eh' := by
+    rw [abs_mul]
+    have : |ĥ| ≤ h + Eh' := by
+      have := abs_sub_abs_le_abs_sub ĥ h
+      rw [abs_of_nonneg hh0] at this
+      linarith
+    calc |ĥ| * |θ| ≤ (h + Eh') * 1 := mul_le_mul this hnode (abs_nonneg _) (by positivity)
+      _ = h + Eh' := mul_one _
+  have hF : |ToReal.toReal (panelHalf a' b' * r.nodes[i]) - h * θ| ≤
+      (1 + unitRoundoff R) * Eh' + unitRoundoff R * h + underflowBound R := by
+    have h1 : |ToReal.toReal (panelHalf a' b' * r.nodes[i]) - h * θ| ≤
+        |ToReal.toReal (panelHalf a' b' * r.nodes[i]) - ĥ * θ| + |ĥ * θ - h * θ| := abs_sub_le _ _ _
+    have := mul_le_mul_of_nonneg_left hĥ' hu
+    nlinarith
+  have hadd := Rounding.add_error_le_of_approx_both
+    (LawfulRoundingROps.isRoundingModel (R := R)) Em hF hev
+  have hμ : |(α + β) / 2 + h * θ| ≤ |α| + |β| := by
+    have h1 : |h * θ| ≤ h := by
+      rw [abs_mul, abs_of_nonneg hh0]
+      calc h * |θ| ≤ h * 1 := mul_le_mul_of_nonneg_left hnode hh0
+        _ = h := mul_one _
+    have h2' : |(α + β) / 2| ≤ (|α| + |β|) / 2 := by
+      rw [abs_div, abs_two]
+      linarith [abs_add_le α β]
+    have h3 : h ≤ (|α| + |β|) / 2 := by
+      rw [hh]; linarith [neg_abs_le α, le_abs_self β]
+    linarith [abs_add_le ((α + β) / 2) (h * θ)]
+  rw [hEh'] at hadd
+  have hnum := eval_numeric_le (u := unitRoundoff R) (η := underflowBound R) (E := E)
+    (A := |α| + |β|) (H := β - α) hu hη (by linarith) hE (by positivity) (by linarith)
+  have e := mul_le_mul_of_nonneg_left hμ hu
+  rw [hh] at e hadd
+  unfold evalPtErr at hnum ⊢
+  exact hadd.trans ((add_le_add_right e _).trans hnum)
+
+/-- The grid points `â + j (H / m)`, `0 ≤ j ≤ m`, lie in `[â, b̂]`, so `|·| ≤ |â| + |b̂|`.
+Proof: routine. -/
+theorem abs_le_abs_add_abs_of_mem {x a b : ℝ} (h1 : a ≤ x) (h2 : x ≤ b) : |x| ≤ |a| + |b| := by
+  rw [abs_le]
+  constructor <;> linarith [neg_abs_le a, le_abs_self b, neg_abs_le b, le_abs_self a,
+    abs_nonneg a, abs_nonneg b]
+
+/-- **Rounding error of an evaluation point of `composite`** (`k < m`): the evaluation point `i` of
+panel `k` is within `evalErr u η m A H` of `â + k (H / m) + (H / m) / 2 * (1 + toReal r.nodes[i])`
+(the point `(α + β) / 2 + (β - α) / 2 * toReal r.nodes[i]` of the real panel `[α, β] =
+[â + k h, â + (k + 1) h]`, `h = H / m`, as in `Spec.Quad.Rule.composite_eq`). Hypotheses as for
+`panelLeft_error_le`, with the literal `2`, the node bound `|toReal r.nodes[i]| ≤ 1` and the finiteness
+of `panelLeft + panelRight`, `panelRight - panelLeft` and the evaluation point.
+Proof: routine (`panelLeft_error_le`, `panelRight_error_le`, `Rule.evalPoint_error_le`,
+`evalPtErr_mono`). -/
+theorem Rule.compositeEvalPoint_error_le {n : ℕ} (r : Rule R n) (m : ℕ) (a b : R) (k : ℕ)
+    (i : Fin n) (hk : k < m) (hγ : Rounding.GammaValid (unitRoundoff R) 20)
+    (hηu : underflowBound R ≤ unitRoundoff R) (hm : 0 < m) (hab : ToReal.toReal a ≤ ToReal.toReal b)
+    (hd : ROps.IsFinite (b - a)) (hM : ROps.IsFinite (m : R)) (h2 : ROps.IsFinite (2 : R))
+    (hnode : |ToReal.toReal r.nodes[i]| ≤ 1)
+    (hsum : ROps.IsFinite (panelLeft m a b k + panelRight m a b k))
+    (hdiff : ROps.IsFinite (panelRight m a b k - panelLeft m a b k))
+    (hev : ROps.IsFinite (Rule.evalPoint r (panelLeft m a b k) (panelRight m a b k) i)) :
+    |ToReal.toReal (Rule.evalPoint r (panelLeft m a b k) (panelRight m a b k) i) -
+        (ToReal.toReal a + k * ((ToReal.toReal b - ToReal.toReal a) / m) +
+          ((ToReal.toReal b - ToReal.toReal a) / m) / 2 * (1 + ToReal.toReal r.nodes[i]))| ≤
+      evalErr (unitRoundoff R) (underflowBound R) m (|ToReal.toReal a| + |ToReal.toReal b|)
+        (ToReal.toReal b - ToReal.toReal a) := by
+  have hu := LawfulRoundingROps.unitRoundoff_nonneg (R := R)
+  obtain ⟨hL, hR⟩ := LawfulRoundingROps.isFinite_add hsum
+  have hH : 0 ≤ ToReal.toReal b - ToReal.toReal a := by linarith
+  have hm1 : (1 : ℝ) ≤ m := by exact_mod_cast hm
+  have hq : 0 ≤ (ToReal.toReal b - ToReal.toReal a) / m := by positivity
+  have hmq : (m : ℝ) * ((ToReal.toReal b - ToReal.toReal a) / m) = ToReal.toReal b - ToReal.toReal a := by
+    field_simp
+  have hqH : (ToReal.toReal b - ToReal.toReal a) / m ≤ ToReal.toReal b - ToReal.toReal a := by
+    rw [div_le_iff₀ (by positivity)]; nlinarith
+  have hk0 := Nat.cast_nonneg (α := ℝ) k
+  have hk1 : (k : ℝ) + 1 ≤ m := by exact_mod_cast hk
+  have hjq : ((k : ℝ) + 1) * ((ToReal.toReal b - ToReal.toReal a) / m) ≤
+      ToReal.toReal b - ToReal.toReal a := by
+    calc _ ≤ (m : ℝ) * ((ToReal.toReal b - ToReal.toReal a) / m) :=
+          mul_le_mul_of_nonneg_right hk1 hq
+      _ = _ := hmq
+  have hkq : (k : ℝ) * ((ToReal.toReal b - ToReal.toReal a) / m) ≤
+      ((k : ℝ) + 1) * ((ToReal.toReal b - ToReal.toReal a) / m) := by nlinarith
+  have hkq0 : 0 ≤ (k : ℝ) * ((ToReal.toReal b - ToReal.toReal a) / m) := by positivity
+  have ha := panelLeft_error_le m a b k hk hγ hηu hm hab hd hM hL
+  have hb := panelRight_error_le m a b k hk hγ hηu hm hab hd hM hR
+  have h := Rule.evalPoint_error_le r (panelLeft m a b k) (panelRight m a b k) i hγ hηu
+    (α := ToReal.toReal a + k * ((ToReal.toReal b - ToReal.toReal a) / m))
+    (β := ToReal.toReal a + ((k : ℝ) + 1) * ((ToReal.toReal b - ToReal.toReal a) / m))
+    (by linarith) ha hb hnode hsum hdiff h2 hev
+  have hα := abs_le_abs_add_abs_of_mem (x := ToReal.toReal a +
+    k * ((ToReal.toReal b - ToReal.toReal a) / m)) (a := ToReal.toReal a) (b := ToReal.toReal b)
+    (by linarith) (by linarith)
+  have hβ := abs_le_abs_add_abs_of_mem (x := ToReal.toReal a +
+    ((k : ℝ) + 1) * ((ToReal.toReal b - ToReal.toReal a) / m)) (a := ToReal.toReal a)
+    (b := ToReal.toReal b) (by linarith) (by linarith)
+  have hmono := evalPtErr_mono (u := unitRoundoff R) (η := underflowBound R)
+    (E := endpointErr (unitRoundoff R) (underflowBound R) m
+      (|ToReal.toReal a| + |ToReal.toReal b|) (ToReal.toReal b - ToReal.toReal a))
+    (A := |ToReal.toReal a + k * ((ToReal.toReal b - ToReal.toReal a) / m)| +
+      |ToReal.toReal a + ((k : ℝ) + 1) * ((ToReal.toReal b - ToReal.toReal a) / m)|)
+    (A' := 2 * (|ToReal.toReal a| + |ToReal.toReal b|))
+    (H := (ToReal.toReal a + ((k : ℝ) + 1) * ((ToReal.toReal b - ToReal.toReal a) / m)) -
+      (ToReal.toReal a + k * ((ToReal.toReal b - ToReal.toReal a) / m)))
+    (H' := ToReal.toReal b - ToReal.toReal a) hu (by linarith)
+    (by linarith)
+  have e : (ToReal.toReal a + k * ((ToReal.toReal b - ToReal.toReal a) / m) +
+        (ToReal.toReal a + ((k : ℝ) + 1) * ((ToReal.toReal b - ToReal.toReal a) / m))) / 2 +
+      ((ToReal.toReal a + ((k : ℝ) + 1) * ((ToReal.toReal b - ToReal.toReal a) / m)) -
+        (ToReal.toReal a + k * ((ToReal.toReal b - ToReal.toReal a) / m))) / 2 *
+        ToReal.toReal r.nodes[i] =
+      ToReal.toReal a + k * ((ToReal.toReal b - ToReal.toReal a) / m) +
+        ((ToReal.toReal b - ToReal.toReal a) / m) / 2 * (1 + ToReal.toReal r.nodes[i]) := by
+    ring
+  rw [e] at h
+  exact h.trans hmono
+
+/-- **Rounding error of the half-width of a panel of `composite`** (`k < m`):
+`panelHalf (panelLeft m a b k) (panelRight m a b k)` is within `halfWidthErr u η m A H` of
+`H / (2 m)`. Hypotheses as for `panelLeft_error_le`, with the literal `2` and the finiteness of
+`panelRight - panelLeft` and of the half-width.
+Proof: routine (`panelLeft_error_le`, `panelRight_error_le`, `panelHalf_error_le`, `halfErr_mono`). -/
+theorem compositeHalf_error_le (m : ℕ) (a b : R) (k : ℕ) (hk : k < m)
+    (hγ : Rounding.GammaValid (unitRoundoff R) 20) (hηu : underflowBound R ≤ unitRoundoff R)
+    (hm : 0 < m) (hab : ToReal.toReal a ≤ ToReal.toReal b) (hd : ROps.IsFinite (b - a))
+    (hM : ROps.IsFinite (m : R)) (h2 : ROps.IsFinite (2 : R))
+    (hdiff : ROps.IsFinite (panelRight m a b k - panelLeft m a b k))
+    (hhalf : ROps.IsFinite (panelHalf (panelLeft m a b k) (panelRight m a b k)))
+    (hL : ROps.IsFinite (panelLeft m a b k)) (hR : ROps.IsFinite (panelRight m a b k)) :
+    |ToReal.toReal (panelHalf (panelLeft m a b k) (panelRight m a b k)) -
+        (ToReal.toReal b - ToReal.toReal a) / (2 * m)| ≤
+      halfWidthErr (unitRoundoff R) (underflowBound R) m (|ToReal.toReal a| + |ToReal.toReal b|)
+        (ToReal.toReal b - ToReal.toReal a) := by
+  have hu := LawfulRoundingROps.unitRoundoff_nonneg (R := R)
+  have hH : 0 ≤ ToReal.toReal b - ToReal.toReal a := by linarith
+  have hm1 : (1 : ℝ) ≤ m := by exact_mod_cast hm
+  have hq : 0 ≤ (ToReal.toReal b - ToReal.toReal a) / m := by positivity
+  have hqH : (ToReal.toReal b - ToReal.toReal a) / m ≤ ToReal.toReal b - ToReal.toReal a := by
+    rw [div_le_iff₀ (by positivity)]; nlinarith
+  have hk0 := Nat.cast_nonneg (α := ℝ) k
+  have ha := panelLeft_error_le m a b k hk hγ hηu hm hab hd hM hL
+  have hb := panelRight_error_le m a b k hk hγ hηu hm hab hd hM hR
+  have h := panelHalf_error_le (panelLeft m a b k) (panelRight m a b k) hγ hηu
+    (α := ToReal.toReal a + k * ((ToReal.toReal b - ToReal.toReal a) / m))
+    (β := ToReal.toReal a + ((k : ℝ) + 1) * ((ToReal.toReal b - ToReal.toReal a) / m))
+    (by nlinarith) ha hb hdiff h2 hhalf
+  have e1 : (ToReal.toReal a + ((k : ℝ) + 1) * ((ToReal.toReal b - ToReal.toReal a) / m)) -
+      (ToReal.toReal a + k * ((ToReal.toReal b - ToReal.toReal a) / m)) =
+      (ToReal.toReal b - ToReal.toReal a) / m := by ring
+  have e2 : (ToReal.toReal b - ToReal.toReal a) / m / 2 =
+      (ToReal.toReal b - ToReal.toReal a) / (2 * m) := by rw [div_div, mul_comm]
+  rw [e1, e2] at h
+  exact h.trans (halfErr_mono hu hqH)
 
 end Rounding
 
