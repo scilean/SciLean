@@ -23,6 +23,7 @@ def main (args : List String) : IO UInt32 := do
   SciLeanTests.ValuesGeneral.run
   SciLeanTests.Roots.run
   SciLeanTests.Quad.run
+  SciLeanTests.QuadRounding.run
   SciLeanTests.Interp.run
   SciLeanTests.Optim.run
   SciLeanTests.ODE.run
