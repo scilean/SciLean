@@ -1,6 +1,6 @@
 module
 
-public import SciLean.Quadrature.Composite
+public import SciLean.Quadrature.Basic
 public import SciLean.Quadrature.IntegralSensitivity
 public import SciLean.Quadrature.Internal.Spec.Composite
 

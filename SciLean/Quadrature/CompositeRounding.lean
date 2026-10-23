@@ -1,6 +1,6 @@
 module
 
-public import SciLean.Quadrature.Composite
+public import SciLean.Quadrature.Basic
 public import SciLean.Quadrature.CompositeConsistency
 public import Mathlib.Analysis.SpecialFunctions.Integrals.Basic
 public import Mathlib.Analysis.Calculus.IteratedDeriv.Defs

@@ -1,6 +1,5 @@
 module
 
-public import SciLean.Quadrature.Composite
 public import SciLean.Quadrature.Basic
 public import SciLean.Quadrature.Internal.Spec.Composite
 public import Mathlib.Analysis.SpecialFunctions.Integrals.Basic

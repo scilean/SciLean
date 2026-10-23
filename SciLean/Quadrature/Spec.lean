@@ -1,7 +1,6 @@
 module
 
 public import SciLean.Quadrature.Basic
-public import SciLean.Quadrature.Composite
 public import SciLean.Quadrature.Internal.Theory.Rule
 public import SciLean.Quadrature.Internal.Theory.Gauss
 public import SciLean.Quadrature.Internal.Theory.ChangeOfVariables

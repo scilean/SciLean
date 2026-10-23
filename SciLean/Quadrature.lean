@@ -4,7 +4,6 @@ public import SciLean.Basic
 public import SciLean.Quadrature.Types
 public import SciLean.Quadrature.Basic
 public import SciLean.Quadrature.Spec
-public import SciLean.Quadrature.Composite
 public import SciLean.Quadrature.CompositeSpec
 public import SciLean.Quadrature.CompositeConsistency
 public import SciLean.Quadrature.CompositeStability
@@ -33,10 +32,10 @@ rules are the intended route.
 ## Map of the area
 
 * `Types`: `Rule`, `Config`, `Result`, `Interval`.
-* `Basic`: the constructors of rules and the adaptive entry points `integrate`, `integrateOn`.
+* `Basic`: the constructors of rules, `Rule.apply`, `Rule.composite`, and the adaptive entry points
+  `integrate`, `integrateOn`.
 * `Spec`: what `integrate`, `integrateOn` and the Gauss–Legendre rules guarantee.
 * Composite rules (topic):
-  * `Composite`: `Rule.apply`, `Rule.composite`.
   * `CompositeSpec`: specification, `Rule.apply_eq`, `Rule.composite_eq`.
   * `CompositeConsistency`: `Rule.ExactToDegree` (trapezoid, Simpson, Gauss–Legendre) and the one-panel error
     `Rule.apply_error_le`.
