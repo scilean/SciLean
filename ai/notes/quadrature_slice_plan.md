@@ -420,8 +420,9 @@ cost of keeping both is small (39 public lines).
 - `CompositeConsistency` and `CompositeConvergence` import `SciLean.Quadrature.Basic`, for the rule
   constructors (`Rule.trapezoid`, `simpson`, `gaussLegendre`) that their instance statements name. So the
   topic is not independent of the rest of the area: it pulls in `Basic` and with it `Impl/Gauss`,
-  `Impl/ClenshawCurtis` and `Impl/Adaptive`. `CompositeStability` and `CompositeSpec` import only `Composite`
-  (and `IntegralSensitivity`, `Internal/Spec/Rule`); `Composite` itself imports `Types` and `Internal/Impl/Rule`.
+  `Impl/ClenshawCurtis` and `Impl/Adaptive`. `CompositeStability` imports `Composite`, `IntegralSensitivity`
+  and `Internal/Spec/Composite`; `CompositeSpec` imports `Composite` and `Internal/Spec/Rule`; `Composite`
+  itself imports `Types` and `Internal/Impl/Rule`.
 - `IntegralSensitivity` imports the whole `Internal/Spec/Composite.lean`, although its problem statement needs
   only `Internal/Theory/Sensitivity`; `Internal/Spec/Composite.lean` imports five Theory files
   (`CompositeError`, `Exactness`, `LocalError`, `Sensitivity`, `Stability`). A change in any of them rebuilds
@@ -466,8 +467,8 @@ cost of keeping both is small (39 public lines).
   the result, and a Lipschitz constant of `g` in the local form near the exact points.
 - The rounding constants are crude by design (`E₀ = γ_20 (A + H) + 3 m η` and its descendants), the bound
   grows linearly in `m`, and the non-vacuity caps of the `Float` tests hold for `m ≤ 100` only. The module
-  docstring of `SciLeanTests/QuadratureRounding.lean` still says `1e-10` for both caps (the Gauss–Legendre
-  polynomial case uses `1e-8`).
+  docstring of `SciLeanTests/QuadratureRounding.lean` named `1e-10` for both caps; fixed in Phase 3 (the
+  Gauss–Legendre polynomial case uses `1e-8`).
 - The evaluation error of the integrand is a hypothesis (`εf`), as intended; the bound has no statement for
   elementary functions (`ElementaryFnAccuracy` was out of scope).
 
