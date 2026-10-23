@@ -14,7 +14,12 @@ One `example` per public statement of the Composite topic, at `ℝ` and at `ℝ^
   with an arbitrary tolerance `δ ≥ 0`;
 * `Quad.Rule.ExactToDegree` with `Rule.trapezoid_exactToDegree`, `Rule.simpson_exactToDegree` and
   `Rule.exactToDegree_of_gaussLegendre` (scalar statements: at `ℝ` only);
-* `Quad.Rule.apply_error_le` (one-panel error), with Simpson's rule (`W = 2`, `d = 3`).
+* `Quad.Rule.apply_error_le` (one-panel error), with Simpson's rule (`W = 2`, `d = 3`);
+* the rounding statements `Rule.composite_rounding_le`, `Rule.composite_rounding_integral_le` at
+  `Float` (the smallness hypotheses from the exact `unitRoundoff` and `underflowBound`, `m = 100`,
+  a rule with five nodes) and `Rule.composite_rounding_eq_of_exact` at `ℝ`;
+* that `LawfulRoundingNatCast` (`GAP(N28)`) resolves at `ℝ`, `Float` and `Float32`;
+* the axioms of the three rounding statements.
 -/
 
 namespace SciLeanTests.QuadratureComposite
@@ -228,5 +233,82 @@ Quot.sound]
 -/
 #guard_msgs (whitespace := lax) in
 #print axioms SciLean.Quad.Rule.composite_error_le
+
+/-! ### Rounding -/
+
+example : LawfulRoundingNatCast ℝ := inferInstance
+example : LawfulRoundingNatCast Float := inferInstance
+example : LawfulRoundingNatCast Float32 := inferInstance
+
+private theorem float_gamma_valid (k : ℕ) (hk : k ≤ 1000) :
+    Rounding.GammaValid (unitRoundoff Float) k := by
+  have h : (k : ℝ) ≤ 1000 := by exact_mod_cast hk
+  have hu : unitRoundoff Float = 2 ^ (-53 : ℤ) := Float.unitRoundoff_eq_two_zpow
+  unfold Rounding.GammaValid
+  rw [hu]
+  have : (2 : ℝ) ^ (-53 : ℤ) ≤ 1 / 2 ^ 53 := by norm_num
+  have h0 : (0 : ℝ) < 2 ^ (-53 : ℤ) := by positivity
+  have h1 : (k : ℝ) * 2 ^ (-53 : ℤ) ≤ 1000 * (1 / 2 ^ 53) := mul_le_mul h this h0.le (by norm_num)
+  exact lt_of_le_of_lt h1 (by norm_num)
+
+private theorem float_underflow_le : underflowBound Float ≤ unitRoundoff Float := by
+  rw [Float.unitRoundoff_eq_two_zpow, Float.underflowBound_eq_two_zpow]
+  exact zpow_le_zpow_right₀ (by norm_num) (by norm_num)
+
+example (r : Rule Float 5) (f : Float → Float) (g : ℝ → ℝ) (a b : Float) {εf L G : ℝ}
+    (hab : toReal a ≤ toReal b)
+    (hnode : ∀ i : Fin 5, toReal r.nodes[i] ∈ Set.Icc (-1 : ℝ) 1) (hL0 : 0 ≤ L)
+    (hf : ∀ x : Float, ROps.IsFinite x → ROps.IsFinite (f x) → |toReal (f x) - g (toReal x)| ≤ εf)
+    (hG : ∀ x ∈ Set.Icc (toReal a) (toReal b), |g x| ≤ G) : True := by
+  have _key := Rule.composite_rounding_le r 100 f g a b (by norm_num) hab hnode
+    (float_gamma_valid 20 (by norm_num)) float_underflow_le (float_gamma_valid _ (by norm_num))
+    (float_gamma_valid _ (by norm_num)) hL0 hf hG
+  trivial
+
+example (r : Rule Float 5) (r₀ : Rule ℝ 5) (f : Float → Float) (g : ℝ → ℝ) (a b : Float)
+    {εf L G M δ : ℝ} (hr : r₀.ExactToDegree 9)
+    (hnode₀ : ∀ i : Fin 5, r₀.nodes[i] ∈ Set.Icc (-1 : ℝ) 1)
+    (hδx : ∀ i : Fin 5, |toReal r.nodes[i] - r₀.nodes[i]| ≤ δ)
+    (hδw : ∀ i : Fin 5, |toReal r.weights[i] - r₀.weights[i]| ≤ δ)
+    (hgd : ContDiffOn ℝ (9 + 1) g (Set.Icc (toReal a) (toReal b)))
+    (hM : ∀ x ∈ Set.Icc (toReal a) (toReal b), |iteratedDeriv (9 + 1) g x| ≤ M)
+    (hab : toReal a ≤ toReal b)
+    (hnode : ∀ i : Fin 5, toReal r.nodes[i] ∈ Set.Icc (-1 : ℝ) 1) (hL0 : 0 ≤ L)
+    (hf : ∀ x : Float, ROps.IsFinite x → ROps.IsFinite (f x) → |toReal (f x) - g (toReal x)| ≤ εf)
+    (hG : ∀ x ∈ Set.Icc (toReal a) (toReal b), |g x| ≤ G) : True := by
+  have _key := Rule.composite_rounding_integral_le r r₀ 100 f g a b hr hnode₀ hδx hδw hgd hM
+    (by norm_num) hab hnode (float_gamma_valid 20 (by norm_num)) float_underflow_le
+    (float_gamma_valid _ (by norm_num)) (float_gamma_valid _ (by norm_num)) hL0 hf hG
+  trivial
+
+example {n : ℕ} (r : Rule ℝ n) (m : ℕ) (f g : ℝ → ℝ) (a b : ℝ) (hm : 0 < m) (hab : a ≤ b)
+    (hnode : ∀ i : Fin n, toReal r.nodes[i] ∈ Set.Icc (-1 : ℝ) 1)
+    (hf : ∀ x : ℝ, ROps.IsFinite x → ROps.IsFinite (f x) → toReal (f x) = g (toReal x))
+    (hG : ∃ G, ∀ x ∈ Set.Icc (toReal a) (toReal b), |g x| ≤ G)
+    (hgrid : r.CompositeFinite m a b) (hfin : ROps.IsFinite (r.composite m f a b)) :
+    toReal (r.composite m f a b) = r.toReal.composite m g (toReal a) (toReal b) :=
+  Rule.composite_rounding_eq_of_exact r m f g a b hm hab hnode LawfulROps.unitRoundoff_eq_zero
+    LawfulROps.underflowBound_eq_zero hf hG hgrid hfin
+
+/--
+info: 'SciLean.Quad.Rule.composite_rounding_le' depends on axioms: [propext, Classical.choice,
+Quot.sound]
+-/
+#guard_msgs (whitespace := lax) in
+#print axioms SciLean.Quad.Rule.composite_rounding_le
+
+/--
+info: 'SciLean.Quad.Rule.composite_rounding_eq_of_exact' depends on axioms: [propext,
+Classical.choice, Quot.sound]
+-/
+#guard_msgs (whitespace := lax) in
+#print axioms SciLean.Quad.Rule.composite_rounding_eq_of_exact
+
+/--
+info: 'SciLean.Quad.Rule.composite_rounding_integral_le' depends on axioms: [propext,
+Classical.choice, Quot.sound]
+-/
+#guard_msgs (whitespace := lax) in
+#print axioms SciLean.Quad.Rule.composite_rounding_integral_le
 
 end SciLeanTests.QuadratureComposite
