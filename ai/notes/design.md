@@ -160,7 +160,7 @@ Established by the pilot:
 - The exact-arithmetic corollary of the rounding bound (`Rule.composite_rounding_eq_of_exact`) needs
   hypotheses that the Spec statement does not, so the ℝ Spec is not subsumed.
 - The cross-category headline (convergence + rule data + rounding) is in `<Topic>Rounding`.
-- Category files also hold the definitions their statements use (`Rule.ExactToDegree`, `Rule.real`,
+- Category files also hold the definitions their statements use (`Rule.ExactToDegree`, `Rule.toReal`,
   `Rule.CompositeFinite`).
 
 Entry points stay in `<Area>/Basic.lean` (or the topic pair of a large area, §2.1). Per topic, the

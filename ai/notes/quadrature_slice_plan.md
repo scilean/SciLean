@@ -114,8 +114,8 @@ the headline statement are proved, or named `Prop`s with a recorded reason; the 
 
 *Done (s1–s8):* the `composite` bound, its exact-arithmetic corollary and the headline statement are
 proved outright, with no named `Prop`. Public (`CompositeRounding.lean`, namespace
-`SciLean.Quad`): `Rule.real` (the rule with the real image of nodes and weights, an `abbrev` of
-`Spec.Quad.Rule.real`; first named `Rule.toReal`, renamed in the PR 17 review, round 2), `Rule.CompositeFinite`, `Rule.composite_rounding_le`,
+`SciLean.Quad`): `Rule.toReal` (a `protected` `abbrev` of `Spec.Quad.Rule.toReal`, the rule with the real image of
+nodes and weights), `Rule.CompositeFinite`, `Rule.composite_rounding_le`,
 `Rule.composite_rounding_eq_of_exact` and `Rule.composite_rounding_integral_le`. With `u, η`,
 `H = b̂ - â`, `A = |â| + |b̂|`, `W = ∑ |ŵᵢ|`, `h = H/m`, `ρ = H/(2m)` the constants (crude, not tight)
 are
@@ -163,7 +163,7 @@ The three public statements depend only on the standard foundations (`propext`, 
 
 All Phase 2 items are done. Public file `CompositeRounding.lean`: 187 lines; Internal
 `Internal/Spec/CompositeRounding.lean`: 1443 lines, plus `Internal/Spec/RoundingNatCast.lean`: 65.
-New public names: `Rule.real`, `Rule.CompositeFinite`, `Rule.composite_rounding_le`,
+New public names: `Rule.toReal`, `Rule.CompositeFinite`, `Rule.composite_rounding_le`,
 `Rule.composite_rounding_eq_of_exact`, `Rule.composite_rounding_integral_le`, and the class
 `LawfulRoundingNatCast` (local, `GAP(N28)`). Tests: `SciLeanTests/QuadratureComposite.lean`
 (instances of the class at `ℝ`, `Float`, `Float32`; the statements instantiated at `Float` with
@@ -233,7 +233,15 @@ Round 2:
   files need no `Topic.lean`; likewise `Adaptive*.lean` later. Design §2.2 and the README say so.
 - `Rule.toReal` is renamed `Rule.real`, so that the statements use the bare `toReal` exported by
   NumLean (`export ToReal (toReal)`) instead of `ToReal.toReal`. It cannot be a `ToReal` instance,
-  since its value is a `Rule ℝ n`, not a real number.
+  since its value is a `Rule ℝ n`, not a real number. (Reverted in round 3.)
+
+Round 3:
+
+- The owner asked to keep the name `Rule.toReal` and make it `protected`, in both `Spec.Quad` and
+  `SciLean.Quad`. A protected name is not found by its short name even inside `Rule.*`
+  declarations, so the public statements keep the bare `toReal` exported by NumLean, and the rule
+  map is written `r.toReal`. The simp lemmas are again `Rule.toReal_nodes_getElem` and
+  `Rule.toReal_weights_getElem`.
 
 ### Deferred
 
@@ -390,7 +398,7 @@ call durations, so they are an upper bound on elapsed time if calls overlapped a
 - The headline `Rule.composite_rounding_integral_le` combines Convergence (`Rule.composite_error_le`),
   Stability (the rule-data term `Rule.composite_perturb_le`) and Rounding. It sits in `CompositeRounding.lean`
   only because it is the last in the import chain; there is no file for a cross-category statement.
-- **Definitions sit in statement files:** `Rule.ExactToDegree` in `CompositeConsistency`, `Rule.real` (first `Rule.toReal`) and
+- **Definitions sit in statement files:** `Rule.ExactToDegree` in `CompositeConsistency`, `Rule.toReal` and
   `Rule.CompositeFinite` in `CompositeRounding`. The entry-point/`TopicSpec.lean` split has no home for
   predicates, so they went to the first category that needed them, and later categories import that file
   (see (c)).
