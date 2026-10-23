@@ -264,3 +264,86 @@ non-sharp generic constant, or require a Peano-kernel constant before Phase 2? (
 (4) Resolved in the PR 17 review: the local `LawfulRNorm ℝ` test instance is removed (the statements
 no longer need it).
 
+
+## Report
+
+### Files and line counts
+
+Counts are `wc -l` at the Phase 2 gate commit (`12c33fc`) and agree with `git diff --stat fef4de4..HEAD`
+(`fef4de4` added the slice plan). Public files are `SciLean/Quadrature/<name>.lean`, Internal files are
+`SciLean/Quadrature/Internal/<Theory|Spec>/<name>.lean`.
+
+| Category | Public file (lines) | Internal proof files (lines) | Test module(s) |
+|---|---|---|---|
+| API | `Composite` (41) | none of its own (`Impl` definitions are older) | `QuadratureComposite` |
+| Spec | `CompositeSpec` (39) | `Spec/Composite` (181, shared bridge, see below) | `QuadratureComposite` |
+| Consistency | `CompositeConsistency` (69) | `Theory/Exactness` (116), `Theory/LocalError` (166): 282 | `QuadratureComposite` |
+| Stability | `CompositeStability` (73) | `Theory/Stability` (196) | `QuadratureComposite` |
+| Convergence | `CompositeConvergence` (85) | `Theory/CompositeError` (71) | `QuadratureComposite` |
+| Rounding | `CompositeRounding` (187) | `Spec/CompositeRounding` (1443), `Spec/RoundingNatCast` (65): 1508 | `QuadratureComposite` (compile time), `QuadratureRounding` (run time at `Float`) |
+| Sensitivity | `IntegralSensitivity` (29) | `Theory/Sensitivity` (47) | `QuadratureComposite` |
+
+Test modules: `SciLeanTests/QuadratureComposite.lean` (314 lines, compile time, all categories) and
+`SciLeanTests/QuadratureRounding.lean` (214 lines, run time at `Float`); 528 in total.
+
+Notes on the table:
+
+- `Internal/Spec/Composite.lean` (181) is the Impl-at-ℝ bridge for Spec, Consistency, Stability, Convergence
+  and Sensitivity, not for Spec alone: it relates `Impl.Quad.Rule.apply`/`composite` to the Theory
+  statements once, and the four Theory-based categories use it. It is listed under Spec only because
+  Spec is its first user. It is not counted in the per-category ratios below.
+- The two moved sharp bounds (`Rule.trapezoid_composite_error_le`, `Rule.gaussLegendre_composite_error_le`)
+  are proved by the older `Theory/Trapezoid.lean` (106) and `Theory/Gauss.lean` (736), which the slice did
+  not write.
+- Existing files the slice only changed: `Basic.lean` (18 changed lines), `Spec.lean` (66),
+  `Internal/Spec/Rule.lean` (18), `Internal/Spec/Gauss.lean` (23), `Internal/Theory/Seminorm.lean` (10),
+  `SciLeanTests/ValuesGeneral.lean` (55), plus the umbrella `Quadrature.lean` (25 added), `SciLean/Basic.lean`,
+  `SciLeanTests.lean`, `SciLeanTests/Main.lean`, `README.md` and `ai/notes/design.md`.
+- The Phase 1 status above gives older counts for `CompositeConsistency` 70, `CompositeConvergence` 88 and
+  `IntegralSensitivity` 32; they are from before the PR 17 restatement. The counts here are the current ones.
+
+Totals (new files only): public 523 lines (41 + 39 + 69 + 73 + 85 + 187 + 29); Internal proof 2285 lines
+(181 + 1443 + 65 + 116 + 166 + 196 + 71 + 47); tests 528. Overall `git diff --stat fef4de4..HEAD`: 30 files,
+3600 insertions, 155 deletions (this includes the plan note and design edits).
+
+Ratio of Internal proof lines to public lines, per category (without the shared bridge):
+
+| Category | Internal / public |
+|---|---|
+| Spec | 0 (bridge only: 181 / 39 ≈ 4.6 if counted) |
+| Consistency | 282 / 69 ≈ 4.1 |
+| Stability | 196 / 73 ≈ 2.7 |
+| Convergence | 71 / 85 ≈ 0.8 |
+| Rounding | 1508 / 187 ≈ 8.1 |
+| Sensitivity | 47 / 29 ≈ 1.6 |
+| All, with the bridge | 2285 / 523 ≈ 4.4 |
+
+Rounding stands out: 1443 + 65 lines of proof against 187 public lines, and it alone is 66% of the Internal
+proof lines of the slice (1508 of 2285).
+
+### Review effort
+
+Steps per phase: Phase 1 had 8 steps (s1–s8), Phase 2 had 11 (s1–s11). Both gate reviews passed in the first
+round (commits `3af255b` and `12c33fc`). The owner's PR 17 review led to three fix steps (review-1/r1–r3,
+commits `e285356`, `819ce23`, `cd2d8bb`): the restatement from `rnorm` to `‖·‖` with a seminorm Theory. This
+was the only rework of public statements. `git log fef4de4..HEAD` shows 22 step and fix commits plus the two
+gate commits.
+
+Aggregated from the run log `usage.jsonl` (outside the repository, read only; one record per agent call;
+the phase 3 row is only the planner call made before this step):
+
+| Run | Steps | Implementer calls | Reviewer calls | Planner / gate / plan-updater | Wall time | Cost (USD) |
+|---|---|---|---|---|---|---|
+| Phase 1 | 8 | 10 | 10 | 1 / 1 / 1 | 40 min | 14.38 |
+| PR 17 review | 3 | 3 | 3 | 1 (review planner) / 0 / 0 | 31 min | 3.34 |
+| Phase 2 | 11 | 13 | 12 | 1 / 1 / 1 | 149 min | 36.31 |
+| Phase 3 (planner only) | – | 0 | 0 | 1 / 0 / 0 | 4 min | 1.06 |
+| Total | 22 | 26 | 25 | 4 / 2 / 2 | 3.75 h | 55.09 |
+
+Implementer calls beyond the number of steps: 2 in Phase 1 (10 calls for 8 steps) and 2 in Phase 2 (13 for
+11), none in the PR 17 review. These are retries or escalations. By model and effort: Phase 1 had 4 calls at
+sonnet medium, 5 at sonnet high and 1 at opus high; Phase 2 had 4 at sonnet medium, 7 at sonnet high and 2 at
+opus high; the review fix steps had 2 at sonnet medium and 1 at sonnet high. The numbers in the answer file
+names (`implementer_<model>_<effort>__quadrature-slice-plan-phase-N.K.answer.md`) count calls of that model
+within the phase and do not identify the step, so the escalated steps are not named. Wall times are the sum of
+call durations, so they are an upper bound on elapsed time if calls overlapped and a lower bound otherwise.
