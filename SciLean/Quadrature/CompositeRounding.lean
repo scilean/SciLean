@@ -13,7 +13,7 @@ Statement category: rounding (design §2.2). The floating-point rounding error o
 at a scalar `R` with the standard model of arithmetic (`LawfulRoundingROps`): `u = unitRoundoff R`
 is the relative error of one rounded operation and `η = underflowBound R` the absolute error of
 `*` and `/` in the underflow range. `Rule.composite_rounding_le` bounds the computed value against
-the composite rule with the real rule data (`Rule.real`) applied to an exact integrand `g`;
+the composite rule with the real rule data (`Rule.toReal`) applied to an exact integrand `g`;
 `Rule.composite_rounding_eq_of_exact` is the case `u = η = 0`, which is `CompositeSpec`, and
 `Rule.composite_rounding_integral_le` is the headline: the computed value against `∫ x in a..b, g x`.
 
@@ -31,9 +31,11 @@ variable {R Rs : Type} [RealModelOps R Rs] [ToReal R] [LawfulRoundingROps R]
   [SciLean.LawfulRoundingNatCast R]
 
 /-- The same rule with `toReal` of each node and weight: the rule of the exact side of the rounding
-bounds. It is not a `ToReal` instance: its value is a `Rule ℝ n`, not a real number.
+bounds. The map is `protected`, so that a bare `toReal` in the `Rule.*` statements means
+NumLean's exported `toReal` and the rule map is written `r.toReal`.
 Proof: by definition. -/
-noncomputable abbrev Rule.real {n : ℕ} (r : Rule R n) : Rule ℝ n := Spec.Quad.Rule.real r
+protected noncomputable abbrev Rule.toReal {n : ℕ} (r : Rule R n) : Rule ℝ n :=
+  Spec.Quad.Rule.toReal r
 
 omit [ToReal R] [LawfulRoundingROps R] [SciLean.LawfulRoundingNatCast R] in
 /-- The finiteness of the operands that `Rule.composite r m f a b` computes with, besides the
@@ -60,7 +62,7 @@ valid, `f` is within `εf` of the exact integrand `g` (`|toReal (f x) - g (toRea
 `x` with finite `f x`), `|g| ≤ G` on `[â, b̂]`, and `g` is `L`-Lipschitz (`L ≥ 0`) at the points of
 `[â, b̂]` up to the error `Ex` of the computed evaluation points. If the grid is finite
 (`Rule.CompositeFinite`) and the result is finite, then the computed value is within `bound` of
-`r.real.composite m g â b̂`, with these constants (`γ_k = Rounding.gamma u k`):
+`r.toReal.composite m g â b̂`, with these constants (`γ_k = Rounding.gamma u k`):
 * `E₀`, the error of the computed panel ends `a_k`, `b_k`: `γ₂₀ (A + H) + 3 m η`;
 * `Ex`, the error of a computed evaluation point (`Rule.evalPoint`), and `Eh`, the error of the
   computed half-width of a panel (`H / (2 m)`), both from `E₀`;
@@ -98,7 +100,7 @@ theorem Rule.composite_rounding_le {n : ℕ} (r : Rule R n) (m : ℕ) (f : R →
       |y - x| ≤ Ex → |g y - g x| ≤ L * |y - x|) →
     r.CompositeFinite m a b → ROps.IsFinite (r.composite m f a b) →
     |toReal (r.composite m f a b) -
-        r.real.composite m g (toReal a) (toReal b)| ≤ bound :=
+        r.toReal.composite m g (toReal a) (toReal b)| ≤ bound :=
   fun hLip hgrid hfin =>
     Spec.Quad.Rule.composite_rounding_le_of_grid r m f g a b hm hab hnode hγ hηu hγn hγm hL0 hf hG
       hLip hgrid hfin
@@ -107,7 +109,7 @@ theorem Rule.composite_rounding_le {n : ℕ} (r : Rule R n) (m : ℕ) (f : R →
 `CompositeSpec` for the computed value. If `unitRoundoff R = 0`, `underflowBound R = 0`, `f` computes
 `g` exactly at finite points with finite values, the real nodes lie in `[-1, 1]`, `g` is bounded on
 `[â, b̂]`, and the grid and the result are finite, then
-`toReal (r.composite m f a b) = r.real.composite m g (toReal a) (toReal b)`.
+`toReal (r.composite m f a b) = r.toReal.composite m g (toReal a) (toReal b)`.
 The Lipschitz constant is not needed (the computed evaluation points are exact); the bound on `g`
 cannot be dropped, because the rounding bound asks for it, but it does not enter the result.
 Proof: routine. -/
@@ -120,7 +122,7 @@ theorem Rule.composite_rounding_eq_of_exact {n : ℕ} (r : Rule R n) (m : ℕ) (
     (hG : ∃ G, ∀ x ∈ Set.Icc (toReal a) (toReal b), |g x| ≤ G)
     (hgrid : r.CompositeFinite m a b) (hfin : ROps.IsFinite (r.composite m f a b)) :
     toReal (r.composite m f a b) =
-      r.real.composite m g (toReal a) (toReal b) :=
+      r.toReal.composite m g (toReal a) (toReal b) :=
   Spec.Quad.Rule.composite_rounding_eq_of_exact r m f g a b hm hab hnode hu hη hf hG hgrid hfin
 
 /-- **Headline**: the computed composite value against the integral `∫ x in â..b̂, g x`, where
