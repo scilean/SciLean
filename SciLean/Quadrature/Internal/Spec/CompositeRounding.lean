@@ -4,6 +4,7 @@ public import SciLean.Basic
 public import SciLean.Quadrature.Types
 public import SciLean.Quadrature.Internal.Impl.Rule
 public import SciLean.Quadrature.Internal.Spec.Rule
+public import SciLean.Quadrature.Internal.Spec.Composite
 public import SciLean.Quadrature.Internal.Spec.RoundingNatCast
 
 /-!
@@ -1351,6 +1352,89 @@ theorem Rule.composite_rounding_eq_of_exact {n : ℕ} (r : Rule R n) (m : ℕ) (
       subst this; simp) hgrid hfin
   rw [hu, hη, compositeRoundingErr_eq_zero] at h
   exact sub_eq_zero.mp (abs_nonpos_iff.mp h)
+
+/-- **Headline**: the computed composite value against `∫ x in â..b̂, g x`. Let `r₀` be an exact rule
+(exact to degree `d`, nodes in `[-1, 1]`) with `|toReal r.nodes[i] - r₀.nodes[i]| ≤ δ` and the same
+for the weights, `g ∈ C^{d+1}[â, b̂]` with `|g^{(d+1)}| ≤ M` there, and the hypotheses of
+`Rule.composite_rounding_le`, with the Lipschitz bound on the interval `[â - Ex, b̂ + Ex]`. The error
+is at most the convergence term of `r₀` (`Rule.composite_error_le`), plus the rule-data term
+(`Rule.composite_perturb_le` for `Rule.toReal r` against `r₀`), plus the rounding term
+(`Rule.composite_rounding_le`). It does not use the unproved `Proof: hard` Theory theorem of `Theory/Gauss.lean`.
+Proof: routine (the triangle inequality through `composite (Rule.toReal r) m g â b̂` and
+`composite r₀ m g â b̂`). -/
+theorem Rule.composite_rounding_integral_le {n d : ℕ} (r : Rule R n) (r₀ : Rule ℝ n) (m : ℕ)
+    (f : R → R) (g : ℝ → ℝ) (a b : R) {εf L G M δ : ℝ}
+    (hr : ∀ p : Polynomial ℝ, p.natDegree ≤ d →
+      Impl.Quad.Rule.apply r₀ p.eval (-1) 1 = ∫ x in (-1 : ℝ)..1, p.eval x)
+    (hnode₀ : ∀ i : Fin n, r₀.nodes[i] ∈ Set.Icc (-1 : ℝ) 1)
+    (hδx : ∀ i : Fin n, |ToReal.toReal r.nodes[i] - r₀.nodes[i]| ≤ δ)
+    (hδw : ∀ i : Fin n, |ToReal.toReal r.weights[i] - r₀.weights[i]| ≤ δ)
+    (hgd : ContDiffOn ℝ (d + 1) g (Set.Icc (ToReal.toReal a) (ToReal.toReal b)))
+    (hM : ∀ x ∈ Set.Icc (ToReal.toReal a) (ToReal.toReal b), |iteratedDeriv (d + 1) g x| ≤ M)
+    (hm : 0 < m) (hab : ToReal.toReal a ≤ ToReal.toReal b)
+    (hnode : ∀ i : Fin n, ToReal.toReal r.nodes[i] ∈ Set.Icc (-1 : ℝ) 1)
+    (hγ : Rounding.GammaValid (unitRoundoff R) 20) (hηu : underflowBound R ≤ unitRoundoff R)
+    (hγn : Rounding.GammaValid (unitRoundoff R) (n - 1))
+    (hγm : Rounding.GammaValid (unitRoundoff R) (m - 1)) (hL0 : 0 ≤ L)
+    (hf : ∀ x : R, ROps.IsFinite x → ROps.IsFinite (f x) →
+      |ToReal.toReal (f x) - g (ToReal.toReal x)| ≤ εf)
+    (hG : ∀ x ∈ Set.Icc (ToReal.toReal a) (ToReal.toReal b), |g x| ≤ G)
+    (hLip : ∀ x ∈ Set.Icc
+        (ToReal.toReal a - evalErr (unitRoundoff R) (underflowBound R) m
+          (|ToReal.toReal a| + |ToReal.toReal b|) (ToReal.toReal b - ToReal.toReal a))
+        (ToReal.toReal b + evalErr (unitRoundoff R) (underflowBound R) m
+          (|ToReal.toReal a| + |ToReal.toReal b|) (ToReal.toReal b - ToReal.toReal a)),
+      ∀ y ∈ Set.Icc
+        (ToReal.toReal a - evalErr (unitRoundoff R) (underflowBound R) m
+          (|ToReal.toReal a| + |ToReal.toReal b|) (ToReal.toReal b - ToReal.toReal a))
+        (ToReal.toReal b + evalErr (unitRoundoff R) (underflowBound R) m
+          (|ToReal.toReal a| + |ToReal.toReal b|) (ToReal.toReal b - ToReal.toReal a)),
+      |g x - g y| ≤ L * |x - y|)
+    (hgrid : ROps.IsFinite (b - a) ∧ ROps.IsFinite (m : R) ∧ ROps.IsFinite (2 : R) ∧
+      ∀ k < m, ROps.IsFinite (panelLeft m a b k + panelRight m a b k) ∧
+        ROps.IsFinite (panelRight m a b k - panelLeft m a b k) ∧
+        ∀ i : Fin n, ROps.IsFinite (Rule.evalPoint r (panelLeft m a b k) (panelRight m a b k) i))
+    (hfin : ROps.IsFinite (Impl.Quad.Rule.composite r m f a b)) :
+    |ToReal.toReal (Impl.Quad.Rule.composite r m f a b) - ∫ x in ToReal.toReal a..ToReal.toReal b, g x| ≤
+      ((∑ i : Fin n, |r₀.weights[i]|) / 2 + 1) / d.factorial * (ToReal.toReal b - ToReal.toReal a) *
+          ((ToReal.toReal b - ToReal.toReal a) / m) ^ (d + 1) * M +
+        (ToReal.toReal b - ToReal.toReal a) / 2 *
+          (n * G + (∑ i : Fin n, |ToReal.toReal r.weights[i]|) * L *
+            (((ToReal.toReal b - ToReal.toReal a) / m) / 2)) * δ +
+        compositeRoundingErr (unitRoundoff R) (underflowBound R) n m
+          (∑ i : Fin n, |ToReal.toReal r.weights[i]|) εf L (|ToReal.toReal a| + |ToReal.toReal b|)
+          (ToReal.toReal b - ToReal.toReal a) G := by
+  have hu := LawfulRoundingROps.unitRoundoff_nonneg (R := R)
+  have hη := LawfulRoundingROps.underflowBound_nonneg (R := R)
+  have hH : 0 ≤ ToReal.toReal b - ToReal.toReal a := by linarith
+  have hEx0 := evalErr_nonneg (u := unitRoundoff R) (η := underflowBound R) m hu hη hγ
+    (A := |ToReal.toReal a| + |ToReal.toReal b|) (by positivity) hH
+  set Ex := evalErr (unitRoundoff R) (underflowBound R) m
+    (|ToReal.toReal a| + |ToReal.toReal b|) (ToReal.toReal b - ToReal.toReal a) with hEx
+  have hsub : Set.Icc (ToReal.toReal a) (ToReal.toReal b) ⊆
+      Set.Icc (ToReal.toReal a - Ex) (ToReal.toReal b + Ex) := fun x hx =>
+    ⟨by linarith [hx.1], by linarith [hx.2]⟩
+  have hround := Rule.composite_rounding_le_of_grid r m f g a b hm hab hnode hγ hηu hγn hγm hL0 hf
+    hG (fun x hx y hy => by
+      obtain ⟨hy1, hy2⟩ := abs_le.mp hy
+      exact hLip y ⟨by linarith [hx.1], by linarith [hx.2]⟩ x (hsub hx)) hgrid hfin
+  have hperturb := SciLean.Spec.Quad.Rule.composite_perturb_le (Y := ℝ) (Rule.toReal r) r₀
+    (fun i => by rw [Rule.toReal_nodes_getElem]; exact hnode i) hnode₀ δ
+    (fun i => by rw [Rule.toReal_nodes_getElem]; exact hδx i)
+    (fun i => by rw [Rule.toReal_weights_getElem]; exact hδw i) m g (ToReal.toReal a)
+    (ToReal.toReal b) hab G L (fun y hy => by rw [Real.norm_eq_abs]; exact hG y hy)
+    (fun y hy y' hy' => by rw [Real.norm_eq_abs]; exact hLip y (hsub hy) y' (hsub hy'))
+  have hconv := SciLean.Spec.Quad.Rule.composite_error_le (Y := ℝ) r₀ hr hnode₀ m hm g (ToReal.toReal a)
+    (ToReal.toReal b) hab hgd M (fun x hx => by rw [Real.norm_eq_abs]; exact hM x hx)
+  rw [Real.norm_eq_abs] at hperturb hconv
+  simp only [Rule.toReal_weights_getElem] at hperturb
+  have h1 := abs_sub_le (ToReal.toReal (Impl.Quad.Rule.composite r m f a b))
+    (Impl.Quad.Rule.composite (Rule.toReal r) m g (ToReal.toReal a) (ToReal.toReal b))
+    (∫ x in ToReal.toReal a..ToReal.toReal b, g x)
+  have h2 := abs_sub_le (Impl.Quad.Rule.composite (Rule.toReal r) m g (ToReal.toReal a)
+    (ToReal.toReal b)) (Impl.Quad.Rule.composite r₀ m g (ToReal.toReal a) (ToReal.toReal b))
+    (∫ x in ToReal.toReal a..ToReal.toReal b, g x)
+  linarith
 
 end Rounding
 
