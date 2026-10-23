@@ -286,7 +286,7 @@ example {n : ℕ} (r : Rule ℝ n) (m : ℕ) (f g : ℝ → ℝ) (a b : ℝ) (hm
     (hf : ∀ x : ℝ, ROps.IsFinite x → ROps.IsFinite (f x) → toReal (f x) = g (toReal x))
     (hG : ∃ G, ∀ x ∈ Set.Icc (toReal a) (toReal b), |g x| ≤ G)
     (hgrid : r.CompositeFinite m a b) (hfin : ROps.IsFinite (r.composite m f a b)) :
-    toReal (r.composite m f a b) = r.toReal.composite m g (toReal a) (toReal b) :=
+    toReal (r.composite m f a b) = r.real.composite m g (toReal a) (toReal b) :=
   Rule.composite_rounding_eq_of_exact r m f g a b hm hab hnode LawfulROps.unitRoundoff_eq_zero
     LawfulROps.underflowBound_eq_zero hf hG hgrid hfin
 

@@ -614,19 +614,19 @@ variable [ToReal R]
 
 /-- The real image of a rule: the real nodes and weights, `toReal` of each.
 Proof: by definition. -/
-noncomputable def Rule.toReal (r : Rule R n) : Rule ℝ n where
+noncomputable def Rule.real (r : Rule R n) : Rule ℝ n where
   nodes := Tensor.ofFn fun i => ToReal.toReal r.nodes[i]
   weights := Tensor.ofFn fun i => ToReal.toReal r.weights[i]
 
-/-- The real nodes of `Rule.toReal`. Proof: routine (`Tensor.getElem_ofFn`). -/
-@[simp] theorem Rule.toReal_nodes_getElem (r : Rule R n) (i : Fin n) :
-    (Rule.toReal r).nodes[i] = ToReal.toReal r.nodes[i] := by
-  simp [Rule.toReal, Tensor.getElem_ofFn]
+/-- The real nodes of `Rule.real`. Proof: routine (`Tensor.getElem_ofFn`). -/
+@[simp] theorem Rule.real_nodes_getElem (r : Rule R n) (i : Fin n) :
+    (Rule.real r).nodes[i] = ToReal.toReal r.nodes[i] := by
+  simp [Rule.real, Tensor.getElem_ofFn]
 
-/-- The real weights of `Rule.toReal`. Proof: routine (`Tensor.getElem_ofFn`). -/
-@[simp] theorem Rule.toReal_weights_getElem (r : Rule R n) (i : Fin n) :
-    (Rule.toReal r).weights[i] = ToReal.toReal r.weights[i] := by
-  simp [Rule.toReal, Tensor.getElem_ofFn]
+/-- The real weights of `Rule.real`. Proof: routine (`Tensor.getElem_ofFn`). -/
+@[simp] theorem Rule.real_weights_getElem (r : Rule R n) (i : Fin n) :
+    (Rule.real r).weights[i] = ToReal.toReal r.weights[i] := by
+  simp [Rule.real, Tensor.getElem_ofFn]
 
 end ToReal
 
@@ -1140,15 +1140,15 @@ omit [LawfulRoundingROps R] [LawfulRoundingNatCast R] in
 panels `ρ Σ ŵᵢ g (â + k (H / m) + ρ + ρ x̂ᵢ)`, `ρ = H / (2m)`.
 Proof: routine (`Rule.composite_eq`, `Rule.apply_eq`, `List.map_coe_finRange_eq_range`). -/
 theorem Rule.composite_toReal_eq {n : ℕ} (r : Rule R n) (m : ℕ) (g : ℝ → ℝ) (a b : ℝ) :
-    Impl.Quad.Rule.composite (Rule.toReal r) m g a b =
+    Impl.Quad.Rule.composite (Rule.real r) m g a b =
       ((List.range m).map fun k : ℕ => (b - a) / (2 * m) * ∑ i : Fin n,
         ToReal.toReal r.weights[i] * g (a + k * ((b - a) / m) + (b - a) / (2 * m) +
           (b - a) / (2 * m) * ToReal.toReal r.nodes[i])).sum := by
   rw [Rule.composite_eq, Fin.sum_univ_def, ← List.map_coe_finRange_eq_range, List.map_map]
   congr 1
   refine List.map_congr_left fun k _ => ?_
-  simp only [Function.comp_apply, Rule.apply_eq, smul_eq_mul, Rule.toReal_weights_getElem,
-    Rule.toReal_nodes_getElem]
+  simp only [Function.comp_apply, Rule.apply_eq, smul_eq_mul, Rule.real_weights_getElem,
+    Rule.real_nodes_getElem]
   have e1 : (a + ((k : ℝ) + 1) * ((b - a) / m) - (a + k * ((b - a) / m))) / 2 = (b - a) / (2 * m) := by
     rw [show a + ((k : ℝ) + 1) * ((b - a) / m) - (a + k * ((b - a) / m)) = (b - a) / m by ring,
       div_div, mul_comm]
@@ -1158,7 +1158,7 @@ theorem Rule.composite_toReal_eq {n : ℕ} (r : Rule R n) (m : ℕ) (g : ℝ →
   rw [e1, e2]
 
 /-- **Rounding error of `composite`** against the composite rule with the real rule data
-`Rule.toReal r`. Let `â = toReal a ≤ b̂ = toReal b`, `H = b̂ - â`, `A = |â| + |b̂|`,
+`Rule.real r`. Let `â = toReal a ≤ b̂ = toReal b`, `H = b̂ - â`, `A = |â| + |b̂|`,
 `W = Σ |toReal r.weights[i]|` and `Ex = evalErr u η m A H`. If `0 < m`, the real nodes lie in
 `[-1, 1]`, `20 u < 1`, `η ≤ u`, `γ_{n-1}` and `γ_{m-1}` are valid, `f` is within `εf` of `g` at
 finite points with finite values, `|g| ≤ G` on `[â, b̂]`, `|g y - g x| ≤ L |y - x|` (`L ≥ 0`)
@@ -1166,7 +1166,7 @@ whenever `x ∈ [â, b̂]` and `|y - x| ≤ Ex`, and `b - a`, `(m : R)`, `2`, fo
 sum and difference of its computed endpoints and its evaluation points, and the result are
 finite, then the computed
 value is within `compositeRoundingErr u η n m W εf L A H G` of
-`Impl.Quad.Rule.composite (Rule.toReal r) m g â b̂`. The outer loop is the sequential loop of
+`Impl.Quad.Rule.composite (Rule.real r) m g â b̂`. The outer loop is the sequential loop of
 `composite` (`γ_{m-1}`).
 Proof: routine (`Rule.composite_eq_foldl`, `Rule.apply_rounding_le`,
 `Rule.compositeEvalPoint_error_le`, `compositeHalf_error_le`,
@@ -1191,7 +1191,7 @@ theorem Rule.composite_rounding_le {n : ℕ} (r : Rule R n) (m : ℕ) (f : R →
       ROps.IsFinite (Rule.evalPoint r (panelLeft m a b k) (panelRight m a b k) i))
     (hfin : ROps.IsFinite (Impl.Quad.Rule.composite r m f a b)) :
     |ToReal.toReal (Impl.Quad.Rule.composite r m f a b) -
-        Impl.Quad.Rule.composite (Rule.toReal r) m g (ToReal.toReal a) (ToReal.toReal b)| ≤
+        Impl.Quad.Rule.composite (Rule.real r) m g (ToReal.toReal a) (ToReal.toReal b)| ≤
       compositeRoundingErr (unitRoundoff R) (underflowBound R) n m
         (∑ i : Fin n, |ToReal.toReal r.weights[i]|) εf L (|ToReal.toReal a| + |ToReal.toReal b|)
         (ToReal.toReal b - ToReal.toReal a) G := by
@@ -1309,7 +1309,7 @@ theorem Rule.composite_rounding_le_of_grid {n : ℕ} (r : Rule R n) (m : ℕ) (f
         ∀ i : Fin n, ROps.IsFinite (Rule.evalPoint r (panelLeft m a b k) (panelRight m a b k) i))
     (hfin : ROps.IsFinite (Impl.Quad.Rule.composite r m f a b)) :
     |ToReal.toReal (Impl.Quad.Rule.composite r m f a b) -
-        Impl.Quad.Rule.composite (Rule.toReal r) m g (ToReal.toReal a) (ToReal.toReal b)| ≤
+        Impl.Quad.Rule.composite (Rule.real r) m g (ToReal.toReal a) (ToReal.toReal b)| ≤
       compositeRoundingErr (unitRoundoff R) (underflowBound R) n m
         (∑ i : Fin n, |ToReal.toReal r.weights[i]|) εf L (|ToReal.toReal a| + |ToReal.toReal b|)
         (ToReal.toReal b - ToReal.toReal a) G :=
@@ -1337,7 +1337,7 @@ theorem Rule.composite_rounding_eq_of_exact {n : ℕ} (r : Rule R n) (m : ℕ) (
         ∀ i : Fin n, ROps.IsFinite (Rule.evalPoint r (panelLeft m a b k) (panelRight m a b k) i))
     (hfin : ROps.IsFinite (Impl.Quad.Rule.composite r m f a b)) :
     ToReal.toReal (Impl.Quad.Rule.composite r m f a b) =
-      Impl.Quad.Rule.composite (Rule.toReal r) m g (ToReal.toReal a) (ToReal.toReal b) := by
+      Impl.Quad.Rule.composite (Rule.real r) m g (ToReal.toReal a) (ToReal.toReal b) := by
   obtain ⟨G, hG⟩ := hG
   have hγ : ∀ k : ℕ, Rounding.GammaValid (unitRoundoff R) k := fun k => by
     simp [Rounding.GammaValid, hu]
@@ -1358,9 +1358,9 @@ theorem Rule.composite_rounding_eq_of_exact {n : ℕ} (r : Rule R n) (m : ℕ) (
 for the weights, `g ∈ C^{d+1}[â, b̂]` with `|g^{(d+1)}| ≤ M` there, and the hypotheses of
 `Rule.composite_rounding_le`, with the Lipschitz bound on the interval `[â - Ex, b̂ + Ex]`. The error
 is at most the convergence term of `r₀` (`Rule.composite_error_le`), plus the rule-data term
-(`Rule.composite_perturb_le` for `Rule.toReal r` against `r₀`), plus the rounding term
+(`Rule.composite_perturb_le` for `Rule.real r` against `r₀`), plus the rounding term
 (`Rule.composite_rounding_le`). It does not use the unproved `Proof: hard` Theory theorem of `Theory/Gauss.lean`.
-Proof: routine (the triangle inequality through `composite (Rule.toReal r) m g â b̂` and
+Proof: routine (the triangle inequality through `composite (Rule.real r) m g â b̂` and
 `composite r₀ m g â b̂`). -/
 theorem Rule.composite_rounding_integral_le {n d : ℕ} (r : Rule R n) (r₀ : Rule ℝ n) (m : ℕ)
     (f : R → R) (g : ℝ → ℝ) (a b : R) {εf L G M δ : ℝ}
@@ -1418,20 +1418,20 @@ theorem Rule.composite_rounding_integral_le {n d : ℕ} (r : Rule R n) (r₀ : R
     hG (fun x hx y hy => by
       obtain ⟨hy1, hy2⟩ := abs_le.mp hy
       exact hLip y ⟨by linarith [hx.1], by linarith [hx.2]⟩ x (hsub hx)) hgrid hfin
-  have hperturb := SciLean.Spec.Quad.Rule.composite_perturb_le (Y := ℝ) (Rule.toReal r) r₀
-    (fun i => by rw [Rule.toReal_nodes_getElem]; exact hnode i) hnode₀ δ
-    (fun i => by rw [Rule.toReal_nodes_getElem]; exact hδx i)
-    (fun i => by rw [Rule.toReal_weights_getElem]; exact hδw i) m g (ToReal.toReal a)
+  have hperturb := SciLean.Spec.Quad.Rule.composite_perturb_le (Y := ℝ) (Rule.real r) r₀
+    (fun i => by rw [Rule.real_nodes_getElem]; exact hnode i) hnode₀ δ
+    (fun i => by rw [Rule.real_nodes_getElem]; exact hδx i)
+    (fun i => by rw [Rule.real_weights_getElem]; exact hδw i) m g (ToReal.toReal a)
     (ToReal.toReal b) hab G L (fun y hy => by rw [Real.norm_eq_abs]; exact hG y hy)
     (fun y hy y' hy' => by rw [Real.norm_eq_abs]; exact hLip y (hsub hy) y' (hsub hy'))
   have hconv := SciLean.Spec.Quad.Rule.composite_error_le (Y := ℝ) r₀ hr hnode₀ m hm g (ToReal.toReal a)
     (ToReal.toReal b) hab hgd M (fun x hx => by rw [Real.norm_eq_abs]; exact hM x hx)
   rw [Real.norm_eq_abs] at hperturb hconv
-  simp only [Rule.toReal_weights_getElem] at hperturb
+  simp only [Rule.real_weights_getElem] at hperturb
   have h1 := abs_sub_le (ToReal.toReal (Impl.Quad.Rule.composite r m f a b))
-    (Impl.Quad.Rule.composite (Rule.toReal r) m g (ToReal.toReal a) (ToReal.toReal b))
+    (Impl.Quad.Rule.composite (Rule.real r) m g (ToReal.toReal a) (ToReal.toReal b))
     (∫ x in ToReal.toReal a..ToReal.toReal b, g x)
-  have h2 := abs_sub_le (Impl.Quad.Rule.composite (Rule.toReal r) m g (ToReal.toReal a)
+  have h2 := abs_sub_le (Impl.Quad.Rule.composite (Rule.real r) m g (ToReal.toReal a)
     (ToReal.toReal b)) (Impl.Quad.Rule.composite r₀ m g (ToReal.toReal a) (ToReal.toReal b))
     (∫ x in ToReal.toReal a..ToReal.toReal b, g x)
   linarith
