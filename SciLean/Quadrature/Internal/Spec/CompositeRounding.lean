@@ -476,6 +476,65 @@ theorem panelErr_nonneg {u η W εf L Ex Eh ρ G : ℝ} (n : ℕ) (hu : 0 ≤ u)
 theorem panelErr_zero (n : ℕ) (W L ρ G : ℝ) : panelErr 0 0 n W 0 L 0 0 ρ G = 0 := by
   simp [panelErr, panelSumErr_zero]
 
+/-- The rounding error of one panel of `composite`: `panelErr` at the half-width `ρ = H / (2m)`,
+with the evaluation point error `evalErr` and the half-width error `halfWidthErr` of the grid.
+Proof: by definition. -/
+noncomputable def compositePanelErr (u η : ℝ) (n m : ℕ) (W εf L A H G : ℝ) : ℝ :=
+  panelErr u η n W εf L (evalErr u η m A H) (halfWidthErr u η m A H) (H / (2 * m)) G
+
+/-- The rounding error of `composite` against the composite rule with the real rule data: the outer
+loop of `m` panels, each within `Ep = compositePanelErr …` and of magnitude at most
+`H / (2m) * W * G`, is within `γ_{m-1} (H W G / 2 + m Ep) + m Ep`.
+Proof: by definition. -/
+noncomputable def compositeRoundingErr (u η : ℝ) (n m : ℕ) (W εf L A H G : ℝ) : ℝ :=
+  Rounding.gamma u (m - 1) * (H * W * G / 2 + m * compositePanelErr u η n m W εf L A H G) +
+    m * compositePanelErr u η n m W εf L A H G
+
+/-- `compositePanelErr` is nonnegative. Proof: routine. -/
+theorem compositePanelErr_nonneg {u η W εf L A H G : ℝ} (n m : ℕ) (hu : 0 ≤ u) (hη : 0 ≤ η)
+    (hγ : Rounding.GammaValid u 20) (hγn : Rounding.GammaValid u (n - 1)) (hW : 0 ≤ W)
+    (hεf : 0 ≤ εf) (hL : 0 ≤ L) (hA : 0 ≤ A) (hH : 0 ≤ H) (hG : 0 ≤ G) :
+    0 ≤ compositePanelErr u η n m W εf L A H G :=
+  panelErr_nonneg n hu hη hγn hW hεf hL (evalErr_nonneg m hu hη hγ hA hH)
+    (halfWidthErr_nonneg m hu hη hγ hA hH) (by positivity) hG
+
+/-- `compositePanelErr` vanishes at `u = η = εf = 0`. Proof: routine. -/
+theorem compositePanelErr_zero (n m : ℕ) (W L A H G : ℝ) :
+    compositePanelErr 0 0 n m W 0 L A H G = 0 := by
+  unfold compositePanelErr; rw [evalErr_zero, halfWidthErr_zero]; exact panelErr_zero _ _ _ _ _
+
+/-- `compositeRoundingErr` is nonnegative. Proof: routine. -/
+theorem compositeRoundingErr_nonneg {u η W εf L A H G : ℝ} (n m : ℕ) (hu : 0 ≤ u) (hη : 0 ≤ η)
+    (hγ : Rounding.GammaValid u 20) (hγn : Rounding.GammaValid u (n - 1))
+    (hγm : Rounding.GammaValid u (m - 1)) (hW : 0 ≤ W) (hεf : 0 ≤ εf) (hL : 0 ≤ L) (hA : 0 ≤ A)
+    (hH : 0 ≤ H) (hG : 0 ≤ G) : 0 ≤ compositeRoundingErr u η n m W εf L A H G := by
+  have := compositePanelErr_nonneg n m hu hη hγ hγn hW hεf hL hA hH hG
+  have := Rounding.gamma_nonneg hu hγm
+  unfold compositeRoundingErr; positivity
+
+/-- `compositeRoundingErr` vanishes at `u = η = εf = 0`. Proof: routine. -/
+theorem compositeRoundingErr_eq_zero (n m : ℕ) (W L A H G : ℝ) :
+    compositeRoundingErr 0 0 n m W 0 L A H G = 0 := by
+  simp [compositeRoundingErr, compositePanelErr_zero, Rounding.gamma]
+
+/-- The exact evaluation points `â + k (H / m) + ρ + ρ θ`, `ρ = H / (2m)`, of panel `k < m` with a
+node `θ ∈ [-1, 1]` lie in `[â, â + H]`.
+Proof: routine. -/
+theorem compositePoint_mem {a H θ : ℝ} {m k : ℕ} (hm : 0 < m) (hk : k < m) (hH : 0 ≤ H)
+    (hθ : θ ∈ Set.Icc (-1 : ℝ) 1) :
+    a + k * (H / m) + H / (2 * m) + H / (2 * m) * θ ∈ Set.Icc a (a + H) := by
+  have hm' : (0 : ℝ) < m := by exact_mod_cast hm
+  have hk1 : (k : ℝ) + 1 ≤ m := by exact_mod_cast hk
+  have hk0 := Nat.cast_nonneg (α := ℝ) k
+  have hq : 0 ≤ H / m := by positivity
+  have hρ : H / (2 * m) = H / m / 2 := by rw [div_div, mul_comm]
+  have hmq : (m : ℝ) * (H / m) = H := by field_simp
+  rw [hρ]
+  obtain ⟨h1, h2⟩ := hθ
+  constructor
+  · nlinarith [mul_nonneg hk0 hq, mul_nonneg hq (by linarith : 0 ≤ 1 + θ)]
+  · nlinarith [mul_le_mul_of_nonneg_right hk1 hq, mul_nonneg hq (by linarith : 0 ≤ 1 - θ)]
+
 section Generic
 
 variable {R Rs : Type} [RealModelOps R Rs] {n : ℕ}
@@ -1073,6 +1132,167 @@ theorem Rule.apply_rounding_le {n : ℕ} (r : Rule R n) (f : R → R) (g : ℝ �
   have h := Rounding.abs_sub_le_of_rounded hu (LawfulRoundingROps.mul_error_le hfin) hD
   unfold panelErr
   have := mul_le_mul_of_nonneg_left hρS hu
+  linarith
+
+omit [LawfulRoundingROps R] [LawfulRoundingNatCast R] in
+/-- The composite rule at `ℝ` with the real rule data is the sum over `List.range m` of the exact
+panels `ρ Σ ŵᵢ g (â + k (H / m) + ρ + ρ x̂ᵢ)`, `ρ = H / (2m)`.
+Proof: routine (`Rule.composite_eq`, `Rule.apply_eq`, `List.map_coe_finRange_eq_range`). -/
+theorem Rule.composite_toReal_eq {n : ℕ} (r : Rule R n) (m : ℕ) (g : ℝ → ℝ) (a b : ℝ) :
+    Impl.Quad.Rule.composite (Rule.toReal r) m g a b =
+      ((List.range m).map fun k : ℕ => (b - a) / (2 * m) * ∑ i : Fin n,
+        ToReal.toReal r.weights[i] * g (a + k * ((b - a) / m) + (b - a) / (2 * m) +
+          (b - a) / (2 * m) * ToReal.toReal r.nodes[i])).sum := by
+  rw [Rule.composite_eq, Fin.sum_univ_def, ← List.map_coe_finRange_eq_range, List.map_map]
+  congr 1
+  refine List.map_congr_left fun k _ => ?_
+  simp only [Function.comp_apply, Rule.apply_eq, smul_eq_mul, Rule.toReal_weights_getElem,
+    Rule.toReal_nodes_getElem]
+  have e1 : (a + ((k : ℝ) + 1) * ((b - a) / m) - (a + k * ((b - a) / m))) / 2 = (b - a) / (2 * m) := by
+    rw [show a + ((k : ℝ) + 1) * ((b - a) / m) - (a + k * ((b - a) / m)) = (b - a) / m by ring,
+      div_div, mul_comm]
+  have e2 : (a + k * ((b - a) / m) + (a + ((k : ℝ) + 1) * ((b - a) / m))) / 2 =
+      a + k * ((b - a) / m) + (b - a) / (2 * m) := by
+    rw [← e1]; ring
+  rw [e1, e2]
+
+/-- **Rounding error of `composite`** against the composite rule with the real rule data
+`Rule.toReal r`. Let `â = toReal a ≤ b̂ = toReal b`, `H = b̂ - â`, `A = |â| + |b̂|`,
+`W = Σ |toReal r.weights[i]|` and `Ex = evalErr u η m A H`. If `0 < m`, the real nodes lie in
+`[-1, 1]`, `20 u < 1`, `η ≤ u`, `γ_{n-1}` and `γ_{m-1}` are valid, `f` is within `εf` of `g` at
+finite points with finite values, `|g| ≤ G` on `[â, b̂]`, `g` is `L`-Lipschitz (`L ≥ 0`) on
+`[â - Ex, b̂ + Ex]`, and `b - a`, `(m : R)`, `2`, for every panel `k < m` the sum and difference of
+its computed endpoints and its evaluation points, and the result are finite, then the computed
+value is within `compositeRoundingErr u η n m W εf L A H G` of
+`Impl.Quad.Rule.composite (Rule.toReal r) m g â b̂`. The outer loop is the sequential loop of
+`composite` (`γ_{m-1}`).
+Proof: routine (`Rule.composite_eq_foldl`, `Rule.apply_rounding_le`,
+`Rule.compositeEvalPoint_error_le`, `compositeHalf_error_le`,
+`Rounding.foldl_zero_add_error_le_of_approx`, `Rule.composite_toReal_eq`). -/
+theorem Rule.composite_rounding_le {n : ℕ} (r : Rule R n) (m : ℕ) (f : R → R) (g : ℝ → ℝ)
+    (a b : R) {εf L G : ℝ} (hm : 0 < m) (hab : ToReal.toReal a ≤ ToReal.toReal b)
+    (hnode : ∀ i : Fin n, ToReal.toReal r.nodes[i] ∈ Set.Icc (-1 : ℝ) 1)
+    (hγ : Rounding.GammaValid (unitRoundoff R) 20) (hηu : underflowBound R ≤ unitRoundoff R)
+    (hγn : Rounding.GammaValid (unitRoundoff R) (n - 1))
+    (hγm : Rounding.GammaValid (unitRoundoff R) (m - 1)) (hL0 : 0 ≤ L)
+    (hf : ∀ x : R, ROps.IsFinite x → ROps.IsFinite (f x) →
+      |ToReal.toReal (f x) - g (ToReal.toReal x)| ≤ εf)
+    (hG : ∀ x ∈ Set.Icc (ToReal.toReal a) (ToReal.toReal b), |g x| ≤ G)
+    (hLip : ∀ x ∈ Set.Icc
+        (ToReal.toReal a - evalErr (unitRoundoff R) (underflowBound R) m
+          (|ToReal.toReal a| + |ToReal.toReal b|) (ToReal.toReal b - ToReal.toReal a))
+        (ToReal.toReal b + evalErr (unitRoundoff R) (underflowBound R) m
+          (|ToReal.toReal a| + |ToReal.toReal b|) (ToReal.toReal b - ToReal.toReal a)),
+      ∀ y ∈ Set.Icc
+        (ToReal.toReal a - evalErr (unitRoundoff R) (underflowBound R) m
+          (|ToReal.toReal a| + |ToReal.toReal b|) (ToReal.toReal b - ToReal.toReal a))
+        (ToReal.toReal b + evalErr (unitRoundoff R) (underflowBound R) m
+          (|ToReal.toReal a| + |ToReal.toReal b|) (ToReal.toReal b - ToReal.toReal a)),
+      |g x - g y| ≤ L * |x - y|)
+    (hd : ROps.IsFinite (b - a)) (hM : ROps.IsFinite (m : R)) (h2 : ROps.IsFinite (2 : R))
+    (hsum : ∀ k < m, ROps.IsFinite (panelLeft m a b k + panelRight m a b k))
+    (hdiff : ∀ k < m, ROps.IsFinite (panelRight m a b k - panelLeft m a b k))
+    (hev : ∀ k < m, ∀ i : Fin n,
+      ROps.IsFinite (Rule.evalPoint r (panelLeft m a b k) (panelRight m a b k) i))
+    (hfin : ROps.IsFinite (Impl.Quad.Rule.composite r m f a b)) :
+    |ToReal.toReal (Impl.Quad.Rule.composite r m f a b) -
+        Impl.Quad.Rule.composite (Rule.toReal r) m g (ToReal.toReal a) (ToReal.toReal b)| ≤
+      compositeRoundingErr (unitRoundoff R) (underflowBound R) n m
+        (∑ i : Fin n, |ToReal.toReal r.weights[i]|) εf L (|ToReal.toReal a| + |ToReal.toReal b|)
+        (ToReal.toReal b - ToReal.toReal a) G := by
+  have hR := LawfulRoundingROps.isRoundingModel (R := R)
+  have hu := LawfulRoundingROps.unitRoundoff_nonneg (R := R)
+  set u := unitRoundoff R with hu_def
+  set η := underflowBound R with hη_def
+  set ah := ToReal.toReal a with hah
+  set bh := ToReal.toReal b with hbh
+  set H := bh - ah with hH_def
+  set A := |ah| + |bh| with hA_def
+  set W := ∑ i : Fin n, |ToReal.toReal r.weights[i]| with hW
+  set Ex := evalErr u η m A H with hEx
+  set Eh := halfWidthErr u η m A H with hEh
+  set ρ := H / (2 * m) with hρ_def
+  set Ep := compositePanelErr u η n m W εf L A H G with hEp
+  have hH : 0 ≤ H := by rw [hH_def]; linarith
+  have hρ : 0 ≤ ρ := by positivity
+  have hm' : (0 : ℝ) < m := by exact_mod_cast hm
+  -- the exact points
+  have hpt : ∀ k < m, ∀ i : Fin n,
+      ah + k * (H / m) + ρ + ρ * ToReal.toReal r.nodes[i] ∈ Set.Icc ah bh := by
+    intro k hk i
+    have := compositePoint_mem (a := ah) hm hk hH (hnode i)
+    rwa [show ah + H = bh by rw [hH_def]; ring] at this
+  -- each panel
+  have hpanel : ∀ k ∈ List.range m,
+      ROps.IsFinite (Impl.Quad.Rule.apply r f (panelLeft m a b k) (panelRight m a b k)) →
+      |ToReal.toReal (Impl.Quad.Rule.apply r f (panelLeft m a b k) (panelRight m a b k)) -
+        ρ * ∑ i : Fin n, ToReal.toReal r.weights[i] *
+          g (ah + k * (H / m) + ρ + ρ * ToReal.toReal r.nodes[i])| ≤ Ep := by
+    intro k hk hfk
+    have hk : k < m := List.mem_range.mp hk
+    obtain ⟨hL, hRf⟩ := LawfulRoundingROps.isFinite_add (hsum k hk)
+    have hfk' := hfk
+    rw [Rule.apply_eq_foldl] at hfk'
+    obtain ⟨hhalf, _⟩ := LawfulRoundingROps.isFinite_mul hfk'
+    have hEh' := compositeHalf_error_le m a b k hk hγ hηu hm hab hd hM h2 (hdiff k hk) hhalf hL hRf
+    have hEx' : ∀ i : Fin n, |ToReal.toReal (Rule.evalPoint r (panelLeft m a b k)
+        (panelRight m a b k) i) - ((ah + k * (H / m) + ρ) + ρ * ToReal.toReal r.nodes[i])| ≤ Ex := by
+      intro i
+      have := Rule.compositeEvalPoint_error_le r m a b k i hk hγ hηu hm hab hd hM h2
+        (abs_le.mpr (hnode i)) (hsum k hk) (hdiff k hk) (hev k hk i)
+      have e : ah + k * (H / m) + H / m / 2 * (1 + ToReal.toReal r.nodes[i]) =
+          ah + k * (H / m) + ρ + ρ * ToReal.toReal r.nodes[i] := by
+        rw [hρ_def]; ring
+      rw [e] at this
+      exact this
+    have hLip' : ∀ (i : Fin n) (y : ℝ), |y - (ah + k * (H / m) + ρ + ρ * ToReal.toReal r.nodes[i])| ≤ Ex →
+        |g y - g (ah + k * (H / m) + ρ + ρ * ToReal.toReal r.nodes[i])| ≤
+          L * |y - (ah + k * (H / m) + ρ + ρ * ToReal.toReal r.nodes[i])| := by
+      intro i y hy
+      obtain ⟨hx1, hx2⟩ := hpt k hk i
+      obtain ⟨hy1, hy2⟩ := abs_le.mp hy
+      exact hLip y ⟨by linarith, by linarith⟩ _ ⟨by linarith [le_trans (abs_nonneg _) hy],
+        by linarith [le_trans (abs_nonneg _) hy]⟩
+    have := Rule.apply_rounding_le r f g (panelLeft m a b k) (panelRight m a b k)
+      (μ := ah + k * (H / m) + ρ) (ρ := ρ) hρ hL0 hγn hEh' hEx' hf hLip'
+      (fun i => hG _ (hpt k hk i)) (hev k hk) hfk
+    exact this
+  -- the outer loop
+  have hfin' := hfin
+  rw [Rule.composite_eq_foldl] at hfin'
+  have hloop := Rounding.foldl_zero_add_error_le_of_approx hR (List.range m)
+    (fun k => Impl.Quad.Rule.apply r f (panelLeft m a b k) (panelRight m a b k))
+    (fun k : ℕ => ρ * ∑ i : Fin n, ToReal.toReal r.weights[i] *
+      g (ah + k * (H / m) + ρ + ρ * ToReal.toReal r.nodes[i]))
+    (fun _ => Ep) hpanel hfin' (by simpa using hγm)
+  rw [List.length_range] at hloop
+  rw [Rule.composite_eq_foldl, Rule.composite_toReal_eq]
+  refine hloop.trans ?_
+  -- the constant
+  have hP : ∀ k ∈ List.range m, |ρ * ∑ i : Fin n, ToReal.toReal r.weights[i] *
+      g (ah + k * (H / m) + ρ + ρ * ToReal.toReal r.nodes[i])| + Ep ≤ ρ * (W * G) + Ep := by
+    intro k hk
+    have hk : k < m := List.mem_range.mp hk
+    rw [abs_mul, abs_of_nonneg hρ]
+    gcongr
+    refine (Finset.abs_sum_le_sum_abs _ _).trans ?_
+    rw [hW, Finset.sum_mul]
+    refine Finset.sum_le_sum fun i _ => ?_
+    rw [abs_mul]; exact mul_le_mul_of_nonneg_left (hG _ (hpt k hk i)) (abs_nonneg _)
+  have hS := List.sum_le_length_nsmul _ _ (by
+    intro x hx
+    obtain ⟨k, hk, rfl⟩ := List.mem_map.mp hx
+    exact hP k hk)
+  simp only [List.length_map, List.length_range, nsmul_eq_mul] at hS
+  have hε : ((List.range m).map fun _ => Ep).sum = m * Ep := by simp
+  rw [hε]
+  have hmρ : (m : ℝ) * (ρ * (W * G) + Ep) = H * W * G / 2 + m * Ep := by
+    rw [hρ_def]; field_simp
+  have hg := Rounding.gamma_nonneg hu hγm
+  unfold compositeRoundingErr
+  rw [← hEp]
+  have := mul_le_mul_of_nonneg_left hS hg
+  rw [hmρ] at this
   linarith
 
 end Rounding
