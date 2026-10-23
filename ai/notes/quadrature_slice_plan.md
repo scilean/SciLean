@@ -175,6 +175,20 @@ finiteness checked, non-vacuity caps). Observed vs bound: trapezoid on `3 + 2x` 
 (dominated by the generic convergence term). The bounds are crude by design (the constants are those
 of the proof).
 
+Settled in the proofs (for later phases and the report): the public `Rule.composite_rounding_le`
+has the `let`s after the colon and delegates to `Spec.Quad.Rule.composite_rounding_le_of_grid` (grid
+finiteness as one conjunction); its Lipschitz hypothesis is the local form
+`∀ x ∈ [â, b̂], ∀ y, |y - x| ≤ Ex → |g y - g x| ≤ L |y - x|` (it implies nothing about `g` away from
+the grid, and holds with `L = 0` at `Ex = 0`). The `Float` tests take `u = 2^-53` and `η = 2^-1074`
+(an upper bound on `2^-1075`); `εf` for `exp` is the assumed libm accuracy `2 u eˣ`, a test
+assumption; the Gauss–Legendre 5 rule data `δ` is measured against the NumPy values plus a margin.
+The non-vacuity caps are `1e-10` (trapezoid polynomial) and `1e-8` (Gauss–Legendre polynomial), for
+`m ≤ 100` only, since the bound grows linearly in `m`; the module docstring of
+`SciLeanTests/QuadratureRounding.lean` still says `1e-10` for both (to fix).
+For the Phase 3 report: the rounding proofs are 1443 lines against 187 public lines; at `u = η = 0`
+the bound again gives `CompositeSpec` (`Rule.composite_rounding_eq_of_exact`), so that corollary
+and `Rule.composite_eq` duplicate each other by design (rule 3); the one NumLean gap found is N28.
+
 ## Phase 3: Report
 
 - A section `## Report` in this note: files and line counts per category, what went well and what
