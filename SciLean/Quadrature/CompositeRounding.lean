@@ -1,6 +1,7 @@
 module
 
 public import SciLean.Quadrature.Composite
+public import SciLean.Quadrature.Internal.Spec.CompositeRounding
 
 /-!
 # Quadrature: rounding of composite rules
