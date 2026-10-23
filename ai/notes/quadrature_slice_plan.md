@@ -347,3 +347,204 @@ opus high; the review fix steps had 2 at sonnet medium and 1 at sonnet high. The
 names (`implementer_<model>_<effort>__quadrature-slice-plan-phase-N.K.answer.md`) count calls of that model
 within the phase and do not identify the step, so the escalated steps are not named. Wall times are the sum of
 call durations, so they are an upper bound on elapsed time if calls overlapped and a lower bound otherwise.
+
+### What went well
+
+- **All six categories plus Sensitivity are filled, and every statement of them is proved.** The only
+  placeholder in Quadrature is still the old `Proof: hard` one in `Internal/Theory/Gauss.lean` (the exact
+  Peano-kernel constant); no slice file adds one, and the named-`Prop` fallback of Phase 2 was never used.
+- **Public files are short:** at most 187 lines (`CompositeRounding.lean`), the others 29 to 85, against the
+  300-line limit of rule 2; the statements are one-line delegations into `Internal/`, with docstrings that carry a `Proof:` tag.
+- **The Theory stayed Mathlib-only** (`Internal/Theory/{Sensitivity,Exactness,LocalError,Stability,CompositeError}.lean`
+  import no NumLean), and it is stated for a continuous seminorm. That made the PR 17 switch to `‖·‖`
+  cheap: three fix steps (`e285356`, `819ce23`, `cd2d8bb`), 3.34 USD, only the Spec bridge
+  (`Internal/Spec/Composite.lean`) and the public statements changed, not the Theory proofs.
+- **The rounding bound is proved outright, with no named `Prop`,** and not only for `ℝ`: the three public
+  statements depend on the standard foundations only (guards in `SciLeanTests/QuadratureComposite.lean`), and
+  they are instantiated at `Float` and `Float32`. At `Float` with `m = 100` the observed error is far below
+  the bound with real margins (Phase 2 status: trapezoid on `3 + 2x` `9e-16` against `2.9e-11`;
+  Gauss–Legendre 5 on a degree-9 polynomial `1.4e-14` against `1.3e-9`; on `exp` `8.9e-16` against
+  `7.5e-12`), and `SciLeanTests/QuadratureRounding.lean` checks it for `m = 1…1000` with non-vacuity caps.
+- **Exactly one NumLean gap was found: N28** (no rounding law for `Nat.cast`), closed locally by the class
+  `LawfulRoundingNatCast` with instances at `ℝ`, `Float`, `Float32` (`Internal/Spec/RoundingNatCast.lean`, 65
+  lines, design §12). The standard-model toolkit (`gamma`, `foldl_zero_add_error_le_of_approx`, the
+  `*_of_approx` lemmas) otherwise sufficed.
+- **No other topic of the area was reorganized** (rule 1): the moves are six names (table above), and
+  `Basic.lean`, `Spec.lean` changed by 18 and 66 lines.
+- **The category split gave most statements a clear address:** a statement of one kind sits in the file named
+  for it (see (a) for those that do not), and each public statement has a test at `ℝ` (and at `ℝ^[J]` where it
+  applies).
+
+### What did not go well, or did not fit
+
+**(a) Statements that did not fit one category.**
+
+- The headline `Rule.composite_rounding_integral_le` combines Convergence (`Rule.composite_error_le`),
+  Stability (the rule-data term `Rule.composite_perturb_le`) and Rounding. It sits in `CompositeRounding.lean`
+  only because it is the last in the import chain; there is no file for a cross-category statement.
+- **Definitions sit in statement files:** `Rule.ExactToDegree` in `CompositeConsistency`, `Rule.toReal` and
+  `Rule.CompositeFinite` in `CompositeRounding`. The `Topic.lean`/`TopicSpec.lean` split has no home for
+  predicates, so they went to the first category that needed them, and later categories import that file
+  (see (c)).
+- `Rule.composite_perturb_le` is in `CompositeStability`, but it is stability under perturbation of the *rule
+  data* (nodes and weights within `δ`), a different notion from stability of the problem or of the algorithm
+  with respect to the integrand (`Rule.composite_sub_composite_le`).
+- The problem-level sensitivity `IntegralSensitivity.lean` (`integral_sub_integral_le`) is outside the
+  `Composite*` prefix by design (the problem is not the solver's), so it is not found by the naming scheme of
+  the topic; the topic's stability file cites it and imports it.
+- The moved sharp bounds `Rule.trapezoid_composite_error_le` and `Rule.gaussLegendre_composite_error_le` are
+  not proved through the generic pattern `Rule.composite_error_le`: they keep their older proofs
+  (`Internal/Theory/Trapezoid.lean`, `Theory/Gauss.lean`) and their sharper constants; the docstrings call
+  them instances, but the proofs do not derive them. The slice has two parallel routes to a composite bound.
+- The scalar exactness statements (`Rule.ExactToDegree`, `Rule.trapezoid_exactToDegree`,
+  `Rule.simpson_exactToDegree`, `Rule.exactToDegree_of_gaussLegendre`) are about `Rule ℝ n` and are tested at `ℝ`
+  only; the "`ℝ` and `ℝ^[J]`" test rule of Phase 1 does not apply to them.
+- The rounding statements are for a scalar integrand `f : R → R` only. A vector-valued integrand (the `ℝ^[J]`
+  case of the other categories) is not covered by Rounding, and the slice has no statement about it.
+- The local class `LawfulRoundingNatCast` (`GAP(N28)`) is a hypothesis of the rounding statements that does
+  not come from NumLean; downstream users at a new scalar must supply an instance.
+
+**(b) Duplication between Spec and Rounding at `u = 0`.** `Rule.composite_rounding_eq_of_exact`
+(`CompositeRounding`) restates `Rule.composite_eq` (`CompositeSpec`) for the computed value. It is not
+literally subsumed by `Rule.composite_eq`, because the corollary carries extra hypotheses that the readable
+Spec does not: `0 < m`, `â ≤ b̂`, the node bound `ToReal.toReal r.nodes[i] ∈ [-1, 1]`, `Rule.CompositeFinite`
+(finiteness of the grid), finiteness of the result, and `∃ G, |g| ≤ G` on `[â, b̂]` (the rounding bound asks for
+it even at `εf = 0`), besides `unitRoundoff R = 0`, `underflowBound R = 0` and the exactness of `f` on finite
+points. `Rule.composite_eq` has none of them, holds for every `m` and every module `Y`, and its proof is a
+definition unfolding. So the duplication is real but the two are different statements, which supports rule 3
+and design §2.2 (Spec is kept: it is the readable statement, and Rounding is not a replacement for it). The
+cost of keeping both is small (39 public lines).
+
+**(c) Import structure** (from the `public import` lines of the files):
+
+- `CompositeConsistency` and `CompositeConvergence` import `SciLean.Quadrature.Basic`, for the rule
+  constructors (`Rule.trapezoid`, `simpson`, `gaussLegendre`) that their instance statements name. So the
+  topic is not independent of the rest of the area: it pulls in `Basic` and with it `Impl/Gauss`,
+  `Impl/ClenshawCurtis` and `Impl/Adaptive`. `CompositeStability` and `CompositeSpec` import only `Composite`
+  (and `IntegralSensitivity`, `Internal/Spec/Rule`); `Composite` itself imports `Types` and `Internal/Impl/Rule`.
+- `IntegralSensitivity` imports the whole `Internal/Spec/Composite.lean`, although its problem statement needs
+  only `Internal/Theory/Sensitivity`; `Internal/Spec/Composite.lean` imports five Theory files
+  (`CompositeError`, `Exactness`, `LocalError`, `Sensitivity`, `Stability`). A change in any of them rebuilds
+  the problem-level statement.
+- The chain is `CompositeStability → IntegralSensitivity`, `CompositeRounding → CompositeConsistency`
+  (for `Rule.ExactToDegree` in the headline), `CompositeConvergence → CompositeConsistency`, and `Spec.lean`
+  imports `Composite`, so the old topic files of the area depend on the new one. The umbrella
+  `SciLean/Quadrature.lean` imports all seven files.
+- `Internal/Spec/Composite.lean` (181 lines) is a single bridge for five categories (see the notes under the
+  table of files). It is convenient (the Impl-to-Theory step is done once) but couples the categories at the
+  build level.
+- **Did any of this cause trouble?** The commit messages of `git log fef4de4..HEAD` record no import cycle, no
+  build failure from the import structure and no step blocked by it. The cost is a build-granularity risk, not an
+  observed problem: touching `Internal/Theory/Exactness.lean` rebuilds every public file of the topic.
+
+**(d) Review effort** (numbers of the table in `### Review effort`).
+
+- **The cost went to Rounding.** Phase 2 took 36.31 of the 55.09 USD (66%) and 149 of 225 minutes (66%), for 11
+  steps and 13 implementer calls; the proofs of Rounding are 1508 of the 2285 Internal proof lines (66%), 8.1
+  times the 187 public lines, against 0.8 to 4.1 for the other categories. The grid (`panelStep`, `panelLeft`,
+  `panelRight`, `panelMid`, `panelHalf`, `Rule.evalPoint`), the loop structure (`Rule.apply_eq_foldl`,
+  `Rule.composite_eq_foldl`), the `Nat.cast` gap and the crude constants (`E₀`, `Ex`, `Eh`, `S`, `Es`, `Ep`) are
+  what the 1443 lines are made of. Phase 1 (five categories and the layout) took 14.38 USD and 40 minutes.
+- **Rework from the norm convention.** The convention (`‖·‖` in the public statements, Theory for a seminorm,
+  `rnorm` only where computed) was settled only in the owner's PR 17 review, after Phase 1 had stated
+  everything in `RNorm.rnorm` with `[LawfulRNorm Y]`. The rework was three steps (3.34 USD, 31 minutes, 6% of
+  the cost and 14% of the time), touching the public statements of all categories, the two moved bounds, the
+  Spec bridge, the tests (`SciLeanTests/ValuesGeneral.lean`, the removed local `LawfulRNorm ℝ` instance) and
+  design §2.2/§12. It was cheap only because the Theory was already parametrized by a seminorm. It was the
+  only rework of public statements; both gate reviews passed in the first round.
+- Retries: 2 extra implementer calls in each of Phases 1 and 2, none in the review; the opus calls at high effort
+  (1 in Phase 1, 2 in Phase 2) are the escalations, but the answer files do not say which steps.
+
+**Other deviations and limits worth recording.**
+
+- The generic constant `(W / 2 + 1) / d!` of `Rule.apply_error_le` and `Rule.composite_error_le` is not sharp
+  (Taylor with remainder, not Peano kernel): for Simpson it gives `(b - a)⁵ / 3 · M` where the sharp
+  constant is `/ 2880`. The two sharp constants exist only for the trapezoid and the Gauss–Legendre rules.
+- Added hypotheses not in the first phase text: nodes in `[-1, 1]` for every Consistency, Stability and
+  Convergence statement; `0 < m` for the convergence statements; for Rounding the smallness conditions
+  `20 u < 1`, `η ≤ u`, `(n - 1) u < 1`, `(m - 1) u < 1` (`GammaValid`), `0 ≤ L`, finiteness of the grid and of
+  the result, and a Lipschitz constant of `g` in the local form near the exact points.
+- The rounding constants are crude by design (`E₀ = γ_20 (A + H) + 3 m η` and its descendants), the bound
+  grows linearly in `m`, and the non-vacuity caps of the `Float` tests hold for `m ≤ 100` only. The module
+  docstring of `SciLeanTests/QuadratureRounding.lean` still says `1e-10` for both caps (the Gauss–Legendre
+  polynomial case uses `1e-8`).
+- The evaluation error of the integrand is a hypothesis (`εf`), as intended; the bound has no statement for
+  elementary functions (`ElementaryFnAccuracy` was out of scope).
+
+**Still open.** The layout-review questions (1)–(3) of `### Phase 1 status` have no recorded answer in the
+notes or the commits: (1) the granularity of the Spec/Consistency/Stability/Convergence files (the
+owner's PR 17 review changed norms only, so the split stayed); (2) the non-sharp generic constant (kept; Phase
+2 proceeded with it); (3) `hnodes : nodes ∈ [-1, 1]` as a hypothesis, not a field or a predicate on `Rule`
+(kept, and repeated in every Rounding statement as `hnode`). Question (4) is resolved (PR 17 review). The
+`### Deferred` items stay open: the follow-up plan on approximate exactness of the computed rule
+(`|r.apply p − ∫p| ≤ C(n,p)·δ`) and an explicit `C` in the composite Gauss–Legendre bound, together with the
+old `Proof: hard` placeholder in `Theory/Gauss.lean`.
+
+### Recommendation for the rollout
+
+This is a recommendation for the owner, not a decision. It is based on the code of the areas as of the
+`README.md` Status, design §5 and the `*Spec.lean` files; theorem counts are `theorem` lines of the public
+Spec files.
+
+**Which topics, in which order** (topics that already have proved theorems of several categories):
+
+1. **FinDiff `Stencils`** (`FiniteDifferences/StencilsSpec.lean`, 15 theorems, all proved, 157 lines). The
+   closest analogue of the slice: exactness on polynomials (`Stencil.uniform_applyAt_poly`, Consistency) and the
+   Taylor bound (`Stencil.uniform_applyAt_error`, with `(∑ |wⱼ| |oⱼ|ᵏ / k!) hᵏ⁻ᵐ M`, Convergence in `h`), the closed
+   forms (Spec), scalar `ℝ → ℝ` statements (no norm question), and a Rounding statement that is one weighted
+   sum of `k` evaluations, i.e. `Rule.apply` without the grid. Its Stability category would be the noise
+   amplification `∑ |wⱼ| ε / hᵐ`, a statement the slice did not need. It tests the convention in a second
+   area at low cost and says whether a topic without a composite loop needs all six files.
+2. **ODE fixed-step explicit Runge–Kutta** (`ODE/Spec.lean`: `Method.quadrature_conditions`, `step_polynomial`
+   and the one-step theorems for Consistency, `incrementLipschitz` for Stability, `solveFixed_error_le` with the
+   discrete Grönwall bound for Convergence). It has the richest category structure and is the real test of
+   cross-category headlines. Before it starts, fix the norm convention: `solveFixed_error_le` is stated in
+   `RNorm.rnorm` with `LawfulRNorm` (N24), which is exactly what the PR 17 review removed in Quadrature. Do its
+   Rounding as a separate, later phase: the error propagates through the stages and through the steps, so
+   expect more than the 1.5k lines of the quadrature (see the proposals below).
+3. **Interpolation** (`Interpolation/Spec.lean`, 9 theorems: `Interp1D.linear_error_le`,
+   `Interp1D.cubicSpline_clamped_error_le`, `Interp1D.lagrange_chebyshev_error_le`). Its public Spec has error bounds
+   (Convergence) and evaluation identities but no stability or rounding statements, and the spline error bound still carries a `Proof:
+   hard` placeholder (the clamped `5/384 h⁴`). Rounding of the linear interpolant is easy; for the spline it
+   goes through the tridiagonal solve and so depends on item 4.
+4. **LinearAlgebra triangular and LU solves** (`LinearAlgebra/DirectSpec.lean`, 16 theorems: `LU.factor_spec`,
+   `LU.mulVec_solve`, `solveUpperTriangular_spec`, …). Only Spec exists; the categories to add are Rounding
+   (the classical backward-error analyses) and the problem-level Sensitivity (conditioning), which would test
+   the "problem file" convention of `IntegralSensitivity.lean` better than Quadrature did. The proofs are the
+   largest of the candidates (nested sums, divisions, pivoting), so do it after the rounding proof size is
+   known from items 1 and 2. I did not check which division and dot-product laws NumLean already provides.
+5. **Root finding** (`RootFinding/Spec.lean`, 9 theorems: `bisection_error_le`, `newton_converged`,
+   `newtonStep_quadratic`). The natural categories are Convergence and the sensitivity of a root to the function.
+   Rounding is not an error bound for these algorithms: their decisions are floating-point comparisons (gap
+   N18, `machinePrec`), so a bound conditional on a finite result has little to say. Last.
+
+**Proposals for design §2.2 (the owner's decision):**
+
+- *Where definitions and cross-category headlines go.* The slice put predicates in the first category file
+  that needs them and the headline in the last file of the import chain. Either state this as the rule
+  ("a predicate lives in the file of the first category that uses it; a statement combining several categories
+  lives in the last of them, and its docstring names the categories it combines"), or add a fixed place for
+  predicates and headlines (for example `TopicSpec.lean` for the predicates and a `TopicSummary.lean` for the
+  headline). I recommend the first for a pilot-sized topic and the second as soon as two topics repeat the pattern.
+- *Naming and placement of problem-level sensitivity files.* Name it `<Problem>Sensitivity.lean` (as
+  `IntegralSensitivity.lean`), list it in the area umbrella, and import only the Theory statement it needs, not the
+  topic's whole Spec bridge. Say in §2.2 that it is deliberately outside the topic prefix.
+- *Finiteness predicates and smallness hypotheses in Rounding.* Convention: one written-out predicate
+  `Topic.XFinite` for the finiteness of intermediate values (finiteness does not propagate through `/` or through
+  the user's `f` in NumLean's model), documented as checkable at run time and checked by the `Float` test; the
+  smallness conditions as explicit `GammaValid`-style hypotheses named `hγ…`, listed in the docstring, not
+  bundled. Bundling them in a structure is an alternative the owner may prefer once a second topic repeats them.
+- *Proof size of Rounding.* State the expectation in §2.2: Rounding costs about two thirds of a topic, about
+  8 Internal lines per public line in the quadrature (1508 for 187), and should be planned as its own phase of
+  about ten steps, with the grid or loop-structure lemmas first and the headline last; list the NumLean gaps
+  (here N28) in the phase, not on the way. A proof-size estimate before the phase would let the owner decide
+  whether a topic gets Rounding at all.
+- *Norm convention before a topic starts.* Yes: record in §2.2 (it is there since the PR 17 review) and check
+  each new topic's statements against it before Phase 1, because the quadrature rework (three steps, touching
+  every category) was caused only by settling it in the review. The ODE statements (`RNorm.rnorm`) are the
+  known case.
+- *Keep Spec at `ℝ` next to Rounding at `u = 0`.* Add to §2.2 that the Rounding corollary at `u = η = 0` is not a
+  replacement because it needs finiteness and bound hypotheses, as `Rule.composite_rounding_eq_of_exact` shows.
+- *Tests.* The rule "every statement is tested at `ℝ` and at `ℝ^[J]`" does not apply to scalar-only statements
+  (exactness predicates, Rounding at a scalar `R`); state the exception, with the scalar types the test uses
+  (`ℝ`, `Float`, `Float32`).
