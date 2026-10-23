@@ -87,7 +87,7 @@ sorries; the six topic files and `IntegralSensitivity.lean` exist, each under 30
 statements only; no other topic of the area changed; the moved-names table is complete. Stop for
 the owner's review of the layout before Phase 2.
 
-## Phase 2: Rounding
+## Phase 2: Rounding [done]
 
 - `CompositeRounding.lean`: for `[LawfulRoundingROps R]`, `r : Rule R n`, `f : R → R`, an exact
   `g : ℝ → ℝ` with the evaluation hypothesis `∀ x, |toReal (f x) - g (toReal x)| ≤ εf` (and `g`
@@ -110,6 +110,70 @@ the owner's review of the layout before Phase 2.
 
 **Exit criterion:** library and tests build with zero warnings beyond the allowed ones; the bound and
 the headline statement are proved, or named `Prop`s with a recorded reason; the `Float` tests pass.
+
+*Done (s1–s8):* the `composite` bound, its exact-arithmetic corollary and the headline statement are
+proved outright, with no named `Prop`. Public (`CompositeRounding.lean`, namespace
+`SciLean.Quad`): `Rule.toReal` (the rule with the real image of nodes and weights, an `abbrev` of
+`Spec.Quad.Rule.toReal`), `Rule.CompositeFinite`, `Rule.composite_rounding_le`,
+`Rule.composite_rounding_eq_of_exact` and `Rule.composite_rounding_integral_le`. With `u, η`,
+`H = b̂ - â`, `A = |â| + |b̂|`, `W = ∑ |ŵᵢ|`, `h = H/m`, `ρ = H/(2m)` the constants (crude, not tight)
+are
+`E₀ = γ_20 (A + H) + 3 m η`, `Ex = 3 E₀ + 4u(2A + H) + 4η` (evaluation points), `Eh = 6/5 E₀ + 2uH + η`
+(half-width), `S = (1+u) W (εf + L Ex) + u W G + n η`, `Es = γ_{n-1} (W G + S) + S`,
+`Ep = (1+u)(Eh (W G + Es) + ρ Es) + u ρ W G + η` and
+`bound = γ_{m-1} (H W G / 2 + m Ep) + m Ep`. The headline is
+`|toReal (r.composite m f a b) - ∫ x in â..b̂, g x| ≤ convergence + ruleData + rounding` with
+`convergence = (W₀/2 + 1)/d! · H h^{d+1} M` (`Rule.composite_error_le`),
+`ruleData = H/2 (n G + W L h/2) δ` (`Rule.composite_perturb_le`) and `rounding = bound`.
+Proofs: `Internal/Spec/CompositeRounding.lean` (the loop structure `Rule.apply_eq_foldl`,
+`Rule.composite_eq_foldl`; the grid `panelStep/Left/Right/Mid/Half`, `Rule.evalPoint` with the
+error lemmas `panelStep_error_le`, `panelLeft_error_le`, `panelRight_error_le`, `panelMid_error_le`,
+`panelHalf_error_le`, `Rule.compositeEvalPoint_error_le`, `compositeHalf_error_le`; one panel
+`Rule.apply_rounding_le`; the whole rule `Rule.composite_rounding_le_of_grid`), from NumLean's
+`Rounding.foldl_zero_add_error_le_of_approx` and the `*_of_approx` standard-model lemmas.
+The three public statements depend only on the standard foundations (`propext`, `Classical.choice`, `Quot.sound`).
+
+*Done (s9, s10):* tests, see the Phase 2 status.
+
+*Deviations from the phase text (with reasons):*
+- `Rule.CompositeFinite` next to the finite result: finiteness does not propagate through `/` in
+  NumLean's model, nor through `f`, so the finiteness of `b - a`, `(m : R)`, `2` and, for every
+  panel, of the sum and difference of the endpoints and of each evaluation point is a hypothesis
+  (checkable at run time; the `Float` test does it).
+- The extra parameter `A = |â| + |b̂|`: the errors of the evaluation points are relative to the
+  absolute positions, not only to `b - a`.
+- Smallness hypotheses: `20 u < 1`, `η ≤ u`, `(n-1) u < 1`, `(m-1) u < 1` (`GammaValid`), and `0 ≤ L`.
+- The evaluation hypothesis is on finite arguments with finite values only
+  (`IsFinite x → IsFinite (f x) → …`), and `g` is Lipschitz only near the exact points
+  (`∀ x ∈ [â, b̂], ∀ y, |y - x| ≤ Ex → …`); in the headline the Lipschitz bound is asked on
+  `[â - Ex, b̂ + Ex]`, since the rule-data term needs it between any two points of `[â, b̂]`.
+- The local class `LawfulRoundingNatCast` (`GAP(N28)`, `Internal/Spec/RoundingNatCast.lean`): NumLean
+  has no `Nat.cast` rounding law, yet the grid `(k : R)`, `(m : R)` and the literal `2` are casts.
+  The law has the error form `|toReal (n : R) - n| ≤ u n + η` for a finite cast, because finiteness
+  or exactness of casts at `Float` needs the IEEE model; finiteness is a hypothesis. Instances at
+  `Float`, `Float32` (from `ofScientific_error_le`) and every `LawfulROps` (exact). Design §12, N28.
+- The exact-arithmetic corollary `Rule.composite_rounding_eq_of_exact` keeps `0 < m`, `â ≤ b̂`, the
+  node bound, finiteness (`CompositeFinite`, the result) and `∃ G, |g| ≤ G` on `[â, b̂]` (the rounding
+  bound asks for it); it needs no Lipschitz constant (`Ex = 0`). It states equality with the real
+  composite rule, i.e. `CompositeSpec` for the computed value.
+- No statement is left as a named `Prop`: everything is proved.
+
+### Phase 2 status
+
+All Phase 2 items are done. Public file `CompositeRounding.lean`: 187 lines; Internal
+`Internal/Spec/CompositeRounding.lean`: 1443 lines, plus `Internal/Spec/RoundingNatCast.lean`: 65.
+New public names: `Rule.toReal`, `Rule.CompositeFinite`, `Rule.composite_rounding_le`,
+`Rule.composite_rounding_eq_of_exact`, `Rule.composite_rounding_integral_le`, and the class
+`LawfulRoundingNatCast` (local, `GAP(N28)`). Tests: `SciLeanTests/QuadratureComposite.lean`
+(instances of the class at `ℝ`, `Float`, `Float32`; the statements instantiated at `Float` with
+`m = 100`, whose smallness hypotheses are discharged from the exact `unitRoundoff`/`underflowBound`,
+and at `ℝ`; guards on the foundations used) and `SciLeanTests/QuadratureRounding.lean` (run time, composite trapezoid
+and 5-point Gauss–Legendre on `exp` and a polynomial, `m = 1…1000`: observed ≤ 2 · bound, grid
+finiteness checked, non-vacuity caps). Observed vs bound: trapezoid on `3 + 2x` at `m = 100`
+`9e-16` vs `2.9e-11`; Gauss–Legendre 5 on a degree-9 polynomial `1.4e-14` vs `1.3e-9`; Gauss–Legendre
+5 on `exp` at `m = 100` `8.9e-16` vs `7.5e-12`; trapezoid on `exp` at `m = 100` `2.4e-5` vs `9.0e-4`
+(dominated by the generic convergence term). The bounds are crude by design (the constants are those
+of the proof).
 
 ## Phase 3: Report
 
