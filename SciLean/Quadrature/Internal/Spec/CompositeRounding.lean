@@ -1160,9 +1160,10 @@ theorem Rule.composite_toReal_eq {n : ℕ} (r : Rule R n) (m : ℕ) (g : ℝ →
 `Rule.toReal r`. Let `â = toReal a ≤ b̂ = toReal b`, `H = b̂ - â`, `A = |â| + |b̂|`,
 `W = Σ |toReal r.weights[i]|` and `Ex = evalErr u η m A H`. If `0 < m`, the real nodes lie in
 `[-1, 1]`, `20 u < 1`, `η ≤ u`, `γ_{n-1}` and `γ_{m-1}` are valid, `f` is within `εf` of `g` at
-finite points with finite values, `|g| ≤ G` on `[â, b̂]`, `g` is `L`-Lipschitz (`L ≥ 0`) on
-`[â - Ex, b̂ + Ex]`, and `b - a`, `(m : R)`, `2`, for every panel `k < m` the sum and difference of
-its computed endpoints and its evaluation points, and the result are finite, then the computed
+finite points with finite values, `|g| ≤ G` on `[â, b̂]`, `|g y - g x| ≤ L |y - x|` (`L ≥ 0`)
+whenever `x ∈ [â, b̂]` and `|y - x| ≤ Ex`, and `b - a`, `(m : R)`, `2`, for every panel `k < m` the
+sum and difference of its computed endpoints and its evaluation points, and the result are
+finite, then the computed
 value is within `compositeRoundingErr u η n m W εf L A H G` of
 `Impl.Quad.Rule.composite (Rule.toReal r) m g â b̂`. The outer loop is the sequential loop of
 `composite` (`γ_{m-1}`).
@@ -1178,17 +1179,10 @@ theorem Rule.composite_rounding_le {n : ℕ} (r : Rule R n) (m : ℕ) (f : R →
     (hf : ∀ x : R, ROps.IsFinite x → ROps.IsFinite (f x) →
       |ToReal.toReal (f x) - g (ToReal.toReal x)| ≤ εf)
     (hG : ∀ x ∈ Set.Icc (ToReal.toReal a) (ToReal.toReal b), |g x| ≤ G)
-    (hLip : ∀ x ∈ Set.Icc
-        (ToReal.toReal a - evalErr (unitRoundoff R) (underflowBound R) m
-          (|ToReal.toReal a| + |ToReal.toReal b|) (ToReal.toReal b - ToReal.toReal a))
-        (ToReal.toReal b + evalErr (unitRoundoff R) (underflowBound R) m
-          (|ToReal.toReal a| + |ToReal.toReal b|) (ToReal.toReal b - ToReal.toReal a)),
-      ∀ y ∈ Set.Icc
-        (ToReal.toReal a - evalErr (unitRoundoff R) (underflowBound R) m
-          (|ToReal.toReal a| + |ToReal.toReal b|) (ToReal.toReal b - ToReal.toReal a))
-        (ToReal.toReal b + evalErr (unitRoundoff R) (underflowBound R) m
-          (|ToReal.toReal a| + |ToReal.toReal b|) (ToReal.toReal b - ToReal.toReal a)),
-      |g x - g y| ≤ L * |x - y|)
+    (hLip : ∀ x ∈ Set.Icc (ToReal.toReal a) (ToReal.toReal b), ∀ y : ℝ,
+      |y - x| ≤ evalErr (unitRoundoff R) (underflowBound R) m
+        (|ToReal.toReal a| + |ToReal.toReal b|) (ToReal.toReal b - ToReal.toReal a) →
+      |g y - g x| ≤ L * |y - x|)
     (hd : ROps.IsFinite (b - a)) (hM : ROps.IsFinite (m : R)) (h2 : ROps.IsFinite (2 : R))
     (hsum : ∀ k < m, ROps.IsFinite (panelLeft m a b k + panelRight m a b k))
     (hdiff : ∀ k < m, ROps.IsFinite (panelRight m a b k - panelLeft m a b k))
@@ -1249,10 +1243,7 @@ theorem Rule.composite_rounding_le {n : ℕ} (r : Rule R n) (m : ℕ) (f : R →
         |g y - g (ah + k * (H / m) + ρ + ρ * ToReal.toReal r.nodes[i])| ≤
           L * |y - (ah + k * (H / m) + ρ + ρ * ToReal.toReal r.nodes[i])| := by
       intro i y hy
-      obtain ⟨hx1, hx2⟩ := hpt k hk i
-      obtain ⟨hy1, hy2⟩ := abs_le.mp hy
-      exact hLip y ⟨by linarith, by linarith⟩ _ ⟨by linarith [le_trans (abs_nonneg _) hy],
-        by linarith [le_trans (abs_nonneg _) hy]⟩
+      exact hLip _ (hpt k hk i) y hy
     have := Rule.apply_rounding_le r f g (panelLeft m a b k) (panelRight m a b k)
       (μ := ah + k * (H / m) + ρ) (ρ := ρ) hρ hL0 hγn hEh' hEx' hf hLip'
       (fun i => hG _ (hpt k hk i)) (hev k hk) hfk
@@ -1294,6 +1285,72 @@ theorem Rule.composite_rounding_le {n : ℕ} (r : Rule R n) (m : ℕ) (f : R →
   have := mul_le_mul_of_nonneg_left hS hg
   rw [hmρ] at this
   linarith
+
+/-- `Rule.composite_rounding_le` with the grid finiteness hypotheses collected in one conjunction
+(the predicate `Rule.CompositeFinite` of the public layer, unfolded).
+Proof: routine (`Rule.composite_rounding_le`). -/
+theorem Rule.composite_rounding_le_of_grid {n : ℕ} (r : Rule R n) (m : ℕ) (f : R → R)
+    (g : ℝ → ℝ) (a b : R) {εf L G : ℝ} (hm : 0 < m) (hab : ToReal.toReal a ≤ ToReal.toReal b)
+    (hnode : ∀ i : Fin n, ToReal.toReal r.nodes[i] ∈ Set.Icc (-1 : ℝ) 1)
+    (hγ : Rounding.GammaValid (unitRoundoff R) 20) (hηu : underflowBound R ≤ unitRoundoff R)
+    (hγn : Rounding.GammaValid (unitRoundoff R) (n - 1))
+    (hγm : Rounding.GammaValid (unitRoundoff R) (m - 1)) (hL0 : 0 ≤ L)
+    (hf : ∀ x : R, ROps.IsFinite x → ROps.IsFinite (f x) →
+      |ToReal.toReal (f x) - g (ToReal.toReal x)| ≤ εf)
+    (hG : ∀ x ∈ Set.Icc (ToReal.toReal a) (ToReal.toReal b), |g x| ≤ G)
+    (hLip : ∀ x ∈ Set.Icc (ToReal.toReal a) (ToReal.toReal b), ∀ y : ℝ,
+      |y - x| ≤ evalErr (unitRoundoff R) (underflowBound R) m
+        (|ToReal.toReal a| + |ToReal.toReal b|) (ToReal.toReal b - ToReal.toReal a) →
+      |g y - g x| ≤ L * |y - x|)
+    (hgrid : ROps.IsFinite (b - a) ∧ ROps.IsFinite (m : R) ∧ ROps.IsFinite (2 : R) ∧
+      ∀ k < m, ROps.IsFinite (panelLeft m a b k + panelRight m a b k) ∧
+        ROps.IsFinite (panelRight m a b k - panelLeft m a b k) ∧
+        ∀ i : Fin n, ROps.IsFinite (Rule.evalPoint r (panelLeft m a b k) (panelRight m a b k) i))
+    (hfin : ROps.IsFinite (Impl.Quad.Rule.composite r m f a b)) :
+    |ToReal.toReal (Impl.Quad.Rule.composite r m f a b) -
+        Impl.Quad.Rule.composite (Rule.toReal r) m g (ToReal.toReal a) (ToReal.toReal b)| ≤
+      compositeRoundingErr (unitRoundoff R) (underflowBound R) n m
+        (∑ i : Fin n, |ToReal.toReal r.weights[i]|) εf L (|ToReal.toReal a| + |ToReal.toReal b|)
+        (ToReal.toReal b - ToReal.toReal a) G :=
+  Rule.composite_rounding_le r m f g a b hm hab hnode hγ hηu hγn hγm hL0 hf hG hLip hgrid.1
+    hgrid.2.1 hgrid.2.2.1 (fun k hk => (hgrid.2.2.2 k hk).1) (fun k hk => (hgrid.2.2.2 k hk).2.1)
+    (fun k hk => (hgrid.2.2.2 k hk).2.2) hfin
+
+/-- **Exact arithmetic.** If `u = η = 0`, `f` computes `g` exactly at finite points with finite
+values, `g` is bounded on `[â, b̂]`, and the grid and the result are finite, then the computed
+composite value is exactly the composite rule with the real rule data applied to `g`:
+`CompositeSpec` at `u = η = εf = 0`. The Lipschitz constant is not needed (the evaluation points are
+exact, so `Ex = 0`); the bound `G` on `g` cannot be dropped, since the hypotheses of the rounding
+bound ask for it, but it does not enter the result.
+Proof: routine (`Rule.composite_rounding_le_of_grid`, `compositeRoundingErr_eq_zero`). -/
+theorem Rule.composite_rounding_eq_of_exact {n : ℕ} (r : Rule R n) (m : ℕ) (f : R → R)
+    (g : ℝ → ℝ) (a b : R) (hm : 0 < m) (hab : ToReal.toReal a ≤ ToReal.toReal b)
+    (hnode : ∀ i : Fin n, ToReal.toReal r.nodes[i] ∈ Set.Icc (-1 : ℝ) 1)
+    (hu : unitRoundoff R = 0) (hη : underflowBound R = 0)
+    (hf : ∀ x : R, ROps.IsFinite x → ROps.IsFinite (f x) →
+      ToReal.toReal (f x) = g (ToReal.toReal x))
+    (hG : ∃ G, ∀ x ∈ Set.Icc (ToReal.toReal a) (ToReal.toReal b), |g x| ≤ G)
+    (hgrid : ROps.IsFinite (b - a) ∧ ROps.IsFinite (m : R) ∧ ROps.IsFinite (2 : R) ∧
+      ∀ k < m, ROps.IsFinite (panelLeft m a b k + panelRight m a b k) ∧
+        ROps.IsFinite (panelRight m a b k - panelLeft m a b k) ∧
+        ∀ i : Fin n, ROps.IsFinite (Rule.evalPoint r (panelLeft m a b k) (panelRight m a b k) i))
+    (hfin : ROps.IsFinite (Impl.Quad.Rule.composite r m f a b)) :
+    ToReal.toReal (Impl.Quad.Rule.composite r m f a b) =
+      Impl.Quad.Rule.composite (Rule.toReal r) m g (ToReal.toReal a) (ToReal.toReal b) := by
+  obtain ⟨G, hG⟩ := hG
+  have hγ : ∀ k : ℕ, Rounding.GammaValid (unitRoundoff R) k := fun k => by
+    simp [Rounding.GammaValid, hu]
+  have h := Rule.composite_rounding_le_of_grid r m f g a b (εf := 0) (L := 0) (G := G) hm hab
+    hnode (hγ 20) (by rw [hu, hη]) (hγ _) (hγ _) le_rfl
+    (fun x hx hfx => by rw [hf x hx hfx]; simp) hG
+    (fun x _ y hy => by
+      rw [hu, hη, evalErr_zero] at hy
+      have : y = x := by
+        have := abs_nonpos_iff.mp hy
+        linarith
+      subst this; simp) hgrid hfin
+  rw [hu, hη, compositeRoundingErr_eq_zero] at h
+  exact sub_eq_zero.mp (abs_nonpos_iff.mp h)
 
 end Rounding
 

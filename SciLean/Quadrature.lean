@@ -44,6 +44,7 @@ rules are the intended route.
     data (`Rule.composite_perturb_le`).
   * `CompositeConvergence`: the generic `Rule.composite_error_le` and its sharper instances
     `Rule.trapezoid_composite_error_le`, `Rule.gaussLegendre_composite_error_le`.
-  * `CompositeRounding`: rounding bounds (Phase 2, to come).
+  * `CompositeRounding`: rounding of the composite rule at a scalar `R` (`Rule.toReal`, `Rule.CompositeFinite`,
+    `Rule.composite_rounding_le`, `Rule.composite_rounding_eq_of_exact`).
   * `IntegralSensitivity`: sensitivity of `∫ x in a..b, g x` to `g` (`integral_sub_integral_le`).
 -/
