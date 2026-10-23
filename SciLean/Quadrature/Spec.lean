@@ -8,7 +8,6 @@ public import SciLean.Quadrature.Internal.Spec.Rule
 public import SciLean.Quadrature.Internal.Spec.Gauss
 public import SciLean.Quadrature.Internal.Spec.Adaptive
 public import Mathlib.Analysis.SpecialFunctions.Integrals.Basic
-public import Mathlib.Analysis.Calculus.IteratedDeriv.Defs
 public import Mathlib.Algebra.Polynomial.Eval.Defs
 
 /-!
@@ -30,32 +29,17 @@ variable {R : Type} {Rs : Type} [RealModelOps R Rs]
 
 Statements are at `R := ℝ` and a value type `Y` in the levels of `SciLean/Basic.lean`, one
 `section` each, that carries only the structure the statement needs: `Lawful`
-(`[AddCommGroup Y] [Module ℝ Y]`) for the rule formulas (`Rule.apply_eq`, `Rule.composite_eq`), with
-the nested `WithRNorm` (`[RNorm Y ℝ]`) for `integrate_converged`, `integrate_value_eq`,
-`integrateOn_univ`; `Normed` (`[NormedAddCommGroup Y] [NormedSpace ℝ Y] [CompleteSpace Y]`) where a
-norm or `∫` appears, with the nested `ErrorBounds` (`[RNorm Y ℝ] [LawfulRNorm Y]`: `rnorm` is a
-continuous seminorm) for `Rule.trapezoid_composite_error_le` and
-`Rule.gaussLegendre_composite_error_le`. NumLean's bridges supply the `AddGroupOps Y` of the
-implementation; `integrate_converged` takes `rnorm (-v) = rnorm v` as a hypothesis. Interpolation
-keeps its statements at `ℝ^[J]`. -/
+(`[AddCommGroup Y] [Module ℝ Y]`) with the nested `WithRNorm` (`[RNorm Y ℝ]`) for
+`integrate_converged`, `integrate_value_eq`, `integrateOn_univ`; `Normed`
+(`[NormedAddCommGroup Y] [NormedSpace ℝ Y] [CompleteSpace Y]`) where a norm or `∫` appears. The
+statements about applying a rule are in the `Composite*` files: `Rule.apply_eq` and
+`Rule.composite_eq` in `CompositeSpec`, the composite error bounds in `CompositeConvergence`.
+NumLean's bridges supply the `AddGroupOps Y` of the implementation; `integrate_converged` takes
+`rnorm (-v) = rnorm v` as a hypothesis. Interpolation keeps its statements at `ℝ^[J]`. -/
 
 section Lawful
 
 variable {Y : Type} [AddCommGroup Y] [Module ℝ Y]
-
-/-- What `Rule.apply` computes. Proof: by definition. -/
-theorem Rule.apply_eq {n : ℕ} (r : Rule ℝ n)
-    (f : ℝ → Y) (a b : ℝ) :
-    r.apply f a b =
-      ((b - a) / 2) • ∑ i : Fin n, r.weights[i] • f ((a + b) / 2 + (b - a) / 2 * r.nodes[i]) :=
-    Spec.Quad.Rule.apply_eq r f a b
-
-/-- What `Rule.composite` computes. Proof: by definition. -/
-theorem Rule.composite_eq {n : ℕ} (r : Rule ℝ n)
-    (m : ℕ) (f : ℝ → Y) (a b : ℝ) :
-    r.composite m f a b =
-      ∑ k : Fin m, r.apply f (a + k * ((b - a) / m)) (a + (k + 1) * ((b - a) / m)) :=
-    Spec.Quad.Rule.composite_eq r m f a b
 
 section WithRNorm
 
@@ -141,41 +125,6 @@ increasing bijection `(-1, 1) → ℝ` with derivative `(1 + t²)/(1 - t²)²`;
 theorem integral_univ_eq_transformed (f : ℝ → Y) (hf : MeasureTheory.Integrable f) :
     ∫ x, f x = ∫ t in (-1 : ℝ)..1, ((1 + t ^ 2) / (1 - t ^ 2) ^ 2) • f (t / (1 - t ^ 2)) :=
     Theory.Quad.integral_univ_eq_transformed f hf
-
-section ErrorBounds
-
-variable [RNorm Y ℝ] [LawfulRNorm Y]
-
-/-- Error of the composite `n`-point Gauss–Legendre rule with `m` subintervals, for
-`f ∈ C^{2n}[a, b]` with `rnorm f^{(2n)} ≤ M` there:
-`(b - a) * h^{2n} * (n!)⁴ / ((2n + 1) ((2n)!)³) * M`, `h = (b - a)/m`, plus `C δ` for the
-tolerance `δ` of the check (small `δ`, checked rule), where `rnorm` is a continuous seminorm
-(`LawfulRNorm`).
-Proof: routine given the `Proof: hard` exact-rule bound
-`Theory.Quad.gaussLegendre_composite_error_le_within` (Peano kernel of the Gauss rule with the
-explicit constant); the rest is `Theory.Quad.gaussLegendre_perturb_composite` and the triangle
-inequality. Depends on that unproved Theory theorem. -/
-theorem Rule.gaussLegendre_composite_error_le (n m : ℕ) (hn : 0 < n) (hm : 0 < m)
-    (f : ℝ → Y) (a b : ℝ) (hab : a ≤ b) (hf : ContDiffOn ℝ (2 * n) f (Set.Icc a b)) (M : ℝ)
-    (hM : ∀ x ∈ Set.Icc a b, RNorm.rnorm (iteratedDeriv (2 * n) f x) ≤ M) :
-    ∃ C δ₀ : ℝ, 0 < δ₀ ∧ ∀ δ : ℝ, δ < δ₀ → (Rule.gaussLegendre (R := ℝ) n δ).status = .success →
-      RNorm.rnorm ((Rule.gaussLegendre (R := ℝ) n δ).rule.composite m f a b - ∫ x in a..b, f x) ≤
-        (b - a) * ((b - a) / m) ^ (2 * n) *
-          ((n.factorial : ℝ) ^ 4 / ((2 * n + 1) * ((2 * n).factorial : ℝ) ^ 3)) * M + C * δ :=
-    Spec.Quad.Rule.gaussLegendre_composite_error_le n m hn hm f a b hab hf M hM
-
-/-- Error of the composite trapezoid rule: `(b - a) * h² / 12 * M` with `rnorm f'' ≤ M`, where
-`rnorm` is a continuous seminorm (`LawfulRNorm`; at `ℝ^[J]` it is the Mathlib norm, at a product
-NumLean's L2 norm).
-Proof: linear interpolation error on each subinterval, integrated. -/
-theorem Rule.trapezoid_composite_error_le (m : ℕ) (hm : 0 < m) (f : ℝ → Y)
-    (a b : ℝ) (hab : a ≤ b) (hf : ContDiffOn ℝ 2 f (Set.Icc a b)) (M : ℝ)
-    (hM : ∀ x ∈ Set.Icc a b, RNorm.rnorm (iteratedDeriv 2 f x) ≤ M) :
-    RNorm.rnorm (Rule.trapezoid.composite m f a b - ∫ x in a..b, f x) ≤
-      (b - a) * ((b - a) / m) ^ 2 / 12 * M :=
-    Spec.Quad.Rule.trapezoid_composite_error_le m hm f a b hab hf M hM
-
-end ErrorBounds
 
 end Normed
 

@@ -28,7 +28,7 @@ This file is deliberately small. The areas (`RootFinding`, `Optimization`, `Quad
    | Level (section) | Instance arguments | For which statements | Example theorems |
    |---|---|---|---|
    | `NumLeanOps` | `[AddGroupOps X] [SMul ℝ X] [Axpy ℝ X]`, + `[CopyInto X] [LawfulCopyInto X]` for in-place forms, `[Inner ℝ X] [RNorm X ℝ]` where the Impl needs them | structural statements that use no law (sizes, end points, `…Final_eq`, `…InPlace_eq`) | `ODE.solve_sizes`, `ODE.solveFinal_eq`, `Roots.newtonKrylov_fx` |
-   | `Lawful` | `[AddCommGroup X] [Module ℝ X] [Axpy ℝ X] [LawfulAxpy ℝ X]`; for error bounds also `[RNorm X ℝ] [LawfulRNorm X]` (and `[NormedAddCommGroup X] [NormedSpace ℝ X]` in the sibling section `ErrorBounds`, only where derivatives or `∫` need the topology); for `minimize` also `[Inner ℝ X] [RNorm X ℝ]`, with `[LawfulRNormInner ℝ X]` for `minimize_converged` | formulas of the algorithm over a vector space, and error bounds in `rnorm` | `ODE.step_eq`, `ODE.solveFixed_error_le`, `Quad.Rule.trapezoid_composite_error_le`, `Optim.minimize_converged` |
+   | `Lawful` | `[AddCommGroup X] [Module ℝ X] [Axpy ℝ X] [LawfulAxpy ℝ X]`; for error bounds also `[RNorm X ℝ] [LawfulRNorm X]` (and `[NormedAddCommGroup X] [NormedSpace ℝ X]` in the sibling section `ErrorBounds`, only where derivatives or `∫` need the topology); for `minimize` also `[Inner ℝ X] [RNorm X ℝ]`, with `[LawfulRNormInner ℝ X]` for `minimize_converged` | formulas of the algorithm over a vector space, and error bounds in `rnorm` | `ODE.step_eq`, `ODE.solveFixed_error_le`, `Optim.minimize_converged` |
    | `Krylov` | `[NormedAddCommGroup X] [NormedSpace ℝ X] [Inner ℝ X] [AdjointSpace ℝ X] [Axpy ℝ X] [LawfulAxpy ℝ X]`; for Newton–Krylov also `[RNorm X ℝ] [LawfulRNormInner ℝ X]` | Krylov methods and optimization rates, in `norm₂ ℝ x = √⟪x, x⟫` | `LinearAlgebra.cg_minimizes`, `LinearAlgebra.arnoldi_orthonormal`, `Roots.newtonKrylov_local_convergence`, `Optim.gdStep_rate` |
 
    `X` is not an `InnerProductSpace`: the Mathlib norm of a product `X × Y` is the max norm, while
@@ -38,7 +38,7 @@ This file is deliberately small. The areas (`RootFinding`, `Optimization`, `Quad
    `RNorm.rnorm` with the instance `[LawfulRNorm X]` (a continuous seminorm: triangle inequality,
    `rnorm (c • v) = |c| * rnorm v`, continuity) instead of laws such as `hsmul` as hypotheses, or
    in `norm₂ ℝ` over `AdjointSpace` for Krylov, with `[LawfulRNormInner ℝ X]` (`rnorm v = norm₂ ℝ v`)
-   where a method mixes the two; they never use Mathlib's `‖·‖`. These are `Lawful*` classes
+   where a method mixes the two; they never use Mathlib's `‖·‖`. The Quadrature `Composite` bounds are the exception: they are stated in Mathlib's `‖·‖` (owner, PR 17 review), with the Theory in a continuous seminorm. These are `Lawful*` classes
    because rounded `Float` norms break the laws (`GAP(N24)`, as `LawfulAxpy`). `ℝ^[I]` is an
    instance of every level.
 

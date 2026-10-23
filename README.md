@@ -36,7 +36,9 @@ clean specification.
   - `<Area>/Types.lean`: the shared structures (`Config`, `Status`, `Result`, factorizations).
   - `<Area>/Basic.lean` and `<Area>/Spec.lean`: the entry points, and the statements about them
     (what they compute, what they guarantee). A large area has one pair per topic instead:
-    `LinearAlgebra/Direct.lean` and `LinearAlgebra/DirectSpec.lean`, and so on.
+    `LinearAlgebra/Direct.lean` and `LinearAlgebra/DirectSpec.lean`, and so on. A topic may add
+    category files `<Topic>Spec.lean`, `<Topic>Consistency.lean`, … (design §2.2) next to `Basic.lean`,
+    without a `<Topic>.lean`.
 - **`<Area>/Internal/` is machine-written** and not meant to be read; the statements above are the
   contract. Entry points are `def`s that call `Internal/Impl/`, theorems are one-line applications
   of `Internal/Spec/` or `Internal/Theory/` theorems.
@@ -75,7 +77,7 @@ proved, tested against SciPy and benchmarked. Phase 2 is done: quadrature (`Rule
 `apply`/`composite`, the checked `gaussLegendre`, `gaussKronrod`, `clenshawCurtis`, `trapezoid`,
 `simpson`, adaptive `integrate` and `integrateOn`) is implemented and proved except the exact
 Peano-kernel bound of the composite Gauss rule (the one `Proof: hard` `sorry`), tested against
-SciPy and benchmarked. Phase 3 is done: interpolation (`nearest`, `linear`, the cubic spline with
+SciPy and benchmarked; the composite rules have proved consistency, stability, convergence and floating-point rounding bounds (`Rule.composite_rounding_le`, `Rule.composite_rounding_integral_le`) checked at `Float`. Phase 3 is done: interpolation (`nearest`, `linear`, the cubic spline with
 its four boundary conditions by the Thomas tridiagonal solves, barycentric Lagrange,
 `chebyshevNodes`, `deriv`, `integral`, `Interp2D.eval`) is implemented and proved except the
 clamped spline bound `5/384 h⁴` (Hall–Meyer; the one `Proof: hard` `sorry`), tested against SciPy

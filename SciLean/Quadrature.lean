@@ -4,6 +4,12 @@ public import SciLean.Basic
 public import SciLean.Quadrature.Types
 public import SciLean.Quadrature.Basic
 public import SciLean.Quadrature.Spec
+public import SciLean.Quadrature.CompositeSpec
+public import SciLean.Quadrature.CompositeConsistency
+public import SciLean.Quadrature.CompositeStability
+public import SciLean.Quadrature.CompositeConvergence
+public import SciLean.Quadrature.CompositeRounding
+public import SciLean.Quadrature.IntegralSensitivity
 
 /-!
 # Numerical quadrature
@@ -22,4 +28,22 @@ One-dimensional integrals `∫ x in a..b, f x` of `f : R → Y`, where `Y` is an
 
 Boxes and other multi-dimensional domains are not part of this proposal; tensor products of
 rules are the intended route.
+
+## Map of the area
+
+* `Types`: `Rule`, `Config`, `Result`, `Interval`.
+* `Basic`: the constructors of rules, `Rule.apply`, `Rule.composite`, and the adaptive entry points
+  `integrate`, `integrateOn`.
+* `Spec`: what `integrate`, `integrateOn` and the Gauss–Legendre rules guarantee.
+* Composite rules (topic):
+  * `CompositeSpec`: specification, `Rule.apply_eq`, `Rule.composite_eq`.
+  * `CompositeConsistency`: `Rule.ExactToDegree` (trapezoid, Simpson, Gauss–Legendre) and the one-panel error
+    `Rule.apply_error_le`.
+  * `CompositeStability`: perturbation of the integrand (`Rule.composite_sub_composite_le`) and of the rule
+    data (`Rule.composite_perturb_le`).
+  * `CompositeConvergence`: the generic `Rule.composite_error_le` and its sharper instances
+    `Rule.trapezoid_composite_error_le`, `Rule.gaussLegendre_composite_error_le`.
+  * `CompositeRounding`: rounding of the composite rule at a scalar `R` (`Rule.toReal`, `Rule.CompositeFinite`,
+    `Rule.composite_rounding_le`, `Rule.composite_rounding_eq_of_exact`, the headline `Rule.composite_rounding_integral_le`).
+  * `IntegralSensitivity`: sensitivity of `∫ x in a..b, g x` to `g` (`integral_sub_integral_le`).
 -/
