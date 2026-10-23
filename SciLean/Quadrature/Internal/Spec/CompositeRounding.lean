@@ -4,6 +4,7 @@ public import SciLean.Basic
 public import SciLean.Quadrature.Types
 public import SciLean.Quadrature.Internal.Impl.Rule
 public import SciLean.Quadrature.Internal.Spec.Rule
+public import SciLean.Quadrature.Internal.Spec.RoundingNatCast
 
 /-!
 # Spec: rounding of composite rules
