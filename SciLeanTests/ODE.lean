@@ -238,10 +238,9 @@ def checkFsal (name : String) (tab : ODE.Tableau Float 7) : IO Unit := do
 
 /-- Consistency of the coefficient tables of every named method (`Method.tableau`): structure,
 row sums, and the quadrature conditions up to the order (`b̂`: one less). The FSAL methods
-(`dopri5`, `tsit5`) also have last row of `a` equal to `b`, `c₇ = 1`, `b₇ = 0`. Tolerance `1e-14`
-for the rational tables. The `tsit5` decimals are rounded to 16-17 digits and `RatCast` at `Float`
-is up to 1 ulp off (GAP(N4)), so its tolerance is `1e-13`. Measured residuals (largest over rows,
-`b`, `b̂`): rational tables `≤ 2.3e-16`, `tsit5` row sums `5.6e-16`, `b` `1.5e-15`, `b̂` `8.9e-16`. -/
+(`dopri5`, `tsit5`) also have last row of `a` equal to `b`, `c₇ = 1`, `b₇ = 0`. Tolerance `1e-14`.
+Measured residuals (largest over rows, `b`, `b̂`): rational tables `≤ 2.3e-16`, `tsit5` row sums
+`7.8e-16`, `b` `2.2e-16`, `b̂` `2.2e-16` (the decimals are correctly rounded at `Float`). -/
 def testTableaux : IO Unit := do
   let tol := 1e-14
   let methods : List (String × ODE.Method Float) :=
@@ -250,7 +249,7 @@ def testTableaux : IO Unit := do
   for (name, m) in methods do
     checkTableau name m.stages m.tableau m.order tol
   checkTableau "tsit5" (ODE.Method.tsit5 : ODE.Method Float).stages
-    (ODE.Method.tsit5 : ODE.Method Float).tableau 5 1e-13
+    (ODE.Method.tsit5 : ODE.Method Float).tableau 5 tol
   checkFsal "dopri5" (ODE.Method.dopri5 : ODE.Method Float).tableau
   checkFsal "tsit5" (ODE.Method.tsit5 : ODE.Method Float).tableau
 

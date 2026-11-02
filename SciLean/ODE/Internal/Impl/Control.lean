@@ -15,7 +15,7 @@ of integration (`stepDir`) and the initial step (`initialStep`, SciPy's `select_
 The loop that uses them is in a later module.
 
 All comparisons are `<`, `≤`, `req`, `ROps.min`, `ROps.max` and `ROps.abs`, and the literals
-are hoisted out of the computation (GAP(N4)).
+are hoisted out of the computation.
 -/
 
 @[expose] public section

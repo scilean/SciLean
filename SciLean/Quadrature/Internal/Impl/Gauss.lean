@@ -89,8 +89,7 @@ def gaussLegendre (n : ℕ) (δ : R) : Quad.CertifiedRule R n :=
 /-- The classical G7K15 pair (QUADPACK `qk15`), tabulated. The Kronrod nodes `±xgk₀, …, ±xgk₆, 0`
 and weights are in increasing order of node (15 entries); the Gauss nodes are the odd-indexed
 Kronrod nodes (so the two coincide exactly), with the 7 Gauss weights. The constants have at most
-17 significant digits, so that they are the nearest `Float` to the exact values and hoisted as
-literals (GAP(N4): a generic literal goes through `RatCast`). -/
+17 significant digits, so that they are the nearest `Float` to the exact values. -/
 def gaussKronrod7 : Quad.Rule R 7 × Quad.Rule R 15 :=
   letI : Inhabited R := ⟨0⟩
   let xk : R^[15] := ⊞[-0.9914553711208126, -0.9491079123427585, -0.8648644233597691,
