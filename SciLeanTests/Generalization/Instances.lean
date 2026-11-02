@@ -6,8 +6,8 @@ import SciLean.Examples
 
 `inferInstance` checks of the NumLean mixins (`AddGroupOps`, `SMul`, `Axpy`, `Inner`, `RNorm`, `RCOps`)
 at `Float^[I]`, `Float^[I] × Float^[J]`, `Float^[I, J]`, `Complex64^[I]` and the same shapes at `ℝ`, and
-of the flat representations (`HasFlatRepr`, `HasDefaultFlatRepr`) and of the local lawful norm
-classes `LawfulRNorm`, `LawfulRNormInner` (GAP(N24)). The missing instances are
+of the flat representations (`HasFlatRepr`, `HasDefaultFlatRepr`) and of NumLean's lawful norm
+classes `LawfulRNorm`, `LawfulRNormInner` . The missing instances are
 commented out; they are NumLean gaps N21 and N22 (`ai/notes/design.md` §12). No `sorry`.
 
 This module is what was left of the review skeleton (generalization plan, Phases 1–6) once every
@@ -84,7 +84,7 @@ example : Inner ℂ (ℂ^[I]) := inferInstance
 -- as of NumLean 2be7e9c. Real-scalar algorithms on complex vectors go through `Complex64^[I]` over
 -- `Float` (where `Axpy Float` and `Inner Float` exist) or through `Inner ℂ`.
 
-/-! ### The lawful norm classes (`GAP(N24)`)
+/-! ### The lawful norm classes
 
 `LawfulRNorm` and `LawfulRNormInner ℝ` at the real shapes, `LawfulRNorm` at `ℂ^[I]`. The last
 examples apply a statement over a `Normed…` `X` with `[LawfulRNorm X]` (resp. `AdjointSpace`

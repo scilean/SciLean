@@ -402,7 +402,7 @@ theorem rnorm_nonneg_tensor (v : ℝ^[I]) : 0 ≤ RNorm.rnorm v := by
   rw [rnorm_eq_norm_tensor]; exact norm_nonneg v
 
 theorem rnorm_nonneg_prod (v : ℝ^[I] × ℝ^[J]) : 0 ≤ RNorm.rnorm v := by
-  rw [SciLean.LawfulRNormInner.rnorm_eq_norm₂ (𝕜 := ℝ)]; exact norm₂_nonneg v
+  rw [LawfulRNormInner.rnorm_eq_norm₂ (𝕜 := ℝ)]; exact norm₂_nonneg v
 
 /-! The former `ℝ^[I]` statements, with `‖·‖`. -/
 
