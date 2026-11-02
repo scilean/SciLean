@@ -1,5 +1,7 @@
 module
 
+public import SciLean.Internal.Spec.Loop
+public import SciLean.LinearAlgebra.Internal.Spec.FinCoords
 public import SciLean.LinearAlgebra.Internal.Impl.LU
 public import SciLean.LinearAlgebra.Internal.Theory.LU
 public import SciLean.LinearAlgebra.Internal.Spec.Scalar
@@ -9,14 +11,16 @@ public import Mathlib.Data.Matrix.Mul
 # Spec: LU factorization with partial pivoting at `ℝ`
 
 For `f : Impl.LinearAlgebra.LU ℝ I`, `lower f` and `upper f` are the factors `L` and `U` packed in
-`f.lu`, read through `Tensor.matrixEquiv` as matrices indexed by `Fin nI` (they are
-`Theory.LinearAlgebra.LU.lower` and `upper` of that matrix), and `rowPerm f` is the row map stored
-in `f.perm`. `solveLower_spec` says that `solveLower` solves `L y = P b`, and `solveUpper_spec`
+`f.lu`, read through `Tensor.matrixEquiv` at the coordinates `fromFin` as matrices indexed by
+`Fin nI` (they are `Theory.LinearAlgebra.LU.lower` and `upper` of that matrix), and `rowPerm f` is
+the row map stored in `f.perm`. `solveLower_spec` says that `solveLower` solves `L y = P b`,
+    and `solveUpper_spec`
 that `solveUpper` solves `U x = y` when the diagonal of `U` has no zero.
 `factor_spec_packed` says that `factor A = some f` gives a bijective row map, a zero-free diagonal
 of `U` and `L * U = P A`, for the Mathlib matrices `lower f` and `upper f`; `matrixEquiv_lower` and
 `matrixEquiv_upper` say that the tensors `Impl.LinearAlgebra.LU.lower f` and `upper f` read through
-`Tensor.matrixEquiv` are these matrices, and `factor_spec` is the statement about the tensors.
+`Tensor.matrixEquiv` at these coordinates are these matrices, and `factor_spec` is the statement
+about the tensors.
 Together with `solveLower_spec` and `solveUpper_spec` they give the LU correctness lemma
 `mulVec_solve`, `A *ᵥ solve f b = b`.
 
@@ -39,8 +43,8 @@ maximal modulus at or below the diagonal, so a zero pivot would make the whole c
 there, which `Theory…exists_pivot_of_isUnit` excludes; `factorLoop_isSome` is the induction on the
 fuel.
 
-The `for_all_fast` loops are unfolded to NumLean's `forAllInRcoNatLoop` and handled by the
-invariant principle `forAllIn'_rco_induction` (induction on the loop counter). Each solve is
+The `for_all_fast` loops are handled by the invariant principle `forAllIn'_rco_induction`
+(`SciLean/Internal/Spec/Loop.lean`). Each solve is
 first proved for an abstract loop body with the right one-step equation (`solveLower_of_loop`,
 `solveUpper_of_loop`); the actual body satisfies that equation by definition. Vectors and the
 flat copy of `f.lu` are read through `Tensor.get`, as in `Impl`.
@@ -61,26 +65,27 @@ its `Matrix`.
 Proof: routine (both read the storage at offset `i * n + j`). -/
 theorem get_reindex_flatIdx (A : ℝ^[I, I]) (i j : ℕ) (hi : i < nI) (hj : j < nI) :
     (A.reindex (J := Fin (nI * nI))).get (LU.flatIdx nI i j hi hj) =
-      Tensor.matrixEquiv (K := ℝ) A ⟨i, hi⟩ ⟨j, hj⟩ := by
-  simp [Tensor.matrixEquiv, Tensor.reindex, Tensor.get, Tensor.getElem_eq_get]
+      (Tensor.matrixEquiv (K := ℝ) A).submatrix fromFin fromFin ⟨i, hi⟩ ⟨j, hj⟩ := by
+  simp [Matrix.submatrix_apply, Tensor.matrixEquiv_apply, Tensor.reindex, Tensor.get,
+      Tensor.getElem_eq_get]
   congr 1
   simp [Tensor.offset, LU.flatIdx, toFin]
   ring
 
-/-- Reading the `Fin nI`-indexed copy of a vector is `finvecEquiv`.
+/-- Reading the `Fin nI`-indexed copy of a vector is `linearEquivFun`.
 Proof: routine. -/
 theorem get_reindex_fin (b : ℝ^[I]) (k : Fin nI) :
-    (b.reindex (J := Fin nI)).get k = Tensor.finvecEquiv (K := ℝ) b k := by
-  simp [Tensor.finvecEquiv, Tensor.reindex, Tensor.get, Tensor.getElem_eq_get]
+    (b.reindex (J := Fin nI)).get k = Tensor.linearEquivFun (K := ℝ) b (fromFin k) := by
+  simp [Tensor.linearEquivFun_apply, Tensor.reindex, Tensor.get, Tensor.getElem_eq_get]
   congr 1
   simp [Tensor.offset]
   rfl
 
-/-- `finvecEquiv` of a `Fin nI`-indexed vector reindexed to `I` reads the original vector.
+/-- `linearEquivFun` of a `Fin nI`-indexed vector reindexed to `I` reads the original vector.
 Proof: routine. -/
-theorem finvecEquiv_reindex (y : ℝ^[nI]) (k : Fin nI) :
-    Tensor.finvecEquiv (K := ℝ) (y.reindex (J := I)) k = y.get k := by
-  simp [Tensor.finvecEquiv, Tensor.reindex, Tensor.get, Tensor.getElem_eq_get]
+theorem linearEquivFun_reindex (y : ℝ^[nI]) (k : Fin nI) :
+    Tensor.linearEquivFun (K := ℝ) (y.reindex (J := I)) (fromFin k) = y.get k := by
+  simp [Tensor.linearEquivFun_apply, Tensor.reindex, Tensor.get, Tensor.getElem_eq_get]
   congr 1
   simp [Tensor.offset]
   rfl
@@ -114,45 +119,6 @@ theorem sum_mul_get_set {n : ℕ} (L : Fin n → ℝ) (s : ℝ^[n]) (i : Fin n) 
 
 /-! ### `for_all_fast` loops over `lo...hi` -/
 
-/-- The invariant principle behind `forAllIn'_rco_induction`, for the loop started at any
-`i` with `lo ≤ i ≤ hi` (by induction on `hi - i`).
-Proof: routine. -/
-theorem rcoNatLoop_induction {β : Type} (lo hi : ℕ)
-    (f : (a : ℕ) → a ∈ (lo...hi : Std.Rco ℕ) → β → β) (P : ℕ → β → Prop)
-    (hstep : ∀ k (hk : k ∈ (lo...hi : Std.Rco ℕ)) s, P k s → P (k + 1) (f k hk s)) :
-    ∀ (n i : ℕ) (hlo : lo ≤ i), hi - i = n → i ≤ hi → ∀ acc, P i acc →
-      P hi (Meta.ForAll.forAllInRcoNatLoop (lo...hi : Std.Rco ℕ) i hlo acc f) := by
-  intro n
-  induction n with
-  | zero =>
-    intro i hlo hn hih acc hP
-    have hi : i = hi := by omega
-    subst hi
-    unfold Meta.ForAll.forAllInRcoNatLoop
-    split
-    · rename_i h
-      exact absurd h (lt_irrefl _)
-    · exact hP
-  | succ n ih =>
-    intro i hlo hn hih acc hP
-    have hlt : i < hi := by omega
-    unfold Meta.ForAll.forAllInRcoNatLoop
-    split
-    · exact ih (i + 1) _ (by omega) (by omega) _ (hstep i ⟨hlo, hlt⟩ acc hP)
-    · rename_i h
-      exact absurd hlt h
-
-/-- Invariant principle for a `for_all_fast` loop over `lo...hi`: if `P lo init` and each pass
-`k ∈ lo...hi` takes `P k` to `P (k + 1)`, then the result satisfies `P hi`.
-Proof: routine (`rcoNatLoop_induction`). -/
-theorem forAllIn'_rco_induction {β : Type} (lo hi : ℕ) (hle : lo ≤ hi) (init : β)
-    (f : (a : ℕ) → a ∈ (lo...hi : Std.Rco ℕ) → β → β) (P : ℕ → β → Prop)
-    (h0 : P lo init)
-    (hstep : ∀ k (hk : k ∈ (lo...hi : Std.Rco ℕ)) s, P k s → P (k + 1) (f k hk s)) :
-    P hi (Meta.ForAll.ForAllIn'.forAllIn' (lo...hi : Std.Rco ℕ) init f) :=
-  rcoNatLoop_induction lo hi f P hstep (hi - lo) lo le_rfl rfl hle init h0
-
-
 /-- Splitting the last index off a sum over `lo ≤ m < k + 1`.
 Proof: routine. -/
 theorem sum_ite_Ico_succ {n : ℕ} (c : Fin n → ℝ) (lo k : ℕ) (hlo : lo ≤ k) (hk : k < n) :
@@ -177,7 +143,7 @@ theorem forAllIn'_sub_sum {n : ℕ} (lo hi : ℕ) (hle : lo ≤ hi) (hhi : hi �
     (c : Fin n → ℝ) (g : (j : ℕ) → j ∈ (lo...hi : Std.Rco ℕ) → ℝ → ℝ)
     (hg : ∀ j (hj : j ∈ (lo...hi : Std.Rco ℕ)) acc,
       g j hj acc = acc - c ⟨j, lt_of_lt_of_le (Std.Rco.mem_iff.mp hj).2 hhi⟩) :
-    Meta.ForAll.ForAllIn'.forAllIn' (lo...hi : Std.Rco ℕ) init g =
+    ForAllIn'.forAllIn' (lo...hi : Std.Rco ℕ) init g =
       init - ∑ m : Fin n, if lo ≤ (m : ℕ) ∧ (m : ℕ) < hi then c m else 0 := by
   refine forAllIn'_rco_induction lo hi hle init g
     (fun k acc => acc = init - ∑ m : Fin n, if lo ≤ (m : ℕ) ∧ (m : ℕ) < k then c m else 0)
@@ -213,7 +179,7 @@ theorem forAllIn'_mul_prod {n : ℕ} (lo hi : ℕ) (hle : lo ≤ hi) (hhi : hi �
     (c : Fin n → ℝ) (g : (j : ℕ) → j ∈ (lo...hi : Std.Rco ℕ) → ℝ → ℝ)
     (hg : ∀ j (hj : j ∈ (lo...hi : Std.Rco ℕ)) acc,
       g j hj acc = acc * c ⟨j, lt_of_lt_of_le (Std.Rco.mem_iff.mp hj).2 hhi⟩) :
-    Meta.ForAll.ForAllIn'.forAllIn' (lo...hi : Std.Rco ℕ) init g =
+    ForAllIn'.forAllIn' (lo...hi : Std.Rco ℕ) init g =
       init * ∏ m : Fin n, if lo ≤ (m : ℕ) ∧ (m : ℕ) < hi then c m else 1 := by
   refine forAllIn'_rco_induction lo hi hle init g
     (fun k acc => acc = init * ∏ m : Fin n, if lo ≤ (m : ℕ) ∧ (m : ℕ) < k then c m else 1)
@@ -231,11 +197,13 @@ theorem forAllIn'_mul_prod {n : ℕ} (lo hi : ℕ) (hle : lo ≤ hi) (hhi : hi �
 the diagonal of `f.lu`, `0` above it. -/
 noncomputable def lower (f : LU ℝ I) : Matrix (Fin nI) (Fin nI) ℝ :=
   Matrix.of fun i j =>
-    if j < i then Tensor.matrixEquiv (K := ℝ) f.lu i j else if i = j then 1 else 0
+    if j < i then (Tensor.matrixEquiv (K := ℝ) f.lu).submatrix fromFin fromFin i j else if i =
+        j then 1 else 0
 
 /-- The upper factor `U` of `f`: the entries of `f.lu` on and above the diagonal, `0` below. -/
 noncomputable def upper (f : LU ℝ I) : Matrix (Fin nI) (Fin nI) ℝ :=
-  Matrix.of fun i j => if i ≤ j then Tensor.matrixEquiv (K := ℝ) f.lu i j else 0
+  Matrix.of fun i j => if i ≤
+      j then (Tensor.matrixEquiv (K := ℝ) f.lu).submatrix fromFin fromFin i j else 0
 
 /-- The row map of `f`: `rowPerm f i = f.perm[i]` is the original row now at row `i`, so
 `(P A) i j = A (rowPerm f i) j`. -/
@@ -258,18 +226,18 @@ theorem solveLower_of_loop (f : LU ℝ I) (b : ℝ^[I])
               (lt_trans (Std.Rco.mem_iff.mp hj).2 (Std.Rco.mem_iff.mp hi).2)) *
           s.get ⟨j, lt_trans (Std.Rco.mem_iff.mp hj).2 (Std.Rco.mem_iff.mp hi).2⟩) ∧
         body i hi s = s.set ⟨i, (Std.Rco.mem_iff.mp hi).2⟩
-          (Meta.ForAll.ForAllIn'.forAllIn' (0...i : Std.Rco ℕ)
+          (ForAllIn'.forAllIn' (0...i : Std.Rco ℕ)
             ((b.reindex (J := Fin nI)).get (getElem f.perm i (Std.Rco.mem_iff.mp hi).2)) g)) :
-    (lower f).mulVec (Tensor.finvecEquiv (K := ℝ)
-        ((Meta.ForAll.ForAllIn'.forAllIn' (0...nI : Std.Rco ℕ) (0 : ℝ^[nI]) body).reindex
-          (J := I))) =
-      fun i => Tensor.finvecEquiv (K := ℝ) b (rowPerm f i) := by
+    (lower f).mulVec (Tensor.linearEquivFun (K := ℝ)
+        ((ForAllIn'.forAllIn' (0...nI : Std.Rco ℕ) (0 : ℝ^[nI]) body).reindex
+          (J := I)) ∘ fromFin) =
+      fun i => Tensor.linearEquivFun (K := ℝ) b (fromFin (rowPerm f i)) := by
   have key := forAllIn'_rco_induction 0 nI (Nat.zero_le _) (0 : ℝ^[nI]) body
     (fun i y => ∀ k : Fin nI, (k : ℕ) < i →
-      ∑ j, lower f k j * y.get j = Tensor.finvecEquiv (K := ℝ) b (rowPerm f k))
+      ∑ j, lower f k j * y.get j = Tensor.linearEquivFun (K := ℝ) b (fromFin (rowPerm f k)))
     (fun k hk => absurd hk (Nat.not_lt_zero _)) ?_
   · funext k
-    simp only [Matrix.mulVec, dotProduct, finvecEquiv_reindex]
+    simp only [Matrix.mulVec, dotProduct, Function.comp_apply, linearEquivFun_reindex]
     exact key k k.2
   intro i hi s hP k hk
   have hi' := (Std.Rco.mem_iff.mp hi).2
@@ -314,8 +282,8 @@ theorem solveLower_of_loop (f : LU ℝ I) (b : ℝ^[I])
 applied to `b` permuted by the row map of `f`.
 Proof: routine (`solveLower_of_loop`; the loop body has the required form by definition). -/
 theorem solveLower_spec (f : LU ℝ I) (b : ℝ^[I]) :
-    (lower f).mulVec (Tensor.finvecEquiv (K := ℝ) (LU.solveLower f b)) =
-      fun i => Tensor.finvecEquiv (K := ℝ) b (rowPerm f i) := by
+    (lower f).mulVec (Tensor.linearEquivFun (K := ℝ) (LU.solveLower f b) ∘ fromFin) =
+      fun i => Tensor.linearEquivFun (K := ℝ) b (fromFin (rowPerm f i)) := by
   unfold LU.solveLower
   simp only [Id.run, bind_pure]
   refine solveLower_of_loop f b _ fun i hi s => ⟨_, ?_, rfl⟩
@@ -341,23 +309,24 @@ theorem solveUpper_of_loop (f : LU ℝ I) (y : ℝ^[I]) (hdiag : ∀ i, upper f 
               (Std.Rco.mem_iff.mp hj).2) *
           x.get ⟨j, (Std.Rco.mem_iff.mp hj).2⟩) ∧
         body r hr x = x.set ⟨nI - 1 - r, by have : r < nI := (Std.Rco.mem_iff.mp hr).2; omega⟩
-          (Meta.ForAll.ForAllIn'.forAllIn' ((nI - 1 - r + 1)...nI : Std.Rco ℕ)
+          (ForAllIn'.forAllIn' ((nI - 1 - r + 1)...nI : Std.Rco ℕ)
               (x.get ⟨nI - 1 - r, by have : r < nI := (Std.Rco.mem_iff.mp hr).2; omega⟩) g /
             (f.lu.reindex (J := Fin (nI * nI))).get
               (LU.flatIdx nI (nI - 1 - r) (nI - 1 - r)
                 (by have : r < nI := (Std.Rco.mem_iff.mp hr).2; omega)
                 (by have : r < nI := (Std.Rco.mem_iff.mp hr).2; omega)))) :
-    (upper f).mulVec (Tensor.finvecEquiv (K := ℝ)
-        ((Meta.ForAll.ForAllIn'.forAllIn' (0...nI : Std.Rco ℕ) (y.reindex (J := Fin nI))
-          body).reindex (J := I))) =
-      Tensor.finvecEquiv (K := ℝ) y := by
+    (upper f).mulVec (Tensor.linearEquivFun (K := ℝ)
+        ((ForAllIn'.forAllIn' (0...nI : Std.Rco ℕ) (y.reindex (J := Fin nI))
+          body).reindex (J := I)) ∘ fromFin) =
+      (Tensor.linearEquivFun (K := ℝ) y ∘ fromFin) := by
   have key := forAllIn'_rco_induction 0 nI (Nat.zero_le _) (y.reindex (J := Fin nI)) body
-    (fun r x => (∀ k : Fin nI, (k : ℕ) < nI - r → x.get k = Tensor.finvecEquiv (K := ℝ) y k) ∧
+    (fun r x => (∀ k : Fin nI, (k : ℕ) < nI - r → x.get k =
+        Tensor.linearEquivFun (K := ℝ) y (fromFin k)) ∧
       (∀ k : Fin nI, nI - r ≤ (k : ℕ) →
-        ∑ j, upper f k j * x.get j = Tensor.finvecEquiv (K := ℝ) y k))
+        ∑ j, upper f k j * x.get j = Tensor.linearEquivFun (K := ℝ) y (fromFin k)))
     ⟨fun k _ => get_reindex_fin y k, fun k hk => absurd k.2 (by omega)⟩ ?_
   · funext k
-    simp only [Matrix.mulVec, dotProduct, finvecEquiv_reindex]
+    simp only [Matrix.mulVec, dotProduct, Function.comp_apply, linearEquivFun_reindex]
     exact key.2 k (by omega)
   intro r hr x ⟨hP1, hP2⟩
   have hr' : r < nI := (Std.Rco.mem_iff.mp hr).2
@@ -419,8 +388,8 @@ theorem solveUpper_of_loop (f : LU ℝ I) (y : ℝ^[I]) (hdiag : ∀ i, upper f 
 the diagonal of `U` has no zero.
 Proof: routine (`solveUpper_of_loop`; the loop body has the required form by definition). -/
 theorem solveUpper_spec (f : LU ℝ I) (y : ℝ^[I]) (hdiag : ∀ i, upper f i i ≠ 0) :
-    (upper f).mulVec (Tensor.finvecEquiv (K := ℝ) (LU.solveUpper f y)) =
-      Tensor.finvecEquiv (K := ℝ) y := by
+    (upper f).mulVec (Tensor.linearEquivFun (K := ℝ) (LU.solveUpper f y) ∘ fromFin) =
+      (Tensor.linearEquivFun (K := ℝ) y ∘ fromFin) := by
   unfold LU.solveUpper
   simp only [Id.run, bind_pure]
   refine solveUpper_of_loop f y hdiag _ fun r hr x => ⟨_, ?_, rfl⟩
@@ -480,44 +449,6 @@ theorem ent_set (a : ℝ^[n * n]) (i j : ℕ) (hi : i < n) (hj : j < n) (v : ℝ
 end Flat
 
 /-! ### More loop principles -/
-
-/-- `forAllIn'_rco_induction` with a final consequence: if the invariant `P hi` implies `Q`, the
-loop result satisfies `Q`. Stated so that `refine` can find the loop in the goal.
-Proof: routine. -/
-theorem forAllIn'_rco_result {β : Type} (lo hi : ℕ) (hle : lo ≤ hi) (init : β)
-    (f : (a : ℕ) → a ∈ (lo...hi : Std.Rco ℕ) → β → β) (P : ℕ → β → Prop) (Q : β → Prop)
-    (h0 : P lo init)
-    (hstep : ∀ k (hk : k ∈ (lo...hi : Std.Rco ℕ)) s, P k s → P (k + 1) (f k hk s))
-    (hQ : ∀ s, P hi s → Q s) :
-    Q (Meta.ForAll.ForAllIn'.forAllIn' (lo...hi : Std.Rco ℕ) init f) :=
-  hQ _ (forAllIn'_rco_induction lo hi hle init f P h0 hstep)
-
-/-- A property kept by every pass of a lawful `for_all_fast` loop holds for its result (through
-`LawfulForAllIn'.forAllIn'_eq_foldl`, so it also covers the `MProd` states of several mutable
-variables).
-Proof: routine (induction on the list of entries). -/
-theorem forAllIn'_inv {ρ α β : Type} {d : Membership α ρ} [Meta.ForAll.ForAllIn' ρ α β d]
-    [Meta.ForAll.LawfulForAllIn' ρ α β d] (xs : ρ) (init : β) (f : (a : α) → a ∈ xs → β → β)
-    (P : β → Prop) (h0 : P init) (hs : ∀ a (ha : a ∈ xs) s, P s → P (f a ha s)) :
-    P (Meta.ForAll.ForAllIn'.forAllIn' xs init f) := by
-  rw [Meta.ForAll.LawfulForAllIn'.forAllIn'_eq_foldl]
-  generalize Meta.ForAll.LawfulForAllIn'.entries β xs = l
-  induction l generalizing init with
-  | nil => exact h0
-  | cons x l ih => exact ih _ (hs _ _ _ h0)
-
-/-- A `for_all_fast` loop over `lo...hi` with two mutable variables (NumLean's `MProd` instance)
-is the plain loop on the `MProd` state, so `forAllIn'_rco_induction` applies to it.
-Proof: routine (both are the fold over `rcoNatEntries`). -/
-theorem forAllIn'_rco_mprod {β γ : Type} (xs : Std.Rco ℕ) (init : MProd β γ)
-    (f : (a : ℕ) → a ∈ xs → MProd β γ → MProd β γ) :
-    @Meta.ForAll.ForAllIn'.forAllIn' _ _ _ _ Meta.ForAll.instForAllIn'RcoNatMProd2 xs init f =
-      @Meta.ForAll.ForAllIn'.forAllIn' _ _ _ _ Meta.ForAll.instForAllIn'RcoNat xs init f := by
-  show Meta.ForAll.forAllInRcoNatMProd2Loop xs _ _ init.fst init.snd f =
-    Meta.ForAll.forAllInRcoNatLoop xs _ _ init f
-  rw [Meta.ForAll.forAllInRcoNatMProd2Loop_eq_foldl, Meta.ForAll.forAllInRcoNatLoop_eq_foldl]
-
-/-! ### Pivot search, row swap and elimination -/
 
 /-- The pivot row for column `k` is at or below row `k`.
 Proof: routine (`forAllIn'_inv`: the candidate starts at `k` and is only replaced by rows `> k`). -/
@@ -834,7 +765,8 @@ end Factor
 /-- The packed factor `f.lu` read as a matrix is the flat result of `factorLoop`.
 Proof: routine (`get_reindex_flatIdx`; reindexing twice is the identity on the storage). -/
 theorem matrixEquiv_reindex (a : ℝ^[nI * nI]) (i j : Fin nI) :
-    Tensor.matrixEquiv (K := ℝ) (a.reindex (J := I × I)) i j = ent a i j := by
+    (Tensor.matrixEquiv (K := ℝ) (a.reindex (J := I × I))).submatrix fromFin fromFin i j =
+        ent a i j := by
   rw [← get_reindex_flatIdx]
   rfl
 
@@ -843,9 +775,11 @@ permutation.
 Proof: routine (the flat copy read as a matrix is `matrixEquiv A`, then
 `Theory.LinearAlgebra.LU.inv_zero`). -/
 theorem factorInv_zero (A : ℝ^[I, I]) :
-    FactorInv (Tensor.matrixEquiv (K := ℝ) A) 0 (A.reindex (J := Fin (nI * nI)))
+    FactorInv ((Tensor.matrixEquiv (K := ℝ) A).submatrix fromFin fromFin) 0
+        (A.reindex (J := Fin (nI * nI)))
       (Vector.ofFn fun i => i) := by
-  have e1 : mat (A.reindex (J := Fin (nI * nI))) = Tensor.matrixEquiv (K := ℝ) A := by
+  have e1 : mat (A.reindex (J := Fin (nI * nI))) =
+      (Tensor.matrixEquiv (K := ℝ) A).submatrix fromFin fromFin := by
     ext i j
     exact get_reindex_flatIdx A i j i.2 j.2
   have e2 : rmap (Vector.ofFn fun i : Fin nI => i) = id := by
@@ -862,14 +796,17 @@ Proof: routine (`factorLoop_inv` from `factorInv_zero`, then
 `Theory.LinearAlgebra.LU.inv_final`). -/
 theorem factor_spec_packed (A : ℝ^[I, I]) (f : LU ℝ I) (h : LU.factor A = some f) :
     Function.Bijective (rowPerm f) ∧ (∀ i, upper f i i ≠ 0) ∧
-      lower f * upper f = Matrix.of fun i j => Tensor.matrixEquiv (K := ℝ) A (rowPerm f i) j := by
+      lower f * upper f =
+          Matrix.of fun i j => (Tensor.matrixEquiv (K := ℝ) A).submatrix fromFin fromFin
+          (rowPerm f i) j := by
   unfold LU.factor at h
   dsimp only at h
   split at h
   · exact absurd h (by simp)
   · rename_i a' perm' hloop
     simp only [Option.some.injEq] at h
-    have hlu : ∀ i j : Fin nI, Tensor.matrixEquiv (K := ℝ) f.lu i j = ent a' i j := by
+    have hlu : ∀ i j : Fin nI, (Tensor.matrixEquiv (K := ℝ) f.lu).submatrix fromFin fromFin i j =
+        ent a' i j := by
       intro i j
       rw [← h, matrixEquiv_reindex]
     have hperm : f.perm = perm' := by rw [← h]
@@ -877,10 +814,10 @@ theorem factor_spec_packed (A : ℝ^[I, I]) (f : LU ℝ I) (h : LU.factor A = so
     obtain ⟨hbij, hdiag, -, -, -, hLU⟩ := Theory.LinearAlgebra.LU.inv_final _ _ _ hfin
     have hlow : lower f = Theory.LinearAlgebra.LU.lower (mat a') := by
       ext i j
-      simp [lower, Theory.LinearAlgebra.LU.lower, hlu, mat_apply]
+      simp only [lower, Theory.LinearAlgebra.LU.lower, Matrix.of_apply, hlu, mat_apply]
     have hup : upper f = Theory.LinearAlgebra.LU.upper (mat a') := by
       ext i j
-      simp [upper, Theory.LinearAlgebra.LU.upper, hlu, mat_apply]
+      simp only [upper, Theory.LinearAlgebra.LU.upper, Matrix.of_apply, hlu, mat_apply]
     have hrow : rowPerm f = rmap perm' := by
       funext i
       simp [rowPerm, rmap, hperm]
@@ -908,7 +845,8 @@ theorem flatIdx_div_mod (i j : Fin nI) :
 Proof: routine (`matrixEquiv_reindex`, `ent_ofFn` and the division and remainder of the flat
 index). -/
 theorem matrixEquiv_lower (f : LU ℝ I) :
-    Tensor.matrixEquiv (K := ℝ) (Impl.LinearAlgebra.LU.lower f) = lower f := by
+    (Tensor.matrixEquiv (K := ℝ) (Impl.LinearAlgebra.LU.lower f)).submatrix fromFin fromFin =
+        lower f := by
   ext i j
   obtain ⟨hd, hm⟩ := flatIdx_div_mod i j
   simp only [Impl.LinearAlgebra.LU.lower, matrixEquiv_reindex, ent_ofFn, hd, hm, lower,
@@ -922,7 +860,8 @@ theorem matrixEquiv_lower (f : LU ℝ I) :
 /-- The tensor `Impl.LinearAlgebra.LU.upper f`, read as a matrix, is the matrix `upper f`.
 Proof: routine (as `matrixEquiv_lower`). -/
 theorem matrixEquiv_upper (f : LU ℝ I) :
-    Tensor.matrixEquiv (K := ℝ) (Impl.LinearAlgebra.LU.upper f) = upper f := by
+    (Tensor.matrixEquiv (K := ℝ) (Impl.LinearAlgebra.LU.upper f)).submatrix fromFin fromFin =
+        upper f := by
   ext i j
   obtain ⟨hd, hm⟩ := flatIdx_div_mod i j
   simp only [Impl.LinearAlgebra.LU.upper, matrixEquiv_reindex, ent_ofFn, hd, hm, upper,
@@ -940,13 +879,18 @@ Proof: routine (`factor_spec_packed` with `matrixEquiv_lower` and `matrixEquiv_u
 triangularity and the unit diagonal follow from the definitions of `lower` and `upper`). -/
 theorem factor_spec (A : ℝ^[I, I]) (f : LU ℝ I) (h : LU.factor A = some f) :
     Function.Bijective (rowPerm f) ∧
-      (Tensor.matrixEquiv (K := ℝ) (Impl.LinearAlgebra.LU.lower f)).IsLowerTriangular ∧
-      (∀ i, Tensor.matrixEquiv (K := ℝ) (Impl.LinearAlgebra.LU.lower f) i i = 1) ∧
-      (Tensor.matrixEquiv (K := ℝ) (Impl.LinearAlgebra.LU.upper f)).IsUpperTriangular ∧
-      (∀ i, Tensor.matrixEquiv (K := ℝ) (Impl.LinearAlgebra.LU.upper f) i i ≠ 0) ∧
-      Tensor.matrixEquiv (K := ℝ) (Impl.LinearAlgebra.LU.lower f) *
-          Tensor.matrixEquiv (K := ℝ) (Impl.LinearAlgebra.LU.upper f) =
-        Matrix.of fun i j => Tensor.matrixEquiv (K := ℝ) A (rowPerm f i) j := by
+      ((Tensor.matrixEquiv (K := ℝ) (Impl.LinearAlgebra.LU.lower f)).submatrix fromFin
+          fromFin).IsLowerTriangular ∧
+      (∀ i, (Tensor.matrixEquiv (K := ℝ) (Impl.LinearAlgebra.LU.lower f)).submatrix fromFin fromFin
+          i i = 1) ∧
+      ((Tensor.matrixEquiv (K := ℝ) (Impl.LinearAlgebra.LU.upper f)).submatrix fromFin
+          fromFin).IsUpperTriangular ∧
+      (∀ i, (Tensor.matrixEquiv (K := ℝ) (Impl.LinearAlgebra.LU.upper f)).submatrix fromFin fromFin
+          i i ≠ 0) ∧
+      (Tensor.matrixEquiv (K := ℝ) (Impl.LinearAlgebra.LU.lower f)).submatrix fromFin fromFin *
+          (Tensor.matrixEquiv (K := ℝ) (Impl.LinearAlgebra.LU.upper f)).submatrix fromFin fromFin =
+        Matrix.of fun i j => (Tensor.matrixEquiv (K := ℝ) A).submatrix fromFin fromFin (rowPerm f i)
+            j := by
   obtain ⟨hbij, hdiag, hLU⟩ := factor_spec_packed A f h
   rw [matrixEquiv_lower, matrixEquiv_upper]
   refine ⟨hbij, ?_, fun i => ?_, ?_, hdiag, hLU⟩
@@ -970,7 +914,7 @@ theorem permSign_eq (σ : Equiv.Perm (Fin nI)) (perm : Vector (Fin nI) nI)
   unfold LU.permSign
   simp only [Id.run, bind_pure]
   have hinner : ∀ (i : ℕ) (hi : i ∈ (0...nI : Std.Rco ℕ)) (acc : ℝ),
-      Meta.ForAll.ForAllIn'.forAllIn' ((i + 1)...nI : Std.Rco ℕ) acc
+      ForAllIn'.forAllIn' ((i + 1)...nI : Std.Rco ℕ) acc
         (fun j hj (s : ℝ) => (pure (if perm[j] < perm[i] then -s else s) : Id ℝ)) =
       acc * ∏ m : Fin nI, if i + 1 ≤ (m : ℕ) ∧ (m : ℕ) < nI then
         (if σ ⟨i, (Std.Rco.mem_iff.mp hi).2⟩ < σ m then 1 else -1) else 1 := by
@@ -1032,7 +976,7 @@ of `A`.
 Proof: routine (`factor_spec` gives the bijective row map and `L U = P A`, `det_eq_sign_mul`
 the formula for `LU.det f`, and `Theory.LinearAlgebra.LU.det_eq_of_lu` the determinant of `A`). -/
 theorem det_eq (A : ℝ^[I, I]) (f : LU ℝ I) (h : LU.factor A = some f) :
-    LU.det f = (Tensor.matrixEquiv (K := ℝ) A).det := by
+    LU.det f = ((Tensor.matrixEquiv (K := ℝ) A).submatrix fromFin fromFin).det := by
   obtain ⟨hbij, hL, hL1, hU, hdiag, hLU⟩ := factor_spec A f h
   rw [matrixEquiv_lower] at hL hL1 hLU
   rw [matrixEquiv_upper] at hU hLU
@@ -1045,7 +989,7 @@ Proof: routine (`⇒`: `factor_spec` and `Theory.LinearAlgebra.LU.det_eq_of_lu` 
 `det A = ±∏ U i i ≠ 0`; `⇐`: `factorLoop_isSome` from `factorInv_zero`, which uses
 `pivotRow_isPartialPivot` and `Theory.LinearAlgebra.LU.exists_pivot_of_isUnit`). -/
 theorem factor_isSome_iff (A : ℝ^[I, I]) :
-    (LU.factor A).isSome ↔ IsUnit (Tensor.matrixEquiv (K := ℝ) A) := by
+    (LU.factor A).isSome ↔ IsUnit ((Tensor.matrixEquiv (K := ℝ) A).submatrix fromFin fromFin) := by
   constructor
   · intro h
     obtain ⟨f, hf⟩ := Option.isSome_iff_exists.mp h
@@ -1068,22 +1012,22 @@ theorem factor_isSome_iff (A : ℝ^[I, I]) :
     · simp
 
 /-- The LU correctness lemma: if `factor A = some f`, then `solve f b` solves `A x = b`.
-Proof: routine (`finvecEquiv_vecMatMul` moves to `Matrix`; `solveUpper_spec` and
+Proof: routine (`linearEquivFun_mulVec_comp` moves to `Matrix`; `solveUpper_spec` and
 `solveLower_spec` give `L (U x) = P b`, `factor_spec_packed` turns `L U` into `P A`, and `rowPerm f` is
 onto). -/
 theorem mulVec_solve (A : ℝ^[I, I]) (f : LU ℝ I) (h : LU.factor A = some f) (b : ℝ^[I]) :
     A *ᵥ LU.solve f b = b := by
   obtain ⟨hbij, hdiag, hLU⟩ := factor_spec_packed A f h
-  apply (Tensor.finvecEquiv (K := ℝ) (I := I) (X := ℝ)).injective
-  rw [Tensor.finvecEquiv_vecMatMul]
+  apply eq_of_linearEquivFun_comp_fromFin
+  rw [linearEquivFun_mulVec_comp]
   have hU := solveUpper_spec f (LU.solveLower f b) hdiag
   have hL := solveLower_spec f b
-  have hP : ∀ i, (Tensor.matrixEquiv (K := ℝ) A).mulVec
-      (Tensor.finvecEquiv (K := ℝ) (LU.solve f b)) (rowPerm f i) =
-      Tensor.finvecEquiv (K := ℝ) b (rowPerm f i) := by
+  have hP : ∀ i, ((Tensor.matrixEquiv (K := ℝ) A).submatrix fromFin fromFin).mulVec
+      (Tensor.linearEquivFun (K := ℝ) (LU.solve f b) ∘ fromFin) (rowPerm f i) =
+      Tensor.linearEquivFun (K := ℝ) b (fromFin (rowPerm f i)) := by
     intro i
     have e := congrFun (Matrix.mulVec_mulVec
-      (Tensor.finvecEquiv (K := ℝ) (LU.solve f b)) (lower f) (upper f)) i
+      (Tensor.linearEquivFun (K := ℝ) (LU.solve f b) ∘ fromFin) (lower f) (upper f)) i
     rw [LU.solve, hU, hL, hLU] at e
     simp only at e
     rw [e]

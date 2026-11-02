@@ -56,7 +56,7 @@ def jvpStep {k : ℕ} (s : SciLean.FinDiff.Stencil R k) (step : Option R) (nx nv
   match step with
   | some h => h
   | none =>
-    ROps.pow (RCOps.machinePrec (R := R) (K := R)) (1 / ((s.order + 1 : ℕ) : R)) * (1 + nx) / nv
+    ROps.pow (ROps.machinePrec (R := R)) (1 / ((s.order + 1 : ℕ) : R)) * (1 + nx) / nv
 
 /-- The shifted point `x + c v`, written into the buffer `xs`: `axpy c v (copyInto x xs)`. -/
 @[inline] def jvpShift [CopyInto X] (x v xs : X) (c : R) : X :=

@@ -48,7 +48,7 @@ open SciLean.FinDiff.Derivatives (Config Result Status)
 /-- At `ℝ` the machine precision is `0`, so the step test `|h| ≤ machinePrec · max 1 |x|` is
 `h = 0`.
 Proof: routine. -/
-theorem machinePrec_real : RCOps.machinePrec (R := ℝ) (K := ℝ) = 0 := rfl
+theorem machinePrec_real : ROps.machinePrec (R := ℝ) = 0 := rfl
 
 /-- At `ℝ` every number is finite.
 Proof: routine. -/
@@ -58,8 +58,7 @@ theorem isFinite_real (a : ℝ) : ROps.isFinite a = true := rfl
 Proof: routine. -/
 theorem abs_real (a : ℝ) : ROps.abs a = |a| := rfl
 
-open SciLean.Spec.LinearAlgebra.LU (forAllIn'_inv)
-open SciLean.Spec.LinearAlgebra.Tridiagonal (forAllIn'_rco_result₃ get_set_self get_set_of_ne)
+open SciLean.Spec.LinearAlgebra.Tridiagonal (get_set_self get_set_of_ne)
 
 /-- Distinct points have distinct cache indices.
 Proof: routine (`Nat.mul_add_div`). -/
@@ -203,7 +202,6 @@ theorem quotient_spec {k L : ℕ} (f : ℝ → ℝ) (x : ℝ) (s : Stencil ℝ k
     rfl
 
 
-open SciLean.Spec.LinearAlgebra.LU (forAllIn'_rco_result forAllIn'_rco_mprod)
 open SciLean.Theory.FinDiff (richardson richardsonExponent richardson_succ_succ
   richardson_zero_right)
 

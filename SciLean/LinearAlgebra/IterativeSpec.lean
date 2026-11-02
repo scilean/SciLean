@@ -27,8 +27,7 @@ All statements are at `R := ℝ`, except where a statement says otherwise: the C
 statements are at `K := ℝ` on a generic state type `X` with an `AdjointSpace ℝ X` inner product and
 norms `norm₂`, and `cgInPlace_eq` and `gmresInPlace_eq` at any `R`, `K` and `X` (the section
 `NumLeanOpsInPlace`). Matrices go through
-`Tensor.matrixEquiv (K := ℝ)`, which reads a `ℝ^[I, I]` as a `Matrix (Fin nI) (Fin nI) ℝ`, and
-through Mathlib's predicates.
+`Tensor.matrixEquiv (K := ℝ)` and through Mathlib's predicates.
 
 Each statement delegates to `LinearAlgebra/Internal/Spec` or `LinearAlgebra/Internal/Theory`.
 -/

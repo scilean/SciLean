@@ -53,7 +53,8 @@ points `xs` with `xs (k + 1) = xs k + 1 • d` where `d = LU.solve lu (-g)` for 
 `lu` of the Hessian, `newtonDirection_fixed`; `Spec.LinearAlgebra.LU.mulVec_solve` gives
 `H *ᵥ d = -g`; `hinv` and `αs` are not needed). -/
 theorem minimizeNewton_step (fgh : ℝ^[I] → ℝ × ℝ^[I] × ℝ^[I, I]) (x0 : ℝ^[I])
-    (cfg : Config ℝ) (hinv : ∀ x, IsUnit (Tensor.matrixEquiv (K := ℝ) (fgh x).2.2)) :
+    (cfg : Config ℝ) (hinv : ∀ x,
+        IsUnit ((Tensor.matrixEquiv (K := ℝ) (fgh x).2.2).submatrix fromFin fromFin)) :
     ∃ xs : ℕ → ℝ^[I], ∃ αs : ℕ → ℝ, xs 0 = x0 ∧
       (∀ k < (Impl.Optim.minimizeNewton fgh x0 (.fixed 1) cfg).iterations,
         (fgh (xs k)).2.2 *ᵥ (xs (k + 1) - xs k) = -(fgh (xs k)).2.1) ∧
@@ -70,25 +71,30 @@ theorem minimizeNewton_step (fgh : ℝ^[I] → ℝ × ℝ^[I] × ℝ^[I, I]) (x0
   exact Spec.LinearAlgebra.LU.mulVec_solve _ lu hf _
 
 /-- Under `hinv`, each step of `minimizeNewton` with `.fixed 1` is the exact Newton step
-`Theory.Optim.newtonMinStep`, read through `Tensor.finvecEquiv` and `Tensor.matrixEquiv`.
-Proof: routine (`minimizeNewton_step`, moved to `Matrix` with `finvecEquiv_vecMatMul`, then
+`Theory.Optim.newtonMinStep`, read through `Tensor.linearEquivFun` and `Tensor.matrixEquiv`.
+Proof: routine (`minimizeNewton_step`, moved to `Matrix` with `linearEquivFun_mulVec_comp`, then
 `eq_newtonMinStep_iff`). -/
 theorem minimizeNewton_step_eq (fgh : ℝ^[I] → ℝ × ℝ^[I] × ℝ^[I, I]) (x0 : ℝ^[I])
-    (cfg : Config ℝ) (hinv : ∀ x, IsUnit (Tensor.matrixEquiv (K := ℝ) (fgh x).2.2)) :
+    (cfg : Config ℝ) (hinv : ∀ x,
+        IsUnit ((Tensor.matrixEquiv (K := ℝ) (fgh x).2.2).submatrix fromFin fromFin)) :
     ∃ xs : ℕ → ℝ^[I], xs 0 = x0 ∧
       (∀ k < (Impl.Optim.minimizeNewton fgh x0 (.fixed 1) cfg).iterations,
-        Tensor.finvecEquiv (K := ℝ) (xs (k + 1)) =
+        (Tensor.linearEquivFun (K := ℝ) (xs (k + 1)) ∘ fromFin) =
           Theory.Optim.newtonMinStep
-            (fun v => Tensor.finvecEquiv (K := ℝ) (fgh ((Tensor.finvecEquiv (K := ℝ)).symm v)).2.1)
-            (fun v => Tensor.matrixEquiv (K := ℝ) (fgh ((Tensor.finvecEquiv (K := ℝ)).symm v)).2.2)
-            (Tensor.finvecEquiv (K := ℝ) (xs k))) ∧
+            (fun v => (Tensor.linearEquivFun (K := ℝ) (fgh (Tensor.ofFn (v ∘ toFin))).2.1 ∘
+                fromFin))
+            (fun v => (Tensor.matrixEquiv (K := ℝ) (fgh (Tensor.ofFn (v ∘ toFin))).2.2).submatrix
+                fromFin fromFin)
+            (Tensor.linearEquivFun (K := ℝ) (xs k) ∘ fromFin)) ∧
       (Impl.Optim.minimizeNewton fgh x0 (.fixed 1) cfg).x =
         xs (Impl.Optim.minimizeNewton fgh x0 (.fixed 1) cfg).iterations := by
   obtain ⟨xs, -, h0, hstep, hx⟩ := minimizeNewton_step fgh x0 cfg hinv
   refine ⟨xs, h0, fun k hk => ?_, hx⟩
   rw [← Theory.Optim.eq_newtonMinStep_iff]
-  · simp only [LinearEquiv.symm_apply_apply]
-    rw [← map_sub, ← Tensor.finvecEquiv_vecMatMul, hstep k hk, map_neg]
-  · simpa using hinv (xs k)
+  · simp only [Spec.LinearAlgebra.ofFn_linearEquivFun_comp_toFin]
+    rw [← Spec.LinearAlgebra.linearEquivFun_sub_comp,
+      ← Spec.LinearAlgebra.linearEquivFun_mulVec_comp, hstep k hk, map_neg]
+    rfl
+  · simpa only [Spec.LinearAlgebra.ofFn_linearEquivFun_comp_toFin] using hinv (xs k)
 
 end SciLean.Spec.Optim

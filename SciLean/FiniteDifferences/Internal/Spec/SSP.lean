@@ -34,7 +34,7 @@ theorem sspRK3_b :
   have hi' : i < 3 := hi
   show (Impl.FinDiff.sspRK3B : ℝ^[3])[(⟨i, hi'⟩ : Fin 3)] = _
   unfold Impl.FinDiff.sspRK3B
-  rw [Tensor.getElem_eq_get, Tensor.get_ofVector]
+  rw [Tensor.getElem_ofVector]
   interval_cases i <;> rfl
 
 /-- The nodes `c = 0, 1, 1/2` of `sspRK3` at `ℝ`. Proof: by computation. -/
@@ -46,7 +46,7 @@ theorem sspRK3_c :
   have hi' : i < 3 := hi
   show (Impl.FinDiff.sspRK3C : ℝ^[3])[(⟨i, hi'⟩ : Fin 3)] = _
   unfold Impl.FinDiff.sspRK3C
-  rw [Tensor.getElem_eq_get, Tensor.get_ofVector]
+  rw [Tensor.getElem_ofVector]
   interval_cases i <;> rfl
 
 /-- The entry `a_10 = 1` of `sspRK3` at `ℝ`; the indices are `Fin (stages)` with values
@@ -60,7 +60,7 @@ theorem sspRK3_a10 (i j : Fin (Method.custom (sspRK3 : Tableau ℝ 3) 3 : Method
   subst hi hj
   show (Impl.FinDiff.sspRK3A : ℝ^[3, 3])[((⟨1, hi'⟩ : Fin 3), (⟨0, hj'⟩ : Fin 3))] = _
   unfold Impl.FinDiff.sspRK3A
-  rw [Tensor.getElem_eq_get, Tensor.get_ofVector]
+  rw [Tensor.getElem_ofVector]
   rfl
 
 /-- The entry `a_20 = 1 / 4` of `sspRK3` at `ℝ`; the indices are `Fin (stages)` with values
@@ -74,7 +74,7 @@ theorem sspRK3_a20 (i j : Fin (Method.custom (sspRK3 : Tableau ℝ 3) 3 : Method
   subst hi hj
   show (Impl.FinDiff.sspRK3A : ℝ^[3, 3])[((⟨2, hi'⟩ : Fin 3), (⟨0, hj'⟩ : Fin 3))] = _
   unfold Impl.FinDiff.sspRK3A
-  rw [Tensor.getElem_eq_get, Tensor.get_ofVector]
+  rw [Tensor.getElem_ofVector]
   rfl
 
 /-- The entry `a_21 = 1 / 4` of `sspRK3` at `ℝ`; the indices are `Fin (stages)` with values
@@ -88,7 +88,7 @@ theorem sspRK3_a21 (i j : Fin (Method.custom (sspRK3 : Tableau ℝ 3) 3 : Method
   subst hi hj
   show (Impl.FinDiff.sspRK3A : ℝ^[3, 3])[((⟨2, hi'⟩ : Fin 3), (⟨1, hj'⟩ : Fin 3))] = _
   unfold Impl.FinDiff.sspRK3A
-  rw [Tensor.getElem_eq_get, Tensor.get_ofVector]
+  rw [Tensor.getElem_ofVector]
   rfl
 
 /-- The step of `.custom sspRK2 2` is Heun's step: the arrays of `sspRK2` are those of `heun`.

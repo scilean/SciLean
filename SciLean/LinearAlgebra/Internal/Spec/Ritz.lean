@@ -15,12 +15,12 @@ The statements on the Ritz values of a given result read only its `h` (or `α`, 
 so they are at any `X`; the breakdown statements are on a finite dimensional `AdjointSpace` `X`
 (as `Spec/Arnoldi.lean`), with `LinearMap.charpoly A`.
 
-The Impl of `Impl/Ritz.lean` read through `matrixEquiv` and `finvecEquiv`:
+The Impl of `Impl/Ritz.lean` read through `matrixEquiv` and `linearEquivFun`:
 
 * `matrixEquiv_arnoldi_ritzBlock`: entry `(i, j)` of `Arnoldi.ritzBlock a` is the entry
   `(castLE i, castLE j)` of `a.h`, for every `a`;
 * `matrixEquiv_lanczos_ritzBlock`: entry `(i, j)` of `LanczosCoeffs.ritzBlock c` is `αᵢ` on the
-  diagonal, `βᵢ` at `(i, i + 1)` and `(i + 1, i)` and `0` elsewhere (read through `finvecEquiv`),
+  diagonal, `βᵢ` at `(i, i + 1)` and `(i + 1, i)` and `0` elsewhere (read through `linearEquivFun`),
   and the block is symmetric (`IsSymm`), for every `c`;
 * `Ritz.pad_get`, `Ritz.sortAsc_get`: the padding and the sort read entry by entry. The sort is
   `SVD.perm m (-x)`, so that Phase 5's `perm_real` and `sortPerm_antitone` apply to the negated
@@ -60,12 +60,11 @@ variable {k : ℕ}
 
 /-! ### Reading the helpers -/
 
-/-- `finvecEquiv` of a vector reads its entries.
+/-- `linearEquivFun` of a vector reads its entries.
 Proof: routine (unfold). -/
-theorem finvecEquiv_get {n : ℕ} (x : ℝ^[n]) (j : Fin n) :
-    Tensor.finvecEquiv (K := ℝ) x j = x.get j := by
-  simp [Tensor.finvecEquiv, Tensor.getElem_eq_get]
-  rfl
+theorem linearEquivFun_get {n : ℕ} (x : ℝ^[n]) (j : Fin n) :
+    Tensor.linearEquivFun (K := ℝ) x j = x.get j := by
+  simp [Tensor.linearEquivFun_apply, Tensor.getElem_eq_get]
 
 /-- `matrixEquiv` of a tensor built by `ofFn` on `Fin m × Fin m` reads the function.
 Proof: routine (`Tensor.getElem_ofFn`). -/
@@ -117,21 +116,21 @@ theorem matrixEquiv_arnoldi_ritzBlock (a : SciLean.LinearAlgebra.Arnoldi ℝ X k
 
 /-- **The Lanczos Ritz block is the symmetric tridiagonal matrix of `α` and `β`**: entry
 `(i, j)` of `LanczosCoeffs.ritzBlock c` is `αᵢ` for `i = j`, `βᵢ` for `i + 1 = j`, `βⱼ` for
-`j + 1 = i` and `0` otherwise (read through `finvecEquiv`), for every `c`.
-Proof: routine (`matrixEquiv_ofFn`, `finvecEquiv_get`). -/
+`j + 1 = i` and `0` otherwise (read through `linearEquivFun`), for every `c`.
+Proof: routine (`matrixEquiv_ofFn`, `linearEquivFun_get`). -/
 theorem matrixEquiv_lanczos_ritzBlock (c : SciLean.LinearAlgebra.LanczosCoeffs ℝ k)
     (i j : Fin (Ritz.size c.steps k)) :
     Tensor.matrixEquiv (K := ℝ) (Impl.LinearAlgebra.LanczosCoeffs.ritzBlock c) i j =
       if (i : ℕ) = j then
-        Tensor.finvecEquiv (K := ℝ) c.alpha (Fin.castLE (Ritz.size_le c.steps k) i)
+        Tensor.linearEquivFun (K := ℝ) c.alpha (Fin.castLE (Ritz.size_le c.steps k) i)
       else if (i : ℕ) + 1 = j then
-        Tensor.finvecEquiv (K := ℝ) c.beta (Fin.castLE (Ritz.size_le c.steps k) i)
+        Tensor.linearEquivFun (K := ℝ) c.beta (Fin.castLE (Ritz.size_le c.steps k) i)
       else if (j : ℕ) + 1 = i then
-        Tensor.finvecEquiv (K := ℝ) c.beta (Fin.castLE (Ritz.size_le c.steps k) j)
+        Tensor.linearEquivFun (K := ℝ) c.beta (Fin.castLE (Ritz.size_le c.steps k) j)
       else 0 := by
   unfold Impl.LinearAlgebra.LanczosCoeffs.ritzBlock Impl.LinearAlgebra.Ritz.tridiagBlock
   rw [matrixEquiv_ofFn]
-  simp only [finvecEquiv_get]
+  simp only [linearEquivFun_get]
   rfl
 
 /-- The Lanczos Ritz block is symmetric, for every `c`.
@@ -188,22 +187,22 @@ variable {X : Type}
 /-- The base `Arnoldi.ritzValues_spec`: the Ritz values of `a` are those of its Ritz block, the
 entries `i < m` of `a.ritzValues cfg` are the real and imaginary parts of
 `(schur a.ritzBlock cfg).eigenvalues`, and the entries from `m` on are `0`. No hypothesis on `cfg`.
-Proof: routine (unfold `Arnoldi.ritzValues`; `Ritz.pad_get`, `Ritz.finvecEquiv_get`). -/
+Proof: routine (unfold `Arnoldi.ritzValues`; `Ritz.pad_get`, `Ritz.linearEquivFun_get`). -/
 theorem ritzValues_spec {k : ℕ} (a : SciLean.LinearAlgebra.Arnoldi ℝ X k)
     (cfg : SciLean.LinearAlgebra.Config ℝ) :
     (∀ i : Fin (Ritz.size a.steps k),
-      Tensor.finvecEquiv (K := ℝ) (Impl.LinearAlgebra.Arnoldi.ritzValues a cfg).1
+      Tensor.linearEquivFun (K := ℝ) (Impl.LinearAlgebra.Arnoldi.ritzValues a cfg).1
           (Fin.castLE (Ritz.size_le a.steps k) i) =
-        Tensor.finvecEquiv (K := ℝ) (Impl.LinearAlgebra.Schur.eigenvalues
+        Tensor.linearEquivFun (K := ℝ) (Impl.LinearAlgebra.Schur.eigenvalues
           (Impl.LinearAlgebra.schur (Impl.LinearAlgebra.Arnoldi.ritzBlock a) cfg)).1 i ∧
-      Tensor.finvecEquiv (K := ℝ) (Impl.LinearAlgebra.Arnoldi.ritzValues a cfg).2
+      Tensor.linearEquivFun (K := ℝ) (Impl.LinearAlgebra.Arnoldi.ritzValues a cfg).2
           (Fin.castLE (Ritz.size_le a.steps k) i) =
-        Tensor.finvecEquiv (K := ℝ) (Impl.LinearAlgebra.Schur.eigenvalues
+        Tensor.linearEquivFun (K := ℝ) (Impl.LinearAlgebra.Schur.eigenvalues
           (Impl.LinearAlgebra.schur (Impl.LinearAlgebra.Arnoldi.ritzBlock a) cfg)).2 i) ∧
     ∀ i : Fin k, Ritz.size a.steps k ≤ i →
-      Tensor.finvecEquiv (K := ℝ) (Impl.LinearAlgebra.Arnoldi.ritzValues a cfg).1 i = 0 ∧
-        Tensor.finvecEquiv (K := ℝ) (Impl.LinearAlgebra.Arnoldi.ritzValues a cfg).2 i = 0 := by
-  simp only [Impl.LinearAlgebra.Arnoldi.ritzValues, Ritz.finvecEquiv_get, Ritz.pad_get]
+      Tensor.linearEquivFun (K := ℝ) (Impl.LinearAlgebra.Arnoldi.ritzValues a cfg).1 i = 0 ∧
+        Tensor.linearEquivFun (K := ℝ) (Impl.LinearAlgebra.Arnoldi.ritzValues a cfg).2 i = 0 := by
+  simp only [Impl.LinearAlgebra.Arnoldi.ritzValues, Ritz.linearEquivFun_get, Ritz.pad_get]
   refine ⟨fun i => ⟨?_, ?_⟩, fun i hi => ⟨?_, ?_⟩⟩
   · simp [i.2]
   · simp [i.2]
@@ -224,17 +223,17 @@ permutation `sortPerm (vec (-re))`, `Ritz.sortAsc_monotone`). -/
 theorem ritzValues_spec {k : ℕ} (c : SciLean.LinearAlgebra.LanczosCoeffs ℝ k)
     (cfg : SciLean.LinearAlgebra.Config ℝ) :
     (∃ σ : Equiv.Perm (Fin (Ritz.size c.steps k)), ∀ i : Fin (Ritz.size c.steps k),
-      Tensor.finvecEquiv (K := ℝ) (Impl.LinearAlgebra.LanczosCoeffs.ritzValues c cfg)
+      Tensor.linearEquivFun (K := ℝ) (Impl.LinearAlgebra.LanczosCoeffs.ritzValues c cfg)
           (Fin.castLE (Ritz.size_le c.steps k) i) =
-        Tensor.finvecEquiv (K := ℝ) (Impl.LinearAlgebra.Schur.eigenvalues
+        Tensor.linearEquivFun (K := ℝ) (Impl.LinearAlgebra.Schur.eigenvalues
           (Impl.LinearAlgebra.schur (Impl.LinearAlgebra.LanczosCoeffs.ritzBlock c) cfg)).1
           (σ i)) ∧
     Monotone (fun i : Fin (Ritz.size c.steps k) =>
-      Tensor.finvecEquiv (K := ℝ) (Impl.LinearAlgebra.LanczosCoeffs.ritzValues c cfg)
+      Tensor.linearEquivFun (K := ℝ) (Impl.LinearAlgebra.LanczosCoeffs.ritzValues c cfg)
         (Fin.castLE (Ritz.size_le c.steps k) i)) ∧
     ∀ i : Fin k, Ritz.size c.steps k ≤ i →
-      Tensor.finvecEquiv (K := ℝ) (Impl.LinearAlgebra.LanczosCoeffs.ritzValues c cfg) i = 0 := by
-  simp only [Impl.LinearAlgebra.LanczosCoeffs.ritzValues, Ritz.finvecEquiv_get, Ritz.pad_get]
+      Tensor.linearEquivFun (K := ℝ) (Impl.LinearAlgebra.LanczosCoeffs.ritzValues c cfg) i = 0 := by
+  simp only [Impl.LinearAlgebra.LanczosCoeffs.ritzValues, Ritz.linearEquivFun_get, Ritz.pad_get]
   refine ⟨⟨SciLean.Theory.LinearAlgebra.SVD.sortPerm (SciLean.Spec.LinearAlgebra.QR.vec
     (-(Impl.LinearAlgebra.Schur.eigenvalues
       (Impl.LinearAlgebra.schur (Impl.LinearAlgebra.LanczosCoeffs.ritzBlock c) cfg)).1)),
@@ -269,14 +268,15 @@ theorem ritzValues_charpoly {k : ℕ} (a : SciLean.LinearAlgebra.Arnoldi ℝ X k
     (Tensor.matrixEquiv (K := ℝ) (Impl.LinearAlgebra.Arnoldi.ritzBlock a)).charpoly.map
         (algebraMap ℝ ℂ) =
       ∏ i : Fin (Ritz.size a.steps k), (Polynomial.X - Polynomial.C
-        (⟨Tensor.finvecEquiv (K := ℝ) (Impl.LinearAlgebra.Arnoldi.ritzValues a cfg).1
+        (⟨Tensor.linearEquivFun (K := ℝ) (Impl.LinearAlgebra.Arnoldi.ritzValues a cfg).1
             (Fin.castLE (Ritz.size_le a.steps k) i),
-          Tensor.finvecEquiv (K := ℝ) (Impl.LinearAlgebra.Arnoldi.ritzValues a cfg).2
+          Tensor.linearEquivFun (K := ℝ) (Impl.LinearAlgebra.Arnoldi.ritzValues a cfg).2
             (Fin.castLE (Ritz.size_le a.steps k) i)⟩ : ℂ)) := by
-  rw [SciLean.Spec.LinearAlgebra.schur_eigenvalues _ cfg _ rfl htol hc]
+  refine (SciLean.Spec.LinearAlgebra.schur_eigenvalues _ cfg _ rfl htol hc).trans ?_
   refine Finset.prod_congr rfl fun i _ => ?_
   obtain ⟨h1, h2⟩ := (ritzValues_spec a cfg).1 i
   rw [h1, h2]
+  rfl
 
 end SciLean.Spec.LinearAlgebra.Arnoldi
 
@@ -297,11 +297,11 @@ theorem ritzValues_charpoly {k : ℕ} (c : SciLean.LinearAlgebra.LanczosCoeffs �
     (Tensor.matrixEquiv (K := ℝ) (Impl.LinearAlgebra.LanczosCoeffs.ritzBlock c)).charpoly.map
         (algebraMap ℝ ℂ) =
       ∏ i : Fin (Ritz.size c.steps k), (Polynomial.X - Polynomial.C (algebraMap ℝ ℂ
-        (Tensor.finvecEquiv (K := ℝ) (Impl.LinearAlgebra.LanczosCoeffs.ritzValues c cfg)
+        (Tensor.linearEquivFun (K := ℝ) (Impl.LinearAlgebra.LanczosCoeffs.ritzValues c cfg)
           (Fin.castLE (Ritz.size_le c.steps k) i)))) := by
   set B := Impl.LinearAlgebra.LanczosCoeffs.ritzBlock c with hB
   set s := Impl.LinearAlgebra.schur B cfg with hs
-  rw [SciLean.Spec.LinearAlgebra.schur_eigenvalues B cfg s rfl htol hc]
+  refine (SciLean.Spec.LinearAlgebra.schur_eigenvalues B cfg s rfl htol hc).trans ?_
   obtain ⟨σ, hσ⟩ := (ritzValues_spec c cfg).1
   -- the Schur factor is symmetric, so every eigenvalue is real
   have hsymm : (Tensor.matrixEquiv (K := ℝ) s.t).IsSymm := by
@@ -309,29 +309,30 @@ theorem ritzValues_charpoly {k : ℕ} (c : SciLean.LinearAlgebra.LanczosCoeffs �
       (SciLean.Spec.LinearAlgebra.Ritz.isSymm_lanczos_ritzBlock c)
       (SciLean.Spec.LinearAlgebra.schur_spec B cfg s rfl).1 ?_
     exact SciLean.Spec.LinearAlgebra.schur_spec_exact B cfg s rfl htol
-  have him : ∀ i, Tensor.finvecEquiv (K := ℝ) (Impl.LinearAlgebra.Schur.eigenvalues s).2 i = 0 := by
+  have him : ∀ i, Tensor.linearEquivFun (K := ℝ) (Impl.LinearAlgebra.Schur.eigenvalues s).2 i = 0 :=
+      by
     intro i
     have h := SciLean.Spec.LinearAlgebra.eigenvalues_eq s i
     have h0 := SciLean.Theory.LinearAlgebra.Schur.blockEigs_im_of_isSymm hsymm i
-    rw [← h] at h0
-    exact h0
-  have hre : ∀ i, (⟨Tensor.finvecEquiv (K := ℝ) (Impl.LinearAlgebra.Schur.eigenvalues s).1 i,
-        Tensor.finvecEquiv (K := ℝ) (Impl.LinearAlgebra.Schur.eigenvalues s).2 i⟩ : ℂ) =
-      algebraMap ℝ ℂ (Tensor.finvecEquiv (K := ℝ) (Impl.LinearAlgebra.Schur.eigenvalues s).1 i) := by
+    exact (congrArg Complex.im h).trans h0
+  have hre : ∀ i, (⟨Tensor.linearEquivFun (K := ℝ) (Impl.LinearAlgebra.Schur.eigenvalues s).1 i,
+        Tensor.linearEquivFun (K := ℝ) (Impl.LinearAlgebra.Schur.eigenvalues s).2 i⟩ : ℂ) =
+      algebraMap ℝ ℂ (Tensor.linearEquivFun (K := ℝ) (Impl.LinearAlgebra.Schur.eigenvalues s).1
+          i) := by
     intro i
     refine Complex.ext ?_ ?_
     · rfl
     · simp [him i]
-  calc ∏ i, (Polynomial.X - Polynomial.C (⟨Tensor.finvecEquiv (K := ℝ)
+  calc ∏ i, (Polynomial.X - Polynomial.C (⟨Tensor.linearEquivFun (K := ℝ)
           (Impl.LinearAlgebra.Schur.eigenvalues s).1 i,
-          Tensor.finvecEquiv (K := ℝ) (Impl.LinearAlgebra.Schur.eigenvalues s).2 i⟩ : ℂ))
+          Tensor.linearEquivFun (K := ℝ) (Impl.LinearAlgebra.Schur.eigenvalues s).2 i⟩ : ℂ))
       = ∏ i, (Polynomial.X - Polynomial.C (algebraMap ℝ ℂ
-          (Tensor.finvecEquiv (K := ℝ) (Impl.LinearAlgebra.Schur.eigenvalues s).1 i))) :=
+          (Tensor.linearEquivFun (K := ℝ) (Impl.LinearAlgebra.Schur.eigenvalues s).1 i))) :=
         Finset.prod_congr rfl fun i _ => by rw [hre i]
     _ = ∏ i, (Polynomial.X - Polynomial.C (algebraMap ℝ ℂ
-          (Tensor.finvecEquiv (K := ℝ) (Impl.LinearAlgebra.Schur.eigenvalues s).1 (σ i)))) :=
+          (Tensor.linearEquivFun (K := ℝ) (Impl.LinearAlgebra.Schur.eigenvalues s).1 (σ i)))) :=
         (Equiv.prod_comp σ (fun j => Polynomial.X - Polynomial.C (algebraMap ℝ ℂ
-          (Tensor.finvecEquiv (K := ℝ) (Impl.LinearAlgebra.Schur.eigenvalues s).1 j)))).symm
+          (Tensor.linearEquivFun (K := ℝ) (Impl.LinearAlgebra.Schur.eigenvalues s).1 j)))).symm
     _ = _ := Finset.prod_congr rfl fun i _ => by rw [hσ i]
 
 end SciLean.Spec.LinearAlgebra.LanczosCoeffs
@@ -470,15 +471,15 @@ theorem ritzValues_exact_of_breakdown [FiniteDimensional ℝ X] (A : X →ₗ[�
       .converged)
     (i : Fin (Ritz.size a.steps k)) :
     (A.charpoly.map (algebraMap ℝ ℂ)).IsRoot
-        ⟨Tensor.finvecEquiv (K := ℝ) (Impl.LinearAlgebra.Arnoldi.ritzValues a cfg).1
+        ⟨Tensor.linearEquivFun (K := ℝ) (Impl.LinearAlgebra.Arnoldi.ritzValues a cfg).1
             (Fin.castLE (Ritz.size_le a.steps k) i),
-          Tensor.finvecEquiv (K := ℝ) (Impl.LinearAlgebra.Arnoldi.ritzValues a cfg).2
+          Tensor.linearEquivFun (K := ℝ) (Impl.LinearAlgebra.Arnoldi.ritzValues a cfg).2
             (Fin.castLE (Ritz.size_le a.steps k) i)⟩ := by
   have hch := ritzValues_charpoly a cfg htol hc
   have hroot := Ritz.isRoot_prod_X_sub_C (fun i : Fin (Ritz.size a.steps k) =>
-    (⟨Tensor.finvecEquiv (K := ℝ) (Impl.LinearAlgebra.Arnoldi.ritzValues a cfg).1
+    (⟨Tensor.linearEquivFun (K := ℝ) (Impl.LinearAlgebra.Arnoldi.ritzValues a cfg).1
           (Fin.castLE (Ritz.size_le a.steps k) i),
-        Tensor.finvecEquiv (K := ℝ) (Impl.LinearAlgebra.Arnoldi.ritzValues a cfg).2
+        Tensor.linearEquivFun (K := ℝ) (Impl.LinearAlgebra.Arnoldi.ritzValues a cfg).2
           (Fin.castLE (Ritz.size_le a.steps k) i)⟩ : ℂ)) i
   rw [← hch] at hroot
   obtain ⟨-, -, hdvd⟩ := SciLean.Spec.LinearAlgebra.arnoldi_breakdown A b hb k a ha hs
@@ -511,7 +512,7 @@ theorem ritzValues_exact_of_breakdown [FiniteDimensional ℝ X] (A : X →ₗ[�
       l.toLanczosCoeffs) cfg).status = .converged)
     (i : Fin (Ritz.size l.toLanczosCoeffs.steps k)) :
     A.charpoly.IsRoot
-      (Tensor.finvecEquiv (K := ℝ)
+      (Tensor.linearEquivFun (K := ℝ)
         (Impl.LinearAlgebra.LanczosCoeffs.ritzValues l.toLanczosCoeffs cfg)
         (Fin.castLE (Ritz.size_le l.toLanczosCoeffs.steps k) i)) := by
   obtain ⟨a, ha⟩ : ∃ a, Impl.LinearAlgebra.arnoldi (K := ℝ) A b k = a := ⟨_, rfl⟩
@@ -519,7 +520,7 @@ theorem ritzValues_exact_of_breakdown [FiniteDimensional ℝ X] (A : X →ₗ[�
   have hs' : a.steps < k := by rw [← hst]; exact hs
   have hch := LanczosCoeffs.ritzValues_charpoly l.toLanczosCoeffs cfg htol hc
   have hroot := Ritz.isRoot_prod_X_sub_C (fun i : Fin (Ritz.size l.toLanczosCoeffs.steps k) =>
-    algebraMap ℝ ℂ (Tensor.finvecEquiv (K := ℝ)
+    algebraMap ℝ ℂ (Tensor.linearEquivFun (K := ℝ)
       (Impl.LinearAlgebra.LanczosCoeffs.ritzValues l.toLanczosCoeffs cfg)
       (Fin.castLE (Ritz.size_le l.toLanczosCoeffs.steps k) i))) i
   rw [← hch] at hroot

@@ -51,6 +51,7 @@ theorem Interp1D.eval_linear {n : ℕ} (xs : ℝ^[n]) (ys : (ℝ^[J])^[n]) (hx :
   rw [Interp1D.eval_linear_vec xs ys hx i j hij x hxi hxj]
   simp only [Tensor.getElem_add, Tensor.getElem_sub, Tensor.getElem_smul, smul_eq_mul]
   simp [Vals, Nodes, Tensor.getElem_eq_get]
+  rfl
 
 /-- Piecewise linear interpolation error: `h² / 8 * M` for `‖f''‖ ≤ M`.
 Proof: routine (the piece of `x` from `findInterval`; `eval_linear_vec` on `sample f xs`;
@@ -81,8 +82,8 @@ theorem Interp1D.linear_error_le {n : ℕ} (xs : ℝ^[n]) (hx : StrictMono (Node
   have hev := Interp1D.eval_linear_vec xs (sample f xs) hx ⟨p, by omega⟩ ⟨p + 1, hpn⟩ rfl x
     (by simpa [Nodes, Tensor.getElem_eq_get] using hxi)
     (by simpa [Nodes, Tensor.getElem_eq_get] using hxj)
-  have hs : ∀ i : Fin n, (sample f xs).get i = f (xs.get i) := fun i => by
-    simp [sample, ← Tensor.getElem_eq_get, Tensor.getElem_ofFn]
+  have hs : ∀ i : Fin n, (sample f xs).get i = f (xs.get i) := fun i =>
+    Tensor.getElem_ofFn _ _
   rw [hev, hs, hs]
   have hmono : ∀ i j : Fin n, i ≤ j → Nodes xs i ≤ Nodes xs j := fun i j h => hx.monotone h
   have hsub : Set.Icc (Nodes xs ⟨p, by omega⟩) (Nodes xs ⟨p + 1, hpn⟩) ⊆ span xs (by omega) := by

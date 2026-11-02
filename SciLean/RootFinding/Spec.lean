@@ -97,7 +97,7 @@ theorem newtonStep_quadratic (f : ℝ → ℝ) (z : ℝ) (hf : ContDiff ℝ 2 f)
 Proof: unfold the loop; the LU solve satisfies `A *ᵥ (solve A b) = b` for invertible `A`. -/
 theorem newtonSystem_step {I : Type} {nI : ℕ} [IndexType I nI]
     (fjac : ℝ^[I] → ℝ^[I] × ℝ^[I, I]) (x0 : ℝ^[I]) (cfg : Config ℝ)
-    (hinv : ∀ x, IsUnit (Tensor.matrixEquiv (K := ℝ) (fjac x).2)) :
+    (hinv : ∀ x, IsUnit ((Tensor.matrixEquiv (K := ℝ) (fjac x).2).submatrix fromFin fromFin)) :
     ∃ xs : ℕ → ℝ^[I], xs 0 = x0 ∧
       (∀ k < (newtonSystem fjac x0 cfg 0).iterations,
         (fjac (xs k)).2 *ᵥ (xs (k + 1) - xs k) = -(fjac (xs k)).1) ∧

@@ -24,17 +24,18 @@ The vector kernels follow the Theory reflector products of `Theory/QR.lean`, for
 * `vec_applyQLoop`: the reversed loop is `qTail … (min m n) (min m n) = qAcc (mat qr) (vec tau)
   (min m n)` applied to `vec x`, i.e. `H₀ ⋯ Hₖ₋₁ x`.
 
-`finvecEquiv_applyQT` and `finvecEquiv_applyQ` state these for `f : Impl.LinearAlgebra.QR ℝ I J`
-through `Tensor.matrixEquiv f.qr` and `Tensor.finvecEquiv f.tau`: `applyQT f` is `Qᵀ` and
+`linearEquivFun_applyQT` and `linearEquivFun_applyQ` state these for `f : Impl.LinearAlgebra.QR ℝ I
+    J`
+through `Tensor.matrixEquiv f.qr` and `Tensor.linearEquivFun f.tau`: `applyQT f` is `Qᵀ` and
 `applyQ f` is `Q`, with `Q = Theory.LinearAlgebra.QR.qAcc … (min nI nJ)`. The `for_all_fast`
-loops are handled by `Spec.LinearAlgebra.LU.forAllIn'_rco_result` and `forAllIn'_sub_sum`.
+loops are handled by `Spec.forAllIn'_rco_result` and `forAllIn'_sub_sum`.
 
 The factorization follows the Theory recurrence, as in `Spec/LU.lean`: `subColumnSq_eq`,
 `ent_scaleColumn`, `reflectorDot_eq` and `ent_reflectorUpdate` describe the kernels of one column
 step on the flat storage, and `mat_step` says that the column step `QR.step`, read through `mat`
 and `vec`, is `Theory.LinearAlgebra.QR.qrStep` (`step_beta`: `rlt` is `<` and `ROps.sqrt` is
 `Real.sqrt`). `stepLoop_eq` says that the column loop is `qrLoop`, `factor_eq_qrLoop` reads
-`QR.factor A` through `matrixEquiv`/`finvecEquiv`, and `factor_inv` is the Theory invariant `Inv`
+`QR.factor A` through `matrixEquiv`/`linearEquivFun`, and `factor_inv` is the Theory invariant `Inv`
 after all `min nI nJ` columns, for every shape. `factor_spec` (`Q R = A`, `Qᵀ Q = 1`, `R` upper
 triangular for `nJ ≤ nI`) is `Theory…inv_final_thin` with `matrixEquiv_q` and
 `matrixEquiv_r_eq_rTop`.
@@ -113,8 +114,9 @@ of its `Matrix`.
 Proof: routine (both read the storage at offset `i * nJ + j`). -/
 theorem get_reindex_flatIdx (A : ℝ^[I, J]) (i j : ℕ) (hi : i < nI) (hj : j < nJ) :
     (A.reindex (J := Fin (nI * nJ))).get (QR.flatIdx nI nJ i j hi hj) =
-      Tensor.matrixEquiv (K := ℝ) A ⟨i, hi⟩ ⟨j, hj⟩ := by
-  simp [Tensor.matrixEquiv, Tensor.reindex, Tensor.get, Tensor.getElem_eq_get]
+      (Tensor.matrixEquiv (K := ℝ) A).submatrix fromFin fromFin ⟨i, hi⟩ ⟨j, hj⟩ := by
+  simp [Matrix.submatrix_apply, Tensor.matrixEquiv_apply, Tensor.reindex, Tensor.get,
+      Tensor.getElem_eq_get]
   congr 1
   simp [Tensor.offset, QR.flatIdx, toFin]
   ring
@@ -122,21 +124,23 @@ theorem get_reindex_flatIdx (A : ℝ^[I, J]) (i j : ℕ) (hi : i < nI) (hj : j <
 /-- The flat copy of a matrix, read as a matrix, is `matrixEquiv` of it.
 Proof: routine (`get_reindex_flatIdx`). -/
 theorem mat_reindex (A : ℝ^[I, J]) :
-    mat (A.reindex (J := Fin (nI * nJ))) = Tensor.matrixEquiv (K := ℝ) A := by
+    mat (A.reindex (J := Fin (nI * nJ))) =
+        (Tensor.matrixEquiv (K := ℝ) A).submatrix fromFin fromFin := by
   ext i j
   exact get_reindex_flatIdx A i j i.2 j.2
 
 /-- A flat matrix reindexed to `I × J`, read through `matrixEquiv`, is `ent` of it.
 Proof: routine (`get_reindex_flatIdx`; reindexing twice is the identity on the storage). -/
 theorem matrixEquiv_reindex (a : ℝ^[nI * nJ]) (i : Fin nI) (j : Fin nJ) :
-    Tensor.matrixEquiv (K := ℝ) (a.reindex (J := I × J)) i j = ent a i j := by
+    (Tensor.matrixEquiv (K := ℝ) (a.reindex (J := I × J))).submatrix fromFin fromFin i j =
+        ent a i j := by
   rw [← get_reindex_flatIdx]
   rfl
 
-/-- The `Fin nI`-indexed copy of a vector, read as a function, is `finvecEquiv` of it.
+/-- The `Fin nI`-indexed copy of a vector, read as a function, is `linearEquivFun` of it.
 Proof: routine (`LU.get_reindex_fin`). -/
 theorem vec_reindex (b : ℝ^[I]) :
-    vec (b.reindex (J := Fin nI)) = Tensor.finvecEquiv (K := ℝ) b := by
+    vec (b.reindex (J := Fin nI)) = (Tensor.linearEquivFun (K := ℝ) b ∘ fromFin) := by
   funext k
   exact LU.get_reindex_fin b k
 
@@ -174,14 +178,14 @@ theorem vecDot_eq (j : ℕ) (hjm : j < m) (hjn : j < n) (qr : ℝ^[m * n]) (x : 
     ↓reduceIte]
 
 /-- The update loop of `QR.vecUpdate` is `x - tw • vⱼ` with `vⱼ = packedVec (mat qr) j`.
-Proof: routine (`LU.forAllIn'_rco_result`; invariant after the rows `< i₀`: the entries `j` and
+Proof: routine (`forAllIn'_rco_result`; invariant after the rows `< i₀`: the entries `j` and
 `j < k < i₀` are updated, the others untouched). -/
 theorem vec_vecUpdate (j : ℕ) (hjm : j < m) (hjn : j < n) (tw : ℝ) (qr : ℝ^[m * n])
     (x : ℝ^[m]) :
     vec (QR.vecUpdate m n j hjm hjn tw qr x) = vec x - tw • packedVec (mat qr) ⟨j, hjn⟩ := by
   unfold QR.vecUpdate
   simp only [Id.run]
-  refine LU.forAllIn'_rco_result (j + 1) m (by omega) _ _
+  refine forAllIn'_rco_result (j + 1) m (by omega) _ _
     (fun i₀ s => ∀ k : Fin m, s.get k =
       if (k : ℕ) = j ∨ (j < (k : ℕ) ∧ (k : ℕ) < i₀) then
         x.get k - tw * packedVec (mat qr) ⟨j, hjn⟩ k
@@ -236,13 +240,13 @@ theorem vec_applyReflector_eq_reflAt (j : ℕ) (hjm : j < m) (hjn : j < n) (qr :
 
 /-- The forward loop `applyQTLoop` applies `H₀` first: it is `Hₖ₋₁ ⋯ H₀ x = qAccT … k *ᵥ x` with
 `k = min m n`.
-Proof: routine (`LU.forAllIn'_rco_result` with the invariant `vec s = qAccT … i *ᵥ vec x`, and
+Proof: routine (`forAllIn'_rco_result` with the invariant `vec s = qAccT … i *ᵥ vec x`, and
 `vec_applyReflector_eq_reflAt`). -/
 theorem vec_applyQTLoop (qr : ℝ^[m * n]) (tau : ℝ^[n]) (x : ℝ^[m]) :
     vec (QR.applyQTLoop m n qr tau x) = qAccT (mat qr) (vec tau) (min m n) *ᵥ vec x := by
   unfold QR.applyQTLoop
   simp only [Id.run]
-  refine LU.forAllIn'_rco_result 0 (min m n) (Nat.zero_le _) _ _
+  refine forAllIn'_rco_result 0 (min m n) (Nat.zero_le _) _ _
     (fun k s => vec s = qAccT (mat qr) (vec tau) k *ᵥ vec x) _ ?_ ?_ fun s hs => hs
   · simp [qAccT]
   · intro k hk s hs
@@ -250,14 +254,14 @@ theorem vec_applyQTLoop (qr : ℝ^[m * n]) (tau : ℝ^[n]) (x : ℝ^[m]) :
 
 /-- The reversed loop `applyQLoop` applies `Hₖ₋₁` first: it is `H₀ ⋯ Hₖ₋₁ x = qAcc … k *ᵥ x`
 with `k = min m n`.
-Proof: routine (`LU.forAllIn'_rco_result` with the invariant `vec s = qTail … k r *ᵥ vec x` after
+Proof: routine (`forAllIn'_rco_result` with the invariant `vec s = qTail … k r *ᵥ vec x` after
 `r` passes, then `qTail_self`). -/
 theorem vec_applyQLoop (qr : ℝ^[m * n]) (tau : ℝ^[n]) (x : ℝ^[m]) :
     vec (QR.applyQLoop m n qr tau x) = qAcc (mat qr) (vec tau) (min m n) *ᵥ vec x := by
   unfold QR.applyQLoop
   simp only [Id.run]
   rw [← qTail_self]
-  refine LU.forAllIn'_rco_result 0 (min m n) (Nat.zero_le _) _ _
+  refine forAllIn'_rco_result 0 (min m n) (Nat.zero_le _) _ _
     (fun r s => vec s = qTail (mat qr) (vec tau) (min m n) r *ᵥ vec x) _ ?_ ?_ fun s hs => hs
   · simp [qTail]
   · intro r hr s hs
@@ -268,28 +272,30 @@ end Kernels
 /-! ### `applyQT` and `applyQ` -/
 
 /-- `applyQT f` applies `Qᵀ`, for every `f` (no hypothesis on `f.tau`), with
-`Q = qAcc (matrixEquiv f.qr) (finvecEquiv f.tau) (min nI nJ) = H₀ ⋯ Hₖ₋₁`.
+`Q = qAcc (matrixEquiv f.qr) (linearEquivFun f.tau) (min nI nJ) = H₀ ⋯ Hₖ₋₁`.
 Proof: routine (`vec_applyQTLoop`, `mat_reindex`, `vec_reindex`, `qAcc_transpose`). -/
-theorem finvecEquiv_applyQT (f : QR ℝ I J) (b : ℝ^[I]) :
-    Tensor.finvecEquiv (K := ℝ) (QR.applyQT f b) =
-      (qAcc (Tensor.matrixEquiv (K := ℝ) f.qr) (Tensor.finvecEquiv (K := ℝ) f.tau)
-        (min nI nJ))ᵀ *ᵥ Tensor.finvecEquiv (K := ℝ) b := by
+theorem linearEquivFun_applyQT (f : QR ℝ I J) (b : ℝ^[I]) :
+    (Tensor.linearEquivFun (K := ℝ) (QR.applyQT f b) ∘ fromFin) =
+      (qAcc ((Tensor.matrixEquiv (K := ℝ) f.qr).submatrix fromFin fromFin)
+          (Tensor.linearEquivFun (K := ℝ) f.tau ∘ fromFin)
+        (min nI nJ))ᵀ *ᵥ (Tensor.linearEquivFun (K := ℝ) b ∘ fromFin) := by
   funext k
   unfold QR.applyQT
-  rw [LU.finvecEquiv_reindex]
+  rw [Function.comp_apply, LU.linearEquivFun_reindex]
   show vec _ k = _
   rw [vec_applyQTLoop, mat_reindex, vec_reindex, vec_reindex, qAcc_transpose]
 
 /-- `applyQ f` applies `Q`, for every `f` (no hypothesis on `f.tau`), with
-`Q = qAcc (matrixEquiv f.qr) (finvecEquiv f.tau) (min nI nJ) = H₀ ⋯ Hₖ₋₁`.
+`Q = qAcc (matrixEquiv f.qr) (linearEquivFun f.tau) (min nI nJ) = H₀ ⋯ Hₖ₋₁`.
 Proof: routine (`vec_applyQLoop`, `mat_reindex`, `vec_reindex`). -/
-theorem finvecEquiv_applyQ (f : QR ℝ I J) (b : ℝ^[I]) :
-    Tensor.finvecEquiv (K := ℝ) (QR.applyQ f b) =
-      qAcc (Tensor.matrixEquiv (K := ℝ) f.qr) (Tensor.finvecEquiv (K := ℝ) f.tau)
-        (min nI nJ) *ᵥ Tensor.finvecEquiv (K := ℝ) b := by
+theorem linearEquivFun_applyQ (f : QR ℝ I J) (b : ℝ^[I]) :
+    (Tensor.linearEquivFun (K := ℝ) (QR.applyQ f b) ∘ fromFin) =
+      qAcc ((Tensor.matrixEquiv (K := ℝ) f.qr).submatrix fromFin fromFin)
+          (Tensor.linearEquivFun (K := ℝ) f.tau ∘ fromFin)
+        (min nI nJ) *ᵥ (Tensor.linearEquivFun (K := ℝ) b ∘ fromFin) := by
   funext k
   unfold QR.applyQ
-  rw [LU.finvecEquiv_reindex]
+  rw [Function.comp_apply, LU.linearEquivFun_reindex]
   show vec _ k = _
   rw [vec_applyQLoop, mat_reindex, vec_reindex, vec_reindex]
 
@@ -318,14 +324,14 @@ theorem vec_unitVec (c : ℕ) :
   exact (Tensor.getElem_eq_get (QR.unitVec (R := ℝ) m c) i).symm.trans (Tensor.getElem_ofFn _ i)
 
 /-- `setColumn` writes the vector `x` into column `c` and leaves the other columns.
-Proof: routine (`LU.forAllIn'_rco_result`; invariant: after the rows `< i₀` the entries
+Proof: routine (`forAllIn'_rco_result`; invariant: after the rows `< i₀` the entries
 `(i, c)`, `i < i₀`, are `x i`, everything else is untouched; `ent_set`). -/
 theorem ent_setColumn (c : ℕ) (hcn : c < n) (x : ℝ^[m]) (out : ℝ^[m * n]) (i : Fin m)
     (j : Fin n) :
     ent (QR.setColumn m n c hcn x out) i j = if (j : ℕ) = c then x.get i else ent out i j := by
   unfold QR.setColumn
   simp only [Id.run]
-  refine LU.forAllIn'_rco_result 0 m (Nat.zero_le _) _ _
+  refine forAllIn'_rco_result 0 m (Nat.zero_le _) _ _
     (fun i₀ s => ∀ (i : Fin m) (j : Fin n), ent s i j =
       if (j : ℕ) = c ∧ (i : ℕ) < i₀ then x.get i else ent out i j)
     (fun s => ent s i j = if (j : ℕ) = c then x.get i else ent out i j) ?_ ?_ ?_
@@ -356,7 +362,7 @@ section ThinQ'
 variable {I J : Type} {nI nJ : ℕ} [IndexType I nI] [IndexType J nJ]
 
 /-- The flat thin `Q` (`thinQ`), read as a matrix, is `Q * E`: column `c` is `Q e_c`.
-Proof: routine (`LU.forAllIn'_rco_result` over the columns with the invariant that the columns
+Proof: routine (`forAllIn'_rco_result` over the columns with the invariant that the columns
 `< c` hold `(Q * E) i c'` and the others are `0`; one column is `ent_setColumn` with
 `vec_applyQLoop` and `vec_unitVec`; for `c ≥ m` the column of `E` is zero). -/
 theorem mat_thinQ (qr : ℝ^[nI * nJ]) (tau : ℝ^[nJ]) :
@@ -365,7 +371,7 @@ theorem mat_thinQ (qr : ℝ^[nI * nJ]) (tau : ℝ^[nJ]) :
   unfold QR.thinQ
   simp only [Id.run]
   ext i c'
-  refine LU.forAllIn'_rco_result 0 nJ (Nat.zero_le _) _ _
+  refine forAllIn'_rco_result 0 nJ (Nat.zero_le _) _ _
     (fun c s => ∀ (i : Fin nI) (c' : Fin nJ), ent s i c' =
       if (c' : ℕ) < c then (qAcc (mat qr) (vec tau) (min nI nJ) * idCols nI nJ) i c' else 0)
     (fun s => ent s i c' = (qAcc (mat qr) (vec tau) (min nI nJ) * idCols nI nJ) i c') ?_ ?_ ?_
@@ -410,8 +416,9 @@ first `nJ` columns of the identity (`idCols`): column `c` is `Q e_c`, and zero f
 holds for every `f`.
 Proof: routine (`mat_thinQ`, `mat_reindex`, `vec_reindex`). -/
 theorem matrixEquiv_q (f : QR ℝ I J) :
-    Tensor.matrixEquiv (K := ℝ) (QR.q f) =
-      qAcc (Tensor.matrixEquiv (K := ℝ) f.qr) (Tensor.finvecEquiv (K := ℝ) f.tau) (min nI nJ) *
+    (Tensor.matrixEquiv (K := ℝ) (QR.q f)).submatrix fromFin fromFin =
+      qAcc ((Tensor.matrixEquiv (K := ℝ) f.qr).submatrix fromFin fromFin)
+          (Tensor.linearEquivFun (K := ℝ) f.tau ∘ fromFin) (min nI nJ) *
         idCols nI nJ := by
   unfold QR.q
   ext i c
@@ -434,9 +441,11 @@ theorem flatIdx_div_mod (i j : Fin nJ) :
 Proof: routine (`matrixEquiv_reindex`, `ent_ofFn` and the division and remainder of the flat
 index, as `Spec.LinearAlgebra.LU.matrixEquiv_upper`). -/
 theorem matrixEquiv_r (f : QR ℝ I J) :
-    Tensor.matrixEquiv (K := ℝ) (QR.r f) =
+    (Tensor.matrixEquiv (K := ℝ) (QR.r f)).submatrix fromFin fromFin =
       Matrix.of fun (i j : Fin nJ) =>
-        if h : i ≤ j ∧ (i : ℕ) < nI then Tensor.matrixEquiv (K := ℝ) f.qr ⟨i, h.2⟩ j else 0 := by
+        if h : i ≤ j ∧
+            (i : ℕ) < nI then (Tensor.matrixEquiv (K := ℝ) f.qr).submatrix fromFin fromFin ⟨i,
+            h.2⟩ j else 0 := by
   ext i j
   obtain ⟨hd, hm⟩ := flatIdx_div_mod i j
   simp only [QR.r, matrixEquiv_reindex, ent_ofFn, hd, hm, Matrix.of_apply, Fin.le_def]
@@ -449,7 +458,8 @@ theorem matrixEquiv_r (f : QR ℝ I J) :
 `Theory.LinearAlgebra.QR.inv_final_thin`.
 Proof: routine (`matrixEquiv_r`; `i ≤ j` iff `¬ j < castLE i`). -/
 theorem matrixEquiv_r_eq_rTop (f : QR ℝ I J) (hnm : nJ ≤ nI) :
-    Tensor.matrixEquiv (K := ℝ) (QR.r f) = rTop hnm (Tensor.matrixEquiv (K := ℝ) f.qr) := by
+    (Tensor.matrixEquiv (K := ℝ) (QR.r f)).submatrix fromFin fromFin =
+        rTop hnm ((Tensor.matrixEquiv (K := ℝ) f.qr).submatrix fromFin fromFin) := by
   rw [matrixEquiv_r]
   ext i j
   have hi : (i : ℕ) < nI := lt_of_lt_of_le i.2 hnm
@@ -463,15 +473,19 @@ theorem matrixEquiv_r_eq_rTop (f : QR ℝ I J) (hnm : nJ ≤ nI) :
 
 /-- `QR.applyQT f b` at the first `nJ` entries is `(thin Q)ᵀ b`; this holds for every `f`,
 whatever `tau` is.
-Proof: routine (`finvecEquiv_applyQT`, `matrixEquiv_q`, `Matrix.transpose_mul`: `(Q E)ᵀ b =
+Proof: routine (`linearEquivFun_applyQT`, `matrixEquiv_q`, `Matrix.transpose_mul`: `(Q E)ᵀ b =
 Eᵀ (Qᵀ b)`, and `Eᵀ` selects the entries `Fin.castLE h j`). -/
 theorem applyQT_eq_q (f : QR ℝ I J) (h : nJ ≤ nI) (b : ℝ^[I]) (j : Fin nJ) :
-    Tensor.finvecEquiv (K := ℝ) (QR.applyQT f b) (Fin.castLE h j) =
-      Matrix.mulVec (Matrix.transpose (Tensor.matrixEquiv (K := ℝ) (QR.q f)))
-        (Tensor.finvecEquiv (K := ℝ) b) j := by
-  rw [finvecEquiv_applyQT, matrixEquiv_q, Matrix.transpose_mul, ← Matrix.mulVec_mulVec]
-  generalize (qAcc (Tensor.matrixEquiv (K := ℝ) f.qr) (Tensor.finvecEquiv (K := ℝ) f.tau)
-    (min nI nJ))ᵀ *ᵥ Tensor.finvecEquiv (K := ℝ) b = w
+    Tensor.linearEquivFun (K := ℝ) (QR.applyQT f b) (fromFin (Fin.castLE h j)) =
+      Matrix.mulVec
+          (Matrix.transpose ((Tensor.matrixEquiv (K := ℝ) (QR.q f)).submatrix fromFin fromFin))
+        (Tensor.linearEquivFun (K := ℝ) b ∘ fromFin) j := by
+  rw [← Function.comp_apply (f := Tensor.linearEquivFun (K := ℝ) (QR.applyQT f b)),
+    linearEquivFun_applyQT, matrixEquiv_q, Matrix.transpose_mul, ← Matrix.mulVec_mulVec]
+  generalize
+      (qAcc ((Tensor.matrixEquiv (K := ℝ) f.qr).submatrix fromFin fromFin)
+      (Tensor.linearEquivFun (K := ℝ) f.tau ∘ fromFin)
+    (min nI nJ))ᵀ *ᵥ (Tensor.linearEquivFun (K := ℝ) b ∘ fromFin) = w
   rw [Matrix.mulVec, dotProduct, Finset.sum_eq_single (Fin.castLE h j)]
   · simp [idCols]
   · intro k _ hk
@@ -512,7 +526,7 @@ theorem subColumnSq_eq (j : ℕ) (hjm : j < m) (hjn : j < n) (a : ℝ^[m * n]) :
     simp [h, h']
 
 /-- `QR.scaleColumn` divides the entries of column `j` below the diagonal by `d`.
-Proof: routine (`LU.forAllIn'_rco_result`; invariant: the rows `j < i < i₀` of column `j` are
+Proof: routine (`forAllIn'_rco_result`; invariant: the rows `j < i < i₀` of column `j` are
 divided). -/
 theorem ent_scaleColumn (j : ℕ) (hjm : j < m) (hjn : j < n) (d : ℝ) (a : ℝ^[m * n])
     (i : Fin m) (c : Fin n) :
@@ -520,7 +534,7 @@ theorem ent_scaleColumn (j : ℕ) (hjm : j < m) (hjn : j < n) (d : ℝ) (a : ℝ
       if (c : ℕ) = j ∧ j < (i : ℕ) then ent a i c / d else ent a i c := by
   unfold QR.scaleColumn
   simp only [Id.run]
-  refine LU.forAllIn'_rco_result (j + 1) m (by omega) _ _
+  refine forAllIn'_rco_result (j + 1) m (by omega) _ _
     (fun i₀ s => ∀ (i : Fin m) (c : Fin n), ent s i c =
       if (c : ℕ) = j ∧ j < (i : ℕ) ∧ (i : ℕ) < i₀ then ent a i c / d else ent a i c)
     (fun s => ent s i c = if (c : ℕ) = j ∧ j < (i : ℕ) then ent a i c / d else ent a i c)
@@ -578,7 +592,7 @@ theorem reflectorDot_eq (j c : ℕ) (hjm : j < m) (hjn : j < n) (hcn : c < n) (a
 
 /-- `QR.reflectorUpdate` for a column `c ≠ j` subtracts `tw • vⱼ` from column `c`, with
 `vⱼ = packedVec (mat a) j`, and leaves the other columns.
-Proof: routine (`LU.forAllIn'_rco_result`; invariant: the rows `j` and `j < i < i₀` of column `c`
+Proof: routine (`forAllIn'_rco_result`; invariant: the rows `j` and `j < i < i₀` of column `c`
 are updated; column `j`, which the loop reads, is not written as `c ≠ j`). -/
 theorem ent_reflectorUpdate (j c : ℕ) (hjm : j < m) (hjn : j < n) (hcn : c < n) (hcj : c ≠ j)
     (tw : ℝ) (a : ℝ^[m * n]) (i : Fin m) (c' : Fin n) :
@@ -586,7 +600,7 @@ theorem ent_reflectorUpdate (j c : ℕ) (hjm : j < m) (hjn : j < n) (hcn : c < n
       if (c' : ℕ) = c then ent a i c' - tw * packedVec (mat a) ⟨j, hjn⟩ i else ent a i c' := by
   unfold QR.reflectorUpdate
   simp only [Id.run]
-  refine LU.forAllIn'_rco_result (j + 1) m (by omega) _ _
+  refine forAllIn'_rco_result (j + 1) m (by omega) _ _
     (fun i₀ s => ∀ (i : Fin m) (c' : Fin n), ent s i c' =
       if (c' : ℕ) = c ∧ ((i : ℕ) = j ∨ (j < (i : ℕ) ∧ (i : ℕ) < i₀)) then
         ent a i c' - tw * packedVec (mat a) ⟨j, hjn⟩ i
@@ -651,7 +665,7 @@ theorem step_beta (j : ℕ) (hjm : j < m) (hjn : j < n) (a : ℝ^[m * n]) :
 `vec`, is `Theory.LinearAlgebra.QR.qrStep`.
 Proof: routine (`subColumnSq_eq` for `s`, `step_beta` for `β`; then entry by entry: `ent_set` and
 `ent_scaleColumn` give column `j`, whose `packedVec` is `houseVec`; the loop over the columns
-`c > j` (`LU.forAllIn'_rco_result`, invariant: the columns `j < c < c₀` are updated) reads
+`c > j` (`forAllIn'_rco_result`, invariant: the columns `j < c < c₀` are updated) reads
 column `j` and column `c`, both unchanged so far, so `reflectorDot_eq` and
 `ent_reflectorUpdate` give `M[:, c] - τ (vᵀ M[:, c]) v`). -/
 theorem mat_step (j : ℕ) (hjm : j < m) (hjn : j < n) (a : ℝ^[m * n]) (tau : ℝ^[n]) :
@@ -702,7 +716,7 @@ theorem mat_step (j : ℕ) (hjm : j < m) (hjn : j < n) (a : ℝ^[m * n]) (tau : 
     · ext i c
       simp only [Id.run, bind_pure, Matrix.of_apply]
       rw [mat_apply]
-      refine LU.forAllIn'_rco_result (j + 1) n (by omega) _ _
+      refine forAllIn'_rco_result (j + 1) n (by omega) _ _
         (fun c₀ s => ∀ (i : Fin m) (c : Fin n), ent s i c =
           if j < (c : ℕ) ∧ (c : ℕ) < c₀ then
             ent a1 i c - houseTau x ⟨j, hjm⟩ * (houseVec x ⟨j, hjm⟩ ⬝ᵥ fun r => mat a r c) *
@@ -759,15 +773,15 @@ theorem mat_step (j : ℕ) (hjm : j < m) (hjn : j < n) (a : ℝ^[m * n]) (tau : 
 
 /-- The column loop `QR.stepLoop` at `ℝ`, read through `mat` and `vec`, is
 `Theory.LinearAlgebra.QR.qrLoop` over the columns `0, …, min m n - 1`.
-Proof: routine (`LU.forAllIn'_rco_mprod` for the two mutable variables, then
-`LU.forAllIn'_rco_result` with the invariant `(mat a, vec tau) = qrLoop … k` and `mat_step`). -/
+Proof: routine (`forAllIn'_rco_mprod` for the two mutable variables, then
+`forAllIn'_rco_result` with the invariant `(mat a, vec tau) = qrLoop … k` and `mat_step`). -/
 theorem stepLoop_eq (a : ℝ^[m * n]) (tau : ℝ^[n]) :
     (mat (QR.stepLoop m n a tau).1, vec (QR.stepLoop m n a tau).2) =
       qrLoop (mat a) (vec tau) (min m n) := by
   unfold QR.stepLoop
   simp only [Id.run]
-  rw [LU.forAllIn'_rco_mprod]
-  refine LU.forAllIn'_rco_result 0 (min m n) (Nat.zero_le _) _ _
+  rw [forAllIn'_rco_mprod]
+  refine forAllIn'_rco_result 0 (min m n) (Nat.zero_le _) _ _
     (fun k (s : MProd (ℝ^[m * n]) (ℝ^[n])) => (mat s.fst, vec s.snd) = qrLoop (mat a) (vec tau) k)
     (fun s : MProd (ℝ^[m * n]) (ℝ^[n]) =>
       (mat s.fst, vec s.snd) = qrLoop (mat a) (vec tau) (min m n)) rfl ?_ fun s hs => hs
@@ -790,14 +804,15 @@ theorem vec_zero {n : ℕ} : vec (0 : ℝ^[n]) = 0 := by
   funext i
   exact (Tensor.getElem_eq_get (0 : ℝ^[n]) i).symm.trans (Tensor.getElem_zero _)
 
-/-- `QR.factor A` at `ℝ`, read through `matrixEquiv` and `finvecEquiv`, is the result of
+/-- `QR.factor A` at `ℝ`, read through `matrixEquiv` and `linearEquivFun`, is the result of
 `Theory.LinearAlgebra.QR.qrLoop` from `matrixEquiv A` and `τ = 0` over the columns
 `0, …, min nI nJ - 1`.
 Proof: routine (`stepLoop_eq` on the flat copy, `mat_reindex`, `vec_zero`, and
-`matrixEquiv_reindex`, `LU.finvecEquiv_reindex` for the results). -/
+`matrixEquiv_reindex`, `LU.linearEquivFun_reindex` for the results). -/
 theorem factor_eq_qrLoop (A : ℝ^[I, J]) :
-    (Tensor.matrixEquiv (K := ℝ) (QR.factor A).qr, Tensor.finvecEquiv (K := ℝ) (QR.factor A).tau) =
-      qrLoop (Tensor.matrixEquiv (K := ℝ) A) 0 (min nI nJ) := by
+    ((Tensor.matrixEquiv (K := ℝ) (QR.factor A).qr).submatrix fromFin fromFin,
+        (Tensor.linearEquivFun (K := ℝ) (QR.factor A).tau ∘ fromFin)) =
+      qrLoop ((Tensor.matrixEquiv (K := ℝ) A).submatrix fromFin fromFin) 0 (min nI nJ) := by
   have h := stepLoop_eq (A.reindex (J := Fin (nI * nJ))) 0
   rw [mat_reindex, vec_zero] at h
   rw [← h]
@@ -809,7 +824,7 @@ theorem factor_eq_qrLoop (A : ℝ^[I, J]) :
   · ext i j
     exact matrixEquiv_reindex (I := I) (J := J) a i j
   · funext k
-    exact LU.finvecEquiv_reindex (I := J) t k
+    exact LU.linearEquivFun_reindex (I := J) t k
 
 /-- The invariant of `Theory.LinearAlgebra.QR` holds for `QR.factor A` after all `min nI nJ`
 columns, for every shape (wide included): `A = Q * rPart …` with `Q` the product of the
@@ -817,9 +832,9 @@ reflectors of `f.qr`, `f.tau`, each reflector orthogonal (`τ j = 0` or `τ j v�
 `τ j = 0` for `j ≥ min nI nJ`.
 Proof: routine (`factor_eq_qrLoop`, `Theory.LinearAlgebra.QR.qrLoop_inv`). -/
 theorem factor_inv (A : ℝ^[I, J]) :
-    Inv (Tensor.matrixEquiv (K := ℝ) A) (min nI nJ)
-      (Tensor.matrixEquiv (K := ℝ) (QR.factor A).qr)
-      (Tensor.finvecEquiv (K := ℝ) (QR.factor A).tau) := by
+    Inv ((Tensor.matrixEquiv (K := ℝ) A).submatrix fromFin fromFin) (min nI nJ)
+      ((Tensor.matrixEquiv (K := ℝ) (QR.factor A).qr).submatrix fromFin fromFin)
+      (Tensor.linearEquivFun (K := ℝ) (QR.factor A).tau ∘ fromFin) := by
   obtain ⟨h1, h2⟩ := Prod.ext_iff.mp (factor_eq_qrLoop A)
   dsimp only at h1 h2
   rw [h1, h2]
@@ -830,11 +845,14 @@ theorem factor_inv (A : ℝ^[I, J]) :
 Proof: routine (`factor_inv`, then `Theory.LinearAlgebra.QR.inv_final_thin` with
 `matrixEquiv_q` and `matrixEquiv_r_eq_rTop`). -/
 theorem factor_spec (A : ℝ^[I, J]) (h : nJ ≤ nI) :
-    Tensor.matrixEquiv (K := ℝ) (QR.q (QR.factor A)) *
-        Tensor.matrixEquiv (K := ℝ) (QR.r (QR.factor A)) = Tensor.matrixEquiv (K := ℝ) A ∧
-      Matrix.transpose (Tensor.matrixEquiv (K := ℝ) (QR.q (QR.factor A))) *
-        Tensor.matrixEquiv (K := ℝ) (QR.q (QR.factor A)) = 1 ∧
-      (Tensor.matrixEquiv (K := ℝ) (QR.r (QR.factor A))).IsUpperTriangular := by
+    (Tensor.matrixEquiv (K := ℝ) (QR.q (QR.factor A))).submatrix fromFin fromFin *
+        (Tensor.matrixEquiv (K := ℝ) (QR.r (QR.factor A))).submatrix fromFin fromFin =
+            (Tensor.matrixEquiv (K := ℝ) A).submatrix fromFin fromFin ∧
+      Matrix.transpose
+          ((Tensor.matrixEquiv (K := ℝ) (QR.q (QR.factor A))).submatrix fromFin fromFin) *
+        (Tensor.matrixEquiv (K := ℝ) (QR.q (QR.factor A))).submatrix fromFin fromFin = 1 ∧
+      ((Tensor.matrixEquiv (K := ℝ) (QR.r (QR.factor A))).submatrix fromFin
+          fromFin).IsUpperTriangular := by
   rw [matrixEquiv_q, matrixEquiv_r_eq_rTop _ h]
   exact inv_final_thin h (factor_inv A)
 
@@ -845,32 +863,32 @@ section Orthogonal
 variable {I J : Type} {nI nJ : ℕ} [IndexType I nI] [IndexType J nJ]
 
 /-- The implicit `Q` of `QR.factor A` is orthogonal: `Qᵀ Q = 1` and `Q Qᵀ = 1`, with
-`Q = qAcc (matrixEquiv (factor A).qr) (finvecEquiv (factor A).tau) (min nI nJ)`. Wide included.
+`Q = qAcc (matrixEquiv (factor A).qr) (linearEquivFun (factor A).tau) (min nI nJ)`. Wide included.
 Proof: routine (`factor_inv`, `Theory.LinearAlgebra.QR.qAcc_orthogonal`). -/
 theorem qAcc_factor_orthogonal (A : ℝ^[I, J]) :
-    (qAcc (Tensor.matrixEquiv (K := ℝ) (QR.factor A).qr)
-        (Tensor.finvecEquiv (K := ℝ) (QR.factor A).tau) (min nI nJ))ᵀ *
-      qAcc (Tensor.matrixEquiv (K := ℝ) (QR.factor A).qr)
-        (Tensor.finvecEquiv (K := ℝ) (QR.factor A).tau) (min nI nJ) = 1 ∧
-    qAcc (Tensor.matrixEquiv (K := ℝ) (QR.factor A).qr)
-        (Tensor.finvecEquiv (K := ℝ) (QR.factor A).tau) (min nI nJ) *
-      (qAcc (Tensor.matrixEquiv (K := ℝ) (QR.factor A).qr)
-        (Tensor.finvecEquiv (K := ℝ) (QR.factor A).tau) (min nI nJ))ᵀ = 1 :=
+    (qAcc ((Tensor.matrixEquiv (K := ℝ) (QR.factor A).qr).submatrix fromFin fromFin)
+        (Tensor.linearEquivFun (K := ℝ) (QR.factor A).tau ∘ fromFin) (min nI nJ))ᵀ *
+      qAcc ((Tensor.matrixEquiv (K := ℝ) (QR.factor A).qr).submatrix fromFin fromFin)
+        (Tensor.linearEquivFun (K := ℝ) (QR.factor A).tau ∘ fromFin) (min nI nJ) = 1 ∧
+    qAcc ((Tensor.matrixEquiv (K := ℝ) (QR.factor A).qr).submatrix fromFin fromFin)
+        (Tensor.linearEquivFun (K := ℝ) (QR.factor A).tau ∘ fromFin) (min nI nJ) *
+      (qAcc ((Tensor.matrixEquiv (K := ℝ) (QR.factor A).qr).submatrix fromFin fromFin)
+        (Tensor.linearEquivFun (K := ℝ) (QR.factor A).tau ∘ fromFin) (min nI nJ))ᵀ = 1 :=
   qAcc_orthogonal _ _ _ (factor_inv A).2.1
 
 /-- `applyQ` and `applyQT` are inverse to each other for the factorization `QR.factor A`, for
 every shape.
-Proof: routine (`finvecEquiv_applyQ`, `finvecEquiv_applyQT`, `qAcc_factor_orthogonal`,
-injectivity of `finvecEquiv`). -/
+Proof: routine (`linearEquivFun_applyQ`, `linearEquivFun_applyQT`, `qAcc_factor_orthogonal`,
+injectivity of `linearEquivFun`). -/
 theorem applyQ_applyQT (A : ℝ^[I, J]) (b : ℝ^[I]) :
     QR.applyQ (QR.factor A) (QR.applyQT (QR.factor A) b) = b ∧
       QR.applyQT (QR.factor A) (QR.applyQ (QR.factor A) b) = b := by
   obtain ⟨h1, h2⟩ := qAcc_factor_orthogonal A
   constructor
-  · apply (Tensor.finvecEquiv (K := ℝ)).injective
-    rw [finvecEquiv_applyQ, finvecEquiv_applyQT, Matrix.mulVec_mulVec, h2, Matrix.one_mulVec]
-  · apply (Tensor.finvecEquiv (K := ℝ)).injective
-    rw [finvecEquiv_applyQT, finvecEquiv_applyQ, Matrix.mulVec_mulVec, h1, Matrix.one_mulVec]
+  · apply eq_of_linearEquivFun_comp_fromFin
+    rw [linearEquivFun_applyQ, linearEquivFun_applyQT, Matrix.mulVec_mulVec, h2, Matrix.one_mulVec]
+  · apply eq_of_linearEquivFun_comp_fromFin
+    rw [linearEquivFun_applyQT, linearEquivFun_applyQ, Matrix.mulVec_mulVec, h1, Matrix.one_mulVec]
 
 /-- `applyQT` for the factorization `QR.factor A` preserves the Euclidean norm, for every shape.
 Proof: routine (`norm_sq_eq_dotProduct`; `(Qᵀ x) ⬝ᵥ (Qᵀ x) = x ⬝ᵥ (Q (Qᵀ x)) = x ⬝ᵥ x` by
@@ -879,8 +897,8 @@ theorem applyQT_norm (A : ℝ^[I, J]) (b : ℝ^[I]) :
     ‖QR.applyQT (QR.factor A) b‖ = ‖b‖ := by
   obtain ⟨-, h2⟩ := qAcc_factor_orthogonal A
   have h : ‖QR.applyQT (QR.factor A) b‖ ^ 2 = ‖b‖ ^ 2 := by
-    rw [norm_sq_eq_dotProduct, norm_sq_eq_dotProduct, finvecEquiv_applyQT]
-    generalize hx : Tensor.finvecEquiv (K := ℝ) b = x
+    rw [norm_sq_eq_dotProduct, norm_sq_eq_dotProduct, linearEquivFun_applyQT]
+    generalize hx : (Tensor.linearEquivFun (K := ℝ) b ∘ fromFin) = x
     rw [Matrix.dotProduct_mulVec, Matrix.vecMul_transpose]
     rw [Matrix.mulVec_mulVec, h2, Matrix.one_mulVec]
   exact (sq_eq_sq₀ (norm_nonneg _) (norm_nonneg _)).mp h

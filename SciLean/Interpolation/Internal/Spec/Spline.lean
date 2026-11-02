@@ -49,7 +49,8 @@ theorem nodeN_eq (xs : ℝ^[n]) {i : ℕ} (h : i < n) : nodeN xs i = Nodes xs �
 
 /-- `valN` reads the value `yᵢ` for `i < n`. Proof: routine. -/
 theorem valN_eq (ys : (ℝ^[J])^[n]) {i : ℕ} (h : i < n) : valN ys i = ys[(⟨i, h⟩ : Fin n)] := by
-  simp [valN, h, Tensor.getElem_eq_get]
+  simp only [valN, h, ↓reduceDIte]
+  rfl
 
 /-- The spacing `hᵢ = xᵢ₊₁ − xᵢ` of `Nodes xs`. Proof: routine. -/
 theorem spacing_eq (xs : ℝ^[n]) {i : ℕ} (h : i + 1 < n) :
@@ -83,7 +84,8 @@ theorem splineMomentEq_of_nat (xs : ℝ^[n]) (ys Mt : (ℝ^[J])^[n])
 /-- `valN` of a tensor built by `Tensor.ofFn`. Proof: routine. -/
 theorem valN_ofFn {m : ℕ} (f : Fin m → ℝ^[J]) {j : ℕ} (hj : j < m) [Inhabited (ℝ^[J])] :
     valN (Tensor.ofFn f) j = f ⟨j, hj⟩ := by
-  simp [valN, hj, ← Tensor.getElem_eq_get]
+  simp only [valN, hj, ↓reduceDIte]
+  exact Tensor.getElem_ofFn f _
 
 /-- `valN` is the entry for an in-range index. Proof: routine. -/
 theorem getElem_eq_valN {m : ℕ} (z : (ℝ^[J])^[m]) (j : ℕ) (h : j < m) :
@@ -587,8 +589,8 @@ theorem clamped_error_of_slopes {n : ℕ} (xs : ℝ^[n]) (hx : StrictMono (Nodes
         (Impl.Interp.interp1D (.cubicSpline (.clamped d0 dn)) xs (sample f xs)) x‖ ≤
       5 / 384 * meshSize xs ^ 4 * M := by
   have hmom := splineMoments_clamped_eq xs (sample f xs) d0 dn hx hn
-  have hy : (fun i => (sample f xs)[i]) = f ∘ Nodes xs := funext fun i => by
-    simp [sample, Tensor.getElem_ofFn, Nodes]
+  have hy : (fun i => (sample f xs)[i]) = f ∘ Nodes xs := funext fun i =>
+    Tensor.getElem_ofFn _ _
   rw [hy] at hmom
   rw [eval_cubicSpline_eq_splineEval _ xs (sample f xs) hx hn x, hy]
   subst hd0 hdn

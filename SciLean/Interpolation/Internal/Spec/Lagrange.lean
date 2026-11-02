@@ -26,24 +26,8 @@ namespace SciLean.Spec.Interp
 
 open NumLean SciLean.Interp SciLean.Impl.Interp SciLean.Impl.LinearAlgebra
 open SciLean.Spec.LinearAlgebra
-open SciLean.Spec.LinearAlgebra.LU (forAllIn'_rco_result)
 
 variable {J : Type} {nJ : ℕ} [IndexType J nJ] {n : ℕ}
-
-/-- `forAllIn'_rco_result` for a loop whose state is two mutable variables (an `MProd`;
-`for_all_fast`
-then uses its own `ForAllIn'` instance, which is the same fold).
-Proof: routine (both instances are `rcoNatEntries` folds). -/
-theorem forAllIn'_rco_result₂ {β γ : Type} (lo hi : ℕ) (hle : lo ≤ hi) (init : MProd β γ)
-    (f : (a : ℕ) → a ∈ (lo...hi : Std.Rco ℕ) → MProd β γ → MProd β γ)
-    (P : ℕ → MProd β γ → Prop) (Q : MProd β γ → Prop) (h0 : P lo init)
-    (hstep : ∀ k (hk : k ∈ (lo...hi : Std.Rco ℕ)) s, P k s → P (k + 1) (f k hk s))
-    (hQ : ∀ s, P hi s → Q s) :
-    Q (Meta.ForAll.ForAllIn'.forAllIn' (lo...hi : Std.Rco ℕ) init f) := by
-  have h := forAllIn'_rco_result lo hi hle init f P Q h0 hstep hQ
-  rw [(Meta.ForAll.instLawfulForAllIn'RcoNat (β := MProd β γ)).forAllIn'_eq_foldl] at h
-  rw [(Meta.ForAll.instLawfulForAllIn'RcoNatMProd2 (β := β) (γ := γ)).forAllIn'_eq_foldl]
-  exact h
 
 /-- The barycentric weights are Mathlib's nodal weights `∏_{k≠i} (xᵢ − xₖ)⁻¹` (no common factor).
 Proof: routine (loop invariant: the product over the first `k` nodes other than `i`). -/
@@ -186,6 +170,7 @@ theorem Interp1D.eval_lagrange (xs : ℝ^[n]) (ys : (ℝ^[J])^[n])
       have hu : (Finset.univ : Finset (Fin 1)) = {0} := Finset.univ_unique
       rw [hu, Lagrange.interpolate_singleton]
       simp [Impl.Interp.firstValue, Impl.Interp.interp1D, Tensor.getElem_eq_get]
+      rfl
   · have hn' : (Finset.univ : Finset (Fin n)).Nonempty := ⟨⟨0, by omega⟩, Finset.mem_univ _⟩
     have he : Impl.Interp.Interp1D.eval (Impl.Interp.interp1D .lagrange xs ys) x =
         Bary.evalWith xs ys (Bary.weights xs) x := by
@@ -197,6 +182,7 @@ theorem Interp1D.eval_lagrange (xs : ℝ^[n]) (ys : (ℝ^[J])^[n])
     · obtain ⟨i, rfl⟩ := hnode
       rw [evalWith_node xs ys _ hx i]
       have := Lagrange.eval_interpolate_at_node (fun k => ys[k][j]) hinj (Finset.mem_univ i)
+      change ys[i].get j = _
       simpa [Nodes, Tensor.getElem_eq_get] using this.symm
     · replace hnode : ∀ i : Fin n, xs.get i ≠ x := fun i hi => hnode ⟨i, hi⟩
       rw [evalWith_not_node xs ys _ x hnode j,

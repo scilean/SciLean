@@ -53,8 +53,7 @@ namespace SciLean.Spec.LinearAlgebra.Schur
 open NumLean SciLean.Impl.LinearAlgebra SciLean.Theory.LinearAlgebra.QR
   SciLean.Theory.LinearAlgebra.Householder Matrix
 open SciLean.Spec.LinearAlgebra.QR (ent mat vec get_flatIdx ent_set mat_apply)
-open SciLean.Spec.LinearAlgebra.Hessenberg (vecOn mat_reflectRows mat_reflectCols
-  forAllIn'_rco_result₃)
+open SciLean.Spec.LinearAlgebra.Hessenberg (vecOn mat_reflectRows mat_reflectCols)
 open SciLean.Theory.LinearAlgebra.Schur (rotAt rotAt_transpose_mul_apply mul_rotAt_apply
   scaledNorm givensT blockDisc lanv2T bulgeVec chaseT bulgeT chaseLoop francisStepT
   chaseLoop_of_le QRState negligibleT subNegl deflSearch deflationIndexT scanT finishBlockT
@@ -82,13 +81,13 @@ theorem scaledNorm_real (x y : ℝ) (hm : 0 < max |x| |y|) :
 /-! ### Rotations -/
 
 /-- `rotateRows` at `ℝ` is `Gᵀ a` for `G = rotAt n i cs sn`, for every `cs`, `sn`, `a`.
-Proof: routine (`LU.forAllIn'_rco_result` over the columns; invariant: the columns `< c₀` are
+Proof: routine (`forAllIn'_rco_result` over the columns; invariant: the columns `< c₀` are
 those of `Gᵀ a`; `rotAt_transpose_mul_apply`). -/
 theorem mat_rotateRows (i : ℕ) (hi : i + 1 < n) (cs sn : ℝ) (a : ℝ^[n * n]) :
     mat (Schur.rotateRows n i hi cs sn a) = (rotAt n i cs sn)ᵀ * mat a := by
   unfold Schur.rotateRows
   simp only [Id.run, bind_pure]
-  refine LU.forAllIn'_rco_result 0 n (Nat.zero_le _) _ _
+  refine forAllIn'_rco_result 0 n (Nat.zero_le _) _ _
     (fun c₀ s => ∀ (r c : Fin n), ent s r c =
        if (c : ℕ) < c₀ then ((rotAt n i cs sn)ᵀ * mat a) r c else ent a r c)
     (fun s => mat s = (rotAt n i cs sn)ᵀ * mat a) ?_ ?_ ?_
@@ -126,7 +125,7 @@ theorem mat_rotateCols (i : ℕ) (hi : i + 1 < n) (cs sn : ℝ) (a : ℝ^[n * n]
     mat (Schur.rotateCols n i hi cs sn a) = mat a * rotAt n i cs sn := by
   unfold Schur.rotateCols
   simp only [Id.run, bind_pure]
-  refine LU.forAllIn'_rco_result 0 n (Nat.zero_le _) _ _
+  refine forAllIn'_rco_result 0 n (Nat.zero_le _) _ _
     (fun r₀ s => ∀ (r c : Fin n), ent s r c =
        if (r : ℕ) < r₀ then (mat a * rotAt n i cs sn) r c else ent a r c)
     (fun s => mat s = mat a * rotAt n i cs sn) ?_ ?_ ?_
@@ -246,14 +245,14 @@ theorem vec_set (v : ℝ^[n]) (j : Fin n) (x : ℝ) (i : Fin n) :
   · simp [h, LU.get_set_of_ne _ _ (Ne.symm h)]
 
 /-- `setBulge` writes `β` at row `k` and `0` at the rows `k < i < k + r` of column `j`.
-Proof: routine (`ent_set`; `LU.forAllIn'_rco_result` over the zeros). -/
+Proof: routine (`ent_set`; `forAllIn'_rco_result` over the zeros). -/
 theorem mat_setBulge (j k r : ℕ) (h : j < n ∧ k < k + r ∧ k + r ≤ n) (β : ℝ) (t : ℝ^[n * n]) :
     mat (Schur.setBulge n j k r h β t) = Matrix.of fun (i c : Fin n) =>
       if (c : ℕ) = j ∧ k ≤ (i : ℕ) ∧ (i : ℕ) < k + r then (if (i : ℕ) = k then β else 0)
       else mat t i c := by
   unfold Schur.setBulge
   simp only [Id.run]
-  refine LU.forAllIn'_rco_result (k + 1) (k + r) (by omega) _ _
+  refine forAllIn'_rco_result (k + 1) (k + r) (by omega) _ _
     (fun i₀ s => ∀ (i c : Fin n), ent s i c =
       if (c : ℕ) = j ∧ k ≤ (i : ℕ) ∧ (i : ℕ) < i₀ then (if (i : ℕ) = k then β else 0)
       else ent t i c)
@@ -489,13 +488,13 @@ theorem entT_mat (t : ℝ^[n * n]) {i j : ℕ} (hi : i < n) (hj : j < n) :
   simp [SciLean.Theory.LinearAlgebra.Schur.ent, hi, hj, mat_apply]
 
 /-- `deflationIndex` at `ℝ` is `deflationIndexT` (forgetting the bound proofs).
-Proof: routine (`LU.forAllIn'_rco_result` over the passes `j`; invariant: the found value is
+Proof: routine (`forAllIn'_rco_result` over the passes `j`; invariant: the found value is
 `deflSearch … j`; `negligible_real`). -/
 theorem deflationIndex_real (tol : ℝ) (t : ℝ^[n * n]) (lo hi : ℕ) (hhi : hi ≤ n) :
     (Schur.deflationIndex n tol t lo hi hhi).map Subtype.val = deflationIndexT tol (mat t) lo hi := by
   unfold Schur.deflationIndex deflationIndexT
   simp only [Id.run]
-  refine LU.forAllIn'_rco_result 0 (hi - lo - 1) (Nat.zero_le _) _ _
+  refine forAllIn'_rco_result 0 (hi - lo - 1) (Nat.zero_le _) _ _
     (fun j (f : Option {i : ℕ // lo ≤ i ∧ i + 2 ≤ hi}) =>
       f.map Subtype.val = deflSearch tol (mat t) hi j)
     (fun (f : Option {i : ℕ // lo ≤ i ∧ i + 2 ≤ hi}) =>
@@ -643,7 +642,6 @@ namespace SciLean.Spec.LinearAlgebra.Schur
 open NumLean SciLean.Impl.LinearAlgebra
 open SciLean.Spec.LinearAlgebra.QR (ent mat vec get_flatIdx ent_set mat_apply)
 open SciLean.Theory.LinearAlgebra.Schur (blockEigs secondRow)
-open SciLean.Spec.LinearAlgebra.Hessenberg (forAllIn'_rco_result₃)
 
 variable {n : ℕ}
 
@@ -902,14 +900,16 @@ variable {I : Type} {nI : ℕ} [IndexType I nI]
 Proof: routine (`Hessenberg.reduce_eq` for the start, `QR.mat_reindex`, `Hessenberg.mat_identity`;
 `Schur.iterate_real`; `QR.matrixEquiv_reindex` for the results). -/
 theorem matrixEquiv_schur (A : ℝ^[I, I]) (cfg : Config ℝ) :
-    Tensor.matrixEquiv (K := ℝ) (Impl.LinearAlgebra.schur A cfg).q =
-        (schurT (Tensor.matrixEquiv (K := ℝ) A) cfg.tol cfg.maxIter).Q ∧
-      Tensor.matrixEquiv (K := ℝ) (Impl.LinearAlgebra.schur A cfg).t =
-        (schurT (Tensor.matrixEquiv (K := ℝ) A) cfg.tol cfg.maxIter).T ∧
+    (Tensor.matrixEquiv (K := ℝ) (Impl.LinearAlgebra.schur A cfg).q).submatrix fromFin fromFin =
+        (schurT ((Tensor.matrixEquiv (K := ℝ) A).submatrix fromFin fromFin) cfg.tol cfg.maxIter).Q ∧
+      (Tensor.matrixEquiv (K := ℝ) (Impl.LinearAlgebra.schur A cfg).t).submatrix fromFin fromFin =
+        (schurT ((Tensor.matrixEquiv (K := ℝ) A).submatrix fromFin fromFin) cfg.tol cfg.maxIter).T ∧
       ((Impl.LinearAlgebra.schur A cfg).status = .converged ↔
-        (schurT (Tensor.matrixEquiv (K := ℝ) A) cfg.tol cfg.maxIter).conv = true) ∧
+        (schurT ((Tensor.matrixEquiv (K := ℝ) A).submatrix fromFin fromFin) cfg.tol
+            cfg.maxIter).conv = true) ∧
       (Impl.LinearAlgebra.schur A cfg).iterations =
-        (schurT (Tensor.matrixEquiv (K := ℝ) A) cfg.tol cfg.maxIter).its := by
+        (schurT ((Tensor.matrixEquiv (K := ℝ) A).submatrix fromFin fromFin) cfg.tol
+            cfg.maxIter).its := by
   have hred := Hessenberg.reduce_eq (A.reindex (J := Fin (nI * nI))) (Hessenberg.identity nI) 0
   rw [QR.mat_reindex, Hessenberg.mat_identity] at hred
   unfold Impl.LinearAlgebra.schur
@@ -921,7 +921,8 @@ theorem matrixEquiv_schur (A : ℝ^[I, I]) (cfg : Config ℝ) :
   dsimp only at h1 h2
   have hit := Schur.iterate_real cfg.tol (Schur.maxIters nI cfg.maxIter) h q
   generalize Schur.iterate nI cfg.tol (Schur.maxIters nI cfg.maxIter) h q = s at hit ⊢
-  have hS : Schur.stateT s = schurT (Tensor.matrixEquiv (K := ℝ) A) cfg.tol cfg.maxIter := by
+  have hS : Schur.stateT s =
+      schurT ((Tensor.matrixEquiv (K := ℝ) A).submatrix fromFin fromFin) cfg.tol cfg.maxIter := by
     rw [hit, h1, h2]
     rfl
   rw [← hS]
@@ -939,19 +940,24 @@ Proof: routine (`matrixEquiv_schur`: the Impl iteration is the Theory recurrence
 `Theory.LinearAlgebra.Schur.schurT_structure` and `schurT_backward`). -/
 theorem schur_spec (A : ℝ^[I, I]) (cfg : Config ℝ) (s : SciLean.LinearAlgebra.Schur ℝ I)
     (hs : Impl.LinearAlgebra.schur A cfg = s) :
-    Tensor.matrixEquiv (K := ℝ) s.q ∈ Matrix.orthogonalGroup (Fin nI) ℝ ∧
-      IsUpperHessenberg (Tensor.matrixEquiv (K := ℝ) s.t) ∧
-      (∑ i, ∑ j, (Matrix.transpose (Tensor.matrixEquiv (K := ℝ) s.q) *
-            Tensor.matrixEquiv (K := ℝ) A * Tensor.matrixEquiv (K := ℝ) s.q -
-          Tensor.matrixEquiv (K := ℝ) s.t) i j ^ 2 ≤
-        2 * (nI : ℝ) ^ 2 * cfg.tol ^ 2 * ∑ i, ∑ j, Tensor.matrixEquiv (K := ℝ) A i j ^ 2) ∧
-      (s.status = .converged → IsQuasiUpperTriangular (Tensor.matrixEquiv (K := ℝ) s.t)) := by
+    (Tensor.matrixEquiv (K := ℝ) s.q).submatrix fromFin fromFin ∈ Matrix.orthogonalGroup (Fin nI)
+        ℝ ∧
+      IsUpperHessenberg ((Tensor.matrixEquiv (K := ℝ) s.t).submatrix fromFin fromFin) ∧
+      (∑ i, ∑ j, (Matrix.transpose ((Tensor.matrixEquiv (K := ℝ) s.q).submatrix fromFin fromFin) *
+            (Tensor.matrixEquiv (K := ℝ) A).submatrix fromFin fromFin *
+                (Tensor.matrixEquiv (K := ℝ) s.q).submatrix fromFin fromFin -
+          (Tensor.matrixEquiv (K := ℝ) s.t).submatrix fromFin fromFin) i j ^ 2 ≤
+        2 * (nI : ℝ) ^ 2 * cfg.tol ^ 2 * ∑ i, ∑ j,
+            (Tensor.matrixEquiv (K := ℝ) A).submatrix fromFin fromFin i j ^ 2) ∧
+      (s.status = .converged →
+          IsQuasiUpperTriangular ((Tensor.matrixEquiv (K := ℝ) s.t).submatrix fromFin fromFin)) :=
+          by
   subst hs
   obtain ⟨hq, ht, hc, -⟩ := matrixEquiv_schur A cfg
   obtain ⟨h1, h2, h3⟩ := Theory.LinearAlgebra.Schur.schurT_structure
-    (Tensor.matrixEquiv (K := ℝ) A) cfg.tol cfg.maxIter
+    ((Tensor.matrixEquiv (K := ℝ) A).submatrix fromFin fromFin) cfg.tol cfg.maxIter
   have hb := Theory.LinearAlgebra.Schur.schurT_backward
-    (Tensor.matrixEquiv (K := ℝ) A) cfg.tol cfg.maxIter
+    ((Tensor.matrixEquiv (K := ℝ) A).submatrix fromFin fromFin) cfg.tol cfg.maxIter
   rw [hq, ht]
   exact ⟨h1, h2, hb, fun hconv => h3 (hc.mp hconv)⟩
 
@@ -961,35 +967,38 @@ Proof: routine (`matrixEquiv_schur`, `Theory.LinearAlgebra.Schur.schurT_exact`).
 theorem schur_spec_exact (A : ℝ^[I, I]) (cfg : Config ℝ)
     (s : SciLean.LinearAlgebra.Schur ℝ I) (hs : Impl.LinearAlgebra.schur A cfg = s)
     (htol : cfg.tol ≤ 0) :
-    Tensor.matrixEquiv (K := ℝ) A =
-      Tensor.matrixEquiv (K := ℝ) s.q * Tensor.matrixEquiv (K := ℝ) s.t *
-        Matrix.transpose (Tensor.matrixEquiv (K := ℝ) s.q) := by
+    (Tensor.matrixEquiv (K := ℝ) A).submatrix fromFin fromFin =
+      (Tensor.matrixEquiv (K := ℝ) s.q).submatrix fromFin fromFin *
+          (Tensor.matrixEquiv (K := ℝ) s.t).submatrix fromFin fromFin *
+        Matrix.transpose ((Tensor.matrixEquiv (K := ℝ) s.q).submatrix fromFin fromFin) := by
   subst hs
   obtain ⟨hq, ht, -, -⟩ := matrixEquiv_schur A cfg
   rw [hq, ht]
-  exact Theory.LinearAlgebra.Schur.schurT_exact (Tensor.matrixEquiv (K := ℝ) A) cfg.tol cfg.maxIter
+  exact Theory.LinearAlgebra.Schur.schurT_exact
+      ((Tensor.matrixEquiv (K := ℝ) A).submatrix fromFin fromFin) cfg.tol cfg.maxIter
     htol
 
 /-- `Schur.eigenvalues` at `ℝ` is the block reading: entry `i` of `(re, im)`, as a complex number, is
 `blockEigs (matrixEquiv s.t) i`, for every `s`.
 Proof: routine (`Schur.eigenvaluesFlat_spec` on the flat copy of `s.t`, `QR.mat_reindex`,
-`LU.finvecEquiv_reindex`). -/
+`LU.linearEquivFun_reindex`). -/
 theorem eigenvalues_eq (s : SciLean.LinearAlgebra.Schur ℝ I) (i : Fin nI) :
-    (⟨Tensor.finvecEquiv (K := ℝ) (Impl.LinearAlgebra.Schur.eigenvalues s).1 i,
-        Tensor.finvecEquiv (K := ℝ) (Impl.LinearAlgebra.Schur.eigenvalues s).2 i⟩ : ℂ) =
-      blockEigs (Tensor.matrixEquiv (K := ℝ) s.t) i := by
+    (⟨Tensor.linearEquivFun (K := ℝ) (Impl.LinearAlgebra.Schur.eigenvalues s).1 (fromFin i),
+        Tensor.linearEquivFun (K := ℝ) (Impl.LinearAlgebra.Schur.eigenvalues s).2 (fromFin i)⟩ :
+            ℂ) =
+      blockEigs ((Tensor.matrixEquiv (K := ℝ) s.t).submatrix fromFin fromFin) i := by
   have h := Schur.eigenvaluesFlat_spec (s.t.reindex (J := Fin (nI * nI))) i
   rw [QR.mat_reindex] at h
   unfold Impl.LinearAlgebra.Schur.eigenvalues
   dsimp only
   refine Complex.ext ?_ ?_
-  · show Tensor.finvecEquiv (K := ℝ) ((Impl.LinearAlgebra.Schur.eigenvaluesFlat nI
-      (s.t.reindex (J := Fin (nI * nI)))).1.reindex (J := I)) i = _
-    rw [LU.finvecEquiv_reindex]
+  · show Tensor.linearEquivFun (K := ℝ) ((Impl.LinearAlgebra.Schur.eigenvaluesFlat nI
+      (s.t.reindex (J := Fin (nI * nI)))).1.reindex (J := I)) (fromFin i) = _
+    rw [LU.linearEquivFun_reindex]
     exact h.1
-  · show Tensor.finvecEquiv (K := ℝ) ((Impl.LinearAlgebra.Schur.eigenvaluesFlat nI
-      (s.t.reindex (J := Fin (nI * nI)))).2.reindex (J := I)) i = _
-    rw [LU.finvecEquiv_reindex]
+  · show Tensor.linearEquivFun (K := ℝ) ((Impl.LinearAlgebra.Schur.eigenvaluesFlat nI
+      (s.t.reindex (J := Fin (nI * nI)))).2.reindex (J := I)) (fromFin i) = _
+    rw [LU.linearEquivFun_reindex]
     exact h.2
 
 /-- The eigenvalues read by `Schur.eigenvalues` are those of `A` with multiplicity: with
@@ -1001,14 +1010,16 @@ characteristic polynomial, `charpoly_eq_of_orthogonal_conj`; `T` is quasi-upper-
 theorem schur_eigenvalues (A : ℝ^[I, I]) (cfg : Config ℝ)
     (s : SciLean.LinearAlgebra.Schur ℝ I) (hs : Impl.LinearAlgebra.schur A cfg = s)
     (htol : cfg.tol ≤ 0) (hc : s.status = .converged) :
-    (Tensor.matrixEquiv (K := ℝ) A).charpoly.map (algebraMap ℝ ℂ) =
-      ∏ i, (Polynomial.X - Polynomial.C (⟨Tensor.finvecEquiv (K := ℝ)
-        (Impl.LinearAlgebra.Schur.eigenvalues s).1 i,
-        Tensor.finvecEquiv (K := ℝ) (Impl.LinearAlgebra.Schur.eigenvalues s).2 i⟩ : ℂ)) := by
+    ((Tensor.matrixEquiv (K := ℝ) A).submatrix fromFin fromFin).charpoly.map (algebraMap ℝ ℂ) =
+      ∏ i, (Polynomial.X - Polynomial.C (⟨Tensor.linearEquivFun (K := ℝ)
+        (Impl.LinearAlgebra.Schur.eigenvalues s).1 (fromFin i),
+        Tensor.linearEquivFun (K := ℝ) (Impl.LinearAlgebra.Schur.eigenvalues s).2 (fromFin i)⟩ :
+            ℂ)) := by
   obtain ⟨hq, -, -, hquasi⟩ := schur_spec A cfg s hs
   have hex := schur_spec_exact A cfg s hs htol
-  have hcp : (Tensor.matrixEquiv (K := ℝ) A).charpoly =
-      (Tensor.matrixEquiv (K := ℝ) s.t).charpoly := charpoly_eq_of_orthogonal_conj hq hex
+  have hcp : ((Tensor.matrixEquiv (K := ℝ) A).submatrix fromFin fromFin).charpoly =
+      ((Tensor.matrixEquiv (K := ℝ) s.t).submatrix fromFin fromFin).charpoly :=
+          charpoly_eq_of_orthogonal_conj hq hex
   rw [hcp, charpoly_map_eq_prod_blockEigs (hquasi hc)]
   refine Finset.prod_congr rfl fun i _ => ?_
   rw [eigenvalues_eq s i]

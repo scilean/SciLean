@@ -1,5 +1,6 @@
 module
 
+public import SciLean.Internal.Spec.Loop
 public import SciLean.ODE.Internal.Impl.Step
 public import SciLean.ODE.Internal.Spec.Tableau
 public import SciLean.ODE.Internal.Spec.Vec
@@ -23,8 +24,7 @@ tableau; `step_eq` is the base statement.
 * `stepWith_eq_rkStep`, `step_eq_rkStep`, `step_eq`, and the formulas `step_euler`, `step_midpoint`,
   `step_heun`, `step_ralston`, `step_heunEuler` (coefficients in `Spec/Tableau.lean`).
 
-The loop lemmas `rcoNatLoop_add_sum` and `forAllIn'_add_sum` are those of `Spec.Quad`, restated
-here so that the ODE area does not import the quadrature specs.
+The loops go through `SciLean/Internal/Spec/Loop.lean`.
 -/
 
 @[expose] public section
@@ -34,46 +34,6 @@ namespace SciLean.Spec.ODE
 open NumLean SciLean.ODE
 
 variable {X : Type} [AddCommGroup X] [Module ℝ X] [Axpy ℝ X] [LawfulAxpy ℝ X]
-
-/-! ### `for_all_fast` loops over `0...m` -/
-
-/-- The loop of `forAllInRcoNatLoop (0...m)` from `i`, with a body that adds `c j` to the
-accumulator, returns the accumulator plus `∑ j ∈ [i, m), c j` (as `Spec.Quad.rcoNatLoop_add_sum`).
-Proof: routine (induction on `m - i`). -/
-theorem rcoNatLoop_add_sum {β : Type} [AddCommMonoid β] (m : ℕ) (c : ℕ → β)
-    (g : (j : ℕ) → j ∈ (0...m : Std.Rco ℕ) → β → β) (hg : ∀ j hj acc, g j hj acc = acc + c j) :
-    ∀ (k i : ℕ) (hlo : 0 ≤ i), m - i = k → ∀ acc,
-      Meta.ForAll.forAllInRcoNatLoop (0...m : Std.Rco ℕ) i hlo acc g =
-        acc + ∑ j ∈ Finset.Ico i m, c j := by
-  intro k
-  induction k with
-  | zero =>
-    intro i hlo hk acc
-    unfold Meta.ForAll.forAllInRcoNatLoop
-    split
-    · rename_i h
-      change i < m at h
-      omega
-    · rw [Finset.Ico_eq_empty_of_le (by omega), Finset.sum_empty, add_zero]
-  | succ k ih =>
-    intro i hlo hk acc
-    unfold Meta.ForAll.forAllInRcoNatLoop
-    split
-    · rw [ih (i + 1) _ (by omega), hg, Finset.sum_eq_sum_Ico_succ_bot (by omega : i < m),
-        add_assoc]
-    · rename_i h
-      change ¬ i < m at h
-      omega
-
-/-- A `for_all_fast` loop over `0...m` whose body adds `c j` to the accumulator returns the
-initial value plus `∑ j < m, c j`.
-Proof: routine (`rcoNatLoop_add_sum`). -/
-theorem forAllIn'_add_sum {β : Type} [AddCommMonoid β] (m : ℕ) (init : β) (c : ℕ → β)
-    (g : (j : ℕ) → j ∈ (0...m : Std.Rco ℕ) → β → β) (hg : ∀ j hj acc, g j hj acc = acc + c j) :
-    Meta.ForAll.ForAllIn'.forAllIn' (0...m : Std.Rco ℕ) init g =
-      init + ∑ j ∈ Finset.range m, c j := by
-  rw [Finset.range_eq_Ico]
-  exact rcoNatLoop_add_sum m c g hg m 0 (Nat.zero_le _) (by omega) init
 
 /-! ### Kernels at `ℝ` -/
 

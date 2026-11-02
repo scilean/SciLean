@@ -87,7 +87,7 @@ theorem basisV_flatIdx {m : ℕ} (h : Vector ℝ ((m + 1) * m)) (i j : ℕ) (hi 
 variable {m : ℕ}
 
 /-- The rotation pass at `ℝ` is `applyRotationsT`, for every rotations and storage.
-Proof: routine (`LU.forAllIn'_rco_result` with the invariant: the state read through `hV` is the
+Proof: routine (`forAllIn'_rco_result` with the invariant: the state read through `hV` is the
 fold of `rotPassStepT` over `List.range i`; `basisV_get`, `basisV_flatIdx`, `hV_set`, `star_real`,
 `smul_real`). -/
 theorem applyRotations_real (j : ℕ) (hj : j < m) (cs sn : Vector ℝ m)
@@ -96,7 +96,7 @@ theorem applyRotations_real (j : ℕ) (hj : j < m) (cs sn : Vector ℝ m)
       applyRotationsT j (basisV cs) (basisV sn) (hV h) := by
   unfold Impl.LinearAlgebra.GMRES.applyRotations applyRotationsT
   simp only [Id.run]
-  refine Spec.LinearAlgebra.LU.forAllIn'_rco_result 0 j (Nat.zero_le _) h _
+  refine Spec.forAllIn'_rco_result 0 j (Nat.zero_le _) h _
     (fun i s => hV s = (List.range i).foldl (rotPassStepT j (basisV cs) (basisV sn)) (hV h))
     (fun s => hV s = (List.range j).foldl (rotPassStepT j (basisV cs) (basisV sn)) (hV h))
     rfl ?_ (fun s hs => hs)
@@ -121,23 +121,8 @@ theorem rotate_real (j : ℕ) (hj : j < m) (h : Vector ℝ ((m + 1) * m)) (g : V
   simp only [Spec.LinearAlgebra.givensK_real, Spec.LinearAlgebra.Schur.givens_real,
     Fin.getElem_fin, basisV_get, basisV_flatIdx, hV_set, basisV_set, star_real, smul_real]
 
-/-- A `for_all_fast` loop over `lo...hi` whose pass `a` is `F a` is the fold of `F` over
-`List.range' lo (hi - lo)`.
-Proof: routine (`LU.forAllIn'_rco_induction`, `List.range'_concat`). -/
-theorem forAllIn'_range'_foldl {β : Type} (lo hi : ℕ) (hle : lo ≤ hi) (init : β) (F : ℕ → β → β)
-    (f : (a : ℕ) → a ∈ (lo...hi : Std.Rco ℕ) → β → β) (hf : ∀ a ha s, f a ha s = F a s) :
-    Meta.ForAll.ForAllIn'.forAllIn' (lo...hi : Std.Rco ℕ) init f =
-      (List.range' lo (hi - lo)).foldl (fun s a => F a s) init := by
-  have := Spec.LinearAlgebra.LU.forAllIn'_rco_induction lo hi hle init f
-    (fun k s => s = (List.range' lo (k - lo)).foldl (fun s a => F a s) init) (by simp) ?_
-  · exact this
-  · intro k hk s hs
-    have hk' : lo ≤ k ∧ k < hi := Std.Rco.mem_iff.mp hk
-    rw [hf, hs, show k + 1 - lo = (k - lo) + 1 by omega, List.range'_concat, List.foldl_append,
-      List.foldl_cons, List.foldl_nil, show lo + 1 * (k - lo) = k by omega]
-
 /-- Back substitution at `ℝ` is `backSolveT`, for every `c ≤ m` and storage.
-Proof: routine (`LU.forAllIn'_rco_result` over the rows with the invariant `basisV y` is the fold
+Proof: routine (`forAllIn'_rco_result` over the rows with the invariant `basisV y` is the fold
 of `backStepT`; the inner loop is `forAllIn'_range'_foldl`; `basisV_get`, `basisV_flatIdx`,
 `basisV_set`). -/
 theorem backSolve_real (c : ℕ) (hc : c ≤ m) (h : Vector ℝ ((m + 1) * m)) (g : Vector ℝ (m + 1)) :
@@ -145,7 +130,7 @@ theorem backSolve_real (c : ℕ) (hc : c ≤ m) (h : Vector ℝ ((m + 1) * m)) (
       backSolveT c (hV h) (basisV g) := by
   unfold Impl.LinearAlgebra.GMRES.backSolve backSolveT
   simp only [Id.run]
-  refine Spec.LinearAlgebra.LU.forAllIn'_rco_result 0 c (Nat.zero_le _) _ _
+  refine Spec.forAllIn'_rco_result 0 c (Nat.zero_le _) _ _
     (fun r y => basisV y = (List.range r).foldl (backStepT c (hV h) (basisV g)) (fun _ => 0))
     (fun y => basisV y = (List.range c).foldl (backStepT c (hV h) (basisV g)) (fun _ => 0))
     (by simpa using basisV_replicate) ?_ (fun s hs => hs)
@@ -153,11 +138,10 @@ theorem backSolve_real (c : ℕ) (hc : c ≤ m) (h : Vector ℝ ((m + 1) * m)) (
   have hr' : r < c := (Std.Rco.mem_iff.mp hr).2
   rw [List.range_succ, List.foldl_append, List.foldl_cons, List.foldl_nil, ← hy]
   simp only [bind, pure, backStepT]
-  rw [forAllIn'_range'_foldl _ _ _ _ (fun l acc => acc - hV h (c - 1 - r) l * basisV y l)]
+  rw [forAllIn'_range'_foldl _ _ _ (fun l acc => acc - hV h (c - 1 - r) l * basisV y l)]
   · simp only [basisV_set, Fin.getElem_fin, basisV_get, basisV_flatIdx]
   · intro a ha s
     simp only [Fin.getElem_fin, basisV_get, basisV_flatIdx]
-  · omega
 
 /-! ### The kernels on `X` -/
 
@@ -295,7 +279,7 @@ theorem combine_real (c : ℕ) (hc : c ≤ m) (basis : Vector X (m + 1)) (y : Ve
       combineT c (basisL basis) (basisV y) := by
   unfold Impl.LinearAlgebra.GMRES.combine combineT
   simp only [Id.run, bind, pure]
-  rw [forAllIn'_range'_foldl 0 c (Nat.zero_le _) _ (fun i u => u + basisV y i • basisV basis i),
+  rw [forAllIn'_range'_foldl 0 c _ (fun i u => u + basisV y i • basisV basis i),
     List.range_eq_range', Nat.sub_zero]
   · rw [← WithLp.toLp_zero 2 (V := X)]
     exact (List.foldl_hom (WithLp.toLp 2) fun u i => rfl).symm

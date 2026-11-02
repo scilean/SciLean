@@ -46,8 +46,6 @@ functions of Phase 4 reuse it).
 namespace SciLean.Spec.FinDiff
 
 open NumLean SciLean.FinDiff SciLean.Impl.FinDiff
-open SciLean.Spec.LinearAlgebra.LU (forAllIn'_rco_result forAllIn'_inv forAllIn'_rco_mprod)
-open SciLean.Spec.LinearAlgebra.Tridiagonal (forAllIn'_rco_result₃)
 open SciLean.Spec.LinearAlgebra.Tridiagonal (get_set_self get_set_of_ne)
 
 /-! ### The write loop -/
@@ -57,7 +55,7 @@ is `F i`, whatever the initial `dst` was.
 Proof: routine (`forAllIn'_rco_result`; the entries `< k` are written after `k` passes). -/
 theorem writeLoop_get {n : ℕ} {X : Type} {nX : ℕ} [HasDefaultFlatRepr X (Array ℝ)]
     [HasFlatRepr X (Array ℝ) nX] (F : ℕ → X) (dst : X^[n]) (i : Fin n) :
-    (Meta.ForAll.ForAllIn'.forAllIn' (0...n : Std.Rco ℕ) dst
+    (ForAllIn'.forAllIn' (0...n : Std.Rco ℕ) dst
       (fun j hj d => d.set ⟨j, (Std.Rco.mem_iff.mp hj).2⟩ (F j))).get i = F i := by
   refine forAllIn'_rco_result (Q := fun d : X^[n] => d.get i = F i) 0 n (Nat.zero_le _) dst _
     (fun k d => ∀ j : Fin n, (j : ℕ) < k → d.get j = F j) ?_ ?_ ?_
@@ -184,7 +182,7 @@ theorem interiorSum_eq {k n : ℕ} (s : Stencil ℝ k) (u : ℝ^[n]) (i : ℕ) :
       ∑ j : Fin k, s.weights.get j * Stencil.getIn u ((i : ℤ) + s.offsets[j]) := by
   unfold Stencil.interiorSum
   simp only [Id.run, pure, bind]
-  refine (SciLean.Spec.Quad.forAllIn'_add_sum k _ (fun j => if h : j < k then
+  refine (SciLean.Spec.forAllIn'_add_sum k _ (fun j => if h : j < k then
       s.weights.get ⟨j, h⟩ * Stencil.getIn u ((i : ℤ) + s.offsets[j]'h) else 0) _ ?_).trans ?_
   · intro j hj acc
     have hj' : j < k := (Std.Rco.mem_iff.mp hj).2
@@ -200,7 +198,7 @@ theorem ghostSum_eq {k n : ℕ} (s : Stencil ℝ k) (bc : Boundary ℝ) (h : ℝ
       ∑ j : Fin k, s.weights.get j * Stencil.read bc h u ((i : ℤ) + s.offsets[j]) := by
   unfold Stencil.ghostSum
   simp only [Id.run, pure, bind]
-  refine (SciLean.Spec.Quad.forAllIn'_add_sum k _ (fun j => if hj : j < k then
+  refine (SciLean.Spec.forAllIn'_add_sum k _ (fun j => if hj : j < k then
       s.weights.get ⟨j, hj⟩ * Stencil.read bc h u ((i : ℤ) + s.offsets[j]'hj) else 0) _ ?_).trans ?_
   · intro j hj acc
     have hj' : j < k := (Std.Rco.mem_iff.mp hj).2
@@ -385,7 +383,7 @@ theorem rel_loop (n : ℕ) (T : ℝ^[k * (m + 1)]) (C : ℕ → ℕ → ℝ)
     (g : ℕ → (ℕ → ℕ → ℝ) → (ℕ → ℕ → ℝ)) (h0 : TableRel T C)
     (hstep : ∀ r (hr : r ∈ (0...n : Std.Rco ℕ)) T' C', TableRel T' C' →
       TableRel (body r hr T') (g r C')) :
-    TableRel (Meta.ForAll.ForAllIn'.forAllIn' (0...n : Std.Rco ℕ) T body) (loop g C n) := by
+    TableRel (ForAllIn'.forAllIn' (0...n : Std.Rco ℕ) T body) (loop g C n) := by
   refine forAllIn'_rco_result (Q := fun T' => TableRel T' (loop g C n)) 0 n (Nat.zero_le _) T body
     (fun r T' => TableRel T' (loop g C r)) h0 ?_ fun T' hT' => hT'
   intro r hr T' hT'
@@ -395,7 +393,7 @@ theorem rel_loop (n : ℕ) (T : ℝ^[k * (m + 1)]) (C : ℕ → ℕ → ℝ)
 Proof: routine (`forAllIn'_rco_result`). -/
 theorem forAllIn'_eq_loop {β : Type} (n : ℕ) (init : β) (g : ℕ → β → β)
     (body : (a : ℕ) → a ∈ (0...n : Std.Rco ℕ) → β → β) (hbody : ∀ a ha s, body a ha s = g a s) :
-    Meta.ForAll.ForAllIn'.forAllIn' (0...n : Std.Rco ℕ) init body = loop g init n := by
+    ForAllIn'.forAllIn' (0...n : Std.Rco ℕ) init body = loop g init n := by
   refine forAllIn'_rco_result (Q := fun s => s = loop g init n) 0 n (Nat.zero_le _) init body
     (fun r s => s = loop g init r) rfl ?_ fun s hs => hs
   intro r hr s hs
@@ -576,7 +574,7 @@ theorem Stencil.applyAt_eq {k : ℕ} (s : SciLean.FinDiff.Stencil ℝ k) (f : �
   unfold Impl.FinDiff.Stencil.applyAt
   simp only [Id.run, pure, bind]
   congr 1
-  refine (SciLean.Spec.Quad.forAllIn'_add_sum k _ (fun j => if hj : j < k then
+  refine (SciLean.Spec.forAllIn'_add_sum k _ (fun j => if hj : j < k then
       s.weights.get ⟨j, hj⟩ * f (x + (s.offsets[j]'hj : ℝ) * h) else 0) _ ?_).trans ?_
   · intro j hj acc
     have hj' : j < k := (Std.Rco.mem_iff.mp hj).2

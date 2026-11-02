@@ -32,7 +32,6 @@ What `Impl.FinDiff.reconstructInPlace` computes at `ℝ`, against the Theory for
 namespace SciLean.Spec.FinDiff
 
 open NumLean SciLean.FinDiff SciLean.Impl.FinDiff SciLean.Theory.FinDiff
-open SciLean.Spec.LinearAlgebra.LU (forAllIn'_rco_result forAllIn'_rco_mprod)
 open SciLean.Spec.LinearAlgebra.Tridiagonal (get_set_self get_set_of_ne)
 
 /-- At `ℝ`, `powNat x p = x ^ p`.

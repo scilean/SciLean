@@ -31,7 +31,6 @@ What `Stencil.applyAxisInPlace` and `laplacian2DInPlace` compute, from the neste
 namespace SciLean.Spec.FinDiff
 
 open NumLean SciLean.FinDiff SciLean.Impl.FinDiff
-open SciLean.Spec.LinearAlgebra.LU (forAllIn'_rco_result forAllIn'_inv forAllIn'_rco_mprod)
 open SciLean.Spec.LinearAlgebra.Tridiagonal (get_set_self get_set_of_ne)
 
 /-! ### The nested write loop -/
@@ -56,8 +55,8 @@ Proof: routine (`forAllIn'_rco_result` twice: after the row `k` the entries of t
 written). -/
 theorem writeLoop2_get {n m : ℕ} (F : (i j : ℕ) → i < n → j < m → ℝ) (dst : ℝ^[n * m]) (i j : ℕ) (hi : i < n)
     (hj : j < m) :
-    (Meta.ForAll.ForAllIn'.forAllIn' (0...n : Std.Rco ℕ) dst
-      (fun i' hi' d => Meta.ForAll.ForAllIn'.forAllIn' (0...m : Std.Rco ℕ) d
+    (ForAllIn'.forAllIn' (0...n : Std.Rco ℕ) dst
+      (fun i' hi' d => ForAllIn'.forAllIn' (0...m : Std.Rco ℕ) d
         (fun j' hj' d' => d'.set (Stencil.gridIdx n m i' j' (Std.Rco.mem_iff.mp hi').2
           (Std.Rco.mem_iff.mp hj').2) (F i' j' (Std.Rco.mem_iff.mp hi').2
           (Std.Rco.mem_iff.mp hj').2)))).get (Stencil.gridIdx n m i j hi hj) = F i j hi hj := by

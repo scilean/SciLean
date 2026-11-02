@@ -112,7 +112,7 @@ example (x x' e : Float^[I] × Float^[J]) : Float := errorNorm {} x x' e
 example (S : Float^[I, J] → Float^[I, J]) (x0 : Float^[I, J]) : Result Float (Float^[I, J]) :=
   solveFixed (fun _ x => S x) 0 1 x0 100
 example (S : Float^[I, J] → Float^[I, J]) (x0 : Float^[I, J]) : FinalResult Float (Float^[I, J]) :=
-  solveFixedFinalInPlace (fun _ x dx => CopyInto.copyInto (S x) dx) 0 1 x0 100
+  solveFixedFinalInPlace (fun _ x dx => SciLean.CopyInto.copyInto (S x) dx) 0 1 x0 100
 example (r : Result Float (Float^[I, J])) : Float^[I, J] := Result.eval r 0.5
 
 /-! ### `Complex64^[I]`, real time `Float` -/
@@ -145,10 +145,10 @@ noncomputable example (f : ℝ → ℝ^[I] → ℝ^[I]) (x0 : ℝ^[I]) : FinalRe
 `Complex64^[I]`, which passes `ErrorNorm.normwise`). These are the call shapes of the generalization skeleton, which has no `ODE`
 section any more. -/
 
-example : CopyInto (Float^[I]) := inferInstance
-example : CopyInto (Float^[I] × Float^[J]) := inferInstance
-example : CopyInto (Float^[I, J]) := inferInstance
-example : CopyInto (Complex64^[I]) := inferInstance
+example : SciLean.CopyInto (Float^[I]) := inferInstance
+example : SciLean.CopyInto (Float^[I] × Float^[J]) := inferInstance
+example : SciLean.CopyInto (Float^[I, J]) := inferInstance
+example : SciLean.CopyInto (Complex64^[I]) := inferInstance
 
 /-! #### `Float^[n]`: `testSolve`, `testSolveFixed`, `testSolveUntil`, `Examples.lotkaVolterra*`, the
 heat equation (`Examples.heat`, `heatFixed`, `heatUntil`). -/
@@ -208,7 +208,8 @@ example (H : Complex64^[I] → Complex64^[I]) (ψ0 : Complex64^[I]) :
     ErrorNorm.normwise
 example (H : Complex64^[I] → Complex64^[I]) (ψ0 : Complex64^[I]) :
     FinalResult Float (Complex64^[I]) :=
-  solveFinalInPlace (fun _ ψ dst => CopyInto.copyInto ((⟨0, -1⟩ : Complex64) • H ψ) dst) 0 1 ψ0
+  solveFinalInPlace (fun _ ψ dst => SciLean.CopyInto.copyInto ((⟨0, -1⟩ : Complex64) • H ψ) dst) 0 1
+      ψ0
     .dopri5 {} ErrorNorm.normwise
 example (ψ ψ' e : Complex64^[I]) : Float := errorNorm {} ψ ψ' e ErrorNorm.normwise
 
@@ -916,8 +917,8 @@ info: 'SciLean.ODE.solve_eval_error_le' depends on axioms:
 the trailing `errNorm : ErrorNorm R X` (default `ErrorNorm.Default`: `wrms`, for flat storage
 only). Their bodies are `sorry` until the stiff plan's Phase 2, so these are call
 shapes. The adapters are in `ODE/ImplicitAdapters.lean`: `StageSolver.dense` on a state with flat
-storage `[HasFlatRepr X Rs n]` (gap N25: the Jacobian is typed by the flat length, `nI * 1` at
-`ℝ^[I]`, `nI * 1 + nJ * 1` at a product, and a numeral `n` at `Float^[n]`) and
+storage `[HasFlatRepr X Rs n]` (the Jacobian is typed by the flat length, `nI` at `ℝ^[I]`,
+`nI + nJ` at a product, and a numeral `n` at `Float^[n]`) and
 `StageSolver.krylov` with the explicit `maxIter`. -/
 
 section Implicit
@@ -963,10 +964,10 @@ example (n : ℕ) (rhs : Float → Float^[n] → Float^[n] → Float^[n])
   solveImplicitFixedFinalInPlace rhs 0 1 u0 100 .backwardEuler
     (StageSolver.krylov jvp (10 * n) (prec := prec))
 
-/-! The oracle's types at a generic `I`: the flat length of `Float^[I]` is `nI * 1`, so the dense
-Jacobian is typed `Float^[nI * 1, nI * 1]`. -/
+/-! The oracle's types at a generic `I`: the flat length of `Float^[I]` is `nI`, so the dense
+Jacobian is typed `Float^[nI, nI]`. -/
 
-example (f : Float → Float^[I] → Float^[I]) (jac : Float → Float^[I] → Float^[nI * 1, nI * 1])
+example (f : Float → Float^[I] → Float^[I]) (jac : Float → Float^[I] → Float^[nI, nI])
     (x0 : Float^[I]) : ImplicitFinalResult Float (Float^[I]) :=
   solveImplicitFinal f 0 1 x0 .backwardEuler (StageSolver.dense jac)
 example (f : Float → Float^[I] → Float^[I])
@@ -975,7 +976,7 @@ example (f : Float → Float^[I] → Float^[I])
   solveImplicitFinal f 0 1 x0 .backwardEuler (StageSolver.krylov jvp (10 * nI))
 
 /-! `Float^[I] × Float^[J]`: a coupled system, `.krylov` (and `.dense`, whose flat length is
-`nI * 1 + nJ * 1`). -/
+`nI + nJ`). -/
 
 example (f : Float → Float^[I] × Float^[J] → Float^[I] × Float^[J])
     (jvp : Float → Float^[I] × Float^[J] → Float^[I] × Float^[J] → Float^[I] × Float^[J] →
@@ -988,7 +989,7 @@ example (f : Float → Float^[I] × Float^[J] → Float^[I] × Float^[J])
     ImplicitResult Float (Float^[I] × Float^[J]) :=
   solveImplicit f 0 1 x0 .esdirk32 (StageSolver.krylov jvp (10 * (nI + nJ)))
 example (f : Float → Float^[I] × Float^[J] → Float^[I] × Float^[J])
-    (jac : Float → Float^[I] × Float^[J] → Float^[nI * 1 + nJ * 1, nI * 1 + nJ * 1])
+    (jac : Float → Float^[I] × Float^[J] → Float^[nI + nJ, nI + nJ])
     (x0 : Float^[I] × Float^[J]) : ImplicitFinalResult Float (Float^[I] × Float^[J]) :=
   solveImplicitFinal f 0 1 x0 .backwardEuler (StageSolver.dense jac)
 
@@ -1002,7 +1003,7 @@ example (f : Float → Complex64^[I] → Complex64^[I])
     {} ErrorNorm.normwise
 
 /-! The hypotheses of `stepImplicit_theta_linear` are satisfiable at `ℝ^[I]`: the dense oracle's
-flat Jacobian `Af : ℝ^[nI * 1, nI * 1]` is related to the matrix `A : ℝ^[I, I]` through the flat
+flat Jacobian `Af : ℝ^[nI, nI]` is related to the matrix `A : ℝ^[I, I]` through the flat
 vectors `HasFlatRepr.toVector`. At `I = Fin 2` (where `2 * 1` reduces to `2`) `Af = A` does it, since
 `Tensor.ofVector ∘ HasFlatRepr.toVector` is the identity of `ℝ^[Fin 2]`. -/
 
@@ -1116,14 +1117,14 @@ def fF (_ : Float) (u : FState) : FState :=
 
 /-- The in-place right-hand side of the product: `f t x` copied into the buffer by the `CopyInto`
 of the product. -/
-def fPi (t : Float) (x dst : PState) : PState := CopyInto.copyInto (fP t x) dst
+def fPi (t : Float) (x dst : PState) : PState := SciLean.CopyInto.copyInto (fP t x) dst
 
 /-- The same, componentwise. -/
 def fPc (t : Float) (x dst : PState) : PState :=
-  (CopyInto.copyInto (fP t x).1 dst.1, CopyInto.copyInto (fP t x).2 dst.2)
+  (SciLean.CopyInto.copyInto (fP t x).1 dst.1, SciLean.CopyInto.copyInto (fP t x).2 dst.2)
 
 /-- The in-place right-hand side of the flat twin. -/
-def fFi (t : Float) (u dst : FState) : FState := CopyInto.copyInto (fF t u) dst
+def fFi (t : Float) (u dst : FState) : FState := SciLean.CopyInto.copyInto (fF t u) dst
 
 /-- The flat form of a product state. -/
 def flat (x : PState) : FState :=
@@ -1211,7 +1212,7 @@ def testProduct : IO Unit := do
     expect s!"product solve {name} exact" (e ≤ tol) s!"{e}"
     -- the final-state solvers against `solve`
     expect s!"product solveFinal {name}" (sameFinP (solveFinal fP 0 10 x0P m cfg) rp.final)
-    expect s!"product solveFinalInPlace {name} (CopyInto)"
+    expect s!"product solveFinalInPlace {name} (SciLean.CopyInto)"
       (sameFinP (solveFinalInPlace fPi 0 10 x0P m cfg) rp.final)
     expect s!"product solveFinalInPlace {name} (componentwise)"
       (sameFinP (solveFinalInPlace fPc 0 10 x0P m cfg) rp.final)
@@ -1366,7 +1367,7 @@ def fS (_ : Float) (ψ : CState) : CState :=
     (⟨lap (fun k => ψ[k].im) j, -lap (fun k => ψ[k].re) j⟩ : Complex64)
 
 /-- The in-place right-hand side: `f t ψ` copied into the buffer by `CopyInto (Complex64^[16])`. -/
-def fSi (t : Float) (ψ dst : CState) : CState := CopyInto.copyInto (fS t ψ) dst
+def fSi (t : Float) (ψ dst : CState) : CState := SciLean.CopyInto.copyInto (fS t ψ) dst
 
 /-- The interleaved real form of a state. -/
 def interleave (ψ : CState) : RState :=

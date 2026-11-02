@@ -26,48 +26,21 @@ open NumLean SciLean.Quad
 
 /-! ### `for_all_fast` loops with two additive accumulators -/
 
-/-- The two-accumulator loop `forAllInRcoNatMProd2Loop (0...m)` from `i`, whose body adds `c j`
-to the first accumulator and `d j` to the second, adds `∑ j ∈ [i, m), c j` and
-`∑ j ∈ [i, m), d j`. Proof: routine (induction on `m - i`). -/
-theorem rcoNatMProd2Loop_add_sum {β γ : Type} [AddCommMonoid β] [AddCommMonoid γ] (m : ℕ)
-    (c : ℕ → β) (d : ℕ → γ) (g : (j : ℕ) → j ∈ (0...m : Std.Rco ℕ) → MProd β γ → MProd β γ)
-    (hg : ∀ j hj acc, g j hj acc = ⟨acc.1 + c j, acc.2 + d j⟩) :
-    ∀ (k i : ℕ) (hlo : 0 ≤ i), m - i = k → ∀ (u : β) (v : γ),
-      Meta.ForAll.forAllInRcoNatMProd2Loop (0...m : Std.Rco ℕ) i hlo u v g =
-        ⟨u + ∑ j ∈ Finset.Ico i m, c j, v + ∑ j ∈ Finset.Ico i m, d j⟩ := by
-  intro k
-  induction k with
-  | zero =>
-    intro i hlo hk u v
-    unfold Meta.ForAll.forAllInRcoNatMProd2Loop
-    split
-    · rename_i h
-      change i < m at h
-      omega
-    · rw [Finset.Ico_eq_empty_of_le (by omega), Finset.sum_empty, Finset.sum_empty, add_zero,
-        add_zero]
-  | succ k ih =>
-    intro i hlo hk u v
-    unfold Meta.ForAll.forAllInRcoNatMProd2Loop
-    split
-    · simp only [hg]
-      rw [ih (i + 1) _ (by omega), Finset.sum_eq_sum_Ico_succ_bot (by omega : i < m),
-        Finset.sum_eq_sum_Ico_succ_bot (by omega : i < m), add_assoc, add_assoc]
-    · rename_i h
-      change ¬ i < m at h
-      omega
-
 /-- A `for_all_fast` loop over `0...m` with two accumulators whose body adds `c j` to the first
 and `d j` to the second returns the initial values plus `∑ j < m, c j` and `∑ j < m, d j`.
-Proof: routine (`rcoNatMProd2Loop_add_sum`). -/
+Proof: routine (`forAllIn'_rco_mprod`, `forAllIn'_rco_induction`). -/
 theorem forAllIn'_add_sum₂ {β γ : Type} [AddCommMonoid β] [AddCommMonoid γ] (m : ℕ)
     (init : MProd β γ) (c : ℕ → β) (d : ℕ → γ)
     (g : (j : ℕ) → j ∈ (0...m : Std.Rco ℕ) → MProd β γ → MProd β γ)
     (hg : ∀ j hj acc, g j hj acc = ⟨acc.1 + c j, acc.2 + d j⟩) :
-    Meta.ForAll.ForAllIn'.forAllIn' (0...m : Std.Rco ℕ) init g =
+    ForAllIn'.forAllIn' (0...m : Std.Rco ℕ) init g =
       ⟨init.1 + ∑ j ∈ Finset.range m, c j, init.2 + ∑ j ∈ Finset.range m, d j⟩ := by
-  rw [Finset.range_eq_Ico]
-  exact rcoNatMProd2Loop_add_sum m c d g hg m 0 (Nat.zero_le _) (by omega) init.1 init.2
+  rw [forAllIn'_rco_mprod]
+  refine forAllIn'_rco_induction 0 m (Nat.zero_le m) init g
+    (fun k s => s = ⟨init.1 + ∑ j ∈ Finset.range k, c j, init.2 + ∑ j ∈ Finset.range k, d j⟩)
+    (by simp) ?_
+  intro k hk s hs
+  rw [hg, hs, Finset.sum_range_succ, Finset.sum_range_succ, add_assoc, add_assoc]
 
 /-- A sum over `j < 2n + 1` whose even terms vanish is the sum of the odd terms `e (2i + 1)`,
 `i < n`. Proof: routine (induction on `n`). -/

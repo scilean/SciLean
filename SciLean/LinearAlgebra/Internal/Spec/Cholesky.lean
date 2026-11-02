@@ -51,8 +51,8 @@ Proof: routine (invariant after `r` passes: entries below `nI - r` are still tho
 rows from `nI - r` on of `Lᵀ x = y` hold; a pass only writes entry `i`, where the later rows of
 `Lᵀ` vanish). -/
 theorem solveTransposed_of_loop (L : ℝ^[I, I]) (y : ℝ^[I])
-    (hL : (Tensor.matrixEquiv (K := ℝ) L).IsLowerTriangular)
-    (hd : ∀ i, Tensor.matrixEquiv (K := ℝ) L i i ≠ 0)
+    (hL : ((Tensor.matrixEquiv (K := ℝ) L).submatrix fromFin fromFin).IsLowerTriangular)
+    (hd : ∀ i, (Tensor.matrixEquiv (K := ℝ) L).submatrix fromFin fromFin i i ≠ 0)
     (body : (r : ℕ) → r ∈ (0...nI : Std.Rco ℕ) → ℝ^[nI] → ℝ^[nI])
     (hbody : ∀ r (hr : r ∈ (0...nI : Std.Rco ℕ)) x,
       ∃ g : (j : ℕ) → j ∈ ((nI - 1 - r + 1)...nI : Std.Rco ℕ) → ℝ → ℝ,
@@ -62,23 +62,27 @@ theorem solveTransposed_of_loop (L : ℝ^[I, I]) (y : ℝ^[I])
               (by have : r < nI := (Std.Rco.mem_iff.mp hr).2; omega)) *
           x.get ⟨j, (Std.Rco.mem_iff.mp hj).2⟩) ∧
         body r hr x = x.set ⟨nI - 1 - r, by have : r < nI := (Std.Rco.mem_iff.mp hr).2; omega⟩
-          (Meta.ForAll.ForAllIn'.forAllIn' ((nI - 1 - r + 1)...nI : Std.Rco ℕ)
+          (ForAllIn'.forAllIn' ((nI - 1 - r + 1)...nI : Std.Rco ℕ)
               (x.get ⟨nI - 1 - r, by have : r < nI := (Std.Rco.mem_iff.mp hr).2; omega⟩) g /
             (L.reindex (J := Fin (nI * nI))).get
               (Impl.LinearAlgebra.LU.flatIdx nI (nI - 1 - r) (nI - 1 - r)
                 (by have : r < nI := (Std.Rco.mem_iff.mp hr).2; omega)
                 (by have : r < nI := (Std.Rco.mem_iff.mp hr).2; omega)))) :
-    (Tensor.matrixEquiv (K := ℝ) L)ᵀ.mulVec (Tensor.finvecEquiv (K := ℝ)
-        ((Meta.ForAll.ForAllIn'.forAllIn' (0...nI : Std.Rco ℕ) (y.reindex (J := Fin nI))
-          body).reindex (J := I))) =
-      Tensor.finvecEquiv (K := ℝ) y := by
+    ((Tensor.matrixEquiv (K := ℝ) L).submatrix fromFin fromFin)ᵀ.mulVec
+        (Tensor.linearEquivFun (K := ℝ)
+        ((ForAllIn'.forAllIn' (0...nI : Std.Rco ℕ) (y.reindex (J := Fin nI))
+          body).reindex (J := I)) ∘ fromFin) =
+      (Tensor.linearEquivFun (K := ℝ) y ∘ fromFin) := by
   have key := forAllIn'_rco_induction 0 nI (Nat.zero_le _) (y.reindex (J := Fin nI)) body
-    (fun r x => (∀ k : Fin nI, (k : ℕ) < nI - r → x.get k = Tensor.finvecEquiv (K := ℝ) y k) ∧
+    (fun r x => (∀ k : Fin nI, (k : ℕ) < nI - r → x.get k =
+        Tensor.linearEquivFun (K := ℝ) y (fromFin k)) ∧
       (∀ k : Fin nI, nI - r ≤ (k : ℕ) →
-        ∑ j, Tensor.matrixEquiv (K := ℝ) L j k * x.get j = Tensor.finvecEquiv (K := ℝ) y k))
+        ∑ j, (Tensor.matrixEquiv (K := ℝ) L).submatrix fromFin fromFin j k * x.get j =
+            Tensor.linearEquivFun (K := ℝ) y (fromFin k)))
     ⟨fun k _ => get_reindex_fin y k, fun k hk => absurd k.2 (by omega)⟩ ?_
   · funext k
-    simp only [Matrix.mulVec, dotProduct, finvecEquiv_reindex, Matrix.transpose_apply]
+    simp only [Matrix.mulVec, dotProduct, Function.comp_apply, linearEquivFun_reindex,
+        Matrix.transpose_apply]
     exact key.2 k (by omega)
   intro r hr x ⟨hP1, hP2⟩
   have hr' : r < nI := (Std.Rco.mem_iff.mp hr).2
@@ -92,7 +96,8 @@ theorem solveTransposed_of_loop (L : ℝ^[I, I]) (y : ℝ^[I])
   have hxi := hP1 ⟨nI - 1 - r, hi⟩ (by simp only; omega)
   have hlii : (L.reindex (J := Fin (nI * nI))).get
         (Impl.LinearAlgebra.LU.flatIdx nI (nI - 1 - r) (nI - 1 - r) hi hi)
-      = Tensor.matrixEquiv (K := ℝ) L ⟨nI - 1 - r, hi⟩ ⟨nI - 1 - r, hi⟩ :=
+      = (Tensor.matrixEquiv (K := ℝ) L).submatrix fromFin fromFin ⟨nI - 1 - r, hi⟩ ⟨nI - 1 - r,
+          hi⟩ :=
     get_reindex_flatIdx L _ _ hi hi
   rw [hlii]
   refine ⟨fun k hk => ?_, fun k hk => ?_⟩
@@ -105,7 +110,8 @@ theorem solveTransposed_of_loop (L : ℝ^[I, I]) (y : ℝ^[I])
     · have hk' : k = ⟨nI - 1 - r, hi⟩ := Fin.ext hki
       subst hk'
       have hrow : (∑ j, if j = (⟨nI - 1 - r, hi⟩ : Fin nI) then 0 else
-            Tensor.matrixEquiv (K := ℝ) L j ⟨nI - 1 - r, hi⟩ * x.get j) =
+            (Tensor.matrixEquiv (K := ℝ) L).submatrix fromFin fromFin j ⟨nI - 1 - r, hi⟩ *
+                x.get j) =
           ∑ m : Fin nI, if nI - 1 - r + 1 ≤ (m : ℕ) ∧ (m : ℕ) < nI then
             (L.reindex (J := Fin (nI * nI))).get
               (Impl.LinearAlgebra.LU.flatIdx nI m (nI - 1 - r) m.2 hi) * x.get m
@@ -117,32 +123,35 @@ theorem solveTransposed_of_loop (L : ℝ^[I, I]) (y : ℝ^[I])
         · have hj' : (j : ℕ) ≠ nI - 1 - r := fun e => hj (Fin.ext e)
           rcases lt_or_gt_of_ne hj' with hlt | hgt
           · have h1 : j < (⟨nI - 1 - r, hi⟩ : Fin nI) := by rw [Fin.lt_def]; exact hlt
-            have h2 : Tensor.matrixEquiv (K := ℝ) L j ⟨nI - 1 - r, hi⟩ = 0 := hL h1
+            have h2 : (Tensor.matrixEquiv (K := ℝ) L).submatrix fromFin fromFin j ⟨nI - 1 - r, hi⟩ =
+                0 := hL h1
             have h3 : ¬(nI - 1 - r + 1 ≤ (j : ℕ)) := by omega
-            simp [hj, h2, h3]
+            simp only [hj, h2, h3, zero_mul, false_and, ↓reduceIte]
           · have h2 : nI - 1 - r + 1 ≤ (j : ℕ) ∧ (j : ℕ) < nI := ⟨by omega, j.2⟩
             simp [hj, h2, get_reindex_flatIdx]
       rw [hrow, mul_div_cancel₀ _ (hd _), hxi]
       ring
     · have hgt : nI - 1 - r < (k : ℕ) := by omega
-      have hzero : Tensor.matrixEquiv (K := ℝ) L ⟨nI - 1 - r, hi⟩ k = 0 :=
+      have hzero : (Tensor.matrixEquiv (K := ℝ) L).submatrix fromFin fromFin ⟨nI - 1 - r, hi⟩ k =
+          0 :=
         hL (show (⟨nI - 1 - r, hi⟩ : Fin nI) < k by rw [Fin.lt_def]; exact hgt)
       rw [hzero, zero_mul, add_zero, ← hP2 k (by omega)]
       refine Finset.sum_congr rfl fun j _ => ?_
       by_cases hj : j = ⟨nI - 1 - r, hi⟩
       · subst hj
-        simp [hzero]
-      · simp [hj]
+        simp only [hzero, zero_mul, ite_self]
+      · simp only [hj, ↓reduceIte]
 
 /-- `solveTransposed L y` solves `Lᵀ x = y` by back substitution, for a lower triangular `L` with
 a nonzero diagonal.
 Proof: routine (`solveTransposed_of_loop`; the loop body has the required form by definition). -/
 theorem solveTransposed_spec (L : ℝ^[I, I]) (y : ℝ^[I])
-    (hL : (Tensor.matrixEquiv (K := ℝ) L).IsLowerTriangular)
-    (hd : ∀ i, Tensor.matrixEquiv (K := ℝ) L i i ≠ 0) :
-    (Tensor.matrixEquiv (K := ℝ) L)ᵀ *ᵥ
-        Tensor.finvecEquiv (K := ℝ) (Impl.LinearAlgebra.Cholesky.solveTransposed L y) =
-      Tensor.finvecEquiv (K := ℝ) y := by
+    (hL : ((Tensor.matrixEquiv (K := ℝ) L).submatrix fromFin fromFin).IsLowerTriangular)
+    (hd : ∀ i, (Tensor.matrixEquiv (K := ℝ) L).submatrix fromFin fromFin i i ≠ 0) :
+    ((Tensor.matrixEquiv (K := ℝ) L).submatrix fromFin fromFin)ᵀ *ᵥ
+        (Tensor.linearEquivFun (K := ℝ) (Impl.LinearAlgebra.Cholesky.solveTransposed L y) ∘
+            fromFin) =
+      (Tensor.linearEquivFun (K := ℝ) y ∘ fromFin) := by
   unfold Impl.LinearAlgebra.Cholesky.solveTransposed
   simp only [Id.run, bind_pure]
   refine solveTransposed_of_loop L y hL hd _ fun r hr x => ⟨_, ?_, rfl⟩
@@ -491,7 +500,8 @@ end Factor
 /-- The flat copy of `A`, read as a matrix, is `matrixEquiv A`.
 Proof: routine (`get_reindex_flatIdx`). -/
 theorem mat_reindex (A : ℝ^[I, I]) :
-    mat (A.reindex (J := Fin (nI * nI))) = Tensor.matrixEquiv (K := ℝ) A := by
+    mat (A.reindex (J := Fin (nI * nI))) =
+        (Tensor.matrixEquiv (K := ℝ) A).submatrix fromFin fromFin := by
   ext i j
   exact get_reindex_flatIdx A i j i.2 j.2
 
@@ -507,10 +517,11 @@ Proof: routine (`factorLoop_inv` from the zero factor, then `rowsInv_congr_lower
 `symmLower_isSymm` and `Theory.LinearAlgebra.Cholesky.factor_of_rowsInv`). -/
 theorem factor_spec_symmLower (A : ℝ^[I, I]) (c : Impl.LinearAlgebra.Cholesky ℝ I)
     (h : Impl.LinearAlgebra.Cholesky.factor A = some c) :
-    (Tensor.matrixEquiv (K := ℝ) c.l).IsLowerTriangular ∧
-      (∀ i, 0 < Tensor.matrixEquiv (K := ℝ) c.l i i) ∧
-      Tensor.matrixEquiv (K := ℝ) c.l * Matrix.transpose (Tensor.matrixEquiv (K := ℝ) c.l) =
-        symmLower (Tensor.matrixEquiv (K := ℝ) A) := by
+    ((Tensor.matrixEquiv (K := ℝ) c.l).submatrix fromFin fromFin).IsLowerTriangular ∧
+      (∀ i, 0 < (Tensor.matrixEquiv (K := ℝ) c.l).submatrix fromFin fromFin i i) ∧
+      (Tensor.matrixEquiv (K := ℝ) c.l).submatrix fromFin fromFin *
+          Matrix.transpose ((Tensor.matrixEquiv (K := ℝ) c.l).submatrix fromFin fromFin) =
+        symmLower ((Tensor.matrixEquiv (K := ℝ) A).submatrix fromFin fromFin) := by
   unfold Impl.LinearAlgebra.Cholesky.factor at h
   dsimp only at h
   split at h
@@ -519,7 +530,7 @@ theorem factor_spec_symmLower (A : ℝ^[I, I]) (c : Impl.LinearAlgebra.Cholesky 
     simp only [Option.some.injEq] at h
     have hfin := factorLoop_inv _ nI 0 0 l' (by omega) (factorInv_zero A) hloop
     have hmat := mat_reindex A
-    have hl : Tensor.matrixEquiv (K := ℝ) c.l = mat l' := by
+    have hl : (Tensor.matrixEquiv (K := ℝ) c.l).submatrix fromFin fromFin = mat l' := by
       ext i j
       rw [← h]
       exact matrixEquiv_reindex l' i j
@@ -534,12 +545,13 @@ theorem factor_spec_symmLower (A : ℝ^[I, I]) (c : Impl.LinearAlgebra.Cholesky 
 triangular with a positive diagonal and `L * Lᵀ = A`.
 Proof: routine (`factor_spec_symmLower` and `symmLower_of_isSymm`). -/
 theorem factor_spec (A : ℝ^[I, I]) (c : Impl.LinearAlgebra.Cholesky ℝ I)
-    (hA : (Tensor.matrixEquiv (K := ℝ) A).IsSymm)
+    (hA : ((Tensor.matrixEquiv (K := ℝ) A).submatrix fromFin fromFin).IsSymm)
     (h : Impl.LinearAlgebra.Cholesky.factor A = some c) :
-    (Tensor.matrixEquiv (K := ℝ) c.l).IsLowerTriangular ∧
-      (∀ i, 0 < Tensor.matrixEquiv (K := ℝ) c.l i i) ∧
-      Tensor.matrixEquiv (K := ℝ) c.l * Matrix.transpose (Tensor.matrixEquiv (K := ℝ) c.l) =
-        Tensor.matrixEquiv (K := ℝ) A := by
+    ((Tensor.matrixEquiv (K := ℝ) c.l).submatrix fromFin fromFin).IsLowerTriangular ∧
+      (∀ i, 0 < (Tensor.matrixEquiv (K := ℝ) c.l).submatrix fromFin fromFin i i) ∧
+      (Tensor.matrixEquiv (K := ℝ) c.l).submatrix fromFin fromFin *
+          Matrix.transpose ((Tensor.matrixEquiv (K := ℝ) c.l).submatrix fromFin fromFin) =
+        (Tensor.matrixEquiv (K := ℝ) A).submatrix fromFin fromFin := by
   have h' := factor_spec_symmLower A c h
   rwa [symmLower_of_isSymm hA] at h'
 
@@ -547,8 +559,10 @@ theorem factor_spec (A : ℝ^[I, I]) (c : Impl.LinearAlgebra.Cholesky ℝ I)
 Proof: routine (`⇒`: `factor_spec` and `Theory.LinearAlgebra.Cholesky.posDef_of_factor`; `⇐`:
 `factorLoop_isSome` from `factorInv_zero`, whose pivots are positive by `row_pivot_pos`, through
 `Theory.LinearAlgebra.Cholesky.pivot_pos_of_posDef`). -/
-theorem factor_isSome_iff (A : ℝ^[I, I]) (hA : (Tensor.matrixEquiv (K := ℝ) A).IsSymm) :
-    (Impl.LinearAlgebra.Cholesky.factor A).isSome ↔ (Tensor.matrixEquiv (K := ℝ) A).PosDef := by
+theorem factor_isSome_iff (A : ℝ^[I, I])
+    (hA : ((Tensor.matrixEquiv (K := ℝ) A).submatrix fromFin fromFin).IsSymm) :
+    (Impl.LinearAlgebra.Cholesky.factor A).isSome ↔
+        ((Tensor.matrixEquiv (K := ℝ) A).submatrix fromFin fromFin).PosDef := by
   constructor
   · intro h
     obtain ⟨c, hc⟩ := Option.isSome_iff_exists.mp h
@@ -568,19 +582,20 @@ theorem factor_isSome_iff (A : ℝ^[I, I]) (hA : (Tensor.matrixEquiv (K := ℝ) 
 
 /-- The Cholesky solve: if `factor A = some c` for a symmetric `A`, then `solve c b` solves
 `A x = b`.
-Proof: routine (`Tensor.finvecEquiv_vecMatMul` moves to `Matrix`; `factor_spec` gives
+Proof: routine (`linearEquivFun_mulVec_comp` moves to `Matrix`; `factor_spec` gives
 `A = L Lᵀ`, `solveTransposed_spec` gives `Lᵀ x = y` and
 `Spec.LinearAlgebra.solveLowerTriangular_spec` gives `L y = b`). -/
 theorem mulVec_solve (A : ℝ^[I, I]) (c : Impl.LinearAlgebra.Cholesky ℝ I)
-    (hA : (Tensor.matrixEquiv (K := ℝ) A).IsSymm)
+    (hA : ((Tensor.matrixEquiv (K := ℝ) A).submatrix fromFin fromFin).IsSymm)
     (h : Impl.LinearAlgebra.Cholesky.factor A = some c) (b : ℝ^[I]) :
     A *ᵥ Impl.LinearAlgebra.Cholesky.solve c b = b := by
   obtain ⟨hL, hd, hLL⟩ := factor_spec A c hA h
-  have hd' : ∀ i, Tensor.matrixEquiv (K := ℝ) c.l i i ≠ 0 := fun i => (hd i).ne'
-  apply (Tensor.finvecEquiv (K := ℝ) (I := I) (X := ℝ)).injective
-  rw [Tensor.finvecEquiv_vecMatMul, ← hLL, ← Matrix.mulVec_mulVec]
+  have hd' : ∀ i, (Tensor.matrixEquiv (K := ℝ) c.l).submatrix fromFin fromFin i i ≠ 0 :=
+      fun i => (hd i).ne'
+  apply eq_of_linearEquivFun_comp_fromFin
+  rw [linearEquivFun_mulVec_comp, ← hLL, ← Matrix.mulVec_mulVec]
   unfold Impl.LinearAlgebra.Cholesky.solve
-  rw [solveTransposed_spec c.l _ hL hd', ← Tensor.finvecEquiv_vecMatMul,
+  rw [solveTransposed_spec c.l _ hL hd', ← linearEquivFun_mulVec_comp,
     Spec.LinearAlgebra.solveLowerTriangular_spec c.l b hL hd']
 
 end SciLean.Spec.LinearAlgebra.Cholesky

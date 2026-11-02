@@ -30,7 +30,7 @@ The in-place kernels of `Impl/Attempt.lean` compute the Theory step and its erro
 * `swapFirst_eq`, `attemptDoubling_eq`, `attemptDoubling_contract`: the step doubling kernel
   returns the Theory step and `fac • (two half steps − the full step)`, with and without reuse of
   stage 0, and keeps stage 0 in `ks[0]`; `attemptDoubling_fsal` is its FSAL post-condition.
-* `rcoNatLoop_add_sum_from`, `forAllIn'_add_sum_from`, `rcoNatLoop_and`, `forAllIn'_and`: the loop
+* `forAllIn'_add_sum_from` (`SciLean/Internal/Spec/Loop.lean`), `forAllIn'_and`: the loop
   lemmas the above need for ranges `a...m` and for `&&` accumulators.
 -/
 
@@ -44,87 +44,26 @@ variable {X : Type} [AddCommGroup X] [Module ℝ X] [Axpy ℝ X] [LawfulAxpy ℝ
 
 /-! ### Loops over `a...m` -/
 
-/-- The loop of `forAllInRcoNatLoop (a...m)` from `i`, with a body that adds `c j` to the
-accumulator, returns the accumulator plus `∑ j ∈ [i, m), c j` (`rcoNatLoop_add_sum` for a range that
-does not start at `0`).
-Proof: routine (induction on `m - i`). -/
-theorem rcoNatLoop_add_sum_from {β : Type} [AddCommMonoid β] (a m : ℕ) (c : ℕ → β)
-    (g : (j : ℕ) → j ∈ (a...m : Std.Rco ℕ) → β → β) (hg : ∀ j hj acc, g j hj acc = acc + c j) :
-    ∀ (k i : ℕ) (hlo : a ≤ i), m - i = k → ∀ acc,
-      Meta.ForAll.forAllInRcoNatLoop (a...m : Std.Rco ℕ) i hlo acc g =
-        acc + ∑ j ∈ Finset.Ico i m, c j := by
-  intro k
-  induction k with
-  | zero =>
-    intro i hlo hk acc
-    unfold Meta.ForAll.forAllInRcoNatLoop
-    split
-    · rename_i h
-      change i < m at h
-      omega
-    · rw [Finset.Ico_eq_empty_of_le (by omega), Finset.sum_empty, add_zero]
-  | succ k ih =>
-    intro i hlo hk acc
-    unfold Meta.ForAll.forAllInRcoNatLoop
-    split
-    · rw [ih (i + 1) _ (by omega), hg, Finset.sum_eq_sum_Ico_succ_bot (by omega : i < m),
-        add_assoc]
-    · rename_i h
-      change ¬ i < m at h
-      omega
-
-/-- A `for_all_fast` loop over `a...m` whose body adds `c j` to the accumulator returns the
-initial value plus `∑ j ∈ [a, m), c j`. Proof: routine (`rcoNatLoop_add_sum_from`). -/
-theorem forAllIn'_add_sum_from {β : Type} [AddCommMonoid β] (a m : ℕ) (init : β) (c : ℕ → β)
-    (g : (j : ℕ) → j ∈ (a...m : Std.Rco ℕ) → β → β) (hg : ∀ j hj acc, g j hj acc = acc + c j) :
-    Meta.ForAll.ForAllIn'.forAllIn' (a...m : Std.Rco ℕ) init g =
-      init + ∑ j ∈ Finset.Ico a m, c j :=
-  rcoNatLoop_add_sum_from a m c g hg (m - a) a (Nat.le_refl a) rfl init
-
-/-- The loop of `forAllInRcoNatLoop (0...m)` from `i` with a body `acc && q j` is `true` iff the
-accumulator is and `q j` holds for `i ≤ j < m`. Proof: routine (induction on `m - i`). -/
-theorem rcoNatLoop_and (m : ℕ) (q : ℕ → Bool) (g : (j : ℕ) → j ∈ (0...m : Std.Rco ℕ) → Bool → Bool)
-    (hg : ∀ j hj acc, g j hj acc = (acc && q j)) :
-    ∀ (k i : ℕ) (hlo : 0 ≤ i), m - i = k → ∀ acc,
-      Meta.ForAll.forAllInRcoNatLoop (0...m : Std.Rco ℕ) i hlo acc g = true ↔
-        acc = true ∧ ∀ j, i ≤ j → j < m → q j = true := by
-  intro k
-  induction k with
-  | zero =>
-    intro i hlo hk acc
-    unfold Meta.ForAll.forAllInRcoNatLoop
-    split
-    · rename_i h
-      change i < m at h
-      omega
-    · exact ⟨fun h => ⟨h, fun j hj hjm => by omega⟩, fun h => h.1⟩
-  | succ k ih =>
-    intro i hlo hk acc
-    unfold Meta.ForAll.forAllInRcoNatLoop
-    split
-    · rw [ih (i + 1) _ (by omega), hg]
-      constructor
-      · rintro ⟨h1, h2⟩
-        refine ⟨(Bool.and_eq_true _ _ |>.mp h1).1, fun j hj hjm => ?_⟩
-        rcases Nat.eq_or_lt_of_le hj with rfl | hlt
-        · exact (Bool.and_eq_true _ _ |>.mp h1).2
-        · exact h2 j hlt hjm
-      · rintro ⟨h1, h2⟩
-        exact ⟨(Bool.and_eq_true _ _).mpr ⟨h1, h2 i le_rfl ‹_›⟩, fun j hj hjm => h2 j (by omega) hjm⟩
-    · rename_i h
-      change ¬ i < m at h
-      omega
-
 /-- A `for_all_fast` loop over `0...m` with a body `acc && q j` is `true` iff the initial value is
-and `q j` holds for all `j < m`. Proof: routine (`rcoNatLoop_and`). -/
+and `q j` holds for all `j < m`.
+Proof: routine (`forAllIn'_rco_induction`, invariant: the claim for the passes `j < k`). -/
 theorem forAllIn'_and (m : ℕ) (init : Bool) (q : ℕ → Bool)
     (g : (j : ℕ) → j ∈ (0...m : Std.Rco ℕ) → Bool → Bool)
     (hg : ∀ j hj acc, g j hj acc = (acc && q j)) :
-    Meta.ForAll.ForAllIn'.forAllIn' (0...m : Std.Rco ℕ) init g = true ↔
+    ForAllIn'.forAllIn' (0...m : Std.Rco ℕ) init g = true ↔
       init = true ∧ ∀ j, j < m → q j = true := by
-  have := rcoNatLoop_and m q g hg (m - 0) 0 (Nat.le_refl 0) rfl init
-  change Meta.ForAll.forAllInRcoNatLoop (0...m : Std.Rco ℕ) 0 (Nat.le_refl 0) init g = true ↔ _
-  simpa using this
+  refine forAllIn'_rco_induction 0 m (Nat.zero_le m) init g
+    (fun k s => s = true ↔ init = true ∧ ∀ j, j < k → q j = true) (by simp) ?_
+  intro k hk s hs
+  rw [hg, Bool.and_eq_true, hs]
+  constructor
+  · rintro ⟨⟨h1, h2⟩, h3⟩
+    refine ⟨h1, fun j hj => ?_⟩
+    rcases Nat.lt_succ_iff_lt_or_eq.mp hj with hj | rfl
+    · exact h2 j hj
+    · exact h3
+  · rintro ⟨h1, h2⟩
+    exact ⟨⟨h1, fun j hj => h2 j (by omega)⟩, h2 k (by omega)⟩
 
 /-! ### The shape tests of the tableau -/
 

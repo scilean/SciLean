@@ -52,32 +52,32 @@ theorem inner_eq_inner_tensor (x y : ℝ^[J]) :
     (inner ℝ x y : ℝ) = @inner ℝ _ InnerProductSpace.toInner x y := by
   rfl
 
-/-- `ℝ^[I]` is finite dimensional, through `Tensor.finvecEquiv`. GAP(N26): NumLean has no
+/-- `ℝ^[I]` is finite dimensional, through `Tensor.linearEquivFun`. GAP(N26): NumLean has no
 `Module.Finite` instance on real tensors.
 Proof: routine (`Module.Finite.equiv`). -/
--- GAP(N26): NumLean has no `Module.Finite ℝ (ℝ^[I])`; this local instance goes through `finvecEquiv`.
+-- GAP(N26): NumLean has no `Module.Finite ℝ (ℝ^[I])`; this local instance goes through
+-- `linearEquivFun`.
 instance instFiniteDimensionalTensorReal : FiniteDimensional ℝ (ℝ^[J]) :=
-  Module.Finite.equiv (Tensor.finvecEquiv (K := ℝ) (I := J) (X := ℝ)).symm
+  Module.Finite.equiv (Tensor.linearEquivFun (K := ℝ) (I := J) (X := ℝ)).symm
 
-/-- `ℝ^[J]` has dimension `nJ`, through `Tensor.finvecEquiv`.
+/-- `ℝ^[J]` has dimension `nJ`, through `Tensor.linearEquivFun`.
 Proof: routine (`LinearEquiv.finrank_eq`, `Module.finrank_fin_fun`). -/
 theorem finrank_tensor_real : Module.finrank ℝ (ℝ^[J]) = nJ := by
-  rw [LinearEquiv.finrank_eq (Tensor.finvecEquiv (K := ℝ) (I := J) (X := ℝ))]
-  simp
+  rw [LinearEquiv.finrank_eq (Tensor.linearEquivFun (K := ℝ) (I := J) (X := ℝ)),
+    Module.finrank_fintype_fun_eq_card, IndexType.card_eq]
 
 /-- The squared Mathlib norm of a real tensor is the dot product of its `Fin nJ`-indexed vector
 with itself (the norm of `Fin nJ → ℝ` is the sup norm, so this is the way to use the Euclidean
 norm).
-Proof: routine (`Tensor.norm_eq_sqrt_sum`, `Real.sq_sqrt`, reindexing through
-`IndexType.equivFin`). -/
+Proof: routine (`Tensor.norm_eq_sqrt_sum`, `Real.sq_sqrt`, `IndexType.sum_fromFin`). -/
 theorem norm_sq_eq_dotProduct (x : ℝ^[J]) :
-    ‖x‖ ^ 2 = Tensor.finvecEquiv (K := ℝ) x ⬝ᵥ Tensor.finvecEquiv (K := ℝ) x := by
+    ‖x‖ ^ 2 = (Tensor.linearEquivFun (K := ℝ) x ∘ fromFin) ⬝ᵥ
+      (Tensor.linearEquivFun (K := ℝ) x ∘ fromFin) := by
   rw [Tensor.norm_eq_sqrt_sum, Real.sq_sqrt (Finset.sum_nonneg fun i _ => sq_nonneg _)]
   unfold dotProduct
-  rw [← Equiv.sum_comp (IndexType.equivFin (I := J)).symm]
+  rw [← IndexType.sum_fromFin]
   refine Fintype.sum_congr _ _ fun k => ?_
-  simp only [IndexType.equivFin, Equiv.coe_fn_symm_mk, Tensor.finvecEquiv, LinearEquiv.coe_mk,
-    LinearMap.coe_mk, AddHom.coe_mk, Real.norm_eq_abs]
+  simp only [Function.comp_apply, Tensor.linearEquivFun_apply, Real.norm_eq_abs]
   rw [sq_abs, pow_two]
 
 /-! ## The lawful norm classes (`GAP(N24)`)
@@ -162,7 +162,7 @@ instance instLawfulRNormTensorComplex : LawfulRNorm (ℂ^[J]) where
 
 /-- Products of lawful components, with NumLean's L2 `instRNormProd`
 `rnorm x = √(rnorm x.1² + rnorm x.2²)`. GAP(N24).
-Proof: routine (Minkowski in `ℝ²`, `NumLean.sqrt_sq_add_sq_le`; `rnorm_nonneg_of_lawful`). -/
+Proof: routine (Minkowski in `ℝ²`, `Real.sqrt_sq_add_sq_le`; `rnorm_nonneg_of_lawful`). -/
 instance instLawfulRNormProd {X Y : Type} [AddCommGroup X] [Module ℝ X] [TopologicalSpace X]
     [RNorm X ℝ] [LawfulRNorm X] [AddCommGroup Y] [Module ℝ Y] [TopologicalSpace Y]
     [RNorm Y ℝ] [LawfulRNorm Y] : LawfulRNorm (X × Y) where
@@ -170,7 +170,7 @@ instance instLawfulRNormProd {X Y : Type} [AddCommGroup X] [Module ℝ X] [Topol
     rw [rnorm_prod_def, rnorm_prod_def, rnorm_prod_def]
     change Real.sqrt _ ≤ Real.sqrt _ + Real.sqrt _
     simp only [← sq]
-    exact sqrt_sq_add_sq_le (rnorm_nonneg_of_lawful _) (rnorm_nonneg_of_lawful _)
+    exact Real.sqrt_sq_add_sq_le (rnorm_nonneg_of_lawful _) (rnorm_nonneg_of_lawful _)
       (rnorm_nonneg_of_lawful _) (rnorm_nonneg_of_lawful _) (rnorm_nonneg_of_lawful _)
       (rnorm_nonneg_of_lawful _) (LawfulRNorm.rnorm_add_le _ _) (LawfulRNorm.rnorm_add_le _ _)
   rnorm_smul c v := by

@@ -38,7 +38,6 @@ nonzero bordering pivot (`alpha_ne_zero`).
 namespace SciLean.Spec.LinearAlgebra.Tridiagonal
 
 open NumLean SciLean SciLean.Impl.LinearAlgebra
-open SciLean.Spec.LinearAlgebra.LU (forAllIn'_rco_result)
 
 variable {n : ℕ}
 
@@ -72,22 +71,6 @@ theorem get_set_of_ne (y : X^[n]) {k l : Fin n} (v : X) (h : k ≠ l) :
     (y.set k v).get l = y.get l := by
   simpa [Tensor.getElem_eq_get, Tensor.setElem_eq_set] using
     Tensor.getElem_set_ne y k l v trivial trivial h
-
-/-- `forAllIn'_rco_result` for a loop whose state is three mutable variables (an `MProd` of
-three; `for_all_fast` then uses its own `ForAllIn'` instance, which is the same fold).
-Proof: routine (both instances are `rcoNatEntries` folds). -/
-theorem forAllIn'_rco_result₃ {β γ δ : Type} (lo hi : ℕ) (hle : lo ≤ hi)
-    (init : MProd β (MProd γ δ))
-    (f : (a : ℕ) → a ∈ (lo...hi : Std.Rco ℕ) → MProd β (MProd γ δ) → MProd β (MProd γ δ))
-    (P : ℕ → MProd β (MProd γ δ) → Prop) (Q : MProd β (MProd γ δ) → Prop) (h0 : P lo init)
-    (hstep : ∀ k (hk : k ∈ (lo...hi : Std.Rco ℕ)) s, P k s → P (k + 1) (f k hk s))
-    (hQ : ∀ s, P hi s → Q s) :
-    Q (Meta.ForAll.ForAllIn'.forAllIn' (lo...hi : Std.Rco ℕ) init f) := by
-  have h := forAllIn'_rco_result lo hi hle init f P Q h0 hstep hQ
-  rw [(Meta.ForAll.instLawfulForAllIn'RcoNat (β := MProd β (MProd γ δ))).forAllIn'_eq_foldl]
-    at h
-  rw [(Meta.ForAll.instLawfulForAllIn'RcoNatMProd3 (β := β) (γ := γ) (δ := δ)).forAllIn'_eq_foldl]
-  exact h
 
 variable {Y : Type} {nY : ℕ} [HasDefaultFlatRepr Y (Array ℝ)] [HasFlatRepr Y (Array ℝ) nY]
   [AddGroupOps Y] [SMul ℝ Y]
@@ -147,11 +130,11 @@ theorem fwd_inv (lower diag upper : ℝ^[n]) (b : Y^[n])
       MProd (ℝ^[n]) (MProd (Y^[n]) Bool))
     (hbody : ∀ i (hi : i ∈ (0...n : Std.Rco ℕ)) s,
       body i hi s = FwdStep lower diag upper b i (Std.Rco.mem_iff.mp hi).2 s)
-    (hok : (Meta.ForAll.ForAllIn'.forAllIn' (0...n : Std.Rco ℕ) ⟨upper, b, true⟩ body).snd.snd =
+    (hok : (ForAllIn'.forAllIn' (0...n : Std.Rco ℕ) ⟨upper, b, true⟩ body).snd.snd =
       true) :
     FwdInv lower diag upper b n
-      (Meta.ForAll.ForAllIn'.forAllIn' (0...n : Std.Rco ℕ) ⟨upper, b, true⟩ body).fst
-      (Meta.ForAll.ForAllIn'.forAllIn' (0...n : Std.Rco ℕ) ⟨upper, b, true⟩ body).snd.fst := by
+      (ForAllIn'.forAllIn' (0...n : Std.Rco ℕ) ⟨upper, b, true⟩ body).fst
+      (ForAllIn'.forAllIn' (0...n : Std.Rco ℕ) ⟨upper, b, true⟩ body).snd.fst := by
   refine forAllIn'_rco_result₃ 0 n (Nat.zero_le _) ⟨upper, b, true⟩ body
     (fun k s => s.snd.snd = true → FwdInv lower diag upper b k s.fst s.snd.fst)
     (fun s => s.snd.snd = true → FwdInv lower diag upper b n s.fst s.snd.fst)
@@ -186,7 +169,7 @@ theorem fwd_ok (lower diag upper : ℝ^[n]) (b : Y^[n])
       MProd (ℝ^[n]) (MProd (Y^[n]) Bool))
     (hbody : ∀ i (hi : i ∈ (0...n : Std.Rco ℕ)) s,
       body i hi s = FwdStep lower diag upper b i (Std.Rco.mem_iff.mp hi).2 s) :
-    (Meta.ForAll.ForAllIn'.forAllIn' (0...n : Std.Rco ℕ) ⟨upper, b, true⟩ body).snd.snd =
+    (ForAllIn'.forAllIn' (0...n : Std.Rco ℕ) ⟨upper, b, true⟩ body).snd.snd =
       true := by
   refine forAllIn'_rco_result₃ 0 n (Nat.zero_le _) ⟨upper, b, true⟩ body
     (fun k s => s.snd.snd = true ∧
@@ -240,7 +223,7 @@ theorem bwd_inv (c : ℝ^[n]) (g : Y^[n])
         (s.get ⟨n - 1 - r, by have : 1 ≤ r ∧ r < n := Std.Rco.mem_iff.mp hr; omega⟩ -
           c.get ⟨n - 1 - r, by have : 1 ≤ r ∧ r < n := Std.Rco.mem_iff.mp hr; omega⟩ •
             s.get ⟨n - r, by have : 1 ≤ r ∧ r < n := Std.Rco.mem_iff.mp hr; omega⟩)) :
-    BwdInv c g (Meta.ForAll.ForAllIn'.forAllIn' (1...n : Std.Rco ℕ) g body) := by
+    BwdInv c g (ForAllIn'.forAllIn' (1...n : Std.Rco ℕ) g body) := by
   rcases Nat.eq_zero_or_pos n with hn | hn
   · subst hn
     exact ⟨fun i h => absurd h (by omega), fun h => absurd h (lt_irrefl _)⟩

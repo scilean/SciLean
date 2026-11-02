@@ -36,7 +36,6 @@ instances at `ℝ^[I]`, the products (`ℝ^[I] × ℝ^[J]`, L2) and `ℝ^[I, J]`
 namespace SciLean.Spec.FinDiff.Derivatives
 
 open NumLean SciLean.FinDiff SciLean.Impl.FinDiff.Derivatives
-open SciLean.Spec.LinearAlgebra.Tridiagonal (forAllIn'_rco_result₃)
 
 open SciLean.Spec.LinearAlgebra (rle_real)
 

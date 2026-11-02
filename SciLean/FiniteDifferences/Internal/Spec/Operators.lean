@@ -178,7 +178,7 @@ theorem windowSum_eq {n N : ℕ} (W : ℝ^[N]) (w r a : ℕ) (u : ℝ^[n]) :
       ∑ t ∈ Finset.range w, Stencil.tableGet W (r * w + t) * Stencil.getIn u ((a + t : ℕ) : ℤ) := by
   unfold Stencil.windowSum
   simp only [Id.run, pure, bind]
-  refine (SciLean.Spec.Quad.forAllIn'_add_sum w _
+  refine (SciLean.Spec.forAllIn'_add_sum w _
     (fun t => Stencil.tableGet W (r * w + t) * Stencil.getIn u ((a + t : ℕ) : ℤ)) _
     fun _ _ _ => rfl).trans ?_
   rw [zero_add]
@@ -349,10 +349,10 @@ theorem entry_linear {k n : ℕ} (s : Stencil ℝ k) (bc : Boundary ℝ) (h : �
 /-! ### The matrix form -/
 
 /-- Entry `i` of `A *ᵥ u` is `∑ⱼ A[i, j] u[j]`.
-Proof: routine (`Tensor.getElem_matVecMul_fin`). -/
+Proof: routine (`Tensor.getElem_matVecMul`). -/
 theorem getElem_mulVec_fin {n : ℕ} (A : ℝ^[n, n]) (u : ℝ^[n]) (i : Fin n) :
     (A *ᵥ u)[i] = ∑ j : Fin n, A[i, j] * u[j] := by
-  exact Tensor.getElem_matVecMul_fin A u i
+  exact Tensor.getElem_matVecMul A u i
 
 /-- The matrix form is the operator up to the boundary values:
 `apply s bc h u = toMatrix s bc h n *ᵥ u + apply s bc h 0`.
@@ -587,7 +587,7 @@ theorem offsetWeight_eq (s : SciLean.FinDiff.Stencil ℝ 3) (o : ℤ) :
       ∑ l : Fin 3, if s.offsets[l] = o then s.weights[l] else 0 := by
   unfold Impl.FinDiff.Stencil.offsetWeight
   simp only [Id.run, pure, bind]
-  refine (SciLean.Spec.Quad.forAllIn'_add_sum 3 _
+  refine (SciLean.Spec.forAllIn'_add_sum 3 _
     (fun l => if hl : l < 3 then (if s.offsets[l]'hl = o then s.weights.get ⟨l, hl⟩ else 0) else 0)
     _ ?_).trans ?_
   · intro l hl acc

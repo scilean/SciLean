@@ -15,7 +15,7 @@ clean specification.
 
 ## Relation to other projects
 
-- **[NumLean](https://github.com/scilean/NumLean)** (git dependency, pinned in `lakefile.toml` to `2be7e9c`): multidimensional arrays (`Tensor X I`,
+- **[NumLean](https://github.com/scilean/NumLean)** (git dependency, pinned in `lakefile.toml` to `70866ec`): multidimensional arrays (`Tensor X I`,
   `R^[n]`), scalar operation classes (`RealModelOps`, `ROps`, …), BLAS-level kernels, folds and
   fast loops (`for_all_fast`). SciLean's implementations are written on NumLean, generic in
   the scalar `{R : Type} [RealModelOps R Rs]` and in the state type `X` (through NumLean's mixins,
@@ -266,7 +266,7 @@ The plan is finished (Phases 1–7 are done): the Krylov methods (CG, GMRES, Arn
 ## Build
 
 Requires the Mathlib cache. NumLean is a git dependency pinned in `lakefile.toml`
-(`github.com/scilean/NumLean`, `2be7e9c`), fetched into `.lake/packages/NumLean` by Lake.
+(`github.com/scilean/NumLean`, `70866ec`), fetched into `.lake/packages/NumLean` by Lake.
 
 ```bash
 lake exe cache get        # Mathlib oleans; never build Mathlib from source

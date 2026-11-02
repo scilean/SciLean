@@ -26,7 +26,6 @@ The Impl functions of `Internal/Impl/ConservationLaws.lean` against the Theory d
 namespace SciLean.Spec.FinDiff
 
 open NumLean SciLean.FinDiff SciLean.Impl.FinDiff
-open SciLean.Spec.LinearAlgebra.LU (forAllIn'_rco_result)
 
 /-- The Theory limiter of a `Limiter`. -/
 def limiterKind : Limiter → Theory.FinDiff.LimiterKind

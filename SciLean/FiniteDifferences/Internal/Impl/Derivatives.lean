@@ -65,7 +65,7 @@ variable {R : Type} {Rs : Type} [RealModelOps R Rs]
 /-- The automatic first step `machinePrec ^ (1 / (p + m)) * max 1 |x|` with `p = s.order` and
 `m = s.derivative`. -/
 def autoStep {k : ℕ} (s : SciLean.FinDiff.Stencil R k) (x : R) : R :=
-  ROps.pow (RCOps.machinePrec (R := R) (K := R)) (1 / ((s.order + s.derivative : ℕ) : R)) *
+  ROps.pow (ROps.machinePrec (R := R)) (1 / ((s.order + s.derivative : ℕ) : R)) *
     ROps.max 1 (ROps.abs x)
 
 /-- The power of `h` removed by the Richardson level `l + 1`: `s.order + l` times `2` for a
@@ -172,7 +172,7 @@ def derivative {k : ℕ} (f : R → R) (x : R) (s : SciLean.FinDiff.Stencil R k)
   let L : ℕ := cfg.levels
   let F : R := cfg.factor
   let h0 : R := cfg.step.getD (autoStep s x)
-  let tiny : R := RCOps.machinePrec (R := R) (K := R) * ROps.max 1 (ROps.abs x)
+  let tiny : R := ROps.machinePrec (R := R) * ROps.max 1 (ROps.abs x)
   let useReuse : Bool := rlt 1 F
   let hasZero : Bool := s.offsets.toArray.contains 0
   let fx : R := if hasZero then f x else 0

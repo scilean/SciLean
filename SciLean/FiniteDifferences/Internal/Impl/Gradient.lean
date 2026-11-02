@@ -56,7 +56,7 @@ def coordStep {k : ℕ} (s : SciLean.FinDiff.Stencil R k) (step : Option R) (xi 
 /-- The step of a coordinate with value `xi` for the Hessian: `h` for `step = some h`, otherwise
 `machinePrec ^ (1 / 4) * max 1 |xi|`. -/
 def hessianStep (step : Option R) (xi : R) : R :=
-  step.getD (ROps.pow (RCOps.machinePrec (R := R) (K := R)) (1 / (4 : R)) *
+  step.getD (ROps.pow (ROps.machinePrec (R := R)) (1 / (4 : R)) *
     ROps.max 1 (ROps.abs xi))
 
 /-- The flat row-major index `j * nI + i` of the entry `[j, i]` of an `nJ × nI` matrix. -/

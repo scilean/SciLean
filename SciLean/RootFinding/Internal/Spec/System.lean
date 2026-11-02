@@ -108,7 +108,7 @@ Proof: routine (`newtonSystemLoop_seq` with the witness `newtonSystemSeq`: every
 hypothesis `hinv` is not used). -/
 theorem newtonSystem_step {I : Type} {nI : ℕ} [IndexType I nI]
     (fjac : ℝ^[I] → ℝ^[I] × ℝ^[I, I]) (x0 : ℝ^[I]) (cfg : Config ℝ)
-    (hinv : ∀ x, IsUnit (Tensor.matrixEquiv (K := ℝ) (fjac x).2)) :
+    (hinv : ∀ x, IsUnit ((Tensor.matrixEquiv (K := ℝ) (fjac x).2).submatrix fromFin fromFin)) :
     ∃ xs : ℕ → ℝ^[I], xs 0 = x0 ∧
       (∀ k < (Impl.Roots.newtonSystem fjac x0 cfg 0).iterations,
         (fjac (xs k)).2 *ᵥ (xs (k + 1) - xs k) = -(fjac (xs k)).1) ∧
@@ -124,26 +124,29 @@ theorem newtonSystem_step {I : Type} {nI : ℕ} [IndexType I nI]
   exact Spec.LinearAlgebra.LU.mulVec_solve _ lu hf _
 
 /-- Under `hinv`, each step of `newtonSystem` with `maxDamping = 0` is the exact Newton step
-`Theory.Roots.newtonSystemStep`, read through `Tensor.finvecEquiv` and `Tensor.matrixEquiv`.
-Proof: routine (`newtonSystem_step`, moved to `Matrix` with `finvecEquiv_vecMatMul`, then
+`Theory.Roots.newtonSystemStep`, read through `Tensor.linearEquivFun` and `Tensor.matrixEquiv`.
+Proof: routine (`newtonSystem_step`, moved to `Matrix` with `linearEquivFun_mulVec_comp`, then
 `eq_newtonSystemStep_iff`). -/
 theorem newtonSystem_step_eq {I : Type} {nI : ℕ} [IndexType I nI]
     (fjac : ℝ^[I] → ℝ^[I] × ℝ^[I, I]) (x0 : ℝ^[I]) (cfg : Config ℝ)
-    (hinv : ∀ x, IsUnit (Tensor.matrixEquiv (K := ℝ) (fjac x).2)) :
+    (hinv : ∀ x, IsUnit ((Tensor.matrixEquiv (K := ℝ) (fjac x).2).submatrix fromFin fromFin)) :
     ∃ xs : ℕ → ℝ^[I], xs 0 = x0 ∧
       (∀ k < (Impl.Roots.newtonSystem fjac x0 cfg 0).iterations,
-        Tensor.finvecEquiv (K := ℝ) (xs (k + 1)) =
+        (Tensor.linearEquivFun (K := ℝ) (xs (k + 1)) ∘ fromFin) =
           Theory.Roots.newtonSystemStep
-            (fun v => Tensor.finvecEquiv (K := ℝ) (fjac ((Tensor.finvecEquiv (K := ℝ)).symm v)).1)
-            (fun v => Tensor.matrixEquiv (K := ℝ) (fjac ((Tensor.finvecEquiv (K := ℝ)).symm v)).2)
-            (Tensor.finvecEquiv (K := ℝ) (xs k))) ∧
+            (fun v => (Tensor.linearEquivFun (K := ℝ) (fjac (Tensor.ofFn (v ∘ toFin))).1 ∘ fromFin))
+            (fun v => (Tensor.matrixEquiv (K := ℝ) (fjac (Tensor.ofFn (v ∘ toFin))).2).submatrix
+                fromFin fromFin)
+            (Tensor.linearEquivFun (K := ℝ) (xs k) ∘ fromFin)) ∧
       (Impl.Roots.newtonSystem fjac x0 cfg 0).x =
         xs (Impl.Roots.newtonSystem fjac x0 cfg 0).iterations := by
   obtain ⟨xs, h0, hstep, hx⟩ := newtonSystem_step fjac x0 cfg hinv
   refine ⟨xs, h0, fun k hk => ?_, hx⟩
   rw [← Theory.Roots.eq_newtonSystemStep_iff]
-  · simp only [LinearEquiv.symm_apply_apply]
-    rw [← map_sub, ← Tensor.finvecEquiv_vecMatMul, hstep k hk, map_neg]
-  · simpa using hinv (xs k)
+  · simp only [Spec.LinearAlgebra.ofFn_linearEquivFun_comp_toFin]
+    rw [← Spec.LinearAlgebra.linearEquivFun_sub_comp,
+      ← Spec.LinearAlgebra.linearEquivFun_mulVec_comp, hstep k hk, map_neg]
+    rfl
+  · simpa only [Spec.LinearAlgebra.ofFn_linearEquivFun_comp_toFin] using hinv (xs k)
 
 end SciLean.Spec.Roots

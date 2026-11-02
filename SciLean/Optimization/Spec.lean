@@ -149,7 +149,8 @@ set_option linter.unusedVariables false in
 /-- The Newton direction solves the Newton system. Proof: unfold the loop; the LU solve satisfies
 `A *ᵥ (solve A b) = b` for invertible `A`. -/
 theorem minimizeNewton_step (fgh : ℝ^[I] → ℝ × ℝ^[I] × ℝ^[I, I]) (x0 : ℝ^[I])
-    (cfg : Config ℝ) (hinv : ∀ x, IsUnit (Tensor.matrixEquiv (K := ℝ) (fgh x).2.2)) :
+    (cfg : Config ℝ) (hinv : ∀ x,
+        IsUnit ((Tensor.matrixEquiv (K := ℝ) (fgh x).2.2).submatrix fromFin fromFin)) :
     ∃ xs : ℕ → ℝ^[I], ∃ αs : ℕ → ℝ, xs 0 = x0 ∧
       (∀ k < (minimizeNewton fgh x0 (.fixed 1) cfg).iterations,
         (fgh (xs k)).2.2 *ᵥ (xs (k + 1) - xs k) = -(fgh (xs k)).2.1) ∧
