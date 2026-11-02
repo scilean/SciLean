@@ -92,7 +92,7 @@ theorem loop_real (A M : X → X) (thr : ℝ) :
   | fuel + 1, its, x, r, z, p, q, rho => by
     unfold Impl.LinearAlgebra.CG.loop cgLoopT
     simp only [lift_toLp, inner_toLp, ← WithLp.toLp_smul, ← WithLp.toLp_add, ← WithLp.toLp_sub,
-      norm_toLp, re_real, Impl.LinearAlgebra.CG.converged, innerNorm_eq_norm₂, axpy_eq_add_smul', neg_smul,
+      norm_toLp, re_real, machineEps_real, zero_mul, Impl.LinearAlgebra.CG.converged, innerNorm_eq_norm₂, axpy_eq_add_smul', neg_smul,
       ← sub_eq_add_neg]
     by_cases hd : inner ℝ p (A p) ≤ 0
     · simp only [hd, ↓reduceIte, statusOf]
@@ -135,7 +135,7 @@ theorem cg_real (A M : X → X) (b x0 : X) (cfg : SciLean.LinearAlgebra.KrylovCo
   intro r t
   simp only [r, t, Impl.LinearAlgebra.cgInPlace, cgT, Impl.LinearAlgebra.CG.threshold,
     cgThresholdT, Impl.LinearAlgebra.CG.converged, innerNorm_eq_norm₂, max_real,
-    lift_toLp, inner_toLp, ← WithLp.toLp_sub, norm_toLp, re_real]
+    lift_toLp, inner_toLp, ← WithLp.toLp_sub, norm_toLp, re_real, machineEps_real, zero_mul]
   by_cases h0 : norm₂ ℝ (b - A x0) ≤ max (cfg.rtol * norm₂ ℝ b) cfg.atol
   · simp [h0, CG.statusOf]
   · simp only [h0, decide_false, Bool.false_eq_true, ↓reduceIte]

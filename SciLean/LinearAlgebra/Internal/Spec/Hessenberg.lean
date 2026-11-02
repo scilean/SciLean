@@ -433,8 +433,8 @@ theorem mat_setColumn_reflect (j : ℕ) (hj : j + 1 < n) (a a₁ : ℝ^[n * n])
 Proof: routine (`subColumnSq_eq` for `s`, `step_beta` for `β`; then `mat_reflectRows` with
 `vecOn_setVector_eq_houseVec` for the left product, `mat_setColumn_reflect` for the write (the
 exact values `houseDiag` at the pivot and `0` below), and `mat_reflectCols` for `H` and for `Q`). -/
-theorem mat_step (j : ℕ) (hj : j + 2 < n) (a q : ℝ^[n * n]) (v : ℝ^[n]) :
-    (mat (Hessenberg.step n j hj a q v).1, mat (Hessenberg.step n j hj a q v).2.1) =
+theorem mat_step (s : ℝ) (j : ℕ) (hj : j + 2 < n) (a q : ℝ^[n * n]) (v : ℝ^[n]) :
+    (mat (Hessenberg.step n j s hj a q v).1, mat (Hessenberg.step n j s hj a q v).2.1) =
       hessStep (mat a) (mat q) j hj := by
   have hp : j + 1 < n := by omega
   have hs := subColumnSq_eq j hp a
@@ -444,7 +444,7 @@ theorem mat_step (j : ℕ) (hj : j + 2 < n) (a q : ℝ^[n * n]) (v : ℝ^[n]) :
     simp [hs, h0]
   · rw [hessStep_of_ne _ _ _ _ h0]
     unfold Hessenberg.step
-    simp only [req_real, hs, h0, decide_false, Bool.false_eq_true, ↓reduceIte,
+    simp only [req_real, isTiny_real, hs, h0, decide_false, Bool.false_eq_true, ↓reduceIte,
       step_beta]
     have hvv : vecOn (j + 1) n (Hessenberg.setVector n j hp
           (a.get (QR.flatIdx n n (j + 1) j hp (by omega)) -
@@ -485,7 +485,7 @@ theorem reduce_eq (a q : ℝ^[n * n]) (v : ℝ^[n]) :
   have h : k + 2 < n := by omega
   simp only [LU.id_pure, hessLoop, h, ↓reduceDIte]
   rw [← hs]
-  exact mat_step k h _ _ _
+  exact mat_step _ k h _ _ _
 
 /-- The flat identity matrix `Hessenberg.identity n`, read through `mat`, is `1`.
 Proof: routine (`ent_ofFn`, `flatIdx_div_mod`). -/

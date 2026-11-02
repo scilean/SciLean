@@ -226,7 +226,7 @@ theorem step_real (A : X → X) (j : ℕ) (hj : j < k) (basis : Vector X (k + 1)
   have hm := mgs_real j hj basis (A basis[j]) h
   unfold Impl.LinearAlgebra.Arnoldi.step stepT
   rw [hv, lift_toLp, ← hm]
-  simp only [innerNorm_eq_norm₂, norm_toLp, make_real, req_real]
+  simp only [innerNorm_eq_norm₂, norm_toLp, make_real, isTiny_real]
   by_cases hb : norm₂ ℝ (Impl.LinearAlgebra.Arnoldi.mgs (K := ℝ) j hj basis (A basis[j]) h).1 = 0
   · simp only [hb, decide_true, ↓reduceIte]
     rw [hV_set]

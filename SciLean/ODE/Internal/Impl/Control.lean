@@ -24,7 +24,7 @@ namespace SciLean.Impl.ODE
 
 open NumLean
 open SciLean.ODE (Tableau Method Config ErrorNorm)
-open SciLean.Impl.LinearAlgebra (req)
+open SciLean.Impl.LinearAlgebra (req isTiny)
 
 variable {R : Type} {Rs : Type} [RealModelOps R Rs]
 
@@ -97,8 +97,8 @@ def Controller.ofOrder (q : ℕ) : Controller R :=
 (a step was rejected since the last accepted one). -/
 def stepFactor (ctl : Controller R) (rejected : Bool) (err : R) : R :=
   let fac : R :=
-    -- GAP(N18): err ≤ machinePrec (err is already relative to the tolerances)
-    if req err 0 then ctl.facMax
+    -- `err` is already relative to the tolerances, so its scale is `1`
+    if isTiny err 1 then ctl.facMax
     else ROps.min (ROps.max (ctl.safety * ROps.pow err ctl.expo) ctl.facMin) ctl.facMax
   if rejected then ROps.min 1 fac else fac
 
@@ -143,8 +143,7 @@ def initialStep [CopyInto X] (f : R → X → X → X) (cfg : Config R) (errNorm
   let err := Axpy.axpy (-1 : R) f0 err
   let d2 : R := errNorm.eval cfg.rtol cfg.atol x0 x0 err / h0
   let h1 : R :=
-    -- GAP(N18): max d1 d2 ≤ machinePrec
-    if ROps.max d1 d2 ≤ 0 then ROps.max h0tiny (h0 * milli)
+    if ROps.max d1 d2 ≤ Impl.LinearAlgebra.machineEps then ROps.max h0tiny (h0 * milli)
     else ROps.pow (ratio / ROps.max d1 d2) (1 / (q : R))
   (capStep cfg (ROps.min (ROps.min (hundred * h0) h1) span), arg, err)
 

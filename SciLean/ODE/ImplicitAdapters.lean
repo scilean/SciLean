@@ -50,8 +50,8 @@ so `M` has one source of truth. The dense `M` is assembled by applying `mass` to
 and the factorization of the last `factor`. `jacobian st t x` stores `jac t x` and drops the
 factorization. `factor st hγ` assembles `W = M - hγ J` and factors it once by
 `LinearAlgebra.LU.factor` on `Fin n`: `converged` with the factorization stored, or `breakdown` when
-`LU.factor` returns `none`, a zero pivot (exactly singular `W` at `ℝ`, an exact `0` at `Float`;
-GAP(N18): the test should be `|pivot| ≤ machinePrec · ‖W‖`). `solve st r tol dst` is
+`LU.factor` returns `none`, a tiny pivot (exactly singular `W` at `ℝ`,
+`|pivot| ≤ machinePrec · ‖W‖` at `Float`). `solve st r tol dst` is
 `LinearAlgebra.LU.solve` on the stored factorization, between the flat vector
 `HasFlatRepr.toVector r` and the result written back into `dst`, status `converged`; `tol` is
 ignored (the solve is direct); without a factorization it returns `dst` unchanged with `breakdown`.

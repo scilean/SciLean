@@ -424,7 +424,7 @@ theorem solve_success_end [Inhabited X] [SMul ℝ X] [Axpy ℝ X] (f : ℝ → X
     (hr : r = Impl.ODE.solve f t0 t1 x0 method cfg errNorm) (hsucc : r.status = .success) :
     r.t = t1 ∧ r.ts.back! = t1 ∧ r.x = r.xs.back! :=
   solve_success_end_of_req f t0 t1 x0 method cfg errNorm
-    (fun h => by simpa [Spec.LinearAlgebra.req_real] using h) r hr hsucc
+    (fun h => by simpa [Spec.LinearAlgebra.req_real, Spec.LinearAlgebra.isTiny_real] using h) r hr hsucc
 
 /-! ### Induction over the iterations -/
 
@@ -1253,7 +1253,7 @@ theorem adaptiveRun_timeChain [ci : CopyInto X] {s : ℕ} {α : Type}
     Impl.ODE.noEvent cfg errNorm q t0 t1 x0 reuse fsal ks arg err scratch _ () _ _
     (loopPreservesUntil_time f attempt fp useFirst cfg errNorm q t0 t1 _ reuse fsal (stepDir_eq t0 t1) hd)
     (fun _ => ⟨initialStep_pos f cfg errNorm q t0 t1 ht x0 _ arg err, hd, timeChain_single t0 t1⟩)
-    (fun h => ⟨capStep_initStep_pos cfg (by simpa [Spec.LinearAlgebra.req_real] using h), hd,
+    (fun h => ⟨capStep_initStep_pos cfg (by simpa [Spec.LinearAlgebra.req_real, Spec.LinearAlgebra.isTiny_real] using h), hd,
       timeChain_single t0 t1⟩)
 
 omit [LawfulAxpy ℝ X] [Inhabited X] in

@@ -31,8 +31,8 @@ vector (`Q` is never formed by `applyQT`/`applyQ`): `w = x[j] + Σ_{i>j} vⱼ[i]
 is never tested for zero (`τⱼ = 0` is exactly the identity). `q` applies `applyQ` to the unit
 vectors, column by column.
 
-`lstsq` is least squares by QR: `none` for a wide matrix and for an exactly zero diagonal entry of
-`R`; otherwise back substitution (`LU.solveUpperTriangular`) with `R` on the first `nJ` entries of
+`lstsq` is least squares by QR: `none` for a wide matrix and for a diagonal entry of `R` tiny against
+`‖A‖`; otherwise back substitution (`LU.solveUpperTriangular`) with `R` on the first `nJ` entries of
 `Qᵀ b`.
 
 -- GAP(N9): NumLean has no factorization kernels, so these are Lean loops over flat storage, fine
@@ -116,12 +116,12 @@ def reflectorUpdate (m n j c : ℕ) (hjm : j < m) (hjn : j < n) (hcn : c < n) (t
 Otherwise `β = -sign(α) √(α² + s)` (`β = -√…` for `α ≥ 0`), `τⱼ = (β - α) / β`,
 `a[i, j] := a[i, j] / (α - β)` for `i > j` (so `vⱼ = (1, a[j+1.., j])`), `a[j, j] := β`, and
 every later column `c > j` gets `a[:, c] -= τⱼ (vⱼᵀ a[:, c]) vⱼ`. -/
-def step (m n j : ℕ) (hjm : j < m) (hjn : j < n) (a : R^[m * n]) (tau : R^[n]) :
+def step (m n j : ℕ) (scale : R) (hjm : j < m) (hjn : j < n) (a : R^[m * n]) (tau : R^[n]) :
     R^[m * n] × R^[n] :=
   let alpha : R := a.get (flatIdx m n j j hjm hjn)
   let s : R := subColumnSq m n j hjn a
-  -- GAP(N18): ‖A[j+1.., j]‖ ≤ machinePrec · ‖A‖
-  if req s 0 then (a, tau)
+  -- `‖A[j+1.., j]‖ ≤ machinePrec · ‖A‖`, on the squares
+  if isTiny s (machineEps * scale * scale) then (a, tau)
   else
     let nrm : R := ROps.sqrt (alpha * alpha + s)
     let beta : R := if alpha < 0 then nrm else -nrm
@@ -139,12 +139,12 @@ def step (m n j : ℕ) (hjm : j < m) (hjn : j < n) (a : R^[m * n]) (tau : R^[n])
 
 /-- The column loop of `factor`: `step` for `j < min m n` on the flat matrix `a`, starting with
 `tau`. -/
-def stepLoop (m n : ℕ) (a : R^[m * n]) (tau : R^[n]) : R^[m * n] × R^[n] := Id.run do
+def stepLoop (m n : ℕ) (scale : R) (a : R^[m * n]) (tau : R^[n]) : R^[m * n] × R^[n] := Id.run do
   let mut a := a
   let mut tau := tau
   for_all_fast hj : j in 0...(min m n) do
     have hj' : j < min m n := (Std.Rco.mem_iff.mp hj).2
-    let (a', tau') := step m n j (lt_of_lt_of_le hj' (min_le_left _ _))
+    let (a', tau') := step m n j scale (lt_of_lt_of_le hj' (min_le_left _ _))
       (lt_of_lt_of_le hj' (min_le_right _ _)) a tau
     a := a'
     tau := tau'
@@ -158,7 +158,7 @@ for the other `j` (a column that is zero below the diagonal also gives `τⱼ = 
 `Q = H₀ ⋯ Hₙ₋₁`, `Hⱼ = 1 - τⱼ vⱼ vⱼᵀ`. -/
 def factor (A : R^[I, J]) : QR R I J :=
   let a : R^[nI * nJ] := A.reindex (J := Fin (nI * nJ))
-  let (a, tau) := stepLoop nI nJ a 0
+  let (a, tau) := stepLoop nI nJ (LU.maxAbs a) a 0
   { qr := a.reindex (J := I × J), tau := tau.reindex (J := J) }
 
 /-- The upper triangular factor `R` of `f`, `R^[J, J]`: the entries `(i, j)` of `f.qr` with
@@ -273,17 +273,16 @@ def q (f : QR R I J) : R^[I, J] :=
   (thinQ nI nJ a tau).reindex (J := I × J)
 
 /-- Whether some diagonal entry `a[j, j]`, `j < n`, of the flat `m × n` matrix `a` (with
-`n ≤ m`) is exactly zero. -/
-def hasZeroDiag (m n : ℕ) (hle : n ≤ m) (a : R^[m * n]) : Bool := Id.run do
+`n ≤ m`) is tiny against `scale = ‖A‖`: a numerical rank test, exact at `ℝ`. -/
+def hasZeroDiag (m n : ℕ) (hle : n ≤ m) (scale : R) (a : R^[m * n]) : Bool := Id.run do
   let mut z : Bool := false
   for_all_fast hj : j in 0...n do
     have hj' : j < n := (Std.Rco.mem_iff.mp hj).2
-    -- GAP(N18): |rⱼⱼ| ≤ machinePrec · ‖A‖ (a numerical rank test)
-    if req (a.get (flatIdx m n j j (lt_of_lt_of_le hj' hle) hj')) 0 then z := true
+    if isTiny (a.get (flatIdx m n j j (lt_of_lt_of_le hj' hle) hj')) scale then z := true
   return z
 
 /-- Least squares `min_x ‖A x - b‖` by QR. `none` if `nI < nJ` (a wide matrix) or if some diagonal
-entry `f.qr[j, j]`, `j < nJ`, of `f := factor A` is exactly zero (`R` is singular). Otherwise
+entry `f.qr[j, j]`, `j < nJ`, of `f := factor A` is tiny against `‖A‖` (`R` is singular). Otherwise
 `some x`, where `x` solves `R x = c` by back substitution (`LU.solveUpperTriangular`) and `c` holds
 the first `nJ` entries of `Qᵀ b` (`applyQT`). Cost `O(m n²)`. -/
 def lstsq (A : R^[I, J]) (b : R^[I]) : Option (R^[J]) :=
@@ -292,7 +291,7 @@ def lstsq (A : R^[I, J]) (b : R^[I]) : Option (R^[J]) :=
     have hle : nJ ≤ nI := Nat.le_of_not_lt h
     let f : QR R I J := factor A
     let a : R^[nI * nJ] := f.qr.reindex (J := Fin (nI * nJ))
-    if hasZeroDiag nI nJ hle a then none
+    if hasZeroDiag nI nJ hle (LU.maxAbs (A.reindex (J := Fin (nI * nJ)))) a then none
     else
       letI : Inhabited R := ⟨0⟩
       let qtb : R^[nI] := (applyQT f b).reindex (J := Fin nI)

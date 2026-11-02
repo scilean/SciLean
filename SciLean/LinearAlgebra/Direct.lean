@@ -33,10 +33,9 @@ variable {J : Type} {nJ : ℕ} [IndexType J nJ]
 namespace LU
 
 /-- LU factorization with partial pivoting, `P A = L U` (see `LU` for the packed storage). Reads
-all of `A`. The result is `none` when a pivot is exactly zero, i.e. (at `ℝ`) exactly when `A` is
-singular; at `Float`, only an exactly zero pivot gives `none`, so a nearly singular matrix is
-factored with a large growth. -/
--- GAP(N18): the pivot test `pivot = 0` should be `|pivot| ≤ machinePrec · ‖A‖`.
+all of `A`. The result is `none` when a pivot is tiny against `‖A‖`, i.e. (at `ℝ`) exactly when `A`
+is singular; at `Float`, a numerically singular matrix also gives `none`. -/
+-- The pivot test is `|pivot| ≤ machinePrec · ‖A‖`.
 def factor (A : R^[I, I]) : Option (LU R I) :=
   Impl.LinearAlgebra.LU.factor A
 
@@ -85,9 +84,9 @@ def solveLowerTriangular (L : R^[I, I]) (b : R^[I]) (unitDiagonal : Bool := fals
 /-- Solves the tridiagonal system with sub-diagonal `lower`, diagonal `diag` and super-diagonal
 `upper` by the Thomas algorithm (no pivoting); `lower[0]` and `upper[n-1]` are ignored. The
 right-hand side `b` has values `Y` with `HasDefaultFlatRepr Y` (`R`, vectors `R^[J]` for the spline
-moments, nested tensors). `none` when a pivot of the forward sweep is exactly zero; this does not happen for
+moments, nested tensors). `none` when a pivot of the forward sweep is tiny; this does not happen for
 strictly row diagonally dominant systems. -/
--- GAP(N18): the pivot test `βᵢ = 0` should be `|βᵢ| ≤ machinePrec · (|lᵢ| |c'ᵢ₋₁| + |dᵢ|)`.
+-- The pivot test is `|βᵢ| ≤ machinePrec · (|lᵢ| |c'ᵢ₋₁| + |dᵢ|)`.
 def solveTridiagonal {n : ℕ} {Y : Type} {nY : ℕ} [HasDefaultFlatRepr Y Rs]
     [HasFlatRepr Y Rs nY] [AddGroupOps Y] [SMul R Y] (lower diag upper : R^[n]) (b : Y^[n]) :
     Option (Y^[n]) :=
@@ -95,10 +94,10 @@ def solveTridiagonal {n : ℕ} {Y : Type} {nY : ℕ} [HasDefaultFlatRepr Y Rs]
 
 /-- Solves the cyclic tridiagonal system, where the matrix has `diag i` on the diagonal and
 `lower i` and `upper i` added at the columns `(i - 1) mod m` and `(i + 1) mod m` (periodic
-splines). `none` when a block solve or the bordering pivot has an exactly zero pivot; this does
+splines). `none` when a block solve or the bordering pivot has a tiny pivot; this does
 not happen when `|lower i| + |upper i| < |diag i|` in every row. -/
--- GAP(N18): the block pivot tests as in `solveTridiagonal`; for `m = 1` the test `s = 0` should
--- be `|s| ≤ machinePrec · (|d₀| + |l₀| + |u₀|)`, and the bordering pivot test `α = 0` should be
+-- The block pivot tests as in `solveTridiagonal`; for `m = 1` the test is
+-- `|s| ≤ machinePrec · (|d₀| + |l₀| + |u₀|)`, and the bordering pivot test is
 -- `|α| ≤ machinePrec · (|d₀| + |u₀ w₁| + |l₀ w_{m-1}|)`.
 def solveCyclicTridiagonal {m : ℕ} {Y : Type} {nY : ℕ} [HasDefaultFlatRepr Y Rs]
     [HasFlatRepr Y Rs nY] [AddGroupOps Y] [SMul R Y] (lower diag upper : R^[m]) (b : Y^[m]) :
@@ -114,8 +113,7 @@ lower triangle of `A` (the diagonal included), so `A` is taken to be the symmetr
 that lower triangle. The result is `none` when a pivot `Aᵢᵢ - ∑ⱼ<ᵢ Lᵢⱼ²` is not positive, i.e.
 (at `ℝ`) exactly when that matrix is not positive definite; at `Float`, the same test on the
 computed pivots. -/
--- GAP(N18): the pivot test `pivot ≤ 0` guards the square root and the divisions by `Lⱼⱼ`; it
--- should be `pivot ≤ machinePrec · Aᵢᵢ`.
+-- The pivot test `pivot ≤ machinePrec · Aᵢᵢ` guards the square root and the divisions by `Lⱼⱼ`.
 def factor (A : R^[I, I]) : Option (Cholesky R I) :=
   Impl.LinearAlgebra.Cholesky.factor A
 

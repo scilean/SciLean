@@ -120,19 +120,29 @@ def subColumnSq (n j : ℕ) (hj : j + 1 < n) (a : R^[n * n]) : R := Id.run do
     s := s + x * x
   return s
 
+/-- Column `j` of the flat `n × n` matrix `a` with the entries below the subdiagonal set to zero. -/
+def zeroBelow (n j : ℕ) (hp : j + 1 < n) (a : R^[n * n]) : R^[n * n] := Id.run do
+  let mut a := a
+  for_all_fast hi : i in (j + 2)...n do
+    have hi' : i < n := (Std.Rco.mem_iff.mp hi).2
+    a := a.set (QR.flatIdx n n i j hi' (by omega)) 0
+  return a
+
 /-- The step of column `j` on the flat matrices `a` (`H`), `q` and the work vector `v`. With
 pivot `p = j + 1`, `α = a[p, j]` and `s = Σ_{i>p} a[i, j]²`: if `s = 0`, nothing changes.
 Otherwise `β = -sign(α) √(α² + s)` (`sign 0 = 1`), `τ = (β - α) / β`, `v[p] = 1`,
 `v[i] = a[i, j] / (α - β)` for `i > p`; then, in this order, `a := reflectRows p n v τ a`,
 `a[p, j] := β` and `a[i, j] := 0` for `i > p` (the exact values of the left product at `ℝ`),
 `a := reflectCols p n v τ a` and `q := reflectCols p n v τ q`. -/
-def step (n j : ℕ) (hj : j + 2 < n) (a q : R^[n * n]) (v : R^[n]) :
+def step (n j : ℕ) (scale : R) (hj : j + 2 < n) (a q : R^[n * n]) (v : R^[n]) :
     R^[n * n] × R^[n * n] × R^[n] :=
   have hp : j + 1 < n := by omega
   let alpha : R := a.get (QR.flatIdx n n (j + 1) j hp (by omega))
   let s : R := subColumnSq n j hp a
-  -- GAP(N18): ‖A[j+2.., j]‖ ≤ machinePrec · ‖A‖
   if req s 0 then (a, q, v)
+  -- `‖A[j+2.., j]‖ ≤ machinePrec · ‖A‖`, on the squares: no reflector, and the column is written as
+  -- zero below the subdiagonal (never at `ℝ`, where this is the exact test above)
+  else if isTiny s (machineEps * scale * scale) then (zeroBelow n j hp a, q, v)
   else
     let nrm : R := ROps.sqrt (alpha * alpha + s)
     let beta : R := if alpha < 0 then nrm else -nrm
@@ -154,13 +164,14 @@ def identity (n : ℕ) : R^[n * n] :=
 matrix `a`, starting from `q = 1` and the work vector `v`; returns `(H, Q)`. -/
 def reduce (n : ℕ) (a : R^[n * n]) (q : R^[n * n]) (v : R^[n]) : R^[n * n] × R^[n * n] :=
   Id.run do
+    let a0 := a
     let mut a := a
     let mut q := q
     let mut v := v
     for_all_fast hj : j in 0...(n - 2) do
       have hj0 : j < n - 2 := (Std.Rco.mem_iff.mp hj).2
       have hj' : j + 2 < n := by omega
-      let (a', q', v') := step n j hj' a q v
+      let (a', q', v') := step n j (LU.maxAbs a0) hj' a q v
       a := a'
       q := q'
       v := v'

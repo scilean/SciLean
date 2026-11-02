@@ -115,7 +115,7 @@ theorem givens_spec (a b : ℝ) :
     (givens a b).1 ^ 2 + (givens a b).2 ^ 2 = 1 ∧
       (givens a b).1 * a + (givens a b).2 * b = Real.sqrt (a ^ 2 + b ^ 2) ∧
       -(givens a b).2 * a + (givens a b).1 * b = 0 :=
-  Spec.LinearAlgebra.givens_spec a b
+  Spec.LinearAlgebra.givens_spec _ a b
 
 /-- The result of `lstsq` is a least squares solution: it minimizes `‖A x - b‖`.
 Proof: routine (`Spec.LinearAlgebra.QR.lstsq_isMin`: `R x = (Qᵀ b)₁` gives the normal equations,

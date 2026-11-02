@@ -16,7 +16,7 @@ as real and imaginary parts `(re, im)` (LAPACK `wr` and `wi`), on the flat row-m
 The blocks are read from the top, with a skip flag in a `for_all_fast` loop (no allocation in the
 loop). At row `i`, a `2 × 2` block on the rows `i, i + 1` when `i + 1 < n` and `t[i+1, i] ≠ 0`
 (`req`: an exact test by design, because `schur` writes exact zeros on the deflated subdiagonal
-entries; it is not a `GAP(N18)` site), otherwise a `1 × 1` block giving `(t[i, i], 0)`. For a block
+entries), otherwise a `1 × 1` block giving `(t[i, i], 0)`. For a block
 `[[a, b], [c, d]]` let `p = (a - d) / 2`, `δ = p² + b c` and `mid = (a + d) / 2`: if `δ < 0` the
 eigenvalues are `(mid, √(-δ))` then `(mid, -√(-δ))` (the conjugate pair adjacent, the positive
 imaginary part first), and if `δ ≥ 0` they are `(mid + √δ, 0)` then `(mid - √δ, 0)`.
@@ -149,8 +149,10 @@ def lanv2 (n i : ℕ) (hi : i + 1 < n) (t q : R^[n * n]) : R^[n * n] × R^[n * n
   let d : R := t.get (QR.flatIdx n n (i + 1) (i + 1) hi hi)
   let p : R := (a - d) / 2
   let delta : R := p * p + b * c
-  -- GAP(N18): δ ≥ machinePrec · scale², scale the largest entry of the block
-  if delta < 0 then
+  -- a rounding-level `δ` of either sign (`|δ| ≤ machinePrec · scale²`, `scale` the largest entry of
+  -- the block) is a double real eigenvalue
+  let scale : R := ROps.max (ROps.max (ROps.abs a) (ROps.abs b)) (ROps.max (ROps.abs c) (ROps.abs d))
+  if decide (delta < 0) && !isTiny delta (scale * scale) then
     if req a d then (t, q)
     else
       let sigma : R := b + c
@@ -170,9 +172,9 @@ def lanv2 (n i : ℕ) (hi : i + 1 < n) (t q : R^[n * n]) : R^[n * n] × R^[n * n
       let t := t.set (QR.flatIdx n n (i + 1) (i + 1) hi hi) mid
       (t, q)
   else
-    let w : R := ROps.sqrt delta
+    let w : R := ROps.sqrt (ROps.max delta 0)
     let z : R := if p < 0 then p - w else p + w
-    let g := givens z c
+    let g := givens scale z c
     let t := rotateRows n i hi g.1 g.2 t
     let t := rotateCols n i hi g.1 g.2 t
     let t := t.set (QR.flatIdx n n (i + 1) i hi hi0) 0
@@ -193,7 +195,8 @@ def setBulge (n j k r : ℕ) (h : j < n ∧ k < k + r ∧ k + r ≤ n) (beta : R
 
 /-- One reflector of the bulge chase, on the rows and columns `[k, k + r)` (`r = 3`, or `r = 2` at
 the bottom of the window), from the vector `(x, y, z)` (`z = 0` for `r = 2`), with the `dlarfg`
-conventions of `Hessenberg.step`: `s₂ = y² + z²`; if `s₂ = 0` nothing changes. Otherwise
+conventions of `Hessenberg.step`: `s₂ = y² + z²`; if `s₂ = 0` nothing changes, and if `s₂` is tiny
+against `x² + s₂` column `k - 1` is written for `write` and nothing else changes. Otherwise
 `β = -sign(x) √(x² + s₂)` (`sign 0 = +1`), `τ = (β - x) / β` and `v = (1, y / (x - β), z / (x - β))`
 written into the work vector at `[k, k + r)`; then, in this order, `t := reflectRows`, for
 `write` (the steps `k > lo`) the write of column `k - 1` (`setBulge`: `β` at row `k`, zeros below,
@@ -202,8 +205,12 @@ reflector acts on full rows and columns. -/
 def chase (n k r : ℕ) (h : 2 ≤ r ∧ r ≤ 3 ∧ k + r ≤ n) (write : Bool) (x y z : R)
     (t q : R^[n * n]) (v : R^[n]) : R^[n * n] × R^[n * n] × R^[n] :=
   let s2 : R := y * y + z * z
-  -- GAP(N18): ‖(y, z)‖ ≤ machinePrec · ‖T‖
   if req s2 0 then (t, q, v)
+  -- `‖(y, z)‖ ≤ machinePrec · ‖(x, y, z)‖`, on the squares: no reflector, and column `k - 1` is
+  -- written as if `(y, z)` were zero (never at `ℝ`, where this is the exact test above)
+  else if isTiny s2 (machineEps * (x * x + s2)) then
+    (if hw : write = true ∧ 0 < k then
+      setBulge n (k - 1) k r ⟨by omega, by omega, h.2.2⟩ x t else t, q, v)
   else
     let nrm : R := ROps.sqrt (x * x + s2)
     let beta : R := if x < 0 then nrm else -nrm
@@ -328,10 +335,7 @@ structure State (R : Type) {Rs : Type} [RealModelOps R Rs] (n : ℕ) where
 /-- The deflation test of a subdiagonal entry `c = t[i+1, i]` between the diagonal entries
 `a = t[i, i]` and `d = t[i+1, i+1]`: `c = 0 ∨ |c| ≤ tol (|a| + |d|)`. -/
 @[inline] def negligible (tol a c d : R) : Bool :=
-  -- GAP(N18): the default `cfg.tol = 0` never deflates at `Float`; the test should be
-  -- `|t[i+1, i]| ≤ max (cfg.tol, machinePrec) · (|t[i, i]| + |t[i+1, i+1]|)`, or
-  -- `≤ machinePrec · ‖A‖` when both diagonal entries are zero.
-  req c 0 || decide (ROps.abs c ≤ tol * (ROps.abs a + ROps.abs d))
+  isTiny c (ROps.abs a + ROps.abs d) || decide (ROps.abs c ≤ tol * (ROps.abs a + ROps.abs d))
 
 /-- The largest `i ∈ [lo, hi - 1)` whose subdiagonal entry `t[i+1, i]` is `negligible`, scanning
 from the bottom `i = hi - 2` upwards (`none` if there is none). -/

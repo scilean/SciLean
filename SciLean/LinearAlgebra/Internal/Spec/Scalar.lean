@@ -27,6 +27,18 @@ Proof: routine. -/
   · simp [h]
   · simp [h, h.ne', not_lt.mpr h.le]
 
+/-- At `ℝ`, `isTiny x scale` is `decide (x = 0)`: `machinePrec = 0`.
+Proof: routine. -/
+@[simp] theorem isTiny_real (x scale : ℝ) : isTiny x scale = decide (x = 0) := by
+  have h0 : (machineEps : ℝ) = 0 := rfl
+  have ha : NumLean.ROps.abs x = |x| := rfl
+  unfold isTiny
+  rw [h0, zero_mul, ha]
+  by_cases hx : x = 0 <;> simp [hx]
+
+/-- At `ℝ`, `machinePrec` is `0`. Proof: definitional. -/
+@[simp] theorem machineEps_real : (machineEps : ℝ) = 0 := rfl
+
 /-- At `ℝ`, `ROps.abs` is the absolute value.
 Proof: definitional. -/
 @[simp] theorem abs_real (a : ℝ) : NumLean.ROps.abs a = |a| := rfl

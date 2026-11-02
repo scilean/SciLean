@@ -264,7 +264,11 @@ theorem fwd_body (lower diag upper : ℝ^[n]) (b : Y^[n]) :
          else diag.get ⟨i, hi'⟩
        let inv : ℝ := 1 / beta
        let prev : Y := if h : 0 < i then s.snd.fst.get ⟨i - 1, by omega⟩ else 0
-       if req beta 0 = true then
+       let pivotScale : ℝ :=
+         if h : 0 < i then ROps.abs l * ROps.abs (s.fst.get ⟨i - 1, by omega⟩) +
+           ROps.abs (diag.get ⟨i, hi'⟩)
+         else ROps.abs (diag.get ⟨i, hi'⟩)
+       if isTiny beta pivotScale = true then
          (pure (⟨s.fst.set ⟨i, hi'⟩ (upper.get ⟨i, hi'⟩ * inv),
            s.snd.fst.set ⟨i, hi'⟩ (inv • (b.get ⟨i, hi'⟩ - l • prev)), false⟩ :
              MProd (ℝ^[n]) (MProd (Y^[n]) Bool)) : Id _)
@@ -273,18 +277,18 @@ theorem fwd_body (lower diag upper : ℝ^[n]) (b : Y^[n]) :
            s.snd.fst.set ⟨i, hi'⟩ (inv • (b.get ⟨i, hi'⟩ - l • prev)), s.snd.snd⟩ : Id _)) =
       FwdStep lower diag upper b i (Std.Rco.mem_iff.mp hi).2 s := by
   intro i hi s
-  change (if req (pivot lower diag s.fst i (Std.Rco.mem_iff.mp hi).2) 0 = true then _ else _) = _
+  change (if isTiny (pivot lower diag s.fst i (Std.Rco.mem_iff.mp hi).2) _ = true then _ else _) = _
   unfold FwdStep
   by_cases hp : pivot lower diag s.fst i (Std.Rco.mem_iff.mp hi).2 = 0
-  · have hreq : req (pivot lower diag s.fst i (Std.Rco.mem_iff.mp hi).2) 0 = true := by
-      rw [req_real]
+  · have hreq : ∀ c, isTiny (pivot lower diag s.fst i (Std.Rco.mem_iff.mp hi).2) c = true := fun c => by
+      rw [isTiny_real]
       exact decide_eq_true hp
-    rw [ite_eq_left_of_eq_true _ _ (eq_true hreq), ite_eq_left_of_eq_true _ _ (eq_true hp)]
+    rw [ite_eq_left_of_eq_true _ _ (eq_true (hreq _)), ite_eq_left_of_eq_true _ _ (eq_true hp)]
     rfl
-  · have hreq : ¬req (pivot lower diag s.fst i (Std.Rco.mem_iff.mp hi).2) 0 = true := by
-      rw [req_real]
+  · have hreq : ∀ c, ¬isTiny (pivot lower diag s.fst i (Std.Rco.mem_iff.mp hi).2) c = true := fun c => by
+      rw [isTiny_real]
       exact fun h => hp (of_decide_eq_true h)
-    rw [ite_eq_right_of_eq_false _ _ (eq_false hreq), ite_eq_right_of_eq_false _ _ (eq_false hp)]
+    rw [ite_eq_right_of_eq_false _ _ (eq_false (hreq _)), ite_eq_right_of_eq_false _ _ (eq_false hp)]
     rfl
 
 /-- A result `some x` of `solve` comes from a forward sweep `c'`, `g'` satisfying `FwdInv` for
@@ -653,7 +657,7 @@ theorem solveCyclic_spec {m : ℕ} {J : Type} {nJ : ℕ} [IndexType J nJ] (lower
     split at h
     · simp at h
     · rename_i hreq
-      simp only [req_real, decide_eq_true_eq] at hreq
+      simp only [isTiny_real, decide_eq_true_eq] at hreq
       obtain rfl := Option.some.inj h
       obtain rfl : i = ⟨0, by omega⟩ := Fin.ext (by have := i.2; omega)
       simp only [cycApply, Tensor.getElem_ofFn]
@@ -671,7 +675,7 @@ theorem solveCyclic_spec {m : ℕ} {J : Type} {nJ : ℕ} [IndexType J nJ] (lower
         obtain rfl := Option.some.inj h
         have hz := solve_spec _ _ _ _ z hzs
         simp only [Tensor.getElem_ofFn] at hz ⊢
-        simp only [req_real, decide_eq_true_eq] at hreq
+        simp only [isTiny_real, decide_eq_true_eq] at hreq
         refine cyc_of_bordered lower.get diag.get upper.get b.get z.get w.get _ ?_ ?_ ?_ i
         · intro j
           exact hz j
@@ -695,7 +699,7 @@ theorem solveCyclic_spec_real {m : ℕ} (lower diag upper : ℝ^[m]) (b x : ℝ^
     split at h
     · simp at h
     · rename_i hreq
-      simp only [req_real, decide_eq_true_eq] at hreq
+      simp only [isTiny_real, decide_eq_true_eq] at hreq
       obtain rfl := Option.some.inj h
       obtain rfl : i = ⟨0, by omega⟩ := Fin.ext (by have := i.2; omega)
       simp only [cycApply, Tensor.getElem_ofFn]
@@ -713,7 +717,7 @@ theorem solveCyclic_spec_real {m : ℕ} (lower diag upper : ℝ^[m]) (b x : ℝ^
         obtain rfl := Option.some.inj h
         have hz := solve_spec_real _ _ _ _ z hzs
         simp only [Tensor.getElem_ofFn] at hz ⊢
-        simp only [req_real, decide_eq_true_eq] at hreq
+        simp only [isTiny_real, decide_eq_true_eq] at hreq
         refine cyc_of_bordered lower.get diag.get upper.get b.get z.get w.get _ ?_ ?_ ?_ i
         · intro j
           exact hz j
@@ -744,7 +748,7 @@ theorem solveCyclic_isSome_of_dominant {m : ℕ} (lower diag upper : ℝ^[m]) (b
     simp only [Nat.zero_add, Nat.succ_ne_zero, dite_false, dite_true]
     split
     · rename_i hr
-      simp only [req_real, decide_eq_true_eq] at hr
+      simp only [isTiny_real, decide_eq_true_eq] at hr
       have e : diag.get ⟨0, by omega⟩ = -(lower.get ⟨0, by omega⟩ + upper.get ⟨0, by omega⟩) := by
         linarith
       rw [e, abs_neg] at hd
@@ -771,7 +775,7 @@ theorem solveCyclic_isSome_of_dominant {m : ℕ} (lower diag upper : ℝ^[m]) (b
         (hlt _).le (hlt _).le
       split
       · rename_i hr
-        simp only [req_real, decide_eq_true_eq] at hr
+        simp only [isTiny_real, decide_eq_true_eq] at hr
         exact absurd hr hα
       · rfl
     · rename_i hne

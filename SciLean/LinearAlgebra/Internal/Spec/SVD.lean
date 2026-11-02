@@ -21,7 +21,7 @@ hypothesis on the data:
 
 * `colDots_real : colDots … w = colDotsT (mat w) i j`: the three accumulators of the row loop are
   the partial sums `psum` (`psum_succ`, `psum_all`), through `forAllIn'_rco_result₃`;
-* `skip_real : skip tol α β γ = true ↔ skipT tol α β γ` (`req_real`, `abs_real`);
+* `skip_real : skip m tol α β γ = true ↔ skipT tol α β γ` (`req_real`, `abs_real`);
 * `rotation_real : rotation α β γ = rotationT α β γ` (`abs_real`; the rest agrees up
   to instance unfolding);
 * `mat_rotateColsT : mat (rotateCols … a) = rotateColsT (mat a) i j c s` for all `i`, `j`, and
@@ -126,9 +126,9 @@ theorem rotation_real (α β γ : ℝ) : SVD.rotation α β γ = rotationT α β
 
 /-- `skip` at `ℝ` is `skipT`.
 Proof: routine (`req_real`, `abs_real`). -/
-theorem skip_real (tol α β γ : ℝ) : SVD.skip tol α β γ = true ↔ skipT tol α β γ := by
+theorem skip_real (m : ℕ) (tol α β γ : ℝ) : SVD.skip m tol α β γ = true ↔ skipT tol α β γ := by
   unfold SVD.skip skipT
-  simp only [req_real, abs_real, Bool.or_eq_true, decide_eq_true_eq]
+  simp only [isTiny_real, abs_real, Bool.or_eq_true, decide_eq_true_eq]
   rfl
 
 /-- `rotateCols` at `ℝ` is the entry-wise update `rotateColsT`, for every `i`, `j`, `c`, `s`.
@@ -196,12 +196,12 @@ theorem pair_real (tol : ℝ) (i j : ℕ) (hi : i < n) (hj : j < n) (w : ℝ^[m 
   rw [colDots_real]
   by_cases h : skipT tol (colDotsT (mat w) ⟨i, hi⟩ ⟨j, hj⟩).1 (colDotsT (mat w) ⟨i, hi⟩ ⟨j, hj⟩).2.1
       (colDotsT (mat w) ⟨i, hi⟩ ⟨j, hj⟩).2.2
-  · have h' := (skip_real _ _ _ _).mpr h
+  · have h' := (skip_real m _ _ _ _).mpr h
     simp only [h', h, ↓reduceIte]
     rfl
-  · have h' : ¬ SVD.skip tol (colDotsT (mat w) ⟨i, hi⟩ ⟨j, hj⟩).1
+  · have h' : ¬ SVD.skip m tol (colDotsT (mat w) ⟨i, hi⟩ ⟨j, hj⟩).1
         (colDotsT (mat w) ⟨i, hi⟩ ⟨j, hj⟩).2.1 (colDotsT (mat w) ⟨i, hi⟩ ⟨j, hj⟩).2.2 = true :=
-      fun e => h ((skip_real _ _ _ _).mp e)
+      fun e => h ((skip_real m _ _ _ _).mp e)
     simp only [h', h, ↓reduceIte, Bool.false_eq_true, rotation_real]
     simp only [stT, mat_rotateColsT]
 
@@ -367,8 +367,8 @@ theorem finish_real (w : ℝ^[m * n]) (v : ℝ^[n * n]) :
     have e : ∀ c : Fin n, (c : ℕ) ≠ k → ((c : ℕ) < k + 1 ↔ (c : ℕ) < k) := fun c hc => by omega
     simp only [bind, LU.id_pure]
     refine ⟨fun r c => ?_, fun c => ?_, fun r c => ?_⟩
-    · refine (ent_colWrite k hk' (fun r => if req ((SVD.colNorms m n w).get
-          (SVD.perm n (SVD.colNorms m n w) ⟨k, hk'⟩)) 0 = true then 0 else
+    · refine (ent_colWrite k hk' (fun r => if isTiny ((SVD.colNorms m n w).get (SVD.perm n (SVD.colNorms m n w) ⟨k, hk'⟩))
+          (LU.maxAbs (SVD.colNorms m n w)) = true then 0 else
           mat w r (SVD.perm n (SVD.colNorms m n w) ⟨k, hk'⟩) /
             (SVD.colNorms m n w).get (SVD.perm n (SVD.colNorms m n w) ⟨k, hk'⟩))
           S.fst _ (fun r hr b => rfl) r c).trans ?_
@@ -377,7 +377,7 @@ theorem finish_real (w : ℝ^[m * n]) (v : ℝ^[n * n]) :
       · have : c = ⟨k, hk'⟩ := Fin.ext hc
         subst this
         simp only [lt_add_one, ↓reduceIte, hσ]
-        simp only [req_real, decide_eq_true_eq, finishT_U_apply, hj]
+        simp only [isTiny_real, decide_eq_true_eq, finishT_U_apply, hj]
       · simp only [hc, ↓reduceIte, e c hc]
     · rw [Schur.vec_set, hS.2.1 c]
       by_cases hc : (c : ℕ) = k
@@ -507,11 +507,12 @@ theorem truncateFlat_real (k : ℕ) (u : ℝ^[m * n]) (sigma : ℝ^[n]) (v : ℝ
 and `0` otherwise.
 Proof: routine (`forAllIn'_rco_result` over `i`, invariant: the entries `< i₀` are the
 coefficients, the others `0`; the inner sum loop by `Hessenberg.forAllIn'_add_sum`; `vec_set`). -/
-theorem minNorm_cLoop (thr : ℝ) (u : ℝ^[m * n]) (sigma : ℝ^[n]) (b : ℝ^[m])
+theorem minNorm_cLoop (K thr : ℝ) (u : ℝ^[m * n]) (sigma : ℝ^[n]) (b : ℝ^[m])
     (f : (i : ℕ) → i ∈ (0...n : Std.Rco ℕ) → ℝ^[n] → ℝ^[n])
     (hf : ∀ i (hi : i ∈ (0...n : Std.Rco ℕ)) (s : ℝ^[n]), f i hi s =
       if (decide (0 < sigma.get ⟨i, (Std.Rco.mem_iff.mp hi).2⟩) &&
-          decide (thr < sigma.get ⟨i, (Std.Rco.mem_iff.mp hi).2⟩)) = true then
+          decide (thr < sigma.get ⟨i, (Std.Rco.mem_iff.mp hi).2⟩) &&
+          !isTiny (sigma.get ⟨i, (Std.Rco.mem_iff.mp hi).2⟩) K) = true then
         s.set ⟨i, (Std.Rco.mem_iff.mp hi).2⟩
           ((ForAllIn'.forAllIn' (0...m : Std.Rco ℕ) (0 : ℝ) fun r hr acc =>
             acc + u.get (QR.flatIdx m n r i (Std.Rco.mem_iff.mp hr).2 (Std.Rco.mem_iff.mp hi).2) *
@@ -533,6 +534,14 @@ theorem minNorm_cLoop (thr : ℝ) (u : ℝ^[m * n]) (sigma : ℝ^[n]) (b : ℝ^[
     have hi' : i < n := (Std.Rco.mem_iff.mp hi).2
     rw [hf i hi s]
     have e : ∀ k : Fin n, (k : ℕ) ≠ i → ((k : ℕ) < i + 1 ↔ (k : ℕ) < i) := fun k hk => by omega
+    have hkey : (decide (0 < sigma.get ⟨i, hi'⟩) && decide (thr < sigma.get ⟨i, hi'⟩) &&
+        !isTiny (sigma.get ⟨i, hi'⟩) K) =
+        (decide (0 < sigma.get ⟨i, hi'⟩) && decide (thr < sigma.get ⟨i, hi'⟩)) := by
+      rw [isTiny_real]
+      by_cases h0 : 0 < sigma.get ⟨i, hi'⟩
+      · simp [h0, h0.ne']
+      · simp [h0]
+    rw [hkey]
     by_cases hc : (decide (0 < sigma.get ⟨i, hi'⟩) && decide (thr < sigma.get ⟨i, hi'⟩)) = true
     · simp only [hc, ↓reduceIte]
       rw [Schur.vec_set, hs k]
@@ -610,7 +619,7 @@ theorem minNorm_real (rcond : ℝ) (u : ℝ^[m * n]) (sigma : ℝ^[n]) (v : ℝ^
   unfold pinvSolve
   congr 1
   funext k
-  refine (minNorm_cLoop _ u sigma b _ (fun i hi s => rfl) k).trans ?_
+  refine (minNorm_cLoop _ _ u sigma b _ (fun i hi s => rfl) k).trans ?_
   simp [Matrix.mulVec, dotProduct, Matrix.transpose_apply]
   rfl
 

@@ -1013,8 +1013,7 @@ def refInitialStep {k : ℕ} (f : Float → Float^[k] → Float^[k]) (cfg : ODE.
   let dh := (if t0 < t1 then 1 else -1) * h0
   let f1 := f (t0 + dh) (x0 + dh • f0)
   let d2 := ODE.errorNorm cfg x0 x0 (f1 - f0) / h0
-  -- GAP(N18): max d1 d2 ≤ machinePrec
-  let h1 := if d1 == 0 && d2 == 0 then max 1e-6 (h0 * 1e-3) else (0.01 / max d1 d2) ^ (1 / q.toFloat)
+  let h1 := if max d1 d2 ≤ 2.220446049250313e-16 then max 1e-6 (h0 * 1e-3) else (0.01 / max d1 d2) ^ (1 / q.toFloat)
   refCap cfg (min (min (100 * h0) h1) span)
 
 /-- The reference adaptive loop: plain structural recursion on the attempts left, on `ODE.step`,

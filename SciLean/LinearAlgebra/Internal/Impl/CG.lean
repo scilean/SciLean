@@ -73,8 +73,7 @@ def loop (A M : X → X → X) (thr : R) :
   | fuel + 1, its, x, r, z, p, q, rho =>
     let q : X := A p q
     let delta : K := inner K p q
-    -- GAP(N18): the breakdown test `re δ ≤ 0` should be `re δ ≤ machinePrec · ‖p‖ ‖q‖`.
-    if RCOps.re delta ≤ 0 then (x, q, .breakdown, its + 1)
+    if RCOps.re delta ≤ machineEps * (innerNorm K p * innerNorm K q) then (x, q, .breakdown, its + 1)
     else
       let alpha : K := rho / delta
       let x : X := Axpy.axpy alpha p x
@@ -85,8 +84,7 @@ def loop (A M : X → X → X) (thr : R) :
       else
         let z : X := M r z
         let rho' : K := inner K r z
-        -- GAP(N18): the breakdown test `re ρ' ≤ 0` should be `re ρ' ≤ machinePrec · ‖r‖ ‖z‖`.
-        if RCOps.re rho' ≤ 0 then (x, q, .breakdown, its)
+        if RCOps.re rho' ≤ machineEps * (innerNorm K r * innerNorm K z) then (x, q, .breakdown, its)
         else
           -- `p' = z + (ρ' / ρ) p` is written into `z`; the old `p` is the next `z` buffer.
           let p' : X := Axpy.axpy (rho' / rho) p z
@@ -110,8 +108,7 @@ def cgInPlace (A : X → X → X) (b x0 : X) (cfg : SciLean.LinearAlgebra.Krylov
     else
       let z : X := M r 0
       let rho : K := inner K r z
-      -- GAP(N18): the breakdown test `re ρ₀ ≤ 0` should be `re ρ₀ ≤ machinePrec · ‖r‖ ‖z‖`.
-      if RCOps.re rho ≤ 0 then (x0, q, .breakdown, 0)
+      if RCOps.re rho ≤ machineEps * (innerNorm K r * innerNorm K z) then (x0, q, .breakdown, 0)
       else CG.loop A M thr cfg.maxIter 0 x0 r z z q rho
   let q : X := A x q
   { x := x, residualNorm := innerNorm K (b - q), status := status, iterations := its,

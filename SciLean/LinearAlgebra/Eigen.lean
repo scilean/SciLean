@@ -34,7 +34,7 @@ for each column `j < n - 2`, the reflector `Pⱼ = householderMatrix vⱼ` actin
 `H ← Pⱼ H Pⱼ`; then `Q = P₀ ⋯ Pₙ₋₃` is formed. `H` is upper Hessenberg (`IsUpperHessenberg`,
 `Internal/Theory/Schur.lean`) and the entries below its first subdiagonal are exactly zero. Total: a column
 that is already zero below the subdiagonal gives `Pⱼ = 1`, as in `QR.factor`. Cost `O(n³)`. -/
--- GAP(N18): the zero-column test `‖A[j+1.., j]‖ = 0` should be
+-- The zero-column test is
 -- `‖A[j+1.., j]‖ ≤ machinePrec · ‖A‖`.
 def hessenberg (A : R^[I, I]) : Hessenberg R I :=
   Impl.LinearAlgebra.hessenberg A
@@ -47,8 +47,8 @@ on an active window of rows and columns `l, …, m` (initially all of them):
   `t[i+1, i] = 0 ∨ |t[i+1, i]| ≤ cfg.tol * (|t[i, i]| + |t[i+1, i+1]|)`, with the current
   diagonal entries; it is then set to exactly `0`. Before every step the test is applied from
   the bottom `i = m - 1` upwards to `i = l`; at the first entry that deflates, the window becomes
-  the rows and columns `i + 1, …, m` below it. With `cfg.tol ≤ 0` only exact zeros deflate, and
-  `A = Q T Qᵀ` stays exact (at `ℝ`).
+  the rows and columns `i + 1, …, m` below it. With `cfg.tol ≤ 0` only exact zeros deflate at `ℝ`,
+  where `A = Q T Qᵀ` stays exact; at `Float` the test is at least `machinePrec` relative.
 * **Blocks.** A window of size `1` is a finished `1 × 1` block; a window of size `2` is finished
   by one rotation that splits it into two `1 × 1` blocks when its eigenvalues are real and
   otherwise standardizes it to `[[a, b], [c, a]]` with `b c < 0` (LAPACK `lanv2`); then `m`
@@ -62,10 +62,8 @@ The status is `converged` when every block is finished, and `maxIter` when `cfg.
 (`30 * n` for `cfg.maxIter = 0`) did not finish them. Every deflation changes `T` by its deflated
 entry: with `cfg.tol > 0`, `T` is the Schur form of a nearby matrix and `A = Q T Qᵀ` holds only up
 to those entries (`schur_spec`). Reads `cfg.tol` and `cfg.maxIter` only. Cost `O(n³)`. -/
--- GAP(N18): the default `cfg.tol = 0` never deflates at `Float`; the test should be
--- `|t[i+1, i]| ≤ max (cfg.tol, machinePrec) · (|t[i, i]| + |t[i+1, i+1]|)`, or
--- `≤ machinePrec · ‖A‖` when both diagonal entries are zero. The real-eigenvalue test of the
--- `2 × 2` blocks (`lanv2`: `δ ≥ 0`) should be `δ ≥ machinePrec · scale²`, `scale` the largest
+-- The deflation test is `|t[i+1, i]| ≤ max (cfg.tol, machinePrec) · (|t[i, i]| + |t[i+1, i+1]|)`.
+-- The real-eigenvalue test of the `2 × 2` blocks (`lanv2`) is `δ ≥ machinePrec · scale²`, `scale` the largest
 -- entry of the block.
 def schur (A : R^[I, I]) (cfg : Config R := {}) : Schur R I :=
   Impl.LinearAlgebra.schur A cfg
@@ -106,9 +104,8 @@ Since every rotation is exact at `ℝ`, `W = A V` with `V` orthogonal throughout
 `A = U Σ Vᵀ` holds for every status and every `cfg.tol`; the tolerance only bounds the loss of
 orthogonality of `U`, `|uᵢᵀ uⱼ| ≤ cfg.tol` on `converged` (`svd_spec`). Meant for `nJ ≤ nI` (see
 `SVD`). Reads `cfg.tol` and `cfg.maxIter` only. Cost `O(m n²)` per sweep. -/
--- GAP(N18): the default `cfg.tol = 0` never stops at `Float`; the test should be
--- `|γ| ≤ max cfg.tol (machinePrec · √nI) · √(α β)` (LAPACK `gesvj`). The zero test `σⱼ = 0` before
--- `uⱼ = wⱼ / σⱼ` should be `σⱼ ≤ machinePrec · σ₀`.
+-- The stopping test is `|γ| ≤ max cfg.tol (machinePrec · √nI) · √(α β)` (LAPACK `gesvj`). The zero
+-- test before `uⱼ = wⱼ / σⱼ` is `σⱼ ≤ machinePrec · σ₀`.
 def svd (A : R^[I, J]) (cfg : Config R := {}) : SVD R I J :=
   Impl.LinearAlgebra.svd A cfg
 
@@ -128,8 +125,8 @@ The result is a `Result` so that it carries the status of the SVD: `x`, the reco
 `residualNorm = ‖b - A x‖`, `status = s.status` and `iterations = s.iterations` (sweeps), and
 `matvecs = 1` (the residual). On `maxIter` the `x` is computed from the unconverged `s` and is
 not the minimizer. Cost: that of `svd A cfg`, plus `O(m n)`. -/
--- GAP(N18): the rank test `rcond * σ₀ < σᵢ` guards the division by `σᵢ`; the threshold should
--- be at least `machinePrec · max nI nJ · σ₀` (the NumPy default `rcond`).
+-- The rank test `rcond * σ₀ < σᵢ` guards the division by `σᵢ`; the threshold is at least
+-- `machinePrec · max nI nJ · σ₀` (the NumPy default `rcond`).
 def lstsqMinNorm (A : R^[I, J]) (b : R^[I]) (rcond : R) (cfg : Config R := {}) :
     Result R (R^[J]) :=
   Impl.LinearAlgebra.lstsqMinNorm A b rcond cfg

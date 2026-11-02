@@ -1373,15 +1373,15 @@ def givensInputs : List Float :=
 def checkGivensKFloat : IO Unit := do
   for a in givensInputs do
     for b in givensInputs do
-      let u := givensK (K := Float) a b
-      let v := Impl.LinearAlgebra.givens a b
+      let u := givensK (K := Float) 0 a b
+      let v := Impl.LinearAlgebra.givens 0 a b
       expect s!"givensK (K := Float) {a} {b} = givens" (sameBits u.1 v.1 && sameBits u.2 v.2)
         s!"({u.1}, {u.2}) vs ({v.1}, {v.2})"
 
 /-- The unitarity, zeroing and modulus of `givensK (K := Complex64)` at `(a, b)`, relative to
 `m = max (|a|, |b|)`; the outputs are finite. -/
 def checkGivensKComplex (name : String) (a b : Complex64) : IO Unit := do
-  let (c, s) := givensK (K := Complex64) a b
+  let (c, s) := givensK (K := Complex64) 0 a b
   let aa : Float := RCOps.cabs a
   let bb : Float := RCOps.cabs b
   let m := max aa bb
@@ -1416,7 +1416,7 @@ def checkGivensK : IO Unit := do
   checkGivensKComplex "(1e-300+2e-300i, 3e-300-1e-300i)" (z 1e-300 2e-300) (z 3e-300 (-1e-300))
   checkGivensKComplex "(1e-300, 1e300)" (z 1e-300 0) (z 1e300 0)
   -- zero input
-  let (c0, s0) := givensK (K := Complex64) (z 0 0) (z 0 0)
+  let (c0, s0) := givensK (K := Complex64) 0 (z 0 0) (z 0 0)
   expect "givensK (0, 0) = (1, 0)" (c0 == 1 && s0.re == 0 && s0.im == 0) s!"{c0}, {s0.re}, {s0.im}"
 
 /-- Runs the tests of this module; throws on failure. -/

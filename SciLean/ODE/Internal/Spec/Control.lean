@@ -110,7 +110,7 @@ theorem initialStep_pos (f : ℝ → Y → Y → Y) (cfg : Config ℝ) (errNorm 
   · rw [max_real]
     exact lt_max_of_lt_left (by norm_num)
   · refine Real.rpow_pos_of_pos (div_pos (by norm_num) ?_) _
-    simpa only [max_real, decide_eq_true_eq, not_le] using hc
+    simpa only [max_real, Spec.LinearAlgebra.machineEps_real, not_le] using hc
 
 end Lawful
 
@@ -121,7 +121,7 @@ theorem stepFactor_ge (q : ℕ) (rejected : Bool) (err : ℝ) :
     (0.2 : ℝ) ≤ Impl.ODE.stepFactor (Impl.ODE.Controller.ofOrder q : Impl.ODE.Controller ℝ)
       rejected err := by
   unfold Impl.ODE.stepFactor Impl.ODE.Controller.ofOrder
-  simp only [req_real, min_real, max_real, decide_eq_true_eq]
+  simp only [isTiny_real, min_real, max_real, decide_eq_true_eq]
   by_cases he : err = 0
   · simp only [he, ↓reduceIte]
     split_ifs <;> norm_num

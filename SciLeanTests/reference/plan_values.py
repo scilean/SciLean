@@ -970,7 +970,7 @@ Vs, Hs_, sts = arnoldi_model(shift3, np.array([1.0, 0.0, 0.0]), 4)
 print("arnoldi shift3 k=4: steps", sts, " H =", repr(Hs_.tolist()), " V =", repr(Vs.tolist()))
 Vd, Hd, std_ = arnoldi_model(np.diag([2.0, 3.0, 5.0]), np.array([1.0, 0.0, 0.0]), 3)
 print("arnoldi diag(2,3,5) b=e_0 k=3: steps", std_, " H =", repr(Hd.tolist()))
-# a mathematical breakdown of a generic matrix is not exact at Float (GAP(N18)): the Krylov space of
+# a mathematical breakdown of a generic matrix is not exact at Float (the test is relative to machinePrec): the Krylov space of
 # a 3x3 matrix has dimension 3, and with `k = 4` the model has `h[3, 2]` at the rounding level
 V3, H3, st3 = arnoldi_model(np.array([[4.0, 1.0, 2.0], [1.0, 3.0, 0.0], [2.0, -1.0, 1.0]]),
                             np.array([1.0, 2.0, 3.0]), 4)

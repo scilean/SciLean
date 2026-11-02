@@ -668,8 +668,8 @@ Proof: routine (`subColumnSq_eq` for `s`, `step_beta` for `β`; then entry by en
 `c > j` (`forAllIn'_rco_result`, invariant: the columns `j < c < c₀` are updated) reads
 column `j` and column `c`, both unchanged so far, so `reflectorDot_eq` and
 `ent_reflectorUpdate` give `M[:, c] - τ (vᵀ M[:, c]) v`). -/
-theorem mat_step (j : ℕ) (hjm : j < m) (hjn : j < n) (a : ℝ^[m * n]) (tau : ℝ^[n]) :
-    (mat (QR.step m n j hjm hjn a tau).1, vec (QR.step m n j hjm hjn a tau).2) =
+theorem mat_step (s : ℝ) (j : ℕ) (hjm : j < m) (hjn : j < n) (a : ℝ^[m * n]) (tau : ℝ^[n]) :
+    (mat (QR.step m n j s hjm hjn a tau).1, vec (QR.step m n j s hjm hjn a tau).2) =
       qrStep (mat a) (vec tau) j hjm hjn := by
   have hs := subColumnSq_eq j hjm hjn a
   by_cases h0 : belowSq (fun i => mat a i ⟨j, hjn⟩) ⟨j, hjm⟩ = 0
@@ -677,7 +677,7 @@ theorem mat_step (j : ℕ) (hjm : j < m) (hjn : j < n) (a : ℝ^[m * n]) (tau : 
     unfold QR.step
     simp [hs, h0]
   · unfold QR.step
-    simp only [req_real, hs, h0, decide_false, Bool.false_eq_true, ↓reduceIte, step_beta]
+    simp only [isTiny_real, hs, h0, decide_false, Bool.false_eq_true, ↓reduceIte, step_beta]
     simp only [qrStep, h0, ↓reduceIte, get_flatIdx]
     set x : Fin m → ℝ := fun i => mat a i ⟨j, hjn⟩ with hx
     set β := houseBeta x ⟨j, hjm⟩ with hβ
@@ -774,8 +774,8 @@ theorem mat_step (j : ℕ) (hjm : j < m) (hjn : j < n) (a : ℝ^[m * n]) (tau : 
 `Theory.LinearAlgebra.QR.qrLoop` over the columns `0, …, min m n - 1`.
 Proof: routine (`forAllIn'_rco_mprod` for the two mutable variables, then
 `forAllIn'_rco_result` with the invariant `(mat a, vec tau) = qrLoop … k` and `mat_step`). -/
-theorem stepLoop_eq (a : ℝ^[m * n]) (tau : ℝ^[n]) :
-    (mat (QR.stepLoop m n a tau).1, vec (QR.stepLoop m n a tau).2) =
+theorem stepLoop_eq (s : ℝ) (a : ℝ^[m * n]) (tau : ℝ^[n]) :
+    (mat (QR.stepLoop m n s a tau).1, vec (QR.stepLoop m n s a tau).2) =
       qrLoop (mat a) (vec tau) (min m n) := by
   unfold QR.stepLoop
   simp only [Id.run]
@@ -789,7 +789,7 @@ theorem stepLoop_eq (a : ℝ^[m * n]) (tau : ℝ^[n]) :
   have h : k < m ∧ k < n := ⟨by omega, by omega⟩
   simp only [LU.id_pure, qrLoop, h, and_self, ↓reduceDIte]
   rw [← hs]
-  exact mat_step k h.1 h.2 _ _
+  exact mat_step _ k h.1 h.2 _ _
 
 end Step
 
@@ -812,12 +812,13 @@ theorem factor_eq_qrLoop (A : ℝ^[I, J]) :
     ((Tensor.matrixEquiv (K := ℝ) (QR.factor A).qr).submatrix fromFin fromFin,
         (Tensor.linearEquivFun (K := ℝ) (QR.factor A).tau ∘ fromFin)) =
       qrLoop ((Tensor.matrixEquiv (K := ℝ) A).submatrix fromFin fromFin) 0 (min nI nJ) := by
-  have h := stepLoop_eq (A.reindex (J := Fin (nI * nJ))) 0
+  have h := stepLoop_eq (LU.maxAbs (A.reindex (J := Fin (nI * nJ)))) (A.reindex (J := Fin (nI * nJ))) 0
   rw [mat_reindex, vec_zero] at h
   rw [← h]
   unfold QR.factor
   dsimp only
-  generalize QR.stepLoop nI nJ (A.reindex (J := Fin (nI * nJ))) 0 = L
+  generalize QR.stepLoop nI nJ (LU.maxAbs (A.reindex (J := Fin (nI * nJ))))
+    (A.reindex (J := Fin (nI * nJ))) 0 = L
   obtain ⟨a, t⟩ := L
   refine Prod.ext ?_ ?_
   · ext i j

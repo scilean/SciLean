@@ -127,16 +127,13 @@ Laplacian of size 1000 with `b = 1`.
   entry at absolute `1e-12`, its sum at relative `1e-10`, `‖A x - b‖ = 8.106089974653637` at
   relative `1e-12`, and `max |Aᵀ (A x - b)| ≤ 1e-12`, NumPy gets `9.7e-15`) and on the pivoting 3×3
   system (agreeing with `LU.solve` at `1e-13`). A wide matrix, a zero column and the zero matrix
-  give `none`. **Finding (GAP(N18)):** `lstsq` is not tested for collinear nonzero columns: at
-  `Float` the computed diagonal of `R` is a rounding-level nonzero there, so the exact test
-  `rⱼⱼ = 0` does not fire and `lstsq` returns `some` of a meaningless solution; the numerical rank
-  test `|rⱼⱼ| ≤ machinePrec · ‖A‖` needs the machine precision of NumLean (GAP(N18)).
+  give `none`. Collinear nonzero columns (a rounding-level diagonal of `R`) give `none`: `SciLeanTests/NearSingular.lean`.
 
 * Hessenberg reduction: `scipy.linalg.hessenberg(A, calc_q=True)` (SciPy 1.16.2, LAPACK `dgehrd`
   and `dorghr`) uses the `dlarfg` convention of `Hessenberg.step`, so `H` and `Q` agree entry by
   entry. Cases: a generic 5×5 matrix (absolute `1e-13`); a 5×5 matrix whose first column is zero
-  below the subdiagonal (`P₀ = 1`; `Q` has the first two columns of the identity; marked
-  `GAP(N18)`, the exact test `s = 0`); the 1×1 and 2×2 matrices (`H = A`, `Q = 1`, exactly); and
+  below the subdiagonal (`P₀ = 1`; `Q` has the first two columns of the identity; the test
+  `s ≤ machinePrec² ‖A‖²`); the 1×1 and 2×2 matrices (`H = A`, `Q = 1`, exactly); and
   the 50×50 matrix `((37 i + 91 j + 17 i j + 5 i² j) % 101 - 50) / 50` (nonsymmetric, condition
   number 1589): `max |Q H Qᵀ - A|` and `max |Qᵀ Q - I|` at `1e-12` (SciPy: `1.8e-15`, `7.8e-16`),
   exact zeros below the subdiagonal, sums of `|H|` (`723.6`) and `|Q|` (`275.7`) at relative
@@ -183,12 +180,8 @@ Laplacian of size 1000 with `b = 1`.
   upper Hessenberg. `Examples.schur` (default config) is `converged` in 0 steps with `T = A` and
   eigenvalues `(0, ±1)`, `(2, 0)`.
 
-  The default `tol = 0` at `Float` (GAP(N18)): only exact zeros deflate. That is enough for
-  `Examples.schur` (its zeros are exact), but on a generic matrix the converged subdiagonal entries
-  keep shrinking and deflate only if they underflow to an exact `0`. Whether and when that happens
-  depends on rounding: in Lean the real 3×3 matrix converges after 11 steps instead of 1 (Impl
-  test; `Q` orthogonal, `Q T Qᵀ = A` to `1e-13`), while a NumPy model of the same iteration (whose
-  Hessenberg reduction rounds differently) runs to the limit `30 n = 90` with status `maxIter`.
+  The default `tol = 0` at `Float`: the deflation test is `|c| ≤ machinePrec (|a| + |d|)`, so a generic
+  matrix ends in `converged` (`SciLeanTests/NearSingular.lean`).
   **Finding:** on larger matrices the long run without deflation drives subdiagonal entries into
   the underflow range (`≈ 1e-160` and below), where the unscaled norm `√(x² + y² + z²)` of the bulge
   reflector (`Schur.chase`) loses its precision and every step is slow (subnormal arithmetic):
@@ -199,8 +192,7 @@ Laplacian of size 1000 with `b = 1`.
 
 * `svd` (one-sided Jacobi): `scipy.linalg.svdvals` (SciPy 1.16.2) and `numpy.linalg.svd(A,
   full_matrices=False)` (NumPy 2.3.3), `reference/plan_values.py`; the explicit
-  `tol = 2.220446049250313e-16` (the default `tol = 0` stops only on exact zeros at `Float`,
-  GAP(N18)). Checks per case: `σ` nonnegative and nonincreasing, `σ` against SciPy at relative
+  `tol = 2.220446049250313e-16`. Checks per case: `σ` nonnegative and nonincreasing, `σ` against SciPy at relative
   `1e-12` (plus an absolute `1e-14` for the rounding-level ones), `max |U Σ Vᵀ - A| ≤ 1e-13 ‖A‖∞`,
   `max |Vᵀ V - I| ≤ 1e-14`, unit columns of `U` and `|uᵢᵀ uⱼ| ≤ tol` (`+ 1e-15`) for `i ≠ j` with
   both `σ > 0`, and the singular vectors against NumPy at `1e-12` up to the sign of each pair
@@ -222,15 +214,7 @@ Laplacian of size 1000 with `b = 1`.
   `maxIter := 1` gives status `maxIter` after one sweep with `A = U Σ Vᵀ` still. At the default
   `tol = 0` the generic 5×3 runs the 30 sweeps to `maxIter` (a rotation with `γ` at the rounding
   level every time), with `A = U Σ Vᵀ` and `V` orthogonal to rounding.
-  **Finding (GAP(N18)):** the wide 2×3 `[[1,2,3],[4,5,6]]` ends in `maxIter` after the 30 sweeps,
-  for every `tol` tried (`1`, `√2`, `2`, `4`, `10` and `100` times `eps`): three columns in `ℝ²`
-  have `σ₂ = 0`, the third column shrinks by `eps` per rotation until `‖wⱼ‖² = α` underflows to `0`,
-  and then `|γ| ≤ tol √(α β) = 0` fails for the nonzero `γ` of its denormal entries, while the
-  rotation (`ζ² = ∞` makes `t = 0`) does nothing and also never clears them; an overflow-safe `t`
-  does not help either (the entries stay at the denormal floor). Everything else is right
-  (`σ₂ = 0` exactly, its column of `U` `0`, `A = U Σ Vᵀ`, `V` orthogonal, `σ₀`, `σ₁`, the first
-  two singular vectors as NumPy). The test checks `maxIter`; the fix is an absolute floor in the
-  Jacobi test (N18, as in `gesvj`).
+  The wide 2×3 `[[1,2,3],[4,5,6]]` has `σ₂` at the rounding level and converges through the floor of the stopping test, `machinePrec² max α β`.
 
 * `SVD.truncate`: `U[:, :k] @ diag(s[:k]) @ Vh[:k]` of `numpy.linalg.svd` (NumPy 2.3.3), entry by
   entry at `1e-12`, for `k = 0` (exactly zero), `1`, `2`, and `k ≥ nJ` (`≈ A` at `1e-13`, and equal
@@ -245,10 +229,9 @@ Laplacian of size 1000 with `b = 1`.
   with `b = [1, -1, 2, 0.5, 3]` (3 sweeps), at `rcond = 0` and at `rcond = 0.6`, which cuts
   `σ₂ = 2.37 < 0.6 σ₀` (rank 2); the rank-deficient 4×3 with `b = [1, 2, 3, 4]` at NumPy's default
   `rcond = 4 eps` (6 sweeps; `x` orthogonal to the null vector `(1, 1, -1)`); the same 4×3 at
-  `rcond = 0`, where the rounding-level `σ₂ = 2.1e-16` is kept (GAP(N18)) and `x ≈ 3e15 (1, 1, -1)`;
+  `rcond = 0`, where the rounding-level `σ₂ = 2.1e-16` is dropped by the threshold `machinePrec · max nI nJ · σ₀`;
   the 4×3 with the zero column (`x₁ = 0` exactly, 2 sweeps, kept out by `0 < σ₂` alone); and the
-  wide 2×3 with `b = [1, -2]` at `rcond = 3 eps` (`maxIter`, see the finding above, but with `σ₂ = 0`
-  exactly, so `x = [-1.833…, -0.333…, 1.167…]` is the minimum-norm solution).
+  wide 2×3 with `b = [1, -2]` at `rcond = 3 eps` (`σ₂` is dropped, so `x = [-1.833…, -0.333…, 1.167…]` is the minimum-norm solution).
 
 * `arnoldi` (modified Gram–Schmidt, one pass, exact breakdown test; `checkArnoldiWith`, Impl and
   base). SciPy has no fixed-`k` Arnoldi (`scipy.sparse.linalg.eigs` calls ARPACK, which restarts and
@@ -261,8 +244,8 @@ Laplacian of size 1000 with `b = 1`.
   2` with `h[3, 2] = 0`, and a diagonal `A` with `b = e₀` gives `steps = 0`, with the rows of the
   basis and the columns of `h` after `steps` exactly zero. `b = 0` and `k = 0` apply no `A` (the
   operator of those tests returns `NaN`). A mathematical breakdown from a generic matrix (`k` above
-  the dimension of the Krylov space) is not tested: at `Float` the residual norm is at the rounding
-  level, not exactly zero, so the exact test does not fire (GAP(N18)); the NumPy model on the
+  the dimension of the Krylov space) is in `SciLeanTests/NearSingular.lean`; the test is
+  `hⱼ₊₁ⱼ ≤ machinePrec · ‖A vⱼ‖`, and a residual of a few `eps` still passes it: the NumPy model on the
   generic 3×3 `[[4,1,2],[1,3,0],[2,-1,1]]` with `b = [1,2,3]` and `k = 4` has `steps = 4` and
   `h[3, 2] = 1.0e-15`.
 
@@ -278,11 +261,10 @@ Laplacian of size 1000 with `b = 1`.
   coefficients of `lanczos` in every case. The exact breakdown is dyadic: `diag(1, 1, 3, 3)` with
   `b = (1, 1, 1, 1)` and `k = 4` gives `steps = 1`, `α = [2, 2, 0, 0]`, `β = [1, 0, 0, 0]`; a
   diagonal `A` with `b = e₀` gives `steps = 0`. `b = 0` and `k = 0` apply no `A`. A mathematical
-  breakdown from a generic matrix is not tested (GAP(N18), as for `arnoldi`).
+  breakdown from a generic matrix is in `SciLeanTests/NearSingular.lean`.
 
 * Ritz blocks and Ritz values (`checkRitzWith`, Impl and base): `schur` of the leading block of
-  `H̄ₖ` or `Tₖ` with the explicit `tol = 2.220446049250313e-16` (default `tol = 0` runs `schur` to
-  `maxIter` on generic blocks, GAP(N18)). Arnoldi: `numpy.linalg.eigvals` of `H₄` of the 6×6 case
+  `H̄ₖ` or `Tₖ` with the explicit `tol = 2.220446049250313e-16` (a stricter test than the default `tol = 0`). Arnoldi: `numpy.linalg.eigvals` of `H₄` of the 6×6 case
   (a complex pair and two real values), sorted by `(re, im)`, at `1e-10`. Lanczos:
   `numpy.linalg.eigvalsh` of `Tₖ` of the 8×8 (`k = 5`) and 50×50 (`k = 20`) cases, at `1e-10`, with
   the ascending order checked; the smallest 50×50 Ritz value is within `3e-9` of `λ_min(A)`.
@@ -313,7 +295,7 @@ Laplacian of size 1000 with `b = 1`.
   `gmres_cycle_model` at `1e-12`, `|g[4]|` against `numpy.linalg.lstsq`, `backSolve` against
   `scipy.linalg.solve_triangular`, `combine` against the model and the direct sum, the stopping
   test and the budget; the exact lucky breakdowns of the cyclic shift (`converged`) and of the
-  nilpotent shift (`breakdown`, one solution column fewer), GAP(N18).
+  nilpotent shift (`breakdown`, one solution column fewer).
 * `gmresInPlace` and `gmres` (restarted GMRES with right preconditioning, `checkGMRESWith` and
   `checkGMRESPure`, Impl and base): `scipy.sparse.linalg.gmres` (SciPy 1.16.2: `maxiter` counts
   restart cycles, `M` is a left preconditioner, so it is compared by `x`, unpreconditioned) for
@@ -969,8 +951,6 @@ def checkLstsqWith (pre : String)
     Float^[3, 2]) ⊞[1.0, 2.0, 3.0]).isNone
   expect s!"{pre} lstsq zero matrix" (ls (⊞[[0.0, 0.0], [0.0, 0.0]] : Float^[2, 2])
     ⊞[1.0, 2.0]).isNone
-  -- GAP(N18): collinear nonzero columns are not tested for `none`: the computed `R` diagonal is a
-  -- rounding-level nonzero at `Float`, so `lstsq` returns `some` (garbage), not `none`
 
 /-- Compares a Hessenberg reduction `h` with `scipy.linalg.hessenberg(A, calc_q=True)`, entry by
 entry at the absolute tolerance `tol`; the entries below the first subdiagonal of `H` must be
@@ -1031,8 +1011,7 @@ def checkHessenbergWith (pre : String)
       [0.0, -0.09245003270420483, -0.6921616136680546, -0.6359187581697429, 0.32859188216582363],
       [0.0, -0.554700196225229, 0.6184557553477269, -0.38459640529500905, 0.40237516824367053]]
     1e-13
-  -- GAP(N18): a column that is zero below the subdiagonal (`Pⱼ = 1`, here `j = 0`), tested by
-  -- the exact test `s = 0`; `Q` keeps its first two columns (SciPy has `-0` entries, equal to `0`)
+  -- a column that is zero below the subdiagonal (`Pⱼ = 1`, here `j = 0`); `Q` keeps its first two columns (SciPy has `-0` entries, equal to `0`)
   checkHessResult s!"{pre} 5×5 zero column" (hess (⊞[[1.0, 2.0, 3.0, 4.0, 5.0],
       [2.0, -1.0, 0.0, 3.0, 1.0], [0.0, 1.0, 2.0, -2.0, 0.0], [0.0, 3.0, -1.0, 1.0, 2.0],
       [0.0, 0.0, 2.0, 1.0, -4.0]] : Float^[5, 5]))
@@ -1532,11 +1511,12 @@ def checkSVDKernels : IO Unit := do
   expectNear "svd rotateCols [1,0]" (fentM r33 1 0) (0.6 * 3.0 - 0.8 * 4.0) 1e-15
   expectNear "svd rotateCols [1,2]" (fentM r33 1 2) (0.8 * 3.0 + 0.6 * 4.0) 1e-15
   -- `skip`: `γ = 0` always, and `|γ| ≤ tol √(α β)` otherwise (`√(4 · 9) = 6`)
-  expect "svd skip γ = 0 (tol = 0)" (SVD.skip (0 : Float) 4 9 0)
-  expect "svd skip γ ≠ 0 (tol = 0)" (!SVD.skip (0 : Float) 4 9 1e-300)
-  expect "svd skip below" (SVD.skip (1e-3 : Float) 4 9 0.005)
-  expect "svd skip above" (!SVD.skip (1e-3 : Float) 4 9 0.01)
-  expect "svd skip zero column" (SVD.skip (0 : Float) 0 9 0)
+  expect "svd skip γ = 0 (tol = 0)" (SVD.skip 3 (0 : Float) 4 9 0)
+  expect "svd skip γ tiny (tol = 0)" (SVD.skip 3 (0 : Float) 4 9 1e-300)
+  expect "svd skip γ ≠ 0 (tol = 0)" (!SVD.skip 3 (0 : Float) 4 9 1e-3)
+  expect "svd skip below" (SVD.skip 3 (1e-3 : Float) 4 9 0.005)
+  expect "svd skip above" (!SVD.skip 3 (1e-3 : Float) 4 9 0.01)
+  expect "svd skip zero column" (SVD.skip 3 (0 : Float) 0 9 0)
   expect "svd maxSweeps 0" (SVD.maxSweeps 0 == 30)
   expect "svd maxSweeps 7" (SVD.maxSweeps 7 == 7)
   -- one sweep on the generic 5×3 matrix, from `W = A`, `V = 1`
@@ -1594,7 +1574,9 @@ def svdReconError {m n : ℕ} (s : SciLean.LinearAlgebra.SVD Float (Fin m) (Fin 
 `|uᵢᵀ uⱼ|`, `i ≠ j`. -/
 def svdUDefect {m n : ℕ} (s : SciLean.LinearAlgebra.SVD Float (Fin m) (Fin n)) :
     Float × Float :=
-  let pos := (List.finRange n).filter fun k => s.sigma[k] > 0
+  -- `uₖ = 0` for `σₖ ≤ machinePrec · σ₀`
+  let σ₀ := (List.finRange n).foldl (fun e k => max e s.sigma[k]) 0
+  let pos := (List.finRange n).filter fun k => s.sigma[k] > 2.220446049250313e-16 * σ₀
   let dot : Fin n → Fin n → Float := fun i j =>
     (List.finRange m).foldl (fun acc r => acc + s.u[(r, i)] * s.u[(r, j)]) 0
   (pos.foldl (fun e k => max e (dot k k - 1).abs) 0,
@@ -1654,7 +1636,9 @@ def checkSVDCase {m n : ℕ} (pre : String)
   expect s!"{pre} max |Vᵀ V - I|" (vo ≤ vtol) s!"{vo}"
   let (unit, ortho) := svdUDefect s
   expect s!"{pre} unit columns of U" (unit ≤ 1e-14) s!"{unit}"
-  expect s!"{pre} |uᵢᵀ uⱼ| ≤ tol" (ortho ≤ cfg.tol + 1e-15) s!"{ortho}"
+  -- the stopping test is `|γ| ≤ max cfg.tol (machinePrec · √m) · √(α β)`
+  expect s!"{pre} |uᵢᵀ uⱼ| ≤ tol"
+    (ortho ≤ max cfg.tol (2.220446049250313e-16 * Float.sqrt m.toFloat) + 1e-15) s!"{ortho}"
   return s
 
 /-- The 4×3 rank-deficient matrix of the `svd` tests (column 2 is column 0 plus column 1). -/
@@ -1668,7 +1652,7 @@ def svdZcol43 : Float^[4, 3] :=
 /-- `svd` tests of one entry point (the Impl or the base one); throws on failure. The references
 are `scipy.linalg.svdvals` and `numpy.linalg.svd(full_matrices=False)` (SciPy 1.16.2, NumPy
 2.3.3), computed by `reference/plan_values.py`. The tolerance `tol = 2.220446049250313e-16` is
-given explicitly (the default `tol = 0` stops only on exact zeros at `Float`, GAP(N18)), the
+given explicitly, the
 sweep counts are the measured ones, the final rotation-free sweep included. -/
 def checkSVDWith (pre : String)
     (svd : {m n : ℕ} → Float^[Fin m, Fin n] → SciLean.LinearAlgebra.Config Float →
@@ -1707,15 +1691,12 @@ def checkSVDWith (pre : String)
      [0.7671694915843459, -0.13487973982746226], [0.2837944654750396, 0.3646146560866037]]
     [[0.109116771891509, 0.9940289382568177], [0.0, 0.0], [0.9940289382568177, -0.109116771891509]]
     [0, 1] 1e-12
-  -- wide 2×3: three columns in `ℝ²`, so `σ₂ = 0`. **Finding (GAP(N18)):** the status is `maxIter`
-  -- after the 30 sweeps, also for `tol` up to `100 eps`: the third (smallest) column is driven to
-  -- the denormal range, `α = ‖wᵢ‖²` underflows to `0` and the test `|γ| ≤ tol √(α β)` can no longer
-  -- hold while `γ ≠ 0`. Every other output is right: `σ₂` is exactly `0` (so is its column of `U`),
-  -- `A = U Σ Vᵀ` and `V` is orthogonal to rounding, the first two singular vectors agree with NumPy
+  -- wide 2×3: three columns in `ℝ²`, so `σ₂ = 0`. The stopping test is relative to
+  -- `machinePrec · √m`, so the sweeps end although the third column is at the rounding level.
   let sw ← checkSVDCase s!"{pre} svd wide 2×3" svd
     (⊞[[1.0, 2.0, 3.0], [4.0, 5.0, 6.0]] : Float^[2, 3]) cfg
-    [9.508032000695724, 0.7728696356734843, 0.0] 1e-14 30 .maxIter
-  expect s!"{pre} svd wide σ₂ = 0" (sw.sigma[(2 : Fin 3)] == 0)
+    [9.508032000695724, 0.7728696356734843, 0.0] 1e-14 5 .converged
+  expect s!"{pre} svd wide σ₂ tiny" (sw.sigma[(2 : Fin 3)] ≤ 2.220446049250313e-16 * sw.sigma[(0 : Fin 3)])
   expect s!"{pre} svd wide U[:, 2] = 0" ((List.finRange 2).all fun r => sw.u[(r, (2 : Fin 3))] == 0)
   checkSVDVectors s!"{pre} svd wide 2×3" sw
     [[-0.38631770311861147, -0.9223657800770585], [-0.9223657800770585, 0.38631770311861147]]
@@ -1751,7 +1732,7 @@ def checkSVDWith (pre : String)
   -- 4.06): `Σσ = 275.5999045529858` and the extreme values from `scipy.linalg.svdvals`; 10 sweeps
   -- (measured), `max |U Σ Vᵀ - A| = 1.3e-14` and `max |Vᵀ V - I| = 1.2e-14`
   let s100 ← checkSVDCase s!"{pre} svd 100×50" svd svdA100 cfg
-    [8.933952449677768, 8.624358405704813, 8.532666712479802] 0 10 .converged 1e-13 1e-13
+    [8.933952449677768, 8.624358405704813, 8.532666712479802] 0 9 .converged 1e-13 1e-13
   let sig100 := svdSigmas s100
   expectNear s!"{pre} svd 100×50 Σσ (scipy)" (sig100.foldl (· + ·) 0) 275.5999045529858
     (1e-12 * 275.6)
@@ -1768,11 +1749,10 @@ def checkSVDWith (pre : String)
     s!"{hessOrthError s1.v}"
   expect s!"{pre} svd maxIter 1 σ nonincreasing"
     (((svdSigmas s1).zip (svdSigmas s1).tail).all fun (a, b) => b ≤ a)
-  -- the default `tol = 0` (GAP(N18)) on the generic 5×3: only exact zeros stop the sweeps, so
-  -- `maxIter` after the 30 sweeps; `A = U Σ Vᵀ` and the orthogonality of `V` still hold
+  -- the default `tol = 0` on the generic 5×3: the stopping test is relative to `machinePrec · √m`
   let s0 := svd svdA53 {}
-  expect s!"{pre} svd default tol status" (s0.status == .maxIter) s!"{repr s0.status}"
-  expect s!"{pre} svd default tol sweeps" (s0.iterations == 30) s!"{s0.iterations}"
+  expect s!"{pre} svd default tol status" (s0.status == .converged) s!"{repr s0.status}"
+  expect s!"{pre} svd default tol sweeps" (s0.iterations < 30) s!"{s0.iterations}"
   expect s!"{pre} svd default tol max |U Σ Vᵀ - A|" (svdReconError s0 svdA53 ≤ 1e-13)
     s!"{svdReconError s0 svdA53}"
   expect s!"{pre} svd default tol max |Vᵀ V - I|" (hessOrthError s0.v ≤ 1e-14)
@@ -1869,10 +1849,8 @@ references are `numpy.linalg.lstsq(A, b, rcond=…)` and `scipy.linalg.pinv(A, r
 2.3.3, SciPy 1.16.2). The explicit `tol = 2.220446049250313e-16` is used for the SVD, as in
 `checkSVDWith`; the sweep counts are the measured ones.
 
-**Rank decisions at `Float` (GAP(N18)):** the zero singular values of the rank-deficient 4×3 (and
-of the wide 2×3, where the sweeps do not converge, see `checkSVDWith`) are rounding-level
-nonzeros, so `σᵢ > 0` does not fire there; the tests pass NumPy's default
-`rcond = max(m, n) · eps`. With `rcond = 0` the 4×3 gives `x ≈ 3 · 10¹⁵ (1, 1, -1)`, checked here. -/
+**Rank decisions at `Float`:** the zero singular values of the rank-deficient 4×3 and of the wide
+2×3 are rounding-level nonzeros; the threshold is at least `max(m, n) · eps · σ₀` for every `rcond`. -/
 def checkMinNormWith (pre : String)
     (ls : {m n : ℕ} → Float^[Fin m, Fin n] → Float^[Fin m] → Float →
       SciLean.LinearAlgebra.Config Float →
@@ -1889,7 +1867,7 @@ def checkMinNormWith (pre : String)
   let r50 ← checkMinNormCase s!"{pre} lstsqMinNorm 50×10" ls lstsqA50 lstsqB50 0 cfg
     [0.01635556150606756, -0.24070867096883342, -0.07188259273690653, -0.15759868566143467,
       0.014595605580144944, 0.07953209797660891, 0.08095168774447396, 0.5298601996107511,
-      -0.23618751292266868, 0.24013973783434883] 8.106089974653637 .converged 8
+      -0.23618751292266868, 0.24013973783434883] 8.106089974653637 .converged 7
   let nr := normalResidual lstsqA50 r50.x lstsqB50
   expect s!"{pre} lstsqMinNorm 50×10 max |Aᵀ (A x - b)|" (nr ≤ 1e-12) s!"{nr}"
   -- the generic 5×3, full rank, `rcond = 0`
@@ -1907,9 +1885,9 @@ def checkMinNormWith (pre : String)
     [1.0162601626016259, -0.27642276422764245, 0.7398373983739835] 2.8923785468946805 .converged 6
   expectNear s!"{pre} lstsqMinNorm rank-deficient x ⟂ null vector"
     (rr.x[(0 : Fin 3)] + rr.x[(1 : Fin 3)] - rr.x[(2 : Fin 3)]) 0 1e-12
-  -- `rcond = 0` keeps that `σ₂` (GAP(N18)): `u₂ᵀ b / σ₂` is a rounding-level quotient
+  -- `rcond = 0` drops that `σ₂` too: the threshold is at least `machinePrec · max nI nJ · σ₀`
   let rg := ls svdRank43 b4 0 cfg
-  expect s!"{pre} lstsqMinNorm rank-deficient rcond 0 blows up" (rg.x[(0 : Fin 3)].abs > 1e12)
+  expect s!"{pre} lstsqMinNorm rank-deficient rcond 0 stays bounded" (rg.x[(0 : Fin 3)].abs < 1e3)
     s!"{rg.x[(0 : Fin 3)]}"
   -- exactly zero column: `σ₂ = 0` exactly is guarded by `0 < σ₂` already at `rcond = 0`, and
   -- `x₁ = 0` exactly
@@ -1921,7 +1899,7 @@ def checkMinNormWith (pre : String)
   -- right while the status reports the unconverged sweeps
   let _ ← checkMinNormCase s!"{pre} lstsqMinNorm wide 2×3" ls
     (⊞[[1.0, 2.0, 3.0], [4.0, 5.0, 6.0]] : Float^[2, 3]) ⊞[1.0, -2.0] (3 * eps) cfg
-    [-1.8333333333333333, -0.33333333333333315, 1.166666666666666] 0 .maxIter 30
+    [-1.8333333333333333, -0.33333333333333315, 1.166666666666666] 0 .converged 5
   -- `maxIter := 1`: status `maxIter`, `matvecs = 1`, the residual is still recomputed
   let r1 := ls svdA53 b53 0 { cfg with maxIter := 1 }
   expect s!"{pre} lstsqMinNorm maxIter 1 status" (r1.status == .maxIter && r1.iterations == 1)
@@ -2828,8 +2806,7 @@ arithmetic up to the order of summation of the dot products and norms.
   2.348657597006919`); the budget: with `fuel = 2` it stops after step `1` with outcome `maxIter`
   and `steps = 2` (`g[2] = 3.6034962558220425`), with `fuel = 0` without a step;
 * `backSolve` with `c < m` leaves the entries after `c` zero (`c = 2` of the full 6×6 cycle);
-* two exact lucky breakdowns at `Float` (entries `0` and `±1`, all exact; GAP(N18): the tests are
-  the exact `hⱼ₊₁ⱼ = 0` and `rⱼⱼ = 0`): the cyclic shift of size 3 (`e₀ → e₁ → e₂ → e₀`) with
+* two exact lucky breakdowns at `Float` (entries `0` and `±1`, all exact): the cyclic shift of size 3 (`e₀ → e₁ → e₂ → e₀`) with
   `r₀ = e₀`, `m = 4`: `h[3, 2] = ‖w‖ = 0` at step `2` and `r₂₂ = 1`, so the outcome is `converged`
   with `steps = 3` and `3` solution columns, `g = [0, -0, 1, -0, 0]`, `y = [0, -0, 1]`, `V y = e₂`
   and `A (V y) = e₀`; the nilpotent shift `e₀ → e₁ → e₂ → 0` with `r₀ = e₀`: `w = 0` at step `2`, so
@@ -2906,7 +2883,7 @@ def checkGMRESCycle : IO Unit := do
   let (_, steps0, cols0, out0) := gmresCycleOf A6 b6 4 (-1) 0
   expect "GMRES cycle 6×6 fuel 0" (steps0 == 0 && cols0 == 0 && out0 == some .maxIter)
     s!"{steps0}, {cols0}, {repr out0}"
-  -- GAP(N18): exact lucky breakdown, `hⱼ₊₁ⱼ = 0` with `rⱼⱼ ≠ 0`: the cyclic shift of size 3
+  -- exact lucky breakdown, `hⱼ₊₁ⱼ = 0` with `rⱼⱼ ≠ 0`: the cyclic shift of size 3
   let shift3 : Float^[3, 3] := ⊞[[0.0, 0.0, 1.0], [1.0, 0.0, 0.0], [0.0, 1.0, 0.0]]
   let e0 : Float^[3] := ⊞[1.0, 0.0, 0.0]
   let (sc, stepsC, colsC, outC) := gmresCycleOf (fun x _ => matVec shift3 x) e0 4 (-1) 10
@@ -2922,7 +2899,7 @@ def checkGMRESCycle : IO Unit := do
   let xc := GMRES.combine 3 (by omega) sc.basis yc
   checkVecNear "GMRES cycle shift V y" xc [0.0, 0.0, 1.0] 0
   checkVecNear "GMRES cycle shift A V y = b" (matVec shift3 xc) [1.0, 0.0, 0.0] 0
-  -- GAP(N18): exact lucky breakdown with `rⱼⱼ = 0`: the nilpotent shift `e₀ → e₁ → e₂ → 0`
+  -- exact lucky breakdown with `rⱼⱼ = 0`: the nilpotent shift `e₀ → e₁ → e₂ → 0`
   let nil3 : Float^[3, 3] := ⊞[[0.0, 0.0, 0.0], [1.0, 0.0, 0.0], [0.0, 1.0, 0.0]]
   let (sz, stepsN, colsN, outN) := gmresCycleOf (fun x _ => matVec nil3 x) e0 4 (-1) 10
   expect "GMRES cycle nilpotent outcome" (stepsN == 3 && colsN == 2 && outN == some .breakdown)
@@ -3010,7 +2987,7 @@ SciPy agree to `2e-16` unpreconditioned.
   `matvecs = 2`, `x` unchanged, `residualNorm = 0`; with the negative threshold `rtol = atol = -1`
   the same (`β = 0` exactly: the start test); `b = 0`, `x₀ = 0`: `converged`, 0 iterations; `b = 0`,
   `x₀ = 1` with `atol = 1e-8`: `converged`, `residualNorm ≤ 1e-8`; `n = 0`;
-* the exact lucky breakdowns (entries `0`, `±1`, exact at `Float`; GAP(N18)): the cyclic shift of
+* the exact lucky breakdowns (entries `0`, `±1`, exact at `Float`): the cyclic shift of
   size 3 with `b = e₀` (`converged` after 3 iterations in 1 cycle, `x = e₂`, `residualNorm = 0`; the
   same with `restart = 3`), the nilpotent shift (`breakdown` after 3 iterations, `x = 0` since the
   minimizer over the previous steps is `0`, `residualNorm = 1`), and `restart = 2` on the cyclic
@@ -3220,7 +3197,7 @@ def SciLeanTests.LinearAlgebra.run : IO Unit := do
   let _ := n
   checkCholeskyWith "Cholesky" (fun A => Cholesky.factor A) (fun c b => Cholesky.solve c b)
   runTridiagonal
-  checkGivensWith "Impl" (fun a b => givens a b)
+  checkGivensWith "Impl" (fun a b => givens 0 a b)
   checkLstsqWith "Impl" (fun A b => QR.lstsq A b)
   checkQRWith "QR" (fun A => QR.factor A) (fun f => QR.r f)
   checkQWith "QR" (fun A => QR.factor A) (fun f b => QR.applyQT f b) (fun f b => QR.applyQ f b)
@@ -3252,14 +3229,11 @@ def SciLeanTests.LinearAlgebra.run : IO Unit := do
   checkGMRESCycle
   checkGMRESWith "Impl" (fun A b x0 cfg M restart =>
     SciLean.Impl.LinearAlgebra.gmresInPlace (K := Float) A b x0 cfg M restart)
-  -- the default `tol = 0` at `Float` (GAP(N18)): only exact zeros deflate. The real 3×3 matrix
-  -- (1 step with `tol = eps`) converges only when its converged subdiagonal entry underflows to an
-  -- exact `0`, after 11 steps; `Q` stays orthogonal and `Q T Qᵀ = A` holds (see the module
-  -- docstring for larger matrices)
+  -- the default `tol = 0` at `Float`: the deflation test is relative to `machinePrec`
   let R3 : Float^[3, 3] := ⊞[[4.0, 1.0, 2.0], [1.0, 3.0, 0.0], [2.0, -1.0, 1.0]]
   let s0 := SciLean.Impl.LinearAlgebra.schur R3
   expect "schur real 3×3 tol = 0 status" (s0.status == .converged) s!"{repr s0.status}"
-  expect "schur real 3×3 tol = 0 iterations" (s0.iterations == 11) s!"{s0.iterations}"
+  expect "schur real 3×3 tol = 0 iterations" (s0.iterations < 11) s!"{s0.iterations}"
   expect "schur real 3×3 tol = 0 max |Qᵀ Q - I|" (hessOrthError s0.q ≤ 1e-13) s!"{hessOrthError s0.q}"
   expect "schur real 3×3 tol = 0 max |Q T Qᵀ - A|" (hessReconError s0.q s0.t R3 ≤ 1e-13)
     s!"{hessReconError s0.q s0.t R3}"
@@ -3445,11 +3419,8 @@ def SciLeanTests.LinearAlgebra.runBase : IO Unit := do
   -- the default config (`tol = 0`, `Examples.ritzValues` is computable). The `T₅` it is run on has
   -- `numpy.linalg.eigvalsh` eigenvalues `[0.0274804…, 0.4432547…, 1.4283209…, 2.6427305…,
   -- 3.6248801…]` (`reference/plan_values.py`). **Measured:** with `tol = 0` the Schur iteration of
-  -- the 5×5 block runs to its limit (status `maxIter`, 150 iterations = `30 n`; the status is not
-  -- returned by `ritzValues`, GAP(N18), Phase 4 findings), but the values are right to `4e-15`
-  -- (largest of `5.2e-17, 1.1e-16, 1.1e-15, 4.0e-15, 4.0e-15`); with `tol = 2.22e-16` it is
-  -- `converged` after 7 iterations and the error is `2.2e-15`. The test tolerance is `1e-12`,
-  -- about 250 times the measurement. The values are ascending, inside the spectrum of the
+  -- the 5×5 block converges (the deflation test is relative to `machinePrec`), and with
+  -- `tol = 2.22e-16` after 7 iterations, error `2.2e-15`. The test tolerance is `1e-12`. The values are ascending, inside the spectrum of the
   -- Laplacian (`2 - 2 cos(j π / 21)`: `0.0223383…` to `3.9776616…`) and the extremes have already
   -- moved to the interior (`0.0275 > 0.0223`, `3.6249 < 3.9777`).
   let refL : List Float := [0.027480401441745014, 0.44325470325235417, 1.4283209155431449,
@@ -3462,8 +3433,8 @@ def SciLeanTests.LinearAlgebra.runBase : IO Unit := do
     (Tensor.ofFn fun _ : Fin 20 => 1) 5
   let lapBlock := SciLean.Impl.LinearAlgebra.LanczosCoeffs.ritzBlock lapT
   let sch0 := SciLean.Impl.LinearAlgebra.schur lapBlock
-  expect "Examples.ritzValues block: schur default tol runs to maxIter"
-    (sch0.status == .maxIter && sch0.iterations == 150) s!"{repr sch0.status}, {sch0.iterations}"
+  expect "Examples.ritzValues block: schur default tol converges"
+    (sch0.status == .converged && sch0.iterations < 150) s!"{repr sch0.status}, {sch0.iterations}"
   let schEps := SciLean.Impl.LinearAlgebra.schur lapBlock { tol := 2.220446049250313e-16 }
   expect "Examples.ritzValues block: schur tol = eps converges"
     (schEps.status == .converged && schEps.iterations == 7)

@@ -21,8 +21,8 @@ hold: `ks[0] = f t x` when stage 0 is reused (`c₀ = 0`) and `ks[s-1] = f tNew 
 method. Otherwise they cost one call of `f` each, into a new buffer; those calls are the `n` of
 `EventStep.stop` and are added to `evals`. The check allocates only at an event.
 
--- GAP(N18): the bracket test `g tᵢ ≠ 0` is an exact zero test (`req gPrev 0`); it should compare
-`|gPrev|` with `machinePrec` times the scale of `g`.
+The bracket test `g tᵢ ≠ 0` compares `|gPrev|` with `machinePrec` times the scale of `g`, here
+`max |gPrev| |gNew|`.
 -/
 
 @[expose] public section
@@ -31,7 +31,7 @@ namespace SciLean.Impl.ODE
 
 open NumLean
 open SciLean.ODE (Method Config Result FinalResult Status ErrorNorm)
-open SciLean.Impl.LinearAlgebra (req)
+open SciLean.Impl.LinearAlgebra (isTiny)
 
 variable {R : Type} {Rs : Type} [RealModelOps R Rs]
 
@@ -54,8 +54,7 @@ def eventCheck {s : ℕ} (f : R → X → X → X) (g : R → X → R) (reuse fs
     (gPrev : R) (t : R) (x : X) (tNew : R) (xNew : X) (ks : Vector X s) :
     EventStep R X R :=
   let gNew := g tNew xNew
-  -- GAP(N18): `req gPrev 0` should be `|gPrev| ≤ machinePrec * (the scale of g)`
-  if !req gPrev 0 && decide (gPrev * gNew ≤ 0) then
+  if !isTiny gPrev (ROps.max (ROps.abs gPrev) (ROps.abs gNew)) && decide (gPrev * gNew ≤ 0) then
     let (dxa, na) : X × ℕ :=
       if reuse then (if hs : 0 < s then (ks[0], 0) else (f t x 0, 1)) else (f t x 0, 1)
     let (dxb, nb) : X × ℕ :=

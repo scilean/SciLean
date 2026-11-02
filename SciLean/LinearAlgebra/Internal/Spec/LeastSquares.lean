@@ -32,8 +32,8 @@ variable {I J : Type} {nI nJ : ℕ} [IndexType I nI] [IndexType J nJ]
 zero.
 Proof: routine (`forAllIn'_rco_result` with the invariant `z = true` iff a zero was found among
 the columns `< k`; `req_real`). -/
-theorem hasZeroDiag_eq (m n : ℕ) (hle : n ≤ m) (a : ℝ^[m * n]) :
-    QR.hasZeroDiag m n hle a = true ↔
+theorem hasZeroDiag_eq (m n : ℕ) (hle : n ≤ m) (s : ℝ) (a : ℝ^[m * n]) :
+    QR.hasZeroDiag m n hle s a = true ↔
       ∃ j : Fin n, ent a ⟨j, lt_of_lt_of_le j.2 hle⟩ j = 0 := by
   unfold QR.hasZeroDiag
   simp only [Id.run]
@@ -43,7 +43,7 @@ theorem hasZeroDiag_eq (m n : ℕ) (hle : n ≤ m) (a : ℝ^[m * n]) :
   · simp
   · intro k hk z hz
     have hk' : k < n := (Std.Rco.mem_iff.mp hk).2
-    simp only [get_flatIdx, req_real, decide_eq_true_eq]
+    simp only [get_flatIdx, isTiny_real, decide_eq_true_eq]
     by_cases h : ent a ⟨k, lt_of_lt_of_le hk' hle⟩ ⟨k, hk'⟩ = 0
     · simp only [h, ↓reduceIte, pure]
       exact iff_of_true trivial ⟨⟨k, hk'⟩, Nat.lt_succ_self k, h⟩
@@ -65,8 +65,8 @@ theorem hasZeroDiag_eq (m n : ℕ) (hle : n ≤ m) (a : ℝ^[m * n]) :
 
 /-- The diagonal of `R` read from the flat copy: `hasZeroDiag` fails iff every diagonal entry of
 `matrixEquiv (QR.r f)` is nonzero. -/
-theorem hasZeroDiag_false_iff (f : QR ℝ I J) (hle : nJ ≤ nI) :
-    QR.hasZeroDiag nI nJ hle (f.qr.reindex (J := Fin (nI * nJ))) = false ↔
+theorem hasZeroDiag_false_iff (f : QR ℝ I J) (hle : nJ ≤ nI) (s : ℝ) :
+    QR.hasZeroDiag nI nJ hle s (f.qr.reindex (J := Fin (nI * nJ))) = false ↔
       ∀ j : Fin nJ, (Tensor.matrixEquiv (K := ℝ) (QR.r f)).submatrix fromFin fromFin j j ≠ 0 := by
   rw [← Bool.not_eq_true, hasZeroDiag_eq, not_exists]
   refine forall_congr' fun j => ?_
@@ -91,10 +91,11 @@ theorem lstsq_some (A : ℝ^[I, J]) (b : ℝ^[I]) (x : ℝ^[J]) (h : QR.lstsq A 
   · simp [h1] at h
   · simp only [h1, ↓reduceDIte] at h
     have hle : nJ ≤ nI := Nat.le_of_not_lt h1
-    by_cases h2 : QR.hasZeroDiag nI nJ hle ((QR.factor A).qr.reindex (J := Fin (nI * nJ))) = true
+    by_cases h2 : QR.hasZeroDiag nI nJ hle (LU.maxAbs (A.reindex (J := Fin (nI * nJ))))
+        ((QR.factor A).qr.reindex (J := Fin (nI * nJ))) = true
     · simp [h2] at h
     · have h2' := Bool.eq_false_iff.mpr h2
-      have hd := (hasZeroDiag_false_iff (QR.factor A) hle).mp h2'
+      have hd := (hasZeroDiag_false_iff (QR.factor A) hle _).mp h2'
       simp only [h2, Bool.false_eq_true, ↓reduceIte] at h
       have hx := Option.some.inj h
       refine ⟨hle, hd, ?_⟩
@@ -121,7 +122,7 @@ theorem lstsq_isSome_of (A : ℝ^[I, J]) (b : ℝ^[I]) (hle : nJ ≤ nI)
     (QR.lstsq A b).isSome = true := by
   unfold QR.lstsq
   have h1 : ¬ nI < nJ := not_lt.mpr hle
-  have h2' := (hasZeroDiag_false_iff (QR.factor A) hle).mpr hd
+  have h2' := (hasZeroDiag_false_iff (QR.factor A) hle (LU.maxAbs (A.reindex (J := Fin (nI * nJ))))).mpr hd
   simp only [h1, ↓reduceDIte, h2', Bool.false_eq_true, ↓reduceIte, Option.isSome_some]
 
 /-- The squared residual norm of the tensors is the dot product of the residual of the matrices. -/

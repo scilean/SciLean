@@ -91,11 +91,20 @@ def eliminate (n : ℕ) (k : Fin n) (a : R^[n * n]) : R^[n * n] := Id.run do
       a := a.set (flatIdx n i j hi' hj') (aij - l * akj)
   return a
 
+/-- The largest modulus of the entries of a flat array: the scale of the zero tests. -/
+def maxAbs {k : ℕ} (a : R^[k]) : R := Id.run do
+  let mut m : R := 0
+  for_all_fast hi : i in 0...k do
+    have hi' : i < k := (Std.Rco.mem_iff.mp hi).2
+    m := ROps.max m (ROps.abs (a.get ⟨i, hi'⟩))
+  return m
+
 /-- The column loop of `factor` on the flat matrix `a` and the permutation `perm`, from column
 `k`, with `fuel` columns left (structural recursion on `fuel`). For each column it finds the pivot
-row, returns `none` if the pivot is exactly zero, and otherwise swaps rows `k` and the pivot row
-(in `a` and in `perm`) and eliminates. -/
-def factorLoop (n : ℕ) : (fuel k : ℕ) → R^[n * n] → Vector (Fin n) n →
+row, returns `none` if the pivot is tiny against `scale` (`scale` is the largest modulus of the
+input, `|pv| ≤ machinePrec · ‖A‖`), and otherwise swaps rows `k` and the pivot row (in `a` and in
+`perm`) and eliminates. -/
+def factorLoop (n : ℕ) (scale : R) : (fuel k : ℕ) → R^[n * n] → Vector (Fin n) n →
     Option (R^[n * n] × Vector (Fin n) n)
   | 0, _, a, perm => some (a, perm)
   | fuel + 1, k, a, perm =>
@@ -103,21 +112,21 @@ def factorLoop (n : ℕ) : (fuel k : ℕ) → R^[n * n] → Vector (Fin n) n →
       let k' : Fin n := ⟨k, hk⟩
       let p := pivotRow n k' a
       let pv : R := a.get (flatIdx n p k p.2 hk)
-      -- GAP(N18): the pivot test should be `|pv| ≤ machinePrec · ‖A‖`.
-      if req pv 0 then none
+      if isTiny pv scale then none
       else
         let a := eliminate n k' (swapRows n k' p a)
-        factorLoop n fuel (k + 1) a (perm.swap k p hk p.2)
+        factorLoop n scale fuel (k + 1) a (perm.swap k p hk p.2)
     else some (a, perm)
 
 variable {I : Type} {nI : ℕ} [IndexType I nI]
 
-/-- LU factorization with partial pivoting. Returns `none` on a zero pivot (singular matrix).
+/-- LU factorization with partial pivoting. Returns `none` on a pivot `|pv| ≤ machinePrec · ‖A‖`
+(a zero pivot at `ℝ`, numerically singular at `Float`).
 With `factor A = some f`, `(P A)[i, j] = A[f.perm[i], j]` and `P A = L U` with `L` unit lower and
 `U` upper triangular, packed in `f.lu`. -/
 def factor (A : R^[I, I]) : Option (LU R I) :=
   let a : R^[nI * nI] := A.reindex (J := Fin (nI * nI))
-  match factorLoop nI nI 0 a (Vector.ofFn fun i => i) with
+  match factorLoop nI (maxAbs a) nI 0 a (Vector.ofFn fun i => i) with
   | none => none
   | some (a, perm) => some { lu := a.reindex (J := I × I), perm }
 

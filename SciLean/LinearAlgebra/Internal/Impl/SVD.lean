@@ -71,13 +71,13 @@ def colDots (m n i j : ℕ) (hi : i < n) (hj : j < n) (w : R^[m * n]) : R × R �
     gamma := gamma + x * y
   return (alpha, beta, gamma)
 
-/-- The stopping test of the pair `(i, j)` with `(α, β, γ) = colDots …`: `γ = 0` (an exact test)
-or `|γ| ≤ tol √(α β)`, that is `|wᵢᵀ wⱼ| ≤ tol ‖wᵢ‖ ‖wⱼ‖`; with `tol ≤ 0` only an exactly
-orthogonal pair (or a zero column) is skipped. -/
--- GAP(N18): the default `cfg.tol = 0` never stops at Float; the test should be
--- |γ| ≤ max cfg.tol (machinePrec · √nI) · √(α β) (LAPACK gesvj).
-@[inline] def skip (tol α β γ : R) : Bool :=
-  req γ 0 || decide (ROps.abs γ ≤ tol * ROps.sqrt (α * β))
+/-- The stopping test of the pair `(i, j)` with `(α, β, γ) = colDots …`:
+`|γ| ≤ machinePrec (√m √(α β) + machinePrec max α β)` (LAPACK `gesvj`; `γ = 0` at `ℝ`; the second term
+is the floor for a column negligible against the other one, `α = ‖wᵢ‖²` can underflow to `0`) or
+`|γ| ≤ tol √(α β)`, that is `|wᵢᵀ wⱼ| ≤ tol ‖wᵢ‖ ‖wⱼ‖`. -/
+@[inline] def skip (m : ℕ) (tol α β γ : R) : Bool :=
+  isTiny γ (ROps.sqrt (m : R) * ROps.sqrt (α * β) + machineEps * ROps.max α β) ||
+    decide (ROps.abs γ ≤ tol * ROps.sqrt (α * β))
 
 /-- The rotation `(c, s)` of the pair with `(α, β, γ)`, `γ ≠ 0` (Rutishauser; Demmel, Alg. 5.11):
 `ζ = (β - α) / (2 γ)`, `t = sign ζ / (|ζ| + √(1 + ζ²))` with `sign 0 = 1`, `c = 1 / √(1 + t²)` and
@@ -111,7 +111,7 @@ if `skip` nothing changes. Otherwise `rotation`, `rotateCols` on `w` and then on
 def pair (m n : ℕ) (tol : R) (i j : ℕ) (hi : i < n) (hj : j < n) (w : R^[m * n])
     (v : R^[n * n]) (rot : Bool) : R^[m * n] × R^[n * n] × Bool :=
   let (alpha, beta, gamma) := colDots m n i j hi hj w
-  if skip tol alpha beta gamma then (w, v, rot)
+  if skip m tol alpha beta gamma then (w, v, rot)
   else
     let (c, s) := rotation alpha beta gamma
     let w := rotateCols m n i j hi hj c s w
@@ -186,6 +186,7 @@ then, with `π k` the `k`-th index of `order σ`, the sorted `σ'[k] = σ[π k]`
 and `U'[r, k] = W[r, π k] / σ[π k]`, `0` for `σ[π k] = 0`. Returns `(U', σ', V')`. -/
 def finish (m n : ℕ) (w : R^[m * n]) (v : R^[n * n]) : R^[m * n] × R^[n] × R^[n * n] := Id.run do
   let sigma : R^[n] := colNorms m n w
+  let sigmaMax : R := LU.maxAbs sigma
   let mut u : R^[m * n] := 0
   let mut sigma' : R^[n] := 0
   let mut v' : R^[n * n] := 0
@@ -194,8 +195,7 @@ def finish (m n : ℕ) (w : R^[m * n]) (v : R^[n * n]) : R^[m * n] × R^[n] × R
     let j : Fin n := perm n sigma ⟨k, hk'⟩
     let sj : R := sigma.get j
     sigma' := sigma'.set ⟨k, hk'⟩ sj
-    -- GAP(N18): the zero test σⱼ = 0 before uⱼ = wⱼ / σⱼ should be σⱼ ≤ machinePrec · σ₀.
-    let zero : Bool := req sj 0
+    let zero : Bool := isTiny sj sigmaMax
     for_all_fast hr : r in 0...m do
       have hr' : r < m := (Std.Rco.mem_iff.mp hr).2
       let x : R := w.get (QR.flatIdx m n r j.1 hr' j.2)
@@ -230,14 +230,14 @@ def truncateFlat (m n k : ℕ) (u : R^[m * n]) (sigma : R^[n]) (v : R^[n * n]) :
 and `x[j] = Σ_i v[j, i] cᵢ`. This is `V Σ⁺ Uᵀ b`. -/
 def minNorm (m n : ℕ) (rcond : R) (u : R^[m * n]) (sigma : R^[n]) (v : R^[n * n]) (b : R^[m]) :
     R^[n] := Id.run do
-  let thr : R := if h : 0 < n then rcond * sigma.get ⟨0, h⟩ else 0
+  let s0 : R := if h : 0 < n then sigma.get ⟨0, h⟩ else 0
+  let thr : R := rcond * s0
   let mut c : R^[n] := 0
   for_all_fast hi : i in 0...n do
     have hi' : i < n := (Std.Rco.mem_iff.mp hi).2
     let si : R := sigma.get ⟨i, hi'⟩
-    -- GAP(N18): the rank test rcond * σ₀ < σᵢ guards the division by σᵢ; the threshold should be
-    -- at least machinePrec · max nI nJ · σ₀ (the NumPy default rcond).
-    if decide (0 < si) && decide (thr < si) then
+    -- the threshold is at least `machinePrec · max nI nJ · σ₀` (the NumPy default `rcond`)
+    if decide (0 < si) && decide (thr < si) && !isTiny si (((max m n : ℕ) : R) * s0) then
       let mut acc : R := 0
       for_all_fast hr : r in 0...m do
         have hr' : r < m := (Std.Rco.mem_iff.mp hr).2

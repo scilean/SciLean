@@ -39,7 +39,7 @@ def secantLoop (f : R → R) (cfg : Config R) (fuel k : ℕ) (xp fp x fx : R) : 
     match fuel with
     | 0 => { x, fx, status := .maxIter, iterations := k, evals := k + 2 }
     | fuel + 1 =>
-      if req fx fp then
+      if isTiny (fx - fp) (ROps.abs fx + ROps.abs fp) then
         { x, fx, status := .singular, iterations := k, evals := k + 2 }
       else
         let x' := x - fx * (x - xp) / (fx - fp)
@@ -74,7 +74,8 @@ def newtonLoop (fdf : R → R × R) (cfg : Config R) (fuel k : ℕ) (x fx dfx : 
     match fuel with
     | 0 => { x, fx, status := .maxIter, iterations := k, evals := k + 1 }
     | fuel + 1 =>
-      if req dfx 0 then
+      -- the step `|fx / dfx|` would dwarf `|x|`: `|dfx| (1 + |x|) ≤ machinePrec · |fx|`
+      if isTiny dfx (ROps.abs fx / (1 + ROps.abs x)) then
         { x, fx, status := .singular, iterations := k, evals := k + 1 }
       else
         let x' := x - fx / dfx

@@ -34,8 +34,6 @@ copy of the sorted-permutation lemmas.
 The status of the Schur iteration is not returned (as in the base declarations); with
 `cfg.tol = 0` at `Float` the iteration may run to `maxIter`, and the values are then estimates.
 
--- GAP(N18): inherited from `schur`: with the default `cfg.tol = 0` only exact zeros deflate, so
-the Ritz values of a generic block are estimates unless `cfg.tol` is given (e.g. `2.22e-16`).
 -/
 
 @[expose] public section

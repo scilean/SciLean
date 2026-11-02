@@ -100,7 +100,7 @@ def lbfgsUpdate {memory : ℕ} (mem : LBFGSMem R X memory) (x g x' g' : X) : LBF
     let s : X := x' - x
     let y : X := g' - g
     let sy : R := Inner.inner R s y
-    if 0 < sy then
+    if Impl.LinearAlgebra.machineEps * ROps.sqrt (Inner.inner R s s * Inner.inner R y y) < sy then
       match mem with
       | { S, Y, ρ, head, count, γ := _ } =>
         let hd : ℕ := head % memory

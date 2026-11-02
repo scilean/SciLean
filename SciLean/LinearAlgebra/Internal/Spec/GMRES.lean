@@ -110,12 +110,12 @@ theorem applyRotations_real (j : ℕ) (hj : j < m) (cs sn : Vector ℝ m)
 `sn` through `basisV`.
 Proof: routine (`givensK_real`, `givens_real`, `basisV_get`, `basisV_flatIdx`, `hV_set`, `basisV_set`,
 `star_real`, `smul_real`). -/
-theorem rotate_real (j : ℕ) (hj : j < m) (h : Vector ℝ ((m + 1) * m)) (g : Vector ℝ (m + 1))
+theorem rotate_real (sc : ℝ) (j : ℕ) (hj : j < m) (h : Vector ℝ ((m + 1) * m)) (g : Vector ℝ (m + 1))
     (cs sn : Vector ℝ m) :
-    (hV (Impl.LinearAlgebra.GMRES.rotate (R := ℝ) j hj h g cs sn).1,
-        basisV (Impl.LinearAlgebra.GMRES.rotate (R := ℝ) j hj h g cs sn).2.1,
-        basisV (Impl.LinearAlgebra.GMRES.rotate (R := ℝ) j hj h g cs sn).2.2.1,
-        basisV (Impl.LinearAlgebra.GMRES.rotate (R := ℝ) j hj h g cs sn).2.2.2) =
+    (hV (Impl.LinearAlgebra.GMRES.rotate (R := ℝ) sc j hj h g cs sn).1,
+        basisV (Impl.LinearAlgebra.GMRES.rotate (R := ℝ) sc j hj h g cs sn).2.1,
+        basisV (Impl.LinearAlgebra.GMRES.rotate (R := ℝ) sc j hj h g cs sn).2.2.1,
+        basisV (Impl.LinearAlgebra.GMRES.rotate (R := ℝ) sc j hj h g cs sn).2.2.2) =
       rotateT j (hV h) (basisV g) (basisV cs) (basisV sn) := by
   unfold Impl.LinearAlgebra.GMRES.rotate rotateT
   simp only [Spec.LinearAlgebra.givensK_real, Spec.LinearAlgebra.Schur.givens_real,
@@ -208,8 +208,8 @@ theorem step_real (A M : X → X) (j : ℕ) (hj : j < m)
   have e2 : hV h2 =
       applyRotationsT j (basisV cs) (basisV sn) (setEntry (hV h') (j + 1) j (norm₂ ℝ w')) := by
     rw [hh2, applyRotations_real, hV_set]
-  set rr := Impl.LinearAlgebra.GMRES.rotate (R := ℝ) j hj h2 g cs sn with hrr
-  have e3 := rotate_real j hj h2 g cs sn
+  set rr := Impl.LinearAlgebra.GMRES.rotate (R := ℝ) (norm₂ ℝ (A (M (basisV basis j)))) j hj h2 g cs sn with hrr
+  have e3 := rotate_real (norm₂ ℝ (A (M (basisV basis j)))) j hj h2 g cs sn
   rw [← hrr, e2] at e3
   set T := rotateT j (applyRotationsT j (basisV cs) (basisV sn)
     (setEntry (hV h') (j + 1) j (norm₂ ℝ w'))) (basisV g) (basisV cs) (basisV sn) with hT
@@ -217,7 +217,7 @@ theorem step_real (A M : X → X) (j : ℕ) (hj : j < m)
   have e3g : basisV rr.2.1 = T.2.1 := congrArg (fun p => p.2.1) e3
   have e3c : basisV rr.2.2.1 = T.2.2.1 := congrArg (fun p => p.2.2.1) e3
   have e3s : basisV rr.2.2.2 = T.2.2.2 := congrArg (fun p => p.2.2.2) e3
-  simp only [req_real, RCOps.cabs_real, abs_eq_zero, decide_eq_true_eq, Fin.getElem_fin,
+  simp only [isTiny_real, RCOps.cabs_real, abs_eq_zero, decide_eq_true_eq, Fin.getElem_fin,
     basisV_get, basisV_flatIdx]
   rw [← hh2, ← hrr, e3h, hT]
   split_ifs <;> dsimp only <;> rw [e3h, e3g, e3c, e3s, hT]
@@ -322,7 +322,7 @@ theorem outer_real (A M : X → X) (b : X) (thr : ℝ) (maxIt : ℕ) :
     obtain ⟨basis, h, cs, sn, g, w, z⟩ := s
     unfold Impl.LinearAlgebra.GMRES.outer gmresOuterT
     simp only [lift_toLp, ← WithLp.toLp_sub, norm_toLp, innerNorm_eq_norm₂,
-      Spec.LinearAlgebra.req_real, decide_eq_true_eq]
+      Spec.LinearAlgebra.isTiny_real, decide_eq_true_eq]
     by_cases h1 : norm₂ ℝ (b - A x) ≤ thr
     · simp [h1, CG.statusOf]
     by_cases h2 : norm₂ ℝ (b - A x) = 0

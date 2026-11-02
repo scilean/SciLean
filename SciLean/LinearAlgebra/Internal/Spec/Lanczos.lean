@@ -111,7 +111,7 @@ theorem step_real (A : X → X) (vPrev v : X) (betaPrev : ℝ) :
       lanczosStepT (lift A) (WithLp.toLp 2 vPrev) (WithLp.toLp 2 v) betaPrev := by
   simp only [Impl.LinearAlgebra.Lanczos.step, lanczosStepT, lift_toLp, ← WithLp.toLp_smul,
     ← WithLp.toLp_sub, inner_toLp, norm_toLp, innerNorm_eq_norm₂, CG.axpy_eq_add_smul', neg_smul,
-    ← sub_eq_add_neg, req_real]
+    ← sub_eq_add_neg, isTiny_real]
   by_cases hb : norm₂ ℝ (A v - betaPrev • vPrev - inner ℝ v (A v - betaPrev • vPrev) • v) = 0
   · simp only [hb, decide_true, ↓reduceIte]
   · simp only [hb, decide_false, Bool.false_eq_true, ↓reduceIte]

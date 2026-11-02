@@ -712,10 +712,10 @@ theorem factorInv_step (A₀ : Matrix (Fin n) (Fin n) ℝ) (K : Fin n) (a : ℝ^
 succeeds) a state satisfying the invariant for all `n` columns.
 Proof: routine (induction on the fuel with `le_pivotRow` and `factorInv_step`; a zero pivot
 returns `none`). -/
-theorem factorLoop_inv (A₀ : Matrix (Fin n) (Fin n) ℝ) :
+theorem factorLoop_inv (s : ℝ) (A₀ : Matrix (Fin n) (Fin n) ℝ) :
     ∀ (fuel k : ℕ) (a : ℝ^[n * n]) (perm : Vector (Fin n) n) (a' : ℝ^[n * n])
       (perm' : Vector (Fin n) n), fuel + k = n → FactorInv A₀ k a perm →
-      LU.factorLoop n fuel k a perm = some (a', perm') → FactorInv A₀ n a' perm'
+      LU.factorLoop n s fuel k a perm = some (a', perm') → FactorInv A₀ n a' perm'
   | 0, k, a, perm, a', perm', hfk, hinv, h => by
     simp only [LU.factorLoop, Option.some.injEq, Prod.mk.injEq] at h
     obtain ⟨rfl, rfl⟩ := h
@@ -729,8 +729,8 @@ theorem factorLoop_inv (A₀ : Matrix (Fin n) (Fin n) ℝ) :
     · exact absurd h (by simp)
     · rename_i hpv
       have hpv' : ent a (LU.pivotRow n ⟨k, hk⟩ a) ⟨k, hk⟩ ≠ 0 := by
-        simpa [req_real, get_flatIdx] using hpv
-      exact factorLoop_inv A₀ fuel (k + 1) _ _ a' perm' (by omega)
+        simpa [req_real, isTiny_real, get_flatIdx] using hpv
+      exact factorLoop_inv s A₀ fuel (k + 1) _ _ a' perm' (by omega)
         (factorInv_step A₀ ⟨k, hk⟩ a perm _ (le_pivotRow n ⟨k, hk⟩ a) hpv' hinv) h
 
 /-- `factorLoop` on an invertible `A₀`, started on a state satisfying the invariant with
@@ -738,9 +738,9 @@ theorem factorLoop_inv (A₀ : Matrix (Fin n) (Fin n) ℝ) :
 Proof: routine (induction on the fuel as `factorLoop_inv`: a zero pivot would be a zero partial
 pivot (`pivotRow_isPartialPivot`), so column `k` would vanish at and below the diagonal, against
 `Theory.LinearAlgebra.LU.exists_pivot_of_isUnit`). -/
-theorem factorLoop_isSome (A₀ : Matrix (Fin n) (Fin n) ℝ) (hA : IsUnit A₀) :
+theorem factorLoop_isSome (s : ℝ) (A₀ : Matrix (Fin n) (Fin n) ℝ) (hA : IsUnit A₀) :
     ∀ (fuel k : ℕ) (a : ℝ^[n * n]) (perm : Vector (Fin n) n), fuel + k = n →
-      FactorInv A₀ k a perm → (LU.factorLoop n fuel k a perm).isSome
+      FactorInv A₀ k a perm → (LU.factorLoop n s fuel k a perm).isSome
   | 0, k, a, perm, _, _ => by simp [LU.factorLoop]
   | fuel + 1, k, a, perm, hfk, hinv => by
     have hk : k < n := by omega
@@ -749,15 +749,15 @@ theorem factorLoop_isSome (A₀ : Matrix (Fin n) (Fin n) ℝ) (hA : IsUnit A₀)
     · rename_i hz
       exfalso
       have hz' : ent a (LU.pivotRow n ⟨k, hk⟩ a) ⟨k, hk⟩ = 0 := by
-        simpa [req_real, get_flatIdx] using hz
+        simpa [req_real, isTiny_real, get_flatIdx] using hz
       obtain ⟨i, hi, hne⟩ := Theory.LinearAlgebra.LU.exists_pivot_of_isUnit ⟨k, hk⟩ hinv hA
       have hle := (pivotRow_isPartialPivot n ⟨k, hk⟩ a).2 i hi
       rw [mat_apply, mat_apply, hz', abs_zero] at hle
       exact hne (by rw [mat_apply]; exact abs_nonpos_iff.mp hle)
     · rename_i hpv
       have hpv' : ent a (LU.pivotRow n ⟨k, hk⟩ a) ⟨k, hk⟩ ≠ 0 := by
-        simpa [req_real, get_flatIdx] using hpv
-      exact factorLoop_isSome A₀ hA fuel (k + 1) _ _ (by omega)
+        simpa [req_real, isTiny_real, get_flatIdx] using hpv
+      exact factorLoop_isSome s A₀ hA fuel (k + 1) _ _ (by omega)
         (factorInv_step A₀ ⟨k, hk⟩ a perm _ (le_pivotRow n ⟨k, hk⟩ a) hpv' hinv)
 
 end Factor
@@ -812,7 +812,7 @@ theorem factor_spec_packed (A : ℝ^[I, I]) (f : LU ℝ I) (h : LU.factor A = so
       intro i j
       rw [← h, matrixEquiv_reindex]
     have hperm : f.perm = perm' := by rw [← h]
-    have hfin := factorLoop_inv _ nI 0 _ _ a' perm' (by omega) (factorInv_zero A) hloop
+    have hfin := factorLoop_inv _ _ nI 0 _ _ a' perm' (by omega) (factorInv_zero A) hloop
     obtain ⟨hbij, hdiag, -, -, -, hLU⟩ := Theory.LinearAlgebra.LU.inv_final _ _ _ hfin
     have hlow : lower f = Theory.LinearAlgebra.LU.lower (mat a') := by
       ext i j
@@ -1004,7 +1004,7 @@ theorem factor_isSome_iff (A : ℝ^[I, I]) :
       isUnit_iff_ne_zero]
     exact mul_ne_zero (by simp) (Finset.prod_ne_zero_iff.mpr fun i _ => hdiag i)
   · intro hA
-    have h := factorLoop_isSome _ hA nI 0 _ _ (by omega) (factorInv_zero A)
+    have h := factorLoop_isSome (LU.maxAbs (A.reindex (J := Fin (nI * nI)))) _ hA nI 0 _ _ (by omega) (factorInv_zero A)
     unfold LU.factor
     dsimp only
     split

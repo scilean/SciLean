@@ -55,7 +55,7 @@ The layout of the result, also at a breakdown, is that of `Arnoldi`; for `b = 0`
 zero with `steps = 0`. **No reorthogonalization**: one Gram–Schmidt pass per step (a second pass,
 "twice is enough", would be an option). `k` applications of `A`; memory `O((k + 1) n)`, cost
 `O(k² n)` plus the applications. -/
--- GAP(N18): the breakdown test `hⱼ₊₁ⱼ = 0` should be `hⱼ₊₁ⱼ ≤ machinePrec · ‖A vⱼ‖`.
+-- The breakdown test is `hⱼ₊₁ⱼ ≤ machinePrec · ‖A vⱼ‖`.
 def arnoldi (A : X → X) (b : X) (k : ℕ) : Arnoldi K X k :=
   Impl.LinearAlgebra.arnoldi (R := R) A b k
 
@@ -85,14 +85,14 @@ reorthogonalization** (at `Float` the basis loses orthogonality as Ritz values c
 selective reorthogonalization against the stored basis would be an option of `lanczos` only). `A`
 is not checked to be symmetric. `k` applications of `A`, cost `O(k n)` plus the applications,
 memory `O((k + 1) n)` for the basis. -/
--- GAP(N18): the breakdown test `βⱼ = 0` should be `βⱼ ≤ machinePrec · ‖A vⱼ‖`.
+-- The breakdown test is `βⱼ ≤ machinePrec · ‖A vⱼ‖`.
 def lanczos (A : X → X) (b : X) (k : ℕ) : Lanczos R X k :=
   Impl.LinearAlgebra.lanczos A b k
 
 /-- The storage-free Lanczos recurrence: the `α` and `β` of `lanczos A b k` (the same recurrence
 and breakdown test) without the basis, keeping only `vⱼ₋₁`, `vⱼ` and `w`. Memory `O(n)` for the
 recurrence and `O(k)` for the result, the form for eigenvalue estimates of large operators. -/
--- GAP(N18): the breakdown test `βⱼ = 0` should be `βⱼ ≤ machinePrec · ‖A vⱼ‖`.
+-- The breakdown test is `βⱼ ≤ machinePrec · ‖A vⱼ‖`.
 def lanczosCoeffs (A : X → X) (b : X) (k : ℕ) : LanczosCoeffs R k :=
   Impl.LinearAlgebra.lanczosCoeffs A b k
 

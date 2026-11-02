@@ -13,7 +13,7 @@ The flat row-major storage of `Impl.LinearAlgebra.Schur` is read through `Spec�
 
 * `mat_rotateRows : mat (rotateRows …) = (rotAt n i cs sn)ᵀ * mat a` and
   `mat_rotateCols : mat (rotateCols …) = mat a * rotAt n i cs sn`;
-* `givens_real : givens a b = givensT a b`, and `scaledNorm_real` (the scaled radius of `givens`
+* `givens_real : givens s a b = givensT a b`, and `scaledNorm_real` (the scaled radius of `givens`
   and of the `τ` of `lanv2` is `√(x² + y²)`, `scaled_radius`);
 * `lanv2_real : lanv2 … = lanv2T …` (the writes by `mat_meanWrite`, `mat_zeroWrite`);
 * `francisStep_real : francisStep … = francisStepT …`, through `chase_real` (the buffer on
@@ -66,9 +66,9 @@ variable {n : ℕ}
 /-- `givens` at `ℝ` is `givensT`.
 Proof: routine (`max_real`, `abs_real`, `req_real`; `scaledNorm` is the Impl's scaled radius
 `m √((a/m)² + (b/m)²)`). -/
-theorem givens_real (a b : ℝ) : givens a b = givensT a b := by
+theorem givens_real (s a b : ℝ) : givens s a b = givensT a b := by
   unfold givens givensT scaledNorm
-  simp only [max_real, abs_real, req_real, decide_eq_true_eq]
+  simp only [max_real, abs_real, isTiny_real, decide_eq_true_eq]
   rfl
 
 /-- The scaled radius `m √((x/m)² + (y/m)²)`, `m = max (|x|, |y|) > 0`, of `givens` and of the
@@ -204,12 +204,12 @@ theorem lanv2_real (i : ℕ) (hi : i + 1 < n) (t q : ℝ^[n * n]) :
       lanv2T (mat t) (mat q) i hi := by
   have hi0 : i < n := by omega
   unfold Schur.lanv2 lanv2T scaledNorm givensT
-  simp only [req_real, max_real, abs_real, decide_eq_true_eq, get_flatIdx,
-    givens_real, givensT, scaledNorm]
+  simp only [req_real, isTiny_real, max_real, abs_real, decide_eq_true_eq,
+    get_flatIdx, givens_real, givensT, scaledNorm]
   by_cases h1 : blockDisc (mat t) i hi < 0
   · have h1' := h1
     simp only [blockDisc, mat_apply] at h1'
-    simp only [h1', h1, ↓reduceIte]
+    simp only [h1', h1, h1'.ne, decide_true, decide_false, Bool.not_false, Bool.and_true, ↓reduceIte]
     by_cases h2 : ent t ⟨i, hi0⟩ ⟨i, hi0⟩ = ent t ⟨i + 1, hi⟩ ⟨i + 1, hi⟩
     · simp only [mat_apply]
       simp only [eq_true h2, ↓reduceIte]
@@ -224,7 +224,8 @@ theorem lanv2_real (i : ℕ) (hi : i + 1 < n) (t q : ℝ^[n * n]) :
         rfl
   · have h1' := h1
     simp only [blockDisc, mat_apply] at h1'
-    simp only [h1', h1, ↓reduceIte]
+    simp only [h1', h1, decide_false, Bool.false_and, Bool.false_eq_true, ↓reduceIte,
+      max_eq_left (not_lt.mp h1')]
     by_cases hp : (ent t ⟨i, hi0⟩ ⟨i, hi0⟩ - ent t ⟨i + 1, hi⟩ ⟨i + 1, hi⟩) / 2 < 0
     · simp only [mat_apply, hp, ↓reduceIte]
       rw [mat_zeroWrite, mat_rotateCols, mat_rotateCols, mat_rotateRows]
@@ -383,7 +384,7 @@ theorem chase_real (k r : ℕ) (h : 2 ≤ r ∧ r ≤ 3 ∧ k + r ≤ n) (write 
   have hux := bulgeVec_self (n := n) k hk x y z
   unfold Schur.chase chaseT
   dsimp only
-  simp only [req_real, decide_eq_true_eq, hbs]
+  simp only [req_real, isTiny_real, decide_eq_true_eq, hbs]
   by_cases hs : y * y + z * z = 0
   · simp only [hs, ↓reduceIte]
   · simp only [hs, ↓reduceIte]
@@ -479,7 +480,7 @@ Proof: routine (`req_real`, `abs_real`). -/
 theorem negligible_real (tol a c d : ℝ) :
     Schur.negligible tol a c d = true ↔ negligibleT tol a c d := by
   unfold Schur.negligible negligibleT
-  simp [req_real, abs_real]
+  simp [isTiny_real, abs_real]
 
 /-- The Theory entry `ent T i j` of `mat t` in range is the flat entry.
 Proof: routine (unfold). -/

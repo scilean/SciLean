@@ -85,12 +85,13 @@ real `K` `RCOps.make ‖w‖ 0`. If `‖w‖ = 0` (exactly) the step is a breakd
 def step {k : ℕ} (A : X → X) (j : ℕ) (hj : j < k) (basis : Vector X (k + 1))
     (h : Vector K ((k + 1) * k)) : Vector X (k + 1) × Vector K ((k + 1) * k) × Bool :=
   let vj : X := basis[j]
-  let (w, h) := mgs j hj basis (A vj) h
+  let Avj : X := A vj
+  let scale : R := innerNorm K Avj
+  let (w, h) := mgs j hj basis Avj h
   let beta : R := innerNorm K w
   let idx := QR.flatIdx (k + 1) k (j + 1) j (by omega) hj
   let h := h.set idx (RCOps.make beta 0) idx.2
-  -- GAP(N18): the breakdown test `hⱼ₊₁ⱼ = 0` should be `hⱼ₊₁ⱼ ≤ machinePrec · ‖A vⱼ‖`.
-  if req beta 0 then (basis, h, false)
+  if isTiny beta scale then (basis, h, false)
   else (basis.set (j + 1) ((RCOps.make (1 / beta) 0 : K) • w), h, true)
 
 /-- The loop over the steps `j, j + 1, …`, with `fuel` steps left (called with `fuel = k` and
@@ -127,7 +128,7 @@ column `steps` keeps its coefficients at a breakdown. -/
 def arnoldi (A : X → X) (b : X) (k : ℕ) : Arnoldi K X k :=
   let nb : R := innerNorm K b
   let zero : Vector X (k + 1) := Vector.replicate (k + 1) 0
-  -- exact by design (not a `GAP(N18)` site): any nonzero `b` normalizes, only `b = 0` is excluded
+  -- exact by design: any nonzero `b` normalizes, only `b = 0` is excluded
   if req nb 0 then
     { basis := zero.toArray, basis_size := zero.size_toArray,
       h := Arnoldi.hMatrix (Vector.replicate ((k + 1) * k) 0), steps := 0 }

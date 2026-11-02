@@ -62,12 +62,13 @@ namespace Lanczos
 (exactly) the step is a breakdown, `cont = false` and `v'` is the residual `w` (not a basis
 vector); otherwise `cont = true` and `v' = vⱼ₊₁ = (1 / βⱼ) w`. -/
 def step (A : X → X) (vPrev v : X) (betaPrev : R) : R × R × X × Bool :=
-  let w : X := Axpy.axpy (-betaPrev) vPrev (A v)
+  let Av : X := A v
+  let scale : R := innerNorm R Av
+  let w : X := Axpy.axpy (-betaPrev) vPrev Av
   let alpha : R := inner R v w
   let w : X := Axpy.axpy (-alpha) v w
   let beta : R := innerNorm R w
-  -- GAP(N18): the breakdown test `βⱼ = 0` should be `βⱼ ≤ machinePrec · ‖A vⱼ‖`.
-  if req beta 0 then (alpha, beta, w, false) else (alpha, beta, (1 / beta) • w, true)
+  if isTiny beta scale then (alpha, beta, w, false) else (alpha, beta, (1 / beta) • w, true)
 
 /-- The loop of `lanczos`, with `fuel` steps left (called with `fuel = k` and `j = 0`; `step` is
 applied only while `j < k`), on the basis `basis` (entries `0, …, j` are `v₀, …, vⱼ`) and the
@@ -122,7 +123,7 @@ storage starts at zero and the loop stops at the breakdown). -/
 def lanczos (A : X → X) (b : X) (k : ℕ) : Lanczos R X k :=
   let nb : R := innerNorm R b
   let zero : Vector X (k + 1) := Vector.replicate (k + 1) 0
-  -- exact by design (not a `GAP(N18)` site): any nonzero `b` normalizes, only `b = 0` is excluded
+  -- exact by design: any nonzero `b` normalizes, only `b = 0` is excluded
   if req nb 0 then
     { alpha := 0, beta := 0, steps := 0, basis := zero.toArray, basis_size := zero.size_toArray }
   else

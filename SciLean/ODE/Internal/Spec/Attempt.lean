@@ -76,7 +76,7 @@ theorem firstStageIsDerivative_spec {s : ℕ} (tab : Tableau ℝ s)
   split at h
   · rename_i hs
     refine ⟨hs, ?_⟩
-    simpa [Spec.LinearAlgebra.req_real, Tensor.getElem_eq_get] using h
+    simpa [Spec.LinearAlgebra.req_real, Spec.LinearAlgebra.isTiny_real, Tensor.getElem_eq_get] using h
   · exact absurd h (by simp)
 
 /-- The tableau shape test `fsalReady` says `c_{s-1} = 1`, `b_{s-1} = 0` and `a_{s-1,j} = b_j` for
