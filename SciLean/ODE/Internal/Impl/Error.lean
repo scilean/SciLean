@@ -12,8 +12,7 @@ compares with `1`, the loop of `ErrorNorm.wrms`. The contracts are the docstring
 and `ErrorNorm.wrms`.
 
 -- GAP(N8): NumLean has no `Tensor.map`/`zipWith`/reductions, so `wrmsNorm` is one loop over the
-flat components of the three states (`HasFlatRepr.getComp`). At `R^[I]` the flat length is
-`nI * 1` (GAP(N25)).
+flat components of the three states (`HasFlatRepr.getComp`).
 -/
 
 @[expose] public section
