@@ -6,12 +6,10 @@ public import SciLean.LinearAlgebra.Internal.Impl.InnerNorm
 /-!
 # Spec: NumLean's `rnorm` on real tensors
 
--- GAP(N16): the Mathlib norm on `ℝ^[J]` is `√(∑ j, ‖x[j]‖²)`, which is not definitionally NumLean's
-`RNorm.rnorm` (`ROps.sqrt` of `tensorDot`). `rnorm_eq_norm_tensor` proves that they are equal, so
-`Spec` theorems stated with `‖·‖` apply to Impl code that computes `rnorm`. The same diamond holds
-for the inner product: for `x y : ℝ^[J]`, `inner ℝ x y` elaborates to NumLean's `Tensor.instInner`
-(`Tensor.dot`), not to the `InnerProductSpace` inner `∑ j, ⟪x[j], y[j]⟫` that `Orthonormal` and the
-Mathlib-only Theory files use; `dot_eq_inner_tensor` proves that they are equal.
+The Mathlib norm on `ℝ^[J]` is definitionally NumLean's `RNorm.rnorm` (`rnorm_eq_norm_tensor`, `rfl`),
+so `Spec` theorems stated with `‖·‖` apply to Impl code that computes `rnorm`. For `x y : ℝ^[J]`,
+`inner ℝ x y` is NumLean's `Tensor.dot`, also definitionally the `InnerProductSpace` inner that
+`Orthonormal` and the Mathlib-only Theory files use (`dot_eq_inner_tensor`).
 -/
 
 @[expose] public section
@@ -22,7 +20,7 @@ open NumLean
 
 variable {J : Type} {nJ : ℕ} [IndexType J nJ]
 
-/-- At `ℝ`, NumLean's `rnorm` of a real tensor is its Mathlib norm. GAP(N16).
+/-- At `ℝ`, NumLean's `rnorm` of a real tensor is its Mathlib norm.
 Proof: definitional (`rnorm x = sqrt (re ⟪x,x⟫)`). -/
 theorem rnorm_eq_norm_tensor (x : ℝ^[J]) : RNorm.rnorm x = ‖x‖ := by
   rfl
@@ -34,7 +32,7 @@ theorem dot_eq_inner_tensor (x y : ℝ^[J]) :
   rfl
 
 /-- At `ℝ`, the Hilbert norm `innerNorm ℝ` of the Krylov methods of a real tensor is its Mathlib
-norm (`innerNorm ℝ v = √(re ⟪v, v⟫)` with `re = id`). GAP(N16).
+norm (`innerNorm ℝ v = √(re ⟪v, v⟫)` with `re = id`).
 Proof: definitional (as `rnorm_eq_norm_tensor`). -/
 theorem innerNorm_eq_norm_tensor (v : ℝ^[J]) :
     SciLean.Impl.LinearAlgebra.innerNorm ℝ v = ‖v‖ := by
@@ -46,7 +44,7 @@ Proof: definitional. -/
   rfl
 
 /-- At `ℝ`, the inner product `inner ℝ` of `Inner ℝ ℝ^[J]` that the Impl code uses is the one of
-the `InnerProductSpace ℝ ℝ^[J]` instance. GAP(N16).
+the `InnerProductSpace ℝ ℝ^[J]` instance.
 Proof: definitional (`inner := dot`). -/
 theorem inner_eq_inner_tensor (x y : ℝ^[J]) :
     (inner ℝ x y : ℝ) = @inner ℝ _ InnerProductSpace.toInner x y := by
@@ -122,7 +120,7 @@ instance instLawfulRNormInnerTensorReal : LawfulRNormInner ℝ (ℝ^[J]) where
   rnorm_eq_norm₂ v := by rw [rnorm_eq_norm_tensor, norm₂_eq_norm]
 
 /-- At `ℝ`, NumLean's `rnorm` of a nested real tensor `Tensor (ℝ^[J]) I` is its Mathlib norm.
-GAP(N16). Proof: definitional (as `rnorm_eq_norm_tensor`). -/
+Proof: definitional (as `rnorm_eq_norm_tensor`). -/
 theorem rnorm_eq_norm_tensor_nested {I : Type} {nI : ℕ} [IndexType I nI] (x : Tensor (ℝ^[J]) I) :
     RNorm.rnorm x = ‖x‖ := by
   rfl
@@ -145,10 +143,9 @@ instance instLawfulRNormInnerTensorNested {I : Type} {nI : ℕ} [IndexType I nI]
   rnorm_eq_norm₂ v := by rw [rnorm_eq_norm_tensor_nested, norm₂_eq_norm]
 
 /-- At `ℝ`, NumLean's `rnorm` of a complex tensor is its Mathlib norm (the bridge norm
-`‖w‖ = toReal (rnorm w)`, read through `ℝ`). GAP(N16).
-Proof: routine (`norm_eq_toReal_rnorm`). -/
-theorem rnorm_eq_norm_complex (w : ℂ^[J]) : RNorm.rnorm w = ‖w‖ :=
-  (norm_eq_toReal_rnorm w).symm
+`‖w‖ = toReal (rnorm w)`, read through `ℝ`).
+Proof: definitional. -/
+theorem rnorm_eq_norm_complex (w : ℂ^[J]) : RNorm.rnorm w = ‖w‖ := rfl
 
 /-- `ℂ^[J]` over `ℝ`: `rnorm` is the Mathlib norm (`√(re ⟪w, w⟫)` with the Hermitian product).
 Only `LawfulRNorm`: the quadrature bounds are tested there. GAP(N24).

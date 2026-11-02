@@ -18,9 +18,7 @@ This file is deliberately small. The areas (`RootFinding`, `Optimization`, `Quad
 3. **States and values are general vector spaces.** Integrands, interpolated data and solver
    states take values in `X` (or `Y`), and generic code takes one NumLean mixin per operation it
    uses: `[AddGroupOps X] [SMul R X]`, `[Axpy R X]`, `[Inner K X]`, `[RNorm X R]` where a norm is
-   taken, `[CopyInto X]` for in-place forms. There is no bundle class (a norm derived from a
-   Mathlib structure would form a non-defeq diamond with the one derived from the operations,
-   gap N16). Instances: `R`, `R^[I]`, nested tensors, products, and `Complex64^[I]` over `Float`.
+   taken, `[CopyInto X]` for in-place forms. There is no bundle class. Instances: `R`, `R^[I]`, nested tensors, products, and `Complex64^[I]` over `Float`.
    Component-wise algorithms stay at `R^[I]` or take `[HasFlatRepr X Rs n]`; `Y^[n]` tables need
    `HasDefaultFlatRepr Y`. Statements are at `ℝ` on a generic `X`/`Y`, with exactly one of three
    sets of instance arguments, each in its own `section` of the Spec file, from `variable`:
