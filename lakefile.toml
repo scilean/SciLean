@@ -18,11 +18,11 @@ name = "mathlib"
 scope = "leanprover-community"
 rev = "v4.34.1"
 
-# Pinned to github.com/scilean/NumLean (bump the rev in a dedicated commit).
+# Pinned to the toolchain tag of github.com/scilean/NumLean.
 [[require]]
 name = "NumLean"
 git = "git@github.com:scilean/NumLean.git"
-rev = "70866ecec80f3a45dccf4dafe8549daf2ee6185d"
+rev = "v4.34.1"
 
 # The library: specifications (Mathlib types), NumLean implementations, transfer theorems.
 [[lean_lib]]
