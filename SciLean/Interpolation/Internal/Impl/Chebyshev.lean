@@ -7,9 +7,6 @@ public import SciLean.LinearAlgebra.Internal.Impl.Scalar
 # Chebyshev nodes
 
 Implementation of `Interp.chebyshevNodes`; see its docstring for the contract.
-
--- GAP(N17): `ROps`/`RCOps` have no `acos`/`atan`, hence no exact `π`: the cosine of a rational
-multiple of `π` is `rcosPi`.
 -/
 
 @[expose] public section
@@ -25,15 +22,11 @@ variable {Y : Type} {nY : ℕ} [HasDefaultFlatRepr Y Rs] [HasFlatRepr Y Rs nY] [
 
 /-- Chebyshev nodes of the first kind on `[a, b]`: `(a + b)/2 − (b − a)/2 · cos ((2i + 1) π / 2n)`,
 which increase with `i` for `a < b`. Implements `Interp.chebyshevNodes`; its docstring is the
-contract.
-
-GAP(N17): NumLean has no `acos`/`atan`, so no exact `π`. The cosine is `rcosPi t = cos (t π)` of
-`SciLean.Impl.LinearAlgebra`, computed as `(-1) ^ t` (exact at `ℝ`, `NaN` for non-integer `t`
-at `Float`) with the hoisted literal `π` as the fallback. -/
+contract. -/
 def chebyshevNodes (n : ℕ) (a b : R) : R^[n] :=
   letI : Inhabited R := ⟨0⟩
   Tensor.ofFn fun i : Fin n =>
     (a + b) / 2 - (b - a) / 2 *
-      LinearAlgebra.rcosPi ((2 * ((i : ℕ) : R) + 1) / (2 * (n : R)))
+      ROps.cos ((2 * ((i : ℕ) : R) + 1) / (2 * (n : R)) * ROps.pi)
 
 end SciLean.Impl.Interp

@@ -39,15 +39,4 @@ Proof: definitional. -/
 Proof: definitional. -/
 @[simp] theorem min_real (a b : ℝ) : NumLean.ROps.min a b = min a b := rfl
 
-/-- At `ℝ`, `rcosPi t` is `cos (t π)` (GAP(N17)): `ROps.pow` is `Real.rpow`, and `(-1) ^ t = cos (t
-π)`.
-Proof: routine (`Real.rpow_def_of_neg`). -/
-theorem rcosPi_real (t : ℝ) : rcosPi t = Real.cos (t * Real.pi) := by
-  have h : (NumLean.ROps.pow (-1 : ℝ) t : ℝ) = Real.cos (t * Real.pi) := by
-    change (-1 : ℝ) ^ t = _
-    rw [Real.rpow_def_of_neg (by norm_num)]
-    simp
-  unfold rcosPi
-  simp only [h, le_refl, ite_true]
-
 end SciLean.Spec.LinearAlgebra

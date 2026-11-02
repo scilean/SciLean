@@ -6,7 +6,7 @@ import SciLeanTests.Check
 /-!
 # Interpolation tests
 
-`Interp.chebyshevNodes` (through `Impl.Interp.chebyshevNodes` and the GAP(N17) cosine `rcosPi`) at
+`Interp.chebyshevNodes` (through `Impl.Interp.chebyshevNodes`) at
 `Float`, against NumPy `(a + b) / 2 - (b - a) / 2 * cos((2 k + 1) π / (2 n))`
 (`reference/plan_values.py`), to `1e-15`; the nodes increase and `n = 0`, `n = 1` are the empty
 tensor and the midpoint.
