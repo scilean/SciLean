@@ -663,9 +663,6 @@ theorem jacobian_eq_gradient {k : ℕ} (g : ℝ^[I] → ℝ) (x : ℝ^[I]) (s : 
   rw [jacobian_entry, gradient_entry]
   simp only [jacEntry]
   congr 1
-  refine Finset.sum_congr rfl fun l _ => ?_
-  congr 1
-  rw [← Tensor.getElem_eq_get, Tensor.getElem_ofFn]
 
 /-- The Hessian diagonal (`hessian_diag`).
 Proof: routine (`hessian_entry`, `Stencil.secondCentral2_applyAt`, `set_eq_add_smul`). -/

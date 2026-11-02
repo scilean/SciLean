@@ -124,7 +124,7 @@ theorem sspRK3_step (f : ℝ → ℝ^[I] → ℝ^[I]) (t h : ℝ) (x : ℝ^[I]) 
   change Impl.ODE.step (.custom (sspRK3 : Tableau ℝ 3) 3 : Method ℝ) f t h x = _
   rw [SciLean.Spec.ODE.step_eq_rkStep, sspRK3_b, sspRK3_c]
   refine Eq.trans (Theory.FinDiff.rkStep_three _ _ _ f t h x) ?_
-  erw [sspRK3_a10 _ _ rfl rfl, sspRK3_a20 _ _ rfl rfl, sspRK3_a21 _ _ rfl rfl]
+  erw [sspRK3_a10 _ _ rfl rfl, sspRK3_a20 _ _ rfl rfl]
   change _ = _ + _ • (Impl.ODE.step (.euler : Method ℝ) f (t + h / 2) h
     ((3 / 4 : ℝ) • x + (1 / 4 : ℝ) • Impl.ODE.step (.euler : Method ℝ) f (t + h) h
       (Impl.ODE.step (.euler : Method ℝ) f t h x)))

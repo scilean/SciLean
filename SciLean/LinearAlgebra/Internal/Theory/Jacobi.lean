@@ -435,11 +435,11 @@ theorem pairAtT_quiet (tol : ℝ) (i j : ℕ) (S : JState m n)
         (colDotsT S.1 ⟨i, hb.1⟩ ⟨j, hb.2⟩).2.2
     · simp only [hs, ↓reduceIte] at h ⊢
       refine ⟨?_, ?_, ?_, ?_⟩
-      all_goals first | exact h | rfl | trivial | exact fun _ _ => hs
+      all_goals first | exact h | trivial | exact fun _ _ => hs
     · simp [hs] at h
   · simp only [hb, ↓reduceDIte] at h ⊢
     refine ⟨?_, ?_, ?_, ?_⟩
-    all_goals first | exact h | rfl | trivial | exact fun hi hj => absurd ⟨hi, hj⟩ hb
+    all_goals first | exact h | trivial | exact fun hi hj => absurd ⟨hi, hj⟩ hb
 
 /-- A fold of `pairAtT` over a list of index pairs that reports no rotation changed nothing, and
 every pair of the list passes `skipT` at the start `W`.

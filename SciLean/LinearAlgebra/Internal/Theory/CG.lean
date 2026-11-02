@@ -196,10 +196,10 @@ theorem cgGalerkin_zero : CGGalerkin A b x₀ 0 x₀ := by
 
 /-- The Krylov spaces grow strictly while the residual is nonzero: `Kⱼ < Kⱼ₊₁` if `r ≠ 0`
 (`r ∈ Kⱼ₊₁` is orthogonal to `Kⱼ`, so not in it).
-Proof: routine (`SetLike.lt_iff_le_and_exists`, `inner_self_eq_zero`). -/
+Proof: routine (`IsConcreteLE.lt_iff_le_and_exists`, `inner_self_eq_zero`). -/
 theorem CGResInv.krylov_lt {j : ℕ} {x r : E} (h : CGResInv A b x₀ j x r) (hr : r ≠ 0) :
     krylov (⇑A) (b - A x₀) j < krylov (⇑A) (b - A x₀) (j + 1) := by
-  refine SetLike.lt_iff_le_and_exists.mpr ⟨krylov_mono (Nat.le_succ j), r, h.res_mem, ?_⟩
+  refine IsConcreteLE.lt_iff_le_and_exists.mpr ⟨krylov_mono (Nat.le_succ j), r, h.res_mem, ?_⟩
   intro hrj
   exact hr (inner_self_eq_zero.mp (h.res_orth r hrj))
 

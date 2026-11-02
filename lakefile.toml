@@ -16,13 +16,13 @@ maxSynthPendingDepth = 3
 [[require]]
 name = "mathlib"
 scope = "leanprover-community"
-rev = "v4.34.1"
+rev = "v4.35.0"
 
 # Pinned to the toolchain tag of github.com/scilean/NumLean.
 [[require]]
 name = "NumLean"
 git = "git@github.com:scilean/NumLean.git"
-rev = "v4.34.1"
+rev = "v4.35.0"
 
 # The library: specifications (Mathlib types), NumLean implementations, transfer theorems.
 [[lean_lib]]
@@ -30,8 +30,11 @@ name = "SciLean"
 
 # Compile-time tests (`example`, `#guard`, `#guard_msgs`), aggregated by `SciLeanTests.lean`.
 # (Not `Tests`: NumLean already has a library of that name.)
+# Test files are plain files on purpose (`ai/notes/design.md` §2.1): `#eval` and `#guard_msgs` work
+# without `meta import`. Lake 4.35 warns for those that import Mathlib or NumLean, so opt out here.
 [[lean_lib]]
 name = "SciLeanTests"
+allowNonModules = true
 
 # Run-time tests: compiled code, NumLean native kernels. `lake exe scileantests`.
 [[lean_exe]]

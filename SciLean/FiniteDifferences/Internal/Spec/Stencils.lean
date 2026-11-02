@@ -707,7 +707,6 @@ theorem Stencil.forward1_applyAt (f : ℝ → ℝ) (x h : ℝ) (hh : h ≠ 0) :
   rw [Stencil.applyAt_uniform_of_moments _ 1 hoff ![-1, 1]]
   · simp only [Fin.sum_univ_succ, Fin.sum_univ_zero]
     simp
-    try simp only [← sub_eq_add_neg]
     field_simp
     ring
   · intro q
@@ -745,7 +744,6 @@ theorem Stencil.forward2_applyAt (f : ℝ → ℝ) (x h : ℝ) (hh : h ≠ 0) :
   rw [Stencil.applyAt_uniform_of_moments _ 1 hoff ![-3/2, 2, -1/2]]
   · simp only [Fin.sum_univ_succ, Fin.sum_univ_zero]
     simp
-    try simp only [← sub_eq_add_neg]
     field_simp
     ring
   · intro q

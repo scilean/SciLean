@@ -945,7 +945,7 @@ theorem permSign_eq (σ : Equiv.Perm (Fin nI)) (perm : Vector (Fin nI) nI)
   · rw [Equiv.Perm.sign_eq_prod_prod_Ioi, one_mul]
     push_cast
     refine Finset.prod_congr rfl fun i _ => ?_
-    simp only [Nat.zero_le, Fin.is_lt, and_true]
+    simp only [Nat.zero_le, Fin.is_lt, and_true, ite_true]
     rw [← Finset.prod_filter]
     refine Finset.prod_congr ?_ fun m _ => by split_ifs <;> simp
     ext m
