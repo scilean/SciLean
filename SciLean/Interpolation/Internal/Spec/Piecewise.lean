@@ -10,8 +10,7 @@ public import SciLean.Interpolation.Internal.Spec.Search
 For strictly increasing nodes, the pieces of `Impl.Interp.Interp1D.eval` for `linear` and
 `nearest` are the pieces of `Theory.Interp.pieceIndex` (`Spec/Search.lean`), and the formulas
 unfold at the found piece. `eval_linear_vec` is the vector form of the base theorem `eval_linear`
-(values in `ℝ^[J]`), stated with `Tensor.get` instead of `GetElem` to keep the statement
-elaboration cheap (GAP(N14)); `eval_node_linear` and `eval_node_nearest` are the `linear` and
+(values in `ℝ^[J]`); `eval_node_linear` and `eval_node_nearest` are the `linear` and
 `nearest` cases of `eval_node`.
 -/
 
@@ -43,13 +42,16 @@ theorem eval_linear_of_piece (xs : ℝ^[n]) (ys : (ℝ^[J])^[n]) (x : ℝ) (hn :
   rw [hp]
 
 /-- What `linear` computes between two consecutive nodes, as a vector: for `xᵢ ≤ x ≤ xᵢ₊₁`,
-`yᵢ + ((x − xᵢ)/(xᵢ₊₁ − xᵢ)) • (yᵢ₊₁ − yᵢ)`. The nodes and values are read with `Tensor.get`.
+`yᵢ + ((x − xᵢ)/(xᵢ₊₁ − xᵢ)) • (yᵢ₊₁ − yᵢ)`. The nodes and values are read with `GetElem`.
 Proof: routine (the search returns `i`, or `i + 1` when `x = xᵢ₊₁` and that is not the last node;
 at `x = xᵢ₊₁` both pieces give `yᵢ₊₁`). -/
 theorem Interp1D.eval_linear_vec (xs : ℝ^[n]) (ys : (ℝ^[J])^[n]) (hx : StrictMono (Nodes xs))
-    (i j : Fin n) (hij : i.val + 1 = j.val) (x : ℝ) (hxi : xs.get i ≤ x) (hxj : x ≤ xs.get j) :
+    (i j : Fin n) (hij : i.val + 1 = j.val) (x : ℝ) (hxi : xs[i] ≤ x) (hxj : x ≤ xs[j]) :
     Impl.Interp.Interp1D.eval (Impl.Interp.interp1D .linear xs ys) x =
-      ys.get i + ((x - xs.get i) / (xs.get j - xs.get i)) • (ys.get j - ys.get i) := by
+      ys[i] + ((x - xs[i]) / (xs[j] - xs[i])) • (ys[j] - ys[i]) := by
+  change _ = ys.get i + ((x - xs.get i) / (xs.get j - xs.get i)) • (ys.get j - ys.get i)
+  replace hxi : xs.get i ≤ x := hxi
+  replace hxj : x ≤ xs.get j := hxj
   obtain ⟨jv, hjv⟩ := j
   simp only at hij
   subst hij
@@ -121,7 +123,10 @@ theorem eval_node_linear (p : Interp1D ℝ (ℝ^[J]) n) (hx : StrictMono (Nodes 
     subst this
     simp [Impl.Interp.firstValue, Impl.Interp.interp1D, hn0]
   · by_cases hi : i.1 + 1 < n
-    · have := Interp1D.eval_linear_vec xs ys hx i ⟨i.1 + 1, hi⟩ rfl (xs.get i) le_rfl
+    · have : Impl.Interp.Interp1D.eval (Impl.Interp.interp1D .linear xs ys) (xs.get i) =
+          ys.get i + ((xs.get i - xs.get i) / (xs.get ⟨i.1 + 1, hi⟩ - xs.get i)) •
+            (ys.get ⟨i.1 + 1, hi⟩ - ys.get i) :=
+        Interp1D.eval_linear_vec xs ys hx i ⟨i.1 + 1, hi⟩ rfl (xs.get i) le_rfl
         (by
           have := hx (show i < ⟨i.1 + 1, hi⟩ from by simp only [Fin.lt_def]; omega)
           simpa [Nodes, Tensor.getElem_eq_get] using this.le)
@@ -131,7 +136,10 @@ theorem eval_node_linear (p : Interp1D ℝ (ℝ^[J]) n) (hx : StrictMono (Nodes 
         have := hx (show (⟨i.1 - 1, by omega⟩ : Fin n) < i from by simp only [Fin.lt_def]; omega)
         simp only [Nodes, Tensor.getElem_eq_get] at this
         linarith
-      have := Interp1D.eval_linear_vec xs ys hx ⟨i.1 - 1, by omega⟩ i (by simp; omega) (xs.get i)
+      have : Impl.Interp.Interp1D.eval (Impl.Interp.interp1D .linear xs ys) (xs.get i) =
+          ys.get ⟨i.1 - 1, by omega⟩ + ((xs.get i - xs.get ⟨i.1 - 1, by omega⟩) /
+            (xs.get i - xs.get ⟨i.1 - 1, by omega⟩)) • (ys.get i - ys.get ⟨i.1 - 1, by omega⟩) :=
+        Interp1D.eval_linear_vec xs ys hx ⟨i.1 - 1, by omega⟩ i (by simp; omega) (xs.get i)
         (by
           have := hx (show (⟨i.1 - 1, by omega⟩ : Fin n) < i from by simp only [Fin.lt_def]; omega)
           simpa [Nodes, Tensor.getElem_eq_get] using this.le) le_rfl
