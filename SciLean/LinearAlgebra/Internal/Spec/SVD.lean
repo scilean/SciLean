@@ -21,8 +21,8 @@ hypothesis on the data:
 
 * `colDots_real : colDots … w = colDotsT (mat w) i j`: the three accumulators of the row loop are
   the partial sums `psum` (`psum_succ`, `psum_all`), through `forAllIn'_rco_result₃`;
-* `skip_real : skip tol α β γ = true ↔ skipT tol α β γ` (`req_real`, `rle_real`, `rabs_real`);
-* `rotation_real : rotation α β γ = rotationT α β γ` (`rlt_real`, `rabs_real`; the rest agrees up
+* `skip_real : skip tol α β γ = true ↔ skipT tol α β γ` (`req_real`, `abs_real`);
+* `rotation_real : rotation α β γ = rotationT α β γ` (`abs_real`; the rest agrees up
   to instance unfolding);
 * `mat_rotateColsT : mat (rotateCols … a) = rotateColsT (mat a) i j c s` for all `i`, `j`, and
   `mat_rotateCols : mat (rotateCols … a) = mat a * jacobiRot n i j c s` for `i ≠ j`;
@@ -36,8 +36,7 @@ hypothesis on the data:
   induction on the fuel.
 
 The final step (`Theory/JacobiFinish.lean`): `colNorms_real : vec (colNorms m n w) =
-colNormsT (mat w)`, `order_real : order n σ = orderT (vec σ)` (the comparators agree by
-`rle_real`), `perm_real : perm n σ k = sortPerm (vec σ) k`, and `finish_real` (the column loop with
+colNormsT (mat w)`, `order_real : order n σ = orderT (vec σ)` (the comparators agree), `perm_real : perm n σ k = sortPerm (vec σ) k`, and `finish_real` (the column loop with
 its two row loops, `ent_colWrite`). `Spec.LinearAlgebra.matrixEquiv_svd` reads `svd A cfg` through
 `Tensor.matrixEquiv`/`linearEquivFun` as `svdT (matrixEquiv A) cfg.tol cfg.maxIter` (`U`, `σ`, `V`,
 `status = converged ↔ conv`, `iterations = its`), and `Spec.LinearAlgebra.svd_spec` has exactly
@@ -119,17 +118,17 @@ theorem colDots_real (i j : ℕ) (hi : i < n) (hj : j < n) (w : ℝ^[m * n]) :
     simp only [colDotsT, hs.1, hs.2.1, hs.2.2, psum_all]
 
 /-- `rotation` at `ℝ` is `rotationT`.
-Proof: routine (`rlt_real`, `rabs_real`; the rest agrees up to instance unfolding). -/
+Proof: routine (`abs_real`; the rest agrees up to instance unfolding). -/
 theorem rotation_real (α β γ : ℝ) : SVD.rotation α β γ = rotationT α β γ := by
   unfold SVD.rotation rotationT
-  simp only [rlt_real, rabs_real, decide_eq_true_eq]
+  simp only [abs_real]
   rfl
 
 /-- `skip` at `ℝ` is `skipT`.
-Proof: routine (`req_real`, `rle_real`, `rabs_real`). -/
+Proof: routine (`req_real`, `abs_real`). -/
 theorem skip_real (tol α β γ : ℝ) : SVD.skip tol α β γ = true ↔ skipT tol α β γ := by
   unfold SVD.skip skipT
-  simp only [req_real, rle_real, rabs_real, Bool.or_eq_true, decide_eq_true_eq]
+  simp only [req_real, abs_real, Bool.or_eq_true, decide_eq_true_eq]
   rfl
 
 /-- `rotateCols` at `ℝ` is the entry-wise update `rotateColsT`, for every `i`, `j`, `c`, `s`.
@@ -298,7 +297,7 @@ theorem colNorms_real (w : ℝ^[m * n]) : vec (SVD.colNorms m n w) = colNormsT (
     rw [hS k]
     simp [k.2]
 
-/-- `order` at `ℝ` is `orderT`: the comparators agree (`rle_real`).
+/-- `order` at `ℝ` is `orderT`: the comparators agree .
 Proof: routine (unfold). -/
 theorem order_real (σ : ℝ^[n]) : SVD.order n σ = orderT (vec σ) := rfl
 
@@ -507,13 +506,12 @@ theorem truncateFlat_real (k : ℕ) (u : ℝ^[m * n]) (sigma : ℝ^[n]) (v : ℝ
 /-- The coefficient loop of `minNorm`: entry `k` is `(Σ_r u[r, k] b[r]) / σₖ` if `0 < σₖ ∧ thr < σₖ`
 and `0` otherwise.
 Proof: routine (`forAllIn'_rco_result` over `i`, invariant: the entries `< i₀` are the
-coefficients, the others `0`; the inner sum loop by `Hessenberg.forAllIn'_add_sum`; `vec_set`;
-`rlt_real`). -/
+coefficients, the others `0`; the inner sum loop by `Hessenberg.forAllIn'_add_sum`; `vec_set`). -/
 theorem minNorm_cLoop (thr : ℝ) (u : ℝ^[m * n]) (sigma : ℝ^[n]) (b : ℝ^[m])
     (f : (i : ℕ) → i ∈ (0...n : Std.Rco ℕ) → ℝ^[n] → ℝ^[n])
     (hf : ∀ i (hi : i ∈ (0...n : Std.Rco ℕ)) (s : ℝ^[n]), f i hi s =
-      if (rlt 0 (sigma.get ⟨i, (Std.Rco.mem_iff.mp hi).2⟩) &&
-          rlt thr (sigma.get ⟨i, (Std.Rco.mem_iff.mp hi).2⟩)) = true then
+      if (decide (0 < sigma.get ⟨i, (Std.Rco.mem_iff.mp hi).2⟩) &&
+          decide (thr < sigma.get ⟨i, (Std.Rco.mem_iff.mp hi).2⟩)) = true then
         s.set ⟨i, (Std.Rco.mem_iff.mp hi).2⟩
           ((ForAllIn'.forAllIn' (0...m : Std.Rco ℕ) (0 : ℝ) fun r hr acc =>
             acc + u.get (QR.flatIdx m n r i (Std.Rco.mem_iff.mp hr).2 (Std.Rco.mem_iff.mp hi).2) *
@@ -535,13 +533,13 @@ theorem minNorm_cLoop (thr : ℝ) (u : ℝ^[m * n]) (sigma : ℝ^[n]) (b : ℝ^[
     have hi' : i < n := (Std.Rco.mem_iff.mp hi).2
     rw [hf i hi s]
     have e : ∀ k : Fin n, (k : ℕ) ≠ i → ((k : ℕ) < i + 1 ↔ (k : ℕ) < i) := fun k hk => by omega
-    by_cases hc : (rlt 0 (sigma.get ⟨i, hi'⟩) && rlt thr (sigma.get ⟨i, hi'⟩)) = true
+    by_cases hc : (decide (0 < sigma.get ⟨i, hi'⟩) && decide (thr < sigma.get ⟨i, hi'⟩)) = true
     · simp only [hc, ↓reduceIte]
       rw [Schur.vec_set, hs k]
       by_cases hk : k = ⟨i, hi'⟩
       · subst hk
         have hc' : 0 < vec sigma ⟨i, hi'⟩ ∧ thr < vec sigma ⟨i, hi'⟩ := by
-          simp only [Bool.and_eq_true, rlt_real, decide_eq_true_eq] at hc
+          simp only [Bool.and_eq_true, decide_eq_true_eq] at hc
           exact hc
         rw [Hessenberg.forAllIn'_add_sum 0 m (Nat.zero_le _) le_rfl 0
           (fun r => mat u r ⟨i, hi'⟩ * vec b r)
@@ -555,7 +553,7 @@ theorem minNorm_cLoop (thr : ℝ) (u : ℝ^[m * n]) (sigma : ℝ^[n]) (b : ℝ^[
     · simp only [hc, Bool.false_eq_true, ↓reduceIte]
       rw [hs k]
       have hc' : ¬ (0 < vec sigma ⟨i, hi'⟩ ∧ thr < vec sigma ⟨i, hi'⟩) := by
-        simp only [Bool.and_eq_true, rlt_real, decide_eq_true_eq] at hc
+        simp only [Bool.and_eq_true, decide_eq_true_eq] at hc
         exact hc
       by_cases hk : (k : ℕ) = i
       · have : k = ⟨i, hi'⟩ := Fin.ext hk

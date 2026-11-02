@@ -67,7 +67,7 @@ The driver (`GMRES.outer` and `gmresInPlace`) is the loop over the cycles:
 of the basis, the entries `(0, j), …, (j + 1, j)` of `h`, `cs[j]`, `sn[j]` and `g[j + 1]` before any
 of them is read, and `backSolve` reads only the leading block of the steps taken.
 
-Comparisons go only through `rle`/`req` (`Impl/Scalar.lean`).
+Comparisons are `≤` and `req` (`Impl/Scalar.lean`).
 
 -- GAP(N9): NumLean has no Krylov kernels, so these are Lean loops.
 
@@ -213,7 +213,7 @@ def cycle {m : ℕ} (A M : X → X → X) (thr : R) :
       | some .breakdown => (s, j + 1, j, some .breakdown)
       | some st => (s, j + 1, j + 1, some st)
       | none =>
-        if rle (RCOps.cabs s.g[j + 1]) thr then (s, j + 1, j + 1, some .converged)
+        if RCOps.cabs s.g[j + 1] ≤ thr then (s, j + 1, j + 1, some .converged)
         else cycle A M thr fuel (j + 1) s
     else (s, j, j, none)
 
@@ -283,7 +283,7 @@ def outer {m : ℕ} (A M : X → X → X) (b : X) (thr : R) (maxIt : ℕ) :
     let beta : R := innerNorm K r
     let cycles := cycles + 1
     let s : Storage R K X m := { s with w := w }
-    if rle beta thr then (x, w, .converged, its, cycles)
+    if beta ≤ thr then (x, w, .converged, its, cycles)
     -- GAP(N18): the start test `β = 0` should be `β ≤ machinePrec · ‖b‖`.
     else if req beta 0 then (x, w, .converged, its, cycles)
     else if maxIt ≤ its then (x, w, .maxIter, its, cycles)
@@ -312,7 +312,7 @@ into the buffer `w`, and `matvecs = iterations + cycles + 1`. -/
 def gmresInPlace (A : X → X → X) (b x0 : X) (cfg : SciLean.LinearAlgebra.KrylovConfig R)
     (M : X → X → X := fun r _ => r) (restart : ℕ := 20) :
     SciLean.LinearAlgebra.Result R X :=
-  let thr : R := rmax (cfg.rtol * innerNorm K b) cfg.atol
+  let thr : R := ROps.max (cfg.rtol * innerNorm K b) cfg.atol
   let maxIt : ℕ := cfg.maxIter
   let m : ℕ := if restart = 0 then maxIt else restart
   let (x, w, status, its, cycles) :=

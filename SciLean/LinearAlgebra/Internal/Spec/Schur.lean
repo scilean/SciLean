@@ -21,7 +21,7 @@ The flat row-major storage of `Impl.LinearAlgebra.Schur` is read through `Spec�
   `belowSq = 0`, `belowSq_bulgeVec`; the column write is `mat_setBulge`; the reflectors are
   `Spec…Hessenberg.mat_reflectRows`/`mat_reflectCols`), `bulge_real` and `chaseAll_real` (the
   loop is `chaseLoop`); the shift scalars and the literals `0.75`, `0.4375` are Mathlib's at `ℝ`
-  (`rabs_real`);
+  (`abs_real`);
 * the control flow: `stateT` reads the Impl state as `QRState` (`mat t`, `mat q`, the window and
   counters); `deflationIndex_real` (`negligible_real`), `scan_real`, `finishBlock_real`,
   `finishPair_real` and `qrStep_real` say that each event is its Theory mirror.
@@ -41,7 +41,7 @@ The eigenvalues: `eigenvaluesFlat_spec` (the skip-flag loop of `Schur.eigenvalue
 (`converged` gives quasi-triangular), `schur_spec_exact`, `charpoly_eq_of_orthogonal_conj` and
 `charpoly_map_eq_prod_blockEigs`.
 
-The comparisons are `rlt_real`, `rle_real`, `req_real`; the Impl's literals and operations at `ℝ`
+The comparisons are `req_real`; the Impl's literals and operations at `ℝ`
 are Mathlib's up to instance unfolding, so the scalar tests are settled by `by_cases` on the
 Theory form and `simp`.
 -/
@@ -64,11 +64,11 @@ variable {n : ℕ}
 /-! ### Literals and scalars -/
 
 /-- `givens` at `ℝ` is `givensT`.
-Proof: routine (`rmax_real`, `rabs_real`, `req_real`; `scaledNorm` is the Impl's scaled radius
+Proof: routine (`max_real`, `abs_real`, `req_real`; `scaledNorm` is the Impl's scaled radius
 `m √((a/m)² + (b/m)²)`). -/
 theorem givens_real (a b : ℝ) : givens a b = givensT a b := by
   unfold givens givensT scaledNorm
-  simp only [rmax_real, rabs_real, req_real, decide_eq_true_eq]
+  simp only [max_real, abs_real, req_real, decide_eq_true_eq]
   rfl
 
 /-- The scaled radius `m √((x/m)² + (y/m)²)`, `m = max (|x|, |y|) > 0`, of `givens` and of the
@@ -196,7 +196,7 @@ theorem mat_zeroWrite (i : ℕ) (hi : i + 1 < n) (a : ℝ^[n * n]) :
   simp only [mat_apply, ent_set, Matrix.of_apply, Fin.ext_iff]
 
 /-- `lanv2` at `ℝ`, read through `mat`, is `lanv2T`, for every `t` and `q`.
-Proof: routine (the branch tests are the same at `ℝ`, `rlt_real`, `req_real`; `givens_real`;
+Proof: routine (the branch tests are the same at `ℝ`, `req_real`; `givens_real`;
 the scaled `τ` is `scaledNorm`; the rotations are `mat_rotateRows`, `mat_rotateCols`; the writes
 by `mat_set`). -/
 theorem lanv2_real (i : ℕ) (hi : i + 1 < n) (t q : ℝ^[n * n]) :
@@ -204,7 +204,7 @@ theorem lanv2_real (i : ℕ) (hi : i + 1 < n) (t q : ℝ^[n * n]) :
       lanv2T (mat t) (mat q) i hi := by
   have hi0 : i < n := by omega
   unfold Schur.lanv2 lanv2T scaledNorm givensT
-  simp only [rlt_real, req_real, rmax_real, rabs_real, decide_eq_true_eq, get_flatIdx,
+  simp only [req_real, max_real, abs_real, decide_eq_true_eq, get_flatIdx,
     givens_real, givensT, scaledNorm]
   by_cases h1 : blockDisc (mat t) i hi < 0
   · have h1' := h1
@@ -383,7 +383,7 @@ theorem chase_real (k r : ℕ) (h : 2 ≤ r ∧ r ≤ 3 ∧ k + r ≤ n) (write 
   have hux := bulgeVec_self (n := n) k hk x y z
   unfold Schur.chase chaseT
   dsimp only
-  simp only [req_real, rlt_real, decide_eq_true_eq, hbs]
+  simp only [req_real, decide_eq_true_eq, hbs]
   by_cases hs : y * y + z * z = 0
   · simp only [hs, ↓reduceIte]
   · simp only [hs, ↓reduceIte]
@@ -451,7 +451,7 @@ theorem chaseAll_real (lo hi : ℕ) (h : lo + 3 ≤ hi ∧ hi ≤ n) (x0 y0 z0 :
 
 /-- `francisStep` at `ℝ`, read through `mat`, is `francisStepT`, for every `exc`, `t`, `q`, `v`.
 Proof: routine (`chaseAll_real`; the shift data and the first column are the same scalars at `ℝ`:
-`rabs_real`, `get_flatIdx`). -/
+`abs_real`, `get_flatIdx`). -/
 theorem francisStep_real (lo hi : ℕ) (h : lo + 3 ≤ hi ∧ hi ≤ n) (exc : Bool)
     (t q : ℝ^[n * n]) (v : ℝ^[n]) :
     (mat (Schur.francisStep n lo hi h exc t q v).1,
@@ -463,7 +463,7 @@ theorem francisStep_real (lo hi : ℕ) (h : lo + 3 ≤ hi ∧ hi ≤ n) (exc : B
   cases exc
   · simp only [Bool.false_eq_true, ↓reduceIte]
     rfl
-  · simp only [↓reduceIte, rabs_real]
+  · simp only [↓reduceIte, abs_real]
     rfl
 
 /-! ### The scan and the finished blocks -/
@@ -475,11 +475,11 @@ def stateT (s : Schur.State ℝ n) : QRState n :=
   ⟨mat s.t, mat s.q, s.lo, s.hi, s.its, s.kdefl, s.conv⟩
 
 /-- The deflation test at `ℝ` is `negligibleT`.
-Proof: routine (`req_real`, `rle_real`, `rabs_real`). -/
+Proof: routine (`req_real`, `abs_real`). -/
 theorem negligible_real (tol a c d : ℝ) :
     Schur.negligible tol a c d = true ↔ negligibleT tol a c d := by
   unfold Schur.negligible negligibleT
-  simp [req_real, rle_real, rabs_real]
+  simp [req_real, abs_real]
 
 /-- The Theory entry `ent T i j` of `mat t` in range is the flat entry.
 Proof: routine (unfold). -/
@@ -791,7 +791,6 @@ theorem eigenvaluesFlat_spec (t : ℝ^[n * n]) (j : Fin n) :
             fun j hj e => hj (by rw [← e])
           have hne12 : (⟨i + 1, h⟩ : Fin n) ≠ ⟨i, hi'⟩ := fun e => by
             have := congrArg Fin.val e; simp at this
-          simp only [rlt_real, decide_eq_true_eq]
           by_cases hδ : (a - d) / 2 * ((a - d) / 2) + b * c < 0
           · simp only [hδ, ↓reduceIte]
             have hbv : ∀ first : Bool,

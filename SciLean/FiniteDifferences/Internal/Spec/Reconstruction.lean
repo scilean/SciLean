@@ -44,21 +44,19 @@ theorem powNat_real (x : ℝ) (p : ℕ) : powNat x p = x ^ p := by
 Proof: routine. -/
 theorem sq_real (x : ℝ) : Impl.FinDiff.sq x = x ^ 2 := (pow_two x).symm
 
-/-- The Impl window formula at `ℝ` is `enoValue 2` (through `enoValue_two`; `rle` is `≤`,
-`ROps.abs` is `|·|`).
+/-- The Impl window formula at `ℝ` is `enoValue 2` (through `enoValue_two`; `ROps.abs` is
+`|·|`).
 Proof: routine. -/
 theorem eno2Window_real (v : Fin 5 → ℝ) : eno2Window (v 1) (v 2) (v 3) = enoValue 2 v := by
   rw [enoValue_two]
-  simp only [eno2Window, SciLean.Spec.LinearAlgebra.rle_real, Derivatives.abs_real,
-    decide_eq_true_eq]
+  simp only [eno2Window, Spec.LinearAlgebra.abs_real]
 
 /-- The Impl window formula at `ℝ` is `enoValue 3` (through `enoValue_three`).
 Proof: routine. -/
 theorem eno3Window_real (v : Fin 5 → ℝ) :
     eno3Window (v 0) (v 1) (v 2) (v 3) (v 4) = enoValue 3 v := by
   rw [enoValue_three]
-  simp only [eno3Window, SciLean.Spec.LinearAlgebra.rle_real, Derivatives.abs_real,
-    decide_eq_true_eq]
+  simp only [eno3Window, Spec.LinearAlgebra.abs_real]
 
 /-- The Impl window formula at `ℝ` is `weno3Value`.
 Proof: routine. -/
@@ -83,7 +81,7 @@ Proof: routine. -/
 theorem wenoZ5Window_real (ε : ℝ) (p : ℕ) (v : Fin 5 → ℝ) :
     wenoZ5Window ε p (v 0) (v 1) (v 2) (v 3) (v 4) = wenoZ5Value ε p v := by
   simp only [wenoZ5Window, combine3, smoothness5, wenoZ5Value, wenoZWeights, powNat_real, sq_real,
-    Derivatives.abs_real, Fin.sum_univ_three, linearWeights, smoothnessIndicator, substencilValue]
+    Spec.LinearAlgebra.abs_real, Fin.sum_univ_three, linearWeights, smoothnessIndicator, substencilValue]
   norm_num
   ring
 

@@ -33,7 +33,7 @@ formula:
   fuel, `SVD.maxSweeps` the default fuel.
 
 All loops are `for_all_fast` loops that allocate nothing in the inner loops. Scalars are compared
-only through `req`, `rle`, `rlt` and `rabs`.
+only through `req`, `≤`, `<` and `ROps.abs`.
 
 -- GAP(N9): NumLean has no factorization kernels, so these are Lean loops over flat storage.
 
@@ -77,7 +77,7 @@ orthogonal pair (or a zero column) is skipped. -/
 -- GAP(N18): the default `cfg.tol = 0` never stops at Float; the test should be
 -- |γ| ≤ max cfg.tol (machinePrec · √nI) · √(α β) (LAPACK gesvj).
 @[inline] def skip (tol α β γ : R) : Bool :=
-  req γ 0 || rle (rabs γ) (tol * ROps.sqrt (α * β))
+  req γ 0 || decide (ROps.abs γ ≤ tol * ROps.sqrt (α * β))
 
 /-- The rotation `(c, s)` of the pair with `(α, β, γ)`, `γ ≠ 0` (Rutishauser; Demmel, Alg. 5.11):
 `ζ = (β - α) / (2 γ)`, `t = sign ζ / (|ζ| + √(1 + ζ²))` with `sign 0 = 1`, `c = 1 / √(1 + t²)` and
@@ -85,8 +85,8 @@ orthogonal pair (or a zero column) is skipped. -/
 `c wᵢ - s wⱼ`, `s wᵢ + c wⱼ` are orthogonal (`rotateCols`). -/
 def rotation (α β γ : R) : R × R :=
   let zeta : R := (β - α) / (2 * γ)
-  let sgn : R := if rlt zeta 0 then -1 else 1
-  let t : R := sgn / (rabs zeta + ROps.sqrt (1 + zeta * zeta))
+  let sgn : R := if zeta < 0 then -1 else 1
+  let t : R := sgn / (ROps.abs zeta + ROps.sqrt (1 + zeta * zeta))
   let c : R := 1 / ROps.sqrt (1 + t * t)
   (c, c * t)
 
@@ -169,7 +169,7 @@ def colNorms (m n : ℕ) (w : R^[m * n]) : R^[n] := Id.run do
 /-- The indices `0, …, n - 1` stably sorted by `σ` in nonincreasing order: `a` comes before `b`
 when `σ[b] ≤ σ[a]`, and equal values keep their order (`List.mergeSort` is stable). -/
 def order (n : ℕ) (sigma : R^[n]) : List (Fin n) :=
-  (List.finRange n).mergeSort (fun a b => rle (sigma.get b) (sigma.get a))
+  (List.finRange n).mergeSort (fun a b => decide (sigma.get b ≤ sigma.get a))
 
 /-- `order n sigma` is a list of `n` indices (a permutation of `Fin n`), so `perm` is total.
 Proof: routine (`List.length_mergeSort`, `List.length_finRange`). -/
@@ -237,7 +237,7 @@ def minNorm (m n : ℕ) (rcond : R) (u : R^[m * n]) (sigma : R^[n]) (v : R^[n * 
     let si : R := sigma.get ⟨i, hi'⟩
     -- GAP(N18): the rank test rcond * σ₀ < σᵢ guards the division by σᵢ; the threshold should be
     -- at least machinePrec · max nI nJ · σ₀ (the NumPy default rcond).
-    if rlt 0 si && rlt thr si then
+    if decide (0 < si) && decide (thr < si) then
       let mut acc : R := 0
       for_all_fast hr : r in 0...m do
         have hr' : r < m := (Std.Rco.mem_iff.mp hr).2

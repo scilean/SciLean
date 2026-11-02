@@ -27,13 +27,13 @@ variable {R : Type} {Rs : Type} [RealModelOps R Rs]
 `fuel`, so that `Spec` can unfold it). It carries the previous point `(xp, fp)` and the current
 point `(x, fx)` with `fp = f xp` and `fx = f x`. Each pass: if `|fx| ≤ ftol`, stop with
 `.converged`; else if `fuel = 0`, stop with `.maxIter`; else if `fx = fp` (written
-`!(rlt fx fp || rlt fp fx)`), stop with `.singular`; else take
+`!(decide (fx < fp) || decide (fp < fx))`), stop with `.singular`; else take
 `x' := x - fx * (x - xp) / (fx - fp)` and `fx' := f x'`, stop with `.converged` and `(x', fx')` if
 the step test passes, and continue with `(x, fx), (x', fx')` otherwise. The result is the current
 point with `iterations = k` and `evals = k + 2` (`k + 3` after a step that converges), and `fx`
 is `f x` at the returned `x`. -/
 def secantLoop (f : R → R) (cfg : Config R) (fuel k : ℕ) (xp fp x fx : R) : Result R :=
-  if rle (rabs fx) cfg.ftol then
+  if ROps.abs fx ≤ cfg.ftol then
     { x, fx, status := .converged, iterations := k, evals := k + 2 }
   else
     match fuel with
@@ -44,8 +44,8 @@ def secantLoop (f : R → R) (cfg : Config R) (fuel k : ℕ) (xp fp x fx : R) : 
       else
         let x' := x - fx * (x - xp) / (fx - fp)
         let fx' := f x'
-        let thr := cfg.xtol + cfg.rtol * rabs x'
-        if rlt 0 thr && rle (rabs (x' - x)) thr then
+        let thr := cfg.xtol + cfg.rtol * ROps.abs x'
+        if decide (0 < thr) && decide (ROps.abs (x' - x) ≤ thr) then
           { x := x', fx := fx', status := .converged, iterations := k + 1, evals := k + 3 }
         else secantLoop f cfg fuel (k + 1) x fx x' fx'
 
@@ -62,13 +62,13 @@ def secant (f : R → R) (x0 x1 : R) (cfg : Config R := {}) : Result R :=
 /-- The Newton loop after `k` steps, with `fuel = maxIter - k` steps left (structural recursion on
 `fuel`, so that `Spec` can unfold it), at the point `x` with `fx` and `dfx` the value and the
 derivative there (`(fx, dfx) = fdf x`). Each pass: if `|fx| ≤ ftol`, stop with `.converged`; else
-if `fuel = 0`, stop with `.maxIter`; else if `dfx = 0` (written `!(rlt dfx 0 || rlt 0 dfx)`),
+if `fuel = 0`, stop with `.maxIter`; else if `dfx = 0` (written `!(decide (dfx < 0) || decide (0 < dfx))`),
 stop with `.singular`; else take `x' := x - fx / dfx` and `(fx', dfx') := fdf x'`, stop with
 `.converged` and `(x', fx')` if the step test passes, and continue at `x'` otherwise. The result
 is the current point with `iterations = k` and `evals = k + 1` (`k + 2` after a step that
 converges), and `fx` is `(fdf x).1` at the returned `x`. -/
 def newtonLoop (fdf : R → R × R) (cfg : Config R) (fuel k : ℕ) (x fx dfx : R) : Result R :=
-  if rle (rabs fx) cfg.ftol then
+  if ROps.abs fx ≤ cfg.ftol then
     { x, fx, status := .converged, iterations := k, evals := k + 1 }
   else
     match fuel with
@@ -79,8 +79,8 @@ def newtonLoop (fdf : R → R × R) (cfg : Config R) (fuel k : ℕ) (x fx dfx : 
       else
         let x' := x - fx / dfx
         let p := fdf x'
-        let thr := cfg.xtol + cfg.rtol * rabs x'
-        if rlt 0 thr && rle (rabs (x' - x)) thr then
+        let thr := cfg.xtol + cfg.rtol * ROps.abs x'
+        if decide (0 < thr) && decide (ROps.abs (x' - x) ≤ thr) then
           { x := x', fx := p.1, status := .converged, iterations := k + 1, evals := k + 2 }
         else newtonLoop fdf cfg fuel (k + 1) x' p.1 p.2
 

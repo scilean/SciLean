@@ -54,7 +54,7 @@ theorem givens_spec (a b : ℝ) :
       (givens a b).1 * a + (givens a b).2 * b = Real.sqrt (a ^ 2 + b ^ 2) ∧
       -(givens a b).2 * a + (givens a b).1 * b = 0 := by
   unfold givens
-  simp only [rmax_real, rabs_real, req_real]
+  simp only [max_real, abs_real, req_real]
   by_cases hm : max |a| |b| = 0
   · have ha : a = 0 := abs_nonpos_iff.mp (hm ▸ le_max_left _ _)
     have hb : b = 0 := abs_nonpos_iff.mp (hm ▸ le_max_right _ _)
@@ -96,7 +96,7 @@ theorem givensK_real (a b : ℝ) : givensK (K := ℝ) a b = givens a b := by
   have hre : ∀ x : ℝ, (RCOps.re x : ℝ) = x := fun _ => rfl
   have hstar : ∀ x : ℝ, (star x : ℝ) = x := fun _ => rfl
   have hsmul : ∀ s x : ℝ, (s • x : ℝ) = s * x := fun _ _ => rfl
-  simp only [RCOps.cabs_real, rmax_real, rabs_real, req_real, rlt_real, divReal_real, hre, hstar,
+  simp only [RCOps.cabs_real, max_real, abs_real, req_real, divReal_real, hre, hstar,
     hsmul, abs_div_mul_abs_div]
   by_cases hm : max |a| |b| = 0
   · simp [hm]

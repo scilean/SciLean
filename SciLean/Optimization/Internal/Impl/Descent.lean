@@ -48,14 +48,14 @@ structure DescentState (R : Type) {Rs : Type} [RealModelOps R Rs] (X : Type) (O 
 
 /-- The gradient test: `0 < gtol` and `rnorm g ≤ gtol` for the gradient `g`. -/
 def gradTest {O : Type} (grad : O → X) (gtol : R) (o : O) : Bool :=
-  rlt 0 gtol && rle (RNorm.rnorm (grad o)) gtol
+  decide (0 < gtol) && decide (RNorm.rnorm (grad o) ≤ gtol)
 
 /-- The step test after an accepted step `x → x'` with values `f → f'`: the f-test
 `0 < ftol` and `|f' - f| ≤ ftol * (1 + |f'|)`, or the x-test `0 < xtol` and
 `rnorm (x' - x) ≤ xtol * (1 + rnorm x')`. -/
 def stepTest (ftol xtol f f' : R) (x x' : X) : Bool :=
-  (rlt 0 ftol && rle (rabs (f' - f)) (ftol * (1 + rabs f'))) ||
-  (rlt 0 xtol && rle (RNorm.rnorm (x' - x)) (xtol * (1 + RNorm.rnorm x')))
+  (decide (0 < ftol) && decide (ROps.abs (f' - f) ≤ ftol * (1 + ROps.abs f'))) ||
+  (decide (0 < xtol) && decide (RNorm.rnorm (x' - x) ≤ xtol * (1 + RNorm.rnorm x')))
 
 /-- One step of the descent loop with the oracle `oracle` from the state `s`, returning the new
 state and, if the loop stops,

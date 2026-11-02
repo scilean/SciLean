@@ -37,7 +37,6 @@ namespace SciLean.Spec.FinDiff.Derivatives
 
 open NumLean SciLean.FinDiff SciLean.Impl.FinDiff.Derivatives
 
-open SciLean.Spec.LinearAlgebra (rle_real)
 
 /-- The zero offset reads `fx.getD (f x)`: the given `fx`, or else `f x` (evaluated if `0` is an
 offset). Proof: routine (case split on `fx`). -/
@@ -143,11 +142,11 @@ theorem jvpInPlace_eq_ite [RNorm X ℝ] [CopyInto X] [LawfulCopyInto X] [CopyInt
             fp (x + (((s.offsets[l] : ℤ) : ℝ) * jvpH s step x v) • v)) := by
   unfold jvpInPlace
   by_cases hv : RNorm.rnorm v ≤ 0
-  · simp [rle_real, hv]
+  · simp [hv]
   · rcases Nat.eq_zero_or_pos k with hk | hk
     · subst hk
-      simp [rle_real, hv]
-    · simp only [rle_real, hv, decide_false, Bool.false_or, show k ≠ 0 by omega, decide_false,
+      simp [hv]
+    · simp only [hv, decide_false, Bool.false_or, show k ≠ 0 by omega, decide_false,
         Bool.false_eq_true, ↓reduceIte]
       rw [jvpTerms_acc f fp hf x v s _ _ xs w dst hk, one_div]
       change (jvpH s step x v ^ s.derivative)⁻¹ • _ = _

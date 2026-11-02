@@ -20,7 +20,7 @@ apply: `solveUntil_of_ne/_of_eq` and `solveUntilFinalInPlace_of_ne/_of_eq`.
 namespace SciLean.Spec.ODE
 
 open NumLean SciLean.ODE
-open SciLean.Impl.LinearAlgebra (req rle rlt rabs)
+open SciLean.Impl.LinearAlgebra (req)
 
 variable {R : Type} {Rs : Type} [RealModelOps R Rs]
 

@@ -229,7 +229,7 @@ theorem step_real (A M : X → X) (j : ℕ) (hj : j < m)
 /-- The cycle loop at `ℝ` on `X` is `cycleT` on `WithLp 2 X` for `lift A` and `lift M`, for every
 operator, preconditioner, threshold, fuel, index and storage: the storage (through `storeN`), the
 steps, the solution columns and the outcome (through `CG.statusOf`).
-Proof: routine (induction on the fuel; `step_real`; `RCOps.cabs_real`, `rle_real`; `by_cases` on
+Proof: routine (induction on the fuel; `step_real`; `RCOps.cabs_real`; `by_cases` on
 `j < m` and on the outcome of the step). -/
 theorem cycle_real (A M : X → X) (thr : ℝ) :
     ∀ (fuel j : ℕ) (s : Impl.LinearAlgebra.GMRES.Storage ℝ ℝ X m),
@@ -262,8 +262,7 @@ theorem cycle_real (A M : X → X) (thr : ℝ) :
       subst hs1 hs2
       rcases t2 with _ | st
       · have hg : s'.g[j + 1] = (storeN s').g (j + 1) := basisV_get _ _ _
-        simp only [Option.map_none, hg, RCOps.cabs_real, Spec.LinearAlgebra.rle_real,
-          decide_eq_true_eq]
+        simp only [Option.map_none, hg, RCOps.cabs_real]
         split_ifs with hc
         · simp [CG.statusOf]
         · exact ih (j + 1) s'
@@ -293,7 +292,7 @@ storage (a later cycle reuses the storage as the Impl does): the iterate (throug
 status (through `CG.statusOf`), the iterations and the cycles.
 Proof: routine (induction on the fuel; `start_real` on the storage with `g` reset
 (`basisV_replicate`), `cycle_real`, `backSolve_real`, `combine_real`; `lift_toLp`, `norm_toLp`,
-`innerNorm_eq_norm₂`, `rle_real`, `req_real`; `by_cases` on the three tests and on the outcome of
+`innerNorm_eq_norm₂`, `req_real`; `by_cases` on the three tests and on the outcome of
 the cycle). -/
 theorem outer_real (A M : X → X) (b : X) (thr : ℝ) (maxIt : ℕ) :
     ∀ (fuel its cycles : ℕ) (x : X) (s : Impl.LinearAlgebra.GMRES.Storage ℝ ℝ X m),
@@ -323,7 +322,7 @@ theorem outer_real (A M : X → X) (b : X) (thr : ℝ) (maxIt : ℕ) :
     obtain ⟨basis, h, cs, sn, g, w, z⟩ := s
     unfold Impl.LinearAlgebra.GMRES.outer gmresOuterT
     simp only [lift_toLp, ← WithLp.toLp_sub, norm_toLp, innerNorm_eq_norm₂,
-      Spec.LinearAlgebra.rle_real, Spec.LinearAlgebra.req_real, decide_eq_true_eq]
+      Spec.LinearAlgebra.req_real, decide_eq_true_eq]
     by_cases h1 : norm₂ ℝ (b - A x) ≤ thr
     · simp [h1, CG.statusOf]
     by_cases h2 : norm₂ ℝ (b - A x) = 0
@@ -383,7 +382,7 @@ status (through `CG.statusOf`) and the iterations of
 plus `1` and `residualNorm` is `norm₂ ℝ (b - A x)` of that iterate, for every operator,
 preconditioner and data.
 Proof: routine (`GMRES.outer_real` from the zero storage (`zero_real`); `cgThresholdT` is the
-threshold of `gmresInPlace`; `innerNorm_eq_norm₂`, `norm_toLp`, `rmax_real`). -/
+threshold of `gmresInPlace`; `innerNorm_eq_norm₂`, `norm_toLp`, `max_real`). -/
 theorem gmres_real (A M : X → X) (b x0 : X)
     (cfg : SciLean.LinearAlgebra.KrylovConfig ℝ) (restart : ℕ) :
     let r := Impl.LinearAlgebra.gmresInPlace (K := ℝ) (fun x _ => A x) b x0 cfg (fun r _ => M r)
@@ -399,7 +398,7 @@ theorem gmres_real (A M : X → X) (b x0 : X)
     (Impl.LinearAlgebra.GMRES.Storage.zero (R := ℝ) (K := ℝ) (X := X)
       (if restart = 0 then cfg.maxIter else restart))
   rw [GMRES.zero_real] at h
-  simp only [r, t, Impl.LinearAlgebra.gmresInPlace, gmresT, cgThresholdT, rmax_real,
+  simp only [r, t, Impl.LinearAlgebra.gmresInPlace, gmresT, cgThresholdT, max_real,
     innerNorm_eq_norm₂, norm_toLp] at h ⊢
   generalize Impl.LinearAlgebra.GMRES.outer (fun x _ => A x) (fun r _ => M r) b
     (max (cfg.rtol * norm₂ ℝ b) cfg.atol) cfg.maxIter (cfg.maxIter + 1) 0 0 x0

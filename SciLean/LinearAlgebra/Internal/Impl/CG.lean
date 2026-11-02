@@ -39,7 +39,7 @@ The stopping test always comes before a breakdown test, for `x₀` and after eac
 zero residual with a nonnegative threshold is always `converged`, never a breakdown. The budget
 test comes before any application of `M`.
 
-Comparisons go only through `rle`/`rlt` (`Impl/Scalar.lean`).
+Comparisons are `≤` and `<`.
 
 -- GAP(N9): NumLean has no Krylov kernels, so these are Lean loops.
 -/
@@ -57,10 +57,10 @@ namespace CG
 
 /-- The threshold of the stopping test, `max (rtol * ‖b‖) atol`. -/
 def threshold (cfg : SciLean.LinearAlgebra.KrylovConfig R) (b : X) : R :=
-  rmax (cfg.rtol * innerNorm K b) cfg.atol
+  ROps.max (cfg.rtol * innerNorm K b) cfg.atol
 
 /-- The stopping test `‖r‖ ≤ thr`. -/
-def converged (thr : R) (r : X) : Bool := rle (innerNorm K r) thr
+def converged (thr : R) (r : X) : Bool := decide (innerNorm K r ≤ thr)
 
 /-- The loop over the iterations, with `fuel` iterations left (called with `fuel = cfg.maxIter`,
 the iteration count `its = 0`, and the state after `ρ₀` and `p₀ = z₀`). Returns the iterate, the
@@ -74,7 +74,7 @@ def loop (A M : X → X → X) (thr : R) :
     let q : X := A p q
     let delta : K := inner K p q
     -- GAP(N18): the breakdown test `re δ ≤ 0` should be `re δ ≤ machinePrec · ‖p‖ ‖q‖`.
-    if rle (RCOps.re delta) 0 then (x, q, .breakdown, its + 1)
+    if RCOps.re delta ≤ 0 then (x, q, .breakdown, its + 1)
     else
       let alpha : K := rho / delta
       let x : X := Axpy.axpy alpha p x
@@ -86,7 +86,7 @@ def loop (A M : X → X → X) (thr : R) :
         let z : X := M r z
         let rho' : K := inner K r z
         -- GAP(N18): the breakdown test `re ρ' ≤ 0` should be `re ρ' ≤ machinePrec · ‖r‖ ‖z‖`.
-        if rle (RCOps.re rho') 0 then (x, q, .breakdown, its)
+        if RCOps.re rho' ≤ 0 then (x, q, .breakdown, its)
         else
           -- `p' = z + (ρ' / ρ) p` is written into `z`; the old `p` is the next `z` buffer.
           let p' : X := Axpy.axpy (rho' / rho) p z
@@ -111,7 +111,7 @@ def cgInPlace (A : X → X → X) (b x0 : X) (cfg : SciLean.LinearAlgebra.Krylov
       let z : X := M r 0
       let rho : K := inner K r z
       -- GAP(N18): the breakdown test `re ρ₀ ≤ 0` should be `re ρ₀ ≤ machinePrec · ‖r‖ ‖z‖`.
-      if rle (RCOps.re rho) 0 then (x0, q, .breakdown, 0)
+      if RCOps.re rho ≤ 0 then (x0, q, .breakdown, 0)
       else CG.loop A M thr cfg.maxIter 0 x0 r z z q rho
   let q : X := A x q
   { x := x, residualNorm := innerNorm K (b - q), status := status, iterations := its,

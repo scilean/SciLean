@@ -199,14 +199,14 @@ theorem descentLoop_eq_seq (fuel : ℕ) (s0 : DescentState ℝ X O M) (h0 : s0.i
 
 omit [AddGroupOps X] [Axpy ℝ X] [Inner ℝ X] in
 /-- At `ℝ`, `gradTest` is `0 < gtol ∧ rnorm g ≤ gtol`.
-Proof: routine (`rlt_real`, `rle_real`). -/
+Proof: routine . -/
 theorem gradTest_real (gtol : ℝ) (o : O) :
     gradTest grad gtol o = true ↔ 0 < gtol ∧ RNorm.rnorm (grad o) ≤ gtol := by
   simp [gradTest]
 
 omit [Axpy ℝ X] [Inner ℝ X] in
 /-- With the `f`- and `x`-tests off (`ftol = 0`, `xtol = 0`), `stepTest` never passes.
-Proof: routine (`rlt_real`). -/
+Proof: routine . -/
 theorem stepTest_zero (f f' : ℝ) (x x' : X) : stepTest 0 0 f f' x x' = false := by
   simp [stepTest]
 

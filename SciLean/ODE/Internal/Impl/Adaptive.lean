@@ -73,7 +73,7 @@ namespace SciLean.Impl.ODE
 
 open NumLean
 open SciLean.ODE (Tableau Method Config Result FinalResult Status ErrorNorm)
-open SciLean.Impl.LinearAlgebra (req rle rlt rabs)
+open SciLean.Impl.LinearAlgebra (req)
 
 variable {R : Type} {Rs : Type} [RealModelOps R Rs]
 
@@ -149,19 +149,19 @@ def adaptiveLoop {s : ℕ} {α σ ε : Type} (f : R → X → X → X)
   | 0, t, x, _, ks, _, _, _, fresh, _, steps, evals, acc, _ =>
     { result := { t, x, status := .maxSteps, steps, evals }, acc, ks, fresh }
   | fuel + 1, t, x, habs, ks, arg, err, scratch, fresh, rejected, steps, evals, acc, ev =>
-    if rlt habs cfg.minStep then
+    if habs < cfg.minStep then
       { result := { t, x, status := .stepTooSmall, steps, evals }, acc, ks, fresh }
     else
       let h : R := dir * habs
-      let last : Bool := rle 0 (dir * (t + h - t1))
+      let last : Bool := decide (0 ≤ dir * (t + h - t1))
       let h : R := if last then t1 - t else h
       let (ks, evals) :=
         if reuse && !fresh then (evalFirst f t x ks, evals + 1) else (ks, evals)
       let (ks, xNew, err, scratch) := attempt t h x ks arg err scratch
       let evals := evals + attemptEvals
       let errn : R := errNorm.eval cfg.rtol cfg.atol x xNew err
-      let habs := capStep cfg (rabs h * stepFactor ctl rejected errn)
-      if rle errn 1 then
+      let habs := capStep cfg (ROps.abs h * stepFactor ctl rejected errn)
+      if errn ≤ 1 then
         let acc := record acc t x ks
         let steps := steps + 1
         match check ev t x (if last then t1 else t + h) xNew ks with
@@ -204,7 +204,7 @@ def adaptiveRun [CopyInto X] {s : ℕ} {α σ ε : Type} (f : R → X → X → 
     adaptiveLoop f attempt attemptEvals record check cfg errNorm ctl t1 dir reuse fsal
       cfg.maxSteps t0 x0 habs ks arg err scratch reuse false 0 2 acc ev
   else
-    let habs := capStep cfg (rabs cfg.initStep)
+    let habs := capStep cfg (ROps.abs cfg.initStep)
     adaptiveLoop f attempt attemptEvals record check cfg errNorm ctl t1 dir reuse fsal
       cfg.maxSteps t0 x0 habs ks arg err scratch false false 0 0 acc ev
 

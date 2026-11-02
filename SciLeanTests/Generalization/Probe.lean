@@ -23,6 +23,7 @@ theorems are copies of the shape Phases 2 and 4 will give the library.
 namespace SciLean.Probe
 
 open NumLean
+open SciLean.Spec.LinearAlgebra (max_real)
 open NumLean.Interfaces.Algebra (instAddGroupOpsProd instAxpyProd)
 open scoped InnerProductSpace
 
@@ -504,7 +505,6 @@ end CG
 
 section ODE
 
-open SciLean.Impl.LinearAlgebra (rmax)
 
 section Impl
 
@@ -522,9 +522,9 @@ variable {R Rs : Type} [RealModelOps R Rs] {X : Type} [AddGroupOps X] [SMul R X]
 def eulerStep (f : R → X → X) (t h : R) (x : X) : X := Axpy.axpy h (f t x) x
 
 /-- The normwise error ratio of Q3, `‖e‖ / (atol + rtol · max ‖x‖ ‖x'‖)` with the `rnorm` of `X`
-(`ErrorNorm.normwise` of the amended Q3). `max` is `rmax`, as in the library. -/
+(`ErrorNorm.normwise` of the amended Q3). `max` is `ROps.max`, as in the library. -/
 def errRatio (atol rtol : R) (x x' e : X) : R :=
-  RNorm.rnorm e / (atol + rtol * rmax (RNorm.rnorm x) (RNorm.rnorm x'))
+  RNorm.rnorm e / (atol + rtol * ROps.max (RNorm.rnorm x) (RNorm.rnorm x'))
 
 end Impl
 
@@ -532,7 +532,7 @@ end Impl
 theorem errRatio_eq_rnorm {X : Type} [RNorm X ℝ] (atol rtol : ℝ) (x x' e : X) :
     errRatio atol rtol x x' e =
       RNorm.rnorm e / (atol + rtol * max (RNorm.rnorm x) (RNorm.rnorm x')) := by
-  simp only [errRatio, SciLean.Spec.LinearAlgebra.rmax_real]
+  simp only [errRatio, max_real]
 
 /-! ## Spec at a Mathlib normed space
 
@@ -564,7 +564,7 @@ omit [NormedSpace ℝ X] [Axpy ℝ X] [LawfulAxpy ℝ X] in
 with `rnorm x = ‖x‖` by `rfl`. -/
 theorem errRatio_eq (atol rtol : ℝ) (x x' e : X) :
     errRatio atol rtol x x' e = ‖e‖ / (atol + rtol * max ‖x‖ ‖x'‖) := by
-  simp only [errRatio, SciLean.Spec.LinearAlgebra.rmax_real]
+  simp only [errRatio, max_real]
   rfl
 
 end ODEMathlib

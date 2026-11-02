@@ -83,7 +83,7 @@ midpoint (included), the right one after. -/
 def nearestEval (xs : R^[n]) (ys : Y^[n]) (x : R) : Y :=
   match piece xs x with
   | none => firstValue ys
-  | some (i, j) => if rle x ((xs.get i + xs.get j) / 2) then ys.get i else ys.get j
+  | some (i, j) => if x ≤ (xs.get i + xs.get j) / 2 then ys.get i else ys.get j
 
 /-- The antiderivative `∫_{x₀}^{x}` of the nearest-neighbour step function, on `n ≥ 2` nodes. Cell
 `i` is `[c, d]` with `c` the previous midpoint (`x₀` for the first cell) and `d` the midpoint
@@ -95,8 +95,8 @@ def nearestAnti (xs : R^[n]) (ys : Y^[n]) (x : R) : Y := Id.run do
   for_all_fast hi : i in 0...n do
     have hi' : i < n := (Std.Rco.mem_iff.mp hi).2
     let d : R := if h : i + 1 < n then (xs.get ⟨i, hi'⟩ + xs.get ⟨i + 1, h⟩) / 2 else x
-    if i = 0 || rlt c x then
-      acc := acc + (rmin x d - c) • ys.get ⟨i, hi'⟩
+    if i = 0 || decide (c < x) then
+      acc := acc + (ROps.min x d - c) • ys.get ⟨i, hi'⟩
     c := d
   return acc
 

@@ -32,7 +32,7 @@ is the symmetric case. `mulVec_solve` combines `factor_spec`,
 `factor_isSome_iff`: for a symmetric `A`, `factor A` succeeds iff `A` is positive definite. `⇒` is
 `factor_spec` with `Theory…posDef_of_factor`; for `⇐`, `row_pivot_pos` shows with
 `Theory…pivot_pos_of_posDef` that every pivot is positive on a state satisfying the invariant, so
-the test `rle pivot 0` fails, and `factorLoop_isSome` is the induction on the fuel.
+the test `pivot ≤ 0` fails, and `factorLoop_isSome` is the induction on the fuel.
 -/
 
 @[expose] public section
@@ -425,8 +425,7 @@ theorem factorInv_step (a l : ℝ^[n * n]) (I : Fin n) (h : FactorInv a I l)
 
 /-- `factorLoop` started on a state satisfying the invariant, with `fuel + i = n`, returns (if it
 succeeds) a factor whose rows all satisfy the recurrence.
-Proof: routine (induction on the fuel with `factorInv_step`; a pivot `≤ 0` returns `none`,
-`rle_real`). -/
+Proof: routine (induction on the fuel with `factorInv_step`; a pivot `≤ 0` returns `none`). -/
 theorem factorLoop_inv (a : ℝ^[n * n]) :
     ∀ (fuel i : ℕ) (l l' : ℝ^[n * n]), fuel + i = n → FactorInv a i l →
       Impl.LinearAlgebra.Cholesky.factorLoop n fuel i a l = some l' → FactorInv a n l'
@@ -443,7 +442,7 @@ theorem factorLoop_inv (a : ℝ^[n * n]) :
     · exact absurd h (by simp)
     · rename_i hp
       have hp' : 0 < (Impl.LinearAlgebra.Cholesky.row n (⟨i, hi⟩ : Fin n) hi a l).2 := by
-        simpa [rle_real] using hp
+        simpa [] using hp
       exact factorLoop_inv a fuel (i + 1) _ l' (by omega)
         (factorInv_step a l ⟨i, hi⟩ hinv hp') h
 
@@ -474,7 +473,7 @@ theorem row_pivot_pos (a l : ℝ^[n * n]) (I : Fin n) (hA : (mat a).PosDef)
 
 /-- `factorLoop` succeeds on a positive definite matrix of `a`, started on a state satisfying the
 invariant with `fuel + i = n`.
-Proof: routine (induction on the fuel; `row_pivot_pos` shows that the test `rle pivot 0` fails,
+Proof: routine (induction on the fuel; `row_pivot_pos` shows that the test `pivot ≤ 0` fails,
 and `factorInv_step` keeps the invariant). -/
 theorem factorLoop_isSome (a : ℝ^[n * n]) (hA : (mat a).PosDef) :
     ∀ (fuel i : ℕ) (l : ℝ^[n * n]), fuel + i = n → FactorInv a i l →
@@ -488,7 +487,7 @@ theorem factorLoop_isSome (a : ℝ^[n * n]) (hA : (mat a).PosDef) :
     · rename_i hle
       exfalso
       have hle' : (Impl.LinearAlgebra.Cholesky.row n (⟨i, hi⟩ : Fin n) hi a l).2 ≤ 0 := by
-        simpa [rle_real] using hle
+        simpa [] using hle
       linarith
     · exact factorLoop_isSome a hA fuel (i + 1) _ (by omega)
         (factorInv_step a l ⟨i, hi⟩ hinv hp)

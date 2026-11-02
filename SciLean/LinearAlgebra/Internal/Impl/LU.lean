@@ -16,7 +16,7 @@ Conventions. For an `n × n` matrix `A`, `factor A = some f` gives `f.perm` and 
 diagonal of `f.lu`) and `U` is upper triangular (stored on and above the diagonal).
 
 The kernels work on a flat row-major copy of the matrix (the entry `(i, j)` at `i * n + j`) with
-`for_all_fast` loops, comparing only through `rle`/`rlt`/`rabs`/`req`.
+`for_all_fast` loops, comparing only through `≤`, `<`, `ROps.abs` and `req`.
 
 -- GAP(N9): NumLean has no factorization kernels, so these are Lean loops over flat storage,
 fine for `n ≲ 100`.
@@ -51,11 +51,11 @@ namespace LU
 row-major matrix `a`. -/
 def pivotRow (n : ℕ) (k : Fin n) (a : R^[n * n]) : Fin n := Id.run do
   let mut p : Fin n := k
-  let mut best : R := rabs (a.get (flatIdx n k k k.2 k.2))
+  let mut best : R := ROps.abs (a.get (flatIdx n k k k.2 k.2))
   for_all_fast hi : i in (k.1 + 1)...n do
     have hi' : i < n := (Std.Rco.mem_iff.mp hi).2
-    let v := rabs (a.get (flatIdx n i k.1 hi' k.2))
-    if rlt best v then
+    let v := ROps.abs (a.get (flatIdx n i k.1 hi' k.2))
+    if best < v then
       p := ⟨i, hi'⟩
       best := v
   return p

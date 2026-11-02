@@ -23,7 +23,6 @@ argument `errNorm`. The public `errorNorm` of `ODE/Basic.lean` evaluates it with
 namespace SciLean.ODE
 
 open NumLean
-open SciLean.Impl.LinearAlgebra (rmax)
 
 /-- The error norm of the step size controller: a scaled norm of the local error `e` of a step from
 `x` to `xNew`; a step is accepted when it is `≤ 1`. The tolerances are passed as scalars, so that
@@ -63,7 +62,7 @@ the dimension (it is `√n` times the RMS one), unlike `wrms`, so the same `rtol
 different. It is never chosen implicitly: pass `errNorm := ErrorNorm.normwise` or your own. -/
 def ErrorNorm.normwise : ErrorNorm R X where
   eval rtol atol x xNew e :=
-    RNorm.rnorm e / (atol + rtol * rmax (RNorm.rnorm x) (RNorm.rnorm xNew))
+    RNorm.rnorm e / (atol + rtol * ROps.max (RNorm.rnorm x) (RNorm.rnorm xNew))
 
 end Normwise
 

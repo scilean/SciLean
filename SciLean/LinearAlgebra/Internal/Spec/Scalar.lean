@@ -8,8 +8,8 @@ public import Mathlib.Analysis.SpecialFunctions.Trigonometric.Basic
 /-!
 # Spec: scalar helpers at `ℝ`
 
-At `R := ℝ` the comparison helpers of `LinearAlgebra/Impl/Scalar.lean` are `decide` of Mathlib's
-order, `|·|`, `max` and `min`. The other areas' `Spec` rewrite their Impl loops with these.
+At `R := ℝ`, `req` is `decide` of equality, and `ROps.abs`, `ROps.max` and `ROps.min` are `|·|`,
+`max` and `min`. The other areas' `Spec` rewrite their Impl loops with these.
 -/
 
 @[expose] public section
@@ -17,14 +17,6 @@ order, `|·|`, `max` and `min`. The other areas' `Spec` rewrite their Impl loops
 namespace SciLean.Spec.LinearAlgebra
 
 open SciLean.Impl.LinearAlgebra
-
-/-- At `ℝ`, `rle` is `decide (a ≤ b)`.
-Proof: routine. -/
-@[simp] theorem rle_real (a b : ℝ) : rle a b = decide (a ≤ b) := rfl
-
-/-- At `ℝ`, `rlt` is `decide (a < b)`.
-Proof: routine. -/
-@[simp] theorem rlt_real (a b : ℝ) : rlt a b = decide (a < b) := rfl
 
 /-- At `ℝ`, `req` is `decide (a = b)`.
 Proof: routine. -/
@@ -35,29 +27,17 @@ Proof: routine. -/
   · simp [h]
   · simp [h, h.ne', not_lt.mpr h.le]
 
-/-- At `ℝ`, `rabs` is the absolute value.
-Proof: routine. -/
-@[simp] theorem rabs_real (a : ℝ) : rabs a = |a| := by
-  unfold rabs
-  rcases lt_or_ge a 0 with h | h
-  · simp [h, abs_of_neg h]
-  · simp [not_lt.mpr h, abs_of_nonneg h]
+/-- At `ℝ`, `ROps.abs` is the absolute value.
+Proof: definitional. -/
+@[simp] theorem abs_real (a : ℝ) : NumLean.ROps.abs a = |a| := rfl
 
-/-- At `ℝ`, `rmax` is `max`.
-Proof: routine. -/
-@[simp] theorem rmax_real (a b : ℝ) : rmax a b = max a b := by
-  unfold rmax
-  rcases lt_or_ge a b with h | h
-  · simp [h, max_eq_right h.le]
-  · simp [not_lt.mpr h, max_eq_left h]
+/-- At `ℝ`, `ROps.max` is `max`.
+Proof: definitional. -/
+@[simp] theorem max_real (a b : ℝ) : NumLean.ROps.max a b = max a b := rfl
 
-/-- At `ℝ`, `rmin` is `min`.
-Proof: routine. -/
-@[simp] theorem rmin_real (a b : ℝ) : rmin a b = min a b := by
-  unfold rmin
-  rcases lt_or_ge b a with h | h
-  · simp [h, min_eq_right h.le]
-  · simp [not_lt.mpr h, min_eq_left h]
+/-- At `ℝ`, `ROps.min` is `min`.
+Proof: definitional. -/
+@[simp] theorem min_real (a b : ℝ) : NumLean.ROps.min a b = min a b := rfl
 
 /-- At `ℝ`, `rcosPi t` is `cos (t π)` (GAP(N17)): `ROps.pow` is `Real.rpow`, and `(-1) ^ t = cos (t
 π)`.
@@ -68,6 +48,6 @@ theorem rcosPi_real (t : ℝ) : rcosPi t = Real.cos (t * Real.pi) := by
     rw [Real.rpow_def_of_neg (by norm_num)]
     simp
   unfold rcosPi
-  simp only [h, rle_real, le_refl, decide_true, ite_true]
+  simp only [h, le_refl, ite_true]
 
 end SciLean.Spec.LinearAlgebra

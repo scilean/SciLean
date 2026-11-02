@@ -19,7 +19,6 @@ namespace SciLean.Impl.ODE
 
 open NumLean
 open SciLean.ODE (Result)
-open SciLean.Impl.LinearAlgebra (rle)
 
 variable {R : Type} {Rs : Type} [RealModelOps R Rs]
 
@@ -52,7 +51,7 @@ def findStepLoop (ts : Array R) (dir t : R) : (fuel lo hi : ℕ) → ℕ
     if hi ≤ lo + 1 then lo
     else
       let mid := (lo + hi) / 2
-      if rle (dir * ts.getD mid 0) (dir * t) then findStepLoop ts dir t fuel mid hi
+      if dir * ts.getD mid 0 ≤ dir * t then findStepLoop ts dir t fuel mid hi
       else findStepLoop ts dir t fuel lo mid
 
 /-- The piece of `t` in the monotone times `ts`. With `dir = 1` for increasing and `dir = -1` for
@@ -64,7 +63,7 @@ def findStep (ts : Array R) (t : R) : ℕ :=
   let n := ts.size
   if n < 2 then 0
   else
-    let dir : R := if rle (ts.getD 0 0) (ts.getD (n - 1) 0) then 1 else -1
+    let dir : R := if ts.getD 0 0 ≤ ts.getD (n - 1) 0 then 1 else -1
     findStepLoop ts dir t n 0 (n - 1)
 
 /-- Dense output: the implementation of `ODE.Result.eval`, whose docstring is the contract. `0` for

@@ -9,7 +9,7 @@ public import Mathlib.Analysis.InnerProductSpace.Symmetric
 Mathlib only: no NumLean, no `Impl`. The functions of `Impl/CG.lean` (`CG.threshold`, `CG.loop`,
 `cgInPlace`) mirrored on an abstract real inner product space `E` with an operator and a
 preconditioner `A M : E → E`, formula by formula: `inner ℝ` where the Impl has `Tensor.dot`, `‖·‖`
-for `rnorm`, `max` for `rmax`, and the decisions of `≤` for `rle`. The buffers (`z`, `q`) do not
+for `rnorm`, `max` for `ROps.max`, and the decisions of Mathlib's `≤`. The buffers (`z`, `q`) do not
 exist here: an in-place operator that ignores its buffer is a function `E → E`, which is the case
 of the base `cg`.
 

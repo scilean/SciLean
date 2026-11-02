@@ -20,7 +20,6 @@ elaboration cheap (GAP(N14)); `eval_node_linear` and `eval_node_nearest` are the
 namespace SciLean.Spec.Interp
 
 open NumLean SciLean.Interp SciLean.Theory.Interp
-open SciLean.Spec.LinearAlgebra (rle_real)
 
 variable {J : Type} {nJ : ℕ} [IndexType J nJ] {n : ℕ}
 
@@ -96,7 +95,6 @@ theorem eval_nearest_of_piece (xs : ℝ^[n]) (ys : (ℝ^[J])^[n]) (x : ℝ) (hn 
   simp only [Impl.Interp.interp1D, show ¬n < 2 by omega, ↓reduceIte]
   unfold Impl.Interp.nearestEval
   rw [hp]
-  simp only [rle_real, decide_eq_true_eq]
 
 /-- For `n < 2` every method is the constant `y₀` (`0` for no nodes).
 Proof: routine (unfolding `eval`; the cases `n < 2` precede the dispatch on the method). -/

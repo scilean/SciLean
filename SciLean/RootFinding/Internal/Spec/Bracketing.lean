@@ -20,6 +20,7 @@ namespace SciLean.Spec.Roots
 
 open NumLean SciLean.Roots SciLean.Theory.Roots SciLean.Spec.LinearAlgebra
   SciLean.Impl.LinearAlgebra
+open SciLean.Spec.LinearAlgebra (abs_real max_real min_real)
 
 /-- The loop of `Impl.Roots.bisection` at `ℝ`, started with `k` halvings done on the bracket
 `(a, b)` (with the cached `f a`), ends after `j` more halvings: it reports `converged` or
@@ -49,14 +50,14 @@ theorem bisectionLoop_eq_iterate (f : ℝ → ℝ) (xtol rtol : ℝ) (fuel k : �
       · obtain ⟨j, hj⟩ := ih (k + 1) a ((a + b) / 2)
         refine ⟨j + 1, ?_⟩
         have e : bisectStep f (a, b) = (a, (a + b) / 2) := by simp [bisectStep, hm]
-        simp only [Impl.Roots.bisectionLoop, h, hm, rle_real, rabs_real, decide_eq_true_eq,
+        simp only [Impl.Roots.bisectionLoop, h, hm, abs_real, 
           ite_false, ite_true, Function.iterate_succ_apply, e]
         convert hj using 2
         omega
       · obtain ⟨j, hj⟩ := ih (k + 1) ((a + b) / 2) b
         refine ⟨j + 1, ?_⟩
         have e : bisectStep f (a, b) = ((a + b) / 2, b) := by simp [bisectStep, hm]
-        simp only [Impl.Roots.bisectionLoop, h, hm, rle_real, rabs_real, decide_eq_true_eq,
+        simp only [Impl.Roots.bisectionLoop, h, hm, abs_real, 
           ite_false, Function.iterate_succ_apply, e]
         convert hj using 2
         omega
@@ -160,21 +161,22 @@ theorem brentChoice_toTheory (xtol rtol : ℝ) (st : Impl.Roots.BrentState ℝ) 
     brentChoice xtol rtol (brentStateToTheory st) =
       let s₀ := brentCandidate (brentStateToTheory st)
       let u := (3 * st.a + st.b) / 4
-      let lo := rmin u st.b
-      let hi := rmax u st.b
-      let δ := xtol + rtol * rabs st.b
+      let lo := ROps.min u st.b
+      let hi := ROps.max u st.b
+      let δ := xtol + rtol * ROps.abs st.b
       let bisect :=
-        !(rlt lo s₀ && rlt s₀ hi) ||
-        (st.mflag && rle (rabs (st.b - st.c) / 2) (rabs (s₀ - st.b))) ||
-        (!st.mflag && rle (rabs (st.c - st.d) / 2) (rabs (s₀ - st.b))) ||
-        (st.mflag && rle (rabs (st.b - st.c)) δ) ||
-        (!st.mflag && rle (rabs (st.c - st.d)) δ)
+        !(decide (lo < s₀) && decide (s₀ < hi)) ||
+        (st.mflag && decide (ROps.abs (st.b - st.c) / 2 ≤ ROps.abs (s₀ - st.b))) ||
+        (!st.mflag && decide (ROps.abs (st.c - st.d) / 2 ≤ ROps.abs (s₀ - st.b))) ||
+        (st.mflag && decide (ROps.abs (st.b - st.c) ≤ δ)) ||
+        (!st.mflag && decide (ROps.abs (st.c - st.d) ≤ δ))
       (if bisect then (st.a + st.b) / 2 else s₀, bisect) := by
   obtain ⟨a, b, c, d, fa, fb, fc, _ | _⟩ := st <;>
-    simp only [brentChoice, brentStateToTheory, rle_real, rlt_real, rabs_real, rmin_real,
-      rmax_real, Bool.decide_or, Bool.decide_and, decide_not, Bool.decide_eq_true,
+    simp only [brentChoice, brentStateToTheory, abs_real, min_real,
+      max_real, Bool.decide_or, Bool.decide_and, decide_not, Bool.decide_eq_true,
       Bool.decide_eq_false, Bool.not_true, Bool.not_false, Bool.true_and, Bool.false_and,
       Bool.or_false, Bool.false_or, decide_true, Bool.or_assoc]
+  all_goals rfl
 
 /-- At `ℝ`, `Impl.Roots.brentStep` is `Theory.Roots.brentStep` with the tolerances of `cfg`.
 Proof: routine (unfold both and rewrite the comparison helpers). -/
@@ -187,7 +189,7 @@ theorem brentStateToTheory_brentStep (f : ℝ → ℝ) (cfg : Config ℝ)
   dsimp only
   rw [brentStateToTheory_orient]
   congr 1
-  simp only [brentStateToTheory, rlt_real, decide_eq_true_eq]
+  simp only [brentStateToTheory]
   split_ifs <;> rfl
 
 

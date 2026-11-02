@@ -664,9 +664,10 @@ theorem pivotRow_isPartialPivot (n : ℕ) (k : Fin n) (a : ℝ^[n * n]) :
       rcases Nat.lt_succ_iff_lt_or_eq.mp hi with h | h
       · exact Or.inl h
       · exact Or.inr (Fin.ext h)
-    simp only [rlt_real, rabs_real, get_flatIdx, id_pure, decide_eq_true_eq]
-    split_ifs with hlt
-    · refine ⟨?_, rfl, fun i hi hi' => ?_⟩
+    simp only [abs_real, get_flatIdx, id_pure]
+    by_cases hlt : s.snd < |ent a ⟨i₀, h2⟩ ⟨(k : ℕ), k.2⟩|
+    · simp only [hlt, ↓reduceIte]
+      refine ⟨?_, trivial, fun i hi hi' => ?_⟩
       · show k ≤ (⟨i₀, h2⟩ : Fin n)
         rw [Fin.le_def]
         simp only
@@ -675,7 +676,8 @@ theorem pivotRow_isPartialPivot (n : ℕ) (k : Fin n) (a : ℝ^[n * n]) :
         · exact (hs3 i hi h).trans hlt.le
         · subst h
           exact le_rfl
-    · refine ⟨hs1, hs2, fun i hi hi' => ?_⟩
+    · simp only [hlt, ↓reduceIte]
+      refine ⟨hs1, hs2, fun i hi hi' => ?_⟩
       rcases hcase i hi' with h | h
       · exact hs3 i hi h
       · subst h

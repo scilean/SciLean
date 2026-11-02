@@ -21,7 +21,7 @@ For `i = 0, …, n-1`: `L[i, j] = (A[i, j] - Σ_{k<j} L[i, k] L[j, k]) / L[j, j]
 The kernel works on a flat row-major copy of `A` (the entry `(i, j)` at `i * n + j`) and a flat `L`
 that starts at zero (so the entries above the diagonal stay zero), with `for_all_fast` loops
 that allocate nothing in the inner loops. The early exit is a structural recursion on fuel over
-the rows, as in `LU.factorLoop`. Scalars are compared only through `rle`/`rlt`.
+the rows, as in `LU.factorLoop`. Scalars are compared only through `≤` and `<`.
 
 -- GAP(N9): NumLean has no factorization kernels, so this is a Lean loop over flat storage, fine
 for `n ≲ 100`.
@@ -77,7 +77,7 @@ def factorLoop (n : ℕ) : (fuel i : ℕ) → R^[n * n] → R^[n * n] → Option
     if hi : i < n then
       let (l, pivot) := row n i hi a l
       -- GAP(N18): the pivot test should be `pivot ≤ machinePrec · Aᵢᵢ`.
-      if rle pivot 0 then none
+      if pivot ≤ 0 then none
       else factorLoop n fuel (i + 1) a (l.set (LU.flatIdx n i i hi hi) (ROps.sqrt pivot))
     else some l
 

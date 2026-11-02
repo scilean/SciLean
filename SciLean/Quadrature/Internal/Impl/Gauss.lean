@@ -45,19 +45,19 @@ namespace Rule
 
 /-- The a posteriori check of `gaussLegendre` for the node `j` of `nodes`: `-1 < xⱼ - δ`,
 `xⱼ + δ < 1`, `Pₙ(xⱼ - δ) Pₙ(xⱼ + δ) < 0` and `0 < (1 - xⱼ²) P'ₙ(xⱼ)²`, and for `j + 1 < n` also
-`xⱼ + δ < xⱼ₊₁ - δ`. All comparisons are strict, through `rlt`. -/
+`xⱼ + δ < xⱼ₊₁ - δ`. All comparisons are strict. -/
 def gaussLegendreCheckNode (n : ℕ) (δ : R) (nodes : R^[n]) (j : ℕ) (hj : j < n) : Bool :=
   let x : R := nodes.get ⟨j, hj⟩
   let d : R := (legendreEval n x).2
-  rlt (-1) (x - δ) && rlt (x + δ) 1 &&
-    rlt ((legendreEval n (x - δ)).1 * (legendreEval n (x + δ)).1) 0 &&
-    rlt 0 ((1 - x * x) * (d * d)) &&
-    (if h : j + 1 < n then rlt (x + δ) (nodes.get ⟨j + 1, h⟩ - δ) else true)
+  decide (-1 < x - δ) && decide (x + δ < 1) &&
+    decide ((legendreEval n (x - δ)).1 * (legendreEval n (x + δ)).1 < 0) &&
+    decide (0 < (1 - x * x) * (d * d)) &&
+    (if h : j + 1 < n then decide (x + δ < nodes.get ⟨j + 1, h⟩ - δ) else true)
 
 /-- The a posteriori check of `gaussLegendre`: `0 < δ` and `gaussLegendreCheckNode` for every
 node `j < n`. -/
 def gaussLegendreCheck (n : ℕ) (δ : R) (nodes : R^[n]) : Bool :=
-  rlt 0 δ && Nat.all n (gaussLegendreCheckNode n δ nodes)
+  decide (0 < δ) && Nat.all n (gaussLegendreCheckNode n δ nodes)
 
 /-- `n`-point Gauss–Legendre rule with an a posteriori check of tolerance `δ`. Implements
 `Quad.Rule.gaussLegendre`; its docstring is the contract.

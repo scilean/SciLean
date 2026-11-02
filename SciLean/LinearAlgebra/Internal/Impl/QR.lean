@@ -22,7 +22,7 @@ becomes `β`. The later columns `c > j` are updated by `a[:, c] -= τⱼ (vⱼ�
 
 The kernels work on a flat row-major copy of the matrix (the entry `(i, j)` at `i * nJ + j`) with
 `for_all_fast` loops that allocate nothing in the inner loops, comparing scalars only through
-`rlt`/`req`. Each column is its own `step`, with the dot product and the update as separate simple
+`<` and `req`. Each column is its own `step`, with the dot product and the update as separate simple
 loops.
 
 `applyQT`, `applyQ` and `q` apply the reflectors `Hⱼ = 1 - τⱼ vⱼ vⱼᵀ` of the compact form to a
@@ -124,7 +124,7 @@ def step (m n j : ℕ) (hjm : j < m) (hjn : j < n) (a : R^[m * n]) (tau : R^[n])
   if req s 0 then (a, tau)
   else
     let nrm : R := ROps.sqrt (alpha * alpha + s)
-    let beta : R := if rlt alpha 0 then nrm else -nrm
+    let beta : R := if alpha < 0 then nrm else -nrm
     let tj : R := (beta - alpha) / beta
     let a := scaleColumn m n j hjn (alpha - beta) a
     let a := a.set (flatIdx m n j j hjm hjn) beta

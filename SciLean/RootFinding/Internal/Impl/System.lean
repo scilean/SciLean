@@ -44,7 +44,7 @@ def newtonSystemDamp {I : Type} {nI : ℕ} [IndexType I nI]
     NewtonTrial R I :=
   let x' := x + t
   let p := fjac x'
-  if rlt (RNorm.rnorm p.1) nF then
+  if RNorm.rnorm p.1 < nF then
     { t, x', fx' := p.1, jx' := p.2, calls := calls + 1 }
   else
     match fuel with
@@ -64,7 +64,7 @@ def newtonSystemLoop {I : Type} {nI : ℕ} [IndexType I nI]
     (fjac : R^[I] → R^[I] × R^[I, I]) (cfg : Config R) (maxDamping : ℕ) (fuel k evals : ℕ)
     (x Fx : R^[I]) (Jx : R^[I, I]) : Result (R^[I]) :=
   let nF : R := RNorm.rnorm Fx
-  if rle nF cfg.ftol then
+  if nF ≤ cfg.ftol then
     { x, fx := Fx, status := .converged, iterations := k, evals }
   else
     match fuel with
@@ -75,7 +75,7 @@ def newtonSystemLoop {I : Type} {nI : ℕ} [IndexType I nI]
       | some lu =>
         let tr := newtonSystemDamp fjac x nF maxDamping (LU.solve lu (-Fx)) 0
         let thr : R := cfg.xtol + cfg.rtol * RNorm.rnorm tr.x'
-        if rlt 0 thr && rle (RNorm.rnorm tr.t) thr then
+        if decide (0 < thr) && decide (RNorm.rnorm tr.t ≤ thr) then
           { x := tr.x', fx := tr.fx', status := .converged, iterations := k + 1,
             evals := evals + tr.calls }
         else

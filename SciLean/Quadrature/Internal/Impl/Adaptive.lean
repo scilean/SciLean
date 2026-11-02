@@ -45,7 +45,7 @@ def siftUp (a : Array (Segment R Y)) (i : ℕ) (hi : i < a.size) : Array (Segmen
   if h0 : i = 0 then a
   else
     have hp : (i - 1) / 2 < a.size := by omega
-    if rlt a[(i - 1) / 2].err a[i].err then
+    if a[(i - 1) / 2].err < a[i].err then
       siftUp (a.swap ((i - 1) / 2) i) ((i - 1) / 2) (by simp [Array.size_swap]; omega)
     else a
 termination_by i
@@ -58,12 +58,12 @@ def siftDown (a : Array (Segment R Y)) (i : ℕ) : Array (Segment R Y) :=
     have hi : i < a.size := by omega
     let c : {c : ℕ // i < c ∧ c < a.size} :=
       if hr : 2 * i + 2 < a.size then
-        if rlt a[2 * i + 1].err a[2 * i + 2].err then ⟨2 * i + 2, by omega, hr⟩
+        if a[2 * i + 1].err < a[2 * i + 2].err then ⟨2 * i + 2, by omega, hr⟩
         else ⟨2 * i + 1, by omega, hl⟩
       else ⟨2 * i + 1, by omega, hl⟩
     match c with
     | ⟨c, hic, hc⟩ =>
-      if rlt a[i].err a[c].err then siftDown (a.swap i c hi hc) c
+      if a[i].err < a[c].err then siftDown (a.swap i c hi hc) c
       else a
   else a
 termination_by a.size - i
@@ -134,7 +134,7 @@ def integrateLoop {n : ℕ} (g : Quad.Rule R n) (k : Quad.Rule R (2 * n + 1)) (s
   let sums := sumSegments heap
   let value := sums.1
   let err := sums.2
-  if rle err (atol + rtol * RNorm.rnorm value) then
+  if err ≤ atol + rtol * RNorm.rnorm value then
     { value, errorEstimate := err, status := .converged, subintervals := heap.size, evals }
   else if maxSub ≤ heap.size then
     { value, errorEstimate := err, status := .maxSubintervals, subintervals := heap.size, evals }
@@ -193,10 +193,10 @@ def integrate (f : R → Y) (a b : R) (cfg : Config R := {}) : Result R Y :=
     let value : Y := 0
     let err : R := 0
     { value, errorEstimate := err,
-      status := if rle err (cfg.atol + cfg.rtol * RNorm.rnorm value) then .converged
+      status := if err ≤ cfg.atol + cfg.rtol * RNorm.rnorm value then .converged
         else .maxSubintervals,
       subintervals := 0, evals := 0 }
-  else if rlt b a then
+  else if b < a then
     let res := integrateOriented f b a cfg
     { res with value := -res.value }
   else integrateOriented f a b cfg

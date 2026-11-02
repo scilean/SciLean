@@ -32,7 +32,7 @@ variable {R : Type} {Rs : Type} [RealModelOps R Rs]
 as `m √((a / m)² + (b / m)²)` for `m = max (|a|, |b|)` so that `a²` and `b²` cannot overflow or
 underflow. For `a = b = 0` (`m = 0`) it is `(1, 0)`. -/
 def givens (a b : R) : R × R :=
-  let m : R := rmax (rabs a) (rabs b)
+  let m : R := ROps.max (ROps.abs a) (ROps.abs b)
   -- GAP(N18): r ≤ machinePrec · scale, with scale the norm of the column that (a, b) comes from
   if req m 0 then (1, 0)
   else
@@ -59,7 +59,7 @@ exactly (`σ |a| = a`, `σ (a / |a|) = 1`). -/
 def givensK (a b : K) : R × K :=
   let aa : R := RCOps.cabs a
   let bb : R := RCOps.cabs b
-  let m : R := rmax aa bb
+  let m : R := ROps.max aa bb
   -- GAP(N18): r ≤ machinePrec · scale, with scale the norm of the column that (a, b) comes from
   if req m 0 then (1, 0)
   else
@@ -68,7 +68,7 @@ def givensK (a b : K) : R × K :=
     let r : R := m * ROps.sqrt (x * x + y * y)
     if req aa 0 then (RCOps.re a / r, divReal (star b) r)
     else
-      let sigma : R := if rlt (RCOps.re a) 0 then -1 else 1
+      let sigma : R := if RCOps.re a < 0 then -1 else 1
       (sigma * aa / r, divReal ((sigma • divReal a aa) * star b) r)
 
 end Complex

@@ -104,7 +104,7 @@ def lbfgsUpdate {memory : ℕ} (mem : LBFGSMem R X memory) (x g x' g' : X) : LBF
     let s : X := x' - x
     let y : X := g' - g
     let sy : R := Inner.inner R s y
-    if rlt 0 sy then
+    if 0 < sy then
       match mem with
       | { S, Y, ρ, head, count, γ := _ } =>
         let hd : ℕ := head % memory

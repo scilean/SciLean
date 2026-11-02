@@ -88,7 +88,7 @@ theorem nat_all_imp : ∀ (n : ℕ) (f : (i : ℕ) → i < n → Bool), Nat.all 
 
 /-- What the check `gaussLegendreCheck` says about `nodes` at `ℝ`: `0 < δ`, for every node `x`
 `-1 < x - δ`, `x + δ < 1`, `Pₙ` changes sign on `[x - δ, x + δ]` and `0 < (1 - x²) P'ₙ(x)²`, and
-the brackets are disjoint and increasing. Proof: routine (`rlt_real`, `legendreEval_real`; the
+the brackets are disjoint and increasing. Proof: routine (`legendreEval_real`; the
 check compares only neighbours, the rest follows by transitivity). -/
 theorem gaussLegendreCheck_real {n : ℕ} (δ : ℝ) (nodes : ℝ^[n])
     (h : Impl.Quad.Rule.gaussLegendreCheck n δ nodes = true) :
@@ -102,12 +102,11 @@ theorem gaussLegendreCheck_real {n : ℕ} (δ : ℝ) (nodes : ℝ^[n])
   unfold Impl.Quad.Rule.gaussLegendreCheck at h
   rw [Bool.and_eq_true] at h
   obtain ⟨h0, hall⟩ := h
-  have hδ : 0 < δ := by simpa only [rlt_real, decide_eq_true_eq] using h0
+  have hδ : 0 < δ := by simpa only [decide_eq_true_eq] using h0
   have hnode := nat_all_imp n _ hall
   refine ⟨hδ, fun i => ?_, ?_⟩
   · have hi := hnode i.1 i.2
-    simp only [Impl.Quad.Rule.gaussLegendreCheckNode, Bool.and_eq_true, rlt_real,
-      decide_eq_true_eq, legendreEval_real] at hi
+    simp only [Impl.Quad.Rule.gaussLegendreCheckNode, Bool.and_eq_true, decide_eq_true_eq, legendreEval_real] at hi
     obtain ⟨⟨⟨⟨h1, h2⟩, h3⟩, h4⟩, -⟩ := hi
     refine ⟨h1, h2, h3, ?_⟩
     have : nodes.get ⟨i.1, i.2⟩ = nodes[i] := rfl
@@ -119,7 +118,7 @@ theorem gaussLegendreCheck_real {n : ℕ} (δ : ℝ) (nodes : ℝ^[n])
       intro i hi
       have := hnode i (by omega)
       simp only [Impl.Quad.Rule.gaussLegendreCheckNode, Bool.and_eq_true, hi, dite_true,
-        rlt_real, decide_eq_true_eq] at this
+        decide_eq_true_eq] at this
       exact this.2
     have key : ∀ d i : ℕ, ∀ hi : i + d + 1 < n,
         nodes.get ⟨i, by omega⟩ + δ < nodes.get ⟨i + d + 1, hi⟩ - δ := by

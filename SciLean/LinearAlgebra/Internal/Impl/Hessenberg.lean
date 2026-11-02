@@ -27,10 +27,7 @@ that the Francis iteration of `schur` reuses them.
 
 The kernels work on flat row-major `n × n` storage (the entry `(i, j)` at `i * n + j`, `QR.flatIdx`)
 with `for_all_fast` loops that allocate nothing in the inner loops, comparing scalars only through
-`rlt`/`req`. The Householder vector lives in a work vector `v` that is passed through the steps.
-
--- GAP(N3): `for_all_fast` loops with `Id.run` and mutable arrays stand in for the fused kernels
-that NumLean does not have.
+`<` and `req`. The Householder vector lives in a work vector `v` that is passed through the steps.
 
 -- GAP(N9): NumLean has no factorization kernels, so these are Lean loops over flat storage, fine
 for matrices up to `≈ 100 × 100`.
@@ -138,7 +135,7 @@ def step (n j : ℕ) (hj : j + 2 < n) (a q : R^[n * n]) (v : R^[n]) :
   if req s 0 then (a, q, v)
   else
     let nrm : R := ROps.sqrt (alpha * alpha + s)
-    let beta : R := if rlt alpha 0 then nrm else -nrm
+    let beta : R := if alpha < 0 then nrm else -nrm
     let tj : R := (beta - alpha) / beta
     let v := setVector n j hp (alpha - beta) a v
     let h : j + 1 ≤ n ∧ n ≤ n := ⟨by omega, le_refl n⟩

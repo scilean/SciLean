@@ -22,7 +22,6 @@ namespace SciLean.Impl.ODE
 
 open NumLean
 open SciLean.ODE (Tableau Method)
-open SciLean.Impl.LinearAlgebra (rabs rmax)
 
 variable {R : Type} {Rs : Type} [RealModelOps R Rs]
 
@@ -66,8 +65,8 @@ def wrmsNorm {X : Type} {n : ℕ} [HasFlatRepr X Rs n] (rtol atol : R) (x xNew e
     let mut acc : R := 0
     for_all_fast hi : i in 0...n do
       have hi' : i < n := (Std.Rco.mem_iff.mp hi).2
-      let big : R := rmax (rabs (HasFlatRepr.getComp (Ks := Rs) x i hi'))
-        (rabs (HasFlatRepr.getComp (Ks := Rs) xNew i hi'))
+      let big : R := ROps.max (ROps.abs (HasFlatRepr.getComp (Ks := Rs) x i hi'))
+        (ROps.abs (HasFlatRepr.getComp (Ks := Rs) xNew i hi'))
       let d : R := HasFlatRepr.getComp (Ks := Rs) e i hi' / (atol + rtol * big)
       acc := acc + d * d
     return ROps.sqrt (acc / (n : R))

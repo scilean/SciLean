@@ -80,7 +80,7 @@ def bfgsUpdate (m : BFGSMem R I) (x : R^[I]) (g : R^[I]) (x' : R^[I]) (g' : R^[I
   let s := x' - x
   let y := g' - g
   let sy : R := Tensor.dot s y
-  if rlt 0 sy then
+  if 0 < sy then
     let H₀ : R^[I, I] := if m.fresh then scaledIdentity (sy / Tensor.dot y y) else m.H
     { H := bfgsRank2 H₀ s y, fresh := false }
   else m

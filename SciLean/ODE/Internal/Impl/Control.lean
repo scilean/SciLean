@@ -14,7 +14,7 @@ the controller itself (`Controller`, `stepFactor`), the cap on the step (`capSte
 of integration (`stepDir`) and the initial step (`initialStep`, SciPy's `select_initial_step`).
 The loop that uses them is in a later module.
 
-All comparisons go through `rlt`/`rle`/`req`/`rmin`/`rmax`/`rabs` (GAP(N3), N10) and the literals
+All comparisons are `<`, `≤`, `req`, `ROps.min`, `ROps.max` and `ROps.abs`, and the literals
 are hoisted out of the computation (GAP(N4)).
 -/
 
@@ -24,7 +24,7 @@ namespace SciLean.Impl.ODE
 
 open NumLean
 open SciLean.ODE (Tableau Method Config ErrorNorm)
-open SciLean.Impl.LinearAlgebra (req rle rlt rmin rmax rabs)
+open SciLean.Impl.LinearAlgebra (req)
 
 variable {R : Type} {Rs : Type} [RealModelOps R Rs]
 
@@ -99,18 +99,18 @@ def stepFactor (ctl : Controller R) (rejected : Bool) (err : R) : R :=
   let fac : R :=
     -- GAP(N18): err ≤ machinePrec (err is already relative to the tolerances)
     if req err 0 then ctl.facMax
-    else rmin (rmax (ctl.safety * ROps.pow err ctl.expo) ctl.facMin) ctl.facMax
-  if rejected then rmin 1 fac else fac
+    else ROps.min (ROps.max (ctl.safety * ROps.pow err ctl.expo) ctl.facMin) ctl.facMax
+  if rejected then ROps.min 1 fac else fac
 
 /-- The step size `habs` capped by `cfg.maxStep` if that is positive (`ODE.solve` docstring,
 step-size rule: "then `h` is capped by `cfg.maxStep` if positive"). -/
 def capStep (cfg : Config R) (habs : R) : R :=
-  if rlt 0 cfg.maxStep then rmin habs cfg.maxStep else habs
+  if 0 < cfg.maxStep then ROps.min habs cfg.maxStep else habs
 
 /-- The direction of integration, the sign of the steps: `1` if `t0 < t1`, else `-1`
 (`ODE.solve` docstring: "steps have the sign of `t1 - t0`"; `t0 = t1` takes no step). -/
 def stepDir (t0 t1 : R) : R :=
-  if rlt t0 t1 then 1 else -1
+  if t0 < t1 then 1 else -1
 
 /-- The initial step `|h|` of the `ODE.solve` docstring when `cfg.initStep = 0`: SciPy 1.16's
 `select_initial_step` (Hairer–Nørsett–Wanner I, §II.4), for the in-place right-hand side
@@ -132,11 +132,11 @@ def initialStep [CopyInto X] (f : R → X → X → X) (cfg : Config R) (errNorm
   let ratio : R := 0.01
   let hundred : R := 100
   let milli : R := 1e-3
-  let span : R := rabs (t1 - t0)
+  let span : R := ROps.abs (t1 - t0)
   let d0 : R := errNorm.eval cfg.rtol cfg.atol x0 x0 x0
   let d1 : R := errNorm.eval cfg.rtol cfg.atol x0 x0 f0
-  let h0 : R := if rlt d0 tiny || rlt d1 tiny then h0tiny else ratio * d0 / d1
-  let h0 : R := rmin h0 span
+  let h0 : R := if decide (d0 < tiny) || decide (d1 < tiny) then h0tiny else ratio * d0 / d1
+  let h0 : R := ROps.min h0 span
   let dh : R := stepDir t0 t1 * h0
   let arg := Axpy.axpy dh f0 (CopyInto.copyInto x0 arg)
   let err := f (t0 + dh) arg err
@@ -144,8 +144,8 @@ def initialStep [CopyInto X] (f : R → X → X → X) (cfg : Config R) (errNorm
   let d2 : R := errNorm.eval cfg.rtol cfg.atol x0 x0 err / h0
   let h1 : R :=
     -- GAP(N18): max d1 d2 ≤ machinePrec
-    if rle (rmax d1 d2) 0 then rmax h0tiny (h0 * milli)
-    else ROps.pow (ratio / rmax d1 d2) (1 / (q : R))
-  (capStep cfg (rmin (rmin (hundred * h0) h1) span), arg, err)
+    if ROps.max d1 d2 ≤ 0 then ROps.max h0tiny (h0 * milli)
+    else ROps.pow (ratio / ROps.max d1 d2) (1 / (q : R))
+  (capStep cfg (ROps.min (ROps.min (hundred * h0) h1) span), arg, err)
 
 end SciLean.Impl.ODE

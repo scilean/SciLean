@@ -33,7 +33,7 @@ loops are handled by `Spec.forAllIn'_rco_result` and `forAllIn'_sub_sum`.
 The factorization follows the Theory recurrence, as in `Spec/LU.lean`: `subColumnSq_eq`,
 `ent_scaleColumn`, `reflectorDot_eq` and `ent_reflectorUpdate` describe the kernels of one column
 step on the flat storage, and `mat_step` says that the column step `QR.step`, read through `mat`
-and `vec`, is `Theory.LinearAlgebra.QR.qrStep` (`step_beta`: `rlt` is `<` and `ROps.sqrt` is
+and `vec`, is `Theory.LinearAlgebra.QR.qrStep` (`step_beta`: `ROps.sqrt` is
 `Real.sqrt`). `stepLoop_eq` says that the column loop is `qrLoop`, `factor_eq_qrLoop` reads
 `QR.factor A` through `matrixEquiv`/`linearEquivFun`, and `factor_inv` is the Theory invariant `Inv`
 after all `min nI nJ` columns, for every shape. `factor_spec` (`Q R = A`, `Qᵀ Q = 1`, `R` upper
@@ -648,17 +648,17 @@ theorem ent_reflectorUpdate (j c : ℕ) (hjm : j < m) (hjn : j < n) (hcn : c < n
         simp only [e, and_self, ↓reduceIte]
     · simp [hc]
 
-/-- The `β` of `QR.step` at `ℝ` (`rlt` is `<`, `ROps.sqrt` is `Real.sqrt`) is `houseBeta` of the
+/-- The `β` of `QR.step` at `ℝ` (`ROps.sqrt` is `Real.sqrt`) is `houseBeta` of the
 column, with `belowSq` for the Impl's `s`.
 Proof: routine (unfold `houseBeta`, `α * α = α ^ 2`). -/
 theorem step_beta (j : ℕ) (hjm : j < m) (hjn : j < n) (a : ℝ^[m * n]) :
-    (if decide (a.get (QR.flatIdx m n j j hjm hjn) < 0) = true then
+    (if a.get (QR.flatIdx m n j j hjm hjn) < 0 then
         ROps.sqrt (a.get (QR.flatIdx m n j j hjm hjn) * a.get (QR.flatIdx m n j j hjm hjn) +
           belowSq (fun i => mat a i ⟨j, hjn⟩) ⟨j, hjm⟩)
       else -ROps.sqrt (a.get (QR.flatIdx m n j j hjm hjn) * a.get (QR.flatIdx m n j j hjm hjn) +
           belowSq (fun i => mat a i ⟨j, hjn⟩) ⟨j, hjm⟩)) =
       houseBeta (fun i => mat a i ⟨j, hjn⟩) ⟨j, hjm⟩ := by
-  simp only [houseBeta, decide_eq_true_eq, sq]
+  simp only [houseBeta, sq]
   rfl
 
 /-- The column step of the Impl at `ℝ`, with the flat matrix read through `mat` and `tau` through
@@ -677,8 +677,7 @@ theorem mat_step (j : ℕ) (hjm : j < m) (hjn : j < n) (a : ℝ^[m * n]) (tau : 
     unfold QR.step
     simp [hs, h0]
   · unfold QR.step
-    simp only [req_real, rlt_real, hs, h0, decide_false, Bool.false_eq_true, ↓reduceIte,
-      step_beta]
+    simp only [req_real, hs, h0, decide_false, Bool.false_eq_true, ↓reduceIte, step_beta]
     simp only [qrStep, h0, ↓reduceIte, get_flatIdx]
     set x : Fin m → ℝ := fun i => mat a i ⟨j, hjn⟩ with hx
     set β := houseBeta x ⟨j, hjm⟩ with hβ

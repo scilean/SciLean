@@ -40,7 +40,6 @@ term dst`, then adds `axpy wₗ term acc` (never `0 • dst`, which would turn a
 namespace SciLean.Impl.FinDiff.Derivatives
 
 open NumLean
-open SciLean.Impl.LinearAlgebra (rle)
 
 variable {R : Type} {Rs : Type} [RealModelOps R Rs]
 variable {X : Type} [AddGroupOps X] [SMul R X] [Axpy R X]
@@ -99,7 +98,7 @@ def jvpInPlace [RNorm X R] [CopyInto X] [CopyInto Y] {k : ℕ} (f : X → Y → 
     (fxb w dst : Y) (s : SciLean.FinDiff.Stencil R k) (step : Option R) (fx : Option Y) :
     Y :=
   let nv : R := RNorm.rnorm v
-  if rle nv 0 || decide (k = 0) then 0
+  if decide (nv ≤ 0) || decide (k = 0) then 0
   else
     let h : R := jvpStep s step (RNorm.rnorm x) nv
     let (_, _, acc) := jvpTerms f x v s (jvpFx f x s fxb fx) h xs w dst

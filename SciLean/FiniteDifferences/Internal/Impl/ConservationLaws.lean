@@ -11,7 +11,7 @@ public import SciLean.LinearAlgebra.Internal.Impl.Scalar
 
 The `Impl` of `Limiter.phi`, `Flux.eval`, `ConservationLaw.globalSpeed` and `cflStep`, generic in
 `[RealModelOps R Rs]`. Each formula has the arithmetic and the grouping of the Theory definition
-of `Internal/Theory/ConservationLaws.lean` (`rmax`, `rmin`, `rabs` of
+of `Internal/Theory/ConservationLaws.lean` (`ROps.max`, `ROps.min`, `ROps.abs` of
 `LinearAlgebra/Internal/Impl/Scalar.lean` are `max`, `min`, `|·|` at `ℝ`), so that the Spec at
 `ℝ` is algebra.
 
@@ -39,7 +39,7 @@ periodic modulo `n`, Dirichlet by linear extrapolation, Neumann with the derivat
 namespace SciLean.Impl.FinDiff
 
 open NumLean SciLean.FinDiff
-open SciLean.Impl.LinearAlgebra (rle req rmax rmin rabs)
+open SciLean.Impl.LinearAlgebra (req)
 
 variable {R : Type} {Rs : Type} [RealModelOps R Rs]
 
@@ -48,10 +48,10 @@ variable {R : Type} {Rs : Type} [RealModelOps R Rs]
 `none` `0`. -/
 @[inline] def limiterPhi (lim : Limiter) (r : R) : R :=
   match lim with
-  | .minmod => rmax 0 (rmin r 1)
-  | .vanLeer => (r + rabs r) / (1 + rabs r)
-  | .superbee => rmax 0 (rmax (rmin (2 * r) 1) (rmin r 2))
-  | .mc => rmax 0 (rmin (rmin (2 * r) ((1 + r) / 2)) 2)
+  | .minmod => ROps.max 0 (ROps.min r 1)
+  | .vanLeer => (r + ROps.abs r) / (1 + ROps.abs r)
+  | .superbee => ROps.max 0 (ROps.max (ROps.min (2 * r) 1) (ROps.min r 2))
+  | .mc => ROps.max 0 (ROps.min (ROps.min (2 * r) ((1 + r) / 2)) 2)
   | .none => 0
 
 /-- The global speed `maxᵢ |f' uᵢ|` of the grid data `u`: one loop over the nodes with the
@@ -61,7 +61,7 @@ def globalSpeed {n : ℕ} (law : ConservationLaw R) (u : R^[n]) : R := Id.run do
   let mut acc : R := 0
   for_all_fast hi : i in 0...n do
     have hi' : i < n := (Std.Rco.mem_iff.mp hi).2
-    acc := rmax acc (rabs (law.speed (u.get ⟨i, hi'⟩)))
+    acc := ROps.max acc (ROps.abs (law.speed (u.get ⟨i, hi'⟩)))
   return acc
 
 /-- The Lax–Friedrichs flux of the law with the speed `s`: `(f a + f b) / 2 - s (b - a) / 2`. -/
@@ -74,13 +74,13 @@ argument `α` for `.globalLaxFriedrichs`, and `max |f' a| |f' b|` for `.rusanov`
   match flux with
   | .laxFriedrichs α' => laxFriedrichsFlux law α' a b
   | .globalLaxFriedrichs => laxFriedrichsFlux law α a b
-  | .rusanov => laxFriedrichsFlux law (rmax (rabs (law.speed a)) (rabs (law.speed b))) a b
+  | .rusanov => laxFriedrichsFlux law (ROps.max (ROps.abs (law.speed a)) (ROps.abs (law.speed b))) a b
 
 /-- The largest stable explicit step: `cfl · h / α` with `α = globalSpeed law u`, and `cfl · h`
 when `α` is `0` (the test is exact, `α ≥ 0`). -/
 def cflStep {n : ℕ} (law : ConservationLaw R) (u : R^[n]) (h cfl : R) : R :=
   let α := globalSpeed law u
-  if rle α 0 then cfl * h else cfl * h / α
+  if α ≤ 0 then cfl * h else cfl * h / α
 
 /-- The limited slope of the cell `b` with the neighbours `a` and `c`: `φ(r) (c - b)` with
 `r = (b - a) / (c - b)`, and `0` when `c - b` is `0` (exact test). -/

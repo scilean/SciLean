@@ -32,8 +32,6 @@ namespace SciLean.Spec.ODE
 
 open NumLean
 open SciLean.ODE (Result)
-open SciLean.Spec.LinearAlgebra (rle_real)
-open SciLean.Impl.LinearAlgebra (rle)
 
 section Hermite
 
@@ -138,7 +136,6 @@ theorem findStepLoop_spec (t : ℝ) :
     · simp only [h, ↓reduceIte]
       have hmid : (lo + hi) / 2 < ts.size := by omega
       rw [getD_eq_getElem! ts 0 hmid]
-      simp only [rle_real, decide_eq_true_eq]
       by_cases hc : d * ts[(lo + hi) / 2]! ≤ d * t
       · simp only [hc, ↓reduceIte]
         exact ih _ _ (by omega) (by omega) hn (Or.inr hc) hhi
@@ -157,9 +154,8 @@ theorem findStep_spec (hn : 2 ≤ ts.size) (hd : d = 1 ∨ d = -1)
   have h0 : 0 < ts.size := by omega
   have h1 : ts.size - 1 < ts.size := by omega
   have hlt := dir_lt' hts (show 0 < ts.size - 1 by omega) h1
-  have hdir : (if rle (ts.getD 0 0) (ts.getD (ts.size - 1) 0) then (1 : ℝ) else -1) = d := by
+  have hdir : (if ts.getD 0 0 ≤ ts.getD (ts.size - 1) 0 then (1 : ℝ) else -1) = d := by
     rw [getD_eq_getElem! ts 0 h0, getD_eq_getElem! ts 0 h1]
-    simp only [rle_real, decide_eq_true_eq]
     rcases hd with rfl | rfl
     · have : ts[0]! ≤ ts[ts.size - 1]! := by linarith
       simp [this]

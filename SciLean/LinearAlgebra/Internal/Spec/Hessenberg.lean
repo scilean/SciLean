@@ -16,7 +16,7 @@ The shared kernels are the Theory products, for every `τ`, `v` and `a` (no hypo
 * `mat_reflectCols : mat (reflectCols n k0 k1 h v τ a) = mat a * reflector τ (vecOn k0 k1 v)`.
 
 The scalar parts of `Hessenberg.step`: `subColumnSq_eq` (the below-pivot sum is `belowSq` of the
-column at the pivot `p = j + 1`), `step_beta` (`rlt` is `<` and `ROps.sqrt` is `Real.sqrt`, so `β`
+column at the pivot `p = j + 1`), `step_beta` (`ROps.sqrt` is `Real.sqrt`, so `β`
 is `houseBeta`), `vecOn_setVector` and `vecOn_setVector_eq_houseVec` (the vector written into the
 buffer `v` is `houseVec` on `[p, n)`), and `ent_setColumn` (the write of the exact column `j`). The
 `for_all_fast` loops are handled by `Spec.forAllIn'_rco_result` and
@@ -255,11 +255,11 @@ theorem subColumnSq_eq (j : ℕ) (hj : j + 1 < n) (a : ℝ^[n * n]) :
   · have h' : ¬(j + 2 ≤ (i : ℕ)) := fun h'' => h (Fin.lt_def.mpr (by simp only; omega))
     simp [h, h']
 
-/-- The `β` of `Hessenberg.step` at `ℝ` (`rlt` is `<`, `ROps.sqrt` is `Real.sqrt`) is `houseBeta`
+/-- The `β` of `Hessenberg.step` at `ℝ` (`ROps.sqrt` is `Real.sqrt`) is `houseBeta`
 of the column `x = a[:, j]` at the pivot `p = j + 1`, with `belowSq` for the Impl's `s`.
 Proof: routine (unfold `houseBeta`, `α * α = α ^ 2`; cf. `Spec.LinearAlgebra.QR.step_beta`). -/
 theorem step_beta (j : ℕ) (hj : j + 1 < n) (a : ℝ^[n * n]) :
-    (if decide (a.get (QR.flatIdx n n (j + 1) j hj (by omega)) < 0) = true then
+    (if a.get (QR.flatIdx n n (j + 1) j hj (by omega)) < 0 then
         ROps.sqrt (a.get (QR.flatIdx n n (j + 1) j hj (by omega)) *
             a.get (QR.flatIdx n n (j + 1) j hj (by omega)) +
           belowSq (fun i => mat a i ⟨j, by omega⟩) ⟨j + 1, hj⟩)
@@ -267,7 +267,7 @@ theorem step_beta (j : ℕ) (hj : j + 1 < n) (a : ℝ^[n * n]) :
             a.get (QR.flatIdx n n (j + 1) j hj (by omega)) +
           belowSq (fun i => mat a i ⟨j, by omega⟩) ⟨j + 1, hj⟩)) =
       houseBeta (fun i => mat a i ⟨j, by omega⟩) ⟨j + 1, hj⟩ := by
-  simp only [houseBeta, decide_eq_true_eq, sq]
+  simp only [houseBeta, sq]
   rfl
 
 /-- The vector `v` after `Hessenberg.setVector` (the buffer of the Householder vector), restricted
@@ -444,7 +444,7 @@ theorem mat_step (j : ℕ) (hj : j + 2 < n) (a q : ℝ^[n * n]) (v : ℝ^[n]) :
     simp [hs, h0]
   · rw [hessStep_of_ne _ _ _ _ h0]
     unfold Hessenberg.step
-    simp only [req_real, rlt_real, hs, h0, decide_false, Bool.false_eq_true, ↓reduceIte,
+    simp only [req_real, hs, h0, decide_false, Bool.false_eq_true, ↓reduceIte,
       step_beta]
     have hvv : vecOn (j + 1) n (Hessenberg.setVector n j hp
           (a.get (QR.flatIdx n n (j + 1) j hp (by omega)) -
