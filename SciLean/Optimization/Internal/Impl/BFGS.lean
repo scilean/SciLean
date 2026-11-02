@@ -10,9 +10,6 @@ public import SciLean.LinearAlgebra.Internal.Impl.LU
 The BFGS method with a dense inverse-Hessian approximation `H` (`O(n²)` memory), on the generic
 descent loop of `Impl/Descent.lean`. The direction is `d = -H g`; after an accepted step the memory
 is updated by `bfgsUpdate`.
-
--- GAP(N11): product-index access `H[(i, j)]` is slow at run time, so the rank-2 update indexes the
-flat row-major copy of `H` directly (`LU.flatIdx`), in place on the uniquely owned `H`.
 -/
 
 @[expose] public section
@@ -34,42 +31,38 @@ structure BFGSMem (R : Type) {Rs : Type} [RealModelOps R Rs] (I : Type) {nI : �
   /-- `true` until the first update has been applied. -/
   fresh : Bool
 
-/-- The matrix `c • 1`, with `1` the identity (a flat zero matrix with `c` on the diagonal). -/
-def scaledIdentity (c : R) : R^[I, I] :=
-  let a : R^[nI * nI] := Id.run do
-    let mut a : R^[nI * nI] := 0
-    for_all_fast hi : i in 0...nI do
-      have hi' : i < nI := (Std.Rco.mem_iff.mp hi).2
-      a := a.set (LU.flatIdx nI i i hi' hi') c
-    return a
-  a.reindex (J := I × I)
+/-- The matrix `c • 1`, with `1` the identity (a zero matrix with `c` on the diagonal). -/
+def scaledIdentity (c : R) : R^[I, I] := Id.run do
+  let mut a : R^[I, I] := 0
+  for_all_fast hi : i in 0...nI do
+    have hi' : i < nI := (Std.Rco.mem_iff.mp hi).2
+    let ii : I := fromFin ⟨i, hi'⟩
+    a := a.set (ii, ii) c
+  return a
 
 /-- The BFGS inverse update of `H` for `s`, `y` with `sy = ⟪s, y⟫ > 0`:
 `(1 - ρ s yᵀ) H (1 - ρ y sᵀ) + ρ s sᵀ` with `ρ = 1 / sy`, as the rank-2 update
-`H - ρ (s (H y)ᵀ + (H y) sᵀ) + (ρ + ρ² yᵀ H y) s sᵀ`, in `O(n²)` on the flat copy of `H` with
+`H - ρ (s (H y)ᵀ + (H y) sᵀ) + (ρ + ρ² yᵀ H y) s sᵀ`, in `O(n²)`, in place on the unique `H`, with
 `H y` computed once (entry `(i, j)` is symmetric in `i` and `j` bitwise, so a symmetric `H` stays
 symmetric). -/
 def bfgsRank2 (H : R^[I, I]) (s y : R^[I]) : R^[I, I] :=
   let ρ : R := 1 / Tensor.dot s y
   let hy : R^[I] := H *ᵥ y
   let κ : R := ρ + ρ * ρ * Tensor.dot y hy
-  let a : R^[nI * nI] := H.reindex (J := Fin (nI * nI))
-  let sf : R^[nI] := s.reindex (J := Fin nI)
-  let hf : R^[nI] := hy.reindex (J := Fin nI)
-  let a' : R^[nI * nI] := Id.run do
-    let mut a := a
+  Id.run do
+    let mut a := H
     for_all_fast hi : i in 0...nI do
       have hi' : i < nI := (Std.Rco.mem_iff.mp hi).2
-      let si : R := sf.get ⟨i, hi'⟩
-      let hi_ : R := hf.get ⟨i, hi'⟩
+      let ii : I := fromFin ⟨i, hi'⟩
+      let si : R := s[ii]
+      let hi_ : R := hy[ii]
       for_all_fast hj : j in 0...nI do
         have hj' : j < nI := (Std.Rco.mem_iff.mp hj).2
-        let sj : R := sf.get ⟨j, hj'⟩
-        let hj_ : R := hf.get ⟨j, hj'⟩
-        let aij : R := a.get (LU.flatIdx nI i j hi' hj')
-        a := a.set (LU.flatIdx nI i j hi' hj') (aij - ρ * (si * hj_ + hi_ * sj) + κ * si * sj)
+        let jj : I := fromFin ⟨j, hj'⟩
+        let sj : R := s[jj]
+        let hj_ : R := hy[jj]
+        a := a.set (ii, jj) (a[ii, jj] - ρ * (si * hj_ + hi_ * sj) + κ * si * sj)
     return a
-  a'.reindex (J := I × I)
 
 /-- The BFGS memory update after the accepted step `x → x'` with gradients `g → g'`
 (`s = x' - x`, `y = g' - g`, `sy = ⟪s, y⟫`). If `sy > 0` it applies `bfgsRank2`, after scaling `H`
