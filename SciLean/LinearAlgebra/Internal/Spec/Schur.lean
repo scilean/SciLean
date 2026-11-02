@@ -240,7 +240,7 @@ theorem lanv2_real (i : ℕ) (hi : i + 1 < n) (t q : ℝ^[n * n]) :
 Proof: routine (`LU.get_set_self`, `LU.get_set_of_ne`). -/
 theorem vec_set (v : ℝ^[n]) (j : Fin n) (x : ℝ) (i : Fin n) :
     vec (v.set j x) i = if i = j then x else vec v i := by
-  unfold vec
+  unfold QR.vec
   by_cases h : i = j
   · subst h; simp [LU.get_set_self]
   · simp [h, LU.get_set_of_ne _ _ (Ne.symm h)]

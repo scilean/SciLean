@@ -28,10 +28,12 @@ public import Mathlib.LinearAlgebra.Matrix.Symmetric
 /-!
 # Linear algebra: Eigen, specification
 
-All statements are at `R := ℝ`, except where a statement says otherwise. Matrices go through
-`(Tensor.matrixEquiv (K := ℝ) A).submatrix fromFin fromFin`, which reads a `ℝ^[I, J]` as a
-`Matrix (Fin nI) (Fin nJ) ℝ` (the Theory is on `Fin`, and triangularity needs its order), vectors
-through `Tensor.linearEquivFun (K := ℝ) x ∘ fromFin`, and through Mathlib's predicates.
+All statements are at `R := ℝ`, except where a statement says otherwise. Matrices are read as
+`Tensor.matrixEquiv (K := ℝ) A : Matrix I J ℝ`, vectors as `Tensor.linearEquivFun (K := ℝ) x`. The
+order-dependent notions of the Theory (`IsUpperHessenberg`, `IsQuasiUpperTriangular`, `IsSVD`,
+`svdTruncate`, the order of the singular values) are defined at `Fin`, so they read
+`(Tensor.matrixEquiv (K := ℝ) A).submatrix fromFin fromFin` and `… ∘ fromFin`. The lemmas that move
+between the readings are in `Internal/Spec/FinCoords.lean`.
 
 Each statement delegates to `LinearAlgebra/Internal/Spec` or `LinearAlgebra/Internal/Theory`.
 -/
@@ -71,7 +73,8 @@ theorem schur_theorem {n : ℕ} (A : Matrix (Fin n) (Fin n) ℂ) :
   Theory.LinearAlgebra.Schur.schur_theorem A
 
 /-- Schur's theorem, real form: every real square matrix is orthogonally similar to a
-quasi-upper-triangular matrix, `A = Q T Qᵀ` (`IsQuasiUpperTriangular`, `Internal/Theory/Schur.lean`).
+quasi-upper-triangular matrix, `A = Q T Qᵀ` (`IsQuasiUpperTriangular`,
+`Internal/Theory/Schur.lean`).
 Proof: hard (induction on `n` as `schur_theorem`, splitting off a real invariant subspace of
 dimension `1` (a real eigenvalue and eigenvector) or `2` (for a nonreal eigenvalue with
 eigenvector `u + i v`, the span of `u` and `v`), so that the diagonal blocks are `1 × 1` or
@@ -87,16 +90,17 @@ Proof: routine (`Spec.LinearAlgebra.hessenberg_spec`: the Impl column loop is th
 `Theory.LinearAlgebra.Hessenberg.hessLoop`, whose invariant gives `A = Q H Qᵀ` with `Q = P₀ ⋯ Pₙ₋₃`
 orthogonal (each `Pⱼ` symmetric, `Pⱼ Pⱼ = 1`, `houseTau_orth`) and the zeros of the finished
 columns kept, since `Pⱼ` fixes `e_c` for `c ≤ j` and acts on rows `> j` only; `hessLoop_final`). -/
-theorem hessenberg_spec (A : ℝ^[I, I]) :
-    (Tensor.matrixEquiv (K := ℝ) (hessenberg A).q).submatrix fromFin fromFin ∈
-        Matrix.orthogonalGroup (Fin nI) ℝ ∧
+theorem hessenberg_spec [DecidableEq I] (A : ℝ^[I, I]) :
+    Tensor.matrixEquiv (K := ℝ) (hessenberg A).q ∈ Matrix.orthogonalGroup I ℝ ∧
       IsUpperHessenberg ((Tensor.matrixEquiv (K := ℝ) (hessenberg A).h).submatrix fromFin fromFin) ∧
-      (Tensor.matrixEquiv (K := ℝ) A).submatrix fromFin fromFin =
-        (Tensor.matrixEquiv (K := ℝ) (hessenberg A).q).submatrix fromFin fromFin *
-          (Tensor.matrixEquiv (K := ℝ) (hessenberg A).h).submatrix fromFin fromFin *
-          Matrix.transpose
-              ((Tensor.matrixEquiv (K := ℝ) (hessenberg A).q).submatrix fromFin fromFin) :=
-  Spec.LinearAlgebra.hessenberg_spec A
+      Tensor.matrixEquiv (K := ℝ) A =
+        Tensor.matrixEquiv (K := ℝ) (hessenberg A).q * Tensor.matrixEquiv (K := ℝ) (hessenberg A).h
+          *
+          Matrix.transpose (Tensor.matrixEquiv (K := ℝ) (hessenberg A).q) := by
+  obtain ⟨hq, hh, heq⟩ := Spec.LinearAlgebra.hessenberg_spec A
+  exact ⟨(Spec.LinearAlgebra.mem_orthogonalGroup_submatrix_iff _).1 hq, hh,
+    Spec.LinearAlgebra.submatrix_fromFin_inj.1
+      (heq.trans (Spec.LinearAlgebra.submatrix_fromFin_mul_mul_transpose _ _ _).symm)⟩
 
 /-- What `schur` computes, for every status: `Q` is orthogonal, `T` is upper Hessenberg, and the
 deflated part `E = Qᵀ A Q - T` is small in the Frobenius norm,
@@ -111,19 +115,27 @@ which keeps `‖·‖_F`; a deflation of an entry `ε` adds `ε` to `E` and remo
 `|ε| ≤ tol (|tᵢᵢ| + |tᵢ₊₁ᵢ₊₁|) ≤ √2 tol ‖A‖_F`; a subdiagonal position deflates a nonzero entry at
 most once, so `‖E‖_F ≤ ∑ |ε| ≤ (n - 1) √2 tol ‖A‖_F`. On `converged` every block is finished
 and the `2 × 2` blocks are separated by zero subdiagonal entries). -/
-theorem schur_spec (A : ℝ^[I, I]) (cfg : Config ℝ) (s : Schur ℝ I) (hs : schur A cfg = s) :
-    (Tensor.matrixEquiv (K := ℝ) s.q).submatrix fromFin fromFin ∈ Matrix.orthogonalGroup (Fin nI)
-        ℝ ∧
+theorem schur_spec [DecidableEq I] (A : ℝ^[I, I]) (cfg : Config ℝ) (s : Schur ℝ I)
+    (hs : schur A cfg = s) :
+    Tensor.matrixEquiv (K := ℝ) s.q ∈ Matrix.orthogonalGroup I ℝ ∧
       IsUpperHessenberg ((Tensor.matrixEquiv (K := ℝ) s.t).submatrix fromFin fromFin) ∧
-      (∑ i, ∑ j, (Matrix.transpose ((Tensor.matrixEquiv (K := ℝ) s.q).submatrix fromFin fromFin) *
-            (Tensor.matrixEquiv (K := ℝ) A).submatrix fromFin fromFin *
-                (Tensor.matrixEquiv (K := ℝ) s.q).submatrix fromFin fromFin -
-          (Tensor.matrixEquiv (K := ℝ) s.t).submatrix fromFin fromFin) i j ^ 2 ≤
-        2 * (nI : ℝ) ^ 2 * cfg.tol ^ 2 * ∑ i, ∑ j,
-            (Tensor.matrixEquiv (K := ℝ) A).submatrix fromFin fromFin i j ^ 2) ∧
+      (∑ i, ∑ j, (Matrix.transpose (Tensor.matrixEquiv (K := ℝ) s.q) *
+            Tensor.matrixEquiv (K := ℝ) A * Tensor.matrixEquiv (K := ℝ) s.q -
+          Tensor.matrixEquiv (K := ℝ) s.t) i j ^ 2 ≤
+        2 * (nI : ℝ) ^ 2 * cfg.tol ^ 2 * ∑ i, ∑ j, Tensor.matrixEquiv (K := ℝ) A i j ^ 2) ∧
       (s.status = .converged →
           IsQuasiUpperTriangular ((Tensor.matrixEquiv (K := ℝ) s.t).submatrix fromFin fromFin)) :=
-  Spec.LinearAlgebra.schur_spec A cfg s hs
+            by
+  obtain ⟨hq, hh, hE, ht⟩ := Spec.LinearAlgebra.schur_spec A cfg s hs
+  refine ⟨(Spec.LinearAlgebra.mem_orthogonalGroup_submatrix_iff _).1 hq, hh, ?_, ht⟩
+  have hsum : ∀ M : Matrix I I ℝ,
+      ∑ i, ∑ j, M.submatrix fromFin fromFin i j ^ 2 = ∑ i, ∑ j, M i j ^ 2 := fun M => by
+    simp only [Matrix.submatrix_apply]
+    rw [IndexType.sum_fromFin fun i : I => ∑ j : Fin nI, M i (fromFin j) ^ 2]
+    exact Finset.sum_congr rfl fun i _ => IndexType.sum_fromFin fun j : I => M i j ^ 2
+  rw [← hsum (Tensor.matrixEquiv (K := ℝ) A), ← hsum (_ - _)]
+  rw [Spec.LinearAlgebra.submatrix_fromFin_transpose_mul_mul_sub]
+  exact hE
 
 /-- Without inexact deflation (`cfg.tol ≤ 0`, e.g. the default `0`), `schur` is an exact
 orthogonal similarity for every status: `A = Q T Qᵀ`. With `cfg.tol > 0` this is false in
@@ -132,11 +144,12 @@ Proof: routine (`Spec.LinearAlgebra.schur_spec_exact`: with `cfg.tol ≤ 0` only
 deflate, so `E = 0` in the invariant of `schur_spec`; then `Q` orthogonal gives `A = Q T Qᵀ`). -/
 theorem schur_spec_exact (A : ℝ^[I, I]) (cfg : Config ℝ) (s : Schur ℝ I) (hs : schur A cfg = s)
     (htol : cfg.tol ≤ 0) :
-    (Tensor.matrixEquiv (K := ℝ) A).submatrix fromFin fromFin =
-      (Tensor.matrixEquiv (K := ℝ) s.q).submatrix fromFin fromFin *
-          (Tensor.matrixEquiv (K := ℝ) s.t).submatrix fromFin fromFin *
-        Matrix.transpose ((Tensor.matrixEquiv (K := ℝ) s.q).submatrix fromFin fromFin) :=
-  Spec.LinearAlgebra.schur_spec_exact A cfg s hs htol
+    Tensor.matrixEquiv (K := ℝ) A =
+      Tensor.matrixEquiv (K := ℝ) s.q * Tensor.matrixEquiv (K := ℝ) s.t *
+        Matrix.transpose (Tensor.matrixEquiv (K := ℝ) s.q) :=
+  Spec.LinearAlgebra.submatrix_fromFin_inj.1 ((Spec.LinearAlgebra.schur_spec_exact A cfg s hs
+    htol).trans
+    (Spec.LinearAlgebra.submatrix_fromFin_mul_mul_transpose _ _ _).symm)
 
 /-- The eigenvalues read by `Schur.eigenvalues` are those of `A` with multiplicity: with
 `cfg.tol ≤ 0` and `converged`, the characteristic polynomial of `A`, mapped to `ℂ`, is
@@ -147,17 +160,23 @@ Proof: routine (`Spec.LinearAlgebra.schur_eigenvalues`: `A = Q T Qᵀ` by `schur
 it is the product over the diagonal blocks by `Matrix.BlockTriangular.charpoly`; a `2 × 2` block
 `[[a, b], [c, d]]` has `X² - (a + d) X + (a d - b c) = (X - λ) (X - λ̄)` over `ℂ` with `λ` read as
 in `Schur.eigenvalues`, `Theory.LinearAlgebra.Schur.charpoly_map_eq_prod_blockEigs`). -/
-theorem schur_eigenvalues (A : ℝ^[I, I]) (cfg : Config ℝ) (s : Schur ℝ I) (hs : schur A cfg = s)
-    (htol : cfg.tol ≤ 0) (hc : s.status = .converged) :
-    ((Tensor.matrixEquiv (K := ℝ) A).submatrix fromFin fromFin).charpoly.map (algebraMap ℝ ℂ) =
-      ∏ i, (Polynomial.X -
-          Polynomial.C (⟨Tensor.linearEquivFun (K := ℝ) s.eigenvalues.1 (fromFin i),
-        Tensor.linearEquivFun (K := ℝ) s.eigenvalues.2 (fromFin i)⟩ : ℂ)) :=
-  Spec.LinearAlgebra.schur_eigenvalues A cfg s hs htol hc
+theorem schur_eigenvalues [DecidableEq I] (A : ℝ^[I, I]) (cfg : Config ℝ) (s : Schur ℝ I)
+    (hs : schur A cfg = s) (htol : cfg.tol ≤ 0) (hc : s.status = .converged) :
+    (Tensor.matrixEquiv (K := ℝ) A).charpoly.map (algebraMap ℝ ℂ) =
+      ∏ i : I, (Polynomial.X -
+          Polynomial.C (⟨Tensor.linearEquivFun (K := ℝ) s.eigenvalues.1 i,
+        Tensor.linearEquivFun (K := ℝ) s.eigenvalues.2 i⟩ : ℂ)) := by
+  have h := Spec.LinearAlgebra.schur_eigenvalues A cfg s hs htol hc
+  have hc' := Matrix.charpoly_reindex (IndexType.equivFin (I := I)) (Tensor.matrixEquiv (K := ℝ) A)
+  rw [Matrix.reindex_apply] at hc'
+  rw [← hc']
+  refine Eq.trans (by rfl) (h.trans ?_)
+  exact Fintype.prod_equiv (IndexType.equivFin (I := I)).symm _ _ fun _ => rfl
 
 /-! ### Singular value decomposition, Eckart–Young and minimum-norm least squares
 
-`IsSVD A U σ V` (`Internal/Theory/SVD.lean`) is a thin SVD `A = U diag σ Vᵀ` in which only the columns of
+`IsSVD A U σ V` (`Internal/Theory/SVD.lean`) is a thin SVD `A = U diag σ Vᵀ` in which only the
+columns of
 `U` with `σᵢ > 0` are constrained (orthonormal), so that it covers rank-deficient and wide `A`.
 One-sided Jacobi keeps `A = U Σ Vᵀ` exactly at `ℝ` for every status and every `cfg.tol`; what
 the tolerance relaxes is the orthogonality of `U`, so the exact `IsSVD` and everything that
@@ -175,31 +194,54 @@ Proof: routine (`Spec.LinearAlgebra.svd_spec`: the Impl is the Theory recurrence
 orthogonal, since every rotation is orthogonal and applied to both; the final permutation keeps
 it; `σⱼ uⱼ = wⱼ` in both cases of `uⱼ`; on `converged` every pair passes the stopping test at the
 final `W`, and `uᵢᵀ uⱼ = wᵢᵀ wⱼ / (σᵢ σⱼ)`, `Theory.LinearAlgebra.SVD.svdT_spec`). -/
-theorem svd_spec (A : ℝ^[I, J]) (cfg : Config ℝ) (s : SVD ℝ I J) (hs : svd A cfg = s) :
-    (Tensor.matrixEquiv (K := ℝ) s.v).submatrix fromFin fromFin ∈ Matrix.orthogonalGroup (Fin nJ)
-        ℝ ∧
-      (Tensor.matrixEquiv (K := ℝ) A).submatrix fromFin fromFin =
-        (Tensor.matrixEquiv (K := ℝ) s.u).submatrix fromFin fromFin *
-            Matrix.diagonal (Tensor.linearEquivFun (K := ℝ) s.sigma ∘ fromFin) *
-          Matrix.transpose ((Tensor.matrixEquiv (K := ℝ) s.v).submatrix fromFin fromFin) ∧
-      (∀ j, 0 ≤ Tensor.linearEquivFun (K := ℝ) s.sigma (fromFin j)) ∧
+theorem svd_spec [DecidableEq J] (A : ℝ^[I, J]) (cfg : Config ℝ) (s : SVD ℝ I J)
+    (hs : svd A cfg = s) :
+    Tensor.matrixEquiv (K := ℝ) s.v ∈ Matrix.orthogonalGroup J ℝ ∧
+      Tensor.matrixEquiv (K := ℝ) A =
+        Tensor.matrixEquiv (K := ℝ) s.u * Matrix.diagonal (Tensor.linearEquivFun (K := ℝ) s.sigma) *
+          Matrix.transpose (Tensor.matrixEquiv (K := ℝ) s.v) ∧
+      (∀ j, 0 ≤ Tensor.linearEquivFun (K := ℝ) s.sigma j) ∧
       Antitone (Tensor.linearEquivFun (K := ℝ) s.sigma ∘ fromFin) ∧
-      (∀ j, Tensor.linearEquivFun (K := ℝ) s.sigma (fromFin j) = 0 →
-        ∀ i, (Tensor.matrixEquiv (K := ℝ) s.u).submatrix fromFin fromFin i j = 0) ∧
-      (∀ j, 0 < Tensor.linearEquivFun (K := ℝ) s.sigma (fromFin j) →
-        (Matrix.transpose ((Tensor.matrixEquiv (K := ℝ) s.u).submatrix fromFin fromFin) *
-            (Tensor.matrixEquiv (K := ℝ) s.u).submatrix fromFin fromFin)
+      (∀ j, Tensor.linearEquivFun (K := ℝ) s.sigma j = 0 →
+        ∀ i, Tensor.matrixEquiv (K := ℝ) s.u i j = 0) ∧
+      (∀ j, 0 < Tensor.linearEquivFun (K := ℝ) s.sigma j →
+        (Matrix.transpose (Tensor.matrixEquiv (K := ℝ) s.u) * Tensor.matrixEquiv (K := ℝ) s.u)
           j j = 1) ∧
       (s.status = .converged → ∀ i j, i ≠ j →
-        |(Matrix.transpose ((Tensor.matrixEquiv (K := ℝ) s.u).submatrix fromFin fromFin) *
-            (Tensor.matrixEquiv (K := ℝ) s.u).submatrix fromFin fromFin)
+        |(Matrix.transpose (Tensor.matrixEquiv (K := ℝ) s.u) * Tensor.matrixEquiv (K := ℝ) s.u)
           i j| ≤ max cfg.tol 0) ∧
       (s.status = .converged → cfg.tol ≤ 0 →
         IsSVD ((Tensor.matrixEquiv (K := ℝ) A).submatrix fromFin fromFin)
             ((Tensor.matrixEquiv (K := ℝ) s.u).submatrix fromFin fromFin)
-          (Tensor.linearEquivFun (K := ℝ) s.sigma ∘
-              fromFin) ((Tensor.matrixEquiv (K := ℝ) s.v).submatrix fromFin fromFin)) :=
-  Spec.LinearAlgebra.svd_spec A cfg s hs
+          (Tensor.linearEquivFun (K := ℝ) s.sigma ∘ fromFin)
+            ((Tensor.matrixEquiv (K := ℝ) s.v).submatrix fromFin fromFin)) := by
+  obtain ⟨hv, hA, h0, hanti, hz, hu, hoff, hsvd⟩ := Spec.LinearAlgebra.svd_spec A cfg s hs
+  have hdiag : Matrix.diagonal (Tensor.linearEquivFun (K := ℝ) s.sigma ∘ fromFin) =
+      (Matrix.diagonal (Tensor.linearEquivFun (K := ℝ) s.sigma)).submatrix fromFin fromFin := by
+    ext i j
+    by_cases hij : i = j
+    · subst hij
+      simp
+    · have : (fromFin i : J) ≠ fromFin j := fun h => hij ((IndexType.equivFin (I :=
+      J)).symm.injective h)
+      simp [hij, this]
+  have huu : ∀ i j : J, (Matrix.transpose (Tensor.matrixEquiv (K := ℝ) s.u) *
+      Tensor.matrixEquiv (K := ℝ) s.u) i j = (Matrix.transpose
+        ((Tensor.matrixEquiv (K := ℝ) s.u).submatrix fromFin fromFin) *
+        (Tensor.matrixEquiv (K := ℝ) s.u).submatrix fromFin fromFin) (toFin i) (toFin j) := by
+    intro i j
+    rw [Matrix.transpose_submatrix, ← Spec.LinearAlgebra.submatrix_fromFin_mul]
+    simp
+  refine ⟨(Spec.LinearAlgebra.mem_orthogonalGroup_submatrix_iff _).1 hv, ?_,
+    fun j => by simpa using h0 (toFin j), hanti,
+    fun j hj i => by simpa using hz (toFin j) (by simpa using hj) (toFin i),
+    fun j hj => by rw [huu]; exact hu (toFin j) (by simpa using hj),
+    fun hc i j hij => by
+      rw [huu]
+      exact hoff hc (toFin i) (toFin j) fun h => hij ((IndexType.equivFin (I := J)).injective h),
+    hsvd⟩
+  refine Spec.LinearAlgebra.submatrix_fromFin_inj.1 (hA.trans ?_)
+  rw [Spec.LinearAlgebra.submatrix_fromFin_mul_mul_transpose, hdiag]
 
 /-- The diagonal of an `IsSVD` is unique: it is the sequence of singular values of `A` as a
 linear map between Euclidean spaces (Mathlib's `LinearMap.singularValues`, the square roots of
@@ -247,8 +289,10 @@ theorem SVD.truncate_spec (s : SVD ℝ I J) (k : ℕ) :
         svdTruncate ((Tensor.matrixEquiv (K := ℝ) s.u).submatrix fromFin fromFin)
             (Tensor.linearEquivFun (K := ℝ) s.sigma ∘ fromFin)
           ((Tensor.matrixEquiv (K := ℝ) s.v).submatrix fromFin fromFin) k ∧
-      ((Tensor.matrixEquiv (K := ℝ) (SVD.truncate s k)).submatrix fromFin fromFin).rank ≤ k :=
-  Spec.LinearAlgebra.SVD.truncate_spec s k
+      (Tensor.matrixEquiv (K := ℝ) (SVD.truncate s k)).rank ≤ k := by
+  obtain ⟨h, hr⟩ := Spec.LinearAlgebra.SVD.truncate_spec s k
+  exact ⟨h, le_of_eq_of_le (Matrix.rank_submatrix _ (IndexType.equivFin (I := I)).symm
+    (IndexType.equivFin (I := J)).symm).symm hr⟩
 
 open scoped Matrix.Norms.L2Operator in
 /-- Eckart–Young for `svd`: on `converged` with `cfg.tol ≤ 0`, `SVD.truncate s k` is a best

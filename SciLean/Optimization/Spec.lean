@@ -148,14 +148,15 @@ end Krylov
 set_option linter.unusedVariables false in
 /-- The Newton direction solves the Newton system. Proof: unfold the loop; the LU solve satisfies
 `A *ᵥ (solve A b) = b` for invertible `A`. -/
-theorem minimizeNewton_step (fgh : ℝ^[I] → ℝ × ℝ^[I] × ℝ^[I, I]) (x0 : ℝ^[I])
-    (cfg : Config ℝ) (hinv : ∀ x,
-        IsUnit ((Tensor.matrixEquiv (K := ℝ) (fgh x).2.2).submatrix fromFin fromFin)) :
+theorem minimizeNewton_step [DecidableEq I] (fgh : ℝ^[I] → ℝ × ℝ^[I] × ℝ^[I, I]) (x0 : ℝ^[I])
+    (cfg : Config ℝ) (hinv : ∀ x, IsUnit (Tensor.matrixEquiv (K := ℝ) (fgh x).2.2)) :
     ∃ xs : ℕ → ℝ^[I], ∃ αs : ℕ → ℝ, xs 0 = x0 ∧
       (∀ k < (minimizeNewton fgh x0 (.fixed 1) cfg).iterations,
         (fgh (xs k)).2.2 *ᵥ (xs (k + 1) - xs k) = -(fgh (xs k)).2.1) ∧
-      (minimizeNewton fgh x0 (.fixed 1) cfg).x = xs (minimizeNewton fgh x0 (.fixed 1) cfg).iterations :=
-    Spec.Optim.minimizeNewton_step fgh x0 cfg hinv
+      (minimizeNewton fgh x0 (.fixed 1) cfg).x = xs (minimizeNewton fgh x0 (.fixed 1)
+        cfg).iterations :=
+    Spec.Optim.minimizeNewton_step fgh x0 cfg fun x =>
+      (Spec.LinearAlgebra.isUnit_submatrix_fromFin_iff _).2 (hinv x)
 
 /-- Golden-section search on a strictly unimodal function: the minimizer stays in the bracket,
 which shrinks by `1/φ` per iteration, so the result is within

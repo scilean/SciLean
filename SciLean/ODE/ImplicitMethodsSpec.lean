@@ -111,7 +111,7 @@ the new point `res.x` at `res.t = t + h` is a θ step: `IsThetaStep M θ f t h x
 Proof: routine (the second Newton increment is `0`, which passes the rounding test of the
 iteration, so the stage is the solution of the linear stage equation; `LU.solve` is exact at `ℝ`;
 stiff accuracy gives `x₁ = x + z₁`). -/
-theorem stepImplicit_theta_linear (Amat Mmat : ℝ^[I, I]) (Af : ℝ^[nI, nI])
+theorem stepImplicit_theta_linear [DecidableEq I] (Amat Mmat : ℝ^[I, I]) (Af : ℝ^[nI, nI])
     (hAf : ∀ v : ℝ^[I], (Tensor.ofVector (HasFlatRepr.toVector (Ks := Array ℝ) (Amat *ᵥ v)) :
       ℝ^[nI]) = Af *ᵥ (Tensor.ofVector (HasFlatRepr.toVector (Ks := Array ℝ) v) : ℝ^[nI]))
     (g : ℝ → ℝ^[I]) (θ t h eta : ℝ)
@@ -119,8 +119,7 @@ theorem stepImplicit_theta_linear (Amat Mmat : ℝ^[I, I]) (Af : ℝ^[nI, nI])
     (hf : ∀ t x, f t x = Amat *ᵥ x + g t) (M : ℝ^[I] →L[ℝ] ℝ^[I]) (hM : ∀ v, M v = Mmat *ᵥ v)
     (mass : ℝ^[I] → ℝ^[I] → ℝ^[I]) (hmass : ∀ v dst, mass v dst = M v)
     (hθ : θ ≠ 0) (hk : 2 ≤ cfg.kmax)
-    (hW : IsUnit ((Tensor.matrixEquiv (K := ℝ) Mmat).submatrix fromFin fromFin -
-        (h * θ) • (Tensor.matrixEquiv (K := ℝ) Amat).submatrix fromFin fromFin)) :
+    (hW : IsUnit (Tensor.matrixEquiv (K := ℝ) Mmat - (h * θ) • Tensor.matrixEquiv (K := ℝ) Amat)) :
     let res := (stepImplicit f t h x (.theta θ) (StageSolver.dense (fun _ _ => Af) mass) cfg eta).1
     res.status = .success ∧ res.t = t + h ∧ IsThetaStep M θ f t h x res.x := by
   sorry

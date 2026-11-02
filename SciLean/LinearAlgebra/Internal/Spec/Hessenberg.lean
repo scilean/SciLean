@@ -301,20 +301,21 @@ theorem vecOn_setVector (j : ℕ) (hj : j + 1 < n) (d : ℝ) (a : ℝ^[n * n]) (
     by_cases hk : (k : ℕ) = j + 1
     · have hk' : k = ⟨j + 1, hj⟩ := Fin.ext hk
       subst hk'
-      simp [vec, LU.get_set_self]
+      simp [QR.vec, LU.get_set_self]
     · have hk' : (⟨j + 1, hj⟩ : Fin n) ≠ k := fun e => hk (by rw [← e])
-      simp [vec, LU.get_set_of_ne _ _ hk', hk, show ¬(j + 1 < (k : ℕ) ∧ (k : ℕ) < j + 2) by omega]
+      simp [QR.vec, LU.get_set_of_ne _ _ hk', hk, show ¬(j + 1 < (k : ℕ) ∧ (k : ℕ) < j + 2) by
+        omega]
   · intro i₀ hi₀ s hs k
     have h1 : j + 2 ≤ i₀ := (Std.Rco.mem_iff.mp hi₀).1
     have h2 : i₀ < n := (Std.Rco.mem_iff.mp hi₀).2
     by_cases hk : (k : ℕ) = i₀
     · have hk' : k = ⟨i₀, h2⟩ := Fin.ext hk
       subst hk'
-      simp only [vec, LU.id_pure, LU.get_set_self, get_flatIdx]
+      simp only [QR.vec, LU.id_pure, LU.get_set_self, get_flatIdx]
       simp [show i₀ ≠ j + 1 by omega, show j + 1 < i₀ by omega]
     · have hk' : (⟨i₀, h2⟩ : Fin n) ≠ k := fun e => hk (by rw [← e])
       have := hs k
-      simp only [vec, LU.id_pure, LU.get_set_of_ne _ _ hk'] at this ⊢
+      simp only [QR.vec, LU.id_pure, LU.get_set_of_ne _ _ hk'] at this ⊢
       rw [this]
       have e : (j + 1 < (k : ℕ) ∧ (k : ℕ) < i₀ + 1) ↔ (j + 1 < (k : ℕ) ∧ (k : ℕ) < i₀) := by
         omega
