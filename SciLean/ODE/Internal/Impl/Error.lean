@@ -52,7 +52,7 @@ docstring is the contract. With an embedded solution (`bHat` of the tableau) it 
 def stepError (method : Method R) (f : R → X → X) (t h : R) (x : X) : X :=
   match method.tableau.bHat with
   | some bHat =>
-    letI : CopyInto X := copyByValue
+    letI : CopyInto X := CopyInto.byValue X
     stepErrorEmbedded method.tableau bHat (fun t x _ => f t x) t h x
   | none => stepErrorDoubling method f t h x
 

@@ -384,7 +384,7 @@ end NewtonKrylovCalls
 `newtonKrylov_fx`, `_residualNorm`, `_converged` and `_residual_le` are stated at a general `X` with
 the library's mixins and `RNorm.rnorm`; `_first_step` and `_local_convergence` at the Krylov recipe
 (`[NormedAddCommGroup X] [NormedSpace ℝ X] [Inner ℝ X] [AdjointSpace ℝ X] [Axpy ℝ X]
-[LawfulAxpy ℝ X]`, `[CopyInto X] [LawfulCopyInto X]`, the norm `norm₂ ℝ`) with the agreement
+[LawfulAxpy ℝ X]`, `[CopyInto X]`, the norm `norm₂ ℝ`) with the agreement
 instance argument `[LawfulRNormInner ℝ X]` (`rnorm v = norm₂ ℝ v`), found by instance at `ℝ^[I]`,
 `ℝ^[I, J]` and `ℝ^[I] × ℝ^[J]`. At `ℝ^[I]`, `rnorm = ‖·‖ = norm₂` (`rnorm_eq_norm_tensor`,
 `norm₂_eq_norm`) and `Module.finrank ℝ (ℝ^[I]) = nI` (`finrank_tensor_real`), so the former

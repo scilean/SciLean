@@ -317,7 +317,7 @@ and `noEvent`, with the end point pushed. Proof: routine (`solveWith_of_ne`). -/
 theorem solve_of_ne (f : R → X → X) (t0 t1 : R) (x0 : X) (method : Method R)
     (cfg : Config R) (errNorm : ErrorNorm R X) (h : ¬ req t0 t1 = true) :
     Impl.ODE.solve f t0 t1 x0 method cfg errNorm =
-      letI : CopyInto X := Impl.ODE.copyByValue
+      letI : CopyInto X := CopyInto.byValue X
       let e := Impl.ODE.adaptiveSolve (fun t x _ => f t x) t0 t1 x0 method cfg errNorm
         (Impl.ODE.fixedStore f (Impl.ODE.firstStageIsDerivative method.tableau))
         ((#[], #[], #[]) : Array R × Array X × Array X) Impl.ODE.noEvent ()
@@ -326,7 +326,7 @@ theorem solve_of_ne (f : R → X → X) (t0 t1 : R) (x0 : X) (method : Method R)
         if hs : 0 < method.stages then (if e.fresh then e.ks[0] else f r.t r.x) else f r.t r.x
       { t := r.t, x := r.x, ts := e.acc.1.push r.t, xs := e.acc.2.1.push r.x,
         dxs := e.acc.2.2.push dx, status := r.status, steps := r.steps, evals := r.evals } :=
-  solveWith_of_ne (ci := Impl.ODE.copyByValue) f t0 t1 x0 method cfg errNorm _ () h
+  solveWith_of_ne (ci := CopyInto.byValue X) f t0 t1 x0 method cfg errNorm _ () h
 
 /-- `Impl.ODE.solve` for `t0 = t1` (`req t0 t1` true): the one-point arrays. Proof: routine
 (`solveWith_of_eq`). -/
@@ -335,7 +335,7 @@ theorem solve_of_eq (f : R → X → X) (t0 t1 : R) (x0 : X) (method : Method R)
     Impl.ODE.solve f t0 t1 x0 method cfg errNorm =
       { t := t0, x := x0, ts := #[t0], xs := #[x0], dxs := #[f t0 x0], status := .success,
         steps := 0, evals := 0 } :=
-  solveWith_of_eq (ci := Impl.ODE.copyByValue) f t0 t1 x0 method cfg errNorm _ () h
+  solveWith_of_eq (ci := CopyInto.byValue X) f t0 t1 x0 method cfg errNorm _ () h
 
 /-- `Impl.ODE.solveFinalInPlace` for `t0 ≠ t1` is the result of `adaptiveSolve` with the unit
 observer and `noEvent`. Proof: routine (`solveFinalInPlaceWith_of_ne`). -/
@@ -357,9 +357,9 @@ theorem solveFinalInPlace_of_eq [ci : CopyInto X] (f : R → X → X → X) (t0 
 /-- The final-state adaptive solver is the storing one without its arrays: all five fields agree
 (`evals` counts only the calls the integration needs, not the calls for `dxs`). The observer of
 the loop does not influence the result, and the two solvers copy differently (the in-place one with
-the `CopyInto` of the state, the pure one by value), which is the same copy by `LawfulCopyInto`.
+the `CopyInto` of the state, the pure one by value), which is the same copy by `copyInto_ext`.
 Proof: routine (`adaptiveSolve_record`, `copyInto_ext`; the other fields by unfolding). -/
-theorem solveFinal_eq [ci : CopyInto X] [LawfulCopyInto X] (f : R → X → X) (t0 t1 : R) (x0 : X)
+theorem solveFinal_eq [ci : CopyInto X] (f : R → X → X) (t0 t1 : R) (x0 : X)
     (method : Method R) (cfg : Config R) (errNorm : ErrorNorm R X) :
     Impl.ODE.solveFinalInPlace (fun t x _ => f t x) t0 t1 x0 method cfg errNorm =
       (Impl.ODE.solve f t0 t1 x0 method cfg errNorm).final := by
@@ -367,8 +367,8 @@ theorem solveFinal_eq [ci : CopyInto X] [LawfulCopyInto X] (f : R → X → X) (
   · rw [solveFinalInPlace_of_eq _ _ _ _ _ _ _ h, solve_of_eq _ _ _ _ _ _ _ h]
     rfl
   · rw [solveFinalInPlace_of_ne _ _ _ _ _ _ _ h, solve_of_ne _ _ _ _ _ _ _ h]
-    have e : (Impl.ODE.copyByValue : CopyInto X) = ci :=
-      copyInto_ext _ _ (copyByValue_lawful X) inferInstance
+    have e : CopyInto.byValue X = ci :=
+      copyInto_ext _ _
     rw [e]
     exact (adaptiveSolve_record (fun t x _ => f t x) t0 t1 x0 method cfg errNorm _ _ _ _ _ _).1
 
@@ -384,7 +384,7 @@ theorem solve_sizes (f : R → X → X) (t0 t1 : R) (x0 : X) (method : Method R)
   · rw [solve_of_eq _ _ _ _ _ _ _ h]
     simp
   · rw [solve_of_ne _ _ _ _ _ _ _ h]
-    have key := adaptiveSolve_inv (ci := Impl.ODE.copyByValue) (fun t x _ => f t x) t0 t1 x0
+    have key := adaptiveSolve_inv (ci := CopyInto.byValue X) (fun t x _ => f t x) t0 t1 x0
       method cfg errNorm
       (Impl.ODE.fixedStore f (Impl.ODE.firstStageIsDerivative method.tableau))
       ((#[], #[], #[]) : Array R × Array X × Array X) Impl.ODE.noEvent ()
@@ -411,7 +411,7 @@ theorem solve_success_end_of_req [Inhabited R] [Inhabited X] (f : R → X → X)
   · rw [solve_of_eq _ _ _ _ _ _ _ h]
     simp [hreq h]
   · rw [solve_of_ne _ _ _ _ _ _ _ h] at hsucc ⊢
-    have ht := adaptiveSolve_success (ci := Impl.ODE.copyByValue) (fun t x _ => f t x) t0 t1 x0 method cfg errNorm
+    have ht := adaptiveSolve_success (ci := CopyInto.byValue X) (fun t x _ => f t x) t0 t1 x0 method cfg errNorm
       (Impl.ODE.fixedStore f (Impl.ODE.firstStageIsDerivative method.tableau))
       ((#[], #[], #[]) : Array R × Array X × Array X) Impl.ODE.noEvent () hsucc
     simp [ht]
@@ -1105,7 +1105,7 @@ chain of accepted steps from `(t0, x0)`. Both kernels meet `AttemptContract`
 `attemptDoubling_fsal`), and the loop starts from `(t0, x0)` with empty arrays, where `ks[0]` is
 `fp t0 x0` from the initial step's `evalFirst` (`initialStep` does not write the stages).
 Proof: routine (`adaptiveRun_induct` with `loopPreserves_storeChain`). -/
-theorem adaptiveSolve_storeChain [ci : CopyInto X] [LawfulCopyInto X] (fp : ℝ → X → X)
+theorem adaptiveSolve_storeChain [ci : CopyInto X] (fp : ℝ → X → X)
     (t0 t1 : ℝ) (x0 : X) (method : Method ℝ) (cfg : Config ℝ)
     (errNorm : ErrorNorm ℝ X) (useFirst : Bool) :
     let e := Impl.ODE.adaptiveSolve (fun t x _ => fp t x) t0 t1 x0 method cfg errNorm
@@ -1135,7 +1135,7 @@ theorem adaptiveSolve_storeChain [ci : CopyInto X] [LawfulCopyInto X] (fp : ℝ 
 /-- The storing `adaptiveSolve` at `ℝ`, with `useFirst` implying that stage 0 is reused: as
 `adaptiveRun_storeDxs`, for both kernels.
 Proof: routine (`adaptiveRun_storeDxs`, with the contracts as in `adaptiveSolve_storeChain`). -/
-theorem adaptiveSolve_storeDxs [ci : CopyInto X] [LawfulCopyInto X] (fp : ℝ → X → X)
+theorem adaptiveSolve_storeDxs [ci : CopyInto X] (fp : ℝ → X → X)
     (t0 t1 : ℝ) (x0 : X) (method : Method ℝ) (cfg : Config ℝ)
     (errNorm : ErrorNorm ℝ X) (useFirst : Bool)
     (huse : useFirst = true → Impl.ODE.firstStageIsDerivative method.tableau = true) :
@@ -1190,9 +1190,8 @@ theorem solve_accepted (f : ℝ → X → X)
     obtain ⟨-, h0, h1, hl⟩ := acceptedChain_single method f cfg errNorm t0 x0
     exact ⟨h0, h1, hl⟩
   · rw [solve_of_ne _ _ _ _ _ _ _ h]
-    let _ : CopyInto X := Impl.ODE.copyByValue
-    have : LawfulCopyInto X := copyByValue_lawful X
-    obtain ⟨-, h0, h1, hl⟩ := adaptiveSolve_storeChain (ci := Impl.ODE.copyByValue) f t0 t1 x0 method cfg errNorm
+    let _ : CopyInto X := CopyInto.byValue X
+    obtain ⟨-, h0, h1, hl⟩ := adaptiveSolve_storeChain (ci := CopyInto.byValue X) f t0 t1 x0 method cfg errNorm
       (Impl.ODE.firstStageIsDerivative method.tableau)
     exact ⟨h0, h1, hl⟩
 
@@ -1213,9 +1212,8 @@ theorem solve_dxs (f : ℝ → X → X)
     subst this
     simp
   · rw [solve_of_ne _ _ _ _ _ _ _ h]
-    let _ : CopyInto X := Impl.ODE.copyByValue
-    have : LawfulCopyInto X := copyByValue_lawful X
-    obtain ⟨hD, hF⟩ := adaptiveSolve_storeDxs (ci := Impl.ODE.copyByValue) f t0 t1 x0 method cfg errNorm
+    let _ : CopyInto X := CopyInto.byValue X
+    obtain ⟨hD, hF⟩ := adaptiveSolve_storeDxs (ci := CopyInto.byValue X) f t0 t1 x0 method cfg errNorm
       (Impl.ODE.firstStageIsDerivative method.tableau) id
     dsimp only at hD hF ⊢
     generalize Impl.ODE.adaptiveSolve (fun t x _ => f t x) t0 t1 x0 method cfg errNorm
@@ -1292,9 +1290,8 @@ theorem solve_ts_strictMono (f : ℝ → X → X)
     exact ⟨h0, h1, h2, fun _ => rfl⟩
   · have ht : t0 ≠ t1 := fun heq => h (by simp [Spec.LinearAlgebra.req_real, heq])
     rw [solve_of_ne _ _ _ _ _ _ _ h]
-    let _ : CopyInto X := Impl.ODE.copyByValue
-    have : LawfulCopyInto X := copyByValue_lawful X
-    obtain ⟨h0, h1, h2⟩ := adaptiveSolve_timeChain (ci := Impl.ODE.copyByValue) f t0 t1 ht x0 method cfg errNorm
+    let _ : CopyInto X := CopyInto.byValue X
+    obtain ⟨h0, h1, h2⟩ := adaptiveSolve_timeChain (ci := CopyInto.byValue X) f t0 t1 ht x0 method cfg errNorm
       (Impl.ODE.firstStageIsDerivative method.tableau)
     exact ⟨h0, h1, h2, fun heq => absurd heq ht⟩
 

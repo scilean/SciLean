@@ -6,9 +6,7 @@ public import SciLean.ODE.Internal.Impl.Step
 /-!
 # Spec: in-place vector helpers at `ℝ`
 
-`Axpy.axpy a x y = y + a • x` at `ℝ` (NumLean's `LawfulAxpy`) and `CopyInto.copyInto x dst = x`
-at `ℝ`, componentwise: `getElem_copySlice` for the copy. The second is the `LawfulCopyInto`
-instance at `ℝ^[I]`.
+`Axpy.axpy a x y = y + a • x` at `ℝ` (NumLean's `LawfulAxpy`), and the copy instances agree.
 -/
 
 @[expose] public section
@@ -34,29 +32,6 @@ end Instance
 theorem axpy_eq (a : ℝ) (x y : ℝ^[I]) : @Axpy.axpy ℝ (ℝ^[I]) axpyInst a x y = y + a • x :=
   (LawfulAxpy.axpy_eq a x y).trans (add_comm _ _)
 
-/-- `CopyInto.copyInto` is `x`, whatever `dst` holds. Proof: routine (componentwise through the
-flat view, `getElem_copySlice`). -/
-instance : LawfulCopyInto (ℝ^[I]) where
-  copyInto_eq x dst := by
-    apply Tensor.ext
-    intro i
-    have hi : ((toFin i).1 : ℕ) < nI * 1 := by have := (toFin i).2; omega
-    have e : (CopyInto.copyInto x dst)[i] = (TensorType.copySlice x.flat (Layout.id h(nI * 1))
-        dst.flat (Layout.id h(nI * 1)) (FinHTupleMap.injective_id h(nI * 1)))[(toFin i).1]'hi := rfl
-    have ex : x[i] = x.flat[(toFin i).1]'hi := rfl
-    have hmem : ((toFin i).1 : ℕ) ∈ (Layout.id h(nI * 1)).rangeNat :=
-      ⟨⟨h((toFin i).1), by simp⟩, by simp⟩
-    have hinv : (↑((Layout.id h(nI * 1)).rangeNatInv (toFin i).1 hmem).val : ℕ) = (toFin i).1 := by
-      simpa using (Layout.id h(nI * 1)).eval_rangeNatInv (toFin i).1 hmem
-    rw [e, TensorType.getElem_copySlice]
-    simp only [hmem, ↓reduceDIte]
-    rw [ex]
-    simp [hinv]
-
-/-- `CopyInto.copyInto` is `x`. -/
-theorem copyInto_eq (x dst : ℝ^[I]) : CopyInto.copyInto x dst = x :=
-  LawfulCopyInto.copyInto_eq x dst
-
 section Lawful
 
 variable {X : Type} [AddCommGroup X] [Module ℝ X] [Axpy ℝ X] [LawfulAxpy ℝ X]
@@ -68,22 +43,14 @@ theorem axpy_eq_add_smul (a : ℝ) (x y : X) : Axpy.axpy a x y = y + a • x :=
 
 end Lawful
 
-/-- The copy by value is lawful: `copyInto x dst = x` by `rfl`. -/
-theorem copyByValue_lawful (X : Type) : @LawfulCopyInto X Impl.ODE.copyByValue :=
-  @LawfulCopyInto.mk X Impl.ODE.copyByValue fun _ _ => rfl
-
-/-- Two lawful `CopyInto` instances of the same type are equal: `CopyInto` is the one function
+/-- Any two `CopyInto` instances of the same type are equal: `CopyInto` is the one function
 `copyInto`, and both are `fun x _ => x`. So the copy by value of the pure solvers is the tensor
-instance of the in-place ones at `ℝ^[I]`. Proof: routine (`LawfulCopyInto.copyInto_eq`). -/
-theorem copyInto_ext {X : Type} (i j : CopyInto X) (hi : @LawfulCopyInto X i)
-    (hj : @LawfulCopyInto X j) : i = j := by
-  have e : ∀ x dst : X, i.copyInto x dst = j.copyInto x dst := fun x dst =>
-    (@LawfulCopyInto.copyInto_eq X i hi x dst).trans
-      (@LawfulCopyInto.copyInto_eq X j hj x dst).symm
-  cases i with | mk f =>
-  cases j with | mk g =>
+instance of the in-place ones at `ℝ^[I]`. Proof: routine (`CopyInto.copyInto_eq`). -/
+theorem copyInto_ext {X : Type} (i j : CopyInto X) : i = j := by
+  cases i with | mk f hf =>
+  cases j with | mk g hg =>
   congr
   funext x dst
-  exact e x dst
+  exact (hf x dst).trans (hg x dst).symm
 
 end SciLean.Spec.ODE

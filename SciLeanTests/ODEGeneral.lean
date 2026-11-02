@@ -112,7 +112,7 @@ example (x x' e : Float^[I] × Float^[J]) : Float := errorNorm {} x x' e
 example (S : Float^[I, J] → Float^[I, J]) (x0 : Float^[I, J]) : Result Float (Float^[I, J]) :=
   solveFixed (fun _ x => S x) 0 1 x0 100
 example (S : Float^[I, J] → Float^[I, J]) (x0 : Float^[I, J]) : FinalResult Float (Float^[I, J]) :=
-  solveFixedFinalInPlace (fun _ x dx => SciLean.CopyInto.copyInto (S x) dx) 0 1 x0 100
+  solveFixedFinalInPlace (fun _ x dx => CopyInto.copyInto (S x) dx) 0 1 x0 100
 example (r : Result Float (Float^[I, J])) : Float^[I, J] := Result.eval r 0.5
 
 /-! ### `Complex64^[I]`, real time `Float` -/
@@ -145,10 +145,10 @@ noncomputable example (f : ℝ → ℝ^[I] → ℝ^[I]) (x0 : ℝ^[I]) : FinalRe
 `Complex64^[I]`, which passes `ErrorNorm.normwise`). These are the call shapes of the generalization skeleton, which has no `ODE`
 section any more. -/
 
-example : SciLean.CopyInto (Float^[I]) := inferInstance
-example : SciLean.CopyInto (Float^[I] × Float^[J]) := inferInstance
-example : SciLean.CopyInto (Float^[I, J]) := inferInstance
-example : SciLean.CopyInto (Complex64^[I]) := inferInstance
+example : CopyInto (Float^[I]) := inferInstance
+example : CopyInto (Float^[I] × Float^[J]) := inferInstance
+example : CopyInto (Float^[I, J]) := inferInstance
+example : CopyInto (Complex64^[I]) := inferInstance
 
 /-! #### `Float^[n]`: `testSolve`, `testSolveFixed`, `testSolveUntil`, `Examples.lotkaVolterra*`, the
 heat equation (`Examples.heat`, `heatFixed`, `heatUntil`). -/
@@ -208,7 +208,7 @@ example (H : Complex64^[I] → Complex64^[I]) (ψ0 : Complex64^[I]) :
     ErrorNorm.normwise
 example (H : Complex64^[I] → Complex64^[I]) (ψ0 : Complex64^[I]) :
     FinalResult Float (Complex64^[I]) :=
-  solveFinalInPlace (fun _ ψ dst => SciLean.CopyInto.copyInto ((⟨0, -1⟩ : Complex64) • H ψ) dst) 0 1
+  solveFinalInPlace (fun _ ψ dst => CopyInto.copyInto ((⟨0, -1⟩ : Complex64) • H ψ) dst) 0 1
       ψ0
     .dopri5 {} ErrorNorm.normwise
 example (ψ ψ' e : Complex64^[I]) : Float := errorNorm {} ψ ψ' e ErrorNorm.normwise
@@ -222,7 +222,7 @@ noncomputable example (f : ℝ → ℝ^[I] → ℝ^[I]) (x0 : ℝ^[I]) : Result 
 
 `step_eq` … `step_polynomial`, `solveFixed_eq_iterate`, `solveFixed_sizes`, `solveFixedFinal_eq` and
 `solveFixedFinalInPlace_eq` (`ODE/Spec.lean`) are stated at a general state `X` with
-`[AddCommGroup X] [Module ℝ X] [Axpy ℝ X] [LawfulAxpy ℝ X]` (and `[CopyInto X] [LawfulCopyInto X]`
+`[AddCommGroup X] [Module ℝ X] [Axpy ℝ X] [LawfulAxpy ℝ X]` (and `[CopyInto X]`
 for the final-state solver). Each of the `example`s below states one of them at a concrete type,
 with the instances the library finds there, and proves it from the general statement: the former
 `ℝ^[I]` statements, and the applications at `ℝ^[I] × ℝ^[J]` and `ℝ^[I, J]`. At `ℂ^[I]` there is no
@@ -388,7 +388,7 @@ example (f : ℝ → ℝ^[I, J] → ℝ^[I, J] → ℝ^[I, J]) (fp : ℝ → ℝ
 and `solveUntilFinalInPlace_eq` are stated at a general state `X` with the library's mixins
 `[AddGroupOps X] [SMul ℝ X] [Axpy ℝ X]` (they use no law of them) and an arbitrary error norm
 `errNorm`; the two comparisons of the pure solver with the in-place one add
-`[CopyInto X] [LawfulCopyInto X]`. As above, the `example`s state them at `ℝ^[I]`, `ℝ^[I] × ℝ^[J]`
+`[CopyInto X]`. As above, the `example`s state them at `ℝ^[I]`, `ℝ^[I] × ℝ^[J]`
 and `ℝ^[I, J]`, and prove them from the general statements. -/
 
 /-! ### The former `ℝ^[I]` statements -/
@@ -1117,14 +1117,14 @@ def fF (_ : Float) (u : FState) : FState :=
 
 /-- The in-place right-hand side of the product: `f t x` copied into the buffer by the `CopyInto`
 of the product. -/
-def fPi (t : Float) (x dst : PState) : PState := SciLean.CopyInto.copyInto (fP t x) dst
+def fPi (t : Float) (x dst : PState) : PState := CopyInto.copyInto (fP t x) dst
 
 /-- The same, componentwise. -/
 def fPc (t : Float) (x dst : PState) : PState :=
-  (SciLean.CopyInto.copyInto (fP t x).1 dst.1, SciLean.CopyInto.copyInto (fP t x).2 dst.2)
+  (CopyInto.copyInto (fP t x).1 dst.1, CopyInto.copyInto (fP t x).2 dst.2)
 
 /-- The in-place right-hand side of the flat twin. -/
-def fFi (t : Float) (u dst : FState) : FState := SciLean.CopyInto.copyInto (fF t u) dst
+def fFi (t : Float) (u dst : FState) : FState := CopyInto.copyInto (fF t u) dst
 
 /-- The flat form of a product state. -/
 def flat (x : PState) : FState :=
@@ -1212,7 +1212,7 @@ def testProduct : IO Unit := do
     expect s!"product solve {name} exact" (e ≤ tol) s!"{e}"
     -- the final-state solvers against `solve`
     expect s!"product solveFinal {name}" (sameFinP (solveFinal fP 0 10 x0P m cfg) rp.final)
-    expect s!"product solveFinalInPlace {name} (SciLean.CopyInto)"
+    expect s!"product solveFinalInPlace {name} (CopyInto)"
       (sameFinP (solveFinalInPlace fPi 0 10 x0P m cfg) rp.final)
     expect s!"product solveFinalInPlace {name} (componentwise)"
       (sameFinP (solveFinalInPlace fPc 0 10 x0P m cfg) rp.final)
@@ -1367,7 +1367,7 @@ def fS (_ : Float) (ψ : CState) : CState :=
     (⟨lap (fun k => ψ[k].im) j, -lap (fun k => ψ[k].re) j⟩ : Complex64)
 
 /-- The in-place right-hand side: `f t ψ` copied into the buffer by `CopyInto (Complex64^[16])`. -/
-def fSi (t : Float) (ψ dst : CState) : CState := SciLean.CopyInto.copyInto (fS t ψ) dst
+def fSi (t : Float) (ψ dst : CState) : CState := CopyInto.copyInto (fS t ψ) dst
 
 /-- The interleaved real form of a state. -/
 def interleave (ψ : CState) : RState :=

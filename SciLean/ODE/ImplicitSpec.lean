@@ -31,7 +31,7 @@ files (`dirk_error_le`).
   order `p` from the order conditions.
 * *Solvers*, at a generic `X` in the level `NumLeanOps` of `SciLean/Basic.lean`
   (`[AddGroupOps X] [SMul ℝ X] [Axpy ℝ X]`, `[Inhabited X]` where `xs[i]!` is read, `[CopyInto X]
-  [LawfulCopyInto X]` for the `…Final_eq`, the nested section `CopyInto`; the `…InPlace_eq` at a
+ ` for the `…Final_eq`, the nested section `CopyInto`; the `…InPlace_eq` at a
   general scalar are in `NumLeanOpsInPlace`) and an explicit
   `errNorm : ErrorNorm ℝ X`, which no structural statement constrains. Accepted steps are solver
   steps (`IsImplicitSolverStep`, with the states the oracle prepared, so that Jacobian reuse does
@@ -266,7 +266,7 @@ theorem solveImplicitFixed_grid [Inhabited X] (f : ℝ → X → X) (t0 t1 : ℝ
 
 section CopyInto
 
-variable [CopyInto X] [LawfulCopyInto X]
+variable [CopyInto X]
 
 /-- `solveImplicitFinal` is `solveImplicit` without the arrays: the same steps, so the final
 point, the status and every count agree. Proof: planned (the loops are the same; the storing one

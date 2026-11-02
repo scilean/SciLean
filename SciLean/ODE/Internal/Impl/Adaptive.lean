@@ -309,10 +309,10 @@ def solveWith [CopyInto X] {ε : Type} (f : R → X → X) (t0 t1 : R) (x0 : X) 
 
 /-- Storing adaptive solve: the implementation of `ODE.solve`, whose docstring is the contract (with
 the `evals` rule of the module docstring). It is `solveWith` with `noEvent`, the copies by value
-(`copyByValue`: the pure solver has no `CopyInto`). -/
+(`CopyInto.byValue`: the pure solver has no `CopyInto`). -/
 def solve (f : R → X → X) (t0 t1 : R) (x0 : X) (method : Method R) (cfg : Config R)
     (errNorm : ErrorNorm R X) : Result R X :=
-  letI : CopyInto X := copyByValue
+  letI : CopyInto X := CopyInto.byValue X
   solveWith f t0 t1 x0 method cfg errNorm noEvent ()
 
 end SciLean.Impl.ODE

@@ -275,7 +275,7 @@ def testVec : IO Unit := do
     expect s!"axpy shared x [{i}]" (x[i] == (mk 1.5 (-2.0) 0.25 4.0)[i])
     expect s!"axpy shared result [{i}]" (shared[i] == y[i] + 2.0 * x[i])
   for dst in [mk nan nan nan nan, mk inf (-inf) nan 0.0, mk 7.0 8.0 9.0 10.0] do
-    let got := CopyInto.copyInto (mk 1.5 (-2.0) 0.25 4.0) dst
+    let got := NumLean.CopyInto.copyInto (mk 1.5 (-2.0) 0.25 4.0) dst
     for i in List.finRange 4 do
       expect s!"copyInto [{i}]" (got[i] == x[i]) s!"got {got[i]}, want {x[i]}"
 
@@ -650,7 +650,7 @@ def lateEuler : ODE.Method Float :=
 
 /-- `fTensor` as an in-place right-hand side: `f t x` is written into `dx` (`copyInto`). -/
 def fInPlace (t : Float) (x dx : Float^[2]) : Float^[2] :=
-  CopyInto.copyInto (fTensor t x) dx
+  NumLean.CopyInto.copyInto (fTensor t x) dx
 
 /-- `ODE.solveFixed` and `ODE.solveFixedFinal(InPlace)` on the forced pendulum, all checks exact
 (`==` on every component, no tolerance).
@@ -1097,7 +1097,7 @@ def checkAdaptive {k : ℕ} (tag : String) (m : ODE.Method Float) (sh : EvalShap
 
 /-- `fNeg` as an in-place right-hand side. -/
 def fNegInPlace (t : Float) (x dx : Float^[1]) : Float^[1] :=
-  CopyInto.copyInto (fNeg t x) dx
+  NumLean.CopyInto.copyInto (fNeg t x) dx
 
 /-- A `custom` tableau without stages and with an embedded pair (`x' = x`, estimate `0`). -/
 def noStages : ODE.Method Float :=
@@ -1707,7 +1707,7 @@ def fBall (_ : Float) (u : Float^[2]) : Float^[2] := ⊞[u[(1 : Fin 2)], -9.81]
 def gHeight (_ : Float) (u : Float^[2]) : Float := u[(0 : Fin 2)]
 
 /-- `fBall` as an in-place right-hand side. -/
-def fBallInPlace (t : Float) (x dx : Float^[2]) : Float^[2] := CopyInto.copyInto (fBall t x) dx
+def fBallInPlace (t : Float) (x dx : Float^[2]) : Float^[2] := NumLean.CopyInto.copyInto (fBall t x) dx
 
 /-- The reference loop of `refLoop` with an event: after an accepted step to `(tNew, xNew)` it stops
 (status `.event`, `t` and `x` the end of that step, not the located point) if `gPrev ≠ 0` and
@@ -2364,7 +2364,7 @@ reuses memory the first one freed. The six children run in parallel, and the tes
   measurement. It must show `8` buffers per step (within `0.1`): the `4` results of the out-of-place
   right-hand side, the per-step copy of the state (`xs` keeps the old state while `addCombination`
   writes the new one) and `3` stage arguments. The pure `ODE.solveFixed` has no `CopyInto` (settled
-  8): it runs the kernels with `copyByValue`, so the stage argument is the shared `x` after the copy
+  8): it runs the kernels with `CopyInto.byValue`, so the stage argument is the shared `x` after the copy
   and the first `axpy` onto it must copy (stages `2`, `3` and `4`; stage `1` is `x` itself). With
   the `CopyInto` of the state (`copyInto x arg` into the unique `arg`) the count was `5`: measured
   `1291.25` faults per step, `5.00` buffers before the generic kernels, `2066` faults and `8.00`

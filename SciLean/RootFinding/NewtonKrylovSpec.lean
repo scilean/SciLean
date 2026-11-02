@@ -20,7 +20,7 @@ are in the level `NumLeanOps` of `SciLean/Basic.lean`: the library's mixins `[Ad
 are in `RNorm.rnorm`. The statements with derivatives and GMRES (`newtonKrylov_first_step`,
 `_local_convergence`) are in the level `Krylov` (the Krylov recipe of
 `LinearAlgebra/IterativeSpec.lean`): `[NormedAddCommGroup X] [NormedSpace ℝ X] [Inner ℝ X]
-[AdjointSpace ℝ X] [Axpy ℝ X] [LawfulAxpy ℝ X]` and `[CopyInto X] [LawfulCopyInto X]`, with the
+[AdjointSpace ℝ X] [Axpy ℝ X] [LawfulAxpy ℝ X]` and `[CopyInto X]`, with the
 norms `norm₂ ℝ x = √⟪x, x⟫` (never `‖·‖`, the Mathlib norm of a product is the max norm) and an
 explicit `[RNorm X ℝ]` (the library's L2 norm, which the algorithm's tests read) together with
 `[LawfulRNormInner ℝ X]`, the agreement `rnorm v = norm₂ ℝ v` (the assumption of `newtonKrylov` on
@@ -114,7 +114,7 @@ The Krylov recipe: see the module docstring. `[LawfulRNormInner ℝ X]` says tha
 section Krylov
 
 variable {X : Type} [NormedAddCommGroup X] [NormedSpace ℝ X] [Inner ℝ X] [AdjointSpace ℝ X]
-  [Axpy ℝ X] [LawfulAxpy ℝ X] [RNorm X ℝ] [LawfulRNormInner ℝ X] [CopyInto X] [LawfulCopyInto X]
+  [Axpy ℝ X] [LawfulAxpy ℝ X] [RNorm X ℝ] [LawfulRNormInner ℝ X] [CopyInto X]
 
 /-- With the exact Jacobian-vector product `fderiv ℝ F x v` and no preconditioner, the first
 iterate is a damped inexact Newton step: if one Newton iteration was taken (`maxIter = 1`,

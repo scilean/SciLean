@@ -78,12 +78,12 @@ def solveUntilFinalInPlace [CopyInto X] (f : R → X → X → X) (t0 t1 : R) (x
 /-- `solve` stopped at the first sign change of `g`: the implementation of `ODE.solveUntil`, whose
 docstring is the contract. It is `solveWith` with `eventCheck` (flags `reuse =
 firstStageIsDerivative` and `fsal = isFsal`, as in `adaptiveSolve`) and the initial event state
-`g t0 x0`, the copies by value (`copyByValue`). At an event the located point is pushed last, with
+`g t0 x0`, the copies by value (`CopyInto.byValue`). At an event the located point is pushed last, with
 the uncounted `dxs` entry `f tE xE`.
 -/
 def solveUntil (f : R → X → X) (t0 t1 : R) (x0 : X) (g : R → X → R)
     (method : Method R) (cfg : Config R) (errNorm : ErrorNorm R X) : Result R X :=
-  letI : CopyInto X := copyByValue
+  letI : CopyInto X := CopyInto.byValue X
   solveWith f t0 t1 x0 method cfg errNorm
     (eventCheck (fun t x _ => f t x) g (firstStageIsDerivative method.tableau) (isFsal method))
     (g t0 x0)
