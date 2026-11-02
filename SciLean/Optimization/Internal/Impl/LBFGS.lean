@@ -53,10 +53,6 @@ def LBFGSMem.empty (R : Type) {Rs : Type} [RealModelOps R Rs] (X : Type) (memory
     LBFGSMem R X memory :=
   { S := #[], Y := #[], ρ := #[], head := 0, count := 0, γ := 1 }
 
--- GAP(N27): the generic `Inner.inner`/`Axpy.axpy` calls pay the fixed per-call cost of NumLean's
--- `Tensor` ops (shape and stride vectors rebuilt), so `optim.lbfgs` at `Float^[2]` takes 0.19 ms
--- against 0.137 ms with flat loops; accepted (owner, 2026-10-22), to be fixed upstream (design.md
--- §12).
 /-- The two-loop recursion (Nocedal–Wright Algorithm 7.4): `d = -H g` with `H` built from the stored
 pairs (newest `count` of them) and `H₀ = γ 1`. The first loop runs from the newest pair to the
 oldest (`αᵢ = ρᵢ ⟪sᵢ, q⟫`, `q ← q - αᵢ yᵢ`, the `αᵢ` kept in a local array), then `r = γ • q`, then
