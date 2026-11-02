@@ -73,8 +73,8 @@ Comparisons are `≤` and `req` (`Impl/Scalar.lean`).
 
 -- GAP(N11): product-index access `A[(i, j)]` is slow at run time, so `h` is kept flat.
 
--- GAP(N7): `(1 / hⱼ₊₁ⱼ) • w` (the new basis vector, kept besides the buffer `w`) and `(1 / β) • r₀`
--- are new vectors; the projections of `Arnoldi.mgs` and the terms of `combine` are `Axpy.axpy`.
+`(1 / hⱼ₊₁ⱼ) • w` (the new basis vector, kept besides the buffer `w`) and `(1 / β) • r₀` are new
+vectors, by design; the projections of `Arnoldi.mgs` and the terms of `combine` are `Axpy.axpy`.
 -/
 
 @[expose] public section
