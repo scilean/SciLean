@@ -23,6 +23,7 @@ theorems are copies of the shape Phases 2 and 4 will give the library.
 namespace SciLean.Probe
 
 open NumLean
+open SciLean.Spec.LinearAlgebra (max_real)
 open NumLean.Interfaces.Algebra (instAddGroupOpsProd instAxpyProd)
 open scoped InnerProductSpace
 
@@ -131,11 +132,11 @@ theorem cgIter_spec (A : X →L[ℝ] X) (hA : ∀ u v, ⟪A u, v⟫_ℝ = ⟪u, 
 
 example : (inferInstance : RCOps ℝ ℝ) = @ROps.toRCOps ℝ instRealModelOpsReal.toROps := by
   with_reducible_and_instances rfl
-example : (RCOps.toNormedFieldOps (R := ℝ) (K := ℝ)).toDiv = (DivInvMonoid.toDiv : Div ℝ) := by
+example : (RCOps.toFieldOps (R := ℝ) (K := ℝ)).toDiv = (DivInvMonoid.toDiv : Div ℝ) := by
   with_reducible_and_instances rfl
-example : (RCOps.toNormedFieldOps (R := ℝ) (K := ℝ)).toMul = (Real.instMul : Mul ℝ) := by
+example : (RCOps.toFieldOps (R := ℝ) (K := ℝ)).toMul = (Real.instMul : Mul ℝ) := by
   with_reducible_and_instances rfl
-example : (RCOps.toNormedFieldOps (R := ℝ) (K := ℝ)).toNeg = (Real.instNeg : Neg ℝ) := by
+example : (RCOps.toFieldOps (R := ℝ) (K := ℝ)).toNeg = (Real.instNeg : Neg ℝ) := by
   with_reducible_and_instances rfl
 
 example : (inferInstance : AddGroupOps X) =
@@ -314,7 +315,8 @@ end CGWithLp
 
 The same theorem over `[NormedAddCommGroup X] [NormedSpace ℝ X] [Inner ℝ X] [AdjointSpace ℝ X]`:
 the norm is only the topology, the inner product is a separate `Inner` with the laws of
-`AdjointSpace` (NumLean's primed lemmas `inner_add_left'`, `real_inner_comm'`, …). `ℝ^[I]` is an
+`AdjointSpace` (NumLean's lemmas `AdjointSpace.inner_add_left`, `AdjointSpace.real_inner_comm`,
+    …). `ℝ^[I]` is an
 instance (`instAdjointSpaceOfInnerProductSpace`), and so is `ℝ^[I] × ℝ^[J]` with exactly the
 library's operations (`instInnerProd`, `instAdjointSpaceProd`, `instAxpyProd`). -/
 
@@ -343,22 +345,25 @@ theorem cgIter_spec_adjoint (A : X →L[ℝ] X) (hA : ∀ u v, ⟪A u, v⟫_ℝ 
       (1 / 2 * ⟪(cgIter A s).x, A (cgIter A s).x⟫_ℝ - ⟪b, (cgIter A s).x⟫_ℝ) =
         (1 / 2 * ⟪s.x, A s.x⟫_ℝ - ⟪b, s.x⟫_ℝ) - ⟪s.r, s.r⟫_ℝ ^ 2 / (2 * ⟪s.p, A s.p⟫_ℝ) := by
   have horth : ⟪(cgIter A s).r, s.p⟫_ℝ = 0 := by
-    simp only [cgIter, LawfulAxpy.axpy_eq, inner_add_left', inner_smul_left', hrp]
-    rw [real_inner_comm' s.p (A s.p), conj_trivial, neg_mul, div_mul_cancel₀ _ hpAp,
+    simp only [cgIter, LawfulAxpy.axpy_eq, AdjointSpace.inner_add_left,
+        AdjointSpace.inner_smul_left, hrp]
+    rw [AdjointSpace.real_inner_comm s.p (A s.p), conj_trivial, neg_mul, div_mul_cancel₀ _ hpAp,
       neg_add_cancel]
   refine ⟨?_, horth, rfl, ?_, ?_⟩
   · simp only [cgIter, LawfulAxpy.axpy_eq, hr, map_add, map_smul, neg_smul]
     abel
   · have hp : (cgIter A s).p = ((cgIter A s).rho / s.rho) • s.p + (cgIter A s).r := by
       simp only [cgIter, LawfulAxpy.axpy_eq]
-    rw [hp, inner_add_right', inner_smul_right', horth, mul_zero, zero_add]
+    rw [hp, AdjointSpace.inner_add_right, AdjointSpace.inner_smul_right, horth, mul_zero, zero_add]
     rfl
   · have hb : ⟪b, s.p⟫_ℝ = s.rho + ⟪s.p, A s.x⟫_ℝ := by
-      rw [← hrp, hr, inner_sub_left', real_inner_comm' (A s.x)]
+      rw [← hrp, hr, sub_eq_add_neg, AdjointSpace.inner_add_left, AdjointSpace.inner_neg_left,
+        AdjointSpace.real_inner_comm (A s.x)]
       ring
-    have hxp : ⟪s.x, A s.p⟫_ℝ = ⟪s.p, A s.x⟫_ℝ := by rw [← hA, real_inner_comm']
-    simp only [cgIter, LawfulAxpy.axpy_eq, map_add, map_smul, inner_add_left', inner_add_right',
-      inner_smul_left', inner_smul_right', conj_trivial, hb, hxp, ← hrho]
+    have hxp : ⟪s.x, A s.p⟫_ℝ = ⟪s.p, A s.x⟫_ℝ := by rw [← hA, AdjointSpace.real_inner_comm]
+    simp only [cgIter, LawfulAxpy.axpy_eq, map_add, map_smul, AdjointSpace.inner_add_left,
+        AdjointSpace.inner_add_right,
+      AdjointSpace.inner_smul_left, AdjointSpace.inner_smul_right, conj_trivial, hb, hxp, ← hrho]
     field_simp
     ring
 
@@ -460,7 +465,8 @@ info: 'SciLean.Probe.cgIter_spec_adjoint' depends on axioms:
 * *Spec over NumLean's law class* (route (ii)):
   `{X} [NormedAddCommGroup X] [NormedSpace ℝ X] [Inner ℝ X] [AdjointSpace ℝ X] [Axpy ℝ X]
   [LawfulAxpy ℝ X]`, `A : X →L[ℝ] X` (`cgIter_spec_adjoint`, the same proof with NumLean's primed
-  lemmas `inner_add_left'`, `inner_smul_left'`, `real_inner_comm'`, …). It covers every
+  lemmas `AdjointSpace.inner_add_left`, `AdjointSpace.inner_smul_left`,
+      `AdjointSpace.real_inner_comm`, …). It covers every
   `InnerProductSpace` (`instAdjointSpaceOfInnerProductSpace`), so `ℝ^[I]`, **and** `ℝ^[I] × ℝ^[J]`
   with exactly the library's operations (`instInnerProd`, `instAdjointSpaceProd`, `instAxpyProd`,
   `instAddGroupOpsProd`, Mathlib's `Prod` `SMul`/`Sub`). This is the recipe that works at all the
@@ -499,7 +505,6 @@ end CG
 
 section ODE
 
-open SciLean.Impl.LinearAlgebra (rmax)
 
 section Impl
 
@@ -517,9 +522,9 @@ variable {R Rs : Type} [RealModelOps R Rs] {X : Type} [AddGroupOps X] [SMul R X]
 def eulerStep (f : R → X → X) (t h : R) (x : X) : X := Axpy.axpy h (f t x) x
 
 /-- The normwise error ratio of Q3, `‖e‖ / (atol + rtol · max ‖x‖ ‖x'‖)` with the `rnorm` of `X`
-(`ErrorNorm.normwise` of the amended Q3). `max` is `rmax`, as in the library. -/
+(`ErrorNorm.normwise` of the amended Q3). `max` is `ROps.max`, as in the library. -/
 def errRatio (atol rtol : R) (x x' e : X) : R :=
-  RNorm.rnorm e / (atol + rtol * rmax (RNorm.rnorm x) (RNorm.rnorm x'))
+  RNorm.rnorm e / (atol + rtol * ROps.max (RNorm.rnorm x) (RNorm.rnorm x'))
 
 end Impl
 
@@ -527,7 +532,7 @@ end Impl
 theorem errRatio_eq_rnorm {X : Type} [RNorm X ℝ] (atol rtol : ℝ) (x x' e : X) :
     errRatio atol rtol x x' e =
       RNorm.rnorm e / (atol + rtol * max (RNorm.rnorm x) (RNorm.rnorm x')) := by
-  simp only [errRatio, SciLean.Spec.LinearAlgebra.rmax_real]
+  simp only [errRatio, max_real]
 
 /-! ## Spec at a Mathlib normed space
 
@@ -559,7 +564,7 @@ omit [NormedSpace ℝ X] [Axpy ℝ X] [LawfulAxpy ℝ X] in
 with `rnorm x = ‖x‖` by `rfl`. -/
 theorem errRatio_eq (atol rtol : ℝ) (x x' e : X) :
     errRatio atol rtol x x' e = ‖e‖ / (atol + rtol * max ‖x‖ ‖x'‖) := by
-  simp only [errRatio, SciLean.Spec.LinearAlgebra.rmax_real]
+  simp only [errRatio, max_real]
   rfl
 
 end ODEMathlib

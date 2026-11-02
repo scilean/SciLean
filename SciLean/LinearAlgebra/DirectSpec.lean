@@ -22,9 +22,10 @@ public import Mathlib.LinearAlgebra.Matrix.Symmetric
 /-!
 # Linear algebra: Direct, specification
 
-All statements are at `R := ℝ`, except where a statement says otherwise. Matrices go through
-`Tensor.matrixEquiv (K := ℝ)`, which reads a `ℝ^[I, I]` as a `Matrix (Fin nI) (Fin nI) ℝ`, and
-through Mathlib's predicates.
+All statements are at `R := ℝ`, except where a statement says otherwise. Matrices are read as
+`Tensor.matrixEquiv (K := ℝ) A : Matrix I J ℝ`, vectors as `Tensor.linearEquivFun (K := ℝ) x`, with
+Mathlib's predicates; triangularity uses the order of `toFin` (`BlockTriangular toFin`). The lemmas
+to the `Fin` reading of the Theory are in `Internal/Spec/FinCoords.lean`.
 
 The two `…_isSome_of_dominant` statements are for any value type `Y` with flat storage, in the
 section `NumLeanOpsFlat` (`[HasDefaultFlatRepr Y (Array ℝ)] [HasFlatRepr Y (Array ℝ) nY]
@@ -52,13 +53,27 @@ Proof: routine (`Spec.LinearAlgebra.LU.factor_spec`, once `LU.lower` and `LU.upp
 implemented, since `matrixEquiv (LU.lower f)` is its `lower f`). -/
 theorem LU.factor_spec (A : ℝ^[I, I]) (f : LU ℝ I) (h : LU.factor A = some f) :
     Function.Bijective (LU.rowPerm f) ∧
-      (Tensor.matrixEquiv (K := ℝ) (LU.lower f)).IsLowerTriangular ∧
+      (Tensor.matrixEquiv (K := ℝ) (LU.lower f)).BlockTriangular (OrderDual.toDual ∘ toFin) ∧
       (∀ i, Tensor.matrixEquiv (K := ℝ) (LU.lower f) i i = 1) ∧
-      (Tensor.matrixEquiv (K := ℝ) (LU.upper f)).IsUpperTriangular ∧
+      (Tensor.matrixEquiv (K := ℝ) (LU.upper f)).BlockTriangular toFin ∧
       (∀ i, Tensor.matrixEquiv (K := ℝ) (LU.upper f) i i ≠ 0) ∧
       Tensor.matrixEquiv (K := ℝ) (LU.lower f) * Tensor.matrixEquiv (K := ℝ) (LU.upper f) =
-        Matrix.of fun i j => Tensor.matrixEquiv (K := ℝ) A (LU.rowPerm f i) j :=
-  Spec.LinearAlgebra.LU.factor_spec A f h
+        Matrix.of fun i j =>
+          Tensor.matrixEquiv (K := ℝ) A (fromFin (LU.rowPerm f (toFin i))) j := by
+  obtain ⟨hp, hl, hld, hu, hud, hlu⟩ := Spec.LinearAlgebra.LU.factor_spec A f h
+  refine ⟨hp, (Spec.LinearAlgebra.isLowerTriangular_submatrix_iff _).1 hl, fun i => ?_,
+    (Spec.LinearAlgebra.isUpperTriangular_submatrix_iff _).1 hu, fun i => ?_,
+    Spec.LinearAlgebra.submatrix_fromFin_inj.1
+      ((Spec.LinearAlgebra.submatrix_fromFin_mul _ _).trans (hlu.trans ?_))⟩
+  · have := hld (toFin i)
+    simp only [Matrix.submatrix_apply, IndexType.fromFin_toFin] at this
+    exact this
+  · have := hud (toFin i)
+    simp only [Matrix.submatrix_apply, IndexType.fromFin_toFin] at this
+    exact this
+  · ext i j
+    simp
+    rfl
 
 /-- The LU correctness lemma: if `LU.factor A = some f`, then `LU.solve f b` solves `A x = b`.
 Proof: routine (`Spec.LinearAlgebra.LU.mulVec_solve`). -/
@@ -74,18 +89,19 @@ Proof: routine (`Spec.LinearAlgebra.LU.factor_isSome_iff`: `⇒` from
 pivot (`Spec.LinearAlgebra.LU.pivotRow_isPartialPivot`), and by
 `Theory.LinearAlgebra.LU.exists_pivot_of_isUnit` the column of an invertible matrix has a nonzero
 entry at or below the diagonal). -/
-theorem LU.factor_isSome_iff (A : ℝ^[I, I]) :
+theorem LU.factor_isSome_iff [DecidableEq I] (A : ℝ^[I, I]) :
     (LU.factor A).isSome ↔ IsUnit (Tensor.matrixEquiv (K := ℝ) A) :=
-  Spec.LinearAlgebra.LU.factor_isSome_iff A
+  (Spec.LinearAlgebra.LU.factor_isSome_iff A).trans
+    (Spec.LinearAlgebra.isUnit_submatrix_fromFin_iff _)
 
 /-- The determinant of the factored matrix: if `LU.factor A = some f`, then `LU.det f` is the
 determinant of `A`.
 Proof: routine (`Spec.LinearAlgebra.LU.det_eq`: `LU.factor_spec` and `Matrix.det_mul`,
 `Matrix.det_of_isUpperTriangular` in `Theory.LinearAlgebra.LU.det_eq_of_lu`, plus the sign of
 `rowPerm f`). -/
-theorem LU.det_eq (A : ℝ^[I, I]) (f : LU ℝ I) (h : LU.factor A = some f) :
+theorem LU.det_eq [DecidableEq I] (A : ℝ^[I, I]) (f : LU ℝ I) (h : LU.factor A = some f) :
     LU.det f = (Tensor.matrixEquiv (K := ℝ) A).det :=
-  Spec.LinearAlgebra.LU.det_eq A f h
+  (Spec.LinearAlgebra.LU.det_eq A f h).trans (Spec.LinearAlgebra.det_submatrix_fromFin _)
 
 /-! ### Triangular systems -/
 
@@ -94,29 +110,32 @@ Proof: routine (`Spec.LinearAlgebra.solveUpperTriangular_spec`:
 `Spec.LinearAlgebra.LU.solveUpper_spec` for the packed factor with `perm = id`, whose `upper`
 is `U`). -/
 theorem solveUpperTriangular_spec (U : ℝ^[I, I]) (b : ℝ^[I])
-    (hU : (Tensor.matrixEquiv (K := ℝ) U).IsUpperTriangular)
+    (hU : (Tensor.matrixEquiv (K := ℝ) U).BlockTriangular toFin)
     (hd : ∀ i, Tensor.matrixEquiv (K := ℝ) U i i ≠ 0) :
     U *ᵥ solveUpperTriangular U b = b :=
-  Spec.LinearAlgebra.solveUpperTriangular_spec U b hU hd
+  Spec.LinearAlgebra.solveUpperTriangular_spec U b
+    ((Spec.LinearAlgebra.isUpperTriangular_submatrix_iff _).2 hU) fun _ => hd _
 
 /-- `solveLowerTriangular` solves `L x = b` for a lower triangular `L` with a nonzero diagonal.
 Proof: routine (`Spec.LinearAlgebra.solveLowerTriangular_spec`: induction on the row, as
 `Spec.LinearAlgebra.LU.solveLower_spec`). -/
 theorem solveLowerTriangular_spec (L : ℝ^[I, I]) (b : ℝ^[I])
-    (hL : (Tensor.matrixEquiv (K := ℝ) L).IsLowerTriangular)
+    (hL : (Tensor.matrixEquiv (K := ℝ) L).BlockTriangular (OrderDual.toDual ∘ toFin))
     (hd : ∀ i, Tensor.matrixEquiv (K := ℝ) L i i ≠ 0) :
     L *ᵥ solveLowerTriangular L b = b :=
-  Spec.LinearAlgebra.solveLowerTriangular_spec L b hL hd
+  Spec.LinearAlgebra.solveLowerTriangular_spec L b
+    ((Spec.LinearAlgebra.isLowerTriangular_submatrix_iff _).2 hL) fun _ => hd _
 
 /-- With `unitDiagonal`, `solveLowerTriangular` solves `L x = b` for a unit lower triangular `L`
 (ones on the diagonal), without reading the diagonal.
 Proof: routine (`Spec.LinearAlgebra.solveLowerTriangular_unit_spec`: `solveLower_spec` for the
 packed factor with `perm = id`, whose `lower` is `L`). -/
 theorem solveLowerTriangular_unit_spec (L : ℝ^[I, I]) (b : ℝ^[I])
-    (hL : (Tensor.matrixEquiv (K := ℝ) L).IsLowerTriangular)
+    (hL : (Tensor.matrixEquiv (K := ℝ) L).BlockTriangular (OrderDual.toDual ∘ toFin))
     (hd : ∀ i, Tensor.matrixEquiv (K := ℝ) L i i = 1) :
     L *ᵥ solveLowerTriangular L b true = b :=
-  Spec.LinearAlgebra.solveLowerTriangular_unit_spec L b hL hd
+  Spec.LinearAlgebra.solveLowerTriangular_unit_spec L b
+    ((Spec.LinearAlgebra.isLowerTriangular_submatrix_iff _).2 hL) fun _ => hd _
 
 /-! ### Tridiagonal systems
 
@@ -196,11 +215,18 @@ Proof: routine (`Spec.LinearAlgebra.Cholesky.factor_spec`: the loop invariant
 `Theory.LinearAlgebra.Cholesky.factor_of_rowsInv`). -/
 theorem Cholesky.factor_spec (A : ℝ^[I, I]) (c : Cholesky ℝ I)
     (hA : (Tensor.matrixEquiv (K := ℝ) A).IsSymm) (h : Cholesky.factor A = some c) :
-    (Tensor.matrixEquiv (K := ℝ) c.l).IsLowerTriangular ∧
+    (Tensor.matrixEquiv (K := ℝ) c.l).BlockTriangular (OrderDual.toDual ∘ toFin) ∧
       (∀ i, 0 < Tensor.matrixEquiv (K := ℝ) c.l i i) ∧
       Tensor.matrixEquiv (K := ℝ) c.l * Matrix.transpose (Tensor.matrixEquiv (K := ℝ) c.l) =
-        Tensor.matrixEquiv (K := ℝ) A :=
-  Spec.LinearAlgebra.Cholesky.factor_spec A c hA h
+        Tensor.matrixEquiv (K := ℝ) A := by
+  obtain ⟨hl, hd, hll⟩ := Spec.LinearAlgebra.Cholesky.factor_spec A c
+    ((Spec.LinearAlgebra.isSymm_submatrix_fromFin_iff _).2 hA) h
+  refine ⟨(Spec.LinearAlgebra.isLowerTriangular_submatrix_iff _).1 hl, fun i => ?_,
+    Spec.LinearAlgebra.submatrix_fromFin_inj.1
+      ((Spec.LinearAlgebra.submatrix_fromFin_mul _ _).trans hll)⟩
+  have := hd (toFin i)
+  simp only [Matrix.submatrix_apply, IndexType.fromFin_toFin] at this
+  exact this
 
 /-- For a symmetric `A`, `Cholesky.factor A` succeeds iff `A` is positive definite.
 Proof: routine (`Spec.LinearAlgebra.Cholesky.factor_isSome_iff`: `⇒` from
@@ -208,10 +234,11 @@ Proof: routine (`Spec.LinearAlgebra.Cholesky.factor_isSome_iff`: `⇒` from
 `⇐` by `Spec.LinearAlgebra.Cholesky.factorLoop_isSome`, since every pivot of a positive definite
 matrix is positive, `Theory.LinearAlgebra.Cholesky.pivot_pos_of_posDef`, through
 `Spec.LinearAlgebra.Cholesky.row_pivot_pos`). -/
-theorem Cholesky.factor_isSome_iff (A : ℝ^[I, I])
-    (hA : (Tensor.matrixEquiv (K := ℝ) A).IsSymm) :
+theorem Cholesky.factor_isSome_iff (A : ℝ^[I, I]) (hA : (Tensor.matrixEquiv (K := ℝ) A).IsSymm) :
     (Cholesky.factor A).isSome ↔ (Tensor.matrixEquiv (K := ℝ) A).PosDef :=
-  Spec.LinearAlgebra.Cholesky.factor_isSome_iff A hA
+  (Spec.LinearAlgebra.Cholesky.factor_isSome_iff A
+    ((Spec.LinearAlgebra.isSymm_submatrix_fromFin_iff _).2 hA)).trans
+    (Spec.LinearAlgebra.posDef_submatrix_fromFin_iff _)
 
 /-- The Cholesky solve: if `Cholesky.factor A = some c` for a symmetric `A`, then
 `Cholesky.solve c b` solves `A x = b`.
@@ -221,6 +248,7 @@ for `L y = b` and `Spec.LinearAlgebra.Cholesky.solveTransposed_spec` for `Lᵀ x
 theorem Cholesky.mulVec_solve (A : ℝ^[I, I]) (c : Cholesky ℝ I)
     (hA : (Tensor.matrixEquiv (K := ℝ) A).IsSymm) (h : Cholesky.factor A = some c) (b : ℝ^[I]) :
     A *ᵥ Cholesky.solve c b = b :=
-  Spec.LinearAlgebra.Cholesky.mulVec_solve A c hA h b
+  Spec.LinearAlgebra.Cholesky.mulVec_solve A c
+    ((Spec.LinearAlgebra.isSymm_submatrix_fromFin_iff _).2 hA) h b
 
 end SciLean.LinearAlgebra

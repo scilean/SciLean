@@ -9,8 +9,8 @@ public import Mathlib.Analysis.SpecialFunctions.Trigonometric.Basic
 /-!
 # Spec: Chebyshev nodes
 
-`Impl.Interp.chebyshevNodes` satisfies the theorem of `SciLean.Interpolation`, at `ℝ`
-(GAP(N17): the cosine is `rcosPi`, equal to `Real.cos (t π)` by `rcosPi_real`).
+`Impl.Interp.chebyshevNodes` satisfies the theorem of `SciLean.Interpolation`, at `ℝ`, where
+`ROps.cos` and `ROps.pi` are `Real.cos` and `Real.pi`.
 -/
 
 @[expose] public section
@@ -19,14 +19,14 @@ namespace SciLean.Spec.Interp
 
 open NumLean SciLean.Interp
 
-/-- The Chebyshev nodes, explicitly. Proof: routine (`rcosPi_real`). -/
+/-- The Chebyshev nodes, explicitly. Proof: routine. -/
 theorem chebyshevNodes_eq (n : ℕ) (a b : ℝ) (i : Fin n) :
     (Impl.Interp.chebyshevNodes n a b)[i] =
       (a + b) / 2 - (b - a) / 2 * Real.cos ((2 * i + 1) * Real.pi / (2 * n)) := by
   unfold Impl.Interp.chebyshevNodes
-  rw [Tensor.getElem_ofFn, Spec.LinearAlgebra.rcosPi_real]
-  congr 3
-  ring
+  rw [Tensor.getElem_ofFn]
+  change _ - _ * Real.cos ((2 * ((i : ℕ) : ℝ) + 1) / (2 * (n : ℝ)) * Real.pi) = _
+  rw [div_mul_eq_mul_div (2 * ((i : ℕ) : ℝ) + 1) (2 * (n : ℝ)) Real.pi]
 
 /-- The Chebyshev nodes increase with the index for `a < b`.
 Proof: routine (`Real.strictAntiOn_cos` on `[0, π]`, and `b - a > 0`). -/

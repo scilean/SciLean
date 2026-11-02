@@ -45,7 +45,7 @@ The statements are at `R := ℝ`, except the three `…InPlace_eq` ones, which h
 The state `X` is generic, in the three levels of `SciLean/Basic.lean`, one `section` each:
 
 * `NumLeanOps`: `[AddGroupOps X] [SMul ℝ X] [Axpy ℝ X]` (they use no law of them), and in the nested
-  `CopyInto` `[CopyInto X] [LawfulCopyInto X]` where the pure solver is compared with the in-place
+  `CopyInto` `[CopyInto X]` where the pure solver is compared with the in-place
   one: `solve_sizes`, `solve_success_end`, `solveFinal_eq`, `solveUntilFinal_eq`. The in-place
   statements `solveFinalInPlace_eq`, `solveFixedFinalInPlace_eq`, `solveUntilFinalInPlace_eq` are of
   this level at a general `R` (`NumLeanOpsInPlace`).
@@ -168,7 +168,7 @@ theorem solve_eval_node [Inhabited X] (f : ℝ → X → X) (t0 t1 : ℝ) (x0 : 
 
 section CopyInto
 
-variable [CopyInto X] [LawfulCopyInto X]
+variable [CopyInto X]
 
 /-- `solveFixedFinal` is `solveFixed` without the arrays. Proof: planned. -/
 theorem solveFixedFinal_eq (f : ℝ → X → X) (t0 t1 : ℝ) (x0 : X) (steps : ℕ) (method : Method ℝ) :
@@ -304,7 +304,7 @@ theorem solve_sizes (f : ℝ → X → X) (t0 t1 : ℝ) (x0 : X) (method : Metho
 
 section CopyInto
 
-variable [CopyInto X] [LawfulCopyInto X]
+variable [CopyInto X]
 
 /-- `solveFinal` is `solve` without the arrays: the same step sequence, so all five fields agree
 (`evals` counts only the calls the integration needs, see `solve`). Proof: planned (the loops

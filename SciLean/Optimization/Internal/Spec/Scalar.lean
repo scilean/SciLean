@@ -21,6 +21,7 @@ namespace SciLean.Spec.Optim
 
 open NumLean SciLean.Optim SciLean.Theory.Optim SciLean.Spec.LinearAlgebra
   SciLean.Impl.LinearAlgebra
+open SciLean.Spec.LinearAlgebra (abs_real max_real min_real)
 
 /-- At `ℝ`, `(√5 - 1) / 2` computed by `ROps.sqrt` is `invPhi`.
 Proof: routine (`ROps.sqrt` is `Real.sqrt` at `ℝ`). -/
@@ -54,7 +55,7 @@ theorem goldenSectionLoop_eq_iterate (f : ℝ → ℝ) (xtol rtol : ℝ) (fuel k
     have hdm := goldenRight_mem hab
     subst hc hd
     rw [Impl.Optim.goldenSectionLoop]
-    simp only [rle_real, rlt_real, rabs_real, decide_eq_true_eq]
+    simp only [abs_real, decide_eq_true_eq]
     split_ifs <;> simp [hcm, hdm]
   | succ n ih =>
     intro a b c d hab hc hd
@@ -62,7 +63,7 @@ theorem goldenSectionLoop_eq_iterate (f : ℝ → ℝ) (xtol rtol : ℝ) (fuel k
     have hdm := goldenRight_mem hab
     subst hc hd
     rw [Impl.Optim.goldenSectionLoop]
-    simp only [rle_real, rlt_real, rabs_real, decide_eq_true_eq]
+    simp only [abs_real, decide_eq_true_eq]
     by_cases h : b - a ≤ xtol + rtol * |if f (goldenLeft a b) < f (goldenRight a b)
         then goldenLeft a b else goldenRight a b|
     · refine ⟨0, ?_⟩
@@ -103,7 +104,7 @@ theorem goldenSection_error_le (f : ℝ → ℝ) (a b z : ℝ) (hab : a ≤ b)
   have e : Impl.Optim.goldenSection f a b xtol rtol maxIter =
       Impl.Optim.goldenSectionLoop f invPhi xtol rtol maxIter 0 a b (goldenLeft a b)
         (f (goldenLeft a b)) (goldenRight a b) (f (goldenRight a b)) := by
-    simp only [Impl.Optim.goldenSection, rmin_real, rmax_real, min_eq_left hab, max_eq_right hab]
+    simp only [Impl.Optim.goldenSection, min_real, max_real, min_eq_left hab, max_eq_right hab]
     rfl
   rw [e]
   obtain ⟨j, hj1, hj2⟩ := goldenSectionLoop_eq_iterate f xtol rtol maxIter 0 a b _ _ hab rfl rfl
@@ -118,10 +119,10 @@ theorem goldenSection_error_le (f : ℝ → ℝ) (a b z : ℝ) (hab : a ≤ b)
 
 /-- At `ℝ`, `Impl.Optim.brentBracket` with `fu = f u` and `fx = f x` is
 `Theory.Optim.brentMinUpdate`.
-Proof: routine (unfold; `rle_real`, `rlt_real`). -/
+Proof: routine (unfold). -/
 theorem brentBracket_eq (f : ℝ → ℝ) (a b x u : ℝ) :
     Impl.Optim.brentBracket a b x u (f u) (f x) = brentMinUpdate f a b x u := by
-  simp only [Impl.Optim.brentBracket, brentMinUpdate, rle_real, rlt_real, decide_eq_true_eq]
+  simp only [Impl.Optim.brentBracket, brentMinUpdate]
 
 /-- A bracket update with `f u ≤ f x` makes `u` the best point.
 Proof: routine. -/
@@ -154,7 +155,7 @@ theorem minimize1DLoop_converged {f : ℝ → ℝ} {a₀ b₀ z : ℝ} (hu : Str
   | zero =>
     intro k a b x w v fx fw fv e d hinv hfx hst
     rw [Impl.Optim.minimize1DLoop] at hst ⊢
-    simp only [rle_real, rabs_real, decide_eq_true_eq] at hst ⊢
+    simp only [abs_real] at hst ⊢
     by_cases h : b - a ≤ xtol + rtol * |x|
     · simp only [h, ↓reduceIte]
       exact (hinv.abs_sub_le).trans h
@@ -164,15 +165,16 @@ theorem minimize1DLoop_converged {f : ℝ → ℝ} {a₀ b₀ z : ℝ} (hu : Str
     have hab : a ≤ b := hinv.2.1.trans hinv.2.2.1
     subst hfx
     rw [Impl.Optim.minimize1DLoop] at hst ⊢
-    simp only [rle_real, rabs_real, decide_eq_true_eq] at hst ⊢
+    simp only [abs_real] at hst ⊢
     by_cases h : b - a ≤ xtol + rtol * |x|
     · simp only [h, ↓reduceIte]
       exact (hinv.abs_sub_le).trans h
     · simp only [h, ↓reduceIte] at hst ⊢
-      set t := Impl.Optim.brentTrial gs ((xtol + rtol * |x|) / 4) a b x w v (f x) fw fv e d with ht
-      simp only [req_real, rmax_real, rmin_real, decide_eq_true_eq] at hst ⊢
-      set u := max a (min b t.1) with hu_def
-      have hum : u ∈ Set.Icc a b := clamp_mem hab t.1
+      generalize Impl.Optim.brentTrial gs _ a b x w v (f x) fw fv e d = t at hst ⊢
+      simp only [req_real, max_real, min_real, decide_eq_true_eq] at hst ⊢
+      obtain ⟨u, hu_def⟩ : ∃ u, max a (min b t.1) = u := ⟨_, rfl⟩
+      simp only [hu_def] at hst ⊢
+      have hum : u ∈ Set.Icc a b := hu_def ▸ clamp_mem hab t.1
       by_cases hux : u = x
       · simp only [hux, ↓reduceIte] at hst ⊢
         exact ih _ a b x w v (f x) fw fv t.2.1 t.2.2 hinv rfl hst
@@ -214,7 +216,7 @@ theorem minimize1D_converged (f : ℝ → ℝ) (a b z : ℝ) (hab : a ≤ b)
         (a + (1 - invPhi) * (b - a)) (a + (1 - invPhi) * (b - a)) (a + (1 - invPhi) * (b - a))
         (f (a + (1 - invPhi) * (b - a))) (f (a + (1 - invPhi) * (b - a)))
         (f (a + (1 - invPhi) * (b - a))) 0 0 := by
-    simp only [Impl.Optim.minimize1D, rmin_real, rmax_real, min_eq_left hab, max_eq_right hab,
+    simp only [Impl.Optim.minimize1D, min_real, max_real, min_eq_left hab, max_eq_right hab,
       gs_real]
   rw [e] at h ⊢
   exact minimize1DLoop_converged hu xtol rtol _ maxIter 0 a b _ _ _ _ _ _ 0 0

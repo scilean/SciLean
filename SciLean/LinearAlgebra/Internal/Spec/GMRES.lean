@@ -87,7 +87,7 @@ theorem basisV_flatIdx {m : ℕ} (h : Vector ℝ ((m + 1) * m)) (i j : ℕ) (hi 
 variable {m : ℕ}
 
 /-- The rotation pass at `ℝ` is `applyRotationsT`, for every rotations and storage.
-Proof: routine (`LU.forAllIn'_rco_result` with the invariant: the state read through `hV` is the
+Proof: routine (`forAllIn'_rco_result` with the invariant: the state read through `hV` is the
 fold of `rotPassStepT` over `List.range i`; `basisV_get`, `basisV_flatIdx`, `hV_set`, `star_real`,
 `smul_real`). -/
 theorem applyRotations_real (j : ℕ) (hj : j < m) (cs sn : Vector ℝ m)
@@ -96,7 +96,7 @@ theorem applyRotations_real (j : ℕ) (hj : j < m) (cs sn : Vector ℝ m)
       applyRotationsT j (basisV cs) (basisV sn) (hV h) := by
   unfold Impl.LinearAlgebra.GMRES.applyRotations applyRotationsT
   simp only [Id.run]
-  refine Spec.LinearAlgebra.LU.forAllIn'_rco_result 0 j (Nat.zero_le _) h _
+  refine Spec.forAllIn'_rco_result 0 j (Nat.zero_le _) h _
     (fun i s => hV s = (List.range i).foldl (rotPassStepT j (basisV cs) (basisV sn)) (hV h))
     (fun s => hV s = (List.range j).foldl (rotPassStepT j (basisV cs) (basisV sn)) (hV h))
     rfl ?_ (fun s hs => hs)
@@ -110,34 +110,19 @@ theorem applyRotations_real (j : ℕ) (hj : j < m) (cs sn : Vector ℝ m)
 `sn` through `basisV`.
 Proof: routine (`givensK_real`, `givens_real`, `basisV_get`, `basisV_flatIdx`, `hV_set`, `basisV_set`,
 `star_real`, `smul_real`). -/
-theorem rotate_real (j : ℕ) (hj : j < m) (h : Vector ℝ ((m + 1) * m)) (g : Vector ℝ (m + 1))
+theorem rotate_real (sc : ℝ) (j : ℕ) (hj : j < m) (h : Vector ℝ ((m + 1) * m)) (g : Vector ℝ (m + 1))
     (cs sn : Vector ℝ m) :
-    (hV (Impl.LinearAlgebra.GMRES.rotate (R := ℝ) j hj h g cs sn).1,
-        basisV (Impl.LinearAlgebra.GMRES.rotate (R := ℝ) j hj h g cs sn).2.1,
-        basisV (Impl.LinearAlgebra.GMRES.rotate (R := ℝ) j hj h g cs sn).2.2.1,
-        basisV (Impl.LinearAlgebra.GMRES.rotate (R := ℝ) j hj h g cs sn).2.2.2) =
+    (hV (Impl.LinearAlgebra.GMRES.rotate (R := ℝ) sc j hj h g cs sn).1,
+        basisV (Impl.LinearAlgebra.GMRES.rotate (R := ℝ) sc j hj h g cs sn).2.1,
+        basisV (Impl.LinearAlgebra.GMRES.rotate (R := ℝ) sc j hj h g cs sn).2.2.1,
+        basisV (Impl.LinearAlgebra.GMRES.rotate (R := ℝ) sc j hj h g cs sn).2.2.2) =
       rotateT j (hV h) (basisV g) (basisV cs) (basisV sn) := by
   unfold Impl.LinearAlgebra.GMRES.rotate rotateT
   simp only [Spec.LinearAlgebra.givensK_real, Spec.LinearAlgebra.Schur.givens_real,
     Fin.getElem_fin, basisV_get, basisV_flatIdx, hV_set, basisV_set, star_real, smul_real]
 
-/-- A `for_all_fast` loop over `lo...hi` whose pass `a` is `F a` is the fold of `F` over
-`List.range' lo (hi - lo)`.
-Proof: routine (`LU.forAllIn'_rco_induction`, `List.range'_concat`). -/
-theorem forAllIn'_range'_foldl {β : Type} (lo hi : ℕ) (hle : lo ≤ hi) (init : β) (F : ℕ → β → β)
-    (f : (a : ℕ) → a ∈ (lo...hi : Std.Rco ℕ) → β → β) (hf : ∀ a ha s, f a ha s = F a s) :
-    Meta.ForAll.ForAllIn'.forAllIn' (lo...hi : Std.Rco ℕ) init f =
-      (List.range' lo (hi - lo)).foldl (fun s a => F a s) init := by
-  have := Spec.LinearAlgebra.LU.forAllIn'_rco_induction lo hi hle init f
-    (fun k s => s = (List.range' lo (k - lo)).foldl (fun s a => F a s) init) (by simp) ?_
-  · exact this
-  · intro k hk s hs
-    have hk' : lo ≤ k ∧ k < hi := Std.Rco.mem_iff.mp hk
-    rw [hf, hs, show k + 1 - lo = (k - lo) + 1 by omega, List.range'_concat, List.foldl_append,
-      List.foldl_cons, List.foldl_nil, show lo + 1 * (k - lo) = k by omega]
-
 /-- Back substitution at `ℝ` is `backSolveT`, for every `c ≤ m` and storage.
-Proof: routine (`LU.forAllIn'_rco_result` over the rows with the invariant `basisV y` is the fold
+Proof: routine (`forAllIn'_rco_result` over the rows with the invariant `basisV y` is the fold
 of `backStepT`; the inner loop is `forAllIn'_range'_foldl`; `basisV_get`, `basisV_flatIdx`,
 `basisV_set`). -/
 theorem backSolve_real (c : ℕ) (hc : c ≤ m) (h : Vector ℝ ((m + 1) * m)) (g : Vector ℝ (m + 1)) :
@@ -145,7 +130,7 @@ theorem backSolve_real (c : ℕ) (hc : c ≤ m) (h : Vector ℝ ((m + 1) * m)) (
       backSolveT c (hV h) (basisV g) := by
   unfold Impl.LinearAlgebra.GMRES.backSolve backSolveT
   simp only [Id.run]
-  refine Spec.LinearAlgebra.LU.forAllIn'_rco_result 0 c (Nat.zero_le _) _ _
+  refine Spec.forAllIn'_rco_result 0 c (Nat.zero_le _) _ _
     (fun r y => basisV y = (List.range r).foldl (backStepT c (hV h) (basisV g)) (fun _ => 0))
     (fun y => basisV y = (List.range c).foldl (backStepT c (hV h) (basisV g)) (fun _ => 0))
     (by simpa using basisV_replicate) ?_ (fun s hs => hs)
@@ -153,11 +138,10 @@ theorem backSolve_real (c : ℕ) (hc : c ≤ m) (h : Vector ℝ ((m + 1) * m)) (
   have hr' : r < c := (Std.Rco.mem_iff.mp hr).2
   rw [List.range_succ, List.foldl_append, List.foldl_cons, List.foldl_nil, ← hy]
   simp only [bind, pure, backStepT]
-  rw [forAllIn'_range'_foldl _ _ _ _ (fun l acc => acc - hV h (c - 1 - r) l * basisV y l)]
+  rw [forAllIn'_range'_foldl _ _ _ (fun l acc => acc - hV h (c - 1 - r) l * basisV y l)]
   · simp only [basisV_set, Fin.getElem_fin, basisV_get, basisV_flatIdx]
   · intro a ha s
     simp only [Fin.getElem_fin, basisV_get, basisV_flatIdx]
-  · omega
 
 /-! ### The kernels on `X` -/
 
@@ -224,8 +208,8 @@ theorem step_real (A M : X → X) (j : ℕ) (hj : j < m)
   have e2 : hV h2 =
       applyRotationsT j (basisV cs) (basisV sn) (setEntry (hV h') (j + 1) j (norm₂ ℝ w')) := by
     rw [hh2, applyRotations_real, hV_set]
-  set rr := Impl.LinearAlgebra.GMRES.rotate (R := ℝ) j hj h2 g cs sn with hrr
-  have e3 := rotate_real j hj h2 g cs sn
+  set rr := Impl.LinearAlgebra.GMRES.rotate (R := ℝ) (norm₂ ℝ (A (M (basisV basis j)))) j hj h2 g cs sn with hrr
+  have e3 := rotate_real (norm₂ ℝ (A (M (basisV basis j)))) j hj h2 g cs sn
   rw [← hrr, e2] at e3
   set T := rotateT j (applyRotationsT j (basisV cs) (basisV sn)
     (setEntry (hV h') (j + 1) j (norm₂ ℝ w'))) (basisV g) (basisV cs) (basisV sn) with hT
@@ -233,7 +217,7 @@ theorem step_real (A M : X → X) (j : ℕ) (hj : j < m)
   have e3g : basisV rr.2.1 = T.2.1 := congrArg (fun p => p.2.1) e3
   have e3c : basisV rr.2.2.1 = T.2.2.1 := congrArg (fun p => p.2.2.1) e3
   have e3s : basisV rr.2.2.2 = T.2.2.2 := congrArg (fun p => p.2.2.2) e3
-  simp only [req_real, RCOps.cabs_real, abs_eq_zero, decide_eq_true_eq, Fin.getElem_fin,
+  simp only [isTiny_real, RCOps.cabs_real, abs_eq_zero, decide_eq_true_eq, Fin.getElem_fin,
     basisV_get, basisV_flatIdx]
   rw [← hh2, ← hrr, e3h, hT]
   split_ifs <;> dsimp only <;> rw [e3h, e3g, e3c, e3s, hT]
@@ -245,7 +229,7 @@ theorem step_real (A M : X → X) (j : ℕ) (hj : j < m)
 /-- The cycle loop at `ℝ` on `X` is `cycleT` on `WithLp 2 X` for `lift A` and `lift M`, for every
 operator, preconditioner, threshold, fuel, index and storage: the storage (through `storeN`), the
 steps, the solution columns and the outcome (through `CG.statusOf`).
-Proof: routine (induction on the fuel; `step_real`; `RCOps.cabs_real`, `rle_real`; `by_cases` on
+Proof: routine (induction on the fuel; `step_real`; `RCOps.cabs_real`; `by_cases` on
 `j < m` and on the outcome of the step). -/
 theorem cycle_real (A M : X → X) (thr : ℝ) :
     ∀ (fuel j : ℕ) (s : Impl.LinearAlgebra.GMRES.Storage ℝ ℝ X m),
@@ -278,8 +262,7 @@ theorem cycle_real (A M : X → X) (thr : ℝ) :
       subst hs1 hs2
       rcases t2 with _ | st
       · have hg : s'.g[j + 1] = (storeN s').g (j + 1) := basisV_get _ _ _
-        simp only [Option.map_none, hg, RCOps.cabs_real, Spec.LinearAlgebra.rle_real,
-          decide_eq_true_eq]
+        simp only [Option.map_none, hg, RCOps.cabs_real]
         split_ifs with hc
         · simp [CG.statusOf]
         · exact ih (j + 1) s'
@@ -295,7 +278,7 @@ theorem combine_real (c : ℕ) (hc : c ≤ m) (basis : Vector X (m + 1)) (y : Ve
       combineT c (basisL basis) (basisV y) := by
   unfold Impl.LinearAlgebra.GMRES.combine combineT
   simp only [Id.run, bind, pure]
-  rw [forAllIn'_range'_foldl 0 c (Nat.zero_le _) _ (fun i u => u + basisV y i • basisV basis i),
+  rw [forAllIn'_range'_foldl 0 c _ (fun i u => u + basisV y i • basisV basis i),
     List.range_eq_range', Nat.sub_zero]
   · rw [← WithLp.toLp_zero 2 (V := X)]
     exact (List.foldl_hom (WithLp.toLp 2) fun u i => rfl).symm
@@ -309,7 +292,7 @@ storage (a later cycle reuses the storage as the Impl does): the iterate (throug
 status (through `CG.statusOf`), the iterations and the cycles.
 Proof: routine (induction on the fuel; `start_real` on the storage with `g` reset
 (`basisV_replicate`), `cycle_real`, `backSolve_real`, `combine_real`; `lift_toLp`, `norm_toLp`,
-`innerNorm_eq_norm₂`, `rle_real`, `req_real`; `by_cases` on the three tests and on the outcome of
+`innerNorm_eq_norm₂`, `req_real`; `by_cases` on the three tests and on the outcome of
 the cycle). -/
 theorem outer_real (A M : X → X) (b : X) (thr : ℝ) (maxIt : ℕ) :
     ∀ (fuel its cycles : ℕ) (x : X) (s : Impl.LinearAlgebra.GMRES.Storage ℝ ℝ X m),
@@ -339,7 +322,7 @@ theorem outer_real (A M : X → X) (b : X) (thr : ℝ) (maxIt : ℕ) :
     obtain ⟨basis, h, cs, sn, g, w, z⟩ := s
     unfold Impl.LinearAlgebra.GMRES.outer gmresOuterT
     simp only [lift_toLp, ← WithLp.toLp_sub, norm_toLp, innerNorm_eq_norm₂,
-      Spec.LinearAlgebra.rle_real, Spec.LinearAlgebra.req_real, decide_eq_true_eq]
+      Spec.LinearAlgebra.isTiny_real, decide_eq_true_eq]
     by_cases h1 : norm₂ ℝ (b - A x) ≤ thr
     · simp [h1, CG.statusOf]
     by_cases h2 : norm₂ ℝ (b - A x) = 0
@@ -399,7 +382,7 @@ status (through `CG.statusOf`) and the iterations of
 plus `1` and `residualNorm` is `norm₂ ℝ (b - A x)` of that iterate, for every operator,
 preconditioner and data.
 Proof: routine (`GMRES.outer_real` from the zero storage (`zero_real`); `cgThresholdT` is the
-threshold of `gmresInPlace`; `innerNorm_eq_norm₂`, `norm_toLp`, `rmax_real`). -/
+threshold of `gmresInPlace`; `innerNorm_eq_norm₂`, `norm_toLp`, `max_real`). -/
 theorem gmres_real (A M : X → X) (b x0 : X)
     (cfg : SciLean.LinearAlgebra.KrylovConfig ℝ) (restart : ℕ) :
     let r := Impl.LinearAlgebra.gmresInPlace (K := ℝ) (fun x _ => A x) b x0 cfg (fun r _ => M r)
@@ -415,7 +398,7 @@ theorem gmres_real (A M : X → X) (b x0 : X)
     (Impl.LinearAlgebra.GMRES.Storage.zero (R := ℝ) (K := ℝ) (X := X)
       (if restart = 0 then cfg.maxIter else restart))
   rw [GMRES.zero_real] at h
-  simp only [r, t, Impl.LinearAlgebra.gmresInPlace, gmresT, cgThresholdT, rmax_real,
+  simp only [r, t, Impl.LinearAlgebra.gmresInPlace, gmresT, cgThresholdT, max_real,
     innerNorm_eq_norm₂, norm_toLp] at h ⊢
   generalize Impl.LinearAlgebra.GMRES.outer (fun x _ => A x) (fun r _ => M r) b
     (max (cfg.rtol * norm₂ ℝ b) cfg.atol) cfg.maxIter (cfg.maxIter + 1) 0 0 x0

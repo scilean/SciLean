@@ -98,9 +98,9 @@ def derivWith (xs : R^[n]) (ys : Y^[n]) (w : R^[n]) (x : R) : Y :=
         have hi' : i < n := (Std.Rco.mem_iff.mp hi).2
         let c : R := w.get ⟨i, hi'⟩ / (x - xs.get ⟨i, hi'⟩)
         den := den + c
-        if rlt best (rabs c) then
+        if best < ROps.abs c then
           k := i
-          best := rabs c
+          best := ROps.abs c
       return (k, den)
     -- `p − y_k = ∑_{i≠k} ωᵢ (yᵢ − y_k) / D` exactly (the term `i = k` vanishes): this avoids the
     -- cancellation `p − y_k` when `x` is within rounding of the node `x_k`

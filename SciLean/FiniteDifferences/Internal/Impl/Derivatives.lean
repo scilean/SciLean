@@ -58,14 +58,13 @@ namespace SciLean.Impl.FinDiff.Derivatives
 
 open NumLean
 open SciLean.FinDiff.Derivatives (Config Result Status)
-open SciLean.Impl.LinearAlgebra (rle rlt)
 
 variable {R : Type} {Rs : Type} [RealModelOps R Rs]
 
 /-- The automatic first step `machinePrec ^ (1 / (p + m)) * max 1 |x|` with `p = s.order` and
 `m = s.derivative`. -/
 def autoStep {k : ℕ} (s : SciLean.FinDiff.Stencil R k) (x : R) : R :=
-  ROps.pow (RCOps.machinePrec (R := R) (K := R)) (1 / ((s.order + s.derivative : ℕ) : R)) *
+  ROps.pow (ROps.machinePrec (R := R)) (1 / ((s.order + s.derivative : ℕ) : R)) *
     ROps.max 1 (ROps.abs x)
 
 /-- The power of `h` removed by the Richardson level `l + 1`: `s.order + l` times `2` for a
@@ -92,7 +91,7 @@ def reuse {k L : ℕ} (s : SciLean.FinDiff.Stencil R k) (F : R) (cache : R^[(L +
       if found.isNone then
         let o' : ℤ := s.offsets[l]'hl'
         let t : R := (o' : R) * F ^ d
-        if o' != 0 && rle (o : R) t && rle t (o : R) then
+        if o' != 0 && decide ((o : R) ≤ t) && decide (t ≤ (o : R)) then
           found := some (cache.get (cacheIdx k L (j - d) l (by omega) hl'))
   return found
 
@@ -147,7 +146,7 @@ def levelsLoop {k L : ℕ} (f : R → R) (x : R) (s : SciLean.FinDiff.Stencil R 
     { value := prev, error := prevErr, evals := evals, levels := j - 1, status := .maxLevels }
   | n + 1, j, hnj, hPrev, row, cache, evals, prev, prevErr =>
     let h : R := hPrev / F
-    if rle (ROps.abs h) tiny then
+    if ROps.abs h ≤ tiny then
       { value := prev, error := prevErr, evals := evals, levels := j - 1,
         status := .stepTooSmall }
     else
@@ -159,7 +158,7 @@ def levelsLoop {k L : ℕ} (f : R → R) (x : R) (s : SciLean.FinDiff.Stencil R 
         let row : R^[L + 1] := richardsonRow s F j (by omega) D row
         let T : R := row.get ⟨j, by omega⟩
         let err : R := ROps.abs (T - prev)
-        if rle err (atol + rtol * ROps.abs T) then
+        if err ≤ atol + rtol * ROps.abs T then
           { value := T, error := err, evals := evals, levels := j, status := .converged }
         else
           levelsLoop f x s F fx rtol atol tiny useReuse n (j + 1) (by omega) h row cache evals
@@ -172,8 +171,8 @@ def derivative {k : ℕ} (f : R → R) (x : R) (s : SciLean.FinDiff.Stencil R k)
   let L : ℕ := cfg.levels
   let F : R := cfg.factor
   let h0 : R := cfg.step.getD (autoStep s x)
-  let tiny : R := RCOps.machinePrec (R := R) (K := R) * ROps.max 1 (ROps.abs x)
-  let useReuse : Bool := rlt 1 F
+  let tiny : R := ROps.machinePrec (R := R) * ROps.max 1 (ROps.abs x)
+  let useReuse : Bool := decide (1 < F)
   let hasZero : Bool := s.offsets.toArray.contains 0
   let fx : R := if hasZero then f x else 0
   let evals0 : ℕ := if hasZero then 1 else 0
@@ -183,14 +182,14 @@ def derivative {k : ℕ} (f : R → R) (x : R) (s : SciLean.FinDiff.Stencil R k)
     let h1 : R := h0 / F
     let stop (e : ℕ) : Result R :=
       { value := D0, error := ROps.abs D0, evals := e, levels := 0, status := .stepTooSmall }
-    if rle (ROps.abs h1) tiny then stop evals1
+    if ROps.abs h1 ≤ tiny then stop evals1
     else
       let (D1, _, evals2) := quotient f x s F fx h1 useReuse 1 (by omega) cache1 evals1
       if !ROps.isFinite D1 then stop evals2
       else
         let err : R := ROps.abs (D1 - D0)
         { value := D0, error := err, evals := evals2, levels := 0,
-          status := if rle err (cfg.atol + cfg.rtol * ROps.abs D0) then .converged
+          status := if err ≤ cfg.atol + cfg.rtol * ROps.abs D0 then .converged
             else .maxLevels }
   else
     let row0 : R^[L + 1] := (0 : R^[L + 1]).set ⟨0, Nat.succ_pos L⟩ D0

@@ -118,7 +118,7 @@ theorem lsBracketLoop_good (oracle : X → O) (val : O → ℝ) (grad : O → X)
 
 /-- At `ℝ`, the Impl's acceptance test `armijoOk` is the Armijo condition of `Theory.Optim.Armijo`
 together with `φα ≤ φ0`.
-Proof: routine (`rle_real`). -/
+Proof: routine . -/
 theorem armijoOk_real (c₁ φ0 dφ0 α φα : ℝ) :
     armijoOk c₁ φ0 dφ0 α φα = true ↔ Theory.Optim.Armijo c₁ φ0 dφ0 α φα ∧ φα ≤ φ0 := by
   simp [armijoOk, Theory.Optim.Armijo]

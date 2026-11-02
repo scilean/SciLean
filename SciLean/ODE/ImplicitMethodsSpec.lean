@@ -104,17 +104,16 @@ theorem sdirk2_step (M : ℝ^[I] →L[ℝ] ℝ^[I]) (hM : Function.Injective M)
 because one simplified-Newton iteration is exact. Let `f t x = A x + g t`, `M` the operator of the
 matrix `Mmat`, and the dense oracle `StageSolver.dense` get the exact Jacobian and the mass
 operator `mass` (in place, `mass v dst = Mmat v`, so the oracle's `M` is `M`). The dense oracle
-works on the flat components of the state (gap N25: the Jacobian is typed by the flat length, here
-`nI * 1`), so its Jacobian is the flat matrix `Af`, related to `A` by
-`A v = Af v` on the flat vectors `HasFlatRepr.toVector`, read as the tensors of `ℝ^[nI * 1]`
+works on the flat components of the state, so its Jacobian is the flat matrix `Af`, related to `A`
+by `A v = Af v` on the flat vectors `HasFlatRepr.toVector`, read as the tensors of `ℝ^[nI]`
 (`hAf`). Let `Mmat - h θ A` be invertible and `θ ≠ 0`, `2 ≤ cfg.kmax`. Then the step succeeds and
 the new point `res.x` at `res.t = t + h` is a θ step: `IsThetaStep M θ f t h x res.x`.
 Proof: routine (the second Newton increment is `0`, which passes the rounding test of the
 iteration, so the stage is the solution of the linear stage equation; `LU.solve` is exact at `ℝ`;
 stiff accuracy gives `x₁ = x + z₁`). -/
-theorem stepImplicit_theta_linear (Amat Mmat : ℝ^[I, I]) (Af : ℝ^[nI * 1, nI * 1])
+theorem stepImplicit_theta_linear [DecidableEq I] (Amat Mmat : ℝ^[I, I]) (Af : ℝ^[nI, nI])
     (hAf : ∀ v : ℝ^[I], (Tensor.ofVector (HasFlatRepr.toVector (Ks := Array ℝ) (Amat *ᵥ v)) :
-      ℝ^[nI * 1]) = Af *ᵥ (Tensor.ofVector (HasFlatRepr.toVector (Ks := Array ℝ) v) : ℝ^[nI * 1]))
+      ℝ^[nI]) = Af *ᵥ (Tensor.ofVector (HasFlatRepr.toVector (Ks := Array ℝ) v) : ℝ^[nI]))
     (g : ℝ → ℝ^[I]) (θ t h eta : ℝ)
     (x : ℝ^[I]) (cfg : ImplicitConfig ℝ) (f : ℝ → ℝ^[I] → ℝ^[I])
     (hf : ∀ t x, f t x = Amat *ᵥ x + g t) (M : ℝ^[I] →L[ℝ] ℝ^[I]) (hM : ∀ v, M v = Mmat *ᵥ v)

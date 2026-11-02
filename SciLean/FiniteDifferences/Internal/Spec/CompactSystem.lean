@@ -33,8 +33,7 @@ statements about `applyPeriodic` and `applyClosed` are built from these lemmas.
 namespace SciLean.Spec.FinDiff
 
 open NumLean Matrix SciLean.FinDiff SciLean.Impl.FinDiff
-open SciLean.Spec.LinearAlgebra.LU (forAllIn'_rco_result forAllIn'_inv forAllIn'_rco_mprod)
-open SciLean.Spec.LinearAlgebra.Tridiagonal (forAllIn'_rco_result₃ get_set_self get_set_of_ne)
+open SciLean.Spec.LinearAlgebra.Tridiagonal (get_set_self get_set_of_ne)
 
 /-- The coupling `α₀` of the closure, `0` without one (the `α₀` of `bands`). -/
 def Compact.closureCoupling {k : ℕ} (c : Compact ℝ k) : ℝ :=
@@ -48,7 +47,7 @@ were.
 Proof: routine (`forAllIn'_rco_result₃`; the entries `< k` are written after `k` passes). -/
 theorem writeLoop3_get {n : ℕ} (F G H : ℕ → ℝ) (init : MProd (ℝ^[n]) (MProd (ℝ^[n]) (ℝ^[n])))
     (i : Fin n) :
-    let r := Meta.ForAll.ForAllIn'.forAllIn' (0...n : Std.Rco ℕ) init
+    let r := ForAllIn'.forAllIn' (0...n : Std.Rco ℕ) init
       (fun j hj s => (⟨s.fst.set ⟨j, (Std.Rco.mem_iff.mp hj).2⟩ (F j),
         s.snd.fst.set ⟨j, (Std.Rco.mem_iff.mp hj).2⟩ (G j),
         s.snd.snd.set ⟨j, (Std.Rco.mem_iff.mp hj).2⟩ (H j)⟩ :
@@ -194,7 +193,7 @@ theorem Compact.rowSum_eq {k n : ℕ} (s : SciLean.FinDiff.Stencil ℝ k) (h : �
       ∑ j : Fin k, s.weights.get j * Stencil.read .oneSided h u ((i : ℤ) + s.offsets[j]) := by
   unfold Impl.FinDiff.Compact.rowSum
   simp only [Id.run, pure, bind]
-  refine (SciLean.Spec.Quad.forAllIn'_add_sum k _ (fun j => if hj : j < k then
+  refine (SciLean.Spec.forAllIn'_add_sum k _ (fun j => if hj : j < k then
       s.weights.get ⟨j, hj⟩ * Stencil.read .oneSided h u ((i : ℤ) + s.offsets[j]'hj) else 0) _
       ?_).trans ?_
   · intro j hj acc
@@ -213,7 +212,7 @@ theorem Compact.mirrorSum_eq {k n : ℕ} (s : SciLean.FinDiff.Stencil ℝ k) (h 
         Stencil.read .oneSided h u ((n : ℤ) - 1 - s.offsets[j]) := by
   unfold Impl.FinDiff.Compact.mirrorSum
   simp only [Id.run, pure, bind]
-  refine (SciLean.Spec.Quad.forAllIn'_add_sum k _ (fun j => if hj : j < k then
+  refine (SciLean.Spec.forAllIn'_add_sum k _ (fun j => if hj : j < k then
       s.weights.get ⟨j, hj⟩ * Stencil.read .oneSided h u ((n : ℤ) - 1 - s.offsets[j]'hj) else 0) _
       ?_).trans ?_
   · intro j hj acc

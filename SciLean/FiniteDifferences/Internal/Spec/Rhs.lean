@@ -25,7 +25,6 @@ The entries of `Impl.FinDiff.rhsInPlace` against the Theory flux-difference form
 namespace SciLean.Spec.FinDiff
 
 open NumLean SciLean.FinDiff SciLean.Impl.FinDiff
-open SciLean.Spec.LinearAlgebra.LU (forAllIn'_rco_result forAllIn'_rco_mprod)
 open SciLean.Spec.LinearAlgebra.Tridiagonal (get_set_self get_set_of_ne)
 
 /-- The Theory flux of a scheme on the grid function `v` at the interface `i + 1/2`, with the

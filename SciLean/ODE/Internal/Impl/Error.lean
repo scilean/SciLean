@@ -12,8 +12,7 @@ compares with `1`, the loop of `ErrorNorm.wrms`. The contracts are the docstring
 and `ErrorNorm.wrms`.
 
 -- GAP(N8): NumLean has no `Tensor.map`/`zipWith`/reductions, so `wrmsNorm` is one loop over the
-flat components of the three states (`HasFlatRepr.getComp`). At `R^[I]` the flat length is
-`nI * 1` (GAP(N25)).
+flat components of the three states (`HasFlatRepr.getComp`).
 -/
 
 @[expose] public section
@@ -22,7 +21,6 @@ namespace SciLean.Impl.ODE
 
 open NumLean
 open SciLean.ODE (Tableau Method)
-open SciLean.Impl.LinearAlgebra (rabs rmax)
 
 variable {R : Type} {Rs : Type} [RealModelOps R Rs]
 
@@ -53,7 +51,7 @@ docstring is the contract. With an embedded solution (`bHat` of the tableau) it 
 def stepError (method : Method R) (f : R → X → X) (t h : R) (x : X) : X :=
   match method.tableau.bHat with
   | some bHat =>
-    letI : CopyInto X := copyByValue
+    letI : CopyInto X := CopyInto.byValue X
     stepErrorEmbedded method.tableau bHat (fun t x _ => f t x) t h x
   | none => stepErrorDoubling method f t h x
 
@@ -66,8 +64,8 @@ def wrmsNorm {X : Type} {n : ℕ} [HasFlatRepr X Rs n] (rtol atol : R) (x xNew e
     let mut acc : R := 0
     for_all_fast hi : i in 0...n do
       have hi' : i < n := (Std.Rco.mem_iff.mp hi).2
-      let big : R := rmax (rabs (HasFlatRepr.getComp (Ks := Rs) x i hi'))
-        (rabs (HasFlatRepr.getComp (Ks := Rs) xNew i hi'))
+      let big : R := ROps.max (ROps.abs (HasFlatRepr.getComp (Ks := Rs) x i hi'))
+        (ROps.abs (HasFlatRepr.getComp (Ks := Rs) xNew i hi'))
       let d : R := HasFlatRepr.getComp (Ks := Rs) e i hi' / (atol + rtol * big)
       acc := acc + d * d
     return ROps.sqrt (acc / (n : R))

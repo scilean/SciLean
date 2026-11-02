@@ -51,7 +51,7 @@ structure LSResult (R : Type) {Rs : Type} [RealModelOps R Rs] (X : Type) (O : Ty
 /-- The acceptance test of the Armijo searches: sufficient decrease `φα ≤ φ0 + c₁ α dφ0`, and
 `φα ≤ φ0`. The second test follows from the first when `0 ≤ c₁`, `0 ≤ α` and `dφ0 ≤ 0`, and makes
 the decrease hold for any parameters. -/
-def armijoOk (c₁ φ0 dφ0 α φα : R) : Bool := rle φα (φ0 + c₁ * α * dφ0) && rle φα φ0
+def armijoOk (c₁ φ0 dφ0 α φα : R) : Bool := decide (φα ≤ φ0 + c₁ * α * dφ0) && decide (φα ≤ φ0)
 
 /-- Constant step: one trial at `α`, always accepted, no test. -/
 def lsFixed {O : Type} (o : X → O) (x d : X) (α : R) : LSResult R X O :=
@@ -79,7 +79,7 @@ def lsBacktrackLoop {O : Type} (o : X → O) (val : O → R) (c₁ ρ φ0 dφ0 :
 direction `dφ0 < 0`; otherwise it makes no trial (`ok = false`, `calls = 0`, the starting point). -/
 def lsBacktracking {O : Type} (o : X → O) (val : O → R) (c₁ ρ : R) (x d : X) (o0 : O)
     (φ0 dφ0 : R) : LSResult R X O :=
-  if rlt dφ0 0 then lsBacktrackLoop o val c₁ ρ φ0 dφ0 x d 999 1 0
+  if dφ0 < 0 then lsBacktrackLoop o val c₁ ρ φ0 dφ0 x d 999 1 0
   else { α := 0, x' := x, o' := o0, calls := 0, ok := false }
 
 /-- The minimizer of the cubic through `(αl, φl)`, `(αh, φh)` with slopes `dφl`, `dφh`
@@ -89,15 +89,15 @@ def cubicOrBisect (margin αl φl dφl αh φh dφh : R) : R :=
   let mid := (αl + αh) / 2
   let d1 := dφl + dφh - 3 * (φl - φh) / (αl - αh)
   let disc := d1 * d1 - dφl * dφh
-  if rlt disc 0 then mid
+  if disc < 0 then mid
   else
-    let s : R := if rlt αh αl then -1 else 1
+    let s : R := if αh < αl then -1 else 1
     let d2 := s * ROps.sqrt disc
     let α := αh - (αh - αl) * (dφh + d2 - d1) / (dφh - dφl + 2 * d2)
-    let lo := rmin αl αh
-    let hi := rmax αl αh
+    let lo := ROps.min αl αh
+    let hi := ROps.max αl αh
     let m := margin * (hi - lo)
-    if rle (lo + m) α && rle α (hi - m) then α else mid
+    if decide (lo + m ≤ α) && decide (α ≤ hi - m) then α else mid
 
 /-- The zoom of Nocedal–Wright Algorithm 3.6 between `αlo` (the best Armijo point so far) and `αhi`,
 with the values and slopes `φlo`, `dφlo`, `φhi`, `dφhi`, and `fuel` further zoom steps after this
@@ -114,15 +114,15 @@ def lsZoomLoop {O : Type} (o : X → O) (val : O → R) (grad : O → X)
     let o' := o x'
     let φα := val o'
     let dφα := Inner.inner R (grad o') d
-    if !armijoOk c₁ φ0 dφ0 α φα || rle φlo φα then
+    if !armijoOk c₁ φ0 dφ0 α φα || decide (φlo ≤ φα) then
       match fuel with
       | 0 => { α, x', o', calls := calls + 1, ok := false }
       | fuel + 1 =>
         lsZoomLoop o val grad c₁ c₂ margin φ0 dφ0 x d fuel αlo φlo dφlo α φα dφα (calls + 1)
-    else if rle (rabs dφα) (c₂ * rabs dφ0) then
+    else if ROps.abs dφα ≤ c₂ * ROps.abs dφ0 then
       { α, x', o', calls := calls + 1, ok := true }
     else
-      let flip := rle 0 (dφα * (αhi - αlo))
+      let flip := decide (0 ≤ dφα * (αhi - αlo))
       match fuel with
       | 0 => { α, x', o', calls := calls + 1, ok := false }
       | fuel + 1 =>
@@ -145,19 +145,19 @@ def lsBracketLoop {O : Type} (o : X → O) (val : O → R) (grad : O → X)
     let o' := o x'
     let φα := val o'
     let dφα := Inner.inner R (grad o') d
-    if !armijoOk c₁ φ0 dφ0 α φα || (!first && rle φp φα) then
+    if !armijoOk c₁ φ0 dφ0 α φα || (!first && decide (φp ≤ φα)) then
       lsZoomLoop o val grad c₁ c₂ margin φ0 dφ0 x d zoomFuel αp φp dφp α φα dφα (calls + 1)
-    else if rle (rabs dφα) (c₂ * rabs dφ0) then
+    else if ROps.abs dφα ≤ c₂ * ROps.abs dφ0 then
       { α, x', o', calls := calls + 1, ok := true }
-    else if rle 0 dφα then
+    else if 0 ≤ dφα then
       lsZoomLoop o val grad c₁ c₂ margin φ0 dφ0 x d zoomFuel α φα dφα αp φp dφp (calls + 1)
     else
       match fuel with
       | 0 => { α, x', o', calls := calls + 1, ok := false }
       | fuel + 1 =>
-        if rle αmax α then { α, x', o', calls := calls + 1, ok := false }
+        if αmax ≤ α then { α, x', o', calls := calls + 1, ok := false }
         else lsBracketLoop o val grad c₁ c₂ αmax margin φ0 dφ0 zoomFuel x d fuel false α φα dφα
-          (rmin (2 * α) αmax) (calls + 1)
+          (ROps.min (2 * α) αmax) (calls + 1)
 
 /-- Strong Wolfe line search (Nocedal–Wright Algorithms 3.5 and 3.6): bracketing from `α₁ = 1`,
 doubling up to `αmax = 65536`, then the zoom with the cubic interpolant of the bracket ends
@@ -168,7 +168,7 @@ requires a descent direction `dφ0 < 0`; otherwise it makes no trial (`ok = fals
 starting point). A function unbounded below along `d` fails after the trial at `αmax`. -/
 def lsStrongWolfe {O : Type} (o : X → O) (val : O → R) (grad : O → X) (c₁ c₂ : R)
     (x d : X) (o0 : O) (φ0 dφ0 : R) : LSResult R X O :=
-  if rlt dφ0 0 then
+  if dφ0 < 0 then
     lsBracketLoop o val grad c₁ c₂ 65536 0.1 φ0 dφ0 29 x d 29 true 0 φ0 dφ0 1 0
   else { α := 0, x' := x, o' := o0, calls := 0, ok := false }
 

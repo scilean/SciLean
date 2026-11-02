@@ -62,7 +62,7 @@ generic statements hold for every event check and event state; the `ℝ` instanc
 namespace SciLean.Spec.ODE
 
 open NumLean SciLean.ODE
-open SciLean.Impl.LinearAlgebra (req rle rlt rabs)
+open SciLean.Impl.LinearAlgebra (req)
 
 variable {R : Type} {Rs : Type} [RealModelOps R Rs]
 
@@ -317,7 +317,7 @@ and `noEvent`, with the end point pushed. Proof: routine (`solveWith_of_ne`). -/
 theorem solve_of_ne (f : R → X → X) (t0 t1 : R) (x0 : X) (method : Method R)
     (cfg : Config R) (errNorm : ErrorNorm R X) (h : ¬ req t0 t1 = true) :
     Impl.ODE.solve f t0 t1 x0 method cfg errNorm =
-      letI : CopyInto X := Impl.ODE.copyByValue
+      letI : CopyInto X := CopyInto.byValue X
       let e := Impl.ODE.adaptiveSolve (fun t x _ => f t x) t0 t1 x0 method cfg errNorm
         (Impl.ODE.fixedStore f (Impl.ODE.firstStageIsDerivative method.tableau))
         ((#[], #[], #[]) : Array R × Array X × Array X) Impl.ODE.noEvent ()
@@ -326,7 +326,7 @@ theorem solve_of_ne (f : R → X → X) (t0 t1 : R) (x0 : X) (method : Method R)
         if hs : 0 < method.stages then (if e.fresh then e.ks[0] else f r.t r.x) else f r.t r.x
       { t := r.t, x := r.x, ts := e.acc.1.push r.t, xs := e.acc.2.1.push r.x,
         dxs := e.acc.2.2.push dx, status := r.status, steps := r.steps, evals := r.evals } :=
-  solveWith_of_ne (ci := Impl.ODE.copyByValue) f t0 t1 x0 method cfg errNorm _ () h
+  solveWith_of_ne (ci := CopyInto.byValue X) f t0 t1 x0 method cfg errNorm _ () h
 
 /-- `Impl.ODE.solve` for `t0 = t1` (`req t0 t1` true): the one-point arrays. Proof: routine
 (`solveWith_of_eq`). -/
@@ -335,7 +335,7 @@ theorem solve_of_eq (f : R → X → X) (t0 t1 : R) (x0 : X) (method : Method R)
     Impl.ODE.solve f t0 t1 x0 method cfg errNorm =
       { t := t0, x := x0, ts := #[t0], xs := #[x0], dxs := #[f t0 x0], status := .success,
         steps := 0, evals := 0 } :=
-  solveWith_of_eq (ci := Impl.ODE.copyByValue) f t0 t1 x0 method cfg errNorm _ () h
+  solveWith_of_eq (ci := CopyInto.byValue X) f t0 t1 x0 method cfg errNorm _ () h
 
 /-- `Impl.ODE.solveFinalInPlace` for `t0 ≠ t1` is the result of `adaptiveSolve` with the unit
 observer and `noEvent`. Proof: routine (`solveFinalInPlaceWith_of_ne`). -/
@@ -357,9 +357,9 @@ theorem solveFinalInPlace_of_eq [ci : CopyInto X] (f : R → X → X → X) (t0 
 /-- The final-state adaptive solver is the storing one without its arrays: all five fields agree
 (`evals` counts only the calls the integration needs, not the calls for `dxs`). The observer of
 the loop does not influence the result, and the two solvers copy differently (the in-place one with
-the `CopyInto` of the state, the pure one by value), which is the same copy by `LawfulCopyInto`.
+the `CopyInto` of the state, the pure one by value), which is the same copy by `copyInto_ext`.
 Proof: routine (`adaptiveSolve_record`, `copyInto_ext`; the other fields by unfolding). -/
-theorem solveFinal_eq [ci : CopyInto X] [LawfulCopyInto X] (f : R → X → X) (t0 t1 : R) (x0 : X)
+theorem solveFinal_eq [ci : CopyInto X] (f : R → X → X) (t0 t1 : R) (x0 : X)
     (method : Method R) (cfg : Config R) (errNorm : ErrorNorm R X) :
     Impl.ODE.solveFinalInPlace (fun t x _ => f t x) t0 t1 x0 method cfg errNorm =
       (Impl.ODE.solve f t0 t1 x0 method cfg errNorm).final := by
@@ -367,8 +367,8 @@ theorem solveFinal_eq [ci : CopyInto X] [LawfulCopyInto X] (f : R → X → X) (
   · rw [solveFinalInPlace_of_eq _ _ _ _ _ _ _ h, solve_of_eq _ _ _ _ _ _ _ h]
     rfl
   · rw [solveFinalInPlace_of_ne _ _ _ _ _ _ _ h, solve_of_ne _ _ _ _ _ _ _ h]
-    have e : (Impl.ODE.copyByValue : CopyInto X) = ci :=
-      copyInto_ext _ _ (copyByValue_lawful X) inferInstance
+    have e : CopyInto.byValue X = ci :=
+      copyInto_ext _ _
     rw [e]
     exact (adaptiveSolve_record (fun t x _ => f t x) t0 t1 x0 method cfg errNorm _ _ _ _ _ _).1
 
@@ -384,7 +384,7 @@ theorem solve_sizes (f : R → X → X) (t0 t1 : R) (x0 : X) (method : Method R)
   · rw [solve_of_eq _ _ _ _ _ _ _ h]
     simp
   · rw [solve_of_ne _ _ _ _ _ _ _ h]
-    have key := adaptiveSolve_inv (ci := Impl.ODE.copyByValue) (fun t x _ => f t x) t0 t1 x0
+    have key := adaptiveSolve_inv (ci := CopyInto.byValue X) (fun t x _ => f t x) t0 t1 x0
       method cfg errNorm
       (Impl.ODE.fixedStore f (Impl.ODE.firstStageIsDerivative method.tableau))
       ((#[], #[], #[]) : Array R × Array X × Array X) Impl.ODE.noEvent ()
@@ -411,7 +411,7 @@ theorem solve_success_end_of_req [Inhabited R] [Inhabited X] (f : R → X → X)
   · rw [solve_of_eq _ _ _ _ _ _ _ h]
     simp [hreq h]
   · rw [solve_of_ne _ _ _ _ _ _ _ h] at hsucc ⊢
-    have ht := adaptiveSolve_success (ci := Impl.ODE.copyByValue) (fun t x _ => f t x) t0 t1 x0 method cfg errNorm
+    have ht := adaptiveSolve_success (ci := CopyInto.byValue X) (fun t x _ => f t x) t0 t1 x0 method cfg errNorm
       (Impl.ODE.fixedStore f (Impl.ODE.firstStageIsDerivative method.tableau))
       ((#[], #[], #[]) : Array R × Array X × Array X) Impl.ODE.noEvent () hsucc
     simp [ht]
@@ -424,7 +424,7 @@ theorem solve_success_end [Inhabited X] [SMul ℝ X] [Axpy ℝ X] (f : ℝ → X
     (hr : r = Impl.ODE.solve f t0 t1 x0 method cfg errNorm) (hsucc : r.status = .success) :
     r.t = t1 ∧ r.ts.back! = t1 ∧ r.x = r.xs.back! :=
   solve_success_end_of_req f t0 t1 x0 method cfg errNorm
-    (fun h => by simpa [Spec.LinearAlgebra.req_real] using h) r hr hsucc
+    (fun h => by simpa [Spec.LinearAlgebra.req_real, Spec.LinearAlgebra.isTiny_real] using h) r hr hsucc
 
 /-! ### Induction over the iterations -/
 
@@ -447,20 +447,20 @@ def LoopPreserves {s : ℕ} {α σ ε : Type} (f : R → X → X → X)
     (errNorm : ErrorNorm R X) (ctl : Impl.ODE.Controller R) (t1 dir : R) (reuse fsal : Bool)
     (P : R → X → R → Vector X s → Bool → σ → Prop) : Prop :=
   ∀ t x habs ks fresh acc (ev : ε) (rejected : Bool) (arg err : X) (scratch : α),
-    P t x habs ks fresh acc → ¬ rlt habs cfg.minStep = true →
-    let last : Bool := rle 0 (dir * (t + dir * habs - t1))
+    P t x habs ks fresh acc → ¬ habs < cfg.minStep →
+    let last : Bool := decide (0 ≤ dir * (t + dir * habs - t1))
     let h : R := if last then t1 - t else dir * habs
     let ks₁ := if (reuse && !fresh) = true then Impl.ODE.evalFirst f t x ks else ks
     let r := attempt t h x ks₁ arg err scratch
     let errn : R := errNorm.eval cfg.rtol cfg.atol x r.2.1 r.2.2.1
-    let habs' := Impl.ODE.capStep cfg (rabs h * Impl.ODE.stepFactor ctl rejected errn)
-    (rle errn 1 = true →
+    let habs' := Impl.ODE.capStep cfg (ROps.abs h * Impl.ODE.stepFactor ctl rejected errn)
+    (decide (errn ≤ 1) = true →
       P (if last then t1 else t + h) r.2.1 habs'
         (if fsal then Impl.ODE.swapFirstLast r.1 else r.1) fsal (record acc t x r.1)) ∧
-    (rle errn 1 = true → ∀ tE xE n,
+    (decide (errn ≤ 1) = true → ∀ tE xE n,
       check ev t x (if last then t1 else t + h) r.2.1 r.1 = .stop tE xE n →
       ∃ habs'', P tE xE habs'' r.1 false (record acc t x r.1)) ∧
-    (rle errn 1 = false → P t x habs' r.1 reuse acc)
+    (decide (errn ≤ 1) = false → P t x habs' r.1 reuse acc)
 
 /-- The variant of `LoopPreserves` with a separate predicate `Q` for the end of the loop (without
 the step size): `P` implies `Q` (the loop may stop at any `P`-state), an accepted step that is
@@ -480,20 +480,20 @@ def LoopPreservesUntil {s : ℕ} {α σ ε : Type} (f : R → X → X → X)
     (Q : R → X → Vector X s → Bool → σ → Prop) : Prop :=
   (∀ t x habs ks fresh acc, P t x habs ks fresh acc → Q t x ks fresh acc) ∧
   ∀ t x habs ks fresh acc (ev : ε) (rejected : Bool) (arg err : X) (scratch : α),
-    P t x habs ks fresh acc → ¬ rlt habs cfg.minStep = true →
-    let last : Bool := rle 0 (dir * (t + dir * habs - t1))
+    P t x habs ks fresh acc → ¬ habs < cfg.minStep →
+    let last : Bool := decide (0 ≤ dir * (t + dir * habs - t1))
     let h : R := if last then t1 - t else dir * habs
     let ks₁ := if (reuse && !fresh) = true then Impl.ODE.evalFirst f t x ks else ks
     let r := attempt t h x ks₁ arg err scratch
     let errn : R := errNorm.eval cfg.rtol cfg.atol x r.2.1 r.2.2.1
-    let habs' := Impl.ODE.capStep cfg (rabs h * Impl.ODE.stepFactor ctl rejected errn)
+    let habs' := Impl.ODE.capStep cfg (ROps.abs h * Impl.ODE.stepFactor ctl rejected errn)
     let ks' := if fsal then Impl.ODE.swapFirstLast r.1 else r.1
-    (rle errn 1 = true → ∀ tE xE n,
+    (decide (errn ≤ 1) = true → ∀ tE xE n,
       check ev t x (if last then t1 else t + h) r.2.1 r.1 = .stop tE xE n →
       Q tE xE r.1 false (record acc t x r.1)) ∧
-    (rle errn 1 = true → last = true → Q t1 r.2.1 ks' fsal (record acc t x r.1)) ∧
-    (rle errn 1 = true → last = false → P (t + h) r.2.1 habs' ks' fsal (record acc t x r.1)) ∧
-    (rle errn 1 = false → P t x habs' r.1 reuse acc)
+    (decide (errn ≤ 1) = true → last = true → Q t1 r.2.1 ks' fsal (record acc t x r.1)) ∧
+    (decide (errn ≤ 1) = true → last = false → P (t + h) r.2.1 habs' ks' fsal (record acc t x r.1)) ∧
+    (decide (errn ≤ 1) = false → P t x habs' r.1 reuse acc)
 
 omit [AddGroupOps X] [SMul R X] [Axpy R X] in
 /-- The induction principle of `adaptiveLoop` with an end predicate (`LoopPreservesUntil`): from
@@ -521,30 +521,32 @@ theorem adaptiveLoop_induct_until {s : ℕ} {α σ ε : Type} (f : R → X → X
   | zero => simpa [Impl.ODE.adaptiveLoop] using hPQ _ _ _ _ _ _ h0
   | succ fuel ih =>
     simp only [Impl.ODE.adaptiveLoop]
-    by_cases hmin : rlt habs cfg.minStep = true
+    by_cases hmin : habs < cfg.minStep
     · simpa [hmin] using hPQ _ _ _ _ _ _ h0
     · have hk : (if (reuse && !fresh) = true then (Impl.ODE.evalFirst f t x ks, evals + 1)
           else (ks, evals)).1 = if (reuse && !fresh) = true then Impl.ODE.evalFirst f t x ks
           else ks := by split <;> rfl
       obtain ⟨hS, hL, hN, hR⟩ := hstep t x habs ks fresh acc ev rejected arg err scratch h0 hmin
-      simp only [hmin, Bool.false_eq_true, ↓reduceIte, hk]
-      generalize rle 0 (dir * (t + dir * habs - t1)) = last at hS hL hN hR ⊢
+      simp only [hmin, ↓reduceIte, hk]
+      generalize decide (0 ≤ dir * (t + dir * habs - t1)) = last at hS hL hN hR ⊢
       generalize (if (reuse && !fresh) = true then Impl.ODE.evalFirst f t x ks else ks) = ks₁
         at hS hL hN hR ⊢
       generalize attempt t (if last = true then t1 - t else dir * habs) x ks₁ arg err scratch = r
         at hS hL hN hR ⊢
       generalize check ev t x (if last = true then t1 else t + if last = true then t1 - t
         else dir * habs) r.2.1 r.1 = c at hS ⊢
-      generalize rle (errNorm.eval cfg.rtol cfg.atol x r.2.1 r.2.2.1) 1 = b at hS hL hN hR ⊢
-      cases b
-      · cases last <;> simp only [Bool.false_eq_true, ↓reduceIte] at hR ⊢ <;>
-          exact ih _ _ _ _ _ _ _ _ _ _ _ _ _ (hR trivial)
-      · cases c with
-        | stop tE xE n => exact hS rfl tE xE n rfl
+      by_cases b : errNorm.eval cfg.rtol cfg.atol x r.2.1 r.2.2.1 ≤ 1
+      swap
+      · simp only [b, ↓reduceIte]
+        cases last <;> simp only [Bool.false_eq_true, ↓reduceIte] at hR ⊢ <;>
+          exact ih _ _ _ _ _ _ _ _ _ _ _ _ _ (hR (decide_eq_false b))
+      · simp only [b, ↓reduceIte]
+        cases c with
+        | stop tE xE n => exact hS (decide_eq_true b) tE xE n rfl
         | «continue» ev' =>
           cases last <;> simp only [Bool.false_eq_true, ↓reduceIte] at hL hN ⊢
-          · exact ih _ _ _ _ _ _ _ _ _ _ _ _ _ (hN trivial trivial)
-          · exact hL trivial trivial
+          · exact ih _ _ _ _ _ _ _ _ _ _ _ _ _ (hN (decide_eq_true b) trivial)
+          · exact hL (decide_eq_true b) trivial
 
 omit [SMul R X] in
 /-- The induction principle of `adaptiveRun` with an end predicate: `adaptiveRun_induct` for
@@ -566,7 +568,7 @@ theorem adaptiveRun_induct_until [ci : CopyInto X] {s : ℕ} {α σ ε : Type} (
         (if hs : 0 < s then (Impl.ODE.evalFirst f t0 x0 ks)[0] else f t0 x0 0) arg err).1
         (Impl.ODE.evalFirst f t0 x0 ks) reuse acc)
     (hgiven : req cfg.initStep 0 = false →
-      P t0 x0 (Impl.ODE.capStep cfg (rabs cfg.initStep)) ks false acc) :
+      P t0 x0 (Impl.ODE.capStep cfg (ROps.abs cfg.initStep)) ks false acc) :
     let a := Impl.ODE.adaptiveRun f attempt attemptEvals record check cfg errNorm q t0 t1 x0 reuse fsal ks
       arg err scratch acc ev
     Q a.result.t a.result.x a.ks a.fresh a.acc := by
@@ -647,7 +649,7 @@ theorem adaptiveRun_induct [ci : CopyInto X] {s : ℕ} {α σ ε : Type} (f : R 
         (if hs : 0 < s then (Impl.ODE.evalFirst f t0 x0 ks)[0] else f t0 x0 0) arg err).1
         (Impl.ODE.evalFirst f t0 x0 ks) reuse acc)
     (hgiven : req cfg.initStep 0 = false →
-      P t0 x0 (Impl.ODE.capStep cfg (rabs cfg.initStep)) ks false acc) :
+      P t0 x0 (Impl.ODE.capStep cfg (ROps.abs cfg.initStep)) ks false acc) :
     let a := Impl.ODE.adaptiveRun f attempt attemptEvals record check cfg errNorm q t0 t1 x0 reuse fsal ks
       arg err scratch acc ev
     ∃ habs', P a.result.t a.result.x habs' a.ks a.fresh a.acc :=
@@ -783,7 +785,7 @@ def AttemptContract {α : Type} (method : Method ℝ)
 
 /-- Each iteration of the storing loop at `ℝ`, with an attempt kernel that meets
 `AttemptContract`, preserves `StoreChain`: an accepted step appends the old point to the arrays
-and moves to `x' = step … t h x` with `errorNorm ≤ 1` (`rle_real`), where the new time `t'` has
+and moves to `x' = step … t h x` with `errorNorm ≤ 1` , where the new time `t'` has
 `t' − t = h` (`t1 − t` for the shortened step, `(t + h) − t = h` otherwise); `ks[0]` is valid at
 the new point only for an FSAL method, where it is the swapped last stage `fp (t + h) x'`. A
 rejected step keeps the arrays and the point, and `ks[0]` stays `fp t x` when stage 0 is reused.
@@ -808,7 +810,7 @@ theorem loopPreserves_storeChain {α : Type}
     · rename_i hn
       exact hfr (by simpa [hr] using hn) hs
   dsimp only
-  generalize rle 0 (dir * (t + dir * habs - t1)) = last
+  generalize decide (0 ≤ dir * (t + dir * habs - t1)) = last
   generalize (if (reuse && !fresh) = true then Impl.ODE.evalFirst (fun t x _ => fp t x) t x ks
     else ks) = ks₁ at hks₁
   generalize hh : (if last = true then t1 - t else dir * habs) = h
@@ -822,7 +824,7 @@ theorem loopPreserves_storeChain {α : Type}
   refine ⟨fun hb => ⟨?_, fun hf hs => ?_⟩, fun _ _ _ _ hc => by simp [Impl.ODE.noEvent] at hc,
     fun _ => ⟨hch, fun hr hs => h0 hr hs⟩⟩
   · have hle : errNorm.eval cfg.rtol cfg.atol x r.2.1 r.2.2.1 ≤ 1 := by
-      simpa [Spec.LinearAlgebra.rle_real] using hb
+      simpa [] using hb
     have hsub : t + h - t = h := by ring
     exact AcceptedChain.push hch (by rw [hsub]; exact hx) (by rw [hsub, ← he]; exact hle)
   · simp only [hf, ↓reduceIte]
@@ -894,7 +896,7 @@ theorem loopPreserves_storeDxs {α : Type}
     · rename_i hn
       exact hsc.2 (by simpa [hr] using hn) hs
   dsimp only at old ⊢
-  generalize rle 0 (dir * (t + dir * habs - t1)) = last at old ⊢
+  generalize decide (0 ≤ dir * (t + dir * habs - t1)) = last at old ⊢
   generalize (if (reuse && !fresh) = true then Impl.ODE.evalFirst (fun t x _ => fp t x) t x ks
     else ks) = ks₁ at hks₁ old ⊢
   generalize hh : (if last = true then t1 - t else dir * habs) = h at old ⊢
@@ -1060,7 +1062,7 @@ theorem loopPreservesUntil_time {s : ℕ} {α : Type}
   have hdne : dir ≠ 0 := by rcases hdir with rfl | rfl <;> norm_num
   have hdd : dir * dir = 1 := by rcases hdir with rfl | rfl <;> norm_num
   dsimp only
-  generalize hlast : rle 0 (dir * (t + dir * habs - t1)) = last
+  generalize hlast : decide (0 ≤ dir * (t + dir * habs - t1)) = last
   have hh : (if last = true then t1 - t else dir * habs) ≠ 0 := by
     cases last
     · simpa using mul_ne_zero hdne hpos.ne'
@@ -1069,9 +1071,9 @@ theorem loopPreservesUntil_time {s : ℕ} {α : Type}
       rw [h0, zero_mul] at hbefore
       exact lt_irrefl _ hbefore
   have hpos' : ∀ (rej : Bool) (e : ℝ), 0 < Impl.ODE.capStep cfg
-      (rabs (if last = true then t1 - t else dir * habs) *
+      (ROps.abs (if last = true then t1 - t else dir * habs) *
         Impl.ODE.stepFactor (Impl.ODE.Controller.ofOrder q) rej e) := fun rej e =>
-    capStep_pos cfg _ (mul_pos (by rw [Spec.LinearAlgebra.rabs_real]; exact abs_pos.mpr hh)
+    capStep_pos cfg _ (mul_pos (by exact abs_pos.mpr hh)
       (stepFactor_pos q rej e))
   refine ⟨fun _ _ _ _ hc => by simp [Impl.ODE.noEvent] at hc, fun _ hl => ?_,
     fun _ hl => ⟨hpos' _ _, ?_⟩, fun _ => ⟨hpos' _ _, hbefore, hch⟩⟩
@@ -1081,7 +1083,7 @@ theorem loopPreservesUntil_time {s : ℕ} {α : Type}
   · subst hl
     simp only [Bool.false_eq_true, ↓reduceIte]
     have hnl : dir * (t + dir * habs - t1) < 0 := by
-      simpa [Spec.LinearAlgebra.rle_real] using hlast
+      simpa [] using hlast
     have h1 : 0 < (t + dir * habs - t) * dir := by
       have : (t + dir * habs - t) * dir = habs := by
         calc (t + dir * habs - t) * dir = (dir * dir) * habs := by ring
@@ -1103,7 +1105,7 @@ chain of accepted steps from `(t0, x0)`. Both kernels meet `AttemptContract`
 `attemptDoubling_fsal`), and the loop starts from `(t0, x0)` with empty arrays, where `ks[0]` is
 `fp t0 x0` from the initial step's `evalFirst` (`initialStep` does not write the stages).
 Proof: routine (`adaptiveRun_induct` with `loopPreserves_storeChain`). -/
-theorem adaptiveSolve_storeChain [ci : CopyInto X] [LawfulCopyInto X] (fp : ℝ → X → X)
+theorem adaptiveSolve_storeChain [ci : CopyInto X] (fp : ℝ → X → X)
     (t0 t1 : ℝ) (x0 : X) (method : Method ℝ) (cfg : Config ℝ)
     (errNorm : ErrorNorm ℝ X) (useFirst : Bool) :
     let e := Impl.ODE.adaptiveSolve (fun t x _ => fp t x) t0 t1 x0 method cfg errNorm
@@ -1133,7 +1135,7 @@ theorem adaptiveSolve_storeChain [ci : CopyInto X] [LawfulCopyInto X] (fp : ℝ 
 /-- The storing `adaptiveSolve` at `ℝ`, with `useFirst` implying that stage 0 is reused: as
 `adaptiveRun_storeDxs`, for both kernels.
 Proof: routine (`adaptiveRun_storeDxs`, with the contracts as in `adaptiveSolve_storeChain`). -/
-theorem adaptiveSolve_storeDxs [ci : CopyInto X] [LawfulCopyInto X] (fp : ℝ → X → X)
+theorem adaptiveSolve_storeDxs [ci : CopyInto X] (fp : ℝ → X → X)
     (t0 t1 : ℝ) (x0 : X) (method : Method ℝ) (cfg : Config ℝ)
     (errNorm : ErrorNorm ℝ X) (useFirst : Bool)
     (huse : useFirst = true → Impl.ODE.firstStageIsDerivative method.tableau = true) :
@@ -1188,9 +1190,8 @@ theorem solve_accepted (f : ℝ → X → X)
     obtain ⟨-, h0, h1, hl⟩ := acceptedChain_single method f cfg errNorm t0 x0
     exact ⟨h0, h1, hl⟩
   · rw [solve_of_ne _ _ _ _ _ _ _ h]
-    let _ : CopyInto X := Impl.ODE.copyByValue
-    have : LawfulCopyInto X := copyByValue_lawful X
-    obtain ⟨-, h0, h1, hl⟩ := adaptiveSolve_storeChain (ci := Impl.ODE.copyByValue) f t0 t1 x0 method cfg errNorm
+    let _ : CopyInto X := CopyInto.byValue X
+    obtain ⟨-, h0, h1, hl⟩ := adaptiveSolve_storeChain (ci := CopyInto.byValue X) f t0 t1 x0 method cfg errNorm
       (Impl.ODE.firstStageIsDerivative method.tableau)
     exact ⟨h0, h1, hl⟩
 
@@ -1211,9 +1212,8 @@ theorem solve_dxs (f : ℝ → X → X)
     subst this
     simp
   · rw [solve_of_ne _ _ _ _ _ _ _ h]
-    let _ : CopyInto X := Impl.ODE.copyByValue
-    have : LawfulCopyInto X := copyByValue_lawful X
-    obtain ⟨hD, hF⟩ := adaptiveSolve_storeDxs (ci := Impl.ODE.copyByValue) f t0 t1 x0 method cfg errNorm
+    let _ : CopyInto X := CopyInto.byValue X
+    obtain ⟨hD, hF⟩ := adaptiveSolve_storeDxs (ci := CopyInto.byValue X) f t0 t1 x0 method cfg errNorm
       (Impl.ODE.firstStageIsDerivative method.tableau) id
     dsimp only at hD hF ⊢
     generalize Impl.ODE.adaptiveSolve (fun t x _ => f t x) t0 t1 x0 method cfg errNorm
@@ -1253,7 +1253,7 @@ theorem adaptiveRun_timeChain [ci : CopyInto X] {s : ℕ} {α : Type}
     Impl.ODE.noEvent cfg errNorm q t0 t1 x0 reuse fsal ks arg err scratch _ () _ _
     (loopPreservesUntil_time f attempt fp useFirst cfg errNorm q t0 t1 _ reuse fsal (stepDir_eq t0 t1) hd)
     (fun _ => ⟨initialStep_pos f cfg errNorm q t0 t1 ht x0 _ arg err, hd, timeChain_single t0 t1⟩)
-    (fun h => ⟨capStep_initStep_pos cfg (by simpa [Spec.LinearAlgebra.req_real] using h), hd,
+    (fun h => ⟨capStep_initStep_pos cfg (by simpa [Spec.LinearAlgebra.req_real, Spec.LinearAlgebra.isTiny_real] using h), hd,
       timeChain_single t0 t1⟩)
 
 omit [LawfulAxpy ℝ X] [Inhabited X] in
@@ -1290,9 +1290,8 @@ theorem solve_ts_strictMono (f : ℝ → X → X)
     exact ⟨h0, h1, h2, fun _ => rfl⟩
   · have ht : t0 ≠ t1 := fun heq => h (by simp [Spec.LinearAlgebra.req_real, heq])
     rw [solve_of_ne _ _ _ _ _ _ _ h]
-    let _ : CopyInto X := Impl.ODE.copyByValue
-    have : LawfulCopyInto X := copyByValue_lawful X
-    obtain ⟨h0, h1, h2⟩ := adaptiveSolve_timeChain (ci := Impl.ODE.copyByValue) f t0 t1 ht x0 method cfg errNorm
+    let _ : CopyInto X := CopyInto.byValue X
+    obtain ⟨h0, h1, h2⟩ := adaptiveSolve_timeChain (ci := CopyInto.byValue X) f t0 t1 ht x0 method cfg errNorm
       (Impl.ODE.firstStageIsDerivative method.tableau)
     exact ⟨h0, h1, h2, fun heq => absurd heq ht⟩
 

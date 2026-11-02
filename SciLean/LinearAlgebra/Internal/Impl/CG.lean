@@ -39,7 +39,14 @@ The stopping test always comes before a breakdown test, for `x₀` and after eac
 zero residual with a nonnegative threshold is always `converged`, never a breakdown. The budget
 test comes before any application of `M`.
 
-Comparisons go only through `rle`/`rlt` (`Impl/Scalar.lean`).
+Comparisons are `≤` and `<`.
+
+The breakdown tests are `re δ ≤ machinePrec · scale` and `re ρ ≤ machinePrec · scale`, and they cost
+no inner product per iteration; at `ℝ`, where `machinePrec = 0`, they are `re δ ≤ 0` and `re ρ ≤ 0`.
+The first iteration and `ρ₀` have the full scales `‖p‖ ‖q‖` and `‖r‖ ‖z‖`. After that, `δ / ρ = 1 / α`
+and `ρ / ‖r‖²` are Rayleigh quotients of `M A` and `M`, so the scales are their values at the
+previous iteration: `(δ_prev / ρ_prev) ρ` and `(ρ_prev / ‖r_prev‖²) ‖r‖²`. They catch a quotient
+that falls by `1 / machinePrec` in one iteration, not a slowly falling one.
 
 -- GAP(N9): NumLean has no Krylov kernels, so these are Lean loops.
 -/
@@ -57,40 +64,43 @@ namespace CG
 
 /-- The threshold of the stopping test, `max (rtol * ‖b‖) atol`. -/
 def threshold (cfg : SciLean.LinearAlgebra.KrylovConfig R) (b : X) : R :=
-  rmax (cfg.rtol * innerNorm K b) cfg.atol
+  ROps.max (cfg.rtol * innerNorm K b) cfg.atol
 
-/-- The stopping test `‖r‖ ≤ thr`. -/
-def converged (thr : R) (r : X) : Bool := rle (innerNorm K r) thr
+/-- The stopping test `‖r‖ ≤ thr`, on the norm `rn = ‖r‖`. -/
+def converged (thr rn : R) : Bool := decide (rn ≤ thr)
 
 /-- The loop over the iterations, with `fuel` iterations left (called with `fuel = cfg.maxIter`,
-the iteration count `its = 0`, and the state after `ρ₀` and `p₀ = z₀`). Returns the iterate, the
+the iteration count `its = 0`, the state after `ρ₀` and `p₀ = z₀`, `rn = ‖r‖`, and `curv`, the
+quotient `re δ / re ρ` of the previous iteration, not read at `its = 0`). Returns the iterate, the
 buffer `q` (so that the final residual is computed into it), the status and the number of
 iterations, the one that broke down included. With no fuel left the status is `maxIter`. -/
 def loop (A M : X → X → X) (thr : R) :
-    (fuel its : ℕ) → (x r z p q : X) → (rho : K) →
+    (fuel its : ℕ) → (x r z p q : X) → (rho : K) → (rn curv : R) →
       X × X × SciLean.LinearAlgebra.Status × ℕ
-  | 0, its, x, _, _, _, q, _ => (x, q, .maxIter, its)
-  | fuel + 1, its, x, r, z, p, q, rho =>
+  | 0, its, x, _, _, _, q, _, _, _ => (x, q, .maxIter, its)
+  | fuel + 1, its, x, r, z, p, q, rho, rn, curv =>
     let q : X := A p q
     let delta : K := inner K p q
-    -- GAP(N18): the breakdown test `re δ ≤ 0` should be `re δ ≤ machinePrec · ‖p‖ ‖q‖`.
-    if rle (RCOps.re delta) 0 then (x, q, .breakdown, its + 1)
+    let deltaScale : R :=
+      if its = 0 then innerNorm K p * innerNorm K q else curv * RCOps.re rho
+    if RCOps.re delta ≤ machineEps * deltaScale then (x, q, .breakdown, its + 1)
     else
       let alpha : K := rho / delta
       let x : X := Axpy.axpy alpha p x
       let r : X := Axpy.axpy (-alpha) q r
       let its := its + 1
-      if converged (K := K) thr r then (x, q, .converged, its)
+      let rn' : R := innerNorm K r
+      if converged thr rn' then (x, q, .converged, its)
       else if fuel = 0 then (x, q, .maxIter, its)
       else
         let z : X := M r z
         let rho' : K := inner K r z
-        -- GAP(N18): the breakdown test `re ρ' ≤ 0` should be `re ρ' ≤ machinePrec · ‖r‖ ‖z‖`.
-        if rle (RCOps.re rho') 0 then (x, q, .breakdown, its)
+        if RCOps.re rho' ≤ machineEps * (RCOps.re rho / (rn * rn) * (rn' * rn')) then
+            (x, q, .breakdown, its)
         else
           -- `p' = z + (ρ' / ρ) p` is written into `z`; the old `p` is the next `z` buffer.
           let p' : X := Axpy.axpy (rho' / rho) p z
-          loop A M thr fuel its x r p p' q rho'
+          loop A M thr fuel its x r p p' q rho' rn' (RCOps.re delta / RCOps.re rho)
 
 end CG
 
@@ -106,13 +116,13 @@ def cgInPlace (A : X → X → X) (b x0 : X) (cfg : SciLean.LinearAlgebra.Krylov
   let q : X := A x0 0
   let r : X := b - q
   let (x, q, status, its) :=
-    if CG.converged (K := K) thr r then (x0, q, .converged, 0)
+    let rn : R := innerNorm K r
+    if CG.converged thr rn then (x0, q, .converged, 0)
     else
       let z : X := M r 0
       let rho : K := inner K r z
-      -- GAP(N18): the breakdown test `re ρ₀ ≤ 0` should be `re ρ₀ ≤ machinePrec · ‖r‖ ‖z‖`.
-      if rle (RCOps.re rho) 0 then (x0, q, .breakdown, 0)
-      else CG.loop A M thr cfg.maxIter 0 x0 r z z q rho
+      if RCOps.re rho ≤ machineEps * (rn * innerNorm K z) then (x0, q, .breakdown, 0)
+      else CG.loop A M thr cfg.maxIter 0 x0 r z z q rho rn 0
   let q : X := A x q
   { x := x, residualNorm := innerNorm K (b - q), status := status, iterations := its,
     matvecs := its + 2 }

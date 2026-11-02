@@ -95,13 +95,14 @@ theorem newtonStep_quadratic (f : ℝ → ℝ) (z : ℝ) (hf : ContDiff ℝ 2 f)
 /-- With `maxDamping = 0`, `newtonSystem` computes the undamped Newton iterates: every step
 `Δ = x' - x` solves `DF x *ᵥ Δ = -F x` (the Jacobians along the way being invertible).
 Proof: unfold the loop; the LU solve satisfies `A *ᵥ (solve A b) = b` for invertible `A`. -/
-theorem newtonSystem_step {I : Type} {nI : ℕ} [IndexType I nI]
+theorem newtonSystem_step {I : Type} {nI : ℕ} [IndexType I nI] [DecidableEq I]
     (fjac : ℝ^[I] → ℝ^[I] × ℝ^[I, I]) (x0 : ℝ^[I]) (cfg : Config ℝ)
     (hinv : ∀ x, IsUnit (Tensor.matrixEquiv (K := ℝ) (fjac x).2)) :
     ∃ xs : ℕ → ℝ^[I], xs 0 = x0 ∧
       (∀ k < (newtonSystem fjac x0 cfg 0).iterations,
         (fjac (xs k)).2 *ᵥ (xs (k + 1) - xs k) = -(fjac (xs k)).1) ∧
       (newtonSystem fjac x0 cfg 0).x = xs (newtonSystem fjac x0 cfg 0).iterations :=
-    Spec.Roots.newtonSystem_step fjac x0 cfg hinv
+    Spec.Roots.newtonSystem_step fjac x0 cfg fun x =>
+      (Spec.LinearAlgebra.isUnit_submatrix_fromFin_iff _).2 (hinv x)
 
 end SciLean.Roots

@@ -24,9 +24,8 @@ plan's Phases 2+.
 and `HasFlatRepr` is exactly that (the same hypothesis as `ErrorNorm.wrms` and the finite-difference
 Jacobians); it covers product states (a coupled position/velocity system with a Jacobian) and
 `R^[I, J]`. `Complex64^[I]` has no `HasFlatRepr` and a complex LU is out of scope, so it needs
-`.krylov`. The price is the type of `n` (gap N25): `HasFlatRepr` of `R^[I]` has `n = nI * 1`, of
-`R^[I, J]` `nI * (nJ * 1)` and of a product `nI * 1 + nJ * 1`, so at a generic `I` the Jacobian is
-typed `R^[nI * 1, nI * 1]` (at a numeral `n`, `n * 1` reduces to `n`).
+`.krylov`. The Jacobian is typed by the flat length `n`: `HasFlatRepr` of `R^[I]` has `n = nI`, of
+`R^[I, J]` `nI * nJ` and of a product `nI + nJ`, so at a generic `I` it is `R^[nI, nI]`.
 -/
 
 @[expose] public section
@@ -44,16 +43,15 @@ section Dense
 variable {X : Type} {n : ℕ}
 
 /-- The **dense** stage solver, on any state with flat storage `[HasFlatRepr X Rs n]` (module
-docstring: the choice and its price, gap N25: the Jacobian is typed by the flat length, `nI * 1` at
-`R^[I]`). `jac t x` is the Jacobian `∂f/∂x (t, x)` in the flat components, `R^[n, n]`; `mass v dst`
+docstring: the Jacobian is typed by the flat length, `nI` at `R^[I]`). `jac t x` is the Jacobian `∂f/∂x (t, x)` in the flat components, `R^[n, n]`; `mass v dst`
 writes `M v` into `dst` (in place, default: the identity), which is also the oracle's `applyMass`,
 so `M` has one source of truth. The dense `M` is assembled by applying `mass` to the unit vectors
 (`HasFlatRepr.fromVector`) once, at the first `factor`. State: the last Jacobian, the assembled `M`
 and the factorization of the last `factor`. `jacobian st t x` stores `jac t x` and drops the
 factorization. `factor st hγ` assembles `W = M - hγ J` and factors it once by
 `LinearAlgebra.LU.factor` on `Fin n`: `converged` with the factorization stored, or `breakdown` when
-`LU.factor` returns `none`, a zero pivot (exactly singular `W` at `ℝ`, an exact `0` at `Float`;
-GAP(N18): the test should be `|pivot| ≤ machinePrec · ‖W‖`). `solve st r tol dst` is
+`LU.factor` returns `none`, a tiny pivot (exactly singular `W` at `ℝ`,
+`|pivot| ≤ machinePrec · ‖W‖` at `Float`). `solve st r tol dst` is
 `LinearAlgebra.LU.solve` on the stored factorization, between the flat vector
 `HasFlatRepr.toVector r` and the result written back into `dst`, status `converged`; `tol` is
 ignored (the solve is direct); without a factorization it returns `dst` unchanged with `breakdown`.

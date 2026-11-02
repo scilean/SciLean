@@ -30,11 +30,11 @@ variable {R : Type} {Rs : Type} [RealModelOps R Rs]
 
 /-- The Givens rotation of `(a, b)`: `(c, s) = (a / r, b / r)` with `r = √(a² + b²) ≥ 0`, computed
 as `m √((a / m)² + (b / m)²)` for `m = max (|a|, |b|)` so that `a²` and `b²` cannot overflow or
-underflow. For `a = b = 0` (`m = 0`) it is `(1, 0)`. -/
-def givens (a b : R) : R × R :=
-  let m : R := rmax (rabs a) (rabs b)
-  -- GAP(N18): r ≤ machinePrec · scale, with scale the norm of the column that (a, b) comes from
-  if req m 0 then (1, 0)
+underflow. For `m` tiny against `scale` (the norm of the column that `(a, b)` comes from; `a = b = 0`
+at `ℝ`) it is `(1, 0)`. -/
+def givens (scale a b : R) : R × R :=
+  let m : R := ROps.max (ROps.abs a) (ROps.abs b)
+  if isTiny m scale then (1, 0)
   else
     let x : R := a / m
     let y : R := b / m
@@ -52,23 +52,23 @@ variable {K : Type} [RCOps R K]
 
 /-- The complex Givens rotation of `(a, b)`: `(c, s)` with `c` real, `G = [c, s; -conj s, c]`,
 `G (a, b) = (ρ, 0)`, `|ρ| = r = m √((|a| / m)² + (|b| / m)²)` for `m = max (|a|, |b|)` (so that the
-squares cannot overflow or underflow) and `(1, 0)` for `m = 0`. For `|a| = 0`: `c = re a / r`
+squares cannot overflow or underflow) and `(1, 0)` for `m` tiny against `scale`, the norm of the
+column that `(a, b)` comes from. For `|a| = 0`: `c = re a / r`
 (which keeps the sign of a zero) and `s = conj b / r`. Otherwise `σ = -1` if `re a < 0` else `1`,
 `c = σ |a| / r` and `s = ((σ • (a / |a|)) * conj b) / r`. At a real `K` this is `givens a b`
 exactly (`σ |a| = a`, `σ (a / |a|) = 1`). -/
-def givensK (a b : K) : R × K :=
+def givensK (scale : R) (a b : K) : R × K :=
   let aa : R := RCOps.cabs a
   let bb : R := RCOps.cabs b
-  let m : R := rmax aa bb
-  -- GAP(N18): r ≤ machinePrec · scale, with scale the norm of the column that (a, b) comes from
-  if req m 0 then (1, 0)
+  let m : R := ROps.max aa bb
+  if isTiny m scale then (1, 0)
   else
     let x : R := aa / m
     let y : R := bb / m
     let r : R := m * ROps.sqrt (x * x + y * y)
     if req aa 0 then (RCOps.re a / r, divReal (star b) r)
     else
-      let sigma : R := if rlt (RCOps.re a) 0 then -1 else 1
+      let sigma : R := if RCOps.re a < 0 then -1 else 1
       (sigma * aa / r, divReal ((sigma • divReal a aa) * star b) r)
 
 end Complex

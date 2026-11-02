@@ -39,7 +39,7 @@ theorem Interp2D.eval_grid_col {n m : ℕ} (p : Interp2D ℝ (ℝ^[J]) n m)
         p.xs[i] = p.values[i, j'] := by
   have := Interp1D.eval_node (Impl.Interp.interp1D p.method p.xs
     (Tensor.ofFn fun i' : Fin n => p.values[i', j'])) hx i
-  simpa [Impl.Interp.interp1D] using this
+  exact this.trans (Tensor.getElem_ofFn _ _)
 
 /-- The tensor-product interpolant reproduces the grid values. Proof: `eval_node` twice. -/
 theorem Interp2D.eval_grid {n m : ℕ} (p : Interp2D ℝ (ℝ^[J]) n m)
@@ -50,6 +50,6 @@ theorem Interp2D.eval_grid {n m : ℕ} (p : Interp2D ℝ (ℝ^[J]) n m)
   simp only [hc]
   have := Interp1D.eval_node (Impl.Interp.interp1D p.method p.ys
     (Tensor.ofFn fun j' : Fin m => p.values[i, j'])) hy j
-  simpa [Impl.Interp.interp1D] using this
+  exact this.trans (Tensor.getElem_ofFn _ _)
 
 end SciLean.Spec.Interp

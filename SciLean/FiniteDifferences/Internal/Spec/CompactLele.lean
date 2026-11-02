@@ -28,7 +28,7 @@ pivot all the same, which is shown by an invariant on the eliminated coupling `c
 namespace SciLean.Spec.FinDiff
 
 open NumLean SciLean.FinDiff SciLean.Impl.LinearAlgebra
-open SciLean.Spec.LinearAlgebra.Tridiagonal (forAllIn'_rco_result₃ get_set_self pivot FwdStep
+open SciLean.Spec.LinearAlgebra.Tridiagonal (get_set_self pivot FwdStep
   fwd_body)
 
 /-! ### The Thomas sweep under a pivot invariant -/
@@ -53,7 +53,7 @@ theorem fwd_ok_of_invariant (lower diag upper : ℝ^[n]) (b : Y^[n]) (P : ℕ �
       MProd (ℝ^[n]) (MProd (Y^[n]) Bool))
     (hbody : ∀ i (hi : i ∈ (0...n : Std.Rco ℕ)) s,
       body i hi s = FwdStep lower diag upper b i (Std.Rco.mem_iff.mp hi).2 s) :
-    (Meta.ForAll.ForAllIn'.forAllIn' (0...n : Std.Rco ℕ) ⟨upper, b, true⟩ body).snd.snd =
+    (ForAllIn'.forAllIn' (0...n : Std.Rco ℕ) ⟨upper, b, true⟩ body).snd.snd =
       true := by
   refine forAllIn'_rco_result₃ 0 n (Nat.zero_le _) ⟨upper, b, true⟩ body
     (fun k s => s.snd.snd = true ∧

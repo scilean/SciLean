@@ -19,7 +19,6 @@ nodes and `2 ≤ n`: the binary search keeps the window `lo ≤ r < hi` around t
 namespace SciLean.Spec.Interp
 
 open NumLean SciLean.Interp SciLean.Theory.Interp
-open SciLean.Spec.LinearAlgebra (rle_real)
 
 variable {n : ℕ}
 
@@ -45,7 +44,7 @@ theorem findIntervalLoop_eq (xs : ℝ^[n]) (hx : StrictMono (Nodes xs)) (hn : 2 
       omega
     · simp only [h, ↓reduceIte]
       have hmid : (lo + hi) / 2 < n := by omega
-      simp only [hmid, ↓reduceDIte, rle_real, decide_eq_true_eq]
+      simp only [hmid, ↓reduceDIte]
       by_cases hc : xs.get ⟨(lo + hi) / 2, hmid⟩ ≤ x
       · simp only [hc, ↓reduceIte]
         refine ih _ _ (by omega) ?_ hhi hn1

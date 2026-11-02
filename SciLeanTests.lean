@@ -14,5 +14,6 @@ import SciLeanTests.ODE
 import SciLeanTests.ODEGeneral
 import SciLeanTests.ExamplesGeneral
 import SciLeanTests.FiniteDifferences
+import SciLeanTests.NearSingular
 import SciLeanTests.Generalization.Instances
 import SciLeanTests.Generalization.Probe

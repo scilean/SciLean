@@ -1372,7 +1372,8 @@ def jvpInPlaceProduct {k : ℕ} (name : String) (st : Stencil Float k) : IO Unit
   let fxb : Float^[2] := 0
   let w0 : Float^[2] := 0
   let dst : Float^[2] := 0
-  let fIn := fun (y : Float^[3] × Float^[2]) (d : Float^[2]) => CopyInto.copyInto (jvpGP y) d
+  let fIn :=
+      fun (y : Float^[3] × Float^[2]) (d : Float^[2]) => CopyInto.copyInto (jvpGP y) d
   let a := Derivatives.jvp jvpGP xP vP st
   let b := Derivatives.jvpInPlace fIn xP vP xs fxb w0 dst st
   let a2 := Derivatives.jvp jvpGP xP vP2 st

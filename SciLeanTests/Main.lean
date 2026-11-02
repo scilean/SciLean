@@ -31,5 +31,6 @@ def main (args : List String) : IO UInt32 := do
   SciLeanTests.ODEGeneral.run
   SciLeanTests.ExamplesGeneral.run
   SciLeanTests.FinDiff.run
+  SciLeanTests.NearSingular.run
   IO.println "scileantests: all tests passed"
   return 0

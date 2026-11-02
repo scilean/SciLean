@@ -87,7 +87,7 @@ theorem charpoly_dvd_of_invariant {M : Type*} [AddCommGroup M] [Module ℝ M] [M
 
 /-- Transport along a linear equivalence `e : M ≃ₗ[ℝ] N`: if the vectors `v` of `N` satisfy the
 invariance relation for `e.conj A` (the map `A` read in the coordinates of `N`), then
-`H.charpoly ∣ A.charpoly`. The use case is `N = Fin n → ℝ` for `ℝ^[I]` (`Tensor.finvecEquiv`),
+`H.charpoly ∣ A.charpoly`. The use case is `N = Fin n → ℝ` for `ℝ^[I]` (`Tensor.linearEquivFun`),
 which has the `Module.Finite` instance that `ℝ^[I]` lacks.
 Proof: routine (`LinearEquiv.charpoly_conj`, then `charpoly_dvd_of_invariant` for `e.conj A`). -/
 theorem charpoly_dvd_of_invariant_conj {M N : Type*} [AddCommGroup M] [Module ℝ M]

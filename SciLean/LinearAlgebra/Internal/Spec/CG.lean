@@ -18,7 +18,7 @@ public import SciLean.LinearAlgebra.Internal.Spec.Scalar
 `L2.lift A` and `L2.lift M`, with no hypothesis on `A`, `M` or the data:
 
 * `CG.loop_real`: `CG.loop` read through `WithLp.toLp` is `cgLoopT` (induction on the fuel;
-  `inner_toLp`, `norm_toLp`, `innerNorm_eq_norm₂`, `rle_real`, `LawfulAxpy.axpy_eq`);
+  `inner_toLp`, `norm_toLp`, `innerNorm_eq_norm₂`, `LawfulAxpy.axpy_eq`);
 * `cg_real`: the iterate (through `WithLp.ofLp`), the status (through `CG.statusOf`), the
   iterations and `matvecs` of `cgInPlace (fun x _ => A x) b x0 cfg (fun r _ => M r)` are those of
   `cgT (lift A) (lift M) (toLp b) (toLp x0) cfg.rtol cfg.atol cfg.maxIter`, and `residualNorm` is
@@ -72,32 +72,32 @@ threshold, fuel and state (the buffers `z` and `q` are ignored by the operators)
 (through `toLp`), the status and the iterations.
 Proof: routine (induction on the fuel; the Theory side read on `X` by `lift_toLp`, `inner_toLp`,
 `norm_toLp` and `WithLp.toLp_add`/`toLp_sub`/`toLp_smul`, the Impl side by
-`innerNorm_eq_norm₂`, `re_real`, `rle_real`, `axpy_eq_add_smul'`; `by_cases` on the three tests
+`innerNorm_eq_norm₂`, `re_real`, `axpy_eq_add_smul'`; `by_cases` on the three tests
 and on `fuel = 0`). -/
 theorem loop_real (A M : X → X) (thr : ℝ) :
-    ∀ (fuel its : ℕ) (x r z p q : X) (rho : ℝ),
+    ∀ (fuel its : ℕ) (x r z p q : X) (rho rn curv : ℝ),
       (WithLp.toLp 2 (Impl.LinearAlgebra.CG.loop (K := ℝ) (fun x _ => A x) (fun r _ => M r) thr
-            fuel its x r z p q rho).1,
+            fuel its x r z p q rho rn curv).1,
           (Impl.LinearAlgebra.CG.loop (K := ℝ) (fun x _ => A x) (fun r _ => M r) thr fuel its x r
-            z p q rho).2.2.1,
+            z p q rho rn curv).2.2.1,
           (Impl.LinearAlgebra.CG.loop (K := ℝ) (fun x _ => A x) (fun r _ => M r) thr fuel its x r
-            z p q rho).2.2.2) =
+            z p q rho rn curv).2.2.2) =
         ((cgLoopT (lift A) (lift M) thr fuel its (WithLp.toLp 2 x) (WithLp.toLp 2 r)
             (WithLp.toLp 2 p) rho).1,
           statusOf (cgLoopT (lift A) (lift M) thr fuel its (WithLp.toLp 2 x) (WithLp.toLp 2 r)
             (WithLp.toLp 2 p) rho).2.1,
           (cgLoopT (lift A) (lift M) thr fuel its (WithLp.toLp 2 x) (WithLp.toLp 2 r)
             (WithLp.toLp 2 p) rho).2.2)
-  | 0, its, x, r, z, p, q, rho => rfl
-  | fuel + 1, its, x, r, z, p, q, rho => by
+  | 0, its, x, r, z, p, q, rho, rn, curv => rfl
+  | fuel + 1, its, x, r, z, p, q, rho, rn, curv => by
     unfold Impl.LinearAlgebra.CG.loop cgLoopT
     simp only [lift_toLp, inner_toLp, ← WithLp.toLp_smul, ← WithLp.toLp_add, ← WithLp.toLp_sub,
-      norm_toLp, re_real, SciLean.Spec.LinearAlgebra.rle_real,
+      norm_toLp, re_real, machineEps_real, zero_mul,
       Impl.LinearAlgebra.CG.converged, innerNorm_eq_norm₂, axpy_eq_add_smul', neg_smul,
       ← sub_eq_add_neg]
     by_cases hd : inner ℝ p (A p) ≤ 0
-    · simp only [hd, decide_true, ↓reduceIte, statusOf]
-    · simp only [hd, decide_false, Bool.false_eq_true, ↓reduceIte]
+    · simp only [hd, ↓reduceIte, statusOf]
+    · simp only [hd, ↓reduceIte]
       by_cases hc : norm₂ ℝ (r - (rho / inner ℝ p (A p)) • A p) ≤ thr
       · simp only [hc, decide_true, ↓reduceIte, statusOf]
       · simp only [hc, decide_false, Bool.false_eq_true, ↓reduceIte]
@@ -106,9 +106,9 @@ theorem loop_real (A M : X → X) (thr : ℝ) :
         · simp only [hf, ↓reduceIte]
           by_cases hr : inner ℝ (r - (rho / inner ℝ p (A p)) • A p)
               (M (r - (rho / inner ℝ p (A p)) • A p)) ≤ 0
-          · simp only [hr, decide_true, ↓reduceIte, statusOf]
-          · simp only [hr, decide_false, Bool.false_eq_true, ↓reduceIte]
-            exact loop_real A M thr fuel _ _ _ _ _ _ _
+          · simp only [hr, ↓reduceIte, statusOf]
+          · simp only [hr, ↓reduceIte]
+            exact loop_real A M thr fuel _ _ _ _ _ _ _ _ _
 
 end SciLean.Spec.LinearAlgebra.CG
 
@@ -126,7 +126,7 @@ iterations of `cgT (lift A) (lift M) (toLp b) (toLp x0) cfg.rtol cfg.atol cfg.ma
 `matvecs` is the iterations plus `2` and `residualNorm` is `norm₂ ℝ (b - A x)` of that iterate,
 for every operator, preconditioner and data.
 Proof: routine (`CG.loop_real`; `lift_toLp`, `inner_toLp`, `norm_toLp`, `innerNorm_eq_norm₂`,
-`rle_real`, `rmax_real`; `by_cases` on the stopping test and on `ρ₀ ≤ 0`). -/
+`max_real`; `by_cases` on the stopping test and on `ρ₀ ≤ 0`). -/
 theorem cg_real (A M : X → X) (b x0 : X) (cfg : SciLean.LinearAlgebra.KrylovConfig ℝ) :
     let r := Impl.LinearAlgebra.cgInPlace (K := ℝ) (fun x _ => A x) b x0 cfg (fun r _ => M r)
     let t := cgT (lift A) (lift M) (WithLp.toLp 2 b) (WithLp.toLp 2 x0) cfg.rtol cfg.atol
@@ -135,21 +135,21 @@ theorem cg_real (A M : X → X) (b x0 : X) (cfg : SciLean.LinearAlgebra.KrylovCo
       r.matvecs = t.2.2 + 2 ∧ r.residualNorm = norm₂ ℝ (b - A (WithLp.ofLp t.1)) := by
   intro r t
   simp only [r, t, Impl.LinearAlgebra.cgInPlace, cgT, Impl.LinearAlgebra.CG.threshold,
-    cgThresholdT, Impl.LinearAlgebra.CG.converged, innerNorm_eq_norm₂, rle_real, rmax_real,
-    lift_toLp, inner_toLp, ← WithLp.toLp_sub, norm_toLp, re_real]
+    cgThresholdT, Impl.LinearAlgebra.CG.converged, innerNorm_eq_norm₂, max_real,
+    lift_toLp, inner_toLp, ← WithLp.toLp_sub, norm_toLp, re_real, machineEps_real, zero_mul]
   by_cases h0 : norm₂ ℝ (b - A x0) ≤ max (cfg.rtol * norm₂ ℝ b) cfg.atol
   · simp [h0, CG.statusOf]
   · simp only [h0, decide_false, Bool.false_eq_true, ↓reduceIte]
     by_cases hr : inner ℝ (b - A x0) (M (b - A x0)) ≤ 0
     · simp [hr, CG.statusOf]
-    · simp only [hr, decide_false, Bool.false_eq_true, ↓reduceIte]
+    · simp only [hr, ↓reduceIte]
       have h := CG.loop_real A M (max (cfg.rtol * norm₂ ℝ b) cfg.atol)
         cfg.maxIter 0 x0 (b - A x0) (M (b - A x0)) (M (b - A x0)) (A x0)
-        (inner ℝ (b - A x0) (M (b - A x0)))
+        (inner ℝ (b - A x0) (M (b - A x0))) (norm₂ ℝ (b - A x0)) 0
       generalize Impl.LinearAlgebra.CG.loop (K := ℝ) (fun x _ => A x) (fun r _ => M r)
         (max (cfg.rtol * norm₂ ℝ b) cfg.atol) cfg.maxIter 0 x0
         (b - A x0) (M (b - A x0)) (M (b - A x0)) (A x0)
-        (inner ℝ (b - A x0) (M (b - A x0))) = a at h ⊢
+        (inner ℝ (b - A x0) (M (b - A x0))) (norm₂ ℝ (b - A x0)) 0 = a at h ⊢
       generalize cgLoopT (lift A) (lift M) (max (cfg.rtol * norm₂ ℝ b) cfg.atol)
         cfg.maxIter 0 (WithLp.toLp 2 x0) (WithLp.toLp 2 (b - A x0))
         (WithLp.toLp 2 (M (b - A x0))) (inner ℝ (b - A x0) (M (b - A x0))) = t at h ⊢

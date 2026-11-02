@@ -21,7 +21,7 @@ For `i = 0, …, n-1`: `L[i, j] = (A[i, j] - Σ_{k<j} L[i, k] L[j, k]) / L[j, j]
 The kernel works on a flat row-major copy of `A` (the entry `(i, j)` at `i * n + j`) and a flat `L`
 that starts at zero (so the entries above the diagonal stay zero), with `for_all_fast` loops
 that allocate nothing in the inner loops. The early exit is a structural recursion on fuel over
-the rows, as in `LU.factorLoop`. Scalars are compared only through `rle`/`rlt`.
+the rows, as in `LU.factorLoop`. Scalars are compared only through `≤` and `<`.
 
 -- GAP(N9): NumLean has no factorization kernels, so this is a Lean loop over flat storage, fine
 for `n ≲ 100`.
@@ -70,14 +70,13 @@ def row (n i : ℕ) (hi : i < n) (a l : R^[n * n]) : R^[n * n] × R := Id.run do
 
 /-- The row loop of `factor` on the flat matrix `a` and the flat factor `l`, from row `i`, with
 `fuel` rows left (structural recursion on `fuel`). For each row it computes `row`, returns `none`
-if the pivot is not positive, and otherwise stores `l[i, i] = √pivot`. -/
+if the pivot is not above `machinePrec · Aᵢᵢ`, and otherwise stores `l[i, i] = √pivot`. -/
 def factorLoop (n : ℕ) : (fuel i : ℕ) → R^[n * n] → R^[n * n] → Option (R^[n * n])
   | 0, _, _, l => some l
   | fuel + 1, i, a, l =>
     if hi : i < n then
       let (l, pivot) := row n i hi a l
-      -- GAP(N18): the pivot test should be `pivot ≤ machinePrec · Aᵢᵢ`.
-      if rle pivot 0 then none
+      if pivot ≤ machineEps * ROps.abs (a.get (LU.flatIdx n i i hi hi)) then none
       else factorLoop n fuel (i + 1) a (l.set (LU.flatIdx n i i hi hi) (ROps.sqrt pivot))
     else some l
 
@@ -85,7 +84,7 @@ variable {I : Type} {nI : ℕ} [IndexType I nI]
 
 /-- Cholesky factorization of a symmetric positive definite matrix, reading only the lower
 triangle of `A` (the diagonal included). Returns `none` when a pivot `Aᵢᵢ - Σ_{k<i} Lᵢₖ²` is not
-positive. With `factor A = some c`, `c.l` is lower triangular with zeros above the diagonal and
+above `machinePrec · Aᵢᵢ` (not positive at `ℝ`). With `factor A = some c`, `c.l` is lower triangular with zeros above the diagonal and
 `A = c.l c.lᵀ`. -/
 def factor (A : R^[I, I]) : Option (Cholesky R I) :=
   let a : R^[nI * nI] := A.reindex (J := Fin (nI * nI))

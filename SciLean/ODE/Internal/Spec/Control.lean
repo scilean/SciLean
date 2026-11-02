@@ -27,8 +27,9 @@ direction of `t1`.
 namespace SciLean.Spec.ODE
 
 open NumLean SciLean.ODE
+open SciLean.Spec.LinearAlgebra (abs_real max_real min_real)
 open SciLean.Spec.LinearAlgebra
-open SciLean.Impl.LinearAlgebra (rlt req)
+open SciLean.Impl.LinearAlgebra (req)
 
 variable {X : Type} {n : ℕ} [HasFlatRepr X (Array ℝ) n]
 
@@ -52,21 +53,21 @@ theorem errorNorm_nonneg (cfg : Config ℝ) (x x' e : X) : 0 ≤ errorNorm cfg x
   exact wrmsNorm_nonneg _ _ _ _ _
 
 /-- `capStep` keeps a positive step size positive: it is `habs`, or `min habs cfg.maxStep` with
-`0 < cfg.maxStep`. Proof: routine (`rlt_real`, `rmin_real`). -/
+`0 < cfg.maxStep`. Proof: routine (`min_real`). -/
 theorem capStep_pos (cfg : Config ℝ) (habs : ℝ) (h : 0 < habs) :
     0 < Impl.ODE.capStep cfg habs := by
   unfold Impl.ODE.capStep
   by_cases hc : cfg.maxStep > 0
-  · simp only [rlt_real, hc, decide_true, ite_true, rmin_real]
+  · simp only [hc, ite_true, min_real]
     exact lt_min h hc
-  · simp only [rlt_real, hc, decide_false, Bool.false_eq_true, ite_false]
+  · simp only [hc, ite_false]
     exact h
 
 /-- The first step of a solve with a given `cfg.initStep ≠ 0`, `capStep cfg |initStep|`, is
-positive. Proof: routine (`capStep_pos`, `rabs_real`). -/
+positive. Proof: routine (`capStep_pos`, `abs_real`). -/
 theorem capStep_initStep_pos (cfg : Config ℝ) (h : cfg.initStep ≠ 0) :
-    0 < Impl.ODE.capStep cfg (Impl.LinearAlgebra.rabs cfg.initStep) := by
-  rw [rabs_real]
+    0 < Impl.ODE.capStep cfg (ROps.abs cfg.initStep) := by
+  rw [abs_real]
   exact capStep_pos cfg _ (abs_pos.mpr h)
 
 section Lawful
@@ -89,38 +90,38 @@ theorem initialStep_pos (f : ℝ → Y → Y → Y) (cfg : Config ℝ) (errNorm 
   unfold Impl.ODE.initialStep
   simp only []
   refine capStep_pos cfg _ ?_
-  simp only [rmin_real, rabs_real]
+  simp only [min_real, abs_real]
   generalize errNorm.eval cfg.rtol cfg.atol x0 x0 x0 = d0
   generalize errNorm.eval cfg.rtol cfg.atol x0 x0 f0 = d1
   -- the first guess `h0`
-  have h0pos : 0 < min (if rlt d0 (1e-5 : ℝ) || rlt d1 (1e-5 : ℝ) then (1e-6 : ℝ)
+  have h0pos : 0 < min (if decide (d0 < (1e-5 : ℝ)) || decide (d1 < (1e-5 : ℝ)) then (1e-6 : ℝ)
       else (0.01 : ℝ) * d0 / d1) |t1 - t0| := by
     refine lt_min ?_ hspan
     split_ifs with hc
     · norm_num
-    · simp only [Bool.or_eq_true, rlt_real, decide_eq_true_eq, not_or, not_lt] at hc
+    · simp only [Bool.or_eq_true, decide_eq_true_eq, not_or, not_lt] at hc
       have := lt_of_lt_of_le (by norm_num : (0 : ℝ) < 1e-5) hc.2
       exact div_pos (mul_pos (by norm_num) (lt_of_lt_of_le (by norm_num) hc.1)) this
-  generalize min (if rlt d0 (1e-5 : ℝ) || rlt d1 (1e-5 : ℝ) then (1e-6 : ℝ)
+  generalize min (if decide (d0 < (1e-5 : ℝ)) || decide (d1 < (1e-5 : ℝ)) then (1e-6 : ℝ)
       else (0.01 : ℝ) * d0 / d1) |t1 - t0| = h0 at h0pos ⊢
   refine lt_min (lt_min (mul_pos (by norm_num) h0pos) ?_) hspan
   generalize errNorm.eval cfg.rtol cfg.atol x0 x0 _ = d2
   split_ifs with hc
-  · rw [rmax_real]
+  · rw [max_real]
     exact lt_max_of_lt_left (by norm_num)
   · refine Real.rpow_pos_of_pos (div_pos (by norm_num) ?_) _
-    simpa only [rle_real, rmax_real, decide_eq_true_eq, not_le] using hc
+    simpa only [max_real, Spec.LinearAlgebra.machineEps_real, not_le] using hc
 
 end Lawful
 
 /-- For the controller `Controller.ofOrder q` the step factor is at least `0.2`, for every error
 norm and rejection flag: `10` for `err = 0`, else `min (max (…) 0.2) 10 ≥ 0.2`, and `min 1 …`
-after a rejection. Proof: routine (`rmin_real`, `rmax_real`, `req_real`). -/
+after a rejection. Proof: routine (`min_real`, `max_real`, `req_real`). -/
 theorem stepFactor_ge (q : ℕ) (rejected : Bool) (err : ℝ) :
     (0.2 : ℝ) ≤ Impl.ODE.stepFactor (Impl.ODE.Controller.ofOrder q : Impl.ODE.Controller ℝ)
       rejected err := by
   unfold Impl.ODE.stepFactor Impl.ODE.Controller.ofOrder
-  simp only [req_real, rmin_real, rmax_real, decide_eq_true_eq]
+  simp only [isTiny_real, min_real, max_real, decide_eq_true_eq]
   by_cases he : err = 0
   · simp only [he, ↓reduceIte]
     split_ifs <;> norm_num
@@ -141,13 +142,13 @@ theorem stepDir_eq (t0 t1 : ℝ) : Impl.ODE.stepDir t0 t1 = 1 ∨ Impl.ODE.stepD
   split_ifs <;> simp
 
 /-- For `t0 ≠ t1` the steps go towards `t1`: `0 < (t1 - t0) * stepDir t0 t1`.
-Proof: routine (`rlt_real`, cases on `t0 < t1`). -/
+Proof: routine (cases on `t0 < t1`). -/
 theorem stepDir_mul_pos (t0 t1 : ℝ) (ht : t0 ≠ t1) : 0 < (t1 - t0) * Impl.ODE.stepDir t0 t1 := by
   unfold Impl.ODE.stepDir
   rcases lt_or_gt_of_ne ht with h | h
-  · simp [rlt_real, h]
+  · simp [h]
   · have : ¬ t0 < t1 := not_lt.mpr h.le
-    simp [rlt_real, this]
+    simp [this]
     linarith
 
 end SciLean.Spec.ODE

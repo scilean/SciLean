@@ -15,7 +15,7 @@ clean specification.
 
 ## Relation to other projects
 
-- **[NumLean](https://github.com/scilean/NumLean)** (git dependency, pinned in `lakefile.toml` to `2be7e9c`): multidimensional arrays (`Tensor X I`,
+- **[NumLean](https://github.com/scilean/NumLean)** (git dependency, pinned in `lakefile.toml` to `70866ec`): multidimensional arrays (`Tensor X I`,
   `R^[n]`), scalar operation classes (`RealModelOps`, `ROps`, …), BLAS-level kernels, folds and
   fast loops (`for_all_fast`). SciLean's implementations are written on NumLean, generic in
   the scalar `{R : Type} [RealModelOps R Rs]` and in the state type `X` (through NumLean's mixins,
@@ -266,7 +266,7 @@ The plan is finished (Phases 1–7 are done): the Krylov methods (CG, GMRES, Arn
 ## Build
 
 Requires the Mathlib cache. NumLean is a git dependency pinned in `lakefile.toml`
-(`github.com/scilean/NumLean`, `2be7e9c`), fetched into `.lake/packages/NumLean` by Lake.
+(`github.com/scilean/NumLean`, `70866ec`), fetched into `.lake/packages/NumLean` by Lake.
 
 ```bash
 lake exe cache get        # Mathlib oleans; never build Mathlib from source
@@ -278,26 +278,12 @@ lake exe scileanbench     # benchmarks
 Toolchain `leanprover/lean4:v4.34.1`, Mathlib `v4.34.1`. The executables link NumLean's native
 library (`.lake/packages/NumLean/.lake/build/lib/libNumLeanNative.so`).
 
-## Website and API documentation
+## Documentation and CI
 
-The site (landing page, capability comparison, API docs) is built by
-`.github/workflows/pages.yml` and published to GitHub Pages:
+The website and API documentation live in the separate SciLeanDocs repository
+(<https://scilean.github.io/>), updated once per toolchain bump; it does not cover SciLean yet.
+`scripts/comparison_site.py` regenerates `COMPARISON.md` and `docs/index.html` from `comparison.json`.
 
-| Path | Source |
-|---|---|
-| `/` | `site/index.html` |
-| `/comparison/` | `docs/index.html`, generated from `comparison.json` by `scripts/comparison_site.py` |
-| `/api/` | doc-gen4, built in the separate `docbuild/` project |
-
-`docbuild/` is a second Lake project that requires this package and `doc-gen4` (the layout of
-Mathlib's `docbuild`), so `doc-gen4` is not a dependency of the library. Locally:
-
-```bash
-cd docbuild
-lake build SciLean:docs          # hours the first time: it also documents Mathlib's imports
-cd .. && scripts/build_site.sh         # assembles _site/ (use --no-api to skip the API docs)
-python3 -m http.server -d _site        # preview
-```
-
-One-time GitHub setup: Settings → Pages → Source "GitHub Actions"; while `scilean/NumLean` is
-private, a repository secret `NUMLEAN_TOKEN` (read access to that repository) for the checkout.
+`.github/workflows/ci.yml` builds the library and runs the tests. While `scilean/NumLean` is private,
+it fetches through the read-only App `scilean-ci`, whose key is the repository secret
+`SCILEAN_CI_APP_KEY`.

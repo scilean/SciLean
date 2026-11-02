@@ -11,7 +11,7 @@ only: it imports just `SciLean.Basic`.
 
 Rational coefficients are written as quotients of integer literals: exact at `ℝ`, one correctly
 rounded division at `Float`. The `tsit5` coefficients are decimals with at most 17 significant
-digits and go through `RatCast` (GAP(N4)): at most 1 ulp off at `Float`.
+digits: correctly rounded at `Float`.
 -/
 
 @[expose] public section
@@ -149,8 +149,7 @@ def dopri5BHat : R^[7] :=
 /-! ### Tsitouras 5(4) -/
 
 /-- Tsitouras 5(4) (Tsitouras, Comput. Math. Appl. 62 (2011); OrdinaryDiffEq.jl
-`Tsit5ConstantCache`), matrix `a`. Decimal literals with at most 17 significant digits go through
-`RatCast` (GAP(N4)). -/
+`Tsit5ConstantCache`), matrix `a`. Decimal literals with at most 17 significant digits. -/
 def tsit5A : R^[7, 7] :=
   letI : Inhabited R := ⟨0⟩
   ⊞[[0, 0, 0, 0, 0, 0, 0],

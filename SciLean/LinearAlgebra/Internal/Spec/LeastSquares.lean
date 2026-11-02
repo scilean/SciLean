@@ -30,20 +30,20 @@ variable {I J : Type} {nI nJ : ℕ} [IndexType I nI] [IndexType J nJ]
 
 /-- `hasZeroDiag` is true iff some diagonal entry `a[j, j]`, `j < n`, of the flat `m × n` matrix is
 zero.
-Proof: routine (`LU.forAllIn'_rco_result` with the invariant `z = true` iff a zero was found among
+Proof: routine (`forAllIn'_rco_result` with the invariant `z = true` iff a zero was found among
 the columns `< k`; `req_real`). -/
-theorem hasZeroDiag_eq (m n : ℕ) (hle : n ≤ m) (a : ℝ^[m * n]) :
-    QR.hasZeroDiag m n hle a = true ↔
+theorem hasZeroDiag_eq (m n : ℕ) (hle : n ≤ m) (s : ℝ) (a : ℝ^[m * n]) :
+    QR.hasZeroDiag m n hle s a = true ↔
       ∃ j : Fin n, ent a ⟨j, lt_of_lt_of_le j.2 hle⟩ j = 0 := by
   unfold QR.hasZeroDiag
   simp only [Id.run]
-  refine LU.forAllIn'_rco_result 0 n (Nat.zero_le _) _ _
+  refine forAllIn'_rco_result 0 n (Nat.zero_le _) _ _
     (fun k z => z = true ↔ ∃ j : Fin n, (j : ℕ) < k ∧ ent a ⟨j, lt_of_lt_of_le j.2 hle⟩ j = 0)
     (fun z => z = true ↔ ∃ j : Fin n, ent a ⟨j, lt_of_lt_of_le j.2 hle⟩ j = 0) ?_ ?_ ?_
   · simp
   · intro k hk z hz
     have hk' : k < n := (Std.Rco.mem_iff.mp hk).2
-    simp only [get_flatIdx, req_real, decide_eq_true_eq]
+    simp only [get_flatIdx, isTiny_real, decide_eq_true_eq]
     by_cases h : ent a ⟨k, lt_of_lt_of_le hk' hle⟩ ⟨k, hk'⟩ = 0
     · simp only [h, ↓reduceIte, pure]
       exact iff_of_true trivial ⟨⟨k, hk'⟩, Nat.lt_succ_self k, h⟩
@@ -65,9 +65,9 @@ theorem hasZeroDiag_eq (m n : ℕ) (hle : n ≤ m) (a : ℝ^[m * n]) :
 
 /-- The diagonal of `R` read from the flat copy: `hasZeroDiag` fails iff every diagonal entry of
 `matrixEquiv (QR.r f)` is nonzero. -/
-theorem hasZeroDiag_false_iff (f : QR ℝ I J) (hle : nJ ≤ nI) :
-    QR.hasZeroDiag nI nJ hle (f.qr.reindex (J := Fin (nI * nJ))) = false ↔
-      ∀ j : Fin nJ, Tensor.matrixEquiv (K := ℝ) (QR.r f) j j ≠ 0 := by
+theorem hasZeroDiag_false_iff (f : QR ℝ I J) (hle : nJ ≤ nI) (s : ℝ) :
+    QR.hasZeroDiag nI nJ hle s (f.qr.reindex (J := Fin (nI * nJ))) = false ↔
+      ∀ j : Fin nJ, (Tensor.matrixEquiv (K := ℝ) (QR.r f)).submatrix fromFin fromFin j j ≠ 0 := by
   rw [← Bool.not_eq_true, hasZeroDiag_eq, not_exists]
   refine forall_congr' fun j => ?_
   rw [matrixEquiv_r]
@@ -79,61 +79,73 @@ theorem hasZeroDiag_false_iff (f : QR ℝ I J) (hle : nJ ≤ nI) :
 /-- If `lstsq A b = some x`, then `nJ ≤ nI`, the diagonal of `R` is nonzero, and `R x` is the first
 `nJ` entries of `Qᵀ b`. -/
 theorem lstsq_some (A : ℝ^[I, J]) (b : ℝ^[I]) (x : ℝ^[J]) (h : QR.lstsq A b = some x) :
-    nJ ≤ nI ∧ (∀ j : Fin nJ, Tensor.matrixEquiv (K := ℝ) (QR.r (QR.factor A)) j j ≠ 0) ∧
-      Tensor.matrixEquiv (K := ℝ) (QR.r (QR.factor A)) *ᵥ Tensor.finvecEquiv (K := ℝ) x =
-        (Tensor.matrixEquiv (K := ℝ) (QR.q (QR.factor A)))ᵀ *ᵥ Tensor.finvecEquiv (K := ℝ) b := by
+    nJ ≤ nI ∧
+        (∀ j : Fin nJ,
+        (Tensor.matrixEquiv (K := ℝ) (QR.r (QR.factor A))).submatrix fromFin fromFin j j ≠ 0) ∧
+      (Tensor.matrixEquiv (K := ℝ) (QR.r (QR.factor A))).submatrix fromFin fromFin *ᵥ
+          (Tensor.linearEquivFun (K := ℝ) x ∘ fromFin) =
+        ((Tensor.matrixEquiv (K := ℝ) (QR.q (QR.factor A))).submatrix fromFin fromFin)ᵀ *ᵥ
+            (Tensor.linearEquivFun (K := ℝ) b ∘ fromFin) := by
   unfold QR.lstsq at h
   by_cases h1 : nI < nJ
   · simp [h1] at h
   · simp only [h1, ↓reduceDIte] at h
     have hle : nJ ≤ nI := Nat.le_of_not_lt h1
-    by_cases h2 : QR.hasZeroDiag nI nJ hle ((QR.factor A).qr.reindex (J := Fin (nI * nJ))) = true
+    by_cases h2 : QR.hasZeroDiag nI nJ hle (LU.maxAbs (A.reindex (J := Fin (nI * nJ))))
+        ((QR.factor A).qr.reindex (J := Fin (nI * nJ))) = true
     · simp [h2] at h
     · have h2' := Bool.eq_false_iff.mpr h2
-      have hd := (hasZeroDiag_false_iff (QR.factor A) hle).mp h2'
+      have hd := (hasZeroDiag_false_iff (QR.factor A) hle _).mp h2'
       simp only [h2, Bool.false_eq_true, ↓reduceIte] at h
       have hx := Option.some.inj h
       refine ⟨hle, hd, ?_⟩
       have hU := (factor_spec A hle).2.2
       have key : ∀ c : ℝ^[J], x = LU.solveUpperTriangular (QR.r (QR.factor A)) c →
-          Tensor.matrixEquiv (K := ℝ) (QR.r (QR.factor A)) *ᵥ Tensor.finvecEquiv (K := ℝ) x =
-            Tensor.finvecEquiv (K := ℝ) c := by
+          (Tensor.matrixEquiv (K := ℝ) (QR.r (QR.factor A))).submatrix fromFin fromFin *ᵥ
+              (Tensor.linearEquivFun (K := ℝ) x ∘ fromFin) =
+            (Tensor.linearEquivFun (K := ℝ) c ∘ fromFin) := by
         intro c hc
         have hsolve := solveUpperTriangular_spec (QR.r (QR.factor A)) c hU hd
         rw [← hc] at hsolve
-        have := congrArg (Tensor.finvecEquiv (K := ℝ)) hsolve
-        rwa [Tensor.finvecEquiv_vecMatMul] at this
+        rw [← linearEquivFun_mulVec_comp, hsolve]
       rw [key _ hx.symm]
       funext k
-      rw [LU.finvecEquiv_reindex]
+      rw [Function.comp_apply, LU.linearEquivFun_reindex]
       refine ((Tensor.getElem_eq_get _ _).symm.trans (Tensor.getElem_ofFn _ _)).trans ?_
       rw [LU.get_reindex_fin]
       exact applyQT_eq_q (QR.factor A) hle b k
 
 /-- If `nJ ≤ nI` and the diagonal of `R` is nonzero, `lstsq` succeeds. -/
 theorem lstsq_isSome_of (A : ℝ^[I, J]) (b : ℝ^[I]) (hle : nJ ≤ nI)
-    (hd : ∀ j : Fin nJ, Tensor.matrixEquiv (K := ℝ) (QR.r (QR.factor A)) j j ≠ 0) :
+    (hd : ∀ j : Fin nJ,
+        (Tensor.matrixEquiv (K := ℝ) (QR.r (QR.factor A))).submatrix fromFin fromFin j j ≠ 0) :
     (QR.lstsq A b).isSome = true := by
   unfold QR.lstsq
   have h1 : ¬ nI < nJ := not_lt.mpr hle
-  have h2' := (hasZeroDiag_false_iff (QR.factor A) hle).mpr hd
+  have h2' := (hasZeroDiag_false_iff (QR.factor A) hle (LU.maxAbs (A.reindex (J := Fin (nI * nJ))))).mpr hd
   simp only [h1, ↓reduceDIte, h2', Bool.false_eq_true, ↓reduceIte, Option.isSome_some]
 
 /-- The squared residual norm of the tensors is the dot product of the residual of the matrices. -/
 theorem norm_sq_resid (A : ℝ^[I, J]) (x : ℝ^[J]) (b : ℝ^[I]) :
     ‖A *ᵥ x - b‖ ^ 2 =
-      (Tensor.matrixEquiv (K := ℝ) A *ᵥ Tensor.finvecEquiv (K := ℝ) x -
-          Tensor.finvecEquiv (K := ℝ) b) ⬝ᵥ
-        (Tensor.matrixEquiv (K := ℝ) A *ᵥ Tensor.finvecEquiv (K := ℝ) x -
-          Tensor.finvecEquiv (K := ℝ) b) := by
-  rw [norm_sq_eq_dotProduct, Tensor.finvecEquiv_sub, Tensor.finvecEquiv_vecMatMul]
+      ((Tensor.matrixEquiv (K := ℝ) A).submatrix fromFin fromFin *ᵥ
+          (Tensor.linearEquivFun (K := ℝ) x ∘ fromFin) -
+          (Tensor.linearEquivFun (K := ℝ) b ∘ fromFin)) ⬝ᵥ
+        ((Tensor.matrixEquiv (K := ℝ) A).submatrix fromFin fromFin *ᵥ
+            (Tensor.linearEquivFun (K := ℝ) x ∘ fromFin) -
+          (Tensor.linearEquivFun (K := ℝ) b ∘ fromFin)) := by
+  rw [norm_sq_eq_dotProduct, linearEquivFun_sub_comp, linearEquivFun_mulVec_comp]
 
 /-- `lstsq A b = some x` gives the normal equations for `x`, and `nJ ≤ nI` with a nonzero diagonal
 of `R`. -/
 theorem lstsq_normal (A : ℝ^[I, J]) (b : ℝ^[I]) (x : ℝ^[J]) (h : QR.lstsq A b = some x) :
-    nJ ≤ nI ∧ (∀ j : Fin nJ, Tensor.matrixEquiv (K := ℝ) (QR.r (QR.factor A)) j j ≠ 0) ∧
-      (Tensor.matrixEquiv (K := ℝ) A)ᵀ *ᵥ (Tensor.matrixEquiv (K := ℝ) A *ᵥ
-        Tensor.finvecEquiv (K := ℝ) x - Tensor.finvecEquiv (K := ℝ) b) = 0 := by
+    nJ ≤ nI ∧
+        (∀ j : Fin nJ,
+        (Tensor.matrixEquiv (K := ℝ) (QR.r (QR.factor A))).submatrix fromFin fromFin j j ≠ 0) ∧
+      ((Tensor.matrixEquiv (K := ℝ) A).submatrix fromFin fromFin)ᵀ *ᵥ
+          ((Tensor.matrixEquiv (K := ℝ) A).submatrix fromFin fromFin *ᵥ
+        (Tensor.linearEquivFun (K := ℝ) x ∘ fromFin) -
+            (Tensor.linearEquivFun (K := ℝ) b ∘ fromFin)) = 0 := by
   obtain ⟨hle, hd, hx⟩ := lstsq_some A b x h
   obtain ⟨hA, hQ, -⟩ := factor_spec A hle
   exact ⟨hle, hd, normal_of_qr hQ hA hx⟩
@@ -143,7 +155,7 @@ Proof: routine (`lstsq_some`: `R x = Qᵀ b`; `normal_of_qr` and `isMin_of_norma
 theorem lstsq_isMin (A : ℝ^[I, J]) (b : ℝ^[I]) (x : ℝ^[J]) (h : QR.lstsq A b = some x)
     (y : ℝ^[J]) : ‖A *ᵥ x - b‖ ≤ ‖A *ᵥ y - b‖ := by
   obtain ⟨-, -, hn⟩ := lstsq_normal A b x h
-  have := isMin_of_normal hn (Tensor.finvecEquiv (K := ℝ) y)
+  have := isMin_of_normal hn (Tensor.linearEquivFun (K := ℝ) y ∘ fromFin)
   rw [← norm_sq_resid, ← norm_sq_resid] at this
   exact (sq_le_sq₀ (norm_nonneg _) (norm_nonneg _)).mp this
 
@@ -152,7 +164,8 @@ Proof: routine (`nJ ≤ nI` and a nonzero diagonal of `R` give injectivity by
 `injective_iff_diag_ne_zero`; conversely injectivity forces `nJ ≤ nI` by `not_injective_of_lt`
 and then a nonzero diagonal). -/
 theorem lstsq_isSome_iff (A : ℝ^[I, J]) (b : ℝ^[I]) :
-    (QR.lstsq A b).isSome ↔ Function.Injective (Tensor.matrixEquiv (K := ℝ) A).mulVec := by
+    (QR.lstsq A b).isSome ↔
+        Function.Injective ((Tensor.matrixEquiv (K := ℝ) A).submatrix fromFin fromFin).mulVec := by
   constructor
   · intro h
     obtain ⟨x, hx⟩ := Option.isSome_iff_exists.mp h
@@ -174,16 +187,20 @@ theorem lstsq_unique (A : ℝ^[I, J]) (b : ℝ^[I]) (x : ℝ^[J]) (h : QR.lstsq 
   obtain ⟨hle, hd, hn⟩ := lstsq_normal A b x h
   obtain ⟨hA, hQ, hR⟩ := factor_spec A hle
   have hinj := (injective_iff_diag_ne_zero hQ hA hR).mpr hd
-  have hy' : (Tensor.matrixEquiv (K := ℝ) A *ᵥ Tensor.finvecEquiv (K := ℝ) y -
-        Tensor.finvecEquiv (K := ℝ) b) ⬝ᵥ
-      (Tensor.matrixEquiv (K := ℝ) A *ᵥ Tensor.finvecEquiv (K := ℝ) y -
-        Tensor.finvecEquiv (K := ℝ) b) ≤
-    (Tensor.matrixEquiv (K := ℝ) A *ᵥ Tensor.finvecEquiv (K := ℝ) x -
-        Tensor.finvecEquiv (K := ℝ) b) ⬝ᵥ
-      (Tensor.matrixEquiv (K := ℝ) A *ᵥ Tensor.finvecEquiv (K := ℝ) x -
-        Tensor.finvecEquiv (K := ℝ) b) := by
+  have hy' : ((Tensor.matrixEquiv (K := ℝ) A).submatrix fromFin fromFin *ᵥ
+      (Tensor.linearEquivFun (K := ℝ) y ∘ fromFin) -
+        (Tensor.linearEquivFun (K := ℝ) b ∘ fromFin)) ⬝ᵥ
+      ((Tensor.matrixEquiv (K := ℝ) A).submatrix fromFin fromFin *ᵥ
+          (Tensor.linearEquivFun (K := ℝ) y ∘ fromFin) -
+        (Tensor.linearEquivFun (K := ℝ) b ∘ fromFin)) ≤
+    ((Tensor.matrixEquiv (K := ℝ) A).submatrix fromFin fromFin *ᵥ
+        (Tensor.linearEquivFun (K := ℝ) x ∘ fromFin) -
+        (Tensor.linearEquivFun (K := ℝ) b ∘ fromFin)) ⬝ᵥ
+      ((Tensor.matrixEquiv (K := ℝ) A).submatrix fromFin fromFin *ᵥ
+          (Tensor.linearEquivFun (K := ℝ) x ∘ fromFin) -
+        (Tensor.linearEquivFun (K := ℝ) b ∘ fromFin)) := by
     rw [← norm_sq_resid, ← norm_sq_resid]
     exact pow_le_pow_left₀ (norm_nonneg _) hy 2
-  exact (Tensor.finvecEquiv (K := ℝ)).injective (eq_of_normal_of_injective hn hinj hy')
+  exact eq_of_linearEquivFun_comp_fromFin (eq_of_normal_of_injective hn hinj hy')
 
 end SciLean.Spec.LinearAlgebra.QR

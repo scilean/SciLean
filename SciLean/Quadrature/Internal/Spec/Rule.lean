@@ -1,5 +1,6 @@
 module
 
+public import SciLean.Internal.Spec.Loop
 public import SciLean.Quadrature.Types
 public import SciLean.Quadrature.Internal.Impl.Rule
 public import SciLean.Quadrature.Internal.Impl.Gauss
@@ -24,46 +25,6 @@ namespace SciLean.Spec.Quad
 open NumLean SciLean.Quad
 
 variable {J : Type} {nJ : ℕ} [IndexType J nJ]
-
-/-! ### `for_all_fast` loops over `0...m` -/
-
-/-- The loop of `forAllInRcoNatLoop (0...m)` from `i`, with a body that adds `c j` to the
-accumulator, returns the accumulator plus `∑ j ∈ [i, m), c j`.
-Proof: routine (induction on `m - i`). -/
-theorem rcoNatLoop_add_sum {β : Type} [AddCommMonoid β] (m : ℕ) (c : ℕ → β)
-    (g : (j : ℕ) → j ∈ (0...m : Std.Rco ℕ) → β → β) (hg : ∀ j hj acc, g j hj acc = acc + c j) :
-    ∀ (k i : ℕ) (hlo : 0 ≤ i), m - i = k → ∀ acc,
-      Meta.ForAll.forAllInRcoNatLoop (0...m : Std.Rco ℕ) i hlo acc g =
-        acc + ∑ j ∈ Finset.Ico i m, c j := by
-  intro k
-  induction k with
-  | zero =>
-    intro i hlo hk acc
-    unfold Meta.ForAll.forAllInRcoNatLoop
-    split
-    · rename_i h
-      change i < m at h
-      omega
-    · rw [Finset.Ico_eq_empty_of_le (by omega), Finset.sum_empty, add_zero]
-  | succ k ih =>
-    intro i hlo hk acc
-    unfold Meta.ForAll.forAllInRcoNatLoop
-    split
-    · rw [ih (i + 1) _ (by omega), hg, Finset.sum_eq_sum_Ico_succ_bot (by omega : i < m),
-        add_assoc]
-    · rename_i h
-      change ¬ i < m at h
-      omega
-
-/-- A `for_all_fast` loop over `0...m` whose body adds `c j` to the accumulator returns the
-initial value plus `∑ j < m, c j`.
-Proof: routine (`rcoNatLoop_add_sum`). -/
-theorem forAllIn'_add_sum {β : Type} [AddCommMonoid β] (m : ℕ) (init : β) (c : ℕ → β)
-    (g : (j : ℕ) → j ∈ (0...m : Std.Rco ℕ) → β → β) (hg : ∀ j hj acc, g j hj acc = acc + c j) :
-    Meta.ForAll.ForAllIn'.forAllIn' (0...m : Std.Rco ℕ) init g =
-      init + ∑ j ∈ Finset.range m, c j := by
-  rw [Finset.range_eq_Ico]
-  exact rcoNatLoop_add_sum m c g hg m 0 (Nat.zero_le _) (by omega) init
 
 section Lawful
 
@@ -134,13 +95,13 @@ theorem Rule.apply_eq_real {n : ℕ} (r : Rule ℝ n) (f : ℝ → ℝ) (a b : �
 theorem Rule.trapezoid_nodes :
     (fun i : Fin 2 => (Impl.Quad.Rule.trapezoid : Rule ℝ 2).nodes[i]) = ![-1, 1] := by
   funext i
-  fin_cases i <;> simp [Impl.Quad.Rule.trapezoid, Tensor.getElem_eq_get] <;> rfl
+  fin_cases i <;> simp [Impl.Quad.Rule.trapezoid] <;> rfl
 
 /-- The weights of `Rule.trapezoid` at `ℝ` are `1, 1`. Proof: by computation. -/
 theorem Rule.trapezoid_weights :
     (fun i : Fin 2 => (Impl.Quad.Rule.trapezoid : Rule ℝ 2).weights[i]) = ![1, 1] := by
   funext i
-  fin_cases i <;> simp [Impl.Quad.Rule.trapezoid, Tensor.getElem_eq_get] <;> rfl
+  fin_cases i <;> simp [Impl.Quad.Rule.trapezoid] <;> rfl
 
 section ErrorBounds
 

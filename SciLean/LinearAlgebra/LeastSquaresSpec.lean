@@ -23,9 +23,10 @@ public import Mathlib.LinearAlgebra.Matrix.Symmetric
 /-!
 # Linear algebra: LeastSquares, specification
 
-All statements are at `R := ℝ`, except where a statement says otherwise. Matrices go through
-`Tensor.matrixEquiv (K := ℝ)`, which reads a `ℝ^[I, I]` as a `Matrix (Fin nI) (Fin nI) ℝ`, and
-through Mathlib's predicates.
+All statements are at `R := ℝ`, except where a statement says otherwise. Matrices are read as
+`Tensor.matrixEquiv (K := ℝ) A : Matrix I J ℝ`, vectors as `Tensor.linearEquivFun (K := ℝ) x`, with
+Mathlib's predicates; triangularity uses the order of `toFin` (`BlockTriangular toFin`). The lemmas
+to the `Fin` reading of the Theory are in `Internal/Spec/FinCoords.lean`.
 
 Each statement delegates to `LinearAlgebra/Internal/Spec` or `LinearAlgebra/Internal/Theory`.
 -/
@@ -64,13 +65,18 @@ theorem householderMatrix_orthogonal {n : ℕ} (v : Fin n → ℝ) (hv : v ≠ 0
 Proof: routine (`Spec.LinearAlgebra.QR.factor_spec`: the Impl column loop is the recurrence
 `Theory.LinearAlgebra.QR.qrLoop`, whose invariant gives `A = Q R` with `Q = H₀ ⋯ Hₖ₋₁`
 orthogonal, `Theory.LinearAlgebra.QR.inv_final_thin`). -/
-theorem QR.factor_spec (A : ℝ^[I, J]) (h : nJ ≤ nI) :
+theorem QR.factor_spec [DecidableEq J] (A : ℝ^[I, J]) (h : nJ ≤ nI) :
     Tensor.matrixEquiv (K := ℝ) (QR.q (QR.factor A)) *
         Tensor.matrixEquiv (K := ℝ) (QR.r (QR.factor A)) = Tensor.matrixEquiv (K := ℝ) A ∧
       Matrix.transpose (Tensor.matrixEquiv (K := ℝ) (QR.q (QR.factor A))) *
         Tensor.matrixEquiv (K := ℝ) (QR.q (QR.factor A)) = 1 ∧
-      (Tensor.matrixEquiv (K := ℝ) (QR.r (QR.factor A))).IsUpperTriangular :=
-  Spec.LinearAlgebra.QR.factor_spec A h
+      (Tensor.matrixEquiv (K := ℝ) (QR.r (QR.factor A))).BlockTriangular toFin := by
+  obtain ⟨hqr, hqq, hr⟩ := Spec.LinearAlgebra.QR.factor_spec A h
+  exact ⟨Spec.LinearAlgebra.submatrix_fromFin_inj.1
+      ((Spec.LinearAlgebra.submatrix_fromFin_mul _ _).trans hqr),
+    Spec.LinearAlgebra.submatrix_fromFin_inj.1 ((Spec.LinearAlgebra.submatrix_fromFin_mul _ _).trans
+      (hqq.trans Spec.LinearAlgebra.submatrix_fromFin_one.symm)),
+    (Spec.LinearAlgebra.isUpperTriangular_submatrix_iff _).1 hr⟩
 
 /-- The implicit `Q` of a factorization computed by `QR.factor` is orthogonal: `QR.applyQ` and
 `QR.applyQT` are inverse to each other. This is about `QR.factor A`, not about an arbitrary
@@ -97,10 +103,14 @@ whatever `tau` is, since each `Hⱼ = 1 - τⱼ vⱼ vⱼᵀ` is symmetric.
 Proof: routine (`Spec.LinearAlgebra.QR.applyQT_eq_q`: `QR.q f` is `Q` applied to the first `nJ`
 unit vectors, so `(thin Q)ᵀ b` has entries `eⱼᵀ Qᵀ b`). -/
 theorem QR.applyQT_eq_q (f : QR ℝ I J) (h : nJ ≤ nI) (b : ℝ^[I]) (j : Fin nJ) :
-    Tensor.finvecEquiv (K := ℝ) (QR.applyQT f b) (Fin.castLE h j) =
+    Tensor.linearEquivFun (K := ℝ) (QR.applyQT f b) (fromFin (Fin.castLE h j)) =
       Matrix.mulVec (Matrix.transpose (Tensor.matrixEquiv (K := ℝ) (QR.q f)))
-        (Tensor.finvecEquiv (K := ℝ) b) j :=
-  Spec.LinearAlgebra.QR.applyQT_eq_q f h b j
+        (Tensor.linearEquivFun (K := ℝ) b) (fromFin j) :=
+  (Spec.LinearAlgebra.QR.applyQT_eq_q f h b j).trans (by
+    simp only [Matrix.mulVec, dotProduct, Function.comp_apply, Matrix.transpose_apply,
+      Matrix.submatrix_apply]
+    exact IndexType.sum_fromFin fun i : I =>
+      Tensor.matrixEquiv (K := ℝ) (QR.q f) i (fromFin j) * Tensor.linearEquivFun (K := ℝ) b i)
 
 /-- `givens a b = (c, s)` is a rotation that maps `(a, b)` to `(r, 0)`: `c² + s² = 1`,
 `c a + s b = √(a² + b²)` and `-s a + c b = 0`.
@@ -110,7 +120,7 @@ theorem givens_spec (a b : ℝ) :
     (givens a b).1 ^ 2 + (givens a b).2 ^ 2 = 1 ∧
       (givens a b).1 * a + (givens a b).2 * b = Real.sqrt (a ^ 2 + b ^ 2) ∧
       -(givens a b).2 * a + (givens a b).1 * b = 0 :=
-  Spec.LinearAlgebra.givens_spec a b
+  Spec.LinearAlgebra.givens_spec _ a b
 
 /-- The result of `lstsq` is a least squares solution: it minimizes `‖A x - b‖`.
 Proof: routine (`Spec.LinearAlgebra.QR.lstsq_isMin`: `R x = (Qᵀ b)₁` gives the normal equations,
@@ -125,7 +135,8 @@ Proof: routine (`Spec.LinearAlgebra.QR.lstsq_isSome_iff`: `R` has a nonzero diag
 `A = Q R` is injective; for `nJ > nI` a nontrivial kernel). -/
 theorem lstsq_isSome_iff (A : ℝ^[I, J]) (b : ℝ^[I]) :
     (lstsq A b).isSome ↔ Function.Injective (Tensor.matrixEquiv (K := ℝ) A).mulVec :=
-  Spec.LinearAlgebra.QR.lstsq_isSome_iff A b
+  (Spec.LinearAlgebra.QR.lstsq_isSome_iff A b).trans
+    (Spec.LinearAlgebra.mulVec_injective_submatrix_iff _)
 
 /-- With full column rank (which `lstsq A b = some x` implies, by `lstsq_isSome_iff`), the least
 squares solution is the unique minimizer.

@@ -43,23 +43,19 @@ table (`Theory.FinDiff.richardson`) of the quotients `D = Stencil.applyAt s f x`
 namespace SciLean.Spec.FinDiff.Derivatives
 
 open NumLean SciLean.FinDiff SciLean.Impl.FinDiff.Derivatives
+open SciLean.Spec.LinearAlgebra (abs_real)
 open SciLean.FinDiff.Derivatives (Config Result Status)
 
 /-- At `ℝ` the machine precision is `0`, so the step test `|h| ≤ machinePrec · max 1 |x|` is
 `h = 0`.
 Proof: routine. -/
-theorem machinePrec_real : RCOps.machinePrec (R := ℝ) (K := ℝ) = 0 := rfl
+theorem machinePrec_real : ROps.machinePrec (R := ℝ) = 0 := rfl
 
 /-- At `ℝ` every number is finite.
 Proof: routine. -/
 theorem isFinite_real (a : ℝ) : ROps.isFinite a = true := rfl
 
-/-- At `ℝ`, `ROps.abs` is the absolute value.
-Proof: routine. -/
-theorem abs_real (a : ℝ) : ROps.abs a = |a| := rfl
-
-open SciLean.Spec.LinearAlgebra.LU (forAllIn'_inv)
-open SciLean.Spec.LinearAlgebra.Tridiagonal (forAllIn'_rco_result₃ get_set_self get_set_of_ne)
+open SciLean.Spec.LinearAlgebra.Tridiagonal (get_set_self get_set_of_ne)
 
 /-- Distinct points have distinct cache indices.
 Proof: routine (`Nat.mul_add_div`). -/
@@ -85,7 +81,7 @@ def ReuseOk {k L : ℕ} (s : Stencil ℝ k) (F : ℝ) (cache : ℝ^[(L + 2) * k]
 
 /-- A value found by `reuse` is the stored value of a point `(j - d, l)` with `oₗ ≠ 0` and
 `o = oₗ F ^ d`, `1 ≤ d ≤ j`.
-Proof: routine (`forAllIn'_inv` on both loops; `rle_real`). -/
+Proof: routine (`forAllIn'_inv` on both loops). -/
 theorem reuse_some {k L : ℕ} (s : Stencil ℝ k) (F : ℝ) (cache : ℝ^[(L + 2) * k]) (j : ℕ)
     (hj : j < L + 2) (o : ℤ) : ReuseOk s F cache j hj o (reuse s F cache j hj o) := by
   unfold reuse
@@ -99,7 +95,7 @@ theorem reuse_some {k L : ℕ} (s : Stencil ℝ k) (F : ℝ) (cache : ℝ^[(L + 
   split_ifs with _ hc
   · intro w hw
     simp only [pure, Option.some.injEq] at hw
-    simp only [SciLean.Spec.LinearAlgebra.rle_real, Bool.and_eq_true, bne_iff_ne, ne_eq,
+    simp only [Bool.and_eq_true, bne_iff_ne, ne_eq,
       decide_eq_true_eq] at hc
     exact ⟨d, l, ⟨by omega, by omega⟩, hl', hc.1.1, le_antisymm hc.1.2 hc.2, hw.symm⟩
   · exact hf'
@@ -203,7 +199,6 @@ theorem quotient_spec {k L : ℕ} (f : ℝ → ℝ) (x : ℝ) (s : Stencil ℝ k
     rfl
 
 
-open SciLean.Spec.LinearAlgebra.LU (forAllIn'_rco_result forAllIn'_rco_mprod)
 open SciLean.Theory.FinDiff (richardson richardsonExponent richardson_succ_succ
   richardson_zero_right)
 
@@ -345,8 +340,7 @@ theorem levelsLoop_spec {k L : ℕ} (f : ℝ → ℝ) (x : ℝ) (s : Stencil ℝ
       row (fun l hl hlj => hrow l hl hlj) (by rw [hq1, richardson_zero_right])
     simp only [isFinite_real, Bool.not_true, Bool.false_eq_true, ↓reduceIte]
     split_ifs with h1 h2
-    · simp only [SciLean.Spec.LinearAlgebra.rle_real, abs_real,
-        decide_eq_true_eq] at h1
+    · simp only [abs_real] at h1
       refine ⟨by simp only [Nat.add_sub_cancel]; exact hprev, by simp only; omega, ?_,
         fun hpos => ?_, fun i i1 i2 => hStep i i1 (by simp only at i2; omega),
         fun i i1 i2 => hNC i i1 (by simp only at i2; omega),
@@ -356,8 +350,7 @@ theorem levelsLoop_spec {k L : ℕ} (f : ℝ → ℝ) (x : ℝ) (s : Stencil ℝ
         exact absurd (abs_nonpos_iff.mp h1) (div_ne_zero h00 (pow_ne_zero _ hF0))
       · simp only [Nat.add_sub_cancel] at hpos ⊢
         rw [hErr (by omega), show j + 1 - 2 = j - 1 by omega]
-    · simp only [SciLean.Spec.LinearAlgebra.rle_real, abs_real,
-        decide_eq_true_eq] at h1 h2
+    · simp only [abs_real] at h1 h2
       refine ⟨hT _ _ le_rfl, by simp only; omega, fun _ _ _ =>
         ⟨by simp, fun h => absurd rfl h, fun _ => by simp only; omega⟩, fun _ => ?_,
         fun i i1 i2 => ?_, fun i i1 i2 => hNC i i1 i2, Or.inr (Or.inl ⟨by omega, ?_⟩)⟩
@@ -370,8 +363,7 @@ theorem levelsLoop_spec {k L : ℕ} (f : ℝ → ℝ) (x : ℝ) (s : Stencil ℝ
       · rw [hT _ _ le_rfl] at h2
         simp only [Conv, Nat.add_sub_cancel, ← hprev]
         exact h2
-    · simp only [SciLean.Spec.LinearAlgebra.rle_real, abs_real,
-        decide_eq_true_eq] at h1 h2
+    · simp only [abs_real] at h1 h2
       refine ih (j + 1 + 1) _ _ _ _ _ _ _ (by omega) (by omega) (by simp) ?_ ?_ ?_ ?_ ?_ ?_
       · intro l hl hlj
         exact hT l hl (by omega)
@@ -411,9 +403,9 @@ theorem derivative_loopOk_getD {k : ℕ} (f : ℝ → ℝ) (x : ℝ) (s : Stenci
       simp only [Array.contains_iff_mem, ← h0]
       exact Array.getElem_mem _
     simp only [hc, ↓reduceIte]
-  have hF : Impl.LinearAlgebra.rlt 1 cfg.factor = true → cfg.factor ≠ 0 := by
+  have hF : decide (1 < cfg.factor) = true → cfg.factor ≠ 0 := by
     intro hu
-    simp only [SciLean.Spec.LinearAlgebra.rlt_real, decide_eq_true_eq] at hu
+    simp only [decide_eq_true_eq] at hu
     linarith
   generalize (if s.offsets.toArray.contains 0 = true then f x else 0) = fx at hfx ⊢
   generalize (if s.offsets.toArray.contains 0 = true then 1 else 0) = evals0
@@ -427,7 +419,7 @@ theorem derivative_loopOk_getD {k : ℕ} (f : ℝ → ℝ) (x : ℝ) (s : Stenci
       by simp only; omega, fun _ hh hF0 => ⟨?_, fun _ => by simp only; omega, by omega⟩,
       fun hp => absurd hp (by simp), fun i i1 i2 => absurd i2 (by simp only; omega),
       fun i i1 i2 => absurd i2 (by simp only; omega), Or.inl (by simp only; omega)⟩
-    · simp only [SciLean.Spec.LinearAlgebra.rle_real, abs_real, decide_eq_true_eq] at h1
+    · simp only [abs_real] at h1
       exact absurd (abs_nonpos_iff.mp h1) (div_ne_zero hh hF0)
     · simp [isFinite_real] at h2
     all_goals simp
@@ -676,7 +668,7 @@ theorem derivative_central2_evals (f : ℝ → ℝ) (x : ℝ) (cfg : Config ℝ)
     interval_cases l <;> simp
   have hq : ∀ (fx h : ℝ) (j : ℕ) (hj : j < cfg.levels + 2)
       (cache : ℝ^[(cfg.levels + 2) * 2]) (evals : ℕ),
-      (quotient f x Stencil.central2 cfg.factor fx h (Impl.LinearAlgebra.rlt 1 cfg.factor) j hj
+      (quotient f x Stencil.central2 cfg.factor fx h (decide (1 < cfg.factor)) j hj
         cache evals).2.2 = evals + 2 := by
     intro fx h j hj cache evals
     refine quotient_evals f x _ _ fx h _ j hj cache evals (fun l hl => ?_) ?_
@@ -685,7 +677,7 @@ theorem derivative_central2_evals (f : ℝ → ℝ) (x : ℝ) (cfg : Config ℝ)
       rw [h0] at this
       simp at this
     · intro hu d l l' hl hl' hd he
-      simp only [SciLean.Spec.LinearAlgebra.rlt_real, decide_eq_true_eq] at hu
+      simp only [decide_eq_true_eq] at hu
       have h1 := congrArg abs he
       rw [abs_mul, habs l hl, habs l' hl', one_mul, abs_of_pos (by positivity)] at h1
       exact (one_lt_pow₀ hu (n := d) (by omega)).ne h1

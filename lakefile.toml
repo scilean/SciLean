@@ -2,6 +2,10 @@ name = "SciLean"
 version = "0.1.0"
 keywords = ["math", "numerics", "scientific computing"]
 defaultTargets = ["SciLean", "SciLeanTests"]
+# Required with NumLean (see its `lakefile.lean`): specialized NumLean code is compiled in this
+# package. `-mfma` inlines `fma`; `-ffp-contract=off` keeps clang from fusing `a * b + c`, which
+# would change the rounding the proofs assume.
+moreLeancArgs = ["-mfma", "-ffp-contract=off"]
 
 [leanOptions]
 pp.unicode.fun = true # pretty-prints `fun a ↦ b`
@@ -14,11 +18,11 @@ name = "mathlib"
 scope = "leanprover-community"
 rev = "v4.34.1"
 
-# Pinned to github.com/scilean/NumLean (bump the rev in a dedicated commit).
+# Pinned to the toolchain tag of github.com/scilean/NumLean.
 [[require]]
 name = "NumLean"
 git = "git@github.com:scilean/NumLean.git"
-rev = "5c09e15078de0f4ecc22ac0dc8b20f02a84396f7"
+rev = "v4.34.1"
 
 # The library: specifications (Mathlib types), NumLean implementations, transfer theorems.
 [[lean_lib]]

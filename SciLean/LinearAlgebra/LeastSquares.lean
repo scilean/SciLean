@@ -37,7 +37,7 @@ and is applied to the later columns, `vⱼ` is stored below the diagonal with th
 `A = Q R` with `Q = H₀ ⋯ Hₙ₋₁`. Total: a column that is already zero below the diagonal gives
 `τⱼ = 0` (`Hⱼ = 1`). The intended case is `nJ ≤ nI`; for a wide matrix, see `QR`.
 Cost `O(m n²)`. -/
--- GAP(N18): the zero-column test `‖A[j.., j]‖ = 0` should be `‖A[j.., j]‖ ≤ machinePrec · ‖A‖`.
+-- The zero-column test is `‖A[j+1.., j]‖ ≤ machinePrec · ‖A‖`.
 def factor (A : R^[I, J]) : QR R I J :=
   Impl.LinearAlgebra.QR.factor A
 
@@ -67,17 +67,16 @@ end QR
 `[[c, s], [-s, c]]` maps `(a, b)` to `(r, 0)` with `r = √(a² + b²) ≥ 0`. Sign convention:
 `r` is nonnegative, so `c = a / r` and `s = b / r` (`c` has the sign of `a`). For `a = b = 0` the
 result is `(1, 0)`. Computed without overflow of `a²` and `b²`. -/
--- GAP(N18): the test `r = 0` should be `r ≤ machinePrec · scale`, with `scale` the norm of the
--- column that `(a, b)` comes from.
+-- The result is `(1, 0)` only for `a = b = 0`: this entry point has no column to read a scale from.
 def givens (a b : R) : R × R :=
-  Impl.LinearAlgebra.givens a b
+  Impl.LinearAlgebra.givens (ROps.max (ROps.abs a) (ROps.abs b)) a b
 
 /-- Least squares `min_x ‖A x - b‖` by QR: `QR.factor A`, then `Qᵀ b` (`QR.applyQT`), then back
 substitution with `R` on the first `nJ` entries. Reads all of `A` and `b`. The result is `none`
-when `R` has an exactly zero diagonal entry (`A` is rank deficient, then the minimizer is not
+when `R` has a diagonal entry tiny against `‖A‖` (`A` is rank deficient, then the minimizer is not
 unique), and for a wide matrix `nJ > nI`; the minimum-norm minimizer in that case is the SVD
 route. Cost `O(m n²)`. -/
--- GAP(N18): the test `rⱼⱼ = 0` should be `|rⱼⱼ| ≤ machinePrec · ‖A‖` (a numerical rank test).
+-- The test is `|rⱼⱼ| ≤ machinePrec · ‖A‖` (a numerical rank test).
 def lstsq (A : R^[I, J]) (b : R^[I]) : Option (R^[J]) :=
   Impl.LinearAlgebra.QR.lstsq A b
 

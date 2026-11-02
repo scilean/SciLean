@@ -10,7 +10,7 @@ public import SciLean.LinearAlgebra.Internal.Spec.Scalar
 # Spec: the attempt kernels at `ℝ`, for a general state `X`
 
 The state is a general `X` with `[AddCommGroup X] [Module ℝ X] [Axpy ℝ X] [LawfulAxpy ℝ X]` and the
-kernels' `[CopyInto X] [LawfulCopyInto X]` (the Phase 4 recipe); the adaptive Spec instantiates the
+kernels' `[CopyInto X]` (the Phase 4 recipe); the adaptive Spec instantiates the
 lemmas at `ℝ^[I]`.
 
 The in-place kernels of `Impl/Attempt.lean` compute the Theory step and its error estimate.
@@ -30,7 +30,7 @@ The in-place kernels of `Impl/Attempt.lean` compute the Theory step and its erro
 * `swapFirst_eq`, `attemptDoubling_eq`, `attemptDoubling_contract`: the step doubling kernel
   returns the Theory step and `fac • (two half steps − the full step)`, with and without reuse of
   stage 0, and keeps stage 0 in `ks[0]`; `attemptDoubling_fsal` is its FSAL post-condition.
-* `rcoNatLoop_add_sum_from`, `forAllIn'_add_sum_from`, `rcoNatLoop_and`, `forAllIn'_and`: the loop
+* `forAllIn'_add_sum_from` (`SciLean/Internal/Spec/Loop.lean`), `forAllIn'_and`: the loop
   lemmas the above need for ranges `a...m` and for `&&` accumulators.
 -/
 
@@ -44,87 +44,26 @@ variable {X : Type} [AddCommGroup X] [Module ℝ X] [Axpy ℝ X] [LawfulAxpy ℝ
 
 /-! ### Loops over `a...m` -/
 
-/-- The loop of `forAllInRcoNatLoop (a...m)` from `i`, with a body that adds `c j` to the
-accumulator, returns the accumulator plus `∑ j ∈ [i, m), c j` (`rcoNatLoop_add_sum` for a range that
-does not start at `0`).
-Proof: routine (induction on `m - i`). -/
-theorem rcoNatLoop_add_sum_from {β : Type} [AddCommMonoid β] (a m : ℕ) (c : ℕ → β)
-    (g : (j : ℕ) → j ∈ (a...m : Std.Rco ℕ) → β → β) (hg : ∀ j hj acc, g j hj acc = acc + c j) :
-    ∀ (k i : ℕ) (hlo : a ≤ i), m - i = k → ∀ acc,
-      Meta.ForAll.forAllInRcoNatLoop (a...m : Std.Rco ℕ) i hlo acc g =
-        acc + ∑ j ∈ Finset.Ico i m, c j := by
-  intro k
-  induction k with
-  | zero =>
-    intro i hlo hk acc
-    unfold Meta.ForAll.forAllInRcoNatLoop
-    split
-    · rename_i h
-      change i < m at h
-      omega
-    · rw [Finset.Ico_eq_empty_of_le (by omega), Finset.sum_empty, add_zero]
-  | succ k ih =>
-    intro i hlo hk acc
-    unfold Meta.ForAll.forAllInRcoNatLoop
-    split
-    · rw [ih (i + 1) _ (by omega), hg, Finset.sum_eq_sum_Ico_succ_bot (by omega : i < m),
-        add_assoc]
-    · rename_i h
-      change ¬ i < m at h
-      omega
-
-/-- A `for_all_fast` loop over `a...m` whose body adds `c j` to the accumulator returns the
-initial value plus `∑ j ∈ [a, m), c j`. Proof: routine (`rcoNatLoop_add_sum_from`). -/
-theorem forAllIn'_add_sum_from {β : Type} [AddCommMonoid β] (a m : ℕ) (init : β) (c : ℕ → β)
-    (g : (j : ℕ) → j ∈ (a...m : Std.Rco ℕ) → β → β) (hg : ∀ j hj acc, g j hj acc = acc + c j) :
-    Meta.ForAll.ForAllIn'.forAllIn' (a...m : Std.Rco ℕ) init g =
-      init + ∑ j ∈ Finset.Ico a m, c j :=
-  rcoNatLoop_add_sum_from a m c g hg (m - a) a (Nat.le_refl a) rfl init
-
-/-- The loop of `forAllInRcoNatLoop (0...m)` from `i` with a body `acc && q j` is `true` iff the
-accumulator is and `q j` holds for `i ≤ j < m`. Proof: routine (induction on `m - i`). -/
-theorem rcoNatLoop_and (m : ℕ) (q : ℕ → Bool) (g : (j : ℕ) → j ∈ (0...m : Std.Rco ℕ) → Bool → Bool)
-    (hg : ∀ j hj acc, g j hj acc = (acc && q j)) :
-    ∀ (k i : ℕ) (hlo : 0 ≤ i), m - i = k → ∀ acc,
-      Meta.ForAll.forAllInRcoNatLoop (0...m : Std.Rco ℕ) i hlo acc g = true ↔
-        acc = true ∧ ∀ j, i ≤ j → j < m → q j = true := by
-  intro k
-  induction k with
-  | zero =>
-    intro i hlo hk acc
-    unfold Meta.ForAll.forAllInRcoNatLoop
-    split
-    · rename_i h
-      change i < m at h
-      omega
-    · exact ⟨fun h => ⟨h, fun j hj hjm => by omega⟩, fun h => h.1⟩
-  | succ k ih =>
-    intro i hlo hk acc
-    unfold Meta.ForAll.forAllInRcoNatLoop
-    split
-    · rw [ih (i + 1) _ (by omega), hg]
-      constructor
-      · rintro ⟨h1, h2⟩
-        refine ⟨(Bool.and_eq_true _ _ |>.mp h1).1, fun j hj hjm => ?_⟩
-        rcases Nat.eq_or_lt_of_le hj with rfl | hlt
-        · exact (Bool.and_eq_true _ _ |>.mp h1).2
-        · exact h2 j hlt hjm
-      · rintro ⟨h1, h2⟩
-        exact ⟨(Bool.and_eq_true _ _).mpr ⟨h1, h2 i le_rfl ‹_›⟩, fun j hj hjm => h2 j (by omega) hjm⟩
-    · rename_i h
-      change ¬ i < m at h
-      omega
-
 /-- A `for_all_fast` loop over `0...m` with a body `acc && q j` is `true` iff the initial value is
-and `q j` holds for all `j < m`. Proof: routine (`rcoNatLoop_and`). -/
+and `q j` holds for all `j < m`.
+Proof: routine (`forAllIn'_rco_induction`, invariant: the claim for the passes `j < k`). -/
 theorem forAllIn'_and (m : ℕ) (init : Bool) (q : ℕ → Bool)
     (g : (j : ℕ) → j ∈ (0...m : Std.Rco ℕ) → Bool → Bool)
     (hg : ∀ j hj acc, g j hj acc = (acc && q j)) :
-    Meta.ForAll.ForAllIn'.forAllIn' (0...m : Std.Rco ℕ) init g = true ↔
+    ForAllIn'.forAllIn' (0...m : Std.Rco ℕ) init g = true ↔
       init = true ∧ ∀ j, j < m → q j = true := by
-  have := rcoNatLoop_and m q g hg (m - 0) 0 (Nat.le_refl 0) rfl init
-  change Meta.ForAll.forAllInRcoNatLoop (0...m : Std.Rco ℕ) 0 (Nat.le_refl 0) init g = true ↔ _
-  simpa using this
+  refine forAllIn'_rco_induction 0 m (Nat.zero_le m) init g
+    (fun k s => s = true ↔ init = true ∧ ∀ j, j < k → q j = true) (by simp) ?_
+  intro k hk s hs
+  rw [hg, Bool.and_eq_true, hs]
+  constructor
+  · rintro ⟨⟨h1, h2⟩, h3⟩
+    refine ⟨h1, fun j hj => ?_⟩
+    rcases Nat.lt_succ_iff_lt_or_eq.mp hj with hj | rfl
+    · exact h2 j hj
+    · exact h3
+  · rintro ⟨h1, h2⟩
+    exact ⟨⟨h1, fun j hj => h2 j (by omega)⟩, h2 k (by omega)⟩
 
 /-! ### The shape tests of the tableau -/
 
@@ -137,7 +76,7 @@ theorem firstStageIsDerivative_spec {s : ℕ} (tab : Tableau ℝ s)
   split at h
   · rename_i hs
     refine ⟨hs, ?_⟩
-    simpa [Spec.LinearAlgebra.req_real, Tensor.getElem_eq_get] using h
+    simpa [Spec.LinearAlgebra.req_real, Spec.LinearAlgebra.isTiny_real, Tensor.getElem_eq_get] using h
   · exact absurd h (by simp)
 
 /-- The tableau shape test `fsalReady` says `c_{s-1} = 1`, `b_{s-1} = 0` and `a_{s-1,j} = b_j` for
@@ -233,15 +172,15 @@ theorem thStages_last {s : ℕ} (tab : Tableau ℝ s) (fp : ℝ → X → X) (hs
 /-! ### The embedded kernel -/
 
 /-- The embedded estimate buffer holds `h • ∑ᵢ eᵢ • ksᵢ`, whatever `err` held (for `s = 0` it is
-`x - x = 0`). Proof: routine (`LawfulCopyInto.copyInto_eq`, `axpy_eq_add_smul`, `forAllIn'_add_sum_from` over `1...s`,
+`x - x = 0`). Proof: routine (`CopyInto.copyInto_eq`, `axpy_eq_add_smul`, `forAllIn'_add_sum_from` over `1...s`,
 `Finset.sum_eq_sum_Ico_succ_bot`). -/
-theorem embeddedEstimate_eq [CopyInto X] [LawfulCopyInto X] {s : ℕ} (e : ℝ^[s]) (h : ℝ) (ks : Vector X s) (x err : X) :
+theorem embeddedEstimate_eq [CopyInto X] {s : ℕ} (e : ℝ^[s]) (h : ℝ) (ks : Vector X s) (x err : X) :
     Impl.ODE.embeddedEstimate e h ks x err = h • ∑ i : Fin s, e[i] • ks[i] := by
   unfold Impl.ODE.embeddedEstimate
   split
   · rename_i hs
     simp only [Id.run, pure, bind]
-    rw [LawfulCopyInto.copyInto_eq]
+    rw [CopyInto.copyInto_eq]
     refine (forAllIn'_add_sum_from 1 s ((h * e.get ⟨0, hs⟩) • ks[0])
       (fun j => if hj : j < s then (h * e.get ⟨j, hj⟩) • ks[j] else 0) _ ?_).trans ?_
     · intro j hj acc
@@ -256,7 +195,7 @@ theorem embeddedEstimate_eq [CopyInto X] [LawfulCopyInto X] {s : ℕ} (e : ℝ^[
   · rename_i hs
     have h0 : s = 0 := by omega
     subst h0
-    rw [axpy_eq_add_smul, LawfulCopyInto.copyInto_eq]
+    rw [axpy_eq_add_smul, CopyInto.copyInto_eq]
     simp
 
 /-- The embedded kernel computes the Theory stages, the Theory step and the estimate
@@ -264,7 +203,7 @@ theorem embeddedEstimate_eq [CopyInto X] [LawfulCopyInto X] {s : ℕ} (e : ℝ^[
 all are, the candidate is `rkStep` at the coefficients of `tab`, and the estimate is
 `h • ∑ᵢ eᵢ • rkStages … i`, for an in-place `f` that computes `fp`.
 Proof: routine (`stages_eq`, `combine_eq`, `embeddedEstimate_eq`, as `stepWith_eq_rkStep`). -/
-theorem attemptEmbedded_eq [CopyInto X] [LawfulCopyInto X] {s : ℕ} (tab : Tableau ℝ s) (e : ℝ^[s])
+theorem attemptEmbedded_eq [CopyInto X] {s : ℕ} (tab : Tableau ℝ s) (e : ℝ^[s])
     (f : ℝ → X → X → X) (fp : ℝ → X → X)
     (hf : ∀ t x dx, f t x dx = fp t x) (t h : ℝ) (x : X) (i0 : ℕ)
     (ks : Vector X s) (arg err : X)
@@ -293,7 +232,7 @@ is `fp (t + h)` of the candidate `x'`, because its stage argument is `x'` (`a_{s
 `b_{s-1} = 0`, `c_{s-1} = 1`, read off the run-time test by `fsalReady_spec`; nothing is assumed
 about the coefficients of any method).
 Proof: routine (`attemptEmbedded_eq`, `thStages_last`). -/
-theorem attemptEmbedded_fsal [CopyInto X] [LawfulCopyInto X] {s : ℕ} (tab : Tableau ℝ s) (e : ℝ^[s])
+theorem attemptEmbedded_fsal [CopyInto X] {s : ℕ} (tab : Tableau ℝ s) (e : ℝ^[s])
     (f : ℝ → X → X → X) (fp : ℝ → X → X)
     (hf : ∀ t x dx, f t x dx = fp t x) (t h : ℝ) (x : X) (i0 : ℕ)
     (ks : Vector X s) (arg err : X)
@@ -309,7 +248,7 @@ theorem attemptEmbedded_fsal [CopyInto X] [LawfulCopyInto X] {s : ℕ} (tab : Ta
 
 /-- The embedded error estimate of the one-shot `stepErrorEmbedded` is `h • ∑ᵢ (b − b̂)ᵢ • kᵢ` of
 the Theory stages. Proof: routine (`stages_eq` from `i0 = 0`, `combine_eq`). -/
-theorem stepErrorEmbedded_eq [CopyInto X] [LawfulCopyInto X] {s : ℕ} (tab : Tableau ℝ s) (bh : ℝ^[s])
+theorem stepErrorEmbedded_eq [CopyInto X] {s : ℕ} (tab : Tableau ℝ s) (bh : ℝ^[s])
     (f : ℝ → X → X → X) (fp : ℝ → X → X)
     (hf : ∀ t x dx, f t x dx = fp t x) (t h : ℝ) (x : X) :
     Impl.ODE.stepErrorEmbedded tab bh f t h x =
@@ -332,7 +271,7 @@ and then `ks[0] = fp t x`): the candidate is `Impl.ODE.step`, the estimate is
 `fp (t + h)` of the candidate.
 Proof: routine (`attemptEmbedded_eq`, `step_eq_rkStep`, `stepErrorEmbedded_eq`, `thStages_zero`,
 `attemptEmbedded_fsal`). -/
-theorem attemptEmbedded_contract [CopyInto X] [LawfulCopyInto X] (method : Method ℝ) (bh : ℝ^[method.stages])
+theorem attemptEmbedded_contract [CopyInto X] (method : Method ℝ) (bh : ℝ^[method.stages])
     (hbh : method.tableau.bHat = some bh) (e : ℝ^[method.stages])
     (he : e = method.tableau.b - bh) (f : ℝ → X → X → X)
     (fp : ℝ → X → X) (hf : ∀ t x dx, f t x dx = fp t x) (t h : ℝ) (x : X)
@@ -361,8 +300,7 @@ theorem attemptEmbedded_contract [CopyInto X] [LawfulCopyInto X] (method : Metho
   refine ⟨hx.trans (step_eq_rkStep method fp t h x).symm, ?_, ?_, ?_⟩
   · rw [hee, he]
     simp only [Impl.ODE.stepError, hbh]
-    let : CopyInto X := Impl.ODE.copyByValue
-    have : LawfulCopyInto (X) := copyByValue_lawful _
+    let : CopyInto X := CopyInto.byValue X
     exact (stepErrorEmbedded_eq method.tableau bh _ fp (fun _ _ _ => rfl) t h x).symm
   · intro hr hs
     obtain ⟨_, hc⟩ := firstStageIsDerivative_spec method.tableau (hreuse.trans hr)
@@ -395,7 +333,7 @@ half step). The returned stages are the stages of the full step, so with `reuse`
 Proof: routine (the five `stages`/`combine`/`addCombination` calls one after the other by
 `stages_eq`, `combine_eq`, `addCombination_eq`; the swaps of `ks[0]` with `aux` only park stage 0
 and are undone). -/
-theorem attemptDoubling_eq [CopyInto X] [LawfulCopyInto X] {s : ℕ} (tab : Tableau ℝ s) (fac : ℝ)
+theorem attemptDoubling_eq [CopyInto X] {s : ℕ} (tab : Tableau ℝ s) (fac : ℝ)
     (f : ℝ → X → X → X) (fp : ℝ → X → X)
     (hf : ∀ t x dx, f t x dx = fp t x) (t h : ℝ) (x : X) (reuse : Bool)
     (ks : Vector X s) (arg err aux : X)
@@ -477,7 +415,7 @@ theorem attemptDoubling_eq [CopyInto X] [LawfulCopyInto X] {s : ℕ} (tab : Tabl
 stage is `fp (t + h)` of the candidate, because the returned stages are those of the full step
 (read off the run-time test by `fsalReady_spec`, as for `attemptEmbedded_fsal`).
 Proof: routine (`attemptDoubling_eq`, `thStages_last`). -/
-theorem attemptDoubling_fsal [CopyInto X] [LawfulCopyInto X] {s : ℕ} (tab : Tableau ℝ s) (fac : ℝ)
+theorem attemptDoubling_fsal [CopyInto X] {s : ℕ} (tab : Tableau ℝ s) (fac : ℝ)
     (f : ℝ → X → X → X) (fp : ℝ → X → X)
     (hf : ∀ t x dx, f t x dx = fp t x) (t h : ℝ) (x : X) (reuse : Bool)
     (ks : Vector X s) (arg err aux : X)
@@ -498,7 +436,7 @@ theorem attemptDoubling_fsal [CopyInto X] [LawfulCopyInto X] {s : ℕ} (tab : Ta
 `Impl.ODE.step`, the estimate is `Impl.ODE.stepError`, and with `reuse` the returned `ks[0]` is
 `fp t x` again. Without `reuse` all stages are recomputed.
 Proof: routine (`attemptDoubling_eq`, `step_eq_rkStep`, `axpy_eq_add_smul`). -/
-theorem attemptDoubling_contract [CopyInto X] [LawfulCopyInto X] (method : Method ℝ) (hbh : method.tableau.bHat = none) (fac : ℝ)
+theorem attemptDoubling_contract [CopyInto X] (method : Method ℝ) (hbh : method.tableau.bHat = none) (fac : ℝ)
     (hfac : fac = (((2 : ℕ) ^ method.order : ℕ) : ℝ) / ((((2 : ℕ) ^ method.order : ℕ) : ℝ) - 1))
     (f : ℝ → X → X → X) (fp : ℝ → X → X)
     (hf : ∀ t x dx, f t x dx = fp t x) (t h : ℝ) (x : X)

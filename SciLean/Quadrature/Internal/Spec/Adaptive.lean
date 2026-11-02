@@ -26,48 +26,21 @@ open NumLean SciLean.Quad
 
 /-! ### `for_all_fast` loops with two additive accumulators -/
 
-/-- The two-accumulator loop `forAllInRcoNatMProd2Loop (0...m)` from `i`, whose body adds `c j`
-to the first accumulator and `d j` to the second, adds `∑ j ∈ [i, m), c j` and
-`∑ j ∈ [i, m), d j`. Proof: routine (induction on `m - i`). -/
-theorem rcoNatMProd2Loop_add_sum {β γ : Type} [AddCommMonoid β] [AddCommMonoid γ] (m : ℕ)
-    (c : ℕ → β) (d : ℕ → γ) (g : (j : ℕ) → j ∈ (0...m : Std.Rco ℕ) → MProd β γ → MProd β γ)
-    (hg : ∀ j hj acc, g j hj acc = ⟨acc.1 + c j, acc.2 + d j⟩) :
-    ∀ (k i : ℕ) (hlo : 0 ≤ i), m - i = k → ∀ (u : β) (v : γ),
-      Meta.ForAll.forAllInRcoNatMProd2Loop (0...m : Std.Rco ℕ) i hlo u v g =
-        ⟨u + ∑ j ∈ Finset.Ico i m, c j, v + ∑ j ∈ Finset.Ico i m, d j⟩ := by
-  intro k
-  induction k with
-  | zero =>
-    intro i hlo hk u v
-    unfold Meta.ForAll.forAllInRcoNatMProd2Loop
-    split
-    · rename_i h
-      change i < m at h
-      omega
-    · rw [Finset.Ico_eq_empty_of_le (by omega), Finset.sum_empty, Finset.sum_empty, add_zero,
-        add_zero]
-  | succ k ih =>
-    intro i hlo hk u v
-    unfold Meta.ForAll.forAllInRcoNatMProd2Loop
-    split
-    · simp only [hg]
-      rw [ih (i + 1) _ (by omega), Finset.sum_eq_sum_Ico_succ_bot (by omega : i < m),
-        Finset.sum_eq_sum_Ico_succ_bot (by omega : i < m), add_assoc, add_assoc]
-    · rename_i h
-      change ¬ i < m at h
-      omega
-
 /-- A `for_all_fast` loop over `0...m` with two accumulators whose body adds `c j` to the first
 and `d j` to the second returns the initial values plus `∑ j < m, c j` and `∑ j < m, d j`.
-Proof: routine (`rcoNatMProd2Loop_add_sum`). -/
+Proof: routine (`forAllIn'_rco_mprod`, `forAllIn'_rco_induction`). -/
 theorem forAllIn'_add_sum₂ {β γ : Type} [AddCommMonoid β] [AddCommMonoid γ] (m : ℕ)
     (init : MProd β γ) (c : ℕ → β) (d : ℕ → γ)
     (g : (j : ℕ) → j ∈ (0...m : Std.Rco ℕ) → MProd β γ → MProd β γ)
     (hg : ∀ j hj acc, g j hj acc = ⟨acc.1 + c j, acc.2 + d j⟩) :
-    Meta.ForAll.ForAllIn'.forAllIn' (0...m : Std.Rco ℕ) init g =
+    ForAllIn'.forAllIn' (0...m : Std.Rco ℕ) init g =
       ⟨init.1 + ∑ j ∈ Finset.range m, c j, init.2 + ∑ j ∈ Finset.range m, d j⟩ := by
-  rw [Finset.range_eq_Ico]
-  exact rcoNatMProd2Loop_add_sum m c d g hg m 0 (Nat.zero_le _) (by omega) init.1 init.2
+  rw [forAllIn'_rco_mprod]
+  refine forAllIn'_rco_induction 0 m (Nat.zero_le m) init g
+    (fun k s => s = ⟨init.1 + ∑ j ∈ Finset.range k, c j, init.2 + ∑ j ∈ Finset.range k, d j⟩)
+    (by simp) ?_
+  intro k hk s hs
+  rw [hg, hs, Finset.sum_range_succ, Finset.sum_range_succ, add_assoc, add_assoc]
 
 /-- A sum over `j < 2n + 1` whose even terms vanish is the sum of the odd terms `e (2i + 1)`,
 `i < n`. Proof: routine (induction on `n`). -/
@@ -381,21 +354,19 @@ theorem integrateLoop_converged {n : ℕ} (g : Rule ℝ n) (k : Rule ℝ (2 * n 
     intro heap evals hst
     unfold Impl.Quad.integrateLoop at hst ⊢
     dsimp only at hst ⊢
-    by_cases h1 : Impl.LinearAlgebra.rle (Impl.Quad.sumSegments heap).2
-        (atol + rtol * RNorm.rnorm (Impl.Quad.sumSegments heap).1) = true
+    by_cases h1 : (Impl.Quad.sumSegments heap).2 ≤
+        atol + rtol * RNorm.rnorm (Impl.Quad.sumSegments heap).1
     · simp only [h1, ite_true]
-      simpa [LinearAlgebra.rle_real] using h1
-    · simp only [h1, Bool.false_eq_true, ite_false] at hst
+    · simp only [h1, ite_false] at hst
       split_ifs at hst
   | succ fuel ih =>
     intro heap evals hst
     unfold Impl.Quad.integrateLoop at hst ⊢
     dsimp only at hst ⊢
-    by_cases h1 : Impl.LinearAlgebra.rle (Impl.Quad.sumSegments heap).2
-        (atol + rtol * RNorm.rnorm (Impl.Quad.sumSegments heap).1) = true
+    by_cases h1 : (Impl.Quad.sumSegments heap).2 ≤
+        atol + rtol * RNorm.rnorm (Impl.Quad.sumSegments heap).1
     · simp only [h1, ite_true]
-      simpa [LinearAlgebra.rle_real] using h1
-    · simp only [h1, Bool.false_eq_true, ite_false] at hst ⊢
+    · simp only [h1, ite_false] at hst ⊢
       split_ifs at hst ⊢ with h2 h3
       exact ih _ _ hst
 
@@ -455,12 +426,12 @@ theorem integrate_converged (hneg : ∀ v : Y, RNorm.rnorm (-v) = RNorm.rnorm v)
   by_cases heq : a = b
   · simp only [LinearAlgebra.req_real, heq, decide_true, ite_true] at h ⊢
     split_ifs at h with h1
-    · simpa [LinearAlgebra.rle_real] using h1
+    · simpa [] using h1
   · by_cases hba : b < a
-    · simp only [LinearAlgebra.req_real, heq, decide_false, LinearAlgebra.rlt_real, hba,
-        decide_true, Bool.false_eq_true, ite_false, ite_true, hneg] at h ⊢
+    · simp only [LinearAlgebra.req_real, heq, decide_false, hba,
+        Bool.false_eq_true, ite_false, ite_true, hneg] at h ⊢
       exact integrateOriented_converged f b a cfg h
-    · simp only [LinearAlgebra.req_real, heq, decide_false, LinearAlgebra.rlt_real, hba,
+    · simp only [LinearAlgebra.req_real, heq, decide_false, hba,
         Bool.false_eq_true, ite_false] at h ⊢
       exact integrateOriented_converged f a b cfg h
 
@@ -494,7 +465,7 @@ theorem integrate_value_eq (f : ℝ → Y) (a b : ℝ) (cfg : Config ℝ) (hab :
     omega
   · have hlt : a < b := lt_of_le_of_ne hab heq
     have hI : Impl.Quad.integrate f a b cfg = Impl.Quad.integrateOriented f a b cfg := by
-      simp [Impl.Quad.integrate, LinearAlgebra.req_real, LinearAlgebra.rlt_real, heq,
+      simp [Impl.Quad.integrate, LinearAlgebra.req_real, heq,
         not_lt.mpr hab]
     rw [hI]
     obtain ⟨heap, hinv, hv, he, hs⟩ := integrateOriented_spec f a b cfg hlt

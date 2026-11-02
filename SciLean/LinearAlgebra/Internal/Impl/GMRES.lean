@@ -67,14 +67,14 @@ The driver (`GMRES.outer` and `gmresInPlace`) is the loop over the cycles:
 of the basis, the entries `(0, j), …, (j + 1, j)` of `h`, `cs[j]`, `sn[j]` and `g[j + 1]` before any
 of them is read, and `backSolve` reads only the leading block of the steps taken.
 
-Comparisons go only through `rle`/`req` (`Impl/Scalar.lean`).
+Comparisons are `≤` and `req` (`Impl/Scalar.lean`).
 
 -- GAP(N9): NumLean has no Krylov kernels, so these are Lean loops.
 
 -- GAP(N11): product-index access `A[(i, j)]` is slow at run time, so `h` is kept flat.
 
--- GAP(N7): `(1 / hⱼ₊₁ⱼ) • w` (the new basis vector, kept besides the buffer `w`) and `(1 / β) • r₀`
--- are new vectors; the projections of `Arnoldi.mgs` and the terms of `combine` are `Axpy.axpy`.
+`(1 / hⱼ₊₁ⱼ) • w` (the new basis vector, kept besides the buffer `w`) and `(1 / β) • r₀` are new
+vectors, by design; the projections of `Arnoldi.mgs` and the terms of `combine` are `Axpy.axpy`.
 -/
 
 @[expose] public section
@@ -149,14 +149,14 @@ def applyRotations {m : ℕ} (j : ℕ) (hj : j < m) (cs : Vector R m) (sn : Vect
 `b = h[j + 1, j]`; then `h[j, j] ← c a + s b` (this is `rⱼⱼ`), `h[j + 1, j] ← 0`,
 `g[j + 1] ← -conj s · g[j]` and `g[j] ← c g[j]`, and `c`, `s` are stored at `cs[j]`, `sn[j]`.
 Returns `(h, g, cs, sn)`. -/
-def rotate {m : ℕ} (j : ℕ) (hj : j < m) (h : Vector K ((m + 1) * m)) (g : Vector K (m + 1))
+def rotate {m : ℕ} (scale : R) (j : ℕ) (hj : j < m) (h : Vector K ((m + 1) * m)) (g : Vector K (m + 1))
     (cs : Vector R m) (sn : Vector K m) :
     Vector K ((m + 1) * m) × Vector K (m + 1) × Vector R m × Vector K m :=
   let ia := QR.flatIdx (m + 1) m j j (by omega) hj
   let ib := QR.flatIdx (m + 1) m (j + 1) j (by omega) hj
   let a : K := h[ia]
   let b : K := h[ib]
-  let (c, s) := givensK a b
+  let (c, s) := givensK scale a b
   let h := h.set ia (c • a + s * b) ia.2
   let h := h.set ib 0 ib.2
   let gj : K := g[j]
@@ -166,9 +166,10 @@ def rotate {m : ℕ} (j : ℕ) (hj : j < m) (h : Vector K ((m + 1) * m)) (g : Ve
 
 /-- Step `j` (`j < m`) of a cycle: `z ← M vⱼ z`, `w ← A z w`, then `Arnoldi.mgs` on `w` (the
 coefficients `h[0, j], …, h[j, j]`), `hⱼ₊₁ⱼ = ‖w‖` stored at `(j + 1, j)` as the real `K`
-`RCOps.make ‖w‖ 0`, `applyRotations` and `rotate`. If `‖w‖ = 0` (exactly) the step is a **lucky
-breakdown**: the result is `some converged` if the rotated diagonal `rⱼⱼ = h[j, j]` is nonzero
-(`|rⱼⱼ| ≠ 0`) and `some breakdown` if it is zero, and the basis is unchanged. Otherwise entry
+`RCOps.make ‖w‖ 0`, `applyRotations` and `rotate`. If `‖w‖` is tiny against `‖A (M vⱼ)‖` (`‖w‖ = 0` at
+`ℝ`) the step is a **lucky breakdown**: the result is `some converged` if the rotated diagonal
+`rⱼⱼ = h[j, j]` is not tiny against the same scale (the norm of the column of `H̄`) and
+`some breakdown` if it is, and the basis is unchanged. Otherwise entry
 `j + 1` of the basis is set to `vⱼ₊₁ = (1 / ‖w‖) w` and the result is `none` (the cycle
 continues). -/
 def step {m : ℕ} (A M : X → X → X) (j : ℕ) (hj : j < m) (s : Storage R K X m) :
@@ -177,18 +178,17 @@ def step {m : ℕ} (A M : X → X → X) (j : ℕ) (hj : j < m) (s : Storage R K
   let vj : X := basis[j]
   let z : X := M vj z
   let w : X := A z w
+  let scale : R := innerNorm K w
   let (w, h) := Arnoldi.mgs (R := R) j hj basis w h
   let beta : R := innerNorm K w
   let idx := QR.flatIdx (m + 1) m (j + 1) j (by omega) hj
   let h := h.set idx (RCOps.make beta 0) idx.2
   let h := applyRotations j hj cs sn h
-  let (h, g, cs, sn) := rotate j hj h g cs sn
+  let (h, g, cs, sn) := rotate scale j hj h g cs sn
   let rjj : K := h[QR.flatIdx (m + 1) m j j (by omega) hj]
-  -- GAP(N18): the lucky breakdown test `hⱼ₊₁ⱼ = 0` should be `hⱼ₊₁ⱼ ≤ machinePrec · ‖A (M vⱼ)‖`.
-  if req beta 0 then
-    -- GAP(N18): the singularity test `rⱼⱼ = 0` should be `|rⱼⱼ| ≤ machinePrec · ‖H̄‖`.
+  if isTiny beta scale then
     let out : SciLean.LinearAlgebra.Status :=
-      if req (RCOps.cabs rjj) 0 then .breakdown else .converged
+      if isTiny (RCOps.cabs rjj) scale then .breakdown else .converged
     (⟨basis, h, cs, sn, g, w, z⟩, some out)
   else
     (⟨basis.set (j + 1) ((RCOps.make (1 / beta) 0 : K) • w), h, cs, sn, g, w, z⟩, none)
@@ -213,7 +213,7 @@ def cycle {m : ℕ} (A M : X → X → X) (thr : R) :
       | some .breakdown => (s, j + 1, j, some .breakdown)
       | some st => (s, j + 1, j + 1, some st)
       | none =>
-        if rle (RCOps.cabs s.g[j + 1]) thr then (s, j + 1, j + 1, some .converged)
+        if RCOps.cabs s.g[j + 1] ≤ thr then (s, j + 1, j + 1, some .converged)
         else cycle A M thr fuel (j + 1) s
     else (s, j, j, none)
 
@@ -262,8 +262,7 @@ iteration, so the fuel is not used up before the budget `maxIt`). A cycle starts
 residual `r = b - A x` (`w ← A x w`, counted in `cycles`) and `β = ‖r‖`; then:
 
 * `β ≤ thr`: `converged`;
-* `β = 0` (exactly; possible only with a negative threshold): `converged`, since `x` is exact;
-  -- GAP(N18): the start test `β = 0` should be `β ≤ machinePrec · ‖b‖`;
+* `β ≤ machinePrec · ‖b‖` (`β = 0` at `ℝ`; possible only with a negative threshold): `converged`;
 * `maxIt ≤ its`: `maxIter`, before any step;
 * otherwise the cycle: `start` with `g` reset to `β e₀`, `cycle` with the budget `maxIt - its`,
   `y = backSolve` of its `c` columns, `z ← M (V y) z`, `x ← x + z`, and `its` increased by its
@@ -283,9 +282,8 @@ def outer {m : ℕ} (A M : X → X → X) (b : X) (thr : R) (maxIt : ℕ) :
     let beta : R := innerNorm K r
     let cycles := cycles + 1
     let s : Storage R K X m := { s with w := w }
-    if rle beta thr then (x, w, .converged, its, cycles)
-    -- GAP(N18): the start test `β = 0` should be `β ≤ machinePrec · ‖b‖`.
-    else if req beta 0 then (x, w, .converged, its, cycles)
+    if beta ≤ thr then (x, w, .converged, its, cycles)
+    else if isTiny beta (innerNorm K b) then (x, w, .converged, its, cycles)
     else if maxIt ≤ its then (x, w, .maxIter, its, cycles)
     else
       let s : Storage R K X m := start { s with g := Vector.replicate (m + 1) 0 } r beta
@@ -312,7 +310,7 @@ into the buffer `w`, and `matvecs = iterations + cycles + 1`. -/
 def gmresInPlace (A : X → X → X) (b x0 : X) (cfg : SciLean.LinearAlgebra.KrylovConfig R)
     (M : X → X → X := fun r _ => r) (restart : ℕ := 20) :
     SciLean.LinearAlgebra.Result R X :=
-  let thr : R := rmax (cfg.rtol * innerNorm K b) cfg.atol
+  let thr : R := ROps.max (cfg.rtol * innerNorm K b) cfg.atol
   let maxIt : ℕ := cfg.maxIter
   let m : ℕ := if restart = 0 then maxIt else restart
   let (x, w, status, its, cycles) :=

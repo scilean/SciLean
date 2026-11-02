@@ -16,10 +16,10 @@ The shared kernels are the Theory products, for every `τ`, `v` and `a` (no hypo
 * `mat_reflectCols : mat (reflectCols n k0 k1 h v τ a) = mat a * reflector τ (vecOn k0 k1 v)`.
 
 The scalar parts of `Hessenberg.step`: `subColumnSq_eq` (the below-pivot sum is `belowSq` of the
-column at the pivot `p = j + 1`), `step_beta` (`rlt` is `<` and `ROps.sqrt` is `Real.sqrt`, so `β`
+column at the pivot `p = j + 1`), `step_beta` (`ROps.sqrt` is `Real.sqrt`, so `β`
 is `houseBeta`), `vecOn_setVector` and `vecOn_setVector_eq_houseVec` (the vector written into the
 buffer `v` is `houseVec` on `[p, n)`), and `ent_setColumn` (the write of the exact column `j`). The
-`for_all_fast` loops are handled by `Spec.LinearAlgebra.LU.forAllIn'_rco_result` and
+`for_all_fast` loops are handled by `Spec.forAllIn'_rco_result` and
 `forAllIn'_sub_sum`.
 
 The reduction follows the Theory recurrence: `mat_step` says that the column step `Hessenberg.step`,
@@ -54,7 +54,7 @@ theorem forAllIn'_add_sum (lo hi : ℕ) (hle : lo ≤ hi) (hhi : hi ≤ n) (init
     (c : Fin n → ℝ) (g : (j : ℕ) → j ∈ (lo...hi : Std.Rco ℕ) → ℝ → ℝ)
     (hg : ∀ j (hj : j ∈ (lo...hi : Std.Rco ℕ)) acc,
       g j hj acc = acc + c ⟨j, lt_of_lt_of_le (Std.Rco.mem_iff.mp hj).2 hhi⟩) :
-    Meta.ForAll.ForAllIn'.forAllIn' (lo...hi : Std.Rco ℕ) init g =
+    ForAllIn'.forAllIn' (lo...hi : Std.Rco ℕ) init g =
       init + ∑ m : Fin n, if lo ≤ (m : ℕ) ∧ (m : ℕ) < hi then c m else 0 := by
   rw [LU.forAllIn'_sub_sum lo hi hle hhi init (fun m => -c m) g fun j hj acc => by
     rw [hg]; ring]
@@ -85,15 +85,15 @@ theorem mul_reflector_apply (τ : ℝ) (u : Fin n → ℝ) (M : Matrix (Fin n) (
 
 /-- `reflectRows` at `ℝ` is the Theory reflector of `vecOn k0 k1 v` applied from the left, for
 every `τ`, `v` and `a`.
-Proof: routine (`LU.forAllIn'_rco_result` over the columns; invariant: the columns `< c₀` are
+Proof: routine (`forAllIn'_rco_result` over the columns; invariant: the columns `< c₀` are
 `a[i, c] - τ (u ⬝ᵥ a[:, c]) u i` on the rows `[k0, k1)`; inside, the dot product loop is
-`forAllIn'_add_sum` and the update loop another `LU.forAllIn'_rco_result`; then
+`forAllIn'_add_sum` and the update loop another `forAllIn'_rco_result`; then
 `reflector_mul_apply`). -/
 theorem mat_reflectRows (k0 k1 : ℕ) (h : k0 ≤ k1 ∧ k1 ≤ n) (v : ℝ^[n]) (τ : ℝ) (a : ℝ^[n * n]) :
     mat (Hessenberg.reflectRows n k0 k1 h v τ a) = reflector τ (vecOn k0 k1 v) * mat a := by
   unfold Hessenberg.reflectRows
   simp only [Id.run, bind_pure]
-  refine LU.forAllIn'_rco_result 0 n (Nat.zero_le _) _ _
+  refine forAllIn'_rco_result 0 n (Nat.zero_le _) _ _
     (fun c₀ s => ∀ (i c : Fin n), ent s i c =
        if (c : ℕ) < c₀ ∧ k0 ≤ (i : ℕ) ∧ (i : ℕ) < k1 then
          ent a i c - τ * (vecOn k0 k1 v ⬝ᵥ fun r => mat a r c) * vecOn k0 k1 v i
@@ -113,7 +113,7 @@ theorem mat_reflectRows (k0 k1 : ℕ) (h : k0 ≤ k1 ∧ k1 ≤ n) (v : ℝ^[n])
       · simp [vecOn, hm, hs m ⟨c₀, hc₀'⟩, mat_apply]
       · simp [vecOn, hm]
     rw [hw]
-    refine LU.forAllIn'_rco_result k0 k1 h.1 _ _
+    refine forAllIn'_rco_result k0 k1 h.1 _ _
       (fun i₀ r => ∀ (i c' : Fin n), ent r i c' =
         if (c' : ℕ) = c₀ ∧ k0 ≤ (i : ℕ) ∧ (i : ℕ) < i₀ then
           ent s i c' - τ * (vecOn k0 k1 v ⬝ᵥ fun r => mat a r ⟨c₀, hc₀'⟩) * vec v i
@@ -164,7 +164,7 @@ theorem mat_reflectCols (k0 k1 : ℕ) (h : k0 ≤ k1 ∧ k1 ≤ n) (v : ℝ^[n])
     mat (Hessenberg.reflectCols n k0 k1 h v τ a) = mat a * reflector τ (vecOn k0 k1 v) := by
   unfold Hessenberg.reflectCols
   simp only [Id.run, bind_pure]
-  refine LU.forAllIn'_rco_result 0 n (Nat.zero_le _) _ _
+  refine forAllIn'_rco_result 0 n (Nat.zero_le _) _ _
     (fun r₀ s => ∀ (i c : Fin n), ent s i c =
        if (i : ℕ) < r₀ ∧ k0 ≤ (c : ℕ) ∧ (c : ℕ) < k1 then
          ent a i c - τ * ((fun k => mat a i k) ⬝ᵥ vecOn k0 k1 v) * vecOn k0 k1 v c
@@ -184,7 +184,7 @@ theorem mat_reflectCols (k0 k1 : ℕ) (h : k0 ≤ k1 ∧ k1 ≤ n) (v : ℝ^[n])
       · simp [vecOn, hm, hs ⟨r₀, hr₀'⟩ m, mat_apply]
       · simp [vecOn, hm]
     rw [hw]
-    refine LU.forAllIn'_rco_result k0 k1 h.1 _ _
+    refine forAllIn'_rco_result k0 k1 h.1 _ _
       (fun i₀ r => ∀ (i c' : Fin n), ent r i c' =
         if (i : ℕ) = r₀ ∧ k0 ≤ (c' : ℕ) ∧ (c' : ℕ) < i₀ then
           ent s i c' - τ * ((fun k => mat a ⟨r₀, hr₀'⟩ k) ⬝ᵥ vecOn k0 k1 v) * vec v c'
@@ -255,11 +255,11 @@ theorem subColumnSq_eq (j : ℕ) (hj : j + 1 < n) (a : ℝ^[n * n]) :
   · have h' : ¬(j + 2 ≤ (i : ℕ)) := fun h'' => h (Fin.lt_def.mpr (by simp only; omega))
     simp [h, h']
 
-/-- The `β` of `Hessenberg.step` at `ℝ` (`rlt` is `<`, `ROps.sqrt` is `Real.sqrt`) is `houseBeta`
+/-- The `β` of `Hessenberg.step` at `ℝ` (`ROps.sqrt` is `Real.sqrt`) is `houseBeta`
 of the column `x = a[:, j]` at the pivot `p = j + 1`, with `belowSq` for the Impl's `s`.
 Proof: routine (unfold `houseBeta`, `α * α = α ^ 2`; cf. `Spec.LinearAlgebra.QR.step_beta`). -/
 theorem step_beta (j : ℕ) (hj : j + 1 < n) (a : ℝ^[n * n]) :
-    (if decide (a.get (QR.flatIdx n n (j + 1) j hj (by omega)) < 0) = true then
+    (if a.get (QR.flatIdx n n (j + 1) j hj (by omega)) < 0 then
         ROps.sqrt (a.get (QR.flatIdx n n (j + 1) j hj (by omega)) *
             a.get (QR.flatIdx n n (j + 1) j hj (by omega)) +
           belowSq (fun i => mat a i ⟨j, by omega⟩) ⟨j + 1, hj⟩)
@@ -267,12 +267,12 @@ theorem step_beta (j : ℕ) (hj : j + 1 < n) (a : ℝ^[n * n]) :
             a.get (QR.flatIdx n n (j + 1) j hj (by omega)) +
           belowSq (fun i => mat a i ⟨j, by omega⟩) ⟨j + 1, hj⟩)) =
       houseBeta (fun i => mat a i ⟨j, by omega⟩) ⟨j + 1, hj⟩ := by
-  simp only [houseBeta, decide_eq_true_eq, sq]
+  simp only [houseBeta, sq]
   rfl
 
 /-- The vector `v` after `Hessenberg.setVector` (the buffer of the Householder vector), restricted
 to `[p, n)`: `1` at the pivot `p = j + 1` and `a[i, j] / d` for `i > p`. Everything else is `0`.
-Proof: routine (`LU.forAllIn'_rco_result`; invariant: the rows `p < i < i₀` hold `a[i, j] / d`). -/
+Proof: routine (`forAllIn'_rco_result`; invariant: the rows `p < i < i₀` hold `a[i, j] / d`). -/
 theorem vecOn_setVector (j : ℕ) (hj : j + 1 < n) (d : ℝ) (a : ℝ^[n * n]) (v : ℝ^[n]) :
     vecOn (j + 1) n (Hessenberg.setVector n j hj d a v) =
       fun i : Fin n => if (i : ℕ) = j + 1 then 1
@@ -292,7 +292,7 @@ theorem vecOn_setVector (j : ℕ) (hj : j + 1 < n) (d : ℝ) (a : ℝ^[n * n]) (
   apply key
   unfold Hessenberg.setVector
   simp only [Id.run]
-  refine LU.forAllIn'_rco_result (j + 2) n (by omega) _ _
+  refine forAllIn'_rco_result (j + 2) n (by omega) _ _
     (fun i₀ s => ∀ k : Fin n, vec s k = if (k : ℕ) = j + 1 then 1
         else if j + 1 < (k : ℕ) ∧ (k : ℕ) < i₀ then ent a k ⟨j, by omega⟩ / d else vec v k)
     (fun s => ∀ k : Fin n, vec s k = if (k : ℕ) = j + 1 then 1
@@ -301,20 +301,21 @@ theorem vecOn_setVector (j : ℕ) (hj : j + 1 < n) (d : ℝ) (a : ℝ^[n * n]) (
     by_cases hk : (k : ℕ) = j + 1
     · have hk' : k = ⟨j + 1, hj⟩ := Fin.ext hk
       subst hk'
-      simp [vec, LU.get_set_self]
+      simp [QR.vec, LU.get_set_self]
     · have hk' : (⟨j + 1, hj⟩ : Fin n) ≠ k := fun e => hk (by rw [← e])
-      simp [vec, LU.get_set_of_ne _ _ hk', hk, show ¬(j + 1 < (k : ℕ) ∧ (k : ℕ) < j + 2) by omega]
+      simp [QR.vec, LU.get_set_of_ne _ _ hk', hk, show ¬(j + 1 < (k : ℕ) ∧ (k : ℕ) < j + 2) by
+        omega]
   · intro i₀ hi₀ s hs k
     have h1 : j + 2 ≤ i₀ := (Std.Rco.mem_iff.mp hi₀).1
     have h2 : i₀ < n := (Std.Rco.mem_iff.mp hi₀).2
     by_cases hk : (k : ℕ) = i₀
     · have hk' : k = ⟨i₀, h2⟩ := Fin.ext hk
       subst hk'
-      simp only [vec, LU.id_pure, LU.get_set_self, get_flatIdx]
+      simp only [QR.vec, LU.id_pure, LU.get_set_self, get_flatIdx]
       simp [show i₀ ≠ j + 1 by omega, show j + 1 < i₀ by omega]
     · have hk' : (⟨i₀, h2⟩ : Fin n) ≠ k := fun e => hk (by rw [← e])
       have := hs k
-      simp only [vec, LU.id_pure, LU.get_set_of_ne _ _ hk'] at this ⊢
+      simp only [QR.vec, LU.id_pure, LU.get_set_of_ne _ _ hk'] at this ⊢
       rw [this]
       have e : (j + 1 < (k : ℕ) ∧ (k : ℕ) < i₀ + 1) ↔ (j + 1 < (k : ℕ) ∧ (k : ℕ) < i₀) := by
         omega
@@ -352,13 +353,13 @@ theorem vecOn_setVector_eq_houseVec (j : ℕ) (hj : j + 1 < n) (a : ℝ^[n * n])
 
 /-- `Hessenberg.setColumn` writes `β` at the pivot `p = j + 1` and `0` below it in column `j`, and
 leaves everything else.
-Proof: routine (`ent_set`; `LU.forAllIn'_rco_result`). -/
+Proof: routine (`ent_set`; `forAllIn'_rco_result`). -/
 theorem ent_setColumn (j : ℕ) (hj : j + 1 < n) (β : ℝ) (a : ℝ^[n * n]) (i c : Fin n) :
     ent (Hessenberg.setColumn n j hj β a) i c =
       if (c : ℕ) = j ∧ j + 1 ≤ (i : ℕ) then (if (i : ℕ) = j + 1 then β else 0) else ent a i c := by
   unfold Hessenberg.setColumn
   simp only [Id.run]
-  refine LU.forAllIn'_rco_result (j + 2) n (by omega) _ _
+  refine forAllIn'_rco_result (j + 2) n (by omega) _ _
     (fun i₀ s => ∀ (i c : Fin n), ent s i c =
       if (c : ℕ) = j ∧ j + 1 ≤ (i : ℕ) ∧ (i : ℕ) < i₀ then
         (if (i : ℕ) = j + 1 then β else 0) else ent a i c)
@@ -399,21 +400,6 @@ theorem ent_setColumn (j : ℕ) (hj : j + 1 < n) (β : ℝ) (a : ℝ^[n * n]) (i
 
 /-! ### The column step and the loop follow the Theory recurrence -/
 
-/-- `forAllIn'_rco_result` for a loop whose state is three mutable variables (a nested `MProd`;
-`for_all_fast` then uses its own `ForAllIn'` instance, which is the same fold).
-Proof: routine (both instances are `rcoNatEntries` folds). -/
-theorem forAllIn'_rco_result₃ {β γ δ : Type} (lo hi : ℕ) (hle : lo ≤ hi)
-    (init : MProd β (MProd γ δ))
-    (f : (a : ℕ) → a ∈ (lo...hi : Std.Rco ℕ) → MProd β (MProd γ δ) → MProd β (MProd γ δ))
-    (P : ℕ → MProd β (MProd γ δ) → Prop) (Q : MProd β (MProd γ δ) → Prop) (h0 : P lo init)
-    (hstep : ∀ k (hk : k ∈ (lo...hi : Std.Rco ℕ)) s, P k s → P (k + 1) (f k hk s))
-    (hQ : ∀ s, P hi s → Q s) :
-    Q (Meta.ForAll.ForAllIn'.forAllIn' (lo...hi : Std.Rco ℕ) init f) := by
-  have h := LU.forAllIn'_rco_result lo hi hle init f P Q h0 hstep hQ
-  rw [(Meta.ForAll.instLawfulForAllIn'RcoNat (β := MProd β (MProd γ δ))).forAllIn'_eq_foldl] at h
-  rw [(Meta.ForAll.instLawfulForAllIn'RcoNatMProd3 (β := β) (γ := γ) (δ := δ)).forAllIn'_eq_foldl]
-  exact h
-
 /-- After the left reflector, the write of the exact column `j` (`β` at the pivot, `0` below it) changes
 nothing at `ℝ`: it gives the same matrix `P * mat a`.
 Proof: routine (`ent_setColumn`; column `j` of `P * mat a` is `P *ᵥ x`, `reflector_house_mulVec`
@@ -448,8 +434,8 @@ theorem mat_setColumn_reflect (j : ℕ) (hj : j + 1 < n) (a a₁ : ℝ^[n * n])
 Proof: routine (`subColumnSq_eq` for `s`, `step_beta` for `β`; then `mat_reflectRows` with
 `vecOn_setVector_eq_houseVec` for the left product, `mat_setColumn_reflect` for the write (the
 exact values `houseDiag` at the pivot and `0` below), and `mat_reflectCols` for `H` and for `Q`). -/
-theorem mat_step (j : ℕ) (hj : j + 2 < n) (a q : ℝ^[n * n]) (v : ℝ^[n]) :
-    (mat (Hessenberg.step n j hj a q v).1, mat (Hessenberg.step n j hj a q v).2.1) =
+theorem mat_step (s : ℝ) (j : ℕ) (hj : j + 2 < n) (a q : ℝ^[n * n]) (v : ℝ^[n]) :
+    (mat (Hessenberg.step n j s hj a q v).1, mat (Hessenberg.step n j s hj a q v).2.1) =
       hessStep (mat a) (mat q) j hj := by
   have hp : j + 1 < n := by omega
   have hs := subColumnSq_eq j hp a
@@ -459,7 +445,7 @@ theorem mat_step (j : ℕ) (hj : j + 2 < n) (a q : ℝ^[n * n]) (v : ℝ^[n]) :
     simp [hs, h0]
   · rw [hessStep_of_ne _ _ _ _ h0]
     unfold Hessenberg.step
-    simp only [req_real, rlt_real, hs, h0, decide_false, Bool.false_eq_true, ↓reduceIte,
+    simp only [req_real, isTiny_real, hs, h0, decide_false, Bool.false_eq_true, ↓reduceIte,
       step_beta]
     have hvv : vecOn (j + 1) n (Hessenberg.setVector n j hp
           (a.get (QR.flatIdx n n (j + 1) j hp (by omega)) -
@@ -500,7 +486,7 @@ theorem reduce_eq (a q : ℝ^[n * n]) (v : ℝ^[n]) :
   have h : k + 2 < n := by omega
   simp only [LU.id_pure, hessLoop, h, ↓reduceDIte]
   rw [← hs]
-  exact mat_step k h _ _ _
+  exact mat_step _ k h _ _ _
 
 /-- The flat identity matrix `Hessenberg.identity n`, read through `mat`, is `1`.
 Proof: routine (`ent_ofFn`, `flatIdx_div_mod`). -/
@@ -519,8 +505,9 @@ over the columns `0, …, nI - 3`: `(H, Q)`.
 Proof: routine (`reduce_eq` on the flat copy, `QR.mat_reindex`, `mat_identity`, and
 `QR.matrixEquiv_reindex` for the results). -/
 theorem matrixEquiv_hessenberg (A : ℝ^[I, I]) :
-    (Tensor.matrixEquiv (K := ℝ) (hessenberg A).h, Tensor.matrixEquiv (K := ℝ) (hessenberg A).q) =
-      hessLoop (Tensor.matrixEquiv (K := ℝ) A) 1 (nI - 2) := by
+    ((Tensor.matrixEquiv (K := ℝ) (hessenberg A).h).submatrix fromFin fromFin,
+        (Tensor.matrixEquiv (K := ℝ) (hessenberg A).q).submatrix fromFin fromFin) =
+      hessLoop ((Tensor.matrixEquiv (K := ℝ) A).submatrix fromFin fromFin) 1 (nI - 2) := by
   have h := reduce_eq (A.reindex (J := Fin (nI * nI))) (Hessenberg.identity nI) 0
   rw [SciLean.Spec.LinearAlgebra.QR.mat_reindex, mat_identity] at h
   rw [← h]
@@ -548,17 +535,19 @@ Proof: routine (`Hessenberg.matrixEquiv_hessenberg`: the Impl column loop is the
 `Theory.LinearAlgebra.Hessenberg.hessLoop`, whose invariant `hessLoop_inv` gives the three
 statements, `hessLoop_final`). -/
 theorem hessenberg_spec (A : ℝ^[I, I]) :
-    Tensor.matrixEquiv (K := ℝ) (hessenberg A).q ∈ Matrix.orthogonalGroup (Fin nI) ℝ ∧
-      IsUpperHessenberg (Tensor.matrixEquiv (K := ℝ) (hessenberg A).h) ∧
-      Tensor.matrixEquiv (K := ℝ) A =
-        Tensor.matrixEquiv (K := ℝ) (hessenberg A).q *
-          Tensor.matrixEquiv (K := ℝ) (hessenberg A).h *
-          Matrix.transpose (Tensor.matrixEquiv (K := ℝ) (hessenberg A).q) := by
+    (Tensor.matrixEquiv (K := ℝ) (hessenberg A).q).submatrix fromFin fromFin ∈
+        Matrix.orthogonalGroup (Fin nI) ℝ ∧
+      IsUpperHessenberg ((Tensor.matrixEquiv (K := ℝ) (hessenberg A).h).submatrix fromFin fromFin) ∧
+      (Tensor.matrixEquiv (K := ℝ) A).submatrix fromFin fromFin =
+        (Tensor.matrixEquiv (K := ℝ) (hessenberg A).q).submatrix fromFin fromFin *
+          (Tensor.matrixEquiv (K := ℝ) (hessenberg A).h).submatrix fromFin fromFin *
+          Matrix.transpose
+              ((Tensor.matrixEquiv (K := ℝ) (hessenberg A).q).submatrix fromFin fromFin) := by
   obtain ⟨h1, h2⟩ := Prod.ext_iff.mp (Hessenberg.matrixEquiv_hessenberg A)
   dsimp only at h1 h2
   rw [h1, h2]
   obtain ⟨hH, hQ, hA, -⟩ := Theory.LinearAlgebra.Hessenberg.hessLoop_final
-    (Tensor.matrixEquiv (K := ℝ) A)
+    ((Tensor.matrixEquiv (K := ℝ) A).submatrix fromFin fromFin)
   exact ⟨hQ, hH, hA⟩
 
 end SciLean.Spec.LinearAlgebra

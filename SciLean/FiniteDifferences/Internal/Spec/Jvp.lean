@@ -15,7 +15,7 @@ What `Impl.FinDiff.Derivatives.jvpInPlace` and `jvp` compute at `ℝ`, for `f : 
 vector spaces `X`, `Y` with `[AddCommGroup _] [Module ℝ _] [Axpy ℝ _] [LawfulAxpy ℝ _]` (NumLean's
 priority-50 bridge gives the library's `AddGroupOps`, `Module ℝ` its `SMul ℝ`), an explicit
 `[RNorm X ℝ]` (the library's norm of `X`, not a norm of a Mathlib structure on `X`), and
-`[CopyInto _] [LawfulCopyInto _]` for the in-place kernel. `ℝ^[I]`, the products and `ℝ^[I, J]`
+`[CopyInto _]` for the in-place kernel. `ℝ^[I]`, the products and `ℝ^[I, J]`
 are instances.
 
 * `shift_eq`, `jvpTerms_acc`: the shifted point is `x + c • v`; the offsets loop leaves the
@@ -36,9 +36,7 @@ instances at `ℝ^[I]`, the products (`ℝ^[I] × ℝ^[J]`, L2) and `ℝ^[I, J]`
 namespace SciLean.Spec.FinDiff.Derivatives
 
 open NumLean SciLean.FinDiff SciLean.Impl.FinDiff.Derivatives
-open SciLean.Spec.LinearAlgebra.Tridiagonal (forAllIn'_rco_result₃)
 
-open SciLean.Spec.LinearAlgebra (rle_real)
 
 /-- The zero offset reads `fx.getD (f x)`: the given `fx`, or else `f x` (evaluated if `0` is an
 offset). Proof: routine (case split on `fx`). -/
@@ -59,16 +57,12 @@ section Algebraic
 variable {X : Type} [AddCommGroup X] [Module ℝ X] [Axpy ℝ X] [LawfulAxpy ℝ X]
 variable {Y : Type} [AddCommGroup Y] [Module ℝ Y] [Axpy ℝ Y] [LawfulAxpy ℝ Y]
 
-/-- The copy by value is lawful: `copyInto x _ = x` by `rfl`. -/
-theorem copyByValue_lawful (Z : Type) : @LawfulCopyInto Z copyByValue :=
-  @LawfulCopyInto.mk Z copyByValue fun _ _ => rfl
-
 /-- The shifted point written by `jvpTerms` is `x + c • v`, whatever the buffer holds.
-Proof: routine (`LawfulAxpy.axpy_eq`, `LawfulCopyInto.copyInto_eq`). -/
-theorem shift_eq [CopyInto X] [LawfulCopyInto X] (x v xs : X) (c : ℝ) :
+Proof: routine (`LawfulAxpy.axpy_eq`, `CopyInto.copyInto_eq`). -/
+theorem shift_eq [CopyInto X] (x v xs : X) (c : ℝ) :
     jvpShift x v xs c = x + c • v := by
   unfold jvpShift
-  rw [LawfulAxpy.axpy_eq, LawfulCopyInto.copyInto_eq, add_comm]
+  rw [LawfulAxpy.axpy_eq, CopyInto.copyInto_eq, add_comm]
 
 /-- The term of the offset `l` in the sum of `jvpTerms`: `fx` for a zero offset, otherwise
 `f` at `x + (oₗ h) v`. -/
@@ -79,7 +73,7 @@ noncomputable def jvpTerm {k : ℕ} (fp : X → Y) (x v : X) (s : Stencil ℝ k)
 /-- The offsets loop of `jvpTerms` leaves the weighted sum in the accumulator, whatever the
 buffers held (the loop starts the accumulator from the first term), for a stencil with an offset.
 Proof: routine (`forAllIn'_rco_result₃`; the invariant is the partial sum, `shift_eq`). -/
-theorem jvpTerms_acc [CopyInto X] [LawfulCopyInto X] [CopyInto Y] [LawfulCopyInto Y] {k : ℕ}
+theorem jvpTerms_acc [CopyInto X] [CopyInto Y] {k : ℕ}
     (f : X → Y → Y) (fp : X → Y) (hf : ∀ y b, f y b = fp y) (x v : X) (s : Stencil ℝ k)
     (fx : Y) (h : ℝ) (xs : X) (w acc : Y) (hk : 0 < k) :
     (jvpTerms f x v s fx h xs w acc).2.2 =
@@ -104,7 +98,7 @@ theorem jvpTerms_acc [CopyInto X] [LawfulCopyInto X] [CopyInto Y] [LawfulCopyInt
       simp only [hm', ↓reduceDIte, ← ht]
       by_cases hm0 : m = 0
       · subst hm0
-        simp [LawfulCopyInto.copyInto_eq]
+        simp [CopyInto.copyInto_eq]
       · simp only [hm0, show m + 1 ≠ 0 by omega, ↓reduceIte]
         rw [LawfulAxpy.axpy_eq, hst]
         simp only [hm0, ↓reduceIte]
@@ -134,8 +128,8 @@ noncomputable def jvpH {k : ℕ} [RNorm X ℝ] (s : Stencil ℝ k) (step : Optio
 `x + (oₗ h) v` (the term `fx.getD (fp x)` at a zero offset), scaled by `(h ^ s.derivative)⁻¹`;
 whatever the buffers hold.
 Proof: routine (`jvpTerms_acc`, `jvpFx_eq`; the cases `‖v‖ ≤ 0` and `k = 0` give `0`). -/
-theorem jvpInPlace_eq_ite [RNorm X ℝ] [CopyInto X] [LawfulCopyInto X] [CopyInto Y]
-    [LawfulCopyInto Y] {k : ℕ} (f : X → Y → Y) (fp : X → Y) (hf : ∀ y b, f y b = fp y)
+theorem jvpInPlace_eq_ite [RNorm X ℝ] [CopyInto X] [CopyInto Y]
+    {k : ℕ} (f : X → Y → Y) (fp : X → Y) (hf : ∀ y b, f y b = fp y)
     (x v xs : X) (fxb w dst : Y) (s : Stencil ℝ k) (step : Option ℝ) (fx : Option Y) :
     jvpInPlace f x v xs fxb w dst s step fx =
       if RNorm.rnorm v ≤ 0 then 0 else
@@ -144,11 +138,11 @@ theorem jvpInPlace_eq_ite [RNorm X ℝ] [CopyInto X] [LawfulCopyInto X] [CopyInt
             fp (x + (((s.offsets[l] : ℤ) : ℝ) * jvpH s step x v) • v)) := by
   unfold jvpInPlace
   by_cases hv : RNorm.rnorm v ≤ 0
-  · simp [rle_real, hv]
+  · simp [hv]
   · rcases Nat.eq_zero_or_pos k with hk | hk
     · subst hk
-      simp [rle_real, hv]
-    · simp only [rle_real, hv, decide_false, Bool.false_or, show k ≠ 0 by omega, decide_false,
+      simp [hv]
+    · simp only [hv, decide_false, Bool.false_or, show k ≠ 0 by omega, decide_false,
         Bool.false_eq_true, ↓reduceIte]
       rw [jvpTerms_acc f fp hf x v s _ _ xs w dst hk, one_div]
       change (jvpH s step x v ^ s.derivative)⁻¹ • _ = _
@@ -170,10 +164,8 @@ theorem jvp_eq_ite [RNorm X ℝ] {k : ℕ} (f : X → Y) (x v : X) (s : Stencil 
         (jvpH s step x v ^ s.derivative)⁻¹ • ∑ l : Fin k, s.weights.get l •
           (if s.offsets[l] = 0 then fx.getD (f x) else
             f (x + (((s.offsets[l] : ℤ) : ℝ) * jvpH s step x v) • v)) := by
-  let _ : CopyInto X := copyByValue
-  let _ : CopyInto Y := copyByValue
-  have := copyByValue_lawful X
-  have := copyByValue_lawful Y
+  let _ : CopyInto X := CopyInto.byValue X
+  let _ : CopyInto Y := CopyInto.byValue Y
   exact jvpInPlace_eq_ite (fun y _ => f y) f (fun _ _ => rfl) x v x 0 0 0 s step fx
 
 /-- The pure `jvp` for a nonzero direction (`0 < ‖v‖`) and `step = some h`: the stencil sum
@@ -240,8 +232,8 @@ theorem jvp_forward1 [RNorm X ℝ] (hdef : ∀ v : X, RNorm.rnorm v ≤ 0 → v 
 
 /-- An in-place `f` that computes `fp y` into its buffer gives the pure `jvp` of `fp`, whatever
 the buffers. Proof: routine (`jvpInPlace_eq_ite` and `jvp_eq_ite` are the same expression). -/
-theorem jvpInPlace_eq_jvp [RNorm X ℝ] [CopyInto X] [LawfulCopyInto X] [CopyInto Y]
-    [LawfulCopyInto Y] {k : ℕ} (f : X → Y → Y) (fp : X → Y) (hf : ∀ y b, f y b = fp y)
+theorem jvpInPlace_eq_jvp [RNorm X ℝ] [CopyInto X] [CopyInto Y]
+    {k : ℕ} (f : X → Y → Y) (fp : X → Y) (hf : ∀ y b, f y b = fp y)
     (x v xs : X) (fxb w dst : Y) (s : Stencil ℝ k) (step : Option ℝ) (fx : Option Y) :
     jvpInPlace f x v xs fxb w dst s step fx = jvp fp x v s step fx := by
   rw [jvpInPlace_eq_ite f fp hf, jvp_eq_ite]

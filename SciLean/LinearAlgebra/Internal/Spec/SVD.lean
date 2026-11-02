@@ -21,8 +21,8 @@ hypothesis on the data:
 
 * `colDots_real : colDots … w = colDotsT (mat w) i j`: the three accumulators of the row loop are
   the partial sums `psum` (`psum_succ`, `psum_all`), through `forAllIn'_rco_result₃`;
-* `skip_real : skip tol α β γ = true ↔ skipT tol α β γ` (`req_real`, `rle_real`, `rabs_real`);
-* `rotation_real : rotation α β γ = rotationT α β γ` (`rlt_real`, `rabs_real`; the rest agrees up
+* `skip_real : skip m tol α β γ = true ↔ skipT tol α β γ` (`req_real`, `abs_real`);
+* `rotation_real : rotation α β γ = rotationT α β γ` (`abs_real`; the rest agrees up
   to instance unfolding);
 * `mat_rotateColsT : mat (rotateCols … a) = rotateColsT (mat a) i j c s` for all `i`, `j`, and
   `mat_rotateCols : mat (rotateCols … a) = mat a * jacobiRot n i j c s` for `i ≠ j`;
@@ -36,10 +36,9 @@ hypothesis on the data:
   induction on the fuel.
 
 The final step (`Theory/JacobiFinish.lean`): `colNorms_real : vec (colNorms m n w) =
-colNormsT (mat w)`, `order_real : order n σ = orderT (vec σ)` (the comparators agree by
-`rle_real`), `perm_real : perm n σ k = sortPerm (vec σ) k`, and `finish_real` (the column loop with
+colNormsT (mat w)`, `order_real : order n σ = orderT (vec σ)` (the comparators agree), `perm_real : perm n σ k = sortPerm (vec σ) k`, and `finish_real` (the column loop with
 its two row loops, `ent_colWrite`). `Spec.LinearAlgebra.matrixEquiv_svd` reads `svd A cfg` through
-`Tensor.matrixEquiv`/`finvecEquiv` as `svdT (matrixEquiv A) cfg.tol cfg.maxIter` (`U`, `σ`, `V`,
+`Tensor.matrixEquiv`/`linearEquivFun` as `svdT (matrixEquiv A) cfg.tol cfg.maxIter` (`U`, `σ`, `V`,
 `status = converged ↔ conv`, `iterations = its`), and `Spec.LinearAlgebra.svd_spec` has exactly
 the base statement, from `svdT_spec`; `Spec.LinearAlgebra.svd_sigma_eq_singularValues` follows
 from its last clause and `Theory.LinearAlgebra.SVD.sigma_eq_singularValues`, and
@@ -49,8 +48,8 @@ from its last clause and `Theory.LinearAlgebra.SVD.sigma_eq_singularValues`, and
 The minimum-norm solve: `minNorm_cLoop` (the coefficients `(Σ_r u[r, i] b[r]) / σᵢ` of the kept
 singular values) and `minNorm_xLoop` (`x = V *ᵥ c`) give `minNorm_real : vec (minNorm …) =
 pinvSolve (mat u) (vec σ) (mat v) thr (vec b)` with `thr = rcond σ₀` (`0` for `n = 0`);
-`Spec.LinearAlgebra.finvecEquiv_lstsqMinNorm` reads `lstsqMinNorm A b rcond cfg` through
-`finvecEquiv` as `pinvSolve` of the factors of `svd A cfg` (and its `status` is that of the SVD),
+`Spec.LinearAlgebra.linearEquivFun_lstsqMinNorm` reads `lstsqMinNorm A b rcond cfg` through
+`linearEquivFun` as `pinvSolve` of the factors of `svd A cfg` (and its `status` is that of the SVD),
 and `Spec.LinearAlgebra.lstsqMinNorm_spec` has exactly the base statement, from the last clause of
 `svd_spec` and `Theory.LinearAlgebra.SVD.IsSVD.pinvSolve_isMinNorm`.
 -/
@@ -63,7 +62,6 @@ open NumLean SciLean.Impl.LinearAlgebra SciLean.Theory.LinearAlgebra.SVD Matrix
 open SciLean.LinearAlgebra (svdTruncate)
 open SciLean.Theory.LinearAlgebra.SVD (pinvSolve)
 open SciLean.Spec.LinearAlgebra.QR (ent mat vec get_flatIdx ent_set mat_apply)
-open SciLean.Spec.LinearAlgebra.Hessenberg (forAllIn'_rco_result₃)
 
 variable {m n : ℕ}
 
@@ -120,27 +118,27 @@ theorem colDots_real (i j : ℕ) (hi : i < n) (hj : j < n) (w : ℝ^[m * n]) :
     simp only [colDotsT, hs.1, hs.2.1, hs.2.2, psum_all]
 
 /-- `rotation` at `ℝ` is `rotationT`.
-Proof: routine (`rlt_real`, `rabs_real`; the rest agrees up to instance unfolding). -/
+Proof: routine (`abs_real`; the rest agrees up to instance unfolding). -/
 theorem rotation_real (α β γ : ℝ) : SVD.rotation α β γ = rotationT α β γ := by
   unfold SVD.rotation rotationT
-  simp only [rlt_real, rabs_real, decide_eq_true_eq]
+  simp only [abs_real]
   rfl
 
 /-- `skip` at `ℝ` is `skipT`.
-Proof: routine (`req_real`, `rle_real`, `rabs_real`). -/
-theorem skip_real (tol α β γ : ℝ) : SVD.skip tol α β γ = true ↔ skipT tol α β γ := by
+Proof: routine (`req_real`, `abs_real`). -/
+theorem skip_real (m : ℕ) (tol α β γ : ℝ) : SVD.skip m tol α β γ = true ↔ skipT tol α β γ := by
   unfold SVD.skip skipT
-  simp only [req_real, rle_real, rabs_real, Bool.or_eq_true, decide_eq_true_eq]
+  simp only [isTiny_real, abs_real, Bool.or_eq_true, decide_eq_true_eq]
   rfl
 
 /-- `rotateCols` at `ℝ` is the entry-wise update `rotateColsT`, for every `i`, `j`, `c`, `s`.
-Proof: routine (`LU.forAllIn'_rco_result` over the rows; invariant: the rows `< r₀` are those of
+Proof: routine (`forAllIn'_rco_result` over the rows; invariant: the rows `< r₀` are those of
 `rotateColsT`; `ent_set` for the two writes). -/
 theorem mat_rotateColsT (i j : ℕ) (hi : i < n) (hj : j < n) (c s : ℝ) (a : ℝ^[m * n]) :
     mat (SVD.rotateCols m n i j hi hj c s a) = rotateColsT (mat a) ⟨i, hi⟩ ⟨j, hj⟩ c s := by
   unfold SVD.rotateCols
   simp only [Id.run, bind_pure]
-  refine LU.forAllIn'_rco_result 0 m (Nat.zero_le _) _ _
+  refine forAllIn'_rco_result 0 m (Nat.zero_le _) _ _
     (fun r₀ b => ∀ (r : Fin m) (k : Fin n), ent b r k =
        if (r : ℕ) < r₀ then rotateColsT (mat a) ⟨i, hi⟩ ⟨j, hj⟩ c s r k else ent a r k)
     (fun b => mat b = rotateColsT (mat a) ⟨i, hi⟩ ⟨j, hj⟩ c s) ?_ ?_ ?_
@@ -198,12 +196,12 @@ theorem pair_real (tol : ℝ) (i j : ℕ) (hi : i < n) (hj : j < n) (w : ℝ^[m 
   rw [colDots_real]
   by_cases h : skipT tol (colDotsT (mat w) ⟨i, hi⟩ ⟨j, hj⟩).1 (colDotsT (mat w) ⟨i, hi⟩ ⟨j, hj⟩).2.1
       (colDotsT (mat w) ⟨i, hi⟩ ⟨j, hj⟩).2.2
-  · have h' := (skip_real _ _ _ _).mpr h
+  · have h' := (skip_real m _ _ _ _).mpr h
     simp only [h', h, ↓reduceIte]
     rfl
-  · have h' : ¬ SVD.skip tol (colDotsT (mat w) ⟨i, hi⟩ ⟨j, hj⟩).1
+  · have h' : ¬ SVD.skip m tol (colDotsT (mat w) ⟨i, hi⟩ ⟨j, hj⟩).1
         (colDotsT (mat w) ⟨i, hi⟩ ⟨j, hj⟩).2.1 (colDotsT (mat w) ⟨i, hi⟩ ⟨j, hj⟩).2.2 = true :=
-      fun e => h ((skip_real _ _ _ _).mp e)
+      fun e => h ((skip_real m _ _ _ _).mp e)
     simp only [h', h, ↓reduceIte, Bool.false_eq_true, rotation_real]
     simp only [stT, mat_rotateColsT]
 
@@ -267,18 +265,18 @@ theorem iterate_real (tol : ℝ) : ∀ (fuel its : ℕ) (w : ℝ^[m * n]) (v : �
 /-! ### The final step -/
 
 /-- `colNorms` at `ℝ` is `colNormsT`.
-Proof: routine (`LU.forAllIn'_rco_result` over the columns, invariant: the entries `< j₀` are
+Proof: routine (`forAllIn'_rco_result` over the columns, invariant: the entries `< j₀` are
 `colNormsT`, the others `0`; the inner sum loop by `Hessenberg.forAllIn'_add_sum`; `vec_set`). -/
 theorem colNorms_real (w : ℝ^[m * n]) : vec (SVD.colNorms m n w) = colNormsT (mat w) := by
   unfold SVD.colNorms
   simp only [Id.run, bind_pure]
-  refine LU.forAllIn'_rco_result 0 n (Nat.zero_le _) _ _
+  refine forAllIn'_rco_result 0 n (Nat.zero_le _) _ _
     (fun j₀ S => ∀ k : Fin n, vec S k = if (k : ℕ) < j₀ then colNormsT (mat w) k else 0)
     (fun S => vec S = colNormsT (mat w)) ?_ ?_ ?_
   · intro k; simp [QR.vec_zero]
   · intro j hj S hS k
     have hj' : j < n := (Std.Rco.mem_iff.mp hj).2
-    show vec (S.set ⟨j, hj'⟩ (ROps.sqrt (Meta.ForAll.ForAllIn'.forAllIn' (0...m : Std.Rco ℕ) (0 : ℝ)
+    show vec (S.set ⟨j, hj'⟩ (ROps.sqrt (ForAllIn'.forAllIn' (0...m : Std.Rco ℕ) (0 : ℝ)
       (fun r hr acc => acc + w.get (QR.flatIdx m n r j (Std.Rco.mem_iff.mp hr).2 hj') *
         w.get (QR.flatIdx m n r j (Std.Rco.mem_iff.mp hr).2 hj'))))) k = _
     rw [Hessenberg.forAllIn'_add_sum 0 m (Nat.zero_le _) le_rfl 0
@@ -299,7 +297,7 @@ theorem colNorms_real (w : ℝ^[m * n]) : vec (SVD.colNorms m n w) = colNormsT (
     rw [hS k]
     simp [k.2]
 
-/-- `order` at `ℝ` is `orderT`: the comparators agree (`rle_real`).
+/-- `order` at `ℝ` is `orderT`: the comparators agree .
 Proof: routine (unfold). -/
 theorem order_real (σ : ℝ^[n]) : SVD.order n σ = orderT (vec σ) := rfl
 
@@ -311,16 +309,16 @@ theorem perm_real (σ : ℝ^[n]) (k : Fin n) : SVD.perm n σ k = sortPerm (vec �
 
 /-- A loop over the rows `r < p` that writes `g r` at `(r, k)` of a flat `p × q` matrix: the
 column `k` becomes `g`, the others are unchanged.
-Proof: routine (`LU.forAllIn'_rco_result`; invariant: the rows `< r₀` of column `k` are written;
+Proof: routine (`forAllIn'_rco_result`; invariant: the rows `< r₀` of column `k` are written;
 `ent_set`). -/
 theorem ent_colWrite {p q : ℕ} (k : ℕ) (hk : k < q) (g : Fin p → ℝ) (a : ℝ^[p * q])
     (f : (r : ℕ) → r ∈ (0...p : Std.Rco ℕ) → ℝ^[p * q] → ℝ^[p * q])
     (hf : ∀ r hr b, f r hr b =
       b.set (QR.flatIdx p q r k (Std.Rco.mem_iff.mp hr).2 hk) (g ⟨r, (Std.Rco.mem_iff.mp hr).2⟩))
     (r : Fin p) (c : Fin q) :
-    ent (Meta.ForAll.ForAllIn'.forAllIn' (0...p : Std.Rco ℕ) a f) r c =
+    ent (ForAllIn'.forAllIn' (0...p : Std.Rco ℕ) a f) r c =
       if (c : ℕ) = k then g r else ent a r c := by
-  refine LU.forAllIn'_rco_result 0 p (Nat.zero_le _) a f
+  refine forAllIn'_rco_result 0 p (Nat.zero_le _) a f
     (fun r₀ b => ∀ (r : Fin p) (c : Fin q),
       ent b r c = if (c : ℕ) = k ∧ (r : ℕ) < r₀ then g r else ent a r c)
     (fun b => ent b r c = if (c : ℕ) = k then g r else ent a r c) ?_ ?_ ?_
@@ -369,8 +367,8 @@ theorem finish_real (w : ℝ^[m * n]) (v : ℝ^[n * n]) :
     have e : ∀ c : Fin n, (c : ℕ) ≠ k → ((c : ℕ) < k + 1 ↔ (c : ℕ) < k) := fun c hc => by omega
     simp only [bind, LU.id_pure]
     refine ⟨fun r c => ?_, fun c => ?_, fun r c => ?_⟩
-    · refine (ent_colWrite k hk' (fun r => if req ((SVD.colNorms m n w).get
-          (SVD.perm n (SVD.colNorms m n w) ⟨k, hk'⟩)) 0 = true then 0 else
+    · refine (ent_colWrite k hk' (fun r => if isTiny ((SVD.colNorms m n w).get (SVD.perm n (SVD.colNorms m n w) ⟨k, hk'⟩))
+          (LU.maxAbs (SVD.colNorms m n w)) = true then 0 else
           mat w r (SVD.perm n (SVD.colNorms m n w) ⟨k, hk'⟩) /
             (SVD.colNorms m n w).get (SVD.perm n (SVD.colNorms m n w) ⟨k, hk'⟩))
           S.fst _ (fun r hr b => rfl) r c).trans ?_
@@ -379,7 +377,7 @@ theorem finish_real (w : ℝ^[m * n]) (v : ℝ^[n * n]) :
       · have : c = ⟨k, hk'⟩ := Fin.ext hc
         subst this
         simp only [lt_add_one, ↓reduceIte, hσ]
-        simp only [req_real, decide_eq_true_eq, finishT_U_apply, hj]
+        simp only [isTiny_real, decide_eq_true_eq, finishT_U_apply, hj]
       · simp only [hc, ↓reduceIte, e c hc]
     · rw [Schur.vec_set, hS.2.1 c]
       by_cases hc : (c : ℕ) = k
@@ -407,20 +405,20 @@ theorem finish_real (w : ℝ^[m * n]) (v : ℝ^[n * n]) :
 
 /-- A double loop over the rows `i < p` and columns `j < q` that adds `G i j` to the entry
 `(i, j)` of a flat `p × q` matrix adds `G` entry-wise.
-Proof: routine (`LU.forAllIn'_rco_result` over the rows, and over the columns of the row `i₀`;
+Proof: routine (`forAllIn'_rco_result` over the rows, and over the columns of the row `i₀`;
 invariants: the entries of the rows `< i₀` (and of the row `i₀` for columns `< j₀`) have the
 term added; `ent_set`). -/
 theorem ent_addLoop {p q : ℕ} (G : Fin p → Fin q → ℝ) (a : ℝ^[p * q])
     (f : (i : ℕ) → i ∈ (0...p : Std.Rco ℕ) → ℝ^[p * q] → ℝ^[p * q])
     (hf : ∀ i (hi : i ∈ (0...p : Std.Rco ℕ)) (b : ℝ^[p * q]),
-      f i hi b = Meta.ForAll.ForAllIn'.forAllIn' (0...q : Std.Rco ℕ) b
+      f i hi b = ForAllIn'.forAllIn' (0...q : Std.Rco ℕ) b
         (fun j (hj : j ∈ (0...q : Std.Rco ℕ)) t =>
           t.set (QR.flatIdx p q i j (Std.Rco.mem_iff.mp hi).2 (Std.Rco.mem_iff.mp hj).2)
             (t.get (QR.flatIdx p q i j (Std.Rco.mem_iff.mp hi).2 (Std.Rco.mem_iff.mp hj).2) +
               G ⟨i, (Std.Rco.mem_iff.mp hi).2⟩ ⟨j, (Std.Rco.mem_iff.mp hj).2⟩)))
     (r : Fin p) (c : Fin q) :
-    ent (Meta.ForAll.ForAllIn'.forAllIn' (0...p : Std.Rco ℕ) a f) r c = ent a r c + G r c := by
-  refine LU.forAllIn'_rco_result 0 p (Nat.zero_le _) a f
+    ent (ForAllIn'.forAllIn' (0...p : Std.Rco ℕ) a f) r c = ent a r c + G r c := by
+  refine forAllIn'_rco_result 0 p (Nat.zero_le _) a f
     (fun i₀ b => ∀ (r : Fin p) (c : Fin q),
       ent b r c = ent a r c + if (r : ℕ) < i₀ then G r c else 0)
     (fun b => ent b r c = ent a r c + G r c) ?_ ?_ ?_
@@ -429,14 +427,14 @@ theorem ent_addLoop {p q : ℕ} (G : Fin p → Fin q → ℝ) (a : ℝ^[p * q])
     have hi₀' : i₀ < p := (Std.Rco.mem_iff.mp hi₀).2
     rw [hf i₀ hi₀ b]
     have key : ∀ (r : Fin p) (c : Fin q),
-        ent (Meta.ForAll.ForAllIn'.forAllIn' (0...q : Std.Rco ℕ) b
+        ent (ForAllIn'.forAllIn' (0...q : Std.Rco ℕ) b
           (fun j (hj : j ∈ (0...q : Std.Rco ℕ)) t =>
             t.set (QR.flatIdx p q i₀ j hi₀' (Std.Rco.mem_iff.mp hj).2)
               (t.get (QR.flatIdx p q i₀ j hi₀' (Std.Rco.mem_iff.mp hj).2) +
                 G ⟨i₀, hi₀'⟩ ⟨j, (Std.Rco.mem_iff.mp hj).2⟩))) r c =
           ent b r c + if (r : ℕ) = i₀ then G r c else 0 := by
       intro r c
-      refine LU.forAllIn'_rco_result 0 q (Nat.zero_le _) b _
+      refine forAllIn'_rco_result 0 q (Nat.zero_le _) b _
         (fun j₀ t => ∀ (r : Fin p) (c : Fin q),
           ent t r c = ent b r c + if (r : ℕ) = i₀ ∧ (c : ℕ) < j₀ then G r c else 0)
         (fun t => ent t r c = ent b r c + if (r : ℕ) = i₀ then G r c else 0) ?_ ?_ ?_
@@ -477,13 +475,13 @@ theorem ent_addLoop {p q : ℕ} (G : Fin p → Fin q → ℝ) (a : ℝ^[p * q])
 
 /-- `truncateFlat` at `ℝ` is `svdTruncate` of the flat factors: the terms `l < min k n` are added
 in order.
-Proof: routine (`LU.forAllIn'_rco_result` over `l`; invariant: the entries are `psum l` of the
+Proof: routine (`forAllIn'_rco_result` over `l`; invariant: the entries are `psum l` of the
 terms; `ent_addLoop` for the row and column loops; `psum_succ`, `psum_zero`). -/
 theorem truncateFlat_real (k : ℕ) (u : ℝ^[m * n]) (sigma : ℝ^[n]) (v : ℝ^[n * n]) :
     mat (SVD.truncateFlat m n k u sigma v) = svdTruncate (mat u) (vec sigma) (mat v) k := by
   unfold SVD.truncateFlat
   simp only [Id.run]
-  refine LU.forAllIn'_rco_result 0 (min k n) (Nat.zero_le _) _ _
+  refine forAllIn'_rco_result 0 (min k n) (Nat.zero_le _) _ _
     (fun l₀ t => ∀ (r : Fin m) (c : Fin n),
       ent t r c = psum l₀ (fun l => vec sigma l * mat u r l * mat v c l))
     (fun t => mat t = svdTruncate (mat u) (vec sigma) (mat v) k) ?_ ?_ ?_
@@ -507,23 +505,23 @@ theorem truncateFlat_real (k : ℕ) (u : ℝ^[m * n]) (sigma : ℝ^[n]) (v : ℝ
 
 /-- The coefficient loop of `minNorm`: entry `k` is `(Σ_r u[r, k] b[r]) / σₖ` if `0 < σₖ ∧ thr < σₖ`
 and `0` otherwise.
-Proof: routine (`LU.forAllIn'_rco_result` over `i`, invariant: the entries `< i₀` are the
-coefficients, the others `0`; the inner sum loop by `Hessenberg.forAllIn'_add_sum`; `vec_set`;
-`rlt_real`). -/
-theorem minNorm_cLoop (thr : ℝ) (u : ℝ^[m * n]) (sigma : ℝ^[n]) (b : ℝ^[m])
+Proof: routine (`forAllIn'_rco_result` over `i`, invariant: the entries `< i₀` are the
+coefficients, the others `0`; the inner sum loop by `Hessenberg.forAllIn'_add_sum`; `vec_set`). -/
+theorem minNorm_cLoop (K thr : ℝ) (u : ℝ^[m * n]) (sigma : ℝ^[n]) (b : ℝ^[m])
     (f : (i : ℕ) → i ∈ (0...n : Std.Rco ℕ) → ℝ^[n] → ℝ^[n])
     (hf : ∀ i (hi : i ∈ (0...n : Std.Rco ℕ)) (s : ℝ^[n]), f i hi s =
-      if (rlt 0 (sigma.get ⟨i, (Std.Rco.mem_iff.mp hi).2⟩) &&
-          rlt thr (sigma.get ⟨i, (Std.Rco.mem_iff.mp hi).2⟩)) = true then
+      if (decide (0 < sigma.get ⟨i, (Std.Rco.mem_iff.mp hi).2⟩) &&
+          decide (thr < sigma.get ⟨i, (Std.Rco.mem_iff.mp hi).2⟩) &&
+          !isTiny (sigma.get ⟨i, (Std.Rco.mem_iff.mp hi).2⟩) K) = true then
         s.set ⟨i, (Std.Rco.mem_iff.mp hi).2⟩
-          ((Meta.ForAll.ForAllIn'.forAllIn' (0...m : Std.Rco ℕ) (0 : ℝ) fun r hr acc =>
+          ((ForAllIn'.forAllIn' (0...m : Std.Rco ℕ) (0 : ℝ) fun r hr acc =>
             acc + u.get (QR.flatIdx m n r i (Std.Rco.mem_iff.mp hr).2 (Std.Rco.mem_iff.mp hi).2) *
               b.get ⟨r, (Std.Rco.mem_iff.mp hr).2⟩) / sigma.get ⟨i, (Std.Rco.mem_iff.mp hi).2⟩)
       else s) (k : Fin n) :
-    vec (Meta.ForAll.ForAllIn'.forAllIn' (0...n : Std.Rco ℕ) (0 : ℝ^[n]) f) k =
+    vec (ForAllIn'.forAllIn' (0...n : Std.Rco ℕ) (0 : ℝ^[n]) f) k =
       if 0 < vec sigma k ∧ thr < vec sigma k then
         (∑ r : Fin m, mat u r k * vec b r) / vec sigma k else 0 := by
-  refine LU.forAllIn'_rco_result 0 n (Nat.zero_le _) 0 f
+  refine forAllIn'_rco_result 0 n (Nat.zero_le _) 0 f
     (fun i₀ s => ∀ k : Fin n, vec s k =
       if (k : ℕ) < i₀ then
         (if 0 < vec sigma k ∧ thr < vec sigma k then
@@ -536,13 +534,21 @@ theorem minNorm_cLoop (thr : ℝ) (u : ℝ^[m * n]) (sigma : ℝ^[n]) (b : ℝ^[
     have hi' : i < n := (Std.Rco.mem_iff.mp hi).2
     rw [hf i hi s]
     have e : ∀ k : Fin n, (k : ℕ) ≠ i → ((k : ℕ) < i + 1 ↔ (k : ℕ) < i) := fun k hk => by omega
-    by_cases hc : (rlt 0 (sigma.get ⟨i, hi'⟩) && rlt thr (sigma.get ⟨i, hi'⟩)) = true
+    have hkey : (decide (0 < sigma.get ⟨i, hi'⟩) && decide (thr < sigma.get ⟨i, hi'⟩) &&
+        !isTiny (sigma.get ⟨i, hi'⟩) K) =
+        (decide (0 < sigma.get ⟨i, hi'⟩) && decide (thr < sigma.get ⟨i, hi'⟩)) := by
+      rw [isTiny_real]
+      by_cases h0 : 0 < sigma.get ⟨i, hi'⟩
+      · simp [h0, h0.ne']
+      · simp [h0]
+    rw [hkey]
+    by_cases hc : (decide (0 < sigma.get ⟨i, hi'⟩) && decide (thr < sigma.get ⟨i, hi'⟩)) = true
     · simp only [hc, ↓reduceIte]
       rw [Schur.vec_set, hs k]
       by_cases hk : k = ⟨i, hi'⟩
       · subst hk
         have hc' : 0 < vec sigma ⟨i, hi'⟩ ∧ thr < vec sigma ⟨i, hi'⟩ := by
-          simp only [Bool.and_eq_true, rlt_real, decide_eq_true_eq] at hc
+          simp only [Bool.and_eq_true, decide_eq_true_eq] at hc
           exact hc
         rw [Hessenberg.forAllIn'_add_sum 0 m (Nat.zero_le _) le_rfl 0
           (fun r => mat u r ⟨i, hi'⟩ * vec b r)
@@ -556,7 +562,7 @@ theorem minNorm_cLoop (thr : ℝ) (u : ℝ^[m * n]) (sigma : ℝ^[n]) (b : ℝ^[
     · simp only [hc, Bool.false_eq_true, ↓reduceIte]
       rw [hs k]
       have hc' : ¬ (0 < vec sigma ⟨i, hi'⟩ ∧ thr < vec sigma ⟨i, hi'⟩) := by
-        simp only [Bool.and_eq_true, rlt_real, decide_eq_true_eq] at hc
+        simp only [Bool.and_eq_true, decide_eq_true_eq] at hc
         exact hc
       by_cases hk : (k : ℕ) = i
       · have : k = ⟨i, hi'⟩ := Fin.ext hk
@@ -568,17 +574,17 @@ theorem minNorm_cLoop (thr : ℝ) (u : ℝ^[m * n]) (sigma : ℝ^[n]) (b : ℝ^[
     simp [k.2]
 
 /-- The solve loop of `minNorm`: `x[j] = Σ_i v[j, i] c[i]`, that is `V *ᵥ c`.
-Proof: routine (`LU.forAllIn'_rco_result` over `j`, `Hessenberg.forAllIn'_add_sum` for the inner
+Proof: routine (`forAllIn'_rco_result` over `j`, `Hessenberg.forAllIn'_add_sum` for the inner
 sum, `vec_set`). -/
 theorem minNorm_xLoop (v : ℝ^[n * n]) (c : ℝ^[n])
     (f : (j : ℕ) → j ∈ (0...n : Std.Rco ℕ) → ℝ^[n] → ℝ^[n])
     (hf : ∀ j (hj : j ∈ (0...n : Std.Rco ℕ)) (x : ℝ^[n]), f j hj x =
       x.set ⟨j, (Std.Rco.mem_iff.mp hj).2⟩
-        (Meta.ForAll.ForAllIn'.forAllIn' (0...n : Std.Rco ℕ) (0 : ℝ) fun i hi acc =>
+        (ForAllIn'.forAllIn' (0...n : Std.Rco ℕ) (0 : ℝ) fun i hi acc =>
           acc + v.get (QR.flatIdx n n j i (Std.Rco.mem_iff.mp hj).2 (Std.Rco.mem_iff.mp hi).2) *
             c.get ⟨i, (Std.Rco.mem_iff.mp hi).2⟩)) :
-    vec (Meta.ForAll.ForAllIn'.forAllIn' (0...n : Std.Rco ℕ) (0 : ℝ^[n]) f) = mat v *ᵥ vec c := by
-  refine LU.forAllIn'_rco_result 0 n (Nat.zero_le _) 0 f
+    vec (ForAllIn'.forAllIn' (0...n : Std.Rco ℕ) (0 : ℝ^[n]) f) = mat v *ᵥ vec c := by
+  refine forAllIn'_rco_result 0 n (Nat.zero_le _) 0 f
     (fun j₀ x => ∀ k : Fin n, vec x k = if (k : ℕ) < j₀ then (mat v *ᵥ vec c) k else 0)
     (fun x => vec x = mat v *ᵥ vec c) ?_ ?_ ?_
   · intro k; simp [QR.vec_zero]
@@ -613,7 +619,7 @@ theorem minNorm_real (rcond : ℝ) (u : ℝ^[m * n]) (sigma : ℝ^[n]) (v : ℝ^
   unfold pinvSolve
   congr 1
   funext k
-  refine (minNorm_cLoop _ u sigma b _ (fun i hi s => rfl) k).trans ?_
+  refine (minNorm_cLoop _ _ u sigma b _ (fun i hi s => rfl) k).trans ?_
   simp [Matrix.mulVec, dotProduct, Matrix.transpose_apply]
   rfl
 
@@ -627,22 +633,25 @@ open SciLean.Theory.LinearAlgebra.SVD (svdT svdT_spec iterateT maxSweepsT finish
 
 variable {I J : Type} {nI nJ : ℕ} [IndexType I nI] [IndexType J nJ]
 
-/-- `svd A cfg` at `ℝ`, read through `matrixEquiv` and `finvecEquiv`, is the Theory recurrence
+/-- `svd A cfg` at `ℝ`, read through `matrixEquiv` and `linearEquivFun`, is the Theory recurrence
 `svdT` on `matrixEquiv A`: `U`, `σ`, `V`, the status (`converged` iff the flag `conv`) and the
 sweep count.
 Proof: routine (`SVD.iterate_real` from `QR.mat_reindex` and `Hessenberg.mat_identity`;
-`SVD.finish_real`; `QR.matrixEquiv_reindex` and `LU.finvecEquiv_reindex` for the results). -/
+`SVD.finish_real`; `QR.matrixEquiv_reindex` and `LU.linearEquivFun_reindex` for the results). -/
 theorem matrixEquiv_svd (A : ℝ^[I, J]) (cfg : Config ℝ) :
-    Tensor.matrixEquiv (K := ℝ) (Impl.LinearAlgebra.svd A cfg).u =
-        (svdT (Tensor.matrixEquiv (K := ℝ) A) cfg.tol cfg.maxIter).1 ∧
-      Tensor.finvecEquiv (K := ℝ) (Impl.LinearAlgebra.svd A cfg).sigma =
-        (svdT (Tensor.matrixEquiv (K := ℝ) A) cfg.tol cfg.maxIter).2.1 ∧
-      Tensor.matrixEquiv (K := ℝ) (Impl.LinearAlgebra.svd A cfg).v =
-        (svdT (Tensor.matrixEquiv (K := ℝ) A) cfg.tol cfg.maxIter).2.2.1 ∧
+    (Tensor.matrixEquiv (K := ℝ) (Impl.LinearAlgebra.svd A cfg).u).submatrix fromFin fromFin =
+        (svdT ((Tensor.matrixEquiv (K := ℝ) A).submatrix fromFin fromFin) cfg.tol cfg.maxIter).1 ∧
+      (Tensor.linearEquivFun (K := ℝ) (Impl.LinearAlgebra.svd A cfg).sigma ∘ fromFin) =
+        (svdT ((Tensor.matrixEquiv (K := ℝ) A).submatrix fromFin fromFin) cfg.tol cfg.maxIter).2.1 ∧
+      (Tensor.matrixEquiv (K := ℝ) (Impl.LinearAlgebra.svd A cfg).v).submatrix fromFin fromFin =
+        (svdT ((Tensor.matrixEquiv (K := ℝ) A).submatrix fromFin fromFin) cfg.tol
+            cfg.maxIter).2.2.1 ∧
       ((Impl.LinearAlgebra.svd A cfg).status = .converged ↔
-        (svdT (Tensor.matrixEquiv (K := ℝ) A) cfg.tol cfg.maxIter).2.2.2.2 = true) ∧
+        (svdT ((Tensor.matrixEquiv (K := ℝ) A).submatrix fromFin fromFin) cfg.tol
+            cfg.maxIter).2.2.2.2 = true) ∧
       (Impl.LinearAlgebra.svd A cfg).iterations =
-        (svdT (Tensor.matrixEquiv (K := ℝ) A) cfg.tol cfg.maxIter).2.2.2.1 := by
+        (svdT ((Tensor.matrixEquiv (K := ℝ) A).submatrix fromFin fromFin) cfg.tol
+            cfg.maxIter).2.2.2.1 := by
   have hit := SVD.iterate_real cfg.tol (Impl.LinearAlgebra.SVD.maxSweeps cfg.maxIter) 0
     (A.reindex (J := Fin (nI * nJ))) (Hessenberg.identity nJ)
   rw [QR.mat_reindex, Hessenberg.mat_identity] at hit
@@ -655,7 +664,7 @@ theorem matrixEquiv_svd (A : ℝ^[I, J]) (cfg : Config ℝ) :
   have hfin := SVD.finish_real w v
   generalize Impl.LinearAlgebra.SVD.finish nI nJ w v = f at hfin ⊢
   obtain ⟨u, sigma, v'⟩ := f
-  have hS : svdT (Tensor.matrixEquiv (K := ℝ) A) cfg.tol cfg.maxIter =
+  have hS : svdT ((Tensor.matrixEquiv (K := ℝ) A).submatrix fromFin fromFin) cfg.tol cfg.maxIter =
       ((finishT (mat w) (mat v)).1, (finishT (mat w) (mat v)).2.1, (finishT (mat w) (mat v)).2.2,
         its, conv) := by
     simp only [svdT]
@@ -667,7 +676,7 @@ theorem matrixEquiv_svd (A : ℝ^[I, J]) (cfg : Config ℝ) :
   · ext i j
     exact QR.matrixEquiv_reindex (I := I) (J := J) u i j
   · funext k
-    exact LU.finvecEquiv_reindex (I := J) sigma k
+    exact LU.linearEquivFun_reindex (I := J) sigma k
   · ext i j
     exact QR.matrixEquiv_reindex (I := J) (J := J) v' i j
   · cases conv <;> simp
@@ -680,30 +689,41 @@ Proof: routine (`matrixEquiv_svd`: the Impl is the Theory recurrence `svdT`;
 `Theory.LinearAlgebra.SVD.svdT_spec`). -/
 theorem svd_spec (A : ℝ^[I, J]) (cfg : Config ℝ) (s : SciLean.LinearAlgebra.SVD ℝ I J)
     (hs : Impl.LinearAlgebra.svd A cfg = s) :
-    Tensor.matrixEquiv (K := ℝ) s.v ∈ Matrix.orthogonalGroup (Fin nJ) ℝ ∧
-      Tensor.matrixEquiv (K := ℝ) A =
-        Tensor.matrixEquiv (K := ℝ) s.u * Matrix.diagonal (Tensor.finvecEquiv (K := ℝ) s.sigma) *
-          Matrix.transpose (Tensor.matrixEquiv (K := ℝ) s.v) ∧
-      (∀ j, 0 ≤ Tensor.finvecEquiv (K := ℝ) s.sigma j) ∧
-      Antitone (Tensor.finvecEquiv (K := ℝ) s.sigma) ∧
-      (∀ j, Tensor.finvecEquiv (K := ℝ) s.sigma j = 0 →
-        ∀ i, Tensor.matrixEquiv (K := ℝ) s.u i j = 0) ∧
-      (∀ j, 0 < Tensor.finvecEquiv (K := ℝ) s.sigma j →
-        (Matrix.transpose (Tensor.matrixEquiv (K := ℝ) s.u) * Tensor.matrixEquiv (K := ℝ) s.u)
+    (Tensor.matrixEquiv (K := ℝ) s.v).submatrix fromFin fromFin ∈ Matrix.orthogonalGroup (Fin nJ)
+        ℝ ∧
+      (Tensor.matrixEquiv (K := ℝ) A).submatrix fromFin fromFin =
+        (Tensor.matrixEquiv (K := ℝ) s.u).submatrix fromFin fromFin *
+            Matrix.diagonal (Tensor.linearEquivFun (K := ℝ) s.sigma ∘ fromFin) *
+          Matrix.transpose ((Tensor.matrixEquiv (K := ℝ) s.v).submatrix fromFin fromFin) ∧
+      (∀ j, 0 ≤ Tensor.linearEquivFun (K := ℝ) s.sigma (fromFin j)) ∧
+      Antitone (Tensor.linearEquivFun (K := ℝ) s.sigma ∘ fromFin) ∧
+      (∀ j, Tensor.linearEquivFun (K := ℝ) s.sigma (fromFin j) = 0 →
+        ∀ i, (Tensor.matrixEquiv (K := ℝ) s.u).submatrix fromFin fromFin i j = 0) ∧
+      (∀ j, 0 < Tensor.linearEquivFun (K := ℝ) s.sigma (fromFin j) →
+        (Matrix.transpose ((Tensor.matrixEquiv (K := ℝ) s.u).submatrix fromFin fromFin) *
+            (Tensor.matrixEquiv (K := ℝ) s.u).submatrix fromFin fromFin)
           j j = 1) ∧
       (s.status = .converged → ∀ i j, i ≠ j →
-        |(Matrix.transpose (Tensor.matrixEquiv (K := ℝ) s.u) * Tensor.matrixEquiv (K := ℝ) s.u)
+        |(Matrix.transpose ((Tensor.matrixEquiv (K := ℝ) s.u).submatrix fromFin fromFin) *
+            (Tensor.matrixEquiv (K := ℝ) s.u).submatrix fromFin fromFin)
           i j| ≤ max cfg.tol 0) ∧
       (s.status = .converged → cfg.tol ≤ 0 →
-        IsSVD (Tensor.matrixEquiv (K := ℝ) A) (Tensor.matrixEquiv (K := ℝ) s.u)
-          (Tensor.finvecEquiv (K := ℝ) s.sigma) (Tensor.matrixEquiv (K := ℝ) s.v)) := by
+        IsSVD ((Tensor.matrixEquiv (K := ℝ) A).submatrix fromFin fromFin)
+            ((Tensor.matrixEquiv (K := ℝ) s.u).submatrix fromFin fromFin)
+          (Tensor.linearEquivFun (K := ℝ) s.sigma ∘
+              fromFin) ((Tensor.matrixEquiv (K := ℝ) s.v).submatrix fromFin fromFin)) := by
   subst hs
   obtain ⟨hu, hσ, hv, hc, -⟩ := matrixEquiv_svd A cfg
-  set T := svdT (Tensor.matrixEquiv (K := ℝ) A) cfg.tol cfg.maxIter with hT
+  set T := svdT ((Tensor.matrixEquiv (K := ℝ) A).submatrix fromFin fromFin) cfg.tol cfg.maxIter with
+      hT
   obtain ⟨h1, h2, h3, h4, h5, h6, h7, h8⟩ :=
-    svdT_spec (Tensor.matrixEquiv (K := ℝ) A) cfg.tol cfg.maxIter T.1 T.2.1 T.2.2.1 T.2.2.2.1
+    svdT_spec ((Tensor.matrixEquiv (K := ℝ) A).submatrix fromFin fromFin) cfg.tol cfg.maxIter T.1
+        T.2.1 T.2.2.1 T.2.2.2.1
       T.2.2.2.2 rfl
+  have hσ' := congrFun hσ
+  simp only [Function.comp_apply] at hσ'
   rw [hu, hσ, hv]
+  simp only [hσ']
   exact ⟨h1, h2, h3, h4, h5, h6, fun hcv => h7 (hc.mp hcv), fun hcv => h8 (hc.mp hcv)⟩
 
 /-- The singular values computed by `svd` on `converged` with `cfg.tol ≤ 0` are those of `A` (the
@@ -713,18 +733,20 @@ Proof: routine (the last clause of `svd_spec` gives an `IsSVD`;
 theorem svd_sigma_eq_singularValues (A : ℝ^[I, J]) (cfg : Config ℝ)
     (s : SciLean.LinearAlgebra.SVD ℝ I J) (hs : Impl.LinearAlgebra.svd A cfg = s)
     (hc : s.status = .converged) (htol : cfg.tol ≤ 0) (i : Fin nJ) :
-    Tensor.finvecEquiv (K := ℝ) s.sigma i =
-      (Matrix.toEuclideanLin (Tensor.matrixEquiv (K := ℝ) A)).singularValues i :=
+    Tensor.linearEquivFun (K := ℝ) s.sigma (fromFin i) =
+      (Matrix.toEuclideanLin
+          ((Tensor.matrixEquiv (K := ℝ) A).submatrix fromFin fromFin)).singularValues i :=
   Theory.LinearAlgebra.SVD.sigma_eq_singularValues ((svd_spec A cfg s hs).2.2.2.2.2.2.2 hc htol) i
 
 /-- `SVD.truncate` at `ℝ` is `svdTruncate` of the factors of `s`, read through `matrixEquiv` and
-`finvecEquiv`, for every `s`.
+`linearEquivFun`, for every `s`.
 Proof: routine (`SVD.truncateFlat_real`; `QR.mat_reindex`, `LU.vec_reindex`, `QR.matrixEquiv_reindex`
 for the reindexing in and out). -/
 theorem matrixEquiv_truncate (s : SciLean.LinearAlgebra.SVD ℝ I J) (k : ℕ) :
-    Tensor.matrixEquiv (K := ℝ) (Impl.LinearAlgebra.SVD.truncate s k) =
-      svdTruncate (Tensor.matrixEquiv (K := ℝ) s.u) (Tensor.finvecEquiv (K := ℝ) s.sigma)
-        (Tensor.matrixEquiv (K := ℝ) s.v) k := by
+    (Tensor.matrixEquiv (K := ℝ) (Impl.LinearAlgebra.SVD.truncate s k)).submatrix fromFin fromFin =
+      svdTruncate ((Tensor.matrixEquiv (K := ℝ) s.u).submatrix fromFin fromFin)
+          (Tensor.linearEquivFun (K := ℝ) s.sigma ∘ fromFin)
+        ((Tensor.matrixEquiv (K := ℝ) s.v).submatrix fromFin fromFin) k := by
   have h := SVD.truncateFlat_real (m := nI) (n := nJ) k (s.u.reindex (J := Fin (nI * nJ)))
     (s.sigma.reindex (J := Fin nJ)) (s.v.reindex (J := Fin (nJ * nJ)))
   rw [QR.mat_reindex, QR.vec_reindex, QR.mat_reindex] at h
@@ -737,10 +759,12 @@ theorem matrixEquiv_truncate (s : SciLean.LinearAlgebra.SVD ℝ I J) (k : ℕ) :
 `s`, which has rank at most `k`; this holds for every `s : SVD ℝ I J`.
 Proof: routine (`matrixEquiv_truncate`; `Theory.LinearAlgebra.SVD.rank_svdTruncate_le`). -/
 theorem SVD.truncate_spec (s : SciLean.LinearAlgebra.SVD ℝ I J) (k : ℕ) :
-    Tensor.matrixEquiv (K := ℝ) (Impl.LinearAlgebra.SVD.truncate s k) =
-        svdTruncate (Tensor.matrixEquiv (K := ℝ) s.u) (Tensor.finvecEquiv (K := ℝ) s.sigma)
-          (Tensor.matrixEquiv (K := ℝ) s.v) k ∧
-      (Tensor.matrixEquiv (K := ℝ) (Impl.LinearAlgebra.SVD.truncate s k)).rank ≤ k := by
+    (Tensor.matrixEquiv (K := ℝ) (Impl.LinearAlgebra.SVD.truncate s k)).submatrix fromFin fromFin =
+        svdTruncate ((Tensor.matrixEquiv (K := ℝ) s.u).submatrix fromFin fromFin)
+            (Tensor.linearEquivFun (K := ℝ) s.sigma ∘ fromFin)
+          ((Tensor.matrixEquiv (K := ℝ) s.v).submatrix fromFin fromFin) k ∧
+      ((Tensor.matrixEquiv (K := ℝ) (Impl.LinearAlgebra.SVD.truncate s k)).submatrix fromFin
+          fromFin).rank ≤ k := by
   rw [matrixEquiv_truncate]
   exact ⟨rfl, Theory.LinearAlgebra.SVD.rank_svdTruncate_le _ _ _ k⟩
 
@@ -753,25 +777,29 @@ theorem SVD.truncate_isMin (A : ℝ^[I, J]) (cfg : Config ℝ)
     (s : SciLean.LinearAlgebra.SVD ℝ I J) (hs : Impl.LinearAlgebra.svd A cfg = s)
     (hc : s.status = .converged) (htol : cfg.tol ≤ 0) (k : ℕ)
     (B : Matrix (Fin nI) (Fin nJ) ℝ) (hB : B.rank ≤ k) :
-    ‖Tensor.matrixEquiv (K := ℝ) A -
-        Tensor.matrixEquiv (K := ℝ) (Impl.LinearAlgebra.SVD.truncate s k)‖ ≤
-      ‖Tensor.matrixEquiv (K := ℝ) A - B‖ := by
+    ‖(Tensor.matrixEquiv (K := ℝ) A).submatrix fromFin fromFin -
+        (Tensor.matrixEquiv (K := ℝ) (Impl.LinearAlgebra.SVD.truncate s k)).submatrix fromFin
+            fromFin‖ ≤
+      ‖(Tensor.matrixEquiv (K := ℝ) A).submatrix fromFin fromFin - B‖ := by
   rw [(SVD.truncate_spec s k).1]
   exact Theory.LinearAlgebra.SVD.eckart_young ((svd_spec A cfg s hs).2.2.2.2.2.2.2 hc htol) k B hB
 
-/-- `lstsqMinNorm` at `ℝ`, read through `finvecEquiv`, is `pinvSolve` of the factors of
+/-- `lstsqMinNorm` at `ℝ`, read through `linearEquivFun`, is `pinvSolve` of the factors of
 `s = svd A cfg` with the threshold `rcond σ₀` (`0` for `nJ = 0`), and its `status` is that of `s`.
 Proof: routine (`SVD.minNorm_real` on the flat copies; `QR.mat_reindex`, `QR.vec_reindex` and
-`LU.finvecEquiv_reindex` for the reindexing in and out). -/
-theorem finvecEquiv_lstsqMinNorm (A : ℝ^[I, J]) (b : ℝ^[I]) (rcond : ℝ) (cfg : Config ℝ) :
-    Tensor.finvecEquiv (K := ℝ) (Impl.LinearAlgebra.lstsqMinNorm A b rcond cfg).x =
-        pinvSolve (Tensor.matrixEquiv (K := ℝ) (Impl.LinearAlgebra.svd A cfg).u)
-          (Tensor.finvecEquiv (K := ℝ) (Impl.LinearAlgebra.svd A cfg).sigma)
-          (Tensor.matrixEquiv (K := ℝ) (Impl.LinearAlgebra.svd A cfg).v)
+`LU.linearEquivFun_reindex` for the reindexing in and out). -/
+theorem linearEquivFun_lstsqMinNorm (A : ℝ^[I, J]) (b : ℝ^[I]) (rcond : ℝ) (cfg : Config ℝ) :
+    (Tensor.linearEquivFun (K := ℝ) (Impl.LinearAlgebra.lstsqMinNorm A b rcond cfg).x ∘ fromFin) =
+        pinvSolve
+            ((Tensor.matrixEquiv (K := ℝ) (Impl.LinearAlgebra.svd A cfg).u).submatrix fromFin
+            fromFin)
+          (Tensor.linearEquivFun (K := ℝ) (Impl.LinearAlgebra.svd A cfg).sigma ∘ fromFin)
+          ((Tensor.matrixEquiv (K := ℝ) (Impl.LinearAlgebra.svd A cfg).v).submatrix fromFin fromFin)
           (if h : 0 < nJ then
-            rcond * Tensor.finvecEquiv (K := ℝ) (Impl.LinearAlgebra.svd A cfg).sigma ⟨0, h⟩
+            rcond * Tensor.linearEquivFun (K :=
+                ℝ) (Impl.LinearAlgebra.svd A cfg).sigma (fromFin ⟨0, h⟩)
             else 0)
-          (Tensor.finvecEquiv (K := ℝ) b) ∧
+          (Tensor.linearEquivFun (K := ℝ) b ∘ fromFin) ∧
       (Impl.LinearAlgebra.lstsqMinNorm A b rcond cfg).status =
         (Impl.LinearAlgebra.svd A cfg).status := by
   have h := SVD.minNorm_real (m := nI) (n := nJ) rcond
@@ -783,12 +811,12 @@ theorem finvecEquiv_lstsqMinNorm (A : ℝ^[I, J]) (b : ℝ^[I]) (rcond : ℝ) (c
   funext k
   unfold Impl.LinearAlgebra.lstsqMinNorm
   dsimp only
-  rw [LU.finvecEquiv_reindex (I := J)]
+  rw [Function.comp_apply, LU.linearEquivFun_reindex (I := J)]
   exact congrFun h k
 
 /-- What `lstsqMinNorm` computes (the base `lstsqMinNorm_spec`): on `converged` with `rcond ≤ 0`
 and `cfg.tol ≤ 0`, `x` minimizes `‖A x - b‖` and every other minimizer has at least its norm.
-Proof: routine (`finvecEquiv_lstsqMinNorm`; the last clause of `svd_spec` gives an `IsSVD`;
+Proof: routine (`linearEquivFun_lstsqMinNorm`; the last clause of `svd_spec` gives an `IsSVD`;
 `rcond σ₀ ≤ 0`; `Theory.LinearAlgebra.SVD.IsSVD.pinvSolve_isMinNorm`; squares to norms by
 `norm_sq_resid`, `norm_sq_eq_dotProduct` and `sq_le_sq₀`). -/
 theorem lstsqMinNorm_spec (A : ℝ^[I, J]) (b : ℝ^[I]) (rcond : ℝ) (cfg : Config ℝ)
@@ -797,34 +825,42 @@ theorem lstsqMinNorm_spec (A : ℝ^[I, J]) (b : ℝ^[I]) (rcond : ℝ) (cfg : Co
     (∀ y : ℝ^[J], ‖A *ᵥ r.x - b‖ ≤ ‖A *ᵥ y - b‖) ∧
       ∀ y : ℝ^[J], ‖A *ᵥ y - b‖ ≤ ‖A *ᵥ r.x - b‖ → ‖r.x‖ ≤ ‖y‖ := by
   subst hr
-  obtain ⟨hx, hst⟩ := finvecEquiv_lstsqMinNorm A b rcond cfg
+  obtain ⟨hx, hst⟩ := linearEquivFun_lstsqMinNorm A b rcond cfg
   generalize hs : Impl.LinearAlgebra.svd A cfg = s at hx hst
   have hconv : s.status = .converged := by rw [← hst]; exact hc
   have hspec := svd_spec A cfg s hs
   have hIsSVD := hspec.2.2.2.2.2.2.2 hconv htol
-  have hσ0 : ∀ h : 0 < nJ, 0 ≤ Tensor.finvecEquiv (K := ℝ) s.sigma ⟨0, h⟩ := fun h => hspec.2.2.1 _
-  have hthr : (if h : 0 < nJ then rcond * Tensor.finvecEquiv (K := ℝ) s.sigma ⟨0, h⟩ else 0) ≤ 0 := by
+  have hσ0 : ∀ h : 0 < nJ, 0 ≤ Tensor.linearEquivFun (K := ℝ) s.sigma (fromFin ⟨0, h⟩) :=
+      fun h => hspec.2.2.1 _
+  have hthr : (if h : 0 < nJ then rcond *
+      Tensor.linearEquivFun (K := ℝ) s.sigma (fromFin ⟨0, h⟩) else 0) ≤ 0 := by
     split_ifs with h
     · exact mul_nonpos_of_nonpos_of_nonneg hrcond (hσ0 h)
     · exact le_rfl
   obtain ⟨h1, h2⟩ := Theory.LinearAlgebra.SVD.IsSVD.pinvSolve_isMinNorm hIsSVD hthr
-    (Tensor.finvecEquiv (K := ℝ) b)
+    (Tensor.linearEquivFun (K := ℝ) b ∘ fromFin)
   rw [← hx] at h1 h2
   refine ⟨fun y => ?_, fun y hy => ?_⟩
-  · have := h1 (Tensor.finvecEquiv (K := ℝ) y)
+  · have := h1 (Tensor.linearEquivFun (K := ℝ) y ∘ fromFin)
     rw [← QR.norm_sq_resid, ← QR.norm_sq_resid] at this
     exact (sq_le_sq₀ (norm_nonneg _) (norm_nonneg _)).mp this
-  · have hy' : (Tensor.matrixEquiv (K := ℝ) A *ᵥ Tensor.finvecEquiv (K := ℝ) y -
-          Tensor.finvecEquiv (K := ℝ) b) ⬝ᵥ
-        (Tensor.matrixEquiv (K := ℝ) A *ᵥ Tensor.finvecEquiv (K := ℝ) y -
-          Tensor.finvecEquiv (K := ℝ) b) ≤
-        (Tensor.matrixEquiv (K := ℝ) A *ᵥ Tensor.finvecEquiv (K := ℝ)
-            (Impl.LinearAlgebra.lstsqMinNorm A b rcond cfg).x - Tensor.finvecEquiv (K := ℝ) b) ⬝ᵥ
-        (Tensor.matrixEquiv (K := ℝ) A *ᵥ Tensor.finvecEquiv (K := ℝ)
-            (Impl.LinearAlgebra.lstsqMinNorm A b rcond cfg).x - Tensor.finvecEquiv (K := ℝ) b) := by
+  · have hy' : ((Tensor.matrixEquiv (K := ℝ) A).submatrix fromFin fromFin *ᵥ
+      (Tensor.linearEquivFun (K := ℝ) y ∘ fromFin) -
+          (Tensor.linearEquivFun (K := ℝ) b ∘ fromFin)) ⬝ᵥ
+        ((Tensor.matrixEquiv (K := ℝ) A).submatrix fromFin fromFin *ᵥ
+            (Tensor.linearEquivFun (K := ℝ) y ∘ fromFin) -
+          (Tensor.linearEquivFun (K := ℝ) b ∘ fromFin)) ≤
+        ((Tensor.matrixEquiv (K := ℝ) A).submatrix fromFin fromFin *ᵥ
+            (Tensor.linearEquivFun (K := ℝ)
+            (Impl.LinearAlgebra.lstsqMinNorm A b rcond cfg).x ∘ fromFin) -
+                (Tensor.linearEquivFun (K := ℝ) b ∘ fromFin)) ⬝ᵥ
+        ((Tensor.matrixEquiv (K := ℝ) A).submatrix fromFin fromFin *ᵥ
+            (Tensor.linearEquivFun (K := ℝ)
+            (Impl.LinearAlgebra.lstsqMinNorm A b rcond cfg).x ∘ fromFin) -
+                (Tensor.linearEquivFun (K := ℝ) b ∘ fromFin)) := by
       rw [← QR.norm_sq_resid, ← QR.norm_sq_resid]
       exact pow_le_pow_left₀ (norm_nonneg _) hy 2
-    have := h2 (Tensor.finvecEquiv (K := ℝ) y) hy'
+    have := h2 (Tensor.linearEquivFun (K := ℝ) y ∘ fromFin) hy'
     rw [← norm_sq_eq_dotProduct, ← norm_sq_eq_dotProduct] at this
     exact (sq_le_sq₀ (norm_nonneg _) (norm_nonneg _)).mp this
 

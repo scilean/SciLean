@@ -78,11 +78,11 @@ def fixedStore {s : ℕ} (f : R → X → X) (useFirst : Bool)
 
 /-- Fixed-step solve storing every node: the implementation of `ODE.solveFixed`, whose docstring is
 the contract. It runs `fixedLoop` with the wrapper `fun t x _ => f t x`, the copies by value
-(`copyByValue`: the pure solver has no `CopyInto`) and the observer `fixedStore` (arrays of capacity
+(`CopyInto.byValue`: the pure solver has no `CopyInto`) and the observer `fixedStore` (arrays of capacity
 `steps + 1`), then pushes the end node with one extra call of `f`. -/
 def solveFixed (f : R → X → X) (t0 t1 : R) (x0 : X) (steps : ℕ) (method : Method R) :
     Result R X :=
-  letI : CopyInto X := copyByValue
+  letI : CopyInto X := CopyInto.byValue X
   let h : R := (t1 - t0) / (steps : R)
   let useFirst : Bool := firstStageIsDerivative method.tableau
   let init : Array R × Array X × Array X :=

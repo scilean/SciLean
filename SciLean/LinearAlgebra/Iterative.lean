@@ -66,8 +66,8 @@ recurrence's residual, checked for `x0` and after every step. Status `converged`
 the solver owns the buffers `x` (from `x0`), `r`, `z`, `p`, `q`; memory `O(n)`. Cost per
 iteration: one `A`, one `M` and `O(n)`. The scalar `K` of the inner product is not determined by
 `X`: name it at the call, `cg (K := Float) …`. -/
--- GAP(N18): the breakdown tests should be relative to `machinePrec`:
--- `re δ ≤ machinePrec · ‖p‖ ‖q‖` and `re ρ ≤ machinePrec · ‖r‖ ‖z‖` (for `ρ₀` and `ρ'`).
+-- The breakdown tests are relative to `machinePrec`, with `‖p‖ ‖q‖` and `‖r‖ ‖z‖` at the first
+-- iteration and `ρ₀`, and the previous Rayleigh quotients afterwards (`Internal/Impl/CG.lean`).
 def cgInPlace [SMul K X] (A : X → X → X) (b x0 : X) (cfg : KrylovConfig R)
     (M : X → X → X := fun r _ => r) : Result R X :=
   Impl.LinearAlgebra.cgInPlace (K := K) A b x0 cfg M
@@ -102,8 +102,8 @@ started cycle computes one residual; applications of `M` are not counted. Buffer
 once: the basis of `restart + 1` vectors, `H̄` of size `(restart + 1) × restart` in `K`, the
 rotations, `g`, `w`, `z = M vⱼ` and `x` (from `x0`); memory `O(restart · n)`. The scalar `K` of the
 inner product is not determined by `X`: name it at the call, `gmres (K := Float) …`. -/
--- GAP(N18): the breakdown tests should be `hⱼ₊₁ⱼ ≤ machinePrec · ‖A (M vⱼ)‖` and
--- `|rⱼⱼ| ≤ machinePrec · ‖H̄‖`; the start test `β = 0` should be `β ≤ machinePrec · ‖b‖`.
+-- The breakdown tests are `hⱼ₊₁ⱼ ≤ machinePrec · ‖A (M vⱼ)‖` and
+-- `|rⱼⱼ| ≤ machinePrec · ‖A (M vⱼ)‖`; the start test is `β ≤ machinePrec · ‖b‖`.
 def gmresInPlace [SMul K X] (A : X → X → X) (b x0 : X) (cfg : KrylovConfig R)
     (M : X → X → X := fun r _ => r) (restart : ℕ := 20) : Result R X :=
   Impl.LinearAlgebra.gmresInPlace (K := K) A b x0 cfg M restart

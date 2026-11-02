@@ -38,13 +38,13 @@ theorem integral_sub_integral_le {Y : Type} [NormedAddCommGroup Y] [NormedSpace 
 theorem Rule.simpson_nodes :
     (fun i : Fin 3 => (Impl.Quad.Rule.simpson : Rule ℝ 3).nodes[i]) = ![-1, 0, 1] := by
   funext i
-  fin_cases i <;> simp [Impl.Quad.Rule.simpson, Tensor.getElem_eq_get] <;> rfl
+  fin_cases i <;> simp [Impl.Quad.Rule.simpson] <;> rfl
 
 /-- The weights of `Rule.simpson` at `ℝ` are `1/3, 4/3, 1/3`. Proof: by computation. -/
 theorem Rule.simpson_weights :
     (fun i : Fin 3 => (Impl.Quad.Rule.simpson : Rule ℝ 3).weights[i]) = ![1 / 3, 4 / 3, 1 / 3] := by
   funext i
-  fin_cases i <;> simp [Impl.Quad.Rule.simpson, Tensor.getElem_eq_get] <;> rfl
+  fin_cases i <;> simp [Impl.Quad.Rule.simpson] <;> rfl
 
 /-- The unfolded predicate `Rule.ExactToDegree` is the Theory `ExactToDegree` at the nodes and
 weights of the rule. Proof: routine (`Rule.apply_eq_real`). -/

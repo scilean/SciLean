@@ -134,7 +134,7 @@ theorem poisson1D_spec {n : ℕ} (h : ℝ) (f u : ℝ^[n]) (left right : ℝ)
 
 section Sweep
 
-open SciLean.Spec.LinearAlgebra.Tridiagonal (forAllIn'_rco_result₃ get_set_self get_set_of_ne
+open SciLean.Spec.LinearAlgebra.Tridiagonal (get_set_self get_set_of_ne
   pivot FwdStep fwd_body)
 
 variable {n : ℕ} {Y : Type} {nY : ℕ} [HasDefaultFlatRepr Y (Array ℝ)]
@@ -152,7 +152,7 @@ theorem fwd_ok_laplacian (a : ℝ) (ha : a ≠ 0) (lower diag upper : ℝ^[n]) (
       MProd (ℝ^[n]) (MProd (Y^[n]) Bool))
     (hbody : ∀ i (hi : i ∈ (0...n : Std.Rco ℕ)) s,
       body i hi s = FwdStep lower diag upper b i (Std.Rco.mem_iff.mp hi).2 s) :
-    (Meta.ForAll.ForAllIn'.forAllIn' (0...n : Std.Rco ℕ) ⟨upper, b, true⟩ body).snd.snd =
+    (ForAllIn'.forAllIn' (0...n : Std.Rco ℕ) ⟨upper, b, true⟩ body).snd.snd =
       true := by
   refine forAllIn'_rco_result₃ 0 n (Nat.zero_le _) ⟨upper, b, true⟩ body
     (fun k s => s.snd.snd = true ∧ ∀ i (hi : i < n), i < k → i + 1 < n →

@@ -26,13 +26,13 @@ with `iterations = k` and `evals = k + 3`. -/
 def bisectionLoop (f : R → R) (xtol rtol : R) (fuel k : ℕ) (a b fa : R) : Result R :=
   let m := (a + b) / 2
   let fm := f m
-  if rle (rabs (b - a)) (xtol + rtol * rabs m) then
+  if ROps.abs (b - a) ≤ xtol + rtol * ROps.abs m then
     { x := m, fx := fm, status := .converged, iterations := k, evals := k + 3 }
   else
     match fuel with
     | 0 => { x := m, fx := fm, status := .maxIter, iterations := k, evals := k + 3 }
     | fuel + 1 =>
-      if rle (fa * fm) 0 then bisectionLoop f xtol rtol fuel (k + 1) a m fa
+      if fa * fm ≤ 0 then bisectionLoop f xtol rtol fuel (k + 1) a m fa
       else bisectionLoop f xtol rtol fuel (k + 1) m b fm
 
 /-- Bisection on a sign-changing bracket. Implements `Roots.bisection`; its docstring is the
@@ -45,7 +45,7 @@ after `iterations` halvings, so `evals = iterations + 3` unless the status is `n
 def bisection (f : R → R) (a b : R) (cfg : Config R := {}) : Result R :=
   let fa := f a
   let fb := f b
-  if rlt 0 (fa * fb) then
+  if 0 < fa * fb then
     { x := a, fx := fa, status := .noBracket, iterations := 0, evals := 2 }
   else
     bisectionLoop f cfg.xtol cfg.rtol cfg.maxIter 0 a b fa
@@ -75,7 +75,7 @@ structure BrentState (R : Type) where
 /-- The state oriented so that `|fb| ≤ |fa|`: swap `(a, fa)` and `(b, fb)` if `|fa| < |fb|`, else
 keep it. -/
 def BrentState.orient (st : BrentState R) : BrentState R :=
-  if rlt (rabs st.fa) (rabs st.fb) then
+  if ROps.abs st.fa < ROps.abs st.fb then
     { st with a := st.b, b := st.a, fa := st.fb, fb := st.fa }
   else st
 
@@ -104,19 +104,19 @@ def brentStep (f : R → R) (cfg : Config R) (st : BrentState R) : BrentState R 
         st.c * st.fa * st.fb / ((st.fc - st.fa) * (st.fc - st.fb))
     else st.b - st.fb * (st.b - st.a) / (st.fb - st.fa)
   let u := (3 * st.a + st.b) / 4
-  let lo := rmin u st.b
-  let hi := rmax u st.b
-  let δ := cfg.xtol + cfg.rtol * rabs st.b
+  let lo := ROps.min u st.b
+  let hi := ROps.max u st.b
+  let δ := cfg.xtol + cfg.rtol * ROps.abs st.b
   let bisect :=
-    !(rlt lo s₀ && rlt s₀ hi) ||
-    (st.mflag && rle (rabs (st.b - st.c) / 2) (rabs (s₀ - st.b))) ||
-    (!st.mflag && rle (rabs (st.c - st.d) / 2) (rabs (s₀ - st.b))) ||
-    (st.mflag && rle (rabs (st.b - st.c)) δ) ||
-    (!st.mflag && rle (rabs (st.c - st.d)) δ)
+    !(decide (lo < s₀) && decide (s₀ < hi)) ||
+    (st.mflag && decide (ROps.abs (st.b - st.c) / 2 ≤ ROps.abs (s₀ - st.b))) ||
+    (!st.mflag && decide (ROps.abs (st.c - st.d) / 2 ≤ ROps.abs (s₀ - st.b))) ||
+    (st.mflag && decide (ROps.abs (st.b - st.c) ≤ δ)) ||
+    (!st.mflag && decide (ROps.abs (st.c - st.d) ≤ δ))
   let s := if bisect then (st.a + st.b) / 2 else s₀
   let fs := f s
   BrentState.orient <|
-    if rlt (st.fa * fs) 0 then
+    if st.fa * fs < 0 then
       { a := st.a, b := s, c := st.b, d := st.c, fa := st.fa, fb := fs, fc := st.fb,
         mflag := bisect }
     else
@@ -131,11 +131,11 @@ recursion on `fuel`, so that `Spec` can unfold it). Each pass, on the state `st`
 (iv) else continue with `brentStep f cfg st` and `k + 1`. The result is `x := b`, `fx := fb`,
 `iterations := k` and `evals := k + 2`. -/
 def brentLoop (f : R → R) (cfg : Config R) (fuel k : ℕ) (st : BrentState R) : Result R :=
-  let δ := cfg.xtol + cfg.rtol * rabs st.b
+  let δ := cfg.xtol + cfg.rtol * ROps.abs st.b
   if req st.fb 0 then
-    { x := st.b, fx := st.fb, status := if rle 0 δ then .converged else .maxIter,
+    { x := st.b, fx := st.fb, status := if 0 ≤ δ then .converged else .maxIter,
       iterations := k, evals := k + 2 }
-  else if rle (rabs (st.b - st.a)) δ then
+  else if ROps.abs (st.b - st.a) ≤ δ then
     { x := st.b, fx := st.fb, status := .converged, iterations := k, evals := k + 2 }
   else
     match fuel with
@@ -153,7 +153,7 @@ is found with `0` iterations. -/
 def brent (f : R → R) (a b : R) (cfg : Config R := {}) : Result R :=
   let fa := f a
   let fb := f b
-  if rlt 0 (fa * fb) then
+  if 0 < fa * fb then
     { x := a, fx := fa, status := .noBracket, iterations := 0, evals := 2 }
   else
     brentLoop f cfg cfg.maxIter 0 (brentInit a b fa fb)

@@ -17,6 +17,7 @@ at `ℝ`.
 namespace SciLean.Spec.Roots
 
 open NumLean SciLean.Roots SciLean.Spec.LinearAlgebra
+open SciLean.Spec.LinearAlgebra (abs_real)
 
 /-- At `ℝ`, started with the value and derivative that `fdf` returns at `x`, every exit of
 `newtonLoop` returns the value that `fdf` computes at the returned point.
@@ -29,20 +30,20 @@ theorem newtonLoop_fx (fdf : ℝ → ℝ × ℝ) (cfg : Config ℝ) (fuel : ℕ)
   | zero =>
     intro k x
     by_cases h : |(fdf x).1| ≤ cfg.ftol <;>
-      simp only [Impl.Roots.newtonLoop, rle_real, rabs_real, decide_eq_true_eq, h, ite_true,
+      simp only [Impl.Roots.newtonLoop, abs_real, h, ite_true,
         ite_false]
   | succ n ih =>
     intro k x
     by_cases h : |(fdf x).1| ≤ cfg.ftol
-    · simp only [Impl.Roots.newtonLoop, rle_real, rabs_real, decide_eq_true_eq, h, ite_true]
+    · simp only [Impl.Roots.newtonLoop, abs_real, h, ite_true]
     · by_cases hd : (fdf x).2 = 0
-      · simp only [Impl.Roots.newtonLoop, rle_real, rabs_real, req_real, decide_eq_true_eq, h,
+      · simp only [Impl.Roots.newtonLoop, abs_real, isTiny_real, decide_eq_true_eq, h,
           hd, ite_true, ite_false]
       · by_cases hs : 0 < cfg.xtol + cfg.rtol * |x - (fdf x).1 / (fdf x).2| ∧
             |x - (fdf x).1 / (fdf x).2 - x| ≤ cfg.xtol + cfg.rtol * |x - (fdf x).1 / (fdf x).2|
-        · simp only [Impl.Roots.newtonLoop, rle_real, rlt_real, rabs_real, req_real,
+        · simp only [Impl.Roots.newtonLoop, abs_real, isTiny_real,
             decide_eq_true_eq, Bool.and_eq_true, h, hd, hs, and_self, ite_true, ite_false]
-        · simpa only [Impl.Roots.newtonLoop, rle_real, rlt_real, rabs_real, req_real,
+        · simpa only [Impl.Roots.newtonLoop, abs_real, req_real, isTiny_real,
             decide_eq_true_eq, Bool.and_eq_true, h, hd, hs, ite_false]
             using ih (k + 1) (x - (fdf x).1 / (fdf x).2)
 
@@ -64,17 +65,17 @@ theorem newtonLoop_converged (fdf : ℝ → ℝ × ℝ) (cfg : Config ℝ) (hx :
   | zero =>
     intro k x fx dfx
     by_cases h : |fx| ≤ cfg.ftol <;>
-      simp only [Impl.Roots.newtonLoop, rle_real, rabs_real, decide_eq_true_eq, h, ite_true,
+      simp only [Impl.Roots.newtonLoop, abs_real, h, ite_true,
         ite_false, reduceCtorEq, imp_self]
   | succ n ih =>
     intro k x fx dfx
     by_cases h : |fx| ≤ cfg.ftol
-    · simp only [Impl.Roots.newtonLoop, rle_real, rabs_real, decide_eq_true_eq, h, ite_true,
+    · simp only [Impl.Roots.newtonLoop, abs_real, h, ite_true,
         imp_self]
     · by_cases hd : dfx = 0
-      · simp only [Impl.Roots.newtonLoop, rle_real, rabs_real, req_real, decide_eq_true_eq, h,
+      · simp only [Impl.Roots.newtonLoop, abs_real, isTiny_real, decide_eq_true_eq, h,
           hd, ite_true, ite_false, reduceCtorEq, imp_self]
-      · simpa only [Impl.Roots.newtonLoop, rle_real, rlt_real, rabs_real, req_real,
+      · simpa only [Impl.Roots.newtonLoop, abs_real, req_real, isTiny_real,
           decide_eq_true_eq, Bool.and_eq_true, h, hd, hx, hr, zero_mul, add_zero,
           lt_self_iff_false, false_and, ite_false]
           using ih (k + 1) (x - fx / dfx) (fdf (x - fx / dfx)).1 (fdf (x - fx / dfx)).2
@@ -94,18 +95,18 @@ theorem newtonLoop_maxIter (f : ℝ → ℝ) (cfg : Config ℝ) (hx : cfg.xtol =
   | zero =>
     intro k x
     by_cases h : |f x| ≤ cfg.ftol <;>
-      simp only [Impl.Roots.newtonLoop, rle_real, rabs_real, decide_eq_true_eq, h, ite_true,
+      simp only [Impl.Roots.newtonLoop, abs_real, h, ite_true,
         ite_false, reduceCtorEq, Function.iterate_zero, id, forall_const, implies_true]
   | succ n ih =>
     intro k x
     by_cases h : |f x| ≤ cfg.ftol
-    · simp only [Impl.Roots.newtonLoop, rle_real, rabs_real, decide_eq_true_eq, h, ite_true,
+    · simp only [Impl.Roots.newtonLoop, abs_real, h, ite_true,
         reduceCtorEq, false_implies]
     · by_cases hd : deriv f x = 0
-      · simp only [Impl.Roots.newtonLoop, rle_real, rabs_real, req_real, decide_eq_true_eq, h,
+      · simp only [Impl.Roots.newtonLoop, abs_real, isTiny_real, decide_eq_true_eq, h,
           hd, ite_true, ite_false, reduceCtorEq, false_implies]
       · rw [Function.iterate_succ_apply]
-        simpa only [Impl.Roots.newtonLoop, rle_real, rlt_real, rabs_real, req_real,
+        simpa only [Impl.Roots.newtonLoop, abs_real, req_real, isTiny_real,
           decide_eq_true_eq, Bool.and_eq_true, h, hd, hx, hr, zero_mul, add_zero,
           lt_self_iff_false, false_and, ite_false, newtonStep]
           using ih (k + 1) (x - f x / deriv f x)

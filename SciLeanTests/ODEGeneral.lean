@@ -208,7 +208,8 @@ example (H : Complex64^[I] → Complex64^[I]) (ψ0 : Complex64^[I]) :
     ErrorNorm.normwise
 example (H : Complex64^[I] → Complex64^[I]) (ψ0 : Complex64^[I]) :
     FinalResult Float (Complex64^[I]) :=
-  solveFinalInPlace (fun _ ψ dst => CopyInto.copyInto ((⟨0, -1⟩ : Complex64) • H ψ) dst) 0 1 ψ0
+  solveFinalInPlace (fun _ ψ dst => CopyInto.copyInto ((⟨0, -1⟩ : Complex64) • H ψ) dst) 0 1
+      ψ0
     .dopri5 {} ErrorNorm.normwise
 example (ψ ψ' e : Complex64^[I]) : Float := errorNorm {} ψ ψ' e ErrorNorm.normwise
 
@@ -221,7 +222,7 @@ noncomputable example (f : ℝ → ℝ^[I] → ℝ^[I]) (x0 : ℝ^[I]) : Result 
 
 `step_eq` … `step_polynomial`, `solveFixed_eq_iterate`, `solveFixed_sizes`, `solveFixedFinal_eq` and
 `solveFixedFinalInPlace_eq` (`ODE/Spec.lean`) are stated at a general state `X` with
-`[AddCommGroup X] [Module ℝ X] [Axpy ℝ X] [LawfulAxpy ℝ X]` (and `[CopyInto X] [LawfulCopyInto X]`
+`[AddCommGroup X] [Module ℝ X] [Axpy ℝ X] [LawfulAxpy ℝ X]` (and `[CopyInto X]`
 for the final-state solver). Each of the `example`s below states one of them at a concrete type,
 with the instances the library finds there, and proves it from the general statement: the former
 `ℝ^[I]` statements, and the applications at `ℝ^[I] × ℝ^[J]` and `ℝ^[I, J]`. At `ℂ^[I]` there is no
@@ -387,7 +388,7 @@ example (f : ℝ → ℝ^[I, J] → ℝ^[I, J] → ℝ^[I, J]) (fp : ℝ → ℝ
 and `solveUntilFinalInPlace_eq` are stated at a general state `X` with the library's mixins
 `[AddGroupOps X] [SMul ℝ X] [Axpy ℝ X]` (they use no law of them) and an arbitrary error norm
 `errNorm`; the two comparisons of the pure solver with the in-place one add
-`[CopyInto X] [LawfulCopyInto X]`. As above, the `example`s state them at `ℝ^[I]`, `ℝ^[I] × ℝ^[J]`
+`[CopyInto X]`. As above, the `example`s state them at `ℝ^[I]`, `ℝ^[I] × ℝ^[J]`
 and `ℝ^[I, J]`, and prove them from the general statements. -/
 
 /-! ### The former `ℝ^[I]` statements -/
@@ -916,8 +917,8 @@ info: 'SciLean.ODE.solve_eval_error_le' depends on axioms:
 the trailing `errNorm : ErrorNorm R X` (default `ErrorNorm.Default`: `wrms`, for flat storage
 only). Their bodies are `sorry` until the stiff plan's Phase 2, so these are call
 shapes. The adapters are in `ODE/ImplicitAdapters.lean`: `StageSolver.dense` on a state with flat
-storage `[HasFlatRepr X Rs n]` (gap N25: the Jacobian is typed by the flat length, `nI * 1` at
-`ℝ^[I]`, `nI * 1 + nJ * 1` at a product, and a numeral `n` at `Float^[n]`) and
+storage `[HasFlatRepr X Rs n]` (the Jacobian is typed by the flat length, `nI` at `ℝ^[I]`,
+`nI + nJ` at a product, and a numeral `n` at `Float^[n]`) and
 `StageSolver.krylov` with the explicit `maxIter`. -/
 
 section Implicit
@@ -963,10 +964,10 @@ example (n : ℕ) (rhs : Float → Float^[n] → Float^[n] → Float^[n])
   solveImplicitFixedFinalInPlace rhs 0 1 u0 100 .backwardEuler
     (StageSolver.krylov jvp (10 * n) (prec := prec))
 
-/-! The oracle's types at a generic `I`: the flat length of `Float^[I]` is `nI * 1`, so the dense
-Jacobian is typed `Float^[nI * 1, nI * 1]`. -/
+/-! The oracle's types at a generic `I`: the flat length of `Float^[I]` is `nI`, so the dense
+Jacobian is typed `Float^[nI, nI]`. -/
 
-example (f : Float → Float^[I] → Float^[I]) (jac : Float → Float^[I] → Float^[nI * 1, nI * 1])
+example (f : Float → Float^[I] → Float^[I]) (jac : Float → Float^[I] → Float^[nI, nI])
     (x0 : Float^[I]) : ImplicitFinalResult Float (Float^[I]) :=
   solveImplicitFinal f 0 1 x0 .backwardEuler (StageSolver.dense jac)
 example (f : Float → Float^[I] → Float^[I])
@@ -975,7 +976,7 @@ example (f : Float → Float^[I] → Float^[I])
   solveImplicitFinal f 0 1 x0 .backwardEuler (StageSolver.krylov jvp (10 * nI))
 
 /-! `Float^[I] × Float^[J]`: a coupled system, `.krylov` (and `.dense`, whose flat length is
-`nI * 1 + nJ * 1`). -/
+`nI + nJ`). -/
 
 example (f : Float → Float^[I] × Float^[J] → Float^[I] × Float^[J])
     (jvp : Float → Float^[I] × Float^[J] → Float^[I] × Float^[J] → Float^[I] × Float^[J] →
@@ -988,7 +989,7 @@ example (f : Float → Float^[I] × Float^[J] → Float^[I] × Float^[J])
     ImplicitResult Float (Float^[I] × Float^[J]) :=
   solveImplicit f 0 1 x0 .esdirk32 (StageSolver.krylov jvp (10 * (nI + nJ)))
 example (f : Float → Float^[I] × Float^[J] → Float^[I] × Float^[J])
-    (jac : Float → Float^[I] × Float^[J] → Float^[nI * 1 + nJ * 1, nI * 1 + nJ * 1])
+    (jac : Float → Float^[I] × Float^[J] → Float^[nI + nJ, nI + nJ])
     (x0 : Float^[I] × Float^[J]) : ImplicitFinalResult Float (Float^[I] × Float^[J]) :=
   solveImplicitFinal f 0 1 x0 .backwardEuler (StageSolver.dense jac)
 
@@ -1002,7 +1003,7 @@ example (f : Float → Complex64^[I] → Complex64^[I])
     {} ErrorNorm.normwise
 
 /-! The hypotheses of `stepImplicit_theta_linear` are satisfiable at `ℝ^[I]`: the dense oracle's
-flat Jacobian `Af : ℝ^[nI * 1, nI * 1]` is related to the matrix `A : ℝ^[I, I]` through the flat
+flat Jacobian `Af : ℝ^[nI, nI]` is related to the matrix `A : ℝ^[I, I]` through the flat
 vectors `HasFlatRepr.toVector`. At `I = Fin 2` (where `2 * 1` reduces to `2`) `Af = A` does it, since
 `Tensor.ofVector ∘ HasFlatRepr.toVector` is the identity of `ℝ^[Fin 2]`. -/
 

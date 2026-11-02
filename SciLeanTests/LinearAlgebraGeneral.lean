@@ -63,7 +63,7 @@ state types and the run-time tests.
   (orthonormality entry by entry for `inner ℝ`, the symmetry `⟪A u, v⟫ = ⟪u, A v⟫`,
   `LinearMap.charpoly A` on a finite dimensional `X`): `example`s derive every former `ℝ^[I]`
   statement (`Orthonormal` through `orthonormal_iff_ite`, `A.IsSymmetric`, the characteristic
-  polynomial of `finvecEquiv.conj A` through the `GAP(N26)` instance and
+  polynomial of `linearEquivFun.conj A` through the `GAP(N26)` instance and
   `LinearEquiv.charpoly_conj`) and apply them at `ℝ^[I] × ℝ^[J]` and `ℝ^[I, J]`, and
   `#guard_msgs` checks the axioms of all eleven.
 * `gmres_minimizes` is stated at the same generic `X` with `norm₂`: an `example` derives the former
@@ -426,7 +426,7 @@ The `KrylovSpec` theorems are stated on a generic `AdjointSpace` `X`, with entry
 orthonormality for the inner product of `X`, the symmetry `⟪A u, v⟫ = ⟪u, A v⟫` and
 `LinearMap.charpoly A` on a finite dimensional `X`. The `example`s derive the former `ℝ^[I]`
 statements (`Orthonormal` through `orthonormal_iff_ite`, `A.IsSymmetric`, and the characteristic
-polynomial in the coordinates of `Tensor.finvecEquiv` through the `GAP(N26)` instance and
+polynomial in the coordinates of `Tensor.linearEquivFun` through the `GAP(N26)` instance and
 `LinearEquiv.charpoly_conj`) and apply the theorems at `ℝ^[I] × ℝ^[J]` and `ℝ^[I, J]`. -/
 
 section KrylovSpec
@@ -461,14 +461,14 @@ example (A : ℝ^[I] →ₗ[ℝ] ℝ^[I]) (b : ℝ^[I]) (k : ℕ) (a : Arnoldi �
   arnoldi_relation A b k a ha
 
 /-- The former `ℝ^[I]` statement of `arnoldi_breakdown`, with the characteristic polynomial of `A`
-in the coordinates of `Tensor.finvecEquiv`. -/
+in the coordinates of `Tensor.linearEquivFun`. -/
 example (A : ℝ^[I] →ₗ[ℝ] ℝ^[I]) (b : ℝ^[I]) (hb : b ≠ 0) (k : ℕ)
     (a : Arnoldi ℝ (ℝ^[I]) k) (ha : arnoldi A b k = a) (hs : a.steps < k) :
     Tensor.matrixEquiv (K := ℝ) a.h (Fin.succ ⟨a.steps, hs⟩) ⟨a.steps, hs⟩ = 0 ∧
       (∀ x ∈ krylov A b (a.steps + 1), A x ∈ krylov A b (a.steps + 1)) ∧
       (Matrix.submatrix (Tensor.matrixEquiv (K := ℝ) a.h) (Fin.castLE (Nat.le_succ_of_le hs))
           (Fin.castLE (Nat.succ_le_of_lt hs))).charpoly ∣
-        ((Tensor.finvecEquiv (K := ℝ) (I := I) (X := ℝ)).conj A).charpoly := by
+        ((Tensor.linearEquivFun (K := ℝ) (I := I) (X := ℝ)).conj A).charpoly := by
   rw [LinearEquiv.charpoly_conj]
   exact arnoldi_breakdown A b hb k a ha hs
 
@@ -477,9 +477,9 @@ example (A : ℝ^[I] →ₗ[ℝ] ℝ^[I]) (hA : A.IsSymmetric) (b : ℝ^[I]) (k 
     (l : Lanczos ℝ (ℝ^[I]) k) (hl : lanczos A b k = l) (a : Arnoldi ℝ (ℝ^[I]) k)
     (ha : arnoldi A b k = a) :
     l.steps = a.steps ∧ l.basis = a.basis ∧
-      (∀ j : Fin k, Tensor.finvecEquiv (K := ℝ) l.alpha j =
+      (∀ j : Fin k, Tensor.linearEquivFun (K := ℝ) l.alpha j =
         Tensor.matrixEquiv (K := ℝ) a.h j.castSucc j) ∧
-      (∀ j : Fin k, Tensor.finvecEquiv (K := ℝ) l.beta j =
+      (∀ j : Fin k, Tensor.linearEquivFun (K := ℝ) l.beta j =
         Tensor.matrixEquiv (K := ℝ) a.h j.succ j) ∧
       (∀ i j : Fin k, Tensor.matrixEquiv (K := ℝ) a.h i.castSucc j =
         Tensor.matrixEquiv (K := ℝ) a.h j.castSucc i) ∧
@@ -490,13 +490,13 @@ example (A : ℝ^[I] →ₗ[ℝ] ℝ^[I]) (hA : A.IsSymmetric) (b : ℝ^[I]) (k 
 /-- The former `ℝ^[I]` statement of `Arnoldi.ritzValues_spec`. -/
 example {k : ℕ} (a : Arnoldi ℝ (ℝ^[I]) k) (cfg : Config ℝ) :
     (∀ i : Fin a.ritzSize,
-      Tensor.finvecEquiv (K := ℝ) (a.ritzValues cfg).1 (Fin.castLE (min_le_right _ _) i) =
-        Tensor.finvecEquiv (K := ℝ) (schur a.ritzBlock cfg).eigenvalues.1 i ∧
-      Tensor.finvecEquiv (K := ℝ) (a.ritzValues cfg).2 (Fin.castLE (min_le_right _ _) i) =
-        Tensor.finvecEquiv (K := ℝ) (schur a.ritzBlock cfg).eigenvalues.2 i) ∧
+      Tensor.linearEquivFun (K := ℝ) (a.ritzValues cfg).1 (Fin.castLE (min_le_right _ _) i) =
+        Tensor.linearEquivFun (K := ℝ) (schur a.ritzBlock cfg).eigenvalues.1 i ∧
+      Tensor.linearEquivFun (K := ℝ) (a.ritzValues cfg).2 (Fin.castLE (min_le_right _ _) i) =
+        Tensor.linearEquivFun (K := ℝ) (schur a.ritzBlock cfg).eigenvalues.2 i) ∧
     ∀ i : Fin k, a.ritzSize ≤ i →
-      Tensor.finvecEquiv (K := ℝ) (a.ritzValues cfg).1 i = 0 ∧
-        Tensor.finvecEquiv (K := ℝ) (a.ritzValues cfg).2 i = 0 :=
+      Tensor.linearEquivFun (K := ℝ) (a.ritzValues cfg).1 i = 0 ∧
+        Tensor.linearEquivFun (K := ℝ) (a.ritzValues cfg).2 i = 0 :=
   Arnoldi.ritzValues_spec a cfg
 
 /-- The former `ℝ^[I]` statement of `Arnoldi.ritzValues_charpoly`. -/
@@ -504,31 +504,32 @@ example {k : ℕ} (a : Arnoldi ℝ (ℝ^[I]) k) (cfg : Config ℝ) (htol : cfg.t
     (hc : (schur a.ritzBlock cfg).status = .converged) :
     (Tensor.matrixEquiv (K := ℝ) a.ritzBlock).charpoly.map (algebraMap ℝ ℂ) =
       ∏ i : Fin a.ritzSize, (Polynomial.X - Polynomial.C
-        (⟨Tensor.finvecEquiv (K := ℝ) (a.ritzValues cfg).1 (Fin.castLE (min_le_right _ _) i),
-          Tensor.finvecEquiv (K := ℝ) (a.ritzValues cfg).2 (Fin.castLE (min_le_right _ _) i)⟩
+        (⟨Tensor.linearEquivFun (K := ℝ) (a.ritzValues cfg).1 (Fin.castLE (min_le_right _ _) i),
+          Tensor.linearEquivFun (K := ℝ) (a.ritzValues cfg).2 (Fin.castLE (min_le_right _ _) i)⟩
           : ℂ)) :=
   Arnoldi.ritzValues_charpoly a cfg htol hc
 
 /-- The former `ℝ^[I]` statement of `Arnoldi.ritzValues_exact_of_breakdown`, with the
-characteristic polynomial of `A` in the coordinates of `Tensor.finvecEquiv`. -/
+characteristic polynomial of `A` in the coordinates of `Tensor.linearEquivFun`. -/
 example (A : ℝ^[I] →ₗ[ℝ] ℝ^[I]) (b : ℝ^[I]) (hb : b ≠ 0) (k : ℕ) (a : Arnoldi ℝ (ℝ^[I]) k)
     (ha : arnoldi A b k = a) (hs : a.steps < k) (cfg : Config ℝ) (htol : cfg.tol ≤ 0)
     (hc : (schur a.ritzBlock cfg).status = .converged) (i : Fin a.ritzSize) :
-    (((Tensor.finvecEquiv (K := ℝ) (I := I) (X := ℝ)).conj A).charpoly.map
+    (((Tensor.linearEquivFun (K := ℝ) (I := I) (X := ℝ)).conj A).charpoly.map
       (algebraMap ℝ ℂ)).IsRoot
-        ⟨Tensor.finvecEquiv (K := ℝ) (a.ritzValues cfg).1 (Fin.castLE (min_le_right _ _) i),
-          Tensor.finvecEquiv (K := ℝ) (a.ritzValues cfg).2 (Fin.castLE (min_le_right _ _) i)⟩ := by
+        ⟨Tensor.linearEquivFun (K := ℝ) (a.ritzValues cfg).1 (Fin.castLE (min_le_right _ _) i),
+          Tensor.linearEquivFun (K := ℝ) (a.ritzValues cfg).2 (Fin.castLE (min_le_right _ _) i)⟩ :=
+              by
   rw [LinearEquiv.charpoly_conj]
   exact Arnoldi.ritzValues_exact_of_breakdown A b hb k a ha hs cfg htol hc i
 
 /-- The former `ℝ^[I]` statement of `Lanczos.ritzValues_exact_of_breakdown`, with
-`A.IsSymmetric` and the characteristic polynomial in the coordinates of `Tensor.finvecEquiv`. -/
+`A.IsSymmetric` and the characteristic polynomial in the coordinates of `Tensor.linearEquivFun`. -/
 example (A : ℝ^[I] →ₗ[ℝ] ℝ^[I]) (hA : A.IsSymmetric) (b : ℝ^[I]) (hb : b ≠ 0) (k : ℕ)
     (l : Lanczos ℝ (ℝ^[I]) k) (hl : lanczos A b k = l) (hs : l.steps < k) (cfg : Config ℝ)
     (htol : cfg.tol ≤ 0) (hc : (schur l.toLanczosCoeffs.ritzBlock cfg).status = .converged)
     (i : Fin l.toLanczosCoeffs.ritzSize) :
-    ((Tensor.finvecEquiv (K := ℝ) (I := I) (X := ℝ)).conj A).charpoly.IsRoot
-      (Tensor.finvecEquiv (K := ℝ) (l.ritzValues cfg) (Fin.castLE (min_le_right _ _) i)) := by
+    ((Tensor.linearEquivFun (K := ℝ) (I := I) (X := ℝ)).conj A).charpoly.IsRoot
+      (Tensor.linearEquivFun (K := ℝ) (l.ritzValues cfg) (Fin.castLE (min_le_right _ _) i)) := by
   rw [LinearEquiv.charpoly_conj]
   exact Lanczos.ritzValues_exact_of_breakdown A hA b hb k l hl hs cfg htol hc i
 
@@ -577,10 +578,10 @@ example (A : (ℝ^[I] × ℝ^[J]) →ₗ[ℝ] (ℝ^[I] × ℝ^[J]))
     (hc' : (schur l.toLanczosCoeffs.ritzBlock cfg).status = .converged) (i : Fin a.ritzSize)
     (i' : Fin l.toLanczosCoeffs.ritzSize) :
     (A.charpoly.map (algebraMap ℝ ℂ)).IsRoot
-        ⟨Tensor.finvecEquiv (K := ℝ) (a.ritzValues cfg).1 (Fin.castLE (min_le_right _ _) i),
-          Tensor.finvecEquiv (K := ℝ) (a.ritzValues cfg).2 (Fin.castLE (min_le_right _ _) i)⟩ ∧
+        ⟨Tensor.linearEquivFun (K := ℝ) (a.ritzValues cfg).1 (Fin.castLE (min_le_right _ _) i),
+          Tensor.linearEquivFun (K := ℝ) (a.ritzValues cfg).2 (Fin.castLE (min_le_right _ _) i)⟩ ∧
       A.charpoly.IsRoot
-        (Tensor.finvecEquiv (K := ℝ) (l.ritzValues cfg) (Fin.castLE (min_le_right _ _) i')) :=
+        (Tensor.linearEquivFun (K := ℝ) (l.ritzValues cfg) (Fin.castLE (min_le_right _ _) i')) :=
   ⟨Arnoldi.ritzValues_exact_of_breakdown A b hb k a ha hs cfg htol hc i,
     Lanczos.ritzValues_exact_of_breakdown A hA b hb k l hl hs' cfg htol hc' i'⟩
 
@@ -1372,15 +1373,15 @@ def givensInputs : List Float :=
 def checkGivensKFloat : IO Unit := do
   for a in givensInputs do
     for b in givensInputs do
-      let u := givensK (K := Float) a b
-      let v := Impl.LinearAlgebra.givens a b
+      let u := givensK (K := Float) 0 a b
+      let v := Impl.LinearAlgebra.givens 0 a b
       expect s!"givensK (K := Float) {a} {b} = givens" (sameBits u.1 v.1 && sameBits u.2 v.2)
         s!"({u.1}, {u.2}) vs ({v.1}, {v.2})"
 
 /-- The unitarity, zeroing and modulus of `givensK (K := Complex64)` at `(a, b)`, relative to
 `m = max (|a|, |b|)`; the outputs are finite. -/
 def checkGivensKComplex (name : String) (a b : Complex64) : IO Unit := do
-  let (c, s) := givensK (K := Complex64) a b
+  let (c, s) := givensK (K := Complex64) 0 a b
   let aa : Float := RCOps.cabs a
   let bb : Float := RCOps.cabs b
   let m := max aa bb
@@ -1415,7 +1416,7 @@ def checkGivensK : IO Unit := do
   checkGivensKComplex "(1e-300+2e-300i, 3e-300-1e-300i)" (z 1e-300 2e-300) (z 3e-300 (-1e-300))
   checkGivensKComplex "(1e-300, 1e300)" (z 1e-300 0) (z 1e300 0)
   -- zero input
-  let (c0, s0) := givensK (K := Complex64) (z 0 0) (z 0 0)
+  let (c0, s0) := givensK (K := Complex64) 0 (z 0 0) (z 0 0)
   expect "givensK (0, 0) = (1, 0)" (c0 == 1 && s0.re == 0 && s0.im == 0) s!"{c0}, {s0.re}, {s0.im}"
 
 /-- Runs the tests of this module; throws on failure. -/

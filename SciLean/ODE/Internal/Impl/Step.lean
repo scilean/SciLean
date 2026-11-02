@@ -30,12 +30,6 @@ variable {R : Type} {Rs : Type} [RealModelOps R Rs]
 
 variable {X : Type} [AddGroupOps X] [SMul R X] [Axpy R X]
 
-/-- The copy by value, `copyInto x dst = x`: the result shares `x`, and the next in-place write
-copies it. It is lawful (`LawfulCopyInto`, by `rfl`). The pure entry points (`step`, `stepError`,
-`solveFixed`) run the in-place kernels with it, so they need no `CopyInto` of the state (settled 8);
-they allocate a fresh buffer after each copy, but compute bitwise the same values. -/
-@[instance_reducible] def copyByValue {X : Type} : CopyInto X := ⟨fun x _ => x⟩
-
 /-- The flat row-major index `i * s + j` of the entry `(i, j)` of an `s × s` matrix. -/
 @[inline] def flatIndex (s i j : ℕ) (hi : i < s) (hj : j < s) : Fin (s * s) :=
   ⟨i * s + j, calc
@@ -112,7 +106,7 @@ def stepWith [CopyInto X] {s : ℕ} (tab : Tableau R s) (f : R → X → X → X
 the implementation of `ODE.step`, whose docstring is the contract. The right-hand side is wrapped
 as an in-place one that ignores the scratch buffer (`stepWith`). -/
 def step (method : Method R) (f : R → X → X) (t h : R) (x : X) : X :=
-  letI : CopyInto X := copyByValue
+  letI : CopyInto X := CopyInto.byValue X
   stepWith method.tableau (fun t x _ => f t x) t h x
 
 end SciLean.Impl.ODE

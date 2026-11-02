@@ -31,7 +31,7 @@ settled 1); the section `Ritz` reads only the result, at any `X`: orthonormality
 `LinearMap.charpoly A` on a finite dimensional `X`. The norm of `X` is only its topology (the max
 norm at a product). `ℝ^[I]`, `ℝ^[I] × ℝ^[J]` and `ℝ^[I, J]` are instances
 (`SciLeanTests/LinearAlgebraGeneral.lean`, which also derives the former `ℝ^[I]` statements:
-`Orthonormal`, `A.IsSymmetric` and the charpoly in the coordinates of `Tensor.finvecEquiv`).
+`Orthonormal`, `A.IsSymmetric` and the charpoly in the coordinates of `Tensor.linearEquivFun`).
 Matrices go through `Tensor.matrixEquiv (K := ℝ)`, which reads a `ℝ^[m, n]` as a
 `Matrix (Fin m) (Fin n) ℝ`, and through Mathlib's predicates.
 
@@ -131,9 +131,9 @@ theorem lanczos_eq_arnoldi (A : X →ₗ[ℝ] X) (hA : ∀ u v, inner ℝ (A u) 
     (b : X) (k : ℕ) (l : Lanczos ℝ X k) (hl : lanczos A b k = l) (a : Arnoldi ℝ X k)
     (ha : arnoldi A b k = a) :
     l.steps = a.steps ∧ l.basis = a.basis ∧
-      (∀ j : Fin k, Tensor.finvecEquiv (K := ℝ) l.alpha j =
+      (∀ j : Fin k, Tensor.linearEquivFun (K := ℝ) l.alpha j =
         Tensor.matrixEquiv (K := ℝ) a.h j.castSucc j) ∧
-      (∀ j : Fin k, Tensor.finvecEquiv (K := ℝ) l.beta j =
+      (∀ j : Fin k, Tensor.linearEquivFun (K := ℝ) l.beta j =
         Tensor.matrixEquiv (K := ℝ) a.h j.succ j) ∧
       (∀ i j : Fin k, Tensor.matrixEquiv (K := ℝ) a.h i.castSucc j =
         Tensor.matrixEquiv (K := ℝ) a.h j.castSucc i) ∧
@@ -159,13 +159,13 @@ Proof: routine (`Internal/Spec/Ritz.lean`: unfold `Arnoldi.ritzValues`; the entr
 through the padding, the others are `0`; no hypothesis on `cfg`). -/
 theorem Arnoldi.ritzValues_spec {k : ℕ} (a : Arnoldi ℝ X k) (cfg : Config ℝ) :
     (∀ i : Fin a.ritzSize,
-      Tensor.finvecEquiv (K := ℝ) (a.ritzValues cfg).1 (Fin.castLE (min_le_right _ _) i) =
-        Tensor.finvecEquiv (K := ℝ) (schur a.ritzBlock cfg).eigenvalues.1 i ∧
-      Tensor.finvecEquiv (K := ℝ) (a.ritzValues cfg).2 (Fin.castLE (min_le_right _ _) i) =
-        Tensor.finvecEquiv (K := ℝ) (schur a.ritzBlock cfg).eigenvalues.2 i) ∧
+      Tensor.linearEquivFun (K := ℝ) (a.ritzValues cfg).1 (Fin.castLE (min_le_right _ _) i) =
+        Tensor.linearEquivFun (K := ℝ) (schur a.ritzBlock cfg).eigenvalues.1 i ∧
+      Tensor.linearEquivFun (K := ℝ) (a.ritzValues cfg).2 (Fin.castLE (min_le_right _ _) i) =
+        Tensor.linearEquivFun (K := ℝ) (schur a.ritzBlock cfg).eigenvalues.2 i) ∧
     ∀ i : Fin k, a.ritzSize ≤ i →
-      Tensor.finvecEquiv (K := ℝ) (a.ritzValues cfg).1 i = 0 ∧
-        Tensor.finvecEquiv (K := ℝ) (a.ritzValues cfg).2 i = 0 :=
+      Tensor.linearEquivFun (K := ℝ) (a.ritzValues cfg).1 i = 0 ∧
+        Tensor.linearEquivFun (K := ℝ) (a.ritzValues cfg).2 i = 0 :=
   Spec.LinearAlgebra.Arnoldi.ritzValues_spec a cfg
 
 /-- The Ritz values of `a` are the eigenvalues of its Ritz block, with multiplicity: with
@@ -177,8 +177,8 @@ theorem Arnoldi.ritzValues_charpoly {k : ℕ} (a : Arnoldi ℝ X k) (cfg : Confi
     (htol : cfg.tol ≤ 0) (hc : (schur a.ritzBlock cfg).status = .converged) :
     (Tensor.matrixEquiv (K := ℝ) a.ritzBlock).charpoly.map (algebraMap ℝ ℂ) =
       ∏ i : Fin a.ritzSize, (Polynomial.X - Polynomial.C
-        (⟨Tensor.finvecEquiv (K := ℝ) (a.ritzValues cfg).1 (Fin.castLE (min_le_right _ _) i),
-          Tensor.finvecEquiv (K := ℝ) (a.ritzValues cfg).2 (Fin.castLE (min_le_right _ _) i)⟩
+        (⟨Tensor.linearEquivFun (K := ℝ) (a.ritzValues cfg).1 (Fin.castLE (min_le_right _ _) i),
+          Tensor.linearEquivFun (K := ℝ) (a.ritzValues cfg).2 (Fin.castLE (min_le_right _ _) i)⟩
           : ℂ)) :=
   Spec.LinearAlgebra.Arnoldi.ritzValues_charpoly a cfg htol hc
 
@@ -190,11 +190,11 @@ the negated values, that is `sortPerm` (Phase 5's `perm_real`), whose sorted val
 monotone (`sortPerm_antitone`); the entries from `m` on are `0`; no hypothesis on `cfg`). -/
 theorem LanczosCoeffs.ritzValues_spec {k : ℕ} (c : LanczosCoeffs ℝ k) (cfg : Config ℝ) :
     (∃ σ : Equiv.Perm (Fin c.ritzSize), ∀ i : Fin c.ritzSize,
-      Tensor.finvecEquiv (K := ℝ) (c.ritzValues cfg) (Fin.castLE (min_le_right _ _) i) =
-        Tensor.finvecEquiv (K := ℝ) (schur c.ritzBlock cfg).eigenvalues.1 (σ i)) ∧
+      Tensor.linearEquivFun (K := ℝ) (c.ritzValues cfg) (Fin.castLE (min_le_right _ _) i) =
+        Tensor.linearEquivFun (K := ℝ) (schur c.ritzBlock cfg).eigenvalues.1 (σ i)) ∧
     Monotone (fun i : Fin c.ritzSize =>
-      Tensor.finvecEquiv (K := ℝ) (c.ritzValues cfg) (Fin.castLE (min_le_right _ _) i)) ∧
-    ∀ i : Fin k, c.ritzSize ≤ i → Tensor.finvecEquiv (K := ℝ) (c.ritzValues cfg) i = 0 :=
+      Tensor.linearEquivFun (K := ℝ) (c.ritzValues cfg) (Fin.castLE (min_le_right _ _) i)) ∧
+    ∀ i : Fin k, c.ritzSize ≤ i → Tensor.linearEquivFun (K := ℝ) (c.ritzValues cfg) i = 0 :=
   Spec.LinearAlgebra.LanczosCoeffs.ritzValues_spec c cfg
 
 /-- The Ritz values of the coefficients `c` are the real eigenvalues of its Ritz block, with
@@ -210,7 +210,7 @@ theorem LanczosCoeffs.ritzValues_charpoly {k : ℕ} (c : LanczosCoeffs ℝ k) (c
     (htol : cfg.tol ≤ 0) (hc : (schur c.ritzBlock cfg).status = .converged) :
     (Tensor.matrixEquiv (K := ℝ) c.ritzBlock).charpoly.map (algebraMap ℝ ℂ) =
       ∏ i : Fin c.ritzSize, (Polynomial.X - Polynomial.C (algebraMap ℝ ℂ
-        (Tensor.finvecEquiv (K := ℝ) (c.ritzValues cfg) (Fin.castLE (min_le_right _ _) i)))) :=
+        (Tensor.linearEquivFun (K := ℝ) (c.ritzValues cfg) (Fin.castLE (min_le_right _ _) i)))) :=
   Spec.LinearAlgebra.LanczosCoeffs.ritzValues_charpoly c cfg htol hc
 
 end Ritz
@@ -236,8 +236,8 @@ theorem Arnoldi.ritzValues_exact_of_breakdown [FiniteDimensional ℝ X] (A : X �
     (htol : cfg.tol ≤ 0) (hc : (schur a.ritzBlock cfg).status = .converged)
     (i : Fin a.ritzSize) :
     (A.charpoly.map (algebraMap ℝ ℂ)).IsRoot
-        ⟨Tensor.finvecEquiv (K := ℝ) (a.ritzValues cfg).1 (Fin.castLE (min_le_right _ _) i),
-          Tensor.finvecEquiv (K := ℝ) (a.ritzValues cfg).2 (Fin.castLE (min_le_right _ _) i)⟩ :=
+        ⟨Tensor.linearEquivFun (K := ℝ) (a.ritzValues cfg).1 (Fin.castLE (min_le_right _ _) i),
+          Tensor.linearEquivFun (K := ℝ) (a.ritzValues cfg).2 (Fin.castLE (min_le_right _ _) i)⟩ :=
   Spec.LinearAlgebra.Arnoldi.ritzValues_exact_of_breakdown A b hb k a ha hs cfg htol hc i
 
 /-- Ritz values exact at a breakdown, for Lanczos: for a symmetric `A` on a finite dimensional `X`,
@@ -257,7 +257,7 @@ theorem Lanczos.ritzValues_exact_of_breakdown [FiniteDimensional ℝ X] (A : X �
     (hc : (schur l.toLanczosCoeffs.ritzBlock cfg).status = .converged)
     (i : Fin l.toLanczosCoeffs.ritzSize) :
     A.charpoly.IsRoot
-      (Tensor.finvecEquiv (K := ℝ) (l.ritzValues cfg) (Fin.castLE (min_le_right _ _) i)) :=
+      (Tensor.linearEquivFun (K := ℝ) (l.ritzValues cfg) (Fin.castLE (min_le_right _ _) i)) :=
   Spec.LinearAlgebra.Lanczos.ritzValues_exact_of_breakdown A hA b hb k l hl hs cfg htol hc i
 
 end KrylovRitz

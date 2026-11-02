@@ -58,7 +58,7 @@ variable {X : Type} [AddCommGroup X] [Module ℝ X] [Axpy ℝ X] [LawfulAxpy ℝ
 `f` that computes `fp`, whatever the buffers hold.
 Proof: routine (`addCombination_eq`, `stages_eq` with `i0 = 0`, `step_eq_rkStep`). -/
 theorem fixedLoop_step_eq
-    [CopyInto X] [LawfulCopyInto X] (method : Method ℝ) (f : ℝ → X → X → X)
+    [CopyInto X] (method : Method ℝ) (f : ℝ → X → X → X)
     (fp : ℝ → X → X) (hf : ∀ t x dx, f t x dx = fp t x) (t h : ℝ) (x : X)
     (ks : Vector (X) method.stages) (arg : X) :
     Impl.ODE.addCombination method.tableau.b h
@@ -78,7 +78,7 @@ observer.
 Proof: routine (induction on `m` generalizing `n`, the buffers and the observer state;
 `fixedLoop_step_eq`). -/
 theorem fixedLoop_fst_eq
-    [CopyInto X] [LawfulCopyInto X] {σ : Type} (method : Method ℝ) (f : ℝ → X → X → X)
+    [CopyInto X] {σ : Type} (method : Method ℝ) (f : ℝ → X → X → X)
     (fp : ℝ → X → X) (hf : ∀ t x dx, f t x dx = fp t x)
     (record : σ → ℝ → X → Vector (X) method.stages → σ) (t0 h : ℝ) (x0 : X)
     (m n : ℕ) (ks : Vector (X) method.stages) (arg : X) (acc : σ) :
@@ -115,7 +115,7 @@ theorem push_getElem!_eq {α : Type} [Inhabited α] (a : Array α) (x : α) (n :
 the `n`-th iterate it holds the nodes `0 … n + m − 1`. The values of `dxs` are not tracked.
 Proof: routine (induction on `m`; `fixedLoop_step_eq` for the state, `push_getElem!_*`). -/
 theorem fixedLoop_fixedStore
-    [CopyInto X] [LawfulCopyInto X] [Inhabited X] (method : Method ℝ) (f : ℝ → X → X) (useFirst : Bool)
+    [CopyInto X] [Inhabited X] (method : Method ℝ) (f : ℝ → X → X) (useFirst : Bool)
     (t0 h : ℝ) (x0 : X) (m n : ℕ) (ks : Vector (X) method.stages) (arg : X)
     (acc : Array ℝ × Array (X) × Array (X))
     (hs1 : acc.1.size = n) (hs2 : acc.2.1.size = n) (hs3 : acc.2.2.size = n)
@@ -156,7 +156,7 @@ omit [Module ℝ X] [LawfulAxpy ℝ X] in
 theorem solveFixed_eq_loop (f : ℝ → X → X)
     (t0 t1 : ℝ) (x0 : X) (steps : ℕ) (method : Method ℝ) :
     Impl.ODE.solveFixed f t0 t1 x0 steps method =
-      letI : CopyInto X := Impl.ODE.copyByValue
+      letI : CopyInto X := CopyInto.byValue X
       let L := Impl.ODE.fixedLoop method.tableau (fun t x _ => f t x)
         (Impl.ODE.fixedStore f (Impl.ODE.firstStageIsDerivative method.tableau)) t0
         ((t1 - t0) / (steps : ℝ)) steps 0 x0 (Vector.replicate method.stages (0 : X))
@@ -174,7 +174,7 @@ final state. Proof: routine (`fixedLoop_fixedStore`, `fixedLoop_fst_eq` from `n 
 theorem solveFixed_loop [Inhabited X] (f : ℝ → X → X)
     (t0 t1 : ℝ) (x0 : X) (steps : ℕ) (method : Method ℝ) :
     let h := (t1 - t0) / (steps : ℝ)
-    letI : CopyInto X := Impl.ODE.copyByValue
+    letI : CopyInto X := CopyInto.byValue X
     let L := Impl.ODE.fixedLoop method.tableau (fun t x _ => f t x)
         (Impl.ODE.fixedStore f (Impl.ODE.firstStageIsDerivative method.tableau)) t0 h steps 0 x0
         (Vector.replicate method.stages (0 : X)) (0 : X)
@@ -187,8 +187,7 @@ theorem solveFixed_loop [Inhabited X] (f : ℝ → X → X)
     L.1 = Nat.rec (motive := fun _ => X) x0
       (fun k u => Impl.ODE.step method f (t0 + k * h) h u) steps := by
   intro h L
-  let : CopyInto X := Impl.ODE.copyByValue
-  have : LawfulCopyInto X := copyByValue_lawful _
+  let : CopyInto X := CopyInto.byValue X
   have key := fixedLoop_fixedStore method f (Impl.ODE.firstStageIsDerivative method.tableau)
     t0 h x0 steps 0 (Vector.replicate method.stages (0 : X)) (0 : X)
     (Array.emptyWithCapacity (steps + 1), Array.emptyWithCapacity (steps + 1),
@@ -247,7 +246,7 @@ theorem solveFixed_eq_iterate [Inhabited X] (f : ℝ → X → X)
 agree. The two solvers copy differently (the in-place one with the `CopyInto` of the state, the
 pure one by value), and both compute the iterates of `step`.
 Proof: routine (`fixedLoop_fst_eq` for both loops; the other fields by unfolding). -/
-theorem solveFixedFinal_eq [CopyInto X] [LawfulCopyInto X] (f : ℝ → X → X)
+theorem solveFixedFinal_eq [CopyInto X] (f : ℝ → X → X)
     (t0 t1 : ℝ) (x0 : X) (steps : ℕ) (method : Method ℝ) :
     Impl.ODE.solveFixedFinalInPlace (fun t x _ => f t x) t0 t1 x0 steps method =
       (Impl.ODE.solveFixed f t0 t1 x0 steps method).final := by
@@ -256,8 +255,7 @@ theorem solveFixedFinal_eq [CopyInto X] [LawfulCopyInto X] (f : ℝ → X → X)
   have h1 := fixedLoop_fst_eq method (fun t x _ => f t x) f (fun _ _ _ => rfl)
     (fun (acc : Unit) _ _ _ => acc) t0 ((t1 - t0) / (steps : ℝ)) x0 steps 0
     (Vector.replicate method.stages (0 : X)) (0 : X) ()
-  let : CopyInto X := Impl.ODE.copyByValue
-  have : LawfulCopyInto X := copyByValue_lawful _
+  let : CopyInto X := CopyInto.byValue X
   have h2 := fixedLoop_fst_eq method (fun t x _ => f t x) f (fun _ _ _ => rfl)
     (Impl.ODE.fixedStore f (Impl.ODE.firstStageIsDerivative method.tableau)) t0
     ((t1 - t0) / (steps : ℝ)) x0 steps 0 (Vector.replicate method.stages (0 : X))

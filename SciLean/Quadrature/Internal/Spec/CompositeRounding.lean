@@ -21,47 +21,15 @@ namespace SciLean.Spec.Quad
 
 open NumLean SciLean.Quad
 
-/-- The loop of `forAllInRcoNatLoop (0...m)` from `i`, with a body that adds `c j` to the
-accumulator, is the left fold of `c` over `[i, m)`.
-Proof: routine (induction on `m - i`). -/
-theorem rcoNatLoop_add_foldl {β : Type} [Add β] (m : ℕ) (c : ℕ → β)
-    (g : (j : ℕ) → j ∈ (0...m : Std.Rco ℕ) → β → β) (hg : ∀ j hj acc, g j hj acc = acc + c j) :
-    ∀ (k i : ℕ) (hlo : 0 ≤ i), m - i = k → ∀ acc,
-      Meta.ForAll.forAllInRcoNatLoop (0...m : Std.Rco ℕ) i hlo acc g =
-        (List.range' i (m - i)).foldl (fun acc j => acc + c j) acc := by
-  intro k
-  induction k with
-  | zero =>
-    intro i hlo hk acc
-    unfold Meta.ForAll.forAllInRcoNatLoop
-    split
-    · rename_i h
-      change i < m at h
-      omega
-    · rw [hk]; rfl
-  | succ k ih =>
-    intro i hlo hk acc
-    unfold Meta.ForAll.forAllInRcoNatLoop
-    split
-    · rename_i h
-      change i < m at h
-      rw [ih (i + 1) _ (by omega), hg, show m - i = (m - (i + 1)) + 1 by omega,
-        List.range'_succ]
-      rfl
-    · rename_i h
-      change ¬ i < m at h
-      omega
-
 /-- A `for_all_fast` loop over `0...m` whose body adds `c j` to the accumulator is the left fold
 of `c` over `List.range m`; it uses no arithmetic law.
-Proof: routine (`rcoNatLoop_add_foldl`). -/
+Proof: routine (`forAllIn'_range'_foldl`). -/
 theorem forAllIn'_add_foldl {β : Type} [Add β] (m : ℕ) (init : β) (c : ℕ → β)
     (g : (j : ℕ) → j ∈ (0...m : Std.Rco ℕ) → β → β) (hg : ∀ j hj acc, g j hj acc = acc + c j) :
-    Meta.ForAll.ForAllIn'.forAllIn' (0...m : Std.Rco ℕ) init g =
+    ForAllIn'.forAllIn' (0...m : Std.Rco ℕ) init g =
       (List.range m).foldl (fun acc j => acc + c j) init := by
-  have := rcoNatLoop_add_foldl m c g hg m 0 (Nat.zero_le _) (by omega) init
-  rw [List.range_eq_range']
-  exact this
+  rw [forAllIn'_range'_foldl 0 m init (fun j s => s + c j) g hg, List.range_eq_range']
+  rfl
 
 /-- A left fold over `l` whose step agrees with `F` below `n` is the left fold of `F` over
 `l.pmap Fin.mk`, whenever all entries of `l` are below `n`; it uses no arithmetic law.

@@ -36,7 +36,7 @@ def newtonDirection (ls : LineSearch R) (o : R × R^[I] × R^[I, I]) : Option (R
   | none => none
   | some lu =>
     let d := LU.solve lu (-o.2.1)
-    if newtonFallback ls && rle 0 (Tensor.dot o.2.1 d) then some (-o.2.1) else some d
+    if newtonFallback ls && decide (0 ≤ Tensor.dot o.2.1 d) then some (-o.2.1) else some d
 
 /-- Newton's method with a line search. Implements `Optim.minimizeNewton`; its docstring is the
 contract.

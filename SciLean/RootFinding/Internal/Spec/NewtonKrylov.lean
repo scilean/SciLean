@@ -16,7 +16,7 @@ convergence, is `Proof: hard` and uses `Theory.Roots.inexactNewton_local_converg
 The statements about the result use the mixins `[AddGroupOps X] [SMul ℝ X] [Axpy ℝ X] [Inner ℝ X]
 [RNorm X ℝ] [CopyInto X]` and `RNorm.rnorm`; those with derivatives and GMRES the Krylov recipe
 (`[NormedAddCommGroup X] [NormedSpace ℝ X] [Inner ℝ X] [AdjointSpace ℝ X] [Axpy ℝ X]
-[LawfulAxpy ℝ X]`, `[CopyInto X] [LawfulCopyInto X]`, the norm `norm₂ ℝ`) and the agreement
+[LawfulAxpy ℝ X]`, `[CopyInto X]`, the norm `norm₂ ℝ`) and the agreement
 `[LawfulRNormInner ℝ X]` (`rnorm v = norm₂ ℝ v`).
 
 * `fx_eq`, `residualNorm_eq`: the result carries `F x` and `rnorm (F x)` at the returned point.
@@ -75,7 +75,7 @@ end Result
 section Krylov
 
 variable {X : Type} [NormedAddCommGroup X] [NormedSpace ℝ X] [Inner ℝ X] [AdjointSpace ℝ X]
-  [Axpy ℝ X] [LawfulAxpy ℝ X] [RNorm X ℝ] [LawfulRNormInner ℝ X] [CopyInto X] [LawfulCopyInto X]
+  [Axpy ℝ X] [LawfulAxpy ℝ X] [RNorm X ℝ] [LawfulRNormInner ℝ X] [CopyInto X]
 
 /-- The first iterate is a damped inexact Newton step: if one Newton iteration was taken
 (`maxIter = 1`, `iterations = 1`), the exact Jacobian is applied, and the first inner GMRES solve

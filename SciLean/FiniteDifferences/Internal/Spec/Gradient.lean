@@ -61,8 +61,7 @@ theorem set_eq_add_smul [DecidableEq I] (x : ℝ^[I]) (i : I) (t : ℝ) :
     rw [this]
     simp [ev, Tensor.getElem_ofFn, hj]
 
-open SciLean.Spec.LinearAlgebra.LU (forAllIn'_inv forAllIn'_rco_result forAllIn'_rco_mprod)
-open SciLean.Spec.LinearAlgebra.Tridiagonal (forAllIn'_rco_result₃ get_set_self get_set_of_ne)
+open SciLean.Spec.LinearAlgebra.Tridiagonal (get_set_self get_set_of_ne)
 
 /-- Writing the entry that is already there changes nothing. -/
 theorem set_self_getElem (y : ℝ^[I]) (i : I) : y.set i y[i] = y := by

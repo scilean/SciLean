@@ -26,7 +26,7 @@ The Impl functions of `Internal/Impl/ConservationLaws.lean` against the Theory d
 namespace SciLean.Spec.FinDiff
 
 open NumLean SciLean.FinDiff SciLean.Impl.FinDiff
-open SciLean.Spec.LinearAlgebra.LU (forAllIn'_rco_result)
+open SciLean.Spec.LinearAlgebra (abs_real max_real)
 
 /-- The Theory limiter of a `Limiter`. -/
 def limiterKind : Limiter → Theory.FinDiff.LimiterKind
@@ -74,7 +74,7 @@ theorem globalSpeed_real {n : ℕ} (law : ConservationLaw ℝ) (u : ℝ^[n]) :
     simp
   · intro k hk s hs c
     have hk' : k < n := (Std.Rco.mem_iff.mp hk).2
-    simp only [SciLean.Spec.LinearAlgebra.rmax_real, SciLean.Spec.LinearAlgebra.rabs_real,
+    simp only [max_real, abs_real,
       max_le_iff, hs c]
     constructor
     · rintro ⟨⟨h0, hj⟩, hk⟩
@@ -98,7 +98,7 @@ theorem cflStep_real {n : ℕ} (law : ConservationLaw ℝ) (u : ℝ^[n]) (h cfl 
       Theory.FinDiff.cflStep law.speed (fun i : Fin n => u.get i) h cfl := by
   have hnn := Theory.FinDiff.globalSpeed_nonneg law.speed (fun i : Fin n => u.get i)
   unfold Impl.FinDiff.cflStep Theory.FinDiff.cflStep
-  simp only [globalSpeed_real, SciLean.Spec.LinearAlgebra.rle_real, decide_eq_true_eq]
+  simp only [globalSpeed_real]
   exact if_congr ⟨fun h => le_antisymm h hnn, fun h => h.le⟩ rfl rfl
 
 /-! ### The statements of `ConservationLawsSpec.lean` -/

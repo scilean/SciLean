@@ -7,7 +7,7 @@ public import SciLean.LinearAlgebra.Internal.Impl.Scalar
 # Interval search
 
 Binary search for the piece `[xᵢ, xᵢ₊₁]` of a sorted node array that contains `x`, shared by the
-piecewise methods of `Interp1D`. Comparisons go through `rle`.
+piecewise methods of `Interp1D`. Comparisons are `≤`.
 -/
 
 @[expose] public section
@@ -28,7 +28,7 @@ def findIntervalLoop {n : ℕ} (xs : R^[n]) (x : R) : (fuel lo hi : ℕ) → ℕ
     else
       let mid := (lo + hi) / 2
       if h : mid < n then
-        if rle (xs.get ⟨mid, h⟩) x then findIntervalLoop xs x fuel mid hi
+        if xs.get ⟨mid, h⟩ ≤ x then findIntervalLoop xs x fuel mid hi
         else findIntervalLoop xs x fuel lo mid
       else lo
 

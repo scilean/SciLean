@@ -87,11 +87,11 @@ theorem vecN_zero : vecN (0 : ℝ^[k]) = fun _ => 0 := by
   · rw [← Tensor.getElem_eq_get, Tensor.getElem_zero]
   · rfl
 
-/-- `finvecEquiv` of a vector reads its entries.
+/-- `linearEquivFun` of a vector reads its entries.
 Proof: routine (unfold). -/
-theorem finvecEquiv_get (x : ℝ^[k]) (j : Fin k) : Tensor.finvecEquiv (K := ℝ) x j = x.get j := by
-  simp [Tensor.finvecEquiv, Tensor.getElem_eq_get]
-  rfl
+theorem linearEquivFun_get (x : ℝ^[k]) (j : Fin k) : Tensor.linearEquivFun (K := ℝ) x j = x.get j :=
+    by
+  simp [Tensor.linearEquivFun_apply, Tensor.getElem_eq_get]
 
 /-! ### The kernels at `ℝ` on `X` -/
 
@@ -111,7 +111,7 @@ theorem step_real (A : X → X) (vPrev v : X) (betaPrev : ℝ) :
       lanczosStepT (lift A) (WithLp.toLp 2 vPrev) (WithLp.toLp 2 v) betaPrev := by
   simp only [Impl.LinearAlgebra.Lanczos.step, lanczosStepT, lift_toLp, ← WithLp.toLp_smul,
     ← WithLp.toLp_sub, inner_toLp, norm_toLp, innerNorm_eq_norm₂, CG.axpy_eq_add_smul', neg_smul,
-    ← sub_eq_add_neg, req_real]
+    ← sub_eq_add_neg, isTiny_real]
   by_cases hb : norm₂ ℝ (A v - betaPrev • vPrev - inner ℝ v (A v - betaPrev • vPrev) • v) = 0
   · simp only [hb, decide_true, ↓reduceIte]
   · simp only [hb, decide_false, Bool.false_eq_true, ↓reduceIte]
@@ -304,9 +304,9 @@ theorem lanczos_eq_arnoldi (A : X →ₗ[ℝ] X) (hA : ∀ u v, inner ℝ (A u) 
     (a : SciLean.LinearAlgebra.Arnoldi ℝ X k)
     (ha : Impl.LinearAlgebra.arnoldi (K := ℝ) A b k = a) :
     l.steps = a.steps ∧ l.basis = a.basis ∧
-      (∀ j : Fin k, Tensor.finvecEquiv (K := ℝ) l.alpha j =
+      (∀ j : Fin k, Tensor.linearEquivFun (K := ℝ) l.alpha j =
         Tensor.matrixEquiv (K := ℝ) a.h j.castSucc j) ∧
-      (∀ j : Fin k, Tensor.finvecEquiv (K := ℝ) l.beta j =
+      (∀ j : Fin k, Tensor.linearEquivFun (K := ℝ) l.beta j =
         Tensor.matrixEquiv (K := ℝ) a.h j.succ j) ∧
       (∀ i j : Fin k, Tensor.matrixEquiv (K := ℝ) a.h i.castSucc j =
         Tensor.matrixEquiv (K := ℝ) a.h j.castSucc i) ∧
@@ -332,8 +332,8 @@ theorem lanczos_eq_arnoldi (A : X →ₗ[ℝ] X) (hA : ∀ u v, inner ℝ (A u) 
     have e2 := hv2 ⟨j, hj⟩
     rw [hb] at e1
     exact WithLp.toLp_injective 2 (e1.trans e2.symm)
-  · rw [Lanczos.finvecEquiv_get, hα' j, hα j, hH]
-  · rw [Lanczos.finvecEquiv_get, hβ' j, hβ j, hH]
+  · rw [Lanczos.linearEquivFun_get, hα' j, hα j, hH]
+  · rw [Lanczos.linearEquivFun_get, hβ' j, hβ j, hH]
   · rw [hH, hH, hsym i j]
   · rw [hH, htri i j hij]
 

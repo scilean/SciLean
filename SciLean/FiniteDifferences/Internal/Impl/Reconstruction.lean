@@ -74,7 +74,6 @@ For `n = 0` every value is `0`. The loop is total for every `n`.
 namespace SciLean.Impl.FinDiff
 
 open NumLean SciLean.FinDiff
-open SciLean.Impl.LinearAlgebra (rle)
 
 variable {R : Type} {Rs : Type} [RealModelOps R Rs]
 
@@ -94,7 +93,7 @@ call of `pow` for the defaults. -/
 /-- ENO2 at the right interface of the centre cell `v2`: `(3 v2 - v1) / 2` from the cells
 `(v1, v2)` if `|v2 - v1| ≤ |v3 - v2|` (ties go left), else `(v2 + v3) / 2`. -/
 @[inline] def eno2Window (v1 v2 v3 : R) : R :=
-  if rle (ROps.abs (v2 - v1)) (ROps.abs (v3 - v2)) then (3 * v2 - v1) / 2 else (v2 + v3) / 2
+  if ROps.abs (v2 - v1) ≤ ROps.abs (v3 - v2) then (3 * v2 - v1) / 2 else (v2 + v3) / 2
 
 /-- ENO3 at the right interface of the centre cell `v2`: the three-cell stencil grown from the
 ENO2 choice by the smaller `|Δ²|` (ties go left), with the three-cell coefficients of its
@@ -105,11 +104,11 @@ is `d_{3-s} - d_{2-s}`. -/
   let d1 : R := v2 - v1
   let d2 : R := v3 - v2
   let d3 : R := v4 - v3
-  if rle (ROps.abs d1) (ROps.abs d2) then
-    if rle (ROps.abs (d1 - d0)) (ROps.abs (d2 - d1)) then (2 * v0 - 7 * v1 + 11 * v2) / 6
+  if ROps.abs d1 ≤ ROps.abs d2 then
+    if ROps.abs (d1 - d0) ≤ ROps.abs (d2 - d1) then (2 * v0 - 7 * v1 + 11 * v2) / 6
     else (-v1 + 5 * v2 + 2 * v3) / 6
   else
-    if rle (ROps.abs (d2 - d1)) (ROps.abs (d3 - d2)) then (-v1 + 5 * v2 + 2 * v3) / 6
+    if ROps.abs (d2 - d1) ≤ ROps.abs (d3 - d2) then (-v1 + 5 * v2 + 2 * v3) / 6
     else (2 * v2 + 5 * v3 - v4) / 6
 
 /-- The normalized combination `(α₀ q₀ + α₁ q₁ + α₂ q₂) / (α₀ + α₁ + α₂)` of three substencil

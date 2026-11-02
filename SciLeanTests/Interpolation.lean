@@ -6,7 +6,7 @@ import SciLeanTests.Check
 /-!
 # Interpolation tests
 
-`Interp.chebyshevNodes` (through `Impl.Interp.chebyshevNodes` and the GAP(N17) cosine `rcosPi`) at
+`Interp.chebyshevNodes` (through `Impl.Interp.chebyshevNodes`) at
 `Float`, against NumPy `(a + b) / 2 - (b - a) / 2 * cos((2 k + 1) π / (2 n))`
 (`reference/plan_values.py`), to `1e-15`; the nodes increase and `n = 0`, `n = 1` are the empty
 tensor and the midpoint.
@@ -568,7 +568,7 @@ def SciLeanTests.Interp.runChebyshev : IO Unit := do
   expectNear "chebyshevNodes 1 2 6" one[(0 : Fin 1)] 4 1e-15
   -- n = 0: the empty tensor
   let none : Float^[0] := Interp.chebyshevNodes 0 0.0 1.0
-  expect "chebyshevNodes 0" (decide (none.size = 0))
+  expect "chebyshevNodes 0" (decide (ArrayType.size none.data = 0))
 
 /-- The grid data of the 2D tests. -/
 def SciLeanTests.Interp.g2 (x y : Float) : Float^[3] :=

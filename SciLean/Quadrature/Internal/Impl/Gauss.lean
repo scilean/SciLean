@@ -45,19 +45,19 @@ namespace Rule
 
 /-- The a posteriori check of `gaussLegendre` for the node `j` of `nodes`: `-1 < xⱼ - δ`,
 `xⱼ + δ < 1`, `Pₙ(xⱼ - δ) Pₙ(xⱼ + δ) < 0` and `0 < (1 - xⱼ²) P'ₙ(xⱼ)²`, and for `j + 1 < n` also
-`xⱼ + δ < xⱼ₊₁ - δ`. All comparisons are strict, through `rlt`. -/
+`xⱼ + δ < xⱼ₊₁ - δ`. All comparisons are strict. -/
 def gaussLegendreCheckNode (n : ℕ) (δ : R) (nodes : R^[n]) (j : ℕ) (hj : j < n) : Bool :=
   let x : R := nodes.get ⟨j, hj⟩
   let d : R := (legendreEval n x).2
-  rlt (-1) (x - δ) && rlt (x + δ) 1 &&
-    rlt ((legendreEval n (x - δ)).1 * (legendreEval n (x + δ)).1) 0 &&
-    rlt 0 ((1 - x * x) * (d * d)) &&
-    (if h : j + 1 < n then rlt (x + δ) (nodes.get ⟨j + 1, h⟩ - δ) else true)
+  decide (-1 < x - δ) && decide (x + δ < 1) &&
+    decide ((legendreEval n (x - δ)).1 * (legendreEval n (x + δ)).1 < 0) &&
+    decide (0 < (1 - x * x) * (d * d)) &&
+    (if h : j + 1 < n then decide (x + δ < nodes.get ⟨j + 1, h⟩ - δ) else true)
 
 /-- The a posteriori check of `gaussLegendre`: `0 < δ` and `gaussLegendreCheckNode` for every
 node `j < n`. -/
 def gaussLegendreCheck (n : ℕ) (δ : R) (nodes : R^[n]) : Bool :=
-  rlt 0 δ && Nat.all n (gaussLegendreCheckNode n δ nodes)
+  decide (0 < δ) && Nat.all n (gaussLegendreCheckNode n δ nodes)
 
 /-- `n`-point Gauss–Legendre rule with an a posteriori check of tolerance `δ`. Implements
 `Quad.Rule.gaussLegendre`; its docstring is the contract.
@@ -89,8 +89,7 @@ def gaussLegendre (n : ℕ) (δ : R) : Quad.CertifiedRule R n :=
 /-- The classical G7K15 pair (QUADPACK `qk15`), tabulated. The Kronrod nodes `±xgk₀, …, ±xgk₆, 0`
 and weights are in increasing order of node (15 entries); the Gauss nodes are the odd-indexed
 Kronrod nodes (so the two coincide exactly), with the 7 Gauss weights. The constants have at most
-17 significant digits, so that they are the nearest `Float` to the exact values and hoisted as
-literals (GAP(N4): a generic literal goes through `RatCast`). -/
+17 significant digits, so that they are the nearest `Float` to the exact values. -/
 def gaussKronrod7 : Quad.Rule R 7 × Quad.Rule R 15 :=
   letI : Inhabited R := ⟨0⟩
   let xk : R^[15] := ⊞[-0.9914553711208126, -0.9491079123427585, -0.8648644233597691,

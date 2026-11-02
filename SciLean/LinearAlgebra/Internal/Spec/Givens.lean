@@ -49,12 +49,12 @@ theorem rotation_of_radius (a b r : ℝ) (hr : 0 < r) (h : r ^ 2 = a ^ 2 + b ^ 2
 /-- `givens a b` at `ℝ` is a rotation that maps `(a, b)` to `(√(a² + b²), 0)`.
 Proof: routine (`m = max |a| |b|`; if `m = 0` then `a = b = 0`; otherwise `r = √(a² + b²) > 0`
 by `scaled_radius`, and `rotation_of_radius`). -/
-theorem givens_spec (a b : ℝ) :
-    (givens a b).1 ^ 2 + (givens a b).2 ^ 2 = 1 ∧
-      (givens a b).1 * a + (givens a b).2 * b = Real.sqrt (a ^ 2 + b ^ 2) ∧
-      -(givens a b).2 * a + (givens a b).1 * b = 0 := by
+theorem givens_spec (s a b : ℝ) :
+    (givens s a b).1 ^ 2 + (givens s a b).2 ^ 2 = 1 ∧
+      (givens s a b).1 * a + (givens s a b).2 * b = Real.sqrt (a ^ 2 + b ^ 2) ∧
+      -(givens s a b).2 * a + (givens s a b).1 * b = 0 := by
   unfold givens
-  simp only [rmax_real, rabs_real, req_real]
+  simp only [max_real, abs_real, isTiny_real]
   by_cases hm : max |a| |b| = 0
   · have ha : a = 0 := abs_nonpos_iff.mp (hm ▸ le_max_left _ _)
     have hb : b = 0 := abs_nonpos_iff.mp (hm ▸ le_max_right _ _)
@@ -91,12 +91,12 @@ theorem abs_div_mul_abs_div (a m : ℝ) : |a| / m * (|a| / m) = a / m * (a / m) 
 that `givens_spec` (and the Theory `givensT`) apply to it.
 Proof: routine (unfold; `RCOps.cabs_real`, `divReal_real`, `abs_div_mul_abs_div`; cases `m = 0`,
 `a = 0`, `a < 0`, `0 ≤ a`). -/
-theorem givensK_real (a b : ℝ) : givensK (K := ℝ) a b = givens a b := by
+theorem givensK_real (s a b : ℝ) : givensK (K := ℝ) s a b = givens s a b := by
   unfold givensK givens
   have hre : ∀ x : ℝ, (RCOps.re x : ℝ) = x := fun _ => rfl
   have hstar : ∀ x : ℝ, (star x : ℝ) = x := fun _ => rfl
   have hsmul : ∀ s x : ℝ, (s • x : ℝ) = s * x := fun _ _ => rfl
-  simp only [RCOps.cabs_real, rmax_real, rabs_real, req_real, rlt_real, divReal_real, hre, hstar,
+  simp only [RCOps.cabs_real, max_real, abs_real, req_real, isTiny_real, divReal_real, hre, hstar,
     hsmul, abs_div_mul_abs_div]
   by_cases hm : max |a| |b| = 0
   · simp [hm]

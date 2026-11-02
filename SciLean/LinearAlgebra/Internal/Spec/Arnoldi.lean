@@ -24,7 +24,7 @@ mirror: the basis `Vector X (k + 1)` through `basisV` (entry `i` for `i ≤ k`, 
 `basisL_set`, `hV_set`). Every kernel at `ℝ` is its mirror, with no hypothesis on the data:
 
 * `mgs_real`: the `for_all_fast` Gram–Schmidt loop is the fold of `mgsStepT` over
-  `List.range (j + 1)` (`LU.forAllIn'_rco_mprod`, `LU.forAllIn'_rco_result`); the coefficient
+  `List.range (j + 1)` (`forAllIn'_rco_mprod`, `forAllIn'_rco_result`); the coefficient
   `inner ℝ v w` of `X` is that of `WithLp 2 X` (`L2.inner_toLp`) and the update
   `axpy (-hᵢⱼ) vᵢ w` is `w - hᵢⱼ • vᵢ` (`L2.toLp_axpy`);
 * `step_real` (`L2.innerNorm_eq_norm₂`, `L2.norm_toLp`, `make_real`, `req_real`, `by_cases` on the
@@ -188,7 +188,7 @@ theorem basisL_get {n : ℕ} (basis : Vector X n) (i : ℕ) (hi : i < n) :
 
 /-- The Gram–Schmidt loop `mgs` at `ℝ` on `X` is `mgsT` on `WithLp 2 X`, for every basis, `w` and
 storage: `w` through `toLp`, the storage through `hV`.
-Proof: routine (`LU.forAllIn'_rco_mprod`, `LU.forAllIn'_rco_result` with the invariant: the state
+Proof: routine (`forAllIn'_rco_mprod`, `forAllIn'_rco_result` with the invariant: the state
 read through `toLp` and `hV` is the fold of `mgsStepT` over `List.range i`; `inner_toLp`,
 `toLp_axpy`, `hV_set`). -/
 theorem mgs_real (j : ℕ) (hj : j < k) (basis : Vector X (k + 1)) (w : X)
@@ -198,8 +198,8 @@ theorem mgs_real (j : ℕ) (hj : j < k) (basis : Vector X (k + 1)) (w : X)
       mgsT j (basisL basis) (WithLp.toLp 2 w) (hV h) := by
   unfold Impl.LinearAlgebra.Arnoldi.mgs mgsT
   simp only [Id.run]
-  rw [LU.forAllIn'_rco_mprod]
-  refine LU.forAllIn'_rco_result 0 (j + 1) (Nat.zero_le _) _ _
+  rw [forAllIn'_rco_mprod]
+  refine forAllIn'_rco_result 0 (j + 1) (Nat.zero_le _) _ _
     (fun i (s : MProd X (Vector ℝ ((k + 1) * k))) =>
       (WithLp.toLp 2 s.fst, hV s.snd) =
         (List.range i).foldl (mgsStepT j (basisL basis)) (WithLp.toLp 2 w, hV h))
@@ -226,7 +226,7 @@ theorem step_real (A : X → X) (j : ℕ) (hj : j < k) (basis : Vector X (k + 1)
   have hm := mgs_real j hj basis (A basis[j]) h
   unfold Impl.LinearAlgebra.Arnoldi.step stepT
   rw [hv, lift_toLp, ← hm]
-  simp only [innerNorm_eq_norm₂, norm_toLp, make_real, req_real]
+  simp only [innerNorm_eq_norm₂, norm_toLp, make_real, isTiny_real]
   by_cases hb : norm₂ ℝ (Impl.LinearAlgebra.Arnoldi.mgs (K := ℝ) j hj basis (A basis[j]) h).1 = 0
   · simp only [hb, decide_true, ↓reduceIte]
     rw [hV_set]

@@ -32,7 +32,7 @@ result). Nothing is allocated per call but what `f` allocates; the contents of t
 entry do not matter. There is no loop over the entries: the shifted point is
 `axpy (oₗ h) v (copyInto x xs)`, and the accumulator starts from the first term, `wₗ • copyInto
 term dst`, then adds `axpy wₗ term acc` (never `0 • dst`, which would turn a `NaN` in `dst` into
-`NaN`, `GAP(N20)`), and is scaled by `1 / h ^ s.derivative` at the end.
+`NaN`), and is scaled by `1 / h ^ s.derivative` at the end.
 -/
 
 @[expose] public section
@@ -40,15 +40,10 @@ term dst`, then adds `axpy wₗ term acc` (never `0 • dst`, which would turn a
 namespace SciLean.Impl.FinDiff.Derivatives
 
 open NumLean
-open SciLean.Impl.LinearAlgebra (rle)
 
 variable {R : Type} {Rs : Type} [RealModelOps R Rs]
 variable {X : Type} [AddGroupOps X] [SMul R X] [Axpy R X]
 variable {Y : Type} [AddGroupOps Y] [SMul R Y] [Axpy R Y]
-
-/-- The copy by value `copyInto x _ = x`, lawful by `rfl`: the pure `jvp` runs `jvpInPlace` with
-it, so it needs no `CopyInto` (as `Impl.ODE.copyByValue`; the area does not import ODE). -/
-@[instance_reducible] def copyByValue {Z : Type} : CopyInto Z := ⟨fun x _ => x⟩
 
 /-- The step of `jvp`: `h` for `step = some h`, otherwise
 `machinePrec ^ (1 / (s.order + 1)) * (1 + nx) / nv` with `nx = ‖x‖` and `nv = ‖v‖`. -/
@@ -56,7 +51,7 @@ def jvpStep {k : ℕ} (s : SciLean.FinDiff.Stencil R k) (step : Option R) (nx nv
   match step with
   | some h => h
   | none =>
-    ROps.pow (RCOps.machinePrec (R := R) (K := R)) (1 / ((s.order + 1 : ℕ) : R)) * (1 + nx) / nv
+    ROps.pow (ROps.machinePrec (R := R)) (1 / ((s.order + 1 : ℕ) : R)) * (1 + nx) / nv
 
 /-- The shifted point `x + c v`, written into the buffer `xs`: `axpy c v (copyInto x xs)`. -/
 @[inline] def jvpShift [CopyInto X] (x v xs : X) (c : R) : X :=
@@ -99,7 +94,7 @@ def jvpInPlace [RNorm X R] [CopyInto X] [CopyInto Y] {k : ℕ} (f : X → Y → 
     (fxb w dst : Y) (s : SciLean.FinDiff.Stencil R k) (step : Option R) (fx : Option Y) :
     Y :=
   let nv : R := RNorm.rnorm v
-  if rle nv 0 || decide (k = 0) then 0
+  if decide (nv ≤ 0) || decide (k = 0) then 0
   else
     let h : R := jvpStep s step (RNorm.rnorm x) nv
     let (_, _, acc) := jvpTerms f x v s (jvpFx f x s fxb fx) h xs w dst
@@ -109,8 +104,8 @@ def jvpInPlace [RNorm X R] [CopyInto X] [CopyInto Y] {k : ℕ} (f : X → Y → 
 in-place function that ignores its buffer, with the copy by value and throwaway buffers. -/
 def jvp [RNorm X R] {k : ℕ} (f : X → Y) (x v : X) (s : SciLean.FinDiff.Stencil R k)
     (step : Option R) (fx : Option Y) : Y :=
-  letI : CopyInto X := copyByValue
-  letI : CopyInto Y := copyByValue
+  letI : CopyInto X := CopyInto.byValue X
+  letI : CopyInto Y := CopyInto.byValue Y
   jvpInPlace (fun y _ => f y) x v x 0 0 0 s step fx
 
 end SciLean.Impl.FinDiff.Derivatives

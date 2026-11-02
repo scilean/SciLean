@@ -35,7 +35,7 @@ instance : LawfulRoundingNatCast Float where
   natCast_error_le {n} h := by
     have e : (n : Float) = OfScientific.ofScientific n false 0 := rfl
     rw [e] at h ⊢
-    have := NumLean.Float.ofScientific_error_le (m := n) (s := false) (e := 0) h
+    have := NumLean.Float64.ofScientific_error_le (m := n) (s := false) (e := 0) h
     simp only [scientificValue] at this
     simpa using this
 

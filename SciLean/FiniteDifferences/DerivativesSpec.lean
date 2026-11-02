@@ -191,7 +191,7 @@ theorem hessian_symm [DecidableEq I] (f : ℝ^[I] → ℝ) (x : ℝ^[I]) (step :
 For `f : X → Y` between vector spaces `X`, `Y` in the level `Lawful` of `SciLean/Basic.lean`
 (`[AddCommGroup _] [Module ℝ _] [Axpy ℝ _] [LawfulAxpy ℝ _]`; `ℝ^[I]`, the products and `ℝ^[I, J]`
 are instances; the section `Jvp`), `[RNorm X ℝ]` the library's norm of `X` (`‖·‖` below) and, for
-`jvpInPlace`, `[CopyInto _] [LawfulCopyInto _]` (the nested section `CopyInto`). The statements with
+`jvpInPlace`, `[CopyInto _]` (the nested section `CopyInto`). The statements with
 a limit (`JvpNormed`) add `[NormedAddCommGroup _] [NormedSpace ℝ _]`, the topology. The laws of
 `rnorm` are hypotheses: `hz : ‖0‖ = 0` and definiteness `hdef : ‖v‖ ≤ 0 → v = 0`. -/
 
@@ -246,7 +246,7 @@ theorem jvp_zero (hz : RNorm.rnorm (0 : X) = 0) {k : ℕ} (f : X → Y) (x : X) 
 
 section CopyInto
 
-variable [CopyInto X] [LawfulCopyInto X] [CopyInto Y] [LawfulCopyInto Y]
+variable [CopyInto X] [CopyInto Y]
 
 /-- The in-place JVP is the pure one: if the in-place `f y b` is `fp y` for every buffer `b`
 (it computes `fp y` into `b`), then `jvpInPlace f` with any buffers is `jvp fp`.
