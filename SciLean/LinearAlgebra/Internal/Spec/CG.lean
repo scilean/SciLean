@@ -75,24 +75,25 @@ Proof: routine (induction on the fuel; the Theory side read on `X` by `lift_toLp
 `innerNorm_eq_norm₂`, `re_real`, `axpy_eq_add_smul'`; `by_cases` on the three tests
 and on `fuel = 0`). -/
 theorem loop_real (A M : X → X) (thr : ℝ) :
-    ∀ (fuel its : ℕ) (x r z p q : X) (rho : ℝ),
+    ∀ (fuel its : ℕ) (x r z p q : X) (rho rn curv : ℝ),
       (WithLp.toLp 2 (Impl.LinearAlgebra.CG.loop (K := ℝ) (fun x _ => A x) (fun r _ => M r) thr
-            fuel its x r z p q rho).1,
+            fuel its x r z p q rho rn curv).1,
           (Impl.LinearAlgebra.CG.loop (K := ℝ) (fun x _ => A x) (fun r _ => M r) thr fuel its x r
-            z p q rho).2.2.1,
+            z p q rho rn curv).2.2.1,
           (Impl.LinearAlgebra.CG.loop (K := ℝ) (fun x _ => A x) (fun r _ => M r) thr fuel its x r
-            z p q rho).2.2.2) =
+            z p q rho rn curv).2.2.2) =
         ((cgLoopT (lift A) (lift M) thr fuel its (WithLp.toLp 2 x) (WithLp.toLp 2 r)
             (WithLp.toLp 2 p) rho).1,
           statusOf (cgLoopT (lift A) (lift M) thr fuel its (WithLp.toLp 2 x) (WithLp.toLp 2 r)
             (WithLp.toLp 2 p) rho).2.1,
           (cgLoopT (lift A) (lift M) thr fuel its (WithLp.toLp 2 x) (WithLp.toLp 2 r)
             (WithLp.toLp 2 p) rho).2.2)
-  | 0, its, x, r, z, p, q, rho => rfl
-  | fuel + 1, its, x, r, z, p, q, rho => by
+  | 0, its, x, r, z, p, q, rho, rn, curv => rfl
+  | fuel + 1, its, x, r, z, p, q, rho, rn, curv => by
     unfold Impl.LinearAlgebra.CG.loop cgLoopT
     simp only [lift_toLp, inner_toLp, ← WithLp.toLp_smul, ← WithLp.toLp_add, ← WithLp.toLp_sub,
-      norm_toLp, re_real, machineEps_real, zero_mul, Impl.LinearAlgebra.CG.converged, innerNorm_eq_norm₂, axpy_eq_add_smul', neg_smul,
+      norm_toLp, re_real, machineEps_real, zero_mul,
+      Impl.LinearAlgebra.CG.converged, innerNorm_eq_norm₂, axpy_eq_add_smul', neg_smul,
       ← sub_eq_add_neg]
     by_cases hd : inner ℝ p (A p) ≤ 0
     · simp only [hd, ↓reduceIte, statusOf]
@@ -107,7 +108,7 @@ theorem loop_real (A M : X → X) (thr : ℝ) :
               (M (r - (rho / inner ℝ p (A p)) • A p)) ≤ 0
           · simp only [hr, ↓reduceIte, statusOf]
           · simp only [hr, ↓reduceIte]
-            exact loop_real A M thr fuel _ _ _ _ _ _ _
+            exact loop_real A M thr fuel _ _ _ _ _ _ _ _ _
 
 end SciLean.Spec.LinearAlgebra.CG
 
@@ -144,11 +145,11 @@ theorem cg_real (A M : X → X) (b x0 : X) (cfg : SciLean.LinearAlgebra.KrylovCo
     · simp only [hr, ↓reduceIte]
       have h := CG.loop_real A M (max (cfg.rtol * norm₂ ℝ b) cfg.atol)
         cfg.maxIter 0 x0 (b - A x0) (M (b - A x0)) (M (b - A x0)) (A x0)
-        (inner ℝ (b - A x0) (M (b - A x0)))
+        (inner ℝ (b - A x0) (M (b - A x0))) (norm₂ ℝ (b - A x0)) 0
       generalize Impl.LinearAlgebra.CG.loop (K := ℝ) (fun x _ => A x) (fun r _ => M r)
         (max (cfg.rtol * norm₂ ℝ b) cfg.atol) cfg.maxIter 0 x0
         (b - A x0) (M (b - A x0)) (M (b - A x0)) (A x0)
-        (inner ℝ (b - A x0) (M (b - A x0))) = a at h ⊢
+        (inner ℝ (b - A x0) (M (b - A x0))) (norm₂ ℝ (b - A x0)) 0 = a at h ⊢
       generalize cgLoopT (lift A) (lift M) (max (cfg.rtol * norm₂ ℝ b) cfg.atol)
         cfg.maxIter 0 (WithLp.toLp 2 x0) (WithLp.toLp 2 (b - A x0))
         (WithLp.toLp 2 (M (b - A x0))) (inner ℝ (b - A x0) (M (b - A x0))) = t at h ⊢

@@ -77,6 +77,20 @@ def testKrylov : IO Unit := do
   expect "gmres lucky breakdown" (g.iterations == 2 && g.status == .converged)
     s!"{g.iterations} {repr g.status}"
 
+def testCG : IO Unit := do
+  -- `A = diag(1, -1)` and `b = (1 + eps, 1)`: `δ₀ = 4.4e-16` against `‖p‖ ‖q‖ = 2`, so `α` would be
+  -- `4.5e15`
+  let flip (v : Float^[2]) : Float^[2] := ⊞[v[(0 : Fin 2)], -v[(1 : Fin 2)]]
+  let b : Float^[2] := ⊞[1 + 2.220446049250313e-16, 1]
+  let cfg : KrylovConfig Float := { rtol := 0, atol := 0, maxIter := 5 }
+  let d := cg (K := Float) flip b 0 cfg
+  expect "cg tiny δ" (d.status == .breakdown && d.iterations == 1)
+    s!"{repr d.status} {d.iterations}"
+  -- the same with `M = diag(1, -1)` and `A = 1`: `ρ₀ = 4.4e-16` against `‖r‖ ‖z‖ = 2`
+  let p := cg (K := Float) (fun v => v) b 0 cfg flip
+  expect "cg tiny ρ₀" (p.status == .breakdown && p.iterations == 0)
+    s!"{repr p.status} {p.iterations}"
+
 def testRoots : IO Unit := do
   -- `f' (π) = -sin π = -1.2e-16` with `f (π) = -3`: the step would be `2.4e16`
   let x0 : Float := 3.141592653589793
@@ -91,6 +105,7 @@ def run : IO Unit := do
   testLeastSquares
   testEigen
   testKrylov
+  testCG
   testRoots
 
 end SciLeanTests.NearSingular

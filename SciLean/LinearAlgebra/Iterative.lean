@@ -66,8 +66,8 @@ recurrence's residual, checked for `x0` and after every step. Status `converged`
 the solver owns the buffers `x` (from `x0`), `r`, `z`, `p`, `q`; memory `O(n)`. Cost per
 iteration: one `A`, one `M` and `O(n)`. The scalar `K` of the inner product is not determined by
 `X`: name it at the call, `cg (K := Float) …`. -/
--- The breakdown tests are relative to `machinePrec`:
--- `re δ ≤ machinePrec · ‖p‖ ‖q‖` and `re ρ ≤ machinePrec · ‖r‖ ‖z‖` (for `ρ₀` and `ρ'`).
+-- The breakdown tests are relative to `machinePrec`, with `‖p‖ ‖q‖` and `‖r‖ ‖z‖` at the first
+-- iteration and `ρ₀`, and the previous Rayleigh quotients afterwards (`Internal/Impl/CG.lean`).
 def cgInPlace [SMul K X] (A : X → X → X) (b x0 : X) (cfg : KrylovConfig R)
     (M : X → X → X := fun r _ => r) : Result R X :=
   Impl.LinearAlgebra.cgInPlace (K := K) A b x0 cfg M
