@@ -1,7 +1,7 @@
 module
 
 public import Mathlib.Analysis.Calculus.FDeriv.Basic
-public import Mathlib.Topology.Algebra.Module.Equiv
+public import Mathlib.Topology.Algebra.Module.Equiv.Basic
 
 /-!
 # Inexact Newton methods: the condition and the local convergence theorem

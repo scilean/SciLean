@@ -275,7 +275,7 @@ lake exe scileantests     # run-time tests
 lake exe scileanbench     # benchmarks
 ```
 
-Toolchain `leanprover/lean4:v4.34.1`, Mathlib `v4.34.1`. The executables link NumLean's native
+Toolchain `leanprover/lean4:v4.35.0`, Mathlib `v4.35.0`. The executables link NumLean's native
 library (`.lake/packages/NumLean/.lake/build/lib/libNumLeanNative.so`).
 
 ## Documentation and CI

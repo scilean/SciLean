@@ -1,5 +1,6 @@
 module
 
+public import Mathlib.Analysis.Calculus.Deriv.Comp
 public import Mathlib.Analysis.Calculus.Gradient.Basic
 public import Mathlib.Analysis.Convex.Function
 public import Mathlib.Analysis.InnerProductSpace.Basic
@@ -43,7 +44,7 @@ theorem hasDerivAt_line (f : E → ℝ) (hdiff : Differentiable ℝ f) (x v : E)
   have hl : HasDerivAt (fun t : ℝ => x + t • v) v t := by
     simpa using ((hasDerivAt_id t).smul_const v).const_add x
   have hf := ((hdiff (x + t • v)).hasGradientAt).hasFDerivAt
-  have := hf.comp_hasDerivAt t hl
+  have := HasFDerivAt.comp_hasDerivAt t hf hl
   simpa [Function.comp_def, InnerProductSpace.toDual_apply_apply] using this
 
 end Gradient

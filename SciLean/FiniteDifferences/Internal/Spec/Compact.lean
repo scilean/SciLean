@@ -152,9 +152,6 @@ theorem Compact.Closure.first3_rhs_applyAt (f : ℝ → ℝ) (x h : ℝ) (_hh : 
   show Impl.FinDiff.Stencil.applyAt _ f x h = _
   rw [Stencil.applyAt_eq]
   simp [Fin.sum_univ_four]
-  try field_simp
-  try simp only [← sub_eq_add_neg]
-  try ring
 
 /-- The closed form of the right side of `Closure.second3`.
 Proof: routine. -/
@@ -166,7 +163,6 @@ theorem Compact.Closure.second3_rhs_applyAt (f : ℝ → ℝ) (x h : ℝ) (hh : 
   simp [Fin.sum_univ_four]
   try field_simp
   try simp only [← sub_eq_add_neg]
-  try ring
 
 /-! ### Exactness on polynomials -/
 
