@@ -13,10 +13,16 @@ public import Mathlib.Analysis.Convex.Function
 public import Mathlib.Analysis.InnerProductSpace.Basic
 
 /-!
-# Optimization: specification
+# Optimization: guarantees
 
-What the functions of `SciLean.Optimization.Basic` compute and what they guarantee.
-Each statement delegates to `Optimization/Internal/Spec` or `Optimization/Internal/Theory`.
+What the functions of `SciLean.Optimization.Basic` are proved to do.
+
+* **What a result means:** `minimize_converged`, `minimizeBFGS_converged`, `minimize_f`,
+  `minimizeBFGS_f`.
+* **Progress:** `minimize_antitone`, `minimizeBFGS_antitone`.
+* **The steps taken:** `minimize_gradientDescent_fixed_eq`, `minimizeNewton_step`.
+* **Convergence rate:** `gdStep_rate`.
+* **One variable:** `goldenSection_error_le`, `minimize1D_converged`.
 -/
 
 @[expose] public section
@@ -29,24 +35,16 @@ variable {R : Type} {Rs : Type} [RealModelOps R Rs]
 
 variable {I : Type} {nI : ℕ} [IndexType I nI]
 
-/-! ## Specification
+/-! ## How to read the statements
 
-All statements are at `R := ℝ`. The statements about `minimize` are at a general point type `X`,
-in the level `Lawful` of `SciLean/Basic.lean` (`[AddCommGroup X] [Module ℝ X] [Axpy ℝ X]
-[LawfulAxpy ℝ X]`), with `[Inner ℝ X] [RNorm X ℝ]` in the nested section `Minimize` (NumLean's
-bridge supplies the mixins of `minimize`), the oracle `fg : X → ℝ × X`, `(fg x).2` the gradient for
-`Inner ℝ X`, and the norm `norm₂ ℝ x = √⟪x, x⟫` of the Hilbert norm (never `‖·‖`: the Mathlib norm
-of a product is the max norm). `rnorm` of the stopping test and `norm₂` are assumed to agree, the
-instance argument `[LawfulRNormInner ℝ X]` of `minimize_converged` (`rnorm v = norm₂ ℝ v`, the
-nested section `Converged`); its instances are in `LinearAlgebra/Internal/Spec/Norm.lean`, at
-`ℝ^[I]` from `rnorm_eq_norm_tensor`, `norm₂_eq_norm`, and at a product from the components (the L2
-`instRNormProd`). The former `ℝ^[I]` statements, with Mathlib's `gradient f` and `‖·‖`, follow (see
-`SciLeanTests/OptimizationGeneral.lean`).
+All statements are at `R := ℝ`. Those about `minimize` and `gdStep_rate` hold for a general point
+type `X`, whose instance arguments follow the levels `Lawful` and `Krylov` of `SciLean/Basic.lean`.
+Those about `minimizeBFGS` and `minimizeNewton` are at `ℝ^[I]`.
 
-The rate `gdStep_rate` is at a point type `X` in the level `Krylov` (`[NormedAddCommGroup X]
-[NormedSpace ℝ X] [Inner ℝ X] [AdjointSpace ℝ X]`; the norm of `X` is only its topology), with a
-gradient oracle `g : X → X` given by its line derivatives and the norm `norm₂ ℝ`. The BFGS
-statements and `minimizeNewton_step` stay at `ℝ^[I]`. -/
+On a general `X`, gradients are taken with respect to `Inner ℝ X` and sizes are measured in
+`norm₂ ℝ x = √⟪x, x⟫`, because Mathlib's norm $‖·‖$ on a product is the max norm. For
+`minimize_converged`, the `rnorm` of the stopping test must agree with `norm₂`
+(`LawfulRNormInner ℝ X`), which it does at `ℝ^[I]`, products and `ℝ^[I, J]`. -/
 
 section Lawful
 
@@ -60,10 +58,8 @@ section Converged
 
 variable [LawfulRNormInner ℝ X]
 
-/-- A converged `minimize` with the `f`/`x` tests off has a small gradient in `norm₂ ℝ`, the
-Hilbert norm of the `Inner ℝ X` for which `(fg x).2` is the gradient, if the `rnorm` of the
-stopping test agrees with it (`LawfulRNormInner ℝ X`; it does at `ℝ^[I]`, products and `ℝ^[I, J]`). Proof: the
-stopping test. -/
+/-- If `SciLean.Optim.minimize` reports `.converged` with the `ftol` and `xtol` tests off, the
+gradient at the returned point is at most `cfg.gtol`. -/
 theorem minimize_converged (fg : X → ℝ × X)
     (x0 : X) (method : Method ℝ) (cfg : Config ℝ) (hf : cfg.ftol = 0) (hx : cfg.xtol = 0)
     (h : (minimize fg x0 method cfg).status = .converged) :
@@ -72,14 +68,14 @@ theorem minimize_converged (fg : X → ℝ × X)
 
 end Converged
 
-/-- `f` is reported at the returned point. Proof: by definition. -/
+/-- The reported `f` is the value of the function at the returned point. -/
 theorem minimize_f (fg : X → ℝ × X) (x0 : X) (method : Method ℝ) (cfg : Config ℝ) :
     (minimize fg x0 method cfg).f = (fg (minimize fg x0 method cfg).x).1 :=
     Spec.Optim.minimize_f fg x0 method cfg
 
-/-- With an Armijo line search (`backtracking`, `strongWolfe`), `f` decreases monotonically
-along the iterates, whatever the method, and the returned point is the last iterate. Proof:
-every accepted step satisfies the Armijo condition with `φ' 0 < 0`. -/
+/-- With `backtracking` or `strongWolfe`, the function value never increases along the iterates of
+`SciLean.Optim.minimize`, and the returned point is the last one. -/
+-- Proof: every accepted step satisfies the Armijo condition with `φ' 0 < 0`.
 theorem minimize_antitone (fg : X → ℝ × X) (x0 : X) (method : Method ℝ) (cfg : Config ℝ)
     (hls : method.lineSearch.Armijo) :
     ∃ xs : ℕ → X, xs 0 = x0 ∧
@@ -87,9 +83,8 @@ theorem minimize_antitone (fg : X → ℝ × X) (x0 : X) (method : Method ℝ) (
       (minimize fg x0 method cfg).x = xs (minimize fg x0 method cfg).iterations :=
     Spec.Optim.minimize_antitone fg x0 method cfg hls
 
-/-- Plain gradient descent computes the textbook recurrence: with the tolerances off, the result
-after `maxIter` iterations is `x ↦ x - α • ∇f x` applied `maxIter` times to `x0`, where
-`(fg x).2 = ∇f x`. Proof: unfold the loop. -/
+/-- Gradient descent with a fixed step computes the textbook recurrence: with all tolerances off,
+the result is $x ↦ x - α ∇f(x)$ applied `cfg.maxIter` times to `x0`, where `(fg x).2` is $∇f(x)$. -/
 theorem minimize_gradientDescent_fixed_eq (fg : X → ℝ × X) (x0 : X) (α : ℝ) (cfg : Config ℝ)
     (hg : cfg.gtol = 0) (hf : cfg.ftol = 0) (hx : cfg.xtol = 0) :
     (minimize fg x0 (.gradientDescent (.fixed α)) cfg).x =
@@ -100,23 +95,24 @@ end Minimize
 
 end Lawful
 
-/-- A converged `minimizeBFGS` with the `f`/`x` tests off has a small gradient. Proof: the stopping
-test (the former `minimize_converged` with `.bfgs ls`). -/
+/-- If `SciLean.Optim.minimizeBFGS` reports `.converged` with the `ftol` and `xtol` tests off, the
+gradient at the returned point is at most `cfg.gtol`. -/
 theorem minimizeBFGS_converged (f : ℝ^[I] → ℝ) (x0 : ℝ^[I]) (ls : LineSearch ℝ) (cfg : Config ℝ)
     (hf : cfg.ftol = 0) (hx : cfg.xtol = 0)
     (h : (minimizeBFGS (fun x => (f x, gradient f x)) x0 ls cfg).status = .converged) :
     ‖gradient f (minimizeBFGS (fun x => (f x, gradient f x)) x0 ls cfg).x‖ ≤ cfg.gtol :=
     Spec.Optim.minimizeBFGS_converged f x0 ls cfg hf hx h
 
-/-- `f` is reported at the point `minimizeBFGS` returns. Proof: by definition. -/
+/-- The reported `f` is the value of the function at the point `SciLean.Optim.minimizeBFGS`
+returns. -/
 theorem minimizeBFGS_f (fg : ℝ^[I] → ℝ × ℝ^[I]) (x0 : ℝ^[I]) (ls : LineSearch ℝ)
     (cfg : Config ℝ) :
     (minimizeBFGS fg x0 ls cfg).f = (fg (minimizeBFGS fg x0 ls cfg).x).1 :=
     Spec.Optim.minimizeBFGS_f fg x0 ls cfg
 
-/-- With an Armijo line search (`backtracking`, `strongWolfe`), `f` decreases monotonically along
-the iterates of `minimizeBFGS`, and the returned point is the last iterate. Proof: every accepted
-step satisfies the Armijo condition with `φ' 0 < 0`. -/
+/-- With `backtracking` or `strongWolfe`, the function value never increases along the iterates of
+`SciLean.Optim.minimizeBFGS`, and the returned point is the last one. -/
+-- Proof: every accepted step satisfies the Armijo condition with `φ' 0 < 0`.
 theorem minimizeBFGS_antitone (fg : ℝ^[I] → ℝ × ℝ^[I]) (x0 : ℝ^[I]) (ls : LineSearch ℝ)
     (cfg : Config ℝ) (hls : ls.Armijo) :
     ∃ xs : ℕ → ℝ^[I], xs 0 = x0 ∧
@@ -128,12 +124,14 @@ section Krylov
 
 variable {X : Type} [NormedAddCommGroup X] [NormedSpace ℝ X] [Inner ℝ X] [AdjointSpace ℝ X]
 
-/-- Sublinear rate of gradient descent `x ↦ x - α • g x` on a convex function whose gradient
-oracle `g` is `L`-Lipschitz in `norm₂ ℝ`, with step `0 < α ≤ 1/L`:
-`f (xₖ) - f z ≤ norm₂ (x₀ - z)² / (2 α k)` for any minimizer `z`. `g` is the gradient for the
-`Inner ℝ X`: the derivative of `f` along every line `t ↦ x + t • v` at `0` is `⟪g x, v⟫` (`hg`).
-Proof: descent lemma `f y ≤ f x + ⟪g x, y - x⟫ + L/2 ‖y - x‖²`, convexity, telescoping
-(Nesterov, Theorem 2.1.14), on `WithLp 2 X`. -/
+/-- The `O(1/k)` convergence rate of gradient descent on a convex function: after `k` steps of
+$x ↦ x - α g(x)$, `f (xₖ) - f z ≤ norm₂ (x₀ - z)² / (2 α k)` for any minimizer `z`.
+
+The function `f` must be convex, its gradient `g` must be `L`-Lipschitz in `norm₂ ℝ`, and the step
+must satisfy $0 < α ≤ 1/L$. `hg` says that `g` is the gradient for `Inner ℝ X`: the derivative of
+`f` along every line $t ↦ x + t v$ at $0$ is `⟪g x, v⟫`. -/
+-- Proof: descent lemma `f y ≤ f x + ⟪g x, y - x⟫ + L/2 ‖y - x‖²`, convexity, telescoping
+-- (Nesterov, Theorem 2.1.14), on `WithLp 2 X`.
 theorem gdStep_rate (f : X → ℝ) (g : X → X)
     (hg : ∀ x v, HasDerivAt (fun t : ℝ => f (x + t • v)) (inner ℝ (g x) v) 0)
     (hconv : ConvexOn ℝ Set.univ f) (L : NNReal)
@@ -146,8 +144,9 @@ end Krylov
 
 -- `αs` is existential and unused in the statement; the term proof does not mention it.
 set_option linter.unusedVariables false in
-/-- The Newton direction solves the Newton system. Proof: unfold the loop; the LU solve satisfies
-`A *ᵥ (solve A b) = b` for invertible `A`. -/
+/-- With an invertible Hessian everywhere and `.fixed 1`, every step of
+`SciLean.Optim.minimizeNewton` solves the Newton system $∇²f(x) (x' - x) = -∇f(x)$. -/
+-- Proof: unfold the loop; the LU solve satisfies `A *ᵥ (solve A b) = b` for invertible `A`.
 theorem minimizeNewton_step [DecidableEq I] (fgh : ℝ^[I] → ℝ × ℝ^[I] × ℝ^[I, I]) (x0 : ℝ^[I])
     (cfg : Config ℝ) (hinv : ∀ x, IsUnit (Tensor.matrixEquiv (K := ℝ) (fgh x).2.2)) :
     ∃ xs : ℕ → ℝ^[I], ∃ αs : ℕ → ℝ, xs 0 = x0 ∧
@@ -158,19 +157,19 @@ theorem minimizeNewton_step [DecidableEq I] (fgh : ℝ^[I] → ℝ × ℝ^[I] ×
     Spec.Optim.minimizeNewton_step fgh x0 cfg fun x =>
       (Spec.LinearAlgebra.isUnit_submatrix_fromFin_iff _).2 (hinv x)
 
-/-- Golden-section search on a strictly unimodal function: the minimizer stays in the bracket,
-which shrinks by `1/φ` per iteration, so the result is within
-`(b - a) / φ ^ iterations` of the minimizer. Proof: bracket invariant of the golden-section
-step. -/
+/-- If `f` has a single minimum `z` on $[a, b]$ (strictly unimodal), `SciLean.Optim.goldenSection`
+returns a point within `(b - a) / φ ^ iterations` of it. -/
+-- Proof: bracket invariant of the golden-section step.
 theorem goldenSection_error_le (f : ℝ → ℝ) (a b z : ℝ) (hab : a ≤ b)
     (hu : StrictUnimodalOn f a b z) (xtol rtol : ℝ) (maxIter : ℕ) :
     |(goldenSection f a b xtol rtol maxIter).x - z| ≤
       (b - a) / ((1 + Real.sqrt 5) / 2) ^ (goldenSection f a b xtol rtol maxIter).iterations :=
     Spec.Optim.goldenSection_error_le f a b z hab hu xtol rtol maxIter
 
-/-- A converged `minimize1D` on a strictly unimodal function is within the tolerance of the
-minimizer. Proof: Brent's method maintains a bracket containing the minimizer of a unimodal
-function; the stopping test bounds its width. -/
+/-- If `f` has a single minimum `z` on $[a, b]$ (strictly unimodal) and `SciLean.Optim.minimize1D`
+reports `.converged`, the returned `x` is within `xtol + rtol * |x|` of `z`. -/
+-- Proof: Brent's method maintains a bracket containing the minimizer of a unimodal function; the
+-- stopping test bounds its width.
 theorem minimize1D_converged (f : ℝ → ℝ) (a b z : ℝ) (hab : a ≤ b)
     (hu : StrictUnimodalOn f a b z) (xtol rtol : ℝ) (maxIter : ℕ)
     (h : (minimize1D f a b xtol rtol maxIter).status = .converged) :
