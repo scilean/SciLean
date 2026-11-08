@@ -39,7 +39,7 @@ The pilot, which set the style: `SciLean/Optimization.lean` and `SciLean/Optimiz
 
 `SciLean/Quadrature.lean` and `SciLean/Quadrature/`.
 
-## Phase 5: Linear algebra
+## Phase 5: Linear algebra [done]
 
 `SciLean/LinearAlgebra.lean` and `SciLean/LinearAlgebra/`.
 

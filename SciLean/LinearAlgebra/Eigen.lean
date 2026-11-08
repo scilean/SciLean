@@ -7,13 +7,16 @@ public import SciLean.LinearAlgebra.Internal.Impl.Schur
 public import SciLean.LinearAlgebra.Internal.Impl.SVD
 
 /-!
-# Linear algebra: Eigen
+# Linear algebra: eigenvalues and singular values
 
-* `hessenberg`, `schur`, `Schur.eigenvalues`: Hessenberg reduction, the real Schur form by the Francis double-shift QR algorithm, and the eigenvalues as real and imaginary parts; real arithmetic only.
-* `svd`, `SVD.truncate`, `lstsqMinNorm`: the SVD by one-sided Jacobi sweeps, its truncation (Eckart-Young) and the minimum-norm least squares solution with a relative rank threshold.
+* `schur`, then `Schur.eigenvalues`: the eigenvalues of a square matrix. Start here for eigenvalues.
+* `hessenberg`: the reduction that `schur` starts with.
+* `svd`: the singular value decomposition. Start here for singular values.
+* `SVD.truncate`: the best low-rank approximation.
+* `lstsqMinNorm`: minimum-norm least squares, for any shape and rank.
 
-The statements about these functions are in `SciLean.LinearAlgebra.EigenSpec`; the bodies delegate to
-`LinearAlgebra/Internal/Impl`.
+For a large operator, see `SciLean.LinearAlgebra.lanczos` and `SciLean.LinearAlgebra.arnoldi`.
+`SciLean.LinearAlgebra.EigenSpec` states what these functions guarantee.
 -/
 
 @[expose] public section
@@ -28,105 +31,121 @@ variable {J : Type} {nJ : ℕ} [IndexType J nJ]
 
 /-! ## Hessenberg reduction, real Schur form and eigenvalues -/
 
-/-- Hessenberg reduction `A = Q H Qᵀ` by Householder similarities (LAPACK `gehrd` and `orghr`):
-for each column `j < n - 2`, the reflector `Pⱼ = householderMatrix vⱼ` acting on the rows
-`j + 1, …, n - 1` zeroes column `j` below the first subdiagonal and is applied on both sides,
-`H ← Pⱼ H Pⱼ`; then `Q = P₀ ⋯ Pₙ₋₃` is formed. `H` is upper Hessenberg (`IsUpperHessenberg`,
-`Internal/Theory/Schur.lean`) and the entries below its first subdiagonal are exactly zero. Total: a column
-that is already zero below the subdiagonal gives `Pⱼ = 1`, as in `QR.factor`. Cost `O(n³)`. -/
--- The zero-column test is
--- `‖A[j+1.., j]‖ ≤ machinePrec · ‖A‖`.
+/-- Reduces a square matrix to upper Hessenberg form, $A = Q H Qᵀ$, with Householder reflectors
+applied on both sides. Costs $O(n³)$. You usually want `schur`, which starts with this.
+
+* `A`: the matrix.
+
+Returns a `SciLean.LinearAlgebra.Hessenberg`. It cannot fail. -/
 def hessenberg (A : R^[I, I]) : Hessenberg R I :=
   Impl.LinearAlgebra.hessenberg A
 
-/-- The real Schur form `A = Q T Qᵀ` (`Schur`) by the Francis double-shift QR algorithm (LAPACK
-`hseqr`/`lahqr`, Golub–Van Loan Alg. 7.5.2). First `hessenberg A` gives `Q` and `T := H`. Then,
-on an active window of rows and columns `l, …, m` (initially all of them):
+/-- Computes the real Schur form $A = Q T Qᵀ$ of a square matrix, with the Francis double-shift QR
+algorithm (LAPACK `hseqr`). Costs $O(n³)$. Pass the result to `Schur.eigenvalues` to read the
+eigenvalues.
 
-* **Deflation test.** A subdiagonal entry `t[i+1, i]` of the current iterate *deflates* when
-  `t[i+1, i] = 0 ∨ |t[i+1, i]| ≤ cfg.tol * (|t[i, i]| + |t[i+1, i+1]|)`, with the current
-  diagonal entries; it is then set to exactly `0`. Before every step the test is applied from
-  the bottom `i = m - 1` upwards to `i = l`; at the first entry that deflates, the window becomes
-  the rows and columns `i + 1, …, m` below it. With `cfg.tol ≤ 0` only exact zeros deflate at `ℝ`,
-  where `A = Q T Qᵀ` stays exact; at `Float` the test is at least `machinePrec` relative.
-* **Blocks.** A window of size `1` is a finished `1 × 1` block; a window of size `2` is finished
-  by one rotation that splits it into two `1 × 1` blocks when its eigenvalues are real and
-  otherwise standardizes it to `[[a, b], [c, a]]` with `b c < 0` (LAPACK `lanv2`); then `m`
-  moves above the finished block and the window is reset.
-* **QR step.** Otherwise one Francis double-shift step (the shifts are the eigenvalues of the
-  trailing `2 × 2` block of the window, with an exceptional shift after every `10` steps without
-  deflation) is chased through the window. Every step is an orthogonal similarity applied to the
-  full rows and columns of `T` and accumulated into `Q`, and counts as one iteration.
+* `A`: the matrix.
+* `cfg` (`SciLean.LinearAlgebra.Config`): `cfg.maxIter` limits the QR steps (`0`: `30 * n`).
+  `cfg.tol` is the tolerance for setting a subdiagonal entry to zero. The defaults are good.
 
-The status is `converged` when every block is finished, and `maxIter` when `cfg.maxIter` steps
-(`30 * n` for `cfg.maxIter = 0`) did not finish them. Every deflation changes `T` by its deflated
-entry: with `cfg.tol > 0`, `T` is the Schur form of a nearby matrix and `A = Q T Qᵀ` holds only up
-to those entries (`schur_spec`). Reads `cfg.tol` and `cfg.maxIter` only. Cost `O(n³)`. -/
--- The deflation test is `|t[i+1, i]| ≤ max (cfg.tol, machinePrec) · (|t[i, i]| + |t[i+1, i+1]|)`.
--- The real-eigenvalue test of the `2 × 2` blocks (`lanv2`) is `δ ≥ machinePrec · scale²`, `scale` the largest
--- entry of the block.
+Returns a `SciLean.LinearAlgebra.Schur` whose `status` (`SciLean.LinearAlgebra.Status`) is:
+* `.converged`: $T$ has the block form.
+* `.maxIter`: the limit was reached. $Q$ is orthogonal and $T$ upper Hessenberg, but $T$ may not
+  have the block form, so its eigenvalues are unreliable.
+
+With `cfg.tol > 0`, $T$ is the Schur form of a nearby matrix and $A = Q T Qᵀ$ holds only
+approximately; `schur_spec` bounds the difference.
+
+```lean
+-- A rotation block and the eigenvalue 2.
+let A : Float^[3, 3] :=
+  ⊞[[0.0, -1.0, 0.0], [1.0, 0.0, 0.0], [0.0, 0.0, 2.0]]
+let s := LinearAlgebra.schur A
+(LinearAlgebra.Schur.eigenvalues s)
+-- s.status is .converged, the real parts are (0, 0, 2) and the
+-- imaginary parts are (1, -1, 0).
+```
+-/
 def schur (A : R^[I, I]) (cfg : Config R := {}) : Schur R I :=
   Impl.LinearAlgebra.schur A cfg
 
-/-- The eigenvalues read from the diagonal blocks of `s.t`, as their real parts and imaginary
-parts (LAPACK `wr` and `wi`). The blocks are read from the top: at row `i`, a `2 × 2` block on
-the rows `i, i + 1` when `i + 1 < n` and `t[i+1, i] ≠ 0`, otherwise a `1 × 1` block. A `1 × 1`
-block gives `t[i, i]` with imaginary part `0`. A `2 × 2` block `[[a, b], [c, d]]` with
-`δ = ((a - d) / 2)² + b c < 0` gives the conjugate pair `(a + d) / 2 ± i √(-δ)`, adjacent, the
-one with positive imaginary part first; with `δ ≥ 0` (not produced by `schur` at `ℝ`) the two real
-eigenvalues `(a + d) / 2 ± √δ`. For a quasi-upper-triangular `s.t` these are the eigenvalues of
-`s.t` with multiplicity (`schur_eigenvalues`); after `maxIter` they are only estimates. -/
+/-- The eigenvalues in a Schur form `s`, as a pair `(re, im)` of their real and imaginary parts.
+
+The order follows the diagonal of `s.t`, so the eigenvalues are not sorted. A complex conjugate pair
+takes two adjacent entries, with the positive imaginary part first. Each eigenvalue appears with its
+multiplicity.
+
+Check `s.status` first: unless it is `.converged`, $T$ may not have the block form and these numbers
+are unreliable. A `2 × 2` block is recognized by a subdiagonal entry that is not exactly zero. -/
 def Schur.eigenvalues (s : Schur R I) : R^[I] × R^[I] :=
   Impl.LinearAlgebra.Schur.eigenvalues s
 
 /-! ## Singular value decomposition and minimum-norm least squares -/
 
-/-- The singular value decomposition `A = U Σ Vᵀ` (`SVD`) by one-sided Jacobi (Hestenes; Demmel,
-*Applied Numerical Linear Algebra*, Alg. 5.11; LAPACK `gesvj` without its preconditioning), the
-recommendation for the review; the alternative is Golub–Kahan bidiagonalization followed by
-implicit QR on the bidiagonal (LAPACK `gesvd`), faster for large matrices but with a
-backward-error statement only. Start with `W := A` and `V := 1`; a sweep visits the column pairs
-`(i, j)`, `i < j`, in the row-cyclic order `(0, 1), (0, 2), …, (0, n-1), (1, 2), …`. For a pair,
-with `α = ‖wᵢ‖²`, `β = ‖wⱼ‖²`, `γ = wᵢᵀ wⱼ`:
+/-- Computes the singular value decomposition $A = U Σ Vᵀ$ of `A : R^[I, J]`, with one-sided Jacobi
+sweeps (LAPACK `gesvj` without its preconditioning). It is accurate but slower than
+bidiagonalization on large matrices: each sweep costs $O(m n²)$ for $m$ rows and $n$ columns.
 
-* **Stopping test.** The pair is skipped when `γ = 0 ∨ |γ| ≤ cfg.tol * √(α β)`, i.e.
-  `|wᵢᵀ wⱼ| ≤ tol ‖wᵢ‖ ‖wⱼ‖`; with `cfg.tol ≤ 0`, only exactly orthogonal pairs are skipped.
-* **Rotation.** Otherwise `ζ = (β - α) / (2 γ)`, `t = sign ζ / (|ζ| + √(1 + ζ²))` (`sign 0 = 1`),
-  `c = 1 / √(1 + t²)`, `s = c t`, and `(wᵢ, wⱼ) ← (c wᵢ - s wⱼ, s wᵢ + c wⱼ)`, the same rotation
-  of the columns `vᵢ, vⱼ` of `V`. At `ℝ` this makes `wᵢᵀ wⱼ = 0` exactly.
+* `A`: the matrix. It is meant to be tall or square, `nJ ≤ nI`; for a wide matrix, see
+  `SciLean.LinearAlgebra.SVD`.
+* `cfg` (`SciLean.LinearAlgebra.Config`): `cfg.maxIter` limits the sweeps (`0`: `30`). `cfg.tol` is
+  how orthogonal the columns of $U$ must be. The defaults are good.
 
-The status is `converged` after a sweep that rotates no pair (so every pair passes the test at
-the final `W`), and `maxIter` after `cfg.maxIter` sweeps (`30` for `cfg.maxIter = 0`) that all
-rotated; `iterations` counts the sweeps, the final rotation-free one included. Then, for every
-status, `σⱼ = ‖wⱼ‖`, the columns of `W` and `V` are permuted (stably) so that `σ` is
-**nonincreasing**, `σ₀ ≥ σ₁ ≥ ⋯ ≥ 0`, and `uⱼ = wⱼ / σⱼ` for `σⱼ > 0`, `uⱼ = 0` for `σⱼ = 0`.
-Since every rotation is exact at `ℝ`, `W = A V` with `V` orthogonal throughout, so
-`A = U Σ Vᵀ` holds for every status and every `cfg.tol`; the tolerance only bounds the loss of
-orthogonality of `U`, `|uᵢᵀ uⱼ| ≤ cfg.tol` on `converged` (`svd_spec`). Meant for `nJ ≤ nI` (see
-`SVD`). Reads `cfg.tol` and `cfg.maxIter` only. Cost `O(m n²)` per sweep. -/
--- The stopping test is `|γ| ≤ max cfg.tol (machinePrec · √nI) · √(α β)` (LAPACK `gesvj`). The zero
--- test before `uⱼ = wⱼ / σⱼ` is `σⱼ ≤ machinePrec · σ₀`.
+Returns a `SciLean.LinearAlgebra.SVD`, with the singular values in nonincreasing order. Its `status`
+(`SciLean.LinearAlgebra.Status`) is:
+* `.converged`: a sweep rotated no pair, so the columns of $U$ are orthogonal up to `cfg.tol`.
+* `.maxIter`: the limit was reached. $A = U Σ Vᵀ$ still holds, but $U$ may be less orthogonal.
+
+At `Float`, a matrix of low rank gets singular values near zero rather than exact zeros, and a value
+of at most machine precision times the largest gets a zero column in $U$.
+
+```lean
+let s := LinearAlgebra.svd (⊞[[3.0, 0.0], [0.0, 1.0]] : Float^[2, 2])
+s.sigma
+-- ⊞[3.0, 1.0]
+```
+-/
 def svd (A : R^[I, J]) (cfg : Config R := {}) : SVD R I J :=
   Impl.LinearAlgebra.svd A cfg
 
-/-- The truncation `∑_{i < k} σᵢ uᵢ vᵢᵀ` of `s` to its first `k` terms, a matrix of rank at most
-`k` (`svdTruncate`, `Internal/Theory/SVD.lean`). For a converged SVD at `cfg.tol = 0` it is a best
-approximation of `A` of rank at most `k` in the spectral norm (`SVD.truncate_isMin`). For
-`k ≥ nJ` it is `U Σ Vᵀ`. Cost `O(m n k)`. -/
+/-- Keeps the first `k` terms of a singular value decomposition: the matrix $∑ᵢ σᵢ uᵢ vᵢᵀ$ with
+$i < k$, of rank at most `k`. Costs $O(m n k)$. For a converged decomposition, this is a best
+approximation of the matrix of rank at most `k` in the spectral norm (Eckart–Young).
+
+* `s`: the decomposition.
+* `k`: how many terms to keep. `0` gives the zero matrix, and `k ≥ nJ` gives $U Σ Vᵀ$.
+
+```lean
+LinearAlgebra.SVD.truncate
+  (LinearAlgebra.svd (⊞[[3.0, 0.0], [0.0, 1.0]] : Float^[2, 2])) 1
+-- ⊞[[3.0, 0.0], [0.0, 0.0]]
+```
+-/
 def SVD.truncate (s : SVD R I J) (k : ℕ) : R^[I, J] :=
   Impl.LinearAlgebra.SVD.truncate s k
 
-/-- The minimum-norm least squares solution `x = ∑ᵢ (uᵢᵀ b / σᵢ) vᵢ` through `s := svd A cfg`
-(LAPACK `gelss`, NumPy `lstsq`), where the sum runs over the singular values kept by the rank
-test `0 < σᵢ ∧ rcond * σ₀ < σᵢ`; the others are treated as zero. With `rcond ≤ 0` every positive
-singular value is kept, and `x` is the pseudoinverse solution `A⁺ b`. Accepts every shape, rank
-deficient and wide matrices included.
-The result is a `Result` so that it carries the status of the SVD: `x`, the recomputed
-`residualNorm = ‖b - A x‖`, `status = s.status` and `iterations = s.iterations` (sweeps), and
-`matvecs = 1` (the residual). On `maxIter` the `x` is computed from the unconverged `s` and is
-not the minimizer. Cost: that of `svd A cfg`, plus `O(m n)`. -/
--- The rank test `rcond * σ₀ < σᵢ` guards the division by `σᵢ`; the threshold is at least
--- `machinePrec · max nI nJ · σ₀` (the NumPy default `rcond`).
+/-- Finds the minimum-norm `x` minimizing $‖A x - b‖$, through the SVD, as `numpy.linalg.lstsq`
+does. It accepts every shape and rank, including rank-deficient and wide matrices. Its cost is that
+of `svd`, plus $O((m + n) n)$. For a full-rank problem, `SciLean.LinearAlgebra.lstsq` is faster.
+
+* `A`: the matrix.
+* `b`: the right-hand side.
+* `rcond`: singular values at most `rcond` times the largest are treated as zero. `0` keeps every
+  positive one, which at `Float` still means above `max nI nJ` times machine precision times the
+  largest, the default of NumPy. This argument has no default.
+* `cfg` (`SciLean.LinearAlgebra.Config`): passed to `svd`.
+
+Returns a `SciLean.LinearAlgebra.Result` where `status` and `iterations` are those of `svd`,
+`residualNorm` is $‖b - A x‖$, and `matvecs` is `1`. With `.maxIter`, `x` is computed from an
+unconverged decomposition and is not the minimizer. `.breakdown` does not occur.
+
+```lean
+-- Rank 1: the second column is twice the first.
+let A : Float^[3, 2] := ⊞[[1.0, 2.0], [2.0, 4.0], [3.0, 6.0]]
+(LinearAlgebra.lstsqMinNorm A ⊞[1.0, 2.0, 3.0] 0).x
+-- ⊞[0.2, 0.4]
+```
+-/
 def lstsqMinNorm (A : R^[I, J]) (b : R^[I]) (rcond : R) (cfg : Config R := {}) :
     Result R (R^[J]) :=
   Impl.LinearAlgebra.lstsqMinNorm A b rcond cfg

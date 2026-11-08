@@ -3,22 +3,18 @@ module
 public import SciLean.Basic
 
 /-!
-# Linear algebra: shared types
+# Linear algebra: options and results
 
-The types shared by the `Impl` and `Spec` modules and re-exported by
-`SciLean.LinearAlgebra`:
+What the functions of `SciLean.LinearAlgebra` return, and their options.
 
-* factorizations: `LU`, `Cholesky`, `QR`, `Hessenberg`, `Schur`, `SVD`;
-* Krylov decompositions on a general state type `X`: `Arnoldi`, `Lanczos` and the storage-free
-  form `LanczosCoeffs`;
-* the options and results of the iterative methods: `Config`, `KrylovConfig`, `Status`, `Result`.
+* **Factorizations:** `LU`, `Cholesky`, `QR`, `Hessenberg`, `Schur`, `SVD`.
+* **Krylov decompositions:** `Arnoldi`, `Lanczos`, and `LanczosCoeffs` without the basis.
+* **Options:** `Config` for `SciLean.LinearAlgebra.schur` and `SciLean.LinearAlgebra.svd`,
+  `KrylovConfig` for `SciLean.LinearAlgebra.cg` and `SciLean.LinearAlgebra.gmres`.
+* **Results of iterative methods:** `Result`, `Status`.
 
-Conventions. A matrix is `R^[I, J]` for index types `I` (rows) and `J` (columns), a vector is
-`R^[I]`; `Fin`/`ℕ` sizes appear only for counts such as the Krylov dimension `k`. Factorizations
-are structures with named fields, not tuples. Their fields are the packed storage of the
-algorithms; the matrices they represent (`L`, `U`, `Q`, ...) are formed by the accessors of
-`SciLean.LinearAlgebra`. Every entry point is total: failure is reported by the `Status`
-of the result (iterative methods) or by `Option` (`LU`, `Cholesky`), never by an exception.
+A matrix is `R^[I, J]`, with rows indexed by `I` and columns by `J`; a vector is `R^[I]`. The fields
+of `LU` and `QR` are packed storage: use the functions that form or apply the factors.
 -/
 
 @[expose] public section
@@ -27,209 +23,224 @@ namespace SciLean.LinearAlgebra
 
 open NumLean
 
-/-- A packed LU factorization `P A = L U`: `lu` holds the unit lower factor `L` strictly below
-the diagonal and `U` on and above it; `perm` is the row permutation from partial pivoting, with
-`(P A)[i, j] = A[perm[i], j]`. -/
+/-- A factorization $P A = L U$ of a square matrix, from `SciLean.LinearAlgebra.LU.factor`: $L$ is
+unit lower triangular, $U$ upper triangular and $P$ a row permutation. To use it, see
+`SciLean.LinearAlgebra.LU.solve`, `SciLean.LinearAlgebra.LU.det`, `SciLean.LinearAlgebra.LU.lower`
+and `SciLean.LinearAlgebra.LU.upper`. -/
 structure LU (R : Type) {Rs : Type} [RealModelOps R Rs] (I : Type) {nI : ℕ}
     [IndexType I nI] where
-  /-- `L` (unit, strictly below the diagonal) and `U`, packed. -/
+  /-- Both factors, packed in one matrix: $U$ on and above the diagonal, and the entries of $L$
+  strictly below it. The unit diagonal of $L$ is not stored. -/
   lu : R^[I, I]
-  /-- The row permutation from partial pivoting: `perm[i]` is the original row now at row `i`. -/
+  /-- The row permutation: `perm[i]` is the row of the original matrix that is now row `i`, so row
+  `i` of $P A$ is row `perm[i]` of $A$. -/
   perm : Vector (Fin nI) nI
 
-/-- A Cholesky factorization `A = L Lᵀ` of a symmetric positive definite matrix `A`. Only the
-lower triangle of `A` (the diagonal included) is read. -/
+/-- A factorization $A = L Lᵀ$ of a symmetric positive definite matrix, from
+`SciLean.LinearAlgebra.Cholesky.factor`. To use it, see `SciLean.LinearAlgebra.Cholesky.solve`. -/
 structure Cholesky (R : Type) {Rs : Type} [RealModelOps R Rs] (I : Type) {nI : ℕ}
     [IndexType I nI] where
-  /-- The lower triangular factor `L` with positive diagonal; the entries above the diagonal are
-  zero (`l` is `L` itself, not packed). -/
+  /-- The factor $L$ itself, not packed: lower triangular with a positive diagonal, and zero above
+  the diagonal. -/
   l : R^[I, I]
 
-/-- A Householder QR factorization `A = Q R` of `A : R^[I, J]` in the compact form of LAPACK
-`geqrf`. The intended case is a tall (or square) matrix, `nJ ≤ nI`. A wide matrix is also
-accepted: only the first `nI` reflectors exist, `tau[j] = 0` (so `Hⱼ = 1`) for `j ≥ nI`, and `R`
-is upper trapezoidal; the least-squares entry points require `nJ ≤ nI`. The orthogonal factor
-`Q` is implicit: `Q = H₀ ⋯ Hₙ₋₁` with `n = nJ` and `Hⱼ = 1 - τⱼ vⱼ vⱼᵀ`, a matrix of size
-`nI × nI`; `SciLean.LinearAlgebra` has accessors that apply `Q` and `Qᵀ` to a vector and
-form `Q` explicitly. -/
+/-- A Householder factorization $A = Q R$ of `A : R^[I, J]`, from `SciLean.LinearAlgebra.QR.factor`,
+in the compact form of LAPACK `geqrf`. The matrix is meant to be tall or square, `nJ ≤ nI`. A wide
+matrix is accepted: $R$ is then upper trapezoidal, and only the first `nI` reflectors exist.
+
+$Q$ is the product of reflectors $Hⱼ = 1 - τⱼ vⱼ vⱼᵀ$, of size `nI × nI`, and is not stored as a
+matrix. To use it, see `SciLean.LinearAlgebra.QR.applyQ`, `SciLean.LinearAlgebra.QR.applyQT`,
+`SciLean.LinearAlgebra.QR.q` and `SciLean.LinearAlgebra.QR.r`. -/
 structure QR (R : Type) {Rs : Type} [RealModelOps R Rs] (I J : Type) {nI nJ : ℕ}
     [IndexType I nI] [IndexType J nJ] where
-  /-- `R` on and above the diagonal; below the diagonal, the Householder vector `vⱼ` of the
-  reflector `Hⱼ` in column `j`, whose leading entry `vⱼ[j] = 1` is implicit and whose entries
-  above row `j` are zero. -/
+  /-- $R$ on and above the diagonal. Below the diagonal of column `j`, the entries of $vⱼ$: its
+  entry at row `j` is an implicit `1`, and its entries above row `j` are zero. -/
   qr : R^[I, J]
-  /-- The reflector scalars `τⱼ` of `Hⱼ = 1 - τⱼ vⱼ vⱼᵀ`; `τⱼ = 0` for the identity. -/
+  /-- The scalars $τⱼ$ of the reflectors. `0` means that $Hⱼ$ is the identity, which holds when the
+  column was already zero below the diagonal and for `j ≥ nI`. -/
   tau : R^[J]
 
-/-- A Hessenberg reduction `A = Q H Qᵀ` of a square matrix, with `Q` orthogonal and `H` upper
-Hessenberg (`H[i, j] = 0` for `i > j + 1`); the first step of the Schur form. -/
+/-- A reduction $A = Q H Qᵀ$ of a square matrix, from `SciLean.LinearAlgebra.hessenberg`, with $Q$
+orthogonal and $H$ upper Hessenberg (zero below the first subdiagonal). -/
 structure Hessenberg (R : Type) {Rs : Type} [RealModelOps R Rs] (I : Type) {nI : ℕ}
     [IndexType I nI] where
-  /-- The orthogonal factor `Q`, formed explicitly. -/
+  /-- The orthogonal factor $Q$, as a matrix. -/
   q : R^[I, I]
-  /-- The upper Hessenberg factor `H`; the entries below the first subdiagonal are zero. -/
+  /-- The upper Hessenberg factor $H$. Its entries below the first subdiagonal are exactly zero. -/
   h : R^[I, I]
 
-/-- Why an iterative method stopped (`Schur`, `SVD`, and the Krylov solvers through `Result`). -/
+/-- Why an iterative method stopped: `SciLean.LinearAlgebra.schur`, `SciLean.LinearAlgebra.svd`, and
+through `Result` the solvers `SciLean.LinearAlgebra.cg`, `SciLean.LinearAlgebra.gmres` and
+`SciLean.LinearAlgebra.lstsqMinNorm`. -/
 inductive Status where
-  /-- The stopping test passed. A lucky breakdown with zero residual is `converged`. -/
+  /-- The stopping test passed. For `SciLean.LinearAlgebra.gmres`, this includes a step that reached
+  the exact solution. -/
   | converged
-  /-- `Config.maxIter` iterations without passing the stopping test. -/
+  /-- The iteration limit was reached without passing the stopping test. The result is the last
+  iterate. -/
   | maxIter
-  /-- A zero or invalid denominator in a Krylov recurrence, e.g. `pᵀ A p ≤ 0` in CG. -/
+  /-- A solver could not continue. `SciLean.LinearAlgebra.cg`: the operator or the preconditioner is
+  not positive definite along the current direction. `SciLean.LinearAlgebra.gmres`: the operator is
+  singular on the space searched so far. -/
   | breakdown
   deriving Repr, DecidableEq, Inhabited
 
-/-- A real Schur decomposition `A = Q T Qᵀ` of a square matrix `A`, with `Q` orthogonal and `T`
-quasi-upper-triangular: block upper triangular with `1 × 1` and `2 × 2` diagonal blocks, where
-each `2 × 2` block has a pair of complex conjugate eigenvalues. Only the real form is computed;
-there are no complex scalars. The eigenvalues of `A` are those of the diagonal blocks. The
-equation `A = Q T Qᵀ` is exact only for the deflation threshold `Config.tol = 0`: with a positive
-threshold, `T` is the Schur form of a nearby matrix (see `LinearAlgebra.schur_spec`). -/
+/-- A real Schur form $A = Q T Qᵀ$ of a square matrix, from `SciLean.LinearAlgebra.schur`. $Q$ is
+orthogonal and $T$ is quasi-upper-triangular: block upper triangular with `1 × 1` and `2 × 2`
+diagonal blocks, where each `2 × 2` block holds a pair of complex conjugate eigenvalues. The
+eigenvalues of $A$ are those of the diagonal blocks; `SciLean.LinearAlgebra.Schur.eigenvalues` reads
+them. Everything is real: no complex scalars are used.
+
+With a positive `Config.tol`, the equation holds only up to the entries set to zero, so $T$ is the
+Schur form of a nearby matrix (see `SciLean.LinearAlgebra.schur_spec`). -/
 structure Schur (R : Type) {Rs : Type} [RealModelOps R Rs] (I : Type) {nI : ℕ}
     [IndexType I nI] where
-  /-- The orthogonal factor `Q`, formed explicitly. -/
+  /-- The orthogonal factor $Q$, as a matrix. -/
   q : R^[I, I]
-  /-- The quasi-upper-triangular factor `T`; the entries below the first subdiagonal are zero. -/
+  /-- The factor $T$. Its entries below the first subdiagonal are zero. -/
   t : R^[I, I]
-  /-- `converged`, or `maxIter` if the QR iteration did not deflate within the budget (then
-  `q` and `t` are the last iterate: `Q` is orthogonal and `T` upper Hessenberg, but `T` is not yet
-  quasi-triangular). -/
+  /-- `Status.converged` when $T$ is quasi-upper-triangular. `Status.maxIter` when the budget ran
+  out: $Q$ is still orthogonal and $T$ upper Hessenberg, but $T$ may not have the block form yet. -/
   status : Status
-  /-- Number of QR iterations (shifted QR steps) taken. -/
+  /-- The number of QR steps taken. `0` is possible, when the matrix already has the block form. -/
   iterations : ℕ
 
-/-- A thin singular value decomposition `A = U Σ Vᵀ` of `A : R^[I, J]`, meant for `nJ ≤ nI`. A
-wide matrix is factored by the same sweeps, with at least `nJ - nI` zero singular values and zero
-columns of `U`; the SVD of `Aᵀ` with the factors swapped is cheaper. -/
+/-- A thin singular value decomposition $A = U Σ Vᵀ$ of `A : R^[I, J]`, from
+`SciLean.LinearAlgebra.svd`. It is meant for `nJ ≤ nI`. A wide matrix is accepted, and gets at least
+`nJ - nI` zero singular values with zero columns in $U$; for a wide matrix the decomposition of the
+transpose is cheaper. -/
 structure SVD (R : Type) {Rs : Type} [RealModelOps R Rs] (I J : Type) {nI nJ : ℕ}
     [IndexType I nI] [IndexType J nJ] where
-  /-- The left singular vectors as columns. A column with `σⱼ > 0` is a unit vector, and these
-  columns are orthonormal on `converged` (exactly at `Config.tol = 0`, at `ℝ`); a column with
-  `σⱼ = 0` is zero, so for a rank-deficient `A` only the first `rank A` columns are orthonormal
-  and `Uᵀ U ≠ 1`. -/
+  /-- The left singular vectors, as columns. A column whose singular value is positive has norm `1`,
+  and these columns are orthogonal up to `Config.tol` when `status` is `Status.converged`.
+
+  A column whose singular value is zero is zero, so for a rank-deficient matrix $Uᵀ U ≠ 1$. At
+  `Float` this also applies to a singular value of at most machine precision times the largest one,
+  which stays in `sigma` as a tiny number. -/
   u : R^[I, J]
-  /-- The singular values `σ₀ ≥ σ₁ ≥ ⋯ ≥ 0`, nonnegative and nonincreasing. -/
+  /-- The singular values, nonnegative and in nonincreasing order. -/
   sigma : R^[J]
-  /-- The right singular vectors as columns: `V` is orthogonal. -/
+  /-- The right singular vectors, as columns: an orthogonal matrix. -/
   v : R^[J, J]
-  /-- `converged`, or `maxIter` if the off-diagonal threshold `Config.tol` was not reached. -/
+  /-- `Status.converged` after a sweep that rotated no column pair, `Status.maxIter` when the budget
+  ran out first. $A = U Σ Vᵀ$ holds in both cases; only the orthogonality of $U$ is at stake. -/
   status : Status
-  /-- Number of sweeps (one-sided Jacobi sweeps over all column pairs). -/
+  /-- The number of sweeps over all column pairs, including the last one that rotated nothing. -/
   iterations : ℕ
 
-/-- An Arnoldi decomposition of dimension `k`, started at a vector `b ≠ 0`: `A Vₖ = Vₖ₊₁ H̄ₖ`,
-where `Vₖ` has the vectors `v₀ = b / ‖b‖, …, vₖ₋₁`, orthonormal for the inner product `⟪·, ·⟫` of
-the state type `X` (conjugate-linear in the first argument) and its norm `‖v‖ = √(re ⟪v, v⟫)`. The
-scalar `K` is that of the inner product (`K := R` for real vectors, `K := Complex64` over
-`R := Float` for complex ones); the binders `{Ks Kc nK}` are the tensor storage of `K`, which
-`h : K^[k + 1, k]` needs (GAP(N23)). Step `j` (`j < k`) computes column `j` of `H̄ₖ` from `A vⱼ`
-and, unless it breaks down, the next vector `vⱼ₊₁`. After `steps` steps the recurrence has
-produced `v₀, …, v_steps`, both without and with a breakdown:
-* without a breakdown, `steps = k` and the vectors are `v₀, …, vₖ`;
-* with a breakdown at step `steps < k`, `h[steps + 1, steps] = 0`: `A v_steps` lies in the span
-  of `v₀, …, v_steps`, which is then an invariant subspace (the Krylov space `K_{steps+1}`).
-  Column `steps` of `h` still holds the coefficients of `A v_steps`; the vectors of `basis` after
-  `steps` and the columns of `h` after `steps` are zero.
+/-- An Arnoldi decomposition $A Vₖ = Vₖ₊₁ H̄ₖ$ of dimension `k`, from
+`SciLean.LinearAlgebra.arnoldi`, started at a vector `b`. The vectors $v₀ = b / ‖b‖, v₁, …$ are
+orthonormal for the inner product of the state type `X`, whose norm is $‖v‖ = √(re ⟪v, v⟫)$. `K` is
+the scalar of that inner product: `K := R` for real vectors, `K := Complex64` over `R := Float` for
+complex ones. The binders `Ks`, `Kc` and `nK` describe how `K` is stored in a tensor.
+
+The method stops early at a **breakdown**: at step `steps < k`, $A v_{steps}$ lies in the span of
+the vectors so far, which is then an invariant subspace of $A$. Later vectors and columns are zero.
 For `b = 0` everything is zero and `steps = 0`. -/
 structure Arnoldi (K X : Type) {Ks Kc : Type} {nK : ℕ} [HasDefaultFlatRepr K Ks]
     [ArrayType Ks Kc] [HasFlatRepr K Ks nK] (k : ℕ) where
-  /-- The basis vectors `v₀, …, vₖ`: entry `j` is `vⱼ` for `j ≤ steps` and zero after. -/
+  /-- The vectors $v₀, …, vₖ$: entry `j` is $vⱼ$ for `j ≤ steps`, and zero after that. -/
   basis : Array X
-  /-- There are `k + 1` of them. -/
+  /-- `basis` has `k + 1` entries. -/
   basis_size : basis.size = k + 1
-  /-- The upper Hessenberg matrix `H̄ₖ` of size `(k + 1) × k`: column `j` holds the coefficients
-  of `A vⱼ = ∑ᵢ≤ⱼ₊₁ h[i, j] vᵢ`, with `h[i, j] = ⟪vᵢ, A vⱼ⟫` for `i ≤ j` (after the earlier
-  projections) and the real `h[j + 1, j] = ‖wⱼ‖`, the norm of the new vector before
-  normalization. -/
+  /-- The upper Hessenberg matrix $H̄ₖ$, of size `(k + 1) × k`: column `j` holds the coefficients of
+  $A vⱼ$ in the basis, so $A vⱼ = ∑ᵢ hᵢⱼ vᵢ$. Each subdiagonal entry $hⱼ₊₁ⱼ$ is real and
+  nonnegative.
+
+  At a breakdown, column `steps` still holds its coefficients, and later columns are zero. The entry
+  below its diagonal is zero at `ℝ`, and at `Float` a number at the level of rounding. -/
   h : K^[k + 1, k]
-  /-- Number of steps that produced a new vector, `steps ≤ k`; `steps < k` iff the recurrence
-  broke down, at step `steps`. -/
+  /-- The number of steps that produced a new vector, at most `k`. `steps < k` means a breakdown at
+  step `steps`, or `b = 0`. On a space of dimension `n`, `k ≥ n` always breaks down, so `steps < k`
+  is not a failure. -/
   steps : ℕ
 
-/-- The coefficients of a Lanczos decomposition of dimension `k` of a symmetric matrix, without
-the basis: the storage-free form of `Lanczos`, with memory `O(k)` for the result and `O(n)` for
-the recurrence. The tridiagonal matrix `Tₖ` has diagonal `alpha[0..k)` and sub/superdiagonal
-`beta[0..k-1)`, and the recurrence is `A vⱼ = βⱼ₋₁ vⱼ₋₁ + αⱼ vⱼ + βⱼ vⱼ₊₁` with
-`αⱼ = vⱼᵀ A vⱼ`; `beta[k - 1]` is the norm of the last residual vector (the coupling to `v_k`)
-and is not part of `Tₖ`. -/
+/-- The coefficients of a Lanczos decomposition of dimension `k` of a symmetric operator, without
+the basis, from `SciLean.LinearAlgebra.lanczosCoeffs`. They define the symmetric tridiagonal matrix
+$Tₖ$ with diagonal `alpha` and off-diagonals `beta`, from the recurrence $A vⱼ = βⱼ₋₁ vⱼ₋₁ + αⱼ vⱼ +
+βⱼ vⱼ₊₁$. -/
 structure LanczosCoeffs (R : Type) {Rs : Type} [RealModelOps R Rs] (k : ℕ) where
-  /-- The diagonal `αⱼ`; zero after index `steps` (`α_steps` is computed also at a
-  breakdown). -/
+  /-- The diagonal $αⱼ$. Zero after index `steps`; a breakdown step still computes its entry. -/
   alpha : R^[k]
-  /-- The off-diagonal `βⱼ`; zero from index `steps` on (`β_steps = 0` is the breakdown). -/
+  /-- The off-diagonal $βⱼ$. `beta[k - 1]` couples to the next vector and is not part of $Tₖ$. Zero
+  after index `steps`. Entry `steps` is zero at `ℝ` at a breakdown, and at `Float` a number at the
+  level of rounding. -/
   beta : R^[k]
-  /-- Number of steps that produced a new vector, `steps ≤ k`, as in `Arnoldi.steps`;
-  `steps < k` iff the recurrence broke down at step `steps` (`β_steps = 0`: an invariant
-  subspace, and the Ritz values of the leading `(steps + 1) × (steps + 1)` block of `Tₖ` are
-  exact eigenvalues). -/
+  /-- The number of steps that produced a new vector, at most `k`. `steps < k` means a breakdown at
+  step `steps`, or a zero start vector. At a breakdown the span of the vectors so far is an
+  invariant subspace, and the Ritz values of the leading `(steps + 1) × (steps + 1)` block are exact
+  eigenvalues. -/
   steps : ℕ
 
-/-- A Lanczos decomposition `A Vₖ = Vₖ₊₁ T̄ₖ` of dimension `k` of a symmetric (real) operator `A`
-on a state type `X` with a real inner product: the coefficients of `LanczosCoeffs` together with
-the basis. There is a second structure rather than an optional basis, so that the storage-free form
-has no basis field at all and the types say which form a function returns. -/
+/-- A Lanczos decomposition $A Vₖ = Vₖ₊₁ T̄ₖ$ of dimension `k` of a symmetric operator on a state
+type `X` with a real inner product, from `SciLean.LinearAlgebra.lanczos`: the coefficients of
+`LanczosCoeffs` together with the basis. -/
 structure Lanczos (R : Type) {Rs : Type} [RealModelOps R Rs] (X : Type) (k : ℕ) extends
     LanczosCoeffs R k where
-  /-- The basis vectors `v₀, …, vₖ`: entry `j` is `vⱼ` for `j ≤ steps` and zero after, as in
-  `Arnoldi.basis`. -/
+  /-- The vectors $v₀, …, vₖ$: entry `j` is $vⱼ$ for `j ≤ steps`, and zero after that. -/
   basis : Array X
-  /-- There are `k + 1` of them. -/
+  /-- `basis` has `k + 1` entries. -/
   basis_size : basis.size = k + 1
 
-/-- The iteration limit and the deflation threshold of the iterative methods `Schur` and `SVD`.
-Each field says which methods read it; the others ignore it. The Krylov solvers `cg` and `gmres`
-take a `KrylovConfig` instead. -/
+/-- The iteration limit and the tolerance of `SciLean.LinearAlgebra.schur` and
+`SciLean.LinearAlgebra.svd`. The defaults suit both. -/
 structure Config (R : Type) {Rs : Type} [RealModelOps R Rs] where
-  /-- Maximum number of iterations: shifted QR iterations of `Schur`, or sweeps of `SVD`. `0`
-  selects a default that depends on the size `n` of the problem: `30 * n` for `Schur` and `30`
-  for `SVD`. -/
+  /-- The iteration limit: QR steps of `SciLean.LinearAlgebra.schur`, sweeps of
+  `SciLean.LinearAlgebra.svd`. `0` selects a default: `30 * n` QR steps for a matrix of size `n`, or
+  `30` sweeps. -/
   maxIter : ℕ := 0
-  /-- The deflation threshold of the QR algorithm in `Schur` (a subdiagonal entry `t[i+1, i]`
-  is set to zero when `|t[i+1, i]| ≤ tol * (|t[i, i]| + |t[i+1, i+1]|)`, see
-  `LinearAlgebra.schur`) and the off-diagonal threshold of the `SVD` sweeps (a column pair
-  `wᵢ, wⱼ` is rotated only when `|wᵢᵀ wⱼ| > tol ‖wᵢ‖ ‖wⱼ‖`, see `LinearAlgebra.svd`). At `ℝ`,
-  `tol = 0` means exact. -/
+  /-- The tolerance of the stopping tests. `SciLean.LinearAlgebra.schur` sets a subdiagonal entry
+  $t_{i+1,i}$ to zero when $|t_{i+1,i}| ≤ tol (|t_{i,i}| + |t_{i+1,i+1}|)$.
+  `SciLean.LinearAlgebra.svd` rotates a pair of columns $wᵢ, wⱼ$ only when
+  $|wᵢᵀ wⱼ| > tol ‖wᵢ‖ ‖wⱼ‖$.
+
+  The default `0` means exact at `ℝ`. At `Float` the tests still have a floor at machine precision,
+  so the default normally converges. A larger value stops earlier and gives a less accurate result.
+  -/
   tol : R := 0
 
-/-- Tolerances and the iteration limit of the Krylov solvers `cg` and `gmres`: the stopping test
-is `‖b - A x‖ ≤ max (rtol * ‖b‖) atol`; `maxIter` is the number of CG steps or GMRES steps
-(without restarts) and has no default, since a general state type `X` has no dimension. -/
+/-- The tolerances and the iteration limit of `SciLean.LinearAlgebra.cg` and
+`SciLean.LinearAlgebra.gmres`. They stop when $‖b - A x‖ ≤ max(rtol ‖b‖, atol)$.
+
+`maxIter` has no default, since a general state type has no dimension: write
+`{ maxIter := 100 }`, or `KrylovConfig.ofDim n` when the space has dimension `n`. -/
 structure KrylovConfig (R : Type) {Rs : Type} [RealModelOps R Rs] where
-  /-- Relative tolerance of the residual test (SciPy default). -/
+  /-- The tolerance relative to $‖b‖$. The default `1e-5`, as in SciPy, is loose for many uses. -/
   rtol : R := 1e-5
-  /-- Absolute tolerance of the residual test (SciPy default). -/
+  /-- The absolute tolerance. Off by default. -/
   atol : R := 0
-  /-- Maximum number of iterations; no default. -/
+  /-- The iteration limit: the number of CG steps, or of GMRES steps over all restarts. -/
   maxIter : ℕ
 
 section Defaults
 
 variable {R Rs : Type} [RealModelOps R Rs]
 
-/-- The configuration of the former default at dimension `n`: `maxIter := 10 * n`, SciPy's
-tolerances. -/
+/-- A `KrylovConfig` for a space of dimension `n`: `maxIter := 10 * n` and the default tolerances.
+-/
 def KrylovConfig.ofDim (n : ℕ) : KrylovConfig R :=
   { maxIter := 10 * n }
 
 end Defaults
 
-/-- The result of a Krylov solver. `X` is any state type. -/
+/-- What `SciLean.LinearAlgebra.cg`, `SciLean.LinearAlgebra.gmres` and
+`SciLean.LinearAlgebra.lstsqMinNorm` return. Check `status` before using `x`. `X` is the type of the
+solution. -/
 structure Result (R X : Type) where
-  /-- The computed solution (or the last iterate). -/
+  /-- The solution found, or the last iterate if `status` is not `Status.converged`. -/
   x : X
-  /-- The recomputed residual norm `‖b - A x‖` at the returned `x`, not the value that the
-  recurrence tracks. -/
+  /-- The norm of the residual $b - A x$, recomputed from the returned `x`. It can differ slightly
+  from the residual that the stopping test used. -/
   residualNorm : R
   /-- Why the solver stopped. -/
   status : Status
-  /-- Number of iterations taken. -/
+  /-- The number of iterations. A step that broke down can be included; each solver says. -/
   iterations : ℕ
-  /-- Number of applications of the operator `A`, including those for the initial and the final
+  /-- The number of applications of the operator, including those for the initial and the final
   residual. Applications of a preconditioner are not counted. -/
   matvecs : ℕ
 
-/-- Whether the solver reports success. -/
+/-- Whether `status` is `Status.converged`. -/
 def Result.converged {R X : Type} (r : Result R X) : Bool := r.status = .converged
 
 end SciLean.LinearAlgebra

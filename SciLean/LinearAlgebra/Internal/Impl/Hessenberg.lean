@@ -184,7 +184,12 @@ variable {I : Type} {nI : ℕ} [IndexType I nI]
 /-- Hessenberg reduction `A = Q H Qᵀ` of `A` by Householder similarities (Golub–Van Loan
 Alg. 7.4.2; LAPACK `dgehd2` and `dorghr`): `H` is upper Hessenberg with exact zeros below the first
 subdiagonal and `Q = P₀ ⋯ Pₙ₋₃` is orthogonal, with `Pⱼ = 1 - τⱼ vⱼ vⱼᵀ` zeroing column `j` below
-row `j + 1` (`Pⱼ = 1` if it is already zero there). Cost `O(n³)`. -/
+row `j + 1` (`Pⱼ = 1` if it is already zero there). Cost `O(n³)`.
+
+For each column `j < n - 2`, the reflector `Pⱼ = householderMatrix vⱼ` acting on the rows
+`j + 1, …, n - 1` zeroes column `j` below the first subdiagonal and is applied on both sides,
+`H ← Pⱼ H Pⱼ`; then `Q = P₀ ⋯ Pₙ₋₃` is formed. The zero-column test is
+`‖A[j+1.., j]‖ ≤ machinePrec · ‖A‖`. -/
 def hessenberg (A : R^[I, I]) : Hessenberg R I :=
   let a : R^[nI * nI] := A.reindex (J := Fin (nI * nI))
   let (h, q) := Hessenberg.reduce nI a (Hessenberg.identity nI) 0

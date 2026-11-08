@@ -306,7 +306,24 @@ end GMRES
 `maxIt = cfg.maxIter`, the threshold `max (cfg.rtol * ‖b‖) cfg.atol`, the cycle length
 `m = restart` (`maxIt` for `restart = 0`), the storage allocated once for `m`, and `GMRES.outer`
 with `maxIt + 1` cycles. The result has `residualNorm = ‖b - A x‖`, one more application of `A`,
-into the buffer `w`, and `matvecs = iterations + cycles + 1`. -/
+into the buffer `w`, and `matvecs = iterations + cycles + 1`.
+
+It solves `A M u = b` and returns `x = x₀ + M V y`, so the stopping test is on the true residual
+`b - A x` (left preconditioning would test `M (b - A x)`). A **cycle** starts from `r₀ = b - A x`,
+`β = ‖r₀‖`, `v₀ = r₀ / β`; its step `j` (one **iteration**) is an Arnoldi step on `A M` with modified
+Gram–Schmidt: `w = A (M vⱼ)`, `hᵢⱼ = ⟪vᵢ, w⟫`, `w ← w - hᵢⱼ vᵢ`, `hⱼ₊₁ⱼ = ‖w‖` (real). The earlier
+**complex Givens rotations** `G = [c, s; -conj s, c]` (`c` real, `c² + |s|² = 1`; the real rotations
+`givens` for `K = R`) are applied to column `j` of `H̄`, a new one zeroes `hⱼ₊₁ⱼ` and updates
+`g = β e₀`, so that `|gⱼ₊₁|` is the residual norm of the least squares solution over the cycle's
+Krylov space. Then the stopping test `|gⱼ₊₁| ≤ max (cfg.rtol * ‖b‖) cfg.atol`. A cycle ends when the
+test passes, after `restart` steps (`0`: no restart), at `cfg.maxIter` iterations in total, or when
+`hⱼ₊₁ⱼ = 0`; then `y` solves the triangular system by back substitution and `x ← x + M (V y)`. A step
+with `hⱼ₊₁ⱼ = 0` is a **lucky breakdown**: if the rotated diagonal `rⱼⱼ ≠ 0` the residual is zero and
+the status is `converged`; if `rⱼⱼ = 0` (`A M` singular on the Krylov space) the status is `breakdown`
+and `x` is the minimizer over the previous steps (which minimizes over this Krylov space too). A cycle
+with `β = 0` (possible only with a negative stopping threshold) takes no step and reports `converged`,
+since `x` is exact. The breakdown tests are `hⱼ₊₁ⱼ ≤ machinePrec · ‖A (M vⱼ)‖` and
+`|rⱼⱼ| ≤ machinePrec · ‖A (M vⱼ)‖`; the start test is `β ≤ machinePrec · ‖b‖`. -/
 def gmresInPlace (A : X → X → X) (b x0 : X) (cfg : SciLean.LinearAlgebra.KrylovConfig R)
     (M : X → X → X := fun r _ => r) (restart : ℕ := 20) :
     SciLean.LinearAlgebra.Result R X :=

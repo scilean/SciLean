@@ -26,16 +26,25 @@ public import Mathlib.LinearAlgebra.Matrix.PosDef
 public import Mathlib.LinearAlgebra.Matrix.Symmetric
 
 /-!
-# Linear algebra: Eigen, specification
+# Linear algebra: guarantees of the eigenvalue and singular value functions
 
-All statements are at `R := ℝ`, except where a statement says otherwise. Matrices are read as
-`Tensor.matrixEquiv (K := ℝ) A : Matrix I J ℝ`, vectors as `Tensor.linearEquivFun (K := ℝ) x`. The
-order-dependent notions of the Theory (`IsUpperHessenberg`, `IsQuasiUpperTriangular`, `IsSVD`,
-`svdTruncate`, the order of the singular values) are defined at `Fin`, so they read
-`(Tensor.matrixEquiv (K := ℝ) A).submatrix fromFin fromFin` and `… ∘ fromFin`. The lemmas that move
-between the readings are in `Internal/Spec/FinCoords.lean`.
+What the functions of `SciLean.LinearAlgebra.Eigen` are proved to do.
 
-Each statement delegates to `LinearAlgebra/Internal/Spec` or `LinearAlgebra/Internal/Theory`.
+* **Hessenberg and Schur:** `hessenberg_spec`, `schur_spec`, `schur_spec_exact`,
+  `schur_eigenvalues`.
+* **SVD:** `svd_spec`, `svd_sigma_eq_singularValues`, `SVD.truncate_spec`, `SVD.truncate_isMin`.
+* **Minimum-norm least squares:** `lstsqMinNorm_spec`.
+* **Pure mathematics on Mathlib matrices:** `schur_theorem`, `schur_theorem_real`, `eckart_young`,
+  `IsSVD.sigma_eq_singularValues`.
+
+All statements are at `R := ℝ`, in exact arithmetic. The tests of these methods have a floor at
+machine precision at `Float`, so the guarantees do not carry over exactly.
+
+A matrix is read as `Tensor.matrixEquiv (K := ℝ) A`, a Mathlib `Matrix I J ℝ`, and a vector as
+`Tensor.linearEquivFun (K := ℝ) x`. The notions that depend on an order of the indices
+(`SciLean.LinearAlgebra.IsUpperHessenberg`, `SciLean.LinearAlgebra.IsQuasiUpperTriangular`,
+`SciLean.LinearAlgebra.IsSVD`, `SciLean.LinearAlgebra.svdTruncate`) are defined over `Fin`, so they
+read `(Tensor.matrixEquiv (K := ℝ) A).submatrix fromFin fromFin`.
 -/
 
 @[expose] public section
@@ -50,46 +59,38 @@ variable {J : Type} {nJ : ℕ} [IndexType J nJ]
 
 /-! ### Schur's theorem, Hessenberg reduction and the real Schur form
 
-Schur's theorem is pure mathematics on Mathlib matrices. Mathlib has the spectral theorem for
-Hermitian matrices (`Matrix.IsHermitian.spectral_theorem`, `Analysis/Matrix/Spectrum.lean`) and,
-for endomorphisms over an algebraically closed field, the existence of eigenvalues and the
-spanning generalized eigenspaces (`Module.End.exists_eigenvalue`,
-`Module.End.iSup_maxGenEigenspace_eq_top`, `LinearAlgebra/Eigenspace/Triangularizable.lean`), but
-no unitary triangularization of a matrix: the proofs below build on those.
+The computed form is exact only without inexact deflation: `schur_spec` bounds the difference for
+every status, and `schur_spec_exact` gives $A = Q T Qᵀ$ when `cfg.tol ≤ 0`. -/
 
-The computed form is exact only without inexact deflation: `schur_spec` bounds the deflated part
-`Qᵀ A Q - T` in the Frobenius norm for every status, and `schur_spec_exact` gives `A = Q T Qᵀ`
-for `cfg.tol ≤ 0`. -/
-
-/-- Schur's theorem: every complex square matrix is unitarily similar to an upper triangular
-matrix, `A = U T Uᴴ`.
-Proof: hard (not in Mathlib for matrices: induction on `n`, with a unit eigenvector from
-`Module.End.exists_eigenvalue` extended to an orthonormal basis
-(`Orthonormal.exists_orthonormalBasis_extension`) and the theorem for the compression to its
-orthogonal complement; the reindexing between `Fin (n + 1)` and `Fin 1 ⊕ Fin n` is the work). -/
+/-- Schur's theorem: every complex square matrix is unitarily similar to an upper triangular matrix,
+$A = U T Uᴴ$. Not proved yet. -/
+-- Proof: hard (not in Mathlib for matrices: induction on `n`, with a unit eigenvector from
+-- `Module.End.exists_eigenvalue` extended to an orthonormal basis
+-- (`Orthonormal.exists_orthonormalBasis_extension`) and the theorem for the compression to its
+-- orthogonal complement; the reindexing between `Fin (n + 1)` and `Fin 1 ⊕ Fin n` is the work).
 theorem schur_theorem {n : ℕ} (A : Matrix (Fin n) (Fin n) ℂ) :
     ∃ U ∈ Matrix.unitaryGroup (Fin n) ℂ, ∃ T : Matrix (Fin n) (Fin n) ℂ,
       T.IsUpperTriangular ∧ A = U * T * star U :=
   Theory.LinearAlgebra.Schur.schur_theorem A
 
-/-- Schur's theorem, real form: every real square matrix is orthogonally similar to a
-quasi-upper-triangular matrix, `A = Q T Qᵀ` (`IsQuasiUpperTriangular`,
-`Internal/Theory/Schur.lean`).
-Proof: hard (induction on `n` as `schur_theorem`, splitting off a real invariant subspace of
-dimension `1` (a real eigenvalue and eigenvector) or `2` (for a nonreal eigenvalue with
-eigenvector `u + i v`, the span of `u` and `v`), so that the diagonal blocks are `1 × 1` or
-`2 × 2`; it does not follow from `schur_theorem` directly, since `U` is complex). -/
+/-- Schur's theorem in real form: every real square matrix is orthogonally similar to a
+quasi-upper-triangular matrix (`SciLean.LinearAlgebra.IsQuasiUpperTriangular`), $A = Q T Qᵀ$. Not
+proved yet. -/
+-- Proof: hard (induction on `n` as `schur_theorem`, splitting off a real invariant subspace of
+-- dimension `1` (a real eigenvalue and eigenvector) or `2` (for a nonreal eigenvalue with
+-- eigenvector `u + i v`, the span of `u` and `v`), so that the diagonal blocks are `1 × 1` or `2 ×
+-- 2`; it does not follow from `schur_theorem` directly, since `U` is complex).
 theorem schur_theorem_real {n : ℕ} (A : Matrix (Fin n) (Fin n) ℝ) :
     ∃ Q ∈ Matrix.orthogonalGroup (Fin n) ℝ, ∃ T : Matrix (Fin n) (Fin n) ℝ,
       IsQuasiUpperTriangular T ∧ A = Q * T * Matrix.transpose Q :=
   Theory.LinearAlgebra.Schur.schur_theorem_real A
 
-/-- `hessenberg` is an exact orthogonal similarity: `Q` is orthogonal, `H` is upper Hessenberg
-and `A = Q H Qᵀ` (a finite number of exact reflections at `ℝ`).
-Proof: routine (`Spec.LinearAlgebra.hessenberg_spec`: the Impl column loop is the recurrence
-`Theory.LinearAlgebra.Hessenberg.hessLoop`, whose invariant gives `A = Q H Qᵀ` with `Q = P₀ ⋯ Pₙ₋₃`
-orthogonal (each `Pⱼ` symmetric, `Pⱼ Pⱼ = 1`, `houseTau_orth`) and the zeros of the finished
-columns kept, since `Pⱼ` fixes `e_c` for `c ≤ j` and acts on rows `> j` only; `hessLoop_final`). -/
+/-- `SciLean.LinearAlgebra.hessenberg` is correct: $Q$ is orthogonal, $H$ is upper Hessenberg and
+$A = Q H Qᵀ$. -/
+-- Proof: the column loop is the recurrence `Theory.LinearAlgebra.Hessenberg.hessLoop`, whose
+-- invariant gives `A = Q H Qᵀ` with `Q = P₀ ⋯ Pₙ₋₃` orthogonal (each `Pⱼ` symmetric, `Pⱼ Pⱼ = 1`,
+-- `houseTau_orth`) and the zeros of the finished columns kept, since `Pⱼ` fixes `e_c` for `c ≤ j`
+-- and acts on rows `> j` only; `hessLoop_final`.
 theorem hessenberg_spec [DecidableEq I] (A : ℝ^[I, I]) :
     Tensor.matrixEquiv (K := ℝ) (hessenberg A).q ∈ Matrix.orthogonalGroup I ℝ ∧
       IsUpperHessenberg ((Tensor.matrixEquiv (K := ℝ) (hessenberg A).h).submatrix fromFin fromFin) ∧
@@ -102,19 +103,18 @@ theorem hessenberg_spec [DecidableEq I] (A : ℝ^[I, I]) :
     Spec.LinearAlgebra.submatrix_fromFin_inj.1
       (heq.trans (Spec.LinearAlgebra.submatrix_fromFin_mul_mul_transpose _ _ _).symm)⟩
 
-/-- What `schur` computes, for every status: `Q` is orthogonal, `T` is upper Hessenberg, and the
-deflated part `E = Qᵀ A Q - T` is small in the Frobenius norm,
-`‖E‖_F² ≤ 2 n² tol² ‖A‖_F²`, so `T` is exactly the Schur form of the nearby matrix
-`A - Q E Qᵀ`. On `converged`, `T` is quasi-upper-triangular. `E` is not supported on the
-deflated subdiagonal entries: the later steps act on the blocks on both sides of a deflated
-entry and spread it over the block below the diagonal; only its Frobenius norm is kept.
-Proof: routine (`Spec.LinearAlgebra.schur_spec`: the Impl iteration is the Theory recurrence
-`Theory.LinearAlgebra.Schur.schurT`, whose invariants give: every step is an orthogonal similarity,
-which keeps `‖·‖_F`; a deflation of an entry `ε` adds `ε` to `E` and removes it from `T`, so
-`‖T‖_F² + ∑ ε² = ‖A‖_F²`, and the deflation test gives
-`|ε| ≤ tol (|tᵢᵢ| + |tᵢ₊₁ᵢ₊₁|) ≤ √2 tol ‖A‖_F`; a subdiagonal position deflates a nonzero entry at
-most once, so `‖E‖_F ≤ ∑ |ε| ≤ (n - 1) √2 tol ‖A‖_F`. On `converged` every block is finished
-and the `2 × 2` blocks are separated by zero subdiagonal entries). -/
+/-- What `SciLean.LinearAlgebra.schur` computes, for every status: $Q$ is orthogonal, $T$ is upper
+Hessenberg, and $E = Qᵀ A Q - T$ is small, $‖E‖_F² ≤ 2 n² tol² ‖A‖_F²$. So $T$ is exactly the Schur
+form of the nearby matrix $A - Q E Qᵀ$. With `.converged`, $T$ is quasi-upper-triangular.
+
+$E$ is not limited to the entries that were set to zero, since later steps spread it over the block
+below the diagonal; only its norm is bounded. -/
+-- Proof: the iteration is the recurrence `Theory.LinearAlgebra.Schur.schurT`, whose invariants
+-- give: every step is an orthogonal similarity, which keeps `‖·‖_F`; a deflation of an entry `ε`
+-- adds `ε` to `E` and removes it from `T`, so `‖T‖_F² + ∑ ε² = ‖A‖_F²`, and the deflation test
+-- gives `|ε| ≤ tol (|tᵢᵢ| + |tᵢ₊₁ᵢ₊₁|) ≤ √2 tol ‖A‖_F`; a subdiagonal position deflates a nonzero
+-- entry at most once, so `‖E‖_F ≤ ∑ |ε| ≤ (n - 1) √2 tol ‖A‖_F`. On `converged` every block is
+-- finished and the `2 × 2` blocks are separated by zero subdiagonal entries.
 theorem schur_spec [DecidableEq I] (A : ℝ^[I, I]) (cfg : Config ℝ) (s : Schur ℝ I)
     (hs : schur A cfg = s) :
     Tensor.matrixEquiv (K := ℝ) s.q ∈ Matrix.orthogonalGroup I ℝ ∧
@@ -137,11 +137,11 @@ theorem schur_spec [DecidableEq I] (A : ℝ^[I, I]) (cfg : Config ℝ) (s : Schu
   rw [Spec.LinearAlgebra.submatrix_fromFin_transpose_mul_mul_sub]
   exact hE
 
-/-- Without inexact deflation (`cfg.tol ≤ 0`, e.g. the default `0`), `schur` is an exact
-orthogonal similarity for every status: `A = Q T Qᵀ`. With `cfg.tol > 0` this is false in
-general (a deflated entry is set to zero), see `schur_spec`.
-Proof: routine (`Spec.LinearAlgebra.schur_spec_exact`: with `cfg.tol ≤ 0` only exact zeros
-deflate, so `E = 0` in the invariant of `schur_spec`; then `Q` orthogonal gives `A = Q T Qᵀ`). -/
+/-- With `cfg.tol ≤ 0`, such as the default, `SciLean.LinearAlgebra.schur` is an exact orthogonal
+similarity for every status: $A = Q T Qᵀ$. With `cfg.tol > 0` this is false in general; see
+`schur_spec`. -/
+-- Proof: with `cfg.tol ≤ 0` only exact zeros deflate, so `E = 0` in the invariant of `schur_spec`;
+-- then `Q` orthogonal gives `A = Q T Qᵀ`.
 theorem schur_spec_exact (A : ℝ^[I, I]) (cfg : Config ℝ) (s : Schur ℝ I) (hs : schur A cfg = s)
     (htol : cfg.tol ≤ 0) :
     Tensor.matrixEquiv (K := ℝ) A =
@@ -151,15 +151,15 @@ theorem schur_spec_exact (A : ℝ^[I, I]) (cfg : Config ℝ) (s : Schur ℝ I) (
     htol).trans
     (Spec.LinearAlgebra.submatrix_fromFin_mul_mul_transpose _ _ _).symm)
 
-/-- The eigenvalues read by `Schur.eigenvalues` are those of `A` with multiplicity: with
-`cfg.tol ≤ 0` and `converged`, the characteristic polynomial of `A`, mapped to `ℂ`, is
-`∏ᵢ (X - (re i + im i * I))` for `(re, im) = s.eigenvalues`. With `cfg.tol > 0` they are the
-eigenvalues of the nearby matrix of `schur_spec` instead.
-Proof: routine (`Spec.LinearAlgebra.schur_eigenvalues`: `A = Q T Qᵀ` by `schur_spec_exact` with
-`Q` orthogonal, so `A` and `T` have the same characteristic polynomial; `T` is block triangular, so
-it is the product over the diagonal blocks by `Matrix.BlockTriangular.charpoly`; a `2 × 2` block
-`[[a, b], [c, d]]` has `X² - (a + d) X + (a d - b c) = (X - λ) (X - λ̄)` over `ℂ` with `λ` read as
-in `Schur.eigenvalues`, `Theory.LinearAlgebra.Schur.charpoly_map_eq_prod_blockEigs`). -/
+/-- `SciLean.LinearAlgebra.Schur.eigenvalues` returns exactly the eigenvalues of the matrix, with
+multiplicity, when `cfg.tol ≤ 0` and the status is `.converged`: their product form is the
+characteristic polynomial. With `cfg.tol > 0` they are the eigenvalues of the nearby matrix of
+`schur_spec` instead. -/
+-- Proof: `A = Q T Qᵀ` by `schur_spec_exact` with `Q` orthogonal, so `A` and `T` have the same
+-- characteristic polynomial; `T` is block triangular, so it is the product over the diagonal blocks
+-- by `Matrix.BlockTriangular.charpoly`; a `2 × 2` block `[[a, b], [c, d]]` has `X² - (a + d) X + (a
+-- d - b c) = (X - λ) (X - λ̄)` over `ℂ` with `λ` read as in `Schur.eigenvalues`,
+-- `Theory.LinearAlgebra.Schur.charpoly_map_eq_prod_blockEigs`.
 theorem schur_eigenvalues [DecidableEq I] (A : ℝ^[I, I]) (cfg : Config ℝ) (s : Schur ℝ I)
     (hs : schur A cfg = s) (htol : cfg.tol ≤ 0) (hc : s.status = .converged) :
     (Tensor.matrixEquiv (K := ℝ) A).charpoly.map (algebraMap ℝ ℂ) =
@@ -175,25 +175,29 @@ theorem schur_eigenvalues [DecidableEq I] (A : ℝ^[I, I]) (cfg : Config ℝ) (s
 
 /-! ### Singular value decomposition, Eckart–Young and minimum-norm least squares
 
-`IsSVD A U σ V` (`Internal/Theory/SVD.lean`) is a thin SVD `A = U diag σ Vᵀ` in which only the
-columns of
-`U` with `σᵢ > 0` are constrained (orthonormal), so that it covers rank-deficient and wide `A`.
-One-sided Jacobi keeps `A = U Σ Vᵀ` exactly at `ℝ` for every status and every `cfg.tol`; what
-the tolerance relaxes is the orthogonality of `U`, so the exact `IsSVD` and everything that
-follows from it (singular values, Eckart–Young, the minimum-norm solution) is claimed only for
-`cfg.tol ≤ 0` (e.g. the default `0`) and `converged`. -/
+`SciLean.LinearAlgebra.IsSVD A U σ V` says that $A = U \mathrm{diag}(σ) Vᵀ$ is a thin SVD, in which
+only the columns of $U$ with $σᵢ > 0$ are constrained, so that it covers rank-deficient and wide
+matrices.
 
-/-- What `svd` computes. For every status: `V` is orthogonal, `A = U Σ Vᵀ`, `σ` is nonnegative
-and nonincreasing, a column of `U` with `σⱼ = 0` is zero and one with `σⱼ > 0` is a unit vector.
-On `converged`, the columns are orthogonal up to the stopping test, `|uᵢᵀ uⱼ| ≤ cfg.tol` for
-`i ≠ j`. On `converged` with `cfg.tol ≤ 0`, it is an exact `IsSVD`: for a rank-deficient `A` of
-rank `r`, `σᵢ > 0` exactly for `i < r`, the first `r` columns of `U` are orthonormal and the
-others are zero (so `Uᵀ U ≠ 1` unless `r = nJ`). No shape assumption is needed (see `SVD`).
-Proof: routine (`Spec.LinearAlgebra.svd_spec`: the Impl is the Theory recurrence `svdT`
-(`Spec.LinearAlgebra.matrixEquiv_svd`); loop invariant of the sweeps: `W = A V` and `V`
-orthogonal, since every rotation is orthogonal and applied to both; the final permutation keeps
-it; `σⱼ uⱼ = wⱼ` in both cases of `uⱼ`; on `converged` every pair passes the stopping test at the
-final `W`, and `uᵢᵀ uⱼ = wᵢᵀ wⱼ / (σᵢ σⱼ)`, `Theory.LinearAlgebra.SVD.svdT_spec`). -/
+One-sided Jacobi keeps $A = U Σ Vᵀ$ exactly, for every status and every `cfg.tol`. The tolerance
+relaxes only the orthogonality of $U$, so an exact `IsSVD`, and all that follows from it, is claimed
+only for `cfg.tol ≤ 0` and `.converged`. -/
+
+/-- What `SciLean.LinearAlgebra.svd` computes.
+
+For every status: $V$ is orthogonal, $A = U Σ Vᵀ$, the singular values are nonnegative and
+nonincreasing, a column of $U$ is zero when its singular value is zero and a unit vector when it is
+positive.
+
+With `.converged`, the columns of $U$ are orthogonal up to `cfg.tol`. With `.converged` and `cfg.tol
+≤ 0`, it is an exact `SciLean.LinearAlgebra.IsSVD`: for a matrix of rank $r$, exactly the first $r$
+singular values are positive, those columns of $U$ are orthonormal and the others are zero. No
+assumption on the shape is needed. -/
+-- Proof: the iteration is the recurrence `svdT` (`Spec.LinearAlgebra.matrixEquiv_svd`); loop
+-- invariant of the sweeps: `W = A V` and `V` orthogonal, since every rotation is orthogonal and
+-- applied to both; the final permutation keeps it; `σⱼ uⱼ = wⱼ` in both cases of `uⱼ`; on
+-- `converged` every pair passes the stopping test at the final `W`, and `uᵢᵀ uⱼ = wᵢᵀ wⱼ / (σᵢ
+-- σⱼ)`, `Theory.LinearAlgebra.SVD.svdT_spec`.
 theorem svd_spec [DecidableEq J] (A : ℝ^[I, J]) (cfg : Config ℝ) (s : SVD ℝ I J)
     (hs : svd A cfg = s) :
     Tensor.matrixEquiv (K := ℝ) s.v ∈ Matrix.orthogonalGroup J ℝ ∧
@@ -243,20 +247,18 @@ theorem svd_spec [DecidableEq J] (A : ℝ^[I, J]) (cfg : Config ℝ) (s : SVD �
   refine Spec.LinearAlgebra.submatrix_fromFin_inj.1 (hA.trans ?_)
   rw [Spec.LinearAlgebra.submatrix_fromFin_mul_mul_transpose, hdiag]
 
-/-- The diagonal of an `IsSVD` is unique: it is the sequence of singular values of `A` as a
-linear map between Euclidean spaces (Mathlib's `LinearMap.singularValues`, the square roots of
-the eigenvalues of `Aᵀ A` in nonincreasing order).
-Proof: routine (`Theory.LinearAlgebra.SVD.sigma_eq_singularValues`: `Aᵀ A = V diag (σ²) Vᵀ` by
-`IsSVD.orthonormal`, since the columns of `U` with `σᵢ = 0` are multiplied by `0`; so `σᵢ²` are the
-eigenvalues of `Aᵀ A` with multiplicity, sorted as in `LinearMap.sq_singularValues_fin`). -/
+/-- The diagonal of a `SciLean.LinearAlgebra.IsSVD` is unique: it is the sequence of singular values
+of the matrix, as Mathlib's `LinearMap.singularValues` defines them. -/
+-- Proof: `Aᵀ A = V diag (σ²) Vᵀ` by `IsSVD.orthonormal`, since the columns of `U` with `σᵢ = 0` are
+-- multiplied by `0`; so `σᵢ²` are the eigenvalues of `Aᵀ A` with multiplicity, sorted as in
+-- `LinearMap.sq_singularValues_fin`.
 theorem IsSVD.sigma_eq_singularValues {m n : ℕ} {A U : Matrix (Fin m) (Fin n) ℝ}
     {σ : Fin n → ℝ} {V : Matrix (Fin n) (Fin n) ℝ} (h : IsSVD A U σ V) (i : Fin n) :
     σ i = (Matrix.toEuclideanLin A).singularValues i :=
   Theory.LinearAlgebra.SVD.sigma_eq_singularValues h i
 
-/-- The singular values computed by `svd` on `converged` with `cfg.tol ≤ 0` are those of `A`.
-Proof: routine (`Spec.LinearAlgebra.svd_sigma_eq_singularValues`: `svd_spec` and
-`IsSVD.sigma_eq_singularValues`). -/
+/-- With `.converged` and `cfg.tol ≤ 0`, the values computed by `SciLean.LinearAlgebra.svd` are the
+singular values of the matrix. -/
 theorem svd_sigma_eq_singularValues (A : ℝ^[I, J]) (cfg : Config ℝ) (s : SVD ℝ I J)
     (hs : svd A cfg = s) (hc : s.status = .converged) (htol : cfg.tol ≤ 0) (i : Fin nJ) :
     Tensor.linearEquivFun (K := ℝ) s.sigma (fromFin i) =
@@ -265,25 +267,24 @@ theorem svd_sigma_eq_singularValues (A : ℝ^[I, J]) (cfg : Config ℝ) (s : SVD
   Spec.LinearAlgebra.svd_sigma_eq_singularValues A cfg s hs hc htol i
 
 open scoped Matrix.Norms.L2Operator in
-/-- **Eckart–Young** (Eckart–Young–Mirsky), in the **spectral norm** `‖·‖₂` (Mathlib's
-`Matrix.l2OpNorm` through the scoped instances of `Matrix.Norms.L2Operator`): for an SVD
-`A = U diag σ Vᵀ`, the truncation `svdTruncate U σ V k` is a best approximation of `A` among the
-matrices of rank at most `k`. Pure mathematics on Mathlib matrices.
-Proof: routine (`Theory.LinearAlgebra.SVD.eckart_young`: `‖A - Aₖ‖₂ ≤ σₖ` (or `0` for
-`k ≥ n`), since `A - Aₖ = ∑_{i ≥ k} σᵢ uᵢ vᵢᵀ` with orthonormal `uᵢ`, `vᵢ` for `σᵢ > 0`; for
-`rank B ≤ k`, `B` restricted to the span of `v₀, …, vₖ` has a nonzero kernel vector `x`, by
-`LinearMap.finrank_range_add_finrank_ker`, and `‖(A - B) x‖ = ‖A x‖ ≥ σₖ ‖x‖`). -/
+/-- **Eckart–Young**: for a singular value decomposition, the truncation to `k` terms
+(`SciLean.LinearAlgebra.svdTruncate`) is a best approximation among the matrices of rank at most
+`k`, in the spectral norm. This is pure mathematics on Mathlib matrices. -/
+-- Proof: `‖A - Aₖ‖₂ ≤ σₖ` (or `0` for `k ≥ n`), since `A - Aₖ = ∑_{i ≥ k} σᵢ uᵢ vᵢᵀ` with
+-- orthonormal `uᵢ`, `vᵢ` for `σᵢ > 0`; for `rank B ≤ k`, `B` restricted to the span of `v₀, …, vₖ`
+-- has a nonzero kernel vector `x`, by `LinearMap.finrank_range_add_finrank_ker`, and `‖(A - B) x‖ =
+-- ‖A x‖ ≥ σₖ ‖x‖`.
 theorem eckart_young {m n : ℕ} {A U : Matrix (Fin m) (Fin n) ℝ} {σ : Fin n → ℝ}
     {V : Matrix (Fin n) (Fin n) ℝ} (h : IsSVD A U σ V) (k : ℕ) (B : Matrix (Fin m) (Fin n) ℝ)
     (hB : B.rank ≤ k) : ‖A - svdTruncate U σ V k‖ ≤ ‖A - B‖ :=
   Theory.LinearAlgebra.SVD.eckart_young h k B hB
 
-/-- `SVD.truncate s k` is `svdTruncate` of the factors of `s`, so it has rank at most `k`; this
-holds for every `s : SVD ℝ I J`.
-Proof: routine (`matrixEquiv_truncate`: the flat loops of `Impl` are the entrywise
-`∑_{l < k} σₗ uᵢₗ vⱼₗ`, `Theory.LinearAlgebra.SVD.svdTruncate_apply`; the rank by
-`Theory.LinearAlgebra.SVD.rank_svdTruncate_le`, from `Matrix.rank_mul_le_left`, `_right` and a
-diagonal with at most `k` nonzero entries). -/
+/-- `SciLean.LinearAlgebra.SVD.truncate` computes the truncation `SciLean.LinearAlgebra.svdTruncate`
+of the factors, so its result has rank at most `k`. This holds for every `s : SVD ℝ I J`. -/
+-- Proof: the flat loops are the entrywise `∑_{l < k} σₗ uᵢₗ vⱼₗ`,
+-- `Theory.LinearAlgebra.SVD.svdTruncate_apply`; the rank by
+-- `Theory.LinearAlgebra.SVD.rank_svdTruncate_le`, from `Matrix.rank_mul_le_left`, `_right` and a
+-- diagonal with at most `k` nonzero entries.
 theorem SVD.truncate_spec (s : SVD ℝ I J) (k : ℕ) :
     (Tensor.matrixEquiv (K := ℝ) (SVD.truncate s k)).submatrix fromFin fromFin =
         svdTruncate ((Tensor.matrixEquiv (K := ℝ) s.u).submatrix fromFin fromFin)
@@ -295,10 +296,9 @@ theorem SVD.truncate_spec (s : SVD ℝ I J) (k : ℕ) :
     (IndexType.equivFin (I := J)).symm).symm hr⟩
 
 open scoped Matrix.Norms.L2Operator in
-/-- Eckart–Young for `svd`: on `converged` with `cfg.tol ≤ 0`, `SVD.truncate s k` is a best
-approximation of `A` of rank at most `k` in the spectral norm (as `eckart_young`).
-Proof: routine (`Spec.LinearAlgebra.SVD.truncate_isMin`: `svd_spec`, `SVD.truncate_spec` and
-`eckart_young`). -/
+/-- Eckart–Young for computed results: with `.converged` and `cfg.tol ≤ 0`,
+`SciLean.LinearAlgebra.SVD.truncate` is a best approximation of the matrix of rank at most `k`, in
+the spectral norm. -/
 theorem SVD.truncate_isMin (A : ℝ^[I, J]) (cfg : Config ℝ) (s : SVD ℝ I J) (hs : svd A cfg = s)
     (hc : s.status = .converged) (htol : cfg.tol ≤ 0) (k : ℕ)
     (B : Matrix (Fin nI) (Fin nJ) ℝ) (hB : B.rank ≤ k) :
@@ -307,14 +307,16 @@ theorem SVD.truncate_isMin (A : ℝ^[I, J]) (cfg : Config ℝ) (s : SVD ℝ I J)
       ‖(Tensor.matrixEquiv (K := ℝ) A).submatrix fromFin fromFin - B‖ :=
   Spec.LinearAlgebra.SVD.truncate_isMin A cfg s hs hc htol k B hB
 
-/-- `lstsqMinNorm` with `rcond ≤ 0`, `cfg.tol ≤ 0` and a converged SVD returns the minimum-norm
-least squares solution: `x` minimizes `‖A x - b‖`, and every other minimizer has a norm at
-least `‖x‖`. Any shape and any rank. With `rcond > 0` it is the minimum-norm solution for the
-truncated matrix instead, and with `cfg.tol > 0` only approximately.
-Proof: routine (`Spec.LinearAlgebra.lstsqMinNorm_spec`: `x = V Σ⁺ Uᵀ b` is `pinvSolve` of the
-`IsSVD` given by `svd_spec`; then `Aᵀ (A x - b) = 0`, the normal equations, so `x` is a
-minimizer, and `x` lies in the span of the `vᵢ` with `σᵢ > 0`, the row space of `A`, so it is the
-minimizer of least norm: `Theory.LinearAlgebra.SVD.IsSVD.pinvSolve_isMinNorm`). -/
+/-- With `rcond ≤ 0`, `cfg.tol ≤ 0` and `.converged`, `SciLean.LinearAlgebra.lstsqMinNorm` returns
+the minimum-norm least squares solution, for any shape and rank: `x` minimizes $‖A x - b‖$, and
+every other minimizer has norm at least $‖x‖$.
+
+With `rcond > 0` this does not apply: `x` then solves the problem for the matrix without the small
+singular values. -/
+-- Proof: `x = V Σ⁺ Uᵀ b` is `pinvSolve` of the `IsSVD` given by `svd_spec`; then `Aᵀ (A x - b) =
+-- 0`, the normal equations, so `x` is a minimizer, and `x` lies in the span of the `vᵢ` with `σᵢ >
+-- 0`, the row space of `A`, so it is the minimizer of least norm:
+-- `Theory.LinearAlgebra.SVD.IsSVD.pinvSolve_isMinNorm`.
 theorem lstsqMinNorm_spec (A : ℝ^[I, J]) (b : ℝ^[I]) (rcond : ℝ) (cfg : Config ℝ)
     (r : Result ℝ (ℝ^[J])) (hr : lstsqMinNorm A b rcond cfg = r) (hc : r.status = .converged)
     (hrcond : rcond ≤ 0) (htol : cfg.tol ≤ 0) :

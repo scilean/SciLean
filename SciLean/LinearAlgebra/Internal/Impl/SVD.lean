@@ -273,7 +273,26 @@ variable {I J : Type} {nI nJ : ℕ} [IndexType I nI] [IndexType J nJ]
 `W := A` and `V := 1` in flat storage, `SVD.iterate` with `cfg.tol` and the sweep limit
 `SVD.maxSweeps cfg.maxIter` (`30` for `cfg.maxIter = 0`), then `SVD.finish`. The status is
 `converged` after a rotation-free sweep and `maxIter` otherwise; `iterations` is the number of
-sweeps, the final rotation-free one included. -/
+sweeps, the final rotation-free one included.
+
+The alternative is Golub–Kahan bidiagonalization followed by implicit QR on the bidiagonal (LAPACK
+`gesvd`), faster for large matrices but with a backward-error statement only. Start with `W := A`
+and `V := 1`; a sweep visits the column pairs `(i, j)`, `i < j`, in the row-cyclic order
+`(0, 1), (0, 2), …, (0, n-1), (1, 2), …`. For a pair, with `α = ‖wᵢ‖²`, `β = ‖wⱼ‖²`, `γ = wᵢᵀ wⱼ`:
+
+* **Stopping test.** The pair is skipped when `γ = 0 ∨ |γ| ≤ cfg.tol * √(α β)`, i.e.
+  `|wᵢᵀ wⱼ| ≤ tol ‖wᵢ‖ ‖wⱼ‖`; with `cfg.tol ≤ 0`, only exactly orthogonal pairs are skipped.
+* **Rotation.** Otherwise `ζ = (β - α) / (2 γ)`, `t = sign ζ / (|ζ| + √(1 + ζ²))` (`sign 0 = 1`),
+  `c = 1 / √(1 + t²)`, `s = c t`, and `(wᵢ, wⱼ) ← (c wᵢ - s wⱼ, s wᵢ + c wⱼ)`, the same rotation
+  of the columns `vᵢ, vⱼ` of `V`. At `ℝ` this makes `wᵢᵀ wⱼ = 0` exactly.
+
+Then, for every status, `σⱼ = ‖wⱼ‖`, the columns of `W` and `V` are permuted (stably) so that `σ` is
+nonincreasing, and `uⱼ = wⱼ / σⱼ` for `σⱼ > 0`, `uⱼ = 0` for `σⱼ = 0`. Since every rotation is exact
+at `ℝ`, `W = A V` with `V` orthogonal throughout, so `A = U Σ Vᵀ` holds for every status and every
+`cfg.tol`.
+
+The stopping test at `Float` is `|γ| ≤ max cfg.tol (machinePrec · √nI) · √(α β)` (LAPACK `gesvj`).
+The zero test before `uⱼ = wⱼ / σⱼ` is `σⱼ ≤ machinePrec · σ₀`. -/
 def svd (A : R^[I, J]) (cfg : SciLean.LinearAlgebra.Config R := {}) : SVD R I J :=
   let a : R^[nI * nJ] := A.reindex (J := Fin (nI * nJ))
   let (w, v, its, conv) :=

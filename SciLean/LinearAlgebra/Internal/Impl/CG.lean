@@ -109,7 +109,16 @@ end CG
 `r₀ = b - q`; if `‖r₀‖ ≤ thr` the status is `converged` with `0` iterations; otherwise `z₀ = M r₀`,
 `ρ₀ = ⟪r₀, z₀⟫` (`breakdown` with `0` iterations if `re ρ₀ ≤ 0`), `p₀ = z₀` and `CG.loop` with
 `cfg.maxIter` iterations. The result has `residualNorm = ‖b - A x‖`, one more application of `A`,
-into the `q` buffer, and `matvecs = iterations + 2`. -/
+into the `q` buffer, and `matvecs = iterations + 2`.
+
+With `r₀ = b - A x₀`, `z₀ = M r₀`, `p₀ = z₀`, `ρ₀ = ⟪r₀, z₀⟫`, one **iteration** is `q = A p`,
+`δ = ⟪p, q⟫`, `α = ρ / δ`, `x ← x + α p`, `r ← r - α q` (`axpy`), then the stopping test, then
+`z = M r`, `ρ' = ⟪r, z⟫`, `p ← z + (ρ' / ρ) p`. For Hermitian `A` and `M`, `δ` and `ρ` are real.
+**Breakdown** (status `breakdown`, returning the current `x`) when `re ρ₀ ≤ 0`, `re δ ≤ 0` or
+`re ρ' ≤ 0`; it does not happen for Hermitian positive definite `A` and `M` before `r = 0`. The solver
+owns the buffers `x` (from `x0`), `r`, `z`, `p`, `q`. The breakdown tests are relative to
+`machinePrec`, with `‖p‖ ‖q‖` and `‖r‖ ‖z‖` at the first iteration and `ρ₀`, and the previous Rayleigh
+quotients afterwards. -/
 def cgInPlace (A : X → X → X) (b x0 : X) (cfg : SciLean.LinearAlgebra.KrylovConfig R)
     (M : X → X → X := fun r _ => r) : SciLean.LinearAlgebra.Result R X :=
   let thr : R := CG.threshold (K := K) cfg b
