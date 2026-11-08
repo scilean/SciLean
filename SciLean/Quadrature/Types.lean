@@ -3,10 +3,10 @@ module
 public import SciLean.Basic
 
 /-!
-# Quadrature: shared types
+# Quadrature: rules, options and results
 
-`Rule`, `RuleStatus`, `CertifiedRule`, `Config`, `Status`, `Result` and `Interval`, imported by the `Impl` and `Spec` modules
-and re-exported by `SciLean.Quadrature`.
+A rule (`Rule`, `CertifiedRule`, `RuleStatus`), the options of the adaptive integrators (`Config`,
+`Interval`), and what they return (`Result`, `Status`).
 -/
 
 @[expose] public section
@@ -15,76 +15,98 @@ namespace SciLean.Quad
 
 open NumLean
 
-/-- A quadrature rule on the reference interval `[-1, 1]`: `∫ x in -1..1, g x ≈ ∑ i, wᵢ g xᵢ`. -/
+/-- A quadrature rule on the reference interval $[-1, 1]$: the sum $∑ᵢ wᵢ g(xᵢ)$ approximates the
+integral of $g$ over that interval. `SciLean.Quad.Rule.apply` maps it onto any interval.
+
+The functions in `SciLean.Quadrature.Basic` build the usual rules. You can also build your own,
+since nothing checks the fields. `n` is the number of nodes. -/
 structure Rule (R : Type) (n : ℕ) {Rs : Type} [RealModelOps R Rs] where
-  /-- Nodes in `[-1, 1]`. -/
+  /-- The nodes $xᵢ$, which should lie in $[-1, 1]$. The rules of this library list them in
+  increasing order. -/
   nodes : R^[n]
-  /-- Weights; they sum to `2`. -/
+  /-- The weights $wᵢ$. They must sum to `2`, the length of the interval, for a constant to be
+  integrated exactly. The rules of this library do so up to rounding; a rule you build yourself is
+  not checked. -/
   weights : R^[n]
 
-/-- Whether the a posteriori check of `Rule.gaussLegendre` passed. -/
+/-- The outcome of the check made by `SciLean.Quad.Rule.gaussLegendre`. -/
 inductive RuleStatus where
-  /-- The check passed: `0 < δ`, `Pₙ` changes sign on every `[xᵢ - δ, xᵢ + δ]`, these brackets are
-  disjoint, increasing and inside `(-1, 1)`, and every weight denominator `(1 - xᵢ²) Pₙ'(xᵢ)²`
-  is positive. -/
+  /-- The check passed. With $Pₙ$ the Legendre polynomial and $xᵢ$ the computed nodes: `0 < δ`; $Pₙ$
+  changes sign on every bracket $[xᵢ - δ, xᵢ + δ]$, so a root lies within `δ` of each node; the
+  brackets are disjoint, increasing and inside $(-1, 1)$; and every weight denominator
+  $(1 - xᵢ²) Pₙ'(xᵢ)²$ is positive. -/
   | success
-  /-- The check failed; the computed rule is still returned. -/
+  /-- The check failed; the computed rule is still returned. This does not mean the rule is bad: a
+  poor choice of `δ` also fails. See `SciLean.Quad.Rule.gaussLegendre`. -/
   | uncertified
   deriving Repr, DecidableEq, Inhabited
 
-/-- A rule together with the outcome of its a posteriori check. -/
+/-- A rule together with the outcome of its check. -/
 structure CertifiedRule (R : Type) (n : ℕ) {Rs : Type} [RealModelOps R Rs] where
-  /-- The computed rule. -/
+  /-- The computed rule, present whether or not the check passed. -/
   rule : Rule R n
-  /-- Whether the check passed. -/
+  /-- Whether the check passed. Read this before relying on `rule`. -/
   status : RuleStatus
 
-/-- Tolerances and limits for `integrate`. Stops when the error estimate is
-`≤ atol + rtol * rnorm value`. -/
+/-- Tolerances and limits for `SciLean.Quad.integrate` and `SciLean.Quad.integrateOn`. They stop
+with `Status.converged` when `errorEstimate ≤ atol + rtol * rnorm value`, so the two tolerances add
+up. A negative total can never be met. -/
 structure Config (R : Type) {Rs : Type} [RealModelOps R Rs] where
-  /-- Absolute tolerance. -/
+  /-- The absolute part of the tolerance. The default `0` means the test is purely relative, which
+  fails on an integral near zero; set this if the integral may vanish. -/
   atol : R := 0
-  /-- Relative tolerance. -/
+  /-- The relative part of the tolerance, a fraction of `rnorm value`. -/
   rtol : R := 1e-8
-  /-- Maximum number of subintervals (each bisection adds one). -/
+  /-- The most subintervals to use before stopping with `Status.maxSubintervals`; each bisection
+  adds one. The whole interval is always evaluated first, so `0` behaves like `1`. -/
   maxSubintervals : ℕ := 200
-  /-- Gauss order `n` of the `gaussKronrod n` pair; `7` gives the classical G7K15. -/
+  /-- The size `n` of the pair of rules from `SciLean.Quad.Rule.gaussKronrod`. The default `7` is
+  the classical G7K15 pair, at 15 calls of the integrand per subinterval. Other values generally
+  cost `3 * n + 1` calls per subinterval. Very small values estimate the error poorly: `0` has an
+  empty first rule, so the estimate is the size of the value itself and the test fails at any usual
+  tolerance, and `1` did not meet the default tolerance on $exp$ within the default limit. -/
   order : ℕ := 7
 
-/-- Why `integrate` stopped. -/
+/-- Why `SciLean.Quad.integrate` or `SciLean.Quad.integrateOn` stopped. -/
 inductive Status where
-  /-- The error estimate meets the tolerance. -/
+  /-- The tolerance test passed. The test compares an estimate, so this does not prove the value is
+  accurate, nor even finite: an infinite value passes when `Config.rtol` is positive. -/
   | converged
-  /-- `maxSubintervals` reached with the tolerance unmet; `value` is still the best estimate. -/
+  /-- The subinterval limit `Config.maxSubintervals` was reached without passing the test; `value`
+  is still the best estimate. This is also the outcome for a NaN estimate or a negative
+  tolerance. -/
   | maxSubintervals
   deriving Repr, DecidableEq, Inhabited
 
-/-- The result of `integrate`. -/
+/-- What `SciLean.Quad.integrate` and `SciLean.Quad.integrateOn` return. Check `status` before using
+`value`. `Y` is the type of the integrand's values. -/
 structure Result (R Y : Type) where
-  /-- The integral estimate. -/
+  /-- The estimate of the integral: the higher-order rule summed over the final subintervals. -/
   value : Y
-  /-- The a posteriori error estimate (sum of the Gauss–Kronrod differences). It is an
-  estimate, not a bound. -/
+  /-- The error estimate: the size (`rnorm`) of the difference between the two rules, summed over
+  the final subintervals. It is an estimate, not a bound. -/
   errorEstimate : R
   /-- Why integration stopped. -/
   status : Status
-  /-- Number of subintervals in the final partition. -/
+  /-- The number of subintervals in the final partition. It is `0` when the two ends are equal, and
+  at least `1` otherwise. -/
   subintervals : ℕ
-  /-- Number of integrand evaluations. -/
+  /-- The number of calls of the integrand, including those on subintervals that were later
+  bisected. It is `0` when the two ends are equal. -/
   evals : ℕ
 
-/-- Whether the tolerance was met. -/
+/-- Whether `status` is `Status.converged`. -/
 def Result.converged {R Y : Type} (r : Result R Y) : Bool := r.status = .converged
 
-/-- Integration domains for `integrateOn`. -/
+/-- The domain of `SciLean.Quad.integrateOn`. -/
 inductive Interval (R : Type) where
-  /-- `[a, b]`. -/
+  /-- The bounded interval $[a, b]$. With `b < a` the value is negated. -/
   | Icc (a b : R)
-  /-- `[a, ∞)`. -/
+  /-- The half-line $[a, ∞)$. -/
   | Ici (a : R)
-  /-- `(-∞, b]`. -/
+  /-- The half-line $(-∞, b]$. -/
   | Iic (b : R)
-  /-- The whole line. -/
+  /-- The whole real line. -/
   | univ
 
 end SciLean.Quad

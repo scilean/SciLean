@@ -35,7 +35,7 @@ The pilot, which set the style: `SciLean/Optimization.lean` and `SciLean/Optimiz
 
 `SciLean/Interpolation.lean` and `SciLean/Interpolation/`.
 
-## Phase 4: Quadrature
+## Phase 4: Quadrature [done]
 
 `SciLean/Quadrature.lean` and `SciLean/Quadrature/`.
 

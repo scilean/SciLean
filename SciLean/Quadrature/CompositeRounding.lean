@@ -9,16 +9,19 @@ public import SciLean.Quadrature.Internal.Spec.CompositeRounding
 /-!
 # Quadrature: rounding of composite rules
 
-Statement category: rounding (design §2.2). The floating-point rounding error of `Rule.composite`
-at a scalar `R` with the standard model of arithmetic (`LawfulRoundingROps`): `u = unitRoundoff R`
-is the relative error of one rounded operation and `η = underflowBound R` the absolute error of
-`*` and `/` in the underflow range. `Rule.composite_rounding_le` bounds the computed value against
-the composite rule with the real rule data (`Rule.toReal`) applied to an exact integrand `g`;
-`Rule.composite_rounding_eq_of_exact` is the case `u = η = 0`, which is `CompositeSpec`, and
-`Rule.composite_rounding_integral_le` is the headline: the computed value against `∫ x in a..b, g x`.
+The floating-point error of `SciLean.Quad.Rule.composite`, for a scalar `R` with the standard model
+of arithmetic (`NumLean.LawfulRoundingROps`). The constants are
+`u = unitRoundoff R`, the relative error of one rounded operation, and `η = underflowBound R`, the
+absolute error of `*` and `/` in the underflow range.
 
-`SciLean.LawfulRoundingNatCast` is the missing rounding law of `Nat.cast` (`GAP(N28)`, design §12):
-the grid points `(k : R)` and the literal `2` of the rule are casts.
+* `Rule.composite_rounding_integral_le`: start here. Bounds the computed value against the exact
+  integral.
+* `Rule.composite_rounding_le`: bounds the computed value against the same rule in exact arithmetic.
+* `Rule.composite_rounding_eq_of_exact`: the case of no rounding.
+
+The statements also assume `SciLean.LawfulRoundingNatCast`, the rounding of the casts from `ℕ` that
+appear in the subinterval ends and in the literal `2`. It holds at `Float`, `Float32` and every
+exact model.
 -/
 
 @[expose] public section
@@ -30,23 +33,22 @@ open NumLean
 variable {R Rs : Type} [RealModelOps R Rs] [ToReal R] [LawfulRoundingROps R]
   [SciLean.LawfulRoundingNatCast R]
 
-/-- The same rule with `toReal` of each node and weight: the rule of the exact side of the rounding
-bounds. The map is `protected`, so that a bare `toReal` in the `Rule.*` statements means
-NumLean's exported `toReal` and the rule map is written `r.toReal`.
-Proof: by definition. -/
+/-- The same rule with `toReal` applied to each node and weight. It is the exact-arithmetic rule the
+rounding bounds compare against. -/
+-- It is `protected`, so that a bare `toReal` in the `Rule.*` statements means NumLean's exported
+-- `toReal` and this map is written `r.toReal`.
 protected noncomputable abbrev Rule.toReal {n : ℕ} (r : Rule R n) : Rule ℝ n :=
   Spec.Quad.Rule.toReal r
 
 omit [ToReal R] [LawfulRoundingROps R] [SciLean.LawfulRoundingNatCast R] in
-/-- The finiteness of the operands that `Rule.composite r m f a b` computes with, besides the
-finiteness of its result: `b - a`, `(m : R)` and `(2 : R)` are finite, and for every panel `k < m`,
-with `h := (b - a) / m`, `a_k := a + k * h` and `b_k := a + (k + 1) * h`, the operands `a_k + b_k`
-and `b_k - a_k` of the two divisions by `2` and every evaluation point
-`(a_k + b_k) / 2 + (b_k - a_k) / 2 * r.nodes[i]` are finite.
+/-- A hypothesis of the rounding bounds: the operands `SciLean.Quad.Rule.composite` computes with
+are all finite. Specifically `b - a`, `(m : R)` and `(2 : R)` are finite, and on every subinterval
+`k < m`, with ends `a_k := a + k * h` and `b_k := a + (k + 1) * h` where `h := (b - a) / m`, so are
+`a_k + b_k`, `b_k - a_k` and every evaluation point
+`(a_k + b_k) / 2 + (b_k - a_k) / 2 * r.nodes[i]`.
 
-It is a hypothesis because finiteness does not propagate through `/` in NumLean's model (a finite
-quotient does not make its operands finite), nor through the user's `f`, so the finiteness of the
-result alone does not give it. Proof: by definition. -/
+The bounds need it stated separately, because a finite result does not imply these: a finite
+quotient does not make its operands finite, and `f` may hide an infinite argument. -/
 def Rule.CompositeFinite {n : ℕ} (r : Rule R n) (m : ℕ) (a b : R) : Prop :=
   let h := (b - a) / (m : R)
   let ak := fun k : ℕ => a + (k : R) * h
@@ -55,25 +57,29 @@ def Rule.CompositeFinite {n : ℕ} (r : Rule R n) (m : ℕ) (a b : R) : Prop :=
     ∀ k < m, ROps.IsFinite (ak k + bk k) ∧ ROps.IsFinite (bk k - ak k) ∧
       ∀ i : Fin n, ROps.IsFinite ((ak k + bk k) / 2 + (bk k - ak k) / 2 * r.nodes[i])
 
-/-- **Rounding error of the composite rule.** Let `â = toReal a ≤ b̂ = toReal b`, `u = unitRoundoff R`,
-`η = underflowBound R`, `H = b̂ - â`, `A = |â| + |b̂|` and `W = ∑ |toReal r.weights[i]|`.
-Assume `0 < m`, the real nodes lie in `[-1, 1]`, `20 u < 1`, `η ≤ u`, `γ_{n-1}` and `γ_{m-1}` are
-valid, `f` is within `εf` of the exact integrand `g` (`|toReal (f x) - g (toReal x)| ≤ εf` at finite
-`x` with finite `f x`), `|g| ≤ G` on `[â, b̂]`, and `g` is `L`-Lipschitz (`L ≥ 0`) at the points of
-`[â, b̂]` up to the error `Ex` of the computed evaluation points. If the grid is finite
-(`Rule.CompositeFinite`) and the result is finite, then the computed value is within `bound` of
-`r.toReal.composite m g â b̂`, with these constants (`γ_k = Rounding.gamma u k`):
-* `E₀`, the error of the computed panel ends `a_k`, `b_k`: `γ₂₀ (A + H) + 3 m η`;
-* `Ex`, the error of a computed evaluation point (`Rule.evalPoint`), and `Eh`, the error of the
-  computed half-width of a panel (`H / (2 m)`), both from `E₀`;
-* `S`, the summed errors of the `n` leaves `wᵢ f(xᵢ)` of a panel, `Es`, the error of the sum over
-  the nodes, `Ep`, the error of one panel, which has size at most `ρ W G`, `ρ = H / (2 m)`;
-* `bound`, the error of the sum of the `m` panels.
+/-- The rounding error of a composite rule: the computed value is within `bound` of the same rule in
+exact arithmetic, `r.toReal.composite m g (toReal a) (toReal b)`, where `g` is the exact function
+that `f` approximates.
 
-Order of the bound: the panel widths contribute `O(m u A W G)` (through `E₀`, `Ex`, `Eh`), the
-evaluation of `f` contributes `(b - a) W (εf + L Ex) / 2`, and the two sums contribute `γ_{n-1}` and
-`γ_{m-1}` times the magnitudes `H W G / 2` plus the panel errors. The constants are crude, not
-tight. Proof: routine. -/
+Write `â = toReal a` and `b̂ = toReal b`. The conditions are:
+* `0 < m` and `â ≤ b̂`, and the real nodes lie in $[-1, 1]$;
+* `u` is small: `20 u < 1`, `η ≤ u`, and `(n - 1) u < 1`, `(m - 1) u < 1`;
+* `f` is within `εf` of `g` wherever both its argument and its value are finite;
+* $|g| ≤ G$ on $[â, b̂]$, and `g` is `L`-Lipschitz (`L ≥ 0`) at the points of $[â, b̂]$, up to the
+  error `Ex` of the computed evaluation points;
+* the grid is finite (`Rule.CompositeFinite`) and the result is finite.
+
+The constants, with $H = b̂ - â$, $A = |â| + |b̂|$, $W = ∑ᵢ |wᵢ|$ and $γₖ$ =
+`NumLean.Rounding.gamma u k`:
+* `E₀`: the error of the computed subinterval ends;
+* `Ex`: the error of a computed evaluation point, and `Eh`: the error of a computed half-width;
+* `S`: the summed errors of the terms $wᵢ f(xᵢ)$ of one subinterval, `Es`: the error of their sum,
+  `Ep`: the error of one subinterval, whose result has size at most $ρ W G$ with $ρ = H / (2 m)$;
+* `bound`: the error of the sum over the `m` subintervals.
+
+Roughly, the subinterval ends contribute `O(m u A W G)`, the evaluation of `f` contributes
+$H W (εf + L Ex) / 2$, and the two sums contribute $γₙ₋₁$ and $γₘ₋₁$ times $H W G / 2$ plus the
+errors of the subintervals. The constants are crude, not tight. -/
 theorem Rule.composite_rounding_le {n : ℕ} (r : Rule R n) (m : ℕ) (f : R → R) (g : ℝ → ℝ)
     (a b : R) {εf L G : ℝ} (hm : 0 < m) (hab : toReal a ≤ toReal b)
     (hnode : ∀ i : Fin n, toReal r.nodes[i] ∈ Set.Icc (-1 : ℝ) 1)
@@ -105,14 +111,10 @@ theorem Rule.composite_rounding_le {n : ℕ} (r : Rule R n) (m : ℕ) (f : R →
     Spec.Quad.Rule.composite_rounding_le_of_grid r m f g a b hm hab hnode hγ hηu hγn hγm hL0 hf hG
       hLip hgrid hfin
 
-/-- **Exact arithmetic**: the case `u = η = εf = 0` of `Rule.composite_rounding_le`, i.e.
-`CompositeSpec` for the computed value. If `unitRoundoff R = 0`, `underflowBound R = 0`, `f` computes
-`g` exactly at finite points with finite values, the real nodes lie in `[-1, 1]`, `g` is bounded on
-`[â, b̂]`, and the grid and the result are finite, then
-`toReal (r.composite m f a b) = r.toReal.composite m g (toReal a) (toReal b)`.
-The Lipschitz constant is not needed (the computed evaluation points are exact); the bound on `g`
-cannot be dropped, because the rounding bound asks for it, but it does not enter the result.
-Proof: routine. -/
+/-- With no rounding (`unitRoundoff R = 0` and `underflowBound R = 0`) and `f` computing `g`
+exactly, the composite rule equals the same rule in exact arithmetic. The conditions on the
+interval, nodes and finiteness are those of `Rule.composite_rounding_le`. `g` must be bounded on the
+interval, though the bound does not enter the result, and no Lipschitz constant is needed. -/
 theorem Rule.composite_rounding_eq_of_exact {n : ℕ} (r : Rule R n) (m : ℕ) (f : R → R)
     (g : ℝ → ℝ) (a b : R) (hm : 0 < m) (hab : toReal a ≤ toReal b)
     (hnode : ∀ i : Fin n, toReal r.nodes[i] ∈ Set.Icc (-1 : ℝ) 1)
@@ -125,27 +127,26 @@ theorem Rule.composite_rounding_eq_of_exact {n : ℕ} (r : Rule R n) (m : ℕ) (
       r.toReal.composite m g (toReal a) (toReal b) :=
   Spec.Quad.Rule.composite_rounding_eq_of_exact r m f g a b hm hab hnode hu hη hf hG hgrid hfin
 
-/-- **Headline**: the computed composite value against the integral `∫ x in â..b̂, g x`, where
-`â = toReal a`, `b̂ = toReal b`. Take an exact rule `r₀` with `r₀.ExactToDegree d` and nodes in
-`[-1, 1]`, whose nodes and weights are within `δ` of the real nodes and weights of `r`
-(`|toReal r.nodes[i] - r₀.nodes[i]| ≤ δ`, and the same for the weights), `g ∈ C^{d+1}[â, b̂]` with
-`|g^{(d+1)}| ≤ M` there, and all hypotheses of `Rule.composite_rounding_le`, except that the
-Lipschitz bound `|g x - g y| ≤ L |x - y|` is asked on the whole interval `[â - Ex, b̂ + Ex]` (the
-rule-data term needs it between any two points of `[â, b̂]`). Then the error is at most the sum of
-three terms (`H = b̂ - â`, `h = H / m`, `W₀ = ∑ |r₀.weights[i]|`, `W = ∑ |toReal r.weights[i]|`,
-`G` the bound on `|g|`; the constants of `rounding` are those of `Rule.composite_rounding_le`):
-* `convergence`, the discretization error `(W₀ / 2 + 1) / d! * H * h ^ (d + 1) * M` of the exact
-  rule `r₀` (`Rule.composite_error_le`), `O(h ^ (d + 1))`;
-* `ruleData`, the effect of the distance `δ` of the rule data to the exact rule,
-  `H / 2 * (n * G + W * L * (h / 2)) * δ` (`Rule.composite_perturb_le`);
-* `rounding`, the floating-point error of `Rule.composite_rounding_le`.
+/-- The total error of a computed composite rule against the exact integral of `g` over $[â, b̂]$,
+where `â = toReal a` and `b̂ = toReal b`. It is at most the sum of three terms, with
+$H = b̂ - â$, $h = H/m$, $W₀ = ∑ᵢ |r₀.wᵢ|$ and $W = ∑ᵢ |wᵢ|$:
+* `convergence`: the discretization error of an exact rule `r₀`,
+  $(W₀/2 + 1) H h^{d+1} M / d!$, which is `O(h^(d+1))` (`Rule.composite_error_le`);
+* `ruleData`: the distance `δ` of the nodes and weights of `r` from those of `r₀`,
+  $H/2 · (n G + W L h/2) δ$ (`Rule.composite_perturb_le`);
+* `rounding`: the floating-point error, as in `Rule.composite_rounding_le`.
 
-For exactly representable rule data (the trapezoid rule) `δ = 0` and `ruleData = 0`. For a computed
-Gauss–Legendre rule `δ` is the distance of its real nodes and weights to the exact ones: at `ℝ`
-the check of `Rule.gaussLegendre` bounds it, and at `Float` it is an input. The `Proof: hard`
-unproved Theory theorem on the exact Gauss–Legendre error constant (`Theory/Gauss.lean`) is not
-used: the convergence term is the generic one for a rule exact to degree `d`.
-Proof: routine. -/
+The conditions are those of `Rule.composite_rounding_le`, and also:
+* `r₀` is exact to degree `d` (`Rule.ExactToDegree`), with nodes in $[-1, 1]$;
+* the real nodes and weights of `r` are within `δ` of those of `r₀`;
+* `g` has $d + 1$ continuous derivatives on $[â, b̂]$, with $|g^{(d+1)}| ≤ M$;
+* the Lipschitz bound holds between any two points of the wider interval $[â - Ex, b̂ + Ex]$.
+
+For rule data that is exactly representable, such as the trapezoid rule, `δ = 0` and `ruleData`
+vanishes. For a computed Gauss–Legendre rule, `δ` is the distance to the exact nodes and weights: at
+`ℝ` the check of `SciLean.Quad.Rule.gaussLegendre` bounds it for nodes, and at `Float` you must
+supply it. This bound does not rely on the unproved constant of
+`Rule.gaussLegendre_composite_error_le`. -/
 theorem Rule.composite_rounding_integral_le {n d : ℕ} (r : Rule R n) (r₀ : Rule ℝ n) (m : ℕ)
     (f : R → R) (g : ℝ → ℝ) (a b : R) {εf L G M δ : ℝ} (hr : r₀.ExactToDegree d)
     (hnode₀ : ∀ i : Fin n, r₀.nodes[i] ∈ Set.Icc (-1 : ℝ) 1)

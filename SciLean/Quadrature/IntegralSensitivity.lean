@@ -6,18 +6,17 @@ public import SciLean.Quadrature.Internal.Spec.Composite
 /-!
 # Quadrature: sensitivity of the integral
 
-Statement category: sensitivity of the exact problem (design §2.2). `integral_sub_integral_le`
-bounds the change of `∫ x in a..b, g x` under a perturbation of `g`; the stability statements of
-the rules cite it.
+How much the exact integral changes when the integrand changes, which is the best any rule can do.
+See `integral_sub_integral_le`.
 -/
 
 @[expose] public section
 
 namespace SciLean.Quad
 
-/-- Conditioning of the exact problem: if `‖f x - g x‖ ≤ ε` on `[a, b]`, then
-`‖∫ₐᵇ f - ∫ₐᵇ g‖ ≤ (b - a) ε`. The rule stability statements cite it.
-Proof: routine (Hahn–Banach reduction to the scalar bound). -/
+/-- If two integrable functions differ by at most `ε` on $[a, b]$, their integrals differ by at most
+$(b - a) ε$. -/
+-- Proof: Hahn–Banach reduction to the scalar bound.
 theorem integral_sub_integral_le {Y : Type} [NormedAddCommGroup Y] [NormedSpace ℝ Y]
     [CompleteSpace Y] (f g : ℝ → Y) (a b : ℝ) (hab : a ≤ b)
     (hf : IntervalIntegrable f MeasureTheory.volume a b)

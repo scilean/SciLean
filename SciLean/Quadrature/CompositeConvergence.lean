@@ -11,10 +11,10 @@ public import Mathlib.Analysis.Calculus.IteratedDeriv.Defs
 /-!
 # Quadrature: convergence of composite rules
 
-Statement category: convergence (design §2.2). The error of a composite rule against
-`∫ x in a..b, f x` as the number of subintervals grows. `Rule.composite_error_le` is the generic
-theorem for a rule exact to degree `d`; `Rule.trapezoid_composite_error_le` and
-`Rule.gaussLegendre_composite_error_le` are its instances with sharper constants.
+The error of `SciLean.Quad.Rule.composite` against the exact integral as the number of subintervals
+grows. `Rule.composite_error_le` holds for any rule exact to some degree;
+`Rule.trapezoid_composite_error_le` and `Rule.gaussLegendre_composite_error_le` have sharper
+constants.
 -/
 
 @[expose] public section
@@ -29,13 +29,13 @@ variable {Y : Type} [NormedAddCommGroup Y] [NormedSpace ℝ Y] [CompleteSpace Y]
 
 section CompositeError
 
-/-- Error of the composite rule exact to degree `d` with nodes in `[-1, 1]` and `m` subintervals,
-for `f ∈ C^{d+1}[a, b]` with `‖f^{(d+1)}‖ ≤ M` there:
-`(W / 2 + 1) / d! * (b - a) * h^(d+1) * M` with `h = (b - a)/m` and `W = ∑ |wᵢ|` (`W = 2` for
-positive weights summing to `2`), so the error is `O(h^{d+1})`. The constant is that of the
-one-panel error `Rule.apply_error_le`, summed over the panels; the instances below have sharper
-ones. The Theory proves the bound for any continuous seminorm; this is its instance at the norm.
-Proof: routine. -/
+/-- The error of a composite rule with `m` subintervals: if the rule is exact to degree `d`, its
+nodes lie in $[-1, 1]$, and `f` has $d + 1$ continuous derivatives with $‖f^{(d+1)}‖ ≤ M$ on
+$[a, b]$, then the error is at most $(W/2 + 1) (b - a) h^{d+1} M / d!$, with $h = (b - a)/m$ and
+$W = ∑ᵢ |wᵢ|$.
+
+So the error is `O(h^(d+1))`. For positive weights summing to `2`, $W = 2$. The constant is not
+sharp. See `SciLean.Quad.Rule.ExactToDegree` for exactness. -/
 theorem Rule.composite_error_le {n d : ℕ} (r : Rule ℝ n) (hr : r.ExactToDegree d)
     (hnodes : ∀ i : Fin n, r.nodes[i] ∈ Set.Icc (-1 : ℝ) 1) (m : ℕ) (hm : 0 < m) (f : ℝ → Y)
     (a b : ℝ) (hab : a ≤ b) (hf : ContDiffOn ℝ (d + 1) f (Set.Icc a b)) (M : ℝ)
@@ -48,17 +48,17 @@ theorem Rule.composite_error_le {n d : ℕ} (r : Rule ℝ n) (hr : r.ExactToDegr
 
 end CompositeError
 
-/-- Error of the composite `n`-point Gauss–Legendre rule with `m` subintervals, for
-`f ∈ C^{2n}[a, b]` with `‖f^{(2n)}‖ ≤ M` there:
-`(b - a) * h^{2n} * (n!)⁴ / ((2n + 1) ((2n)!)³) * M`, `h = (b - a)/m`, plus `C δ` for the
-tolerance `δ` of the check (small `δ`, checked rule). The bound is in Mathlib's norm (the sup norm
-on a product); the Theory proves it for any continuous seminorm. The instance of `Rule.composite_error_le` at `d = 2n - 1` and `W = 2` for the
-exact rule (`Rule.exactToDegree_of_gaussLegendre`), with the sharper Peano-kernel constant, and the
-extra `C δ` for the computed rule (`Rule.composite_perturb_le`).
-Proof: routine given the `Proof: hard` exact-rule bound
-`Theory.Quad.gaussLegendre_composite_error_le_within` (Peano kernel of the Gauss rule with the
-explicit constant); the rest is `Theory.Quad.gaussLegendre_perturb_composite` and the triangle
-inequality. Depends on that unproved Theory theorem. -/
+/-- The error of the composite `n`-point rule from `SciLean.Quad.Rule.gaussLegendre` with `m`
+subintervals: if `f` has $2n$ continuous derivatives with $‖f^{(2n)}‖ ≤ M$ on $[a, b]$, a rule with
+`.success` and small `δ` has error at most $(b - a) h^{2n} (n!)⁴ / ((2n + 1) ((2n)!)³) M + C δ$,
+with $h = (b - a)/m$. `C` and the bound on `δ` are not explicit. The norm is Mathlib's, the max norm
+on a product.
+
+Not yet proved: it relies on an unproved bound for the exact Gauss–Legendre rule. For a proved bound
+with a cruder constant, use `Rule.composite_error_le`. -/
+-- Proof: hard, for the exact-rule bound `Theory.Quad.gaussLegendre_composite_error_le_within`
+-- (Peano kernel of the Gauss rule with the explicit constant). The rest is
+-- `Theory.Quad.gaussLegendre_perturb_composite` and the triangle inequality.
 theorem Rule.gaussLegendre_composite_error_le (n m : ℕ) (hn : 0 < n) (hm : 0 < m)
     (f : ℝ → Y) (a b : ℝ) (hab : a ≤ b) (hf : ContDiffOn ℝ (2 * n) f (Set.Icc a b)) (M : ℝ)
     (hM : ∀ x ∈ Set.Icc a b, ‖iteratedDeriv (2 * n) f x‖ ≤ M) :
@@ -68,10 +68,10 @@ theorem Rule.gaussLegendre_composite_error_le (n m : ℕ) (hn : 0 < n) (hm : 0 <
           ((n.factorial : ℝ) ^ 4 / ((2 * n + 1) * ((2 * n).factorial : ℝ) ^ 3)) * M + C * δ :=
     Spec.Quad.Rule.gaussLegendre_composite_error_le n m hn hm f a b hab hf M hM
 
-/-- Error of the composite trapezoid rule: `(b - a) * h² / 12 * M` with `‖f''‖ ≤ M`, in
-Mathlib's norm (the sup norm on a product); the Theory proves it for any continuous seminorm. The instance of `Rule.composite_error_le` at `d = 1` and `W = 2`
-(`Rule.trapezoid_exactToDegree`), with the sharper constant `1/12`.
-Proof: linear interpolation error on each subinterval, integrated. -/
+/-- The error of the composite trapezoid rule with `m` subintervals: if `f` has two continuous
+derivatives with $‖f''‖ ≤ M$ on $[a, b]$, the error is at most $(b - a) h² M / 12$, with
+$h = (b - a)/m$. The norm is Mathlib's, the max norm on a product. -/
+-- Proof: linear interpolation error on each subinterval, integrated.
 theorem Rule.trapezoid_composite_error_le (m : ℕ) (hm : 0 < m) (f : ℝ → Y)
     (a b : ℝ) (hab : a ≤ b) (hf : ContDiffOn ℝ 2 f (Set.Icc a b)) (M : ℝ)
     (hM : ∀ x ∈ Set.Icc a b, ‖iteratedDeriv 2 f x‖ ≤ M) :

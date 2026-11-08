@@ -14,36 +14,46 @@ public import SciLean.Quadrature.IntegralSensitivity
 /-!
 # Numerical quadrature
 
-One-dimensional integrals `∫ x in a..b, f x` of `f : R → Y`, where `Y` is any value type with
-`AddGroupOps` and `SMul R` (`R`, tensors, products, `Complex64^[I]`); `integrate` also needs `RNorm`.
+Computes one-dimensional integrals. The integrand maps `R` to any value type with addition and
+scalar multiplication: `R`, tensors, products, `Complex64^[I]`. Choose a function by what you need:
 
-* **Rules** (`Rule R n`): `n` nodes and weights on the reference interval `[-1, 1]`, applied to
-  any `[a, b]` by the affine map, or as a composite rule on `m` equal subintervals. Constructors:
-  `gaussLegendre`, `gaussKronrod`, `clenshawCurtis`, `trapezoid`, `simpson`. Nodes and weights
-  are plain tensors, so they can be used directly (finite elements, tensor-product rules).
-* **Adaptive integration** (`integrate`): Gauss–Kronrod with bisection of the subinterval with
-  the largest error estimate, until the estimate meets `atol + rtol * rnorm value`.
-* **Improper integrals** (`integrateOn`): half-lines and the whole line by a fixed change of
-  variables onto `[-1, 1]`, then `integrate`.
+| You want | Use |
+|---|---|
+| An integral to a tolerance (start here) | `SciLean.Quad.integrate` |
+| An integral over a half-line or the whole line | `SciLean.Quad.integrateOn` |
+| A fixed number of integrand evaluations | `SciLean.Quad.Rule.composite` |
+| One rule on one interval | `SciLean.Quad.Rule.apply` |
 
-Boxes and other multi-dimensional domains are not part of this proposal; tensor products of
-rules are the intended route.
+The rules of type `SciLean.Quad.Rule` are `SciLean.Quad.Rule.gaussLegendre`,
+`SciLean.Quad.Rule.gaussKronrod`, `SciLean.Quad.Rule.clenshawCurtis`, `SciLean.Quad.Rule.trapezoid`
+and `SciLean.Quad.Rule.simpson`. Their nodes and weights are plain tensors, so you can also use them
+directly, for example in finite elements or tensor-product rules.
 
-## Map of the area
+`integrate` and `integrateOn` return a `SciLean.Quad.Result`. Check its `status` before using the
+value.
 
-* `Types`: `Rule`, `Config`, `Result`, `Interval`.
-* `Basic`: the constructors of rules, `Rule.apply`, `Rule.composite`, and the adaptive entry points
-  `integrate`, `integrateOn`.
-* `Spec`: what `integrate`, `integrateOn` and the Gauss–Legendre rules guarantee.
-* Composite rules (topic):
-  * `CompositeSpec`: specification, `Rule.apply_eq`, `Rule.composite_eq`.
-  * `CompositeConsistency`: `Rule.ExactToDegree` (trapezoid, Simpson, Gauss–Legendre) and the one-panel error
-    `Rule.apply_error_le`.
-  * `CompositeStability`: perturbation of the integrand (`Rule.composite_sub_composite_le`) and of the rule
-    data (`Rule.composite_perturb_le`).
-  * `CompositeConvergence`: the generic `Rule.composite_error_le` and its sharper instances
-    `Rule.trapezoid_composite_error_le`, `Rule.gaussLegendre_composite_error_le`.
-  * `CompositeRounding`: rounding of the composite rule at a scalar `R` (`Rule.toReal`, `Rule.CompositeFinite`,
-    `Rule.composite_rounding_le`, `Rule.composite_rounding_eq_of_exact`, the headline `Rule.composite_rounding_integral_le`).
-  * `IntegralSensitivity`: sensitivity of `∫ x in a..b, g x` to `g` (`integral_sub_integral_le`).
+```lean
+-- The integral of sin x from 0 to π, which is 2.
+let r := Quad.integrate Float.sin 0 3.141592653589793
+-- r.status is .converged and r.value is about 2.0, after 15 calls.
+
+-- The same with Simpson's rule on 10 subintervals, 30 calls.
+(Quad.Rule.simpson (R := Float)).composite 10
+  Float.sin 0 3.141592653589793
+-- About 2.000007.
+```
+
+Boxes and other multi-dimensional domains are not covered; combine rules by tensor product instead.
+
+## Guarantees
+
+* `SciLean.Quadrature.Spec`: what `integrate`, `integrateOn` and the Gauss–Legendre rules guarantee.
+* `SciLean.Quadrature.CompositeSpec`: the formulas of `Rule.apply` and `Rule.composite`.
+* `SciLean.Quadrature.CompositeConsistency`: which polynomials a rule integrates exactly, and its
+  error on one interval.
+* `SciLean.Quadrature.CompositeConvergence`: the error as the number of subintervals grows.
+* `SciLean.Quadrature.CompositeStability`: the effect of perturbing the integrand or the rule.
+* `SciLean.Quadrature.CompositeRounding`: the floating-point error of a composite rule.
+* `SciLean.Quadrature.IntegralSensitivity`: the effect of perturbing the integrand on the exact
+  integral.
 -/
