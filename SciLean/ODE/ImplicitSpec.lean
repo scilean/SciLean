@@ -7,35 +7,26 @@ public import SciLean.ODE.Internal.Theory.BDF
 public import Mathlib.Order.Interval.Set.UnorderedInterval
 
 /-!
-# ODE: specification of the implicit methods
+# ODE: guarantees of the implicit solvers
 
-What the solvers of `SciLean.ODE.Implicit` compute and what they guarantee, at `ℝ` (where
-`machinePrec = 0`); the statements about the methods themselves (one-step formulas, tableaus,
-stability, BDF2 zero stability) are in `ODE.ImplicitMethodsSpec`.
+What the solvers of `SciLean.ODE.Implicit` will guarantee, at `ℝ`, for an invertible mass
+operator $M$. The solvers are not implemented yet, so most of these are not proved yet; each
+statement says so. The statements about the methods themselves are in
+`SciLean.ODE.ImplicitMethodsSpec`.
 
-The mass operator `M` is assumed invertible throughout (singular `M`, i.e. DAEs, is left to a later
-plan).
+* **Stage residual:** `implicitStage_residual_le` (proved),
+  `stepImplicit_backwardEuler_residual_le`, `stepImplicit_backwardEuler_residual_le_one`.
+* **Global error of exact steps:** `theta_error_le`, `crankNicolson_error_le`,
+  `implicitDIRK_error_le`.
+* **The solvers:** `solveImplicit_accepted`, `solveImplicit_sizes`, `solveImplicit_success_end`,
+  `solveImplicit_ts_strictMono`, `solveImplicitFixed_grid`, `solveImplicitFinal_eq`,
+  `solveImplicitFixedFinal_eq`.
+* **In-place forms** (proved): `solveImplicitFinalInPlace_eq`,
+  `solveImplicitFixedFinalInPlace_eq`.
 
-Each statement delegates in one line to `ODE/Internal/Spec` (the implementation at `ℝ` is the
-Theory step) or to `ODE/Internal/Theory` (Mathlib-only mathematics: `Theory/Implicit.lean`,
-`Theory/ImplicitStability.lean`, `Theory/BDF.lean`). In Phase 1 of the stiff
-ODE plan the proofs are `sorry`, except the stage residual bound (proved in Theory), the two
-`…InPlace_eq` (`rfl`), and the `Proof: hard` theorems, which delegate to `sorry`s of the Theory
-files (`dirk_error_le`).
-
-* *Stage residual.* `implicitStage_residual_le` and its form for `stepImplicit`'s backward Euler
-  step, `‖y - y*‖ ≤ ‖M⁻¹‖ r / (1 - h L ‖M⁻¹‖)` (`r / (1 - h L)` for `M = 1`). The two step
-  residual bounds carry `‖·‖` and `M : ℝ^[I] ≃L[ℝ] ℝ^[I]` and stay at `ℝ^[I]`; a general form in
-  `rnorm` is left to the stiff plan.
-* *Global error* of the exact steps for invertible `M`: θ order 1, Crank–Nicolson order 2, DIRK
-  order `p` from the order conditions.
-* *Solvers*, at a generic `X` in the level `NumLeanOps` of `SciLean/Basic.lean`
-  (`[AddGroupOps X] [SMul ℝ X] [Axpy ℝ X]`, `[Inhabited X]` where `xs[i]!` is read, `[CopyInto X]
- ` for the `…Final_eq`, the nested section `CopyInto`; the `…InPlace_eq` at a
-  general scalar are in `NumLeanOpsInPlace`) and an explicit
-  `errNorm : ErrorNorm ℝ X`, which no structural statement constrains. Accepted steps are solver
-  steps (`IsImplicitSolverStep`, with the states the oracle prepared, so that Jacobian reuse does
-  not falsify it), sizes, end point, monotone times, the fixed grid, `…Final_eq`, `…InPlace_eq`.
+The statements about the solvers hold for any `errNorm`, at a generic state
+(`[AddGroupOps X] [SMul ℝ X] [Axpy ℝ X]`, with `[CopyInto X]` for the final-state forms). The
+residual bounds of `SciLean.ODE.stepImplicit` are at `ℝ^[I]`.
 -/
 
 @[expose] public section
@@ -50,11 +41,11 @@ section Residual
 
 variable {E : Type*} [NormedAddCommGroup E] [NormedSpace ℝ E]
 
-/-- **Stage equation residual** (`design.md` §5), at the Theory level: if `zs` solves
-`M z - hγ • g z = rhs` (a stage of `stepImplicit`: `g z = f (t + cᵢ h) (x + z)`, `hγ = h aᵢᵢ`)
-and `z` solves it up to a residual of norm `≤ r`, then
-`‖z - zs‖ ≤ ‖M⁻¹‖ r / (1 - |hγ| L ‖M⁻¹‖)` for an `L`-Lipschitz `g` and `|hγ| L ‖M⁻¹‖ < 1`.
-Proof: routine (`Theory.ODE.stage_residual_le`). -/
+/-- A stage equation solved approximately is close to its exact solution. If `zs` solves
+$M z - hγ g(z) = rhs$ and `z` solves it up to a residual of norm at most `r`, then
+$‖z - zs‖ ≤ ‖M⁻¹‖ r / (1 - |hγ| L ‖M⁻¹‖)$, for an `L`-Lipschitz `g` and $|hγ| L ‖M⁻¹‖ < 1$. The
+stages of `SciLean.ODE.stepImplicit` have this form, so Newton's stopping accuracy bounds the
+stage error. -/
 theorem implicitStage_residual_le (M : E ≃L[ℝ] E) (g : E → E) (L : NNReal)
     (hg : LipschitzWith L g) (hγ r : ℝ) (rhs z zs : E) (hzs : M zs - hγ • g zs = rhs)
     (hz : ‖M z - hγ • g z - rhs‖ ≤ r) (hc : |hγ| * L * ‖(M.symm : E →L[ℝ] E)‖ < 1) :
@@ -67,14 +58,13 @@ section StepResidual
 
 variable {I : Type} {nI : ℕ} [IndexType I nI]
 
-/-- The residual bound for the output of `stepImplicit` with backward Euler, for an invertible
-`M` (the oracle's mass operator, `hM`), whatever the Newton outcome and `cfg`: with the residual
-`r = ‖M (y - x) - h f (t + h) y‖` of the stage equation at `y = res.x`, and `ys` the exact step
-(`IsThetaStep M 1 f t h x ys`), `‖y - ys‖ ≤ ‖M⁻¹‖ r / (1 - h L ‖M⁻¹‖)` for an `L`-Lipschitz
-`f (t + h)`, `0 ≤ h` and `h L ‖M⁻¹‖ < 1`.
-This statement stays at `ℝ^[I]`: it carries `‖·‖` and `M : ℝ^[I] ≃L[ℝ] ℝ^[I]`; a general form in
-`rnorm` is left to the stiff plan when it proves it.
-Proof: routine (`implicitStage_residual_le` with `z = y - x`, `zs = ys - x`, `rhs = 0`). -/
+/-- The output `y` of `SciLean.ODE.stepImplicit` with backward Euler is close to the exact step
+`ys`, whatever Newton did and whatever `cfg` is: $‖y - ys‖ ≤ ‖M⁻¹‖ r / (1 - h L ‖M⁻¹‖)$, where
+$r = ‖M (y - x) - h f(t + h, y)‖$ is the residual you can compute. It needs the oracle's mass to
+be $M$ (`hM`), `f (t + h)` to be `L`-Lipschitz, $h ≥ 0$ and $h L ‖M⁻¹‖ < 1$.
+
+Not proved yet. -/
+-- `implicitStage_residual_le` with z = y - x, zs = ys - x, rhs = 0.
 theorem stepImplicit_backwardEuler_residual_le {σ : Type} (M : ℝ^[I] ≃L[ℝ] ℝ^[I])
     (f : ℝ → ℝ^[I] → ℝ^[I]) (t h eta : ℝ) (x ys : ℝ^[I]) (oracle : StageSolver ℝ (ℝ^[I]) σ)
     (cfg : ImplicitConfig ℝ) (hM : ∀ v dst, oracle.applyMass v dst = M v) (L : NNReal)
@@ -86,10 +76,11 @@ theorem stepImplicit_backwardEuler_residual_le {σ : Type} (M : ℝ^[I] ≃L[ℝ
       (1 - h * L * ‖(M.symm : ℝ^[I] →L[ℝ] ℝ^[I])‖) := by
   sorry
 
-/-- The same for the identity mass (`oracle.applyMass v dst = v`, the default of the adapters):
-`‖y - ys‖ ≤ r / (1 - h L)` with `r = ‖y - x - h f (t + h) y‖`, the bound of `design.md` §5.
-It stays at `ℝ^[I]`, as `stepImplicit_backwardEuler_residual_le`.
-Proof: routine (`stepImplicit_backwardEuler_residual_le` with `M = 1`, `‖1‖ ≤ 1`). -/
+/-- `stepImplicit_backwardEuler_residual_le` for the identity mass, the default of the stage
+solvers: $‖y - ys‖ ≤ r / (1 - h L)$ with $r = ‖y - x - h f(t + h, y)‖$.
+
+Not proved yet. -/
+-- `stepImplicit_backwardEuler_residual_le` with M = 1, ‖1‖ ≤ 1.
 theorem stepImplicit_backwardEuler_residual_le_one {σ : Type} (f : ℝ → ℝ^[I] → ℝ^[I])
     (t h eta : ℝ) (x ys : ℝ^[I]) (oracle : StageSolver ℝ (ℝ^[I]) σ) (cfg : ImplicitConfig ℝ)
     (hM : ∀ v dst, oracle.applyMass v dst = v) (L : NNReal) (hL : LipschitzWith L (f (t + h)))
@@ -107,14 +98,14 @@ section GlobalError
 
 variable {E : Type*} [NormedAddCommGroup E] [NormedSpace ℝ E]
 
-/-- **The θ-method has order 1** for every `θ ∈ [0, 1]`: for an invertible `M`, an `L`-Lipschitz
-`f t` and a `C²` solution `y` of `M y' = f t y`, every sequence of θ steps on the grid
-`tₙ = t0 + n h`, `h = (t1 - t0) / steps`, from `y t0` ends within `C h` of `y t1`, for every
-`steps` with `h L ‖M⁻¹‖ ≤ ½` (which makes the steps unique). `C` depends on the data, not on
-`steps`.
-Proof: planned (local defect `y(t + h) - y t - h (θ y'(t + h) + (1 - θ) y' t) = O(h²)` by Taylor,
-then the error recursion `(1 - hθL‖M⁻¹‖) eₙ₊₁ ≤ (1 + h(1 - θ)L‖M⁻¹‖) eₙ + O(h²)` and
-`Theory.ODE.iterate_error_le`). -/
+/-- The θ-method has order 1 for every θ in $[0, 1]$: exact θ steps on an equal grid end within
+$C h$ of the solution. It needs an invertible $M$, an `L`-Lipschitz right-hand side, a $C²$
+solution `y` of $M y' = f(t, y)$, and $h L ‖M⁻¹‖ ≤ ½$, which makes the steps unique. `C` does not
+depend on `steps`.
+
+Not proved yet. -/
+-- Local defect y(t + h) - y t - h (θ y'(t + h) + (1 - θ) y' t) = O(h²) by Taylor, then the error
+-- recursion (1 - hθL‖M⁻¹‖) eₙ₊₁ ≤ (1 + h(1 - θ)L‖M⁻¹‖) eₙ + O(h²) and `iterate_error_le`.
 theorem theta_error_le (M : E ≃L[ℝ] E) (θ : ℝ) (hθ : θ ∈ Set.Icc (0 : ℝ) 1) (f : ℝ → E → E)
     (L : NNReal) (hL : ∀ t, LipschitzWith L (f t)) (y : ℝ → E) (t0 t1 : ℝ) (ht : t0 ≤ t1)
     (hy : ContDiff ℝ 2 y) (hode : ∀ t, M (deriv y t) = f t (y t)) :
@@ -126,9 +117,11 @@ theorem theta_error_le (M : E ≃L[ℝ] E) (θ : ℝ) (hθ : θ ∈ Set.Icc (0 :
         ‖x steps - y t1‖ ≤ C * ((t1 - t0) / steps) := by
   sorry
 
-/-- **Crank–Nicolson (`θ = ½`) has order 2**: as `theta_error_le`, for a `C³` solution, with the
-bound `C h²`.
-Proof: planned (the trapezoidal defect is `O(h³)`; the same recursion). -/
+/-- Crank–Nicolson has order 2: as `theta_error_le` at $θ = ½$, for a $C³$ solution, with the
+bound $C h²$.
+
+Not proved yet. -/
+-- The trapezoidal defect is O(h³); the same recursion.
 theorem crankNicolson_error_le (M : E ≃L[ℝ] E) (f : ℝ → E → E) (L : NNReal)
     (hL : ∀ t, LipschitzWith L (f t)) (y : ℝ → E) (t0 t1 : ℝ) (ht : t0 ≤ t1)
     (hy : ContDiff ℝ 3 y) (hode : ∀ t, M (deriv y t) = f t (y t)) :
@@ -140,12 +133,14 @@ theorem crankNicolson_error_le (M : E ≃L[ℝ] E) (f : ℝ → E → E) (L : NN
         ‖x steps - y t1‖ ≤ C * ((t1 - t0) / steps) ^ 2 := by
   sorry
 
-/-- **SDIRK/ESDIRK have the order of their order conditions**: for an invertible `M`, a tableau
-of order `p ≤ 4` (`HasOrder`, `cᵢ = ∑ⱼ aᵢⱼ`; `sdirk2_order`, `esdirk32_order`, `esdirk43_order`
-of `ODE.ImplicitMethodsSpec` give `p = 2, 3, 4`), a `C^(p+1)`, `L`-Lipschitz `f` and a solution
-`y` of `M y' = f t y`, the DIRK iterates on the grid are within `C hᵖ` of `y t1` for small `h`
-(where `h L ‖M⁻¹‖ maxᵢ |aᵢᵢ| < 1` makes the stages unique).
-Proof: hard (`Theory.ODE.dirk_error_le`). -/
+/-- A DIRK method has the order of its order conditions: for an invertible $M$ and a tableau of
+order $p ≤ 4$ with nodes equal to the row sums, exact steps on an equal grid end within $C hᵖ$ of
+the solution for small $h$. It needs a right-hand side that is $C^{p+1}$ and `L`-Lipschitz, and a
+solution `y` of $M y' = f(t, y)$. `SciLean.ODE.sdirk2_order`, `SciLean.ODE.esdirk32_order` and
+`SciLean.ODE.esdirk43_order` give the orders of the named tableaus.
+
+Not proved yet. -/
+-- Proof: hard (`Theory.ODE.dirk_error_le`).
 theorem implicitDIRK_error_le {s : ℕ} (M : E ≃L[ℝ] E) (a : Fin s → Fin s → ℝ)
     (b c : Fin s → ℝ) (p : ℕ)
     (hp : p ≤ 4) (hord : HasOrder a b p) (hc : ∀ i, c i = rowSum a i) (f : ℝ → E → E)
@@ -167,9 +162,9 @@ section NumLeanOps
 
 variable {X : Type} [AddGroupOps X] [SMul ℝ X] [Axpy ℝ X] {σ : Type}
 
-/-- The oracle `S` with prepared states: `factor _ hγ` returns `P hγ` (status `converged`),
-`jacobian` does nothing, and `solve` and `applyMass` are those of `S`. An accepted step of the solvers is a step of
-`stepImplicit` (or `stepBDF2`) with such an oracle, whatever Jacobian reuse prepared the states. -/
+/-- The stage solver `S` with fixed prepared states: `factor _ hγ` returns `P hγ` with status
+`converged`, `jacobian` does nothing, and `solve` and `applyMass` are those of `S`. Used to state
+`IsImplicitSolverStep`, so that it holds whatever Jacobian reuse prepared the states. -/
 def StageSolver.prepared (S : StageSolver ℝ X σ) (P : ℝ → σ) : StageSolver ℝ X σ where
   init := P 0
   applyMass := S.applyMass
@@ -177,15 +172,14 @@ def StageSolver.prepared (S : StageSolver ℝ X σ) (P : ℝ → σ) : StageSolv
   factor := fun _ hγ => (P hγ, .converged)
   solve := S.solve
 
-/-- `y` is what one accepted attempt of the solvers computes from `x` at `t` with step `h`
-(`tp`, `xp` the previous accepted point, read by BDF2): for some states `P hγ`, each produced by
-`oracle.factor` (so with a Jacobian at some frozen point: the current one, or a kept one), and
-some starting rates `η`, `y` is
-* one `stepImplicit` step of `method` (embedded estimates, BDF1 steps, the fixed-step solver), or
-* two `stepImplicit` steps of `h / 2` of `method` or of backward Euler (step doubling, Rannacher
-  startup), or
-* for `bdf`, one `stepBDF2` step with ratio `h / (t - tp)` from some predictor;
-each with status `success`. -/
+/-- `y` is what one accepted attempt of the implicit solvers computes from `x` at time `t` with
+step size `h`. `tp` and `xp` are the previous accepted point, which BDF2 reads. For some states
+prepared by `oracle.factor` and some starting rates, `y` is one of the following, each with
+status `success`:
+* one `SciLean.ODE.stepImplicit` of `method`, as with embedded estimates, BDF1 and fixed steps;
+* two `SciLean.ODE.stepImplicit` of size `h / 2` of `method` or of backward Euler, as with step
+  doubling and Rannacher startup;
+* for `bdf`, one `SciLean.ODE.stepBDF2` with ratio `h / (t - tp)` from some predictor. -/
 def IsImplicitSolverStep (f : ℝ → X → X) (method : ImplicitMethod ℝ)
     (oracle : StageSolver ℝ X σ) (cfg : ImplicitConfig ℝ) (errNorm : ErrorNorm ℝ X) (tp : ℝ)
     (xp : X) (t h : ℝ) (x y : X) : Prop :=
@@ -203,12 +197,12 @@ def IsImplicitSolverStep (f : ℝ → X → X) (method : ImplicitMethod ℝ)
           .success ∧
         (stepBDF2 f t h (h / (t - tp)) xp x xpred (oracle.prepared P) cfg η errNorm).1.x = y))
 
-/-- **Every accepted step of `solveImplicit` is a solver step**: the result starts at
-`(t0, x0)`, and each accepted point is an `IsImplicitSolverStep` from the previous one (the
-previous-but-one point is the BDF2 history; at `i = 0` it is `(t0, x0)` again, unused). The form
-with prepared states is not falsified by Jacobian or factorization reuse; the error test of the
-attempt is not part of the statement (its estimate is internal to the solver). For every status.
-Proof: planned (loop invariant: a point is appended only after an attempt succeeded). -/
+/-- Every accepted step of `SciLean.ODE.solveImplicit` is an `IsImplicitSolverStep` from the
+previous accepted point, and the result starts at `(t0, x0)`. This holds for every status and is
+not affected by Jacobian or factorization reuse. The error test is not part of the statement.
+
+Not proved yet. -/
+-- Loop invariant: a point is appended only after an attempt succeeded.
 theorem solveImplicit_accepted [Inhabited X] (f : ℝ → X → X) (t0 t1 : ℝ) (x0 : X)
     (method : ImplicitMethod ℝ) (oracle : StageSolver ℝ X σ) (cfg : ImplicitConfig ℝ)
     (errNorm : ErrorNorm ℝ X) (r : ImplicitResult ℝ X)
@@ -219,7 +213,9 @@ theorem solveImplicit_accepted [Inhabited X] (f : ℝ → X → X) (t0 t1 : ℝ)
         (r.ts[i + 1]! - r.ts[i]!) r.xs[i]! r.xs[i + 1]! := by
   sorry
 
-/-- `ts` and `xs` of `solveImplicit` have `steps + 1` entries. Proof: planned. -/
+/-- `ts` and `xs` of `SciLean.ODE.solveImplicit` have `steps + 1` entries.
+
+Not proved yet. -/
 theorem solveImplicit_sizes (f : ℝ → X → X) (t0 t1 : ℝ) (x0 : X)
     (method : ImplicitMethod ℝ) (oracle : StageSolver ℝ X σ) (cfg : ImplicitConfig ℝ)
     (errNorm : ErrorNorm ℝ X) (r : ImplicitResult ℝ X)
@@ -227,8 +223,11 @@ theorem solveImplicit_sizes (f : ℝ → X → X) (t0 t1 : ℝ) (x0 : X)
     r.ts.size = r.steps + 1 ∧ r.xs.size = r.ts.size := by
   sorry
 
-/-- A `solveImplicit` that ends in `success` ends exactly at `t1`, with the last accepted point.
-Proof: planned (the last step is shortened to end at `t1`). -/
+/-- A `SciLean.ODE.solveImplicit` that ends in `success` ends exactly at `t1`, with the last
+accepted point.
+
+Not proved yet. -/
+-- The last step is shortened to end at t1.
 theorem solveImplicit_success_end [Inhabited X] (f : ℝ → X → X) (t0 t1 : ℝ) (x0 : X)
     (method : ImplicitMethod ℝ) (oracle : StageSolver ℝ X σ) (cfg : ImplicitConfig ℝ)
     (errNorm : ErrorNorm ℝ X) (r : ImplicitResult ℝ X)
@@ -236,8 +235,10 @@ theorem solveImplicit_success_end [Inhabited X] (f : ℝ → X → X) (t0 t1 : �
     r.t = t1 ∧ r.ts.back! = t1 ∧ r.x = r.xs.back! := by
   sorry
 
-/-- The accepted times start at `t0`, lie between `t0` and `t1` and move strictly towards `t1`;
-for `t0 = t1` there is only `t0`. Proof: planned. -/
+/-- The accepted times of `SciLean.ODE.solveImplicit` start at `t0`, stay between `t0` and `t1`
+and move strictly towards `t1`. For `t0 = t1` there is only `t0`.
+
+Not proved yet. -/
 theorem solveImplicit_ts_strictMono (f : ℝ → X → X) (t0 t1 : ℝ) (x0 : X)
     (method : ImplicitMethod ℝ) (oracle : StageSolver ℝ X σ) (cfg : ImplicitConfig ℝ)
     (errNorm : ErrorNorm ℝ X) (r : ImplicitResult ℝ X)
@@ -247,10 +248,11 @@ theorem solveImplicit_ts_strictMono (f : ℝ → X → X) (t0 t1 : ℝ) (x0 : X)
     (t0 = t1 → r.ts.size = 1) := by
   sorry
 
-/-- **The fixed grid of `solveImplicitFixed`**: the stored times are the grid `t0 + n h`,
-`h = (t1 - t0) / steps`, from `(t0, x0)`, each step is an `IsImplicitSolverStep` of size `h`, the
-status is `success`, `newtonFailed` or `oracleFailed`, and a success stores all `steps + 1` nodes
-and ends at `t1`. Proof: planned (induction on the steps). -/
+/-- `SciLean.ODE.solveImplicitFixed` stays on the equal grid $tₙ = t₀ + n h$, from `(t0, x0)`,
+and each step is an `IsImplicitSolverStep` of size $h$. The status is `success`, `newtonFailed`
+or `oracleFailed`. A success stores all `steps + 1` nodes and ends at `t1`.
+
+Not proved yet. -/
 theorem solveImplicitFixed_grid [Inhabited X] (f : ℝ → X → X) (t0 t1 : ℝ) (x0 : X) (steps : ℕ)
     (hsteps : 0 < steps) (method : ImplicitMethod ℝ) (oracle : StageSolver ℝ X σ)
     (cfg : ImplicitConfig ℝ) (errNorm : ErrorNorm ℝ X) (r : ImplicitResult ℝ X)
@@ -268,16 +270,20 @@ section CopyInto
 
 variable [CopyInto X]
 
-/-- `solveImplicitFinal` is `solveImplicit` without the arrays: the same steps, so the final
-point, the status and every count agree. Proof: planned (the loops are the same; the storing one
-appends to the arrays). -/
+/-- `SciLean.ODE.solveImplicitFinal` gives `SciLean.ODE.solveImplicit` without the arrays: the
+same steps, so the final point, the status and every count agree.
+
+Not proved yet. -/
 theorem solveImplicitFinal_eq (f : ℝ → X → X) (t0 t1 : ℝ) (x0 : X) (method : ImplicitMethod ℝ)
     (oracle : StageSolver ℝ X σ) (cfg : ImplicitConfig ℝ) (errNorm : ErrorNorm ℝ X) :
     solveImplicitFinal f t0 t1 x0 method oracle cfg errNorm =
       (solveImplicit f t0 t1 x0 method oracle cfg errNorm).final := by
   sorry
 
-/-- `solveImplicitFixedFinal` is `solveImplicitFixed` without the arrays. Proof: planned. -/
+/-- `SciLean.ODE.solveImplicitFixedFinal` gives `SciLean.ODE.solveImplicitFixed` without the
+arrays.
+
+Not proved yet. -/
 theorem solveImplicitFixedFinal_eq (f : ℝ → X → X) (t0 t1 : ℝ) (x0 : X) (steps : ℕ)
     (method : ImplicitMethod ℝ) (oracle : StageSolver ℝ X σ) (cfg : ImplicitConfig ℝ) (errNorm : ErrorNorm ℝ X) :
     solveImplicitFixedFinal f t0 t1 x0 steps method oracle cfg errNorm =
@@ -295,9 +301,9 @@ section NumLeanOpsInPlace
 variable {R : Type} {Rs : Type} [RealModelOps R Rs] {X : Type} [AddGroupOps X] [SMul R X]
   [Axpy R X] [CopyInto X] {σ : Type}
 
-/-- An in-place right-hand side that ignores its buffer and computes `fp t x` gives
-`solveImplicitFinal fp …` (the mass is the oracle's, the same on both sides), at any scalar, state
-and error norm. Proof: routine (`funext`, then `rfl`). -/
+/-- A right-hand side for `SciLean.ODE.solveImplicitFinalInPlace` that ignores its buffer and
+computes `fp t x` gives the same result as `SciLean.ODE.solveImplicitFinal` with `fp`, at any
+scalar, state and error norm. -/
 theorem solveImplicitFinalInPlace_eq (f : R → X → X → X) (fp : R → X → X)
     (hf : ∀ t x dx, f t x dx = fp t x) (t0 t1 : R) (x0 : X) (method : ImplicitMethod R)
     (oracle : StageSolver R X σ) (cfg : ImplicitConfig R) (errNorm : ErrorNorm R X) :
@@ -306,7 +312,7 @@ theorem solveImplicitFinalInPlace_eq (f : R → X → X → X) (fp : R → X →
   obtain rfl : f = fun t x _ => fp t x := funext fun t => funext fun x => funext (hf t x)
   rfl
 
-/-- As `solveImplicitFinalInPlace_eq`, for `solveImplicitFixedFinalInPlace`. Proof: routine. -/
+/-- As `solveImplicitFinalInPlace_eq`, for `SciLean.ODE.solveImplicitFixedFinalInPlace`. -/
 theorem solveImplicitFixedFinalInPlace_eq (f : R → X → X → X) (fp : R → X → X)
     (hf : ∀ t x dx, f t x dx = fp t x) (t0 t1 : R) (x0 : X) (steps : ℕ)
     (method : ImplicitMethod R) (oracle : StageSolver R X σ) (cfg : ImplicitConfig R)

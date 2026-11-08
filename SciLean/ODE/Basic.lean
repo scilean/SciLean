@@ -13,13 +13,10 @@ public import SciLean.ODE.Internal.Impl.Fixed
 public import SciLean.ODE.Internal.Impl.Step
 
 /-!
-# ODE: entry points
+# ODE: functions
 
-The functions of `SciLean.ODE`; the statements about them are in
-`SciLean.ODE.Spec`. The bodies delegate to `ODE/Internal/Impl`. The state is a general `X`
-with `[AddGroupOps X] [SMul R X] [Axpy R X]`; the in-place solvers and the final-state solvers
-defined from them also take `[CopyInto X]`, and the adaptive ones an error norm `errNorm`
-(`ErrorNorm`, by default the one of the state type).
+The solvers. `SciLean.ODE` helps you choose one, `SciLean.ODE.Types` has their options and
+results, and `SciLean.ODE.Spec` states what they guarantee.
 -/
 
 @[expose] public section
@@ -32,81 +29,209 @@ variable {R : Type} {Rs : Type} [RealModelOps R Rs]
 
 variable {X : Type} [AddGroupOps X] [SMul R X] [Axpy R X]
 
-/-- One step of `method` from `(t, x)` with step `h`, by the Butcher formula of `method.tableau`:
-`kᵢ = f (t + cᵢ h) (x + h • ∑ⱼ<ᵢ aᵢⱼ • kⱼ)` (only `j < i` is read), result `x + h • ∑ᵢ bᵢ • kᵢ`.
-The map `solveFixed` iterates and the state `solve` accepts. -/
+/-- Takes one step of a Runge–Kutta method and returns the new state. With the coefficients of
+`SciLean.ODE.Method.tableau`, it computes the stages $kᵢ = f(t + cᵢ h, x + h ∑ⱼ<ᵢ aᵢⱼ kⱼ)$ and
+returns $x + h ∑ᵢ bᵢ kᵢ$. There is no error control, and it cannot fail.
+
+* `method`: the method; see `SciLean.ODE.Method`.
+* `f`: the right-hand side, `f t x` is the derivative at time `t` and state `x`.
+* `t`, `x`: the current time and state.
+* `h`: the step size, negative to go backwards.
+
+```lean
+ODE.step .rk4
+  (fun (_ : Float) (x : Float^[2]) => ⊞[x[1], -x[0]])
+  0 0.1 ⊞[1.0, 0.0]
+-- close to (cos 0.1, -sin 0.1)
+```
+-/
 def step (method : Method R) (f : R → X → X) (t h : R) (x : X) : X :=
   Impl.ODE.step method f t h x
 
-/-- Local error estimate of `step method f t h x`, `p = method.order`. With an embedded solution
-(`bHat` of the tableau: `heunEuler`, `dopri5`, `tsit5`, a `custom` tableau with `bHat`) it is
-`h • ∑ᵢ (bᵢ - b̂ᵢ) • kᵢ`, which assumes embedded order `p - 1`. Without (`euler`, `midpoint`,
-`heun`, `ralston`, `rk4`, a `custom` tableau without `bHat`) it is step doubling,
-`2ᵖ/(2ᵖ − 1) · (two steps of h/2 − one step of h)`, `16/15` for `rk4` (extrapolation: the error of
-the one full step, which is the accepted state `step`; the two half steps only measure it). -/
+/-- Estimates the local error of `step method f t h x`, the difference between that step and the
+true solution. The arguments are those of `step`. The result has the type of the state; to get
+one number from it, use `errorNorm`.
+
+* With an embedded solution (`heunEuler`, `dopri5`, `tsit5`, or a `custom` tableau with `bHat`),
+  it is $h ∑ᵢ (bᵢ - b̂ᵢ) kᵢ$. It makes one call of `f` per stage. It assumes the embedded
+  solution has order $p - 1$, where $p$ is `method.order`.
+* Without one (`euler`, `midpoint`, `heun`, `ralston`, `rk4`, or a `custom` tableau without
+  `bHat`), it uses step doubling: $2ᵖ/(2ᵖ - 1)$ times two steps of $h/2$ minus one step of $h$,
+  so three times as many steps. The result estimates the error of the one full step: `solve`
+  accepts the full step, and the two half steps only measure it.
+
+```lean
+ODE.stepError .dopri5
+  (fun (_ : Float) (x : Float^[2]) => ⊞[x[1], -x[0]])
+  0 0.1 ⊞[1.0, 0.0]
+```
+-/
 def stepError (method : Method R) (f : R → X → X) (t h : R) (x : X) : X :=
   Impl.ODE.stepError method f t h x
 
-/-- The error test of the step size controller: `errNorm.eval cfg.rtol cfg.atol x x' err`, the
-scaled norm of the error `err` of a step from `x` to `x'`. A step is accepted iff it is `≤ 1`.
-The default norm (`ErrorNorm.Default`, instance search) exists only for a state with flat storage:
-at `R^[I]`, on products and nested tensors it is the component-wise weighted RMS norm `ErrorNorm.wrms`,
-`√(1/n ∑ᵢ (errᵢ / (atol + rtol * max |xᵢ| |x'ᵢ|))²)`, `n` the number of flat components (`0` if
-`n = 0`; `n = nI` at `R^[I]`), so that step counts match SciPy. A state without flat storage (e.g. `Complex64^[I]`) has no default
-and must pass `errNorm := ErrorNorm.normwise`, `rnorm err / (atol + rtol * max (rnorm x) (rnorm x'))`
-(unscaled L2: `√n` times the RMS norm, so the same tolerances mean something different), or its own
-norm. -/
+/-- Computes the number the adaptive solvers test: `solve` accepts a step when it is at most `1`.
+
+* `cfg`: gives `cfg.rtol` and `cfg.atol`; see `SciLean.ODE.Config`.
+* `x`, `x'`: the states before and after the step.
+* `err`: the error of the step, from `stepError`.
+* `errNorm`: how to measure it; see `SciLean.ODE.ErrorNorm`.
+
+The default norm is `SciLean.ODE.ErrorNorm.wrms`, the weighted root mean square
+$√((1/n) ∑ᵢ (errᵢ / (atol + rtol · max(|xᵢ|, |x'ᵢ|)))²)$ over the `n` flat components. A state
+without flat storage, such as `Complex64^[I]`, has no default and must pass
+`errNorm := ErrorNorm.normwise` or its own norm, or the call does not compile.
+
+```lean
+let f := fun (_ : Float) (x : Float^[2]) =>
+  (⊞[x[1], -x[0]] : Float^[2])
+let x : Float^[2] := ⊞[1.0, 0.0]
+ODE.errorNorm ({} : ODE.Config Float) x
+  (ODE.step .dopri5 f 0 0.1 x)
+  (ODE.stepError .dopri5 f 0 0.1 x)
+-- about 5.7e-5, far below 1: this step would be accepted
+```
+-/
 def errorNorm {X : Type} (cfg : Config R) (x x' err : X)
     (errNorm : ErrorNorm R X := by exact SciLean.ODE.ErrorNorm.Default.norm) : R :=
   errNorm.eval cfg.rtol cfg.atol x x' err
 
-/-- Adaptive solve of `x' = f t x`, `x t0 = x0` from `t0` to `t1`; `t1 < t0` integrates backwards.
-Steps have the sign of `t1 - t0`; the bounds below are on `|h|`.
-* Initial step `cfg.initStep`, or if it is `0` chosen from the scale of `x0` and `f t0 x0` (one
-  extra `f` call), with the error norm `errNorm` in place of the norm of the heuristic.
-* A step is accepted iff `errorNorm cfg x x' (stepError …) errNorm ≤ 1`, `x' = step …`; a
-  rejected step is retried from the same point. The next `h` is `h * clamp (0.9 * err ^ (-1/q)) 0.2 10`, with
-  `q = p` for a method with an embedded solution and `q = p + 1` for step doubling (`-1/5` for
-  `dopri5`, `tsit5`, `rk4`), `p = method.order`; `err = 0` (an exact step) gives the factor `10`
-  (not `0 ^ (-1/q) = 0` of ℝ); the factor is `≤ 1` right after a rejection; then `h` is capped by
-  `cfg.maxStep` if positive.
-* A step that would pass `t1` is shortened to end exactly at `t1`.
-* The first stage of a step is `f tᵢ xᵢ`, which is also the `dxs` entry of that point.
-  `dopri5`, `tsit5` are FSAL: their last stage is `f` at the new point, the next first stage; the
-  other methods compute it as the first stage of the next step.
-* Status: `.success` at `t1` (also for `t0 = t1`, with no step), `.maxSteps` after `cfg.maxSteps`
-  attempted (accepted or rejected) steps, `.stepTooSmall` when `|h| < cfg.minStep` is asked for.
-* `evals` counts the calls of `f` the integration needs: the stages (a stage shared with the next
-  step or the `dxs` entry counts once), the initial step choice and the rejected steps. The calls
-  made only to fill the last `dxs` entry (the end point of a method that is not FSAL, `x0` when no
-  step is taken) are not counted, so that `solveFinal` reports the same `evals`.
-The error test is `errNorm`, by default `ErrorNorm.Default` (`wrms` at `R^[I]`, products and nested
-tensors: states with flat storage). A state without flat storage passes it explicitly,
-`errNorm := ErrorNorm.normwise`. -/
+/-- Solves $x' = f(t, x)$, $x(t₀) = x₀$ from `t0` to `t1`, choosing the step size to keep the
+error of each step within the tolerances. This is the default solver.
+
+* `f`: the right-hand side, `f t x` is the derivative at time `t` and state `x`.
+* `t0`, `t1`: the start and end times. With `t1 < t0` it integrates backwards.
+* `x0`: the state at `t0`.
+* `method`: the method, `.dopri5` by default; see `SciLean.ODE.Method`.
+* `cfg`: the tolerances, step bounds and step limit; see `SciLean.ODE.Config`.
+* `errNorm`: how the error is measured. The default exists for states with flat storage; for
+  `Complex64^[I]`, pass `errNorm := ErrorNorm.normwise`. See `SciLean.ODE.ErrorNorm`.
+
+Returns a `SciLean.ODE.Result` holding every accepted point. Its `status` (`SciLean.ODE.Status`)
+is one of:
+* `.success`: reached `t1`. For `t0 = t1` it takes no step and makes no counted call.
+* `.maxSteps`: `cfg.maxSteps` attempts were used, accepted plus rejected.
+* `.stepTooSmall`: the controller asked for a step smaller than `cfg.minStep`.
+
+After a failure, the result holds the last accepted point, which is `x0` if no step was accepted.
+
+**Step control.** A step is accepted when `errorNorm cfg x x' (stepError …) errNorm ≤ 1`. A
+rejected step is retried from the same point. After each attempt the step size is multiplied by
+$0.9 · err^{-1/q}$, limited to $[0.2, 10]$ and to at most `1` right after a rejection, and then
+capped by `cfg.maxStep`. Here $q$ is `method.order` with an embedded solution and one more with
+step doubling. A step that would pass `t1` is shortened to end exactly there.
+
+**Cost.** `evals` counts the calls of `f` the integration needs, including rejected steps and two
+calls for the automatic initial step. `dopri5` and `tsit5` reuse their last stage as the first
+stage of the next step, so they use `2 + 6 * attempts` calls with the automatic initial step.
+Calls made only to fill `dxs` are not counted, so `solveFinal` reports the same `evals`.
+
+* The tolerances bound the error of each step, not the global error. The default `rtol` of `1e-3`
+  is loose; tighten it if the digits matter.
+* If `f` returns `NaN`, steps are rejected without the step size shrinking, so the solver spends
+  all of `cfg.maxSteps` (`100000` by default) and ends with `.maxSteps`.
+* A solution that blows up also ends with `.maxSteps` unless you set `cfg.minStep`.
+
+```lean
+-- The harmonic oscillator from 0 to π, with default options.
+-- status .success, 7 steps, 44 evals, x close to (-1, 0).
+ODE.solve
+  (fun (_ : Float) (x : Float^[2]) => ⊞[x[1], -x[0]])
+  0 3.141592653589793 ⊞[1.0, 0.0]
+
+-- With tighter tolerances and another method.
+ODE.solve
+  (fun (_ : Float) (x : Float^[2]) => ⊞[x[1], -x[0]])
+  0 3.141592653589793 ⊞[1.0, 0.0]
+  .tsit5 { rtol := 1e-8, atol := 1e-10 }
+```
+-/
 def solve (f : R → X → X) (t0 t1 : R) (x0 : X) (method : Method R := .dopri5)
     (cfg : Config R := {})
     (errNorm : ErrorNorm R X := by exact SciLean.ODE.ErrorNorm.Default.norm) :
     Result R X :=
   Impl.ODE.solve f t0 t1 x0 method cfg errNorm
 
-/-- `steps` equal steps of `h = (t1 - t0) / steps`: `xₙ₊₁ = step method f tₙ h xₙ` with
-`tₙ = t0 + n * h`. The error estimate is not computed; `ts`, `xs`, `dxs` hold every node and the
-status is `.success`. `steps = 0` returns `x0` at `t0`. `evals` counts the stages, as in `solve`. -/
+/-- Solves $x' = f(t, x)$, $x(t₀) = x₀$ with `steps` equal steps of size `(t1 - t0) / steps`,
+without estimating the error. Each step is `step`, and the time of step `n` is `t0 + n * h`, so
+rounding does not accumulate in the times.
+
+* `f`: the right-hand side, `f t x` is the derivative at time `t` and state `x`.
+* `t0`, `t1`: the start and end times. With `t1 < t0` it integrates backwards.
+* `x0`: the state at `t0`.
+* `steps`: the number of steps.
+* `method`: the method, `.rk4` by default; see `SciLean.ODE.Method`.
+
+Returns a `SciLean.ODE.Result` with all `steps + 1` nodes. `evals` is `steps * method.stages`.
+
+Nothing checks the accuracy: the status is always `.success`, even if the state has become `NaN`.
+With `steps = 0` it returns `x0` at `t0`, still with `.success`, although `t1` was not reached.
+
+```lean
+-- status .success, 100 steps, 400 evals.
+ODE.solveFixed
+  (fun (_ : Float) (x : Float^[2]) => ⊞[x[1], -x[0]])
+  0 3.141592653589793 ⊞[1.0, 0.0] 100
+```
+-/
 def solveFixed (f : R → X → X) (t0 t1 : R) (x0 : X) (steps : ℕ)
     (method : Method R := .rk4) : Result R X :=
   Impl.ODE.solveFixed f t0 t1 x0 steps method
 
-/-- Dense output: the cubic Hermite interpolant of `(tᵢ, xᵢ, dxsᵢ)` on the accepted interval
-containing `t` (at a node either neighbor gives `xᵢ`); outside `[ts[0], ts[last]]` the end
-interval is extended. With one point it is `xs[0]`, with none `0`. -/
+/-- Evaluates the solution at time `t`, between the accepted points of `r`, by cubic Hermite
+interpolation of the states and derivatives at the two ends of the step containing `t`. It works
+for backward runs too.
+
+* `r`: the result of `solve`, `solveFixed` or `solveUntil`.
+* `t`: the time.
+
+It returns the stored state at an accepted time, and adds no calls of `f`. Beyond the first or
+last time it extrapolates the end cubic, which quickly becomes wrong. With a single point it
+returns that state, and with none (only for a hand-built result) `0`.
+
+The accuracy is limited by the tolerances of the run as well as by the interpolation, so tighten
+`rtol` if you need accurate values.
+
+```lean
+let r := ODE.solve
+  (fun (_ : Float) (x : Float^[2]) => ⊞[x[1], -x[0]])
+  0 3.141592653589793 ⊞[1.0, 0.0]
+  .dopri5 { rtol := 1e-8, atol := 1e-10 }
+r.eval 1.5707963267948966 -- close to (0, -1)
+```
+-/
 def Result.eval (r : Result R X) (t : R) : X := Impl.ODE.Result.eval r t
 
-/-- `solve`, checking after each accepted step `(tᵢ, xᵢ) → (tᵢ₊₁, xᵢ₊₁)` for a sign change of the
-event function: `g tᵢ xᵢ ≠ 0` and `g tᵢ xᵢ * g tᵢ₊₁ xᵢ₊₁ ≤ 0`. Then it locates the root of
-`t ↦ g t (r.eval t)` on that step by Brent and stops with status `.event`, the located point being
-the last entry of `ts`/`xs` (and `t`, `x`). `evals` counts as in `solve`, plus the end derivatives
-of the Hermite interpolant used for the location; the `dxs` entry of the located point is not
-counted. The error test is `errNorm`, as in `solve`. -/
+/-- Runs `solve` until an event function changes sign, and stops there. Use it for conditions
+such as "the ball hits the ground".
+
+* `f`, `t0`, `t1`, `x0`, `method`, `cfg`, `errNorm`: as for `solve`.
+* `g`: the event function, `g t x`. The event is where its value crosses zero.
+
+Returns a `SciLean.ODE.Result`. Its `status` is `.event` with the located point as `t`, `x` and
+the last entry of `ts`, `xs`, `dxs`; otherwise it is as for `solve`, so if there is no event
+before `t1` it is `.success`. `SciLean.ODE.Result.succeeded` is `false` at an event, so check
+`status` directly.
+
+`g` is tested at the ends of each accepted step. A sign change inside the step is then located by
+Brent's method on the cubic Hermite interpolant of the step. `evals` counts as in `solve`, plus
+the end derivatives this needs (none for `dopri5` and `tsit5`, one for the other methods with
+`c₀ = 0`). Calls of `g` are not counted.
+
+* A zero of `g` that does not change sign, or two crossings within one step, is missed. Limit the
+  step with `cfg.maxStep` if crossings can be close together.
+* A zero of `g` at the start is not an event, so you can restart from a previous event. A start
+  value that is tiny compared with the value at the end of the step counts as zero too.
+* The located point lies on the interpolant, so its accuracy follows the tolerances: with the
+  default `rtol` the example below finds `t` only to about `4e-4`.
+
+```lean
+-- Stop when x₀ crosses zero, at t = π/2.
+ODE.solveUntil
+  (fun (_ : Float) (x : Float^[2]) => ⊞[x[1], -x[0]])
+  0 10 ⊞[1.0, 0.0]
+  (fun _ x => x[0])
+```
+-/
 def solveUntil (f : R → X → X) (t0 t1 : R) (x0 : X) (g : R → X → R)
     (method : Method R := .dopri5) (cfg : Config R := {})
     (errNorm : ErrorNorm R X := by exact SciLean.ODE.ErrorNorm.Default.norm) :
@@ -117,49 +242,127 @@ section CopyInto
 
 variable [CopyInto X]
 
-/-- Final-state `solve`: the same step sequence, but only the final time, state, status and the
-counts are returned, in memory `O(state)`. `f t x dx` returns `f t x` written into the scratch
-buffer `dx`, which the solver owns: it allocates its buffers once (one per stage, one for the stage
-argument, one for the error estimate), and `x0` is consumed, so its buffer becomes the state.
-The error test is `errNorm`, as in `solve`. -/
+/-- Runs `solve` with a right-hand side that writes into a buffer, keeping only the final state.
+It takes the same steps as `solveFinal`, but makes no allocation per step beyond what `f` itself
+allocates. Use it for large states and many steps.
+
+* `f`: `f t x dx` returns the derivative at time `t` and state `x`, written into the buffer `dx`.
+  The solver owns `dx`, and its entries on entry are stale.
+* `t0`, `t1`, `method`, `cfg`, `errNorm`: as for `solve`.
+* `x0`: the state at `t0`. It is consumed: its buffer becomes the state.
+
+Returns a `SciLean.ODE.FinalResult`, with `status` and `evals` as for `solve`. The solver
+allocates its buffers once: one per stage, one for the stage argument, one for the error
+estimate, and one more for a method using step doubling. Memory does not grow with the number of
+steps.
+
+```lean
+-- x' = -x, scaling a copy of x in the buffer dx.
+ODE.solveFinalInPlace
+  (fun (_ : Float) (x dx : Float^[3]) =>
+    (-1.0 : Float) • CopyInto.copyInto x dx)
+  0 1 ⊞[1.0, 2.0, 3.0]
+```
+-/
 def solveFinalInPlace (f : R → X → X → X) (t0 t1 : R) (x0 : X)
     (method : Method R := .dopri5) (cfg : Config R := {})
     (errNorm : ErrorNorm R X := by exact SciLean.ODE.ErrorNorm.Default.norm) :
     FinalResult R X :=
   Impl.ODE.solveFinalInPlace f t0 t1 x0 method cfg errNorm
 
-/-- Final-state `solveFixed` for an in-place right-hand side: `f t x dx` returns `f t x` written
-into the scratch buffer `dx`, which the solver owns. The buffers (one per stage, one for the stage
-argument) are allocated once and `x0` is consumed, so its buffer becomes the state: memory
-`O(state)`, whatever `steps` is. -/
+/-- Runs `solveFixed` with a right-hand side that writes into a buffer, keeping only the final
+state. Memory does not grow with `steps`, and the steps make no allocation beyond what `f` itself
+allocates.
+
+* `f`: `f t x dx` returns the derivative at time `t` and state `x`, written into the buffer `dx`.
+  The solver owns `dx`, and its entries on entry are stale.
+* `t0`, `t1`, `steps`, `method`: as for `solveFixed`.
+* `x0`: the state at `t0`. It is consumed: its buffer becomes the state.
+
+Returns a `SciLean.ODE.FinalResult`, with `status` and `evals` as for `solveFixed`. The solver
+allocates its buffers once: one per stage and one for the stage argument.
+
+```lean
+ODE.solveFixedFinalInPlace
+  (fun (_ : Float) (x dx : Float^[3]) =>
+    (-1.0 : Float) • CopyInto.copyInto x dx)
+  0 1 ⊞[1.0, 2.0, 3.0] 100
+```
+-/
 def solveFixedFinalInPlace (f : R → X → X → X) (t0 t1 : R) (x0 : X) (steps : ℕ)
     (method : Method R := .rk4) : FinalResult R X :=
   Impl.ODE.solveFixedFinalInPlace f t0 t1 x0 steps method
 
-/-- Final-state `solveUntil` for an in-place right-hand side: `f t x dx` returns `f t x` written
-into the scratch buffer `dx`, which the solver owns. The buffers (one per stage, one for the stage
-argument, one for the error estimate) are allocated once and `x0` is consumed, so its buffer
-becomes the state: memory `O(state)`. The error test is `errNorm`, as in `solve`. -/
+/-- Runs `solveUntil` with a right-hand side that writes into a buffer, keeping only the final
+state. Memory does not grow with the number of steps, and only an event allocates beyond what `f`
+itself allocates.
+
+* `f`: `f t x dx` returns the derivative at time `t` and state `x`, written into the buffer `dx`.
+  The solver owns `dx`, and its entries on entry are stale.
+* `t0`, `t1`, `method`, `cfg`, `errNorm`: as for `solve`.
+* `x0`: the state at `t0`. It is consumed: its buffer becomes the state.
+* `g`: the event function, as for `solveUntil`, whose limits also apply here.
+
+Returns a `SciLean.ODE.FinalResult`, with `status` and `evals` as for `solveUntil`.
+
+```lean
+-- x' = -x with x₀ starting at 1: x₀ reaches 0.5 at t = ln 2.
+ODE.solveUntilFinalInPlace
+  (fun (_ : Float) (x dx : Float^[3]) =>
+    (-1.0 : Float) • CopyInto.copyInto x dx)
+  0 10 ⊞[1.0, 2.0, 3.0]
+  (fun _ x => x[0] - 0.5)
+```
+-/
 def solveUntilFinalInPlace (f : R → X → X → X) (t0 t1 : R) (x0 : X)
     (g : R → X → R) (method : Method R := .dopri5) (cfg : Config R := {})
     (errNorm : ErrorNorm R X := by exact SciLean.ODE.ErrorNorm.Default.norm) :
     FinalResult R X :=
   Impl.ODE.solveUntilFinalInPlace f t0 t1 x0 g method cfg errNorm
 
-/-- Final-state `solve` for a pure right-hand side, defined from `solveFinalInPlace` (which
-ignores `dx`): the same step sequence as `solve`, without the arrays. -/
+/-- Runs `solve` keeping only the final state, in memory that does not grow with the number of
+steps. It takes the same steps as `solve` and reports the same `status`, `steps` and `evals`. Use
+it when you do not need the intermediate points.
+
+The arguments are those of `solve`. Returns a `SciLean.ODE.FinalResult`. It needs `[CopyInto X]`.
+
+```lean
+ODE.solveFinal
+  (fun (_ : Float) (x : Float^[2]) => ⊞[x[1], -x[0]])
+  0 3.141592653589793 ⊞[1.0, 0.0]
+```
+-/
 def solveFinal (f : R → X → X) (t0 t1 : R) (x0 : X) (method : Method R := .dopri5)
     (cfg : Config R := {})
     (errNorm : ErrorNorm R X := by exact SciLean.ODE.ErrorNorm.Default.norm) :
     FinalResult R X :=
   solveFinalInPlace (fun t x _ => f t x) t0 t1 x0 method cfg errNorm
 
-/-- Final-state `solveFixed`: the same steps as `solveFixed`, without the arrays. -/
+/-- Runs `solveFixed` keeping only the final state, in memory that does not grow with `steps`.
+The arguments are those of `solveFixed`. Returns a `SciLean.ODE.FinalResult`. It needs
+`[CopyInto X]`.
+
+```lean
+ODE.solveFixedFinal
+  (fun (_ : Float) (x : Float^[2]) => ⊞[x[1], -x[0]])
+  0 3.141592653589793 ⊞[1.0, 0.0] 100
+```
+-/
 def solveFixedFinal (f : R → X → X) (t0 t1 : R) (x0 : X) (steps : ℕ)
     (method : Method R := .rk4) : FinalResult R X :=
   solveFixedFinalInPlace (fun t x _ => f t x) t0 t1 x0 steps method
 
-/-- Final-state `solveUntil`: the same steps and event as `solveUntil`, without the arrays. -/
+/-- Runs `solveUntil` keeping only the final state, with the same steps and the same event. The
+arguments are those of `solveUntil`, whose limits also apply. Returns a
+`SciLean.ODE.FinalResult`. It needs `[CopyInto X]`.
+
+```lean
+ODE.solveUntilFinal
+  (fun (_ : Float) (x : Float^[2]) => ⊞[x[1], -x[0]])
+  0 10 ⊞[1.0, 0.0]
+  (fun _ x => x[0])
+```
+-/
 def solveUntilFinal (f : R → X → X) (t0 t1 : R) (x0 : X) (g : R → X → R)
     (method : Method R := .dopri5) (cfg : Config R := {})
     (errNorm : ErrorNorm R X := by exact SciLean.ODE.ErrorNorm.Default.norm) :

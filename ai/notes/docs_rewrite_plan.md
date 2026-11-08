@@ -47,7 +47,7 @@ The pilot, which set the style: `SciLean/Optimization.lean` and `SciLean/Optimiz
 
 `SciLean/FiniteDifferences.lean` and `SciLean/FiniteDifferences/`.
 
-## Phase 7: ODE
+## Phase 7: ODE [done]
 
 `SciLean/ODE.lean` and `SciLean/ODE/`. The implicit solvers are not implemented yet.
 
