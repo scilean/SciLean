@@ -43,7 +43,7 @@ The pilot, which set the style: `SciLean/Optimization.lean` and `SciLean/Optimiz
 
 `SciLean/LinearAlgebra.lean` and `SciLean/LinearAlgebra/`.
 
-## Phase 6: Finite differences
+## Phase 6: Finite differences [done]
 
 `SciLean/FiniteDifferences.lean` and `SciLean/FiniteDifferences/`.
 

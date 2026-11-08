@@ -9,20 +9,24 @@ public import SciLean.LinearAlgebra.Direct
 /-!
 # Finite differences: grid operators
 
-Derivative operators on uniform grids, as functions (for `LinearAlgebra.cg`, `lanczos`), as
-tridiagonal data (for `LinearAlgebra.solveTridiagonal`) and as dense matrices (small `n`, tests
-and Theory). All three come from one stencil and one boundary treatment.
+Derivative operators on uniform grids, in three forms built from one stencil and one
+`SciLean.FinDiff.Boundary`:
 
-* `Stencil.applyAxis`, `Stencil.applyAxisInPlace`: a stencil along one axis of `R^[n, m]`.
-* `laplacian1D`, `laplacian2D` (with the in-place variants): the second differences.
-* `Stencil.toMatrix`, `Stencil.tridiagonal`: the operator as a matrix and as band data.
-* `poisson1D`: the Dirichlet problem `-u'' = f`.
+* As functions, for matrix-free solvers such as `SciLean.LinearAlgebra.cg`: `Stencil.applyAxis`
+  along one axis of `R^[n, m]`, `laplacian1D`, `laplacian2D`.
+* As band data, for `SciLean.LinearAlgebra.solveTridiagonal`: `Stencil.tridiagonal`.
+* As a dense matrix, for small grids and tests: `Stencil.toMatrix`.
 
-Every operator has the argument shape `(method) (bc) (h) (data)` of `Stencil.apply`, with the
-implicit sizes first (see `Types.lean`).
+`poisson1D` solves the Dirichlet problem $-u'' = f$. To apply a stencil to `R^[n]`, use
+`SciLean.FinDiff.Stencil.apply`.
 
-`Stencil.apply` of the grid data is in `SciLean.FiniteDifferences.Stencils`. The
-statements about these functions are in `SciLean.FiniteDifferences.OperatorsSpec`.
+```lean
+-- -u'' = 1 with u = 0 at both ends of (0, 1), on 3 interior nodes.
+let u := FinDiff.poisson1D 0.25 (⊞[1.0, 1, 1] : Float^[3])
+-- u is some (0.09375, 0.125, 0.09375), the exact x (1 - x) / 2.
+```
+
+For what these functions guarantee, see `SciLean.FiniteDifferences.OperatorsSpec`.
 -/
 
 @[expose] public section
@@ -35,70 +39,151 @@ variable {R : Type} {Rs : Type} [RealModelOps R Rs]
 
 namespace Stencil
 
-/-- The stencil applied along the axis `axis` (`0`: the first index, `1`: the second) of the
-grid data `u : R^[n, m]` with the boundary treatment `bc` on both ends of that axis, written
-into `dst`; the other index is a parameter, so every line along the axis is `Stencil.apply`
-with the same `h`. The spacing `h` is the one of that axis. -/
+/-- Same as `applyAxis`, writing into the buffer `dst`. The old contents of `dst` are never read. -/
 def applyAxisInPlace {k n m : ℕ} (s : Stencil R k) (axis : Fin 2) (bc : Boundary R) (h : R)
     (u : R^[n, m]) (dst : R^[n, m]) : R^[n, m] :=
   Impl.FinDiff.Stencil.applyAxisInPlace s axis bc h u dst
 
-/-- The stencil applied along one axis of `u : R^[n, m]`, see `applyAxisInPlace` (the pure
-variant, defined from it). -/
+/-- Applies the stencil along one axis of `u : R^[n, m]`, treating each line along that axis as
+`SciLean.FinDiff.Stencil.apply` does. The cost is `O(n m k)`, plus the boundary weights for
+`oneSided`.
+
+* `s`: the stencil.
+* `axis`: `0` to differentiate along the first index, `1` along the second.
+* `bc`: the boundary treatment at both ends of that axis.
+* `h`: the spacing along that axis.
+* `u`: the data.
+
+```lean
+let u : Float^[2, 3] := ⊞[[1.0, 2, 3], [4, 5, 6]]
+let a := FinDiff.Stencil.central2.applyAxis 0 .oneSided 1 u
+-- Every entry of a is 3, the step between the rows.
+let b := FinDiff.Stencil.central2.applyAxis 1 .oneSided 1 u
+-- Every entry of b is 1, the step along a row.
+```
+-/
 def applyAxis {k n m : ℕ} (s : Stencil R k) (axis : Fin 2) (bc : Boundary R) (h : R)
     (u : R^[n, m]) : R^[n, m] :=
   s.applyAxisInPlace axis bc h u 0
 
-/-- The operator `u ↦ apply s bc h u` as a matrix, for the grid size `n`: the linear part of the
-(affine) map, so that `apply s bc h u = toMatrix s bc h n *ᵥ u + apply s bc h 0`; the second
-term is the contribution of the boundary values of `bc` and is `0` for `periodic`,
-`oneSided` and the homogeneous `dirichlet 0 0`, `neumann 0 0`. Dense, `n²` entries: for small
-`n`, tests and Theory. -/
+/-- The operator `u ↦ apply s bc h u` as a dense `n × n` matrix, for small grids and tests. The cost
+is `O(n² k)`.
+
+* `s`, `bc`, `h`: as in `SciLean.FinDiff.Stencil.apply`.
+* `n`: the size of the grid.
+
+The operator is affine in general, so the matrix is only its linear part:
+`apply s bc h u = toMatrix s bc h n *ᵥ u + apply s bc h 0`. Nonzero values in `dirichlet` or
+`neumann` appear only in the second term, not in the matrix. That term is `0` for `periodic`,
+`oneSided` and zero boundary values.
+
+```lean
+let A : Float^[3, 3] := FinDiff.Stencil.secondCentral2.toMatrix
+  (.dirichlet 0 0) 1 3
+-- A is ((-2, 1, 0), (1, -2, 1), (0, 1, -2)).
+```
+-/
 def toMatrix {k : ℕ} (s : Stencil R k) (bc : Boundary R) (h : R) (n : ℕ) : R^[n, n] :=
   Impl.FinDiff.Stencil.toMatrix s bc h n
 
-/-- The band data `(lower, diag, upper)` of the operator for a three-point stencil, in the
-format of `LinearAlgebra.solveTridiagonal`: row `i` of the matrix `toMatrix s bc h n` has
-`lower[i]` at the column `i - 1`, `diag[i]` at `i` and `upper[i]` at `i + 1`. For `periodic` the
-wrap-around entries are included in the cyclic format of `LinearAlgebra.solveCyclicTridiagonal`
-(`lower[0]` at the column `n - 1`, `upper[n - 1]` at the column `0`). The offsets of `s` must lie
-in `{-1, 0, 1}`; for `oneSided` the entries of the shifted rows outside the band are dropped. -/
+/-- The operator of a three-point stencil as band data `(lower, diag, upper)`, in the format of
+`SciLean.LinearAlgebra.solveTridiagonal`, without forming the matrix. Row `i` has `lower[i]` at the
+column `i - 1`, `diag[i]` at `i` and `upper[i]` at `i + 1`.
+
+* `s`: the stencil. Its offsets must lie in `-1, 0, 1`; any others are silently dropped.
+* `bc`, `h`: as in `SciLean.FinDiff.Stencil.apply`.
+* `n`: the size of the grid.
+
+With `periodic`, the format is that of `SciLean.LinearAlgebra.solveCyclicTridiagonal`: `lower[0]` is
+at the column `n - 1` and `upper[n - 1]` at the column `0`. With other boundaries, these two are
+`0`.
+
+As with `toMatrix`, nonzero boundary values do not appear in the bands.
+
+With `oneSided`, the bands are not the operator: the first and last rows may reach outside the band,
+and those entries are silently dropped. For `secondCentral2`, row `0` is `(2, -5, 4, -1)` and only
+`(2, -5)` is kept.
+
+```lean
+let t : Float^[3] × Float^[3] × Float^[3] :=
+  FinDiff.Stencil.secondCentral2.tridiagonal (.dirichlet 0 0) 1 3
+-- lower is (0, 1, 1), diag is (-2, -2, -2), upper is (1, 1, 0).
+```
+-/
 def tridiagonal (s : Stencil R 3) (bc : Boundary R) (h : R) (n : ℕ) :
     R^[n] × R^[n] × R^[n] :=
   Impl.FinDiff.Stencil.tridiagonal s bc h n
 
 end Stencil
 
-/-- The second difference `(u_{i-1} - 2 uᵢ + u_{i+1}) / h²` (`Stencil.secondCentral2`) of the
-grid data `u : R^[n]`, written into `dst`. This is `u''`; the negative Laplacian is
-`-laplacian1D`. -/
+/-- Same as `laplacian1D`, writing into the buffer `dst`. The old contents of `dst` are never
+read. -/
 def laplacian1DInPlace {n : ℕ} (bc : Boundary R) (h : R) (u : R^[n]) (dst : R^[n]) : R^[n] :=
   Stencil.secondCentral2.applyInPlace bc h u dst
 
-/-- The second difference of `u : R^[n]`, see `laplacian1DInPlace`. -/
+/-- Computes the second difference $(u_{i-1} - 2 u_i + u_{i+1}) / h^2$ of grid data, an
+approximation of $u''$ with the stencil `SciLean.FinDiff.Stencil.secondCentral2`.
+
+* `bc`: what to read beyond the ends of the grid; see `SciLean.FinDiff.Boundary`.
+* `h`: the spacing.
+* `u`: the data.
+
+This is $+u''$, whose matrix is negative definite. For `SciLean.LinearAlgebra.cg`, which needs a
+positive definite operator, pass its negation.
+
+```lean
+let d := FinDiff.laplacian1D (.dirichlet 0 0) 1.0
+  (⊞[1.0, 2, 1] : Float^[3])
+-- d is (0, -2, 0).
+```
+-/
 def laplacian1D {n : ℕ} (bc : Boundary R) (h : R) (u : R^[n]) : R^[n] :=
   laplacian1DInPlace bc h u 0
 
-/-- The five-point Laplacian of `u : R^[n, m]`, written into `dst`: the sum of the second
-differences along the two axes, with the spacings `hx` (first index) and `hy` (second index) and
-the boundary treatment `bc` on all four sides. -/
+/-- Same as `laplacian2D`, writing into the buffer `dst`. The old contents of `dst` are never
+read. -/
 def laplacian2DInPlace {n m : ℕ} (bc : Boundary R) (hx hy : R) (u : R^[n, m])
     (dst : R^[n, m]) : R^[n, m] :=
   Impl.FinDiff.Stencil.applyAxisSumInPlace Stencil.secondCentral2 bc hx hy u dst
 
-/-- The five-point Laplacian of `u : R^[n, m]`, see `laplacian2DInPlace`. -/
+/-- Computes the five-point Laplacian of `u : R^[n, m]`: the sum of the second differences along the
+two axes.
+
+* `bc`: the boundary treatment on all four sides. `dirichlet left right` puts `left` before index
+  `0` and `right` after the last index, on both axes.
+* `hx`: the spacing along the first index.
+* `hy`: the spacing along the second index.
+* `u`: the data.
+
+As with `laplacian1D`, this has the sign of $+Δu$.
+
+```lean
+let d := FinDiff.laplacian2D (.dirichlet 0 0) 1 1
+  (⊞[[0.0, 0, 0], [0, 1, 0], [0, 0, 0]] : Float^[3, 3])
+-- d is ((0, 1, 0), (1, -4, 1), (0, 1, 0)).
+```
+-/
 def laplacian2D {n m : ℕ} (bc : Boundary R) (hx hy : R) (u : R^[n, m]) : R^[n, m] :=
   laplacian2DInPlace bc hx hy u 0
 
-/-- Solves the Dirichlet problem `-u'' = f` on the grid of spacing `h` with the values `left`
-and `right` (default `0`) at the ghost nodes `-1` and `n`: the unknown `u : R^[n]` satisfies
-`-laplacian1D (.dirichlet left right) h u = f`. The boundary is always Dirichlet (the other
-treatments make the problem singular or are not Dirichlet data), so it is given by the two named
-values instead of a `Boundary`; the arguments are the spacing and the right-hand side, as in
-the other operators, `poisson1D h f (left := 1)`. The system is tridiagonal and weakly
-diagonally dominant, solved by `LinearAlgebra.solveTridiagonal`; the result is `none` when that
-reports a zero pivot, which does not happen for `h ≠ 0` at `ℝ` (the pivots are
-`(i + 2) / ((i + 1) h²)`). -/
+/-- Solves the Dirichlet problem $-u'' = f$ on a grid, by a tridiagonal solve at the cost `O(n)`.
+
+* `h`: the spacing.
+* `f`: the right-hand side at the `n` nodes.
+* `left`, `right`: the values at the ghost nodes `-1` and `n`; default `0`. The grid holds only the
+  interior nodes, so on $(0, 1)$ the spacing is `h = 1 / (n + 1)`.
+
+Returns `some u` with `-laplacian1D (.dirichlet left right) h u = f`, or `none` when the solver
+finds a tiny pivot. That cannot happen for $h ≠ 0$ at `ℝ`. At `Float` it happens for `h = 0`.
+
+```lean
+let u := FinDiff.poisson1D 0.25 (⊞[1.0, 1, 1] : Float^[3])
+-- u is some (0.09375, 0.125, 0.09375).
+let v := FinDiff.poisson1D 0.25 (⊞[0.0, 0, 0] : Float^[3])
+  (left := 1) (right := 2)
+-- v is some (1.25, 1.5, 1.75), the straight line from 1 to 2.
+```
+-/
 def poisson1D {n : ℕ} (h : R) (f : R^[n]) (left right : R := 0) : Option (R^[n]) :=
   let t := Stencil.tridiagonal Stencil.secondCentral2 (.dirichlet left right) h n
   LinearAlgebra.solveTridiagonal (-t.1) (-t.2.1) (-t.2.2)

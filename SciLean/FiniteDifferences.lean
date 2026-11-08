@@ -18,42 +18,51 @@ public import SciLean.FiniteDifferences.CompactSpec
 /-!
 # Finite differences
 
-Finite difference stencils on grids, numerical differentiation of functions, differential
-operators on uniform grids, ENO/WENO reconstruction, scalar conservation laws by the method of
-lines, and compact (Padé) schemes. Nodal data is `R^[n]` (or `R^[n, m]` along an axis); the
-spacing `h` is an explicit argument. Every function is total: failure is reported by `Status`
-or `Option`, never by `panic`. The conventions of the grids (nodes, cells, interfaces, periodic
-indices) are in the module docstring of `Types`.
+Approximates derivatives from function values or grid data. Choose a function by what you have and
+what you want from it:
 
-The few shared abstractions: a `Stencil` is the finite difference formula (used by the numerical
-derivatives, the grid operators and, as the right side, by the compact schemes), a `Boundary`
-is the boundary treatment of every operator on grid data, and a `ConservationLaw` with a
-`Scheme` gives the right-hand side `rhs`. Every operator on grid data has the argument order
-implicit sizes, method, `bc`, `h`, data: `Stencil.apply s bc h u`, `laplacian1D bc h u`,
-`reconstruct method bc ū`, `rhs law scheme bc h u`.
+* A function `R → R`, one derivative with an error estimate:
+  `SciLean.FinDiff.Derivatives.derivative` (start here).
+* A function `R^[I] → R`, its gradient or Hessian: `SciLean.FinDiff.Derivatives.gradient`,
+  `SciLean.FinDiff.Derivatives.hessian`.
+* A function `R^[I] → R^[J]`, its Jacobian: `SciLean.FinDiff.Derivatives.jacobian`.
+* A function between vector spaces, its Jacobian times a vector:
+  `SciLean.FinDiff.Derivatives.jvp`.
+* Grid data `R^[n]`, a derivative at every node: `SciLean.FinDiff.Stencil.apply`.
+* Grid data `R^[n, m]`, a derivative along an axis or the Laplacian:
+  `SciLean.FinDiff.Stencil.applyAxis`, `SciLean.FinDiff.laplacian2D`.
+* Grid data `R^[n]`, a more accurate derivative by one linear solve:
+  `SciLean.FinDiff.Compact.applyPeriodic`, `SciLean.FinDiff.Compact.applyClosed`.
+* A right-hand side on a grid, the solution of $-u'' = f$: `SciLean.FinDiff.poisson1D`.
+* Cell averages, the values at the cell interfaces (ENO, WENO): `SciLean.FinDiff.reconstruct`.
+* A conservation law $u_t + f(u)_x = 0$, the right-hand side for an ODE solver:
+  `SciLean.FinDiff.rhs`.
+* Points and a derivative order, the weights of the formula: `SciLean.FinDiff.fornberg`,
+  `SciLean.FinDiff.Stencil.uniform`.
 
-Where to look. `Types` has the shared structures. Each topic is a pair of files: the file named
-after the topic has the functions, and the file with the suffix `Spec` has the statements about
-them (what they compute and what they guarantee).
+The formula is a `SciLean.FinDiff.Stencil`, and the treatment of the grid ends is a
+`SciLean.FinDiff.Boundary`. The spacing `h` is always an explicit argument, and functions on grid
+data take their arguments in the same order: the method, then `bc`, `h` and the data. The grid
+conventions are in `SciLean.FiniteDifferences.Types`.
 
-| Topic | Functions | Statements | Offers |
-|---|---|---|---|
-| Types | `Types` | | `Stencil`, `Boundary`, `Derivatives.Config`/`Status`/`Result`, `Reconstruction`, `ConservationLaw`, `Limiter`, `Flux`, `Scheme`, `Compact` |
-| Stencils | `Stencils` | `StencilsSpec` | `fornberg`, `Stencil.uniform`, the named stencils, `Stencil.applyAt` (functions) and `Stencil.apply` (grid data) |
-| Numerical differentiation | `Derivatives` | `DerivativesSpec` | `derivative` by a `Stencil` with Richardson extrapolation and error estimate, `gradient`, `jacobian`, `hessian`, `jvp` / `jvpInPlace` (the directional difference `Df(x) v` of `f : X → Y` on general vector spaces) |
-| Grid operators | `Operators` | `OperatorsSpec` | `Stencil.applyAxis`, `laplacian1D`, `laplacian2D`, `Stencil.toMatrix`, `Stencil.tridiagonal`, `poisson1D` |
-| ENO and WENO | `Reconstruction` | `ReconstructionSpec` | `reconstruct`: ENO2/3, WENO3, WENO5 (Jiang–Shu), WENO-Z, interface values from cell averages |
-| Conservation laws | `ConservationLaws` | `ConservationLawsSpec` | `rhs law scheme` (WENO, MUSCL), Lax–Friedrichs and Rusanov `Flux.eval`, `Limiter.phi`, `cflStep`, `sspRK2`, `sspRK3` |
-| Compact schemes | `Compact` | `CompactSpec` | `first4`, `first6`, `second4`, `applyPeriodic`, `applyClosed` (Lele's tridiagonal schemes) |
+No function panics. Those that can fail report it: `SciLean.FinDiff.Derivatives.Result` has a
+status, and the linear solves return an `Option`. Bad input such as `h = 0` gives `NaN` or an
+infinity.
 
-Usage: `SciLean/Examples.lean`, section "Finite differences".
+```lean
+-- The derivative of sin at 1, with an error estimate.
+let r := FinDiff.Derivatives.derivative Float.sin 1
+-- r.status is .converged and r.value is close to cos 1.
 
-`Derivatives.jvp` and `jvpInPlace` (the Jacobian-vector product `Df(x) v` of `f : X → Y` between
-general vector spaces by a directional difference, written with vector operations) were added for
-the matrix-free `Roots.newtonKrylov` by the owner's decision of 2026-10-19; they are implemented,
-proved (`DerivativesSpec`) and tested like the rest of the area.
+-- The first derivative of grid data, by central differences.
+let du := FinDiff.Stencil.central2.apply .oneSided 1.0
+  (⊞[0.0, 1, 4, 9, 16] : Float^[5])
+-- du is (0, 2, 4, 6, 8).
+```
 
-The directory `FiniteDifferences/Internal/` holds the machine-written implementations (`Impl`),
-the Mathlib-only mathematics (`Theory`) and the correctness proofs (`Spec`) that the files above
-delegate to. It is not meant to be read; the statements in the `…Spec` files are the contract.
+For what each function guarantees, see `SciLean.FiniteDifferences.StencilsSpec`,
+`SciLean.FiniteDifferences.DerivativesSpec`, `SciLean.FiniteDifferences.OperatorsSpec`,
+`SciLean.FiniteDifferences.ReconstructionSpec`, `SciLean.FiniteDifferences.ConservationLawsSpec` and
+`SciLean.FiniteDifferences.CompactSpec`. Longer examples are in `SciLean.Examples`, section "Finite
+differences".
 -/

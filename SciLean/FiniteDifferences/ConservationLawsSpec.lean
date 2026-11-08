@@ -13,14 +13,18 @@ public import SciLean.FiniteDifferences.Internal.Spec.Harten
 public import SciLean.FiniteDifferences.Internal.Spec.SSP
 
 /-!
-# Finite differences: scalar conservation laws, specification
+# Finite differences: scalar conservation laws, guarantees
 
-What the functions of `SciLean.FiniteDifferences.ConservationLaws` compute and what they
-guarantee. All statements are at `R := ℝ`. The total variation of periodic grid data is
-`totalVariation`.
+What the functions of `SciLean.FiniteDifferences.ConservationLaws` are proved to do.
 
-Every proof is a one-line delegation to `Internal/Spec/` (Phase 6, done). Harten's
-lemma for forward Euler with the Lax–Friedrichs flux is `euler_tvd_laxFriedrichs`.
+* **Fluxes:** `Flux.eval_self`, `Flux.eval_laxFriedrichs_mono_left`,
+  `Flux.eval_laxFriedrichs_anti_right`.
+* **Limiters:** `Limiter.phi_nonpos`, `Limiter.phi_nonneg`, `Limiter.phi_le`, `Limiter.phi_one`.
+* **The right-hand side:** `rhs_periodic_sum`, `rhs_weno_const`, `rhs_muscl_const`.
+* **Time stepping:** `cflStep_speed_le`, `sspRK2_step`, `sspRK3_step`, `sspRK3_step_tv`.
+* **No new oscillations:** `euler_tvd_laxFriedrichs`, for the first-order scheme.
+
+All statements are at `R := ℝ`.
 -/
 
 @[expose] public section
@@ -29,43 +33,42 @@ namespace SciLean.FinDiff
 
 open NumLean
 
-/-- The total variation of periodic grid data, `∑ᵢ |u_{i+1} - uᵢ|` with `u_n = u₀`. -/
+/-- The total variation $∑_i |u_{i+1} - u_i|$ of periodic grid data, with $u_n = u_0$. -/
 noncomputable def totalVariation {n : ℕ} (u : ℝ^[n]) : ℝ :=
   ∑ i : Fin n, |u[finRotate n i] - u[i]|
 
 /-! ### Fluxes -/
 
-/-- The fluxes are consistent: `F(u, u) = f(u)`.
-Proof: routine. -/
+/-- Every numerical flux is consistent: equal left and right states give the physical flux. -/
 theorem Flux.eval_self (flux : Flux ℝ) (law : ConservationLaw ℝ) (α u : ℝ) :
     flux.eval law α u u = law.flux u :=
   Spec.FinDiff.Flux.eval_self flux law α u
 
-/-- `laxFriedrichs α'` is the Theory flux `(f a + f b) / 2 - α' (b - a) / 2`.
-Proof: definitional. -/
+/-- `laxFriedrichs α'` is the textbook Lax–Friedrichs flux with the speed `α'`; the argument `α` of
+`SciLean.FinDiff.Flux.eval` is ignored. -/
 theorem Flux.eval_laxFriedrichs (law : ConservationLaw ℝ) (α' α a b : ℝ) :
     (Flux.laxFriedrichs α' : Flux ℝ).eval law α a b =
       Theory.FinDiff.laxFriedrichs law.flux α' a b :=
   Spec.FinDiff.Flux.eval_laxFriedrichs law α' α a b
 
-/-- `globalLaxFriedrichs` is Lax–Friedrichs with the speed argument `α` (the global speed).
-Proof: definitional. -/
+/-- `globalLaxFriedrichs` is Lax–Friedrichs with the speed given as the argument `α` of
+`SciLean.FinDiff.Flux.eval`. -/
 theorem Flux.eval_globalLaxFriedrichs (law : ConservationLaw ℝ) (α a b : ℝ) :
     (Flux.globalLaxFriedrichs : Flux ℝ).eval law α a b =
       (Flux.laxFriedrichs α : Flux ℝ).eval law α a b :=
   Spec.FinDiff.Flux.eval_globalLaxFriedrichs law α a b
 
-/-- Rusanov is Lax–Friedrichs with the local speed `max |f' a| |f' b|`.
-Proof: definitional. -/
+/-- `rusanov` is Lax–Friedrichs with the local speed $\max(|f'(a)|, |f'(b)|)$. -/
 theorem Flux.eval_rusanov (law : ConservationLaw ℝ) (α a b : ℝ) :
     (Flux.rusanov : Flux ℝ).eval law α a b =
       Theory.FinDiff.rusanov law.flux law.speed a b :=
   Spec.FinDiff.Flux.eval_rusanov law α a b
 
-/-- Lax–Friedrichs is monotone when `α ≥ sup |f'|` on the range of the states: nondecreasing in
-the left state `a`, and (next theorem) nonincreasing in the right state `b`.
-Proof: routine (`F(a, b) = (f a + α a) / 2 + (f b - α b) / 2`, and `x ↦ f x ± α x` is monotone
-when `|f'| ≤ α`: the mean value theorem). -/
+/-- Lax–Friedrichs does not decrease as the left state grows, when $α ≥ |f'|$ on the range of the
+states and `speed` is the derivative of `flux`. With `Flux.eval_laxFriedrichs_anti_right`, this
+makes the flux monotone. -/
+-- Proof: `F(a, b) = (f a + α a) / 2 + (f b - α b) / 2`, and `x ↦ f x ± α x` is monotone when
+-- `|f'| ≤ α`, by the mean value theorem.
 theorem Flux.eval_laxFriedrichs_mono_left (law : ConservationLaw ℝ)
     (hf : ∀ x, HasDerivAt law.flux (law.speed x) x) (α lo hi : ℝ)
     (hα : ∀ x ∈ Set.Icc lo hi, |law.speed x| ≤ α) (a a' b : ℝ) (ha : a ∈ Set.Icc lo hi)
@@ -74,9 +77,9 @@ theorem Flux.eval_laxFriedrichs_mono_left (law : ConservationLaw ℝ)
       (Flux.laxFriedrichs α : Flux ℝ).eval law α a' b :=
   Spec.FinDiff.Flux.eval_laxFriedrichs_mono_left law hf α lo hi hα a a' b ha ha' hle
 
-/-- Lax–Friedrichs is nonincreasing in the right state `b` when `α ≥ sup |f'|` on the range of
-the states.
-Proof: routine (as `Flux.eval_laxFriedrichs_mono_left`: `x ↦ f x - α x` is nonincreasing). -/
+/-- Lax–Friedrichs does not increase as the right state grows, under the same conditions as
+`Flux.eval_laxFriedrichs_mono_left`. -/
+-- Proof: as `Flux.eval_laxFriedrichs_mono_left`: `x ↦ f x - α x` is nonincreasing.
 theorem Flux.eval_laxFriedrichs_anti_right (law : ConservationLaw ℝ)
     (hf : ∀ x, HasDerivAt law.flux (law.speed x) x) (α lo hi : ℝ)
     (hα : ∀ x ∈ Set.Icc lo hi, |law.speed x| ≤ α) (a b b' : ℝ) (hb : b ∈ Set.Icc lo hi)
@@ -85,73 +88,68 @@ theorem Flux.eval_laxFriedrichs_anti_right (law : ConservationLaw ℝ)
       (Flux.laxFriedrichs α : Flux ℝ).eval law α a b :=
   Spec.FinDiff.Flux.eval_laxFriedrichs_anti_right law hf α lo hi hα a b b' hb hb' hle
 
-/-- The global speed is the Theory maximum `maxᵢ |f' uᵢ|`.
-Proof: definitional. -/
+/-- `SciLean.FinDiff.ConservationLaw.globalSpeed` is the maximum of $|f'(u_i)|$ over the nodes. -/
 theorem ConservationLaw.globalSpeed_eq {n : ℕ} (law : ConservationLaw ℝ) (u : ℝ^[n]) :
     law.globalSpeed u = Theory.FinDiff.globalSpeed law.speed (fun i : Fin n => u[i]) :=
   Spec.FinDiff.ConservationLaw.globalSpeed_eq law u
 
 /-! ### Limiters -/
 
-/-- The limiters lie in Sweby's TVD region: `φ(r) = 0` for `r ≤ 0`, and `0 ≤ φ(r) ≤
-min (2 r) 2` for `r ≥ 0`.
-Proof: routine (case analysis on the four formulas). -/
+/-- Every limiter is `0` at a nonpositive ratio, so the slope vanishes at a local extremum. -/
+-- Proof: case analysis on the formulas.
 theorem Limiter.phi_nonpos (lim : Limiter) (r : ℝ) (hr : r ≤ 0) : lim.phi r = 0 :=
   Spec.FinDiff.Limiter.phi_nonpos lim r hr
 
-/-- Every limiter is nonnegative: `0 ≤ φ(r)`.
-Proof: routine (case analysis on the five definitions). -/
+/-- Every limiter is nonnegative. -/
 theorem Limiter.phi_nonneg (lim : Limiter) (r : ℝ) : 0 ≤ lim.phi r :=
   Spec.FinDiff.Limiter.phi_nonneg lim r
 
-/-- The upper edge of Sweby's region: `φ(r) ≤ min (2 r) 2` for `r ≥ 0`.
-Proof: routine (case analysis on the five definitions). -/
+/-- Every limiter lies under the upper edge of Sweby's region for TVD schemes: at most `min (2 r) 2`
+for a nonnegative ratio. -/
 theorem Limiter.phi_le (lim : Limiter) (r : ℝ) (hr : 0 ≤ r) : lim.phi r ≤ min (2 * r) 2 :=
   Spec.FinDiff.Limiter.phi_le lim r hr
 
-/-- A limiter other than `none` is second order for smooth data: `φ(1) = 1`.
-Proof: routine. -/
+/-- Every limiter other than `none` is `1` at the ratio `1`, which keeps smooth data second order.
+-/
 theorem Limiter.phi_one (lim : Limiter) (hlim : lim ≠ .none) : lim.phi (1 : ℝ) = 1 :=
   Spec.FinDiff.Limiter.phi_one lim hlim
 
-/-- `none` is the piecewise-constant reconstruction: `φ ≡ 0`.
-Proof: definitional. -/
+/-- `none` is `0` at every ratio, the piecewise-constant reconstruction. -/
 theorem Limiter.phi_none (r : ℝ) : Limiter.none.phi r = 0 :=
   Spec.FinDiff.Limiter.phi_none r
 
 /-! ### The semidiscrete scheme -/
 
-/-- The scheme conserves `∑ᵢ uᵢ` with periodic boundaries: the sum of the right-hand side is
-`0` (the fluxes telescope).
-Proof: routine (`Finset.sum` over the periodic shift `finRotate`). -/
+/-- With periodic boundaries, the entries of `SciLean.FinDiff.rhs` sum to `0`, for every law and
+scheme, so the scheme conserves $∑_i u_i$. -/
+-- Proof: the fluxes telescope; `Finset.sum` over the periodic shift `finRotate`.
 theorem rhs_periodic_sum {n : ℕ} (law : ConservationLaw ℝ) (scheme : Scheme ℝ) (h : ℝ)
     (u : ℝ^[n]) : ∑ i : Fin n, (rhs law scheme .periodic h u)[i] = 0 :=
   Spec.FinDiff.rhs_periodic_sum law scheme h u
 
-/-- The WENO right-hand side of constant data is zero: constants are reproduced by the
-reconstruction, so both fluxes at every interface are `f c`.
-Proof: routine (`Reconstruction` constants, `Flux.eval_self`). -/
+/-- The WENO right-hand side of constant periodic data is `0`, given $ε > 0$ for a WENO
+reconstruction. -/
 theorem rhs_weno_const {n : ℕ} (law : ConservationLaw ℝ) (rec : Reconstruction ℝ) (h c : ℝ)
     (hε : ∀ ε p, rec = .weno3 ε p ∨ rec = .weno5 ε p ∨ rec = .wenoZ5 ε p → 0 < ε)
     (u : ℝ^[n]) (hu : ∀ i : Fin n, u[i] = c) (i : Fin n) :
     (rhs law (.weno rec) .periodic h u)[i] = 0 :=
   Spec.FinDiff.rhs_weno_const law rec h c hε u hu i
 
-/-- The MUSCL right-hand side of constant data is zero.
-Proof: routine. -/
+/-- The MUSCL right-hand side of constant periodic data is `0`. -/
 theorem rhs_muscl_const {n : ℕ} (law : ConservationLaw ℝ) (lim : Limiter) (flux : Flux ℝ)
     (h c : ℝ) (u : ℝ^[n]) (hu : ∀ i : Fin n, u[i] = c) (i : Fin n) :
     (rhs law (.muscl lim flux) .periodic h u)[i] = 0 :=
   Spec.FinDiff.rhs_muscl_const law lim flux h c u hu i
 
-/-- The in-place variant ignores the contents of the buffer.
-Proof: routine. -/
+/-- `SciLean.FinDiff.rhsInPlace` gives the same result as `SciLean.FinDiff.rhs`, whatever the buffer
+holds. -/
 theorem rhsInPlace_eq {n : ℕ} (law : ConservationLaw ℝ) (scheme : Scheme ℝ) (bc : Boundary ℝ)
     (h : ℝ) (u dst : ℝ^[n]) : rhsInPlace law scheme bc h u dst = rhs law scheme bc h u :=
   Spec.FinDiff.rhsInPlace_eq law scheme bc h u dst
 
-/-- `cflStep` keeps `τ |f' uᵢ| ≤ cfl · h` for every node.
-Proof: routine. -/
+/-- The step of `SciLean.FinDiff.cflStep` satisfies the CFL condition
+$τ |f'(u_i)| ≤ \mathrm{cfl} · h$ at every node. This is the condition itself, not a proof of
+stability. -/
 theorem cflStep_speed_le {n : ℕ} (law : ConservationLaw ℝ) (u : ℝ^[n]) (h cfl : ℝ)
     (hh : 0 < h) (hc : 0 ≤ cfl) (i : Fin n) :
     cflStep law u h cfl * |law.speed u[i]| ≤ cfl * h :=
@@ -159,9 +157,9 @@ theorem cflStep_speed_le {n : ℕ} (law : ConservationLaw ℝ) (u : ℝ^[n]) (h 
 
 /-! ### Strong stability preserving time stepping -/
 
-/-- The SSP-RK2 step of `ODE.step (.custom sspRK2 2)` is the Shu–Osher convex combination of two
-forward Euler steps: `u¹ = u + h L(u)`, `u⁺ = u/2 + (u¹ + h L(u¹)) / 2`.
-Proof: routine (the tableau of `sspRK2` unfolded, `ODE.step_eq`). -/
+/-- A step of `SciLean.FinDiff.sspRK2` is the average of the state and of two forward Euler steps
+from it: the Shu–Osher form $u^{+} = u/2 + (u^1 + h L(u^1)) / 2$, where $u^1 = u + h L(u)$. -/
+-- Proof: the tableau of `sspRK2` unfolded, and `ODE.step_eq`.
 theorem sspRK2_step {I : Type} {nI : ℕ} [IndexType I nI] (f : ℝ → ℝ^[I] → ℝ^[I]) (t h : ℝ)
     (x : ℝ^[I]) :
     ODE.step (.custom (sspRK2 : ODE.Tableau ℝ 2) 2 : ODE.Method ℝ) f t h x =
@@ -169,10 +167,9 @@ theorem sspRK2_step {I : Type} {nI : ℕ} [IndexType I nI] (f : ℝ → ℝ^[I] 
         (ODE.step (.euler : ODE.Method ℝ) f (t + h) h (ODE.step (.euler : ODE.Method ℝ) f t h x)) :=
   Spec.FinDiff.sspRK2_step f t h x
 
-/-- The SSP-RK3 step of `ODE.step (.custom sspRK3 3)` is the Shu–Osher convex combination of
-three forward Euler steps: `u¹ = u + h L(u)`, `u² = 3/4 u + 1/4 (u¹ + h L(u¹))`,
-`u⁺ = 1/3 u + 2/3 (u² + h L(u²))`, with the stage times `t`, `t + h`, `t + h / 2`.
-Proof: routine. -/
+/-- A step of `SciLean.FinDiff.sspRK3` is a convex combination of forward Euler steps: the Shu–Osher
+form $u^1 = u + h L(u)$, $u^2 = 3/4 u + 1/4 (u^1 + h L(u^1))$,
+$u^{+} = 1/3 u + 2/3 (u^2 + h L(u^2))$, with the stage times $t$, $t + h$ and $t + h / 2$. -/
 theorem sspRK3_step {I : Type} {nI : ℕ} [IndexType I nI] (f : ℝ → ℝ^[I] → ℝ^[I]) (t h : ℝ)
     (x : ℝ^[I]) :
     ODE.step (.custom (sspRK3 : ODE.Tableau ℝ 3) 3 : ODE.Method ℝ) f t h x =
@@ -183,10 +180,10 @@ theorem sspRK3_step {I : Type} {nI : ℕ} [IndexType I nI] (f : ℝ → ℝ^[I] 
               (ODE.step (.euler : ODE.Method ℝ) f t h x))) :=
   Spec.FinDiff.sspRK3_step f t h x
 
-/-- SSP-RK3 is TVD whenever forward Euler is: for a convex functional `TV` (subadditive and
-positively homogeneous, e.g. `totalVariation`) with `TV (euler step) ≤ TV x` for all states, the
-SSP-RK3 step does not increase `TV`.
-Proof: routine (`sspRK3_step` and the convex combination). -/
+/-- `SciLean.FinDiff.sspRK3` keeps any convex bound that forward Euler keeps: if a step of forward
+Euler does not increase `TV` from any state, neither does a step of this method. `TV` must be
+subadditive and positively homogeneous, as `totalVariation` is. -/
+-- Proof: `sspRK3_step` and the convex combination.
 theorem sspRK3_step_tv {I : Type} {nI : ℕ} [IndexType I nI] (TV : ℝ^[I] → ℝ)
     (hadd : ∀ x y, TV (x + y) ≤ TV x + TV y) (hsmul : ∀ (c : ℝ) x, 0 ≤ c → TV (c • x) = c * TV x)
     (f : ℝ → ℝ^[I] → ℝ^[I]) (t h : ℝ)
@@ -194,11 +191,12 @@ theorem sspRK3_step_tv {I : Type} {nI : ℕ} [IndexType I nI] (TV : ℝ^[I] → 
     TV (ODE.step (.custom (sspRK3 : ODE.Tableau ℝ 3) 3 : ODE.Method ℝ) f t h x) ≤ TV x :=
   Spec.FinDiff.sspRK3_step_tv TV hadd hsmul f t h heuler x
 
-/-- Harten's lemma for the first-order scheme with the Lax–Friedrichs flux: forward Euler with
-the step `τ` for `uₜ = rhs law (.muscl .none (.laxFriedrichs α)) .periodic h u` does not increase
-the total variation, if `α ≥ sup |f'|` and the CFL condition `τ α ≤ h` holds.
-Proof: routine (Harten's incremental form: the increments `Δ_{i+1/2} u` of the update are a
-nonnegative combination of the old increments, by the mean value theorem and the CFL condition). -/
+/-- Harten's lemma for the first-order periodic scheme with the Lax–Friedrichs flux: forward Euler
+with the step `τ` does not increase the total variation, if $α ≥ |f'|$ everywhere and $τ α ≤ h$.
+Together with `sspRK3_step_tv`, this covers SSP-RK3 on the same scheme. No such result is proved for
+the WENO or limited MUSCL schemes. -/
+-- Proof: Harten's incremental form: the increments `Δ_{i+1/2} u` of the update are a nonnegative
+-- combination of the old increments, by the mean value theorem and the CFL condition.
 theorem euler_tvd_laxFriedrichs {n : ℕ} (law : ConservationLaw ℝ)
     (hf : ∀ x, HasDerivAt law.flux (law.speed x) x) (α : ℝ) (hα : ∀ x, |law.speed x| ≤ α)
     (h τ : ℝ) (hh : 0 < h) (hτ : 0 ≤ τ) (hcfl : τ * α ≤ h) (u : ℝ^[n]) :
