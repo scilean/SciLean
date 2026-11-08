@@ -31,7 +31,7 @@ The pilot, which set the style: `SciLean/Optimization.lean` and `SciLean/Optimiz
 
 `SciLean/RootFinding.lean` and `SciLean/RootFinding/`. Newton–Krylov is not implemented yet.
 
-## Phase 3: Interpolation
+## Phase 3: Interpolation [done]
 
 `SciLean/Interpolation.lean` and `SciLean/Interpolation/`.
 

@@ -8,18 +8,38 @@ public import SciLean.Interpolation.Spec
 /-!
 # Interpolation
 
-Data `(xᵢ, yᵢ)` on strictly increasing nodes, with values `Y` with `HasDefaultFlatRepr Y` (`R`, `R^[J]`, nested tensors); a product value is
-passed as two tables.
+Builds a function through values given at strictly increasing nodes, then evaluates, differentiates
+or integrates it. Choose a function by the shape of your data:
 
-* `Interp1D R Y n` is **data**: nodes, values, the method. `eval`, `deriv` and `integral` are
-  functions of that data; nothing is precomputed or hidden in closures, so the theorems are
-  about plain functions of the inputs.
-* Methods: `nearest`, `linear`, `cubicSpline` (with a boundary condition), `lagrange`
-  (one polynomial through all nodes, evaluated by the barycentric formula; use it with
-  `chebyshevNodes`).
-* Uniform grids are the special case `Interp1D.uniform lo hi values`.
-* `Interp2D` is the tensor product on a rectangular grid `xs × ys`.
+| You have | Use |
+|---|---|
+| Values at nodes of your choice | `SciLean.Interp.interp1D` (start here) |
+| Values on an evenly spaced grid | `SciLean.Interp.Interp1D.uniform` |
+| A function you can sample | `SciLean.Interp.chebyshevNodes`, `SciLean.Interp.Method.lagrange` |
+| Values on a rectangular grid | `SciLean.Interp.Interp2D` |
 
-Scattered data, radial basis functions and non-uniform multidimensional grids are out of scope
-for this proposal.
+Then choose a `SciLean.Interp.Method`. The cost is for one call of `SciLean.Interp.Interp1D.eval`
+on `n` nodes. Nothing is stored between calls, so the cost is paid at every call.
+
+| Method | The result is | Cost | Good for |
+|---|---|---|---|
+| `nearest` | a step function | `O(log n)` | lookup tables |
+| `linear` | continuous, with kinks at the nodes | `O(log n)` | a robust default, many queries |
+| `cubicSpline` | twice continuously differentiable | `O(n)` | smooth data on any nodes |
+| `lagrange` | one polynomial through all nodes | `O(n²)` | few samples at Chebyshev nodes |
+
+The values can be `Float` or tensors such as `Float^[J]` and `Float^[I, J]`. The value type must be
+storable in a real tensor, so pairs and complex values do not work: pass a pair as two separate
+tables, and complex values as their real and imaginary parts in a real tensor.
+
+```lean
+-- Connect three points with straight lines.
+let p := Interp.interp1D .linear ⊞[0.0, 1.0, 3.0] ⊞[0.0, 2.0, 3.0]
+p.eval 2.0           -- 2.5
+p.deriv 2.0          -- 0.5
+p.integral 0.0 3.0   -- 6.0
+```
+
+Scattered data, radial basis functions and non-uniform grids in more than two dimensions are not
+covered. For what each function guarantees, see `SciLean.Interpolation.Spec`.
 -/
