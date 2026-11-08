@@ -47,16 +47,18 @@ quotients with shrinking steps, and estimates its error.
 * `x`: the point.
 * `s`: the difference formula, which sets the order of the derivative. Default:
   `SciLean.FinDiff.Stencil.central2`, the first derivative. Its `order` must be at least `1`.
-* `cfg`: the first step, the number of levels, the step ratio and the tolerances; see `Config`.
+* `cfg`: the first step, the number of levels, the step ratio and the tolerances; see
+  `SciLean.FinDiff.Derivatives.Config`.
 
-Returns a `Result`. Check its `status`:
+Returns a `SciLean.FinDiff.Derivatives.Result`. Check its `status`:
 
 * `Status.converged`: the error estimate passed the tolerance. The run stops at the first level
   that passes.
 * `Status.maxLevels`: all levels were used without passing.
 * `Status.stepTooSmall`: a step became too small, or a quotient was not finite.
 
-Each level removes one term of the error: `central2` gains $h^2$ per level, `forward1` gains $h$.
+Each level removes one term of the error: `SciLean.FinDiff.Stencil.central2` gains $h^2$ per level,
+`SciLean.FinDiff.Stencil.forward1` gains $h$.
 `Result.evals` counts one call for each distinct point; `f x` is shared, and a point repeated at a
 later level is reused.
 
@@ -99,7 +101,7 @@ coordinate, without extrapolation or error estimate.
   each coordinate from $|x_i|$.
 
 The cost is one call of `f` per nonzero offset and coordinate, plus one if `0` is an offset: `2 nI`
-for `central2`, `nI + 1` for `forward1`.
+for `SciLean.FinDiff.Stencil.central2`, `nI + 1` for `SciLean.FinDiff.Stencil.forward1`.
 
 ```lean
 let g := FinDiff.Derivatives.gradient
@@ -154,7 +156,8 @@ products, `R^[I, J]`.
   It is trusted: a wrong value gives a wrong result. Other stencils ignore it.
 
 The cost is one call of `f` per nonzero offset, plus one for a zero offset without `fx`: for
-`forward1`, one call with `fx` and two without; for `central2`, two.
+`SciLean.FinDiff.Stencil.forward1`, one call with `fx` and two without; for
+`SciLean.FinDiff.Stencil.central2`, two.
 
 ```lean
 let d := FinDiff.Derivatives.jvp
@@ -182,7 +185,7 @@ or an empty stencil it returns a new `0` rather than `dst`.
 * `dst`: the buffer that holds the result.
 
 The contents of the buffers on entry do not matter. The other arguments are those of `jvp`, and the
-value is the same (`jvpInPlace_eq`). -/
+value is the same (`SciLean.FinDiff.Derivatives.jvpInPlace_eq`). -/
 def jvpInPlace {k : ℕ} [AddGroupOps X] [SMul R X] (f : X → Y → Y)
     (x v xs : X) (fxb w dst : Y)
     (s : Stencil R k := by exact SciLean.FinDiff.Stencil.forward1)

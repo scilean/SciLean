@@ -37,9 +37,10 @@ variable {I : Type} {nI : ℕ} [IndexType I nI]
 
 /-! ## How to read the statements
 
-All statements are at `R := ℝ`. Those about `minimize` and `gdStep_rate` hold for a general point
+All statements are at `R := ℝ`. Those about `SciLean.Optim.minimize` and `gdStep_rate` hold for a
+general point
 type `X`, whose instance arguments follow the levels `Lawful` and `Krylov` of `SciLean/Basic.lean`.
-Those about `minimizeBFGS` and `minimizeNewton` are at `ℝ^[I]`.
+Those about `SciLean.Optim.minimizeBFGS` and `SciLean.Optim.minimizeNewton` are at `ℝ^[I]`.
 
 On a general `X`, gradients are taken with respect to `Inner ℝ X` and sizes are measured in
 `norm₂ ℝ x = √⟪x, x⟫`, because Mathlib's norm $‖·‖$ on a product is the max norm. For
@@ -145,7 +146,7 @@ end Krylov
 -- `αs` is existential and unused in the statement; the term proof does not mention it.
 set_option linter.unusedVariables false in
 /-- With an invertible Hessian everywhere and `.fixed 1`, every step of
-`SciLean.Optim.minimizeNewton` solves the Newton system $∇²f(x) (x' - x) = -∇f(x)$. -/
+`SciLean.Optim.minimizeNewton` solves the Newton system $∇^2f(x) (x' - x) = -∇f(x)$. -/
 -- Proof: unfold the loop; the LU solve satisfies `A *ᵥ (solve A b) = b` for invertible `A`.
 theorem minimizeNewton_step [DecidableEq I] (fgh : ℝ^[I] → ℝ × ℝ^[I] × ℝ^[I, I]) (x0 : ℝ^[I])
     (cfg : Config ℝ) (hinv : ∀ x, IsUnit (Tensor.matrixEquiv (K := ℝ) (fgh x).2.2)) :

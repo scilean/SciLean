@@ -65,7 +65,7 @@ preconditioning (`SciLean.LinearAlgebra.gmresInPlace`), starting from zero.
 * `maxIter`: the iteration limit of GMRES, with no default since the dimension is not known here.
   At `R^[I]`, `10 * nI` is customary.
 * `mass`: `mass v dst` writes $M v$ into `dst`. The identity by default.
-* `prec`: the right preconditioner, `prec t x hγ r z` writes $P r ≈ W⁻¹ r$ into `z`. None by
+* `prec`: the right preconditioner, `prec t x hγ r z` writes $P r ≈ W^{-1} r$ into `z`. None by
   default.
 * `restart`: the GMRES restart length.
 

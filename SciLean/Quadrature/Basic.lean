@@ -32,8 +32,9 @@ section Apply
 
 variable {Y : Type} [AddGroupOps Y] [SMul R Y]
 
-/-- Applies the rule once on $[a, b]$, computing $(b - a)/2 · ∑ᵢ wᵢ f((a + b)/2 + (b - a)/2 · xᵢ)$
-with the nodes $xᵢ$ and weights $wᵢ$ of the rule.
+/-- Applies the rule once on $[a, b]$, computing
+$(b - a)/2 · ∑_i w_i f((a + b)/2 + (b - a)/2 · x_i)$
+with the nodes $x_i$ and weights $w_i$ of the rule.
 
 * `r`: the rule, a `SciLean.Quad.Rule`.
 * `f`: the integrand, called once per node.
@@ -78,11 +79,11 @@ end Apply
 
 /-- Computes the `n`-point Gauss–Legendre rule and checks the result. No other `n`-point rule
 reaches a higher polynomial degree: the exact rule integrates degree up to $2n - 1$ exactly. Nodes
-are found by Newton's method on the Legendre polynomial $Pₙ$, in increasing order, and each weight
-is $2 / ((1 - x²) Pₙ'(x)²)$ at the computed node. The cost is `O(n²)`.
+are found by Newton's method on the Legendre polynomial $P_n$, in increasing order, and each weight
+is $2 / ((1 - x^2) P_n'(x)^2)$ at the computed node. The cost is `O(n²)`.
 
 * `n`: the number of points. `n = 0` gives the empty rule, and its check passes if `0 < δ`.
-* `δ`: the tolerance of the check, the distance within which each node must have a root of $Pₙ$.
+* `δ`: the tolerance of the check, the distance within which each node must have a root of $P_n$.
 
 Returns a `SciLean.Quad.CertifiedRule`, which holds the rule even when the check fails. Its `status`
 is `.success` if the check passes (see `SciLean.Quad.RuleStatus`) and `.uncertified` otherwise.
@@ -91,7 +92,7 @@ The check fails for reasons other than a bad rule, so choose `δ` with care. At 
 passed in tests up to `n = 1000`. The check fails when:
 * `δ ≤ 0`;
 * `δ` is too large: the brackets around the nodes must not overlap or reach $±1$, and gaps near $±1$
-  shrink like $1/n²$ (`1e-3` passes at `n = 50` and fails at `n = 100`);
+  shrink like $1/n^2$ (`1e-3` passes at `n = 50` and fails at `n = 100`);
 * `δ` is too small: below about `1e-16` at `Float` the brackets round to a single point, so the sign
   change cannot be seen (`1e-18` fails from `n = 2`).
 
@@ -186,7 +187,7 @@ Things to watch for:
   rounding noise never passes the test. The integral of $cos$ over a full period runs to the limit,
   5985 calls and `.maxSubintervals`. Set `cfg.atol` if the integral may vanish.
 * **An estimate that misses a feature.** `errorEstimate` only sees the nodes. A narrow peak of width
-  `0.1` on $[0, 10⁶]$ falls between them, and the result is `value = 0` and `.converged`. Split the
+  `0.1` on $[0, 10^6]$ falls between them, and the result is `value = 0` and `.converged`. Split the
   interval around any feature you know of.
 * **An infinite value.** `∞ ≤ rtol * ∞` holds, so an infinite `value` can report `.converged`. Check
   that the value is finite if the integrand can blow up.
@@ -224,7 +225,7 @@ bounded interval and calling `integrate`.
 | `.Icc a b` | none | $[a, b]$ |
 | `.Ici a` | $x = a + t / (1 - t)$ | $[0, 1)$ |
 | `.Iic b` | $x = b - t / (1 - t)$ | $[0, 1)$ |
-| `.univ` | $x = t / (1 - t²)$ | $(-1, 1)$ |
+| `.univ` | $x = t / (1 - t^2)$ | $(-1, 1)$ |
 
 The result and its `status` are as for `integrate`, including the traps listed there. On an
 unbounded domain, also watch for:

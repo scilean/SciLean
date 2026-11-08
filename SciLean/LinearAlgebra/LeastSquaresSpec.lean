@@ -62,7 +62,7 @@ theorem householderMatrix_orthogonal {n : ℕ} (v : Fin n → ℝ) (hv : v ≠ 0
   Theory.LinearAlgebra.Householder.householderMatrix_orthogonal v hv
 
 /-- `SciLean.LinearAlgebra.QR.factor` is correct for a tall or square matrix, `nJ ≤ nI`: the thin
-$Q$ and $R$ satisfy $Q R = A$ and $Qᵀ Q = 1$, and $R$ is upper triangular. -/
+$Q$ and $R$ satisfy $Q R = A$ and $Q^T Q = 1$, and $R$ is upper triangular. -/
 -- Proof: the column loop is the recurrence `Theory.LinearAlgebra.QR.qrLoop`, whose invariant gives
 -- `A = Q R` with `Q = H₀ ⋯ Hₖ₋₁` orthogonal, `Theory.LinearAlgebra.QR.inv_final_thin`.
 theorem QR.factor_spec [DecidableEq J] (A : ℝ^[I, J]) (h : nJ ≤ nI) :
@@ -80,7 +80,7 @@ theorem QR.factor_spec [DecidableEq J] (A : ℝ^[I, J]) (h : nJ ≤ nI) :
 
 /-- The $Q$ of `SciLean.LinearAlgebra.QR.factor` is orthogonal: `SciLean.LinearAlgebra.QR.applyQ`
 and `SciLean.LinearAlgebra.QR.applyQT` undo each other. This is for a factorization that `QR.factor`
-computed: a hand-built `tau` other than $0$ or $2 / vⱼᵀ vⱼ$ does not give an orthogonal $Q$. -/
+computed: a hand-built `tau` other than $0$ or $2 / v_j^T v_j$ does not give an orthogonal $Q$. -/
 -- Proof: the reflectors are applied in opposite orders, and each is an involution by
 -- `householderMatrix_orthogonal`; a `τ = 0` reflector is the identity.
 theorem QR.applyQ_applyQT (A : ℝ^[I, J]) (b : ℝ^[I]) :
@@ -96,7 +96,8 @@ theorem QR.applyQT_norm (A : ℝ^[I, J]) (b : ℝ^[I]) :
   Spec.LinearAlgebra.QR.applyQT_norm A b
 
 /-- Links the implicit $Q$ to the thin matrix: for `nJ ≤ nI`, the first `nJ` entries of
-`SciLean.LinearAlgebra.QR.applyQT` are $Qᵀ b$ for the thin $Q$ of `SciLean.LinearAlgebra.QR.q`. This
+`SciLean.LinearAlgebra.QR.applyQT` are $Q^T b$ for the thin $Q$ of `SciLean.LinearAlgebra.QR.q`.
+This
 holds for every `f : QR ℝ I J`, whatever `tau` is. -/
 -- Proof: `QR.q f` is `Q` applied to the first `nJ` unit vectors, so `(thin Q)ᵀ b` has entries `eⱼᵀ
 -- Qᵀ b`.
@@ -110,7 +111,7 @@ theorem QR.applyQT_eq_q (f : QR ℝ I J) (h : nJ ≤ nI) (b : ℝ^[I]) (j : Fin 
     exact IndexType.sum_fromFin fun i : I =>
       Tensor.matrixEquiv (K := ℝ) (QR.q f) i (fromFin j) * Tensor.linearEquivFun (K := ℝ) b i)
 
-/-- `SciLean.LinearAlgebra.givens` returns a rotation that maps $(a, b)$ to $(√(a² + b²), 0)$. -/
+/-- `SciLean.LinearAlgebra.givens` returns a rotation that maps $(a, b)$ to $(√(a^2 + b^2), 0)$. -/
 theorem givens_spec (a b : ℝ) :
     (givens a b).1 ^ 2 + (givens a b).2 ^ 2 = 1 ∧
       (givens a b).1 * a + (givens a b).2 * b = Real.sqrt (a ^ 2 + b ^ 2) ∧

@@ -24,13 +24,13 @@ inductive LineSearch (R : Type) {Rs : Type} [RealModelOps R Rs] where
   `gradientDescent` this is plain gradient descent, $x - α ∇f(x)$. -/
   | fixed (α : R)
   /-- Tries the steps $1, ρ, ρ^2, …$ until one decreases the function enough:
-  $φ(α) ≤ φ(0) + c₁ α φ'(0)$ and $φ(α) ≤ φ(0)$ (the Armijo condition). It fails after 1000 trials.
+  $φ(α) ≤ φ(0) + c_1 α φ'(0)$ and $φ(α) ≤ φ(0)$ (the Armijo condition). It fails after 1000 trials.
 
   * `c₁`: how much decrease is enough; smaller accepts more easily.
   * `ρ`: the factor that shrinks the step on each trial. -/
   | backtracking (c₁ : R := 1e-4) (ρ : R := 0.5)
   /-- Looks for a step that satisfies the Armijo condition and also flattens the slope:
-  $|φ'(α)| ≤ c₂ |φ'(0)|$ (the strong Wolfe conditions; Nocedal–Wright, Algorithms 3.5 and 3.6). It
+  $|φ'(α)| ≤ c_2 |φ'(0)|$ (the strong Wolfe conditions; Nocedal–Wright, Algorithms 3.5 and 3.6). It
   fails after a bounded number of trials. Recommended for `SciLean.Optim.minimizeBFGS` and `lbfgs`,
   whose updates need the positive curvature it provides.
 

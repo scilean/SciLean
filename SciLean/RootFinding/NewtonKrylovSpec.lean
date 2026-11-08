@@ -39,7 +39,8 @@ section NumLeanOpsInPlace
 
 variable {X : Type} [AddGroupOps X] [SMul R X] [Axpy R X] [Inner R X] [RNorm X R] [CopyInto X]
 
-/-- `newtonKrylovInPlace` gives the same result as `newtonKrylov`, when its function,
+/-- `SciLean.Roots.newtonKrylovInPlace` gives the same result as `SciLean.Roots.newtonKrylov`, when
+its function,
 Jacobian-vector product and preconditioner ignore their buffers and compute `Fp`, `jvpp` and
 `Mp`. -/
 theorem newtonKrylovInPlace_eq (F : X → X → X) (Fp : X → X)

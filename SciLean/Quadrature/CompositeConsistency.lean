@@ -30,7 +30,8 @@ theorem Rule.trapezoid_exactToDegree : (Rule.trapezoid : Rule ℝ 2).ExactToDegr
 theorem Rule.simpson_exactToDegree : (Rule.simpson : Rule ℝ 3).ExactToDegree 3 :=
   Spec.Quad.Rule.simpson_exactToDegree
 
-/-- A rule whose nodes are the exact roots of the Legendre polynomial $Pₙ$ in increasing order, with
+/-- A rule whose nodes are the exact roots of the Legendre polynomial $P_n$ in increasing order,
+with
 the exact interpolatory weights, is exact to degree $2n - 1$. The computed rule
 `SciLean.Quad.Rule.gaussLegendre` is only close to this one; see
 `SciLean.Quad.Rule.gaussLegendre_exact`. -/
@@ -46,7 +47,7 @@ variable {Y : Type} [NormedAddCommGroup Y] [NormedSpace ℝ Y] [CompleteSpace Y]
 
 /-- The error of a rule on one interval: if the rule is exact to degree `d`, its nodes lie in
 $[-1, 1]$, and `f` has $d + 1$ continuous derivatives with $‖f^{(d+1)}‖ ≤ M$ on $[a, b]$, then the
-error is at most $(W/2 + 1) (b - a)^{d+2} M / d!$, where $W = ∑ᵢ |wᵢ|$.
+error is at most $(W/2 + 1) (b - a)^{d+2} M / d!$, where $W = ∑_i |w_i|$.
 
 So the error is `O(h^(d+2))` in the width `h` of the interval. For positive weights summing to `2`,
 $W = 2$. The constant is not sharp. -/

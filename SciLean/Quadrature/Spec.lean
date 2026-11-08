@@ -71,7 +71,7 @@ theorem integrate_value_eq (f : ℝ → Y) (a b : ℝ) (cfg : Config ℝ) (hab :
     Spec.Quad.integrate_value_eq f a b cfg hab
 
 /-- `SciLean.Quad.integrateOn` on the whole line is `SciLean.Quad.integrate` on $(-1, 1)$ after the
-substitution $x = t / (1 - t²)$. -/
+substitution $x = t / (1 - t^2)$. -/
 theorem integrateOn_univ (f : ℝ → Y) (cfg : Config ℝ) :
     integrateOn f .univ cfg =
       integrate (fun t => ((1 + t ^ 2) / (1 - t ^ 2) ^ 2) • f (t / (1 - t ^ 2))) (-1) 1 cfg :=
@@ -82,8 +82,8 @@ end WithRNorm
 end Lawful
 
 /-- If `SciLean.Quad.Rule.gaussLegendre` reports `.success` at `R := ℝ`, every node is within `δ` of
-the matching exact root of $Pₙ$ in increasing order, and every weight is the classical formula
-$2 / ((1 - x²) Pₙ'(x)²)$ at the computed node. -/
+the matching exact root of $P_n$ in increasing order, and every weight is the classical formula
+$2 / ((1 - x^2) P_n'(x)^2)$ at the computed node. -/
 -- Proof: the brackets are disjoint and each contains a sign change, so they capture the `n` roots
 -- of `Pₙ` in order.
 theorem Rule.gaussLegendre_certified (n : ℕ) (δ : ℝ)

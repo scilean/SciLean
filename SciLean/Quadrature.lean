@@ -29,7 +29,8 @@ The rules of type `SciLean.Quad.Rule` are `SciLean.Quad.Rule.gaussLegendre`,
 and `SciLean.Quad.Rule.simpson`. Their nodes and weights are plain tensors, so you can also use them
 directly, for example in finite elements or tensor-product rules.
 
-`integrate` and `integrateOn` return a `SciLean.Quad.Result`. Check its `status` before using the
+`SciLean.Quad.integrate` and `SciLean.Quad.integrateOn` return a `SciLean.Quad.Result`. Check its
+`status` before using the
 value.
 
 ```lean
@@ -47,7 +48,8 @@ Boxes and other multi-dimensional domains are not covered; combine rules by tens
 
 ## Guarantees
 
-* `SciLean.Quadrature.Spec`: what `integrate`, `integrateOn` and the Gauss–Legendre rules guarantee.
+* `SciLean.Quadrature.Spec`: what `SciLean.Quad.integrate`, `SciLean.Quad.integrateOn` and the
+  Gauss–Legendre rules guarantee.
 * `SciLean.Quadrature.CompositeSpec`: the formulas of `Rule.apply` and `Rule.composite`.
 * `SciLean.Quadrature.CompositeConsistency`: which polynomials a rule integrates exactly, and its
   error on one interval.

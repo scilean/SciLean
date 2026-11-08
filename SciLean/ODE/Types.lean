@@ -23,18 +23,18 @@ open NumLean
 own method with `Method.custom`.
 
 A step of size $h$ from time $t$ and state $x$ computes the stages
-$kᵢ = f(t + cᵢ h, x + h ∑ⱼ<ᵢ aᵢⱼ kⱼ)$ and returns $x + h ∑ᵢ bᵢ kᵢ$.
+$k_i = f(t + c_i h, x + h ∑_{j<i} a_{ij} k_j)$ and returns $x + h ∑_i b_i k_i$.
 Forward Euler, for example, is `⟨⊞[[0.0]], ⊞[1.0], ⊞[0.0], none⟩ : ODE.Tableau Float 1`. -/
 structure Tableau (R : Type) (s : ℕ) {Rs : Type} [RealModelOps R Rs] where
-  /-- The coefficients $aᵢⱼ$. Only the entries below the diagonal are read, so the method is
+  /-- The coefficients $a_{ij}$. Only the entries below the diagonal are read, so the method is
   explicit whatever the others hold. -/
   a : R^[s, s]
-  /-- The weights $bᵢ$ of the solution. -/
+  /-- The weights $b_i$ of the solution. -/
   b : R^[s]
-  /-- The nodes: stage $i$ is evaluated at time $t + cᵢ h$. -/
+  /-- The nodes: stage $i$ is evaluated at time $t + c_i h$. -/
   c : R^[s]
-  /-- The weights $b̂ᵢ$ of the embedded solution; the error estimate is then
-  $h ∑ᵢ (bᵢ - b̂ᵢ) kᵢ$. With `none`, the adaptive solvers estimate the error by step doubling,
+  /-- The weights $b̂_i$ of the embedded solution; the error estimate is then
+  $h ∑_i (b_i - b̂_i) k_i$. With `none`, the adaptive solvers estimate the error by step doubling,
   which costs about three times as many calls per attempt. -/
   bHat : Option (R^[s])
 
@@ -91,7 +91,7 @@ def Method.stages : Method R → ℕ
   | .tsit5 => 7
   | .custom (s := s) _ _ => s
 
-/-- The order $p$ of the solution: on a smooth problem, the global error scales like $hᵖ$. -/
+/-- The order $p$ of the solution: on a smooth problem, the global error scales like $h^p$. -/
 def Method.order : Method R → ℕ
   | .euler => 1
   | .midpoint => 2
@@ -124,7 +124,7 @@ solvers. A step is accepted when its error, scaled by the tolerances (see
 global error.
 
 With `SciLean.ODE.ErrorNorm.wrms`, the default norm, the error allowed in component $i$ is
-$atol + rtol · max(|xᵢ|, |x'ᵢ|)$, for the states $x$, $x'$ before and after the step. If this is
+$atol + rtol · max(|x_i|, |x'_i|)$, for the states $x$, $x'$ before and after the step. If this is
 ever `0`, no step passes, so keep `Config.atol` positive when a component can be zero. -/
 structure Config (R : Type) {Rs : Type} [RealModelOps R Rs] where
   /-- Relative tolerance: the error allowed per step, as a fraction of the size of the state. -/
@@ -210,18 +210,18 @@ these types are not implemented yet.
 -/
 
 /-- A diagonally implicit Runge–Kutta tableau with `s` stages, for `ImplicitMethod.customDIRK`.
-With $gᵢ = h f(t + cᵢ h, x + zᵢ)$, each stage solves $M zᵢ = ∑ⱼ≤ᵢ aᵢⱼ gⱼ$ (Hairer–Wanner IV.8;
-not yet checked against the book). Only the first stage may have $a₀₀ = 0$, which makes it
-explicit.
+With $g_i = h f(t + c_i h, x + z_i)$, each stage solves $M z_i = ∑_{j≤i} a_{ij} g_j$ (Hairer–Wanner
+IV.8; not yet checked against the book). Only the first stage may have $a_{00} = 0$, which
+makes it explicit.
 
 A tableau is **stiffly accurate** when its weights are the last row of its coefficients; the step
 then needs no solve with $M$. Otherwise the coefficients should be invertible. -/
 structure ImplicitTableau (R : Type) (s : ℕ) {Rs : Type} [RealModelOps R Rs] where
-  /-- The coefficients $aᵢⱼ$, lower triangular with the diagonal. Entries above it are not read. -/
+  /-- The coefficients $a_{ij}$, lower triangular with the diagonal. Entries above are not read. -/
   a : R^[s, s]
   /-- The weights of the solution. -/
   b : R^[s]
-  /-- The nodes: stage $i$ is evaluated at time $t + cᵢ h$. -/
+  /-- The nodes: stage $i$ is evaluated at time $t + c_i h$. -/
   c : R^[s]
   /-- The weights of the embedded solution, or `none` for step doubling. -/
   bHat : Option (R^[s])
@@ -232,9 +232,9 @@ the step; **L-stable** means it also damps very stiff modes to nothing, and is p
 stiff problems. One-step methods without embedded weights will estimate the error by step
 doubling. -/
 inductive ImplicitMethod (R : Type) {Rs : Type} [RealModelOps R Rs] where
-  /-- The θ-method, $M (x₁ - x₀) = h (θ f(t₁, x₁) + (1 - θ) f(t₀, x₀))$ with θ in $(0, 1]$. One
-  implicit stage, stiffly accurate. A-stable for $θ ≥ ½$; L-stable only at $θ = 1$. It is second
-  order at $θ = ½$, but `SciLean.ODE.ImplicitMethod.order` reports `1` for every θ, so use
+  /-- The θ-method, $M (x_1 - x_0) = h (θ f(t_1, x_1) + (1 - θ) f(t_0, x_0))$ with θ in $(0, 1]$.
+  One implicit stage, stiffly accurate. A-stable for $θ ≥ ½$; L-stable only at $θ = 1$. It is
+  second order at $θ = ½$, but `SciLean.ODE.ImplicitMethod.order` reports `1` for every θ, so use
   `crankNicolson` there. -/
   | theta (θ : R)
   /-- Backward Euler ($θ = 1$): order 1, one implicit stage, stiffly accurate, L-stable. -/
@@ -289,7 +289,7 @@ structure StageSolver (R : Type) {Rs : Type} [RealModelOps R Rs] (X : Type) (σ 
   /-- `factor st hγ` prepares solves with $W = M - hγ J$ for the last Jacobian. The status is
   `converged` or `breakdown`. Called when the step size or the diagonal entry changes. -/
   factor : (st : σ) → (hγ : R) → σ × LinearAlgebra.Status
-  /-- `solve st r tol dst` returns $δ ≈ W⁻¹ r$, written into `dst`, with its status, for the $W$
+  /-- `solve st r tol dst` returns $δ ≈ W^{-1} r$, written into `dst`, with its status, for the $W$
   of the last `factor`, once per Newton iteration. It must reach $‖r - W δ‖ ≤ tol ‖r‖$, in the
   norm of the state; a direct solver may ignore `tol`. -/
   solve : (st : σ) → (r : X) → (tol : R) → (dst : X) → X × LinearAlgebra.Status
@@ -313,12 +313,12 @@ structure ImplicitConfig (R : Type) {Rs : Type} [RealModelOps R Rs] where
   maxStep : R := 0
   /-- The most simplified Newton iterations per stage. -/
   kmax : ℕ := 7
-  /-- The $κ$ of the Newton stopping test $Θ/(1 - Θ) ‖Δₖ‖ ≤ κ$, with the rate $Θ = ‖Δₖ‖/‖Δₖ₋₁‖$. -/
+  /-- The $κ$ of the Newton stopping test $Θ/(1 - Θ) ‖Δ_k‖ ≤ κ$, with the rate
+  $Θ = ‖Δ_k‖/‖Δ_{k-1}‖$. -/
   kappa : R := 0.1
   /-- The largest relative tolerance passed to `StageSolver.solve`. -/
   linearRtol : R := 1e-3
-  /-- Keep the Jacobian after an accepted step whose Newton rate was at most this; negative:
-  never. -/
+  /-- Keep the Jacobian after an accepted step with Newton rate at most this; negative: never. -/
   jacobianRate : R := 1e-3
   /-- Keep the step size when the proposed ratio of new to old lies in `[1, keepStep]`, so that
   the factorization can be reused. `1` disables this. -/

@@ -43,7 +43,8 @@ variable {E : Type*} [NormedAddCommGroup E] [NormedSpace ℝ E]
 
 /-- A stage equation solved approximately is close to its exact solution. If `zs` solves
 $M z - hγ g(z) = rhs$ and `z` solves it up to a residual of norm at most `r`, then
-$‖z - zs‖ ≤ ‖M⁻¹‖ r / (1 - |hγ| L ‖M⁻¹‖)$, for an `L`-Lipschitz `g` and $|hγ| L ‖M⁻¹‖ < 1$. The
+$‖z - zs‖ ≤ ‖M^{-1}‖ r / (1 - |hγ| L ‖M^{-1}‖)$, for an `L`-Lipschitz `g` and $|hγ| L ‖M^{-1}‖ < 1$.
+The
 stages of `SciLean.ODE.stepImplicit` have this form, so Newton's stopping accuracy bounds the
 stage error. -/
 theorem implicitStage_residual_le (M : E ≃L[ℝ] E) (g : E → E) (L : NNReal)
@@ -59,9 +60,9 @@ section StepResidual
 variable {I : Type} {nI : ℕ} [IndexType I nI]
 
 /-- The output `y` of `SciLean.ODE.stepImplicit` with backward Euler is close to the exact step
-`ys`, whatever Newton did and whatever `cfg` is: $‖y - ys‖ ≤ ‖M⁻¹‖ r / (1 - h L ‖M⁻¹‖)$, where
+`ys`, whatever Newton did and whatever `cfg` is: $‖y - ys‖ ≤ ‖M^{-1}‖ r / (1 - h L ‖M^{-1}‖)$, where
 $r = ‖M (y - x) - h f(t + h, y)‖$ is the residual you can compute. It needs the oracle's mass to
-be $M$ (`hM`), `f (t + h)` to be `L`-Lipschitz, $h ≥ 0$ and $h L ‖M⁻¹‖ < 1$.
+be $M$ (`hM`), `f (t + h)` to be `L`-Lipschitz, $h ≥ 0$ and $h L ‖M^{-1}‖ < 1$.
 
 Not proved yet. -/
 -- `implicitStage_residual_le` with z = y - x, zs = ys - x, rhs = 0.
@@ -99,8 +100,8 @@ section GlobalError
 variable {E : Type*} [NormedAddCommGroup E] [NormedSpace ℝ E]
 
 /-- The θ-method has order 1 for every θ in $[0, 1]$: exact θ steps on an equal grid end within
-$C h$ of the solution. It needs an invertible $M$, an `L`-Lipschitz right-hand side, a $C²$
-solution `y` of $M y' = f(t, y)$, and $h L ‖M⁻¹‖ ≤ ½$, which makes the steps unique. `C` does not
+$C h$ of the solution. It needs an invertible $M$, an `L`-Lipschitz right-hand side, a $C^2$
+solution `y` of $M y' = f(t, y)$, and $h L ‖M^{-1}‖ ≤ ½$, which makes the steps unique. `C` does not
 depend on `steps`.
 
 Not proved yet. -/
@@ -117,8 +118,8 @@ theorem theta_error_le (M : E ≃L[ℝ] E) (θ : ℝ) (hθ : θ ∈ Set.Icc (0 :
         ‖x steps - y t1‖ ≤ C * ((t1 - t0) / steps) := by
   sorry
 
-/-- Crank–Nicolson has order 2: as `theta_error_le` at $θ = ½$, for a $C³$ solution, with the
-bound $C h²$.
+/-- Crank–Nicolson has order 2: as `theta_error_le` at $θ = ½$, for a $C^3$ solution, with the
+bound $C h^2$.
 
 Not proved yet. -/
 -- The trapezoidal defect is O(h³); the same recursion.
@@ -134,7 +135,7 @@ theorem crankNicolson_error_le (M : E ≃L[ℝ] E) (f : ℝ → E → E) (L : NN
   sorry
 
 /-- A DIRK method has the order of its order conditions: for an invertible $M$ and a tableau of
-order $p ≤ 4$ with nodes equal to the row sums, exact steps on an equal grid end within $C hᵖ$ of
+order $p ≤ 4$ with nodes equal to the row sums, exact steps on an equal grid end within $C h^p$ of
 the solution for small $h$. It needs a right-hand side that is $C^{p+1}$ and `L`-Lipschitz, and a
 solution `y` of $M y' = f(t, y)$. `SciLean.ODE.sdirk2_order`, `SciLean.ODE.esdirk32_order` and
 `SciLean.ODE.esdirk43_order` give the orders of the named tableaus.
@@ -248,7 +249,7 @@ theorem solveImplicit_ts_strictMono (f : ℝ → X → X) (t0 t1 : ℝ) (x0 : X)
     (t0 = t1 → r.ts.size = 1) := by
   sorry
 
-/-- `SciLean.ODE.solveImplicitFixed` stays on the equal grid $tₙ = t₀ + n h$, from `(t0, x0)`,
+/-- `SciLean.ODE.solveImplicitFixed` stays on the equal grid $t_n = t_0 + n h$, from `(t0, x0)`,
 and each step is an `IsImplicitSolverStep` of size $h$. The status is `success`, `newtonFailed`
 or `oracleFailed`. A success stores all `steps + 1` nodes and ends at `t1`.
 

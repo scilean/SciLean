@@ -12,7 +12,10 @@ import pathlib, re, sys
 MAX_LINES = 400
 MAX_PROOF_LINES = 8
 # Areas whose docs follow `CLAUDE.md`. Add an area once its docs are rewritten.
-DOC_CHECKED_AREAS = {"Optimization"}
+DOC_CHECKED_AREAS = {
+    "FiniteDifferences", "Interpolation", "LinearAlgebra", "ODE", "Optimization", "Quadrature",
+    "RootFinding",
+}
 DOC_BANNED = re.compile(
     r"\b[Pp]hase \d|\b\w+ plan\b|\bProof:|Internal/|\bImpl\b|\bTheory\.|[Ss]keleton|awaiting"
     r"|\bformer\b|\bproposal\b|\bdelegate"

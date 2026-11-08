@@ -32,7 +32,7 @@ section CompositeError
 /-- The error of a composite rule with `m` subintervals: if the rule is exact to degree `d`, its
 nodes lie in $[-1, 1]$, and `f` has $d + 1$ continuous derivatives with $‖f^{(d+1)}‖ ≤ M$ on
 $[a, b]$, then the error is at most $(W/2 + 1) (b - a) h^{d+1} M / d!$, with $h = (b - a)/m$ and
-$W = ∑ᵢ |wᵢ|$.
+$W = ∑_i |w_i|$.
 
 So the error is `O(h^(d+1))`. For positive weights summing to `2`, $W = 2$. The constant is not
 sharp. See `SciLean.Quad.Rule.ExactToDegree` for exactness. -/
@@ -50,7 +50,7 @@ end CompositeError
 
 /-- The error of the composite `n`-point rule from `SciLean.Quad.Rule.gaussLegendre` with `m`
 subintervals: if `f` has $2n$ continuous derivatives with $‖f^{(2n)}‖ ≤ M$ on $[a, b]$, a rule with
-`.success` and small `δ` has error at most $(b - a) h^{2n} (n!)⁴ / ((2n + 1) ((2n)!)³) M + C δ$,
+`.success` and small `δ` has error at most $(b - a) h^{2n} (n!)^4 / ((2n + 1) ((2n)!)^3) M + C δ$,
 with $h = (b - a)/m$. `C` and the bound on `δ` are not explicit. The norm is Mathlib's, the max norm
 on a product.
 
@@ -69,7 +69,7 @@ theorem Rule.gaussLegendre_composite_error_le (n m : ℕ) (hn : 0 < n) (hm : 0 <
     Spec.Quad.Rule.gaussLegendre_composite_error_le n m hn hm f a b hab hf M hM
 
 /-- The error of the composite trapezoid rule with `m` subintervals: if `f` has two continuous
-derivatives with $‖f''‖ ≤ M$ on $[a, b]$, the error is at most $(b - a) h² M / 12$, with
+derivatives with $‖f''‖ ≤ M$ on $[a, b]$, the error is at most $(b - a) h^2 M / 12$, with
 $h = (b - a)/m$. The norm is Mathlib's, the max norm on a product. -/
 -- Proof: linear interpolation error on each subinterval, integrated.
 theorem Rule.trapezoid_composite_error_le (m : ℕ) (hm : 0 < m) (f : ℝ → Y)

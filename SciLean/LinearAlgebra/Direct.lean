@@ -37,7 +37,7 @@ variable {J : Type} {nJ : ℕ} [IndexType J nJ]
 namespace LU
 
 /-- Factors a square matrix as $P A = L U$ by Gaussian elimination with partial pivoting. Factor
-once to solve several systems with the same matrix. Costs $O(n³)$.
+once to solve several systems with the same matrix. Costs $O(n^3)$.
 
 * `A`: the matrix. All its entries are read.
 
@@ -59,7 +59,7 @@ let A : Float^[2, 2] := ⊞[[2.0, 1.0], [1.0, 3.0]]
 def factor (A : R^[I, I]) : Option (LU R I) :=
   Impl.LinearAlgebra.LU.factor A
 
-/-- Solves $A x = b$, where `f` is the factorization of $A$ from `LU.factor`. Costs $O(n²)$.
+/-- Solves $A x = b$, where `f` is the factorization of $A$ from `LU.factor`. Costs $O(n^2)$.
 
 * `f`: the factorization.
 * `b`: the right-hand side.
@@ -77,7 +77,7 @@ def lower (f : LU R I) : R^[I, I] :=
 def upper (f : LU R I) : R^[I, I] :=
   Impl.LinearAlgebra.LU.upper f
 
-/-- The determinant of the matrix that `f` factors. Costs $O(n²)$.
+/-- The determinant of the matrix that `f` factors. Costs $O(n^2)$.
 
 `LU.factor` gives `none` for a singular matrix, so handle that case yourself, where the determinant
 is `0`.
@@ -99,7 +99,7 @@ end LU
 
 /-! ## Triangular systems -/
 
-/-- Solves $U x = b$ for an upper triangular $U$, by back substitution. Costs $O(n²)$.
+/-- Solves $U x = b$ for an upper triangular $U$, by back substitution. Costs $O(n^2)$.
 
 * `U`: the matrix. Only its upper triangle and diagonal are read, so the rest can hold anything.
 * `b`: the right-hand side.
@@ -109,7 +109,7 @@ or `NaN` in the result. -/
 def solveUpperTriangular (U : R^[I, I]) (b : R^[I]) : R^[I] :=
   Impl.LinearAlgebra.LU.solveUpperTriangular U b
 
-/-- Solves $L x = b$ for a lower triangular $L$, by forward substitution. Costs $O(n²)$.
+/-- Solves $L x = b$ for a lower triangular $L$, by forward substitution. Costs $O(n^2)$.
 
 * `L`: the matrix. Only its lower triangle is read, so the rest can hold anything.
 * `b`: the right-hand side.
@@ -188,16 +188,17 @@ def solveCyclicTridiagonal {m : ℕ} {Y : Type} {nY : ℕ} [HasDefaultFlatRepr Y
 
 namespace Cholesky
 
-/-- Factors a symmetric positive definite matrix as $A = L Lᵀ$. It needs about half the operations
+/-- Factors a symmetric positive definite matrix as $A = L L^T$. It needs about half the operations
 of `SciLean.LinearAlgebra.LU.factor`, and also tells whether the matrix is positive definite. Costs
-$O(n³)$.
+$O(n^3)$.
 
 * `A`: the matrix. Only its lower triangle and diagonal are read. The entries above the diagonal are
   ignored, so a matrix that is not symmetric is treated as the symmetric matrix with that lower
   triangle, without any warning.
 
-Returns a `SciLean.LinearAlgebra.Cholesky`, or `none` when a pivot $Aᵢᵢ - ∑ⱼ Lᵢⱼ²$ (with $j < i$) is
-at most $ε |Aᵢᵢ|$, where $ε$ is machine precision. At `ℝ`, where $ε = 0$, this means exactly that
+Returns a `SciLean.LinearAlgebra.Cholesky`, or `none` when a pivot $A_{ii} - ∑_j L_{ij}^2$ (with
+$j < i$) is
+at most $ε |A_{ii}|$, where $ε$ is machine precision. At `ℝ`, where $ε = 0$, this means exactly that
 the matrix is not positive definite. At `Float` it is a numerical test.
 
 ```lean
@@ -210,7 +211,7 @@ let A : Float^[2, 2] := ⊞[[4.0, 2.0], [2.0, 3.0]]
 def factor (A : R^[I, I]) : Option (Cholesky R I) :=
   Impl.LinearAlgebra.Cholesky.factor A
 
-/-- Solves $A x = b$, where `c` is the factorization of $A$ from `Cholesky.factor`. Costs $O(n²)$.
+/-- Solves $A x = b$, where `c` is the factorization of $A$ from `Cholesky.factor`. Costs $O(n^2)$.
 
 * `c`: the factorization.
 * `b`: the right-hand side.

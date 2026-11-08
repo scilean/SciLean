@@ -15,26 +15,27 @@ namespace SciLean.Quad
 
 open NumLean
 
-/-- A quadrature rule on the reference interval $[-1, 1]$: the sum $∑ᵢ wᵢ g(xᵢ)$ approximates the
+/-- A quadrature rule on the reference interval $[-1, 1]$: the sum $∑_i w_i g(x_i)$ approximates the
 integral of $g$ over that interval. `SciLean.Quad.Rule.apply` maps it onto any interval.
 
 The functions in `SciLean.Quadrature.Basic` build the usual rules. You can also build your own,
 since nothing checks the fields. `n` is the number of nodes. -/
 structure Rule (R : Type) (n : ℕ) {Rs : Type} [RealModelOps R Rs] where
-  /-- The nodes $xᵢ$, which should lie in $[-1, 1]$. The rules of this library list them in
+  /-- The nodes $x_i$, which should lie in $[-1, 1]$. The rules of this library list them in
   increasing order. -/
   nodes : R^[n]
-  /-- The weights $wᵢ$. They must sum to `2`, the length of the interval, for a constant to be
+  /-- The weights $w_i$. They must sum to `2`, the length of the interval, for a constant to be
   integrated exactly. The rules of this library do so up to rounding; a rule you build yourself is
   not checked. -/
   weights : R^[n]
 
 /-- The outcome of the check made by `SciLean.Quad.Rule.gaussLegendre`. -/
 inductive RuleStatus where
-  /-- The check passed. With $Pₙ$ the Legendre polynomial and $xᵢ$ the computed nodes: `0 < δ`; $Pₙ$
-  changes sign on every bracket $[xᵢ - δ, xᵢ + δ]$, so a root lies within `δ` of each node; the
+  /-- The check passed. With $P_n$ the Legendre polynomial and $x_i$ the computed nodes: `0 < δ`;
+  $P_n$
+  changes sign on every bracket $[x_i - δ, x_i + δ]$, so a root lies within `δ` of each node; the
   brackets are disjoint, increasing and inside $(-1, 1)$; and every weight denominator
-  $(1 - xᵢ²) Pₙ'(xᵢ)²$ is positive. -/
+  $(1 - x_i^2) P_n'(x_i)^2$ is positive. -/
   | success
   /-- The check failed; the computed rule is still returned. This does not mean the rule is bad: a
   poor choice of `δ` also fails. See `SciLean.Quad.Rule.gaussLegendre`. -/

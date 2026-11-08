@@ -71,7 +71,7 @@ end NumLeanOpsInPlace
 
 These statements are about the iterate that a run actually returns, so a stopping test may have
 stopped it early: `iterations` is the dimension of the Krylov space it is optimal over.
-`SciLean.LinearAlgebra.krylov A b k` is $span \{b, A b, …, Aᵏ⁻¹ b\}$, and
+`SciLean.LinearAlgebra.krylov A b k` is $span \{b, A b, …, A^{k-1} b\}$, and
 `SciLean.LinearAlgebra.energyNorm A x` is $√⟪x, A x⟫$.
 
 The state type `X` is at the level `Krylov` of `SciLean/Basic.lean`. Sizes are measured in
@@ -84,7 +84,8 @@ variable {X : Type} [NormedAddCommGroup X] [NormedSpace ℝ X] [Inner ℝ X] [Ad
   [Axpy ℝ X] [LawfulAxpy ℝ X]
 
 /-- CG is optimal in the energy norm: for a symmetric positive definite operator with $A x⋆ = b$,
-the returned `x` lies in $x₀ + K_k(A, r₀)$, for `k = iterations` and $r₀ = b - A x₀$, and minimizes
+the returned `x` lies in $x_0 + K_k(A, r_0)$, for `k = iterations` and $r_0 = b - A x_0$, and
+minimizes
 the energy norm of the error over that space. This holds for every status, since here a breakdown
 happens only at a zero residual. -/
 -- Proof: `cg` at `ℝ` is the Mathlib-only recurrence `cgT` on `WithLp 2 X` (`cg_real`); its
@@ -115,8 +116,9 @@ theorem cg_finite_termination [FiniteDimensional ℝ X] (A : X →ₗ[ℝ] X)
   Spec.LinearAlgebra.cg_finite_termination A hA hpos b x0 cfg hrtol hatol hmax r hr
 
 /-- The convergence rate of CG in terms of the condition number. If the operator is symmetric with
-$μ ‖x‖₂² ≤ ⟪x, A x⟫ ≤ L ‖x‖₂²$ and $0 < μ$, then with $κ = L / μ$, after `k = iterations` steps, the
-energy norm of the error is at most $2 ((√κ - 1) / (√κ + 1))ᵏ$ times its initial value. -/
+$μ ‖x‖_2^2 ≤ ⟪x, A x⟫ ≤ L ‖x‖_2^2$ and $0 < μ$, then with $κ = L / μ$, after `k = iterations` steps,
+the
+energy norm of the error is at most $2 ((√κ - 1) / (√κ + 1))^k$ times its initial value. -/
 -- Proof: `cg` at `ℝ` is `cgT` on `WithLp 2 X` (`cg_real`); from `cgT_minimizes`, `x₀ + y - x⋆ =
 -- p(A) (x₀ - x⋆)` for `y = q(A) r₀ ∈ Kₖ` and the shifted Chebyshev polynomial `p = 1 + X q` of
 -- degree `≤ k` with `max_{[μ, L]} |p| ≤ 2 ((√κ - 1) / (√κ + 1))ᵏ` (`exists_poly_chebyshev_bound`,
@@ -133,8 +135,9 @@ theorem cg_error_le [FiniteDimensional ℝ X] (A : X →ₗ[ℝ] X)
   Spec.LinearAlgebra.cg_error_le A hA μ L hμ hlow hup b x0 xstar hstar cfg r hr
 
 /-- GMRES minimizes the residual: for a linear operator, without a preconditioner and without a
-restart within the run (`restart = 0` or `iterations ≤ restart`), the returned `x` lies in $x₀ +
-K_k(A, r₀)$, for `k = iterations` and $r₀ = b - A x₀$, and minimizes $‖b - A y‖₂$ over that space.
+restart within the run (`restart = 0` or `iterations ≤ restart`), the returned `x` lies in $x_0 +
+K_k(A, r_0)$, for `k = iterations` and $r_0 = b - A x_0$, and minimizes $‖b - A
+y‖_2$ over that space.
 This holds for every status: after a breakdown `x` minimizes over a smaller space, which gives the
 same minimum. -/
 -- Proof: `gmres` at `ℝ` is the Mathlib-only recurrence `gmresT` on `WithLp 2 X` (`gmres_real`);

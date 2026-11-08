@@ -13,7 +13,7 @@ public import SciLean.ODE.ImplicitSpec
 /-!
 # ODE
 
-Solves initial value problems: finds the solution of $x'(t) = f(t, x(t))$, $x(t₀) = x₀$ from `t0`
+Solves initial value problems: finds the solution of $x'(t) = f(t, x(t))$, $x(t_0) = x_0$ from `t0`
 to `t1`. With `t1 < t0` it integrates backwards. Choose a function by what you need:
 
 | You need | Use |

@@ -94,7 +94,7 @@ def minimizeBFGS (fg : R^[I] → R × R^[I]) (x0 : R^[I]) (ls : LineSearch R := 
     (cfg : Config R := {}) : Result R (R^[I]) := Impl.Optim.bfgs fg x0 ls cfg
 
 /-- Looks for a local minimum with Newton's method, using the Hessian. Each step solves
-$∇²f(x) d = -∇f(x)$ by LU factorization.
+$∇^2f(x) d = -∇f(x)$ by LU factorization.
 
 * `fgh`: returns the value, the gradient and the Hessian, `fgh x = (f x, ∇f x, ∇²f x)`.
 * `x0`: the starting point.

@@ -31,8 +31,8 @@ variable {J : Type} {nJ : ℕ} [IndexType J nJ]
 
 /-! ## Hessenberg reduction, real Schur form and eigenvalues -/
 
-/-- Reduces a square matrix to upper Hessenberg form, $A = Q H Qᵀ$, with Householder reflectors
-applied on both sides. Costs $O(n³)$. You usually want `schur`, which starts with this.
+/-- Reduces a square matrix to upper Hessenberg form, $A = Q H Q^T$, with Householder reflectors
+applied on both sides. Costs $O(n^3)$. You usually want `schur`, which starts with this.
 
 * `A`: the matrix.
 
@@ -40,8 +40,8 @@ Returns a `SciLean.LinearAlgebra.Hessenberg`. It cannot fail. -/
 def hessenberg (A : R^[I, I]) : Hessenberg R I :=
   Impl.LinearAlgebra.hessenberg A
 
-/-- Computes the real Schur form $A = Q T Qᵀ$ of a square matrix, with the Francis double-shift QR
-algorithm (LAPACK `hseqr`). Costs $O(n³)$. Pass the result to `Schur.eigenvalues` to read the
+/-- Computes the real Schur form $A = Q T Q^T$ of a square matrix, with the Francis double-shift QR
+algorithm (LAPACK `hseqr`). Costs $O(n^3)$. Pass the result to `Schur.eigenvalues` to read the
 eigenvalues.
 
 * `A`: the matrix.
@@ -53,8 +53,8 @@ Returns a `SciLean.LinearAlgebra.Schur` whose `status` (`SciLean.LinearAlgebra.S
 * `.maxIter`: the limit was reached. $Q$ is orthogonal and $T$ upper Hessenberg, but $T$ may not
   have the block form, so its eigenvalues are unreliable.
 
-With `cfg.tol > 0`, $T$ is the Schur form of a nearby matrix and $A = Q T Qᵀ$ holds only
-approximately; `schur_spec` bounds the difference.
+With `cfg.tol > 0`, $T$ is the Schur form of a nearby matrix and $A = Q T Q^T$ holds only
+approximately; `SciLean.LinearAlgebra.schur_spec` bounds the difference.
 
 ```lean
 -- A rotation block and the eigenvalue 2.
@@ -82,9 +82,9 @@ def Schur.eigenvalues (s : Schur R I) : R^[I] × R^[I] :=
 
 /-! ## Singular value decomposition and minimum-norm least squares -/
 
-/-- Computes the singular value decomposition $A = U Σ Vᵀ$ of `A : R^[I, J]`, with one-sided Jacobi
+/-- Computes the singular value decomposition $A = U Σ V^T$ of `A : R^[I, J]`, with one-sided Jacobi
 sweeps (LAPACK `gesvj` without its preconditioning). It is accurate but slower than
-bidiagonalization on large matrices: each sweep costs $O(m n²)$ for $m$ rows and $n$ columns.
+bidiagonalization on large matrices: each sweep costs $O(m n^2)$ for $m$ rows and $n$ columns.
 
 * `A`: the matrix. It is meant to be tall or square, `nJ ≤ nI`; for a wide matrix, see
   `SciLean.LinearAlgebra.SVD`.
@@ -94,7 +94,7 @@ bidiagonalization on large matrices: each sweep costs $O(m n²)$ for $m$ rows an
 Returns a `SciLean.LinearAlgebra.SVD`, with the singular values in nonincreasing order. Its `status`
 (`SciLean.LinearAlgebra.Status`) is:
 * `.converged`: a sweep rotated no pair, so the columns of $U$ are orthogonal up to `cfg.tol`.
-* `.maxIter`: the limit was reached. $A = U Σ Vᵀ$ still holds, but $U$ may be less orthogonal.
+* `.maxIter`: the limit was reached. $A = U Σ V^T$ still holds, but $U$ may be less orthogonal.
 
 At `Float`, a matrix of low rank gets singular values near zero rather than exact zeros, and a value
 of at most machine precision times the largest gets a zero column in $U$.
@@ -108,12 +108,12 @@ s.sigma
 def svd (A : R^[I, J]) (cfg : Config R := {}) : SVD R I J :=
   Impl.LinearAlgebra.svd A cfg
 
-/-- Keeps the first `k` terms of a singular value decomposition: the matrix $∑ᵢ σᵢ uᵢ vᵢᵀ$ with
+/-- Keeps the first `k` terms of a singular value decomposition: the matrix $∑_i σ_i u_i v_i^T$ with
 $i < k$, of rank at most `k`. Costs $O(m n k)$. For a converged decomposition, this is a best
 approximation of the matrix of rank at most `k` in the spectral norm (Eckart–Young).
 
 * `s`: the decomposition.
-* `k`: how many terms to keep. `0` gives the zero matrix, and `k ≥ nJ` gives $U Σ Vᵀ$.
+* `k`: how many terms to keep. `0` gives the zero matrix, and `k ≥ nJ` gives $U Σ V^T$.
 
 ```lean
 LinearAlgebra.SVD.truncate

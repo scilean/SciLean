@@ -39,19 +39,19 @@ open NumLean SciLean.Theory.ODE Filter Topology
 ### The tableau of a method, as real functions
 -/
 
-/-- The coefficients $aᵢⱼ$ of the tableau of `m`; `0` for `bdf`, which has none. -/
+/-- The coefficients $a_{ij}$ of the tableau of `m`; `0` for `bdf`, which has none. -/
 noncomputable def ImplicitMethod.aR (m : ImplicitMethod ℝ) : Fin m.stages → Fin m.stages → ℝ :=
   fun i j => (m.tableau?.map fun tab => tab.a[i, j]).getD 0
 
-/-- The weights $bᵢ$ of the tableau of `m`. -/
+/-- The weights $b_i$ of the tableau of `m`. -/
 noncomputable def ImplicitMethod.bR (m : ImplicitMethod ℝ) : Fin m.stages → ℝ :=
   fun i => (m.tableau?.map fun tab => tab.b[i]).getD 0
 
-/-- The nodes $cᵢ$ of the tableau of `m`. -/
+/-- The nodes $c_i$ of the tableau of `m`. -/
 noncomputable def ImplicitMethod.cR (m : ImplicitMethod ℝ) : Fin m.stages → ℝ :=
   fun i => (m.tableau?.map fun tab => tab.c[i]).getD 0
 
-/-- The embedded weights $b̂ᵢ$ of the tableau of `m`; `0` if there are none. -/
+/-- The embedded weights $b̂_i$ of the tableau of `m`; `0` if there are none. -/
 noncomputable def ImplicitMethod.bHatR (m : ImplicitMethod ℝ) : Fin m.stages → ℝ :=
   fun i => ((m.tableau?.bind fun tab => tab.bHat).map fun bh => bh[i]).getD 0
 
@@ -100,9 +100,9 @@ theorem crankNicolson_step (M : ℝ^[I] →L[ℝ] ℝ^[I]) (hM : Function.Inject
       M (y - x) = (h / 2) • (f t x + f (t + h) y) := by
   sorry
 
-/-- `sdirk2`: for an injective $M$, `y` is a step exactly when some intermediate value $y₁$
-satisfies the two stage equations $M (y₁ - x) = h γ f(t + γ h, y₁)$ and
-$M (y - x) = h ((1 - γ) f(t + γ h, y₁) + γ f(t + h, y))$, with $γ = 1 - 1/√2$.
+/-- `sdirk2`: for an injective $M$, `y` is a step exactly when some intermediate value $y_1$
+satisfies the two stage equations $M (y_1 - x) = h γ f(t + γ h, y_1)$ and
+$M (y - x) = h ((1 - γ) f(t + γ h, y_1) + γ f(t + h, y))$, with $γ = 1 - 1/√2$.
 
 Not proved yet. -/
 -- Stiff accuracy: y = x + z₁.
@@ -147,7 +147,7 @@ end Step
 -/
 
 /-- The nodes of every named one-step tableau are the row sums of its coefficients,
-$cᵢ = ∑ⱼ aᵢⱼ$.
+$c_i = ∑_j a_{ij}$.
 
 Not proved yet. -/
 -- The θ, backward Euler and SDIRK2 tableaus by computation; the ESDIRKs from their coefficients.
@@ -301,7 +301,7 @@ theorem theta_stability (θ : ℝ) (z : ℂ) (hz : (θ : ℂ) * z ≠ 1) :
       thetaStability θ z := by
   sorry
 
-/-- The stability function of `sdirk2` is $R(z) = (1 + (1 - 2γ) z) / (1 - γ z)²$, away from the
+/-- The stability function of `sdirk2` is $R(z) = (1 + (1 - 2γ) z) / (1 - γ z)^2$, away from the
 pole $γ z = 1$.
 
 Not proved yet. -/

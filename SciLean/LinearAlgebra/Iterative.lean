@@ -66,7 +66,7 @@ application of `A`, one of `M`, and $O(n)$.
 * `b`: the right-hand side.
 * `x0`: the starting point, often `0`.
 * `cfg` (`SciLean.LinearAlgebra.KrylovConfig`): the tolerances and the iteration limit.
-* `M`: a preconditioner, approximating $A⁻¹$ and also positive definite. The default is none.
+* `M`: a preconditioner, approximating $A^{-1}$ and also positive definite. The default is none.
 
 Returns a `SciLean.LinearAlgebra.Result` whose `status` (`SciLean.LinearAlgebra.Status`) is:
 * `.converged`: $‖r‖ ≤ max(rtol ‖b‖, atol)$ for the residual $r$, tested for `x0` and after every
@@ -124,7 +124,8 @@ of `M`, and $O(j n)$ at step $j$ of a cycle.
 * `x0`: the starting point, often `0`.
 * `cfg` (`SciLean.LinearAlgebra.KrylovConfig`): the tolerances, and the iteration limit over all
   cycles.
-* `M`: a right preconditioner, approximating $A⁻¹$. The result is still $x$ of the original system,
+* `M`: a right preconditioner, approximating $A^{-1}$. The result is still $x$ of the original
+  system,
   and the test is still on the true residual. The default is none.
 * `restart`: the number of steps of a cycle, after which the method restarts from the current `x`.
   `0` means no restart.

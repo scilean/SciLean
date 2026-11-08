@@ -71,7 +71,7 @@ section Lawful
 variable {X : Type} [AddCommGroup X] [Module ℝ X] [Axpy ℝ X] [LawfulAxpy ℝ X]
 
 /-- `SciLean.ODE.step` computes the Butcher formula of `SciLean.ODE.Method.tableau`, reading the
-coefficients $aᵢⱼ$ only for $j < i$, so a `custom` tableau may hold anything in its other
+coefficients $a_{ij}$ only for $j < i$, so a `custom` tableau may hold anything in its other
 entries. -/
 theorem step_eq (method : Method ℝ) (f : ℝ → X → X) (t h : ℝ) (x : X) :
     ∃ k : Fin method.stages → X,
@@ -112,7 +112,7 @@ theorem step_heunEuler (f : ℝ → X → X) (t h : ℝ) (x : X) :
 degree below $p$ and does not depend on the state, given the quadrature conditions `hord`.
 
 This does not mean a polynomial solution is reproduced when the right-hand side depends on the
-state: for $y = t²$ and $y' = 2t + (y - t²)$, the midpoint method has error $h³/4$. -/
+state: for $y = t^2$ and $y' = 2t + (y - t^2)$, the midpoint method has error $h^3/4$. -/
 theorem step_polynomial (method : Method ℝ)
     (hord : ∀ k : ℕ, 1 ≤ k → k ≤ method.order →
       ∑ i : Fin method.stages, method.tableau.b[i] * method.tableau.c[i] ^ (k - 1) = 1 / k)
@@ -123,7 +123,7 @@ theorem step_polynomial (method : Method ℝ)
   Spec.ODE.step_polynomial method hord a t h
 
 /-- `SciLean.ODE.solveFixed` applies `SciLean.ODE.step` `steps` times on the equal grid
-$tₙ = t₀ + n h$, $h = (t₁ - t₀) / steps$. With at least one step, it ends at `t1` with status
+$t_n = t_0 + n h$, $h = (t_1 - t_0) / steps$. With at least one step, it ends at `t1` with status
 `.success` and the last stored state. -/
 theorem solveFixed_eq_iterate [Inhabited X] (f : ℝ → X → X) (t0 t1 : ℝ) (x0 : X) (steps : ℕ)
     (method : Method ℝ) (hsteps : 0 < steps) (r : Result ℝ X)
@@ -197,9 +197,9 @@ theorem Method.quadrature_conditions (method : Method ℝ)
     ∑ i : Fin method.stages, method.tableau.b[i] * method.tableau.c[i] ^ (k - 1) = 1 / k :=
   Spec.ODE.quadrature_conditions method hm k hk hkp
 
-/-- A Lipschitz constant $Λ$ of the increment $x ↦ ∑ᵢ bᵢ kᵢ$ of a method, when the right-hand
-side is `L`-Lipschitz in the state and $h L ≤ 1$: $Λ = L (∑ᵢ |bᵢ|) (1 + α)^{s-1}$, with
-$α = maxᵢ ∑ⱼ<ᵢ |aᵢⱼ|$ and $s$ stages. So a step is $(1 + Λ h)$-Lipschitz. It is the rate in
+/-- A Lipschitz constant $Λ$ of the increment $x ↦ ∑_i b_i k_i$ of a method, when the right-hand
+side is `L`-Lipschitz in the state and $h L ≤ 1$: $Λ = L (∑_i |b_i|) (1 + α)^{s-1}$, with
+$α = max_i ∑_{j<i} |a_{ij}|$ and $s$ stages. So a step is $(1 + Λ h)$-Lipschitz. It is the rate in
 `solveFixed_error_le`. -/
 -- Induction over the stages: ‖kᵢ − kᵢ'‖ ≤ L (1 + α) ^ i ‖x − x'‖.
 noncomputable def Method.incrementLipschitz (method : Method ℝ) (L : ℝ) : ℝ :=
@@ -212,12 +212,12 @@ section ErrorBounds
 variable {X : Type} [NormedAddCommGroup X] [NormedSpace ℝ X] [Axpy ℝ X] [LawfulAxpy ℝ X]
   [RNorm X ℝ] [LawfulRNorm X]
 
-/-- The global error of `SciLean.ODE.solveFixed` is $O(hᵖ)$, where $p$ is `method.order` and
-$h = (t₁ - t₀) / steps$: at most $C (e^{Λ (t₁ - t₀)} - 1) / Λ · hᵖ$.
+/-- The global error of `SciLean.ODE.solveFixed` is $O(h^p)$, where $p$ is `method.order` and
+$h = (t_1 - t_0) / steps$: at most $C (e^{Λ (t_1 - t_0)} - 1) / Λ · h^p$.
 
 The conditions: `y` solves the problem, the right-hand side is `L`-Lipschitz, $h L ≤ 1$, and
 $Λ =$ `method.incrementLipschitz L` is positive. The rate is $Λ$, not $L$, and the two differ in
-general. The local error along `y` must be at most $C hᵖ⁺¹$ (`hloc`). This is an assumption, not
+general. The local error along `y` must be at most $C h^{p+1}$ (`hloc`). This is an assumption, not
 derived here from smoothness and the order conditions. -/
 -- Discrete Grönwall: a Λ-Lipschitz increment by induction over the stages, then
 -- `iterate_error_le`. Open work (Proof: hard): deriving `hloc` from smoothness and the order
@@ -236,11 +236,11 @@ theorem solveFixed_error_le (method : Method ℝ) (f : ℝ → X → X) (y : ℝ
   Spec.ODE.solveFixed_error_le method f y t0 t1 ht hy L hL hΛ C hloc steps hsteps hh
 
 /-- The global error of a successful `SciLean.ODE.solve` is at most the sum of the true local
-errors of the accepted steps, each amplified by $e^{Λ (t₁ - tᵢ₊₁)}$, with $Λ$ as in
+errors of the accepted steps, each amplified by $e^{Λ (t_1 - t_{i+1})}$, with $Λ$ as in
 `solveFixed_error_le`.
 
 The conditions: `y` solves the problem from `x0`, the right-hand side is `L`-Lipschitz, the run
-ends in `.success`, and every accepted step has $hᵢ L ≤ 1$. It holds for any error norm, so it
+ends in `.success`, and every accepted step has $h_i L ≤ 1$. It holds for any error norm, so it
 does not say the true local errors are within the tolerances. -/
 -- Grönwall: eᵢ₊₁ ≤ (1 + Λ hᵢ) eᵢ + δᵢ and ∏ⱼ>ᵢ (1 + Λ hⱼ) ≤ e^{Λ (t1 − tᵢ₊₁)}.
 theorem solve_error_le (f : ℝ → X → X) (y : ℝ → X) (t0 t1 : ℝ) (ht : t0 ≤ t1)
@@ -254,9 +254,9 @@ theorem solve_error_le (f : ℝ → X → X) (y : ℝ → X) (t0 t1 : ℝ) (ht :
         RNorm.rnorm (y r.ts[i + 1]! - step method f r.ts[i]! (r.ts[i + 1]! - r.ts[i]!) (y r.ts[i]!)) :=
   Spec.ODE.solve_error_le f y t0 t1 ht hy method cfg errNorm r hr hsucc L hL hh
 
-/-- The error of `SciLean.ODE.Result.eval` on an accepted step of length $hᵢ$ is at most the
-larger error at its two ends, plus $hᵢ (4/27) L$ times the sum of those two errors, plus
-$hᵢ⁴/384 · M₄$, where $M₄$ bounds the fourth derivative of the solution `y` on the step.
+/-- The error of `SciLean.ODE.Result.eval` on an accepted step of length $h_i$ is at most the
+larger error at its two ends, plus $h_i (4/27) L$ times the sum of those two errors, plus
+$h_i^4/384 · M_4$, where $M_4$ bounds the fourth derivative of the solution `y` on the step.
 
 The conditions: `y` solves the problem, the right-hand side is `L`-Lipschitz and `y` is four
 times continuously differentiable on the step. It holds for any error norm. -/

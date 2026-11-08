@@ -29,7 +29,8 @@ The data types of `SciLean.FiniteDifferences`:
 * **Weights.** Stencil weights are for unit spacing. The functions divide by $h^m$, where $m$ is
   the order of the derivative.
 * **Argument order.** The method, then the boundary treatment `bc`, the spacing `h` and the data
-  `u`: `Stencil.apply s bc h u`, `laplacian1D bc h u`, `rhs law scheme bc h u`. The exceptions are
+  `u`: `Stencil.apply s bc h u`, `laplacian1D bc h u`, `SciLean.FinDiff.rhs law scheme bc h u`. The
+  exceptions are
   `reconstruct method bc ū`, which needs no spacing, `Compact.applyPeriodic c h u`, which is
   periodic by definition, and `poisson1D h f`, which takes its Dirichlet values as named arguments.
 -/
@@ -94,7 +95,8 @@ inductive Boundary (R : Type) {Rs : Type} [RealModelOps R Rs] where
   | neumann (left right : R)
   /-- No ghost values. In `SciLean.FinDiff.Stencil.apply` and the grid operators, a node whose
   stencil leaves the grid uses the Fornberg stencil on the nearest `max k (order + derivative)`
-  nodes instead, which keeps the order: node `0` of `central2` is $(-3 u_0 + 4 u_1 - u_2) / (2 h)$.
+  nodes instead, which keeps the order: node `0` of `SciLean.FinDiff.Stencil.central2` is
+  $(-3 u_0 + 4 u_1 - u_2) / (2 h)$.
   On a shorter grid it uses all `n` nodes, and the result is the derivative of their interpolating
   polynomial, `0` if `n ≤ derivative`.
 
@@ -110,7 +112,8 @@ structure Config (R : Type) {Rs : Type} [RealModelOps R Rs] where
   /-- The first and largest step. `none` is automatic: `machinePrec ^ (1 / (p + m)) · max 1 |x|` at
   the point `x`, with `p` and `m` the `order` and `derivative` of the stencil. This balances the
   truncation error with the rounding error of one quotient: at `Float` and $|x| ≤ 1$ it is about
-  `6e-6` for `central2` and `1.5e-8` for `forward1`. -/
+  `6e-6` for `SciLean.FinDiff.Stencil.central2` and `1.5e-8` for `SciLean.FinDiff.Stencil.forward1`.
+  -/
   step : Option R := none
   /-- The most Richardson levels after the first quotient. `0` turns extrapolation off: the value
   is the first quotient, and a second quotient is computed only for the error estimate. -/

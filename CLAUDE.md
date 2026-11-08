@@ -64,6 +64,8 @@ Markdown, with tables and `$…$` math (MathJax).
   in a module with a field `x`, the `x` in a code-span formula links to that field. Keep unicode
   in math so it stays readable in hovers: `$x - α ∇f(x)$`. Formulas with Lean names such as
   `norm₂` or `cfg.gtol` stay in backticks.
+- **Subscripts and superscripts in math use `_` and `^`:** `$a_{ij} k_j^2$`. Unicode ones such as
+  `aᵢⱼ` render small and cramped. They are fine in backticks.
 - **A bare `f` or `x` in prose** has the same problem. In such a module, say "the function value".
 - **Code blocks:** keep lines to about 70 characters, or they wrap on the site, and don't use
   backticks in their comments, because they show literally.

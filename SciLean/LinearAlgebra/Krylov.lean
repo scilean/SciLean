@@ -45,7 +45,7 @@ section Operator
 variable [RCOps R K] [AddGroupOps X] [SMul K X] [Axpy K X] [Inner K X]
 
 /-- Builds an orthonormal basis of the Krylov space of $A$ and $b$, with the Arnoldi process using
-modified Gram–Schmidt (Saad, Algorithm 6.2). It costs `k` applications of `A` and $O(k² n)$, and
+modified Gram–Schmidt (Saad, Algorithm 6.2). It costs `k` applications of `A` and $O(k^2 n)$, and
 uses $O(k n)$ memory.
 
 * `A`: the operator. It does not need to be symmetric.
@@ -53,7 +53,7 @@ uses $O(k n)$ memory.
 * `k`: the number of steps.
 
 Returns a `SciLean.LinearAlgebra.Arnoldi`. It stops at a breakdown, when the new vector has norm at
-most machine precision times $‖A vⱼ‖$; then `steps < k` and the rest is zero. A breakdown is good
+most machine precision times $‖A v_j‖$; then `steps < k` and the rest is zero. A breakdown is good
 news: the space is invariant and the Ritz values are exact. On a space of dimension `n` it always
 happens for `k ≥ n`. For `b = 0` the result is zero, without applying `A`.
 
@@ -73,7 +73,7 @@ def arnoldi (A : X → X) (b : X) (k : ℕ) : Arnoldi K X k :=
 
 end Operator
 
-/-- The basis vector $vⱼ$ of `a`, which is zero for `j > a.steps`. -/
+/-- The basis vector $v_j$ of `a`, which is zero for `j > a.steps`. -/
 def Arnoldi.vec {k : ℕ} (a : Arnoldi K X k) (j : Fin (k + 1)) : X :=
   Impl.LinearAlgebra.Arnoldi.vec a j
 
@@ -98,7 +98,8 @@ use `lanczosCoeffs`.
 * `k`: the number of steps.
 
 Returns a `SciLean.LinearAlgebra.Lanczos`. It stops at a breakdown, when the new vector has norm at
-most machine precision times $‖A vⱼ‖$; then `steps < k` and the rest is zero. For `b = 0` the result
+most machine precision times $‖A v_j‖$; then `steps < k` and the rest is zero. For `b = 0` the
+result
 is zero, without applying `A`.
 
 There is no reorthogonalization. At `Float` the basis loses orthogonality as Ritz values converge,
@@ -147,7 +148,7 @@ section Ritz
 
 variable {X : Type}
 
-/-- The basis vector $vⱼ$ of `l`, which is zero for `j > l.steps`. -/
+/-- The basis vector $v_j$ of `l`, which is zero for `j > l.steps`. -/
 def Lanczos.vec {k : ℕ} (l : Lanczos R X k) (j : Fin (k + 1)) : X :=
   Impl.LinearAlgebra.Lanczos.vec l j
 
@@ -171,7 +172,7 @@ def LanczosCoeffs.ritzBlock {k : ℕ} (c : LanczosCoeffs R k) :
   Impl.LinearAlgebra.LanczosCoeffs.ritzBlock c
 
 /-- The Ritz values of a real `a`, which estimate eigenvalues of the operator, as a pair `(re, im)`
-of real and imaginary parts. Costs $O(m³)$ for $m$ = `a.ritzSize`. Real only: a complex `K` has no
+of real and imaginary parts. Costs $O(m^3)$ for $m$ = `a.ritzSize`. Real only: a complex `K` has no
 Ritz values yet.
 
 * `a`: the decomposition.
@@ -188,7 +189,7 @@ def Arnoldi.ritzValues {k : ℕ} (a : Arnoldi R X k) (cfg : Config R := {}) : R^
   Impl.LinearAlgebra.Arnoldi.ritzValues a cfg
 
 /-- The Ritz values of `c`, which estimate eigenvalues of the operator. They are real, and sorted in
-ascending order. Costs $O(m³)$ for $m$ = `c.ritzSize`.
+ascending order. Costs $O(m^3)$ for $m$ = `c.ritzSize`.
 
 * `c`: the coefficients.
 * `cfg` (`SciLean.LinearAlgebra.Config`): passed to `SciLean.LinearAlgebra.schur`.

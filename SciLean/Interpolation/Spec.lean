@@ -38,7 +38,7 @@ They describe exact arithmetic, so at `Float` they hold up to rounding, and not 
 `lagrange` overflow (see `SciLean.Interp.Method.lagrange`).
 
 * `StrictMono (Nodes xs)` says the nodes are strictly increasing; see `SciLean.Interp.Nodes`.
-* `SciLean.Interp.span` is the interval $[x₀, xₙ₋₁]$ from the first to the last node.
+* `SciLean.Interp.span` is the interval $[x_0, x_{n-1}]$ from the first to the last node.
 * `SciLean.Interp.meshSize` is the largest node spacing, written $h$ below.
 * `SciLean.Interp.sample` gives the values of a function at the nodes.
 * `SciLean.Interp.Vals` gives one component of one value. -/
@@ -52,8 +52,9 @@ theorem Interp1D.eval_node {n : ℕ} (p : Interp1D ℝ (ℝ^[J]) n) (hx : Strict
     (i : Fin n) : p.eval p.nodes[i] = p.values[i] :=
     Spec.Interp.Interp1D.eval_node p hx i
 
-/-- Between two consecutive nodes $xᵢ ≤ x ≤ xⱼ$, the `linear` method is the straight line through
-them: each component of `SciLean.Interp.Interp1D.eval` is $yᵢ + (x - xᵢ)/(xⱼ - xᵢ) · (yⱼ - yᵢ)$. -/
+/-- Between two consecutive nodes $x_i ≤ x ≤ x_j$, the `linear` method is the straight line through
+them: each component of `SciLean.Interp.Interp1D.eval` is
+$y_i + (x - x_i)/(x_j - x_i) · (y_j - y_i)$. -/
 theorem Interp1D.eval_linear {n : ℕ} (xs : ℝ^[n]) (ys : (ℝ^[J])^[n]) (hx : StrictMono (Nodes xs))
     (i j : Fin n) (hij : i.val + 1 = j.val) (x : ℝ) (hxi : xs[i] ≤ x) (hxj : x ≤ xs[j]) (k : J) :
     ((interp1D .linear xs ys).eval x)[k] =
@@ -61,7 +62,7 @@ theorem Interp1D.eval_linear {n : ℕ} (xs : ℝ^[n]) (ys : (ℝ^[J])^[n]) (hx :
     Spec.Interp.Interp1D.eval_linear xs ys hx i j hij x hxi hxj k
 
 /-- If you sample a twice continuously differentiable function at two or more nodes, the `linear`
-interpolant differs from it by at most $h² M / 8$ anywhere between the first and the last node,
+interpolant differs from it by at most $h^2 M / 8$ anywhere between the first and the last node,
 where $M$ bounds the norm of the second derivative there. Outside the nodes there is no such bound.
 -/
 -- Proof: on each piece, the error is `(x - xᵢ)(x - xᵢ₊₁) f''(ξ) / 2`.
@@ -87,7 +88,8 @@ theorem Interp1D.cubicSpline_smooth {n : ℕ} (bc : BoundaryCondition (ℝ^[J]))
 
 /-- Not proved yet. If you sample a function that is four times continuously differentiable at two
 or more nodes, and clamp the spline with the exact end slopes (one-sided, from inside the node
-interval), the spline differs from the function by at most $5/384 · h⁴ M$ anywhere between the first
+interval), the spline differs from the function by at most $5/384 · h^4 M$ anywhere between the
+first
 and the last node, where $M$ bounds the norm of the fourth derivative there (Hall and Meyer, 1976).
 -/
 -- Proof: hard (Hall–Meyer 1976: needs the sharp bound on the clamped spline's second-derivative
@@ -120,7 +122,7 @@ theorem chebyshevNodes_eq (n : ℕ) (a b : ℝ) (i : Fin n) :
 
 /-- If you sample a function that is `n` times continuously differentiable at `n ≥ 1` Chebyshev
 nodes of $[a, b]$ with $a < b$, the `lagrange` interpolant differs from it by at most
-$(b - a)ⁿ M / (2^{2n - 1} n!)$ anywhere on $[a, b]$, where $M$ bounds the norm of the `n`-th
+$(b - a)^n M / (2^{2n - 1} n!)$ anywhere on $[a, b]$, where $M$ bounds the norm of the `n`-th
 derivative there. -/
 -- Proof: Cauchy's interpolation error `f⁽ⁿ⁾(ξ)/n! ∏ (x - xᵢ)` and `|∏ (x - xᵢ)| ≤ 2 ((b-a)/4)ⁿ`
 -- for the Chebyshev nodal polynomial.

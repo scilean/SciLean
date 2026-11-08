@@ -69,16 +69,17 @@ Write `â = toReal a` and `b̂ = toReal b`. The conditions are:
   error `Ex` of the computed evaluation points;
 * the grid is finite (`Rule.CompositeFinite`) and the result is finite.
 
-The constants, with $H = b̂ - â$, $A = |â| + |b̂|$, $W = ∑ᵢ |wᵢ|$ and $γₖ$ =
+The constants, with $H = b̂ - â$, $A = |â| + |b̂|$, $W = ∑_i |w_i|$ and $γ_k$ =
 `NumLean.Rounding.gamma u k`:
 * `E₀`: the error of the computed subinterval ends;
 * `Ex`: the error of a computed evaluation point, and `Eh`: the error of a computed half-width;
-* `S`: the summed errors of the terms $wᵢ f(xᵢ)$ of one subinterval, `Es`: the error of their sum,
+* `S`: the summed errors of the terms $w_i f(x_i)$ of one subinterval, `Es`: the error of their sum,
   `Ep`: the error of one subinterval, whose result has size at most $ρ W G$ with $ρ = H / (2 m)$;
 * `bound`: the error of the sum over the `m` subintervals.
 
 Roughly, the subinterval ends contribute `O(m u A W G)`, the evaluation of `f` contributes
-$H W (εf + L Ex) / 2$, and the two sums contribute $γₙ₋₁$ and $γₘ₋₁$ times $H W G / 2$ plus the
+$H W (εf + L Ex) / 2$, and the two sums contribute $γ_{n-1}$ and $γ_{m-1}$ times $H W G / 2$ plus
+the
 errors of the subintervals. The constants are crude, not tight. -/
 theorem Rule.composite_rounding_le {n : ℕ} (r : Rule R n) (m : ℕ) (f : R → R) (g : ℝ → ℝ)
     (a b : R) {εf L G : ℝ} (hm : 0 < m) (hab : toReal a ≤ toReal b)
@@ -129,9 +130,9 @@ theorem Rule.composite_rounding_eq_of_exact {n : ℕ} (r : Rule R n) (m : ℕ) (
 
 /-- The total error of a computed composite rule against the exact integral of `g` over $[â, b̂]$,
 where `â = toReal a` and `b̂ = toReal b`. It is at most the sum of three terms, with
-$H = b̂ - â$, $h = H/m$, $W₀ = ∑ᵢ |r₀.wᵢ|$ and $W = ∑ᵢ |wᵢ|$:
+$H = b̂ - â$, $h = H/m$, $W_0 = ∑_i |r_0.w_i|$ and $W = ∑_i |w_i|$:
 * `convergence`: the discretization error of an exact rule `r₀`,
-  $(W₀/2 + 1) H h^{d+1} M / d!$, which is `O(h^(d+1))` (`Rule.composite_error_le`);
+  $(W_0/2 + 1) H h^{d+1} M / d!$, which is `O(h^(d+1))` (`Rule.composite_error_le`);
 * `ruleData`: the distance `δ` of the nodes and weights of `r` from those of `r₀`,
   $H/2 · (n G + W L h/2) δ$ (`Rule.composite_perturb_le`);
 * `rounding`: the floating-point error, as in `Rule.composite_rounding_le`.

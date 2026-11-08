@@ -53,7 +53,8 @@ let r := LinearAlgebra.cg (K := Float)
 -- r.status is .converged and r.x is close to (0.8, 1.4).
 ```
 
-`cg`, `gmres`, `arnoldi` and `lanczos` take the operator as a function on any state type, so they
+`SciLean.LinearAlgebra.cg`, `SciLean.LinearAlgebra.gmres`, `SciLean.LinearAlgebra.arnoldi` and
+`SciLean.LinearAlgebra.lanczos` take the operator as a function on any state type, so they
 suit large problems. The factorizations are plain Lean loops over dense storage, meant for matrices
 up to a size of about 100.
 

@@ -41,7 +41,8 @@ def unitVec [DecidableEq I] (i : I) : ℝ^[I] :=
   Tensor.ofFn fun j : I => if j = i then (1 : ℝ) else 0
 
 /-- `f` restricted to the line through `x` along the coordinate `i`, as a function of the value of
-that coordinate. These are the one-variable functions that `gradient` differentiates. -/
+that coordinate. These are the one-variable functions that `SciLean.FinDiff.Derivatives.gradient`
+differentiates. -/
 noncomputable def alongCoord [DecidableEq I] (f : ℝ^[I] → ℝ) (x : ℝ^[I]) (i : I) : ℝ → ℝ :=
   fun t => f (x + (t - x[i]) • unitVec i)
 

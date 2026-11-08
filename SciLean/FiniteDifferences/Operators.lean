@@ -101,7 +101,8 @@ at the column `n - 1` and `upper[n - 1]` at the column `0`. With other boundarie
 As with `toMatrix`, nonzero boundary values do not appear in the bands.
 
 With `oneSided`, the bands are not the operator: the first and last rows may reach outside the band,
-and those entries are silently dropped. For `secondCentral2`, row `0` is `(2, -5, 4, -1)` and only
+and those entries are silently dropped. For `SciLean.FinDiff.Stencil.secondCentral2`, row `0` is
+`(2, -5, 4, -1)` and only
 `(2, -5)` is kept.
 
 ```lean

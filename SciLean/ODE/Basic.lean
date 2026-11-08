@@ -30,8 +30,9 @@ variable {R : Type} {Rs : Type} [RealModelOps R Rs]
 variable {X : Type} [AddGroupOps X] [SMul R X] [Axpy R X]
 
 /-- Takes one step of a Runge–Kutta method and returns the new state. With the coefficients of
-`SciLean.ODE.Method.tableau`, it computes the stages $kᵢ = f(t + cᵢ h, x + h ∑ⱼ<ᵢ aᵢⱼ kⱼ)$ and
-returns $x + h ∑ᵢ bᵢ kᵢ$. There is no error control, and it cannot fail.
+`SciLean.ODE.Method.tableau`, it computes the stages $k_i = f(t + c_i h, x + h ∑_{j<i} a_{ij} k_j)$
+and
+returns $x + h ∑_i b_i k_i$. There is no error control, and it cannot fail.
 
 * `method`: the method; see `SciLean.ODE.Method`.
 * `f`: the right-hand side, `f t x` is the derivative at time `t` and state `x`.
@@ -53,10 +54,10 @@ true solution. The arguments are those of `step`. The result has the type of the
 one number from it, use `errorNorm`.
 
 * With an embedded solution (`heunEuler`, `dopri5`, `tsit5`, or a `custom` tableau with `bHat`),
-  it is $h ∑ᵢ (bᵢ - b̂ᵢ) kᵢ$. It makes one call of `f` per stage. It assumes the embedded
+  it is $h ∑_i (b_i - b̂_i) k_i$. It makes one call of `f` per stage. It assumes the embedded
   solution has order $p - 1$, where $p$ is `method.order`.
 * Without one (`euler`, `midpoint`, `heun`, `ralston`, `rk4`, or a `custom` tableau without
-  `bHat`), it uses step doubling: $2ᵖ/(2ᵖ - 1)$ times two steps of $h/2$ minus one step of $h$,
+  `bHat`), it uses step doubling: $2^p/(2^p - 1)$ times two steps of $h/2$ minus one step of $h$,
   so three times as many steps. The result estimates the error of the one full step: `solve`
   accepts the full step, and the two half steps only measure it.
 
@@ -77,7 +78,7 @@ def stepError (method : Method R) (f : R → X → X) (t h : R) (x : X) : X :=
 * `errNorm`: how to measure it; see `SciLean.ODE.ErrorNorm`.
 
 The default norm is `SciLean.ODE.ErrorNorm.wrms`, the weighted root mean square
-$√((1/n) ∑ᵢ (errᵢ / (atol + rtol · max(|xᵢ|, |x'ᵢ|)))²)$ over the `n` flat components. A state
+$√((1/n) ∑_i (err_i / (atol + rtol · max(|x_i|, |x'_i|)))^2)$ over the `n` flat components. A state
 without flat storage, such as `Complex64^[I]`, has no default and must pass
 `errNorm := ErrorNorm.normwise` or its own norm, or the call does not compile.
 
@@ -95,7 +96,7 @@ def errorNorm {X : Type} (cfg : Config R) (x x' err : X)
     (errNorm : ErrorNorm R X := by exact SciLean.ODE.ErrorNorm.Default.norm) : R :=
   errNorm.eval cfg.rtol cfg.atol x x' err
 
-/-- Solves $x' = f(t, x)$, $x(t₀) = x₀$ from `t0` to `t1`, choosing the step size to keep the
+/-- Solves $x' = f(t, x)$, $x(t_0) = x_0$ from `t0` to `t1`, choosing the step size to keep the
 error of each step within the tolerances. This is the default solver.
 
 * `f`: the right-hand side, `f t x` is the derivative at time `t` and state `x`.
@@ -151,7 +152,7 @@ def solve (f : R → X → X) (t0 t1 : R) (x0 : X) (method : Method R := .dopri5
     Result R X :=
   Impl.ODE.solve f t0 t1 x0 method cfg errNorm
 
-/-- Solves $x' = f(t, x)$, $x(t₀) = x₀$ with `steps` equal steps of size `(t1 - t0) / steps`,
+/-- Solves $x' = f(t, x)$, $x(t_0) = x_0$ with `steps` equal steps of size `(t1 - t0) / steps`,
 without estimating the error. Each step is `step`, and the time of step `n` is `t0 + n * h`, so
 rounding does not accumulate in the times.
 

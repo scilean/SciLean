@@ -60,7 +60,7 @@ namespace Interp1D
 variable {n : ℕ}
 
 /-- Builds the interpolant for values on an evenly spaced grid. The nodes are
-$xᵢ = lo + i (hi - lo) / (n - 1)$, computed once, in `O(n)`.
+$x_i = lo + i (hi - lo) / (n - 1)$, computed once, in `O(n)`.
 
 * `method`: how to fill the gaps between the nodes; see `SciLean.Interp.Method`.
 * `lo`, `hi`: the first and the last node. `lo < hi` is needed for increasing nodes, and nothing
@@ -130,7 +130,7 @@ with enough points for the degree.
 * `a`, `b`: the limits, in any order. With `a > b` the sign flips. They can lie outside the nodes,
   where the extension of `Interp1D.eval` is integrated.
 
-With no nodes the result is `0`, and with one node it is $(b - a) y₀$.
+With no nodes the result is `0`, and with one node it is $(b - a) y_0$.
 
 The cost per call is `O(n)`, and `O(n²)` for `lagrange`. See `SciLean.Interp.Method.lagrange` for
 when `lagrange` gives `NaN`.

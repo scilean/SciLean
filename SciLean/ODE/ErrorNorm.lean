@@ -49,7 +49,7 @@ section Flat
 variable {R Rs : Type} [RealModelOps R Rs] {X : Type} {n : ℕ} [HasFlatRepr X Rs n]
 
 /-- The component-wise weighted root mean square norm, the default for states with flat storage:
-$√((1/n) ∑ᵢ (eᵢ / (atol + rtol · max(|xᵢ|, |xNewᵢ|)))²)$ over the `n` flat components, and `0`
+$√((1/n) ∑_i (e_i / (atol + rtol · max(|x_i|, |xNew_i|)))^2)$ over the `n` flat components, and `0`
 for `n = 0`. Because it averages, the same tolerances mean the same thing whatever the dimension.
 It is the norm of SciPy's `solve_ivp`, so step counts can be compared with SciPy. -/
 def ErrorNorm.wrms : ErrorNorm R X where

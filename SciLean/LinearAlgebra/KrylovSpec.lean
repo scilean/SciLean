@@ -49,8 +49,9 @@ open NumLean
 
 /-! ### Krylov subspaces: Arnoldi and Lanczos
 
-`SciLean.LinearAlgebra.krylov A b j` is $span \{b, A b, …, Aʲ⁻¹ b\}$. The vectors
-$v₀, …, v_{steps}$ exist whether or not a breakdown happens, and `steps < k` means that step `steps`
+`SciLean.LinearAlgebra.krylov A b j` is $span \{b, A b, …, Aʲ^{-1} b\}$. The vectors
+$v_0, …, v_{steps}$ exist whether or not a breakdown happens, and `steps < k` means that step
+`steps`
 broke down. -/
 
 section Krylov
@@ -59,7 +60,7 @@ variable {X : Type} [NormedAddCommGroup X] [NormedSpace ℝ X] [Inner ℝ X] [Ad
   [Axpy ℝ X] [LawfulAxpy ℝ X]
 
 /-- The vectors of `SciLean.LinearAlgebra.arnoldi` are orthonormal for the inner product of `X`, for
-`b ≠ 0`: $v₀, …, v_{steps}$ are orthonormal, `steps ≤ k`, and the vectors after them are zero. -/
+`b ≠ 0`: $v_0, …, v_{steps}$ are orthonormal, `steps ≤ k`, and the vectors after them are zero. -/
 -- Proof: `arnoldi` at `ℝ` is the mirror `arnoldiT`, and
 -- `Theory.LinearAlgebra.Krylov.arnoldiT_orthonormal` by the loop invariant `ArnoldiInv`, on `WithLp
 -- 2 X`: `w` is orthogonal to `v₀, …, vⱼ` after the modified Gram–Schmidt pass, which for
@@ -73,7 +74,7 @@ theorem arnoldi_orthonormal (A : X →ₗ[ℝ] X) (b : X) (hb : b ≠ 0) (k : �
       ∀ j : Fin (k + 1), a.steps < (j : ℕ) → a.vec j = 0 :=
   Spec.LinearAlgebra.arnoldi_orthonormal A b hb k a ha
 
-/-- The vectors of `SciLean.LinearAlgebra.arnoldi` span the Krylov spaces: $v₀, …, vⱼ$ span
+/-- The vectors of `SciLean.LinearAlgebra.arnoldi` span the Krylov spaces: $v_0, …, v_j$ span
 `krylov A b (j + 1)`, for `j ≤ steps`. -/
 -- Proof: from `Theory.LinearAlgebra.Krylov.arnoldiT_span`: induction on `j`, `vⱼ₊₁ ∈ span {A vⱼ,
 -- v₀, …, vⱼ}` and, as `hⱼ₊₁ⱼ ≠ 0`, `A vⱼ ∈ span {v₀, …, vⱼ₊₁}`; `A Kⱼ₊₁ ⊆ Kⱼ₊₂`.
@@ -82,8 +83,10 @@ theorem arnoldi_span (A : X →ₗ[ℝ] X) (b : X) (k : ℕ) (a : Arnoldi ℝ X 
     Submodule.span ℝ (a.vec '' Set.Iic j) = krylov A b ((j : ℕ) + 1) :=
   Spec.LinearAlgebra.arnoldi_span A b k a ha j hj
 
-/-- The result of `SciLean.LinearAlgebra.arnoldi` satisfies the Arnoldi relation $A Vₖ = Vₖ₊₁ H̄ₖ$,
-column by column: $A vⱼ = ∑ᵢ hᵢⱼ vᵢ$ for every `j < k`. $H̄ₖ$ is upper Hessenberg, with a positive
+/-- The result of `SciLean.LinearAlgebra.arnoldi` satisfies the Arnoldi relation
+$A V_k = V_{k+1} H̄_k$,
+column by column: $A v_j = ∑_i h_{ij} v_i$ for every `j < k`. $H̄_k$ is upper Hessenberg, with a
+positive
 subdiagonal before a breakdown. The relation still holds after a breakdown. -/
 -- Proof: from `Theory.LinearAlgebra.Krylov.arnoldiT_relation`: the Gram–Schmidt step gives `‖w‖
 -- vⱼ₊₁ = A vⱼ - ∑ᵢ≤ⱼ hᵢⱼ vᵢ`; `A 0 = 0`.
@@ -98,7 +101,8 @@ theorem arnoldi_relation (A : X →ₗ[ℝ] X) (b : X) (k : ℕ) (a : Arnoldi �
 /-- A breakdown of `SciLean.LinearAlgebra.arnoldi` (`steps < k`, for `b ≠ 0`) on a finite
 dimensional `X` finds an invariant subspace: the subdiagonal entry is zero, the Krylov space `krylov
 A b (steps + 1)` is mapped into itself, and the characteristic polynomial of the leading block of
-$H̄ₖ$ of size `steps + 1` divides that of `A`. So the Ritz values there are eigenvalues of `A`, with
+$H̄_k$ of size `steps + 1` divides that of `A`. So the Ritz values there are eigenvalues of `A`,
+with
 multiplicity. -/
 -- Proof: the entry by `Theory.LinearAlgebra.Krylov.arnoldiT_h_breakdown`, invariance from the
 -- relation and the span (`arnoldiT_invariant`); the block is the matrix of `A` restricted to
@@ -116,8 +120,9 @@ theorem arnoldi_breakdown [FiniteDimensional ℝ X] (A : X →ₗ[ℝ] X) (b : X
 
 /-- For a symmetric operator, `SciLean.LinearAlgebra.lanczos` agrees with
 `SciLean.LinearAlgebra.arnoldi`: the same `steps` and basis, `alpha` is the diagonal and `beta` the
-subdiagonal of $H̄ₖ$, and its square part is symmetric and tridiagonal. Also,
-`SciLean.LinearAlgebra.lanczosCoeffs` gives the same coefficients as `lanczos`. -/
+subdiagonal of $H̄_k$, and its square part is symmetric and tridiagonal. Also,
+`SciLean.LinearAlgebra.lanczosCoeffs` gives the same coefficients as
+`SciLean.LinearAlgebra.lanczos`. -/
 -- Proof: `lanczosT_eq_arnoldiT`: along the Arnoldi invariant, `hᵢⱼ = ⟪vᵢ, A vⱼ⟫ = ⟪A vᵢ, vⱼ⟫ = 0`
 -- for `i + 1 < j`, since `A vᵢ ∈ span {v₀, …, vᵢ₊₁}`, and `hⱼ₋₁ⱼ = hⱼⱼ₋₁ = βⱼ₋₁`, so the
 -- Gram–Schmidt pass is the three-term recurrence; `lanczos` and `lanczosCoeffs` at `ℝ` transfer to

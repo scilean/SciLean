@@ -126,7 +126,8 @@ def rhs {n : ℕ} (law : ConservationLaw R) (scheme : Scheme R) (bc : Boundary R
 * `cfl`: the Courant number, usually at most `1` for forward Euler and the SSP methods.
 
 Stability is proved only for forward Euler with the first-order scheme and Lax–Friedrichs flux
-(`euler_tvd_laxFriedrichs`); other schemes are not covered, so a smaller `cfl` such as `0.5` is
+(`SciLean.FinDiff.euler_tvd_laxFriedrichs`); other schemes are not covered, so a smaller `cfl` such
+as `0.5` is
 safer. The speed changes as the data evolves, so a step from the initial data can become too large.
 
 ```lean
@@ -147,7 +148,8 @@ def sspRK2 : ODE.Tableau R 2 :=
 
 /-- The three-stage, third-order strong stability preserving Runge–Kutta method (Shu and Osher
 1988), as a `SciLean.ODE.Tableau` for `.custom sspRK3 3`. Each step is a convex combination of
-forward Euler steps (`sspRK3_step`), so it preserves the bounds that forward Euler has. It has no
+forward Euler steps (`SciLean.FinDiff.sspRK3_step`), so it preserves the bounds that forward Euler
+has. It has no
 embedded error estimate, so use it with fixed steps. The citation is not yet checked against the
 paper. -/
 def sspRK3 : ODE.Tableau R 3 :=

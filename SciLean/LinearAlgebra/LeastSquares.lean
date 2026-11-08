@@ -30,7 +30,7 @@ variable {J : Type} {nJ : ℕ} [IndexType J nJ]
 
 namespace QR
 
-/-- Factors `A : R^[I, J]` as $A = Q R$ with Householder reflectors. Costs $O(m n²)$ for $m$ rows
+/-- Factors `A : R^[I, J]` as $A = Q R$ with Householder reflectors. Costs $O(m n^2)$ for $m$ rows
 and $n$ columns.
 
 * `A`: the matrix. It is meant to be tall or square, `nJ ≤ nI`; for a wide matrix, see
@@ -50,7 +50,8 @@ let f := LinearAlgebra.QR.factor A
 def factor (A : R^[I, J]) : QR R I J :=
   Impl.LinearAlgebra.QR.factor A
 
-/-- Applies $Qᵀ$ of `f` to a vector, without forming $Q$. This is the full $Q$ of size `nI × nI`, so
+/-- Applies $Q^T$ of `f` to a vector, without forming $Q$. This is the full $Q$ of size `nI × nI`,
+so
 the result has `nI` entries. Costs $O(m n)$.
 
 * `f`: the factorization.
@@ -67,7 +68,7 @@ def applyQ (f : QR R I J) (b : R^[I]) : R^[I] :=
   Impl.LinearAlgebra.QR.applyQ f b
 
 /-- The thin $Q$ of `f` as a matrix `R^[I, J]`, the first `nJ` columns of the full $Q$, with
-$Qᵀ Q = 1$. Costs $O(m n²)$. Prefer `QR.applyQ` and `QR.applyQT` when they are enough.
+$Q^T Q = 1$. Costs $O(m n^2)$. Prefer `QR.applyQ` and `QR.applyQT` when they are enough.
 
 It is meant for `nJ ≤ nI`. For a wide matrix, the columns from `nI` on are zero. -/
 def q (f : QR R I J) : R^[I, J] :=
@@ -81,12 +82,12 @@ def r (f : QR R I J) : R^[J, J] :=
 end QR
 
 /-- The Givens rotation of a pair: returns `(c, s)` such that $[[c, s], [-s, c]]$ maps $(a, b)$ to
-$(r, 0)$, with $r = √(a² + b²) ≥ 0$.
+$(r, 0)$, with $r = √(a^2 + b^2) ≥ 0$.
 
 * `a`, `b`: the pair.
 
 So $c = a / r$ and $s = b / r$, and $c$ has the sign of $a$. For `a = b = 0` the result is `(1, 0)`.
-It does not overflow when $a²$ or $b²$ would.
+It does not overflow when $a^2$ or $b^2$ would.
 
 ```lean
 LinearAlgebra.givens (3.0 : Float) 4.0
@@ -96,14 +97,15 @@ LinearAlgebra.givens (3.0 : Float) 4.0
 def givens (a b : R) : R × R :=
   Impl.LinearAlgebra.givens (ROps.max (ROps.abs a) (ROps.abs b)) a b
 
-/-- Finds `x` minimizing $‖A x - b‖$, for a matrix of full column rank, using QR. Costs $O(m n²)$
+/-- Finds `x` minimizing $‖A x - b‖$, for a matrix of full column rank, using QR. Costs $O(m n^2)$
 for $m$ rows and $n$ columns.
 
 * `A`: the matrix. All its entries are read.
 * `b`: the right-hand side.
 
-Returns `none` for a wide matrix, `nJ > nI`, and when a diagonal entry $rⱼⱼ$ of $R$ has
-$|rⱼⱼ| ≤ ε ‖A‖$, where $ε$ is machine precision and $‖A‖$ the largest absolute value of an entry. At
+Returns `none` for a wide matrix, `nJ > nI`, and when a diagonal entry $r_{jj}$ of $R$ has
+$|r_{jj}| ≤ ε ‖A‖$, where $ε$ is machine precision and $‖A‖$ the largest absolute value of an entry.
+At
 `ℝ` ($ε = 0$) this means exactly that the columns of $A$ are linearly dependent.
 
 At `Float` this test can miss rank deficiency, because QR does not pivot and rounding can leave a

@@ -59,11 +59,11 @@ inductive Method (Y : Type) where
   which grows quickly.
 
   Use it with `SciLean.Interp.chebyshevNodes`. At evenly spaced nodes it can be badly wrong between
-  the nodes: for $1/(1 + 25 x²)$ on $[-1, 1]$ with 30 nodes the largest error is about 334, against
+  the nodes: for $1/(1 + 25 x^2)$ on $[-1, 1]$ with 30 nodes the largest error is about 334, against
   0.005 at Chebyshev nodes.
 
   **The weights can leave the `Float` range**, and the result away from the nodes is then `NaN`.
-  At `n` Chebyshev nodes on an interval of length `L` this happens when $(L/4)ⁿ$ is beyond
+  At `n` Chebyshev nodes on an interval of length `L` this happens when $(L/4)^n$ is beyond
   about $10^{±308}$: for example `n = 150` with `L = 1000`, or `n = 600` with `L = 1`. Evenly spaced
   nodes hit the same limit: `n = 200` with spacing 1. -/
   | lagrange

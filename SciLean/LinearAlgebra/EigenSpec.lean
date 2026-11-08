@@ -60,7 +60,7 @@ variable {J : Type} {nJ : ℕ} [IndexType J nJ]
 /-! ### Schur's theorem, Hessenberg reduction and the real Schur form
 
 The computed form is exact only without inexact deflation: `schur_spec` bounds the difference for
-every status, and `schur_spec_exact` gives $A = Q T Qᵀ$ when `cfg.tol ≤ 0`. -/
+every status, and `schur_spec_exact` gives $A = Q T Q^T$ when `cfg.tol ≤ 0`. -/
 
 /-- Schur's theorem: every complex square matrix is unitarily similar to an upper triangular matrix,
 $A = U T Uᴴ$. Not proved yet. -/
@@ -74,7 +74,7 @@ theorem schur_theorem {n : ℕ} (A : Matrix (Fin n) (Fin n) ℂ) :
   Theory.LinearAlgebra.Schur.schur_theorem A
 
 /-- Schur's theorem in real form: every real square matrix is orthogonally similar to a
-quasi-upper-triangular matrix (`SciLean.LinearAlgebra.IsQuasiUpperTriangular`), $A = Q T Qᵀ$. Not
+quasi-upper-triangular matrix (`SciLean.LinearAlgebra.IsQuasiUpperTriangular`), $A = Q T Q^T$. Not
 proved yet. -/
 -- Proof: hard (induction on `n` as `schur_theorem`, splitting off a real invariant subspace of
 -- dimension `1` (a real eigenvalue and eigenvector) or `2` (for a nonreal eigenvalue with
@@ -86,7 +86,7 @@ theorem schur_theorem_real {n : ℕ} (A : Matrix (Fin n) (Fin n) ℝ) :
   Theory.LinearAlgebra.Schur.schur_theorem_real A
 
 /-- `SciLean.LinearAlgebra.hessenberg` is correct: $Q$ is orthogonal, $H$ is upper Hessenberg and
-$A = Q H Qᵀ$. -/
+$A = Q H Q^T$. -/
 -- Proof: the column loop is the recurrence `Theory.LinearAlgebra.Hessenberg.hessLoop`, whose
 -- invariant gives `A = Q H Qᵀ` with `Q = P₀ ⋯ Pₙ₋₃` orthogonal (each `Pⱼ` symmetric, `Pⱼ Pⱼ = 1`,
 -- `houseTau_orth`) and the zeros of the finished columns kept, since `Pⱼ` fixes `e_c` for `c ≤ j`
@@ -104,8 +104,9 @@ theorem hessenberg_spec [DecidableEq I] (A : ℝ^[I, I]) :
       (heq.trans (Spec.LinearAlgebra.submatrix_fromFin_mul_mul_transpose _ _ _).symm)⟩
 
 /-- What `SciLean.LinearAlgebra.schur` computes, for every status: $Q$ is orthogonal, $T$ is upper
-Hessenberg, and $E = Qᵀ A Q - T$ is small, $‖E‖_F² ≤ 2 n² tol² ‖A‖_F²$. So $T$ is exactly the Schur
-form of the nearby matrix $A - Q E Qᵀ$. With `.converged`, $T$ is quasi-upper-triangular.
+Hessenberg, and $E = Q^T A Q - T$ is small, $‖E‖_F^2 ≤ 2 n^2 tol^2 ‖A‖_F^2$. So $T$ is exactly the
+Schur
+form of the nearby matrix $A - Q E Q^T$. With `.converged`, $T$ is quasi-upper-triangular.
 
 $E$ is not limited to the entries that were set to zero, since later steps spread it over the block
 below the diagonal; only its norm is bounded. -/
@@ -138,7 +139,7 @@ theorem schur_spec [DecidableEq I] (A : ℝ^[I, I]) (cfg : Config ℝ) (s : Schu
   exact hE
 
 /-- With `cfg.tol ≤ 0`, such as the default, `SciLean.LinearAlgebra.schur` is an exact orthogonal
-similarity for every status: $A = Q T Qᵀ$. With `cfg.tol > 0` this is false in general; see
+similarity for every status: $A = Q T Q^T$. With `cfg.tol > 0` this is false in general; see
 `schur_spec`. -/
 -- Proof: with `cfg.tol ≤ 0` only exact zeros deflate, so `E = 0` in the invariant of `schur_spec`;
 -- then `Q` orthogonal gives `A = Q T Qᵀ`.
@@ -175,17 +176,17 @@ theorem schur_eigenvalues [DecidableEq I] (A : ℝ^[I, I]) (cfg : Config ℝ) (s
 
 /-! ### Singular value decomposition, Eckart–Young and minimum-norm least squares
 
-`SciLean.LinearAlgebra.IsSVD A U σ V` says that $A = U \mathrm{diag}(σ) Vᵀ$ is a thin SVD, in which
-only the columns of $U$ with $σᵢ > 0$ are constrained, so that it covers rank-deficient and wide
+`SciLean.LinearAlgebra.IsSVD A U σ V` says that $A = U \mathrm{diag}(σ) V^T$ is a thin SVD, in which
+only the columns of $U$ with $σ_i > 0$ are constrained, so that it covers rank-deficient and wide
 matrices.
 
-One-sided Jacobi keeps $A = U Σ Vᵀ$ exactly, for every status and every `cfg.tol`. The tolerance
+One-sided Jacobi keeps $A = U Σ V^T$ exactly, for every status and every `cfg.tol`. The tolerance
 relaxes only the orthogonality of $U$, so an exact `IsSVD`, and all that follows from it, is claimed
 only for `cfg.tol ≤ 0` and `.converged`. -/
 
 /-- What `SciLean.LinearAlgebra.svd` computes.
 
-For every status: $V$ is orthogonal, $A = U Σ Vᵀ$, the singular values are nonnegative and
+For every status: $V$ is orthogonal, $A = U Σ V^T$, the singular values are nonnegative and
 nonincreasing, a column of $U$ is zero when its singular value is zero and a unit vector when it is
 positive.
 

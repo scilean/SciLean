@@ -202,7 +202,7 @@ end NumLeanOpsFlat
 a symmetric `A`, where this determines the whole matrix. -/
 
 /-- If `SciLean.LinearAlgebra.Cholesky.factor` succeeds on a symmetric matrix, its factor is
-correct: lower triangular with a positive diagonal, and $L Lᵀ = A$. -/
+correct: lower triangular with a positive diagonal, and $L L^T = A$. -/
 -- Proof: the loop invariant `Spec.LinearAlgebra.Cholesky.FactorInv` says that the finished rows
 -- satisfy `Theory.LinearAlgebra.Cholesky.RowsInv`, `Lᵢⱼ = (Aᵢⱼ - ∑ₖ<ⱼ Lᵢₖ Lⱼₖ) / Lⱼⱼ` and `Lᵢᵢ =
 -- √(Aᵢᵢ - ∑ₖ<ᵢ Lᵢₖ²)`, through `factorInv_step`, `row_fst` and `row_snd`; then

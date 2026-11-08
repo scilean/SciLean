@@ -9,7 +9,7 @@ public import SciLean.ODE.ErrorNorm
 # ODE: implicit methods
 
 Implicit solvers for stiff problems, where explicit methods need very small steps. They solve
-$M x' = f(t, x)$, $x(t₀) = x₀$ with a constant, linear, invertible mass operator $M$: the
+$M x' = f(t, x)$, $x(t_0) = x_0$ with a constant, linear, invertible mass operator $M$: the
 identity, an SPD finite-element mass matrix or a lumped diagonal one. A singular $M$
 (differential-algebraic equations) is not covered.
 
@@ -176,7 +176,7 @@ def stepBDF2 [AddGroupOps X] [SMul R X] [Axpy R X] (f : R → X → X)
 All of them are not implemented yet; see the module description.
 -/
 
-/-- Will solve $M x' = f(t, x)$, $x(t₀) = x₀$ from `t0` to `t1` with adaptive steps, keeping only
+/-- Will solve $M x' = f(t, x)$, $x(t_0) = x_0$ from `t0` to `t1` with adaptive steps, keeping only
 the final state, with a right-hand side that writes into a buffer. With `t1 < t0` it will
 integrate backwards. Memory will be `O(s * n)` for $s$ stages and state size $n$, plus the state
 of the `oracle`, whatever the number of steps.
