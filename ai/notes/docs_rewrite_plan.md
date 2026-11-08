@@ -27,7 +27,7 @@ Every phase has the same exit criterion:
 
 The pilot, which set the style: `SciLean/Optimization.lean` and `SciLean/Optimization/`.
 
-## Phase 2: Root finding
+## Phase 2: Root finding [done]
 
 `SciLean/RootFinding.lean` and `SciLean/RootFinding/`. Newton–Krylov is not implemented yet.
 
