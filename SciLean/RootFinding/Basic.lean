@@ -33,12 +33,15 @@ Usually slower than `brent`, but the bracket shrinks by the same factor every it
 * `cfg`: stops when the bracket is no wider than `cfg.xtol + cfg.rtol * |x|`, where `x` is its
   midpoint. `cfg.ftol` is ignored. See `SciLean.Roots.Config`.
 
-Returns a `SciLean.Roots.Result`. Unless the status is `.noBracket`, `x` is the midpoint of the
+Returns a `SciLean.Roots.Result`. Unless the status is `.noBracket` or `.nonFinite`, `x` is the
+midpoint of the
 last bracket, which has been halved `iterations` times, and `evals = iterations + 3`. Its `status`
 (`SciLean.Roots.Status`) is one of:
 * `.converged`: the bracket is small enough.
 * `.maxIter`: `cfg.maxIter` halvings without getting there. `x` is still the midpoint.
 * `.noBracket`: `f a * f b > 0`. `x` is `a`, with `iterations = 0` and `evals = 2`.
+* `.nonFinite`: the function was `NaN` at `x`, an end of the bracket or a point inside it, as
+  `Float.sqrt x - 1` on $[-1, 4]$ is at `-1`.
 
 Things to watch for:
 * **A root at `0`:** the default tolerance is relative, so the test does not pass there and the run
@@ -46,8 +49,8 @@ Things to watch for:
 * **An exact zero does not stop the run:** the bracket keeps shrinking towards it.
 * **A sign change is not always a root:** at a pole such as `1 / (x - 1)` the run reports
   `.converged` at the pole, and `fx` is huge.
-* **`NaN`:** a `NaN` at either end gives `.noBracket`, as `Float.sqrt x - 1` on $[-1, 4]$ does. A
-  `NaN` inside the bracket is not detected, so if the function can produce one, check `fx`.
+* **Not every `NaN` is seen:** the run only sees the points it evaluates, so a function can be `NaN`
+  on part of the bracket and still return another status.
 
 ```lean
 -- Solve cos x = x. Takes 41 halvings, to x about 0.739085.
@@ -72,7 +75,8 @@ function very flat around its root it can need more.
 * `cfg`: stops when the value is exactly zero, or when the bracket is no wider than
   `cfg.xtol + cfg.rtol * |x|`. `cfg.ftol` is ignored. See `SciLean.Roots.Config`.
 
-Returns a `SciLean.Roots.Result`. Unless the status is `.noBracket`, `x` is the end of the last
+Returns a `SciLean.Roots.Result`. Unless the status is `.noBracket` or `.nonFinite`, `x` is the end
+of the last
 bracket with the smaller value, and `evals = iterations + 2`. Its `status`
 (`SciLean.Roots.Status`) is one of:
 * `.converged`: the value is exactly zero or the bracket is small enough. A root at `a` or `b` is
@@ -80,14 +84,16 @@ bracket with the smaller value, and `evals = iterations + 2`. Its `status`
 * `.maxIter`: `cfg.maxIter` steps without getting there. `x` is the best point so far, with no
   error bound.
 * `.noBracket`: `f a * f b > 0`. `x` is `a`, with `iterations = 0` and `evals = 2`.
+* `.nonFinite`: the function was `NaN` at `x`, an end of the bracket or a point inside it, as
+  `Float.sqrt x - 1` on $[-1, 4]$ is at `-1`.
 
 Things to watch for:
 * **A root at `0`:** the default tolerance is relative, so unless the run lands exactly on zero it
   ends with `.maxIter`, as with `x * x * x` on $[-1, 2]$. Set `cfg.xtol`.
 * **A sign change is not always a root:** at a pole such as `1 / (x - 1)` the run reports
   `.converged` at the pole, and `fx` is huge.
-* **`NaN`:** a `NaN` at either end gives `.noBracket`, as `Float.sqrt x - 1` on $[-1, 4]$ does. A
-  `NaN` inside the bracket is not detected, so if the function can produce one, check `fx`.
+* **Not every `NaN` is seen:** the run only sees the points it evaluates, so a function can be `NaN`
+  on part of the bracket and still return another status.
 
 ```lean
 -- Solve cos x = x. Takes 7 steps, to x about 0.739085.

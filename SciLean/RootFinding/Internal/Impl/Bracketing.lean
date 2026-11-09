@@ -19,14 +19,17 @@ variable {R : Type} {Rs : Type} [RealModelOps R Rs]
 
 /-- The bisection loop on the bracket `(a, b)` with cached `fa = f a`, after `k` halvings and with
 `fuel = maxIter - k` halvings left (structural recursion on `fuel`, so that `Spec` can unfold it).
-Each pass takes the midpoint `m := (a + b) / 2` and `fm := f m`. It stops with `.converged` if
+Each pass takes the midpoint `m := (a + b) / 2` and `fm := f m`. It stops with `.nonFinite` if `fm`
+is `NaN`, else with `.converged` if
 `|b - a| ≤ xtol + rtol * |m|`, else with `.maxIter` if `fuel = 0`, else continues with `(a, m)` if
 `fa * fm ≤ 0` and with `(m, b)` (and `fa := fm`) otherwise. The result is always `m` and `fm`,
 with `iterations = k` and `evals = k + 3`. -/
 def bisectionLoop (f : R → R) (xtol rtol : R) (fuel k : ℕ) (a b fa : R) : Result R :=
   let m := (a + b) / 2
   let fm := f m
-  if ROps.abs (b - a) ≤ xtol + rtol * ROps.abs m then
+  if !reqStrict fm fm then
+    { x := m, fx := fm, status := .nonFinite, iterations := k, evals := k + 3 }
+  else if ROps.abs (b - a) ≤ xtol + rtol * ROps.abs m then
     { x := m, fx := fm, status := .converged, iterations := k, evals := k + 3 }
   else
     match fuel with
@@ -38,15 +41,19 @@ def bisectionLoop (f : R → R) (xtol rtol : R) (fuel k : ℕ) (a b fa : R) : Re
 /-- Bisection on a sign-changing bracket. Implements `Roots.bisection`; its docstring is the
 contract.
 
-With `fa := f a` and `fb := f b`: unless `fa * fb ≤ 0` (so also for `NaN`) the result is `a` with
-`noBracket`, `0`
+With `fa := f a` and `fb := f b`: if one is `NaN` the result is that end with `nonFinite`, `0`
+iterations and `2` evaluations. If `0 < fa * fb` the result is `a` with `noBracket`, `0`
 iterations and `2` evaluations. Otherwise `bisectionLoop` runs on `(a, b)`, keeping the endpoints
 in the given order (`a ≤ b` is not required). Every other result is the midpoint of the bracket
-after `iterations` halvings, so `evals = iterations + 3` unless the status is `noBracket`. -/
+after `iterations` halvings, so `evals = iterations + 3` unless no iteration ran on a bad end. -/
 def bisection (f : R → R) (a b : R) (cfg : Config R := {}) : Result R :=
   let fa := f a
   let fb := f b
-  if !decide (fa * fb ≤ 0) then
+  if !reqStrict fa fa then
+    { x := a, fx := fa, status := .nonFinite, iterations := 0, evals := 2 }
+  else if !reqStrict fb fb then
+    { x := b, fx := fb, status := .nonFinite, iterations := 0, evals := 2 }
+  else if 0 < fa * fb then
     { x := a, fx := fa, status := .noBracket, iterations := 0, evals := 2 }
   else
     bisectionLoop f cfg.xtol cfg.rtol cfg.maxIter 0 a b fa
@@ -126,14 +133,19 @@ def brentStep (f : R → R) (cfg : Config R) (st : BrentState R) : BrentState R 
 
 /-- The Brent–Dekker loop after `k` steps, with `fuel = maxIter - k` steps left (structural
 recursion on `fuel`, so that `Spec` can unfold it). Each pass, on the state `st`, with
-`δ := xtol + rtol * |b|`: (i) if `fb = 0` exactly, stop with `x := b`, status `.converged` if
+`δ := xtol + rtol * |b|`: if `fb` or `fa` is `NaN`, stop with `.nonFinite` at that point; (i) if
+`fb = 0` exactly, stop with `x := b`, status `.converged` if
 `0 ≤ δ` and `.maxIter` otherwise (the stopping test cannot pass with negative tolerances);
 (ii) else if `|b - a| ≤ δ` stop with `.converged`; (iii) else if `fuel = 0` stop with `.maxIter`;
 (iv) else continue with `brentStep f cfg st` and `k + 1`. The result is `x := b`, `fx := fb`,
 `iterations := k` and `evals := k + 2`. -/
 def brentLoop (f : R → R) (cfg : Config R) (fuel k : ℕ) (st : BrentState R) : Result R :=
   let δ := cfg.xtol + cfg.rtol * ROps.abs st.b
-  if reqStrict st.fb 0 then
+  if !reqStrict st.fb st.fb then
+    { x := st.b, fx := st.fb, status := .nonFinite, iterations := k, evals := k + 2 }
+  else if !reqStrict st.fa st.fa then
+    { x := st.a, fx := st.fa, status := .nonFinite, iterations := k, evals := k + 2 }
+  else if reqStrict st.fb 0 then
     { x := st.b, fx := st.fb, status := if 0 ≤ δ then .converged else .maxIter,
       iterations := k, evals := k + 2 }
   else if ROps.abs (st.b - st.a) ≤ δ then
@@ -146,16 +158,20 @@ def brentLoop (f : R → R) (cfg : Config R) (fuel k : ℕ) (st : BrentState R) 
 /-- Brent–Dekker on a sign-changing bracket. Implements `Roots.brent`; its docstring is the
 contract.
 
-With `fa := f a` and `fb := f b`: unless `fa * fb ≤ 0` (so also for `NaN`) the result is `a` with
-`noBracket`, `0`
+With `fa := f a` and `fb := f b`: if one is `NaN` the result is that end with `nonFinite`, `0`
+iterations and `2` evaluations. If `0 < fa * fb` the result is `a` with `noBracket`, `0`
 iterations and `2` evaluations. Otherwise `brentLoop` runs from `brentInit a b fa fb`, with
 `maxIter` as the fuel; the endpoints may be in either order. The result is the best point `b` of
-the final state, so `evals = iterations + 2` unless the status is `noBracket`. A root at an endpoint
+the final state, so `evals = iterations + 2`. A root at an endpoint
 is found with `0` iterations. -/
 def brent (f : R → R) (a b : R) (cfg : Config R := {}) : Result R :=
   let fa := f a
   let fb := f b
-  if !decide (fa * fb ≤ 0) then
+  if !reqStrict fa fa then
+    { x := a, fx := fa, status := .nonFinite, iterations := 0, evals := 2 }
+  else if !reqStrict fb fb then
+    { x := b, fx := fb, status := .nonFinite, iterations := 0, evals := 2 }
+  else if 0 < fa * fb then
     { x := a, fx := fa, status := .noBracket, iterations := 0, evals := 2 }
   else
     brentLoop f cfg cfg.maxIter 0 (brentInit a b fa fb)

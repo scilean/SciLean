@@ -50,15 +50,17 @@ theorem bisectionLoop_eq_iterate (f : ℝ → ℝ) (xtol rtol : ℝ) (fuel k : �
       · obtain ⟨j, hj⟩ := ih (k + 1) a ((a + b) / 2)
         refine ⟨j + 1, ?_⟩
         have e : bisectStep f (a, b) = (a, (a + b) / 2) := by simp [bisectStep, hm]
-        simp only [Impl.Roots.bisectionLoop, h, hm, abs_real, 
-          ite_false, ite_true, Function.iterate_succ_apply, e]
+        simp only [Impl.Roots.bisectionLoop, h, hm, abs_real,
+          SciLean.Spec.LinearAlgebra.reqStrict_real, eq_self, decide_true, Bool.not_true,
+          Bool.false_eq_true, ite_false, ite_true, Function.iterate_succ_apply, e]
         convert hj using 2
         omega
       · obtain ⟨j, hj⟩ := ih (k + 1) ((a + b) / 2) b
         refine ⟨j + 1, ?_⟩
         have e : bisectStep f (a, b) = ((a + b) / 2, b) := by simp [bisectStep, hm]
-        simp only [Impl.Roots.bisectionLoop, h, hm, abs_real, 
-          ite_false, Function.iterate_succ_apply, e]
+        simp only [Impl.Roots.bisectionLoop, h, hm, abs_real,
+          SciLean.Spec.LinearAlgebra.reqStrict_real, eq_self, decide_true, Bool.not_true,
+          Bool.false_eq_true, ite_false, Function.iterate_succ_apply, e]
         convert hj using 2
         omega
 
@@ -252,11 +254,7 @@ theorem brentLoop_ne_noBracket (f : ℝ → ℝ) (cfg : Config ℝ) (fuel k : �
     split_ifs <;> simp
   | succ n ih =>
     simp only [Impl.Roots.brentLoop]
-    split_ifs
-    · simp
-    · simp
-    · simp
-    · exact ih _ _
+    split_ifs <;> first | exact ih _ _ | simp
 
 /-- At `ℝ`, `Impl.Roots.brent` on a bracket with `f a * f b ≤ 0` is `Impl.Roots.brentLoop` from
 `Impl.Roots.brentInit`.

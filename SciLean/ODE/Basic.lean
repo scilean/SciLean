@@ -130,7 +130,7 @@ Calls made only to fill `dxs` are not counted, so `solveFinal` reports the same 
   is loose; tighten it if the digits matter.
 * If `f` returns `NaN`, the step is rejected and shrunk, so a step that left the domain of `f` can
   recover. If `f` is `NaN` at the start, the automatic first step is `NaN` too, and the run ends at
-  once with `.stepTooSmall`. If it stays `NaN` however small the step gets, the solver spends all of
+  once with `.nonFinite`. If it stays `NaN` however small the step gets, the solver spends all of
   `cfg.maxSteps` (`100000` by default) and ends with `.maxSteps`, unless you set `cfg.minStep`.
 * A solution that blows up also ends with `.maxSteps` unless you set `cfg.minStep`.
 
@@ -166,8 +166,11 @@ rounding does not accumulate in the times.
 
 Returns a `SciLean.ODE.Result` with all `steps + 1` nodes. `evals` is `steps * method.stages`.
 
-Nothing checks the accuracy: the status is always `.success`, even if the state has become `NaN`.
-With `steps = 0` it returns `x0` at `t0`, still with `.success`, although `t1` was not reached.
+The status is one of:
+* `.success`: it reached `t1`. Nothing checks the accuracy.
+* `.nonFinite`: the norm of the final state is not finite, so the run has broken down, usually
+  because the steps are too large for the problem. The state must have an `RNorm` for this test.
+* `.maxSteps`: `steps = 0` with `t0 ≠ t1`, so `t1` was not reached. It returns `x0` at `t0`.
 
 ```lean
 -- status .success, 100 steps, 400 evals.
@@ -176,7 +179,7 @@ ODE.solveFixed
   0 3.141592653589793 ⊞[1.0, 0.0] 100
 ```
 -/
-def solveFixed (f : R → X → X) (t0 t1 : R) (x0 : X) (steps : ℕ)
+def solveFixed [RNorm X R] (f : R → X → X) (t0 t1 : R) (x0 : X) (steps : ℕ)
     (method : Method R := .rk4) : Result R X :=
   Impl.ODE.solveFixed f t0 t1 x0 steps method
 
@@ -297,7 +300,7 @@ ODE.solveFixedFinalInPlace
   0 1 ⊞[1.0, 2.0, 3.0] 100
 ```
 -/
-def solveFixedFinalInPlace (f : R → X → X → X) (t0 t1 : R) (x0 : X) (steps : ℕ)
+def solveFixedFinalInPlace [RNorm X R] (f : R → X → X → X) (t0 t1 : R) (x0 : X) (steps : ℕ)
     (method : Method R := .rk4) : FinalResult R X :=
   Impl.ODE.solveFixedFinalInPlace f t0 t1 x0 steps method
 
@@ -356,7 +359,7 @@ ODE.solveFixedFinal
   0 3.141592653589793 ⊞[1.0, 0.0] 100
 ```
 -/
-def solveFixedFinal (f : R → X → X) (t0 t1 : R) (x0 : X) (steps : ℕ)
+def solveFixedFinal [RNorm X R] (f : R → X → X) (t0 t1 : R) (x0 : X) (steps : ℕ)
     (method : Method R := .rk4) : FinalResult R X :=
   solveFixedFinalInPlace (fun t x _ => f t x) t0 t1 x0 steps method
 

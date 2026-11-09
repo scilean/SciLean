@@ -20,7 +20,8 @@ and allocates the buffers. The wrappers `solveWith` (storing, the observer `fixe
 
 One iteration of `adaptiveLoop` from `(t, x)` with the controller's step size `|h|`:
 1. No attempt left (fuel `0`): stop with `.maxSteps`.
-2. `|h| < cfg.minStep` or `h` is `NaN`: stop with `.stepTooSmall`. The test is on the controller's `|h|`, before
+2. `|h| < cfg.minStep`: stop with `.stepTooSmall`; `h` is `NaN`: stop with `.nonFinite`. The test is
+  on the controller's `|h|`, before
    the last step is shortened, as in SciPy.
 3. `h = dir · |h|`. If `t + h` reaches or passes `t1` in the direction (`dir · (t + h − t1) ≥ 0`),
    `h = t1 − t` and the step is the last one.
@@ -151,7 +152,8 @@ def adaptiveLoop {s : ℕ} {α σ ε : Type} (f : R → X → X → X)
   | fuel + 1, t, x, habs, ks, arg, err, scratch, fresh, rejected, steps, evals, acc, ev =>
     -- A `NaN` step size also stops: it can never recover.
     if decide (habs < cfg.minStep) || !reqStrict habs habs then
-      { result := { t, x, status := .stepTooSmall, steps, evals }, acc, ks, fresh }
+      { result := { t, x, status := if habs < cfg.minStep then .stepTooSmall else .nonFinite,
+                    steps, evals }, acc, ks, fresh }
     else
       let h : R := dir * habs
       let last : Bool := decide (0 ≤ dir * (t + h - t1))

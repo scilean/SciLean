@@ -8,21 +8,27 @@ namespace SciLeanTests.NonFinite
 
 open NumLean SciLean SciLeanTests
 
-/-- `brent` does not take a `NaN` value for an exact root. `sqrt x - 1` is `NaN` for `x < 0`. -/
-def testBrent : IO Unit := do
+/-- The bracketing methods report `NaN` as `nonFinite`, at an end or inside the bracket, and an
+infinity at one end does not hide an exact root at the other. -/
+def testBracketing : IO Unit := do
   let sq := fun x : Float => Float.sqrt x - 1
-  let r := Roots.brent sq (-1) 4
-  expect "brent NaN end" (r.status == .noBracket) s!"x = {r.x}, status = {repr r.status}"
-  let b := Roots.bisection sq (-1) 4
-  expect "bisection NaN end" (b.status == .noBracket) s!"x = {b.x}, status = {repr b.status}"
-  -- `NaN` only inside the bracket: no end is `NaN`, so it must not end with a `NaN` "root".
+  for (name, r) in [("brent", Roots.brent sq (-1) 4), ("bisection", Roots.bisection sq (-1) 4)] do
+    expect s!"{name} NaN end" (r.status == .nonFinite && r.x == -1 && r.iterations == 0)
+      s!"x = {r.x}, status = {repr r.status}"
+  let r := Roots.brent sq 4 (-1)
+  expect "brent NaN second end" (r.status == .nonFinite && r.x == -1) s!"x = {r.x}"
   let g := fun x : Float => if 1 < x && x < 2 then 0.0 / 0.0 else x - 1.5
-  let i := Roots.brent g 0 4
-  expect "brent NaN inside" (!(i.status == .converged && i.fx.isNaN))
-    s!"x = {i.x}, fx = {i.fx}, status = {repr i.status}"
-  -- An exact root is still found at once.
+  for (name, r) in [("brent", Roots.brent g 0 4), ("bisection", Roots.bisection g 0 4)] do
+    expect s!"{name} NaN inside" (r.status == .nonFinite && r.fx.isNaN)
+      s!"x = {r.x}, fx = {r.fx}, status = {repr r.status}"
+  let inf : Float := 1.0 / 0.0
+  let e := Roots.brent (fun x : Float => if x == 0 then inf else 1 - x) 0 1
+  expect "brent infinity and exact root" (e.status == .converged && e.x == 1)
+    s!"x = {e.x}, status = {repr e.status}"
   let z := Roots.brent (fun x : Float => x) 0 1
   expect "brent exact root" (z.status == .converged && z.x == 0) s!"x = {z.x}"
+  let n := Roots.brent (fun x : Float => x * x + 1) 0 1
+  expect "brent no bracket" (n.status == .noBracket) s!"{repr n.status}"
 
 /-- `integrate` does not take a `NaN` end for an empty interval. -/
 def testIntegrate : IO Unit := do
@@ -57,13 +63,28 @@ def testOdeRecovers : IO Unit := do
   let g := fun (_ : Float) (_ : Float^[1]) => (⊞[0.0 / 0.0] : Float^[1])
   -- `NaN` from the start makes the automatic first step `NaN`, which stops at once.
   let s := ODE.solve g 0 1 ⊞[1.0] .dopri5
-  expect "ode always NaN" (s.status == .stepTooSmall && s.evals < 10)
+  expect "ode always NaN" (s.status == .nonFinite && s.evals < 10)
     s!"status = {repr s.status}, evals = {s.evals}"
   -- A given first step shrinks until `minStep`, or else until the budget.
   let m := ODE.solve g 0 1 ⊞[1.0] .dopri5 { initStep := 0.1, minStep := 1e-10 }
   expect "ode NaN minStep" (m.status == .stepTooSmall && m.steps == 0) s!"{repr m.status}"
   let n := ODE.solve g 0 1 ⊞[1.0] .dopri5 { initStep := 0.1, maxSteps := 50 }
   expect "ode NaN budget" (n.status == .maxSteps && n.steps == 0) s!"{repr n.status}"
+
+/-- The fixed-step solvers report a final state that is not finite, and no steps towards `t1`. -/
+def testOdeFixed : IO Unit := do
+  let g := fun (_ : Float) (_ : Float^[1]) => (⊞[0.0 / 0.0] : Float^[1])
+  let h := fun (_ : Float) (x : Float^[1]) => (⊞[-x[0]] : Float^[1])
+  let gIn := fun (_ : Float) (_ _ : Float^[1]) => (⊞[0.0 / 0.0] : Float^[1])
+  expect "fixed NaN" ((ODE.solveFixed g 0 1 ⊞[1.0] 10).status == .nonFinite)
+  expect "fixed final NaN" ((ODE.solveFixedFinal g 0 1 ⊞[1.0] 10).status == .nonFinite)
+  expect "fixed in place NaN" ((ODE.solveFixedFinalInPlace gIn 0 1 ⊞[1.0] 10).status == .nonFinite)
+  expect "fixed regular" ((ODE.solveFixed h 0 1 ⊞[1.0] 10).status == .success)
+  expect "fixed no steps" ((ODE.solveFixed h 0 1 ⊞[1.0] 0).status == .maxSteps)
+  expect "fixed no steps, empty interval" ((ODE.solveFixed h 1 1 ⊞[1.0] 0).status == .success)
+  -- Blow-up: an unstable step size overflows the state.
+  let k := fun (_ : Float) (x : Float^[1]) => (⊞[-1e6 * x[0]] : Float^[1])
+  expect "fixed blow-up" ((ODE.solveFixed k 0 1000 ⊞[1.0] 10).status == .nonFinite)
 
 /-- `Cholesky.factor` returns `none` for a `NaN` pivot, as `LU.factor` does. -/
 def testCholesky : IO Unit := do
@@ -86,11 +107,12 @@ def testDerivative : IO Unit := do
   expect "derivative regular" (s.status == .converged) s!"value = {s.value}"
 
 def run : IO Unit := do
-  testBrent
+  testBracketing
   testIntegrate
   testLagrange
   testStepFactor
   testOdeRecovers
+  testOdeFixed
   testCholesky
   testDerivative
 
