@@ -429,7 +429,29 @@ variable {I : Type} {nI : ℕ} [IndexType I nI]
 Alg. 7.5.2; LAPACK `dhseqr`/`dlahqr`): `Hessenberg.reduce` gives the flat `T := H` and `Q`, then
 `Schur.iterate` with `cfg.tol` and the limit `Schur.maxIters n cfg.maxIter` (`30 n` for
 `cfg.maxIter = 0`). The status is `converged` when every block is finished and `maxIter`
-otherwise; `iterations` is the number of QR steps. -/
+otherwise; `iterations` is the number of QR steps.
+
+First `hessenberg A` gives `Q` and `T := H`. Then, on an active window of rows and columns
+`l, …, m` (initially all of them):
+
+* **Deflation test.** A subdiagonal entry `t[i+1, i]` of the current iterate *deflates* when
+  `t[i+1, i] = 0 ∨ |t[i+1, i]| ≤ cfg.tol * (|t[i, i]| + |t[i+1, i+1]|)`, with the current
+  diagonal entries; it is then set to exactly `0`. Before every step the test is applied from
+  the bottom `i = m - 1` upwards to `i = l`; at the first entry that deflates, the window becomes
+  the rows and columns `i + 1, …, m` below it. With `cfg.tol ≤ 0` only exact zeros deflate at `ℝ`,
+  where `A = Q T Qᵀ` stays exact; at `Float` the test is at least `machinePrec` relative.
+* **Blocks.** A window of size `1` is a finished `1 × 1` block; a window of size `2` is finished
+  by one rotation that splits it into two `1 × 1` blocks when its eigenvalues are real and
+  otherwise standardizes it to `[[a, b], [c, a]]` with `b c < 0` (LAPACK `lanv2`); then `m`
+  moves above the finished block and the window is reset.
+* **QR step.** Otherwise one Francis double-shift step (the shifts are the eigenvalues of the
+  trailing `2 × 2` block of the window, with an exceptional shift after every `10` steps without
+  deflation) is chased through the window. Every step is an orthogonal similarity applied to the
+  full rows and columns of `T` and accumulated into `Q`, and counts as one iteration.
+
+The deflation test is `|t[i+1, i]| ≤ max (cfg.tol, machinePrec) · (|t[i, i]| + |t[i+1, i+1]|)`.
+The real-eigenvalue test of the `2 × 2` blocks (`lanv2`) is `δ ≥ machinePrec · scale²`, `scale` the
+largest entry of the block. -/
 def schur (A : R^[I, I]) (cfg : SciLean.LinearAlgebra.Config R := {}) : Schur R I :=
   let a : R^[nI * nI] := A.reindex (J := Fin (nI * nI))
   let (h, q) := Hessenberg.reduce nI a (Hessenberg.identity nI) 0

@@ -21,14 +21,21 @@ public import Mathlib.LinearAlgebra.Matrix.PosDef
 public import Mathlib.LinearAlgebra.Matrix.Symmetric
 
 /-!
-# Linear algebra: LeastSquares, specification
+# Linear algebra: guarantees of QR and least squares
 
-All statements are at `R := ℝ`, except where a statement says otherwise. Matrices are read as
-`Tensor.matrixEquiv (K := ℝ) A : Matrix I J ℝ`, vectors as `Tensor.linearEquivFun (K := ℝ) x`, with
-Mathlib's predicates; triangularity uses the order of `toFin` (`BlockTriangular toFin`). The lemmas
-to the `Fin` reading of the Theory are in `Internal/Spec/FinCoords.lean`.
+What the functions of `SciLean.LinearAlgebra.LeastSquares` are proved to do.
 
-Each statement delegates to `LinearAlgebra/Internal/Spec` or `LinearAlgebra/Internal/Theory`.
+* **QR:** `QR.factor_spec`, `QR.applyQ_applyQT`, `QR.applyQT_norm`, `QR.applyQT_eq_q`.
+* **Rotations and reflectors:** `givens_spec`, `householderMatrix_transpose`,
+  `householderMatrix_orthogonal`.
+* **Least squares:** `lstsq_isMin`, `lstsq_isSome_iff`, `lstsq_unique`.
+
+All statements are at `R := ℝ`, in exact arithmetic. At `Float` the rank test of
+`SciLean.LinearAlgebra.lstsq` is only numerical, so these guarantees do not carry over exactly.
+
+A matrix is read as `Tensor.matrixEquiv (K := ℝ) A`, a Mathlib `Matrix I J ℝ`, and a vector as
+`Tensor.linearEquivFun (K := ℝ) x`, so that Mathlib's predicates apply. Triangularity uses the order
+of the indices given by `toFin`.
 -/
 
 @[expose] public section
@@ -41,30 +48,23 @@ variable {R : Type} {Rs : Type} [RealModelOps R Rs]
 variable {I : Type} {nI : ℕ} [IndexType I nI]
 variable {J : Type} {nJ : ℕ} [IndexType J nJ]
 
-/-! ### QR and least squares
+/-! ### QR and least squares -/
 
-`QR.q f` is the thin `Q` and `QR.applyQT f` applies the implicit full `Qᵀ`: they are related
-through the index map `Fin.castLE h : Fin nJ → Fin nI` (for `h : nJ ≤ nI`), which sends column `j`
-of the thin `Q` to the entry `j` of a vector in `R^[I]`: the first `nJ` entries of `Qᵀ b`
-(`applyQT`) are `(thin Q)ᵀ b`. -/
-
-/-- The Householder reflector is symmetric.
-Proof: routine (`Matrix.transpose_sub`, `Matrix.vecMulVec` is symmetric in `v v`). -/
+/-- The reflector `SciLean.LinearAlgebra.householderMatrix` is symmetric. -/
 theorem householderMatrix_transpose {n : ℕ} (v : Fin n → ℝ) :
     Matrix.transpose (householderMatrix v) = householderMatrix v :=
   Theory.LinearAlgebra.Householder.householderMatrix_transpose v
 
-/-- The Householder reflector of a nonzero vector is orthogonal: `Hᵀ H = 1`.
-Proof: routine (`H² = 1` from `(v vᵀ)² = (vᵀ v) v vᵀ`, and `Hᵀ = H`). -/
+/-- The reflector `SciLean.LinearAlgebra.householderMatrix` of a nonzero vector is orthogonal. -/
+-- Proof: `H² = 1` from `(v vᵀ)² = (vᵀ v) v vᵀ`, and `Hᵀ = H`.
 theorem householderMatrix_orthogonal {n : ℕ} (v : Fin n → ℝ) (hv : v ≠ 0) :
     Matrix.transpose (householderMatrix v) * householderMatrix v = 1 :=
   Theory.LinearAlgebra.Householder.householderMatrix_orthogonal v hv
 
-/-- `QR.factor` computes a QR factorization: for `nJ ≤ nI`, the thin `Q` and `R` of
-`QR.factor A` satisfy `Q * R = A`, `Qᵀ * Q = 1`, and `R` is upper triangular.
-Proof: routine (`Spec.LinearAlgebra.QR.factor_spec`: the Impl column loop is the recurrence
-`Theory.LinearAlgebra.QR.qrLoop`, whose invariant gives `A = Q R` with `Q = H₀ ⋯ Hₖ₋₁`
-orthogonal, `Theory.LinearAlgebra.QR.inv_final_thin`). -/
+/-- `SciLean.LinearAlgebra.QR.factor` is correct for a tall or square matrix, `nJ ≤ nI`: the thin
+$Q$ and $R$ satisfy $Q R = A$ and $Q^T Q = 1$, and $R$ is upper triangular. -/
+-- Proof: the column loop is the recurrence `Theory.LinearAlgebra.QR.qrLoop`, whose invariant gives
+-- `A = Q R` with `Q = H₀ ⋯ Hₖ₋₁` orthogonal, `Theory.LinearAlgebra.QR.inv_final_thin`.
 theorem QR.factor_spec [DecidableEq J] (A : ℝ^[I, J]) (h : nJ ≤ nI) :
     Tensor.matrixEquiv (K := ℝ) (QR.q (QR.factor A)) *
         Tensor.matrixEquiv (K := ℝ) (QR.r (QR.factor A)) = Tensor.matrixEquiv (K := ℝ) A ∧
@@ -78,30 +78,29 @@ theorem QR.factor_spec [DecidableEq J] (A : ℝ^[I, J]) (h : nJ ≤ nI) :
       (hqq.trans Spec.LinearAlgebra.submatrix_fromFin_one.symm)),
     (Spec.LinearAlgebra.isUpperTriangular_submatrix_iff _).1 hr⟩
 
-/-- The implicit `Q` of a factorization computed by `QR.factor` is orthogonal: `QR.applyQ` and
-`QR.applyQT` are inverse to each other. This is about `QR.factor A`, not about an arbitrary
-`f : QR ℝ I J`: a hand-built `tau` other than `0` or `2 / vⱼᵀ vⱼ` makes `Hⱼ` non-orthogonal.
-Proof: routine (`Spec.LinearAlgebra.QR.applyQ_applyQT`: the reflectors are applied in opposite
-orders, and each is an involution by `householderMatrix_orthogonal`; a `τ = 0` reflector is the
-identity). -/
+/-- The $Q$ of `SciLean.LinearAlgebra.QR.factor` is orthogonal: `SciLean.LinearAlgebra.QR.applyQ`
+and `SciLean.LinearAlgebra.QR.applyQT` undo each other. This is for a factorization that `QR.factor`
+computed: a hand-built `tau` other than $0$ or $2 / v_j^T v_j$ does not give an orthogonal $Q$. -/
+-- Proof: the reflectors are applied in opposite orders, and each is an involution by
+-- `householderMatrix_orthogonal`; a `τ = 0` reflector is the identity.
 theorem QR.applyQ_applyQT (A : ℝ^[I, J]) (b : ℝ^[I]) :
     QR.applyQ (QR.factor A) (QR.applyQT (QR.factor A) b) = b ∧
       QR.applyQT (QR.factor A) (QR.applyQ (QR.factor A) b) = b :=
   Spec.LinearAlgebra.QR.applyQ_applyQT A b
 
-/-- The implicit `Q` of `QR.factor A` preserves the Euclidean norm (as for
-`QR.applyQ_applyQT`, not for an arbitrary `f : QR ℝ I J`).
-Proof: routine (`Spec.LinearAlgebra.QR.applyQT_norm`: each reflector `Hⱼ = householderMatrix vⱼ`
-or `1` is orthogonal by `householderMatrix_orthogonal`). -/
+/-- The $Q$ of `SciLean.LinearAlgebra.QR.factor` preserves the Euclidean norm:
+`SciLean.LinearAlgebra.QR.applyQT` does not change $‖b‖$. As in `QR.applyQ_applyQT`, this is for a
+factorization that `QR.factor` computed. -/
 theorem QR.applyQT_norm (A : ℝ^[I, J]) (b : ℝ^[I]) :
     ‖QR.applyQT (QR.factor A) b‖ = ‖b‖ :=
   Spec.LinearAlgebra.QR.applyQT_norm A b
 
-/-- The link between the implicit and the formed `Q`: for `nJ ≤ nI`, the first `nJ` entries of
-`QR.applyQT f b` (through `Fin.castLE h`) are `(thin Q)ᵀ b`. This holds for every `f : QR ℝ I J`,
-whatever `tau` is, since each `Hⱼ = 1 - τⱼ vⱼ vⱼᵀ` is symmetric.
-Proof: routine (`Spec.LinearAlgebra.QR.applyQT_eq_q`: `QR.q f` is `Q` applied to the first `nJ`
-unit vectors, so `(thin Q)ᵀ b` has entries `eⱼᵀ Qᵀ b`). -/
+/-- Links the implicit $Q$ to the thin matrix: for `nJ ≤ nI`, the first `nJ` entries of
+`SciLean.LinearAlgebra.QR.applyQT` are $Q^T b$ for the thin $Q$ of `SciLean.LinearAlgebra.QR.q`.
+This
+holds for every `f : QR ℝ I J`, whatever `tau` is. -/
+-- Proof: `QR.q f` is `Q` applied to the first `nJ` unit vectors, so `(thin Q)ᵀ b` has entries `eⱼᵀ
+-- Qᵀ b`.
 theorem QR.applyQT_eq_q (f : QR ℝ I J) (h : nJ ≤ nI) (b : ℝ^[I]) (j : Fin nJ) :
     Tensor.linearEquivFun (K := ℝ) (QR.applyQT f b) (fromFin (Fin.castLE h j)) =
       Matrix.mulVec (Matrix.transpose (Tensor.matrixEquiv (K := ℝ) (QR.q f)))
@@ -112,36 +111,30 @@ theorem QR.applyQT_eq_q (f : QR ℝ I J) (h : nJ ≤ nI) (b : ℝ^[I]) (j : Fin 
     exact IndexType.sum_fromFin fun i : I =>
       Tensor.matrixEquiv (K := ℝ) (QR.q f) i (fromFin j) * Tensor.linearEquivFun (K := ℝ) b i)
 
-/-- `givens a b = (c, s)` is a rotation that maps `(a, b)` to `(r, 0)`: `c² + s² = 1`,
-`c a + s b = √(a² + b²)` and `-s a + c b = 0`.
-Proof: routine (`Spec.LinearAlgebra.givens_spec`: cases `a = b = 0` and otherwise `c = a / r`,
-`s = b / r`). -/
+/-- `SciLean.LinearAlgebra.givens` returns a rotation that maps $(a, b)$ to $(√(a^2 + b^2), 0)$. -/
 theorem givens_spec (a b : ℝ) :
     (givens a b).1 ^ 2 + (givens a b).2 ^ 2 = 1 ∧
       (givens a b).1 * a + (givens a b).2 * b = Real.sqrt (a ^ 2 + b ^ 2) ∧
       -(givens a b).2 * a + (givens a b).1 * b = 0 :=
   Spec.LinearAlgebra.givens_spec _ a b
 
-/-- The result of `lstsq` is a least squares solution: it minimizes `‖A x - b‖`.
-Proof: routine (`Spec.LinearAlgebra.QR.lstsq_isMin`: `R x = (Qᵀ b)₁` gives the normal equations,
-which minimize the residual). -/
+/-- A result of `SciLean.LinearAlgebra.lstsq` minimizes $‖A x - b‖$. -/
+-- Proof: `R x = (Qᵀ b)₁` gives the normal equations, which minimize the residual.
 theorem lstsq_isMin (A : ℝ^[I, J]) (b : ℝ^[I]) (x : ℝ^[J]) (h : lstsq A b = some x)
     (y : ℝ^[J]) : ‖A *ᵥ x - b‖ ≤ ‖A *ᵥ y - b‖ :=
   Spec.LinearAlgebra.QR.lstsq_isMin A b x h y
 
-/-- `lstsq` succeeds iff `A` has full column rank, i.e. `x ↦ A x` is injective (this needs
-`nJ ≤ nI`, and `lstsq` returns `none` for a wide matrix).
-Proof: routine (`Spec.LinearAlgebra.QR.lstsq_isSome_iff`: `R` has a nonzero diagonal iff
-`A = Q R` is injective; for `nJ > nI` a nontrivial kernel). -/
+/-- `SciLean.LinearAlgebra.lstsq` succeeds exactly when the matrix has full column rank, that is,
+when $x ↦ A x$ is injective. In particular it returns `none` for a wide matrix. -/
+-- Proof: `R` has a nonzero diagonal iff `A = Q R` is injective; for `nJ > nI` a nontrivial kernel.
 theorem lstsq_isSome_iff (A : ℝ^[I, J]) (b : ℝ^[I]) :
     (lstsq A b).isSome ↔ Function.Injective (Tensor.matrixEquiv (K := ℝ) A).mulVec :=
   (Spec.LinearAlgebra.QR.lstsq_isSome_iff A b).trans
     (Spec.LinearAlgebra.mulVec_injective_submatrix_iff _)
 
-/-- With full column rank (which `lstsq A b = some x` implies, by `lstsq_isSome_iff`), the least
-squares solution is the unique minimizer.
-Proof: routine (`Spec.LinearAlgebra.QR.lstsq_unique`: `‖A y - b‖² = ‖A x - b‖² + ‖A (y - x)‖²`
-since `A x - b` is orthogonal to the range of `A`, and `A` is injective). -/
+/-- A result of `SciLean.LinearAlgebra.lstsq` is the only minimizer of $‖A x - b‖$. -/
+-- Proof: `‖A y - b‖² = ‖A x - b‖² + ‖A (y - x)‖²` since `A x - b` is orthogonal to the range of
+-- `A`, and `A` is injective.
 theorem lstsq_unique (A : ℝ^[I, J]) (b : ℝ^[I]) (x : ℝ^[J]) (h : lstsq A b = some x)
     (y : ℝ^[J]) (hy : ‖A *ᵥ y - b‖ ≤ ‖A *ᵥ x - b‖) : y = x :=
   Spec.LinearAlgebra.QR.lstsq_unique A b x h y hy

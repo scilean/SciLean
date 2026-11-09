@@ -8,14 +8,21 @@ public import SciLean.LinearAlgebra.Internal.Impl.Lanczos
 public import SciLean.LinearAlgebra.Internal.Impl.Ritz
 
 /-!
-# Linear algebra: Krylov
+# Linear algebra: Krylov subspaces
 
-* `arnoldi`, `lanczos`, `lanczosCoeffs`, `Arnoldi.vec`, `Lanczos.vec`: matrix-free Krylov
-  decompositions of operators `X → X` on a general state type `X`.
-* `Arnoldi.ritzValues`, `Lanczos.ritzValues`: Ritz values through `schur` (real only).
+Estimates eigenvalues of a large operator, using only applications of the operator $A$, on any
+vector space `X`: `R^[I]`, products, nested tensors, `Complex64^[I]`.
 
-The statements about these functions are in `SciLean.LinearAlgebra.KrylovSpec`; the bodies
-delegate to `LinearAlgebra/Internal/Impl`.
+* `lanczos`, `lanczosCoeffs`: for a symmetric operator, real only. `lanczosCoeffs` keeps no basis,
+  so start there when you only need eigenvalues.
+* `arnoldi`: for a general operator.
+* `Arnoldi.ritzValues`, `Lanczos.ritzValues`, `LanczosCoeffs.ritzValues`: the eigenvalue estimates.
+
+These functions take the operator as `A : X → X`. The norm is $‖v‖ = √(re ⟪v, v⟫)$. The scalar `K`
+of the inner product is not determined by `X`, so name it at the call, `arnoldi (K := Float) A b k`,
+unless the expected type fixes it. Lanczos needs the real scalar, `lanczos (R := Float) A b k`.
+
+`SciLean.LinearAlgebra.KrylovSpec` states what these functions guarantee.
 -/
 
 @[expose] public section
@@ -26,16 +33,7 @@ open NumLean
 
 variable {R Rs : Type} [RealModelOps R Rs]
 
-/-! ## Krylov subspaces: Arnoldi, Lanczos and Ritz values
-
-The operator is a function `A : X → X` (matrix-free) on a state type with the mixins
-`[AddGroupOps X] [SMul K X] [Axpy K X] [Inner K X]`, where `K` is the scalar of the inner product
-`⟪·, ·⟫` (conjugate-linear in the first argument) and `R` its real scalar: `K := R` for real
-vectors, `K := Complex64` over `R := Float` for complex ones. The norm is `‖v‖ = √(re ⟪v, v⟫)`;
-no `RNorm` is used. `K` is not determined by `X`: a call names it, `arnoldi (K := Float) A b k`,
-unless the expected type `Arnoldi K X k` fixes it; Lanczos is real only, `lanczos (R := Float) …`.
-At `ℝ` the theorems take a linear map `A : X →ₗ[ℝ] X` on a generic `AdjointSpace` `X`, applied as
-a function, with norms in `norm₂` (see `KrylovSpec`). -/
+/-! ## Krylov subspaces: Arnoldi, Lanczos and Ritz values -/
 
 section Arnoldi
 
@@ -46,27 +44,45 @@ section Operator
 
 variable [RCOps R K] [AddGroupOps X] [SMul K X] [Axpy K X] [Inner K X]
 
-/-- The Arnoldi process with modified Gram–Schmidt (Saad, *Iterative Methods for Sparse Linear
-Systems*, Alg. 6.2): `v₀ = b / ‖b‖`; for `j = 0, …, k - 1`: `w = A vⱼ`, then for `i = 0, …, j`
-`hᵢⱼ = ⟪vᵢ, w⟫` (conjugate-linear in `vᵢ`) and `w ← w - hᵢⱼ vᵢ`, then `hⱼ₊₁ⱼ = ‖w‖ = √(re ⟪w, w⟫)`
-(real). **Breakdown test**: exact, `hⱼ₊₁ⱼ = 0`, with no tolerance (there is no `cfg`); then
-`steps = j` and the process stops, otherwise `vⱼ₊₁ = w / hⱼ₊₁ⱼ`. Without a breakdown `steps = k`.
-The layout of the result, also at a breakdown, is that of `Arnoldi`; for `b = 0` the result is
-zero with `steps = 0`. **No reorthogonalization**: one Gram–Schmidt pass per step (a second pass,
-"twice is enough", would be an option). `k` applications of `A`; memory `O((k + 1) n)`, cost
-`O(k² n)` plus the applications. -/
--- The breakdown test is `hⱼ₊₁ⱼ ≤ machinePrec · ‖A vⱼ‖`.
+/-- Builds an orthonormal basis of the Krylov space of $A$ and $b$, with the Arnoldi process using
+modified Gram–Schmidt (Saad, Algorithm 6.2). It costs `k` applications of `A` and $O(k^2 n)$, and
+uses $O(k n)$ memory.
+
+* `A`: the operator. It does not need to be symmetric.
+* `b`: the start vector.
+* `k`: the number of steps.
+
+Returns a `SciLean.LinearAlgebra.Arnoldi`. It stops at a breakdown, when the new vector has norm at
+most machine precision times $‖A v_j‖$; then `steps < k` and the rest is zero. A breakdown is good
+news: the space is invariant and the Ritz values are exact. For `b = 0` the result is zero, without
+applying `A`.
+
+On a space of dimension `n`, at `ℝ` a breakdown always happens for `k ≥ n`. At `Float` rounding can
+hide it: the process then continues from rounding noise, so `steps` can reach `n` and `k > n` can
+give a spurious extra Ritz value. Keep `k ≤ n`.
+
+There is no reorthogonalization, so at `Float` the basis can lose orthogonality for large `k`.
+
+```lean
+let A := fun v : Float^[3] =>
+  (⊞[2 * v[0] - v[1], -v[0] + 2 * v[1] - v[2], -v[1] + 2 * v[2]]
+    : Float^[3])
+let a := LinearAlgebra.arnoldi (K := Float) A ⊞[1.0, 2.0, 3.0] 2
+a.ritzValues.1
+-- ⊞[0.6202, 2.5798], an estimate of the eigenvalues of A
+```
+-/
 def arnoldi (A : X → X) (b : X) (k : ℕ) : Arnoldi K X k :=
   Impl.LinearAlgebra.arnoldi (R := R) A b k
 
 end Operator
 
-/-- The vector `vⱼ` of `a`, `a.basis[j]` (zero for `j > a.steps`). -/
+/-- The basis vector $v_j$ of `a`, which is zero for `j > a.steps`. -/
 def Arnoldi.vec {k : ℕ} (a : Arnoldi K X k) (j : Fin (k + 1)) : X :=
   Impl.LinearAlgebra.Arnoldi.vec a j
 
-/-- The size `m = min (a.steps + 1) k` of the Ritz block of `a`: `k` without a breakdown
-(`Hₖ`), `steps + 1` after one (the invariant block). -/
+/-- The number of valid Ritz values of `a`, `min (a.steps + 1) k`: `k` without a breakdown, and
+`a.steps + 1` after one. -/
 def Arnoldi.ritzSize {k : ℕ} (a : Arnoldi K X k) : ℕ :=
   min (a.steps + 1) k
 
@@ -76,23 +92,57 @@ section NumLeanOps
 
 variable {X : Type} [AddGroupOps X] [SMul R X] [Axpy R X] [Inner R X]
 
-/-- The Lanczos three-term recurrence for a symmetric `A` (Saad, Alg. 6.15, Paige's ordering):
-`v₀ = b / ‖b‖`, `v₋₁ = 0`, `β₋₁ = 0`; for `j = 0, …, k - 1`: `w = A vⱼ - βⱼ₋₁ vⱼ₋₁`,
-`αⱼ = ⟪vⱼ, w⟫`, `w ← w - αⱼ vⱼ`, `βⱼ = ‖w‖`. **Breakdown test**: exact, `βⱼ = 0`; then
-`steps = j` and the process stops, otherwise `vⱼ₊₁ = w / βⱼ`. Real only. The layout is that of
-`Lanczos` (as `Arnoldi`); for `b = 0` the result is zero with `steps = 0`. **No
-reorthogonalization** (at `Float` the basis loses orthogonality as Ritz values converge; full or
-selective reorthogonalization against the stored basis would be an option of `lanczos` only). `A`
-is not checked to be symmetric. `k` applications of `A`, cost `O(k n)` plus the applications,
-memory `O((k + 1) n)` for the basis. -/
--- The breakdown test is `βⱼ ≤ machinePrec · ‖A vⱼ‖`.
+/-- Builds an orthonormal basis of the Krylov space of a symmetric $A$, with the Lanczos three-term
+recurrence (Saad, Algorithm 6.15, Paige's ordering). It is cheaper than `arnoldi`: `k` applications
+of `A` and $O(k n)$, with $O(k n)$ memory for the basis. Real only. If you only need eigenvalues,
+use `lanczosCoeffs`.
+
+* `A`: the operator. It is not checked to be symmetric, and the recurrence assumes it is.
+* `b`: the start vector.
+* `k`: the number of steps.
+
+Returns a `SciLean.LinearAlgebra.Lanczos`. It stops at a breakdown, when the new vector has norm at
+most machine precision times $‖A v_j‖$; then `steps < k` and the rest is zero. For `b = 0` the
+result
+is zero, without applying `A`.
+
+There is no reorthogonalization. At `Float` the basis loses orthogonality as Ritz values converge,
+so for large `k` a converged eigenvalue can appear several times among the Ritz values, although $A$
+has it only once.
+
+```lean
+let A := fun v : Float^[3] =>
+  (⊞[2 * v[0] - v[1], -v[0] + 2 * v[1] - v[2], -v[1] + 2 * v[2]]
+    : Float^[3])
+let l := LinearAlgebra.lanczos (R := Float) A ⊞[1.0, 2.0, 3.0] 2
+l.ritzValues
+-- ⊞[0.6202, 2.5798]
+```
+-/
 def lanczos (A : X → X) (b : X) (k : ℕ) : Lanczos R X k :=
   Impl.LinearAlgebra.lanczos A b k
 
-/-- The storage-free Lanczos recurrence: the `α` and `β` of `lanczos A b k` (the same recurrence
-and breakdown test) without the basis, keeping only `vⱼ₋₁`, `vⱼ` and `w`. Memory `O(n)` for the
-recurrence and `O(k)` for the result, the form for eigenvalue estimates of large operators. -/
--- The breakdown test is `βⱼ ≤ machinePrec · ‖A vⱼ‖`.
+/-- The coefficients of `lanczos` without the basis, computed by the same recurrence with the same
+breakdown test. Memory is $O(n)$ for the recurrence and $O(k)$ for the result, so this is the form
+for eigenvalue estimates of large operators.
+
+* `A`: the operator, symmetric but not checked to be.
+* `b`: the start vector.
+* `k`: the number of steps.
+
+Returns a `SciLean.LinearAlgebra.LanczosCoeffs`. The trap of `lanczos` about repeated eigenvalues
+applies here too.
+
+```lean
+let A := fun v : Float^[3] =>
+  (⊞[2 * v[0] - v[1], -v[0] + 2 * v[1] - v[2], -v[1] + 2 * v[2]]
+    : Float^[3])
+let c := LinearAlgebra.lanczosCoeffs (R := Float) A
+  ⊞[1.0, 2.0, 3.0] 3
+c.ritzValues
+-- ⊞[0.5858, 2.0, 3.4142], the exact eigenvalues
+```
+-/
 def lanczosCoeffs (A : X → X) (b : X) (k : ℕ) : LanczosCoeffs R k :=
   Impl.LinearAlgebra.lanczosCoeffs A b k
 
@@ -102,49 +152,65 @@ section Ritz
 
 variable {X : Type}
 
-/-- The vector `vⱼ` of `l`, `l.basis[j]` (zero for `j > l.steps`). -/
+/-- The basis vector $v_j$ of `l`, which is zero for `j > l.steps`. -/
 def Lanczos.vec {k : ℕ} (l : Lanczos R X k) (j : Fin (k + 1)) : X :=
   Impl.LinearAlgebra.Lanczos.vec l j
 
-/-- The Ritz block of a real `a`: the leading `m × m` block of `a.h`, `m = a.ritzSize`, entry
-`(i, j)` is `a.h[i, j]`. It is square because `m ≤ k`; after a breakdown it is the matrix of `A`
-on the invariant Krylov space. Real only (`K = R`), as `Arnoldi.ritzValues`. -/
+/-- The square matrix whose eigenvalues are the Ritz values of a real `a`: the leading block of
+`a.h` of size `a.ritzSize`. After a breakdown it is the matrix of the operator on the invariant
+space. -/
 def Arnoldi.ritzBlock {k : ℕ} (a : Arnoldi R X k) : R^[a.ritzSize, a.ritzSize] :=
   Impl.LinearAlgebra.Arnoldi.ritzBlock a
 
-/-- The size `m = min (c.steps + 1) k` of the Ritz block of `c`, as for `Arnoldi.ritzSize`. -/
+/-- The number of valid Ritz values of `c`, `min (c.steps + 1) k`: `k` without a breakdown, and
+`c.steps + 1` after one. A `SciLean.LinearAlgebra.Lanczos` also has it, as `l.ritzSize`. -/
 def LanczosCoeffs.ritzSize {k : ℕ} (c : LanczosCoeffs R k) :
     ℕ :=
   min (c.steps + 1) k
 
-/-- The Ritz block of `c`: the leading `m × m` block of the symmetric tridiagonal `Tₖ`,
-`m = c.ritzSize`, with `α₀, …, α_{m-1}` on the diagonal and `β₀, …, β_{m-2}` on the sub- and
-superdiagonal. -/
+/-- The square matrix whose eigenvalues are the Ritz values of `c`: the leading block of size
+`c.ritzSize` of the symmetric tridiagonal matrix with `c.alpha` on the diagonal and `c.beta` on the
+off-diagonals. -/
 def LanczosCoeffs.ritzBlock {k : ℕ} (c : LanczosCoeffs R k) :
     R^[c.ritzSize, c.ritzSize] :=
   Impl.LinearAlgebra.LanczosCoeffs.ritzBlock c
 
-/-- The Ritz values of a real `a`: the eigenvalues of `a.ritzBlock`, the leading `m × m` block of
-`a.h` with `m = a.ritzSize`, computed by `schur` of that block with `cfg` and read by
-`Schur.eigenvalues` as real and imaginary parts `(re, im)`, in its order (conjugate pairs
-adjacent). The entries from `m` on are `0`. Real only: `schur` is the real Schur form, so a complex
-`K` has no Ritz values yet. The status of the Schur iteration is not returned; on `maxIter` the
-values are estimates, and the theorems that need the exact values state the status of
-`schur a.ritzBlock cfg` as a hypothesis. Cost `O(m³)`. -/
+/-- The Ritz values of a real `a`, which estimate eigenvalues of the operator, as a pair `(re, im)`
+of real and imaginary parts. Costs $O(m^3)$ for $m$ = `a.ritzSize`. Real only: a complex `K` has no
+Ritz values yet.
+
+* `a`: the decomposition.
+* `cfg` (`SciLean.LinearAlgebra.Config`): passed to `SciLean.LinearAlgebra.schur`.
+
+Traps:
+* Only the first `a.ritzSize` entries are values. The rest are `0` and look like zero eigenvalues.
+* The values are not sorted. They follow `SciLean.LinearAlgebra.Schur.eigenvalues`, with conjugate
+  pairs adjacent.
+* The status of the Schur iteration is not returned, and after `.maxIter` the values are unreliable.
+  To check it, look at `(schur a.ritzBlock cfg).status`.
+* For a zero start vector the only value is `0`. -/
 def Arnoldi.ritzValues {k : ℕ} (a : Arnoldi R X k) (cfg : Config R := {}) : R^[k] × R^[k] :=
   Impl.LinearAlgebra.Arnoldi.ritzValues a cfg
 
-/-- The Ritz values of the coefficients `c`: the eigenvalues of `c.ritzBlock`, the leading
-`m × m` block of the symmetric tridiagonal `Tₖ` with `m = c.ritzSize`, which are real; computed
-by `schur` of that block with `cfg` (the symmetric tridiagonal QR algorithm, LAPACK `steqr`, is
-the `O(m²)` alternative), sorted in ascending order in the entries `0, …, m - 1`; the entries
-from `m` on are `0`. The status of the Schur iteration is not returned, as for
-`Arnoldi.ritzValues`. Cost `O(m³)`. -/
+/-- The Ritz values of `c`, which estimate eigenvalues of the operator. They are real, and sorted in
+ascending order. Costs $O(m^3)$ for $m$ = `c.ritzSize`.
+
+* `c`: the coefficients.
+* `cfg` (`SciLean.LinearAlgebra.Config`): passed to `SciLean.LinearAlgebra.schur`.
+
+Traps:
+* Only the first `c.ritzSize` entries are values. The rest are `0`, placed after the sorted values,
+  so the whole vector need not be sorted.
+* The status of the Schur iteration is not returned, and after `.maxIter` the values are unreliable.
+  To check it, look at `(schur c.ritzBlock cfg).status`.
+* At `Float`, a converged eigenvalue can appear several times for large `k`; see
+  `SciLean.LinearAlgebra.lanczos`.
+* For a zero start vector the only value is `0`. -/
 def LanczosCoeffs.ritzValues {k : ℕ} (c : LanczosCoeffs R k)
     (cfg : Config R := {}) : R^[k] :=
   Impl.LinearAlgebra.LanczosCoeffs.ritzValues c cfg
 
-/-- The Ritz values of `l`, those of its coefficients (`LanczosCoeffs.ritzValues`). -/
+/-- The Ritz values of `l`: `LanczosCoeffs.ritzValues` of its coefficients, with the same traps. -/
 def Lanczos.ritzValues {k : ℕ} (l : Lanczos R X k) (cfg : Config R := {}) : R^[k] :=
   l.toLanczosCoeffs.ritzValues cfg
 

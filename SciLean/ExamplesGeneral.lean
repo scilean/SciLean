@@ -6,13 +6,13 @@ public import SciLean.LinearAlgebra
 /-!
 # Examples on general state types
 
-What calling the API looks like when the state is not a single `Float^[n]`. `Examples.lean` has the
-examples at `Float^[n]`; this module has a Navier–Stokes-like **product state** `(u, p)` of a
-velocity and a pressure of different sizes, through the explicit ODE solver and through GMRES. Like
-`Examples.lean`, it is built separately (`lake build SciLean.ExamplesGeneral`) and nothing in
-the library imports it; `scileantests` runs these examples and checks the results
-(`SciLeanTests/ExamplesGeneral.lean`). A second example is a **complex** state, a
-Schrödinger toy model with real time (`Complex64^[16]` over `Float`).
+What calling the library looks like when the state is not a single `Float^[n]`; see
+`SciLean.Examples` for that case. There are two models, and `scileantests` runs both and checks the
+results:
+
+* A **product state**: a Navier–Stokes-like velocity and pressure of different sizes, through the
+  explicit ODE solver and GMRES.
+* A **complex state**: a Schrödinger toy model with real time, on `Complex64^[16]` over `Float`.
 
 ## The model: linear acoustics with viscosity
 
@@ -98,11 +98,12 @@ def acoustic (n : ℕ) (ν c t1 : Float) : ODE.Result Float (Float^[n] × Float^
 /-- One backward-Euler step of size `τ` from `acousticPulse`: the solution of `(I - τ L) x = x₀` by
 restarted GMRES (restart 30, relative residual `1e-12`, at most `10 (2 n + 1)` iterations) on the
 product state. The operator is nonsymmetric (the transport part is skew, the viscosity symmetric
-negative semidefinite). Its spectrum is `1 ± i τ ωₖ + τ ν λₖ` with the frequencies `|ωₖ| ≤ 2 c / h`
-of the staggered grid and `λₖ ≥ 0` the eigenvalues of `-Δₕ`, so for `τ ωₖ` of order 1 GMRES
-converges in a few dozen iterations; the status is `converged` and the residual below the
-tolerance. Expected: `acousticStep 31 0.02 2 0.005` converges in 18 iterations (20 operator
-applications) to a residual of `1e-12`, and equals the dense LU solve to `4e-13`. The scalar of the inner product is named: `gmres (K := Float)`. -/
+negative semidefinite). Its spectrum is `1` and `1 + τ ν λₖ / 2 ± i τ √(ωₖ² - (ν λₖ / 2)²)`, with
+`λₖ ≥ 0` the eigenvalues of `-Δₕ` and the frequencies `ωₖ = c √λₖ ≤ 2 c / h` of the staggered grid,
+so for `τ ωₖ` of order 1 GMRES converges in a few dozen iterations; the status is `converged` and
+the residual below the tolerance. Expected: `acousticStep 31 0.02 2 0.005` converges in 18
+iterations (20 operator applications) to a residual of `1e-12`, and equals the dense LU solve to
+`4e-13`. The scalar of the inner product is named at the call: `gmres (K := Float)`. -/
 def acousticStep (n : ℕ) (ν c τ : Float) :
     LinearAlgebra.Result Float (Float^[n] × Float^[n + 1]) :=
   LinearAlgebra.gmres (K := Float) (fun x => x - τ • acousticOp n ν c x) (acousticPulse n) 0
@@ -119,8 +120,8 @@ eigenvectors with the energies `Eₘ = 2 - 2 cos kₘ`, so for `ψ(0) = ∑ₘ c
 constant. A tensor of complex numbers has no flat real storage, so the ODE solver has no default
 error norm and the example passes `ErrorNorm.normwise` (the L2 `rnorm` of the state) explicitly. -/
 
-/-- The lattice Laplacian `(H ψ)ⱼ = 2 ψⱼ - ψⱼ₋₁ - ψⱼ₊₁` with periodic neighbours, applied to the real
-and the imaginary parts. -/
+/-- The lattice Laplacian `(H ψ)ⱼ = 2 ψⱼ - ψⱼ₋₁ - ψⱼ₊₁` with periodic neighbours, applied to the
+real and the imaginary parts. -/
 def schrodingerH (ψ : Complex64^[16]) : Complex64^[16] :=
   let lap (a : Fin 16 → Float) (j : Fin 16) : Float :=
     2 * a j - a ⟨(j.val + 15) % 16, by omega⟩ - a ⟨(j.val + 1) % 16, by omega⟩
@@ -143,8 +144,8 @@ def schrodingerInit : Complex64^[16] :=
 /-- `ψ' = -i H ψ` from `schrodingerInit` on `[0, t1]` by adaptive Dormand–Prince, relative
 tolerance `1e-8` and absolute tolerance `1e-10`, with the error norm passed explicitly (a complex
 tensor has no default), `ErrorNorm.normwise`. Expected: the closed form
-`ψ(t) = ∑ₘ cₘ e^{i (kₘ j - Eₘ t)}` up to the global error of the step size control (at `t1 = 10`: 113 steps, 680 evaluations, error `1e-7`), and the
-norm `√20` conserved up to it (to `5e-8`). -/
+`ψ(t) = ∑ₘ cₘ e^{i (kₘ j - Eₘ t)}` up to the global error of the step size control (at `t1 = 10`:
+113 steps, 680 evaluations, error `1e-7`), and the norm `√20` conserved up to it (to `5e-8`). -/
 def schrodinger (t1 : Float) : ODE.Result Float (Complex64^[16]) :=
   ODE.solve schrodingerRhs 0 t1 schrodingerInit .dopri5 { rtol := 1e-8, atol := 1e-10 }
     ODE.ErrorNorm.normwise

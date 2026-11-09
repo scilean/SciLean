@@ -155,7 +155,11 @@ variable {I J : Type} {nI nJ : ℕ} [IndexType I nI] [IndexType J nJ]
 /-- Householder QR of `A` in the compact form of `geqrf`: `f.qr` holds `R` on and above the
 diagonal and `vⱼ` below it (leading `1` implicit), `f.tau` holds `τⱼ` for `j < min nI nJ` and `0`
 for the other `j` (a column that is zero below the diagonal also gives `τⱼ = 0`). `A = Q R` with
-`Q = H₀ ⋯ Hₙ₋₁`, `Hⱼ = 1 - τⱼ vⱼ vⱼᵀ`. -/
+`Q = H₀ ⋯ Hₙ₋₁`, `Hⱼ = 1 - τⱼ vⱼ vⱼᵀ`.
+
+For each column `j` the reflector zeroes the entries of column `j` below the diagonal and is applied
+to the later columns, with `τⱼ = 2 / vⱼᵀ vⱼ`, so that `Hⱼ = householderMatrix vⱼ`. The zero-column
+test is `‖A[j+1.., j]‖ ≤ machinePrec · ‖A‖`. -/
 def factor (A : R^[I, J]) : QR R I J :=
   let a : R^[nI * nJ] := A.reindex (J := Fin (nI * nJ))
   let (a, tau) := stepLoop nI nJ (LU.maxAbs a) a 0

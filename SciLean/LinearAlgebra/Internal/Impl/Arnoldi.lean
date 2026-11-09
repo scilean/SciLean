@@ -124,7 +124,13 @@ end Arnoldi
 `j = 0`. A zero `b` (`req ‖b‖ 0`) gives the zero result with `steps = 0`, without applying `A`.
 The result has the layout of `Arnoldi`: the vectors of `basis` after `steps` and the columns of `h`
 after `steps` are zero (the storage starts at zero and the loop stops at the breakdown), and
-column `steps` keeps its coefficients at a breakdown. -/
+column `steps` keeps its coefficients at a breakdown.
+
+`v₀ = b / ‖b‖`; for `j = 0, …, k - 1`: `w = A vⱼ`, then for `i = 0, …, j` `hᵢⱼ = ⟪vᵢ, w⟫`
+(conjugate-linear in `vᵢ`) and `w ← w - hᵢⱼ vᵢ`, then `hⱼ₊₁ⱼ = ‖w‖ = √(re ⟪w, w⟫)` (real). The breakdown
+test is `hⱼ₊₁ⱼ ≤ machinePrec · ‖A vⱼ‖`; then `steps = j` and the process stops, otherwise
+`vⱼ₊₁ = w / hⱼ₊₁ⱼ`. No reorthogonalization: one Gram–Schmidt pass per step (a second pass, "twice is
+enough", would be an option). -/
 def arnoldi (A : X → X) (b : X) (k : ℕ) : Arnoldi K X k :=
   let nb : R := innerNorm K b
   let zero : Vector X (k + 1) := Vector.replicate (k + 1) 0

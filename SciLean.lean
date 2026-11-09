@@ -12,27 +12,26 @@ public import SciLean.FiniteDifferences
 /-!
 # SciLean
 
-Numerical algorithms with specifications on Mathlib types and fast NumLean implementations.
-Start here to see what the library offers; open the area file for the topics and the files that
-hold them.
+Numerical algorithms in Lean: you run them at `Float`, and they come with theorems at `ℝ` about what
+they compute. Open an area to choose a function.
 
-| Area | File | Offers (statements at `ℝ`) |
+| Area | Module | Offers |
 |---|---|---|
-| Root finding | `SciLean/RootFinding.lean` | bisection, Brent, secant, Newton, Newton for systems, Newton–Krylov (API skeleton) |
-| Quadrature | `SciLean/Quadrature.lean` | Gauss–Legendre, Gauss–Kronrod, Clenshaw–Curtis, trapezoid, adaptive integration |
-| Interpolation | `SciLean/Interpolation.lean` | 1D and 2D interpolation, splines, Chebyshev |
-| Optimization | `SciLean/Optimization.lean` | gradient descent, BFGS, L-BFGS, Newton, Nelder–Mead, 1D minimization |
-| ODE | `SciLean/ODE.lean` | explicit Runge–Kutta, adaptive steps, dense output, events; implicit methods for mass-matrix problems (skeleton) |
-| Linear algebra | `SciLean/LinearAlgebra.lean` | LU, Cholesky, QR, Schur, SVD, Arnoldi, Lanczos, CG, GMRES |
-| Finite differences | `SciLean/FiniteDifferences.lean` | stencils, numerical differentiation, grid operators, ENO/WENO, conservation laws, compact schemes |
+| Root finding | `SciLean.RootFinding` | bisection, Brent, secant, Newton, Newton for systems; Newton–Krylov is not implemented yet |
+| Quadrature | `SciLean.Quadrature` | Gauss–Legendre, Gauss–Kronrod, Clenshaw–Curtis, trapezoid, adaptive integration |
+| Interpolation | `SciLean.Interpolation` | 1D and 2D interpolation, splines, Chebyshev |
+| Optimization | `SciLean.Optimization` | gradient descent, BFGS, L-BFGS, Newton, Nelder–Mead, 1D minimization |
+| ODE | `SciLean.ODE` | explicit Runge–Kutta, adaptive steps, dense output, events; implicit methods for mass-matrix problems are not implemented yet |
+| Linear algebra | `SciLean.LinearAlgebra` | LU, Cholesky, QR, Schur, SVD, Arnoldi, Lanczos, CG, GMRES |
+| Finite differences | `SciLean.FiniteDifferences` | stencils, numerical differentiation, grid operators, ENO/WENO, conservation laws, compact schemes |
 
-Layout of an area `A`. `A/Types.lean` has the shared structures. The functions are in
-`A/Basic.lean` (or in topic files for a large area) and the statements about them in
-`A/Spec.lean` (or `…Spec.lean`). The directory `A/Internal/` is machine-written (implementations,
-Mathlib-only mathematics, correctness proofs) and is not meant to be read.
+Each area has the same layout. `Types` holds the options and results, `Basic` or a topic file holds
+the functions, and `Spec` or `…Spec` holds the theorems about them. Everything under an `Internal`
+directory is implementation, not API.
 
-Conventions: `SciLean/Basic.lean`. Usage: `SciLean/Examples.lean` (at `Float`) and
-`SciLean/ExamplesGeneral.lean` (a product state), which are built separately
-(`lake build SciLean.Examples`, `lake build SciLean.ExamplesGeneral`); nothing in the
-library imports them.
+* **Usage:** `SciLean.Examples` (at `Float`) and `SciLean.ExamplesGeneral` (product and complex
+  states). The library does not import them, so build them separately:
+  `lake build SciLean.Examples SciLean.ExamplesGeneral`.
+* **Conventions:** `SciLean.Basic` explains the scalar, the state types, and how to read the
+  theorems.
 -/

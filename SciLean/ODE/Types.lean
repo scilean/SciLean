@@ -5,18 +5,12 @@ public import SciLean.LinearAlgebra.Types
 public import SciLean.ODE.Internal.Impl.Tableau
 
 /-!
-# ODE: shared types
+# ODE: options and results
 
-`Tableau`, `Method`, `Config`, `Status`, `Result` and `FinalResult` of the explicit solvers, and
-`ImplicitTableau`, `ImplicitMethod`, `StageSolver`, `ImplicitConfig`,
-`ImplicitStatus`, `ImplicitResult` and `ImplicitFinalResult` of the implicit ones
-(`SciLean.ODE.Implicit`); imported by the `Impl` and `Spec` modules and re-exported by
-`SciLean.ODE`.
-
-The initial value problem `x' = f t x`, `x t0 = x0` is passed as plain arguments
-`(f : R → X → X) (t0 t1 : R) (x0 : X)`, for a state `X` with `[AddGroupOps X] [SMul R X]
-[Axpy R X]` (`R^[I]`, a product, `R^[I, J]`, a complex tensor): there is no problem record, and the
-right-hand side is out of place (it returns the derivative).
+The options of the solvers (`Method`, `Tableau`, `Config`) and what they return (`Result`,
+`FinalResult`, `Status`). The second half has the same for the implicit solvers of
+`SciLean.ODE.Implicit`, which are not implemented yet: `ImplicitMethod`, `ImplicitTableau`,
+`StageSolver`, `ImplicitConfig`, `ImplicitStatus`, `ImplicitResult`, `ImplicitFinalResult`.
 -/
 
 @[expose] public section
@@ -25,53 +19,67 @@ namespace SciLean.ODE
 
 open NumLean
 
-/-- Butcher tableau of an `s`-stage Runge–Kutta method, as data in the scalar type `R` (like
-`Quad.Rule`): built once per method from literals, so that `step` does no conversion. The stages
-are `kᵢ = f (t + cᵢ h) (x + h • ∑ⱼ<ᵢ aᵢⱼ • kⱼ)`, the step is `x + h • ∑ᵢ bᵢ • kᵢ` and the error
-estimate is `h • ∑ᵢ (bᵢ - b̂ᵢ) • kᵢ`. Only the entries `aᵢⱼ` with `j < i` are used, so the method is
-explicit whatever the other entries are. Users may build their own tableau (`Method.custom`). The
-exact rational coefficients appear only in a Theory statement of the order conditions. -/
+/-- The Butcher tableau of an explicit Runge–Kutta method with `s` stages. Build one to run your
+own method with `Method.custom`.
+
+A step of size $h$ from time $t$ and state $x$ computes the stages
+$k_i = f(t + c_i h, x + h ∑_{j<i} a_{ij} k_j)$ and returns $x + h ∑_i b_i k_i$.
+Forward Euler, for example, is `⟨⊞[[0.0]], ⊞[1.0], ⊞[0.0], none⟩ : ODE.Tableau Float 1`. -/
 structure Tableau (R : Type) (s : ℕ) {Rs : Type} [RealModelOps R Rs] where
-  /-- Stage coefficients `aᵢⱼ`; only `j < i` is read. -/
+  /-- The coefficients $a_{ij}$. Only the entries below the diagonal are read, so the method is
+  explicit whatever the others hold. -/
   a : R^[s, s]
-  /-- Weights of the propagated solution. -/
+  /-- The weights $b_i$ of the solution. -/
   b : R^[s]
-  /-- Nodes: the stage times are `t + cᵢ h`. -/
+  /-- The nodes: stage $i$ is evaluated at time $t + c_i h$. -/
   c : R^[s]
-  /-- Weights `b̂` of the embedded solution, `none` when there is no embedded estimate. -/
+  /-- The weights $b̂_i$ of the embedded solution; the error estimate is then
+  $h ∑_i (b_i - b̂_i) k_i$. With `none`, the adaptive solvers estimate the error by step doubling,
+  which costs about three times as many calls per attempt. -/
   bHat : Option (R^[s])
 
-/-- Explicit Runge–Kutta methods for `solve` and `solveFixed`; the family is explicit only.
-Implicit methods (θ-method, SDIRK/ESDIRK, BDF) are `ImplicitMethod`, for the entry points of
-`SciLean.ODE.Implicit` with a stage-solver oracle (`StageSolver`). -/
+/-- The explicit Runge–Kutta methods of `SciLean.ODE.solve` and `SciLean.ODE.solveFixed`. A
+method with an embedded solution (`heunEuler`, `dopri5`, `tsit5`) gets its error estimate from
+its own stages. For the others, adaptive solvers use step doubling, which makes $3s - 2$ calls
+per attempt for $s$ stages, plus one for each new point. -/
 inductive Method (R : Type) {Rs : Type} [RealModelOps R Rs] where
-  /-- Explicit (forward) Euler, order 1, one stage; no embedded pair. -/
+  /-- Forward Euler: order 1, one stage. -/
   | euler
-  /-- Explicit midpoint method, order 2, two stages; no embedded pair. -/
+  /-- The explicit midpoint method: order 2, two stages. -/
   | midpoint
-  /-- Heun's method (explicit trapezoid), order 2, two stages; no embedded pair. -/
+  /-- Heun's method (explicit trapezoid): order 2, two stages. -/
   | heun
-  /-- Ralston's method (minimal error bound among 2nd order methods), order 2; no embedded
-  pair. -/
+  /-- Ralston's method, which has the smallest error bound among the two-stage methods of order
+  2. -/
   | ralston
-  /-- Heun–Euler 2(1): propagates Heun's method, the embedded solution is Euler's; the embedded
-  pair of the lowest order. -/
+  /-- Heun–Euler 2(1): Heun's method with Euler's as the embedded solution. The cheapest method
+  with one. -/
   | heunEuler
-  /-- Classical 4th order Runge–Kutta, no embedded pair. -/
+  /-- The classical Runge–Kutta method: order 4, four stages. The default of
+  `SciLean.ODE.solveFixed`. -/
   | rk4
-  /-- Dormand–Prince 5(4), first same as last; the default of `solve`. -/
+  /-- Dormand–Prince 5(4), the method of SciPy's `RK45`: order 5, seven stages, embedded solution
+  of order 4. The last stage of a step is the first of the next, so a step costs six calls. The
+  default of `SciLean.ODE.solve`. -/
   | dopri5
-  /-- Tsitouras 5(4), first same as last. -/
+  /-- Tsitouras 5(4): order 5, seven stages, embedded solution of order 4. The last stage of a
+  step is the first of the next, so a step costs six calls. -/
   | tsit5
-  /-- A user-supplied tableau with `s` stages and the given order of the propagated solution; if
-  `bHat` is present, the embedded solution has order `order - 1`. -/
+  /-- Your own tableau.
+
+  * `tableau`: the coefficients.
+  * `order`: the order of the solution. The adaptive solvers need it for their step control and
+    step doubling, and it must be at least `1`: with `0` they make no progress and end with
+    `Status.maxSteps`. With `Tableau.bHat`, the embedded solution must have order `order - 1`.
+
+  The last stage is not reused in the next step, even if the tableau would allow it. -/
   | custom {s : ℕ} (tableau : Tableau R s) (order : ℕ)
 
 section Method
 
 variable {R : Type} {Rs : Type} [RealModelOps R Rs]
 
-/-- Number of stages of a method. -/
+/-- The number of stages: the calls of the right-hand side per step of `SciLean.ODE.solveFixed`. -/
 def Method.stages : Method R → ℕ
   | .euler => 1
   | .midpoint => 2
@@ -83,7 +91,7 @@ def Method.stages : Method R → ℕ
   | .tsit5 => 7
   | .custom (s := s) _ _ => s
 
-/-- Order of the propagated solution of a method. -/
+/-- The order $p$ of the solution: on a smooth problem, the global error scales like $h^p$. -/
 def Method.order : Method R → ℕ
   | .euler => 1
   | .midpoint => 2
@@ -95,8 +103,7 @@ def Method.order : Method R → ℕ
   | .tsit5 => 5
   | .custom _ p => p
 
-/-- The Butcher tableau of a method; `custom` returns its tableau. The coefficients of the named
-methods come with the implementation. `step` reads only the entries `aᵢⱼ` with `j < i`. -/
+/-- The Butcher tableau of a method; for `custom`, the tableau you gave. -/
 def Method.tableau : (m : Method R) → Tableau R m.stages
   | .euler => ⟨Impl.ODE.eulerA, Impl.ODE.eulerB, Impl.ODE.eulerC, none⟩
   | .midpoint => ⟨Impl.ODE.midpointA, Impl.ODE.midpointB, Impl.ODE.midpointC, none⟩
@@ -111,265 +118,270 @@ def Method.tableau : (m : Method R) → Tableau R m.stages
 
 end Method
 
-/-- Tolerances, step bounds and the step budget of `solve`. A step is accepted when the
-error norm (`ErrorNorm`) is `≤ 1`; the step size controller has the fixed
-safety factor `0.9` and changes `h` by a factor in `[0.2, 10]`. -/
+/-- The tolerances, step bounds and step limit of `SciLean.ODE.solve` and the other adaptive
+solvers. A step is accepted when its error, scaled by the tolerances (see
+`SciLean.ODE.errorNorm`), is at most `1`. The tolerances bound the error of each step, not the
+global error.
+
+With `SciLean.ODE.ErrorNorm.wrms`, the default norm, the error allowed in component $i$ is
+$atol + rtol · max(|x_i|, |x'_i|)$, for the states $x$, $x'$ before and after the step. If this is
+ever `0`, no step passes, so keep `Config.atol` positive when a component can be zero. -/
 structure Config (R : Type) {Rs : Type} [RealModelOps R Rs] where
-  /-- Relative tolerance. -/
+  /-- Relative tolerance: the error allowed per step, as a fraction of the size of the state. -/
   rtol : R := 1e-3
-  /-- Absolute tolerance. -/
+  /-- Absolute tolerance: the error allowed per step when the state is near zero. -/
   atol : R := 1e-6
-  /-- Maximum number of steps, accepted plus rejected. -/
+  /-- The most attempts, accepted plus rejected, before stopping with `Status.maxSteps`. -/
   maxSteps : ℕ := 100000
-  /-- Initial step size; `0` selects it automatically from the
-  scale of `x0` and `f t0 x0`. -/
+  /-- The size of the first step to try; its sign is ignored. `0` chooses it from the scale of
+  `x0` and of the derivative there, which costs two calls of the right-hand side. -/
   initStep : R := 0
-  /-- Smallest step size the controller may ask for. -/
+  /-- Stop with `Status.stepTooSmall` when the controller asks for a smaller step. It is tested
+  before the last step is shortened to end at `t1`. The default `0` turns the test off. -/
   minStep : R := 0
-  /-- Largest step size; `0` means no limit. -/
+  /-- The largest step size, also for the first step; `0` means no limit. -/
   maxStep : R := 0
 
 /-- Why a solver stopped. -/
 inductive Status where
-  /-- Reached `t1`. -/
+  /-- It reached `t1`. This includes `t0 = t1`, and `SciLean.ODE.solveFixed` with no steps, which
+  stays at `t0`. Fixed-step solvers report this whatever the accuracy. -/
   | success
-  /-- `solveUntil` stopped at a located root of the event function `g`. -/
+  /-- `SciLean.ODE.solveUntil` found a sign change of the event function and stopped there. -/
   | event
-  /-- The step budget `maxSteps` ran out. -/
+  /-- `Config.maxSteps` attempts were used. This also happens when the right-hand side returns
+  `NaN`, because those steps are rejected without the step size shrinking. -/
   | maxSteps
-  /-- The controller asked for `|h| < minStep`; that step is not accepted. -/
+  /-- The controller asked for a step below `Config.minStep`, usually because the solution blows
+  up or the problem is stiff. -/
   | stepTooSmall
   deriving Repr, DecidableEq, Inhabited
 
-/-- The result of an ODE solver, for a state of type `X`. -/
+/-- What a solver with stored points returns, for a state of type `X`. Check `Result.status`
+before using the rest. After a failure, the last stored point is the last accepted one. -/
 structure Result (R X : Type) where
-  /-- Final time. -/
+  /-- The time reached: `t1`, the event time, or the last accepted time. -/
   t : R
-  /-- Final state. -/
+  /-- The state at `Result.t`. -/
   x : X
-  /-- Accepted times, `t0` first. -/
+  /-- The accepted times, `t0` first and `Result.t` last. It has `Result.steps + 1` entries. -/
   ts : Array R
-  /-- States at `ts`, `x0` first. -/
+  /-- The states at `Result.ts`, `x0` first. -/
   xs : Array X
-  /-- `f` at the accepted points; used by the cubic Hermite dense output. -/
+  /-- The derivatives at `Result.ts`, which `SciLean.ODE.Result.eval` uses to interpolate. -/
   dxs : Array X
   /-- Why the solver stopped. -/
   status : Status
-  /-- Number of accepted steps; `ts.size = steps + 1`. -/
+  /-- The number of accepted steps. Rejected steps are not included. -/
   steps : ℕ
-  /-- Number of evaluations of `f` that the integration needs (see `solve`). -/
+  /-- The calls of the right-hand side the integration needed, with rejected steps and the
+  automatic initial step, but not the calls made only to fill `Result.dxs`. -/
   evals : ℕ
 
-/-- Whether the solver reached `t1`. -/
+/-- Whether `Result.status` is `Status.success`. A stop at an event gives `false`. -/
 def Result.succeeded {R X : Type} (r : Result R X) : Bool := r.status = .success
 
-/-- The result of a final-state solver: `Result` without the arrays, so memory is `O(state)`. -/
+/-- What a final-state solver returns: `Result` without the arrays, so memory does not grow with
+the number of steps. Check `FinalResult.status` before using the rest. -/
 structure FinalResult (R X : Type) where
-  /-- Final time. -/
+  /-- The time reached, as `Result.t`. -/
   t : R
-  /-- Final state. -/
+  /-- The state at `FinalResult.t`. -/
   x : X
   /-- Why the solver stopped. -/
   status : Status
-  /-- Number of accepted steps. -/
+  /-- The number of accepted steps. -/
   steps : ℕ
-  /-- Number of evaluations of `f` that the integration needs, as in `Result.evals`. -/
+  /-- The calls of the right-hand side the integration needed, as `Result.evals`. -/
   evals : ℕ
 
-/-- Whether the final-state solver reached `t1`. -/
+/-- Whether `FinalResult.status` is `Status.success`. A stop at an event gives `false`. -/
 def FinalResult.succeeded {R X : Type} (r : FinalResult R X) : Bool := r.status = .success
 
 /-- A `Result` without its arrays. -/
 def Result.final {R X : Type} (r : Result R X) : FinalResult R X :=
   { t := r.t, x := r.x, status := r.status, steps := r.steps, evals := r.evals }
 
-/-! ## Implicit methods, for `M x' = f t x` with a constant linear mass operator `M`, assumed
-invertible (the identity, an SPD FEM mass matrix or a lumped diagonal one) -/
+/-!
+## Implicit methods
 
-/-- A diagonally implicit Runge–Kutta tableau with `s` stages, as data (like `Tableau`). With
-`kᵢ = f (t + cᵢ h) (x + zᵢ)`, the stages in the mass-matrix Z-form are `M zᵢ = h ∑ⱼ≤ᵢ aᵢⱼ kⱼ`
-(Hairer–Wanner IV.8; unchecked), solved for `i = 0, …, s - 1`: a nonlinear system with matrix
-`M - h aᵢᵢ J` if `aᵢᵢ ≠ 0`; only the first stage may have `a₀₀ = 0` (explicit, `z₀ = 0`). The
-diagonal is read from `a` (no `γ` field, which would duplicate it): SDIRK has `aᵢᵢ = γ`, ESDIRK
-`a₀₀ = 0` and `aᵢᵢ = γ` after; for a general DIRK the solver refactors `W` whenever `aᵢᵢ` changes.
-A **stiffly accurate** tableau (`bᵢ = aₛ₋₁,ᵢ`) has the step `x₁ = x + zₛ₋₁`, with no solve with
-`M`; any other tableau needs an invertible `a`, and `x₁ = x + ∑ᵢ dᵢ zᵢ` with `dᵀ = bᵀ a⁻¹`. The
-evaluation of the embedded estimate `h ∑ᵢ (bᵢ - b̂ᵢ) M⁻¹ kᵢ` is fixed in `solveImplicit`. -/
+For $M x' = f(t, x)$ with a constant, linear, invertible mass operator $M$. The solvers that use
+these types are not implemented yet.
+-/
+
+/-- A diagonally implicit Runge–Kutta tableau with `s` stages, for `ImplicitMethod.customDIRK`.
+With $g_i = h f(t + c_i h, x + z_i)$, each stage solves $M z_i = ∑_{j≤i} a_{ij} g_j$ (Hairer–Wanner
+IV.8; not yet checked against the book). Only the first stage may have $a_{00} = 0$, which
+makes it explicit.
+
+A tableau is **stiffly accurate** when its weights are the last row of its coefficients; the step
+then needs no solve with $M$. Otherwise the coefficients should be invertible. -/
 structure ImplicitTableau (R : Type) (s : ℕ) {Rs : Type} [RealModelOps R Rs] where
-  /-- Stage coefficients `aᵢⱼ`, lower triangular including the diagonal; the entries above the
-  diagonal are not read. -/
+  /-- The coefficients $a_{ij}$, lower triangular with the diagonal. Entries above are not read. -/
   a : R^[s, s]
-  /-- Weights of the propagated solution. -/
+  /-- The weights of the solution. -/
   b : R^[s]
-  /-- Nodes: the stage times are `t + cᵢ h`. -/
+  /-- The nodes: stage $i$ is evaluated at time $t + c_i h$. -/
   c : R^[s]
-  /-- Weights `b̂` of the embedded solution, `none` when there is no embedded estimate (the
-  adaptive solver then uses step doubling). -/
+  /-- The weights of the embedded solution, or `none` for step doubling. -/
   bHat : Option (R^[s])
 
-/-- Implicit methods for `solveImplicit` and `solveImplicitFixed`. "Stages" counts the nonlinear
-systems per step. The family is open for variable-order BDF and Radau IIA (a later plan). -/
+/-- The implicit methods of `SciLean.ODE.solveImplicit` and `SciLean.ODE.solveImplicitFixed`,
+which are not implemented yet. **A-stable** means it never amplifies a decaying mode, whatever
+the step; **L-stable** means it also damps very stiff modes to nothing, and is preferred for
+stiff problems. One-step methods without embedded weights will estimate the error by step
+doubling. -/
 inductive ImplicitMethod (R : Type) {Rs : Type} [RealModelOps R Rs] where
-  /-- The θ-method `M (x₁ - x₀) = h (θ f t₁ x₁ + (1 - θ) f t₀ x₀)`, `θ ∈ (0, 1]`: one implicit
-  stage (an ESDIRK with explicit first stage, stiffly accurate); order 1, 2 at `θ = ½`; A-stable
-  for `θ ≥ ½`, `R(∞) = -(1 - θ)/θ`, L-stable only at `θ = 1`; error estimate by step doubling. -/
+  /-- The θ-method, $M (x_1 - x_0) = h (θ f(t_1, x_1) + (1 - θ) f(t_0, x_0))$ with θ in $(0, 1]$.
+  One implicit stage, stiffly accurate. A-stable for $θ ≥ ½$; L-stable only at $θ = 1$. It is
+  second order at $θ = ½$, but `SciLean.ODE.ImplicitMethod.order` reports `1` for every θ, so use
+  `crankNicolson` there. -/
   | theta (θ : R)
-  /-- Backward Euler, `theta 1`: order 1, one implicit stage, stiffly accurate, L-stable
-  (`R(∞) = 0`); error estimate by step doubling. -/
+  /-- Backward Euler ($θ = 1$): order 1, one implicit stage, stiffly accurate, L-stable. -/
   | backwardEuler
-  /-- Crank–Nicolson, `theta ½`: order 2, one implicit stage, stiffly accurate, A-stable but not
-  L-stable (`|R(∞)| = 1`; see `rannacherSteps`); error estimate by step doubling. -/
+  /-- Crank–Nicolson ($θ = ½$): order 2, one implicit stage, stiffly accurate. A-stable but not
+  L-stable: stiff modes oscillate without decaying, which `ImplicitConfig.rannacherSteps` is
+  meant to damp. -/
   | crankNicolson
-  /-- SDIRK with `γ = 1 - 1/√2`, `a = [[γ, 0], [1 - γ, γ]]`, `c = (γ, 1)`: order 2, two implicit
-  stages, stiffly accurate, L-stable; embedded order 1 (`b̂` chosen with the coefficients). -/
+  /-- A two-stage SDIRK method with $γ = 1 - 1/√2$ (Alexander 1977; not yet checked against the
+  paper): order 2, stiffly accurate, L-stable. Its embedded solution has order 1. -/
   | sdirk2
-  /-- Kennedy–Carpenter ESDIRK3(2)4L[2]SA (NASA/TM–2016–219173; unchecked): order 3, four stages
-  (an explicit first stage and three implicit ones with `γ ≈ 0.4358665215`), stage order 2,
-  stiffly accurate, L-stable; embedded order 2. -/
+  /-- Kennedy–Carpenter ESDIRK3(2)4L[2]SA (NASA/TM–2016–219173; not yet checked against the
+  paper): order 3, three implicit stages after an explicit one, stage order 2, stiffly accurate,
+  L-stable, embedded order 2. Not implemented yet: the coefficients are missing. -/
   | esdirk32
-  /-- Kennedy–Carpenter ESDIRK4(3)6L[2]SA (unchecked): order 4, six stages (explicit first, five
-  implicit with `γ = 1/4`), stage order 2, stiffly accurate, L-stable; embedded order 3. -/
+  /-- Kennedy–Carpenter ESDIRK4(3)6L[2]SA (not yet checked against the paper): order 4, five
+  implicit stages after an explicit one, stage order 2, stiffly accurate, L-stable, embedded
+  order 3. Not implemented yet: the coefficients are missing. -/
   | esdirk43
-  /-- Variable-step BDF of order at most `maxOrder`: BDF1 for the first step, then the
-  variable-coefficient BDF2 if `maxOrder ≥ 2`. Multistep, one implicit stage per step; stiff
-  accuracy does not apply, but the new value solves the corrector equation; L-stable (`R(∞) = 0`). Error estimate from the difference of
-  the corrector and the extrapolation predictor; step ratios below `1 + √2` (`maxStepRatio`).
-  Orders 1–2 for now: `0` acts as `1`, values above `2` as `2` (until BDF3–5 are added). -/
+  /-- Variable-step BDF: one implicit stage per step, reusing earlier states, and L-stable. BDF1
+  for the first step, then variable-coefficient BDF2 if `maxOrder ≥ 2`. Only orders 1 and 2
+  exist: `0` acts as `1` and values above `2` as `2`. Step ratios must stay below $1 + √2$; see
+  `ImplicitConfig.maxStepRatio`. -/
   | bdf (maxOrder : ℕ)
-  /-- A user-supplied tableau with `s` stages and the given order; the embedded solution, if
-  any, has order `order - 1`. Stiffness properties are the tableau's; it must be stiffly
-  accurate or have an invertible `a`; a tableau that is neither applies `M⁻¹` through the oracle
-  at `hγ = 0`, which is valid since `M` is invertible. -/
+  /-- Your own tableau, with the given order of the solution. With `ImplicitTableau.bHat`, the
+  embedded solution must have order `order - 1`. -/
   | customDIRK {s : ℕ} (tableau : ImplicitTableau R s) (order : ℕ)
 
-/-- The **stage-solver oracle**: a linear solver for `W = M - hγ J` with `J ≈ ∂f/∂x (t, x)` frozen
-at a point `(t, x)`, threading a state `σ` (Jacobian, factorization, preconditioner). The mass
-operator `M` (linear and invertible) and the Jacobian (or JVP) of `f` are part of the oracle, so
-`M` has one source of truth: the solver applies `M` only through `applyMass`. The preparation is split in two
-so that work is reused (Hairer–Wanner IV.8): `jacobian` at most once per step, kept across steps
-while Newton converges fast (`ImplicitConfig.jacobianRate`); `factor` once per step (per
-distinct `aᵢᵢ` of a general DIRK) and when `h` changes, so a dense adapter does one LU per
-`(hγ, t, x)`, reused across stages and Newton iterations; `solve` once per Newton iteration.
+/-- The linear solver behind the implicit solvers, for systems with $W = M - hγ J$: $M$ is the
+mass operator and $J$ the Jacobian of the right-hand side at a frozen time and state. It threads
+its own state `σ` (Jacobian, factorization, preconditioner). The mass operator and Jacobian live
+here, so the solvers have no mass argument. `SciLean.ODE.StageSolver.dense` and
+`SciLean.ODE.StageSolver.krylov` will build one. Neither they nor the solvers that use this are
+implemented yet.
 
-**Ownership.** The state is used linearly: `jacobian` and `factor` consume the state they get
-(the solver keeps no other reference), so the oracle may update it in place; `init` is the state
-before the first call. `x` and `r` are borrowed (copy `x` to keep it). `dst` is a solver-owned
-buffer whose entries on entry are not read (the initial guess is `0`); `solve` writes `δ` into it
-and returns it, as does `applyMass`. `solve` and `applyMass` only read the state.
+**Ownership.** `jacobian` and `factor` consume the state they get, so may update it in place;
+`StageSolver.solve` and `applyMass` only read it. State vectors passed in are borrowed. `dst` is
+a buffer the solver owns, whose entries on entry must not be read.
 
-**Tolerance.** `solve st r tol dst` returns `δ` with `rnorm (r - W δ) ≤ tol * rnorm r`, a relative
-residual in the norm of `X` (a forcing term, as `rtol` of `gmres`; the Krylov adapter measures
-`√⟪v, v⟫`, which is the same at `R^[I]`, products and `Complex64^[I]`); a direct solver may ignore
-`tol`. The solver passes `tol ≤ ImplicitConfig.linearRtol`.
-
-**Status** (`LinearAlgebra.Status`): `converged` when the bound holds; `maxIter` when an
-iterative oracle stopped early (`δ` is still used; the Newton rate test catches poor
-corrections); `breakdown` when `W` is singular (`factor`) or the solve failed: a Newton failure,
-the step is retried with a smaller `h`. -/
+**Status** (`SciLean.LinearAlgebra.Status`). `converged`: the tolerance holds. `maxIter`: an
+iterative solver stopped early; $δ$ is still used. `breakdown`: $W$ is singular or the solve
+failed, which counts as a Newton failure, so the step is retried with a smaller size. -/
 structure StageSolver (R : Type) {Rs : Type} [RealModelOps R Rs] (X : Type) (σ : Type) where
-  /-- The state before the first `jacobian` call. -/
+  /-- The state before the first call of `jacobian`. -/
   init : σ
-  /-- `applyMass v dst` writes `M v` into the solver-owned `dst` and returns it (the entries of
-  `dst` on entry are not read; `v` is borrowed). `M` must be linear and invertible: the identity,
-  an SPD FEM mass matrix or a lumped diagonal one. It is the only way the solvers apply `M`: in the
-  Newton residual, in the recovery of the `gᵢ`, and in the error filter. -/
+  /-- `applyMass v dst` writes $M v$ into `dst` and returns it. $M$ must be linear and
+  invertible. It is the only way a solver applies $M$. -/
   applyMass : (v : X) → (dst : X) → X
-  /-- `jacobian st t x` evaluates (or records, for a matrix-free oracle) the Jacobian
-  `∂f/∂x (t, x)` into the state. A factorization in `st` is invalid afterwards. -/
+  /-- Evaluates the Jacobian at the given time and state, or records them for a matrix-free
+  solver, which invalidates any factorization in the state. Called at most once per step. -/
   jacobian : (st : σ) → (t : R) → (x : X) → σ
-  /-- `factor st hγ` prepares the solves with `W = M - hγ J` for the last Jacobian (dense: assembly
-  and LU; Krylov: the preconditioner); status `converged` or `breakdown`. -/
+  /-- `factor st hγ` prepares solves with $W = M - hγ J$ for the last Jacobian. The status is
+  `converged` or `breakdown`. Called when the Jacobian, step size or diagonal entry changes. -/
   factor : (st : σ) → (hγ : R) → σ × LinearAlgebra.Status
-  /-- `solve st r tol dst` returns `δ ≈ W⁻¹ r`, written into `dst`, and its status, for the
-  `W` of the last `factor`. -/
+  /-- `solve st r tol dst` returns $δ ≈ W^{-1} r$, written into `dst`, with its status, for the $W$
+  of the last `factor`, once per Newton iteration. It must reach $‖r - W δ‖ ≤ tol ‖r‖$, in the
+  norm of the state; a direct solver may ignore `tol`. -/
   solve : (st : σ) → (r : X) → (tol : R) → (dst : X) → X × LinearAlgebra.Status
 
-/-- Tolerances, step bounds, Newton limits and options of the implicit solvers. A step is
-accepted when the error norm (`ErrorNorm`, argument `errNorm` of the solvers) is `≤ 1`. -/
+/-- The tolerances, step bounds, Newton limits and options of the implicit solvers, which are not
+implemented yet. A step will be accepted when its error in `SciLean.ODE.ErrorNorm` is at most
+`1`. -/
 structure ImplicitConfig (R : Type) {Rs : Type} [RealModelOps R Rs] where
-  /-- Relative tolerance. -/
+  /-- Relative tolerance, as `Config.rtol`. -/
   rtol : R := 1e-3
-  /-- Absolute tolerance. -/
+  /-- Absolute tolerance, as `Config.atol`. -/
   atol : R := 1e-6
-  /-- Maximum number of step attempts: accepted, rejected and failed in Newton. -/
+  /-- The most attempts (accepted, rejected or failed in Newton) before
+  `ImplicitStatus.maxSteps`. -/
   maxSteps : ℕ := 100000
-  /-- Initial step size; `0` selects it automatically, as in `Config.initStep`. -/
+  /-- The size of the first step; `0` chooses it automatically, as `Config.initStep`. -/
   initStep : R := 0
-  /-- Smallest step size the controller may ask for. -/
+  /-- Stop with `ImplicitStatus.stepTooSmall` when the controller asks for a smaller step. -/
   minStep : R := 0
-  /-- Largest step size; `0` means no limit. -/
+  /-- The largest step size; `0` means no limit. -/
   maxStep : R := 0
-  /-- Maximum number of simplified Newton iterations per stage (Hairer–Wanner IV.8). -/
+  /-- The most simplified Newton iterations per stage. -/
   kmax : ℕ := 7
-  /-- The `κ` of the Newton stopping test `Θ/(1 - Θ) ‖Δₖ‖ ≤ κ`, in the error norm, with the rate
-  `Θ = ‖Δₖ‖/‖Δₖ₋₁‖` (Hairer–Wanner IV.8 recommend `κ` between `10⁻²` and `10⁻¹`). -/
+  /-- The $κ$ of the Newton stopping test $Θ/(1 - Θ) ‖Δ_k‖ ≤ κ$, with the rate
+  $Θ = ‖Δ_k‖/‖Δ_{k-1}‖$. -/
   kappa : R := 0.1
-  /-- Largest relative tolerance passed to `StageSolver.solve` (see its tolerance protocol). -/
+  /-- The largest relative tolerance passed to `StageSolver.solve`. -/
   linearRtol : R := 1e-3
-  /-- Keep the Jacobian for the next step after an accepted step whose Newton rate was
-  `Θ ≤ jacobianRate` (as `radau5`); a negative value evaluates it at every step. -/
+  /-- Keep the Jacobian after an accepted step with Newton rate at most this; negative: never. -/
   jacobianRate : R := 1e-3
-  /-- When the proposed step ratio `h_new / h` lies in `[1, keepStep]`, keep `h`, so that the
-  factorization can be reused (`radau5`'s `1.2`); `1` disables this. -/
+  /-- Keep the step size when the proposed ratio of new to old lies in `[1, keepStep]`, so that
+  the factorization can be reused. `1` disables this. -/
   keepStep : R := 1.2
-  /-- Largest step ratio `h_new / h`. BDF2 is zero stable only for ratios `< 1 + √2`
-  (Grigorieff), so with `bdf` this must stay below `1 + √2`; the solver does not clip it. -/
+  /-- The largest ratio of new to old step. With `bdf` it must stay below $1 + √2$, the limit of
+  zero stability of BDF2 (Grigorieff); the solver will not clip it. -/
   maxStepRatio : R := 2
-  /-- Consecutive Newton (or oracle) failures on one step before `newtonFailed`; each failure
-  divides `h` by `4`. -/
+  /-- The consecutive Newton failures allowed on one step before `ImplicitStatus.newtonFailed`.
+  Each divides the step size by `4`. -/
   maxNewtonFailures : ℕ := 10
-  /-- Rannacher startup for `theta`, `backwardEuler` and `crankNicolson` (ignored by the other
-  methods): the first `rannacherSteps` steps are each replaced by two backward Euler steps of
-  half the size. -/
+  /-- Rannacher startup for `theta`, `backwardEuler` and `crankNicolson`; others ignore it. The
+  first `rannacherSteps` steps are each replaced by two backward Euler steps of half the size. -/
   rannacherSteps : ℕ := 0
 
 /-- Why an implicit solver stopped. -/
 inductive ImplicitStatus where
-  /-- Reached `t1`. -/
+  /-- It reached `t1`. -/
   | success
-  /-- The attempt budget `maxSteps` ran out. -/
+  /-- `ImplicitConfig.maxSteps` attempts were used. -/
   | maxSteps
-  /-- The error controller, or the `h / 4` after a Newton failure, asked for `|h| < minStep`. -/
+  /-- The error control, or the division of the step size after a Newton failure, asked for a
+  step below `ImplicitConfig.minStep`. -/
   | stepTooSmall
-  /-- `maxNewtonFailures` consecutive Newton failures on one step (divergence `Θ ≥ 1`, too slow
-  convergence, `kmax` iterations), or one in `solveImplicitFixed` (which cannot reduce `h`)
-  after its retry with a fresh Jacobian. -/
+  /-- Newton failed `ImplicitConfig.maxNewtonFailures` times in a row on one step. For
+  `SciLean.ODE.solveImplicitFixed`, which cannot reduce the step, one failure is enough, after a
+  retry with a fresh Jacobian. -/
   | newtonFailed
-  /-- As `newtonFailed`, but the last failure was the oracle's `breakdown`. -/
+  /-- As `newtonFailed`, but the last failure was a `breakdown` of the `StageSolver`. -/
   | oracleFailed
   deriving Repr, DecidableEq, Inhabited
 
-/-- The result of a final-state implicit solver: the final point, the status and the counts,
-without arrays (memory `O(state)`). -/
+/-- What a final-state implicit solver returns: the final point, the status and the counts,
+without arrays, so memory does not grow with the number of steps. -/
 structure ImplicitFinalResult (R X : Type) where
-  /-- Final time. -/
+  /-- The time reached. -/
   t : R
-  /-- Final state. -/
+  /-- The state at `ImplicitFinalResult.t`. -/
   x : X
   /-- Why the solver stopped. -/
   status : ImplicitStatus
-  /-- Number of accepted steps. -/
+  /-- The number of accepted steps. -/
   steps : ℕ
-  /-- Number of steps rejected by the error test. -/
+  /-- The number of steps rejected by the error test. -/
   rejected : ℕ
-  /-- Number of step attempts abandoned by a Newton or oracle failure. -/
+  /-- The number of attempts abandoned because Newton or the stage solver failed. -/
   newtonFailures : ℕ
-  /-- Number of simplified Newton iterations, over all stages and attempts. -/
+  /-- The number of simplified Newton iterations, over all stages and attempts. -/
   newtonIters : ℕ
-  /-- Number of `StageSolver.jacobian` calls. -/
+  /-- The number of calls of `StageSolver.jacobian`. -/
   jacobians : ℕ
-  /-- Number of `StageSolver.factor` calls. -/
+  /-- The number of calls of `StageSolver.factor`. -/
   factorizations : ℕ
-  /-- Number of `StageSolver.solve` calls. -/
+  /-- The number of calls of `StageSolver.solve`. -/
   solves : ℕ
-  /-- Number of evaluations of `f` by the solver (those inside the oracle are not counted). -/
+  /-- The calls of the right-hand side by the solver, not those inside the `StageSolver`. -/
   evals : ℕ
 
-/-- The result of an implicit solver: `ImplicitFinalResult` with the accepted points. -/
+/-- What an implicit solver with stored points returns: `ImplicitFinalResult` with the accepted
+points. -/
 structure ImplicitResult (R X : Type) extends ImplicitFinalResult R X where
-  /-- Accepted times, `t0` first; `ts.size = steps + 1`. -/
+  /-- The accepted times, `t0` first. It has `ImplicitFinalResult.steps + 1` entries. -/
   ts : Array R
-  /-- States at `ts`, `x0` first. -/
+  /-- The states at `ImplicitResult.ts`, `x0` first. -/
   xs : Array X
 
 /-- Whether the final-state implicit solver reached `t1`. -/

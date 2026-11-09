@@ -4,48 +4,72 @@ public import NumLean
 public import NumLean.Interfaces.RealModel
 
 /-!
-# SciLean: shared conventions
+# SciLean: conventions
 
-This file is deliberately small. The areas (`RootFinding`, `Optimization`, `Quadrature`,
-`Interpolation`, `LinearAlgebra`, `ODE`, `FiniteDifferences`) share only three things:
+What every area of the library has in common. For what the library offers, start at `SciLean`.
 
-1. **The scalar.** Every algorithm is generic in `{R : Type} {Rs : Type} [RealModelOps R Rs]`
-   and runs at `Float`. Specifications and theorems are stated at `R := ℝ` on the *same*
-   functions, using Mathlib's analysis (`ContinuousOn`, `intervalIntegral`, `gradient`, …).
-   NumLean provides the `ℝ` model, so that this is possible.
-2. **Scientific literals.** NumLean scalars have `RatCast`; Mathlib's `NNRatCast.toOfScientific`
-   serves generic scalars (option defaults read `1e-8`), `Float` and `ℝ` keep their own.
-3. **States and values are general vector spaces.** Integrands, interpolated data and solver
-   states take values in `X` (or `Y`), and generic code takes one NumLean mixin per operation it
-   uses: `[AddGroupOps X] [SMul R X]`, `[Axpy R X]`, `[Inner K X]`, `[RNorm X R]` where a norm is
-   taken, `[CopyInto X]` for in-place forms. There is no bundle class. Instances: `R`, `R^[I]`, nested tensors, products, and `Complex64^[I]` over `Float`.
-   Component-wise algorithms stay at `R^[I]` or take `[HasFlatRepr X Rs n]`; `Y^[n]` tables need
-   `HasDefaultFlatRepr Y`. Statements are at `ℝ` on a generic `X`/`Y`, with exactly one of three
-   sets of instance arguments, each in its own `section` of the Spec file, from `variable`:
+## Scalars
 
-   | Level (section) | Instance arguments | For which statements | Example theorems |
-   |---|---|---|---|
-   | `NumLeanOps` | `[AddGroupOps X] [SMul ℝ X] [Axpy ℝ X]`, + `[CopyInto X]` for in-place forms, `[Inner ℝ X] [RNorm X ℝ]` where the Impl needs them | structural statements that use no law (sizes, end points, `…Final_eq`, `…InPlace_eq`) | `ODE.solve_sizes`, `ODE.solveFinal_eq`, `Roots.newtonKrylov_fx` |
-   | `Lawful` | `[AddCommGroup X] [Module ℝ X] [Axpy ℝ X] [LawfulAxpy ℝ X]`; for error bounds also `[RNorm X ℝ] [LawfulRNorm X]` (and `[NormedAddCommGroup X] [NormedSpace ℝ X]` in the sibling section `ErrorBounds`, only where derivatives or `∫` need the topology); for `minimize` also `[Inner ℝ X] [RNorm X ℝ]`, with `[LawfulRNormInner ℝ X]` for `minimize_converged` | formulas of the algorithm over a vector space, and error bounds in `rnorm` | `ODE.step_eq`, `ODE.solveFixed_error_le`, `Optim.minimize_converged` |
-   | `Krylov` | `[NormedAddCommGroup X] [NormedSpace ℝ X] [Inner ℝ X] [AdjointSpace ℝ X] [Axpy ℝ X] [LawfulAxpy ℝ X]`; for Newton–Krylov also `[RNorm X ℝ] [LawfulRNormInner ℝ X]` | Krylov methods and optimization rates, in `norm₂ ℝ x = √⟪x, x⟫` | `LinearAlgebra.cg_minimizes`, `LinearAlgebra.arnoldi_orthonormal`, `Roots.newtonKrylov_local_convergence`, `Optim.gdStep_rate` |
+Every algorithm is generic in a scalar `R`, through `{R : Type} {Rs : Type} [RealModelOps R Rs]`.
+You run it at `Float`. Its theorems are stated about the same functions at `R := ℝ`, using Mathlib's
+analysis (`ContinuousOn`, `intervalIntegral`, `gradient`, …).
 
-   `X` is not an `InnerProductSpace`: the Mathlib norm of a product `X × Y` is the max norm, while
-   `rnorm` (NumLean's `instRNormProd`) and `norm₂` are the L2 norm, so the Mathlib structure on
-   a product does not carry the norm the algorithms use. The norm of a `Normed…` binder is
-   only the topology (continuity, derivatives, `∫`). Norm statements are therefore written in
-   `RNorm.rnorm` with the instance `[LawfulRNorm X]` (a continuous seminorm: triangle inequality,
-   `rnorm (c • v) = |c| * rnorm v`, continuity) instead of laws such as `hsmul` as hypotheses, or
-   in `norm₂ ℝ` over `AdjointSpace` for Krylov, with `[LawfulRNormInner ℝ X]` (`rnorm v = norm₂ ℝ v`)
-   where a method mixes the two; they never use Mathlib's `‖·‖`. The Quadrature `Composite` bounds are the exception: they are stated in Mathlib's `‖·‖` (owner, PR 17 review), with the Theory in a continuous seminorm. These are `Lawful*` classes
-   because rounded `Float` norms break the laws (as `LawfulAxpy`). `ℝ^[I]` is an
-   instance of every level.
+Scientific literals work at a generic scalar, so option defaults can read `1e-8`.
 
-There is no shared problem/algorithm/options/result abstraction, no common return-code type and
-no common statistics record: each area has one small `Config`, one `Result` and one `Status`
-with only the outcomes that area can produce.
+## Points and values
 
-The in-place solvers (ODE, implicit, `newtonKrylovInPlace`, `jvpInPlace`) take one more mixin,
-NumLean's `CopyInto X`, whose law `copyInto_eq` is a field.
+Integrands, interpolated data and solver states can be any vector space `X` (or `Y`) with the
+operations a function needs. Each is a separate NumLean class, and a signature lists only what it
+uses:
+
+| Class | Needed for |
+|---|---|
+| `[AddGroupOps X] [SMul R X]` | adding and scaling |
+| `[Axpy R X]` | the update $y + α x$ |
+| `[Inner K X]` | inner products |
+| `[RNorm X R]` | taking a norm |
+| `[CopyInto X]` | the in-place functions |
+
+These work at `R`, `R^[I]`, nested tensors, products, and `Complex64^[I]` over `Float`. The one gap
+is `Inner` at `R` itself, so a bare scalar cannot be the state of a function that needs an inner
+product, such as `SciLean.Optim.minimize`.
+Component-wise algorithms stay at `R^[I]` or take `[HasFlatRepr X Rs n]`, and `Y^[n]` tables need
+`HasDefaultFlatRepr Y Rs`.
+
+## Results
+
+Each area that iterates has its own small `Config`, `Result` and `Status`, with only the outcomes
+that area can produce; Interpolation has none of them, since it cannot fail this way. There is no
+common solver abstraction. Check the `status` of a result before using it.
+
+## Reading the theorems
+
+Theorems are stated at `ℝ` on a general `X` or `Y`, at one of three levels of assumptions. The
+sections of the theorem files are named after them.
+
+| Level | Assumes | Used for | Examples |
+|---|---|---|---|
+| `NumLeanOps` | `[AddGroupOps X] [SMul ℝ X] [Axpy ℝ X]`, plus `[CopyInto X]` for in-place forms and `[Inner ℝ X] [RNorm X ℝ]` where the function uses them | statements needing no algebraic laws: sizes, end points, agreement of the final-state and in-place forms | `SciLean.ODE.solve_sizes`, `SciLean.ODE.solveFinal_eq`, `SciLean.Roots.newtonKrylov_fx` |
+| `Lawful` | `[AddCommGroup X] [Module ℝ X] [Axpy ℝ X] [LawfulAxpy ℝ X]`; for error bounds also `[RNorm X ℝ] [LawfulRNorm X]`, and `[NormedAddCommGroup X] [NormedSpace ℝ X]` in the section `ErrorBounds` where derivatives or integrals need the topology; for `SciLean.Optim.minimize` also `[Inner ℝ X] [RNorm X ℝ]` | the formulas of an algorithm, and error bounds in `rnorm` | `SciLean.ODE.step_eq`, `SciLean.ODE.solveFixed_error_le`, `SciLean.Optim.minimize_converged` |
+| `Krylov` | `[NormedAddCommGroup X] [NormedSpace ℝ X] [Inner ℝ X] [AdjointSpace ℝ X] [Axpy ℝ X] [LawfulAxpy ℝ X]`; for Newton–Krylov also `[RNorm X ℝ] [LawfulRNormInner ℝ X]` | Krylov methods and optimization rates, in `norm₂ ℝ x = √⟪x, x⟫` | `SciLean.LinearAlgebra.cg_minimizes`, `SciLean.LinearAlgebra.arnoldi_orthonormal`, `SciLean.Roots.newtonKrylov_local_convergence`, `SciLean.Optim.gdStep_rate` |
+
+`ℝ^[I]` satisfies every level. The Newton–Krylov statements in the table are not proved yet.
+
+## Norms
+
+Norm statements on a general `X` are written in `RNorm.rnorm` or `norm₂ ℝ`, not Mathlib's $‖·‖$,
+because Mathlib's norm on a product `X × Y` is the max norm while `rnorm` and `norm₂` are the L2
+norm that the algorithms use. For the same reason `X` is not an `InnerProductSpace`. The norm of a
+`Normed…` argument only supplies the topology, for continuity, derivatives and integrals.
+
+* `[LawfulRNorm X]` says `rnorm` is a continuous seminorm: it satisfies the triangle inequality and
+  `rnorm (c • v) = |c| * rnorm v`.
+* `[LawfulRNormInner ℝ X]` says `rnorm v = norm₂ ℝ v`, for methods that use both.
+
+These are `Lawful…` classes, separate from the operations, because rounded `Float` norms break the
+laws. The exceptions use $‖·‖$: statements at fixed types (scalars, `ℝ^[I]`, `ℝ^[I, J]`), where it
+is the L2 norm, and a few on a normed space, such as the Quadrature `Composite` bounds and the
+implicit ODE bounds.
 -/
 
 @[expose] public section

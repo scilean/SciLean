@@ -12,6 +12,10 @@ only: it imports just `SciLean.Basic`.
 Rational coefficients are written as quotients of integer literals: exact at `ℝ`, one correctly
 rounded division at `Float`. The `tsit5` coefficients are decimals with at most 17 significant
 digits: correctly rounded at `Float`.
+
+Tableaus are data in the scalar type `R` (like `Quad.Rule`): built once per method from literals,
+so that `step` does no conversion. The exact rational coefficients appear only in a Theory statement
+of the order conditions.
 -/
 
 @[expose] public section

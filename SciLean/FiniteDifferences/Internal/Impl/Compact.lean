@@ -94,7 +94,15 @@ def mirrorSum {k n : ℕ} (s : Stencil R k) (h : R) (u : R^[n]) : R := Id.run do
   * every other row: `(∑ⱼ wⱼ u[i + oⱼ]) / h ^ m`.
 
 A read outside `[0, n)` takes the nearest node, so the function is total; for `n ≥ 4`, closure
-offsets in `0 … 3` and interior offsets `|oⱼ| ≤ 2` no read leaves the grid. -/
+offsets in `0 … 3` and interior offsets `|oⱼ| ≤ 2` no read leaves the grid.
+
+The named schemes of Lele. For the first derivative (Lele Eq. 2.1.1, unchecked, from memory) the
+right side is `a (u_{i+1} - u_{i-1}) / 2 + b (u_{i+2} - u_{i-2}) / 4`: `α = 1/4, a = 3/2, b = 0` is the
+fourth-order scheme `Compact.first4`, `α = 1/3, a = 14/9, b = 1/9` the sixth-order `Compact.first6`
+(Lele Eq. 2.1.1 with `a = 2 (α + 2) / 3`, `b = (4 α - 1) / 3`, unchecked); for the second derivative
+`a (u_{i+1} - 2 u_i + u_{i-1}) + b (u_{i+2} - 2 u_i + u_{i-2}) / 4` (Eq. 2.2.1),
+`α = 1/10, a = 6/5, b = 0` is the fourth-order `Compact.second4` (Lele Eq. 2.2.1 with
+`a = 4 (1 - α) / 3`, `b = (10 α - 1) / 3`, unchecked). -/
 def rightSide {k n : ℕ} (c : Compact R k) (periodic : Bool) (h : R) (u : R^[n]) : R^[n] :=
   letI : Inhabited R := ⟨0⟩
   if periodic then

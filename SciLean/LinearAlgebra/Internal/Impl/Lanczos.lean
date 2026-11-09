@@ -119,7 +119,12 @@ end Lanczos
 `j = 0`. A zero `b` (`req ‖b‖ 0`) gives the zero result with `steps = 0`, without applying `A`.
 The result has the layout of `Lanczos`: the vectors of `basis` after `steps` are zero, `α` is zero
 after index `steps` (`α_steps` is stored also at a breakdown) and `β` from index `steps` on (the
-storage starts at zero and the loop stops at the breakdown). -/
+storage starts at zero and the loop stops at the breakdown).
+
+`v₀ = b / ‖b‖`, `v₋₁ = 0`, `β₋₁ = 0`; for `j = 0, …, k - 1`: `w = A vⱼ - βⱼ₋₁ vⱼ₋₁`, `αⱼ = ⟪vⱼ, w⟫`,
+`w ← w - αⱼ vⱼ`, `βⱼ = ‖w‖`. The breakdown test is `βⱼ ≤ machinePrec · ‖A vⱼ‖`; then `steps = j` and
+the process stops, otherwise `vⱼ₊₁ = w / βⱼ`. Full or selective reorthogonalization against the
+stored basis would be an option of `lanczos` only. -/
 def lanczos (A : X → X) (b : X) (k : ℕ) : Lanczos R X k :=
   let nb : R := innerNorm R b
   let zero : Vector X (k + 1) := Vector.replicate (k + 1) 0

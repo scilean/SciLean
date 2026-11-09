@@ -47,7 +47,14 @@ def stepErrorDoubling (method : Method R) (f : R → X → X) (t h : R) (x : X) 
 
 /-- Local error estimate of `step method f t h x`: the implementation of `ODE.stepError`, whose
 docstring is the contract. With an embedded solution (`bHat` of the tableau) it is
-`stepErrorEmbedded`, otherwise `stepErrorDoubling`. -/
+`stepErrorEmbedded`, otherwise `stepErrorDoubling`.
+
+Local error estimate of `step method f t h x`, `p = method.order`. With an embedded solution
+(`bHat` of the tableau: `heunEuler`, `dopri5`, `tsit5`, a `custom` tableau with `bHat`) it is
+`h • ∑ᵢ (bᵢ - b̂ᵢ) • kᵢ`, which assumes embedded order `p - 1`. Without (`euler`, `midpoint`,
+`heun`, `ralston`, `rk4`, a `custom` tableau without `bHat`) it is step doubling,
+`2ᵖ/(2ᵖ − 1) · (two steps of h/2 − one step of h)`, `16/15` for `rk4` (extrapolation: the error of
+the one full step, which is the accepted state `step`; the two half steps only measure it). -/
 def stepError (method : Method R) (f : R → X → X) (t h : R) (x : X) : X :=
   match method.tableau.bHat with
   | some bHat =>

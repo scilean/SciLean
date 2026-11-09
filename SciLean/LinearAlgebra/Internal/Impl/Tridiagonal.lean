@@ -38,7 +38,9 @@ variable {Y : Type} {nY : ℕ} [HasDefaultFlatRepr Y Rs] [HasFlatRepr Y Rs nY] [
 
 /-- Thomas algorithm for the tridiagonal system with sub-diagonal `lower`, diagonal `diag` and
 super-diagonal `upper`; `lower[0]` and `upper[n-1]` are ignored. Returns `none` on a zero
-pivot. -/
+pivot.
+
+The pivot test is `|βᵢ| ≤ machinePrec · (|lᵢ| |c'ᵢ₋₁| + |dᵢ|)`. -/
 def solve {n : ℕ} (lower diag upper : R^[n]) (b : Y^[n]) : Option (Y^[n]) :=
   letI : Inhabited R := ⟨0⟩
   letI : Inhabited Y := ⟨0⟩
@@ -79,7 +81,11 @@ the bordering pivot is tiny against its terms.
 
 For `m ≥ 2` the block `T` of rows and columns `1…m-1` is solved twice (`T z = b[1…]` with values
 in `Y` and `T w = r` with values in `R`, `r` the column `A[1…, 0]`), then
-`α = d₀ − u₀ w₁ − l₀ w_{m-1}`, `x₀ = (b₀ − u₀ • z₁ − l₀ • z_{m-1})/α` and `xᵢ = zᵢ − wᵢ • x₀`. -/
+`α = d₀ − u₀ w₁ − l₀ w_{m-1}`, `x₀ = (b₀ − u₀ • z₁ − l₀ • z_{m-1})/α` and `xᵢ = zᵢ − wᵢ • x₀`.
+
+The block pivot tests are those of `solve`; for `m = 1` the test is
+`|s| ≤ machinePrec · (|d₀| + |l₀| + |u₀|)`, and the bordering pivot test is
+`|α| ≤ machinePrec · (|d₀| + |u₀ w₁| + |l₀ w_{m-1}|)`. -/
 def solveCyclic {m : ℕ} (lower diag upper : R^[m]) (b : Y^[m]) : Option (Y^[m]) :=
   letI : Inhabited R := ⟨0⟩
   letI : Inhabited Y := ⟨0⟩

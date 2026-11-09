@@ -9,14 +9,16 @@ public import Mathlib.Algebra.Polynomial.Eval.Defs
 public import Mathlib.Analysis.Calculus.IteratedDeriv.Defs
 
 /-!
-# Finite differences: stencils, specification
+# Finite differences: stencils, guarantees
 
-What the functions of `SciLean.FiniteDifferences.Stencils` compute and what they
-guarantee. All statements are at `R := ℝ`; `ℝ^[n]` is a vector of grid values and a node `i` of
-the grid is `x₀ + i h`.
+What the functions of `SciLean.FiniteDifferences.Stencils` are proved to do. All statements are at
+`R := ℝ`.
 
-The statements are the contract; their proofs are one-line delegations to
-`SciLean.FiniteDifferences.Internal.Spec.Stencils`.
+* **The weights:** `fornberg_moments`, `fornberg_unique`.
+* **Accuracy:** `Stencil.uniform_applyAt_poly`, `Stencil.uniform_applyAt_error`.
+* **The named stencils:** a closed form for each, such as `Stencil.central2_applyAt`.
+* **Grid data:** `Stencil.apply_periodic`, `Stencil.apply_interior`,
+  `Stencil.applyInPlace_eq_apply`.
 -/
 
 @[expose] public section
@@ -27,19 +29,20 @@ open NumLean
 
 /-! ### Fornberg weights -/
 
-/-- `fornberg` solves the Vandermonde system: for distinct `nodes` and `m < k`, the weights
-satisfy the moment equations `∑ⱼ wⱼ (xⱼ - x₀) ^ q = m!` for `q = m` and `0` for the other
-`q < k`.
-Proof: medium (Fornberg's recursion preserves the moments by induction on the nodes). -/
+/-- For distinct `nodes` and `m < k`, the weights of `SciLean.FinDiff.fornberg` satisfy the moment
+equations that define a formula for the `m`-th derivative: the moment of order `m` is `m!`, and the
+other moments below `k` are `0`. -/
+-- Proof: Fornberg's recursion preserves the moments, by induction on the nodes.
 theorem fornberg_moments {k : ℕ} (nodes : ℝ^[k]) (x₀ : ℝ) (m : ℕ) (hm : m < k)
     (hnodes : ∀ i j : Fin k, nodes[i] = nodes[j] → i = j) (q : Fin k) :
     ∑ j : Fin k, (fornberg nodes x₀ m)[j] * (nodes[j] - x₀) ^ (q : ℕ) =
       if (q : ℕ) = m then (m.factorial : ℝ) else 0 :=
   Spec.FinDiff.fornberg_moments nodes x₀ m hm hnodes q
 
-/-- The weights are unique: any `w` satisfying the moment equations of `fornberg_moments` is
-`fornberg nodes x₀ m` (the Vandermonde matrix of distinct nodes is invertible).
-Proof: medium (`Matrix.det_vandermonde_ne_zero_iff`). -/
+/-- The weights are unique: for distinct nodes, any weights satisfying the moment equations of
+`fornberg_moments` are those of `SciLean.FinDiff.fornberg`. -/
+-- Proof: the Vandermonde matrix of distinct nodes is invertible
+-- (`Matrix.det_vandermonde_ne_zero_iff`).
 theorem fornberg_unique {k : ℕ} (nodes : ℝ^[k]) (x₀ : ℝ) (m : ℕ) (hm : m < k)
     (hnodes : ∀ i j : Fin k, nodes[i] = nodes[j] → i = j) (w : ℝ^[k])
     (hw : ∀ q : Fin k, ∑ j : Fin k, w[j] * (nodes[j] - x₀) ^ (q : ℕ) =
@@ -49,9 +52,9 @@ theorem fornberg_unique {k : ℕ} (nodes : ℝ^[k]) (x₀ : ℝ) (m : ℕ) (hm :
 
 /-! ### Exactness and truncation error -/
 
-/-- A stencil on distinct integer offsets is exact on polynomials of degree `< k`: it returns
-the `m`-th derivative of `p` at `x`.
-Proof: medium (`fornberg_moments` and the Taylor expansion of the polynomial). -/
+/-- A stencil from `SciLean.FinDiff.Stencil.uniform` on distinct offsets is exact on polynomials of
+degree less than `k`, for any nonzero step. -/
+-- Proof: `fornberg_moments` and the Taylor expansion of the polynomial.
 theorem Stencil.uniform_applyAt_poly {k : ℕ} (offsets : Vector ℤ k) (m : ℕ)
     (hoff : ∀ i j : Fin k, offsets[i] = offsets[j] → i = j) (p : Polynomial ℝ)
     (hp : p.natDegree < k) (x h : ℝ) (hh : h ≠ 0) :
@@ -59,11 +62,11 @@ theorem Stencil.uniform_applyAt_poly {k : ℕ} (offsets : Vector ℤ k) (m : ℕ
       iteratedDeriv m (fun y => p.eval y) x :=
   Spec.FinDiff.Stencil.uniform_applyAt_poly offsets m hoff p hp x h hh
 
-/-- The Taylor bound: for `m < k` and `f` that is `C ᵏ` with `|f⁽ᵏ⁾| ≤ M` on the points
-`x + t` with `|t| ≤ r h` the stencil reaches (`|oⱼ| ≤ r`), the error of `Stencil.uniform` is
-`|applyAt f x h - f⁽ᵐ⁾ x| ≤ (∑ⱼ |wⱼ| |oⱼ| ^ k / k!) h ^ (k - m) M`, for `h > 0`.
-Proof: medium (`taylor_mean_remainder_bound` for each node, and `uniform_applyAt_poly` for the
-Taylor polynomial). -/
+/-- The error bound of a stencil from `SciLean.FinDiff.Stencil.uniform`: for `m < k`, $h > 0$ and a
+`C ᵏ` function whose `k`-th derivative is at most `M` on the whole interval the stencil reaches, the
+error is at most $(∑_j |w_j| |o_j|^k / k!) h^{k - m} M$. -/
+-- Proof: `taylor_mean_remainder_bound` for each node, and `uniform_applyAt_poly` for the Taylor
+-- polynomial.
 theorem Stencil.uniform_applyAt_error {k : ℕ} (offsets : Vector ℤ k) (m : ℕ) (hmk : m < k)
     (hoff : ∀ i j : Fin k, offsets[i] = offsets[j] → i = j) (f : ℝ → ℝ)
     (hf : ContDiff ℝ k f) (x h r M : ℝ) (hh : 0 < h)
@@ -76,51 +79,43 @@ theorem Stencil.uniform_applyAt_error {k : ℕ} (offsets : Vector ℤ k) (m : �
 
 /-! ### The named stencils -/
 
-/-- The closed forms of the first-derivative stencils.
-Proof: routine (the Fornberg weights of the offsets, evaluated). -/
+/-- `SciLean.FinDiff.Stencil.forward1` is the textbook forward difference. -/
 theorem Stencil.forward1_applyAt (f : ℝ → ℝ) (x h : ℝ) (hh : h ≠ 0) :
     Stencil.forward1.applyAt f x h = (f (x + h) - f x) / h :=
   Spec.FinDiff.Stencil.forward1_applyAt f x h hh
 
-/-- Closed form of the backward difference.
-Proof: routine (the Fornberg weights of the offsets `-1, 0`). -/
+/-- `SciLean.FinDiff.Stencil.backward1` is the textbook backward difference. -/
 theorem Stencil.backward1_applyAt (f : ℝ → ℝ) (x h : ℝ) (hh : h ≠ 0) :
     Stencil.backward1.applyAt f x h = (f x - f (x - h)) / h :=
   Spec.FinDiff.Stencil.backward1_applyAt f x h hh
 
-/-- Closed form of the three-point forward difference.
-Proof: routine (the Fornberg weights of the offsets `0, 1, 2`). -/
+/-- `SciLean.FinDiff.Stencil.forward2` is the textbook three-point forward difference. -/
 theorem Stencil.forward2_applyAt (f : ℝ → ℝ) (x h : ℝ) (hh : h ≠ 0) :
     Stencil.forward2.applyAt f x h = (-3 * f x + 4 * f (x + h) - f (x + 2 * h)) / (2 * h) :=
   Spec.FinDiff.Stencil.forward2_applyAt f x h hh
 
-/-- Closed form of the three-point backward difference.
-Proof: routine (the Fornberg weights of the offsets `-2, -1, 0`). -/
+/-- `SciLean.FinDiff.Stencil.backward2` is the textbook three-point backward difference. -/
 theorem Stencil.backward2_applyAt (f : ℝ → ℝ) (x h : ℝ) (hh : h ≠ 0) :
     Stencil.backward2.applyAt f x h = (3 * f x - 4 * f (x - h) + f (x - 2 * h)) / (2 * h) :=
   Spec.FinDiff.Stencil.backward2_applyAt f x h hh
 
-/-- Closed form of the central difference.
-Proof: routine (the Fornberg weights of the offsets `-1, 1`). -/
+/-- `SciLean.FinDiff.Stencil.central2` is the textbook central difference. -/
 theorem Stencil.central2_applyAt (f : ℝ → ℝ) (x h : ℝ) (hh : h ≠ 0) :
     Stencil.central2.applyAt f x h = (f (x + h) - f (x - h)) / (2 * h) :=
   Spec.FinDiff.Stencil.central2_applyAt f x h hh
 
-/-- Closed form of the five-point central difference.
-Proof: routine (the Fornberg weights of the offsets `-2, -1, 1, 2`). -/
+/-- `SciLean.FinDiff.Stencil.central4` is the textbook fourth-order central difference. -/
 theorem Stencil.central4_applyAt (f : ℝ → ℝ) (x h : ℝ) (hh : h ≠ 0) :
     Stencil.central4.applyAt f x h =
       (f (x - 2 * h) - 8 * f (x - h) + 8 * f (x + h) - f (x + 2 * h)) / (12 * h) :=
   Spec.FinDiff.Stencil.central4_applyAt f x h hh
 
-/-- The closed forms of the second-derivative stencils.
-Proof: routine. -/
+/-- `SciLean.FinDiff.Stencil.secondCentral2` is the textbook second difference. -/
 theorem Stencil.secondCentral2_applyAt (f : ℝ → ℝ) (x h : ℝ) (hh : h ≠ 0) :
     Stencil.secondCentral2.applyAt f x h = (f (x - h) - 2 * f x + f (x + h)) / h ^ 2 :=
   Spec.FinDiff.Stencil.secondCentral2_applyAt f x h hh
 
-/-- Closed form of the five-point second difference.
-Proof: routine (the Fornberg weights of the offsets `-2, …, 2`). -/
+/-- `SciLean.FinDiff.Stencil.secondCentral4` is the textbook fourth-order second difference. -/
 theorem Stencil.secondCentral4_applyAt (f : ℝ → ℝ) (x h : ℝ) (hh : h ≠ 0) :
     Stencil.secondCentral4.applyAt f x h =
       (-f (x - 2 * h) + 16 * f (x - h) - 30 * f x + 16 * f (x + h) - f (x + 2 * h)) /
@@ -129,25 +124,22 @@ theorem Stencil.secondCentral4_applyAt (f : ℝ → ℝ) (x h : ℝ) (hh : h ≠
 
 /-! ### Grid data -/
 
-/-- With the periodic boundary, `apply` is the convolution sum on the periodic extension `v` of
-`u` (`v (i + n) = v i`): `(apply s .periodic h u)[i] = (∑ⱼ wⱼ v (i + oⱼ)) / h ^ derivative`.
-Proof: routine (unfold `applyInPlace` for `periodic`). -/
+/-- With periodic boundaries, `SciLean.FinDiff.Stencil.apply` is the stencil sum on the periodic
+extension of the data, for any stencil and grid size. -/
 theorem Stencil.apply_periodic {k n : ℕ} (s : Stencil ℝ k) (h : ℝ) (u : ℝ^[n]) (v : ℤ → ℝ)
     (hv : ∀ i : ℤ, v (i + n) = v i) (hu : ∀ i : Fin n, u[i] = v i) (i : Fin n) :
     (s.apply .periodic h u)[i] =
       (∑ j : Fin k, s.weights[j] * v ((i : ℤ) + s.offsets[j])) / h ^ s.derivative :=
   Spec.FinDiff.Stencil.apply_periodic s h u v hv hu i
 
-/-- The pure variant is the in-place one run into a fresh buffer: the result does not depend on
-the buffer `dst`.
-Proof: routine (`applyInPlace` never reads `dst`). -/
+/-- `SciLean.FinDiff.Stencil.applyInPlace` gives the same result as
+`SciLean.FinDiff.Stencil.apply`, whatever the buffer holds. -/
 theorem Stencil.applyInPlace_eq_apply {k n : ℕ} (s : Stencil ℝ k) (bc : Boundary ℝ) (h : ℝ)
     (u dst : ℝ^[n]) : s.applyInPlace bc h u dst = s.apply bc h u :=
   Spec.FinDiff.Stencil.applyInPlace_eq_apply s bc h u dst
 
-/-- At an interior node (all `i + oⱼ` inside `0, …, n - 1`) `apply` reads only grid values, for
-every boundary treatment: `(apply s bc h u)[i] = (∑ⱼ wⱼ u_{i + oⱼ}) / h ^ derivative`.
-Proof: routine. -/
+/-- At a node whose whole stencil lies on the grid, `SciLean.FinDiff.Stencil.apply` is the plain
+stencil sum, for every boundary treatment. -/
 theorem Stencil.apply_interior {k n : ℕ} (s : Stencil ℝ k) (bc : Boundary ℝ) (h : ℝ)
     (u : ℝ^[n]) (i : Fin n) (j : Fin k → Fin n)
     (hj : ∀ l, ((j l : Fin n) : ℤ) = (i : ℤ) + s.offsets[l]) :

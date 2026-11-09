@@ -10,25 +10,31 @@ public import SciLean.RootFinding.Spec
 /-!
 # Root finding
 
-Scalar equations `f x = 0`, square systems `F : R^[I] → R^[I]` (`newtonSystem`) and, by
-Newton–Krylov, `F : X → X` on a general state `X`.
+Solves equations $f(x) = 0$. Choose a function by what you have:
 
-* **Bracketing methods** (`bisection`, `brent`) take a bracket `a b` with `f a * f b ≤ 0` and
-  always return a point inside a bracket of width `≤ xtol + rtol * |x|`. `findZero` is `brent`.
-* **Open methods** (`secant`, `newton`) take starting points and stop on `|f x| ≤ ftol` or on a
-  small step. They may diverge; the theorems only say what they compute and that the textbook
-  recurrence converges quadratically near a simple root.
-* **Systems** (`newtonSystem`): damped Newton with a dense Jacobian and an LU solve.
-* **Newton–Krylov** (`newtonKrylov`, `newtonKrylovInPlace`, in `NewtonKrylov`): matrix-free
-  inexact Newton for `F x = 0` on a general vector space `X` (`F : X → X`; `Config.ofDim n` gives the
-  inner limit `10 n`) with GMRES inner solves, the Eisenstat–Walker forcing term, a
-  backtracking line search and a finite-difference Jacobian-vector product when none is given.
-  The statements are in `NewtonKrylovSpec`: the residual bookkeeping and monotonicity, the first
-  step as an inexact Newton step, and local convergence to a regular root.
-  Skeleton (stiff ODE plan, Phase 1): `newtonKrylovInPlace` has the algorithm in its docstring and
-  a `sorry` body (`newtonKrylov` is defined from it); the statements are `sorry` except
-  `newtonKrylovInPlace_eq`, and local convergence is `Proof: hard`. The finite-difference
-  Jacobian-vector product is `FinDiff.Derivatives.jvpInPlace`.
+| You have | Use | Point type |
+|---|---|---|
+| One variable, a sign change on an interval | `SciLean.Roots.findZero` (start here) | `R` |
+| The same, with a known error at every stage | `SciLean.Roots.bisection` | `R` |
+| One variable, the value and the derivative | `SciLean.Roots.newton` | `R` |
+| One variable, the value only, no sign change known | `SciLean.Roots.secant` | `R` |
+| A square system, the value and a dense Jacobian | `SciLean.Roots.newtonSystem` | `R^[I]` |
+| A large system | `SciLean.Roots.newtonKrylov` (not implemented yet) | vector space |
 
-Every function is total: failure is reported in `Result.status`, never by `panic`.
+Prefer a method with a bracket when you can find one: it stays inside the bracket, while the
+methods with starting points may diverge.
+
+Every function returns a `SciLean.Roots.Result`, or a `SciLean.Roots.NewtonKrylov.Result` for
+Newton–Krylov. Failure is reported in its `status`, never by a panic, so check it before using the
+point.
+
+```lean
+-- Solve cos x = x on the interval from 0 to 1.
+let r := Roots.findZero (fun x : Float => Float.cos x - x) 0 1
+-- r.status is .converged and r.x is about 0.739085.
+```
+
+Polynomial root solvers and methods that look for all the roots of a function are not covered. For
+what each function guarantees, see `SciLean.RootFinding.Spec` and
+`SciLean.RootFinding.NewtonKrylovSpec`.
 -/

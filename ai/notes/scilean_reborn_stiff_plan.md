@@ -461,3 +461,461 @@ statements.
 
 Exit criterion: the area documented and benchmarked; no `sorry` outside `Proof: hard` Theory
 theorems; layout check passes.
+
+## Algorithm text: Newton–Krylov
+
+Newton–Krylov for `F x = 0`, in place, from `x0` (Brown–Saad inexact Newton with a
+line search; Eisenstat–Walker, *Choosing the forcing terms in an inexact Newton method*, SIAM J.
+Sci. Comput. 17 (1996) — the formulas below are from memory and unchecked against the paper).
+`F x dst` returns `F x` written into the buffer `dst`, `jvp x v dst` returns `J(x) v` written
+into `dst`, and the preconditioner `M r z` returns `M r` written into `z`, as for `gmresInPlace`;
+the solver owns all buffers and allocates them once. `‖·‖` is `rnorm` of `X`, `ε` is
+`machinePrec`, and `thr = max cfg.ftol (cfg.rtol * ‖F x0‖)`.
+
+**Assumption on `X`.** The method assumes `rnorm v = √⟪v, v⟫` on `X`, i.e. `LawfulRNormInner ℝ X` (at
+`ℝ`; at `Float` the analogue): GMRES stops in `√⟪v, v⟫`, the line search and the outer tests use
+`rnorm`, and with a different `RNorm` they mix two norms.
+
+**Iteration.** Start with `x₀`, `F₀ = F x₀`, `η₀ = cfg.eta0`. At the iterate `xₖ` with
+`rₖ = ‖Fₖ‖`, `Fₖ = F xₖ`:
+1. *Stopping.* `rₖ ≤ thr` gives `converged` (also for `k = 0`, with `0` iterations);
+   `k = cfg.maxIter` gives `maxIter`.
+2. *Inner solve.* `s` solves `J(xₖ) s = -Fₖ` by `LinearAlgebra.gmresInPlace` (with `K := R`) with
+   the operator `v ↦ J(xₖ) v`, right-hand side `-Fₖ`, initial guess `0`, right preconditioner `M`,
+   restart `cfg.restart`, `atol = 0`, `rtol = ηₖ` and `maxIter = cfg.innerMaxIter` (taken as
+   given: Q4): it stops at `‖Fₖ + J(xₖ) s‖ ≤ ηₖ rₖ` (the inexact Newton condition) or at its
+   limit. Its `iterations` go to `innerIterations` and its `matvecs` to `jvps`. The direction is
+   used if `ρ = ‖Fₖ + J(xₖ) s‖ < rₖ` and `‖s‖ > ε (1 + ‖xₖ‖)` (also when GMRES stopped at its limit
+   or with `breakdown`); otherwise the status is `innerSolveFailed` and the result is `xₖ`.
+3. *Line search.* Backtracking on `‖F‖` along `s`: the trial step lengths are
+   `λ_j = 2 ^ (-j)`, `j = 0, 1, …, cfg.maxBacktracks` (each reduction halves `λ`), with
+   `x⁺ = xₖ + λ_j s` (`axpy`) and `F⁺ = F x⁺`. The first `j` with the sufficient-decrease test
+   `‖F⁺‖ ≤ (1 - c λ_j (1 - ηₖ)) rₖ`, `c = cfg.decrease` (Eisenstat–Walker 1994), is accepted; a
+   rejected trial point is a *backtrack*. A non-finite `‖F⁺‖` fails the test. If `j =
+   cfg.maxBacktracks` is rejected the status is `lineSearchFailed` and the result is `xₖ`. Since
+   `η < 1` the test at `λ = 1` is the usual `‖F⁺‖ < rₖ` with room for the inexactness of `s`.
+4. *Update.* `xₖ₊₁ = x⁺`, `Fₖ₊₁ = F⁺`, `rₖ₊₁ = ‖F⁺‖`, `δ = λ_j ‖s‖`, one more iteration. Then
+   the tests in this order: `rₖ₊₁ ≤ thr` → `converged`; `cfg.xtol > 0` and
+   `δ ≤ cfg.xtol (1 + ‖xₖ₊₁‖)` → `converged`; `δ ≤ ε (1 + ‖xₖ₊₁‖)` → `stagnated`.
+5. *Forcing term*, Eisenstat–Walker choice 2:
+   `ηₖ₊₁ = γ (rₖ₊₁ / rₖ) ^ α`, with `γ = cfg.gamma = 0.9` and `α = cfg.alpha = 2`;
+   the safeguard against a too fast drop: if `γ ηₖ ^ α > 1/10` then
+   `ηₖ₊₁ = max ηₖ₊₁ (γ ηₖ ^ α)`; the oversolving safeguard `ηₖ₊₁ = max ηₖ₊₁ (thr / (2 rₖ₊₁))`;
+   and the cap `ηₖ₊₁ = min ηₖ₊₁ cfg.etaMax` (`etaMax < 1`).
+   (`rₖ₊₁ > thr ≥ 0`, so no division by zero.)
+
+**Jacobian-vector product.** With `jvp = some J`, `J x v dst` is used as given. With `jvp = none`
+the product is the directional difference `FinDiff.Derivatives.jvpInPlace` with `forward1`, the
+automatic step `√ε (1 + ‖xₖ‖) / ‖v‖` (the `rnorm` of `X`) and the stored `Fₖ` as `fx`:
+`J(xₖ) v ≈ (F (xₖ + h v) - Fₖ) / h`, one evaluation of `F` per product. These evaluations are not
+in `evals`, they are the `jvps` (and `jvpInPlace` returns `0` for `v = 0` without evaluating `F`).
+
+**Counts and result.** `Result.x` is the last accepted iterate, `fx = F x`, `residualNorm = ‖F x‖`,
+`iterations` the accepted steps, `evals` the evaluations of `F` outside the JVP (`1` at `x0` and
+one per trial point), `jvps`, `innerIterations` and `backtracks` as above. Every zero or
+size test is relative to the working precision (`≤ ε · scale`, which is an exact zero test at
+`ℝ`, where `ε = 0`), and the stopping tolerances are the user's. The solver never panics: all
+failures are statuses.
+
+**Buffers.** `x`, `Fₖ`, `s`, `x⁺` and `F⁺`, the three buffers of the finite-difference product
+(shifted point, `F x`, output) and those of `gmresInPlace` (the basis of `restart + 1` vectors, the
+Hessenberg matrix and the work vectors), allocated once, each filled by `CopyInto.copyInto`; memory
+`O(restart · n)`. Cost per iteration: at most `innerMaxIter` JVPs and `maxBacktracks + 1`
+evaluations of `F`, and `O(restart · n)` per GMRES step.
+
+
+## Algorithm text: implicit ODE solvers
+
+The implementer text that used to be in the public docstrings of the implicit ODE solvers, verbatim.
+
+### Module text of `ODE/Implicit.lean`
+
+#### ODE: implicit methods
+
+Problems `M x' = f t x`, `x t0 = x0` on a general state `X` (`[AddGroupOps X] [SMul R X]
+[Axpy R X]`, and `[CopyInto X]` for the in-place and final-state solvers), with a constant linear
+mass operator `M : X → X` (assumed invertible: the identity, an SPD FEM mass matrix or a lumped
+diagonal one), solved by the implicit methods `ImplicitMethod` with a stage-solver oracle
+`StageSolver R X σ` (types in `SciLean.ODE.Types`). The adaptive solvers and `stepImplicit`
+take the error norm as their trailing argument `errNorm : ErrorNorm R X` (`ODE/ErrorNorm.lean`). `M` lives only in the oracle (`StageSolver.applyMass`): the solvers
+have no mass argument, and a plain `x' = f t x` call has no mass anywhere.
+
+* `ImplicitMethod.order`, `stages`, `tableau?`, `hasEmbedded`, `usesRannacher`, `isBDF`: the
+  method data; the coefficients are in `ODE/Internal/Impl/ImplicitTableau.lean`.
+* `stepImplicit`: one step (the BDF1 step for `bdf`), with simplified Newton for the stages;
+  `stepBDF2`: one variable-step BDF2 step.
+* `solveImplicit`, `solveImplicitFixed`: adaptive and fixed-step solvers storing `ts`, `xs`.
+* `solveImplicitFinal`, `solveImplicitFixedFinal`: final state only (memory `O(state)`), defined
+  from `solveImplicitFinalInPlace`, `solveImplicitFixedFinalInPlace` (in-place `f`).
+* `StageSolver.dense`, `StageSolver.krylov` (in `ODE/ImplicitAdapters.lean`): the oracle adapters
+  (LU of `M - hγ J` on flat storage; GMRES on `v ↦ M v - hγ J v`), both taking the mass operator
+  (default: the identity).
+
+The oracle is a separate argument of the solvers, never a field of `ImplicitConfig`, which stays
+plain data (it carries literals and must not be specialized). The bodies delegate to
+`ODE/Internal/Impl` (`sorry` in this skeleton); there, every definition that takes the oracle
+must be `@[specialize oracle]` (the stiff plan's Phase 2; `design.md`, *Closures in structure
+arguments*), so that
+the oracle's closures are called directly and unboxed at a call site with a known oracle.
+
+#### Algorithms of the solvers
+
+**Steps.** A step from `(t, x)` with step `h` is `stepImplicit` (stages, simplified Newton, its
+tests and counts), except for the oracle calls, which follow the reuse rules below, and `η`,
+which is carried from step to step (`1` at the start). For `bdf`, see *BDF*.
+
+**Oracle reuse.** `jacobian` is called at `(t, x)` at the start of a step unless the Jacobian is
+kept: after an accepted step whose Newton rate `Θ` (the largest last `Θₖ` over its stages, `0`
+for a stage that stopped at `k = 0`) is `≤ cfg.jacobianRate`, the next step keeps it; a retry
+after an error-test rejection keeps it if it was evaluated at this `(t, x)`. `factor st hγ` is
+called only when `hγ` differs from the last `factor`'s (exact comparison of the computed values)
+or the Jacobian changed since; with `cfg.keepStep` a proposed step ratio in `[1, keepStep]` keeps
+`h`, so a step with a kept Jacobian needs no `factor`.
+
+**Newton or oracle failure** (adaptive): the attempt is rejected, `newtonFailures` counted, `h`
+divided by `4`, and the Jacobian re-evaluated at `(t, x)` if the failed attempt used a kept one;
+`|h| < cfg.minStep` stops with `stepTooSmall`; `cfg.maxNewtonFailures` consecutive failures stop
+with `newtonFailed` (`oracleFailed` if the last was the oracle's `breakdown`).
+
+**Error estimate** `e` of an attempt with result `x₁`, by method:
+* `theta`, `backwardEuler`, `crankNicolson`: step doubling. One step of `h` gives `x_F`, two
+  steps of `h/2` give `x_H`, the accepted value; `e = (x_H - x_F) / (2ᵖ - 1)`, `p = method.order`
+  (the error of `x_H`). The three steps share the Jacobian at `(t, x)`, with two `factor` calls.
+* `sdirk2`, `esdirk32`, `esdirk43`, `customDIRK` with `bHat`: the embedded estimate, filtered:
+  `e = W⁻¹ ∑ᵢ (bᵢ - b̂ᵢ) gᵢ` with the `W = M - hγ J` of the last implicit stage (one extra
+  `solve`). This is `W⁻¹ M (x₁ - x̂₁)`, Shampine's filter (Hairer–Wanner IV.8 (8.19)–(8.20);
+  unchecked): it needs no `M⁻¹`, and it damps the stiff components
+  that the raw `x₁ - x̂₁` overestimates (`sdirk2`'s `b̂` is not L-stable). Recommended over the
+  raw estimate, which needs `M⁻¹`. A `customDIRK` without `bHat` uses step doubling.
+* `bdf`: the predictor–corrector difference times the variable-step constant (*BDF*).
+The error norm is the argument `errNorm : ErrorNorm R X` (default `ErrorNorm.Default.norm`:
+`wrms`, for a state with flat storage only; other states pass e.g. `ErrorNorm.normwise`), with the tolerances `cfg.rtol`,
+`cfg.atol`: `err = errNorm.eval cfg.rtol cfg.atol x x₁ e`, as `errorNorm` of the explicit solvers.
+An attempt is accepted iff `err ≤ 1`.
+
+**Step size.** The explicit solver's elementary controller (`ODE.solve`, not PI; a PI controller
+is a review question): `h_new = h · min(clamp(0.9 · err^(-1/q), 0.2, 10), cfg.maxStepRatio)`,
+the factor `10` (before the cap) for `err = 0` and at most `1` after a rejection; then a factor in
+`[1, keepStep]` becomes `1`, `|h_new|` is capped by `cfg.maxStep` if positive, and a step that
+would pass `t1` ends exactly at `t1`. `q = p` with an embedded estimate, `p + 1` with step
+doubling, and `k + 1` for BDFk.
+
+**Initial step.** `cfg.initStep`, or for `0` the heuristic of `ODE.solve` (SciPy's
+`select_initial_step`, with `q`) applied to `f t0 x0` as the derivative, in the error norm `errNorm`
+(two extra evaluations of `f`). The choice is `f t0 x0`, not `M⁻¹ f t0 x0`: it is exact for
+`M = 1`; for another `M` it is off by the scale of `M`, which the first error tests correct by
+rejections, and it needs no oracle call (owner's decision 2026-10-19; `M⁻¹ f` through the oracle
+at `hγ = 0` is valid for invertible `M` and stays the alternative).
+
+**Rannacher startup** (`theta`, `backwardEuler`, `crankNicolson`; `m = cfg.rannacherSteps`).
+Fixed step: each of the first `min m steps` steps of size `h` is replaced by two backward Euler
+steps of size `h/2`, so the grid `t0 + n h` is kept and the half-step points are not stored.
+Adaptive: each of the first `m` accepted steps is two backward Euler steps of `h/2` with the
+step-doubling estimate of backward Euler (`p = 1`, `q = 2`).
+
+**BDF** (`bdf k`, order `min (max k 1) 2`). With `hₙ = tₙ₊₁ - tₙ` and `ω = hₙ / hₙ₋₁`, the
+variable-step BDF2 is `M ((1 + 2ω)/(1 + ω) xₙ₊₁ - (1 + ω) xₙ + ω²/(1 + ω) xₙ₋₁) = hₙ f tₙ₊₁ xₙ₊₁`
+(Hairer–Wanner III.5; unchecked), i.e. one stage `M z = γ hₙ f tₙ₊₁ (xₙ + z) + ω²/(1 + 2ω) ·
+M (xₙ - xₙ₋₁)` for `z = xₙ₊₁ - xₙ`, `γ = (1 + ω)/(1 + 2ω)`, solved by the Newton iteration of
+`stepImplicit` from the predictor (`stepBDF2`). Startup: BDF1 steps (`stepImplicit`, from
+`z⁰ = 0`) for the first step, estimated by step doubling (no history), and the second, estimated
+with the linear predictor `xᵖ = xₙ + ω (xₙ - xₙ₋₁)`, `e = -ω (xₙ₊₁ - xᵖ)`; then BDF2 with the
+quadratic predictor through `xₙ₋₂, xₙ₋₁, xₙ` and `e = -A hₙ³ / (Π - A hₙ³) · (xₙ₊₁ - xᵖ)`,
+`A = (1 + ω)² / (ω (1 + 2ω))`,
+`Π = hₙ (hₙ + hₙ₋₁) (hₙ + hₙ₋₁ + hₙ₋₂)` (`-2/7` at constant steps: the leading local errors of
+corrector and predictor, by Milne's device). The ratio is limited by `ω ≤ ωmax = cfg.maxStepRatio`,
+which must be `< 1 + √2` for zero stability (Grigorieff); a rejection or Newton failure keeps the
+history and only changes `hₙ`.
+
+**Statuses and counts.** `success` at `t1` (also for `t0 = t1`, with no step); `maxSteps` after
+`cfg.maxSteps` attempts (accepted, rejected and failed in Newton); `stepTooSmall`, `newtonFailed`,
+`oracleFailed` as above. `steps` the accepted steps, `rejected` the error-test rejections,
+`newtonFailures` the failed attempts; `newtonIters`, `jacobians`, `factorizations`, `solves`
+(Newton, filter and `M⁻¹` solves) and `evals` (as in `stepImplicit`, plus the initial step's)
+over all attempts and the step-doubling substeps.
+
+### `stepImplicit`
+
+One step of `method` from `(t, x)` with step `h` for `M x' = f t x`, with the oracle `oracle`
+(started from `oracle.init`) and the Newton options of `cfg`; for `bdf` it is the BDF1 step,
+backward Euler (the variable-step BDF2 step needs the history, kept by the solvers). Returns
+`(res, η)`: `res` is the step as an `ImplicitFinalResult` (`t + h` and `x₁`, status `success`,
+`steps = 1`; on failure `t` and `x` unchanged, status `newtonFailed` or `oracleFailed`,
+`steps = 0`, `newtonFailures = 1`; `rejected = 0`: there is no error test here), and `η` the last
+Newton rate estimate, to pass as `eta` to the next step (`eta = 1` for a first step).
+
+`M` is applied only through `oracle.applyMass`: in the Newton residual, in the recovery of the
+`gᵢ` and in the error filter. The oracle is an argument, not a field of `cfg`; the stiff plan's Phase 2 marks the
+Impl definition `@[specialize oracle]`. The error norm `errNorm` is used in the Newton iteration
+only (below); there is no error test in a single step.
+
+**Stages** (tableau `(a, b, c)` of `method.tableau?`), with `gⱼ = h f (t + cⱼ h) (x + zⱼ)`, the
+Z-form `M zᵢ = ∑ⱼ≤ᵢ aᵢⱼ gⱼ` (Hairer–Wanner IV.8 (8.2a); unchecked), for `i = 0, …, s - 1`:
+* `aᵢᵢ = 0` (only `i = 0`, the explicit first stage of an ESDIRK): `z₀ = 0`, `g₀ = h f t x`;
+* `aᵢᵢ ≠ 0`: `zᵢ` by simplified Newton (below), then `gᵢ = (M zᵢ - ∑ⱼ<ᵢ aᵢⱼ gⱼ) / aᵢᵢ` from the
+  stage equation, by one application of `M` (`oracle.applyMass`) and without evaluating `f` at the converged stage
+  (an evaluation would amplify the Newton error by `‖h J‖`; Hairer–Wanner IV.8, unchecked).
+
+**Update.** A stiffly accurate tableau (`b` equal to the last row of `a`) gives
+`x₁ = x + zₛ₋₁`. Otherwise, if every `aᵢᵢ ≠ 0`, `x₁ = x + ∑ᵢ dᵢ zᵢ` with `dᵀ = bᵀ a⁻¹`
+(Hairer–Wanner IV.8 (8.2b); unchecked), which needs no solve with `M`. A tableau that is neither
+(an ESDIRK that is not stiffly accurate, only possible for `customDIRK`) needs
+`x₁ = x + ∑ᵢ bᵢ M⁻¹ gᵢ`: the step applies `M⁻¹` by the oracle at `hγ = 0` (`factor st 0`, then
+one `solve` per `gᵢ`), which is valid since `M` is invertible (a `breakdown` of the oracle ends
+in `oracleFailed`).
+
+**Oracle calls.** `jacobian st t x` once, at the start of the step. `factor st (h aᵢᵢ)` at the
+first implicit stage and again at a stage whose `aᵢᵢ` differs from the previous implicit stage's
+(once per step for SDIRK, ESDIRK and the θ family); a `breakdown` ends the step with
+`oracleFailed`. Every `solve` gets the tolerance `cfg.linearRtol` (relative, as in
+`StageSolver`) and a solver-owned buffer.
+
+**Simplified Newton for stage `i`** (Hairer–Wanner IV.8; equation numbers unchecked). With the
+residual `ρ(z) = ∑ⱼ<ᵢ aᵢⱼ gⱼ + aᵢᵢ h f (t + cᵢ h) (x + z) - M z` and the frozen
+`W = M - h aᵢᵢ J`, iteration `k = 0, 1, …` solves `W Δₖ = ρ(zₖ)` by `solve` and sets
+`zₖ₊₁ = zₖ + Δₖ`: one evaluation of `f`, one application of `M` (`oracle.applyMass`) and one `solve` per iteration. A
+`solve` with `maxIter` still gives `Δₖ`; with `breakdown` the step ends with `oracleFailed`.
+* Start: `z⁰ = (cᵢ / cⱼ) zⱼ` for the last earlier stage `j` with `cⱼ ≠ 0` (extrapolation linear
+  in `c` through `z = 0` at `c = 0`), else `z⁰ = 0`.
+* Norm: `‖v‖ := errNorm.eval cfg.rtol cfg.atol x x v`, with the scale of the state at the start of
+  the step (`atol + rtol |xₗ|` for `wrms`; the scale must be positive, which is the caller's, e.g.
+  `atol > 0`).
+* Rate: for `k ≥ 1`, `Θₖ = ‖Δₖ‖ / ‖Δₖ₋₁‖` and `ηₖ = Θₖ / (1 - Θₖ)`; for `k = 0`,
+  `η₀ = max(η', machinePrec) ^ 0.8`, where `η'` is the last `η` of the previous implicit stage, or
+  `eta` for the first one (`radau5`'s `faccon`).
+* Tests after iteration `k`, in this order:
+  1. `‖Δₖ‖ ≤ machinePrec · ‖x + zₖ₊₁‖` (the increment is at the rounding level of the stage
+     value): converged, `zᵢ = zₖ₊₁`;
+  2. `k ≥ 1` and `Θₖ ≥ 1`: diverged, failure;
+  3. `ηₖ ‖Δₖ‖ ≤ cfg.kappa`: converged, `zᵢ = zₖ₊₁`;
+  4. `k ≥ 1` and `Θₖ ^ (kmax - 1 - k) / (1 - Θₖ) · ‖Δₖ‖ > cfg.kappa`: too slow, failure.
+     After iteration `k` there are `kmax - 1 - k` iterations left, which shrink the increment
+     to about `Θₖ ^ (kmax - 1 - k) · ‖Δₖ‖`; divided by `1 - Θₖ` it still exceeds `κ`. This is
+     `radau5`'s `faccon · θ^(nit-1-newt) · dyno ≥ fnewt` with its 1-based `newt = k + 1`.
+     `k` is 0-based here, so the exponent is one less than in the 1-based
+     `Θₖ ^ (kmax - k)` of Hairer–Wanner IV.8 (unchecked);
+  5. `k + 1 = cfg.kmax`: failure.
+  Every failure ends the step with `newtonFailed`.
+* Zero tests: test 1 is the `machinePrec · scale` test (at `ℝ`, `Δₖ = 0`). `Θₖ` divides by
+  `‖Δₖ₋₁‖ > 0`, since test 1 or 3 would have stopped at `k - 1` (`kappa > 0`), and `ηₖ` by
+  `1 - Θₖ > 0` after test 2. The tests `aᵢᵢ = 0`, `cⱼ = 0`, equal diagonal entries and stiff
+  accuracy are exact on the tableau data, by design.
+
+**Counts.** `newtonIters` the iterations of all stages; `jacobians = 1`; `factorizations` the
+`factor` calls; `solves` the `solve` calls; `evals` the evaluations of `f` (one per Newton
+iteration, plus `g₀` of an explicit first stage). Applications of `M` are not counted.
+
+### `stepBDF2`
+
+One variable-step BDF2 step (*Algorithms*, BDF) from `x` at `t` with step `h`, ratio
+`ω = h / hₙ₋₁` and previous value `xp` at `t - h / ω`: the stage
+`M z = γ h f (t + h) (x + z) + ω²/(1 + 2ω) M (x - xp)`, `γ = (1 + ω)/(1 + 2ω)`, `M` applied only
+through `oracle.applyMass` (as in `stepImplicit`), by the simplified
+Newton iteration of `stepImplicit` (its norm, rates, tests, failures and counts) started from the
+predictor, `z⁰ = xpred - x`; `jacobian st t x` once and `factor st (h γ)` once. Returns
+`(res, η)` as `stepImplicit`, with `res.x = x + z` on success.
+
+### `solveImplicitFinalInPlace`
+
+Adaptive final-state solve of `M x' = f t x`, `x t0 = x0` from `t0` to `t1` (`t1 < t0`
+integrates backwards), in place: `f t x dst` returns `f t x` written into the solver-owned buffer
+`dst` (`CopyInto.copyInto`). `M` is applied only through `oracle.applyMass`, in the Newton residual, in the recovery of
+the `gᵢ` and in the error filter. The buffers (the state, from the consumed `x0`; per stage `zᵢ` and
+`gᵢ`; the Newton residual and increment; the error estimate; the BDF history or the step-doubling
+results) are allocated once: memory `O(s · n)` plus the oracle's state, whatever the number of
+steps. Steps, error estimates (step doubling for `theta`, `backwardEuler`, `crankNicolson`; the
+filtered embedded estimate for `sdirk2`, `esdirk32`, `esdirk43`, `customDIRK` with `bHat`; the
+predictor–corrector difference for `bdf`), step-size control, initial step, Rannacher startup,
+Newton failures, Jacobian reuse, statuses and counts: module docstring, *Algorithms*, with the
+error test, the Newton norm and the initial step in the error norm `errNorm`. The oracle is an
+argument; the Impl definition is `@[specialize oracle]` (the stiff plan's Phase 2).
+
+### `solveImplicitFixedFinalInPlace`
+
+`steps` equal steps of `h = (t1 - t0) / steps` in place, buffers as in
+`solveImplicitFinalInPlace`; no error estimate, so no error test, but the Newton norm is
+`errNorm`. Each step is `stepImplicit` with the oracle reuse
+rules (*Algorithms*), `bdf` is BDF1 for the first step and BDF2 with `ω = 1` after (if
+`maxOrder ≥ 2`), and Rannacher startup keeps the grid. A Newton or oracle failure, after one retry
+with a fresh Jacobian if it was reused, stops at the last node with `newtonFailed` or
+`oracleFailed`; otherwise the status is `success`. `steps = 0` returns `x0` at `t0`.
+
+### `solveImplicit`
+
+Adaptive solve storing the accepted points: the same steps, status and counts as
+`solveImplicitFinal`, with `ts` (`t0` first, `t1` last on success) and `xs` the states there.
+There is no dense output in this plan (`x' = M⁻¹ f t x` would need an oracle solve per
+evaluation).
+
+### `solveImplicitFixed`
+
+Fixed-step solve storing every grid node `tₙ = t0 + n h` in `ts` and `xs` (not the Rannacher
+half-step points): the same steps as `solveImplicitFixedFinal`; no dense output.
+
+### Module text of `ODE/ImplicitAdapters.lean`
+
+#### ODE: stage-solver adapters
+
+The two oracles `StageSolver` (types in `SciLean.ODE.Types`) for the implicit solvers of
+`SciLean.ODE.Implicit`, on a general state `X`:
+
+* `StageSolver.dense`: LU of `W = M - hγ J` on the flat components of the state, for any `X` with
+  flat storage `[HasFlatRepr X Rs n]`.
+* `StageSolver.krylov`: matrix-free GMRES on `v ↦ M v - hγ J v`, for any `X` with the binders of
+  GMRES (`[Inner R X]`), with the iteration limit `maxIter` explicit.
+
+Both take the mass operator `mass` (default: the identity), which is also the oracle's
+`applyMass`, so that `M` has one source of truth. The bodies are `sorry`: they are the stiff
+plan's Phases 2+.
+
+**The choice of `.dense` on flat storage.** A dense matrix needs an indexing of the components,
+and `HasFlatRepr` is exactly that (the same hypothesis as `ErrorNorm.wrms` and the finite-difference
+Jacobians); it covers product states (a coupled position/velocity system with a Jacobian) and
+`R^[I, J]`. `Complex64^[I]` has no `HasFlatRepr` and a complex LU is out of scope, so it needs
+`.krylov`. The Jacobian is typed by the flat length `n`: `HasFlatRepr` of `R^[I]` has `n = nI`, of
+`R^[I, J]` `nI * nJ` and of a product `nI + nJ`, so at a generic `I` it is `R^[nI, nI]`.
+
+### `StageSolver.dense`
+
+The **dense** stage solver, on any state with flat storage `[HasFlatRepr X Rs n]` (module
+docstring: the Jacobian is typed by the flat length, `nI` at `R^[I]`). `jac t x` is the Jacobian `∂f/∂x (t, x)` in the flat components, `R^[n, n]`; `mass v dst`
+writes `M v` into `dst` (in place, default: the identity), which is also the oracle's `applyMass`,
+so `M` has one source of truth. The dense `M` is assembled by applying `mass` to the unit vectors
+(`HasFlatRepr.fromVector`) once, at the first `factor`. State: the last Jacobian, the assembled `M`
+and the factorization of the last `factor`. `jacobian st t x` stores `jac t x` and drops the
+factorization. `factor st hγ` assembles `W = M - hγ J` and factors it once by
+`LinearAlgebra.LU.factor` on `Fin n`: `converged` with the factorization stored, or `breakdown` when
+`LU.factor` returns `none`, a tiny pivot (exactly singular `W` at `ℝ`,
+`|pivot| ≤ machinePrec · ‖W‖` at `Float`). `solve st r tol dst` is
+`LinearAlgebra.LU.solve` on the stored factorization, between the flat vector
+`HasFlatRepr.toVector r` and the result written back into `dst`, status `converged`; `tol` is
+ignored (the solve is direct); without a factorization it returns `dst` unchanged with `breakdown`.
+The factorization is reused by every stage and Newton iteration until the next `jacobian` or
+`factor`.
+
+### `StageSolver.krylov`
+
+The **Krylov** (matrix-free) stage solver, in place, on any `X` with the binders of GMRES
+(`[Inner R X]`: the Krylov scalar is the real `R`). `jvp t x v dst` writes `J(t, x) v` into `dst`,
+`mass v dst` writes `M v` (default: the identity; it is also the oracle's `applyMass`), and the
+right preconditioner `prec t x hγ r z` writes `P r ≈ W⁻¹ r` into `z` (default: none). State: the
+frozen point `(t, x)` (a copy of `x`, by `CopyInto.copyInto`) and the last `hγ`; `jacobian st t x`
+records the point, `factor st hγ` records `hγ` and returns `converged` (nothing is factored; a
+preconditioner that factors would do so here). `solve st r tol dst` is
+`LinearAlgebra.gmresInPlace` with right preconditioning for `W δ = r`, `W v = M v - hγ J(t, x) v`
+(one scratch vector), zero initial guess, `restart`, the iteration limit `maxIter` (explicit: the
+dimension of `X` is not known here, so there is no default; at `R^[I]` `10 * nI` is customary) and
+the **tolerance mapping** `rtol := tol`, `atol := 0`: GMRES stops at `‖r - W δ‖ ≤ tol ‖r‖` in the
+Hilbert norm `√⟪v, v⟫` of `Inner R X`, which is the contract of `StageSolver.solve` when it agrees
+with `rnorm`: the method assumes `rnorm v = √⟪v, v⟫` on `X`, i.e. `LawfulRNormInner ℝ X` (at `ℝ`; at
+`Float` the analogue), which holds at `R^[I]`, products and `Complex64^[I]` over `Float`. No `RNorm`
+binder is needed here, but with a different `RNorm` on `X` the solver's `tol` is measured in another
+norm than the solver's own error tests. The forcing is therefore the solver's
+`tol ≤ cfg.linearRtol`; an Eisenstat–Walker choice per Newton iteration would be a smaller `tol`
+passed by the solver. GMRES's status (`converged`, `maxIter`, `breakdown`) is returned as is.
+
+### `ImplicitTableau` (`ODE/Types.lean`)
+
+A diagonally implicit Runge–Kutta tableau with `s` stages, as data (like `Tableau`). With
+`kᵢ = f (t + cᵢ h) (x + zᵢ)`, the stages in the mass-matrix Z-form are `M zᵢ = h ∑ⱼ≤ᵢ aᵢⱼ kⱼ`
+(Hairer–Wanner IV.8; unchecked), solved for `i = 0, …, s - 1`: a nonlinear system with matrix
+`M - h aᵢᵢ J` if `aᵢᵢ ≠ 0`; only the first stage may have `a₀₀ = 0` (explicit, `z₀ = 0`). The
+diagonal is read from `a` (no `γ` field, which would duplicate it): SDIRK has `aᵢᵢ = γ`, ESDIRK
+`a₀₀ = 0` and `aᵢᵢ = γ` after; for a general DIRK the solver refactors `W` whenever `aᵢᵢ` changes.
+A **stiffly accurate** tableau (`bᵢ = aₛ₋₁,ᵢ`) has the step `x₁ = x + zₛ₋₁`, with no solve with
+`M`; any other tableau needs an invertible `a`, and `x₁ = x + ∑ᵢ dᵢ zᵢ` with `dᵀ = bᵀ a⁻¹`. The
+evaluation of the embedded estimate `h ∑ᵢ (bᵢ - b̂ᵢ) M⁻¹ kᵢ` is fixed in `solveImplicit`.
+
+### `ImplicitMethod` (`ODE/Types.lean`)
+
+Implicit methods for `solveImplicit` and `solveImplicitFixed`. "Stages" counts the nonlinear
+systems per step. The family is open for variable-order BDF and Radau IIA (a later plan).
+
+### `StageSolver` (`ODE/Types.lean`)
+
+The **stage-solver oracle**: a linear solver for `W = M - hγ J` with `J ≈ ∂f/∂x (t, x)` frozen
+at a point `(t, x)`, threading a state `σ` (Jacobian, factorization, preconditioner). The mass
+operator `M` (linear and invertible) and the Jacobian (or JVP) of `f` are part of the oracle, so
+`M` has one source of truth: the solver applies `M` only through `applyMass`. The preparation is split in two
+so that work is reused (Hairer–Wanner IV.8): `jacobian` at most once per step, kept across steps
+while Newton converges fast (`ImplicitConfig.jacobianRate`); `factor` once per step (per
+distinct `aᵢᵢ` of a general DIRK) and when `h` changes, so a dense adapter does one LU per
+`(hγ, t, x)`, reused across stages and Newton iterations; `solve` once per Newton iteration.
+
+**Ownership.** The state is used linearly: `jacobian` and `factor` consume the state they get
+(the solver keeps no other reference), so the oracle may update it in place; `init` is the state
+before the first call. `x` and `r` are borrowed (copy `x` to keep it). `dst` is a solver-owned
+buffer whose entries on entry are not read (the initial guess is `0`); `solve` writes `δ` into it
+and returns it, as does `applyMass`. `solve` and `applyMass` only read the state.
+
+**Tolerance.** `solve st r tol dst` returns `δ` with `rnorm (r - W δ) ≤ tol * rnorm r`, a relative
+residual in the norm of `X` (a forcing term, as `rtol` of `gmres`; the Krylov adapter measures
+`√⟪v, v⟫`, which is the same at `R^[I]`, products and `Complex64^[I]`); a direct solver may ignore
+`tol`. The solver passes `tol ≤ ImplicitConfig.linearRtol`.
+
+**Status** (`LinearAlgebra.Status`): `converged` when the bound holds; `maxIter` when an
+iterative oracle stopped early (`δ` is still used; the Newton rate test catches poor
+corrections); `breakdown` when `W` is singular (`factor`) or the solve failed: a Newton failure,
+the step is retried with a smaller `h`.
+
+### `ImplicitConfig` (`ODE/Types.lean`)
+
+Tolerances, step bounds, Newton limits and options of the implicit solvers. A step is
+accepted when the error norm (`ErrorNorm`, argument `errNorm` of the solvers) is `≤ 1`.
+
+### `ImplicitMethod.theta`
+
+The θ-method `M (x₁ - x₀) = h (θ f t₁ x₁ + (1 - θ) f t₀ x₀)`, `θ ∈ (0, 1]`: one implicit
+  stage (an ESDIRK with explicit first stage, stiffly accurate); order 1, 2 at `θ = ½`; A-stable
+  for `θ ≥ ½`, `R(∞) = -(1 - θ)/θ`, L-stable only at `θ = 1`; error estimate by step doubling.
+
+### `ImplicitMethod.crankNicolson`
+
+Crank–Nicolson, `theta ½`: order 2, one implicit stage, stiffly accurate, A-stable but not
+  L-stable (`|R(∞)| = 1`; see `rannacherSteps`); error estimate by step doubling.
+
+### `ImplicitMethod.esdirk32`
+
+Kennedy–Carpenter ESDIRK3(2)4L[2]SA (NASA/TM–2016–219173; unchecked): order 3, four stages
+  (an explicit first stage and three implicit ones with `γ ≈ 0.4358665215`), stage order 2,
+  stiffly accurate, L-stable; embedded order 2.
+
+### `ImplicitMethod.esdirk43`
+
+Kennedy–Carpenter ESDIRK4(3)6L[2]SA (unchecked): order 4, six stages (explicit first, five
+  implicit with `γ = 1/4`), stage order 2, stiffly accurate, L-stable; embedded order 3.
+
+### `ImplicitMethod.bdf`
+
+Variable-step BDF of order at most `maxOrder`: BDF1 for the first step, then the
+  variable-coefficient BDF2 if `maxOrder ≥ 2`. Multistep, one implicit stage per step; stiff
+  accuracy does not apply, but the new value solves the corrector equation; L-stable (`R(∞) = 0`). Error estimate from the difference of
+  the corrector and the extrapolation predictor; step ratios below `1 + √2` (`maxStepRatio`).
+  Orders 1–2 for now: `0` acts as `1`, values above `2` as `2` (until BDF3–5 are added).
+
+### `ImplicitMethod.customDIRK`
+
+A user-supplied tableau with `s` stages and the given order; the embedded solution, if
+  any, has order `order - 1`. Stiffness properties are the tableau's; it must be stiffly
+  accurate or have an invertible `a`; a tableau that is neither applies `M⁻¹` through the oracle
+  at `hγ = 0`, which is valid since `M` is invertible.
+
+### `ImplicitConfig.kappa`
+
+The `κ` of the Newton stopping test `Θ/(1 - Θ) ‖Δₖ‖ ≤ κ`, in the error norm, with the rate
+  `Θ = ‖Δₖ‖/‖Δₖ₋₁‖` (Hairer–Wanner IV.8 recommend `κ` between `10⁻²` and `10⁻¹`).
+
+### `ImplicitConfig.jacobianRate`
+
+Keep the Jacobian for the next step after an accepted step whose Newton rate was
+  `Θ ≤ jacobianRate` (as `radau5`); a negative value evaluates it at every step.
+
+### `ImplicitConfig.keepStep`
+
+When the proposed step ratio `h_new / h` lies in `[1, keepStep]`, keep `h`, so that the
+  factorization can be reused (`radau5`'s `1.2`); `1` disables this.
+
+### `ImplicitConfig.maxStepRatio`
+
+Largest step ratio `h_new / h`. BDF2 is zero stable only for ratios `< 1 + √2`
+  (Grigorieff), so with `bdf` this must stay below `1 + √2`; the solver does not clip it.

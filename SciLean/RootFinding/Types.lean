@@ -3,12 +3,11 @@ module
 public import SciLean.Basic
 
 /-!
-# Root finding: configuration and results
+# Root finding: options and results
 
-The option and result types shared by the root finders of `SciLean.RootFinding`, its
-`Impl` and its `Spec`: `Config`, `Status`, `Result`; and, in the namespace `NewtonKrylov`, those of
-the matrix-free Newton–Krylov solver: `NewtonKrylov.Config`, `NewtonKrylov.Status`,
-`NewtonKrylov.Result`.
+The options of the root finders (`Roots.Config`) and what they return (`Roots.Result`,
+`Roots.Status`). The namespace `NewtonKrylov` has the same three types for
+`SciLean.Roots.newtonKrylov`.
 -/
 
 @[expose] public section
@@ -17,144 +16,181 @@ namespace SciLean.Roots
 
 open NumLean
 
-/-- Stopping tolerances and the iteration limit. The step/bracket test is
-`|Δx| ≤ xtol + rtol * |x|`; the residual test `|f x| ≤ ftol` is used by the open methods and by
-`newtonSystem` (with the Euclidean norm) and is ignored by the bracketing methods, so that their
-bracket guarantee holds unconditionally. -/
+/-- When a root finder stops. Used by `SciLean.Roots.findZero`, `SciLean.Roots.brent`,
+`SciLean.Roots.bisection`, `SciLean.Roots.secant`, `SciLean.Roots.newton` and
+`SciLean.Roots.newtonSystem`. There are two tests, measured with the absolute value, or the
+Euclidean norm for `SciLean.Roots.newtonSystem`:
+
+* **Size test:** the bracket, or for the methods with starting points the last step, is no larger
+  than `xtol` plus `rtol` times the size of the point.
+* **Residual test:** the function value at the point is no larger than `ftol`. Only the methods
+  with starting points use it. The bracketing methods ignore it, so that a converged result comes
+  with a small bracket, or for `SciLean.Roots.brent` with a value that is exactly zero.
+
+The default `xtol = 0` makes the size test purely relative, and that test does not pass at a root
+at `0`. A run converging there ends with `Roots.Status.maxIter`, unless it lands exactly on zero
+and stops on that, which `SciLean.Roots.bisection` does not do. If a root may be at or very near
+`0`, set `xtol`, or for the methods with starting points `ftol`.
+
+With `xtol = 0` and `rtol = 0` the methods with starting points switch the size test off.
+`SciLean.Roots.bisection` then normally runs until `Roots.Status.maxIter`, and
+`SciLean.Roots.brent` runs until it lands on an exact zero, which is common at `Float`, or until
+`Roots.Status.maxIter`. -/
 structure Config (R : Type) {Rs : Type} [RealModelOps R Rs] where
-  /-- Absolute tolerance on the root. -/
+  /-- The absolute part of the size test. -/
   xtol : R := 0
-  /-- Relative tolerance on the root. -/
+  /-- The relative part of the size test, a multiple of the size of the point. -/
   rtol : R := 1e-12
-  /-- Residual tolerance for the open methods and for systems. -/
+  /-- The bound of the residual test. The default `0` passes only on an exact zero. The bracketing
+  methods ignore it. -/
   ftol : R := 0
-  /-- Maximum number of iterations. -/
+  /-- The iteration limit: the most halvings for `SciLean.Roots.bisection`, or the most steps
+  otherwise, before stopping with `Roots.Status.maxIter`. -/
   maxIter : ℕ := 100
 
-/-- Why a root finder stopped. -/
+/-- Why a root finder stopped. Check it before using the point. -/
 inductive Status where
-  /-- The stopping test passed. -/
+  /-- A stopping test passed. For a method with starting points this does not prove a small
+  residual, because the step test may be the one that passed. For a bracketing method it does not
+  prove a root unless the function is continuous and free of `NaN` on the bracket. -/
   | converged
-  /-- `maxIter` iterations without passing the stopping test. -/
+  /-- The iteration limit was reached without passing a stopping test. The method may have diverged,
+  or the tolerance may be out of reach, as with a root at `0` and a purely relative test. -/
   | maxIter
-  /-- The bracket is invalid: `f a * f b > 0`. -/
+  /-- Bracketing methods only: the values at the two ends have the same strict sign, tested as
+  `f a * f b > 0`. The returned point is the first end, unchanged. The test misses a `NaN`, and two
+  values so small that the product underflows to `0`; such a run goes on and can report
+  `Roots.Status.converged` with no root there. -/
   | noBracket
-  /-- A Newton or secant step hit a zero derivative (or a singular Jacobian). -/
+  /-- Methods with starting points only: no step could be computed, because the derivative is zero
+  or too small, the last two values of `SciLean.Roots.secant` coincide, the Jacobian is singular up
+  to rounding, or a value used in the step is `NaN`. -/
   | singular
   deriving Repr, DecidableEq, Inhabited
 
-/-- The result of a root finder: the point, the residual there, why it stopped, and how much
-work it did. `X` is `R` (scalar equations), `R^[I]` (`newtonSystem`) or a general state
-(`newtonKrylov`). -/
+/-- What a root finder returns. Check `status` before using the point. `X` is the type of the
+points: `R` for one variable and `R^[I]` for `SciLean.Roots.newtonSystem`. -/
 structure Result (X : Type) where
-  /-- The computed root (or the last iterate). -/
+  /-- The point found: the root if `status` says so, otherwise the last point the method reached. -/
   x : X
-  /-- `f x`, the residual at `x`. -/
+  /-- The function value at `Roots.Result.x`, the residual. -/
   fx : X
   /-- Why the method stopped. -/
   status : Status
-  /-- Number of iterations taken. -/
+  /-- The number of iterations: halvings for `SciLean.Roots.bisection`, otherwise steps, and for
+  `SciLean.Roots.newtonSystem` accepted steps. -/
   iterations : ℕ
-  /-- Number of evaluations of `f` (and of the derivative, for the methods that use one). -/
+  /-- The number of calls to the function you passed, including rejected trials. A call that returns
+  the value and the derivative or Jacobian together counts once. -/
   evals : ℕ
 
-/-- Whether the method reports success. -/
+/-- Whether `status` is `Roots.Status.converged`. -/
 def Result.converged {X : Type} (r : Result X) : Bool := r.status = .converged
 
 namespace NewtonKrylov
 
-/-- Tolerances and limits of `newtonKrylov` / `newtonKrylovInPlace` (the algorithm is fixed in the
-docstring of `newtonKrylovInPlace`). The residual threshold is
-`thr = max ftol (rtol * ‖F x0‖)`; the defaults are SciPy's `newton_krylov` (`f_tol = 6e-6`,
-`f_rtol` unset). -/
+/-- The tolerances and limits of `SciLean.Roots.newtonKrylov` and
+`SciLean.Roots.newtonKrylovInPlace`, which are not implemented yet. The fields describe what the
+solver will do.
+
+The residual test will pass when `‖F x‖ ≤ max ftol (rtol * ‖F x0‖)`. The default tolerances follow
+SciPy's `newton_krylov` (`f_tol = 6e-6`, `f_rtol` unset).
+
+The forcing-term and line-search formulas below are written from memory and not yet checked against
+Eisenstat and Walker's papers. -/
 structure Config (R : Type) {Rs : Type} [RealModelOps R Rs] where
-  /-- Absolute residual tolerance: stop when `‖F x‖ ≤ ftol`. -/
+  /-- The absolute residual tolerance: stop when `‖F x‖ ≤ ftol`. -/
   ftol : R := 6e-6
-  /-- Residual tolerance relative to the initial residual: stop when `‖F x‖ ≤ rtol * ‖F x0‖`.
-  `0` disables it. -/
+  /-- The tolerance relative to the initial residual: stop when `‖F x‖ ≤ rtol * ‖F x0‖`. `0` turns
+  it off. -/
   rtol : R := 0
-  /-- Step tolerance: stop (`converged`) when an accepted step has
-  `‖x⁺ - x‖ ≤ xtol * (1 + ‖x⁺‖)`. `0` disables it. -/
+  /-- The step tolerance: stop with `NewtonKrylov.Status.converged` when an accepted step moves the
+  point by at most `xtol` times $1 + ‖x'‖$, where $x'$ is the new point. `0` turns it off. -/
   xtol : R := 0
-  /-- Maximum number of Newton iterations (accepted steps). -/
+  /-- The iteration limit: the most accepted Newton steps. -/
   maxIter : ℕ := 50
-  /-- The forcing term `η₀` of the first inner solve, `0 < η₀ < 1`. -/
+  /-- How accurately the first inner solve must solve the Newton equation, between `0` and `1`:
+  it stops when its residual is at most `eta0` times the norm of `F x0`. Smaller means more work per
+  step. This accuracy factor is called the forcing term in the literature. -/
   eta0 : R := 0.1
-  /-- The cap `ηmax < 1` on every forcing term `ηₖ` (Eisenstat–Walker choice 2). -/
+  /-- The cap on the accuracy factor of every later inner solve, below `1`. That factor adapts as
+  the residual falls, as described on `NewtonKrylov.Config.gamma`. -/
   etaMax : R := 0.9
-  /-- The factor `γ` of the choice-2 forcing term `ηₖ₊₁ = γ (‖F xₖ₊₁‖ / ‖F xₖ‖) ^ α`. -/
+  /-- The factor $γ$ of the accuracy factor of the next inner solve, $η' = γ (r' / r)^α$, where
+  $r$ and $r'$ are the residual norms before and after a step (Eisenstat–Walker, choice 2). The
+  solver then applies safeguards against a too small $η'$, and the cap
+  `NewtonKrylov.Config.etaMax`. -/
   gamma : R := 0.9
-  /-- The exponent `α` of the choice-2 forcing term. -/
+  /-- The exponent $α$ in the formula on `NewtonKrylov.Config.gamma`. -/
   alpha : R := 2
-  /-- The restart length of the inner GMRES (`LinearAlgebra.gmresInPlace`'s `restart`; `0` means
-  no restart). -/
+  /-- The restart length of the inner GMRES, as for `SciLean.LinearAlgebra.gmresInPlace`; `0` means
+  no restart. Memory grows with it, or with `NewtonKrylov.Config.innerMaxIter` if it is `0`. -/
   restart : ℕ := 20
-  /-- The limit on the iterations of one inner GMRES solve (restarts included), taken as given:
-  `0` makes the inner solve fail (`innerSolveFailed`). The former rule `0 ↦ 10 n` is gone (a
-  general `X` has no dimension); use `Config.ofDim n` for the former default. -/
+  /-- The most iterations of one inner GMRES solve, restarts included. It is taken as given: `0`
+  makes every inner solve fail with `NewtonKrylov.Status.innerSolveFailed`.
+  `NewtonKrylov.Config.ofDim` scales it with the dimension. -/
   innerMaxIter : ℕ := 100
-  /-- The maximum number of backtracking reductions of the line search per Newton iteration (the
-  step length is tried at `1, 1/2, …, 2 ^ (-maxBacktracks)`). -/
+  /-- The most halvings of the step per Newton iteration: the line search tries the lengths
+  $1, 1/2, …, 2^{-m}$, where $m$ is this limit. -/
   maxBacktracks : ℕ := 10
-  /-- The sufficient-decrease constant `c` of the line search:
-  `‖F (x + λ s)‖ ≤ (1 - c * λ * (1 - ηₖ)) * ‖F x‖`. -/
+  /-- How much decrease the line search asks for: a length $λ$ is accepted when
+  $‖F(x + λ s)‖ ≤ (1 - c λ (1 - η)) ‖F(x)‖$, where $c$ is this constant and $η$ is the accuracy
+  factor of the inner solve. A trial with a non-finite residual norm is rejected. -/
   decrease : R := 1e-4
 
 section Defaults
 
 variable {R Rs : Type} [RealModelOps R Rs]
 
-/-- The configuration of the former default inner limit at dimension `n`:
-`innerMaxIter := 10 * n` (the former rule `innerMaxIter = 0`). -/
+/-- The default configuration with `innerMaxIter := 10 * n`, a limit suited to a problem of
+dimension `n`. -/
 def Config.ofDim (n : ℕ) : Config R :=
   { innerMaxIter := 10 * n }
 
 end Defaults
 
-/-- Why `newtonKrylov` stopped. -/
+/-- Why `SciLean.Roots.newtonKrylov` will stop. -/
 inductive Status where
-  /-- The residual test `‖F x‖ ≤ max ftol (rtol * ‖F x0‖)` passed, or the step test
-  `‖x⁺ - x‖ ≤ xtol * (1 + ‖x⁺‖)` with `xtol > 0`. -/
+  /-- The residual test `‖F x‖ ≤ max ftol (rtol * ‖F x0‖)` passed, or with `xtol > 0` the step
+  test. After the step test the residual may still be large. -/
   | converged
-  /-- `Config.maxIter` Newton iterations without passing a stopping test. -/
+  /-- The iteration limit was reached without passing a stopping test. -/
   | maxIter
-  /-- No step length of the line search gave sufficient decrease; the result is the last
-  accepted iterate. -/
+  /-- No step length gave enough decrease. The result is the last accepted point. -/
   | lineSearchFailed
-  /-- The inner solve gave no usable direction: its residual did not drop below `‖F x‖`
-  (the model `F x + J s` is not an improvement), or the step is zero to working precision;
-  the result is the last accepted iterate. -/
+  /-- The inner solve gave no usable direction: its residual did not drop below `‖F x‖`, or the step
+  is zero to working precision. The result is the last accepted point. -/
   | innerSolveFailed
-  /-- The accepted step moved `x` by at most `machinePrec * (1 + ‖x‖)`, so the iteration cannot
-  progress at this precision, while the residual test has not passed. -/
+  /-- An accepted step moved the point by at most `machinePrec` times $1 + ‖x'‖$, so the iteration
+  cannot progress at this precision, while the residual test has not passed. -/
   | stagnated
   deriving Repr, DecidableEq, Inhabited
 
-/-- The result of `newtonKrylov`. -/
+/-- What `SciLean.Roots.newtonKrylov` will return. Check `status` before using the point. -/
 structure Result (R X : Type) where
-  /-- The last accepted iterate. -/
+  /-- The last accepted point. -/
   x : X
-  /-- `F x`, the residual at `x`. -/
+  /-- The residual at `NewtonKrylov.Result.x`. -/
   fx : X
-  /-- The residual norm `‖F x‖`. -/
+  /-- The norm of the residual, measured with `rnorm`. -/
   residualNorm : R
   /-- Why the solver stopped. -/
   status : Status
-  /-- Number of Newton iterations (accepted steps). -/
+  /-- The number of accepted Newton steps. -/
   iterations : ℕ
-  /-- Number of evaluations of `F` made by the solver itself: the one at `x0` and one per line
-  search trial point. The evaluations inside the finite-difference JVP are not counted here
-  (there is one per JVP application, see `jvps`). -/
+  /-- The number of evaluations of `F` by the solver itself: one at `x0` and one per line-search
+  trial. Those inside a finite-difference Jacobian-vector product are counted by
+  `NewtonKrylov.Result.jvps` instead. -/
   evals : ℕ
-  /-- Number of applications of the Jacobian-vector product `J(x) v` (the `matvecs` of the inner
-  GMRES solves, summed). With the finite-difference fallback each costs one evaluation of `F`. -/
+  /-- The number of Jacobian-vector products, summed over the inner solves. With the
+  finite-difference fallback each one costs one evaluation of `F`. -/
   jvps : ℕ
-  /-- Total number of inner GMRES iterations. -/
+  /-- The total number of inner GMRES iterations. -/
   innerIterations : ℕ
-  /-- Total number of backtracking reductions of the line search (rejected trial points). -/
+  /-- The total number of rejected line-search trials. -/
   backtracks : ℕ
 
-/-- Whether the solver reports success. -/
+/-- Whether `status` is `NewtonKrylov.Status.converged`. -/
 def Result.converged {R X : Type} (r : Result R X) : Bool := r.status = .converged
 
 end NewtonKrylov

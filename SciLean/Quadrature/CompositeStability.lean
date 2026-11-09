@@ -7,10 +7,10 @@ public import SciLean.Quadrature.Internal.Spec.Composite
 /-!
 # Quadrature: stability of composite rules
 
-Statement category: stability (design §2.2). The perturbation of the integrand: a composite rule
-changes by at most `(b - a)/2 · W · ε` (`W = ∑ |wᵢ|`) when the integrand changes by at most `ε` on
-`[a, b]`. For positive weights summing to `2` this is `(b - a) ε`, the constant of the exact
-problem (`integral_sub_integral_le`). The perturbation of the rule data (nodes and weights within `δ`) is `Rule.composite_perturb_le`.
+How much `SciLean.Quad.Rule.composite` changes when the integrand changes
+(`Rule.composite_sub_composite_le`) or when the nodes and weights change
+(`Rule.composite_perturb_le`). A rule with positive weights summing to `2` is as stable as the exact
+integral (`SciLean.Quad.integral_sub_integral_le`).
 -/
 
 @[expose] public section
@@ -23,12 +23,13 @@ section Stability
 
 variable {Y : Type} [NormedAddCommGroup Y] [NormedSpace ℝ Y]
 
-/-- Stability of the composite rule under a perturbation of the integrand: if
-`‖f x - g x‖ ≤ ε` on `[a, b]` and the nodes lie in `[-1, 1]`, then
-`‖r.composite m f a b - r.composite m g a b‖ ≤ (b - a)/2 * W * ε` with `W = ∑ |wᵢ|`.
-The exact problem has the constant `b - a` (`integral_sub_integral_le`); the rule matches it when
-`W = 2` (`Rule.composite_sub_composite_le_of_nonneg`), and loses a factor `W / 2` otherwise.
-Proof: routine. -/
+/-- A small change of the integrand makes a small change of the composite rule: for `a ≤ b`, if the
+two integrands differ by at most `ε` on $[a, b]$ and the nodes lie in $[-1, 1]$, the results differ
+by at most $(b - a)/2 · W ε$, where $W = ∑_i |w_i|$.
+
+The exact integral has the constant $b - a$ (`SciLean.Quad.integral_sub_integral_le`). The rule
+matches it when $W = 2$ (`Rule.composite_sub_composite_le_of_nonneg`) and otherwise loses a factor
+$W/2$. -/
 theorem Rule.composite_sub_composite_le {n : ℕ} (r : Rule ℝ n)
     (hnodes : ∀ i : Fin n, r.nodes[i] ∈ Set.Icc (-1 : ℝ) 1) (m : ℕ) (f g : ℝ → Y) (a b : ℝ)
     (hab : a ≤ b) (ε : ℝ) (hfg : ∀ x ∈ Set.Icc a b, ‖f x - g x‖ ≤ ε) :
@@ -36,10 +37,9 @@ theorem Rule.composite_sub_composite_le {n : ℕ} (r : Rule ℝ n)
     ‖r.composite m f a b - r.composite m g a b‖ ≤ (b - a) / 2 * W * ε :=
   Spec.Quad.Rule.composite_sub_composite_le r hnodes m f g a b hab ε hfg
 
-/-- For nonnegative weights summing to `2` (`W = 2`) the stability constant of the composite rule is
-`(b - a)`, that of the exact problem (`integral_sub_integral_le`):
-`‖r.composite m f a b - r.composite m g a b‖ ≤ (b - a) * ε`.
-Proof: routine. -/
+/-- For `a ≤ b` and nonnegative weights summing to `2`, integrands within `ε` on $[a, b]$ give
+composite results within $(b - a) ε$. This is the constant of the exact integral
+(`SciLean.Quad.integral_sub_integral_le`), so the rule does not amplify errors in the integrand. -/
 theorem Rule.composite_sub_composite_le_of_nonneg {n : ℕ} (r : Rule ℝ n)
     (hnodes : ∀ i : Fin n, r.nodes[i] ∈ Set.Icc (-1 : ℝ) 1) (hw : ∀ i : Fin n, 0 ≤ r.weights[i])
     (hsum : ∑ i : Fin n, r.weights[i] = 2) (m : ℕ) (f g : ℝ → Y) (a b : ℝ) (hab : a ≤ b) (ε : ℝ)
@@ -47,14 +47,13 @@ theorem Rule.composite_sub_composite_le_of_nonneg {n : ℕ} (r : Rule ℝ n)
     ‖r.composite m f a b - r.composite m g a b‖ ≤ (b - a) * ε :=
   Spec.Quad.Rule.composite_sub_composite_le_of_nonneg r hnodes hw hsum m f g a b hab ε hfg
 
-/-- Stability of the composite rule under a perturbation of the rule data: if the nodes of `r` and
-`r'` lie in `[-1, 1]` and are within `δ`, the weights are within `δ`, and on `[a, b]`
-`‖f y‖ ≤ B` and `‖f y - f y'‖ ≤ L |y - y'|`, then
-`‖r.composite m f a b - r'.composite m f a b‖ ≤ (b - a)/2 * (n * B + W * L * (h / 2)) * δ`
-with `W = ∑ |wᵢ|` and `h = (b - a)/m`. This is how a computed rule, such as a certified
-Gauss–Legendre rule, inherits the error of the exact rule: the rule data differ by `δ` from the exact
-data, so the composite values differ by `C δ`.
-Proof: routine. -/
+/-- A small change of the nodes and weights makes a small change of the composite rule. For `a ≤ b`,
+if the nodes of both rules lie in $[-1, 1]$, nodes and weights differ by at most `δ`, and on
+$[a, b]$ the integrand is bounded by `B` and `L`-Lipschitz, the results differ by at most
+$(b - a)/2 · (n B + W L h/2) δ$, where $W = ∑_i |w_i|$ uses the weights of `r` and $h = (b - a)/m$.
+
+This is how a computed rule, such as one from `SciLean.Quad.Rule.gaussLegendre`, inherits the error
+bound of the exact rule. -/
 theorem Rule.composite_perturb_le {n : ℕ} (r r' : Rule ℝ n)
     (hnodes : ∀ i : Fin n, r.nodes[i] ∈ Set.Icc (-1 : ℝ) 1)
     (hnodes' : ∀ i : Fin n, r'.nodes[i] ∈ Set.Icc (-1 : ℝ) 1) (δ : ℝ)

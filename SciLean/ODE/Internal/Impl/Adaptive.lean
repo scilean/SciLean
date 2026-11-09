@@ -309,7 +309,33 @@ def solveWith [CopyInto X] {ε : Type} (f : R → X → X) (t0 t1 : R) (x0 : X) 
 
 /-- Storing adaptive solve: the implementation of `ODE.solve`, whose docstring is the contract (with
 the `evals` rule of the module docstring). It is `solveWith` with `noEvent`, the copies by value
-(`CopyInto.byValue`: the pure solver has no `CopyInto`). -/
+(`CopyInto.byValue`: the pure solver has no `CopyInto`).
+
+The rules:
+
+Adaptive solve of `x' = f t x`, `x t0 = x0` from `t0` to `t1`; `t1 < t0` integrates backwards.
+Steps have the sign of `t1 - t0`; the bounds below are on `|h|`.
+* Initial step `cfg.initStep`, or if it is `0` chosen from the scale of `x0` and `f t0 x0` (one
+  extra `f` call), with the error norm `errNorm` in place of the norm of the heuristic.
+* A step is accepted iff `errorNorm cfg x x' (stepError …) errNorm ≤ 1`, `x' = step …`; a
+  rejected step is retried from the same point. The next `h` is `h * clamp (0.9 * err ^ (-1/q)) 0.2 10`, with
+  `q = p` for a method with an embedded solution and `q = p + 1` for step doubling (`-1/5` for
+  `dopri5`, `tsit5`, `rk4`), `p = method.order`; `err = 0` (an exact step) gives the factor `10`
+  (not `0 ^ (-1/q) = 0` of ℝ); the factor is `≤ 1` right after a rejection; then `h` is capped by
+  `cfg.maxStep` if positive.
+* A step that would pass `t1` is shortened to end exactly at `t1`.
+* The first stage of a step is `f tᵢ xᵢ`, which is also the `dxs` entry of that point.
+  `dopri5`, `tsit5` are FSAL: their last stage is `f` at the new point, the next first stage; the
+  other methods compute it as the first stage of the next step.
+* Status: `.success` at `t1` (also for `t0 = t1`, with no step), `.maxSteps` after `cfg.maxSteps`
+  attempted (accepted or rejected) steps, `.stepTooSmall` when `|h| < cfg.minStep` is asked for.
+* `evals` counts the calls of `f` the integration needs: the stages (a stage shared with the next
+  step or the `dxs` entry counts once), the initial step choice and the rejected steps. The calls
+  made only to fill the last `dxs` entry (the end point of a method that is not FSAL, `x0` when no
+  step is taken) are not counted, so that `solveFinal` reports the same `evals`.
+The error test is `errNorm`, by default `ErrorNorm.Default` (`wrms` at `R^[I]`, products and nested
+tensors: states with flat storage). A state without flat storage passes it explicitly,
+`errNorm := ErrorNorm.normwise`. -/
 def solve (f : R → X → X) (t0 t1 : R) (x0 : X) (method : Method R) (cfg : Config R)
     (errNorm : ErrorNorm R X) : Result R X :=
   letI : CopyInto X := CopyInto.byValue X

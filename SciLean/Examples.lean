@@ -11,10 +11,9 @@ public import SciLean.FiniteDifferences
 /-!
 # Examples
 
-What calling the API looks like at `Float`. Every example is implemented and computable, in every
-area (the linear algebra entry points included); `scileantests` runs them and checks the results.
-The examples on states that are not a single `Float^[n]` (a product state) are in
-`SciLean/ExamplesGeneral.lean`.
+What calling the library looks like at `Float`, area by area. Every example here is computable, and
+`scileantests` runs them and checks the results, except `gl5`, `chebyshev` and `advection`. For
+states that are not a single `Float^[n]`, see `SciLean.ExamplesGeneral`.
 -/
 
 @[expose] public section
@@ -54,7 +53,8 @@ def gaussian : Quad.Result Float Float :=
 def gaussianLine : Quad.Result Float Float :=
   Quad.integrateOn (fun x => Float.exp (-x * x)) .univ
 
-/-- A fixed 5-point Gauss–Legendre rule on `[0, 1]`, and its nodes for use elsewhere. -/
+/-- `∫₀¹ x³` by a fixed 5-point Gauss–Legendre rule, computed once and then applied to the
+function. -/
 def gl5 : Float := (Quad.Rule.gaussLegendre 5 1e-12).rule.apply (fun x => x * x * x) 0 1
 
 /-- A vector-valued integrand: the first two moments at once. -/
@@ -78,7 +78,7 @@ def chebyshev : Float :=
   let ys : Float^[20] := Tensor.ofFn fun i : Fin 20 => 1 / (1 + 25 * xs[i] * xs[i])
   (Interp.interp1D .lagrange xs ys).eval 0.7
 
-/-- A 4×3 grid of vector-valued data. -/
+/-- Linear interpolation of vector-valued data on a 4×3 grid, evaluated at `(1.5, 0.5)`. -/
 def grid2D (values : (Float^[3])^[4, 3]) : Float^[3] :=
   (Interp.Interp2D.mk .linear ⊞[0.0, 1, 2, 3] ⊞[0.0, 1, 2] values).eval 1.5 0.5
 
@@ -94,16 +94,17 @@ def rosenbrock (x : Float^[2]) : Float × Float^[2] :=
 def rosenbrockMin : Optim.Result Float (Float^[2]) :=
   Optim.minimize rosenbrock ⊞[-1.2, 1.0]
 
-/-- Gradient descent with backtracking, custom tolerances. -/
+/-- Gradient descent with backtracking, custom tolerances. It is slow on this problem: it stops with
+`maxIter`, near `(1, 1)`. -/
 def rosenbrockGD : Optim.Result Float (Float^[2]) :=
   Optim.minimize rosenbrock ⊞[-1.2, 1.0] (.gradientDescent (.backtracking (c₁ := 1e-4)))
     { gtol := 1e-6, maxIter := 10000 }
 
-/-- Derivative-free. -/
+/-- The same problem without derivatives, by Nelder–Mead. -/
 def rosenbrockNM : Optim.Result Float (Float^[2]) :=
   Optim.nelderMead (fun x => (rosenbrock x).1) ⊞[-1.2, 1.0]
 
-/-- One variable on an interval. -/
+/-- A function of one variable, minimized on the interval `[0, 3]`. -/
 def oneDim : Optim.Result Float Float :=
   Optim.minimize1D (fun x => (x - 1) * (x - 1) + Float.sin x) 0 3
 
@@ -116,7 +117,8 @@ def luSolve : Option (Float^[3]) :=
     (⊞[[0.0, 2.0, 1.0], [1.0, 1.0, 1.0], [2.0, 1.0, 3.0]] : Float^[3, 3])).map
       fun f => LinearAlgebra.LU.solve f ⊞[1.0, 2.0, 3.0]
 
-/-- A tridiagonal system of size 4 (the 1D Laplacian with a doubled diagonal). -/
+/-- A tridiagonal system of size 4 (the 1D Laplacian `tridiag(-1, 2, -1)`); the solution is
+`(1, 1, 1, 1)`. -/
 def tridiagonal : Option (Float^[4]) :=
   LinearAlgebra.solveTridiagonal ⊞[0.0, -1, -1, -1] ⊞[2.0, 2, 2, 2] ⊞[-1.0, -1, -1, 0]
     ⊞[1.0, 0, 0, 1]
@@ -280,12 +282,8 @@ def heatUntil (m : ℕ) (t1 : Float) : ODE.FinalResult Float (Float^[2 * m + 1])
 
 /-! ## Finite differences
 
-Numerical differentiation of functions (`derivative`, `gradient`, `jacobian`, `hessian`), the
-grid operators (`applyAxis`, `laplacian2D`, `toMatrix`, `tridiagonal`, `poisson1D`, the 2D Poisson
-solve `poisson2D` by `cg`), the ENO/WENO reconstruction (`wenoStep`) and the scalar conservation
-laws by the method of lines (`advection`, `advectionWENO`, `burgersMUSCL`) and the compact
-schemes (`compactDerivative`) are implemented, so their examples are computable and `scileantests`
-runs them. -/
+Numerical differentiation of functions, grid operators and Poisson solves, ENO/WENO reconstruction,
+scalar conservation laws by the method of lines, and compact schemes. -/
 
 /-- The derivative of `sin` at `1` by Richardson-extrapolated central differences (the stencil
 `central2`, the default), with the automatic step; `value` is `cos 1`, `error` the estimate
@@ -300,8 +298,8 @@ def jacobianExample : Float^[2, 2] :=
 
 /-- L-BFGS on Rosenbrock from `(-1.2, 1)` with the gradient by central differences (the
 automatic step) as the `fg` oracle. The finite-difference gradient has an error of about
-`1e-9` near the minimum, so the default `gtol = 1e-8` is at the noise level: the tolerance is
-`1e-5`, which the noise can reach. -/
+`1e-8` near the minimum, so the default `gtol = 1e-8` is at the noise level: the tolerance is
+`1e-5`, well above it. -/
 def rosenbrockFD : Optim.Result Float (Float^[2]) :=
   Optim.minimize
     (fun x => ((rosenbrock x).1, FinDiff.Derivatives.gradient (fun y => (rosenbrock y).1) x))

@@ -4,10 +4,9 @@ public import SciLean.Quadrature.Basic
 public import SciLean.Quadrature.Internal.Spec.Rule
 
 /-!
-# Quadrature: specification of applying a rule
+# Quadrature: what applying a rule computes
 
-Statement category: specification (design §2.2). What `Rule.apply` and `Rule.composite`
-compute, at `R := ℝ` and a value type `Y` with only `AddCommGroup Y` and `Module ℝ Y`.
+The formulas of `SciLean.Quad.Rule.apply` and `SciLean.Quad.Rule.composite`, at `R := ℝ`.
 -/
 
 @[expose] public section
@@ -20,14 +19,16 @@ section Lawful
 
 variable {Y : Type} [AddCommGroup Y] [Module ℝ Y]
 
-/-- What `Rule.apply` computes. Proof: by definition. -/
+/-- `SciLean.Quad.Rule.apply` is the weighted sum of the integrand at the nodes mapped affinely from
+$[-1, 1]$ onto $[a, b]$, scaled by half the length of the interval. -/
 theorem Rule.apply_eq {n : ℕ} (r : Rule ℝ n)
     (f : ℝ → Y) (a b : ℝ) :
     r.apply f a b =
       ((b - a) / 2) • ∑ i : Fin n, r.weights[i] • f ((a + b) / 2 + (b - a) / 2 * r.nodes[i]) :=
     Spec.Quad.Rule.apply_eq r f a b
 
-/-- What `Rule.composite` computes. Proof: by definition. -/
+/-- `SciLean.Quad.Rule.composite` is the sum of `SciLean.Quad.Rule.apply` over the `m` equal
+subintervals of $[a, b]$. -/
 theorem Rule.composite_eq {n : ℕ} (r : Rule ℝ n)
     (m : ℕ) (f : ℝ → Y) (a b : ℝ) :
     r.composite m f a b =

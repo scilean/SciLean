@@ -79,6 +79,13 @@ docstring is the contract. It is `solveWith` with `eventCheck` (flags `reuse =
 firstStageIsDerivative` and `fsal = isFsal`, as in `adaptiveSolve`) and the initial event state
 `g t0 x0`, the copies by value (`CopyInto.byValue`). At an event the located point is pushed last, with
 the uncounted `dxs` entry `f tE xE`.
+
+`solve`, checking after each accepted step `(tᵢ, xᵢ) → (tᵢ₊₁, xᵢ₊₁)` for a sign change of the
+event function: `g tᵢ xᵢ ≠ 0` and `g tᵢ xᵢ * g tᵢ₊₁ xᵢ₊₁ ≤ 0`. Then it locates the root of
+`t ↦ g t (r.eval t)` on that step by Brent and stops with status `.event`, the located point being
+the last entry of `ts`/`xs` (and `t`, `x`). `evals` counts as in `solve`, plus the end derivatives
+of the Hermite interpolant used for the location; the `dxs` entry of the located point is not
+counted. The error test is `errNorm`, as in `solve`.
 -/
 def solveUntil (f : R → X → X) (t0 t1 : R) (x0 : X) (g : R → X → R)
     (method : Method R) (cfg : Config R) (errNorm : ErrorNorm R X) : Result R X :=
