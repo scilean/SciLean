@@ -90,7 +90,9 @@ theorem initialStep_pos (f : ℝ → Y → Y → Y) (cfg : Config ℝ) (errNorm 
   unfold Impl.ODE.initialStep
   simp only []
   refine capStep_pos cfg _ ?_
-  simp only [min_real, abs_real]
+  simp only [min_real, abs_real, reqStrict_real, eq_self, decide_true, Bool.not_true,
+    Bool.and_false,
+    Bool.false_eq_true, ↓reduceIte]
   generalize errNorm.eval cfg.rtol cfg.atol x0 x0 x0 = d0
   generalize errNorm.eval cfg.rtol cfg.atol x0 x0 f0 = d1
   -- the first guess `h0`

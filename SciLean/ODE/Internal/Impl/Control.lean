@@ -147,7 +147,9 @@ def initialStep [CopyInto X] (f : R → X → X → X) (cfg : Config R) (errNorm
   let err := Axpy.axpy (-1 : R) f0 err
   let d2 : R := errNorm.eval cfg.rtol cfg.atol x0 x0 err / h0
   let h1 : R :=
-    if ROps.max d1 d2 ≤ Impl.LinearAlgebra.machineEps then ROps.max h0tiny (h0 * milli)
+    -- The Euler probe can leave the domain of `f` although `f0` is finite: start small instead.
+    if reqStrict d1 d1 && !reqStrict d2 d2 then ROps.max h0tiny (h0 * milli)
+    else if ROps.max d1 d2 ≤ Impl.LinearAlgebra.machineEps then ROps.max h0tiny (h0 * milli)
     else ROps.pow (ratio / ROps.max d1 d2) (1 / (q : R))
   (capStep cfg (ROps.min (ROps.min (hundred * h0) h1) span), arg, err)
 

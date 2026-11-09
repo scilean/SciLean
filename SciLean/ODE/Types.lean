@@ -148,13 +148,13 @@ inductive Status where
   | success
   /-- `SciLean.ODE.solveUntil` found a sign change of the event function and stopped there. -/
   | event
-  /-- `Config.maxSteps` attempts were used, as when the right-hand side stays `NaN` with no
-  `Config.minStep` set. A fixed-step solver also reports this for no steps with `t0 ≠ t1`. -/
+  /-- `Config.maxSteps` attempts were used. A fixed-step solver also reports this for no steps with
+  `t0 ≠ t1`. -/
   | maxSteps
-  /-- The controller asked for a step below `Config.minStep`, usually because the solution blows
+  /-- A step below `Config.minStep` or of `0` was asked for, usually as the solution blows
   up or the problem is stiff. -/
   | stepTooSmall
-  /-- Not finite: the final state of a fixed-step solver, or the step size of an adaptive one. -/
+  /-- A `NaN`: in the final state of a fixed-step solver, or a step size, time or event location. -/
   | nonFinite
   deriving Repr, DecidableEq, Inhabited
 

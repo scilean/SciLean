@@ -111,7 +111,8 @@ Returns a `SciLean.ODE.Result` holding every accepted point. Its `status` (`SciL
 is one of:
 * `.success`: reached `t1`. For `t0 = t1` it takes no step and makes no counted call.
 * `.maxSteps`: `cfg.maxSteps` attempts were used, accepted plus rejected.
-* `.stepTooSmall`: the controller asked for a step smaller than `cfg.minStep`.
+* `.stepTooSmall`: the controller asked for a step smaller than `cfg.minStep`, or one of size `0`.
+* `.nonFinite`: the step size became `NaN`, or `t0` or `t1` is `NaN`.
 
 After a failure, the result holds the last accepted point, which is `x0` if no step was accepted.
 
@@ -130,8 +131,8 @@ Calls made only to fill `dxs` are not counted, so `solveFinal` reports the same 
   is loose; tighten it if the digits matter.
 * If `f` returns `NaN`, the step is rejected and shrunk, so a step that left the domain of `f` can
   recover. If `f` is `NaN` at the start, the automatic first step is `NaN` too, and the run ends at
-  once with `.nonFinite`. If it stays `NaN` however small the step gets, the solver spends all of
-  `cfg.maxSteps` (`100000` by default) and ends with `.maxSteps`, unless you set `cfg.minStep`.
+  once with `.nonFinite`. If it stays `NaN` however small the step gets, the step reaches `0` after
+  several hundred attempts and the run ends with `.stepTooSmall`, sooner if you set `cfg.minStep`.
 * A solution that blows up also ends with `.maxSteps` unless you set `cfg.minStep`.
 
 ```lean
@@ -168,8 +169,9 @@ Returns a `SciLean.ODE.Result` with all `steps + 1` nodes. `evals` is `steps * m
 
 The status is one of:
 * `.success`: it reached `t1`. Nothing checks the accuracy.
-* `.nonFinite`: the norm of the final state is not finite, so the run has broken down, usually
-  because the steps are too large for the problem. The state must have an `RNorm` for this test.
+* `.nonFinite`: the norm of the final state is `NaN`, so the run has broken down, usually because
+  the steps are too large for the problem. The state must have an `RNorm` for this test. A state
+  that is only infinite is not flagged, so that a large finite state is not reported by mistake.
 * `.maxSteps`: `steps = 0` with `t0 ≠ t1`, so `t1` was not reached. It returns `x0` at `t0`.
 
 ```lean
@@ -223,6 +225,8 @@ Brent's method on the cubic Hermite interpolant of the step. `evals` counts as i
 the end derivatives this needs (none for `dopri5` and `tsit5`, one for the other methods with
 `c₀ = 0`). Calls of `g` are not counted.
 
+* If locating the crossing meets a `NaN` of `g`, the status is `.nonFinite` and not `.event`, at the
+  point where it happened.
 * A zero of `g` inside a step that does not change sign, or two crossings within one step, is
   missed. Limit the step with `cfg.maxStep` if crossings can be close together.
 * A value of exactly `0` at the end of a step is an event even without a sign change. At `t1` it

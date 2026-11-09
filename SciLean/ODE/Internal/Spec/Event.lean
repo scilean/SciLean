@@ -20,7 +20,7 @@ apply: `solveUntil_of_ne/_of_eq` and `solveUntilFinalInPlace_of_ne/_of_eq`.
 namespace SciLean.Spec.ODE
 
 open NumLean SciLean.ODE
-open SciLean.Impl.LinearAlgebra (req)
+open SciLean.Impl.LinearAlgebra (req reqStrict)
 
 variable {R : Type} {Rs : Type} [RealModelOps R Rs]
 
@@ -29,7 +29,7 @@ variable {X : Type} [AddGroupOps X] [SMul R X] [Axpy R X]
 /-- `solveUntil` for `t0 ≠ t1`: the storing body of `solveWith` with the event check.
 Proof: routine (`solveWith_of_ne`). -/
 theorem solveUntil_of_ne (f : R → X → X) (t0 t1 : R) (x0 : X) (g : R → X → R)
-    (method : Method R) (cfg : Config R) (errNorm : ErrorNorm R X) (h : ¬ req t0 t1 = true) :
+    (method : Method R) (cfg : Config R) (errNorm : ErrorNorm R X) (h : ¬ reqStrict t0 t1 = true) :
     Impl.ODE.solveUntil f t0 t1 x0 g method cfg errNorm =
       letI : CopyInto X := CopyInto.byValue X
       let e := Impl.ODE.adaptiveSolve (fun t x _ => f t x) t0 t1 x0 method cfg errNorm
@@ -46,7 +46,7 @@ theorem solveUntil_of_ne (f : R → X → X) (t0 t1 : R) (x0 : X) (g : R → X �
 
 /-- `solveUntil` for `t0 = t1`: the one-point result. Proof: routine (`solveWith_of_eq`). -/
 theorem solveUntil_of_eq (f : R → X → X) (t0 t1 : R) (x0 : X) (g : R → X → R)
-    (method : Method R) (cfg : Config R) (errNorm : ErrorNorm R X) (h : req t0 t1 = true) :
+    (method : Method R) (cfg : Config R) (errNorm : ErrorNorm R X) (h : reqStrict t0 t1 = true) :
     Impl.ODE.solveUntil f t0 t1 x0 g method cfg errNorm =
       { t := t0, x := x0, ts := #[t0], xs := #[x0], dxs := #[f t0 x0], status := .success,
         steps := 0, evals := 0 } :=
@@ -56,7 +56,7 @@ theorem solveUntil_of_eq (f : R → X → X) (t0 t1 : R) (x0 : X) (g : R → X �
 storing. Proof: routine (`solveFinalInPlaceWith_of_ne`). -/
 theorem solveUntilFinalInPlace_of_ne [ci : CopyInto X] (f : R → X → X → X) (t0 t1 : R) (x0 : X)
     (g : R → X → R) (method : Method R) (cfg : Config R)
-    (errNorm : ErrorNorm R X) (h : ¬ req t0 t1 = true) :
+    (errNorm : ErrorNorm R X) (h : ¬ reqStrict t0 t1 = true) :
     Impl.ODE.solveUntilFinalInPlace f t0 t1 x0 g method cfg errNorm =
       (Impl.ODE.adaptiveSolve f t0 t1 x0 method cfg errNorm
         (fun (acc : Unit) (_ : R) (_ : X) (_ : Vector X method.stages) => acc) ()
@@ -68,7 +68,7 @@ theorem solveUntilFinalInPlace_of_ne [ci : CopyInto X] (f : R → X → X → X)
 (`solveFinalInPlaceWith_of_eq`). -/
 theorem solveUntilFinalInPlace_of_eq [ci : CopyInto X] (f : R → X → X → X) (t0 t1 : R) (x0 : X)
     (g : R → X → R) (method : Method R) (cfg : Config R)
-    (errNorm : ErrorNorm R X) (h : req t0 t1 = true) :
+    (errNorm : ErrorNorm R X) (h : reqStrict t0 t1 = true) :
     Impl.ODE.solveUntilFinalInPlace f t0 t1 x0 g method cfg errNorm =
       { t := t0, x := x0, status := .success, steps := 0, evals := 0 } :=
   solveFinalInPlaceWith_of_eq f t0 t1 x0 method cfg errNorm _ _ h
@@ -79,7 +79,7 @@ theorem solveUntilFinal_eq [ci : CopyInto X] (f : R → X → X) (t0 t1 : R) (x0
     (g : R → X → R) (method : Method R) (cfg : Config R) (errNorm : ErrorNorm R X) :
     Impl.ODE.solveUntilFinalInPlace (fun t x _ => f t x) t0 t1 x0 g method cfg errNorm =
       (Impl.ODE.solveUntil f t0 t1 x0 g method cfg errNorm).final := by
-  by_cases h : req t0 t1 = true
+  by_cases h : reqStrict t0 t1 = true
   · rw [solveUntilFinalInPlace_of_eq _ _ _ _ _ _ _ _ h, solveUntil_of_eq _ _ _ _ _ _ _ _ h]
     rfl
   · rw [solveUntilFinalInPlace_of_ne _ _ _ _ _ _ _ _ h, solveUntil_of_ne _ _ _ _ _ _ _ _ h]

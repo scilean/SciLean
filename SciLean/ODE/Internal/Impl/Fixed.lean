@@ -28,7 +28,7 @@ namespace SciLean.Impl.ODE
 
 open NumLean
 open SciLean.ODE (Tableau Method Result FinalResult Status)
-open SciLean.Impl.LinearAlgebra (req)
+open SciLean.Impl.LinearAlgebra (req reqStrict)
 
 variable {R : Type} {Rs : Type} [RealModelOps R Rs]
 
@@ -53,12 +53,15 @@ def fixedLoop [CopyInto X] {s : ℕ} {σ : Type} (tab : Tableau R s) (f : R → 
 /-- The end time of `steps` steps from `t0` to `t1`: `t1` itself, or `t0` when there are no steps. -/
 @[inline] def fixedEndTime (t0 t1 : R) (steps : ℕ) : R := if steps = 0 then t0 else t1
 
-/-- The status of a fixed-step solve with final state `x`. With no steps it reached `t1` only if
-`t0 = t1`. Otherwise it is `.success`, unless the norm of `x` is not finite: `NaN` carries through
-later steps, so checking the final state is enough, and costs nothing per step. -/
+/-- The status of a fixed-step solve with final state `x`: `.nonFinite` if the norm of `x` is `NaN`,
+`.maxSteps` for no steps unless `t0 = t1`, else `.success`. `NaN` carries through later steps, so
+checking the final state is enough and costs nothing per step. Only `NaN` counts, because a finite
+state can overflow its norm to infinity. A state that is only infinite is therefore not flagged. -/
 def fixedStatus [RNorm X R] (t0 t1 : R) (steps : ℕ) (x : X) : Status :=
-  if steps = 0 then (if req t0 t1 then .success else .maxSteps)
-  else if ROps.isFinite (RNorm.rnorm x) then .success else .nonFinite
+  let n : R := RNorm.rnorm x
+  if !reqStrict n n then .nonFinite
+  else if steps = 0 && !reqStrict t0 t1 then .maxSteps
+  else .success
 
 /-- Final-state fixed-step solve for an in-place right-hand side: the implementation of
 `ODE.solveFixedFinalInPlace`, whose docstring is the contract. The buffers are allocated once and

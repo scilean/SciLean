@@ -20,7 +20,8 @@ and allocates the buffers. The wrappers `solveWith` (storing, the observer `fixe
 
 One iteration of `adaptiveLoop` from `(t, x)` with the controller's step size `|h|`:
 1. No attempt left (fuel `0`): stop with `.maxSteps`.
-2. `|h| < cfg.minStep`: stop with `.stepTooSmall`; `h` is `NaN`: stop with `.nonFinite`. The test is
+2. `|h| < cfg.minStep` or `h = 0`: stop with `.stepTooSmall`; `h` or a time is `NaN`: stop with
+   `.nonFinite`. The test is
   on the controller's `|h|`, before
    the last step is shortened, as in SciPy.
 3. `h = dir · |h|`. If `t + h` reaches or passes `t1` in the direction (`dir · (t + h − t1) ≥ 0`),
@@ -100,8 +101,12 @@ inductive EventStep (R X ε : Type) where
   /-- No event in the step: the event state at the new point. -/
   | continue (ev : ε)
   /-- Stop at the located point `(t, x)`, with the number of extra calls of `f` made to locate
-  it. -/
-  | stop (t : R) (x : X) (evals : ℕ)
+  it. `located` is false if the location met a `NaN`, which reports `.nonFinite`, not `.event`. -/
+  | stop (t : R) (x : X) (evals : ℕ) (located : Bool)
+
+/-- Whether the step size `habs` or the distance from `t` to `t1` is `NaN`. -/
+@[inline] def badStep (t t1 habs : R) : Bool :=
+  !reqStrict habs habs || !reqStrict (t1 - t) (t1 - t)
 
 /-- The event check that never stops (`solve`, `solveFinalInPlace`). -/
 def noEvent {X : Type} {s : ℕ} : Unit → R → X → R → X → Vector X s → EventStep R X Unit :=
@@ -150,9 +155,10 @@ def adaptiveLoop {s : ℕ} {α σ ε : Type} (f : R → X → X → X)
   | 0, t, x, _, ks, _, _, _, fresh, _, steps, evals, acc, _ =>
     { result := { t, x, status := .maxSteps, steps, evals }, acc, ks, fresh }
   | fuel + 1, t, x, habs, ks, arg, err, scratch, fresh, rejected, steps, evals, acc, ev =>
-    -- A `NaN` step size also stops: it can never recover.
-    if decide (habs < cfg.minStep) || !reqStrict habs habs then
-      { result := { t, x, status := if habs < cfg.minStep then .stepTooSmall else .nonFinite,
+    -- A `NaN` step size or time can never recover. A step size of `0` would be accepted with no
+    -- error and stay `0`, recording the same point again until the budget runs out.
+    if decide (habs < cfg.minStep) || badStep t t1 habs || reqStrict habs 0 then
+      { result := { t, x, status := if badStep t t1 habs then .nonFinite else .stepTooSmall,
                     steps, evals }, acc, ks, fresh }
     else
       let h : R := dir * habs
@@ -168,8 +174,9 @@ def adaptiveLoop {s : ℕ} {α σ ε : Type} (f : R → X → X → X)
         let acc := record acc t x ks
         let steps := steps + 1
         match check ev t x (if last then t1 else t + h) xNew ks with
-        | .stop tE xE n =>
-          { result := { t := tE, x := xE, status := .event, steps, evals := evals + n }, acc, ks,
+        | .stop tE xE n located =>
+          { result := { t := tE, x := xE, status := if located then .event else .nonFinite, steps,
+                        evals := evals + n }, acc, ks,
             fresh := false }
         | .continue ev =>
           let ks := if fsal then swapFirstLast ks else ks
@@ -268,7 +275,7 @@ def solveFinalInPlaceWith [CopyInto X] {ε : Type} (f : R → X → X → X) (t0
     (method : Method R) (cfg : Config R) (errNorm : ErrorNorm R X)
     (check : ε → R → X → R → X → Vector X method.stages → EventStep R X ε)
     (ev0 : ε) : FinalResult R X :=
-  if req t0 t1 then { t := t0, x := x0, status := .success, steps := 0, evals := 0 }
+  if reqStrict t0 t1 then { t := t0, x := x0, status := .success, steps := 0, evals := 0 }
   else
     (adaptiveSolve f t0 t1 x0 method cfg errNorm
       (fun (acc : Unit) (_ : R) (_ : X) (_ : Vector X method.stages) => acc) ()
@@ -296,7 +303,7 @@ def solveWith [CopyInto X] {ε : Type} (f : R → X → X) (t0 t1 : R) (x0 : X) 
     (cfg : Config R) (errNorm : ErrorNorm R X)
     (check : ε → R → X → R → X → Vector X method.stages → EventStep R X ε)
     (ev0 : ε) : Result R X :=
-  if req t0 t1 then
+  if reqStrict t0 t1 then
     { t := t0, x := x0, ts := #[t0], xs := #[x0], dxs := #[f t0 x0], status := .success,
       steps := 0, evals := 0 }
   else
