@@ -133,19 +133,17 @@ structure Config (R : Type) {Rs : Type} [RealModelOps R Rs] where
 /-- Why `SciLean.FinDiff.Derivatives.derivative` stopped. -/
 inductive Status where
   /-- The error estimate passed the test of `Config.rtol` and `Config.atol`. This does not prove the
-  value is right: at a kink the estimate can pass, as `|x|` at `0` gives the value `0`, and an
-  infinite first quotient passes with an infinite value and error. -/
+  value is right: at a kink the estimate can pass, as `|x|` at `0` gives the value `0`. -/
   | converged
   /-- All levels were used and the error estimate is still above the tolerance. `Result.value` is
   the last level, which is not necessarily the best, since a growing estimate does not stop the
   run. This is common for a first-order stencil or a derivative near zero: the value may still be
-  good, so compare `Result.error` with what you need. A first quotient of `NaN` also ends here, with
-  a `NaN` value and error, if the later quotients are finite. -/
+  good, so compare `Result.error` with what you need. -/
   | maxLevels
   /-- The run stopped early, because the next step is at most `machinePrec · max 1 |x|` or a
-  quotient after the first is not finite. `Result.value` is the last level reached. If that is the
-  first quotient, the value may be useless: `0` with error `0` for a step too small to move the
-  point, `NaN` if the function is not finite there. -/
+  quotient is not finite. `Result.value` is the last level reached. If that is the first quotient,
+  the value may be useless: `0` with error `0` for a step too small to move the point, or not finite
+  if the first quotient itself was not. -/
   | stepTooSmall
   deriving Repr, DecidableEq, Inhabited
 

@@ -10,8 +10,7 @@ public import SciLean.ODE.Internal.Impl.Tableau
 The options of the solvers (`Method`, `Tableau`, `Config`) and what they return (`Result`,
 `FinalResult`, `Status`). The second half has the same for the implicit solvers of
 `SciLean.ODE.Implicit`, which are not implemented yet: `ImplicitMethod`, `ImplicitTableau`,
-`StageSolver`, `ImplicitConfig`, `ImplicitStatus`, `ImplicitResult`, `ImplicitFinalResult`.
--/
+`StageSolver`, `ImplicitConfig`, `ImplicitStatus`, `ImplicitResult`, `ImplicitFinalResult`. -/
 
 @[expose] public section
 
@@ -144,17 +143,19 @@ structure Config (R : Type) {Rs : Type} [RealModelOps R Rs] where
 
 /-- Why a solver stopped. -/
 inductive Status where
-  /-- It reached `t1`. This includes `t0 = t1`, and `SciLean.ODE.solveFixed` with no steps, which
-  stays at `t0`. Fixed-step solvers report this whatever the accuracy. -/
+  /-- It reached `t1`, which includes `t0 = t1`. Fixed-step solvers report this whatever the
+  accuracy, and also for a final state that is only infinite, not `NaN`. -/
   | success
   /-- `SciLean.ODE.solveUntil` found a sign change of the event function and stopped there. -/
   | event
-  /-- `Config.maxSteps` attempts were used. This also happens when the right-hand side returns
-  `NaN`, because those steps are rejected without the step size shrinking. -/
+  /-- `Config.maxSteps` attempts were used. A fixed-step solver also reports this for no steps with
+  `t0 ≠ t1`. -/
   | maxSteps
-  /-- The controller asked for a step below `Config.minStep`, usually because the solution blows
+  /-- A step below `Config.minStep` or of `0` was asked for, usually as the solution blows
   up or the problem is stiff. -/
   | stepTooSmall
+  /-- A `NaN` final state (fixed steps), a `NaN` step size or time, or a bad event function. -/
+  | nonFinite
   deriving Repr, DecidableEq, Inhabited
 
 /-- What a solver with stored points returns, for a state of type `X`. Check `Result.status`
@@ -206,8 +207,7 @@ def Result.final {R X : Type} (r : Result R X) : FinalResult R X :=
 ## Implicit methods
 
 For $M x' = f(t, x)$ with a constant, linear, invertible mass operator $M$. The solvers that use
-these types are not implemented yet.
--/
+these types are not implemented yet. -/
 
 /-- A diagonally implicit Runge–Kutta tableau with `s` stages, for `ImplicitMethod.customDIRK`.
 With $g_i = h f(t + c_i h, x + z_i)$, each stage solves $M z_i = ∑_{j≤i} a_{ij} g_j$ (Hairer–Wanner

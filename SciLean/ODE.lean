@@ -28,7 +28,8 @@ to `t1`. With `t1 < t0` it integrates backwards. Choose a function by what you n
 
 The state can be `R^[I]`, a product, `R^[I, J]`, or `Complex64^[I]` over `Float`: any `X` with
 `[AddGroupOps X] [SMul R X] [Axpy R X]`. The final-state and in-place solvers also need
-`[CopyInto X]`. `Complex64^[I]` has no default error norm, so pass
+`[CopyInto X]`, and the fixed-step solvers `[RNorm X R]`.
+`Complex64^[I]` has no default error norm, so pass
 `errNorm := ErrorNorm.normwise`; see `SciLean.ODE.ErrorNorm`.
 
 Every solver returns a `SciLean.ODE.Result` or `SciLean.ODE.FinalResult`. Check its `status`

@@ -20,7 +20,9 @@ and allocates the buffers. The wrappers `solveWith` (storing, the observer `fixe
 
 One iteration of `adaptiveLoop` from `(t, x)` with the controller's step size `|h|`:
 1. No attempt left (fuel `0`): stop with `.maxSteps`.
-2. `|h| < cfg.minStep`: stop with `.stepTooSmall`. The test is on the controller's `|h|`, before
+2. `|h| < cfg.minStep` or `h = 0`: stop with `.stepTooSmall`. `h` or a time is `NaN`: stop with
+   `.nonFinite`. The test is
+  on the controller's `|h|`, before
    the last step is shortened, as in SciPy.
 3. `h = dir · |h|`. If `t + h` reaches or passes `t1` in the direction (`dir · (t + h − t1) ≥ 0`),
    `h = t1 − t` and the step is the last one.
@@ -30,7 +32,8 @@ One iteration of `adaptiveLoop` from `(t, x)` with the controller's step size `|
    `tNew` is `t1` for the last step and `t + h` otherwise. The event check sees its state, the old
    point `(t, x)`, the new point `(tNew, x')` and the stages of the attempt (so `ks[0] = f t x`
    when stage 0 is reused, and `ks[s-1] = f tNew x'` for FSAL). If it stops at `(tE, xE)` with `n`
-   extra calls of `f`, the loop ends there with `.event`, `evals + n` and `fresh = false`.
+   extra calls of `f`, the loop ends there with `.event` (`.nonFinite` if the check met a non-finite
+   value of the event function), `evals + n` and `fresh = false`.
    Otherwise it continues with the new event state: the last step stops with `.success`;
    `x := x'` by swapping buffers: the old state becomes the stage-argument buffer. FSAL methods
    swap `ks[0]` and `ks[s-1]`, so `ks[0]` is `f` at the new point; for the others `ks[0]` is
@@ -73,7 +76,7 @@ namespace SciLean.Impl.ODE
 
 open NumLean
 open SciLean.ODE (Tableau Method Config Result FinalResult Status ErrorNorm)
-open SciLean.Impl.LinearAlgebra (req)
+open SciLean.Impl.LinearAlgebra (reqStrict)
 
 variable {R : Type} {Rs : Type} [RealModelOps R Rs]
 
@@ -99,8 +102,12 @@ inductive EventStep (R X ε : Type) where
   /-- No event in the step: the event state at the new point. -/
   | continue (ev : ε)
   /-- Stop at the located point `(t, x)`, with the number of extra calls of `f` made to locate
-  it. -/
-  | stop (t : R) (x : X) (evals : ℕ)
+  it. `located` is false if the location met a `NaN`, which reports `.nonFinite`, not `.event`. -/
+  | stop (t : R) (x : X) (evals : ℕ) (located : Bool)
+
+/-- Whether the step size `habs` or the distance from `t` to `t1` is `NaN`. -/
+@[inline] def badStep (t t1 habs : R) : Bool :=
+  ROps.isNaN habs || ROps.isNaN (t1 - t)
 
 /-- The event check that never stops (`solve`, `solveFinalInPlace`). -/
 def noEvent {X : Type} {s : ℕ} : Unit → R → X → R → X → Vector X s → EventStep R X Unit :=
@@ -149,8 +156,11 @@ def adaptiveLoop {s : ℕ} {α σ ε : Type} (f : R → X → X → X)
   | 0, t, x, _, ks, _, _, _, fresh, _, steps, evals, acc, _ =>
     { result := { t, x, status := .maxSteps, steps, evals }, acc, ks, fresh }
   | fuel + 1, t, x, habs, ks, arg, err, scratch, fresh, rejected, steps, evals, acc, ev =>
-    if habs < cfg.minStep then
-      { result := { t, x, status := .stepTooSmall, steps, evals }, acc, ks, fresh }
+    -- A `NaN` step size or time can never recover. A step size of `0` would be accepted with no
+    -- error and stay `0`, recording the same point again until the budget runs out.
+    if decide (habs < cfg.minStep) || badStep t t1 habs || reqStrict habs 0 then
+      { result := { t, x, status := if badStep t t1 habs then .nonFinite else .stepTooSmall,
+                    steps, evals }, acc, ks, fresh }
     else
       let h : R := dir * habs
       let last : Bool := decide (0 ≤ dir * (t + h - t1))
@@ -165,8 +175,9 @@ def adaptiveLoop {s : ℕ} {α σ ε : Type} (f : R → X → X → X)
         let acc := record acc t x ks
         let steps := steps + 1
         match check ev t x (if last then t1 else t + h) xNew ks with
-        | .stop tE xE n =>
-          { result := { t := tE, x := xE, status := .event, steps, evals := evals + n }, acc, ks,
+        | .stop tE xE n located =>
+          { result := { t := tE, x := xE, status := if located then .event else .nonFinite, steps,
+                        evals := evals + n }, acc, ks,
             fresh := false }
         | .continue ev =>
           let ks := if fsal then swapFirstLast ks else ks
@@ -197,7 +208,7 @@ def adaptiveRun [CopyInto X] {s : ℕ} {α σ ε : Type} (f : R → X → X → 
     (arg err : X) (scratch : α) (acc : σ) (ev : ε) : AdaptiveEnd R X σ s :=
   let ctl : Controller R := Controller.ofOrder q
   let dir : R := stepDir t0 t1
-  if req cfg.initStep 0 then
+  if reqStrict cfg.initStep 0 then
     let ks := evalFirst f t0 x0 ks
     let f0 : X := if hs : 0 < s then ks[0] else f t0 x0 0
     let (habs, arg, err) := initialStep f cfg errNorm q t0 t1 x0 f0 arg err
@@ -265,7 +276,7 @@ def solveFinalInPlaceWith [CopyInto X] {ε : Type} (f : R → X → X → X) (t0
     (method : Method R) (cfg : Config R) (errNorm : ErrorNorm R X)
     (check : ε → R → X → R → X → Vector X method.stages → EventStep R X ε)
     (ev0 : ε) : FinalResult R X :=
-  if req t0 t1 then { t := t0, x := x0, status := .success, steps := 0, evals := 0 }
+  if reqStrict t0 t1 then { t := t0, x := x0, status := .success, steps := 0, evals := 0 }
   else
     (adaptiveSolve f t0 t1 x0 method cfg errNorm
       (fun (acc : Unit) (_ : R) (_ : X) (_ : Vector X method.stages) => acc) ()
@@ -293,7 +304,7 @@ def solveWith [CopyInto X] {ε : Type} (f : R → X → X) (t0 t1 : R) (x0 : X) 
     (cfg : Config R) (errNorm : ErrorNorm R X)
     (check : ε → R → X → R → X → Vector X method.stages → EventStep R X ε)
     (ev0 : ε) : Result R X :=
-  if req t0 t1 then
+  if reqStrict t0 t1 then
     { t := t0, x := x0, ts := #[t0], xs := #[x0], dxs := #[f t0 x0], status := .success,
       steps := 0, evals := 0 }
   else
@@ -328,7 +339,8 @@ Steps have the sign of `t1 - t0`; the bounds below are on `|h|`.
   `dopri5`, `tsit5` are FSAL: their last stage is `f` at the new point, the next first stage; the
   other methods compute it as the first stage of the next step.
 * Status: `.success` at `t1` (also for `t0 = t1`, with no step), `.maxSteps` after `cfg.maxSteps`
-  attempted (accepted or rejected) steps, `.stepTooSmall` when `|h| < cfg.minStep` is asked for.
+  attempted (accepted or rejected) steps, `.stepTooSmall` when `|h| < cfg.minStep` or `h = 0` is asked
+  for, `.nonFinite` when `h` or a time is `NaN`.
 * `evals` counts the calls of `f` the integration needs: the stages (a stage shared with the next
   step or the `dxs` entry counts once), the initial step choice and the rejected steps. The calls
   made only to fill the last `dxs` entry (the end point of a method that is not FSAL, `x0` when no

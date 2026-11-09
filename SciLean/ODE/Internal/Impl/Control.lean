@@ -92,13 +92,17 @@ def Controller.ofOrder (q : ℕ) : Controller R :=
   { safety, facMin, facMax, expo := -1 / (q : R) }
 
 /-- The factor by which the step size changes after a step with error norm `err`
-(`ODE.solve` docstring, step-size rule): `facMax` for an exact step `err = 0` (not
+(`ODE.solve` docstring, step-size rule): `facMin` for a `NaN` error, `facMax` for an exact step
+`err = 0` (not
 `0 ^ expo = 0` of ℝ), else `clamp (safety * err ^ expo) facMin facMax`; at most `1` when `rejected`
 (a step was rejected since the last accepted one). -/
 def stepFactor (ctl : Controller R) (rejected : Bool) (err : R) : R :=
   let fac : R :=
+    -- A `NaN` error is not an exact step: shrink as much as allowed, so that a step that left the
+    -- domain of `f` can recover.
+    if ROps.isNaN err then ctl.facMin
     -- `err` is already relative to the tolerances, so its scale is `1`
-    if isTiny err 1 then ctl.facMax
+    else if isTiny err 1 then ctl.facMax
     else ROps.min (ROps.max (ctl.safety * ROps.pow err ctl.expo) ctl.facMin) ctl.facMax
   if rejected then ROps.min 1 fac else fac
 
@@ -143,7 +147,9 @@ def initialStep [CopyInto X] (f : R → X → X → X) (cfg : Config R) (errNorm
   let err := Axpy.axpy (-1 : R) f0 err
   let d2 : R := errNorm.eval cfg.rtol cfg.atol x0 x0 err / h0
   let h1 : R :=
-    if ROps.max d1 d2 ≤ Impl.LinearAlgebra.machineEps then ROps.max h0tiny (h0 * milli)
+    -- The Euler probe can leave the domain of `f` although `f0` is finite: start small instead.
+    if ROps.isFinite d1 && !ROps.isFinite d2 then ROps.max h0tiny (h0 * milli)
+    else if ROps.max d1 d2 ≤ Impl.LinearAlgebra.machineEps then ROps.max h0tiny (h0 * milli)
     else ROps.pow (ratio / ROps.max d1 d2) (1 / (q : R))
   (capStep cfg (ROps.min (ROps.min (hundred * h0) h1) span), arg, err)
 

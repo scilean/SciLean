@@ -27,6 +27,18 @@ Proof: routine. -/
   · simp [h]
   · simp [h, h.ne', not_lt.mpr h.le]
 
+/-- At `ℝ` nothing is `NaN`. -/
+@[simp] theorem isNaN_real (a : ℝ) : NumLean.ROps.isNaN a = false := rfl
+
+/-- At `ℝ` everything is finite. -/
+@[simp] theorem isFinite_real (a : ℝ) : NumLean.ROps.isFinite a = true := rfl
+
+/-- At `ℝ`, `reqStrict` is `decide (a = b)`. -/
+@[simp] theorem reqStrict_real (a b : ℝ) : reqStrict a b = decide (a = b) := by
+  unfold reqStrict
+  rw [← Bool.decide_and]
+  exact decide_eq_decide.mpr le_antisymm_iff.symm
+
 /-- At `ℝ`, `isTiny x scale` is `decide (x = 0)`: `machinePrec = 0`.
 Proof: routine. -/
 @[simp] theorem isTiny_real (x scale : ℝ) : isTiny x scale = decide (x = 0) := by

@@ -424,14 +424,14 @@ theorem integrate_converged (hneg : ∀ v : Y, RNorm.rnorm (-v) = RNorm.rnorm v)
       cfg.atol + cfg.rtol * RNorm.rnorm (Impl.Quad.integrate f a b cfg).value := by
   unfold Impl.Quad.integrate at h ⊢
   by_cases heq : a = b
-  · simp only [LinearAlgebra.req_real, heq, decide_true, ite_true] at h ⊢
+  · simp only [LinearAlgebra.reqStrict_real, heq, decide_true, ite_true] at h ⊢
     split_ifs at h with h1
     · simpa [] using h1
   · by_cases hba : b < a
-    · simp only [LinearAlgebra.req_real, heq, decide_false, hba,
+    · simp only [LinearAlgebra.reqStrict_real, heq, decide_false, hba,
         Bool.false_eq_true, ite_false, ite_true, hneg] at h ⊢
       exact integrateOriented_converged f b a cfg h
-    · simp only [LinearAlgebra.req_real, heq, decide_false, hba,
+    · simp only [LinearAlgebra.reqStrict_real, heq, decide_false, hba,
         Bool.false_eq_true, ite_false] at h ⊢
       exact integrateOriented_converged f a b cfg h
 
@@ -456,7 +456,7 @@ theorem integrate_value_eq (f : ℝ → Y) (a b : ℝ) (cfg : Config ℝ) (hab :
     have h0 : (Impl.Quad.integrate f a a cfg).subintervals = 0 ∧
         (Impl.Quad.integrate f a a cfg).value = 0 ∧
         (Impl.Quad.integrate f a a cfg).errorEstimate = 0 := by
-      simp [Impl.Quad.integrate, LinearAlgebra.req_real]
+      simp [Impl.Quad.integrate]
     rw [h0.1, h0.2.1, h0.2.2]
     refine ⟨fun _ => a, fun i j hij => absurd hij ?_, rfl, rfl, by simp, by simp⟩
     have := i.2
@@ -465,7 +465,7 @@ theorem integrate_value_eq (f : ℝ → Y) (a b : ℝ) (cfg : Config ℝ) (hab :
     omega
   · have hlt : a < b := lt_of_le_of_ne hab heq
     have hI : Impl.Quad.integrate f a b cfg = Impl.Quad.integrateOriented f a b cfg := by
-      simp [Impl.Quad.integrate, LinearAlgebra.req_real, heq,
+      simp [Impl.Quad.integrate, heq,
         not_lt.mpr hab]
     rw [hI]
     obtain ⟨heap, hinv, hv, he, hs⟩ := integrateOriented_spec f a b cfg hlt

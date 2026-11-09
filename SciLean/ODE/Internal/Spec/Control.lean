@@ -90,7 +90,8 @@ theorem initialStep_pos (f : ℝ → Y → Y → Y) (cfg : Config ℝ) (errNorm 
   unfold Impl.ODE.initialStep
   simp only []
   refine capStep_pos cfg _ ?_
-  simp only [min_real, abs_real]
+  simp only [min_real, abs_real, isFinite_real, Bool.not_true, Bool.and_false, Bool.false_eq_true,
+    ↓reduceIte]
   generalize errNorm.eval cfg.rtol cfg.atol x0 x0 x0 = d0
   generalize errNorm.eval cfg.rtol cfg.atol x0 x0 f0 = d1
   -- the first guess `h0`
@@ -121,7 +122,8 @@ theorem stepFactor_ge (q : ℕ) (rejected : Bool) (err : ℝ) :
     (0.2 : ℝ) ≤ Impl.ODE.stepFactor (Impl.ODE.Controller.ofOrder q : Impl.ODE.Controller ℝ)
       rejected err := by
   unfold Impl.ODE.stepFactor Impl.ODE.Controller.ofOrder
-  simp only [isTiny_real, min_real, max_real, decide_eq_true_eq]
+  simp only [isNaN_real, Bool.false_eq_true, ↓reduceIte, isTiny_real, min_real, max_real,
+  decide_eq_true_eq]
   by_cases he : err = 0
   · simp only [he, ↓reduceIte]
     split_ifs <;> norm_num

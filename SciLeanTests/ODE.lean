@@ -677,10 +677,10 @@ def testSolveFixed : IO Unit := do
     expect s!"solveFixed {name} steps = 0: arrays" (r.ts[0]! == 0.2 && eq2 r.xs[0]! x0 &&
       eq2 r.dxs[0]! (fTensor 0.2 x0))
     expect s!"solveFixed {name} steps = 0: counts" (r.steps == 0 && r.evals == 0 &&
-      r.status == .success)
+      r.status == .maxSteps)
     let rf := ODE.solveFixedFinalInPlace fInPlace 0.2 1.4 x0 0 m
     expect s!"solveFixedFinalInPlace {name} steps = 0" (rf.t == 0.2 && eq2 rf.x x0 &&
-      rf.steps == 0 && rf.evals == 0)
+      rf.steps == 0 && rf.evals == 0 && rf.status == .maxSteps)
     -- (e)
     let fin := ODE.solveFixedFinal fTensor 0.2 1.4 x0 7 m
     let full := (ODE.solveFixed fTensor 0.2 1.4 x0 7 m).final

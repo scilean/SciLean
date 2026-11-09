@@ -111,7 +111,12 @@ Returns a `SciLean.ODE.Result` holding every accepted point. Its `status` (`SciL
 is one of:
 * `.success`: reached `t1`. For `t0 = t1` it takes no step and makes no counted call.
 * `.maxSteps`: `cfg.maxSteps` attempts were used, accepted plus rejected.
-* `.stepTooSmall`: the controller asked for a step smaller than `cfg.minStep`.
+* `.stepTooSmall`: the controller asked for a step smaller than `cfg.minStep`, or one of size `0`.
+* `.nonFinite`: `t0`, `t1` or `cfg.initStep` is `NaN`, or the step size became `NaN`.
+
+The state is not inspected directly: a `NaN` `x0` gives `.success` for `t0 = t1`, `.nonFinite` with
+the automatic first step, and `.stepTooSmall` with a given `cfg.initStep`. Tolerances no step can
+pass, such as `rtol = atol = 0`, end in those last two the same way.
 
 After a failure, the result holds the last accepted point, which is `x0` if no step was accepted.
 
@@ -128,8 +133,15 @@ Calls made only to fill `dxs` are not counted, so `solveFinal` reports the same 
 
 * The tolerances bound the error of each step, not the global error. The default `rtol` of `1e-3`
   is loose; tighten it if the digits matter.
-* If `f` returns `NaN`, steps are rejected without the step size shrinking, so the solver spends
-  all of `cfg.maxSteps` (`100000` by default) and ends with `.maxSteps`.
+* If `f` returns `NaN`, the step is rejected and shrunk, so a step that left the domain of `f` can
+  recover. If `f` is not finite at the start, the automatic first step is `NaN`, and the run ends at
+  once with `.nonFinite`. If it stays `NaN` however small the step gets, the step reaches `0` after
+  several hundred attempts and the run ends with `.stepTooSmall`, sooner if you set `cfg.minStep`.
+* If `f` reaches infinity later in the run, steps are usually rejected, and the run can spend all of
+  `cfg.maxSteps` attempts before ending with `.maxSteps`.
+* `.success` does not prove the state is finite: if a finite `f` overflows the state, the error test
+  divides by an infinite scale and accepts the step. Check `x` if the solution can grow that large.
+* Steps too small to change `t` are still accepted, so `ts` can hold repeated times.
 * A solution that blows up also ends with `.maxSteps` unless you set `cfg.minStep`.
 
 ```lean
@@ -164,8 +176,12 @@ rounding does not accumulate in the times.
 
 Returns a `SciLean.ODE.Result` with all `steps + 1` nodes. `evals` is `steps * method.stages`.
 
-Nothing checks the accuracy: the status is always `.success`, even if the state has become `NaN`.
-With `steps = 0` it returns `x0` at `t0`, still with `.success`, although `t1` was not reached.
+The status is one of:
+* `.success`: it reached `t1`. Nothing checks the accuracy.
+* `.nonFinite`: the norm of the final state is `NaN`, so the run has broken down, usually because
+  the steps are too large for the problem. The state must have an `RNorm` for this test. A state
+  that is only infinite is not flagged, so that a large finite state is not reported by mistake.
+* `.maxSteps`: `steps = 0` with `t0 ≠ t1`, so `t1` was not reached. It returns `x0` at `t0`.
 
 ```lean
 -- status .success, 100 steps, 400 evals.
@@ -174,7 +190,7 @@ ODE.solveFixed
   0 3.141592653589793 ⊞[1.0, 0.0] 100
 ```
 -/
-def solveFixed (f : R → X → X) (t0 t1 : R) (x0 : X) (steps : ℕ)
+def solveFixed [RNorm X R] (f : R → X → X) (t0 t1 : R) (x0 : X) (steps : ℕ)
     (method : Method R := .rk4) : Result R X :=
   Impl.ODE.solveFixed f t0 t1 x0 steps method
 
@@ -218,6 +234,9 @@ Brent's method on the cubic Hermite interpolant of the step. `evals` counts as i
 the end derivatives this needs (none for `dopri5` and `tsit5`, one for the other methods with
 `c₀ = 0`). Calls of `g` are not counted.
 
+* If `g` is not finite at a step end, or is `NaN` while locating the crossing, the status is
+  `.nonFinite` and not `.event`, at the point where it happened. A bad value of `g` at `t0` is not
+  detected, and a crossing in the first step is then missed.
 * A zero of `g` inside a step that does not change sign, or two crossings within one step, is
   missed. Limit the step with `cfg.maxStep` if crossings can be close together.
 * A value of exactly `0` at the end of a step is an event even without a sign change. At `t1` it
@@ -295,7 +314,7 @@ ODE.solveFixedFinalInPlace
   0 1 ⊞[1.0, 2.0, 3.0] 100
 ```
 -/
-def solveFixedFinalInPlace (f : R → X → X → X) (t0 t1 : R) (x0 : X) (steps : ℕ)
+def solveFixedFinalInPlace [RNorm X R] (f : R → X → X → X) (t0 t1 : R) (x0 : X) (steps : ℕ)
     (method : Method R := .rk4) : FinalResult R X :=
   Impl.ODE.solveFixedFinalInPlace f t0 t1 x0 steps method
 
@@ -354,7 +373,7 @@ ODE.solveFixedFinal
   0 3.141592653589793 ⊞[1.0, 0.0] 100
 ```
 -/
-def solveFixedFinal (f : R → X → X) (t0 t1 : R) (x0 : X) (steps : ℕ)
+def solveFixedFinal [RNorm X R] (f : R → X → X) (t0 t1 : R) (x0 : X) (steps : ℕ)
     (method : Method R := .rk4) : FinalResult R X :=
   solveFixedFinalInPlace (fun t x _ => f t x) t0 t1 x0 steps method
 

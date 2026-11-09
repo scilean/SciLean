@@ -153,7 +153,7 @@ theorem fixedLoop_fixedStore
 
 omit [Module ℝ X] [LawfulAxpy ℝ X] in
 /-- `Impl.ODE.solveFixed` in terms of the projections of its loop result. Proof: `rfl`. -/
-theorem solveFixed_eq_loop (f : ℝ → X → X)
+theorem solveFixed_eq_loop [RNorm X ℝ] (f : ℝ → X → X)
     (t0 t1 : ℝ) (x0 : X) (steps : ℕ) (method : Method ℝ) :
     Impl.ODE.solveFixed f t0 t1 x0 steps method =
       letI : CopyInto X := CopyInto.byValue X
@@ -167,7 +167,8 @@ theorem solveFixed_eq_loop (f : ℝ → X → X)
         ts := L.2.1.push (Impl.ODE.fixedEndTime t0 t1 steps),
         xs := L.2.2.1.push L.1,
         dxs := L.2.2.2.push (f (Impl.ODE.fixedEndTime t0 t1 steps) L.1),
-        status := .success, steps, evals := steps * method.stages } := rfl
+        status := Impl.ODE.fixedStatus t0 t1 steps L.1, steps,
+        evals := steps * method.stages } := rfl
 
 /-- The nodes `0 … steps − 1` held by the storing observer after the loop of `solveFixed`, and the
 final state. Proof: routine (`fixedLoop_fixedStore`, `fixedLoop_fst_eq` from `n = 0`). -/
@@ -205,7 +206,7 @@ theorem solveFixed_loop [Inhabited X] (f : ℝ → X → X)
 
 /-- `ts`, `xs` and `dxs` of `solveFixed` have `steps + 1` entries (also for `steps = 0`).
 Proof: routine (`solveFixed_loop`, `Array.size_push`). -/
-theorem solveFixed_sizes (f : ℝ → X → X)
+theorem solveFixed_sizes [RNorm X ℝ] (f : ℝ → X → X)
     (t0 t1 : ℝ) (x0 : X) (steps : ℕ) (method : Method ℝ) (r : Result ℝ X)
     (hr : r = Impl.ODE.solveFixed f t0 t1 x0 steps method) :
     r.ts.size = steps + 1 ∧ r.xs.size = r.ts.size ∧ r.dxs.size = r.ts.size := by
@@ -218,7 +219,7 @@ theorem solveFixed_sizes (f : ℝ → X → X)
 /-- `solveFixed` is the `steps`-fold iterate of `step` on the grid `tₙ = t0 + n h`: `ts[n]!` and
 `xs[n]!` for `n ≤ steps`, ending at `t1` with `x = xs[steps]!` and status `.success`. Proof:
 routine (`solveFixed_loop`, the `push` lemmas, and `t1 = t0 + steps * h` for `steps ≠ 0`). -/
-theorem solveFixed_eq_iterate [Inhabited X] (f : ℝ → X → X)
+theorem solveFixed_eq_iterate [Inhabited X] [RNorm X ℝ] (f : ℝ → X → X)
     (t0 t1 : ℝ) (x0 : X) (steps : ℕ) (method : Method ℝ) (hsteps : 0 < steps)
     (r : Result ℝ X) (hr : r = Impl.ODE.solveFixed f t0 t1 x0 steps method) :
     (∀ n, n ≤ steps → r.ts[n]! = t0 + n * ((t1 - t0) / steps) ∧
@@ -234,7 +235,8 @@ theorem solveFixed_eq_iterate [Inhabited X] (f : ℝ → X → X)
   subst hr
   rw [solveFixed_eq_loop]
   simp only [hend]
-  refine ⟨fun n hn => ?_, trivial, ?_, trivial⟩
+  have hnan : ∀ z : ℝ, ROps.isNaN z = false := fun _ => rfl
+  refine ⟨fun n hn => ?_, trivial, ?_, by simp [Impl.ODE.fixedStatus, hsteps.ne', hnan]⟩
   · rcases Nat.lt_or_eq_of_le hn with hn | rfl
     · rw [push_getElem!_lt _ _ _ (by omega), push_getElem!_lt _ _ _ (by omega)]
       exact ⟨h4 n hn, h5 n hn⟩
@@ -246,7 +248,7 @@ theorem solveFixed_eq_iterate [Inhabited X] (f : ℝ → X → X)
 agree. The two solvers copy differently (the in-place one with the `CopyInto` of the state, the
 pure one by value), and both compute the iterates of `step`.
 Proof: routine (`fixedLoop_fst_eq` for both loops; the other fields by unfolding). -/
-theorem solveFixedFinal_eq [CopyInto X] (f : ℝ → X → X)
+theorem solveFixedFinal_eq [CopyInto X] [RNorm X ℝ] (f : ℝ → X → X)
     (t0 t1 : ℝ) (x0 : X) (steps : ℕ) (method : Method ℝ) :
     Impl.ODE.solveFixedFinalInPlace (fun t x _ => f t x) t0 t1 x0 steps method =
       (Impl.ODE.solveFixed f t0 t1 x0 steps method).final := by
@@ -262,8 +264,8 @@ theorem solveFixedFinal_eq [CopyInto X] (f : ℝ → X → X)
     (0 : X)
     (Array.emptyWithCapacity (steps + 1), Array.emptyWithCapacity (steps + 1),
       Array.emptyWithCapacity (steps + 1))
+  have hx := h1.trans h2.symm
   congr 1
-  exact h1.trans h2.symm
 
 end Real
 
@@ -277,7 +279,7 @@ variable {X : Type} [AddCommGroup X] [Module ℝ X] [Axpy ℝ X] [LawfulAxpy ℝ
 `Method.incrementLipschitz` unfolds to this. Consistency is carried by `hloc`. The error is measured in a seminorm `p`.
 Proof: planned (`solveFixed_eq_iterate`, `rkStep_lipschitz` with `q = h Λ`, `iterate_error_le`
 with `δ = C hᵖ⁺¹`; `h = 0` is the identity step). -/
-theorem solveFixed_error_le_seminorm (p : Seminorm ℝ X) (method : Method ℝ)
+theorem solveFixed_error_le_seminorm [RNorm X ℝ] (p : Seminorm ℝ X) (method : Method ℝ)
     (f : ℝ → X → X) (y : ℝ → X) (t0 t1 : ℝ) (ht : t0 ≤ t1)
     (L : NNReal) (hL : ∀ t u v, p (f t u - f t v) ≤ L * p (u - v))
     (hΛ : 0 < Theory.ODE.rkIncrementLipschitz

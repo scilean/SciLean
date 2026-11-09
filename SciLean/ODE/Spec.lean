@@ -125,7 +125,8 @@ theorem step_polynomial (method : Method ℝ)
 /-- `SciLean.ODE.solveFixed` applies `SciLean.ODE.step` `steps` times on the equal grid
 $t_n = t_0 + n h$, $h = (t_1 - t_0) / steps$. With at least one step, it ends at `t1` with status
 `.success` and the last stored state. -/
-theorem solveFixed_eq_iterate [Inhabited X] (f : ℝ → X → X) (t0 t1 : ℝ) (x0 : X) (steps : ℕ)
+theorem solveFixed_eq_iterate [Inhabited X] [RNorm X ℝ] (f : ℝ → X → X) (t0 t1 : ℝ) (x0 : X)
+    (steps : ℕ)
     (method : Method ℝ) (hsteps : 0 < steps) (r : Result ℝ X)
     (hr : r = solveFixed f t0 t1 x0 steps method) :
     (∀ n, n ≤ steps → r.ts[n]! = t0 + n * ((t1 - t0) / steps) ∧
@@ -135,7 +136,7 @@ theorem solveFixed_eq_iterate [Inhabited X] (f : ℝ → X → X) (t0 t1 : ℝ) 
   Spec.ODE.solveFixed_eq_iterate f t0 t1 x0 steps method hsteps r hr
 
 /-- `ts`, `xs` and `dxs` of `SciLean.ODE.solveFixed` have `steps + 1` entries. -/
-theorem solveFixed_sizes (f : ℝ → X → X) (t0 t1 : ℝ) (x0 : X) (steps : ℕ)
+theorem solveFixed_sizes [RNorm X ℝ] (f : ℝ → X → X) (t0 t1 : ℝ) (x0 : X) (steps : ℕ)
     (method : Method ℝ) (r : Result ℝ X) (hr : r = solveFixed f t0 t1 x0 steps method) :
     r.ts.size = steps + 1 ∧ r.xs.size = r.ts.size ∧ r.dxs.size = r.ts.size :=
   Spec.ODE.solveFixed_sizes f t0 t1 x0 steps method r hr
@@ -179,7 +180,8 @@ section CopyInto
 variable [CopyInto X]
 
 /-- `SciLean.ODE.solveFixedFinal` gives `SciLean.ODE.solveFixed` without the arrays. -/
-theorem solveFixedFinal_eq (f : ℝ → X → X) (t0 t1 : ℝ) (x0 : X) (steps : ℕ) (method : Method ℝ) :
+theorem solveFixedFinal_eq [RNorm X ℝ] (f : ℝ → X → X) (t0 t1 : ℝ) (x0 : X) (steps : ℕ)
+    (method : Method ℝ) :
     solveFixedFinal f t0 t1 x0 steps method = (solveFixed f t0 t1 x0 steps method).final :=
   Spec.ODE.solveFixedFinal_eq f t0 t1 x0 steps method
 
@@ -359,7 +361,7 @@ theorem solveFinalInPlace_eq (f : R → X → X → X) (fp : R → X → X)
 
 omit [SMul R X] in
 /-- As `solveFinalInPlace_eq`, for `SciLean.ODE.solveFixedFinalInPlace`. -/
-theorem solveFixedFinalInPlace_eq (f : R → X → X → X) (fp : R → X → X)
+theorem solveFixedFinalInPlace_eq [RNorm X R] (f : R → X → X → X) (fp : R → X → X)
     (hf : ∀ t x dx, f t x dx = fp t x) (t0 t1 : R) (x0 : X) (steps : ℕ)
     (method : Method R) :
     solveFixedFinalInPlace f t0 t1 x0 steps method = solveFixedFinal fp t0 t1 x0 steps method := by

@@ -76,7 +76,8 @@ def factorLoop (n : ℕ) : (fuel i : ℕ) → R^[n * n] → R^[n * n] → Option
   | fuel + 1, i, a, l =>
     if hi : i < n then
       let (l, pivot) := row n i hi a l
-      if pivot ≤ machineEps * ROps.abs (a.get (LU.flatIdx n i i hi hi)) then none
+      -- Written with `<` so that a `NaN` pivot also gives `none`.
+      if !decide (machineEps * ROps.abs (a.get (LU.flatIdx n i i hi hi)) < pivot) then none
       else factorLoop n fuel (i + 1) a (l.set (LU.flatIdx n i i hi hi) (ROps.sqrt pivot))
     else some l
 

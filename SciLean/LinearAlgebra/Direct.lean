@@ -202,7 +202,7 @@ Returns a `SciLean.LinearAlgebra.Cholesky`, or `none` when a pivot $A_{ii} - ∑
 $j < i$) is
 at most $ε |A_{ii}|$, where $ε$ is machine precision. At `ℝ`, where $ε = 0$, this means exactly that
 the matrix is not positive definite. At `Float` it is a numerical test, and a `NaN` among the entries
-it reads is not caught: the result is `some`, with `NaN` in the factor.
+it reads also gives `none`.
 
 ```lean
 let A : Float^[2, 2] := ⊞[[4.0, 2.0], [2.0, 3.0]]

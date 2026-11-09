@@ -55,8 +55,8 @@ Returns a `SciLean.FinDiff.Derivatives.Result`. Check its `status`:
 * `SciLean.FinDiff.Derivatives.Status.converged`: the error estimate passed the tolerance. The run
   stops at the first level that passes.
 * `SciLean.FinDiff.Derivatives.Status.maxLevels`: all levels were used without passing.
-* `SciLean.FinDiff.Derivatives.Status.stepTooSmall`: a step became too small, or a quotient after
-  the first was not finite.
+* `SciLean.FinDiff.Derivatives.Status.stepTooSmall`: a step became too small, or a quotient was not
+  finite.
 
 Each level removes one term of the error: `SciLean.FinDiff.Stencil.central2` gains $h^2$ per level,
 `SciLean.FinDiff.Stencil.forward1` gains $h$.
@@ -72,9 +72,6 @@ Traps:
   `1` ends in `maxLevels` with a true error near `6e-9`. So does `central2` on a function whose
   derivative is zero, such as `fun x => Float.exp x - x` at `0`, with a true error near `2e-12`.
 * A kink is not detected: `Float.abs` at `0` gives `0` with `Status.converged`.
-* A first quotient that is not finite is not detected. If only that one is, a `NaN` ends in
-  `Status.maxLevels` with the value `NaN`, and an infinity in `Status.converged` with an infinite
-  value. So check that `Result.value` is finite when the function can leave its domain.
 
 ```lean
 let r := FinDiff.Derivatives.derivative Float.sin 1

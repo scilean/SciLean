@@ -58,10 +58,13 @@ inductive Status where
   or the tolerance may be out of reach, as with a root at `0` and a purely relative test. -/
   | maxIter
   /-- Bracketing methods only: the values at the two ends have the same strict sign, tested as
-  `f a * f b > 0`. The returned point is the first end, unchanged. The test misses a `NaN`, and two
-  values so small that the product underflows to `0`; such a run goes on and can report
+  `f a * f b > 0`. The returned point is the first end, unchanged. The test misses two values so
+  small that the product underflows to `0`; such a run goes on and can report
   `Roots.Status.converged` with no root there. -/
   | noBracket
+  /-- Bracketing methods only: the function was `NaN` at the returned point, at an end of the
+  bracket or inside it. No root is claimed there. -/
+  | nonFinite
   /-- Methods with starting points only: no step could be computed, because the derivative is zero
   or too small, the last two values of `SciLean.Roots.secant` coincide, the Jacobian is singular up
   to rounding, or a value used in the step is `NaN`. -/

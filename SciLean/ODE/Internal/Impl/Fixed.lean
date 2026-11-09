@@ -28,7 +28,7 @@ namespace SciLean.Impl.ODE
 
 open NumLean
 open SciLean.ODE (Tableau Method Result FinalResult Status)
-open SciLean.Impl.LinearAlgebra (req)
+open SciLean.Impl.LinearAlgebra (req reqStrict)
 
 variable {R : Type} {Rs : Type} [RealModelOps R Rs]
 
@@ -53,15 +53,27 @@ def fixedLoop [CopyInto X] {s : ℕ} {σ : Type} (tab : Tableau R s) (f : R → 
 /-- The end time of `steps` steps from `t0` to `t1`: `t1` itself, or `t0` when there are no steps. -/
 @[inline] def fixedEndTime (t0 t1 : R) (steps : ℕ) : R := if steps = 0 then t0 else t1
 
+/-- The status of a fixed-step solve with final state `x`: `.nonFinite` if the norm of `x` is `NaN`,
+`.maxSteps` for no steps unless `t0 = t1`, else `.success`. `NaN` carries through later steps, so
+checking the final state is enough and costs nothing per step. Only `NaN` counts, because a finite
+state can overflow its norm to infinity. A state that is only infinite is therefore not flagged. -/
+def fixedStatus [RNorm X R] (t0 t1 : R) (steps : ℕ) (x : X) : Status :=
+  let n : R := RNorm.rnorm x
+  if ROps.isNaN n then .nonFinite
+  else if steps = 0 && !reqStrict t0 t1 then .maxSteps
+  else .success
+
 /-- Final-state fixed-step solve for an in-place right-hand side: the implementation of
 `ODE.solveFixedFinalInPlace`, whose docstring is the contract. The buffers are allocated once and
 `x0` is consumed as the state. -/
-def solveFixedFinalInPlace [CopyInto X] (f : R → X → X → X) (t0 t1 : R) (x0 : X) (steps : ℕ)
+def solveFixedFinalInPlace [CopyInto X] [RNorm X R] (f : R → X → X → X) (t0 t1 : R) (x0 : X)
+    (steps : ℕ)
     (method : Method R) : FinalResult R X :=
   let h : R := (t1 - t0) / (steps : R)
   let (x, _) := fixedLoop method.tableau f (fun (acc : Unit) _ _ _ => acc) t0 h steps 0 x0
     (Vector.replicate method.stages (0 : X)) (0 : X) ()
-  { t := fixedEndTime t0 t1 steps, x, status := .success, steps, evals := steps * method.stages }
+  { t := fixedEndTime t0 t1 steps, x, status := fixedStatus t0 t1 steps x, steps,
+    evals := steps * method.stages }
 
 /-- Whether the first stage of every step is `f tₙ xₙ`: the method has a stage and `c₀ = 0`. -/
 def firstStageIsDerivative {s : ℕ} (tab : Tableau R s) : Bool :=
@@ -80,7 +92,7 @@ def fixedStore {s : ℕ} (f : R → X → X) (useFirst : Bool)
 the contract. It runs `fixedLoop` with the wrapper `fun t x _ => f t x`, the copies by value
 (`CopyInto.byValue`: the pure solver has no `CopyInto`) and the observer `fixedStore` (arrays of capacity
 `steps + 1`), then pushes the end node with one extra call of `f`. -/
-def solveFixed (f : R → X → X) (t0 t1 : R) (x0 : X) (steps : ℕ) (method : Method R) :
+def solveFixed [RNorm X R] (f : R → X → X) (t0 t1 : R) (x0 : X) (steps : ℕ) (method : Method R) :
     Result R X :=
   letI : CopyInto X := CopyInto.byValue X
   let h : R := (t1 - t0) / (steps : R)
@@ -92,6 +104,6 @@ def solveFixed (f : R → X → X) (t0 t1 : R) (x0 : X) (steps : ℕ) (method : 
     t0 h steps 0 x0 (Vector.replicate method.stages (0 : X)) (0 : X) init
   let tEnd := fixedEndTime t0 t1 steps
   { t := tEnd, x, ts := ts.push tEnd, xs := xs.push x, dxs := dxs.push (f tEnd x),
-    status := .success, steps, evals := steps * method.stages }
+    status := fixedStatus t0 t1 steps x, steps, evals := steps * method.stages }
 
 end SciLean.Impl.ODE

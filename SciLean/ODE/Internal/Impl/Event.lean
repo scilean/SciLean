@@ -40,28 +40,32 @@ variable {X : Type} [AddGroupOps X] [SMul R X] [Axpy R X]
 /-- The event check of `solveUntil`, for the in-place right-hand side `f t x dx`, the event function
 `g` and the flags `reuse` (stage 0 is `f t x`) and `fsal` (the last stage is `f tNew xNew`) of the
 method; its event state is `gPrev`, the value of `g` at the old point `(t, x)`. On the accepted
-step to `(tNew, xNew)`, with `gNew := g tNew xNew`, a sign change is `gPrev ≠ 0` and
+step to `(tNew, xNew)`, with `gNew := g tNew xNew`: if `gNew` is not finite the sign test cannot be
+trusted, so it stops there with `.nonFinite`. Otherwise a sign change is `gPrev ≠ 0` and
 `gPrev * gNew ≤ 0` (the exact tests of the `solveUntil` docstring). Without one it continues with
 the event state `gNew`. With one, the end derivatives of the step's Hermite interpolant are
 `dxa = ks[0]` when `reuse` (and `0 < s`) and `f t x` otherwise, `dxb = ks[s-1]` when `fsal` and
 `f tNew xNew` otherwise, each of the two `f` calls counted; the event time is
 `tE := (Brent on τ ↦ g τ (hermite t tNew x xNew dxa dxb τ) over [t, tNew]).x` with the default
 `Roots.Config` (`xtol = 0`, `rtol = 1e-12`, `maxIter = 100`), `xE := hermite … tE`, and the check
-stops at `(tE, xE)` with the counted calls. The interpolant is exact at both ends (`hermite` at
+stops at `(tE, xE)` with the counted calls, with `.nonFinite` if Brent met a `NaN` and `.event`
+otherwise. The interpolant is exact at both ends (`hermite` at
 `τ = t` and `τ = tNew` is `x` and `xNew`), so Brent's end values are `gPrev` and `gNew`, and an
 exact zero `gNew = 0` is located at `tNew`. -/
 def eventCheck {s : ℕ} (f : R → X → X → X) (g : R → X → R) (reuse fsal : Bool)
     (gPrev : R) (t : R) (x : X) (tNew : R) (xNew : X) (ks : Vector X s) :
     EventStep R X R :=
   let gNew := g tNew xNew
-  if !isTiny gPrev (ROps.max (ROps.abs gPrev) (ROps.abs gNew)) && decide (gPrev * gNew ≤ 0) then
+  if !ROps.isFinite gNew then .stop tNew xNew 0 false
+  else if !isTiny gPrev (ROps.max (ROps.abs gPrev) (ROps.abs gNew)) && decide (gPrev * gNew ≤ 0)
+  then
     let (dxa, na) : X × ℕ :=
       if reuse then (if hs : 0 < s then (ks[0], 0) else (f t x 0, 1)) else (f t x 0, 1)
     let (dxb, nb) : X × ℕ :=
       if fsal then (if hs : 0 < s then (ks[s - 1], 0) else (f tNew xNew 0, 1))
       else (f tNew xNew 0, 1)
-    let tE := (Roots.brent (fun τ => g τ (hermite t tNew x xNew dxa dxb τ)) t tNew).x
-    .stop tE (hermite t tNew x xNew dxa dxb tE) (na + nb)
+    let r := Roots.brent (fun τ => g τ (hermite t tNew x xNew dxa dxb τ)) t tNew
+    .stop r.x (hermite t tNew x xNew dxa dxb r.x) (na + nb) (r.status != .nonFinite)
   else .continue gNew
 
 /-- Final-state `solveUntil` for an in-place right-hand side: the implementation of

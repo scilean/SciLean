@@ -829,10 +829,11 @@ def testDerivative : IO Unit := do
   expect "nonfinite status" (nd.status == .stepTooSmall && nd.levels == 1 && nd.evals == 6)
   expectNear "nonfinite value" nd.value 0.5402736266450846 1e-12
   expectNear "nonfinite error" nd.error 0.014264555903303666 1e-12
-  -- a quotient that is `NaN` from the start: `levels = 0` returns it with `stepTooSmall`
+  -- a quotient that is `NaN` from the start returns it with `stepTooSmall`, without another
+  -- quotient
   let nz := Derivatives.derivative (fun _ => 0 / 0 : Float → Float) 1 Stencil.central2
     { step := some 0.1, levels := 0 }
-  expect "nonfinite levels 0" (nz.status == .stepTooSmall && nz.levels == 0 && nz.evals == 4)
+  expect "nonfinite levels 0" (nz.status == .stepTooSmall && nz.levels == 0 && nz.evals == 2)
 
 /-- `gradient_model` rows `(stencil, step, [g₀, g₁])` of the Rosenbrock function at `(-1.2, 1)`;
 stencil `0 = central2`, `1 = forward1`, `2 = central4`. -/
@@ -1513,12 +1514,12 @@ def autoExpect (fi xi L : ℕ) : Float × ℕ × ℕ × ℕ :=
     if L == 0 then (2e-5, 1, 0, 4) else if L == 1 then (1e-10, 1, 1, 4) else (1e-10, 0, 2, 6)
   | _, 0 => if L == 0 then (6e-11, 0, 0, 4) else (2e-11, 0, 1, 4)
   | _, 1 => if L == 0 then (2e-11, 0, 0, 4) else (4e-11, 0, 1, 4)
-  | _, _ => (0, 2, 0, 4)
+  | _, _ => (0, 2, 0, 2)
 
 /-- The accuracy of the automatic step of `derivative` at `Float`: the table `autoExpect` (the
 error, the status, the levels and the evaluations for `levels = 0 … 4`), and a printed summary.
 `exp` at `1e3` overflows: the quotient is `NaN` and the run stops with `stepTooSmall` after the
-first quotient and its two further evaluations (`evals = 4`). -/
+first quotient (`evals = 2`). -/
 def measureAutoStep : IO Unit := do
   for fi in [0, 1] do
     let (f, df) := calcFn fi

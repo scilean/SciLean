@@ -13,8 +13,8 @@ What `Impl.FinDiff.Derivatives.derivative` computes at `ℝ` with an explicit st
 table (`Theory.FinDiff.richardson`) of the quotients `D = Stencil.applyAt s f x` with the exponents
 `e = richardsonExponent s.order s.isSymmetric`, at the level `r = levels ≤ cfg.levels` it used.
 
-* `machinePrec_real`, `isFinite_real`, `abs_real`: at `ℝ` the step test is `|h| ≤ 0` and every
-  quotient is finite.
+* `machinePrec_real`, with `abs_real` and `isFinite_real` from `Spec/Scalar`: at `ℝ` the step test is
+  `|h| ≤ 0` and every quotient is finite.
 * `step_succ`: (a) the step of level `j + 1` is `h / factor ^ (j + 1)`, for every factor.
 * `reuse_some`, `CacheOk`, `quotient_spec`: (b) every value in the cache is `f` at its point
   `x + oₗ (h / factor ^ j)` (a reused value matches: `oₗ = oₗ' factor ^ d`, and `factor ≠ 0` from
@@ -43,17 +43,13 @@ table (`Theory.FinDiff.richardson`) of the quotients `D = Stencil.applyAt s f x`
 namespace SciLean.Spec.FinDiff.Derivatives
 
 open NumLean SciLean.FinDiff SciLean.Impl.FinDiff.Derivatives
-open SciLean.Spec.LinearAlgebra (abs_real)
+open SciLean.Spec.LinearAlgebra (abs_real isFinite_real)
 open SciLean.FinDiff.Derivatives (Config Result Status)
 
 /-- At `ℝ` the machine precision is `0`, so the step test `|h| ≤ machinePrec · max 1 |x|` is
 `h = 0`.
 Proof: routine. -/
 theorem machinePrec_real : ROps.machinePrec (R := ℝ) = 0 := rfl
-
-/-- At `ℝ` every number is finite.
-Proof: routine. -/
-theorem isFinite_real (a : ℝ) : ROps.isFinite a = true := rfl
 
 open SciLean.Spec.LinearAlgebra.Tridiagonal (get_set_self get_set_of_ne)
 
@@ -414,6 +410,9 @@ theorem derivative_loopOk_getD {k : ℕ} (f : ℝ → ℝ) (x : ℝ) (s : Stenci
     (fun _ _ _ _ h => absurd h (Nat.not_lt_zero _))
   simp only [pow_zero, div_one] at hq1 hq2
   split
+  · rename_i hf
+    simp at hf
+  split
   · rename_i hL
     split_ifs with h1 h2 <;> refine ⟨by simp only [hq1, richardson_zero_right, pow_zero, div_one],
       by simp only; omega, fun _ hh hF0 => ⟨?_, fun _ => by simp only; omega, by omega⟩,
@@ -421,7 +420,7 @@ theorem derivative_loopOk_getD {k : ℕ} (f : ℝ → ℝ) (x : ℝ) (s : Stenci
       fun i i1 i2 => absurd i2 (by simp only; omega), Or.inl (by simp only; omega)⟩
     · simp only [abs_real] at h1
       exact absurd (abs_nonpos_iff.mp h1) (div_ne_zero hh hF0)
-    · simp [isFinite_real] at h2
+    · simp at h2
     all_goals simp
   · rename_i hL
     refine levelsLoop_spec f x s cfg.factor _ cfg.rtol cfg.atol 0 h _ hfx hF cfg.levels 1 _ h _ _
@@ -686,7 +685,7 @@ theorem derivative_central2_evals (f : ℝ → ℝ) (x : ℝ) (cfg : Config ℝ)
     simp
   have hL0' : cfg.levels ≠ 0 := by omega
   unfold derivative at hL ⊢
-  simp only [hcont, Bool.false_eq_true, ↓reduceIte, hL0'] at hL ⊢
+  simp only [hcont, isFinite_real, Bool.not_true, Bool.false_eq_true, ↓reduceIte, hL0'] at hL ⊢
   rw [levelsLoop_evals f x _ _ _ _ _ _ _ 2 (hq _) _ _ _ _ _ _ _ _ _ hL, hq]
   ring
 

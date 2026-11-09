@@ -21,6 +21,10 @@ variable {R : Type} {Rs : Type} [RealModelOps R Rs]
 /-- Exact equality `a = b` as a `Bool`, from two strict comparisons. -/
 @[inline] def req (a b : R) : Bool := !(decide (a < b) || decide (b < a))
 
+/-- Exact equality `a = b` as a `Bool`, false when either side is `NaN`. Use it where `req`'s `NaN`
+counts as equal would report a false result, such as an exact root. At `ℝ` it agrees with `req`. -/
+@[inline] def reqStrict (a b : R) : Bool := decide (a ≤ b) && decide (b ≤ a)
+
 /-- `ROps.machinePrec`, read from the instance. It is `noinline` because at `Float` the field is
 the literal `2.220446049250313e-16`: inlined by specialization, it becomes a call of
 `Float.ofScientific` outside its fast path (exponent `31`), about `10 µs`, once per loop iteration. -/
