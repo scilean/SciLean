@@ -89,11 +89,11 @@ structure Result (R Y : Type) where
   errorEstimate : R
   /-- Why integration stopped. -/
   status : Status
-  /-- The number of subintervals in the final partition. It is `0` when the two ends are equal or
-  one is NaN, and at least `1` otherwise. -/
+  /-- The number of subintervals in the final partition. It is `0` when the two ends are equal,
+  and at least `1` otherwise. -/
   subintervals : ℕ
   /-- The number of calls of the integrand, including those on subintervals that were later
-  bisected. It is `0` when the two ends are equal or one is NaN. -/
+  bisected. It is `0` when the two ends are equal. -/
   evals : ℕ
 
 /-- Whether `status` is `Status.converged`. -/

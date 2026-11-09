@@ -24,7 +24,7 @@ namespace SciLean.Impl.ODE
 
 open NumLean
 open SciLean.ODE (Tableau Method Config ErrorNorm)
-open SciLean.Impl.LinearAlgebra (req isTiny)
+open SciLean.Impl.LinearAlgebra (req reqStrict isTiny)
 
 variable {R : Type} {Rs : Type} [RealModelOps R Rs]
 
@@ -92,13 +92,17 @@ def Controller.ofOrder (q : ℕ) : Controller R :=
   { safety, facMin, facMax, expo := -1 / (q : R) }
 
 /-- The factor by which the step size changes after a step with error norm `err`
-(`ODE.solve` docstring, step-size rule): `facMax` for an exact step `err = 0` (not
+(`ODE.solve` docstring, step-size rule): `facMin` for a `NaN` error, `facMax` for an exact step
+`err = 0` (not
 `0 ^ expo = 0` of ℝ), else `clamp (safety * err ^ expo) facMin facMax`; at most `1` when `rejected`
 (a step was rejected since the last accepted one). -/
 def stepFactor (ctl : Controller R) (rejected : Bool) (err : R) : R :=
   let fac : R :=
+    -- A `NaN` error is not an exact step: shrink as much as allowed, so that a step that left the
+    -- domain of `f` can recover.
+    if !reqStrict err err then ctl.facMin
     -- `err` is already relative to the tolerances, so its scale is `1`
-    if isTiny err 1 then ctl.facMax
+    else if isTiny err 1 then ctl.facMax
     else ROps.min (ROps.max (ctl.safety * ROps.pow err ctl.expo) ctl.facMin) ctl.facMax
   if rejected then ROps.min 1 fac else fac
 

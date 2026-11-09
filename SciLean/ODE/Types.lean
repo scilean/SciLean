@@ -149,8 +149,8 @@ inductive Status where
   | success
   /-- `SciLean.ODE.solveUntil` found a sign change of the event function and stopped there. -/
   | event
-  /-- `Config.maxSteps` attempts were used. This also happens when the right-hand side returns
-  `NaN`, because those steps are rejected without the step size shrinking. -/
+  /-- `Config.maxSteps` attempts were used. This also happens when the right-hand side stays `NaN`
+  however small the step gets, unless `Config.minStep` is set. -/
   | maxSteps
   /-- The controller asked for a step below `Config.minStep`, usually because the solution blows
   up or the problem is stiff. -/

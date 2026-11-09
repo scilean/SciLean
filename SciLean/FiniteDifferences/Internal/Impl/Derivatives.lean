@@ -35,8 +35,8 @@ evaluated once:
 
 `evals` counts the calls of `f`.
 
-**Stopping**, with `tiny = machinePrec * max 1 |x|`. The quotient `D₀` is always computed. Before
-each further quotient `|hⱼ| ≤ tiny` stops with `stepTooSmall` (at `ℝ`: `hⱼ = 0`), and a quotient
+**Stopping**, with `tiny = machinePrec * max 1 |x|`. The quotient `D₀` is always computed, and if
+it is not finite the result is `D₀` with `stepTooSmall`. Before each further quotient `|hⱼ| ≤ tiny` stops with `stepTooSmall` (at `ℝ`: `hⱼ = 0`), and a quotient
 that is not finite stops with `stepTooSmall` too. For `levels ≥ 1`, after `Tⱼ,ⱼ` with `j ≥ 1`:
 `error = |Tⱼ,ⱼ - Tⱼ₋₁,ⱼ₋₁|`, `converged` if `error ≤ atol + rtol * |Tⱼ,ⱼ|`, otherwise
 `maxLevels` if `j = levels`, otherwise the next level. A `stepTooSmall` stop returns the last
@@ -178,7 +178,9 @@ def derivative {k : ℕ} (f : R → R) (x : R) (s : SciLean.FinDiff.Stencil R k)
   let evals0 : ℕ := if hasZero then 1 else 0
   let cache0 : R^[(L + 2) * k] := 0
   let (D0, cache1, evals1) := quotient f x s F fx h0 useReuse 0 (by omega) cache0 evals0
-  if L = 0 then
+  if !ROps.isFinite D0 then
+    { value := D0, error := ROps.abs D0, evals := evals1, levels := 0, status := .stepTooSmall }
+  else if L = 0 then
     let h1 : R := h0 / F
     let stop (e : ℕ) : Result R :=
       { value := D0, error := ROps.abs D0, evals := e, levels := 0, status := .stepTooSmall }

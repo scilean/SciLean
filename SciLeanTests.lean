@@ -4,6 +4,7 @@ import SciLeanTests.LinearAlgebraGeneral
 import SciLeanTests.ValuesGeneral
 import SciLeanTests.Smoke
 import SciLeanTests.RootFinding
+import SciLeanTests.NonFinite
 import SciLeanTests.Quadrature
 import SciLeanTests.QuadratureComposite
 import SciLeanTests.QuadratureRounding

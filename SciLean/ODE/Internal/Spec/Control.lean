@@ -121,7 +121,8 @@ theorem stepFactor_ge (q : ℕ) (rejected : Bool) (err : ℝ) :
     (0.2 : ℝ) ≤ Impl.ODE.stepFactor (Impl.ODE.Controller.ofOrder q : Impl.ODE.Controller ℝ)
       rejected err := by
   unfold Impl.ODE.stepFactor Impl.ODE.Controller.ofOrder
-  simp only [isTiny_real, min_real, max_real, decide_eq_true_eq]
+  simp only [reqStrict_real, eq_self, decide_true, Bool.not_true, Bool.false_eq_true, ↓reduceIte,
+    isTiny_real, min_real, max_real, decide_eq_true_eq]
   by_cases he : err = 0
   · simp only [he, ↓reduceIte]
     split_ifs <;> norm_num

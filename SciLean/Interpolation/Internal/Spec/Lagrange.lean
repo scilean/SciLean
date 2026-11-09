@@ -72,7 +72,7 @@ theorem findNode_spec (xs : ℝ^[n]) (x : ℝ) :
     (by simp) ?_ ?_
   · intro k hk r hr
     have hk' : k < n := (Std.Rco.mem_iff.mp hk).2
-    simp only [req_real]
+    simp only [reqStrict_real]
     split_ifs with hc
     · simp only [Bool.and_eq_true, decide_eq_true_eq] at hc
       refine ⟨fun i hi => ?_, fun h => absurd h (by simp)⟩

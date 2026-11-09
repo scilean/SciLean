@@ -170,8 +170,7 @@ bisecting the subinterval with the largest error estimate until the total estima
   is the Euclidean norm for tensors and products.
 * `a`, `b`: the ends of the interval, both finite. With `b < a` the value is negated. With `a = b`
   the value is `0`, with `0` subintervals and no calls of `f`. An infinite end gives NaN; use
-  `integrateOn` for that. A NaN end is treated like `a = b`: the value is `0`, reported as
-  `.converged`, so make sure the ends are not NaN.
+  `integrateOn` for that. A NaN end also gives NaN, and `.maxSubintervals` after the whole budget.
 * `cfg`: the tolerances, the subinterval limit and the size of the rule; see `SciLean.Quad.Config`.
 
 Returns a `SciLean.Quad.Result` whose `status` (`SciLean.Quad.Status`) is one of:

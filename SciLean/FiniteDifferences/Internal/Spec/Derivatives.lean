@@ -414,6 +414,9 @@ theorem derivative_loopOk_getD {k : ℕ} (f : ℝ → ℝ) (x : ℝ) (s : Stenci
     (fun _ _ _ _ h => absurd h (Nat.not_lt_zero _))
   simp only [pow_zero, div_one] at hq1 hq2
   split
+  · rename_i hf
+    simp [isFinite_real] at hf
+  split
   · rename_i hL
     split_ifs with h1 h2 <;> refine ⟨by simp only [hq1, richardson_zero_right, pow_zero, div_one],
       by simp only; omega, fun _ hh hF0 => ⟨?_, fun _ => by simp only; omega, by omega⟩,
@@ -686,7 +689,7 @@ theorem derivative_central2_evals (f : ℝ → ℝ) (x : ℝ) (cfg : Config ℝ)
     simp
   have hL0' : cfg.levels ≠ 0 := by omega
   unfold derivative at hL ⊢
-  simp only [hcont, Bool.false_eq_true, ↓reduceIte, hL0'] at hL ⊢
+  simp only [hcont, isFinite_real, Bool.not_true, Bool.false_eq_true, ↓reduceIte, hL0'] at hL ⊢
   rw [levelsLoop_evals f x _ _ _ _ _ _ _ 2 (hq _) _ _ _ _ _ _ _ _ _ hL, hq]
   ring
 

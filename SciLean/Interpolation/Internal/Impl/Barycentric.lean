@@ -51,12 +51,12 @@ def weights (xs : R^[n]) : R^[n] :=
         if j ≠ i.1 then p := p * (xs.get i - xs.get ⟨j, hj'⟩)
       return p)
 
-/-- The first node exactly equal to `x` (by `req`), if any. -/
+/-- The first node exactly equal to `x` (by `reqStrict`), if any; none for a `NaN` `x`. -/
 def findNode (xs : R^[n]) (x : R) : Option (Fin n) := Id.run do
   let mut r : Option (Fin n) := none
   for_all_fast hi : i in 0...n do
     have hi' : i < n := (Std.Rco.mem_iff.mp hi).2
-    if r.isNone && req x (xs.get ⟨i, hi'⟩) then r := some ⟨i, hi'⟩
+    if r.isNone && reqStrict x (xs.get ⟨i, hi'⟩) then r := some ⟨i, hi'⟩
   return r
 
 /-- The interpolation polynomial at `x` by the second barycentric form with the weights `w`

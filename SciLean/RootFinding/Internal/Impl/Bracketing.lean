@@ -38,14 +38,15 @@ def bisectionLoop (f : R → R) (xtol rtol : R) (fuel k : ℕ) (a b fa : R) : Re
 /-- Bisection on a sign-changing bracket. Implements `Roots.bisection`; its docstring is the
 contract.
 
-With `fa := f a` and `fb := f b`: if `0 < fa * fb` the result is `a` with `noBracket`, `0`
+With `fa := f a` and `fb := f b`: unless `fa * fb ≤ 0` (so also for `NaN`) the result is `a` with
+`noBracket`, `0`
 iterations and `2` evaluations. Otherwise `bisectionLoop` runs on `(a, b)`, keeping the endpoints
 in the given order (`a ≤ b` is not required). Every other result is the midpoint of the bracket
 after `iterations` halvings, so `evals = iterations + 3` unless the status is `noBracket`. -/
 def bisection (f : R → R) (a b : R) (cfg : Config R := {}) : Result R :=
   let fa := f a
   let fb := f b
-  if 0 < fa * fb then
+  if !decide (fa * fb ≤ 0) then
     { x := a, fx := fa, status := .noBracket, iterations := 0, evals := 2 }
   else
     bisectionLoop f cfg.xtol cfg.rtol cfg.maxIter 0 a b fa
@@ -132,7 +133,7 @@ recursion on `fuel`, so that `Spec` can unfold it). Each pass, on the state `st`
 `iterations := k` and `evals := k + 2`. -/
 def brentLoop (f : R → R) (cfg : Config R) (fuel k : ℕ) (st : BrentState R) : Result R :=
   let δ := cfg.xtol + cfg.rtol * ROps.abs st.b
-  if req st.fb 0 then
+  if reqStrict st.fb 0 then
     { x := st.b, fx := st.fb, status := if 0 ≤ δ then .converged else .maxIter,
       iterations := k, evals := k + 2 }
   else if ROps.abs (st.b - st.a) ≤ δ then
@@ -145,7 +146,8 @@ def brentLoop (f : R → R) (cfg : Config R) (fuel k : ℕ) (st : BrentState R) 
 /-- Brent–Dekker on a sign-changing bracket. Implements `Roots.brent`; its docstring is the
 contract.
 
-With `fa := f a` and `fb := f b`: if `0 < fa * fb` the result is `a` with `noBracket`, `0`
+With `fa := f a` and `fb := f b`: unless `fa * fb ≤ 0` (so also for `NaN`) the result is `a` with
+`noBracket`, `0`
 iterations and `2` evaluations. Otherwise `brentLoop` runs from `brentInit a b fa fb`, with
 `maxIter` as the fuel; the endpoints may be in either order. The result is the best point `b` of
 the final state, so `evals = iterations + 2` unless the status is `noBracket`. A root at an endpoint
@@ -153,7 +155,7 @@ is found with `0` iterations. -/
 def brent (f : R → R) (a b : R) (cfg : Config R := {}) : Result R :=
   let fa := f a
   let fb := f b
-  if 0 < fa * fb then
+  if !decide (fa * fb ≤ 0) then
     { x := a, fx := fa, status := .noBracket, iterations := 0, evals := 2 }
   else
     brentLoop f cfg cfg.maxIter 0 (brentInit a b fa fb)

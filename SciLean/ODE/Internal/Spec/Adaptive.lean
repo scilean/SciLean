@@ -521,13 +521,14 @@ theorem adaptiveLoop_induct_until {s : ℕ} {α σ ε : Type} (f : R → X → X
   | zero => simpa [Impl.ODE.adaptiveLoop] using hPQ _ _ _ _ _ _ h0
   | succ fuel ih =>
     simp only [Impl.ODE.adaptiveLoop]
-    by_cases hmin : habs < cfg.minStep
-    · simpa [hmin] using hPQ _ _ _ _ _ _ h0
-    · have hk : (if (reuse && !fresh) = true then (Impl.ODE.evalFirst f t x ks, evals + 1)
+    by_cases hmin : (decide (habs < cfg.minStep) || !Impl.LinearAlgebra.reqStrict habs habs) = true
+    · simpa only [hmin, ↓reduceIte] using hPQ _ _ _ _ _ _ h0
+    · have hmin' : ¬ habs < cfg.minStep := fun h => hmin (by simp [h])
+      have hk : (if (reuse && !fresh) = true then (Impl.ODE.evalFirst f t x ks, evals + 1)
           else (ks, evals)).1 = if (reuse && !fresh) = true then Impl.ODE.evalFirst f t x ks
           else ks := by split <;> rfl
-      obtain ⟨hS, hL, hN, hR⟩ := hstep t x habs ks fresh acc ev rejected arg err scratch h0 hmin
-      simp only [hmin, ↓reduceIte, hk]
+      obtain ⟨hS, hL, hN, hR⟩ := hstep t x habs ks fresh acc ev rejected arg err scratch h0 hmin'
+      simp only [hmin, hk]
       generalize decide (0 ≤ dir * (t + dir * habs - t1)) = last at hS hL hN hR ⊢
       generalize (if (reuse && !fresh) = true then Impl.ODE.evalFirst f t x ks else ks) = ks₁
         at hS hL hN hR ⊢

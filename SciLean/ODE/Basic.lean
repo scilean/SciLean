@@ -128,8 +128,10 @@ Calls made only to fill `dxs` are not counted, so `solveFinal` reports the same 
 
 * The tolerances bound the error of each step, not the global error. The default `rtol` of `1e-3`
   is loose; tighten it if the digits matter.
-* If `f` returns `NaN`, steps are rejected without the step size shrinking, so the solver spends
-  all of `cfg.maxSteps` (`100000` by default) and ends with `.maxSteps`.
+* If `f` returns `NaN`, the step is rejected and shrunk, so a step that left the domain of `f` can
+  recover. If `f` is `NaN` at the start, the automatic first step is `NaN` too, and the run ends at
+  once with `.stepTooSmall`. If it stays `NaN` however small the step gets, the solver spends all of
+  `cfg.maxSteps` (`100000` by default) and ends with `.maxSteps`, unless you set `cfg.minStep`.
 * A solution that blows up also ends with `.maxSteps` unless you set `cfg.minStep`.
 
 ```lean

@@ -46,8 +46,8 @@ Things to watch for:
 * **An exact zero does not stop the run:** the bracket keeps shrinking towards it.
 * **A sign change is not always a root:** at a pole such as `1 / (x - 1)` the run reports
   `.converged` at the pole, and `fx` is huge.
-* **`NaN` is not detected:** `Float.sqrt x - 1` on $[-1, 4]$ reports `.converged` at `x = 4`, which
-  is not a root. If the function can produce `NaN` on the bracket, check `fx`.
+* **`NaN`:** a `NaN` at either end gives `.noBracket`, as `Float.sqrt x - 1` on $[-1, 4]$ does. A
+  `NaN` inside the bracket is not detected, so if the function can produce one, check `fx`.
 
 ```lean
 -- Solve cos x = x. Takes 41 halvings, to x about 0.739085.
@@ -86,9 +86,8 @@ Things to watch for:
   ends with `.maxIter`, as with `x * x * x` on $[-1, 2]$. Set `cfg.xtol`.
 * **A sign change is not always a root:** at a pole such as `1 / (x - 1)` the run reports
   `.converged` at the pole, and `fx` is huge.
-* **`NaN` is not detected, and it counts as an exact zero:** a function that is `NaN` at `b`
-  reports `.converged` at once, and `Float.sqrt x - 1` on $[-1, 4]$ reports `.converged` at
-  `x = 1.5`, which is not a root. If the function can produce `NaN` on the bracket, check `fx`.
+* **`NaN`:** a `NaN` at either end gives `.noBracket`, as `Float.sqrt x - 1` on $[-1, 4]$ does. A
+  `NaN` inside the bracket is not detected, so if the function can produce one, check `fx`.
 
 ```lean
 -- Solve cos x = x. Takes 7 steps, to x about 0.739085.
