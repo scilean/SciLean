@@ -20,7 +20,7 @@ and allocates the buffers. The wrappers `solveWith` (storing, the observer `fixe
 
 One iteration of `adaptiveLoop` from `(t, x)` with the controller's step size `|h|`:
 1. No attempt left (fuel `0`): stop with `.maxSteps`.
-2. `|h| < cfg.minStep` or `h = 0`: stop with `.stepTooSmall`; `h` or a time is `NaN`: stop with
+2. `|h| < cfg.minStep`: stop with `.stepTooSmall`. `h = 0`, or `h` or a time is `NaN`: stop with
    `.nonFinite`. The test is
   on the controller's `|h|`, before
    the last step is shortened, as in SciPy.
@@ -104,9 +104,15 @@ inductive EventStep (R X ε : Type) where
   it. `located` is false if the location met a `NaN`, which reports `.nonFinite`, not `.event`. -/
   | stop (t : R) (x : X) (evals : ℕ) (located : Bool)
 
-/-- Whether the step size `habs` or the distance from `t` to `t1` is `NaN`. -/
+/-- Whether the run has broken down: the step size `habs` or the distance from `t` to `t1` is `NaN`,
+or the step size is `0`, which only happens when every smaller step was rejected too. -/
 @[inline] def badStep (t t1 habs : R) : Bool :=
-  !reqStrict habs habs || !reqStrict (t1 - t) (t1 - t)
+  ROps.isNaN habs || ROps.isNaN (t1 - t) || reqStrict habs 0
+
+/-- The status of a run from `t0 = t1`, which takes no step: `.nonFinite` for a state that is not
+finite. The tolerances `1` give a positive scale, so that only such a state makes the norm `NaN`. -/
+@[inline] def emptyStatus {X : Type} (errNorm : ErrorNorm R X) (x0 : X) : Status :=
+  if ROps.isNaN (errNorm.eval 1 1 x0 x0 x0) then .nonFinite else .success
 
 /-- The event check that never stops (`solve`, `solveFinalInPlace`). -/
 def noEvent {X : Type} {s : ℕ} : Unit → R → X → R → X → Vector X s → EventStep R X Unit :=
@@ -157,7 +163,7 @@ def adaptiveLoop {s : ℕ} {α σ ε : Type} (f : R → X → X → X)
   | fuel + 1, t, x, habs, ks, arg, err, scratch, fresh, rejected, steps, evals, acc, ev =>
     -- A `NaN` step size or time can never recover. A step size of `0` would be accepted with no
     -- error and stay `0`, recording the same point again until the budget runs out.
-    if decide (habs < cfg.minStep) || badStep t t1 habs || reqStrict habs 0 then
+    if decide (habs < cfg.minStep) || badStep t t1 habs then
       { result := { t, x, status := if badStep t t1 habs then .nonFinite else .stepTooSmall,
                     steps, evals }, acc, ks, fresh }
     else
@@ -207,7 +213,7 @@ def adaptiveRun [CopyInto X] {s : ℕ} {α σ ε : Type} (f : R → X → X → 
     (arg err : X) (scratch : α) (acc : σ) (ev : ε) : AdaptiveEnd R X σ s :=
   let ctl : Controller R := Controller.ofOrder q
   let dir : R := stepDir t0 t1
-  if req cfg.initStep 0 then
+  if reqStrict cfg.initStep 0 then
     let ks := evalFirst f t0 x0 ks
     let f0 : X := if hs : 0 < s then ks[0] else f t0 x0 0
     let (habs, arg, err) := initialStep f cfg errNorm q t0 t1 x0 f0 arg err
@@ -275,7 +281,8 @@ def solveFinalInPlaceWith [CopyInto X] {ε : Type} (f : R → X → X → X) (t0
     (method : Method R) (cfg : Config R) (errNorm : ErrorNorm R X)
     (check : ε → R → X → R → X → Vector X method.stages → EventStep R X ε)
     (ev0 : ε) : FinalResult R X :=
-  if reqStrict t0 t1 then { t := t0, x := x0, status := .success, steps := 0, evals := 0 }
+  if reqStrict t0 t1 then
+    { t := t0, x := x0, status := emptyStatus errNorm x0, steps := 0, evals := 0 }
   else
     (adaptiveSolve f t0 t1 x0 method cfg errNorm
       (fun (acc : Unit) (_ : R) (_ : X) (_ : Vector X method.stages) => acc) ()
@@ -304,8 +311,8 @@ def solveWith [CopyInto X] {ε : Type} (f : R → X → X) (t0 t1 : R) (x0 : X) 
     (check : ε → R → X → R → X → Vector X method.stages → EventStep R X ε)
     (ev0 : ε) : Result R X :=
   if reqStrict t0 t1 then
-    { t := t0, x := x0, ts := #[t0], xs := #[x0], dxs := #[f t0 x0], status := .success,
-      steps := 0, evals := 0 }
+    { t := t0, x := x0, ts := #[t0], xs := #[x0], dxs := #[f t0 x0],
+      status := emptyStatus errNorm x0, steps := 0, evals := 0 }
   else
     let useFirst : Bool := firstStageIsDerivative method.tableau
     let init : Array R × Array X × Array X := (#[], #[], #[])

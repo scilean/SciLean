@@ -144,17 +144,17 @@ structure Config (R : Type) {Rs : Type} [RealModelOps R Rs] where
 /-- Why a solver stopped. -/
 inductive Status where
   /-- It reached `t1`, which includes `t0 = t1`. Fixed-step solvers report this whatever the
-  accuracy, as long as the final state is finite. -/
+  accuracy, and also for a final state that is only infinite, not `NaN`. -/
   | success
   /-- `SciLean.ODE.solveUntil` found a sign change of the event function and stopped there. -/
   | event
   /-- `Config.maxSteps` attempts were used. A fixed-step solver also reports this for no steps with
   `t0 ≠ t1`. -/
   | maxSteps
-  /-- A step below `Config.minStep` or of `0` was asked for, usually as the solution blows
+  /-- A step below `Config.minStep` was asked for, usually as the solution blows
   up or the problem is stiff. -/
   | stepTooSmall
-  /-- A `NaN`: in the final state of a fixed-step solver, or a step size, time or event location. -/
+  /-- A breakdown: a `NaN` state, step size or time, a step size of `0`, or a bad event function. -/
   | nonFinite
   deriving Repr, DecidableEq, Inhabited
 

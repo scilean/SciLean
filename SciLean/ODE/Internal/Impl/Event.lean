@@ -40,7 +40,8 @@ variable {X : Type} [AddGroupOps X] [SMul R X] [Axpy R X]
 /-- The event check of `solveUntil`, for the in-place right-hand side `f t x dx`, the event function
 `g` and the flags `reuse` (stage 0 is `f t x`) and `fsal` (the last stage is `f tNew xNew`) of the
 method; its event state is `gPrev`, the value of `g` at the old point `(t, x)`. On the accepted
-step to `(tNew, xNew)`, with `gNew := g tNew xNew`, a sign change is `gPrev ≠ 0` and
+step to `(tNew, xNew)`, with `gNew := g tNew xNew`: if `gNew` or `gPrev` is not finite the sign test
+cannot be trusted, so it stops there with `.nonFinite`. Otherwise a sign change is `gPrev ≠ 0` and
 `gPrev * gNew ≤ 0` (the exact tests of the `solveUntil` docstring). Without one it continues with
 the event state `gNew`. With one, the end derivatives of the step's Hermite interpolant are
 `dxa = ks[0]` when `reuse` (and `0 < s`) and `f t x` otherwise, `dxb = ks[s-1]` when `fsal` and
@@ -55,7 +56,10 @@ def eventCheck {s : ℕ} (f : R → X → X → X) (g : R → X → R) (reuse fs
     (gPrev : R) (t : R) (x : X) (tNew : R) (xNew : X) (ks : Vector X s) :
     EventStep R X R :=
   let gNew := g tNew xNew
-  if !isTiny gPrev (ROps.max (ROps.abs gPrev) (ROps.abs gNew)) && decide (gPrev * gNew ≤ 0) then
+  if !ROps.isFinite gNew then .stop tNew xNew 0 false
+  else if !ROps.isFinite gPrev then .stop t x 0 false
+  else if !isTiny gPrev (ROps.max (ROps.abs gPrev) (ROps.abs gNew)) && decide (gPrev * gNew ≤ 0)
+  then
     let (dxa, na) : X × ℕ :=
       if reuse then (if hs : 0 < s then (ks[0], 0) else (f t x 0, 1)) else (f t x 0, 1)
     let (dxb, nb) : X × ℕ :=

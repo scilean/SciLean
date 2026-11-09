@@ -283,8 +283,8 @@ theorem solveWith_of_eq [ci : CopyInto X] {ε : Type} (f : R → X → X) (t0 t1
     (check : ε → R → X → R → X → Vector X method.stages →
       Impl.ODE.EventStep R X ε) (ev0 : ε) (h : reqStrict t0 t1 = true) :
     Impl.ODE.solveWith f t0 t1 x0 method cfg errNorm check ev0 =
-      { t := t0, x := x0, ts := #[t0], xs := #[x0], dxs := #[f t0 x0], status := .success,
-        steps := 0, evals := 0 } := by
+      { t := t0, x := x0, ts := #[t0], xs := #[x0], dxs := #[f t0 x0],
+        status := Impl.ODE.emptyStatus errNorm x0, steps := 0, evals := 0 } := by
   unfold Impl.ODE.solveWith
   simp only [h, ↓reduceIte]
 
@@ -308,7 +308,7 @@ theorem solveFinalInPlaceWith_of_eq [ci : CopyInto X] {ε : Type} (f : R → X �
     (check : ε → R → X → R → X → Vector X method.stages →
       Impl.ODE.EventStep R X ε) (ev0 : ε) (h : reqStrict t0 t1 = true) :
     Impl.ODE.solveFinalInPlaceWith f t0 t1 x0 method cfg errNorm check ev0 =
-      { t := t0, x := x0, status := .success, steps := 0, evals := 0 } := by
+      { t := t0, x := x0, status := Impl.ODE.emptyStatus errNorm x0, steps := 0, evals := 0 } := by
   unfold Impl.ODE.solveFinalInPlaceWith
   simp only [h, ↓reduceIte]
 
@@ -334,8 +334,8 @@ theorem solve_of_ne (f : R → X → X) (t0 t1 : R) (x0 : X) (method : Method R)
 theorem solve_of_eq (f : R → X → X) (t0 t1 : R) (x0 : X) (method : Method R)
     (cfg : Config R) (errNorm : ErrorNorm R X) (h : reqStrict t0 t1 = true) :
     Impl.ODE.solve f t0 t1 x0 method cfg errNorm =
-      { t := t0, x := x0, ts := #[t0], xs := #[x0], dxs := #[f t0 x0], status := .success,
-        steps := 0, evals := 0 } :=
+      { t := t0, x := x0, ts := #[t0], xs := #[x0], dxs := #[f t0 x0],
+        status := Impl.ODE.emptyStatus errNorm x0, steps := 0, evals := 0 } :=
   solveWith_of_eq (ci := CopyInto.byValue X) f t0 t1 x0 method cfg errNorm _ () h
 
 /-- `Impl.ODE.solveFinalInPlace` for `t0 ≠ t1` is the result of `adaptiveSolve` with the unit
@@ -352,7 +352,7 @@ theorem solveFinalInPlace_of_ne [ci : CopyInto X] (f : R → X → X → X) (t0 
 theorem solveFinalInPlace_of_eq [ci : CopyInto X] (f : R → X → X → X) (t0 t1 : R) (x0 : X)
     (method : Method R) (cfg : Config R) (errNorm : ErrorNorm R X) (h : reqStrict t0 t1 = true) :
     Impl.ODE.solveFinalInPlace f t0 t1 x0 method cfg errNorm =
-      { t := t0, x := x0, status := .success, steps := 0, evals := 0 } :=
+      { t := t0, x := x0, status := Impl.ODE.emptyStatus errNorm x0, steps := 0, evals := 0 } :=
   solveFinalInPlaceWith_of_eq f t0 t1 x0 method cfg errNorm _ () h
 
 /-- The final-state adaptive solver is the storing one without its arrays: all five fields agree
@@ -522,8 +522,7 @@ theorem adaptiveLoop_induct_until {s : ℕ} {α σ ε : Type} (f : R → X → X
   | zero => simpa [Impl.ODE.adaptiveLoop] using hPQ _ _ _ _ _ _ h0
   | succ fuel ih =>
     simp only [Impl.ODE.adaptiveLoop]
-    by_cases hmin : (decide (habs < cfg.minStep) || Impl.ODE.badStep t t1 habs ||
-        Impl.LinearAlgebra.reqStrict habs 0) = true
+    by_cases hmin : (decide (habs < cfg.minStep) || Impl.ODE.badStep t t1 habs) = true
     · simpa only [hmin, ↓reduceIte] using hPQ _ _ _ _ _ _ h0
     · have hmin' : ¬ habs < cfg.minStep := fun h => hmin (by simp [h])
       have hk : (if (reuse && !fresh) = true then (Impl.ODE.evalFirst f t x ks, evals + 1)
@@ -566,17 +565,17 @@ theorem adaptiveRun_induct_until [ci : CopyInto X] {s : ℕ} {α σ ε : Type} (
     (Q : R → X → Vector X s → Bool → σ → Prop)
     (hP : LoopPreservesUntil f attempt record check cfg errNorm (Impl.ODE.Controller.ofOrder q) t1
       (Impl.ODE.stepDir t0 t1) reuse fsal P Q)
-    (hauto : req cfg.initStep 0 = true →
+    (hauto : reqStrict cfg.initStep 0 = true →
       P t0 x0 (Impl.ODE.initialStep f cfg errNorm q t0 t1 x0
         (if hs : 0 < s then (Impl.ODE.evalFirst f t0 x0 ks)[0] else f t0 x0 0) arg err).1
         (Impl.ODE.evalFirst f t0 x0 ks) reuse acc)
-    (hgiven : req cfg.initStep 0 = false →
+    (hgiven : reqStrict cfg.initStep 0 = false →
       P t0 x0 (Impl.ODE.capStep cfg (ROps.abs cfg.initStep)) ks false acc) :
     let a := Impl.ODE.adaptiveRun f attempt attemptEvals record check cfg errNorm q t0 t1 x0 reuse fsal ks
       arg err scratch acc ev
     Q a.result.t a.result.x a.ks a.fresh a.acc := by
   simp only [Impl.ODE.adaptiveRun]
-  cases h : req cfg.initStep 0
+  cases h : reqStrict cfg.initStep 0
   · simp only [Bool.false_eq_true, ↓reduceIte]
     exact adaptiveLoop_induct_until _ _ _ _ _ _ _ _ _ _ _ _ P Q hP _ _ _ _ _ _ _ _ _ _ _ _ _ _
       (hgiven h)
@@ -647,11 +646,11 @@ theorem adaptiveRun_induct [ci : CopyInto X] {s : ℕ} {α σ ε : Type} (f : R 
     (P : R → X → R → Vector X s → Bool → σ → Prop)
     (hP : LoopPreserves f attempt record check cfg errNorm (Impl.ODE.Controller.ofOrder q) t1
       (Impl.ODE.stepDir t0 t1) reuse fsal P)
-    (hauto : req cfg.initStep 0 = true →
+    (hauto : reqStrict cfg.initStep 0 = true →
       P t0 x0 (Impl.ODE.initialStep f cfg errNorm q t0 t1 x0
         (if hs : 0 < s then (Impl.ODE.evalFirst f t0 x0 ks)[0] else f t0 x0 0) arg err).1
         (Impl.ODE.evalFirst f t0 x0 ks) reuse acc)
-    (hgiven : req cfg.initStep 0 = false →
+    (hgiven : reqStrict cfg.initStep 0 = false →
       P t0 x0 (Impl.ODE.capStep cfg (ROps.abs cfg.initStep)) ks false acc) :
     let a := Impl.ODE.adaptiveRun f attempt attemptEvals record check cfg errNorm q t0 t1 x0 reuse fsal ks
       arg err scratch acc ev

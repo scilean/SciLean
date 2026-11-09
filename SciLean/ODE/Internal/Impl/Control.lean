@@ -24,7 +24,7 @@ namespace SciLean.Impl.ODE
 
 open NumLean
 open SciLean.ODE (Tableau Method Config ErrorNorm)
-open SciLean.Impl.LinearAlgebra (req reqStrict isTiny)
+open SciLean.Impl.LinearAlgebra (req isTiny)
 
 variable {R : Type} {Rs : Type} [RealModelOps R Rs]
 
@@ -100,7 +100,7 @@ def stepFactor (ctl : Controller R) (rejected : Bool) (err : R) : R :=
   let fac : R :=
     -- A `NaN` error is not an exact step: shrink as much as allowed, so that a step that left the
     -- domain of `f` can recover.
-    if !reqStrict err err then ctl.facMin
+    if ROps.isNaN err then ctl.facMin
     -- `err` is already relative to the tolerances, so its scale is `1`
     else if isTiny err 1 then ctl.facMax
     else ROps.min (ROps.max (ctl.safety * ROps.pow err ctl.expo) ctl.facMin) ctl.facMax
@@ -148,7 +148,7 @@ def initialStep [CopyInto X] (f : R → X → X → X) (cfg : Config R) (errNorm
   let d2 : R := errNorm.eval cfg.rtol cfg.atol x0 x0 err / h0
   let h1 : R :=
     -- The Euler probe can leave the domain of `f` although `f0` is finite: start small instead.
-    if reqStrict d1 d1 && !reqStrict d2 d2 then ROps.max h0tiny (h0 * milli)
+    if ROps.isFinite d1 && !ROps.isFinite d2 then ROps.max h0tiny (h0 * milli)
     else if ROps.max d1 d2 ≤ Impl.LinearAlgebra.machineEps then ROps.max h0tiny (h0 * milli)
     else ROps.pow (ratio / ROps.max d1 d2) (1 / (q : R))
   (capStep cfg (ROps.min (ROps.min (hundred * h0) h1) span), arg, err)

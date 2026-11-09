@@ -27,7 +27,7 @@ with `iterations = k` and `evals = k + 3`. -/
 def bisectionLoop (f : R → R) (xtol rtol : R) (fuel k : ℕ) (a b fa : R) : Result R :=
   let m := (a + b) / 2
   let fm := f m
-  if !reqStrict fm fm then
+  if ROps.isNaN fm then
     { x := m, fx := fm, status := .nonFinite, iterations := k, evals := k + 3 }
   else if ROps.abs (b - a) ≤ xtol + rtol * ROps.abs m then
     { x := m, fx := fm, status := .converged, iterations := k, evals := k + 3 }
@@ -49,9 +49,9 @@ after `iterations` halvings, so `evals = iterations + 3` unless no iteration ran
 def bisection (f : R → R) (a b : R) (cfg : Config R := {}) : Result R :=
   let fa := f a
   let fb := f b
-  if !reqStrict fa fa then
+  if ROps.isNaN fa then
     { x := a, fx := fa, status := .nonFinite, iterations := 0, evals := 2 }
-  else if !reqStrict fb fb then
+  else if ROps.isNaN fb then
     { x := b, fx := fb, status := .nonFinite, iterations := 0, evals := 2 }
   else if 0 < fa * fb then
     { x := a, fx := fa, status := .noBracket, iterations := 0, evals := 2 }
@@ -141,9 +141,9 @@ recursion on `fuel`, so that `Spec` can unfold it). Each pass, on the state `st`
 `iterations := k` and `evals := k + 2`. -/
 def brentLoop (f : R → R) (cfg : Config R) (fuel k : ℕ) (st : BrentState R) : Result R :=
   let δ := cfg.xtol + cfg.rtol * ROps.abs st.b
-  if !reqStrict st.fb st.fb then
+  if ROps.isNaN st.fb then
     { x := st.b, fx := st.fb, status := .nonFinite, iterations := k, evals := k + 2 }
-  else if !reqStrict st.fa st.fa then
+  else if ROps.isNaN st.fa then
     { x := st.a, fx := st.fa, status := .nonFinite, iterations := k, evals := k + 2 }
   else if reqStrict st.fb 0 then
     { x := st.b, fx := st.fb, status := if 0 ≤ δ then .converged else .maxIter,
@@ -167,9 +167,9 @@ is found with `0` iterations. -/
 def brent (f : R → R) (a b : R) (cfg : Config R := {}) : Result R :=
   let fa := f a
   let fb := f b
-  if !reqStrict fa fa then
+  if ROps.isNaN fa then
     { x := a, fx := fa, status := .nonFinite, iterations := 0, evals := 2 }
-  else if !reqStrict fb fb then
+  else if ROps.isNaN fb then
     { x := b, fx := fb, status := .nonFinite, iterations := 0, evals := 2 }
   else if 0 < fa * fb then
     { x := a, fx := fa, status := .noBracket, iterations := 0, evals := 2 }

@@ -415,7 +415,7 @@ theorem derivative_loopOk_getD {k : ℕ} (f : ℝ → ℝ) (x : ℝ) (s : Stenci
   simp only [pow_zero, div_one] at hq1 hq2
   split
   · rename_i hf
-    simp [isFinite_real] at hf
+    simp at hf
   split
   · rename_i hL
     split_ifs with h1 h2 <;> refine ⟨by simp only [hq1, richardson_zero_right, pow_zero, div_one],
@@ -424,7 +424,7 @@ theorem derivative_loopOk_getD {k : ℕ} (f : ℝ → ℝ) (x : ℝ) (s : Stenci
       fun i i1 i2 => absurd i2 (by simp only; omega), Or.inl (by simp only; omega)⟩
     · simp only [abs_real] at h1
       exact absurd (abs_nonpos_iff.mp h1) (div_ne_zero hh hF0)
-    · simp [isFinite_real] at h2
+    · simp at h2
     all_goals simp
   · rename_i hL
     refine levelsLoop_spec f x s cfg.factor _ cfg.rtol cfg.atol 0 h _ hfx hF cfg.levels 1 _ h _ _

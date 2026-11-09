@@ -51,16 +51,16 @@ theorem bisectionLoop_eq_iterate (f : ℝ → ℝ) (xtol rtol : ℝ) (fuel k : �
         refine ⟨j + 1, ?_⟩
         have e : bisectStep f (a, b) = (a, (a + b) / 2) := by simp [bisectStep, hm]
         simp only [Impl.Roots.bisectionLoop, h, hm, abs_real,
-          SciLean.Spec.LinearAlgebra.reqStrict_real, eq_self, decide_true, Bool.not_true,
-          Bool.false_eq_true, ite_false, ite_true, Function.iterate_succ_apply, e]
+          SciLean.Spec.LinearAlgebra.isNaN_real, Bool.false_eq_true, ite_false, ite_true,
+          Function.iterate_succ_apply, e]
         convert hj using 2
         omega
       · obtain ⟨j, hj⟩ := ih (k + 1) ((a + b) / 2) b
         refine ⟨j + 1, ?_⟩
         have e : bisectStep f (a, b) = ((a + b) / 2, b) := by simp [bisectStep, hm]
         simp only [Impl.Roots.bisectionLoop, h, hm, abs_real,
-          SciLean.Spec.LinearAlgebra.reqStrict_real, eq_self, decide_true, Bool.not_true,
-          Bool.false_eq_true, ite_false, Function.iterate_succ_apply, e]
+          SciLean.Spec.LinearAlgebra.isNaN_real, Bool.false_eq_true, ite_false,
+          Function.iterate_succ_apply, e]
         convert hj using 2
         omega
 

@@ -59,7 +59,7 @@ checking the final state is enough and costs nothing per step. Only `NaN` counts
 state can overflow its norm to infinity. A state that is only infinite is therefore not flagged. -/
 def fixedStatus [RNorm X R] (t0 t1 : R) (steps : ℕ) (x : X) : Status :=
   let n : R := RNorm.rnorm x
-  if !reqStrict n n then .nonFinite
+  if ROps.isNaN n then .nonFinite
   else if steps = 0 && !reqStrict t0 t1 then .maxSteps
   else .success
 

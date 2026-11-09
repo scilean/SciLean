@@ -235,9 +235,8 @@ theorem solveFixed_eq_iterate [Inhabited X] [RNorm X ℝ] (f : ℝ → X → X)
   subst hr
   rw [solveFixed_eq_loop]
   simp only [hend]
-  have hs : ∀ z : ℝ, Impl.LinearAlgebra.reqStrict z z = true := fun z => by
-    simp [Impl.LinearAlgebra.reqStrict]
-  refine ⟨fun n hn => ?_, trivial, ?_, by simp [Impl.ODE.fixedStatus, hsteps.ne', hs]⟩
+  have hnan : ∀ z : ℝ, ROps.isNaN z = false := fun _ => rfl
+  refine ⟨fun n hn => ?_, trivial, ?_, by simp [Impl.ODE.fixedStatus, hsteps.ne', hnan]⟩
   · rcases Nat.lt_or_eq_of_le hn with hn | rfl
     · rw [push_getElem!_lt _ _ _ (by omega), push_getElem!_lt _ _ _ (by omega)]
       exact ⟨h4 n hn, h5 n hn⟩
@@ -267,7 +266,6 @@ theorem solveFixedFinal_eq [CopyInto X] [RNorm X ℝ] (f : ℝ → X → X)
       Array.emptyWithCapacity (steps + 1))
   have hx := h1.trans h2.symm
   congr 1
-  exact congrArg (Impl.ODE.fixedStatus t0 t1 steps) hx
 
 end Real
 
