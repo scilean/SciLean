@@ -84,8 +84,8 @@ theorem laplacian1D_neg_posDef (n : ℕ) (h : ℝ) (hh : 0 < h) :
   Spec.FinDiff.laplacian1D_neg_posDef n h hh
 
 /-- For each $k = 1, …, n$, the 1D Dirichlet negative Laplacian has the eigenvalue
-$(4 / h^2) \sin^2(k π / (2 (n + 1)))$. The statement only claims that an eigenvector exists; it is
-$v_j = \sin(j k π / (n + 1))$. -/
+$(4 / h^2) \sin^2(k π / (2 (n + 1)))$. The statement only claims that an eigenvector exists; its
+entry $j = 0, …, n - 1$ is $\sin((j + 1) k π / (n + 1))$. -/
 -- Proof: the eigenvector identity is a trigonometric sum identity. That these are all the
 -- eigenvalues would follow by dimension.
 theorem laplacian1D_eigen (n : ℕ) (h : ℝ) (hh : 0 < h) (k : Fin n) :

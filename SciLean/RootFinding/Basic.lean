@@ -140,8 +140,8 @@ Returns a `SciLean.Roots.Result` with `evals = iterations + 2`. Its `status`
   no step can be computed. `x` is the current point. With the step test off, this can happen at the
   root itself.
 
-With the default tolerances, a root at `0` passes a test only if the run lands exactly on zero;
-otherwise it ends with `.maxIter`. Set `cfg.xtol` or `cfg.ftol`.
+With the default tolerances, a run converging to a root at `0` passes a test only if it lands
+exactly on zero; otherwise it ends with `.maxIter`. Set `cfg.xtol` or `cfg.ftol`.
 
 ```lean
 -- Solve cos x = x. Takes 6 steps, to x about 0.739085.

@@ -80,7 +80,8 @@ def upper (f : LU R I) : R^[I, I] :=
 /-- The determinant of the matrix that `f` factors. Costs $O(n^2)$.
 
 `LU.factor` gives `none` for a singular matrix, so handle that case yourself, where the determinant
-is `0`.
+is `0`. At `Float`, `none` can also mean an invertible but badly scaled matrix, whose determinant is
+not `0`.
 
 ```lean
 let A : Float^[2, 2] := ⊞[[2.0, 1.0], [1.0, 3.0]]
@@ -132,7 +133,8 @@ def solveLowerTriangular (L : R^[I, I]) (b : R^[I]) (unitDiagonal : Bool := fals
 
 /-- Solves a tridiagonal system with the Thomas algorithm. Costs $O(n)$.
 
-* `lower`: the sub-diagonal. Entry `i` is in row `i`, and `lower[0]` is ignored.
+* `lower`: the sub-diagonal. Entry `i` is in row `i`, and `lower[0]` is ignored if it is finite: at
+  `Float`, a `NaN` or `inf` there makes the result `NaN`.
 * `diag`: the diagonal.
 * `upper`: the super-diagonal. Entry `i` is in row `i`, and `upper[n-1]` is ignored.
 * `b`: the right-hand side. Its entries can be scalars or vectors `R^[J]`, for several right-hand
@@ -143,7 +145,7 @@ times the size of its terms.
 
 The algorithm does not pivot, so `none` does not mean that the matrix is singular: a zero in
 `diag[0]` gives `none` even when the system has a solution. Strictly diagonally dominant systems
-always succeed.
+always succeed at `ℝ`, and at `Float` unless the margin of dominance is at the level of rounding.
 
 ```lean
 LinearAlgebra.solveTridiagonal
@@ -170,7 +172,7 @@ matrix is `diag[0] + lower[0] + upper[0]`.
 Returns the solution, or `none` when a pivot is zero, up to machine precision times the size of its
 terms. As with `solveTridiagonal`, `none` does not mean that the matrix is singular, because the
 block of rows `1…m-1` is eliminated first, without pivoting. It always succeeds when $|lower_i| +
-|upper_i| < |diag_i|$ in every row.
+|upper_i| < |diag_i|$ in every row, at `Float` unless the margin is at the level of rounding.
 
 ```lean
 LinearAlgebra.solveCyclicTridiagonal
@@ -199,7 +201,8 @@ $O(n^3)$.
 Returns a `SciLean.LinearAlgebra.Cholesky`, or `none` when a pivot $A_{ii} - ∑_j L_{ij}^2$ (with
 $j < i$) is
 at most $ε |A_{ii}|$, where $ε$ is machine precision. At `ℝ`, where $ε = 0$, this means exactly that
-the matrix is not positive definite. At `Float` it is a numerical test.
+the matrix is not positive definite. At `Float` it is a numerical test, and a `NaN` among the entries
+it reads is not caught: the result is `some`, with `NaN` in the factor.
 
 ```lean
 let A : Float^[2, 2] := ⊞[[4.0, 2.0], [2.0, 3.0]]

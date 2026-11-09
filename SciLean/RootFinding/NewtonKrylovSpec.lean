@@ -10,7 +10,8 @@ public import SciLean.LinearAlgebra.Internal.Spec.Norm
 
 What `SciLean.Roots.newtonKrylov` and `SciLean.Roots.newtonKrylovInPlace` will guarantee. The
 solver is not implemented yet, so only `newtonKrylovInPlace_eq` is proved; the rest are stated and
-not proved yet.
+not proved yet. Its proof does not use the missing body, but `#print axioms` still lists `sorryAx`
+for it, through that body.
 
 * **What a result means:** `newtonKrylov_fx`, `newtonKrylov_residualNorm`, `newtonKrylov_converged`.
 * **Progress:** `newtonKrylov_residual_le`.

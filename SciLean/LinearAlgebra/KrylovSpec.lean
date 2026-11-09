@@ -49,7 +49,7 @@ open NumLean
 
 /-! ### Krylov subspaces: Arnoldi and Lanczos
 
-`SciLean.LinearAlgebra.krylov A b j` is $span \{b, A b, …, Aʲ^{-1} b\}$. The vectors
+`SciLean.LinearAlgebra.krylov A b j` is $span \{b, A b, …, A^{j-1} b\}$. The vectors
 $v_0, …, v_{steps}$ exist whether or not a breakdown happens, and `steps < k` means that step
 `steps`
 broke down. -/

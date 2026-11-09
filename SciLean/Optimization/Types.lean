@@ -31,8 +31,8 @@ inductive LineSearch (R : Type) {Rs : Type} [RealModelOps R Rs] where
   | backtracking (c₁ : R := 1e-4) (ρ : R := 0.5)
   /-- Looks for a step that satisfies the Armijo condition and also flattens the slope:
   $|φ'(α)| ≤ c_2 |φ'(0)|$ (the strong Wolfe conditions; Nocedal–Wright, Algorithms 3.5 and 3.6). It
-  fails after a bounded number of trials. Recommended for `SciLean.Optim.minimizeBFGS` and `lbfgs`,
-  whose updates need the positive curvature it provides.
+  fails after at most 60 trials, and tries no step above 65536. Recommended for
+  `SciLean.Optim.minimizeBFGS` and `lbfgs`, whose updates need the positive curvature it provides.
 
   * `c₁`: how much decrease is enough, as in `backtracking`.
   * `c₂`: how much the slope must flatten; smaller is stricter. -/
@@ -82,7 +82,7 @@ structure Config (R : Type) {Rs : Type} [RealModelOps R Rs] where
   the new value. Off by default. -/
   ftol : R := 0
   /-- Stop when a step moves the point by at most `xtol` times $1 + ‖x'‖$, where $x'$ is the new
-  point. Off by default. -/
+  point and the norm is `rnorm`. Off by default. -/
   xtol : R := 0
   /-- The iteration limit: the most steps to accept before stopping with `Status.maxIter`. -/
   maxIter : ℕ := 1000
@@ -94,10 +94,16 @@ inductive Status where
   | converged
   /-- The iteration limit was reached without passing a stopping test. -/
   | maxIter
-  /-- The line search found no acceptable step: the direction does not descend, or the function is
-  not bounded below along it. It cannot happen with `LineSearch.fixed`. -/
+  /-- The line search found no acceptable step. Either the direction does not descend (its slope is
+  not negative, as with a wrong gradient, or a zero gradient with `gtol` off), or the trials ran out
+  without passing the tests. `LineSearch.strongWolfe` also fails on a function not bounded below
+  along the direction, where `LineSearch.backtracking` keeps accepting steps instead. With `gtol`
+  off or very small, a run that has reached the minimum can end here through rounding, so `Result.x`
+  may still be good. It cannot happen with `LineSearch.fixed`. -/
   | lineSearchFailed
-  /-- `SciLean.Optim.minimizeNewton` only: the Hessian at the current point could not be factored. -/
+  /-- `SciLean.Optim.minimizeNewton` only: the Hessian at the current point could not be factored,
+  because a pivot was zero up to rounding. A nearly singular Hessian above that level is not
+  detected. -/
   | singular
   deriving Repr, DecidableEq, Inhabited
 

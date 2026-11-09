@@ -98,12 +98,12 @@ def acoustic (n : ℕ) (ν c t1 : Float) : ODE.Result Float (Float^[n] × Float^
 /-- One backward-Euler step of size `τ` from `acousticPulse`: the solution of `(I - τ L) x = x₀` by
 restarted GMRES (restart 30, relative residual `1e-12`, at most `10 (2 n + 1)` iterations) on the
 product state. The operator is nonsymmetric (the transport part is skew, the viscosity symmetric
-negative semidefinite). Its spectrum is `1 ± i τ ωₖ + τ ν λₖ` with the frequencies `|ωₖ| ≤ 2 c / h`
-of the staggered grid and `λₖ ≥ 0` the eigenvalues of `-Δₕ`, so for `τ ωₖ` of order 1 GMRES
-converges in a few dozen iterations; the status is `converged` and the residual below the
-tolerance. Expected: `acousticStep 31 0.02 2 0.005` converges in 18 iterations (20 operator
-applications) to a residual of `1e-12`, and equals the dense LU solve to `4e-13`. The scalar of the
-inner product is named at the call: `gmres (K := Float)`. -/
+negative semidefinite). Its spectrum is `1` and `1 + τ ν λₖ / 2 ± i τ √(ωₖ² - (ν λₖ / 2)²)`, with
+`λₖ ≥ 0` the eigenvalues of `-Δₕ` and the frequencies `ωₖ = c √λₖ ≤ 2 c / h` of the staggered grid,
+so for `τ ωₖ` of order 1 GMRES converges in a few dozen iterations; the status is `converged` and
+the residual below the tolerance. Expected: `acousticStep 31 0.02 2 0.005` converges in 18
+iterations (20 operator applications) to a residual of `1e-12`, and equals the dense LU solve to
+`4e-13`. The scalar of the inner product is named at the call: `gmres (K := Float)`. -/
 def acousticStep (n : ℕ) (ν c τ : Float) :
     LinearAlgebra.Result Float (Float^[n] × Float^[n + 1]) :=
   LinearAlgebra.gmres (K := Float) (fun x => x - τ • acousticOp n ν c x) (acousticPulse n) 0
@@ -120,8 +120,8 @@ eigenvectors with the energies `Eₘ = 2 - 2 cos kₘ`, so for `ψ(0) = ∑ₘ c
 constant. A tensor of complex numbers has no flat real storage, so the ODE solver has no default
 error norm and the example passes `ErrorNorm.normwise` (the L2 `rnorm` of the state) explicitly. -/
 
-/-- The lattice Laplacian `(H ψ)ⱼ = 2 ψⱼ - ψⱼ₋₁ - ψⱼ₊₁` with periodic neighbours, applied to the real
-and the imaginary parts. -/
+/-- The lattice Laplacian `(H ψ)ⱼ = 2 ψⱼ - ψⱼ₋₁ - ψⱼ₊₁` with periodic neighbours, applied to the
+real and the imaginary parts. -/
 def schrodingerH (ψ : Complex64^[16]) : Complex64^[16] :=
   let lap (a : Fin 16 → Float) (j : Fin 16) : Float :=
     2 * a j - a ⟨(j.val + 15) % 16, by omega⟩ - a ⟨(j.val + 1) % 16, by omega⟩

@@ -52,15 +52,16 @@ quotients with shrinking steps, and estimates its error.
 
 Returns a `SciLean.FinDiff.Derivatives.Result`. Check its `status`:
 
-* `Status.converged`: the error estimate passed the tolerance. The run stops at the first level
-  that passes.
-* `Status.maxLevels`: all levels were used without passing.
-* `Status.stepTooSmall`: a step became too small, or a quotient was not finite.
+* `SciLean.FinDiff.Derivatives.Status.converged`: the error estimate passed the tolerance. The run
+  stops at the first level that passes.
+* `SciLean.FinDiff.Derivatives.Status.maxLevels`: all levels were used without passing.
+* `SciLean.FinDiff.Derivatives.Status.stepTooSmall`: a step became too small, or a quotient after
+  the first was not finite.
 
 Each level removes one term of the error: `SciLean.FinDiff.Stencil.central2` gains $h^2$ per level,
 `SciLean.FinDiff.Stencil.forward1` gains $h$.
-`Result.evals` counts one call for each distinct point; `f x` is shared, and a point repeated at a
-later level is reused.
+`SciLean.FinDiff.Derivatives.Result.evals` counts one call for each distinct point; `f x` is
+shared, and a point repeated at a later level is reused.
 
 Traps:
 
@@ -71,6 +72,9 @@ Traps:
   `1` ends in `maxLevels` with a true error near `6e-9`. So does `central2` on a function whose
   derivative is zero, such as `fun x => Float.exp x - x` at `0`, with a true error near `2e-12`.
 * A kink is not detected: `Float.abs` at `0` gives `0` with `Status.converged`.
+* A first quotient that is not finite is not detected. If only that one is, a `NaN` ends in
+  `Status.maxLevels` with the value `NaN`, and an infinity in `Status.converged` with an infinite
+  value. So check that `Result.value` is finite when the function can leave its domain.
 
 ```lean
 let r := FinDiff.Derivatives.derivative Float.sin 1
@@ -97,8 +101,8 @@ coordinate, without extrapolation or error estimate.
 * `f`: the function.
 * `x`: the point.
 * `s`: a first-derivative formula. Default: `SciLean.FinDiff.Stencil.central2`.
-* `step`: the step for every coordinate. `none` is the automatic step of `Config.step`, computed for
-  each coordinate from $|x_i|$.
+* `step`: the step for every coordinate. `none` is the automatic step of
+  `SciLean.FinDiff.Derivatives.Config.step`, computed for each coordinate from $|x_i|$.
 
 The cost is one call of `f` per nonzero offset and coordinate, plus one if `0` is an offset: `2 nI`
 for `SciLean.FinDiff.Stencil.central2`, `nI + 1` for `SciLean.FinDiff.Stencil.forward1`.

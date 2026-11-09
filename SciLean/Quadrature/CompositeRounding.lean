@@ -114,8 +114,8 @@ theorem Rule.composite_rounding_le {n : ℕ} (r : Rule R n) (m : ℕ) (f : R →
 
 /-- With no rounding (`unitRoundoff R = 0` and `underflowBound R = 0`) and `f` computing `g`
 exactly, the composite rule equals the same rule in exact arithmetic. The conditions on the
-interval, nodes and finiteness are those of `Rule.composite_rounding_le`. `g` must be bounded on the
-interval, though the bound does not enter the result, and no Lipschitz constant is needed. -/
+interval, `m`, nodes and finiteness are those of `Rule.composite_rounding_le`. `g` must be bounded
+on the interval, though the bound does not enter the result, and no Lipschitz constant is needed. -/
 theorem Rule.composite_rounding_eq_of_exact {n : ℕ} (r : Rule R n) (m : ℕ) (f : R → R)
     (g : ℝ → ℝ) (a b : R) (hm : 0 < m) (hab : toReal a ≤ toReal b)
     (hnode : ∀ i : Fin n, toReal r.nodes[i] ∈ Set.Icc (-1 : ℝ) 1)
@@ -132,13 +132,13 @@ theorem Rule.composite_rounding_eq_of_exact {n : ℕ} (r : Rule R n) (m : ℕ) (
 where `â = toReal a` and `b̂ = toReal b`. It is at most the sum of three terms, with
 $H = b̂ - â$, $h = H/m$, $W_0 = ∑_i |r_0.w_i|$ and $W = ∑_i |w_i|$:
 * `convergence`: the discretization error of an exact rule `r₀`,
-  $(W_0/2 + 1) H h^{d+1} M / d!$, which is `O(h^(d+1))` (`Rule.composite_error_le`);
+  $(W_0/2 + 1) H h^{d+1} M / d!$, which is `O(h^(d+1))` (`SciLean.Quad.Rule.composite_error_le`);
 * `ruleData`: the distance `δ` of the nodes and weights of `r` from those of `r₀`,
-  $H/2 · (n G + W L h/2) δ$ (`Rule.composite_perturb_le`);
+  $H/2 · (n G + W L h/2) δ$ (`SciLean.Quad.Rule.composite_perturb_le`);
 * `rounding`: the floating-point error, as in `Rule.composite_rounding_le`.
 
 The conditions are those of `Rule.composite_rounding_le`, and also:
-* `r₀` is exact to degree `d` (`Rule.ExactToDegree`), with nodes in $[-1, 1]$;
+* `r₀` is exact to degree `d` (`SciLean.Quad.Rule.ExactToDegree`), with nodes in $[-1, 1]$;
 * the real nodes and weights of `r` are within `δ` of those of `r₀`;
 * `g` has $d + 1$ continuous derivatives on $[â, b̂]$, with $|g^{(d+1)}| ≤ M$;
 * the Lipschitz bound holds between any two points of the wider interval $[â - Ex, b̂ + Ex]$.
@@ -147,7 +147,7 @@ For rule data that is exactly representable, such as the trapezoid rule, `δ = 0
 vanishes. For a computed Gauss–Legendre rule, `δ` is the distance to the exact nodes and weights: at
 `ℝ` the check of `SciLean.Quad.Rule.gaussLegendre` bounds it for nodes, and at `Float` you must
 supply it. This bound does not rely on the unproved constant of
-`Rule.gaussLegendre_composite_error_le`. -/
+`SciLean.Quad.Rule.gaussLegendre_composite_error_le`. -/
 theorem Rule.composite_rounding_integral_le {n d : ℕ} (r : Rule R n) (r₀ : Rule ℝ n) (m : ℕ)
     (f : R → R) (g : ℝ → ℝ) (a b : R) {εf L G M δ : ℝ} (hr : r₀.ExactToDegree d)
     (hnode₀ : ∀ i : Fin n, r₀.nodes[i] ∈ Set.Icc (-1 : ℝ) 1)

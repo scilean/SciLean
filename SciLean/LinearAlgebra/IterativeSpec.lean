@@ -76,7 +76,8 @@ stopped it early: `iterations` is the dimension of the Krylov space it is optima
 
 The state type `X` is at the level `Krylov` of `SciLean/Basic.lean`. Sizes are measured in
 `norm₂ ℝ x = √⟪x, x⟫`, not in $‖·‖$, because Mathlib's norm on a product is the max norm. `ℝ^[I]`,
-`ℝ^[I] × ℝ^[J]` and `ℝ^[I, J]` are instances. At `ℝ^[I]`, `norm₂ ℝ x = ‖x‖` (`norm₂_eq_norm`). -/
+`ℝ^[I] × ℝ^[J]` and `ℝ^[I, J]` are instances. At `ℝ^[I]`, `norm₂ ℝ x = ‖x‖`
+(`NumLean.norm₂_eq_norm`). -/
 
 section Krylov
 
@@ -115,10 +116,10 @@ theorem cg_finite_termination [FiniteDimensional ℝ X] (A : X →ₗ[ℝ] X)
     r.status = .converged ∧ r.iterations ≤ Module.finrank ℝ X ∧ A r.x = b :=
   Spec.LinearAlgebra.cg_finite_termination A hA hpos b x0 cfg hrtol hatol hmax r hr
 
-/-- The convergence rate of CG in terms of the condition number. If the operator is symmetric with
-$μ ‖x‖_2^2 ≤ ⟪x, A x⟫ ≤ L ‖x‖_2^2$ and $0 < μ$, then with $κ = L / μ$, after `k = iterations` steps,
-the
-energy norm of the error is at most $2 ((√κ - 1) / (√κ + 1))^k$ times its initial value. -/
+/-- The convergence rate of CG in terms of the condition number. On a finite dimensional space, if
+the operator is symmetric with $μ ‖x‖_2^2 ≤ ⟪x, A x⟫ ≤ L ‖x‖_2^2$ and $0 < μ$, then with
+$κ = L / μ$, after `k = iterations` steps, the energy norm of the error is at most
+$2 ((√κ - 1) / (√κ + 1))^k$ times its initial value. -/
 -- Proof: `cg` at `ℝ` is `cgT` on `WithLp 2 X` (`cg_real`); from `cgT_minimizes`, `x₀ + y - x⋆ =
 -- p(A) (x₀ - x⋆)` for `y = q(A) r₀ ∈ Kₖ` and the shifted Chebyshev polynomial `p = 1 + X q` of
 -- degree `≤ k` with `max_{[μ, L]} |p| ≤ 2 ((√κ - 1) / (√κ + 1))ᵏ` (`exists_poly_chebyshev_bound`,

@@ -12,8 +12,8 @@ public import SciLean.FiniteDifferences
 # Examples
 
 What calling the library looks like at `Float`, area by area. Every example here is computable, and
-`scileantests` runs them and checks the results. For states that are not a single `Float^[n]`, see
-`SciLean.ExamplesGeneral`.
+`scileantests` runs them and checks the results, except `gl5`, `chebyshev` and `advection`. For
+states that are not a single `Float^[n]`, see `SciLean.ExamplesGeneral`.
 -/
 
 @[expose] public section
@@ -94,7 +94,8 @@ def rosenbrock (x : Float^[2]) : Float × Float^[2] :=
 def rosenbrockMin : Optim.Result Float (Float^[2]) :=
   Optim.minimize rosenbrock ⊞[-1.2, 1.0]
 
-/-- Gradient descent with backtracking, custom tolerances. -/
+/-- Gradient descent with backtracking, custom tolerances. It is slow on this problem: it stops with
+`maxIter`, near `(1, 1)`. -/
 def rosenbrockGD : Optim.Result Float (Float^[2]) :=
   Optim.minimize rosenbrock ⊞[-1.2, 1.0] (.gradientDescent (.backtracking (c₁ := 1e-4)))
     { gtol := 1e-6, maxIter := 10000 }
@@ -116,7 +117,8 @@ def luSolve : Option (Float^[3]) :=
     (⊞[[0.0, 2.0, 1.0], [1.0, 1.0, 1.0], [2.0, 1.0, 3.0]] : Float^[3, 3])).map
       fun f => LinearAlgebra.LU.solve f ⊞[1.0, 2.0, 3.0]
 
-/-- A tridiagonal system of size 4 (the 1D Laplacian with a doubled diagonal). -/
+/-- A tridiagonal system of size 4 (the 1D Laplacian `tridiag(-1, 2, -1)`); the solution is
+`(1, 1, 1, 1)`. -/
 def tridiagonal : Option (Float^[4]) :=
   LinearAlgebra.solveTridiagonal ⊞[0.0, -1, -1, -1] ⊞[2.0, 2, 2, 2] ⊞[-1.0, -1, -1, 0]
     ⊞[1.0, 0, 0, 1]
@@ -296,8 +298,8 @@ def jacobianExample : Float^[2, 2] :=
 
 /-- L-BFGS on Rosenbrock from `(-1.2, 1)` with the gradient by central differences (the
 automatic step) as the `fg` oracle. The finite-difference gradient has an error of about
-`1e-9` near the minimum, so the default `gtol = 1e-8` is at the noise level: the tolerance is
-`1e-5`, which the noise can reach. -/
+`1e-8` near the minimum, so the default `gtol = 1e-8` is at the noise level: the tolerance is
+`1e-5`, well above it. -/
 def rosenbrockFD : Optim.Result Float (Float^[2]) :=
   Optim.minimize
     (fun x => ((rosenbrock x).1, FinDiff.Derivatives.gradient (fun y => (rosenbrock y).1) x))

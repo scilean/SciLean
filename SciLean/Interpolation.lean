@@ -40,6 +40,6 @@ p.deriv 2.0          -- 0.5
 p.integral 0.0 3.0   -- 6.0
 ```
 
-Scattered data, radial basis functions and non-uniform grids in more than two dimensions are not
-covered. For what each function guarantees, see `SciLean.Interpolation.Spec`.
+Scattered data, radial basis functions and grids in more than two dimensions, uniform or not, are
+not covered. For what each function guarantees, see `SciLean.Interpolation.Spec`.
 -/

@@ -215,10 +215,10 @@ variable {X : Type} [NormedAddCommGroup X] [NormedSpace ℝ X] [Axpy ℝ X] [Law
 /-- The global error of `SciLean.ODE.solveFixed` is $O(h^p)$, where $p$ is `method.order` and
 $h = (t_1 - t_0) / steps$: at most $C (e^{Λ (t_1 - t_0)} - 1) / Λ · h^p$.
 
-The conditions: `y` solves the problem, the right-hand side is `L`-Lipschitz, $h L ≤ 1$, and
-$Λ =$ `method.incrementLipschitz L` is positive. The rate is $Λ$, not $L$, and the two differ in
-general. The local error along `y` must be at most $C h^{p+1}$ (`hloc`). This is an assumption, not
-derived here from smoothness and the order conditions. -/
+The conditions: $t_0 ≤ t_1$, `y` solves the problem, the right-hand side is `L`-Lipschitz,
+$h L ≤ 1$, and $Λ =$ `method.incrementLipschitz L` is positive. The rate is $Λ$, not $L$, and the
+two differ in general. The local error along `y` must be at most $C h^{p+1}$ (`hloc`). This is an
+assumption, not derived here from smoothness and the order conditions. -/
 -- Discrete Grönwall: a Λ-Lipschitz increment by induction over the stages, then
 -- `iterate_error_le`. Open work (Proof: hard): deriving `hloc` from smoothness and the order
 -- conditions by Butcher series.
@@ -239,9 +239,9 @@ theorem solveFixed_error_le (method : Method ℝ) (f : ℝ → X → X) (y : ℝ
 errors of the accepted steps, each amplified by $e^{Λ (t_1 - t_{i+1})}$, with $Λ$ as in
 `solveFixed_error_le`.
 
-The conditions: `y` solves the problem from `x0`, the right-hand side is `L`-Lipschitz, the run
-ends in `.success`, and every accepted step has $h_i L ≤ 1$. It holds for any error norm, so it
-does not say the true local errors are within the tolerances. -/
+The conditions: $t_0 ≤ t_1$, `y` solves the problem from `x0`, the right-hand side is
+`L`-Lipschitz, the run ends in `.success`, and every accepted step has $h_i L ≤ 1$. It holds for
+any error norm, so it does not say the true local errors are within the tolerances. -/
 -- Grönwall: eᵢ₊₁ ≤ (1 + Λ hᵢ) eᵢ + δᵢ and ∏ⱼ>ᵢ (1 + Λ hⱼ) ≤ e^{Λ (t1 − tᵢ₊₁)}.
 theorem solve_error_le (f : ℝ → X → X) (y : ℝ → X) (t0 t1 : ℝ) (ht : t0 ≤ t1)
     (hy : ∀ t ∈ Set.Icc t0 t1, HasDerivWithinAt y (f t (y t)) (Set.Icc t0 t1) t)
@@ -258,8 +258,8 @@ theorem solve_error_le (f : ℝ → X → X) (y : ℝ → X) (t0 t1 : ℝ) (ht :
 larger error at its two ends, plus $h_i (4/27) L$ times the sum of those two errors, plus
 $h_i^4/384 · M_4$, where $M_4$ bounds the fourth derivative of the solution `y` on the step.
 
-The conditions: `y` solves the problem, the right-hand side is `L`-Lipschitz and `y` is four
-times continuously differentiable on the step. It holds for any error norm. -/
+The conditions: $t_0 ≤ t_1$, `y` solves the problem, the right-hand side is `L`-Lipschitz and `y`
+is four times continuously differentiable on the step. It holds for any error norm. -/
 -- Cauchy's form of the Hermite remainder through a dual functional. The Hermite basis has H₀₀,
 -- H₀₁ ≥ 0 with sum 1 and |H₁₀|, |H₁₁| ≤ 4/27, dxsⱼ = f tⱼ xⱼ is L eⱼ away from y' tⱼ, and the
 -- remainder is s²(1 − s)²/24 ≤ 1/384 times hᵢ⁴ M4.
@@ -283,8 +283,8 @@ theorem solve_eval_error_le
 
 end ErrorBounds
 
-/-- `SciLean.ODE.solve` converges to the solution `y` as the tolerances go to `0`, with enough
-allowed steps and no `minStep`, for a right-hand side that is $C^{p+1}$ with $p$ =
+/-- `SciLean.ODE.solve` converges to the solution `y` on $t_0 ≤ t_1$ as the tolerances go to `0`,
+with enough allowed steps and no `minStep`, for a right-hand side that is $C^{p+1}$ with $p$ =
 `method.order`.
 
 It is stated with the default error norm at `ℝ^[I]`, because it fails for an arbitrary one: a

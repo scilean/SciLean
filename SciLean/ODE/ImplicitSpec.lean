@@ -21,8 +21,9 @@ statement says so. The statements about the methods themselves are in
 * **The solvers:** `solveImplicit_accepted`, `solveImplicit_sizes`, `solveImplicit_success_end`,
   `solveImplicit_ts_strictMono`, `solveImplicitFixed_grid`, `solveImplicitFinal_eq`,
   `solveImplicitFixedFinal_eq`.
-* **In-place forms** (proved): `solveImplicitFinalInPlace_eq`,
-  `solveImplicitFixedFinalInPlace_eq`.
+* **In-place forms:** `solveImplicitFinalInPlace_eq`, `solveImplicitFixedFinalInPlace_eq`. These
+  are proved from the definitions alone, so they hold whatever the solvers compute, but
+  `#print axioms` lists `sorry` until the solvers exist.
 
 The statements about the solvers hold for any `errNorm`, at a generic state
 (`[AddGroupOps X] [SMul ℝ X] [Axpy ℝ X]`, with `[CopyInto X]` for the final-state forms). The
@@ -100,9 +101,9 @@ section GlobalError
 variable {E : Type*} [NormedAddCommGroup E] [NormedSpace ℝ E]
 
 /-- The θ-method has order 1 for every θ in $[0, 1]$: exact θ steps on an equal grid end within
-$C h$ of the solution. It needs an invertible $M$, an `L`-Lipschitz right-hand side, a $C^2$
-solution `y` of $M y' = f(t, y)$, and $h L ‖M^{-1}‖ ≤ ½$, which makes the steps unique. `C` does not
-depend on `steps`.
+$C h$ of the solution. It needs $t_0 ≤ t_1$, an invertible $M$, an `L`-Lipschitz right-hand side,
+a $C^2$ solution `y` of $M y' = f(t, y)$, and $h L ‖M^{-1}‖ ≤ ½$, which makes the steps unique.
+`C` does not depend on `steps`.
 
 Not proved yet. -/
 -- Local defect y(t + h) - y t - h (θ y'(t + h) + (1 - θ) y' t) = O(h²) by Taylor, then the error
@@ -136,9 +137,9 @@ theorem crankNicolson_error_le (M : E ≃L[ℝ] E) (f : ℝ → E → E) (L : NN
 
 /-- A DIRK method has the order of its order conditions: for an invertible $M$ and a tableau of
 order $p ≤ 4$ with nodes equal to the row sums, exact steps on an equal grid end within $C h^p$ of
-the solution for small $h$. It needs a right-hand side that is $C^{p+1}$ and `L`-Lipschitz, and a
-solution `y` of $M y' = f(t, y)$. `SciLean.ODE.sdirk2_order`, `SciLean.ODE.esdirk32_order` and
-`SciLean.ODE.esdirk43_order` give the orders of the named tableaus.
+the solution for small $h$. It needs $t_0 ≤ t_1$, a right-hand side that is $C^{p+1}$ and
+`L`-Lipschitz, and a solution `y` of $M y' = f(t, y)$. `SciLean.ODE.sdirk2_order`,
+`SciLean.ODE.esdirk32_order` and `SciLean.ODE.esdirk43_order` give the orders of the named tableaus.
 
 Not proved yet. -/
 -- Proof: hard (`Theory.ODE.dirk_error_le`).

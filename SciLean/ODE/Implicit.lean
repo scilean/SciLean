@@ -16,9 +16,10 @@ identity, an SPD finite-element mass matrix or a lumped diagonal one. A singular
 **Not implemented yet.** No solver here can run yet, nor can the stage solvers
 `SciLean.ODE.StageSolver.dense` and `SciLean.ODE.StageSolver.krylov`. For now, use the explicit
 solvers of `SciLean.ODE.Basic`. What already works is the data of the methods:
-`ImplicitMethod.order`, `ImplicitMethod.stages`, `ImplicitMethod.tableau?` (except for `esdirk32`
-and `esdirk43`, whose coefficients are missing), `ImplicitMethod.hasEmbedded`,
-`ImplicitMethod.usesRannacher` and `ImplicitMethod.isBDF`.
+`ImplicitMethod.order`, `ImplicitMethod.stages`, `ImplicitMethod.hasEmbedded`,
+`ImplicitMethod.usesRannacher` and `ImplicitMethod.isBDF`. `ImplicitMethod.tableau?` can be used
+in statements, but cannot be evaluated yet for any method, because the coefficients of `esdirk32`
+and `esdirk43` are missing.
 
 | Function | What it will do |
 |---|---|
@@ -78,7 +79,8 @@ stage $a = [[1]]$, $b = c = (1)$; neither has embedded weights. `sdirk2` is $c =
 $a = [[γ, 0], [1 - γ, γ]]$, $b = (1 - γ, γ)$ with $γ = 1 - 1/√2$. Its embedded weights
 $b̂ = (1, 0)$ were chosen here, not taken from a reference.
 
-Not implemented yet for `esdirk32` and `esdirk43`: their coefficients are missing. -/
+Not implemented yet for `esdirk32` and `esdirk43`: their coefficients are missing. Because of
+that, it cannot be evaluated yet for any method. -/
 def ImplicitMethod.tableau? : (m : ImplicitMethod R) → Option (ImplicitTableau R m.stages)
   | .theta θ => some ⟨Impl.ODE.thetaA θ, Impl.ODE.thetaB θ, Impl.ODE.thetaC, none⟩
   | .backwardEuler =>

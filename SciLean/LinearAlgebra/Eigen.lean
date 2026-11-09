@@ -94,7 +94,8 @@ bidiagonalization on large matrices: each sweep costs $O(m n^2)$ for $m$ rows an
 Returns a `SciLean.LinearAlgebra.SVD`, with the singular values in nonincreasing order. Its `status`
 (`SciLean.LinearAlgebra.Status`) is:
 * `.converged`: a sweep rotated no pair, so the columns of $U$ are orthogonal up to `cfg.tol`.
-* `.maxIter`: the limit was reached. $A = U Σ V^T$ still holds, but $U$ may be less orthogonal.
+* `.maxIter`: the limit was reached. $A = U Σ V^T$ still holds, but $U$ may be less orthogonal and
+  `sigma` may not be the singular values yet.
 
 At `Float`, a matrix of low rank gets singular values near zero rather than exact zeros, and a value
 of at most machine precision times the largest gets a zero column in $U$.
@@ -109,7 +110,7 @@ def svd (A : R^[I, J]) (cfg : Config R := {}) : SVD R I J :=
   Impl.LinearAlgebra.svd A cfg
 
 /-- Keeps the first `k` terms of a singular value decomposition: the matrix $∑_i σ_i u_i v_i^T$ with
-$i < k$, of rank at most `k`. Costs $O(m n k)$. For a converged decomposition, this is a best
+$i < k$, of rank at most `k`. Costs $O(m n k)$. With `.converged` and `cfg.tol ≤ 0`, this is a best
 approximation of the matrix of rank at most `k` in the spectral norm (Eckart–Young).
 
 * `s`: the decomposition.

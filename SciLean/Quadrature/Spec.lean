@@ -33,8 +33,9 @@ variable {R : Type} {Rs : Type} [RealModelOps R Rs]
 /-! ## How to read the statements
 
 All statements are at `R := ℝ`, so they describe the computation in exact arithmetic. The value type
-`Y` carries only what each statement needs: a real vector space for `integrate_value_eq`, plus
-`rnorm` where the tolerance appears, and a complete normed space where an integral appears. -/
+`Y` carries only what each statement needs: a real vector space with `rnorm` for the statements
+about `integrate` and `integrateOn`, and a complete normed space where an integral of `Y` appears.
+-/
 
 section Lawful
 
@@ -94,9 +95,9 @@ theorem Rule.gaussLegendre_certified (n : ℕ) (δ : ℝ)
         Theory.Quad.gaussLegendreWeightFormula n (Rule.gaussLegendre (R := ℝ) n δ).rule.nodes[i] :=
     Spec.Quad.Rule.gaussLegendre_certified n δ h
 
-/-- If `SciLean.Quad.Rule.gaussLegendre` reports `.success` at `R := ℝ`, the nodes lie inside
-$(-1, 1)$ and the weights are positive. For small `δ` the weights sum to `2` up to `C * δ`, where
-`C` and the bound on `δ` depend on `n` and are not explicit. -/
+/-- If `SciLean.Quad.Rule.gaussLegendre` reports `.success` at `R := ℝ` with `0 < n`, the nodes lie
+inside $(-1, 1)$ and the weights are positive. For small `δ` the weights sum to `2` up to `C * δ`,
+where `C` and the bound on `δ` depend on `n` and are not explicit. -/
 -- Proof: `Rule.gaussLegendre_certified` with `Theory.Quad.gaussLegendre_perturb_sum`.
 theorem Rule.gaussLegendre_nodes_weights (n : ℕ) (hn : 0 < n) :
     (∀ δ : ℝ, (Rule.gaussLegendre (R := ℝ) n δ).status = .success →

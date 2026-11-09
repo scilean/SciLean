@@ -45,7 +45,7 @@ Returns the unique weights $w$ with $∑_j w_j p(x_j) = p^{(m)}(x_0)$ for every 
 degree less than `k`.
 
 For `m ≥ k` all the weights are `0`, since the derivative of such a polynomial vanishes. Repeated
-nodes divide by zero, which gives `NaN` at `Float`.
+nodes divide by zero, which gives infinite or `NaN` weights at `Float`.
 
 ```lean
 let w := FinDiff.fornberg (⊞[-1.0, 0, 1] : Float^[3]) 0 2
@@ -62,8 +62,9 @@ weights of `fornberg`.
 * `m`: the order of the derivative.
 
 Its `order` is `k - m`, plus one when the offsets are symmetric and `k - m` is odd, because the
-leading error term then cancels. Repeated offsets give `NaN` weights. For `m ≥ k` the weights are
-`0` and the order `0`, which makes `SciLean.FinDiff.Derivatives.derivative` return `NaN`.
+leading error term then cancels. Repeated offsets give infinite or `NaN` weights. For `m ≥ k` the
+weights are `0` and the order `0`, which makes `SciLean.FinDiff.Derivatives.derivative` return
+`NaN`, or a converged `0` when `levels` is `0`.
 
 ```lean
 let s : FinDiff.Stencil Float 3 :=
@@ -111,7 +112,7 @@ of the $m$-th derivative.
 * `s`: the stencil.
 * `f`: the function, called once per offset, even at a weight of `0`.
 * `x`: the point.
-* `h`: the step. `h = 0` gives `NaN`.
+* `h`: the step. `h = 0` gives `NaN` or an infinity, depending on the rounding of the weights.
 
 ```lean
 let d := FinDiff.Stencil.central2.applyAt

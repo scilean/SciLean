@@ -63,8 +63,8 @@ theorem Stencil.uniform_applyAt_poly {k : ℕ} (offsets : Vector ℤ k) (m : ℕ
   Spec.FinDiff.Stencil.uniform_applyAt_poly offsets m hoff p hp x h hh
 
 /-- The error bound of a stencil from `SciLean.FinDiff.Stencil.uniform`: for `m < k`, $h > 0$ and a
-`C ᵏ` function whose `k`-th derivative is at most `M` on the points the stencil reaches, the error
-is at most $(∑_j |w_j| |o_j|^k / k!) h^{k - m} M$. -/
+`C ᵏ` function whose `k`-th derivative is at most `M` on the whole interval the stencil reaches, the
+error is at most $(∑_j |w_j| |o_j|^k / k!) h^{k - m} M$. -/
 -- Proof: `taylor_mean_remainder_bound` for each node, and `uniform_applyAt_poly` for the Taylor
 -- polynomial.
 theorem Stencil.uniform_applyAt_error {k : ℕ} (offsets : Vector ℤ k) (m : ℕ) (hmk : m < k)

@@ -32,7 +32,9 @@ The data types of `SciLean.FiniteDifferences`:
   `u`: `Stencil.apply s bc h u`, `laplacian1D bc h u`, `SciLean.FinDiff.rhs law scheme bc h u`. The
   exceptions are
   `reconstruct method bc ū`, which needs no spacing, `Compact.applyPeriodic c h u`, which is
-  periodic by definition, and `poisson1D h f`, which takes its Dirichlet values as named arguments.
+  periodic by definition, `Compact.applyClosed c h u`, which uses the closure of the scheme,
+  `poisson1D h f`, which takes its Dirichlet values as named arguments, and
+  `cflStep law u h cfl`.
 -/
 
 @[expose] public section
@@ -119,7 +121,7 @@ structure Config (R : Type) {Rs : Type} [RealModelOps R Rs] where
   is the first quotient, and a second quotient is computed only for the error estimate. -/
   levels : ℕ := 4
   /-- The ratio of successive steps. It must be greater than `1`: nothing checks this, and `1` gives
-  `NaN`. -/
+  `NaN` when `levels` is at least `1`. -/
   factor : R := 2
   /-- Stop with `Status.converged` when `Result.error ≤ atol + rtol · |value|`. -/
   rtol : R := 1e-8
@@ -131,17 +133,19 @@ structure Config (R : Type) {Rs : Type} [RealModelOps R Rs] where
 /-- Why `SciLean.FinDiff.Derivatives.derivative` stopped. -/
 inductive Status where
   /-- The error estimate passed the test of `Config.rtol` and `Config.atol`. This does not prove the
-  value is right: at a kink the estimate can pass, as `|x|` at `0` gives the value `0`. -/
+  value is right: at a kink the estimate can pass, as `|x|` at `0` gives the value `0`, and an
+  infinite first quotient passes with an infinite value and error. -/
   | converged
   /-- All levels were used and the error estimate is still above the tolerance. `Result.value` is
   the last level, which is not necessarily the best, since a growing estimate does not stop the
   run. This is common for a first-order stencil or a derivative near zero: the value may still be
-  good, so compare `Result.error` with what you need. -/
+  good, so compare `Result.error` with what you need. A first quotient of `NaN` also ends here, with
+  a `NaN` value and error, if the later quotients are finite. -/
   | maxLevels
   /-- The run stopped early, because the next step is at most `machinePrec · max 1 |x|` or a
-  quotient is not finite. `Result.value` is the last level reached. If that is the first quotient,
-  the value may be useless: `0` with error `0` for a step too small to move the point, `NaN` if the
-  function is not finite there. -/
+  quotient after the first is not finite. `Result.value` is the last level reached. If that is the
+  first quotient, the value may be useless: `0` with error `0` for a step too small to move the
+  point, `NaN` if the function is not finite there. -/
   | stepTooSmall
   deriving Repr, DecidableEq, Inhabited
 

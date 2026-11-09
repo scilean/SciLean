@@ -7,9 +7,10 @@ public import SciLean.FiniteDifferences.Internal.Impl.Reconstruction
 /-!
 # Finite differences: ENO and WENO reconstruction
 
-Computes the values at the cell interfaces from cell averages, without oscillating across a
-discontinuity (Shu, ICASE 97-65, 1998). Use `reconstruct`, with a method from
-`SciLean.FinDiff.Reconstruction`: `.weno5` is the usual choice. `reconstructInPlace` reuses buffers.
+Computes the values at the cell interfaces from cell averages, keeping the oscillations at a
+discontinuity small, though no bound on them is proved (Shu, ICASE 97-65, 1998). Use
+`reconstruct`, with a method from `SciLean.FinDiff.Reconstruction`: `.weno5` is the usual choice.
+`reconstructInPlace` reuses buffers.
 
 ```lean
 -- A jump, with the values next to it as ghost cells.

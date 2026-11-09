@@ -48,7 +48,7 @@ q.eval 1.5   -- 3.15
 
 -- Vector values: each node holds a Float^[2].
 let ys : (Float^[2])^[2] := ⊞[⊞[0.0, 1.0], ⊞[10.0, 21.0]]
-(Interp.interp1D .linear ⊞[0.0, 1.0] ys).eval 0.5   -- (5, 11)
+(Interp.interp1D .linear ⊞[0.0, 1.0] ys).eval 0.5   -- [5, 11]
 ```
 -/
 @[inline] def interp1D {n : ℕ} (method : Method Y) (xs : R^[n]) (ys : Y^[n]) :

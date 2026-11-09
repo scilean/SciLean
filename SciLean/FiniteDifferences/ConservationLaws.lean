@@ -125,10 +125,11 @@ def rhs {n : ℕ} (law : ConservationLaw R) (scheme : Scheme R) (bc : Boundary R
 * `h`: the spacing.
 * `cfl`: the Courant number, usually at most `1` for forward Euler and the SSP methods.
 
-Stability is proved only for forward Euler with the first-order scheme and Lax–Friedrichs flux
-(`SciLean.FinDiff.euler_tvd_laxFriedrichs`); other schemes are not covered, so a smaller `cfl` such
-as `0.5` is
-safer. The speed changes as the data evolves, so a step from the initial data can become too large.
+Stability is proved only for forward Euler with the first-order scheme and a Lax–Friedrichs flux
+whose speed bounds $|f'|$ everywhere (`SciLean.FinDiff.euler_tvd_laxFriedrichs`), and so for
+`sspRK3` on that scheme. Other schemes are not covered, and the speed here comes only from the
+data, so a smaller `cfl` such as `0.5` is safer. The speed changes as the data evolves, so a step
+from the initial data can become too large.
 
 ```lean
 let burgers : FinDiff.ConservationLaw Float :=

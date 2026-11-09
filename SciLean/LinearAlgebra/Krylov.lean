@@ -54,8 +54,12 @@ uses $O(k n)$ memory.
 
 Returns a `SciLean.LinearAlgebra.Arnoldi`. It stops at a breakdown, when the new vector has norm at
 most machine precision times $‖A v_j‖$; then `steps < k` and the rest is zero. A breakdown is good
-news: the space is invariant and the Ritz values are exact. On a space of dimension `n` it always
-happens for `k ≥ n`. For `b = 0` the result is zero, without applying `A`.
+news: the space is invariant and the Ritz values are exact. For `b = 0` the result is zero, without
+applying `A`.
+
+On a space of dimension `n`, at `ℝ` a breakdown always happens for `k ≥ n`. At `Float` rounding can
+hide it: the process then continues from rounding noise, so `steps` can reach `n` and `k > n` can
+give a spurious extra Ritz value. Keep `k ≤ n`.
 
 There is no reorthogonalization, so at `Float` the basis can lose orthogonality for large `k`.
 

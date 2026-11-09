@@ -129,8 +129,9 @@ approximation of $u''$ with the stencil `SciLean.FinDiff.Stencil.secondCentral2`
 * `h`: the spacing.
 * `u`: the data.
 
-This is $+u''$, whose matrix is negative definite. For `SciLean.LinearAlgebra.cg`, which needs a
-positive definite operator, pass its negation.
+This is $+u''$. With `dirichlet` and $h > 0$ its matrix is negative definite, so for
+`SciLean.LinearAlgebra.cg`, which needs a positive definite operator, pass its negation. The other
+boundaries do not give a definite matrix.
 
 ```lean
 let d := FinDiff.laplacian1D (.dirichlet 0 0) 1.0
@@ -175,7 +176,8 @@ def laplacian2D {n m : ℕ} (bc : Boundary R) (hx hy : R) (u : R^[n, m]) : R^[n,
   interior nodes, so on $(0, 1)$ the spacing is `h = 1 / (n + 1)`.
 
 Returns `some u` with `-laplacian1D (.dirichlet left right) h u = f`, or `none` when the solver
-finds a tiny pivot. That cannot happen for $h ≠ 0$ at `ℝ`. At `Float` it happens for `h = 0`.
+finds a tiny pivot. That cannot happen for $h ≠ 0$ at `ℝ`. At `Float` it happens when $h^2$ is `0`
+or infinite: for `h = 0`, and for `h = 1e-200` or `1e200`.
 
 ```lean
 let u := FinDiff.poisson1D 0.25 (⊞[1.0, 1, 1] : Float^[3])

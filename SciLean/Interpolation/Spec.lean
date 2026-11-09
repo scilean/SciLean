@@ -37,7 +37,8 @@ All statements are at `R := ℝ`, with values in a tensor `ℝ^[J]`, where `J :=
 They describe exact arithmetic, so at `Float` they hold up to rounding, and not when the weights of
 `lagrange` overflow (see `SciLean.Interp.Method.lagrange`).
 
-* `StrictMono (Nodes xs)` says the nodes are strictly increasing; see `SciLean.Interp.Nodes`.
+* `StrictMono (Nodes xs)` says the nodes are strictly increasing; see `SciLean.Interp.Nodes`. The
+  `Interp1D` statements about nodes you supply all assume it, even where the text does not say so.
 * `SciLean.Interp.span` is the interval $[x_0, x_{n-1}]$ from the first to the last node.
 * `SciLean.Interp.meshSize` is the largest node spacing, written $h$ below.
 * `SciLean.Interp.sample` gives the values of a function at the nodes.

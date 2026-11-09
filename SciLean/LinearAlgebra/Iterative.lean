@@ -109,8 +109,9 @@ The parameters, the result and the traps are those of `gmres`, except:
 * `A`: `A x y` returns $A x$, written into the buffer `y`.
 * `M`: `M r z` returns $M r$, written into the buffer `z`.
 
-The solver owns the buffers and allocates them once. A buffer holds old values, so overwrite all of
-it and never read it. `x0` is consumed as the buffer of the iterate. -/
+The solver owns the two operator buffers and allocates them once; each step still allocates a new
+basis vector. A buffer holds old values, so overwrite all of it and never read it. `x0` is consumed
+as the buffer of the iterate. -/
 def gmresInPlace [SMul K X] (A : X → X → X) (b x0 : X) (cfg : KrylovConfig R)
     (M : X → X → X := fun r _ => r) (restart : ℕ := 20) : Result R X :=
   Impl.LinearAlgebra.gmresInPlace (K := K) A b x0 cfg M restart
@@ -128,14 +129,15 @@ of `M`, and $O(j n)$ at step $j$ of a cycle.
   system,
   and the test is still on the true residual. The default is none.
 * `restart`: the number of steps of a cycle, after which the method restarts from the current `x`.
-  `0` means no restart.
+  `0` means no restart. The default is `20`.
 
-Memory is $O(m n)$ for a cycle length $m$, allocated up front. With `restart := 0` then $m$ is
-`cfg.maxIter`, so a large limit allocates many vectors even if few are used.
+Memory is $O(m n + m^2)$ for a cycle length $m$: basis vectors as the steps reach them, and $(m + 1)
+m$ scalars allocated up front. With `restart := 0` then $m$ is `cfg.maxIter`, so a large limit
+allocates $O(m^2)$ memory even if few steps are used.
 
 Returns a `SciLean.LinearAlgebra.Result` whose `status` (`SciLean.LinearAlgebra.Status`) is:
 * `.converged`: the residual passed $‖r‖ ≤ max(rtol ‖b‖, atol)$, or a step reached the exact
-  solution.
+  solution, or a cycle starts with $‖r‖$ at most machine precision times $‖b‖$.
 * `.maxIter`: `cfg.maxIter` iterations passed without meeting the test. `x` is the last iterate.
 * `.breakdown`: $A M$ is singular on the Krylov space. `x` is the best solution over the earlier
   steps.
@@ -147,7 +149,8 @@ Traps:
 * A small `restart` can stagnate without any error: a rotation of the plane with `restart := 1`
   never improves, and ends with `.maxIter`.
 * Within a cycle the test uses the estimate of the recurrence, so at `Float` the recomputed
-  `residualNorm` can differ from it.
+  `residualNorm` can differ from it. For a nearly singular `A`, `.converged` can come with a large
+  `residualNorm`, so check it.
 * An ill-conditioned `A` can end with `.breakdown` at `Float`, being numerically singular.
 * The default `cfg.rtol` is only `1e-5`.
 

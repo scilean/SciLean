@@ -14,8 +14,8 @@ See `integral_sub_integral_le`.
 
 namespace SciLean.Quad
 
-/-- If two integrable functions differ by at most `ε` on $[a, b]$, their integrals differ by at most
-$(b - a) ε$. -/
+/-- For `a ≤ b`, if two integrable functions differ by at most `ε` on $[a, b]$, their integrals
+differ by at most $(b - a) ε$. -/
 -- Proof: Hahn–Banach reduction to the scalar bound.
 theorem integral_sub_integral_le {Y : Type} [NormedAddCommGroup Y] [NormedSpace ℝ Y]
     [CompleteSpace Y] (f g : ℝ → Y) (a b : ℝ) (hab : a ≤ b)

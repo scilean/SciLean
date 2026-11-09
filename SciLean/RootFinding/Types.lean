@@ -24,15 +24,18 @@ Euclidean norm for `SciLean.Roots.newtonSystem`:
 * **Size test:** the bracket, or for the methods with starting points the last step, is no larger
   than `xtol` plus `rtol` times the size of the point.
 * **Residual test:** the function value at the point is no larger than `ftol`. Only the methods
-  with starting points use it. The bracketing methods ignore it, so that a converged result always
-  comes with a small bracket.
+  with starting points use it. The bracketing methods ignore it, so that a converged result comes
+  with a small bracket, or for `SciLean.Roots.brent` with a value that is exactly zero.
 
 The default `xtol = 0` makes the size test purely relative, and that test does not pass at a root
-at `0`: unless the run lands exactly on zero, it ends with `Roots.Status.maxIter`. If a root may be
-at or very near `0`, set `xtol`, or for the methods with starting points `ftol`.
+at `0`. A run converging there ends with `Roots.Status.maxIter`, unless it lands exactly on zero
+and stops on that, which `SciLean.Roots.bisection` does not do. If a root may be at or very near
+`0`, set `xtol`, or for the methods with starting points `ftol`.
 
-With `xtol = 0` and `rtol = 0` the methods with starting points switch the size test off, and the
-bracketing methods normally run until `Roots.Status.maxIter`. -/
+With `xtol = 0` and `rtol = 0` the methods with starting points switch the size test off.
+`SciLean.Roots.bisection` then normally runs until `Roots.Status.maxIter`, and
+`SciLean.Roots.brent` runs until it lands on an exact zero, which is common at `Float`, or until
+`Roots.Status.maxIter`. -/
 structure Config (R : Type) {Rs : Type} [RealModelOps R Rs] where
   /-- The absolute part of the size test. -/
   xtol : R := 0
@@ -54,8 +57,10 @@ inductive Status where
   /-- The iteration limit was reached without passing a stopping test. The method may have diverged,
   or the tolerance may be out of reach, as with a root at `0` and a purely relative test. -/
   | maxIter
-  /-- Bracketing methods only: the values at the two ends have the same strict sign. The returned
-  point is the first end, unchanged. -/
+  /-- Bracketing methods only: the values at the two ends have the same strict sign, tested as
+  `f a * f b > 0`. The returned point is the first end, unchanged. The test misses a `NaN`, and two
+  values so small that the product underflows to `0`; such a run goes on and can report
+  `Roots.Status.converged` with no root there. -/
   | noBracket
   /-- Methods with starting points only: no step could be computed, because the derivative is zero
   or too small, the last two values of `SciLean.Roots.secant` coincide, the Jacobian is singular up
@@ -112,12 +117,14 @@ structure Config (R : Type) {Rs : Type} [RealModelOps R Rs] where
   the residual falls, as described on `NewtonKrylov.Config.gamma`. -/
   etaMax : R := 0.9
   /-- The factor $γ$ of the accuracy factor of the next inner solve, $η' = γ (r' / r)^α$, where
-  $r$ and $r'$ are the residual norms before and after a step (Eisenstat–Walker, choice 2). -/
+  $r$ and $r'$ are the residual norms before and after a step (Eisenstat–Walker, choice 2). The
+  solver then applies safeguards against a too small $η'$, and the cap
+  `NewtonKrylov.Config.etaMax`. -/
   gamma : R := 0.9
   /-- The exponent $α$ in the formula on `NewtonKrylov.Config.gamma`. -/
   alpha : R := 2
   /-- The restart length of the inner GMRES, as for `SciLean.LinearAlgebra.gmresInPlace`; `0` means
-  no restart. Memory grows with it. -/
+  no restart. Memory grows with it, or with `NewtonKrylov.Config.innerMaxIter` if it is `0`. -/
   restart : ℕ := 20
   /-- The most iterations of one inner GMRES solve, restarts included. It is taken as given: `0`
   makes every inner solve fail with `NewtonKrylov.Status.innerSolveFailed`.
@@ -128,7 +135,7 @@ structure Config (R : Type) {Rs : Type} [RealModelOps R Rs] where
   maxBacktracks : ℕ := 10
   /-- How much decrease the line search asks for: a length $λ$ is accepted when
   $‖F(x + λ s)‖ ≤ (1 - c λ (1 - η)) ‖F(x)‖$, where $c$ is this constant and $η$ is the accuracy
-  factor of the inner solve. -/
+  factor of the inner solve. A trial with a non-finite residual norm is rejected. -/
   decrease : R := 1e-4
 
 section Defaults

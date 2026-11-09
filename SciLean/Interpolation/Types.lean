@@ -35,8 +35,8 @@ inductive BoundaryCondition (Y : Type) where
   /-- The first and second derivatives match between the two ends, for data that repeats. Make the
   first and the last value equal yourself: this is not checked, and with different values the
   spline keeps both, with a jump if you repeat it. Evaluating outside the nodes does not wrap
-  around; it continues the last cubic piece, so reduce the point to one period first. With 2 nodes
-  it gives the straight line. -/
+  around; it continues the first or the last cubic piece, so reduce the point to one period first.
+  With 2 nodes it gives the straight line. -/
   | periodic
 
 /-- How to fill the gaps between the nodes, used by `SciLean.Interp.interp1D` and `Interp2D`. `Y` is
@@ -62,10 +62,15 @@ inductive Method (Y : Type) where
   the nodes: for $1/(1 + 25 x^2)$ on $[-1, 1]$ with 30 nodes the largest error is about 334, against
   0.005 at Chebyshev nodes.
 
-  **The weights can leave the `Float` range**, and the result away from the nodes is then `NaN`.
+  **The weights can leave the `Float` range.** The result away from the nodes is then usually `NaN`.
   At `n` Chebyshev nodes on an interval of length `L` this happens when $(L/4)^n$ is beyond
-  about $10^{±308}$: for example `n = 150` with `L = 1000`, or `n = 600` with `L = 1`. Evenly spaced
-  nodes hit the same limit: `n = 200` with spacing 1. -/
+  about $10^{±308}$: for example `n = 150` with `L = 1000`, or `n = 600` with `L = 1`. With `L = 4`
+  it happens anyway, by `n = 1300`, because the product can leave the range on the way. Evenly
+  spaced nodes hit the same limit: `n = 200` with spacing 1.
+
+  Just below these limits only some weights are lost, and nothing reports it: the result stays
+  finite but is less accurate, or is `inf`. This is seen from `n = 128` with `L = 1000`, by
+  `n = 1100` with `L = 4`, and from `n = 172` with spacing 1. -/
   | lagrange
 
 /-- A one-dimensional interpolant on `n` nodes. It holds only the data, with nothing precomputed.

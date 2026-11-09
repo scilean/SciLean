@@ -59,9 +59,11 @@ It will return a `SciLean.Roots.NewtonKrylov.Result`, whose `x` is the last acce
 report every failure in `status`, never by a panic. A start that already passes the residual test
 is returned with `iterations = 0`.
 
-The solver will own all its buffers and allocate them once, so memory is $O(restart · n)$. Each
-Newton iteration costs at most `cfg.innerMaxIter` Jacobian-vector products and
-`cfg.maxBacktracks + 1` evaluations of `F`.
+The solver will own all its buffers and allocate them once, so memory is $O(m n)$, where $m$ is
+`cfg.restart`, or `cfg.innerMaxIter` if `cfg.restart` is `0`. Each Newton iteration costs at most
+`cfg.maxBacktracks + 1` evaluations of `F` and one inner solve of at most `cfg.innerMaxIter` GMRES
+iterations, each with one Jacobian-vector product and $O(m n)$ work. Every started GMRES cycle adds
+one more product, and every solve one more at its end.
 
 `rnorm` of `X` must agree with `√⟪v, v⟫`; see `SciLean.RootFinding.NewtonKrylov`. -/
 def newtonKrylovInPlace [AddGroupOps X] [SMul R X] [Axpy R X] [Inner R X] [RNorm X R] [CopyInto X]

@@ -42,8 +42,8 @@ what you want from it:
 
 The formula is a `SciLean.FinDiff.Stencil`, and the treatment of the grid ends is a
 `SciLean.FinDiff.Boundary`. The spacing `h` is always an explicit argument, and functions on grid
-data take their arguments in the same order: the method, then `bc`, `h` and the data. The grid
-conventions are in `SciLean.FiniteDifferences.Types`.
+data usually take their arguments in the same order: the method, then `bc`, `h` and the data. The
+grid conventions and the exceptions are in `SciLean.FiniteDifferences.Types`.
 
 No function panics. Those that can fail report it: `SciLean.FinDiff.Derivatives.Result` has a
 status, and the linear solves return an `Option`. Bad input such as `h = 0` gives `NaN` or an

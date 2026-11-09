@@ -30,14 +30,17 @@ uses:
 | `[RNorm X R]` | taking a norm |
 | `[CopyInto X]` | the in-place functions |
 
-These work at `R`, `R^[I]`, nested tensors, products, and `Complex64^[I]` over `Float`.
+These work at `R`, `R^[I]`, nested tensors, products, and `Complex64^[I]` over `Float`. The one gap
+is `Inner` at `R` itself, so a bare scalar cannot be the state of a function that needs an inner
+product, such as `SciLean.Optim.minimize`.
 Component-wise algorithms stay at `R^[I]` or take `[HasFlatRepr X Rs n]`, and `Y^[n]` tables need
-`HasDefaultFlatRepr Y`.
+`HasDefaultFlatRepr Y Rs`.
 
 ## Results
 
-Each area has its own small `Config`, `Result` and `Status`, with only the outcomes that area can
-produce. There is no common solver abstraction. Check the `status` of a result before using it.
+Each area that iterates has its own small `Config`, `Result` and `Status`, with only the outcomes
+that area can produce; Interpolation has none of them, since it cannot fail this way. There is no
+common solver abstraction. Check the `status` of a result before using it.
 
 ## Reading the theorems
 
@@ -50,21 +53,23 @@ sections of the theorem files are named after them.
 | `Lawful` | `[AddCommGroup X] [Module ℝ X] [Axpy ℝ X] [LawfulAxpy ℝ X]`; for error bounds also `[RNorm X ℝ] [LawfulRNorm X]`, and `[NormedAddCommGroup X] [NormedSpace ℝ X]` in the section `ErrorBounds` where derivatives or integrals need the topology; for `SciLean.Optim.minimize` also `[Inner ℝ X] [RNorm X ℝ]` | the formulas of an algorithm, and error bounds in `rnorm` | `SciLean.ODE.step_eq`, `SciLean.ODE.solveFixed_error_le`, `SciLean.Optim.minimize_converged` |
 | `Krylov` | `[NormedAddCommGroup X] [NormedSpace ℝ X] [Inner ℝ X] [AdjointSpace ℝ X] [Axpy ℝ X] [LawfulAxpy ℝ X]`; for Newton–Krylov also `[RNorm X ℝ] [LawfulRNormInner ℝ X]` | Krylov methods and optimization rates, in `norm₂ ℝ x = √⟪x, x⟫` | `SciLean.LinearAlgebra.cg_minimizes`, `SciLean.LinearAlgebra.arnoldi_orthonormal`, `SciLean.Roots.newtonKrylov_local_convergence`, `SciLean.Optim.gdStep_rate` |
 
-`ℝ^[I]` satisfies every level.
+`ℝ^[I]` satisfies every level. The Newton–Krylov statements in the table are not proved yet.
 
 ## Norms
 
-Norm statements are written in `RNorm.rnorm` or `norm₂ ℝ`, not Mathlib's $‖·‖$, because Mathlib's
-norm on a product `X × Y` is the max norm while `rnorm` and `norm₂` are the L2 norm that the
-algorithms use. For the same reason `X` is not an `InnerProductSpace`. The norm of a `Normed…`
-argument only supplies the topology, for continuity, derivatives and integrals.
+Norm statements on a general `X` are written in `RNorm.rnorm` or `norm₂ ℝ`, not Mathlib's $‖·‖$,
+because Mathlib's norm on a product `X × Y` is the max norm while `rnorm` and `norm₂` are the L2
+norm that the algorithms use. For the same reason `X` is not an `InnerProductSpace`. The norm of a
+`Normed…` argument only supplies the topology, for continuity, derivatives and integrals.
 
 * `[LawfulRNorm X]` says `rnorm` is a continuous seminorm: it satisfies the triangle inequality and
   `rnorm (c • v) = |c| * rnorm v`.
 * `[LawfulRNormInner ℝ X]` says `rnorm v = norm₂ ℝ v`, for methods that use both.
 
 These are `Lawful…` classes, separate from the operations, because rounded `Float` norms break the
-laws. The exception is the Quadrature `Composite` bounds, which are stated in $‖·‖$.
+laws. The exceptions use $‖·‖$: statements at fixed types (scalars, `ℝ^[I]`, `ℝ^[I, J]`), where it
+is the L2 norm, and a few on a normed space, such as the Quadrature `Composite` bounds and the
+implicit ODE bounds.
 -/
 
 @[expose] public section

@@ -38,8 +38,8 @@ variable {I : Type} {nI : ℕ} [IndexType I nI]
 /-! ## How to read the statements
 
 All statements are at `R := ℝ`. Those about `SciLean.Optim.minimize` and `gdStep_rate` hold for a
-general point
-type `X`, whose instance arguments follow the levels `Lawful` and `Krylov` of `SciLean/Basic.lean`.
+general point type `X`, whose instance arguments follow the levels `Lawful` and `Krylov` of
+`SciLean.Basic`.
 Those about `SciLean.Optim.minimizeBFGS` and `SciLean.Optim.minimizeNewton` are at `ℝ^[I]`.
 
 On a general `X`, gradients are taken with respect to `Inner ℝ X` and sizes are measured in

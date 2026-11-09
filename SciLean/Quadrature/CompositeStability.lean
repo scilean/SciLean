@@ -23,9 +23,9 @@ section Stability
 
 variable {Y : Type} [NormedAddCommGroup Y] [NormedSpace ℝ Y]
 
-/-- A small change of the integrand makes a small change of the composite rule: if the two
-integrands differ by at most `ε` on $[a, b]$ and the nodes lie in $[-1, 1]$, the results differ by
-at most $(b - a)/2 · W ε$, where $W = ∑_i |w_i|$.
+/-- A small change of the integrand makes a small change of the composite rule: for `a ≤ b`, if the
+two integrands differ by at most `ε` on $[a, b]$ and the nodes lie in $[-1, 1]$, the results differ
+by at most $(b - a)/2 · W ε$, where $W = ∑_i |w_i|$.
 
 The exact integral has the constant $b - a$ (`SciLean.Quad.integral_sub_integral_le`). The rule
 matches it when $W = 2$ (`Rule.composite_sub_composite_le_of_nonneg`) and otherwise loses a factor
@@ -37,8 +37,8 @@ theorem Rule.composite_sub_composite_le {n : ℕ} (r : Rule ℝ n)
     ‖r.composite m f a b - r.composite m g a b‖ ≤ (b - a) / 2 * W * ε :=
   Spec.Quad.Rule.composite_sub_composite_le r hnodes m f g a b hab ε hfg
 
-/-- For nonnegative weights summing to `2`, integrands within `ε` on $[a, b]$ give composite results
-within $(b - a) ε$. This is the constant of the exact integral
+/-- For `a ≤ b` and nonnegative weights summing to `2`, integrands within `ε` on $[a, b]$ give
+composite results within $(b - a) ε$. This is the constant of the exact integral
 (`SciLean.Quad.integral_sub_integral_le`), so the rule does not amplify errors in the integrand. -/
 theorem Rule.composite_sub_composite_le_of_nonneg {n : ℕ} (r : Rule ℝ n)
     (hnodes : ∀ i : Fin n, r.nodes[i] ∈ Set.Icc (-1 : ℝ) 1) (hw : ∀ i : Fin n, 0 ≤ r.weights[i])
@@ -47,9 +47,9 @@ theorem Rule.composite_sub_composite_le_of_nonneg {n : ℕ} (r : Rule ℝ n)
     ‖r.composite m f a b - r.composite m g a b‖ ≤ (b - a) * ε :=
   Spec.Quad.Rule.composite_sub_composite_le_of_nonneg r hnodes hw hsum m f g a b hab ε hfg
 
-/-- A small change of the nodes and weights makes a small change of the composite rule. If the nodes
-of both rules lie in $[-1, 1]$, nodes and weights differ by at most `δ`, and on $[a, b]$ the
-integrand is bounded by `B` and `L`-Lipschitz, the results differ by at most
+/-- A small change of the nodes and weights makes a small change of the composite rule. For `a ≤ b`,
+if the nodes of both rules lie in $[-1, 1]$, nodes and weights differ by at most `δ`, and on
+$[a, b]$ the integrand is bounded by `B` and `L`-Lipschitz, the results differ by at most
 $(b - a)/2 · (n B + W L h/2) δ$, where $W = ∑_i |w_i|$ uses the weights of `r` and $h = (b - a)/m$.
 
 This is how a computed rule, such as one from `SciLean.Quad.Rule.gaussLegendre`, inherits the error

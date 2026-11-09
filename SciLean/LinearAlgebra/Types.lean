@@ -125,7 +125,8 @@ structure SVD (R : Type) {Rs : Type} [RealModelOps R Rs] (I J : Type) {nI nJ : �
   /-- The right singular vectors, as columns: an orthogonal matrix. -/
   v : R^[J, J]
   /-- `Status.converged` after a sweep that rotated no column pair, `Status.maxIter` when the budget
-  ran out first. $A = U Σ V^T$ holds in both cases; only the orthogonality of $U$ is at stake. -/
+  ran out first. $A = U Σ V^T$ holds in both cases, but after `Status.maxIter` the columns of $U$ may
+  not be orthogonal and `sigma` may not be the singular values yet. -/
   status : Status
   /-- The number of sweeps over all column pairs, including the last one that rotated nothing. -/
   iterations : ℕ
@@ -154,8 +155,8 @@ structure Arnoldi (K X : Type) {Ks Kc : Type} {nK : ℕ} [HasDefaultFlatRepr K K
   below its diagonal is zero at `ℝ`, and at `Float` a number at the level of rounding. -/
   h : K^[k + 1, k]
   /-- The number of steps that produced a new vector, at most `k`. `steps < k` means a breakdown at
-  step `steps`, or `b = 0`. On a space of dimension `n`, `k ≥ n` always breaks down, so `steps < k`
-  is not a failure. -/
+  step `steps`, or `b = 0`, and is not a failure. On a space of dimension `n`, `k ≥ n` always breaks
+  down at `ℝ`. At `Float` rounding can hide that; see `SciLean.LinearAlgebra.arnoldi`. -/
   steps : ℕ
 
 /-- The coefficients of a Lanczos decomposition of dimension `k` of a symmetric operator, without
@@ -235,8 +236,8 @@ solution. -/
 structure Result (R X : Type) where
   /-- The solution found, or the last iterate if `status` is not `Status.converged`. -/
   x : X
-  /-- The norm of the residual $b - A x$, recomputed from the returned `x`. It can differ slightly
-  from the residual that the stopping test used. -/
+  /-- The norm of the residual $b - A x$, recomputed from the returned `x`. At `Float` it can differ
+  from the residual that the stopping test used, by a lot for an ill-conditioned operator. -/
   residualNorm : R
   /-- Why the solver stopped. -/
   status : Status

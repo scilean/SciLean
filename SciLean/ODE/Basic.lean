@@ -218,10 +218,15 @@ Brent's method on the cubic Hermite interpolant of the step. `evals` counts as i
 the end derivatives this needs (none for `dopri5` and `tsit5`, one for the other methods with
 `c₀ = 0`). Calls of `g` are not counted.
 
-* A zero of `g` that does not change sign, or two crossings within one step, is missed. Limit the
-  step with `cfg.maxStep` if crossings can be close together.
-* A zero of `g` at the start is not an event, so you can restart from a previous event. A start
-  value that is tiny compared with the value at the end of the step counts as zero too.
+* A zero of `g` inside a step that does not change sign, or two crossings within one step, is
+  missed. Limit the step with `cfg.maxStep` if crossings can be close together.
+* A value of exactly `0` at the end of a step is an event even without a sign change. At `t1` it
+  gives `.event`, not `.success`.
+* A zero of `g` at the start of a step is not an event. A start value that is tiny compared with
+  the value at the end of the step counts as zero too.
+* Restarting from a located event may stop again at once at the same time: `g` is only close to
+  zero there, and if it still has the sign from before the crossing, the next step crosses again.
+  Move the start past the event first.
 * The located point lies on the interpolant, so its accuracy follows the tolerances: with the
   default `rtol` the example below finds `t` only to about `4e-4`.
 

@@ -41,7 +41,7 @@ structure Tableau (R : Type) (s : ℕ) {Rs : Type} [RealModelOps R Rs] where
 /-- The explicit Runge–Kutta methods of `SciLean.ODE.solve` and `SciLean.ODE.solveFixed`. A
 method with an embedded solution (`heunEuler`, `dopri5`, `tsit5`) gets its error estimate from
 its own stages. For the others, adaptive solvers use step doubling, which makes $3s - 2$ calls
-per attempt for $s$ stages. -/
+per attempt for $s$ stages, plus one for each new point. -/
 inductive Method (R : Type) {Rs : Type} [RealModelOps R Rs] where
   /-- Forward Euler: order 1, one stage. -/
   | euler
@@ -287,7 +287,7 @@ structure StageSolver (R : Type) {Rs : Type} [RealModelOps R Rs] (X : Type) (σ 
   solver, which invalidates any factorization in the state. Called at most once per step. -/
   jacobian : (st : σ) → (t : R) → (x : X) → σ
   /-- `factor st hγ` prepares solves with $W = M - hγ J$ for the last Jacobian. The status is
-  `converged` or `breakdown`. Called when the step size or the diagonal entry changes. -/
+  `converged` or `breakdown`. Called when the Jacobian, step size or diagonal entry changes. -/
   factor : (st : σ) → (hγ : R) → σ × LinearAlgebra.Status
   /-- `solve st r tol dst` returns $δ ≈ W^{-1} r$, written into `dst`, with its status, for the $W$
   of the last `factor`, once per Newton iteration. It must reach $‖r - W δ‖ ≤ tol ‖r‖$, in the

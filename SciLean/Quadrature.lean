@@ -15,7 +15,8 @@ public import SciLean.Quadrature.IntegralSensitivity
 # Numerical quadrature
 
 Computes one-dimensional integrals. The integrand maps `R` to any value type with addition and
-scalar multiplication: `R`, tensors, products, `Complex64^[I]`. Choose a function by what you need:
+scalar multiplication: `R`, tensors, products, `Complex64^[I]`. The adaptive integrators also need
+`NumLean.RNorm` on it. Choose a function by what you need:
 
 | You want | Use |
 |---|---|
@@ -50,7 +51,8 @@ Boxes and other multi-dimensional domains are not covered; combine rules by tens
 
 * `SciLean.Quadrature.Spec`: what `SciLean.Quad.integrate`, `SciLean.Quad.integrateOn` and the
   Gauss–Legendre rules guarantee.
-* `SciLean.Quadrature.CompositeSpec`: the formulas of `Rule.apply` and `Rule.composite`.
+* `SciLean.Quadrature.CompositeSpec`: the formulas of `SciLean.Quad.Rule.apply` and
+  `SciLean.Quad.Rule.composite`.
 * `SciLean.Quadrature.CompositeConsistency`: which polynomials a rule integrates exactly, and its
   error on one interval.
 * `SciLean.Quadrature.CompositeConvergence`: the error as the number of subintervals grows.

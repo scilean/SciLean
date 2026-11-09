@@ -115,8 +115,8 @@ and a higher-order one.
   QUADPACK's `qk15`): the 7-point Gauss rule and its 15-point Kronrod extension, which reuses the
   Gauss nodes. For any other `n`, the first rule is `gaussLegendre n` and the second is
   `gaussLegendre (2 * n + 1)`, computed with tolerance `1e-12`. That second rule is not a Kronrod
-  extension: it does not reuse the nodes, so it costs more. Also, the result of the check is ignored
-  here, so nothing tells you if it failed.
+  extension: it generally does not reuse the nodes, so it costs more. Also, the result of the check
+  is ignored here, so nothing tells you if it failed.
 
 Returns the lower-order rule first.
 
@@ -137,7 +137,7 @@ The cost is `O(n²)`, with no check.
 The rule is exact for polynomials of degree up to $n - 1$, and up to $n$ when `n` is odd. On smooth
 integrands it is often close to `gaussLegendre` at the same `n`, despite the lower degree. The rules
 are nested: the nodes of `n` points are among those of `2 * n - 1` points. A node that should be `0`
-may come out around `1e-17` at `Float`.
+may come out around `6e-17` at `Float`.
 
 ```lean
 -- Five points are exact up to degree 5: the integral of x⁴ on [0, 1].
@@ -170,7 +170,8 @@ bisecting the subinterval with the largest error estimate until the total estima
   is the Euclidean norm for tensors and products.
 * `a`, `b`: the ends of the interval, both finite. With `b < a` the value is negated. With `a = b`
   the value is `0`, with `0` subintervals and no calls of `f`. An infinite end gives NaN; use
-  `integrateOn` for that.
+  `integrateOn` for that. A NaN end is treated like `a = b`: the value is `0`, reported as
+  `.converged`, so make sure the ends are not NaN.
 * `cfg`: the tolerances, the subinterval limit and the size of the rule; see `SciLean.Quad.Config`.
 
 Returns a `SciLean.Quad.Result` whose `status` (`SciLean.Quad.Status`) is one of:

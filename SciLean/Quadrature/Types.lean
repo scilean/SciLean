@@ -71,7 +71,7 @@ structure Config (R : Type) {Rs : Type} [RealModelOps R Rs] where
 /-- Why `SciLean.Quad.integrate` or `SciLean.Quad.integrateOn` stopped. -/
 inductive Status where
   /-- The tolerance test passed. The test compares an estimate, so this does not prove the value is
-  accurate, nor even finite: an infinite value passes when `Config.rtol` is positive. -/
+  accurate, nor even finite: an infinite value can pass when `Config.rtol` is positive. -/
   | converged
   /-- The subinterval limit `Config.maxSubintervals` was reached without passing the test; `value`
   is still the best estimate. This is also the outcome for a NaN estimate or a negative
@@ -89,11 +89,11 @@ structure Result (R Y : Type) where
   errorEstimate : R
   /-- Why integration stopped. -/
   status : Status
-  /-- The number of subintervals in the final partition. It is `0` when the two ends are equal, and
-  at least `1` otherwise. -/
+  /-- The number of subintervals in the final partition. It is `0` when the two ends are equal or
+  one is NaN, and at least `1` otherwise. -/
   subintervals : ℕ
   /-- The number of calls of the integrand, including those on subintervals that were later
-  bisected. It is `0` when the two ends are equal. -/
+  bisected. It is `0` when the two ends are equal or one is NaN. -/
   evals : ℕ
 
 /-- Whether `status` is `Status.converged`. -/
