@@ -114,10 +114,9 @@ is one of:
 * `.stepTooSmall`: the controller asked for a step smaller than `cfg.minStep`, or one of size `0`.
 * `.nonFinite`: `t0`, `t1` or `cfg.initStep` is `NaN`, or the step size became `NaN`.
 
-The state is not inspected directly, so a bad input shows up in different ways. A `NaN` `x0` gives
-`.success` for `t0 = t1`, `.nonFinite` with the automatic first step, and `.stepTooSmall` with a
-given `cfg.initStep`. Tolerances no step can pass, such as `rtol = atol = 0`, end the same way:
-`.nonFinite` with the automatic first step and `.stepTooSmall` with a given one.
+The state is not inspected directly: a `NaN` `x0` gives `.success` for `t0 = t1`, `.nonFinite` with
+the automatic first step, and `.stepTooSmall` with a given `cfg.initStep`. Tolerances no step can
+pass, such as `rtol = atol = 0`, end in those last two the same way.
 
 After a failure, the result holds the last accepted point, which is `x0` if no step was accepted.
 
@@ -142,8 +141,7 @@ Calls made only to fill `dxs` are not counted, so `solveFinal` reports the same 
   `cfg.maxSteps` attempts before ending with `.maxSteps`.
 * `.success` does not prove the state is finite: if a finite `f` overflows the state, the error test
   divides by an infinite scale and accepts the step. Check `x` if the solution can grow that large.
-* Steps too small to change `t` are still accepted, so `ts` can hold repeated times when the step
-  has collapsed, and `steps` then overstates the progress.
+* Steps too small to change `t` are still accepted, so `ts` can hold repeated times.
 * A solution that blows up also ends with `.maxSteps` unless you set `cfg.minStep`.
 
 ```lean
