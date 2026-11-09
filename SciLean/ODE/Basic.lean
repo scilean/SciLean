@@ -111,9 +111,11 @@ Returns a `SciLean.ODE.Result` holding every accepted point. Its `status` (`SciL
 is one of:
 * `.success`: reached `t1`. For `t0 = t1` it takes no step and makes no counted call.
 * `.maxSteps`: `cfg.maxSteps` attempts were used, accepted plus rejected.
-* `.stepTooSmall`: the controller asked for a step smaller than `cfg.minStep`.
-* `.nonFinite`: the run broke down: `t0`, `t1` or `cfg.initStep` is `NaN`, the state at `t0` is not
-  finite, or the step size became `NaN` or `0`.
+* `.stepTooSmall`: the controller asked for a step smaller than `cfg.minStep`, or one of size `0`.
+  Tolerances that no step can pass end here too, such as `rtol = atol = 0`.
+* `.nonFinite`: `t0`, `t1` or `cfg.initStep` is `NaN`, or the step size became `NaN`.
+
+With `t0 = t1` the state is not inspected, so a `NaN` `x0` still gives `.success`.
 
 After a failure, the result holds the last accepted point, which is `x0` if no step was accepted.
 
@@ -133,11 +135,9 @@ Calls made only to fill `dxs` are not counted, so `solveFinal` reports the same 
 * If `f` returns `NaN`, the step is rejected and shrunk, so a step that left the domain of `f` can
   recover. If `f` is `NaN` at the start, the automatic first step is `NaN` too, and the run ends at
   once with `.nonFinite`. If it stays `NaN` however small the step gets, the step reaches `0` after
-  several hundred attempts and the run ends with `.nonFinite`. With `cfg.minStep` set it ends
-  sooner,
-  with `.stepTooSmall`.
-* A right-hand side that only reaches infinity can still report `.success`, because the error test
-  then divides by an infinite scale. Check that `x` is finite if the solution can blow up.
+  several hundred attempts and the run ends with `.stepTooSmall`, sooner if you set `cfg.minStep`.
+* If `f` reaches infinity, steps are usually rejected, and the run can spend all of `cfg.maxSteps`
+  attempts before ending with `.maxSteps`.
 * A solution that blows up also ends with `.maxSteps` unless you set `cfg.minStep`.
 
 ```lean
@@ -231,7 +231,8 @@ the end derivatives this needs (none for `dopri5` and `tsit5`, one for the other
 `c₀ = 0`). Calls of `g` are not counted.
 
 * If `g` is not finite at a step end, or is `NaN` while locating the crossing, the status is
-  `.nonFinite` and not `.event`, at the point where it happened.
+  `.nonFinite` and not `.event`, at the point where it happened. A bad value of `g` at `t0` is not
+  detected, and a crossing in the first step is then missed.
 * A zero of `g` inside a step that does not change sign, or two crossings within one step, is
   missed. Limit the step with `cfg.maxStep` if crossings can be close together.
 * A value of exactly `0` at the end of a step is an event even without a sign change. At `t1` it

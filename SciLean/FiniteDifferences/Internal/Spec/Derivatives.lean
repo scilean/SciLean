@@ -43,17 +43,13 @@ table (`Theory.FinDiff.richardson`) of the quotients `D = Stencil.applyAt s f x`
 namespace SciLean.Spec.FinDiff.Derivatives
 
 open NumLean SciLean.FinDiff SciLean.Impl.FinDiff.Derivatives
-open SciLean.Spec.LinearAlgebra (abs_real)
+open SciLean.Spec.LinearAlgebra (abs_real isFinite_real)
 open SciLean.FinDiff.Derivatives (Config Result Status)
 
 /-- At `ℝ` the machine precision is `0`, so the step test `|h| ≤ machinePrec · max 1 |x|` is
 `h = 0`.
 Proof: routine. -/
 theorem machinePrec_real : ROps.machinePrec (R := ℝ) = 0 := rfl
-
-/-- At `ℝ` every number is finite.
-Proof: routine. -/
-theorem isFinite_real (a : ℝ) : ROps.isFinite a = true := rfl
 
 open SciLean.Spec.LinearAlgebra.Tridiagonal (get_set_self get_set_of_ne)
 

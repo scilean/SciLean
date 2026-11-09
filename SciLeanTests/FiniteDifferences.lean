@@ -829,7 +829,8 @@ def testDerivative : IO Unit := do
   expect "nonfinite status" (nd.status == .stepTooSmall && nd.levels == 1 && nd.evals == 6)
   expectNear "nonfinite value" nd.value 0.5402736266450846 1e-12
   expectNear "nonfinite error" nd.error 0.014264555903303666 1e-12
-  -- a quotient that is `NaN` from the start returns it with `stepTooSmall`, without another quotient
+  -- a quotient that is `NaN` from the start returns it with `stepTooSmall`, without another
+  -- quotient
   let nz := Derivatives.derivative (fun _ => 0 / 0 : Float → Float) 1 Stencil.central2
     { step := some 0.1, levels := 0 }
   expect "nonfinite levels 0" (nz.status == .stepTooSmall && nz.levels == 0 && nz.evals == 2)

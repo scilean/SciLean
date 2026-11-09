@@ -67,13 +67,13 @@ def testOdeRecovers : IO Unit := do
     s!"status = {repr s.status}, evals = {s.evals}"
   -- A given first step shrinks until `minStep`, or until it reaches `0`, or until the budget.
   let z := ODE.solve g 0 1 ⊞[1.0] .dopri5 { initStep := 0.1 }
-  expect "ode NaN reaches 0" (z.status == .nonFinite && z.steps == 0)
+  expect "ode NaN reaches 0" (z.status == .stepTooSmall && z.steps == 0)
     s!"status = {repr z.status}, steps = {z.steps}"
   -- Finite at the start, but every step leaves the domain: no accepted step at the same time.
   let w := fun (_ : Float) (x : Float^[1]) =>
     (if x[0] < 0 then ⊞[0.0 / 0.0] else ⊞[-1.0] : Float^[1])
   let d := ODE.solve w 0 1 ⊞[0.0] .dopri5 { initStep := 0.1 }
-  expect "ode no duplicate nodes" (d.status == .nonFinite && d.steps == 0 && d.ts.size == 1)
+  expect "ode no duplicate nodes" (d.status == .stepTooSmall && d.steps == 0 && d.ts.size == 1)
     s!"status = {repr d.status}, steps = {d.steps}, nodes = {d.ts.size}"
   -- `NaN` times are not an empty interval.
   let nan : Float := 0.0 / 0.0
@@ -86,15 +86,16 @@ def testOdeRecovers : IO Unit := do
       s!"{repr i.status}"
     let f := ODE.solveFinal h t0 t1 ⊞[1.0] .dopri5
     expect s!"ode final NaN {name}" (f.status == .nonFinite) s!"{repr f.status}"
-  -- A `NaN` first step or start state, also for an empty interval.
+  -- A `NaN` first step.
   let ns := ODE.solve h 0 1 ⊞[1.0] .dopri5 { initStep := nan }
   expect "ode NaN initStep" (ns.status == .nonFinite) s!"{repr ns.status}"
-  let e1 := ODE.solve h 1 1 ⊞[nan] .dopri5
-  expect "ode empty interval, NaN state" (e1.status == .nonFinite) s!"{repr e1.status}"
-  let e2 := ODE.solveFinal h 1 1 ⊞[nan] .dopri5
-  expect "ode final empty interval, NaN state" (e2.status == .nonFinite) s!"{repr e2.status}"
-  let e3 := ODE.solve h 1 1 ⊞[0.0] .dopri5 { rtol := 0, atol := 0 }
-  expect "ode empty interval, zero tolerances" (e3.status == .success) s!"{repr e3.status}"
+  -- A healthy large state with an empty interval and the `normwise` norm, and tolerances no step
+  -- can pass, are not reported as non-finite.
+  let e1 := ODE.solve (fun _ (x : Float^[2]) => x) 1 1 ⊞[1e200, 1.0] .dopri5 {}
+    ODE.ErrorNorm.normwise
+  expect "ode empty interval, large state" (e1.status == .success) s!"{repr e1.status}"
+  let e2 := ODE.solve h 0 1 ⊞[1.0] .dopri5 { rtol := 0, atol := 0, initStep := 0.1 }
+  expect "ode zero tolerances" (e2.status == .stepTooSmall) s!"{repr e2.status}"
   -- A probe that returns infinity starts small too, as one that returns `NaN` does.
   for (name, bad) in [("NaN", 0.0 / 0.0), ("inf", 1.0 / 0.0)] do
     let b := fun (_ : Float) (x : Float^[1]) =>
@@ -143,7 +144,6 @@ def testOdeEvent : IO Unit := do
   let g := fun (t : Float) (_ : Float^[1]) => if 1.4 < t && t < 1.6 then 0.0 / 0.0 else t - 1.5
   let r := ODE.solveUntil h 0 2 ⊞[1.0] g .dopri5 { initStep := 2 }
   expect "event at a NaN" (r.status == .nonFinite) s!"t = {r.t}, status = {repr r.status}"
-  let e := ODE.solveUntil h 0 2 ⊞[1.0] (fun t _ => t - 1.5) .dopri5 { initStep := 2 }
   -- `g` not finite at a step end must not lose the crossing silently.
   let nanEnd := fun (t : Float) (_ : Float^[1]) => if t == 1 then 0.0 / 0.0 else t - 1.5
   let a := ODE.solveUntil h 0 2 ⊞[1.0] nanEnd .dopri5 { initStep := 1 }
@@ -151,6 +151,7 @@ def testOdeEvent : IO Unit := do
   let infEnd := fun (t : Float) (_ : Float^[1]) => if t == 2 then 1.0 / 0.0 else -1.0
   let c := ODE.solveUntil h 0 2 ⊞[1.0] infEnd .dopri5 { initStep := 2 }
   expect "event inf at a step end" (c.status == .nonFinite) s!"t = {c.t}, status = {repr c.status}"
+  let e := ODE.solveUntil h 0 2 ⊞[1.0] (fun t _ => t - 1.5) .dopri5 { initStep := 2 }
   expect "event regular" (e.status == .event) s!"{repr e.status}"
   expectNear "event regular time" e.t 1.5 1e-9
 

@@ -48,8 +48,7 @@ theorem solveUntil_of_ne (f : R → X → X) (t0 t1 : R) (x0 : X) (g : R → X �
 theorem solveUntil_of_eq (f : R → X → X) (t0 t1 : R) (x0 : X) (g : R → X → R)
     (method : Method R) (cfg : Config R) (errNorm : ErrorNorm R X) (h : reqStrict t0 t1 = true) :
     Impl.ODE.solveUntil f t0 t1 x0 g method cfg errNorm =
-      { t := t0, x := x0, ts := #[t0], xs := #[x0], dxs := #[f t0 x0],
-        status := Impl.ODE.emptyStatus errNorm x0,
+      { t := t0, x := x0, ts := #[t0], xs := #[x0], dxs := #[f t0 x0], status := .success,
         steps := 0, evals := 0 } :=
   solveWith_of_eq (ci := CopyInto.byValue X) f t0 t1 x0 method cfg errNorm _ _ h
 
@@ -71,7 +70,7 @@ theorem solveUntilFinalInPlace_of_eq [ci : CopyInto X] (f : R → X → X → X)
     (g : R → X → R) (method : Method R) (cfg : Config R)
     (errNorm : ErrorNorm R X) (h : reqStrict t0 t1 = true) :
     Impl.ODE.solveUntilFinalInPlace f t0 t1 x0 g method cfg errNorm =
-      { t := t0, x := x0, status := Impl.ODE.emptyStatus errNorm x0, steps := 0, evals := 0 } :=
+      { t := t0, x := x0, status := .success, steps := 0, evals := 0 } :=
   solveFinalInPlaceWith_of_eq f t0 t1 x0 method cfg errNorm _ _ h
 
 /-- `solveUntilFinal` is `solveUntil` without the arrays: the same step sequence and event, so

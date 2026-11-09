@@ -20,7 +20,7 @@ and allocates the buffers. The wrappers `solveWith` (storing, the observer `fixe
 
 One iteration of `adaptiveLoop` from `(t, x)` with the controller's step size `|h|`:
 1. No attempt left (fuel `0`): stop with `.maxSteps`.
-2. `|h| < cfg.minStep`: stop with `.stepTooSmall`. `h = 0`, or `h` or a time is `NaN`: stop with
+2. `|h| < cfg.minStep` or `h = 0`: stop with `.stepTooSmall`. `h` or a time is `NaN`: stop with
    `.nonFinite`. The test is
   on the controller's `|h|`, before
    the last step is shortened, as in SciPy.
@@ -32,7 +32,8 @@ One iteration of `adaptiveLoop` from `(t, x)` with the controller's step size `|
    `tNew` is `t1` for the last step and `t + h` otherwise. The event check sees its state, the old
    point `(t, x)`, the new point `(tNew, x')` and the stages of the attempt (so `ks[0] = f t x`
    when stage 0 is reused, and `ks[s-1] = f tNew x'` for FSAL). If it stops at `(tE, xE)` with `n`
-   extra calls of `f`, the loop ends there with `.event`, `evals + n` and `fresh = false`.
+   extra calls of `f`, the loop ends there with `.event` (`.nonFinite` if the check met a non-finite
+   value of the event function), `evals + n` and `fresh = false`.
    Otherwise it continues with the new event state: the last step stops with `.success`;
    `x := x'` by swapping buffers: the old state becomes the stage-argument buffer. FSAL methods
    swap `ks[0]` and `ks[s-1]`, so `ks[0]` is `f` at the new point; for the others `ks[0]` is
@@ -75,7 +76,7 @@ namespace SciLean.Impl.ODE
 
 open NumLean
 open SciLean.ODE (Tableau Method Config Result FinalResult Status ErrorNorm)
-open SciLean.Impl.LinearAlgebra (req reqStrict)
+open SciLean.Impl.LinearAlgebra (reqStrict)
 
 variable {R : Type} {Rs : Type} [RealModelOps R Rs]
 
@@ -104,15 +105,9 @@ inductive EventStep (R X ε : Type) where
   it. `located` is false if the location met a `NaN`, which reports `.nonFinite`, not `.event`. -/
   | stop (t : R) (x : X) (evals : ℕ) (located : Bool)
 
-/-- Whether the run has broken down: the step size `habs` or the distance from `t` to `t1` is `NaN`,
-or the step size is `0`, which only happens when every smaller step was rejected too. -/
+/-- Whether the step size `habs` or the distance from `t` to `t1` is `NaN`. -/
 @[inline] def badStep (t t1 habs : R) : Bool :=
-  ROps.isNaN habs || ROps.isNaN (t1 - t) || reqStrict habs 0
-
-/-- The status of a run from `t0 = t1`, which takes no step: `.nonFinite` for a state that is not
-finite. The tolerances `1` give a positive scale, so that only such a state makes the norm `NaN`. -/
-@[inline] def emptyStatus {X : Type} (errNorm : ErrorNorm R X) (x0 : X) : Status :=
-  if ROps.isNaN (errNorm.eval 1 1 x0 x0 x0) then .nonFinite else .success
+  ROps.isNaN habs || ROps.isNaN (t1 - t)
 
 /-- The event check that never stops (`solve`, `solveFinalInPlace`). -/
 def noEvent {X : Type} {s : ℕ} : Unit → R → X → R → X → Vector X s → EventStep R X Unit :=
@@ -163,7 +158,7 @@ def adaptiveLoop {s : ℕ} {α σ ε : Type} (f : R → X → X → X)
   | fuel + 1, t, x, habs, ks, arg, err, scratch, fresh, rejected, steps, evals, acc, ev =>
     -- A `NaN` step size or time can never recover. A step size of `0` would be accepted with no
     -- error and stay `0`, recording the same point again until the budget runs out.
-    if decide (habs < cfg.minStep) || badStep t t1 habs then
+    if decide (habs < cfg.minStep) || badStep t t1 habs || reqStrict habs 0 then
       { result := { t, x, status := if badStep t t1 habs then .nonFinite else .stepTooSmall,
                     steps, evals }, acc, ks, fresh }
     else
@@ -281,8 +276,7 @@ def solveFinalInPlaceWith [CopyInto X] {ε : Type} (f : R → X → X → X) (t0
     (method : Method R) (cfg : Config R) (errNorm : ErrorNorm R X)
     (check : ε → R → X → R → X → Vector X method.stages → EventStep R X ε)
     (ev0 : ε) : FinalResult R X :=
-  if reqStrict t0 t1 then
-    { t := t0, x := x0, status := emptyStatus errNorm x0, steps := 0, evals := 0 }
+  if reqStrict t0 t1 then { t := t0, x := x0, status := .success, steps := 0, evals := 0 }
   else
     (adaptiveSolve f t0 t1 x0 method cfg errNorm
       (fun (acc : Unit) (_ : R) (_ : X) (_ : Vector X method.stages) => acc) ()
@@ -311,8 +305,8 @@ def solveWith [CopyInto X] {ε : Type} (f : R → X → X) (t0 t1 : R) (x0 : X) 
     (check : ε → R → X → R → X → Vector X method.stages → EventStep R X ε)
     (ev0 : ε) : Result R X :=
   if reqStrict t0 t1 then
-    { t := t0, x := x0, ts := #[t0], xs := #[x0], dxs := #[f t0 x0],
-      status := emptyStatus errNorm x0, steps := 0, evals := 0 }
+    { t := t0, x := x0, ts := #[t0], xs := #[x0], dxs := #[f t0 x0], status := .success,
+      steps := 0, evals := 0 }
   else
     let useFirst : Bool := firstStageIsDerivative method.tableau
     let init : Array R × Array X × Array X := (#[], #[], #[])

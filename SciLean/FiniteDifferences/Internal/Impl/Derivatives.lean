@@ -36,7 +36,8 @@ evaluated once:
 `evals` counts the calls of `f`.
 
 **Stopping**, with `tiny = machinePrec * max 1 |x|`. The quotient `D₀` is always computed, and if
-it is not finite the result is `D₀` with `stepTooSmall`. Before each further quotient `|hⱼ| ≤ tiny` stops with `stepTooSmall` (at `ℝ`: `hⱼ = 0`), and a quotient
+it is not finite the result is `D₀` with `stepTooSmall`. Before each further quotient `|hⱼ| ≤ tiny`
+stops with `stepTooSmall` (at `ℝ`: `hⱼ = 0`), and a quotient
 that is not finite stops with `stepTooSmall` too. For `levels ≥ 1`, after `Tⱼ,ⱼ` with `j ≥ 1`:
 `error = |Tⱼ,ⱼ - Tⱼ₋₁,ⱼ₋₁|`, `converged` if `error ≤ atol + rtol * |Tⱼ,ⱼ|`, otherwise
 `maxLevels` if `j = levels`, otherwise the next level. A `stepTooSmall` stop returns the last

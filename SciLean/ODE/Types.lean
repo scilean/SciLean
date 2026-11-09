@@ -151,10 +151,10 @@ inductive Status where
   /-- `Config.maxSteps` attempts were used. A fixed-step solver also reports this for no steps with
   `t0 ≠ t1`. -/
   | maxSteps
-  /-- A step below `Config.minStep` was asked for, usually as the solution blows
+  /-- A step below `Config.minStep` or of `0` was asked for, usually as the solution blows
   up or the problem is stiff. -/
   | stepTooSmall
-  /-- A breakdown: a `NaN` state, step size or time, a step size of `0`, or a bad event function. -/
+  /-- A `NaN` final state (fixed steps), a `NaN` step size or time, or a bad event function. -/
   | nonFinite
   deriving Repr, DecidableEq, Inhabited
 
