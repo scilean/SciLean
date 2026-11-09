@@ -4,8 +4,8 @@ Workflow-allowed-paths: SciLean/, SciLean.lean, scripts/check_layout.py, CLAUDE.
 
 ## Status
 
-All phases are done, on the branch `docs/user-facing-rewrite`. A Claude Code session did the work
-directly, with one agent per area, so this plan was never run by the workflow.
+**Tracking only: do not press "Run next phase".** A Claude Code session is doing this work directly
+on the branch `docs/user-facing-rewrite`, and marks each phase `[done]` when its commit lands.
 
 The goal is public docs for people calling the library: what a function does, its parameters, what
 it returns and how it can fail, with examples that were run. The style is in `CLAUDE.md`, and
@@ -54,3 +54,9 @@ The pilot, which set the style: `SciLean/Optimization.lean` and `SciLean/Optimiz
 `SciLean.lean`, `SciLean/Basic.lean`, `SciLean/Examples.lean` and `SciLean/ExamplesGeneral.lean`.
 Then a full `lake build`, `lake exe scileantests`, and a doc-gen4 render of the whole public layer,
 checked for missing and false links.
+
+## Phase 9: Independent accuracy review
+
+A fresh agent per area checks every public docstring against the code, without seeing the previous
+agent's reasoning, and corrects what is wrong. It also checks whether the rewrite lost anything a
+caller needs from the previous docs.
