@@ -339,7 +339,8 @@ Steps have the sign of `t1 - t0`; the bounds below are on `|h|`.
   `dopri5`, `tsit5` are FSAL: their last stage is `f` at the new point, the next first stage; the
   other methods compute it as the first stage of the next step.
 * Status: `.success` at `t1` (also for `t0 = t1`, with no step), `.maxSteps` after `cfg.maxSteps`
-  attempted (accepted or rejected) steps, `.stepTooSmall` when `|h| < cfg.minStep` is asked for.
+  attempted (accepted or rejected) steps, `.stepTooSmall` when `|h| < cfg.minStep` or `h = 0` is asked
+  for, `.nonFinite` when `h` or a time is `NaN`.
 * `evals` counts the calls of `f` the integration needs: the stages (a stage shared with the next
   step or the `dxs` entry counts once), the initial step choice and the rejected steps. The calls
   made only to fill the last `dxs` entry (the end point of a method that is not FSAL, `x0` when no

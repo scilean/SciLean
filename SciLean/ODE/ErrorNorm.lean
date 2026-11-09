@@ -71,7 +71,10 @@ type synonym with its own `RNorm` instance.
 It is never chosen for you: pass `errNorm := ErrorNorm.normwise`. It holds the whole state to one
 scale, so a small component gets no tolerance of its own. At `R^[I]`, `rnorm` is the Euclidean
 norm: when `atol` dominates, the result is $√n$ times that of `ErrorNorm.wrms`, so it depends on
-the dimension. The same `rtol` and `atol` then mean something different, and step counts change. -/
+the dimension. The same `rtol` and `atol` then mean something different, and step counts change.
+
+`rnorm` overflows for components above about `1e154`, which makes this norm `NaN` for a healthy state:
+the run then ends with `.nonFinite` or `.maxSteps`. `ErrorNorm.wrms` does not have this limit. -/
 def ErrorNorm.normwise : ErrorNorm R X where
   eval rtol atol x xNew e :=
     RNorm.rnorm e / (atol + rtol * ROps.max (RNorm.rnorm x) (RNorm.rnorm xNew))

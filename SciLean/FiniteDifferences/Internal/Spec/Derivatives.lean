@@ -13,8 +13,8 @@ What `Impl.FinDiff.Derivatives.derivative` computes at `ℝ` with an explicit st
 table (`Theory.FinDiff.richardson`) of the quotients `D = Stencil.applyAt s f x` with the exponents
 `e = richardsonExponent s.order s.isSymmetric`, at the level `r = levels ≤ cfg.levels` it used.
 
-* `machinePrec_real`, `isFinite_real`, `abs_real`: at `ℝ` the step test is `|h| ≤ 0` and every
-  quotient is finite.
+* `machinePrec_real`, with `abs_real` and `isFinite_real` from `Spec/Scalar`: at `ℝ` the step test is
+  `|h| ≤ 0` and every quotient is finite.
 * `step_succ`: (a) the step of level `j + 1` is `h / factor ^ (j + 1)`, for every factor.
 * `reuse_some`, `CacheOk`, `quotient_spec`: (b) every value in the cache is `f` at its point
   `x + oₗ (h / factor ^ j)` (a reused value matches: `oₗ = oₗ' factor ^ d`, and `factor ≠ 0` from

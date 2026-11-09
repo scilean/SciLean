@@ -112,10 +112,12 @@ is one of:
 * `.success`: reached `t1`. For `t0 = t1` it takes no step and makes no counted call.
 * `.maxSteps`: `cfg.maxSteps` attempts were used, accepted plus rejected.
 * `.stepTooSmall`: the controller asked for a step smaller than `cfg.minStep`, or one of size `0`.
-  Tolerances that no step can pass end here too, such as `rtol = atol = 0`.
 * `.nonFinite`: `t0`, `t1` or `cfg.initStep` is `NaN`, or the step size became `NaN`.
 
-With `t0 = t1` the state is not inspected, so a `NaN` `x0` still gives `.success`.
+The state is not inspected directly, so a bad input shows up in different ways. A `NaN` `x0` gives
+`.success` for `t0 = t1`, `.nonFinite` with the automatic first step, and `.stepTooSmall` with a
+given `cfg.initStep`. Tolerances no step can pass, such as `rtol = atol = 0`, end the same way:
+`.nonFinite` with the automatic first step and `.stepTooSmall` with a given one.
 
 After a failure, the result holds the last accepted point, which is `x0` if no step was accepted.
 
@@ -133,11 +135,15 @@ Calls made only to fill `dxs` are not counted, so `solveFinal` reports the same 
 * The tolerances bound the error of each step, not the global error. The default `rtol` of `1e-3`
   is loose; tighten it if the digits matter.
 * If `f` returns `NaN`, the step is rejected and shrunk, so a step that left the domain of `f` can
-  recover. If `f` is `NaN` at the start, the automatic first step is `NaN` too, and the run ends at
+  recover. If `f` is not finite at the start, the automatic first step is `NaN`, and the run ends at
   once with `.nonFinite`. If it stays `NaN` however small the step gets, the step reaches `0` after
   several hundred attempts and the run ends with `.stepTooSmall`, sooner if you set `cfg.minStep`.
-* If `f` reaches infinity, steps are usually rejected, and the run can spend all of `cfg.maxSteps`
-  attempts before ending with `.maxSteps`.
+* If `f` reaches infinity later in the run, steps are usually rejected, and the run can spend all of
+  `cfg.maxSteps` attempts before ending with `.maxSteps`.
+* `.success` does not prove the state is finite: if a finite `f` overflows the state, the error test
+  divides by an infinite scale and accepts the step. Check `x` if the solution can grow that large.
+* Steps too small to change `t` are still accepted, so `ts` can hold repeated times when the step
+  has collapsed, and `steps` then overstates the progress.
 * A solution that blows up also ends with `.maxSteps` unless you set `cfg.minStep`.
 
 ```lean
