@@ -7,6 +7,9 @@ public import Mathlib.Basic.Real.Basic
 public import Mathlib.Algebra.BigOperators.Field
 public import Mathlib.Tactic.Ring
 public import Mathlib.Tactic.FieldSimp
+public import Mathlib.Tactic.Linarith
+public import Mathlib.Tactic.Positivity
+public import Mathlib.Order.Interval.Finset.Fin
 
 /-!
 # Theory: the periodic second difference
@@ -21,13 +24,15 @@ indices, the reference for `SciLean.FinDiff.laplacian1D .periodic`.
 * `sum_mul_periodicSecondDiff_comm`: summation by parts.
 * `periodicSecondDiff_ground_state_transform`: the ground-state transform of the form
   `∑ u (-Δ u)` for a nowhere-zero `φ`.
+* `periodic_maxPrinciple`, `periodic_maxPrinciple_strict`, `periodic_form_injective`: the discrete
+  maximum principle and injectivity of `-Δ_h / 2 + diag d` with `d > 0`.
 -/
 
 @[expose] public section
 
 namespace SciLean.Theory.FinDiff
 
-open Finset
+open Finset Fin.NatCast
 
 /-- The periodic second difference of `u` with step `h` at the node `i`: the indices `i - 1` and
 `i + 1` wrap modulo `n`.
@@ -113,5 +118,85 @@ theorem periodicSecondDiff_ground_state_transform {n : ℕ} [NeZero n] (h : ℝ)
   simp only [← Finset.mul_sum, Finset.sum_sub_distrib]
   rw [hA]
   ring
+
+/-! ### Discrete maximum principle for `-Δ_h / 2 + diag d` -/
+
+/-- Weak maximum principle: if `-Δ_h y / 2 + d y ≥ 0` at every node and `d > 0`, then `y ≥ 0`.
+Proof: routine (at a node of least `y` the second difference is `≥ 0`, so `d y ≥ 0`). -/
+theorem periodic_maxPrinciple {n : ℕ} [NeZero n] (h : ℝ) (d y : Fin n → ℝ) (hd : ∀ i, 0 < d i)
+    (hrow : ∀ i, 0 ≤ -periodicSecondDiff h y i / 2 + d i * y i) : ∀ i, 0 ≤ y i := by
+  obtain ⟨i₀, -, hmin⟩ := Finset.exists_min_image Finset.univ y Finset.univ_nonempty
+  have h1 := hmin (i₀ - 1) (Finset.mem_univ _)
+  have h2 := hmin (i₀ + 1) (Finset.mem_univ _)
+  have hnn : 0 ≤ (y (i₀ - 1) - 2 * y i₀ + y (i₀ + 1)) / h ^ 2 :=
+    div_nonneg (by linarith) (sq_nonneg h)
+  have h3 := hrow i₀
+  simp only [periodicSecondDiff] at h3
+  have h4 : 0 ≤ d i₀ * y i₀ := by linarith
+  have h5 : 0 ≤ y i₀ :=
+    not_lt.1 fun hneg => by nlinarith [hd i₀]
+  exact fun j => h5.trans (hmin j (Finset.mem_univ j))
+
+/-- Strong maximum principle: for `h ≠ 0`, if moreover the inequality is strict at some node, then
+`y > 0` at every node (the grid is a cycle, so any zero of `y` spreads to all nodes).
+Proof: routine (a zero of `y` forces its neighbours to be zero, by induction around the cycle). -/
+theorem periodic_maxPrinciple_strict {n : ℕ} [NeZero n] (h : ℝ) (hh : h ≠ 0) (d y : Fin n → ℝ)
+    (hd : ∀ i, 0 < d i) (hrow : ∀ i, 0 ≤ -periodicSecondDiff h y i / 2 + d i * y i)
+    (hpos : ∃ j, 0 < -periodicSecondDiff h y j / 2 + d j * y j) : ∀ i, 0 < y i := by
+  have hy0 := periodic_maxPrinciple h d y hd hrow
+  have hh2 : 0 < h ^ 2 := by positivity
+  -- a zero spreads to the next node
+  have hnext : ∀ i, y i = 0 → y (i + 1) = 0 := by
+    intro i hi
+    have h3 := hrow i
+    simp only [periodicSecondDiff, hi, mul_zero, sub_zero, add_zero] at h3
+    have h4 : (y (i - 1) + y (i + 1)) / h ^ 2 ≤ 0 := by linarith
+    have h5 : y (i - 1) + y (i + 1) ≤ 0 :=
+      not_lt.1 fun hneg => by have := div_pos hneg hh2; linarith
+    linarith [hy0 (i - 1), hy0 (i + 1)]
+  have hprev : ∀ i, y i = 0 → y (i - 1) = 0 := by
+    intro i hi
+    have h3 := hrow i
+    simp only [periodicSecondDiff, hi, mul_zero, sub_zero, add_zero] at h3
+    have h4 : (y (i - 1) + y (i + 1)) / h ^ 2 ≤ 0 := by linarith
+    have h5 : y (i - 1) + y (i + 1) ≤ 0 :=
+      not_lt.1 fun hneg => by have := div_pos hneg hh2; linarith
+    linarith [hy0 (i - 1), hy0 (i + 1)]
+  intro i
+  refine lt_of_le_of_ne (hy0 i) fun hi => ?_
+  have hall : ∀ k : ℕ, y (i + (k : Fin n)) = 0 := by
+    intro k
+    induction k with
+    | zero => simpa using hi.symm
+    | succ k ih =>
+      have := hnext _ ih
+      simpa [Nat.cast_succ, add_assoc] using this
+  have hzero : ∀ j, y j = 0 := by
+    intro j
+    have := hall ((j - i : Fin n) : ℕ)
+    rwa [Fin.cast_val_eq_self, add_sub_cancel] at this
+  obtain ⟨j, hj⟩ := hpos
+  simp only [periodicSecondDiff, hzero] at hj
+  simp at hj
+
+/-- The form `y ↦ -Δ_h y / 2 + d y` with `d > 0` is injective on the periodic grid.
+Proof: routine (the weak maximum principle for `y - z` and `z - y`). -/
+theorem periodic_form_injective {n : ℕ} [NeZero n] (h : ℝ) (d y z : Fin n → ℝ)
+    (hd : ∀ i, 0 < d i)
+    (hyz : ∀ i, -periodicSecondDiff h y i / 2 + d i * y i =
+      -periodicSecondDiff h z i / 2 + d i * z i) : y = z := by
+  have lin : ∀ (a b : Fin n → ℝ) (i : Fin n),
+      periodicSecondDiff h (fun j => a j - b j) i = periodicSecondDiff h a i - periodicSecondDiff h b i := by
+    intro a b i
+    simp only [periodicSecondDiff]
+    ring
+  have h1 := periodic_maxPrinciple h d (fun j => y j - z j) hd (fun i => by
+    rw [lin]; have := hyz i; linarith)
+  have h2 := periodic_maxPrinciple h d (fun j => z j - y j) hd (fun i => by
+    rw [lin]; have := hyz i; linarith)
+  funext i
+  have := h1 i
+  have := h2 i
+  linarith
 
 end SciLean.Theory.FinDiff

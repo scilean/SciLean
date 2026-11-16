@@ -481,6 +481,16 @@ Proofs under `FiniteDifferences/Internal/` and `Quadrature/Internal/`.
 5. Discrete maximum principle for `M = A / 2 + diag d` with `d i > 0` (`A` as in rule 8): if
    `(M y)[i] ≥ 0` for all `i` then `y[i] ≥ 0` for all `i`, strictly if also some `(M y)[i] > 0`
    (`n ≥ 3`); hence `M` is injective.
+- Done: items 1–5 are proved. The new Internal files are
+  `FiniteDifferences/Internal/Theory/Periodic.lean`, `FiniteDifferences/Internal/Spec/Periodic.lean`
+  and `Quadrature/Internal/Theory/RiemannSum.lean`. Items 1–4 and the Riemann-sum limit are the
+  public theorems of the contract, now delegations. Item 5 has no public statement; later phases
+  use the Internal names `Spec.FinDiff.laplacian1D_periodic_get` (entry formula),
+  `Spec.FinDiff.laplacian1D_periodic_form_eq` (the form identity for `H = -Δ_h/2 + diag d`),
+  `Spec.FinDiff.laplacian1D_periodic_maxPrinciple`, `Spec.FinDiff.laplacian1D_periodic_maxPrinciple_strict`
+  and `Spec.FinDiff.laplacian1D_periodic_injective` (the example reaches them through
+  `import SciLean`). The condition `3 ≤ n` was not needed: the strict principle holds for every
+  `n ≥ 1`, with `h ≠ 0`.
 
 ## Phase 4: The continuum facts
 

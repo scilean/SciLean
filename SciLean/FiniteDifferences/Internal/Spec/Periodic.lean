@@ -9,6 +9,9 @@ public import SciLean.FiniteDifferences.Internal.Spec.Stencils
 
 * `laplacian1D_periodic_ground_state_transform`: the ground-state transform, from the Theory
   `periodicSecondDiff_ground_state_transform`.
+* `laplacian1D_periodic_maxPrinciple`, `laplacian1D_periodic_maxPrinciple_strict`,
+  `laplacian1D_periodic_injective`: the discrete maximum principle and injectivity of
+  `-Δ_h / 2 + diag d` with `d > 0`, from the Theory `periodic_*` lemmas.
 * `laplacian1D_periodic_get`: entry `i` of `SciLean.FinDiff.laplacian1D .periodic h u` is the Theory
   `periodicSecondDiff`, with the wrap-around indices of `Fin n`.
 -/
@@ -199,5 +202,43 @@ theorem laplacian1D_periodic_form_le {n : ℕ} (h : ℝ) (d φ : ℝ^[n]) (c : �
     field_simp
   rw [this, mul_comm c]
   exact mul_le_mul_of_nonneg_left (hc i) (sq_nonneg _)
+
+/-- Weak discrete maximum principle for the periodic `-Δ_h / 2 + diag d` with `d > 0`: if the
+form is `≥ 0` at every node, then `y ≥ 0` at every node.
+Proof: routine (`laplacian1D_periodic_get`, Theory `periodic_maxPrinciple`). -/
+theorem laplacian1D_periodic_maxPrinciple {n : ℕ} (h : ℝ) (d y : ℝ^[n])
+    (hd : ∀ i : Fin n, 0 < d[i])
+    (hy : ∀ i : Fin n, 0 ≤ -(SciLean.FinDiff.laplacian1D .periodic h y)[i] / 2 + d[i] * y[i])
+    (i : Fin n) : 0 ≤ y[i] := by
+  have : NeZero n := NeZero.of_pos i.pos
+  simp only [laplacian1D_periodic_get] at hy
+  exact Theory.FinDiff.periodic_maxPrinciple h (fun j => d[j]) (fun j => y[j]) hd hy i
+
+/-- Strong discrete maximum principle for the periodic `-Δ_h / 2 + diag d` with `d > 0` and
+`h ≠ 0`: if the form is `≥ 0` at every node and `> 0` at some node, then `y > 0` at every node.
+Proof: routine (`laplacian1D_periodic_get`, Theory `periodic_maxPrinciple_strict`). -/
+theorem laplacian1D_periodic_maxPrinciple_strict {n : ℕ} (h : ℝ) (hh : h ≠ 0) (d y : ℝ^[n])
+    (hd : ∀ i : Fin n, 0 < d[i])
+    (hy : ∀ i : Fin n, 0 ≤ -(SciLean.FinDiff.laplacian1D .periodic h y)[i] / 2 + d[i] * y[i])
+    (hpos : ∃ j : Fin n,
+      0 < -(SciLean.FinDiff.laplacian1D .periodic h y)[j] / 2 + d[j] * y[j])
+    (i : Fin n) : 0 < y[i] := by
+  have : NeZero n := NeZero.of_pos i.pos
+  simp only [laplacian1D_periodic_get] at hy hpos
+  exact Theory.FinDiff.periodic_maxPrinciple_strict h hh (fun j => d[j]) (fun j => y[j]) hd hy
+    hpos i
+
+/-- The periodic form `y ↦ -Δ_h y / 2 + diag d y` with `d > 0` is injective.
+Proof: routine (`laplacian1D_periodic_get`, Theory `periodic_form_injective`, `Tensor.ext`). -/
+theorem laplacian1D_periodic_injective {n : ℕ} (h : ℝ) (d y z : ℝ^[n])
+    (hd : ∀ i : Fin n, 0 < d[i])
+    (hyz : ∀ i : Fin n, -(SciLean.FinDiff.laplacian1D .periodic h y)[i] / 2 + d[i] * y[i] =
+      -(SciLean.FinDiff.laplacian1D .periodic h z)[i] / 2 + d[i] * z[i]) : y = z := by
+  refine Tensor.ext fun i => ?_
+  have : NeZero n := NeZero.of_pos i.pos
+  simp only [laplacian1D_periodic_get] at hyz
+  have := congrFun (Theory.FinDiff.periodic_form_injective h (fun j => d[j]) (fun j => y[j])
+    (fun j => z[j]) hd hyz) i
+  simpa [Tensor.getElem_eq_get] using this
 
 end SciLean.Spec.FinDiff
