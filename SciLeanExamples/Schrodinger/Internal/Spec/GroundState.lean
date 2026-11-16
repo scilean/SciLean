@@ -1,15 +1,14 @@
 module
 
-public import SciLeanExamples.Schrodinger
+public import SciLeanExamples.Schrodinger.Internal.Impl.GroundState
 
 /-!
 # Schrödinger example: what `groundState` returns at `ℝ`
 
 For `0 < L` and every `n ≥ 3` and number of iterations, with no hypothesis on `V`: the entries of
-the state are positive (`groundState_state_pos`), the state is normalized to
-`h * ∑ i, u[i] ^ 2 = 1` (`groundState_normalized`), and `energy` is the energy of the discrete
-problem evaluated on the returned state (`groundState_energy_eq`). `GroundState.expect_eq` is the
-formula of the expectation value.
+the state are positive (`iterate_pos`), the state is normalized to `h * ∑ i, u[i] ^ 2 = 1`
+(`iterate_normalized`), and `energy` is the energy of the discrete problem evaluated on a state
+(`energy_eq`). `expect_eq` is the formula of the expectation value.
 
 Positivity is a loop invariant. The constant vector is positive. A solution of
 `(H - σ) y = u` with `u > 0` is positive: at the node where `y` is least, the off-diagonal terms
@@ -242,34 +241,20 @@ theorem energy_eq (u : ℝ^[n]) :
   refine Finset.sum_congr rfl fun i _ => ?_
   rw [applyH_getElem, nodeValues_getElem]
 
-/-- The entries of the computed state are positive. -/
-theorem groundState_state_pos (hL : 0 < L) (hn : 3 ≤ n) (i : Fin n) :
-    0 < (Examples.Schrodinger.groundState V L n iterations).state[i] :=
+/-- The entries of the state of `iterate` are positive. -/
+theorem iterate_pos (hL : 0 < L) (hn : 3 ≤ n) (i : Fin n) :
+    0 < (iterate V L n iterations)[i] :=
   (iterate_good V L hL (by omega) iterations).1 i
 
-/-- The computed state is normalized: `h * ∑ i, u[i] ^ 2 = 1` with `h = L / n`. -/
-theorem groundState_normalized (hL : 0 < L) (hn : 3 ≤ n) :
-    L / (n : ℝ) * ∑ i : Fin n, (Examples.Schrodinger.groundState V L n iterations).state[i] ^ 2
-      = 1 :=
+/-- The state of `iterate` is normalized: `h * ∑ i, u[i] ^ 2 = 1` with `h = L / n`. -/
+theorem iterate_normalized (hL : 0 < L) (hn : 3 ≤ n) :
+    L / (n : ℝ) * ∑ i : Fin n, (iterate V L n iterations)[i] ^ 2 = 1 :=
   (iterate_good V L hL (by omega) iterations).2
 
-/-- The reported energy is `h * ∑ i, u[i] * (H u)[i]` for the returned state `u`, where
-`H = -laplacian1D .periodic h / 2 + diag (V xᵢ)`. -/
-theorem groundState_energy_eq :
-    (Examples.Schrodinger.groundState V L n iterations).energy =
-      L / (n : ℝ) * ∑ i : Fin n,
-        (Examples.Schrodinger.groundState V L n iterations).state[i] *
-          (-(FinDiff.laplacian1D .periodic (L / (n : ℝ))
-              (Examples.Schrodinger.groundState V L n iterations).state)[i] / 2 +
-            V ((i.1 : ℝ) * L / (n : ℝ)) *
-              (Examples.Schrodinger.groundState V L n iterations).state[i]) :=
-  energy_eq V L n _
-
 /-- The expectation value is `h * ∑ i, f xᵢ * u[i] ^ 2`. -/
-theorem GroundState.expect_eq (s : Examples.Schrodinger.GroundState ℝ n) (f : ℝ → ℝ) :
-    s.expect f L = L / (n : ℝ) * ∑ i : Fin n, f ((i.1 : ℝ) * L / (n : ℝ)) * s.state[i] ^ 2 := by
-  show Impl.Examples.Schrodinger.expect s.state f L = _
-  unfold Impl.Examples.Schrodinger.expect
+theorem expect_eq (u : ℝ^[n]) (f : ℝ → ℝ) :
+    expect u f L = L / (n : ℝ) * ∑ i : Fin n, f ((i.1 : ℝ) * L / (n : ℝ)) * u[i] ^ 2 := by
+  unfold expect
   rw [inner_eq_sum]
   congr 1
   refine Finset.sum_congr rfl fun i _ => ?_

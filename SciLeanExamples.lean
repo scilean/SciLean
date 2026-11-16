@@ -3,7 +3,7 @@ module
 public import SciLeanExamples.Usage
 public import SciLeanExamples.UsageGeneral
 public import SciLeanExamples.Schrodinger
-public import SciLeanExamples.Schrodinger.Internal.Spec.GroundState
+public import SciLeanExamples.Schrodinger.Internal.Spec.Result
 
 /-!
 # SciLean examples

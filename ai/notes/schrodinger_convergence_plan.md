@@ -97,6 +97,7 @@ module
 
 public import SciLean
 public import SciLeanExamples.Schrodinger.Internal.Impl.GroundState
+public import SciLeanExamples.Schrodinger.Internal.Spec.GroundState
 
 /-!
 # Example: how the ground-state energy of a crystal responds to its potential
@@ -273,6 +274,11 @@ Notes on the contract:
   residual bound `energyError` in its statement. The fixed-grid statement (the energy converges
   geometrically in the iterations on one grid) is implied by the `q ^ k j` term of
   `groundState_energy_isBigO`.
+- Import structure: the human file imports `Internal/Impl/GroundState` and `Internal/Spec/GroundState`
+  (the Phase 2 facts about `iterate`, `energy` and `expect`, stated on the Impl objects). Every
+  module of the Phase 5 and 6 proof chain imports only those, never the human file. The facts in
+  the form of `groundState` and `GroundState.expect` are in the leaf `Internal/Spec/Result.lean`,
+  which imports the human file and is imported only by `SciLeanExamples.lean`.
 - Only large `n` matters: `n j → ∞`, so `3 ≤ n j` eventually (every node has two distinct
   neighbours), and `=O[atTop]` absorbs the first runs.
 - **Internal statements** (in `Internal/Spec/` or `Internal/Theory/`; the public ones follow from

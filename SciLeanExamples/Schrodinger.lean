@@ -2,6 +2,7 @@ module
 
 public import SciLean
 public import SciLeanExamples.Schrodinger.Internal.Impl.GroundState
+public import SciLeanExamples.Schrodinger.Internal.Spec.GroundState
 
 /-!
 # Example: how the ground-state energy of a crystal responds to its potential
