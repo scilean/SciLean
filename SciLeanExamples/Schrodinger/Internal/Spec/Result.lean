@@ -7,8 +7,8 @@ public import SciLeanExamples.Schrodinger.Internal.Spec.GroundState
 # Schrödinger example: the facts about `groundState` itself
 
 The statements of `SciLeanExamples/Schrodinger/Internal/Spec/GroundState.lean` about the
-result of `groundState` and about `GroundState.expect`. This module imports the human file, so no
-proof of the human file's theorems may import it.
+result of `groundState` and about `GroundState.expect`, from the facts about the underlying Impl
+objects.
 -/
 
 @[expose] public section

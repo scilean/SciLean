@@ -7,8 +7,9 @@
    MAX_PROOF_LINES lines (statements delegate to `Internal/`).
 4. Docs in the areas of DOC_CHECKED_AREAS have no project history or internals (see `CLAUDE.md`).
 5. The examples follow the same rules as public files: `SciLeanExamples.lean` and every
-   `SciLeanExamples/<Name>.lean` have at most MAX_LINES lines, no long proof and docs that pass
-   rule 4, and every `SciLeanExamples/<Name>.lean` is imported by `SciLeanExamples.lean` as
+   `SciLeanExamples/<Name>.lean` (the program) and `SciLeanExamples/<Name>Spec.lean` (its guarantee)
+   have at most MAX_LINES lines, no long proof and docs that pass
+   rule 4, and every `SciLeanExamples/<Name>.lean` and `<Name>Spec.lean` is imported by `SciLeanExamples.lean` as
    `public import SciLeanExamples.<Name>`.
 6. `SciLeanExamples/<Name>/Internal/**` is exempt. Any other `.lean` file below
    `SciLeanExamples/<Name>/` is reported: only the human files and their `Internal/` code exist.

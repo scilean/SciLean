@@ -25,7 +25,8 @@ normalized positive `u`, and in particular for `iterate`.
 namespace SciLean.Spec.Examples.Schrodinger
 
 open NumLean SciLean SciLean.Impl.Examples.Schrodinger
-open SciLean.Theory.Examples.Schrodinger (groundEnergy IsGroundState IsPosGroundState)
+open SciLean.Examples.Schrodinger (groundEnergy IsGroundState)
+open SciLean.Theory.Examples.Schrodinger (IsPosGroundState)
 
 section Entries
 
@@ -149,7 +150,7 @@ theorem exists_abs_energy_iterate_sub_groundEnergy_le (hV : ContDiff ℝ 2 V)
       |energy V L (iterate V L n k) - groundEnergy V L| ≤
         C * (L / (n : ℝ)) ^ 2 + energyError V L (iterate V L n k) := by
   obtain ⟨ψ, hψ⟩ := hgs
-  obtain ⟨-, ρ, -, hρ, -, -⟩ := hψ.exists_pos hV hVL hL
+  obtain ⟨-, ρ, -, hρ, -, -⟩ := SciLean.Theory.Examples.Schrodinger.IsGroundState.exists_pos hV hVL hL hψ
   obtain ⟨c₀, hc₀, hρc₀⟩ := hρ.exists_lower_bound hL
   obtain ⟨M, hM⟩ := hρ.exists_iteratedDeriv_four_le hL
   refine ⟨M / (24 * c₀), fun n k hn => ?_⟩

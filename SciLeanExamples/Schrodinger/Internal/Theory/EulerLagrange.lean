@@ -21,6 +21,8 @@ perturbations, gives the equation $-a''/2 + V a = E a$. A solution is `C⁴` whe
 
 namespace SciLean.Theory.Examples.Schrodinger
 
+open SciLean.Examples.Schrodinger (energy)
+
 open MeasureTheory
 
 section

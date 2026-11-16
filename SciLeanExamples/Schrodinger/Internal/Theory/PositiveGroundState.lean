@@ -22,6 +22,8 @@ real part of a ground state is zero or a positive multiple of a real ground stat
 
 namespace SciLean.Theory.Examples.Schrodinger
 
+open SciLean.Examples.Schrodinger (energy groundEnergy IsGroundState)
+
 open MeasureTheory
 
 section
@@ -50,7 +52,7 @@ theorem IsGroundState.ofReal_pos_or_neg (hV : Continuous V) (hVL : Function.Peri
     have := Complex.reCLM.contDiff.comp ha.contDiff (n := 2)
     simpa [Function.comp_def] using this
   have hc : Continuous a := ha2.continuous
-  have hne := ha.ofReal_ne_zero hV hVL hL
+  have hne := IsGroundState.ofReal_ne_zero hV hVL hL ha
   rcases lt_or_gt_of_ne (hne 0) with h0 | h0
   · right
     intro x
@@ -110,7 +112,7 @@ theorem IsGroundState.re_eq_zero_or (hV : Continuous V) (hL : 0 < L)
         rw [hN, ← intervalIntegral.integral_const_mul]
         congr 1; ext x; ring
       rw [h2, hk]
-    · rw [realEnergy_const_mul, hψ.realEnergy_re hV hL, ← hN]
+    · rw [realEnergy_const_mul, IsGroundState.realEnergy_re hV hL hψ, ← hN]
       calc (1 / √N) ^ 2 * (groundEnergy V L * N) = groundEnergy V L * ((1 / √N) ^ 2 * N) := by ring
         _ = groundEnergy V L := by rw [hk, mul_one]
 
@@ -151,28 +153,28 @@ theorem IsGroundState.exists_phase_re_eq_zero (hV : Continuous V) (hVL : Functio
     ∃ c : ℂ, ‖c‖ = 1 ∧ ∀ x, (c * ψ x).re = 0 := by
   obtain ⟨c, hc, hc0⟩ := _root_.SciLean.Theory.Examples.Schrodinger.exists_phase_re_eq_zero (ψ 0)
   refine ⟨c, hc, ?_⟩
-  have hφ := hψ.const_mul hc
-  rcases hφ.re_eq_zero_or hV hL with h | ⟨k, hk, hkg⟩
+  have hφ := IsGroundState.const_mul hψ hc
+  rcases IsGroundState.re_eq_zero_or hV hL hφ with h | ⟨k, hk, hkg⟩
   · exact h
   · exfalso
-    exact hkg.ofReal_ne_zero hV hVL hL 0 (by simp only [hc0, mul_zero])
+    exact IsGroundState.ofReal_ne_zero hV hVL hL hkg 0 (by simp only [hc0, mul_zero])
 
 /-- A ground state is, up to a phase, the coercion of a positive real ground state. -/
 theorem IsGroundState.exists_phase_real_pos (hV : Continuous V) (hVL : Function.Periodic V L)
     (hL : 0 < L) (hψ : IsGroundState V L ψ) :
     ∃ (d : ℂ) (ρ : ℝ → ℝ), ‖d‖ = 1 ∧ (∀ x, d * ψ x = (ρ x : ℂ)) ∧ ∀ x, 0 < ρ x := by
-  obtain ⟨c, hc, hre⟩ := hψ.exists_phase_re_eq_zero hV hVL hL
-  have hφ := hψ.const_mul hc
+  obtain ⟨c, hc, hre⟩ := IsGroundState.exists_phase_re_eq_zero hV hVL hL hψ
+  have hφ := IsGroundState.const_mul hψ hc
   set b : ℝ → ℝ := fun x => (c * ψ x).im with hb
   have hbx : ∀ x, (b x : ℂ) = -Complex.I * (c * ψ x) := fun x => by
     apply Complex.ext <;> simp [hb, hre x]
   have hgb : IsGroundState V L (fun x => (b x : ℂ)) := by
-    have := hφ.const_mul (c := -Complex.I) (by simp)
+    have := IsGroundState.const_mul hφ (c := -Complex.I) (by simp)
     convert this using 1
     funext x
     exact hbx x
   have hsign : ∃ s : ℝ, (s = 1 ∨ s = -1) ∧ ∀ x, 0 < s * b x := by
-    rcases hgb.ofReal_pos_or_neg hV hVL hL with h | h
+    rcases IsGroundState.ofReal_pos_or_neg hV hVL hL hgb with h | h
     · exact ⟨1, Or.inl rfl, fun x => by simpa using h x⟩
     · exact ⟨-1, Or.inr rfl, fun x => by simpa using h x⟩
   obtain ⟨s, hs, hpos⟩ := hsign
@@ -189,9 +191,9 @@ theorem IsGroundState.exists_pos (hV : ContDiff ℝ 2 V) (hVL : Function.Periodi
     (hL : 0 < L) (hψ : IsGroundState V L ψ) :
     ∃ (c : ℂ) (ρ : ℝ → ℝ), ‖c‖ = 1 ∧ IsPosGroundState V L ρ ∧ (∀ x, ψ x = c * ρ x) ∧
       ∀ x, ‖ψ x‖ = ρ x := by
-  obtain ⟨d, ρ, hd, hdρ, hpos⟩ := hψ.exists_phase_real_pos hV.continuous hVL hL
+  obtain ⟨d, ρ, hd, hdρ, hpos⟩ := IsGroundState.exists_phase_real_pos hV.continuous hVL hL hψ
   have hg : IsGroundState V L (fun x => (ρ x : ℂ)) := by
-    have := hψ.const_mul hd
+    have := IsGroundState.const_mul hψ hd
     convert this using 1
     funext x
     exact (hdρ x).symm
@@ -204,12 +206,12 @@ theorem IsGroundState.exists_pos (hV : ContDiff ℝ 2 V) (hVL : Function.Periodi
   refine ⟨d⁻¹, ρ, by rw [norm_inv, hd]; norm_num, ?_, hψρ, fun x => ?_⟩
   · exact
       { pos := hpos
-        contDiff := hg.ofReal_contDiff_four hV hVL hL
+        contDiff := IsGroundState.ofReal_contDiff_four hV hVL hL hg
         periodic := fun y => by simpa using congrArg Complex.re (hg.periodic y)
         normalized := by
           have := hg.normalized
           rwa [integral_norm_ofReal_sq] at this
-        eq := hg.ofReal_eq hV.continuous hVL hL
+        eq := IsGroundState.ofReal_eq hV.continuous hVL hL hg
         isGroundState := hg }
   · rw [hψρ x, norm_mul, norm_inv, hd, Complex.norm_real, Real.norm_of_nonneg (hpos x).le]
     norm_num

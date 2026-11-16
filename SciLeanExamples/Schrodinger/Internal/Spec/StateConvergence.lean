@@ -29,7 +29,8 @@ to `1` when the discrete norm of `φ` is close to `1`.
 namespace SciLean.Spec.Examples.Schrodinger
 
 open NumLean SciLean SciLean.Impl.Examples.Schrodinger
-open SciLean.Theory.Examples.Schrodinger (groundEnergy IsPosGroundState
+open SciLean.Examples.Schrodinger (groundEnergy)
+open SciLean.Theory.Examples.Schrodinger (IsPosGroundState
   sq_sub_le_card_div_mul_sum_jumps abs_sub_inv_sqrt_le)
 
 section

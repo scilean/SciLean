@@ -6,13 +6,14 @@ public import Mathlib.Analysis.Calculus.ContDiff.Basic
 public import Mathlib.Analysis.SpecialFunctions.Integrals.Basic
 public import Mathlib.Analysis.Complex.Basic
 public import Mathlib.Topology.Order.Compact
+public import SciLeanExamples.Schrodinger
 
 /-!
-# Theory: the problem definitions, scaling and the Rayleigh lower bound
+# Theory: scaling and the Rayleigh lower bound
 
-Mathlib-only copies of the definitions of the ground-state example (`energy`, `IsState`,
-`groundEnergy`, `IsGroundState`), with the same bodies and field names, and the first facts about
-them.
+The first facts about the definitions of the ground-state example
+(`SciLean.Examples.Schrodinger.energy`, `SciLean.Examples.Schrodinger.IsState`,
+`SciLean.Examples.Schrodinger.groundEnergy`, `SciLean.Examples.Schrodinger.IsGroundState`).
 
 * `energy_const_mul`, `integral_norm_const_mul_sq`: scaling the wavefunction by a constant `c`
   multiplies the energy and the squared norm by `‖c‖ ^ 2`.
@@ -27,28 +28,7 @@ them.
 namespace SciLean.Theory.Examples.Schrodinger
 
 open MeasureTheory
-
-noncomputable section
-
-/-- The energy of the wavefunction `ψ` on one cell of the crystal, in units with $ħ = m = 1$. -/
-def energy (V : ℝ → ℝ) (L : ℝ) (ψ : ℝ → ℂ) : ℝ :=
-  ∫ x in (0 : ℝ)..L, ‖deriv ψ x‖ ^ 2 / 2 + V x * ‖ψ x‖ ^ 2
-
-/-- A state: a smooth wavefunction with the period of the crystal, normalized on one cell. -/
-structure IsState (L : ℝ) (ψ : ℝ → ℂ) : Prop where
-  contDiff : ContDiff ℝ 2 ψ
-  periodic : Function.Periodic ψ L
-  normalized : ∫ x in (0 : ℝ)..L, ‖ψ x‖ ^ 2 = 1
-
-/-- The ground-state energy: the least energy of a state. -/
-def groundEnergy (V : ℝ → ℝ) (L : ℝ) : ℝ :=
-  ⨅ ψ : {ψ : ℝ → ℂ // IsState L ψ}, energy V L ψ
-
-/-- A ground state: a state of least energy. -/
-structure IsGroundState (V : ℝ → ℝ) (L : ℝ) (ψ : ℝ → ℂ) : Prop extends IsState L ψ where
-  energy_eq : energy V L ψ = groundEnergy V L
-
-end
+open SciLean.Examples.Schrodinger (energy IsState groundEnergy IsGroundState)
 
 section
 
@@ -83,7 +63,7 @@ theorem IsState.const_mul {c : ℂ} (hψ : IsState L ψ) (hc : ‖c‖ = 1) :
 /-- Phase invariance: a ground state times a phase `c`, `‖c‖ = 1`, is a ground state. -/
 theorem IsGroundState.const_mul {c : ℂ} (hψ : IsGroundState V L ψ) (hc : ‖c‖ = 1) :
     IsGroundState V L (fun x => c * ψ x) where
-  toIsState := hψ.toIsState.const_mul hc
+  toIsState := IsState.const_mul hψ.toIsState hc
   energy_eq := by rw [energy_const_mul, hc, hψ.energy_eq]; norm_num
 
 /-- If `V ≥ m` on the cell, then `m ∫ ‖ψ‖²` is a lower bound of the energy of a `C¹` function. -/

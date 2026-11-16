@@ -19,6 +19,8 @@ when the potential is `C²`. The same holds for a real function whose coercion i
 
 namespace SciLean.Theory.Examples.Schrodinger
 
+open SciLean.Examples.Schrodinger (energy groundEnergy IsGroundState)
+
 open MeasureTheory
 
 section
@@ -56,11 +58,11 @@ theorem IsGroundState.eq (hV : Continuous V) (hVL : Function.Periodic V L) (hL :
   have hre := solution_of_isMin_real hV hVL hL (groundEnergy V L)
     (fun φ hφ hφp => groundEnergy_mul_le_realEnergy hV hL hφ hφp)
     hre2 (fun y => congrArg Complex.re (hψ.periodic y))
-    (hψ.realEnergy_re hV hL) x
+    (IsGroundState.realEnergy_re hV hL hψ) x
   have him := solution_of_isMin_real hV hVL hL (groundEnergy V L)
     (fun φ hφ hφp => groundEnergy_mul_le_realEnergy hV hL hφ hφp)
     him2 (fun y => congrArg Complex.im (hψ.periodic y))
-    (hψ.realEnergy_im hV hL) x
+    (IsGroundState.realEnergy_im hV hL hψ) x
   have hre' : iteratedDeriv 2 (fun x => (ψ x).re) x = (iteratedDeriv 2 ψ x).re :=
     iteratedDeriv_two_re hψ.contDiff x
   have him' : iteratedDeriv 2 (fun x => (ψ x).im) x = (iteratedDeriv 2 ψ x).im :=
@@ -80,7 +82,7 @@ theorem IsGroundState.contDiff_four (hV : ContDiff ℝ 2 V) (hVL : Function.Peri
     (hL : 0 < L) (hψ : IsGroundState V L ψ) : ContDiff ℝ 4 ψ := by
   refine contDiff_four_of_iteratedDeriv_two_eq (W := fun x => 2 * (V x - groundEnergy V L))
     hψ.contDiff (contDiff_const.mul (hV.sub contDiff_const)) fun x => ?_
-  have h := hψ.eq hV.continuous hVL hL x
+  have h := IsGroundState.eq hV.continuous hVL hL hψ x
   rw [Complex.real_smul]
   push_cast
   linear_combination (-2 : ℂ) * h
@@ -111,7 +113,7 @@ theorem IsGroundState.ofReal_contDiff_four (hV : ContDiff ℝ 2 V) (hVL : Functi
     simpa [Function.comp_def] using this
   refine contDiff_four_of_iteratedDeriv_two_eq (W := fun x => 2 * (V x - groundEnergy V L))
     ha2 (contDiff_const.mul (hV.sub contDiff_const)) fun x => ?_
-  have h := ha.ofReal_eq hV.continuous hVL hL x
+  have h := IsGroundState.ofReal_eq hV.continuous hVL hL ha x
   rw [smul_eq_mul]
   linarith
 

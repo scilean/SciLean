@@ -22,7 +22,8 @@ energy `(H φ)[i] / φ[i]` is within `τ / c₀ = h ^ 2 * M / (24 * c₀)` of th
 namespace SciLean.Spec.Examples.Schrodinger
 
 open NumLean SciLean SciLean.Impl.Examples.Schrodinger
-open SciLean.Theory.Examples.Schrodinger (groundEnergy IsGroundState IsPosGroundState)
+open SciLean.Examples.Schrodinger (groundEnergy IsGroundState)
+open SciLean.Theory.Examples.Schrodinger (IsPosGroundState)
 
 section
 

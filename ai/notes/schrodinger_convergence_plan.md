@@ -27,11 +27,17 @@ what fits; never base work on that branch. Its `laplacian1D_periodic_limit` is n
 ## Design rules (fixed by the owner)
 
 1. **The human level is as small as possible and as readable as possible.** The whole public
-   surface of the example is the one file `SciLeanExamples/Schrodinger.lean` given below (problem,
-   program, guarantee; about 130 lines with docstrings). It is the contract: a step never changes
-   it; a needed change is a `decision`. No `SchrodingerSpec.lean`. Everything else of the example is
-   under `SciLeanExamples/Schrodinger/Internal/{Theory,Impl,Spec}/` (each example has its own
-   `Internal`; there is no `SciLeanExamples/Internal/`).
+   surface of the example is two files in the owner's Topic/TopicSpec convention (owner decision of
+   2026-11-16 21:07, which replaced the single file and "No `SchrodingerSpec.lean`"):
+   `SciLeanExamples/Schrodinger.lean` (the problem and the program) and
+   `SciLeanExamples/SchrodingerSpec.lean` (the guarantee: the two theorems, each proved by a
+   one-line delegation to an internal theorem), both given below. They are the contract: a step
+   never changes them; a needed change is a `decision`. The program file does not import the proof
+   chain (only `Internal/Impl/GroundState`); the Theory files import `SciLeanExamples.Schrodinger`
+   and use its `energy`, `IsState`, `groundEnergy` and `IsGroundState` directly, so there are no
+   Theory copies of them. Everything else of the example is under
+   `SciLeanExamples/Schrodinger/Internal/{Theory,Impl,Spec}/` (each example has its own `Internal`;
+   there is no `SciLeanExamples/Internal/`).
 2. **Examples are not in the library.** They live in the top-level directory `SciLeanExamples/`
    with the umbrella `SciLeanExamples.lean`, a Lake library `SciLeanExamples` of their own. The name
    is not `Examples` because Lake module roots are shared along the dependency chain (as with
@@ -78,10 +84,12 @@ what fits; never base work on that branch. Its `laplacian1D_periodic_limit` is n
 12. `sorry` is allowed in the skeleton of Phase 1 and afterwards only in theorems marked
     `Proof: hard` in this note (Phase 4 item 3). Every other statement is proved in its phase.
 
-## The human-level file (contract)
+## The human-level files (contract)
 
-`SciLeanExamples/Schrodinger.lean`, a module in the style of the library's public files, with
-`sorry` theorems (written in Phase 1; it typechecks; the two program bodies are filled in Phase 2).
+`SciLeanExamples/Schrodinger.lean` (the problem and the program) and
+`SciLeanExamples/SchrodingerSpec.lean` (the guarantee), modules in the style of the library's public
+files, the second with `sorry` theorems (written in Phase 1; they typecheck; the two program bodies
+are filled in Phase 2). Until the owner's decision of 2026-11-16 21:07 they were one file.
 The guarantee section is the owner's decision of 2026-11-16 13:34: Mathlib style (big-O and
 `Tendsto` along a sequence of runs), stated in the grid size and the number of iterations only. The
 owner's decision of 2026-11-16 14:55 made the contract smaller: `GroundState` has exactly the fields
@@ -92,12 +100,13 @@ is exactly `groundState_energy_isBigO` and `groundState_expect_tendsto`. The res
 `Internal/Impl/GroundState.lean`), computed from a state and not stored in the result. The file as
 it stands, verbatim:
 
+`SciLeanExamples/Schrodinger.lean`, verbatim:
+
 ````lean
 module
 
 public import SciLean
 public import SciLeanExamples.Schrodinger.Internal.Impl.GroundState
-public import SciLeanExamples.Schrodinger.Internal.Spec.GroundState
 
 /-!
 # Example: how the ground-state energy of a crystal responds to its potential
@@ -118,10 +127,10 @@ def dV (_lam x : Float) : Float :=
 -- -0.048670
 ```
 
-The two theorems at the end say that this number converges to the derivative of the ground-state
-energy. The energy error is of the order of the squared grid spacing plus a term that decays
-geometrically with the number of iterations, with the same rate on every grid. The printed number
-converges to the derivative as the grid is refined and the iterations grow.
+The guarantee is in `SciLeanExamples.SchrodingerSpec`: this number converges to the derivative of
+the ground-state energy. The energy error is of the order of the squared grid spacing plus a term
+that decays geometrically with the number of iterations, with the same rate on every grid. The
+printed number converges to the derivative as the grid is refined and the iterations grow.
 -/
 
 @[expose] public section
@@ -227,7 +236,35 @@ def GroundState.expect {n : ℕ} (s : GroundState R n) (f : R → R) (L : R) : R
 
 end
 
-/-! ## The guarantee -/
+end SciLean.Examples.Schrodinger
+````
+
+`SciLeanExamples/SchrodingerSpec.lean`, verbatim:
+
+````lean
+module
+
+public import SciLeanExamples.Schrodinger
+public import SciLeanExamples.Schrodinger.Internal.Spec.Derivative
+
+/-!
+# Convergence of the computed ground state
+
+States when `SciLean.Examples.Schrodinger.groundState` and
+`SciLean.Examples.Schrodinger.GroundState.expect` converge to the ground-state energy and to its
+derivative in a parameter of the potential.
+
+* `SciLean.Examples.Schrodinger.groundState_energy_isBigO`: the energy error is of the order of the
+  squared grid spacing plus a geometrically decaying term in the number of iterations.
+* `SciLean.Examples.Schrodinger.groundState_expect_tendsto`: the computed expectation value of the
+  derivative of the potential converges to the derivative of the ground-state energy.
+-/
+
+@[expose] public section
+
+open Filter Topology Asymptotics
+
+namespace SciLean.Examples.Schrodinger
 
 open Asymptotics
 
@@ -274,11 +311,15 @@ Notes on the contract:
   residual bound `energyError` in its statement. The fixed-grid statement (the energy converges
   geometrically in the iterations on one grid) is implied by the `q ^ k j` term of
   `groundState_energy_isBigO`.
-- Import structure: the human file imports `Internal/Impl/GroundState` and `Internal/Spec/GroundState`
-  (the Phase 2 facts about `iterate`, `energy` and `expect`, stated on the Impl objects). Every
-  module of the Phase 5 and 6 proof chain imports only those, never the human file. The facts in
-  the form of `groundState` and `GroundState.expect` are in the leaf `Internal/Spec/Result.lean`,
-  which imports the human file and is imported only by `SciLeanExamples.lean`.
+- Import structure: `Schrodinger.lean` imports `SciLean` and `Internal/Impl/GroundState` only. The
+  Theory files of the proof chain import it for the four problem definitions; the Spec files import
+  the Phase 2 facts `Internal/Spec/GroundState` about `iterate`, `energy` and `expect` (stated on
+  the Impl objects), and keep their `open`s of `SciLean.Examples.Schrodinger` selective, because the
+  discrete Impl `energy` must stay the one in scope. `SchrodingerSpec.lean` imports
+  `Schrodinger.lean` and the end of the chain (`Internal/Spec/Derivative.lean` today). The facts in
+  the form of `groundState` and `GroundState.expect` are in `Internal/Spec/Result.lean`, imported
+  only by `SciLeanExamples.lean`. Lemmas about `IsGroundState` stay in the Theory namespace, so
+  they are applied explicitly (`IsGroundState.exists_pos hV hVL hL hψ`), not with dot notation.
 - Only large `n` matters: `n j → ∞`, so `3 ≤ n j` eventually (every node has two distinct
   neighbours), and `=O[atTop]` absorbs the first runs.
 - **Internal statements** (in `Internal/Spec/` or `Internal/Theory/`; the public ones follow from
@@ -325,7 +366,7 @@ Notes on the contract:
 - `SciLeanExamples/Usage.lean` (392) and `SciLeanExamples/UsageGeneral.lean` (166): the usage tour,
   moved from `SciLean/Examples.lean` and `SciLean/ExamplesGeneral.lean`; names and the namespace
   `SciLean.Examples` unchanged.
-- `SciLeanExamples/Schrodinger.lean` (130): the human file (the contract), as a module, with
+- `SciLeanExamples/Schrodinger.lean` (130 before the split): the human file (the contract), as a module, with
   `sorry` bodies. Its guarantee section is the owner's of 2026-11-16 13:34. The docstrings of
   `groundState` and `GroundState.expect` end with "Not implemented yet.", those of the three
   theorems with "Not proved yet.".
@@ -567,7 +608,10 @@ Proofs under `FiniteDifferences/Internal/` and `Quadrature/Internal/`.
   The one `Proof: hard` `sorry` is `IsGroundState.ofReal_ne_zero` (a real ground state has no zero),
   with the sketch under its docstring; `exists_pos` and everything that uses it depend on it.
 
-  The Theory definitions `energy`, `IsState`, `groundEnergy` and `IsGroundState` are Mathlib-only
+  (Superseded by the owner's decision of 2026-11-16 21:07: the Theory copies were removed; the
+  Theory files import `SciLeanExamples.Schrodinger` and use its four definitions directly. The
+  paragraph below is the record before that.) The Theory definitions `energy`, `IsState`,
+  `groundEnergy` and `IsGroundState` are Mathlib-only
   copies of the human file's, with identical bodies and fields, because the chain cannot import the
   human file. Connecting them to the human definitions (the human file's imports, and the conversion
   of `IsGroundState` and `groundEnergy` in the two delegated proofs) is left to Phase 6 and touches
@@ -649,7 +693,7 @@ Internal definition, not a field of `s`) appears only in (b).
 
   The statements use the Theory `groundEnergy`, `IsGroundState` and `IsPosGroundState` and the
   Impl `energy`, `expect` and `iterate`, so the conversion to the human definitions remains for
-  Phase 6 (see the Phase 4 record). The only `sorry` these statements reach is the Phase 4
+  Phase 6 (see the Phase 4 record; done by the owner's decision of 2026-11-16 21:07). The only `sorry` these statements reach is the Phase 4
   `Proof: hard` `IsGroundState.ofReal_ne_zero`, through `IsGroundState.exists_pos` (checked with
   `#print axioms`); `exists_delta_abs_sub_samples_lt` and the fixed-grid lemmas take `ρ` as a
   hypothesis and add no `sorry`. All six files are imported by `SciLeanExamples.lean`, and none
@@ -698,15 +742,16 @@ internal statements.
    most `C q ^ k` and the least entry of the iterate tends to `min φₕ > 0`; hence
    `energyError ≤ C' * q ^ k`. (a) is used only if Phase 5 item 2 (b) is; it is no longer a public
    theorem.
-7. The public theorems.
+7. The public theorems: one-line delegations in `SciLeanExamples/SchrodingerSpec.lean` to internal
+   theorems with the same statements (the internal theorems are proved from the items above).
    - `groundState_energy_isBigO`: for large `n`, Phase 5 items 1–2 and (c) give
      `E - τ / c₀ ≤ E₀ ≤ R ≤ E₀ + C' * q ^ (2 * k - 1) ≤ E + τ / c₀ + C' * q ^ (2 * k - 1)`, so
      `|R - E| ≤ h ^ 2 * M / 24 / c₀ + C'' * (q ^ 2) ^ k`; the public `q` is `q ^ 2`, and `=O[atTop]`
      absorbs the runs with small `n j`.
    - `groundState_expect_tendsto`: with `n j → ∞` and `k j → ∞` the bound of the previous item
      gives `R - E → 0`; Phase 5 item 4 (d) then gives the limit.
-   - When the two theorems are proved, drop "Not proved yet." from their docstrings (the
-     declarations stay as they are).
+   - When the two theorems are proved, drop "Not proved yet." from their docstrings in
+     `SciLeanExamples/SchrodingerSpec.lean` (the declarations stay as they are).
 
 ## Final report (end of Phase 6, in this note)
 

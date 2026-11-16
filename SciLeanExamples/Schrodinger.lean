@@ -2,7 +2,6 @@ module
 
 public import SciLean
 public import SciLeanExamples.Schrodinger.Internal.Impl.GroundState
-public import SciLeanExamples.Schrodinger.Internal.Spec.GroundState
 
 /-!
 # Example: how the ground-state energy of a crystal responds to its potential
@@ -23,10 +22,10 @@ def dV (_lam x : Float) : Float :=
 -- -0.048670
 ```
 
-The two theorems at the end say that this number converges to the derivative of the ground-state
-energy. The energy error is of the order of the squared grid spacing plus a term that decays
-geometrically with the number of iterations, with the same rate on every grid. The printed number
-converges to the derivative as the grid is refined and the iterations grow.
+The guarantee is in `SciLeanExamples.SchrodingerSpec`: this number converges to the derivative of
+the ground-state energy. The energy error is of the order of the squared grid spacing plus a term
+that decays geometrically with the number of iterations, with the same rate on every grid. The
+printed number converges to the derivative as the grid is refined and the iterations grow.
 -/
 
 @[expose] public section
@@ -131,41 +130,5 @@ def GroundState.expect {n : ℕ} (s : GroundState R n) (f : R → R) (L : R) : R
   Impl.Examples.Schrodinger.expect s.state f L
 
 end
-
-/-! ## The guarantee -/
-
-open Asymptotics
-
-variable (V dV : ℝ → ℝ → ℝ) (L lam : ℝ)
-
--- A sequence of runs: run `j` uses `n j` nodes and `k j` iterations.
-variable (n k : ℕ → ℕ)
-
-/-- The computed energy converges to the ground-state energy: along any sequence of runs on finer
-and finer grids, the error is of the order of the squared grid spacing plus a term that decays
-geometrically with the number of iterations, with a factor `q < 1` that is the same on every grid.
-A ground state is assumed to exist.
-
-Not proved yet. -/
-theorem groundState_energy_isBigO (hV : ContDiff ℝ 2 ↿V) (hL : 0 < L)
-    (hVL : ∀ lam, Function.Periodic (V lam) L) (hgs : ∃ ψ, IsGroundState (V lam) L ψ)
-    (hn : Tendsto n atTop atTop) :
-    ∃ q ∈ Set.Ico (0 : ℝ) 1,
-      (fun j => (groundState (V lam) L (n j) (k j)).energy - groundEnergy (V lam) L)
-        =O[atTop] fun j => (L / n j) ^ 2 + q ^ k j := sorry
-
-/-- The computed expectation value of `dV` converges to the derivative of the ground-state energy
-in `lam`, along any sequence of runs with finer and finer grids and more and more iterations. A
-ground state and the derivative are assumed to exist.
-
-Not proved yet. -/
-theorem groundState_expect_tendsto (hV : ContDiff ℝ 2 ↿V) (hL : 0 < L)
-    (hVL : ∀ lam, Function.Periodic (V lam) L)
-    (hdV : ∀ lam x, HasDerivAt (fun lam => V lam x) (dV lam x) lam)
-    (hgs : ∃ ψ, IsGroundState (V lam) L ψ)
-    (hE : DifferentiableAt ℝ (fun lam => groundEnergy (V lam) L) lam)
-    (hn : Tendsto n atTop atTop) (hk : Tendsto k atTop atTop) :
-    Tendsto (fun j => (groundState (V lam) L (n j) (k j)).expect (dV lam) L) atTop
-      (𝓝 (deriv (fun lam => groundEnergy (V lam) L) lam)) := sorry
 
 end SciLean.Examples.Schrodinger

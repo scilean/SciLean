@@ -24,6 +24,8 @@ coercion. The parts of a ground state attain the Rayleigh bound with equality.
 
 namespace SciLean.Theory.Examples.Schrodinger
 
+open SciLean.Examples.Schrodinger (energy groundEnergy IsGroundState)
+
 open MeasureTheory
 
 noncomputable section
@@ -131,14 +133,14 @@ theorem IsGroundState.realEnergy_re (hV : Continuous V) (hL : 0 < L)
     (hψ : IsGroundState V L ψ) :
     realEnergy V L (fun x => (ψ x).re)
       = groundEnergy V L * ∫ x in (0 : ℝ)..L, (ψ x).re ^ 2 :=
-  (hψ.realEnergy_re_and_im hV hL).1
+  (IsGroundState.realEnergy_re_and_im hV hL hψ).1
 
 /-- The imaginary part of a ground state attains the Rayleigh bound. -/
 theorem IsGroundState.realEnergy_im (hV : Continuous V) (hL : 0 < L)
     (hψ : IsGroundState V L ψ) :
     realEnergy V L (fun x => (ψ x).im)
       = groundEnergy V L * ∫ x in (0 : ℝ)..L, (ψ x).im ^ 2 :=
-  (hψ.realEnergy_re_and_im hV hL).2
+  (IsGroundState.realEnergy_re_and_im hV hL hψ).2
 
 /-- A real `C²` periodic function of unit norm and energy `groundEnergy` is a ground state. -/
 theorem isGroundState_ofReal (ha : ContDiff ℝ 2 a) (hap : Function.Periodic a L)

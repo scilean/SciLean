@@ -57,14 +57,15 @@ clean specification.
 - Examples are not in the library: they live in the top-level Lake library `SciLeanExamples` (not a
   default target, not imported by `SciLean`; `SciLeanTests` imports it, so `lake build SciLeanTests`
   builds every example, and `lake build SciLeanExamples` builds it alone). One human file
-  `SciLeanExamples/<Name>.lean` per example, its machine-written code under
+  `SciLeanExamples/<Name>.lean` per example (with its guarantee in `SciLeanExamples/<Name>Spec.lean`
+  where it has one), its machine-written code under
   `SciLeanExamples/<Name>/Internal/`, namespaces `SciLean.Examples.…`; the umbrella
   `SciLeanExamples.lean` imports them all. `SciLeanExamples/Usage.lean` and
   `SciLeanExamples/UsageGeneral.lean` are the usage tour (a product state `(u, p)` through the
   explicit ODE solver and GMRES, a complex Schrödinger model); tests live in `SciLeanTests/<Area>.lean`.
   `SciLeanExamples/Schrodinger.lean`: the ground-state energy of an electron in a 1D crystal and its
-  derivative in a parameter of the potential, with a convergence theorem (the program is not
-  implemented yet).
+  derivative in a parameter of the potential, with the convergence theorems in
+  `SciLeanExamples/SchrodingerSpec.lean`.
 - Equivalents in SciPy/Julia/GSL and the benchmark problems: [`COMPARISON.md`](COMPARISON.md).
 
 Read the plan notes in [`ai/notes/`](ai/notes/) (`scilean_reborn_*_plan.md`) for the plans

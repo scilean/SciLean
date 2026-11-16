@@ -21,6 +21,8 @@ $∫ dV ‖ψ‖²$ in `lam`.
 
 namespace SciLean.Theory.Examples.Schrodinger
 
+open SciLean.Examples.Schrodinger (energy groundEnergy IsGroundState)
+
 open MeasureTheory Filter Topology
 
 section

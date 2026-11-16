@@ -23,7 +23,8 @@ is close to the ground state in energy and fine in the grid approximates it.
 namespace SciLean.Spec.Examples.Schrodinger
 
 open NumLean SciLean SciLean.Impl.Examples.Schrodinger
-open SciLean.Theory.Examples.Schrodinger (groundEnergy IsGroundState IsPosGroundState)
+open SciLean.Examples.Schrodinger (groundEnergy IsGroundState)
+open SciLean.Theory.Examples.Schrodinger (IsPosGroundState)
 
 section
 
@@ -43,7 +44,7 @@ theorem exists_posGroundState_deriv_eq :
   obtain ⟨ψ, hψ⟩ := hgs
   have hVlam : ContDiff ℝ 2 (V lam) :=
     hV.comp (contDiff_const.prodMk contDiff_id)
-  obtain ⟨-, ρ, -, hρ, -, hnorm⟩ := hψ.exists_pos hVlam (hVL lam) hL
+  obtain ⟨-, ρ, -, hρ, -, hnorm⟩ := SciLean.Theory.Examples.Schrodinger.IsGroundState.exists_pos hVlam (hVL lam) hL hψ
   refine ⟨ρ, hρ, ?_⟩
   rw [SciLean.Theory.Examples.Schrodinger.deriv_groundEnergy hV hL hdV hρ.isGroundState hE]
   refine intervalIntegral.integral_congr fun x _ => ?_
