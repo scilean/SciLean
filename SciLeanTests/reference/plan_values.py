@@ -1967,7 +1967,7 @@ assert calls == 1 + 2 * 3 * 3, calls
 # Finite differences: SciPy references (`testSciPy` of `SciLeanTests/FiniteDifferences.lean`).
 # `scipy.differentiate.derivative` (default `order = 8`, and `order = 2`), `jacobian` and `hessian`
 # (Richardson on central differences, adaptive step) and `optimize.approx_fprime` (forward
-# differences, `epsilon = sqrt(eps)`). The functions are those of `Examples.lean`: `exp`, `sin`,
+# differences, `epsilon = sqrt(eps)`). The functions are those of `SciLeanExamples/Usage.lean`: `exp`, `sin`,
 # `rosenbrock` (`a * a + 100 * b * b`, `a = 1 - x0`, `b = x1 - x0 * x0`, the operation order of
 # the Lean function) and `lotkaVolterraRhs` (`(1.5 u0 - u0 u1, u0 u1 - 3 u1)`).
 import scipy
@@ -3015,3 +3015,32 @@ for k in range(3):
     num = integrate.quad(lambda x: np.exp(-(x - 1) ** 2) * np.exp(1j * k * x), -np.inf, np.inf,
                          complex_func=True)[0]
     print(f"int_R e^(-(x-1)^2) e^(i {k} x) =", repr(complex(closed)), "quad", repr(num))
+
+# Schrödinger example (`SciLeanTests/Schrodinger.lean`): the ground-state energy of
+# -ψ''/2 + V ψ with period 1. For V = lam cos(2 π x) it is π² a₀(lam / π²) / 2, with a₀ the Mathieu
+# characteristic value (`scipy.special.mathieu_a(0, q)`; z = π x turns the equation into
+# y'' + (a - 2 q cos 2z) y = 0 with a = 2 E / π², q = lam / π²).
+from scipy import special
+
+
+def fourier_ground_state(lam, mu, K=40):
+    """Ground energy and the expectation of cos(2 π x) for V = lam cos(2 π x) + mu cos(4 π x),
+    in the Fourier basis e^{2 π i k x}, |k| ≤ K (converged far below 1e-15)."""
+    k = np.arange(-K, K + 1)
+    H = np.diag(2 * np.pi**2 * k**2) + 0.5 * lam * (np.eye(2 * K + 1, k=1) + np.eye(2 * K + 1, k=-1)) \
+        + 0.5 * mu * (np.eye(2 * K + 1, k=2) + np.eye(2 * K + 1, k=-2))
+    w, v = np.linalg.eigh(H)
+    psi = v[:, 0]
+    c = psi[1:] @ psi[:-1]  # <psi| cos(2 pi x) |psi> = sum_k psi_k psi_{k+1} (psi is real)
+    return float(w[0]), float(c)
+
+
+for lam in (1.0, 4.0):
+    q = lam / np.pi**2
+    e_scipy = np.pi**2 * special.mathieu_a(0, q) / 2
+    e_fourier = fourier_ground_state(lam, 0.0)[0]
+    print(f"Mathieu: lam = {lam}, q = {q!r}, a0 = {float(special.mathieu_a(0, q))!r}, "
+          f"E = pi^2 a0 / 2 = {float(e_scipy)!r} (Fourier basis: {e_fourier!r})")
+e1, d1 = fourier_ground_state(1.0, 1.0)
+print("Schrodinger demo potential V = lam cos(2 pi x) + cos(4 pi x), lam = 1:",
+      f"E = {e1!r}, dE/dlam = <cos(2 pi x)> = {d1!r}")

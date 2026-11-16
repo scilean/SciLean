@@ -873,6 +873,53 @@ def pde_cg2d(p):
     return cg_counted(p, lambda n: np.ones(n * n))
 
 
+def schrodinger_demo(p):
+    """Inverse iteration for `H = -Delta_h / 2 + diag V` with period `1`, `h = 1 / n`,
+    `V = cos(2 pi x) + cos(4 pi x)` (the demo potential of `SciLeanExamples/Schrodinger.lean`):
+    the fixed shift `sigma = min V - 1`, the start `1`, and `iterations` steps of
+    `(H - sigma) y = u`, `u = y / sqrt(h sum y^2)`, then `energy = h sum u (H u)`. The cyclic
+    tridiagonal system is solved by `scipy.linalg.solve_banded` on the system without the two
+    corners and the Sherman-Morrison correction (the corrected vector `z` is solved for once,
+    before the loop). Everything is built inside the timed call, as in the Lean runner."""
+    import numpy as np
+    from scipy.linalg import solve_banded
+    n = p["args"]["n"]
+    iterations = p["args"]["iterations"]
+
+    def solve():
+        h = 1.0 / n
+        x = np.arange(n, dtype=float) * h
+        V = np.cos(2 * np.pi * x) + np.cos(4 * np.pi * x)
+        sigma = V.min() - 1.0
+        off = -0.5 / (h * h)
+        diag = 1.0 / (h * h) + (V - sigma)
+        # cyclic = T + u v^T (Sherman-Morrison), gamma = -diag[0]
+        gamma = -diag[0]
+        d = diag.copy()
+        d[0] -= gamma
+        d[-1] -= off * off / gamma
+        ab = np.zeros((3, n))
+        ab[0, 1:] = off
+        ab[1, :] = d
+        ab[2, :-1] = off
+        w = np.zeros(n)
+        w[0] = gamma
+        w[-1] = off
+        z = solve_banded((1, 1), ab, w)
+        vz = z[0] + off / gamma * z[-1]
+        u = np.ones(n)
+        u = u / np.sqrt(h * (u @ u))
+        for _ in range(iterations):
+            y = solve_banded((1, 1), ab, u)
+            y = y - (y[0] + off / gamma * y[-1]) / (1.0 + vz) * z
+            u = y / np.sqrt(h * (y @ y))
+        Hu = -0.5 * (np.roll(u, 1) - 2 * u + np.roll(u, -1)) / (h * h) + V * u
+        return float(h * (u @ Hu))
+    median, least, last = time_runs(p["repetitions"], solve, lambda x: x)
+    return {"median_s": median, "min_s": least, "evals": iterations,
+            "error": abs(last - p["reference"])}
+
+
 CATALOGUE = {
     ("Roots.bisection", "cos_minus_x"): roots_bisection,
     ("Roots.brent", "cos_minus_x"): roots_brent,
@@ -897,6 +944,7 @@ CATALOGUE = {
     ("Examples.poisson2D", "sin_sin"): pde_poisson2d,
     ("LinearAlgebra.cgInPlace", "laplacian2d"): pde_cg2d,
     ("FinDiff.reconstruct", "sin_cells_periodic"): pde_weno,
+    ("Examples.Schrodinger.groundState", "demo_potential"): schrodinger_demo,
     ("FinDiff.rhsInPlace", "burgers_sin_periodic"): pde_conservation,
     ("FinDiff.Compact.applyPeriodic", "sin_periodic"): pde_compact,
     ("Interp.interp1D.linear", "sin_uniform"): interp_linear,

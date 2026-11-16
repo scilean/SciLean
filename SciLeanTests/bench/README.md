@@ -88,6 +88,7 @@ catalogue has its `(entry, function)` pair.
 | `pde.weno` | `FinDiff.reconstruct` | `sin_cells_periodic` | `n` (100000) | `reconstruct .weno5 .periodic`, pure | vectorized WENO5-JS, `np.roll` windows |
 | `pde.conservation` | `FinDiff.rhsInPlace` | `burgers_sin_periodic` | `n` (10000), `t1` (1), `cfl` (0.5) | `ODE.solveFixedFinalInPlace` with `rhsInPlace law .weno .periodic` and `.custom sspRK3 3` | vectorized WENO5-JS rhs on `np.roll` windows, SSP-RK3 in Shu–Osher form |
 | `pde.compact` | `FinDiff.Compact.applyPeriodic` | `sin_periodic` | `n` (100000) | `Compact.applyPeriodic Compact.first6`, pure | the right side by `np.roll`, the cyclic system by `solve_banded` with the Sherman–Morrison correction (two banded solves) |
+| `examples.schrodinger` | `Examples.Schrodinger.groundState` | `demo_potential` | `n` (100000), `iterations` (100) | `groundState` of `SciLeanExamples/Schrodinger.lean` | inverse iteration on `solve_banded` with the Sherman–Morrison correction |
 
 * `cos_minus_x`: `f x = cos x - x`, `f' x = -sin x - 1`, root `0.7390851332151607`.
 * `circle_line`: `F (x, y) = (x² + y² - 1, x - y)`, `DF = [[2x, 2y], [1, -1]]`, root
@@ -201,6 +202,17 @@ catalogue has its `(entry, function)` pair.
   `fun u dst => (−1) • laplacian2DInPlace (.dirichlet 0 0) h h u dst` against SciPy `cg` (matrix
   and `b` built inside the timed call). Both take **266 iterations** (`evals`); the output is
   `u_max`, `0.07366035410518273` (SciPy's value; `tol = 1e-8`).
+* `examples.schrodinger`: the ground state of the Schrödinger example, `V x = cos (2 π x) + cos (4 π x)`,
+  period `1`, `n = 100000`, exactly `100` iterations of inverse iteration at `Float` (one call of
+  `groundState` including the potential values at the nodes); the output is the computed `energy`
+  against the continuum ground energy `-0.030692439159253963` (Fourier–Galerkin, `reference/plan_values.py`),
+  `tol = 1e-9` (both runners differ from it by the discretization error `1.57e-11`). NumPy does the
+  same iteration: the shift `min V - 1`, the start `1`, each step `(H - σ) y = u` and
+  `u = y / sqrt (h ∑ y²)`. The periodic corners are removed by Sherman–Morrison: one
+  `solve_banded` for the correction vector before the loop and one per iteration (the matrix is
+  refactored in every call; the Lean solver does its two block solves per call). `evals` is the
+  iterations. Measured (5 calls, two runs of each runner): Lean median `0.6`–`0.8 s`, SciPy median
+  `0.6`–`1.2 s` (timings on this machine vary by a factor of two between runs).
 * `pde.weno`: `FinDiff.reconstruct .weno5 .periodic` (Jiang–Shu defaults `ε = 1e-6`, `p = 2`) on
   `n = 100000` periodic cell averages of `sin(2π x)`, `ū_i = sin(w (i + ½)) · sin(w/2) / (w/2)`,
   `w = 2π/n` (the average `(cos a − cos(a + w)) / w` without the cancellation: its rounding noise

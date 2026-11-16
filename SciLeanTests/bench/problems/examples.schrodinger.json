@@ -1,0 +1,11 @@
+{
+  "id": "examples.schrodinger",
+  "entry": "Examples.Schrodinger.groundState",
+  "function": "demo_potential",
+  "args": {"n": 100000, "iterations": 100},
+  "config": {},
+  "output": "energy",
+  "reference": -0.030692439159253963,
+  "tol": 1e-9,
+  "repetitions": 5
+}

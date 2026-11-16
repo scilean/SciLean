@@ -1,5 +1,5 @@
 import SciLean
-import SciLean.Examples
+import SciLeanExamples.Usage
 
 /-!
 # Instance checks for the generalization

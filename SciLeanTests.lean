@@ -14,6 +14,7 @@ import SciLeanTests.OptimizationGeneral
 import SciLeanTests.ODE
 import SciLeanTests.ODEGeneral
 import SciLeanTests.ExamplesGeneral
+import SciLeanTests.Schrodinger
 import SciLeanTests.FiniteDifferences
 import SciLeanTests.NearSingular
 import SciLeanTests.Generalization.Instances

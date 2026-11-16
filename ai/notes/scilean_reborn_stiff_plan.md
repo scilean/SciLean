@@ -49,7 +49,7 @@ details are authoritative. **Ready to resume on the generalized API** (generaliz
   so the Jacobian is typed `Float^[nI * 1, nI * 1]` at a generic `I` until NumLean normalizes the instance.
   Also: `newtonKrylov`'s `rnorm`/inner-norm agreement `hnorm : ∀ v, rnorm v = norm₂ ℝ v` is a hypothesis of
   its Spec; `StageSolver.krylov` measures with `√⟪v, v⟫` and has no `RNorm`.
-- **Phase 6 examples** can follow `SciLean/ExamplesGeneral.lean`: a product state `(u, p)` through
+- **Phase 6 examples** can follow `SciLeanExamples/UsageGeneral.lean`: a product state `(u, p)` through
   the explicit solver and GMRES, and a complex Schrödinger model (`Complex64^[16]` over `Float`, real time,
   `ErrorNorm.normwise`, a Crank–Nicolson step by `gmres (K := Complex64)`); the matching tests are
   `SciLeanTests/ExamplesGeneral.lean`. The implicit versions would replace the explicit

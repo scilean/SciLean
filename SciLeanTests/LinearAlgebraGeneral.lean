@@ -86,7 +86,7 @@ example : (inferInstance : RCOps Float Float) =
 
 /-! ### Call shapes
 
-The calls of `SciLeanTests/LinearAlgebra.lean` and `Examples.lean` at `Float^[n]`, then the
+The calls of `SciLeanTests/LinearAlgebra.lean` and `SciLeanExamples/Usage.lean` at `Float^[n]`, then the
 same entry points at a product (a block-diagonal operator), at a matrix-valued `Float^[I, J]`, at
 `Complex64^[I]` over `K := Complex64` and `K := Float`, and at `ℝ^[I]`. -/
 

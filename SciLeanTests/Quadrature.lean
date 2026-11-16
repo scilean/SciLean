@@ -1,6 +1,6 @@
 import SciLean
 import SciLeanTests.Check
-import SciLean.Examples
+import SciLeanExamples.Usage
 
 /-!
 # Quadrature tests

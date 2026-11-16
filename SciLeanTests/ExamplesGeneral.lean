@@ -1,10 +1,10 @@
 import SciLean
-import SciLean.ExamplesGeneral
+import SciLeanExamples.UsageGeneral
 import SciLeanTests.Check
 import SciLeanTests.ODEGeneral
 
 /-!
-# Run-time tests of `SciLean/ExamplesGeneral.lean`: linear acoustics on a product state
+# Run-time tests of `SciLeanExamples/UsageGeneral.lean`: linear acoustics on a product state
 
 The model (`Examples.acousticOp`): `L (u, p) = (ν Δₕ u - G p, -c² D u)` on the staggered grid of
 `(0, 1)` with walls, `u : Float^[31]` at the faces `xᵢ = (i + 1) h`, `p : Float^[32]` at the cell

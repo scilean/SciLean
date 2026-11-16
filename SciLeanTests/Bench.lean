@@ -1,6 +1,7 @@
 import Lean.Data.Json
 import SciLean
-import SciLean.Examples
+import SciLeanExamples.Usage
+import SciLeanExamples.Schrodinger
 
 /-!
 # Benchmarks
@@ -33,8 +34,9 @@ and the step `1.4901161193847656e-8`, the formula of `optimize.approx_fprime`), 
 operator rows (`FinDiff.laplacian2D` at `512 × 512`, `Examples.poisson2D` at `128 × 128` and
 `cgInPlace` on the 2D Laplacian with `b = 1` at `128 × 128`) and the WENO5 reconstruction
 (`FinDiff.reconstruct .weno5 .periodic` at `n = 10⁵`) and Burgers' equation by `.weno` and
-SSP-RK3 (`ODE.solveFixedFinalInPlace` with `FinDiff.rhsInPlace` at `n = 10⁴` to `t = 1`), all at
-`Float`. A row may have several problem
+SSP-RK3 (`ODE.solveFixedFinalInPlace` with `FinDiff.rhsInPlace` at `n = 10⁴` to `t = 1`), the
+ground state of the Schrödinger example (`Examples.Schrodinger.groundState`, demo potential, `n = 10⁵`,
+100 iterations), all at `Float`. A row may have several problem
 files, `<row id>.json` and `<row id>.<problem>.json`; the `id` of a line is the file stem. A problem
 whose `entry`/`function` is not in the catalogue is reported as `unsupported`. Measure as in
 `ai/notes/design.md` §8: a warm-up call, the minimum and the median of `repetitions` calls,
@@ -411,6 +413,16 @@ def sinCellsPeriodic (n : Nat) : Float^[n] :=
   let w : Float := 6.283185307179586 / n.toFloat
   let s : Float := Float.sin (w / 2) / (w / 2)
   Tensor.ofFn fun i : Fin n => Float.sin (w * (i.val.toFloat + 0.5)) * s
+
+/-- The demo potential of `SciLeanExamples/Schrodinger.lean` with `lam = 1`:
+`cos (2 π x) + cos (4 π x)`. -/
+def schrodingerV (x : Float) : Float :=
+  Float.cos (2 * 3.141592653589793 * x) + Float.cos (4 * 3.141592653589793 * x)
+
+/-- The energy of `Examples.Schrodinger.groundState` for the demo potential on `n` nodes of the
+cell `[0, 1]`, after `iterations` steps. -/
+def schrodingerEnergy (n iterations : Nat) : Float :=
+  (Examples.Schrodinger.groundState schrodingerV 1 n iterations).energy
 
 /-- The sum of `u⁻ᵢ + u⁺ᵢ` over the interfaces of `FinDiff.reconstruct .weno5 .periodic ū` (pure,
 as a user calls it; the Jiang–Shu defaults `ε = 1e-6`, `p = 2`). -/
@@ -978,6 +990,16 @@ def catalogue : List ((String × String) × (Problem → IO Measurement)) :=
         pure (wenoSum u)
       let (median, least, r) ← timeRuns p.repetitions run id
       return { medianS := median, minS := least, evals := n, error := (r - ref).abs })
+  , (("Examples.Schrodinger.groundState", "demo_potential"), fun p => do
+      let n ← getNat p.args "n"
+      let iterations ← getNat p.args "iterations"
+      let ref ← scalarReference p
+      let gn ← hide n
+      let run : IO Float := do
+        let n ← gn
+        pure (schrodingerEnergy n iterations)
+      let (median, least, r) ← timeRuns p.repetitions run id
+      return { medianS := median, minS := least, evals := iterations, error := (r - ref).abs })
   , (("FinDiff.Compact.applyPeriodic", "sin_periodic"), fun p => do
       let n ← getNat p.args "n"
       let ref ← scalarReference p
