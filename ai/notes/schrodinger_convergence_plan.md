@@ -28,7 +28,7 @@ what fits; never base work on that branch. Its `laplacian1D_periodic_limit` is n
 
 1. **The human level is as small as possible and as readable as possible.** The whole public
    surface of the example is the one file `SciLeanExamples/Schrodinger.lean` given below (problem,
-   program, guarantee; about 110 lines with docstrings). It is the contract: a step never changes
+   program, guarantee; about 130 lines with docstrings). It is the contract: a step never changes
    it; a needed change is a `decision`. No `SchrodingerSpec.lean`. Everything else of the example is
    under `SciLeanExamples/Schrodinger/Internal/{Theory,Impl,Spec}/` (each example has its own
    `Internal`; there is no `SciLeanExamples/Internal/`).
@@ -243,7 +243,7 @@ Notes on the contract:
 - State convergence (the computed state is uniformly close to `‖ψ x‖` at the nodes) is proved
   internally and is not part of the human file; it is mentioned in the final report.
 
-## Phase 1: Layout and skeleton
+## Phase 1: Layout and skeleton [done]
 
 - **The examples directory.** `SciLean/Examples.lean` and `SciLean/ExamplesGeneral.lean` (the usage
   tour at `Float`) move to `SciLeanExamples/Usage.lean` and `SciLeanExamples/UsageGeneral.lean`;
@@ -266,7 +266,7 @@ Notes on the contract:
      topic file if `OperatorsSpec.lean` gets near the line limit).
 - Report in this note: the file map and the library statements as written.
 
-## Phase 1 report
+## Phase 1 report [done]
 
 **File map.**
 
@@ -509,6 +509,8 @@ internal statements.
      absorbs the runs with small `n j`.
    - `groundState_expect_tendsto`: with `n j → ∞` and `k j → ∞` the bound of the previous item
      gives `R - E → 0`; Phase 5 item 4 (d) then gives the limit.
+   - When the three theorems are proved, drop "Not proved yet." from their docstrings (the
+     declarations stay as they are).
 
 ## Final report (end of Phase 6, in this note)
 
