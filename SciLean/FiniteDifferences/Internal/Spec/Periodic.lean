@@ -132,4 +132,72 @@ theorem laplacian1D_periodic_ground_state_transform {n : ℕ} [NeZero n] (h : �
   exact Theory.FinDiff.periodicSecondDiff_ground_state_transform h (fun i => φ[i]) (fun i => u[i])
     (fun i => (hφ i).ne')
 
+/-- The ground-state identity for $H = -Δ_h / 2 + \mathrm{diag}(d)$ on grid tensors: the form of
+`H` is the form weighted by the local energy of `φ` plus the weighted squared jumps of `u / φ`.
+Proof: routine (the ground-state transform, halved; the diagonal term is the same on both sides). -/
+theorem laplacian1D_periodic_form_eq {n : ℕ} [NeZero n] (h : ℝ) (d φ u : ℝ^[n])
+    (hφ : ∀ i : Fin n, 0 < φ[i]) :
+    let w : Fin n → ℝ := fun i => u[i] / φ[i]
+    ∑ i : Fin n, u[i] * (-(SciLean.FinDiff.laplacian1D .periodic h u)[i] / 2 + d[i] * u[i]) =
+      ∑ i : Fin n, (-(SciLean.FinDiff.laplacian1D .periodic h φ)[i] / 2 + d[i] * φ[i]) / φ[i] *
+          u[i] ^ 2 +
+        1 / (2 * h ^ 2) * ∑ i : Fin n, φ[i] * φ[i + 1] * (w (i + 1) - w i) ^ 2 := by
+  intro w
+  have T := laplacian1D_periodic_ground_state_transform h φ u hφ
+  have e1 : ∑ i : Fin n, u[i] * (-(SciLean.FinDiff.laplacian1D .periodic h u)[i] / 2 + d[i] * u[i])
+      = (∑ i : Fin n, u[i] * -(SciLean.FinDiff.laplacian1D .periodic h u)[i]) / 2 +
+        ∑ i : Fin n, d[i] * u[i] ^ 2 := by
+    rw [Finset.sum_div, ← Finset.sum_add_distrib]
+    exact Finset.sum_congr rfl fun i _ => by ring
+  have e2 : ∑ i : Fin n, (-(SciLean.FinDiff.laplacian1D .periodic h φ)[i] / 2 + d[i] * φ[i]) /
+        φ[i] * u[i] ^ 2 =
+      (∑ i : Fin n, -(SciLean.FinDiff.laplacian1D .periodic h φ)[i] / φ[i] * u[i] ^ 2) / 2 +
+        ∑ i : Fin n, d[i] * u[i] ^ 2 := by
+    rw [Finset.sum_div, ← Finset.sum_add_distrib]
+    refine Finset.sum_congr rfl fun i _ => ?_
+    have := (hφ i).ne'
+    field_simp
+  rw [e1, e2, T]
+  simp only [w]
+  ring
+
+/-- Lower bound for the form of `H`: the weighted jump sum is nonnegative.
+Proof: routine (`laplacian1D_periodic_form_eq` and the node bounds). -/
+theorem laplacian1D_periodic_form_ge {n : ℕ} (h : ℝ) (d φ u : ℝ^[n]) (c : ℝ)
+    (hφ : ∀ i : Fin n, 0 < φ[i])
+    (hc : ∀ i : Fin n,
+      c ≤ (-(SciLean.FinDiff.laplacian1D .periodic h φ)[i] / 2 + d[i] * φ[i]) / φ[i]) :
+    c * ∑ i : Fin n, u[i] ^ 2 ≤
+      ∑ i : Fin n, u[i] * (-(SciLean.FinDiff.laplacian1D .periodic h u)[i] / 2 + d[i] * u[i]) := by
+  rcases Nat.eq_zero_or_pos n with rfl | hn
+  · simp
+  · have : NeZero n := ⟨hn.ne'⟩
+    rw [laplacian1D_periodic_form_eq h d φ u hφ]
+    have h1 : c * ∑ i : Fin n, u[i] ^ 2 ≤ ∑ i : Fin n,
+        (-(SciLean.FinDiff.laplacian1D .periodic h φ)[i] / 2 + d[i] * φ[i]) / φ[i] * u[i] ^ 2 := by
+      rw [Finset.mul_sum]
+      exact Finset.sum_le_sum fun i _ => mul_le_mul_of_nonneg_right (hc i) (sq_nonneg _)
+    have h2 : 0 ≤ 1 / (2 * h ^ 2) * ∑ i : Fin n, φ[i] * φ[i + 1] *
+        ((fun i : Fin n => u[i] / φ[i]) (i + 1) - (fun i : Fin n => u[i] / φ[i]) i) ^ 2 :=
+      mul_nonneg (by positivity) (Finset.sum_nonneg fun i _ =>
+        mul_nonneg (mul_nonneg (hφ i).le (hφ _).le) (sq_nonneg _))
+    linarith
+
+/-- Upper bound for the form of `H` on its own positive grid function.
+Proof: routine (`φ[i] * (H φ)[i] = φ[i] ^ 2 * ((H φ)[i] / φ[i])`, summed). -/
+theorem laplacian1D_periodic_form_le {n : ℕ} (h : ℝ) (d φ : ℝ^[n]) (c : ℝ)
+    (hφ : ∀ i : Fin n, 0 < φ[i])
+    (hc : ∀ i : Fin n,
+      (-(SciLean.FinDiff.laplacian1D .periodic h φ)[i] / 2 + d[i] * φ[i]) / φ[i] ≤ c) :
+    ∑ i : Fin n, φ[i] * (-(SciLean.FinDiff.laplacian1D .periodic h φ)[i] / 2 + d[i] * φ[i]) ≤
+      c * ∑ i : Fin n, φ[i] ^ 2 := by
+  rw [Finset.mul_sum]
+  refine Finset.sum_le_sum fun i _ => ?_
+  have hp := hφ i
+  have : φ[i] * (-(SciLean.FinDiff.laplacian1D .periodic h φ)[i] / 2 + d[i] * φ[i]) =
+      φ[i] ^ 2 * ((-(SciLean.FinDiff.laplacian1D .periodic h φ)[i] / 2 + d[i] * φ[i]) / φ[i]) := by
+    field_simp
+  rw [this, mul_comm c]
+  exact mul_le_mul_of_nonneg_left (hc i) (sq_nonneg _)
+
 end SciLean.Spec.FinDiff

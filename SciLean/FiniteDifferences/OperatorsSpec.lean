@@ -217,29 +217,25 @@ theorem laplacian1D_periodic_ground_state_transform {n : ℕ} [NeZero n] (h : �
 /-- A lower bound for the form of $H = -Δ_h / 2 + \mathrm{diag}(d)$ with periodic boundaries
 (`SciLean.FinDiff.laplacian1D`): if some grid function $φ$ with positive entries has local energy
 $(Hφ)_i / φ_i$ at least $c$ at every node, then $⟨u, Hu⟩ ≥ c ⟨u, u⟩$ for every grid function $u$.
-The bound `c` can be the least local energy of $φ$.
-
-Not proved yet. -/
+The bound `c` can be the least local energy of $φ$. -/
 -- Proof: `laplacian1D_periodic_ground_state_transform`, halved, with the added diagonal term
 -- `d[i] * u[i] ^ 2` on both sides; the sum of squared jumps is nonnegative since `φ[i] > 0`.
 theorem laplacian1D_periodic_form_ge {n : ℕ} (h : ℝ) (d φ u : ℝ^[n]) (c : ℝ)
     (hφ : ∀ i : Fin n, 0 < φ[i])
     (hc : ∀ i : Fin n, c ≤ (-(laplacian1D .periodic h φ)[i] / 2 + d[i] * φ[i]) / φ[i]) :
     c * ∑ i : Fin n, u[i] ^ 2 ≤
-      ∑ i : Fin n, u[i] * (-(laplacian1D .periodic h u)[i] / 2 + d[i] * u[i]) := by
-  sorry
+      ∑ i : Fin n, u[i] * (-(laplacian1D .periodic h u)[i] / 2 + d[i] * u[i]) :=
+  Spec.FinDiff.laplacian1D_periodic_form_ge h d φ u c hφ hc
 
 /-- An upper bound for the form of $H = -Δ_h / 2 + \mathrm{diag}(d)$ on its own positive grid
 function: if the local energy $(Hφ)_i / φ_i$ is at most $c$ at every node, then
-$⟨φ, Hφ⟩ ≤ c ⟨φ, φ⟩$.
-
-Not proved yet. -/
+$⟨φ, Hφ⟩ ≤ c ⟨φ, φ⟩$. -/
 -- Proof: `φ[i] * (H φ)[i] = φ[i] ^ 2 * ((H φ)[i] / φ[i])` since `φ[i] > 0`; sum the node bounds.
 theorem laplacian1D_periodic_form_le {n : ℕ} (h : ℝ) (d φ : ℝ^[n]) (c : ℝ)
     (hφ : ∀ i : Fin n, 0 < φ[i])
     (hc : ∀ i : Fin n, (-(laplacian1D .periodic h φ)[i] / 2 + d[i] * φ[i]) / φ[i] ≤ c) :
     ∑ i : Fin n, φ[i] * (-(laplacian1D .periodic h φ)[i] / 2 + d[i] * φ[i]) ≤
-      c * ∑ i : Fin n, φ[i] ^ 2 := by
-  sorry
+      c * ∑ i : Fin n, φ[i] ^ 2 :=
+  Spec.FinDiff.laplacian1D_periodic_form_le h d φ c hφ hc
 
 end SciLean.FinDiff
