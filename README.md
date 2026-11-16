@@ -65,7 +65,8 @@ clean specification.
   explicit ODE solver and GMRES, a complex Schrödinger model); tests live in `SciLeanTests/<Area>.lean`.
   `SciLeanExamples/Schrodinger.lean`: the ground-state energy of an electron in a 1D crystal and its
   derivative in a parameter of the potential, with the convergence theorems in
-  `SciLeanExamples/SchrodingerSpec.lean`.
+  `SciLeanExamples/SchrodingerSpec.lean`. Both theorems are proved, assuming a ground state
+  exists, with one lemma about the continuum ground state (`IsGroundState.ofReal_ne_zero`) not yet proved.
 - Equivalents in SciPy/Julia/GSL and the benchmark problems: [`COMPARISON.md`](COMPARISON.md).
 
 Read the plan notes in [`ai/notes/`](ai/notes/) (`scilean_reborn_*_plan.md`) for the plans

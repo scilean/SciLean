@@ -700,7 +700,7 @@ Internal definition, not a field of `s`) appears only in (b).
   imports the human file. For Phase 6, the discrete energy `R` of item 3 is `energy u` of the Impl,
   and a bound `energy u - E < δ` is obtained for `φₕ` from `le_groundEnergy_add` (`E₀ ≤ E + τ / c₀`).
 
-## Phase 6: Convergence of the iteration
+## Phase 6: Convergence of the iteration [done]
 
 `H`, `σ = (min i, V xᵢ) - 1`, `a = E₀ - σ`, `E₀` the lowest discrete energy, `φₕ` the positive
 normalized discrete ground state, `⟨u, v⟩ = h * ∑ i, u[i] * v[i]`; `E`, `τ`, `c₀`, `ρ`, `φ` as in
@@ -753,11 +753,96 @@ internal statements.
    - When the two theorems are proved, drop "Not proved yet." from their docstrings in
      `SciLeanExamples/SchrodingerSpec.lean` (the declarations stay as they are).
 
+### Phase 6 record [done]
+
+New files (all under `SciLeanExamples/Schrodinger/Internal/`, all imported by `SciLeanExamples.lean`):
+
+- `Theory/InverseIteration.lean`: inverse iteration for a symmetric map with a gap, no eigenbasis:
+  `inverseIteration_excess_mul_le`.
+- `Theory/DiscreteHamiltonian.lean`: `discreteH` on `Fin n → ℝ` and its quadratic form.
+- `Theory/DiscreteGroundState.lean`: item 1, `exists_pos_eigenvector`.
+- `Theory/SpectralGap.lean`: item 3, `add_mul_sum_sq_le_of_orthogonal`, and simplicity
+  `eq_smul_of_eigen`.
+- `Spec/InverseIteration.lean`: the computed iterate is a positive multiple of the exact inverse
+  iteration, `iterate_eq_smul`; `exactStep` and its lemmas; `energy_iterate_mul_eq`.
+- `Spec/DiscreteGroundState.lean`: `exists_discreteGroundState`, `gap_of_discreteGroundState`,
+  item 4 `exists_half_le_discreteGroundState`.
+- `Spec/IterationBound.lean`: statement (c), `energy_iterate_sub_le` and
+  `exists_energy_iterate_le`.
+- `Spec/EnergyBound.lean`: `exists_abs_energy_iterate_sub_groundEnergy_le_pow`
+  (`|R - E| ≤ C (L/n)² + K q^k` for every `k`, large `n`).
+- `Spec/Convergence.lean`: the internal `groundState_energy_isBigO` and
+  `groundState_expect_tendsto`, which the two public theorems delegate to.
+
+Settled details:
+
+- Item 2's eigenbasis expansion is replaced by splitting along `φₕ` and its orthogonal complement
+  plus the gap (same bound).
+- Simplicity of the lowest eigenvalue follows from the gap (`eq_smul_of_eigen`).
+- Item 6, statement (a), is not proved: the public theorems use (c), not (b), as the item allows.
+- The `k = 0` case goes through the energy of the start vector (`energy_iterate_zero_le`).
+
 ## Final report (end of Phase 6, in this note)
 
-The file map; line counts of the human file and of `Internal/`; which library lemmas the example
-used and how many lines its own proofs took; the `Proof: hard` items left, if any; test and
-benchmark numbers.
+### File map
+
+- `SciLeanExamples/Schrodinger.lean`: the problem and the program (`energy`, `IsState`,
+  `groundEnergy`, `IsGroundState`, `GroundState`, `groundState`, `GroundState.expect`).
+- `SciLeanExamples/SchrodingerSpec.lean`: the two public theorems, one-line delegations.
+- `Internal/Impl/GroundState.lean`: the program (bands, inverse iteration, energy, expectation).
+- `Internal/Theory/`: `Bounds` (bounds on the potential), `DiscreteGroundState`,
+  `DiscreteHamiltonian`, `EulerLagrange`, `GridSums`, `GroundStateEquation`, `HellmannFeynman`,
+  `InverseIteration`, `PeriodicCalculus`, `PositiveGroundState`, `Problem` (scaling, Rayleigh
+  bound), `RealParts`, `SpectralGap`.
+- `Internal/Spec/`: `GroundState` (Impl satisfies the specification), `Discretization`,
+  `EnergyError`, `StateConvergence`, `Derivative`, `InverseIteration`, `DiscreteGroundState`,
+  `IterationBound`, `EnergyBound`, `Convergence`, `Result`.
+
+### Line counts (`wc -l`)
+
+| Part | Lines |
+| --- | --- |
+| `Schrodinger.lean` | 134 |
+| `SchrodingerSpec.lean` | 57 |
+| `Internal/Theory` | 2068 |
+| `Internal/Impl` | 107 |
+| `Internal/Spec` | 2039 |
+
+### Library lemmas used
+
+`laplacian1D_periodic_get`, `laplacian1D_periodic_form_eq`, `laplacian1D_periodic_form_ge`,
+`laplacian1D_periodic_injective`, the maximum principles (`periodic_maxPrinciple_strict`),
+`laplacian1D_consistent_periodic`, `tendsto_leftRiemannSum`, `solveCyclicTridiagonal_spec_real`,
+`solveCyclicTridiagonal_isSome_of_dominant`, `periodicSecondDiff_ground_state_transform`,
+`sum_mul_periodicSecondDiff_comm`.
+
+### Size of the example's own proofs
+
+The two human files hold no proofs beyond the two one-line delegations. All proofs are in
+`Internal/` (Theory and Spec): 4214 lines with statements and docstrings, of which Phase 6 added
+1718 (Theory 754, Spec 964, from `wc -l` of the nine new files).
+
+### `Proof: hard` items left
+
+`IsGroundState.ofReal_ne_zero` (a real ground state has no zero;
+`Internal/Theory/PositiveGroundState.lean`). It is the only `sorry` under `SciLeanExamples/` and
+the only one the public theorems reach (`#print axioms` shows `sorryAx` through
+`IsGroundState.exists_pos`).
+
+### Tests
+
+Fresh `lake exe scileantests`: all tests passed. Schrödinger checks: Mathieu at `lam = 1`: errors
+`[3.27e-4, 8.1e-5, 2.0e-5, 5e-6]`, orders `[2.008, 2.002, 2.001]`; at `lam = 4`: errors
+`[5.02e-3, 1.25e-3, 3.12e-4, 7.8e-5]`, orders `[2.008, 2.002, 2.001]`; demo energy errors
+`[6.26e-4, 1.54e-4, 3.8e-5, 1.0e-5]`, orders `[2.021, 2.005, 2.001]`; demo expectation errors
+`[5.79e-4, 1.44e-4, 3.6e-5, 9e-6]`, orders `[2.006, 2.001, 2.000]`.
+
+### Benchmark
+
+`lake exe scileanbench` on `examples.schrodinger` (`n = 10⁵`, 100 iterations, 5 timed calls) ran
+here for SciLean only: median `1.79 s`, min `1.16 s`, error `1.57e-11`, 100 evals. The machine was
+busy, so the timing is noisy. There is no SciPy runner here; for the comparison, Phase 2's
+measurement above stands (SciLean / SciPy `0.5`–`1.2` on medians, within the `3×` target).
 
 ## Out of scope
 
