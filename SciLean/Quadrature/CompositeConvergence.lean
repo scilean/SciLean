@@ -5,6 +5,7 @@ public import SciLean.Quadrature.CompositeConsistency
 public import SciLean.Quadrature.Internal.Spec.Composite
 public import SciLean.Quadrature.Internal.Spec.Rule
 public import SciLean.Quadrature.Internal.Spec.Gauss
+public import SciLean.Quadrature.Internal.Theory.RiemannSum
 public import Mathlib.Analysis.SpecialFunctions.Integrals.Basic
 public import Mathlib.Analysis.Calculus.IteratedDeriv.Defs
 
@@ -87,16 +88,13 @@ open Filter Topology in
 converges to the integral over $[0, L]$ as the number of nodes `n` grows, for every continuous
 function.
 
-No rate is claimed. For an `L`-periodic function the sum is also the composite trapezoid rule.
-
-Not proved yet. -/
--- Proof: uniform continuity of the function on the compact interval bounds the difference on each
--- cell of width `L / n` by the modulus of continuity at `L / n`. Alternatively, use the tagged
--- partitions of mesh `L / n`. Mathlib has no 1D lemma, only
--- `BoxIntegral.tendsto_integralSum_sum_integral` for the general filter.
+No rate is claimed. For an `L`-periodic function the sum is also the composite trapezoid rule. -/
+-- Proof: split the integral over the `n` cells of width `|L| / n`. Uniform continuity of the
+-- function on the compact interval bounds the difference on each cell by `ε |L| / n`, once
+-- `|L| / n` is below the modulus of continuity for `ε`.
 theorem tendsto_leftRiemannSum (f : ℝ → ℝ) (hf : Continuous f) (L : ℝ) :
     Tendsto (fun n : ℕ => L / n * ∑ i : Fin n, f (i * L / n)) atTop
-      (𝓝 (∫ x in (0 : ℝ)..L, f x)) := by
-  sorry
+      (𝓝 (∫ x in (0 : ℝ)..L, f x)) :=
+  Theory.Quad.tendsto_leftRiemannSum f hf L
 
 end SciLean.Quad
