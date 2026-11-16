@@ -92,6 +92,29 @@ theorem hasDerivAt_energy (hV : ContDiff ℝ 2 ↿V)
     (ae_of_all _ fun t _ mu _ => ((hdV mu t).mul_const _).const_add _)
   exact hmain.2
 
+/-- Hellmann–Feynman: the derivative of the ground-state energy in the parameter of the potential
+is the expectation of the derivative of the potential in a ground state. -/
+theorem deriv_groundEnergy {lam : ℝ} (hV : ContDiff ℝ 2 ↿V) (hL : 0 < L)
+    (hdV : ∀ lam x, HasDerivAt (fun lam => V lam x) (dV lam x) lam)
+    (hψ : IsGroundState (V lam) L ψ)
+    (hE : DifferentiableAt ℝ (fun lam => groundEnergy (V lam) L) lam) :
+    deriv (fun lam => groundEnergy (V lam) L) lam =
+      ∫ x in (0 : ℝ)..L, dV lam x * ‖ψ x‖ ^ 2 := by
+  have hVc : ∀ mu, Continuous (V mu) := fun mu =>
+    hV.continuous.comp (continuous_const.prodMk continuous_id)
+  have hle : ∀ mu, groundEnergy (V mu) L ≤ energy (V mu) L ψ := fun mu =>
+    groundEnergy_le_energy (hVc mu) hL hψ.toIsState
+  have hmin : IsLocalMin (fun mu => energy (V mu) L ψ - groundEnergy (V mu) L) lam := by
+    refine Filter.Eventually.of_forall fun mu => ?_
+    have : energy (V lam) L ψ - groundEnergy (V lam) L = 0 := by rw [hψ.energy_eq]; ring
+    simp only [this]
+    linarith [hle mu]
+  have hd := (hasDerivAt_energy (L := L) hV hdV (hψ.contDiff.of_le (by norm_num)) lam).sub
+    hE.hasDerivAt
+  have := hmin.hasDerivAt_eq_zero hd
+  rw [hE.hasDerivAt.deriv]
+  linarith
+
 end
 
 end SciLean.Theory.Examples.Schrodinger

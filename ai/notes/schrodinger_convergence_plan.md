@@ -528,6 +528,46 @@ Proofs under `FiniteDifferences/Internal/` and `Quadrature/Internal/`.
    differentiable at `lam` with derivative `∫ x in 0..L, dV lam x * ‖ψ x‖ ^ 2` (differentiation
    under the integral, dominated by a constant on a compact neighbourhood); with `hE`, the
    difference has a local minimum at `lam`, so the derivatives agree.
+- Done: items 1–4 are proved, in `SciLeanExamples/Schrodinger/Internal/Theory/` (namespace
+  `SciLean.Theory.Examples.Schrodinger`, Mathlib only). File map:
+  - `Problem.lean`: the Theory copies of `energy`, `IsState`, `groundEnergy`, `IsGroundState`;
+    scaling and phase invariance (`energy_const_mul`, `IsState.const_mul`, `IsGroundState.const_mul`),
+    the Rayleigh bound (`mul_integral_le_energy`, `groundEnergy_mul_le_energy`), `bddBelow_energy`,
+    `groundEnergy_le_energy`.
+  - `RealParts.lean`: item 1 (`energy_eq_re_add_im`, `integral_norm_sq_eq_re_add_im`), `realEnergy`,
+    `IsGroundState.realEnergy_re_and_im`, `isGroundState_ofReal`.
+  - `PeriodicCalculus.lean`: periodic derivatives, integration by parts over a period
+    (`integral_deriv_mul_deriv_of_periodic`), `periodicBump`, the fundamental lemma
+    (`eq_zero_of_forall_integral_mul_eq_zero`).
+  - `EulerLagrange.lean`: the first variation for real functions (`solution_of_isMin_real`) and the
+    `C⁴` bootstrap (`contDiff_four_of_iteratedDeriv_two_eq`).
+  - `GroundStateEquation.lean`: item 2 (`IsGroundState.eq`, `IsGroundState.contDiff_four`, and the
+    real versions `IsGroundState.ofReal_eq`, `IsGroundState.ofReal_contDiff_four`).
+  - `PositiveGroundState.lean`: item 3 (`IsGroundState.ofReal_ne_zero`, `ofReal_pos_or_neg`,
+    `re_eq_zero_or`, `IsPosGroundState`, `IsGroundState.exists_pos`).
+  - `HellmannFeynman.lean`: item 4 (`dV_eq_fderiv`, `continuous_dV`, `hasDerivAt_energy`,
+    `deriv_groundEnergy`).
+
+  Names Phase 5 uses. `IsGroundState.eq`: for `IsGroundState V L ψ` the equation
+  `-iteratedDeriv 2 ψ x / 2 + V x * ψ x = groundEnergy V L * ψ x` holds for all `x`.
+  `IsGroundState.contDiff_four`: `ψ` is `C⁴` when `V` is `C²`. `IsPosGroundState V L ρ`: a structure
+  with fields `pos` (`0 < ρ x`), `contDiff` (`C⁴`), `periodic`, `normalized` (`∫ ρ² = 1` over a
+  cell), `eq` (the equation with `groundEnergy V L`) and `isGroundState` (`ρ` as a complex function
+  is a ground state). `IsGroundState.exists_pos` (`V` `C²`, periodic, `0 < L`): there are `c` with
+  `‖c‖ = 1` and `ρ` with `IsPosGroundState V L ρ`, `ψ x = c * ρ x` and `‖ψ x‖ = ρ x`.
+  `deriv_groundEnergy` (`V` jointly `C²`, `0 < L`, `dV` the partial derivative in `lam`, `ψ` a ground
+  state at `lam`, `groundEnergy (V ·) L` differentiable at `lam`): its derivative is
+  `∫ x in 0..L, dV lam x * ‖ψ x‖ ^ 2`. `groundEnergy_le_energy` (`V` continuous, `0 < L`,
+  `IsState L φ`): `groundEnergy V L ≤ energy V L φ`.
+
+  The one `Proof: hard` `sorry` is `IsGroundState.ofReal_ne_zero` (a real ground state has no zero),
+  with the sketch under its docstring; `exists_pos` and everything that uses it depend on it.
+
+  The Theory definitions `energy`, `IsState`, `groundEnergy` and `IsGroundState` are Mathlib-only
+  copies of the human file's, with identical bodies and fields, because the chain cannot import the
+  human file. Connecting them to the human definitions (the human file's imports, and the conversion
+  of `IsGroundState` and `groundEnergy` in the two delegated proofs) is left to Phase 6 and touches
+  the contract.
 
 ## Phase 5: Convergence of the discretization
 
