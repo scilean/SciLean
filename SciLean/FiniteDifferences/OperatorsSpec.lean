@@ -8,6 +8,7 @@ public import SciLean.FiniteDifferences.Internal.Spec.Axis
 public import SciLean.FiniteDifferences.Internal.Spec.Laplacian
 public import SciLean.FiniteDifferences.Internal.Spec.Poisson
 public import Mathlib.Algebra.BigOperators.Group.Finset.Basic
+public import Mathlib.Algebra.Ring.Periodic
 public import Mathlib.Analysis.Calculus.IteratedDeriv.Defs
 public import Mathlib.Analysis.SpecialFunctions.Trigonometric.Basic
 public import Mathlib.LinearAlgebra.Matrix.PosDef
@@ -24,6 +25,7 @@ What the functions of `SciLean.FiniteDifferences.Operators` are proved to do.
 * **Axes:** `Stencil.applyAxis_zero`, `Stencil.applyAxis_one`.
 * **Constants:** `Stencil.apply_const`.
 * **The Poisson problem:** `poisson1D_spec`, `poisson1D_isSome`.
+* **Periodic grids:** `laplacian1D_periodic_symm`, `laplacian1D_consistent_periodic`.
 
 All statements are at `R := ℝ`. Matrices go through `Tensor.matrixEquiv (K := ℝ)`, which reads a
 `ℝ^[n, n]` as a Mathlib `Matrix`.
@@ -166,5 +168,32 @@ theorem poisson1D_spec {n : ℕ} (h : ℝ) (f u : ℝ^[n]) (left right : ℝ)
 theorem poisson1D_isSome {n : ℕ} (h : ℝ) (hh : h ≠ 0) (f : ℝ^[n]) (left right : ℝ) :
     (poisson1D h f left right).isSome :=
   Spec.FinDiff.poisson1D_isSome h hh f left right
+
+/-! ### Periodic grids -/
+
+/-- With periodic boundaries, `SciLean.FinDiff.laplacian1D` is symmetric: moving it from one grid
+function to the other in a sum over the nodes leaves the sum unchanged (summation by parts), for
+every grid size and spacing.
+
+Not proved yet. -/
+-- Proof: reindex the sum modulo `n` with `Stencil.apply_periodic`; the two neighbour terms swap.
+theorem laplacian1D_periodic_symm {n : ℕ} (h : ℝ) (u v : ℝ^[n]) :
+    ∑ i : Fin n, v[i] * (laplacian1D .periodic h u)[i] =
+      ∑ i : Fin n, (laplacian1D .periodic h v)[i] * u[i] := by
+  sorry
+
+/-- With periodic boundaries, the bound of `laplacian1D_consistent` holds at every node, the end
+nodes included, for samples of a `C⁴` function whose period is the grid length $n h$.
+
+Not proved yet. -/
+-- Proof: reindex modulo `n` with `Stencil.apply_periodic`, then the Taylor bound behind
+-- `laplacian1D_consistent`.
+theorem laplacian1D_consistent_periodic {n : ℕ} (f : ℝ → ℝ) (hf : ContDiff ℝ 4 f)
+    (x₀ h M : ℝ) (hh : 0 < h) (hfp : Function.Periodic f (n * h))
+    (hM : ∀ y, |iteratedDeriv 4 f y| ≤ M) (u : ℝ^[n])
+    (hu : ∀ i : Fin n, u[i] = f (x₀ + (i : ℕ) * h)) (i : Fin n) :
+    |(laplacian1D .periodic h u)[i] - iteratedDeriv 2 f (x₀ + (i : ℕ) * h)| ≤
+      h ^ 2 * M / 12 := by
+  sorry
 
 end SciLean.FinDiff
