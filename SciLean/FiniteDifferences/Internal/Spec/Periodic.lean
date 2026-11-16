@@ -7,6 +7,8 @@ public import SciLean.FiniteDifferences.Internal.Spec.Stencils
 /-!
 # Spec: the periodic 1D Laplacian, entry by entry
 
+* `laplacian1D_periodic_ground_state_transform`: the ground-state transform, from the Theory
+  `periodicSecondDiff_ground_state_transform`.
 * `laplacian1D_periodic_get`: entry `i` of `SciLean.FinDiff.laplacian1D .periodic h u` is the Theory
   `periodicSecondDiff`, with the wrap-around indices of `Fin n`.
 -/
@@ -116,5 +118,18 @@ theorem laplacian1D_consistent_periodic {n : ℕ} (f : ℝ → ℝ) (hf : ContDi
   convert hx using 4
   push_cast
   ring_nf
+
+/-- The ground-state transform of the periodic Laplacian on grid tensors.
+Proof: routine (`laplacian1D_periodic_get`, then the Theory ground-state transform). -/
+theorem laplacian1D_periodic_ground_state_transform {n : ℕ} [NeZero n] (h : ℝ) (φ u : ℝ^[n])
+    (hφ : ∀ i : Fin n, 0 < φ[i]) :
+    let w : Fin n → ℝ := fun i => u[i] / φ[i]
+    ∑ i : Fin n, u[i] * -(laplacian1D .periodic h u)[i] =
+      ∑ i : Fin n, -(laplacian1D .periodic h φ)[i] / φ[i] * u[i] ^ 2 +
+        1 / h ^ 2 * ∑ i : Fin n, φ[i] * φ[i + 1] * (w (i + 1) - w i) ^ 2 := by
+  intro w
+  simp only [laplacian1D_periodic_get]
+  exact Theory.FinDiff.periodicSecondDiff_ground_state_transform h (fun i => φ[i]) (fun i => u[i])
+    (fun i => (hφ i).ne')
 
 end SciLean.Spec.FinDiff

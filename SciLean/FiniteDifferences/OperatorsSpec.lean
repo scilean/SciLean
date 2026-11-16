@@ -199,9 +199,7 @@ theorem laplacian1D_consistent_periodic {n : ℕ} (f : ℝ → ℝ) (hf : ContDi
 the negative periodic second difference $A = -Δ_h$ on any grid function $u$ is the form weighted by
 the local energy $(Aφ)_i / φ_i$, plus a sum of squares of the jumps of $w = u / φ$ between
 neighbouring nodes. The nodes are taken modulo `n` (the next node of the last one is the first).
-It holds for every grid size $n ≥ 1$ and every spacing; see `SciLean.FinDiff.laplacian1D`.
-
-Not proved yet. -/
+It holds for every grid size $n ≥ 1$ and every spacing; see `SciLean.FinDiff.laplacian1D`. -/
 -- Proof: expand both sides with `Stencil.apply_periodic`. The left side is
 -- `(2 * ∑ u[i] ^ 2 - 2 * ∑ u[i] * u[i+1]) / h ^ 2` after reindexing modulo `n`. On the right,
 -- `φ[i] * φ[i+1] * (w (i+1) - w i) ^ 2 =
@@ -213,8 +211,8 @@ theorem laplacian1D_periodic_ground_state_transform {n : ℕ} [NeZero n] (h : �
     let w : Fin n → ℝ := fun i => u[i] / φ[i]
     ∑ i : Fin n, u[i] * -(laplacian1D .periodic h u)[i] =
       ∑ i : Fin n, -(laplacian1D .periodic h φ)[i] / φ[i] * u[i] ^ 2 +
-        1 / h ^ 2 * ∑ i : Fin n, φ[i] * φ[i + 1] * (w (i + 1) - w i) ^ 2 := by
-  sorry
+        1 / h ^ 2 * ∑ i : Fin n, φ[i] * φ[i + 1] * (w (i + 1) - w i) ^ 2 :=
+  Spec.FinDiff.laplacian1D_periodic_ground_state_transform h φ u hφ
 
 /-- A lower bound for the form of $H = -Δ_h / 2 + \mathrm{diag}(d)$ with periodic boundaries
 (`SciLean.FinDiff.laplacian1D`): if some grid function $φ$ with positive entries has local energy
