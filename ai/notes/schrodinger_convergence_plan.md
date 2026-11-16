@@ -318,17 +318,17 @@ theorem laplacian1D_periodic_ground_state_transform {n : ℕ} [NeZero n] (h : �
   sorry
 
 theorem laplacian1D_periodic_form_ge {n : ℕ} (h : ℝ) (d φ u : ℝ^[n]) (c : ℝ)
-    (hφ : ∀ i : Fin n, 0 < φ[i]) :
-    let H : ℝ^[n] → Fin n → ℝ := fun v i => -(laplacian1D .periodic h v)[i] / 2 + d[i] * v[i]
-    (∀ i : Fin n, c ≤ H φ i / φ[i]) →
-      c * ∑ i : Fin n, u[i] ^ 2 ≤ ∑ i : Fin n, u[i] * H u i := by
+    (hφ : ∀ i : Fin n, 0 < φ[i])
+    (hc : ∀ i : Fin n, c ≤ (-(laplacian1D .periodic h φ)[i] / 2 + d[i] * φ[i]) / φ[i]) :
+    c * ∑ i : Fin n, u[i] ^ 2 ≤
+      ∑ i : Fin n, u[i] * (-(laplacian1D .periodic h u)[i] / 2 + d[i] * u[i]) := by
   sorry
 
 theorem laplacian1D_periodic_form_le {n : ℕ} (h : ℝ) (d φ : ℝ^[n]) (c : ℝ)
-    (hφ : ∀ i : Fin n, 0 < φ[i]) :
-    let H : ℝ^[n] → Fin n → ℝ := fun v i => -(laplacian1D .periodic h v)[i] / 2 + d[i] * v[i]
-    (∀ i : Fin n, H φ i / φ[i] ≤ c) →
-      ∑ i : Fin n, φ[i] * H φ i ≤ c * ∑ i : Fin n, φ[i] ^ 2 := by
+    (hφ : ∀ i : Fin n, 0 < φ[i])
+    (hc : ∀ i : Fin n, (-(laplacian1D .periodic h φ)[i] / 2 + d[i] * φ[i]) / φ[i] ≤ c) :
+    ∑ i : Fin n, φ[i] * (-(laplacian1D .periodic h φ)[i] / 2 + d[i] * φ[i]) ≤
+      c * ∑ i : Fin n, φ[i] ^ 2 := by
   sorry
 ```
 
