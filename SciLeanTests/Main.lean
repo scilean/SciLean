@@ -30,6 +30,7 @@ def main (args : List String) : IO UInt32 := do
   SciLeanTests.OptimizationGeneral.run
   SciLeanTests.ODEGeneral.run
   SciLeanTests.ExamplesGeneral.run
+  SciLeanTests.Schrodinger.run
   SciLeanTests.FinDiff.run
   SciLeanTests.NearSingular.run
   SciLeanTests.NonFinite.run
