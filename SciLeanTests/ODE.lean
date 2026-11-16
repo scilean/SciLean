@@ -1,5 +1,5 @@
 import SciLean
-import SciLean.Examples
+import SciLeanExamples.Usage
 import SciLeanTests.Check
 
 /-!
@@ -1971,7 +1971,7 @@ def testSolveUntil : IO Unit := do
   testUntilBackward
   testUntilLotkaVolterra
 
-/-- The pure examples of `Examples.lean`.
+/-- The pure examples of `SciLeanExamples/Usage.lean`.
 * `lotkaVolterraFinal`, `lotkaVolterraRK4Final` and `lotkaVolterraEventFinal` equal the `.final` of
   `lotkaVolterra`, `lotkaVolterraRK4` and `lotkaVolterraEvent` on all five fields, bitwise; their
   states are compared with the DOP853 references of the storing tests (same tolerances).
@@ -2378,7 +2378,7 @@ reuses memory the first one freed. The six children run in parallel, and the tes
   constructor of `Impl/Vec.lean` and the shape and stride vectors that the old `FloatArray`
   kernels `tensorAxpyImpl`/`copySliceImpl` built per call); the generic `ArrayType` kernels build
   none of these vectors. The per-call breakdown has not been re-measured. The generated C
-  (`.lake/build/ir/SciLean/Examples.c`, the specializations of `fixedLoop` for
+  (`.lake/build/ir/SciLeanExamples/Usage.c`, the specializations of `fixedLoop` for
   `Examples.heatFixed` and of `adaptiveLoop` for `Examples.heat`) keeps the observer, the attempt
   kernel and the event check as closures with boxed float arguments. -/
 def testHeatMemory : IO Unit := do

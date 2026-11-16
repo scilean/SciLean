@@ -29,9 +29,9 @@ Each area has the same layout. `Types` holds the options and results, `Basic` or
 the functions, and `Spec` or `…Spec` holds the theorems about them. Everything under an `Internal`
 directory is implementation, not API.
 
-* **Usage:** `SciLean.Examples` (at `Float`) and `SciLean.ExamplesGeneral` (product and complex
-  states). The library does not import them, so build them separately:
-  `lake build SciLean.Examples SciLean.ExamplesGeneral`.
+* **Usage:** `SciLeanExamples.Usage` (at `Float`) and `SciLeanExamples.UsageGeneral` (product and
+  complex states), in the separate library `SciLeanExamples` (top-level directory `SciLeanExamples/`).
+  `SciLean` does not import it; build it with `lake build SciLeanExamples`.
 * **Conventions:** `SciLean.Basic` explains the scalar, the state types, and how to read the
   theorems.
 -/

@@ -7,7 +7,7 @@ public import SciLean.LinearAlgebra
 # Examples on general state types
 
 What calling the library looks like when the state is not a single `Float^[n]`; see
-`SciLean.Examples` for that case. There are two models, and `scileantests` runs both and checks the
+`SciLeanExamples.Usage` for that case. There are two models, and `scileantests` runs both and checks the
 results:
 
 * A **product state**: a Navier–Stokes-like velocity and pressure of different sizes, through the

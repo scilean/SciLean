@@ -63,6 +63,6 @@ let du := FinDiff.Stencil.central2.apply .oneSided 1.0
 For what each function guarantees, see `SciLean.FiniteDifferences.StencilsSpec`,
 `SciLean.FiniteDifferences.DerivativesSpec`, `SciLean.FiniteDifferences.OperatorsSpec`,
 `SciLean.FiniteDifferences.ReconstructionSpec`, `SciLean.FiniteDifferences.ConservationLawsSpec` and
-`SciLean.FiniteDifferences.CompactSpec`. Longer examples are in `SciLean.Examples`, section "Finite
+`SciLean.FiniteDifferences.CompactSpec`. Longer examples are in `SciLeanExamples.Usage`, section "Finite
 differences".
 -/

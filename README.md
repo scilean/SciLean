@@ -54,8 +54,14 @@ clean specification.
   mixins, one per operation (`AddGroupOps`, `SMul`, `Axpy`, `Inner`, `RNorm`, and `CopyInto` for
   in-place forms); component-wise algorithms (dense factorizations, stencils, `ErrorNorm.wrms`,
   `Y^[n]` tables) keep `R^[I]` or take `HasFlatRepr`/`HasDefaultFlatRepr`. See `ai/notes/design.md` §3.
-- `SciLean/Examples.lean` and `SciLean/ExamplesGeneral.lean` (a product state `(u, p)` through
-  the explicit ODE solver and GMRES, a complex Schrödinger model) are built separately; tests live in `SciLeanTests/<Area>.lean`.
+- Examples are not in the library: they live in the top-level Lake library `SciLeanExamples` (not a
+  default target, not imported by `SciLean`; `SciLeanTests` imports it, so `lake build SciLeanTests`
+  builds every example, and `lake build SciLeanExamples` builds it alone). One human file
+  `SciLeanExamples/<Name>.lean` per example, its machine-written code under
+  `SciLeanExamples/<Name>/Internal/`, namespaces `SciLean.Examples.…`; the umbrella
+  `SciLeanExamples.lean` imports them all. `SciLeanExamples/Usage.lean` and
+  `SciLeanExamples/UsageGeneral.lean` are the usage tour (a product state `(u, p)` through the
+  explicit ODE solver and GMRES, a complex Schrödinger model); tests live in `SciLeanTests/<Area>.lean`.
 - Equivalents in SciPy/Julia/GSL and the benchmark problems: [`COMPARISON.md`](COMPARISON.md).
 
 Read the plan notes in [`ai/notes/`](ai/notes/) (`scilean_reborn_*_plan.md`) for the plans
@@ -103,7 +109,7 @@ with the error bound `solve_eval_error_le`) and the event solvers `solveUntil` a
 `solveUntilFinalInPlace` (Brent on the interpolant) are implemented and proved (`solve_eval_node`,
 `solve_eval_error_le`, `solveUntilFinalInPlace_eq`, `solveUntilFinal_eq`), tested against the exact
 solution and SciPy. ODE Phase 5 is done, and with it the ODE plan: examples for every entry point
-(`Examples.lean`), the method-of-lines heat equation with an in-place right-hand side on `n = 2001`
+(`SciLeanExamples/Usage.lean`), the method-of-lines heat equation with an in-place right-hand side on `n = 2001`
 unknowns (exact semi-discrete solution, bitwise agreement with the out-of-place and storing solvers,
 RK45's counts), a test that the final-state in-place path keeps its memory independent of the step
 count and allocates no state-sized buffer per step, and benchmarks against SciPy `solve_ivp` on the
@@ -174,7 +180,7 @@ Fornberg weights and named stencils; `Derivatives`: `derivative` with Richardson
 form, `poisson1D`; `Reconstruction`: ENO2/3, WENO3, WENO5-JS, WENO-Z; `ConservationLaws`: fluxes,
 limiters, WENO and MUSCL right-hand sides, `cflStep`, SSP-RK2/3 tableaus; `Compact`: Lele's
 tridiagonal schemes), the Mathlib-only definitions in `Internal/Theory/`, the examples of
-`Examples.lean` and a test scaffold. Bodies and proofs are `sorry`; only the data of `Types.lean`
+`SciLeanExamples/Usage.lean` and a test scaffold. Bodies and proofs are `sorry`; only the data of `Types.lean`
 is run by the tests. The questions for the review are in the plan note. Phase 2 is done:
 `fornberg`, `Stencil.uniform`, the eight named stencils, `Stencil.applyAt` and
 `Stencil.apply` / `applyInPlace` with every `Boundary` (periodic, Dirichlet, Neumann, one-sided
@@ -261,7 +267,7 @@ equality) and tested. The settled details and the questions for the review are i
 
 The generalization plan (`ai/notes/scilean_reborn_generalization_plan.md`) lets the algorithms work on general vector
 spaces `X` (products, nested tensors, complex states with real time) through the NumLean mixins instead of `R^[I]`.
-The plan is finished (Phases 1–7 are done): the Krylov methods (CG, GMRES, Arnoldi, Lanczos, Ritz values) run on a general state type `X` with a named scalar `K` and a `KrylovConfig`, their theorems are stated on a generic `AdjointSpace` `X`, and they are tested at `Float^[n]`, a product, a nested tensor and `Complex64^[I]`; the quadrature rules and adaptive integration take values in a generic `Y` (their theorems are stated at a generic value type in `rnorm`) and are tested at a product, a nested tensor and `Complex64^[I]`, while interpolation and tridiagonal tables stay `Y^[n]` with `HasDefaultFlatRepr Y` (a product value is two tables); the explicit ODE solvers (`step`, `solveFixed*`, `solve*`, `solveUntil*`, dense output) run on a general `X` with a trailing error norm (`ErrorNorm`: `wrms`, `normwise`), their theorems are stated at a generic `X` (the error bounds in `rnorm`), and they are tested at a product (a split oscillator), a nested tensor and a complex Schrödinger model with real time; Phase 5 put the implicit ODE API (`StageSolver R X σ` with `.dense` on flat storage and `.krylov`, `stepImplicit`, `solveImplicit*` with the same trailing error norm), Newton–Krylov (`NewtonKrylov.Config.ofDim`) and the finite-difference Jacobian-vector product on a general `X` (the JVP implemented, proved and tested at a product, a nested tensor and `Complex64^[I]`; the implicit solvers and Newton–Krylov keep `sorry` bodies for the stiff plan). Phase 6 put the optimizers on a general `X` (`minimize` with `gradientDescent` and `lbfgs`, line searches by `Axpy.axpy`/`Inner.inner`, the L-BFGS history an `Array X` ring, `minimizeBFGS` at `R^[I]`, theorems at a generic `X` including `gdStep_rate` through `WithLp 2 X`), tested at a product, a nested tensor and `Complex64^[I]` against flat twins. Phase 7 added the examples (`SciLean/ExamplesGeneral.lean`: a staggered-grid acoustic model with the product state `(u, p)` through the explicit ODE solver and GMRES, and a complex Schrödinger model by `ODE.solve` and a Crank–Nicolson step with `gmres (K := Complex64)`), the documentation (`design.md` §3 and §12, `COMPARISON.md`) and the benchmark re-run against the start of the plan: no row regresses on its median, with the same evaluation counts and errors, and the only slower row by minimum time is `optim.lbfgs` at `Float^[2]` (0.137 → 0.19 ms, NumLean gap N27, accepted). The stiff ODE plan is ready to resume on the generalized API.
+The plan is finished (Phases 1–7 are done): the Krylov methods (CG, GMRES, Arnoldi, Lanczos, Ritz values) run on a general state type `X` with a named scalar `K` and a `KrylovConfig`, their theorems are stated on a generic `AdjointSpace` `X`, and they are tested at `Float^[n]`, a product, a nested tensor and `Complex64^[I]`; the quadrature rules and adaptive integration take values in a generic `Y` (their theorems are stated at a generic value type in `rnorm`) and are tested at a product, a nested tensor and `Complex64^[I]`, while interpolation and tridiagonal tables stay `Y^[n]` with `HasDefaultFlatRepr Y` (a product value is two tables); the explicit ODE solvers (`step`, `solveFixed*`, `solve*`, `solveUntil*`, dense output) run on a general `X` with a trailing error norm (`ErrorNorm`: `wrms`, `normwise`), their theorems are stated at a generic `X` (the error bounds in `rnorm`), and they are tested at a product (a split oscillator), a nested tensor and a complex Schrödinger model with real time; Phase 5 put the implicit ODE API (`StageSolver R X σ` with `.dense` on flat storage and `.krylov`, `stepImplicit`, `solveImplicit*` with the same trailing error norm), Newton–Krylov (`NewtonKrylov.Config.ofDim`) and the finite-difference Jacobian-vector product on a general `X` (the JVP implemented, proved and tested at a product, a nested tensor and `Complex64^[I]`; the implicit solvers and Newton–Krylov keep `sorry` bodies for the stiff plan). Phase 6 put the optimizers on a general `X` (`minimize` with `gradientDescent` and `lbfgs`, line searches by `Axpy.axpy`/`Inner.inner`, the L-BFGS history an `Array X` ring, `minimizeBFGS` at `R^[I]`, theorems at a generic `X` including `gdStep_rate` through `WithLp 2 X`), tested at a product, a nested tensor and `Complex64^[I]` against flat twins. Phase 7 added the examples (`SciLeanExamples/UsageGeneral.lean`: a staggered-grid acoustic model with the product state `(u, p)` through the explicit ODE solver and GMRES, and a complex Schrödinger model by `ODE.solve` and a Crank–Nicolson step with `gmres (K := Complex64)`), the documentation (`design.md` §3 and §12, `COMPARISON.md`) and the benchmark re-run against the start of the plan: no row regresses on its median, with the same evaluation counts and errors, and the only slower row by minimum time is `optim.lbfgs` at `Float^[2]` (0.137 → 0.19 ms, NumLean gap N27, accepted). The stiff ODE plan is ready to resume on the generalized API.
 
 ## Build
 
@@ -270,7 +276,7 @@ Requires the Mathlib cache. NumLean is a git dependency pinned in `lakefile.toml
 
 ```bash
 lake exe cache get        # Mathlib oleans; never build Mathlib from source
-lake build SciLean SciLeanTests scileantests SciLean.Examples SciLean.ExamplesGeneral
+lake build SciLean SciLeanTests scileantests SciLeanExamples
 lake exe scileantests     # run-time tests
 lake exe scileanbench     # benchmarks
 ```

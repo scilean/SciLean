@@ -1,6 +1,6 @@
 import Lean.Data.Json
 import SciLean
-import SciLean.Examples
+import SciLeanExamples.Usage
 
 /-!
 # Benchmarks

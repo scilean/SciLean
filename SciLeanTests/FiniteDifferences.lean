@@ -1,5 +1,5 @@
 import SciLean
-import SciLean.Examples
+import SciLeanExamples.Usage
 import SciLeanTests.Check
 
 /-!
@@ -1745,7 +1745,7 @@ def testSciPy : IO Unit := do
   measureAutoStep
   measureIncreases
 
-/-- The finite-difference examples of `Examples.lean`: the derivative of `sin`, the Jacobian, an
+/-- The finite-difference examples of `SciLeanExamples/Usage.lean`: the derivative of `sin`, the Jacobian, an
 L-BFGS run on Rosenbrock with the FD gradient and Newton on the circle–line system with the FD
 Jacobian. The FD gradient is compared with the analytic one through `rosenbrockMin`. -/
 def testExamples : IO Unit := do
@@ -2097,7 +2097,7 @@ def cgOnes (n : ℕ) : LinearAlgebra.Result Float (Float^[n, n]) :=
     (Tensor.ofFn fun _ : Fin n × Fin n => (1 : Float)) 0
     { LinearAlgebra.KrylovConfig.ofDim (n * n) with rtol := 1e-10 }
 
-/-- The Poisson problems of `Operators.lean` and `Examples.lean`.
+/-- The Poisson problems of `Operators.lean` and `SciLeanExamples/Usage.lean`.
 
 * `poisson1D` against the max errors of `solve_banded` (`poissonSinRef`, `poissonExpRef`, to
   `1e-10 + 1e-6 e`), with the observed orders in `[1.9, 2.1]`, for `u = sin π x` and `u = eˣ` with

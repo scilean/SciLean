@@ -1,5 +1,5 @@
 import SciLean
-import SciLean.Examples
+import SciLeanExamples.Usage
 import SciLeanTests.Check
 import SciLean.LinearAlgebra.Internal.Spec.Tridiagonal
 import SciLean.LinearAlgebra.Internal.Impl.SVD

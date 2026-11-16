@@ -1,6 +1,5 @@
 import SciLean
-import SciLean.Examples
-import SciLean.ExamplesGeneral
+import SciLeanExamples
 
 /-! Compile-time smoke test: the examples elaborate and the result types are what the docs say. -/
 

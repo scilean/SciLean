@@ -13,7 +13,7 @@ public import SciLean.FiniteDifferences
 
 What calling the library looks like at `Float`, area by area. Every example here is computable, and
 `scileantests` runs them and checks the results, except `gl5`, `chebyshev` and `advection`. For
-states that are not a single `Float^[n]`, see `SciLean.ExamplesGeneral`.
+states that are not a single `Float^[n]`, see `SciLeanExamples.UsageGeneral`.
 -/
 
 @[expose] public section

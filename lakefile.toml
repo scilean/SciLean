@@ -28,6 +28,12 @@ rev = "v4.35.0"
 [[lean_lib]]
 name = "SciLean"
 
+# Examples: the usage tour and the worked examples (`SciLeanExamples.lean` is the umbrella). Not a
+# default target; `SciLeanTests/Smoke.lean` imports the umbrella, so `lake build SciLeanTests`
+# builds every example.
+[[lean_lib]]
+name = "SciLeanExamples"
+
 # Compile-time tests (`example`, `#guard`, `#guard_msgs`), aggregated by `SciLeanTests.lean`.
 # (Not `Tests`: NumLean already has a library of that name.)
 # Test files are plain files on purpose (`ai/notes/design.md` §2.1): `#eval` and `#guard_msgs` work
