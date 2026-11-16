@@ -23,6 +23,7 @@ public import SciLeanExamples.Schrodinger.Internal.Theory.SpectralGap
 public import SciLeanExamples.Schrodinger.Internal.Spec.InverseIteration
 public import SciLeanExamples.Schrodinger.Internal.Spec.DiscreteGroundState
 public import SciLeanExamples.Schrodinger.Internal.Spec.IterationBound
+public import SciLeanExamples.Schrodinger.Internal.Spec.EnergyBound
 public import SciLeanExamples.Schrodinger.Internal.Spec.StateConvergence
 public import SciLeanExamples.Schrodinger.Internal.Spec.Derivative
 
