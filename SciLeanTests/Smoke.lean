@@ -52,3 +52,6 @@ example : ODE.Result Float (Complex64^[16]) := Examples.schrodinger 10
 example : LinearAlgebra.Result Float (Complex64^[16]) := Examples.schrodingerCN 1
 
 end
+
+example : Examples.Schrodinger.GroundState Float 8 := Examples.Schrodinger.groundState (fun x => x) 1 8
+example : Float := (Examples.Schrodinger.groundState (fun x => x) 1 8).expect (fun x => x) 1
