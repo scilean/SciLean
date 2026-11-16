@@ -5,6 +5,7 @@ public import SciLeanExamples.UsageGeneral
 public import SciLeanExamples.Schrodinger
 public import SciLeanExamples.Schrodinger.Internal.Spec.Result
 public import SciLeanExamples.Schrodinger.Internal.Theory.Problem
+public import SciLeanExamples.Schrodinger.Internal.Theory.RealParts
 
 /-!
 # SciLean examples
