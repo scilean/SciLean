@@ -55,7 +55,8 @@ Boxes and other multi-dimensional domains are not covered; combine rules by tens
   `SciLean.Quad.Rule.composite`.
 * `SciLean.Quadrature.CompositeConsistency`: which polynomials a rule integrates exactly, and its
   error on one interval.
-* `SciLean.Quadrature.CompositeConvergence`: the error as the number of subintervals grows.
+* `SciLean.Quadrature.CompositeConvergence`: the error as the number of subintervals grows, and
+  the limit of the left Riemann sums.
 * `SciLean.Quadrature.CompositeStability`: the effect of perturbing the integrand or the rule.
 * `SciLean.Quadrature.CompositeRounding`: the floating-point error of a composite rule.
 * `SciLean.Quadrature.IntegralSensitivity`: the effect of perturbing the integrand on the exact

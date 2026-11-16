@@ -14,7 +14,8 @@ public import Mathlib.Analysis.Calculus.IteratedDeriv.Defs
 The error of `SciLean.Quad.Rule.composite` against the exact integral as the number of subintervals
 grows. `Rule.composite_error_le` holds for any rule exact to some degree;
 `Rule.trapezoid_composite_error_le` and `Rule.gaussLegendre_composite_error_le` have sharper
-constants.
+constants. `tendsto_leftRiemannSum` says that the left-endpoint sums on a uniform grid converge to
+the integral of any continuous function, without a rate.
 -/
 
 @[expose] public section
@@ -80,5 +81,22 @@ theorem Rule.trapezoid_composite_error_le (m : ℕ) (hm : 0 < m) (f : ℝ → Y)
     Spec.Quad.Rule.trapezoid_composite_error_le m hm f a b hab hf M hM
 
 end Normed
+
+open Filter Topology in
+/-- The composite left-endpoint rule (the left Riemann sum) on the uniform grid $x_i = i L / n$
+converges to the integral over $[0, L]$ as the number of nodes `n` grows, for every continuous
+function.
+
+No rate is claimed. For an `L`-periodic function the sum is also the composite trapezoid rule.
+
+Not proved yet. -/
+-- Proof: uniform continuity of the function on the compact interval bounds the difference on each
+-- cell of width `L / n` by the modulus of continuity at `L / n`. Alternatively, use the tagged
+-- partitions of mesh `L / n`. Mathlib has no 1D lemma, only
+-- `BoxIntegral.tendsto_integralSum_sum_integral` for the general filter.
+theorem tendsto_leftRiemannSum (f : ℝ → ℝ) (hf : Continuous f) (L : ℝ) :
+    Tendsto (fun n : ℕ => L / n * ∑ i : Fin n, f (i * L / n)) atTop
+      (𝓝 (∫ x in (0 : ℝ)..L, f x)) := by
+  sorry
 
 end SciLean.Quad
