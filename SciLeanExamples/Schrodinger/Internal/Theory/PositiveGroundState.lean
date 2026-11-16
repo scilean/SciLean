@@ -14,6 +14,8 @@ real part of a ground state is zero or a positive multiple of a real ground stat
 * `IsGroundState.ofReal_ne_zero`: no zero (`Proof: hard`, not proved yet).
 * `IsGroundState.ofReal_pos_or_neg`: constant sign.
 * `IsGroundState.re_eq_zero_or`: the real part is zero or a multiple of a real ground state.
+* `IsPosGroundState`, `IsGroundState.exists_pos`: a ground state is a phase times a positive `C⁴`
+  ground state.
 -/
 
 @[expose] public section
@@ -111,6 +113,107 @@ theorem IsGroundState.re_eq_zero_or (hV : Continuous V) (hL : 0 < L)
     · rw [realEnergy_const_mul, hψ.realEnergy_re hV hL, ← hN]
       calc (1 / √N) ^ 2 * (groundEnergy V L * N) = groundEnergy V L * ((1 / √N) ^ 2 * N) := by ring
         _ = groundEnergy V L := by rw [hk, mul_one]
+
+/-- A positive ground state: a real, positive, `C⁴`, periodic, normalized function that solves
+$-ρ''/2 + V ρ = E ρ$ with `E` the ground-state energy and is a ground state. -/
+structure IsPosGroundState (V : ℝ → ℝ) (L : ℝ) (ρ : ℝ → ℝ) : Prop where
+  /-- The function is positive everywhere. -/
+  pos : ∀ x, 0 < ρ x
+  /-- The function is four times continuously differentiable. -/
+  contDiff : ContDiff ℝ 4 ρ
+  /-- The function has the period `L` of the crystal. -/
+  periodic : Function.Periodic ρ L
+  /-- The squared function integrates to one over a cell. -/
+  normalized : ∫ x in (0 : ℝ)..L, ρ x ^ 2 = 1
+  /-- The function solves the Schrödinger equation with the ground-state energy. -/
+  eq : ∀ x, -iteratedDeriv 2 ρ x / 2 + V x * ρ x = groundEnergy V L * ρ x
+  /-- The function, as a complex wavefunction, is a ground state. -/
+  isGroundState : IsGroundState V L (fun x => (ρ x : ℂ))
+
+/-- Every complex number has a phase of norm one that makes it purely imaginary. -/
+theorem exists_phase_re_eq_zero (z : ℂ) : ∃ c : ℂ, ‖c‖ = 1 ∧ (c * z).re = 0 := by
+  by_cases hz : z = 0
+  · exact ⟨1, by simp, by simp [hz]⟩
+  · have hr : 0 < ‖z‖ := norm_pos_iff.2 hz
+    refine ⟨Complex.I * (starRingEnd ℂ) z / (‖z‖ : ℂ), ?_, ?_⟩
+    · rw [norm_div, norm_mul, Complex.norm_I, Complex.norm_conj, one_mul, Complex.norm_real,
+        Real.norm_of_nonneg hr.le, div_self hr.ne']
+    · have hr' : (‖z‖ : ℂ) ≠ 0 := by exact_mod_cast hr.ne'
+      have : Complex.I * (starRingEnd ℂ) z / (‖z‖ : ℂ) * z = Complex.I * (‖z‖ : ℂ) := by
+        rw [div_mul_eq_mul_div, mul_assoc, Complex.conj_mul', div_eq_iff hr']
+        ring
+      rw [this]
+      simp
+
+/-- Rotating the phase of a ground state makes its real part vanish. -/
+theorem IsGroundState.exists_phase_re_eq_zero (hV : Continuous V) (hVL : Function.Periodic V L)
+    (hL : 0 < L) (hψ : IsGroundState V L ψ) :
+    ∃ c : ℂ, ‖c‖ = 1 ∧ ∀ x, (c * ψ x).re = 0 := by
+  obtain ⟨c, hc, hc0⟩ := _root_.SciLean.Theory.Examples.Schrodinger.exists_phase_re_eq_zero (ψ 0)
+  refine ⟨c, hc, ?_⟩
+  have hφ := hψ.const_mul hc
+  rcases hφ.re_eq_zero_or hV hL with h | ⟨k, hk, hkg⟩
+  · exact h
+  · exfalso
+    exact hkg.ofReal_ne_zero hV hVL hL 0 (by simp only [hc0, mul_zero])
+
+/-- A ground state is, up to a phase, the coercion of a positive real ground state. -/
+theorem IsGroundState.exists_phase_real_pos (hV : Continuous V) (hVL : Function.Periodic V L)
+    (hL : 0 < L) (hψ : IsGroundState V L ψ) :
+    ∃ (d : ℂ) (ρ : ℝ → ℝ), ‖d‖ = 1 ∧ (∀ x, d * ψ x = (ρ x : ℂ)) ∧ ∀ x, 0 < ρ x := by
+  obtain ⟨c, hc, hre⟩ := hψ.exists_phase_re_eq_zero hV hVL hL
+  have hφ := hψ.const_mul hc
+  set b : ℝ → ℝ := fun x => (c * ψ x).im with hb
+  have hbx : ∀ x, (b x : ℂ) = -Complex.I * (c * ψ x) := fun x => by
+    apply Complex.ext <;> simp [hb, hre x]
+  have hgb : IsGroundState V L (fun x => (b x : ℂ)) := by
+    have := hφ.const_mul (c := -Complex.I) (by simp)
+    convert this using 1
+    funext x
+    exact hbx x
+  have hsign : ∃ s : ℝ, (s = 1 ∨ s = -1) ∧ ∀ x, 0 < s * b x := by
+    rcases hgb.ofReal_pos_or_neg hV hVL hL with h | h
+    · exact ⟨1, Or.inl rfl, fun x => by simpa using h x⟩
+    · exact ⟨-1, Or.inr rfl, fun x => by simpa using h x⟩
+  obtain ⟨s, hs, hpos⟩ := hsign
+  have hs1 : ‖(s : ℂ)‖ = 1 := by
+    rcases hs with rfl | rfl <;> simp
+  refine ⟨(s : ℂ) * (-Complex.I) * c, fun x => s * b x, ?_, fun x => ?_, hpos⟩
+  · rw [norm_mul, norm_mul, hs1, norm_neg, Complex.norm_I, hc]; norm_num
+  · push_cast
+    rw [hbx x]
+    ring
+
+/-- A ground state is a phase times a positive `C⁴` ground state, when the potential is `C²`. -/
+theorem IsGroundState.exists_pos (hV : ContDiff ℝ 2 V) (hVL : Function.Periodic V L)
+    (hL : 0 < L) (hψ : IsGroundState V L ψ) :
+    ∃ (c : ℂ) (ρ : ℝ → ℝ), ‖c‖ = 1 ∧ IsPosGroundState V L ρ ∧ (∀ x, ψ x = c * ρ x) ∧
+      ∀ x, ‖ψ x‖ = ρ x := by
+  obtain ⟨d, ρ, hd, hdρ, hpos⟩ := hψ.exists_phase_real_pos hV.continuous hVL hL
+  have hg : IsGroundState V L (fun x => (ρ x : ℂ)) := by
+    have := hψ.const_mul hd
+    convert this using 1
+    funext x
+    exact (hdρ x).symm
+  have hd0 : d ≠ 0 := norm_ne_zero_iff.1 (by rw [hd]; norm_num)
+  have hψρ : ∀ x, ψ x = d⁻¹ * ρ x := fun x => by
+    rw [← hdρ x, inv_mul_cancel_left₀ hd0]
+  have hρ2 : ContDiff ℝ 2 ρ := by
+    have := Complex.reCLM.contDiff.comp hg.contDiff (n := 2)
+    simpa [Function.comp_def] using this
+  refine ⟨d⁻¹, ρ, by rw [norm_inv, hd]; norm_num, ?_, hψρ, fun x => ?_⟩
+  · exact
+      { pos := hpos
+        contDiff := hg.ofReal_contDiff_four hV hVL hL
+        periodic := fun y => by simpa using congrArg Complex.re (hg.periodic y)
+        normalized := by
+          have := hg.normalized
+          rwa [integral_norm_ofReal_sq] at this
+        eq := hg.ofReal_eq hV.continuous hVL hL
+        isGroundState := hg }
+  · rw [hψρ x, norm_mul, norm_inv, hd, Complex.norm_real, Real.norm_of_nonneg (hpos x).le]
+    norm_num
+
 end
 
 end SciLean.Theory.Examples.Schrodinger
