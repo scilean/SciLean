@@ -1,6 +1,7 @@
 # Schrödinger example: consistency of a ground-state energy derivative (2026-11-16)
 
 Workflow-allowed-escapes: sorry
+Workflow-archived: 2026-11-16, replaced by `schrodinger_convergence_plan.md` after its Phase 1 (the theorem changed from consistency to convergence, and the examples moved to the top-level `SciLeanExamples/`). Its Phase 1 skeleton is pull request 23 on the forge, kept as a read-only reference.
 
 Owner decisions of 2026-11-16 (Tomáš). SciLean gets an `Examples` area, and this is its first
 example. Its purpose is to show that SciLean makes **consistency** statements easy: a short
