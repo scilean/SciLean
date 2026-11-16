@@ -245,7 +245,7 @@ end SciLean.Examples.Schrodinger
 module
 
 public import SciLeanExamples.Schrodinger
-public import SciLeanExamples.Schrodinger.Internal.Spec.Derivative
+public import SciLeanExamples.Schrodinger.Internal.Spec.Convergence
 
 /-!
 # Convergence of the computed ground state
@@ -276,21 +276,18 @@ variable (n k : ℕ → ℕ)
 /-- The computed energy converges to the ground-state energy: along any sequence of runs on finer
 and finer grids, the error is of the order of the squared grid spacing plus a term that decays
 geometrically with the number of iterations, with a factor `q < 1` that is the same on every grid.
-A ground state is assumed to exist.
-
-Not proved yet. -/
+A ground state is assumed to exist. -/
 theorem groundState_energy_isBigO (hV : ContDiff ℝ 2 ↿V) (hL : 0 < L)
     (hVL : ∀ lam, Function.Periodic (V lam) L) (hgs : ∃ ψ, IsGroundState (V lam) L ψ)
     (hn : Tendsto n atTop atTop) :
     ∃ q ∈ Set.Ico (0 : ℝ) 1,
       (fun j => (groundState (V lam) L (n j) (k j)).energy - groundEnergy (V lam) L)
-        =O[atTop] fun j => (L / n j) ^ 2 + q ^ k j := sorry
+        =O[atTop] fun j => (L / n j) ^ 2 + q ^ k j :=
+  Spec.Examples.Schrodinger.groundState_energy_isBigO V L lam n k hV hL hVL hgs hn
 
 /-- The computed expectation value of `dV` converges to the derivative of the ground-state energy
 in `lam`, along any sequence of runs with finer and finer grids and more and more iterations. A
-ground state and the derivative are assumed to exist.
-
-Not proved yet. -/
+ground state and the derivative are assumed to exist. -/
 theorem groundState_expect_tendsto (hV : ContDiff ℝ 2 ↿V) (hL : 0 < L)
     (hVL : ∀ lam, Function.Periodic (V lam) L)
     (hdV : ∀ lam x, HasDerivAt (fun lam => V lam x) (dV lam x) lam)
@@ -298,7 +295,8 @@ theorem groundState_expect_tendsto (hV : ContDiff ℝ 2 ↿V) (hL : 0 < L)
     (hE : DifferentiableAt ℝ (fun lam => groundEnergy (V lam) L) lam)
     (hn : Tendsto n atTop atTop) (hk : Tendsto k atTop atTop) :
     Tendsto (fun j => (groundState (V lam) L (n j) (k j)).expect (dV lam) L) atTop
-      (𝓝 (deriv (fun lam => groundEnergy (V lam) L) lam)) := sorry
+      (𝓝 (deriv (fun lam => groundEnergy (V lam) L) lam)) :=
+  Spec.Examples.Schrodinger.groundState_expect_tendsto V dV L lam n k hV hL hVL hdV hgs hE hn hk
 
 end SciLean.Examples.Schrodinger
 ````
@@ -316,7 +314,7 @@ Notes on the contract:
   the Phase 2 facts `Internal/Spec/GroundState` about `iterate`, `energy` and `expect` (stated on
   the Impl objects), and keep their `open`s of `SciLean.Examples.Schrodinger` selective, because the
   discrete Impl `energy` must stay the one in scope. `SchrodingerSpec.lean` imports
-  `Schrodinger.lean` and the end of the chain (`Internal/Spec/Derivative.lean` today). The facts in
+  `Schrodinger.lean` and the end of the chain (`Internal/Spec/Convergence.lean`). The facts in
   the form of `groundState` and `GroundState.expect` are in `Internal/Spec/Result.lean`, imported
   only by `SciLeanExamples.lean`. Lemmas about `IsGroundState` stay in the Theory namespace, so
   they are applied explicitly (`IsGroundState.exists_pos hV hVL hL hψ`), not with dot notation.
