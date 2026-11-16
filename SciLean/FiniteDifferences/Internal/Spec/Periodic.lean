@@ -64,4 +64,17 @@ theorem laplacian1D_periodic_get {n : ℕ} [NeZero n] (h : ℝ) (u : ℝ^[n]) (i
   simp
   ring
 
+/-- The periodic Laplacian is symmetric: it moves from one grid function to the other in a sum over
+the nodes.
+Proof: routine (`n = 0` has empty sums; otherwise `laplacian1D_periodic_get` and the Theory
+lemma). -/
+theorem laplacian1D_periodic_symm {n : ℕ} (h : ℝ) (u v : ℝ^[n]) :
+    ∑ i : Fin n, v[i] * (SciLean.FinDiff.laplacian1D .periodic h u)[i] =
+      ∑ i : Fin n, (SciLean.FinDiff.laplacian1D .periodic h v)[i] * u[i] := by
+  rcases Nat.eq_zero_or_pos n with rfl | hn
+  · simp
+  · have : NeZero n := ⟨hn.ne'⟩
+    simp only [laplacian1D_periodic_get]
+    exact Theory.FinDiff.sum_mul_periodicSecondDiff_comm h (fun j => u[j]) (fun j => v[j])
+
 end SciLean.Spec.FinDiff

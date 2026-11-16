@@ -176,14 +176,12 @@ theorem poisson1D_isSome {n : ℕ} (h : ℝ) (hh : h ≠ 0) (f : ℝ^[n]) (left 
 
 /-- With periodic boundaries, `SciLean.FinDiff.laplacian1D` is symmetric: moving it from one grid
 function to the other in a sum over the nodes leaves the sum unchanged (summation by parts), for
-every grid size and spacing.
-
-Not proved yet. -/
+every grid size and spacing. -/
 -- Proof: reindex the sum modulo `n` with `Stencil.apply_periodic`; the two neighbour terms swap.
 theorem laplacian1D_periodic_symm {n : ℕ} (h : ℝ) (u v : ℝ^[n]) :
     ∑ i : Fin n, v[i] * (laplacian1D .periodic h u)[i] =
-      ∑ i : Fin n, (laplacian1D .periodic h v)[i] * u[i] := by
-  sorry
+      ∑ i : Fin n, (laplacian1D .periodic h v)[i] * u[i] :=
+  Spec.FinDiff.laplacian1D_periodic_symm h u v
 
 /-- With periodic boundaries, the bound of `laplacian1D_consistent` holds at every node, the end
 nodes included, for samples of a `C⁴` function whose period is the grid length $n h$.
