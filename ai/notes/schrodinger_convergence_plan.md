@@ -88,8 +88,9 @@ what fits; never base work on that branch. Its `laplacian1D_periodic_limit` is n
 
 `SciLeanExamples/Schrodinger.lean` (the problem and the program) and
 `SciLeanExamples/SchrodingerSpec.lean` (the guarantee), modules in the style of the library's public
-files, the second with `sorry` theorems (written in Phase 1; they typecheck; the two program bodies
-are filled in Phase 2). Until the owner's decision of 2026-11-16 21:07 they were one file.
+files. The second holds the two theorems as one-line delegations to `Internal/Spec/Convergence.lean`
+(written in Phase 1 with `sorry`, proved in Phase 6); the two program bodies were filled in
+Phase 2. Until the owner's decision of 2026-11-16 21:07 they were one file.
 The guarantee section is the owner's decision of 2026-11-16 13:34: Mathlib style (big-O and
 `Tendsto` along a sequence of runs), stated in the grid size and the number of iterations only. The
 owner's decision of 2026-11-16 14:55 made the contract smaller: `GroundState` has exactly the fields
@@ -97,8 +98,8 @@ owner's decision of 2026-11-16 14:55 made the contract smaller: `GroundState` ha
 early stopping), and the theorem `groundState_energyError_isBigO` is gone, so the guarantee section
 is exactly `groundState_energy_isBigO` and `groundState_expect_tendsto`. The residual bound
 `(max i, |r[i]|) / (min i, u[i])` is an Internal definition (`energyError` in
-`Internal/Impl/GroundState.lean`), computed from a state and not stored in the result. The file as
-it stands, verbatim:
+`Internal/Impl/GroundState.lean`), computed from a state and not stored in the result. The files as
+they stand, verbatim:
 
 `SciLeanExamples/Schrodinger.lean`, verbatim:
 
@@ -364,7 +365,8 @@ Notes on the contract:
 - `SciLeanExamples/Usage.lean` (392) and `SciLeanExamples/UsageGeneral.lean` (166): the usage tour,
   moved from `SciLean/Examples.lean` and `SciLean/ExamplesGeneral.lean`; names and the namespace
   `SciLean.Examples` unchanged.
-- `SciLeanExamples/Schrodinger.lean` (130 before the split): the human file (the contract), as a module, with
+- `SciLeanExamples/Schrodinger.lean` (130 before the split into `Schrodinger.lean` and
+  `SchrodingerSpec.lean`, see the Final report): the human file (the contract), as a module, with
   `sorry` bodies. Its guarantee section is the owner's of 2026-11-16 13:34. The docstrings of
   `groundState` and `GroundState.expect` end with "Not implemented yet.", those of the three
   theorems with "Not proved yet.".
@@ -694,8 +696,10 @@ Internal definition, not a field of `s`) appears only in (b).
   Phase 6 (see the Phase 4 record; done by the owner's decision of 2026-11-16 21:07). The only `sorry` these statements reach is the Phase 4
   `Proof: hard` `IsGroundState.ofReal_ne_zero`, through `IsGroundState.exists_pos` (checked with
   `#print axioms`); `exists_delta_abs_sub_samples_lt` and the fixed-grid lemmas take `ρ` as a
-  hypothesis and add no `sorry`. All six files are imported by `SciLeanExamples.lean`, and none
-  imports the human file. For Phase 6, the discrete energy `R` of item 3 is `energy u` of the Impl,
+  hypothesis and add no `sorry`. All six files are imported by `SciLeanExamples.lean`. When they
+  were written none imported the human file; since the owner's decision of 2026-11-16 21:07 the
+  Theory files import `SciLeanExamples.Schrodinger` and the Spec files reach it through them. For
+  Phase 6, the discrete energy `R` of item 3 is `energy u` of the Impl,
   and a bound `energy u - E < δ` is obtained for `φₕ` from `le_groundEnergy_add` (`E₀ ≤ E + τ / c₀`).
 
 ## Phase 6: Convergence of the iteration [done]
