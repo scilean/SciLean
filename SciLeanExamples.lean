@@ -14,6 +14,7 @@ public import SciLeanExamples.Schrodinger.Internal.Theory.HellmannFeynman
 public import SciLeanExamples.Schrodinger.Internal.Theory.Bounds
 public import SciLeanExamples.Schrodinger.Internal.Spec.Discretization
 public import SciLeanExamples.Schrodinger.Internal.Spec.EnergyError
+public import SciLeanExamples.Schrodinger.Internal.Theory.GridSums
 
 /-!
 # SciLean examples
