@@ -25,7 +25,9 @@ What the functions of `SciLean.FiniteDifferences.Operators` are proved to do.
 * **Axes:** `Stencil.applyAxis_zero`, `Stencil.applyAxis_one`.
 * **Constants:** `Stencil.apply_const`.
 * **The Poisson problem:** `poisson1D_spec`, `poisson1D_isSome`.
-* **Periodic grids:** `laplacian1D_periodic_symm`, `laplacian1D_consistent_periodic`.
+* **Periodic grids:** `laplacian1D_periodic_symm`, `laplacian1D_consistent_periodic`,
+  `laplacian1D_periodic_ground_state_transform`, `laplacian1D_periodic_form_ge`,
+  `laplacian1D_periodic_form_le`.
 
 All statements are at `R := ℝ`. Matrices go through `Tensor.matrixEquiv (K := ℝ)`, which reads a
 `ℝ^[n, n]` as a Mathlib `Matrix`.
@@ -194,6 +196,55 @@ theorem laplacian1D_consistent_periodic {n : ℕ} (f : ℝ → ℝ) (hf : ContDi
     (hu : ∀ i : Fin n, u[i] = f (x₀ + (i : ℕ) * h)) (i : Fin n) :
     |(laplacian1D .periodic h u)[i] - iteratedDeriv 2 f (x₀ + (i : ℕ) * h)| ≤
       h ^ 2 * M / 12 := by
+  sorry
+
+/-- The ground-state transform. For a grid function $φ$ with positive entries, the quadratic form of
+the negative periodic second difference $A = -Δ_h$ on any grid function $u$ is the form weighted by
+the local energy $(Aφ)_i / φ_i$, plus a sum of squares of the jumps of $w = u / φ$ between
+neighbouring nodes. The nodes are taken modulo `n` (the next node of the last one is the first).
+It holds for every grid size $n ≥ 1$ and every spacing; see `SciLean.FinDiff.laplacian1D`.
+
+Not proved yet. -/
+-- Proof: expand both sides with `Stencil.apply_periodic`. The left side is
+-- `(2 * ∑ u[i] ^ 2 - 2 * ∑ u[i] * u[i+1]) / h ^ 2` after reindexing modulo `n`. On the right,
+-- `φ[i] * φ[i+1] * (w (i+1) - w i) ^ 2 =
+--   u[i+1] ^ 2 * φ[i] / φ[i+1] - 2 * u[i] * u[i+1] + u[i] ^ 2 * φ[i+1] / φ[i]`;
+-- summed over `i`, the first term is `∑ u[i] ^ 2 * φ[i-1] / φ[i]` (reindex), so with the third the
+-- right side is `(2 * ∑ u[i] ^ 2 - 2 * ∑ u[i] * u[i+1]) / h ^ 2` again (`φ[i] > 0`).
+theorem laplacian1D_periodic_ground_state_transform {n : ℕ} [NeZero n] (h : ℝ) (φ u : ℝ^[n])
+    (hφ : ∀ i : Fin n, 0 < φ[i]) :
+    let w : Fin n → ℝ := fun i => u[i] / φ[i]
+    ∑ i : Fin n, u[i] * -(laplacian1D .periodic h u)[i] =
+      ∑ i : Fin n, -(laplacian1D .periodic h φ)[i] / φ[i] * u[i] ^ 2 +
+        1 / h ^ 2 * ∑ i : Fin n, φ[i] * φ[i + 1] * (w (i + 1) - w i) ^ 2 := by
+  sorry
+
+/-- A lower bound for the form of $H = -Δ_h / 2 + \mathrm{diag}(d)$ with periodic boundaries
+(`SciLean.FinDiff.laplacian1D`): if some grid function $φ$ with positive entries has local energy
+$(Hφ)_i / φ_i$ at least $c$ at every node, then $⟨u, Hu⟩ ≥ c ⟨u, u⟩$ for every grid function $u$.
+The bound `c` can be the least local energy of $φ$.
+
+Not proved yet. -/
+-- Proof: `laplacian1D_periodic_ground_state_transform`, halved, with the added diagonal term
+-- `d[i] * u[i] ^ 2` on both sides; the sum of squared jumps is nonnegative since `φ[i] > 0`.
+theorem laplacian1D_periodic_form_ge {n : ℕ} (h : ℝ) (d φ u : ℝ^[n]) (c : ℝ)
+    (hφ : ∀ i : Fin n, 0 < φ[i]) :
+    let H : ℝ^[n] → Fin n → ℝ := fun v i => -(laplacian1D .periodic h v)[i] / 2 + d[i] * v[i]
+    (∀ i : Fin n, c ≤ H φ i / φ[i]) →
+      c * ∑ i : Fin n, u[i] ^ 2 ≤ ∑ i : Fin n, u[i] * H u i := by
+  sorry
+
+/-- An upper bound for the form of $H = -Δ_h / 2 + \mathrm{diag}(d)$ on its own positive grid
+function: if the local energy $(Hφ)_i / φ_i$ is at most $c$ at every node, then
+$⟨φ, Hφ⟩ ≤ c ⟨φ, φ⟩$.
+
+Not proved yet. -/
+-- Proof: `φ[i] * H φ i = φ[i] ^ 2 * (H φ i / φ[i])` since `φ[i] > 0`; sum the node bounds.
+theorem laplacian1D_periodic_form_le {n : ℕ} (h : ℝ) (d φ : ℝ^[n]) (c : ℝ)
+    (hφ : ∀ i : Fin n, 0 < φ[i]) :
+    let H : ℝ^[n] → Fin n → ℝ := fun v i => -(laplacian1D .periodic h v)[i] / 2 + d[i] * v[i]
+    (∀ i : Fin n, H φ i / φ[i] ≤ c) →
+      ∑ i : Fin n, φ[i] * H φ i ≤ c * ∑ i : Fin n, φ[i] ^ 2 := by
   sorry
 
 end SciLean.FinDiff
