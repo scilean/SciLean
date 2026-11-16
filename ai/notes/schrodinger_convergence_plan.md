@@ -467,7 +467,7 @@ resuming it.
   `energyErrorAt` and `energyError` are the Internal residual bound. The new `GAP(N8)` sites are
   listed in `design.md` §12.
 
-## Phase 3: Discrete facts in the library
+## Phase 3: Discrete facts in the library [done]
 
 Proofs under `FiniteDifferences/Internal/` and `Quadrature/Internal/`.
 
@@ -480,7 +480,7 @@ Proofs under `FiniteDifferences/Internal/` and `Quadrature/Internal/`.
    `φ[i] * φ[i+1] * (w (i+1) - w i) ^ 2 = u[i+1] ^ 2 * φ[i] / φ[i+1] - 2 * u[i] * u[i+1] + u[i] ^ 2 * φ[i+1] / φ[i]`.
 5. Discrete maximum principle for `M = A / 2 + diag d` with `d i > 0` (`A` as in rule 8): if
    `(M y)[i] ≥ 0` for all `i` then `y[i] ≥ 0` for all `i`, strictly if also some `(M y)[i] > 0`
-   (`n ≥ 3`); hence `M` is injective.
+   (for `h ≠ 0`, any `n ≥ 1`); hence `M` is injective.
 - Done: items 1–5 are proved. The new Internal files are
   `FiniteDifferences/Internal/Theory/Periodic.lean`, `FiniteDifferences/Internal/Spec/Periodic.lean`
   and `Quadrature/Internal/Theory/RiemannSum.lean`. Items 1–4 and the Riemann-sum limit are the
@@ -489,8 +489,17 @@ Proofs under `FiniteDifferences/Internal/` and `Quadrature/Internal/`.
   `Spec.FinDiff.laplacian1D_periodic_form_eq` (the form identity for `H = -Δ_h/2 + diag d`),
   `Spec.FinDiff.laplacian1D_periodic_maxPrinciple`, `Spec.FinDiff.laplacian1D_periodic_maxPrinciple_strict`
   and `Spec.FinDiff.laplacian1D_periodic_injective` (the example reaches them through
-  `import SciLean`). The condition `3 ≤ n` was not needed: the strict principle holds for every
-  `n ≥ 1`, with `h ≠ 0`.
+  `import SciLean`). Their statements, with `(M y)[i]` for
+  `-(laplacian1D .periodic h y)[i] / 2 + d[i] * y[i]`, `d y z : ℝ^[n]`, `hd : ∀ i, 0 < d[i]`: the
+  weak principle takes `h` and `hy : ∀ i, 0 ≤ (M y)[i]` and gives `0 ≤ y[i]`; the strict one also
+  takes `hh : h ≠ 0` and `hpos : ∃ j, 0 < (M y)[j]` and gives `0 < y[i]`; injectivity takes
+  `(M y)[i] = (M z)[i]` at every node and gives `y = z`. None of the three needs `NeZero n` (it
+  comes from the index); `laplacian1D_periodic_form_eq` does. The condition `3 ≤ n` was not
+  needed: the strict principle holds for every `n ≥ 1`, with `h ≠ 0`. The Theory counterparts are
+  `Theory.FinDiff.periodic_maxPrinciple`, `periodic_maxPrinciple_strict` and
+  `periodic_form_injective`, on `Fin n → ℝ` with `periodicSecondDiff`. `scripts/check_layout.py`
+  still fails only on long proofs in `LinearAlgebra/DirectSpec.lean` and `EigenSpec.lean`, which
+  this phase did not touch.
 
 ## Phase 4: The continuum facts
 
