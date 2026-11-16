@@ -4,6 +4,7 @@ public import SciLeanExamples.Usage
 public import SciLeanExamples.UsageGeneral
 public import SciLeanExamples.Schrodinger
 public import SciLeanExamples.Schrodinger.Internal.Spec.Result
+public import SciLeanExamples.Schrodinger.Internal.Theory.Problem
 
 /-!
 # SciLean examples
