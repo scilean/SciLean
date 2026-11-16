@@ -7,6 +7,7 @@ public import SciLean.FiniteDifferences.Internal.Spec.Operators
 public import SciLean.FiniteDifferences.Internal.Spec.Axis
 public import SciLean.FiniteDifferences.Internal.Spec.Laplacian
 public import SciLean.FiniteDifferences.Internal.Spec.Poisson
+public import SciLean.FiniteDifferences.Internal.Spec.Periodic
 public import Mathlib.Algebra.BigOperators.Group.Finset.Basic
 public import Mathlib.Algebra.Ring.Periodic
 public import Mathlib.Analysis.Calculus.IteratedDeriv.Defs
