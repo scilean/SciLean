@@ -1,5 +1,7 @@
 # Docs rewrite for users
 
+Workflow-archived: 2026-11-16, finished (all phases done under the older workflow).
+
 Workflow-allowed-paths: SciLean/, SciLean.lean, scripts/check_layout.py, CLAUDE.md, ai/notes/
 
 ## Status
