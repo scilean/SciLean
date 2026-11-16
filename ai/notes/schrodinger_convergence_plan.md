@@ -605,6 +605,54 @@ Internal definition, not a field of `s`) appears only in (b).
    s.energy - E < δ → |s.expect (dV lam) L - deriv (fun lam => groundEnergy (V lam) L) lam| < ε`.
    By 3, the Riemann sum for `dV lam * ρ ^ 2` and `deriv_groundEnergy`.
 
+- Done: items 1–4 are proved, as statements about a fixed positive ground state `ρ`. File map, in
+  `SciLeanExamples/Schrodinger/Internal/`:
+  - `Theory/Bounds.lean` (Mathlib only): `exists_forall_le_of_periodic`, `exists_abs_le_of_periodic`,
+    and for `IsPosGroundState V L ρ` the bounds `exists_lower_bound` (`0 < c₀ ≤ ρ`),
+    `exists_upper_bound` (`ρ ≤ c₁`) and `exists_iteratedDeriv_four_le` (`|ρ⁗| ≤ M`).
+  - `Theory/GridSums.lean` (Mathlib only): `sq_sub_le_card_div_mul_sum_jumps` (Cauchy–Schwarz along
+    the periodic grid, constant `n / c`) and `abs_sub_inv_sqrt_le` (a positive `w` with
+    `h * ∑ (w φ)² = 1` and oscillation at most `D` is within `D` of `1 / √(h * ∑ φ²)`).
+  - `Spec/Discretization.lean`: the local energies of the samples of `ρ` and items 1 and 2 in
+    Rayleigh form.
+  - `Spec/EnergyError.lean`: the entry lemmas for `energyError` and statement (b).
+  - `Spec/StateConvergence.lean`: item 3.
+  - `Spec/Derivative.lean`: item 4.
+
+  Names Phase 6 uses, with `τ / c₀ = (L / n) ^ 2 * M / (24 * c₀)`, `c₀ ≤ ρ`, `|ρ⁗| ≤ M`, `0 < n`:
+  - `groundEnergy_sub_mul_le_energy`: `(E - τ / c₀) * (h * ∑ u[i] ^ 2) ≤ energy u` for every `u`.
+    `groundEnergy_sub_le_energy`: the same for `h * ∑ u[i] ^ 2 = 1`.
+  - `le_groundEnergy_add`: if `c * (h * ∑ v[i] ^ 2) ≤ energy v` for every `v`, then
+    `c ≤ E + τ / c₀`. Phase 6 applies it with `c = E₀`.
+  - `abs_energy_sub_groundEnergy_le`: for a positive normalized `u`,
+    `|energy u - E| ≤ M / (24 * c₀) * (L / n) ^ 2 + energyError u`.
+    `exists_abs_energy_iterate_sub_groundEnergy_le`: the same for `iterate`, with one constant `C`
+    for all `n ≥ 3` and `k`. The entry lemmas are `minEntry_pos`, `energyError_nonneg`,
+    `energy_sub_energyError_le_localEnergy` and `energy_sub_energyError_mul_le_energy`.
+  - `jumps_le`, `abs_ratio_sub_le`, `abs_sub_samples_le`: the fixed-grid estimates for a
+    normalized `u`, in terms of the excess `T = energy u - E + τ / c₀`.
+    `exists_delta_abs_sub_samples_lt`: for every `ε > 0` there is `δ > 0` such that, for every
+    positive normalized `u` with `L / n < δ` and `energy u - E < δ`,
+    `|u[i] - ρ (i L / n)| < ε` at every node. This is the statement Phase 6 uses for `φₕ` (item 4).
+    `exists_delta_leftRiemannSum`: the Riemann sums of a continuous function converge, as a
+    threshold on `L / n`.
+  - `exists_posGroundState_deriv_eq`: a positive ground state `ρ` of `V lam` with
+    `deriv (groundEnergy (V ·) L) lam = ∫ dV lam x * ρ x ^ 2`.
+    `exists_delta_abs_expect_sub_deriv_lt`: statement (d) for every positive normalized `u`.
+    `exists_delta_abs_expect_iterate_sub_deriv_lt`: statement (d) for `iterate`
+    (`3 ≤ n`, `L / n < δ`, `energy - E < δ`). Only `energy - E` enters, never `energyError`.
+
+  Settled details. No `E₀` is defined in Phase 5: items 1 and 2 are in Rayleigh form
+  (`groundEnergy_sub_mul_le_energy`, `le_groundEnergy_add`), and Phase 6 applies
+  `le_groundEnergy_add` with its own lowest discrete energy. `jumps_le` takes `[NeZero n]`
+  (its statement uses `i + 1` on `Fin n`), and the other statements take `0 < n`.
+
+  The statements use the Theory `groundEnergy`, `IsGroundState` and `IsPosGroundState` and the
+  Impl `energy`, `expect` and `iterate`, so the conversion to the human definitions remains for
+  Phase 6 (see the Phase 4 record). The only `sorry` these statements reach is the Phase 4
+  `Proof: hard` `IsGroundState.ofReal_ne_zero`, through `IsGroundState.exists_pos` (checked with
+  `#print axioms`).
+
 ## Phase 6: Convergence of the iteration
 
 `H`, `σ = (min i, V xᵢ) - 1`, `a = E₀ - σ`, `E₀` the lowest discrete energy, `φₕ` the positive
