@@ -77,4 +77,44 @@ theorem laplacian1D_periodic_symm {n : ℕ} (h : ℝ) (u v : ℝ^[n]) :
     simp only [laplacian1D_periodic_get]
     exact Theory.FinDiff.sum_mul_periodicSecondDiff_comm h (fun j => u[j]) (fun j => v[j])
 
+/-- The periodic Laplacian of samples of a `C⁴` function whose period is the grid length
+approximates the second derivative at every node within `h ^ 2 * M / 12`.
+Proof: routine (`Stencil.apply_periodic` with `v m = f (x₀ + m h)`, then
+`Theory.FinDiff.secondDifference_error_le`). -/
+theorem laplacian1D_consistent_periodic {n : ℕ} (f : ℝ → ℝ) (hf : ContDiff ℝ 4 f)
+    (x₀ h M : ℝ) (hh : 0 < h) (hfp : Function.Periodic f (n * h))
+    (hM : ∀ y, |iteratedDeriv 4 f y| ≤ M) (u : ℝ^[n])
+    (hu : ∀ i : Fin n, u[i] = f (x₀ + (i : ℕ) * h)) (i : Fin n) :
+    |(SciLean.FinDiff.laplacian1D .periodic h u)[i] - iteratedDeriv 2 f (x₀ + (i : ℕ) * h)| ≤
+      h ^ 2 * M / 12 := by
+  have ho0 : (Stencil.secondCentral2 : SciLean.FinDiff.Stencil ℝ 3).offsets[(0 : Fin 3)] =
+    -1 := rfl
+  have ho1 : (Stencil.secondCentral2 : SciLean.FinDiff.Stencil ℝ 3).offsets[(1 : Fin 3)] =
+    0 := rfl
+  have ho2 : (Stencil.secondCentral2 : SciLean.FinDiff.Stencil ℝ 3).offsets[(2 : Fin 3)] =
+    1 := rfl
+  have hd : (Stencil.secondCentral2 : SciLean.FinDiff.Stencil ℝ 3).derivative = 2 := rfl
+  have hw : ∀ j : Fin 3, (Stencil.secondCentral2 : SciLean.FinDiff.Stencil ℝ 3).weights[j] =
+      ![1, -2, 1] j := secondCentral2_weights
+  have hv : ∀ m : ℤ, (fun m : ℤ => f (x₀ + (m : ℝ) * h)) (m + n) =
+      (fun m : ℤ => f (x₀ + (m : ℝ) * h)) m := fun m => by
+    have := hfp (x₀ + (m : ℝ) * h)
+    simp only [Int.cast_add, Int.cast_natCast]
+    rw [← this]
+    congr 1
+    ring
+  have key := Stencil.apply_periodic (Stencil.secondCentral2 : SciLean.FinDiff.Stencil ℝ 3) h u
+    (fun m : ℤ => f (x₀ + (m : ℝ) * h)) hv (fun j => by simpa using hu j) i
+  have hx := Theory.FinDiff.secondDifference_error_le f hf (x₀ + (i : ℕ) * h) h M hh
+    (fun y _ => hM y)
+  have hl : (SciLean.FinDiff.laplacian1D .periodic h u)[i] =
+      ((Stencil.secondCentral2 : SciLean.FinDiff.Stencil ℝ 3).apply .periodic h u)[i] := rfl
+  rw [hl, key]
+  simp only [Fin.sum_univ_three, ho0, ho1, ho2, hw, hd]
+  simp only [Matrix.cons_val_zero, Matrix.cons_val_one, Matrix.cons_val_two, Matrix.head_cons,
+    Matrix.tail_cons]
+  convert hx using 4
+  push_cast
+  ring_nf
+
 end SciLean.Spec.FinDiff

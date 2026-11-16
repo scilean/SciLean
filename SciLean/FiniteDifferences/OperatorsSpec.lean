@@ -184,9 +184,7 @@ theorem laplacian1D_periodic_symm {n : ℕ} (h : ℝ) (u v : ℝ^[n]) :
   Spec.FinDiff.laplacian1D_periodic_symm h u v
 
 /-- With periodic boundaries, the bound of `laplacian1D_consistent` holds at every node, the end
-nodes included, for samples of a `C⁴` function whose period is the grid length $n h$.
-
-Not proved yet. -/
+nodes included, for samples of a `C⁴` function whose period is the grid length $n h$. -/
 -- Proof: reindex modulo `n` with `Stencil.apply_periodic`, then the Taylor bound behind
 -- `laplacian1D_consistent`.
 theorem laplacian1D_consistent_periodic {n : ℕ} (f : ℝ → ℝ) (hf : ContDiff ℝ 4 f)
@@ -194,8 +192,8 @@ theorem laplacian1D_consistent_periodic {n : ℕ} (f : ℝ → ℝ) (hf : ContDi
     (hM : ∀ y, |iteratedDeriv 4 f y| ≤ M) (u : ℝ^[n])
     (hu : ∀ i : Fin n, u[i] = f (x₀ + (i : ℕ) * h)) (i : Fin n) :
     |(laplacian1D .periodic h u)[i] - iteratedDeriv 2 f (x₀ + (i : ℕ) * h)| ≤
-      h ^ 2 * M / 12 := by
-  sorry
+      h ^ 2 * M / 12 :=
+  Spec.FinDiff.laplacian1D_consistent_periodic f hf x₀ h M hh hfp hM u hu i
 
 /-- The ground-state transform. For a grid function $φ$ with positive entries, the quadratic form of
 the negative periodic second difference $A = -Δ_h$ on any grid function $u$ is the form weighted by
