@@ -19,6 +19,7 @@ public import SciLeanExamples.Schrodinger.Internal.Theory.GridSums
 public import SciLeanExamples.Schrodinger.Internal.Theory.InverseIteration
 public import SciLeanExamples.Schrodinger.Internal.Theory.DiscreteHamiltonian
 public import SciLeanExamples.Schrodinger.Internal.Theory.DiscreteGroundState
+public import SciLeanExamples.Schrodinger.Internal.Theory.SpectralGap
 public import SciLeanExamples.Schrodinger.Internal.Spec.StateConvergence
 public import SciLeanExamples.Schrodinger.Internal.Spec.Derivative
 
