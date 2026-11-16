@@ -2,6 +2,7 @@ module
 
 public import SciLeanExamples.Schrodinger.Internal.Spec.Discretization
 public import SciLeanExamples.Schrodinger.Internal.Theory.GridSums
+public import SciLeanExamples.Schrodinger.Internal.Theory.Bounds
 
 /-!
 # Schrödinger example: a normalized grid function with a small energy excess is close to `ρ`
@@ -16,6 +17,11 @@ to `1` when the discrete norm of `φ` is close to `1`.
 * `abs_ratio_sub_le`: any two values of `u / φ` differ by at most `√(2 * L * T) / c₀`.
 * `abs_sub_samples_le`: for positive `u`, `|u[i] - ρ xᵢ|` is bounded by
   `c₁ * (√(2 * L * T) / c₀ + |1 / ‖φ‖ - 1|)`, with `‖φ‖ = √((L / n) * ∑ j, φ[j] ^ 2)`.
+* `exists_delta_leftRiemannSum`: the left Riemann sums on the grid converge to the integral, as a
+  threshold on `L / n`.
+* `exists_delta_abs_sub_samples_lt`: for every `ε` there is `δ` such that every positive
+  normalized `u` on a grid with `L / n < δ` and energy excess `energy u - E < δ` is within `ε` of
+  the samples of `ρ` at every node. Only the energy enters, not the residual bound of `u`.
 -/
 
 @[expose] public section
@@ -166,6 +172,102 @@ theorem abs_sub_samples_le (hρ : IsPosGroundState V L ρ) (hL : 0 < L) (hn : 0 
       (L / (n : ℝ)) ^ 2 * M / (24 * c₀))) / c₀ + |s - 1| := h1.trans (by gcongr)
   calc φ[i] * |w i - 1| ≤ c₁ * |w i - 1| := mul_le_mul_of_nonneg_right hφle (abs_nonneg _)
     _ ≤ _ := mul_le_mul_of_nonneg_left h2 ((hφpos i).le.trans hφle)
+
+end
+
+section
+
+open Filter Topology in
+/-- The left Riemann sum of a continuous function on `n` nodes of `[0, L]` is within `η` of the
+integral as soon as the spacing `L / n` is below a threshold `δ`. -/
+theorem exists_delta_leftRiemannSum (f : ℝ → ℝ) (hf : Continuous f) {L : ℝ} (hL : 0 < L) {η : ℝ}
+    (hη : 0 < η) : ∃ δ > 0, ∀ n : ℕ, 0 < n → L / (n : ℝ) < δ →
+      |L / (n : ℝ) * ∑ i : Fin n, f ((i.1 : ℝ) * L / (n : ℝ)) - ∫ x in (0 : ℝ)..L, f x| < η := by
+  obtain ⟨N, hN⟩ := Metric.tendsto_atTop.1 (SciLean.Quad.tendsto_leftRiemannSum f hf L) η hη
+  refine ⟨L / ((N : ℝ) + 1), by positivity, fun n hn hlt => ?_⟩
+  have hn' : (0 : ℝ) < n := by exact_mod_cast hn
+  have hNn : N ≤ n := by
+    by_contra hcon
+    have h1 : (n : ℝ) ≤ (N : ℝ) + 1 := by
+      have : n ≤ N := by omega
+      exact_mod_cast this.trans (Nat.le_succ N)
+    have := div_le_div_of_nonneg_left hL.le hn' h1
+    linarith
+  simpa [Real.dist_eq] using hN n hNn
+
+/-- **State convergence.** For every `ε > 0` there is `δ > 0` such that every positive grid
+function `u` with `(L / n) * ∑ i, u[i] ^ 2 = 1`, on a grid with `L / n < δ`, whose energy
+exceeds the ground-state energy by less than `δ`, is within `ε` of the samples of the positive
+ground state `ρ` at every node. -/
+theorem exists_delta_abs_sub_samples_lt {V ρ : ℝ → ℝ} {L : ℝ} (hρ : IsPosGroundState V L ρ)
+    (hL : 0 < L) {ε : ℝ} (hε : 0 < ε) :
+    ∃ δ > 0, ∀ (n : ℕ) (u : ℝ^[n]), 0 < n → (∀ i : Fin n, 0 < u[i]) →
+      L / (n : ℝ) * ∑ i : Fin n, u[i] ^ 2 = 1 → L / (n : ℝ) < δ →
+      energy V L u - groundEnergy V L < δ →
+      ∀ i : Fin n, |u[i] - ρ ((i.1 : ℝ) * L / (n : ℝ))| < ε := by
+  obtain ⟨c₀, hc₀, hρc₀⟩ := hρ.exists_lower_bound hL
+  obtain ⟨c₁, hρc₁⟩ := hρ.exists_upper_bound hL
+  obtain ⟨M, hM⟩ := hρ.exists_iteratedDeriv_four_le hL
+  have hM0 : 0 ≤ M := (abs_nonneg _).trans (hM 0)
+  have hc₁ : 0 < c₁ := (hρ.pos 0).trans_le (hρc₁ 0)
+  set ε₁ : ℝ := ε / (2 * c₁) with hε₁
+  have hε₁0 : 0 < ε₁ := by positivity
+  -- the discrete norm of the samples is close to `1`
+  obtain ⟨η, hη, hηc⟩ : ∃ η > 0, ∀ t : ℝ, |t - 1| < η → |1 / √t - 1| < ε₁ := by
+    have hcont : ContinuousAt (fun t : ℝ => 1 / √t) 1 :=
+      continuousAt_const.div (Real.continuous_sqrt.continuousAt) (by simp)
+    obtain ⟨η, hη, h⟩ := Metric.continuousAt_iff.1 hcont ε₁ hε₁0
+    refine ⟨η, hη, fun t ht => ?_⟩
+    have := h (x := t) (by simpa [Real.dist_eq] using ht)
+    simpa [Real.dist_eq] using this
+  obtain ⟨δ₁, hδ₁, hδ₁c⟩ := exists_delta_leftRiemannSum (fun x => ρ x ^ 2)
+    ((hρ.contDiff.continuous).pow 2) hL hη
+  -- the energy excess is small
+  set m : ℝ := M / (24 * c₀) with hm
+  have hm0 : 0 ≤ m := by positivity
+  set θ : ℝ := (ε₁ * c₀) ^ 2 / (2 * L) with hθ
+  have hθ0 : 0 < θ := by positivity
+  set δ₂ : ℝ := θ / (1 + m) with hδ₂
+  have hδ₂0 : 0 < δ₂ := by positivity
+  refine ⟨min 1 (min δ₁ δ₂), by positivity, fun n u hn hu hnorm hh hE i => ?_⟩
+  have hδ1 : min 1 (min δ₁ δ₂) ≤ 1 := min_le_left _ _
+  have hδ1' : min 1 (min δ₁ δ₂) ≤ δ₁ := (min_le_right _ _).trans (min_le_left _ _)
+  have hδ2' : min 1 (min δ₁ δ₂) ≤ δ₂ := (min_le_right _ _).trans (min_le_right _ _)
+  have hn' : (0 : ℝ) < n := by exact_mod_cast hn
+  have hpos : 0 < L / (n : ℝ) := div_pos hL hn'
+  -- the norm bound
+  have hS := hδ₁c n hn (lt_of_lt_of_le hh hδ1')
+  rw [hρ.normalized] at hS
+  have hB : |1 / √(L / (n : ℝ) * ∑ j : Fin n, ρ ((j.1 : ℝ) * L / (n : ℝ)) ^ 2) - 1| < ε₁ :=
+    hηc _ hS
+  -- the energy bound
+  set T : ℝ := energy V L u - groundEnergy V L + (L / (n : ℝ)) ^ 2 * M / (24 * c₀) with hT
+  have hsq : (L / (n : ℝ)) ^ 2 ≤ min 1 (min δ₁ δ₂) := by
+    have : (L / (n : ℝ)) ^ 2 ≤ L / (n : ℝ) * 1 := by
+      rw [sq]; exact mul_le_mul_of_nonneg_left (by linarith) hpos.le
+    calc (L / (n : ℝ)) ^ 2 ≤ L / (n : ℝ) * 1 := this
+      _ = L / (n : ℝ) := mul_one _
+      _ ≤ _ := hh.le
+  have hT' : T < θ := by
+    have e : T = (energy V L u - groundEnergy V L) + (L / (n : ℝ)) ^ 2 * m := by
+      rw [hT, hm]; ring
+    have h1 : (L / (n : ℝ)) ^ 2 * m ≤ min 1 (min δ₁ δ₂) * m :=
+      mul_le_mul_of_nonneg_right hsq hm0
+    have h2 : min 1 (min δ₁ δ₂) * (1 + m) ≤ δ₂ * (1 + m) :=
+      mul_le_mul_of_nonneg_right hδ2' (by positivity)
+    have h3 : δ₂ * (1 + m) = θ := by rw [hδ₂]; field_simp
+    nlinarith
+  have hA : √(2 * L * T) / c₀ < ε₁ := by
+    rw [div_lt_iff₀ hc₀, Real.sqrt_lt' (by positivity)]
+    have h4 : 2 * L * T < 2 * L * θ := mul_lt_mul_of_pos_left hT' (by positivity)
+    have h5 : 2 * L * θ = (ε₁ * c₀) ^ 2 := by rw [hθ]; field_simp
+    linarith
+  have key := abs_sub_samples_le hρ hL hn hc₀ hρc₀ hρc₁ hM u hnorm hu i
+  refine key.trans_lt ?_
+  calc c₁ * (√(2 * L * T) / c₀ + |1 / √(L / (n : ℝ) * ∑ j : Fin n,
+        ρ ((j.1 : ℝ) * L / (n : ℝ)) ^ 2) - 1|) < c₁ * (ε₁ + ε₁) := by
+        gcongr
+    _ = ε := by rw [hε₁]; field_simp; ring
 
 end
 
