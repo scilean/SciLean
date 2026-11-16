@@ -1,6 +1,7 @@
 module
 
 public import SciLean
+public import SciLeanExamples.Schrodinger.Internal.Impl.GroundState
 
 /-!
 # Example: how the ground-state energy of a crystal responds to its potential
@@ -70,16 +71,16 @@ structure GroundState (R : Type) {Rs : Type} [RealModelOps R Rs] (n : ℕ) where
   energyError : R
 
 /-- Computes the ground state of $-ψ''/2 + V ψ$ with period `L` on `n` nodes, by at most
-`iterations` steps of inverse iteration. Stops early once `energyError` is at most `tol`.
-
-Not implemented yet. -/
+`iterations` steps of inverse iteration. Stops early once `energyError` is at most `tol`. -/
 def groundState (V : R → R) (L : R) (n : ℕ) (iterations : ℕ := 100) (tol : R := 0) :
-    GroundState R n := sorry
+    GroundState R n :=
+  let u := Impl.Examples.Schrodinger.iterate V L n iterations tol
+  { energy := Impl.Examples.Schrodinger.energy V L u, state := u,
+    energyError := Impl.Examples.Schrodinger.energyError V L u }
 
-/-- The expectation value $⟨ψ| f |ψ⟩$ of a function of the position.
-
-Not implemented yet. -/
-def GroundState.expect {n : ℕ} (s : GroundState R n) (f : R → R) (L : R) : R := sorry
+/-- The expectation value $⟨ψ| f |ψ⟩$ of a function of the position. -/
+def GroundState.expect {n : ℕ} (s : GroundState R n) (f : R → R) (L : R) : R :=
+  Impl.Examples.Schrodinger.expect s.state f L
 
 end
 
