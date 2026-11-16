@@ -224,6 +224,98 @@ Notes on the contract:
      topic file if `OperatorsSpec.lean` gets near the line limit).
 - Report in this note: the file map and the library statements as written.
 
+## Phase 1 report
+
+**File map.**
+
+- `SciLeanExamples.lean` (18 lines): the umbrella, one line per example.
+- `SciLeanExamples/Usage.lean` (392) and `SciLeanExamples/UsageGeneral.lean` (166): the usage tour,
+  moved from `SciLean/Examples.lean` and `SciLean/ExamplesGeneral.lean`; names and the namespace
+  `SciLean.Examples` unchanged.
+- `SciLeanExamples/Schrodinger.lean` (130): the human file (the contract), as a module, with
+  `sorry` bodies. Its guarantee section is the owner's of 2026-11-16 13:34. The docstrings of
+  `groundState` and `GroundState.expect` end with "Not implemented yet.", those of the three
+  theorems with "Not proved yet.".
+- `lakefile.toml`: `[[lean_lib]] SciLeanExamples`, not a default target. `SciLeanTests/Smoke.lean`
+  imports `SciLeanExamples`, so `lake build SciLeanTests` builds every example; the smoke test
+  also has two `example`s of the Schrödinger program at `Float`.
+- `scripts/check_layout.py` (90 lines) now also checks `SciLeanExamples.lean` and every
+  `SciLeanExamples/*.lean`: at most 400 lines, no long proof, the docs check (banned wording), and
+  that `SciLeanExamples.lean` imports each of them as `public import SciLeanExamples.<Name>`.
+  Files under `SciLeanExamples/<Name>/Internal/` are exempt; any other nested `.lean` file under
+  `SciLeanExamples/<Name>/` is reported.
+- `SciLean/FiniteDifferences/OperatorsSpec.lean` (250 lines): the section `### Periodic grids`
+  with the five statements below, and the import `Mathlib.Algebra.Ring.Periodic`.
+- `SciLean/Quadrature/CompositeConvergence.lean` (102 lines): `tendsto_leftRiemannSum`.
+
+**Library statements as written** (all proved by `sorry`, each with a docstring ending "Not proved
+yet." and a `--` proof sketch; see the files for those).
+
+In `SciLean/FiniteDifferences/OperatorsSpec.lean`, namespace `SciLean.FinDiff`:
+
+```lean
+theorem laplacian1D_periodic_symm {n : ℕ} (h : ℝ) (u v : ℝ^[n]) :
+    ∑ i : Fin n, v[i] * (laplacian1D .periodic h u)[i] =
+      ∑ i : Fin n, (laplacian1D .periodic h v)[i] * u[i] := by
+  sorry
+
+theorem laplacian1D_consistent_periodic {n : ℕ} (f : ℝ → ℝ) (hf : ContDiff ℝ 4 f)
+    (x₀ h M : ℝ) (hh : 0 < h) (hfp : Function.Periodic f (n * h))
+    (hM : ∀ y, |iteratedDeriv 4 f y| ≤ M) (u : ℝ^[n])
+    (hu : ∀ i : Fin n, u[i] = f (x₀ + (i : ℕ) * h)) (i : Fin n) :
+    |(laplacian1D .periodic h u)[i] - iteratedDeriv 2 f (x₀ + (i : ℕ) * h)| ≤
+      h ^ 2 * M / 12 := by
+  sorry
+
+theorem laplacian1D_periodic_ground_state_transform {n : ℕ} [NeZero n] (h : ℝ) (φ u : ℝ^[n])
+    (hφ : ∀ i : Fin n, 0 < φ[i]) :
+    let w : Fin n → ℝ := fun i => u[i] / φ[i]
+    ∑ i : Fin n, u[i] * -(laplacian1D .periodic h u)[i] =
+      ∑ i : Fin n, -(laplacian1D .periodic h φ)[i] / φ[i] * u[i] ^ 2 +
+        1 / h ^ 2 * ∑ i : Fin n, φ[i] * φ[i + 1] * (w (i + 1) - w i) ^ 2 := by
+  sorry
+
+theorem laplacian1D_periodic_form_ge {n : ℕ} (h : ℝ) (d φ u : ℝ^[n]) (c : ℝ)
+    (hφ : ∀ i : Fin n, 0 < φ[i]) :
+    let H : ℝ^[n] → Fin n → ℝ := fun v i => -(laplacian1D .periodic h v)[i] / 2 + d[i] * v[i]
+    (∀ i : Fin n, c ≤ H φ i / φ[i]) →
+      c * ∑ i : Fin n, u[i] ^ 2 ≤ ∑ i : Fin n, u[i] * H u i := by
+  sorry
+
+theorem laplacian1D_periodic_form_le {n : ℕ} (h : ℝ) (d φ : ℝ^[n]) (c : ℝ)
+    (hφ : ∀ i : Fin n, 0 < φ[i]) :
+    let H : ℝ^[n] → Fin n → ℝ := fun v i => -(laplacian1D .periodic h v)[i] / 2 + d[i] * v[i]
+    (∀ i : Fin n, H φ i / φ[i] ≤ c) →
+      ∑ i : Fin n, φ[i] * H φ i ≤ c * ∑ i : Fin n, φ[i] ^ 2 := by
+  sorry
+```
+
+In `SciLean/Quadrature/CompositeConvergence.lean`, namespace `SciLean.Quad`:
+
+```lean
+open Filter Topology in
+theorem tendsto_leftRiemannSum (f : ℝ → ℝ) (hf : Continuous f) (L : ℝ) :
+    Tendsto (fun n : ℕ => L / n * ∑ i : Fin n, f (i * L / n)) atTop
+      (𝓝 (∫ x in (0 : ℝ)..L, f x)) := by
+  sorry
+```
+
+**Details settled in this phase.**
+
+- The transform has no `3 ≤ n`: it holds for every `n ≥ 1` and every `h`, with `[NeZero n]` so
+  that `i + 1` makes sense on `Fin n`. The two consequences state the bound `c` on the local energy
+  `H φ i / φ[i]` (for `_ge` a lower bound, for `_le` an upper one) instead of `min`/`max`; `c` can
+  be taken as the least or greatest local energy. `_le` needs neither `u` nor `NeZero`.
+- The Riemann-sum statement is named `tendsto_leftRiemannSum` (after the rule) and is stated for
+  every `L`, with no rate.
+- No new FiniteDifferences topic file: `OperatorsSpec.lean` stays at 250 lines.
+- The human file carries "Not implemented yet." / "Not proved yet." lines in its docstrings.
+
+**For the owner.** The `Workflow-allowed-paths` header of the paused stiff plan
+(`ai/notes/scilean_reborn_stiff_plan.md`) does not list `SciLeanExamples/`, but its examples phase
+would edit `SciLeanExamples/UsageGeneral.lean`; add the path (and `SciLeanExamples.lean`) before
+resuming it.
+
 ## Phase 2: The program
 
 - `SciLeanExamples/Schrodinger/Internal/Impl/…`: `groundState` by inverse iteration. The matrix is
