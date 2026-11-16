@@ -409,7 +409,7 @@ theorem tendsto_leftRiemannSum (f : ℝ → ℝ) (hf : Continuous f) (L : ℝ) :
 would edit `SciLeanExamples/UsageGeneral.lean`; add the path (and `SciLeanExamples.lean`) before
 resuming it.
 
-## Phase 2: The program
+## Phase 2: The program [done]
 
 - `SciLeanExamples/Schrodinger/Internal/Impl/…`: `groundState` by inverse iteration. The matrix is
   `H = -laplacian1D .periodic h / 2 + diag (V xᵢ)`, `h = L / n`, as band data for
@@ -422,9 +422,18 @@ resuming it.
   `energyError = (max i, |r[i]|) / (min i, u[i])` with `r = H u - energy • u` is an Internal
   definition of a state, not a field of the result.
 - `GroundState.expect`: `h * ∑ i, f xᵢ * state[i] ^ 2`.
-- `…/Internal/Spec/…`, at `ℝ`, for `0 < L`, every `n ≥ 3` and `iterations` (no hypothesis on `V`):
-  the entries of `state` are positive; `h * ∑ i, state[i] ^ 2 = 1`; `energy` is the expression
-  above; `GroundState.expect_eq`. Positivity: the constant vector is positive,
+- `…/Internal/Spec/GroundState.lean` (namespace `SciLean.Spec.Examples.Schrodinger`, imports only the
+  Impl module, no `sorry`), at `ℝ`, for `0 < L`, every `n ≥ 3` and `iterations` (no hypothesis on
+  `V`; `0 < L` is needed, since for `L ≤ 0` the normalization divides by `√` of a nonpositive number):
+  the entries of `state` are positive (`iterate_pos`); `h * ∑ i, state[i] ^ 2 = 1`
+  (`iterate_normalized`); `energy` is the expression above (`energy_eq`); `expect_eq`. They rest on
+  the loop invariant `Good` (`loop_good`, `iterate_good`) and on `solve_pos` (a `some y` from
+  `solveCyclicTridiagonal` with `u > 0` gives `y > 0`; via `solveCyclicTridiagonal_spec_real`, not
+  through the `sorry` lemmas of `OperatorsSpec`). The forms for `groundState` and
+  `GroundState.expect` (`groundState_state_pos`, `groundState_normalized`, `groundState_energy_eq`,
+  `GroundState.expect_eq`) are one-line corollaries in `Internal/Spec/Result.lean`. There is no
+  Spec lemma for `energyError` (the formula and its max/min lemmas were dropped as unused): Phase 5
+  item 2 and Phase 6 item 6 prove what they need of it. Positivity: the constant vector is positive,
   and `(H - σ) y = u` with `u > 0` gives `y > 0` (look at the node where `y` is least; Phase 3 item
   5 may be used here by moving it forward).
 - Tests (`SciLeanTests`, run by `scileantests`), at `Float`:
@@ -435,6 +444,11 @@ resuming it.
   - Demo potential: `expect (dV lam)` against a centred difference of the computed energy in `lam`;
     observed order 2 of both under refinement; the energy after 100 and after 150 iterations agree
     (converged); entries positive.
+- Done: the tests are in `SciLeanTests/Schrodinger.lean` (`SciLeanTests.Schrodinger.run`), `n = 16`,
+  `32`, `64`, `128`, `L = 1`, default 100 iterations; the SciPy values (Mathieu at `lam = 1, 4`, and
+  the demo-potential energy and `dE/dlam` at `lam = 1`, from a Fourier–Galerkin eigenproblem) are in
+  `SciLeanTests/reference/plan_values.py`. The error bound is `K h²` (`K = 0.1` and `1.5` for
+  Mathieu, `0.5` for the demo potential) and the observed order is `2`.
 - Benchmark of rule 9 (`SciLeanTests/Bench.lean` problem `examples.schrodinger`, SciPy runner
   `schrodinger_demo` with `solve_banded`, Sherman–Morrison for the periodic corners). Measured:
   `n = 10⁵`, 100 iterations, `Float`, demo potential, 5 timed calls after a warm-up, two runs of
@@ -442,8 +456,16 @@ resuming it.
   SciPy median `0.64 s` / `1.17 s` (min `0.63 s` / `0.88 s`). The ratio SciLean / SciPy is `0.5`–`1.2`
   (medians) and `0.7`–`1.0` (minima): within the `3×` target. Both energies differ from the
   continuum `-0.030692439159253963` by `1.57e-11` (the discretization error `h²`).
+  The problem file is `SciLeanTests/bench/problems/examples.schrodinger.json` (tolerance `1e-9`).
 - Complete the docstrings of the program section of the human file in the style of `CLAUDE.md`
   without changing the declarations; run the module example before committing it.
+- Done: the docstrings of the program section are complete; the examples print `-0.048670`
+  (module doc), `-0.025322` (`groundState`, exact `-0.025302`) and `-0.050588` (`expect`).
+  Degenerate input: `n = 0` gives an empty state and a `NaN` energy, and a failed solve keeps the
+  last iterate.
+- Impl: `loop` is structurally recursive on a `fuel` counter (parameters before the colon);
+  `energyErrorAt` and `energyError` are the Internal residual bound. The new `GAP(N8)` sites are
+  listed in `design.md` §12.
 
 ## Phase 3: Discrete facts in the library
 
