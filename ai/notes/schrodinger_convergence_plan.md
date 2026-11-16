@@ -576,7 +576,7 @@ Proofs under `FiniteDifferences/Internal/` and `Quadrature/Internal/`.
   for Phase 6: either the human file imports the proof chain and does a short conversion, or its
   definitions become `abbrev`s of the Theory ones. A step does not change the contract on its own.
 
-## Phase 5: Convergence of the discretization
+## Phase 5: Convergence of the discretization [done]
 
 `ρ` is the positive ground state of Phase 4, `φ` its samples on the grid, `c₀ = min ρ > 0`,
 `τ = h² * M / 24` with `M` a bound of `ρ⁗` (`laplacian1D_consistent_periodic`), so that
@@ -651,7 +651,10 @@ Internal definition, not a field of `s`) appears only in (b).
   Impl `energy`, `expect` and `iterate`, so the conversion to the human definitions remains for
   Phase 6 (see the Phase 4 record). The only `sorry` these statements reach is the Phase 4
   `Proof: hard` `IsGroundState.ofReal_ne_zero`, through `IsGroundState.exists_pos` (checked with
-  `#print axioms`).
+  `#print axioms`); `exists_delta_abs_sub_samples_lt` and the fixed-grid lemmas take `ρ` as a
+  hypothesis and add no `sorry`. All six files are imported by `SciLeanExamples.lean`, and none
+  imports the human file. For Phase 6, the discrete energy `R` of item 3 is `energy u` of the Impl,
+  and a bound `energy u - E < δ` is obtained for `φₕ` from `le_groundEnergy_add` (`E₀ ≤ E + τ / c₀`).
 
 ## Phase 6: Convergence of the iteration
 
