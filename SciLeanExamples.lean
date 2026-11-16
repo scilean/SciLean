@@ -12,6 +12,7 @@ public import SciLeanExamples.Schrodinger.Internal.Theory.GroundStateEquation
 public import SciLeanExamples.Schrodinger.Internal.Theory.PositiveGroundState
 public import SciLeanExamples.Schrodinger.Internal.Theory.HellmannFeynman
 public import SciLeanExamples.Schrodinger.Internal.Theory.Bounds
+public import SciLeanExamples.Schrodinger.Internal.Spec.Discretization
 
 /-!
 # SciLean examples
