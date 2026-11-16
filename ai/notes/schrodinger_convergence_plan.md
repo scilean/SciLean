@@ -501,12 +501,12 @@ Proofs under `FiniteDifferences/Internal/` and `Quadrature/Internal/`.
   still fails only on long proofs in `LinearAlgebra/DirectSpec.lean` and `EigenSpec.lean`, which
   this phase did not touch.
 
-## Phase 4: The continuum facts
+## Phase 4: The continuum facts [done]
 
 `SciLeanExamples/Schrodinger/Internal/Theory/…`, Mathlib only (no NumLean).
 
 1. **Real and complex.** For a `C²` periodic `u : ℝ → ℂ`, energy and squared norm are the sums of
-   those of the real and imaginary parts.
+   those of the real and imaginary parts (proved under `C¹`, which is weaker).
 2. **A ground state solves the equation.** If `IsGroundState V L ψ`, then
    `-ψ''/2 + V ψ = E ψ` with `E = groundEnergy V L` (first variation with `C²` periodic
    perturbations, integration by parts over the period, fundamental lemma). With `V` of class `C²`
@@ -518,8 +518,12 @@ Proofs under `FiniteDifferences/Internal/` and `Quadrature/Internal/`.
    norm and a corner at `x₀`; replacing the corner on `[x₀ - ε, x₀ + ε]` by a `C²` blend lowers the
    kinetic term by an amount of order `ε` and changes the other terms by order `ε³`, which
    contradicts minimality (the other corners are treated the same way, so the trial function is
-   `C²`). Two positive solutions with the same `E` are proportional (their Wronskian is constant
-   and both are periodic; or the continuum form of rule 8). Result: `ψ = c • ρ` with `‖c‖ = 1`,
+   `C²`). Proportionality of positive solutions is not needed and not proved: `ψ` is multiplied by
+   a unit `c` so that `c * ψ 0` is purely imaginary; the real part of `c • ψ` is zero or a positive
+   multiple of a real ground state, and the latter is excluded because it vanishes at `0` while a
+   real ground state has no zero; so `c • ψ` is purely imaginary, its imaginary part is a real
+   ground state of constant sign, and a further rotation by `±I` makes it positive. Result:
+   `ψ = c • ρ` with `‖c‖ = 1`,
    `ρ : ℝ → ℝ` positive, `C⁴`, periodic, normalized, a solution with `E = groundEnergy V L`, and
    `‖ψ x‖ = ρ x`.
 4. **Hellmann–Feynman** (`deriv_groundEnergy`). For a ground state `ψ` at `lam`:
@@ -567,7 +571,10 @@ Proofs under `FiniteDifferences/Internal/` and `Quadrature/Internal/`.
   copies of the human file's, with identical bodies and fields, because the chain cannot import the
   human file. Connecting them to the human definitions (the human file's imports, and the conversion
   of `IsGroundState` and `groundEnergy` in the two delegated proofs) is left to Phase 6 and touches
-  the contract.
+  the contract. The two `IsState` structures are distinct types, so the two `groundEnergy` infima
+  are equal only propositionally, and the hypotheses need a conversion. This is an owner decision
+  for Phase 6: either the human file imports the proof chain and does a short conversion, or its
+  definitions become `abbrev`s of the Theory ones. A step does not change the contract on its own.
 
 ## Phase 5: Convergence of the discretization
 
