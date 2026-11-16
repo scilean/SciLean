@@ -48,7 +48,7 @@ what fits; never base work on that branch. Its `laplacian1D_periodic_limit` is n
 5. **Consistency plus stability.** Consistency is the Taylor bound of the second difference on the
    samples of the ground state. Stability is the discrete ground-state transform (rule 8). The
    theorems about the discretization use the solver only through the facts of Phase 2 about the
-   fields of the result (positive, normalized, what `energy` and `energyError` are); the
+   fields of the result (positive, normalized, what `energy` is); the
    statements about the iteration are separate (Phase 6), and the public energy and derivative
    theorems combine both through the uniform iteration bound (Phase 6 item 5).
 6. **Hypotheses on the potential:** `ContDiff ℝ 2 ↿V`, periodicity, and `HasDerivAt` linking `dV`
@@ -81,15 +81,22 @@ what fits; never base work on that branch. Its `laplacian1D_periodic_limit` is n
 ## The human-level file (contract)
 
 `SciLeanExamples/Schrodinger.lean`, a module in the style of the library's public files, with
-`sorry` bodies (written in Phase 1; it typechecks). The guarantee section is the owner's decision of
-2026-11-16 13:34: Mathlib style (big-O and `Tendsto` along a sequence of runs), stated in the grid
-size and the number of iterations only, with no `energyError` on the right and no `tol`. The file
-as it stands, verbatim:
+`sorry` theorems (written in Phase 1; it typechecks; the two program bodies are filled in Phase 2).
+The guarantee section is the owner's decision of 2026-11-16 13:34: Mathlib style (big-O and
+`Tendsto` along a sequence of runs), stated in the grid size and the number of iterations only. The
+owner's decision of 2026-11-16 14:55 made the contract smaller: `GroundState` has exactly the fields
+`energy` and `state`, `groundState` has no `tol` and always runs exactly `iterations` steps (no
+early stopping), and the theorem `groundState_energyError_isBigO` is gone, so the guarantee section
+is exactly `groundState_energy_isBigO` and `groundState_expect_tendsto`. The residual bound
+`(max i, |r[i]|) / (min i, u[i])` is an Internal definition (`energyError` in
+`Internal/Impl/GroundState.lean`), computed from a state and not stored in the result. The file as
+it stands, verbatim:
 
 ````lean
 module
 
 public import SciLean
+public import SciLeanExamples.Schrodinger.Internal.Impl.GroundState
 
 /-!
 # Example: how the ground-state energy of a crystal responds to its potential
@@ -105,9 +112,8 @@ def dV (lam x : Float) : Float := cos (2 * π * x)
 #eval (groundState (V 1) 1 1000).expect (dV 1) 1
 ```
 
-The three theorems at the end say that this number converges to the derivative of the ground-state
-energy. On a fixed grid the reported `energyError` decays geometrically with the number of
-iterations. The energy error is of the order of the squared grid spacing plus a term that decays
+The two theorems at the end say that this number converges to the derivative of the ground-state
+energy. The energy error is of the order of the squared grid spacing plus a term that decays
 geometrically with the number of iterations, with the same rate on every grid. The printed number
 converges to the derivative as the grid is refined and the iterations grow.
 -/
@@ -154,21 +160,16 @@ structure GroundState (R : Type) {Rs : Type} [RealModelOps R Rs] (n : ℕ) where
   /-- The wavefunction at the nodes. It is real and positive: a ground state is determined up to a
   phase. -/
   state : R^[n]
-  /-- A bound, computed from `state`, for how far `energy` is above the lowest energy of the
-  discrete problem. -/
-  energyError : R
 
-/-- Computes the ground state of $-ψ''/2 + V ψ$ with period `L` on `n` nodes, by at most
-`iterations` steps of inverse iteration. Stops early once `energyError` is at most `tol`.
+/-- Computes the ground state of $-ψ''/2 + V ψ$ with period `L` on `n` nodes, by exactly
+`iterations` steps of inverse iteration. -/
+def groundState (V : R → R) (L : R) (n : ℕ) (iterations : ℕ := 100) : GroundState R n :=
+  let u := Impl.Examples.Schrodinger.iterate V L n iterations
+  { energy := Impl.Examples.Schrodinger.energy V L u, state := u }
 
-Not implemented yet. -/
-def groundState (V : R → R) (L : R) (n : ℕ) (iterations : ℕ := 100) (tol : R := 0) :
-    GroundState R n := sorry
-
-/-- The expectation value $⟨ψ| f |ψ⟩$ of a function of the position.
-
-Not implemented yet. -/
-def GroundState.expect {n : ℕ} (s : GroundState R n) (f : R → R) (L : R) : R := sorry
+/-- The expectation value $⟨ψ| f |ψ⟩$ of a function of the position. -/
+def GroundState.expect {n : ℕ} (s : GroundState R n) (f : R → R) (L : R) : R :=
+  Impl.Examples.Schrodinger.expect s.state f L
 
 end
 
@@ -177,14 +178,6 @@ end
 open Asymptotics
 
 variable (V dV : ℝ → ℝ → ℝ) (L lam : ℝ)
-
-/-- The iteration converges geometrically: on a fixed grid, the error bound decays like `q ^ k`
-with the number of iterations `k`, for some `q < 1`.
-
-Not proved yet. -/
-theorem groundState_energyError_isBigO (hL : 0 < L) (n : ℕ) (hn : 3 ≤ n) :
-    ∃ q ∈ Set.Ico (0 : ℝ) 1,
-      (fun k => (groundState (V lam) L n k).energyError) =O[atTop] fun k => q ^ k := sorry
 
 -- A sequence of runs: run `j` uses `n j` nodes and `k j` iterations.
 variable (n k : ℕ → ℕ)
@@ -221,23 +214,22 @@ end SciLean.Examples.Schrodinger
 
 Notes on the contract:
 
-- `groundState_energyError_isBigO` is about the iteration alone, on one fixed grid: no hypothesis on
-  `V`. It follows from the internal statement (a) below.
-- In the two other theorems the solver appears only through its result along a sequence of runs
-  (`n j` nodes, `k j` iterations, `tol` the default `0`). `q < 1` in the energy theorem is the same
-  on every grid (it is the square of the rate of Phase 6 item 5). Neither theorem has `energyError`
-  in its statement; `energyError` stays a field of the result and the stopping test.
+- In the two theorems the solver appears only through its result along a sequence of runs
+  (`n j` nodes, `k j` iterations; the run is exactly `k j` steps). `q < 1` in the energy theorem is
+  the same on every grid (it is the square of the rate of Phase 6 item 5). Neither theorem has the
+  residual bound `energyError` in its statement. The fixed-grid statement (the energy converges
+  geometrically in the iterations on one grid) is implied by the `q ^ k j` term of
+  `groundState_energy_isBigO`.
 - Only large `n` matters: `n j → ∞`, so `3 ≤ n j` eventually (every node has two distinct
   neighbours), and `=O[atTop]` absorbs the first runs.
-- With `tol = 0` the loop stops early only when `energyError ≤ 0`, and then the energy equals the
-  lowest discrete energy (`energyError` is above `energy - E₀`, Phase 5 item 2). The bounds below
-  hold for the energy after the steps actually taken: either `k` steps, or an exact result.
 - **Internal statements** (in `Internal/Spec/` or `Internal/Theory/`; the public ones follow from
   them and say less):
   - (a) fixed grid, `n ≥ 3`, any values `V xᵢ`:
-    `∃ C q, 0 ≤ q ∧ q < 1 ∧ ∀ k, energyError ≤ C * q ^ k` (Phase 6 item 6);
-  - (b) `∃ C, ∀ n k tol, 3 ≤ n → |energy - groundEnergy| ≤ C * (L / n) ^ 2 + energyError`
-    (Phase 5 item 2, `C = M / (24 * c₀)`);
+    `∃ C q, 0 ≤ q ∧ q < 1 ∧ ∀ k, energyError (iterate k) ≤ C * q ^ k` (Phase 6 item 6), with
+    `energyError` the Internal residual bound of the returned state;
+  - (b) `∃ C, ∀ n k, 3 ≤ n → |energy - groundEnergy| ≤ C * (L / n) ^ 2 + energyError`
+    (Phase 5 item 2, `C = M / (24 * c₀)`); only as far as Phases 5 and 6 use (a) and (b), so a
+    version of the Internal residual lemmas may be dropped if the proofs do not need it;
   - (c) the uniform bound: `∃ q < 1, C', n₀, ∀ n ≥ n₀, ∀ k, energy - E₀ ≤ C' * q ^ (2 * k - 1)`,
     with `E₀` the lowest discrete energy (Phase 6 item 5).
 - State convergence (the computed state is uniformly close to `‖ψ x‖` at the nodes) is proved
@@ -365,15 +357,15 @@ resuming it.
   `solveCyclicTridiagonal`; the shift is `σ = (min i, V xᵢ) - 1`, fixed, so that `H - σ` is
   symmetric, strictly diagonally dominant and at least the identity; start from the constant
   vector; each step solves `(H - σ) y = u` and normalizes to `h * ∑ i, u[i] ^ 2 = 1`; if the solve
-  returns `none`, the previous iterate is kept. Returned: `state = u`,
-  `energy = h * ∑ i, u[i] * (H u)[i]`, and
-  `energyError = (max i, |r[i]|) / (min i, u[i])` with `r = H u - energy • u`, all **recomputed
-  from the returned state**. The loop runs at most `iterations` steps and stops once
-  `energyError ≤ tol`.
+  returns `none`, the previous iterate is kept. Returned: `state = u` and
+  `energy = h * ∑ i, u[i] * (H u)[i]`, **recomputed from the returned state**. The loop runs exactly
+  `iterations` steps (no early stopping). The residual bound
+  `energyError = (max i, |r[i]|) / (min i, u[i])` with `r = H u - energy • u` is an Internal
+  definition of a state, not a field of the result.
 - `GroundState.expect`: `h * ∑ i, f xᵢ * state[i] ^ 2`.
-- `…/Internal/Spec/…`, at `ℝ`, for every `n ≥ 3`, `iterations`, `tol` (no hypothesis on `V`):
-  the entries of `state` are positive; `h * ∑ i, state[i] ^ 2 = 1`; `energy` and `energyError`
-  are the expressions above; `GroundState.expect_eq`. Positivity: the constant vector is positive,
+- `…/Internal/Spec/…`, at `ℝ`, for `0 < L`, every `n ≥ 3` and `iterations` (no hypothesis on `V`):
+  the entries of `state` are positive; `h * ∑ i, state[i] ^ 2 = 1`; `energy` is the expression
+  above; `GroundState.expect_eq`. Positivity: the constant vector is positive,
   and `(H - σ) y = u` with `u > 0` gives `y > 0` (look at the node where `y` is least; Phase 3 item
   5 may be used here by moving it forward).
 - Tests (`SciLeanTests`, run by `scileantests`), at `Float`:
@@ -382,9 +374,15 @@ resuming it.
     (`scipy.special.mathieu_a(0, q)`; add the values to the SciPy reference script). Agreement to
     the discretization error, observed order 2 under refinement.
   - Demo potential: `expect (dV lam)` against a centred difference of the computed energy in `lam`;
-    observed order 2 of both under refinement; `energyError` small after 100 iterations; entries
-    positive.
-- Benchmark of rule 9.
+    observed order 2 of both under refinement; the energy after 100 and after 150 iterations agree
+    (converged); entries positive.
+- Benchmark of rule 9 (`SciLeanTests/Bench.lean` problem `examples.schrodinger`, SciPy runner
+  `schrodinger_demo` with `solve_banded`, Sherman–Morrison for the periodic corners). Measured:
+  `n = 10⁵`, 100 iterations, `Float`, demo potential, 5 timed calls after a warm-up, two runs of
+  both runners on the same machine: SciLean median `0.78 s` / `0.61 s` (min `0.61 s` / `0.58 s`),
+  SciPy median `0.64 s` / `1.17 s` (min `0.63 s` / `0.88 s`). The ratio SciLean / SciPy is `0.5`–`1.2`
+  (medians) and `0.7`–`1.0` (minima): within the `3×` target. Both energies differ from the
+  continuum `-0.030692439159253963` by `1.57e-11` (the discretization error `h²`).
 - Complete the docstrings of the program section of the human file in the style of `CLAUDE.md`
   without changing the declarations; run the module example before committing it.
 
@@ -438,14 +436,15 @@ Proofs under `FiniteDifferences/Internal/` and `Quadrature/Internal/`.
 `|(H φ)[i] / φ[i] - E| ≤ τ / c₀` at every node (`E = groundEnergy`). `⟨u, v⟩ = h * ∑ i, u[i] * v[i]`.
 `s` is a result of `groundState`, `u = s.state`. The statements are in terms of the discrete energy
 `R = ⟨u, H u⟩` of a normalized positive grid function, so that Phase 6 can use them for the
-iterate, for the lowest eigenvector and for `s` alike. `energyError` appears only in (b).
+iterate, for the lowest eigenvector and for `s` alike. The residual bound `energyError` of `u` (the
+Internal definition, not a field of `s`) appears only in (b).
 
 1. Every normalized `u` has `⟨u, H u⟩ ≥ E - τ / c₀` (rule 8, first consequence, with the local
    energies of `φ`). So `E - τ / c₀ ≤ E₀ ≤ s.energy`, with `E₀` the lowest discrete energy.
 2. `E₀ ≤ E + τ / c₀` (second consequence with `φ`, normalized, and minimality of `E₀`), and
-   `s.energy - s.energyError` is at most `E₀` (first consequence with `u` in the place of `φ`:
-   `(H u)[i] / u[i] ≥ s.energy - s.energyError`). Together with 1 this is the internal statement
-   (b): `|s.energy - E| ≤ C * (L / n) ^ 2 + s.energyError` with `C = M / (24 * c₀)`.
+   `s.energy - energyError u` is at most `E₀` (first consequence with `u` in the place of `φ`:
+   `(H u)[i] / u[i] ≥ s.energy - energyError u`). Together with 1 this is the internal statement
+   (b): `|s.energy - E| ≤ C * (L / n) ^ 2 + energyError u` with `C = M / (24 * c₀)`.
 3. State convergence, in terms of `R`. By the transform with `φ` and 1, for a normalized positive
    `u` with `R = ⟨u, H u⟩`:
    `(1 / (2 * h)) * ∑ i, φ[i] * φ[i+1] * (w (i+1) - w i) ^ 2 ≤ R - E + τ / c₀`, `w = u / φ`.
@@ -455,7 +454,7 @@ iterate, for the lowest eigenvector and for `s` alike. `energyError` appears onl
    for every `ε > 0` there is `δ > 0` such that `L / n < δ` and `R - E < δ` imply
    `∀ i, |u[i] - ρ (x i)| < ε`. This is the only way the iteration enters the derivative theorem:
    through `R - E`, never through `energyError` or a maximum norm of the iterate.
-4. The derivative, internal statement (d): `∀ ε > 0, ∃ δ > 0, ∀ n k tol, 3 ≤ n → L / n < δ →
+4. The derivative, internal statement (d): `∀ ε > 0, ∃ δ > 0, ∀ n k, 3 ≤ n → L / n < δ →
    s.energy - E < δ → |s.expect (dV lam) L - deriv (fun lam => groundEnergy (V lam) L) lam| < ε`.
    By 3, the Riemann sum for `dV lam * ρ ^ 2` and `deriv_groundEnergy`.
 
@@ -463,7 +462,7 @@ iterate, for the lowest eigenvector and for `s` alike. `energyError` appears onl
 
 `H`, `σ = (min i, V xᵢ) - 1`, `a = E₀ - σ`, `E₀` the lowest discrete energy, `φₕ` the positive
 normalized discrete ground state, `⟨u, v⟩ = h * ∑ i, u[i] * v[i]`; `E`, `τ`, `c₀`, `ρ`, `φ` as in
-Phase 5. At the end of the phase the three public theorems of the contract are proved from the
+Phase 5. At the end of the phase the two public theorems of the contract are proved from the
 internal statements.
 
 1. A unit vector of least discrete energy exists (finite dimension). Replacing its entries by
@@ -495,21 +494,20 @@ internal statements.
    `a₀ = ⟨start, φₕ⟩ ≥ sqrt L * min φₕ ≥ sqrt L * c₀ / 2`. `a` is bounded uniformly in `n`:
    `1 ≤ a ≤ E + τ / c₀ - min V + 1` (`E₀ ≥ min i, V xᵢ` since the kinetic term is nonnegative;
    `min i, V xᵢ ≥ min V`). So `q < 1` and the constant `C' = a / a₀ ^ 2` are uniform for large `n`.
-   With `tol = 0` an early stop means `energyError ≤ 0`, hence `R = E₀` (Phase 5 item 2).
 6. The fixed grid, internal statement (a), for `n ≥ 3` and any values `V xᵢ`: by 1 the gap of this
    grid is positive; the iterate converges to `φₕ` at the geometric rate `q = a / (a + gap)` per
    step (item 2: `tan` of the angle contracts by `μ₁ / μ₀`), so the residual `max i, |r[i]|` is at
    most `C q ^ k` and the least entry of the iterate tends to `min φₕ > 0`; hence
-   `energyError ≤ C' * q ^ k`.
+   `energyError ≤ C' * q ^ k`. (a) is used only if Phase 5 item 2 (b) is; it is no longer a public
+   theorem.
 7. The public theorems.
-   - `groundState_energyError_isBigO`: (a), as `=O[atTop]`.
    - `groundState_energy_isBigO`: for large `n`, Phase 5 items 1–2 and (c) give
      `E - τ / c₀ ≤ E₀ ≤ R ≤ E₀ + C' * q ^ (2 * k - 1) ≤ E + τ / c₀ + C' * q ^ (2 * k - 1)`, so
      `|R - E| ≤ h ^ 2 * M / 24 / c₀ + C'' * (q ^ 2) ^ k`; the public `q` is `q ^ 2`, and `=O[atTop]`
      absorbs the runs with small `n j`.
    - `groundState_expect_tendsto`: with `n j → ∞` and `k j → ∞` the bound of the previous item
      gives `R - E → 0`; Phase 5 item 4 (d) then gives the limit.
-   - When the three theorems are proved, drop "Not proved yet." from their docstrings (the
+   - When the two theorems are proved, drop "Not proved yet." from their docstrings (the
      declarations stay as they are).
 
 ## Final report (end of Phase 6, in this note)

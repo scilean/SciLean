@@ -5,12 +5,11 @@ public import SciLeanExamples.Schrodinger
 /-!
 # Schrödinger example: what `groundState` returns at `ℝ`
 
-For `0 < L` and every `n ≥ 3`, number of iterations and tolerance, with no hypothesis on `V`:
-the entries of the state are positive (`groundState_state_pos`), the state is normalized to
-`h * ∑ i, u[i] ^ 2 = 1` (`groundState_normalized`), and `energy` and `energyError` are the
-expressions of the discrete problem evaluated on the returned state
-(`groundState_energy_eq`, `groundState_energyError_eq`). `GroundState.expect_eq` is the formula of
-the expectation value.
+For `0 < L` and every `n ≥ 3` and number of iterations, with no hypothesis on `V`: the entries of
+the state are positive (`groundState_state_pos`), the state is normalized to
+`h * ∑ i, u[i] ^ 2 = 1` (`groundState_normalized`), and `energy` is the energy of the discrete
+problem evaluated on the returned state (`groundState_energy_eq`). `GroundState.expect_eq` is the
+formula of the expectation value.
 
 Positivity is a loop invariant. The constant vector is positive. A solution of
 `(H - σ) y = u` with `u > 0` is positive: at the node where `y` is least, the off-diagonal terms
@@ -54,7 +53,7 @@ theorem applyH_getElem (Vx : ℝ^[n]) (h : ℝ) (u : ℝ^[n]) (i : Fin n) :
 
 end Entries
 
-/-! ### Maximum and minimum entries -/
+/-! ### The minimum entry -/
 
 section MaxMin
 
@@ -65,44 +64,11 @@ theorem le_maxEntry (x : ℝ^[n]) (i : Fin n) : x[i] ≤ maxEntry x := by
   | zero => exact i.elim0
   | succ m => exact Tensor.toReal_le_toReal_maxEntry x (fun _ => SciLean.Spec.LinearAlgebra.isFinite_real _) i
 
-theorem exists_maxEntry_eq (x : ℝ^[n]) (hn : 0 < n) : ∃ i : Fin n, maxEntry x = x[i] := by
-  cases n with
-  | zero => omega
-  | succ m => exact Tensor.exists_toReal_maxEntry_eq x (fun _ => SciLean.Spec.LinearAlgebra.isFinite_real _)
-
 theorem minEntry_le (x : ℝ^[n]) (i : Fin n) : minEntry x ≤ x[i] := by
   have := le_maxEntry (Tensor.ofFn fun j : Fin n => - x[j] : ℝ^[n]) i
   rw [Tensor.getElem_ofFn] at this
   unfold minEntry
   linarith
-
-theorem exists_minEntry_eq (x : ℝ^[n]) (hn : 0 < n) : ∃ i : Fin n, minEntry x = x[i] := by
-  obtain ⟨i, hi⟩ := exists_maxEntry_eq (Tensor.ofFn fun j : Fin n => - x[j] : ℝ^[n]) hn
-  refine ⟨i, ?_⟩
-  rw [Tensor.getElem_ofFn] at hi
-  unfold minEntry
-  rw [hi]
-  ring
-
-theorem maxAbsEntry_eq_iSup (x : ℝ^[n]) (hn : 0 < n) : maxAbsEntry x = ⨆ i : Fin n, |x[i]| := by
-  have : Nonempty (Fin n) := ⟨⟨0, hn⟩⟩
-  have hge : ∀ i : Fin n, |x[i]| ≤ maxAbsEntry x := fun i => by
-    have := le_maxEntry (Tensor.ofFn fun j : Fin n => ROps.abs x[j] : ℝ^[n]) i
-    rw [Tensor.getElem_ofFn] at this
-    exact this
-  obtain ⟨i, hi⟩ := exists_maxEntry_eq (Tensor.ofFn fun j : Fin n => ROps.abs x[j] : ℝ^[n]) hn
-  rw [Tensor.getElem_ofFn] at hi
-  refine le_antisymm ?_ (ciSup_le hge)
-  have : maxAbsEntry x = |x[i]| := hi
-  rw [this]
-  exact le_ciSup (f := fun i : Fin n => |x[i]|) (Set.finite_range _).bddAbove i
-
-theorem minEntry_eq_iInf (x : ℝ^[n]) (hn : 0 < n) : minEntry x = ⨅ i : Fin n, x[i] := by
-  have : Nonempty (Fin n) := ⟨⟨0, hn⟩⟩
-  obtain ⟨i, hi⟩ := exists_minEntry_eq x hn
-  refine le_antisymm (le_ciInf fun j => minEntry_le x j) ?_
-  rw [hi]
-  exact ciInf_le (f := fun i : Fin n => x[i]) (Set.finite_range _).bddBelow i
 
 end MaxMin
 
@@ -220,27 +186,25 @@ theorem normalize_good (h : ℝ) (hh : 0 < h) (hn : 0 < n) (y : ℝ^[n]) (hy : �
   field_simp
 
 /-- The loop keeps good states, given the sign conditions on the bands. -/
-theorem loop_good (Vx : ℝ^[n]) (h tol : ℝ) (b : ℝ^[n] × ℝ^[n] × ℝ^[n]) (hh : 0 < h) (hn : 0 < n)
+theorem loop_good (h : ℝ) (b : ℝ^[n] × ℝ^[n] × ℝ^[n]) (hh : 0 < h) (hn : 0 < n)
     (hl : ∀ i : Fin n, b.1[i] ≤ 0) (hu : ∀ i : Fin n, b.2.2[i] ≤ 0) (hd : ∀ i : Fin n, 0 < b.2.1[i] + b.1[i] + b.2.2[i])
-    (fuel : ℕ) (u : ℝ^[n]) (hg : Good h u) : Good h (loop Vx h tol b fuel u) := by
+    (fuel : ℕ) (u : ℝ^[n]) (hg : Good h u) : Good h (loop h b fuel u) := by
   induction fuel generalizing u with
   | zero => exact hg
   | succ fuel ih =>
     unfold loop
-    split_ifs with he
-    · exact hg
-    · cases hs : LinearAlgebra.solveCyclicTridiagonal b.1 b.2.1 b.2.2 u with
-      | none => exact hg
-      | some y =>
-        exact ih _ (normalize_good h hh hn y
-          (solve_pos b.1 b.2.1 b.2.2 u y hn hl hu hd hg.1 hs))
+    cases hs : LinearAlgebra.solveCyclicTridiagonal b.1 b.2.1 b.2.2 u with
+    | none => exact hg
+    | some y =>
+      exact ih _ (normalize_good h hh hn y
+        (solve_pos b.1 b.2.1 b.2.2 u y hn hl hu hd hg.1 hs))
 
 /-- The state of `iterate` is good. -/
-theorem iterate_good (V : ℝ → ℝ) (L : ℝ) (hL : 0 < L) (hn : 0 < n) (iterations : ℕ) (tol : ℝ) :
-    Good (L / (n : ℝ)) (iterate V L n iterations tol) := by
+theorem iterate_good (V : ℝ → ℝ) (L : ℝ) (hL : 0 < L) (hn : 0 < n) (iterations : ℕ) :
+    Good (L / (n : ℝ)) (iterate V L n iterations) := by
   have hh : 0 < L / (n : ℝ) := div_pos hL (by exact_mod_cast hn)
   unfold iterate
-  refine loop_good _ _ _ _ hh hn ?_ ?_ ?_ _ _ ?_
+  refine loop_good _ _ hh hn ?_ ?_ ?_ _ _ ?_
   · intro i
     rw [(bands_entries _ _ _ i).1]
     exact neg_nonpos.2 (by positivity)
@@ -265,7 +229,7 @@ end Invariant
 
 section Guarantees
 
-variable (V : ℝ → ℝ) (L : ℝ) (n : ℕ) (iterations : ℕ) (tol : ℝ)
+variable (V : ℝ → ℝ) (L : ℝ) (n : ℕ) (iterations : ℕ)
 
 /-- The energy of `u` is `h * ∑ i, u[i] * (H u)[i]`. -/
 theorem energy_eq (u : ℝ^[n]) :
@@ -278,57 +242,28 @@ theorem energy_eq (u : ℝ^[n]) :
   refine Finset.sum_congr rfl fun i _ => ?_
   rw [applyH_getElem, nodeValues_getElem]
 
-/-- The error bound of `u` is `(max i, |r[i]|) / (min i, u[i])`, `r = H u - energy • u`. -/
-theorem energyError_eq (hn : 0 < n) (u : ℝ^[n]) :
-    energyError V L u =
-      (⨆ i : Fin n, |(-(FinDiff.laplacian1D .periodic (L / (n : ℝ)) u)[i] / 2 +
-            V ((i.1 : ℝ) * L / (n : ℝ)) * u[i]) - energy V L u * u[i]|) /
-        ⨅ i : Fin n, u[i] := by
-  unfold energyError energyErrorAt
-  simp only []
-  rw [maxAbsEntry_eq_iSup _ hn, minEntry_eq_iInf _ hn]
-  congr 2
-  funext i
-  congr 1
-  rw [Tensor.getElem_sub, smul_getElem, applyH_getElem, nodeValues_getElem]
-  rfl
-
 /-- The entries of the computed state are positive. -/
 theorem groundState_state_pos (hL : 0 < L) (hn : 3 ≤ n) (i : Fin n) :
-    0 < (Examples.Schrodinger.groundState V L n iterations tol).state[i] :=
-  (iterate_good V L hL (by omega) iterations tol).1 i
+    0 < (Examples.Schrodinger.groundState V L n iterations).state[i] :=
+  (iterate_good V L hL (by omega) iterations).1 i
 
 /-- The computed state is normalized: `h * ∑ i, u[i] ^ 2 = 1` with `h = L / n`. -/
 theorem groundState_normalized (hL : 0 < L) (hn : 3 ≤ n) :
-    L / (n : ℝ) * ∑ i : Fin n, (Examples.Schrodinger.groundState V L n iterations tol).state[i] ^ 2
+    L / (n : ℝ) * ∑ i : Fin n, (Examples.Schrodinger.groundState V L n iterations).state[i] ^ 2
       = 1 :=
-  (iterate_good V L hL (by omega) iterations tol).2
+  (iterate_good V L hL (by omega) iterations).2
 
 /-- The reported energy is `h * ∑ i, u[i] * (H u)[i]` for the returned state `u`, where
 `H = -laplacian1D .periodic h / 2 + diag (V xᵢ)`. -/
 theorem groundState_energy_eq :
-    (Examples.Schrodinger.groundState V L n iterations tol).energy =
+    (Examples.Schrodinger.groundState V L n iterations).energy =
       L / (n : ℝ) * ∑ i : Fin n,
-        (Examples.Schrodinger.groundState V L n iterations tol).state[i] *
+        (Examples.Schrodinger.groundState V L n iterations).state[i] *
           (-(FinDiff.laplacian1D .periodic (L / (n : ℝ))
-              (Examples.Schrodinger.groundState V L n iterations tol).state)[i] / 2 +
+              (Examples.Schrodinger.groundState V L n iterations).state)[i] / 2 +
             V ((i.1 : ℝ) * L / (n : ℝ)) *
-              (Examples.Schrodinger.groundState V L n iterations tol).state[i]) :=
+              (Examples.Schrodinger.groundState V L n iterations).state[i]) :=
   energy_eq V L n _
-
-/-- The reported error bound is `(max i, |r[i]|) / (min i, u[i])`, with
-`r = H u - energy • u`, for the returned state `u`. -/
-theorem groundState_energyError_eq (hn : 0 < n) :
-    (Examples.Schrodinger.groundState V L n iterations tol).energyError =
-      (⨆ i : Fin n,
-        |(-(FinDiff.laplacian1D .periodic (L / (n : ℝ))
-              (Examples.Schrodinger.groundState V L n iterations tol).state)[i] / 2 +
-            V ((i.1 : ℝ) * L / (n : ℝ)) *
-              (Examples.Schrodinger.groundState V L n iterations tol).state[i]) -
-          (Examples.Schrodinger.groundState V L n iterations tol).energy *
-            (Examples.Schrodinger.groundState V L n iterations tol).state[i]|) /
-        ⨅ i : Fin n, (Examples.Schrodinger.groundState V L n iterations tol).state[i] :=
-  energyError_eq V L n hn _
 
 /-- The expectation value is `h * ∑ i, f xᵢ * u[i] ^ 2`. -/
 theorem GroundState.expect_eq (s : Examples.Schrodinger.GroundState ℝ n) (f : ℝ → ℝ) :

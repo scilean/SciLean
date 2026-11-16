@@ -17,9 +17,8 @@ def dV (lam x : Float) : Float := cos (2 * π * x)
 #eval (groundState (V 1) 1 1000).expect (dV 1) 1
 ```
 
-The three theorems at the end say that this number converges to the derivative of the ground-state
-energy. On a fixed grid the reported `energyError` decays geometrically with the number of
-iterations. The energy error is of the order of the squared grid spacing plus a term that decays
+The two theorems at the end say that this number converges to the derivative of the ground-state
+energy. The energy error is of the order of the squared grid spacing plus a term that decays
 geometrically with the number of iterations, with the same rate on every grid. The printed number
 converges to the derivative as the grid is refined and the iterations grow.
 -/
@@ -66,17 +65,12 @@ structure GroundState (R : Type) {Rs : Type} [RealModelOps R Rs] (n : ℕ) where
   /-- The wavefunction at the nodes. It is real and positive: a ground state is determined up to a
   phase. -/
   state : R^[n]
-  /-- A bound, computed from `state`, for how far `energy` is above the lowest energy of the
-  discrete problem. -/
-  energyError : R
 
-/-- Computes the ground state of $-ψ''/2 + V ψ$ with period `L` on `n` nodes, by at most
-`iterations` steps of inverse iteration. Stops early once `energyError` is at most `tol`. -/
-def groundState (V : R → R) (L : R) (n : ℕ) (iterations : ℕ := 100) (tol : R := 0) :
-    GroundState R n :=
-  let u := Impl.Examples.Schrodinger.iterate V L n iterations tol
-  { energy := Impl.Examples.Schrodinger.energy V L u, state := u,
-    energyError := Impl.Examples.Schrodinger.energyError V L u }
+/-- Computes the ground state of $-ψ''/2 + V ψ$ with period `L` on `n` nodes, by exactly
+`iterations` steps of inverse iteration. -/
+def groundState (V : R → R) (L : R) (n : ℕ) (iterations : ℕ := 100) : GroundState R n :=
+  let u := Impl.Examples.Schrodinger.iterate V L n iterations
+  { energy := Impl.Examples.Schrodinger.energy V L u, state := u }
 
 /-- The expectation value $⟨ψ| f |ψ⟩$ of a function of the position. -/
 def GroundState.expect {n : ℕ} (s : GroundState R n) (f : R → R) (L : R) : R :=
@@ -89,14 +83,6 @@ end
 open Asymptotics
 
 variable (V dV : ℝ → ℝ → ℝ) (L lam : ℝ)
-
-/-- The iteration converges geometrically: on a fixed grid, the error bound decays like `q ^ k`
-with the number of iterations `k`, for some `q < 1`.
-
-Not proved yet. -/
-theorem groundState_energyError_isBigO (hL : 0 < L) (n : ℕ) (hn : 3 ≤ n) :
-    ∃ q ∈ Set.Ico (0 : ℝ) 1,
-      (fun k => (groundState (V lam) L n k).energyError) =O[atTop] fun k => q ^ k := sorry
 
 -- A sequence of runs: run `j` uses `n j` nodes and `k j` iterations.
 variable (n k : ℕ → ℕ)

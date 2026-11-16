@@ -19,9 +19,9 @@ derivative in `lam` is `-0.04866985945818994` (a Fourier–Galerkin computation 
 agreeing with the Mathieu values to `1e-14`). The test checks, for both the computed energy and
 `expect (dV lam)`, the order `2` as in (i); that `expect (dV lam)` agrees with the centred
 difference `(E (lam + δ) - E (lam - δ)) / (2 δ)` of the computed energies at the same grid (the
-discrete Hellmann–Feynman theorem; the difference is `O(δ²)` and `δ = 1e-3`); that `energyError`
-is below `1e-10` after the `100` default iterations, that every state entry is positive and that
-`h ∑ uᵢ² = 1`.
+discrete Hellmann–Feynman theorem; the difference is `O(δ²)` and `δ = 1e-3`); that the
+energy after the `100` default iterations agrees with the energy after `150` iterations to
+`1e-12` (the iteration has converged), that every state entry is positive and that `h ∑ uᵢ² = 1`.
 -/
 
 open NumLean SciLean SciLean.Examples.Schrodinger
@@ -76,8 +76,9 @@ def testDemo : IO Unit := do
     let ex := g.expect (demoDV 1) 1
     expect s!"demo n = {n}: expect against the centred difference" ((ex - fd).abs ≤ 1e-6)
       s!"{ex} vs {fd}"
-    expect s!"demo n = {n}: energyError after 100 iterations" (g.energyError ≤ 1e-10)
-      s!"{g.energyError * 1e10} e-10"
+    let g150 := groundState (demoV 1) 1 n 150
+    expect s!"demo n = {n}: energy after 100 and 150 iterations" ((g.energy - g150.energy).abs ≤ 1e-12)
+      s!"{g.energy} vs {g150.energy}"
     let mut s2 := 0.0
     for i in List.finRange n do
       let x := g.state[i]
