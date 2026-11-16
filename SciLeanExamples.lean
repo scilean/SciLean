@@ -15,6 +15,7 @@ public import SciLeanExamples.Schrodinger.Internal.Theory.Bounds
 public import SciLeanExamples.Schrodinger.Internal.Spec.Discretization
 public import SciLeanExamples.Schrodinger.Internal.Spec.EnergyError
 public import SciLeanExamples.Schrodinger.Internal.Theory.GridSums
+public import SciLeanExamples.Schrodinger.Internal.Spec.StateConvergence
 
 /-!
 # SciLean examples
