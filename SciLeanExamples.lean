@@ -9,6 +9,7 @@ public import SciLeanExamples.Schrodinger.Internal.Theory.RealParts
 public import SciLeanExamples.Schrodinger.Internal.Theory.PeriodicCalculus
 public import SciLeanExamples.Schrodinger.Internal.Theory.EulerLagrange
 public import SciLeanExamples.Schrodinger.Internal.Theory.GroundStateEquation
+public import SciLeanExamples.Schrodinger.Internal.Theory.PositiveGroundState
 
 /-!
 # SciLean examples
