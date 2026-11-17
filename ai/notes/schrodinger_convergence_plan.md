@@ -826,10 +826,14 @@ The two human files hold no proofs beyond the two one-line delegations. All proo
 
 ### `Proof: hard` items left
 
-`IsGroundState.ofReal_ne_zero` (a real ground state has no zero;
-`Internal/Theory/PositiveGroundState.lean`). It is the only `sorry` under `SciLeanExamples/` and
-the only one the public theorems reach (`#print axioms` shows `sorryAx` through
-`IsGroundState.exists_pos`).
+None. `IsGroundState.ofReal_ne_zero` (a real ground state has no zero;
+`Internal/Theory/PositiveGroundState.lean`) was proved on 2026-11-17, after the plan finished. The
+proof compares `a` with the positive test function `√(a² + δ)`: minimality bounds
+`∫ a'² / (a² + δ)` independently of `δ` (`integral_deriv_sq_div_le`), while a zero of `a` makes
+`log (a² + δ)` vary without bound as `δ → 0` (`log_sub_log_le`). No corner smoothing and no ODE
+uniqueness. The hypothesis `Function.Periodic V L` was dropped from `ofReal_ne_zero`,
+`ofReal_pos_or_neg`, `exists_phase_re_eq_zero` and `exists_phase_real_pos`, which do not need it.
+`#print axioms` of both public theorems shows `propext`, `Classical.choice`, `Quot.sound` only.
 
 ### Tests
 
