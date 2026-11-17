@@ -302,7 +302,7 @@ structure IsPosGroundState (V : ℝ → ℝ) (L : ℝ) (ρ : ℝ → ℝ) : Prop
   pos : ∀ x, 0 < ρ x
   /-- The function is four times continuously differentiable. -/
   contDiff : ContDiff ℝ 4 ρ
-  /-- The function has the period `L` of the crystal. -/
+  /-- The function has the period `L` of the ring. -/
   periodic : Function.Periodic ρ L
   /-- The squared function integrates to one over a cell. -/
   normalized : ∫ x in (0 : ℝ)..L, ρ x ^ 2 = 1

@@ -4,11 +4,14 @@ public import SciLean
 public import SciLeanExamples.Schrodinger.Internal.Impl.GroundState
 
 /-!
-# Example: how the ground-state energy of a crystal responds to its potential
+# Example: how the ground-state energy of an electron on a ring responds to its potential
 
-An electron in a one-dimensional crystal with cell length `L` and potential `V lam`, where `lam` is
-a parameter, for example the strength of one of the atoms. How fast does the ground-state energy
-change with `lam`?
+An electron on a ring of length `L` with potential `V lam`, where `lam` is a parameter. A function on
+the ring is written as a function on the real line with period `L`. How fast does the ground-state
+energy change with `lam`?
+
+The same number is the ground-state energy of a crystal with cell length `L`: the lowest state of a
+periodic potential has the period of the potential. That fact is not stated or proved here.
 
 ```lean
 def V (lam x : Float) : Float :=
@@ -38,11 +41,12 @@ namespace SciLean.Examples.Schrodinger
 
 noncomputable section
 
-/-- The energy of the wavefunction `ψ` on one cell of the crystal, in units with $ħ = m = 1$. -/
+/-- The energy of the wavefunction `ψ` on the ring, in units with $ħ = m = 1$. -/
 def energy (V : ℝ → ℝ) (L : ℝ) (ψ : ℝ → ℂ) : ℝ :=
   ∫ x in (0 : ℝ)..L, ‖deriv ψ x‖ ^ 2 / 2 + V x * ‖ψ x‖ ^ 2
 
-/-- A state: a smooth wavefunction with the period of the crystal, normalized on one cell. -/
+/-- A state: a smooth wavefunction on the ring, that is, with period `L`, normalized over one
+period. -/
 structure IsState (L : ℝ) (ψ : ℝ → ℂ) : Prop where
   contDiff : ContDiff ℝ 2 ψ
   periodic : Function.Periodic ψ L
@@ -63,7 +67,7 @@ end
 section
 variable {R : Type} {Rs : Type} [RealModelOps R Rs]
 
-/-- A computed ground state on the `n` nodes $x_i = i L / n$, $i = 0, …, n - 1$, of a cell of length
+/-- A computed ground state on the `n` nodes $x_i = i L / n$, $i = 0, …, n - 1$, of a ring of length
 `L`. -/
 structure GroundState (R : Type) {Rs : Type} [RealModelOps R Rs] (n : ℕ) where
   /-- The energy $h ∑_i ψ_i (Hψ)_i$ of `state` in the discrete problem, with $h = L / n$ and
@@ -78,7 +82,7 @@ structure GroundState (R : Type) {Rs : Type} [RealModelOps R Rs] (n : ℕ) where
 `iterations` steps of inverse iteration.
 
 * `V`: the potential, called once at each node $x_i = i L / n$.
-* `L`: the length of the cell. It must be positive.
+* `L`: the length of the ring. It must be positive.
 * `n`: the number of nodes. Use `n ≥ 3`, so that every node has two distinct neighbours.
 * `iterations`: the number of steps, `100` by default. All of them are run; there is no
   convergence test.
@@ -88,7 +92,7 @@ Returns a `SciLean.Examples.Schrodinger.GroundState`: `state` is positive and no
 for every `V`, `n ≥ 3` and number of iterations.
 
 The method is inverse iteration with a fixed shift below the potential, started from the constant
-function: each step solves a periodic tridiagonal system with the second difference of the cell
+function: each step solves a periodic tridiagonal system with the second difference on the ring
 and normalizes. A step costs $O(n)$ time and memory, so the run costs $O(n \cdot k)$ for `k`
 iterations. The energy error is of the order of $h^2$ plus a term that decays geometrically with
 `iterations`, at a rate set by the gap between the two lowest energies; if the gap is small, raise
@@ -114,7 +118,7 @@ $h ∑_i f(x_i) ψ_i^2$ with $h = L / n$ and $x_i = i L / n$.
 
 * `s`: a result of `SciLean.Examples.Schrodinger.groundState`.
 * `f`: the function, called once at each node.
-* `L`: the length of the cell. It must be the `L` of the run that produced `s`; nothing checks it,
+* `L`: the length of the ring. It must be the `L` of the run that produced `s`; nothing checks it,
   and any other value gives the wrong nodes and the wrong weight.
 
 Returns the sum, `NaN` for `n = 0`. It costs $O(n)$.

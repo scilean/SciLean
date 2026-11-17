@@ -63,7 +63,8 @@ clean specification.
   `SciLeanExamples.lean` imports them all. `SciLeanExamples/Usage.lean` and
   `SciLeanExamples/UsageGeneral.lean` are the usage tour (a product state `(u, p)` through the
   explicit ODE solver and GMRES, a complex Schrödinger model); tests live in `SciLeanTests/<Area>.lean`.
-  `SciLeanExamples/Schrodinger.lean`: the ground-state energy of an electron in a 1D crystal and its
+  `SciLeanExamples/Schrodinger.lean`: the ground-state energy of an electron on a ring (a periodic
+  1D potential) and its
   derivative in a parameter of the potential, with the convergence theorems in
   `SciLeanExamples/SchrodingerSpec.lean`. Both theorems are proved without `sorry`, assuming a
   ground state exists.
