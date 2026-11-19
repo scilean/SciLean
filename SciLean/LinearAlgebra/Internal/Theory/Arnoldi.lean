@@ -62,7 +62,7 @@ open Matrix
 variable {E : Type*} [NormedAddCommGroup E] [InnerProductSpace ℝ E]
 
 /-- The Hessenberg storage after writing `x` at the entry `(i, j)`: the mirror of
-`h.set (QR.flatIdx (k + 1) k i j _ _) x`.
+`h.set (Arnoldi.flatIdx (k + 1) k i j _ _) x`.
 Proof: not applicable (definition). -/
 def setEntry (H : ℕ → ℕ → ℝ) (i j : ℕ) (x : ℝ) : ℕ → ℕ → ℝ :=
   fun a b => if a = i ∧ b = j then x else H a b

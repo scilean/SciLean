@@ -31,11 +31,11 @@ times the diagonal of `U`) is the determinant of `A`; it combines `factor_spec` 
 The elimination algebra is in `Theory/LU.lean`: Gaussian elimination with partial pivoting as a
 recurrence on packed matrices (`swapRows`, `eliminate`, the invariant `Inv` with `inv_zero`,
 `inv_step`, `inv_final`). Here, `swapRows_ent` and `eliminate_ent` describe one column step of the
-`Impl` loop entry by entry on the flat storage (`ent`); `mat_swapRows` and `mat_eliminate` say that
-the flat state read as a matrix (`mat`) follows the Theory steps, and `rmap_swap` that the row map
-follows `σ ∘ Equiv.swap k p`. So `FactorInv` is Theory's `Inv` of these readings, `factorInv_step`
-is `Theory…inv_step`, `factorLoop_inv` is the induction on the fuel, and `factor_spec_packed` is
-`Theory…inv_final`.
+`Impl` loop entry by entry on the matrix indexed by `Fin n × Fin n` (`ent`); `mat_swapRows` and
+`mat_eliminate` say that the state read as a matrix (`mat`) follows the Theory steps, and
+`rmap_swap` that the row map follows `σ ∘ Equiv.swap k p`. So `FactorInv` is Theory's `Inv` of these
+readings, `factorInv_step` is `Theory…inv_step`, `factorLoop_inv` is the induction on the fuel, and
+`factor_spec_packed` is `Theory…inv_final`.
 
 `factor_isSome_iff` says that `factor A` succeeds iff `A` is invertible. `⇒` is `factor_spec` with
 `Theory…det_eq_of_lu`. For `⇐`, `pivotRow_isPartialPivot` says that `pivotRow` returns a row of
@@ -46,8 +46,8 @@ fuel.
 The `for_all_fast` loops are handled by the invariant principle `forAllIn'_rco_induction`
 (`SciLean/Internal/Spec/Loop.lean`). Each solve is
 first proved for an abstract loop body with the right one-step equation (`solveLower_of_loop`,
-`solveUpper_of_loop`); the actual body satisfies that equation by definition. Vectors and the
-flat copy of `f.lu` are read through `Tensor.get`, as in `Impl`.
+`solveUpper_of_loop`); the actual body satisfies that equation by definition. Vectors and
+`f.lu` (reindexed to `Fin nI × Fin nI`) are read through `Tensor.get`, as in `Impl`.
 -/
 
 @[expose] public section
@@ -58,46 +58,43 @@ open NumLean SciLean.Impl.LinearAlgebra
 
 variable {I : Type} {nI : ℕ} [IndexType I nI]
 
-/-! ### Flat storage at `ℝ` -/
+/-! ### Reindexed storage at `ℝ` -/
 
-/-- Reading the flat row-major copy of a matrix at `flatIdx n i j` reads the entry `(i, j)` of
-its `Matrix`.
-Proof: routine (both read the storage at offset `i * n + j`). -/
-theorem get_reindex_flatIdx (A : ℝ^[I, I]) (i j : ℕ) (hi : i < nI) (hj : j < nI) :
-    (A.reindex (J := Fin (nI * nI))).get (LU.flatIdx nI i j hi hj) =
-      (Tensor.matrixEquiv (K := ℝ) A).submatrix fromFin fromFin ⟨i, hi⟩ ⟨j, hj⟩ := by
-  simp [Matrix.submatrix_apply, Tensor.matrixEquiv_apply, Tensor.reindex, Tensor.get,
-      Tensor.getElem_eq_get]
-  congr 1
-  simp [Tensor.offset, LU.flatIdx, toFin]
-  ring
+/-- Reading a matrix reindexed to `Fin nI × Fin nI` at `(i, j)` reads the entry `(i, j)` of its
+`Matrix`.
+Proof: routine (`Tensor.getElem_reindex`, the pair forms of `toFin` and `fromFin`). -/
+theorem get_reindex_pair (A : ℝ^[I, I]) (i j : Fin nI) :
+    (A.reindex (J := Fin nI × Fin nI)).get (i, j) =
+      (Tensor.matrixEquiv (K := ℝ) A).submatrix fromFin fromFin i j := by
+  rw [← Tensor.getElem_eq_get, Tensor.getElem_reindex]
+  simp [Matrix.submatrix_apply, Tensor.matrixEquiv_apply, IndexType.toFin_prod,
+    IndexType.fromFin_prod]
+  -- GAP(N29): no lemma `toFin (i : Fin n) = i`; it holds by the `Fin n` instance.
+  rfl
 
 /-- Reading the `Fin nI`-indexed copy of a vector is `linearEquivFun`.
 Proof: routine. -/
 theorem get_reindex_fin (b : ℝ^[I]) (k : Fin nI) :
     (b.reindex (J := Fin nI)).get k = Tensor.linearEquivFun (K := ℝ) b (fromFin k) := by
-  simp [Tensor.linearEquivFun_apply, Tensor.reindex, Tensor.get, Tensor.getElem_eq_get]
-  congr 1
-  simp [Tensor.offset]
-  rfl
+  rw [← Tensor.getElem_eq_get, Tensor.getElem_reindex_to_fin, Tensor.linearEquivFun_apply]
 
 /-- `linearEquivFun` of a `Fin nI`-indexed vector reindexed to `I` reads the original vector.
 Proof: routine. -/
 theorem linearEquivFun_reindex (y : ℝ^[nI]) (k : Fin nI) :
     Tensor.linearEquivFun (K := ℝ) (y.reindex (J := I)) (fromFin k) = y.get k := by
-  simp [Tensor.linearEquivFun_apply, Tensor.reindex, Tensor.get, Tensor.getElem_eq_get]
-  congr 1
-  simp [Tensor.offset]
-  rfl
+  rw [Tensor.linearEquivFun_apply, Tensor.getElem_reindex_of_fin, IndexType.toFin_fromFin,
+    Tensor.getElem_eq_get]
 
 /-- Reading a vector at the index just written.
 Proof: routine. -/
-theorem get_set_self (y : ℝ^[nI]) (k : Fin nI) (v : ℝ) : (y.set k v).get k = v := by
+theorem get_set_self {J : Type} {nJ : ℕ} [IndexType J nJ] (y : ℝ^[J]) (k : J) (v : ℝ) :
+    (y.set k v).get k = v := by
   simpa [Tensor.getElem_eq_get, Tensor.setElem_eq_set] using Tensor.getElem_set_eq y k v trivial
 
 /-- Reading a vector at an index other than the one written.
 Proof: routine. -/
-theorem get_set_of_ne (y : ℝ^[nI]) {k l : Fin nI} (v : ℝ) (h : k ≠ l) :
+theorem get_set_of_ne {J : Type} {nJ : ℕ} [IndexType J nJ] (y : ℝ^[J]) {k l : J} (v : ℝ)
+    (h : k ≠ l) :
     (y.set k v).get l = y.get l := by
   simpa [Tensor.getElem_eq_get, Tensor.setElem_eq_set] using
     Tensor.getElem_set_ne y k l v trivial trivial h
@@ -221,9 +218,9 @@ theorem solveLower_of_loop (f : LU ℝ I) (b : ℝ^[I])
     (hbody : ∀ i (hi : i ∈ (0...nI : Std.Rco ℕ)) s,
       ∃ g : (j : ℕ) → j ∈ (0...i : Std.Rco ℕ) → ℝ → ℝ,
         (∀ j (hj : j ∈ (0...i : Std.Rco ℕ)) acc, g j hj acc = acc -
-          (f.lu.reindex (J := Fin (nI * nI))).get
-            (LU.flatIdx nI i j (Std.Rco.mem_iff.mp hi).2
-              (lt_trans (Std.Rco.mem_iff.mp hj).2 (Std.Rco.mem_iff.mp hi).2)) *
+          (f.lu.reindex (J := Fin nI × Fin nI)).get
+            (⟨i, (Std.Rco.mem_iff.mp hi).2⟩,
+              ⟨j, lt_trans (Std.Rco.mem_iff.mp hj).2 (Std.Rco.mem_iff.mp hi).2⟩) *
           s.get ⟨j, lt_trans (Std.Rco.mem_iff.mp hj).2 (Std.Rco.mem_iff.mp hi).2⟩) ∧
         body i hi s = s.set ⟨i, (Std.Rco.mem_iff.mp hi).2⟩
           (ForAllIn'.forAllIn' (0...i : Std.Rco ℕ)
@@ -243,7 +240,7 @@ theorem solveLower_of_loop (f : LU ℝ I) (b : ℝ^[I])
   have hi' := (Std.Rco.mem_iff.mp hi).2
   obtain ⟨g, hg, hb⟩ := hbody i hi s
   rw [hb, forAllIn'_sub_sum 0 i (Nat.zero_le _) hi'.le _
-    (fun m : Fin nI => (f.lu.reindex (J := Fin (nI * nI))).get (LU.flatIdx nI i m hi' m.2) *
+    (fun m : Fin nI => (f.lu.reindex (J := Fin nI × Fin nI)).get (⟨i, hi'⟩, m) *
       s.get m) g hg]
   rcases Nat.lt_succ_iff_lt_or_eq.mp hk with hk | hk
   · rw [← hP k hk]
@@ -260,7 +257,7 @@ theorem solveLower_of_loop (f : LU ℝ I) (b : ℝ^[I])
     rw [sum_mul_get_set]
     have hrow : (∑ j, if j = (⟨i, hi'⟩ : Fin nI) then 0 else lower f ⟨i, hi'⟩ j * s.get j) =
         ∑ m : Fin nI, if (m : ℕ) < i then
-          (f.lu.reindex (J := Fin (nI * nI))).get (LU.flatIdx nI i m hi' m.2) * s.get m
+          (f.lu.reindex (J := Fin nI × Fin nI)).get (⟨i, hi'⟩, m) * s.get m
         else 0 := by
       refine Finset.sum_congr rfl fun j _ => ?_
       by_cases hj : j = ⟨i, hi'⟩
@@ -269,7 +266,7 @@ theorem solveLower_of_loop (f : LU ℝ I) (b : ℝ^[I])
       · have hj' : (j : ℕ) ≠ i := fun e => hj (Fin.ext e)
         rcases lt_or_gt_of_ne hj' with hlt | hgt
         · have h1 : j < (⟨i, hi'⟩ : Fin nI) := by rw [Fin.lt_def]; exact hlt
-          simp [lower, hj, hlt, h1, get_reindex_flatIdx]
+          simp [lower, hj, hlt, h1, get_reindex_pair]
         · have h1 : ¬(j < (⟨i, hi'⟩ : Fin nI)) := by rw [Fin.lt_def]; simp only; omega
           have h2 : (⟨i, hi'⟩ : Fin nI) ≠ j := Ne.symm hj
           have h3 : ¬((j : ℕ) < i) := by omega
@@ -304,17 +301,16 @@ theorem solveUpper_of_loop (f : LU ℝ I) (y : ℝ^[I]) (hdiag : ∀ i, upper f 
     (hbody : ∀ r (hr : r ∈ (0...nI : Std.Rco ℕ)) x,
       ∃ g : (j : ℕ) → j ∈ ((nI - 1 - r + 1)...nI : Std.Rco ℕ) → ℝ → ℝ,
         (∀ j (hj : j ∈ ((nI - 1 - r + 1)...nI : Std.Rco ℕ)) acc, g j hj acc = acc -
-          (f.lu.reindex (J := Fin (nI * nI))).get
-            (LU.flatIdx nI (nI - 1 - r) j (by have : r < nI := (Std.Rco.mem_iff.mp hr).2; omega)
-              (Std.Rco.mem_iff.mp hj).2) *
+          (f.lu.reindex (J := Fin nI × Fin nI)).get
+            (⟨(nI - 1 - r), (by have : r < nI := (Std.Rco.mem_iff.mp hr).2; omega)⟩,
+              ⟨j, (Std.Rco.mem_iff.mp hj).2⟩) *
           x.get ⟨j, (Std.Rco.mem_iff.mp hj).2⟩) ∧
         body r hr x = x.set ⟨nI - 1 - r, by have : r < nI := (Std.Rco.mem_iff.mp hr).2; omega⟩
           (ForAllIn'.forAllIn' ((nI - 1 - r + 1)...nI : Std.Rco ℕ)
               (x.get ⟨nI - 1 - r, by have : r < nI := (Std.Rco.mem_iff.mp hr).2; omega⟩) g /
-            (f.lu.reindex (J := Fin (nI * nI))).get
-              (LU.flatIdx nI (nI - 1 - r) (nI - 1 - r)
-                (by have : r < nI := (Std.Rco.mem_iff.mp hr).2; omega)
-                (by have : r < nI := (Std.Rco.mem_iff.mp hr).2; omega)))) :
+            (f.lu.reindex (J := Fin nI × Fin nI)).get
+              (⟨(nI - 1 - r), (by have : r < nI := (Std.Rco.mem_iff.mp hr).2; omega)⟩,
+                ⟨(nI - 1 - r), (by have : r < nI := (Std.Rco.mem_iff.mp hr).2; omega)⟩))) :
     (upper f).mulVec (Tensor.linearEquivFun (K := ℝ)
         ((ForAllIn'.forAllIn' (0...nI : Std.Rco ℕ) (y.reindex (J := Fin nI))
           body).reindex (J := I)) ∘ fromFin) =
@@ -334,13 +330,13 @@ theorem solveUpper_of_loop (f : LU ℝ I) (y : ℝ^[I]) (hdiag : ∀ i, upper f 
   obtain ⟨g, hg, hb⟩ := hbody r hr x
   rw [hb, forAllIn'_sub_sum (nI - 1 - r + 1) nI (by omega) le_rfl _
     (fun m : Fin nI =>
-      (f.lu.reindex (J := Fin (nI * nI))).get (LU.flatIdx nI (nI - 1 - r) m hi m.2) * x.get m)
+      (f.lu.reindex (J := Fin nI × Fin nI)).get (⟨(nI - 1 - r), hi⟩, m) * x.get m)
     g hg]
   have hxi := hP1 ⟨nI - 1 - r, hi⟩ (by simp only; omega)
-  have huii : (f.lu.reindex (J := Fin (nI * nI))).get
-        (LU.flatIdx nI (nI - 1 - r) (nI - 1 - r) hi hi)
+  have huii : (f.lu.reindex (J := Fin nI × Fin nI)).get
+        (⟨(nI - 1 - r), hi⟩, ⟨(nI - 1 - r), hi⟩)
       = upper f ⟨nI - 1 - r, hi⟩ ⟨nI - 1 - r, hi⟩ := by
-    simp [upper, get_reindex_flatIdx]
+    simp [upper, get_reindex_pair]
   rw [huii]
   refine ⟨fun k hk => ?_, fun k hk => ?_⟩
   · have hne : (⟨nI - 1 - r, hi⟩ : Fin nI) ≠ k := fun e => by
@@ -354,7 +350,7 @@ theorem solveUpper_of_loop (f : LU ℝ I) (y : ℝ^[I]) (hdiag : ∀ i, upper f 
       have hrow : (∑ j, if j = (⟨nI - 1 - r, hi⟩ : Fin nI) then 0 else
             upper f ⟨nI - 1 - r, hi⟩ j * x.get j) =
           ∑ m : Fin nI, if nI - 1 - r + 1 ≤ (m : ℕ) ∧ (m : ℕ) < nI then
-            (f.lu.reindex (J := Fin (nI * nI))).get (LU.flatIdx nI (nI - 1 - r) m hi m.2) *
+            (f.lu.reindex (J := Fin nI × Fin nI)).get (⟨(nI - 1 - r), hi⟩, m) *
               x.get m
           else 0 := by
         refine Finset.sum_congr rfl fun j _ => ?_
@@ -370,7 +366,7 @@ theorem solveUpper_of_loop (f : LU ℝ I) (y : ℝ^[I]) (hdiag : ∀ i, upper f 
           · have h1 : (⟨nI - 1 - r, hi⟩ : Fin nI) ≤ j := by
               rw [Fin.le_def]; simp only; omega
             have h2 : nI - 1 - r + 1 ≤ (j : ℕ) ∧ (j : ℕ) < nI := ⟨by omega, j.2⟩
-            simp [upper, hj, h1, h2, get_reindex_flatIdx]
+            simp [upper, hj, h1, h2, get_reindex_pair]
       rw [hrow, mul_div_cancel₀ _ (hdiag _), hxi]
       ring
     · have hgt : nI - 1 - r < (k : ℕ) := by omega
@@ -396,9 +392,9 @@ theorem solveUpper_spec (f : LU ℝ I) (y : ℝ^[I]) (hdiag : ∀ i, upper f i i
   intro j hj acc
   rfl
 
-/-! ### Flat `n × n` matrices -/
+/-! ### `n × n` matrices indexed by `Fin n × Fin n` -/
 
-section Flat
+section Pairs
 
 variable {n : ℕ}
 
@@ -406,53 +402,35 @@ variable {n : ℕ}
 Proof: routine. -/
 theorem id_pure {α : Type} (x : α) : (pure x : Id α) = x := rfl
 
-/-- The entry `(i, j)` of a flat row-major `n × n` matrix, as stored by `LU`. -/
-def ent (a : ℝ^[n * n]) (i j : Fin n) : ℝ := a.get (LU.flatIdx n i j i.2 j.2)
+/-- The entry `(i, j)` of an `n × n` matrix reindexed to `Fin n × Fin n`, as stored by `LU`. -/
+def ent (a : ℝ^[n, n]) (i j : Fin n) : ℝ := a.get (i, j)
 
-/-- A read at `flatIdx n i j` is `ent`.
-Proof: routine. -/
-theorem get_flatIdx (a : ℝ^[n * n]) (i j : ℕ) (hi : i < n) (hj : j < n) :
-    a.get (LU.flatIdx n i j hi hj) = ent a ⟨i, hi⟩ ⟨j, hj⟩ := rfl
+/-- A read at the pair `(i, j)` is `ent`.
+Proof: definitional. -/
+theorem get_pair (a : ℝ^[n, n]) (i j : Fin n) : a.get (i, j) = ent a i j := rfl
 
-/-- `flatIdx n` is injective on `i < n`, `j < n`.
-Proof: routine (`i * n + j` with `j < n` determines `i` and `j`). -/
-theorem flatIdx_inj {i i' j j' : ℕ} (hi : i < n) (hj : j < n) (hi' : i' < n) (hj' : j' < n)
-    (h : LU.flatIdx n i j hi hj = LU.flatIdx n i' j' hi' hj') : i = i' ∧ j = j' := by
-  have h' : i * n + j = i' * n + j' := congrArg Fin.val h
-  have hii : i = i' := by
-    rcases lt_trichotomy i i' with h1 | h1 | h1
-    · have := Nat.mul_le_mul_right n (Nat.succ_le_of_lt h1)
-      rw [Nat.succ_mul] at this
-      omega
-    · exact h1
-    · have := Nat.mul_le_mul_right n (Nat.succ_le_of_lt h1)
-      rw [Nat.succ_mul] at this
-      omega
-  subst hii
-  exact ⟨rfl, by omega⟩
-
-/-- Reading a flat matrix after a write at `(i, j)`.
-Proof: routine (`flatIdx_inj`). -/
-theorem ent_set (a : ℝ^[n * n]) (i j : ℕ) (hi : i < n) (hj : j < n) (v : ℝ) (i' j' : Fin n) :
-    ent (a.set (LU.flatIdx n i j hi hj) v) i' j' =
+/-- Reading a matrix after a write at `(i, j)`.
+Proof: routine (`get_set_self`, `get_set_of_ne`). -/
+theorem ent_set (a : ℝ^[n, n]) (i j : Fin n) (v : ℝ) (i' j' : Fin n) :
+    ent (a.set (i, j) v) i' j' =
       if (i' : ℕ) = i ∧ (j' : ℕ) = j then v else ent a i' j' := by
   unfold ent
   split_ifs with h
   · obtain ⟨h1, h2⟩ := h
-    subst h1 h2
+    rw [Fin.ext h1, Fin.ext h2]
     exact get_set_self _ _ _
   · apply get_set_of_ne
     intro e
-    obtain ⟨h1, h2⟩ := flatIdx_inj hi hj i'.2 j'.2 e
-    exact h ⟨h1.symm, h2.symm⟩
+    simp only [Prod.mk.injEq] at e
+    exact h ⟨congrArg Fin.val e.1.symm, congrArg Fin.val e.2.symm⟩
 
-end Flat
+end Pairs
 
 /-! ### More loop principles -/
 
 /-- The pivot row for column `k` is at or below row `k`.
 Proof: routine (`forAllIn'_inv`: the candidate starts at `k` and is only replaced by rows `> k`). -/
-theorem le_pivotRow (n : ℕ) (k : Fin n) (a : ℝ^[n * n]) : k ≤ LU.pivotRow n k a := by
+theorem le_pivotRow (n : ℕ) (k : Fin n) (a : ℝ^[n, n]) : k ≤ LU.pivotRow n k a := by
   unfold LU.pivotRow
   simp only [Id.run]
   refine forAllIn'_inv (P := fun s : MProd (Fin n) ℝ => k ≤ s.fst) _ _ _ le_rfl ?_
@@ -465,7 +443,7 @@ theorem le_pivotRow (n : ℕ) (k : Fin n) (a : ℝ^[n * n]) : k ≤ LU.pivotRow 
 
 /-- `swapRows n k p` exchanges the rows `k` and `p`: its row `i` is row `swap k p i` of `a`.
 Proof: routine (loop invariant: the columns `j < j₀` are swapped, the others untouched). -/
-theorem swapRows_ent (n : ℕ) (k p : Fin n) (a : ℝ^[n * n]) (i j : Fin n) :
+theorem swapRows_ent (n : ℕ) (k p : Fin n) (a : ℝ^[n, n]) (i j : Fin n) :
     ent (LU.swapRows n k p a) i j = ent a (Equiv.swap k p i) j := by
   by_cases hpk : p = k
   · subst hpk
@@ -479,7 +457,7 @@ theorem swapRows_ent (n : ℕ) (k p : Fin n) (a : ℝ^[n * n]) (i j : Fin n) :
     (fun s => ent s i j = ent a (Equiv.swap k p i) j) (fun i j => by simp) ?_
     (fun s hs => by simpa [j.2] using hs i j)
   intro j₀ hj₀ s hs i j
-  simp only [id_pure, ent_set, get_flatIdx, hs]
+  simp only [id_pure, ent_set, get_pair, hs]
   have hkp : (k : ℕ) ≠ p := fun e => hpk (Fin.ext e).symm
   by_cases hj : (j : ℕ) = j₀
   · subst hj
@@ -495,10 +473,10 @@ theorem swapRows_ent (n : ℕ) (k p : Fin n) (a : ℝ^[n * n]) (i j : Fin n) :
   · have h1 : ((j : ℕ) < j₀ + 1) ↔ (j : ℕ) < j₀ := by omega
     simp [hj, h1]
 
-/-- Row `i > k` of the flat matrix `a` after the elimination of column `k`: the multiplier
+/-- Row `i > k` of the matrix `a` after the elimination of column `k`: the multiplier
 `a[i, k] / a[k, k]` in column `k`, `a[i, j] - l * a[k, j]` in the columns `j > k`, and the
 columns `j < k` unchanged. -/
-noncomputable def elimRow {n : ℕ} (a : ℝ^[n * n]) (k i j : Fin n) : ℝ :=
+noncomputable def elimRow {n : ℕ} (a : ℝ^[n, n]) (k i j : Fin n) : ℝ :=
   if j = k then ent a i k / ent a k k
   else if (k : ℕ) < (j : ℕ) then ent a i j - ent a i k / ent a k k * ent a k j
   else ent a i j
@@ -507,7 +485,7 @@ noncomputable def elimRow {n : ℕ} (a : ℝ^[n * n]) (k i j : Fin n) : ℝ :=
 Proof: routine (outer invariant: the rows `k < i < i₀` are done; inner invariant on row `i₀`:
 the multiplier is stored and the columns `k < j < j₀` are updated, reading only row `k` and the
 entry being overwritten). -/
-theorem eliminate_ent (n : ℕ) (k : Fin n) (a : ℝ^[n * n]) (i j : Fin n) :
+theorem eliminate_ent (n : ℕ) (k : Fin n) (a : ℝ^[n, n]) (i j : Fin n) :
     ent (LU.eliminate n k a) i j =
       if (k : ℕ) < (i : ℕ) then elimRow a k i j else ent a i j := by
   unfold LU.eliminate
@@ -535,7 +513,7 @@ theorem eliminate_ent (n : ℕ) (k : Fin n) (a : ℝ^[n * n]) (i j : Fin n) :
       if (k : ℕ) < (i : ℕ) ∧ (i : ℕ) < i₀ + 1 then elimRow a k i j else ent a i j)
     ?_ ?_ ?_
   · intro i j
-    simp only [ent_set, get_flatIdx, Fin.eta]
+    simp only [ent_set, get_pair]
     by_cases hi : (i : ℕ) = i₀
     · have hi' : i = ⟨i₀, h2⟩ := Fin.ext hi
       subst hi'
@@ -555,7 +533,7 @@ theorem eliminate_ent (n : ℕ) (k : Fin n) (a : ℝ^[n * n]) (i j : Fin n) :
       simp [ht, hne, hsi]
     have ht2 : ent t k ⟨j₀, h4⟩ = ent a k ⟨j₀, h4⟩ := by
       simp [ht, hki, hsk]
-    simp only [id_pure, ent_set, get_flatIdx, Fin.eta, ht1, ht2, hsi]
+    simp only [id_pure, ent_set, get_pair, ht1, ht2, hsi]
     by_cases hi : (i : ℕ) = i₀
     · have hi' : i = ⟨i₀, h2⟩ := Fin.ext hi
       subst hi'
@@ -593,32 +571,32 @@ section Factor
 
 variable {n : ℕ}
 
-/-- The flat row-major state `a`, read as a matrix. -/
-def mat (a : ℝ^[n * n]) : Matrix (Fin n) (Fin n) ℝ := Matrix.of (ent a)
+/-- The state `a`, read as a matrix. -/
+def mat (a : ℝ^[n, n]) : Matrix (Fin n) (Fin n) ℝ := Matrix.of (ent a)
 
 /-- The row map of a permutation vector: `rmap perm i = perm[i]`. -/
 def rmap (perm : Vector (Fin n) n) : Fin n → Fin n := fun i => perm[(i : ℕ)]
 
-/-- Reading the flat state `a` as a matrix, entry by entry.
+/-- Reading the state `a` as a matrix, entry by entry.
 Proof: routine. -/
-theorem mat_apply (a : ℝ^[n * n]) (i j : Fin n) : mat a i j = ent a i j := rfl
+theorem mat_apply (a : ℝ^[n, n]) (i j : Fin n) : mat a i j = ent a i j := rfl
 
-/-- One row swap of the flat state is `Theory.LinearAlgebra.LU.swapRows` of its reading.
+/-- One row swap of the state is `Theory.LinearAlgebra.LU.swapRows` of its reading.
 Proof: routine (`swapRows_ent`). -/
-theorem mat_swapRows (n : ℕ) (k p : Fin n) (a : ℝ^[n * n]) :
+theorem mat_swapRows (n : ℕ) (k p : Fin n) (a : ℝ^[n, n]) :
     mat (LU.swapRows n k p a) = Theory.LinearAlgebra.LU.swapRows (mat a) k p := by
   ext i j
   simp [mat_apply, swapRows_ent, Theory.LinearAlgebra.LU.swapRows]
 
-/-- The flat `elimRow` is `Theory.LinearAlgebra.LU.elimRow` of the reading.
+/-- The `elimRow` of the state is `Theory.LinearAlgebra.LU.elimRow` of the reading.
 Proof: routine (unfold both). -/
-theorem elimRow_eq (a : ℝ^[n * n]) (k i j : Fin n) :
+theorem elimRow_eq (a : ℝ^[n, n]) (k i j : Fin n) :
     elimRow a k i j = Theory.LinearAlgebra.LU.elimRow (mat a) k i j := by
   simp only [elimRow, Theory.LinearAlgebra.LU.elimRow, mat_apply, Fin.lt_def]
 
-/-- One elimination step of the flat state is `Theory.LinearAlgebra.LU.eliminate` of its reading.
+/-- One elimination step of the state is `Theory.LinearAlgebra.LU.eliminate` of its reading.
 Proof: routine (`eliminate_ent` and `elimRow_eq`). -/
-theorem mat_eliminate (n : ℕ) (k : Fin n) (a : ℝ^[n * n]) :
+theorem mat_eliminate (n : ℕ) (k : Fin n) (a : ℝ^[n, n]) :
     mat (LU.eliminate n k a) = Theory.LinearAlgebra.LU.eliminate (mat a) k := by
   ext i j
   simp only [mat_apply, eliminate_ent, elimRow_eq, Theory.LinearAlgebra.LU.eliminate,
@@ -644,7 +622,7 @@ theorem rmap_swap (perm : Vector (Fin n) n) (k p : Fin n) :
 below `k` has a larger absolute entry in column `k`.
 Proof: routine (`forAllIn'_rco_result`; invariant after the rows `< i₀`: the candidate is at or
 below `k`, the best value is its absolute entry, and it bounds the rows `k ≤ i < i₀`). -/
-theorem pivotRow_isPartialPivot (n : ℕ) (k : Fin n) (a : ℝ^[n * n]) :
+theorem pivotRow_isPartialPivot (n : ℕ) (k : Fin n) (a : ℝ^[n, n]) :
     Theory.LinearAlgebra.LU.IsPartialPivot (mat a) k (LU.pivotRow n k a) := by
   unfold LU.pivotRow
   simp only [Id.run]
@@ -653,10 +631,10 @@ theorem pivotRow_isPartialPivot (n : ℕ) (k : Fin n) (a : ℝ^[n * n]) :
     (fun i₀ (s : MProd (Fin n) ℝ) => k ≤ s.fst ∧ s.snd = |ent a s.fst k| ∧
       ∀ i : Fin n, k ≤ i → (i : ℕ) < i₀ → |ent a i k| ≤ s.snd)
     (fun s : MProd (Fin n) ℝ => Theory.LinearAlgebra.LU.IsPartialPivot (mat a) k s.fst) ?_ ?_ ?_
-  · refine ⟨le_rfl, by simp [get_flatIdx], fun i hi hi' => ?_⟩
+  · refine ⟨le_rfl, by simp [get_pair], fun i hi hi' => ?_⟩
     have : i = k := le_antisymm (by rw [Fin.le_def]; omega) hi
     subst this
-    simp [get_flatIdx]
+    simp [get_pair]
   · intro i₀ hi₀ s ⟨hs1, hs2, hs3⟩
     have h1 : (k : ℕ) + 1 ≤ i₀ := (Std.Rco.mem_iff.mp hi₀).1
     have h2 : i₀ < n := (Std.Rco.mem_iff.mp hi₀).2
@@ -664,7 +642,7 @@ theorem pivotRow_isPartialPivot (n : ℕ) (k : Fin n) (a : ℝ^[n * n]) :
       rcases Nat.lt_succ_iff_lt_or_eq.mp hi with h | h
       · exact Or.inl h
       · exact Or.inr (Fin.ext h)
-    simp only [abs_real, get_flatIdx, id_pure]
+    simp only [abs_real, get_pair, id_pure]
     by_cases hlt : s.snd < |ent a ⟨i₀, h2⟩ ⟨(k : ℕ), k.2⟩|
     · simp only [hlt, ↓reduceIte]
       refine ⟨?_, trivial, fun i hi hi' => ?_⟩
@@ -688,10 +666,10 @@ theorem pivotRow_isPartialPivot (n : ℕ) (k : Fin n) (a : ℝ^[n * n]) :
     exact hs3 i hi i.2
 
 /-- The invariant of `factorLoop` after `k` columns, for the original matrix `A₀`: Theory's `Inv`
-for the reading of the flat state and the row map of `perm` (`perm` is a permutation, the pivots
+for the reading of the state and the row map of `perm` (`perm` is a permutation, the pivots
 of the first `k` columns are nonzero, and row `i` of the permuted `A₀` is
 `Σ_{m < min k i} a[i, m] * U[m, ·]` plus the not-yet-factored part). -/
-def FactorInv (A₀ : Matrix (Fin n) (Fin n) ℝ) (k : ℕ) (a : ℝ^[n * n])
+def FactorInv (A₀ : Matrix (Fin n) (Fin n) ℝ) (k : ℕ) (a : ℝ^[n, n])
     (perm : Vector (Fin n) n) : Prop :=
   Theory.LinearAlgebra.LU.Inv A₀ k (mat a) (rmap perm)
 
@@ -699,7 +677,7 @@ def FactorInv (A₀ : Matrix (Fin n) (Fin n) ℝ) (k : ℕ) (a : ℝ^[n * n])
 pivot) into row `K` and eliminating column `K` takes `FactorInv … K` to `FactorInv … (K + 1)`.
 Proof: routine (`mat_swapRows`, `mat_eliminate` and `rmap_swap` turn the step into
 `Theory.LinearAlgebra.LU.inv_step`). -/
-theorem factorInv_step (A₀ : Matrix (Fin n) (Fin n) ℝ) (K : Fin n) (a : ℝ^[n * n])
+theorem factorInv_step (A₀ : Matrix (Fin n) (Fin n) ℝ) (K : Fin n) (a : ℝ^[n, n])
     (perm : Vector (Fin n) n) (p : Fin n) (hkp : K ≤ p) (hpiv : ent a p K ≠ 0)
     (h : FactorInv A₀ K a perm) :
     FactorInv A₀ ((K : ℕ) + 1) (LU.eliminate n K (LU.swapRows n K p a))
@@ -713,7 +691,7 @@ succeeds) a state satisfying the invariant for all `n` columns.
 Proof: routine (induction on the fuel with `le_pivotRow` and `factorInv_step`; a zero pivot
 returns `none`). -/
 theorem factorLoop_inv (s : ℝ) (A₀ : Matrix (Fin n) (Fin n) ℝ) :
-    ∀ (fuel k : ℕ) (a : ℝ^[n * n]) (perm : Vector (Fin n) n) (a' : ℝ^[n * n])
+    ∀ (fuel k : ℕ) (a : ℝ^[n, n]) (perm : Vector (Fin n) n) (a' : ℝ^[n, n])
       (perm' : Vector (Fin n) n), fuel + k = n → FactorInv A₀ k a perm →
       LU.factorLoop n s fuel k a perm = some (a', perm') → FactorInv A₀ n a' perm'
   | 0, k, a, perm, a', perm', hfk, hinv, h => by
@@ -729,7 +707,7 @@ theorem factorLoop_inv (s : ℝ) (A₀ : Matrix (Fin n) (Fin n) ℝ) :
     · exact absurd h (by simp)
     · rename_i hpv
       have hpv' : ent a (LU.pivotRow n ⟨k, hk⟩ a) ⟨k, hk⟩ ≠ 0 := by
-        simpa [req_real, isTiny_real, get_flatIdx] using hpv
+        simpa [req_real, isTiny_real, get_pair] using hpv
       exact factorLoop_inv s A₀ fuel (k + 1) _ _ a' perm' (by omega)
         (factorInv_step A₀ ⟨k, hk⟩ a perm _ (le_pivotRow n ⟨k, hk⟩ a) hpv' hinv) h
 
@@ -739,7 +717,7 @@ Proof: routine (induction on the fuel as `factorLoop_inv`: a zero pivot would be
 pivot (`pivotRow_isPartialPivot`), so column `k` would vanish at and below the diagonal, against
 `Theory.LinearAlgebra.LU.exists_pivot_of_isUnit`). -/
 theorem factorLoop_isSome (s : ℝ) (A₀ : Matrix (Fin n) (Fin n) ℝ) (hA : IsUnit A₀) :
-    ∀ (fuel k : ℕ) (a : ℝ^[n * n]) (perm : Vector (Fin n) n), fuel + k = n →
+    ∀ (fuel k : ℕ) (a : ℝ^[n, n]) (perm : Vector (Fin n) n), fuel + k = n →
       FactorInv A₀ k a perm → (LU.factorLoop n s fuel k a perm).isSome
   | 0, k, a, perm, _, _ => by simp [LU.factorLoop]
   | fuel + 1, k, a, perm, hfk, hinv => by
@@ -749,14 +727,14 @@ theorem factorLoop_isSome (s : ℝ) (A₀ : Matrix (Fin n) (Fin n) ℝ) (hA : Is
     · rename_i hz
       exfalso
       have hz' : ent a (LU.pivotRow n ⟨k, hk⟩ a) ⟨k, hk⟩ = 0 := by
-        simpa [req_real, isTiny_real, get_flatIdx] using hz
+        simpa [req_real, isTiny_real, get_pair] using hz
       obtain ⟨i, hi, hne⟩ := Theory.LinearAlgebra.LU.exists_pivot_of_isUnit ⟨k, hk⟩ hinv hA
       have hle := (pivotRow_isPartialPivot n ⟨k, hk⟩ a).2 i hi
       rw [mat_apply, mat_apply, hz', abs_zero] at hle
       exact hne (by rw [mat_apply]; exact abs_nonpos_iff.mp hle)
     · rename_i hpv
       have hpv' : ent a (LU.pivotRow n ⟨k, hk⟩ a) ⟨k, hk⟩ ≠ 0 := by
-        simpa [req_real, isTiny_real, get_flatIdx] using hpv
+        simpa [req_real, isTiny_real, get_pair] using hpv
       exact factorLoop_isSome s A₀ hA fuel (k + 1) _ _ (by omega)
         (factorInv_step A₀ ⟨k, hk⟩ a perm _ (le_pivotRow n ⟨k, hk⟩ a) hpv' hinv)
 
@@ -764,26 +742,26 @@ end Factor
 
 /-! ### `factor` and the LU correctness lemma -/
 
-/-- The packed factor `f.lu` read as a matrix is the flat result of `factorLoop`.
-Proof: routine (`get_reindex_flatIdx`; reindexing twice is the identity on the storage). -/
-theorem matrixEquiv_reindex (a : ℝ^[nI * nI]) (i j : Fin nI) :
+/-- The packed factor `f.lu` read as a matrix is the result of `factorLoop`.
+Proof: routine (`get_reindex_pair`; reindexing twice is the identity on the storage). -/
+theorem matrixEquiv_reindex (a : ℝ^[nI, nI]) (i j : Fin nI) :
     (Tensor.matrixEquiv (K := ℝ) (a.reindex (J := I × I))).submatrix fromFin fromFin i j =
         ent a i j := by
-  rw [← get_reindex_flatIdx]
+  rw [← get_reindex_pair]
   rfl
 
-/-- The invariant holds for the starting state of `factor`: the flat copy of `A` and the identity
-permutation.
-Proof: routine (the flat copy read as a matrix is `matrixEquiv A`, then
+/-- The invariant holds for the starting state of `factor`: `A` reindexed to `Fin nI × Fin nI` and
+the identity permutation.
+Proof: routine (the reindexed `A` read as a matrix is `matrixEquiv A`, then
 `Theory.LinearAlgebra.LU.inv_zero`). -/
 theorem factorInv_zero (A : ℝ^[I, I]) :
     FactorInv ((Tensor.matrixEquiv (K := ℝ) A).submatrix fromFin fromFin) 0
-        (A.reindex (J := Fin (nI * nI)))
+        (A.reindex (J := Fin nI × Fin nI))
       (Vector.ofFn fun i => i) := by
-  have e1 : mat (A.reindex (J := Fin (nI * nI))) =
+  have e1 : mat (A.reindex (J := Fin nI × Fin nI)) =
       (Tensor.matrixEquiv (K := ℝ) A).submatrix fromFin fromFin := by
     ext i j
-    exact get_reindex_flatIdx A i j i.2 j.2
+    exact get_reindex_pair A i j
   have e2 : rmap (Vector.ofFn fun i : Fin nI => i) = id := by
     funext i
     simp [rmap]
@@ -826,38 +804,25 @@ theorem factor_spec_packed (A : ℝ^[I, I]) (f : LU ℝ I) (h : LU.factor A = so
     rw [hlow, hup, hrow]
     exact ⟨hbij, hdiag, hLU⟩
 
-/-- The flat entry `(i, j)` of a tensor built by `Tensor.ofFn` over `Fin (nI * nI)` is the function
-at the flat index `i * nI + j`.
+/-- The entry `(i, j)` of a tensor built by `Tensor.ofFn` over `Fin nI × Fin nI` is the function
+at `(i, j)`.
 Proof: routine (`Tensor.getElem_ofFn`). -/
-theorem ent_ofFn (g : Fin (nI * nI) → ℝ) (i j : Fin nI) :
-    ent (Tensor.ofFn g) i j = g (LU.flatIdx nI i j i.2 j.2) := by
+theorem ent_ofFn (g : Fin nI × Fin nI → ℝ) (i j : Fin nI) :
+    ent (Tensor.ofFn g) i j = g (i, j) := by
   exact (Tensor.getElem_eq_get (Tensor.ofFn g) _).symm.trans (Tensor.getElem_ofFn g _)
 
-/-- The flat index `i * nI + j` is the entry `(i, j)`: its division and remainder by `nI`.
-Proof: routine. -/
-theorem flatIdx_div_mod (i j : Fin nI) :
-    (LU.flatIdx nI i j i.2 j.2).1 / nI = i ∧ (LU.flatIdx nI i j i.2 j.2).1 % nI = j := by
-  have hn : 0 < nI := lt_of_le_of_lt (Nat.zero_le _) i.2
-  simp only [LU.flatIdx]
-  constructor
-  · rw [Nat.mul_comm, Nat.add_comm, Nat.add_mul_div_left _ _ hn, Nat.div_eq_of_lt j.2]; simp
-  · rw [Nat.mul_comm, Nat.add_comm, Nat.add_mul_mod_self_left]; exact Nat.mod_eq_of_lt j.2
-
 /-- The tensor `Impl.LinearAlgebra.LU.lower f`, read as a matrix, is the matrix `lower f`.
-Proof: routine (`matrixEquiv_reindex`, `ent_ofFn` and the division and remainder of the flat
-index). -/
+Proof: routine (`matrixEquiv_reindex`, `ent_ofFn`, `get_reindex_pair`). -/
 theorem matrixEquiv_lower (f : LU ℝ I) :
     (Tensor.matrixEquiv (K := ℝ) (Impl.LinearAlgebra.LU.lower f)).submatrix fromFin fromFin =
         lower f := by
   ext i j
-  obtain ⟨hd, hm⟩ := flatIdx_div_mod i j
-  simp only [Impl.LinearAlgebra.LU.lower, matrixEquiv_reindex, ent_ofFn, hd, hm, lower,
-    Matrix.of_apply, Fin.lt_def, Fin.ext_iff]
-  rw [get_reindex_flatIdx f.lu i j i.2 j.2]
-  by_cases h : (j : ℕ) < i
+  simp only [Impl.LinearAlgebra.LU.lower, matrixEquiv_reindex, ent_ofFn, lower, Matrix.of_apply,
+    get_reindex_pair]
+  by_cases h : j < i
   · simp [h]
   · have : ((j : ℕ) = i) ↔ ((i : ℕ) = j) := eq_comm
-    simp [h, this]
+    simp [h, Fin.ext_iff, this]
 
 /-- The tensor `Impl.LinearAlgebra.LU.upper f`, read as a matrix, is the matrix `upper f`.
 Proof: routine (as `matrixEquiv_lower`). -/
@@ -865,13 +830,8 @@ theorem matrixEquiv_upper (f : LU ℝ I) :
     (Tensor.matrixEquiv (K := ℝ) (Impl.LinearAlgebra.LU.upper f)).submatrix fromFin fromFin =
         upper f := by
   ext i j
-  obtain ⟨hd, hm⟩ := flatIdx_div_mod i j
-  simp only [Impl.LinearAlgebra.LU.upper, matrixEquiv_reindex, ent_ofFn, hd, hm, upper,
-    Matrix.of_apply, Fin.le_def]
-  split_ifs with h1
-  · have := get_reindex_flatIdx f.lu i j i.2 j.2
-    simpa using this
-  · rfl
+  simp only [Impl.LinearAlgebra.LU.upper, matrixEquiv_reindex, ent_ofFn, upper, Matrix.of_apply,
+    get_reindex_pair, Fin.le_def]
 
 /-- `factor` computes a pivoted LU factorization, for the unpacked factors: if `factor A = some f`,
 then the row map of `f` is a bijection, `Impl.LinearAlgebra.LU.lower f` is unit lower triangular,
@@ -958,7 +918,7 @@ theorem permSign_eq (σ : Equiv.Perm (Fin nI)) (perm : Vector (Fin nI) nI)
 /-- `Impl.LinearAlgebra.LU.det f` is the sign of the permutation `σ` of the row map of `f` times
 the product of the diagonal of `upper f`.
 Proof: routine (`permSign_eq` for the starting value and `forAllIn'_mul_prod` for the product
-loop, whose factor `i` is the entry `(i, i)` of the flat copy of `f.lu`). -/
+loop, whose factor `i` is the entry `(i, i)` of `f.lu`). -/
 theorem det_eq_sign_mul (f : LU ℝ I) (σ : Equiv.Perm (Fin nI)) (h : ∀ i, rowPerm f i = σ i) :
     LU.det f = ((Equiv.Perm.sign σ : ℤ) : ℝ) * ∏ i, upper f i i := by
   unfold LU.det
@@ -969,8 +929,8 @@ theorem det_eq_sign_mul (f : LU ℝ I) (σ : Equiv.Perm (Fin nI)) (h : ∀ i, ro
     simp
   · intro i hi acc
     have hi' : i < nI := (Std.Rco.mem_iff.mp hi).2
-    show acc * (f.lu.reindex (J := Fin (nI * nI))).get (LU.flatIdx nI i i hi' hi') = _
-    rw [get_reindex_flatIdx]
+    show acc * (f.lu.reindex (J := Fin nI × Fin nI)).get (⟨i, hi'⟩, ⟨i, hi'⟩) = _
+    rw [get_reindex_pair]
     simp [upper]
 
 /-- `LU.det` computes the determinant: if `factor A = some f`, then `LU.det f` is the determinant
@@ -1004,7 +964,9 @@ theorem factor_isSome_iff (A : ℝ^[I, I]) :
       isUnit_iff_ne_zero]
     exact mul_ne_zero (by simp) (Finset.prod_ne_zero_iff.mpr fun i _ => hdiag i)
   · intro hA
-    have h := factorLoop_isSome (LU.maxAbs (A.reindex (J := Fin (nI * nI)))) _ hA nI 0 _ _ (by omega) (factorInv_zero A)
+    have h := factorLoop_isSome
+      (LU.maxAbs ((A.reindex (J := Fin nI × Fin nI)).reindex (J := Fin (nI * nI)))) _ hA nI 0 _ _
+      (by omega) (factorInv_zero A)
     unfold LU.factor
     dsimp only
     split

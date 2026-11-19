@@ -13,7 +13,7 @@ public import SciLean.Basic
 
 namespace SciLean
 
-open NumLean NumLean.Interfaces.Algebra
+open NumLean
 
 -- GAP(N28)
 /-- The rounding law of `Nat.cast : ℕ → R` (through `ROps R`): a finite cast is within the standard

@@ -8,10 +8,10 @@ public import SciLean.LinearAlgebra.Internal.Spec.Norm
 /-!
 # Spec: Householder QR at `ℝ`
 
-The flat row-major `m × n` storage of `Impl.LinearAlgebra.QR` is read through `ent a i j` (the
-entry at `QR.flatIdx m n i j`) and `mat a`, a `Matrix (Fin m) (Fin n) ℝ`; a flat vector through
-`vec x`. `get_reindex_flatIdx` and `matrixEquiv_reindex` link the flat copies to
-`Tensor.matrixEquiv`, as in `Spec/LU.lean` but rectangular.
+The `m × n` matrices of `Impl.LinearAlgebra.QR`, indexed by `Fin m × Fin n`, are read through
+`ent a i j` (the entry at `(i, j)`) and `mat a`, a `Matrix (Fin m) (Fin n) ℝ`; a vector through
+`vec x`. `get_reindex_pair` and `matrixEquiv_reindex` link them to `Tensor.matrixEquiv`, as in
+`Spec/LU.lean` but rectangular.
 
 The vector kernels follow the Theory reflector products of `Theory/QR.lean`, for every packed
 `qr` and every `tau` (no hypothesis on `τ`):
@@ -32,7 +32,7 @@ loops are handled by `Spec.forAllIn'_rco_result` and `forAllIn'_sub_sum`.
 
 The factorization follows the Theory recurrence, as in `Spec/LU.lean`: `subColumnSq_eq`,
 `ent_scaleColumn`, `reflectorDot_eq` and `ent_reflectorUpdate` describe the kernels of one column
-step on the flat storage, and `mat_step` says that the column step `QR.step`, read through `mat`
+step entry by entry, and `mat_step` says that the column step `QR.step`, read through `mat`
 and `vec`, is `Theory.LinearAlgebra.QR.qrStep` (`step_beta`: `ROps.sqrt` is
 `Real.sqrt`). `stepLoop_eq` says that the column loop is `qrLoop`, `factor_eq_qrLoop` reads
 `QR.factor A` through `matrixEquiv`/`linearEquivFun`, and `factor_inv` is the Theory invariant `Inv`
@@ -48,93 +48,75 @@ namespace SciLean.Spec.LinearAlgebra.QR
 open NumLean SciLean.Impl.LinearAlgebra SciLean.Theory.LinearAlgebra.QR
   SciLean.Theory.LinearAlgebra.Householder Matrix
 
-/-! ### Flat rectangular storage at `ℝ` -/
+/-! ### Rectangular matrices indexed by `Fin m × Fin n` at `ℝ` -/
 
-section Flat
+section Pairs
 
 variable {m n : ℕ}
 
-/-- The entry `(i, j)` of a flat row-major `m × n` matrix, as stored by `QR`. -/
-def ent (a : ℝ^[m * n]) (i : Fin m) (j : Fin n) : ℝ := a.get (QR.flatIdx m n i j i.2 j.2)
+/-- The entry `(i, j)` of an `m × n` matrix reindexed to `Fin m × Fin n`, as stored by `QR`. -/
+def ent (a : ℝ^[m, n]) (i : Fin m) (j : Fin n) : ℝ := a.get (i, j)
 
-/-- The flat row-major state `a`, read as a matrix. -/
-def mat (a : ℝ^[m * n]) : Matrix (Fin m) (Fin n) ℝ := Matrix.of (ent a)
+/-- The state `a`, read as a matrix. -/
+def mat (a : ℝ^[m, n]) : Matrix (Fin m) (Fin n) ℝ := Matrix.of (ent a)
 
-/-- A flat vector, read as a function. -/
+/-- A vector, read as a function. -/
 def vec (x : ℝ^[m]) : Fin m → ℝ := fun i => x.get i
 
-/-- A read at `flatIdx m n i j` is `ent`.
+/-- A read at the pair `(i, j)` is `ent`.
+Proof: definitional. -/
+theorem get_pair (a : ℝ^[m, n]) (i : Fin m) (j : Fin n) : a.get (i, j) = ent a i j := rfl
+
+/-- Reading the state as a matrix, entry by entry.
 Proof: routine. -/
-theorem get_flatIdx (a : ℝ^[m * n]) (i j : ℕ) (hi : i < m) (hj : j < n) :
-    a.get (QR.flatIdx m n i j hi hj) = ent a ⟨i, hi⟩ ⟨j, hj⟩ := rfl
+theorem mat_apply (a : ℝ^[m, n]) (i : Fin m) (j : Fin n) : mat a i j = ent a i j := rfl
 
-/-- Reading the flat state as a matrix, entry by entry.
-Proof: routine. -/
-theorem mat_apply (a : ℝ^[m * n]) (i : Fin m) (j : Fin n) : mat a i j = ent a i j := rfl
-
-/-- `flatIdx m n` is injective on `i < m`, `j < n`.
-Proof: routine (`i * n + j` with `j < n` determines `i` and `j`). -/
-theorem flatIdx_inj {i i' j j' : ℕ} (hi : i < m) (hj : j < n) (hi' : i' < m) (hj' : j' < n)
-    (h : QR.flatIdx m n i j hi hj = QR.flatIdx m n i' j' hi' hj') : i = i' ∧ j = j' := by
-  have h' : i * n + j = i' * n + j' := congrArg Fin.val h
-  have hii : i = i' := by
-    rcases lt_trichotomy i i' with h1 | h1 | h1
-    · have := Nat.mul_le_mul_right n (Nat.succ_le_of_lt h1)
-      rw [Nat.succ_mul] at this
-      omega
-    · exact h1
-    · have := Nat.mul_le_mul_right n (Nat.succ_le_of_lt h1)
-      rw [Nat.succ_mul] at this
-      omega
-  subst hii
-  exact ⟨rfl, by omega⟩
-
-/-- Reading a flat matrix after a write at `(i, j)`.
-Proof: routine (`flatIdx_inj`). -/
-theorem ent_set (a : ℝ^[m * n]) (i j : ℕ) (hi : i < m) (hj : j < n) (v : ℝ) (i' : Fin m)
-    (j' : Fin n) :
-    ent (a.set (QR.flatIdx m n i j hi hj) v) i' j' =
+/-- Reading a matrix after a write at `(i, j)`.
+Proof: routine (`LU.get_set_self`, `LU.get_set_of_ne`). -/
+theorem ent_set (a : ℝ^[m, n]) (i : Fin m) (j : Fin n) (v : ℝ) (i' : Fin m) (j' : Fin n) :
+    ent (a.set (i, j) v) i' j' =
       if (i' : ℕ) = i ∧ (j' : ℕ) = j then v else ent a i' j' := by
   unfold ent
   split_ifs with h
   · obtain ⟨h1, h2⟩ := h
-    subst h1 h2
+    rw [Fin.ext h1, Fin.ext h2]
     exact LU.get_set_self _ _ _
   · apply LU.get_set_of_ne
     intro e
-    obtain ⟨h1, h2⟩ := flatIdx_inj hi hj i'.2 j'.2 e
-    exact h ⟨h1.symm, h2.symm⟩
+    simp only [Prod.mk.injEq] at e
+    exact h ⟨congrArg Fin.val e.1.symm, congrArg Fin.val e.2.symm⟩
 
-end Flat
+end Pairs
 
 variable {I J : Type} {nI nJ : ℕ} [IndexType I nI] [IndexType J nJ]
 
-/-- Reading the flat row-major copy of a matrix at `flatIdx nI nJ i j` reads the entry `(i, j)`
-of its `Matrix`.
-Proof: routine (both read the storage at offset `i * nJ + j`). -/
-theorem get_reindex_flatIdx (A : ℝ^[I, J]) (i j : ℕ) (hi : i < nI) (hj : j < nJ) :
-    (A.reindex (J := Fin (nI * nJ))).get (QR.flatIdx nI nJ i j hi hj) =
-      (Tensor.matrixEquiv (K := ℝ) A).submatrix fromFin fromFin ⟨i, hi⟩ ⟨j, hj⟩ := by
-  simp [Matrix.submatrix_apply, Tensor.matrixEquiv_apply, Tensor.reindex, Tensor.get,
-      Tensor.getElem_eq_get]
-  congr 1
-  simp [Tensor.offset, QR.flatIdx, toFin]
-  ring
+/-- Reading a matrix reindexed to `Fin nI × Fin nJ` at `(i, j)` reads the entry `(i, j)` of its
+`Matrix`.
+Proof: routine (`Tensor.getElem_reindex`, the pair forms of `toFin` and `fromFin`). -/
+theorem get_reindex_pair (A : ℝ^[I, J]) (i : Fin nI) (j : Fin nJ) :
+    (A.reindex (J := Fin nI × Fin nJ)).get (i, j) =
+      (Tensor.matrixEquiv (K := ℝ) A).submatrix fromFin fromFin i j := by
+  rw [← Tensor.getElem_eq_get, Tensor.getElem_reindex]
+  simp [Matrix.submatrix_apply, Tensor.matrixEquiv_apply, IndexType.toFin_prod,
+    IndexType.fromFin_prod]
+  -- GAP(N29): no lemma `toFin (i : Fin n) = i`; it holds by the `Fin n` instance.
+  rfl
 
-/-- The flat copy of a matrix, read as a matrix, is `matrixEquiv` of it.
-Proof: routine (`get_reindex_flatIdx`). -/
+/-- A matrix reindexed to `Fin nI × Fin nJ`, read as a matrix, is `matrixEquiv` of it.
+Proof: routine (`get_reindex_pair`). -/
 theorem mat_reindex (A : ℝ^[I, J]) :
-    mat (A.reindex (J := Fin (nI * nJ))) =
+    mat (A.reindex (J := Fin nI × Fin nJ)) =
         (Tensor.matrixEquiv (K := ℝ) A).submatrix fromFin fromFin := by
   ext i j
-  exact get_reindex_flatIdx A i j i.2 j.2
+  exact get_reindex_pair A i j
 
-/-- A flat matrix reindexed to `I × J`, read through `matrixEquiv`, is `ent` of it.
-Proof: routine (`get_reindex_flatIdx`; reindexing twice is the identity on the storage). -/
-theorem matrixEquiv_reindex (a : ℝ^[nI * nJ]) (i : Fin nI) (j : Fin nJ) :
+/-- A matrix indexed by `Fin nI × Fin nJ` reindexed to `I × J`, read through `matrixEquiv`, is
+`ent` of it.
+Proof: routine (`get_reindex_pair`; reindexing twice is the identity on the storage). -/
+theorem matrixEquiv_reindex (a : ℝ^[nI, nJ]) (i : Fin nI) (j : Fin nJ) :
     (Tensor.matrixEquiv (K := ℝ) (a.reindex (J := I × J))).submatrix fromFin fromFin i j =
         ent a i j := by
-  rw [← get_reindex_flatIdx]
+  rw [← get_reindex_pair]
   rfl
 
 /-- The `Fin nI`-indexed copy of a vector, read as a function, is `linearEquivFun` of it.
@@ -153,13 +135,13 @@ variable {m n : ℕ}
 /-- The dot-product loop of `QR.vecDot` is `vⱼ ⬝ᵥ x` with `vⱼ = packedVec (mat qr) j`.
 Proof: routine (`LU.forAllIn'_sub_sum` for the sum over `i > j`; the entry `j` of `vⱼ` is
 `1`). -/
-theorem vecDot_eq (j : ℕ) (hjm : j < m) (hjn : j < n) (qr : ℝ^[m * n]) (x : ℝ^[m]) :
+theorem vecDot_eq (j : ℕ) (hjm : j < m) (hjn : j < n) (qr : ℝ^[m, n]) (x : ℝ^[m]) :
     QR.vecDot m n j hjm hjn qr x = packedVec (mat qr) ⟨j, hjn⟩ ⬝ᵥ vec x := by
   unfold QR.vecDot
   simp only [Id.run]
   rw [LU.forAllIn'_sub_sum (j + 1) m (by omega) le_rfl _
     (fun i : Fin m => -(ent qr i ⟨j, hjn⟩ * x.get i)) _ fun i hi acc => by
-      simp only [get_flatIdx, LU.id_pure]
+      simp only [get_pair, LU.id_pure]
       ring]
   have key : ∀ i : Fin m, packedVec (mat qr) ⟨j, hjn⟩ i * vec x i =
       (if i = ⟨j, hjm⟩ then x.get ⟨j, hjm⟩ else 0) -
@@ -180,7 +162,7 @@ theorem vecDot_eq (j : ℕ) (hjm : j < m) (hjn : j < n) (qr : ℝ^[m * n]) (x : 
 /-- The update loop of `QR.vecUpdate` is `x - tw • vⱼ` with `vⱼ = packedVec (mat qr) j`.
 Proof: routine (`forAllIn'_rco_result`; invariant after the rows `< i₀`: the entries `j` and
 `j < k < i₀` are updated, the others untouched). -/
-theorem vec_vecUpdate (j : ℕ) (hjm : j < m) (hjn : j < n) (tw : ℝ) (qr : ℝ^[m * n])
+theorem vec_vecUpdate (j : ℕ) (hjm : j < m) (hjn : j < n) (tw : ℝ) (qr : ℝ^[m, n])
     (x : ℝ^[m]) :
     vec (QR.vecUpdate m n j hjm hjn tw qr x) = vec x - tw • packedVec (mat qr) ⟨j, hjn⟩ := by
   unfold QR.vecUpdate
@@ -205,7 +187,7 @@ theorem vec_vecUpdate (j : ℕ) (hjm : j < m) (hjn : j < n) (tw : ℝ) (qr : ℝ
     by_cases hk : (k : ℕ) = i₀
     · have hk' : k = ⟨i₀, h2⟩ := Fin.ext hk
       subst hk'
-      simp only [LU.id_pure, LU.get_set_self, hs, get_flatIdx]
+      simp only [LU.id_pure, LU.get_set_self, hs, get_pair]
       simp [packedVec, show ¬(i₀ = j) by omega, show ¬(i₀ < j) by omega,
         show j < i₀ by omega, mat_apply]
     · have hk' : (⟨i₀, h2⟩ : Fin m) ≠ k := fun e => hk (by rw [← e])
@@ -222,7 +204,7 @@ theorem vec_vecUpdate (j : ℕ) (hjm : j < m) (hjn : j < n) (tw : ℝ) (qr : ℝ
 /-- One reflector application of the Impl is the Theory reflector:
 `applyReflector … x = reflector (τ j) (packedVec (mat qr) j) *ᵥ x`, for every `τ j`.
 Proof: routine (`vecDot_eq`, `vec_vecUpdate`, `Householder.reflector_mulVec`). -/
-theorem vec_applyReflector (j : ℕ) (hjm : j < m) (hjn : j < n) (qr : ℝ^[m * n]) (tau : ℝ^[n])
+theorem vec_applyReflector (j : ℕ) (hjm : j < m) (hjn : j < n) (qr : ℝ^[m, n]) (tau : ℝ^[n])
     (x : ℝ^[m]) :
     vec (QR.applyReflector m n j hjm hjn qr tau x) =
       reflector (vec tau ⟨j, hjn⟩) (packedVec (mat qr) ⟨j, hjn⟩) *ᵥ vec x := by
@@ -232,7 +214,7 @@ theorem vec_applyReflector (j : ℕ) (hjm : j < m) (hjn : j < n) (qr : ℝ^[m * 
 
 /-- The reflector `reflAt` of a column `j < n` is the one applied by `applyReflector`.
 Proof: routine (unfold `reflAt`). -/
-theorem vec_applyReflector_eq_reflAt (j : ℕ) (hjm : j < m) (hjn : j < n) (qr : ℝ^[m * n])
+theorem vec_applyReflector_eq_reflAt (j : ℕ) (hjm : j < m) (hjn : j < n) (qr : ℝ^[m, n])
     (tau : ℝ^[n]) (x : ℝ^[m]) :
     vec (QR.applyReflector m n j hjm hjn qr tau x) = reflAt (mat qr) (vec tau) j *ᵥ vec x := by
   rw [vec_applyReflector]
@@ -242,7 +224,7 @@ theorem vec_applyReflector_eq_reflAt (j : ℕ) (hjm : j < m) (hjn : j < n) (qr :
 `k = min m n`.
 Proof: routine (`forAllIn'_rco_result` with the invariant `vec s = qAccT … i *ᵥ vec x`, and
 `vec_applyReflector_eq_reflAt`). -/
-theorem vec_applyQTLoop (qr : ℝ^[m * n]) (tau : ℝ^[n]) (x : ℝ^[m]) :
+theorem vec_applyQTLoop (qr : ℝ^[m, n]) (tau : ℝ^[n]) (x : ℝ^[m]) :
     vec (QR.applyQTLoop m n qr tau x) = qAccT (mat qr) (vec tau) (min m n) *ᵥ vec x := by
   unfold QR.applyQTLoop
   simp only [Id.run]
@@ -256,7 +238,7 @@ theorem vec_applyQTLoop (qr : ℝ^[m * n]) (tau : ℝ^[n]) (x : ℝ^[m]) :
 with `k = min m n`.
 Proof: routine (`forAllIn'_rco_result` with the invariant `vec s = qTail … k r *ᵥ vec x` after
 `r` passes, then `qTail_self`). -/
-theorem vec_applyQLoop (qr : ℝ^[m * n]) (tau : ℝ^[n]) (x : ℝ^[m]) :
+theorem vec_applyQLoop (qr : ℝ^[m, n]) (tau : ℝ^[n]) (x : ℝ^[m]) :
     vec (QR.applyQLoop m n qr tau x) = qAcc (mat qr) (vec tau) (min m n) *ᵥ vec x := by
   unfold QR.applyQLoop
   simp only [Id.run]
@@ -305,15 +287,15 @@ section ThinQ
 
 variable {m n : ℕ}
 
-/-- The flat zero matrix is zero entrywise.
+/-- The zero matrix is zero entrywise.
 Proof: routine (`Tensor.getElem_zero`). -/
-theorem ent_zero (i : Fin m) (j : Fin n) : ent (0 : ℝ^[m * n]) i j = 0 :=
-  (Tensor.getElem_eq_get (0 : ℝ^[m * n]) _).symm.trans (Tensor.getElem_zero _)
+theorem ent_zero (i : Fin m) (j : Fin n) : ent (0 : ℝ^[m, n]) i j = 0 :=
+  (Tensor.getElem_eq_get (0 : ℝ^[m, n]) _).symm.trans (Tensor.getElem_zero _)
 
-/-- A flat matrix built by `Tensor.ofFn` reads `g` at the flat index `i * n + j`.
+/-- A matrix built by `Tensor.ofFn` over `Fin m × Fin n` reads `g` at `(i, j)`.
 Proof: routine (`Tensor.getElem_ofFn`). -/
-theorem ent_ofFn (g : Fin (m * n) → ℝ) (i : Fin m) (j : Fin n) :
-    ent (Tensor.ofFn g) i j = g (QR.flatIdx m n i j i.2 j.2) :=
+theorem ent_ofFn (g : Fin m × Fin n → ℝ) (i : Fin m) (j : Fin n) :
+    ent (Tensor.ofFn g) i j = g (i, j) :=
   (Tensor.getElem_eq_get (Tensor.ofFn g) _).symm.trans (Tensor.getElem_ofFn g _)
 
 /-- The unit vector `e_c`, read as a function.
@@ -326,7 +308,7 @@ theorem vec_unitVec (c : ℕ) :
 /-- `setColumn` writes the vector `x` into column `c` and leaves the other columns.
 Proof: routine (`forAllIn'_rco_result`; invariant: after the rows `< i₀` the entries
 `(i, c)`, `i < i₀`, are `x i`, everything else is untouched; `ent_set`). -/
-theorem ent_setColumn (c : ℕ) (hcn : c < n) (x : ℝ^[m]) (out : ℝ^[m * n]) (i : Fin m)
+theorem ent_setColumn (c : ℕ) (hcn : c < n) (x : ℝ^[m]) (out : ℝ^[m, n]) (i : Fin m)
     (j : Fin n) :
     ent (QR.setColumn m n c hcn x out) i j = if (j : ℕ) = c then x.get i else ent out i j := by
   unfold QR.setColumn
@@ -361,11 +343,11 @@ section ThinQ'
 
 variable {I J : Type} {nI nJ : ℕ} [IndexType I nI] [IndexType J nJ]
 
-/-- The flat thin `Q` (`thinQ`), read as a matrix, is `Q * E`: column `c` is `Q e_c`.
+/-- The thin `Q` (`thinQ`), read as a matrix, is `Q * E`: column `c` is `Q e_c`.
 Proof: routine (`forAllIn'_rco_result` over the columns with the invariant that the columns
 `< c` hold `(Q * E) i c'` and the others are `0`; one column is `ent_setColumn` with
 `vec_applyQLoop` and `vec_unitVec`; for `c ≥ m` the column of `E` is zero). -/
-theorem mat_thinQ (qr : ℝ^[nI * nJ]) (tau : ℝ^[nJ]) :
+theorem mat_thinQ (qr : ℝ^[nI, nJ]) (tau : ℝ^[nJ]) :
     mat (QR.thinQ nI nJ qr tau) =
       qAcc (mat qr) (vec tau) (min nI nJ) * idCols nI nJ := by
   unfold QR.thinQ
@@ -424,22 +406,11 @@ theorem matrixEquiv_q (f : QR ℝ I J) :
   ext i c
   rw [matrixEquiv_reindex, ← mat_apply, mat_thinQ, mat_reindex, vec_reindex]
 
-/-- The flat index `i * n + j` of the square `n × n` matrix is the entry `(i, j)`: its division and
-remainder by `n`.
-Proof: routine. -/
-theorem flatIdx_div_mod (i j : Fin nJ) :
-    (QR.flatIdx nJ nJ i j i.2 j.2).1 / nJ = i ∧ (QR.flatIdx nJ nJ i j i.2 j.2).1 % nJ = j := by
-  have hn : 0 < nJ := lt_of_le_of_lt (Nat.zero_le _) i.2
-  simp only [QR.flatIdx]
-  constructor
-  · rw [Nat.mul_comm, Nat.add_comm, Nat.add_mul_div_left _ _ hn, Nat.div_eq_of_lt j.2]; simp
-  · rw [Nat.mul_comm, Nat.add_comm, Nat.add_mul_mod_self_left]; exact Nat.mod_eq_of_lt j.2
-
 /-- The factor `R` of `f`, read as a matrix: the entries `(i, j)` of `f.qr` with `i ≤ j` and
 `i < nI`, and `0` elsewhere. It holds for every `f` (also for a wide matrix, where the rows
 `i ≥ nI` are zero).
-Proof: routine (`matrixEquiv_reindex`, `ent_ofFn` and the division and remainder of the flat
-index, as `Spec.LinearAlgebra.LU.matrixEquiv_upper`). -/
+Proof: routine (`matrixEquiv_reindex`, `ent_ofFn`, `get_reindex_pair`, as
+`Spec.LinearAlgebra.LU.matrixEquiv_upper`). -/
 theorem matrixEquiv_r (f : QR ℝ I J) :
     (Tensor.matrixEquiv (K := ℝ) (QR.r f)).submatrix fromFin fromFin =
       Matrix.of fun (i j : Fin nJ) =>
@@ -447,11 +418,9 @@ theorem matrixEquiv_r (f : QR ℝ I J) :
             (i : ℕ) < nI then (Tensor.matrixEquiv (K := ℝ) f.qr).submatrix fromFin fromFin ⟨i,
             h.2⟩ j else 0 := by
   ext i j
-  obtain ⟨hd, hm⟩ := flatIdx_div_mod i j
-  simp only [QR.r, matrixEquiv_reindex, ent_ofFn, hd, hm, Matrix.of_apply, Fin.le_def]
+  simp only [QR.r, matrixEquiv_reindex, ent_ofFn, Matrix.of_apply]
   split_ifs with h1
-  · have := get_reindex_flatIdx f.qr i j h1.2 j.2
-    simpa using this
+  · exact get_reindex_pair f.qr _ j
   · rfl
 
 /-- For `nJ ≤ nI`, `R` is the top block `rTop` of `upper (matrixEquiv f.qr)`, the form used by
@@ -503,13 +472,13 @@ variable {m n : ℕ}
 
 /-- The loop of `QR.subColumnSq` is `belowSq` of column `j`.
 Proof: routine (`LU.forAllIn'_sub_sum` over `j < i < m`). -/
-theorem subColumnSq_eq (j : ℕ) (hjm : j < m) (hjn : j < n) (a : ℝ^[m * n]) :
+theorem subColumnSq_eq (j : ℕ) (hjm : j < m) (hjn : j < n) (a : ℝ^[m, n]) :
     QR.subColumnSq m n j hjn a = belowSq (fun i => mat a i ⟨j, hjn⟩) ⟨j, hjm⟩ := by
   unfold QR.subColumnSq
   simp only [Id.run]
   rw [LU.forAllIn'_sub_sum (j + 1) m (by omega) le_rfl _
     (fun i : Fin m => -(ent a i ⟨j, hjn⟩ * ent a i ⟨j, hjn⟩)) _ fun i hi acc => by
-      simp only [get_flatIdx, LU.id_pure]
+      simp only [get_pair, LU.id_pure]
       ring]
   change 0 - _ = _
   unfold belowSq
@@ -528,7 +497,7 @@ theorem subColumnSq_eq (j : ℕ) (hjm : j < m) (hjn : j < n) (a : ℝ^[m * n]) :
 /-- `QR.scaleColumn` divides the entries of column `j` below the diagonal by `d`.
 Proof: routine (`forAllIn'_rco_result`; invariant: the rows `j < i < i₀` of column `j` are
 divided). -/
-theorem ent_scaleColumn (j : ℕ) (hjm : j < m) (hjn : j < n) (d : ℝ) (a : ℝ^[m * n])
+theorem ent_scaleColumn (j : ℕ) (hjm : j < m) (hjn : j < n) (d : ℝ) (a : ℝ^[m, n])
     (i : Fin m) (c : Fin n) :
     ent (QR.scaleColumn m n j hjn d a) i c =
       if (c : ℕ) = j ∧ j < (i : ℕ) then ent a i c / d else ent a i c := by
@@ -544,7 +513,7 @@ theorem ent_scaleColumn (j : ℕ) (hjm : j < m) (hjn : j < n) (d : ℝ) (a : ℝ
   · intro i₀ hi₀ s hs i c
     have h1 : j + 1 ≤ i₀ := (Std.Rco.mem_iff.mp hi₀).1
     have h2 : i₀ < m := (Std.Rco.mem_iff.mp hi₀).2
-    simp only [LU.id_pure, ent_set, get_flatIdx, hs]
+    simp only [LU.id_pure, ent_set, get_pair, hs]
     by_cases h : (i : ℕ) = i₀ ∧ (c : ℕ) = j
     · obtain ⟨hi, hc⟩ := h
       have hi' : i = ⟨i₀, h2⟩ := Fin.ext hi
@@ -564,14 +533,14 @@ theorem ent_scaleColumn (j : ℕ) (hjm : j < m) (hjn : j < n) (d : ℝ) (a : ℝ
 `vⱼ = packedVec (mat a) j`.
 Proof: routine (`LU.forAllIn'_sub_sum` for the sum over `i > j`; the entry `j` of `vⱼ` is
 `1`). -/
-theorem reflectorDot_eq (j c : ℕ) (hjm : j < m) (hjn : j < n) (hcn : c < n) (a : ℝ^[m * n]) :
+theorem reflectorDot_eq (j c : ℕ) (hjm : j < m) (hjn : j < n) (hcn : c < n) (a : ℝ^[m, n]) :
     QR.reflectorDot m n j c hjm hjn hcn a =
       packedVec (mat a) ⟨j, hjn⟩ ⬝ᵥ fun r => mat a r ⟨c, hcn⟩ := by
   unfold QR.reflectorDot
   simp only [Id.run]
   rw [LU.forAllIn'_sub_sum (j + 1) m (by omega) le_rfl _
     (fun i : Fin m => -(ent a i ⟨j, hjn⟩ * ent a i ⟨c, hcn⟩)) _ fun i hi acc => by
-      simp only [get_flatIdx, LU.id_pure]
+      simp only [get_pair, LU.id_pure]
       ring]
   have key : ∀ i : Fin m, packedVec (mat a) ⟨j, hjn⟩ i * mat a i ⟨c, hcn⟩ =
       (if i = ⟨j, hjm⟩ then ent a ⟨j, hjm⟩ ⟨c, hcn⟩ else 0) -
@@ -595,7 +564,7 @@ theorem reflectorDot_eq (j c : ℕ) (hjm : j < m) (hjn : j < n) (hcn : c < n) (a
 Proof: routine (`forAllIn'_rco_result`; invariant: the rows `j` and `j < i < i₀` of column `c`
 are updated; column `j`, which the loop reads, is not written as `c ≠ j`). -/
 theorem ent_reflectorUpdate (j c : ℕ) (hjm : j < m) (hjn : j < n) (hcn : c < n) (hcj : c ≠ j)
-    (tw : ℝ) (a : ℝ^[m * n]) (i : Fin m) (c' : Fin n) :
+    (tw : ℝ) (a : ℝ^[m, n]) (i : Fin m) (c' : Fin n) :
     ent (QR.reflectorUpdate m n j c hjm hjn hcn tw a) i c' =
       if (c' : ℕ) = c then ent a i c' - tw * packedVec (mat a) ⟨j, hjn⟩ i else ent a i c' := by
   unfold QR.reflectorUpdate
@@ -609,7 +578,7 @@ theorem ent_reflectorUpdate (j c : ℕ) (hjm : j < m) (hjn : j < n) (hcn : c < n
       if (c' : ℕ) = c then ent a i c' - tw * packedVec (mat a) ⟨j, hjn⟩ i else ent a i c')
     ?_ ?_ ?_
   · intro i c'
-    simp only [ent_set, get_flatIdx]
+    simp only [ent_set, get_pair]
     by_cases h : (i : ℕ) = j ∧ (c' : ℕ) = c
     · obtain ⟨hi, hc⟩ := h
       have hi' : i = ⟨j, hjm⟩ := Fin.ext hi
@@ -627,7 +596,7 @@ theorem ent_reflectorUpdate (j c : ℕ) (hjm : j < m) (hjn : j < n) (hcn : c < n
     have hsc : ent s ⟨i₀, h2⟩ ⟨c, hcn⟩ = ent a ⟨i₀, h2⟩ ⟨c, hcn⟩ := by
       rw [hs]
       simp [show i₀ ≠ j by omega]
-    simp only [LU.id_pure, ent_set, get_flatIdx, hsj, hsc]
+    simp only [LU.id_pure, ent_set, get_pair, hsj, hsc]
     by_cases h : (i : ℕ) = i₀ ∧ (c' : ℕ) = c
     · obtain ⟨hi, hc⟩ := h
       have hi' : i = ⟨i₀, h2⟩ := Fin.ext hi
@@ -651,24 +620,24 @@ theorem ent_reflectorUpdate (j c : ℕ) (hjm : j < m) (hjn : j < n) (hcn : c < n
 /-- The `β` of `QR.step` at `ℝ` (`ROps.sqrt` is `Real.sqrt`) is `houseBeta` of the
 column, with `belowSq` for the Impl's `s`.
 Proof: routine (unfold `houseBeta`, `α * α = α ^ 2`). -/
-theorem step_beta (j : ℕ) (hjm : j < m) (hjn : j < n) (a : ℝ^[m * n]) :
-    (if a.get (QR.flatIdx m n j j hjm hjn) < 0 then
-        ROps.sqrt (a.get (QR.flatIdx m n j j hjm hjn) * a.get (QR.flatIdx m n j j hjm hjn) +
+theorem step_beta (j : ℕ) (hjm : j < m) (hjn : j < n) (a : ℝ^[m, n]) :
+    (if a.get (⟨j, hjm⟩, ⟨j, hjn⟩) < 0 then
+        ROps.sqrt (a.get (⟨j, hjm⟩, ⟨j, hjn⟩) * a.get (⟨j, hjm⟩, ⟨j, hjn⟩) +
           belowSq (fun i => mat a i ⟨j, hjn⟩) ⟨j, hjm⟩)
-      else -ROps.sqrt (a.get (QR.flatIdx m n j j hjm hjn) * a.get (QR.flatIdx m n j j hjm hjn) +
+      else -ROps.sqrt (a.get (⟨j, hjm⟩, ⟨j, hjn⟩) * a.get (⟨j, hjm⟩, ⟨j, hjn⟩) +
           belowSq (fun i => mat a i ⟨j, hjn⟩) ⟨j, hjm⟩)) =
       houseBeta (fun i => mat a i ⟨j, hjn⟩) ⟨j, hjm⟩ := by
   simp only [houseBeta, sq]
   rfl
 
-/-- The column step of the Impl at `ℝ`, with the flat matrix read through `mat` and `tau` through
+/-- The column step of the Impl at `ℝ`, with the matrix read through `mat` and `tau` through
 `vec`, is `Theory.LinearAlgebra.QR.qrStep`.
 Proof: routine (`subColumnSq_eq` for `s`, `step_beta` for `β`; then entry by entry: `ent_set` and
 `ent_scaleColumn` give column `j`, whose `packedVec` is `houseVec`; the loop over the columns
 `c > j` (`forAllIn'_rco_result`, invariant: the columns `j < c < c₀` are updated) reads
 column `j` and column `c`, both unchanged so far, so `reflectorDot_eq` and
 `ent_reflectorUpdate` give `M[:, c] - τ (vᵀ M[:, c]) v`). -/
-theorem mat_step (s : ℝ) (j : ℕ) (hjm : j < m) (hjn : j < n) (a : ℝ^[m * n]) (tau : ℝ^[n]) :
+theorem mat_step (s : ℝ) (j : ℕ) (hjm : j < m) (hjn : j < n) (a : ℝ^[m, n]) (tau : ℝ^[n]) :
     (mat (QR.step m n j s hjm hjn a tau).1, vec (QR.step m n j s hjm hjn a tau).2) =
       qrStep (mat a) (vec tau) j hjm hjn := by
   have hs := subColumnSq_eq j hjm hjn a
@@ -678,7 +647,7 @@ theorem mat_step (s : ℝ) (j : ℕ) (hjm : j < m) (hjn : j < n) (a : ℝ^[m * n
     simp [hs, h0]
   · unfold QR.step
     simp only [isTiny_real, hs, h0, decide_false, Bool.false_eq_true, ↓reduceIte, step_beta]
-    simp only [qrStep, h0, ↓reduceIte, get_flatIdx]
+    simp only [qrStep, h0, ↓reduceIte, get_pair]
     set x : Fin m → ℝ := fun i => mat a i ⟨j, hjn⟩ with hx
     set β := houseBeta x ⟨j, hjm⟩ with hβ
     have hα : ent a ⟨j, hjm⟩ ⟨j, hjn⟩ = x ⟨j, hjm⟩ := rfl
@@ -687,7 +656,7 @@ theorem mat_step (s : ℝ) (j : ℕ) (hjm : j < m) (hjn : j < n) (a : ℝ^[m * n
       rfl
     rw [htau]
     set a1 := (QR.scaleColumn m n j hjn (ent a ⟨j, hjm⟩ ⟨j, hjn⟩ - β) a).set
-      (QR.flatIdx m n j j hjm hjn) β with ha1
+      (⟨j, hjm⟩, ⟨j, hjn⟩) β with ha1
     have hent1 : ∀ i c, ent a1 i c =
         if (i : ℕ) = j ∧ (c : ℕ) = j then β
         else if (c : ℕ) = j ∧ j < (i : ℕ) then ent a i c / (x ⟨j, hjm⟩ - β) else ent a i c :=
@@ -774,15 +743,15 @@ theorem mat_step (s : ℝ) (j : ℕ) (hjm : j < m) (hjn : j < n) (a : ℝ^[m * n
 `Theory.LinearAlgebra.QR.qrLoop` over the columns `0, …, min m n - 1`.
 Proof: routine (`forAllIn'_rco_mprod` for the two mutable variables, then
 `forAllIn'_rco_result` with the invariant `(mat a, vec tau) = qrLoop … k` and `mat_step`). -/
-theorem stepLoop_eq (s : ℝ) (a : ℝ^[m * n]) (tau : ℝ^[n]) :
+theorem stepLoop_eq (s : ℝ) (a : ℝ^[m, n]) (tau : ℝ^[n]) :
     (mat (QR.stepLoop m n s a tau).1, vec (QR.stepLoop m n s a tau).2) =
       qrLoop (mat a) (vec tau) (min m n) := by
   unfold QR.stepLoop
   simp only [Id.run]
   rw [forAllIn'_rco_mprod]
   refine forAllIn'_rco_result 0 (min m n) (Nat.zero_le _) _ _
-    (fun k (s : MProd (ℝ^[m * n]) (ℝ^[n])) => (mat s.fst, vec s.snd) = qrLoop (mat a) (vec tau) k)
-    (fun s : MProd (ℝ^[m * n]) (ℝ^[n]) =>
+    (fun k (s : MProd (ℝ^[m, n]) (ℝ^[n])) => (mat s.fst, vec s.snd) = qrLoop (mat a) (vec tau) k)
+    (fun s : MProd (ℝ^[m, n]) (ℝ^[n]) =>
       (mat s.fst, vec s.snd) = qrLoop (mat a) (vec tau) (min m n)) rfl ?_ fun s hs => hs
   intro k hk s hs
   have hk' : k < min m n := (Std.Rco.mem_iff.mp hk).2
@@ -797,7 +766,7 @@ end Step
 
 section FactorSpec
 
-/-- The flat zero vector is zero.
+/-- The zero vector is zero.
 Proof: routine (`Tensor.getElem_zero`). -/
 theorem vec_zero {n : ℕ} : vec (0 : ℝ^[n]) = 0 := by
   funext i
@@ -806,19 +775,22 @@ theorem vec_zero {n : ℕ} : vec (0 : ℝ^[n]) = 0 := by
 /-- `QR.factor A` at `ℝ`, read through `matrixEquiv` and `linearEquivFun`, is the result of
 `Theory.LinearAlgebra.QR.qrLoop` from `matrixEquiv A` and `τ = 0` over the columns
 `0, …, min nI nJ - 1`.
-Proof: routine (`stepLoop_eq` on the flat copy, `mat_reindex`, `vec_zero`, and
+Proof: routine (`stepLoop_eq` on the reindexed `A`, `mat_reindex`, `vec_zero`, and
 `matrixEquiv_reindex`, `LU.linearEquivFun_reindex` for the results). -/
 theorem factor_eq_qrLoop (A : ℝ^[I, J]) :
     ((Tensor.matrixEquiv (K := ℝ) (QR.factor A).qr).submatrix fromFin fromFin,
         (Tensor.linearEquivFun (K := ℝ) (QR.factor A).tau ∘ fromFin)) =
       qrLoop ((Tensor.matrixEquiv (K := ℝ) A).submatrix fromFin fromFin) 0 (min nI nJ) := by
-  have h := stepLoop_eq (LU.maxAbs (A.reindex (J := Fin (nI * nJ)))) (A.reindex (J := Fin (nI * nJ))) 0
+  have h := stepLoop_eq
+    (LU.maxAbs ((A.reindex (J := Fin nI × Fin nJ)).reindex (J := Fin (nI * nJ))))
+    (A.reindex (J := Fin nI × Fin nJ)) 0
   rw [mat_reindex, vec_zero] at h
   rw [← h]
   unfold QR.factor
   dsimp only
-  generalize QR.stepLoop nI nJ (LU.maxAbs (A.reindex (J := Fin (nI * nJ))))
-    (A.reindex (J := Fin (nI * nJ))) 0 = L
+  generalize QR.stepLoop nI nJ
+    (LU.maxAbs ((A.reindex (J := Fin nI × Fin nJ)).reindex (J := Fin (nI * nJ))))
+    (A.reindex (J := Fin nI × Fin nJ)) 0 = L
   obtain ⟨a, t⟩ := L
   refine Prod.ext ?_ ?_
   · ext i j

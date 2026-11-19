@@ -12,8 +12,8 @@ shift `σ = (min i, V xᵢ) - 1`: each step solves `(H - σ) y = u` with
 `energy` and `expect` are recomputed from the returned state; `energyError` is the residual bound of
 that state (it is not stored in the result).
 
--- GAP(N8): NumLean has no entrywise product and no `minEntry` of a tensor, so `applyH`,
-`minEntry` and `bands` build them with `Tensor.ofFn`.
+The entrywise operations are NumLean's kernel maps (`Tensor.map`, `Tensor.zipWith`) and
+reductions (`Tensor.maxEntry`, `Tensor.minEntry`, `Tensor.mapMax`).
 -/
 
 @[expose] public section
@@ -34,19 +34,21 @@ def maxEntry {n : ℕ} (x : R^[n]) : R :=
   | 0, _ => 0
   | _ + 1, x => Tensor.maxEntry x
 
-/-- The smallest entry of `x`, `0` for an empty vector.
-GAP(N8): NumLean has no `minEntry`; this is `-(maxEntry (-x))`. -/
+/-- The smallest entry of `x`, `0` for an empty vector. -/
 def minEntry {n : ℕ} (x : R^[n]) : R :=
-  - maxEntry (Tensor.ofFn fun i : Fin n => - x[i] : R^[n])
+  match n, x with
+  | 0, _ => 0
+  | _ + 1, x => Tensor.minEntry x
 
 /-- The largest modulus of an entry of `x`, `0` for an empty vector. -/
 def maxAbsEntry {n : ℕ} (x : R^[n]) : R :=
-  maxEntry (Tensor.ofFn fun i : Fin n => ROps.abs x[i] : R^[n])
+  match n, x with
+  | 0, _ => 0
+  | _ + 1, x => x.mapMax fun v => ROps.abs v
 
-/-- The entrywise product `a ⊙ b`.
-GAP(N8): NumLean has no entrywise product of tensors. -/
+/-- The entrywise product `a ⊙ b`. -/
 def hadamard {n : ℕ} (a b : R^[n]) : R^[n] :=
-  Tensor.ofFn fun i : Fin n => a[i] * b[i]
+  a.zipWith (fun u v => u * v) b
 
 /-- The matrix `H = -laplacian1D .periodic h / 2 + diag Vx` applied to `u`. -/
 def applyH {n : ℕ} (Vx : R^[n]) (h : R) (u : R^[n]) : R^[n] :=
@@ -78,7 +80,7 @@ def normalize {n : ℕ} (h : R) (y : R^[n]) : R^[n] :=
 def bands {n : ℕ} (Vx : R^[n]) (h σ : R) : R^[n] × R^[n] × R^[n] :=
   let t := FinDiff.Stencil.tridiagonal FinDiff.Stencil.secondCentral2 .periodic h n
   ((-(1 / 2 : R)) • t.1,
-    (-(1 / 2 : R)) • t.2.1 + Tensor.ofFn (fun i : Fin n => Vx[i] - σ),
+    (-(1 / 2 : R)) • t.2.1 + Vx.map (fun v => v - σ),
     (-(1 / 2 : R)) • t.2.2)
 
 /-- Exactly `fuel` steps of inverse iteration from `u`, with the bands `b` of `H - σ`: each step

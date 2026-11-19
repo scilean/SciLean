@@ -53,8 +53,8 @@ are `∫₀⁶ xᵏ e^{-x} = k! (1 - e^{-6} ∑_{j ≤ k} 6ʲ/j!)` and `∫₀^�
   `0` is expected): `interp1D` with `nearest`, `linear`, `lagrange` and `cubicSpline` with
   `notAKnot`, `natural`, `clamped` (matrix-valued end slopes) and `periodic`: `eval`, `deriv` and
   `integral` at points inside and outside the nodes; `solveTridiagonal` and
-  `solveCyclicTridiagonal` with a matrix-valued right-hand side. Product values are not tables
-  (N21/N22): `interpPair` is the two-table idiom, tested against the five scalar interpolants.
+  `solveCyclicTridiagonal` with a matrix-valued right-hand side; a product-valued interpolant
+  (`Float^[3] × Float^[2]`), tested against the five scalar interpolants.
   The call shapes (`Shapes`) are `example`s at `Float`, `Float^[J]`, `Float^[I, J]` and `ℝ`, with
   the unavailable product and `Complex64^[J]` shapes commented out.
 -/
@@ -124,8 +124,6 @@ the `SMul ℝ Y` is the one of `Module ℝ Y`, at instance transparency, at ever
 (including the real structure of `ℂ^[I]`: no instance equality is needed). -/
 
 section Instances
-
-open NumLean.Interfaces.Algebra
 
 example : (inferInstance : AddGroupOps (ℝ^[I] × ℝ^[J])) =
     @instAddGroupOpsOfAddCommGroup (ℝ^[I] × ℝ^[J]) _ := by with_reducible_and_instances rfl
@@ -465,24 +463,20 @@ noncomputable example (l d u : ℝ^[3]) (b : (ℝ^[I, J])^[3]) : Option ((ℝ^[I
 noncomputable example (l d u : ℝ^[3]) (b : (ℝ^[J])^[3]) : Option ((ℝ^[J])^[3]) :=
   LinearAlgebra.solveCyclicTridiagonal l d u b
 
--- Not available (N21, N22): `Y := Float^[I] × Float^[J]` and `Y := Complex64^[J]` have no
--- `HasDefaultFlatRepr Y`, so `Y^[n]` is not a table type. A product value is two tables (see
--- `interpPair` below); a complex value is stored as an interleaved `Float^[2 n]`.
--- example (xs : Float^[3]) (ys : (Float^[I] × Float^[J])^[3]) :=
---   (Interp.interp1D (Interp.Method.linear) xs ys).eval 0.5
+example (xs : Float^[3]) (ys : (Float^[I] × Float^[J])^[3]) : Float^[I] × Float^[J] :=
+  (Interp.interp1D (Interp.Method.linear) xs ys).eval 0.5
+example (xs : Float^[3]) (ys : (Float^[I] × Float^[J])^[3]) : Float^[I] × Float^[J] :=
+  (Interp.interp1D (Interp.Method.cubicSpline .natural) xs ys).eval 0.5
+example (l d u : Float^[3]) (b : (Float^[I] × Float^[J])^[3]) :
+    Option ((Float^[I] × Float^[J])^[3]) :=
+  LinearAlgebra.solveTridiagonal l d u b
+noncomputable example (xs : ℝ^[3]) (ys : (ℝ^[I] × ℝ^[J])^[3]) : ℝ^[I] × ℝ^[J] :=
+  (Interp.interp1D (Interp.Method.linear) xs ys).eval 0.5
+
+-- Not available (N22): `Y := Complex64^[J]` has no `HasDefaultFlatRepr Y`, so `Y^[n]` is not a
+-- table type; a complex value is stored as an interleaved `Float^[2 n]`.
 -- example (xs : Float^[3]) (ys : (Complex64^[J])^[3]) :=
 --   (Interp.interp1D (Interp.Method.linear) xs ys).eval 0.5
--- example (l d u : Float^[3]) (b : (Float^[I] × Float^[J])^[3]) :=
---   LinearAlgebra.solveTridiagonal l d u b
-
-/-- The idiom for a product value `(u, p) : Float^[3] × Float^[2]` sampled at the nodes `xs`: two
-tables `us : (Float^[3])^[n]` and `ps : (Float^[2])^[n]`, interpolated separately with the same
-method and nodes, and paired. This is what a product-valued interpolant would compute, since the
-interpolation methods are linear in the data and act component by component. -/
-def interpPair {n : ℕ} (m₁ : Interp.Method (Float^[3])) (m₂ : Interp.Method (Float^[2]))
-    (xs : Float^[n]) (us : (Float^[3])^[n]) (ps : (Float^[2])^[n]) (x : Float) :
-    Float^[3] × Float^[2] :=
-  ((Interp.interp1D m₁ xs us).eval x, (Interp.interp1D m₂ xs ps).eval x)
 
 end Shapes
 
@@ -762,16 +756,16 @@ def checkTridiagonal (name : String)
           d := max d ((comp xm[i] c - xs[i]).abs)
     expectDev s!"{name}: Float^[2, 3] right-hand side = six scalar solves" d 1e-14
 
-/-- The two-table idiom: a product value interpolated as two tables equals the scalar
-interpolants of its five components. -/
+/-- A product-valued interpolant (`Float^[3] × Float^[2]`) equals the scalar interpolants of
+its five components. -/
 def checkPair : IO Unit := do
-  let us : (Float^[3])^[nI1] := Tensor.ofFn fun i : Fin nI1 =>
-    (Tensor.ofFn fun a : Fin 3 => dataC false ⟨a.val, by omega⟩ i : Float^[3])
-  let ps : (Float^[2])^[nI1] := Tensor.ofFn fun i : Fin nI1 =>
-    (Tensor.ofFn fun a : Fin 2 => dataC false ⟨3 + a.val, by omega⟩ i : Float^[2])
+  let ys : (Float^[3] × Float^[2])^[nI1] := Tensor.ofFn fun i : Fin nI1 =>
+    ((Tensor.ofFn fun a : Fin 3 => dataC false ⟨a.val, by omega⟩ i : Float^[3]),
+      (Tensor.ofFn fun a : Fin 2 => dataC false ⟨3 + a.val, by omega⟩ i : Float^[2]))
+  let p := Interp.interp1D (.cubicSpline .natural) nodesF ys
   let mut d := 0.0
   for x in samples do
-    let (u, p) := interpPair (.cubicSpline .natural) (.cubicSpline .natural) nodesF us ps x
+    let (u, v) := p.eval x
     for a in List.finRange 3 do
       let s := Interp.interp1D (.cubicSpline .natural : Interp.Method Float) nodesF
         (tableS false ⟨a.val, by omega⟩)
@@ -779,8 +773,8 @@ def checkPair : IO Unit := do
     for a in List.finRange 2 do
       let s := Interp.interp1D (.cubicSpline .natural : Interp.Method Float) nodesF
         (tableS false ⟨3 + a.val, by omega⟩)
-      d := max d ((p[a] - s.eval x).abs)
-  expectDev "interpPair: product value = two tables = five scalar interpolants" d 1e-14
+      d := max d ((v[a] - s.eval x).abs)
+  expectDev "product-valued interpolant = five scalar interpolants" d 1e-14
 
 def checkInterpTri : IO Unit := do
   checkInterpAll

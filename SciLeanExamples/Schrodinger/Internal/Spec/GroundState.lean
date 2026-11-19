@@ -42,7 +42,7 @@ theorem smul_getElem (a : ℝ) (u : ℝ^[n]) (i : Fin n) : (a • u)[i] = a * u[
 
 theorem hadamard_getElem (a b : ℝ^[n]) (i : Fin n) : (hadamard a b)[i] = a[i] * b[i] := by
   unfold hadamard
-  rw [Tensor.getElem_ofFn]
+  rw [Tensor.getElem_zipWith]
 
 theorem applyH_getElem (Vx : ℝ^[n]) (h : ℝ) (u : ℝ^[n]) (i : Fin n) :
     (applyH Vx h u)[i] = -(FinDiff.laplacian1D .periodic h u)[i] / 2 + Vx[i] * u[i] := by
@@ -64,10 +64,32 @@ theorem le_maxEntry (x : ℝ^[n]) (i : Fin n) : x[i] ≤ maxEntry x := by
   | succ m => exact Tensor.toReal_le_toReal_maxEntry x (fun _ => SciLean.Spec.LinearAlgebra.isFinite_real _) i
 
 theorem minEntry_le (x : ℝ^[n]) (i : Fin n) : minEntry x ≤ x[i] := by
-  have := le_maxEntry (Tensor.ofFn fun j : Fin n => - x[j] : ℝ^[n]) i
-  rw [Tensor.getElem_ofFn] at this
-  unfold minEntry
-  linarith
+  cases n with
+  | zero => exact i.elim0
+  | succ m =>
+    exact Tensor.toReal_minEntry_le_toReal x (fun _ => SciLean.Spec.LinearAlgebra.isFinite_real _) i
+
+/-- The least entry of a nonempty vector is one of its entries. -/
+theorem exists_minEntry_eq (x : ℝ^[n]) (hn : 0 < n) : ∃ i : Fin n, minEntry x = x[i] := by
+  cases n with
+  | zero => exact absurd hn (lt_irrefl 0)
+  | succ m =>
+    exact Tensor.exists_toReal_minEntry_eq x (fun _ => SciLean.Spec.LinearAlgebra.isFinite_real _)
+
+/-- `maxAbsEntry x` is the largest entry of the moduli of `x`. -/
+theorem maxAbsEntry_eq_maxEntry (x : ℝ^[n]) :
+    maxAbsEntry x = maxEntry (x.map fun v => ROps.abs v) := by
+  cases n with
+  | zero => rfl
+  | succ m =>
+    -- GAP(N30): NumLean has no `mapMax f x = (x.map f).maxEntry`; both are the same fold.
+    show x.mapMax (fun v => ROps.abs v) = Tensor.maxEntry (x.map fun v => ROps.abs v)
+    rw [Tensor.mapMax_eq_foldl, Tensor.maxEntry_eq_foldl]
+    -- GAP(N30): the first entry is read as `x[0]` with a `ℕ` literal (untyped `GetElem`), which
+    -- `Tensor.getElem_map` does not match; it is the typed read at `(0 : Fin (m + 1))`.
+    have h0 : (x.map fun v => ROps.abs v)[0] = ROps.abs x[0] :=
+      Tensor.getElem_map _ x _ (0 : Fin (m + 1))
+    simp only [Tensor.getElem_map, h0]
 
 end MaxMin
 
@@ -115,7 +137,7 @@ theorem bands_entries (Vx : ℝ^[n]) (h σ : ℝ) (i : Fin n) :
   change (Impl.FinDiff.Stencil.tridiagonal _ _ h n).2.1[i] = _ at h2
   change (Impl.FinDiff.Stencil.tridiagonal _ _ h n).2.2[i] = _ at h3
   unfold bands
-  simp only [Tensor.getElem_add, smul_getElem, Tensor.getElem_ofFn]
+  simp only [Tensor.getElem_add, smul_getElem, Tensor.getElem_map]
   refine ⟨?_, ?_, ?_⟩
   · rw [h1]; ring
   · rw [h2]; ring

@@ -27,7 +27,7 @@ The storage of a cycle (`GMRES.Storage`), allocated once and reused by every cyc
 
 * the basis `v₀, …, vₘ`, a `Vector X (m + 1)` whose entries are read and written whole;
 * the Hessenberg matrix `h`, a flat row-major `Vector K ((m + 1) * m)` with the entry `(i, j)` at
-  `QR.flatIdx (m + 1) m i j` (the storage of `Arnoldi.mgs`), rotated in place: after step `j`,
+  `Arnoldi.flatIdx (m + 1) m i j` (the storage of `Arnoldi.mgs`), rotated in place: after step `j`,
   column `j` holds column `j` of the triangular `R̄` (with `h[j + 1, j] = 0`) instead of column `j`
   of `H̄`;
 * the rotations: the real cosines `cs : Vector R m` and the sines `sn : Vector K m` (`(cⱼ, sⱼ)` of
@@ -71,7 +71,6 @@ Comparisons are `≤` and `req` (`Impl/Scalar.lean`).
 
 -- GAP(N9): NumLean has no Krylov kernels, so these are Lean loops.
 
--- GAP(N11): product-index access `A[(i, j)]` is slow at run time, so `h` is kept flat.
 
 `(1 / hⱼ₊₁ⱼ) • w` (the new basis vector, kept besides the buffer `w`) and `(1 / β) • r₀` are new
 vectors, by design; the projections of `Arnoldi.mgs` and the terms of `combine` are `Axpy.axpy`.
@@ -92,7 +91,7 @@ operators. -/
 structure Storage (R K X : Type) (m : ℕ) where
   /-- The basis: entry `i` is `vᵢ`. -/
   basis : Vector X (m + 1)
-  /-- The Hessenberg matrix `H̄`, flat row-major, entry `(i, j)` at `QR.flatIdx (m + 1) m i j`;
+  /-- The Hessenberg matrix `H̄`, flat row-major, entry `(i, j)` at `Arnoldi.flatIdx (m + 1) m i j`;
   the columns of the steps taken are rotated to those of `R̄`. GAP(N23). -/
   h : Vector K ((m + 1) * m)
   /-- The (real) cosines `cⱼ` of the rotations. -/
@@ -137,8 +136,8 @@ def applyRotations {m : ℕ} (j : ℕ) (hj : j < m) (cs : Vector R m) (sn : Vect
     have him : i < m := by omega
     let c : R := cs[i]
     let s : K := sn[i]
-    let ia := QR.flatIdx (m + 1) m i j (by omega) hj
-    let ib := QR.flatIdx (m + 1) m (i + 1) j (by omega) hj
+    let ia := Arnoldi.flatIdx (m + 1) m i j (by omega) hj
+    let ib := Arnoldi.flatIdx (m + 1) m (i + 1) j (by omega) hj
     let a : K := h[ia]
     let b : K := h[ib]
     h := h.set ia (c • a + s * b) ia.2
@@ -152,8 +151,8 @@ Returns `(h, g, cs, sn)`. -/
 def rotate {m : ℕ} (scale : R) (j : ℕ) (hj : j < m) (h : Vector K ((m + 1) * m)) (g : Vector K (m + 1))
     (cs : Vector R m) (sn : Vector K m) :
     Vector K ((m + 1) * m) × Vector K (m + 1) × Vector R m × Vector K m :=
-  let ia := QR.flatIdx (m + 1) m j j (by omega) hj
-  let ib := QR.flatIdx (m + 1) m (j + 1) j (by omega) hj
+  let ia := Arnoldi.flatIdx (m + 1) m j j (by omega) hj
+  let ib := Arnoldi.flatIdx (m + 1) m (j + 1) j (by omega) hj
   let a : K := h[ia]
   let b : K := h[ib]
   let (c, s) := givensK scale a b
@@ -181,11 +180,11 @@ def step {m : ℕ} (A M : X → X → X) (j : ℕ) (hj : j < m) (s : Storage R K
   let scale : R := innerNorm K w
   let (w, h) := Arnoldi.mgs (R := R) j hj basis w h
   let beta : R := innerNorm K w
-  let idx := QR.flatIdx (m + 1) m (j + 1) j (by omega) hj
+  let idx := Arnoldi.flatIdx (m + 1) m (j + 1) j (by omega) hj
   let h := h.set idx (RCOps.make beta 0) idx.2
   let h := applyRotations j hj cs sn h
   let (h, g, cs, sn) := rotate scale j hj h g cs sn
-  let rjj : K := h[QR.flatIdx (m + 1) m j j (by omega) hj]
+  let rjj : K := h[Arnoldi.flatIdx (m + 1) m j j (by omega) hj]
   if isTiny beta scale then
     let out : SciLean.LinearAlgebra.Status :=
       if isTiny (RCOps.cabs rjj) scale then .breakdown else .converged
@@ -235,10 +234,10 @@ def backSolve {m : ℕ} (c : ℕ) (hc : c ≤ m) (h : Vector K ((m + 1) * m)) (g
     let mut acc : K := g[i]
     for_all_fast hl : l in (i + 1)...c do
       have hl' : l < m := lt_of_lt_of_le (Std.Rco.mem_iff.mp hl).2 hc
-      let hil : K := h[QR.flatIdx (m + 1) m i l (by omega) hl']
+      let hil : K := h[Arnoldi.flatIdx (m + 1) m i l (by omega) hl']
       let yl : K := y[l]
       acc := acc - hil * yl
-    let hii : K := h[QR.flatIdx (m + 1) m i i (by omega) hi]
+    let hii : K := h[Arnoldi.flatIdx (m + 1) m i i (by omega) hi]
     y := y.set i (acc / hii)
   return y
 

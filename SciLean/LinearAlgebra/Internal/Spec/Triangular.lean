@@ -58,16 +58,15 @@ theorem solveLowerDiag_of_loop (L : ℝ^[I, I]) (b : ℝ^[I])
     (hbody : ∀ i (hi : i ∈ (0...nI : Std.Rco ℕ)) x,
       ∃ g : (j : ℕ) → j ∈ (0...i : Std.Rco ℕ) → ℝ → ℝ,
         (∀ j (hj : j ∈ (0...i : Std.Rco ℕ)) acc, g j hj acc = acc -
-          (L.reindex (J := Fin (nI * nI))).get
-            (Impl.LinearAlgebra.LU.flatIdx nI i j (Std.Rco.mem_iff.mp hi).2
-              (lt_trans (Std.Rco.mem_iff.mp hj).2 (Std.Rco.mem_iff.mp hi).2)) *
+          (L.reindex (J := Fin nI × Fin nI)).get
+            (⟨i, (Std.Rco.mem_iff.mp hi).2⟩,
+              ⟨j, lt_trans (Std.Rco.mem_iff.mp hj).2 (Std.Rco.mem_iff.mp hi).2⟩) *
           x.get ⟨j, lt_trans (Std.Rco.mem_iff.mp hj).2 (Std.Rco.mem_iff.mp hi).2⟩) ∧
         body i hi x = x.set ⟨i, (Std.Rco.mem_iff.mp hi).2⟩
           (ForAllIn'.forAllIn' (0...i : Std.Rco ℕ)
               (x.get ⟨i, (Std.Rco.mem_iff.mp hi).2⟩) g /
-            (L.reindex (J := Fin (nI * nI))).get
-              (Impl.LinearAlgebra.LU.flatIdx nI i i (Std.Rco.mem_iff.mp hi).2
-                (Std.Rco.mem_iff.mp hi).2))) :
+            (L.reindex (J := Fin nI × Fin nI)).get
+              (⟨i, (Std.Rco.mem_iff.mp hi).2⟩, ⟨i, (Std.Rco.mem_iff.mp hi).2⟩))) :
     ((Tensor.matrixEquiv (K := ℝ) L).submatrix fromFin fromFin).mulVec
         (Tensor.linearEquivFun (K := ℝ)
         ((ForAllIn'.forAllIn' (0...nI : Std.Rco ℕ) (b.reindex (J := Fin nI))
@@ -86,17 +85,17 @@ theorem solveLowerDiag_of_loop (L : ℝ^[I, I]) (b : ℝ^[I])
   intro i hi x ⟨hP1, hP2⟩
   have hi' : i < nI := (Std.Rco.mem_iff.mp hi).2
   obtain ⟨g, hg, hb⟩ := hbody i hi x
-  have hent : ∀ m : Fin nI, (L.reindex (J := Fin (nI * nI))).get
-      (Impl.LinearAlgebra.LU.flatIdx nI i m hi' m.2) =
+  have hent : ∀ m : Fin nI, (L.reindex (J := Fin nI × Fin nI)).get
+      (⟨i, hi'⟩, m) =
         (Tensor.matrixEquiv (K := ℝ) L).submatrix fromFin fromFin ⟨i, hi'⟩ m :=
-            fun m => get_reindex_flatIdx L i m hi' m.2
-  have hii := get_reindex_flatIdx L i i hi' hi'
+            fun m => get_reindex_pair L ⟨i, hi'⟩ m
+  have hii := get_reindex_pair L ⟨i, hi'⟩ ⟨i, hi'⟩
   rw [hb, forAllIn'_sub_sum 0 i (Nat.zero_le _) hi'.le _
-    (fun m : Fin nI => (L.reindex (J := Fin (nI * nI))).get
-      (Impl.LinearAlgebra.LU.flatIdx nI i m hi' m.2) * x.get m) g hg, hii]
+    (fun m : Fin nI => (L.reindex (J := Fin nI × Fin nI)).get
+      (⟨i, hi'⟩, m) * x.get m) g hg, hii]
   have hxi := hP1 ⟨i, hi'⟩ le_rfl
   generalize hv : (x.get ⟨i, hi'⟩ - ∑ m : Fin nI, if 0 ≤ (m : ℕ) ∧ (m : ℕ) < i then
-      (L.reindex (J := Fin (nI * nI))).get (Impl.LinearAlgebra.LU.flatIdx nI i m hi' m.2) *
+      (L.reindex (J := Fin nI × Fin nI)).get (⟨i, hi'⟩, m) *
         x.get m else 0) /
     (Tensor.matrixEquiv (K := ℝ) L).submatrix fromFin fromFin ⟨i, hi'⟩ ⟨i, hi'⟩ = v
   refine ⟨fun k hk => ?_, fun k hk => ?_⟩
@@ -111,7 +110,7 @@ theorem solveLowerDiag_of_loop (L : ℝ^[I, I]) (b : ℝ^[I])
       have hrow : (∑ j, if j = (⟨i, hi'⟩ : Fin nI) then 0 else
             (Tensor.matrixEquiv (K := ℝ) L).submatrix fromFin fromFin ⟨i, hi'⟩ j * x.get j) =
           ∑ m : Fin nI, if 0 ≤ (m : ℕ) ∧ (m : ℕ) < i then
-            (L.reindex (J := Fin (nI * nI))).get (Impl.LinearAlgebra.LU.flatIdx nI i m hi' m.2) *
+            (L.reindex (J := Fin nI × Fin nI)).get (⟨i, hi'⟩, m) *
               x.get m
           else 0 := by
         refine Finset.sum_congr rfl fun j _ => ?_

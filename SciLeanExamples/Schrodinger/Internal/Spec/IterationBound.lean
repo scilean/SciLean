@@ -15,8 +15,8 @@ most a constant times `q ^ (2 * k - 1)`, with `q < 1` set by the gap above `E₀
 * `exists_energy_iterate_le`: a bound with a constant and a rate that do not depend on the grid,
   for all fine enough grids.
 
-Helpers: `exists_minEntry_eq` (the least entry is attained) and `minEntry_le_of_eigen` (the
-eigenvalue of a normalized eigenvector of `H` is at least the least node value of `V`).
+Helper: `minEntry_le_of_eigen` (the eigenvalue of a normalized eigenvector of `H` is at least the
+least node value of `V`).
 -/
 
 @[expose] public section
@@ -32,23 +32,6 @@ open SciLean.Theory.Examples.Schrodinger (IsPosGroundState discreteH sum_mul_dis
 section
 
 variable {n : ℕ}
-
-/-- The least entry of a nonempty vector is one of its entries. -/
-theorem exists_minEntry_eq (x : ℝ^[n]) (hn : 0 < n) : ∃ i : Fin n, minEntry x = x[i] := by
-  cases n with
-  | zero => exact absurd hn (lt_irrefl 0)
-  | succ m =>
-    obtain ⟨i, hi⟩ := Tensor.exists_toReal_maxEntry_eq
-      (Tensor.ofFn fun j : Fin (m + 1) => - x[j] : ℝ^[m + 1])
-      (fun _ => SciLean.Spec.LinearAlgebra.isFinite_real _)
-    have hi' : maxEntry (Tensor.ofFn fun j : Fin (m + 1) => - x[j] : ℝ^[m + 1]) = -x[i] := by
-      have : Tensor.maxEntry (Tensor.ofFn fun j : Fin (m + 1) => - x[j] : ℝ^[m + 1]) =
-          (Tensor.ofFn fun j : Fin (m + 1) => - x[j] : ℝ^[m + 1])[i] := hi
-      rw [Tensor.getElem_ofFn] at this
-      exact this
-    refine ⟨i, ?_⟩
-    unfold minEntry
-    rw [hi', neg_neg]
 
 /-- The eigenvalue `E₀` of a normalized eigenvector of `H` is at least the least node value of
 the potential, `minEntry (nodeValues V L n)`: the kinetic term is nonnegative. -/

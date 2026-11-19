@@ -20,8 +20,9 @@ public import SciLean.LinearAlgebra.Internal.Spec.Scalar
 `Spec/L2.lean`) for the operator `L2.lift A`. The storage of the Impl is read as that of the Theory
 mirror: the basis `Vector X (k + 1)` through `basisV` (entry `i` for `i ≤ k`, `0` after) and `toLp`
 (`basisL`), and the flat `(k + 1) × k` storage `Vector ℝ ((k + 1) * k)` through `hV` (entry
-`(a, b)` at `QR.flatIdx`, `0` outside). Writes are `Function.update` and `setEntry` (`basisV_set`,
-`basisL_set`, `hV_set`). Every kernel at `ℝ` is its mirror, with no hypothesis on the data:
+`(a, b)` at `Arnoldi.flatIdx`, `0` outside). Writes are `Function.update` and `setEntry`
+(`basisV_set`, `basisL_set`, `hV_set`). Every kernel at `ℝ` is its mirror, with no hypothesis on the
+data:
 
 * `mgs_real`: the `for_all_fast` Gram–Schmidt loop is the fold of `mgsStepT` over
   `List.range (j + 1)` (`forAllIn'_rco_mprod`, `forAllIn'_rco_result`); the coefficient
@@ -99,6 +100,24 @@ theorem basisV_replicate {n : ℕ} : basisV (Vector.replicate n (0 : E)) = fun _
 
 end Storage
 
+/-- `Impl.LinearAlgebra.Arnoldi.flatIdx m n` is injective on `i < m`, `j < n`.
+Proof: routine (`i * n + j` with `j < n` determines `i` and `j`). -/
+theorem flatIdx_inj {m n i i' j j' : ℕ} (hi : i < m) (hj : j < n) (hi' : i' < m) (hj' : j' < n)
+    (h : Impl.LinearAlgebra.Arnoldi.flatIdx m n i j hi hj =
+      Impl.LinearAlgebra.Arnoldi.flatIdx m n i' j' hi' hj') : i = i' ∧ j = j' := by
+  have h' : i * n + j = i' * n + j' := congrArg Fin.val h
+  have hii : i = i' := by
+    rcases lt_trichotomy i i' with h1 | h1 | h1
+    · have := Nat.mul_le_mul_right n (Nat.succ_le_of_lt h1)
+      rw [Nat.succ_mul] at this
+      omega
+    · exact h1
+    · have := Nat.mul_le_mul_right n (Nat.succ_le_of_lt h1)
+      rw [Nat.succ_mul] at this
+      omega
+  subst hii
+  exact ⟨rfl, by omega⟩
+
 variable {k : ℕ}
 
 /-- The flat `(k + 1) × k` storage of the Impl read as the Theory storage `H : ℕ → ℕ → ℝ`:
@@ -106,13 +125,13 @@ entry `(a, b)` for `a ≤ k`, `b < k`, `0` elsewhere.
 Proof: not applicable (definition). -/
 def hV (h : Vector ℝ ((k + 1) * k)) : ℕ → ℕ → ℝ :=
   fun a b => if hab : a < k + 1 ∧ b < k then
-    h[Impl.LinearAlgebra.QR.flatIdx (k + 1) k a b hab.1 hab.2] else 0
+    h[Impl.LinearAlgebra.Arnoldi.flatIdx (k + 1) k a b hab.1 hab.2] else 0
 
 /-- A write of the flat storage is `setEntry` of the read storage.
-Proof: routine (`Vector.getElem_set`, `QR.flatIdx_inj`). -/
+Proof: routine (`Vector.getElem_set`, `flatIdx_inj`). -/
 theorem hV_set (h : Vector ℝ ((k + 1) * k)) (i j : ℕ) (hi : i < k + 1) (hj : j < k) (x : ℝ) :
-    hV (h.set (Impl.LinearAlgebra.QR.flatIdx (k + 1) k i j hi hj) x
-        (Impl.LinearAlgebra.QR.flatIdx (k + 1) k i j hi hj).2) = setEntry (hV h) i j x := by
+    hV (h.set (Impl.LinearAlgebra.Arnoldi.flatIdx (k + 1) k i j hi hj) x
+        (Impl.LinearAlgebra.Arnoldi.flatIdx (k + 1) k i j hi hj).2) = setEntry (hV h) i j x := by
   funext a b
   simp only [hV, setEntry]
   by_cases hab : a < k + 1 ∧ b < k
@@ -122,7 +141,7 @@ theorem hV_set (h : Vector ℝ ((k + 1) * k)) (i j : ℕ) (hi : i < k + 1) (hj :
       simp
     · simp only [he, ↓reduceIte]
       refine if_neg' fun e => he ?_
-      have := QR.flatIdx_inj hi hj hab.1 hab.2 (Fin.ext e)
+      have := flatIdx_inj hi hj hab.1 hab.2 (Fin.ext e)
       exact ⟨this.1.symm, this.2.symm⟩
   · simp only [hab, ↓reduceDIte]
     split_ifs with he
@@ -144,7 +163,7 @@ theorem matrixEquiv_hMatrix (h : Vector ℝ ((k + 1) * k)) :
       Matrix.of fun (i : Fin (k + 1)) (j : Fin k) => hV h i j := by
   ext i j
   have := Tensor.getElem_ofFn (X := ℝ) (fun ij : Fin (k + 1) × Fin k =>
-    h[Impl.LinearAlgebra.QR.flatIdx (k + 1) k ij.1 ij.2 ij.1.2 ij.2.2]) (i, j)
+    h[Impl.LinearAlgebra.Arnoldi.flatIdx (k + 1) k ij.1 ij.2 ij.1.2 ij.2.2]) (i, j)
   simp only [Matrix.of_apply, hV, i.2, j.2, and_self, ↓reduceDIte]
   exact this
 

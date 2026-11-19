@@ -8,8 +8,9 @@ public import SciLean.LinearAlgebra.Internal.Spec.Givens
 /-!
 # Spec: the Schur kernels at `ℝ` are the Theory recurrences
 
-The flat row-major storage of `Impl.LinearAlgebra.Schur` is read through `Spec…QR.ent`/`mat`/`vec`
-(`m = n`). Every kernel at `ℝ` is its Theory mirror, with no hypothesis on the data:
+The matrices of `Impl.LinearAlgebra.Schur`, indexed by `Fin n × Fin n`, are read through
+`Spec…QR.ent`/`mat`/`vec` (`m = n`). Every kernel at `ℝ` is its Theory mirror, with no hypothesis
+on the data:
 
 * `mat_rotateRows : mat (rotateRows …) = (rotAt n i cs sn)ᵀ * mat a` and
   `mat_rotateCols : mat (rotateCols …) = mat a * rotAt n i cs sn`;
@@ -33,9 +34,9 @@ Impl loops, read through `stateT`, are `innerT`, `outerT` and `iterateT`; `matri
 `iterations = its`). `Spec.LinearAlgebra.schur_spec` and `schur_spec_exact` have exactly the base
 statements, from `schurT_structure`, `schurT_backward` and `schurT_exact`.
 
-The eigenvalues: `eigenvaluesFlat_spec` (the skip-flag loop of `Schur.eigenvaluesFlat` reads
+The eigenvalues: `eigenvaluesCore_spec` (the skip-flag loop of `Schur.eigenvaluesCore` reads
 `blockEigs`; invariant `EigInv`, with `eigInv_single` for a `1 × 1` block and `blockEigs_single`,
-`blockEigs_start`, `blockEigs_second` for the flat entries) and `eigenvalues_eq` (entry `i` of
+`blockEigs_start`, `blockEigs_second` for the entries) and `eigenvalues_eq` (entry `i` of
 `Schur.eigenvalues s`, as a complex number, is `blockEigs (matrixEquiv s.t) i`).
 `Spec.LinearAlgebra.schur_eigenvalues` has exactly the base statement, from `schur_spec`
 (`converged` gives quasi-triangular), `schur_spec_exact`, `charpoly_eq_of_orthogonal_conj` and
@@ -52,7 +53,7 @@ namespace SciLean.Spec.LinearAlgebra.Schur
 
 open NumLean SciLean.Impl.LinearAlgebra SciLean.Theory.LinearAlgebra.QR
   SciLean.Theory.LinearAlgebra.Householder Matrix
-open SciLean.Spec.LinearAlgebra.QR (ent mat vec get_flatIdx ent_set mat_apply)
+open SciLean.Spec.LinearAlgebra.QR (ent mat vec get_pair ent_set mat_apply)
 open SciLean.Spec.LinearAlgebra.Hessenberg (vecOn mat_reflectRows mat_reflectCols)
 open SciLean.Theory.LinearAlgebra.Schur (rotAt rotAt_transpose_mul_apply mul_rotAt_apply
   scaledNorm givensT blockDisc lanv2T bulgeVec chaseT bulgeT chaseLoop francisStepT
@@ -83,7 +84,7 @@ theorem scaledNorm_real (x y : ℝ) (hm : 0 < max |x| |y|) :
 /-- `rotateRows` at `ℝ` is `Gᵀ a` for `G = rotAt n i cs sn`, for every `cs`, `sn`, `a`.
 Proof: routine (`forAllIn'_rco_result` over the columns; invariant: the columns `< c₀` are
 those of `Gᵀ a`; `rotAt_transpose_mul_apply`). -/
-theorem mat_rotateRows (i : ℕ) (hi : i + 1 < n) (cs sn : ℝ) (a : ℝ^[n * n]) :
+theorem mat_rotateRows (i : ℕ) (hi : i + 1 < n) (cs sn : ℝ) (a : ℝ^[n, n]) :
     mat (Schur.rotateRows n i hi cs sn a) = (rotAt n i cs sn)ᵀ * mat a := by
   unfold Schur.rotateRows
   simp only [Id.run, bind_pure]
@@ -94,7 +95,7 @@ theorem mat_rotateRows (i : ℕ) (hi : i + 1 < n) (cs sn : ℝ) (a : ℝ^[n * n]
   · intro r c; simp
   · intro c₀ hc₀ s hs r c
     have hc₀' : c₀ < n := (Std.Rco.mem_iff.mp hc₀).2
-    simp only [LU.id_pure, ent_set, get_flatIdx]
+    simp only [LU.id_pure, ent_set, get_pair]
     have hx : ent s ⟨i, by omega⟩ ⟨c₀, hc₀'⟩ = ent a ⟨i, by omega⟩ ⟨c₀, hc₀'⟩ := by
       rw [hs]; simp
     have hy : ent s ⟨i + 1, hi⟩ ⟨c₀, hc₀'⟩ = ent a ⟨i + 1, hi⟩ ⟨c₀, hc₀'⟩ := by
@@ -121,7 +122,7 @@ theorem mat_rotateRows (i : ℕ) (hi : i + 1 < n) (cs sn : ℝ) (a : ℝ^[n * n]
 
 /-- `rotateCols` at `ℝ` is `a G` for `G = rotAt n i cs sn`, for every `cs`, `sn`, `a`.
 Proof: routine (as `mat_rotateRows`, over the rows; `mul_rotAt_apply`). -/
-theorem mat_rotateCols (i : ℕ) (hi : i + 1 < n) (cs sn : ℝ) (a : ℝ^[n * n]) :
+theorem mat_rotateCols (i : ℕ) (hi : i + 1 < n) (cs sn : ℝ) (a : ℝ^[n, n]) :
     mat (Schur.rotateCols n i hi cs sn a) = mat a * rotAt n i cs sn := by
   unfold Schur.rotateCols
   simp only [Id.run, bind_pure]
@@ -132,7 +133,7 @@ theorem mat_rotateCols (i : ℕ) (hi : i + 1 < n) (cs sn : ℝ) (a : ℝ^[n * n]
   · intro r c; simp
   · intro r₀ hr₀ s hs r c
     have hr₀' : r₀ < n := (Std.Rco.mem_iff.mp hr₀).2
-    simp only [LU.id_pure, ent_set, get_flatIdx]
+    simp only [LU.id_pure, ent_set, get_pair]
     have hx : ent s ⟨r₀, hr₀'⟩ ⟨i, by omega⟩ = ent a ⟨r₀, hr₀'⟩ ⟨i, by omega⟩ := by
       rw [hs]; simp
     have hy : ent s ⟨r₀, hr₀'⟩ ⟨i + 1, hi⟩ = ent a ⟨r₀, hr₀'⟩ ⟨i + 1, hi⟩ := by
@@ -159,10 +160,10 @@ theorem mat_rotateCols (i : ℕ) (hi : i + 1 < n) (cs sn : ℝ) (a : ℝ^[n * n]
 
 /-! ### `lanv2` -/
 
-/-- A write into the flat storage, read through `mat`.
+/-- A write into the storage, read through `mat`.
 Proof: routine (`ent_set`). -/
-theorem mat_set (a : ℝ^[n * n]) (i j : ℕ) (hi : i < n) (hj : j < n) (x : ℝ) :
-    mat (a.set (QR.flatIdx n n i j hi hj) x) =
+theorem mat_set (a : ℝ^[n, n]) (i j : ℕ) (hi : i < n) (hj : j < n) (x : ℝ) :
+    mat (a.set (⟨i, hi⟩, ⟨j, hj⟩) x) =
       Matrix.of fun (r c : Fin n) => if (r : ℕ) = i ∧ (c : ℕ) = j then x else mat a r c := by
   ext r c
   simp only [mat_apply, ent_set, Matrix.of_apply]
@@ -170,10 +171,10 @@ theorem mat_set (a : ℝ^[n * n]) (i j : ℕ) (hi : i < n) (hj : j < n) (x : ℝ
 /-- The write of the complex branch of `lanv2`: both diagonal entries of the block set to their
 mean.
 Proof: routine (`ent_set` twice). -/
-theorem mat_meanWrite (i : ℕ) (hi : i + 1 < n) (a : ℝ^[n * n]) :
-    mat ((a.set (QR.flatIdx n n i i (by omega) (by omega))
+theorem mat_meanWrite (i : ℕ) (hi : i + 1 < n) (a : ℝ^[n, n]) :
+    mat ((a.set (⟨i, (by omega)⟩, ⟨i, (by omega)⟩)
         ((ent a ⟨i, by omega⟩ ⟨i, by omega⟩ + ent a ⟨i + 1, hi⟩ ⟨i + 1, hi⟩) / 2)).set
-          (QR.flatIdx n n (i + 1) (i + 1) hi hi)
+          (⟨(i + 1), hi⟩, ⟨(i + 1), hi⟩)
         ((ent a ⟨i, by omega⟩ ⟨i, by omega⟩ + ent a ⟨i + 1, hi⟩ ⟨i + 1, hi⟩) / 2)) =
       Matrix.of fun r s =>
         if (r = ⟨i, by omega⟩ ∧ s = ⟨i, by omega⟩) ∨ (r = ⟨i + 1, hi⟩ ∧ s = ⟨i + 1, hi⟩) then
@@ -189,8 +190,8 @@ theorem mat_meanWrite (i : ℕ) (hi : i + 1 < n) (a : ℝ^[n * n]) :
 
 /-- The write of the real branch of `lanv2`: the entry `(i+1, i)` set to `0`.
 Proof: routine (`ent_set`). -/
-theorem mat_zeroWrite (i : ℕ) (hi : i + 1 < n) (a : ℝ^[n * n]) :
-    mat (a.set (QR.flatIdx n n (i + 1) i hi (by omega)) 0) =
+theorem mat_zeroWrite (i : ℕ) (hi : i + 1 < n) (a : ℝ^[n, n]) :
+    mat (a.set (⟨(i + 1), hi⟩, ⟨i, (by omega)⟩) 0) =
       Matrix.of fun r s => if r = ⟨i + 1, hi⟩ ∧ s = ⟨i, by omega⟩ then 0 else mat a r s := by
   ext r c
   simp only [mat_apply, ent_set, Matrix.of_apply, Fin.ext_iff]
@@ -199,13 +200,13 @@ theorem mat_zeroWrite (i : ℕ) (hi : i + 1 < n) (a : ℝ^[n * n]) :
 Proof: routine (the branch tests are the same at `ℝ`, `req_real`; `givens_real`;
 the scaled `τ` is `scaledNorm`; the rotations are `mat_rotateRows`, `mat_rotateCols`; the writes
 by `mat_set`). -/
-theorem lanv2_real (i : ℕ) (hi : i + 1 < n) (t q : ℝ^[n * n]) :
+theorem lanv2_real (i : ℕ) (hi : i + 1 < n) (t q : ℝ^[n, n]) :
     (mat (Schur.lanv2 n i hi t q).1, mat (Schur.lanv2 n i hi t q).2) =
       lanv2T (mat t) (mat q) i hi := by
   have hi0 : i < n := by omega
   unfold Schur.lanv2 lanv2T scaledNorm givensT
   simp only [req_real, isTiny_real, max_real, abs_real, decide_eq_true_eq,
-    get_flatIdx, givens_real, givensT, scaledNorm]
+    get_pair, givens_real, givensT, scaledNorm]
   by_cases h1 : blockDisc (mat t) i hi < 0
   · have h1' := h1
     simp only [blockDisc, mat_apply] at h1'
@@ -236,7 +237,7 @@ theorem lanv2_real (i : ℕ) (hi : i + 1 < n) (t q : ℝ^[n * n]) :
 
 /-! ### The Francis step -/
 
-/-- A write into a flat vector, read through `vec`.
+/-- A write into a vector, read through `vec`.
 Proof: routine (`LU.get_set_self`, `LU.get_set_of_ne`). -/
 theorem vec_set (v : ℝ^[n]) (j : Fin n) (x : ℝ) (i : Fin n) :
     vec (v.set j x) i = if i = j then x else vec v i := by
@@ -247,7 +248,7 @@ theorem vec_set (v : ℝ^[n]) (j : Fin n) (x : ℝ) (i : Fin n) :
 
 /-- `setBulge` writes `β` at row `k` and `0` at the rows `k < i < k + r` of column `j`.
 Proof: routine (`ent_set`; `forAllIn'_rco_result` over the zeros). -/
-theorem mat_setBulge (j k r : ℕ) (h : j < n ∧ k < k + r ∧ k + r ≤ n) (β : ℝ) (t : ℝ^[n * n]) :
+theorem mat_setBulge (j k r : ℕ) (h : j < n ∧ k < k + r ∧ k + r ≤ n) (β : ℝ) (t : ℝ^[n, n]) :
     mat (Schur.setBulge n j k r h β t) = Matrix.of fun (i c : Fin n) =>
       if (c : ℕ) = j ∧ k ≤ (i : ℕ) ∧ (i : ℕ) < k + r then (if (i : ℕ) = k then β else 0)
       else mat t i c := by
@@ -370,7 +371,7 @@ Proof: routine (the test `s₂ = 0` is `belowSq = 0` by `belowSq_bulgeVec`; `β`
 `τ` is `houseTau`, the buffer is `houseVec` (`vecOn_chaseBuf`); `mat_reflectRows`,
 `mat_setBulge`, `mat_reflectCols`). -/
 theorem chase_real (k r : ℕ) (h : 2 ≤ r ∧ r ≤ 3 ∧ k + r ≤ n) (write : Bool) (x y z : ℝ)
-    (hz : r = 3 ∨ z = 0) (t q : ℝ^[n * n]) (v : ℝ^[n]) :
+    (hz : r = 3 ∨ z = 0) (t q : ℝ^[n, n]) (v : ℝ^[n]) :
     (mat (Schur.chase n k r h write x y z t q v).1,
       mat (Schur.chase n k r h write x y z t q v).2.1) =
       chaseT (mat t) (mat q) k r h write x y z := by
@@ -412,7 +413,7 @@ theorem chase_real (k r : ℕ) (h : 2 ≤ r ∧ r ≤ 3 ∧ k + r ≤ n) (write 
 /-- `bulge` at `ℝ`, read through `mat`, is `bulgeT`, for every first column `(x₀, y₀, z₀)`.
 Proof: routine (`chase_real` in the three cases; the entries read from `t` are `mat t`). -/
 theorem bulge_real (lo hi : ℕ) (h : lo + 3 ≤ hi ∧ hi ≤ n) (k : ℕ) (hk : lo ≤ k ∧ k + 2 ≤ hi)
-    (x0 y0 z0 : ℝ) (t q : ℝ^[n * n]) (v : ℝ^[n]) :
+    (x0 y0 z0 : ℝ) (t q : ℝ^[n, n]) (v : ℝ^[n]) :
     (mat (Schur.bulge n lo hi h k hk x0 y0 z0 t q v).1,
       mat (Schur.bulge n lo hi h k hk x0 y0 z0 t q v).2.1) =
       bulgeT (mat t) (mat q) lo hi h k hk x0 y0 z0 := by
@@ -427,16 +428,16 @@ first column `(x₀, y₀, z₀)`.
 Proof: routine (`forAllIn'_rco_result₃` from `lo`, invariant `(mat t, mat q) = chaseLoop … k`;
 `chaseLoop_of_le` at `lo`, `bulge_real` for a pass). -/
 theorem chaseAll_real (lo hi : ℕ) (h : lo + 3 ≤ hi ∧ hi ≤ n) (x0 y0 z0 : ℝ)
-    (t q : ℝ^[n * n]) (v : ℝ^[n]) :
+    (t q : ℝ^[n, n]) (v : ℝ^[n]) :
     (mat (Schur.chaseAll n lo hi h x0 y0 z0 t q v).1,
       mat (Schur.chaseAll n lo hi h x0 y0 z0 t q v).2.1) =
       chaseLoop (mat t) (mat q) lo hi h x0 y0 z0 (hi - 1) := by
   unfold Schur.chaseAll
   simp only [Id.run]
   refine forAllIn'_rco_result₃ lo (hi - 1) (by omega) _ _
-    (fun k (s : MProd (ℝ^[n * n]) (MProd (ℝ^[n * n]) (ℝ^[n]))) =>
+    (fun k (s : MProd (ℝ^[n, n]) (MProd (ℝ^[n, n]) (ℝ^[n]))) =>
       (mat s.fst, mat s.snd.fst) = chaseLoop (mat t) (mat q) lo hi h x0 y0 z0 k)
-    (fun s : MProd (ℝ^[n * n]) (MProd (ℝ^[n * n]) (ℝ^[n])) =>
+    (fun s : MProd (ℝ^[n, n]) (MProd (ℝ^[n, n]) (ℝ^[n])) =>
       (mat (s.fst, s.snd.fst, s.snd.snd).1, mat (s.fst, s.snd.fst, s.snd.snd).2.1) =
         chaseLoop (mat t) (mat q) lo hi h x0 y0 z0 (hi - 1)) ?_ ?_ fun s hs => hs
   · rw [chaseLoop_of_le _ _ _ _ _ _ _ _ lo le_rfl]
@@ -452,9 +453,9 @@ theorem chaseAll_real (lo hi : ℕ) (h : lo + 3 ≤ hi ∧ hi ≤ n) (x0 y0 z0 :
 
 /-- `francisStep` at `ℝ`, read through `mat`, is `francisStepT`, for every `exc`, `t`, `q`, `v`.
 Proof: routine (`chaseAll_real`; the shift data and the first column are the same scalars at `ℝ`:
-`abs_real`, `get_flatIdx`). -/
+`abs_real`, `get_pair`). -/
 theorem francisStep_real (lo hi : ℕ) (h : lo + 3 ≤ hi ∧ hi ≤ n) (exc : Bool)
-    (t q : ℝ^[n * n]) (v : ℝ^[n]) :
+    (t q : ℝ^[n, n]) (v : ℝ^[n]) :
     (mat (Schur.francisStep n lo hi h exc t q v).1,
       mat (Schur.francisStep n lo hi h exc t q v).2.1) =
       francisStepT (mat t) (mat q) lo hi h exc := by
@@ -469,7 +470,7 @@ theorem francisStep_real (lo hi : ℕ) (h : lo + 3 ≤ hi ∧ hi ≤ n) (exc : B
 
 /-! ### The scan and the finished blocks -/
 
-/-- The Impl state at `ℝ` read as the Theory state: the flat `t` and `q` through `mat`, the
+/-- The Impl state at `ℝ` read as the Theory state: the `t` and `q` through `mat`, the
 window and the counters as they are (the work vector and the proof fields are dropped).
 Proof: not applicable (definition). -/
 def stateT (s : Schur.State ℝ n) : QRState n :=
@@ -482,16 +483,16 @@ theorem negligible_real (tol a c d : ℝ) :
   unfold Schur.negligible negligibleT
   simp [isTiny_real, abs_real]
 
-/-- The Theory entry `ent T i j` of `mat t` in range is the flat entry.
+/-- The Theory entry `ent T i j` of `mat t` in range is the entry.
 Proof: routine (unfold). -/
-theorem entT_mat (t : ℝ^[n * n]) {i j : ℕ} (hi : i < n) (hj : j < n) :
+theorem entT_mat (t : ℝ^[n, n]) {i j : ℕ} (hi : i < n) (hj : j < n) :
     SciLean.Theory.LinearAlgebra.Schur.ent (mat t) i j = ent t ⟨i, hi⟩ ⟨j, hj⟩ := by
   simp [SciLean.Theory.LinearAlgebra.Schur.ent, hi, hj, mat_apply]
 
 /-- `deflationIndex` at `ℝ` is `deflationIndexT` (forgetting the bound proofs).
 Proof: routine (`forAllIn'_rco_result` over the passes `j`; invariant: the found value is
 `deflSearch … j`; `negligible_real`). -/
-theorem deflationIndex_real (tol : ℝ) (t : ℝ^[n * n]) (lo hi : ℕ) (hhi : hi ≤ n) :
+theorem deflationIndex_real (tol : ℝ) (t : ℝ^[n, n]) (lo hi : ℕ) (hhi : hi ≤ n) :
     (Schur.deflationIndex n tol t lo hi hhi).map Subtype.val = deflationIndexT tol (mat t) lo hi := by
   unfold Schur.deflationIndex deflationIndexT
   simp only [Id.run]
@@ -517,9 +518,9 @@ theorem deflationIndex_real (tol : ℝ) (t : ℝ^[n * n]) (lo hi : ℕ) (hhi : h
       have e1 : hi - 2 - j + 1 = hi - 1 - j := by omega
       simp only [e1]
     by_cases hn : subNegl tol (mat t) (hi - 2 - j)
-    · simp [hn, e.mp hn, get_flatIdx, LU.id_pure]
+    · simp [hn, e.mp hn, get_pair, LU.id_pure]
     · have hn' : ¬ Schur.negligible tol _ _ _ = true := fun h => hn (e.mpr h)
-      simp [hn, hn', get_flatIdx, LU.id_pure]
+      simp [hn, hn', get_pair, LU.id_pure]
   · simp only [Option.map_some] at hf
     rw [← hf]
     simp [LU.id_pure]
@@ -628,9 +629,9 @@ theorem outer_real (tol : ℝ) (maxIt fuel : ℕ) :
         · have hh : ¬ (s1.lo + 3 ≤ s1.hi ∧ s1.hi ≤ n) := fun h => hlo h.1
           simp only [h0, hit, ↓reduceIte, eq_false hlo, false_and, ↓reduceDIte]
 
-/-- The iteration at `ℝ`, from the flat `t`, `q`, is `iterateT` from `mat t`, `mat q`.
+/-- The iteration at `ℝ`, from the `t`, `q`, is `iterateT` from `mat t`, `mat q`.
 Proof: routine (`outer_real`; the initial states agree). -/
-theorem iterate_real (tol : ℝ) (maxIt : ℕ) (t q : ℝ^[n * n]) :
+theorem iterate_real (tol : ℝ) (maxIt : ℕ) (t q : ℝ^[n, n]) :
     stateT (Schur.iterate n tol maxIt t q) = iterateT tol maxIt (mat t) (mat q) := by
   unfold Schur.iterate iterateT
   rw [outer_real]
@@ -641,14 +642,14 @@ end SciLean.Spec.LinearAlgebra.Schur
 namespace SciLean.Spec.LinearAlgebra.Schur
 
 open NumLean SciLean.Impl.LinearAlgebra
-open SciLean.Spec.LinearAlgebra.QR (ent mat vec get_flatIdx ent_set mat_apply)
+open SciLean.Spec.LinearAlgebra.QR (ent mat vec get_pair ent_set mat_apply)
 open SciLean.Theory.LinearAlgebra.Schur (blockEigs secondRow)
 
 variable {n : ℕ}
 
 /-! ### The eigenvalues -/
 
-/-- The invariant of the loop of `Schur.eigenvaluesFlat` after `k` rows, at `T = mat t`: the skip
+/-- The invariant of the loop of `Schur.eigenvaluesCore` after `k` rows, at `T = mat t`: the skip
 flag is `secondRow T k`; the entries `j < k` of `(re, im)` are `blockEigs T j`; the entry `k` is
 `blockEigs T k` when `k` is a second row (it was written with its block start); every other
 imaginary part is still `0`. -/
@@ -664,7 +665,7 @@ def EigInv (T : Matrix (Fin n) (Fin n) ℝ) (k : ℕ)
 /-- A row that is neither a second row nor a block start is a `1 × 1` block: `blockEigs` is
 `⟨t[i, i], 0⟩`.
 Proof: routine (unfold `blockEigs`, `entT_mat`). -/
-theorem blockEigs_single (t : ℝ^[n * n]) (i : ℕ) (hi : i < n)
+theorem blockEigs_single (t : ℝ^[n, n]) (i : ℕ) (hi : i < n)
     (h1 : ¬ secondRow (mat t) i)
     (h2 : ¬ (i + 1 < n ∧ SciLean.Theory.LinearAlgebra.Schur.ent (mat t) (i + 1) i ≠ 0)) :
     blockEigs (mat t) ⟨i, hi⟩ = ⟨ent t ⟨i, hi⟩ ⟨i, hi⟩, 0⟩ := by
@@ -673,9 +674,9 @@ theorem blockEigs_single (t : ℝ^[n * n]) (i : ℕ) (hi : i < n)
   rfl
 
 /-- A block start: `blockEigs` is the first value of `blockVal` of the block `[[a, b], [c, d]]`
-read from the flat entries.
+read from the entries.
 Proof: routine (unfold `blockEigs`, `entT_mat`). -/
-theorem blockEigs_start (t : ℝ^[n * n]) (i : ℕ) (hi : i + 1 < n)
+theorem blockEigs_start (t : ℝ^[n, n]) (i : ℕ) (hi : i + 1 < n)
     (h1 : ¬ secondRow (mat t) i)
     (h2 : SciLean.Theory.LinearAlgebra.Schur.ent (mat t) (i + 1) i ≠ 0) :
     blockEigs (mat t) ⟨i, by omega⟩ =
@@ -692,7 +693,7 @@ theorem blockEigs_start (t : ℝ^[n * n]) (i : ℕ) (hi : i + 1 < n)
 /-- A second row: `blockEigs` is the second value of `blockVal` of the block starting one row
 above.
 Proof: routine (unfold `blockEigs`, `entT_mat`). -/
-theorem blockEigs_second (t : ℝ^[n * n]) (i : ℕ) (hi : i + 1 < n)
+theorem blockEigs_second (t : ℝ^[n, n]) (i : ℕ) (hi : i + 1 < n)
     (h : secondRow (mat t) (i + 1)) :
     blockEigs (mat t) ⟨i + 1, hi⟩ =
       SciLean.Theory.LinearAlgebra.Schur.blockVal (ent t ⟨i, by omega⟩ ⟨i, by omega⟩)
@@ -708,12 +709,12 @@ theorem blockEigs_second (t : ℝ^[n * n]) (i : ℕ) (hi : i + 1 < n)
 /-- A `1 × 1` block step of the loop: writing `t[i, i]` at `re[i]`, with the flag cleared, keeps
 the invariant at `i + 1`, when row `i` is neither a second row nor a block start.
 Proof: routine (`blockEigs_single`, `LU.get_set_self`, `LU.get_set_of_ne`). -/
-theorem eigInv_single (t : ℝ^[n * n]) (i : ℕ) (hi' : i < n)
+theorem eigInv_single (t : ℝ^[n, n]) (i : ℕ) (hi' : i < n)
     (s : MProd (ℝ^[n]) (MProd (ℝ^[n]) Bool)) (hs : EigInv (mat t) i s)
     (hnsec : ¬ secondRow (mat t) i)
     (hno : ¬ (i + 1 < n ∧ SciLean.Theory.LinearAlgebra.Schur.ent (mat t) (i + 1) i ≠ 0)) :
     EigInv (mat t) (i + 1)
-      ⟨s.fst.set ⟨i, hi'⟩ (t.get (QR.flatIdx n n i i hi' hi')), s.snd.fst, false⟩ := by
+      ⟨s.fst.set ⟨i, hi'⟩ (t.get (⟨i, hi'⟩, ⟨i, hi'⟩)), s.snd.fst, false⟩ := by
   obtain ⟨hD, hA, hB, hC⟩ := hs
   have hnext : ¬ secondRow (mat t) (i + 1) := fun h => hno ⟨h.2.1, h.2.2⟩
   refine ⟨⟨fun h => absurd h (by simp), fun h => absurd h hnext⟩, fun j hj => ?_,
@@ -728,15 +729,15 @@ theorem eigInv_single (t : ℝ^[n * n]) (i : ℕ) (hi' : i < n)
   · have hne : (⟨i, hi'⟩ : Fin n) ≠ j := fun e => hji (by rw [← e])
     exact ⟨by rw [LU.get_set_of_ne _ _ hne]; exact (hA j (by omega)).1, (hA j (by omega)).2⟩
 
-/-- The loop of `Schur.eigenvaluesFlat` reads the blocks as `blockEigs`: entry `j` of `re`, `im`
-is the real and imaginary part of `blockEigs (mat t) j`, for every flat `t`.
+/-- The loop of `Schur.eigenvaluesCore` reads the blocks as `blockEigs`: entry `j` of `re`, `im`
+is the real and imaginary part of `blockEigs (mat t) j`, for every `t`.
 Proof: routine (`forAllIn'_rco_result₃` with the invariant `EigInv`: a skipped row keeps the
 state, a block start writes both rows of its block with the formulas of `blockVal`, a `1 × 1`
 block writes `t[i, i]`; `secondRow` is the skip flag). -/
-theorem eigenvaluesFlat_spec (t : ℝ^[n * n]) (j : Fin n) :
-    (Schur.eigenvaluesFlat n t).1.get j = (blockEigs (mat t) j).re ∧
-      (Schur.eigenvaluesFlat n t).2.get j = (blockEigs (mat t) j).im := by
-  unfold Schur.eigenvaluesFlat
+theorem eigenvaluesCore_spec (t : ℝ^[n, n]) (j : Fin n) :
+    (Schur.eigenvaluesCore n t).1.get j = (blockEigs (mat t) j).re ∧
+      (Schur.eigenvaluesCore n t).2.get j = (blockEigs (mat t) j).im := by
+  unfold Schur.eigenvaluesCore
   simp only [Id.run]
   refine forAllIn'_rco_result₃ 0 n (Nat.zero_le _) _ _
     (fun k s => EigInv (mat t) k s)
@@ -766,8 +767,8 @@ theorem eigenvaluesFlat_spec (t : ℝ^[n * n]) (j : Fin n) :
       by_cases h : i + 1 < n
       · simp only [h, ↓reduceDIte, req_real, decide_eq_true_eq]
         have hce : SciLean.Theory.LinearAlgebra.Schur.ent (mat t) (i + 1) i =
-            t.get (QR.flatIdx n n (i + 1) i h hi') := entT_mat t h hi'
-        by_cases hc : t.get (QR.flatIdx n n (i + 1) i h hi') = 0
+            t.get (⟨(i + 1), h⟩, ⟨i, hi'⟩) := entT_mat t h hi'
+        by_cases hc : t.get (⟨(i + 1), h⟩, ⟨i, hi'⟩) = 0
         · simp only [hc, ↓reduceIte, Bool.false_eq_true]
           refine eigInv_single t i hi' s ⟨hD, hA, hB, hC⟩ hnsec ?_
           rintro ⟨-, hne⟩
@@ -778,10 +779,10 @@ theorem eigenvaluesFlat_spec (t : ℝ^[n * n]) (j : Fin n) :
           have hnext : secondRow (mat t) (i + 1) := ⟨hnsec, h, hne⟩
           have hstart := blockEigs_start t i h hnsec hne
           have hsecond := blockEigs_second t i h hnext
-          set a : ℝ := t.get (QR.flatIdx n n i i hi' hi') with ha
-          set b : ℝ := t.get (QR.flatIdx n n i (i + 1) hi' h) with hb
-          set c : ℝ := t.get (QR.flatIdx n n (i + 1) i h hi') with hcc
-          set d : ℝ := t.get (QR.flatIdx n n (i + 1) (i + 1) h h) with hd
+          set a : ℝ := t.get (⟨i, hi'⟩, ⟨i, hi'⟩) with ha
+          set b : ℝ := t.get (⟨i, hi'⟩, ⟨(i + 1), h⟩) with hb
+          set c : ℝ := t.get (⟨(i + 1), h⟩, ⟨i, hi'⟩) with hcc
+          set d : ℝ := t.get (⟨(i + 1), h⟩, ⟨(i + 1), h⟩) with hd
           have hstart' : blockEigs (mat t) ⟨i, hi'⟩ =
               SciLean.Theory.LinearAlgebra.Schur.blockVal a b c d true := hstart
           have hsecond' : blockEigs (mat t) ⟨i + 1, h⟩ =
@@ -910,11 +911,11 @@ theorem matrixEquiv_schur (A : ℝ^[I, I]) (cfg : Config ℝ) :
       (Impl.LinearAlgebra.schur A cfg).iterations =
         (schurT ((Tensor.matrixEquiv (K := ℝ) A).submatrix fromFin fromFin) cfg.tol
             cfg.maxIter).its := by
-  have hred := Hessenberg.reduce_eq (A.reindex (J := Fin (nI * nI))) (Hessenberg.identity nI) 0
+  have hred := Hessenberg.reduce_eq (A.reindex (J := Fin nI × Fin nI)) (Hessenberg.identity nI) 0
   rw [QR.mat_reindex, Hessenberg.mat_identity] at hred
   unfold Impl.LinearAlgebra.schur
   dsimp only
-  generalize Hessenberg.reduce nI (A.reindex (J := Fin (nI * nI))) (Hessenberg.identity nI) 0 = r
+  generalize Hessenberg.reduce nI (A.reindex (J := Fin nI × Fin nI)) (Hessenberg.identity nI) 0 = r
     at hred ⊢
   obtain ⟨h, q⟩ := r
   obtain ⟨h1, h2⟩ := Prod.ext_iff.mp hred
@@ -980,24 +981,24 @@ theorem schur_spec_exact (A : ℝ^[I, I]) (cfg : Config ℝ)
 
 /-- `Schur.eigenvalues` at `ℝ` is the block reading: entry `i` of `(re, im)`, as a complex number, is
 `blockEigs (matrixEquiv s.t) i`, for every `s`.
-Proof: routine (`Schur.eigenvaluesFlat_spec` on the flat copy of `s.t`, `QR.mat_reindex`,
+Proof: routine (`Schur.eigenvaluesCore_spec` on the copy of `s.t`, `QR.mat_reindex`,
 `LU.linearEquivFun_reindex`). -/
 theorem eigenvalues_eq (s : SciLean.LinearAlgebra.Schur ℝ I) (i : Fin nI) :
     (⟨Tensor.linearEquivFun (K := ℝ) (Impl.LinearAlgebra.Schur.eigenvalues s).1 (fromFin i),
         Tensor.linearEquivFun (K := ℝ) (Impl.LinearAlgebra.Schur.eigenvalues s).2 (fromFin i)⟩ :
             ℂ) =
       blockEigs ((Tensor.matrixEquiv (K := ℝ) s.t).submatrix fromFin fromFin) i := by
-  have h := Schur.eigenvaluesFlat_spec (s.t.reindex (J := Fin (nI * nI))) i
+  have h := Schur.eigenvaluesCore_spec (s.t.reindex (J := Fin nI × Fin nI)) i
   rw [QR.mat_reindex] at h
   unfold Impl.LinearAlgebra.Schur.eigenvalues
   dsimp only
   refine Complex.ext ?_ ?_
-  · show Tensor.linearEquivFun (K := ℝ) ((Impl.LinearAlgebra.Schur.eigenvaluesFlat nI
-      (s.t.reindex (J := Fin (nI * nI)))).1.reindex (J := I)) (fromFin i) = _
+  · show Tensor.linearEquivFun (K := ℝ) ((Impl.LinearAlgebra.Schur.eigenvaluesCore nI
+      (s.t.reindex (J := Fin nI × Fin nI))).1.reindex (J := I)) (fromFin i) = _
     rw [LU.linearEquivFun_reindex]
     exact h.1
-  · show Tensor.linearEquivFun (K := ℝ) ((Impl.LinearAlgebra.Schur.eigenvaluesFlat nI
-      (s.t.reindex (J := Fin (nI * nI)))).2.reindex (J := I)) (fromFin i) = _
+  · show Tensor.linearEquivFun (K := ℝ) ((Impl.LinearAlgebra.Schur.eigenvaluesCore nI
+      (s.t.reindex (J := Fin nI × Fin nI))).2.reindex (J := I)) (fromFin i) = _
     rw [LU.linearEquivFun_reindex]
     exact h.2
 

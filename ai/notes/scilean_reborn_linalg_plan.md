@@ -532,7 +532,7 @@ Spec: the computed form is an orthogonal similarity; convergence of the QR algor
   below the subdiagonal, `‖A[j+2.., j]‖` (`Σ_{i>p} a[i, j]²` with `p = j + 1`). A base-file
   `decision` fixes the text; the Impl and its test carry the correct mark.
 - `Impl/Schur.lean` (imports `Impl/Hessenberg.lean` and `Impl/Givens.lean`): `Schur.eigenvalues`
-  reads `(re, im)` from the blocks of the flat copy of `s.t` through `Schur.eigenvaluesFlat`, a
+  reads `(re, im)` from the blocks of the flat copy of `s.t` through `Schur.eigenvaluesCore`, a
   `for_all_fast` loop with a skip flag over the rows: a `2 × 2` block at row `i` when `i + 1 < n`
   and `t[i+1, i] ≠ 0` (`req`: an exact test by design, since `schur` writes exact zeros; not a
   GAP(N18) site), else `(t[i,i], 0)`. A block `[[a, b], [c, d]]`: `p = (a - d)/2`, `δ = p² + b c`,
@@ -680,7 +680,7 @@ Spec: the computed form is an orthogonal similarity; convergence of the QR algor
 - `Theory/Schur.lean` eigenvalues (no `sorry`; imports `Mathlib.LinearAlgebra.Matrix.Charpoly.Coeff`,
   `Mathlib.Analysis.Real.Sqrt`, `Mathlib.LinearAlgebra.Complex.Module`): `ent` moved here from
   `Theory/QRAlgorithm.lean` (same namespace and name). `secondRow T : ℕ → Prop` is the skip flag
-  of `eigenvaluesFlat` (`secondRow (i+1) ↔ ¬secondRow i ∧ i + 1 < n ∧ ent T (i+1) i ≠ 0`),
+  of `eigenvaluesCore` (`secondRow (i+1) ↔ ¬secondRow i ∧ i + 1 < n ∧ ent T (i+1) i ≠ 0`),
   `blockVal a b c d first : ℂ` the `2 × 2` values (`first` = the `+` one), `blockEigs T i` the
   reading (`blockVal … false` on a second row with the block at `i - 1`, `blockVal … true` on a
   block start, `⟨t[i, i], 0⟩` otherwise). `blockIdx T i` (`i - 1` on a second row, else `i`) gives
@@ -688,7 +688,7 @@ Spec: the computed form is an orthogonal similarity; convergence of the QR algor
   subtype block, `2 × 2` reindexed to `Fin 2` by `Equiv.ofBijective ![xa, xb]`);
   `charpoly_map_eq_prod_blockEigs` and `charpoly_eq_of_orthogonal_conj` (unit `⟨Q, Qᵀ, …⟩`,
   `Matrix.charpoly_units_conj`) are the results for `schur_eigenvalues`.
-- `Spec/Schur.lean`, the eigenvalues: `eigenvaluesFlat_spec` runs the skip-flag loop with the
+- `Spec/Schur.lean`, the eigenvalues: `eigenvaluesCore_spec` runs the skip-flag loop with the
   invariant `EigInv` (flag = `secondRow T k`; entries `< k` are `blockEigs`; the second row of a
   started block is written with its start) and `eigenvalues_eq` reads it through `finvecEquiv`.
   `Spec.LinearAlgebra.schur_eigenvalues` (hypothesis `Impl.LinearAlgebra.schur A cfg = s`) is the
@@ -801,7 +801,7 @@ the rectangular `m × n` matrices of `svd`.
   and for `V` with `n` rows), `pair`, `sweep` (the nested loops `i ∈ [0, n)`, `j ∈ [i + 1, n)`),
   `maxSweeps` (`30` for `cfg.maxIter = 0`), `iterate` (structural recursion on the fuel; the count
   includes the final rotation-free sweep, and fuel `0` gives `(w, v, its, false)`); then
-  `colNorms`, `order`, `perm`, `finish`; `truncateFlat`, `minNorm`, `residual`. The `svd` reindexes
+  `colNorms`, `order`, `perm`, `finish`; `truncateCore`, `minNorm`, `residual`. The `svd` reindexes
   `A` in and the results out as `schur` does.
 - The order: `SVD.order n σ = (List.finRange n).mergeSort (fun a b => rle σ[b] σ[a])`: Lean core's
   `List.mergeSort` is stable and has `List.pairwise_mergeSort` and `List.mergeSort_perm`
@@ -818,7 +818,7 @@ the rectangular `m × n` matrices of `svd`.
   adds `finishT`, `svdT` and `svdT_spec` (the eight clauses of the base `svd_spec`). The Spec
   proves each Impl kernel equal to its copy with no hypothesis on the data (`colDots_real`,
   `skip_real`, `rotation_real`, `mat_rotateColsT`, `pair_real`, `sweep_real`, `iterate_real`,
-  `colNorms_real`, `perm_real`, `finish_real`, `ent_addLoop`/`truncateFlat_real`,
+  `colNorms_real`, `perm_real`, `finish_real`, `ent_addLoop`/`truncateCore_real`,
   `minNorm_cLoop`/`minNorm_xLoop`/`minNorm_real`) with the Phase 4 technique (`by_cases` on the
   Theory-form condition, then `simp only [h, ↓reduceIte]`); `matrixEquiv_svd` and
   `finvecEquiv_lstsqMinNorm` read the results through `matrixEquiv`/`finvecEquiv`. Existence

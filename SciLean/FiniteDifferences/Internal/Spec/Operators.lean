@@ -4,6 +4,7 @@ public import SciLean.FiniteDifferences.Operators
 public import SciLean.FiniteDifferences.Internal.Impl.Operators
 public import SciLean.FiniteDifferences.Internal.Spec.Stencils
 public import SciLean.LinearAlgebra.Internal.Spec.QR
+public import SciLean.FiniteDifferences.Internal.Spec.Axis
 
 /-!
 # Spec: the matrix form of the stencil operators at `ℝ`
@@ -117,24 +118,20 @@ noncomputable def matEntryAt {k : ℕ} (s : SciLean.FinDiff.Stencil ℝ k) (bc :
   Stencil.matEntry s bc h lr os nl nr W hm i j
 
 /-- The entry `(i, j)` of `toMatrix` is `matEntryAt`.
-Proof: routine (`writeLoop_get` over the flat index, the flat reindex lemma). -/
+Proof: routine (`getElem_reindex_grid`, `writeLoop_get` over the flat index). -/
 theorem Stencil.toMatrix_get_matEntryAt {k : ℕ} (s : SciLean.FinDiff.Stencil ℝ k)
     (bc : Boundary ℝ) (h : ℝ) (n : ℕ) (i j : Fin n) :
     (Impl.FinDiff.Stencil.toMatrix s bc h n)[i, j] = matEntryAt s bc h n i j := by
-  have hL := SciLean.Spec.LinearAlgebra.QR.matrixEquiv_reindex (I := Fin n) (J := Fin n)
-    (Impl.FinDiff.Stencil.toMatrixFlat s bc h n) i j
-  have hM : Tensor.matrixEquiv (K := ℝ) (Impl.FinDiff.Stencil.toMatrix s bc h n) i j =
-      (Impl.FinDiff.Stencil.toMatrix s bc h n)[i, j] := rfl
-  refine hM.symm.trans (hL.trans ?_)
+  have hL := getElem_reindex_grid (Impl.FinDiff.Stencil.toMatrixFlat s bc h n) i j
+  refine hL.trans ?_
   have hn : 0 < n := i.pos
   have hdiv : ((i : ℕ) * n + j) / n = i := by
     rw [Nat.add_comm, Nat.add_mul_div_right _ _ hn, Nat.div_eq_of_lt j.2, Nat.zero_add]
   have hmod : ((i : ℕ) * n + j) % n = j := by
     rw [Nat.add_comm, Nat.add_mul_mod_self_right, Nat.mod_eq_of_lt j.2]
-  unfold LinearAlgebra.QR.ent
   unfold Impl.FinDiff.Stencil.toMatrixFlat
   refine (writeLoop_get _ _ _).trans ?_
-  simp only [SciLean.Impl.LinearAlgebra.QR.flatIdx, hdiv, hmod]
+  simp only [Stencil.gridIdx, hdiv, hmod]
   rfl
 
 /-- The entry `(i, j)` of `toMatrix` is entry `i` of `apply` of the homogeneous boundary to the

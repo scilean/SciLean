@@ -1011,8 +1011,10 @@ theorem ofVector_toVector_fin2 (w : ℝ^[Fin 2]) :
     (Tensor.ofVector (HasFlatRepr.toVector (Ks := Array ℝ) w) : ℝ^[2 * 1]) = w := by
   apply Tensor.ext
   intro i
-  simp [Tensor.getElem_ofVector, HasFlatRepr.toVector]
-  simp [Tensor.getElem_eq_get, Tensor.get, Tensor.offset]
+  conv_rhs => rw [← Tensor.ofArray_toArray w]
+  rw [Tensor.getElem_ofVector, Tensor.getElem_ofArray]
+  -- GAP(N32): no lemma reads `HasFlatRepr.toVector` of a tensor of scalars as `Tensor.toArray`;
+  -- this `rfl` unfolds the instance.
   rfl
 
 example (A : ℝ^[Fin 2, Fin 2]) :

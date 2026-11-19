@@ -33,11 +33,10 @@ variable {X : Type} [AddGroupOps X] [SMul R X] [Axpy R X]
 /-- Whether the tableau `tab` has the first-same-as-last shape: `0 < s`, `c₀ = 0`, `c_{s-1} = 1`,
 `b_{s-1} = 0` and `a_{s-1,j} = b_j` for every `j < s - 1`, by exact comparison. Then the last stage
 is `f` at the new point, the first stage of the next step. These are exact identities of a table
-(`a` is read through the flat copy, as in `stages`; GAP(N11)). Implements the FSAL rule of the
+(`a` is read at the pairs `(s - 1, j)`, as in `stages`). Implements the FSAL rule of the
 `ODE.solve` docstring. -/
 def fsalReady {s : ℕ} (tab : Tableau R s) : Bool :=
   if hs : 0 < s then
-    let a : R^[s * s] := tab.a.reindex (J := Fin (s * s))
     let last : ℕ := s - 1
     have hl : last < s := Nat.sub_lt hs Nat.one_pos
     let head : Bool :=
@@ -46,7 +45,7 @@ def fsalReady {s : ℕ} (tab : Tableau R s) : Bool :=
       let mut ok : Bool := head
       for_all_fast hj : j in 0...last do
         have hj' : j < s := Nat.lt_trans (Std.Rco.mem_iff.mp hj).2 hl
-        ok := ok && req (a.get (flatIndex s last j hl hj')) (tab.b.get ⟨j, hj'⟩)
+        ok := ok && req (tab.a.get (⟨last, hl⟩, ⟨j, hj'⟩)) (tab.b.get ⟨j, hj'⟩)
       return ok
   else false
 

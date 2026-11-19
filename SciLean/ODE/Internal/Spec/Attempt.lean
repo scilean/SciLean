@@ -80,8 +80,7 @@ theorem firstStageIsDerivative_spec {s : ℕ} (tab : Tableau ℝ s)
   · exact absurd h (by simp)
 
 /-- The tableau shape test `fsalReady` says `c_{s-1} = 1`, `b_{s-1} = 0` and `a_{s-1,j} = b_j` for
-`j < s - 1` (and `0 < s`). Proof: routine (`forAllIn'_and`, `req_real`,
-`get_reindex_flatIndex`). -/
+`j < s - 1` (and `0 < s`). Proof: routine (`forAllIn'_and`, `req_real`). -/
 theorem fsalReady_spec {s : ℕ} (tab : Tableau ℝ s) (h : Impl.ODE.fsalReady tab = true) :
     ∃ hs : 0 < s, tab.c[(⟨s - 1, by omega⟩ : Fin s)] = 1 ∧ tab.b[(⟨s - 1, by omega⟩ : Fin s)] = 0 ∧
       ∀ j : Fin s, j.val < s - 1 → tab.a[(⟨s - 1, by omega⟩ : Fin s), j] = tab.b[j] := by
@@ -92,7 +91,7 @@ theorem fsalReady_spec {s : ℕ} (tab : Tableau ℝ s) (h : Impl.ODE.fsalReady t
     simp only [Id.run, pure, bind] at h
     obtain ⟨hhead, hall⟩ := (forAllIn'_and (s - 1) _
       (fun j => if hj : j < s then Impl.LinearAlgebra.req
-        ((tab.a.reindex (J := Fin (s * s))).get (Impl.ODE.flatIndex s (s - 1) j (by omega) hj))
+        (tab.a.get (⟨s - 1, by omega⟩, ⟨j, hj⟩))
         (tab.b.get ⟨j, hj⟩) else true) _ (fun j hj acc => by
           have h1 : j < s - 1 := (Std.Rco.mem_iff.mp hj).2
           have hj' : j < s := by omega
@@ -102,8 +101,7 @@ theorem fsalReady_spec {s : ℕ} (tab : Tableau ℝ s) (h : Impl.ODE.fsalReady t
     refine ⟨by simpa [Tensor.getElem_eq_get] using hc, by simpa [Tensor.getElem_eq_get] using hb,
       fun j hj => ?_⟩
     have := hall j.val hj
-    simp only [j.isLt, dite_true, Spec.LinearAlgebra.req_real, decide_eq_true_eq,
-      get_reindex_flatIndex] at this
+    simp only [j.isLt, dite_true, Spec.LinearAlgebra.req_real, decide_eq_true_eq] at this
     simpa [Tensor.getElem_eq_get] using this
   · exact absurd h (by simp)
 

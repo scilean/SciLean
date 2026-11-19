@@ -18,11 +18,12 @@ name = "mathlib"
 scope = "leanprover-community"
 rev = "v4.35.0"
 
-# Pinned to the toolchain tag of github.com/scilean/NumLean.
+# Follows NumLean's `master`; `lake-manifest.json` locks the commit. NumLean has no tag past the
+# toolchain tag `v4.35.0`, so bump with `lake update NumLean` and rebuild.
 [[require]]
 name = "NumLean"
 git = "git@github.com:scilean/NumLean.git"
-rev = "v4.35.0"
+rev = "master"
 
 # The library: specifications (Mathlib types), NumLean implementations, transfer theorems.
 [[lean_lib]]

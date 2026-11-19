@@ -7,8 +7,8 @@ import SciLeanExamples.Usage
 `inferInstance` checks of the NumLean mixins (`AddGroupOps`, `SMul`, `Axpy`, `Inner`, `RNorm`, `RCOps`)
 at `Float^[I]`, `Float^[I] × Float^[J]`, `Float^[I, J]`, `Complex64^[I]` and the same shapes at `ℝ`, and
 of the flat representations (`HasFlatRepr`, `HasDefaultFlatRepr`) and of NumLean's lawful norm
-classes `LawfulRNorm`, `LawfulRNormInner` . The missing instances are
-commented out; they are NumLean gaps N21 and N22 (`ai/notes/design.md` §12). No `sorry`.
+classes `LawfulRNorm`, `LawfulRNormInner`. The missing instances are
+commented out; they are NumLean gap N22 (`ai/notes/design.md` §12). No `sorry`.
 
 This module is what was left of the review skeleton (generalization plan, Phases 1–6) once every
 entry point had moved into the library.
@@ -124,12 +124,10 @@ example (v : ℝ^[I] × ℝ^[J]) : RNorm.rnorm v ^ 2 = inner ℝ v v := lawful_n
 /-! ### Flat representations
 
 `HasFlatRepr` resolves at every type below except the complex tensors. `HasDefaultFlatRepr`
-(needed for `Y^[n]` storage of the values) is missing, as of NumLean 2be7e9c, at
-* `Float^[I] × Float^[J]` over `Buffer Float` and `ℝ^[I] × ℝ^[J]` over `Array ℝ` (no product
-  instance; the `HasFlatRepr` of the product exists),
-* `Complex64^[I]`, `Complex64` over `Buffer Float`, `ℂ^[I]` over `Array ℝ` (no `HasFlatRepr` either).
-Consequence: tables `Y^[n]` (interpolation, `solveTridiagonal`) exist for `Y := Float`,
-`Float^[J]`, `Float^[I, J]` and the real analogues only. -/
+(needed for `Y^[n]` storage of the values) resolves at the real tensors and their products, and is
+missing at `Complex64^[I]`, `Complex64` over `Buffer Float` and `ℂ^[I]` over `Array ℝ` (no
+`HasFlatRepr` either). Consequence: tables `Y^[n]` (interpolation, `solveTridiagonal`) exist for
+`Y := Float`, `Float^[J]`, `Float^[I, J]`, products of them, and the real analogues. -/
 
 example : ∃ n, Nonempty (HasFlatRepr (Float^[I]) (Buffer Float) n) := ⟨_, ⟨inferInstance⟩⟩
 example : ∃ n, Nonempty (HasFlatRepr (Float^[I] × Float^[J]) (Buffer Float) n) := ⟨_, ⟨inferInstance⟩⟩
@@ -142,10 +140,10 @@ example : HasDefaultFlatRepr (Float^[I]) (Buffer Float) := inferInstance
 example : HasDefaultFlatRepr (Float^[I, J]) (Buffer Float) := inferInstance
 example : HasDefaultFlatRepr (ℝ^[I]) (Array ℝ) := inferInstance
 example : HasDefaultFlatRepr (ℝ^[I, J]) (Array ℝ) := inferInstance
+example : HasDefaultFlatRepr (Float^[I] × Float^[J]) (Buffer Float) := inferInstance
+example : HasDefaultFlatRepr (ℝ^[I] × ℝ^[J]) (Array ℝ) := inferInstance
 
 -- Missing (the checks are commented out; each fails to synthesize):
--- example : HasDefaultFlatRepr (Float^[I] × Float^[J]) (Buffer Float) := inferInstance
--- example : HasDefaultFlatRepr (ℝ^[I] × ℝ^[J]) (Array ℝ) := inferInstance
 -- example : HasDefaultFlatRepr Complex64 (Buffer Float) := inferInstance
 -- example : HasDefaultFlatRepr (Complex64^[I]) (Buffer Float) := inferInstance
 -- example : HasFlatRepr (Complex64^[I]) (Buffer Float) _ := inferInstance
