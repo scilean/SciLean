@@ -125,8 +125,6 @@ the `SMul ℝ Y` is the one of `Module ℝ Y`, at instance transparency, at ever
 
 section Instances
 
-open NumLean.Interfaces.Algebra
-
 example : (inferInstance : AddGroupOps (ℝ^[I] × ℝ^[J])) =
     @instAddGroupOpsOfAddCommGroup (ℝ^[I] × ℝ^[J]) _ := by with_reducible_and_instances rfl
 example : (inferInstance : AddGroupOps (ℝ^[I, J])) =

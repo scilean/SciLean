@@ -44,10 +44,9 @@ NumLean's native libraries:
 ```
 L=.lake/packages/NumLean/.lake/build/lib
 lake env lean --load-dynlib=$L/libNumLeanNative.so \
-  --load-dynlib=$L/libNumLean_NumLean_Data_Scalars_FastLiterals.so \
-  --load-dynlib=$L/libNumLean_NumLean_Data_ByteRepr_Native.so \
-  --load-dynlib=$L/libNumLean_NumLean_Data_Scalars_FmaNative.so \
-  --load-dynlib=$L/libNumLean_NumLean_Data_Scalars_Complex64_NativeKernels.so File.lean
+  --load-dynlib=$L/libNumLean_NumLean_Storage_Internal_Native.so \
+  --load-dynlib=$L/libNumLean_NumLean_Scalar_Internal_FastLiterals.so \
+  --load-dynlib=$L/libNumLean_NumLean_Interface_Host_Internal_Complex64_NativeKernels.so File.lean
 ```
 
 ### doc-gen4

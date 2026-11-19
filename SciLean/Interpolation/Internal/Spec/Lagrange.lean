@@ -170,7 +170,6 @@ theorem Interp1D.eval_lagrange (xs : ℝ^[n]) (ys : (ℝ^[J])^[n])
       have hu : (Finset.univ : Finset (Fin 1)) = {0} := Finset.univ_unique
       rw [hu, Lagrange.interpolate_singleton]
       simp [Impl.Interp.firstValue, Impl.Interp.interp1D, Tensor.getElem_eq_get]
-      rfl
   · have hn' : (Finset.univ : Finset (Fin n)).Nonempty := ⟨⟨0, by omega⟩, Finset.mem_univ _⟩
     have he : Impl.Interp.Interp1D.eval (Impl.Interp.interp1D .lagrange xs ys) x =
         Bary.evalWith xs ys (Bary.weights xs) x := by

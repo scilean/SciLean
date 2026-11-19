@@ -24,7 +24,6 @@ namespace SciLean.Probe
 
 open NumLean
 open SciLean.Spec.LinearAlgebra (max_real)
-open NumLean.Interfaces.Algebra (instAddGroupOpsProd instAxpyProd)
 open scoped InnerProductSpace
 
 section CG

@@ -1,7 +1,6 @@
 module
 
 public import NumLean
-public import NumLean.Interfaces.RealModel
 
 /-!
 # SciLean: conventions

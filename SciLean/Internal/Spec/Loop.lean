@@ -1,6 +1,6 @@
 module
 
-public import NumLean.Interfaces.Fold.ForAllIn
+public import NumLean.Loop
 public import Mathlib.Algebra.BigOperators.Intervals
 
 /-!
