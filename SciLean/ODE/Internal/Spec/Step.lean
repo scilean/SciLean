@@ -37,16 +37,6 @@ variable {X : Type} [AddCommGroup X] [Module ℝ X] [Axpy ℝ X] [LawfulAxpy ℝ
 
 /-! ### Kernels at `ℝ` -/
 
-/-- Reading the flat row-major copy of `a` at `flatIndex s i j` reads the entry `(i, j)`.
-Proof: routine (`flatIndex` is `toFin` of the pair, `Tensor.getElem_reindex_to_fin`). -/
-theorem get_reindex_flatIndex {s : ℕ} (a : ℝ^[s, s]) (i j : ℕ) (hi : i < s) (hj : j < s) :
-    (a.reindex (J := Fin (s * s))).get (Impl.ODE.flatIndex s i j hi hj) =
-      a[(⟨i, hi⟩ : Fin s), (⟨j, hj⟩ : Fin s)] := by
-  -- GAP(N29): the flat copy (N11) has its own index `flatIndex`, which is `toFin` of the pair.
-  have e : Impl.ODE.flatIndex s i j hi hj = toFin ((⟨i, hi⟩ : Fin s), (⟨j, hj⟩ : Fin s)) := by
-    ext; simp [Impl.ODE.flatIndex, IndexType.toFin]; ring
-  rw [← Tensor.getElem_eq_get, Tensor.getElem_reindex_to_fin, e, IndexType.fromFin_toFin]
-
 /-- A sum over `j < i` of a function on `Fin s`, written over `Finset.range i` (as the loops
 produce it) and over `Fin s` filtered by `· < i` (as `Theory.ODE.rkStages` reads it).
 Proof: routine (`Finset.sum_bij'` with `Fin.val`). -/
@@ -68,14 +58,14 @@ theorem sum_range_dite_eq_sum_filter {E : Type} [AddCommMonoid E] {s i : ℕ} (h
     have : j < s := by have := Finset.mem_range.mp hj; omega
     simp [this]
 
-/-- The stage argument `x + ∑ⱼ<ᵢ (h * aᵢⱼ) • ksⱼ` at `ℝ`, read from the flat copy `a`.
+/-- The stage argument `x + ∑ⱼ<ᵢ (h * aᵢⱼ) • ksⱼ` at `ℝ`, read from `a`.
 Proof: routine (`CopyInto.copyInto_eq`, `axpy_eq_add_smul`, `forAllIn'_add_sum`). -/
 theorem stageArg_eq
-    [CopyInto X] {s : ℕ} (a : ℝ^[s * s]) (h : ℝ) (ks : Vector X s) (x : X)
+    [CopyInto X] {s : ℕ} (a : ℝ^[s, s]) (h : ℝ) (ks : Vector X s) (x : X)
     (i : ℕ) (hi : i < s) (arg : X) :
     Impl.ODE.stageArg a h ks x i hi arg =
       x + ∑ j ∈ Finset.range i,
-        (if hj : j < s then (h * a.get (Impl.ODE.flatIndex s i j hi hj)) • ks[j] else 0) := by
+        (if hj : j < s then (h * a.get (⟨i, hi⟩, ⟨j, hj⟩)) • ks[j] else 0) := by
   unfold Impl.ODE.stageArg
   simp only [Id.run, pure, bind]
   rw [CopyInto.copyInto_eq]
@@ -127,13 +117,13 @@ theorem vector_swapAt_eq {α : Type} {s : ℕ} (ks : Vector α s) (i : ℕ) (y :
 /-- The argument of stage `i` is the Theory one, `x + h • ∑ⱼ<ᵢ aᵢⱼ • kⱼ`, when the stages below
 `i` are the Theory stages. The coefficients enter as a plain function `a` with
 `ha : a = fun i j => tab.a[i, j]` (GAP(N14): `tab.a[i, j] • …` in the statement times out).
-Proof: routine (`stageArg_eq`, `get_reindex_flatIndex`, `sum_range_dite_eq_sum_filter`). -/
+Proof: routine (`stageArg_eq`, `sum_range_dite_eq_sum_filter`). -/
 theorem stageArg_eq_theory
     [CopyInto X] {s : ℕ} (tab : Tableau ℝ s) (a : Fin s → Fin s → ℝ)
     (ha : a = fun i j => tab.a[i, j]) (c : Fin s → ℝ) (fp : ℝ → X → X) (t h : ℝ)
     (x : X) (i : ℕ) (hi : i < s) (ks : Vector X s) (arg : X)
     (hks : ∀ j : Fin s, j.val < i → ks[(j : ℕ)] = Theory.ODE.rkStages a c fp t h x j) :
-    Impl.ODE.stageArg (tab.a.reindex (J := Fin (s * s))) h ks x i hi arg =
+    Impl.ODE.stageArg tab.a h ks x i hi arg =
       x + h • ∑ j ∈ Finset.univ.filter (· < (⟨i, hi⟩ : Fin s)),
         a ⟨i, hi⟩ j • Theory.ODE.rkStages a c fp t h x j := by
   subst ha
@@ -142,7 +132,7 @@ theorem stageArg_eq_theory
   refine Finset.sum_congr rfl fun j hj => ?_
   have hji : j < i := Finset.mem_range.mp hj
   have hjs : j < s := by omega
-  simp only [hjs, dite_true, get_reindex_flatIndex, smul_smul]
+  simp only [hjs, dite_true, ← Tensor.getElem_eq_get, smul_smul]
   rw [← hks ⟨j, hjs⟩ hji]
 
 /-- The stage loop from stage `i` with at least `s - i` stages of fuel computes the Theory
@@ -155,7 +145,7 @@ theorem stagesLoop_eq
     (hks : ∀ j : Fin s, j.val < i → ks[(j : ℕ)] =
       Theory.ODE.rkStages (fun i j => tab.a[i, j]) (fun i => tab.c[i]) fp t h x j)
     (j : Fin s) :
-    (Impl.ODE.stagesLoop (tab.a.reindex (J := Fin (s * s))) tab.c f t h x fuel i ks arg).1[
+    (Impl.ODE.stagesLoop tab.a tab.c f t h x fuel i ks arg).1[
         (j : ℕ)] =
       Theory.ODE.rkStages (fun i j => tab.a[i, j]) (fun i => tab.c[i]) fp t h x j := by
   induction fuel generalizing i ks arg with

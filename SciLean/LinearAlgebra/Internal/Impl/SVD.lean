@@ -10,8 +10,8 @@ public import SciLean.LinearAlgebra.Internal.Impl.Scalar
 # Singular value decomposition: the kernels of one-sided Jacobi
 
 Design §5.1 and §8. One-sided Jacobi (Hestenes; Demmel, *Applied Numerical Linear Algebra*,
-Alg. 5.11; LAPACK `dgesvj` without its preconditioning) on the flat row-major `W : R^[m * n]`
-(`W = A` at the start) and `V : R^[n * n]` (`V = 1`), the entry `(r, c)` at `QR.flatIdx`. A sweep
+Alg. 5.11; LAPACK `dgesvj` without its preconditioning) on `W : R^[m, n]`
+(`W = A` at the start) and `V : R^[n, n]` (`V = 1`), read and written at pairs `(r, c)`. A sweep
 rotates the column pairs `(i, j)`, `i < j`, of `W` and of `V` in the row-cyclic order
 `(0, 1), (0, 2), …, (0, n - 1), (1, 2), …`, so that `W = A V` and `V` stays orthogonal.
 
@@ -22,7 +22,7 @@ formula:
 * `SVD.skip` is the stopping test of a pair, `γ = 0 ∨ |γ| ≤ tol √(α β)`.
 * `SVD.rotation` is `(c, s)` of the Rutishauser rotation that makes `wᵢᵀ wⱼ` zero:
   `ζ = (β - α) / (2 γ)`, `t = sign ζ / (|ζ| + √(1 + ζ²))`, `c = 1 / √(1 + t²)`, `s = c t`.
-* `SVD.rotateCols` applies it to the columns `i, j` of a flat matrix with any number of rows (to
+* `SVD.rotateCols` applies it to the columns `i, j` of a matrix with any number of rows (to
   `W` with `m` rows and to `V` with `n` rows).
 * `SVD.colNorms` is `σⱼ = √(Σ_r w[r, j]²)`, one loop per column.
 * `SVD.order` is the stable descending sort of `σ` (`List.mergeSort`, which is stable), and
@@ -35,10 +35,8 @@ formula:
 All loops are `for_all_fast` loops that allocate nothing in the inner loops. Scalars are compared
 only through `req`, `≤`, `<` and `ROps.abs`.
 
--- GAP(N9): NumLean has no factorization kernels, so these are Lean loops over flat storage.
+-- GAP(N9): NumLean has no factorization kernels, so these are Lean loops.
 
--- GAP(N11): product-index access `A[(i, j)]` is slow at run time, so the loops index the flat
-copy directly.
 -/
 
 @[expose] public section
@@ -56,16 +54,16 @@ abbrev SVD (R : Type) {Rs : Type} [RealModelOps R Rs] (I J : Type) {nI nJ : ℕ}
 
 namespace SVD
 
-/-- The Gram entries `(α, β, γ) = (‖wᵢ‖², ‖wⱼ‖², wᵢᵀ wⱼ)` of the columns `i, j` of the flat
-row-major `m × n` matrix `w`, accumulated over the rows `0, …, m - 1` in one loop. -/
-def colDots (m n i j : ℕ) (hi : i < n) (hj : j < n) (w : R^[m * n]) : R × R × R := Id.run do
+/-- The Gram entries `(α, β, γ) = (‖wᵢ‖², ‖wⱼ‖², wᵢᵀ wⱼ)` of the columns `i, j` of the
+`m × n` matrix `w`, accumulated over the rows `0, …, m - 1` in one loop. -/
+def colDots (m n i j : ℕ) (hi : i < n) (hj : j < n) (w : R^[m, n]) : R × R × R := Id.run do
   let mut alpha : R := 0
   let mut beta : R := 0
   let mut gamma : R := 0
   for_all_fast hr : r in 0...m do
     have hr' : r < m := (Std.Rco.mem_iff.mp hr).2
-    let x : R := w.get (QR.flatIdx m n r i hr' hi)
-    let y : R := w.get (QR.flatIdx m n r j hr' hj)
+    let x : R := w.get (⟨r, hr'⟩, ⟨i, hi⟩)
+    let y : R := w.get (⟨r, hr'⟩, ⟨j, hj⟩)
     alpha := alpha + x * x
     beta := beta + y * y
     gamma := gamma + x * y
@@ -90,26 +88,26 @@ def rotation (α β γ : R) : R × R :=
   let c : R := 1 / ROps.sqrt (1 + t * t)
   (c, c * t)
 
-/-- The rotation of the columns `i, j` of the flat row-major `m × n` matrix `a` (used for `W` with
+/-- The rotation of the columns `i, j` of the `m × n` matrix `a` (used for `W` with
 `m` rows and for `V` with `n` rows): for every row `r < m`,
 `(a[r, i], a[r, j]) ← (c a[r, i] - s a[r, j], s a[r, i] + c a[r, j])`. The other columns are
 untouched. -/
-def rotateCols (m n i j : ℕ) (hi : i < n) (hj : j < n) (c s : R) (a : R^[m * n]) :
-    R^[m * n] := Id.run do
+def rotateCols (m n i j : ℕ) (hi : i < n) (hj : j < n) (c s : R) (a : R^[m, n]) :
+    R^[m, n] := Id.run do
   let mut a := a
   for_all_fast hr : r in 0...m do
     have hr' : r < m := (Std.Rco.mem_iff.mp hr).2
-    let x : R := a.get (QR.flatIdx m n r i hr' hi)
-    let y : R := a.get (QR.flatIdx m n r j hr' hj)
-    a := a.set (QR.flatIdx m n r i hr' hi) (c * x - s * y)
-    a := a.set (QR.flatIdx m n r j hr' hj) (s * x + c * y)
+    let x : R := a.get (⟨r, hr'⟩, ⟨i, hi⟩)
+    let y : R := a.get (⟨r, hr'⟩, ⟨j, hj⟩)
+    a := a.set (⟨r, hr'⟩, ⟨i, hi⟩) (c * x - s * y)
+    a := a.set (⟨r, hr'⟩, ⟨j, hj⟩) (s * x + c * y)
   return a
 
 /-- One column pair `(i, j)` of a sweep on `W` (`w`, `m × n`) and `V` (`v`, `n × n`): `colDots`;
 if `skip` nothing changes. Otherwise `rotation`, `rotateCols` on `w` and then on `v`, and the flag
 `rot` (some pair of the sweep was rotated) is set. -/
-def pair (m n : ℕ) (tol : R) (i j : ℕ) (hi : i < n) (hj : j < n) (w : R^[m * n])
-    (v : R^[n * n]) (rot : Bool) : R^[m * n] × R^[n * n] × Bool :=
+def pair (m n : ℕ) (tol : R) (i j : ℕ) (hi : i < n) (hj : j < n) (w : R^[m, n])
+    (v : R^[n, n]) (rot : Bool) : R^[m, n] × R^[n, n] × Bool :=
   let (alpha, beta, gamma) := colDots m n i j hi hj w
   if skip m tol alpha beta gamma then (w, v, rot)
   else
@@ -122,8 +120,8 @@ def pair (m n : ℕ) (tol : R) (i j : ℕ) (hi : i < n) (hj : j < n) (w : R^[m *
 (1, 2), …` (`i ∈ [0, n)`, `j ∈ [i + 1, n)`), each by `pair`, starting with `rot = false`. The
 result is `(W, V, rot)`; `rot = false` says that no pair was rotated, so that every pair passes
 `skip` at the returned `W`. -/
-def sweep (m n : ℕ) (tol : R) (w : R^[m * n]) (v : R^[n * n]) :
-    R^[m * n] × R^[n * n] × Bool := Id.run do
+def sweep (m n : ℕ) (tol : R) (w : R^[m, n]) (v : R^[n, n]) :
+    R^[m, n] × R^[n, n] × Bool := Id.run do
   let mut w := w
   let mut v := v
   let mut rot := false
@@ -146,22 +144,22 @@ def maxSweeps (maxIter : ℕ) : ℕ := if maxIter = 0 then 30 else maxIter
 `maxSweeps cfg.maxIter` the count includes the final rotation-free sweep, and `conv = false`
 (status `maxIter`) after `maxSweeps` sweeps that all rotated. -/
 def iterate (m n : ℕ) (tol : R) :
-    (fuel its : ℕ) → R^[m * n] → R^[n * n] → R^[m * n] × R^[n * n] × ℕ × Bool
+    (fuel its : ℕ) → R^[m, n] → R^[n, n] → R^[m, n] × R^[n, n] × ℕ × Bool
   | 0, its, w, v => (w, v, its, false)
   | fuel + 1, its, w, v =>
     let (w, v, rot) := sweep m n tol w v
     if rot then iterate m n tol fuel (its + 1) w v else (w, v, its + 1, true)
 
-/-- The column norms `σⱼ = √(Σ_r w[r, j]²)` of the flat row-major `m × n` matrix `w`, one loop per
+/-- The column norms `σⱼ = √(Σ_r w[r, j]²)` of the `m × n` matrix `w`, one loop per
 column. -/
-def colNorms (m n : ℕ) (w : R^[m * n]) : R^[n] := Id.run do
+def colNorms (m n : ℕ) (w : R^[m, n]) : R^[n] := Id.run do
   let mut sigma : R^[n] := 0
   for_all_fast hj : j in 0...n do
     have hj' : j < n := (Std.Rco.mem_iff.mp hj).2
     let mut acc : R := 0
     for_all_fast hr : r in 0...m do
       have hr' : r < m := (Std.Rco.mem_iff.mp hr).2
-      let x : R := w.get (QR.flatIdx m n r j hr' hj')
+      let x : R := w.get (⟨r, hr'⟩, ⟨j, hj'⟩)
       acc := acc + x * x
     sigma := sigma.set ⟨j, hj'⟩ (ROps.sqrt acc)
   return sigma
@@ -184,12 +182,12 @@ def perm (n : ℕ) (sigma : R^[n]) (k : Fin n) : Fin n :=
 /-- The last step of `svd`, from the rotated `W` (`w`, `m × n`) and `V` (`v`, `n × n`): `σ = colNorms`,
 then, with `π k` the `k`-th index of `order σ`, the sorted `σ'[k] = σ[π k]`, `V'[r, k] = V[r, π k]`
 and `U'[r, k] = W[r, π k] / σ[π k]`, `0` for `σ[π k] = 0`. Returns `(U', σ', V')`. -/
-def finish (m n : ℕ) (w : R^[m * n]) (v : R^[n * n]) : R^[m * n] × R^[n] × R^[n * n] := Id.run do
+def finish (m n : ℕ) (w : R^[m, n]) (v : R^[n, n]) : R^[m, n] × R^[n] × R^[n, n] := Id.run do
   let sigma : R^[n] := colNorms m n w
   let sigmaMax : R := LU.maxAbs sigma
-  let mut u : R^[m * n] := 0
+  let mut u : R^[m, n] := 0
   let mut sigma' : R^[n] := 0
-  let mut v' : R^[n * n] := 0
+  let mut v' : R^[n, n] := 0
   for_all_fast hk : k in 0...n do
     have hk' : k < n := (Std.Rco.mem_iff.mp hk).2
     let j : Fin n := perm n sigma ⟨k, hk'⟩
@@ -198,37 +196,37 @@ def finish (m n : ℕ) (w : R^[m * n]) (v : R^[n * n]) : R^[m * n] × R^[n] × R
     let zero : Bool := isTiny sj sigmaMax
     for_all_fast hr : r in 0...m do
       have hr' : r < m := (Std.Rco.mem_iff.mp hr).2
-      let x : R := w.get (QR.flatIdx m n r j.1 hr' j.2)
-      u := u.set (QR.flatIdx m n r k hr' hk') (if zero then 0 else x / sj)
+      let x : R := w.get (⟨r, hr'⟩, j)
+      u := u.set (⟨r, hr'⟩, ⟨k, hk'⟩) (if zero then 0 else x / sj)
     for_all_fast hr : r in 0...n do
       have hr' : r < n := (Std.Rco.mem_iff.mp hr).2
-      v' := v'.set (QR.flatIdx n n r k hr' hk') (v.get (QR.flatIdx n n r j.1 hr' j.2))
+      v' := v'.set (⟨r, hr'⟩, ⟨k, hk'⟩) (v.get (⟨r, hr'⟩, j))
   return (u, sigma', v')
 
-/-- The truncation `T[i, j] = Σ_{l < min k n} σₗ u[i, l] v[j, l]` on flat row-major storage
+/-- The truncation `T[i, j] = Σ_{l < min k n} σₗ u[i, l] v[j, l]` on storage
 (`u` and `T` are `m × n`, `v` is `n × n`), the terms added in the order `l = 0, 1, …`: for every
 `l < min k n` and row `i`, `T[i, ·] += (σₗ u[i, l]) v[·, l]`. Cost `O(m n k)`; `k = 0` gives `0`
 and `k ≥ n` gives `U Σ Vᵀ`. -/
-def truncateFlat (m n k : ℕ) (u : R^[m * n]) (sigma : R^[n]) (v : R^[n * n]) : R^[m * n] :=
+def truncateCore (m n k : ℕ) (u : R^[m, n]) (sigma : R^[n]) (v : R^[n, n]) : R^[m, n] :=
   Id.run do
-    let mut t : R^[m * n] := 0
+    let mut t : R^[m, n] := 0
     for_all_fast hl : l in 0...(min k n) do
       have hl' : l < n := Nat.lt_of_lt_of_le (Std.Rco.mem_iff.mp hl).2 (Nat.min_le_right k n)
       let sl : R := sigma.get ⟨l, hl'⟩
       for_all_fast hi : i in 0...m do
         have hi' : i < m := (Std.Rco.mem_iff.mp hi).2
-        let ul : R := sl * u.get (QR.flatIdx m n i l hi' hl')
+        let ul : R := sl * u.get (⟨i, hi'⟩, ⟨l, hl'⟩)
         for_all_fast hj : j in 0...n do
           have hj' : j < n := (Std.Rco.mem_iff.mp hj).2
-          let tij : R := t.get (QR.flatIdx m n i j hi' hj')
-          t := t.set (QR.flatIdx m n i j hi' hj') (tij + ul * v.get (QR.flatIdx n n j l hj' hl'))
+          let tij : R := t.get (⟨i, hi'⟩, ⟨j, hj'⟩)
+          t := t.set (⟨i, hi'⟩, ⟨j, hj'⟩) (tij + ul * v.get (⟨j, hj'⟩, ⟨l, hl'⟩))
     return t
 
-/-- The minimum-norm solution `x = V c` of the flat factors `u` (`m × n`), `sigma` and `v`
+/-- The minimum-norm solution `x = V c` of the factors `u` (`m × n`), `sigma` and `v`
 (`n × n`) for the right-hand side `b`, over the kept singular values: with `thr = rcond σ₀`
 (`0` if `n = 0`), `cᵢ = (Σ_r u[r, i] b[r]) / σᵢ` if `0 < σᵢ ∧ thr < σᵢ` and `cᵢ = 0` otherwise,
 and `x[j] = Σ_i v[j, i] cᵢ`. This is `V Σ⁺ Uᵀ b`. -/
-def minNorm (m n : ℕ) (rcond : R) (u : R^[m * n]) (sigma : R^[n]) (v : R^[n * n]) (b : R^[m]) :
+def minNorm (m n : ℕ) (rcond : R) (u : R^[m, n]) (sigma : R^[n]) (v : R^[n, n]) (b : R^[m]) :
     R^[n] := Id.run do
   let s0 : R := if h : 0 < n then sigma.get ⟨0, h⟩ else 0
   let thr : R := rcond * s0
@@ -241,7 +239,7 @@ def minNorm (m n : ℕ) (rcond : R) (u : R^[m * n]) (sigma : R^[n]) (v : R^[n * 
       let mut acc : R := 0
       for_all_fast hr : r in 0...m do
         have hr' : r < m := (Std.Rco.mem_iff.mp hr).2
-        acc := acc + u.get (QR.flatIdx m n r i hr' hi') * b.get ⟨r, hr'⟩
+        acc := acc + u.get (⟨r, hr'⟩, ⟨i, hi'⟩) * b.get ⟨r, hr'⟩
       c := c.set ⟨i, hi'⟩ (acc / si)
   let mut x : R^[n] := 0
   for_all_fast hj : j in 0...n do
@@ -249,19 +247,19 @@ def minNorm (m n : ℕ) (rcond : R) (u : R^[m * n]) (sigma : R^[n]) (v : R^[n * 
     let mut acc : R := 0
     for_all_fast hi : i in 0...n do
       have hi' : i < n := (Std.Rco.mem_iff.mp hi).2
-      acc := acc + v.get (QR.flatIdx n n j i hj' hi') * c.get ⟨i, hi'⟩
+      acc := acc + v.get (⟨j, hj'⟩, ⟨i, hi'⟩) * c.get ⟨i, hi'⟩
     x := x.set ⟨j, hj'⟩ acc
   return x
 
-/-- The residual `b - A x` of the flat row-major `m × n` matrix `a`. -/
-def residual (m n : ℕ) (a : R^[m * n]) (x : R^[n]) (b : R^[m]) : R^[m] := Id.run do
+/-- The residual `b - A x` of the `m × n` matrix `a`. -/
+def residual (m n : ℕ) (a : R^[m, n]) (x : R^[n]) (b : R^[m]) : R^[m] := Id.run do
   let mut r : R^[m] := 0
   for_all_fast hi : i in 0...m do
     have hi' : i < m := (Std.Rco.mem_iff.mp hi).2
     let mut acc : R := 0
     for_all_fast hj : j in 0...n do
       have hj' : j < n := (Std.Rco.mem_iff.mp hj).2
-      acc := acc + a.get (QR.flatIdx m n i j hi' hj') * x.get ⟨j, hj'⟩
+      acc := acc + a.get (⟨i, hi'⟩, ⟨j, hj'⟩) * x.get ⟨j, hj'⟩
     r := r.set ⟨i, hi'⟩ (b.get ⟨i, hi'⟩ - acc)
   return r
 
@@ -270,7 +268,7 @@ end SVD
 variable {I J : Type} {nI nJ : ℕ} [IndexType I nI] [IndexType J nJ]
 
 /-- The singular value decomposition `A = U Σ Vᵀ` by one-sided Jacobi (see the module docstring):
-`W := A` and `V := 1` in flat storage, `SVD.iterate` with `cfg.tol` and the sweep limit
+`W := A` and `V := 1` on `Fin` pairs, `SVD.iterate` with `cfg.tol` and the sweep limit
 `SVD.maxSweeps cfg.maxIter` (`30` for `cfg.maxIter = 0`), then `SVD.finish`. The status is
 `converged` after a rotation-free sweep and `maxIter` otherwise; `iterations` is the number of
 sweeps, the final rotation-free one included.
@@ -294,20 +292,21 @@ at `ℝ`, `W = A V` with `V` orthogonal throughout, so `A = U Σ Vᵀ` holds for
 The stopping test at `Float` is `|γ| ≤ max cfg.tol (machinePrec · √nI) · √(α β)` (LAPACK `gesvj`).
 The zero test before `uⱼ = wⱼ / σⱼ` is `σⱼ ≤ machinePrec · σ₀`. -/
 def svd (A : R^[I, J]) (cfg : SciLean.LinearAlgebra.Config R := {}) : SVD R I J :=
-  let a : R^[nI * nJ] := A.reindex (J := Fin (nI * nJ))
+  let a : R^[nI, nJ] := A.reindex (J := Fin nI × Fin nJ)
   let (w, v, its, conv) :=
     SVD.iterate nI nJ cfg.tol (SVD.maxSweeps cfg.maxIter) 0 a (Hessenberg.identity nJ)
   let (u, sigma, v) := SVD.finish nI nJ w v
   { u := u.reindex (J := I × J), sigma := sigma.reindex (J := J), v := v.reindex (J := J × J),
     status := if conv then .converged else .maxIter, iterations := its }
 
-/-- The truncation `Σ_{l < k} σₗ uₗ vₗᵀ` of `s` to its first `k` terms (`SVD.truncateFlat` on the
-flat copies), reindexed to `I × J`. `k = 0` gives the zero matrix and `k ≥ nJ` gives `U Σ Vᵀ`. -/
+/-- The truncation `Σ_{l < k} σₗ uₗ vₗᵀ` of `s` to its first `k` terms (`SVD.truncateCore` on the
+reindexed factors), reindexed to `I × J`. `k = 0` gives the zero matrix and `k ≥ nJ` gives
+`U Σ Vᵀ`. -/
 def SVD.truncate (s : SVD R I J) (k : ℕ) : R^[I, J] :=
-  let u : R^[nI * nJ] := s.u.reindex (J := Fin (nI * nJ))
+  let u : R^[nI, nJ] := s.u.reindex (J := Fin nI × Fin nJ)
   let sigma : R^[nJ] := s.sigma.reindex (J := Fin nJ)
-  let v : R^[nJ * nJ] := s.v.reindex (J := Fin (nJ * nJ))
-  (SVD.truncateFlat nI nJ k u sigma v).reindex (J := I × J)
+  let v : R^[nJ, nJ] := s.v.reindex (J := Fin nJ × Fin nJ)
+  (SVD.truncateCore nI nJ k u sigma v).reindex (J := I × J)
 
 /-- The minimum-norm least squares solution through `s := svd A cfg`: `x = V Σ⁺ Uᵀ b` over the
 singular values kept by the rank test `0 < σᵢ ∧ rcond σ₀ < σᵢ` (`SVD.minNorm`); `residualNorm` is
@@ -317,10 +316,10 @@ def lstsqMinNorm (A : R^[I, J]) (b : R^[I]) (rcond : R)
     (cfg : SciLean.LinearAlgebra.Config R := {}) :
     SciLean.LinearAlgebra.Result R (R^[J]) :=
   let s := svd A cfg
-  let u : R^[nI * nJ] := s.u.reindex (J := Fin (nI * nJ))
+  let u : R^[nI, nJ] := s.u.reindex (J := Fin nI × Fin nJ)
   let sigma : R^[nJ] := s.sigma.reindex (J := Fin nJ)
-  let v : R^[nJ * nJ] := s.v.reindex (J := Fin (nJ * nJ))
-  let a : R^[nI * nJ] := A.reindex (J := Fin (nI * nJ))
+  let v : R^[nJ, nJ] := s.v.reindex (J := Fin nJ × Fin nJ)
+  let a : R^[nI, nJ] := A.reindex (J := Fin nI × Fin nJ)
   let bf : R^[nI] := b.reindex (J := Fin nI)
   let x : R^[nJ] := SVD.minNorm nI nJ rcond u sigma v bf
   { x := x.reindex (J := J), residualNorm := RNorm.rnorm (SVD.residual nI nJ a x bf),

@@ -13,7 +13,7 @@ What `Impl.FinDiff.Derivatives.gradient`, `jacobian` and `hessian` compute at `�
 The statements of `DerivativesSpec.lean` are the last section here, with `unitVec` and
 `alongCoord` unfolded (`ev i` is `unitVec i`): the base proofs are one-line delegations.
 
-* `getElem_reindex_fin`, `getElem_reindex_flat`: reading the reindexed flat vector and matrix.
+* `getElem_reindex_fin`, `getElem_reindex_pair`: reading the reindexed flat vector and matrix.
 * `set_eq_add_smul`, `set_self_getElem`, `set_set_same`, `set_comm`, `set_set_eq`: the working
   copy with a coordinate set is `x + (t - xᵢ) eᵢ`; writes to the same coordinate overwrite,
   writes to different coordinates commute, so the copy is restored after the calls.
@@ -210,14 +210,15 @@ theorem gradient_entry {k : ℕ} (f : ℝ^[I] → ℝ) (x : ℝ^[I]) (s : Stenci
     have := hst (toFin i).1 (toFin i).2 (toFin i).2
     simpa only [Fin.eta, IndexType.fromFin_toFin] using this
 
-/-- Reading the `J × I`-indexed copy of a flat `nJ × nI` matrix. -/
-theorem getElem_reindex_flat (a : ℝ^[nJ * nI]) (j : J) (i : I) :
-    (a.reindex (J := J × I))[(j, i)] =
-      a.get (flatIdx2 nJ nI (toFin j).1 (toFin i).1 (toFin j).2 (toFin i).2) := by
-  -- GAP(N29): the flat copy (N11) has its own index `flatIdx2`, which is `toFin` of the pair.
-  have e : flatIdx2 nJ nI (toFin j).1 (toFin i).1 (toFin j).2 (toFin i).2 = toFin (j, i) := by
-    ext; simp [flatIdx2, IndexType.toFin_prod]; ring
-  rw [Tensor.getElem_reindex_of_fin, e, Tensor.getElem_eq_get]
+/-- Reading the `J × I`-indexed copy of an `nJ × nI` matrix indexed by `Fin nJ × Fin nI`.
+Proof: routine (`Tensor.getElem_reindex`, the pair forms of `toFin` and `fromFin`). -/
+theorem getElem_reindex_pair (a : ℝ^[nJ, nI]) (j : J) (i : I) :
+    (a.reindex (J := J × I))[(j, i)] = a.get (toFin j, toFin i) := by
+  rw [Tensor.getElem_reindex, Tensor.getElem_eq_get]
+  simp only [IndexType.toFin_prod, IndexType.fromFin_prod, Fin.cast_eq_self,
+    Equiv.symm_apply_apply]
+  -- GAP(N29): no lemma `fromFin (i : Fin n) = i`; it holds by the `Fin n` instance.
+  rfl
 
 /-- `addScaled` adds `w * v[j]` to the entry `j`.
 Proof: routine (`forAllIn'_rco_result`). -/
@@ -255,32 +256,25 @@ theorem ite_of_neg' {α : Type} {c : Prop} [Decidable c] {a b : α} (h : ¬ c) :
 theorem get_zero_fin (j : Fin nJ) : (0 : ℝ^[nJ]).get j = 0 := by
   simpa only [Tensor.getElem_eq_get] using Tensor.getElem_zero (X := ℝ) (I := Fin nJ) j
 
-/-- Distinct matrix entries have distinct flat indices.
-Proof: routine (`Nat.mul_add_div`). -/
-theorem flatIdx2_inj {j i j' i' : ℕ} (hj : j < nJ) (hi : i < nI) (hj' : j' < nJ) (hi' : i' < nI)
-    (h : flatIdx2 nJ nI j i hj hi = flatIdx2 nJ nI j' i' hj' hi') : j = j' ∧ i = i' := by
-  have h' : j * nI + i = j' * nI + i' := congrArg Fin.val h
-  have e1 : (j * nI + i) / nI = j := by
-    rw [Nat.mul_comm, Nat.mul_add_div (by omega), Nat.div_eq_of_lt hi]; simp
-  have e2 : (j' * nI + i') / nI = j' := by
-    rw [Nat.mul_comm, Nat.mul_add_div (by omega), Nat.div_eq_of_lt hi']; simp
-  have hjj : j = j' := by rw [← e1, ← e2, h']
-  subst hjj
-  exact ⟨rfl, by omega⟩
+/-- Two pairs of `Fin` indices built from `ℕ` coordinates are equal only if the coordinates are.
+Proof: routine (`Prod.mk.injEq`, `Fin.mk.injEq`). -/
+theorem pair_inj {j i j' i' : ℕ} (hj : j < nJ) (hi : i < nI) (hj' : j' < nJ) (hi' : i' < nI)
+    (h : ((⟨j, hj⟩ : Fin nJ), (⟨i, hi⟩ : Fin nI)) = (⟨j', hj'⟩, ⟨i', hi'⟩)) : j = j' ∧ i = i' := by
+  simpa only [Prod.mk.injEq, Fin.mk.injEq] using h
 
 /-- `storeColumn` writes `col[j] / hm` to the column `i` and leaves the other entries.
-Proof: routine (`forAllIn'_rco_result`, `flatIdx2_inj`). -/
-theorem storeColumn_get (a : ℝ^[nJ * nI]) (i : ℕ) (hi : i < nI) (col : ℝ^[nJ]) (hm : ℝ)
+Proof: routine (`forAllIn'_rco_result`, `pair_inj`). -/
+theorem storeColumn_get (a : ℝ^[nJ, nI]) (i : ℕ) (hi : i < nI) (col : ℝ^[nJ]) (hm : ℝ)
     (j : ℕ) (hj : j < nJ) (i' : ℕ) (hi' : i' < nI) :
-    (storeColumn a i hi col hm).get (flatIdx2 nJ nI j i' hj hi') =
-      if i' = i then col.get ⟨j, hj⟩ / hm else a.get (flatIdx2 nJ nI j i' hj hi') := by
+    (storeColumn a i hi col hm).get (⟨j, hj⟩, ⟨i', hi'⟩) =
+      if i' = i then col.get ⟨j, hj⟩ / hm else a.get (⟨j, hj⟩, ⟨i', hi'⟩) := by
   unfold storeColumn
   simp only [Id.run, bind, pure]
-  refine forAllIn'_rco_result (Q := fun st : ℝ^[nJ * nI] => st.get (flatIdx2 nJ nI j i' hj hi') =
-      if i' = i then col.get ⟨j, hj⟩ / hm else a.get (flatIdx2 nJ nI j i' hj hi')) 0 nJ
+  refine forAllIn'_rco_result (Q := fun st : ℝ^[nJ, nI] => st.get (⟨j, hj⟩, ⟨i', hi'⟩) =
+      if i' = i then col.get ⟨j, hj⟩ / hm else a.get (⟨j, hj⟩, ⟨i', hi'⟩)) 0 nJ
     (Nat.zero_le _) _ _
-    (fun m st => ∀ j' (hj' : j' < nJ), st.get (flatIdx2 nJ nI j' i' hj' hi') =
-      if i' = i ∧ j' < m then col.get ⟨j', hj'⟩ / hm else a.get (flatIdx2 nJ nI j' i' hj' hi'))
+    (fun m st => ∀ j' (hj' : j' < nJ), st.get (⟨j', hj'⟩, ⟨i', hi'⟩) =
+      if i' = i ∧ j' < m then col.get ⟨j', hj'⟩ / hm else a.get (⟨j', hj'⟩, ⟨i', hi'⟩))
     (fun j' hj' => by simp) ?_ ?_
   · intro m hm' st hst j' hj'
     have hm'' : m < nJ := (Std.Rco.mem_iff.mp hm').2
@@ -289,7 +283,7 @@ theorem storeColumn_get (a : ℝ^[nJ * nI]) (i : ℕ) (hi : i < nI) (col : ℝ^[
       rw [get_set_self]
       simp
     · rw [get_set_of_ne _ _ (fun e => he (by
-        have := flatIdx2_inj hm'' hi hj' hi' e
+        have := pair_inj hm'' hi hj' hi' e
         exact ⟨this.2.symm, this.1.symm⟩)), hst j' hj']
       by_cases h1 : i' = i
       · have : (j' < m + 1) ↔ (j' < m) := by
@@ -365,7 +359,7 @@ theorem jacobian_entry {k : ℕ} (f : ℝ^[I] → ℝ^[J]) (x : ℝ^[I]) (s : St
     (Impl.FinDiff.Derivatives.jacobian f x s step)[(j, i)] = jacEntry f x s step j i := by
   unfold Impl.FinDiff.Derivatives.jacobian
   simp only [Id.run, bind, pure]
-  rw [getElem_reindex_flat, forAllIn'_rco_mprod]
+  rw [getElem_reindex_pair, forAllIn'_rco_mprod]
   have hfx : ∀ l (hl : l < k), s.offsets[l] = 0 →
       (if s.offsets.toArray.contains 0 = true then f x else 0) = f x := by
     intro l hl h0
@@ -374,11 +368,11 @@ theorem jacobian_entry {k : ℕ} (f : ℝ^[I] → ℝ^[J]) (x : ℝ^[I]) (s : St
       exact Array.getElem_mem _
     simp only [hc, ↓reduceIte]
   generalize (if s.offsets.toArray.contains 0 = true then f x else 0) = fx at hfx ⊢
-  refine forAllIn'_rco_result (Q := fun st : MProd (ℝ^[I]) (ℝ^[nJ * nI]) =>
-      st.snd.get (flatIdx2 nJ nI (toFin j).1 (toFin i).1 (toFin j).2 (toFin i).2) =
+  refine forAllIn'_rco_result (Q := fun st : MProd (ℝ^[I]) (ℝ^[nJ, nI]) =>
+      st.snd.get ((toFin j), (toFin i)) =
         jacEntry f x s step j i) 0 nI (Nat.zero_le _) _ _
     (fun m st => st.fst = x ∧ ∀ j' (hj' : j' < nJ) i' (hi' : i' < nI), i' < m →
-      st.snd.get (flatIdx2 nJ nI j' i' hj' hi') =
+      st.snd.get (⟨j', hj'⟩, ⟨i', hi'⟩) =
         jacEntry f x s step (fromFin ⟨j', hj'⟩) (fromFin ⟨i', hi'⟩))
     ⟨rfl, fun _ _ _ _ h => absurd h (Nat.not_lt_zero _)⟩ ?_ ?_
   · intro m hm st ⟨hf, hst⟩
@@ -461,31 +455,31 @@ theorem set_set_eq [DecidableEq I] (x : ℝ^[I]) {i j : I} (hij : i ≠ j) (p q 
 
 /-- The row of off-diagonal entries (`hessianRow`) at `ℝ`: the entries `[i, j]` and `[j, i]`,
 `j > i`, are `hessM`, the others are those of `a`.
-Proof: routine (`forAllIn'_rco_result`, `mixedValue_spec`, `flatIdx2_inj`). -/
+Proof: routine (`forAllIn'_rco_result`, `mixedValue_spec`, `pair_inj`). -/
 theorem hessianRow_spec (f : ℝ^[I] → ℝ) (step : Option ℝ) (x : ℝ^[I]) (i : ℕ) (hi : i < nI)
-    (a : ℝ^[nI * nI]) :
+    (a : ℝ^[nI, nI]) :
     (hessianRow f step x i hi (fromFin ⟨i, hi⟩) ((x.get (fromFin ⟨i, hi⟩ : I)))
         (hessianStep step (x.get (fromFin ⟨i, hi⟩ : I))) x a).1 = x ∧
     ∀ a' b' (ha : a' < nI) (hb : b' < nI),
       (hessianRow f step x i hi (fromFin ⟨i, hi⟩) ((x.get (fromFin ⟨i, hi⟩ : I)))
-        (hessianStep step (x.get (fromFin ⟨i, hi⟩ : I))) x a).2.get (flatIdx2 nI nI a' b' ha hb) =
+        (hessianStep step (x.get (fromFin ⟨i, hi⟩ : I))) x a).2.get (⟨a', ha⟩, ⟨b', hb⟩) =
       if a' = i ∧ i < b' then hessM f x step (fromFin ⟨i, hi⟩) (fromFin ⟨b', hb⟩)
       else if b' = i ∧ i < a' then hessM f x step (fromFin ⟨i, hi⟩) (fromFin ⟨a', ha⟩)
-      else a.get (flatIdx2 nI nI a' b' ha hb) := by
+      else a.get (⟨a', ha⟩, ⟨b', hb⟩) := by
   unfold hessianRow
   simp only [Id.run, bind, pure]
   rw [forAllIn'_rco_mprod]
-  refine forAllIn'_rco_result (Q := fun st : MProd (ℝ^[I]) (ℝ^[nI * nI]) => st.fst = x ∧
-      ∀ a' b' (ha : a' < nI) (hb : b' < nI), st.snd.get (flatIdx2 nI nI a' b' ha hb) =
+  refine forAllIn'_rco_result (Q := fun st : MProd (ℝ^[I]) (ℝ^[nI, nI]) => st.fst = x ∧
+      ∀ a' b' (ha : a' < nI) (hb : b' < nI), st.snd.get (⟨a', ha⟩, ⟨b', hb⟩) =
       if a' = i ∧ i < b' then hessM f x step (fromFin ⟨i, hi⟩) (fromFin ⟨b', hb⟩)
       else if b' = i ∧ i < a' then hessM f x step (fromFin ⟨i, hi⟩) (fromFin ⟨a', ha⟩)
-      else a.get (flatIdx2 nI nI a' b' ha hb)) (i + 1) nI (by omega) _ _
+      else a.get (⟨a', ha⟩, ⟨b', hb⟩)) (i + 1) nI (by omega) _ _
     (fun m st => st.fst = x ∧ ∀ a' b' (ha : a' < nI) (hb : b' < nI),
-      st.snd.get (flatIdx2 nI nI a' b' ha hb) =
+      st.snd.get (⟨a', ha⟩, ⟨b', hb⟩) =
       if a' = i ∧ i < b' ∧ b' < m then hessM f x step (fromFin ⟨i, hi⟩) (fromFin ⟨b', hb⟩)
       else if b' = i ∧ i < a' ∧ a' < m then
         hessM f x step (fromFin ⟨i, hi⟩) (fromFin ⟨a', ha⟩)
-      else a.get (flatIdx2 nI nI a' b' ha hb))
+      else a.get (⟨a', ha⟩, ⟨b', hb⟩))
     ⟨rfl, fun a' b' ha hb => by
       have h1 : ¬ (a' = i ∧ i < b' ∧ b' < i + 1) := fun h => by omega
       have h2 : ¬ (b' = i ∧ i < a' ∧ a' < i + 1) := fun h => by omega
@@ -509,27 +503,27 @@ theorem hessianRow_spec (f : ℝ^[I] → ℝ) (step : Option ℝ) (x : ℝ^[I]) 
     refine ⟨trivial, fun a' b' ha hb => ?_⟩
     have him : i ≠ m := by omega
     by_cases h1 : a' = m ∧ b' = i
-    · have hflat : flatIdx2 nI nI a' b' ha hb = flatIdx2 nI nI m i hm1.2 hi :=
-        Fin.ext (by simp [flatIdx2, h1.1, h1.2])
+    · have hflat : ((⟨a', ha⟩ : Fin nI), (⟨b', hb⟩ : Fin nI)) = (⟨m, hm1.2⟩, ⟨i, hi⟩) := by
+        simp [h1.1, h1.2]
       have hfin : (⟨a', ha⟩ : Fin nI) = ⟨m, hm1.2⟩ := Fin.ext h1.1
       rw [hflat, get_set_self]
       have c1 : ¬ (a' = i ∧ i < b' ∧ b' < m + 1) := fun h => by omega
       have c2 : (b' = i ∧ i < a' ∧ a' < m + 1) := ⟨h1.2, by omega, by omega⟩
       rw [ite_of_neg' c1, ite_of_pos' c2, hfin]
     · by_cases h2 : a' = i ∧ b' = m
-      · have hflat : flatIdx2 nI nI a' b' ha hb = flatIdx2 nI nI i m hi hm1.2 :=
-          Fin.ext (by simp [flatIdx2, h2.1, h2.2])
+      · have hflat : ((⟨a', ha⟩ : Fin nI), (⟨b', hb⟩ : Fin nI)) = (⟨i, hi⟩, ⟨m, hm1.2⟩) := by
+          simp [h2.1, h2.2]
         have hfin : (⟨b', hb⟩ : Fin nI) = ⟨m, hm1.2⟩ := Fin.ext h2.2
         rw [hflat, get_set_of_ne _ _ (fun e => by
-          have := flatIdx2_inj hm1.2 hi hi hm1.2 e
+          have := pair_inj hm1.2 hi hi hm1.2 e
           omega), get_set_self]
         have c1 : (a' = i ∧ i < b' ∧ b' < m + 1) := ⟨h2.1, by omega, by omega⟩
         rw [ite_of_pos' c1, hfin]
       · rw [get_set_of_ne _ _ (fun e => h1 (by
-          have := flatIdx2_inj hm1.2 hi ha hb e
+          have := pair_inj hm1.2 hi ha hb e
           exact ⟨this.1.symm, this.2.symm⟩)),
           get_set_of_ne _ _ (fun e => h2 (by
-          have := flatIdx2_inj hi hm1.2 ha hb e
+          have := pair_inj hi hm1.2 ha hb e
           exact ⟨this.1.symm, this.2.symm⟩)), hst a' b' ha hb]
         have c1 : (a' = i ∧ i < b' ∧ b' < m + 1) ↔ (a' = i ∧ i < b' ∧ b' < m) := by
           constructor
@@ -568,12 +562,12 @@ theorem hessian_entry (f : ℝ^[I] → ℝ) (x : ℝ^[I]) (step : Option ℝ) (i
       hessAt f x step (toFin i).1 (toFin j).1 (toFin i).2 (toFin j).2 := by
   unfold Impl.FinDiff.Derivatives.hessian
   simp only [Id.run, bind, pure]
-  rw [getElem_reindex_flat, forAllIn'_rco_mprod]
-  refine forAllIn'_rco_result (Q := fun st : MProd (ℝ^[I]) (ℝ^[nI * nI]) =>
-      st.snd.get (flatIdx2 nI nI (toFin i).1 (toFin j).1 (toFin i).2 (toFin j).2) =
+  rw [getElem_reindex_pair, forAllIn'_rco_mprod]
+  refine forAllIn'_rco_result (Q := fun st : MProd (ℝ^[I]) (ℝ^[nI, nI]) =>
+      st.snd.get ((toFin i), (toFin j)) =
         hessAt f x step (toFin i).1 (toFin j).1 (toFin i).2 (toFin j).2) 0 nI (Nat.zero_le _) _ _
     (fun m st => st.fst = x ∧ ∀ a' b' (ha : a' < nI) (hb : b' < nI), (a' < m ∨ b' < m) →
-      st.snd.get (flatIdx2 nI nI a' b' ha hb) = hessAt f x step a' b' ha hb)
+      st.snd.get (⟨a', ha⟩, ⟨b', hb⟩) = hessAt f x step a' b' ha hb)
     ⟨rfl, fun a' b' ha hb h => by omega⟩ ?_ ?_
   · intro m hm st ⟨hf, hst⟩
     have hm' : m < nI := (Std.Rco.mem_iff.mp hm).2
@@ -584,7 +578,7 @@ theorem hessian_entry (f : ℝ^[I] → ℝ) (x : ℝ^[I]) (step : Option ℝ) (i
       rfl
     simp only [hd]
     obtain ⟨hr1, hr2⟩ := hessianRow_spec f step x m hm'
-      (st.snd.set (flatIdx2 nI nI m m hm' hm') (hessD f x step (fromFin ⟨m, hm'⟩)))
+      (st.snd.set (⟨m, hm'⟩, ⟨m, hm'⟩) (hessD f x step (fromFin ⟨m, hm'⟩)))
     simp only [hr1]
     refine ⟨trivial, fun a' b' ha hb hlt => ?_⟩
     rw [hr2 a' b' ha hb]
@@ -609,7 +603,7 @@ theorem hessian_entry (f : ℝ^[I] → ℝ) (x : ℝ^[I]) (step : Option ℝ) (i
           unfold hessAt
           rw [ite_of_pos' rfl]
         · rw [get_set_of_ne _ _ (fun e => h3 (by
-            have := flatIdx2_inj hm' hm' ha hb e
+            have := pair_inj hm' hm' ha hb e
             exact ⟨this.1.symm, this.2.symm⟩))]
           exact hst a' b' ha hb (by omega)
   · intro st ⟨hf, hst⟩

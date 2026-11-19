@@ -27,8 +27,9 @@ call no closure.
   with `hy`, each exactly the value written by `applyAxisInPlace` (`axis0Value`, `axis1Value`), in
   one write loop; at `Float` it is bitwise `applyAxis s 0 bc hx u + applyAxis s 1 bc hy u`.
 
-The grid is flat row-major: the entry `(i, j)` of `R^[n, m]` is the entry `i * m + j` of
-`u.reindex (J := Fin (n * m))` (`gridIdx`, the layout of `Impl.LinearAlgebra.QR.flatIdx`). Each
+The kernels walk the storage with strides: the entry `(i, j)` of `R^[n, m]` is the entry
+`i * m + j` of the flat view `u.reindex (J := Fin (n * m))` (`gridIdx`), a line along the axis `0`
+has stride `m` and one along the axis `1` stride `1`. Each
 kernel is a loop over the rows `i` and, inside, the columns `j`, that writes every entry of `dst`
 once with a value that depends on `(i, j)` only, and never reads `dst`.
 
@@ -44,9 +45,6 @@ boxed float or small allocation inside the interior loops. Measured at `Float` (
 `secondCentral2`, minimum of 50): `laplacian2D` takes ≈ 7.3 ms (the first version, with the
 reader `get : ℤ → R` and a `for_all_fast` over the `k` terms in every node sum, took 14 ms: the
 range object of each inner loop and the integer index arithmetic), NumPy slicing ≈ 2.8 ms.
-
--- GAP(N11): product-index access `u[(i, j)]` is slow at run time, so the loops index the flat
-copy directly.
 -/
 
 @[expose] public section
@@ -133,7 +131,7 @@ by `h ^ derivative`): `nodeSum` with `get` in place of `getIn u`, so
   else ghostSumBy s bc h n get i
 
 /-- The flat row-major index `i * m + j` of the entry `(i, j)` of `R^[n, m]`: the layout of
-`u.reindex (J := Fin (n * m))` (as `Impl.LinearAlgebra.QR.flatIdx`). -/
+`u.reindex (J := Fin (n * m))`, which the strided kernels walk. -/
 @[inline] def gridIdx (n m i j : ℕ) (hi : i < n) (hj : j < m) : Fin (n * m) :=
   ⟨i * m + j, calc
     i * m + j < i * m + m := Nat.add_lt_add_left hj _

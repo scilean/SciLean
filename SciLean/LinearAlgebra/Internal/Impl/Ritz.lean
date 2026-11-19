@@ -19,7 +19,7 @@ computed by `schur` of that block (Phase 4) and read by `Schur.eigenvalues`.
 
 * `Ritz.hessBlock` is the leading block of `h`, `Ritz.tridiagBlock` the symmetric tridiagonal
   block of `α` and `β`. The block is built once (`O(m²)` reads) by `Tensor.ofFn` with product
-  indices (GAP(N11) is no concern for a single pass).
+  indices.
 * `Arnoldi.ritzValues` is `(re, im)` of `Schur.eigenvalues (schur block cfg)` in its order in the
   entries `i < m`, and `0` from `m` on (`Ritz.pad`).
 * `LanczosCoeffs.ritzValues` is the real parts of those eigenvalues, sorted ascending in the

@@ -1257,7 +1257,7 @@ def diagPre (r : Complex64^[8]) : Complex64^[8] :=
 
 /-- The entry `(i, j)` of the flat Hessenberg storage of `Impl.LinearAlgebra.GMRES.Storage` (`0` outside). -/
 def hEntC {m : ℕ} (a : Vector Complex64 ((m + 1) * m)) (i j : ℕ) : Complex64 :=
-  if h : i < m + 1 ∧ j < m then a[Impl.LinearAlgebra.QR.flatIdx (m + 1) m i j h.1 h.2]
+  if h : i < m + 1 ∧ j < m then a[Impl.LinearAlgebra.Arnoldi.flatIdx (m + 1) m i j h.1 h.2]
   else ⟨0, 0⟩
 
 /-- One GMRES cycle of length `m = 6` of `nonHerm` from `r₀ = b` (`Impl.LinearAlgebra.GMRES.start`, then `Impl.LinearAlgebra.GMRES.cycle`

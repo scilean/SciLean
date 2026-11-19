@@ -128,12 +128,20 @@ noncomputable def axis1At {k n m : ℕ} (s : SciLean.FinDiff.Stencil ℝ k) (bc 
   let hm : ℝ := h ^ s.derivative
   Stencil.axis1Value s bc h uf lr sh os nl nr W hm i j hi
 
-/-- Reading the flat copy written by a nested loop through `reindex`: the entry `(i, j)` of
-`(df).reindex` is the flat entry `i * m + j` of `df`.
-Proof: routine (`Spec.LinearAlgebra.QR.matrixEquiv_reindex`). -/
+/-- `gridIdx n m i j` is the flat position `toFin (i, j)` of the pair.
+Proof: routine (`IndexType.toFin_prod`). -/
+theorem gridIdx_eq_toFin {n m : ℕ} (i j : ℕ) (hi : i < n) (hj : j < m) :
+    Stencil.gridIdx n m i j hi hj = IndexType.toFin ((⟨i, hi⟩ : Fin n), (⟨j, hj⟩ : Fin m)) := by
+  -- GAP(N29): no lemma `toFin (i : Fin n) = i`; `IndexType.toFin` is unfolded at `Fin`.
+  ext; simp [Stencil.gridIdx, IndexType.toFin]; ring
+
+/-- Reading the grid written by a nested loop through `reindex`: the entry `(i, j)` of
+`df.reindex` is the flat entry `i * m + j` of `df`.
+Proof: routine (`Tensor.getElem_reindex`, `gridIdx_eq_toFin`). -/
 theorem getElem_reindex_grid {n m : ℕ} (df : ℝ^[n * m]) (i : Fin n) (j : Fin m) :
-    (df.reindex (J := Fin n × Fin m))[i, j] = df.get (Stencil.gridIdx n m i j i.2 j.2) :=
-  SciLean.Spec.LinearAlgebra.QR.matrixEquiv_reindex (I := Fin n) (J := Fin m) df i j
+    (df.reindex (J := Fin n × Fin m))[i, j] = df.get (Stencil.gridIdx n m i j i.2 j.2) := by
+  rw [gridIdx_eq_toFin, ← Tensor.getElem_eq_get]
+  exact Tensor.getElem_reindex_of_fin df (i, j)
 
 /-- Entry `(i, j)` of `axis0InPlace` is `axis0At`, whatever `dst` was.
 Proof: routine (`writeLoop2_get` and `getElem_reindex_grid`). -/
@@ -174,11 +182,13 @@ noncomputable def colVec {n m : ℕ} (u : ℝ^[n, m]) (j : Fin m) : ℝ^[n] :=
 noncomputable def rowVec {n m : ℕ} (u : ℝ^[n, m]) (i : Fin n) : ℝ^[m] :=
   Tensor.ofFn fun j' : Fin m => u[i, j']
 
-/-- Reading the flat copy `u.reindex` at the flat index of `(i, j)` is the entry `u[i, j]`.
-Proof: routine (`Spec.LinearAlgebra.QR.get_reindex_flatIdx`). -/
+/-- Reading the flat view `u.reindex` at the flat index of `(i, j)` is the entry `u[i, j]`.
+Proof: routine (`Tensor.getElem_reindex_to_fin`, `gridIdx_eq_toFin`). -/
 theorem get_reindex_gridIdx {n m : ℕ} (u : ℝ^[n, m]) (i j : ℕ) (hi : i < n) (hj : j < m) :
-    (u.reindex (J := Fin (n * m))).get (Stencil.gridIdx n m i j hi hj) = u[(⟨i, hi⟩ : Fin n), (⟨j, hj⟩ : Fin m)] :=
-  SciLean.Spec.LinearAlgebra.QR.get_reindex_flatIdx (I := Fin n) (J := Fin m) u i j hi hj
+    (u.reindex (J := Fin (n * m))).get (Stencil.gridIdx n m i j hi hj) =
+      u[(⟨i, hi⟩ : Fin n), (⟨j, hj⟩ : Fin m)] := by
+  rw [← Tensor.getElem_eq_get, Tensor.getElem_reindex_to_fin, gridIdx_eq_toFin,
+    IndexType.fromFin_toFin]
 
 /-- The column reader of the flat copy is `getIn` of the column.
 Proof: routine (`get_reindex_gridIdx`). -/

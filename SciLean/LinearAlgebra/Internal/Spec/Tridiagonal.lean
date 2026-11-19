@@ -62,12 +62,14 @@ variable {X : Type} {nX : ℕ} [HasDefaultFlatRepr X (Array ℝ)] [HasFlatRepr X
 
 /-- Reading a tensor at the index just written.
 Proof: routine. -/
-theorem get_set_self (y : X^[n]) (k : Fin n) (v : X) : (y.set k v).get k = v := by
+theorem get_set_self {K : Type} {nK : ℕ} [IndexType K nK] (y : X^[K]) (k : K) (v : X) :
+    (y.set k v).get k = v := by
   simpa [Tensor.getElem_eq_get, Tensor.setElem_eq_set] using Tensor.getElem_set_eq y k v trivial
 
 /-- Reading a tensor at an index other than the one written.
 Proof: routine. -/
-theorem get_set_of_ne (y : X^[n]) {k l : Fin n} (v : X) (h : k ≠ l) :
+theorem get_set_of_ne {K : Type} {nK : ℕ} [IndexType K nK] (y : X^[K]) {k l : K} (v : X)
+    (h : k ≠ l) :
     (y.set k v).get l = y.get l := by
   simpa [Tensor.getElem_eq_get, Tensor.setElem_eq_set] using
     Tensor.getElem_set_ne y k l v trivial trivial h

@@ -18,9 +18,9 @@ process is matrix-free. The norm is `innerNorm K = √(re ⟪v, v⟫)`.
 
 The basis is a `Vector X (k + 1)` (entry `j` is `vⱼ`, read and written as a whole vector) and is
 returned as its `Array X`. The Hessenberg matrix is a flat row-major `Vector K ((k + 1) * k)`,
-entry `(i, j)` at `QR.flatIdx (k + 1) k i j`, read into `K^[k + 1, k]` by one `Tensor.ofFn` at the
-end. The `Vector K` is the storage of a generic `K` without tensor storage binders (GAP(N23)); GMRES
-will share it.
+entry `(i, j)` at `Arnoldi.flatIdx (k + 1) k i j`, read into `K^[k + 1, k]` by one `Tensor.ofFn`
+at the end. The `Vector K` is the storage of a generic `K` without tensor storage binders
+(GAP(N23)); GMRES shares it.
 
 Every event of a step is its own function, so that the `Theory` copy follows it formula by
 formula:
@@ -40,7 +40,6 @@ Comparisons go only through `req` (`Impl/Scalar.lean`).
 
 -- GAP(N9): NumLean has no factorization kernels, so these are Lean loops over flat storage.
 
--- GAP(N11): product-index access `A[(i, j)]` is slow at run time, so `h` is kept flat.
 -/
 
 @[expose] public section
@@ -60,6 +59,16 @@ variable {R : Type} {Rs : Type} [RealModelOps R Rs] {K : Type} [RCOps R K]
 
 namespace Arnoldi
 
+/-- The flat row-major index `i * n + j` of the entry `(i, j)` of an `m × n` matrix stored as a
+`Vector K (m * n)`: the Hessenberg storage of `mgs`, `step` and GMRES. -/
+-- GAP(N23): a generic `K` has no tensor storage, so the Hessenberg matrix is a flat `Vector K` and
+-- needs its own flat index (with tensor storage it would be `K^[m, n]` read at pairs).
+@[inline] def flatIdx (m n i j : ℕ) (hi : i < m) (hj : j < n) : Fin (m * n) :=
+  ⟨i * n + j, calc
+    i * n + j < i * n + n := Nat.add_lt_add_left hj _
+    _ = (i + 1) * n := by rw [Nat.succ_mul]
+    _ ≤ m * n := Nat.mul_le_mul_right n hi⟩
+
 /-- The Gram–Schmidt loop of step `j` (`j < k`) on `w = A vⱼ`, with the basis `basis` (entries
 `0, …, j` are `v₀, …, vⱼ`) and the flat `(k + 1) × k` storage `h`: for `i = 0, …, j`,
 `hᵢⱼ = ⟪vᵢ, w⟫` is stored at `(i, j)` and `w ← axpy (-hᵢⱼ) vᵢ w`. Returns `(w, h)`; `h` changes
@@ -73,7 +82,7 @@ def mgs {k : ℕ} (j : ℕ) (hj : j < k) (basis : Vector X (k + 1)) (w : X)
     have hik : i < k + 1 := by omega
     let v : X := basis[i]
     let hij : K := inner K v w
-    let idx := QR.flatIdx (k + 1) k i j (by omega) hj
+    let idx := flatIdx (k + 1) k i j (by omega) hj
     h := h.set idx hij idx.2
     w := Axpy.axpy (-hij) v w
   return (w, h)
@@ -89,7 +98,7 @@ def step {k : ℕ} (A : X → X) (j : ℕ) (hj : j < k) (basis : Vector X (k + 1
   let scale : R := innerNorm K Avj
   let (w, h) := mgs j hj basis Avj h
   let beta : R := innerNorm K w
-  let idx := QR.flatIdx (k + 1) k (j + 1) j (by omega) hj
+  let idx := flatIdx (k + 1) k (j + 1) j (by omega) hj
   let h := h.set idx (RCOps.make beta 0) idx.2
   if isTiny beta scale then (basis, h, false)
   else (basis.set (j + 1) ((RCOps.make (1 / beta) 0 : K) • w), h, true)
@@ -110,7 +119,7 @@ def loop {k : ℕ} (A : X → X) :
 
 /-- The flat `(k + 1) × k` storage read as the matrix `K^[k + 1, k]`, by one `Tensor.ofFn`. -/
 def hMatrix {k : ℕ} (h : Vector K ((k + 1) * k)) : K^[k + 1, k] :=
-  Tensor.ofFn fun ij : Fin (k + 1) × Fin k => h[QR.flatIdx (k + 1) k ij.1 ij.2 ij.1.2 ij.2.2]
+  Tensor.ofFn fun ij : Fin (k + 1) × Fin k => h[flatIdx (k + 1) k ij.1 ij.2 ij.1.2 ij.2.2]
 
 /-- The vector `vⱼ` of `a`, `a.basis[j]` (the body of the base `Arnoldi.vec`). -/
 def vec {k : ℕ} (a : Arnoldi K X k) (j : Fin (k + 1)) : X :=

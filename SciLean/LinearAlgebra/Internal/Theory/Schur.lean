@@ -95,7 +95,7 @@ theorem ent_eq (T : Matrix (Fin n) (Fin n) ℝ) {i j : ℕ} (hi : i < n) (hj : j
     ent T i j = T ⟨i, hi⟩ ⟨j, hj⟩ := by
   simp [ent, hi, hj]
 
-/-- The skip flag of `Impl.LinearAlgebra.Schur.eigenvaluesFlat`: row `i` is the second row of a
+/-- The skip flag of `Impl.LinearAlgebra.Schur.eigenvaluesCore`: row `i` is the second row of a
 `2 × 2` block. The rows are read greedily from the top: row `i + 1` is a second row exactly when
 row `i` is not one and `t[i+1, i] ≠ 0`.
 Proof: not applicable (definition). -/
@@ -103,7 +103,7 @@ def secondRow (T : Matrix (Fin n) (Fin n) ℝ) : ℕ → Prop
   | 0 => False
   | i + 1 => ¬ secondRow T i ∧ i + 1 < n ∧ ent T (i + 1) i ≠ 0
 
-/-- The two eigenvalues of the `2 × 2` block `[[a, b], [c, d]]` as `Impl…Schur.eigenvaluesFlat`
+/-- The two eigenvalues of the `2 × 2` block `[[a, b], [c, d]]` as `Impl…Schur.eigenvaluesCore`
 reads them, the `first` one or the second: with `p = (a - d) / 2`, `δ = p² + b c`,
 `mid = (a + d) / 2`, `(mid, ±√(-δ))` for `δ < 0` (positive imaginary part first) and
 `(mid ± √δ, 0)` otherwise (`+` first).

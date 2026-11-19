@@ -1118,15 +1118,15 @@ def checkEigenvaluesWith (pre : String)
   let e0 := eig (handSchur (0 : Float^[Fin 0, Fin 0]) .converged)
   expect s!"{pre} eigenvalues 0×0" ((List.finRange 0).all fun i => e0.1[i] == 0 && e0.2[i] == 0)
 
-/-- The entry `(i, j)` of the flat row-major `n × n` matrix `a` (`0` out of range). -/
-def fent {n : ℕ} (a : Float^[n * n]) (i j : ℕ) : Float :=
-  if h : i < n ∧ j < n then a.get (QR.flatIdx n n i j h.1 h.2) else 0
+/-- The entry `(i, j)` of the `n × n` matrix `a` (`0` out of range). -/
+def fent {n : ℕ} (a : Float^[n, n]) (i j : ℕ) : Float :=
+  if h : i < n ∧ j < n then a.get (⟨i, h.1⟩, ⟨j, h.2⟩) else 0
 
-/-- The flat row-major copy of `A`. -/
-def flatOf {n : ℕ} (A : Float^[Fin n, Fin n]) : Float^[n * n] := A.reindex (J := Fin (n * n))
+/-- `A` as the `Fin n × Fin n`-indexed matrix that the kernels take. -/
+def flatOf {n : ℕ} (A : Float^[Fin n, Fin n]) : Float^[n, n] := A
 
 /-- The maximum absolute entry of `Qᵀ A Q - T`, for flat `n × n` matrices. -/
-def flatSimError (n : ℕ) (a t q : Float^[n * n]) : Float :=
+def flatSimError (n : ℕ) (a t q : Float^[n, n]) : Float :=
   let aq : ℕ → ℕ → Float := fun i j =>
     (List.range n).foldl (fun s k => s + fent a i k * fent q k j) 0
   (List.range n).foldl (fun e i =>
@@ -1135,18 +1135,18 @@ def flatSimError (n : ℕ) (a t q : Float^[n * n]) : Float :=
       max e (s - fent t i j).abs) e) 0
 
 /-- The maximum absolute entry of `Qᵀ Q - I`, for a flat `n × n` matrix. -/
-def flatOrthError (n : ℕ) (q : Float^[n * n]) : Float :=
+def flatOrthError (n : ℕ) (q : Float^[n, n]) : Float :=
   (List.range n).foldl (fun e c =>
     (List.range n).foldl (fun e d =>
       let s := (List.range n).foldl (fun s i => s + fent q i c * fent q i d) (0 : Float)
       max e (s - if c = d then 1 else 0).abs) e) 0
 
 /-- Whether the entries below the first subdiagonal of the flat `n × n` matrix `t` are exactly `0`. -/
-def flatBelowZero (n : ℕ) (t : Float^[n * n]) : Bool :=
+def flatBelowZero (n : ℕ) (t : Float^[n, n]) : Bool :=
   (List.range n).all fun i => (List.range n).all fun j => i ≤ j + 1 || fent t i j == 0
 
 /-- Compares the flat `n × n` matrix `a` with `ref` entry by entry at the absolute tolerance `tol`. -/
-def checkFlat (pre : String) (n : ℕ) (a : Float^[n * n]) (ref : List (List Float)) (tol : Float) :
+def checkFlat (pre : String) (n : ℕ) (a : Float^[n, n]) (ref : List (List Float)) (tol : Float) :
     IO Unit := do
   for i in List.range n do
     for j in List.range n do
@@ -1172,10 +1172,10 @@ def checkLanv2 (pre : String) (B : Float^[2, 2]) (Tref Zref : List (List Float))
 `max |Qᵀ A Q - T| ≤ 1e-12`, `max |Qᵀ Q - I| ≤ 1e-13` and exact zeros below the subdiagonal.
 Returns the final `T` and the first step after which `|t[5,4]|` or `|t[4,3]|` is below `1e-12`. -/
 def runFrancis (pre : String) (A : Float^[6, 6]) (exc : ℕ → Bool) (steps : ℕ) :
-    IO (Float^[6 * 6] × Option ℕ) := do
+    IO (Float^[6, 6] × Option ℕ) := do
   let a := flatOf A
   let mut t := a
-  let mut q : Float^[6 * 6] := Hessenberg.identity 6
+  let mut q : Float^[6, 6] := Hessenberg.identity 6
   let mut v : Float^[6] := 0
   let mut first : Option ℕ := none
   for it in List.range steps do
@@ -1440,20 +1440,20 @@ def checkSchurWith (pre : String)
     ((List.finRange 5).all fun i => (List.finRange 5).all fun j =>
       i.val ≤ j.val + 1 || s1.t[(i, j)] == 0)
 
-/-- The flat row-major copy of the `m × n` matrix `A`. -/
-def rectFlat {m n : ℕ} (A : Float^[Fin m, Fin n]) : Float^[m * n] := A.reindex (J := Fin (m * n))
+/-- The `m × n` matrix `A` as the `Fin m × Fin n`-indexed matrix that the kernels take. -/
+def rectFlat {m n : ℕ} (A : Float^[Fin m, Fin n]) : Float^[m, n] := A
 
-/-- The entry `(i, j)` of the flat row-major `m × n` matrix `a` (`0` out of range). -/
-def fentM {m n : ℕ} (a : Float^[m * n]) (i j : ℕ) : Float :=
-  if h : i < m ∧ j < n then a.get (QR.flatIdx m n i j h.1 h.2) else 0
+/-- The entry `(i, j)` of the `m × n` matrix `a` (`0` out of range). -/
+def fentM {m n : ℕ} (a : Float^[m, n]) (i j : ℕ) : Float :=
+  if h : i < m ∧ j < n then a.get (⟨i, h.1⟩, ⟨j, h.2⟩) else 0
 
 /-- The inner product `wᵢᵀ wⱼ` of the columns `i, j` of the flat `m × n` matrix `w`. -/
-def colInner {m n : ℕ} (w : Float^[m * n]) (i j : ℕ) : Float :=
+def colInner {m n : ℕ} (w : Float^[m, n]) (i j : ℕ) : Float :=
   (List.range m).foldl (fun s r => s + fentM w r i * fentM w r j) 0
 
 /-- The maximum absolute entry of `W - A V`, for the flat `m × n` matrices `a`, `w` and the flat
 `n × n` matrix `v`. -/
-def svdFactorError {m n : ℕ} (a w : Float^[m * n]) (v : Float^[n * n]) : Float :=
+def svdFactorError {m n : ℕ} (a w : Float^[m, n]) (v : Float^[n, n]) : Float :=
   (List.range m).foldl (fun e r =>
     (List.range n).foldl (fun e c =>
       let s := (List.range n).foldl (fun s k => s + fentM a r k * fentM v k c) (0 : Float)
@@ -1461,7 +1461,7 @@ def svdFactorError {m n : ℕ} (a w : Float^[m * n]) (v : Float^[n * n]) : Float
 
 /-- Whether `|wᵢᵀ wⱼ| ≤ tol ‖wᵢ‖ ‖wⱼ‖` for every pair `i < j` of columns of the flat `m × n`
 matrix `w`. -/
-def pairsOrthogonal {m n : ℕ} (w : Float^[m * n]) (tol : Float) : Bool :=
+def pairsOrthogonal {m n : ℕ} (w : Float^[m, n]) (tol : Float) : Bool :=
   (List.range n).all fun i => (List.range n).all fun j =>
     j ≤ i || (colInner w i j).abs ≤
       tol * (Float.sqrt (colInner w i i) * Float.sqrt (colInner w j j))
@@ -1487,7 +1487,7 @@ stopping tolerance is `tol = 2.220446049250313e-16`, the plan's recommendation; 
 sweep count at that `tol` (3, the final rotation-free sweep included) is stated at the test. -/
 def checkSVDKernels : IO Unit := do
   -- `colDots` on the 3×2 matrix `[[1, 2], [3, 4], [5, 6]]`: `(35, 56, 44)`, exact in `Float`
-  let w32 : Float^[3 * 2] := rectFlat (⊞[[1.0, 2.0], [3.0, 4.0], [5.0, 6.0]] : Float^[3, 2])
+  let w32 : Float^[3, 2] := rectFlat (⊞[[1.0, 2.0], [3.0, 4.0], [5.0, 6.0]] : Float^[3, 2])
   let (al, be, ga) := SVD.colDots 3 2 0 1 (by decide) (by decide) w32
   expect "svd colDots (α, β, γ)" (al == 35 && be == 56 && ga == 44) s!"{al}, {be}, {ga}"
   -- `rotation` then `rotateCols` makes `wᵢᵀ wⱼ` zero (relative `1e-15`), the other data are intact
@@ -1503,7 +1503,7 @@ def checkSVDKernels : IO Unit := do
   expectNear "svd rotation α = β c" c1 0.7071067811865476 1e-15
   expectNear "svd rotation α = β s" s1 0.7071067811865476 1e-15
   -- `rotateCols` on a matrix with other columns: only the columns `0` and `2` change
-  let w33 : Float^[3 * 3] := rectFlat
+  let w33 : Float^[3, 3] := rectFlat
     (⊞[[1.0, 7.0, 2.0], [3.0, 8.0, 4.0], [5.0, 9.0, 6.0]] : Float^[3, 3])
   let r33 := SVD.rotateCols 3 3 0 2 (by decide) (by decide) 0.6 0.8 w33
   expect "svd rotateCols other column intact"
@@ -1521,7 +1521,7 @@ def checkSVDKernels : IO Unit := do
   expect "svd maxSweeps 7" (SVD.maxSweeps 7 == 7)
   -- one sweep on the generic 5×3 matrix, from `W = A`, `V = 1`
   let tol : Float := 2.220446049250313e-16
-  let a53 : Float^[5 * 3] := rectFlat svdA53
+  let a53 : Float^[5, 3] := rectFlat svdA53
   let (w1, v1, rot1) := SVD.sweep 5 3 tol a53 (Hessenberg.identity 3)
   expect "svd sweep rotated" rot1
   let e1 := svdFactorError a53 w1 v1
@@ -1545,7 +1545,7 @@ def checkSVDKernels : IO Unit := do
   let (_, _, its0, conv0) := SVD.iterate 5 3 tol 0 0 a53 (Hessenberg.identity 3)
   expect "svd iterate fuel 0" (!conv0 && its0 == 0)
   -- an already orthogonal `W`: one (rotation-free) sweep, `V = 1` and `W` unchanged, exactly
-  let wo : Float^[3 * 2] := rectFlat (⊞[[3.0, 0.0], [0.0, 2.0], [0.0, 0.0]] : Float^[3, 2])
+  let wo : Float^[3, 2] := rectFlat (⊞[[3.0, 0.0], [0.0, 2.0], [0.0, 0.0]] : Float^[3, 2])
   let (wo', vo, itso, convo) := SVD.iterate 3 2 tol (SVD.maxSweeps 0) 0 wo (Hessenberg.identity 2)
   expect "svd iterate orthogonal W converges in 1 sweep" (convo && itso == 1) s!"{itso}, {convo}"
   expect "svd iterate orthogonal W V = 1"
@@ -1557,7 +1557,7 @@ def checkSVDKernels : IO Unit := do
   let (w11, v11, its11, conv11) := SVD.iterate 3 1 tol 30 0
     (rectFlat (⊞[[1.0], [2.0], [3.0]] : Float^[3, 1])) (Hessenberg.identity 1)
   expect "svd iterate n = 1" (conv11 && its11 == 1 && fentM v11 0 0 == 1 && fentM w11 2 0 == 3)
-  let (_, v00, its00, conv00) := SVD.iterate 0 2 tol 30 0 (0 : Float^[0 * 2])
+  let (_, v00, its00, conv00) := SVD.iterate 0 2 tol 30 0 (0 : Float^[0, 2])
     (Hessenberg.identity 2)
   expect "svd iterate m = 0" (conv00 && its00 == 1 && fentM v00 1 1 == 1 && fentM v00 0 1 == 0)
 
@@ -2743,7 +2743,7 @@ def matVecInPlace {n : ℕ} (A : Float^[n, n]) (x y : Float^[n]) : Float^[n] := 
 /-- The entry `(i, j)` of a flat row-major `m × n` matrix stored as a `Vector` (the Hessenberg
 storage of `GMRES.Storage`), `0` outside. -/
 def fentV {m n : ℕ} (a : Vector Float (m * n)) (i j : ℕ) : Float :=
-  if h : i < m ∧ j < n then a[QR.flatIdx m n i j h.1 h.2] else 0
+  if h : i < m ∧ j < n then a[Arnoldi.flatIdx m n i j h.1 h.2] else 0
 
 /-- The maximum absolute entry of `u - v` for two `Vector`s. -/
 def vecDiffV {n : ℕ} (u v : Vector Float n) : Float :=

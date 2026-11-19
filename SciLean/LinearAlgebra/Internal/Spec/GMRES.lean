@@ -22,8 +22,8 @@ public import SciLean.LinearAlgebra.Internal.Spec.Schur
 `Impl.LinearAlgebra.GMRES.Storage` is read as that of `GMRESStoreT (WithLp 2 X)` (`storeN`), with
 the readings of `Spec/Arnoldi.lean`: the basis through `Arnoldi.basisL` (`toLp` of `basisV`), the
 vectors `cs`, `sn`, `g` through `Arnoldi.basisV` (entry `i` for `i < n`, `0` after) and the flat
-Hessenberg storage through `Arnoldi.hV` (entry `(a, b)` at `QR.flatIdx`, `0` outside); writes are
-`setEntry` (`hV_set`) and `Function.update` (`basisV_set`, `basisL_set`). At `ℝ` the complex
+Hessenberg storage through `Arnoldi.hV` (entry `(a, b)` at `Arnoldi.flatIdx`, `0` outside); writes
+are `setEntry` (`hV_set`) and `Function.update` (`basisV_set`, `basisL_set`). At `ℝ` the complex
 operations are the real ones: `star = id`, the action of `R` on `K` is the product,
 `RCOps.make x 0 = x` (`make_real`), `RCOps.cabs = |·|` (`RCOps.cabs_real`), and
 `givensK = givens = givensT` (`givensK_real`, `Schur.givens_real`). Every kernel at `ℝ`, for
@@ -81,7 +81,7 @@ theorem basisV_get {E : Type} [Zero E] {n : ℕ} (v : Vector E n) (i : ℕ) (hi 
 Proof: routine (unfold `basisV` and `hV`). -/
 theorem basisV_flatIdx {m : ℕ} (h : Vector ℝ ((m + 1) * m)) (i j : ℕ) (hi : i < m + 1)
     (hj : j < m) :
-    basisV h (Impl.LinearAlgebra.QR.flatIdx (m + 1) m i j hi hj : ℕ) = hV h i j := by
+    basisV h (Impl.LinearAlgebra.Arnoldi.flatIdx (m + 1) m i j hi hj : ℕ) = hV h i j := by
   simp [basisV, hV, hi, hj]
 
 variable {m : ℕ}
@@ -203,8 +203,8 @@ theorem step_real (A M : X → X) (j : ℕ) (hj : j < m)
   rw [← hm1, ← hm2]
   simp only [innerNorm_eq_norm₂, norm_toLp, make_real]
   set h2 := Impl.LinearAlgebra.GMRES.applyRotations (R := ℝ) j hj cs sn
-    (h'.set (Impl.LinearAlgebra.QR.flatIdx (m + 1) m (j + 1) j (by omega) hj) (norm₂ ℝ w')
-      (Impl.LinearAlgebra.QR.flatIdx (m + 1) m (j + 1) j (by omega) hj).2) with hh2
+    (h'.set (Impl.LinearAlgebra.Arnoldi.flatIdx (m + 1) m (j + 1) j (by omega) hj) (norm₂ ℝ w')
+      (Impl.LinearAlgebra.Arnoldi.flatIdx (m + 1) m (j + 1) j (by omega) hj).2) with hh2
   have e2 : hV h2 =
       applyRotationsT j (basisV cs) (basisV sn) (setEntry (hV h') (j + 1) j (norm₂ ℝ w')) := by
     rw [hh2, applyRotations_real, hV_set]

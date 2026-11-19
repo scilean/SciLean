@@ -10,7 +10,7 @@ public import SciLean.LinearAlgebra.Internal.Spec.Norm
 # Spec: least squares by QR at `ℝ`
 
 `lstsq A b = some x` (`Impl.LinearAlgebra.QR.lstsq`) holds iff `nJ ≤ nI`, the diagonal of `R` is
-nonzero (`hasZeroDiag_eq`, `hasZeroDiag_false_iff`: the exact zero test on the flat copy of the
+nonzero (`hasZeroDiag_eq`, `hasZeroDiag_false_iff`: the exact zero test on the copy of the
 packed factor) and `x` is the back substitution with `R` of the first `nJ` entries of `Qᵀ b`
 (`lstsq_some`, `lstsq_isSome_of`). With `solveUpperTriangular_spec`, `applyQT_eq_q` and
 `factor_spec` this gives `R x = Qᵀ b` for the thin `Q`, `R` of `factor A` (`A = Q R`, `Qᵀ Q = 1`),
@@ -28,11 +28,11 @@ open NumLean SciLean.Impl.LinearAlgebra SciLean.Theory.LinearAlgebra.QR
 
 variable {I J : Type} {nI nJ : ℕ} [IndexType I nI] [IndexType J nJ]
 
-/-- `hasZeroDiag` is true iff some diagonal entry `a[j, j]`, `j < n`, of the flat `m × n` matrix is
+/-- `hasZeroDiag` is true iff some diagonal entry `a[j, j]`, `j < n`, of the `m × n` matrix is
 zero.
 Proof: routine (`forAllIn'_rco_result` with the invariant `z = true` iff a zero was found among
 the columns `< k`; `req_real`). -/
-theorem hasZeroDiag_eq (m n : ℕ) (hle : n ≤ m) (s : ℝ) (a : ℝ^[m * n]) :
+theorem hasZeroDiag_eq (m n : ℕ) (hle : n ≤ m) (s : ℝ) (a : ℝ^[m, n]) :
     QR.hasZeroDiag m n hle s a = true ↔
       ∃ j : Fin n, ent a ⟨j, lt_of_lt_of_le j.2 hle⟩ j = 0 := by
   unfold QR.hasZeroDiag
@@ -43,7 +43,7 @@ theorem hasZeroDiag_eq (m n : ℕ) (hle : n ≤ m) (s : ℝ) (a : ℝ^[m * n]) :
   · simp
   · intro k hk z hz
     have hk' : k < n := (Std.Rco.mem_iff.mp hk).2
-    simp only [get_flatIdx, isTiny_real, decide_eq_true_eq]
+    simp only [get_pair, isTiny_real, decide_eq_true_eq]
     by_cases h : ent a ⟨k, lt_of_lt_of_le hk' hle⟩ ⟨k, hk'⟩ = 0
     · simp only [h, ↓reduceIte, pure]
       exact iff_of_true trivial ⟨⟨k, hk'⟩, Nat.lt_succ_self k, h⟩
@@ -63,17 +63,17 @@ theorem hasZeroDiag_eq (m n : ℕ) (hle : n ≤ m) (s : ℝ) (a : ℝ^[m * n]) :
     rw [hz]
     simp
 
-/-- The diagonal of `R` read from the flat copy: `hasZeroDiag` fails iff every diagonal entry of
+/-- The diagonal of `R` read from the copy: `hasZeroDiag` fails iff every diagonal entry of
 `matrixEquiv (QR.r f)` is nonzero. -/
 theorem hasZeroDiag_false_iff (f : QR ℝ I J) (hle : nJ ≤ nI) (s : ℝ) :
-    QR.hasZeroDiag nI nJ hle s (f.qr.reindex (J := Fin (nI * nJ))) = false ↔
+    QR.hasZeroDiag nI nJ hle s (f.qr.reindex (J := Fin nI × Fin nJ)) = false ↔
       ∀ j : Fin nJ, (Tensor.matrixEquiv (K := ℝ) (QR.r f)).submatrix fromFin fromFin j j ≠ 0 := by
   rw [← Bool.not_eq_true, hasZeroDiag_eq, not_exists]
   refine forall_congr' fun j => ?_
   rw [matrixEquiv_r]
   have hj : (j : ℕ) < nI := lt_of_lt_of_le j.2 hle
   simp only [Matrix.of_apply, le_refl, hj, and_self, ↓reduceDIte]
-  rw [← get_reindex_flatIdx f.qr j j hj j.2]
+  rw [← get_reindex_pair f.qr ⟨j, hj⟩ j]
   rfl
 
 /-- If `lstsq A b = some x`, then `nJ ≤ nI`, the diagonal of `R` is nonzero, and `R x` is the first
@@ -92,7 +92,7 @@ theorem lstsq_some (A : ℝ^[I, J]) (b : ℝ^[I]) (x : ℝ^[J]) (h : QR.lstsq A 
   · simp only [h1, ↓reduceDIte] at h
     have hle : nJ ≤ nI := Nat.le_of_not_lt h1
     by_cases h2 : QR.hasZeroDiag nI nJ hle (LU.maxAbs (A.reindex (J := Fin (nI * nJ))))
-        ((QR.factor A).qr.reindex (J := Fin (nI * nJ))) = true
+        ((QR.factor A).qr.reindex (J := Fin nI × Fin nJ)) = true
     · simp [h2] at h
     · have h2' := Bool.eq_false_iff.mpr h2
       have hd := (hasZeroDiag_false_iff (QR.factor A) hle _).mp h2'
@@ -122,7 +122,8 @@ theorem lstsq_isSome_of (A : ℝ^[I, J]) (b : ℝ^[I]) (hle : nJ ≤ nI)
     (QR.lstsq A b).isSome = true := by
   unfold QR.lstsq
   have h1 : ¬ nI < nJ := not_lt.mpr hle
-  have h2' := (hasZeroDiag_false_iff (QR.factor A) hle (LU.maxAbs (A.reindex (J := Fin (nI * nJ))))).mpr hd
+  have h2' := (hasZeroDiag_false_iff (QR.factor A) hle
+    (LU.maxAbs (A.reindex (J := Fin (nI * nJ))))).mpr hd
   simp only [h1, ↓reduceDIte, h2', Bool.false_eq_true, ↓reduceIte, Option.isSome_some]
 
 /-- The squared residual norm of the tensors is the dot product of the residual of the matrices. -/

@@ -13,10 +13,8 @@ into the scratch buffer `dx`, and the result is `x + h • ∑ᵢ bᵢ • kᵢ`
 The kernels `stages` and `combine` work on caller-owned buffers: one buffer per stage, one for the
 stage argument. Each stage argument is built in place by `copyInto` and `axpy`, so a step makes
 no allocation besides the buffers (`stepWith` allocates them once per call; the adaptive and
-fixed-step solvers of the later phases allocate them once per solve).
-
--- GAP(N11): product-index access `a[(i, j)]` is slow at run time, so `stages` reads the matrix
-`a` through the flat row-major copy `a.reindex` (the entry `(i, j)` at `i * s + j`).
+fixed-step solvers of the later phases allocate them once per solve). The coefficients `aᵢⱼ` are
+read from the tableau matrix at the pairs `(⟨i, hi⟩, ⟨j, hj⟩)`.
 -/
 
 @[expose] public section
@@ -30,27 +28,20 @@ variable {R : Type} {Rs : Type} [RealModelOps R Rs]
 
 variable {X : Type} [AddGroupOps X] [SMul R X] [Axpy R X]
 
-/-- The flat row-major index `i * s + j` of the entry `(i, j)` of an `s × s` matrix. -/
-@[inline] def flatIndex (s i j : ℕ) (hi : i < s) (hj : j < s) : Fin (s * s) :=
-  ⟨i * s + j, calc
-    i * s + j < i * s + s := Nat.add_lt_add_left hj _
-    _ = (i + 1) * s := by rw [Nat.succ_mul]
-    _ ≤ s * s := Nat.mul_le_mul_right s hi⟩
-
 /-- The argument of stage `i`: `x + ∑ⱼ<ᵢ (h * aᵢⱼ) • kⱼ`, written into the buffer `arg` (the old
-contents of `arg` are not read; `arg` is reused when it is unique). `a` is the flat row-major
-copy of the matrix `aᵢⱼ`, and only the entries `j < i` are read. -/
-def stageArg [CopyInto X] {s : ℕ} (a : R^[s * s]) (h : R) (ks : Vector X s) (x : X)
+contents of `arg` are not read; `arg` is reused when it is unique). `a` is the matrix `aᵢⱼ`, and
+only the entries `j < i` are read. -/
+def stageArg [CopyInto X] {s : ℕ} (a : R^[s, s]) (h : R) (ks : Vector X s) (x : X)
     (i : ℕ) (hi : i < s) (arg : X) : X := Id.run do
   let mut arg := CopyInto.copyInto x arg
   for_all_fast hj : j in 0...i do
     have hj' : j < s := Nat.lt_trans (Std.Rco.mem_iff.mp hj).2 hi
-    arg := Axpy.axpy (h * a.get (flatIndex s i j hi hj')) (ks[j]'hj') arg
+    arg := Axpy.axpy (h * a.get (⟨i, hi⟩, ⟨j, hj'⟩)) (ks[j]'hj') arg
   return arg
 
 /-- The stage loop of `stages`, `fuel` stages left from stage `i` (structural recursion on
 `fuel`). -/
-def stagesLoop [CopyInto X] {s : ℕ} (a : R^[s * s]) (c : R^[s]) (f : R → X → X → X) (t h : R)
+def stagesLoop [CopyInto X] {s : ℕ} (a : R^[s, s]) (c : R^[s]) (f : R → X → X → X) (t h : R)
     (x : X) : (fuel i : ℕ) → Vector X s → X → Vector X s × X
   | 0, _, ks, arg => (ks, arg)
   | fuel + 1, i, ks, arg =>
@@ -71,7 +62,7 @@ there). Returns the updated `ks` and the scratch buffer `arg`, which the caller 
 buffers are updated in place when they are unique. -/
 def stages [CopyInto X] {s : ℕ} (tab : Tableau R s) (f : R → X → X → X) (t h : R) (x : X)
     (i0 : ℕ) (ks : Vector X s) (arg : X) : Vector X s × X :=
-  stagesLoop (tab.a.reindex (J := Fin (s * s))) tab.c f t h x (s - i0) i0 ks arg
+  stagesLoop tab.a tab.c f t h x (s - i0) i0 ks arg
 
 /-- `x + h • ∑ᵢ wᵢ • ksᵢ`, written into the buffer `dst` (`copyInto` of `x`, then one `axpy` with
 `h * wᵢ` per stage). The old contents of `dst` are not read; `dst` is reused when it is unique. -/
