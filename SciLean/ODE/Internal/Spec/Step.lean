@@ -42,8 +42,7 @@ Proof: routine (`flatIndex` is `toFin` of the pair, `Tensor.getElem_reindex_to_f
 theorem get_reindex_flatIndex {s : ℕ} (a : ℝ^[s, s]) (i j : ℕ) (hi : i < s) (hj : j < s) :
     (a.reindex (J := Fin (s * s))).get (Impl.ODE.flatIndex s i j hi hj) =
       a[(⟨i, hi⟩ : Fin s), (⟨j, hj⟩ : Fin s)] := by
-  -- GAP(N29): no NumLean row-major flat index of two coordinates; `flatIndex` is `toFin` of the
-  -- pair.
+  -- GAP(N29): the flat copy (N11) has its own index `flatIndex`, which is `toFin` of the pair.
   have e : Impl.ODE.flatIndex s i j hi hj = toFin ((⟨i, hi⟩ : Fin s), (⟨j, hj⟩ : Fin s)) := by
     ext; simp [Impl.ODE.flatIndex, IndexType.toFin]; ring
   rw [← Tensor.getElem_eq_get, Tensor.getElem_reindex_to_fin, e, IndexType.fromFin_toFin]

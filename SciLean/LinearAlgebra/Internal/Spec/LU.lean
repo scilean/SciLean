@@ -66,8 +66,7 @@ Proof: routine (`flatIdx` is `toFin` of the pair, `Tensor.getElem_reindex_to_fin
 theorem get_reindex_flatIdx (A : ℝ^[I, I]) (i j : ℕ) (hi : i < nI) (hj : j < nI) :
     (A.reindex (J := Fin (nI * nI))).get (LU.flatIdx nI i j hi hj) =
       (Tensor.matrixEquiv (K := ℝ) A).submatrix fromFin fromFin ⟨i, hi⟩ ⟨j, hj⟩ := by
-  -- GAP(N29): no NumLean row-major flat index of two coordinates; `LU.flatIdx` is `toFin` of the
-  -- pair.
+  -- GAP(N29): the flat copy (N11) has its own index `LU.flatIdx`, which is `toFin` of the pair.
   have e : LU.flatIdx nI i j hi hj = toFin ((fromFin ⟨i, hi⟩ : I), (fromFin ⟨j, hj⟩ : I)) := by
     ext; simp [LU.flatIdx, IndexType.toFin_prod, IndexType.toFin_fromFin]; ring
   rw [← Tensor.getElem_eq_get, Tensor.getElem_reindex_to_fin, e, IndexType.fromFin_toFin]

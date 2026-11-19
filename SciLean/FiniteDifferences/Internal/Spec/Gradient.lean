@@ -214,8 +214,7 @@ theorem gradient_entry {k : ℕ} (f : ℝ^[I] → ℝ) (x : ℝ^[I]) (s : Stenci
 theorem getElem_reindex_flat (a : ℝ^[nJ * nI]) (j : J) (i : I) :
     (a.reindex (J := J × I))[(j, i)] =
       a.get (flatIdx2 nJ nI (toFin j).1 (toFin i).1 (toFin j).2 (toFin i).2) := by
-  -- GAP(N29): no NumLean row-major flat index of two coordinates; `flatIdx2` is `toFin` of the
-  -- pair.
+  -- GAP(N29): the flat copy (N11) has its own index `flatIdx2`, which is `toFin` of the pair.
   have e : flatIdx2 nJ nI (toFin j).1 (toFin i).1 (toFin j).2 (toFin i).2 = toFin (j, i) := by
     ext; simp [flatIdx2, IndexType.toFin_prod]; ring
   rw [Tensor.getElem_reindex_of_fin, e, Tensor.getElem_eq_get]
