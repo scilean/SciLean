@@ -1013,6 +1013,8 @@ theorem ofVector_toVector_fin2 (w : ℝ^[Fin 2]) :
   intro i
   conv_rhs => rw [← Tensor.ofArray_toArray w]
   rw [Tensor.getElem_ofVector, Tensor.getElem_ofArray]
+  -- GAP(N32): no lemma reads `HasFlatRepr.toVector` of a tensor of scalars as `Tensor.toArray`;
+  -- this `rfl` unfolds the instance.
   rfl
 
 example (A : ℝ^[Fin 2, Fin 2]) :

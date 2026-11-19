@@ -387,14 +387,14 @@ the library's mixins and `RNorm.rnorm`; `_first_step` and `_local_convergence` a
 [LawfulAxpy ℝ X]`, `[CopyInto X]`, the norm `norm₂ ℝ`) with the agreement
 instance argument `[LawfulRNormInner ℝ X]` (`rnorm v = norm₂ ℝ v`), found by instance at `ℝ^[I]`,
 `ℝ^[I, J]` and `ℝ^[I] × ℝ^[J]`. At `ℝ^[I]`, `rnorm = ‖·‖ = norm₂` (`rnorm_eq_norm_tensor`,
-`norm₂_eq_norm`) and `Module.finrank ℝ (ℝ^[I]) = nI` (`finrank_tensor_real`), so the former
+`norm₂_eq_norm`) and `Module.finrank ℝ (ℝ^[I]) = nI` (`Tensor.finrank_scalar`), so the former
 statements with `‖·‖` follow. The axioms are checked at the end (`sorryAx` is
 expected: the proofs, and the body of `newtonKrylovInPlace` that `newtonKrylovInPlace_eq` mentions, are the stiff plan's Phase 2). -/
 
 section NewtonKrylovSpec
 
 open SciLean.Roots
-open SciLean.Spec.LinearAlgebra (rnorm_eq_norm_tensor finrank_tensor_real)
+open SciLean.Spec.LinearAlgebra (rnorm_eq_norm_tensor)
 
 variable {I J : Type} {nI nJ : ℕ} [IndexType I nI] [IndexType J nJ]
 
@@ -457,7 +457,7 @@ example (F : ℝ^[I] → ℝ^[I]) (hF : ContDiff ℝ 1 F) (xs : ℝ^[I])
         (newtonKrylov F x0 (some fun x v => fderiv ℝ F x v) { cfg with maxIter := N }).x)
         Filter.atTop (nhds xs) := by
   obtain ⟨ε, hε, h⟩ := newtonKrylov_local_convergence F hF xs A hA h0 cfg hf hr hx he
-    hm hg hc hre (by rw [finrank_tensor_real]; exact hin)
+    hm hg hc hre (by rw [Tensor.finrank_scalar]; exact hin)
   exact ⟨ε, hε, fun x0 hx0 => h x0 (by rwa [norm₂_eq_norm])⟩
 
 /-! The product `ℝ^[I] × ℝ^[J]`: the max norm as topology, the L2 `rnorm` and `norm₂`. -/
@@ -515,7 +515,7 @@ example (F : ℝ^[I] × ℝ^[J] → ℝ^[I] × ℝ^[J]) (hF : ContDiff ℝ 1 F) 
         (newtonKrylov F x0 (some fun x v => fderiv ℝ F x v) { cfg with maxIter := N }).x)
         Filter.atTop (nhds xs) :=
   newtonKrylov_local_convergence F hF xs A hA h0 cfg hf hr hx he hm hg hc hre
-    (by rw [Module.finrank_prod, finrank_tensor_real, finrank_tensor_real]; exact hin)
+    (by rw [Module.finrank_prod, Tensor.finrank_scalar, Tensor.finrank_scalar]; exact hin)
 
 /-! The axioms: `sorryAx` for the statements whose proofs are the stiff plan's Phase 2. -/
 

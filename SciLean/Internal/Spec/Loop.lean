@@ -3,6 +3,11 @@ module
 public import NumLean.Loop
 public import Mathlib.Algebra.BigOperators.Intervals
 
+-- GAP(N31): the `MProd` loops of `for_all_fast` and the entries of a `ℕ` range are reached
+-- through NumLean's internal names (`instForAllIn'RcoNativeMProd2`,
+-- `forAllInRcoNativeMProd{2,3}Loop_eq_foldRcoNativeLoop`, `rcoNativeEntries_nat_map_val`, all in
+-- `NumLean.Loop.Internal`), so this file imports the whole `NumLean.Loop`.
+
 /-!
 # Spec: `for_all_fast` loops over `lo...hi`
 

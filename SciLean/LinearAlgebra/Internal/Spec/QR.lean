@@ -111,15 +111,16 @@ variable {I J : Type} {nI nJ : ℕ} [IndexType I nI] [IndexType J nJ]
 
 /-- Reading the flat row-major copy of a matrix at `flatIdx nI nJ i j` reads the entry `(i, j)`
 of its `Matrix`.
-Proof: routine (both read the storage at offset `i * nJ + j`). -/
+Proof: routine (`flatIdx` is `toFin` of the pair, `Tensor.getElem_reindex_to_fin`). -/
 theorem get_reindex_flatIdx (A : ℝ^[I, J]) (i j : ℕ) (hi : i < nI) (hj : j < nJ) :
     (A.reindex (J := Fin (nI * nJ))).get (QR.flatIdx nI nJ i j hi hj) =
       (Tensor.matrixEquiv (K := ℝ) A).submatrix fromFin fromFin ⟨i, hi⟩ ⟨j, hj⟩ := by
-  simp [Matrix.submatrix_apply, Tensor.matrixEquiv_apply, Tensor.reindex, Tensor.get,
-      Tensor.getElem_eq_get]
-  congr 1
-  simp [Tensor.offset, QR.flatIdx, toFin]
-  ring
+  -- GAP(N29): no NumLean row-major flat index of two coordinates; `QR.flatIdx` is `toFin` of the
+  -- pair.
+  have e : QR.flatIdx nI nJ i j hi hj = toFin ((fromFin ⟨i, hi⟩ : I), (fromFin ⟨j, hj⟩ : J)) := by
+    ext; simp [QR.flatIdx, IndexType.toFin_prod, IndexType.toFin_fromFin]; ring
+  rw [← Tensor.getElem_eq_get, Tensor.getElem_reindex_to_fin, e, IndexType.fromFin_toFin]
+  simp [Matrix.submatrix_apply, Tensor.matrixEquiv_apply]
 
 /-- The flat copy of a matrix, read as a matrix, is `matrixEquiv` of it.
 Proof: routine (`get_reindex_flatIdx`). -/

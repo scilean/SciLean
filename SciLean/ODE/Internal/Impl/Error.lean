@@ -11,8 +11,9 @@ one, step doubling otherwise. `wrmsNorm` is the weighted RMS norm that the step 
 compares with `1`, the loop of `ErrorNorm.wrms`. The contracts are the docstrings of `ODE.stepError`
 and `ErrorNorm.wrms`.
 
--- GAP(N8): NumLean has no `Tensor.map`/`zipWith`/reductions, so `wrmsNorm` is one loop over the
-flat components of the three states (`HasFlatRepr.getComp`).
+-- GAP(N8): NumLean's kernel maps (`Tensor.zipWith`, `Tensor.mapSum`) take tensors and at most
+two operands, while `wrmsNorm` reads three states of a general `X`; it is one fused loop over their
+flat components (`HasFlatRepr.getComp`), with no allocation.
 -/
 
 @[expose] public section

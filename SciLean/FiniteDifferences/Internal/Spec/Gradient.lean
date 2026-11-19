@@ -37,8 +37,7 @@ variable {J : Type} {nJ : ℕ} [IndexType J nJ]
 /-- Reading the `I`-indexed copy of a `Fin nI`-indexed vector. -/
 theorem getElem_reindex_fin (y : ℝ^[nI]) (i : I) :
     (y.reindex (J := I))[i] = y.get (toFin i) := by
-  simp [Tensor.reindex, Tensor.get, Tensor.getElem_eq_get]
-  congr 1
+  rw [Tensor.getElem_reindex_of_fin, Tensor.getElem_eq_get]
 
 /-- The coordinate vector. -/
 noncomputable def ev [DecidableEq I] (i : I) : ℝ^[I] :=
@@ -215,10 +214,11 @@ theorem gradient_entry {k : ℕ} (f : ℝ^[I] → ℝ) (x : ℝ^[I]) (s : Stenci
 theorem getElem_reindex_flat (a : ℝ^[nJ * nI]) (j : J) (i : I) :
     (a.reindex (J := J × I))[(j, i)] =
       a.get (flatIdx2 nJ nI (toFin j).1 (toFin i).1 (toFin j).2 (toFin i).2) := by
-  simp [Tensor.reindex, Tensor.get, Tensor.getElem_eq_get]
-  congr 1
-  simp [Tensor.offset, flatIdx2, toFin]
-  ring
+  -- GAP(N29): no NumLean row-major flat index of two coordinates; `flatIdx2` is `toFin` of the
+  -- pair.
+  have e : flatIdx2 nJ nI (toFin j).1 (toFin i).1 (toFin j).2 (toFin i).2 = toFin (j, i) := by
+    ext; simp [flatIdx2, IndexType.toFin_prod]; ring
+  rw [Tensor.getElem_reindex_of_fin, e, Tensor.getElem_eq_get]
 
 /-- `addScaled` adds `w * v[j]` to the entry `j`.
 Proof: routine (`forAllIn'_rco_result`). -/

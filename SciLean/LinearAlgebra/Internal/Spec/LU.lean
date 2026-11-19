@@ -62,33 +62,29 @@ variable {I : Type} {nI : ℕ} [IndexType I nI]
 
 /-- Reading the flat row-major copy of a matrix at `flatIdx n i j` reads the entry `(i, j)` of
 its `Matrix`.
-Proof: routine (both read the storage at offset `i * n + j`). -/
+Proof: routine (`flatIdx` is `toFin` of the pair, `Tensor.getElem_reindex_to_fin`). -/
 theorem get_reindex_flatIdx (A : ℝ^[I, I]) (i j : ℕ) (hi : i < nI) (hj : j < nI) :
     (A.reindex (J := Fin (nI * nI))).get (LU.flatIdx nI i j hi hj) =
       (Tensor.matrixEquiv (K := ℝ) A).submatrix fromFin fromFin ⟨i, hi⟩ ⟨j, hj⟩ := by
-  simp [Matrix.submatrix_apply, Tensor.matrixEquiv_apply, Tensor.reindex, Tensor.get,
-      Tensor.getElem_eq_get]
-  congr 1
-  simp [Tensor.offset, LU.flatIdx, toFin]
-  ring
+  -- GAP(N29): no NumLean row-major flat index of two coordinates; `LU.flatIdx` is `toFin` of the
+  -- pair.
+  have e : LU.flatIdx nI i j hi hj = toFin ((fromFin ⟨i, hi⟩ : I), (fromFin ⟨j, hj⟩ : I)) := by
+    ext; simp [LU.flatIdx, IndexType.toFin_prod, IndexType.toFin_fromFin]; ring
+  rw [← Tensor.getElem_eq_get, Tensor.getElem_reindex_to_fin, e, IndexType.fromFin_toFin]
+  simp [Matrix.submatrix_apply, Tensor.matrixEquiv_apply]
 
 /-- Reading the `Fin nI`-indexed copy of a vector is `linearEquivFun`.
 Proof: routine. -/
 theorem get_reindex_fin (b : ℝ^[I]) (k : Fin nI) :
     (b.reindex (J := Fin nI)).get k = Tensor.linearEquivFun (K := ℝ) b (fromFin k) := by
-  simp [Tensor.linearEquivFun_apply, Tensor.reindex, Tensor.get, Tensor.getElem_eq_get]
-  congr 1
-  simp [Tensor.offset]
-  rfl
+  rw [← Tensor.getElem_eq_get, Tensor.getElem_reindex_to_fin, Tensor.linearEquivFun_apply]
 
 /-- `linearEquivFun` of a `Fin nI`-indexed vector reindexed to `I` reads the original vector.
 Proof: routine. -/
 theorem linearEquivFun_reindex (y : ℝ^[nI]) (k : Fin nI) :
     Tensor.linearEquivFun (K := ℝ) (y.reindex (J := I)) (fromFin k) = y.get k := by
-  simp [Tensor.linearEquivFun_apply, Tensor.reindex, Tensor.get, Tensor.getElem_eq_get]
-  congr 1
-  simp [Tensor.offset]
-  rfl
+  rw [Tensor.linearEquivFun_apply, Tensor.getElem_reindex_of_fin, IndexType.toFin_fromFin,
+    Tensor.getElem_eq_get]
 
 /-- Reading a vector at the index just written.
 Proof: routine. -/

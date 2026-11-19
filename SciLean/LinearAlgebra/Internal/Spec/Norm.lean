@@ -50,20 +50,6 @@ theorem inner_eq_inner_tensor (x y : ℝ^[J]) :
     (inner ℝ x y : ℝ) = @inner ℝ _ InnerProductSpace.toInner x y := by
   rfl
 
-/-- `ℝ^[I]` is finite dimensional, through `Tensor.linearEquivFun`. GAP(N26): NumLean has no
-`Module.Finite` instance on real tensors.
-Proof: routine (`Module.Finite.equiv`). -/
--- GAP(N26): NumLean has no `Module.Finite ℝ (ℝ^[I])`; this local instance goes through
--- `linearEquivFun`.
-instance instFiniteDimensionalTensorReal : FiniteDimensional ℝ (ℝ^[J]) :=
-  Module.Finite.equiv (Tensor.linearEquivFun (K := ℝ) (I := J) (X := ℝ)).symm
-
-/-- `ℝ^[J]` has dimension `nJ`, through `Tensor.linearEquivFun`.
-Proof: routine (`LinearEquiv.finrank_eq`, `Module.finrank_fin_fun`). -/
-theorem finrank_tensor_real : Module.finrank ℝ (ℝ^[J]) = nJ := by
-  rw [LinearEquiv.finrank_eq (Tensor.linearEquivFun (K := ℝ) (I := J) (X := ℝ)),
-    Module.finrank_fintype_fun_eq_card, IndexType.card_eq]
-
 /-- The squared Mathlib norm of a real tensor is the dot product of its `Fin nJ`-indexed vector
 with itself (the norm of `Fin nJ → ℝ` is the sup norm, so this is the way to use the Euclidean
 norm).

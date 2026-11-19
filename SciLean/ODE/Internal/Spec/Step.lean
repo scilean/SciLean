@@ -38,14 +38,15 @@ variable {X : Type} [AddCommGroup X] [Module ℝ X] [Axpy ℝ X] [LawfulAxpy ℝ
 /-! ### Kernels at `ℝ` -/
 
 /-- Reading the flat row-major copy of `a` at `flatIndex s i j` reads the entry `(i, j)`.
-Proof: routine (both read the storage at offset `i * s + j`). -/
+Proof: routine (`flatIndex` is `toFin` of the pair, `Tensor.getElem_reindex_to_fin`). -/
 theorem get_reindex_flatIndex {s : ℕ} (a : ℝ^[s, s]) (i j : ℕ) (hi : i < s) (hj : j < s) :
     (a.reindex (J := Fin (s * s))).get (Impl.ODE.flatIndex s i j hi hj) =
       a[(⟨i, hi⟩ : Fin s), (⟨j, hj⟩ : Fin s)] := by
-  simp [Tensor.reindex, Tensor.get, Tensor.getElem_eq_get]
-  congr 1
-  simp [Tensor.offset, Impl.ODE.flatIndex, toFin]
-  ring
+  -- GAP(N29): no NumLean row-major flat index of two coordinates; `flatIndex` is `toFin` of the
+  -- pair.
+  have e : Impl.ODE.flatIndex s i j hi hj = toFin ((⟨i, hi⟩ : Fin s), (⟨j, hj⟩ : Fin s)) := by
+    ext; simp [Impl.ODE.flatIndex, IndexType.toFin]; ring
+  rw [← Tensor.getElem_eq_get, Tensor.getElem_reindex_to_fin, e, IndexType.fromFin_toFin]
 
 /-- A sum over `j < i` of a function on `Fin s`, written over `Finset.range i` (as the loops
 produce it) and over `Fin s` filtered by `· < i` (as `Theory.ODE.rkStages` reads it).

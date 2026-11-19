@@ -34,26 +34,16 @@ variable {n : ℕ}
 
 /-- Every entry of `x` is at most `maxAbsEntry x` in modulus. -/
 theorem abs_le_maxAbsEntry (x : ℝ^[n]) (i : Fin n) : |x[i]| ≤ maxAbsEntry x := by
-  have := le_maxEntry (Tensor.ofFn fun j : Fin n => ROps.abs x[j] : ℝ^[n]) i
-  rw [Tensor.getElem_ofFn] at this
+  have := le_maxEntry (x.map fun v => ROps.abs v) i
+  rw [Tensor.getElem_map] at this
+  rw [maxAbsEntry_eq_maxEntry]
   exact this
 
 /-- The smallest entry of a vector with positive entries is positive. -/
 theorem minEntry_pos (x : ℝ^[n]) (hx : ∀ i : Fin n, 0 < x[i]) (hn : 0 < n) : 0 < minEntry x := by
-  cases n with
-  | zero => exact absurd hn (lt_irrefl 0)
-  | succ m =>
-    obtain ⟨i, hi⟩ := Tensor.exists_toReal_maxEntry_eq
-      (Tensor.ofFn fun j : Fin (m + 1) => - x[j] : ℝ^[m + 1])
-      (fun _ => SciLean.Spec.LinearAlgebra.isFinite_real _)
-    have hi' : maxEntry (Tensor.ofFn fun j : Fin (m + 1) => - x[j] : ℝ^[m + 1]) = -x[i] := by
-      have : Tensor.maxEntry (Tensor.ofFn fun j : Fin (m + 1) => - x[j] : ℝ^[m + 1]) =
-          (Tensor.ofFn fun j : Fin (m + 1) => - x[j] : ℝ^[m + 1])[i] := hi
-      rw [Tensor.getElem_ofFn] at this
-      exact this
-    unfold minEntry
-    rw [hi']
-    simpa using hx i
+  obtain ⟨i, hi⟩ := exists_minEntry_eq x hn
+  rw [hi]
+  exact hx i
 
 end Entries
 
