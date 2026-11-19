@@ -160,7 +160,7 @@ theorem exactStep_smul (V : ℝ → ℝ) (L c : ℝ) (u : ℝ^[n]) :
   refine SciLean.Spec.FinDiff.laplacian1D_periodic_injective (L / (n : ℝ))
     (Tensor.ofFn fun i : Fin n => (nodeValues V L n)[i] - (minEntry (nodeValues V L n) - 1))
     _ _ (fun i => ?_) (fun i => ?_)
-  · rw [Tensor.getElem_ofFn]
+  · rw [Tensor.Lemmas.getElem_ofFn]
     have := minEntry_le (nodeValues V L n) i
     linarith
   · have h1 := exactStep_spec_lap V L (c • u) i
@@ -172,7 +172,7 @@ theorem exactStep_smul (V : ℝ → ℝ) (L c : ℝ) (u : ℝ^[n]) :
         SciLean.Spec.FinDiff.laplacian1D_periodic_get]
       simp only [SciLean.Theory.FinDiff.periodicSecondDiff, smul_getElem]
       ring
-    rw [Tensor.getElem_ofFn, h3, smul_getElem]
+    rw [Tensor.Lemmas.getElem_ofFn, h3, smul_getElem]
     rw [smul_getElem] at h1
     linear_combination h1 - c * h2
 
@@ -250,7 +250,7 @@ theorem iterate_eq_smul (V : ℝ → ℝ) (L : ℝ) (k : ℕ) (hL : 0 < L) (hn :
         c • Nat.iterate (exactStep V L) k (Tensor.ofFn fun _ : Fin n => (1 : ℝ)) := by
   have hh : 0 < L / (n : ℝ) := div_pos hL (by exact_mod_cast hn)
   have hone : ∀ i : Fin n, 0 < (Tensor.ofFn fun _ : Fin n => (1 : ℝ) : ℝ^[n])[i] := fun i => by
-    rw [Tensor.getElem_ofFn]; exact one_pos
+    rw [Tensor.Lemmas.getElem_ofFn]; exact one_pos
   obtain ⟨s, hs, hsn⟩ := normalize_eq_smul (L / (n : ℝ)) hh hn _ hone
   have hg := normalize_good (L / (n : ℝ)) hh hn _ hone
   obtain ⟨c, hc, hcl⟩ := loop_eq_smul (L / (n : ℝ)) hh hn

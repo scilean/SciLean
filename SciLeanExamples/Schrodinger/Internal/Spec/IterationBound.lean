@@ -141,7 +141,7 @@ theorem energy_iterate_sub_le (V : ℝ → ℝ) {L : ℝ} (hL : 0 < L) (hn : 0 <
     simp at hg1
   -- the constant start
   have hv0 : ∀ i, v 0 i = 1 := fun i => by
-    simp only [hv_def, Function.iterate_zero, id_eq, hone, Tensor.getElem_ofFn]
+    simp only [hv_def, Function.iterate_zero, id_eq, hone, Tensor.Lemmas.getElem_ofFn]
   have hsum0 : ∑ i, v 0 i ^ 2 = n := by simp [hv0]
   have hover : (n : ℝ) * m ≤ ∑ i, v 0 i * φ' i := by
     simp only [hv0, one_mul]

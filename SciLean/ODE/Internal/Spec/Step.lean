@@ -88,7 +88,7 @@ theorem combine_eq
     have hj' : j < s := (Std.Rco.mem_iff.mp hj).2
     simp only [hj', dite_true, axpy_eq_add_smul]
   · rw [Finset.sum_range, Finset.smul_sum]
-    simp only [Fin.is_lt, dite_true, smul_smul, Tensor.getElem_eq_get, Fin.getElem_fin]
+    simp only [Fin.is_lt, dite_true, smul_smul, Tensor.Lemmas.getElem_eq_get, Fin.getElem_fin]
 
 /-- `addCombination w h ks x` is `x + h • ∑ᵢ wᵢ • ksᵢ`.
 Proof: routine (`axpy_eq_add_smul`, `forAllIn'_add_sum`, `Finset.smul_sum`; as `combine_eq` without the
@@ -103,7 +103,7 @@ theorem addCombination_eq {s : ℕ} (w : ℝ^[s]) (h : ℝ) (ks : Vector X s) (x
     have hj' : j < s := (Std.Rco.mem_iff.mp hj).2
     simp only [hj', dite_true, axpy_eq_add_smul]
   · rw [Finset.sum_range, Finset.smul_sum]
-    simp only [Fin.is_lt, dite_true, smul_smul, Tensor.getElem_eq_get, Fin.getElem_fin]
+    simp only [Fin.is_lt, dite_true, smul_smul, Tensor.Lemmas.getElem_eq_get, Fin.getElem_fin]
 
 /-! ### The stages -/
 
@@ -132,7 +132,7 @@ theorem stageArg_eq_theory
   refine Finset.sum_congr rfl fun j hj => ?_
   have hji : j < i := Finset.mem_range.mp hj
   have hjs : j < s := by omega
-  simp only [hjs, dite_true, ← Tensor.getElem_eq_get, smul_smul]
+  simp only [hjs, dite_true, ← Tensor.Lemmas.getElem_eq_get, smul_smul]
   rw [← hks ⟨j, hjs⟩ hji]
 
 /-- The stage loop from stage `i` with at least `s - i` stages of fuel computes the Theory

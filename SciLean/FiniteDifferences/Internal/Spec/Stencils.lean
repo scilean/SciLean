@@ -283,7 +283,7 @@ theorem Stencil.applyInPlace_get_of_ne_oneSided {k n : ℕ} (s : Stencil ℝ k) 
     (Impl.FinDiff.Stencil.applyInPlace s bc h u dst)[i] =
       (∑ j : Fin k, s.weights[j] * Impl.FinDiff.Stencil.read bc h u ((i : ℤ) + s.offsets[j])) /
         h ^ s.derivative := by
-  simp only [Tensor.getElem_eq_get]
+  simp only [Tensor.Lemmas.getElem_eq_get]
   rw [applyInPlace_get, entry_of_ne_oneSided s bc hbc h u i i.2]
 
 /-- At a node whose stencil fits the grid, every boundary treatment (also `oneSided`) reads only
@@ -295,7 +295,7 @@ theorem Stencil.applyInPlace_get_interior {k n : ℕ} (s : Stencil ℝ k) (bc : 
     (hj : ∀ l, ((j l : Fin n) : ℤ) = (i : ℤ) + s.offsets[l]) :
     (Impl.FinDiff.Stencil.applyInPlace s bc h u dst)[i] =
       (∑ l : Fin k, s.weights[l] * u[j l]) / h ^ s.derivative := by
-  simp only [Tensor.getElem_eq_get]
+  simp only [Tensor.Lemmas.getElem_eq_get]
   rw [applyInPlace_get, entry_of_fits s bc h u i i.2
     (fun l => by rw [← hj l]; exact ⟨Int.natCast_nonneg _, by exact_mod_cast (j l).2⟩)]
   congr 1
@@ -313,17 +313,17 @@ theorem Stencil.apply_periodic {k n : ℕ} (s : SciLean.FinDiff.Stencil ℝ k) (
   rw [Stencil.applyInPlace_get_of_ne_oneSided s .periodic (by intro e; cases e) h u 0 i]
   congr 1
   refine Finset.sum_congr rfl fun j _ => ?_
-  rw [read_periodic i.pos h u v hv (fun i => by simpa [Tensor.getElem_eq_get] using hu i)]
+  rw [read_periodic i.pos h u v hv (fun i => by simpa [Tensor.Lemmas.getElem_eq_get] using hu i)]
 
 /-- The pure variant is the in-place one run into a fresh buffer: the result does not depend on
 the buffer `dst`.
 Proof: routine (`applyInPlace_get`: entry `i` is `entry s bc h u i`, never reading `dst`). -/
 theorem Stencil.applyInPlace_eq_apply {k n : ℕ} (s : SciLean.FinDiff.Stencil ℝ k)
     (bc : Boundary ℝ) (h : ℝ) (u dst : ℝ^[n]) : s.applyInPlace bc h u dst = s.apply bc h u := by
-  refine Tensor.ext fun i => ?_
+  refine Tensor.Lemmas.ext fun i => ?_
   show (Impl.FinDiff.Stencil.applyInPlace s bc h u dst)[i] =
     (Impl.FinDiff.Stencil.applyInPlace s bc h u 0)[i]
-  simp only [Tensor.getElem_eq_get, applyInPlace_get]
+  simp only [Tensor.Lemmas.getElem_eq_get, applyInPlace_get]
 
 /-- At an interior node `apply` reads only grid values, for every boundary treatment.
 Proof: routine (`applyInPlace_get_interior`). -/
@@ -498,8 +498,8 @@ theorem table_rel (nodes : ℝ^[k]) (x₀ : ℝ) (m : ℕ) :
       ?_ ?_ fun s hs => hs.1
     · have h0 : TableRel (0 : ℝ^[k * (m + 1)]) (0 : ℕ → ℕ → ℝ) := by
         intro j d hj hd
-        rw [← Tensor.getElem_eq_get]
-        exact Tensor.getElem_zero _
+        rw [← Tensor.Lemmas.getElem_eq_get]
+        exact Tensor.Lemmas.getElem_zero _
       refine ⟨h0.set 0 0 hk (Nat.zero_le _) rfl, rfl, ?_⟩
       show nodes.get ⟨0, hk⟩ - x₀ = node (fun j : Fin k => nodes.get j) 0 - x₀
       rw [node_of_lt _ 0 hk]
@@ -526,9 +526,9 @@ theorem fornberg_real {k : ℕ} (nodes : ℝ^[k]) (x₀ : ℝ) (m : ℕ) (j : Fi
   unfold Impl.FinDiff.fornberg Theory.FinDiff.fornbergRec
   by_cases hkm : k ≤ m
   · simp only [hkm, ↓reduceIte]
-    exact Tensor.getElem_zero j
+    exact Tensor.Lemmas.getElem_zero j
   · simp only [hkm, ↓reduceIte]
-    rw [Tensor.getElem_ofFn]
+    rw [Tensor.Lemmas.getElem_ofFn]
     exact table_rel nodes x₀ m j.1 m j.2 le_rfl
 
 /-- At `ℝ` and for distinct nodes, `fornberg` is the Vandermonde weights `fornbergWeights`.
@@ -558,7 +558,7 @@ theorem fornberg_unique {k : ℕ} (nodes : ℝ^[k]) (x₀ : ℝ) (m : ℕ) (_hm 
     (hw : ∀ q : Fin k, ∑ j : Fin k, w[j] * (nodes[j] - x₀) ^ (q : ℕ) =
       if (q : ℕ) = m then (m.factorial : ℝ) else 0) :
     w = Impl.FinDiff.fornberg nodes x₀ m := by
-  refine Tensor.ext fun j => ?_
+  refine Tensor.Lemmas.ext fun j => ?_
   rw [fornberg_eq_fornbergWeights nodes x₀ m hnodes]
   exact congrFun (Theory.FinDiff.fornbergWeights_unique (fun j : Fin k => nodes[j])
     (fun i j h => hnodes i j h) x₀ m (fun j : Fin k => w[j]) hw) j
@@ -606,11 +606,11 @@ theorem Stencil.uniform_weights {k : ℕ} (offsets : Vector ℤ k) (m : ℕ)
       (Tensor.ofFn fun j : Fin k => ((offsets[j] : ℤ) : ℝ) : ℝ^[k])[i] =
         (Tensor.ofFn fun j : Fin k => ((offsets[j] : ℤ) : ℝ) : ℝ^[k])[j] → i = j := by
     intro i j hij
-    simp only [Tensor.getElem_ofFn] at hij
+    simp only [Tensor.Lemmas.getElem_ofFn] at hij
     exact hoff i j (Int.cast_injective hij)
   have h := fornberg_eq_fornbergWeights
     (Tensor.ofFn fun j : Fin k => ((offsets[j] : ℤ) : ℝ) : ℝ^[k]) 0 m hnodes j
-  simp only [Tensor.getElem_ofFn] at h
+  simp only [Tensor.Lemmas.getElem_ofFn] at h
   exact h
 
 /-- A `uniform` stencil is exact on polynomials of degree `< k`: its `applyAt` is the `m`-th

@@ -64,36 +64,36 @@ variable {k : ℕ}
 Proof: routine (unfold). -/
 theorem linearEquivFun_get {n : ℕ} (x : ℝ^[n]) (j : Fin n) :
     Tensor.linearEquivFun (K := ℝ) x j = x.get j := by
-  simp [Tensor.linearEquivFun_apply, Tensor.getElem_eq_get]
+  simp [Tensor.Lemmas.linearEquivFun_apply, Tensor.Lemmas.getElem_eq_get]
 
 /-- `matrixEquiv` of a tensor built by `ofFn` on `Fin m × Fin m` reads the function.
-Proof: routine (`Tensor.getElem_ofFn`). -/
+Proof: routine (`Tensor.Lemmas.getElem_ofFn`). -/
 theorem matrixEquiv_ofFn [Inhabited ℝ] {m : ℕ} (f : Fin m × Fin m → ℝ) (i j : Fin m) :
     Tensor.matrixEquiv (K := ℝ) (Tensor.ofFn f) i j = f (i, j) :=
-  Tensor.getElem_ofFn f (i, j)
+  Tensor.Lemmas.getElem_ofFn f (i, j)
 
 /-- The padding reads the vector below `m` and `0` from `m` on.
-Proof: routine (`Tensor.getElem_ofFn`). -/
+Proof: routine (`Tensor.Lemmas.getElem_ofFn`). -/
 theorem pad_get {m : ℕ} (x : ℝ^[m]) (j : Fin k) :
     (Ritz.pad k m x).get j = if h : (j : ℕ) < m then x.get ⟨j, h⟩ else 0 := by
-  have := Tensor.getElem_ofFn (X := ℝ) (I := Fin k) (fun i : Fin k =>
+  have := Tensor.Lemmas.getElem_ofFn (X := ℝ) (I := Fin k) (fun i : Fin k =>
     if h : i.1 < m then x.get ⟨i.1, h⟩ else 0) j
-  simpa [Ritz.pad, Tensor.getElem_eq_get] using this
+  simpa [Ritz.pad, Tensor.Lemmas.getElem_eq_get] using this
 
 /-- The sort reads `x` through the permutation `SVD.perm m (-x)`.
-Proof: routine (`Tensor.getElem_ofFn`). -/
+Proof: routine (`Tensor.Lemmas.getElem_ofFn`). -/
 theorem sortAsc_get {m : ℕ} (x : ℝ^[m]) (i : Fin m) :
     (Ritz.sortAsc m x).get i = x.get (SVD.perm m (-x) i) := by
-  have := Tensor.getElem_ofFn (X := ℝ) (I := Fin m) (fun i : Fin m =>
+  have := Tensor.Lemmas.getElem_ofFn (X := ℝ) (I := Fin m) (fun i : Fin m =>
     x.get (SVD.perm m (-x) i)) i
-  simpa [Ritz.sortAsc, Tensor.getElem_eq_get] using this
+  simpa [Ritz.sortAsc, Tensor.Lemmas.getElem_eq_get] using this
 
 /-- The negated vector, read as a function.
-Proof: routine (`Tensor.getElem_neg`). -/
+Proof: routine (`Tensor.Lemmas.getElem_neg`). -/
 theorem vec_neg {m : ℕ} (x : ℝ^[m]) : vec (-x) = fun i => -(x.get i) := by
   funext i
   show (-x).get i = _
-  rw [← Tensor.getElem_eq_get, Tensor.getElem_neg, Tensor.getElem_eq_get]
+  rw [← Tensor.Lemmas.getElem_eq_get, Tensor.Lemmas.getElem_neg, Tensor.Lemmas.getElem_eq_get]
 
 /-! ### The Ritz blocks -/
 

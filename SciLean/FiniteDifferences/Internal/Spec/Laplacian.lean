@@ -84,7 +84,7 @@ theorem toMatrix_secondCentral2_dirichlet (n : ℕ) (h : ℝ) :
   have ho2 : (Stencil.secondCentral2 : SciLean.FinDiff.Stencil ℝ 3).offsets[(2 : Fin 3)] =
     1 := rfl
   have hd : (Stencil.secondCentral2 : SciLean.FinDiff.Stencil ℝ 3).derivative = 2 := rfl
-  simp only [Fin.sum_univ_succ, Fin.sum_univ_zero, Tensor.getElem_eq_get, secondCentral2_weights,
+  simp only [Fin.sum_univ_succ, Fin.sum_univ_zero, Tensor.Lemmas.getElem_eq_get, secondCentral2_weights,
     hd, Fin.succ_zero_eq_one, Fin.succ_one_eq_two, ho0, ho1, ho2]
   rw [read_dirichlet_zero_unitVec h j _ (by omega) (by omega),
     read_dirichlet_zero_unitVec h j _ (by omega) (by omega),
@@ -162,9 +162,9 @@ theorem laplacian1D_consistent {n : ℕ} (bc : Boundary ℝ) (f : ℝ → ℝ) (
     push_cast
     ring
   rw [hl, key]
-  simp only [Fin.sum_univ_succ, Fin.sum_univ_zero, Tensor.getElem_eq_get, secondCentral2_weights,
+  simp only [Fin.sum_univ_succ, Fin.sum_univ_zero, Tensor.Lemmas.getElem_eq_get, secondCentral2_weights,
     hd, Fin.succ_zero_eq_one, Fin.succ_one_eq_two]
-  simp only [Tensor.getElem_eq_get] at e0 e1 e2
+  simp only [Tensor.Lemmas.getElem_eq_get] at e0 e1 e2
   simp only [Matrix.cons_val_zero, Matrix.cons_val_one, Matrix.cons_val_two, Matrix.head_cons,
     Matrix.tail_cons]
   rw [e0, e1, e2]
@@ -177,7 +177,7 @@ theorem laplacian1D_consistent {n : ℕ} (bc : Boundary ℝ) (f : ℝ → ℝ) (
 theorem getIn_const {n : ℕ} (u : ℝ^[n]) (c : ℝ) (hu : ∀ i : Fin n, u[i] = c) (m : ℤ)
     (h1 : 0 ≤ m) (h2 : m < n) : Impl.FinDiff.Stencil.getIn u m = c := by
   have e : ((⟨m.toNat, by omega⟩ : Fin n) : ℤ) = m := by simp only; omega
-  rw [← e, getIn_fin, ← Tensor.getElem_eq_get, hu]
+  rw [← e, getIn_fin, ← Tensor.Lemmas.getElem_eq_get, hu]
 
 /-- The zero-Neumann ghost values of a constant vector are the constant (`0 < n`).
 Proof: routine (the mirrored index is in range). -/
@@ -206,7 +206,7 @@ theorem fornberg_sum_zero {w : ℕ} (x₀ : ℝ) (m : ℕ) (hm : 1 ≤ m) :
   · have hinj : ∀ i j : Fin w, (Tensor.ofFn fun j : Fin w => ((j : ℕ) : ℝ) : ℝ^[w])[i] =
         (Tensor.ofFn fun j : Fin w => ((j : ℕ) : ℝ) : ℝ^[w])[j] → i = j := by
       intro i j hij
-      simp only [Tensor.getElem_ofFn] at hij
+      simp only [Tensor.Lemmas.getElem_ofFn] at hij
       exact Fin.ext (by exact_mod_cast hij)
     have := Theory.FinDiff.fornbergWeights_moments
       (fun j : Fin w => (Tensor.ofFn fun j : Fin w => ((j : ℕ) : ℝ) : ℝ^[w])[j])
@@ -329,7 +329,7 @@ theorem Stencil.apply_const {k n : ℕ} (s : SciLean.FinDiff.Stencil ℝ k) (bc 
     rw [Stencil.applyInPlace_get_of_ne_oneSided s _ (by simp) h]
     simp only [read_neumann_zero_const i.pos u c hu h, ← Finset.sum_mul, hw, zero_mul, zero_div]
   · show (Impl.FinDiff.Stencil.applyInPlace s .oneSided h u 0)[i] = 0
-    simp only [Tensor.getElem_eq_get]
+    simp only [Tensor.Lemmas.getElem_eq_get]
     rw [applyInPlace_get]
     exact entry_oneSided_const s h hw hm c u hu i
 

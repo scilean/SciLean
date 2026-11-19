@@ -45,7 +45,7 @@ theorem Rule.apply_eq {n : ℕ} (r : Rule ℝ n)
     have hj' : j < n := (Std.Rco.mem_iff.mp hj).2
     simp only [hj', dite_true]
   · rw [Finset.sum_range]
-    simp only [Fin.is_lt, dite_true, zero_add, Tensor.getElem_eq_get]
+    simp only [Fin.is_lt, dite_true, zero_add, Tensor.Lemmas.getElem_eq_get]
 
 /-- What `Rule.composite` computes. Proof: routine. -/
 theorem Rule.composite_eq {n : ℕ} (r : Rule ℝ n)

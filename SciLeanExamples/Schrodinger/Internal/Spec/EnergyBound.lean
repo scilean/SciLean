@@ -34,7 +34,7 @@ theorem energy_iterate_zero_le {B : ℝ} (hB : ∀ x, |V x| ≤ B) (hL : 0 < L) 
   have h0 := energy_iterate_mul_eq V L 0 hL hn
   simp only [Nat.iterate] at h0
   have hv1 : ∀ i : Fin n, (Tensor.ofFn fun _ : Fin n => (1 : ℝ) : ℝ^[n])[i] = 1 := fun i => by
-    rw [Tensor.getElem_ofFn]
+    rw [Tensor.Lemmas.getElem_ofFn]
   have hH : ∀ i : Fin n, (applyH (nodeValues V L n) (L / (n : ℝ))
       (Tensor.ofFn fun _ : Fin n => (1 : ℝ) : ℝ^[n]))[i] = V ((i.1 : ℝ) * L / (n : ℝ)) := by
     intro i

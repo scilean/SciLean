@@ -174,9 +174,9 @@ theorem sum_ite_lt_eq_sum_Iio (c : Fin n → ℝ) (j : Fin n) :
     Fin.lt_def]
 
 /-- The zero matrix has zero entries.
-Proof: routine (`Tensor.getElem_zero`). -/
+Proof: routine (`Tensor.Lemmas.getElem_zero`). -/
 theorem ent_zero (i j : Fin n) : ent (0 : ℝ^[n, n]) i j = 0 := by
-  simp [ent, ← Tensor.getElem_eq_get, Tensor.getElem_zero]
+  simp [ent, ← Tensor.Lemmas.getElem_eq_get, Tensor.Lemmas.getElem_zero]
 
 /-- The off-diagonal part of `row`: starting from `l` whose row `i` is zero, the loop over `j < i`
 changes only row `i`, keeps the entries `j ≥ i` of row `i`, and sets

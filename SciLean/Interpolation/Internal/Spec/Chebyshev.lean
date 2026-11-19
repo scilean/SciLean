@@ -24,7 +24,7 @@ theorem chebyshevNodes_eq (n : ℕ) (a b : ℝ) (i : Fin n) :
     (Impl.Interp.chebyshevNodes n a b)[i] =
       (a + b) / 2 - (b - a) / 2 * Real.cos ((2 * i + 1) * Real.pi / (2 * n)) := by
   unfold Impl.Interp.chebyshevNodes
-  rw [Tensor.getElem_ofFn]
+  rw [Tensor.Lemmas.getElem_ofFn]
   change _ - _ * Real.cos ((2 * ((i : ℕ) : ℝ) + 1) / (2 * (n : ℝ)) * Real.pi) = _
   rw [div_mul_eq_mul_div (2 * ((i : ℕ) : ℝ) + 1) (2 * (n : ℝ)) Real.pi]
 

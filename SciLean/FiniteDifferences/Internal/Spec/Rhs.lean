@@ -149,8 +149,8 @@ theorem rhsInPlace_eq {n : ℕ} (law : ConservationLaw ℝ) (scheme : Scheme ℝ
     (h : ℝ) (u dst : ℝ^[n]) :
     SciLean.FinDiff.rhsInPlace law scheme bc h u dst =
       SciLean.FinDiff.rhs law scheme bc h u := by
-  refine Tensor.ext fun i => ?_
-  simp only [Tensor.getElem_eq_get]
+  refine Tensor.Lemmas.ext fun i => ?_
+  simp only [Tensor.Lemmas.getElem_eq_get]
   exact (rhsInPlace_get_impl law scheme bc h u dst i).trans
     (rhsInPlace_get_impl law scheme bc h u 0 i).symm
 
@@ -197,7 +197,7 @@ theorem rhs_periodic_sum {n : ℕ} (law : ConservationLaw ℝ) (scheme : Scheme 
   have hF := schemeFlux_periodic (n := n) law scheme
     (Theory.FinDiff.globalSpeed law.speed (fun j : Fin n => u.get j))
     (Stencil.read .periodic h u) (read_periodic_add hn h u)
-  simp only [Tensor.getElem_eq_get]
+  simp only [Tensor.Lemmas.getElem_eq_get]
   show ∑ i : Fin n, (Impl.FinDiff.rhsInPlace law scheme .periodic h u 0).get i = 0
   simp only [rhsInPlace_get]
   exact Theory.FinDiff.fluxDifference_sum_periodic _ hF h
@@ -229,8 +229,8 @@ theorem rhs_weno_const {n : ℕ} (law : ConservationLaw ℝ) (rec : Reconstructi
     (hε : ∀ ε p, rec = .weno3 ε p ∨ rec = .weno5 ε p ∨ rec = .wenoZ5 ε p → 0 < ε)
     (u : ℝ^[n]) (hu : ∀ i : Fin n, u[i] = c) (i : Fin n) :
     (SciLean.FinDiff.rhs law (.weno rec) .periodic h u)[i] = 0 := by
-  have hu' : ∀ i : Fin n, u.get i = c := fun i => by simpa [Tensor.getElem_eq_get] using hu i
-  simp only [Tensor.getElem_eq_get]
+  have hu' : ∀ i : Fin n, u.get i = c := fun i => by simpa [Tensor.Lemmas.getElem_eq_get] using hu i
+  simp only [Tensor.Lemmas.getElem_eq_get]
   show (Impl.FinDiff.rhsInPlace law (.weno rec) .periodic h u 0).get i = 0
   rw [rhsInPlace_get]
   refine Theory.FinDiff.fluxDifference_const _ (law.flux c) (fun j => ?_) h _
@@ -242,8 +242,8 @@ Proof: routine (`musclFlux_const`, `fluxDifference_const`). -/
 theorem rhs_muscl_const {n : ℕ} (law : ConservationLaw ℝ) (lim : Limiter) (flux : Flux ℝ)
     (h c : ℝ) (u : ℝ^[n]) (hu : ∀ i : Fin n, u[i] = c) (i : Fin n) :
     (SciLean.FinDiff.rhs law (.muscl lim flux) .periodic h u)[i] = 0 := by
-  have hu' : ∀ i : Fin n, u.get i = c := fun i => by simpa [Tensor.getElem_eq_get] using hu i
-  simp only [Tensor.getElem_eq_get]
+  have hu' : ∀ i : Fin n, u.get i = c := fun i => by simpa [Tensor.Lemmas.getElem_eq_get] using hu i
+  simp only [Tensor.Lemmas.getElem_eq_get]
   show (Impl.FinDiff.rhsInPlace law (.muscl lim flux) .periodic h u 0).get i = 0
   rw [rhsInPlace_get]
   refine Theory.FinDiff.fluxDifference_const _

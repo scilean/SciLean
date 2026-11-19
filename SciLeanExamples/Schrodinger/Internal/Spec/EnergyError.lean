@@ -35,7 +35,7 @@ variable {n : ℕ}
 /-- Every entry of `x` is at most `maxAbsEntry x` in modulus. -/
 theorem abs_le_maxAbsEntry (x : ℝ^[n]) (i : Fin n) : |x[i]| ≤ maxAbsEntry x := by
   have := le_maxEntry (x.map fun v => ROps.abs v) i
-  rw [Tensor.getElem_map] at this
+  rw [Tensor.Lemmas.getElem_map] at this
   rw [maxAbsEntry_eq_maxEntry]
   exact this
 
@@ -76,7 +76,7 @@ theorem energy_sub_energyError_le_localEnergy (u : ℝ^[n]) (hu : ∀ i : Fin n,
     energyAt (nodeValues V L n) (L / (n : ℝ)) u • u with hrdef
   have hri : r[i] = (-(FinDiff.laplacian1D .periodic (L / (n : ℝ)) u)[i] / 2 +
         (nodeValues V L n)[i] * u[i]) - E * u[i] := by
-    rw [hrdef, Tensor.getElem_sub, applyH_getElem, smul_getElem, hr]
+    rw [hrdef, Tensor.Lemmas.getElem_sub, applyH_getElem, smul_getElem, hr]
   have h1 : -|r[i]| ≥ -maxAbsEntry r := by linarith [abs_le_maxAbsEntry r i]
   have herr : energyError V L u = maxAbsEntry r / minEntry u := rfl
   have h2 : maxAbsEntry r / minEntry u * u[i] ≥ |r[i]| := by

@@ -92,12 +92,12 @@ variable {I J : Type} {nI nJ : ℕ} [IndexType I nI] [IndexType J nJ]
 
 /-- Reading a matrix reindexed to `Fin nI × Fin nJ` at `(i, j)` reads the entry `(i, j)` of its
 `Matrix`.
-Proof: routine (`Tensor.getElem_reindex`, the pair forms of `toFin` and `fromFin`). -/
+Proof: routine (`Tensor.Lemmas.getElem_reindex`, the pair forms of `toFin` and `fromFin`). -/
 theorem get_reindex_pair (A : ℝ^[I, J]) (i : Fin nI) (j : Fin nJ) :
     (A.reindex (J := Fin nI × Fin nJ)).get (i, j) =
       (Tensor.matrixEquiv (K := ℝ) A).submatrix fromFin fromFin i j := by
-  rw [← Tensor.getElem_eq_get, Tensor.getElem_reindex]
-  simp [Matrix.submatrix_apply, Tensor.matrixEquiv_apply, IndexType.toFin_prod,
+  rw [← Tensor.Lemmas.getElem_eq_get, Tensor.Lemmas.getElem_reindex]
+  simp [Matrix.submatrix_apply, Tensor.Lemmas.matrixEquiv_apply, IndexType.toFin_prod,
     IndexType.fromFin_prod]
   -- GAP(N29): no lemma `toFin (i : Fin n) = i`; it holds by the `Fin n` instance.
   rfl
@@ -288,22 +288,22 @@ section ThinQ
 variable {m n : ℕ}
 
 /-- The zero matrix is zero entrywise.
-Proof: routine (`Tensor.getElem_zero`). -/
+Proof: routine (`Tensor.Lemmas.getElem_zero`). -/
 theorem ent_zero (i : Fin m) (j : Fin n) : ent (0 : ℝ^[m, n]) i j = 0 :=
-  (Tensor.getElem_eq_get (0 : ℝ^[m, n]) _).symm.trans (Tensor.getElem_zero _)
+  (Tensor.Lemmas.getElem_eq_get (0 : ℝ^[m, n]) _).symm.trans (Tensor.Lemmas.getElem_zero _)
 
 /-- A matrix built by `Tensor.ofFn` over `Fin m × Fin n` reads `g` at `(i, j)`.
-Proof: routine (`Tensor.getElem_ofFn`). -/
+Proof: routine (`Tensor.Lemmas.getElem_ofFn`). -/
 theorem ent_ofFn (g : Fin m × Fin n → ℝ) (i : Fin m) (j : Fin n) :
     ent (Tensor.ofFn g) i j = g (i, j) :=
-  (Tensor.getElem_eq_get (Tensor.ofFn g) _).symm.trans (Tensor.getElem_ofFn g _)
+  (Tensor.Lemmas.getElem_eq_get (Tensor.ofFn g) _).symm.trans (Tensor.Lemmas.getElem_ofFn g _)
 
 /-- The unit vector `e_c`, read as a function.
-Proof: routine (`Tensor.getElem_ofFn`). -/
+Proof: routine (`Tensor.Lemmas.getElem_ofFn`). -/
 theorem vec_unitVec (c : ℕ) :
     vec (QR.unitVec (R := ℝ) m c) = fun i : Fin m => if (i : ℕ) = c then (1 : ℝ) else 0 := by
   funext i
-  exact (Tensor.getElem_eq_get (QR.unitVec (R := ℝ) m c) i).symm.trans (Tensor.getElem_ofFn _ i)
+  exact (Tensor.Lemmas.getElem_eq_get (QR.unitVec (R := ℝ) m c) i).symm.trans (Tensor.Lemmas.getElem_ofFn _ i)
 
 /-- `setColumn` writes the vector `x` into column `c` and leaves the other columns.
 Proof: routine (`forAllIn'_rco_result`; invariant: after the rows `< i₀` the entries
@@ -767,10 +767,10 @@ end Step
 section FactorSpec
 
 /-- The zero vector is zero.
-Proof: routine (`Tensor.getElem_zero`). -/
+Proof: routine (`Tensor.Lemmas.getElem_zero`). -/
 theorem vec_zero {n : ℕ} : vec (0 : ℝ^[n]) = 0 := by
   funext i
-  exact (Tensor.getElem_eq_get (0 : ℝ^[n]) i).symm.trans (Tensor.getElem_zero _)
+  exact (Tensor.Lemmas.getElem_eq_get (0 : ℝ^[n]) i).symm.trans (Tensor.Lemmas.getElem_zero _)
 
 /-- `QR.factor A` at `ℝ`, read through `matrixEquiv` and `linearEquivFun`, is the result of
 `Theory.LinearAlgebra.QR.qrLoop` from `matrixEquiv A` and `τ = 0` over the columns

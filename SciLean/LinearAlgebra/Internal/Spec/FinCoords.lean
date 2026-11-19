@@ -50,25 +50,25 @@ theorem linearEquivFun_sub_comp (x y : ℝ^[I]) :
   rfl
 
 /-- `A *ᵥ x` at the coordinates `fromFin` is the Mathlib product of the readings of `A` and `x`.
-Proof: routine (`Tensor.matrixEquiv_mulVec`, `IndexType.sum_fromFin`). -/
+Proof: routine (`Tensor.Lemmas.matrixEquiv_mulVec`, `IndexType.sum_fromFin`). -/
 theorem linearEquivFun_mulVec_comp (A : ℝ^[I, J]) (x : ℝ^[J]) :
     Tensor.linearEquivFun (K := ℝ) (A *ᵥ x) ∘ fromFin =
       ((Tensor.matrixEquiv (K := ℝ) A).submatrix fromFin fromFin).mulVec
         (Tensor.linearEquivFun (K := ℝ) x ∘ fromFin) := by
   funext i
-  simp only [Function.comp_apply, Tensor.matrixEquiv_mulVec, Matrix.mulVec, dotProduct,
+  simp only [Function.comp_apply, Tensor.Lemmas.matrixEquiv_mulVec, Matrix.mulVec, dotProduct,
     Matrix.submatrix_apply]
   exact (IndexType.sum_fromFin fun j : J =>
     Tensor.matrixEquiv (K := ℝ) A (fromFin i) j * Tensor.linearEquivFun (K := ℝ) x j).symm
 
 /-- `A *ᵥ B` at the coordinates `fromFin` is the Mathlib product of the readings of `A` and `B`.
-Proof: routine (`Tensor.matrixEquiv_mul`, `IndexType.sum_fromFin`). -/
+Proof: routine (`Tensor.Lemmas.matrixEquiv_mul`, `IndexType.sum_fromFin`). -/
 theorem matrixEquiv_matMul_submatrix (A : ℝ^[I, J]) (B : ℝ^[J, L]) :
     (Tensor.matrixEquiv (K := ℝ) (A *ᵥ B)).submatrix fromFin fromFin =
       (Tensor.matrixEquiv (K := ℝ) A).submatrix fromFin fromFin *
         (Tensor.matrixEquiv (K := ℝ) B).submatrix fromFin fromFin := by
   ext i l
-  simp only [Tensor.matrixEquiv_mul, Matrix.submatrix_apply, Matrix.mul_apply]
+  simp only [Tensor.Lemmas.matrixEquiv_mul, Matrix.submatrix_apply, Matrix.mul_apply]
   exact (IndexType.sum_fromFin fun j : J =>
     Tensor.matrixEquiv (K := ℝ) A (fromFin i) j * Tensor.matrixEquiv (K := ℝ) B j (fromFin l)).symm
 

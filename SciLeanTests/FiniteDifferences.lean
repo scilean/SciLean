@@ -1162,8 +1162,8 @@ variable {I : Type} {nI : ℕ} [IndexType I nI] {J : Type} {nJ : ℕ} [IndexType
 /-- The coordinate functional `y ↦ y[j]` of `ℝ^[J]`. -/
 noncomputable def coord (j : J) : ℝ^[J] →ₗ[ℝ] ℝ where
   toFun y := y[j]
-  map_add' y z := Tensor.getElem_add y z j
-  map_smul' c y := Tensor.getElem_smul c y j
+  map_add' y z := Tensor.Lemmas.getElem_add y z j
+  map_smul' c y := Tensor.Lemmas.getElem_smul c y j
 
 theorem rnorm_zero_tensor : RNorm.rnorm (0 : ℝ^[J]) = 0 := by
   rw [rnorm_eq_norm_tensor, norm_zero]

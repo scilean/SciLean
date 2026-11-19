@@ -237,7 +237,7 @@ end Calls
 `[NormedAddCommGroup X] [NormedSpace ℝ X] [Inner ℝ X] [AdjointSpace ℝ X] [Axpy ℝ X]
 [LawfulAxpy ℝ X]` and norms `norm₂ ℝ`. The former `ℝ^[I]` statements follow from them
 (`A.IsSymmetric` is the symmetry hypothesis, `norm₂ ℝ x = ‖x‖` by `norm₂_eq_norm`, and
-`Module.finrank ℝ (ℝ^[I]) = nI` by `Tensor.finrank_scalar`), and they apply at a product
+`Module.finrank ℝ (ℝ^[I]) = nI` by `Tensor.Lemmas.finrank_scalar`), and they apply at a product
 `ℝ^[I] × ℝ^[J]` (the max norm as topology, NumLean's product `Inner`, `AdjointSpace` and `Axpy`)
 and at a nested `ℝ^[I, J]`. -/
 
@@ -263,8 +263,8 @@ example (A : ℝ^[I] →ₗ[ℝ] ℝ^[I]) (hA : A.IsSymmetric)
     (r : Result ℝ (ℝ^[I])) (hr : cg (K := ℝ) A b x0 cfg = r) :
     r.status = .converged ∧ r.iterations ≤ nI ∧ A r.x = b := by
   have h := cg_finite_termination A hA hpos b x0 cfg hrtol hatol
-    (by rw [Tensor.finrank_scalar]; exact hmax) r hr
-  rwa [Tensor.finrank_scalar] at h
+    (by rw [Tensor.Lemmas.finrank_scalar]; exact hmax) r hr
+  rwa [Tensor.Lemmas.finrank_scalar] at h
 
 /-- The former `ℝ^[I]` statement of `cg_error_le`, with the Mathlib norm of `ℝ^[I]`. -/
 example (A : ℝ^[I] →ₗ[ℝ] ℝ^[I]) (hA : A.IsSymmetric) (μ L : ℝ) (hμ : 0 < μ)
@@ -295,7 +295,7 @@ example (A : (ℝ^[I] × ℝ^[J]) →ₗ[ℝ] (ℝ^[I] × ℝ^[J]))
     (hr : cg (K := ℝ) A b x0 cfg = r) :
     r.status = .converged ∧ r.iterations ≤ nI + nJ ∧ A r.x = b := by
   have hd : Module.finrank ℝ (ℝ^[I] × ℝ^[J]) = nI + nJ := by
-    rw [Module.finrank_prod, Tensor.finrank_scalar, Tensor.finrank_scalar]
+    rw [Module.finrank_prod, Tensor.Lemmas.finrank_scalar, Tensor.Lemmas.finrank_scalar]
   have h := cg_finite_termination A hA hpos b x0 cfg hrtol hatol (hd ▸ hmax) r hr
   rwa [hd] at h
 
@@ -327,8 +327,8 @@ example (A : ℝ^[I, J] →ₗ[ℝ] ℝ^[I, J]) (hA : A.IsSymmetric)
     (r : Result ℝ (ℝ^[I, J])) (hr : cg (K := ℝ) A b x0 cfg = r) :
     r.status = .converged ∧ r.iterations ≤ nI * nJ ∧ A r.x = b := by
   have h := cg_finite_termination A hA hpos b x0 cfg hrtol hatol
-    (by rw [Tensor.finrank_scalar]; exact hmax) r hr
-  rwa [Tensor.finrank_scalar] at h
+    (by rw [Tensor.Lemmas.finrank_scalar]; exact hmax) r hr
+  rwa [Tensor.Lemmas.finrank_scalar] at h
 
 /-- `cg_error_le` at the nested `ℝ^[I, J]`, with its Mathlib norm. -/
 example (A : ℝ^[I, J] →ₗ[ℝ] ℝ^[I, J]) (hA : A.IsSymmetric) (μ L : ℝ) (hμ : 0 < μ)

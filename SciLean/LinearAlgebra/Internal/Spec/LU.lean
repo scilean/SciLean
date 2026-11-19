@@ -62,12 +62,12 @@ variable {I : Type} {nI : ℕ} [IndexType I nI]
 
 /-- Reading a matrix reindexed to `Fin nI × Fin nI` at `(i, j)` reads the entry `(i, j)` of its
 `Matrix`.
-Proof: routine (`Tensor.getElem_reindex`, the pair forms of `toFin` and `fromFin`). -/
+Proof: routine (`Tensor.Lemmas.getElem_reindex`, the pair forms of `toFin` and `fromFin`). -/
 theorem get_reindex_pair (A : ℝ^[I, I]) (i j : Fin nI) :
     (A.reindex (J := Fin nI × Fin nI)).get (i, j) =
       (Tensor.matrixEquiv (K := ℝ) A).submatrix fromFin fromFin i j := by
-  rw [← Tensor.getElem_eq_get, Tensor.getElem_reindex]
-  simp [Matrix.submatrix_apply, Tensor.matrixEquiv_apply, IndexType.toFin_prod,
+  rw [← Tensor.Lemmas.getElem_eq_get, Tensor.Lemmas.getElem_reindex]
+  simp [Matrix.submatrix_apply, Tensor.Lemmas.matrixEquiv_apply, IndexType.toFin_prod,
     IndexType.fromFin_prod]
   -- GAP(N29): no lemma `toFin (i : Fin n) = i`; it holds by the `Fin n` instance.
   rfl
@@ -76,28 +76,28 @@ theorem get_reindex_pair (A : ℝ^[I, I]) (i j : Fin nI) :
 Proof: routine. -/
 theorem get_reindex_fin (b : ℝ^[I]) (k : Fin nI) :
     (b.reindex (J := Fin nI)).get k = Tensor.linearEquivFun (K := ℝ) b (fromFin k) := by
-  rw [← Tensor.getElem_eq_get, Tensor.getElem_reindex_to_fin, Tensor.linearEquivFun_apply]
+  rw [← Tensor.Lemmas.getElem_eq_get, Tensor.Lemmas.getElem_reindex_to_fin, Tensor.Lemmas.linearEquivFun_apply]
 
 /-- `linearEquivFun` of a `Fin nI`-indexed vector reindexed to `I` reads the original vector.
 Proof: routine. -/
 theorem linearEquivFun_reindex (y : ℝ^[nI]) (k : Fin nI) :
     Tensor.linearEquivFun (K := ℝ) (y.reindex (J := I)) (fromFin k) = y.get k := by
-  rw [Tensor.linearEquivFun_apply, Tensor.getElem_reindex_of_fin, IndexType.toFin_fromFin,
-    Tensor.getElem_eq_get]
+  rw [Tensor.Lemmas.linearEquivFun_apply, Tensor.Lemmas.getElem_reindex_of_fin, IndexType.toFin_fromFin,
+    Tensor.Lemmas.getElem_eq_get]
 
 /-- Reading a vector at the index just written.
 Proof: routine. -/
 theorem get_set_self {J : Type} {nJ : ℕ} [IndexType J nJ] (y : ℝ^[J]) (k : J) (v : ℝ) :
     (y.set k v).get k = v := by
-  simpa [Tensor.getElem_eq_get, Tensor.setElem_eq_set] using Tensor.getElem_set_eq y k v trivial
+  simpa [Tensor.Lemmas.getElem_eq_get, Tensor.Lemmas.setElem_eq_set] using Tensor.Lemmas.getElem_set_eq y k v trivial
 
 /-- Reading a vector at an index other than the one written.
 Proof: routine. -/
 theorem get_set_of_ne {J : Type} {nJ : ℕ} [IndexType J nJ] (y : ℝ^[J]) {k l : J} (v : ℝ)
     (h : k ≠ l) :
     (y.set k v).get l = y.get l := by
-  simpa [Tensor.getElem_eq_get, Tensor.setElem_eq_set] using
-    Tensor.getElem_set_ne y k l v trivial trivial h
+  simpa [Tensor.Lemmas.getElem_eq_get, Tensor.Lemmas.setElem_eq_set] using
+    Tensor.Lemmas.getElem_set_ne y k l v trivial trivial h
 
 /-- A row times a vector with entry `i` overwritten by `v`: the other entries contribute as
 before, entry `i` contributes `L i * v`.
@@ -806,10 +806,10 @@ theorem factor_spec_packed (A : ℝ^[I, I]) (f : LU ℝ I) (h : LU.factor A = so
 
 /-- The entry `(i, j)` of a tensor built by `Tensor.ofFn` over `Fin nI × Fin nI` is the function
 at `(i, j)`.
-Proof: routine (`Tensor.getElem_ofFn`). -/
+Proof: routine (`Tensor.Lemmas.getElem_ofFn`). -/
 theorem ent_ofFn (g : Fin nI × Fin nI → ℝ) (i j : Fin nI) :
     ent (Tensor.ofFn g) i j = g (i, j) := by
-  exact (Tensor.getElem_eq_get (Tensor.ofFn g) _).symm.trans (Tensor.getElem_ofFn g _)
+  exact (Tensor.Lemmas.getElem_eq_get (Tensor.ofFn g) _).symm.trans (Tensor.Lemmas.getElem_ofFn g _)
 
 /-- The tensor `Impl.LinearAlgebra.LU.lower f`, read as a matrix, is the matrix `lower f`.
 Proof: routine (`matrixEquiv_reindex`, `ent_ofFn`, `get_reindex_pair`). -/

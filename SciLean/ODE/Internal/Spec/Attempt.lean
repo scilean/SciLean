@@ -76,7 +76,7 @@ theorem firstStageIsDerivative_spec {s : ℕ} (tab : Tableau ℝ s)
   split at h
   · rename_i hs
     refine ⟨hs, ?_⟩
-    simpa [Spec.LinearAlgebra.req_real, Spec.LinearAlgebra.isTiny_real, Tensor.getElem_eq_get] using h
+    simpa [Spec.LinearAlgebra.req_real, Spec.LinearAlgebra.isTiny_real, Tensor.Lemmas.getElem_eq_get] using h
   · exact absurd h (by simp)
 
 /-- The tableau shape test `fsalReady` says `c_{s-1} = 1`, `b_{s-1} = 0` and `a_{s-1,j} = b_j` for
@@ -98,11 +98,11 @@ theorem fsalReady_spec {s : ℕ} (tab : Tableau ℝ s) (h : Impl.ODE.fsalReady t
           simp [hj'])).mp h
     simp only [Bool.and_eq_true, Spec.LinearAlgebra.req_real, decide_eq_true_eq] at hhead
     obtain ⟨⟨-, hc⟩, hb⟩ := hhead
-    refine ⟨by simpa [Tensor.getElem_eq_get] using hc, by simpa [Tensor.getElem_eq_get] using hb,
+    refine ⟨by simpa [Tensor.Lemmas.getElem_eq_get] using hc, by simpa [Tensor.Lemmas.getElem_eq_get] using hb,
       fun j hj => ?_⟩
     have := hall j.val hj
     simp only [j.isLt, dite_true, Spec.LinearAlgebra.req_real, decide_eq_true_eq] at this
-    simpa [Tensor.getElem_eq_get] using this
+    simpa [Tensor.Lemmas.getElem_eq_get] using this
   · exact absurd h (by simp)
 
 /-! ### The Theory stages and step of a tableau -/
@@ -187,7 +187,7 @@ theorem embeddedEstimate_eq [CopyInto X] {s : ℕ} (e : ℝ^[s]) (h : ℝ) (ks :
     have hsum : ∑ j ∈ Finset.range s, (if hj : j < s then (h * e.get ⟨j, hj⟩) • ks[j] else 0) =
         h • ∑ i : Fin s, e[i] • ks[i] := by
       rw [Finset.sum_range, Finset.smul_sum]
-      simp only [Fin.is_lt, dite_true, smul_smul, Tensor.getElem_eq_get, Fin.getElem_fin]
+      simp only [Fin.is_lt, dite_true, smul_smul, Tensor.Lemmas.getElem_eq_get, Fin.getElem_fin]
     rw [← hsum, Finset.range_eq_Ico, Finset.sum_eq_sum_Ico_succ_bot hs]
     simp [hs]
   · rename_i hs

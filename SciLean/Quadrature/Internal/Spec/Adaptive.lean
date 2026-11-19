@@ -167,7 +167,7 @@ theorem evalSegment_spec {n : ℕ} (g : Rule ℝ n) (k : Rule ℝ (2 * n + 1)) (
     have hK : ((r - l) / 2) • ((0 : Y) + ∑ j ∈ Finset.range (2 * n + 1), c j) =
         Impl.Quad.Rule.apply k f l r := by
       rw [Rule.apply_eq, zero_add, Finset.sum_range]
-      simp only [c, Fin.is_lt, dite_true, Tensor.getElem_eq_get]
+      simp only [c, Fin.is_lt, dite_true, Tensor.Lemmas.getElem_eq_get]
     have hG : ((r - l) / 2) • ((0 : Y) + ∑ j ∈ Finset.range (2 * n + 1), d j) =
         Impl.Quad.Rule.apply g f l r := by
       rw [Rule.apply_eq, zero_add, sum_range_odd d ?_ n, Finset.sum_range]
@@ -175,7 +175,7 @@ theorem evalSegment_spec {n : ℕ} (g : Rule ℝ n) (k : Rule ℝ (2 * n + 1)) (
         refine Finset.sum_congr rfl fun i _ => ?_
         have hi1 : 2 * (i : ℕ) + 1 < 2 * n + 1 := by omega
         have hi2 : (2 * (i : ℕ) + 1) % 2 = 1 := by omega
-        simp only [d, hi1, hi2, dite_true, Tensor.getElem_eq_get]
+        simp only [d, hi1, hi2, dite_true, Tensor.Lemmas.getElem_eq_get]
         have hi3 : (⟨(2 * (i : ℕ) + 1) / 2, by omega⟩ : Fin n) = i := Fin.ext (by simp; omega)
         rw [hi3, ← hn i i.2]
       · intro j hj

@@ -52,17 +52,17 @@ theorem exists_discreteGroundState (V : ℝ → ℝ) (hL : 0 < L) (hn : 0 < n) :
     field_simp
   refine ⟨E₀, Tensor.ofFn fun i => (1 / √(L / (n : ℝ))) * φ' i, fun i => ?_, ?_, fun i => ?_,
     fun v => ?_⟩
-  · rw [Tensor.getElem_ofFn]
+  · rw [Tensor.Lemmas.getElem_ofFn]
     exact mul_pos hc (hpos i)
-  · simp only [Tensor.getElem_ofFn, mul_pow]
+  · simp only [Tensor.Lemmas.getElem_ofFn, mul_pow]
     rw [← Finset.mul_sum, h1]
     linarith
   · rw [applyH_getElem_eq_discreteH]
     have hfun : (fun j : Fin n => (Tensor.ofFn fun i => (1 / √(L / (n : ℝ))) * φ' i : ℝ^[n])[j]) =
         (1 / √(L / (n : ℝ))) • φ' :=
-      funext fun j => by simp [Tensor.getElem_ofFn]
+      funext fun j => by simp [Tensor.Lemmas.getElem_ofFn]
     rw [hfun, map_smul, hE]
-    simp only [Pi.smul_apply, smul_eq_mul, Tensor.getElem_ofFn]
+    simp only [Pi.smul_apply, smul_eq_mul, Tensor.Lemmas.getElem_ofFn]
     ring
   · rw [energy_eq_sum]
     simp only [applyH_getElem_eq_discreteH]

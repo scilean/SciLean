@@ -111,7 +111,7 @@ theorem lstsq_some (A : ℝ^[I, J]) (b : ℝ^[I]) (x : ℝ^[J]) (h : QR.lstsq A 
       rw [key _ hx.symm]
       funext k
       rw [Function.comp_apply, LU.linearEquivFun_reindex]
-      refine ((Tensor.getElem_eq_get _ _).symm.trans (Tensor.getElem_ofFn _ _)).trans ?_
+      refine ((Tensor.Lemmas.getElem_eq_get _ _).symm.trans (Tensor.Lemmas.getElem_ofFn _ _)).trans ?_
       rw [LU.get_reindex_fin]
       exact applyQT_eq_q (QR.factor A) hle b k
 

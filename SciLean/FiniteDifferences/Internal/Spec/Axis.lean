@@ -137,11 +137,11 @@ theorem gridIdx_eq_toFin {n m : ℕ} (i j : ℕ) (hi : i < n) (hj : j < m) :
 
 /-- Reading the grid written by a nested loop through `reindex`: the entry `(i, j)` of
 `df.reindex` is the flat entry `i * m + j` of `df`.
-Proof: routine (`Tensor.getElem_reindex`, `gridIdx_eq_toFin`). -/
+Proof: routine (`Tensor.Lemmas.getElem_reindex`, `gridIdx_eq_toFin`). -/
 theorem getElem_reindex_grid {n m : ℕ} (df : ℝ^[n * m]) (i : Fin n) (j : Fin m) :
     (df.reindex (J := Fin n × Fin m))[i, j] = df.get (Stencil.gridIdx n m i j i.2 j.2) := by
-  rw [gridIdx_eq_toFin, ← Tensor.getElem_eq_get]
-  exact Tensor.getElem_reindex_of_fin df (i, j)
+  rw [gridIdx_eq_toFin, ← Tensor.Lemmas.getElem_eq_get]
+  exact Tensor.Lemmas.getElem_reindex_of_fin df (i, j)
 
 /-- Entry `(i, j)` of `axis0InPlace` is `axis0At`, whatever `dst` was.
 Proof: routine (`writeLoop2_get` and `getElem_reindex_grid`). -/
@@ -183,11 +183,11 @@ noncomputable def rowVec {n m : ℕ} (u : ℝ^[n, m]) (i : Fin n) : ℝ^[m] :=
   Tensor.ofFn fun j' : Fin m => u[i, j']
 
 /-- Reading the flat view `u.reindex` at the flat index of `(i, j)` is the entry `u[i, j]`.
-Proof: routine (`Tensor.getElem_reindex_to_fin`, `gridIdx_eq_toFin`). -/
+Proof: routine (`Tensor.Lemmas.getElem_reindex_to_fin`, `gridIdx_eq_toFin`). -/
 theorem get_reindex_gridIdx {n m : ℕ} (u : ℝ^[n, m]) (i j : ℕ) (hi : i < n) (hj : j < m) :
     (u.reindex (J := Fin (n * m))).get (Stencil.gridIdx n m i j hi hj) =
       u[(⟨i, hi⟩ : Fin n), (⟨j, hj⟩ : Fin m)] := by
-  rw [← Tensor.getElem_eq_get, Tensor.getElem_reindex_to_fin, gridIdx_eq_toFin,
+  rw [← Tensor.Lemmas.getElem_eq_get, Tensor.Lemmas.getElem_reindex_to_fin, gridIdx_eq_toFin,
     IndexType.fromFin_toFin]
 
 /-- The column reader of the flat copy is `getIn` of the column.
@@ -198,7 +198,7 @@ theorem colGet_eq {n m : ℕ} (u : ℝ^[n, m]) (j : Fin m) :
   unfold Stencil.colGet Stencil.getIn
   by_cases hr : 0 ≤ idx ∧ idx < n
   · simp only [hr, and_self, dite_true]
-    rw [get_reindex_gridIdx, colVec, ← Tensor.getElem_eq_get, Tensor.getElem_ofFn]
+    rw [get_reindex_gridIdx, colVec, ← Tensor.Lemmas.getElem_eq_get, Tensor.Lemmas.getElem_ofFn]
   · simp only [hr, dite_false]
 
 /-- The row reader of the flat copy is `getIn` of the row.
@@ -209,7 +209,7 @@ theorem rowGet_eq {n m : ℕ} (u : ℝ^[n, m]) (i : Fin n) :
   unfold Stencil.rowGet Stencil.getIn
   by_cases hr : 0 ≤ idx ∧ idx < m
   · simp only [hr, and_self, dite_true]
-    rw [get_reindex_gridIdx, rowVec, ← Tensor.getElem_eq_get, Tensor.getElem_ofFn]
+    rw [get_reindex_gridIdx, rowVec, ← Tensor.Lemmas.getElem_eq_get, Tensor.Lemmas.getElem_ofFn]
   · simp only [hr, dite_false]
 
 /-! ### The interior fast path -/
@@ -377,7 +377,7 @@ theorem Stencil.applyAxis_zero {k n m : ℕ} (s : SciLean.FinDiff.Stencil ℝ k)
     (Impl.FinDiff.Stencil.applyInPlace s bc h (colVec u j) 0)[i]
   rw [applyAxisInPlace_get]
   simp only [↓reduceIte]
-  simpa [Tensor.getElem_eq_get] using (applyInPlace_get s bc h (colVec u j) 0 i).symm
+  simpa [Tensor.Lemmas.getElem_eq_get] using (applyInPlace_get s bc h (colVec u j) 0 i).symm
 
 /-- For the axis `1` and a row `i`, `(applyAxis s 1 bc h u)[i, j] = (apply s bc h (u[i, ·]))[j]`.
 Proof: routine (`applyAxisInPlace_get`, `applyInPlace_get`). -/
@@ -390,14 +390,14 @@ theorem Stencil.applyAxis_one {k n m : ℕ} (s : SciLean.FinDiff.Stencil ℝ k)
   rw [applyAxisInPlace_get]
   have : ¬ ((1 : Fin 2) = 0) := by decide
   simp only [this, ↓reduceIte]
-  simpa [Tensor.getElem_eq_get] using (applyInPlace_get s bc h (rowVec u i) 0 j).symm
+  simpa [Tensor.Lemmas.getElem_eq_get] using (applyInPlace_get s bc h (rowVec u i) 0 j).symm
 
 /-- The in-place variants ignore the contents of the destination.
 Proof: routine (`applyAxisInPlace_get` does not depend on `dst`). -/
 theorem Stencil.applyAxisInPlace_eq {k n m : ℕ} (s : SciLean.FinDiff.Stencil ℝ k)
     (axis : Fin 2) (bc : Boundary ℝ) (h : ℝ) (u dst : ℝ^[n, m]) :
     s.applyAxisInPlace axis bc h u dst = s.applyAxis axis bc h u := by
-  refine Tensor.ext fun ij => ?_
+  refine Tensor.Lemmas.ext fun ij => ?_
   obtain ⟨i, j⟩ := ij
   show (Impl.FinDiff.Stencil.applyAxisInPlace s axis bc h u dst)[(i, j)] =
     (Impl.FinDiff.Stencil.applyAxisInPlace s axis bc h u 0)[(i, j)]
@@ -407,7 +407,7 @@ theorem Stencil.applyAxisInPlace_eq {k n m : ℕ} (s : SciLean.FinDiff.Stencil �
 Proof: routine (`applyAxisSumInPlace_get` does not depend on `dst`). -/
 theorem laplacian2DInPlace_eq {n m : ℕ} (bc : Boundary ℝ) (hx hy : ℝ) (u dst : ℝ^[n, m]) :
     laplacian2DInPlace bc hx hy u dst = laplacian2D bc hx hy u := by
-  refine Tensor.ext fun ij => ?_
+  refine Tensor.Lemmas.ext fun ij => ?_
   obtain ⟨i, j⟩ := ij
   show (Stencil.applyAxisSumInPlace Stencil.secondCentral2 bc hx hy u dst)[(i, j)] =
     (Stencil.applyAxisSumInPlace Stencil.secondCentral2 bc hx hy u 0)[(i, j)]
@@ -419,9 +419,9 @@ theorem laplacian2D_eq {n m : ℕ} (bc : Boundary ℝ) (hx hy : ℝ) (u : ℝ^[n
     laplacian2D bc hx hy u =
       (Stencil.secondCentral2 : SciLean.FinDiff.Stencil ℝ 3).applyAxis 0 bc hx u +
         (Stencil.secondCentral2 : SciLean.FinDiff.Stencil ℝ 3).applyAxis 1 bc hy u := by
-  refine Tensor.ext fun ij => ?_
+  refine Tensor.Lemmas.ext fun ij => ?_
   obtain ⟨i, j⟩ := ij
-  rw [Tensor.getElem_add]
+  rw [Tensor.Lemmas.getElem_add]
   show (Stencil.applyAxisSumInPlace Stencil.secondCentral2 bc hx hy u 0)[(i, j)] =
     (Impl.FinDiff.Stencil.applyAxisInPlace Stencil.secondCentral2 0 bc hx u 0)[(i, j)] +
       (Impl.FinDiff.Stencil.applyAxisInPlace Stencil.secondCentral2 1 bc hy u 0)[(i, j)]

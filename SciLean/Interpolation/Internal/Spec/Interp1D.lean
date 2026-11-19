@@ -49,8 +49,8 @@ theorem Interp1D.eval_linear {n : ℕ} (xs : ℝ^[n]) (ys : (ℝ^[J])^[n]) (hx :
     (Impl.Interp.Interp1D.eval (Impl.Interp.interp1D .linear xs ys) x)[k] =
       Vals ys i k + (x - Nodes xs i) / (Nodes xs j - Nodes xs i) * (Vals ys j k - Vals ys i k) := by
   rw [Interp1D.eval_linear_vec xs ys hx i j hij x hxi hxj]
-  simp only [Tensor.getElem_add, Tensor.getElem_sub, Tensor.getElem_smul, smul_eq_mul]
-  simp [Vals, Nodes, Tensor.getElem_eq_get]
+  simp only [Tensor.Lemmas.getElem_add, Tensor.Lemmas.getElem_sub, Tensor.Lemmas.getElem_smul, smul_eq_mul]
+  simp [Vals, Nodes, Tensor.Lemmas.getElem_eq_get]
 
 /-- Piecewise linear interpolation error: `h² / 8 * M` for `‖f''‖ ≤ M`.
 Proof: routine (the piece of `x` from `findInterval`; `eval_linear_vec` on `sample f xs`;
@@ -79,10 +79,10 @@ theorem Interp1D.linear_error_le {n : ℕ} (xs : ℝ^[n]) (hx : StrictMono (Node
   have hlt : Nodes xs ⟨p, by omega⟩ < Nodes xs ⟨p + 1, hpn⟩ :=
     hx (show (⟨p, by omega⟩ : Fin n) < ⟨p + 1, hpn⟩ from by simp [Fin.lt_def])
   have hev := Interp1D.eval_linear_vec xs (sample f xs) hx ⟨p, by omega⟩ ⟨p + 1, hpn⟩ rfl x
-    (by simpa [Nodes, Tensor.getElem_eq_get] using hxi)
-    (by simpa [Nodes, Tensor.getElem_eq_get] using hxj)
+    (by simpa [Nodes, Tensor.Lemmas.getElem_eq_get] using hxi)
+    (by simpa [Nodes, Tensor.Lemmas.getElem_eq_get] using hxj)
   have hs : ∀ i : Fin n, (sample f xs)[i] = f xs[i] := fun i =>
-    Tensor.getElem_ofFn _ _
+    Tensor.Lemmas.getElem_ofFn _ _
   rw [hev, hs, hs]
   have hmono : ∀ i j : Fin n, i ≤ j → Nodes xs i ≤ Nodes xs j := fun i j h => hx.monotone h
   have hsub : Set.Icc (Nodes xs ⟨p, by omega⟩) (Nodes xs ⟨p + 1, hpn⟩) ⊆ span xs (by omega) := by
@@ -163,7 +163,7 @@ theorem Interp1D.lagrange_chebyshev_error_le (n : ℕ) (hn : 1 ≤ n) (a b : ℝ
   have hy : (fun i => (sample f (Impl.Interp.chebyshevNodes n a b))[i]) =
       f ∘ Theory.Interp.chebyshevNode n a b := by
     funext i
-    simp only [sample, Tensor.getElem_ofFn, Function.comp]
+    simp only [sample, Tensor.Lemmas.getElem_ofFn, Function.comp]
     rw [← hnodes]
     rfl
   rw [eval_lagrange_vec _ _ (chebyshevNodes_strictMono hab), hnodes, hy]

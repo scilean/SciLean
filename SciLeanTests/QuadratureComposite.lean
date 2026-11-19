@@ -243,7 +243,7 @@ example : LawfulRoundingNatCast Float32 := inferInstance
 private theorem float_gamma_valid (k : ℕ) (hk : k ≤ 1000) :
     Rounding.GammaValid (unitRoundoff Float) k := by
   have h : (k : ℝ) ≤ 1000 := by exact_mod_cast hk
-  have hu : unitRoundoff Float = 2 ^ (-53 : ℤ) := NumLean.Float64.unitRoundoff_eq_two_zpow
+  have hu : unitRoundoff Float = 2 ^ (-53 : ℤ) := NumLean.Float64.Lemmas.unitRoundoff_eq_two_zpow
   unfold Rounding.GammaValid
   rw [hu]
   have : (2 : ℝ) ^ (-53 : ℤ) ≤ 1 / 2 ^ 53 := by norm_num
@@ -252,7 +252,7 @@ private theorem float_gamma_valid (k : ℕ) (hk : k ≤ 1000) :
   exact lt_of_le_of_lt h1 (by norm_num)
 
 private theorem float_underflow_le : underflowBound Float ≤ unitRoundoff Float := by
-  rw [NumLean.Float64.unitRoundoff_eq_two_zpow, NumLean.Float64.underflowBound_eq_two_zpow]
+  rw [NumLean.Float64.Lemmas.unitRoundoff_eq_two_zpow, NumLean.Float64.Lemmas.underflowBound_eq_two_zpow]
   exact zpow_le_zpow_right₀ (by norm_num) (by norm_num)
 
 example (r : Rule Float 5) (f : Float → Float) (g : ℝ → ℝ) (a b : Float) {εf L G : ℝ}

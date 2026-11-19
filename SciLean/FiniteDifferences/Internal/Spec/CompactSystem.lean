@@ -161,7 +161,7 @@ theorem Compact.cycApply_bands {k n : ℕ} (c : Compact ℝ k) (v : Fin n → �
       (Theory.FinDiff.Compact.cyclicMatrix c.α n *ᵥ v) i := by
   rw [Theory.FinDiff.Compact.cyclicMatrix_mulVec, finRotate_eq_mod, finRotate_symm_eq_mod]
   unfold SciLean.Spec.LinearAlgebra.Tridiagonal.cycApply
-  simp only [Tensor.getElem_eq_get, (Compact.bands_get c true i).1, (Compact.bands_get c true i).2.1,
+  simp only [Tensor.Lemmas.getElem_eq_get, (Compact.bands_get c true i).1, (Compact.bands_get c true i).2.1,
     (Compact.bands_get c true i).2.2, ↓reduceIte, smul_eq_mul, one_mul]
 
 /-- The tridiagonal product of the closed bands is the matrix product with
@@ -180,7 +180,7 @@ theorem Compact.triApply_bands {k n : ℕ} (c : Compact ℝ k) (cl : Compact.Clo
   unfold Theory.FinDiff.Compact.closedMatrix
   rw [Theory.FinDiff.Compact.triMatrix_mulVec]
   unfold SciLean.Spec.LinearAlgebra.Tridiagonal.triApply
-  simp only [Tensor.getElem_eq_get, (Compact.bands_get c false i).1, (Compact.bands_get c false i).2.1,
+  simp only [Tensor.Lemmas.getElem_eq_get, (Compact.bands_get c false i).1, (Compact.bands_get c false i).2.1,
     (Compact.bands_get c false i).2.2, hcc, Bool.false_eq_true, ↓reduceIte, smul_eq_mul, one_mul]
 
 /-! ### The sums of the right-hand side -/
@@ -368,6 +368,6 @@ theorem Compact.rightSide_periodic {k n : ℕ} (c : Compact ℝ k) (h : ℝ) (u 
         h ^ c.rhs.derivative := by
   unfold Impl.FinDiff.Compact.rightSide
   simp only [↓reduceIte]
-  exact Stencil.apply_periodic c.rhs h u w hw (fun i => by simpa [Tensor.getElem_eq_get] using hu i) i
+  exact Stencil.apply_periodic c.rhs h u w hw (fun i => by simpa [Tensor.Lemmas.getElem_eq_get] using hu i) i
 
 end SciLean.Spec.FinDiff

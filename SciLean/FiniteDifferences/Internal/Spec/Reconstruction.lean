@@ -191,8 +191,8 @@ theorem reconstruct_periodic {n : ℕ} (method : Reconstruction ℝ) (ū : ℝ^[
       (reconstruct method .periodic ū).2[i] =
         windowValueThy method (fun j : Fin 5 => v ((i : ℤ) + 3 - ((j : ℕ) : ℤ))) := by
   have hr : ∀ z, Stencil.read .periodic 1 ū z = v z :=
-    read_periodic i.pos 1 ū v hv (fun j => by simpa [Tensor.getElem_eq_get] using hu j)
-  simp only [Tensor.getElem_eq_get]
+    read_periodic i.pos 1 ū v hv (fun j => by simpa [Tensor.Lemmas.getElem_eq_get] using hu j)
+  simp only [Tensor.Lemmas.getElem_eq_get]
   obtain ⟨h1, h2⟩ := reconstructInPlace_get method .periodic ū 0 0 i
   simp only [hr] at h1 h2
   exact ⟨h1, h2⟩
@@ -205,10 +205,10 @@ theorem reconstructInPlace_eq {n : ℕ} (method : Reconstruction ℝ) (bc : Boun
       reconstruct method bc ū := by
   have h := reconstructInPlace_get_impl method bc ū dstMinus dstPlus
   have h0 := reconstructInPlace_get_impl method bc ū 0 0
-  refine Prod.ext (Tensor.ext fun i => ?_) (Tensor.ext fun i => ?_)
-  · simp only [Tensor.getElem_eq_get]
+  refine Prod.ext (Tensor.Lemmas.ext fun i => ?_) (Tensor.Lemmas.ext fun i => ?_)
+  · simp only [Tensor.Lemmas.getElem_eq_get]
     exact (h i).1.trans (h0 i).1.symm
-  · simp only [Tensor.getElem_eq_get]
+  · simp only [Tensor.Lemmas.getElem_eq_get]
     exact (h i).2.trans (h0 i).2.symm
 
 end SciLean.Spec.FinDiff

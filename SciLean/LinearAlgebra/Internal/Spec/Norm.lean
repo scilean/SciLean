@@ -53,15 +53,15 @@ theorem inner_eq_inner_tensor (x y : ℝ^[J]) :
 /-- The squared Mathlib norm of a real tensor is the dot product of its `Fin nJ`-indexed vector
 with itself (the norm of `Fin nJ → ℝ` is the sup norm, so this is the way to use the Euclidean
 norm).
-Proof: routine (`Tensor.norm_eq_sqrt_sum`, `Real.sq_sqrt`, `IndexType.sum_fromFin`). -/
+Proof: routine (`Tensor.Lemmas.norm_eq_sqrt_sum`, `Real.sq_sqrt`, `IndexType.sum_fromFin`). -/
 theorem norm_sq_eq_dotProduct (x : ℝ^[J]) :
     ‖x‖ ^ 2 = (Tensor.linearEquivFun (K := ℝ) x ∘ fromFin) ⬝ᵥ
       (Tensor.linearEquivFun (K := ℝ) x ∘ fromFin) := by
-  rw [Tensor.norm_eq_sqrt_sum, Real.sq_sqrt (Finset.sum_nonneg fun i _ => sq_nonneg _)]
+  rw [Tensor.Lemmas.norm_eq_sqrt_sum, Real.sq_sqrt (Finset.sum_nonneg fun i _ => sq_nonneg _)]
   unfold dotProduct
   rw [← IndexType.sum_fromFin]
   refine Fintype.sum_congr _ _ fun k => ?_
-  simp only [Function.comp_apply, Tensor.linearEquivFun_apply, Real.norm_eq_abs]
+  simp only [Function.comp_apply, Tensor.Lemmas.linearEquivFun_apply, Real.norm_eq_abs]
   rw [sq_abs, pow_two]
 
 /-- At `ℝ`, NumLean's `rnorm` of a nested real tensor `Tensor (ℝ^[J]) I` is its Mathlib norm.

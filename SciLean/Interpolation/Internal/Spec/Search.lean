@@ -50,7 +50,7 @@ theorem findIntervalLoop_eq (xs : ℝ^[n]) (hx : StrictMono (Nodes xs)) (hn : 2 
         refine ih _ _ (by omega) ?_ hhi hn1
         have := Nat.le_findGreatest (P := fun i => ∃ h : i < n, Nodes xs ⟨i, h⟩ ≤ x)
           (m := (lo + hi) / 2) (n := n - 2) (by omega) ⟨hmid, by simpa [Nodes,
-              Tensor.getElem_eq_get] using hc⟩
+              Tensor.Lemmas.getElem_eq_get] using hc⟩
         exact this
       · simp only [hc, ↓reduceIte]
         refine ih _ _ (by omega) hlo ?_ (by omega)
@@ -61,7 +61,7 @@ theorem findIntervalLoop_eq (xs : ℝ^[n]) (hx : StrictMono (Nodes xs)) (hn : 2 
         have h2 : Nodes xs ⟨(lo + hi) / 2, hmid⟩ ≤ Nodes xs ⟨pieceIndex (Nodes xs) x, pieceIndex_lt
             hn _ _⟩ :=
           hx.monotone (by simp only [Fin.mk_le_mk]; omega)
-        exact hc (by simpa [Nodes, Tensor.getElem_eq_get] using h2.trans h1)
+        exact hc (by simpa [Nodes, Tensor.Lemmas.getElem_eq_get] using h2.trans h1)
 
 /-- For strictly increasing nodes and `2 ≤ n`, the binary search is `pieceIndex`.
 Proof: routine (`findIntervalLoop_eq` with the window `[0, n - 1]` and the fuel `n`). -/
