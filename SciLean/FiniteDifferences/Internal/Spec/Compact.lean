@@ -57,21 +57,21 @@ open NumLean SciLean.FinDiff
 @[simp] theorem Compact.first4_weights (j : Fin 2) :
     (Compact.first4 : Compact ℝ 2).rhs.weights.get j = ![-3 / 4, 3 / 4] j := by
   show (⊞[-3 / 4, 3 / 4] : ℝ^[2]).get j = _
-  rw [← Tensor.getElem_eq_get, Tensor.getElem_ofVector]
+  rw [← Tensor.Lemmas.getElem_eq_get, Tensor.Lemmas.getElem_ofVector]
   fin_cases j <;> rfl
 
 /-- The weights of `first6`. Proof: by computation. -/
 @[simp] theorem Compact.first6_weights (j : Fin 4) :
     (Compact.first6 : Compact ℝ 4).rhs.weights.get j = ![-1 / 36, -7 / 9, 7 / 9, 1 / 36] j := by
   show (⊞[-1 / 36, -7 / 9, 7 / 9, 1 / 36] : ℝ^[4]).get j = _
-  rw [← Tensor.getElem_eq_get, Tensor.getElem_ofVector]
+  rw [← Tensor.Lemmas.getElem_eq_get, Tensor.Lemmas.getElem_ofVector]
   fin_cases j <;> rfl
 
 /-- The weights of `second4`. Proof: by computation. -/
 @[simp] theorem Compact.second4_weights (j : Fin 3) :
     (Compact.second4 : Compact ℝ 3).rhs.weights.get j = ![6 / 5, -12 / 5, 6 / 5] j := by
   show (⊞[6 / 5, -12 / 5, 6 / 5] : ℝ^[3]).get j = _
-  rw [← Tensor.getElem_eq_get, Tensor.getElem_ofVector]
+  rw [← Tensor.Lemmas.getElem_eq_get, Tensor.Lemmas.getElem_ofVector]
   fin_cases j <;> rfl
 
 /-! ### The data of the closures -/
@@ -95,14 +95,14 @@ open NumLean SciLean.FinDiff
 @[simp] theorem Compact.Closure.first3_weights (j : Fin 4) :
     (Compact.Closure.first3 : Compact.Closure ℝ).rhs.weights.get j = ![-5 / 2, 2, 1 / 2, 0] j := by
   show (⊞[-5 / 2, 2, 1 / 2, 0] : ℝ^[4]).get j = _
-  rw [← Tensor.getElem_eq_get, Tensor.getElem_ofVector]
+  rw [← Tensor.Lemmas.getElem_eq_get, Tensor.Lemmas.getElem_ofVector]
   fin_cases j <;> rfl
 
 /-- The weights of `Closure.second3`. Proof: by computation. -/
 @[simp] theorem Compact.Closure.second3_weights (j : Fin 4) :
     (Compact.Closure.second3 : Compact.Closure ℝ).rhs.weights.get j = ![13, -27, 15, -1] j := by
   show (⊞[13, -27, 15, -1] : ℝ^[4]).get j = _
-  rw [← Tensor.getElem_eq_get, Tensor.getElem_ofVector]
+  rw [← Tensor.Lemmas.getElem_eq_get, Tensor.Lemmas.getElem_ofVector]
   fin_cases j <;> rfl
 
 /-! ### The closed forms of the right sides -/

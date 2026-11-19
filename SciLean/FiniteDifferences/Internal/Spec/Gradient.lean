@@ -37,7 +37,7 @@ variable {J : Type} {nJ : ℕ} [IndexType J nJ]
 /-- Reading the `I`-indexed copy of a `Fin nI`-indexed vector. -/
 theorem getElem_reindex_fin (y : ℝ^[nI]) (i : I) :
     (y.reindex (J := I))[i] = y.get (toFin i) := by
-  rw [Tensor.getElem_reindex_of_fin, Tensor.getElem_eq_get]
+  rw [Tensor.Lemmas.getElem_reindex_of_fin, Tensor.Lemmas.getElem_eq_get]
 
 /-- The coordinate vector. -/
 noncomputable def ev [DecidableEq I] (i : I) : ℝ^[I] :=
@@ -46,74 +46,74 @@ noncomputable def ev [DecidableEq I] (i : I) : ℝ^[I] :=
 /-- Setting coordinate `i` of `x` to `t` is `x + (t - xᵢ) eᵢ`. -/
 theorem set_eq_add_smul [DecidableEq I] (x : ℝ^[I]) (i : I) (t : ℝ) :
     x.set i t = x + (t - x[i]) • ev i := by
-  apply Tensor.ext
+  apply Tensor.Lemmas.ext
   intro j
-  rw [Tensor.getElem_add, Tensor.getElem_smul]
+  rw [Tensor.Lemmas.getElem_add, Tensor.Lemmas.getElem_smul]
   by_cases hj : j = i
   · subst hj
-    have := Tensor.getElem_set_eq x j t trivial
-    simp only [Tensor.setElem_eq_set] at this
+    have := Tensor.Lemmas.getElem_set_eq x j t trivial
+    simp only [Tensor.Lemmas.setElem_eq_set] at this
     rw [this]
-    simp [ev, Tensor.getElem_ofFn]
-  · have := Tensor.getElem_set_ne x i j t trivial trivial (Ne.symm hj)
-    simp only [Tensor.setElem_eq_set] at this
+    simp [ev, Tensor.Lemmas.getElem_ofFn]
+  · have := Tensor.Lemmas.getElem_set_ne x i j t trivial trivial (Ne.symm hj)
+    simp only [Tensor.Lemmas.setElem_eq_set] at this
     rw [this]
-    simp [ev, Tensor.getElem_ofFn, hj]
+    simp [ev, Tensor.Lemmas.getElem_ofFn, hj]
 
 open SciLean.Spec.LinearAlgebra.Tridiagonal (get_set_self get_set_of_ne)
 
 /-- Writing the entry that is already there changes nothing. -/
 theorem set_self_getElem (y : ℝ^[I]) (i : I) : y.set i y[i] = y := by
-  apply Tensor.ext
+  apply Tensor.Lemmas.ext
   intro j
   by_cases hj : j = i
   · subst hj
-    have := Tensor.getElem_set_eq y j y[j] trivial
-    simpa only [Tensor.setElem_eq_set] using this
-  · have := Tensor.getElem_set_ne y i j y[i] trivial trivial (Ne.symm hj)
-    simpa only [Tensor.setElem_eq_set] using this
+    have := Tensor.Lemmas.getElem_set_eq y j y[j] trivial
+    simpa only [Tensor.Lemmas.setElem_eq_set] using this
+  · have := Tensor.Lemmas.getElem_set_ne y i j y[i] trivial trivial (Ne.symm hj)
+    simpa only [Tensor.Lemmas.setElem_eq_set] using this
 
 /-- The second write to the same coordinate wins. -/
 theorem set_set_same (y : ℝ^[I]) (i : I) (a b : ℝ) : (y.set i a).set i b = y.set i b := by
-  apply Tensor.ext
+  apply Tensor.Lemmas.ext
   intro j
   by_cases hj : j = i
   · subst hj
-    have h1 := Tensor.getElem_set_eq (y.set j a) j b trivial
-    have h2 := Tensor.getElem_set_eq y j b trivial
-    simp only [Tensor.setElem_eq_set] at h1 h2
+    have h1 := Tensor.Lemmas.getElem_set_eq (y.set j a) j b trivial
+    have h2 := Tensor.Lemmas.getElem_set_eq y j b trivial
+    simp only [Tensor.Lemmas.setElem_eq_set] at h1 h2
     rw [h1, h2]
-  · have h1 := Tensor.getElem_set_ne (y.set i a) i j b trivial trivial (Ne.symm hj)
-    have h2 := Tensor.getElem_set_ne y i j b trivial trivial (Ne.symm hj)
-    have h3 := Tensor.getElem_set_ne y i j a trivial trivial (Ne.symm hj)
-    simp only [Tensor.setElem_eq_set] at h1 h2 h3
+  · have h1 := Tensor.Lemmas.getElem_set_ne (y.set i a) i j b trivial trivial (Ne.symm hj)
+    have h2 := Tensor.Lemmas.getElem_set_ne y i j b trivial trivial (Ne.symm hj)
+    have h3 := Tensor.Lemmas.getElem_set_ne y i j a trivial trivial (Ne.symm hj)
+    simp only [Tensor.Lemmas.setElem_eq_set] at h1 h2 h3
     rw [h1, h2, h3]
 
 /-- Writes to different coordinates commute. -/
 theorem set_comm (y : ℝ^[I]) {i j : I} (hij : i ≠ j) (a b : ℝ) :
     (y.set i a).set j b = (y.set j b).set i a := by
-  apply Tensor.ext
+  apply Tensor.Lemmas.ext
   intro m
-  have e1 := Tensor.getElem_set_eq y i a trivial
-  have e2 := Tensor.getElem_set_eq y j b trivial
-  have n1 := fun m' (h : i ≠ m') => Tensor.getElem_set_ne y i m' a trivial trivial h
-  have n2 := fun m' (h : j ≠ m') => Tensor.getElem_set_ne y j m' b trivial trivial h
-  simp only [Tensor.setElem_eq_set] at e1 e2 n1 n2
+  have e1 := Tensor.Lemmas.getElem_set_eq y i a trivial
+  have e2 := Tensor.Lemmas.getElem_set_eq y j b trivial
+  have n1 := fun m' (h : i ≠ m') => Tensor.Lemmas.getElem_set_ne y i m' a trivial trivial h
+  have n2 := fun m' (h : j ≠ m') => Tensor.Lemmas.getElem_set_ne y j m' b trivial trivial h
+  simp only [Tensor.Lemmas.setElem_eq_set] at e1 e2 n1 n2
   by_cases hmj : m = j
   · subst hmj
-    have h1 := Tensor.getElem_set_eq (y.set i a) m b trivial
-    have h2 := Tensor.getElem_set_ne (y.set m b) i m a trivial trivial hij
-    simp only [Tensor.setElem_eq_set] at h1 h2
+    have h1 := Tensor.Lemmas.getElem_set_eq (y.set i a) m b trivial
+    have h2 := Tensor.Lemmas.getElem_set_ne (y.set m b) i m a trivial trivial hij
+    simp only [Tensor.Lemmas.setElem_eq_set] at h1 h2
     rw [h1, h2, e2]
   · by_cases hmi : m = i
     · subst hmi
-      have h1 := Tensor.getElem_set_ne (y.set m a) j m b trivial trivial (Ne.symm hij)
-      have h2 := Tensor.getElem_set_eq (y.set j b) m a trivial
-      simp only [Tensor.setElem_eq_set] at h1 h2
+      have h1 := Tensor.Lemmas.getElem_set_ne (y.set m a) j m b trivial trivial (Ne.symm hij)
+      have h2 := Tensor.Lemmas.getElem_set_eq (y.set j b) m a trivial
+      simp only [Tensor.Lemmas.setElem_eq_set] at h1 h2
       rw [h1, h2, e1]
-    · have h1 := Tensor.getElem_set_ne (y.set i a) j m b trivial trivial (Ne.symm hmj)
-      have h2 := Tensor.getElem_set_ne (y.set j b) i m a trivial trivial (Ne.symm hmi)
-      simp only [Tensor.setElem_eq_set] at h1 h2
+    · have h1 := Tensor.Lemmas.getElem_set_ne (y.set i a) j m b trivial trivial (Ne.symm hmj)
+      have h2 := Tensor.Lemmas.getElem_set_ne (y.set j b) i m a trivial trivial (Ne.symm hmi)
+      simp only [Tensor.Lemmas.setElem_eq_set] at h1 h2
       rw [h1, h2, n1 m (Ne.symm hmi), n2 m (Ne.symm hmj)]
 
 /-- The weighted sum of a coordinate (`coordSum`): the working copy is restored and the sum is
@@ -211,10 +211,10 @@ theorem gradient_entry {k : ℕ} (f : ℝ^[I] → ℝ) (x : ℝ^[I]) (s : Stenci
     simpa only [Fin.eta, IndexType.fromFin_toFin] using this
 
 /-- Reading the `J × I`-indexed copy of an `nJ × nI` matrix indexed by `Fin nJ × Fin nI`.
-Proof: routine (`Tensor.getElem_reindex`, the pair forms of `toFin` and `fromFin`). -/
+Proof: routine (`Tensor.Lemmas.getElem_reindex`, the pair forms of `toFin` and `fromFin`). -/
 theorem getElem_reindex_pair (a : ℝ^[nJ, nI]) (j : J) (i : I) :
     (a.reindex (J := J × I))[(j, i)] = a.get (toFin j, toFin i) := by
-  rw [Tensor.getElem_reindex, Tensor.getElem_eq_get]
+  rw [Tensor.Lemmas.getElem_reindex, Tensor.Lemmas.getElem_eq_get]
   simp only [IndexType.toFin_prod, IndexType.fromFin_prod, Fin.cast_eq_self,
     Equiv.symm_apply_apply]
   -- GAP(N29): no lemma `fromFin (i : Fin n) = i`; it holds by the `Fin n` instance.
@@ -254,7 +254,7 @@ theorem ite_of_neg' {α : Type} {c : Prop} [Decidable c] {a b : α} (h : ¬ c) :
 
 /-- The zero vector has zero entries. -/
 theorem get_zero_fin (j : Fin nJ) : (0 : ℝ^[nJ]).get j = 0 := by
-  simpa only [Tensor.getElem_eq_get] using Tensor.getElem_zero (X := ℝ) (I := Fin nJ) j
+  simpa only [Tensor.Lemmas.getElem_eq_get] using Tensor.Lemmas.getElem_zero (X := ℝ) (I := Fin nJ) j
 
 /-- Two pairs of `Fin` indices built from `ℕ` coordinates are equal only if the coordinates are.
 Proof: routine (`Prod.mk.injEq`, `Fin.mk.injEq`). -/
@@ -445,8 +445,8 @@ theorem set_set_eq [DecidableEq I] (x : ℝ^[I]) {i j : I} (hij : i ≠ j) (p q 
     (x.set i (x[i] + p)).set j (x[j] + q) = x + p • ev i + q • ev j := by
   rw [set_eq_add_smul, set_eq_add_smul]
   have h1 : (x + (x[i] + p - x[i]) • ev i)[j] = x[j] := by
-    rw [Tensor.getElem_add, Tensor.getElem_smul]
-    simp [ev, Tensor.getElem_ofFn, hij.symm]
+    rw [Tensor.Lemmas.getElem_add, Tensor.Lemmas.getElem_smul]
+    simp [ev, Tensor.Lemmas.getElem_ofFn, hij.symm]
   rw [h1]
   have : x[j] + q - x[j] = q := by ring
   rw [this]

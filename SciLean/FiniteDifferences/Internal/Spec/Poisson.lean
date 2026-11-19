@@ -108,7 +108,7 @@ with `band_mulVec_get`; `apply_eq_toMatrix_mulVec` splits off the boundary value
 theorem poisson1D_spec {n : ℕ} (h : ℝ) (f u : ℝ^[n]) (left right : ℝ)
     (hu : poisson1D h f left right = some u) :
     -laplacian1D (.dirichlet left right) h u = f := by
-  refine Tensor.ext fun i => ?_
+  refine Tensor.Lemmas.ext fun i => ?_
   unfold poisson1D at hu
   have key := LinearAlgebra.solveTridiagonal_spec_real _ _ _ _ _ hu i
   set s2 : SciLean.FinDiff.Stencil ℝ 3 := Stencil.secondCentral2 with hs2
@@ -117,8 +117,8 @@ theorem poisson1D_spec {n : ℕ} (h : ℝ) (f u : ℝ^[n]) (left right : ℝ)
   have hrow := band_mulVec_get (s2.toMatrix (.dirichlet left right) h n) _ _ _ u hband i
   have hsplit := Stencil.apply_eq_toMatrix_mulVec s2 (.dirichlet left right) h u
   have hs := congrArg (fun v => v[i]) hsplit
-  simp only [Tensor.getElem_add] at hs
-  simp only [Tensor.getElem_neg, Tensor.getElem_add] at key ⊢
+  simp only [Tensor.Lemmas.getElem_add] at hs
+  simp only [Tensor.Lemmas.getElem_neg, Tensor.Lemmas.getElem_add] at key ⊢
   have hn := triApply_neg ((s2.tridiagonal (.dirichlet left right) h n).1[·])
     ((s2.tridiagonal (.dirichlet left right) h n).2.1[·])
     ((s2.tridiagonal (.dirichlet left right) h n).2.2[·]) (u[·]) i
@@ -288,15 +288,15 @@ theorem poisson1D_isSome {n : ℕ} (h : ℝ) (hh : h ≠ 0) (f : ℝ^[n]) (left 
   refine solve_isSome_laplacian (1 / h ^ 2) (by positivity) _ _ _ _ ?_ ?_ ?_
   · intro i hi h0
     have := (tridiagonal_dirichlet_entries h left right ⟨i, hi⟩).1
-    rw [← Tensor.getElem_eq_get, Tensor.getElem_neg, this]
+    rw [← Tensor.Lemmas.getElem_eq_get, Tensor.Lemmas.getElem_neg, this]
     simp [Nat.pos_iff_ne_zero.mp h0]
   · intro i hi
     have := (tridiagonal_dirichlet_entries h left right ⟨i, hi⟩).2.1
-    rw [← Tensor.getElem_eq_get, Tensor.getElem_neg, this]
+    rw [← Tensor.Lemmas.getElem_eq_get, Tensor.Lemmas.getElem_neg, this]
     ring
   · intro i hi hi1
     have := (tridiagonal_dirichlet_entries h left right ⟨i, hi⟩).2.2
-    rw [← Tensor.getElem_eq_get, Tensor.getElem_neg, this]
+    rw [← Tensor.Lemmas.getElem_eq_get, Tensor.Lemmas.getElem_neg, this]
     simp [Nat.ne_of_lt hi1]
 
 end SciLean.Spec.FinDiff

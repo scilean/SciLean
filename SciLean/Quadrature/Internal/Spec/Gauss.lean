@@ -168,7 +168,7 @@ theorem Rule.gaussLegendre_weights_eq (n : ℕ) (δ : ℝ) (i : Fin n) :
     ring
   unfold Impl.Quad.Rule.gaussLegendre
   simp only
-  rw [Tensor.getElem_ofFn]
+  rw [Tensor.Lemmas.getElem_ofFn]
   exact key _
 
 /-- What `status = .success` says about the computed nodes `xᵢ` at `ℝ`: `0 < δ`; for every `i`,

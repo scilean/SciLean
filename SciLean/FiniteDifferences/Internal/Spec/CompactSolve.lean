@@ -49,9 +49,9 @@ theorem Compact.applyPeriodic_spec {k n : ℕ} [NeZero n] (c : Compact ℝ k) (h
       (∑ j : Fin k, c.rhs.weights[j] * w ((i : ℤ) + c.rhs.offsets[j])) / h ^ c.rhs.derivative := by
   have h1 := Compact.applyPeriodic_row c h u v hv i
   rw [Theory.FinDiff.Compact.cyclicMatrix_mulVec] at h1
-  simp only [Tensor.getElem_eq_get] at h1 ⊢
+  simp only [Tensor.Lemmas.getElem_eq_get] at h1 ⊢
   rw [h1]
-  exact Compact.rightSide_periodic c h u w hw (fun j => by simpa [Tensor.getElem_eq_get] using hu j) i
+  exact Compact.rightSide_periodic c h u w hw (fun j => by simpa [Tensor.Lemmas.getElem_eq_get] using hu j) i
 
 /-- The solve is the Theory system: `cyclicMatrix c.α n *ᵥ v = rightSide`.
 Proof: routine (`applyPeriodic_row`). -/
@@ -77,7 +77,7 @@ theorem Compact.applyPeriodic_isSome {k n : ℕ} (c : Compact ℝ k) (hα : |c.�
     (u : ℝ^[n]) : (c.applyPeriodic h u).isSome := by
   refine SciLean.Spec.LinearAlgebra.Tridiagonal.solveCyclic_isSome_of_dominant _ _ _ _
     (fun i => ?_)
-  simp only [Tensor.getElem_eq_get, (Compact.bands_get c true i).1, (Compact.bands_get c true i).2.1,
+  simp only [Tensor.Lemmas.getElem_eq_get, (Compact.bands_get c true i).1, (Compact.bands_get c true i).2.1,
     (Compact.bands_get c true i).2.2, ↓reduceIte, abs_one]
   linarith [abs_nonneg c.α]
 
@@ -140,9 +140,9 @@ theorem Compact.applyClosed_interior {k n : ℕ} (c : Compact ℝ k) (h : ℝ) (
   obtain ⟨_, cl, hc, _⟩ := Compact.applyClosed_eq_some c h u v hv
   have h1 := congrFun (Compact.applyClosed_mulVec c cl hc h u v hv) i
   rw [Theory.FinDiff.Compact.closedMatrix_mulVec_interior _ _ _ _ i hi hi'] at h1
-  simp only [Tensor.getElem_eq_get] at h1 ⊢
+  simp only [Tensor.Lemmas.getElem_eq_get] at h1 ⊢
   rw [h1]
-  exact Compact.rightSide_closed_interior c h u w (fun j => by simpa [Tensor.getElem_eq_get] using hu j)
+  exact Compact.rightSide_closed_interior c h u w (fun j => by simpa [Tensor.Lemmas.getElem_eq_get] using hu j)
     hoff i hi hi'
 
 /-- The statement of `CompactSpec.lean`: the closure rows at both ends.
@@ -158,17 +158,17 @@ theorem Compact.applyClosed_closure {k n : ℕ} (c : Compact ℝ k) (cl : Compac
         (-1) ^ cl.rhs.derivative *
           (∑ j : Fin 4, cl.rhs.weights[j] * w ((n : ℤ) - 1 - cl.rhs.offsets[j])) /
             h ^ cl.rhs.derivative := by
-  have hu' : ∀ i : Fin n, u.get i = w i := fun j => by simpa [Tensor.getElem_eq_get] using hu j
+  have hu' : ∀ i : Fin n, u.get i = w i := fun j => by simpa [Tensor.Lemmas.getElem_eq_get] using hu j
   have hm := Compact.applyClosed_mulVec c cl hc h u v hv
   constructor
   · have h1 := congrFun hm ⟨0, by omega⟩
     rw [Theory.FinDiff.Compact.closedMatrix_mulVec_zero _ _ _ hn] at h1
-    simp only [Tensor.getElem_eq_get] at h1 ⊢
+    simp only [Tensor.Lemmas.getElem_eq_get] at h1 ⊢
     rw [h1]
     exact Compact.rightSide_closed_zero c cl hc h u w hu' hn hoff
   · have h1 := congrFun hm ⟨n - 1, by omega⟩
     rw [Theory.FinDiff.Compact.closedMatrix_mulVec_last _ _ _ hn] at h1
-    simp only [Tensor.getElem_eq_get] at h1 ⊢
+    simp only [Tensor.Lemmas.getElem_eq_get] at h1 ⊢
     rw [h1]
     exact Compact.rightSide_closed_last c cl hc h u w hu' hn hoff
 
@@ -184,7 +184,7 @@ theorem Compact.applyClosed_isSome {k n : ℕ} (c : Compact ℝ k) (cl : Compact
   unfold Compact.applyClosed
   simp only [show ¬ n < 4 by omega, ↓reduceIte, hc]
   refine SciLean.Spec.LinearAlgebra.Tridiagonal.solve_isSome_of_dominant _ _ _ _ (fun i => ?_)
-  simp only [Tensor.getElem_eq_get, (Compact.bands_get c false i).1, (Compact.bands_get c false i).2.1,
+  simp only [Tensor.Lemmas.getElem_eq_get, (Compact.bands_get c false i).1, (Compact.bands_get c false i).2.1,
     (Compact.bands_get c false i).2.2, hcc, Bool.false_eq_true, ↓reduceIte, abs_one]
   have hnn := abs_nonneg (Impl.FinDiff.Compact.narrowCoupling c)
   have h0 := abs_nonneg c.α

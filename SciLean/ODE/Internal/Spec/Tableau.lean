@@ -26,7 +26,7 @@ theorem euler_b :
   have hi' : i < 1 := hi
   show (Impl.ODE.eulerB : ℝ^[1])[(⟨i, hi'⟩ : Fin 1)] = _
   unfold Impl.ODE.eulerB
-  rw [Tensor.getElem_ofVector]
+  rw [Tensor.Lemmas.getElem_ofVector]
   interval_cases i; rfl
 
 /-- The nodes `c = 0` of Euler's method at `ℝ`. Proof: by computation. -/
@@ -37,7 +37,7 @@ theorem euler_c :
   have hi' : i < 1 := hi
   show (Impl.ODE.eulerC : ℝ^[1])[(⟨i, hi'⟩ : Fin 1)] = _
   unfold Impl.ODE.eulerC
-  rw [Tensor.getElem_ofVector]
+  rw [Tensor.Lemmas.getElem_ofVector]
   interval_cases i; rfl
 
 /-- The weights `b = 0, 1` of the midpoint method at `ℝ`. Proof: by computation. -/
@@ -48,7 +48,7 @@ theorem midpoint_b :
   have hi' : i < 2 := hi
   show (Impl.ODE.midpointB : ℝ^[2])[(⟨i, hi'⟩ : Fin 2)] = _
   unfold Impl.ODE.midpointB
-  rw [Tensor.getElem_ofVector]
+  rw [Tensor.Lemmas.getElem_ofVector]
   interval_cases i <;> rfl
 
 /-- The nodes `c = 0, 1/2` of the midpoint method at `ℝ`. Proof: by computation. -/
@@ -59,7 +59,7 @@ theorem midpoint_c :
   have hi' : i < 2 := hi
   show (Impl.ODE.midpointC : ℝ^[2])[(⟨i, hi'⟩ : Fin 2)] = _
   unfold Impl.ODE.midpointC
-  rw [Tensor.getElem_ofVector]
+  rw [Tensor.Lemmas.getElem_ofVector]
   interval_cases i <;> rfl
 
 /-- The entry `a₁₀` of the midpoint method at `ℝ` is `1 / 2`; the indices are `Fin (stages)` with values `1`, `0`.
@@ -72,7 +72,7 @@ theorem midpoint_a (i j : Fin (Method.midpoint : Method ℝ).stages) (hi : i.val
   subst hi hj
   show (Impl.ODE.midpointA : ℝ^[2, 2])[((⟨1, hi'⟩ : Fin 2), (⟨0, hj'⟩ : Fin 2))] = _
   unfold Impl.ODE.midpointA
-  rw [Tensor.getElem_ofVector]
+  rw [Tensor.Lemmas.getElem_ofVector]
   rfl
 
 /-- The weights `b = 1/2, 1/2` of Heun's method at `ℝ`. Proof: by computation. -/
@@ -83,7 +83,7 @@ theorem heun_b :
   have hi' : i < 2 := hi
   show (Impl.ODE.heunB : ℝ^[2])[(⟨i, hi'⟩ : Fin 2)] = _
   unfold Impl.ODE.heunB
-  rw [Tensor.getElem_ofVector]
+  rw [Tensor.Lemmas.getElem_ofVector]
   interval_cases i <;> rfl
 
 /-- The nodes `c = 0, 1` of Heun's method at `ℝ`. Proof: by computation. -/
@@ -94,7 +94,7 @@ theorem heun_c :
   have hi' : i < 2 := hi
   show (Impl.ODE.heunC : ℝ^[2])[(⟨i, hi'⟩ : Fin 2)] = _
   unfold Impl.ODE.heunC
-  rw [Tensor.getElem_ofVector]
+  rw [Tensor.Lemmas.getElem_ofVector]
   interval_cases i <;> rfl
 
 /-- The entry `a₁₀` of Heun's method at `ℝ` is `1`; the indices are `Fin (stages)` with values `1`, `0`.
@@ -107,7 +107,7 @@ theorem heun_a (i j : Fin (Method.heun : Method ℝ).stages) (hi : i.val = 1) (h
   subst hi hj
   show (Impl.ODE.heunA : ℝ^[2, 2])[((⟨1, hi'⟩ : Fin 2), (⟨0, hj'⟩ : Fin 2))] = _
   unfold Impl.ODE.heunA
-  rw [Tensor.getElem_ofVector]
+  rw [Tensor.Lemmas.getElem_ofVector]
   rfl
 
 /-- The weights `b = 1/4, 3/4` of Ralston's method at `ℝ`. Proof: by computation. -/
@@ -118,7 +118,7 @@ theorem ralston_b :
   have hi' : i < 2 := hi
   show (Impl.ODE.ralstonB : ℝ^[2])[(⟨i, hi'⟩ : Fin 2)] = _
   unfold Impl.ODE.ralstonB
-  rw [Tensor.getElem_ofVector]
+  rw [Tensor.Lemmas.getElem_ofVector]
   interval_cases i <;> rfl
 
 /-- The nodes `c = 0, 2/3` of Ralston's method at `ℝ`. Proof: by computation. -/
@@ -129,7 +129,7 @@ theorem ralston_c :
   have hi' : i < 2 := hi
   show (Impl.ODE.ralstonC : ℝ^[2])[(⟨i, hi'⟩ : Fin 2)] = _
   unfold Impl.ODE.ralstonC
-  rw [Tensor.getElem_ofVector]
+  rw [Tensor.Lemmas.getElem_ofVector]
   interval_cases i <;> rfl
 
 /-- The entry `a₁₀` of Ralston's method at `ℝ` is `2 / 3`; the indices are `Fin (stages)` with values `1`, `0`.
@@ -142,7 +142,7 @@ theorem ralston_a (i j : Fin (Method.ralston : Method ℝ).stages) (hi : i.val =
   subst hi hj
   show (Impl.ODE.ralstonA : ℝ^[2, 2])[((⟨1, hi'⟩ : Fin 2), (⟨0, hj'⟩ : Fin 2))] = _
   unfold Impl.ODE.ralstonA
-  rw [Tensor.getElem_ofVector]
+  rw [Tensor.Lemmas.getElem_ofVector]
   rfl
 
 /-- The weights `b = 1/6, 1/3, 1/3, 1/6` of the classical Runge–Kutta method at `ℝ`. Proof: by computation. -/
@@ -153,7 +153,7 @@ theorem rk4_b :
   have hi' : i < 4 := hi
   show (Impl.ODE.rk4B : ℝ^[4])[(⟨i, hi'⟩ : Fin 4)] = _
   unfold Impl.ODE.rk4B
-  rw [Tensor.getElem_ofVector]
+  rw [Tensor.Lemmas.getElem_ofVector]
   interval_cases i <;> rfl
 
 /-- The nodes `c = 0, 1/2, 1/2, 1` of the classical Runge–Kutta method at `ℝ`. Proof: by computation. -/
@@ -164,7 +164,7 @@ theorem rk4_c :
   have hi' : i < 4 := hi
   show (Impl.ODE.rk4C : ℝ^[4])[(⟨i, hi'⟩ : Fin 4)] = _
   unfold Impl.ODE.rk4C
-  rw [Tensor.getElem_ofVector]
+  rw [Tensor.Lemmas.getElem_ofVector]
   interval_cases i <;> rfl
 
 /-- The weights `b` of Dormand–Prince 5(4) at `ℝ`. Proof: by computation. -/
@@ -175,7 +175,7 @@ theorem dopri5_b :
   have hi' : i < 7 := hi
   show (Impl.ODE.dopri5B : ℝ^[7])[(⟨i, hi'⟩ : Fin 7)] = _
   unfold Impl.ODE.dopri5B
-  rw [Tensor.getElem_ofVector]
+  rw [Tensor.Lemmas.getElem_ofVector]
   interval_cases i <;> rfl
 
 /-- The nodes `c` of Dormand–Prince 5(4) at `ℝ`. Proof: by computation. -/
@@ -186,7 +186,7 @@ theorem dopri5_c :
   have hi' : i < 7 := hi
   show (Impl.ODE.dopri5C : ℝ^[7])[(⟨i, hi'⟩ : Fin 7)] = _
   unfold Impl.ODE.dopri5C
-  rw [Tensor.getElem_ofVector]
+  rw [Tensor.Lemmas.getElem_ofVector]
   interval_cases i <;> rfl
 
 /-- Heun–Euler has the matrix, weights and nodes of Heun's method (only `bHat` differs).

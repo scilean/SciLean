@@ -48,8 +48,8 @@ theorem euler_laxFriedrichs_get {n : ℕ} (law : ConservationLaw ℝ) (α h τ :
       Theory.FinDiff.eulerLaxFriedrichs law.flux α (τ / h) (Stencil.read .periodic h u) i := by
   show (Impl.ODE.step (.euler : ODE.Method ℝ)
       (fun _ x => rhs law (.muscl .none (.laxFriedrichs α)) .periodic h x) 0 τ u)[i] = _
-  rw [SciLean.Spec.ODE.step_euler, Tensor.getElem_add, Tensor.getElem_smul, smul_eq_mul,
-    Tensor.getElem_eq_get, Tensor.getElem_eq_get]
+  rw [SciLean.Spec.ODE.step_euler, Tensor.Lemmas.getElem_add, Tensor.Lemmas.getElem_smul, smul_eq_mul,
+    Tensor.Lemmas.getElem_eq_get, Tensor.Lemmas.getElem_eq_get]
   show u.get i + τ * (Impl.FinDiff.rhsInPlace law (.muscl .none (.laxFriedrichs α)) .periodic h
     u 0).get i = _
   rw [rhsInPlace_get, ← read_fin .periodic h u i]
@@ -82,7 +82,7 @@ theorem euler_tvd_laxFriedrichs {n : ℕ} (law : ConservationLaw ℝ)
       simp only [Theory.FinDiff.eulerLaxFriedrichs, show j + n + 1 = (j + 1) + n by ring,
         show j + n - 1 = (j - 1) + n by ring, hv]
   have hu : ∀ j : Fin n, u[j] = Stencil.read .periodic h u (j : ℤ) := fun j => by
-    rw [Tensor.getElem_eq_get, read_fin]
+    rw [Tensor.Lemmas.getElem_eq_get, read_fin]
   simp only [euler_laxFriedrichs_get, hu, get_finRotate_periodic _ hW,
     get_finRotate_periodic _ hv]
   refine Theory.FinDiff.tv_euler_laxFriedrichs law.flux law.speed hf α hα (τ / h)

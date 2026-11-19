@@ -558,7 +558,7 @@ theorem Rule.apply_eq_foldl (r : Rule R n) (f : R → Y) (a' b' : R) :
     rw [List.finRange_eq_pmap_range]
     refine foldl_eq_foldl_pmap _ _ ?_ _ h _
     intro acc j hj
-    simp only [hj, dite_true, Tensor.getElem_eq_get]
+    simp only [hj, dite_true, Tensor.Lemmas.getElem_eq_get]
     rfl
 
 /-- `Rule.composite` is the left fold of `Rule.apply` over the computed panels of
@@ -586,15 +586,15 @@ protected noncomputable def Rule.toReal (r : Rule R n) : Rule ℝ n where
   nodes := Tensor.ofFn fun i => ToReal.toReal r.nodes[i]
   weights := Tensor.ofFn fun i => ToReal.toReal r.weights[i]
 
-/-- The real nodes of `Rule.toReal`. Proof: routine (`Tensor.getElem_ofFn`). -/
+/-- The real nodes of `Rule.toReal`. Proof: routine (`Tensor.Lemmas.getElem_ofFn`). -/
 @[simp] theorem Rule.toReal_nodes_getElem (r : Rule R n) (i : Fin n) :
     (Rule.toReal r).nodes[i] = ToReal.toReal r.nodes[i] := by
-  simp [Rule.toReal, Tensor.getElem_ofFn]
+  simp [Rule.toReal, Tensor.Lemmas.getElem_ofFn]
 
-/-- The real weights of `Rule.toReal`. Proof: routine (`Tensor.getElem_ofFn`). -/
+/-- The real weights of `Rule.toReal`. Proof: routine (`Tensor.Lemmas.getElem_ofFn`). -/
 @[simp] theorem Rule.toReal_weights_getElem (r : Rule R n) (i : Fin n) :
     (Rule.toReal r).weights[i] = ToReal.toReal r.weights[i] := by
-  simp [Rule.toReal, Tensor.getElem_ofFn]
+  simp [Rule.toReal, Tensor.Lemmas.getElem_ofFn]
 
 end ToReal
 

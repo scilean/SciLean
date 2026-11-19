@@ -47,16 +47,16 @@ open scoped NumLean.AdjointSpace
 variable {k : ℕ}
 
 /-- Reading a vector at the index just written.
-Proof: routine (`Tensor.getElem_set_eq`). -/
+Proof: routine (`Tensor.Lemmas.getElem_set_eq`). -/
 theorem get_set_self_real (y : ℝ^[k]) (i : Fin k) (v : ℝ) : (y.set i v).get i = v := by
-  simpa [Tensor.getElem_eq_get, Tensor.setElem_eq_set] using Tensor.getElem_set_eq y i v trivial
+  simpa [Tensor.Lemmas.getElem_eq_get, Tensor.Lemmas.setElem_eq_set] using Tensor.Lemmas.getElem_set_eq y i v trivial
 
 /-- Reading a vector at an index other than the one written.
-Proof: routine (`Tensor.getElem_set_ne`). -/
+Proof: routine (`Tensor.Lemmas.getElem_set_ne`). -/
 theorem get_set_of_ne_real (y : ℝ^[k]) {i l : Fin k} (v : ℝ) (h : i ≠ l) :
     (y.set i v).get l = y.get l := by
-  simpa [Tensor.getElem_eq_get, Tensor.setElem_eq_set] using
-    Tensor.getElem_set_ne y i l v trivial trivial h
+  simpa [Tensor.Lemmas.getElem_eq_get, Tensor.Lemmas.setElem_eq_set] using
+    Tensor.Lemmas.getElem_set_ne y i l v trivial trivial h
 
 /-- A coefficient vector of the Impl read as `ℕ → ℝ`: entry `i` for `i < k`, `0` after.
 Proof: not applicable (definition). -/
@@ -79,19 +79,19 @@ theorem vecN_set (x : ℝ^[k]) (j : ℕ) (hj : j < k) (v : ℝ) :
     simp only [ha, ↓reduceDIte, Function.update_of_ne hai, vecN]
 
 /-- The read of the zero vector is zero.
-Proof: routine (`Tensor.getElem_zero`). -/
+Proof: routine (`Tensor.Lemmas.getElem_zero`). -/
 theorem vecN_zero : vecN (0 : ℝ^[k]) = fun _ => 0 := by
   funext a
   simp only [vecN]
   split_ifs
-  · rw [← Tensor.getElem_eq_get, Tensor.getElem_zero]
+  · rw [← Tensor.Lemmas.getElem_eq_get, Tensor.Lemmas.getElem_zero]
   · rfl
 
 /-- `linearEquivFun` of a vector reads its entries.
 Proof: routine (unfold). -/
 theorem linearEquivFun_get (x : ℝ^[k]) (j : Fin k) : Tensor.linearEquivFun (K := ℝ) x j = x.get j :=
     by
-  simp [Tensor.linearEquivFun_apply, Tensor.getElem_eq_get]
+  simp [Tensor.Lemmas.linearEquivFun_apply, Tensor.Lemmas.getElem_eq_get]
 
 /-! ### The kernels at `ℝ` on `X` -/
 
@@ -213,8 +213,8 @@ theorem lanczos_real (A : X → X) (b : X) (k : ℕ) :
   · simp only [hb, decide_true, ↓reduceIte]
     refine ⟨fun j => ?_, fun j => ?_, fun j => ?_, trivial⟩
     · simp [Impl.LinearAlgebra.Lanczos.vec]
-    · rw [← Tensor.getElem_eq_get, Tensor.getElem_zero]
-    · rw [← Tensor.getElem_eq_get, Tensor.getElem_zero]
+    · rw [← Tensor.Lemmas.getElem_eq_get, Tensor.Lemmas.getElem_zero]
+    · rw [← Tensor.Lemmas.getElem_eq_get, Tensor.Lemmas.getElem_zero]
   · simp only [hb, decide_false, Bool.false_eq_true, ↓reduceIte]
     have hl := loop_real A k 0 ((Vector.replicate (k + 1) (0 : X)).set 0 ((1 / norm₂ ℝ b) • b))
       (0 : ℝ^[k]) (0 : ℝ^[k])
@@ -244,8 +244,8 @@ theorem lanczosCoeffs_real (A : X → X) (b : X) (k : ℕ) :
   by_cases hb : norm₂ ℝ b = 0
   · simp only [hb, decide_true, ↓reduceIte]
     refine ⟨fun j => ?_, fun j => ?_, trivial⟩
-    · rw [← Tensor.getElem_eq_get, Tensor.getElem_zero]
-    · rw [← Tensor.getElem_eq_get, Tensor.getElem_zero]
+    · rw [← Tensor.Lemmas.getElem_eq_get, Tensor.Lemmas.getElem_zero]
+    · rw [← Tensor.Lemmas.getElem_eq_get, Tensor.Lemmas.getElem_zero]
   · simp only [hb, decide_false, Bool.false_eq_true, ↓reduceIte]
     have hl := coeffsLoop_real A k 0 (0 : X) ((1 / norm₂ ℝ b) • b) 0 (0 : ℝ^[k]) (0 : ℝ^[k])
     rw [vecN_zero, WithLp.toLp_smul, WithLp.toLp_zero] at hl
@@ -259,7 +259,7 @@ theorem lanczosCoeffs_real (A : X → X) (b : X) (k : ℕ) :
 /-- At `ℝ` on `X`, the storage-free `lanczosCoeffs` gives exactly the coefficients of `lanczos`:
 `α`, `β` and `steps`, for every operator, `b` and `k`.
 Proof: routine (`lanczosCoeffs_real`, `lanczos_real` and `lanczosCoeffsT_eq` on `WithLp 2 X`; two
-coefficient structures with equal `α`, `β` and `steps` are equal, tensors by `Tensor.ext`). -/
+coefficient structures with equal `α`, `β` and `steps` are equal, tensors by `Tensor.Lemmas.ext`). -/
 theorem lanczosCoeffs_eq (A : X → X) (b : X) (k : ℕ) :
     Impl.LinearAlgebra.lanczosCoeffs (R := ℝ) A b k =
       (Impl.LinearAlgebra.lanczos (R := ℝ) A b k).toLanczosCoeffs := by
@@ -270,10 +270,10 @@ theorem lanczosCoeffs_eq (A : X → X) (b : X) (k : ℕ) :
       x.beta = y.beta → x.steps = y.steps → x = y := by
     intro x y h1 h2 h3
     cases x; cases y; simp_all
-  refine key _ _ (Tensor.ext fun j => ?_) (Tensor.ext fun j => ?_) ?_
-  · rw [Tensor.getElem_eq_get, Tensor.getElem_eq_get, ha, ha' j]
+  refine key _ _ (Tensor.Lemmas.ext fun j => ?_) (Tensor.Lemmas.ext fun j => ?_) ?_
+  · rw [Tensor.Lemmas.getElem_eq_get, Tensor.Lemmas.getElem_eq_get, ha, ha' j]
     rw [hT]
-  · rw [Tensor.getElem_eq_get, Tensor.getElem_eq_get, hb, hb' j]
+  · rw [Tensor.Lemmas.getElem_eq_get, Tensor.Lemmas.getElem_eq_get, hb, hb' j]
     rw [hT]
   · rw [hs, hs']
     rw [hT]

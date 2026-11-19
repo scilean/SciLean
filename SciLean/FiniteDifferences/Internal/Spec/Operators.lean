@@ -69,14 +69,14 @@ noncomputable def unitVec (n : ℕ) (j : Fin n) : ℝ^[n] :=
   Tensor.ofFn fun i : Fin n => if i = j then (1 : ℝ) else 0
 
 theorem unitVec_get {n : ℕ} (j i : Fin n) : (unitVec n j).get i = if i = j then 1 else 0 := by
-  simp [unitVec, ← Tensor.getElem_eq_get, Tensor.getElem_ofFn]
+  simp [unitVec, ← Tensor.Lemmas.getElem_eq_get, Tensor.Lemmas.getElem_ofFn]
 
 /-- `getIn` of the zero vector is `0`.
 Proof: routine. -/
 theorem getIn_zero {n : ℕ} (idx : ℤ) : Stencil.getIn (0 : ℝ^[n]) idx = 0 := by
   unfold Stencil.getIn
   split_ifs
-  · simp [← Tensor.getElem_eq_get, Tensor.getElem_zero]
+  · simp [← Tensor.Lemmas.getElem_eq_get, Tensor.Lemmas.getElem_zero]
   · rfl
 
 /-- `getIn` of the unit vector `eⱼ` is the indicator of `j`.
@@ -145,7 +145,7 @@ theorem Stencil.toMatrix_get {k : ℕ} (s : SciLean.FinDiff.Stencil ℝ k) (bc :
     (Impl.FinDiff.Stencil.applyInPlace s (Boundary.homogeneous bc) h (unitVec n j) 0)[i]
   have hR : (Impl.FinDiff.Stencil.applyInPlace s (Boundary.homogeneous bc) h (unitVec n j) 0)[i] =
       entry s (Boundary.homogeneous bc) h (unitVec n j) i := by
-    simpa [Tensor.getElem_eq_get] using
+    simpa [Tensor.Lemmas.getElem_eq_get] using
       applyInPlace_get s (Boundary.homogeneous bc) h (unitVec n j) 0 i
   rw [hR, Stencil.toMatrix_get_matEntryAt]
   unfold matEntryAt Stencil.matEntry entry
@@ -346,10 +346,10 @@ theorem entry_linear {k n : ℕ} (s : Stencil ℝ k) (bc : Boundary ℝ) (h : �
 /-! ### The matrix form -/
 
 /-- Entry `i` of `A *ᵥ u` is `∑ⱼ A[i, j] u[j]`.
-Proof: routine (`Tensor.getElem_matVecMul`). -/
+Proof: routine (`Tensor.Lemmas.getElem_matVecMul`). -/
 theorem getElem_mulVec_fin {n : ℕ} (A : ℝ^[n, n]) (u : ℝ^[n]) (i : Fin n) :
     (A *ᵥ u)[i] = ∑ j : Fin n, A[i, j] * u[j] := by
-  exact Tensor.getElem_matVecMul A u i
+  exact Tensor.Lemmas.getElem_matVecMul A u i
 
 /-- The matrix form is the operator up to the boundary values:
 `apply s bc h u = toMatrix s bc h n *ᵥ u + apply s bc h 0`.
@@ -357,26 +357,26 @@ Proof: routine (`entry_homogeneous`, `entry_linear`, `toMatrix_get`). -/
 theorem Stencil.apply_eq_toMatrix_mulVec {k n : ℕ} (s : SciLean.FinDiff.Stencil ℝ k)
     (bc : Boundary ℝ) (h : ℝ) (u : ℝ^[n]) :
     s.apply bc h u = s.toMatrix bc h n *ᵥ u + s.apply bc h (0 : ℝ^[n]) := by
-  refine Tensor.ext fun i => ?_
+  refine Tensor.Lemmas.ext fun i => ?_
   have hA : ∀ (v : ℝ^[n]), (s.apply bc h v)[i] = entry s bc h v i := fun v => by
     show (Impl.FinDiff.Stencil.applyInPlace s bc h v 0)[i] = _
-    simpa [Tensor.getElem_eq_get] using applyInPlace_get s bc h v 0 i
+    simpa [Tensor.Lemmas.getElem_eq_get] using applyInPlace_get s bc h v 0 i
   have hH : ∀ (v : ℝ^[n]), (s.apply (Boundary.homogeneous bc) h v)[i] =
       entry s (Boundary.homogeneous bc) h v i := fun v => by
     show (Impl.FinDiff.Stencil.applyInPlace s (Boundary.homogeneous bc) h v 0)[i] = _
-    simpa [Tensor.getElem_eq_get] using applyInPlace_get s (Boundary.homogeneous bc) h v 0 i
-  rw [Tensor.getElem_add, getElem_mulVec_fin, hA, hA, entry_homogeneous s bc h u i,
+    simpa [Tensor.Lemmas.getElem_eq_get] using applyInPlace_get s (Boundary.homogeneous bc) h v 0 i
+  rw [Tensor.Lemmas.getElem_add, getElem_mulVec_fin, hA, hA, entry_homogeneous s bc h u i,
     entry_linear s bc h u i]
   congr 1
   refine Finset.sum_congr rfl fun j _ => ?_
-  rw [Stencil.toMatrix_get s bc h n i j, hH, Tensor.getElem_eq_get, mul_comm]
+  rw [Stencil.toMatrix_get s bc h n i j, hH, Tensor.Lemmas.getElem_eq_get, mul_comm]
 
 /-! ### The band data -/
 
 /-- The entries of `tridiagonal` for a boundary other than `periodic`: `lower[i]`, `diag[i]` and
 `upper[i]` are `matEntryAt` at `(i, i - 1)`, `(i, i)` and `(i, i + 1)`, with `lower[0] = 0` and
 `upper[n - 1] = 0`.
-Proof: routine (`Tensor.getElem_ofFn`; the `let`s of `tridiagonal` and `toMatrixFlat` agree). -/
+Proof: routine (`Tensor.Lemmas.getElem_ofFn`; the `let`s of `tridiagonal` and `toMatrixFlat` agree). -/
 theorem tridiagonal_get_of_ne_periodic (s : SciLean.FinDiff.Stencil ℝ 3) (bc : Boundary ℝ)
     (hbc : bc ≠ .periodic) (h : ℝ) (n : ℕ) (i : Fin n) :
     (Impl.FinDiff.Stencil.tridiagonal s bc h n).1[i] =
@@ -388,7 +388,7 @@ theorem tridiagonal_get_of_ne_periodic (s : SciLean.FinDiff.Stencil ℝ 3) (bc :
   | periodic => exact absurd rfl hbc
   | _ =>
     refine ⟨?_, ?_, ?_⟩ <;>
-      simp only [Impl.FinDiff.Stencil.tridiagonal, Tensor.getElem_ofFn] <;> rfl
+      simp only [Impl.FinDiff.Stencil.tridiagonal, Tensor.Lemmas.getElem_ofFn] <;> rfl
 
 /-- The Dirichlet and Neumann ghost values read an in-band node: for a boundary other than
 `periodic` and `oneSided` and an offset `o ∈ {-1, 0, 1}`, the homogeneous read of the unit vector
@@ -573,7 +573,7 @@ theorem Stencil.toMatrix_periodic_get {k n : ℕ} [NeZero n] (s : SciLean.FinDif
     (fun idx => by simp only [Eq.symm Int.emod_eq_add_self_emod])
     (fun i' => by
       have hi' := i'.2
-      rw [Tensor.getElem_eq_get, unitVec_get, Int.emod_eq_of_lt (by omega) (by omega)]
+      rw [Tensor.Lemmas.getElem_eq_get, unitVec_get, Int.emod_eq_of_lt (by omega) (by omega)]
       have : ((i' : ℤ) = (j : ℤ)) ↔ i' = j := by rw [Fin.ext_iff]; exact_mod_cast Iff.rfl
       simp only [this])]
 
@@ -632,15 +632,15 @@ theorem Stencil.tridiagonal_eq_toMatrix_periodic {n : ℕ} [NeZero n]
   have hlo : (s.tridiagonal .periodic h n).1[i] =
       Impl.FinDiff.Stencil.offsetWeight s (-1) / h ^ s.derivative := by
     show (Impl.FinDiff.Stencil.tridiagonal s .periodic h n).1[i] = _
-    simp only [Impl.FinDiff.Stencil.tridiagonal, Tensor.getElem_ofFn]
+    simp only [Impl.FinDiff.Stencil.tridiagonal, Tensor.Lemmas.getElem_ofFn]
   have hdi : (s.tridiagonal .periodic h n).2.1[i] =
       Impl.FinDiff.Stencil.offsetWeight s 0 / h ^ s.derivative := by
     show (Impl.FinDiff.Stencil.tridiagonal s .periodic h n).2.1[i] = _
-    simp only [Impl.FinDiff.Stencil.tridiagonal, Tensor.getElem_ofFn]
+    simp only [Impl.FinDiff.Stencil.tridiagonal, Tensor.Lemmas.getElem_ofFn]
   have hup : (s.tridiagonal .periodic h n).2.2[i] =
       Impl.FinDiff.Stencil.offsetWeight s 1 / h ^ s.derivative := by
     show (Impl.FinDiff.Stencil.tridiagonal s .periodic h n).2.2[i] = _
-    simp only [Impl.FinDiff.Stencil.tridiagonal, Tensor.getElem_ofFn]
+    simp only [Impl.FinDiff.Stencil.tridiagonal, Tensor.Lemmas.getElem_ofFn]
   rw [hlo, hdi, hup, offsetWeight_eq, offsetWeight_eq, offsetWeight_eq]
   have hnum : ∑ l : Fin 3, s.weights[l] *
       (if ((i : ℤ) + s.offsets[l]) % (n : ℤ) = (j : ℤ) then 1 else 0) =

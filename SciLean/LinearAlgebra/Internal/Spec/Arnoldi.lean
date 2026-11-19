@@ -157,12 +157,12 @@ theorem hV_replicate : hV (Vector.replicate ((k + 1) * k) (0 : ℝ)) = fun _ _ =
 
 /-- The matrix `K^[k + 1, k]` of the flat storage, read through `matrixEquiv`, is the Theory
 matrix of the read storage.
-Proof: routine (`Tensor.getElem_ofFn`). -/
+Proof: routine (`Tensor.Lemmas.getElem_ofFn`). -/
 theorem matrixEquiv_hMatrix (h : Vector ℝ ((k + 1) * k)) :
     Tensor.matrixEquiv (K := ℝ) (Impl.LinearAlgebra.Arnoldi.hMatrix (K := ℝ) h) =
       Matrix.of fun (i : Fin (k + 1)) (j : Fin k) => hV h i j := by
   ext i j
-  have := Tensor.getElem_ofFn (X := ℝ) (fun ij : Fin (k + 1) × Fin k =>
+  have := Tensor.Lemmas.getElem_ofFn (X := ℝ) (fun ij : Fin (k + 1) × Fin k =>
     h[Impl.LinearAlgebra.Arnoldi.flatIdx (k + 1) k ij.1 ij.2 ij.1.2 ij.2.2]) (i, j)
   simp only [Matrix.of_apply, hV, i.2, j.2, and_self, ↓reduceDIte]
   exact this

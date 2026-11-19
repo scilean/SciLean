@@ -45,7 +45,7 @@ variable {J : Type} {nJ : ℕ} [IndexType J nJ] {n : ℕ}
 
 /-- `nodeN` reads the node `xᵢ` for `i < n`. Proof: routine. -/
 theorem nodeN_eq (xs : ℝ^[n]) {i : ℕ} (h : i < n) : nodeN xs i = Nodes xs ⟨i, h⟩ := by
-  simp [nodeN, Nodes, h, Tensor.getElem_eq_get]
+  simp [nodeN, Nodes, h, Tensor.Lemmas.getElem_eq_get]
 
 /-- `valN` reads the value `yᵢ` for `i < n`. Proof: routine. -/
 theorem valN_eq (ys : (ℝ^[J])^[n]) {i : ℕ} (h : i < n) : valN ys i = ys[(⟨i, h⟩ : Fin n)] := by
@@ -85,7 +85,7 @@ theorem splineMomentEq_of_nat (xs : ℝ^[n]) (ys Mt : (ℝ^[J])^[n])
 theorem valN_ofFn {m : ℕ} (f : Fin m → ℝ^[J]) {j : ℕ} (hj : j < m) [Inhabited (ℝ^[J])] :
     valN (Tensor.ofFn f) j = f ⟨j, hj⟩ := by
   simp only [valN, hj, ↓reduceDIte]
-  exact Tensor.getElem_ofFn f _
+  exact Tensor.Lemmas.getElem_ofFn f _
 
 /-- `valN` is the entry for an in-range index. Proof: routine. -/
 theorem getElem_eq_valN {m : ℕ} (z : (ℝ^[J])^[m]) (j : ℕ) (h : j < m) :
@@ -107,7 +107,7 @@ theorem splineMoments_natural_eq (xs : ℝ^[n]) (ys : (ℝ^[J])^[n]) (hx : Stric
     intro k
     have p1 := spacing_pos xs hx (show k.1 + 1 < n by omega)
     have p2 := spacing_pos xs hx (show k.1 + 1 + 1 < n by omega)
-    simp only [naturalLower, naturalDiag, naturalUpper, Tensor.getElem_ofFn]
+    simp only [naturalLower, naturalDiag, naturalUpper, Tensor.Lemmas.getElem_ofFn]
     rw [abs_of_pos p1, abs_of_pos p2, abs_of_pos (by linarith)]
     split_ifs <;> linarith
   obtain ⟨z, hz⟩ := Option.isSome_iff_exists.mp
@@ -120,7 +120,7 @@ theorem splineMoments_natural_eq (xs : ℝ^[n]) (ys : (ℝ^[J])^[n]) (hx : Stric
     simp only [splineMoments, naturalMoments, hz]
   have hk := hrow ⟨i - 1, by omega⟩
   simp only [triApply, naturalLower, naturalDiag, naturalUpper, naturalRhs,
-    Tensor.getElem_ofFn] at hk
+    Tensor.Lemmas.getElem_ofFn] at hk
   have hMi : valN (splineMoments .natural xs ys) i = valN z (i - 1) := by
     rw [hM, valN_ofFn _ (by omega : i < n)]
     have : ¬(i = 0 ∨ i + 1 = n) := by omega
@@ -242,7 +242,7 @@ theorem splineMoments_clamped_eq (xs : ℝ^[n]) (ys : (ℝ^[J])^[n]) (d0 dn : �
     have a0 := hPrev_nonneg xs hx k.2
     have b0 := hNext_nonneg xs hx k.1
     have ab := hPrev_add_hNext_pos xs hx hn k.2
-    simp only [clampedLower, clampedDiag, clampedUpper, Tensor.getElem_ofFn]
+    simp only [clampedLower, clampedDiag, clampedUpper, Tensor.Lemmas.getElem_ofFn]
     rw [abs_of_nonneg a0, abs_of_nonneg b0, abs_of_nonneg (by linarith)]
     split_ifs <;> linarith
   obtain ⟨z, hz⟩ := Option.isSome_iff_exists.mp
@@ -260,7 +260,7 @@ theorem splineMoments_clamped_eq (xs : ℝ^[n]) (ys : (ℝ^[J])^[n]) (d0 dn : �
         (if i = 0 then d0 else divDiff xs ys (i - 1))) := by
     intro i hi
     have := hrow ⟨i, hi⟩
-    simp only [triApply, clampedLower, clampedDiag, clampedUpper, clampedRhs, Tensor.getElem_ofFn,
+    simp only [triApply, clampedLower, clampedDiag, clampedUpper, clampedRhs, Tensor.Lemmas.getElem_ofFn,
       getElem_eq_valN] at this
     exact this
   rw [hM]
@@ -307,7 +307,7 @@ theorem notAKnot_dominant (xs : ℝ^[n]) (hx : StrictMono (Nodes xs)) (hn : 4 �
   have p1 := spacing_pos xs hx (show 1 + 1 < n by omega)
   have q0 := spacing_pos xs hx (show n - 3 + 1 < n by omega)
   have q1 := spacing_pos xs hx (show n - 2 + 1 < n by omega)
-  simp only [notAKnotLower, notAKnotDiag, notAKnotUpper, Tensor.getElem_ofFn]
+  simp only [notAKnotLower, notAKnotDiag, notAKnotUpper, Tensor.Lemmas.getElem_ofFn]
   by_cases h0 : k.1 = 0
   · have c1 : ¬0 < k.1 := by omega
     have c2 : k.1 + 1 < n - 2 := by omega
@@ -408,7 +408,7 @@ theorem splineMoments_notAKnot_eq (xs : ℝ^[n]) (ys : (ℝ^[J])^[n]) (hx : Stri
     intro k hk
     have := hrow ⟨k, hk⟩
     simp only [triApply, notAKnotLower, notAKnotDiag, notAKnotUpper, notAKnotRhs,
-      Tensor.getElem_ofFn, getElem_eq_valN] at this
+      Tensor.Lemmas.getElem_ofFn, getElem_eq_valN] at this
     exact this
   have pi := spacing_pos xs hx (show i + 1 < n by omega)
   have pim := spacing_pos xs hx (show i - 1 + 1 < n by omega)
@@ -485,7 +485,7 @@ theorem splineMoments_periodic_eq (xs : ℝ^[n]) (ys : (ℝ^[J])^[n]) (hx : Stri
     have pl := spacing_pos xs hx
       (show (if k.1 = 0 then n - 2 else k.1 - 1) + 1 < n by split_ifs <;> omega)
     have pu := spacing_pos xs hx (show k.1 + 1 < n by omega)
-    simp only [periodicLower, periodicDiag, periodicUpper, Tensor.getElem_ofFn]
+    simp only [periodicLower, periodicDiag, periodicUpper, Tensor.Lemmas.getElem_ofFn]
     rw [abs_of_pos pl, abs_of_pos pu, abs_of_pos (by positivity)]
     linarith
   obtain ⟨z, hz⟩ := Option.isSome_iff_exists.mp
@@ -502,7 +502,7 @@ theorem splineMoments_periodic_eq (xs : ℝ^[n]) (ys : (ℝ^[J])^[n]) (hx : Stri
   have r := solveCyclic_spec (periodicLower xs) (periodicDiag xs) (periodicUpper xs)
     (periodicRhs xs ys) z ⟨i, hm⟩ hz
   simp only [cycApply, periodicLower, periodicDiag, periodicUpper, periodicRhs,
-    Tensor.getElem_ofFn, getElem_eq_valN] at r
+    Tensor.Lemmas.getElem_ofFn, getElem_eq_valN] at r
   rw [prev_mod hm, next_mod hm] at r
   have c1 : ¬i = 0 := by omega
   simp only [c1, show 0 < i by omega, ↓reduceIte] at r
@@ -549,7 +549,7 @@ theorem eval_cubicSpline_eq_splineEval (bc : BoundaryCondition (ℝ^[J])) (xs : 
   unfold Theory.Interp.splineEval
   simp only [hn, ↓reduceDIte]
   unfold Theory.Interp.splinePiece Theory.Interp.momentCubic
-  simp only [sq, pow_three', Nodes, Tensor.getElem_eq_get]
+  simp only [sq, pow_three', Nodes, Tensor.Lemmas.getElem_eq_get]
 
 /-- The `cubicSpline` case of `eval_node`: the spline interpolates the data at the nodes, for the
 computed moments of any boundary condition (the value at a node does not depend on the moments, so
@@ -562,7 +562,7 @@ theorem eval_node_cubicSpline (p : Interp1D ℝ (ℝ^[J]) n) (hx : StrictMono (N
   obtain ⟨m, xs, ys⟩ := p
   simp only at hm hx ⊢
   subst hm
-  simp only [Tensor.getElem_eq_get]
+  simp only [Tensor.Lemmas.getElem_eq_get]
   change Impl.Interp.Interp1D.eval (Impl.Interp.interp1D _ xs ys) _ = _
   have hn0 : 0 < n := i.pos
   by_cases hn : n < 2
@@ -590,7 +590,7 @@ theorem clamped_error_of_slopes {n : ℕ} (xs : ℝ^[n]) (hx : StrictMono (Nodes
       5 / 384 * meshSize xs ^ 4 * M := by
   have hmom := splineMoments_clamped_eq xs (sample f xs) d0 dn hx hn
   have hy : (fun i => (sample f xs)[i]) = f ∘ Nodes xs := funext fun i =>
-    Tensor.getElem_ofFn _ _
+    Tensor.Lemmas.getElem_ofFn _ _
   rw [hy] at hmom
   rw [eval_cubicSpline_eq_splineEval _ xs (sample f xs) hx hn x, hy]
   subst hd0 hdn

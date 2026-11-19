@@ -64,15 +64,15 @@ variable {X : Type} {nX : ℕ} [HasDefaultFlatRepr X (Array ℝ)] [HasFlatRepr X
 Proof: routine. -/
 theorem get_set_self {K : Type} {nK : ℕ} [IndexType K nK] (y : X^[K]) (k : K) (v : X) :
     (y.set k v).get k = v := by
-  simpa [Tensor.getElem_eq_get, Tensor.setElem_eq_set] using Tensor.getElem_set_eq y k v trivial
+  simpa [Tensor.Lemmas.getElem_eq_get, Tensor.Lemmas.setElem_eq_set] using Tensor.Lemmas.getElem_set_eq y k v trivial
 
 /-- Reading a tensor at an index other than the one written.
 Proof: routine. -/
 theorem get_set_of_ne {K : Type} {nK : ℕ} [IndexType K nK] (y : X^[K]) {k l : K} (v : X)
     (h : k ≠ l) :
     (y.set k v).get l = y.get l := by
-  simpa [Tensor.getElem_eq_get, Tensor.setElem_eq_set] using
-    Tensor.getElem_set_ne y k l v trivial trivial h
+  simpa [Tensor.Lemmas.getElem_eq_get, Tensor.Lemmas.setElem_eq_set] using
+    Tensor.Lemmas.getElem_set_ne y k l v trivial trivial h
 
 variable {Y : Type} {nY : ℕ} [HasDefaultFlatRepr Y (Array ℝ)] [HasFlatRepr Y (Array ℝ) nY]
   [AddGroupOps Y] [SMul ℝ Y]
@@ -625,7 +625,7 @@ theorem border_eq {k : ℕ} (lower diag upper : ℝ^[k + 2]) (w : ℝ^[k + 1])
     triApply (fun j => lower.get j.succ) (fun j => diag.get j.succ) (fun j => upper.get j.succ)
       w.get j = borderCol lower.get upper.get j := by
   have h1 := solve_spec_real _ _ _ _ w h j
-  simp only [Tensor.getElem_ofFn] at h1
+  simp only [Tensor.Lemmas.getElem_ofFn] at h1
   unfold borderCol
   refine h1.trans ?_
   have hl : (j : ℕ) = 0 → lower.get ⟨1, by omega⟩ = lower.get j.succ := fun h0 =>
@@ -662,8 +662,8 @@ theorem solveCyclic_spec {m : ℕ} {J : Type} {nJ : ℕ} [IndexType J nJ] (lower
       simp only [isTiny_real, decide_eq_true_eq] at hreq
       obtain rfl := Option.some.inj h
       obtain rfl : i = ⟨0, by omega⟩ := Fin.ext (by have := i.2; omega)
-      simp only [cycApply, Tensor.getElem_ofFn]
-      simp only [Tensor.getElem_eq_get]
+      simp only [cycApply, Tensor.Lemmas.getElem_ofFn]
+      simp only [Tensor.Lemmas.getElem_eq_get]
       rw [← add_smul, ← add_smul, smul_smul, show lower.get ⟨0, by omega⟩ + diag.get ⟨0, by omega⟩ +
         upper.get ⟨0, by omega⟩ = diag.get ⟨0, by omega⟩ + lower.get ⟨0, by omega⟩ +
         upper.get ⟨0, by omega⟩ by ring, mul_one_div_cancel hreq, one_smul]
@@ -676,7 +676,7 @@ theorem solveCyclic_spec {m : ℕ} {J : Type} {nJ : ℕ} [IndexType J nJ] (lower
       · rename_i hreq
         obtain rfl := Option.some.inj h
         have hz := solve_spec _ _ _ _ z hzs
-        simp only [Tensor.getElem_ofFn] at hz ⊢
+        simp only [Tensor.Lemmas.getElem_ofFn] at hz ⊢
         simp only [isTiny_real, decide_eq_true_eq] at hreq
         refine cyc_of_bordered lower.get diag.get upper.get b.get z.get w.get _ ?_ ?_ ?_ i
         · intro j
@@ -704,8 +704,8 @@ theorem solveCyclic_spec_real {m : ℕ} (lower diag upper : ℝ^[m]) (b x : ℝ^
       simp only [isTiny_real, decide_eq_true_eq] at hreq
       obtain rfl := Option.some.inj h
       obtain rfl : i = ⟨0, by omega⟩ := Fin.ext (by have := i.2; omega)
-      simp only [cycApply, Tensor.getElem_ofFn]
-      simp only [Tensor.getElem_eq_get]
+      simp only [cycApply, Tensor.Lemmas.getElem_ofFn]
+      simp only [Tensor.Lemmas.getElem_eq_get]
       rw [← add_smul, ← add_smul, smul_smul, show lower.get ⟨0, by omega⟩ + diag.get ⟨0, by omega⟩ +
         upper.get ⟨0, by omega⟩ = diag.get ⟨0, by omega⟩ + lower.get ⟨0, by omega⟩ +
         upper.get ⟨0, by omega⟩ by ring, mul_one_div_cancel hreq, one_smul]
@@ -718,7 +718,7 @@ theorem solveCyclic_spec_real {m : ℕ} (lower diag upper : ℝ^[m]) (b x : ℝ^
       · rename_i hreq
         obtain rfl := Option.some.inj h
         have hz := solve_spec_real _ _ _ _ z hzs
-        simp only [Tensor.getElem_ofFn] at hz ⊢
+        simp only [Tensor.Lemmas.getElem_ofFn] at hz ⊢
         simp only [isTiny_real, decide_eq_true_eq] at hreq
         refine cyc_of_bordered lower.get diag.get upper.get b.get z.get w.get _ ?_ ?_ ?_ i
         · intro j
@@ -745,7 +745,7 @@ theorem solveCyclic_isSome_of_dominant {m : ℕ} (lower diag upper : ℝ^[m]) (b
   rcases m with _ | _ | k
   · simp [Tridiagonal.solveCyclic]
   · have hd := hdom ⟨0, by omega⟩
-    simp only [Tensor.getElem_eq_get] at hd
+    simp only [Tensor.Lemmas.getElem_eq_get] at hd
     unfold Tridiagonal.solveCyclic
     simp only [Nat.zero_add, Nat.succ_ne_zero, dite_false, dite_true]
     split
@@ -763,17 +763,17 @@ theorem solveCyclic_isSome_of_dominant {m : ℕ} (lower diag upper : ℝ^[m]) (b
           |diag.get ⟨i + 1, by omega⟩| := by
       intro i
       have h := hdom ⟨i + 1, by omega⟩
-      simp only [Tensor.getElem_eq_get] at h
+      simp only [Tensor.Lemmas.getElem_eq_get] at h
       refine lt_of_le_of_lt ?_ h
       refine add_le_add ?_ ?_ <;> split_ifs <;> simp
     split
     · rename_i z w hzs hws
       have hw := border_eq lower diag upper w hws
       have hlt := border_abs_lt_one lower.get diag.get upper.get
-        (fun i => by have := hdom i; simpa only [Tensor.getElem_eq_get] using this) w.get hw
+        (fun i => by have := hdom i; simpa only [Tensor.Lemmas.getElem_eq_get] using this) w.get hw
       have hα := alpha_ne_zero (diag.get ⟨0, by omega⟩) (upper.get ⟨0, by omega⟩)
         (lower.get ⟨0, by omega⟩) (w.get ⟨0, by omega⟩) (w.get ⟨k, by omega⟩)
-        (by have := hdom ⟨0, by omega⟩; simpa only [Tensor.getElem_eq_get] using this)
+        (by have := hdom ⟨0, by omega⟩; simpa only [Tensor.Lemmas.getElem_eq_get] using this)
         (hlt _).le (hlt _).le
       split
       · rename_i hr
@@ -785,7 +785,7 @@ theorem solveCyclic_isSome_of_dominant {m : ℕ} (lower diag upper : ℝ^[m]) (b
       refine hne _ _ (Option.eq_some_of_isSome (solve_isSome_of_dominant _ _ _ _ ?_))
         (Option.eq_some_of_isSome (solve_isSome_of_dominant _ _ _ _ ?_)) <;>
       · intro i
-        simp only [Tensor.getElem_ofFn]
+        simp only [Tensor.Lemmas.getElem_ofFn]
         exact hblk i
 
 end Flat

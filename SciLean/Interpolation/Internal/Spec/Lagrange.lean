@@ -34,7 +34,7 @@ Proof: routine (loop invariant: the product over the first `k` nodes other than 
 theorem baryWeights_eq_nodalWeight (xs : ℝ^[n]) (i : Fin n) :
     (Bary.weights xs).get i = Lagrange.nodalWeight Finset.univ (Nodes xs) i := by
   unfold Bary.weights
-  rw [← Tensor.getElem_eq_get, Tensor.getElem_ofFn]
+  rw [← Tensor.Lemmas.getElem_eq_get, Tensor.Lemmas.getElem_ofFn]
   simp only [Id.run, ite_not, Lagrange.nodalWeight, Finset.prod_inv_distrib]
   rw [one_div]
   congr 1
@@ -56,7 +56,7 @@ theorem baryWeights_eq_nodalWeight (xs : ℝ^[n]) (i : Fin n) :
       ← Fin.prod_univ_eq_prod_range (fun j => if h : j < n then
         (if j ≠ i.1 then xs.get i - xs.get ⟨j, h⟩ else 1) else 1) n]
     refine Finset.prod_congr rfl fun a _ => ?_
-    simp [Nodes, Tensor.getElem_eq_get, Fin.ext_iff]
+    simp [Nodes, Tensor.Lemmas.getElem_eq_get, Fin.ext_iff]
 
 /-- `findNode` returns a node equal to `x`, and `none` only if there is none.
 Proof: routine (loop invariant on the first `k` nodes). -/
@@ -111,7 +111,7 @@ theorem evalWith_not_node (xs : ℝ^[n]) (ys : (ℝ^[J])^[n]) (w : ℝ^[n]) (x :
       (∑ i : Fin n, w.get i / (x - xs.get i) * (ys.get i)[j]) /
         ∑ i : Fin n, w.get i / (x - xs.get i) := by
     rintro S ⟨h1, h2⟩
-    rw [Tensor.getElem_smul, h1, h2, smul_eq_mul, one_div, inv_mul_eq_div]
+    rw [Tensor.Lemmas.getElem_smul, h1, h2, smul_eq_mul, one_div, inv_mul_eq_div]
   refine key _ ?_
   let c : ℕ → ℝ := fun i => if h : i < n then w.get ⟨i, h⟩ / (x - xs.get ⟨i, h⟩) else 0
   let g : J → ℕ → ℝ := fun k i =>
@@ -123,12 +123,12 @@ theorem evalWith_not_node (xs : ℝ^[n]) (ys : (ℝ^[J])^[n]) (w : ℝ^[n]) (x :
         (ys.get i)[l]) ∧
       S.snd = ∑ i : Fin n, w.get i / (x - xs.get i)) ?_ ?_ ?_
   · refine ⟨fun l => ?_, by simp⟩
-    simp [Tensor.getElem_zero]
+    simp [Tensor.Lemmas.getElem_zero]
   · intro k hk S ⟨h1, h2⟩
     have hk' : k < n := (Std.Rco.mem_iff.mp hk).2
     change (∀ l : J, (S.fst + _)[l] = _) ∧ S.snd + _ = _
     refine ⟨fun l => ?_, ?_⟩
-    · rw [Tensor.getElem_add, Tensor.getElem_smul, h1, Finset.sum_range_succ]
+    · rw [Tensor.Lemmas.getElem_add, Tensor.Lemmas.getElem_smul, h1, Finset.sum_range_succ]
       simp [g, hk', smul_eq_mul]
     · rw [h2, Finset.sum_range_succ]
       simp [c, hk']
@@ -149,7 +149,7 @@ theorem evalWith_node (xs : ℝ^[n]) (ys : (ℝ^[J])^[n]) (w : ℝ^[n]) (hx : St
   rcases h : Bary.findNode xs (xs.get i) with _ | i'
   · exact absurd rfl ((findNode_spec xs _).2 h i)
   · have := (findNode_spec xs _).1 i' h
-    have e : i' = i := hx.injective (by simpa [Nodes, Tensor.getElem_eq_get] using this)
+    have e : i' = i := hx.injective (by simpa [Nodes, Tensor.Lemmas.getElem_eq_get] using this)
     subst e
     rfl
 
@@ -165,11 +165,11 @@ theorem Interp1D.eval_lagrange (xs : ℝ^[n]) (ys : (ℝ^[J])^[n])
   · rw [eval_of_lt_two _ hn]
     rcases (by omega : n = 0 ∨ n = 1) with h0 | h1
     · subst h0
-      simp [Impl.Interp.firstValue, Tensor.getElem_zero]
+      simp [Impl.Interp.firstValue, Tensor.Lemmas.getElem_zero]
     · subst h1
       have hu : (Finset.univ : Finset (Fin 1)) = {0} := Finset.univ_unique
       rw [hu, Lagrange.interpolate_singleton]
-      simp [Impl.Interp.firstValue, Impl.Interp.interp1D, Tensor.getElem_eq_get]
+      simp [Impl.Interp.firstValue, Impl.Interp.interp1D, Tensor.Lemmas.getElem_eq_get]
   · have hn' : (Finset.univ : Finset (Fin n)).Nonempty := ⟨⟨0, by omega⟩, Finset.mem_univ _⟩
     have he : Impl.Interp.Interp1D.eval (Impl.Interp.interp1D .lagrange xs ys) x =
         Bary.evalWith xs ys (Bary.weights xs) x := by
@@ -182,13 +182,13 @@ theorem Interp1D.eval_lagrange (xs : ℝ^[n]) (ys : (ℝ^[J])^[n])
       rw [evalWith_node xs ys _ hx i]
       have := Lagrange.eval_interpolate_at_node (fun k => ys[k][j]) hinj (Finset.mem_univ i)
       change ys[i].get j = _
-      simpa [Nodes, Tensor.getElem_eq_get] using this.symm
+      simpa [Nodes, Tensor.Lemmas.getElem_eq_get] using this.symm
     · replace hnode : ∀ i : Fin n, xs.get i ≠ x := fun i hi => hnode ⟨i, hi⟩
       rw [evalWith_not_node xs ys _ x hnode j,
         Lagrange.eval_interpolate_not_at_node' _ hinj hn']
-      · simp only [baryWeights_eq_nodalWeight, div_eq_mul_inv, Nodes, Tensor.getElem_eq_get]
+      · simp only [baryWeights_eq_nodalWeight, div_eq_mul_inv, Nodes, Tensor.Lemmas.getElem_eq_get]
       · intro i _ h
-        exact hnode i (by simpa [Nodes, Tensor.getElem_eq_get] using h.symm)
+        exact hnode i (by simpa [Nodes, Tensor.Lemmas.getElem_eq_get] using h.symm)
 
 /-- The `lagrange` case of `eval_node`: the interpolant reproduces the data at the nodes.
 Proof: routine (`n < 2` is `y₀`; otherwise `evalWith_node`). -/
@@ -198,7 +198,7 @@ theorem eval_node_lagrange (p : Interp1D ℝ (ℝ^[J]) n) (hx : StrictMono (Node
   obtain ⟨m, xs, ys⟩ := p
   simp only at hm hx ⊢
   subst hm
-  simp only [Tensor.getElem_eq_get]
+  simp only [Tensor.Lemmas.getElem_eq_get]
   change Impl.Interp.Interp1D.eval (Impl.Interp.interp1D _ xs ys) _ = _
   have hn0 : 0 < n := i.pos
   by_cases hn : n < 2
@@ -219,17 +219,17 @@ theorem getElem_finset_sum {ι : Type} (s : Finset ι) (g : ι → ℝ^[J]) (j :
     (∑ i ∈ s, g i)[j] = ∑ i ∈ s, (g i)[j] := by
   classical
   induction s using Finset.induction_on with
-  | empty => simp [Tensor.getElem_zero]
-  | insert a s ha ih => rw [Finset.sum_insert ha, Finset.sum_insert ha, Tensor.getElem_add, ih]
+  | empty => simp [Tensor.Lemmas.getElem_zero]
+  | insert a s ha ih => rw [Finset.sum_insert ha, Finset.sum_insert ha, Tensor.Lemmas.getElem_add, ih]
 
 /-- `lagrange` evaluates the vector-valued Lagrange interpolant of `Theory.Interp.lagrangeVec`.
 Proof: routine (extensionality over `J`; `eval_lagrange` and `Lagrange.interpolate_apply`). -/
 theorem eval_lagrange_vec (xs : ℝ^[n]) (ys : (ℝ^[J])^[n]) (hx : StrictMono (Nodes xs)) (x : ℝ) :
     Impl.Interp.Interp1D.eval (Impl.Interp.interp1D .lagrange xs ys) x =
       Theory.Interp.lagrangeVec (Nodes xs) (fun i => ys[i]) x := by
-  refine Tensor.ext fun j => ?_
+  refine Tensor.Lemmas.ext fun j => ?_
   rw [Interp1D.eval_lagrange xs ys hx x j]
-  simp only [Theory.Interp.lagrangeVec, getElem_finset_sum, Tensor.getElem_smul, smul_eq_mul,
+  simp only [Theory.Interp.lagrangeVec, getElem_finset_sum, Tensor.Lemmas.getElem_smul, smul_eq_mul,
     Lagrange.interpolate_apply, Polynomial.eval_finsetSum, Polynomial.eval_mul,
     Polynomial.eval_C]
   exact Finset.sum_congr rfl fun i _ => mul_comm _ _
