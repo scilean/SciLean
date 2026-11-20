@@ -130,8 +130,8 @@ theorem Interp1D.cubicSpline_smooth {n : ℕ} (bc : BoundaryCondition (ℝ^[J]))
 `5/384 * h⁴ * M` for `‖f⁗‖ ≤ M` (Hall–Meyer 1976).
 Proof: composition: the computed clamped moments solve the clamped moment equations
 (`splineMoments_clamped_eq` for the data `sample f xs`), `eval` is the moment-form spline
-(`eval_cubicSpline_eq_splineEval`), and the bound is `Theory.Interp.cubicSpline_clamped_error_le`,
-the one `Proof: hard` theorem of the phase. -/
+(`eval_cubicSpline_eq_splineEval`), and the bound is `Theory.Interp.cubicSpline_clamped_error_le`.
+-/
 theorem Interp1D.cubicSpline_clamped_error_le {n : ℕ} (xs : ℝ^[n]) (hx : StrictMono (Nodes xs))
     (hn : 2 ≤ n) (f : ℝ → ℝ^[J]) (hf : ContDiffOn ℝ 4 f (span xs (by omega))) (M : ℝ)
     (hM : ∀ x ∈ span xs (by omega), ‖iteratedDeriv 4 f x‖ ≤ M) (x : ℝ)

@@ -656,10 +656,8 @@ def SciLeanTests.Interp.run : IO Unit := do
 
 /-! ## Axiom audit
 
-The base theorems of the area depend only on the three standard axioms, except
-`Interp1D.cubicSpline_clamped_error_le`, which also depends on `sorryAx` through the one
-`Proof: hard` Theory theorem (`Theory.Interp.cubicSpline_clamped_error_le`, Hall–Meyer). The
-tridiagonal solve theorem used by the splines is pinned too. -/
+The base theorems of the area depend only on the three standard axioms. The tridiagonal solve
+theorem used by the splines is pinned too. -/
 
 /--
 info: 'SciLean.Interp.Interp1D.eval_node' depends on axioms:
@@ -691,7 +689,7 @@ info: 'SciLean.Interp.Interp1D.cubicSpline_smooth' depends on axioms:
 
 /--
 info: 'SciLean.Interp.Interp1D.cubicSpline_clamped_error_le' depends on axioms:
-[propext, sorryAx, Classical.choice, Quot.sound]
+[propext, Classical.choice, Quot.sound]
 -/
 #guard_msgs (whitespace := lax) in
 #print axioms SciLean.Interp.Interp1D.cubicSpline_clamped_error_le

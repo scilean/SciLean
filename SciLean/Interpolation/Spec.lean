@@ -20,7 +20,7 @@ What the functions of `SciLean.Interpolation.Basic` are proved to do.
   `Interp2D.eval_eq`.
 * **Smoothness:** `Interp1D.cubicSpline_smooth`.
 * **Error bounds:** `Interp1D.linear_error_le`, `Interp1D.lagrange_chebyshev_error_le`, and
-  `Interp1D.cubicSpline_clamped_error_le`, which is not proved yet.
+  `Interp1D.cubicSpline_clamped_error_le`.
 -/
 
 @[expose] public section
@@ -93,8 +93,7 @@ interval), the spline differs from the function by at most $5/384 · h^4 M$ anyw
 first
 and the last node, where $M$ bounds the norm of the fourth derivative there (Hall and Meyer, 1976).
 -/
--- Proof: hard (Hall–Meyer 1976: needs the sharp bound on the clamped spline's second-derivative
--- error).
+-- Proof: `Theory.Interp.cubicSpline_clamped_error_le` (Hall–Meyer 1976).
 theorem Interp1D.cubicSpline_clamped_error_le {n : ℕ} (xs : ℝ^[n]) (hx : StrictMono (Nodes xs))
     (hn : 2 ≤ n) (f : ℝ → ℝ^[J]) (hf : ContDiffOn ℝ 4 f (span xs (by omega))) (M : ℝ)
     (hM : ∀ x ∈ span xs (by omega), ‖iteratedDeriv 4 f x‖ ≤ M) (x : ℝ)
