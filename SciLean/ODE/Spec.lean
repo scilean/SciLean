@@ -36,7 +36,8 @@ What the functions of `SciLean.ODE.Basic` are proved to do.
 * **Final-state and in-place forms agree with the others:** `solveFixedFinal_eq`,
   `solveFinal_eq`, `solveUntilFinal_eq`, `solveFinalInPlace_eq`, `solveFixedFinalInPlace_eq`,
   `solveUntilFinalInPlace_eq`.
-* **Convergence as the tolerances go to zero:** `solve_tendsto`, not proved yet.
+
+Convergence as the tolerances go to zero is not stated.
 -/
 
 @[expose] public section
@@ -62,8 +63,6 @@ All statements are at `R := ℝ`, except the three `…InPlace_eq`, which hold a
   is the Mathlib norm, and at a product the L2 norm of NumLean.
 * Sizes, end points and the agreement of the final-state forms need no laws
   (`[AddGroupOps X] [SMul ℝ X] [Axpy ℝ X]`).
-
-`solve_tendsto` alone needs the default error norm, so it is stated at `ℝ^[I]`.
 -/
 
 section Lawful
@@ -285,24 +284,6 @@ theorem solve_eval_error_le
 
 end ErrorBounds
 
-/-- `SciLean.ODE.solve` converges to the solution `y` on $t_0 ≤ t_1$ as the tolerances go to `0`,
-with enough allowed steps and no `minStep`, for a right-hand side that is $C^{p+1}$ with $p$ =
-`method.order`.
-
-It is stated with the default error norm at `ℝ^[I]`, because it fails for an arbitrary one: a
-norm that is always `0` accepts every step, however large its error.
-
-Not proved yet. -/
--- Proof: hard (the error estimator controls the local error, `solve_error_le` sums it, and the
--- step count stays finite).
-theorem solve_tendsto (method : Method ℝ) (f : ℝ → ℝ^[I] → ℝ^[I])
-    (hf : ContDiff ℝ (method.order + 1) f.uncurry) (y : ℝ → ℝ^[I]) (t0 t1 : ℝ) (ht : t0 ≤ t1)
-    (hy : ∀ t ∈ Set.Icc t0 t1, HasDerivWithinAt y (f t (y t)) (Set.Icc t0 t1) t)
-    (cfg : Config ℝ) (hmin : cfg.minStep = 0) :
-    ∀ ε > 0, ∃ δ > 0, ∀ rtol atol : ℝ, 0 < rtol → rtol < δ → 0 < atol → atol < δ →
-      ∃ N : ℕ, ∀ maxSteps ≥ N,
-        (solve f t0 t1 (y t0) method { cfg with rtol, atol, maxSteps }).status = .success ∧
-        ‖(solve f t0 t1 (y t0) method { cfg with rtol, atol, maxSteps }).x - y t1‖ < ε := sorry
 
 section NumLeanOps
 

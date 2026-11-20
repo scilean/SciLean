@@ -486,7 +486,7 @@ example (f : ℝ → ℝ^[I, J] → ℝ^[I, J] → ℝ^[I, J]) (fp : ℝ → ℝ
 `solve_accepted`, `solve_ts_strictMono` and `solve_eval_node` are stated at a general state `X` with
 `[AddCommGroup X] [Module ℝ X] [Axpy ℝ X] [LawfulAxpy ℝ X]` (and `[Inhabited X]` where `xs[i]!` is
 read) for an arbitrary error norm `errNorm`: the acceptance test is `errorNorm cfg … errNorm ≤ 1`.
-`solve_tendsto` stays at `ℝ^[I]` with the default error norm. The `example`s state the former
+The `example`s state the former
 `ℝ^[I]` statements (with the default error norm, `wrms`), the applications at `ℝ^[I] × ℝ^[J]` and
 `ℝ^[I, J]`, and the application at `ℝ^[I]` with an error norm that is identically `0`. -/
 

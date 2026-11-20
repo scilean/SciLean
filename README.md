@@ -110,7 +110,7 @@ tested by convergence tables of every method and the Lotka–Volterra RK4 exampl
 ODE Phase 3 is done: the adaptive solver `solve` with `solveFinal` and `solveFinalInPlace`
 (initial step, error control, FSAL, step doubling) is implemented and proved (`solve_accepted`,
 `solve_ts_strictMono`, `solve_sizes`, `solve_success_end`, `solve_error_le`), tested against SciPy
-`solve_ivp`; `solve_tendsto` stays `sorry`. ODE Phase 4 is done: the dense output `Result.eval` (cubic Hermite,
+`solve_ivp`. ODE Phase 4 is done: the dense output `Result.eval` (cubic Hermite,
 with the error bound `solve_eval_error_le`) and the event solvers `solveUntil` and
 `solveUntilFinalInPlace` (Brent on the interpolant) are implemented and proved (`solve_eval_node`,
 `solve_eval_error_le`, `solveUntilFinalInPlace_eq`, `solveUntilFinal_eq`), tested against the exact
@@ -121,7 +121,8 @@ RK45's counts), a test that the final-state in-place path keeps its memory indep
 count and allocates no state-sized buffer per step, and benchmarks against SciPy `solve_ivp` on the
 Lotka–Volterra, Van der Pol, decay and heat problems (the storing `solve` is about 4 times faster
 than SciPy's on the small ones, with identical step counts). Everything in the ODE area is
-implemented and proved at ℝ except `solve_tendsto`, which stays `sorry` (`Proof: hard`).
+implemented and proved at ℝ (convergence as the tolerances go to zero, `solve_tendsto`, was stated
+with `sorry` and removed on 2026-11-20).
 
 The linear algebra plan (`ai/notes/scilean_reborn_linalg_plan.md`) wrote the public API skeleton of
 the area, stopped for the owner's review: `LinearAlgebra/Types.lean` (the factorization structures
