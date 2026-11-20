@@ -8,6 +8,9 @@ public import Mathlib.LinearAlgebra.Matrix.Block
 public import Mathlib.LinearAlgebra.Matrix.Charpoly.Coeff
 public import Mathlib.Analysis.Real.Sqrt
 public import Mathlib.LinearAlgebra.Complex.Module
+public import Mathlib.Analysis.InnerProductSpace.PiL2
+public import Mathlib.LinearAlgebra.Eigenspace.Triangularizable
+public import Mathlib.Analysis.Complex.Polynomial.Basic
 
 /-!
 # Hessenberg and quasi-upper-triangular matrices
@@ -66,8 +69,86 @@ Proof: hard (not in Mathlib for matrices: induction on `n`, with a unit eigenvec
 orthogonal complement; the reindexing between `Fin (n + 1)` and `Fin 1 ⊕ Fin n` is the work). -/
 theorem schur_theorem {n : ℕ} (A : Matrix (Fin n) (Fin n) ℂ) :
     ∃ U ∈ Matrix.unitaryGroup (Fin n) ℂ, ∃ T : Matrix (Fin n) (Fin n) ℂ,
-      T.IsUpperTriangular ∧ A = U * T * star U :=
-  sorry
+      T.IsUpperTriangular ∧ A = U * T * star U := by
+  induction n with
+  | zero => exact ⟨1, one_mem _, A, fun i => i.elim0, by simp⟩
+  | succ n ih =>
+    obtain ⟨μ, hμ⟩ := Module.End.exists_eigenvalue (Matrix.toEuclideanLin A)
+    obtain ⟨v, hv⟩ := hμ.exists_hasEigenvector
+    have hv0 := hv.2
+    have hAv := hv.apply_eq_smul
+    set u : EuclideanSpace ℂ (Fin (n+1)) := ((‖v‖ : ℂ)⁻¹) • v
+    have hu : ‖u‖ = 1 := by
+      simp [u, norm_smul, hv0]
+    have hon : Orthonormal ℂ (({0} : Set (Fin (n+1))).domRestrict fun _ => u) :=
+      ⟨fun _ => hu, fun i j hij => (hij (Subsingleton.elim i j)).elim⟩
+    obtain ⟨b, hb⟩ := hon.exists_orthonormalBasis_extension_of_card_eq (by simp)
+    have hb0 : b 0 = u := hb 0 rfl
+    set W := (EuclideanSpace.basisFun (Fin (n+1)) ℂ).toBasis.toMatrix b
+    have hW : W ∈ Matrix.unitaryGroup (Fin (n+1)) ℂ := (EuclideanSpace.basisFun _ _).toMatrix_orthonormalBasis_mem_unitary b
+    have hWij : ∀ i j, W i j = b j i := fun i j => by simp [W, Module.Basis.toMatrix_apply]
+    have hAu : Matrix.toEuclideanLin A u = μ • u := by
+      simp only [u, map_smul, hAv]; rw [smul_comm]
+    have hcol : ∀ k, (A * W) k 0 = μ * u k := by
+      intro k
+      have := congrArg (fun x : EuclideanSpace ℂ (Fin (n+1)) => x k) hAu
+      simp only [Matrix.mul_apply, hWij, hb0]
+      simpa [Matrix.toLin'_apply, Matrix.mulVec, dotProduct] using this
+    have hB : ∀ i : Fin n, (star W * A * W) i.succ 0 = 0 := by
+      intro i
+      rw [Matrix.mul_assoc, Matrix.mul_apply]
+      simp only [hcol, Matrix.star_apply, hWij]
+      have ho := b.orthonormal
+      rw [orthonormal_iff_ite] at ho
+      have h := ho i.succ 0
+      rw [ite_eq_right_iff.2 (fun h' => absurd h' (Fin.succ_ne_zero i)), hb0] at h
+      simp only [PiLp.inner_apply, RCLike.inner_apply] at h
+      rw [show (0 : ℂ) = μ * 0 by simp, ← h, Finset.mul_sum]
+      refine Finset.sum_congr rfl fun k _ => ?_
+      simp only [Complex.star_def]; ring
+    set B := star W * A * W with hBdef
+    obtain ⟨U', hU', T', hT', hB'⟩ := ih (B.submatrix Fin.succ Fin.succ)
+    -- `V = diag(1, U')`
+    let V : Matrix (Fin (n+1)) (Fin (n+1)) ℂ := Matrix.of fun i j =>
+      Fin.cases (Fin.cases 1 (fun _ => 0) j) (fun i' => Fin.cases 0 (fun j' => U' i' j') j) i
+    have hU'1 : star U' * U' = 1 := Matrix.mem_unitaryGroup_iff'.1 hU'
+    have hU'2 : U' * star U' = 1 := Matrix.mem_unitaryGroup_iff.1 hU'
+    have hV : V ∈ Matrix.unitaryGroup (Fin (n+1)) ℂ := by
+      rw [Matrix.mem_unitaryGroup_iff]
+      ext i j
+      refine Fin.cases ?_ (fun i' => ?_) i <;> refine Fin.cases ?_ (fun j' => ?_) j
+      · simp [V, Matrix.mul_apply, Fin.sum_univ_succ]
+      · simp [V, Matrix.mul_apply, Fin.sum_univ_succ, (Fin.succ_ne_zero j').symm]
+      · simp [V, Matrix.mul_apply, Fin.sum_univ_succ]
+      · have := congrFun (congrFun hU'2 i') j'
+        simpa [V, Matrix.mul_apply, Fin.sum_univ_succ, Matrix.one_apply] using this
+    have hW1 : W * star W = 1 := Matrix.mem_unitaryGroup_iff.1 hW
+    have hW2 : star W * W = 1 := Matrix.mem_unitaryGroup_iff'.1 hW
+    have hV1 : V * star V = 1 := Matrix.mem_unitaryGroup_iff.1 hV
+    have hT'' : star U' * B.submatrix Fin.succ Fin.succ * U' = T' := by
+      rw [hB', show star U' * (U' * T' * star U') * U' = (star U' * U') * T' * (star U' * U') by
+        simp only [Matrix.mul_assoc], hU'1, Matrix.one_mul, Matrix.mul_one]
+    refine ⟨W * V, mul_mem hW hV, star V * B * V, ?_, ?_⟩
+    · intro i j hji
+      induction i using Fin.cases with
+      | zero => exact absurd hji (Fin.not_lt_zero _)
+      | succ i' =>
+        induction j using Fin.cases with
+        | zero =>
+          simp only [Matrix.mul_apply, Fin.sum_univ_succ]
+          simp [V, hB]
+        | succ j' =>
+          have hlt : j' < i' := Fin.succ_lt_succ_iff.1 hji
+          rw [← hT' hlt, ← hT'']
+          simp [V, Matrix.mul_apply, Fin.sum_univ_succ, Matrix.submatrix_apply]
+    · calc A = W * B * star W := by
+            rw [hBdef, ← Matrix.mul_assoc, ← Matrix.mul_assoc, hW1, Matrix.one_mul,
+              Matrix.mul_assoc, hW1, Matrix.mul_one]
+        _ = W * V * (star V * B * V) * star (W * V) := by
+            rw [star_mul]
+            simp only [Matrix.mul_assoc]
+            rw [← Matrix.mul_assoc V (star V), hV1, Matrix.one_mul,
+              ← Matrix.mul_assoc V (star V), hV1, Matrix.one_mul]
 
 /-- Schur's theorem, real form: every real square matrix is orthogonally similar to a
 quasi-upper-triangular matrix, `A = Q T Qᵀ` (`IsQuasiUpperTriangular`).
