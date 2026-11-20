@@ -68,7 +68,7 @@ theorem linearEquivFun_get {n : ℕ} (x : ℝ^[n]) (j : Fin n) :
 
 /-- `matrixEquiv` of a tensor built by `ofFn` on `Fin m × Fin m` reads the function.
 Proof: routine (`Tensor.Lemmas.getElem_ofFn`). -/
-theorem matrixEquiv_ofFn [Inhabited ℝ] {m : ℕ} (f : Fin m × Fin m → ℝ) (i j : Fin m) :
+theorem matrixEquiv_ofFn {m : ℕ} (f : Fin m × Fin m → ℝ) (i j : Fin m) :
     Tensor.matrixEquiv (K := ℝ) (Tensor.ofFn f) i j = f (i, j) :=
   Tensor.Lemmas.getElem_ofFn f (i, j)
 

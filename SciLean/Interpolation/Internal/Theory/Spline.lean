@@ -133,7 +133,7 @@ theorem hasDerivAt_momentCubic' (hab : a < b) (t : ℝ) :
     ((1 / (b - a)) • (yb - ya))
   refine key.congr_deriv ?_
   unfold momentCubic''
-  match_scalars <;> (try simp only [Nat.reduceSub]) <;> field_simp <;> ring
+  match_scalars <;> (simp only [Nat.reduceSub]) <;> field_simp <;> ring
 
 /-- The third derivative: `momentCubic''` is linear, with slope `(Mb − Ma)/h`.
 Proof: routine. -/

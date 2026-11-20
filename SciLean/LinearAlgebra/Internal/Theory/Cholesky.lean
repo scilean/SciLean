@@ -68,7 +68,7 @@ theorem mul_transpose_apply_of_lower {L : Matrix (Fin n) (Fin n) ℝ} (hL : L.Is
     refine (Finset.sum_subset (Finset.subset_univ _) fun k _ hk => ?_).symm
     have hjk : j < k := by simpa using hk
     rw [hL hjk, mul_zero]
-  rw [h, ← Finset.Iio_insert, Finset.sum_insert (by simp), add_comm]
+  rw [h, ← Finset.insert_Iio, Finset.sum_insert (by simp), add_comm]
 
 /-- A lower triangular `L` with a positive diagonal gives a positive definite `L * Lᵀ`.
 Proof: routine (`Matrix.PosDef.mul_conjTranspose_self`; `ᴴ = ᵀ` over `ℝ`; `vecMul` by `L` is
@@ -187,7 +187,7 @@ theorem sum_mul_row_of_zero {L : Matrix (Fin n) (Fin n) ℝ} {s : Fin n}
     refine (Finset.sum_subset (Finset.subset_univ _) fun k _ hk => ?_).symm
     have hsk : s < k := by simpa using hk
     rw [hs k hsk, mul_zero]
-  rw [h, ← Finset.Iio_insert, Finset.sum_insert (by simp), add_comm]
+  rw [h, ← Finset.insert_Iio, Finset.sum_insert (by simp), add_comm]
 
 /-- The finished rows reproduce `A`: if the first `m` rows of `L` satisfy the recurrence for a
 symmetric `A`, then `∑ k, L r k * L s k = A r s` for all rows `r, s < m`.

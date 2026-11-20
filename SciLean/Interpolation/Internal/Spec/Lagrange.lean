@@ -185,7 +185,7 @@ theorem Interp1D.eval_lagrange (xs : ℝ^[n]) (ys : (ℝ^[J])^[n])
       simpa [Nodes, Tensor.Lemmas.getElem_eq_get] using this.symm
     · replace hnode : ∀ i : Fin n, xs.get i ≠ x := fun i hi => hnode ⟨i, hi⟩
       rw [evalWith_not_node xs ys _ x hnode j,
-        Lagrange.eval_interpolate_not_at_node' _ hinj hn']
+        Lagrange.eval_interpolate_not_at_node' _ hinj]
       · simp only [baryWeights_eq_nodalWeight, div_eq_mul_inv, Nodes, Tensor.Lemmas.getElem_eq_get]
       · intro i _ h
         exact hnode i (by simpa [Nodes, Tensor.Lemmas.getElem_eq_get] using h.symm)

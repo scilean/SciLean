@@ -86,7 +86,7 @@ theorem abs_ruleApply_sub_integral_le_of_within {n d : ℕ} {x w : Fin n → ℝ
   have hM0 : 0 ≤ M := (abs_nonneg _).trans (hM a ⟨le_rfl, hab⟩)
   have hR : ∀ y ∈ Icc a b, |g y - P.eval y| ≤ K := by
     intro y hy
-    have := taylor_mean_remainder_bound hab hg hy (C := M) (fun z hz => by
+    have := taylor_mean_remainder_bound hg hy (C := M) (fun z hz => by
       rw [Real.norm_eq_abs]; exact hM z hz)
     rw [Real.norm_eq_abs, ← eval_taylorPoly] at this
     refine this.trans ?_

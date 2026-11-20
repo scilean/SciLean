@@ -115,9 +115,9 @@ theorem Compact.first4_rhs_applyAt (f : ℝ → ℝ) (x h : ℝ) (hh : h ≠ 0) 
   show Impl.FinDiff.Stencil.applyAt _ f x h = _
   rw [Stencil.applyAt_eq]
   simp [Fin.sum_univ_two]
-  try field_simp
-  try simp only [← sub_eq_add_neg]
-  try ring
+  field_simp
+  simp only [← sub_eq_add_neg]
+  ring
 
 /-- The closed form of the right side of `first6`.
 Proof: routine. -/
@@ -128,9 +128,9 @@ theorem Compact.first6_rhs_applyAt (f : ℝ → ℝ) (x h : ℝ) (hh : h ≠ 0) 
   show Impl.FinDiff.Stencil.applyAt _ f x h = _
   rw [Stencil.applyAt_eq]
   simp [Fin.sum_univ_four]
-  try field_simp
-  try simp only [← sub_eq_add_neg]
-  try ring
+  field_simp
+  simp only [← sub_eq_add_neg]
+  ring
 
 /-- The closed form of the right side of `second4`.
 Proof: routine. -/
@@ -140,9 +140,9 @@ theorem Compact.second4_rhs_applyAt (f : ℝ → ℝ) (x h : ℝ) (hh : h ≠ 0)
   show Impl.FinDiff.Stencil.applyAt _ f x h = _
   rw [Stencil.applyAt_eq]
   simp [Fin.sum_univ_three]
-  try field_simp
-  try simp only [← sub_eq_add_neg]
-  try ring
+  field_simp
+  simp only [← sub_eq_add_neg]
+  ring
 
 /-- The closed form of the right side of `Closure.first3`.
 Proof: routine. -/
@@ -161,8 +161,8 @@ theorem Compact.Closure.second3_rhs_applyAt (f : ℝ → ℝ) (x h : ℝ) (hh : 
   show Impl.FinDiff.Stencil.applyAt _ f x h = _
   rw [Stencil.applyAt_eq]
   simp [Fin.sum_univ_four]
-  try field_simp
-  try simp only [← sub_eq_add_neg]
+  field_simp
+  simp only [← sub_eq_add_neg]
 
 /-! ### Exactness on polynomials -/
 

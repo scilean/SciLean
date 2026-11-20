@@ -38,7 +38,7 @@ theorem aeval_mem_krylov (A : E →ₗ[ℝ] E) (b : E) {q : ℝ[X]} {k : ℕ} (h
     aeval A q b ∈ krylov (⇑A) b k := by
   rw [aeval_eq_sum_range, LinearMap.sum_apply]
   refine Submodule.sum_mem _ fun i hi => ?_
-  rw [LinearMap.smul_apply, Module.End.pow_apply]
+  rw [LinearMap.smul_apply, pow_apply_eq_iterate]
   exact Submodule.smul_mem _ _
     (mem_krylov_iterate (lt_of_lt_of_le (Finset.mem_range.mp hi) (Nat.succ_le_of_lt hq)))
 
@@ -60,7 +60,7 @@ theorem repr_aeval_eigenvectorBasis (hA : A.IsSymmetric) (p : ℝ[X]) (v : E)
     simp [hp, hq, add_mul]
   | monomial n a ih =>
     have e : (C a * X ^ (n + 1) : ℝ[X]) = C a * X ^ n * X := by ring
-    rw [e, aeval_mul, aeval_X, Module.End.mul_apply, ih,
+    rw [e, aeval_mul, aeval_X, mul_apply_eq_comp, ih,
       hA.eigenvectorBasis_apply_self_apply]
     simp only [eval_mul, eval_X, eval_C, eval_pow, RCLike.ofReal_real_eq_id, id]
     ring
@@ -179,7 +179,7 @@ theorem cgT_error_le [FiniteDimensional ℝ E] {A : E →ₗ[ℝ] E} (hA : A.IsS
     have hr0 : b - A x₀ = -(A (x₀ - xs)) := by rw [map_sub, hxs]; abel
     rw [hy, hr0, map_neg, neg_neg]
     conv_rhs => rw [← divX_mul_X_add p, hcoeff]
-    rw [aeval_add, aeval_mul, aeval_X, aeval_C, LinearMap.add_apply, Module.End.mul_apply,
+    rw [aeval_add, aeval_mul, aeval_X, aeval_C, LinearMap.add_apply, mul_apply_eq_comp,
       Module.algebraMap_end_apply, one_smul]
     abel
   calc energyNorm A ((cgT (⇑A) id b x₀ rtol atol maxIt).1 - xs)

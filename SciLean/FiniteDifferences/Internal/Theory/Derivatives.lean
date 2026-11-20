@@ -172,7 +172,7 @@ theorem central_quotient_expansion (f : ℝ → ℝ) (hf : ContDiff ℝ 5 f) (x 
     simp only [iteratedDeriv_zero]
     field_simp
     norm_num [Nat.factorial]
-    all_goals ring
+    ring
   rw [hq, abs_div, abs_of_pos (by positivity : (0 : ℝ) < 2 * h), div_le_iff₀ (by positivity)]
   calc |taylorRemainder f x h 5 - taylorRemainder f x (-h) 5|
       ≤ |taylorRemainder f x h 5| + |taylorRemainder f x (-h) 5| := abs_sub _ _

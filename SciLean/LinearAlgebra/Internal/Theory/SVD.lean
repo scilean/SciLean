@@ -82,7 +82,7 @@ theorem transpose_mul_self_of_orthonormal {U : Matrix (Fin m) (Fin n) ℝ} {τ :
     · rw [← hi]; split_ifs with h <;> simp [h]
     · rcases (hτ j).eq_or_lt with hj | hj
       · rw [← hj]; split_ifs with h <;> simp [h, ← hj]
-      · rw [hU i j hi hj, one_apply]
+      · rw [hU i j hi hj, Matrix.one_apply]
         split_ifs with h
         · subst h; ring
         · simp

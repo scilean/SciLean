@@ -365,7 +365,7 @@ theorem splineMoments_notAKnot_eq (xs : ℝ^[n]) (ys : (ℝ^[J])^[n]) (hx : Stri
       rw [hM3, valN_ofFn _ hj]
     rw [hM 0 (by omega), hM 1 (by omega), hM 2 (by omega)]
     simp only [divDiff, Nat.sub_self, zero_add, Nat.reduceAdd, one_div]
-    match_scalars <;> (try field_simp) <;> ring
+    match_scalars <;> (field_simp) <;> ring
   have h4 : 4 ≤ n := by omega
   obtain ⟨z, hz⟩ := Option.isSome_iff_exists.mp
     (solve_isSome_of_dominant (Y := ℝ^[J]) (notAKnotLower xs) (notAKnotDiag xs)
@@ -438,7 +438,7 @@ theorem splineMoments_notAKnot_eq (xs : ℝ^[n]) (ys : (ℝ^[J])^[n]) (hx : Stri
       hMmid 2 (by omega) (by omega) (by omega), e0, e3]
     simp only [divDiff, one_div, e2, zero_add] at r
     linear_combination (norm := skip) (1 / spacing xs 1) • r
-    match_scalars <;> (try field_simp) <;> ring
+    match_scalars <;> (field_simp) <;> ring
   by_cases hb : i + 2 = n
   · have r := hk (n - 3) (by omega)
     simp only [show 0 < n - 3 by omega, show n - 3 + 1 = n - 2 by omega, show ¬n - 3 = 0 by omega,
@@ -454,7 +454,7 @@ theorem splineMoments_notAKnot_eq (xs : ℝ^[n]) (ys : (ℝ^[J])^[n]) (hx : Stri
       show n - 4 = i - 1 - 1 by omega] at r ⊢
     simp only [divDiff, one_div, e1] at r ⊢
     linear_combination (norm := skip) (1 / spacing xs (i - 1)) • r
-    match_scalars <;> (try field_simp) <;> ring
+    match_scalars <;> (field_simp) <;> ring
   · have r := hk (i - 1) (by omega)
     have c3 : ¬i - 1 = 0 := by omega
     have c5 : ¬i = n - 2 := by omega

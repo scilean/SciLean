@@ -725,7 +725,7 @@ theorem Stencil.backward1_applyAt (f : ℝ → ℝ) (x h : ℝ) (hh : h ≠ 0) :
   rw [Stencil.applyAt_uniform_of_moments _ 1 hoff ![-1, 1]]
   · simp only [Fin.sum_univ_succ, Fin.sum_univ_zero]
     simp
-    try simp only [← sub_eq_add_neg]
+    simp only [← sub_eq_add_neg]
     field_simp
     ring
   · intro q
@@ -762,7 +762,7 @@ theorem Stencil.backward2_applyAt (f : ℝ → ℝ) (x h : ℝ) (hh : h ≠ 0) :
   rw [Stencil.applyAt_uniform_of_moments _ 1 hoff ![1/2, -2, 3/2]]
   · simp only [Fin.sum_univ_succ, Fin.sum_univ_zero]
     simp
-    try simp only [← sub_eq_add_neg]
+    simp only [← sub_eq_add_neg]
     field_simp
     ring
   · intro q
@@ -781,7 +781,7 @@ theorem Stencil.central2_applyAt (f : ℝ → ℝ) (x h : ℝ) (hh : h ≠ 0) :
   rw [Stencil.applyAt_uniform_of_moments _ 1 hoff ![-1/2, 1/2]]
   · simp only [Fin.sum_univ_succ, Fin.sum_univ_zero]
     simp
-    try simp only [← sub_eq_add_neg]
+    simp only [← sub_eq_add_neg]
     field_simp
     ring
   · intro q
@@ -800,7 +800,7 @@ theorem Stencil.central4_applyAt (f : ℝ → ℝ) (x h : ℝ) (hh : h ≠ 0) :
   rw [Stencil.applyAt_uniform_of_moments _ 1 hoff ![1/12, -2/3, 2/3, -1/12]]
   · simp only [Fin.sum_univ_succ, Fin.sum_univ_zero]
     simp
-    try simp only [← sub_eq_add_neg]
+    simp only [← sub_eq_add_neg]
     field_simp
     ring
   · intro q
@@ -819,7 +819,7 @@ theorem Stencil.secondCentral2_applyAt (f : ℝ → ℝ) (x h : ℝ) (hh : h ≠
   rw [Stencil.applyAt_uniform_of_moments _ 2 hoff ![1, -2, 1]]
   · simp only [Fin.sum_univ_succ, Fin.sum_univ_zero]
     simp
-    try simp only [← sub_eq_add_neg]
+    simp only [← sub_eq_add_neg]
     field_simp
     ring
   · intro q
@@ -839,7 +839,7 @@ theorem Stencil.secondCentral4_applyAt (f : ℝ → ℝ) (x h : ℝ) (hh : h ≠
   rw [Stencil.applyAt_uniform_of_moments _ 2 hoff ![-1/12, 4/3, -5/2, 4/3, -1/12]]
   · simp only [Fin.sum_univ_succ, Fin.sum_univ_zero]
     simp
-    try simp only [← sub_eq_add_neg]
+    simp only [← sub_eq_add_neg]
     field_simp
     ring
   · intro q

@@ -166,7 +166,7 @@ theorem read_split {n : ℕ} (bc : Boundary ℝ) (h : ℝ) (u : ℝ^[n]) (idx : 
     by_cases hr : 0 ≤ idx ∧ idx < n
     · simp only [hr, and_self, ↓reduceIte, getIn_zero, add_zero]
     · simp only [hr, ↓reduceIte]
-      cases bc <;> simp only [Boundary.homogeneous, getIn_zero, add_zero] <;> (try split_ifs) <;> ring
+      cases bc <;> simp only [Boundary.homogeneous, getIn_zero, add_zero] <;> (split_ifs) <;> ring
 
 /-- The window sum is `∑ₜ W[r w + t] u_{a + t}`.
 Proof: routine (`forAllIn'_add_sum`). -/

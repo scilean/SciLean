@@ -316,7 +316,7 @@ theorem quadrature_conditions (method : Method ℝ)
     show ∑ i : Fin 2, _ = _
     have hk' : k ≤ 2 := hkp
     interval_cases k <;> simp [Fin.sum_univ_succ]
-    all_goals norm_num
+    norm_num
   · refine (quad_sum_congr _ _ _ _ ralston_b ralston_c (k - 1)).trans ?_
     show ∑ i : Fin 2, _ = _
     have hk' : k ≤ 2 := hkp
@@ -325,7 +325,7 @@ theorem quadrature_conditions (method : Method ℝ)
     show ∑ i : Fin 2, _ = _
     have hk' : k ≤ 2 := hkp
     interval_cases k <;> simp [Fin.sum_univ_succ]
-    all_goals norm_num
+    norm_num
   · refine (quad_sum_congr _ _ _ _ rk4_b rk4_c (k - 1)).trans ?_
     show ∑ i : Fin 4, _ = _
     have hk' : k ≤ 4 := hkp

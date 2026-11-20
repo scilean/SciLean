@@ -78,7 +78,7 @@ theorem coeff_momentPrimitive {r : ℕ} (y : Fin r → ℝ) (q : Fin r) :
   rw [momentPrimitive, finsetSum_coeff, Finset.sum_eq_single q]
   · simp
   · intro b _ hb
-    rw [coeff_monomial, ite_eq_right_iff]
+    rw [coeff_monomial, Finsupp.single_apply, ite_eq_right_iff]
     intro h
     exact absurd (Fin.ext (by omega)) hb
   · simp

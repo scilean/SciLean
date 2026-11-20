@@ -363,13 +363,13 @@ theorem lanczosT_eq_arnoldiT (A : E →ₗ[ℝ] E) (hA : A.IsSymmetric) (b : E) 
   · by_cases hb : b = 0
     · subst hb
       simp only [lanczosT, arnoldiT, norm_zero, ↓reduceIte]
-      all_goals (intro j; rfl)
+      first | done | (intro j; rfl)
     · have hn : ‖b‖ ≠ 0 := norm_ne_zero_iff.mpr hb
       have hl := lanczosLoopT_eq A hA k k 0
         (Function.update (fun _ => (0 : E)) 0 ((1 / ‖b‖) • b)) (fun _ _ => 0)
         (arnoldiInv_init (A : E → E) hb)
       simp only [lanczosT, arnoldiT, hn, ↓reduceIte]
       rw [hl]
-      all_goals (intro j; rfl)
+      first | done | (intro j; rfl)
 
 end SciLean.Theory.LinearAlgebra.Krylov
