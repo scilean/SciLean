@@ -150,6 +150,169 @@ theorem schur_theorem {n : ℕ} (A : Matrix (Fin n) (Fin n) ℂ) :
             rw [← Matrix.mul_assoc V (star V), hV1, Matrix.one_mul,
               ← Matrix.mul_assoc V (star V), hV1, Matrix.one_mul]
 
+/-! ### The real Schur form: deflation and the block step -/
+
+/-- The entries of `Wᴴ A W`, `W` the matrix of an orthonormal basis, are inner products. -/
+private theorem entry_eq_inner {𝕜 : Type*} [RCLike 𝕜] {ι : Type*} [Fintype ι] [DecidableEq ι]
+    (b : OrthonormalBasis ι 𝕜 (EuclideanSpace 𝕜 ι)) (A : Matrix ι ι 𝕜) (i j : ι) :
+    (star ((EuclideanSpace.basisFun ι 𝕜).toBasis.toMatrix b) * A *
+        (EuclideanSpace.basisFun ι 𝕜).toBasis.toMatrix b) i j =
+      inner 𝕜 (b i) (Matrix.toEuclideanLin A (b j)) := by
+  rw [Matrix.mul_assoc]
+  simp only [Matrix.mul_apply, Matrix.star_apply, Module.Basis.toMatrix_apply, PiLp.inner_apply,
+    RCLike.inner_apply]
+  simp [Matrix.toLin'_apply, Matrix.mulVec, dotProduct, mul_comm]
+
+/-- Deflation: an orthonormal family `q` spanning an `A`-invariant subspace extends to an
+orthogonal `W` with `Wᵀ A W` zero below the first `k` rows in its first `k` columns. -/
+private theorem deflate {k m : ℕ} (A : Matrix (Fin (k + m)) (Fin (k + m)) ℝ)
+    (q : Fin k → EuclideanSpace ℝ (Fin (k + m))) (hq : Orthonormal ℝ q)
+    (hinv : ∀ j, Matrix.toEuclideanLin A (q j) ∈ Submodule.span ℝ (Set.range q)) :
+    ∃ W ∈ Matrix.orthogonalGroup (Fin (k + m)) ℝ,
+      ∀ i j, (star W * A * W) (Fin.natAdd k i) (Fin.castAdd m j) = 0 := by
+  classical
+  let v : Fin (k + m) → EuclideanSpace ℝ (Fin (k + m)) := Fin.addCases q (fun _ => 0)
+  have hv : Orthonormal ℝ ((Set.range (Fin.castAdd m)).domRestrict v) := by
+    rw [orthonormal_iff_ite]
+    rintro ⟨_, j, rfl⟩ ⟨_, j', rfl⟩
+    have := (orthonormal_iff_ite.1 hq) j j'
+    simpa [v, Set.domRestrict, Subtype.ext_iff, Fin.castAdd_inj] using this
+  obtain ⟨b, hb⟩ := hv.exists_orthonormalBasis_extension_of_card_eq (by simp)
+  have hbq : ∀ j, b (Fin.castAdd m j) = q j := fun j => by
+    simpa [v] using hb (Fin.castAdd m j) ⟨j, rfl⟩
+  refine ⟨_, (EuclideanSpace.basisFun _ ℝ).toMatrix_orthonormalBasis_mem_unitary b, ?_⟩
+  intro i j
+  rw [entry_eq_inner, hbq]
+  obtain ⟨c, hc⟩ := (Submodule.mem_span_range_iff_exists_fun ℝ).1 (hinv j)
+  rw [← hc, inner_sum]
+  refine Finset.sum_eq_zero fun l _ => ?_
+  rw [inner_smul_right, ← hbq, orthonormal_iff_ite.1 b.orthonormal,
+    ite_eq_right_iff.2 fun h => absurd (congrArg Fin.val h) (by simp; omega), mul_zero]
+
+private theorem castAdd_ne_natAdd {k m : ℕ} (a : Fin k) (b : Fin m) :
+    Fin.castAdd m a ≠ Fin.natAdd k b := fun h => by
+  have := congrArg Fin.val h; simp at this; omega
+
+private theorem natAdd_ne_castAdd {k m : ℕ} (a : Fin m) (b : Fin k) :
+    Fin.natAdd k a ≠ Fin.castAdd m b := fun h => castAdd_ne_natAdd b a h.symm
+
+/-- `diag(I_k, U')`. -/
+private def blockDiag {k m : ℕ} (U' : Matrix (Fin m) (Fin m) ℝ) : Matrix (Fin (k + m)) (Fin (k + m)) ℝ :=
+  Matrix.of fun i j =>
+    Fin.addCases (fun a => Fin.addCases (fun b => if a = b then 1 else 0) (fun _ => 0) j)
+      (fun a => Fin.addCases (fun _ => 0) (fun b => U' a b) j) i
+
+@[simp] private theorem blockDiag_ll {k m : ℕ} (U' : Matrix (Fin m) (Fin m) ℝ) (a b : Fin k) :
+    blockDiag (k := k) U' (Fin.castAdd m a) (Fin.castAdd m b) = if a = b then 1 else 0 := by
+  simp [blockDiag]
+@[simp] private theorem blockDiag_lr {k m : ℕ} (U' : Matrix (Fin m) (Fin m) ℝ) (a : Fin k) (b : Fin m) :
+    blockDiag (k := k) U' (Fin.castAdd m a) (Fin.natAdd k b) = 0 := by
+  simp [blockDiag]
+@[simp] private theorem blockDiag_rl {k m : ℕ} (U' : Matrix (Fin m) (Fin m) ℝ) (a : Fin m) (b : Fin k) :
+    blockDiag (k := k) U' (Fin.natAdd k a) (Fin.castAdd m b) = 0 := by
+  simp [blockDiag]
+@[simp] private theorem blockDiag_rr {k m : ℕ} (U' : Matrix (Fin m) (Fin m) ℝ) (a b : Fin m) :
+    blockDiag (k := k) U' (Fin.natAdd k a) (Fin.natAdd k b) = U' a b := by
+  simp [blockDiag]
+
+private theorem blockDiag_mem {k m : ℕ} (U' : Matrix (Fin m) (Fin m) ℝ)
+    (hU' : U' ∈ Matrix.orthogonalGroup (Fin m) ℝ) :
+    blockDiag (k := k) U' ∈ Matrix.orthogonalGroup (Fin (k + m)) ℝ := by
+  have h := congrFun₂ (Matrix.mem_unitaryGroup_iff.1 hU')
+  rw [Matrix.mem_unitaryGroup_iff]
+  ext i j
+  refine Fin.addCases (fun a => ?_) (fun a => ?_) i <;>
+    refine Fin.addCases (fun b => ?_) (fun b => ?_) j
+  · simp [Matrix.mul_apply, Fin.sum_univ_add, Matrix.one_apply, Fin.castAdd_inj]
+  · simp [Matrix.mul_apply, Fin.sum_univ_add, castAdd_ne_natAdd]
+  · simp [Matrix.mul_apply, Fin.sum_univ_add, natAdd_ne_castAdd]
+  · simpa [Matrix.mul_apply, Fin.sum_univ_add, Matrix.one_apply, Fin.natAdd_inj] using h a b
+
+private theorem blockDiag_conj_rl {k m : ℕ} (U' : Matrix (Fin m) (Fin m) ℝ)
+    (B : Matrix (Fin (k + m)) (Fin (k + m)) ℝ)
+    (hB : ∀ i j, B (Fin.natAdd k i) (Fin.castAdd m j) = 0) (i : Fin m) (j : Fin k) :
+    (star (blockDiag (k := k) U') * B * blockDiag (k := k) U') (Fin.natAdd k i) (Fin.castAdd m j) = 0 := by
+  simp [Matrix.mul_apply, Fin.sum_univ_add, hB]
+
+private theorem blockDiag_conj_rr {k m : ℕ} (U' : Matrix (Fin m) (Fin m) ℝ)
+    (B : Matrix (Fin (k + m)) (Fin (k + m)) ℝ) (i j : Fin m) :
+    (star (blockDiag (k := k) U') * B * blockDiag (k := k) U') (Fin.natAdd k i) (Fin.natAdd k j) =
+      (star U' * B.submatrix (Fin.natAdd k) (Fin.natAdd k) * U') i j := by
+  simp [Matrix.mul_apply, Fin.sum_univ_add]
+
+/-- A matrix with a leading diagonal block of size `k ≤ 2`, zeros below it, and a
+quasi-upper-triangular trailing block is quasi-upper-triangular. -/
+private theorem quasi_of_blocks {k m : ℕ} (hk : k ≤ 2) (T : Matrix (Fin (k + m)) (Fin (k + m)) ℝ)
+    (T' : Matrix (Fin m) (Fin m) ℝ) (h1 : ∀ i j, T (Fin.natAdd k i) (Fin.castAdd m j) = 0)
+    (h2 : ∀ i j, T (Fin.natAdd k i) (Fin.natAdd k j) = T' i j)
+    (hT' : IsQuasiUpperTriangular T') : IsQuasiUpperTriangular T := by
+  -- every index is `castAdd` of one below `k` or `natAdd` of one above
+  have hc : ∀ x : Fin (k + m), (hx : (x : ℕ) < k) → x = Fin.castAdd m ⟨x, hx⟩ :=
+    fun x _ => Fin.ext rfl
+  have hn : ∀ x : Fin (k + m), (hx : k ≤ (x : ℕ)) → x = Fin.natAdd k ⟨x - k, by omega⟩ :=
+    fun x hx => Fin.ext (by simp; omega)
+  refine ⟨fun i j hij => ?_, fun i j l hj hl => ?_⟩
+  · have hi : k ≤ (i : ℕ) := by
+      by_contra h
+      omega
+    rw [hn i hi]
+    by_cases hjk : (j : ℕ) < k
+    · rw [hc j hjk]; exact h1 _ _
+    · rw [hn j (by omega), h2]
+      exact hT'.1 _ _ (by simp; omega)
+  · by_cases hik : k ≤ (i : ℕ)
+    · obtain ⟨i', rfl⟩ : ∃ i', i = Fin.natAdd k i' := ⟨_, hn i hik⟩
+      obtain ⟨j', rfl⟩ : ∃ j', j = Fin.natAdd k j' := ⟨_, hn j (by simp at hj ⊢; omega)⟩
+      obtain ⟨l', rfl⟩ : ∃ l', l = Fin.natAdd k l' := ⟨_, hn l (by simp at hl ⊢; omega)⟩
+      rw [h2, h2]
+      exact hT'.2 _ _ _ (by simp at hj; omega) (by simp at hl; omega)
+    · by_cases hjk : k ≤ (j : ℕ)
+      · left
+        obtain ⟨j', rfl⟩ : ∃ j', j = Fin.natAdd k j' := ⟨_, hn j hjk⟩
+        obtain ⟨i', rfl⟩ : ∃ i', i = Fin.castAdd m i' := ⟨_, hc i (by omega)⟩
+        exact h1 _ _
+      · right
+        obtain ⟨l', rfl⟩ : ∃ l', l = Fin.natAdd k l' := ⟨_, hn l (by omega)⟩
+        obtain ⟨j', rfl⟩ : ∃ j', j = Fin.castAdd m j' := ⟨_, hc j (by omega)⟩
+        exact h1 _ _
+
+private theorem transpose_eq_star {ι : Type*} (M : Matrix ι ι ℝ) : M.transpose = star M := by
+  rw [Matrix.star_eq_conjTranspose, Matrix.conjTranspose_eq_transpose_of_trivial]
+
+/-- One step of the real Schur induction: deflate by an invariant orthonormal family of size
+`k ≤ 2`, then use the theorem for the trailing block. -/
+private theorem step {k m : ℕ} (hk : k ≤ 2) (A : Matrix (Fin (k + m)) (Fin (k + m)) ℝ)
+    (q : Fin k → EuclideanSpace ℝ (Fin (k + m))) (hq : Orthonormal ℝ q)
+    (hinv : ∀ j, Matrix.toEuclideanLin A (q j) ∈ Submodule.span ℝ (Set.range q))
+    (ih : ∀ A' : Matrix (Fin m) (Fin m) ℝ, ∃ Q ∈ Matrix.orthogonalGroup (Fin m) ℝ,
+      ∃ T : Matrix (Fin m) (Fin m) ℝ, IsQuasiUpperTriangular T ∧ A' = Q * T * Matrix.transpose Q) :
+    ∃ Q ∈ Matrix.orthogonalGroup (Fin (k + m)) ℝ, ∃ T : Matrix (Fin (k + m)) (Fin (k + m)) ℝ,
+      IsQuasiUpperTriangular T ∧ A = Q * T * Matrix.transpose Q := by
+  obtain ⟨W, hW, hB⟩ := deflate A q hq hinv
+  set B := star W * A * W with hBdef
+  obtain ⟨U', hU', T', hT', hB'⟩ := ih (B.submatrix (Fin.natAdd k) (Fin.natAdd k))
+  rw [transpose_eq_star] at hB'
+  have hV := blockDiag_mem (k := k) U' hU'
+  set V := blockDiag (k := k) U'
+  have hU'1 : star U' * U' = 1 := Matrix.mem_unitaryGroup_iff'.1 hU'
+  have hT'' : star U' * B.submatrix (Fin.natAdd k) (Fin.natAdd k) * U' = T' := by
+    rw [hB', show star U' * (U' * T' * star U') * U' = (star U' * U') * T' * (star U' * U') by
+      simp only [Matrix.mul_assoc], hU'1, Matrix.one_mul, Matrix.mul_one]
+  have hW1 : W * star W = 1 := Matrix.mem_unitaryGroup_iff.1 hW
+  have hV1 : V * star V = 1 := Matrix.mem_unitaryGroup_iff.1 hV
+  refine ⟨W * V, mul_mem hW hV, star V * B * V,
+    quasi_of_blocks hk _ T' (blockDiag_conj_rl U' B hB)
+      (fun i j => by rw [blockDiag_conj_rr, hT'']) hT', ?_⟩
+  rw [transpose_eq_star]
+  calc A = W * B * star W := by
+        rw [hBdef, ← Matrix.mul_assoc, ← Matrix.mul_assoc, hW1, Matrix.one_mul,
+          Matrix.mul_assoc, hW1, Matrix.mul_one]
+    _ = W * V * (star V * B * V) * star (W * V) := by
+        rw [star_mul]
+        simp only [Matrix.mul_assoc]
+        rw [← Matrix.mul_assoc V (star V), hV1, Matrix.one_mul,
+          ← Matrix.mul_assoc V (star V), hV1, Matrix.one_mul]
+
 /-- Schur's theorem, real form: every real square matrix is orthogonally similar to a
 quasi-upper-triangular matrix, `A = Q T Qᵀ` (`IsQuasiUpperTriangular`).
 Proof: hard (induction on `n` as `schur_theorem`, splitting off a real invariant subspace of
@@ -158,8 +321,117 @@ eigenvector `u + i v`, the span of `u` and `v`), so that the diagonal blocks are
 `2 × 2`; it does not follow from `schur_theorem` directly, since `U` is complex). -/
 theorem schur_theorem_real {n : ℕ} (A : Matrix (Fin n) (Fin n) ℝ) :
     ∃ Q ∈ Matrix.orthogonalGroup (Fin n) ℝ, ∃ T : Matrix (Fin n) (Fin n) ℝ,
-      IsQuasiUpperTriangular T ∧ A = Q * T * Matrix.transpose Q :=
-  sorry
+      IsQuasiUpperTriangular T ∧ A = Q * T * Matrix.transpose Q := by
+  induction n using Nat.strong_induction_on with
+  | _ n ih =>
+  rcases Nat.eq_zero_or_pos n with rfl | hn
+  · exact ⟨1, one_mem _, A, ⟨fun i => i.elim0, fun i => i.elim0⟩, by simp⟩
+  -- a complex eigenpair `μ`, `z = x + i y` of `A`
+  have : Nontrivial (EuclideanSpace ℂ (Fin n)) :=
+    Module.nontrivial_of_finrank_pos (R := ℂ) (by simp; omega)
+  obtain ⟨μ, hμ⟩ := Module.End.exists_eigenvalue
+    (Matrix.toEuclideanLin (A.map (algebraMap ℝ ℂ)))
+  obtain ⟨z, hz⟩ := hμ.exists_hasEigenvector
+  have hz0 := hz.2
+  have hAz := hz.apply_eq_smul
+  have hcomp : ∀ k, ∑ l, (A k l : ℂ) * z l = μ * z k := fun k => by
+    have := congrArg (fun v : EuclideanSpace ℂ (Fin n) => v k) hAz
+    simpa [Matrix.toLin'_apply, Matrix.mulVec, dotProduct] using this
+  set x : Fin n → ℝ := fun k => (z k).re with hxdef
+  set y : Fin n → ℝ := fun k => (z k).im with hydef
+  have hx : ∀ k, ∑ l, A k l * x l = μ.re * x k - μ.im * y k := fun k => by
+    have := congrArg Complex.re (hcomp k)
+    simpa [Complex.re_sum, Complex.mul_re] using this
+  have hy : ∀ k, ∑ l, A k l * y l = μ.re * y k + μ.im * x k := fun k => by
+    have := congrArg Complex.im (hcomp k)
+    simpa [Complex.im_sum, Complex.mul_im, add_comm] using this
+  have hxy : x ≠ 0 ∨ y ≠ 0 := by
+    by_contra h
+    push Not at h
+    apply hz0
+    ext k
+    apply Complex.ext
+    · simpa using congrFun h.1 k
+    · simpa using congrFun h.2 k
+  let X : EuclideanSpace ℝ (Fin n) := WithLp.toLp 2 x
+  let Y : EuclideanSpace ℝ (Fin n) := WithLp.toLp 2 y
+  have hAX : Matrix.toEuclideanLin A X = μ.re • X - μ.im • Y := by
+    ext k; simpa [X, Y, Matrix.toLin'_apply, Matrix.mulVec, dotProduct] using hx k
+  have hAY : Matrix.toEuclideanLin A Y = μ.re • Y + μ.im • X := by
+    ext k; simpa [X, Y, Matrix.toLin'_apply, Matrix.mulVec, dotProduct] using hy k
+  by_cases hβ : μ.im = 0
+  · -- a real eigenvector: a `1 × 1` block
+    obtain ⟨w, hw0, hAw⟩ : ∃ w : EuclideanSpace ℝ (Fin n), w ≠ 0 ∧
+        Matrix.toEuclideanLin A w = μ.re • w := by
+      rcases hxy with h | h
+      · refine ⟨X, fun h' => h ?_, by rw [hAX, hβ]; simp⟩
+        funext k; simpa [X] using congrArg (fun v : EuclideanSpace ℝ (Fin n) => v k) h'
+      · refine ⟨Y, fun h' => h ?_, by rw [hAY, hβ]; simp⟩
+        funext k; simpa [Y] using congrArg (fun v : EuclideanSpace ℝ (Fin n) => v k) h'
+    set q0 : EuclideanSpace ℝ (Fin n) := (‖w‖⁻¹ : ℝ) • w
+    have hq0 : ‖q0‖ = 1 := by simp [q0, norm_smul, hw0]
+    have hAq0 : Matrix.toEuclideanLin A q0 = μ.re • q0 := by
+      simp only [q0, map_smul, hAw]; rw [smul_comm]
+    obtain ⟨m, rfl⟩ : ∃ m, n = 1 + m := ⟨n - 1, by omega⟩
+    exact step (by norm_num) A (fun _ => q0)
+      ⟨fun _ => hq0, fun i j h => (h (Subsingleton.elim i j)).elim⟩
+      (fun _ => by rw [hAq0]; exact Submodule.smul_mem _ _ (Submodule.subset_span ⟨0, rfl⟩))
+      (fun A' => ih m (by omega) A')
+  · -- a nonreal eigenvalue: the invariant plane `span {x, y}`, a `2 × 2` block
+    have hli : LinearIndependent ℝ ![X, Y] := by
+      rw [LinearIndependent.pair_iff]
+      intro s t hst
+      have hk : ∀ k, s * x k + t * y k = 0 := fun k => by
+        simpa [X, Y] using congrArg (fun v : EuclideanSpace ℝ (Fin n) => v k) hst
+      have hk2 : ∀ k, t * x k - s * y k = 0 := by
+        intro k
+        have h1 : ∑ l, A k l * (s * x l + t * y l) = 0 := by simp [hk]
+        have h2 : ∑ l, A k l * (s * x l + t * y l) =
+            s * (μ.re * x k - μ.im * y k) + t * (μ.re * y k + μ.im * x k) := by
+          rw [← hx, ← hy, Finset.mul_sum, Finset.mul_sum, ← Finset.sum_add_distrib]
+          exact Finset.sum_congr rfl fun l _ => by ring
+        have : μ.im * (t * x k - s * y k) = 0 := by
+          linear_combination h2.symm.trans h1 - μ.re * hk k
+        exact (mul_eq_zero.1 this).resolve_left hβ
+      by_contra hne
+      have hst2 : s ^ 2 + t ^ 2 ≠ 0 := by
+        intro h
+        apply hne
+        constructor <;> nlinarith [sq_nonneg s, sq_nonneg t]
+      rcases hxy with h | h
+      · apply h; funext k
+        have : (s ^ 2 + t ^ 2) * x k = 0 := by linear_combination s * hk k + t * hk2 k
+        exact (mul_eq_zero.1 this).resolve_left hst2
+      · apply h; funext k
+        have : (s ^ 2 + t ^ 2) * y k = 0 := by linear_combination t * hk k - s * hk2 k
+        exact (mul_eq_zero.1 this).resolve_left hst2
+    set S := Submodule.span ℝ (Set.range ![X, Y])
+    have hS2 : Module.finrank ℝ S = 2 := by rw [finrank_span_eq_card hli]; simp
+    have hSinv : S ≤ S.comap (Matrix.toEuclideanLin A) := by
+      refine Submodule.span_le.2 ?_
+      rintro _ ⟨i, rfl⟩
+      have hX : X ∈ S := Submodule.subset_span ⟨0, rfl⟩
+      have hY : Y ∈ S := Submodule.subset_span ⟨1, rfl⟩
+      fin_cases i
+      · show Matrix.toEuclideanLin A X ∈ S
+        rw [hAX]; exact S.sub_mem (S.smul_mem _ hX) (S.smul_mem _ hY)
+      · show Matrix.toEuclideanLin A Y ∈ S
+        rw [hAY]; exact S.add_mem (S.smul_mem _ hY) (S.smul_mem _ hX)
+    let ob := (stdOrthonormalBasis ℝ S).reindex (finCongr hS2)
+    let q : Fin 2 → EuclideanSpace ℝ (Fin n) := fun j => (ob j : EuclideanSpace ℝ (Fin n))
+    have hq : Orthonormal ℝ q := ob.orthonormal.comp_linearIsometry S.subtypeₗᵢ
+    have hSq : ∀ v ∈ S, v ∈ Submodule.span ℝ (Set.range q) := by
+      intro v hv
+      have h := congrArg Subtype.val (ob.sum_repr ⟨v, hv⟩)
+      simp only [Submodule.coe_sum, Submodule.coe_smul] at h
+      rw [← h]
+      exact Submodule.sum_mem _ fun i _ => Submodule.smul_mem _ _ (Submodule.subset_span ⟨i, rfl⟩)
+    have hn2 : 2 ≤ n := by
+      have := Submodule.finrank_le S
+      rw [hS2, finrank_euclideanSpace, Fintype.card_fin] at this
+      exact this
+    obtain ⟨m, rfl⟩ : ∃ m, n = 2 + m := ⟨n - 2, by omega⟩
+    exact step le_rfl A q hq (fun j => hSq _ (hSinv (ob j).2)) (fun A' => ih m (by omega) A')
 
 /-! ### The eigenvalues of a quasi-upper-triangular matrix -/
 
