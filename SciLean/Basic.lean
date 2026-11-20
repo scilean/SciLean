@@ -48,11 +48,11 @@ sections of the theorem files are named after them.
 
 | Level | Assumes | Used for | Examples |
 |---|---|---|---|
-| `NumLeanOps` | `[AddGroupOps X] [SMul ℝ X] [Axpy ℝ X]`, plus `[CopyInto X]` for in-place forms and `[Inner ℝ X] [RNorm X ℝ]` where the function uses them | statements needing no algebraic laws: sizes, end points, agreement of the final-state and in-place forms | `SciLean.ODE.solve_sizes`, `SciLean.ODE.solveFinal_eq`, `SciLean.Roots.newtonKrylov_fx` |
+| `NumLeanOps` | `[AddGroupOps X] [SMul ℝ X] [Axpy ℝ X]`, plus `[CopyInto X]` for in-place forms and `[Inner ℝ X] [RNorm X ℝ]` where the function uses them | statements needing no algebraic laws: sizes, end points, agreement of the final-state and in-place forms | `SciLean.ODE.solve_sizes`, `SciLean.ODE.solveFinal_eq` |
 | `Lawful` | `[AddCommGroup X] [Module ℝ X] [Axpy ℝ X] [LawfulAxpy ℝ X]`; for error bounds also `[RNorm X ℝ] [LawfulRNorm X]`, and `[NormedAddCommGroup X] [NormedSpace ℝ X]` in the section `ErrorBounds` where derivatives or integrals need the topology; for `SciLean.Optim.minimize` also `[Inner ℝ X] [RNorm X ℝ]` | the formulas of an algorithm, and error bounds in `rnorm` | `SciLean.ODE.step_eq`, `SciLean.ODE.solveFixed_error_le`, `SciLean.Optim.minimize_converged` |
-| `Krylov` | `[NormedAddCommGroup X] [NormedSpace ℝ X] [Inner ℝ X] [AdjointSpace ℝ X] [Axpy ℝ X] [LawfulAxpy ℝ X]`; for Newton–Krylov also `[RNorm X ℝ] [LawfulRNormInner ℝ X]` | Krylov methods and optimization rates, in `norm₂ ℝ x = √⟪x, x⟫` | `SciLean.LinearAlgebra.cg_minimizes`, `SciLean.LinearAlgebra.arnoldi_orthonormal`, `SciLean.Roots.newtonKrylov_local_convergence`, `SciLean.Optim.gdStep_rate` |
+| `Krylov` | `[NormedAddCommGroup X] [NormedSpace ℝ X] [Inner ℝ X] [AdjointSpace ℝ X] [Axpy ℝ X] [LawfulAxpy ℝ X]` | Krylov methods and optimization rates, in `norm₂ ℝ x = √⟪x, x⟫` | `SciLean.LinearAlgebra.cg_minimizes`, `SciLean.LinearAlgebra.arnoldi_orthonormal`, `SciLean.Optim.gdStep_rate` |
 
-`ℝ^[I]` satisfies every level. The Newton–Krylov statements in the table are not proved yet.
+`ℝ^[I]` satisfies every level.
 
 ## Norms
 

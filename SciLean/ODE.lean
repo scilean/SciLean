@@ -5,10 +5,6 @@ public import SciLean.ODE.Types
 public import SciLean.ODE.ErrorNorm
 public import SciLean.ODE.Basic
 public import SciLean.ODE.Spec
-public import SciLean.ODE.Implicit
-public import SciLean.ODE.ImplicitAdapters
-public import SciLean.ODE.ImplicitMethodsSpec
-public import SciLean.ODE.ImplicitSpec
 
 /-!
 # ODE
@@ -47,10 +43,7 @@ let r := ODE.solve
 ```
 
 The methods here are explicit, so on a stiff problem they stay stable only with very small steps.
-The implicit solvers meant for stiff problems, with an invertible mass operator, are
-`SciLean.ODE.solveImplicit` and its relatives in `SciLean.ODE.Implicit`; they are not implemented
-yet. Differential-algebraic equations (a singular mass operator) are not covered.
+Implicit methods for stiff problems and differential-algebraic equations are not covered.
 
-For what each function guarantees, see `SciLean.ODE.Spec`, and for the implicit methods
-`SciLean.ODE.ImplicitSpec` and `SciLean.ODE.ImplicitMethodsSpec`.
+For what each function guarantees, see `SciLean.ODE.Spec`.
 -/

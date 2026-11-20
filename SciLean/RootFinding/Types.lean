@@ -6,8 +6,7 @@ public import SciLean.Basic
 # Root finding: options and results
 
 The options of the root finders (`Roots.Config`) and what they return (`Roots.Result`,
-`Roots.Status`). The namespace `NewtonKrylov` has the same three types for
-`SciLean.Roots.newtonKrylov`.
+`Roots.Status`).
 -/
 
 @[expose] public section
@@ -89,113 +88,5 @@ structure Result (X : Type) where
 
 /-- Whether `status` is `Roots.Status.converged`. -/
 def Result.converged {X : Type} (r : Result X) : Bool := r.status = .converged
-
-namespace NewtonKrylov
-
-/-- The tolerances and limits of `SciLean.Roots.newtonKrylov` and
-`SciLean.Roots.newtonKrylovInPlace`, which are not implemented yet. The fields describe what the
-solver will do.
-
-The residual test will pass when `‖F x‖ ≤ max ftol (rtol * ‖F x0‖)`. The default tolerances follow
-SciPy's `newton_krylov` (`f_tol = 6e-6`, `f_rtol` unset).
-
-The forcing-term and line-search formulas below are written from memory and not yet checked against
-Eisenstat and Walker's papers. -/
-structure Config (R : Type) {Rs : Type} [RealModelOps R Rs] where
-  /-- The absolute residual tolerance: stop when `‖F x‖ ≤ ftol`. -/
-  ftol : R := 6e-6
-  /-- The tolerance relative to the initial residual: stop when `‖F x‖ ≤ rtol * ‖F x0‖`. `0` turns
-  it off. -/
-  rtol : R := 0
-  /-- The step tolerance: stop with `NewtonKrylov.Status.converged` when an accepted step moves the
-  point by at most `xtol` times $1 + ‖x'‖$, where $x'$ is the new point. `0` turns it off. -/
-  xtol : R := 0
-  /-- The iteration limit: the most accepted Newton steps. -/
-  maxIter : ℕ := 50
-  /-- How accurately the first inner solve must solve the Newton equation, between `0` and `1`:
-  it stops when its residual is at most `eta0` times the norm of `F x0`. Smaller means more work per
-  step. This accuracy factor is called the forcing term in the literature. -/
-  eta0 : R := 0.1
-  /-- The cap on the accuracy factor of every later inner solve, below `1`. That factor adapts as
-  the residual falls, as described on `NewtonKrylov.Config.gamma`. -/
-  etaMax : R := 0.9
-  /-- The factor $γ$ of the accuracy factor of the next inner solve, $η' = γ (r' / r)^α$, where
-  $r$ and $r'$ are the residual norms before and after a step (Eisenstat–Walker, choice 2). The
-  solver then applies safeguards against a too small $η'$, and the cap
-  `NewtonKrylov.Config.etaMax`. -/
-  gamma : R := 0.9
-  /-- The exponent $α$ in the formula on `NewtonKrylov.Config.gamma`. -/
-  alpha : R := 2
-  /-- The restart length of the inner GMRES, as for `SciLean.LinearAlgebra.gmresInPlace`; `0` means
-  no restart. Memory grows with it, or with `NewtonKrylov.Config.innerMaxIter` if it is `0`. -/
-  restart : ℕ := 20
-  /-- The most iterations of one inner GMRES solve, restarts included. It is taken as given: `0`
-  makes every inner solve fail with `NewtonKrylov.Status.innerSolveFailed`.
-  `NewtonKrylov.Config.ofDim` scales it with the dimension. -/
-  innerMaxIter : ℕ := 100
-  /-- The most halvings of the step per Newton iteration: the line search tries the lengths
-  $1, 1/2, …, 2^{-m}$, where $m$ is this limit. -/
-  maxBacktracks : ℕ := 10
-  /-- How much decrease the line search asks for: a length $λ$ is accepted when
-  $‖F(x + λ s)‖ ≤ (1 - c λ (1 - η)) ‖F(x)‖$, where $c$ is this constant and $η$ is the accuracy
-  factor of the inner solve. A trial with a non-finite residual norm is rejected. -/
-  decrease : R := 1e-4
-
-section Defaults
-
-variable {R Rs : Type} [RealModelOps R Rs]
-
-/-- The default configuration with `innerMaxIter := 10 * n`, a limit suited to a problem of
-dimension `n`. -/
-def Config.ofDim (n : ℕ) : Config R :=
-  { innerMaxIter := 10 * n }
-
-end Defaults
-
-/-- Why `SciLean.Roots.newtonKrylov` will stop. -/
-inductive Status where
-  /-- The residual test `‖F x‖ ≤ max ftol (rtol * ‖F x0‖)` passed, or with `xtol > 0` the step
-  test. After the step test the residual may still be large. -/
-  | converged
-  /-- The iteration limit was reached without passing a stopping test. -/
-  | maxIter
-  /-- No step length gave enough decrease. The result is the last accepted point. -/
-  | lineSearchFailed
-  /-- The inner solve gave no usable direction: its residual did not drop below `‖F x‖`, or the step
-  is zero to working precision. The result is the last accepted point. -/
-  | innerSolveFailed
-  /-- An accepted step moved the point by at most `machinePrec` times $1 + ‖x'‖$, so the iteration
-  cannot progress at this precision, while the residual test has not passed. -/
-  | stagnated
-  deriving Repr, DecidableEq, Inhabited
-
-/-- What `SciLean.Roots.newtonKrylov` will return. Check `status` before using the point. -/
-structure Result (R X : Type) where
-  /-- The last accepted point. -/
-  x : X
-  /-- The residual at `NewtonKrylov.Result.x`. -/
-  fx : X
-  /-- The norm of the residual, measured with `rnorm`. -/
-  residualNorm : R
-  /-- Why the solver stopped. -/
-  status : Status
-  /-- The number of accepted Newton steps. -/
-  iterations : ℕ
-  /-- The number of evaluations of `F` by the solver itself: one at `x0` and one per line-search
-  trial. Those inside a finite-difference Jacobian-vector product are counted by
-  `NewtonKrylov.Result.jvps` instead. -/
-  evals : ℕ
-  /-- The number of Jacobian-vector products, summed over the inner solves. With the
-  finite-difference fallback each one costs one evaluation of `F`. -/
-  jvps : ℕ
-  /-- The total number of inner GMRES iterations. -/
-  innerIterations : ℕ
-  /-- The total number of rejected line-search trials. -/
-  backtracks : ℕ
-
-/-- Whether `status` is `NewtonKrylov.Status.converged`. -/
-def Result.converged {R X : Type} (r : Result R X) : Bool := r.status = .converged
-
-end NewtonKrylov
 
 end SciLean.Roots
