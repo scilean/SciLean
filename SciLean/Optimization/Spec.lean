@@ -148,7 +148,7 @@ set_option linter.unusedVariables false in
 /-- With an invertible Hessian everywhere and `.fixed 1`, every step of
 `SciLean.Optim.minimizeNewton` solves the Newton system $∇^2f(x) (x' - x) = -∇f(x)$. -/
 -- Proof: unfold the loop; the LU solve satisfies `A *ᵥ (solve A b) = b` for invertible `A`.
-theorem minimizeNewton_step [DecidableEq I] (fgh : ℝ^[I] → ℝ × ℝ^[I] × ℝ^[I, I]) (x0 : ℝ^[I])
+theorem minimizeNewton_step [Fintype I] [DecidableEq I] (fgh : ℝ^[I] → ℝ × ℝ^[I] × ℝ^[I, I]) (x0 : ℝ^[I])
     (cfg : Config ℝ) (hinv : ∀ x, IsUnit (Tensor.matrixEquiv (K := ℝ) (fgh x).2.2)) :
     ∃ xs : ℕ → ℝ^[I], ∃ αs : ℕ → ℝ, xs 0 = x0 ∧
       (∀ k < (minimizeNewton fgh x0 (.fixed 1) cfg).iterations,

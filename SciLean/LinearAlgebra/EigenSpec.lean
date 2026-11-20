@@ -91,7 +91,7 @@ $A = Q H Q^T$. -/
 -- invariant gives `A = Q H Qᵀ` with `Q = P₀ ⋯ Pₙ₋₃` orthogonal (each `Pⱼ` symmetric, `Pⱼ Pⱼ = 1`,
 -- `houseTau_orth`) and the zeros of the finished columns kept, since `Pⱼ` fixes `e_c` for `c ≤ j`
 -- and acts on rows `> j` only; `hessLoop_final`.
-theorem hessenberg_spec [DecidableEq I] (A : ℝ^[I, I]) :
+theorem hessenberg_spec [Fintype I] [DecidableEq I] (A : ℝ^[I, I]) :
     Tensor.matrixEquiv (K := ℝ) (hessenberg A).q ∈ Matrix.orthogonalGroup I ℝ ∧
       IsUpperHessenberg ((Tensor.matrixEquiv (K := ℝ) (hessenberg A).h).submatrix fromFin fromFin) ∧
       Tensor.matrixEquiv (K := ℝ) A =
@@ -116,7 +116,7 @@ below the diagonal; only its norm is bounded. -/
 -- gives `|ε| ≤ tol (|tᵢᵢ| + |tᵢ₊₁ᵢ₊₁|) ≤ √2 tol ‖A‖_F`; a subdiagonal position deflates a nonzero
 -- entry at most once, so `‖E‖_F ≤ ∑ |ε| ≤ (n - 1) √2 tol ‖A‖_F`. On `converged` every block is
 -- finished and the `2 × 2` blocks are separated by zero subdiagonal entries.
-theorem schur_spec [DecidableEq I] (A : ℝ^[I, I]) (cfg : Config ℝ) (s : Schur ℝ I)
+theorem schur_spec [Fintype I] [DecidableEq I] (A : ℝ^[I, I]) (cfg : Config ℝ) (s : Schur ℝ I)
     (hs : schur A cfg = s) :
     Tensor.matrixEquiv (K := ℝ) s.q ∈ Matrix.orthogonalGroup I ℝ ∧
       IsUpperHessenberg ((Tensor.matrixEquiv (K := ℝ) s.t).submatrix fromFin fromFin) ∧
@@ -143,7 +143,7 @@ similarity for every status: $A = Q T Q^T$. With `cfg.tol > 0` this is false in 
 `schur_spec`. -/
 -- Proof: with `cfg.tol ≤ 0` only exact zeros deflate, so `E = 0` in the invariant of `schur_spec`;
 -- then `Q` orthogonal gives `A = Q T Qᵀ`.
-theorem schur_spec_exact (A : ℝ^[I, I]) (cfg : Config ℝ) (s : Schur ℝ I) (hs : schur A cfg = s)
+theorem schur_spec_exact [Fintype I] (A : ℝ^[I, I]) (cfg : Config ℝ) (s : Schur ℝ I) (hs : schur A cfg = s)
     (htol : cfg.tol ≤ 0) :
     Tensor.matrixEquiv (K := ℝ) A =
       Tensor.matrixEquiv (K := ℝ) s.q * Tensor.matrixEquiv (K := ℝ) s.t *
@@ -161,7 +161,7 @@ characteristic polynomial. With `cfg.tol > 0` they are the eigenvalues of the ne
 -- by `Matrix.BlockTriangular.charpoly`; a `2 × 2` block `[[a, b], [c, d]]` has `X² - (a + d) X + (a
 -- d - b c) = (X - λ) (X - λ̄)` over `ℂ` with `λ` read as in `Schur.eigenvalues`,
 -- `Theory.LinearAlgebra.Schur.charpoly_map_eq_prod_blockEigs`.
-theorem schur_eigenvalues [DecidableEq I] (A : ℝ^[I, I]) (cfg : Config ℝ) (s : Schur ℝ I)
+theorem schur_eigenvalues [Fintype I] [DecidableEq I] (A : ℝ^[I, I]) (cfg : Config ℝ) (s : Schur ℝ I)
     (hs : schur A cfg = s) (htol : cfg.tol ≤ 0) (hc : s.status = .converged) :
     (Tensor.matrixEquiv (K := ℝ) A).charpoly.map (algebraMap ℝ ℂ) =
       ∏ i : I, (Polynomial.X -
@@ -199,7 +199,7 @@ assumption on the shape is needed. -/
 -- applied to both; the final permutation keeps it; `σⱼ uⱼ = wⱼ` in both cases of `uⱼ`; on
 -- `converged` every pair passes the stopping test at the final `W`, and `uᵢᵀ uⱼ = wᵢᵀ wⱼ / (σᵢ
 -- σⱼ)`, `Theory.LinearAlgebra.SVD.svdT_spec`.
-theorem svd_spec [DecidableEq J] (A : ℝ^[I, J]) (cfg : Config ℝ) (s : SVD ℝ I J)
+theorem svd_spec [Fintype I] [Fintype J] [DecidableEq J] (A : ℝ^[I, J]) (cfg : Config ℝ) (s : SVD ℝ I J)
     (hs : svd A cfg = s) :
     Tensor.matrixEquiv (K := ℝ) s.v ∈ Matrix.orthogonalGroup J ℝ ∧
       Tensor.matrixEquiv (K := ℝ) A =
@@ -286,7 +286,7 @@ of the factors, so its result has rank at most `k`. This holds for every `s : SV
 -- `Theory.LinearAlgebra.SVD.svdTruncate_apply`; the rank by
 -- `Theory.LinearAlgebra.SVD.rank_svdTruncate_le`, from `Matrix.rank_mul_le_left`, `_right` and a
 -- diagonal with at most `k` nonzero entries.
-theorem SVD.truncate_spec (s : SVD ℝ I J) (k : ℕ) :
+theorem SVD.truncate_spec [Fintype J] (s : SVD ℝ I J) (k : ℕ) :
     (Tensor.matrixEquiv (K := ℝ) (SVD.truncate s k)).submatrix fromFin fromFin =
         svdTruncate ((Tensor.matrixEquiv (K := ℝ) s.u).submatrix fromFin fromFin)
             (Tensor.linearEquivFun (K := ℝ) s.sigma ∘ fromFin)

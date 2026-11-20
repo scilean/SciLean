@@ -55,6 +55,7 @@ theorem linearEquivFun_mulVec_comp (A : ℝ^[I, J]) (x : ℝ^[J]) :
     Tensor.linearEquivFun (K := ℝ) (A *ᵥ x) ∘ fromFin =
       ((Tensor.matrixEquiv (K := ℝ) A).submatrix fromFin fromFin).mulVec
         (Tensor.linearEquivFun (K := ℝ) x ∘ fromFin) := by
+  let := IndexType.fintype J
   funext i
   simp only [Function.comp_apply, Tensor.Lemmas.matrixEquiv_mulVec, Matrix.mulVec, dotProduct,
     Matrix.submatrix_apply]
@@ -67,6 +68,7 @@ theorem matrixEquiv_matMul_submatrix (A : ℝ^[I, J]) (B : ℝ^[J, L]) :
     (Tensor.matrixEquiv (K := ℝ) (A *ᵥ B)).submatrix fromFin fromFin =
       (Tensor.matrixEquiv (K := ℝ) A).submatrix fromFin fromFin *
         (Tensor.matrixEquiv (K := ℝ) B).submatrix fromFin fromFin := by
+  let := IndexType.fintype J
   ext i l
   simp only [Tensor.Lemmas.matrixEquiv_mul, Matrix.submatrix_apply, Matrix.mul_apply]
   exact (IndexType.sum_fromFin fun j : J =>
@@ -94,13 +96,13 @@ theorem submatrix_fromFin_inj {A B : Matrix I J ℝ} :
     rfl
 
 /-- The reading at `Fin` of a product. Proof: `Matrix.submatrix_mul_equiv`. -/
-theorem submatrix_fromFin_mul (A : Matrix I J ℝ) (B : Matrix J L ℝ) :
+theorem submatrix_fromFin_mul [Fintype J] (A : Matrix I J ℝ) (B : Matrix J L ℝ) :
     (A * B).submatrix fromFin fromFin =
       A.submatrix fromFin fromFin * B.submatrix fromFin fromFin :=
   (Matrix.submatrix_mul_equiv A B fromFin (IndexType.equivFin (I := J)).symm fromFin).symm
 
 /-- The reading at `Fin` of `A B Cᵀ`. Proof: `submatrix_fromFin_mul` twice. -/
-theorem submatrix_fromFin_mul_mul_transpose (A : Matrix I J ℝ) (B : Matrix J J ℝ)
+theorem submatrix_fromFin_mul_mul_transpose [Fintype J] (A : Matrix I J ℝ) (B : Matrix J J ℝ)
     (C : Matrix L J ℝ) :
     (A * B * C.transpose).submatrix fromFin fromFin =
       A.submatrix fromFin fromFin * B.submatrix fromFin fromFin *
@@ -108,7 +110,7 @@ theorem submatrix_fromFin_mul_mul_transpose (A : Matrix I J ℝ) (B : Matrix J J
   (submatrix_fromFin_mul _ _).trans (congrArg (· * _) (submatrix_fromFin_mul _ _))
 
 /-- The reading at `Fin` of `Qᵀ A Q - T`. Proof: `submatrix_fromFin_mul` twice. -/
-theorem submatrix_fromFin_transpose_mul_mul_sub (Q A T : Matrix I I ℝ) :
+theorem submatrix_fromFin_transpose_mul_mul_sub [Fintype I] (Q A T : Matrix I I ℝ) :
     (Q.transpose * A * Q - T).submatrix fromFin fromFin =
       (Q.submatrix fromFin fromFin).transpose * A.submatrix fromFin fromFin *
         Q.submatrix fromFin fromFin - T.submatrix fromFin fromFin := by
@@ -141,13 +143,13 @@ theorem isLowerTriangular_submatrix_iff (A : Matrix I I ℝ) :
     exact h (by simpa using hij)
 
 /-- Invertibility does not depend on the reading. Proof: `Matrix.isUnit_submatrix_equiv`. -/
-theorem isUnit_submatrix_fromFin_iff [DecidableEq I] (A : Matrix I I ℝ) :
+theorem isUnit_submatrix_fromFin_iff [Fintype I] [DecidableEq I] (A : Matrix I I ℝ) :
     IsUnit (A.submatrix fromFin fromFin) ↔ IsUnit A :=
   Matrix.isUnit_submatrix_equiv (IndexType.equivFin (I := I)).symm
     (IndexType.equivFin (I := I)).symm
 
 /-- The determinant does not depend on the reading. Proof: `Matrix.det_submatrix_equiv_self`. -/
-theorem det_submatrix_fromFin [DecidableEq I] (A : Matrix I I ℝ) :
+theorem det_submatrix_fromFin [Fintype I] [DecidableEq I] (A : Matrix I I ℝ) :
     (A.submatrix fromFin fromFin).det = A.det :=
   Matrix.det_submatrix_equiv_self (IndexType.equivFin (I := I)).symm A
 
@@ -176,7 +178,7 @@ theorem posDef_submatrix_fromFin_iff (A : Matrix I I ℝ) :
 
 /-- Orthogonality does not depend on the reading. Proof: `Matrix.mem_orthogonalGroup_iff` and the
 readings of the product and the identity. -/
-theorem mem_orthogonalGroup_submatrix_iff [DecidableEq I] (A : Matrix I I ℝ) :
+theorem mem_orthogonalGroup_submatrix_iff [Fintype I] [DecidableEq I] (A : Matrix I I ℝ) :
     A.submatrix fromFin fromFin ∈ Matrix.orthogonalGroup (Fin nI) ℝ ↔
       A ∈ Matrix.orthogonalGroup I ℝ := by
   rw [Matrix.mem_orthogonalGroup_iff (Fin nI) ℝ, Matrix.mem_orthogonalGroup_iff I ℝ,
@@ -185,7 +187,7 @@ theorem mem_orthogonalGroup_submatrix_iff [DecidableEq I] (A : Matrix I I ℝ) :
 
 /-- Injectivity of `x ↦ A x` does not depend on the reading.
 Proof: `Matrix.submatrix_mulVec_equiv`. -/
-theorem mulVec_injective_submatrix_iff (A : Matrix I J ℝ) :
+theorem mulVec_injective_submatrix_iff [Fintype J] (A : Matrix I J ℝ) :
     Function.Injective (A.submatrix fromFin fromFin).mulVec ↔ Function.Injective A.mulVec := by
   have hmv : ∀ v : Fin nJ → ℝ, (A.submatrix fromFin fromFin).mulVec v =
       A.mulVec (v ∘ toFin) ∘ fromFin := fun v =>

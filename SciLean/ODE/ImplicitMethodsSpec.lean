@@ -127,7 +127,7 @@ Not proved yet. -/
 -- The second Newton increment is 0, which passes the rounding test of the iteration, so the
 -- stage solves the linear stage equation; `LU.solve` is exact at ℝ; stiff accuracy gives x₁ = x
 -- + z₁.
-theorem stepImplicit_theta_linear [DecidableEq I] (Amat Mmat : ℝ^[I, I]) (Af : ℝ^[nI, nI])
+theorem stepImplicit_theta_linear [Fintype I] [DecidableEq I] (Amat Mmat : ℝ^[I, I]) (Af : ℝ^[nI, nI])
     (hAf : ∀ v : ℝ^[I], (Tensor.ofVector (HasFlatRepr.toVector (Ks := Array ℝ) (Amat *ᵥ v)) :
       ℝ^[nI]) = Af *ᵥ (Tensor.ofVector (HasFlatRepr.toVector (Ks := Array ℝ) v) : ℝ^[nI]))
     (g : ℝ → ℝ^[I]) (θ t h eta : ℝ)

@@ -111,7 +111,7 @@ theorem newtonStep_quadratic (f : ℝ → ℝ) (z : ℝ) (hf : ContDiff ℝ 2 f)
 undamped Newton steps: every step solves $J(x) (x' - x) = -F(x)$, and the returned point is the last
 one. -/
 -- Proof: unfold the loop; the LU solve satisfies `A *ᵥ (solve A b) = b` for invertible `A`.
-theorem newtonSystem_step {I : Type} {nI : ℕ} [IndexType I nI] [DecidableEq I]
+theorem newtonSystem_step {I : Type} {nI : ℕ} [IndexType I nI] [Fintype I] [DecidableEq I]
     (fjac : ℝ^[I] → ℝ^[I] × ℝ^[I, I]) (x0 : ℝ^[I]) (cfg : Config ℝ)
     (hinv : ∀ x, IsUnit (Tensor.matrixEquiv (K := ℝ) (fjac x).2)) :
     ∃ xs : ℕ → ℝ^[I], xs 0 = x0 ∧

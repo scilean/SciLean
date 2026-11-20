@@ -57,6 +57,7 @@ Proof: routine (`Tensor.Lemmas.norm_eq_sqrt_sum`, `Real.sq_sqrt`, `IndexType.sum
 theorem norm_sq_eq_dotProduct (x : ℝ^[J]) :
     ‖x‖ ^ 2 = (Tensor.linearEquivFun (K := ℝ) x ∘ fromFin) ⬝ᵥ
       (Tensor.linearEquivFun (K := ℝ) x ∘ fromFin) := by
+  let := IndexType.fintype J
   rw [Tensor.Lemmas.norm_eq_sqrt_sum, Real.sq_sqrt (Finset.sum_nonneg fun i _ => sq_nonneg _)]
   unfold dotProduct
   rw [← IndexType.sum_fromFin]

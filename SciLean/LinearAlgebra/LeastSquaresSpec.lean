@@ -65,7 +65,7 @@ theorem householderMatrix_orthogonal {n : ℕ} (v : Fin n → ℝ) (hv : v ≠ 0
 $Q$ and $R$ satisfy $Q R = A$ and $Q^T Q = 1$, and $R$ is upper triangular. -/
 -- Proof: the column loop is the recurrence `Theory.LinearAlgebra.QR.qrLoop`, whose invariant gives
 -- `A = Q R` with `Q = H₀ ⋯ Hₖ₋₁` orthogonal, `Theory.LinearAlgebra.QR.inv_final_thin`.
-theorem QR.factor_spec [DecidableEq J] (A : ℝ^[I, J]) (h : nJ ≤ nI) :
+theorem QR.factor_spec [Fintype J] [Fintype I] [DecidableEq J] (A : ℝ^[I, J]) (h : nJ ≤ nI) :
     Tensor.matrixEquiv (K := ℝ) (QR.q (QR.factor A)) *
         Tensor.matrixEquiv (K := ℝ) (QR.r (QR.factor A)) = Tensor.matrixEquiv (K := ℝ) A ∧
       Matrix.transpose (Tensor.matrixEquiv (K := ℝ) (QR.q (QR.factor A))) *
@@ -101,7 +101,7 @@ This
 holds for every `f : QR ℝ I J`, whatever `tau` is. -/
 -- Proof: `QR.q f` is `Q` applied to the first `nJ` unit vectors, so `(thin Q)ᵀ b` has entries `eⱼᵀ
 -- Qᵀ b`.
-theorem QR.applyQT_eq_q (f : QR ℝ I J) (h : nJ ≤ nI) (b : ℝ^[I]) (j : Fin nJ) :
+theorem QR.applyQT_eq_q [Fintype I] (f : QR ℝ I J) (h : nJ ≤ nI) (b : ℝ^[I]) (j : Fin nJ) :
     Tensor.linearEquivFun (K := ℝ) (QR.applyQT f b) (fromFin (Fin.castLE h j)) =
       Matrix.mulVec (Matrix.transpose (Tensor.matrixEquiv (K := ℝ) (QR.q f)))
         (Tensor.linearEquivFun (K := ℝ) b) (fromFin j) :=
@@ -127,7 +127,7 @@ theorem lstsq_isMin (A : ℝ^[I, J]) (b : ℝ^[I]) (x : ℝ^[J]) (h : lstsq A b 
 /-- `SciLean.LinearAlgebra.lstsq` succeeds exactly when the matrix has full column rank, that is,
 when $x ↦ A x$ is injective. In particular it returns `none` for a wide matrix. -/
 -- Proof: `R` has a nonzero diagonal iff `A = Q R` is injective; for `nJ > nI` a nontrivial kernel.
-theorem lstsq_isSome_iff (A : ℝ^[I, J]) (b : ℝ^[I]) :
+theorem lstsq_isSome_iff [Fintype J] (A : ℝ^[I, J]) (b : ℝ^[I]) :
     (lstsq A b).isSome ↔ Function.Injective (Tensor.matrixEquiv (K := ℝ) A).mulVec :=
   (Spec.LinearAlgebra.QR.lstsq_isSome_iff A b).trans
     (Spec.LinearAlgebra.mulVec_injective_submatrix_iff _)

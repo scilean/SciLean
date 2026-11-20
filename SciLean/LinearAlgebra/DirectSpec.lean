@@ -57,7 +57,7 @@ variable {J : Type} {nJ : ℕ} [IndexType J nJ]
 `SciLean.LinearAlgebra.LU.lower` is unit lower triangular, `SciLean.LinearAlgebra.LU.upper` is upper
 triangular with a nonzero diagonal, the row map `SciLean.LinearAlgebra.LU.rowPerm` is a bijection,
 and $L U = P A$. -/
-theorem LU.factor_spec (A : ℝ^[I, I]) (f : LU ℝ I) (h : LU.factor A = some f) :
+theorem LU.factor_spec [Fintype I] (A : ℝ^[I, I]) (f : LU ℝ I) (h : LU.factor A = some f) :
     Function.Bijective (LU.rowPerm f) ∧
       (Tensor.matrixEquiv (K := ℝ) (LU.lower f)).BlockTriangular (OrderDual.toDual ∘ toFin) ∧
       (∀ i, Tensor.matrixEquiv (K := ℝ) (LU.lower f) i i = 1) ∧
@@ -94,7 +94,7 @@ pivoting never fails on an invertible matrix. -/
 -- partial pivot (`Spec.LinearAlgebra.LU.pivotRow_isPartialPivot`), and by
 -- `Theory.LinearAlgebra.LU.exists_pivot_of_isUnit` the column of an invertible matrix has a nonzero
 -- entry at or below the diagonal.
-theorem LU.factor_isSome_iff [DecidableEq I] (A : ℝ^[I, I]) :
+theorem LU.factor_isSome_iff [Fintype I] [DecidableEq I] (A : ℝ^[I, I]) :
     (LU.factor A).isSome ↔ IsUnit (Tensor.matrixEquiv (K := ℝ) A) :=
   (Spec.LinearAlgebra.LU.factor_isSome_iff A).trans
     (Spec.LinearAlgebra.isUnit_submatrix_fromFin_iff _)
@@ -103,7 +103,7 @@ theorem LU.factor_isSome_iff [DecidableEq I] (A : ℝ^[I, I]) :
 of the matrix. -/
 -- Proof: `LU.factor_spec` and `Matrix.det_mul`, `Matrix.det_of_isUpperTriangular` in
 -- `Theory.LinearAlgebra.LU.det_eq_of_lu`, plus the sign of `rowPerm f`.
-theorem LU.det_eq [DecidableEq I] (A : ℝ^[I, I]) (f : LU ℝ I) (h : LU.factor A = some f) :
+theorem LU.det_eq [Fintype I] [DecidableEq I] (A : ℝ^[I, I]) (f : LU ℝ I) (h : LU.factor A = some f) :
     LU.det f = (Tensor.matrixEquiv (K := ℝ) A).det :=
   (Spec.LinearAlgebra.LU.det_eq A f h).trans (Spec.LinearAlgebra.det_submatrix_fromFin _)
 
@@ -207,7 +207,7 @@ correct: lower triangular with a positive diagonal, and $L L^T = A$. -/
 -- satisfy `Theory.LinearAlgebra.Cholesky.RowsInv`, `Lᵢⱼ = (Aᵢⱼ - ∑ₖ<ⱼ Lᵢₖ Lⱼₖ) / Lⱼⱼ` and `Lᵢᵢ =
 -- √(Aᵢᵢ - ∑ₖ<ᵢ Lᵢₖ²)`, through `factorInv_step`, `row_fst` and `row_snd`; then
 -- `Theory.LinearAlgebra.Cholesky.factor_of_rowsInv`.
-theorem Cholesky.factor_spec (A : ℝ^[I, I]) (c : Cholesky ℝ I)
+theorem Cholesky.factor_spec [Fintype I] (A : ℝ^[I, I]) (c : Cholesky ℝ I)
     (hA : (Tensor.matrixEquiv (K := ℝ) A).IsSymm) (h : Cholesky.factor A = some c) :
     (Tensor.matrixEquiv (K := ℝ) c.l).BlockTriangular (OrderDual.toDual ∘ toFin) ∧
       (∀ i, 0 < Tensor.matrixEquiv (K := ℝ) c.l i i) ∧
