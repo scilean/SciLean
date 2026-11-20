@@ -355,9 +355,7 @@ def testSegmentHeap : IO Unit := do
 
 /-! ## Axiom audit
 
-The base theorems of the area depend only on the three standard axioms, except
-`Rule.gaussLegendre_composite_error_le`, which also depends on `sorryAx` through the one
-`Proof: hard` Theory bound (`Theory.Quad.gaussLegendre_composite_error_le_within`). -/
+The base theorems of the area depend only on the three standard axioms. -/
 
 /--
 info: 'SciLean.Quad.Rule.apply_eq' depends on axioms:
@@ -396,7 +394,7 @@ info: 'SciLean.Quad.Rule.gaussLegendre_exact' depends on axioms:
 
 /--
 info: 'SciLean.Quad.Rule.gaussLegendre_composite_error_le' depends on axioms:
-[propext, sorryAx, Classical.choice, Quot.sound]
+[propext, Classical.choice, Quot.sound]
 -/
 #guard_msgs (whitespace := lax) in
 #print axioms SciLean.Quad.Rule.gaussLegendre_composite_error_le

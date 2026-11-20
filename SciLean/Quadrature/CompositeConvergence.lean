@@ -54,13 +54,10 @@ end CompositeError
 subintervals, for `a ≤ b`: if `f` has $2n$ continuous derivatives with $‖f^{(2n)}‖ ≤ M$ on $[a, b]$,
 a rule with `.success` and small `δ` has error at most
 $(b - a) h^{2n} (n!)^4 / ((2n + 1) ((2n)!)^3) M + C δ$, with $h = (b - a)/m$. `C` and the bound on
-`δ` are not explicit. The norm is Mathlib's, the max norm on a product.
-
-Not yet proved: it relies on an unproved bound for the exact Gauss–Legendre rule. For a proved bound
-with a cruder constant, use `Rule.composite_error_le`. -/
--- Proof: hard, for the exact-rule bound `Theory.Quad.gaussLegendre_composite_error_le_within`
--- (Peano kernel of the Gauss rule with the explicit constant). The rest is
--- `Theory.Quad.gaussLegendre_perturb_composite` and the triangle inequality.
+`δ` are not explicit. The norm is Mathlib's, the max norm on a product. -/
+-- Proof: the exact-rule bound `Theory.Quad.gaussLegendre_composite_error_le_within` (Hermite
+-- interpolation at the nodes), `Theory.Quad.gaussLegendre_perturb_composite` and the triangle
+-- inequality.
 theorem Rule.gaussLegendre_composite_error_le (n m : ℕ) (hn : 0 < n) (hm : 0 < m)
     (f : ℝ → Y) (a b : ℝ) (hab : a ≤ b) (hf : ContDiffOn ℝ (2 * n) f (Set.Icc a b)) (M : ℝ)
     (hM : ∀ x ∈ Set.Icc a b, ‖iteratedDeriv (2 * n) f x‖ ≤ M) :

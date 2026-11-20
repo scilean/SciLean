@@ -1327,7 +1327,7 @@ for the weights, `g ∈ C^{d+1}[â, b̂]` with `|g^{(d+1)}| ≤ M` there, and th
 `Rule.composite_rounding_le`, with the Lipschitz bound on the interval `[â - Ex, b̂ + Ex]`. The error
 is at most the convergence term of `r₀` (`Rule.composite_error_le`), plus the rule-data term
 (`Rule.composite_perturb_le` for `Rule.toReal r` against `r₀`), plus the rounding term
-(`Rule.composite_rounding_le`). It does not use the unproved `Proof: hard` Theory theorem of `Theory/Gauss.lean`.
+(`Rule.composite_rounding_le`).
 Proof: routine (the triangle inequality through `composite (Rule.toReal r) m g â b̂` and
 `composite r₀ m g â b̂`). -/
 theorem Rule.composite_rounding_integral_le {n d : ℕ} (r : Rule R n) (r₀ : Rule ℝ n) (m : ℕ)

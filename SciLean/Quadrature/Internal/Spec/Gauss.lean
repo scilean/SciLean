@@ -277,9 +277,7 @@ variable {Y : Type} [NormedAddCommGroup Y] [NormedSpace ℝ Y] [CompleteSpace Y]
 Mathlib's norm (the Theory proves it for any continuous seminorm).
 Proof: routine (`Rule.composite_eq_ruleComposite`, `Rule.gaussLegendre_certified`,
 `Theory.Quad.gaussLegendre_perturb_composite_seminorm`, triangle inequality, at
-`normSeminorm ℝ Y`); depends on the `Proof: hard` exact-rule bound
-`Theory.Quad.gaussLegendre_composite_error_le_within`, through
-`Theory.Quad.gaussLegendre_composite_error_le_seminorm`. -/
+`normSeminorm ℝ Y`, and `Theory.Quad.gaussLegendre_composite_error_le_seminorm`). -/
 theorem Rule.gaussLegendre_composite_error_le (n m : ℕ) (hn : 0 < n) (hm : 0 < m)
     (f : ℝ → Y) (a b : ℝ) (hab : a ≤ b) (hf : ContDiffOn ℝ (2 * n) f (Set.Icc a b)) (M : ℝ)
     (hM : ∀ x ∈ Set.Icc a b, ‖iteratedDeriv (2 * n) f x‖ ≤ M) :

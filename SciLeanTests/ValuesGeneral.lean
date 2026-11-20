@@ -19,8 +19,7 @@ the `AddGroupOps Y` of the implementation. This module has `example`s that
   `ℝ^[J]`, `ℝ^[I] × ℝ^[J]` (sup norm), `ℝ^[I, J]` and `ℂ^[I]`;
 * `Rule.gaussLegendre_composite_error_le`, in `‖·‖` too, applied at the same types;
 * `#guard_msgs` check the axioms of the generalized public theorems (only `propext`,
-  `Classical.choice`, `Quot.sound`, plus `sorryAx` for the Gauss–Legendre bound, through the one
-  `Proof: hard` Theory theorem).
+  `Classical.choice`, `Quot.sound`).
 
 `run` (called from `Main.lean`) tests the unchanged entry points `Quad.Rule.apply`,
 `Quad.Rule.composite`, `Quad.integrate` and `Quad.integrateOn` at value types other than
@@ -401,19 +400,16 @@ Classical.choice, Quot.sound]
 #guard_msgs (whitespace := lax) in
 #print axioms SciLean.Quad.Rule.trapezoid_composite_error_le
 
-/-! `sorryAx` comes only through the `Proof: hard` exact-rule bound
-`Theory.Quad.gaussLegendre_composite_error_le_within`, the one `sorry` of the area. -/
-
 /--
 info: 'SciLean.Quad.Rule.gaussLegendre_composite_error_le' depends on axioms: [propext,
-sorryAx, Classical.choice, Quot.sound]
+Classical.choice, Quot.sound]
 -/
 #guard_msgs (whitespace := lax) in
 #print axioms SciLean.Quad.Rule.gaussLegendre_composite_error_le
 
 /--
 info: 'SciLean.Theory.Quad.gaussLegendre_composite_error_le_seminorm' depends on axioms:
-[propext, sorryAx, Classical.choice, Quot.sound]
+[propext, Classical.choice, Quot.sound]
 -/
 #guard_msgs (whitespace := lax) in
 #print axioms SciLean.Theory.Quad.gaussLegendre_composite_error_le_seminorm
