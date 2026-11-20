@@ -3,6 +3,7 @@ module
 public import SciLean.Quadrature.Internal.Theory.Legendre
 public import SciLean.Quadrature.Internal.Theory.Rule
 public import SciLean.Quadrature.Internal.Theory.Seminorm
+public import SciLean.Interpolation.Internal.Theory.Lagrange
 public import Mathlib.Analysis.Calculus.ContDiff.Operations
 public import Mathlib.Analysis.Calculus.ContDiff.Polynomial
 public import Mathlib.Analysis.Calculus.ContDiff.RCLike
@@ -585,12 +586,393 @@ theorem gaussLegendre_perturb_composite_seminorm {E : Type*} [NormedAddCommGroup
     _ ≤ K * (C * δ) := mul_le_mul_of_nonneg_left (hC δ hδ x hx) hK0.le
     _ = K * C * δ := by ring
 
+/-! ### The error of the exact rule: Hermite interpolation at the nodes -/
+
+section HermiteError
+
+open Set SciLean.Theory.Interp
+
+/-- A polynomial of degree `< 2n` with a double root at each of `n` distinct points is zero. -/
+private theorem eq_zero_of_double_roots {n : ℕ} {t : Fin n → ℝ} (ht : Function.Injective t) {p : ℝ[X]}
+    (hp : p.degree < 2 * n) (h0 : ∀ i, p.eval (t i) = 0)
+    (h1 : ∀ i, (derivative p).eval (t i) = 0) : p = 0 := by
+  by_contra hne
+  have hdvd : ∀ i, (X - C (t i)) ^ 2 ∣ p := fun i =>
+    (le_rootMultiplicity_iff hne).1 ((one_lt_rootMultiplicity_iff_isRoot hne).2 ⟨h0 i, h1 i⟩)
+  have hcop : Pairwise fun i j => IsCoprime ((X - C (t i)) ^ 2) ((X - C (t j)) ^ 2) :=
+    fun i j hij => ((pairwise_coprime_X_sub_C ht) hij).pow
+  have hprod : ∏ i, (X - C (t i)) ^ 2 ∣ p := Fintype.prod_dvd_of_coprime hcop hdvd
+  have hdeg := natDegree_le_of_dvd hprod hne
+  rw [natDegree_prod_of_monic _ _ fun i _ => (monic_X_sub_C _).pow _] at hdeg
+  simp only [natDegree_pow, natDegree_X_sub_C, mul_one, Finset.sum_const, Finset.card_univ,
+    Fintype.card_fin, smul_eq_mul] at hdeg
+  have := (degree_eq_natDegree hne) ▸ hp
+  have : p.natDegree < 2 * n := by exact_mod_cast this
+  omega
+
+/-- Hermite interpolation: values `y` and slopes `d` at `n` distinct points are matched by a
+polynomial of degree `< 2n`. -/
+private theorem exists_hermite {n : ℕ} {t : Fin n → ℝ} (ht : Function.Injective t) (y d : Fin n → ℝ) :
+    ∃ H : ℝ[X], H.degree < 2 * n ∧ ∀ i, H.eval (t i) = y i ∧ (derivative H).eval (t i) = d i := by
+  let L : degreeLT ℝ (2 * n) →ₗ[ℝ] (Fin n → ℝ) × (Fin n → ℝ) :=
+    LinearMap.prod (LinearMap.pi fun i => (leval (t i)).comp (degreeLT ℝ (2 * n)).subtype)
+      (LinearMap.pi fun i => ((leval (t i)).comp derivative).comp (degreeLT ℝ (2 * n)).subtype)
+  have hinj : Function.Injective L := by
+    rw [← LinearMap.ker_eq_bot, LinearMap.ker_eq_bot']
+    intro p hp
+    have h := Prod.ext_iff.1 hp
+    apply Subtype.ext
+    refine eq_zero_of_double_roots ht (mem_degreeLT.1 p.2) (fun i => ?_) (fun i => ?_)
+    · simpa [L] using congrFun h.1 i
+    · simpa [L] using congrFun h.2 i
+  have hrank : Module.finrank ℝ (degreeLT ℝ (2 * n)) =
+      Module.finrank ℝ ((Fin n → ℝ) × (Fin n → ℝ)) := by
+    rw [(degreeLTEquiv ℝ (2 * n)).finrank_eq, Module.finrank_prod]; simp; ring
+  have : FiniteDimensional ℝ (degreeLT ℝ (2 * n)) :=
+    LinearEquiv.finiteDimensional (degreeLTEquiv ℝ (2 * n)).symm
+  obtain ⟨H, hH⟩ := (LinearMap.injective_iff_surjective_of_finrank_eq_finrank hrank).1 hinj (y, d)
+  refine ⟨H, mem_degreeLT.1 H.2, fun i => ⟨?_, ?_⟩⟩
+  · simpa [L] using congrFun (Prod.ext_iff.1 hH).1 i
+  · simpa [L] using congrFun (Prod.ext_iff.1 hH).2 i
+
+/-- The Hermite interpolation error: for `g ∈ C²ⁿ[l, r]` and `H` of degree `< 2n` matching `g`
+and `g'` at `n` increasing points of `(l, r)`, `g x - H(x) = g⁽²ⁿ⁾(ξ)/(2n)! · ∏ᵢ (x - tᵢ)²`. -/
+private theorem exists_hermite_error_eq {n : ℕ} (hn : 1 ≤ n) {l r : ℝ} {g : ℝ → ℝ}
+    (hg : ContDiffOn ℝ (2 * n) g (Icc l r)) {t : Fin n → ℝ} (ht : StrictMono t)
+    (htI : ∀ i, t i ∈ Ioo l r) {H : ℝ[X]} (hH : H.degree < 2 * n)
+    (hH0 : ∀ i, H.eval (t i) = g (t i)) (hH1 : ∀ i, (derivative H).eval (t i) = deriv g (t i))
+    {x : ℝ} (hx : x ∈ Icc l r) :
+    ∃ ξ ∈ Ioo l r, g x - H.eval x =
+      iteratedDeriv (2 * n) g ξ / (2 * n).factorial * ∏ i, (x - t i) ^ 2 := by
+  have hlr : l < r := (htI ⟨0, hn⟩).1.trans (htI ⟨0, hn⟩).2
+  by_cases hnode : ∃ j, x = t j
+  · obtain ⟨j, rfl⟩ := hnode
+    refine ⟨(l + r) / 2, ⟨by linarith, by linarith⟩, ?_⟩
+    rw [hH0, sub_self, Finset.prod_eq_zero (Finset.mem_univ j) (by ring), mul_zero]
+  push Not at hnode
+  set N1 := Lagrange.nodal (Finset.univ : Finset (Fin n)) t with hN1
+  set N2 := N1 ^ 2 with hN2
+  have hN1t : ∀ i, N1.eval (t i) = 0 := fun i => Lagrange.eval_nodal_at_node (Finset.mem_univ i)
+  have hN2x : N2.eval x = ∏ i, (x - t i) ^ 2 := by
+    rw [hN2, eval_pow, hN1, Lagrange.eval_nodal, Finset.prod_pow]
+  have hN2x0 : N2.eval x ≠ 0 := by
+    rw [hN2x]
+    exact Finset.prod_ne_zero_iff.mpr fun i _ => pow_ne_zero _ (sub_ne_zero.mpr (hnode i))
+  set K := (g x - H.eval x) / N2.eval x with hK
+  set φ : ℝ → ℝ := fun s => g s - H.eval s - K * N2.eval s with hφ
+  have hφt : ∀ i, φ (t i) = 0 := fun i => by
+    simp only [hφ, hN2, eval_pow, hN1t, hH0]; ring
+  have hφx : φ x = 0 := by simp only [hφ, hK]; field_simp; ring
+  have hφc : ContDiffOn ℝ (2 * n) φ (Icc l r) :=
+    (hg.sub (contDiff_eval H _).contDiffOn).sub
+      ((contDiff_const.mul (contDiff_eval N2 _)).contDiffOn)
+  -- `φ'` vanishes at the nodes
+  have hφ't : ∀ i, deriv φ (t i) = 0 := by
+    intro i
+    have hgd : DifferentiableAt ℝ g (t i) :=
+      (hg.contDiffAt (Icc_mem_nhds (htI i).1 (htI i).2)).differentiableAt (by norm_cast; omega)
+    have hd : HasDerivAt φ (deriv g (t i) - (derivative H).eval (t i) -
+        K * (derivative N2).eval (t i)) (t i) :=
+      (hgd.hasDerivAt.sub (H.hasDerivAt _)).sub ((N2.hasDerivAt _).const_mul K)
+    rw [hd.deriv, hH1, hN2, derivative_pow]
+    simp [hN1t]
+  -- the `n + 1` sorted zeros of `φ`, and Rolle between them
+  set P : Finset ℝ := insert x (Finset.univ.image t) with hP
+  have hPcard : P.card = n + 1 := by
+    rw [hP, Finset.card_insert_of_notMem, Finset.card_image_of_injective _ ht.injective,
+      Finset.card_univ, Fintype.card_fin]
+    simp only [Finset.mem_image, Finset.mem_univ, true_and, not_exists]
+    exact fun i e => hnode i e.symm
+  set u := P.orderEmbOfFin hPcard with hu
+  have huP : ∀ k, u k ∈ P := fun k => P.orderEmbOfFin_mem hPcard k
+  have huI : ∀ k, u k ∈ Icc l r := by
+    intro k
+    have := huP k
+    simp only [hP, Finset.mem_insert, Finset.mem_image, Finset.mem_univ, true_and] at this
+    rcases this with h | ⟨j, h⟩
+    · rw [h]; exact hx
+    · rw [← h]; exact Ioo_subset_Icc_self (htI j)
+  have huz : ∀ k, φ (u k) = 0 := by
+    intro k
+    have := huP k
+    simp only [hP, Finset.mem_insert, Finset.mem_image, Finset.mem_univ, true_and] at this
+    rcases this with h | ⟨j, h⟩
+    · rw [h]; exact hφx
+    · rw [← h]; exact hφt j
+  have hrolle : ∀ j : Fin n, ∃ c ∈ Ioo (u j.castSucc) (u j.succ), deriv φ c = 0 := by
+    intro j
+    exact exists_deriv_eq_zero (u.strictMono Fin.castSucc_lt_succ)
+      (hφc.continuousOn.mono (Icc_subset_Icc (huI _).1 (huI _).2))
+      (by rw [huz, huz])
+  choose c hc hcz using hrolle
+  have hcI : ∀ j, c j ∈ Ioo l r := fun j =>
+    ⟨lt_of_le_of_lt (huI _).1 (hc j).1, lt_of_lt_of_le (hc j).2 (huI _).2⟩
+  have hcmono : StrictMono c := by
+    intro j j' hjj
+    have h1 : u j.succ ≤ u j'.castSucc :=
+      u.monotone (Fin.le_def.2 (by simp; omega))
+    exact (hc j).2.trans_le h1 |>.trans (hc j').1
+  -- the `2n` zeros of `φ'`: the Rolle points and the nodes
+  set Z : Finset ℝ := Finset.univ.image c ∪ Finset.univ.image t with hZ
+  have hdisj : Disjoint (Finset.univ.image c) (Finset.univ.image t) := by
+    rw [Finset.disjoint_left]
+    simp only [Finset.mem_image, Finset.mem_univ, true_and, not_exists]
+    rintro _ ⟨j, rfl⟩ i hi
+    have htP : t i ∈ P := by simp [hP]
+    obtain ⟨k, hk⟩ : ∃ k, u k = t i := by
+      have : t i ∈ Set.range u := by rw [hu, Finset.range_orderEmbOfFin]; exact htP
+      exact this
+    have h1 := (hc j).1
+    have h2 := (hc j).2
+    rw [← hi, ← hk] at h1 h2
+    have := u.lt_iff_lt.1 h1
+    have := u.lt_iff_lt.1 h2
+    simp [Fin.lt_def] at *
+    omega
+  have hZcard : Z.card = 2 * n - 1 + 1 := by
+    rw [hZ, Finset.card_union_of_disjoint hdisj, Finset.card_image_of_injective _ hcmono.injective,
+      Finset.card_image_of_injective _ ht.injective, Finset.card_univ, Fintype.card_fin]
+    omega
+  set v := Z.orderEmbOfFin hZcard with hv
+  have hvZ : ∀ k, v k ∈ Z := fun k => Z.orderEmbOfFin_mem hZcard k
+  have hZI : ∀ z ∈ Z, z ∈ Ioo l r ∧ deriv φ z = 0 := by
+    intro z hz
+    simp only [hZ, Finset.mem_union, Finset.mem_image, Finset.mem_univ, true_and] at hz
+    rcases hz with ⟨j, rfl⟩ | ⟨i, rfl⟩
+    · exact ⟨hcI j, hcz j⟩
+    · exact ⟨htI i, hφ't i⟩
+  -- the generalized Rolle theorem for `φ'` on `[v 0, v last]`
+  have hsub : Icc (v 0) (v (Fin.last _)) ⊆ Ioo l r :=
+    Icc_subset_Ioo (hZI _ (hvZ 0)).1.1 (hZI _ (hvZ _)).1.2
+  have hψ : ContDiffOn ℝ (2 * n - 1 : ℕ) (deriv φ) (Icc (v 0) (v (Fin.last _))) := by
+    refine ((hφc.mono Ioo_subset_Icc_self).deriv_of_isOpen isOpen_Ioo ?_).mono hsub
+    exact_mod_cast (by omega : 2 * n - 1 + 1 ≤ 2 * n)
+  obtain ⟨ξ, hξ, hξz⟩ := exists_iteratedDeriv_eq_zero_of_zeros (by omega) hψ v.strictMono
+    (fun k => ⟨v.monotone (Fin.zero_le _), v.monotone (Fin.le_last _)⟩)
+    (fun k => (hZI _ (hvZ k)).2)
+  have hξI : ξ ∈ Ioo l r := hsub (Ioo_subset_Icc_self hξ)
+  refine ⟨ξ, hξI, ?_⟩
+  have hφξ : iteratedDeriv (2 * n) φ ξ = 0 := by
+    rw [show 2 * n = 2 * n - 1 + 1 by omega, iteratedDeriv_succ']
+    exact hξz
+  -- the `2n`-th derivative of `φ`
+  have hgξ : ContDiffAt ℝ (2 * n) g ξ := hg.contDiffAt (Icc_mem_nhds hξI.1 hξI.2)
+  have hHn : derivative^[2 * n] H = 0 := iterate_derivative_eq_zero_of_degree_lt hH
+  have hNn : derivative^[2 * n] N2 = C ((2 * n).factorial : ℝ) := by
+    refine iterate_derivative_monic (Lagrange.nodal_monic.pow 2) ?_
+    rw [hN2, natDegree_pow, hN1, Lagrange.natDegree_nodal, Finset.card_univ, Fintype.card_fin,
+      mul_comm]
+  have hφξ' : iteratedDeriv (2 * n) φ ξ = iteratedDeriv (2 * n) g ξ - K * (2 * n).factorial := by
+    have e1 : φ = (fun s => g s - H.eval s) - fun s => K * N2.eval s := rfl
+    have e2 : (fun s => g s - H.eval s) = g - fun s => H.eval s := rfl
+    rw [e1, iteratedDeriv_sub (hgξ.sub (contDiff_eval H _).contDiffAt)
+      (contDiff_const.mul (contDiff_eval N2 _)).contDiffAt, e2,
+      iteratedDeriv_sub hgξ (contDiff_eval H _).contDiffAt, iteratedDeriv_const_mul_field,
+      iteratedDeriv_eval, iteratedDeriv_eval, hHn, hNn]
+    simp
+  rw [hφξ] at hφξ'
+  have hKv : K = iteratedDeriv (2 * n) g ξ / (2 * n).factorial := by
+    field_simp
+    linarith
+  rw [← hN2x, ← hKv, hK]
+  field_simp
+
+
+
+/-- `Pₙ = lc · ∏ᵢ (X - xᵢ)` over the Gauss–Legendre nodes. -/
+private theorem legendre_eq_prod (n : ℕ) :
+    legendre n = C (legendre n).leadingCoeff * ∏ i, (X - C (gaussLegendreNodes n i)) := by
+  have hnd := nodup_roots_legendre n
+  have hcard : Multiset.card (legendre n).roots = (legendre n).natDegree := by
+    rw [natDegree_legendre, ← Multiset.toFinset_card_of_nodup hnd]
+    exact card_roots_toFinset_legendre n
+  have himg : Finset.univ.image (gaussLegendreNodes n) = (legendre n).roots.toFinset := by
+    rw [gaussLegendreNodes_eq, Finset.image_orderEmbOfFin_univ]
+  conv_lhs => rw [← C_leadingCoeff_mul_prod_multiset_X_sub_C hcard]
+  congr 1
+  rw [← Finset.prod_image (f := fun a => X - C a)
+    (fun i _ j _ h => (gaussLegendreNodes_strictMono n).injective h), himg]
+  rw [Finset.prod_eq_multiset_prod, Multiset.toFinset_val, Multiset.dedup_eq_self.2 hnd]
+
+/-- `∫ₗʳ ∏ᵢ (x - tᵢ)² = (r - l)²ⁿ⁺¹ (n!)⁴ / ((2n + 1) ((2n)!)²)` at the Gauss–Legendre nodes
+`tᵢ` of `[l, r]`. -/
+private theorem integral_prod_sq_gaussLegendreNodes (n : ℕ) (l r : ℝ) :
+    ∫ x in l..r, ∏ i, (x - ((l + r) / 2 + (r - l) / 2 * gaussLegendreNodes n i)) ^ 2 =
+      (r - l) ^ (2 * n + 1) *
+        ((n.factorial : ℝ) ^ 4 / ((2 * n + 1) * ((2 * n).factorial : ℝ) ^ 2)) := by
+  set c := (r - l) / 2 with hc
+  set d := (l + r) / 2 with hd
+  set lc := (legendre n).leadingCoeff with hlc
+  have hlc0 : lc ≠ 0 := leadingCoeff_ne_zero.2 (legendre_ne_zero n)
+  -- on `[-1, 1]`
+  have hprod : ∀ s : ℝ, ∏ i, (s - gaussLegendreNodes n i) ^ 2 = ((legendre n).eval s) ^ 2 / lc ^ 2 := by
+    intro s
+    have h := congrArg (eval s) (legendre_eq_prod n)
+    rw [eval_mul, eval_C, eval_prod] at h
+    simp only [eval_sub, eval_X, eval_C] at h
+    rw [Finset.prod_pow, h, ← hlc]
+    field_simp
+  have hstd : ∫ s in (-1 : ℝ)..1, ∏ i, (s - gaussLegendreNodes n i) ^ 2 =
+      2 / (2 * n + 1) / lc ^ 2 := by
+    simp_rw [hprod]
+    rw [intervalIntegral.integral_div, integral_legendre_sq]
+  rcases eq_or_ne c 0 with hc0 | hc0
+  · have hrl : r = l := by rw [hc] at hc0; linarith
+    subst hrl
+    simp
+  -- the affine change of variables `x = c s + d`
+  have hsub := intervalIntegral.integral_comp_mul_add
+    (f := fun x => ∏ i, (x - (d + c * gaussLegendreNodes n i)) ^ 2) (a := (-1 : ℝ)) (b := 1) hc0 d
+  rw [show c * -1 + d = l by rw [hc, hd]; ring, show c * 1 + d = r by rw [hc, hd]; ring,
+    smul_eq_mul] at hsub
+  have hint : ∀ s : ℝ, ∏ i, (c * s + d - (d + c * gaussLegendreNodes n i)) ^ 2 =
+      c ^ (2 * n) * ∏ i, (s - gaussLegendreNodes n i) ^ 2 := by
+    intro s
+    rw [show c ^ (2 * n) = ∏ _i : Fin n, c ^ 2 by
+      rw [Finset.prod_const, Finset.card_univ, Fintype.card_fin, ← pow_mul, mul_comm],
+      ← Finset.prod_mul_distrib]
+    exact Finset.prod_congr rfl fun i _ => by ring
+  simp_rw [hint] at hsub
+  rw [intervalIntegral.integral_const_mul, hstd] at hsub
+  have hval : ∫ x in l..r, ∏ i, (x - (d + c * gaussLegendreNodes n i)) ^ 2 =
+      c * (c ^ (2 * n) * (2 / (2 * n + 1) / lc ^ 2)) := by
+    rw [hsub, ← mul_assoc, mul_inv_cancel₀ hc0, one_mul]
+  rw [hval, hlc, leadingCoeff_legendre]
+  have hB := Nat.choose_mul_factorial_mul_factorial (show n ≤ 2 * n by omega)
+  rw [show 2 * n - n = n by omega] at hB
+  have hB' : ((2 * n).choose n : ℝ) * n.factorial * n.factorial = (2 * n).factorial := by
+    exact_mod_cast hB
+  rw [← hB', show r - l = 2 * c by rw [hc]; ring]
+  have hF : (n.factorial : ℝ) ≠ 0 := by positivity
+  have hC : ((2 * n).choose n : ℝ) ≠ 0 := Nat.cast_ne_zero.2 (Nat.choose_pos (by omega)).ne' 
+  field_simp
+  ring
+
+
+/-- One subinterval: the exact Gauss–Legendre rule on `[l, r]` errs by at most
+`(r - l)²ⁿ⁺¹ (n!)⁴ / ((2n + 1) ((2n)!)³) M` for `|g⁽²ⁿ⁾| ≤ M` on `(l, r)`. -/
+private theorem abs_ruleApply_gaussLegendre_sub_integral_le {n : ℕ} (hn : 0 < n) {g : ℝ → ℝ} {l r : ℝ}
+    (hlr : l < r) (hg : ContDiffOn ℝ (2 * n) g (Icc l r)) {M : ℝ}
+    (hM : ∀ ξ ∈ Ioo l r, |iteratedDeriv (2 * n) g ξ| ≤ M) :
+    |ruleApply (gaussLegendreNodes n) (gaussLegendreWeights n) g l r - ∫ x in l..r, g x| ≤
+      (r - l) ^ (2 * n + 1) *
+        ((n.factorial : ℝ) ^ 4 / ((2 * n + 1) * ((2 * n).factorial : ℝ) ^ 3)) * M := by
+  set t : Fin n → ℝ := fun i => (l + r) / 2 + (r - l) / 2 * gaussLegendreNodes n i with htdef
+  have hc : 0 < (r - l) / 2 := by linarith
+  have ht : StrictMono t := fun i j hij => by
+    have := gaussLegendreNodes_strictMono n hij
+    simp only [htdef]; nlinarith
+  have htI : ∀ i, t i ∈ Ioo l r := by
+    intro i
+    obtain ⟨h1, h2⟩ := gaussLegendreNodes_mem_Ioo n i
+    constructor <;> simp only [htdef] <;> nlinarith
+  obtain ⟨H, hHdeg, hH⟩ := exists_hermite ht.injective (fun i => g (t i)) (fun i => deriv g (t i))
+  have hHnat : H.natDegree < 2 * n := by
+    rcases eq_or_ne H 0 with h0 | h0
+    · rw [h0, natDegree_zero]; omega
+    · exact (natDegree_lt_iff_degree_lt h0).2 hHdeg
+  -- the rule does not see the difference between `g` and `H`
+  have hQ : ruleApply (gaussLegendreNodes n) (gaussLegendreWeights n) g l r =
+      ∫ x in l..r, H.eval x := by
+    rw [← gaussLegendre_exact n hn H hHnat l r]
+    unfold ruleApply
+    congr 1
+    refine Finset.sum_congr rfl fun i _ => ?_
+    have h1 : H.eval ((l + r) / 2 + (r - l) / 2 * gaussLegendreNodes n i) =
+        g ((l + r) / 2 + (r - l) / 2 * gaussLegendreNodes n i) := (hH i).1
+    simp only [h1]
+  have hgi : IntervalIntegrable g MeasureTheory.volume l r :=
+    hg.continuousOn.intervalIntegrable_of_Icc hlr.le
+  have hHi : IntervalIntegrable (fun x => H.eval x) MeasureTheory.volume l r :=
+    (contDiff_eval H 0).continuous.intervalIntegrable _ _
+  rw [hQ, ← intervalIntegral.integral_sub hHi hgi]
+  -- the pointwise Hermite bound
+  have hpt : ∀ x ∈ Icc l r, |H.eval x - g x| ≤
+      M / (2 * n).factorial * ∏ i, (x - t i) ^ 2 := by
+    intro x hx
+    obtain ⟨ξ, hξ, he⟩ := exists_hermite_error_eq hn hg ht htI hHdeg (fun i => (hH i).1)
+      (fun i => (hH i).2) hx
+    rw [abs_sub_comm, he, abs_mul, abs_of_nonneg (Finset.prod_nonneg fun i _ => sq_nonneg (x - t i)),
+      abs_div, abs_of_pos (by positivity : (0 : ℝ) < (2 * n).factorial)]
+    gcongr
+    exact hM ξ hξ
+  calc _ ≤ ∫ x in l..r, |H.eval x - g x| := intervalIntegral.abs_integral_le_integral_abs hlr.le
+    _ ≤ ∫ x in l..r, M / (2 * n).factorial * ∏ i, (x - t i) ^ 2 := by
+        refine intervalIntegral.integral_mono_on hlr.le ?_ ?_ hpt
+        · exact ((hHi.sub hgi).abs)
+        · exact (Continuous.intervalIntegrable (by fun_prop) _ _)
+    _ = _ := by
+        rw [intervalIntegral.integral_const_mul, integral_prod_sq_gaussLegendreNodes]
+        have : (0 : ℝ) < (2 * n).factorial := by positivity
+        field_simp
+
+/-- The composite bound for a scalar integrand. -/
+private theorem abs_gaussLegendre_composite_error_le (n m : ℕ) (hn : 0 < n) (hm : 0 < m) (g : ℝ → ℝ)
+    (a b : ℝ) (hab : a ≤ b) (hg : ContDiffOn ℝ (2 * n) g (Icc a b)) (M : ℝ)
+    (hM : ∀ x ∈ Icc a b, |iteratedDerivWithin (2 * n) g (Icc a b) x| ≤ M) :
+    |ruleComposite (gaussLegendreNodes n) (gaussLegendreWeights n) m g a b -
+        ∫ x in a..b, g x| ≤
+      (b - a) * ((b - a) / m) ^ (2 * n) *
+        ((n.factorial : ℝ) ^ 4 / ((2 * n + 1) * ((2 * n).factorial : ℝ) ^ 3)) * M := by
+  rcases hab.lt_or_eq with hlt | rfl
+  swap
+  · simp [ruleComposite, ruleApply]
+  have hmR : (0 : ℝ) < m := by exact_mod_cast hm
+  set h := (b - a) / m with hh
+  have hh0 : 0 < h := div_pos (by linarith) hmR
+  set pt : ℕ → ℝ := fun k => a + k * h with hpt
+  have hptm : pt m = b := by simp only [hpt, hh]; field_simp; ring
+  have hpt_le : ∀ k ≤ m, a ≤ pt k ∧ pt k ≤ b := fun k hk => by
+    have : (k : ℝ) ≤ m := by exact_mod_cast hk
+    refine ⟨le_add_of_nonneg_right (by positivity), ?_⟩
+    rw [← hptm]; simp only [hpt]; nlinarith
+  have hgi : IntervalIntegrable g MeasureTheory.volume a b :=
+    hg.continuousOn.intervalIntegrable_of_Icc hlt.le
+  have hsub : ∀ k < m, Set.uIcc (pt k) (pt (k + 1)) ⊆ Set.uIcc a b := by
+    intro k hk
+    rw [Set.uIcc_of_le hlt.le, Set.uIcc_of_le (by simp only [hpt]; push_cast; nlinarith)]
+    exact Icc_subset_Icc (hpt_le k hk.le).1 (hpt_le (k + 1) hk).2
+  have hint : ∫ x in a..b, g x = ∑ k ∈ Finset.range m, ∫ x in pt k..pt (k + 1), g x := by
+    rw [intervalIntegral.sum_integral_adjacent_intervals
+      (fun k hk => hgi.mono_set (hsub k hk)), hptm]
+    simp [hpt]
+  have hrule : ruleComposite (gaussLegendreNodes n) (gaussLegendreWeights n) m g a b =
+      ∑ k ∈ Finset.range m,
+        ruleApply (gaussLegendreNodes n) (gaussLegendreWeights n) g (pt k) (pt (k + 1)) := by
+    rw [ruleComposite, Fin.sum_univ_eq_sum_range
+      (fun k => ruleApply (gaussLegendreNodes n) (gaussLegendreWeights n) g (a + k * h)
+        (a + (k + 1) * h)) m]
+    simp [hpt]
+  rw [hrule, hint, ← Finset.sum_sub_distrib]
+  calc _ ≤ ∑ k ∈ Finset.range m, |ruleApply (gaussLegendreNodes n) (gaussLegendreWeights n) g
+          (pt k) (pt (k + 1)) - ∫ x in pt k..pt (k + 1), g x| := Finset.abs_sum_le_sum_abs _ _
+    _ ≤ ∑ _k ∈ Finset.range m, h ^ (2 * n + 1) *
+          ((n.factorial : ℝ) ^ 4 / ((2 * n + 1) * ((2 * n).factorial : ℝ) ^ 3)) * M := by
+        refine Finset.sum_le_sum fun k hk => ?_
+        have hk' := Finset.mem_range.1 hk
+        have hlen : pt (k + 1) - pt k = h := by simp only [hpt]; push_cast; ring
+        have hlr : pt k < pt (k + 1) := by linarith
+        rw [← hlen]
+        refine abs_ruleApply_gaussLegendre_sub_integral_le hn hlr
+          (hg.mono (Icc_subset_Icc (hpt_le k hk'.le).1 (hpt_le (k + 1) hk').2)) fun ξ hξ => ?_
+        have hξI : ξ ∈ Ioo a b :=
+          ⟨lt_of_le_of_lt (hpt_le k hk'.le).1 hξ.1, lt_of_lt_of_le hξ.2 (hpt_le (k + 1) hk').2⟩
+        rw [← iteratedDerivWithin_eq_iteratedDeriv (uniqueDiffOn_Icc hlt)
+          (hg.contDiffAt (Icc_mem_nhds hξI.1 hξI.2)) (Ioo_subset_Icc_self hξI)]
+        exact hM ξ (Ioo_subset_Icc_self hξI)
+    _ = _ := by
+        rw [Finset.sum_const, Finset.card_range, nsmul_eq_mul,
+          show b - a = m * h by simp only [hh]; field_simp]
+        ring
+
 /-- Error of the composite exact `n`-point Gauss–Legendre rule with `m` subintervals, for an
 integrand in `C^{2n}[a, b]` whose `2n`-th derivative within `[a, b]` has norm `≤ M` there:
 `(b - a) h^{2n} (n!)⁴ / ((2n + 1) ((2n)!)³) M`, `h = (b - a)/m`. The derivative is the one within
 `[a, b]`, which `ContDiffOn` controls up to the endpoints (the global `iteratedDeriv` need not exist
-there). Proof: hard (Peano kernel of the Gauss rule, which does not change sign, with the
-explicit constant; worth stating as the classical bound the computed rule inherits). -/
+there). Proof: on each subinterval the rule integrates the Hermite interpolant `H` of `f` at the
+nodes exactly (`gaussLegendre_exact`), so its error is `∫ (H - f)`, bounded pointwise by
+`M/(2n)! ∏ (x - tᵢ)²` (generalized Rolle on `f - H - K ∏ (· - tᵢ)²`), whose integral is the
+explicit constant (`integral_legendre_sq`); a dual vector reduces values in `E` to scalars. -/
 theorem gaussLegendre_composite_error_le_within {E : Type*} [NormedAddCommGroup E]
     [NormedSpace ℝ E] [CompleteSpace E] (n m : ℕ) (hn : 0 < n) (hm : 0 < m) (f : ℝ → E)
     (a b : ℝ) (hab : a ≤ b) (hf : ContDiffOn ℝ (2 * n) f (Set.Icc a b)) (M : ℝ)
@@ -599,7 +981,38 @@ theorem gaussLegendre_composite_error_le_within {E : Type*} [NormedAddCommGroup 
         ∫ x in a..b, f x‖ ≤
       (b - a) * ((b - a) / m) ^ (2 * n) *
         ((n.factorial : ℝ) ^ 4 / ((2 * n + 1) * ((2 * n).factorial : ℝ) ^ 3)) * M := by
-  sorry
+  rcases hab.lt_or_eq with hlt | rfl
+  swap
+  · simp [ruleComposite, ruleApply]
+  set v := ruleComposite (gaussLegendreNodes n) (gaussLegendreWeights n) m f a b -
+    ∫ x in a..b, f x with hv_def
+  obtain ⟨φ, hφ, hφv⟩ := exists_dual_vector'' ℝ v
+  have hint : IntervalIntegrable f MeasureTheory.volume a b :=
+    hf.continuousOn.intervalIntegrable_of_Icc hab
+  have hcomp : φ v = ruleComposite (gaussLegendreNodes n) (gaussLegendreWeights n) m (φ ∘ f) a b -
+      ∫ x in a..b, (φ ∘ f) x := by
+    rw [hv_def, map_sub, ← φ.intervalIntegral_comp_comm hint]
+    congr 1
+    simp only [ruleComposite, ruleApply, map_sum, map_smul, Function.comp_apply]
+  have hf' : ContDiffOn ℝ ((2 * n : ℕ) : WithTop ℕ∞) f (Set.Icc a b) := by exact_mod_cast hf
+  have hφf : ContDiffOn ℝ (2 * n) (φ ∘ f) (Set.Icc a b) := φ.contDiff.comp_contDiffOn hf
+  have hD : ∀ x ∈ Set.Icc a b, |iteratedDerivWithin (2 * n) (φ ∘ f) (Set.Icc a b) x| ≤ M := by
+    intro x hx
+    have h1 := hM x hx
+    rw [iteratedDerivWithin_eq_iteratedFDerivWithin,
+      φ.iteratedFDerivWithin_comp_left (hf' x hx) (uniqueDiffOn_Icc hlt) hx le_rfl]
+    rw [iteratedDerivWithin_eq_iteratedFDerivWithin] at h1
+    calc _ = ‖φ (iteratedFDerivWithin ℝ (2 * n) f (Set.Icc a b) x fun _ => 1)‖ :=
+          (Real.norm_eq_abs _).symm
+      _ ≤ ‖φ‖ * ‖iteratedFDerivWithin ℝ (2 * n) f (Set.Icc a b) x fun _ => 1‖ := φ.le_opNorm _
+      _ ≤ 1 * M := mul_le_mul hφ h1 (norm_nonneg _) zero_le_one
+      _ = M := one_mul M
+  have hv : ‖v‖ = φ v := by simpa using hφv.symm
+  calc ‖v‖ = φ v := hv
+    _ ≤ |φ v| := le_abs_self _
+    _ ≤ _ := hcomp ▸ abs_gaussLegendre_composite_error_le n m hn hm (φ ∘ f) a b hab hφf M hD
+
+end HermiteError
 
 /-- Error of the composite exact `n`-point Gauss–Legendre rule with `m` subintervals, for an
 integrand in `C^{2n}[a, b]` with values in a real Banach space, measured in a continuous seminorm
@@ -607,8 +1020,7 @@ integrand in `C^{2n}[a, b]` with values in a real Banach space, measured in a co
 `h = (b - a)/m`.
 Proof: routine (a functional `φ` with `φ v = p v` and `|φ w| ≤ p w`, `exists_dual_le_seminorm`,
 reduces it to the scalar `gaussLegendre_composite_error_le_within` for `φ ∘ f`, whose derivative
-within `[a, b]` is bounded by `seminorm_iteratedDerivWithin_le`; for `a = b` both sides are `0`);
-depends on the `Proof: hard` `gaussLegendre_composite_error_le_within`. -/
+within `[a, b]` is bounded by `seminorm_iteratedDerivWithin_le`; for `a = b` both sides are `0`). -/
 theorem gaussLegendre_composite_error_le_seminorm {E : Type*} [NormedAddCommGroup E]
     [NormedSpace ℝ E] [CompleteSpace E] (p : Seminorm ℝ E) (hp : Continuous p) (n m : ℕ)
     (hn : 0 < n) (hm : 0 < m) (f : ℝ → E) (a b : ℝ) (hab : a ≤ b)
@@ -647,7 +1059,7 @@ theorem gaussLegendre_composite_error_le_seminorm {E : Type*} [NormedAddCommGrou
 /-- Error of the composite exact `n`-point Gauss–Legendre rule with `m` subintervals, for an
 integrand in `C^{2n}[a, b]` with `‖f^{(2n)}‖ ≤ M`: `(b - a) h^{2n} (n!)⁴ / ((2n + 1) ((2n)!)³) M`,
 `h = (b - a)/m`. Proof: routine (`gaussLegendre_composite_error_le_seminorm` for the norm
-seminorm); depends on the `Proof: hard` `gaussLegendre_composite_error_le_within`. -/
+seminorm). -/
 theorem gaussLegendre_composite_error_le {E : Type*} [NormedAddCommGroup E] [NormedSpace ℝ E]
     [CompleteSpace E] (n m : ℕ) (hn : 0 < n) (hm : 0 < m) (f : ℝ → E) (a b : ℝ) (hab : a ≤ b)
     (hf : ContDiffOn ℝ (2 * n) f (Set.Icc a b)) (M : ℝ)
