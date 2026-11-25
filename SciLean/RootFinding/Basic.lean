@@ -4,6 +4,7 @@ public import SciLean.Basic
 public import SciLean.RootFinding.Types
 public import SciLean.RootFinding.Internal.Impl.Bracketing
 public import SciLean.RootFinding.Internal.Impl.Open
+public import SciLean.RootFinding.Internal.Impl.Iteration
 public import SciLean.RootFinding.Internal.Impl.System
 
 /-!
@@ -188,6 +189,112 @@ Roots.newton
 -/
 def newton (fdf : R → R × R) (x0 : R) (cfg : Config R := {}) : Result R :=
   Impl.Roots.newton fdf x0 cfg
+
+/-! ## One-point iterations
+
+Methods that iterate a fixed map $x ↦ g(x)$. They converge at least linearly when the map is a
+contraction, and they come with explicit error bounds (see `SciLean.RootFinding.Spec`). -/
+
+/-- Looks for a fixed point of `g : R → R`, a point with $g(x) = x$, by iterating
+$x_{k+1} = g(x_k)$. If `g` maps an interval into itself and is a contraction there, with
+$|g(x) - g(y)| ≤ k |x - y|$ and $k < 1$, the iteration converges to the only fixed point in the
+interval from any start in it, and the error after `n` steps is at most
+$k^n / (1 - k) \, |g(x_0) - x_0|$ (Banach's fixed point theorem). Otherwise it may diverge or
+cycle.
+
+* `g`: the map.
+* `x0`: the starting point.
+* `cfg`: stops when $|g(x) - x| ≤$ `cfg.ftol` at the current point, or when a step is no longer
+  than `cfg.xtol + cfg.rtol * |x|`, at the new point `x`. With `cfg.xtol = 0` and `cfg.rtol = 0`
+  the step test is off. See `SciLean.Roots.Config`.
+
+Returns a `SciLean.Roots.Result` whose `x` is $g$ applied `iterations` times to `x0`, whose `fx` is
+the residual $g(x) - x$ there, **not a function value**, and with `evals = iterations + 1`. Its
+`status` (`SciLean.Roots.Status`) is one of:
+* `.converged`: a stopping test passed. With a contraction of constant `k`, a step test that passes
+  bounds the error by `k / (1 - k)` times the step, so for `k` close to `1` it says little.
+* `.maxIter`: `cfg.maxIter` steps without passing a test. `x` is the last point.
+* `.nonFinite`: $g(x)$ was `NaN` at the returned point.
+
+```lean
+-- Solve x = cos x. |g'| is about 0.67 at the fixed point: takes 71 steps, to x about 0.739085.
+Roots.fixedPoint (fun x : Float => Float.cos x) 0
+```
+-/
+def fixedPoint (g : R → R) (x0 : R) (cfg : Config R := {}) : Result R :=
+  Impl.Roots.fixedPoint g x0 cfg
+
+/-- Looks for a root of `f : R → R` with Whittaker's method, $x_{k+1} = x_k - f(x_k) / λ$: Newton's
+method with the derivative frozen at the constant `lam`. It needs no derivative and one evaluation
+per step, and converges linearly.
+
+It is the fixed-point iteration of $g(x) = x - f(x) / λ$. If on an interval $[a, b]$ with
+$f(a) ≤ 0 ≤ f(b)$ the slopes of `f` lie between `m > 0` and `lam`, that is
+$m (x - y) ≤ f(x) - f(y) ≤ λ (x - y)$ for $y ≤ x$, then `g` maps $[a, b]$ into itself and is a
+contraction there with constant $1 - m / λ$, and the iteration converges from any start in
+$[a, b]$ to the only root there. With a derivative, take `lam` at least $\max f'$; a smaller `lam`
+is faster as long as it stays above that maximum. For a decreasing `f`, take `lam` negative.
+
+* `f`: the function.
+* `lam`: the slope used in every step. It must not be zero.
+* `x0`: the starting point.
+* `cfg`: stops when the absolute value of the function at the current point is at most `cfg.ftol`,
+  or when a step is no longer than `cfg.xtol + cfg.rtol * |x|`, at the new point `x`. With
+  `cfg.xtol = 0` and `cfg.rtol = 0` the step test is off. See `SciLean.Roots.Config`.
+
+Returns a `SciLean.Roots.Result` with `evals = iterations + 1`. Its `status`
+(`SciLean.Roots.Status`) is one of:
+* `.converged`: a stopping test passed. After a step test the error can still be
+  $(λ - m) / m$ times the step, so check `fx` if that matters.
+* `.maxIter`: `cfg.maxIter` steps without passing a test. `x` is the last point.
+* `.singular`: `lam` is zero or `NaN`. `x` is `x0`, with `iterations = 0`.
+* `.nonFinite`: the function was `NaN` at the returned point.
+
+```lean
+-- Solve cos x = x. f' = -sin x - 1 lies in [-1.85, -1] on [0, 1], so take λ = -1.85.
+-- Takes 14 steps, to x about 0.739085.
+Roots.whittaker (fun x : Float => Float.cos x - x) (-1.85) 0
+```
+-/
+def whittaker (f : R → R) (lam x0 : R) (cfg : Config R := {}) : Result R :=
+  Impl.Roots.whittaker f lam x0 cfg
+
+/-- Looks for a root of `f : R → R` with the chord method: every step takes the zero of the line
+through the fixed point $(c, f(c))$ and the current point $(x, f(x))$,
+$x_{k+1} = x_k - f(x_k) (x_k - c) / (f(x_k) - f(c))$. It is the secant method with one end frozen,
+and converges linearly.
+
+The classical use: if on $[a, b]$ the function is increasing and convex with $f(a) < 0 < f(b)$
+(Fourier's conditions, `SciLean.Roots.FourierConditions`), then `chord f b a` increases
+monotonically to the only root, and every point it returns is below the root. Concave or decreasing
+functions are handled by the matching choice of `c` and `x0`: freeze the end where $f$ and $f''$
+have the same sign, and start from the other. On these functions it is the same iteration as
+*regula falsi*.
+
+* `f`: the function.
+* `c`: the fixed point, usually an end of a bracket.
+* `x0`: the starting point, usually the other end.
+* `cfg`: stops when the absolute value of the function at the current point is at most `cfg.ftol`,
+  or when a step is no longer than `cfg.xtol + cfg.rtol * |x|`, at the new point `x`. With
+  `cfg.xtol = 0` and `cfg.rtol = 0` the step test is off. See `SciLean.Roots.Config`.
+
+Returns a `SciLean.Roots.Result` with `evals = iterations + 2`. Its `status`
+(`SciLean.Roots.Status`) is one of:
+* `.converged`: a stopping test passed. Convergence is linear, so the step can be much smaller than
+  the error: under Fourier's conditions the error is at most $(M - m) / m$ times the step, where
+  $m$ and $M$ bound $f'$. Check `fx` if that matters.
+* `.maxIter`: `cfg.maxIter` steps without passing a test. `x` is the last point.
+* `.singular`: the values at `c` and at the current point are equal up to rounding, or one of them
+  is `NaN`, so no step can be computed. `x` is the current point.
+
+```lean
+-- Solve x² = 2 on [1, 2]: x² - 2 is increasing and convex, so freeze 2 and start at 1.
+-- Takes 16 steps, to x about 1.414214.
+Roots.chord (fun x : Float => x * x - 2) 2 1
+```
+-/
+def chord (f : R → R) (c x0 : R) (cfg : Config R := {}) : Result R :=
+  Impl.Roots.chord f c x0 cfg
 
 /-! ## Systems -/
 
