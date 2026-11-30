@@ -18,12 +18,12 @@ name = "mathlib"
 scope = "leanprover-community"
 rev = "v4.36.0"
 
-# Pinned to NumLean's toolchain tag. To follow NumLean between tags, set `rev = "master"`, then
-# `lake update NumLean` and rebuild.
+# Follows NumLean's `main` branch (between toolchain tags). To move to a newer commit,
+# `lake update NumLean` and rebuild; to pin a tag again, set `rev` to it.
 [[require]]
 name = "NumLean"
 git = "git@github.com:scilean/NumLean.git"
-rev = "v4.36.0"
+rev = "main"
 
 # The library: specifications (Mathlib types), NumLean implementations, transfer theorems.
 [[lean_lib]]
