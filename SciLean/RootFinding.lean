@@ -34,5 +34,5 @@ let r := Roots.findZero (fun x : Float => Float.cos x - x) 0 1
 Polynomial root solvers, Newton–Krylov methods for large systems, and methods that look for all
 the roots of a function are not covered. For what each function guarantees, see
 `SciLean.RootFinding.Spec`. The local convergence theorem of inexact Newton methods
-(Dembo–Eisenstat–Steihaug) is `SciLean.Theory.Roots.inexactNewton_local_convergence`.
+(Dembo–Eisenstat–Steihaug) is proved, but no solver of this area uses it yet.
 -/

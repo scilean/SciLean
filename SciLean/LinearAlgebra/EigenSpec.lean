@@ -4,6 +4,7 @@ public import SciLean.LinearAlgebra.Eigen
 public import SciLean.LinearAlgebra.Internal.Spec.Hessenberg
 public import SciLean.LinearAlgebra.Internal.Spec.Schur
 public import SciLean.LinearAlgebra.Internal.Spec.SVD
+public import SciLean.LinearAlgebra.Internal.Spec.IndexForm
 public import SciLean.LinearAlgebra.Internal.Theory.Hessenberg
 public import SciLean.LinearAlgebra.Internal.Theory.Schur
 public import SciLean.LinearAlgebra.Internal.Theory.SVD
@@ -126,17 +127,7 @@ theorem schur_spec [Fintype I] [DecidableEq I] (A : ℝ^[I, I]) (cfg : Config �
         2 * (nI : ℝ) ^ 2 * cfg.tol ^ 2 * ∑ i, ∑ j, Tensor.matrixEquiv (K := ℝ) A i j ^ 2) ∧
       (s.status = .converged →
           IsQuasiUpperTriangular ((Tensor.matrixEquiv (K := ℝ) s.t).submatrix fromFin fromFin)) :=
-            by
-  obtain ⟨hq, hh, hE, ht⟩ := Spec.LinearAlgebra.schur_spec A cfg s hs
-  refine ⟨(Spec.LinearAlgebra.mem_orthogonalGroup_submatrix_iff _).1 hq, hh, ?_, ht⟩
-  have hsum : ∀ M : Matrix I I ℝ,
-      ∑ i, ∑ j, M.submatrix fromFin fromFin i j ^ 2 = ∑ i, ∑ j, M i j ^ 2 := fun M => by
-    simp only [Matrix.submatrix_apply]
-    rw [IndexType.sum_fromFin fun i : I => ∑ j : Fin nI, M i (fromFin j) ^ 2]
-    exact Finset.sum_congr rfl fun i _ => IndexType.sum_fromFin fun j : I => M i j ^ 2
-  rw [← hsum (Tensor.matrixEquiv (K := ℝ) A), ← hsum (_ - _)]
-  rw [Spec.LinearAlgebra.submatrix_fromFin_transpose_mul_mul_sub]
-  exact hE
+  Spec.LinearAlgebra.schur_spec_index A cfg s hs
 
 /-- With `cfg.tol ≤ 0`, such as the default, `SciLean.LinearAlgebra.schur` is an exact orthogonal
 similarity for every status: $A = Q T Q^T$. With `cfg.tol > 0` this is false in general; see
@@ -219,34 +210,8 @@ theorem svd_spec [Fintype I] [Fintype J] [DecidableEq J] (A : ℝ^[I, J]) (cfg :
         IsSVD ((Tensor.matrixEquiv (K := ℝ) A).submatrix fromFin fromFin)
             ((Tensor.matrixEquiv (K := ℝ) s.u).submatrix fromFin fromFin)
           (Tensor.linearEquivFun (K := ℝ) s.sigma ∘ fromFin)
-            ((Tensor.matrixEquiv (K := ℝ) s.v).submatrix fromFin fromFin)) := by
-  obtain ⟨hv, hA, h0, hanti, hz, hu, hoff, hsvd⟩ := Spec.LinearAlgebra.svd_spec A cfg s hs
-  have hdiag : Matrix.diagonal (Tensor.linearEquivFun (K := ℝ) s.sigma ∘ fromFin) =
-      (Matrix.diagonal (Tensor.linearEquivFun (K := ℝ) s.sigma)).submatrix fromFin fromFin := by
-    ext i j
-    by_cases hij : i = j
-    · subst hij
-      simp
-    · have : (fromFin i : J) ≠ fromFin j := fun h => hij ((IndexType.equivFin (I :=
-      J)).symm.injective h)
-      simp [hij, this]
-  have huu : ∀ i j : J, (Matrix.transpose (Tensor.matrixEquiv (K := ℝ) s.u) *
-      Tensor.matrixEquiv (K := ℝ) s.u) i j = (Matrix.transpose
-        ((Tensor.matrixEquiv (K := ℝ) s.u).submatrix fromFin fromFin) *
-        (Tensor.matrixEquiv (K := ℝ) s.u).submatrix fromFin fromFin) (toFin i) (toFin j) := by
-    intro i j
-    rw [Matrix.transpose_submatrix, ← Spec.LinearAlgebra.submatrix_fromFin_mul]
-    simp
-  refine ⟨(Spec.LinearAlgebra.mem_orthogonalGroup_submatrix_iff _).1 hv, ?_,
-    fun j => by simpa using h0 (toFin j), hanti,
-    fun j hj i => by simpa using hz (toFin j) (by simpa using hj) (toFin i),
-    fun j hj => by rw [huu]; exact hu (toFin j) (by simpa using hj),
-    fun hc i j hij => by
-      rw [huu]
-      exact hoff hc (toFin i) (toFin j) fun h => hij ((IndexType.equivFin (I := J)).injective h),
-    hsvd⟩
-  refine Spec.LinearAlgebra.submatrix_fromFin_inj.1 (hA.trans ?_)
-  rw [Spec.LinearAlgebra.submatrix_fromFin_mul_mul_transpose, hdiag]
+            ((Tensor.matrixEquiv (K := ℝ) s.v).submatrix fromFin fromFin)) :=
+  Spec.LinearAlgebra.svd_spec_index A cfg s hs
 
 /-- The diagonal of a `SciLean.LinearAlgebra.IsSVD` is unique: it is the sequence of singular values
 of the matrix, as Mathlib's `LinearMap.singularValues` defines them. -/

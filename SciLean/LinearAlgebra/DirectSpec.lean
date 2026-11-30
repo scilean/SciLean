@@ -5,6 +5,7 @@ public import SciLean.LinearAlgebra.Internal.Spec.LU
 public import SciLean.LinearAlgebra.Internal.Spec.Triangular
 public import SciLean.LinearAlgebra.Internal.Spec.Tridiagonal
 public import SciLean.LinearAlgebra.Internal.Spec.Cholesky
+public import SciLean.LinearAlgebra.Internal.Spec.IndexForm
 public import SciLean.LinearAlgebra.Internal.Theory.LU
 public import SciLean.LinearAlgebra.Internal.Theory.Cholesky
 public import Mathlib.LinearAlgebra.Charpoly.Basic
@@ -65,21 +66,8 @@ theorem LU.factor_spec [Fintype I] (A : ℝ^[I, I]) (f : LU ℝ I) (h : LU.facto
       (∀ i, Tensor.matrixEquiv (K := ℝ) (LU.upper f) i i ≠ 0) ∧
       Tensor.matrixEquiv (K := ℝ) (LU.lower f) * Tensor.matrixEquiv (K := ℝ) (LU.upper f) =
         Matrix.of fun i j =>
-          Tensor.matrixEquiv (K := ℝ) A (fromFin (LU.rowPerm f (toFin i))) j := by
-  obtain ⟨hp, hl, hld, hu, hud, hlu⟩ := Spec.LinearAlgebra.LU.factor_spec A f h
-  refine ⟨hp, (Spec.LinearAlgebra.isLowerTriangular_submatrix_iff _).1 hl, fun i => ?_,
-    (Spec.LinearAlgebra.isUpperTriangular_submatrix_iff _).1 hu, fun i => ?_,
-    Spec.LinearAlgebra.submatrix_fromFin_inj.1
-      ((Spec.LinearAlgebra.submatrix_fromFin_mul _ _).trans (hlu.trans ?_))⟩
-  · have := hld (toFin i)
-    simp only [Matrix.submatrix_apply, IndexType.fromFin_toFin] at this
-    exact this
-  · have := hud (toFin i)
-    simp only [Matrix.submatrix_apply, IndexType.fromFin_toFin] at this
-    exact this
-  · ext i j
-    simp
-    rfl
+          Tensor.matrixEquiv (K := ℝ) A (fromFin (LU.rowPerm f (toFin i))) j :=
+  Spec.LinearAlgebra.LU.factor_spec_index A f h
 
 /-- If `SciLean.LinearAlgebra.LU.factor` succeeds, `SciLean.LinearAlgebra.LU.solve` solves the
 system: the result $x$ satisfies $A x = b$. -/
