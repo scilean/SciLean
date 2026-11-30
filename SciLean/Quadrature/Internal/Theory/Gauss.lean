@@ -844,9 +844,9 @@ private theorem integral_prod_sq_gaussLegendreNodes (n : ℕ) (l r : ℝ) :
     exact_mod_cast hB
   rw [← hB', show r - l = 2 * c by rw [hc]; ring]
   have hF : (n.factorial : ℝ) ≠ 0 := by positivity
-  have hC : ((2 * n).choose n : ℝ) ≠ 0 := Nat.cast_ne_zero.2 (Nat.choose_pos (by omega)).ne' 
+  have hC : ((2 * n).choose n : ℝ) ≠ 0 := Nat.cast_ne_zero.2 (Nat.choose_pos (by omega)).ne'
   field_simp
-  ring
+  ring_nf
 
 
 /-- One subinterval: the exact Gauss–Legendre rule on `[l, r]` errs by at most
