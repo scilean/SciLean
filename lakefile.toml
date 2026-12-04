@@ -43,14 +43,12 @@ name = "SciLeanExamples"
 name = "SciLeanTests"
 allowNonModules = true
 
-# Run-time tests: compiled code, NumLean native kernels. `lake exe scileantests`.
+# Run-time tests: compiled code. `lake exe scileantests`.
 [[lean_exe]]
 name = "scileantests"
 root = "SciLeanTests.Main"
-moreLinkArgs = ["-L.lake/packages/NumLean/.lake/build/lib", "-lNumLeanNative", "-Wl,-rpath,$ORIGIN/../../packages/NumLean/.lake/build/lib"]
 
 # Benchmarks (timings of compiled code). `lake exe scileanbench`.
 [[lean_exe]]
 name = "scileanbench"
 root = "SciLeanTests.Bench"
-moreLinkArgs = ["-L.lake/packages/NumLean/.lake/build/lib", "-lNumLeanNative", "-Wl,-rpath,$ORIGIN/../../packages/NumLean/.lake/build/lib"]
