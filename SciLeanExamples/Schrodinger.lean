@@ -65,7 +65,7 @@ end
 /-! ## The program -/
 
 section
-variable {R : Type} {Rs : Type} [RealModelOps R Rs] [TensorKernelOps Rs R]
+variable {R : Type} {Rs : Type} [RealModelOps R Rs]
 
 /-- A computed ground state on the `n` nodes $x_i = i L / n$, $i = 0, …, n - 1$, of a ring of length
 `L`. -/

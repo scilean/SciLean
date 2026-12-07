@@ -22,7 +22,7 @@ namespace SciLean.Impl.Examples.Schrodinger
 
 open NumLean
 
-variable {R : Type} {Rs : Type} [RealModelOps R Rs] [TensorKernelOps Rs R]
+variable {R : Type} {Rs : Type} [RealModelOps R Rs]
 
 /-- The values `f (i L / n)` of `f` at the nodes `xᵢ = i L / n`. -/
 def nodeValues (f : R → R) (L : R) (n : ℕ) : R^[n] :=
