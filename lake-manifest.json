@@ -5,7 +5,7 @@
    "type": "git",
    "subDir": null,
    "scope": "",
-   "rev": "8ce137ad7362b2def1214511b5a1c4da899e9496",
+   "rev": "cf444e91c289be751a96b79f0524fff21e9b2254",
    "name": "NumLean",
    "manifestFile": "lake-manifest.json",
    "inputRev": "main",
