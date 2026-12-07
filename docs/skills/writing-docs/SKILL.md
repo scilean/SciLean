@@ -1,6 +1,9 @@
-# SciLean
+---
+name: writing-docs
+description: Use when writing or reviewing docstrings and module docs of SciLean (public API, theorems, examples), so that they read well for callers in editor hovers and on the doc-gen4 site.
+---
 
-## Documentation style
+# Writing SciLean docs
 
 Public docstrings are for people calling the library, not for whoever implements it. This applies
 to every file outside `Internal/`. `SciLean/Optimization/` is the reference example.
@@ -28,7 +31,7 @@ tolerance." is too thin; give the test it controls.
 - **Name the algorithm in a line** ("Francis double-shift QR"). Pseudo-code and step-by-step
   detail go in the docstring of the `Internal/Impl` definition.
 - **Not implemented yet (`sorry`):** say so in one plain line. The algorithm for the implementer
-  goes in the matching plan in `ai/notes/`, not the docstring.
+  goes in the "Open" section of the area's design document, `docs/design/<area>.md`, not the docstring.
 - **Never in public docs:** phases, plans, reviews, what changed or used to be, why an import
   exists, or references to `Internal/`, `Impl` and `Theory`.
 - **Proof notes:** real proof sketches go in a `--` comment under the docstring, and `Proof: hard`
@@ -38,16 +41,9 @@ tolerance." is too thin; give the test it controls.
 
 ### Examples in docstrings
 
-Lean does not check code in docstrings, so run every example before committing it. `#eval` needs
-NumLean's native libraries:
-
-```
-L=.lake/packages/NumLean/.lake/build/lib
-lake env lean --load-dynlib=$L/libNumLeanNative.so \
-  --load-dynlib=$L/libNumLean_NumLean_Storage_Internal_Native.so \
-  --load-dynlib=$L/libNumLean_NumLean_Scalar_Internal_FastLiterals.so \
-  --load-dynlib=$L/libNumLean_NumLean_Interface_Host_Internal_Complex64_NativeKernels.so File.lean
-```
+Lean does not check code in docstrings, so run every example before committing it. Put it in a
+file in the repository root and run `lake lean File.lean`: Lake loads NumLean's compiled code, so
+`#eval` runs (plain `lake env lean` cannot find NumLean's native implementations).
 
 ### doc-gen4
 

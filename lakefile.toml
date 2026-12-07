@@ -37,7 +37,7 @@ name = "SciLeanExamples"
 
 # Compile-time tests (`example`, `#guard`, `#guard_msgs`), aggregated by `SciLeanTests.lean`.
 # (Not `Tests`: NumLean already has a library of that name.)
-# Test files are plain files on purpose (`ai/notes/design.md` §2.1): `#eval` and `#guard_msgs` work
+# Test files are plain files on purpose: `#eval` and `#guard_msgs` work
 # without `meta import`. Lake 4.35 warns for those that import Mathlib or NumLean, so opt out here.
 [[lean_lib]]
 name = "SciLeanTests"

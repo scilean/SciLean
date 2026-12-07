@@ -26,7 +26,7 @@ grid points `(k : R)` and `(m : R)` of `composite` and the literal `2` of `apply
 Finiteness of `(n : R)` is not part of the law (at `Float` it would need NumLean's IEEE model), so
 the rounding statements that use this class take it as a hypothesis.
 
-The class goes away when NumLean has the law (see `design.md` §12, N28). -/
+The class goes away when NumLean has the law (NumLean gap N28). -/
 class LawfulRoundingNatCast (R : Type) [ROps R] [ToReal R] : Prop where
   natCast_error_le {n : ℕ} : ROps.IsFinite (n : R) →
     |toReal (n : R) - n| ≤ unitRoundoff R * n + underflowBound R

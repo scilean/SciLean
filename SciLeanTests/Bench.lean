@@ -9,7 +9,7 @@ import SciLeanExamples.Schrodinger
 `lake exe scileanbench [DIR]` reads every `*.json` problem file in `DIR` (default
 `SciLeanTests/bench/problems`), sorted by file name, runs it and prints one JSON line per
 problem. The problem-file schema and the output line are documented in
-`SciLeanTests/bench/README.md`.
+`docs/benchmarks.md`.
 
 The catalogue holds the five root-finding rows (`Roots.bisection`, `Roots.brent`, `Roots.secant`,
 `Roots.newton`, `Roots.newtonSystem`) on the closed-form functions `cos_minus_x` and `circle_line`,
@@ -36,10 +36,9 @@ operator rows (`FinDiff.laplacian2D` at `512 × 512`, `Examples.poisson2D` at `1
 (`FinDiff.reconstruct .weno5 .periodic` at `n = 10⁵`) and Burgers' equation by `.weno` and
 SSP-RK3 (`ODE.solveFixedFinalInPlace` with `FinDiff.rhsInPlace` at `n = 10⁴` to `t = 1`), the
 ground state of the Schrödinger example (`Examples.Schrodinger.groundState`, demo potential, `n = 10⁵`,
-100 iterations), all at `Float`. A row may have several problem
-files, `<row id>.json` and `<row id>.<problem>.json`; the `id` of a line is the file stem. A problem
-whose `entry`/`function` is not in the catalogue is reported as `unsupported`. Measure as in
-`ai/notes/design.md` §8: a warm-up call, the minimum and the median of `repetitions` calls,
+100 iterations), all at `Float`. A topic may have several problem
+files, `<topic>.json` and `<topic>.<problem>.json`; the `id` of a line is the file stem. A problem
+whose `entry`/`function` is not in the catalogue is reported as `unsupported`. Each problem is measured by a warm-up call, the minimum and the median of `repetitions` calls,
 results forced.
 -/
 
@@ -47,9 +46,9 @@ open Lean NumLean SciLean
 
 namespace SciLeanTests.Bench
 
-/-- A problem file (see `bench/README.md`). -/
+/-- A problem file (see `docs/benchmarks.md`). -/
 structure Problem where
-  /-- The `comparison.json` benchmark row id, e.g. `roots.brent`. -/
+  /-- The problem id (the file stem), e.g. `roots.brent`. -/
   id : String
   /-- The SciLean entry point, e.g. `Roots.brent`. -/
   entry : String
@@ -1092,7 +1091,7 @@ def floatJson (x : Float) : Json :=
     let m : Int := (x / Float.pow 10 (e - 11).toFloat).round.toInt64.toInt
     if e ≤ 11 then Json.num ⟨m, (11 - e).toNat⟩ else Json.num ⟨m * 10 ^ (e - 11).toNat, 0⟩
 
-/-- One output line (see `bench/README.md`). `message` is added for `error` lines only. -/
+/-- One output line (see `docs/benchmarks.md`). `message` is added for `error` lines only. -/
 def outputLine (id : String) (status : String) (repetitions : Option Nat)
     (m : Option Measurement) (message : Option String := none) : Json :=
   let num (f : Measurement → Json) : Json := match m with | some m => f m | none => Json.null

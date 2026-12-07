@@ -8,7 +8,7 @@ Generalization plan, Phase 1. The owner's answer to Q1 (2026-10-21) fixes the se
 * the Spec/Theory theorems are stated over a Mathlib normed space,
   `[NormedAddCommGroup X] [NormedSpace ℝ X]`, and `[InnerProductSpace ℝ X]` only where an inner
   product is needed (Krylov, CG/GMRES bounds, gradient methods);
-* the Impl is generic in NumLean's mixins (`Interfaces/Algebra/README.md`, "Vector spaces");
+* the Impl is generic in NumLean's mixins (NumLean's `docs/design/algebra.md`);
 * at `R := ℝ` and such an `X`, the NumLean operations come from NumLean's Mathlib→Ops instances;
 * a mixin that Mathlib has no instance for (`Axpy ℝ X`, `RNorm X ℝ`, `Inner ℝ X` on a merely normed
   space) is obtained by a hypothesis or a local instance, and reported at the review;

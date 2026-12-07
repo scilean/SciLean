@@ -64,8 +64,8 @@ The computed form is exact only without inexact deflation: `schur_spec` bounds t
 every status, and `schur_spec_exact` gives $A = Q T Q^T$ when `cfg.tol ≤ 0`. -/
 
 /-- Schur's theorem: every complex square matrix is unitarily similar to an upper triangular matrix,
-$A = U T Uᴴ$. Not proved yet. -/
--- Proof: hard (not in Mathlib for matrices: induction on `n`, with a unit eigenvector from
+$A = U T Uᴴ$. -/
+-- Proof: (not in Mathlib for matrices: induction on `n`, with a unit eigenvector from
 -- `Module.End.exists_eigenvalue` extended to an orthonormal basis
 -- (`Orthonormal.exists_orthonormalBasis_extension`) and the theorem for the compression to its
 -- orthogonal complement; the reindexing between `Fin (n + 1)` and `Fin 1 ⊕ Fin n` is the work).
@@ -75,9 +75,8 @@ theorem schur_theorem {n : ℕ} (A : Matrix (Fin n) (Fin n) ℂ) :
   Theory.LinearAlgebra.Schur.schur_theorem A
 
 /-- Schur's theorem in real form: every real square matrix is orthogonally similar to a
-quasi-upper-triangular matrix (`SciLean.LinearAlgebra.IsQuasiUpperTriangular`), $A = Q T Q^T$. Not
-proved yet. -/
--- Proof: hard (induction on `n` as `schur_theorem`, splitting off a real invariant subspace of
+quasi-upper-triangular matrix (`SciLean.LinearAlgebra.IsQuasiUpperTriangular`), $A = Q T Q^T$. -/
+-- Proof: (induction on `n` as `schur_theorem`, splitting off a real invariant subspace of
 -- dimension `1` (a real eigenvalue and eigenvector) or `2` (for a nonreal eigenvalue with
 -- eigenvector `u + i v`, the span of `u` and `v`), so that the diagonal blocks are `1 × 1` or `2 ×
 -- 2`; it does not follow from `schur_theorem` directly, since `U` is complex).

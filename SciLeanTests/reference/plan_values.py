@@ -1,5 +1,4 @@
-"""Reference values quoted in ai/notes/scilean_reborn_plan.md (computed 2026-10-03,
-SciPy 1.16.2, NumPy 2.3.3). Phases split these into per-area scripts as they add tests.
+"""Reference values of the tests (computed 2026-10-03, SciPy 1.16.2, NumPy 2.3.3).
 
 Run: python3 SciLeanTests/reference/plan_values.py
 """

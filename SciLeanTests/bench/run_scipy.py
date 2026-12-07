@@ -2,7 +2,7 @@
 """SciPy runner of the benchmark problems: `python3 run_scipy.py [DIR]`.
 
 Reads every `*.json` in DIR (default `SciLeanTests/bench/problems`), sorted by file name, and
-prints one JSON line per problem; the schema and the output line are documented in `README.md`.
+prints one JSON line per problem; the schema and the output line are documented in `docs/benchmarks.md`.
 Only the standard library is imported at top level; scipy is imported inside the catalogue
 entries. The catalogue holds the five root-finding rows (`optimize.bisect`, `brentq`, `newton`
 without and with `fprime`, `fsolve`) and the five quadrature rows (`integrate.quad` finite and with

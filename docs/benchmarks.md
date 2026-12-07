@@ -1,14 +1,13 @@
 # Benchmarks
 
-One or more problems per `comparison.json` row with `"bench": true` (see the Benchmarks section of
-`COMPARISON.md`), defined once and run by every runner on the same machine with the same
+Benchmark problems, each defined once and run by every runner on the same machine with the same
 tolerances. Accuracy is reported next to time.
 
-* `problems/<id>.json`: the problem; a phase that implements a row adds its file. A row may have
-  several problem files, `<row id>.json` and `<row id>.<problem>.json` (e.g. `ode.explicit.json`,
-  `ode.explicit.vdp.json`); the `id` of a problem and of its output line is the file stem.
-* `../Bench.lean`: the Lean runner, `lake exe scileanbench [DIR]`.
-* `run_scipy.py`: the SciPy runner, `python3 run_scipy.py [DIR]`.
+* `SciLeanTests/bench/problems/<id>.json`: the problem. A topic may have several problem files,
+  `<topic>.json` and `<topic>.<problem>.json` (e.g. `ode.explicit.json`, `ode.explicit.vdp.json`); the `id` of a
+  problem and of its output line is the file stem.
+* `SciLeanTests/Bench.lean`: the Lean runner, `lake exe scileanbench [DIR]`.
+* `SciLeanTests/bench/run_scipy.py`: the SciPy runner, `python3 SciLeanTests/bench/run_scipy.py [DIR]`.
 
 `DIR` defaults to `SciLeanTests/bench/problems`. Each runner reads every `*.json` in `DIR`,
 sorted by file name, and prints one JSON line per problem. With no problem files it prints nothing
@@ -16,12 +15,12 @@ and exits 0.
 
 ## Problem file
 
-One file `<id>.json` per problem, `<id>` the benchmark row id (e.g. `roots.brent.json`) or, for a
-row with more than one problem, the row id and a problem name (`ode.explicit.vdp.json`):
+One file `<id>.json` per problem, `<id>` the topic (e.g. `roots.brent.json`) or, for a topic with more than one
+problem, the topic and a problem name (`ode.explicit.vdp.json`):
 
 | field | meaning |
 | --- | --- |
-| `id` | the file stem: the row id in `comparison.json`, e.g. `"roots.brent"`, or the row id followed by `.<problem>` for an additional problem of the row, e.g. `"ode.explicit.vdp"` |
+| `id` | the file stem: the topic, e.g. `"roots.brent"`, or the topic followed by `.<problem>` for an additional problem of the topic, e.g. `"ode.explicit.vdp"` |
 | `entry` | the SciLean entry point, e.g. `"Roots.brent"` |
 | `function` | a name from the fixed closed-form catalogue shared by all runners, e.g. `"cos_minus_x"` |
 | `args` | object: bracket, starting point, interval, … (`{"a": 0, "b": 1}`) |
@@ -234,7 +233,7 @@ catalogue has its `(entry, function)` pair.
   `np.roll` on the data, the cyclic system `α vᵢ₋₁ + vᵢ + α vᵢ₊₁ = bᵢ` (periodic) by
   `scipy.linalg.solve_banded((1, 1), …)` of the tridiagonal part plus the Sherman–Morrison
   correction (two banded solves, for `b` and for the corner vector). `scipy.linalg.solve_circulant`
-  (FFT) is slower (see the Findings of Phase 7 in the plan note). `evals` is `n`.
+  (FFT) is slower. `evals` is `n`.
 * `pde.conservation`: Burgers' equation `uₜ + (u²/2)ₓ = 0` (the law `⟨fun u => u * u / 2, id⟩`)
   on the periodic `[0, 2π)` with `n = 10⁴` nodes `xᵢ = i h`, `h = 2π / n`, `u₀ = sin x` (built
   **outside** the timed call and passed through `hide`; the solver consumes its initial state, so
@@ -315,11 +314,11 @@ catalogue has its `(entry, function)` pair.
   of the final state. `config`: `rtol`, `atol` go to `ODE.Config` and to `rtol`, `atol` of
   `solve_ivp`. Only `method = "dopri5"` is in the catalogue (any other method is `error`), the
   counterpart of SciPy's `RK45`: the same tableau, error estimate and step control, so the two take
-  the same steps (Phase 3: identical accepted and rejected counts) and `evals` (`Result.evals`
+  the same steps (identical accepted and rejected counts) and `evals` (`Result.evals`
   against `nfev`) is comparable for these rows. `run_scipy.py` calls
   `solve_ivp(fun, (t0, t1), x0, method='RK45', rtol, atol)` with the same closed forms, and
   `evals` is `nfev`. Measured: `nfev` equals the Lean `evals` on all four ODE problems (2558,
-  1436, 212 and, for the heat equation, 33776), as in Phase 3. The Lean timed call is `ODE.solve`, which stores
+  1436, 212 and, for the heat equation, 33776). The Lean timed call is `ODE.solve`, which stores
   every step (`ts`, `xs`, `dxs`), as SciPy's `solve_ivp` does; `t0`, `t1`, `x0` go through `hide`.
 * `ode.explicit.heat`: the 1D heat equation `u_t = u_xx` on `(0, 1)` with zero Dirichlet values on
   `n = 2001` interior nodes (`Δx = 1/(n+1)`, `duᵢ = (uᵢ₋₁ - 2 uᵢ + uᵢ₊₁)/Δx²`), initial value

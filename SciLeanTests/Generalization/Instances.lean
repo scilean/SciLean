@@ -8,7 +8,7 @@ import SciLeanExamples.Usage
 at `Float^[I]`, `Float^[I] × Float^[J]`, `Float^[I, J]`, `Complex64^[I]` and the same shapes at `ℝ`, and
 of the flat representations (`HasFlatRepr`, `HasDefaultFlatRepr`) and of NumLean's lawful norm
 classes `LawfulRNorm`, `LawfulRNormInner`. The missing instances are
-commented out; they are NumLean gap N22 (`ai/notes/design.md` §12). No `sorry`.
+commented out; they are NumLean gap N22. No `sorry`.
 
 This module is what was left of the review skeleton (generalization plan, Phases 1–6) once every
 entry point had moved into the library.

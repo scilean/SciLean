@@ -36,8 +36,7 @@ overshoot (`testBurgers`), and the compact schemes (Phase 7: `testCompact`; `fir
 accuracy (`testCompactAccuracy`: orders on `sin` and `exp`, periodic and with Lele's closures, the
 modified wavenumbers against their closed forms, the solvability of the closures at `Float`).
 
-Filled in by the phases of `ai/notes/scilean_reborn_findiff_plan.md`, each against reference
-values of `reference/plan_values.py`:
+Each group is tested against reference values of `reference/plan_values.py`:
 
 * Stencils (Phase 2, done): Fornberg weights against the Vandermonde solve and the closed forms of the
   named stencils; the order of accuracy on `sin`.
@@ -1737,8 +1736,7 @@ def testSciPyDerivative : IO Unit := do
   expect "h0.5 max error" (maxExplicit ≤ 1e-14) s!"{maxExplicit}"
 
 /-- The SciPy references: `derivative`, `gradient` / `jacobian` / `hessian`, and the measured
-accuracy of the automatic step and the increases of the error estimate (the Findings of Phase 3 of
-`ai/notes/scilean_reborn_findiff_plan.md`). -/
+accuracy of the automatic step and the increases of the error estimate (see `docs/design/finite-differences.md`). -/
 def testSciPy : IO Unit := do
   testSciPyDerivative
   testSciPyGradient

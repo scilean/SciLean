@@ -9,7 +9,7 @@ public import Mathlib.Tactic.Module
 
 `triApply l d u x i` is row `i` of the tridiagonal product (sub-diagonal `l`, diagonal `d`,
 super-diagonal `u`, with `l 0` and `u (n - 1)` ignored) on plain functions (GAP(N14): the
-statements keep `GetElem` out of the arithmetic, see design.md §12). `solve_spec` and
+statements keep `GetElem` out of the arithmetic, a NumLean gap). `solve_spec` and
 `solve_spec_real` say that a result `some x` of `Tridiagonal.solve` solves the system, for values
 in `ℝ^[J]` and in `ℝ`; `solve_isSome_of_dominant` says that the solve succeeds on strictly row
 diagonally dominant systems, for any value space.

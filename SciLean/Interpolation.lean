@@ -28,9 +28,9 @@ on `n` nodes. Nothing is stored between calls, so the cost is paid at every call
 | `cubicSpline` | twice continuously differentiable | `O(n)` | smooth data on any nodes |
 | `lagrange` | one polynomial through all nodes | `O(n²)` | few samples at Chebyshev nodes |
 
-The values can be `Float` or tensors such as `Float^[J]` and `Float^[I, J]`. The value type must be
-storable in a real tensor, so pairs and complex values do not work: pass a pair as two separate
-tables, and complex values as their real and imaginary parts in a real tensor.
+The values can be `Float`, tensors such as `Float^[J]` and `Float^[I, J]`, or pairs of them such as
+`Float^[3] × Float^[2]`. The value type must be storable in a real tensor, so complex values do not
+work: pass them as their real and imaginary parts in a real tensor.
 
 ```lean
 -- Connect three points with straight lines.

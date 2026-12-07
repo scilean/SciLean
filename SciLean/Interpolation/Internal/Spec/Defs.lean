@@ -31,7 +31,7 @@ noncomputable def meshSize {n : ℕ} (xs : ℝ^[n]) : ℝ :=
   Theory.Interp.meshSize (Nodes xs)
 
 /-- The values as a function of node and component. -/
--- GAP(N14): `Nodes`/`Vals` keep `GetElem` out of the arithmetic of statements, see design.md §12.
+-- GAP(N14): `Nodes`/`Vals` keep `GetElem` out of the arithmetic of statements (a NumLean gap).
 def Vals {n : ℕ} (ys : (ℝ^[J])^[n]) (i : Fin n) (k : J) : ℝ := ys[i][k]
 
 /-- The data `f xᵢ` sampled at the nodes. -/

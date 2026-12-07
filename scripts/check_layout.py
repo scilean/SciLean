@@ -5,7 +5,7 @@
 2. Every umbrella is imported by `SciLean.lean`.
 3. Files outside `Internal/` have at most MAX_LINES lines and no proof body longer than
    MAX_PROOF_LINES lines (statements delegate to `Internal/`).
-4. Docs in the areas of DOC_CHECKED_AREAS have no project history or internals (see `CLAUDE.md`).
+4. Docs in the areas of DOC_CHECKED_AREAS have no project history or internals (see `docs/skills/writing-docs/SKILL.md`).
 5. The examples follow the same rules as public files: `SciLeanExamples.lean` and every
    `SciLeanExamples/<Name>.lean` (the program) and `SciLeanExamples/<Name>Spec.lean` (its guarantee)
    have at most MAX_LINES lines, no long proof and docs that pass
@@ -18,7 +18,7 @@ import pathlib, re, sys
 
 MAX_LINES = 400
 MAX_PROOF_LINES = 8
-# Areas whose docs follow `CLAUDE.md`. Add an area once its docs are rewritten.
+# Areas whose docs follow `docs/skills/writing-docs/SKILL.md`. Add an area once its docs are rewritten.
 DOC_CHECKED_AREAS = {
     "FiniteDifferences", "Interpolation", "LinearAlgebra", "ODE", "Optimization", "Quadrature",
     "RootFinding",
@@ -35,7 +35,7 @@ def check_docs(path):
     for block in re.finditer(r"/-[-!].*?-/", text, re.S):
         for hit in DOC_BANNED.finditer(block.group()):
             line = text.count("\n", 0, block.start() + hit.start()) + 1
-            bad.append(f"{path}:{line}: `{hit.group()}` in public docs (see CLAUDE.md)")
+            bad.append(f"{path}:{line}: `{hit.group()}` in public docs (see docs/skills/writing-docs/SKILL.md)")
 
 def imports(path):
     return set(re.findall(r"^public import (SciLean\.\S+)", path.read_text(), re.M))

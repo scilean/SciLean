@@ -87,11 +87,10 @@ theorem Interp1D.cubicSpline_smooth {n : ℕ} (bc : BoundaryCondition (ℝ^[J]))
         (interp1D (.cubicSpline bc) xs ys).eval x = c₀ + x • c₁ + x ^ 2 • c₂ + x ^ 3 • c₃ :=
     Spec.Interp.Interp1D.cubicSpline_smooth bc xs ys hx hn
 
-/-- Not proved yet. If you sample a function that is four times continuously differentiable at two
-or more nodes, and clamp the spline with the exact end slopes (one-sided, from inside the node
-interval), the spline differs from the function by at most $5/384 · h^4 M$ anywhere between the
-first
-and the last node, where $M$ bounds the norm of the fourth derivative there (Hall and Meyer, 1976).
+/-- If you sample a function that is four times continuously differentiable at two or more nodes,
+and clamp the spline with the exact end slopes (one-sided, from inside the node interval), the
+spline differs from the function by at most $5/384 · h^4 M$ anywhere between the first and the last
+node, where $M$ bounds the norm of the fourth derivative there (Hall and Meyer, 1976).
 -/
 -- Proof: `Theory.Interp.cubicSpline_clamped_error_le` (Hall–Meyer 1976).
 theorem Interp1D.cubicSpline_clamped_error_le {n : ℕ} (xs : ℝ^[n]) (hx : StrictMono (Nodes xs))
