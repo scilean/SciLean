@@ -16,14 +16,14 @@ maxSynthPendingDepth = 3
 [[require]]
 name = "mathlib"
 scope = "leanprover-community"
-rev = "v4.36.0"
+rev = "v4.37.0-rc2"
 
-# Follows NumLean's `main` branch (between toolchain tags). To move to a newer commit,
-# `lake update NumLean` and rebuild; to pin a tag again, set `rev` to it.
+# Pinned to NumLean's toolchain tag. Between tags it may follow `main`: set `rev = "main"`,
+# `lake update NumLean` and rebuild.
 [[require]]
 name = "NumLean"
 git = "git@github.com:scilean/NumLean.git"
-rev = "main"
+rev = "v4.37.0-rc2"
 
 # The library: specifications (Mathlib types), NumLean implementations, transfer theorems.
 [[lean_lib]]

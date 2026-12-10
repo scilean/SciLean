@@ -180,7 +180,8 @@ theorem exists_ker_mem_span_cols {V : Matrix (Fin n) (Fin n) ℝ} (hVV : Vᵀ * 
   have h1 := LinearMap.finrank_range_add_finrank_ker (B * W).mulVecLin
   rw [Module.finrank_fin_fun] at h1
   have h2 : 0 < Module.finrank ℝ (LinearMap.ker (B * W).mulVecLin) := by
-    have : Module.finrank ℝ (LinearMap.range (B * W).mulVecLin) ≤ k := hrank
+    have : Module.finrank ℝ (LinearMap.range (B * W).mulVecLin) ≤ k :=
+      (Matrix.finrank_range_mulVecLin _).trans_le hrank
     omega
   obtain ⟨⟨c, hc⟩, hc0⟩ := Module.finrank_pos_iff_exists_ne_zero.mp h2
   have hc0' : c ≠ 0 := fun e => hc0 (Subtype.ext e)
