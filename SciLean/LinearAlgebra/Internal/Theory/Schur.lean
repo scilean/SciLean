@@ -21,7 +21,7 @@ no NumLean, no `Impl`.
 Mathlib has `Matrix.IsUpperTriangular` (the complex Schur form) and `Matrix.BlockTriangular`, but
 no Hessenberg shape. A quasi-upper-triangular matrix is `Matrix.BlockTriangular` for the block
 index that numbers its `1 × 1` and `2 × 2` diagonal blocks, so that
-`Matrix.BlockTriangular.charpoly` factors its characteristic polynomial over the blocks; the
+`Matrix.BlockTriangular.charpoly_eq` factors its characteristic polynomial over the blocks; the
 predicate below is stated directly on the subdiagonal instead, since the block index depends on
 the matrix.
 
@@ -712,7 +712,7 @@ open Polynomial in
 /-- The characteristic polynomial of a quasi-upper-triangular `T`, mapped to `ℂ`, is the product of
 `X - λᵢ` over the eigenvalues `λᵢ = blockEigs T i` read from its diagonal blocks.
 Proof: routine (`T` is block triangular for `blockIdx` (`blockTriangular_blockIdx`), so its
-characteristic polynomial is the product over the blocks (`Matrix.BlockTriangular.charpoly`, after
+characteristic polynomial is the product over the blocks (`Matrix.BlockTriangular.charpoly_eq`, after
 `Matrix.charpoly_map`); each block is `charpoly_block`; `Finset.prod_fiberwise_of_maps_to`
 regroups the product). -/
 theorem charpoly_map_eq_prod_blockEigs {T : Matrix (Fin n) (Fin n) ℝ}

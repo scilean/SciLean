@@ -40,7 +40,7 @@ theorem cosh_log_chebyshev {s : ℝ} (hs : 1 < s) :
   ring
 
 /-- For `s > 1`, `T_k((s² + 1) / (s² - 1)) ≥ ((s + 1) / (s - 1))ᵏ / 2`.
-Proof: routine (`cosh_log_chebyshev`, `T_real_cosh`, `cosh x ≥ exp x / 2`, `exp_nat_mul`). -/
+Proof: routine (`cosh_log_chebyshev`, `T_real_cosh`, `cosh x ≥ exp x / 2`, `exp_natCast_mul`). -/
 theorem eval_T_chebyshev_ge {s : ℝ} (hs : 1 < s) (k : ℕ) :
     ((s + 1) / (s - 1)) ^ k / 2 ≤ (Chebyshev.T ℝ (k : ℤ)).eval ((s ^ 2 + 1) / (s ^ 2 - 1)) := by
   have hpos : 0 < (s + 1) / (s - 1) := div_pos (by linarith) (by linarith)

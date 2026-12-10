@@ -148,7 +148,7 @@ characteristic polynomial. With `cfg.tol > 0` they are the eigenvalues of the ne
 `schur_spec` instead. -/
 -- Proof: `A = Q T Qᵀ` by `schur_spec_exact` with `Q` orthogonal, so `A` and `T` have the same
 -- characteristic polynomial; `T` is block triangular, so it is the product over the diagonal blocks
--- by `Matrix.BlockTriangular.charpoly`; a `2 × 2` block `[[a, b], [c, d]]` has `X² - (a + d) X + (a
+-- by `Matrix.BlockTriangular.charpoly_eq`; a `2 × 2` block `[[a, b], [c, d]]` has `X² - (a + d) X + (a
 -- d - b c) = (X - λ) (X - λ̄)` over `ℂ` with `λ` read as in `Schur.eigenvalues`,
 -- `Theory.LinearAlgebra.Schur.charpoly_map_eq_prod_blockEigs`.
 theorem schur_eigenvalues [Fintype I] [DecidableEq I] (A : ℝ^[I, I]) (cfg : Config ℝ) (s : Schur ℝ I)
