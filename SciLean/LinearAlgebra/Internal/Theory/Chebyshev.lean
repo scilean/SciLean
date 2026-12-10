@@ -46,7 +46,7 @@ theorem eval_T_chebyshev_ge {s : ℝ} (hs : 1 < s) (k : ℕ) :
   have hpos : 0 < (s + 1) / (s - 1) := div_pos (by linarith) (by linarith)
   rw [← cosh_log_chebyshev hs, Chebyshev.T_real_cosh, cosh_eq]
   have he : exp (((k : ℤ) : ℝ) * log ((s + 1) / (s - 1))) = ((s + 1) / (s - 1)) ^ k := by
-    rw [Int.cast_natCast, exp_nat_mul, exp_log hpos]
+    rw [Int.cast_natCast, exp_natCast_mul, exp_log hpos]
   rw [he]
   have := exp_pos (-(((k : ℤ) : ℝ) * log ((s + 1) / (s - 1))))
   linarith

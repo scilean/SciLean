@@ -93,7 +93,7 @@ theorem schur_theorem {n : ℕ} (A : Matrix (Fin n) (Fin n) ℂ) :
       intro k
       have := congrArg (fun x : EuclideanSpace ℂ (Fin (n+1)) => x k) hAu
       simp only [Matrix.mul_apply, hWij, hb0]
-      simpa [Matrix.toLin'_apply, Matrix.mulVec, dotProduct] using this
+      simpa [Matrix.mulVecLin_apply, Matrix.mulVec, dotProduct] using this
     have hB : ∀ i : Fin n, (star W * A * W) i.succ 0 = 0 := by
       intro i
       rw [Matrix.mul_assoc, Matrix.mul_apply]
@@ -161,7 +161,7 @@ private theorem entry_eq_inner {𝕜 : Type*} [RCLike 𝕜] {ι : Type*} [Fintyp
   rw [Matrix.mul_assoc]
   simp only [Matrix.mul_apply, Matrix.star_apply, Module.Basis.toMatrix_apply, PiLp.inner_apply,
     RCLike.inner_apply]
-  simp [Matrix.toLin'_apply, Matrix.mulVec, dotProduct, mul_comm]
+  simp [Matrix.mulVec, dotProduct, mul_comm]
 
 /-- Deflation: an orthonormal family `q` spanning an `A`-invariant subspace extends to an
 orthogonal `W` with `Wᵀ A W` zero below the first `k` rows in its first `k` columns. -/
@@ -336,7 +336,7 @@ theorem schur_theorem_real {n : ℕ} (A : Matrix (Fin n) (Fin n) ℝ) :
   have hAz := hz.apply_eq_smul
   have hcomp : ∀ k, ∑ l, (A k l : ℂ) * z l = μ * z k := fun k => by
     have := congrArg (fun v : EuclideanSpace ℂ (Fin n) => v k) hAz
-    simpa [Matrix.toLin'_apply, Matrix.mulVec, dotProduct] using this
+    simpa [Matrix.mulVecLin_apply, Matrix.mulVec, dotProduct] using this
   set x : Fin n → ℝ := fun k => (z k).re with hxdef
   set y : Fin n → ℝ := fun k => (z k).im with hydef
   have hx : ∀ k, ∑ l, A k l * x l = μ.re * x k - μ.im * y k := fun k => by
@@ -356,9 +356,9 @@ theorem schur_theorem_real {n : ℕ} (A : Matrix (Fin n) (Fin n) ℝ) :
   let X : EuclideanSpace ℝ (Fin n) := WithLp.toLp 2 x
   let Y : EuclideanSpace ℝ (Fin n) := WithLp.toLp 2 y
   have hAX : Matrix.toEuclideanLin A X = μ.re • X - μ.im • Y := by
-    ext k; simpa [X, Y, Matrix.toLin'_apply, Matrix.mulVec, dotProduct] using hx k
+    ext k; simpa [X, Y, Matrix.mulVecLin_apply, Matrix.mulVec, dotProduct] using hx k
   have hAY : Matrix.toEuclideanLin A Y = μ.re • Y + μ.im • X := by
-    ext k; simpa [X, Y, Matrix.toLin'_apply, Matrix.mulVec, dotProduct] using hy k
+    ext k; simpa [X, Y, Matrix.mulVecLin_apply, Matrix.mulVec, dotProduct] using hy k
   by_cases hβ : μ.im = 0
   · -- a real eigenvector: a `1 × 1` block
     obtain ⟨w, hw0, hAw⟩ : ∃ w : EuclideanSpace ℝ (Fin n), w ≠ 0 ∧
@@ -675,7 +675,7 @@ theorem charpoly_block {T : Matrix (Fin n) (Fin n) ℝ} {a : ℕ} (ha : a < n)
     have he0 : e 0 = xa := rfl
     have he1 : e 1 = xb := rfl
     simp only [Matrix.reindex_apply, Matrix.submatrix_apply, Equiv.symm_symm, he0, he1,
-      Matrix.toSquareBlock_def, Matrix.of_apply, Matrix.map_apply, xa, xb, hl1, hl2]
+      Matrix.toSquareBlock_def, Matrix.map_apply, xa, xb, hl1, hl2]
     have hsum := blockVal_add (T ⟨k, ha⟩ ⟨k, ha⟩) (T ⟨k, ha⟩ ⟨k + 1, hk1⟩)
       (T ⟨k + 1, hk1⟩ ⟨k, ha⟩) (T ⟨k + 1, hk1⟩ ⟨k + 1, hk1⟩)
     have hprod := blockVal_mul (T ⟨k, ha⟩ ⟨k, ha⟩) (T ⟨k, ha⟩ ⟨k + 1, hk1⟩)
@@ -704,7 +704,7 @@ theorem charpoly_block {T : Matrix (Fin n) (Fin n) ℝ} {a : ℕ} (ha : a < n)
       have h4 : secondRow T ((x.1 : ℕ) + 1) := ⟨hs', h1, h3⟩
       rw [hx'] at h4
       exact h2 h4
-    simp only [Matrix.toSquareBlock_def, Matrix.of_apply, Matrix.map_apply, blockEigs, hs', hc,
+    simp only [Matrix.toSquareBlock_def, blockEigs, hs', hc,
       ↓reduceIte]
     rfl
 
@@ -721,7 +721,7 @@ theorem charpoly_map_eq_prod_blockEigs {T : Matrix (Fin n) (Fin n) ℝ}
   have hbt : (T.map (algebraMap ℝ ℂ)).BlockTriangular (blockIdx T) := by
     intro i j hij
     simp [blockTriangular_blockIdx hT hij]
-  rw [← Matrix.charpoly_map, hbt.charpoly,
+  rw [← Matrix.charpoly_map, hbt.charpoly_eq,
     ← Finset.prod_fiberwise_of_maps_to (g := blockIdx T)
       (t := Finset.image (blockIdx T) Finset.univ)
       (fun i _ => Finset.mem_image_of_mem _ (Finset.mem_univ i))]

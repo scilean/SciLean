@@ -437,7 +437,7 @@ theorem exists_pivot_of_isUnit {A : Matrix (Fin n) (Fin n) ℝ} (K : Fin n)
       ⟨K, lt_irrefl _⟩ fun i => ?_)
     have h2 : ¬((i : Fin n) : ℕ) < K := i.2
     have hi : K ≤ (i : Fin n) := by rw [Fin.le_def]; omega
-    simp [Matrix.toSquareBlockProp, Matrix.toBlock, rest, hcon i hi, h2]
+    simp [Matrix.toBlock, rest, hcon i hi, h2]
   · intro i hi j hj
     simp [rest, hi, hj]
 

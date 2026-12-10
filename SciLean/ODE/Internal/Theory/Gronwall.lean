@@ -34,7 +34,7 @@ theorem geom_sum_one_add_le_exp {q : ℝ} (hq : 0 ≤ q) (n : ℕ) :
   have h1 : (∑ k ∈ Finset.range n, (1 + q) ^ k) * (1 + q - 1) = (1 + q) ^ n - 1 :=
     geom_sum_mul (1 + q) n
   have h2 : (1 + q) ^ n ≤ Real.exp (n * q) := by
-    rw [Real.exp_nat_mul]
+    rw [Real.exp_natCast_mul]
     exact pow_le_pow_left₀ (by linarith) (by linarith [Real.add_one_le_exp q]) n
   have h3 : q * ∑ k ∈ Finset.range n, (1 + q) ^ k = (1 + q) ^ n - 1 := by
     rw [← h1]; ring
