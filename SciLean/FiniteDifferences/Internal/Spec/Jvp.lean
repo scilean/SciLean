@@ -26,8 +26,8 @@ are instances.
   `jvp_fx`, `jvp_zero`, `jvp_forward1_tendsto` and `jvpInPlace_eq_jvp`. The statements of
   `DerivativesSpec.lean` delegate here.
 
-The `rnorm` laws are hypotheses, the minimal ones: `hz : rnorm 0 = 0` (`jvp_zero`) and definiteness
-`hdef : rnorm v ≤ 0 → v = 0` (`jvp_forward1`, `jvp_forward1_tendsto`). Both hold for the library's
+The `‖·‖₂` laws are hypotheses, the minimal ones: `hz : ‖0‖₂ = 0` (`jvp_zero`) and definiteness
+`hdef : ‖v‖₂ ≤ 0 → v = 0` (`jvp_forward1`, `jvp_forward1_tendsto`). Both hold for the library's
 instances at `ℝ^[I]`, the products (`ℝ^[I] × ℝ^[J]`, L2) and `ℝ^[I, J]`.
 -/
 
@@ -122,7 +122,7 @@ theorem jvpTerms_acc [CopyInto X] [CopyInto Y] {k : ℕ}
 
 /-- The step `h` of `jvpInPlace` at `ℝ`. -/
 noncomputable def jvpH {k : ℕ} [RNorm X ℝ] (s : Stencil ℝ k) (step : Option ℝ) (x v : X) : ℝ :=
-  jvpStep s step (RNorm.rnorm x) (RNorm.rnorm v)
+  jvpStep s step ‖x‖₂ ‖v‖₂
 
 /-- The value of `jvpInPlace` at `ℝ`: `0` for `‖v‖ ≤ 0`, otherwise the stencil sum over the points
 `x + (oₗ h) v` (the term `fx.getD (fp x)` at a zero offset), scaled by `(h ^ s.derivative)⁻¹`;
@@ -132,12 +132,12 @@ theorem jvpInPlace_eq_ite [RNorm X ℝ] [CopyInto X] [CopyInto Y]
     {k : ℕ} (f : X → Y → Y) (fp : X → Y) (hf : ∀ y b, f y b = fp y)
     (x v xs : X) (fxb w dst : Y) (s : Stencil ℝ k) (step : Option ℝ) (fx : Option Y) :
     jvpInPlace f x v xs fxb w dst s step fx =
-      if RNorm.rnorm v ≤ 0 then 0 else
+      if ‖v‖₂ ≤ 0 then 0 else
         (jvpH s step x v ^ s.derivative)⁻¹ • ∑ l : Fin k, s.weights.get l •
           (if s.offsets[l] = 0 then fx.getD (fp x) else
             fp (x + (((s.offsets[l] : ℤ) : ℝ) * jvpH s step x v) • v)) := by
   unfold jvpInPlace
-  by_cases hv : RNorm.rnorm v ≤ 0
+  by_cases hv : ‖v‖₂ ≤ 0
   · simp [hv]
   · rcases Nat.eq_zero_or_pos k with hk | hk
     · subst hk
@@ -160,7 +160,7 @@ Proof: routine (`jvpInPlace_eq_ite` with the copy by value, which is lawful). -/
 theorem jvp_eq_ite [RNorm X ℝ] {k : ℕ} (f : X → Y) (x v : X) (s : Stencil ℝ k)
     (step : Option ℝ) (fx : Option Y) :
     jvp f x v s step fx =
-      if RNorm.rnorm v ≤ 0 then 0 else
+      if ‖v‖₂ ≤ 0 then 0 else
         (jvpH s step x v ^ s.derivative)⁻¹ • ∑ l : Fin k, s.weights.get l •
           (if s.offsets[l] = 0 then fx.getD (f x) else
             f (x + (((s.offsets[l] : ℤ) : ℝ) * jvpH s step x v) • v)) := by
@@ -171,7 +171,7 @@ theorem jvp_eq_ite [RNorm X ℝ] {k : ℕ} (f : X → Y) (x v : X) (s : Stencil 
 /-- The pure `jvp` for a nonzero direction (`0 < ‖v‖`) and `step = some h`: the stencil sum
 `(h ^ s.derivative)⁻¹ • ∑ₗ wₗ • tₗ`, where `tₗ` is `fx.getD (f x)` for a zero offset and
 `f (x + (oₗ h) • v)` otherwise. Proof: routine (`jvp_eq_ite`). -/
-theorem jvp_eq_sum [RNorm X ℝ] {k : ℕ} (f : X → Y) (x v : X) (hv : 0 < RNorm.rnorm v)
+theorem jvp_eq_sum [RNorm X ℝ] {k : ℕ} (f : X → Y) (x v : X) (hv : 0 < ‖v‖₂)
     (s : Stencil ℝ k) (h : ℝ) (fx : Option Y) :
     jvp f x v s (some h) fx =
       (h ^ s.derivative)⁻¹ • ∑ l : Fin k, s.weights.get l •
@@ -183,7 +183,7 @@ theorem jvp_eq_sum [RNorm X ℝ] {k : ℕ} (f : X → Y) (x v : X) (hv : 0 < RNo
 
 /-- A zero direction gives `0`, for every step, stencil and `fx`, if `‖0‖ = 0`.
 Proof: routine (`jvp_eq_ite`). -/
-theorem jvp_zero [RNorm X ℝ] (hz : RNorm.rnorm (0 : X) = 0) {k : ℕ} (f : X → Y) (x : X)
+theorem jvp_zero [RNorm X ℝ] (hz : ‖(0 : X)‖₂ = 0) {k : ℕ} (f : X → Y) (x : X)
     (s : Stencil ℝ k) (step : Option ℝ) (fx : Option Y) : jvp f x 0 s step fx = 0 := by
   rw [jvp_eq_ite]
   simp [hz]
@@ -198,7 +198,7 @@ theorem jvp_fx [RNorm X ℝ] {k : ℕ} (f : X → Y) (x v : X) (s : Stencil ℝ 
 /-- The pure `jvp` is the stencil applied to `t ↦ φ (f (x + t • v))` at `0`, for every linear
 functional `φ` of the values, for a nonzero direction and `step = some h`.
 Proof: routine (`jvp_eq_sum`, `Stencil.applyAt_eq`, linearity of `φ`). -/
-theorem jvp_eq_applyAt [RNorm X ℝ] {k : ℕ} (f : X → Y) (x v : X) (hv : 0 < RNorm.rnorm v)
+theorem jvp_eq_applyAt [RNorm X ℝ] {k : ℕ} (f : X → Y) (x v : X) (hv : 0 < ‖v‖₂)
     (s : Stencil ℝ k) (h : ℝ) (φ : Y →ₗ[ℝ] ℝ) :
     φ (jvp f x v s (some h) none) =
       Impl.FinDiff.Stencil.applyAt s (fun t => φ (f (x + t • v))) 0 h := by
@@ -215,10 +215,10 @@ theorem jvp_eq_applyAt [RNorm X ℝ] {k : ℕ} (f : X → Y) (x v : X) (hv : 0 <
 /-- The forward JVP is the difference quotient of `f` along `v`, for `h ≠ 0`, if `‖v‖ ≤ 0` implies
 `v = 0`. Proof: routine (`jvp_eq_applyAt` for every linear functional, `Stencil.forward1_applyAt`;
 the dual separates points; `jvp_eq_ite` for `‖v‖ ≤ 0`). -/
-theorem jvp_forward1 [RNorm X ℝ] (hdef : ∀ v : X, RNorm.rnorm v ≤ 0 → v = 0) (f : X → Y)
+theorem jvp_forward1 [RNorm X ℝ] (hdef : ∀ v : X, ‖v‖₂ ≤ 0 → v = 0) (f : X → Y)
     (x v : X) (h : ℝ) (hh : h ≠ 0) :
     jvp f x v Stencil.forward1 (some h) none = h⁻¹ • (f (x + h • v) - f x) := by
-  by_cases hv : RNorm.rnorm v ≤ 0
+  by_cases hv : ‖v‖₂ ≤ 0
   · rw [jvp_eq_ite]
     simp only [hv, ↓reduceIte]
     rw [hdef v hv]
@@ -249,7 +249,7 @@ variable {Y : Type} [NormedAddCommGroup Y] [NormedSpace ℝ Y] [Axpy ℝ Y] [Law
 
 /-- Consistency: for `f` differentiable at `x`, the forward JVP tends to `Df(x) v` as `h → 0`.
 Proof: routine (`jvp_forward1`, `hasDerivAt_iff_tendsto_slope_zero` for `t ↦ f (x + t v)`). -/
-theorem jvp_forward1_tendsto [RNorm X ℝ] (hdef : ∀ v : X, RNorm.rnorm v ≤ 0 → v = 0) (f : X → Y)
+theorem jvp_forward1_tendsto [RNorm X ℝ] (hdef : ∀ v : X, ‖v‖₂ ≤ 0 → v = 0) (f : X → Y)
     (x v : X) (hf : DifferentiableAt ℝ f x) :
     Tendsto (fun h : ℝ => jvp f x v Stencil.forward1 (some h) none)
       (𝓝[≠] 0) (𝓝 (fderiv ℝ f x v)) := by

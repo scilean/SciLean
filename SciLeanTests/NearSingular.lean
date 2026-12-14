@@ -23,7 +23,7 @@ def testDirect : IO Unit := do
   expect "LU tiny pivot" (LU.factor a).isNone
   -- the second pivot of `v vᵀ` with `v = (1, 1/3)` plus one ulp is `1.4e-17`, not `0`
   let l : Float := 1.0 / 3.0
-  let c : Float^[2, 2] := ⊞[[1, l], [l, l * l + ulpNinth]]
+  let c : Float^[2, 2] := ⊞[[1, l], [l, l ^ 2 + ulpNinth]]
   expect "Cholesky tiny pivot" (Cholesky.factor c).isNone
   -- the second pivot is `d₁ - l c'₀ = 5.6e-17`
   let lo : Float^[2] := ⊞[0, 1]

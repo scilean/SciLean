@@ -244,11 +244,12 @@ base `cg_error_le`, with `cg (K := ℝ) A b x0 cfg` unfolded to
 `μ ‖x‖₂² ≤ ⟪x, A x⟫ ≤ L ‖x‖₂²` with `0 < μ` and `A` symmetric, `A x⋆ = b` and `κ = L / μ`, then
 `‖x - x⋆‖_A ≤ 2 ((√κ - 1) / (√κ + 1))ᵏ ‖x₀ - x⋆‖_A` for `k = iterations`.
 Proof: routine (`cg_real` with `M = fun v => v`; `cgT_error_le` for `liftLin A` on `WithLp 2 X`,
-whose norm is `norm₂ ℝ ∘ ofLp` (`norm_toLp`), read back by `energyNorm_lift`). -/
-theorem cg_error_le [FiniteDimensional ℝ X] (A : X →ₗ[ℝ] X)
+whose squared norm is `‖·‖₂²` (`norm_toLp_sq_eq_rnormSq`), read back by `energyNorm_lift`). -/
+theorem cg_error_le [FiniteDimensional ℝ X] [RNorm X ℝ] [LawfulRNormInner ℝ X]
+    (A : X →ₗ[ℝ] X)
     (hA : ∀ u v, inner ℝ (A u) v = inner ℝ u (A v)) (μ L : ℝ) (hμ : 0 < μ)
-    (hlow : ∀ x, μ * norm₂ ℝ x ^ 2 ≤ inner ℝ x (A x))
-    (hup : ∀ x, inner ℝ x (A x) ≤ L * norm₂ ℝ x ^ 2) (b x0 xstar : X) (hstar : A xstar = b)
+    (hlow : ∀ x, μ * ‖x‖₂² ≤ inner ℝ x (A x))
+    (hup : ∀ x, inner ℝ x (A x) ≤ L * ‖x‖₂²) (b x0 xstar : X) (hstar : A xstar = b)
     (cfg : SciLean.LinearAlgebra.KrylovConfig ℝ)
     (r : SciLean.LinearAlgebra.Result ℝ X)
     (hr : Impl.LinearAlgebra.cgInPlace (K := ℝ) (fun x _ => A x) b x0 cfg (fun r _ => r) = r) :
@@ -260,9 +261,9 @@ theorem cg_error_le [FiniteDimensional ℝ X] (A : X →ₗ[ℝ] X)
     show WithLp.toLp 2 (A xstar) = WithLp.toLp 2 b
     rw [hstar]
   have hlowW : ∀ w : WithLp 2 X, μ * ‖w‖ ^ 2 ≤ inner ℝ w (liftLin A w) :=
-    fun w => hlow (WithLp.ofLp w)
+    fun w => (norm_toLp_sq_eq_rnormSq (WithLp.ofLp w)).symm ▸ hlow (WithLp.ofLp w)
   have hupW : ∀ w : WithLp 2 X, inner ℝ w (liftLin A w) ≤ L * ‖w‖ ^ 2 :=
-    fun w => hup (WithLp.ofLp w)
+    fun w => (norm_toLp_sq_eq_rnormSq (WithLp.ofLp w)).symm ▸ hup (WithLp.ofLp w)
   have h := cg_real (⇑A) (fun v => v) b x0 cfg
   simp only [lift_id, ← coe_liftLin] at h
   rw [hr] at h

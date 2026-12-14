@@ -360,20 +360,20 @@ section Rnorm
 variable {X : Type} [NormedAddCommGroup X] [NormedSpace ℝ X] [Axpy ℝ X] [LawfulAxpy ℝ X]
   [RNorm X ℝ] [LawfulRNorm X]
 
-/-- Global error of `solveFixed` in `RNorm.rnorm`: `solveFixed_error_le_seminorm` for the seminorm
-built from `rnorm` (a continuous seminorm: `LawfulRNorm`), with the Lipschitz bound of `f` and the
-local error `hloc` in `rnorm` too. Proof: routine (`solveFixed_error_le_seminorm`). -/
+/-- Global error of `solveFixed` in `‖·‖₂`: `solveFixed_error_le_seminorm` for the seminorm
+built from `‖·‖₂` (a continuous seminorm: `LawfulRNorm`), with the Lipschitz bound of `f` and the
+local error `hloc` in `‖·‖₂` too. Proof: routine (`solveFixed_error_le_seminorm`). -/
 theorem solveFixed_error_le (method : Method ℝ) (f : ℝ → X → X) (y : ℝ → X) (t0 t1 : ℝ) (ht : t0 ≤ t1)
     (_hy : ∀ t ∈ Set.Icc t0 t1, HasDerivWithinAt y (f t (y t)) (Set.Icc t0 t1) t)
-    (L : NNReal) (hL : ∀ t u v, RNorm.rnorm (f t u - f t v) ≤ L * RNorm.rnorm (u - v))
+    (L : NNReal) (hL : ∀ t u v, ‖f t u - f t v‖₂ ≤ L * ‖u - v‖₂)
     (hΛ : 0 < Theory.ODE.rkIncrementLipschitz
       (fun i j : Fin method.stages => method.tableau.a[i, j])
       (fun i : Fin method.stages => method.tableau.b[i]) L)
     (C : ℝ)
     (hloc : ∀ t h, t0 ≤ t → 0 ≤ h → t + h ≤ t1 →
-      RNorm.rnorm (y (t + h) - Impl.ODE.step method f t h (y t)) ≤ C * h ^ (method.order + 1))
+      ‖y (t + h) - Impl.ODE.step method f t h (y t)‖₂ ≤ C * h ^ (method.order + 1))
     (steps : ℕ) (hsteps : 0 < steps) (hh : (t1 - t0) / steps * L ≤ 1) :
-    RNorm.rnorm ((Impl.ODE.solveFixed f t0 t1 (y t0) steps method).x - y t1) ≤
+    ‖(Impl.ODE.solveFixed f t0 t1 (y t0) steps method).x - y t1‖₂ ≤
       C * (Real.exp (Theory.ODE.rkIncrementLipschitz
           (fun i j : Fin method.stages => method.tableau.a[i, j])
           (fun i : Fin method.stages => method.tableau.b[i]) L * (t1 - t0)) - 1) /

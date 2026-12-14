@@ -73,7 +73,7 @@ def energyError (V : R → R) (L : R) {n : ℕ} (u : R^[n]) : R :=
 
 /-- The scaling of `y` to `h * ∑ i, y[i] ^ 2 = 1`. -/
 def normalize {n : ℕ} (h : R) (y : R^[n]) : R^[n] :=
-  (1 / ROps.sqrt (h * Inner.inner R y y)) • y
+  (1 / ROps.sqrt (h * ‖y‖₂²)) • y
 
 /-- The bands `(lower, diag, upper)` of `H - σ`, in the cyclic format of
 `SciLean.LinearAlgebra.solveCyclicTridiagonal`. -/

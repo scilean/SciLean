@@ -44,8 +44,8 @@ each method is bridged to it.
 `Inner.inner`, no component access. The L-BFGS history is a ring of `S Y : Array X` (grown by `push` up to `memory`,
 then overwritten by `Array.set`). BFGS, Newton and Nelder–Mead stay at `R^[I]` because they hold dense matrices or
 a simplex; this is why `Method` has only `gradientDescent` and `lbfgs`, and BFGS is its own entry point. The stopping
-tests use `rnorm`, which must equal $\sqrt{⟪v, v⟫}$ for the tests to measure in the norm of the line search; the
-statements therefore use `norm₂` and the hypothesis `LawfulRNormInner`, not Mathlib's `‖·‖`, which is the max norm on a
+tests use `‖·‖₂`, which must equal $\sqrt{⟪v, v⟫}$ for the tests to measure in the norm of the line search; the
+statements therefore use `‖·‖₂` and the hypothesis `LawfulRNormInner`, not Mathlib's `‖·‖`, which is the max norm on a
 product.
 
 **Line searches are written for their acceptance proofs.**
@@ -82,7 +82,7 @@ Brent's trial-point logic. `goldenSection` shrinks the bracket by `1/φ` every s
 Proved at `R := ℝ`, no `sorry` in the area; the axioms of the public theorems are pinned to the standard three in
 `SciLeanTests/Optimization.lean`:
 
-- At a general `X`: `minimize_converged` (with `ftol` and `xtol` off, `norm₂` of the gradient at most `gtol`),
+- At a general `X`: `minimize_converged` (with `ftol` and `xtol` off, `‖·‖₂` of the gradient at most `gtol`),
   `minimize_f`, `minimize_antitone` (Armijo searches never increase `f`), `minimize_gradientDescent_fixed_eq` (the
   textbook recurrence), and `gdStep_rate`: the $O(1/k)$ rate of gradient descent on a convex function with
   `L`-Lipschitz gradient and $α ≤ 1/L$ (Nesterov, Theorem 2.1.14; the descent lemma is proved locally, applied at

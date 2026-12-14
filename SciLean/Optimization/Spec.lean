@@ -43,9 +43,9 @@ general point type `X`, whose instance arguments follow the levels `Lawful` and 
 Those about `SciLean.Optim.minimizeBFGS` and `SciLean.Optim.minimizeNewton` are at `ℝ^[I]`.
 
 On a general `X`, gradients are taken with respect to `Inner ℝ X` and sizes are measured in
-`norm₂ ℝ x = √⟪x, x⟫`, because Mathlib's norm $‖·‖$ on a product is the max norm. For
-`minimize_converged`, the `rnorm` of the stopping test must agree with `norm₂`
-(`LawfulRNormInner ℝ X`), which it does at `ℝ^[I]`, products and `ℝ^[I, J]`. -/
+$‖x‖_2$ (`‖x‖₂`, the norm of the stopping tests), because Mathlib's norm $‖·‖$ on a product is the max
+norm. The two must agree, $‖x‖_2 = √⟪x, x⟫$ (`LawfulRNormInner ℝ X`), which they do at `ℝ^[I]`,
+products and `ℝ^[I, J]`. -/
 
 section Lawful
 
@@ -64,7 +64,7 @@ gradient at the returned point is at most `cfg.gtol`. -/
 theorem minimize_converged (fg : X → ℝ × X)
     (x0 : X) (method : Method ℝ) (cfg : Config ℝ) (hf : cfg.ftol = 0) (hx : cfg.xtol = 0)
     (h : (minimize fg x0 method cfg).status = .converged) :
-    norm₂ ℝ (fg (minimize fg x0 method cfg).x).2 ≤ cfg.gtol :=
+    ‖(fg (minimize fg x0 method cfg).x).2‖₂ ≤ cfg.gtol :=
     Spec.Optim.minimize_converged fg x0 method cfg hf hx h
 
 end Converged
@@ -126,19 +126,19 @@ section Krylov
 variable {X : Type} [NormedAddCommGroup X] [NormedSpace ℝ X] [Inner ℝ X] [AdjointSpace ℝ X]
 
 /-- The `O(1/k)` convergence rate of gradient descent on a convex function: after `k` steps of
-$x ↦ x - α g(x)$, `f (xₖ) - f z ≤ norm₂ (x₀ - z)² / (2 α k)` for any minimizer `z`.
+$x ↦ x - α g(x)$, $f(x_k) - f(z) ≤ ‖x_0 - z‖_2^2 / (2 α k)$ for any minimizer `z`.
 
-The function `f` must be convex, its gradient `g` must be `L`-Lipschitz in `norm₂ ℝ`, and the step
+The function `f` must be convex, its gradient `g` must be `L`-Lipschitz in $‖·‖_2$, and the step
 must satisfy $0 < α ≤ 1/L$. `hg` says that `g` is the gradient for `Inner ℝ X`: the derivative of
 `f` along every line $t ↦ x + t v$ at $0$ is `⟪g x, v⟫`. -/
 -- Proof: descent lemma `f y ≤ f x + ⟪g x, y - x⟫ + L/2 ‖y - x‖²`, convexity, telescoping
 -- (Nesterov, Theorem 2.1.14), on `WithLp 2 X`.
-theorem gdStep_rate (f : X → ℝ) (g : X → X)
+theorem gdStep_rate [RNorm X ℝ] [LawfulRNormInner ℝ X] (f : X → ℝ) (g : X → X)
     (hg : ∀ x v, HasDerivAt (fun t : ℝ => f (x + t • v)) (inner ℝ (g x) v) 0)
     (hconv : ConvexOn ℝ Set.univ f) (L : NNReal)
-    (hL : ∀ x y, norm₂ ℝ (g x - g y) ≤ L * norm₂ ℝ (x - y)) (α : ℝ) (hα₀ : 0 < α)
+    (hL : ∀ x y, ‖g x - g y‖₂ ≤ L * ‖x - y‖₂) (α : ℝ) (hα₀ : 0 < α)
     (hα : α ≤ 1 / L) (z : X) (hz : ∀ x, f z ≤ f x) (x0 : X) (k : ℕ) (hk : 0 < k) :
-    f (Nat.iterate (fun x => x - α • g x) k x0) - f z ≤ norm₂ ℝ (x0 - z) ^ 2 / (2 * α * k) :=
+    f (Nat.iterate (fun x => x - α • g x) k x0) - f z ≤ ‖x0 - z‖₂² / (2 * α * k) :=
     Spec.Optim.gdStep_rate f g hg hconv L hL α hα₀ hα z hz x0 k hk
 
 end Krylov

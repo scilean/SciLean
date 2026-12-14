@@ -105,11 +105,11 @@ def evalSegment {n : ℕ} (g : Quad.Rule R n) (k : Quad.Rule R (2 * n + 1)) (sha
       return (accK, accG)
     let K : Y := half • acc.1
     let G : Y := half • acc.2
-    { l, r, K, err := RNorm.rnorm (K - G) }
+    { l, r, K, err := ‖K - G‖₂ }
   else
     let K : Y := Rule.apply k f l r
     let G : Y := Rule.apply g f l r
-    { l, r, K, err := RNorm.rnorm (K - G) }
+    { l, r, K, err := ‖K - G‖₂ }
 
 /-- The sums `(∑ K, ∑ err)` over the segments, in array order (a re-summation pass). -/
 def sumSegments (a : Array (Segment R Y)) : Y × R := Id.run do
@@ -134,7 +134,7 @@ def integrateLoop {n : ℕ} (g : Quad.Rule R n) (k : Quad.Rule R (2 * n + 1)) (s
   let sums := sumSegments heap
   let value := sums.1
   let err := sums.2
-  if err ≤ atol + rtol * RNorm.rnorm value then
+  if err ≤ atol + rtol * ‖value‖₂ then
     { value, errorEstimate := err, status := .converged, subintervals := heap.size, evals }
   else if maxSub ≤ heap.size then
     { value, errorEstimate := err, status := .maxSubintervals, subintervals := heap.size, evals }
@@ -193,7 +193,7 @@ def integrate (f : R → Y) (a b : R) (cfg : Config R := {}) : Result R Y :=
     let value : Y := 0
     let err : R := 0
     { value, errorEstimate := err,
-      status := if err ≤ cfg.atol + cfg.rtol * RNorm.rnorm value then .converged
+      status := if err ≤ cfg.atol + cfg.rtol * ‖value‖₂ then .converged
         else .maxSubintervals,
       subintervals := 0, evals := 0 }
   else if b < a then

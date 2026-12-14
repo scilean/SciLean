@@ -13,8 +13,8 @@ the `AddGroupOps Y` of the implementation. This module has `example`s that
 * apply them to the library's `Rule.apply` and `Rule.composite` (with exactly the library's
   instances) at `ℝ^[I] × ℝ^[J]`, `ℝ^[I, J]` and `ℂ^[I]`;
 * the same for `integrate_converged`, `integrate_value_eq` and `integrateOn_univ`, which are stated
-  in `RNorm.rnorm` at a generic `Y` with an explicit `[RNorm Y ℝ]` (the L2 `instRNormProd` at a
-  product); `integrate_converged` takes `rnorm (-v) = rnorm v` as a hypothesis, proved at each type;
+  in `‖·‖₂` at a generic `Y` with an explicit `[RNorm Y ℝ]` (the L2 `instRNormProd` at a
+  product); `integrate_converged` takes `‖-v‖₂ = ‖v‖₂` as a hypothesis, proved at each type;
 * `Rule.trapezoid_composite_error_le`, in Mathlib's `‖·‖` at a generic normed `Y`: applied at
   `ℝ^[J]`, `ℝ^[I] × ℝ^[J]` (sup norm), `ℝ^[I, J]` and `ℂ^[I]`;
 * `Rule.gaussLegendre_composite_error_le`, in `‖·‖` too, applied at the same types;
@@ -34,7 +34,7 @@ are `∫₀⁶ xᵏ e^{-x} = k! (1 - e^{-6} ∑_{j ≤ k} 6ʲ/j!)` and `∫₀^�
   * `integrate` on `[0, 6]` (2 subintervals, 45 evaluations: not a single segment, and not
     borderline, the estimate being far below the tolerance) and `integrateOn` `.Ici 0` (6
     subintervals, 165 evaluations): same `status`, `subintervals` and `evals` as the flat run, and
-    values within `1e-14` of it (observed `0`: the product `rnorm` `√(‖u‖² + ‖v‖²)` and the flat one
+    values within `1e-14` of it (observed `0`: the product `‖·‖₂` `√(‖u‖² + ‖v‖²)` and the flat one
     differ by rounding only, which does not change a bisection here), and within `1e-14` (product,
     components `≤ 17`) and `1e-13` (nested, components `≤ 67`, so a few ulp) of the closed form
     on `[0, 6]`, `1e-10` on `[0, ∞)` (the stopping test only asks the estimate for `1e-8`; observed
@@ -143,9 +143,9 @@ end Instances
 /-! ### The adaptive integration theorems
 
 `integrate_converged`, `integrate_value_eq` and `integrateOn_univ` are stated at a generic `Y` with an
-explicit `[RNorm Y ℝ]`, in `RNorm.rnorm`. The former `ℝ^[J]` forms with `‖·‖` follow through
-`rnorm_eq_norm_tensor`. At a product the library's `rnorm` is NumLean's L2 `instRNormProd`, and the
-law `rnorm (-v) = rnorm v` is proved there from the components. -/
+explicit `[RNorm Y ℝ]`, in `‖·‖₂`. The former `ℝ^[J]` forms with `‖·‖` follow through
+`rnorm_eq_norm_tensor`. At a product the library's `‖·‖₂` is NumLean's L2 `instRNormProd`, and the
+law `‖-v‖₂ = ‖v‖₂` is proved there from the components. -/
 
 section Adaptive
 
@@ -176,7 +176,7 @@ example (f : ℝ → ℝ^[J]) (cfg : Config ℝ) :
       integrate (fun t => ((1 + t ^ 2) / (1 - t ^ 2) ^ 2) • f (t / (1 - t ^ 2))) (-1) 1 cfg :=
   integrateOn_univ f cfg
 
-/-! `ℝ^[I] × ℝ^[J]`, the L2 `rnorm`. -/
+/-! `ℝ^[I] × ℝ^[J]`, the L2 `‖·‖₂`. -/
 
 theorem rnorm_neg_prod (v : ℝ^[I] × ℝ^[J]) : ‖-v‖₂ = ‖v‖₂ :=
   LawfulNormedAddGroupOps.rnorm_neg v
@@ -184,7 +184,7 @@ theorem rnorm_neg_prod (v : ℝ^[I] × ℝ^[J]) : ‖-v‖₂ = ‖v‖₂ :=
 example (f : ℝ → ℝ^[I] × ℝ^[J]) (a b : ℝ) (cfg : Config ℝ)
     (h : (integrate f a b cfg).status = .converged) :
     (integrate f a b cfg).errorEstimate ≤
-      cfg.atol + cfg.rtol * RNorm.rnorm (integrate f a b cfg).value :=
+      cfg.atol + cfg.rtol * ‖(integrate f a b cfg).value‖₂ :=
   integrate_converged rnorm_neg_prod f a b cfg h
 
 example (f : ℝ → ℝ^[I] × ℝ^[J]) (a b : ℝ) (cfg : Config ℝ) (hab : a ≤ b) :
@@ -195,8 +195,8 @@ example (f : ℝ → ℝ^[I] × ℝ^[J]) (a b : ℝ) (cfg : Config ℝ) (hab : a
           (Rule.gaussKronrod cfg.order).2.apply f (t k.castSucc) (t k.succ) ∧
       (integrate f a b cfg).errorEstimate =
         ∑ k : Fin (integrate f a b cfg).subintervals,
-          RNorm.rnorm ((Rule.gaussKronrod cfg.order).2.apply f (t k.castSucc) (t k.succ) -
-            (Rule.gaussKronrod cfg.order).1.apply f (t k.castSucc) (t k.succ)) :=
+          ‖(Rule.gaussKronrod cfg.order).2.apply f (t k.castSucc) (t k.succ) -
+            (Rule.gaussKronrod cfg.order).1.apply f (t k.castSucc) (t k.succ)‖₂ :=
   integrate_value_eq f a b cfg hab
 
 example (f : ℝ → ℝ^[I] × ℝ^[J]) (cfg : Config ℝ) :
@@ -209,7 +209,7 @@ example (f : ℝ → ℝ^[I] × ℝ^[J]) (cfg : Config ℝ) :
 example (f : ℝ → ℝ^[I, J]) (a b : ℝ) (cfg : Config ℝ)
     (h : (integrate f a b cfg).status = .converged) :
     (integrate f a b cfg).errorEstimate ≤
-      cfg.atol + cfg.rtol * RNorm.rnorm (integrate f a b cfg).value :=
+      cfg.atol + cfg.rtol * ‖(integrate f a b cfg).value‖₂ :=
   integrate_converged (fun v => by simp [rnorm_eq_norm_tensor]) f a b cfg h
 
 example (f : ℝ → ℝ^[I, J]) (a b : ℝ) (cfg : Config ℝ) (hab : a ≤ b) :
@@ -220,8 +220,8 @@ example (f : ℝ → ℝ^[I, J]) (a b : ℝ) (cfg : Config ℝ) (hab : a ≤ b) 
           (Rule.gaussKronrod cfg.order).2.apply f (t k.castSucc) (t k.succ) ∧
       (integrate f a b cfg).errorEstimate =
         ∑ k : Fin (integrate f a b cfg).subintervals,
-          RNorm.rnorm ((Rule.gaussKronrod cfg.order).2.apply f (t k.castSucc) (t k.succ) -
-            (Rule.gaussKronrod cfg.order).1.apply f (t k.castSucc) (t k.succ)) :=
+          ‖(Rule.gaussKronrod cfg.order).2.apply f (t k.castSucc) (t k.succ) -
+            (Rule.gaussKronrod cfg.order).1.apply f (t k.castSucc) (t k.succ)‖₂ :=
   integrate_value_eq f a b cfg hab
 
 example (f : ℝ → ℝ^[I, J]) (cfg : Config ℝ) :
@@ -229,13 +229,13 @@ example (f : ℝ → ℝ^[I, J]) (cfg : Config ℝ) :
       integrate (fun t => ((1 + t ^ 2) / (1 - t ^ 2) ^ 2) • f (t / (1 - t ^ 2))) (-1) 1 cfg :=
   integrateOn_univ f cfg
 
-/-! `ℂ^[I]`: the library's `rnorm` is `√(re ⟪x, x⟫)` with the Hermitian product, and the law is
+/-! `ℂ^[I]`: the library's `‖·‖₂` is `√(re ⟪x, x⟫)` with the Hermitian product, and the law is
 NumLean's `LawfulNormedAddGroupOps.rnorm_neg`. -/
 
 example (f : ℝ → ℂ^[I]) (a b : ℝ) (cfg : Config ℝ)
     (h : (integrate f a b cfg).status = .converged) :
     (integrate f a b cfg).errorEstimate ≤
-      cfg.atol + cfg.rtol * RNorm.rnorm (integrate f a b cfg).value :=
+      cfg.atol + cfg.rtol * ‖(integrate f a b cfg).value‖₂ :=
   integrate_converged (fun v => LawfulNormedAddGroupOps.rnorm_neg v) f a b cfg h
 
 example (f : ℝ → ℂ^[I]) (a b : ℝ) (cfg : Config ℝ) (hab : a ≤ b) :
@@ -246,8 +246,8 @@ example (f : ℝ → ℂ^[I]) (a b : ℝ) (cfg : Config ℝ) (hab : a ≤ b) :
           (Rule.gaussKronrod cfg.order).2.apply f (t k.castSucc) (t k.succ) ∧
       (integrate f a b cfg).errorEstimate =
         ∑ k : Fin (integrate f a b cfg).subintervals,
-          RNorm.rnorm ((Rule.gaussKronrod cfg.order).2.apply f (t k.castSucc) (t k.succ) -
-            (Rule.gaussKronrod cfg.order).1.apply f (t k.castSucc) (t k.succ)) :=
+          ‖(Rule.gaussKronrod cfg.order).2.apply f (t k.castSucc) (t k.succ) -
+            (Rule.gaussKronrod cfg.order).1.apply f (t k.castSucc) (t k.succ)‖₂ :=
   integrate_value_eq f a b cfg hab
 
 example (f : ℝ → ℂ^[I]) (cfg : Config ℝ) :
@@ -620,20 +620,20 @@ def phaseExact : List Float :=
 /-- The Gaussian times a phase, `e^{-(x-1)²} e^{i k x}` in `Complex64^[3]`. -/
 def gaussPhaseF (x : Float) : Complex64^[3] :=
   Tensor.ofFn fun k : Fin 3 =>
-    let w := Float.exp (-((x - 1) * (x - 1)))
+    let w := Float.exp (-(x - 1) ^ 2)
     (⟨w * Float.cos (k.val.toFloat * x), w * Float.sin (k.val.toFloat * x)⟩ : Complex64)
 
 /-- The same on the interleaved `Float^[6]`. -/
 def gaussPhaseFlat (x : Float) : Float^[6] :=
   Tensor.ofFn fun j : Fin 6 =>
-    let w := Float.exp (-((x - 1) * (x - 1)))
+    let w := Float.exp (-(x - 1) ^ 2)
     if j.val % 2 == 0 then w * Float.cos ((j.val / 2).toFloat * x)
     else w * Float.sin ((j.val / 2).toFloat * x)
 
 /-- `∫ℝ e^{-(x-1)²} e^{i k x} = √π e^{-k²/4} e^{i k}`. -/
 def gaussPhaseExact : List Float :=
   (List.range 3).flatMap fun k =>
-    let a := Float.sqrt 3.141592653589793 * Float.exp (-(k.toFloat * k.toFloat) / 4)
+    let a := Float.sqrt 3.141592653589793 * Float.exp (-k.toFloat ^ 2 / 4)
     [a * Float.cos k.toFloat, a * Float.sin k.toFloat]
 
 /-- `Rule.apply` and `Rule.composite` of `r` on `[0, 1]` at `Complex64^[3]` are bit for bit those on
@@ -675,7 +675,7 @@ abbrev nI1 : Nat := 7
 
 /-- Non-uniform nodes in `[0, 1.5]`, strictly increasing. -/
 def nodesF : Float^[nI1] := Tensor.ofFn fun i : Fin nI1 =>
-  let t := i.val.toFloat; 0.2 * t + 0.01 * t * t
+  let t := i.val.toFloat; 0.2 * t + 0.01 * t ^ 2
 
 /-- Component `c` of the data at node `i`; the periodic tables wrap the last node to the first. -/
 def dataC (per : Bool) (c : Fin 6) (i : Fin nI1) : Float :=

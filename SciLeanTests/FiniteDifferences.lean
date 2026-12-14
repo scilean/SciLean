@@ -253,16 +253,16 @@ def testFornberg : IO Unit := do
   expectNear "central2 applyAt closed form" c2 ((Float.sin (x + h) - Float.sin (x - h)) / (2 * h))
     1e-14
   -- the error of the second order formula is `h² cos x / 6` (up to `O(h⁴)`)
-  expectNear "central2 applyAt error" (c2 - Float.cos x) (-h * h * Float.cos x / 6) 1e-5
+  expectNear "central2 applyAt error" (c2 - Float.cos x) (-h ^ 2 * Float.cos x / 6) 1e-5
   let c4 := Stencil.central4.applyAt Float.sin x h
   expectNear "central4 applyAt closed form" c4
     ((Float.sin (x - 2 * h) - 8 * Float.sin (x - h) + 8 * Float.sin (x + h) -
       Float.sin (x + 2 * h)) / (12 * h)) 1e-13
   -- the error of the fourth order formula is `-h⁴ cos x / 30` (up to `O(h⁶)`)
-  expectNear "central4 applyAt error" (c4 - Float.cos x) (-(h * h * h * h) * Float.cos x / 30) 1e-7
+  expectNear "central4 applyAt error" (c4 - Float.cos x) (-h ^ 4 * Float.cos x / 30) 1e-7
   let s2 := Stencil.secondCentral2.applyAt Float.sin x h
   expectNear "secondCentral2 applyAt closed form" s2
-    ((Float.sin (x - h) - 2 * Float.sin x + Float.sin (x + h)) / (h * h)) 1e-12
+    ((Float.sin (x - h) - 2 * Float.sin x + Float.sin (x + h)) / h ^ 2) 1e-12
 
 /-- The values of `stencil_apply_model` of `reference/plan_values.py` (10 significant digits),
 `applyRef[stencil][bc][n - 5]`: the stencils `central2`, `secondCentral2`, `central4`, `forward2`
@@ -517,9 +517,9 @@ def testApply : IO Unit := do
     ((3 * uv 6 - 4 * uv 5 + uv 4) / (2 * h)) 1e-12
   let ys := sc2.apply .oneSided h ud
   expectNear "secondCentral2 oneSided row 0" (ys.get 0)
-    ((2 * uv 0 - 5 * uv 1 + 4 * uv 2 - uv 3) / (h * h)) 1e-12
+    ((2 * uv 0 - 5 * uv 1 + 4 * uv 2 - uv 3) / h ^ 2) 1e-12
   expectNear "secondCentral2 oneSided row n - 1" (ys.get 6)
-    ((2 * uv 6 - 5 * uv 5 + 4 * uv 4 - uv 3) / (h * h)) 1e-12
+    ((2 * uv 6 - 5 * uv 5 + 4 * uv 4 - uv 3) / h ^ 2) 1e-12
   -- one node, periodic: both neighbours are the node itself
   let one : Float^[1] := ⊞[2.0]
   expectNear "periodic n = 1" ((c2.apply .periodic 1 one).get 0) 0 1e-15
@@ -877,7 +877,7 @@ def rosenF (x : Float^[2]) : Float := (Examples.rosenbrock x).1
 
 /-- The analytic Hessian of the Rosenbrock function, row-major. -/
 def rosenHess (x : Float^[2]) : List Float :=
-  [2 - 400 * x[(1 : Fin 2)] + 1200 * x[(0 : Fin 2)] * x[(0 : Fin 2)], -400 * x[(0 : Fin 2)],
+  [2 - 400 * x[(1 : Fin 2)] + 1200 * x[(0 : Fin 2)] ^ 2, -400 * x[(0 : Fin 2)],
     -400 * x[(0 : Fin 2)], 200]
 
 /-- `gradient` with the stencil of the index `si` (`0 = central2`, `1 = forward1`,
@@ -915,7 +915,7 @@ def checkVsModel (name : String) (got want exact : List Float) : IO Unit := do
 
 /-- The three-variable function of the symmetry test. -/
 def sym3 (y : Float^[3]) : Float :=
-  y[(0 : Fin 3)] * y[(1 : Fin 3)] * y[(1 : Fin 3)] + Float.exp y[(2 : Fin 3)] * y[(0 : Fin 3)] +
+  y[(0 : Fin 3)] * y[(1 : Fin 3)] ^ 2 + Float.exp y[(2 : Fin 3)] * y[(0 : Fin 3)] +
     Float.sin (y[(1 : Fin 3)] * y[(2 : Fin 3)])
 
 /-- The same function counting its calls in `r` (the test for the evaluation counts: the
@@ -987,10 +987,10 @@ def testGradient : IO Unit := do
   let a3 : List (List Float) :=
     let (x0, x1, x2) := (0.3, -0.7, 1.1)
     [[0, 2 * x1, Float.exp x2],
-     [2 * x1, 2 * x0 - x2 * x2 * Float.sin (x1 * x2),
+     [2 * x1, 2 * x0 - x2 ^ 2 * Float.sin (x1 * x2),
        Float.cos (x1 * x2) - x1 * x2 * Float.sin (x1 * x2)],
      [Float.exp x2, Float.cos (x1 * x2) - x1 * x2 * Float.sin (x1 * x2),
-       x0 * Float.exp x2 - x1 * x1 * Float.sin (x1 * x2)]]
+       x0 * Float.exp x2 - x1 ^ 2 * Float.sin (x1 * x2)]]
   for i in List.finRange 3 do
     for j in List.finRange 3 do
       expectNear s!"hessian sym3 {i} {j}" (H[i, j]) ((a3[i.1]!)[j.1]!) 1e-5
@@ -1033,7 +1033,7 @@ def testGradient : IO Unit := do
 /-- The map `ℝ³ → ℝ²` of the JVP tests, `(y₀ y₁² + exp y₂, sin (y₀ y₂) + y₁³)`. -/
 def jvpF (y : Float^[3]) : Float^[2] :=
   let (y0, y1, y2) := (y[(0 : Fin 3)], y[(1 : Fin 3)], y[(2 : Fin 3)])
-  ⊞[y0 * y1 * y1 + Float.exp y2, Float.sin (y0 * y2) + y1 * y1 * y1]
+  ⊞[y0 * y1 ^ 2 + Float.exp y2, Float.sin (y0 * y2) + y1 ^ 3]
 
 /-- `jvpF` in place: the value is written into the buffer. -/
 def jvpFInPlace (y : Float^[3]) (dst : Float^[2]) : Float^[2] :=
@@ -1051,8 +1051,8 @@ unsafe def jvpFCountedImpl (r : IO.Ref ℕ) (y : Float^[3]) : Float^[2] :=
 def jvpExact (y v : Float^[3]) : List Float :=
   let (y0, y1, y2) := (y[(0 : Fin 3)], y[(1 : Fin 3)], y[(2 : Fin 3)])
   let (v0, v1, v2) := (v[(0 : Fin 3)], v[(1 : Fin 3)], v[(2 : Fin 3)])
-  [y1 * y1 * v0 + 2 * y0 * y1 * v1 + Float.exp y2 * v2,
-   y2 * Float.cos (y0 * y2) * v0 + 3 * y1 * y1 * v1 + y0 * Float.cos (y0 * y2) * v2]
+  [y1 ^ 2 * v0 + 2 * y0 * y1 * v1 + Float.exp y2 * v2,
+   y2 * Float.cos (y0 * y2) * v0 + 3 * y1 ^ 2 * v1 + y0 * Float.cos (y0 * y2) * v2]
 
 /-- The entries of a vector of length `2` of the JVP tests. -/
 def jvpEntries (g : Float^[2]) : List Float := [g[(0 : Fin 2)], g[(1 : Fin 2)]]
@@ -1146,8 +1146,8 @@ def testJvp : IO Unit := do
 /-! ### The Jacobian-vector product on a general `X`, `Y`
 
 `Derivatives.jvp_eq_applyAt`, `jvp_forward1`, `jvp_zero`, `jvp_forward1_tendsto` and `jvpInPlace_eq`
-are stated at vector spaces `X`, `Y` with `[RNorm X ℝ]`, the laws of `rnorm` being hypotheses
-(`hz : ‖0‖ = 0`, `hdef : ‖v‖ ≤ 0 → v = 0`). At `ℝ^[I] → ℝ^[J]` `rnorm = ‖·‖`
+are stated at vector spaces `X`, `Y` with `[RNorm X ℝ]`, the laws of `‖·‖₂` being hypotheses
+(`hz : ‖0‖ = 0`, `hdef : ‖v‖ ≤ 0 → v = 0`). At `ℝ^[I] → ℝ^[J]` `‖·‖₂ = ‖·‖`
 (`rnorm_eq_norm_tensor`), so the former statements follow: the component `j` is the linear
 functional `coord j`, and `v ≠ 0` is `0 < ‖v‖` (`norm_pos_iff`). At a product `ℝ^[I] × ℝ^[J]` the
 laws are those of NumLean's L2 `instRNormProd`. -/
@@ -1164,14 +1164,14 @@ noncomputable def coord (j : J) : ℝ^[J] →ₗ[ℝ] ℝ where
   map_add' y z := Tensor.Lemmas.getElem_add y z j
   map_smul' c y := Tensor.Lemmas.getElem_smul c y j
 
-theorem rnorm_zero_tensor : RNorm.rnorm (0 : ℝ^[J]) = 0 := by
+theorem rnorm_zero_tensor : ‖(0 : ℝ^[J])‖₂ = 0 := by
   rw [rnorm_eq_norm_tensor, norm_zero]
 
-theorem rnorm_def_tensor (v : ℝ^[J]) (h : RNorm.rnorm v ≤ 0) : v = 0 := by
+theorem rnorm_def_tensor (v : ℝ^[J]) (h : ‖v‖₂ ≤ 0) : v = 0 := by
   rw [rnorm_eq_norm_tensor] at h
   exact norm_le_zero_iff.mp h
 
-theorem rnorm_pos_tensor {v : ℝ^[J]} (hv : v ≠ 0) : 0 < RNorm.rnorm v := by
+theorem rnorm_pos_tensor {v : ℝ^[J]} (hv : v ≠ 0) : 0 < ‖v‖₂ := by
   rw [rnorm_eq_norm_tensor]
   exact norm_pos_iff.mpr hv
 
@@ -1351,7 +1351,7 @@ unsafe def jvpCountImpl {α β : Type} [Inhabited β] (r : IO.Ref ℕ) (f : α �
 
 /-- `z ↦ z²` on `Complex64^[4]`, holomorphic. -/
 def jvpSq (z : Complex64^[4]) : Complex64^[4] :=
-  Tensor.ofFn fun j => (⟨z[j].re * z[j].re - z[j].im * z[j].im, 2 * z[j].re * z[j].im⟩ : Complex64)
+  Tensor.ofFn fun j => (⟨z[j].re ^ 2 - z[j].im ^ 2, 2 * z[j].re * z[j].im⟩ : Complex64)
 
 /-- (d) of `testJvpGeneral`, for the stencil `st`: `jvpInPlace` at the product is bitwise `jvp`, with
 the same buffers reused for a second direction. -/
@@ -1377,7 +1377,7 @@ def jvpInPlaceProduct {k : ℕ} (name : String) (st : Stencil Float k) : IO Unit
 
 * (a) `jvpGP` on `Float^[3] × Float^[2]` against `jvpG5` on the flat `Float^[5]`: with an explicit
   step the values are bitwise equal for `forward1` and `central2`, with the automatic step they
-  agree within `1e-12` relative (the product `rnorm` sums in a different order);
+  agree within `1e-12` relative (the product `‖·‖₂` sums in a different order);
 * (b) `jvpGN` on `Float^[2, 3]` against `jvpG6` on `Float^[6]`, the same way;
 * (c) `z ↦ z²` on `Complex64^[4]` in a real direction `v`: `2 z v`, `central2` is exact for a
   quadratic up to rounding;
@@ -1642,7 +1642,7 @@ def testSciPyGradient : IO Unit := do
   let h : Float := 1e-5
   let g := entries1 (Derivatives.gradient rosenF xr Stencil.central2 (some h))
   let j := entries2 (Derivatives.jacobian (Examples.lotkaVolterraRhs 0) xl Stencil.central2 (some h))
-  let tolR := h * h * 3000 / 6 + 8 * machEps * 25 / h
+  let tolR := h ^ 2 * 3000 / 6 + 8 * machEps * 25 / h
   let tolL := 8 * machEps * 40 / h
   IO.println s!"FD central2 h=1e-5: rosenbrock gradient |sci| {sci (maxDiff g sciJacRosen)} |exact| {sci (maxDiff g [-215.6, -88])} (bound {sci tolR}); lotkaVolterra |sci| {sci (maxDiff j sciJacLV)} |exact| {sci (maxDiff j [-3.5, -10, 5, 7])} (bound {sci tolL})"
   expect "central2 rosenbrock exact" (maxDiff g [-215.6, -88] ≤ tolR)
@@ -1652,8 +1652,8 @@ def testSciPyGradient : IO Unit := do
   -- the Hessian with the step `1e-4`
   let hh : Float := 1e-4
   let H := entries2 (Derivatives.hessian rosenF xr (some hh))
-  let tolH := hh * hh * 2400 / 12 + 8 * machEps * 25 / (hh * hh)
-  let tolHL := 8 * machEps * 40 / (hh * hh)
+  let tolH := hh ^ 2 * 2400 / 12 + 8 * machEps * 25 / hh ^ 2
+  let tolHL := 8 * machEps * 40 / hh ^ 2
   let H0 := entries2 (Derivatives.hessian (lvComp 0) xl (some hh))
   let H1 := entries2 (Derivatives.hessian (lvComp 1) xl (some hh))
   IO.println s!"FD hessian h=1e-4: rosenbrock |sci| {sci (maxDiff H sciHessRosen)} |exact| {sci (maxDiff H [1330, 480, 480, 200])} (bound {sci tolH}); lotkaVolterra |exact| {sci (maxDiff H0 [0, -1, -1, 0])}, {sci (maxDiff H1 [0, 1, 1, 0])} (bound {sci tolHL})"
@@ -2115,7 +2115,7 @@ def testPoisson : IO Unit := do
   let ns := ks.map fun k => 2 ^ k - 1
   let pi : Float := 3.141592653589793
   for (name, f, u, left, right, ref) in
-      [("sin", fun x => pi * pi * Float.sin (pi * x), fun x => Float.sin (pi * x), 0, 0, poissonSinRef),
+      [("sin", fun x => pi ^ 2 * Float.sin (pi * x), fun x => Float.sin (pi * x), 0, 0, poissonSinRef),
        ("exp", fun x => -Float.exp x, Float.exp, 1, Float.exp 1, poissonExpRef)] do
     let errs := ← ns.mapM fun n => do
       match poisson1DError n f u left right with
@@ -2135,8 +2135,8 @@ def testPoisson : IO Unit := do
     let h : Float := 1 / (n + 1).toFloat
     let xs (i : Fin n) : Float := (i.1 + 1).toFloat * h
     let bnorm := Float.sqrt <| (List.finRange n).foldl (fun a i => (List.finRange n).foldl (fun a j =>
-      let f := 2 * pi * pi * Float.sin (pi * xs i) * Float.sin (pi * xs j)
-      a + f * f) a) 0
+      let f := 2 * pi ^ 2 * Float.sin (pi * xs i) * Float.sin (pi * xs j)
+      a + f ^ 2) a) 0
     let e := (List.finRange n).foldl (fun e i => (List.finRange n).foldl (fun e j =>
       max e (r.x[i, j] - Float.sin (pi * xs i) * Float.sin (pi * xs j)).abs) e) 0
     IO.println s!"poisson2D n = {n}: status {repr r.status}, iterations {r.iterations}, matvecs \
@@ -2167,7 +2167,7 @@ def testPoisson : IO Unit := do
   let got := (List.finRange n).map (fun i => re.get i) |>.toArray.qsort (· < ·) |>.toList
   for (g, k) in got.zip (List.range n) do
     let s := Float.sin ((k + 1).toFloat * pi / (2 * 11))
-    let want := 4 / (h * h) * s * s
+    let want := 4 / h ^ 2 * s ^ 2
     expect s!"Laplacian eigenvalue {k + 1}" ((g - want).abs ≤ 1e-10 * want) s!"got {g}, want {want}"
   expect "Laplacian eigenvalues real" ((List.finRange n).all fun i => (im.get i).abs ≤ 1e-12)
 
@@ -2813,7 +2813,7 @@ def testReconstructAccuracy : IO Unit := do
       expect s!"step {si} method {mi} undershoot" (lo ≤ stepBounds[mi]!) s!"{lo}"
 
 /-- Burgers' law `f(u) = u² / 2`, `f' = id`. -/
-def burgersLaw : ConservationLaw Float := { flux := fun u => u * u / 2, speed := fun u => u }
+def burgersLaw : ConservationLaw Float := { flux := fun u => u ^ 2 / 2, speed := fun u => u }
 
 /-- Linear advection with speed `1`: `f = id`, `f' = 1`. -/
 def advectionLaw : ConservationLaw Float := { flux := fun u => u, speed := fun _ => 1 }
@@ -4162,7 +4162,7 @@ def compactPeriodicError {k : ℕ} (c : Compact Float k) (m n : ℕ) : Float :=
   | some v => (List.finRange n).foldl (fun e i =>
       let x := i.val.toFloat * h
       let want := if m == 1 then twoPiCA * Float.cos (twoPiCA * x)
-        else -(twoPiCA * twoPiCA) * Float.sin (twoPiCA * x)
+        else -twoPiCA ^ 2 * Float.sin (twoPiCA * x)
       max e ((v.get i - want).abs)) 0
 
 /-- The maximum errors of the non-periodic compact derivative of `f` (the `m`-th derivative `g`) on
@@ -4285,7 +4285,7 @@ def testCompactWavenumbers : IO Unit := do
       let (factor, ratio) : Float × Float :=
         if second then
           let w2 := (2 * a * (1 - Float.cos w) + b / 2 * (1 - Float.cos (2 * w))) / den
-          (-(w2 / (h * h)), w2 / (w * w))
+          (-(w2 / h ^ 2), w2 / w ^ 2)
         else
           let w1 := (a * Float.sin w + b / 2 * Float.sin (2 * w)) / den
           (w1 / h, w1 / w)
@@ -4311,10 +4311,10 @@ def testCompactWavenumbers : IO Unit := do
     let v := (Stencil.secondCentral2 : Stencil Float 3).apply .periodic h u
     let w2 := 2 * (1 - Float.cos w)
     let want : List Float := (List.finRange n).map fun i =>
-      -(w2 / (h * h)) * Float.sin (k * i.val.toFloat * h)
+      -(w2 / h ^ 2) * Float.sin (k * i.val.toFloat * h)
     let e := relError (entries v) want
     expect s!"secondCentral2 modified wavenumber j = {j}" (e ≤ 1e-12) s!"relative error {e}"
-    ratios := ratios ++ [w2 / (w * w)]
+    ratios := ratios ++ [w2 / w ^ 2]
   IO.println s!"modified wavenumber secondCentral2: w''²/w² at w = π/8, π/4, π/2, 3π/4: {ratios}"
 
 /-- The largest scaled residual of the system of `applyClosed c h u` for the solution `v`:

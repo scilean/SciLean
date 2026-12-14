@@ -170,8 +170,8 @@ appears inside the arithmetic of a statement.
 
 The Krylov theorems are stated on a generic `X` at the level `Krylov` of `SciLean/Basic.lean`
 (`NormedAddCommGroup`, `NormedSpace ℝ`, `Inner ℝ`, `AdjointSpace ℝ`, `Axpy ℝ`, `LawfulAxpy ℝ`), with sizes in
-`norm₂ ℝ x = √⟪x, x⟫`, not `‖·‖`, because Mathlib's norm on a product is the max norm. The Mathlib-only `Theory` is
-applied at `WithLp 2 X` through the transport lemmas of `Internal/Spec/L2.lean`; `WithLp` never appears in a public
+`‖x‖₂ = √⟪x, x⟫` (`RNorm X ℝ`, `LawfulRNormInner ℝ X`), not `‖·‖`, because Mathlib's
+norm on a product is the max norm. The Mathlib-only `Theory` is applied at `WithLp 2 X` through the transport lemmas of `Internal/Spec/L2.lean`; `WithLp` never appears in a public
 statement or an `Impl`.
 
 Floating-point accuracy is measured, never stated: `SciLeanTests/LinearAlgebra.lean` checks the `Float` results

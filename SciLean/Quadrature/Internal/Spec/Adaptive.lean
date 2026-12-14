@@ -145,8 +145,8 @@ theorem evalSegment_spec {n : ℕ} (g : Rule ℝ n) (k : Rule ℝ (2 * n + 1)) (
       (Impl.Quad.evalSegment g k shared f l r).r = r ∧
       (Impl.Quad.evalSegment g k shared f l r).K = Impl.Quad.Rule.apply k f l r ∧
       (Impl.Quad.evalSegment g k shared f l r).err =
-        RNorm.rnorm ((Impl.Quad.evalSegment g k shared f l r).K -
-          Impl.Quad.Rule.apply g f l r) := by
+        ‖(Impl.Quad.evalSegment g k shared f l r).K -
+          Impl.Quad.Rule.apply g f l r‖₂ := by
   cases shared with
   | false =>
     simp only [Impl.Quad.evalSegment, Bool.false_eq_true, ite_false, true_and]
@@ -200,7 +200,7 @@ difference to the Gauss value of `g`. -/
 def SegOK {n : ℕ} (g : Rule ℝ n) (k : Rule ℝ (2 * n + 1)) (f : ℝ → Y)
     (s : Segment ℝ (Y)) : Prop :=
   s.K = Impl.Quad.Rule.apply k f s.l s.r ∧
-    s.err = RNorm.rnorm (s.K - Impl.Quad.Rule.apply g f s.l s.r)
+    s.err = ‖s.K - Impl.Quad.Rule.apply g f s.l s.r‖₂
 
 /-- The invariant of the bisection loop: the heap's intervals partition `[a, b]` and every entry
 is `SegOK`. -/
@@ -223,7 +223,7 @@ theorem sums_of_segOK {n : ℕ} (g : Rule ℝ n) (k : Rule ℝ (2 * n + 1)) (f :
     (L : List (Segment ℝ (Y))) (hok : ∀ s ∈ L, SegOK g k f s) :
     ((L.map fun s => (s.l, s.r)).map fun p : ℝ × ℝ =>
         (Impl.Quad.Rule.apply k f p.1 p.2,
-          RNorm.rnorm (Impl.Quad.Rule.apply k f p.1 p.2 - Impl.Quad.Rule.apply g f p.1 p.2))).sum =
+          ‖Impl.Quad.Rule.apply k f p.1 p.2 - Impl.Quad.Rule.apply g f p.1 p.2‖₂)).sum =
       ((L.map Segment.K).sum, (L.map Segment.err).sum) := by
   induction L with
   | nil => rfl
@@ -346,8 +346,8 @@ theorem integrateLoop_converged {n : ℕ} (g : Rule ℝ n) (k : Rule ℝ (2 * n 
         .converged →
       (Impl.Quad.integrateLoop g k shared f atol rtol maxSub perSeg fuel heap
           evals).errorEstimate ≤
-        atol + rtol * RNorm.rnorm (Impl.Quad.integrateLoop g k shared f atol rtol maxSub perSeg fuel
-          heap evals).value := by
+        atol + rtol * ‖(Impl.Quad.integrateLoop g k shared f atol rtol maxSub perSeg fuel
+          heap evals).value‖₂ := by
   intro fuel
   induction fuel with
   | zero =>
@@ -355,7 +355,7 @@ theorem integrateLoop_converged {n : ℕ} (g : Rule ℝ n) (k : Rule ℝ (2 * n 
     unfold Impl.Quad.integrateLoop at hst ⊢
     dsimp only at hst ⊢
     by_cases h1 : (Impl.Quad.sumSegments heap).2 ≤
-        atol + rtol * RNorm.rnorm (Impl.Quad.sumSegments heap).1
+        atol + rtol * ‖(Impl.Quad.sumSegments heap).1‖₂
     · simp only [h1, ite_true]
     · simp only [h1, ite_false] at hst
       split_ifs at hst
@@ -364,7 +364,7 @@ theorem integrateLoop_converged {n : ℕ} (g : Rule ℝ n) (k : Rule ℝ (2 * n 
     unfold Impl.Quad.integrateLoop at hst ⊢
     dsimp only at hst ⊢
     by_cases h1 : (Impl.Quad.sumSegments heap).2 ≤
-        atol + rtol * RNorm.rnorm (Impl.Quad.sumSegments heap).1
+        atol + rtol * ‖(Impl.Quad.sumSegments heap).1‖₂
     · simp only [h1, ite_true]
     · simp only [h1, ite_false] at hst ⊢
       split_ifs at hst ⊢ with h2 h3
@@ -410,7 +410,7 @@ theorem integrateOriented_spec (f : ℝ → Y) (a b : ℝ) (cfg : Config ℝ) (h
 theorem integrateOriented_converged (f : ℝ → Y) (a b : ℝ) (cfg : Config ℝ)
     (h : (Impl.Quad.integrateOriented f a b cfg).status = .converged) :
     (Impl.Quad.integrateOriented f a b cfg).errorEstimate ≤
-      cfg.atol + cfg.rtol * RNorm.rnorm (Impl.Quad.integrateOriented f a b cfg).value := by
+      cfg.atol + cfg.rtol * ‖(Impl.Quad.integrateOriented f a b cfg).value‖₂ := by
   unfold Impl.Quad.integrateOriented at h ⊢
   exact integrateLoop_converged _ _ _ f _ _ _ _ _ _ _ h
 
@@ -418,10 +418,10 @@ end Invariant
 
 /-- A converged `integrate` has met its tolerance. Proof: routine (the stopping test; at `a = b`
 the same test on `0`, and `b < a` negates the value of `[b, a]`). -/
-theorem integrate_converged (hneg : ∀ v : Y, RNorm.rnorm (-v) = RNorm.rnorm v) (f : ℝ → Y)
+theorem integrate_converged (hneg : ∀ v : Y, ‖-v‖₂ = ‖v‖₂) (f : ℝ → Y)
     (a b : ℝ) (cfg : Config ℝ) (h : (Impl.Quad.integrate f a b cfg).status = .converged) :
     (Impl.Quad.integrate f a b cfg).errorEstimate ≤
-      cfg.atol + cfg.rtol * RNorm.rnorm (Impl.Quad.integrate f a b cfg).value := by
+      cfg.atol + cfg.rtol * ‖(Impl.Quad.integrate f a b cfg).value‖₂ := by
   unfold Impl.Quad.integrate at h ⊢
   by_cases heq : a = b
   · simp only [LinearAlgebra.reqStrict_real, heq, decide_true, ite_true] at h ⊢
@@ -447,10 +447,10 @@ theorem integrate_value_eq (f : ℝ → Y) (a b : ℝ) (cfg : Config ℝ) (hab :
           Impl.Quad.Rule.apply (Impl.Quad.Rule.gaussKronrod cfg.order).2 f (t k.castSucc) (t k.succ) ∧
       (Impl.Quad.integrate f a b cfg).errorEstimate =
         ∑ k : Fin (Impl.Quad.integrate f a b cfg).subintervals,
-          RNorm.rnorm (Impl.Quad.Rule.apply (Impl.Quad.Rule.gaussKronrod cfg.order).2 f
+          ‖Impl.Quad.Rule.apply (Impl.Quad.Rule.gaussKronrod cfg.order).2 f
               (t k.castSucc) (t k.succ) -
             Impl.Quad.Rule.apply (Impl.Quad.Rule.gaussKronrod cfg.order).1 f (t k.castSucc)
-              (t k.succ)) := by
+              (t k.succ)‖₂ := by
   by_cases heq : a = b
   · subst heq
     have h0 : (Impl.Quad.integrate f a a cfg).subintervals = 0 ∧
@@ -473,8 +473,8 @@ theorem integrate_value_eq (f : ℝ → Y) (a b : ℝ) (cfg : Config ℝ) (hab :
     have hcard : Multiset.card (heapPairs heap) = heap.size := by simp [heapPairs]
     have hex := Theory.Quad.IsPartition.exists_sum hinv.1 fun p : ℝ × ℝ =>
       (Impl.Quad.Rule.apply (Impl.Quad.Rule.gaussKronrod cfg.order).2 f p.1 p.2,
-        RNorm.rnorm (Impl.Quad.Rule.apply (Impl.Quad.Rule.gaussKronrod cfg.order).2 f p.1 p.2 -
-          Impl.Quad.Rule.apply (Impl.Quad.Rule.gaussKronrod cfg.order).1 f p.1 p.2))
+        ‖Impl.Quad.Rule.apply (Impl.Quad.Rule.gaussKronrod cfg.order).2 f p.1 p.2 -
+          Impl.Quad.Rule.apply (Impl.Quad.Rule.gaussKronrod cfg.order).1 f p.1 p.2‖₂)
     rw [hcard] at hex
     obtain ⟨t, ht, h0, hlast, hsum⟩ := hex
     rw [heapPairs, Multiset.map_coe, Multiset.sum_coe, sums_of_segOK _ _ f _ hinv.2] at hsum

@@ -159,7 +159,7 @@ separate NumLean mixin, and a signature lists what it needs:
 | `[RNorm X R]` | taking a norm |
 | `[CopyInto X]` | the in-place functions |
 
-Instances exist at `R^[I]`, nested tensors, products (with the L2 `rnorm` and `Inner`), and `Complex64^[I]` over
+Instances exist at `R^[I]`, nested tensors, products (with the L2 `‖·‖₂` and `Inner`), and `Complex64^[I]` over
 `Float` with a real time variable; `R` itself lacks `Inner`. `R^[I]` is an instance of everything, so callers of the
 former `R^[I]`-only functions are unaffected.
 
@@ -190,7 +190,7 @@ Krylov methods (bases `Array X`) run on a general `X`.
 
 **The ODE error norm** is a trailing argument `errNorm : ErrorNorm R X` of the adaptive solvers. `ErrorNorm.wrms`
 (SciPy's weighted RMS norm, so step counts match `solve_ivp`) is the default, found through the class
-`ErrorNorm.Default`, which has an instance only for flat storage. `ErrorNorm.normwise` (`rnorm`-based, unscaled L2)
+`ErrorNorm.Default`, which has an instance only for flat storage. `ErrorNorm.normwise` (`‖·‖₂`-based, unscaled L2)
 must be passed explicitly, for example for `Complex64^[I]`. Rejected: a low-priority fallback to `normwise`, because
 it silently changes meaning with the dimension (`√n` times `wrms` when `atol` dominates) and overflows for large
 components.
@@ -208,11 +208,11 @@ table is in the module docstring of `SciLean/Basic.lean`):
 2. `Lawful`: `AddCommGroup`, `Module ℝ`, `Axpy`, `LawfulAxpy`; for error bounds also `[RNorm X ℝ] [LawfulRNorm X]`,
    and `Normed…` instances where derivatives or integrals need a topology.
 3. `Krylov`: `NormedAddCommGroup`, `NormedSpace ℝ`, `Inner ℝ`, `AdjointSpace ℝ`, `Axpy`, `LawfulAxpy`, with norms
-   written `norm₂ ℝ x = √⟪x, x⟫`; for Krylov methods and optimization rates.
+   written `‖x‖₂ = √⟪x, x⟫` (`RNorm X ℝ`, `LawfulRNormInner ℝ X`); for Krylov methods and optimization rates.
 
-Norms on a general `X` are `RNorm.rnorm` or `norm₂`, not Mathlib's `‖·‖`, which on a product is the max norm, while
+Norms on a general `X` are NumLean's `‖·‖₂` and `‖·‖₂²`, not Mathlib's `‖·‖`, which on a product is the max norm, while
 the algorithms use L2. For the same reason `X` is not an `InnerProductSpace`. The norm laws are instance arguments
-from NumLean: `LawfulRNorm X` (continuous seminorm) and `LawfulRNormInner ℝ X` (`rnorm v = norm₂ ℝ v`, for methods
+from NumLean: `LawfulRNorm X` (continuous seminorm) and `LawfulRNormInner ℝ X` (`‖v‖₂ = √⟪v, v⟫`, for methods
 using both); they are separate from the operations because rounded float norms break them. Exceptions use `‖·‖`:
 statements at fixed types (`ℝ^[I]`), and some bounds on a normed space, such as the Quadrature `Composite`
 statements, whose theory is stated for a continuous seminorm so it can be generalized.
@@ -346,7 +346,7 @@ Rules, measured in this project and in NumLean's earlier users:
 
 - **Rollout of the statement categories.** Only Quadrature `Composite` uses them. Candidates, in a sensible order:
   finite-difference stencils (closest to the pilot), fixed-step explicit Runge–Kutta (richest structure, and its
-  error bounds are in `rnorm`, so the norm convention must be settled first), interpolation, triangular and LU
+  error bounds are in `‖·‖₂`, so the norm convention must be settled first), interpolation, triangular and LU
   solves (classical backward-error analysis, and a test of problem-level sensitivity files), root finding (its
   decisions are float comparisons, so a rounding bound conditional on a finite result says little).
 - **A fixed place for predicates and cross-category headlines** (for example in `<Topic>Spec.lean` and a summary

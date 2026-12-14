@@ -49,21 +49,23 @@ sections of the theorem files are named after them.
 | Level | Assumes | Used for | Examples |
 |---|---|---|---|
 | `NumLeanOps` | `[AddGroupOps X] [SMul ℝ X] [Axpy ℝ X]`, plus `[CopyInto X]` for in-place forms and `[Inner ℝ X] [RNorm X ℝ]` where the function uses them | statements needing no algebraic laws: sizes, end points, agreement of the final-state and in-place forms | `SciLean.ODE.solve_sizes`, `SciLean.ODE.solveFinal_eq` |
-| `Lawful` | `[AddCommGroup X] [Module ℝ X] [Axpy ℝ X] [LawfulAxpy ℝ X]`; for error bounds also `[RNorm X ℝ] [LawfulRNorm X]`, and `[NormedAddCommGroup X] [NormedSpace ℝ X]` in the section `ErrorBounds` where derivatives or integrals need the topology; for `SciLean.Optim.minimize` also `[Inner ℝ X] [RNorm X ℝ]` | the formulas of an algorithm, and error bounds in `rnorm` | `SciLean.ODE.step_eq`, `SciLean.ODE.solveFixed_error_le`, `SciLean.Optim.minimize_converged` |
-| `Krylov` | `[NormedAddCommGroup X] [NormedSpace ℝ X] [Inner ℝ X] [AdjointSpace ℝ X] [Axpy ℝ X] [LawfulAxpy ℝ X]` | Krylov methods and optimization rates, in `norm₂ ℝ x = √⟪x, x⟫` | `SciLean.LinearAlgebra.cg_minimizes`, `SciLean.LinearAlgebra.arnoldi_orthonormal`, `SciLean.Optim.gdStep_rate` |
+| `Lawful` | `[AddCommGroup X] [Module ℝ X] [Axpy ℝ X] [LawfulAxpy ℝ X]`; for error bounds also `[RNorm X ℝ] [LawfulRNorm X]`, and `[NormedAddCommGroup X] [NormedSpace ℝ X]` in the section `ErrorBounds` where derivatives or integrals need the topology; for `SciLean.Optim.minimize` also `[Inner ℝ X] [RNorm X ℝ]` | the formulas of an algorithm, and error bounds in $‖·‖_2$ | `SciLean.ODE.step_eq`, `SciLean.ODE.solveFixed_error_le`, `SciLean.Optim.minimize_converged` |
+| `Krylov` | `[NormedAddCommGroup X] [NormedSpace ℝ X] [Inner ℝ X] [AdjointSpace ℝ X] [Axpy ℝ X] [LawfulAxpy ℝ X]` | Krylov methods and optimization rates; where a size appears, also `[RNorm X ℝ] [LawfulRNormInner ℝ X]` for $‖x‖_2 = √⟪x, x⟫$ | `SciLean.LinearAlgebra.cg_minimizes`, `SciLean.LinearAlgebra.arnoldi_orthonormal`, `SciLean.Optim.gdStep_rate` |
 
 `ℝ^[I]` satisfies every level.
 
 ## Norms
 
-Norm statements on a general `X` are written in `RNorm.rnorm` or `norm₂ ℝ`, not Mathlib's $‖·‖$,
-because Mathlib's norm on a product `X × Y` is the max norm while `rnorm` and `norm₂` are the L2
-norm that the algorithms use. For the same reason `X` is not an `InnerProductSpace`. The norm of a
+The norm of the algorithms is NumLean's `‖x‖₂` (`NumLean.RNorm`), and its square `‖x‖₂²`, which is
+computed without a square root. Norm statements on a general `X` use it, not Mathlib's $‖·‖$,
+because Mathlib's norm on a product `X × Y` is the max norm while `‖·‖₂` is the L2 norm. For the
+same reason `X` is not an `InnerProductSpace`. The norm of a
 `Normed…` argument only supplies the topology, for continuity, derivatives and integrals.
 
-* `[LawfulRNorm X]` says `rnorm` is a continuous seminorm: it satisfies the triangle inequality and
-  `rnorm (c • v) = |c| * rnorm v`.
-* `[LawfulRNormInner ℝ X]` says `rnorm v = norm₂ ℝ v`, for methods that use both.
+* `[LawfulRNorm X]` says `‖·‖₂` is a continuous seminorm: it satisfies the triangle inequality,
+  `‖c • v‖₂ = |c| * ‖v‖₂` and `‖v‖₂ ^ 2 = ‖v‖₂²`.
+* `[LawfulRNormInner ℝ X]` says that `‖v‖₂²` is `⟪v, v⟫`, so $‖v‖_2 = √⟪v, v⟫$, for methods that
+  also use the inner product.
 
 These are `Lawful…` classes, separate from the operations, because rounded `Float` norms break the
 laws. The exceptions use $‖·‖$: statements at fixed types (scalars, `ℝ^[I]`, `ℝ^[I, J]`), where it

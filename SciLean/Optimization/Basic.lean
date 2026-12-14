@@ -49,20 +49,20 @@ Returns a `SciLean.Optim.Result` whose `status` (`SciLean.Optim.Status`) is one 
 at a saddle point.
 
 `X` can be `R^[I]`, a product, `R^[I, J]`, or `Complex64^[I]` over `Float`. For another `X`, its
-`rnorm` must satisfy `rnorm v = √⟪v, v⟫`; otherwise the stopping tests measure in a different norm
+`‖·‖₂` must satisfy `‖v‖₂ = √⟪v, v⟫`; otherwise the stopping tests measure in a different norm
 from the line search and the directions.
 
 ```lean
 -- Minimize x₀² + 2 x₁² from (1, 1) with L-BFGS.
 Optim.minimize
   (fun x : Float^[2] =>
-    (x[0] * x[0] + 2 * x[1] * x[1], ⊞[2 * x[0], 4 * x[1]]))
+    (x[0] ^ 2 + 2 * x[1] ^ 2, ⊞[2 * x[0], 4 * x[1]]))
   ⊞[1.0, 1.0]
 
 -- The same with gradient descent and a fixed step.
 Optim.minimize
   (fun x : Float^[2] =>
-    (x[0] * x[0] + 2 * x[1] * x[1], ⊞[2 * x[0], 4 * x[1]]))
+    (x[0] ^ 2 + 2 * x[1] ^ 2, ⊞[2 * x[0], 4 * x[1]]))
   ⊞[1.0, 1.0]
   (.gradientDescent (.fixed 0.1))
 ```
@@ -86,7 +86,7 @@ The result and its `status` are as for `minimize`.
 ```lean
 Optim.minimizeBFGS
   (fun x : Float^[2] =>
-    (x[0] * x[0] + 2 * x[1] * x[1], ⊞[2 * x[0], 4 * x[1]]))
+    (x[0] ^ 2 + 2 * x[1] ^ 2, ⊞[2 * x[0], 4 * x[1]]))
   ⊞[1.0, 1.0]
 ```
 -/
@@ -109,7 +109,7 @@ point cannot be factored. `x` is then that point.
 ```lean
 Optim.minimizeNewton
   (fun x : Float^[2] =>
-    (x[0] * x[0] + 2 * x[1] * x[1],
+    (x[0] ^ 2 + 2 * x[1] ^ 2,
      ⊞[2 * x[0], 4 * x[1]],
      ⊞[[2.0, 0], [0, 4]]))
   ⊞[1.0, 1.0]
@@ -137,12 +137,12 @@ Returns the best vertex. `status` is `.converged` or `.maxIter`, and `evals` cou
 
 ```lean
 Optim.nelderMead
-  (fun x : Float^[2] => x[0] * x[0] + 2 * x[1] * x[1])
+  (fun x : Float^[2] => x[0] ^ 2 + 2 * x[1] ^ 2)
   ⊞[1.0, 1.0]
 
 -- With a custom iteration limit, keeping the default tolerances.
 Optim.nelderMead
-  (fun x : Float^[2] => x[0] * x[0] + 2 * x[1] * x[1])
+  (fun x : Float^[2] => x[0] ^ 2 + 2 * x[1] ^ 2)
   ⊞[1.0, 1.0]
   (cfg := { xtol := 1e-4, ftol := 1e-4, maxIter := 500 })
 ```
@@ -165,7 +165,7 @@ to be near the minimizer when `f` has a single minimum on the interval; otherwis
 local minimum.
 
 ```lean
-Optim.minimize1D (fun x => (x - 1) * (x - 1) + Float.sin x) 0 3
+Optim.minimize1D (fun x => (x - 1) ^ 2 + Float.sin x) 0 3
 ```
 -/
 def minimize1D (f : R → R) (a b : R) (xtol : R := 1e-8) (rtol : R := 1e-8) (maxIter : ℕ := 500) :
@@ -185,7 +185,7 @@ error bound needs `f` to have a single minimum on the interval; otherwise the re
 local minimum.
 
 ```lean
-Optim.goldenSection (fun x => (x - 1) * (x - 1) + Float.sin x) 0 3
+Optim.goldenSection (fun x => (x - 1) ^ 2 + Float.sin x) 0 3
 ```
 -/
 def goldenSection (f : R → R) (a b : R) (xtol : R := 1e-8) (rtol : R := 1e-8)

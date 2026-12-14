@@ -33,7 +33,7 @@ variable {R : Type} {Rs : Type} [RealModelOps R Rs]
 /-! ## How to read the statements
 
 All statements are at `R := ℝ`, so they describe the computation in exact arithmetic. The value type
-`Y` carries only what each statement needs: a real vector space with `rnorm` for the statements
+`Y` carries only what each statement needs: a real vector space with `‖·‖₂` for the statements
 about `integrate` and `integrateOn`, and a complete normed space where an integral of `Y` appears.
 -/
 
@@ -46,18 +46,18 @@ section WithRNorm
 variable [RNorm Y ℝ]
 
 /-- If `SciLean.Quad.integrate` reports `.converged`, its error estimate is within the tolerance
-`cfg.atol + cfg.rtol * rnorm value`. This bounds the estimate, not the true error. It needs `rnorm`
+`cfg.atol + cfg.rtol * ‖value‖₂`. This bounds the estimate, not the true error. It needs `‖·‖₂`
 to ignore signs, because the value is negated when `b < a`. -/
-theorem integrate_converged (hneg : ∀ v : Y, RNorm.rnorm (-v) = RNorm.rnorm v) (f : ℝ → Y)
+theorem integrate_converged (hneg : ∀ v : Y, ‖-v‖₂ = ‖v‖₂) (f : ℝ → Y)
     (a b : ℝ) (cfg : Config ℝ)
     (h : (integrate f a b cfg).status = .converged) :
     (integrate f a b cfg).errorEstimate ≤
-      cfg.atol + cfg.rtol * RNorm.rnorm (integrate f a b cfg).value :=
+      cfg.atol + cfg.rtol * ‖(integrate f a b cfg).value‖₂ :=
     Spec.Quad.integrate_converged hneg f a b cfg h
 
 /-- What `SciLean.Quad.integrate` computes for `a ≤ b`: it splits $[a, b]$ into `subintervals`
 pieces, `value` is the sum of the second rule of `SciLean.Quad.Rule.gaussKronrod` over them, and
-`errorEstimate` is the sum of the `rnorm` of the difference between the two rules. -/
+`errorEstimate` is the sum of the `‖·‖₂` of the difference between the two rules. -/
 -- Proof: the partition is the final heap; invariant of the bisection loop.
 theorem integrate_value_eq (f : ℝ → Y) (a b : ℝ) (cfg : Config ℝ) (hab : a ≤ b) :
     ∃ t : Fin ((integrate f a b cfg).subintervals + 1) → ℝ,
@@ -67,8 +67,8 @@ theorem integrate_value_eq (f : ℝ → Y) (a b : ℝ) (cfg : Config ℝ) (hab :
           (Rule.gaussKronrod cfg.order).2.apply f (t k.castSucc) (t k.succ) ∧
       (integrate f a b cfg).errorEstimate =
         ∑ k : Fin (integrate f a b cfg).subintervals,
-          RNorm.rnorm ((Rule.gaussKronrod cfg.order).2.apply f (t k.castSucc) (t k.succ) -
-            (Rule.gaussKronrod cfg.order).1.apply f (t k.castSucc) (t k.succ)) :=
+          ‖(Rule.gaussKronrod cfg.order).2.apply f (t k.castSucc) (t k.succ) -
+            (Rule.gaussKronrod cfg.order).1.apply f (t k.castSucc) (t k.succ)‖₂ :=
     Spec.Quad.integrate_value_eq f a b cfg hab
 
 /-- `SciLean.Quad.integrateOn` on the whole line is `SciLean.Quad.integrate` on $(-1, 1)$ after the

@@ -52,11 +52,11 @@ algorithm, and Golub–Welsch nodes for large `n`, need a symmetric tridiagonal 
 
 **Adaptive integration as in QuadGK.** The subintervals are an array-backed binary max-heap on the error estimate
 (NumLean has no priority queue, gap N13); the worst subinterval is bisected until
-`errorEstimate ≤ atol + rtol * rnorm value`. Each pass re-sums the heap (`O(m)`), so the sums never drift; a running
+`errorEstimate ≤ atol + rtol * ‖value‖₂`. Each pass re-sums the heap (`O(m)`), so the sums never drift; a running
 sum would be `O(1)` but drifts, and a compensated one is the alternative not taken. The error estimate is
-`rnorm (K - G)` summed over the subintervals, so a vector-valued integrand uses the norm of its values.
+`‖K - G‖₂` summed over the subintervals, so a vector-valued integrand uses the norm of its values.
 
-**Tolerances add.** `atol + rtol * rnorm value`, the same combination as the other areas (QuadGK uses the max, a factor
+**Tolerances add.** `atol + rtol * ‖value‖₂`, the same combination as the other areas (QuadGK uses the max, a factor
 of at most 2). Defaults `atol = 0`, `rtol = 1e-8`, `maxSubintervals = 200`, `order = 7`. With `atol = 0` an integral
 near zero never converges; the docstring says to set `atol`. `a = b` returns `0` with `converged` iff `0 ≤ atol`,
 so that `integrate_converged` holds.
@@ -69,7 +69,7 @@ the whole line, as QuadGK; the Gauss–Kronrod nodes are interior, so the singul
 evaluated until bisection rounds a node onto them. `maxSubintervals` counts in $t$, `evals` counts calls of `f`.
 
 **Norms in statements.** Public statements use Mathlib's `‖·‖`; the Theory is stated for a continuous seminorm so that
-it extends to the L2 `rnorm` of a product (whose Mathlib norm is the max norm); `rnorm` appears only where the
+it extends to the L2 `‖·‖₂` of a product (whose Mathlib norm is the max norm); `‖·‖₂` appears only where the
 algorithm computes it (`integrate`, `integrateOn`), with its laws as hypotheses (`hneg`).
 
 ## Statement categories of composite rules

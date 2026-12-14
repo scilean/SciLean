@@ -15,7 +15,7 @@ which the base theorems of `minimize` and `minimizeNewton` follow by instantiati
   before it was accepted by the line search (`DescentAccepted`);
 * the stored oracle output is always `oracle x` (`descentSeq_o`), so `result.f` is the value of
   `oracle result.x` (`descentLoop_f`);
-* a `.converged` exit with the `f`- and `x`-tests off has a small gradient in `rnorm`
+* a `.converged` exit with the `f`- and `x`-tests off has a small gradient in `‖·‖₂`
   (`descentLoop_converged`);
 * with an Armijo line search the values decrease along the accepted points
   (`descentLoop_antitone`); with `.fixed α` every step is `x + α • d` (`descentLoop_fixed`);
@@ -31,7 +31,7 @@ give two `+` and `-` on `X`):
   the `AddGroupOps X` of the loop, and `axpy_trial` of `Spec/LineSearch.lean` turns the fused trial
   into `x + α • d`. Its lemmas are the ones that go through the line-search `Laws` lemmas.
 
-The tests are in `RNorm.rnorm`; at `ℝ^[I]` the callers convert with `rnorm_eq_norm_tensor`.
+The tests are in `‖·‖₂`; at `ℝ^[I]` the callers convert with `rnorm_eq_norm_tensor`.
 -/
 
 @[expose] public section
@@ -198,10 +198,10 @@ theorem descentLoop_eq_seq (fuel : ℕ) (s0 : DescentState ℝ X O M) (h0 : s0.i
   exact ⟨hx, hf, fun j hj => hacc j (Nat.zero_le j) hj⟩
 
 omit [AddGroupOps X] [Axpy ℝ X] [Inner ℝ X] in
-/-- At `ℝ`, `gradTest` is `0 < gtol ∧ rnorm g ≤ gtol`.
+/-- At `ℝ`, `gradTest` is `0 < gtol ∧ ‖g‖₂ ≤ gtol`.
 Proof: routine . -/
 theorem gradTest_real (gtol : ℝ) (o : O) :
-    gradTest grad gtol o = true ↔ 0 < gtol ∧ RNorm.rnorm (grad o) ≤ gtol := by
+    gradTest grad gtol o = true ↔ 0 < gtol ∧ ‖grad o‖₂ ≤ gtol := by
   simp [gradTest]
 
 omit [Axpy ℝ X] [Inner ℝ X] in
@@ -260,13 +260,13 @@ theorem descentLoop_f (fuel : ℕ) (s0 : DescentState ℝ X O M) (ho : s0.o = or
   rw [hf, hx, descentSeq_o oracle val grad dir upd ls cfg s0 ho n]
 
 /-- A `.converged` exit with the `f`- and `x`-tests off (`ftol = 0`, `xtol = 0`) passed the gradient
-test at the returned point: `rnorm (grad (oracle result.x)) ≤ gtol`, if the starting state stores
+test at the returned point: `‖grad (oracle result.x)‖₂ ≤ gtol`, if the starting state stores
 `oracle x`. This gives `minimize_converged`.
 Proof: routine (induction on the fuel; `descentStep_cases`, `stepTest_zero`, `gradTest_real`). -/
 theorem descentLoop_converged (hf : cfg.ftol = 0) (hx : cfg.xtol = 0) :
     ∀ (fuel : ℕ) (s : DescentState ℝ X O M), s.o = oracle s.x →
       (descentLoop oracle val grad dir upd ls cfg fuel s).status = .converged →
-      RNorm.rnorm (grad (oracle (descentLoop oracle val grad dir upd ls cfg fuel s).x)) ≤
+      ‖grad (oracle (descentLoop oracle val grad dir upd ls cfg fuel s).x)‖₂ ≤
         cfg.gtol
   | fuel, s, ho, hc => by
     rw [descentLoop.eq_def] at hc ⊢

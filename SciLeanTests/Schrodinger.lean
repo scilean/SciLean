@@ -47,7 +47,7 @@ observed orders are within `0.15` of `2`. -/
 def checkOrder (name : String) (K : Float) (es : List Float) : IO Unit := do
   for (n, e) in grids.zip es do
     let h := 1 / n.toFloat
-    expect s!"{name}: error at n = {n} is at most K h²" (e ≤ K * h * h) s!"{e} vs {K * h * h}"
+    expect s!"{name}: error at n = {n} is at most K h²" (e ≤ K * h ^ 2) s!"{e} vs {K * h ^ 2}"
   for ((e, e'), n) in (es.zip es.tail).zip grids do
     let p := order e e'
     expect s!"{name}: observed order at n = {n} is 2" ((p - 2).abs ≤ 0.15) s!"{p}"
@@ -83,7 +83,7 @@ def testDemo : IO Unit := do
     for i in List.finRange n do
       let x := g.state[i]
       expect s!"demo n = {n}: entry {i.val} is positive" (x > 0) s!"{x}"
-      s2 := s2 + x * x
+      s2 := s2 + x ^ 2
     expect s!"demo n = {n}: normalized" ((s2 / n.toFloat - 1).abs ≤ 1e-12)
       s!"{s2 / n.toFloat}"
 

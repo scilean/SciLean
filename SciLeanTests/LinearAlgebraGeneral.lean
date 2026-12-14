@@ -56,7 +56,7 @@ state types and the run-time tests.
   `Float` (`±0`, tiny and huge inputs), unitary and zeroing at `Complex64`, without overflow at
   `1e300`.
 * The CG theorems (`cg_minimizes`, `cg_finite_termination`, `cg_error_le`) are stated at a generic
-  `AdjointSpace` `X` with `norm₂`: `example`s derive the former `ℝ^[I]` statements from them and
+  `AdjointSpace` `X` with `‖·‖₂`: `example`s derive the former `ℝ^[I]` statements from them and
   apply them at `ℝ^[I] × ℝ^[J]` and `ℝ^[I, J]`, and `#guard_msgs` checks their axioms (only
   `propext`, `Classical.choice`, `Quot.sound`).
 * The Arnoldi, Lanczos and Ritz theorems of `KrylovSpec.lean` are stated at the same generic `X`
@@ -66,8 +66,8 @@ state types and the run-time tests.
   polynomial of `linearEquivFun.conj A` through NumLean's `Tensor.instModuleFinite` and
   `LinearEquiv.charpoly_conj`) and apply them at `ℝ^[I] × ℝ^[J]` and `ℝ^[I, J]`, and
   `#guard_msgs` checks the axioms of all eleven.
-* `gmres_minimizes` is stated at the same generic `X` with `norm₂`: an `example` derives the former
-  `ℝ^[I]` statement with `‖·‖` (`norm₂_eq_norm`), others apply it at `ℝ^[I] × ℝ^[J]` and
+* `gmres_minimizes` is stated at the same generic `X` with `‖·‖₂`: an `example` derives the former
+  `ℝ^[I]` statement with `‖·‖` (`rnorm_eq_norm_tensor`), others apply it at `ℝ^[I] × ℝ^[J]` and
   `ℝ^[I, J]`, and `#guard_msgs` checks its axioms.
 -/
 
@@ -235,8 +235,9 @@ end Calls
 
 `cg_minimizes`, `cg_finite_termination` and `cg_error_le` are stated at a state type with
 `[NormedAddCommGroup X] [NormedSpace ℝ X] [Inner ℝ X] [AdjointSpace ℝ X] [Axpy ℝ X]
-[LawfulAxpy ℝ X]` and norms `norm₂ ℝ`. The former `ℝ^[I]` statements follow from them
-(`A.IsSymmetric` is the symmetry hypothesis, `norm₂ ℝ x = ‖x‖` by `norm₂_eq_norm`, and
+[LawfulAxpy ℝ X]` and, for the norm `‖x‖₂`, `[RNorm X ℝ]
+[LawfulRNormInner ℝ X]`. The former `ℝ^[I]` statements follow from them
+(`A.IsSymmetric` is the symmetry hypothesis, `‖x‖₂² = ‖x‖ ^ 2` by `rnormSq_eq_norm_sq_tensor`, and
 `Module.finrank ℝ (ℝ^[I]) = nI` by `Tensor.Lemmas.finrank_scalar`), and they apply at a product
 `ℝ^[I] × ℝ^[J]` (the max norm as topology, NumLean's product `Inner`, `AdjointSpace` and `Axpy`)
 and at a nested `ℝ^[I, J]`. -/
@@ -274,8 +275,8 @@ example (A : ℝ^[I] →ₗ[ℝ] ℝ^[I]) (hA : A.IsSymmetric) (μ L : ℝ) (hμ
     energyNorm A (r.x - xstar) ≤
       2 * ((Real.sqrt (L / μ) - 1) / (Real.sqrt (L / μ) + 1)) ^ r.iterations *
         energyNorm A (x0 - xstar) :=
-  cg_error_le A hA μ L hμ (fun x => by rw [norm₂_eq_norm]; exact hlow x)
-    (fun x => by rw [norm₂_eq_norm]; exact hup x) b x0 xstar hstar cfg r hr
+  cg_error_le A hA μ L hμ (fun x => by rw [Spec.LinearAlgebra.rnormSq_eq_norm_sq_tensor]; exact hlow x)
+    (fun x => by rw [Spec.LinearAlgebra.rnormSq_eq_norm_sq_tensor]; exact hup x) b x0 xstar hstar cfg r hr
 
 /-- `cg_minimizes` at the product `ℝ^[I] × ℝ^[J]`. -/
 example (A : (ℝ^[I] × ℝ^[J]) →ₗ[ℝ] (ℝ^[I] × ℝ^[J]))
@@ -299,11 +300,11 @@ example (A : (ℝ^[I] × ℝ^[J]) →ₗ[ℝ] (ℝ^[I] × ℝ^[J]))
   have h := cg_finite_termination A hA hpos b x0 cfg hrtol hatol (hd ▸ hmax) r hr
   rwa [hd] at h
 
-/-- `cg_error_le` at the product, with the L2 norm `norm₂ ℝ` of the product (not its max norm). -/
+/-- `cg_error_le` at the product, with the L2 norm `‖·‖₂` of the product (not its max norm). -/
 example (A : (ℝ^[I] × ℝ^[J]) →ₗ[ℝ] (ℝ^[I] × ℝ^[J]))
     (hA : ∀ u v, inner ℝ (A u) v = inner ℝ u (A v)) (μ L : ℝ) (hμ : 0 < μ)
-    (hlow : ∀ x, μ * norm₂ ℝ x ^ 2 ≤ inner ℝ x (A x))
-    (hup : ∀ x, inner ℝ x (A x) ≤ L * norm₂ ℝ x ^ 2) (b x0 xstar : ℝ^[I] × ℝ^[J])
+    (hlow : ∀ x, μ * ‖x‖₂² ≤ inner ℝ x (A x))
+    (hup : ∀ x, inner ℝ x (A x) ≤ L * ‖x‖₂²) (b x0 xstar : ℝ^[I] × ℝ^[J])
     (hstar : A xstar = b) (cfg : KrylovConfig ℝ) (r : Result ℝ (ℝ^[I] × ℝ^[J]))
     (hr : cg (K := ℝ) A b x0 cfg = r) :
     energyNorm A (r.x - xstar) ≤
@@ -338,8 +339,8 @@ example (A : ℝ^[I, J] →ₗ[ℝ] ℝ^[I, J]) (hA : A.IsSymmetric) (μ L : ℝ
     energyNorm A (r.x - xstar) ≤
       2 * ((Real.sqrt (L / μ) - 1) / (Real.sqrt (L / μ) + 1)) ^ r.iterations *
         energyNorm A (x0 - xstar) :=
-  cg_error_le A hA μ L hμ (fun x => by rw [norm₂_eq_norm]; exact hlow x)
-    (fun x => by rw [norm₂_eq_norm]; exact hup x) b x0 xstar hstar cfg r hr
+  cg_error_le A hA μ L hμ (fun x => by rw [Spec.LinearAlgebra.rnormSq_eq_norm_sq_tensor]; exact hlow x)
+    (fun x => by rw [Spec.LinearAlgebra.rnormSq_eq_norm_sq_tensor]; exact hup x) b x0 xstar hstar cfg r hr
 
 end CGSpec
 
@@ -368,8 +369,8 @@ Quot.sound]
 
 /-! ### The GMRES statement on `X`
 
-`gmres_minimizes` is stated on the same generic `AdjointSpace` `X`, with `norm₂ ℝ`. The `example`s
-derive the former `ℝ^[I]` statement with the Mathlib norm (`norm₂_eq_norm`) and apply the theorem
+`gmres_minimizes` is stated on the same generic `AdjointSpace` `X`, with `‖·‖₂`. The `example`s
+derive the former `ℝ^[I]` statement with the Mathlib norm (`rnorm_eq_norm_tensor`) and apply the theorem
 at `ℝ^[I] × ℝ^[J]` (the L2 norm of the product, not its max norm) and `ℝ^[I, J]`. -/
 
 section GMRESSpec
@@ -385,16 +386,17 @@ example (A : ℝ^[I] →ₗ[ℝ] ℝ^[I]) (b x0 : ℝ^[I]) (cfg : KrylovConfig �
   obtain ⟨h1, h2⟩ := gmres_minimizes A b x0 cfg restart r hr hrestart
   refine ⟨h1, fun y hy => ?_⟩
   have h := h2 y hy
-  rwa [norm₂_eq_norm, norm₂_eq_norm] at h
+  rwa [Spec.LinearAlgebra.rnorm_eq_norm_tensor,
+    Spec.LinearAlgebra.rnorm_eq_norm_tensor] at h
 
-/-- `gmres_minimizes` at the product `ℝ^[I] × ℝ^[J]`, in the L2 norm `norm₂ ℝ` of the product. -/
+/-- `gmres_minimizes` at the product `ℝ^[I] × ℝ^[J]`, in the L2 norm `‖·‖₂` of the product. -/
 example (A : (ℝ^[I] × ℝ^[J]) →ₗ[ℝ] (ℝ^[I] × ℝ^[J])) (b x0 : ℝ^[I] × ℝ^[J])
     (cfg : KrylovConfig ℝ) (restart : ℕ) (r : Result ℝ (ℝ^[I] × ℝ^[J]))
     (hr : gmres (K := ℝ) A b x0 cfg (fun v => v) restart = r)
     (hrestart : restart = 0 ∨ r.iterations ≤ restart) :
     r.x - x0 ∈ krylov A (b - A x0) r.iterations ∧
       ∀ y ∈ krylov A (b - A x0) r.iterations,
-        norm₂ ℝ (b - A r.x) ≤ norm₂ ℝ (b - A (x0 + y)) :=
+        ‖b - A r.x‖₂ ≤ ‖b - A (x0 + y)‖₂ :=
   gmres_minimizes A b x0 cfg restart r hr hrestart
 
 /-- `gmres_minimizes` at the nested `ℝ^[I, J]`, with its Mathlib norm. -/
@@ -406,7 +408,8 @@ example (A : ℝ^[I, J] →ₗ[ℝ] ℝ^[I, J]) (b x0 : ℝ^[I, J]) (cfg : Krylo
   obtain ⟨h1, h2⟩ := gmres_minimizes A b x0 cfg restart r hr hrestart
   refine ⟨h1, fun y hy => ?_⟩
   have h := h2 y hy
-  rwa [norm₂_eq_norm, norm₂_eq_norm] at h
+  rwa [Spec.LinearAlgebra.rnorm_eq_norm_tensor,
+    Spec.LinearAlgebra.rnorm_eq_norm_tensor] at h
 
 end GMRESSpec
 
@@ -739,20 +742,20 @@ def checkProduct : IO Unit := do
   let d1 := maxAbs (Tensor.ofFn fun i : Fin 5 => rp.x.1[i] - rf.x[(⟨i.val, by omega⟩ : Fin 12)])
   let d2 := maxAbs (Tensor.ofFn fun j : Fin 7 => rp.x.2[j] - rf.x[(⟨5 + j.val, by omega⟩ : Fin 12)])
   expect "cg product = flat: x within 1e-12" (d1 ≤ 1e-12 && d2 ≤ 1e-12) s!"{d1}, {d2}"
-  let res := RNorm.rnorm (b - blockProd rp.x)
-  expect "cg product residual within the threshold" (res ≤ 2 * 1e-10 * RNorm.rnorm b)
+  let res := ‖b - blockProd rp.x‖₂
+  expect "cg product residual within the threshold" (res ≤ 2 * 1e-10 * ‖b‖₂)
     s!"{res}"
   expectNear "cg product residualNorm" rp.residualNorm res 1e-15
   -- not borderline: one iteration less leaves the residual far above the threshold
   let rprev := cg (K := Float) blockProd b 0 { rtol := 1e-10, maxIter := rp.iterations - 1 }
   IO.println s!"cg product: residual after {rp.iterations - 1} iterations / threshold \
-    {rprev.residualNorm / (1e-10 * RNorm.rnorm b)}"
+    {rprev.residualNorm / (1e-10 * ‖b‖₂)}"
   expect "cg product not borderline" (rprev.status == .maxIter &&
-    rprev.residualNorm > 1e3 * 1e-10 * RNorm.rnorm b) s!"{rprev.residualNorm}"
+    rprev.residualNorm > 1e3 * 1e-10 * ‖b‖₂) s!"{rprev.residualNorm}"
   -- the in-place and the pure forms
   let rin := cgInPlace (K := Float) (fun x _ => blockProd x) b 0
     { KrylovConfig.ofDim (5 + 7) with rtol := 1e-10 }
-  expect "cg product: in-place = pure" (sameStats rin rp && RNorm.rnorm (rin.x - rp.x) == 0)
+  expect "cg product: in-place = pure" (sameStats rin rp && ‖rin.x - rp.x‖₂ == 0)
 
 /-! #### `Float^[I, J]` -/
 
@@ -799,16 +802,16 @@ def checkMatrix : IO Unit := do
   let d := maxAbs (Tensor.ofFn fun k : Fin 36 =>
     rm.x[((⟨k.val / 6, by omega⟩, ⟨k.val % 6, by omega⟩) : Fin 6 × Fin 6)] - rf.x[k])
   expect "cg Sylvester = flat: x within 1e-12" (d ≤ 1e-12) s!"{d}"
-  let res := RNorm.rnorm (B - sylvester rm.x)
-  expect "cg Sylvester residual within the threshold" (res ≤ 2 * 1e-10 * RNorm.rnorm B) s!"{res}"
+  let res := ‖B - sylvester rm.x‖₂
+  expect "cg Sylvester residual within the threshold" (res ≤ 2 * 1e-10 * ‖B‖₂) s!"{res}"
   let rprev := cg (K := Float) sylvester B 0 { rtol := 1e-10, maxIter := rm.iterations - 1 }
   IO.println s!"cg Sylvester: residual after {rm.iterations - 1} iterations / threshold \
-    {rprev.residualNorm / (1e-10 * RNorm.rnorm B)}"
+    {rprev.residualNorm / (1e-10 * ‖B‖₂)}"
   expect "cg Sylvester not borderline" (rprev.status == .maxIter &&
-    rprev.residualNorm > 5 * 1e-10 * RNorm.rnorm B) s!"{rprev.residualNorm}"
+    rprev.residualNorm > 5 * 1e-10 * ‖B‖₂) s!"{rprev.residualNorm}"
   let rin := cgInPlace (K := Float) (fun X _ => sylvester X) B 0
     { KrylovConfig.ofDim 36 with rtol := 1e-10 }
-  expect "cg Sylvester: in-place = pure" (sameStats rin rm && RNorm.rnorm (rin.x - rm.x) == 0)
+  expect "cg Sylvester: in-place = pure" (sameStats rin rm && ‖rin.x - rm.x‖₂ == 0)
 
 /-! #### `Complex64^[I]` -/
 
@@ -853,14 +856,14 @@ def cDiff (x y : Complex64^[8]) : Float :=
     if m < e then e else m) 0
 
 def checkComplex : IO Unit := do
-  let thr := 1e-12 * RNorm.rnorm cB
+  let thr := 1e-12 * ‖cB‖₂
   let rc := cg (K := Complex64) hermitian cB 0 { KrylovConfig.ofDim 8 with rtol := 1e-12 }
   IO.println s!"cg Complex64 (K := Complex64): status {repr rc.status}, iterations {rc.iterations}, \
     residualNorm {rc.residualNorm}, |x - numpy| {cDev rc.x}"
   expect "cg Complex64 converged" (rc.status == .converged) s!"{repr rc.status}"
   expect "cg Complex64 matvecs = iterations + 2" (rc.matvecs == rc.iterations + 2)
     s!"{rc.matvecs}"
-  let res := RNorm.rnorm (cB - hermitian rc.x)
+  let res := ‖cB - hermitian rc.x‖₂
   expect "cg Complex64 recomputed residual within the threshold" (res ≤ 2 * thr) s!"{res}"
   expectNear "cg Complex64 residualNorm = ‖b - H x‖" rc.residualNorm res 1e-15
   expect "cg Complex64 x = numpy.linalg.solve to 1e-10" (cDev rc.x ≤ 1e-10) s!"{cDev rc.x}"
@@ -877,7 +880,7 @@ def checkComplex : IO Unit := do
   -- the in-place and the pure forms
   let rin := cgInPlace (K := Complex64) (fun x _ => hermitian x) cB 0
     { KrylovConfig.ofDim 8 with rtol := 1e-12 }
-  expect "cg Complex64: in-place = pure" (sameStats rin rc && RNorm.rnorm (rin.x - rc.x) == 0)
+  expect "cg Complex64: in-place = pure" (sameStats rin rc && ‖rin.x - rc.x‖₂ == 0)
   -- a preconditioner (the inverse diagonal, `1 / 3`): the same solution
   let rpre := cg (K := Complex64) hermitian cB 0 { KrylovConfig.ofDim 8 with rtol := 1e-12 }
     (fun r => (⟨1.0 / 3.0, 0⟩ : Complex64) • r)
@@ -1187,10 +1190,10 @@ def checkGMRESAgainstFlat : IO Unit := do
     let rprev := gmres (K := Float) blockNSProd b 0
       { rtol := 1e-10, maxIter := rp.iterations - 1 } (fun r => r) restart
     IO.println s!"gmres product restart {restart}: residual after {rp.iterations - 1} iterations / \
-      threshold {rprev.residualNorm / (1e-10 * RNorm.rnorm b)}"
+      threshold {rprev.residualNorm / (1e-10 * ‖b‖₂)}"
     expect s!"gmres product restart {restart} not borderline" (rprev.status == .maxIter &&
-      rprev.residualNorm > 1.001 * 1e-10 * RNorm.rnorm b &&
-      rp.residualNorm < 0.999 * 1e-10 * RNorm.rnorm b) s!"{rprev.residualNorm}"
+      rprev.residualNorm > 1.001 * 1e-10 * ‖b‖₂ &&
+      rp.residualNorm < 0.999 * 1e-10 * ‖b‖₂) s!"{rprev.residualNorm}"
     let rm := gmres (K := Float) (sylvesterWith aEntNS) B 0
       { KrylovConfig.ofDim 36 with rtol := 1e-10 } (fun r => r) restart
     let rmf := gmres (K := Float) (sylvesterFlatWith aEntNS) Bf 0
@@ -1208,17 +1211,17 @@ def checkGMRESAgainstFlat : IO Unit := do
     let rmprev := gmres (K := Float) (sylvesterWith aEntNS) B 0
       { rtol := 1e-10, maxIter := rm.iterations - 1 } (fun r => r) restart
     IO.println s!"gmres nested restart {restart}: residual after {rm.iterations - 1} iterations / \
-      threshold {rmprev.residualNorm / (1e-10 * RNorm.rnorm B)}"
+      threshold {rmprev.residualNorm / (1e-10 * ‖B‖₂)}"
     expect s!"gmres nested restart {restart} not borderline" (rmprev.status == .maxIter &&
-      rmprev.residualNorm > 1.001 * 1e-10 * RNorm.rnorm B &&
-      rm.residualNorm < 0.999 * 1e-10 * RNorm.rnorm B) s!"{rmprev.residualNorm}"
+      rmprev.residualNorm > 1.001 * 1e-10 * ‖B‖₂ &&
+      rm.residualNorm < 0.999 * 1e-10 * ‖B‖₂) s!"{rmprev.residualNorm}"
 
 /-- `gmres (K := Complex64)` on the Hermitian operator of `checkComplex` (complex rotations):
 without restart and with `restart = 3`, it converges to `numpy.linalg.solve` (`CG_C_X`) within
 `1e-10`, the recomputed residual is within twice the threshold, and the in-place form is the pure
 one bit for bit. -/
 def checkGMRESComplex : IO Unit := do
-  let thr := 1e-12 * RNorm.rnorm cB
+  let thr := 1e-12 * ‖cB‖₂
   for restart in [0, 3] do
     let r := gmres (K := Complex64) hermitian cB 0 { KrylovConfig.ofDim 8 with rtol := 1e-12 }
       (fun r => r) restart
@@ -1228,13 +1231,13 @@ def checkGMRESComplex : IO Unit := do
       s!"{repr r.status}"
     expect s!"gmres Complex64 restart {restart} x = numpy.linalg.solve to 1e-10" (cDev r.x ≤ 1e-10)
       s!"{cDev r.x}"
-    let res := RNorm.rnorm (cB - hermitian r.x)
+    let res := ‖cB - hermitian r.x‖₂
     expect s!"gmres Complex64 restart {restart} residual within the threshold" (res ≤ 2 * thr)
       s!"{res}"
     let rin := gmresInPlace (K := Complex64) (fun x _ => hermitian x) cB 0
       { KrylovConfig.ofDim 8 with rtol := 1e-12 } (fun r _ => r) restart
     expect s!"gmres Complex64 restart {restart}: in-place = pure"
-      (sameStats rin r && RNorm.rnorm (rin.x - r.x) == 0)
+      (sameStats rin r && ‖rin.x - r.x‖₂ == 0)
 
 /-- The solution `numpy.linalg.solve(G, b)` of the non-Hermitian system `nonHerm x = cB`
 (`reference/plan_values.py`, `AR_C_X`). -/
@@ -1265,7 +1268,7 @@ with the threshold `-1` and `fuel` steps), `K := Complex64`. -/
 def gmresCycleC (fuel : ℕ) :
     Impl.LinearAlgebra.GMRES.Storage Float Complex64 (Complex64^[8]) 6 × ℕ × ℕ × Option Status :=
   let s := Impl.LinearAlgebra.GMRES.start (Impl.LinearAlgebra.GMRES.Storage.zero (R := Float) (K := Complex64) (X := Complex64^[8]) 6) cB
-    (RNorm.rnorm cB)
+    ‖cB‖₂
   Impl.LinearAlgebra.GMRES.cycle (fun x _ => nonHerm x) (fun r _ => r) (-1) fuel 0 s
 
 /-- `gmres (K := Complex64)` on the non-Hermitian operator `nonHerm`:
@@ -1282,7 +1285,7 @@ def gmresCycleC (fuel : ℕ) :
   `A e₃ = (0.6 + 0.8 i) e₀`, `b = e₀`: after `4` iterations the status is `converged` and
   `x = (0.6 - 0.8 i) e₃` to `1e-14`. -/
 def checkGMRESNonHermitian : IO Unit := do
-  let thr := 1e-12 * RNorm.rnorm cB
+  let thr := 1e-12 * ‖cB‖₂
   let cfg : KrylovConfig Float := { KrylovConfig.ofDim 8 with rtol := 1e-12 }
   for restart in [0, 3] do
     let r := gmres (K := Complex64) nonHerm cB 0 cfg (fun r => r) restart
@@ -1292,12 +1295,12 @@ def checkGMRESNonHermitian : IO Unit := do
       s!"{repr r.status}"
     expect s!"gmres Complex64 non-Hermitian restart {restart}: x = numpy.linalg.solve to 1e-10"
       (gDev r.x ≤ 1e-10) s!"{gDev r.x}"
-    let res := RNorm.rnorm (cB - nonHerm r.x)
+    let res := ‖cB - nonHerm r.x‖₂
     expect s!"gmres Complex64 non-Hermitian restart {restart}: residual within the threshold"
       (res ≤ 2 * thr) s!"{res}"
     let rin := gmresInPlace (K := Complex64) (fun x _ => nonHerm x) cB 0 cfg (fun r _ => r) restart
     expect s!"gmres Complex64 non-Hermitian restart {restart}: in-place = pure"
-      (sameStats rin r && RNorm.rnorm (rin.x - r.x) == 0)
+      (sameStats rin r && ‖rin.x - r.x‖₂ == 0)
   -- the diagonal right preconditioner
   let rp := gmres (K := Complex64) nonHerm cB 0 cfg diagPre 0
   IO.println s!"gmres Complex64 non-Hermitian preconditioned: status {repr rp.status}, iterations \
@@ -1307,10 +1310,10 @@ def checkGMRESNonHermitian : IO Unit := do
   expect "gmres Complex64 non-Hermitian preconditioned: x = numpy.linalg.solve to 1e-10"
     (gDev rp.x ≤ 1e-10) s!"{gDev rp.x}"
   expect "gmres Complex64 non-Hermitian preconditioned: residual within the threshold"
-    (RNorm.rnorm (cB - nonHerm rp.x) ≤ 2 * thr) s!"{RNorm.rnorm (cB - nonHerm rp.x)}"
+    (‖cB - nonHerm rp.x‖₂ ≤ 2 * thr) s!"{‖cB - nonHerm rp.x‖₂}"
   let r0 := gmres (K := Complex64) nonHerm cB 0 cfg (fun r => r) 0
   expect "gmres Complex64 non-Hermitian: the preconditioner changes the iteration"
-    (rp.iterations ≠ r0.iterations || RNorm.rnorm (rp.x - r0.x) ≠ 0)
+    (rp.iterations ≠ r0.iterations || ‖rp.x - r0.x‖₂ ≠ 0)
   -- the real form `K := Float`
   let rr := gmres (K := Float) nonHerm cB 0 { KrylovConfig.ofDim 16 with rtol := 1e-12 }
     (fun r => r) 0
@@ -1334,7 +1337,7 @@ def checkGMRESNonHermitian : IO Unit := do
     let (sk, stepsk, colsk, _) := gmresCycleC k
     let y := Impl.LinearAlgebra.GMRES.backSolve (min colsk 6) (Nat.min_le_right _ _) sk.h sk.g
     let xk : Complex64^[8] := Impl.LinearAlgebra.GMRES.combine (min colsk 6) (Nat.min_le_right _ _) sk.basis y
-    let res := RNorm.rnorm (cB - nonHerm xk)
+    let res := ‖cB - nonHerm xk‖₂
     let gk : Float := RCOps.cabs (sk.g[(⟨k, by omega⟩ : Fin 7)])
     IO.println s!"gmres cycle Complex64 step {k}: |g[{k}]| {gk}, ‖b - A x_{k}‖ {res}"
     expect s!"gmres cycle Complex64 step {k}: |g[{k}]| = ‖b - A xₖ‖ to 1e-12"
@@ -1387,11 +1390,11 @@ def checkGivensKComplex (name : String) (a b : Complex64) : IO Unit := do
   let m := max aa bb
   let x := aa / m
   let y := bb / m
-  let r := m * Float.sqrt (x * x + y * y)
+  let r := m * Float.sqrt (x ^ 2 + y ^ 2)
   let sa : Float := RCOps.cabs s
   expect s!"givensK {name}: finite" (c.isFinite && s.re.isFinite && s.im.isFinite)
     s!"{c}, {s.re} + {s.im} i"
-  let unit := (c * c + sa * sa - 1).abs
+  let unit := (c ^ 2 + sa ^ 2 - 1).abs
   expect s!"givensK {name}: c² + |s|² = 1 to 1e-15" (unit ≤ 1e-15) s!"{unit}"
   let cc : Complex64 := ⟨c, 0⟩
   let zero : Complex64 := star s * a * ⟨-1, 0⟩ + cc * b

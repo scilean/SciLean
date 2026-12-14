@@ -79,7 +79,7 @@ theorem newtonSystemLoop_seq {I : Type} {nI : ℕ} [IndexType I nI]
       | some lu =>
         dsimp only
         obtain ⟨hx', hfx', hjx'⟩ := newtonSystemDamp_zero fjac (newtonSystemSeq fjac x0 k)
-          (RNorm.rnorm (fjac (newtonSystemSeq fjac x0 k)).1)
+          ‖(fjac (newtonSystemSeq fjac x0 k)).1‖₂
           (Impl.LinearAlgebra.LU.solve lu (-(fjac (newtonSystemSeq fjac x0 k)).1)) 0
         have hseq : newtonSystemSeq fjac x0 (k + 1) = newtonSystemSeq fjac x0 k +
             Impl.LinearAlgebra.LU.solve lu (-(fjac (newtonSystemSeq fjac x0 k)).1) := by

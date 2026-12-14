@@ -12,7 +12,7 @@ public import Mathlib.Data.Matrix.Basic
 Mathlib only: no NumLean, no `Impl`. The functions of `Impl.LinearAlgebra.Arnoldi` (`mgs`, `step`,
 `loop`, `arnoldi`) mirrored on an abstract real inner product space `E` with an operator
 `A : E → E`, one definition per Impl function and formula by formula (`inner ℝ`, `-`, `•`, `‖·‖`
-and `1 / β` exactly where the Impl has `Tensor.dot`, `-`, `•`, `rnorm` and `1 / β`; the exact
+and `1 / β` exactly where the Impl has `Tensor.dot`, `-`, `•`, `‖·‖₂` and `1 / β`; the exact
 tests `req β 0` are `β = 0`), so that the Spec shows function by function that the Impl at `ℝ` is
 this copy.
 

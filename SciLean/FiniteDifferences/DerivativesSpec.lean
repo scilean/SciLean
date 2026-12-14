@@ -174,7 +174,7 @@ theorem hessian_symm [DecidableEq I] (f : ℝ^[I] → ℝ) (x : ℝ^[I]) (step :
 
 These statements hold for lawful vector spaces `X` and `Y`, in the sense of the level `Lawful` of
 `SciLean/Basic.lean`: `ℝ^[I]`, products and `ℝ^[I, J]` are instances. The norm in the step and the
-zero test is `rnorm`, whose laws are hypotheses: `hz` says the norm of `0` is `0`, and `hdef` says
+zero test is `‖·‖₂`, whose laws are hypotheses: `hz` says the norm of `0` is `0`, and `hdef` says
 that only `0` has norm at most `0`. -/
 
 section Jvp
@@ -185,7 +185,7 @@ variable {Y : Type} [AddCommGroup Y] [Module ℝ Y] [Axpy ℝ Y] [LawfulAxpy ℝ
 /-- For a nonzero direction and an explicit step, `SciLean.FinDiff.Derivatives.jvp` is the stencil
 sum along the line through `x` in the direction `v`. A zero offset reads the given `fx`, or else
 `f x`. -/
-theorem jvp_eq_sum {k : ℕ} (f : X → Y) (x v : X) (hv : 0 < RNorm.rnorm v) (s : Stencil ℝ k)
+theorem jvp_eq_sum {k : ℕ} (f : X → Y) (x v : X) (hv : 0 < ‖v‖₂) (s : Stencil ℝ k)
     (h : ℝ) (fx : Option Y) :
     jvp f x v s (some h) fx = (h ^ s.derivative)⁻¹ • ∑ l : Fin k, s.weights.get l •
       (if s.offsets[l] = 0 then fx.getD (f x) else
@@ -195,14 +195,14 @@ theorem jvp_eq_sum {k : ℕ} (f : X → Y) (x v : X) (hv : 0 < RNorm.rnorm v) (s
 /-- For a nonzero direction and an explicit step, each linear functional of
 `SciLean.FinDiff.Derivatives.jvp`, such as a component of `ℝ^[J]`, is the stencil applied to that
 functional of the function along the line. -/
-theorem jvp_eq_applyAt {k : ℕ} (f : X → Y) (x v : X) (hv : 0 < RNorm.rnorm v)
+theorem jvp_eq_applyAt {k : ℕ} (f : X → Y) (x v : X) (hv : 0 < ‖v‖₂)
     (s : Stencil ℝ k) (h : ℝ) (φ : Y →ₗ[ℝ] ℝ) :
     φ (jvp f x v s (some h)) = s.applyAt (fun t => φ (f (x + t • v))) 0 h :=
   Spec.FinDiff.Derivatives.jvp_eq_applyAt f x v hv s h φ
 
 /-- With `SciLean.FinDiff.Stencil.forward1` and a nonzero step, the product is the difference
 quotient of the function along `v`. -/
-theorem jvp_forward1 (hdef : ∀ v : X, RNorm.rnorm v ≤ 0 → v = 0) (f : X → Y) (x v : X) (h : ℝ)
+theorem jvp_forward1 (hdef : ∀ v : X, ‖v‖₂ ≤ 0 → v = 0) (f : X → Y) (x v : X) (h : ℝ)
     (hh : h ≠ 0) :
     jvp f x v Stencil.forward1 (some h) = h⁻¹ • (f (x + h • v) - f x) :=
   Spec.FinDiff.Derivatives.jvp_forward1 hdef f x v h hh
@@ -213,7 +213,7 @@ theorem jvp_fx {k : ℕ} (f : X → Y) (x v : X) (s : Stencil ℝ k) (step : Opt
   Spec.FinDiff.Derivatives.jvp_fx f x v s step
 
 /-- A zero direction gives `0`, for every stencil, step and `fx`. -/
-theorem jvp_zero (hz : RNorm.rnorm (0 : X) = 0) {k : ℕ} (f : X → Y) (x : X) (s : Stencil ℝ k)
+theorem jvp_zero (hz : ‖(0 : X)‖₂ = 0) {k : ℕ} (f : X → Y) (x : X) (s : Stencil ℝ k)
     (step : Option ℝ) (fx : Option Y) : jvp f x 0 s step fx = 0 :=
   Spec.FinDiff.Derivatives.jvp_zero hz f x s step fx
 
@@ -245,7 +245,7 @@ open Filter Topology in
 explicit step tends to the true directional derivative as the step goes to `0`. -/
 -- Proof: `jvp_forward1` and the slope characterization of `HasDerivAt` for the line
 -- `t ↦ f (x + t v)`.
-theorem jvp_forward1_tendsto (hdef : ∀ v : X, RNorm.rnorm v ≤ 0 → v = 0) (f : X → Y)
+theorem jvp_forward1_tendsto (hdef : ∀ v : X, ‖v‖₂ ≤ 0 → v = 0) (f : X → Y)
     (x v : X) (hf : DifferentiableAt ℝ f x) :
     Tendsto (fun h : ℝ => jvp f x v Stencil.forward1 (some h)) (𝓝[≠] 0)
       (𝓝 (fderiv ℝ f x v)) :=

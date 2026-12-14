@@ -50,12 +50,12 @@ def acousticWall (n : ℕ) (u : Fin n → Float) (i : Int) : Float :=
 /-- The velocity rate `ν (Δₕ u)ᵢ - (G p)ᵢ` at the face `i`, from the values `u` and `p`. -/
 def acousticFaceRate (n : ℕ) (ν h : Float) (u : Fin n → Float) (p : Fin (n + 1) → Float)
     (i : Fin n) : Float :=
-  ν * (acousticWall n u ((i : ℕ) - 1) - 2 * u i + acousticWall n u ((i : ℕ) + 1)) / (h * h)
+  ν * (acousticWall n u ((i : ℕ) - 1) - 2 * u i + acousticWall n u ((i : ℕ) + 1)) / h ^ 2
     - (p ⟨i + 1, by omega⟩ - p ⟨i, by omega⟩) / h
 
 /-- The pressure rate `-c² (D u)ⱼ` at the cell `j`, from the velocity `u`. -/
 def acousticCellRate (n : ℕ) (c h : Float) (u : Fin n → Float) (j : Fin (n + 1)) : Float :=
-  -(c * c) * (acousticWall n u (j : ℕ) - acousticWall n u ((j : ℕ) - 1)) / h
+  -c ^ 2 * (acousticWall n u (j : ℕ) - acousticWall n u ((j : ℕ) - 1)) / h
 
 /-- The operator `L (u, p) = (ν Δₕ u - G p, -c² D u)` of the linear acoustics with viscosity `ν`
 and sound speed `c`, on the product state `(u, p)` of `n` velocities and `n + 1` pressures. -/
@@ -77,7 +77,7 @@ modes. -/
 def acousticPulse (n : ℕ) : Float^[n] × Float^[n + 1] :=
   (0, Tensor.ofFn fun j : Fin (n + 1) =>
     let s := ((j.val.toFloat + 0.5) * acousticSpacing n - 0.3) / 0.1
-    Float.exp (-(s * s)))
+    Float.exp (-s ^ 2))
 
 /-! ## Explicit ODE solver on the product state -/
 
@@ -118,7 +118,7 @@ positive semidefinite operator. The plane waves `e^{i kₘ j}`, `kₘ = 2 π m /
 eigenvectors with the energies `Eₘ = 2 - 2 cos kₘ`, so for `ψ(0) = ∑ₘ cₘ e^{i kₘ j}`
 (`m = 1, 3`, `c = (1, 1/2)`) the solution is `ψ(t) = ∑ₘ cₘ e^{i (kₘ j - Eₘ t)}` and `‖ψ(t)‖` is
 constant. A tensor of complex numbers has no flat real storage, so the ODE solver has no default
-error norm and the example passes `ErrorNorm.normwise` (the L2 `rnorm` of the state) explicitly. -/
+error norm and the example passes `ErrorNorm.normwise` (the L2 norm `‖·‖₂` of the state) explicitly. -/
 
 /-- The lattice Laplacian `(H ψ)ⱼ = 2 ψⱼ - ψⱼ₋₁ - ψⱼ₊₁` with periodic neighbours, applied to the
 real and the imaginary parts. -/

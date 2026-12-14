@@ -89,7 +89,7 @@ bracket with the smaller value, and `evals = iterations + 2`. Its `status`
 
 Things to watch for:
 * **A root at `0`:** the default tolerance is relative, so unless the run lands exactly on zero it
-  ends with `.maxIter`, as with `x * x * x` on $[-1, 2]$. Set `cfg.xtol`.
+  ends with `.maxIter`, as with `x ^ 3` on $[-1, 2]$. Set `cfg.xtol`.
 * **A sign change is not always a root:** at a pole such as `1 / (x - 1)` the run reports
   `.converged` at the pole, and `fx` is huge.
 * **Not every `NaN` is seen:** the run only sees the points it evaluates, so a function can be `NaN`
@@ -100,7 +100,7 @@ Things to watch for:
 Roots.brent (fun x : Float => Float.cos x - x) 0 1
 
 -- An absolute tolerance, for a root at 0.
-Roots.brent (fun x : Float => x * x * x) (-1) 2 { xtol := 1e-10 }
+Roots.brent (fun x : Float => x ^ 3) (-1) 2 { xtol := 1e-10 }
 ```
 -/
 def brent (f : R → R) (a b : R) (cfg : Config R := {}) : Result R :=
@@ -176,7 +176,7 @@ Returns a `SciLean.Roots.Result` with `evals = iterations + 1`, counting calls o
   meaningless (`|f' x| * (1 + |x|)` at most `machinePrec * |f x|`), or the value or the derivative
   is `NaN`. `x` is that point.
 
-With the default tolerances, a root at `0` can end with `.maxIter`. A multiple root such as `x * x`
+With the default tolerances, a root at `0` can end with `.maxIter`. A multiple root such as `x ^ 2`
 converges only linearly, so it never passes the relative step test there. Set `cfg.xtol` or
 `cfg.ftol`.
 
@@ -225,7 +225,7 @@ A `NaN` residual is not detected: with a finite Jacobian the run ends with `.max
 -- Takes 5 steps, to x = (1, 2).
 Roots.newtonSystem
   (fun x : Float^[2] =>
-    (⊞[x[0] * x[0] - x[1] + 1, x[0] + x[1] - 3],
+    (⊞[x[0] ^ 2 - x[1] + 1, x[0] + x[1] - 3],
      ⊞[[2 * x[0], -1], [1, 1]]))
   ⊞[2.0, 2.0]
 ```

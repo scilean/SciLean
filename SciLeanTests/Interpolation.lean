@@ -108,7 +108,7 @@ def splQ : List Float := [-0.5, 0.1, 0.45, 0.85, 1.3, 1.9, 2.5, 3.2, 4.0]
 def splI : List (Float × Float) := [(0.2, 1.4), (-0.5, 2.0), (0.0, 3.5), (1.0, 4.0)]
 
 /-- The test function `sin x + x² / 10` and its derivative. -/
-def splF (x : Float) : Float := Float.sin x + x * x / 10
+def splF (x : Float) : Float := Float.sin x + x ^ 2 / 10
 def splD (x : Float) : Float := Float.cos x + x / 5
 
 /-- The SciPy reference table: boundary condition, `n`, values, derivatives and integrals. --
@@ -298,9 +298,9 @@ def sinSplineError (m : ℕ) (clamped : Bool) : Float :=
     max e (p.eval x - Float.sin x).abs) 0
 
 /-- The cubic `x³ − 2x + 1` and its derivative and antiderivative. -/
-def cubF (x : Float) : Float := x * x * x - 2 * x + 1
-def cubD (x : Float) : Float := 3 * x * x - 2
-def cubA (x : Float) : Float := x * x * x * x / 4 - x * x + x
+def cubF (x : Float) : Float := x ^ 3 - 2 * x + 1
+def cubD (x : Float) : Float := 3 * x ^ 2 - 2
+def cubA (x : Float) : Float := x ^ 4 / 4 - x ^ 2 + x
 
 /-- Checks that a spline through five nodes of the cubic reproduces it, with derivative and
 integral (relative tolerance `1e-13`). -/
@@ -360,7 +360,7 @@ def sinBaryErrors (m : ℕ) : Float × Float :=
     (max e (p.eval x - Float.sin x).abs, max d (p.deriv x - Float.cos x).abs)) (0, 0)
 
 /-- The Runge function. -/
-def runge (x : Float) : Float := 1 / (1 + 25 * x * x)
+def runge (x : Float) : Float := 1 / (1 + 25 * x ^ 2)
 
 /-- Chebyshev (`cheb`) or uniform nodes on `[-1, 1]`, and the Runge interpolant at them. -/
 def rungeInterp (m : ℕ) (cheb : Bool) : Interp.Interp1D Float Float m :=
@@ -379,7 +379,7 @@ def rungeError (m : ℕ) (cheb : Bool) : Float :=
 /-- The polynomial `xⁿ⁻¹ − x + 2` (degree `n - 1`), its derivative and antiderivative. -/
 def polyF (n : ℕ) (x : Float) : Float := x ^ (n - 1).toFloat - x + 2
 def polyD (n : ℕ) (x : Float) : Float := (n - 1).toFloat * x ^ (n - 2).toFloat - 1
-def polyA (n : ℕ) (x : Float) : Float := x ^ n.toFloat / n.toFloat - x * x / 2 + 2 * x
+def polyA (n : ℕ) (x : Float) : Float := x ^ n.toFloat / n.toFloat - x ^ 2 / 2 + 2 * x
 
 /-- A polynomial of degree `n - 1` is reproduced by the Lagrange interpolant on `n` nodes of
 `splX`, with exact derivative and integral (`⌈n/2⌉`-point Gauss–Legendre). -/
@@ -572,7 +572,7 @@ def SciLeanTests.Interp.runChebyshev : IO Unit := do
 
 /-- The grid data of the 2D tests. -/
 def SciLeanTests.Interp.g2 (x y : Float) : Float^[3] :=
-  ⊞[Float.sin x + x * y * y / 3, Float.cos x * y, x * y]
+  ⊞[Float.sin x + x * y ^ 2 / 3, Float.cos x * y, x * y]
 
 /-- Checks `Interp2D.eval` with `method` on the grid `xs × ys` against the SciPy references. -/
 def SciLeanTests.Interp.check2D {n m : ℕ} (name : String) (method : Interp.Method (Float^[3]))

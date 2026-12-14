@@ -114,7 +114,7 @@ def exact (t : Float) : PS :=
 def energy (x : PS) : Float :=
   let f := flatten x
   0.5 * (List.finRange 63).foldl (fun s i =>
-    s + (if i.val < 31 then 1 else 1 / (cs * cs)) * (f[i] * f[i])) 0
+    s + (if i.val < 31 then 1 else 1 / cs ^ 2) * f[i] ^ 2) 0
 
 /-- Bitwise (`==`) equality of two flat states. -/
 def same (a b : FS) : Bool := (List.finRange 63).all fun i => a[i] == b[i]
@@ -138,7 +138,7 @@ def testAcoustic : IO Unit := do
   let steps := r.steps
   let δ := globalBound steps
   let e0 := energy (acousticInit 31)
-  let tolE := Float.sqrt (2 * e0) * δ + δ * δ / 2
+  let tolE := Float.sqrt (2 * e0) * δ + δ ^ 2 / 2
   let err := (List.range r.ts.size).foldl (fun m i => max m (distP r.xs[i]! (exact r.ts[i]!))) 0
   let drift := (List.range r.ts.size).foldl (fun m i => max m (energy r.xs[i]! - e0).abs) 0
   IO.println s!"acoustic ν=0: steps {steps}, evals {r.evals}, max |x - exact| {sci err} \
@@ -147,7 +147,7 @@ def testAcoustic : IO Unit := do
   expect "acoustic ν=0 vs exact mode" (err ≤ δ) s!"{err}"
   expect "acoustic ν=0 energy conserved" (drift ≤ tolE) s!"{drift}"
   -- the energy of the exact mode is `(n + 1) / (4 c²)`
-  expectNear "acoustic E₀ = (n+1)/(4c²)" e0 (32 / (4 * cs * cs)) 1e-12
+  expectNear "acoustic E₀ = (n+1)/(4c²)" e0 (32 / (4 * cs ^ 2)) 1e-12
   -- (ii) the flat twin: the same steps, evals and states, bit for bit
   let rf := ODE.solve (fun _ u => flatOp 0 cs u) 0 1 flatInit .dopri5 cfg
   expect "acoustic ν=0 = flat: steps, evals, status"
@@ -160,7 +160,7 @@ def testAcoustic : IO Unit := do
   let ν := 0.02
   let rv := acoustic 31 ν cs 1
   let δv := globalBound rv.steps
-  let tolv := Float.sqrt (2 * e0) * δv + δv * δv / 2
+  let tolv := Float.sqrt (2 * e0) * δv + δv ^ 2 / 2
   let es := rv.xs.map energy
   let rise := (List.range (es.size - 1)).foldl (fun m i => max m (es[i + 1]! - es[i]!)) (-1)
   let eEnd := es.back!
@@ -188,12 +188,12 @@ def testStep : IO Unit := do
   let b := acousticPulse 31
   let r := acousticStep 31 ν cs τ
   let rm := b - (r.x - τ • acousticOp 31 ν cs r.x)
-  let res := RNorm.rnorm rm
+  let res := ‖rm‖₂
   IO.println s!"acousticStep: status {repr r.status}, iterations {r.iterations}, matvecs \
     {r.matvecs}, residual {sci res} (reported {sci r.residualNorm}, threshold \
-    {sci (rtol * RNorm.rnorm b)})"
+    {sci (rtol * ‖b‖₂)})"
   expect "acousticStep converged" (r.status == .converged) s!"{repr r.status}"
-  expect "acousticStep residual ≤ rtol ‖b‖" (res ≤ rtol * RNorm.rnorm b) s!"{res}"
+  expect "acousticStep residual ≤ rtol ‖b‖" (res ≤ rtol * ‖b‖₂) s!"{res}"
   -- far below the iteration limit
   expect "acousticStep iterations" (r.iterations ≤ 60) s!"{r.iterations}"
   -- the dense matrix of `I - τ L` at the flat twin, assembled from the images of the unit vectors
@@ -225,8 +225,8 @@ def testStep : IO Unit := do
 `j`. -/
 def cnWave (τ : Float) (m : Nat) (j : Nat) : Float × Float :=
   let y := τ * ODEGeneral.eWave m / 2
-  let fr := (1 - y * y) / (1 + y * y)
-  let fi := -(2 * y) / (1 + y * y)
+  let fr := (1 - y ^ 2) / (1 + y ^ 2)
+  let fi := -(2 * y) / (1 + y ^ 2)
   let θ := ODEGeneral.kWave m * j.toFloat
   (fr * Float.cos θ - fi * Float.sin θ, fr * Float.sin θ + fi * Float.cos θ)
 

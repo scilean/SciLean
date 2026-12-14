@@ -46,7 +46,7 @@ an integrand that is singular there gives an infinite or NaN result.
 
 ```lean
 -- Simpson's rule is exact for a cubic: the integral of x³ on [0, 1].
-(Quad.Rule.simpson (R := Float)).apply (fun x => x * x * x) 0 1
+(Quad.Rule.simpson (R := Float)).apply (fun x => x ^ 3) 0 1
 -- 0.25
 ```
 -/
@@ -142,7 +142,7 @@ may come out around `6e-17` at `Float`.
 ```lean
 -- Five points are exact up to degree 5: the integral of x⁴ on [0, 1].
 (Quad.Rule.clenshawCurtis (R := Float) 5).apply
-  (fun x => x * x * x * x) 0 1
+  (fun x => x ^ 4) 0 1
 -- About 0.2.
 ```
 -/
@@ -166,7 +166,7 @@ variable {Y : Type} [AddGroupOps Y] [SMul R Y] [RNorm Y R]
 /-- Integrates a function over $[a, b]$ to a tolerance, by adaptive Gauss–Kronrod: it keeps
 bisecting the subinterval with the largest error estimate until the total estimate is small enough.
 
-* `f`: the integrand. Its values can be scalars, tensors or products; their size is `rnorm`, which
+* `f`: the integrand. Its values can be scalars, tensors or products; their size is `‖·‖₂`, which
   is the Euclidean norm for tensors and products.
 * `a`, `b`: the ends of the interval, both finite. With `b < a` the value is negated. With `a = b`
   the value is `0`, with `0` subintervals and no calls of `f`. An infinite end gives NaN; use
@@ -174,7 +174,7 @@ bisecting the subinterval with the largest error estimate until the total estima
 * `cfg`: the tolerances, the subinterval limit and the size of the rule; see `SciLean.Quad.Config`.
 
 Returns a `SciLean.Quad.Result` whose `status` (`SciLean.Quad.Status`) is one of:
-* `.converged`: `errorEstimate ≤ cfg.atol + cfg.rtol * rnorm value`.
+* `.converged`: `errorEstimate ≤ cfg.atol + cfg.rtol * ‖value‖₂`.
 * `.maxSubintervals`: `cfg.maxSubintervals` was reached without passing that test. `value` is still
   the best estimate. A NaN estimate or a negative tolerance can never pass the test, so these also
   end here.
@@ -204,7 +204,7 @@ Quad.integrate Float.cos 0 (2 * 3.141592653589793)
   { atol := 1e-10 }
 
 -- A vector-valued integrand. The value is about (0.5, 0.333333).
-Quad.integrate (fun x : Float => (⊞[x, x * x] : Float^[2])) 0 1
+Quad.integrate (fun x : Float => (⊞[x, x ^ 2] : Float^[2])) 0 1
 ```
 -/
 def integrate (f : R → Y) (a b : R) (cfg : Config R := {}) : Result R Y :=
@@ -238,7 +238,7 @@ unbounded domain, also watch for:
 
 ```lean
 -- The Gaussian integral over the whole line, about 1.772454.
-Quad.integrateOn (fun x => Float.exp (-x * x)) .univ
+Quad.integrateOn (fun x => Float.exp (-x ^ 2)) .univ
 
 -- The integral of exp(-x) over [0, ∞), about 1.0.
 Quad.integrateOn (fun x => Float.exp (-x)) (.Ici 0)

@@ -104,22 +104,22 @@ example : LawfulRNormInner ℝ (ℝ^[I] × (ℝ^[I] × ℝ^[J])) := inferInstanc
 example : LawfulRNorm (ℂ^[I]) := inferInstance
 
 theorem lawful_sub_le {X : Type} [NormedAddCommGroup X] [NormedSpace ℝ X] [RNorm X ℝ]
-    [LawfulRNorm X] (u v : X) : RNorm.rnorm (u - v) ≤ RNorm.rnorm u + RNorm.rnorm v := by
+    [LawfulRNorm X] (u v : X) : ‖u - v‖₂ ≤ ‖u‖₂ + ‖v‖₂ := by
   have h := LawfulRNorm.rnorm_add_le u ((-1 : ℝ) • v)
   rwa [LawfulRNorm.rnorm_smul, neg_one_smul, ← sub_eq_add_neg, abs_neg, abs_one, one_mul] at h
 
-theorem lawful_norm₂ {X : Type} [NormedAddCommGroup X] [NormedSpace ℝ X] [Inner ℝ X]
+theorem lawful_rnormSq {X : Type} [NormedAddCommGroup X] [NormedSpace ℝ X] [Inner ℝ X]
     [AdjointSpace ℝ X] [RNorm X ℝ] [LawfulRNormInner ℝ X] (v : X) :
-    RNorm.rnorm v ^ 2 = inner ℝ v v := by
-  rw [LawfulRNormInner.rnorm_eq_norm₂ (𝕜 := ℝ), norm₂_sq_eq_re_inner (𝕜 := ℝ)]; rfl
+    ‖v‖₂² = inner ℝ v v := by
+  rw [LawfulRNormInner.rnormSq_eq_re_inner (𝕜 := ℝ)]; rfl
 
-example (u v : ℝ^[I]) : RNorm.rnorm (u - v) ≤ RNorm.rnorm u + RNorm.rnorm v := lawful_sub_le u v
-example (u v : ℝ^[I, J]) : RNorm.rnorm (u - v) ≤ RNorm.rnorm u + RNorm.rnorm v := lawful_sub_le u v
-example (u v : ℝ^[I] × ℝ^[J]) : RNorm.rnorm (u - v) ≤ RNorm.rnorm u + RNorm.rnorm v :=
+example (u v : ℝ^[I]) : ‖u - v‖₂ ≤ ‖u‖₂ + ‖v‖₂ := lawful_sub_le u v
+example (u v : ℝ^[I, J]) : ‖u - v‖₂ ≤ ‖u‖₂ + ‖v‖₂ := lawful_sub_le u v
+example (u v : ℝ^[I] × ℝ^[J]) : ‖u - v‖₂ ≤ ‖u‖₂ + ‖v‖₂ :=
   lawful_sub_le u v
-example (u v : ℂ^[I]) : RNorm.rnorm (u - v) ≤ RNorm.rnorm u + RNorm.rnorm v := lawful_sub_le u v
-example (v : ℝ^[I]) : RNorm.rnorm v ^ 2 = inner ℝ v v := lawful_norm₂ v
-example (v : ℝ^[I] × ℝ^[J]) : RNorm.rnorm v ^ 2 = inner ℝ v v := lawful_norm₂ v
+example (u v : ℂ^[I]) : ‖u - v‖₂ ≤ ‖u‖₂ + ‖v‖₂ := lawful_sub_le u v
+example (v : ℝ^[I]) : ‖v‖₂² = inner ℝ v v := lawful_rnormSq v
+example (v : ℝ^[I] × ℝ^[J]) : ‖v‖₂² = inner ℝ v v := lawful_rnormSq v
 
 /-! ### Flat representations
 

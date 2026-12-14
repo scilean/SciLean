@@ -116,7 +116,7 @@ of the $m$-th derivative.
 
 ```lean
 let d := FinDiff.Stencil.central2.applyAt
-  (fun x : Float => x * x * x) 1 0.1
+  (fun x : Float => x ^ 3) 1 0.1
 -- d is 3.01; the exact derivative is 3.
 ```
 -/

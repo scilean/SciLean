@@ -36,6 +36,12 @@ theorem inner_eq_sum (u v : ℝ^[n]) : Inner.inner ℝ u v = ∑ i : Fin n, u[i]
   rw [Tensor.Lemmas.inner_eq_sum_star]
   simp
 
+/-- The squared norm is the sum of the squared entries.
+Proof: routine (`LawfulRNormInner.rnormSq_eq_re_inner`, `inner_eq_sum`). -/
+theorem rnormSq_eq_sum (u : ℝ^[n]) : ‖u‖₂² = ∑ i : Fin n, u[i] ^ 2 := by
+  rw [LawfulRNormInner.rnormSq_eq_re_inner (𝕜 := ℝ), inner_eq_sum]
+  simp [sq]
+
 theorem smul_getElem (a : ℝ) (u : ℝ^[n]) (i : Fin n) : (a • u)[i] = a * u[i] := by
   rw [Tensor.Lemmas.getElem_smul]
   rfl
@@ -181,25 +187,20 @@ theorem solve_pos (lower diag upper u y : ℝ^[n]) (hn : 0 < n) (hl : ∀ i : Fi
 theorem normalize_good (h : ℝ) (hh : 0 < h) (hn : 0 < n) (y : ℝ^[n]) (hy : ∀ i : Fin n, 0 < y[i]) :
     Good h (Impl.Examples.Schrodinger.normalize h y) := by
   have : Nonempty (Fin n) := ⟨⟨0, hn⟩⟩
-  have hS : 0 < h * ∑ i : Fin n, y[i] * y[i] :=
-    mul_pos hh (Finset.sum_pos (fun i _ => mul_pos (hy i) (hy i)) Finset.univ_nonempty)
-  have hs : 0 < √(h * ∑ i : Fin n, y[i] * y[i]) := Real.sqrt_pos.2 hS
-  have hent : ∀ i : Fin n, (Impl.Examples.Schrodinger.normalize h y)[i] = (1 / √(h * ∑ i : Fin n, y[i] * y[i])) * y[i] :=
+  have hsum : 0 < ∑ i : Fin n, y[i] ^ 2 :=
+    Finset.sum_pos (fun i _ => pow_pos (hy i) 2) Finset.univ_nonempty
+  have hS : 0 < h * ∑ i : Fin n, y[i] ^ 2 := mul_pos hh hsum
+  have hs : 0 < √(h * ∑ i : Fin n, y[i] ^ 2) := Real.sqrt_pos.2 hS
+  have hent : ∀ i : Fin n, (Impl.Examples.Schrodinger.normalize h y)[i] = 
+      (1 / √(h * ∑ i : Fin n, y[i] ^ 2)) * y[i] :=
     fun i => by
       unfold Impl.Examples.Schrodinger.normalize
-      rw [smul_getElem, inner_eq_sum]
+      rw [smul_getElem, rnormSq_eq_sum]
       rfl
   refine ⟨fun i => by rw [hent]; exact mul_pos (by positivity) (hy i), ?_⟩
   simp only [hent, mul_pow, ← Finset.mul_sum, one_div, inv_pow]
-  have hsq : (√(h * ∑ i : Fin n, y[i] * y[i])) ^ 2 = h * ∑ i : Fin n, y[i] * y[i] :=
-    Real.sq_sqrt hS.le
-  have e : ∑ i : Fin n, y[i] * y[i] = ∑ i : Fin n, y[i] ^ 2 := by simp [sq]
-  rw [e] at hsq
-  simp only [e]
-  rw [hsq]
-  have hsum0 : ∑ i : Fin n, y[i] ^ 2 ≠ 0 := by
-    rw [← e]
-    exact (Finset.sum_pos (fun i _ => mul_pos (hy i) (hy i)) Finset.univ_nonempty).ne'
+  rw [Real.sq_sqrt hS.le]
+  have hsum0 : ∑ i : Fin n, y[i] ^ 2 ≠ 0 := hsum.ne'
   field_simp
 
 /-- The loop keeps good states, given the sign conditions on the bands. -/

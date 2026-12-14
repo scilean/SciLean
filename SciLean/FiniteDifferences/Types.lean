@@ -246,7 +246,7 @@ inductive Limiter where
   deriving Repr, DecidableEq, Inhabited
 
 /-- The conservation law $u_t + f(u)_x = 0$: the flux and its derivative. For linear advection with
-speed `c`, `⟨fun u => c * u, fun _ => c⟩`. For Burgers, `⟨fun u => u * u / 2, fun u => u⟩`. -/
+speed `c`, `⟨fun u => c * u, fun _ => c⟩`. For Burgers, `⟨fun u => u ^ 2 / 2, fun u => u⟩`. -/
 structure ConservationLaw (R : Type) {Rs : Type} [RealModelOps R Rs] where
   /-- The physical flux $f(u)$. -/
   flux : R → R

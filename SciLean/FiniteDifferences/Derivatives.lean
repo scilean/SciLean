@@ -23,7 +23,7 @@ The difference formula is a `SciLean.FinDiff.Stencil`, and the default depends o
 ```lean
 -- The gradient of x₀² + 3 x₀ x₁ at (1, 2), by central differences.
 let g := FinDiff.Derivatives.gradient
-  (fun x : Float^[2] => x[0] * x[0] + 3 * x[0] * x[1]) ⊞[1.0, 2.0]
+  (fun x : Float^[2] => x[0] ^ 2 + 3 * x[0] * x[1]) ⊞[1.0, 2.0]
 -- g is close to (8, 3).
 ```
 
@@ -106,7 +106,7 @@ for `SciLean.FinDiff.Stencil.central2`, `nI + 1` for `SciLean.FinDiff.Stencil.fo
 
 ```lean
 let g := FinDiff.Derivatives.gradient
-  (fun x : Float^[2] => x[0] * x[0] + 3 * x[0] * x[1]) ⊞[1.0, 2.0]
+  (fun x : Float^[2] => x[0] ^ 2 + 3 * x[0] * x[1]) ⊞[1.0, 2.0]
 -- g is close to (8, 3), with an error near 1e-10.
 ```
 -/
@@ -127,7 +127,7 @@ The cost is the same number of calls of `f` as one `gradient`, whatever the size
 
 ```lean
 let A := FinDiff.Derivatives.jacobian
-  (fun x : Float^[2] => (⊞[x[0] * x[1], x[0] * x[0]] : Float^[2]))
+  (fun x : Float^[2] => (⊞[x[0] * x[1], x[0] ^ 2] : Float^[2]))
   ⊞[1.0, 2.0]
 -- A is close to ((2, 1), (2, 0)).
 ```
@@ -152,7 +152,7 @@ products, `R^[I, J]`.
 * `v`: the direction. If its norm is `0`, the result is `0` and `f` is not called.
 * `s`: a first-derivative formula. Default: `SciLean.FinDiff.Stencil.forward1`.
 * `step`: the step. `none` is `machinePrec ^ (1 / (s.order + 1)) · (1 + ‖x‖) / ‖v‖`, so the argument
-  moves by the same distance whatever the length of `v`. The norm is `rnorm`.
+  moves by the same distance whatever the length of `v`. The norm is `‖·‖₂`.
 * `fx`: the value `f x`, if you already have it. It saves a call for a stencil with a zero offset.
   It is trusted: a wrong value gives a wrong result. Other stencils ignore it.
 
@@ -162,7 +162,7 @@ The cost is one call of `f` per nonzero offset, plus one for a zero offset witho
 
 ```lean
 let d := FinDiff.Derivatives.jvp
-  (fun x : Float^[2] => (⊞[x[0] * x[1], x[0] * x[0]] : Float^[2]))
+  (fun x : Float^[2] => (⊞[x[0] * x[1], x[0] ^ 2] : Float^[2]))
   ⊞[1.0, 2.0] ⊞[1.0, 0.0]
 -- d is close to (2, 2).
 ```
@@ -212,7 +212,7 @@ The cost is `1 + 2 nI²` calls of `f`.
 
 ```lean
 let H := FinDiff.Derivatives.hessian
-  (fun x : Float^[2] => x[0] * x[0] + 3 * x[0] * x[1]) ⊞[1.0, 2.0]
+  (fun x : Float^[2] => x[0] ^ 2 + 3 * x[0] * x[1]) ⊞[1.0, 2.0]
 -- H is close to ((2, 3), (3, 0)).
 ```
 -/

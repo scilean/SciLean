@@ -234,7 +234,7 @@ catalogue has its `(entry, function)` pair.
   `scipy.linalg.solve_banded((1, 1), …)` of the tridiagonal part plus the Sherman–Morrison
   correction (two banded solves, for `b` and for the corner vector). `scipy.linalg.solve_circulant`
   (FFT) is slower. `evals` is `n`.
-* `pde.conservation`: Burgers' equation `uₜ + (u²/2)ₓ = 0` (the law `⟨fun u => u * u / 2, id⟩`)
+* `pde.conservation`: Burgers' equation `uₜ + (u²/2)ₓ = 0` (the law `⟨fun u => u ^ 2 / 2, id⟩`)
   on the periodic `[0, 2π)` with `n = 10⁴` nodes `xᵢ = i h`, `h = 2π / n`, `u₀ = sin x` (built
   **outside** the timed call and passed through `hide`; the solver consumes its initial state, so
   the shared `u₀` is copied once per call), to `t1 = 1`, the time the shock forms at `x = π`. The

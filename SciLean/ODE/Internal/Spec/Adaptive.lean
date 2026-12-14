@@ -1396,41 +1396,41 @@ section Rnorm
 variable {X : Type} [NormedAddCommGroup X] [NormedSpace ℝ X] [Axpy ℝ X] [LawfulAxpy ℝ X]
   [RNorm X ℝ] [LawfulRNorm X]
 
-/-- `solve_error_le_of_lipschitz_seminorm` in `RNorm.rnorm`, a seminorm (`LawfulRNorm`). Proof: routine (`Seminorm.of`). -/
+/-- `solve_error_le_of_lipschitz_seminorm` in `‖·‖₂`, a seminorm (`LawfulRNorm`). Proof: routine (`Seminorm.of`). -/
 theorem solve_error_le_of_lipschitz
     (f : ℝ → X → X) (y : ℝ → X) (t0 t1 : ℝ) (ht : t0 ≤ t1)
     (method : Method ℝ) (cfg : Config ℝ) (errNorm : ErrorNorm ℝ X) (r : Result ℝ X)
     (hr : r = Impl.ODE.solve f t0 t1 (y t0) method cfg errNorm) (hsucc : r.status = .success)
     (Λ : ℝ) (hΛ0 : 0 ≤ Λ)
     (hlip : ∀ k, k < r.steps → 0 ≤ r.ts[k + 1]! - r.ts[k]! → ∀ u v,
-      RNorm.rnorm (Impl.ODE.step method f r.ts[k]! (r.ts[k + 1]! - r.ts[k]!) u -
-          Impl.ODE.step method f r.ts[k]! (r.ts[k + 1]! - r.ts[k]!) v) ≤
-        (1 + Λ * (r.ts[k + 1]! - r.ts[k]!)) * RNorm.rnorm (u - v)) :
-    RNorm.rnorm (r.x - y t1) ≤ ∑ i ∈ Finset.range r.steps,
+      ‖Impl.ODE.step method f r.ts[k]! (r.ts[k + 1]! - r.ts[k]!) u -
+          Impl.ODE.step method f r.ts[k]! (r.ts[k + 1]! - r.ts[k]!) v‖₂ ≤
+        (1 + Λ * (r.ts[k + 1]! - r.ts[k]!)) * ‖u - v‖₂) :
+    ‖r.x - y t1‖₂ ≤ ∑ i ∈ Finset.range r.steps,
       Real.exp (Λ * (t1 - r.ts[i + 1]!)) *
-        RNorm.rnorm (y r.ts[i + 1]! - Impl.ODE.step method f r.ts[i]! (r.ts[i + 1]! - r.ts[i]!)
-          (y r.ts[i]!)) :=
+        ‖y r.ts[i + 1]! - Impl.ODE.step method f r.ts[i]! (r.ts[i + 1]! - r.ts[i]!)
+          (y r.ts[i]!)‖₂ :=
   solve_error_le_of_lipschitz_seminorm
     (Seminorm.of (RNorm.rnorm : X → ℝ) LawfulRNorm.rnorm_add_le fun c v => by
       rw [LawfulRNorm.rnorm_smul, Real.norm_eq_abs])
     f y t0 t1 ht method cfg errNorm r hr hsucc Λ hΛ0 hlip
 
-/-- `solve_error_le_seminorm` in `RNorm.rnorm`: the global error of `solve` along `y`, for an
-`L`-Lipschitz `f` in `rnorm`, a seminorm (`LawfulRNorm`). `_hy` is unused. Proof: routine
+/-- `solve_error_le_seminorm` in `‖·‖₂`: the global error of `solve` along `y`, for an
+`L`-Lipschitz `f` in `‖·‖₂`, a seminorm (`LawfulRNorm`). `_hy` is unused. Proof: routine
 (`Seminorm.of`). -/
 theorem solve_error_le
     (f : ℝ → X → X) (y : ℝ → X) (t0 t1 : ℝ) (ht : t0 ≤ t1)
     (_hy : ∀ t ∈ Set.Icc t0 t1, HasDerivWithinAt y (f t (y t)) (Set.Icc t0 t1) t)
     (method : Method ℝ) (cfg : Config ℝ) (errNorm : ErrorNorm ℝ X) (r : Result ℝ X)
     (hr : r = Impl.ODE.solve f t0 t1 (y t0) method cfg errNorm) (hsucc : r.status = .success)
-    (L : NNReal) (hL : ∀ t u v, RNorm.rnorm (f t u - f t v) ≤ L * RNorm.rnorm (u - v))
+    (L : NNReal) (hL : ∀ t u v, ‖f t u - f t v‖₂ ≤ L * ‖u - v‖₂)
     (hh : ∀ i, i < r.steps → (r.ts[i + 1]! - r.ts[i]!) * L ≤ 1) :
-    RNorm.rnorm (r.x - y t1) ≤ ∑ i ∈ Finset.range r.steps,
+    ‖r.x - y t1‖₂ ≤ ∑ i ∈ Finset.range r.steps,
       Real.exp (Theory.ODE.rkIncrementLipschitz
           (fun i j : Fin method.stages => method.tableau.a[i, j])
           (fun i : Fin method.stages => method.tableau.b[i]) L * (t1 - r.ts[i + 1]!)) *
-        RNorm.rnorm (y r.ts[i + 1]! - Impl.ODE.step method f r.ts[i]! (r.ts[i + 1]! - r.ts[i]!)
-          (y r.ts[i]!)) :=
+        ‖y r.ts[i + 1]! - Impl.ODE.step method f r.ts[i]! (r.ts[i + 1]! - r.ts[i]!)
+          (y r.ts[i]!)‖₂ :=
   solve_error_le_seminorm
     (Seminorm.of (RNorm.rnorm : X → ℝ) LawfulRNorm.rnorm_add_le fun c v => by
       rw [LawfulRNorm.rnorm_smul, Real.norm_eq_abs])

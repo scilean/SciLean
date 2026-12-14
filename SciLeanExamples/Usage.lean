@@ -26,17 +26,17 @@ open NumLean SciLean
 
 /-- `√2` by Brent in `[1, 2]`, default tolerances. -/
 def sqrt2 : Roots.Result Float :=
-  Roots.findZero (fun x => x * x - 2) 1 2
+  Roots.findZero (fun x => x ^ 2 - 2) 1 2
 
 /-- The same by Newton, value and derivative together. -/
 def sqrt2Newton : Roots.Result Float :=
-  Roots.newton (fun x => (x * x - 2, 2 * x)) 1 { ftol := 1e-14 }
+  Roots.newton (fun x => (x ^ 2 - 2, 2 * x)) 1 { ftol := 1e-14 }
 
 /-- Intersection of the unit circle with the line `y = x`, as a 2×2 system. -/
 def circleLine : Roots.Result (Float^[2]) :=
   Roots.newtonSystem
     (fun x =>
-      (⊞[x[0] * x[0] + x[1] * x[1] - 1, x[0] - x[1]],
+      (⊞[x[0] ^ 2 + x[1] ^ 2 - 1, x[0] - x[1]],
        Tensor.ofFn fun ij : Fin 2 × Fin 2 =>
          match ij with
          | (0, 0) => 2 * x[0] | (0, 1) => 2 * x[1]
@@ -47,19 +47,19 @@ def circleLine : Roots.Result (Float^[2]) :=
 
 /-- `∫₋₁¹ exp (-x²)` adaptively, to relative tolerance `1e-10`. -/
 def gaussian : Quad.Result Float Float :=
-  Quad.integrate (fun x => Float.exp (-x * x)) (-1) 1 { rtol := 1e-10 }
+  Quad.integrate (fun x => Float.exp (-x ^ 2)) (-1) 1 { rtol := 1e-10 }
 
 /-- `∫ℝ exp (-x²) = √π` through the whole-line transformation. -/
 def gaussianLine : Quad.Result Float Float :=
-  Quad.integrateOn (fun x => Float.exp (-x * x)) .univ
+  Quad.integrateOn (fun x => Float.exp (-x ^ 2)) .univ
 
 /-- `∫₀¹ x³` by a fixed 5-point Gauss–Legendre rule, computed once and then applied to the
 function. -/
-def gl5 : Float := (Quad.Rule.gaussLegendre 5 1e-12).rule.apply (fun x => x * x * x) 0 1
+def gl5 : Float := (Quad.Rule.gaussLegendre 5 1e-12).rule.apply (fun x => x ^ 3) 0 1
 
 /-- A vector-valued integrand: the first two moments at once. -/
 def moments : Quad.Result Float (Float^[2]) :=
-  Quad.integrate (fun x => ⊞[x, x * x]) 0 1
+  Quad.integrate (fun x => ⊞[x, x ^ 2]) 0 1
 
 /-! ## Interpolation -/
 
@@ -75,7 +75,7 @@ def uniformLinear : Float :=
 /-- Polynomial interpolation at Chebyshev nodes. -/
 def chebyshev : Float :=
   let xs := Interp.chebyshevNodes 20 (-1) 1
-  let ys : Float^[20] := Tensor.ofFn fun i : Fin 20 => 1 / (1 + 25 * xs[i] * xs[i])
+  let ys : Float^[20] := Tensor.ofFn fun i : Fin 20 => 1 / (1 + 25 * xs[i] ^ 2)
   (Interp.interp1D .lagrange xs ys).eval 0.7
 
 /-- Linear interpolation of vector-valued data on a 4×3 grid, evaluated at `(1.5, 0.5)`. -/
@@ -87,8 +87,8 @@ def grid2D (values : (Float^[3])^[4, 3]) : Float^[3] :=
 /-- The Rosenbrock function with its gradient. -/
 def rosenbrock (x : Float^[2]) : Float × Float^[2] :=
   let a := 1 - x[0]
-  let b := x[1] - x[0] * x[0]
-  (a * a + 100 * b * b, ⊞[-2 * a - 400 * x[0] * b, 200 * b])
+  let b := x[1] - x[0] ^ 2
+  (a ^ 2 + 100 * b * b, ⊞[-2 * a - 400 * x[0] * b, 200 * b])
 
 /-- L-BFGS from `(-1.2, 1)`, default (strong Wolfe) line search. -/
 def rosenbrockMin : Optim.Result Float (Float^[2]) :=
@@ -106,7 +106,7 @@ def rosenbrockNM : Optim.Result Float (Float^[2]) :=
 
 /-- A function of one variable, minimized on the interval `[0, 3]`. -/
 def oneDim : Optim.Result Float Float :=
-  Optim.minimize1D (fun x => (x - 1) * (x - 1) + Float.sin x) 0 3
+  Optim.minimize1D (fun x => (x - 1) ^ 2 + Float.sin x) 0 3
 
 /-! ## Linear algebra -/
 
@@ -308,7 +308,7 @@ def rosenbrockFD : Optim.Result Float (Float^[2]) :=
 /-- The circle–line system of `circleLine` by Newton's method, the Jacobian by central
 differences (the automatic step). -/
 def circleLineFD : Roots.Result (Float^[2]) :=
-  let F : Float^[2] → Float^[2] := fun x => ⊞[x[0] * x[0] + x[1] * x[1] - 1, x[0] - x[1]]
+  let F : Float^[2] → Float^[2] := fun x => ⊞[x[0] ^ 2 + x[1] ^ 2 - 1, x[0] - x[1]]
   Roots.newtonSystem (fun x => (F x, FinDiff.Derivatives.jacobian F x)) ⊞[1.0, 0.0]
 
 /-- The 1D Poisson problem `-u'' = 1` on `(0, 1)` with `u(0) = u(1) = 0`: 99 interior nodes of
@@ -327,7 +327,7 @@ def poisson2D (n : ℕ) : LinearAlgebra.Result Float (Float^[n, n]) :=
   let h : Float := 1 / (n + 1).toFloat
   let pi : Float := 3.141592653589793
   let f : Float^[n, n] := Tensor.ofFn fun ij : Fin n × Fin n =>
-    2 * pi * pi * Float.sin (pi * ((ij.1.1 + 1).toFloat * h)) *
+    2 * pi ^ 2 * Float.sin (pi * ((ij.1.1 + 1).toFloat * h)) *
       Float.sin (pi * ((ij.2.1 + 1).toFloat * h))
   LinearAlgebra.cgInPlace (K := Float)
     (fun u dst => (-1 : Float) • FinDiff.laplacian2DInPlace (.dirichlet 0 0) h h u dst)
@@ -367,13 +367,13 @@ def advectionWENO (n : ℕ) (t1 : Float) : ODE.FinalResult Float (Float^[n]) :=
     0 t1 u0 steps (.custom FinDiff.sspRK3 3)
 
 /-- The final state at `t1` of Burgers' equation `uₜ + (u² / 2)ₓ = 0` (the law
-`⟨fun u => u * u / 2, id⟩`) for the Riemann data `uL` for `x < 0` and `uR` for `x ≥ 0` on
+`⟨fun u => u ^ 2 / 2, id⟩`) for the Riemann data `uL` for `x < 0` and `uR` for `x ≥ 0` on
 `[-1, 1]` with `n` cells, centres `xᵢ = -1 + (i + 1/2) h`, `h = 2 / n`: MUSCL (`.muscl`: minmod
 with the Rusanov flux), the outflow boundaries `.oneSided` (constant extrapolation) and SSP-RK3 by
 the fixed-step in-place solver at the Courant number `0.5` of the initial data. For `uL > uR` the
 solution is a shock moving at speed `(uL + uR) / 2`, for `uL < uR` a rarefaction fan. -/
 def burgersMUSCL (n : ℕ) (uL uR t1 : Float) : ODE.FinalResult Float (Float^[n]) :=
-  let law : FinDiff.ConservationLaw Float := ⟨fun u => u * u / 2, id⟩
+  let law : FinDiff.ConservationLaw Float := ⟨fun u => u ^ 2 / 2, id⟩
   let h : Float := 2 / n.toFloat
   let u0 : Float^[n] :=
     Tensor.ofFn fun i : Fin n => if -1 + (i.val.toFloat + 0.5) * h < 0 then uL else uR

@@ -134,7 +134,7 @@ The exit order, the tests and the counts are those of the descent loop: (1) `0 <
 gives `.converged`; (2) no iteration left gives `.maxIter`; (3) a failed line search gives
 `.lineSearchFailed`; (4) an accepted step (`iterations + 1`) gives `.converged` if the f-test
 `0 < ftol ∧ |f' - f| ≤ ftol * (1 + |f'|)` or the x-test `0 < xtol ∧ ‖x' - x‖ ≤ xtol * (1 + ‖x'‖)`
-passes, with `‖·‖ = rnorm` of `X`. `evals` is `1` plus all line-search trials. -/
+passes, with `‖·‖ = ‖·‖₂` of `X`. `evals` is `1` plus all line-search trials. -/
 def lbfgs [RNorm X R] (fg : X → R × X) (x0 : X) (memory : ℕ) (ls : LineSearch R)
     (cfg : Config R) : Result R X :=
   descentLoop fg Prod.fst Prod.snd

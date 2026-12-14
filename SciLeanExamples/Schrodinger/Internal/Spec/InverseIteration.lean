@@ -205,10 +205,10 @@ theorem exactStep_pos (V : ℝ → ℝ) (L : ℝ) (hn : 0 < n) (u : ℝ^[n]) (hu
 theorem normalize_eq_smul (h : ℝ) (hh : 0 < h) (hn : 0 < n) (y : ℝ^[n])
     (hy : ∀ i : Fin n, 0 < y[i]) : ∃ s : ℝ, 0 < s ∧ normalize h y = s • y := by
   have : Nonempty (Fin n) := ⟨⟨0, hn⟩⟩
-  have hS : 0 < h * ∑ i : Fin n, y[i] * y[i] :=
-    mul_pos hh (Finset.sum_pos (fun i _ => mul_pos (hy i) (hy i)) Finset.univ_nonempty)
-  refine ⟨1 / √(h * Inner.inner ℝ y y), ?_, rfl⟩
-  rw [inner_eq_sum]
+  have hS : 0 < h * ∑ i : Fin n, y[i] ^ 2 :=
+    mul_pos hh (Finset.sum_pos (fun i _ => pow_pos (hy i) 2) Finset.univ_nonempty)
+  refine ⟨1 / √(h * ‖y‖₂²), ?_, rfl⟩
+  rw [rnormSq_eq_sum]
   exact one_div_pos.2 (Real.sqrt_pos.2 hS)
 
 /-- A homogeneous map applied `k` times is homogeneous. -/

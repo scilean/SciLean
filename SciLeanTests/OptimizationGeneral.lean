@@ -35,7 +35,7 @@ gradient descent and L-BFGS with memory 0, 1, 5 and 10, each with the line searc
   convergence to the closed-form minimizer `c` within `1e-8`; `lbfgs 0` equals `gradientDescent`
   bitwise (`x`, `f`, `status`, `iterations`, `evals`) for each line search; the default `minimize`
   (`.lbfgs 10 .strongWolfe`, `gtol = 1e-8`) converges to `c` within `1e-6`. **Bitwise or not:** the
-  product's `inner` is `⟪u, u⟫ + ⟪w, w⟫` and its `rnorm` is `√(‖u‖² + ‖w‖²)`, while the flat ones
+  product's `inner` is `⟪u, u⟫ + ⟪w, w⟫` and its `‖·‖₂` is `√(‖u‖² + ‖w‖²)`, while the flat ones
   sum all five components in one pass, so the two differ in the last bit in general (the test
   records `(1e8, 1, 1, 1, 1)`: `10000000000000002` against `10000000000000000`). On these 30 runs
   all iterates nevertheless agree bitwise (measured: 30 of 30 bitwise equal in `x` and `f`), because
@@ -97,7 +97,7 @@ variable (a : Float^[I]) (b : Float^[J])
 def quadFG (p : Float^[I] × Float^[J]) : Float × (Float^[I] × Float^[J]) :=
   let u := p.1 - a
   let w := p.2 - b
-  (0.5 * (RNorm.rnorm u * RNorm.rnorm u) + 2 * (RNorm.rnorm w * RNorm.rnorm w),
+  (0.5 * ‖u‖₂² + 2 * ‖w‖₂²,
     (u, (4 : Float) • w))
 
 example (x0 : Float^[I] × Float^[J]) : Result Float (Float^[I] × Float^[J]) :=
@@ -126,22 +126,22 @@ example (fgh : Float^[2] → Float × Float^[2] × Float^[2, 2]) :
 example : Result Float (Float^[2]) :=
   nelderMead (fun x => (Examples.rosenbrock x).1) ⊞[-1.2, 1.0]
 example : Result Float Float :=
-  minimize1D (fun x : Float => (x - 1) * (x - 1) + Float.sin x) 0 3
+  minimize1D (fun x : Float => (x - 1) ^ 2 + Float.sin x) 0 3
 example : Result Float Float :=
-  goldenSection (fun x : Float => (x - 1) * (x - 1)) 0 3
+  goldenSection (fun x : Float => (x - 1) ^ 2) 0 3
 
 
 /-! ## The statements of `Optimization/Spec.lean` at a general `X`
 
 `minimize_f`, `_antitone`, `_gradientDescent_fixed_eq` and `_converged` are stated at a general `X`
 in the recipe `[AddCommGroup X] [Module ℝ X] [Axpy ℝ X] [LawfulAxpy ℝ X] [Inner ℝ X] [RNorm X ℝ]`,
-`_converged` in `norm₂ ℝ` with `[LawfulRNormInner ℝ X]` (`rnorm v = norm₂ ℝ v`). Here the
+`_converged` in `‖·‖₂` with `[LawfulRNormInner ℝ X]` (`‖v‖₂ = √⟪v, v⟫`). Here the
 former `ℝ^[I]` statements (oracle `fun x => (f x, gradient f x)`, `‖gradient f x‖`, `gdStep`) are
 derived from them, and the four are applied at `ℝ^[I] × ℝ^[J]` (the instance is found,
 from the components) and at `ℝ^[I, J]`. The rate `gdStep_rate` is stated at an
-`AdjointSpace` `X` in `norm₂ ℝ`, with a gradient oracle `g` given by its line derivatives:
+`AdjointSpace` `X` in `‖·‖₂`, with a gradient oracle `g` given by its line derivatives:
 `gdStep_rate_tensor` derives the former `ℝ^[I]` statement (`hasDerivAt_line` of the Theory for the
-line derivatives of `gradient f`, `norm₂_eq_norm` for the norms), `gdStep_rate_prod` and
+line derivatives of `gradient f`, `rnorm_eq_norm_tensor` for the norms), `gdStep_rate_prod` and
 `gdStep_rate_nested` apply it, and `minimize_rate_tensor`, `minimize_rate_prod` compose it with
 `minimize_gradientDescent_fixed_eq`: the rate of the library's gradient descent with a fixed step.
 The axioms are checked at the end (the standard three only). -/
@@ -157,7 +157,7 @@ theorem converged_tensor (f : ℝ^[I] → ℝ) (x0 : ℝ^[I]) (method : Method �
     (h : (minimize (fun x => (f x, gradient f x)) x0 method cfg).status = .converged) :
     ‖gradient f (minimize (fun x => (f x, gradient f x)) x0 method cfg).x‖ ≤ cfg.gtol := by
   have := minimize_converged (fun x => (f x, gradient f x)) x0 method cfg hf hx h
-  rwa [norm₂_eq_norm] at this
+  rwa [Spec.LinearAlgebra.rnorm_eq_norm_tensor] at this
 
 theorem f_tensor (fg : ℝ^[I] → ℝ × ℝ^[I]) (x0 : ℝ^[I]) (method : Method ℝ) (cfg : Config ℝ) :
     (minimize fg x0 method cfg).f = (fg (minimize fg x0 method cfg).x).1 :=
@@ -184,7 +184,7 @@ theorem fixed_eq_tensor (f : ℝ^[I] → ℝ) (x0 : ℝ^[I]) (α : ℝ) (cfg : C
 theorem converged_prod (fg : ℝ^[I] × ℝ^[J] → ℝ × (ℝ^[I] × ℝ^[J])) (x0 : ℝ^[I] × ℝ^[J])
     (method : Method ℝ) (cfg : Config ℝ) (hf : cfg.ftol = 0) (hx : cfg.xtol = 0)
     (h : (minimize fg x0 method cfg).status = .converged) :
-    norm₂ ℝ (fg (minimize fg x0 method cfg).x).2 ≤ cfg.gtol :=
+    ‖(fg (minimize fg x0 method cfg).x).2‖₂ ≤ cfg.gtol :=
   minimize_converged fg x0 method cfg hf hx h
 
 theorem f_prod (fg : ℝ^[I] × ℝ^[J] → ℝ × (ℝ^[I] × ℝ^[J])) (x0 : ℝ^[I] × ℝ^[J])
@@ -208,7 +208,7 @@ theorem fixed_eq_prod (fg : ℝ^[I] × ℝ^[J] → ℝ × (ℝ^[I] × ℝ^[J])) 
 theorem converged_nested (fg : ℝ^[I, J] → ℝ × ℝ^[I, J]) (x0 : ℝ^[I, J]) (method : Method ℝ)
     (cfg : Config ℝ) (hf : cfg.ftol = 0) (hx : cfg.xtol = 0)
     (h : (minimize fg x0 method cfg).status = .converged) :
-    norm₂ ℝ (fg (minimize fg x0 method cfg).x).2 ≤ cfg.gtol :=
+    ‖(fg (minimize fg x0 method cfg).x).2‖₂ ≤ cfg.gtol :=
   minimize_converged fg x0 method cfg hf hx h
 
 theorem f_nested (fg : ℝ^[I, J] → ℝ × ℝ^[I, J]) (x0 : ℝ^[I, J]) (method : Method ℝ)
@@ -242,28 +242,28 @@ theorem gdStep_rate_tensor (f : ℝ^[I] → ℝ) (hconv : ConvexOn ℝ Set.univ 
       HasDerivAt (fun t : ℝ => f (x + t • v)) (inner ℝ (gradient f x) v) 0 := fun x v => by
     simpa using Theory.Optim.hasDerivAt_line f hdiff x v 0
   have hL' : ∀ x y : ℝ^[I],
-      norm₂ ℝ (gradient f x - gradient f y) ≤ L * norm₂ ℝ (x - y) := fun x y => by
-    rw [norm₂_eq_norm, norm₂_eq_norm, ← dist_eq_norm, ← dist_eq_norm]
+      ‖gradient f x - gradient f y‖₂ ≤ L * ‖x - y‖₂ := fun x y => by
+    rw [Spec.LinearAlgebra.rnorm_eq_norm_tensor, Spec.LinearAlgebra.rnorm_eq_norm_tensor, ← dist_eq_norm, ← dist_eq_norm]
     exact hL.dist_le_mul x y
   have h := gdStep_rate f (gradient f) hg hconv L hL' α hα₀ hα z hz x0 k hk
-  rwa [norm₂_eq_norm] at h
+  rwa [Spec.LinearAlgebra.rnormSq_eq_norm_sq_tensor] at h
 
 theorem gdStep_rate_prod (f : ℝ^[I] × ℝ^[J] → ℝ) (g : ℝ^[I] × ℝ^[J] → ℝ^[I] × ℝ^[J])
     (hg : ∀ x v, HasDerivAt (fun t : ℝ => f (x + t • v)) (inner ℝ (g x) v) 0)
     (hconv : ConvexOn ℝ Set.univ f) (L : NNReal)
-    (hL : ∀ x y, norm₂ ℝ (g x - g y) ≤ L * norm₂ ℝ (x - y)) (α : ℝ) (hα₀ : 0 < α)
+    (hL : ∀ x y, ‖g x - g y‖₂ ≤ L * ‖x - y‖₂) (α : ℝ) (hα₀ : 0 < α)
     (hα : α ≤ 1 / L) (z : ℝ^[I] × ℝ^[J]) (hz : ∀ x, f z ≤ f x) (x0 : ℝ^[I] × ℝ^[J]) (k : ℕ)
     (hk : 0 < k) :
-    f (Nat.iterate (fun x => x - α • g x) k x0) - f z ≤ norm₂ ℝ (x0 - z) ^ 2 / (2 * α * k) :=
+    f (Nat.iterate (fun x => x - α • g x) k x0) - f z ≤ ‖x0 - z‖₂² / (2 * α * k) :=
   gdStep_rate f g hg hconv L hL α hα₀ hα z hz x0 k hk
 
 theorem gdStep_rate_nested (f : ℝ^[I, J] → ℝ) (g : ℝ^[I, J] → ℝ^[I, J])
     (hg : ∀ x v, HasDerivAt (fun t : ℝ => f (x + t • v)) (inner ℝ (g x) v) 0)
     (hconv : ConvexOn ℝ Set.univ f) (L : NNReal)
-    (hL : ∀ x y, norm₂ ℝ (g x - g y) ≤ L * norm₂ ℝ (x - y)) (α : ℝ) (hα₀ : 0 < α)
+    (hL : ∀ x y, ‖g x - g y‖₂ ≤ L * ‖x - y‖₂) (α : ℝ) (hα₀ : 0 < α)
     (hα : α ≤ 1 / L) (z : ℝ^[I, J]) (hz : ∀ x, f z ≤ f x) (x0 : ℝ^[I, J]) (k : ℕ)
     (hk : 0 < k) :
-    f (Nat.iterate (fun x => x - α • g x) k x0) - f z ≤ norm₂ ℝ (x0 - z) ^ 2 / (2 * α * k) :=
+    f (Nat.iterate (fun x => x - α • g x) k x0) - f z ≤ ‖x0 - z‖₂² / (2 * α * k) :=
   gdStep_rate f g hg hconv L hL α hα₀ hα z hz x0 k hk
 
 /-! The rate of the library's gradient descent with a fixed step:
@@ -272,23 +272,23 @@ theorem gdStep_rate_nested (f : ℝ^[I, J] → ℝ) (g : ℝ^[I, J] → ℝ^[I, 
 theorem minimize_rate_tensor (f : ℝ^[I] → ℝ) (g : ℝ^[I] → ℝ^[I])
     (hg : ∀ x v, HasDerivAt (fun t : ℝ => f (x + t • v)) (inner ℝ (g x) v) 0)
     (hconv : ConvexOn ℝ Set.univ f) (L : NNReal)
-    (hL : ∀ x y, norm₂ ℝ (g x - g y) ≤ L * norm₂ ℝ (x - y)) (α : ℝ) (hα₀ : 0 < α)
+    (hL : ∀ x y, ‖g x - g y‖₂ ≤ L * ‖x - y‖₂) (α : ℝ) (hα₀ : 0 < α)
     (hα : α ≤ 1 / L) (z : ℝ^[I]) (hz : ∀ x, f z ≤ f x) (x0 : ℝ^[I]) (cfg : Config ℝ)
     (hgt : cfg.gtol = 0) (hf : cfg.ftol = 0) (hx : cfg.xtol = 0) (hk : 0 < cfg.maxIter) :
     f (minimize (fun x => (f x, g x)) x0 (.gradientDescent (.fixed α)) cfg).x - f z ≤
-      norm₂ ℝ (x0 - z) ^ 2 / (2 * α * cfg.maxIter) := by
+      ‖x0 - z‖₂² / (2 * α * cfg.maxIter) := by
   rw [minimize_gradientDescent_fixed_eq (fun x => (f x, g x)) x0 α cfg hgt hf hx]
   exact gdStep_rate f g hg hconv L hL α hα₀ hα z hz x0 cfg.maxIter hk
 
 theorem minimize_rate_prod (f : ℝ^[I] × ℝ^[J] → ℝ) (g : ℝ^[I] × ℝ^[J] → ℝ^[I] × ℝ^[J])
     (hg : ∀ x v, HasDerivAt (fun t : ℝ => f (x + t • v)) (inner ℝ (g x) v) 0)
     (hconv : ConvexOn ℝ Set.univ f) (L : NNReal)
-    (hL : ∀ x y, norm₂ ℝ (g x - g y) ≤ L * norm₂ ℝ (x - y)) (α : ℝ) (hα₀ : 0 < α)
+    (hL : ∀ x y, ‖g x - g y‖₂ ≤ L * ‖x - y‖₂) (α : ℝ) (hα₀ : 0 < α)
     (hα : α ≤ 1 / L) (z : ℝ^[I] × ℝ^[J]) (hz : ∀ x, f z ≤ f x) (x0 : ℝ^[I] × ℝ^[J])
     (cfg : Config ℝ) (hgt : cfg.gtol = 0) (hf : cfg.ftol = 0) (hx : cfg.xtol = 0)
     (hk : 0 < cfg.maxIter) :
     f (minimize (fun x => (f x, g x)) x0 (.gradientDescent (.fixed α)) cfg).x - f z ≤
-      norm₂ ℝ (x0 - z) ^ 2 / (2 * α * cfg.maxIter) := by
+      ‖x0 - z‖₂² / (2 * α * cfg.maxIter) := by
   rw [minimize_gradientDescent_fixed_eq (fun x => (f x, g x)) x0 α cfg hgt hf hx]
   exact gdStep_rate f g hg hconv L hL α hα₀ hα z hz x0 cfg.maxIter hk
 
@@ -473,7 +473,7 @@ def quadF (Q : Fin 5 → Fin 5 → Float) (v : FState) : Float × FState :=
   (0.5 * Inner.inner Float r g, g)
 
 /-- The same at the product state: the same arithmetic on the same components, so the oracles agree
-bitwise and the runs can differ only through `inner`, `rnorm` (which sum `u` and `w` separately) and
+bitwise and the runs can differ only through `inner`, `‖·‖₂` (which sum `u` and `w` separately) and
 the line searches' decisions that depend on them. -/
 def quadP (Q : Fin 5 → Fin 5 → Float) (p : PState) : Float × PState :=
   let r := quadF Q (flat p)

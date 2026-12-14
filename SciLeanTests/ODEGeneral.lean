@@ -10,7 +10,7 @@ The `example`s state the generalized one-step and fixed-step theorems of `ODE/Sp
 `solveFixedFinalInPlace_eq`, and `solve_sizes`, `solve_success_end`, `solveFinal_eq`,
 `solveUntilFinal_eq`, `solveFinalInPlace_eq`, `solveUntilFinalInPlace_eq` with the error norm
 `errNorm`, `solve_accepted`, `solve_ts_strictMono`, `solve_eval_node`, and the error bounds
-`solveFixed_error_le`, `solve_error_le`, `solve_eval_error_le` in `rnorm`) at `ℝ^[I]` (the former
+`solveFixed_error_le`, `solve_error_le`, `solve_eval_error_le` in `‖·‖₂`) at `ℝ^[I]` (the former
 statements, derived from the general ones), at
 `ℝ^[I] × ℝ^[J]` and at `ℝ^[I, J]`, with the library's instances, and `#guard_msgs` check their
 axioms (only `propext`, `Classical.choice`, `Quot.sound`).
@@ -28,7 +28,7 @@ axioms (only `propext`, `Classical.choice`, `Quot.sound`).
   `solveUntilFinalInPlace` with the event `q₀ = 0` (`t = π/2`), and `Result.eval` at interior times.
   The runs are also compared with the exact solution `qₖ(t) = qₖ(0) cos ωₖt + pₖ(0)/ωₖ sin ωₖt`
   within the tolerance of the global error of the step size control.
-* **`ErrorNorm.normwise`** on the product (the L2 `instRNormProd`) against the flat `rnorm`: the two
+* **`ErrorNorm.normwise`** on the product (the L2 `instRNormProd`) against the flat `‖·‖₂`: the two
   norms are the same real number computed with a different summation order, so the test of an
   attempt can differ only for an attempt within rounding of the threshold `1`. The counts and the
   states are compared with the flat run, as asserted below.
@@ -574,13 +574,13 @@ example (f : ℝ → ℝ^[I] → ℝ^[I]) (t0 t1 : ℝ) (x0 : ℝ^[I]) (method :
         (stepError method f r.ts[i]! (r.ts[i + 1]! - r.ts[i]!) r.xs[i]!) zero ≤ 1 :=
   solve_accepted f t0 t1 x0 method cfg ⟨fun _ _ _ _ _ => 0⟩
 
-/-! ## The global error bounds in `rnorm`
+/-! ## The global error bounds in `‖·‖₂`
 
 `solveFixed_error_le` and `solve_error_le` are stated at a general state `X` with
 `[NormedAddCommGroup X] [NormedSpace ℝ X] [Axpy ℝ X] [LawfulAxpy ℝ X] [RNorm X ℝ]`, in
-`RNorm.rnorm`, with `[LawfulRNorm X]` (`rnorm` is a continuous seminorm); the Lipschitz bound of
-`f` and the local error `hloc` are in `rnorm` too, and `solve_error_le` holds for every error norm.
-At `ℝ^[I]` `rnorm = ‖·‖` (`rnorm_eq_norm_tensor`), so the former statements with `‖·‖` and
+`‖·‖₂`, with `[LawfulRNorm X]` (`‖·‖₂` is a continuous seminorm); the Lipschitz bound of
+`f` and the local error `hloc` are in `‖·‖₂` too, and `solve_error_le` holds for every error norm.
+At `ℝ^[I]` `‖·‖₂ = ‖·‖` (`rnorm_eq_norm_tensor`), so the former statements with `‖·‖` and
 `LipschitzWith` follow; the laws are found by instance (`LinearAlgebra/Internal/Spec/Norm.lean`):
 at a product they are those of NumLean's L2 `instRNormProd`, and at `ℝ^[I, J]` those of the
 tensors. -/
@@ -624,12 +624,12 @@ example (f : ℝ → ℝ^[I] → ℝ^[I]) (y : ℝ → ℝ^[I]) (t0 t1 : ℝ) (h
 example (method : Method ℝ) (f : ℝ → ℝ^[I] × ℝ^[J] → ℝ^[I] × ℝ^[J]) (y : ℝ → ℝ^[I] × ℝ^[J])
     (t0 t1 : ℝ) (ht : t0 ≤ t1)
     (hy : ∀ t ∈ Set.Icc t0 t1, HasDerivWithinAt y (f t (y t)) (Set.Icc t0 t1) t)
-    (L : NNReal) (hL : ∀ t u v, RNorm.rnorm (f t u - f t v) ≤ L * RNorm.rnorm (u - v))
+    (L : NNReal) (hL : ∀ t u v, ‖f t u - f t v‖₂ ≤ L * ‖u - v‖₂)
     (hΛ : 0 < method.incrementLipschitz L) (C : ℝ)
     (hloc : ∀ t h, t0 ≤ t → 0 ≤ h → t + h ≤ t1 →
-      RNorm.rnorm (y (t + h) - step method f t h (y t)) ≤ C * h ^ (method.order + 1))
+      ‖y (t + h) - step method f t h (y t)‖₂ ≤ C * h ^ (method.order + 1))
     (steps : ℕ) (hsteps : 0 < steps) (hh : (t1 - t0) / steps * L ≤ 1) :
-    RNorm.rnorm ((solveFixed f t0 t1 (y t0) steps method).x - y t1) ≤
+    ‖(solveFixed f t0 t1 (y t0) steps method).x - y t1‖₂ ≤
       C * (Real.exp (method.incrementLipschitz L * (t1 - t0)) - 1) /
         method.incrementLipschitz L * ((t1 - t0) / steps) ^ method.order := by
   exact solveFixed_error_le method f y t0 t1 ht hy L hL hΛ C hloc
@@ -640,11 +640,11 @@ example (f : ℝ → ℝ^[I] × ℝ^[J] → ℝ^[I] × ℝ^[J]) (y : ℝ → ℝ
     (method : Method ℝ) (cfg : Config ℝ)
     (errNorm : ErrorNorm ℝ (ℝ^[I] × ℝ^[J])) (r : Result ℝ (ℝ^[I] × ℝ^[J]))
     (hr : r = solve f t0 t1 (y t0) method cfg errNorm) (hsucc : r.status = .success)
-    (L : NNReal) (hL : ∀ t u v, RNorm.rnorm (f t u - f t v) ≤ L * RNorm.rnorm (u - v))
+    (L : NNReal) (hL : ∀ t u v, ‖f t u - f t v‖₂ ≤ L * ‖u - v‖₂)
     (hh : ∀ i, i < r.steps → (r.ts[i + 1]! - r.ts[i]!) * L ≤ 1) :
-    RNorm.rnorm (r.x - y t1) ≤ ∑ i ∈ Finset.range r.steps,
+    ‖r.x - y t1‖₂ ≤ ∑ i ∈ Finset.range r.steps,
       Real.exp (method.incrementLipschitz L * (t1 - r.ts[i + 1]!)) *
-        RNorm.rnorm (y r.ts[i + 1]! - step method f r.ts[i]! (r.ts[i + 1]! - r.ts[i]!) (y r.ts[i]!)) := by
+        ‖y r.ts[i + 1]! - step method f r.ts[i]! (r.ts[i + 1]! - r.ts[i]!) (y r.ts[i]!)‖₂ := by
   exact solve_error_le f y t0 t1 ht hy method cfg errNorm r hr
     hsucc L hL hh
 
@@ -652,12 +652,12 @@ example (f : ℝ → ℝ^[I] × ℝ^[J] → ℝ^[I] × ℝ^[J]) (y : ℝ → ℝ
 
 example (method : Method ℝ) (f : ℝ → ℝ^[I, J] → ℝ^[I, J]) (y : ℝ → ℝ^[I, J]) (t0 t1 : ℝ) (ht : t0 ≤ t1)
     (hy : ∀ t ∈ Set.Icc t0 t1, HasDerivWithinAt y (f t (y t)) (Set.Icc t0 t1) t)
-    (L : NNReal) (hL : ∀ t u v, RNorm.rnorm (f t u - f t v) ≤ L * RNorm.rnorm (u - v))
+    (L : NNReal) (hL : ∀ t u v, ‖f t u - f t v‖₂ ≤ L * ‖u - v‖₂)
     (hΛ : 0 < method.incrementLipschitz L) (C : ℝ)
     (hloc : ∀ t h, t0 ≤ t → 0 ≤ h → t + h ≤ t1 →
-      RNorm.rnorm (y (t + h) - step method f t h (y t)) ≤ C * h ^ (method.order + 1))
+      ‖y (t + h) - step method f t h (y t)‖₂ ≤ C * h ^ (method.order + 1))
     (steps : ℕ) (hsteps : 0 < steps) (hh : (t1 - t0) / steps * L ≤ 1) :
-    RNorm.rnorm ((solveFixed f t0 t1 (y t0) steps method).x - y t1) ≤
+    ‖(solveFixed f t0 t1 (y t0) steps method).x - y t1‖₂ ≤
       C * (Real.exp (method.incrementLipschitz L * (t1 - t0)) - 1) /
         method.incrementLipschitz L * ((t1 - t0) / steps) ^ method.order := by
   exact solveFixed_error_le method f y t0 t1 ht hy L hL hΛ C hloc
@@ -667,19 +667,19 @@ example (f : ℝ → ℝ^[I, J] → ℝ^[I, J]) (y : ℝ → ℝ^[I, J]) (t0 t1 
     (method : Method ℝ) (cfg : Config ℝ)
     (errNorm : ErrorNorm ℝ (ℝ^[I, J])) (r : Result ℝ (ℝ^[I, J]))
     (hr : r = solve f t0 t1 (y t0) method cfg errNorm) (hsucc : r.status = .success)
-    (L : NNReal) (hL : ∀ t u v, RNorm.rnorm (f t u - f t v) ≤ L * RNorm.rnorm (u - v))
+    (L : NNReal) (hL : ∀ t u v, ‖f t u - f t v‖₂ ≤ L * ‖u - v‖₂)
     (hh : ∀ i, i < r.steps → (r.ts[i + 1]! - r.ts[i]!) * L ≤ 1) :
-    RNorm.rnorm (r.x - y t1) ≤ ∑ i ∈ Finset.range r.steps,
+    ‖r.x - y t1‖₂ ≤ ∑ i ∈ Finset.range r.steps,
       Real.exp (method.incrementLipschitz L * (t1 - r.ts[i + 1]!)) *
-        RNorm.rnorm (y r.ts[i + 1]! - step method f r.ts[i]! (r.ts[i + 1]! - r.ts[i]!) (y r.ts[i]!)) := by
+        ‖y r.ts[i + 1]! - step method f r.ts[i]! (r.ts[i + 1]! - r.ts[i]!) (y r.ts[i]!)‖₂ := by
   exact solve_error_le f y t0 t1 ht hy method cfg errNorm r hr
     hsucc L hL hh
 
-/-! ## The dense-output bound in `rnorm`
+/-! ## The dense-output bound in `‖·‖₂`
 
-`solve_eval_error_le` is at a general `X`, in `RNorm.rnorm` with `[LawfulRNorm X]` (a continuous
+`solve_eval_error_le` is at a general `X`, in `‖·‖₂` with `[LawfulRNorm X]` (a continuous
 seminorm); the Lipschitz bound of `f`, the bound `M4` of the fourth derivative and
-the node errors are in `rnorm` too, for every error norm. At `ℝ^[I]` `rnorm = ‖·‖`, so the former
+the node errors are in `‖·‖₂` too, for every error norm. At `ℝ^[I]` `‖·‖₂ = ‖·‖`, so the former
 statement with `‖·‖` and `LipschitzWith` follows; at a product and at `ℝ^[I, J]` the laws are found
 by instance. -/
 
@@ -713,15 +713,15 @@ example (f : ℝ → ℝ^[I] × ℝ^[J] → ℝ^[I] × ℝ^[J]) (y : ℝ → ℝ
     (method : Method ℝ) (cfg : Config ℝ) (errNorm : ErrorNorm ℝ (ℝ^[I] × ℝ^[J]))
     (x0 : ℝ^[I] × ℝ^[J]) (r : Result ℝ (ℝ^[I] × ℝ^[J]))
     (hr : r = solve f t0 t1 x0 method cfg errNorm) (L : NNReal)
-    (hL : ∀ t u v, RNorm.rnorm (f t u - f t v) ≤ L * RNorm.rnorm (u - v))
+    (hL : ∀ t u v, ‖f t u - f t v‖₂ ≤ L * ‖u - v‖₂)
     (i : ℕ) (hi : i + 1 < r.ts.size) (hy4 : ContDiffOn ℝ 4 y (Set.Icc r.ts[i]! r.ts[i + 1]!))
     (M4 : ℝ) (hM : ∀ s ∈ Set.Icc r.ts[i]! r.ts[i + 1]!,
-      RNorm.rnorm (iteratedDerivWithin 4 y (Set.Icc r.ts[i]! r.ts[i + 1]!) s) ≤ M4)
+      ‖iteratedDerivWithin 4 y (Set.Icc r.ts[i]! r.ts[i + 1]!) s‖₂ ≤ M4)
     (t : ℝ) (htm : t ∈ Set.Icc r.ts[i]! r.ts[i + 1]!) :
-    RNorm.rnorm (r.eval t - y t) ≤
-      max (RNorm.rnorm (r.xs[i]! - y r.ts[i]!)) (RNorm.rnorm (r.xs[i + 1]! - y r.ts[i + 1]!)) +
+    ‖r.eval t - y t‖₂ ≤
+      max ‖r.xs[i]! - y r.ts[i]!‖₂ ‖r.xs[i + 1]! - y r.ts[i + 1]!‖₂ +
       (r.ts[i + 1]! - r.ts[i]!) * (4 / 27) * L *
-        (RNorm.rnorm (r.xs[i]! - y r.ts[i]!) + RNorm.rnorm (r.xs[i + 1]! - y r.ts[i + 1]!)) +
+        (‖r.xs[i]! - y r.ts[i]!‖₂ + ‖r.xs[i + 1]! - y r.ts[i + 1]!‖₂) +
       (r.ts[i + 1]! - r.ts[i]!) ^ 4 / 384 * M4 :=
   solve_eval_error_le f y t0 t1 ht hy method cfg
     errNorm x0 r hr L hL i hi hy4 M4 hM t htm
@@ -732,15 +732,15 @@ example (f : ℝ → ℝ^[I, J] → ℝ^[I, J]) (y : ℝ → ℝ^[I, J]) (t0 t1 
     (hy : ∀ t ∈ Set.Icc t0 t1, HasDerivWithinAt y (f t (y t)) (Set.Icc t0 t1) t)
     (method : Method ℝ) (cfg : Config ℝ) (errNorm : ErrorNorm ℝ (ℝ^[I, J])) (x0 : ℝ^[I, J])
     (r : Result ℝ (ℝ^[I, J])) (hr : r = solve f t0 t1 x0 method cfg errNorm) (L : NNReal)
-    (hL : ∀ t u v, RNorm.rnorm (f t u - f t v) ≤ L * RNorm.rnorm (u - v))
+    (hL : ∀ t u v, ‖f t u - f t v‖₂ ≤ L * ‖u - v‖₂)
     (i : ℕ) (hi : i + 1 < r.ts.size) (hy4 : ContDiffOn ℝ 4 y (Set.Icc r.ts[i]! r.ts[i + 1]!))
     (M4 : ℝ) (hM : ∀ s ∈ Set.Icc r.ts[i]! r.ts[i + 1]!,
-      RNorm.rnorm (iteratedDerivWithin 4 y (Set.Icc r.ts[i]! r.ts[i + 1]!) s) ≤ M4)
+      ‖iteratedDerivWithin 4 y (Set.Icc r.ts[i]! r.ts[i + 1]!) s‖₂ ≤ M4)
     (t : ℝ) (htm : t ∈ Set.Icc r.ts[i]! r.ts[i + 1]!) :
-    RNorm.rnorm (r.eval t - y t) ≤
-      max (RNorm.rnorm (r.xs[i]! - y r.ts[i]!)) (RNorm.rnorm (r.xs[i + 1]! - y r.ts[i + 1]!)) +
+    ‖r.eval t - y t‖₂ ≤
+      max ‖r.xs[i]! - y r.ts[i]!‖₂ ‖r.xs[i + 1]! - y r.ts[i + 1]!‖₂ +
       (r.ts[i + 1]! - r.ts[i]!) * (4 / 27) * L *
-        (RNorm.rnorm (r.xs[i]! - y r.ts[i]!) + RNorm.rnorm (r.xs[i + 1]! - y r.ts[i + 1]!)) +
+        (‖r.xs[i]! - y r.ts[i]!‖₂ + ‖r.xs[i + 1]! - y r.ts[i + 1]!‖₂) +
       (r.ts[i + 1]! - r.ts[i]!) ^ 4 / 384 * M4 :=
   solve_eval_error_le f y t0 t1 ht hy method
     cfg errNorm x0 r hr L hL i hi hy4 M4 hM t htm
@@ -921,7 +921,7 @@ abbrev PState := Float^[3] × Float^[3]
 abbrev FState := Float^[6]
 
 /-- `Ω²` of the component `k`: `Ω = diag(1, 2, 3)`. -/
-def om2 (k : Nat) : Float := (k.toFloat + 1) * (k.toFloat + 1)
+def om2 (k : Nat) : Float := (k.toFloat + 1) ^ 2
 
 /-- The split oscillator `q' = p`, `p' = -Ω² q`. -/
 def fP (_ : Float) (x : PState) : PState :=
@@ -1073,7 +1073,7 @@ def testProduct : IO Unit := do
     let e := distP (Result.eval rp t) (exact x0P.1 x0P.2 t)
     IO.println s!"product Result.eval {t}: error vs exact {sci e}"
     expect s!"product Result.eval {t} exact" (e ≤ globalBound cfg rp.steps) s!"{e}"
-  -- the normwise error test: the L2 `rnorm` of the product against the flat `rnorm`
+  -- the normwise error test: the L2 `‖·‖₂` of the product against the flat `‖·‖₂`
   for (name, m) in [("dopri5", Method.dopri5), ("rk4", Method.rk4)] do
     let np := solve fP 0 10 x0P m cfg ErrorNorm.normwise
     let nf := solve fF 0 10 x0F m cfg ErrorNorm.normwise
@@ -1154,7 +1154,7 @@ def testNested : IO Unit := do
 (`m₁ = 1`, `m₂ = 3`). The plane waves are eigenvectors of `H` with `Eₘ = 2 − 2 cos kₘ`, so
 `ψⱼ(t) = e^{i (k₁ j − E₁ t)} + ½ e^{i (k₂ j − E₂ t)}`, and the evolution is unitary. The state has no
 flat storage, so there is no default error norm and the solves pass `ErrorNorm.normwise` (the L2
-`rnorm`). -/
+`‖·‖₂`). -/
 
 /-- The state of the Schrödinger model. -/
 abbrev CState := Complex64^[16]
@@ -1208,11 +1208,11 @@ def sameC (a b : CState) : Bool :=
 /-- The L2 norm of the difference of two states. -/
 def distC (a b : CState) : Float :=
   Float.sqrt ((List.finRange 16).foldl
-    (fun m j => m + (a[j].re - b[j].re) * (a[j].re - b[j].re) +
-      (a[j].im - b[j].im) * (a[j].im - b[j].im)) 0)
+    (fun m j => m + (a[j].re - b[j].re) ^ 2 +
+      (a[j].im - b[j].im) ^ 2) 0)
 
-/-- The library's L2 norm `rnorm` of a state. -/
-def normC (a : CState) : Float := RNorm.rnorm a
+/-- The library's L2 norm `‖·‖₂` of a state. -/
+def normC (a : CState) : Float := ‖a‖₂
 
 /-- The largest distance of the stored states of `r` from the exact solution. -/
 def maxExactErrC (r : Result Float CState) : Float :=
@@ -1229,7 +1229,7 @@ def testSchrodinger : IO Unit := do
   let cfg : Config Float := { rtol := 1e-8, atol := 1e-10 }
   IO.println s!"schrodinger: ‖ψ0‖ {n0}, E₁ {eWave 1}, E₃ {eWave 3}"
   expect "schrodinger: ‖ψ0‖² = 16 (1 + 1/4) (the plane waves are orthogonal)"
-    ((n0 * n0 - 20).abs ≤ 1e-12) s!"{n0}"
+    ((n0 ^ 2 - 20).abs ≤ 1e-12) s!"{n0}"
   -- the exact solution satisfies the equation: `ψ'(t) = -i H ψ(t)` by a central difference
   let hh := 1e-5
   let dpsi := Tensor.ofFn fun j : Fin 16 =>
@@ -1293,7 +1293,7 @@ def testSchrodinger : IO Unit := do
     (⟨rr.x[(⟨2 * j.val, by omega⟩ : Fin 32)], rr.x[(⟨2 * j.val + 1, by omega⟩ : Fin 32)]⟩ : Complex64))
   IO.println s!"schrodinger real twin: steps {rr.steps} (complex {r.steps}), evals {rr.evals} ({r.evals}), |x - x_twin| {sci dx}"
   -- the attempts and the step sizes agree, the states differ by rounding (measured `9e-15`, not
-  -- bitwise): the complex `rnorm` sums `re² + im²` per site, the real one a single sum
+  -- bitwise): the complex `‖·‖₂` sums `re² + im²` per site, the real one a single sum
   expect "schrodinger twin steps and evals" (rr.steps == r.steps && rr.evals == r.evals)
   expect "schrodinger twin state" (dx ≤ 1e-9) s!"{dx}"
 

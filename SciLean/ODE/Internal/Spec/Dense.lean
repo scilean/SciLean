@@ -23,7 +23,7 @@ base statement, from `solve_ts_strictMono` and `solve_sizes`.
 * `eval_eq_hermite`, `eval_node`: `Result.eval` on a result with strictly monotone times.
 * `solve_eval_node`: `solve`'s dense output interpolates the accepted states.
 * `solve_eval_error_le_seminorm`, `solve_eval_error_le`: the error of the dense output on a step,
-  in a continuous seminorm and in `rnorm`, from `solve_dxs` and `Theory.ODE.norm_hermite_error_le`.
+  in a continuous seminorm and in `‖·‖₂`, from `solve_dxs` and `Theory.ODE.norm_hermite_error_le`.
 -/
 
 @[expose] public section
@@ -360,9 +360,9 @@ theorem solve_eval_error_le_seminorm (p : Seminorm ℝ X) (hp : Continuous p) (f
   exact Theory.ODE.norm_hermite_error_le p hp hstep hy4 ((hy _ ha).mono hsub)
     ((hy _ hb).mono hsub) hM _ _ _ _ (hLip i (by omega)) (hLip (i + 1) hi) htm
 
-/-- Error of the dense output of `solve` on a step in `RNorm.rnorm`: the implementation of the base
+/-- Error of the dense output of `solve` on a step in `‖·‖₂`: the implementation of the base
 theorem `ODE.solve_eval_error_le`, whose docstring is the contract. Proof: routine
-(`solve_eval_error_le_seminorm` for the seminorm built from `rnorm`, a continuous seminorm by
+(`solve_eval_error_le_seminorm` for the seminorm built from `‖·‖₂`, a continuous seminorm by
 `LawfulRNorm`). -/
 theorem solve_eval_error_le [RNorm X ℝ] [LawfulRNorm X] (f : ℝ → X → X)
     (y : ℝ → X) (t0 t1 : ℝ) (ht : t0 ≤ t1)
@@ -370,15 +370,15 @@ theorem solve_eval_error_le [RNorm X ℝ] [LawfulRNorm X] (f : ℝ → X → X)
     (method : SciLean.ODE.Method ℝ) (cfg : SciLean.ODE.Config ℝ)
     (errNorm : SciLean.ODE.ErrorNorm ℝ X) (x0 : X)
     (r : Result ℝ X) (hr : r = Impl.ODE.solve f t0 t1 x0 method cfg errNorm) (L : NNReal)
-    (hL : ∀ t u v, RNorm.rnorm (f t u - f t v) ≤ L * RNorm.rnorm (u - v))
+    (hL : ∀ t u v, ‖f t u - f t v‖₂ ≤ L * ‖u - v‖₂)
     (i : ℕ) (hi : i + 1 < r.ts.size) (hy4 : ContDiffOn ℝ 4 y (Set.Icc r.ts[i]! r.ts[i + 1]!))
     (M4 : ℝ) (hM : ∀ s ∈ Set.Icc r.ts[i]! r.ts[i + 1]!,
-      RNorm.rnorm (iteratedDerivWithin 4 y (Set.Icc r.ts[i]! r.ts[i + 1]!) s) ≤ M4)
+      ‖iteratedDerivWithin 4 y (Set.Icc r.ts[i]! r.ts[i + 1]!) s‖₂ ≤ M4)
     (t : ℝ) (htm : t ∈ Set.Icc r.ts[i]! r.ts[i + 1]!) :
-    RNorm.rnorm (Impl.ODE.Result.eval r t - y t) ≤
-      max (RNorm.rnorm (r.xs[i]! - y r.ts[i]!)) (RNorm.rnorm (r.xs[i + 1]! - y r.ts[i + 1]!)) +
+    ‖Impl.ODE.Result.eval r t - y t‖₂ ≤
+      max ‖r.xs[i]! - y r.ts[i]!‖₂ ‖r.xs[i + 1]! - y r.ts[i + 1]!‖₂ +
       (r.ts[i + 1]! - r.ts[i]!) * (4 / 27) * L *
-        (RNorm.rnorm (r.xs[i]! - y r.ts[i]!) + RNorm.rnorm (r.xs[i + 1]! - y r.ts[i + 1]!)) +
+        (‖r.xs[i]! - y r.ts[i]!‖₂ + ‖r.xs[i + 1]! - y r.ts[i + 1]!‖₂) +
       (r.ts[i + 1]! - r.ts[i]!) ^ 4 / 384 * M4 :=
   solve_eval_error_le_seminorm
     (Seminorm.of (RNorm.rnorm : X → ℝ) LawfulRNorm.rnorm_add_le fun c v => by

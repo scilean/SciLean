@@ -322,7 +322,7 @@ def lstsqMinNorm (A : R^[I, J]) (b : R^[I]) (rcond : R)
   let a : R^[nI, nJ] := A.reindex (J := Fin nI × Fin nJ)
   let bf : R^[nI] := b.reindex (J := Fin nI)
   let x : R^[nJ] := SVD.minNorm nI nJ rcond u sigma v bf
-  { x := x.reindex (J := J), residualNorm := RNorm.rnorm (SVD.residual nI nJ a x bf),
+  { x := x.reindex (J := J), residualNorm := ‖SVD.residual nI nJ a x bf‖₂,
     status := s.status, iterations := s.iterations, matvecs := 1 }
 
 

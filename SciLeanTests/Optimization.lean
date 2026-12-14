@@ -244,7 +244,7 @@ info: 'SciLean.Optim.gdStep_rate' depends on axioms:
 /-- Golden-section tests against closed forms and SciPy references; throws on failure. -/
 def SciLeanTests.Optim.goldenTests : IO Unit := do
   -- `(x - 1)² + sin x` on `[0, 3]`
-  let g := fun x : Float => (x - 1) * (x - 1) + Float.sin x
+  let g := fun x : Float => (x - 1) ^ 2 + Float.sin x
   let r := Optim.goldenSection g 0 3
   expectNear "golden oneDim x (SciPy brentq)" r.x 0.5824379427697453 1e-7
   expectNear "golden oneDim f" r.f 0.7244196258725679 1e-12
@@ -319,25 +319,25 @@ def SciLeanTests.Optim.brentTests : IO Unit := do
   let s := Optim.minimize1D (fun x : Float => (x - 0.3).abs) 1 0
   expect "brent swapped endpoints" (s.x == a.x && s.iterations == a.iterations)
   -- `a = b`: converged at once, the first point is the endpoint
-  let e := Optim.minimize1D (fun x : Float => (x - 1) * (x - 1)) 2 2
+  let e := Optim.minimize1D (fun x : Float => (x - 1) ^ 2) 2 2
   expect "brent a = b" (e.status == .converged && e.iterations == 0 && e.evals == 1 && e.x == 2)
   -- `maxIter = 0`: `.maxIter` with the first point `a + c (b - a)`, `c = (3 - √5) / 2`
-  let z := Optim.minimize1D (fun x : Float => (x - 1) * (x - 1) + Float.sin x) 0 3 (maxIter := 0)
+  let z := Optim.minimize1D (fun x : Float => (x - 1) ^ 2 + Float.sin x) 0 3 (maxIter := 0)
   expect "brent maxIter 0 status" (z.status == .maxIter && z.iterations == 0 && z.evals == 1)
   expectNear "brent maxIter 0 x" z.x (3 * ((3 - Float.sqrt 5) / 2)) 1e-15
   -- `maxIter = 3`: three iterations, then `.maxIter`
-  let t := Optim.minimize1D (fun x : Float => (x - 1) * (x - 1) + Float.sin x) 0 3 (maxIter := 3)
+  let t := Optim.minimize1D (fun x : Float => (x - 1) ^ 2 + Float.sin x) 0 3 (maxIter := 3)
   expect "brent maxIter 3" (t.status == .maxIter && t.iterations == 3 && t.evals == 4)
   -- a quadratic is minimized by the parabolic step within a few iterations
-  let q := Optim.minimize1D (fun x : Float => (x - 0.7) * (x - 0.7)) 0 2
+  let q := Optim.minimize1D (fun x : Float => (x - 0.7) ^ 2) 0 2
   expectNear "brent quadratic x" q.x 0.7 1e-7
   expect "brent quadratic fast" (q.iterations ≤ 10)
 
 /-- The Rosenbrock function with its gradient. -/
 def SciLeanTests.Optim.rosen (x : Float^[2]) : Float × Float^[2] :=
   let a := 1 - x[0]
-  let b := x[1] - x[0] * x[0]
-  (a * a + 100 * b * b, ⊞[-2 * a - 400 * x[0] * b, 200 * b])
+  let b := x[1] - x[0] ^ 2
+  (a ^ 2 + 100 * b * b, ⊞[-2 * a - 400 * x[0] * b, 200 * b])
 
 open SciLean.Impl.Optim in
 /-- Line-search tests; throws on failure. -/
@@ -345,7 +345,7 @@ def SciLeanTests.Optim.lineSearchTests : IO Unit := do
   let c₁ : Float := 1e-4
   let c₂ : Float := 0.9
   -- `(x - 3)²` from `0` along `6`
-  let quad := fun x : Float^[1] => ((x[0] - 3) * (x[0] - 3), (⊞[2 * (x[0] - 3)] : Float^[1]))
+  let quad := fun x : Float^[1] => ((x[0] - 3) ^ 2, (⊞[2 * (x[0] - 3)] : Float^[1]))
   let x0 : Float^[1] := ⊞[0.0]
   let d0 : Float^[1] := ⊞[6.0]
   let q0 := quad x0
@@ -400,7 +400,7 @@ def SciLeanTests.Optim.lineSearchTests : IO Unit := do
 /-- A convex quadratic `½ xᵀ diag(1, 4) x - (1, 2) · x` with its gradient; the minimizer is
 `(1, 0.5)`, the minimum value `-1`. -/
 def SciLeanTests.Optim.quad2 (x : Float^[2]) : Float × Float^[2] :=
-  (0.5 * (x[0] * x[0] + 4 * x[1] * x[1]) - x[0] - 2 * x[1], ⊞[x[0] - 1, 4 * x[1] - 2])
+  (0.5 * (x[0] ^ 2 + 4 * x[1] ^ 2) - x[0] - 2 * x[1], ⊞[x[0] - 1, 4 * x[1] - 2])
 
 /-- Gradient-descent tests; throws on failure. -/
 def SciLeanTests.Optim.descentTests : IO Unit := do
@@ -460,8 +460,8 @@ and its gradient. -/
 def SciLeanTests.Optim.quad5 (x : Float^[5]) : Float × Float^[5] :=
   let sum := x[0] + x[1] + x[2] + x[3] + x[4]
   let w : Fin 5 → Float := fun i => (i.1 + 1).toFloat
-  let f := 0.5 * (x[0] * x[0] * 1 + x[1] * x[1] * 2 + x[2] * x[2] * 3 + x[3] * x[3] * 4 +
-    x[4] * x[4] * 5) + 0.25 * sum * sum - (x[0] + 2 * x[1] + 3 * x[2] + 4 * x[3] + 5 * x[4])
+  let f := 0.5 * (x[0] ^ 2 * 1 + x[1] ^ 2 * 2 + x[2] ^ 2 * 3 + x[3] ^ 2 * 4 +
+    x[4] ^ 2 * 5) + 0.25 * sum ^ 2 - (x[0] + 2 * x[1] + 3 * x[2] + 4 * x[3] + 5 * x[4])
   (f, Tensor.ofFn fun i : Fin 5 => w i * x[i] + 0.5 * sum - w i)
 
 /-- BFGS tests; throws on failure. -/
@@ -559,9 +559,9 @@ def SciLeanTests.Optim.lbfgsTests : IO Unit := do
 /-- The Rosenbrock function with its gradient and exact Hessian. -/
 def SciLeanTests.Optim.rosenH (x : Float^[2]) : Float × Float^[2] × Float^[2, 2] :=
   let a := 1 - x[0]
-  let b := x[1] - x[0] * x[0]
-  (a * a + 100 * b * b, ⊞[-2 * a - 400 * x[0] * b, 200 * b],
-    ⊞[[2 - 400 * b + 800 * x[0] * x[0], -400 * x[0]], [-400 * x[0], 200]])
+  let b := x[1] - x[0] ^ 2
+  (a ^ 2 + 100 * b * b, ⊞[-2 * a - 400 * x[0] * b, 200 * b],
+    ⊞[[2 - 400 * b + 800 * x[0] ^ 2, -400 * x[0]], [-400 * x[0], 200]])
 
 /-- Newton tests; throws on failure. -/
 def SciLeanTests.Optim.newtonTests : IO Unit := do
@@ -585,7 +585,7 @@ def SciLeanTests.Optim.newtonTests : IO Unit := do
     expect s!"newton {name} converged" (r.status == .converged)
   -- a strictly convex quadratic `½ xᵀ A x - b · x`, `A = [[2, 1], [1, 3]]`, `b = (1, 2)`: one step
   let quad := fun (x : Float^[2]) =>
-    (0.5 * (2 * x[0] * x[0] + 2 * x[0] * x[1] + 3 * x[1] * x[1]) - x[0] - 2 * x[1],
+    (0.5 * (2 * x[0] ^ 2 + 2 * x[0] * x[1] + 3 * x[1] ^ 2) - x[0] - 2 * x[1],
       (⊞[2 * x[0] + x[1] - 1, x[0] + 3 * x[1] - 2] : Float^[2]),
       (⊞[[2.0, 1.0], [1.0, 3.0]] : Float^[2, 2]))
   let q := Optim.minimizeNewton quad ⊞[3.0, -2.0] (.fixed 1) {}
@@ -594,7 +594,7 @@ def SciLeanTests.Optim.newtonTests : IO Unit := do
   expectNear "newton quadratic x1" q.x[1] 0.6 1e-14
   -- the saddle `x₀² - x₁²` from `(0.5, 1)`
   let saddle := fun (x : Float^[2]) =>
-    (x[0] * x[0] - x[1] * x[1], (⊞[2 * x[0], -2 * x[1]] : Float^[2]),
+    (x[0] ^ 2 - x[1] ^ 2, (⊞[2 * x[0], -2 * x[1]] : Float^[2]),
       (⊞[[2.0, 0.0], [0.0, -2.0]] : Float^[2, 2]))
   let sx : Float^[2] := ⊞[0.5, 1.0]
   let sf := Optim.minimizeNewton saddle sx (.fixed 1) {}
@@ -607,7 +607,7 @@ def SciLeanTests.Optim.newtonTests : IO Unit := do
   expect "newton saddle backtracking decreases" (sb.f < -0.75 && sb.iterations == 5)
   -- a singular Hessian: `x₀²` in two variables
   let sing := fun (x : Float^[2]) =>
-    (x[0] * x[0], (⊞[2 * x[0], 0] : Float^[2]), (⊞[[2.0, 0.0], [0.0, 0.0]] : Float^[2, 2]))
+    (x[0] ^ 2, (⊞[2 * x[0], 0] : Float^[2]), (⊞[[2.0, 0.0], [0.0, 0.0]] : Float^[2, 2]))
   let sr := Optim.minimizeNewton sing ⊞[1.0, 1.0] .backtracking {}
   expect "newton singular" (sr.status == .singular && sr.iterations == 0 && sr.evals == 1)
 
@@ -632,7 +632,7 @@ def SciLeanTests.Optim.nelderMeadTests : IO Unit := do
   expectNear "nm l1 x0" a.x[0] 1 1e-3
   expectNear "nm l1 x1" a.x[1] (-0.5) 1e-3
   -- one variable
-  let q := fun x : Float^[1] => (x[0] - 2) * (x[0] - 2) + 1
+  let q := fun x : Float^[1] => (x[0] - 2) ^ 2 + 1
   let o := Optim.nelderMead q ⊞[0.0]
   IO.println s!"Nelder-Mead one variable: status {repr o.status}, x {o.x[0]}, \
     {o.iterations} iterations, {o.evals} evaluations (SciPy: 18 iterations, 36 evaluations)"
@@ -812,7 +812,8 @@ def SciLeanTests.Optim.iterateRecord : List (String × SciLeanTests.Optim.Rec) :
   ]
 
 /-- Asserts `iterateRuns` against `iterateRecord`: `status`, `iterations`, `evals` exactly, `x` and
-`f` within relative `1e-12`; throws on failure. -/
+`f` within relative `1e-12`; throws on failure. The runs of 1000 steps and more depend on the rounding
+of the objective, so `Examples.rosenbrock` keeps `100 * b * b` (`100 * b ^ 2` is `100 * (b * b)`). -/
 def SciLeanTests.Optim.iterateRecordTests : IO Unit := do
   let runs := SciLeanTests.Optim.iterateRuns
   expect "iterate record: all runs recorded" (runs.length == SciLeanTests.Optim.iterateRecord.length)

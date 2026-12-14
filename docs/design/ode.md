@@ -67,7 +67,7 @@ step of step doubling.
 **The error norm is an argument.** `ErrorNorm R X` (`eval rtol atol x xNew e : R`, accept when `≤ 1`) is the
 trailing argument of the adaptive and event solvers, with the instance-search default `ErrorNorm.Default`.
 `ErrorNorm.wrms` (component-wise weighted RMS, SciPy's norm) is the default on states with flat storage
-(`HasFlatRepr`); `ErrorNorm.normwise` (`rnorm e / (atol + rtol · max (rnorm x) (rnorm xNew))`) works for any
+(`HasFlatRepr`); `ErrorNorm.normwise` (`‖e‖₂ / (atol + rtol · max ‖x‖₂ ‖xNew‖₂)`) works for any
 `RNorm` state and must be passed explicitly, e.g. at `Complex64^[I]`. The tolerances are arguments of `eval`,
 not fields of the norm, so `Config` is plain data and other solvers can share a norm. Rejected: a norm-wise
 default for states without flat storage. It silently changes the meaning of the tolerances (a factor `√n`
@@ -115,7 +115,7 @@ the docstring of `solveUntil`.
 the Impl at `ℝ` computes the Theory recurrence (`rkStages`, `rkStep` in `Internal/Theory/RungeKutta.lean`, Mathlib
 only), so the Theory bounds hold for the code at `ℝ`. Floating-point accuracy is measured in tests, not proved.
 The Spec is at a generic `X` in three levels (see "How to read the statements" in `SciLean/ODE/Spec.lean`):
-structure with no laws, formulas with module laws, error bounds in `RNorm.rnorm` as a continuous seminorm.
+structure with no laws, formulas with module laws, error bounds in `‖·‖₂` as a continuous seminorm.
 
 ## What is proved
 

@@ -20,7 +20,7 @@ output of the ODE solvers. The definition and the lemmas that only use `+` and `
 `hermite_right`, `hermite_sub_hermite`, and `norm_hermite_sub_hermite_le` in a seminorm) are over a
 real vector space `E`; the rest is over a real normed space. The bounds are in a seminorm `p` (the
 remainder in a continuous one), so that they hold for a norm other than Mathlib's, such as the L2
-`rnorm` of a product; the norm itself is `normSeminorm ℝ E`. Mathlib only: no NumLean.
+`‖·‖₂` of a product; the norm itself is `normSeminorm ℝ E`. Mathlib only: no NumLean.
 
 * `hermite00`, `hermite01`, `hermite10`, `hermite11`: the basis on `[0, 1]`.
 * `hermite`: the interpolant on `[a, b]`.

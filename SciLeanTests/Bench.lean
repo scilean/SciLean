@@ -301,8 +301,8 @@ def rosenbrockChain {n : Nat} (x : Float^[n]) : Float := Id.run do
     let xi : Float := x.get ⟨i, by omega⟩
     let xj : Float := x.get ⟨i + 1, by omega⟩
     let a : Float := 1 - xi
-    let b : Float := xj - xi * xi
-    acc := acc + (a * a + 100 * b * b)
+    let b : Float := xj - xi ^ 2
+    acc := acc + (a ^ 2 + 100 * b * b)
   return acc
 
 /-- The Broyden tridiagonal map `Fᵢ = (3 - 2 xᵢ) xᵢ - xᵢ₋₁ - 2 xᵢ₊₁ + 1` with `x₋₁ = xₙ = 0`
@@ -455,10 +455,10 @@ def compactCosDot {n : Nat} (u c : Float^[n]) : Float :=
       acc := acc + v.get ⟨k, hk'⟩ * c.get ⟨k, hk'⟩
     return h * acc
 
-/-- Burgers' law `⟨fun u => u * u / 2, id⟩` of `pde.conservation`. `@[inline]`, so that the call
+/-- Burgers' law `⟨fun u => u ^ 2 / 2, id⟩` of `pde.conservation`. `@[inline]`, so that the call
 of `rhsInPlace` (`@[specialize law]`) sees the constructor and `f` becomes a direct call (as for a
 law written at the call site); as a plain constant the copy would still call the closure. -/
-@[inline] def burgersLaw : FinDiff.ConservationLaw Float := ⟨fun u => u * u / 2, id⟩
+@[inline] def burgersLaw : FinDiff.ConservationLaw Float := ⟨fun u => u ^ 2 / 2, id⟩
 
 /-- The initial data `uᵢ = sin (i h)`, `h = 2 π / n`, of `pde.conservation` on the periodic
 `[0, 2 π)`. Built outside the timed call. -/
@@ -483,10 +483,10 @@ def burgersWENOAbsSum {n : Nat} (u0 : Float^[n]) (h t1 : Float) (steps : Nat) : 
   (h * s, r.evals)
 
 /-- The closed-form integrand `e^{-x²}`. -/
-def expNegSq (x : Float) : Float := Float.exp (-(x * x))
+def expNegSq (x : Float) : Float := Float.exp (-x ^ 2)
 
 /-- The closed-form vector-valued integrand `(x, x²)`. -/
-def momentsFn (x : Float) : Float^[2] := ⊞[x, x * x]
+def momentsFn (x : Float) : Float^[2] := ⊞[x, x ^ 2]
 
 /-- Time an adaptive integration `solve : Float → Float → Quad.Result Float Float` of a scalar
 integrand; `a`, `b` are read back through references. `evals` is `Result.evals` of the last call. -/
@@ -504,7 +504,7 @@ def timeQuadScalar (p : Problem) (a b : Float)
 
 /-- The circle–line system `x² + y² = 1, x = y` with its Jacobian. -/
 def circleLine (x : Float^[2]) : Float^[2] × Float^[2, 2] :=
-  (⊞[x[0] * x[0] + x[1] * x[1] - 1, x[0] - x[1]],
+  (⊞[x[0] ^ 2 + x[1] ^ 2 - 1, x[0] - x[1]],
    Tensor.ofFn fun ij : Fin 2 × Fin 2 =>
      match ij with
      | (0, 0) => 2 * x[0] | (0, 1) => 2 * x[1]
@@ -557,25 +557,25 @@ def getOptimConfig (p : Problem) : Optim.Config Float :=
     maxIter := match p.config.getObjValAs? Nat "maxIter" with | .ok n => n | .error _ => 1000 }
 
 /-- The 1-D objective `(x - 1)² + sin x`. -/
-def quadPlusSin (x : Float) : Float := (x - 1) * (x - 1) + Float.sin x
+def quadPlusSin (x : Float) : Float := (x - 1) ^ 2 + Float.sin x
 
 /-- The Rosenbrock function with its gradient. -/
 def rosenbrockFg (x : Float^[2]) : Float × Float^[2] :=
   let a := 1 - x[0]
-  let b := x[1] - x[0] * x[0]
-  (a * a + 100 * b * b, ⊞[-2 * a - 400 * x[0] * b, 200 * b])
+  let b := x[1] - x[0] ^ 2
+  (a ^ 2 + 100 * b * b, ⊞[-2 * a - 400 * x[0] * b, 200 * b])
 
 /-- The Rosenbrock function with its gradient and exact Hessian. -/
 def rosenbrockFgh (x : Float^[2]) : Float × Float^[2] × Float^[2, 2] :=
   let a := 1 - x[0]
-  let b := x[1] - x[0] * x[0]
-  (a * a + 100 * b * b, ⊞[-2 * a - 400 * x[0] * b, 200 * b],
-    ⊞[[2 - 400 * b + 800 * x[0] * x[0], -400 * x[0]], [-400 * x[0], 200]])
+  let b := x[1] - x[0] ^ 2
+  (a ^ 2 + 100 * b * b, ⊞[-2 * a - 400 * x[0] * b, 200 * b],
+    ⊞[[2 - 400 * b + 800 * x[0] ^ 2, -400 * x[0]], [-400 * x[0], 200]])
 
 /-- The convex quadratic `½ (x₀² + 4 x₁²) - x₀ - 2 x₁` with its gradient; the minimizer is
 `(1, 1/2)`. -/
 def quadratic2Fg (x : Float^[2]) : Float × Float^[2] :=
-  (0.5 * (x[0] * x[0] + 4 * x[1] * x[1]) - x[0] - 2 * x[1], ⊞[x[0] - 1, 4 * x[1] - 2])
+  (0.5 * (x[0] ^ 2 + 4 * x[1] ^ 2) - x[0] - 2 * x[1], ⊞[x[0] - 1, 4 * x[1] - 2])
 
 /-- Time a minimizer `solve : Float^[2] → Optim.Result Float (Float^[2])` started at `x0` from
 `args`; the start point goes through `hide`. `evals` is `Result.evals` of the last call, the error
@@ -609,12 +609,12 @@ def rosenbrockChainFg {n : Nat} (x : Float^[n]) : Float × Float^[n] := Id.run d
     if h : i + 1 < n then
       let xj : Float := x.get ⟨i + 1, h⟩
       let a : Float := 1 - xi
-      let b : Float := xj - xi * xi
-      acc := acc + (a * a + 100 * b * b)
+      let b : Float := xj - xi ^ 2
+      acc := acc + (a ^ 2 + 100 * b * b)
       gi := gi - 2 * a - 400 * xi * b
     if h : 0 < i then
       let xm : Float := x.get ⟨i - 1, by omega⟩
-      gi := gi + 200 * (xi - xm * xm)
+      gi := gi + 200 * (xi - xm ^ 2)
     g := g.set ⟨i, hi'⟩ gi
   return (acc, g)
 
@@ -649,10 +649,10 @@ def lotkaVolterraFn (_t : Float) (u : Float^[2]) : Float^[2] :=
 
 /-- The Van der Pol oscillator `u'' = (1 - u²) u' - u` (`μ = 1`) as a system (`van_der_pol`). -/
 def vanDerPolFn (_t : Float) (u : Float^[2]) : Float^[2] :=
-  ⊞[u[1], (1 - u[0] * u[0]) * u[1] - u[0]]
+  ⊞[u[1], (1 - u[0] ^ 2) * u[1] - u[0]]
 
 /-- The scalar equation `x' = -2 t x²` (`decay`), `x t = 1 / (1 + t²)` from `x 0 = 1`. -/
-def decayFn (t : Float) (u : Float^[1]) : Float^[1] := ⊞[-2 * t * u[0] * u[0]]
+def decayFn (t : Float) (u : Float^[1]) : Float^[1] := ⊞[-2 * t * u[0] ^ 2]
 
 /-- The right-hand side of the 1D heat equation `u_t = u_xx` on `(0, 1)` with zero Dirichlet values on
 `n` interior nodes (`heat1d`), in place: written into `du` element by element, with the formula of

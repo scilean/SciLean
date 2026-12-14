@@ -60,6 +60,19 @@ theorem inner_toLp [Inner ℝ X] (x y : X) :
 Proof: definitional (the scoped `Norm` of `WithLp 2 X`). -/
 theorem norm_toLp [Inner ℝ X] (x : X) : ‖WithLp.toLp 2 x‖ = norm₂ ℝ x := rfl
 
+/-- The norm of `WithLp 2 X` on a `toLp` is the computable norm `‖x‖₂` of `X`, if that is the
+Hilbert norm (`LawfulRNormInner`).
+Proof: routine (`norm_toLp`, `LawfulRNormInner.rnorm_eq_norm₂`). -/
+theorem norm_toLp_eq_rnorm [Inner ℝ X] [RNorm X ℝ] [LawfulRNormInner ℝ X] (x : X) :
+    ‖WithLp.toLp 2 x‖ = ‖x‖₂ := (LawfulRNormInner.rnorm_eq_norm₂ (𝕜 := ℝ) x).symm
+
+/-- The squared form of `norm_toLp_eq_rnorm`.
+Proof: routine (`norm₂_sq_eq_re_inner`, `LawfulRNormInner.rnormSq_eq_re_inner`). -/
+theorem norm_toLp_sq_eq_rnormSq {X : Type} [NormedAddCommGroup X] [NormedSpace ℝ X] [Inner ℝ X]
+    [AdjointSpace ℝ X] [RNorm X ℝ] [LawfulRNormInner ℝ X] (x : X) :
+    ‖WithLp.toLp 2 x‖ ^ 2 = ‖x‖₂² := by
+  rw [norm_toLp, norm₂_sq_eq_re_inner, LawfulRNormInner.rnormSq_eq_re_inner (𝕜 := ℝ)]
+
 /-- The Krylov norm of the Impl at `K := ℝ`, `innerNorm ℝ x = √(re ⟪x, x⟫)`, is `norm₂ ℝ x`.
 Proof: routine (`re` is the identity on `ℝ` in both, `RCLike.re_to_real`). -/
 theorem innerNorm_eq_norm₂ [Inner ℝ X] (x : X) : Impl.LinearAlgebra.innerNorm ℝ x = norm₂ ℝ x := by

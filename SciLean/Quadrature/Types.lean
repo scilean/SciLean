@@ -50,13 +50,13 @@ structure CertifiedRule (R : Type) (n : ℕ) {Rs : Type} [RealModelOps R Rs] whe
   status : RuleStatus
 
 /-- Tolerances and limits for `SciLean.Quad.integrate` and `SciLean.Quad.integrateOn`. They stop
-with `Status.converged` when `errorEstimate ≤ atol + rtol * rnorm value`, so the two tolerances add
+with `Status.converged` when `errorEstimate ≤ atol + rtol * ‖value‖₂`, so the two tolerances add
 up. A negative total can never be met. -/
 structure Config (R : Type) {Rs : Type} [RealModelOps R Rs] where
   /-- The absolute part of the tolerance. The default `0` means the test is purely relative, which
   fails on an integral near zero; set this if the integral may vanish. -/
   atol : R := 0
-  /-- The relative part of the tolerance, a fraction of `rnorm value`. -/
+  /-- The relative part of the tolerance, a fraction of `‖value‖₂`. -/
   rtol : R := 1e-8
   /-- The most subintervals to use before stopping with `Status.maxSubintervals`; each bisection
   adds one. The whole interval is always evaluated first, so `0` behaves like `1`. -/
@@ -84,7 +84,7 @@ inductive Status where
 structure Result (R Y : Type) where
   /-- The estimate of the integral: the higher-order rule summed over the final subintervals. -/
   value : Y
-  /-- The error estimate: the size (`rnorm`) of the difference between the two rules, summed over
+  /-- The error estimate: the size (`‖·‖₂`) of the difference between the two rules, summed over
   the final subintervals. It is an estimate, not a bound. -/
   errorEstimate : R
   /-- Why integration stopped. -/

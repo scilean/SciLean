@@ -4,10 +4,10 @@ public import SciLean.Basic
 public import SciLean.LinearAlgebra.Internal.Impl.InnerNorm
 
 /-!
-# Spec: NumLean's `rnorm` on real tensors
+# Spec: NumLean's norm `‖x‖₂` on real tensors
 
-The Mathlib norm on `ℝ^[J]` is definitionally NumLean's `RNorm.rnorm` (`rnorm_eq_norm_tensor`, `rfl`),
-so `Spec` theorems stated with `‖·‖` apply to Impl code that computes `rnorm`. For `x y : ℝ^[J]`,
+The Mathlib norm on `ℝ^[J]` is definitionally NumLean's `‖·‖₂` (`‖·‖₂`; `rnorm_eq_norm_tensor`,
+`rfl`), so `Spec` theorems stated with `‖·‖` apply to Impl code that computes `‖·‖₂`. For `x y : ℝ^[J]`,
 `inner ℝ x y` is NumLean's `Tensor.dot`, also definitionally the `InnerProductSpace` inner that
 `Orthonormal` and the Mathlib-only Theory files use (`dot_eq_inner_tensor`).
 -/
@@ -20,10 +20,15 @@ open NumLean
 
 variable {J : Type} {nJ : ℕ} [IndexType J nJ]
 
-/-- At `ℝ`, NumLean's `rnorm` of a real tensor is its Mathlib norm.
-Proof: definitional (`rnorm x = sqrt (re ⟪x,x⟫)`). -/
-theorem rnorm_eq_norm_tensor (x : ℝ^[J]) : RNorm.rnorm x = ‖x‖ := by
+/-- At `ℝ`, NumLean's `‖·‖₂` of a real tensor is its Mathlib norm.
+Proof: definitional (`‖x‖₂ = sqrt (re ⟪x,x⟫)`). -/
+theorem rnorm_eq_norm_tensor (x : ℝ^[J]) : ‖x‖₂ = ‖x‖ := by
   rfl
+
+/-- At `ℝ`, NumLean's `rnormSq` of a real tensor is the square of its Mathlib norm.
+Proof: routine (`LawfulRNorm.rnorm_sq`). -/
+theorem rnormSq_eq_norm_sq_tensor (x : ℝ^[J]) : ‖x‖₂² = ‖x‖ ^ 2 :=
+  (LawfulRNorm.rnorm_sq x).symm
 
 /-- At `ℝ`, NumLean's `Tensor.dot` of real tensors is the inner product of the
 `InnerProductSpace ℝ ℝ^[J]` instance. Proof: definitional (`inner := dot`). -/
@@ -65,15 +70,15 @@ theorem norm_sq_eq_dotProduct (x : ℝ^[J]) :
   simp only [Function.comp_apply, Tensor.Lemmas.linearEquivFun_apply, Real.norm_eq_abs]
   rw [sq_abs, pow_two]
 
-/-- At `ℝ`, NumLean's `rnorm` of a nested real tensor `Tensor (ℝ^[J]) I` is its Mathlib norm.
+/-- At `ℝ`, NumLean's `‖·‖₂` of a nested real tensor `Tensor (ℝ^[J]) I` is its Mathlib norm.
 Proof: definitional (as `rnorm_eq_norm_tensor`). -/
 theorem rnorm_eq_norm_tensor_nested {I : Type} {nI : ℕ} [IndexType I nI] (x : Tensor (ℝ^[J]) I) :
-    RNorm.rnorm x = ‖x‖ := by
+    ‖x‖₂ = ‖x‖ := by
   rfl
 
-/-- At `ℝ`, NumLean's `rnorm` of a complex tensor is its Mathlib norm (the bridge norm
-`‖w‖ = toReal (rnorm w)`, read through `ℝ`).
+/-- At `ℝ`, NumLean's `‖·‖₂` of a complex tensor is its Mathlib norm (the bridge norm
+`‖w‖ = toReal ‖w‖₂`, read through `ℝ`).
 Proof: definitional. -/
-theorem rnorm_eq_norm_complex (w : ℂ^[J]) : RNorm.rnorm w = ‖w‖ := rfl
+theorem rnorm_eq_norm_complex (w : ℂ^[J]) : ‖w‖₂ = ‖w‖ := rfl
 
 end SciLean.Spec.LinearAlgebra

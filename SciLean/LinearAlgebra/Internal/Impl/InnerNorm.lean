@@ -7,7 +7,7 @@ public import SciLean.Basic
 
 `innerNorm K v = √(re ⟪v, v⟫)`, the norm of every Krylov contract (CG, GMRES, Arnoldi, Lanczos):
 the one that the `Inner K X` of the state type gives, with no `RNorm X R`. At `X := R^[I]` and
-`K := R` it is NumLean's `rnorm`.
+`K := R` it is NumLean's `‖·‖₂`.
 -/
 
 @[expose] public section

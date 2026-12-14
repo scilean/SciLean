@@ -77,7 +77,7 @@ $(f(a) + f(b)) / 2 - s (b - a) / 2$, with the speed $s$ set by the kind of flux.
 
 ```lean
 let burgers : FinDiff.ConservationLaw Float :=
-  ⟨fun u => u * u / 2, fun u => u⟩
+  ⟨fun u => u ^ 2 / 2, fun u => u⟩
 let F := FinDiff.Flux.rusanov.eval burgers 0 1 0
 -- F is 0.75.
 ```
@@ -108,7 +108,7 @@ With `periodic`, the entries sum to `0`, so $∑_i u_i$ is conserved.
 
 ```lean
 let burgers : FinDiff.ConservationLaw Float :=
-  ⟨fun u => u * u / 2, fun u => u⟩
+  ⟨fun u => u ^ 2 / 2, fun u => u⟩
 let du := FinDiff.rhs burgers .muscl .oneSided 1.0
   (⊞[1.0, 1, 0, 0] : Float^[4])
 -- du is (0, -0.25, 0.75, 0): the step moves to the right.
@@ -133,7 +133,7 @@ from the initial data can become too large.
 
 ```lean
 let burgers : FinDiff.ConservationLaw Float :=
-  ⟨fun u => u * u / 2, fun u => u⟩
+  ⟨fun u => u ^ 2 / 2, fun u => u⟩
 let τ := FinDiff.cflStep burgers (⊞[1.0, -2, 0.5] : Float^[3]) 0.1 0.5
 -- τ is 0.025.
 ```

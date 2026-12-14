@@ -129,14 +129,14 @@ info: 'SciLean.Roots.newtonSystem_step' depends on axioms:
 def SciLeanTests.Roots.bisectionTests : IO Unit := do
   let tol : Float := 1e-11
   -- `x² - 2` on `[1, 2]`, default config
-  let r := Roots.bisection (fun x : Float => x * x - 2) 1 2
+  let r := Roots.bisection (fun x : Float => x ^ 2 - 2) 1 2
   expectNear "bisection √2 (Float.sqrt)" r.x (Float.sqrt 2) tol
   expectNear "bisection √2 (SciPy bisect)" r.x 1.4142135623724243 tol
   expectNear "bisection √2 residual" r.fx 0 1e-10
   expect "bisection √2 status" (r.status == .converged)
   expect "bisection √2 evals" (r.evals == r.iterations + 3)
   -- `x³ - 2x - 5` on `[2, 3]`
-  let c := Roots.bisection (fun x : Float => x * x * x - 2 * x - 5) 2 3
+  let c := Roots.bisection (fun x : Float => x ^ 3 - 2 * x - 5) 2 3
   expectNear "bisection cubic (SciPy brentq)" c.x 2.094551481542327 tol
   expectNear "bisection cubic (SciPy bisect)" c.x 2.0945514815412025 tol
   expect "bisection cubic status" (c.status == .converged)
@@ -147,12 +147,12 @@ def SciLeanTests.Roots.bisectionTests : IO Unit := do
   expectNear "bisection endpoint root" e.x 1 tol
   expect "bisection endpoint evals" (e.evals == e.iterations + 3)
   -- no sign change
-  let n := Roots.bisection (fun x : Float => x * x + 1) (-1) 1
+  let n := Roots.bisection (fun x : Float => x ^ 2 + 1) (-1) 1
   expect "bisection noBracket status" (n.status == .noBracket)
   expect "bisection noBracket iterations" (n.iterations == 0)
   expect "bisection noBracket evals" (n.evals == 2)
   -- iteration limit: five halvings leave the midpoint within `1/2^6` of `√2`
-  let m := Roots.bisection (fun x : Float => x * x - 2) 1 2 { maxIter := 5 }
+  let m := Roots.bisection (fun x : Float => x ^ 2 - 2) 1 2 { maxIter := 5 }
   expect "bisection maxIter status" (m.status == .maxIter)
   expect "bisection maxIter iterations" (m.iterations == 5)
   expect "bisection maxIter evals" (m.evals == 8)
@@ -163,7 +163,7 @@ def SciLeanTests.Roots.bisectionTests : IO Unit := do
 def SciLeanTests.Roots.brentTests : IO Unit := do
   let tol : Float := 1e-11
   -- `√2` on `[1, 2]`, default config; `findZero` is `brent`
-  let f2 := fun x : Float => x * x - 2
+  let f2 := fun x : Float => x ^ 2 - 2
   let r := Roots.brent f2 1 2
   expectNear "brent √2 (Float.sqrt)" r.x (Float.sqrt 2) tol
   expectNear "brent √2 (SciPy brentq)" r.x 1.4142135623731364 tol
@@ -177,7 +177,7 @@ def SciLeanTests.Roots.brentTests : IO Unit := do
   let bis := Roots.bisection f2 1 2
   expect "brent evals < bisection evals" (r.evals < bis.evals) s!"{r.evals} vs {bis.evals}"
   -- `x³ - 2x - 5` on `[2, 3]`, `cos x - x` on `[0, 1]`, Kepler on `[0, 2]`
-  let c := Roots.brent (fun x : Float => x * x * x - 2 * x - 5) 2 3
+  let c := Roots.brent (fun x : Float => x ^ 3 - 2 * x - 5) 2 3
   expectNear "brent cubic (SciPy brentq)" c.x 2.094551481542327 tol
   expect "brent cubic status" (c.status == .converged)
   expect "brent cubic evals" (c.evals == c.iterations + 2)
@@ -198,7 +198,7 @@ def SciLeanTests.Roots.brentTests : IO Unit := do
   let q := Roots.brent (fun x : Float => x - 1) 2 1
   expect "brent endpoint (reversed) x" (q.x == 1 && q.status == .converged)
   -- no sign change
-  let n := Roots.brent (fun x : Float => x * x + 1) (-1) 1
+  let n := Roots.brent (fun x : Float => x ^ 2 + 1) (-1) 1
   expect "brent noBracket status" (n.status == .noBracket)
   expect "brent noBracket iterations" (n.iterations == 0)
   expect "brent noBracket evals" (n.evals == 2)
@@ -209,7 +209,7 @@ def SciLeanTests.Roots.brentTests : IO Unit := do
 /-- Secant and Newton tests against closed forms and SciPy `newton`; throws on failure. -/
 def SciLeanTests.Roots.openTests : IO Unit := do
   let tol : Float := 1e-11
-  let f2 := fun x : Float => x * x - 2
+  let f2 := fun x : Float => x ^ 2 - 2
   -- `√2` by secant from `(1, 2)` and by Newton from `1`
   let s := Roots.secant f2 1 2
   expectNear "secant √2" s.x (Float.sqrt 2) tol
@@ -217,7 +217,7 @@ def SciLeanTests.Roots.openTests : IO Unit := do
   expect "secant √2 status" (s.status == .converged)
   expect "secant √2 evals" (s.evals == s.iterations + 2)
   expect "secant √2 fx" (s.fx == f2 s.x)
-  let n := Roots.newton (fun x : Float => (x * x - 2, 2 * x)) 1
+  let n := Roots.newton (fun x : Float => (x ^ 2 - 2, 2 * x)) 1
   expectNear "newton √2" n.x (Float.sqrt 2) tol
   expectNear "newton √2 (SciPy newton)" n.x 1.414213562373095 tol
   expect "newton √2 status" (n.status == .converged)
@@ -237,13 +237,13 @@ def SciLeanTests.Roots.openTests : IO Unit := do
   expect "newton cos x - x status" (gn.status == .converged)
   expect "newton cos x - x evals" (gn.evals == gn.iterations + 1)
   -- Newton from a bad start: `x³ - 2x + 2` from `0` cycles `0 ↔ 1` exactly
-  let cyc := Roots.newton (fun x : Float => (x * x * x - 2 * x + 2, 3 * x * x - 2)) 0
+  let cyc := Roots.newton (fun x : Float => (x ^ 3 - 2 * x + 2, 3 * x ^ 2 - 2)) 0
   expect "newton cycle status" (cyc.status == .maxIter)
   expect "newton cycle iterations" (cyc.iterations == 100)
   expect "newton cycle evals" (cyc.evals == 101)
   expect "newton cycle x" (cyc.x == 0 || cyc.x == 1) s!"x = {cyc.x}"
   -- singular: zero derivative at the start, and equal values for the secant
-  let sg := Roots.newton (fun x : Float => (x * x - 2, 2 * x)) 0
+  let sg := Roots.newton (fun x : Float => (x ^ 2 - 2, 2 * x)) 0
   expect "newton singular status" (sg.status == .singular)
   expect "newton singular iterations" (sg.iterations == 0)
   expect "newton singular evals" (sg.evals == 1)
@@ -253,20 +253,20 @@ def SciLeanTests.Roots.openTests : IO Unit := do
   expect "secant singular iterations" (sc.iterations == 0)
   expect "secant singular evals" (sc.evals == 2)
   -- tolerances off, `maxIter = 3`: the third Newton iterate of `x² - 2` from `1`, by hand
-  let step := fun x : Float => x - (x * x - 2) / (2 * x)
+  let step := fun x : Float => x - (x ^ 2 - 2) / (2 * x)
   let x3 := step (step (step 1))
-  let t := Roots.newton (fun x : Float => (x * x - 2, 2 * x)) 1
+  let t := Roots.newton (fun x : Float => (x ^ 2 - 2, 2 * x)) 1
     { xtol := 0, rtol := 0, ftol := 0, maxIter := 3 }
   expect "newton 3 iterations status" (t.status == .maxIter)
   expect "newton 3 iterations x" (t.x == x3) s!"{t.x} vs {x3}"
-  expect "newton 3 iterations fx" (t.fx == x3 * x3 - 2)
+  expect "newton 3 iterations fx" (t.fx == x3 ^ 2 - 2)
   expect "newton 3 iterations count" (t.iterations == 3 && t.evals == 4)
 
 /-- Damped Newton for systems against closed forms and SciPy `fsolve`; throws on failure. -/
 def SciLeanTests.Roots.systemTests : IO Unit := do
   let tol : Float := 1e-11
   let circle : Float^[2] → Float^[2] × Float^[2, 2] := fun x =>
-    (⊞[x[0] * x[0] + x[1] * x[1] - 1, x[0] - x[1]],
+    (⊞[x[0] ^ 2 + x[1] ^ 2 - 1, x[0] - x[1]],
      Tensor.ofFn fun ij : Fin 2 × Fin 2 =>
        match ij with
        | (0, 0) => 2 * x[0] | (0, 1) => 2 * x[1]
@@ -288,7 +288,7 @@ def SciLeanTests.Roots.systemTests : IO Unit := do
   expectNear "Examples.circleLine y" e.x[(1 : Fin 2)] s2 tol
   -- `x² + y² = 4, xy = 1` from `[2, 0.5]`
   let two : Float^[2] → Float^[2] × Float^[2, 2] := fun x =>
-    (⊞[x[0] * x[0] + x[1] * x[1] - 4, x[0] * x[1] - 1],
+    (⊞[x[0] ^ 2 + x[1] ^ 2 - 4, x[0] * x[1] - 1],
      Tensor.ofFn fun ij : Fin 2 × Fin 2 =>
        match ij with
        | (0, 0) => 2 * x[0] | (0, 1) => 2 * x[1]

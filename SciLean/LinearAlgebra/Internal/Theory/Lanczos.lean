@@ -9,7 +9,7 @@ public import Mathlib.Analysis.InnerProductSpace.Symmetric
 Mathlib only: no NumLean, no `Impl`. The functions of `Impl.LinearAlgebra.Lanczos` (`step`, `loop`,
 `coeffsLoop`, `lanczos`, `lanczosCoeffs`) mirrored on an abstract real inner product space `E`
 with an operator `A : E → E`, formula by formula (`inner ℝ`, `-`, `•`, `‖·‖` and `1 / β` where the
-Impl has `Tensor.dot`, `-`, `•`, `rnorm` and `1 / β`; the exact tests `req β 0` are `β = 0`).
+Impl has `Tensor.dot`, `-`, `•`, `‖·‖₂` and `1 / β`; the exact tests `req β 0` are `β = 0`).
 The storage is a basis `V : ℕ → E` and the coefficients `α β : ℕ → ℝ`, written by
 `Function.update`; `lanczosT` and `lanczosCoeffsT` return them restricted to `Fin`.
 

@@ -497,7 +497,7 @@ def testErrorNorm : IO Unit := do
   let r1 := 1e-3 / (1e-6 + 1e-3 * 1.5)
   let r2 := -2e-3 / (1e-6 + 1e-3 * 2.0)
   let r3 := 5e-4 / (1e-6 + 1e-3 * 0.5)
-  let want := Float.sqrt ((r1 * r1 + r2 * r2 + r3 * r3) / 3)
+  let want := Float.sqrt ((r1 ^ 2 + r2 ^ 2 + r3 ^ 2) / 3)
   expectNear "errorNorm 3 components" (ODE.errorNorm cfg x x' err) want 1e-13
   expectNear "errorNorm 3 components (literal)" (ODE.errorNorm cfg x x' err) 0.9016402019834 1e-12
   expectNear "errorNorm zero error" (ODE.errorNorm cfg x x' (0 : Float^[3])) 0 0
@@ -719,7 +719,7 @@ def sameState {k : ℕ} (a b : Float^[k]) : Bool := (List.finRange k).all fun i 
 def fOsc (_ : Float) (u : Float^[2]) : Float^[2] := ⊞[u[(1 : Fin 2)], -u[(0 : Fin 2)]]
 
 /-- The nonlinear, time-dependent problem `x' = −2 t x²` (solution `1/(1 + t²)`). -/
-def fRat (t : Float) (u : Float^[1]) : Float^[1] := ⊞[-2 * t * u[(0 : Fin 1)] * u[(0 : Fin 1)]]
+def fRat (t : Float) (u : Float^[1]) : Float^[1] := ⊞[-2 * t * u[(0 : Fin 1)] ^ 2]
 
 /-- One row of a convergence table: the final-state error of `m` with `n, 2n, 4n, 8n` steps on
 `[t0, t1]` from `x0` against the exact end state `want`. The `x` of `ODE.solveFixed` is bitwise
@@ -839,7 +839,7 @@ def testLotkaVolterraRK4 : IO Unit := do
 
 /-- The Van der Pol oscillator `u'' = (1 - u²) u' - u` (`μ = 1`) as a first order system. -/
 def fVdP (_ : Float) (u : Float^[2]) : Float^[2] :=
-  ⊞[u[(1 : Fin 2)], (1 - u[(0 : Fin 2)] * u[(0 : Fin 2)]) * u[(1 : Fin 2)] - u[(0 : Fin 2)]]
+  ⊞[u[(1 : Fin 2)], (1 - u[(0 : Fin 2)] ^ 2) * u[(1 : Fin 2)] - u[(0 : Fin 2)]]
 
 /-- `Impl.ODE.initialStep` for the out-of-place `f`, with fresh buffers: the value `|h|`, for the
 error norm `errNorm` (default `wrms`). -/
@@ -1311,7 +1311,7 @@ def testSolve : IO Unit := do
   IO.println s!"solve: {runs} runs, {points} stored points"
 
 /-- The right-hand side `x' = −2 t x²` (solution `1 / (1 + t²)` from `x(0) = 1`). -/
-def fQuadDecay (t : Float) (u : Float^[1]) : Float^[1] := ⊞[-2 * t * u[(0 : Fin 1)] * u[(0 : Fin 1)]]
+def fQuadDecay (t : Float) (u : Float^[1]) : Float^[1] := ⊞[-2 * t * u[(0 : Fin 1)] ^ 2]
 
 /-- One row of `testSolveSciPy`: the problem (`f`, `[t0, t1]`, `x0`, `cfg`), the reference (DOP853 at
 `rtol = atol = 1e-13`, or the exact solution), and SciPy's `solve_ivp` runs of `RK45` and `RK23` at
@@ -1463,8 +1463,8 @@ def testSolveSciPy : IO Unit := do
   let a := ODE.solveFinal Examples.lotkaVolterraRhs 0 15 (⊞[10.0, 5.0] : Float^[2]) .dopri5 { rtol := 1e-8, atol := 1e-8 }
   expect "solveFinal = Examples.lotkaVolterra.final" (sameFinal a Examples.lotkaVolterra.final)
 
-/-- The normwise error test `ErrorNorm.normwise` (`rnorm e / (atol + rtol · max (rnorm x)
-(rnorm x'))`, the Euclidean `rnorm` of `Float^[2]`) in `ODE.solve` and in the initial step,
+/-- The normwise error test `ErrorNorm.normwise` (`‖e‖₂ / (atol + rtol · max ‖x‖₂
+‖x'‖₂)`, the Euclidean `‖·‖₂` of `Float^[2]`) in `ODE.solve` and in the initial step,
 against the `l2` column of `reference/ode_error_norm.py` (SciPy 1.16.2 `RK45` with the ratio
 replaced; the table of the generalization plan's Q3). `dopri5`, accepted/rejected/`evals`:
 Lotka–Volterra `1e-8` 400/25/2552, defaults 51/13/386, backward `1e-8` 388/20/2450; Van der Pol
@@ -1511,7 +1511,7 @@ def testNormwise : IO Unit := do
 
 /-- The Euclidean norm of `x - want`. -/
 def euclid {k : ℕ} (x : Float^[k]) (want : List Float) : Float :=
-  Float.sqrt ((List.finRange k).foldl (fun m i => m + (x[i] - want[i]!) * (x[i] - want[i]!)) 0)
+  Float.sqrt ((List.finRange k).foldl (fun m i => m + (x[i] - want[i]!) ^ 2) 0)
 
 /-- The interpolant `Impl.ODE.hermite` of the piece `[ts[i], ts[i+1]]` of `r` at `t`. -/
 def pieceAt {k : ℕ} (r : ODE.Result Float (Float^[k])) (i : ℕ) (t : Float) : Float^[k] :=
@@ -2024,7 +2024,7 @@ def heatPure (n : ℕ) (_t : Float) (u : Float^[n]) : Float^[n] :=
 /-- `λₖ = (4/Δx²) sin²(kπΔx/2)`, `Δx = 1/(n+1)`: the eigenvalue of the discrete Laplacian. -/
 def heatLambda (n : ℕ) (k : Float) : Float :=
   let dx := 1 / (n + 1).toFloat
-  4 / (dx * dx) * (Float.sin (k * 3.141592653589793 * dx / 2)) ^ 2
+  4 / dx ^ 2 * (Float.sin (k * 3.141592653589793 * dx / 2)) ^ 2
 
 /-- The exact solution of the semi-discrete system at time `t`, node `i`:
 `e^{−λ₁ t} sin(π xᵢ) + ½ e^{−λ₃ t} sin(3π xᵢ)`. -/

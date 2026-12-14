@@ -19,7 +19,7 @@ Conventions for the point type `X`:
   `RNorm X R` (the norms of the gradient and x-tests);
 * the slope handed to the line search is `Inner.inner R (grad s.o) d` (at tensors `Tensor.dot`,
   bitwise the same), and the trial points are those of `Impl/LineSearch.lean`;
-* the tests use `RNorm.rnorm` of `X`, not a norm fixed by the loop.
+* the tests use `‖·‖₂` of `X`, not a norm fixed by the loop.
 -/
 
 @[expose] public section
@@ -46,16 +46,16 @@ structure DescentState (R : Type) {Rs : Type} [RealModelOps R Rs] (X : Type) (O 
   /-- The number of oracle calls. -/
   evals : ℕ
 
-/-- The gradient test: `0 < gtol` and `rnorm g ≤ gtol` for the gradient `g`. -/
+/-- The gradient test: `0 < gtol` and `‖g‖₂ ≤ gtol` for the gradient `g`. -/
 def gradTest {O : Type} (grad : O → X) (gtol : R) (o : O) : Bool :=
-  decide (0 < gtol) && decide (RNorm.rnorm (grad o) ≤ gtol)
+  decide (0 < gtol) && decide (‖grad o‖₂ ≤ gtol)
 
 /-- The step test after an accepted step `x → x'` with values `f → f'`: the f-test
 `0 < ftol` and `|f' - f| ≤ ftol * (1 + |f'|)`, or the x-test `0 < xtol` and
-`rnorm (x' - x) ≤ xtol * (1 + rnorm x')`. -/
+`‖x' - x‖₂ ≤ xtol * (1 + ‖x'‖₂)`. -/
 def stepTest (ftol xtol f f' : R) (x x' : X) : Bool :=
   (decide (0 < ftol) && decide (ROps.abs (f' - f) ≤ ftol * (1 + ROps.abs f'))) ||
-  (decide (0 < xtol) && decide (RNorm.rnorm (x' - x) ≤ xtol * (1 + RNorm.rnorm x')))
+  (decide (0 < xtol) && decide (‖x' - x‖₂ ≤ xtol * (1 + ‖x'‖₂)))
 
 /-- One step of the descent loop with the oracle `oracle` from the state `s`, returning the new
 state and, if the loop stops,

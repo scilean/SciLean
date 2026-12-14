@@ -58,7 +58,7 @@ def fixedLoop [CopyInto X] {s : ℕ} {σ : Type} (tab : Tableau R s) (f : R → 
 checking the final state is enough and costs nothing per step. Only `NaN` counts, because a finite
 state can overflow its norm to infinity. A state that is only infinite is therefore not flagged. -/
 def fixedStatus [RNorm X R] (t0 t1 : R) (steps : ℕ) (x : X) : Status :=
-  let n : R := RNorm.rnorm x
+  let n : R := ‖x‖₂
   if ROps.isNaN n then .nonFinite
   else if steps = 0 && !reqStrict t0 t1 then .maxSteps
   else .success

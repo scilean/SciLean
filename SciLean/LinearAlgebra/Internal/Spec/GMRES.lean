@@ -419,11 +419,12 @@ with `gmres (K := ℝ) A b x0 cfg (fun v => v) restart` unfolded to
 `gmresInPlace (K := ℝ) (fun x _ => A x) b x0 cfg (fun r _ => r) restart`): for a linear `A`,
 without preconditioning and without a restart within the run (`restart = 0` or
 `iterations ≤ restart`), the returned `x` lies in `x₀ + K_k(A, r₀)` with `k = iterations` and
-`r₀ = b - A x₀`, and minimizes `norm₂ ℝ (b - A y)` over it, for every status.
+`r₀ = b - A x₀`, and minimizes `‖b - A y‖₂` over it, for every status.
 Proof: routine (`gmres_real` with `M = fun v => v`: the result is `gmresT` on `WithLp 2 X` for
 `liftLin A`; then `gmresT_minimizes` there, read back on `X` by `mem_krylov_lift` and
-`norm_toLp`). -/
-theorem gmres_minimizes (A : X →ₗ[ℝ] X) (b x0 : X)
+`norm_toLp_eq_rnorm`). -/
+theorem gmres_minimizes [RNorm X ℝ] [LawfulRNormInner ℝ X]
+    (A : X →ₗ[ℝ] X) (b x0 : X)
     (cfg : SciLean.LinearAlgebra.KrylovConfig ℝ) (restart : ℕ)
     (r : SciLean.LinearAlgebra.Result ℝ X)
     (hr : Impl.LinearAlgebra.gmresInPlace (K := ℝ) (fun x _ => A x) b x0 cfg (fun r _ => r)
@@ -431,7 +432,7 @@ theorem gmres_minimizes (A : X →ₗ[ℝ] X) (b x0 : X)
     (hrestart : restart = 0 ∨ r.iterations ≤ restart) :
     r.x - x0 ∈ SciLean.LinearAlgebra.krylov A (b - A x0) r.iterations ∧
       ∀ y ∈ SciLean.LinearAlgebra.krylov A (b - A x0) r.iterations,
-        norm₂ ℝ (b - A r.x) ≤ norm₂ ℝ (b - A (x0 + y)) := by
+        ‖b - A r.x‖₂ ≤ ‖b - A (x0 + y)‖₂ := by
   have h := gmres_real (⇑A) (fun v => v) b x0 cfg restart
   simp only [lift_id, ← coe_liftLin] at h
   rw [hr] at h
@@ -441,6 +442,8 @@ theorem gmres_minimizes (A : X →ₗ[ℝ] X) (b x0 : X)
     cfg.rtol cfg.atol cfg.maxIter restart hrestart
   rw [hx, hi]
   exact ⟨(mem_krylov_lift (⇑A) (b - A x0) _ _).mp hmem,
-    fun y hy => hmin (WithLp.toLp 2 y) ((mem_krylov_lift (⇑A) (b - A x0) y _).mpr hy)⟩
+    fun y hy => by
+      rw [← norm_toLp_eq_rnorm, ← norm_toLp_eq_rnorm]
+      exact hmin (WithLp.toLp 2 y) ((mem_krylov_lift (⇑A) (b - A x0) y _).mpr hy)⟩
 
 end SciLean.Spec.LinearAlgebra

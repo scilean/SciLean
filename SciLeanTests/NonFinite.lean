@@ -27,7 +27,7 @@ def testBracketing : IO Unit := do
     s!"x = {e.x}, status = {repr e.status}"
   let z := Roots.brent (fun x : Float => x) 0 1
   expect "brent exact root" (z.status == .converged && z.x == 0) s!"x = {z.x}"
-  let n := Roots.brent (fun x : Float => x * x + 1) 0 1
+  let n := Roots.brent (fun x : Float => x ^ 2 + 1) 0 1
   expect "brent no bracket" (n.status == .noBracket) s!"{repr n.status}"
 
 /-- `integrate` does not take a `NaN` end for an empty interval. -/

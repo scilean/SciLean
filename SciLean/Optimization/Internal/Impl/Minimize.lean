@@ -24,7 +24,7 @@ variable {X : Type} [AddGroupOps X] [SMul R X] [Axpy R X] [Inner R X] [RNorm X R
 /-- Gradient descent with the line search `ls`: the descent loop (`descentLoop`) with no memory and
 the
 direction `-g`, where `(f, g) = fg x`. With `.fixed α` the new point is `x + α • (-g)`, which at ℝ
-is `x - α • ∇f x`. `‖·‖` is `rnorm` of `X`.
+is `x - α • ∇f x`. `‖·‖` is `‖·‖₂` of `X`.
 
 Exit order of each pass: (1) `0 < gtol ∧ ‖g‖ ≤ gtol` gives `.converged`; (2) no iteration left
 (`cfg.maxIter` accepted steps taken) gives `.maxIter`; (3) a failed line search gives
@@ -40,10 +40,10 @@ def gradientDescent (fg : X → R × X) (x0 : X) (ls : LineSearch R)
 /-- Minimize `f` from `x0` with a first-order method. Implements `Optim.minimize`.
 `.gradientDescent ls` is `gradientDescent`, `.lbfgs memory ls` is `lbfgs`. `fg x = (f x, ∇f x)`,
 `∇f x : X` the gradient for the inner product of `Inner R X` (the Riesz representative of the
-derivative). `‖·‖` is `rnorm` of `X`; as for the Krylov solvers, the method assumes
-`rnorm v = √⟪v, v⟫` on `X`, i.e. `LawfulRNormInner ℝ X` (at `ℝ`; at `Float` the analogue), so that
+derivative). `‖·‖` is `‖·‖₂` of `X`; as for the Krylov solvers, the method assumes
+`‖v‖₂ = √⟪v, v⟫` on `X`, i.e. `LawfulRNormInner ℝ X` (at `ℝ`; at `Float` the analogue), so that
 `‖g‖² = ⟪g, g⟫`. They agree at `R^[I]`, products, `R^[I, J]` and `Complex64^[I]` over `Float`; with a
-different `RNorm` the stopping tests mix two norms (`gtol` is tested in `rnorm`, the line search and
+different `RNorm` the stopping tests mix two norms (`gtol` is tested in `‖·‖₂`, the line search and
 the directions use `⟪·, ·⟫`).
 
 **Iteration.** At the iterate `x` with `(f, g) = fg x`: the direction is `d = -g` for

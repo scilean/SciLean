@@ -59,7 +59,7 @@ All statements are at `R := ℝ`, except the three `…InPlace_eq`, which hold a
 * The formulas, the fixed-step solvers and the accepted steps need the laws of a module
   (`[AddCommGroup X] [Module ℝ X] [Axpy ℝ X] [LawfulAxpy ℝ X]`). They hold for any error norm.
 * The error bounds also need a topology (`[NormedAddCommGroup X] [NormedSpace ℝ X]`). Errors are
-  measured in `RNorm.rnorm`, which must be a continuous seminorm (`LawfulRNorm`): at `ℝ^[I]` it
+  measured in `‖·‖₂`, which must be a continuous seminorm (`LawfulRNorm`): at `ℝ^[I]` it
   is the Mathlib norm, and at a product the L2 norm of NumLean.
 * Sizes, end points and the agreement of the final-state forms need no laws
   (`[AddGroupOps X] [SMul ℝ X] [Axpy ℝ X]`).
@@ -226,12 +226,12 @@ assumption, not derived here from smoothness and the order conditions. -/
 theorem solveFixed_error_le (method : Method ℝ) (f : ℝ → X → X) (y : ℝ → X)
     (t0 t1 : ℝ) (ht : t0 ≤ t1)
     (hy : ∀ t ∈ Set.Icc t0 t1, HasDerivWithinAt y (f t (y t)) (Set.Icc t0 t1) t)
-    (L : NNReal) (hL : ∀ t u v, RNorm.rnorm (f t u - f t v) ≤ L * RNorm.rnorm (u - v))
+    (L : NNReal) (hL : ∀ t u v, ‖f t u - f t v‖₂ ≤ L * ‖u - v‖₂)
     (hΛ : 0 < method.incrementLipschitz L) (C : ℝ)
     (hloc : ∀ t h, t0 ≤ t → 0 ≤ h → t + h ≤ t1 →
-      RNorm.rnorm (y (t + h) - step method f t h (y t)) ≤ C * h ^ (method.order + 1))
+      ‖y (t + h) - step method f t h (y t)‖₂ ≤ C * h ^ (method.order + 1))
     (steps : ℕ) (hsteps : 0 < steps) (hh : (t1 - t0) / steps * L ≤ 1) :
-    RNorm.rnorm ((solveFixed f t0 t1 (y t0) steps method).x - y t1) ≤
+    ‖(solveFixed f t0 t1 (y t0) steps method).x - y t1‖₂ ≤
       C * (Real.exp (method.incrementLipschitz L * (t1 - t0)) - 1) /
         method.incrementLipschitz L * ((t1 - t0) / steps) ^ method.order :=
   Spec.ODE.solveFixed_error_le method f y t0 t1 ht hy L hL hΛ C hloc steps hsteps hh
@@ -248,11 +248,11 @@ theorem solve_error_le (f : ℝ → X → X) (y : ℝ → X) (t0 t1 : ℝ) (ht :
     (hy : ∀ t ∈ Set.Icc t0 t1, HasDerivWithinAt y (f t (y t)) (Set.Icc t0 t1) t)
     (method : Method ℝ) (cfg : Config ℝ) (errNorm : ErrorNorm ℝ X) (r : Result ℝ X)
     (hr : r = solve f t0 t1 (y t0) method cfg errNorm) (hsucc : r.status = .success)
-    (L : NNReal) (hL : ∀ t u v, RNorm.rnorm (f t u - f t v) ≤ L * RNorm.rnorm (u - v))
+    (L : NNReal) (hL : ∀ t u v, ‖f t u - f t v‖₂ ≤ L * ‖u - v‖₂)
     (hh : ∀ i, i < r.steps → (r.ts[i + 1]! - r.ts[i]!) * L ≤ 1) :
-    RNorm.rnorm (r.x - y t1) ≤ ∑ i ∈ Finset.range r.steps,
+    ‖r.x - y t1‖₂ ≤ ∑ i ∈ Finset.range r.steps,
       Real.exp (method.incrementLipschitz L * (t1 - r.ts[i + 1]!)) *
-        RNorm.rnorm (y r.ts[i + 1]! - step method f r.ts[i]! (r.ts[i + 1]! - r.ts[i]!) (y r.ts[i]!)) :=
+        ‖y r.ts[i + 1]! - step method f r.ts[i]! (r.ts[i + 1]! - r.ts[i]!) (y r.ts[i]!)‖₂ :=
   Spec.ODE.solve_error_le f y t0 t1 ht hy method cfg errNorm r hr hsucc L hL hh
 
 /-- The error of `SciLean.ODE.Result.eval` on an accepted step of length $h_i$ is at most the
@@ -270,15 +270,15 @@ theorem solve_eval_error_le
     (ht : t0 ≤ t1) (hy : ∀ t ∈ Set.Icc t0 t1, HasDerivWithinAt y (f t (y t)) (Set.Icc t0 t1) t)
     (method : Method ℝ) (cfg : Config ℝ) (errNorm : ErrorNorm ℝ X) (x0 : X)
     (r : Result ℝ X) (hr : r = solve f t0 t1 x0 method cfg errNorm) (L : NNReal)
-    (hL : ∀ t u v, RNorm.rnorm (f t u - f t v) ≤ L * RNorm.rnorm (u - v))
+    (hL : ∀ t u v, ‖f t u - f t v‖₂ ≤ L * ‖u - v‖₂)
     (i : ℕ) (hi : i + 1 < r.ts.size) (hy4 : ContDiffOn ℝ 4 y (Set.Icc r.ts[i]! r.ts[i + 1]!))
     (M4 : ℝ) (hM : ∀ s ∈ Set.Icc r.ts[i]! r.ts[i + 1]!,
-      RNorm.rnorm (iteratedDerivWithin 4 y (Set.Icc r.ts[i]! r.ts[i + 1]!) s) ≤ M4)
+      ‖iteratedDerivWithin 4 y (Set.Icc r.ts[i]! r.ts[i + 1]!) s‖₂ ≤ M4)
     (t : ℝ) (htm : t ∈ Set.Icc r.ts[i]! r.ts[i + 1]!) :
-    RNorm.rnorm (r.eval t - y t) ≤
-      max (RNorm.rnorm (r.xs[i]! - y r.ts[i]!)) (RNorm.rnorm (r.xs[i + 1]! - y r.ts[i + 1]!)) +
+    ‖r.eval t - y t‖₂ ≤
+      max ‖r.xs[i]! - y r.ts[i]!‖₂ ‖r.xs[i + 1]! - y r.ts[i + 1]!‖₂ +
       (r.ts[i + 1]! - r.ts[i]!) * (4 / 27) * L *
-        (RNorm.rnorm (r.xs[i]! - y r.ts[i]!) + RNorm.rnorm (r.xs[i + 1]! - y r.ts[i + 1]!)) +
+        (‖r.xs[i]! - y r.ts[i]!‖₂ + ‖r.xs[i + 1]! - y r.ts[i + 1]!‖₂) +
       (r.ts[i + 1]! - r.ts[i]!) ^ 4 / 384 * M4 :=
   Spec.ODE.solve_eval_error_le f y t0 t1 ht hy method cfg errNorm x0 r hr L hL i hi hy4 M4 hM t htm
 

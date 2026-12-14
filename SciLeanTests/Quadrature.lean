@@ -28,8 +28,8 @@ def testExactness : IO Unit := do
   expectNear "simpson ∫₀¹ 2x+1" (Quad.Rule.simpson.apply lin 0 1) 2 tol
   expectNear "simpson ∫₋₂³ 3x-1" (Quad.Rule.simpson.apply lin' (-2) 3) 2.5 tol
   -- ∫₀¹ x³ = 1/4, ∫₋₂³ x³ = (81 - 16)/4, ∫₀¹ x² = 1/3, ∫₋₂³ x² = 35/3
-  let cube := fun x : Float => x * x * x
-  let sq := fun x : Float => x * x
+  let cube := fun x : Float => x ^ 3
+  let sq := fun x : Float => x ^ 2
   expectNear "simpson ∫₀¹ x³" (Quad.Rule.simpson.apply cube 0 1) 0.25 tol
   expectNear "simpson ∫₋₂³ x³" (Quad.Rule.simpson.apply cube (-2) 3) 16.25 tol
   expectNear "simpson ∫₀¹ x²" (Quad.Rule.simpson.apply sq 0 1) (1 / 3) tol
@@ -74,7 +74,7 @@ def testComposite : IO Unit := do
 composite trapezoid with `m = 1000`, tolerance `1e-6` (error `h² / 12 · 2 = 1.7e-7` in the second
 component). -/
 def testVector : IO Unit := do
-  let f : Float → Float^[2] := fun x => ⊞[x, x * x]
+  let f : Float → Float^[2] := fun x => ⊞[x, x ^ 2]
   let v : Float^[2] := Quad.Rule.simpson.apply f 0 1
   expectNear "simpson vector [0]" v[0] 0.5 1e-14
   expectNear "simpson vector [1]" v[1] (1 / 3) 1e-14
@@ -287,7 +287,7 @@ def testIntegrateOn : IO Unit := do
   expect "integrateOn univ converged" (line.status == .converged)
   expectNear "integrateOn ∫ℝ e^{-x²}" line.value 1.7724538509055159 1e-7
   expectEvals "integrateOn univ" line 15
-  let half := Quad.integrateOn (fun x : Float => Float.exp (-x * x)) (.Ici 0)
+  let half := Quad.integrateOn (fun x : Float => Float.exp (-x ^ 2)) (.Ici 0)
   expect "integrateOn Ici converged" (half.status == .converged)
   expectNear "integrateOn ∫₀^∞ e^{-x²}" half.value 0.8862269254527579 1e-7
   expectEvals "integrateOn Ici" half 15
@@ -295,8 +295,8 @@ def testIntegrateOn : IO Unit := do
   expect "integrateOn Iic converged" (neg.status == .converged)
   expectNear "integrateOn ∫_{-∞}^0 eˣ" neg.value 1 1e-7
   expectEvals "integrateOn Iic" neg 15
-  let direct := Quad.integrate (fun x : Float => Float.exp (-x * x)) (-1) 1
-  let icc := Quad.integrateOn (fun x : Float => Float.exp (-x * x)) (.Icc (-1) 1)
+  let direct := Quad.integrate (fun x : Float => Float.exp (-x ^ 2)) (-1) 1
+  let icc := Quad.integrateOn (fun x : Float => Float.exp (-x ^ 2)) (.Icc (-1) 1)
   expect "integrateOn Icc = integrate"
     (icc.value == direct.value && icc.errorEstimate == direct.errorEstimate &&
       icc.status == direct.status && icc.subintervals == direct.subintervals &&
@@ -331,7 +331,7 @@ Observed: error `< 2.2e-16`,
 estimate `1.38e-10`, `.converged`, 21 subintervals, 410 evaluations (the estimate `‖K - G‖` is
 the error of the 3-point rule, so it is pessimistic). -/
 def testIntegrateOrder3 : IO Unit := do
-  let r := Quad.integrate (fun x : Float => Float.exp (-x * x)) (-1) 1 { rtol := 1e-10, order := 3 }
+  let r := Quad.integrate (fun x : Float => Float.exp (-x ^ 2)) (-1) 1 { rtol := 1e-10, order := 3 }
   expect "integrate order 3 converged" (r.status == .converged)
   expectNear "integrate order 3 e^{-x²}" r.value 1.493648265624854 1e-10
   expectEvals "integrate order 3" r 10

@@ -75,9 +75,9 @@ stopped it early: `iterations` is the dimension of the Krylov space it is optima
 `SciLean.LinearAlgebra.energyNorm A x` is $√⟪x, A x⟫$.
 
 The state type `X` is at the level `Krylov` of `SciLean/Basic.lean`. Sizes are measured in
-`norm₂ ℝ x = √⟪x, x⟫`, not in $‖·‖$, because Mathlib's norm on a product is the max norm. `ℝ^[I]`,
-`ℝ^[I] × ℝ^[J]` and `ℝ^[I, J]` are instances. At `ℝ^[I]`, `norm₂ ℝ x = ‖x‖`
-(`NumLean.norm₂_eq_norm`). -/
+$‖x‖_2 = √⟪x, x⟫$ (`‖x‖₂`, with `[LawfulRNormInner ℝ X]`), not in $‖·‖$, because Mathlib's norm on a
+product is the max norm. `ℝ^[I]`, `ℝ^[I] × ℝ^[J]` and `ℝ^[I, J]` are instances. At `ℝ^[I]`,
+$‖x‖_2 = ‖x‖$ (`NumLean.LawfulRNormInner.rnorm_eq_norm₂`, `NumLean.norm₂_eq_norm`). -/
 
 section Krylov
 
@@ -125,10 +125,11 @@ $2 ((√κ - 1) / (√κ + 1))^k$ times its initial value. -/
 -- degree `≤ k` with `max_{[μ, L]} |p| ≤ 2 ((√κ - 1) / (√κ + 1))ᵏ` (`exists_poly_chebyshev_bound`,
 -- from `T_k(cosh θ) = cosh (k θ)`); the spectral theorem for `A` reduces `‖p(A) e‖_A` to `max |p|`
 -- on `[μ, L]` (`energyNorm_aeval_le`); `cgT_error_le`.
-theorem cg_error_le [FiniteDimensional ℝ X] (A : X →ₗ[ℝ] X)
+theorem cg_error_le [FiniteDimensional ℝ X] [RNorm X ℝ] [LawfulRNormInner ℝ X]
+    (A : X →ₗ[ℝ] X)
     (hA : ∀ u v, inner ℝ (A u) v = inner ℝ u (A v)) (μ L : ℝ) (hμ : 0 < μ)
-    (hlow : ∀ x, μ * norm₂ ℝ x ^ 2 ≤ inner ℝ x (A x))
-    (hup : ∀ x, inner ℝ x (A x) ≤ L * norm₂ ℝ x ^ 2) (b x0 xstar : X) (hstar : A xstar = b)
+    (hlow : ∀ x, μ * ‖x‖₂² ≤ inner ℝ x (A x))
+    (hup : ∀ x, inner ℝ x (A x) ≤ L * ‖x‖₂²) (b x0 xstar : X) (hstar : A xstar = b)
     (cfg : KrylovConfig ℝ) (r : Result ℝ X) (hr : cg (K := ℝ) A b x0 cfg = r) :
     energyNorm A (r.x - xstar) ≤
       2 * ((Real.sqrt (L / μ) - 1) / (Real.sqrt (L / μ) + 1)) ^ r.iterations *
@@ -148,11 +149,12 @@ same minimum. -/
 -- Uᵢ`; back substitution solves `R y = g` (`backSolveT_spec`), so the residual is one term `gₜ Uₜ`
 -- of the last basis vector (`0` after a lucky breakdown with `rⱼⱼ ≠ 0`), orthogonal to `A K_k`, and
 -- Pythagoras gives the minimum (`GmresPost.minimizes`).
-theorem gmres_minimizes (A : X →ₗ[ℝ] X) (b x0 : X) (cfg : KrylovConfig ℝ) (restart : ℕ)
+theorem gmres_minimizes [RNorm X ℝ] [LawfulRNormInner ℝ X]
+    (A : X →ₗ[ℝ] X) (b x0 : X) (cfg : KrylovConfig ℝ) (restart : ℕ)
     (r : Result ℝ X) (hr : gmres (K := ℝ) A b x0 cfg (fun v => v) restart = r)
     (hrestart : restart = 0 ∨ r.iterations ≤ restart) :
     r.x - x0 ∈ krylov A (b - A x0) r.iterations ∧
-      ∀ y ∈ krylov A (b - A x0) r.iterations, norm₂ ℝ (b - A r.x) ≤ norm₂ ℝ (b - A (x0 + y)) :=
+      ∀ y ∈ krylov A (b - A x0) r.iterations, ‖b - A r.x‖₂ ≤ ‖b - A (x0 + y)‖₂ :=
   Spec.LinearAlgebra.gmres_minimizes A b x0 cfg restart r hr hrestart
 
 end Krylov

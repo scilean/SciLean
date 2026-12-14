@@ -75,14 +75,14 @@ and the other two after every accepted step. A tolerance of `0` or less turns it
 `SciLean.Optim.nelderMead` reads `xtol` and `ftol` differently (see its docstring).
 `SciLean.Optim.minimize1D` and `SciLean.Optim.goldenSection` take their tolerances directly. -/
 structure Config (R : Type) {Rs : Type} [RealModelOps R Rs] where
-  /-- Stop when the gradient norm is at most `gtol`. The norm is `rnorm` of the point type, which is
+  /-- Stop when the gradient norm is at most `gtol`. The norm is `‖·‖₂` of the point type, which is
   the Euclidean norm at `R^[I]`. -/
   gtol : R := 1e-8
   /-- Stop when a step changes the function value by at most `ftol` times $1 + |f'|$, where $f'$ is
   the new value. Off by default. -/
   ftol : R := 0
   /-- Stop when a step moves the point by at most `xtol` times $1 + ‖x'‖$, where $x'$ is the new
-  point and the norm is `rnorm`. Off by default. -/
+  point and the norm is `‖·‖₂`. Off by default. -/
   xtol : R := 0
   /-- The iteration limit: the most steps to accept before stopping with `Status.maxIter`. -/
   maxIter : ℕ := 1000

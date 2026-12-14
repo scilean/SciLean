@@ -16,7 +16,7 @@ function of one variable, exactly as `Stencil.applyAt` does: `(∑ₗ wₗ f (x 
 s.derivative`, the sum in the order of the offsets.
 
 **Step.** `h` for `step = some h`; otherwise `machinePrec ^ (1 / (s.order + 1)) · (1 + ‖x‖) / ‖v‖`
-with `‖·‖` the `rnorm` of `X` (`jvpStep`), so that the displacement `h ‖v‖` of the argument is
+with `‖·‖` the `‖·‖₂` of `X` (`jvpStep`), so that the displacement `h ‖v‖` of the argument is
 `machinePrec ^ (1 / (s.order + 1)) · (1 + ‖x‖)`, whatever the length of `v`.
 
 **Zero direction.** If `‖v‖ ≤ 0` (that is `v = 0`) the result is `0` and `f` is not called.
@@ -93,10 +93,10 @@ module docstring. -/
 def jvpInPlace [RNorm X R] [CopyInto X] [CopyInto Y] {k : ℕ} (f : X → Y → Y) (x v xs : X)
     (fxb w dst : Y) (s : SciLean.FinDiff.Stencil R k) (step : Option R) (fx : Option Y) :
     Y :=
-  let nv : R := RNorm.rnorm v
+  let nv : R := ‖v‖₂
   if decide (nv ≤ 0) || decide (k = 0) then 0
   else
-    let h : R := jvpStep s step (RNorm.rnorm x) nv
+    let h : R := jvpStep s step ‖x‖₂ nv
     let (_, _, acc) := jvpTerms f x v s (jvpFx f x s fxb fx) h xs w dst
     (1 / h ^ s.derivative) • acc
 

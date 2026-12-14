@@ -682,7 +682,7 @@ def checkQRWith (pre : String)
     for j in List.finRange 30 do
       sumR := sumR + R[(i, j)]
       sumAbsR := sumAbsR + R[(i, j)].abs
-      normR := normR + R[(i, j)] * R[(i, j)]
+      normR := normR + R[(i, j)] ^ 2
       if j < i then expect s!"{pre} 50×30 R[{i},{j}] = 0 below the diagonal" (R[(i, j)] == 0)
   let trR := (List.finRange 30).foldl (fun s i => s + R[(i, i)]) (0 : Float)
   expectNear s!"{pre} 50×30 sum R (scipy)" sumR 0.7237394572413329 3.1e-8
@@ -700,7 +700,7 @@ def checkVecNear {n : ℕ} (name : String) (v : Float^[n]) (ref : List Float) (t
 
 /-- The Euclidean norm of a vector. -/
 def vecNorm {n : ℕ} (v : Float^[n]) : Float :=
-  ((List.finRange n).foldl (fun s i => s + v[i] * v[i]) (0 : Float)).sqrt
+  ((List.finRange n).foldl (fun s i => s + v[i] ^ 2) (0 : Float)).sqrt
 
 /-- The maximum absolute entry of `u - v`. -/
 def vecDiff {n : ℕ} (u v : Float^[n]) : Float :=
@@ -876,8 +876,8 @@ def checkGivensWith (pre : String) (g : Float → Float → Float × Float) : IO
       (3e150, 4e150, 5e150), (-3e-150, 4e-150, 5e-150), (1.0, 2.0, Float.sqrt 5.0),
       (1e-5, 1e-5, 1e-5 * Float.sqrt 2.0)] do
     let (c, s) := g a b
-    expect s!"{pre} givens ({a}, {b}) c² + s² = 1" ((c * c + s * s - 1).abs ≤ 1e-15)
-      s!"{c * c + s * s - 1}"
+    expect s!"{pre} givens ({a}, {b}) c² + s² = 1" ((c ^ 2 + s ^ 2 - 1).abs ≤ 1e-15)
+      s!"{c ^ 2 + s ^ 2 - 1}"
     expectRel s!"{pre} givens ({a}, {b}) c a + s b" (c * a + s * b) h 2e-15
     expect s!"{pre} givens ({a}, {b}) -s a + c b = 0" ((-s * a + c * b).abs ≤ 1e-15 * h)
       s!"{-s * a + c * b}"
@@ -926,7 +926,7 @@ def checkLstsqWith (pre : String)
     let res := (List.finRange 50).foldl (fun s i =>
       let r := (List.finRange 10).foldl (fun s j => s + lstsqA50[(i, j)] * x[j]) (0 : Float) -
         lstsqB50[i]
-      s + r * r) (0 : Float)
+      s + r ^ 2) (0 : Float)
     expectRel s!"{pre} lstsq 50×10 ‖A x - b‖ (numpy)" res.sqrt 8.106089974653637 1e-12
     let nr := normalResidual lstsqA50 x lstsqB50
     expect s!"{pre} lstsq 50×10 max |Aᵀ (A x - b)|" (nr ≤ 1e-12) s!"{nr}"
@@ -1262,7 +1262,7 @@ def checkSchurKernels : IO Unit := do
   let a := fent t1 4 4
   let d := fent t1 5 5
   let p := (a - d) / 2
-  let delta := p * p + fent t1 4 5 * fent t1 5 4
+  let delta := p ^ 2 + fent t1 4 5 * fent t1 5 4
   expect "francis F1 trailing block complex" (delta < 0) s!"{delta}"
   expectNear "francis F1 trailing pair re (numpy)" ((a + d) / 2) 0.9263299397232154 1e-12
   expectNear "francis F1 trailing pair im (numpy)" (Float.sqrt (-delta)) 0.6914872041433828 1e-12
@@ -1312,7 +1312,7 @@ def checkSchurCase {n : ℕ} (pre : String)
   expect s!"{pre} max |Qᵀ Q - I|" (orth ≤ 1e-13) s!"{orth}"
   expect s!"{pre} T quasi-upper-triangular" (quasiTriangular s.t)
   let e := sortedEigs (eig s)
-  let lmax := re.zip im |>.foldl (fun m (a, b) => max m (Float.sqrt (a * a + b * b))) (0 : Float)
+  let lmax := re.zip im |>.foldl (fun m (a, b) => max m (Float.sqrt (a ^ 2 + b ^ 2))) (0 : Float)
   for k in List.range n do
     let (a, b) := e[k]!
     expectNear s!"{pre} sorted eigenvalue {k} re (numpy)" a re[k]! (etol * lmax)
@@ -1492,7 +1492,7 @@ def checkSVDKernels : IO Unit := do
   expect "svd colDots (α, β, γ)" (al == 35 && be == 56 && ga == 44) s!"{al}, {be}, {ga}"
   -- `rotation` then `rotateCols` makes `wᵢᵀ wⱼ` zero (relative `1e-15`), the other data are intact
   let (c, s) := SVD.rotation al be ga
-  expectNear "svd rotation c² + s²" (c * c + s * s) 1 1e-15
+  expectNear "svd rotation c² + s²" (c ^ 2 + s ^ 2) 1 1e-15
   let wr := SVD.rotateCols 3 2 0 1 (by decide) (by decide) c s w32
   let (al', be', ga') := SVD.colDots 3 2 0 1 (by decide) (by decide) wr
   expect "svd rotation makes wᵢᵀ wⱼ zero" (ga'.abs ≤ 1e-15 * Float.sqrt (al' * be'))
@@ -1727,7 +1727,7 @@ def checkSVDWith (pre : String)
   expectNear s!"{pre} svd 50×30 σ₂₉ (scipy)" sig50[29]! 0.8903052161486511 (1e-12 * 0.89)
   expectNear s!"{pre} svd 50×30 σ₂₈ (scipy)" sig50[28]! 1.2281961247638888 (1e-12 * 1.23)
   expectNear s!"{pre} svd 50×30 σ₂₇ (scipy)" sig50[27]! 1.3209056555118968 (1e-12 * 1.32)
-  expectNear s!"{pre} svd 50×30 Σσ² = ‖A‖_F²" (sig50.foldl (fun a x => a + x * x) 0) 495.7692 1e-10
+  expectNear s!"{pre} svd 50×30 Σσ² = ‖A‖_F²" (sig50.foldl (fun a x => a + x ^ 2) 0) 495.7692 1e-10
   -- the 100×50 matrix of the `linalg.svd` benchmark (`svdA100`, full column rank, condition number
   -- 4.06): `Σσ = 275.5999045529858` and the extreme values from `scipy.linalg.svdvals`; 10 sweeps
   -- (measured), `max |U Σ Vᵀ - A| = 1.3e-14` and `max |Vᵀ V - I| = 1.2e-14`
@@ -1737,7 +1737,7 @@ def checkSVDWith (pre : String)
   expectNear s!"{pre} svd 100×50 Σσ (scipy)" (sig100.foldl (· + ·) 0) 275.5999045529858
     (1e-12 * 275.6)
   expectNear s!"{pre} svd 100×50 σ₄₉ (scipy)" sig100[49]! 2.2018771607722485 (1e-12 * 2.2)
-  expectNear s!"{pre} svd 100×50 Σσ² = ‖A‖_F²" (sig100.foldl (fun a x => a + x * x) 0)
+  expectNear s!"{pre} svd 100×50 Σσ² = ‖A‖_F²" (sig100.foldl (fun a x => a + x ^ 2) 0)
     1701.4698193002691 1e-9
   -- `maxIter := 1` on the generic 5×3: one rotating sweep, status `maxIter`, `A = U Σ Vᵀ` still
   let s1 := svd svdA53 { cfg with maxIter := 1 }
@@ -1840,7 +1840,7 @@ def checkMinNormCase {m n : ℕ} (pre : String)
   expectNear s!"{pre} ‖b - A x‖ (numpy)" r.residualNorm resRef (1e-12 * resRef + 1e-14)
   let res := Float.sqrt ((List.finRange m).foldl (fun acc i =>
     let t := (List.finRange n).foldl (fun s j => s + A[(i, j)] * r.x[j]) (0 : Float) - b[i]
-    acc + t * t) 0)
+    acc + t ^ 2) 0)
   expectNear s!"{pre} residualNorm recomputed" r.residualNorm res 1e-13
   return r
 
@@ -2521,7 +2521,7 @@ def checkCGStats {n : ℕ} (name : String) (A : Float^[n] → Float^[n] → Floa
   expect s!"{name} status" (r.status == status) s!"{repr r.status}"
   expect s!"{name} iterations" (r.iterations == its) s!"{r.iterations}"
   expect s!"{name} matvecs = iterations + 2" (r.matvecs == r.iterations + 2) s!"{r.matvecs}"
-  let res : Float := RNorm.rnorm (b - A r.x 0)
+  let res : Float := ‖b - A r.x 0‖₂
   expectNear s!"{name} residualNorm = ‖b - A x‖" r.residualNorm res 1e-15
 
 /-- Whether two CG results are identical (`x` and `residualNorm` bit for bit). -/
@@ -2762,7 +2762,7 @@ def gmresCycleOf {n : ℕ} (A : Float^[n] → Float^[n] → Float^[n]) (r0 : Flo
     (thr : Float) (fuel : ℕ) :
     GMRES.Storage Float Float (Float^[n]) m × ℕ × ℕ × Option SciLean.LinearAlgebra.Status :=
   let s := GMRES.start (GMRES.Storage.zero (R := Float) (K := Float) (X := Float^[n]) m) r0
-    (RNorm.rnorm r0)
+    ‖r0‖₂
   GMRES.cycle A (fun r _ => r) thr fuel 0 s
 
 /-- Compares the storage of a cycle with the reference lists of the NumPy model (`h` by rows, `g`,
@@ -2844,7 +2844,7 @@ def checkGMRESCycle : IO Unit := do
     2.284179941403655 1e-12
   -- the rotations are rotations: `c² + s² = 1`
   for j in List.finRange 4 do
-    expectNear s!"GMRES cycle 6×6 c{j}² + s{j}² = 1" (s.cs[j] * s.cs[j] + s.sn[j] * s.sn[j]) 1 1e-15
+    expectNear s!"GMRES cycle 6×6 c{j}² + s{j}² = 1" (s.cs[j] ^ 2 + s.sn[j] ^ 2) 1 1e-15
   let y := GMRES.backSolve 4 (by omega) s.h s.g
   checkVecNearV "GMRES cycle 6×6 backSolve y (solve_triangular)" y
     [-2.789966764748442, -0.7490512066187442, 1.42249424998901, 0.3449673716630607] 1e-12
@@ -2856,7 +2856,7 @@ def checkGMRESCycle : IO Unit := do
     u + y[i] • s.basis.get i.castSucc) 0
   expect "GMRES cycle 6×6 combine = Σ yᵢ vᵢ" (vecDiff x direct == 0) s!"{vecDiff x direct}"
   -- the residual of `V y` is `|g[4]|`
-  expectNear "GMRES cycle 6×6 ‖b - A V y‖ = |g[4]|" (RNorm.rnorm (b6 - matVec arnoldiA6 x))
+  expectNear "GMRES cycle 6×6 ‖b - A V y‖ = |g[4]|" ‖b6 - matVec arnoldiA6 x‖₂
     s.g[(4 : Fin 5)].abs 1e-13
   -- the operator written into its buffer gives the same cycle
   let (s', steps', _, out') := gmresCycleOf (matVecInPlace arnoldiA6) b6 4 (-1) 10
@@ -2922,7 +2922,7 @@ def gmresA50 : Float^[50, 50] := Tensor.ofFn fun ij : Fin 50 × Fin 50 =>
   let i := ij.1.val
   let j := ij.2.val
   let s : Float := 1.0 + (i % 4 : ℕ).toFloat / 2.0
-  (if i = j then 30.0 * s * s else 0.0) +
+  (if i = j then 30.0 * s ^ 2 else 0.0) +
     (((5 * i + 11 * j + 3 * i * j + 2 * i * i) % 13 : ℕ).toFloat - 6.0) / 4.0
 
 /-- The operator of `Examples.gmresConvection`: the stencil `tridiag(-1.5, 2, -0.5)` of size 10. -/
@@ -2941,7 +2941,7 @@ def checkGMRESStats {n : ℕ} (name : String) (A : Float^[n] → Float^[n] → F
   expect s!"{name} iterations" (r.iterations == its) s!"{r.iterations}"
   expect s!"{name} matvecs = iterations + cycles + 1" (r.matvecs == its + cycles + 1)
     s!"{r.matvecs}, want {its + cycles + 1}"
-  let res : Float := RNorm.rnorm (b - A r.x 0)
+  let res : Float := ‖b - A r.x 0‖₂
   expectNear s!"{name} residualNorm = ‖b - A x‖" r.residualNorm res 1e-15
 
 /-- Entries `0, 17, 49` and the sum of `x : Float^[50]` against the references at the absolute
