@@ -13,22 +13,21 @@ public import SciLean.LinearAlgebra.Internal.Spec.Scalar
 /-!
 # Spec: the Arnoldi process at `ℝ` is the Theory recurrence, on a generic state type
 
-`Impl.LinearAlgebra.arnoldi` at `K := ℝ` on a state type
-`{X} [NormedAddCommGroup X] [NormedSpace ℝ X] [Inner ℝ X] [AdjointSpace ℝ X] [Axpy ℝ X]
-[LawfulAxpy ℝ X] [RNorm X ℝ] [LawfulRNormInner ℝ X]` computes `arnoldiT` of `Theory/Arnoldi.lean` on the inner product space
-`E := WithLp 2 X` (the scoped instances of `NumLean.AdjointSpace`; the transport lemmas are in
-`Spec/L2.lean`) for the operator `L2.lift A`. The storage of the Impl is read as that of the Theory
-mirror: the basis `Vector X (k + 1)` through `basisV` (entry `i` for `i ≤ k`, `0` after) and `toLp`
-(`basisL`), and the flat `(k + 1) × k` storage `Vector ℝ ((k + 1) * k)` through `hV` (entry
-`(a, b)` at `Arnoldi.flatIdx`, `0` outside). Writes are `Function.update` and `setEntry`
-(`basisV_set`, `basisL_set`, `hV_set`). Every kernel at `ℝ` is its mirror, with no hypothesis on the
-data:
+`Impl.LinearAlgebra.arnoldi` at `K := ℝ` on a state type `{X} [NormedAddCommGroup X] [NormedSpace ℝ
+X] [Inner ℝ X] [AdjointSpace ℝ X] [Axpy ℝ X] [LawfulAxpy ℝ X] [RNorm X ℝ] [LawfulRNormInner ℝ X]`
+computes `arnoldiT` of `Theory/Arnoldi.lean` on the inner product space `E := WithLp 2 X` (the
+scoped instances of `NumLean.AdjointSpace`; the transport lemmas are in `Spec/L2.lean`) for the
+operator `L2.lift A`. The storage of the Impl is read as that of the Theory mirror: the basis
+`Vector X (k + 1)` through `basisV` (entry `i` for `i ≤ k`, `0` after) and `toLp` (`basisL`), and
+the flat `(k + 1) × k` storage `Vector ℝ ((k + 1) * k)` through `hV` (entry `(a, b)` at
+`Arnoldi.flatIdx`, `0` outside). Writes are `Function.update` and `setEntry` (`basisV_set`,
+`basisL_set`, `hV_set`). Every kernel at `ℝ` is its mirror, with no hypothesis on the data:
 
 * `mgs_real`: the `for_all_fast` Gram–Schmidt loop is the fold of `mgsStepT` over
   `List.range (j + 1)` (`forAllIn'_rco_mprod`, `forAllIn'_rco_result`); the coefficient
   `inner ℝ v w` of `X` is that of `WithLp 2 X` (`L2.inner_toLp`) and the update
   `axpy (-hᵢⱼ) vᵢ w` is `w - hᵢⱼ • vᵢ` (`L2.toLp_axpy`);
-* `step_real` (`L2.rnorm_eq_norm₂`, `L2.norm_toLp`, `make_real`, `req_real`, `by_cases` on the
+* `step_real` (`rnorm_eq_norm₂`, `L2.norm_toLp`, `make_real`, `req_real`, `by_cases` on the
   Theory-form test `‖w‖ = 0`);
 * `loop_real` (induction on the fuel);
 * `arnoldi_real`: the vectors `Arnoldi.vec` (`basis[j]` of the `Array` of the basis, through
@@ -250,7 +249,7 @@ theorem step_real (A : X → X) (j : ℕ) (hj : j < k) (basis : Vector X (k + 1)
   have hm := mgs_real j hj basis (A basis[j]) h
   unfold Impl.LinearAlgebra.Arnoldi.step stepT
   rw [hv, lift_toLp, ← hm]
-  simp only [rnorm_eq_norm₂, norm_toLp, make_real, isTiny_real]
+  simp only [LawfulRNormInner.rnorm_eq_norm₂ (𝕜 := ℝ), norm_toLp, make_real, isTiny_real]
   by_cases hb : norm₂ ℝ (Impl.LinearAlgebra.Arnoldi.mgs (K := ℝ) j hj basis (A basis[j]) h).1 = 0
   · simp only [hb, decide_true, ↓reduceIte]
     rw [hV_set]
@@ -306,7 +305,7 @@ theorem arnoldi_real (A : X → X) (b : X) (k : ℕ) :
       (Impl.LinearAlgebra.arnoldi (K := ℝ) A b k).steps =
         (arnoldiT (lift A) (WithLp.toLp 2 b) k).steps := by
   unfold Impl.LinearAlgebra.arnoldi arnoldiT
-  simp only [rnorm_eq_norm₂, norm_toLp, req_real]
+  simp only [LawfulRNormInner.rnorm_eq_norm₂ (𝕜 := ℝ), norm_toLp, req_real]
   by_cases hb : norm₂ ℝ b = 0
   · simp only [hb, decide_true, ↓reduceIte]
     refine ⟨fun j => ?_, ?_, trivial⟩

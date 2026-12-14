@@ -1,7 +1,6 @@
 module
 
 public import SciLean.Basic
-public import SciLean.Basic
 public import SciLean.LinearAlgebra.Internal.Theory.Krylov
 public import Mathlib.Analysis.InnerProductSpace.Adjoint
 
@@ -10,7 +9,7 @@ public import Mathlib.Analysis.InnerProductSpace.Adjoint
 
 The Krylov Spec theorems are stated at a state type
 `{X} [NormedAddCommGroup X] [NormedSpace ℝ X] [Inner ℝ X] [AdjointSpace ℝ X] [Axpy ℝ X]
-[LawfulAxpy ℝ X]` with norms `norm₂ ℝ x = √⟪x, x⟫` (generalization plan, settled 1), while the
+[LawfulAxpy ℝ X] [RNorm X ℝ] [LawfulRNormInner ℝ X]` with norms `‖x‖₂ = √⟪x, x⟫`, while the
 Mathlib-only Theory is about an `InnerProductSpace ℝ E`. The norm of `X` is only its topology (the
 max norm at a product): `X` itself is not an inner product space. The bridge is `WithLp 2 X` with
 NumLean's scoped instances (`open scoped NumLean.AdjointSpace`): there the inner product is that of
@@ -23,8 +22,8 @@ or in an Impl.
 
 * `toLp_axpy`: `toLp (axpy a x y) = toLp y + a • toLp x`, by `LawfulAxpy`;
 * `inner_toLp`, `norm_toLp`: the inner product and the norm of `toLp`s are `inner ℝ` and
-  `norm₂ ℝ` on `X` (definitional); `rnorm_eq_norm₂`: the norm `‖x‖₂` of the Impl
-  is `norm₂ ℝ x`, by `LawfulRNormInner ℝ X`;
+  `norm₂ ℝ` on `X` (definitional); the norm `‖x‖₂` of the Impl is
+  `norm₂ ℝ x` by `LawfulRNormInner.rnorm_eq_norm₂`;
 * `lift`, `liftLin`: the operator `A : X → X` (`A : X →ₗ[ℝ] X`) on `WithLp 2 X`, conjugated by
   `WithLp.linearEquiv`; `liftLin_isSymmetric`: it is `IsSymmetric` when
   `⟪A u, v⟫ = ⟪u, A v⟫` on `X`;
@@ -72,11 +71,6 @@ theorem norm_toLp_sq_eq_rnormSq {X : Type} [NormedAddCommGroup X] [NormedSpace �
     [AdjointSpace ℝ X] [RNorm X ℝ] [LawfulRNormInner ℝ X] (x : X) :
     ‖WithLp.toLp 2 x‖ ^ 2 = ‖x‖₂² := by
   rw [norm_toLp, norm₂_sq_eq_re_inner, LawfulRNormInner.rnormSq_eq_re_inner (𝕜 := ℝ)]
-
-/-- The computable norm `‖x‖₂` of a lawful `RNorm` is `norm₂ ℝ x`.
-Proof: routine (`LawfulRNormInner.rnorm_eq_norm₂`). -/
-theorem rnorm_eq_norm₂ [Inner ℝ X] [RNorm X ℝ] [LawfulRNormInner ℝ X] (x : X) :
-    ‖x‖₂ = norm₂ ℝ x := LawfulRNormInner.rnorm_eq_norm₂ (𝕜 := ℝ) x
 
 /-! ### Operators -/
 

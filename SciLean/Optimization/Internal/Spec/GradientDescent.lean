@@ -16,7 +16,8 @@ Here it is read on a point type `{X} [NormedAddCommGroup X] [NormedSpace ℝ X] 
   the inner product of `WithLp 2 X` is that of `X`, `L2.inner_toLp`);
 * convexity transports along the linear equivalence `WithLp.linearEquiv`
   (`ConvexOn.comp_linearMap`);
-* the Lipschitz bound and the distance to `z` are in `‖·‖₂` (`L2.norm_toLp_eq_rnorm`, `WithLp.toLp_sub`);
+* the Lipschitz bound and the distance to `z` are in `‖·‖₂` (`L2.norm_toLp_eq_rnorm`,
+  `WithLp.toLp_sub`);
 * the iterates of the lifted step are `toLp` of the iterates on `X` (`lift_gdStep`,
   `L2.iterate_lift`).
 
@@ -62,8 +63,8 @@ theorem gdStep_rate [RNorm X ℝ] [LawfulRNormInner ℝ X] (f : X → ℝ) (g : 
   have hLW : ∀ w w' : WithLp 2 X, ‖lift g w - lift g w'‖ ≤ L * ‖w - w'‖ := by
     intro w w'
     have h := hL (WithLp.ofLp w) (WithLp.ofLp w')
-    rw [← norm_toLp_eq_rnorm, ← norm_toLp_eq_rnorm, WithLp.toLp_sub, WithLp.toLp_sub, WithLp.toLp_ofLp,
-      WithLp.toLp_ofLp] at h
+    rw [← norm_toLp_eq_rnorm, ← norm_toLp_eq_rnorm, WithLp.toLp_sub, WithLp.toLp_sub,
+      WithLp.toLp_ofLp, WithLp.toLp_ofLp] at h
     exact h
   have h := Theory.Optim.gdStep_rate fW (lift g) hgW hconvW L hLW α hα₀ hα (WithLp.toLp 2 z)
     (fun w => hz (WithLp.ofLp w)) (WithLp.toLp 2 x0) k hk

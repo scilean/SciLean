@@ -12,15 +12,16 @@ public import SciLean.LinearAlgebra.Internal.Impl.Scalar
 
 Design §5.1 and §8 (Saad, *Iterative Methods for Sparse Linear Systems*, Alg. 6.9 and 9.5), on a
 general state type `X` with the scalar `K` of its inner product: `{R Rs} [RealModelOps R Rs] {K}
-[RCOps R K] {X} [AddGroupOps X] [SMul K X] [Axpy K X] [Inner K X] [RNorm X R]` (`K := R` for real vectors,
-`K := Complex64` over `R := Float` for complex ones), with no storage binders for `K`. A cycle of
-length `m` with right preconditioning, as the base docstring of `gmresInPlace` describes it: an
-Arnoldi process on `A M` from `v₀ = r₀ / β` with modified Gram–Schmidt (the generic `Arnoldi.mgs`
-of `Impl/Arnoldi.lean`), the complex Givens rotations (`givensK`) that reduce `H̄` to upper
-triangular form as it grows, and the right-hand side `g = β e₀` rotated with it, so that `|gⱼ₊₁|`
-is the residual norm of the least squares solution after step `j`. The operator `A` and the
+[RCOps R K] {X} [AddGroupOps X] [SMul K X] [Axpy K X] [Inner K X] [RNorm X R]` (`K := R` for real
+vectors, `K := Complex64` over `R := Float` for complex ones), with no storage binders for `K`. A
+cycle of length `m` with right preconditioning, as the base docstring of `gmresInPlace` describes
+it: an Arnoldi process on `A M` from `v₀ = r₀ / β` with modified Gram–Schmidt (the generic
+`Arnoldi.mgs` of `Impl/Arnoldi.lean`), the complex Givens rotations (`givensK`) that reduce `H̄` to
+upper triangular form as it grows, and the right-hand side `g = β e₀` rotated with it, so that
+`|gⱼ₊₁|` is the residual norm of the least squares solution after step `j`. The operator `A` and the
 preconditioner `M` are in place and matrix-free: `A x y` returns `A x` written into `y`, `M r z`
-returns `M r` written into `z`. The norm is `‖v‖₂` (`RNorm X R`), which the methods assume is `√(re ⟪v, v⟫)`.
+returns `M r` written into `z`. The norm is `‖v‖₂` (`RNorm X R`), which the methods assume is
+`√(re ⟪v, v⟫)`.
 
 The storage of a cycle (`GMRES.Storage`), allocated once and reused by every cycle:
 

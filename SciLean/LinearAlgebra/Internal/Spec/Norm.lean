@@ -1,14 +1,13 @@
 module
 
 public import SciLean.Basic
-public import SciLean.Basic
 
 /-!
 # Spec: NumLean's norm `‖x‖₂` on real tensors
 
-The Mathlib norm on `ℝ^[J]` is definitionally NumLean's `‖·‖₂` (`‖·‖₂`; `rnorm_eq_norm_tensor`,
-`rfl`), so `Spec` theorems stated with `‖·‖` apply to Impl code that computes `‖·‖₂`. For `x y : ℝ^[J]`,
-`inner ℝ x y` is NumLean's `Tensor.dot`, also definitionally the `InnerProductSpace` inner that
+The Mathlib norm on `ℝ^[J]` is definitionally NumLean's `‖·‖₂` (`rnorm_eq_norm_tensor`, `rfl`), so
+`Spec` theorems stated with `‖·‖` apply to Impl code that computes `‖·‖₂`. For `x y : ℝ^[J]`, `inner
+ℝ x y` is NumLean's `Tensor.dot`, also definitionally the `InnerProductSpace` inner that
 `Orthonormal` and the Mathlib-only Theory files use (`dot_eq_inner_tensor`).
 -/
 

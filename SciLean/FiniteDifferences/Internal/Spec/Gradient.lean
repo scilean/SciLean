@@ -680,12 +680,13 @@ theorem hessian_diag [DecidableEq I] (f : ℝ^[I] → ℝ) (x : ℝ^[I]) (h : �
 theorem hessM_eq [DecidableEq I] (f : ℝ^[I] → ℝ) (x : ℝ^[I]) (h : ℝ) {i j : I} (hij : i ≠ j) :
     hessM f x (some h) i j =
       (f (x + h • ev i + h • ev j) - f (x + h • ev i - h • ev j) -
-        f (x - h • ev i + h • ev j) + f (x - h • ev i - h • ev j)) / (4 * h * h) := by
+        f (x - h • ev i + h • ev j) + f (x - h • ev i - h • ev j)) / (4 * h ^ 2) := by
   unfold hessM
   simp only [hessianStep, Option.getD_some]
   have key : ∀ p q : ℝ, (x.set i (x[i] + p)).set j (x[j] + q) = x + p • ev i + q • ev j :=
     fun p q => set_set_eq x hij p q
   simp only [sub_eq_add_neg, key, neg_smul]
+  ring
 
 /-- The off-diagonal entries of the Hessian (`hessian_offDiag`).
 Proof: routine (`hessian_entry`, `hessM_eq`; for `j < i` the arguments of the four values are
@@ -704,7 +705,6 @@ theorem hessian_offDiag [DecidableEq I] (f : ℝ^[I] → ℝ) (x : ℝ^[I]) (h :
   simp only [Fin.eta, IndexType.fromFin_toFin]
   by_cases hlt : (toFin i).1 < (toFin j).1
   · rw [ite_of_pos' hlt, hessM_eq f x h hij]
-    ring_nf
   · rw [ite_of_neg' hlt, hessM_eq f x h hij.symm]
     have e1 : x + h • ev j + h • ev i = x + h • ev i + h • ev j := add_right_comm _ _ _
     have e2 : x + h • ev j - h • ev i = x - h • ev i + h • ev j := by abel

@@ -149,6 +149,7 @@ The axioms are checked at the end (the standard three only). -/
 section Spec
 
 open SciLean.Spec.Optim (gdStep_eq_add_neg)
+open SciLean.Spec.LinearAlgebra (rnorm_eq_norm_tensor rnormSq_eq_norm_sq_tensor)
 
 /-! The former `ℝ^[I]` statements. -/
 
@@ -157,7 +158,7 @@ theorem converged_tensor (f : ℝ^[I] → ℝ) (x0 : ℝ^[I]) (method : Method �
     (h : (minimize (fun x => (f x, gradient f x)) x0 method cfg).status = .converged) :
     ‖gradient f (minimize (fun x => (f x, gradient f x)) x0 method cfg).x‖ ≤ cfg.gtol := by
   have := minimize_converged (fun x => (f x, gradient f x)) x0 method cfg hf hx h
-  rwa [Spec.LinearAlgebra.rnorm_eq_norm_tensor] at this
+  rwa [rnorm_eq_norm_tensor] at this
 
 theorem f_tensor (fg : ℝ^[I] → ℝ × ℝ^[I]) (x0 : ℝ^[I]) (method : Method ℝ) (cfg : Config ℝ) :
     (minimize fg x0 method cfg).f = (fg (minimize fg x0 method cfg).x).1 :=
@@ -243,10 +244,10 @@ theorem gdStep_rate_tensor (f : ℝ^[I] → ℝ) (hconv : ConvexOn ℝ Set.univ 
     simpa using Theory.Optim.hasDerivAt_line f hdiff x v 0
   have hL' : ∀ x y : ℝ^[I],
       ‖gradient f x - gradient f y‖₂ ≤ L * ‖x - y‖₂ := fun x y => by
-    rw [Spec.LinearAlgebra.rnorm_eq_norm_tensor, Spec.LinearAlgebra.rnorm_eq_norm_tensor, ← dist_eq_norm, ← dist_eq_norm]
+    rw [rnorm_eq_norm_tensor, rnorm_eq_norm_tensor, ← dist_eq_norm, ← dist_eq_norm]
     exact hL.dist_le_mul x y
   have h := gdStep_rate f (gradient f) hg hconv L hL' α hα₀ hα z hz x0 k hk
-  rwa [Spec.LinearAlgebra.rnormSq_eq_norm_sq_tensor] at h
+  rwa [rnormSq_eq_norm_sq_tensor] at h
 
 theorem gdStep_rate_prod (f : ℝ^[I] × ℝ^[J] → ℝ) (g : ℝ^[I] × ℝ^[J] → ℝ^[I] × ℝ^[J])
     (hg : ∀ x v, HasDerivAt (fun t : ℝ => f (x + t • v)) (inner ℝ (g x) v) 0)

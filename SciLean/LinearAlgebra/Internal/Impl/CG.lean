@@ -9,14 +9,14 @@ public import SciLean.LinearAlgebra.Internal.Impl.Scalar
 
 Design §5.1 and §8 (Saad, *Iterative Methods for Sparse Linear Systems*, Alg. 9.1), on a general
 state type `X` with the scalar `K` of its inner product: `{R Rs} [RealModelOps R Rs] {K} [RCOps R K]
-{X} [AddGroupOps X] [SMul K X] [Axpy K X] [Inner K X] [RNorm X R]` (`R` is the real scalar of `K`: `K := R` for
-real vectors, `K := Complex64` over `R := Float` for complex ones). The operator
-`A` and the preconditioner `M` are in place and matrix-free: `A x y` returns `A x` written into the
-scratch buffer `y`, `M r z` returns `M r` written into `z`, and the solver owns the buffers
-`x` (from `x0`), `r`, `z`, `p` and `q`, each allocated once and passed to the operators as the
-buffer to write to. The state of the recurrence is `x, r, z, p, q, ρ` and the number of iterations.
-The inner products `ρ = ⟪r, z⟫`, `δ = ⟪p, q⟫` and `α = ρ / δ` are in `K`; the norm is
-`‖v‖₂` (`RNorm X R`), which the methods assume is `√(re ⟪v, v⟫)`.
+{X} [AddGroupOps X] [SMul K X] [Axpy K X] [Inner K X] [RNorm X R]` (`R` is the real scalar of `K`:
+`K := R` for real vectors, `K := Complex64` over `R := Float` for complex ones). The operator `A`
+and the preconditioner `M` are in place and matrix-free: `A x y` returns `A x` written into the
+scratch buffer `y`, `M r z` returns `M r` written into `z`, and the solver owns the buffers `x`
+(from `x0`), `r`, `z`, `p` and `q`, each allocated once and passed to the operators as the buffer to
+write to. The state of the recurrence is `x, r, z, p, q, ρ` and the number of iterations. The inner
+products `ρ = ⟪r, z⟫`, `δ = ⟪p, q⟫` and `α = ρ / δ` are in `K`; the norm is `‖v‖₂` (`RNorm X R`),
+which the methods assume is `√(re ⟪v, v⟫)`.
 
 Every event of an iteration is its own function (or one clearly marked line of `CG.loop`), so that
 a `Theory` copy follows it formula by formula:

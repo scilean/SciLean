@@ -678,7 +678,7 @@ example : (inferInstance : RNorm (ℝ^[I] × ℝ^[J]) ℝ) = instRNormProd := by
 
 /- The same at `ℝ^[I] × ℝ^[J]`. Uncommented, the round trip fails (`Tactic rfl failed: …
 instNormedAddGroupOpsOfNormedAddCommGroup.toRNorm is not definitionally equal to … instRNormProd`):
-the bridged `‖x‖₂ = ‖x‖ = max ‖x.1‖ ‖x.2‖` is not `instRNormProd`'s `√(‖x.1²‖₂ + ‖x.2²‖₂)`:
+the bridged `‖x‖₂ = ‖x‖ = max ‖x.1‖ ‖x.2‖` is not `instRNormProd`'s `√(‖x.1‖₂² + ‖x.2‖₂²)`:
 
 example : (instNormedAddGroupOpsOfNormedAddCommGroup (E := ℝ^[I] × ℝ^[J])).toRNorm =
     (instRNormProd : RNorm (ℝ^[I] × ℝ^[J]) ℝ) := by
@@ -964,7 +964,7 @@ info: 'SciLean.Probe.norm_three_four' depends on axioms:
   normed space.
 * *At products this recipe is wrong, not just inapplicable*: it does instantiate at
   `ℝ^[I] × ℝ^[J]` (Mathlib's product is a normed space), but with Mathlib's max norm, while the
-  library's `‖·‖₂` there is NumLean's L2 `instRNormProd` (`‖3, 4‖₂ = 5`, `‖(3, 4)‖ = 4`).
+  library's `‖·‖₂` there is NumLean's L2 `instRNormProd` (`‖(3, 4)‖₂ = 5`, `‖(3, 4)‖ = 4`).
   So every error-control statement (`errRatio`, step acceptance, tolerances) at a product would be
   about a ratio the library does not compute. Norm-free statements (the algebra of a step) and
   Lipschitz bounds in the max norm stay true, but do not describe the library's error control.
@@ -974,8 +974,9 @@ info: 'SciLean.Probe.norm_three_four' depends on axioms:
   `‖·‖₂`, proved by reusing the Mathlib theorem through `open scoped NumLean.Bridge`
   (`eulerStep_lipschitz_rnorm`, `errRatio_eq_rnorm`). They instantiate at `ℝ^[I]`,
   `ℝ^[I] × ℝ^[J]` and `ℂ^[I]` with the library's instances and describe what the library computes.
-  Gap: NumLean has no module law `‖a • v‖₂ = |a| ‖v‖₂`; it is a hypothesis here, proved at
-  `ℝ^[I]` and `ℝ^[I] × ℝ^[J]` (`tensor_rnorm_smul`, `prod_rnorm_smul`).
+  The module law `‖a • v‖₂ = |a| ‖v‖₂` is a hypothesis here; NumLean has it as
+  `LawfulRNorm.rnorm_smul`, which proves it at `ℝ^[I]` and `ℝ^[I] × ℝ^[J]` (`tensor_rnorm_smul`,
+  `prod_rnorm_smul`).
 * *(ii) `WithLp 2`*: correct norm (`errRatio_toLp`), but no `Axpy`, a different type, and a
   transport lemma per Impl function (`eulerStep_toLp`). Not a recipe.
 * *(iii) The hypothesis `∀ x, ‖x‖₂ = ‖x‖`*: false at products, so it excludes them.
@@ -984,8 +985,8 @@ info: 'SciLean.Probe.norm_three_four' depends on axioms:
 use alternative (i): NumLean's normed classes, statements in `‖·‖₂`, proofs through the scoped
 `Bridge`, so that one statement covers `ℝ^[I]`, products and nested tensors with the library's
 norm. Keep the Mathlib-normed-space recipe for norm-free facts and for `Theory/`, which (i) reuses
-through the bridge. Ask NumLean for a module norm law (`‖a • v‖₂ = |a| ‖v‖₂`, a
-`LawfulNormedModuleOps`-style class) instead of the `hsmul` hypothesis. With the amended Q3, the
+through the bridge. The module norm law `‖a • v‖₂ = |a| ‖v‖₂` comes from `LawfulRNorm X`
+(`LawfulRNorm.rnorm_smul`), so a statement needs no `hsmul` hypothesis. With the amended Q3, the
 pluggable error norm has the same issue: `ErrorNorm.normwise` must be stated with `‖·‖₂`, and
 `ErrorNorm.wrms` with `HasFlatRepr` components, not with Mathlib's `‖·‖`. -/
 

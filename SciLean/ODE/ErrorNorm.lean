@@ -73,8 +73,9 @@ scale, so a small component gets no tolerance of its own. At `R^[I]`, `‖·‖�
 norm: when `atol` dominates, the result is $√n$ times that of `ErrorNorm.wrms`, so it depends on
 the dimension. The same `rtol` and `atol` then mean something different, and step counts change.
 
-`‖·‖₂` overflows for components above about `1e154`, which makes this norm `NaN` for a healthy state:
-the run then ends with `.nonFinite` or `.maxSteps`. `ErrorNorm.wrms` does not have this limit. -/
+`‖·‖₂` overflows for components above about `1e154`, which makes this norm `NaN` for a healthy
+state: the run then ends with `.nonFinite` or `.maxSteps`. `ErrorNorm.wrms` does not have this
+limit. -/
 def ErrorNorm.normwise : ErrorNorm R X where
   eval rtol atol x xNew e :=
     ‖e‖₂ / (atol + rtol * ROps.max ‖x‖₂ ‖xNew‖₂)

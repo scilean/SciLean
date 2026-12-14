@@ -5,11 +5,11 @@ import SciLeanTests.Check
 # Krylov methods on a general state type `X` (generalization plan, Phase 2)
 
 `LinearAlgebra.cg`, `cgInPlace`, `arnoldi`, `lanczos` and `lanczosCoeffs` take any `X` with
-`[AddGroupOps X] [SMul K X] [Axpy K X] [Inner K X] [RNorm X R]` and the scalar `K` of the inner product named at
-the call (`cg (K := Float) …`; Lanczos is real, `K = R`), and CG a `KrylovConfig` with an explicit
-`maxIter`. `SciLeanTests/LinearAlgebra.lean` has the CG tests
-at `Float^[n]` (iteration counts, SciPy, breakdowns); this module has the call shapes at the other
-state types and the run-time tests.
+`[AddGroupOps X] [SMul K X] [Axpy K X] [Inner K X] [RNorm X R]` and the scalar `K` of the inner
+product named at the call (`cg (K := Float) …`; Lanczos is real, `K = R`), and CG a `KrylovConfig`
+with an explicit `maxIter`. `SciLeanTests/LinearAlgebra.lean` has the CG tests at `Float^[n]`
+(iteration counts, SciPy, breakdowns); this module has the call shapes at the other state types and
+the run-time tests.
 
 * The call shapes (`example`s) at `Float^[n]`, `Float^[I] × Float^[J]`, `Float^[I, J]`,
   `Complex64^[I]` over `K := Complex64` and over `K := Float`, and `ℝ^[I]`.
@@ -74,6 +74,7 @@ state types and the run-time tests.
 namespace SciLeanTests.LinearAlgebraGeneral
 
 open NumLean SciLean SciLean.LinearAlgebra
+open SciLean.Spec.LinearAlgebra (rnorm_eq_norm_tensor rnormSq_eq_norm_sq_tensor)
 
 /-! ### The single `RCOps Float Float` path
 
@@ -275,8 +276,8 @@ example (A : ℝ^[I] →ₗ[ℝ] ℝ^[I]) (hA : A.IsSymmetric) (μ L : ℝ) (hμ
     energyNorm A (r.x - xstar) ≤
       2 * ((Real.sqrt (L / μ) - 1) / (Real.sqrt (L / μ) + 1)) ^ r.iterations *
         energyNorm A (x0 - xstar) :=
-  cg_error_le A hA μ L hμ (fun x => by rw [Spec.LinearAlgebra.rnormSq_eq_norm_sq_tensor]; exact hlow x)
-    (fun x => by rw [Spec.LinearAlgebra.rnormSq_eq_norm_sq_tensor]; exact hup x) b x0 xstar hstar cfg r hr
+  cg_error_le A hA μ L hμ (fun x => by rw [rnormSq_eq_norm_sq_tensor]; exact hlow x)
+    (fun x => by rw [rnormSq_eq_norm_sq_tensor]; exact hup x) b x0 xstar hstar cfg r hr
 
 /-- `cg_minimizes` at the product `ℝ^[I] × ℝ^[J]`. -/
 example (A : (ℝ^[I] × ℝ^[J]) →ₗ[ℝ] (ℝ^[I] × ℝ^[J]))
@@ -339,8 +340,8 @@ example (A : ℝ^[I, J] →ₗ[ℝ] ℝ^[I, J]) (hA : A.IsSymmetric) (μ L : ℝ
     energyNorm A (r.x - xstar) ≤
       2 * ((Real.sqrt (L / μ) - 1) / (Real.sqrt (L / μ) + 1)) ^ r.iterations *
         energyNorm A (x0 - xstar) :=
-  cg_error_le A hA μ L hμ (fun x => by rw [Spec.LinearAlgebra.rnormSq_eq_norm_sq_tensor]; exact hlow x)
-    (fun x => by rw [Spec.LinearAlgebra.rnormSq_eq_norm_sq_tensor]; exact hup x) b x0 xstar hstar cfg r hr
+  cg_error_le A hA μ L hμ (fun x => by rw [rnormSq_eq_norm_sq_tensor]; exact hlow x)
+    (fun x => by rw [rnormSq_eq_norm_sq_tensor]; exact hup x) b x0 xstar hstar cfg r hr
 
 end CGSpec
 
@@ -370,8 +371,8 @@ Quot.sound]
 /-! ### The GMRES statement on `X`
 
 `gmres_minimizes` is stated on the same generic `AdjointSpace` `X`, with `‖·‖₂`. The `example`s
-derive the former `ℝ^[I]` statement with the Mathlib norm (`rnorm_eq_norm_tensor`) and apply the theorem
-at `ℝ^[I] × ℝ^[J]` (the L2 norm of the product, not its max norm) and `ℝ^[I, J]`. -/
+derive the former `ℝ^[I]` statement with the Mathlib norm (`rnorm_eq_norm_tensor`) and apply the
+theorem at `ℝ^[I] × ℝ^[J]` (the L2 norm of the product, not its max norm) and `ℝ^[I, J]`. -/
 
 section GMRESSpec
 
@@ -386,8 +387,7 @@ example (A : ℝ^[I] →ₗ[ℝ] ℝ^[I]) (b x0 : ℝ^[I]) (cfg : KrylovConfig �
   obtain ⟨h1, h2⟩ := gmres_minimizes A b x0 cfg restart r hr hrestart
   refine ⟨h1, fun y hy => ?_⟩
   have h := h2 y hy
-  rwa [Spec.LinearAlgebra.rnorm_eq_norm_tensor,
-    Spec.LinearAlgebra.rnorm_eq_norm_tensor] at h
+  rwa [rnorm_eq_norm_tensor, rnorm_eq_norm_tensor] at h
 
 /-- `gmres_minimizes` at the product `ℝ^[I] × ℝ^[J]`, in the L2 norm `‖·‖₂` of the product. -/
 example (A : (ℝ^[I] × ℝ^[J]) →ₗ[ℝ] (ℝ^[I] × ℝ^[J])) (b x0 : ℝ^[I] × ℝ^[J])
@@ -408,8 +408,7 @@ example (A : ℝ^[I, J] →ₗ[ℝ] ℝ^[I, J]) (b x0 : ℝ^[I, J]) (cfg : Krylo
   obtain ⟨h1, h2⟩ := gmres_minimizes A b x0 cfg restart r hr hrestart
   refine ⟨h1, fun y hy => ?_⟩
   have h := h2 y hy
-  rwa [Spec.LinearAlgebra.rnorm_eq_norm_tensor,
-    Spec.LinearAlgebra.rnorm_eq_norm_tensor] at h
+  rwa [rnorm_eq_norm_tensor, rnorm_eq_norm_tensor] at h
 
 end GMRESSpec
 

@@ -9,9 +9,10 @@ public import SciLean.LinearAlgebra.Internal.Impl.Scalar
 
 Design §5.1 and §8 (Saad, *Iterative Methods for Sparse Linear Systems*, Alg. 6.15, in Paige's
 ordering), on a general state type `X` with a real inner product: `{R Rs} [RealModelOps R Rs] {X}
-[AddGroupOps X] [SMul R X] [Axpy R X] [Inner R X] [RNorm X R]` (real only). The operator is a function
-`A : X → X`, applied once per step; the process is matrix-free. The norm is
-`‖v‖₂` (`RNorm X R`), which the method assumes is `√⟪v, v⟫`. There is no reorthogonalization and `A` is not checked to be symmetric.
+[AddGroupOps X] [SMul R X] [Axpy R X] [Inner R X] [RNorm X R]` (real only). The operator is a
+function `A : X → X`, applied once per step; the process is matrix-free. The norm is `‖v‖₂`
+(`RNorm X R`), which the method assumes is `√⟪v, v⟫`. There is no reorthogonalization and `A` is
+not checked to be symmetric.
 
 One step is one function, shared by both loops, so that the `Theory` copy follows it formula by
 formula and the two forms compute the same numbers:

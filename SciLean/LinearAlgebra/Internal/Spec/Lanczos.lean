@@ -7,17 +7,17 @@ public import SciLean.LinearAlgebra.Internal.Spec.Arnoldi
 /-!
 # Spec: the Lanczos recurrence at `ℝ` is the Theory recurrence, on a generic state type
 
-`Impl.LinearAlgebra.lanczos` and `lanczosCoeffs` at `R := ℝ` on a state type
-`{X} [NormedAddCommGroup X] [NormedSpace ℝ X] [Inner ℝ X] [AdjointSpace ℝ X] [Axpy ℝ X]
-[LawfulAxpy ℝ X] [RNorm X ℝ] [LawfulRNormInner ℝ X]` compute `lanczosT` and `lanczosCoeffsT` of `Theory/Lanczos.lean` on
-`E := WithLp 2 X` for `L2.lift A`, as `Spec/Arnoldi.lean` does for Arnoldi: the basis
-`Vector X (k + 1)` is read through `Arnoldi.basisL` (reused), the vectors of the storage-free loop
-through `toLp`, and the coefficient vectors `α`, `β : ℝ^[k]` through `vecN` (entry `i` for `i < k`,
-`0` after); writes are `Function.update` (`vecN_set`, `Arnoldi.basisL_set`). Every kernel at `ℝ`
-is its mirror, with no hypothesis on the data:
+`Impl.LinearAlgebra.lanczos` and `lanczosCoeffs` at `R := ℝ` on a state type `{X}
+[NormedAddCommGroup X] [NormedSpace ℝ X] [Inner ℝ X] [AdjointSpace ℝ X] [Axpy ℝ X] [LawfulAxpy ℝ X]
+[RNorm X ℝ] [LawfulRNormInner ℝ X]` compute `lanczosT` and `lanczosCoeffsT` of `Theory/Lanczos.lean`
+on `E := WithLp 2 X` for `L2.lift A`, as `Spec/Arnoldi.lean` does for Arnoldi: the basis `Vector X
+(k + 1)` is read through `Arnoldi.basisL` (reused), the vectors of the storage-free loop through
+`toLp`, and the coefficient vectors `α`, `β : ℝ^[k]` through `vecN` (entry `i` for `i < k`, `0`
+after); writes are `Function.update` (`vecN_set`, `Arnoldi.basisL_set`). Every kernel at `ℝ` is its
+mirror, with no hypothesis on the data:
 
 * `step_real`: `Lanczos.step` is `lanczosStepT` (`L2.inner_toLp`, `L2.norm_toLp`,
-  `L2.rnorm_eq_norm₂`, `CG.axpy_eq_add_smul'`, `req_real`);
+  `rnorm_eq_norm₂`, `CG.axpy_eq_add_smul'`, `req_real`);
 * `loop_real` and `coeffsLoop_real`: the two loops are `lanczosLoopT` and `lanczosCoeffsLoopT`
   (induction on the fuel, as `Arnoldi.loop_real`; the storing loop reads `vⱼ₋₁`, `βⱼ₋₁` from its
   storage as `lanczosLoopT` does);
@@ -110,7 +110,8 @@ theorem step_real (A : X → X) (vPrev v : X) (betaPrev : ℝ) :
         (Impl.LinearAlgebra.Lanczos.step A vPrev v betaPrev).2.2.2) =
       lanczosStepT (lift A) (WithLp.toLp 2 vPrev) (WithLp.toLp 2 v) betaPrev := by
   simp only [Impl.LinearAlgebra.Lanczos.step, lanczosStepT, lift_toLp, ← WithLp.toLp_smul,
-    ← WithLp.toLp_sub, inner_toLp, norm_toLp, rnorm_eq_norm₂, CG.axpy_eq_add_smul', neg_smul,
+    ← WithLp.toLp_sub, inner_toLp, norm_toLp,
+    LawfulRNormInner.rnorm_eq_norm₂ (𝕜 := ℝ), CG.axpy_eq_add_smul', neg_smul,
     ← sub_eq_add_neg, isTiny_real]
   by_cases hb : norm₂ ℝ (A v - betaPrev • vPrev - inner ℝ v (A v - betaPrev • vPrev) • v) = 0
   · simp only [hb, decide_true, ↓reduceIte]
@@ -209,7 +210,7 @@ theorem lanczos_real (A : X → X) (b : X) (k : ℕ) :
       (Impl.LinearAlgebra.lanczos (R := ℝ) A b k).steps =
         (lanczosT (lift A) (WithLp.toLp 2 b) k).steps := by
   unfold Impl.LinearAlgebra.lanczos lanczosT
-  simp only [rnorm_eq_norm₂, norm_toLp, req_real]
+  simp only [LawfulRNormInner.rnorm_eq_norm₂ (𝕜 := ℝ), norm_toLp, req_real]
   by_cases hb : norm₂ ℝ b = 0
   · simp only [hb, decide_true, ↓reduceIte]
     refine ⟨fun j => ?_, fun j => ?_, fun j => ?_, trivial⟩
@@ -241,7 +242,7 @@ theorem lanczosCoeffs_real (A : X → X) (b : X) (k : ℕ) :
       (Impl.LinearAlgebra.lanczosCoeffs (R := ℝ) A b k).steps =
         (lanczosCoeffsT (lift A) (WithLp.toLp 2 b) k).steps := by
   unfold Impl.LinearAlgebra.lanczosCoeffs lanczosCoeffsT
-  simp only [rnorm_eq_norm₂, norm_toLp, req_real]
+  simp only [LawfulRNormInner.rnorm_eq_norm₂ (𝕜 := ℝ), norm_toLp, req_real]
   by_cases hb : norm₂ ℝ b = 0
   · simp only [hb, decide_true, ↓reduceIte]
     refine ⟨fun j => ?_, fun j => ?_, trivial⟩

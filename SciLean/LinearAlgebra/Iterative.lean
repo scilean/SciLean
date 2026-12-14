@@ -18,8 +18,8 @@ products, nested tensors, `Complex64^[I]`.
 Each takes a `SciLean.LinearAlgebra.KrylovConfig` and returns a `SciLean.LinearAlgebra.Result`. The
 scalar `K` of the inner product is not determined by `X`, so name it at the call: `K := Float` for
 real vectors and `K := Complex64` for complex ones. The norm of the stopping tests is `‖x‖₂`; for a
-state type of your own it must be the norm of the inner product, $‖x‖_2 = √⟪x, x⟫$. `SciLean.LinearAlgebra.IterativeSpec` states
-what these functions guarantee. -/
+state type of your own it must be the norm of the inner product, $‖x‖_2 = √⟪x, x⟫$.
+`SciLean.LinearAlgebra.IterativeSpec` states what these functions guarantee. -/
 
 @[expose] public section
 

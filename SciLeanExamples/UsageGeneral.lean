@@ -118,7 +118,8 @@ positive semidefinite operator. The plane waves `e^{i kₘ j}`, `kₘ = 2 π m /
 eigenvectors with the energies `Eₘ = 2 - 2 cos kₘ`, so for `ψ(0) = ∑ₘ cₘ e^{i kₘ j}`
 (`m = 1, 3`, `c = (1, 1/2)`) the solution is `ψ(t) = ∑ₘ cₘ e^{i (kₘ j - Eₘ t)}` and `‖ψ(t)‖` is
 constant. A tensor of complex numbers has no flat real storage, so the ODE solver has no default
-error norm and the example passes `ErrorNorm.normwise` (the L2 norm `‖·‖₂` of the state) explicitly. -/
+error norm and the example passes `ErrorNorm.normwise` (the L2 norm `‖·‖₂` of the state)
+explicitly. -/
 
 /-- The lattice Laplacian `(H ψ)ⱼ = 2 ψⱼ - ψⱼ₋₁ - ψⱼ₊₁` with periodic neighbours, applied to the
 real and the imaginary parts. -/

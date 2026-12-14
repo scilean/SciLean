@@ -10,12 +10,12 @@ public import SciLean.LinearAlgebra.Internal.Spec.Scalar
 /-!
 # Spec: conjugate gradients at `ℝ` is the Theory recurrence, on a generic state type
 
-`Impl.LinearAlgebra.cgInPlace` at `K := ℝ` on a state type
-`{X} [NormedAddCommGroup X] [NormedSpace ℝ X] [Inner ℝ X] [AdjointSpace ℝ X] [Axpy ℝ X]
-[LawfulAxpy ℝ X] [RNorm X ℝ] [LawfulRNormInner ℝ X]`, with operators that ignore their buffers (the base `cg`), computes `cgT` of
-`Theory/CG.lean` on the inner product space `E := WithLp 2 X` (the scoped instances of
-`NumLean.AdjointSpace`; the transport lemmas are in `Spec/L2.lean`), for the operators
-`L2.lift A` and `L2.lift M`, with no hypothesis on `A`, `M` or the data:
+`Impl.LinearAlgebra.cgInPlace` at `K := ℝ` on a state type `{X} [NormedAddCommGroup X] [NormedSpace
+ℝ X] [Inner ℝ X] [AdjointSpace ℝ X] [Axpy ℝ X] [LawfulAxpy ℝ X] [RNorm X ℝ] [LawfulRNormInner ℝ X]`,
+with operators that ignore their buffers (the base `cg`), computes `cgT` of `Theory/CG.lean` on the
+inner product space `E := WithLp 2 X` (the scoped instances of `NumLean.AdjointSpace`; the transport
+lemmas are in `Spec/L2.lean`), for the operators `L2.lift A` and `L2.lift M`, with no hypothesis on
+`A`, `M` or the data:
 
 * `CG.loop_real`: `CG.loop` read through `WithLp.toLp` is `cgLoopT` (induction on the fuel;
   `inner_toLp`, `norm_toLp`, `rnorm_eq_norm₂`, `LawfulAxpy.axpy_eq`);
@@ -93,7 +93,8 @@ theorem loop_real (A M : X → X) (thr : ℝ) :
     unfold Impl.LinearAlgebra.CG.loop cgLoopT
     simp only [lift_toLp, inner_toLp, ← WithLp.toLp_smul, ← WithLp.toLp_add, ← WithLp.toLp_sub,
       norm_toLp, re_real, machineEps_real, zero_mul,
-      Impl.LinearAlgebra.CG.converged, rnorm_eq_norm₂, axpy_eq_add_smul', neg_smul,
+      Impl.LinearAlgebra.CG.converged, LawfulRNormInner.rnorm_eq_norm₂ (𝕜 := ℝ),
+      axpy_eq_add_smul', neg_smul,
       ← sub_eq_add_neg]
     by_cases hd : inner ℝ p (A p) ≤ 0
     · simp only [hd, ↓reduceIte, statusOf]
@@ -135,7 +136,8 @@ theorem cg_real (A M : X → X) (b x0 : X) (cfg : SciLean.LinearAlgebra.KrylovCo
       r.matvecs = t.2.2 + 2 ∧ r.residualNorm = norm₂ ℝ (b - A (WithLp.ofLp t.1)) := by
   intro r t
   simp only [r, t, Impl.LinearAlgebra.cgInPlace, cgT, Impl.LinearAlgebra.CG.threshold,
-    cgThresholdT, Impl.LinearAlgebra.CG.converged, rnorm_eq_norm₂, max_real,
+    cgThresholdT, Impl.LinearAlgebra.CG.converged,
+    LawfulRNormInner.rnorm_eq_norm₂ (𝕜 := ℝ), max_real,
     lift_toLp, inner_toLp, ← WithLp.toLp_sub, norm_toLp, re_real, machineEps_real, zero_mul]
   by_cases h0 : norm₂ ℝ (b - A x0) ≤ max (cfg.rtol * norm₂ ℝ b) cfg.atol
   · simp [h0, CG.statusOf]

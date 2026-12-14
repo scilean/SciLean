@@ -1906,7 +1906,7 @@ def hessian_model(f, x, step):
 
 
 def rosen(y):
-    # the operation order of `Examples.rosenbrock`: `a * a + 100 * b * b`
+    # the operation order of `rosenF` in `SciLeanTests/FiniteDifferences.lean`
     a = 1 - y[0]
     b = y[1] - y[0] * y[0]
     return a * a + 100 * b * b
@@ -1967,8 +1967,8 @@ assert calls == 1 + 2 * 3 * 3, calls
 # `scipy.differentiate.derivative` (default `order = 8`, and `order = 2`), `jacobian` and `hessian`
 # (Richardson on central differences, adaptive step) and `optimize.approx_fprime` (forward
 # differences, `epsilon = sqrt(eps)`). The functions are those of `SciLeanExamples/Usage.lean`: `exp`, `sin`,
-# `rosenbrock` (`a * a + 100 * b * b`, `a = 1 - x0`, `b = x1 - x0 * x0`, the operation order of
-# the Lean function) and `lotkaVolterraRhs` (`(1.5 u0 - u0 u1, u0 u1 - 3 u1)`).
+# `rosenbrock` (`a * a + 100 * b * b`, `a = 1 - x0`, `b = x1 - x0 * x0`, the operation
+# order of `rosenF` in the test) and `lotkaVolterraRhs` (`(1.5 u0 - u0 u1, u0 u1 - 3 u1)`).
 import scipy
 from scipy import differentiate as sp_diff
 from scipy import optimize as sp_opt

@@ -14,27 +14,26 @@ public import SciLean.LinearAlgebra.Internal.Spec.Schur
 /-!
 # Spec: the GMRES cycle kernels at `ℝ` are the Theory recurrences, on a generic state type
 
-`Impl.LinearAlgebra.gmresInPlace` at `K := ℝ` on a state type
-`{X} [NormedAddCommGroup X] [NormedSpace ℝ X] [Inner ℝ X] [AdjointSpace ℝ X] [Axpy ℝ X]
-[LawfulAxpy ℝ X] [RNorm X ℝ] [LawfulRNormInner ℝ X]` computes `gmresT` of `Theory/GMRES.lean` on the inner product space
-`E := WithLp 2 X` (the scoped instances of `NumLean.AdjointSpace`; the transport lemmas are in
+`Impl.LinearAlgebra.gmresInPlace` at `K := ℝ` on a state type `{X} [NormedAddCommGroup X]
+[NormedSpace ℝ X] [Inner ℝ X] [AdjointSpace ℝ X] [Axpy ℝ X] [LawfulAxpy ℝ X] [RNorm X ℝ]
+[LawfulRNormInner ℝ X]` computes `gmresT` of `Theory/GMRES.lean` on the inner product space `E :=
+WithLp 2 X` (the scoped instances of `NumLean.AdjointSpace`; the transport lemmas are in
 `Spec/L2.lean`) for the operators `L2.lift A` and `L2.lift M`. The storage of
 `Impl.LinearAlgebra.GMRES.Storage` is read as that of `GMRESStoreT (WithLp 2 X)` (`storeN`), with
 the readings of `Spec/Arnoldi.lean`: the basis through `Arnoldi.basisL` (`toLp` of `basisV`), the
 vectors `cs`, `sn`, `g` through `Arnoldi.basisV` (entry `i` for `i < n`, `0` after) and the flat
 Hessenberg storage through `Arnoldi.hV` (entry `(a, b)` at `Arnoldi.flatIdx`, `0` outside); writes
 are `setEntry` (`hV_set`) and `Function.update` (`basisV_set`, `basisL_set`). At `ℝ` the complex
-operations are the real ones: `star = id`, the action of `R` on `K` is the product,
-`RCOps.make x 0 = x` (`make_real`), `RCOps.cabs = |·|` (`RCOps.cabs_real`), and
-`givensK = givens = givensT` (`givensK_real`, `Schur.givens_real`). Every kernel at `ℝ`, for
-operators that ignore their buffers (`fun x _ => A x`, `fun r _ => M r`), is its mirror, with no
-hypothesis on the data:
+operations are the real ones: `star = id`, the action of `R` on `K` is the product, `RCOps.make x 0
+= x` (`make_real`), `RCOps.cabs = |·|` (`RCOps.cabs_real`), and `givensK = givens = givensT`
+(`givensK_real`, `Schur.givens_real`). Every kernel at `ℝ`, for operators that ignore their buffers
+(`fun x _ => A x`, `fun r _ => M r`), is its mirror, with no hypothesis on the data:
 
 * `zero_real`, `start_real`: `Storage.zero` and `start` (the residual through `toLp`);
 * `applyRotations_real` and `rotate_real`: the rotation pass (the `for_all_fast` loop is the fold
   of `rotPassStepT`) and the new rotation (no state vectors);
 * `step_real`: `GMRES.step` is `gmresStepT` (the generic `Arnoldi.mgs_real`, `L2.lift_toLp`,
-  `L2.rnorm_eq_norm₂`, `L2.norm_toLp`, `req_real`), the outcome through `CG.statusOf`;
+  `rnorm_eq_norm₂`, `L2.norm_toLp`, `req_real`), the outcome through `CG.statusOf`;
 * `cycle_real`: `GMRES.cycle` is `cycleT` (induction on the fuel);
 * `backSolve_real` and `combine_real`: back substitution (the nested `for_all_fast` loops are the
   folds of `backStepT`) and the basis combination, through `toLp` (`axpy yᵢ vᵢ u = u + yᵢ • vᵢ`,
@@ -203,7 +202,7 @@ theorem step_real (A M : X → X) (j : ℕ) (hj : j < m)
     (Prod.mk.inj hm).2
   dsimp only
   rw [← hm1, ← hm2]
-  simp only [rnorm_eq_norm₂, norm_toLp, make_real]
+  simp only [LawfulRNormInner.rnorm_eq_norm₂ (𝕜 := ℝ), norm_toLp, make_real]
   set h2 := Impl.LinearAlgebra.GMRES.applyRotations (R := ℝ) j hj cs sn
     (h'.set (Impl.LinearAlgebra.Arnoldi.flatIdx (m + 1) m (j + 1) j (by omega) hj) (norm₂ ℝ w')
       (Impl.LinearAlgebra.Arnoldi.flatIdx (m + 1) m (j + 1) j (by omega) hj).2) with hh2
@@ -324,7 +323,7 @@ theorem outer_real (A M : X → X) (b : X) (thr : ℝ) (maxIt : ℕ) :
     intro its cycles x s
     obtain ⟨basis, h, cs, sn, g, w, z⟩ := s
     unfold Impl.LinearAlgebra.GMRES.outer gmresOuterT
-    simp only [lift_toLp, ← WithLp.toLp_sub, norm_toLp, rnorm_eq_norm₂,
+    simp only [lift_toLp, ← WithLp.toLp_sub, norm_toLp, LawfulRNormInner.rnorm_eq_norm₂ (𝕜 := ℝ),
       Spec.LinearAlgebra.isTiny_real, decide_eq_true_eq]
     by_cases h1 : norm₂ ℝ (b - A x) ≤ thr
     · simp [h1, CG.statusOf]
@@ -402,7 +401,7 @@ theorem gmres_real (A M : X → X) (b x0 : X)
       (if restart = 0 then cfg.maxIter else restart))
   rw [GMRES.zero_real] at h
   simp only [r, t, Impl.LinearAlgebra.gmresInPlace, gmresT, cgThresholdT, max_real,
-    rnorm_eq_norm₂, norm_toLp] at h ⊢
+    LawfulRNormInner.rnorm_eq_norm₂ (𝕜 := ℝ), norm_toLp] at h ⊢
   generalize Impl.LinearAlgebra.GMRES.outer (fun x _ => A x) (fun r _ => M r) b
     (max (cfg.rtol * norm₂ ℝ b) cfg.atol) cfg.maxIter (cfg.maxIter + 1) 0 0 x0
     (Impl.LinearAlgebra.GMRES.Storage.zero (R := ℝ) (K := ℝ) (X := X)

@@ -95,7 +95,8 @@ is stored in slot `head` (a `push` while the ring grows, else `Array.set` over t
 `ρ = 1 / sy`, `γ = sy / yy`, `head` advances modulo `memory` and `count` grows up to `memory`; pairs
 with `sy ≤ 0` are not stored (the memory is unchanged, so `γ` stays that of the newest stored
 pair). -/
-def lbfgsUpdate [RNorm X R] {memory : ℕ} (mem : LBFGSMem R X memory) (x g x' g' : X) : LBFGSMem R X memory :=
+def lbfgsUpdate [RNorm X R] {memory : ℕ} (mem : LBFGSMem R X memory) (x g x' g' : X) :
+    LBFGSMem R X memory :=
   if 0 < memory then
     let s : X := x' - x
     let y : X := g' - g

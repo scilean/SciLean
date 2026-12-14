@@ -333,7 +333,9 @@ def SciLeanTests.Optim.brentTests : IO Unit := do
   expectNear "brent quadratic x" q.x 0.7 1e-7
   expect "brent quadratic fast" (q.iterations ≤ 10)
 
-/-- The Rosenbrock function with its gradient. -/
+/-- The Rosenbrock function with its gradient, for the line searches and the iterate record. It has
+`100 * b * b` where `Examples.rosenbrock` has `100 * b ^ 2` (`100 * (b * b)`): the recorded runs of
+1000 steps and more depend on this rounding. -/
 def SciLeanTests.Optim.rosen (x : Float^[2]) : Float × Float^[2] :=
   let a := 1 - x[0]
   let b := x[1] - x[0] ^ 2
@@ -661,6 +663,8 @@ def SciLeanTests.Optim.iterateRuns : List (String × SciLeanTests.Optim.Rec) := 
   let mut out : List (String × SciLeanTests.Optim.Rec) := []
   -- gradient descent
   let x0 : Float^[2] := ⊞[-3.0, 4.0]
+  let y0 : Float^[2] := ⊞[-1.2, 1.0]
+  let rosen := SciLeanTests.Optim.rosen
   let q := SciLeanTests.Optim.quad2
   for (name, ls) in [("fixed 0.2", Optim.LineSearch.fixed 0.2), ("backtracking", .backtracking),
       ("strongWolfe", .strongWolfe)] do
@@ -676,14 +680,15 @@ def SciLeanTests.Optim.iterateRuns : List (String × SciLeanTests.Optim.Rec) := 
       (Optim.minimize q x0 (.gradientDescent .backtracking) { gtol := 0, maxIter := 3 })),
     ("gd at minimizer", SciLeanTests.Optim.toRec
       (Optim.minimize q ⊞[1.0, 0.5] (.gradientDescent .backtracking) {})),
-    ("rosenbrockGD", SciLeanTests.Optim.toRec Examples.rosenbrockGD)]
+    ("rosenbrockGD", SciLeanTests.Optim.toRec
+      (Optim.minimize rosen y0 (.gradientDescent (.backtracking (c₁ := 1e-4)))
+        { gtol := 1e-6, maxIter := 10000 }))]
   -- BFGS
-  let y0 : Float^[2] := ⊞[-1.2, 1.0]
   let cfg : Optim.Config Float := { gtol := 1e-6, maxIter := 1000 }
   for (name, ls) in [("fixed 1", Optim.LineSearch.fixed 1), ("backtracking", .backtracking),
       ("strongWolfe", .strongWolfe)] do
     out := out ++ [(s!"bfgs rosenbrock {name}", SciLeanTests.Optim.toRec
-      (Optim.minimizeBFGS Examples.rosenbrock y0 ls cfg))]
+      (Optim.minimizeBFGS rosen y0 ls cfg))]
   let q5 := SciLeanTests.Optim.quad5
   let z0 : Float^[5] := 0
   out := out ++ [("bfgs quad5 c₂ = 1e-6", SciLeanTests.Optim.toRec
@@ -695,14 +700,17 @@ def SciLeanTests.Optim.iterateRuns : List (String × SciLeanTests.Optim.Rec) := 
     for (name, ls) in [("fixed 0.001", Optim.LineSearch.fixed 0.001), ("backtracking", .backtracking),
         ("strongWolfe", .strongWolfe)] do
       out := out ++ [(s!"lbfgs rosenbrock m = {memory} {name}", SciLeanTests.Optim.toRec
-        (Optim.minimize Examples.rosenbrock y0 (.lbfgs memory ls) cfg))]
+        (Optim.minimize rosen y0 (.lbfgs memory ls) cfg))]
   for memory in [5, 10] do
     out := out ++ [(s!"lbfgs quad5 m = {memory} c₂ = 1e-6", SciLeanTests.Optim.toRec
       (Optim.minimize q5 z0 (.lbfgs memory (.strongWolfe (c₂ := 1e-6))) { gtol := 1e-8 }))]
   out := out ++ [("lbfgs quad5 m = 10 default", SciLeanTests.Optim.toRec
       (Optim.minimize q5 z0 (.lbfgs 10 .strongWolfe) { gtol := 1e-8 })),
-    ("rosenbrockMin", SciLeanTests.Optim.toRec Examples.rosenbrockMin),
-    ("rosenbrockFD", SciLeanTests.Optim.toRec Examples.rosenbrockFD)]
+    ("rosenbrockMin", SciLeanTests.Optim.toRec (Optim.minimize rosen y0)),
+    ("rosenbrockFD", SciLeanTests.Optim.toRec
+      (Optim.minimize
+        (fun x => ((rosen x).1, FinDiff.Derivatives.gradient (fun y => (rosen y).1) x))
+        y0 .lbfgs { gtol := 1e-5 }))]
   -- Newton
   for (name, ls) in [("fixed 1", Optim.LineSearch.fixed 1), ("backtracking", .backtracking),
       ("strongWolfe", .strongWolfe)] do
@@ -812,8 +820,7 @@ def SciLeanTests.Optim.iterateRecord : List (String × SciLeanTests.Optim.Rec) :
   ]
 
 /-- Asserts `iterateRuns` against `iterateRecord`: `status`, `iterations`, `evals` exactly, `x` and
-`f` within relative `1e-12`; throws on failure. The runs of 1000 steps and more depend on the rounding
-of the objective, so `Examples.rosenbrock` keeps `100 * b * b` (`100 * b ^ 2` is `100 * (b * b)`). -/
+`f` within relative `1e-12`; throws on failure. -/
 def SciLeanTests.Optim.iterateRecordTests : IO Unit := do
   let runs := SciLeanTests.Optim.iterateRuns
   expect "iterate record: all runs recorded" (runs.length == SciLeanTests.Optim.iterateRecord.length)

@@ -8,12 +8,12 @@ public import SciLean.LinearAlgebra.Internal.Impl.Scalar
 /-!
 # ENO and WENO reconstruction: the window formulas and the interface loop
 
-The value at the right interface of a cell from the five cell averages
-`v0 … v4 = ū_{i-2} … ū_{i+2}` around it (the centre cell is `v2`), by the five methods of
-`Reconstruction`, and the loop that applies them to every interface of `ū : R^[n]`. Each window
-formula has the arithmetic of the Theory definition of `Internal/Theory/Reconstruction.lean`
-(same expressions, same grouping), so that the Spec at `ℝ` is algebra. At `Float`, `x ^ 2` and `x ^ p`
-with `p ≤ 3` are products, with no call of `pow`.
+The value at the right interface of a cell from the five cell averages `v0 … v4 = ū_{i-2} … ū_{i+2}`
+around it (the centre cell is `v2`), by the five methods of `Reconstruction`, and the loop that
+applies them to every interface of `ū : R^[n]`. Each window formula has the arithmetic of the Theory
+definition of `Internal/Theory/Reconstruction.lean` (same expressions, same grouping), so that the
+Spec at `ℝ` is algebra. At `Float`, `x ^ 2` and `x ^ p` with `p ≤ 3` are products, with no call of
+`pow`.
 
 Sources (all formulas are written from memory of the papers, unchecked, and tested against the
 NumPy model of `SciLeanTests/reference/plan_values.py` and against exact reconstructions

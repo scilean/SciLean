@@ -88,7 +88,7 @@ def grid2D (values : (Float^[3])^[4, 3]) : Float^[3] :=
 def rosenbrock (x : Float^[2]) : Float × Float^[2] :=
   let a := 1 - x[0]
   let b := x[1] - x[0] ^ 2
-  (a ^ 2 + 100 * b * b, ⊞[-2 * a - 400 * x[0] * b, 200 * b])
+  (a ^ 2 + 100 * b ^ 2, ⊞[-2 * a - 400 * x[0] * b, 200 * b])
 
 /-- L-BFGS from `(-1.2, 1)`, default (strong Wolfe) line search. -/
 def rosenbrockMin : Optim.Result Float (Float^[2]) :=

@@ -191,7 +191,7 @@ theorem normalize_good (h : ℝ) (hh : 0 < h) (hn : 0 < n) (y : ℝ^[n]) (hy : �
     Finset.sum_pos (fun i _ => pow_pos (hy i) 2) Finset.univ_nonempty
   have hS : 0 < h * ∑ i : Fin n, y[i] ^ 2 := mul_pos hh hsum
   have hs : 0 < √(h * ∑ i : Fin n, y[i] ^ 2) := Real.sqrt_pos.2 hS
-  have hent : ∀ i : Fin n, (Impl.Examples.Schrodinger.normalize h y)[i] = 
+  have hent : ∀ i : Fin n, (Impl.Examples.Schrodinger.normalize h y)[i] =
       (1 / √(h * ∑ i : Fin n, y[i] ^ 2)) * y[i] :=
     fun i => by
       unfold Impl.Examples.Schrodinger.normalize

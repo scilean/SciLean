@@ -60,7 +60,7 @@ product.
 
 **BFGS and L-BFGS skip bad curvature pairs.** The update is applied only when
 `machineEps · ‖s‖ ‖y‖ < ⟪s, y⟫`, which keeps the inverse Hessian positive definite; the first BFGS update scales `H` to
-`(⟪s, y⟫/⟪y, y⟫) 1` (Nocedal–Wright (6.20)), L-BFGS scales by the newest pair's `γ`. L-BFGS with `memory = 0` is
+`(⟪s, y⟫/‖y‖₂²) 1` (Nocedal–Wright (6.20)), L-BFGS scales by the newest pair's `γ`. L-BFGS with `memory = 0` is
 gradient descent bit for bit. `strongWolfe` is the recommended search for both, as it guarantees positive curvature.
 
 **Newton falls back to `-∇f` only with the Armijo searches.** With `backtracking` or `strongWolfe` a non-descent Newton

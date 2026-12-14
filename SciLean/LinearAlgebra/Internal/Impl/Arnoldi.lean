@@ -13,7 +13,8 @@ state type `X` with the scalar `K` of its inner product: `{R Rs} [RealModelOps R
 {X} [AddGroupOps X] [SMul K X] [Axpy K X] [Inner K X] [RNorm X R]`, plus the storage binders
 `{Ks Kc nK} [HasDefaultFlatRepr K Ks] [ArrayType Ks Kc] [HasFlatRepr K Ks nK]` of the result
 `h : K^[k + 1, k]` (GAP(N23)). The operator is a function `A : X → X`, applied once per step; the
-process is matrix-free. The norm is `‖v‖₂` (`RNorm X R`), which the methods assume is `√(re ⟪v, v⟫)`.
+process is matrix-free. The norm is `‖v‖₂` (`RNorm X R`), which the methods assume is
+`√(re ⟪v, v⟫)`.
 
 The basis is a `Vector X (k + 1)` (entry `j` is `vⱼ`, read and written as a whole vector) and is
 returned as its `Array X`. The Hessenberg matrix is a flat row-major `Vector K ((k + 1) * k)`,

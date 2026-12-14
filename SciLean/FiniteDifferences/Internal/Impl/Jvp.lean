@@ -15,11 +15,11 @@ derivative at `0` of `t ↦ f (x + t v)`, so the first-derivative stencil `s` is
 function of one variable, exactly as `Stencil.applyAt` does: `(∑ₗ wₗ f (x + (oₗ h) v)) / h ^
 s.derivative`, the sum in the order of the offsets.
 
-**Step.** `h` for `step = some h`; otherwise `machinePrec ^ (1 / (s.order + 1)) · (1 + ‖x‖) / ‖v‖`
-with `‖·‖` the `‖·‖₂` of `X` (`jvpStep`), so that the displacement `h ‖v‖` of the argument is
-`machinePrec ^ (1 / (s.order + 1)) · (1 + ‖x‖)`, whatever the length of `v`.
+**Step.** `h` for `step = some h`; otherwise `machinePrec ^ (1 / (s.order + 1)) · (1 + ‖x‖₂) / ‖v‖₂`
+(`jvpStep`), so that the displacement `h ‖v‖₂` of the argument is
+`machinePrec ^ (1 / (s.order + 1)) · (1 + ‖x‖₂)`, whatever the length of `v`.
 
-**Zero direction.** If `‖v‖ ≤ 0` (that is `v = 0`) the result is `0` and `f` is not called.
+**Zero direction.** If `‖v‖₂ ≤ 0` (that is `v = 0`) the result is `0` and `f` is not called.
 
 **The value `f x`.** A zero offset reads `fx`: the given `some y`, or else `f x`, evaluated once
 before the loop and only if `0` is an offset. So `forward1` costs one evaluation of `f` when `f x`

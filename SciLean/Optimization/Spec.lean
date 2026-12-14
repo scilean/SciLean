@@ -42,10 +42,10 @@ general point type `X`, whose instance arguments follow the levels `Lawful` and 
 `SciLean.Basic`.
 Those about `SciLean.Optim.minimizeBFGS` and `SciLean.Optim.minimizeNewton` are at `ℝ^[I]`.
 
-On a general `X`, gradients are taken with respect to `Inner ℝ X` and sizes are measured in
-$‖x‖_2$ (`‖x‖₂`, the norm of the stopping tests), because Mathlib's norm $‖·‖$ on a product is the max
-norm. The two must agree, $‖x‖_2 = √⟪x, x⟫$ (`LawfulRNormInner ℝ X`), which they do at `ℝ^[I]`,
-products and `ℝ^[I, J]`. -/
+On a general `X`, gradients are taken with respect to `Inner ℝ X` and sizes are measured in $‖x‖_2$
+(`‖x‖₂`, the norm of the stopping tests), because Mathlib's norm $‖·‖$ on a product is the max norm.
+The two must agree, $‖x‖_2 = √⟪x, x⟫$ (`LawfulRNormInner ℝ X`), which they do at `ℝ^[I]`, products
+and `ℝ^[I, J]`. -/
 
 section Lawful
 

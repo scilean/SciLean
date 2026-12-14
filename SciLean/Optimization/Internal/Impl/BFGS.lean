@@ -66,7 +66,7 @@ def bfgsRank2 (H : R^[I, I]) (s y : R^[I]) : R^[I, I] :=
 
 /-- The BFGS memory update after the accepted step `x → x'` with gradients `g → g'`
 (`s = x' - x`, `y = g' - g`, `sy = ⟪s, y⟫`). If `sy > 0` it applies `bfgsRank2`, after scaling `H`
-to `(sy / ⟪y, y⟫) 1` on the first update (Nocedal–Wright (6.20)); if `sy ≤ 0` it skips the update
+to `(sy / ‖y‖₂²) 1` on the first update (Nocedal–Wright (6.20)); if `sy ≤ 0` it skips the update
 (and the scaling stays pending), which keeps `H` positive definite. -/
 def bfgsUpdate (m : BFGSMem R I) (x : R^[I]) (g : R^[I]) (x' : R^[I]) (g' : R^[I]) :
     BFGSMem R I :=
@@ -83,7 +83,7 @@ with
 the memory `BFGSMem` (`H₀ = 1`) and the direction `d = -H g`, where `(f, g) = fg x`. After each
 accepted step `x → x'` with `s = x' - x`, `y = g' - g`, `sy = ⟪s, y⟫`:
 * if `sy > 0`, `H ← (1 - ρ s yᵀ) H (1 - ρ y sᵀ) + ρ s sᵀ` with `ρ = 1 / sy`, computed as a rank-2
-  update with `H y` in `O(n²)`; on the first update `H` is first scaled to `(sy / ⟪y, y⟫) 1`
+  update with `H y` in `O(n²)`; on the first update `H` is first scaled to `(sy / ‖y‖₂²) 1`
   (Nocedal–Wright (6.20));
 * if `sy ≤ 0`, the update is skipped (the scaling stays pending). This keeps `H` positive
   definite, so `d` is a descent direction.

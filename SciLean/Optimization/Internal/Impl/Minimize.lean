@@ -60,7 +60,7 @@ from the line search on `φ α = f (x + α • d)` with the slope `φ' 0 = ⟪g,
   `S Y : Array X` of size `memory` (slot `k` of each), with `ρ : Array R`, `ρₖ = 1 / ⟪sₖ, yₖ⟫`, the
   next slot to write `head`, the number of stored pairs `count ≤ memory`, and the scaling `γ`. After
   an accepted step with `sy = ⟪s, y⟫ > 0` the pair is stored in slot `head` (overwriting the oldest
-  when full), `head ← (head + 1) % memory`, `count ← min (count + 1) memory`, `γ ← sy / ⟪y, y⟫`;
+  when full), `head ← (head + 1) % memory`, `count ← min (count + 1) memory`, `γ ← sy / ‖y‖₂²`;
   a pair with `sy ≤ 0` is skipped (the memory is unchanged), which keeps `H` positive definite.
   The two-loop recursion is `q ← g`; from the newest pair to the oldest `αₖ ← ρₖ ⟪sₖ, q⟫`,
   `q ← q - αₖ yₖ`; `r ← γ q` (`γ = 1` before the first pair); from the oldest to the newest

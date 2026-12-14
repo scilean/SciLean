@@ -872,8 +872,12 @@ def jacXYRef : List (ℕ × Float × List Float) := [
     (2, 0.001, [1.9999999999998352, 0.9999999999997511, 1.000000000000112, -0.4161468365470322]), -- central4
 ]
 
-/-- The Rosenbrock function (the value of `Examples.rosenbrock`). -/
-def rosenF (x : Float^[2]) : Float := (Examples.rosenbrock x).1
+/-- The Rosenbrock function in the operation order of the reference model (`rosen` of
+`reference/plan_values.py`): `100 * b * b`, where `Examples.rosenbrock` has `100 * b ^ 2`. -/
+def rosenF (x : Float^[2]) : Float :=
+  let a := 1 - x[0]
+  let b := x[1] - x[0] ^ 2
+  a ^ 2 + 100 * b * b
 
 /-- The analytic Hessian of the Rosenbrock function, row-major. -/
 def rosenHess (x : Float^[2]) : List Float :=
@@ -930,7 +934,7 @@ unsafe def sym3CountedImpl (r : IO.Ref ℕ) (y : Float^[3]) : Float :=
 exact symmetry of the Hessian, `jacobian` of a scalar function against `gradient` and the
 evaluation counts.
 
-Cases: the gradient and Hessian of `Examples.rosenbrock` at `(-1.2, 1)`, the Jacobian of
+Cases: the gradient and Hessian of the Rosenbrock function at `(-1.2, 1)`, the Jacobian of
 `Examples.lotkaVolterraRhs` (time `0`) at `(10, 5)` and of `(x, y) ↦ (x y, x + sin y)` at `(1, 2)`;
 `central2`, `forward1` and `central4`; the steps `1e-2` and `1e-3` (the Hessian has only the steps).
 
@@ -2115,7 +2119,8 @@ def testPoisson : IO Unit := do
   let ns := ks.map fun k => 2 ^ k - 1
   let pi : Float := 3.141592653589793
   for (name, f, u, left, right, ref) in
-      [("sin", fun x => pi ^ 2 * Float.sin (pi * x), fun x => Float.sin (pi * x), 0, 0, poissonSinRef),
+      [("sin", fun x => pi ^ 2 * Float.sin (pi * x), fun x => Float.sin (pi * x), 0, 0,
+        poissonSinRef),
        ("exp", fun x => -Float.exp x, Float.exp, 1, Float.exp 1, poissonExpRef)] do
     let errs := ← ns.mapM fun n => do
       match poisson1DError n f u left right with

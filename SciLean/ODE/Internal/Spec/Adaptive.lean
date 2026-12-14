@@ -1396,7 +1396,8 @@ section Rnorm
 variable {X : Type} [NormedAddCommGroup X] [NormedSpace ℝ X] [Axpy ℝ X] [LawfulAxpy ℝ X]
   [RNorm X ℝ] [LawfulRNorm X]
 
-/-- `solve_error_le_of_lipschitz_seminorm` in `‖·‖₂`, a seminorm (`LawfulRNorm`). Proof: routine (`Seminorm.of`). -/
+/-- `solve_error_le_of_lipschitz_seminorm` in `‖·‖₂`, a seminorm (`LawfulRNorm`). Proof: routine
+(`Seminorm.of`). -/
 theorem solve_error_le_of_lipschitz
     (f : ℝ → X → X) (y : ℝ → X) (t0 t1 : ℝ) (ht : t0 ≤ t1)
     (method : Method ℝ) (cfg : Config ℝ) (errNorm : ErrorNorm ℝ X) (r : Result ℝ X)

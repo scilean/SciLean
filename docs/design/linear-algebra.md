@@ -49,11 +49,12 @@ the cubic splines and the compact finite-difference schemes call the tridiagonal
   `maxIter` without a default) serves `cg` and `gmres`. A general state type has no dimension, so the Krylov limit has
   no default; `KrylovConfig.ofDim n` gives `maxIter := 10 n`. The `rtol` default is SciPy's.
 - **Krylov methods are matrix-free on any state type.** The operator is a function `A : X → X` on any `X` with
-  NumLean's operation mixins (`AddGroupOps`, `SMul K X`, `Axpy K X`, `Inner K X`) and norm (`RNorm X R`): `R^[I]`, products,
-  nested tensors, `Complex64^[I]`. Bases are `Array X` with a size proof, read by `Arnoldi.vec`/`Lanczos.vec`. The norm
-  is `‖v‖₂`, which must be `√(re ⟪v, v⟫)` (`LawfulRNormInner` in the theorems). Rejected: computing it as
-  `√(re (inner K v v))` so that no `RNorm` is needed, because `‖v‖₂²` is cheaper than an inner product (no
-  conjugation, and it can be a dedicated kernel).
+  NumLean's operation mixins (`AddGroupOps`, `SMul K X`, `Axpy K X`, `Inner K X`) and norm (`RNorm X R`): `R^[I]`,
+  products, nested tensors, `Complex64^[I]`. Bases are `Array X` with a size proof, read by
+  `Arnoldi.vec`/`Lanczos.vec`. The norm is `‖v‖₂`, which must be `√(re ⟪v, v⟫)` (`LawfulRNormInner` in the
+  theorems). Rejected: computing it as `√(re (inner K v v))`, which needs no `RNorm` but fixes the kernel. On tensors
+  NumLean computes `‖v‖₂²` as `re (inner K v v)` today, so both cost the same; with `RNorm`, a later dedicated kernel
+  (no conjugation, one operand) needs no change here.
 - **The inner-product scalar `K` is named at the call** (`cg (K := Float) …`, `gmres (K := Complex64) …`,
   `lanczos (R := Float) …`). `X` does not determine it and NumLean has no class that names it.
 - **In-place forms define the pure ones.** `cgInPlace`/`gmresInPlace` take `A x y` writing `A x` into a solver-owned
