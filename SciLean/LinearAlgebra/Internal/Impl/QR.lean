@@ -62,7 +62,7 @@ def subColumnSq (m n j : ℕ) (hjn : j < n) (a : R^[m, n]) : R := Id.run do
   for_all_fast hi : i in (j + 1)...m do
     have hi' : i < m := (Std.Rco.mem_iff.mp hi).2
     let x : R := a.get (⟨i, hi'⟩, ⟨j, hjn⟩)
-    s := s + x * x
+    s := s + x ^ 2
   return s
 
 /-- Scales the entries of column `j` below the diagonal of the matrix `a` by `1 / d`: they
@@ -110,10 +110,11 @@ def step (m n j : ℕ) (scale : R) (hjm : j < m) (hjn : j < n) (a : R^[m, n]) (t
     R^[m, n] × R^[n] :=
   let alpha : R := a.get (⟨j, hjm⟩, ⟨j, hjn⟩)
   let s : R := subColumnSq m n j hjn a
-  -- `‖A[j+1.., j]‖ ≤ machinePrec · ‖A‖`, on the squares
+  -- `‖A[j+1.., j]‖ ≤ machinePrec · ‖A‖`, on the squares; not `scale ^ 2`, which can overflow where
+  -- `(machinePrec · scale) · scale` does not
   if isTiny s (machineEps * scale * scale) then (a, tau)
   else
-    let nrm : R := ROps.sqrt (alpha * alpha + s)
+    let nrm : R := ROps.sqrt (alpha ^ 2 + s)
     let beta : R := if alpha < 0 then nrm else -nrm
     let tj : R := (beta - alpha) / beta
     let a := scaleColumn m n j hjn (alpha - beta) a

@@ -225,7 +225,7 @@ theorem jacobiRot_orthogonal {i j : Fin n} (hij : i ≠ j) {c s : ℝ} (h : c ^ 
 columns `i, j` of `W`, as sums over the rows.
 Proof: not applicable (definition). -/
 noncomputable def colDotsT (W : Matrix (Fin p) (Fin n) ℝ) (i j : Fin n) : ℝ × ℝ × ℝ :=
-  (∑ r, W r i * W r i, ∑ r, W r j * W r j, ∑ r, W r i * W r j)
+  (∑ r, W r i ^ 2, ∑ r, W r j ^ 2, ∑ r, W r i * W r j)
 
 /-- The mirror of `Impl.LinearAlgebra.SVD.skip`: the pair with `(α, β, γ)` is skipped when
 `γ = 0 ∨ |γ| ≤ tol √(α β)`.
@@ -238,8 +238,8 @@ Proof: not applicable (definition). -/
 noncomputable def rotationT (α β γ : ℝ) : ℝ × ℝ :=
   let zeta : ℝ := (β - α) / (2 * γ)
   let sgn : ℝ := if zeta < 0 then -1 else 1
-  let t : ℝ := sgn / (|zeta| + Real.sqrt (1 + zeta * zeta))
-  let c : ℝ := 1 / Real.sqrt (1 + t * t)
+  let t : ℝ := sgn / (|zeta| + Real.sqrt (1 + zeta ^ 2))
+  let c : ℝ := 1 / Real.sqrt (1 + t ^ 2)
   (c, c * t)
 
 /-- The mirror of `Impl.LinearAlgebra.SVD.rotateCols`: for every row `r`,
@@ -316,12 +316,12 @@ theorem rotationT_sq (α β γ : ℝ) :
     (rotationT α β γ).1 ^ 2 + (rotationT α β γ).2 ^ 2 = 1 := by
   simp only [rotationT]
   generalize (if (β - α) / (2 * γ) < 0 then (-1 : ℝ) else 1) /
-    (|(β - α) / (2 * γ)| + Real.sqrt (1 + (β - α) / (2 * γ) * ((β - α) / (2 * γ)))) = t
-  have hx : 0 < 1 + t * t := by nlinarith [mul_self_nonneg t]
+    (|(β - α) / (2 * γ)| + Real.sqrt (1 + ((β - α) / (2 * γ)) ^ 2)) = t
+  have hx : 0 < 1 + t ^ 2 := by positivity
   have h := Real.sq_sqrt hx.le
-  have hs : 0 < Real.sqrt (1 + t * t) := Real.sqrt_pos.mpr hx
-  have e : (1 / Real.sqrt (1 + t * t)) ^ 2 + (1 / Real.sqrt (1 + t * t) * t) ^ 2 =
-      (1 + t * t) * (1 / Real.sqrt (1 + t * t)) ^ 2 := by ring
+  have hs : 0 < Real.sqrt (1 + t ^ 2) := Real.sqrt_pos.mpr hx
+  have e : (1 / Real.sqrt (1 + t ^ 2)) ^ 2 + (1 / Real.sqrt (1 + t ^ 2) * t) ^ 2 =
+      (1 + t ^ 2) * (1 / Real.sqrt (1 + t ^ 2)) ^ 2 := by ring
   rw [e, div_pow, h, one_pow]
   field_simp
 
@@ -520,7 +520,7 @@ theorem rotationT_orth (α β γ : ℝ) (hγ : γ ≠ 0) :
   simp only [rotationT]
   set ζ : ℝ := (β - α) / (2 * γ) with hζ
   set sgn : ℝ := if ζ < 0 then -1 else 1 with hsgn
-  set r : ℝ := Real.sqrt (1 + ζ * ζ) with hr
+  set r : ℝ := Real.sqrt (1 + ζ ^ 2) with hr
   have hs2 : sgn ^ 2 = 1 := by
     rw [hsgn]; split_ifs <;> norm_num
   have hz : ζ * sgn = |ζ| := by
@@ -529,7 +529,7 @@ theorem rotationT_orth (α β γ : ℝ) (hγ : γ ≠ 0) :
     · rw [abs_of_neg h]; ring
     · rw [abs_of_nonneg (not_lt.mp h)]; ring
   have hr2 : r ^ 2 = 1 + |ζ| ^ 2 := by
-    rw [hr, Real.sq_sqrt (by nlinarith [mul_self_nonneg ζ]), sq_abs]; ring
+    rw [hr, Real.sq_sqrt (by positivity), sq_abs]
   have hr0 : 0 ≤ r := Real.sqrt_nonneg _
   have hpos : 0 < |ζ| + r := by
     have : 1 ≤ r := by nlinarith [abs_nonneg ζ]
@@ -539,14 +539,14 @@ theorem rotationT_orth (α β γ : ℝ) (hγ : γ ≠ 0) :
     rw [ht]
     field_simp
     linear_combination hs2 + 2 * (|ζ| + r) * hz - hr2
-  have hx : 0 < 1 + t * t := by nlinarith [mul_self_nonneg t]
+  have hx : 0 < 1 + t ^ 2 := by positivity
   have hs := Real.sqrt_pos.mpr hx
   have hsq := Real.sq_sqrt hx.le
   have hβα : 2 * ζ * γ = β - α := by
     rw [hζ]; field_simp
-  have hc2 : (1 / Real.sqrt (1 + t * t)) ^ 2 = 1 / (1 + t * t) := by
+  have hc2 : (1 / Real.sqrt (1 + t ^ 2)) ^ 2 = 1 / (1 + t ^ 2) := by
     rw [div_pow, hsq, one_pow]
-  set c : ℝ := 1 / Real.sqrt (1 + t * t) with hc
+  set c : ℝ := 1 / Real.sqrt (1 + t ^ 2) with hc
   have e : c * (c * t) * (α - β) + (c ^ 2 - (c * t) ^ 2) * γ =
       c ^ 2 * (t * (α - β) + (1 - t ^ 2) * γ) := by ring
   rw [e]
@@ -567,7 +567,7 @@ theorem colDotsT_rotateColsT_gamma (W : Matrix (Fin p) (Fin n) ℝ) {i j : Fin n
         (c ^ 2 - s ^ 2) * (colDotsT W i j).2.2 := by
   simp only [colDotsT, rotateColsT, Matrix.of_apply, hij, ↓reduceIte]
   have : ∀ r : Fin p, (c * W r i - s * W r j) * (s * W r i + c * W r j) =
-      c * s * (W r i * W r i) - c * s * (W r j * W r j) + (c ^ 2 - s ^ 2) * (W r i * W r j) := by
+      c * s * W r i ^ 2 - c * s * W r j ^ 2 + (c ^ 2 - s ^ 2) * (W r i * W r j) := by
     intro r; ring
   simp_rw [this, Finset.sum_add_distrib, Finset.sum_sub_distrib, ← Finset.mul_sum]
   ring

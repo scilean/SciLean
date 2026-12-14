@@ -38,7 +38,7 @@ def givens (scale a b : R) : R × R :=
   else
     let x : R := a / m
     let y : R := b / m
-    let r : R := m * ROps.sqrt (x * x + y * y)
+    let r : R := m * ROps.sqrt (x ^ 2 + y ^ 2)
     (a / r, b / r)
 
 section Complex
@@ -65,7 +65,7 @@ def givensK (scale : R) (a b : K) : R × K :=
   else
     let x : R := aa / m
     let y : R := bb / m
-    let r : R := m * ROps.sqrt (x * x + y * y)
+    let r : R := m * ROps.sqrt (x ^ 2 + y ^ 2)
     if req aa 0 then (RCOps.re a / r, divReal (star b) r)
     else
       let sigma : R := if RCOps.re a < 0 then -1 else 1

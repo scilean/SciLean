@@ -144,8 +144,8 @@ def clampedMoments (d0 dn : Y) (xs : R^[n]) (ys : Y^[n]) : Y^[n] :=
 def notAKnotLower (xs : R^[n]) : R^[n - 2] :=
   letI : Inhabited R := ⟨0⟩
   Tensor.ofFn fun k : Fin (n - 2) =>
-    if k.1 + 1 = n - 2 then spacing xs (n - 3) * spacing xs (n - 3) -
-      spacing xs (n - 2) * spacing xs (n - 2) else spacing xs k.1
+    if k.1 + 1 = n - 2 then spacing xs (n - 3) ^ 2 -
+      spacing xs (n - 2) ^ 2 else spacing xs k.1
 
 /-- The diagonal of the reduced not-a-knot system: `(h₀+h₁)(h₀+2h₁)` in the first row,
 `(hₙ₋₃+hₙ₋₂)(2hₙ₋₃+hₙ₋₂)` in the last, `2 (hₖ + hₖ₊₁)` otherwise. -/
@@ -162,7 +162,7 @@ otherwise. -/
 def notAKnotUpper (xs : R^[n]) : R^[n - 2] :=
   letI : Inhabited R := ⟨0⟩
   Tensor.ofFn fun k : Fin (n - 2) =>
-    if k.1 = 0 then spacing xs 1 * spacing xs 1 - spacing xs 0 * spacing xs 0
+    if k.1 = 0 then spacing xs 1 ^ 2 - spacing xs 0 ^ 2
     else spacing xs (k.1 + 1)
 
 /-- The right-hand side of the reduced not-a-knot system: `6 (δₖ₊₁ − δₖ)`, scaled by `h₁` in the
@@ -250,7 +250,7 @@ def splineEvalWith (xs : R^[n]) (ys M : Y^[n]) (x : R) : Y :=
     let A : R := (xs.get j - x) / h
     let B : R := (x - xs.get i) / h
     A • ys.get i + B • ys.get j +
-      ((h * h) / 6) • ((A * A * A - A) • M.get i + (B * B * B - B) • M.get j)
+      (h ^ 2 / 6) • ((A ^ 3 - A) • M.get i + (B ^ 3 - B) • M.get j)
 
 /-- The derivative of the spline with moments `M` at `x`, on `n ≥ 2` nodes:
 `(yⱼ − yᵢ)/h + (h/6) • ((3B² − 1) • Mⱼ − (3A² − 1) • Mᵢ)`. -/
@@ -262,7 +262,7 @@ def splineDerivWith (xs : R^[n]) (ys M : Y^[n]) (x : R) : Y :=
     let A : R := (xs.get j - x) / h
     let B : R := (x - xs.get i) / h
     (1 / h) • (ys.get j - ys.get i) +
-      (h / 6) • ((3 * B * B - 1) • M.get j - (3 * A * A - 1) • M.get i)
+      (h / 6) • ((3 * B ^ 2 - 1) • M.get j - (3 * A ^ 2 - 1) • M.get i)
 
 /-- The integrals of the first `k` pieces: `hᵢ (yᵢ + yᵢ₊₁)/2 − hᵢ³ (Mᵢ + Mᵢ₊₁)/24` summed. -/
 def splineCumulative (xs : R^[n]) (ys M : Y^[n]) (k : ℕ) : Y := Id.run do
@@ -271,7 +271,7 @@ def splineCumulative (xs : R^[n]) (ys M : Y^[n]) (k : ℕ) : Y := Id.run do
     if h : j + 1 < n then
       let hj : R := xs.get ⟨j + 1, h⟩ - xs.get ⟨j, by omega⟩
       acc := acc + (hj / 2) • (ys.get ⟨j, by omega⟩ + ys.get ⟨j + 1, h⟩) -
-        ((hj * hj * hj) / 24) • (M.get ⟨j, by omega⟩ + M.get ⟨j + 1, h⟩)
+        (hj ^ 3 / 24) • (M.get ⟨j, by omega⟩ + M.get ⟨j + 1, h⟩)
   return acc
 
 /-- The antiderivative `∫_{x₀}^{x}` of the spline with moments `M`, on `n ≥ 2` nodes: the
@@ -285,10 +285,10 @@ def splineAntiWith (xs : R^[n]) (ys M : Y^[n]) (x : R) : Y :=
     let A : R := (xs.get j - x) / h
     let B : R := (x - xs.get i) / h
     let s : R := x - xs.get i
-    splineCumulative xs ys M i.1 + (s - (s * s) / (2 * h)) • ys.get i +
-      ((s * s) / (2 * h)) • ys.get j +
-      ((h * h * h) / 6) • ((A * A / 2 - A * A * A * A / 4 - 1 / 4) • M.get i +
-        (B * B * B * B / 4 - B * B / 2) • M.get j)
+    splineCumulative xs ys M i.1 + (s - s ^ 2 / (2 * h)) • ys.get i +
+      (s ^ 2 / (2 * h)) • ys.get j +
+      (h ^ 3 / 6) • ((A ^ 2 / 2 - (A ^ 2) ^ 2 / 4 - 1 / 4) • M.get i +
+        ((B ^ 2) ^ 2 / 4 - B ^ 2 / 2) • M.get j)
 
 end Spline
 

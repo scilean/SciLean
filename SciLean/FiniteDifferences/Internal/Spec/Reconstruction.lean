@@ -11,7 +11,6 @@ public import SciLean.FiniteDifferences.Internal.Theory.Weno
 What `Impl.FinDiff.reconstructInPlace` computes at `ℝ`, against the Theory formulas of
 `Internal/Theory/Reconstruction.lean`.
 
-* `powNat_real`, `sq_real`: the Impl powers are `x ^ p` and `x ^ 2`.
 * `eno2Window_real`, `eno3Window_real`, `weno3Window_real`, `weno5Window_real`,
   `wenoZ5Window_real`: each window formula on `v 0, …, v 4` is the Theory value (`enoValue 2`,
   `enoValue 3`, `weno3Value`, `weno5Value`, `wenoZ5Value`); the ENO ones through the `if` forms
@@ -34,16 +33,6 @@ namespace SciLean.Spec.FinDiff
 open NumLean SciLean.FinDiff SciLean.Impl.FinDiff SciLean.Theory.FinDiff
 open SciLean.Spec.LinearAlgebra.Tridiagonal (get_set_self get_set_of_ne)
 
-/-- At `ℝ`, `powNat x p = x ^ p`.
-Proof: routine. -/
-theorem powNat_real (x : ℝ) (p : ℕ) : powNat x p = x ^ p := by
-  unfold powNat
-  split <;> simp [pow_two]
-
-/-- At `ℝ`, `sq x = x ^ 2`.
-Proof: routine. -/
-theorem sq_real (x : ℝ) : Impl.FinDiff.sq x = x ^ 2 := (pow_two x).symm
-
 /-- The Impl window formula at `ℝ` is `enoValue 2` (through `enoValue_two`; `ROps.abs` is
 `|·|`).
 Proof: routine. -/
@@ -62,7 +51,7 @@ theorem eno3Window_real (v : Fin 5 → ℝ) :
 Proof: routine. -/
 theorem weno3Window_real (ε : ℝ) (p : ℕ) (v : Fin 5 → ℝ) :
     weno3Window ε p (v 1) (v 2) (v 3) = weno3Value ε p v := by
-  simp only [weno3Window, weno3Value, weno3Weights, powNat_real, sq_real, Fin.sum_univ_two,
+  simp only [weno3Window, weno3Value, weno3Weights, Fin.sum_univ_two,
     linearWeights3, smoothnessIndicator3, substencilValue3]
   norm_num
   ring
@@ -71,7 +60,7 @@ theorem weno3Window_real (ε : ℝ) (p : ℕ) (v : Fin 5 → ℝ) :
 Proof: routine. -/
 theorem weno5Window_real (ε : ℝ) (p : ℕ) (v : Fin 5 → ℝ) :
     weno5Window ε p (v 0) (v 1) (v 2) (v 3) (v 4) = weno5Value ε p v := by
-  simp only [weno5Window, combine3, smoothness5, weno5Value, wenoWeights, powNat_real, sq_real,
+  simp only [weno5Window, combine3, smoothness5, weno5Value, wenoWeights,
     Fin.sum_univ_three, linearWeights, smoothnessIndicator, substencilValue]
   norm_num
   ring
@@ -80,7 +69,7 @@ theorem weno5Window_real (ε : ℝ) (p : ℕ) (v : Fin 5 → ℝ) :
 Proof: routine. -/
 theorem wenoZ5Window_real (ε : ℝ) (p : ℕ) (v : Fin 5 → ℝ) :
     wenoZ5Window ε p (v 0) (v 1) (v 2) (v 3) (v 4) = wenoZ5Value ε p v := by
-  simp only [wenoZ5Window, combine3, smoothness5, wenoZ5Value, wenoZWeights, powNat_real, sq_real,
+  simp only [wenoZ5Window, combine3, smoothness5, wenoZ5Value, wenoZWeights,
     Spec.LinearAlgebra.abs_real, Fin.sum_univ_three, linearWeights, smoothnessIndicator, substencilValue]
   norm_num
   ring

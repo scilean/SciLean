@@ -95,7 +95,7 @@ def loop (A M : X → X → X) (thr : R) :
       else
         let z : X := M r z
         let rho' : K := inner K r z
-        if RCOps.re rho' ≤ machineEps * (RCOps.re rho / (rn * rn) * (rn' * rn')) then
+        if RCOps.re rho' ≤ machineEps * (RCOps.re rho / rn ^ 2 * rn' ^ 2) then
             (x, q, .breakdown, its)
         else
           -- `p' = z + (ρ' / ρ) p` is written into `z`; the old `p` is the next `z` buffer.

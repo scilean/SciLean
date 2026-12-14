@@ -64,8 +64,8 @@ def colDots (m n i j : ℕ) (hi : i < n) (hj : j < n) (w : R^[m, n]) : R × R ×
     have hr' : r < m := (Std.Rco.mem_iff.mp hr).2
     let x : R := w.get (⟨r, hr'⟩, ⟨i, hi⟩)
     let y : R := w.get (⟨r, hr'⟩, ⟨j, hj⟩)
-    alpha := alpha + x * x
-    beta := beta + y * y
+    alpha := alpha + x ^ 2
+    beta := beta + y ^ 2
     gamma := gamma + x * y
   return (alpha, beta, gamma)
 
@@ -84,8 +84,8 @@ is the floor for a column negligible against the other one, `α = ‖wᵢ‖²` 
 def rotation (α β γ : R) : R × R :=
   let zeta : R := (β - α) / (2 * γ)
   let sgn : R := if zeta < 0 then -1 else 1
-  let t : R := sgn / (ROps.abs zeta + ROps.sqrt (1 + zeta * zeta))
-  let c : R := 1 / ROps.sqrt (1 + t * t)
+  let t : R := sgn / (ROps.abs zeta + ROps.sqrt (1 + zeta ^ 2))
+  let c : R := 1 / ROps.sqrt (1 + t ^ 2)
   (c, c * t)
 
 /-- The rotation of the columns `i, j` of the `m × n` matrix `a` (used for `W` with
@@ -160,7 +160,7 @@ def colNorms (m n : ℕ) (w : R^[m, n]) : R^[n] := Id.run do
     for_all_fast hr : r in 0...m do
       have hr' : r < m := (Std.Rco.mem_iff.mp hr).2
       let x : R := w.get (⟨r, hr'⟩, ⟨j, hj'⟩)
-      acc := acc + x * x
+      acc := acc + x ^ 2
     sigma := sigma.set ⟨j, hj'⟩ (ROps.sqrt acc)
   return sigma
 

@@ -123,7 +123,7 @@ cell `i`); the left end `-1/2` is not returned. The right-biased value is the le
 window, and `interfaceValues` is generic in the reader, so `rhs` reuses it on split fluxes. The window-level pieces
 (substencil weights, smoothness indicators, WENO and WENO-Z weights, ENO shift) are not public: they are Theory
 definitions that the Spec statements name. ENO3 is the coefficient form of Shu's procedure (equal to the Newton form at
-`ℝ`), ties go left. At `Float`, `x ^ 2` is `x * x` and `(ε + β) ^ p` is `powNat` (products for `p ≤ 2`): libm `pow`
+`ℝ`), ties go left. At `Float`, NumLean compiles `x ^ 2` and `(ε + β) ^ p` with `p ≤ 3` to products: libm `pow`
 was most of the run time. Ghost cells use `Stencil.read bc 1`, since there is no spacing.
 
 **Conservation laws.** `rhs law scheme bc h u` computes the global speed `α = maxᵢ |f' uᵢ|` once and one loop over

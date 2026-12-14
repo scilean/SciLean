@@ -238,7 +238,7 @@ theorem subColumnSq_eq (j : ℕ) (hj : j + 1 < n) (a : ℝ^[n, n]) :
   unfold Hessenberg.subColumnSq
   simp only [Id.run]
   rw [LU.forAllIn'_sub_sum (j + 2) n (by omega) le_rfl _
-    (fun i : Fin n => -(ent a i ⟨j, by omega⟩ * ent a i ⟨j, by omega⟩)) _ fun i hi acc => by
+    (fun i : Fin n => -ent a i ⟨j, by omega⟩ ^ 2) _ fun i hi acc => by
       simp only [get_pair, LU.id_pure]
       ring]
   change 0 - _ = _
@@ -251,23 +251,20 @@ theorem subColumnSq_eq (j : ℕ) (hj : j + 1 < n) (a : ℝ^[n, n]) :
     simp only
     omega
   by_cases h : (⟨j + 1, hj⟩ : Fin n) < i
-  · simp [h, e.mpr h, mat_apply, sq]
+  · simp [h, e.mpr h, mat_apply]
   · have h' : ¬(j + 2 ≤ (i : ℕ)) := fun h'' => h (Fin.lt_def.mpr (by simp only; omega))
     simp [h, h']
 
 /-- The `β` of `Hessenberg.step` at `ℝ` (`ROps.sqrt` is `Real.sqrt`) is `houseBeta`
 of the column `x = a[:, j]` at the pivot `p = j + 1`, with `belowSq` for the Impl's `s`.
-Proof: routine (unfold `houseBeta`, `α * α = α ^ 2`; cf. `Spec.LinearAlgebra.QR.step_beta`). -/
+Proof: routine (unfold `houseBeta`; cf. `Spec.LinearAlgebra.QR.step_beta`). -/
 theorem step_beta (j : ℕ) (hj : j + 1 < n) (a : ℝ^[n, n]) :
     (if a.get (⟨(j + 1), hj⟩, ⟨j, (by omega)⟩) < 0 then
-        ROps.sqrt (a.get (⟨(j + 1), hj⟩, ⟨j, (by omega)⟩) *
-            a.get (⟨(j + 1), hj⟩, ⟨j, (by omega)⟩) +
+        ROps.sqrt (a.get (⟨(j + 1), hj⟩, ⟨j, (by omega)⟩) ^ 2 +
           belowSq (fun i => mat a i ⟨j, by omega⟩) ⟨j + 1, hj⟩)
-      else -ROps.sqrt (a.get (⟨(j + 1), hj⟩, ⟨j, (by omega)⟩) *
-            a.get (⟨(j + 1), hj⟩, ⟨j, (by omega)⟩) +
+      else -ROps.sqrt (a.get (⟨(j + 1), hj⟩, ⟨j, (by omega)⟩) ^ 2 +
           belowSq (fun i => mat a i ⟨j, by omega⟩) ⟨j + 1, hj⟩)) =
       houseBeta (fun i => mat a i ⟨j, by omega⟩) ⟨j + 1, hj⟩ := by
-  simp only [houseBeta, sq]
   rfl
 
 /-- The vector `v` after `Hessenberg.setVector` (the buffer of the Householder vector), restricted

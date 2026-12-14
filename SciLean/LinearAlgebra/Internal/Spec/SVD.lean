@@ -104,8 +104,8 @@ theorem colDots_real (i j : ℕ) (hi : i < n) (hj : j < n) (w : ℝ^[m, n]) :
   simp only [Id.run]
   refine forAllIn'_rco_result₃ 0 m (Nat.zero_le _) _ _
     (fun k (s : MProd ℝ (MProd ℝ ℝ)) =>
-      s.fst = psum k (fun r => mat w r ⟨i, hi⟩ * mat w r ⟨i, hi⟩) ∧
-      s.snd.fst = psum k (fun r => mat w r ⟨j, hj⟩ * mat w r ⟨j, hj⟩) ∧
+      s.fst = psum k (fun r => mat w r ⟨i, hi⟩ ^ 2) ∧
+      s.snd.fst = psum k (fun r => mat w r ⟨j, hj⟩ ^ 2) ∧
       s.snd.snd = psum k (fun r => mat w r ⟨i, hi⟩ * mat w r ⟨j, hj⟩))
     (fun s : MProd ℝ (MProd ℝ ℝ) =>
       (s.fst, s.snd.fst, s.snd.snd) = colDotsT (mat w) ⟨i, hi⟩ ⟨j, hj⟩) ?_ ?_ ?_
@@ -277,12 +277,11 @@ theorem colNorms_real (w : ℝ^[m, n]) : vec (SVD.colNorms m n w) = colNormsT (m
   · intro j hj S hS k
     have hj' : j < n := (Std.Rco.mem_iff.mp hj).2
     show vec (S.set ⟨j, hj'⟩ (ROps.sqrt (ForAllIn'.forAllIn' (0...m : Std.Rco ℕ) (0 : ℝ)
-      (fun r hr acc => acc + w.get (⟨r, (Std.Rco.mem_iff.mp hr).2⟩, ⟨j, hj'⟩) *
-        w.get (⟨r, (Std.Rco.mem_iff.mp hr).2⟩, ⟨j, hj'⟩))))) k = _
+      (fun r hr acc => acc + w.get (⟨r, (Std.Rco.mem_iff.mp hr).2⟩, ⟨j, hj'⟩) ^ 2)))) k = _
     rw [Hessenberg.forAllIn'_add_sum 0 m (Nat.zero_le _) le_rfl 0
-      (fun r => mat w r ⟨j, hj'⟩ * mat w r ⟨j, hj'⟩)
-      (fun r hr acc => acc + w.get (⟨r, (Std.Rco.mem_iff.mp hr).2⟩, ⟨j, hj'⟩) *
-        w.get (⟨r, (Std.Rco.mem_iff.mp hr).2⟩, ⟨j, hj'⟩)) (fun r hr acc => rfl),
+      (fun r => mat w r ⟨j, hj'⟩ ^ 2)
+      (fun r hr acc => acc + w.get (⟨r, (Std.Rco.mem_iff.mp hr).2⟩, ⟨j, hj'⟩) ^ 2)
+      (fun r hr acc => rfl),
       Schur.vec_set, hS]
     by_cases hk : (k : ℕ) = j
     · have hk' : k = ⟨j, hj'⟩ := Fin.ext hk

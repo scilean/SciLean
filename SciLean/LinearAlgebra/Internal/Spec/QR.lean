@@ -477,7 +477,7 @@ theorem subColumnSq_eq (j : ℕ) (hjm : j < m) (hjn : j < n) (a : ℝ^[m, n]) :
   unfold QR.subColumnSq
   simp only [Id.run]
   rw [LU.forAllIn'_sub_sum (j + 1) m (by omega) le_rfl _
-    (fun i : Fin m => -(ent a i ⟨j, hjn⟩ * ent a i ⟨j, hjn⟩)) _ fun i hi acc => by
+    (fun i : Fin m => -ent a i ⟨j, hjn⟩ ^ 2) _ fun i hi acc => by
       simp only [get_pair, LU.id_pure]
       ring]
   change 0 - _ = _
@@ -490,7 +490,7 @@ theorem subColumnSq_eq (j : ℕ) (hjm : j < m) (hjn : j < n) (a : ℝ^[m, n]) :
     simp only
     omega
   by_cases h : (⟨j, hjm⟩ : Fin m) < i
-  · simp [h, e.mpr h, mat_apply, sq]
+  · simp [h, e.mpr h, mat_apply]
   · have h' : ¬(j < (i : ℕ)) := fun h'' => h (Fin.lt_def.mpr h'')
     simp [h, h']
 
@@ -619,15 +619,14 @@ theorem ent_reflectorUpdate (j c : ℕ) (hjm : j < m) (hjn : j < n) (hcn : c < n
 
 /-- The `β` of `QR.step` at `ℝ` (`ROps.sqrt` is `Real.sqrt`) is `houseBeta` of the
 column, with `belowSq` for the Impl's `s`.
-Proof: routine (unfold `houseBeta`, `α * α = α ^ 2`). -/
+Proof: routine (unfold `houseBeta`). -/
 theorem step_beta (j : ℕ) (hjm : j < m) (hjn : j < n) (a : ℝ^[m, n]) :
     (if a.get (⟨j, hjm⟩, ⟨j, hjn⟩) < 0 then
-        ROps.sqrt (a.get (⟨j, hjm⟩, ⟨j, hjn⟩) * a.get (⟨j, hjm⟩, ⟨j, hjn⟩) +
+        ROps.sqrt (a.get (⟨j, hjm⟩, ⟨j, hjn⟩) ^ 2 +
           belowSq (fun i => mat a i ⟨j, hjn⟩) ⟨j, hjm⟩)
-      else -ROps.sqrt (a.get (⟨j, hjm⟩, ⟨j, hjn⟩) * a.get (⟨j, hjm⟩, ⟨j, hjn⟩) +
+      else -ROps.sqrt (a.get (⟨j, hjm⟩, ⟨j, hjn⟩) ^ 2 +
           belowSq (fun i => mat a i ⟨j, hjn⟩) ⟨j, hjm⟩)) =
       houseBeta (fun i => mat a i ⟨j, hjn⟩) ⟨j, hjm⟩ := by
-  simp only [houseBeta, sq]
   rfl
 
 /-- The column step of the Impl at `ℝ`, with the matrix read through `mat` and `tau` through

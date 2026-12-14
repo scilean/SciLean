@@ -474,7 +474,7 @@ end Hessenberg
 for the radius of `givens` and for `τ` of `lanv2`, so that `x²` and `y²` cannot overflow.
 Proof: not applicable (definition). -/
 noncomputable def scaledNorm (x y : ℝ) : ℝ :=
-  max |x| |y| * Real.sqrt ((x / max |x| |y|) * (x / max |x| |y|) + (y / max |x| |y|) * (y / max |x| |y|))
+  max |x| |y| * Real.sqrt ((x / max |x| |y|) ^ 2 + (y / max |x| |y|) ^ 2)
 
 /-- The Givens rotation `(c, s) = (a / r, b / r)` of `(a, b)` with the scaled radius `r`, and
 `(1, 0)` for `a = b = 0` (the Impl's `givens` at `ℝ`).
@@ -483,14 +483,14 @@ noncomputable def givensT (a b : ℝ) : ℝ × ℝ :=
   if max |a| |b| = 0 then (1, 0) else (a / scaledNorm a b, b / scaledNorm a b)
 
 /-- For `m > 0` the scaling does not change the radius: `scaledNorm x y = √(x² + y²)`.
-Proof: routine (`m = √(m²)` and `Real.sqrt_mul_self`; as `Spec.LinearAlgebra.scaled_radius`). -/
+Proof: routine (`m = √(m²)`, `Real.sqrt_sq`; as `Spec.LinearAlgebra.scaled_radius`). -/
 theorem scaledNorm_eq (x y : ℝ) (hm : 0 < max |x| |y|) :
     scaledNorm x y = Real.sqrt (x ^ 2 + y ^ 2) := by
   unfold scaledNorm
   set m := max |x| |y|
-  have h : m * m * ((x / m) * (x / m) + (y / m) * (y / m)) = x ^ 2 + y ^ 2 := by
+  have h : m ^ 2 * ((x / m) ^ 2 + (y / m) ^ 2) = x ^ 2 + y ^ 2 := by
     field_simp
-  rw [← h, Real.sqrt_mul (by positivity), Real.sqrt_mul_self hm.le]
+  rw [← h, Real.sqrt_mul (by positivity), Real.sqrt_sq hm.le]
 
 /-- `rotAt` with `cs = 1`, `sn = 0` is the identity.
 Proof: routine (entrywise). -/
@@ -548,7 +548,7 @@ and columns `i, i + 1`: negative for a complex pair.
 Proof: not applicable (definition). -/
 noncomputable def blockDisc (T : Matrix (Fin n) (Fin n) ℝ) (i : ℕ) (hi : i + 1 < n) : ℝ :=
   let p := (T ⟨i, by omega⟩ ⟨i, by omega⟩ - T ⟨i + 1, hi⟩ ⟨i + 1, hi⟩) / 2
-  p * p + T ⟨i, by omega⟩ ⟨i + 1, hi⟩ * T ⟨i + 1, hi⟩ ⟨i, by omega⟩
+  p ^ 2 + T ⟨i, by omega⟩ ⟨i + 1, hi⟩ * T ⟨i + 1, hi⟩ ⟨i, by omega⟩
 
 /-- The Theory mirror of `Impl.LinearAlgebra.Schur.lanv2` at `ℝ`, on the matrices `T` and `Q` and
 the rows and columns `i, i + 1`, formula by formula. With the block `[[a, b], [c, d]]`,
@@ -606,11 +606,11 @@ theorem lanv2T_real (T Q : Matrix (Fin n) (Fin n) ℝ) (i : ℕ) (hi : i + 1 < n
   set b : ℝ := T ⟨i, hi0⟩ ⟨i + 1, hi⟩ with hb
   set c : ℝ := T ⟨i + 1, hi⟩ ⟨i, hi0⟩ with hcdef
   set d : ℝ := T ⟨i + 1, hi⟩ ⟨i + 1, hi⟩ with hd
-  have hbd : blockDisc T i hi = ((a - d) / 2) * ((a - d) / 2) + b * c := rfl
+  have hbd : blockDisc T i hi = ((a - d) / 2) ^ 2 + b * c := rfl
   set p : ℝ := (a - d) / 2 with hp
   set w : ℝ := Real.sqrt (blockDisc T i hi) with hw
   set z : ℝ := if p < 0 then p - w else p + w with hz
-  have hw2 : w ^ 2 = p * p + b * c := by rw [hw, Real.sq_sqrt hδ0, hbd]
+  have hw2 : w ^ 2 = p ^ 2 + b * c := by rw [hw, Real.sq_sqrt hδ0, hbd]
   have hz2 : z ^ 2 - (a - d) * z - b * c = 0 := by
     by_cases hp0 : p < 0
     · have : z = p - w := by simp [hz, hp0]

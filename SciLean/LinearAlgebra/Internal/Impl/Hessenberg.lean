@@ -115,7 +115,7 @@ def subColumnSq (n j : ℕ) (hj : j + 1 < n) (a : R^[n, n]) : R := Id.run do
   for_all_fast hi : i in (j + 2)...n do
     have hi' : i < n := (Std.Rco.mem_iff.mp hi).2
     let x : R := a.get (⟨i, hi'⟩, ⟨j, (by omega)⟩)
-    s := s + x * x
+    s := s + x ^ 2
   return s
 
 /-- Column `j` of the `n × n` matrix `a` with the entries below the subdiagonal set to zero. -/
@@ -139,10 +139,11 @@ def step (n j : ℕ) (scale : R) (hj : j + 2 < n) (a q : R^[n, n]) (v : R^[n]) :
   let s : R := subColumnSq n j hp a
   if req s 0 then (a, q, v)
   -- `‖A[j+2.., j]‖ ≤ machinePrec · ‖A‖`, on the squares: no reflector, and the column is written as
-  -- zero below the subdiagonal (never at `ℝ`, where this is the exact test above)
+  -- zero below the subdiagonal (never at `ℝ`, where this is the exact test above); not `scale ^ 2`,
+  -- which can overflow where `(machinePrec · scale) · scale` does not
   else if isTiny s (machineEps * scale * scale) then (zeroBelow n j hp a, q, v)
   else
-    let nrm : R := ROps.sqrt (alpha * alpha + s)
+    let nrm : R := ROps.sqrt (alpha ^ 2 + s)
     let beta : R := if alpha < 0 then nrm else -nrm
     let tj : R := (beta - alpha) / beta
     let v := setVector n j hp (alpha - beta) a v

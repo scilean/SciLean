@@ -41,7 +41,7 @@ variable {m n : ℕ}
 /-- The mirror of `Impl.LinearAlgebra.SVD.colNorms`: `σⱼ = √(Σ_r W[r, j]²)`.
 Proof: not applicable (definition). -/
 noncomputable def colNormsT (W : Matrix (Fin m) (Fin n) ℝ) (j : Fin n) : ℝ :=
-  Real.sqrt (∑ r, W r j * W r j)
+  Real.sqrt (∑ r, W r j ^ 2)
 
 /-- The mirror of `Impl.LinearAlgebra.SVD.order`: the indices `0, …, n - 1` stably sorted by `σ`
 in nonincreasing order, `a` before `b` when `σ b ≤ σ a`.
@@ -122,8 +122,8 @@ noncomputable def svdT (A : Matrix (Fin m) (Fin n) ℝ) (tol : ℝ) (maxIter : �
 /-- `σⱼ² = Σ_r W[r, j]²`.
 Proof: routine (`Real.sq_sqrt`, the sum is nonnegative). -/
 theorem colNormsT_sq (W : Matrix (Fin m) (Fin n) ℝ) (j : Fin n) :
-    colNormsT W j ^ 2 = ∑ r, W r j * W r j :=
-  Real.sq_sqrt (Finset.sum_nonneg fun r _ => mul_self_nonneg (W r j))
+    colNormsT W j ^ 2 = ∑ r, W r j ^ 2 :=
+  Real.sq_sqrt (Finset.sum_nonneg fun r _ => sq_nonneg (W r j))
 
 /-- The column norms are nonnegative.
 Proof: routine (`Real.sqrt_nonneg`). -/
@@ -134,10 +134,10 @@ theorem colNormsT_nonneg (W : Matrix (Fin m) (Fin n) ℝ) (j : Fin n) : 0 ≤ co
 Proof: routine (`Real.sqrt_eq_zero'`; a sum of squares `≤ 0` has every term `0`). -/
 theorem col_eq_zero_of_colNormsT (W : Matrix (Fin m) (Fin n) ℝ) {j : Fin n}
     (h : colNormsT W j = 0) (r : Fin m) : W r j = 0 := by
-  have h2 : ∑ r, W r j * W r j = 0 := by rw [← colNormsT_sq, h]; ring
-  have := (Finset.sum_eq_zero_iff_of_nonneg (fun r _ => mul_self_nonneg (W r j))).mp h2 r
+  have h2 : ∑ r, W r j ^ 2 = 0 := by rw [← colNormsT_sq, h]; ring
+  have := (Finset.sum_eq_zero_iff_of_nonneg (fun r _ => sq_nonneg (W r j))).mp h2 r
     (Finset.mem_univ _)
-  exact zero_eq_mul_self.mp this.symm
+  exact pow_eq_zero_iff two_ne_zero |>.mp this
 
 /-- The entries of `U'`, in terms of `σ'`.
 Proof: routine (unfold). -/
@@ -231,7 +231,8 @@ theorem finishT_gram_diag (W : Matrix (Fin m) (Fin n) ℝ) (V : Matrix (Fin n) (
   rw [finishT_gram W V hk.ne' hk.ne']
   have h2 := colNormsT_sq W (sortPerm (colNormsT W) k)
   have hk' : (finishT W V).2.1 k = colNormsT W (sortPerm (colNormsT W) k) := rfl
-  rw [← h2, hk', ← sq]
+  simp only [← sq]
+  rw [← h2, hk']
   rw [hk'] at hk
   exact div_self (pow_pos hk 2).ne'
 
@@ -243,7 +244,7 @@ theorem passT_symm {tol : ℝ} {W : Matrix (Fin m) (Fin n) ℝ} {i j : Fin n}
     Finset.sum_congr rfl fun r _ => mul_comm _ _
   unfold passT skipT colDotsT at h ⊢
   simp only at h ⊢
-  rw [hγ, mul_comm (∑ r, W r j * W r j)]
+  rw [hγ, mul_comm (∑ r, W r j ^ 2)]
   exact h
 
 /-- When every pair passes the Jacobi test at `W`, the off-diagonal Gram entries of `U'` are at
@@ -269,10 +270,10 @@ theorem finishT_gram_off {tol : ℝ} (W : Matrix (Fin m) (Fin n) ℝ) (V : Matri
     rw [hσk] at hk ⊢
     rw [hσl] at hl ⊢
     exact mul_pos ((colNormsT_nonneg W _).lt_of_ne' hk) ((colNormsT_nonneg W _).lt_of_ne' hl)
-  have hsq : Real.sqrt ((∑ r, W r (π k) * W r (π k)) * ∑ r, W r (π l) * W r (π l)) =
+  have hsq : Real.sqrt ((∑ r, W r (π k) ^ 2) * ∑ r, W r (π l) ^ 2) =
       (finishT W V).2.1 k * (finishT W V).2.1 l := by
     rw [hσk, hσl, colNormsT, colNormsT,
-      Real.sqrt_mul (Finset.sum_nonneg fun r _ => mul_self_nonneg (W r (π k)))]
+      Real.sqrt_mul (Finset.sum_nonneg fun r _ => sq_nonneg (W r (π k)))]
   unfold passT skipT colDotsT at hp'
   simp only at hp'
   rw [hsq] at hp'

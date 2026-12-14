@@ -48,7 +48,7 @@ symmetric). -/
 def bfgsRank2 (H : R^[I, I]) (s y : R^[I]) : R^[I, I] :=
   let ρ : R := 1 / Tensor.dot s y
   let hy : R^[I] := H *ᵥ y
-  let κ : R := ρ + ρ * ρ * Tensor.dot y hy
+  let κ : R := ρ + ρ ^ 2 * Tensor.dot y hy
   Id.run do
     let mut a := H
     for_all_fast hi : i in 0...nI do
@@ -74,7 +74,7 @@ def bfgsUpdate (m : BFGSMem R I) (x : R^[I]) (g : R^[I]) (x' : R^[I]) (g' : R^[I
   let y := g' - g
   let sy : R := Tensor.dot s y
   if Impl.LinearAlgebra.machineEps * (RNorm.rnorm s * RNorm.rnorm y) < sy then
-    let H₀ : R^[I, I] := if m.fresh then scaledIdentity (sy / Tensor.dot y y) else m.H
+    let H₀ : R^[I, I] := if m.fresh then scaledIdentity (sy / ‖y‖₂²) else m.H
     { H := bfgsRank2 H₀ s y, fresh := false }
   else m
 

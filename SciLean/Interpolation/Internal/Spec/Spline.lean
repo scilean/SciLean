@@ -292,7 +292,7 @@ theorem splineMoments_clamped_eq (xs : ℝ^[n]) (ys : (ℝ^[J])^[n]) (d0 dn : �
 /-- The first row of the reduced not-a-knot system is strictly dominant:
 `|h₁² − h₀²| < (h₀ + h₁)(h₀ + 2h₁)` for positive spacings. Proof: routine. -/
 theorem abs_sq_sub_sq_lt {a b : ℝ} (ha : 0 < a) (hb : 0 < b) :
-    |b * b - a * a| < (a + b) * (a + 2 * b) := by
+    |b ^ 2 - a ^ 2| < (a + b) * (a + 2 * b) := by
   rw [abs_lt]
   constructor <;> nlinarith [mul_pos ha hb, mul_pos ha ha, mul_pos hb hb]
 
@@ -392,15 +392,15 @@ theorem splineMoments_notAKnot_eq (xs : ℝ^[n]) (ys : (ℝ^[J])^[n]) (hx : Stri
     rw [hM, valN_ofFn _ hj]
   -- the rows of the reduced system
   have hk : ∀ k : ℕ, k < n - 2 →
-      ((if h : 0 < k then (if k + 1 = n - 2 then spacing xs (n - 3) * spacing xs (n - 3) -
-          spacing xs (n - 2) * spacing xs (n - 2) else spacing xs k) • valN z (k - 1) else 0) +
+      ((if h : 0 < k then (if k + 1 = n - 2 then spacing xs (n - 3) ^ 2 -
+          spacing xs (n - 2) ^ 2 else spacing xs k) • valN z (k - 1) else 0) +
         (if k = 0 then (spacing xs 0 + spacing xs 1) * (spacing xs 0 + 2 * spacing xs 1)
           else if k + 1 = n - 2 then
             (spacing xs (n - 3) + spacing xs (n - 2)) *
               (2 * spacing xs (n - 3) + spacing xs (n - 2))
           else 2 * (spacing xs k + spacing xs (k + 1))) • valN z k +
-        if h : k + 1 < n - 2 then (if k = 0 then spacing xs 1 * spacing xs 1 -
-          spacing xs 0 * spacing xs 0 else spacing xs (k + 1)) • valN z (k + 1) else 0) =
+        if h : k + 1 < n - 2 then (if k = 0 then spacing xs 1 ^ 2 -
+          spacing xs 0 ^ 2 else spacing xs (k + 1)) • valN z (k + 1) else 0) =
       (if k = 0 then spacing xs 1 • ((6 : ℝ) • (divDiff xs ys 1 - divDiff xs ys 0))
         else if k + 1 = n - 2 then
           spacing xs (n - 3) • ((6 : ℝ) • (divDiff xs ys (n - 2) - divDiff xs ys (n - 3)))
@@ -532,7 +532,7 @@ theorem splineMoments_momentEq (bc : BoundaryCondition (ℝ^[J])) (xs : ℝ^[n])
 
 /-- `eval` of the cubic spline is the moment-form spline `Theory.Interp.splineEval` of the nodes,
 the data and the computed moments: the search finds the same piece (`findInterval_eq_pieceIndex`)
-and the piece formulas agree (`h * h = h ^ 2`, `A * A * A = A ^ 3`).
+and the piece formulas agree.
 Proof: routine. -/
 theorem eval_cubicSpline_eq_splineEval (bc : BoundaryCondition (ℝ^[J])) (xs : ℝ^[n])
     (ys : (ℝ^[J])^[n]) (hx : StrictMono (Nodes xs)) (hn : 2 ≤ n) (x : ℝ) :
@@ -549,7 +549,7 @@ theorem eval_cubicSpline_eq_splineEval (bc : BoundaryCondition (ℝ^[J])) (xs : 
   unfold Theory.Interp.splineEval
   simp only [hn, ↓reduceDIte]
   unfold Theory.Interp.splinePiece Theory.Interp.momentCubic
-  simp only [sq, pow_three', Nodes, Tensor.Lemmas.getElem_eq_get]
+  simp only [Nodes, Tensor.Lemmas.getElem_eq_get]
 
 /-- The `cubicSpline` case of `eval_node`: the spline interpolates the data at the nodes, for the
 computed moments of any boundary condition (the value at a node does not depend on the moments, so

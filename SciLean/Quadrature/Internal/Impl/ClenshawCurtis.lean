@@ -25,7 +25,7 @@ def clenshawCurtisSum (N j : ℕ) (pi : R) : R := Id.run do
   for_all_fast hk : k in 1...(N / 2 + 1) do
     let kR : R := (k : R)
     let b : R := if 2 * k = N then 1 else 2
-    acc := acc + b * ROps.cos (2 * kR * (j : R) * pi / (N : R)) / (4 * kR * kR - 1)
+    acc := acc + b * ROps.cos (2 * kR * (j : R) * pi / (N : R)) / (4 * kR ^ 2 - 1)
   return acc
 
 /-- `n`-point Clenshaw–Curtis rule. Implements `Quad.Rule.clenshawCurtis`; its docstring is the

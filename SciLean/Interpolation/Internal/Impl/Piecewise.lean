@@ -76,7 +76,7 @@ def linearAnti (xs : R^[n]) (ys : Y^[n]) (x : R) : Y :=
   | some (i, j) =>
     let s : R := x - xs.get i
     linearCumulative xs ys i.1 + s • ys.get i +
-      ((s * s) / (2 * (xs.get j - xs.get i))) • (ys.get j - ys.get i)
+      (s ^ 2 / (2 * (xs.get j - xs.get i))) • (ys.get j - ys.get i)
 
 /-- Nearest-neighbour interpolation, on `n ≥ 2` nodes: the left node of the piece up to its
 midpoint (included), the right one after. -/

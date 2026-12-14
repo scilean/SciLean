@@ -12,8 +12,8 @@ The value at the right interface of a cell from the five cell averages
 `v0 … v4 = ū_{i-2} … ū_{i+2}` around it (the centre cell is `v2`), by the five methods of
 `Reconstruction`, and the loop that applies them to every interface of `ū : R^[n]`. Each window
 formula has the arithmetic of the Theory definition of `Internal/Theory/Reconstruction.lean`
-(same expressions, same grouping; `sq x` and `powNat x p` are `x ^ 2` and `x ^ p`, spelled with
-multiplications for `p ≤ 2` so that `Float` makes no call of `pow`), so that the Spec at `ℝ` is algebra.
+(same expressions, same grouping), so that the Spec at `ℝ` is algebra. At `Float`, `x ^ 2` and `x ^ p`
+with `p ≤ 3` are products, with no call of `pow`.
 
 Sources (all formulas are written from memory of the papers, unchecked, and tested against the
 NumPy model of `SciLeanTests/reference/plan_values.py` and against exact reconstructions
@@ -77,19 +77,6 @@ open NumLean SciLean.FinDiff
 
 variable {R : Type} {Rs : Type} [RealModelOps R Rs]
 
-/-- The square `x * x` (`x ^ 2` at `ℝ`; the multiplication, not a call of `pow`, at `Float`). -/
-@[inline] def sq (x : R) : R := x * x
-
-/-- `x ^ p` for a natural `p`, with the exponents `0`, `1`, `2` (the defaults `p = 1`, `2` of the
-weights) as `1`, `x`, `x * x` and `x ^ p` otherwise: the same value at `ℝ`, and at `Float` no
-call of `pow` for the defaults. -/
-@[inline] def powNat (x : R) (p : ℕ) : R :=
-  match p with
-  | 0 => 1
-  | 1 => x
-  | 2 => x * x
-  | _ => x ^ p
-
 /-- ENO2 at the right interface of the centre cell `v2`: `(3 v2 - v1) / 2` from the cells
 `(v1, v2)` if `|v2 - v1| ≤ |v3 - v2|` (ties go left), else `(v2 + v3) / 2`. -/
 @[inline] def eno2Window (v1 v2 v3 : R) : R :=
@@ -118,23 +105,23 @@ values. -/
 
 /-- The Jiang–Shu smoothness indicators `(β₀, β₁, β₂)` of the window. -/
 @[inline] def smoothness5 (v0 v1 v2 v3 v4 : R) : R × R × R :=
-  (13 / 12 * sq (v0 - 2 * v1 + v2) + 1 / 4 * sq (v0 - 4 * v1 + 3 * v2),
-   13 / 12 * sq (v1 - 2 * v2 + v3) + 1 / 4 * sq (v1 - v3),
-   13 / 12 * sq (v2 - 2 * v3 + v4) + 1 / 4 * sq (3 * v2 - 4 * v3 + v4))
+  (13 / 12 * (v0 - 2 * v1 + v2) ^ 2 + 1 / 4 * (v0 - 4 * v1 + 3 * v2) ^ 2,
+   13 / 12 * (v1 - 2 * v2 + v3) ^ 2 + 1 / 4 * (v1 - v3) ^ 2,
+   13 / 12 * (v2 - 2 * v3 + v4) ^ 2 + 1 / 4 * (3 * v2 - 4 * v3 + v4) ^ 2)
 
 /-- WENO3 (Jiang–Shu weights `ε`, `p`, linear weights `(1/3, 2/3)`) at the right interface of
 the centre cell `v2`: `βₖ = (v2 - v1)², (v3 - v2)²`, `qₖ = (3 v2 - v1) / 2, (v2 + v3) / 2`. -/
 @[inline] def weno3Window (ε : R) (p : ℕ) (v1 v2 v3 : R) : R :=
-  let α0 : R := 1 / 3 / powNat (ε + sq (v2 - v1)) p
-  let α1 : R := 2 / 3 / powNat (ε + sq (v3 - v2)) p
+  let α0 : R := 1 / 3 / (ε + (v2 - v1) ^ 2) ^ p
+  let α1 : R := 2 / 3 / (ε + (v3 - v2) ^ 2) ^ p
   (α0 * ((3 * v2 - v1) / 2) + α1 * ((v2 + v3) / 2)) / (α0 + α1)
 
 /-- WENO5-JS at the right interface of the centre cell `v2`: `αₖ = dₖ / (ε + βₖ)^p`,
 `d = (1/10, 3/5, 3/10)`, the value `(∑ₖ αₖ qₖ) / ∑ₖ αₖ`. -/
 @[inline] def weno5Window (ε : R) (p : ℕ) (v0 v1 v2 v3 v4 : R) : R :=
   let β := smoothness5 v0 v1 v2 v3 v4
-  combine3 (1 / 10 / powNat (ε + β.1) p) (3 / 5 / powNat (ε + β.2.1) p)
-    (3 / 10 / powNat (ε + β.2.2) p)
+  combine3 (1 / 10 / (ε + β.1) ^ p) (3 / 5 / (ε + β.2.1) ^ p)
+    (3 / 10 / (ε + β.2.2) ^ p)
     ((2 * v0 - 7 * v1 + 11 * v2) / 6) ((-v1 + 5 * v2 + 2 * v3) / 6)
     ((2 * v2 + 5 * v3 - v4) / 6)
 
@@ -143,8 +130,8 @@ the centre cell `v2`: `βₖ = (v2 - v1)², (v3 - v2)²`, `qₖ = (3 v2 - v1) / 
 @[inline] def wenoZ5Window (ε : R) (p : ℕ) (v0 v1 v2 v3 v4 : R) : R :=
   let β := smoothness5 v0 v1 v2 v3 v4
   let τ : R := ROps.abs (β.1 - β.2.2)
-  combine3 (1 / 10 * (1 + powNat (τ / (ε + β.1)) p)) (3 / 5 * (1 + powNat (τ / (ε + β.2.1)) p))
-    (3 / 10 * (1 + powNat (τ / (ε + β.2.2)) p))
+  combine3 (1 / 10 * (1 + (τ / (ε + β.1)) ^ p)) (3 / 5 * (1 + (τ / (ε + β.2.1)) ^ p))
+    (3 / 10 * (1 + (τ / (ε + β.2.2)) ^ p))
     ((2 * v0 - 7 * v1 + 11 * v2) / 6) ((-v1 + 5 * v2 + 2 * v3) / 6)
     ((2 * v2 + 5 * v3 - v4) / 6)
 

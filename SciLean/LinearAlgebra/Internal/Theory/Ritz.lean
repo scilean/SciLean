@@ -163,8 +163,8 @@ theorem isSymm_of_orthogonal_conj {B Q T : Matrix (Fin n) (Fin n) ℝ} (hB : B.I
 Proof: routine (`blockVal`, `¬ δ < 0`). -/
 theorem blockVal_im_of_eq (a b d : ℝ) (first : Bool) : (blockVal a b b d first).im = 0 := by
   unfold blockVal
-  have h : ¬ ((a - d) / 2 * ((a - d) / 2) + b * b < 0) := by
-    push Not; nlinarith [mul_self_nonneg ((a - d) / 2), mul_self_nonneg b]
+  have h : ¬ (((a - d) / 2) ^ 2 + b * b < 0) := by
+    push Not; exact add_nonneg (sq_nonneg _) (mul_self_nonneg b)
   simp [h]
 
 /-- The entry reader of a symmetric matrix is symmetric.

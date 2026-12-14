@@ -88,7 +88,7 @@ well inside the bracket (closer than `margin` times the bracket length to an end
 def cubicOrBisect (margin αl φl dφl αh φh dφh : R) : R :=
   let mid := (αl + αh) / 2
   let d1 := dφl + dφh - 3 * (φl - φh) / (αl - αh)
-  let disc := d1 * d1 - dφl * dφh
+  let disc := d1 ^ 2 - dφl * dφh
   if disc < 0 then mid
   else
     let s : R := if αh < αl then -1 else 1

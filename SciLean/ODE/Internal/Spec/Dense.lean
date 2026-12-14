@@ -41,18 +41,18 @@ variable {X : Type} [AddCommGroup X] [Module ℝ X] [Axpy ℝ X] [LawfulAxpy ℝ
 the factored basis of the Impl is the basis of the Theory by `ring`). -/
 theorem hermite_eq (ta tb : ℝ) (xa xb dxa dxb : X) (t : ℝ) :
     Impl.ODE.hermite ta tb xa xb dxa dxb t = Theory.ODE.hermite ta tb xa xb dxa dxb t := by
-  have e00 : (1 + 2 * ((t - ta) / (tb - ta))) * ((1 - (t - ta) / (tb - ta)) *
-      (1 - (t - ta) / (tb - ta))) = Theory.ODE.hermite00 ((t - ta) / (tb - ta)) := by
-    simp only [Theory.ODE.hermite00]; ring
-  have e01 : ((t - ta) / (tb - ta) * ((t - ta) / (tb - ta))) * (3 - 2 * ((t - ta) / (tb - ta))) =
+  have e00 : (1 + 2 * ((t - ta) / (tb - ta))) * (1 - (t - ta) / (tb - ta)) ^ 2 =
+      Theory.ODE.hermite00 ((t - ta) / (tb - ta)) := by
+    simp only [Theory.ODE.hermite00]
+  have e01 : ((t - ta) / (tb - ta)) ^ 2 * (3 - 2 * ((t - ta) / (tb - ta))) =
       Theory.ODE.hermite01 ((t - ta) / (tb - ta)) := by
-    simp only [Theory.ODE.hermite01]; ring
-  have e10 : (t - ta) / (tb - ta) * ((1 - (t - ta) / (tb - ta)) * (1 - (t - ta) / (tb - ta))) =
+    simp only [Theory.ODE.hermite01]
+  have e10 : (t - ta) / (tb - ta) * (1 - (t - ta) / (tb - ta)) ^ 2 =
       Theory.ODE.hermite10 ((t - ta) / (tb - ta)) := by
-    simp only [Theory.ODE.hermite10]; ring
-  have e11 : ((t - ta) / (tb - ta) * ((t - ta) / (tb - ta))) * ((t - ta) / (tb - ta) - 1) =
+    simp only [Theory.ODE.hermite10]
+  have e11 : ((t - ta) / (tb - ta)) ^ 2 * ((t - ta) / (tb - ta) - 1) =
       Theory.ODE.hermite11 ((t - ta) / (tb - ta)) := by
-    simp only [Theory.ODE.hermite11]; ring
+    simp only [Theory.ODE.hermite11]
   simp only [Impl.ODE.hermite, Theory.ODE.hermite, axpy_eq_add_smul, e00, e01, e10, e11]
 
 end Hermite

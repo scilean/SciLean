@@ -61,7 +61,7 @@ def row (n i : ℕ) (hi : i < n) (a l : R^[n, n]) : R^[n, n] × R := Id.run do
   for_all_fast hk : k in 0...i do
     have hk' : k < n := lt_trans (Std.Rco.mem_iff.mp hk).2 hi
     let lik : R := l.get (⟨i, hi⟩, ⟨k, hk'⟩)
-    pivot := pivot - lik * lik
+    pivot := pivot - lik ^ 2
   return (l, pivot)
 
 /-- The row loop of `factor` on the matrix `a` and the factor `l`, from row `i`, with

@@ -267,17 +267,13 @@ theorem row_snd (i : Fin n) (a l : ℝ^[n, n]) :
     (Impl.LinearAlgebra.Cholesky.row n i i.2 a l).2 = ent a i i - ∑ k ∈ Finset.Iio i,
       ent (Impl.LinearAlgebra.Cholesky.row n i i.2 a l).1 i k ^ 2 := by
   have h := forAllIn'_sub_sum 0 i (Nat.zero_le _) i.2.le (ent a i i)
-    (fun m : Fin n => ent (Impl.LinearAlgebra.Cholesky.row n i i.2 a l).1 i m *
-      ent (Impl.LinearAlgebra.Cholesky.row n i i.2 a l).1 i m)
+    (fun m : Fin n => ent (Impl.LinearAlgebra.Cholesky.row n i i.2 a l).1 i m ^ 2)
     (fun k hk s => s -
       (Impl.LinearAlgebra.Cholesky.row n i i.2 a l).1.get
-        (i, ⟨k, (lt_trans (Std.Rco.mem_iff.mp hk).2 i.2)⟩) *
-      (Impl.LinearAlgebra.Cholesky.row n i i.2 a l).1.get
-        (i, ⟨k, (lt_trans (Std.Rco.mem_iff.mp hk).2 i.2)⟩))
+        (i, ⟨k, (lt_trans (Std.Rco.mem_iff.mp hk).2 i.2)⟩) ^ 2)
     (fun _ _ _ => rfl)
   rw [sum_ite_lt_eq_sum_Iio] at h
-  refine h.trans ?_
-  simp only [sq]
+  exact h
 
 /-- `ROps.sqrt` at `ℝ` is `Real.sqrt`.
 Proof: routine (by definition). -/

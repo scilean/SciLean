@@ -138,7 +138,7 @@ noncomputable def francisStepT (T Q : Matrix (Fin n) (Fin n) ℝ) (lo hi : ℕ)
     if exc then
       let w : ℝ := |tmm1| + |T m1 m2|
       let hh : ℝ := (0.75 : ℝ) * w + tmm
-      (hh + hh, hh * hh + (0.4375 : ℝ) * (w * w))
+      (hh + hh, hh ^ 2 + (0.4375 : ℝ) * w ^ 2)
     else (tm1m1 + tmm, tm1m1 * tmm - tm1m * tmm1)
   let s : ℝ := sp.1
   let p : ℝ := sp.2
@@ -150,7 +150,7 @@ noncomputable def francisStepT (T Q : Matrix (Fin n) (Fin n) ℝ) (lo hi : ℕ)
   let t10 : ℝ := T l1 l0
   let t11 : ℝ := T l1 l1
   let t21 : ℝ := T l2 l1
-  let x0 : ℝ := t00 * t00 + t01 * t10 - s * t00 + p
+  let x0 : ℝ := t00 ^ 2 + t01 * t10 - s * t00 + p
   let y0 : ℝ := t10 * (t00 + t11 - s)
   let z0 : ℝ := t10 * t21
   chaseLoop T Q lo hi h x0 y0 z0 (hi - 1)

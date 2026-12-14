@@ -159,13 +159,11 @@ theorem Rule.gaussLegendre_weights_eq (n : ℕ) (δ : ℝ) (i : Fin n) :
     (Impl.Quad.Rule.gaussLegendre (R := ℝ) n δ).rule.weights[i] =
       Theory.Quad.gaussLegendreWeightFormula n
         (Impl.Quad.Rule.gaussLegendre (R := ℝ) n δ).rule.nodes[i] := by
-  have key : ∀ x : ℝ, 2 / ((1 - x * x) * ((Impl.Quad.legendreEval n x).2 *
-      (Impl.Quad.legendreEval n x).2)) = Theory.Quad.gaussLegendreWeightFormula n x := by
+  have key : ∀ x : ℝ, 2 / ((1 - x ^ 2) * (Impl.Quad.legendreEval n x).2 ^ 2) =
+      Theory.Quad.gaussLegendreWeightFormula n x := by
     intro x
     rw [legendreEval_real]
-    unfold Theory.Quad.gaussLegendreWeightFormula
-    congr 1
-    ring
+    rfl
   unfold Impl.Quad.Rule.gaussLegendre
   simp only
   rw [Tensor.Lemmas.getElem_ofFn]

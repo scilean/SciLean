@@ -75,7 +75,7 @@ def wrmsNorm {X : Type} {n : ℕ} [HasFlatRepr X Rs n] (rtol atol : R) (x xNew e
       let big : R := ROps.max (ROps.abs (HasFlatRepr.getComp (Ks := Rs) x i hi'))
         (ROps.abs (HasFlatRepr.getComp (Ks := Rs) xNew i hi'))
       let d : R := HasFlatRepr.getComp (Ks := Rs) e i hi' / (atol + rtol * big)
-      acc := acc + d * d
+      acc := acc + d ^ 2
     return ROps.sqrt (acc / (n : R))
 
 end SciLean.Impl.ODE

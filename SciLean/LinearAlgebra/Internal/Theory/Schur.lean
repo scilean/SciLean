@@ -463,7 +463,7 @@ reads them, the `first` one or the second: with `p = (a - d) / 2`, `δ = p² + b
 Proof: not applicable (definition). -/
 noncomputable def blockVal (a b c d : ℝ) (first : Bool) : ℂ :=
   let p : ℝ := (a - d) / 2
-  let δ : ℝ := p * p + b * c
+  let δ : ℝ := p ^ 2 + b * c
   let mid : ℝ := (a + d) / 2
   if δ < 0 then
     let w : ℝ := Real.sqrt (-δ)
@@ -491,26 +491,26 @@ theorem blockVal_add (a b c d : ℝ) :
     blockVal a b c d true + blockVal a b c d false = (a : ℂ) + d := by
   unfold blockVal
   dsimp only
-  by_cases h : (a - d) / 2 * ((a - d) / 2) + b * c < 0
+  by_cases h : ((a - d) / 2) ^ 2 + b * c < 0
   · simp only [h, ↓reduceIte, Bool.false_eq_true]
     apply Complex.ext <;> simp
   · simp only [h, ↓reduceIte, Bool.false_eq_true]
     apply Complex.ext <;> simp
 
 /-- The two values of `blockVal` multiply to the determinant `a d - b c` of the block.
-Proof: routine (unfold; `Complex.ext`; `w² = -δ` or `w² = δ` by `Real.mul_self_sqrt`). -/
+Proof: routine (unfold; `Complex.ext`; `w² = -δ` or `w² = δ` by `Real.sq_sqrt`). -/
 theorem blockVal_mul (a b c d : ℝ) :
     blockVal a b c d true * blockVal a b c d false = (a : ℂ) * d - b * c := by
   unfold blockVal
   dsimp only
-  by_cases h : (a - d) / 2 * ((a - d) / 2) + b * c < 0
-  · have hw := Real.mul_self_sqrt (show 0 ≤ -((a - d) / 2 * ((a - d) / 2) + b * c) by linarith)
+  by_cases h : ((a - d) / 2) ^ 2 + b * c < 0
+  · have hw := Real.sq_sqrt (show 0 ≤ -(((a - d) / 2) ^ 2 + b * c) by linarith)
     simp only [h, ↓reduceIte, Bool.false_eq_true]
-    generalize Real.sqrt (-((a - d) / 2 * ((a - d) / 2) + b * c)) = w at hw ⊢
+    generalize Real.sqrt (-(((a - d) / 2) ^ 2 + b * c)) = w at hw ⊢
     apply Complex.ext <;> simp <;> nlinarith [hw]
-  · have hw := Real.mul_self_sqrt (show 0 ≤ (a - d) / 2 * ((a - d) / 2) + b * c by linarith)
+  · have hw := Real.sq_sqrt (show 0 ≤ ((a - d) / 2) ^ 2 + b * c by linarith)
     simp only [h, ↓reduceIte, Bool.false_eq_true]
-    generalize Real.sqrt ((a - d) / 2 * ((a - d) / 2) + b * c) = w at hw ⊢
+    generalize Real.sqrt (((a - d) / 2) ^ 2 + b * c) = w at hw ⊢
     apply Complex.ext
     · simp
       nlinarith [hw]

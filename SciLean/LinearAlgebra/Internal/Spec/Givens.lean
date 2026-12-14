@@ -24,12 +24,12 @@ namespace SciLean.Spec.LinearAlgebra
 open NumLean SciLean.Impl.LinearAlgebra
 
 /-- For `m > 0`, `m √((a / m)² + (b / m)²) = √(a² + b²)`: the scaling does not change the radius.
-Proof: routine (`m = √(m²)` and `Real.sqrt_mul_self`). -/
+Proof: routine (`m = √(m²)`, `Real.sqrt_sq`). -/
 theorem scaled_radius (a b m : ℝ) (hm : 0 < m) :
-    m * Real.sqrt ((a / m) * (a / m) + (b / m) * (b / m)) = Real.sqrt (a ^ 2 + b ^ 2) := by
-  have h : m * m * ((a / m) * (a / m) + (b / m) * (b / m)) = a ^ 2 + b ^ 2 := by
+    m * Real.sqrt ((a / m) ^ 2 + (b / m) ^ 2) = Real.sqrt (a ^ 2 + b ^ 2) := by
+  have h : m ^ 2 * ((a / m) ^ 2 + (b / m) ^ 2) = a ^ 2 + b ^ 2 := by
     field_simp
-  rw [← h, Real.sqrt_mul (by positivity), Real.sqrt_mul_self hm.le]
+  rw [← h, Real.sqrt_mul (by positivity), Real.sqrt_sq hm.le]
 
 /-- A rotation by the radius `r > 0` with `r² = a² + b²`: `(a / r, b / r)` satisfies the three
 equations of `givens_spec`.
@@ -61,8 +61,8 @@ theorem givens_spec (s a b : ℝ) :
     simp [ha, hb]
   · have hpos : 0 < max |a| |b| := lt_of_le_of_ne (le_trans (abs_nonneg a) (le_max_left _ _))
       (Ne.symm hm)
-    have hr : max |a| |b| * NumLean.ROps.sqrt ((a / max |a| |b|) * (a / max |a| |b|) +
-        (b / max |a| |b|) * (b / max |a| |b|)) = Real.sqrt (a ^ 2 + b ^ 2) :=
+    have hr : max |a| |b| * NumLean.ROps.sqrt ((a / max |a| |b|) ^ 2 +
+        (b / max |a| |b|) ^ 2) = Real.sqrt (a ^ 2 + b ^ 2) :=
       scaled_radius a b _ hpos
     have hab : 0 < a ^ 2 + b ^ 2 := by
       rcases lt_or_ge 0 (a ^ 2 + b ^ 2) with h | h
@@ -82,14 +82,14 @@ theorem divReal_real (z r : ℝ) : divReal (K := ℝ) z r = z / r := by
   show (algebraMap ℝ ℝ) (z / r) + (algebraMap ℝ ℝ) (0 / r) * RCLike.I = z / r
   simp
 
-/-- `|a| / m * (|a| / m) = a / m * (a / m)`: the scaled squares do not see the sign.
+/-- `(|a| / m) ^ 2 = (a / m) ^ 2`: the scaled squares do not see the sign.
 Proof: routine. -/
-theorem abs_div_mul_abs_div (a m : ℝ) : |a| / m * (|a| / m) = a / m * (a / m) := by
-  rw [div_mul_div_comm, div_mul_div_comm, abs_mul_abs_self]
+theorem abs_div_sq (a m : ℝ) : (|a| / m) ^ 2 = (a / m) ^ 2 := by
+  rw [div_pow, div_pow, sq_abs]
 
 /-- **The complex Givens rotation at `ℝ` is `givens`**, exactly: `givensK a b = givens a b`, so
 that `givens_spec` (and the Theory `givensT`) apply to it.
-Proof: routine (unfold; `RCOps.cabs_real`, `divReal_real`, `abs_div_mul_abs_div`; cases `m = 0`,
+Proof: routine (unfold; `RCOps.cabs_real`, `divReal_real`, `abs_div_sq`; cases `m = 0`,
 `a = 0`, `a < 0`, `0 ≤ a`). -/
 theorem givensK_real (s a b : ℝ) : givensK (K := ℝ) s a b = givens s a b := by
   unfold givensK givens
@@ -97,7 +97,7 @@ theorem givensK_real (s a b : ℝ) : givensK (K := ℝ) s a b = givens s a b := 
   have hstar : ∀ x : ℝ, (star x : ℝ) = x := fun _ => rfl
   have hsmul : ∀ s x : ℝ, (s • x : ℝ) = s * x := fun _ _ => rfl
   simp only [RCOps.cabs_real, max_real, abs_real, req_real, isTiny_real, divReal_real, hre, hstar,
-    hsmul, abs_div_mul_abs_div]
+    hsmul, abs_div_sq]
   by_cases hm : max |a| |b| = 0
   · simp [hm]
   · simp only [hm, decide_false, Bool.false_eq_true, ↓reduceIte]

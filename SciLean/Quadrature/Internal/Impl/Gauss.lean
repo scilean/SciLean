@@ -51,7 +51,7 @@ def gaussLegendreCheckNode (n : ℕ) (δ : R) (nodes : R^[n]) (j : ℕ) (hj : j 
   let d : R := (legendreEval n x).2
   decide (-1 < x - δ) && decide (x + δ < 1) &&
     decide ((legendreEval n (x - δ)).1 * (legendreEval n (x + δ)).1 < 0) &&
-    decide (0 < (1 - x * x) * (d * d)) &&
+    decide (0 < (1 - x ^ 2) * d ^ 2) &&
     (if h : j + 1 < n then decide (x + δ < nodes.get ⟨j + 1, h⟩ - δ) else true)
 
 /-- The a posteriori check of `gaussLegendre`: `0 < δ` and `gaussLegendreCheckNode` for every
@@ -82,7 +82,7 @@ def gaussLegendre (n : ℕ) (δ : R) : Quad.CertifiedRule R n :=
   let weights : R^[n] := Tensor.ofFn fun j : Fin n =>
     let x : R := nodes.get j
     let d : R := (legendreEval n x).2
-    2 / ((1 - x * x) * (d * d))
+    2 / ((1 - x ^ 2) * d ^ 2)
   { rule := { nodes, weights }
     status := if gaussLegendreCheck n δ nodes then .success else .uncertified }
 

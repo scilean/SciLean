@@ -289,16 +289,16 @@ theorem bulgeVec_self (k : ℕ) (hk : k < n) (x y z : ℝ) : bulgeVec n k x y z 
 exists, or `z = 0`).
 Proof: routine (the terms are `y²` at row `k + 1`, `z²` at row `k + 2`, `0` elsewhere). -/
 theorem belowSq_bulgeVec (k : ℕ) (hk : k + 1 < n) (x y z : ℝ) (hz : k + 2 < n ∨ z = 0) :
-    belowSq (bulgeVec n k x y z) ⟨k, by omega⟩ = y * y + z * z := by
+    belowSq (bulgeVec n k x y z) ⟨k, by omega⟩ = y ^ 2 + z ^ 2 := by
   have key : ∀ i : Fin n, (if (⟨k, by omega⟩ : Fin n) < i then bulgeVec n k x y z i ^ 2 else 0) =
-      (if i = (⟨k + 1, hk⟩ : Fin n) then y * y else 0) +
-        (if (i : ℕ) = k + 2 then z * z else 0) := by
+      (if i = (⟨k + 1, hk⟩ : Fin n) then y ^ 2 else 0) +
+        (if (i : ℕ) = k + 2 then z ^ 2 else 0) := by
     intro i
     simp only [bulgeVec, Fin.lt_def, Fin.ext_iff]
     by_cases h1 : (i : ℕ) = k + 1
-    · simp [h1, sq]
+    · simp [h1]
     · by_cases h2 : (i : ℕ) = k + 2
-      · simp [h2, sq]
+      · simp [h2]
       · by_cases h3 : k < (i : ℕ)
         · simp [h1, h2, h3, show (i : ℕ) ≠ k by omega]
         · simp [h1, h2, h3]
@@ -307,8 +307,8 @@ theorem belowSq_bulgeVec (k : ℕ) (hk : k + 1 < n) (x y z : ℝ) (hz : k + 2 < 
   rw [Finset.sum_add_distrib, Finset.sum_ite_eq' Finset.univ]
   simp only [Finset.mem_univ, ↓reduceIte]
   by_cases hk2 : k + 2 < n
-  · have : ∀ i : Fin n, (if (i : ℕ) = k + 2 then z * z else 0) =
-        if i = (⟨k + 2, hk2⟩ : Fin n) then z * z else 0 := fun i => by simp [Fin.ext_iff]
+  · have : ∀ i : Fin n, (if (i : ℕ) = k + 2 then z ^ 2 else 0) =
+        if i = (⟨k + 2, hk2⟩ : Fin n) then z ^ 2 else 0 := fun i => by simp [Fin.ext_iff]
     simp_rw [this]
     rw [Finset.sum_ite_eq' Finset.univ]
     simp
@@ -319,7 +319,7 @@ theorem belowSq_bulgeVec (k : ℕ) (hk : k + 1 < n) (x y z : ℝ) (hz : k + 2 < 
 (`r = 3`, or `r = 2` with `z = 0`), when `y² + z² ≠ 0`.
 Proof: routine (`vec_set`; the cases `i < k`, `i = k`, `k + 1`, `k + 2`, `i ≥ k + r`). -/
 theorem vecOn_chaseBuf (k r : ℕ) (h : 2 ≤ r ∧ r ≤ 3 ∧ k + r ≤ n) (x y z : ℝ)
-    (hz : r = 3 ∨ z = 0) (v : ℝ^[n]) (hs : ¬ y * y + z * z = 0) :
+    (hz : r = 3 ∨ z = 0) (v : ℝ^[n]) (hs : ¬ y ^ 2 + z ^ 2 = 0) :
     vecOn k (k + r) (if h3 : r = 3 then
         ((v.set ⟨k, by omega⟩ 1).set ⟨k + 1, by omega⟩
           (y / (x - houseBeta (bulgeVec n k x y z) ⟨k, by omega⟩))).set ⟨k + 2, by omega⟩
@@ -386,15 +386,15 @@ theorem chase_real (k r : ℕ) (h : 2 ≤ r ∧ r ≤ 3 ∧ k + r ≤ n) (write 
   unfold Schur.chase chaseT
   dsimp only
   simp only [req_real, isTiny_real, decide_eq_true_eq, hbs]
-  by_cases hs : y * y + z * z = 0
+  by_cases hs : y ^ 2 + z ^ 2 = 0
   · simp only [hs, ↓reduceIte]
   · simp only [hs, ↓reduceIte]
     have hτ : houseTau (bulgeVec n k x y z) ⟨k, hk⟩ =
         (houseBeta (bulgeVec n k x y z) ⟨k, hk⟩ - x) / houseBeta (bulgeVec n k x y z) ⟨k, hk⟩ := by
       simp [houseTau, hbs, hs, hux]
-    have hβ : (if x < 0 then ROps.sqrt (x * x + (y * y + z * z))
-        else -ROps.sqrt (x * x + (y * y + z * z))) = houseBeta (bulgeVec n k x y z) ⟨k, hk⟩ := by
-      simp only [houseBeta, hux, hbs, sq]
+    have hβ : (if x < 0 then ROps.sqrt (x ^ 2 + (y ^ 2 + z ^ 2))
+        else -ROps.sqrt (x ^ 2 + (y ^ 2 + z ^ 2))) = houseBeta (bulgeVec n k x y z) ⟨k, hk⟩ := by
+      simp only [houseBeta, hux, hbs]
       rfl
     rw [hβ, ← hτ]
     by_cases hw : write = true ∧ 0 < k
@@ -793,12 +793,12 @@ theorem eigenvaluesCore_spec (t : ℝ^[n, n]) (j : Fin n) :
             fun j hj e => hj (by rw [← e])
           have hne12 : (⟨i + 1, h⟩ : Fin n) ≠ ⟨i, hi'⟩ := fun e => by
             have := congrArg Fin.val e; simp at this
-          by_cases hδ : (a - d) / 2 * ((a - d) / 2) + b * c < 0
+          by_cases hδ : ((a - d) / 2) ^ 2 + b * c < 0
           · simp only [hδ, ↓reduceIte]
             have hbv : ∀ first : Bool,
                 SciLean.Theory.LinearAlgebra.Schur.blockVal a b c d first =
-                  ⟨(a + d) / 2, if first then Real.sqrt (-((a - d) / 2 * ((a - d) / 2) + b * c))
-                    else -Real.sqrt (-((a - d) / 2 * ((a - d) / 2) + b * c))⟩ := by
+                  ⟨(a + d) / 2, if first then Real.sqrt (-(((a - d) / 2) ^ 2 + b * c))
+                    else -Real.sqrt (-(((a - d) / 2) ^ 2 + b * c))⟩ := by
               intro first
               unfold SciLean.Theory.LinearAlgebra.Schur.blockVal
               dsimp only
@@ -844,8 +844,8 @@ theorem eigenvaluesCore_spec (t : ℝ^[n, n]) (j : Fin n) :
           · simp only [hδ, ↓reduceIte]
             have hbv : ∀ first : Bool,
                 SciLean.Theory.LinearAlgebra.Schur.blockVal a b c d first =
-                  ⟨if first then (a + d) / 2 + Real.sqrt ((a - d) / 2 * ((a - d) / 2) + b * c)
-                    else (a + d) / 2 - Real.sqrt ((a - d) / 2 * ((a - d) / 2) + b * c), 0⟩ := by
+                  ⟨if first then (a + d) / 2 + Real.sqrt (((a - d) / 2) ^ 2 + b * c)
+                    else (a + d) / 2 - Real.sqrt (((a - d) / 2) ^ 2 + b * c), 0⟩ := by
               intro first
               unfold SciLean.Theory.LinearAlgebra.Schur.blockVal
               dsimp only

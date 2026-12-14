@@ -80,7 +80,7 @@ def eigenvaluesCore (n : ℕ) (t : R^[n, n]) : R^[n] × R^[n] := Id.run do
         let b : R := t.get (⟨i, hi'⟩, ⟨(i + 1), h⟩)
         let d : R := t.get (⟨(i + 1), h⟩, ⟨(i + 1), h⟩)
         let p : R := (a - d) / 2
-        let delta : R := p * p + b * c
+        let delta : R := p ^ 2 + b * c
         let mid : R := (a + d) / 2
         if delta < 0 then
           let w : R := ROps.sqrt (-delta)
@@ -146,11 +146,11 @@ def lanv2 (n i : ℕ) (hi : i + 1 < n) (t q : R^[n, n]) : R^[n, n] × R^[n, n] :
   let c : R := t.get (⟨(i + 1), hi⟩, ⟨i, hi0⟩)
   let d : R := t.get (⟨(i + 1), hi⟩, ⟨(i + 1), hi⟩)
   let p : R := (a - d) / 2
-  let delta : R := p * p + b * c
+  let delta : R := p ^ 2 + b * c
   -- a rounding-level `δ` of either sign (`|δ| ≤ machinePrec · scale²`, `scale` the largest entry of
   -- the block) is a double real eigenvalue
   let scale : R := ROps.max (ROps.max (ROps.abs a) (ROps.abs b)) (ROps.max (ROps.abs c) (ROps.abs d))
-  if decide (delta < 0) && !isTiny delta (scale * scale) then
+  if decide (delta < 0) && !isTiny delta (scale ^ 2) then
     if req a d then (t, q)
     else
       let sigma : R := b + c
@@ -158,7 +158,7 @@ def lanv2 (n i : ℕ) (hi : i + 1 < n) (t q : R^[n, n]) : R^[n, n] × R^[n, n] :
       let m : R := ROps.max (ROps.abs sigma) (ROps.abs e)
       let x : R := sigma / m
       let y : R := e / m
-      let tau : R := m * ROps.sqrt (x * x + y * y)
+      let tau : R := m * ROps.sqrt (x ^ 2 + y ^ 2)
       let cs : R := ROps.sqrt ((1 + ROps.abs sigma / tau) / 2)
       let sn : R := if sigma < 0 then p / (tau * cs) else -(p / (tau * cs))
       let t := rotateRows n i hi cs sn t
@@ -202,15 +202,15 @@ the exact values of the left product at `ℝ`), `t := reflectCols` and `q := ref
 reflector acts on full rows and columns. -/
 def chase (n k r : ℕ) (h : 2 ≤ r ∧ r ≤ 3 ∧ k + r ≤ n) (write : Bool) (x y z : R)
     (t q : R^[n, n]) (v : R^[n]) : R^[n, n] × R^[n, n] × R^[n] :=
-  let s2 : R := y * y + z * z
+  let s2 : R := y ^ 2 + z ^ 2
   if req s2 0 then (t, q, v)
   -- `‖(y, z)‖ ≤ machinePrec · ‖(x, y, z)‖`, on the squares: no reflector, and column `k - 1` is
   -- written as if `(y, z)` were zero (never at `ℝ`, where this is the exact test above)
-  else if isTiny s2 (machineEps * (x * x + s2)) then
+  else if isTiny s2 (machineEps * (x ^ 2 + s2)) then
     (if hw : write = true ∧ 0 < k then
       setBulge n (k - 1) k r ⟨by omega, by omega, h.2.2⟩ x t else t, q, v)
   else
-    let nrm : R := ROps.sqrt (x * x + s2)
+    let nrm : R := ROps.sqrt (x ^ 2 + s2)
     let beta : R := if x < 0 then nrm else -nrm
     let tau : R := (beta - x) / beta
     let dd : R := x - beta
@@ -289,7 +289,7 @@ def francisStep (n lo hi : ℕ) (h : lo + 3 ≤ hi ∧ hi ≤ n) (exc : Bool) (t
     if exc then
       let w : R := ROps.abs tmm1 + ROps.abs (t.get (⟨(hi - 2), hm1⟩, ⟨(hi - 3), hm2⟩))
       let hh : R := (0.75 : R) * w + tmm
-      (hh + hh, hh * hh + (0.4375 : R) * (w * w))
+      (hh + hh, hh ^ 2 + (0.4375 : R) * w ^ 2)
     else (tm1m1 + tmm, tm1m1 * tmm - tm1m * tmm1)
   let s : R := sp.1
   let p : R := sp.2
@@ -301,7 +301,7 @@ def francisStep (n lo hi : ℕ) (h : lo + 3 ≤ hi ∧ hi ≤ n) (exc : Bool) (t
   let t10 : R := t.get (⟨(lo + 1), h1⟩, ⟨lo, h0⟩)
   let t11 : R := t.get (⟨(lo + 1), h1⟩, ⟨(lo + 1), h1⟩)
   let t21 : R := t.get (⟨(lo + 2), h2⟩, ⟨(lo + 1), h1⟩)
-  let x0 : R := t00 * t00 + t01 * t10 - s * t00 + p
+  let x0 : R := t00 ^ 2 + t01 * t10 - s * t00 + p
   let y0 : R := t10 * (t00 + t11 - s)
   let z0 : R := t10 * t21
   chaseAll n lo hi h x0 y0 z0 t q v

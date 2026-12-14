@@ -36,10 +36,10 @@ def hermite (ta tb : R) (xa xb dxa dxb : X) (t : R) : X :=
   let h := tb - ta
   let s := (t - ta) / h
   let u := 1 - s
-  let h00 := (1 + 2 * s) * (u * u)
-  let h01 := (s * s) * (3 - 2 * s)
-  let h10 := s * (u * u)
-  let h11 := (s * s) * (s - 1)
+  let h00 := (1 + 2 * s) * u ^ 2
+  let h01 := s ^ 2 * (3 - 2 * s)
+  let h10 := s * u ^ 2
+  let h11 := s ^ 2 * (s - 1)
   Axpy.axpy (h * h11) dxb (Axpy.axpy (h * h10) dxa (Axpy.axpy h01 xb (h00 • xa)))
 
 /-- The binary search loop on the times `ts`, from the window `lo < hi` (with `dir·ts[lo] ≤ dir·t`

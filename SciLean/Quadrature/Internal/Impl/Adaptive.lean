@@ -210,15 +210,15 @@ Every domain is mapped onto a bounded interval and handed to `integrate f' lo hi
 * `.Ici a`: `x = a + t / (1 - t)`, `t ∈ [0, 1)`, with `f'(t) = (1 / (1 - t)²) • f x`;
 * `.Iic b`: `x = b - t / (1 - t)`, `t ∈ [0, 1)`, with `f'(t) = (1 / (1 - t)²) • f x`;
 * `.univ`: `x = t / (1 - t²)`, `t ∈ (-1, 1)`, with `f'(t) = ((1 + t²) / (1 - t²)²) • f x`.
-Squares are written as products. The endpoints `t = 1` and `t = ±1`, where the substitution is
-singular, are never evaluated: the Kronrod nodes are interior. -/
+The endpoints `t = 1` and `t = ±1`, where the substitution is singular, are never evaluated: the
+Kronrod nodes are interior. -/
 def integrateOn (f : R → Y) (d : Interval R) (cfg : Config R := {}) : Result R Y :=
   match d with
   | .Icc a b => integrate f a b cfg
-  | .Ici a => integrate (fun t => (1 / ((1 - t) * (1 - t))) • f (a + t / (1 - t))) 0 1 cfg
-  | .Iic b => integrate (fun t => (1 / ((1 - t) * (1 - t))) • f (b - t / (1 - t))) 0 1 cfg
+  | .Ici a => integrate (fun t => (1 / (1 - t) ^ 2) • f (a + t / (1 - t))) 0 1 cfg
+  | .Iic b => integrate (fun t => (1 / (1 - t) ^ 2) • f (b - t / (1 - t))) 0 1 cfg
   | .univ =>
-    integrate (fun t => ((1 + t * t) / ((1 - t * t) * (1 - t * t))) • f (t / (1 - t * t)))
+    integrate (fun t => ((1 + t ^ 2) / (1 - t ^ 2) ^ 2) • f (t / (1 - t ^ 2)))
       (-1) 1 cfg
 
 end SciLean.Impl.Quad
