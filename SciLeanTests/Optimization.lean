@@ -40,10 +40,12 @@ monotone function): recorded, not asserted.
 `iterateRecordTests` is the reference for 'same iterates as before within rounding' (generalization
 plan, Phase 6). It asserts the outputs of the implementation before Phase 6 for every first-order
 and Newton run of this module (the gradient-descent runs of `descentTests`, the BFGS, L-BFGS and
-Newton runs of the following tests, `Examples.rosenbrockGD`, `rosenbrockMin`, `rosenbrockFD`) at
-`Float^[n]`: `status`, `iterations` and `evals` exactly, every component of `x` and `f` within
-relative `1e-12`. The literals are the full-precision values the unchanged code produced. Every
-Phase 6 step keeps these asserts; a step whose rounding changes a literal updates it and says why.
+Newton runs of the following tests, and the runs of `Examples.rosenbrockGD`, `rosenbrockMin` and
+`rosenbrockFD`; the Rosenbrock runs use the local `SciLeanTests.Optim.rosen`, not
+`Examples.rosenbrock`) at `Float^[n]`: `status`, `iterations` and `evals` exactly, every component of
+`x` and `f` within relative `1e-12`. The literals are the full-precision values the unchanged code
+produced. Every Phase 6 step keeps these asserts; a step whose rounding changes a literal updates it
+and says why.
 
 ## Brent's bounded minimizer
 
@@ -334,8 +336,9 @@ def SciLeanTests.Optim.brentTests : IO Unit := do
   expect "brent quadratic fast" (q.iterations ≤ 10)
 
 /-- The Rosenbrock function with its gradient, for the line searches and the iterate record. It has
-`100 * b * b` where `Examples.rosenbrock` has `100 * b ^ 2` (`100 * (b * b)`): the recorded runs of
-1000 steps and more depend on this rounding. -/
+`100 * b * b` where `Examples.rosenbrock` has `100 * b ^ 2` (`100 * (b * b)`). With the other rounding
+three first-order runs of the record leave its `1e-12`: `f` of L-BFGS with the strong Wolfe search at
+`m = 0` and `m = 1`, and `x` and `f` of `rosenbrockFD`. All iteration and evaluation counts agree. -/
 def SciLeanTests.Optim.rosen (x : Float^[2]) : Float × Float^[2] :=
   let a := 1 - x[0]
   let b := x[1] - x[0] ^ 2

@@ -24,13 +24,13 @@ variable {X : Type} [AddGroupOps X] [SMul R X] [Axpy R X] [Inner R X] [RNorm X R
 /-- Gradient descent with the line search `ls`: the descent loop (`descentLoop`) with no memory and
 the
 direction `-g`, where `(f, g) = fg x`. With `.fixed α` the new point is `x + α • (-g)`, which at ℝ
-is `x - α • ∇f x`. `‖·‖` is `‖·‖₂` of `X`.
+is `x - α • ∇f x`.
 
-Exit order of each pass: (1) `0 < gtol ∧ ‖g‖ ≤ gtol` gives `.converged`; (2) no iteration left
+Exit order of each pass: (1) `0 < gtol ∧ ‖g‖₂ ≤ gtol` gives `.converged`; (2) no iteration left
 (`cfg.maxIter` accepted steps taken) gives `.maxIter`; (3) a failed line search gives
 `.lineSearchFailed` and keeps the current point; (4) otherwise the step is accepted
 (`iterations + 1`), and `.converged` follows if `0 < ftol ∧ |f' - f| ≤ ftol * (1 + |f'|)` or
-`0 < xtol ∧ ‖x' - x‖ ≤ xtol * (1 + ‖x'‖)`. The result is the current point with `f` from its stored
+`0 < xtol ∧ ‖x' - x‖₂ ≤ xtol * (1 + ‖x'‖₂)`. The result is the current point with `f` from its stored
 oracle output, `iterations` = accepted steps and `evals` = oracle calls (`1` plus all trials). -/
 def gradientDescent (fg : X → R × X) (x0 : X) (ls : LineSearch R)
     (cfg : Config R) : Result R X :=
@@ -40,9 +40,9 @@ def gradientDescent (fg : X → R × X) (x0 : X) (ls : LineSearch R)
 /-- Minimize `f` from `x0` with a first-order method. Implements `Optim.minimize`.
 `.gradientDescent ls` is `gradientDescent`, `.lbfgs memory ls` is `lbfgs`. `fg x = (f x, ∇f x)`,
 `∇f x : X` the gradient for the inner product of `Inner R X` (the Riesz representative of the
-derivative). `‖·‖` is `‖·‖₂` of `X`; as for the Krylov solvers, the method assumes
+derivative). As for the Krylov solvers, the method assumes
 `‖v‖₂ = √⟪v, v⟫` on `X`, i.e. `LawfulRNormInner ℝ X` (at `ℝ`; at `Float` the analogue), so that
-`‖g‖² = ⟪g, g⟫`. They agree at `R^[I]`, products, `R^[I, J]` and `Complex64^[I]` over `Float`; with a
+`‖g‖₂² = ⟪g, g⟫`. They agree at `R^[I]`, products, `R^[I, J]` and `Complex64^[I]` over `Float`; with a
 different `RNorm` the stopping tests mix two norms (`gtol` is tested in `‖·‖₂`, the line search and
 the directions use `⟪·, ·⟫`).
 
@@ -67,11 +67,11 @@ from the line search on `φ α = f (x + α • d)` with the slope `φ' 0 = ⟪g,
   `β ← ρₖ ⟪yₖ, r⟫`, `r ← r + (αₖ - β) sₖ`; `d = -r`. With `memory = 0` (or before the first pair) it
   is steepest descent.
 
-**Stopping.** Exit order of each pass: (1) `0 < gtol ∧ ‖g‖ ≤ gtol` gives `.converged`; (2) no
+**Stopping.** Exit order of each pass: (1) `0 < gtol ∧ ‖g‖₂ ≤ gtol` gives `.converged`; (2) no
 iteration left (`cfg.maxIter` accepted steps taken) gives `.maxIter`; (3) a failed line search
 gives `.lineSearchFailed` and keeps the current point; (4) otherwise the step is accepted
 (`iterations + 1`), and `.converged` follows if `0 < ftol ∧ |f' - f| ≤ ftol * (1 + |f'|)` or
-`0 < xtol ∧ ‖x' - x‖ ≤ xtol * (1 + ‖x'‖)`. The result is the current point with `f` from its stored
+`0 < xtol ∧ ‖x' - x‖₂ ≤ xtol * (1 + ‖x'‖₂)`. The result is the current point with `f` from its stored
 oracle output, `iterations` = accepted steps and `evals` = oracle calls (`1` plus all trials). -/
 def minimize (fg : X → R × X) (x0 : X) (method : Method R := .lbfgs)
     (cfg : Config R := {}) : Result R X :=
