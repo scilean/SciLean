@@ -79,4 +79,30 @@ namespace SciLean
 
 open NumLean
 
+-- GAP: NumLean has `LawfulRNorm ℝ` and `LawfulRNorm ℂ` but none of these three. They belong next to
+-- `NumLean.instLawfulRNormReal`.
+
+/-- The norm of `ℝ` is the one of its inner product. With it, `ℝ^[I] × ℝ` and `ι → ℝ` are lawful
+too. -/
+instance instLawfulRNormInnerReal : LawfulRNormInner ℝ ℝ where
+  rnormSq_eq_re_inner v := by
+    rw [← LawfulRNorm.rnorm_sq]; change |v| ^ 2 = _; simp [sq]
+  rnorm_eq_norm₂ v := (norm₂_eq_norm (𝕜 := ℝ) v).symm
+
+/-- The norm of `ℂ` is the one of its real inner product. -/
+instance instLawfulRNormInnerRealComplex : LawfulRNormInner ℝ ℂ where
+  rnormSq_eq_re_inner v := by
+    rw [← LawfulRNorm.rnorm_sq]; change ‖v‖ ^ 2 = _
+    rw [← real_inner_self_eq_norm_sq]; rfl
+  rnorm_eq_norm₂ v := (norm₂_eq_norm (𝕜 := ℝ) v).symm
+
+/-- On a real inner product space of Mathlib, such as `EuclideanSpace ℝ ι`, where `‖x‖₂` is
+Mathlib's norm, it is the one of the inner product. -/
+instance (priority := low) instLawfulRNormInnerOfInnerProductSpace {E : Type}
+    [NormedAddCommGroup E] [InnerProductSpace ℝ E] : LawfulRNormInner ℝ E where
+  rnormSq_eq_re_inner v := by
+    change ‖v‖ ^ 2 = _
+    rw [← real_inner_self_eq_norm_sq]; rfl
+  rnorm_eq_norm₂ v := (norm₂_eq_norm (𝕜 := ℝ) v).symm
+
 end SciLean

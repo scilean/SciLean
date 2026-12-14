@@ -121,6 +121,38 @@ example (u v : ℂ^[I]) : ‖u - v‖₂ ≤ ‖u‖₂ + ‖v‖₂ := lawful_s
 example (v : ℝ^[I]) : ‖v‖₂² = inner ℝ v v := lawful_rnormSq v
 example (v : ℝ^[I] × ℝ^[J]) : ‖v‖₂² = inner ℝ v v := lawful_rnormSq v
 
+/-! `LawfulRNormInner ℝ` at `ℝ`, products with a scalar component and Mathlib's inner product spaces
+(the instances of `SciLean/Basic.lean`), and the Krylov and gradient-descent theorems there. -/
+
+example : LawfulRNormInner ℝ ℝ := inferInstance
+example : LawfulRNormInner ℝ (ℝ^[I] × ℝ) := inferInstance
+example : LawfulRNormInner ℝ (ℝ × ℝ^[I, J]) := inferInstance
+example : LawfulRNormInner ℝ ℂ := inferInstance
+example {ι : Type} [Fintype ι] : LawfulRNormInner ℝ (ι → ℝ) := inferInstance
+example {ι : Type} [Fintype ι] : LawfulRNormInner ℝ (EuclideanSpace ℝ ι) := inferInstance
+example {E : Type} [NormedAddCommGroup E] [InnerProductSpace ℝ E] : LawfulRNormInner ℝ E :=
+  inferInstance
+
+section Theorems
+
+open SciLean.LinearAlgebra
+
+example (A : ℝ →ₗ[ℝ] ℝ) (b : ℝ) (hb : b ≠ 0) (k : ℕ) := arnoldi_orthonormal A b hb k
+example (A : (ℝ^[I] × ℝ) →ₗ[ℝ] (ℝ^[I] × ℝ)) (b : ℝ^[I] × ℝ) (hb : b ≠ 0) (k : ℕ) :=
+  arnoldi_orthonormal A b hb k
+example (A : (ℝ^[I] × ℝ) →ₗ[ℝ] (ℝ^[I] × ℝ)) := lanczos_eq_arnoldi A
+example (A : (ℝ^[I] × ℝ) →ₗ[ℝ] (ℝ^[I] × ℝ)) := cg_minimizes A
+example (A : (ℝ^[I] × ℝ) →ₗ[ℝ] (ℝ^[I] × ℝ)) := gmres_minimizes A
+example (fg : ℝ^[I] × ℝ → ℝ × (ℝ^[I] × ℝ)) := SciLean.Optim.minimize_converged fg
+example (f : ℝ → ℝ) := SciLean.Optim.gdStep_rate f
+example (f : ℝ^[I] × ℝ → ℝ) := SciLean.Optim.gdStep_rate f
+example (f : ℂ → ℝ) := SciLean.Optim.gdStep_rate f
+example {ι : Type} [Fintype ι] (f : (ι → ℝ) → ℝ) := SciLean.Optim.gdStep_rate f
+example {E : Type} [NormedAddCommGroup E] [InnerProductSpace ℝ E] (f : E → ℝ) :=
+  SciLean.Optim.gdStep_rate f
+
+end Theorems
+
 /-! ### Flat representations
 
 `HasFlatRepr` resolves at every type below except the complex tensors. `HasDefaultFlatRepr`
