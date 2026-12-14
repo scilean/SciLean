@@ -9,7 +9,7 @@ public import SciLean.LinearAlgebra.Internal.Spec.Arnoldi
 
 `Impl.LinearAlgebra.lanczos` and `lanczosCoeffs` at `R := ℝ` on a state type
 `{X} [NormedAddCommGroup X] [NormedSpace ℝ X] [Inner ℝ X] [AdjointSpace ℝ X] [Axpy ℝ X]
-[LawfulAxpy ℝ X]` compute `lanczosT` and `lanczosCoeffsT` of `Theory/Lanczos.lean` on
+[LawfulAxpy ℝ X] [RNorm X ℝ] [LawfulRNormInner ℝ X]` compute `lanczosT` and `lanczosCoeffsT` of `Theory/Lanczos.lean` on
 `E := WithLp 2 X` for `L2.lift A`, as `Spec/Arnoldi.lean` does for Arnoldi: the basis
 `Vector X (k + 1)` is read through `Arnoldi.basisL` (reused), the vectors of the storage-free loop
 through `toLp`, and the coefficient vectors `α`, `β : ℝ^[k]` through `vecN` (entry `i` for `i < k`,
@@ -17,7 +17,7 @@ through `toLp`, and the coefficient vectors `α`, `β : ℝ^[k]` through `vecN` 
 is its mirror, with no hypothesis on the data:
 
 * `step_real`: `Lanczos.step` is `lanczosStepT` (`L2.inner_toLp`, `L2.norm_toLp`,
-  `L2.innerNorm_eq_norm₂`, `CG.axpy_eq_add_smul'`, `req_real`);
+  `L2.rnorm_eq_norm₂`, `CG.axpy_eq_add_smul'`, `req_real`);
 * `loop_real` and `coeffsLoop_real`: the two loops are `lanczosLoopT` and `lanczosCoeffsLoopT`
   (induction on the fuel, as `Arnoldi.loop_real`; the storing loop reads `vⱼ₋₁`, `βⱼ₋₁` from its
   storage as `lanczosLoopT` does);
@@ -96,11 +96,11 @@ theorem linearEquivFun_get (x : ℝ^[k]) (j : Fin k) : Tensor.linearEquivFun (K 
 /-! ### The kernels at `ℝ` on `X` -/
 
 variable {X : Type} [NormedAddCommGroup X] [NormedSpace ℝ X] [Inner ℝ X] [AdjointSpace ℝ X]
-  [Axpy ℝ X] [LawfulAxpy ℝ X]
+  [Axpy ℝ X] [LawfulAxpy ℝ X] [RNorm X ℝ] [LawfulRNormInner ℝ X]
 
 /-- The Lanczos step at `ℝ` on `X` is `lanczosStepT` on `WithLp 2 X` for `lift A`, for every
 operator and arguments (the new vector through `toLp`).
-Proof: routine (`lift_toLp`, `inner_toLp`, `norm_toLp`, `innerNorm_eq_norm₂`,
+Proof: routine (`lift_toLp`, `inner_toLp`, `norm_toLp`, `rnorm_eq_norm₂`,
 `CG.axpy_eq_add_smul'`, `WithLp.toLp_sub`, `WithLp.toLp_smul`, `req_real`; `by_cases` on the
 Theory-form test `‖w‖ = 0`). -/
 theorem step_real (A : X → X) (vPrev v : X) (betaPrev : ℝ) :
@@ -110,7 +110,7 @@ theorem step_real (A : X → X) (vPrev v : X) (betaPrev : ℝ) :
         (Impl.LinearAlgebra.Lanczos.step A vPrev v betaPrev).2.2.2) =
       lanczosStepT (lift A) (WithLp.toLp 2 vPrev) (WithLp.toLp 2 v) betaPrev := by
   simp only [Impl.LinearAlgebra.Lanczos.step, lanczosStepT, lift_toLp, ← WithLp.toLp_smul,
-    ← WithLp.toLp_sub, inner_toLp, norm_toLp, innerNorm_eq_norm₂, CG.axpy_eq_add_smul', neg_smul,
+    ← WithLp.toLp_sub, inner_toLp, norm_toLp, rnorm_eq_norm₂, CG.axpy_eq_add_smul', neg_smul,
     ← sub_eq_add_neg, isTiny_real]
   by_cases hb : norm₂ ℝ (A v - betaPrev • vPrev - inner ℝ v (A v - betaPrev • vPrev) • v) = 0
   · simp only [hb, decide_true, ↓reduceIte]
@@ -182,7 +182,8 @@ theorem coeffsLoop_real (A : X → X) :
         exact coeffsLoop_real A fuel (j + 1) v v' b _ _
     · simp only [hj, ↓reduceDIte, ↓reduceIte]
 
-omit [NormedSpace ℝ X] [Inner ℝ X] [AdjointSpace ℝ X] [Axpy ℝ X] [LawfulAxpy ℝ X] in
+omit [NormedSpace ℝ X] [Inner ℝ X] [AdjointSpace ℝ X] [Axpy ℝ X] [LawfulAxpy ℝ X]
+  [RNorm X ℝ] [LawfulRNormInner ℝ X] in
 /-- The vector `vⱼ` of a result built from a basis `Vector`, read through `toLp`, is `basisL`.
 Proof: routine (`Vector.getElem_toArray`). -/
 theorem vec_mk (alpha beta : ℝ^[k]) (s : ℕ) (basis : Vector X (k + 1)) (j : Fin (k + 1)) :
@@ -195,7 +196,7 @@ theorem vec_mk (alpha beta : ℝ^[k]) (s : ℕ) (basis : Vector X (k + 1)) (j : 
 /-- `lanczos` at `ℝ` on `X` is `lanczosT (lift A) (toLp b) k` on `WithLp 2 X`: the vectors
 (`Lanczos.vec`, through `toLp`), `α`, `β` (read entry by entry) and `steps`, for every operator,
 `b` and `k`.
-Proof: routine (`innerNorm_eq_norm₂`, `norm_toLp`, `req_real`; `by_cases` on `norm₂ ℝ b = 0`;
+Proof: routine (`rnorm_eq_norm₂`, `norm_toLp`, `req_real`; `by_cases` on `norm₂ ℝ b = 0`;
 `basisL_set`, `basisL_replicate`, `vecN_zero`, `loop_real`; `vec_mk`). -/
 theorem lanczos_real (A : X → X) (b : X) (k : ℕ) :
     (∀ j : Fin (k + 1), WithLp.toLp 2 (Impl.LinearAlgebra.Lanczos.vec
@@ -208,7 +209,7 @@ theorem lanczos_real (A : X → X) (b : X) (k : ℕ) :
       (Impl.LinearAlgebra.lanczos (R := ℝ) A b k).steps =
         (lanczosT (lift A) (WithLp.toLp 2 b) k).steps := by
   unfold Impl.LinearAlgebra.lanczos lanczosT
-  simp only [innerNorm_eq_norm₂, norm_toLp, req_real]
+  simp only [rnorm_eq_norm₂, norm_toLp, req_real]
   by_cases hb : norm₂ ℝ b = 0
   · simp only [hb, decide_true, ↓reduceIte]
     refine ⟨fun j => ?_, fun j => ?_, fun j => ?_, trivial⟩
@@ -230,7 +231,7 @@ theorem lanczos_real (A : X → X) (b : X) (k : ℕ) :
 
 /-- `lanczosCoeffs` at `ℝ` on `X` is `lanczosCoeffsT (lift A) (toLp b) k`: `α`, `β` (read entry by
 entry) and `steps`, for every operator, `b` and `k`.
-Proof: routine (`innerNorm_eq_norm₂`, `norm_toLp`, `req_real`; `by_cases` on `norm₂ ℝ b = 0`;
+Proof: routine (`rnorm_eq_norm₂`, `norm_toLp`, `req_real`; `by_cases` on `norm₂ ℝ b = 0`;
 `vecN_zero`, `coeffsLoop_real`). -/
 theorem lanczosCoeffs_real (A : X → X) (b : X) (k : ℕ) :
     (∀ j : Fin k, (Impl.LinearAlgebra.lanczosCoeffs (R := ℝ) A b k).alpha.get j =
@@ -240,7 +241,7 @@ theorem lanczosCoeffs_real (A : X → X) (b : X) (k : ℕ) :
       (Impl.LinearAlgebra.lanczosCoeffs (R := ℝ) A b k).steps =
         (lanczosCoeffsT (lift A) (WithLp.toLp 2 b) k).steps := by
   unfold Impl.LinearAlgebra.lanczosCoeffs lanczosCoeffsT
-  simp only [innerNorm_eq_norm₂, norm_toLp, req_real]
+  simp only [rnorm_eq_norm₂, norm_toLp, req_real]
   by_cases hb : norm₂ ℝ b = 0
   · simp only [hb, decide_true, ↓reduceIte]
     refine ⟨fun j => ?_, fun j => ?_, trivial⟩
@@ -288,7 +289,7 @@ open NumLean SciLean.Theory.LinearAlgebra.Krylov SciLean.Spec.LinearAlgebra.L2
 open scoped NumLean.AdjointSpace
 
 variable {X : Type} [NormedAddCommGroup X] [NormedSpace ℝ X] [Inner ℝ X] [AdjointSpace ℝ X]
-  [Axpy ℝ X] [LawfulAxpy ℝ X]
+  [Axpy ℝ X] [LawfulAxpy ℝ X] [RNorm X ℝ] [LawfulRNormInner ℝ X]
 
 /-- The base `lanczos_eq_arnoldi` on `X`: for a symmetric `A` (`⟪A u, v⟫ = ⟪u, A v⟫`), Lanczos is
 Arnoldi: the same `steps` and basis, `α` is the diagonal and `β` the subdiagonal of `H̄ₖ`, and the

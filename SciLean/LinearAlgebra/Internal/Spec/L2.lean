@@ -1,7 +1,7 @@
 module
 
 public import SciLean.Basic
-public import SciLean.LinearAlgebra.Internal.Impl.InnerNorm
+public import SciLean.Basic
 public import SciLean.LinearAlgebra.Internal.Theory.Krylov
 public import Mathlib.Analysis.InnerProductSpace.Adjoint
 
@@ -23,8 +23,8 @@ or in an Impl.
 
 * `toLp_axpy`: `toLp (axpy a x y) = toLp y + a • toLp x`, by `LawfulAxpy`;
 * `inner_toLp`, `norm_toLp`: the inner product and the norm of `toLp`s are `inner ℝ` and
-  `norm₂ ℝ` on `X` (definitional); `innerNorm_eq_norm₂`: the Krylov norm of the Impl,
-  `innerNorm ℝ x`, is `norm₂ ℝ x`;
+  `norm₂ ℝ` on `X` (definitional); `rnorm_eq_norm₂`: the norm `‖x‖₂` of the Impl
+  is `norm₂ ℝ x`, by `LawfulRNormInner ℝ X`;
 * `lift`, `liftLin`: the operator `A : X → X` (`A : X →ₗ[ℝ] X`) on `WithLp 2 X`, conjugated by
   `WithLp.linearEquiv`; `liftLin_isSymmetric`: it is `IsSymmetric` when
   `⟪A u, v⟫ = ⟪u, A v⟫` on `X`;
@@ -73,11 +73,10 @@ theorem norm_toLp_sq_eq_rnormSq {X : Type} [NormedAddCommGroup X] [NormedSpace �
     ‖WithLp.toLp 2 x‖ ^ 2 = ‖x‖₂² := by
   rw [norm_toLp, norm₂_sq_eq_re_inner, LawfulRNormInner.rnormSq_eq_re_inner (𝕜 := ℝ)]
 
-/-- The Krylov norm of the Impl at `K := ℝ`, `innerNorm ℝ x = √(re ⟪x, x⟫)`, is `norm₂ ℝ x`.
-Proof: routine (`re` is the identity on `ℝ` in both, `RCLike.re_to_real`). -/
-theorem innerNorm_eq_norm₂ [Inner ℝ X] (x : X) : Impl.LinearAlgebra.innerNorm ℝ x = norm₂ ℝ x := by
-  simp [Impl.LinearAlgebra.innerNorm, norm₂]
-  rfl
+/-- The computable norm `‖x‖₂` of a lawful `RNorm` is `norm₂ ℝ x`.
+Proof: routine (`LawfulRNormInner.rnorm_eq_norm₂`). -/
+theorem rnorm_eq_norm₂ [Inner ℝ X] [RNorm X ℝ] [LawfulRNormInner ℝ X] (x : X) :
+    ‖x‖₂ = norm₂ ℝ x := LawfulRNormInner.rnorm_eq_norm₂ (𝕜 := ℝ) x
 
 /-! ### Operators -/
 

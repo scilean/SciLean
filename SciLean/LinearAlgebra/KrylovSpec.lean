@@ -57,7 +57,7 @@ broke down. -/
 section Krylov
 
 variable {X : Type} [NormedAddCommGroup X] [NormedSpace ℝ X] [Inner ℝ X] [AdjointSpace ℝ X]
-  [Axpy ℝ X] [LawfulAxpy ℝ X]
+  [Axpy ℝ X] [LawfulAxpy ℝ X] [RNorm X ℝ] [LawfulRNormInner ℝ X]
 
 /-- The vectors of `SciLean.LinearAlgebra.arnoldi` are orthonormal for the inner product of `X`, for
 `b ≠ 0`: $v_0, …, v_{steps}$ are orthonormal, `steps ≤ k`, and the vectors after them are zero. -/
@@ -213,7 +213,7 @@ end Ritz
 section KrylovRitz
 
 variable {X : Type} [NormedAddCommGroup X] [NormedSpace ℝ X] [Inner ℝ X] [AdjointSpace ℝ X]
-  [Axpy ℝ X] [LawfulAxpy ℝ X]
+  [Axpy ℝ X] [LawfulAxpy ℝ X] [RNorm X ℝ] [LawfulRNormInner ℝ X]
 
 /-- Ritz values are exact at a breakdown of `SciLean.LinearAlgebra.arnoldi`: on a finite dimensional
 `X`, if `steps < k`, `b ≠ 0`, `cfg.tol ≤ 0` and the Schur iteration of the block converged, each of

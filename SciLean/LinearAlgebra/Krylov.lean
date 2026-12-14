@@ -18,7 +18,8 @@ vector space `X`: `R^[I]`, products, nested tensors, `Complex64^[I]`.
 * `arnoldi`: for a general operator.
 * `Arnoldi.ritzValues`, `Lanczos.ritzValues`, `LanczosCoeffs.ritzValues`: the eigenvalue estimates.
 
-These functions take the operator as `A : X → X`. The norm is $‖v‖ = √(re ⟪v, v⟫)$. The scalar `K`
+These functions take the operator as `A : X → X`. The norm is `‖v‖₂`; for a state
+type of your own it must be the norm of the inner product, $‖v‖_2 = √(re ⟪v, v⟫)$. The scalar `K`
 of the inner product is not determined by `X`, so name it at the call, `arnoldi (K := Float) A b k`,
 unless the expected type fixes it. Lanczos needs the real scalar, `lanczos (R := Float) A b k`.
 
@@ -42,7 +43,7 @@ variable {K : Type} {Ks Kc : Type} {nK : ℕ} [HasDefaultFlatRepr K Ks] [ArrayTy
 
 section Operator
 
-variable [RCOps R K] [AddGroupOps X] [SMul K X] [Axpy K X] [Inner K X]
+variable [RCOps R K] [AddGroupOps X] [SMul K X] [Axpy K X] [Inner K X] [RNorm X R]
 
 /-- Builds an orthonormal basis of the Krylov space of $A$ and $b$, with the Arnoldi process using
 modified Gram–Schmidt (Saad, Algorithm 6.2). It costs `k` applications of `A` and $O(k^2 n)$, and
@@ -90,7 +91,7 @@ end Arnoldi
 
 section NumLeanOps
 
-variable {X : Type} [AddGroupOps X] [SMul R X] [Axpy R X] [Inner R X]
+variable {X : Type} [AddGroupOps X] [SMul R X] [Axpy R X] [Inner R X] [RNorm X R]
 
 /-- Builds an orthonormal basis of the Krylov space of a symmetric $A$, with the Lanczos three-term
 recurrence (Saad, Algorithm 6.15, Paige's ordering). It is cheaper than `arnoldi`: `k` applications

@@ -32,7 +32,7 @@ variable {X : Type} [AddGroupOps X] [SMul R X] [Axpy R X] [Inner R X]
 /-- The memory of L-BFGS with `memory` pairs: the ring of steps `S` and gradient differences `Y`
 (`Array X`, slot `k` of each; they grow by `push` up to `memory` slots, then slots are overwritten
 by `Array.set`), `ρ k = 1 / ⟪S k, Y k⟫`, the slot `head` to be written next, the number
-`count ≤ memory` of stored pairs and `γ = ⟪s, y⟫ / ⟪y, y⟫` of the newest pair (`1` before the
+`count ≤ memory` of stored pairs and `γ = ⟪s, y⟫ / ‖y‖₂²` of the newest pair (`1` before the
 first). -/
 structure LBFGSMem (R : Type) (X : Type) (memory : ℕ) where
   /-- The ring of steps `s = x' - x`. -/
@@ -90,24 +90,25 @@ def lbfgsDirection {memory : ℕ} (m : LBFGSMem R X memory) (g : X) : X :=
     Neg.neg g
 
 /-- The L-BFGS memory update after the accepted step `x → x'` with gradients `g → g'`
-(`s = x' - x`, `y = g' - g`, `sy = ⟪s, y⟫`, `yy = ⟪y, y⟫`). If `memory > 0` and `sy > 0` the pair
+(`s = x' - x`, `y = g' - g`, `sy = ⟪s, y⟫`, `yy = ‖y‖₂²`). If `memory > 0` and `sy > 0` the pair
 is stored in slot `head` (a `push` while the ring grows, else `Array.set` over the oldest pair),
 `ρ = 1 / sy`, `γ = sy / yy`, `head` advances modulo `memory` and `count` grows up to `memory`; pairs
 with `sy ≤ 0` are not stored (the memory is unchanged, so `γ` stays that of the newest stored
 pair). -/
-def lbfgsUpdate {memory : ℕ} (mem : LBFGSMem R X memory) (x g x' g' : X) : LBFGSMem R X memory :=
+def lbfgsUpdate [RNorm X R] {memory : ℕ} (mem : LBFGSMem R X memory) (x g x' g' : X) : LBFGSMem R X memory :=
   if 0 < memory then
     let s : X := x' - x
     let y : X := g' - g
     let sy : R := Inner.inner R s y
-    if Impl.LinearAlgebra.machineEps * ROps.sqrt (Inner.inner R s s * Inner.inner R y y) < sy then
+    let yy : R := ‖y‖₂²
+    if Impl.LinearAlgebra.machineEps * ROps.sqrt (‖s‖₂² * yy) < sy then
       match mem with
       | { S, Y, ρ, head, count, γ := _ } =>
         let hd : ℕ := head % memory
         let put {A : Type} (a : Array A) (v : A) : Array A :=
           if hd < a.size then a.set! hd v else a.push v
         { S := put S s, Y := put Y y, ρ := put ρ (1 / sy), head := (hd + 1) % memory,
-          count := min (count + 1) memory, γ := sy / Inner.inner R y y }
+          count := min (count + 1) memory, γ := sy / yy }
     else mem
   else mem
 
@@ -116,7 +117,7 @@ memory `LBFGSMem` and the direction `d = -H g` of the two-loop recursion (`lbfgs
 `(f, g) = fg x`.
 * **History.** The last `memory` pairs `(s, y) = (x' - x, g' - g)` are kept in the rings `S`, `Y`
   (`Array X`), with `ρ = 1 / ⟪s, y⟫` per slot; a slot is overwritten by one `Array.set`.
-* **Scaling.** `H₀ = γ 1` with `γ = ⟪s, y⟫ / ⟪y, y⟫` of the newest stored pair, and `γ = 1` before
+* **Scaling.** `H₀ = γ 1` with `γ = ⟪s, y⟫ / ‖y‖₂²` of the newest stored pair, and `γ = 1` before
   the first pair.
 * **Skip rule.** A pair with `⟪s, y⟫ ≤ 0` is not stored (curvature condition), which keeps `H`
   positive definite.

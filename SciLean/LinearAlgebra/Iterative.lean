@@ -17,7 +17,8 @@ products, nested tensors, `Complex64^[I]`.
 
 Each takes a `SciLean.LinearAlgebra.KrylovConfig` and returns a `SciLean.LinearAlgebra.Result`. The
 scalar `K` of the inner product is not determined by `X`, so name it at the call: `K := Float` for
-real vectors and `K := Complex64` for complex ones. `SciLean.LinearAlgebra.IterativeSpec` states
+real vectors and `K := Complex64` for complex ones. The norm of the stopping tests is `‖x‖₂`; for a
+state type of your own it must be the norm of the inner product, $‖x‖_2 = √⟪x, x⟫$. `SciLean.LinearAlgebra.IterativeSpec` states
 what these functions guarantee. -/
 
 @[expose] public section
@@ -34,7 +35,7 @@ section Krylov
 
 -- `[SMul K X]` stays inline: `cg` and `cgInPlace` do not use it in their bodies (the Impl needs
 -- only `Axpy`), and a `def` includes a section instance variable only if its body uses it.
-variable {K : Type} [RCOps R K] {X : Type} [AddGroupOps X] [Axpy K X] [Inner K X]
+variable {K : Type} [RCOps R K] {X : Type} [AddGroupOps X] [Axpy K X] [Inner K X] [RNorm X R]
 
 /-- Conjugate gradients with an in-place operator: `cg`, but reusing buffers to avoid allocations.
 The parameters, the result and the traps are those of `cg`, except:

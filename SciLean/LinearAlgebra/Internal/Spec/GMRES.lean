@@ -16,7 +16,7 @@ public import SciLean.LinearAlgebra.Internal.Spec.Schur
 
 `Impl.LinearAlgebra.gmresInPlace` at `K := ℝ` on a state type
 `{X} [NormedAddCommGroup X] [NormedSpace ℝ X] [Inner ℝ X] [AdjointSpace ℝ X] [Axpy ℝ X]
-[LawfulAxpy ℝ X]` computes `gmresT` of `Theory/GMRES.lean` on the inner product space
+[LawfulAxpy ℝ X] [RNorm X ℝ] [LawfulRNormInner ℝ X]` computes `gmresT` of `Theory/GMRES.lean` on the inner product space
 `E := WithLp 2 X` (the scoped instances of `NumLean.AdjointSpace`; the transport lemmas are in
 `Spec/L2.lean`) for the operators `L2.lift A` and `L2.lift M`. The storage of
 `Impl.LinearAlgebra.GMRES.Storage` is read as that of `GMRESStoreT (WithLp 2 X)` (`storeN`), with
@@ -34,7 +34,7 @@ hypothesis on the data:
 * `applyRotations_real` and `rotate_real`: the rotation pass (the `for_all_fast` loop is the fold
   of `rotPassStepT`) and the new rotation (no state vectors);
 * `step_real`: `GMRES.step` is `gmresStepT` (the generic `Arnoldi.mgs_real`, `L2.lift_toLp`,
-  `L2.innerNorm_eq_norm₂`, `L2.norm_toLp`, `req_real`), the outcome through `CG.statusOf`;
+  `L2.rnorm_eq_norm₂`, `L2.norm_toLp`, `req_real`), the outcome through `CG.statusOf`;
 * `cycle_real`: `GMRES.cycle` is `cycleT` (induction on the fuel);
 * `backSolve_real` and `combine_real`: back substitution (the nested `for_all_fast` loops are the
   folds of `backStepT`) and the basis combination, through `toLp` (`axpy yᵢ vᵢ u = u + yᵢ • vᵢ`,
@@ -146,16 +146,17 @@ theorem backSolve_real (c : ℕ) (hc : c ≤ m) (h : Vector ℝ ((m + 1) * m)) (
 /-! ### The kernels on `X` -/
 
 variable {X : Type} [NormedAddCommGroup X] [NormedSpace ℝ X] [Inner ℝ X] [AdjointSpace ℝ X]
-  [Axpy ℝ X] [LawfulAxpy ℝ X]
+  [Axpy ℝ X] [LawfulAxpy ℝ X] [RNorm X ℝ] [LawfulRNormInner ℝ X]
 
-omit [NormedSpace ℝ X] [Inner ℝ X] [AdjointSpace ℝ X] [Axpy ℝ X] [LawfulAxpy ℝ X] in
+omit [NormedSpace ℝ X] [Inner ℝ X] [AdjointSpace ℝ X] [Axpy ℝ X] [LawfulAxpy ℝ X]
+  [RNorm X ℝ] [LawfulRNormInner ℝ X] in
 /-- The storage of a cycle read as the Theory storage on `WithLp 2 X`: the basis through
 `basisL`, the rest through `hV` and `basisV`.
 Proof: not applicable (definition). -/
 def storeN (s : Impl.LinearAlgebra.GMRES.Storage ℝ ℝ X m) : GMRESStoreT (WithLp 2 X) :=
   ⟨basisL s.basis, hV s.h, basisV s.cs, basisV s.sn, basisV s.g⟩
 
-omit [Axpy ℝ X] [LawfulAxpy ℝ X] in
+omit [Axpy ℝ X] [LawfulAxpy ℝ X] [RNorm X ℝ] [LawfulRNormInner ℝ X] in
 /-- The zero storage at `ℝ` is the zero Theory storage.
 Proof: routine (`basisL_replicate`, `basisV_replicate`, `hV_replicate`). -/
 theorem zero_real :
@@ -164,7 +165,8 @@ theorem zero_real :
   simp only [storeN, Impl.LinearAlgebra.GMRES.Storage.zero, GMRESStoreT.zero, basisL_replicate,
     basisV_replicate, hV_replicate]
 
-omit [Axpy ℝ X] [LawfulAxpy ℝ X] in
+omit [Axpy ℝ X] [LawfulAxpy ℝ X]
+  [RNorm X ℝ] [LawfulRNormInner ℝ X] in
 /-- `start` at `ℝ` is `startT`, with the residual through `toLp`.
 Proof: routine (`make_real`, `basisL_set`, `basisV_set`, `WithLp.toLp_smul`). -/
 theorem start_real (s : Impl.LinearAlgebra.GMRES.Storage ℝ ℝ X m) (r : X) (beta : ℝ) :
@@ -177,7 +179,7 @@ theorem start_real (s : Impl.LinearAlgebra.GMRES.Storage ℝ ℝ X m) (r : X) (b
 /-- The step at `ℝ` on `X` is `gmresStepT` on `WithLp 2 X` for `lift A` and `lift M`, for every
 operator, preconditioner and storage: the storage (through `storeN`) and the outcome (through
 `CG.statusOf`).
-Proof: routine (`Arnoldi.mgs_real`, `lift_toLp`, `innerNorm_eq_norm₂`, `norm_toLp`, `make_real`,
+Proof: routine (`Arnoldi.mgs_real`, `lift_toLp`, `rnorm_eq_norm₂`, `norm_toLp`, `make_real`,
 `applyRotations_real`, `rotate_real`, `hV_set`, `basisL_set`; `by_cases` on the Theory-form tests
 `‖w‖ = 0` with `req_real`, and `rⱼⱼ = 0` with `RCOps.cabs_real`, `abs_eq_zero`). -/
 theorem step_real (A M : X → X) (j : ℕ) (hj : j < m)
@@ -201,7 +203,7 @@ theorem step_real (A M : X → X) (j : ℕ) (hj : j < m)
     (Prod.mk.inj hm).2
   dsimp only
   rw [← hm1, ← hm2]
-  simp only [innerNorm_eq_norm₂, norm_toLp, make_real]
+  simp only [rnorm_eq_norm₂, norm_toLp, make_real]
   set h2 := Impl.LinearAlgebra.GMRES.applyRotations (R := ℝ) j hj cs sn
     (h'.set (Impl.LinearAlgebra.Arnoldi.flatIdx (m + 1) m (j + 1) j (by omega) hj) (norm₂ ℝ w')
       (Impl.LinearAlgebra.Arnoldi.flatIdx (m + 1) m (j + 1) j (by omega) hj).2) with hh2
@@ -269,6 +271,7 @@ theorem cycle_real (A M : X → X) (thr : ℝ) :
       · cases st <;> exact ⟨rfl, rfl, rfl, rfl⟩
     · simp [Impl.LinearAlgebra.GMRES.cycle, cycleT, hj]
 
+omit [RNorm X ℝ] [LawfulRNormInner ℝ X] in
 /-- The basis combination at `ℝ` on `X`, through `toLp`, is `combineT` on `WithLp 2 X`, for every
 `c ≤ m`, basis and coefficients.
 Proof: routine (`forAllIn'_range'_foldl`, `List.range_eq_range'`; `basisV_get`,
@@ -292,7 +295,7 @@ storage (a later cycle reuses the storage as the Impl does): the iterate (throug
 status (through `CG.statusOf`), the iterations and the cycles.
 Proof: routine (induction on the fuel; `start_real` on the storage with `g` reset
 (`basisV_replicate`), `cycle_real`, `backSolve_real`, `combine_real`; `lift_toLp`, `norm_toLp`,
-`innerNorm_eq_norm₂`, `req_real`; `by_cases` on the three tests and on the outcome of
+`rnorm_eq_norm₂`, `req_real`; `by_cases` on the three tests and on the outcome of
 the cycle). -/
 theorem outer_real (A M : X → X) (b : X) (thr : ℝ) (maxIt : ℕ) :
     ∀ (fuel its cycles : ℕ) (x : X) (s : Impl.LinearAlgebra.GMRES.Storage ℝ ℝ X m),
@@ -321,7 +324,7 @@ theorem outer_real (A M : X → X) (b : X) (thr : ℝ) (maxIt : ℕ) :
     intro its cycles x s
     obtain ⟨basis, h, cs, sn, g, w, z⟩ := s
     unfold Impl.LinearAlgebra.GMRES.outer gmresOuterT
-    simp only [lift_toLp, ← WithLp.toLp_sub, norm_toLp, innerNorm_eq_norm₂,
+    simp only [lift_toLp, ← WithLp.toLp_sub, norm_toLp, rnorm_eq_norm₂,
       Spec.LinearAlgebra.isTiny_real, decide_eq_true_eq]
     by_cases h1 : norm₂ ℝ (b - A x) ≤ thr
     · simp [h1, CG.statusOf]
@@ -372,7 +375,7 @@ open NumLean SciLean.Theory.LinearAlgebra.Krylov SciLean.Spec.LinearAlgebra.L2
 open scoped NumLean.AdjointSpace
 
 variable {X : Type} [NormedAddCommGroup X] [NormedSpace ℝ X] [Inner ℝ X] [AdjointSpace ℝ X]
-  [Axpy ℝ X] [LawfulAxpy ℝ X]
+  [Axpy ℝ X] [LawfulAxpy ℝ X] [RNorm X ℝ] [LawfulRNormInner ℝ X]
 
 /-- Restarted GMRES at `ℝ` on `X` is `gmresT` on `WithLp 2 X`: for operators that ignore their
 buffers (the base `gmres`), `gmresInPlace (K := ℝ)` has the iterate (through `WithLp.ofLp`), the
@@ -382,7 +385,7 @@ status (through `CG.statusOf`) and the iterations of
 plus `1` and `residualNorm` is `norm₂ ℝ (b - A x)` of that iterate, for every operator,
 preconditioner and data.
 Proof: routine (`GMRES.outer_real` from the zero storage (`zero_real`); `cgThresholdT` is the
-threshold of `gmresInPlace`; `innerNorm_eq_norm₂`, `norm_toLp`, `max_real`). -/
+threshold of `gmresInPlace`; `rnorm_eq_norm₂`, `norm_toLp`, `max_real`). -/
 theorem gmres_real (A M : X → X) (b x0 : X)
     (cfg : SciLean.LinearAlgebra.KrylovConfig ℝ) (restart : ℕ) :
     let r := Impl.LinearAlgebra.gmresInPlace (K := ℝ) (fun x _ => A x) b x0 cfg (fun r _ => M r)
@@ -399,7 +402,7 @@ theorem gmres_real (A M : X → X) (b x0 : X)
       (if restart = 0 then cfg.maxIter else restart))
   rw [GMRES.zero_real] at h
   simp only [r, t, Impl.LinearAlgebra.gmresInPlace, gmresT, cgThresholdT, max_real,
-    innerNorm_eq_norm₂, norm_toLp] at h ⊢
+    rnorm_eq_norm₂, norm_toLp] at h ⊢
   generalize Impl.LinearAlgebra.GMRES.outer (fun x _ => A x) (fun r _ => M r) b
     (max (cfg.rtol * norm₂ ℝ b) cfg.atol) cfg.maxIter (cfg.maxIter + 1) 0 0 x0
     (Impl.LinearAlgebra.GMRES.Storage.zero (R := ℝ) (K := ℝ) (X := X)
@@ -423,8 +426,7 @@ without preconditioning and without a restart within the run (`restart = 0` or
 Proof: routine (`gmres_real` with `M = fun v => v`: the result is `gmresT` on `WithLp 2 X` for
 `liftLin A`; then `gmresT_minimizes` there, read back on `X` by `mem_krylov_lift` and
 `norm_toLp_eq_rnorm`). -/
-theorem gmres_minimizes [RNorm X ℝ] [LawfulRNormInner ℝ X]
-    (A : X →ₗ[ℝ] X) (b x0 : X)
+theorem gmres_minimizes (A : X →ₗ[ℝ] X) (b x0 : X)
     (cfg : SciLean.LinearAlgebra.KrylovConfig ℝ) (restart : ℕ)
     (r : SciLean.LinearAlgebra.Result ℝ X)
     (hr : Impl.LinearAlgebra.gmresInPlace (K := ℝ) (fun x _ => A x) b x0 cfg (fun r _ => r)

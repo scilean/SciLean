@@ -3,16 +3,15 @@ module
 public import SciLean.Basic
 public import SciLean.LinearAlgebra.Types
 public import SciLean.LinearAlgebra.Internal.Impl.Scalar
-public import SciLean.LinearAlgebra.Internal.Impl.InnerNorm
 
 /-!
 # The Lanczos recurrence
 
 Design §5.1 and §8 (Saad, *Iterative Methods for Sparse Linear Systems*, Alg. 6.15, in Paige's
 ordering), on a general state type `X` with a real inner product: `{R Rs} [RealModelOps R Rs] {X}
-[AddGroupOps X] [SMul R X] [Axpy R X] [Inner R X]` (real only). The operator is a function
+[AddGroupOps X] [SMul R X] [Axpy R X] [Inner R X] [RNorm X R]` (real only). The operator is a function
 `A : X → X`, applied once per step; the process is matrix-free. The norm is
-`innerNorm R = √⟪v, v⟫`. There is no reorthogonalization and `A` is not checked to be symmetric.
+`‖v‖₂` (`RNorm X R`), which the method assumes is `√⟪v, v⟫`. There is no reorthogonalization and `A` is not checked to be symmetric.
 
 One step is one function, shared by both loops, so that the `Theory` copy follows it formula by
 formula and the two forms compute the same numbers:
@@ -53,7 +52,7 @@ abbrev LanczosCoeffs (R : Type) {Rs : Type} [RealModelOps R Rs] (k : ℕ) :=
   SciLean.LinearAlgebra.LanczosCoeffs R k
 
 variable {R : Type} {Rs : Type} [RealModelOps R Rs]
-  {X : Type} [AddGroupOps X] [SMul R X] [Axpy R X] [Inner R X]
+  {X : Type} [AddGroupOps X] [SMul R X] [Axpy R X] [Inner R X] [RNorm X R]
 
 namespace Lanczos
 
@@ -63,11 +62,11 @@ namespace Lanczos
 vector); otherwise `cont = true` and `v' = vⱼ₊₁ = (1 / βⱼ) w`. -/
 def step (A : X → X) (vPrev v : X) (betaPrev : R) : R × R × X × Bool :=
   let Av : X := A v
-  let scale : R := innerNorm R Av
+  let scale : R := ‖Av‖₂
   let w : X := Axpy.axpy (-betaPrev) vPrev Av
   let alpha : R := inner R v w
   let w : X := Axpy.axpy (-alpha) v w
-  let beta : R := innerNorm R w
+  let beta : R := ‖w‖₂
   if isTiny beta scale then (alpha, beta, w, false) else (alpha, beta, (1 / beta) • w, true)
 
 /-- The loop of `lanczos`, with `fuel` steps left (called with `fuel = k` and `j = 0`; `step` is
@@ -126,7 +125,7 @@ storage starts at zero and the loop stops at the breakdown).
 the process stops, otherwise `vⱼ₊₁ = w / βⱼ`. Full or selective reorthogonalization against the
 stored basis would be an option of `lanczos` only. -/
 def lanczos (A : X → X) (b : X) (k : ℕ) : Lanczos R X k :=
-  let nb : R := innerNorm R b
+  let nb : R := ‖b‖₂
   let zero : Vector X (k + 1) := Vector.replicate (k + 1) 0
   -- exact by design: any nonzero `b` normalizes, only `b = 0` is excluded
   if req nb 0 then
@@ -142,7 +141,7 @@ def lanczos (A : X → X) (b : X) (k : ℕ) : Lanczos R X k :=
 `v₋₁ = 0`, `β₋₁ = 0`, keeping `O(n)` memory besides the result. A zero `b` gives the zero result
 with `steps = 0`, without applying `A`. -/
 def lanczosCoeffs (A : X → X) (b : X) (k : ℕ) : LanczosCoeffs R k :=
-  let nb : R := innerNorm R b
+  let nb : R := ‖b‖₂
   -- exact by design, as for `lanczos`
   if req nb 0 then { alpha := 0, beta := 0, steps := 0 }
   else

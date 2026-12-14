@@ -1,7 +1,7 @@
 module
 
 public import SciLean.Basic
-public import SciLean.LinearAlgebra.Internal.Impl.InnerNorm
+public import SciLean.Basic
 
 /-!
 # Spec: NumLean's norm `‖x‖₂` on real tensors
@@ -34,13 +34,6 @@ theorem rnormSq_eq_norm_sq_tensor (x : ℝ^[J]) : ‖x‖₂² = ‖x‖ ^ 2 :=
 `InnerProductSpace ℝ ℝ^[J]` instance. Proof: definitional (`inner := dot`). -/
 theorem dot_eq_inner_tensor (x y : ℝ^[J]) :
     Tensor.dot x y = @inner ℝ _ InnerProductSpace.toInner x y := by
-  rfl
-
-/-- At `ℝ`, the Hilbert norm `innerNorm ℝ` of the Krylov methods of a real tensor is its Mathlib
-norm (`innerNorm ℝ v = √(re ⟪v, v⟫)` with `re = id`).
-Proof: definitional (as `rnorm_eq_norm_tensor`). -/
-theorem innerNorm_eq_norm_tensor (v : ℝ^[J]) :
-    SciLean.Impl.LinearAlgebra.innerNorm ℝ v = ‖v‖ := by
   rfl
 
 /-- At `ℝ`, `RCOps.re` is the identity.

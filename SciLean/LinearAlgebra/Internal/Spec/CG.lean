@@ -12,13 +12,13 @@ public import SciLean.LinearAlgebra.Internal.Spec.Scalar
 
 `Impl.LinearAlgebra.cgInPlace` at `K := ℝ` on a state type
 `{X} [NormedAddCommGroup X] [NormedSpace ℝ X] [Inner ℝ X] [AdjointSpace ℝ X] [Axpy ℝ X]
-[LawfulAxpy ℝ X]`, with operators that ignore their buffers (the base `cg`), computes `cgT` of
+[LawfulAxpy ℝ X] [RNorm X ℝ] [LawfulRNormInner ℝ X]`, with operators that ignore their buffers (the base `cg`), computes `cgT` of
 `Theory/CG.lean` on the inner product space `E := WithLp 2 X` (the scoped instances of
 `NumLean.AdjointSpace`; the transport lemmas are in `Spec/L2.lean`), for the operators
 `L2.lift A` and `L2.lift M`, with no hypothesis on `A`, `M` or the data:
 
 * `CG.loop_real`: `CG.loop` read through `WithLp.toLp` is `cgLoopT` (induction on the fuel;
-  `inner_toLp`, `norm_toLp`, `innerNorm_eq_norm₂`, `LawfulAxpy.axpy_eq`);
+  `inner_toLp`, `norm_toLp`, `rnorm_eq_norm₂`, `LawfulAxpy.axpy_eq`);
 * `cg_real`: the iterate (through `WithLp.ofLp`), the status (through `CG.statusOf`), the
   iterations and `matvecs` of `cgInPlace (fun x _ => A x) b x0 cfg (fun r _ => M r)` are those of
   `cgT (lift A) (lift M) (toLp b) (toLp x0) cfg.rtol cfg.atol cfg.maxIter`, and `residualNorm` is
@@ -59,9 +59,9 @@ theorem axpy_eq_add_smul (a : ℝ) (x y : ℝ^[I]) : Axpy.axpy a x y = y + a •
 end Tensor
 
 variable {X : Type} [NormedAddCommGroup X] [NormedSpace ℝ X] [Inner ℝ X] [AdjointSpace ℝ X]
-  [Axpy ℝ X] [LawfulAxpy ℝ X]
+  [Axpy ℝ X] [LawfulAxpy ℝ X] [RNorm X ℝ] [LawfulRNormInner ℝ X]
 
-omit [Inner ℝ X] [AdjointSpace ℝ X] in
+omit [Inner ℝ X] [AdjointSpace ℝ X] [RNorm X ℝ] [LawfulRNormInner ℝ X] in
 /-- The vector update at a generic `X`: `axpy a x y` is `y + a • x`.
 Proof: routine (`LawfulAxpy.axpy_eq`, `add_comm`). -/
 theorem axpy_eq_add_smul' (a : ℝ) (x y : X) : Axpy.axpy a x y = y + a • x := by
@@ -72,7 +72,7 @@ threshold, fuel and state (the buffers `z` and `q` are ignored by the operators)
 (through `toLp`), the status and the iterations.
 Proof: routine (induction on the fuel; the Theory side read on `X` by `lift_toLp`, `inner_toLp`,
 `norm_toLp` and `WithLp.toLp_add`/`toLp_sub`/`toLp_smul`, the Impl side by
-`innerNorm_eq_norm₂`, `re_real`, `axpy_eq_add_smul'`; `by_cases` on the three tests
+`rnorm_eq_norm₂`, `re_real`, `axpy_eq_add_smul'`; `by_cases` on the three tests
 and on `fuel = 0`). -/
 theorem loop_real (A M : X → X) (thr : ℝ) :
     ∀ (fuel its : ℕ) (x r z p q : X) (rho rn curv : ℝ),
@@ -93,7 +93,7 @@ theorem loop_real (A M : X → X) (thr : ℝ) :
     unfold Impl.LinearAlgebra.CG.loop cgLoopT
     simp only [lift_toLp, inner_toLp, ← WithLp.toLp_smul, ← WithLp.toLp_add, ← WithLp.toLp_sub,
       norm_toLp, re_real, machineEps_real, zero_mul,
-      Impl.LinearAlgebra.CG.converged, innerNorm_eq_norm₂, axpy_eq_add_smul', neg_smul,
+      Impl.LinearAlgebra.CG.converged, rnorm_eq_norm₂, axpy_eq_add_smul', neg_smul,
       ← sub_eq_add_neg]
     by_cases hd : inner ℝ p (A p) ≤ 0
     · simp only [hd, ↓reduceIte, statusOf]
@@ -118,14 +118,14 @@ open NumLean SciLean.Theory.LinearAlgebra.Krylov SciLean.Spec.LinearAlgebra.L2
 open scoped NumLean.AdjointSpace
 
 variable {X : Type} [NormedAddCommGroup X] [NormedSpace ℝ X] [Inner ℝ X] [AdjointSpace ℝ X]
-  [Axpy ℝ X] [LawfulAxpy ℝ X]
+  [Axpy ℝ X] [LawfulAxpy ℝ X] [RNorm X ℝ] [LawfulRNormInner ℝ X]
 
 /-- Conjugate gradients at `ℝ` on `X` is `cgT` on `WithLp 2 X`: for operators that ignore their
 buffers (the base `cg`), `cgInPlace` has the iterate (through `WithLp.ofLp`), the status, the
 iterations of `cgT (lift A) (lift M) (toLp b) (toLp x0) cfg.rtol cfg.atol cfg.maxIter`,
 `matvecs` is the iterations plus `2` and `residualNorm` is `norm₂ ℝ (b - A x)` of that iterate,
 for every operator, preconditioner and data.
-Proof: routine (`CG.loop_real`; `lift_toLp`, `inner_toLp`, `norm_toLp`, `innerNorm_eq_norm₂`,
+Proof: routine (`CG.loop_real`; `lift_toLp`, `inner_toLp`, `norm_toLp`, `rnorm_eq_norm₂`,
 `max_real`; `by_cases` on the stopping test and on `ρ₀ ≤ 0`). -/
 theorem cg_real (A M : X → X) (b x0 : X) (cfg : SciLean.LinearAlgebra.KrylovConfig ℝ) :
     let r := Impl.LinearAlgebra.cgInPlace (K := ℝ) (fun x _ => A x) b x0 cfg (fun r _ => M r)
@@ -135,7 +135,7 @@ theorem cg_real (A M : X → X) (b x0 : X) (cfg : SciLean.LinearAlgebra.KrylovCo
       r.matvecs = t.2.2 + 2 ∧ r.residualNorm = norm₂ ℝ (b - A (WithLp.ofLp t.1)) := by
   intro r t
   simp only [r, t, Impl.LinearAlgebra.cgInPlace, cgT, Impl.LinearAlgebra.CG.threshold,
-    cgThresholdT, Impl.LinearAlgebra.CG.converged, innerNorm_eq_norm₂, max_real,
+    cgThresholdT, Impl.LinearAlgebra.CG.converged, rnorm_eq_norm₂, max_real,
     lift_toLp, inner_toLp, ← WithLp.toLp_sub, norm_toLp, re_real, machineEps_real, zero_mul]
   by_cases h0 : norm₂ ℝ (b - A x0) ≤ max (cfg.rtol * norm₂ ℝ b) cfg.atol
   · simp [h0, CG.statusOf]
@@ -160,7 +160,8 @@ theorem cg_real (A M : X → X) (b x0 : X) (cfg : SciLean.LinearAlgebra.KrylovCo
       subst h1 h2 h3
       simp [CG.statusOf]
 
-omit [Axpy ℝ X] [LawfulAxpy ℝ X] in
+omit [Axpy ℝ X] [LawfulAxpy ℝ X]
+  [RNorm X ℝ] [LawfulRNormInner ℝ X] in
 /-- The facts of the Theory at `WithLp 2 X` that the base theorems need, for a symmetric positive
 definite `A` on `X`: `liftLin A` is symmetric and positive definite, and `A x⋆ = b` lifts.
 Proof: routine (`liftLin_isSymmetric`; `inner_toLp` and `WithLp.ofLp_eq_zero` are definitional
@@ -245,8 +246,7 @@ base `cg_error_le`, with `cg (K := ℝ) A b x0 cfg` unfolded to
 `‖x - x⋆‖_A ≤ 2 ((√κ - 1) / (√κ + 1))ᵏ ‖x₀ - x⋆‖_A` for `k = iterations`.
 Proof: routine (`cg_real` with `M = fun v => v`; `cgT_error_le` for `liftLin A` on `WithLp 2 X`,
 whose squared norm is `‖·‖₂²` (`norm_toLp_sq_eq_rnormSq`), read back by `energyNorm_lift`). -/
-theorem cg_error_le [FiniteDimensional ℝ X] [RNorm X ℝ] [LawfulRNormInner ℝ X]
-    (A : X →ₗ[ℝ] X)
+theorem cg_error_le [FiniteDimensional ℝ X] (A : X →ₗ[ℝ] X)
     (hA : ∀ u v, inner ℝ (A u) v = inner ℝ u (A v)) (μ L : ℝ) (hμ : 0 < μ)
     (hlow : ∀ x, μ * ‖x‖₂² ≤ inner ℝ x (A x))
     (hup : ∀ x, inner ℝ x (A x) ≤ L * ‖x‖₂²) (b x0 xstar : X) (hstar : A xstar = b)

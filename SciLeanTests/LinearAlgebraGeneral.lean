@@ -5,7 +5,7 @@ import SciLeanTests.Check
 # Krylov methods on a general state type `X` (generalization plan, Phase 2)
 
 `LinearAlgebra.cg`, `cgInPlace`, `arnoldi`, `lanczos` and `lanczosCoeffs` take any `X` with
-`[AddGroupOps X] [SMul K X] [Axpy K X] [Inner K X]` and the scalar `K` of the inner product named at
+`[AddGroupOps X] [SMul K X] [Axpy K X] [Inner K X] [RNorm X R]` and the scalar `K` of the inner product named at
 the call (`cg (K := Float) …`; Lanczos is real, `K = R`), and CG a `KrylovConfig` with an explicit
 `maxIter`. `SciLeanTests/LinearAlgebra.lean` has the CG tests
 at `Float^[n]` (iteration counts, SciPy, breakdowns); this module has the call shapes at the other
@@ -30,7 +30,7 @@ state types and the run-time tests.
 * `arnoldi`, `lanczos`, `lanczosCoeffs` and the Ritz values: the call shapes at the same state types
   (`K` named or fixed by the expected type; `lanczos` real only; every entry point at `ℝ^[I]`), and
   at run time (`k = 6`; the residuals are computed on the state type through `inner`, `axpy` and
-  `innerNorm`):
+  `‖·‖₂`):
   * the product `Float^[5] × Float^[7]` (a nonsymmetric block-diagonal operator for Arnoldi, a
     symmetric one for Lanczos) and the nested `Float^[6, 6]` (the Sylvester-type operators
     `X ↦ A X + X A`, `A` tridiagonal nonsymmetric and symmetric) against the same operators on the
@@ -893,9 +893,7 @@ def checkComplex : IO Unit := do
 /-! #### Arnoldi, Lanczos and the Ritz values at the four state types
 
 The residuals are computed on the state type, through `inner`, `axpy` and the Hilbert norm
-`innerNorm`, never through coordinates. -/
-
-open SciLean.Impl.LinearAlgebra (innerNorm)
+`‖·‖₂`, never through coordinates. -/
 
 /-- A residual in units of `1e-15`, for printing. -/
 def e15 (x : Float) : Float := x * 1e15
@@ -909,11 +907,12 @@ def orthRes (K : Type) {X : Type} [RCOps Float K] [Inner K X] (vs : List X) : Fl
 /-- The Arnoldi relation residual `max ‖A vⱼ - Σᵢ hᵢⱼ vᵢ‖` over the columns `j < k`, `j ≤ steps`. -/
 def arnoldiRes (K : Type) {k : ℕ} {Ks Kc : Type} {nK : ℕ} [RCOps Float K]
     [HasDefaultFlatRepr K Ks] [ArrayType Ks Kc] [HasFlatRepr K Ks nK] {X : Type}
-    [AddGroupOps X] [SMul K X] [Axpy K X] [Inner K X] (A : X → X) (a : Arnoldi K X k) : Float :=
+    [AddGroupOps X] [SMul K X] [Axpy K X] [Inner K X] [RNorm X Float]
+    (A : X → X) (a : Arnoldi K X k) : Float :=
   (List.finRange k).foldl (fun e j =>
     if j.val ≤ a.steps then
       let s : X := (List.finRange (k + 1)).foldl (fun s i => Axpy.axpy (a.h[(i, j)]) (a.vec i) s) 0
-      max e (innerNorm K (A (a.vec ⟨j.val, by omega⟩) - s))
+      max e (‖A (a.vec ⟨j.val, by omega⟩) - s‖₂)
     else e) 0
 
 /-- The orthonormality residual of the vectors `v₀, …, v_steps` of `a`. -/
@@ -924,7 +923,7 @@ def arnoldiOrth (K : Type) {k : ℕ} {Ks Kc : Type} {nK : ℕ} [RCOps Float K]
 
 /-- The Lanczos relation residual `max ‖A vⱼ - βⱼ₋₁ vⱼ₋₁ - αⱼ vⱼ - βⱼ vⱼ₊₁‖`, `j < k`, `j ≤ steps`. -/
 def lanczosRes {k : ℕ} {X : Type} [AddGroupOps X] [SMul Float X] [Axpy Float X] [Inner Float X]
-    (A : X → X) (l : Lanczos Float X k) : Float :=
+    [RNorm X Float] (A : X → X) (l : Lanczos Float X k) : Float :=
   (List.finRange k).foldl (fun e j =>
     if j.val ≤ l.steps then
       let s : X := Axpy.axpy l.alpha[j] (l.vec ⟨j.val, by omega⟩) 0
@@ -932,7 +931,7 @@ def lanczosRes {k : ℕ} {X : Type} [AddGroupOps X] [SMul Float X] [Axpy Float X
       let s : X := if h : 0 < j.val then
           Axpy.axpy l.beta[(⟨j.val - 1, by omega⟩ : Fin k)] (l.vec ⟨j.val - 1, by omega⟩) s
         else s
-      max e (innerNorm Float (A (l.vec ⟨j.val, by omega⟩) - s))
+      max e (‖A (l.vec ⟨j.val, by omega⟩) - s‖₂)
     else e) 0
 
 /-- The orthonormality residual of the vectors `v₀, …, v_steps` of `l`. -/
@@ -959,7 +958,7 @@ operator on a flat `Float^[n]` (`k = 6`): the same `steps`, `h` (`α`, `β`) and
 and the orthonormality and relation residuals `≤ 1e-12` at both; `lanczosCoeffs` equal to the
 coefficients of `lanczos` bit for bit. `A` is nonsymmetric (Arnoldi), `S` symmetric (Lanczos). -/
 def checkKrylovAgainstFlat {X : Type} {n : ℕ} (name : String)
-    [AddGroupOps X] [SMul Float X] [Axpy Float X] [Inner Float X]
+    [AddGroupOps X] [SMul Float X] [Axpy Float X] [Inner Float X] [RNorm X Float]
     (vdiff : X → Float^[n] → Float) (A S : X → X) (b : X)
     (Af Sf : Float^[n] → Float^[n]) (bf : Float^[n]) : IO Unit := do
   let ax := arnoldi (K := Float) A b 6
@@ -1119,7 +1118,7 @@ def checkArnoldiNonHermitian : IO Unit := do
         (c.h[(i, (3 : Fin 5))].re == 0 && c.h[(i, (3 : Fin 5))].im == 0)) &&
       (List.finRange 6).all fun i => c.h[(i, (4 : Fin 5))].re == 0 && c.h[(i, (4 : Fin 5))].im == 0)
   expect "arnoldi cyclic shift: vectors after steps are zero"
-    (innerNorm Complex64 (c.vec 4) == 0 && innerNorm Complex64 (c.vec 5) == 0)
+    (‖c.vec 4‖₂ == 0 && ‖c.vec 5‖₂ == 0)
   let co := arnoldiOrth Complex64 c
   let cr := arnoldiRes Complex64 cyclic c
   expect "arnoldi cyclic shift: orthonormality and relation ≤ 1e-14" (co ≤ 1e-14 && cr ≤ 1e-14)
@@ -1127,7 +1126,7 @@ def checkArnoldiNonHermitian : IO Unit := do
   -- `b = 0`
   let z := arnoldi (K := Complex64) nonHerm 0 6
   expect "arnoldi b = 0: steps = 0, h = 0, V = 0" (z.steps == 0 &&
-    (List.finRange 7).all fun i => innerNorm Complex64 (z.vec i) == 0 &&
+    (List.finRange 7).all fun i => ‖z.vec i‖₂ == 0 &&
       (List.finRange 6).all fun j => z.h[(i, j)].re == 0 && z.h[(i, j)].im == 0)
 
 /-- `arnoldi (K := Complex64)` on the Hermitian operator, `k = 5`: no breakdown, the vectors are

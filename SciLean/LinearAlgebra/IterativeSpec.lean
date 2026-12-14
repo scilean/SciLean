@@ -46,6 +46,7 @@ variable {R : Type} {Rs : Type} [RealModelOps R Rs]
 section NumLeanOpsInPlace
 
 variable {K : Type} [RCOps R K] {X : Type} [AddGroupOps X] [SMul K X] [Axpy K X] [Inner K X]
+  [RNorm X R]
 
 /-- `SciLean.LinearAlgebra.cgInPlace` with operators that ignore their buffers is
 `SciLean.LinearAlgebra.cg`, at any scalar and state type. -/
@@ -82,7 +83,7 @@ $‖x‖_2 = ‖x‖$ (`NumLean.LawfulRNormInner.rnorm_eq_norm₂`, `NumLean.nor
 section Krylov
 
 variable {X : Type} [NormedAddCommGroup X] [NormedSpace ℝ X] [Inner ℝ X] [AdjointSpace ℝ X]
-  [Axpy ℝ X] [LawfulAxpy ℝ X]
+  [Axpy ℝ X] [LawfulAxpy ℝ X] [RNorm X ℝ] [LawfulRNormInner ℝ X]
 
 /-- CG is optimal in the energy norm: for a symmetric positive definite operator with $A x⋆ = b$,
 the returned `x` lies in $x_0 + K_k(A, r_0)$, for `k = iterations` and $r_0 = b - A x_0$, and
@@ -125,8 +126,7 @@ $2 ((√κ - 1) / (√κ + 1))^k$ times its initial value. -/
 -- degree `≤ k` with `max_{[μ, L]} |p| ≤ 2 ((√κ - 1) / (√κ + 1))ᵏ` (`exists_poly_chebyshev_bound`,
 -- from `T_k(cosh θ) = cosh (k θ)`); the spectral theorem for `A` reduces `‖p(A) e‖_A` to `max |p|`
 -- on `[μ, L]` (`energyNorm_aeval_le`); `cgT_error_le`.
-theorem cg_error_le [FiniteDimensional ℝ X] [RNorm X ℝ] [LawfulRNormInner ℝ X]
-    (A : X →ₗ[ℝ] X)
+theorem cg_error_le [FiniteDimensional ℝ X] (A : X →ₗ[ℝ] X)
     (hA : ∀ u v, inner ℝ (A u) v = inner ℝ u (A v)) (μ L : ℝ) (hμ : 0 < μ)
     (hlow : ∀ x, μ * ‖x‖₂² ≤ inner ℝ x (A x))
     (hup : ∀ x, inner ℝ x (A x) ≤ L * ‖x‖₂²) (b x0 xstar : X) (hstar : A xstar = b)
@@ -149,8 +149,7 @@ same minimum. -/
 -- Uᵢ`; back substitution solves `R y = g` (`backSolveT_spec`), so the residual is one term `gₜ Uₜ`
 -- of the last basis vector (`0` after a lucky breakdown with `rⱼⱼ ≠ 0`), orthogonal to `A K_k`, and
 -- Pythagoras gives the minimum (`GmresPost.minimizes`).
-theorem gmres_minimizes [RNorm X ℝ] [LawfulRNormInner ℝ X]
-    (A : X →ₗ[ℝ] X) (b x0 : X) (cfg : KrylovConfig ℝ) (restart : ℕ)
+theorem gmres_minimizes (A : X →ₗ[ℝ] X) (b x0 : X) (cfg : KrylovConfig ℝ) (restart : ℕ)
     (r : Result ℝ X) (hr : gmres (K := ℝ) A b x0 cfg (fun v => v) restart = r)
     (hrestart : restart = 0 ∨ r.iterations ≤ restart) :
     r.x - x0 ∈ krylov A (b - A x0) r.iterations ∧

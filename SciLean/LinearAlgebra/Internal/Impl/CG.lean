@@ -3,21 +3,20 @@ module
 public import SciLean.Basic
 public import SciLean.LinearAlgebra.Types
 public import SciLean.LinearAlgebra.Internal.Impl.Scalar
-public import SciLean.LinearAlgebra.Internal.Impl.InnerNorm
 
 /-!
 # Preconditioned conjugate gradients
 
 Design §5.1 and §8 (Saad, *Iterative Methods for Sparse Linear Systems*, Alg. 9.1), on a general
 state type `X` with the scalar `K` of its inner product: `{R Rs} [RealModelOps R Rs] {K} [RCOps R K]
-{X} [AddGroupOps X] [SMul K X] [Axpy K X] [Inner K X]` (`R` is the real scalar of `K`: `K := R` for
+{X} [AddGroupOps X] [SMul K X] [Axpy K X] [Inner K X] [RNorm X R]` (`R` is the real scalar of `K`: `K := R` for
 real vectors, `K := Complex64` over `R := Float` for complex ones). The operator
 `A` and the preconditioner `M` are in place and matrix-free: `A x y` returns `A x` written into the
 scratch buffer `y`, `M r z` returns `M r` written into `z`, and the solver owns the buffers
 `x` (from `x0`), `r`, `z`, `p` and `q`, each allocated once and passed to the operators as the
 buffer to write to. The state of the recurrence is `x, r, z, p, q, ρ` and the number of iterations.
 The inner products `ρ = ⟪r, z⟫`, `δ = ⟪p, q⟫` and `α = ρ / δ` are in `K`; the norm is
-`innerNorm K = √(re ⟪v, v⟫)`.
+`‖v‖₂` (`RNorm X R`), which the methods assume is `√(re ⟪v, v⟫)`.
 
 Every event of an iteration is its own function (or one clearly marked line of `CG.loop`), so that
 a `Theory` copy follows it formula by formula:
@@ -58,13 +57,13 @@ namespace SciLean.Impl.LinearAlgebra
 open NumLean
 
 variable {R : Type} {Rs : Type} [RealModelOps R Rs] {K : Type} [RCOps R K]
-  {X : Type} [AddGroupOps X] [SMul K X] [Axpy K X] [Inner K X]
+  {X : Type} [AddGroupOps X] [SMul K X] [Axpy K X] [Inner K X] [RNorm X R]
 
 namespace CG
 
 /-- The threshold of the stopping test, `max (rtol * ‖b‖) atol`. -/
 def threshold (cfg : SciLean.LinearAlgebra.KrylovConfig R) (b : X) : R :=
-  ROps.max (cfg.rtol * innerNorm K b) cfg.atol
+  ROps.max (cfg.rtol * ‖b‖₂) cfg.atol
 
 /-- The stopping test `‖r‖ ≤ thr`, on the norm `rn = ‖r‖`. -/
 def converged (thr rn : R) : Bool := decide (rn ≤ thr)
@@ -82,14 +81,14 @@ def loop (A M : X → X → X) (thr : R) :
     let q : X := A p q
     let delta : K := inner K p q
     let deltaScale : R :=
-      if its = 0 then innerNorm K p * innerNorm K q else curv * RCOps.re rho
+      if its = 0 then ‖p‖₂ * ‖q‖₂ else curv * RCOps.re rho
     if RCOps.re delta ≤ machineEps * deltaScale then (x, q, .breakdown, its + 1)
     else
       let alpha : K := rho / delta
       let x : X := Axpy.axpy alpha p x
       let r : X := Axpy.axpy (-alpha) q r
       let its := its + 1
-      let rn' : R := innerNorm K r
+      let rn' : R := ‖r‖₂
       if converged thr rn' then (x, q, .converged, its)
       else if fuel = 0 then (x, q, .maxIter, its)
       else
@@ -121,19 +120,19 @@ owns the buffers `x` (from `x0`), `r`, `z`, `p`, `q`. The breakdown tests are re
 quotients afterwards. -/
 def cgInPlace (A : X → X → X) (b x0 : X) (cfg : SciLean.LinearAlgebra.KrylovConfig R)
     (M : X → X → X := fun r _ => r) : SciLean.LinearAlgebra.Result R X :=
-  let thr : R := CG.threshold (K := K) cfg b
+  let thr : R := CG.threshold cfg b
   let q : X := A x0 0
   let r : X := b - q
   let (x, q, status, its) :=
-    let rn : R := innerNorm K r
+    let rn : R := ‖r‖₂
     if CG.converged thr rn then (x0, q, .converged, 0)
     else
       let z : X := M r 0
       let rho : K := inner K r z
-      if RCOps.re rho ≤ machineEps * (rn * innerNorm K z) then (x0, q, .breakdown, 0)
+      if RCOps.re rho ≤ machineEps * (rn * ‖z‖₂) then (x0, q, .breakdown, 0)
       else CG.loop A M thr cfg.maxIter 0 x0 r z z q rho rn 0
   let q : X := A x q
-  { x := x, residualNorm := innerNorm K (b - q), status := status, iterations := its,
+  { x := x, residualNorm := ‖b - q‖₂, status := status, iterations := its,
     matvecs := its + 2 }
 
 end SciLean.Impl.LinearAlgebra

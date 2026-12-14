@@ -15,7 +15,7 @@ public import SciLean.LinearAlgebra.Internal.Spec.Scalar
 
 `Impl.LinearAlgebra.arnoldi` at `K := ℝ` on a state type
 `{X} [NormedAddCommGroup X] [NormedSpace ℝ X] [Inner ℝ X] [AdjointSpace ℝ X] [Axpy ℝ X]
-[LawfulAxpy ℝ X]` computes `arnoldiT` of `Theory/Arnoldi.lean` on the inner product space
+[LawfulAxpy ℝ X] [RNorm X ℝ] [LawfulRNormInner ℝ X]` computes `arnoldiT` of `Theory/Arnoldi.lean` on the inner product space
 `E := WithLp 2 X` (the scoped instances of `NumLean.AdjointSpace`; the transport lemmas are in
 `Spec/L2.lean`) for the operator `L2.lift A`. The storage of the Impl is read as that of the Theory
 mirror: the basis `Vector X (k + 1)` through `basisV` (entry `i` for `i ≤ k`, `0` after) and `toLp`
@@ -28,7 +28,7 @@ data:
   `List.range (j + 1)` (`forAllIn'_rco_mprod`, `forAllIn'_rco_result`); the coefficient
   `inner ℝ v w` of `X` is that of `WithLp 2 X` (`L2.inner_toLp`) and the update
   `axpy (-hᵢⱼ) vᵢ w` is `w - hᵢⱼ • vᵢ` (`L2.toLp_axpy`);
-* `step_real` (`L2.innerNorm_eq_norm₂`, `L2.norm_toLp`, `make_real`, `req_real`, `by_cases` on the
+* `step_real` (`L2.rnorm_eq_norm₂`, `L2.norm_toLp`, `make_real`, `req_real`, `by_cases` on the
   Theory-form test `‖w‖ = 0`);
 * `loop_real` (induction on the fuel);
 * `arnoldi_real`: the vectors `Arnoldi.vec` (`basis[j]` of the `Array` of the basis, through
@@ -170,16 +170,18 @@ theorem matrixEquiv_hMatrix (h : Vector ℝ ((k + 1) * k)) :
 /-! ### The kernels at `ℝ` on `X` -/
 
 variable {X : Type} [NormedAddCommGroup X] [NormedSpace ℝ X] [Inner ℝ X] [AdjointSpace ℝ X]
-  [Axpy ℝ X] [LawfulAxpy ℝ X]
+  [Axpy ℝ X] [LawfulAxpy ℝ X] [RNorm X ℝ] [LawfulRNormInner ℝ X]
 
-omit [NormedSpace ℝ X] [Inner ℝ X] [AdjointSpace ℝ X] [Axpy ℝ X] [LawfulAxpy ℝ X] in
+omit [NormedSpace ℝ X] [Inner ℝ X] [AdjointSpace ℝ X] [Axpy ℝ X] [LawfulAxpy ℝ X]
+  [RNorm X ℝ] [LawfulRNormInner ℝ X] in
 /-- A basis `Vector X n` of the Impl read as the Theory basis on `WithLp 2 X`: `toLp` of
 `basisV`.
 Proof: not applicable (definition). -/
 def basisL {n : ℕ} (basis : Vector X n) : ℕ → WithLp 2 X :=
   fun i => WithLp.toLp 2 (basisV basis i)
 
-omit [NormedSpace ℝ X] [Inner ℝ X] [AdjointSpace ℝ X] [Axpy ℝ X] [LawfulAxpy ℝ X] in
+omit [NormedSpace ℝ X] [Inner ℝ X] [AdjointSpace ℝ X] [Axpy ℝ X] [LawfulAxpy ℝ X]
+  [RNorm X ℝ] [LawfulRNormInner ℝ X] in
 /-- A write of the basis is `Function.update` of the read basis.
 Proof: routine (`basisV_set`; `by_cases` on the index). -/
 theorem basisL_set {n : ℕ} (basis : Vector X n) (i : ℕ) (hi : i < n) (v : X) :
@@ -191,20 +193,23 @@ theorem basisL_set {n : ℕ} (basis : Vector X n) (i : ℕ) (hi : i < n) (v : X)
     simp
   · simp [Function.update_of_ne hai, basisL]
 
-omit [Axpy ℝ X] [LawfulAxpy ℝ X] in
+omit [Axpy ℝ X] [LawfulAxpy ℝ X]
+  [RNorm X ℝ] [LawfulRNormInner ℝ X] in
 /-- The zero basis reads as zero.
 Proof: routine (`basisV_replicate`, `WithLp.toLp_zero`). -/
 theorem basisL_replicate {n : ℕ} : basisL (Vector.replicate n (0 : X)) = fun _ => 0 := by
   funext a
   simp [basisL, basisV_replicate]
 
-omit [NormedSpace ℝ X] [Inner ℝ X] [AdjointSpace ℝ X] [Axpy ℝ X] [LawfulAxpy ℝ X] in
+omit [NormedSpace ℝ X] [Inner ℝ X] [AdjointSpace ℝ X] [Axpy ℝ X] [LawfulAxpy ℝ X]
+  [RNorm X ℝ] [LawfulRNormInner ℝ X] in
 /-- Reading the basis below its size is `toLp` of the entry.
 Proof: routine (unfold `basisV`). -/
 theorem basisL_get {n : ℕ} (basis : Vector X n) (i : ℕ) (hi : i < n) :
     basisL basis i = WithLp.toLp 2 basis[i] := by
   simp [basisL, basisV, hi]
 
+omit [RNorm X ℝ] [LawfulRNormInner ℝ X] in
 /-- The Gram–Schmidt loop `mgs` at `ℝ` on `X` is `mgsT` on `WithLp 2 X`, for every basis, `w` and
 storage: `w` through `toLp`, the storage through `hV`.
 Proof: routine (`forAllIn'_rco_mprod`, `forAllIn'_rco_result` with the invariant: the state
@@ -233,7 +238,7 @@ theorem mgs_real (j : ℕ) (hj : j < k) (basis : Vector X (k + 1)) (w : X)
 
 /-- Step `j` at `ℝ` on `X` is `stepT` on `WithLp 2 X` for `lift A`, for every operator, basis and
 storage.
-Proof: routine (`mgs_real`, `innerNorm_eq_norm₂`, `norm_toLp`, `make_real`, `hV_set`,
+Proof: routine (`mgs_real`, `rnorm_eq_norm₂`, `norm_toLp`, `make_real`, `hV_set`,
 `basisL_set`, `WithLp.toLp_smul`; `by_cases` on the Theory-form test `‖w‖ = 0` with `req_real`). -/
 theorem step_real (A : X → X) (j : ℕ) (hj : j < k) (basis : Vector X (k + 1))
     (h : Vector ℝ ((k + 1) * k)) :
@@ -245,7 +250,7 @@ theorem step_real (A : X → X) (j : ℕ) (hj : j < k) (basis : Vector X (k + 1)
   have hm := mgs_real j hj basis (A basis[j]) h
   unfold Impl.LinearAlgebra.Arnoldi.step stepT
   rw [hv, lift_toLp, ← hm]
-  simp only [innerNorm_eq_norm₂, norm_toLp, make_real, isTiny_real]
+  simp only [rnorm_eq_norm₂, norm_toLp, make_real, isTiny_real]
   by_cases hb : norm₂ ℝ (Impl.LinearAlgebra.Arnoldi.mgs (K := ℝ) j hj basis (A basis[j]) h).1 = 0
   · simp only [hb, decide_true, ↓reduceIte]
     rw [hV_set]
@@ -276,7 +281,8 @@ theorem loop_real (A : X → X) :
       · exact loop_real A fuel (j + 1) b' h'
     · simp only [hj, ↓reduceDIte, ↓reduceIte]
 
-omit [NormedSpace ℝ X] [Inner ℝ X] [AdjointSpace ℝ X] [Axpy ℝ X] [LawfulAxpy ℝ X] in
+omit [NormedSpace ℝ X] [Inner ℝ X] [AdjointSpace ℝ X] [Axpy ℝ X] [LawfulAxpy ℝ X]
+  [RNorm X ℝ] [LawfulRNormInner ℝ X] in
 /-- The vector `vⱼ` of a result built from a basis `Vector`, read through `toLp`, is `basisL`.
 Proof: routine (`Vector.getElem_toArray`). -/
 theorem vec_mk (basis : Vector X (k + 1)) (h : ℝ^[k + 1, k]) (s : ℕ) (j : Fin (k + 1)) :
@@ -288,7 +294,7 @@ theorem vec_mk (basis : Vector X (k + 1)) (h : ℝ^[k + 1, k]) (s : ℕ) (j : Fi
 /-- `arnoldi` at `ℝ` on `X` is `arnoldiT (lift A) (toLp b) k` on `WithLp 2 X`: the vectors
 (`Arnoldi.vec`, through `toLp`), the matrix `H̄ₖ` (through `matrixEquiv`) and `steps`, for every
 operator, `b` and `k`.
-Proof: routine (`innerNorm_eq_norm₂`, `norm_toLp`, `make_real`, `req_real`; `by_cases` on
+Proof: routine (`rnorm_eq_norm₂`, `norm_toLp`, `make_real`, `req_real`; `by_cases` on
 `norm₂ ℝ b = 0`; `basisL_set`, `basisL_replicate`, `hV_replicate`, `loop_real`; `vec_mk`,
 `matrixEquiv_hMatrix`). -/
 theorem arnoldi_real (A : X → X) (b : X) (k : ℕ) :
@@ -300,7 +306,7 @@ theorem arnoldi_real (A : X → X) (b : X) (k : ℕ) :
       (Impl.LinearAlgebra.arnoldi (K := ℝ) A b k).steps =
         (arnoldiT (lift A) (WithLp.toLp 2 b) k).steps := by
   unfold Impl.LinearAlgebra.arnoldi arnoldiT
-  simp only [innerNorm_eq_norm₂, norm_toLp, req_real]
+  simp only [rnorm_eq_norm₂, norm_toLp, req_real]
   by_cases hb : norm₂ ℝ b = 0
   · simp only [hb, decide_true, ↓reduceIte]
     refine ⟨fun j => ?_, ?_, trivial⟩
@@ -382,7 +388,7 @@ theorem arnoldiT_charpoly_dvd {E : Type*} [NormedAddCommGroup E] [InnerProductSp
     rw [h3, add_zero]
 
 variable {X : Type} [NormedAddCommGroup X] [NormedSpace ℝ X] [Inner ℝ X] [AdjointSpace ℝ X]
-  [Axpy ℝ X] [LawfulAxpy ℝ X]
+  [Axpy ℝ X] [LawfulAxpy ℝ X] [RNorm X ℝ] [LawfulRNormInner ℝ X]
 
 /-- The Arnoldi vectors of `arnoldi` on `X`, read through `toLp`, are those of `arnoldiT` on
 `WithLp 2 X`, as functions.

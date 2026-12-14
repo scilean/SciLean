@@ -390,7 +390,7 @@ theorem charpoly_arnoldi_ritzBlock {X : Type} (a : SciLean.LinearAlgebra.Arnoldi
 section Krylov
 
 variable {X : Type} [NormedAddCommGroup X] [NormedSpace ℝ X] [Inner ℝ X] [AdjointSpace ℝ X]
-  [Axpy ℝ X] [LawfulAxpy ℝ X]
+  [Axpy ℝ X] [LawfulAxpy ℝ X] [RNorm X ℝ] [LawfulRNormInner ℝ X]
 
 /-- At a breakdown, for a symmetric `A`, the characteristic polynomial of the Lanczos Ritz block
 is that of the same submatrix of `H̄ₖ`.
@@ -456,7 +456,7 @@ namespace SciLean.Spec.LinearAlgebra.Arnoldi
 open NumLean SciLean.Impl.LinearAlgebra
 
 variable {X : Type} [NormedAddCommGroup X] [NormedSpace ℝ X] [Inner ℝ X] [AdjointSpace ℝ X]
-  [Axpy ℝ X] [LawfulAxpy ℝ X]
+  [Axpy ℝ X] [LawfulAxpy ℝ X] [RNorm X ℝ] [LawfulRNormInner ℝ X]
 
 /-- The base `Arnoldi.ritzValues_exact_of_breakdown`: at a breakdown (`steps < k`, `b ≠ 0`) with
 `cfg.tol ≤ 0` and a converged Schur iteration of the block, every Ritz value `re + im * I` of `a`
@@ -493,7 +493,7 @@ namespace SciLean.Spec.LinearAlgebra.Lanczos
 open NumLean SciLean.Impl.LinearAlgebra
 
 variable {X : Type} [NormedAddCommGroup X] [NormedSpace ℝ X] [Inner ℝ X] [AdjointSpace ℝ X]
-  [Axpy ℝ X] [LawfulAxpy ℝ X]
+  [Axpy ℝ X] [LawfulAxpy ℝ X] [RNorm X ℝ] [LawfulRNormInner ℝ X]
 
 /-- The base `Lanczos.ritzValues_exact_of_breakdown`: for a symmetric `A`, at a breakdown
 (`steps < k`, `b ≠ 0`) with `cfg.tol ≤ 0` and a converged Schur iteration of the block, every Ritz

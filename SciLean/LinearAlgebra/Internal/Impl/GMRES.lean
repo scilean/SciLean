@@ -4,7 +4,6 @@ public import SciLean.Basic
 public import SciLean.LinearAlgebra.Types
 public import SciLean.LinearAlgebra.Internal.Impl.Arnoldi
 public import SciLean.LinearAlgebra.Internal.Impl.Givens
-public import SciLean.LinearAlgebra.Internal.Impl.InnerNorm
 public import SciLean.LinearAlgebra.Internal.Impl.QR
 public import SciLean.LinearAlgebra.Internal.Impl.Scalar
 
@@ -13,7 +12,7 @@ public import SciLean.LinearAlgebra.Internal.Impl.Scalar
 
 Design §5.1 and §8 (Saad, *Iterative Methods for Sparse Linear Systems*, Alg. 6.9 and 9.5), on a
 general state type `X` with the scalar `K` of its inner product: `{R Rs} [RealModelOps R Rs] {K}
-[RCOps R K] {X} [AddGroupOps X] [SMul K X] [Axpy K X] [Inner K X]` (`K := R` for real vectors,
+[RCOps R K] {X} [AddGroupOps X] [SMul K X] [Axpy K X] [Inner K X] [RNorm X R]` (`K := R` for real vectors,
 `K := Complex64` over `R := Float` for complex ones), with no storage binders for `K`. A cycle of
 length `m` with right preconditioning, as the base docstring of `gmresInPlace` describes it: an
 Arnoldi process on `A M` from `v₀ = r₀ / β` with modified Gram–Schmidt (the generic `Arnoldi.mgs`
@@ -21,7 +20,7 @@ of `Impl/Arnoldi.lean`), the complex Givens rotations (`givensK`) that reduce `H
 triangular form as it grows, and the right-hand side `g = β e₀` rotated with it, so that `|gⱼ₊₁|`
 is the residual norm of the least squares solution after step `j`. The operator `A` and the
 preconditioner `M` are in place and matrix-free: `A x y` returns `A x` written into `y`, `M r z`
-returns `M r` written into `z`. The norm is `innerNorm K = √(re ⟪v, v⟫)`.
+returns `M r` written into `z`. The norm is `‖v‖₂` (`RNorm X R`), which the methods assume is `√(re ⟪v, v⟫)`.
 
 The storage of a cycle (`GMRES.Storage`), allocated once and reused by every cycle:
 
@@ -108,7 +107,7 @@ structure Storage (R K X : Type) (m : ℕ) where
 end GMRES
 
 variable {R : Type} {Rs : Type} [RealModelOps R Rs] {K : Type} [RCOps R K]
-  {X : Type} [AddGroupOps X] [SMul K X] [Axpy K X] [Inner K X]
+  {X : Type} [AddGroupOps X] [SMul K X] [Axpy K X] [Inner K X] [RNorm X R]
 
 namespace GMRES
 
@@ -177,9 +176,9 @@ def step {m : ℕ} (A M : X → X → X) (j : ℕ) (hj : j < m) (s : Storage R K
   let vj : X := basis[j]
   let z : X := M vj z
   let w : X := A z w
-  let scale : R := innerNorm K w
+  let scale : R := ‖w‖₂
   let (w, h) := Arnoldi.mgs (R := R) j hj basis w h
-  let beta : R := innerNorm K w
+  let beta : R := ‖w‖₂
   let idx := Arnoldi.flatIdx (m + 1) m (j + 1) j (by omega) hj
   let h := h.set idx (RCOps.make beta 0) idx.2
   let h := applyRotations j hj cs sn h
@@ -278,11 +277,11 @@ def outer {m : ℕ} (A M : X → X → X) (b : X) (thr : R) (maxIt : ℕ) :
   | fuel + 1, its, cycles, x, s =>
     let w : X := A x s.w
     let r : X := b - w
-    let beta : R := innerNorm K r
+    let beta : R := ‖r‖₂
     let cycles := cycles + 1
     let s : Storage R K X m := { s with w := w }
     if beta ≤ thr then (x, w, .converged, its, cycles)
-    else if isTiny beta (innerNorm K b) then (x, w, .converged, its, cycles)
+    else if isTiny beta ‖b‖₂ then (x, w, .converged, its, cycles)
     else if maxIt ≤ its then (x, w, .maxIter, its, cycles)
     else
       let s : Storage R K X m := start { s with g := Vector.replicate (m + 1) 0 } r beta
@@ -326,13 +325,13 @@ since `x` is exact. The breakdown tests are `hⱼ₊₁ⱼ ≤ machinePrec · �
 def gmresInPlace (A : X → X → X) (b x0 : X) (cfg : SciLean.LinearAlgebra.KrylovConfig R)
     (M : X → X → X := fun r _ => r) (restart : ℕ := 20) :
     SciLean.LinearAlgebra.Result R X :=
-  let thr : R := ROps.max (cfg.rtol * innerNorm K b) cfg.atol
+  let thr : R := ROps.max (cfg.rtol * ‖b‖₂) cfg.atol
   let maxIt : ℕ := cfg.maxIter
   let m : ℕ := if restart = 0 then maxIt else restart
   let (x, w, status, its, cycles) :=
     GMRES.outer A M b thr maxIt (maxIt + 1) 0 0 x0 (GMRES.Storage.zero (R := R) (K := K) m)
   let w : X := A x w
-  { x := x, residualNorm := innerNorm K (b - w), status := status, iterations := its,
+  { x := x, residualNorm := ‖b - w‖₂, status := status, iterations := its,
     matvecs := its + cycles + 1 }
 
 end SciLean.Impl.LinearAlgebra

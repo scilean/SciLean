@@ -4,17 +4,16 @@ public import SciLean.Basic
 public import SciLean.LinearAlgebra.Types
 public import SciLean.LinearAlgebra.Internal.Impl.QR
 public import SciLean.LinearAlgebra.Internal.Impl.Scalar
-public import SciLean.LinearAlgebra.Internal.Impl.InnerNorm
 
 /-!
 # The Arnoldi process
 
 Design §5.1 and §8 (Saad, *Iterative Methods for Sparse Linear Systems*, Alg. 6.2), on a general
 state type `X` with the scalar `K` of its inner product: `{R Rs} [RealModelOps R Rs] {K} [RCOps R K]
-{X} [AddGroupOps X] [SMul K X] [Axpy K X] [Inner K X]`, plus the storage binders
+{X} [AddGroupOps X] [SMul K X] [Axpy K X] [Inner K X] [RNorm X R]`, plus the storage binders
 `{Ks Kc nK} [HasDefaultFlatRepr K Ks] [ArrayType Ks Kc] [HasFlatRepr K Ks nK]` of the result
 `h : K^[k + 1, k]` (GAP(N23)). The operator is a function `A : X → X`, applied once per step; the
-process is matrix-free. The norm is `innerNorm K = √(re ⟪v, v⟫)`.
+process is matrix-free. The norm is `‖v‖₂` (`RNorm X R`), which the methods assume is `√(re ⟪v, v⟫)`.
 
 The basis is a `Vector X (k + 1)` (entry `j` is `vⱼ`, read and written as a whole vector) and is
 returned as its `Array X`. The Hessenberg matrix is a flat row-major `Vector K ((k + 1) * k)`,
@@ -54,7 +53,7 @@ abbrev Arnoldi (K X : Type) {Ks Kc : Type} {nK : ℕ} [HasDefaultFlatRepr K Ks]
     [ArrayType Ks Kc] [HasFlatRepr K Ks nK] (k : ℕ) := SciLean.LinearAlgebra.Arnoldi K X k
 
 variable {R : Type} {Rs : Type} [RealModelOps R Rs] {K : Type} [RCOps R K]
-  {X : Type} [AddGroupOps X] [SMul K X] [Axpy K X] [Inner K X]
+  {X : Type} [AddGroupOps X] [SMul K X] [Axpy K X] [Inner K X] [RNorm X R]
   {Ks Kc : Type} {nK : ℕ} [HasDefaultFlatRepr K Ks] [ArrayType Ks Kc] [HasFlatRepr K Ks nK]
 
 namespace Arnoldi
@@ -95,9 +94,9 @@ def step {k : ℕ} (A : X → X) (j : ℕ) (hj : j < k) (basis : Vector X (k + 1
     (h : Vector K ((k + 1) * k)) : Vector X (k + 1) × Vector K ((k + 1) * k) × Bool :=
   let vj : X := basis[j]
   let Avj : X := A vj
-  let scale : R := innerNorm K Avj
+  let scale : R := ‖Avj‖₂
   let (w, h) := mgs j hj basis Avj h
-  let beta : R := innerNorm K w
+  let beta : R := ‖w‖₂
   let idx := flatIdx (k + 1) k (j + 1) j (by omega) hj
   let h := h.set idx (RCOps.make beta 0) idx.2
   if isTiny beta scale then (basis, h, false)
@@ -141,7 +140,7 @@ test is `hⱼ₊₁ⱼ ≤ machinePrec · ‖A vⱼ‖`; then `steps = j` and th
 `vⱼ₊₁ = w / hⱼ₊₁ⱼ`. No reorthogonalization: one Gram–Schmidt pass per step (a second pass, "twice is
 enough", would be an option). -/
 def arnoldi (A : X → X) (b : X) (k : ℕ) : Arnoldi K X k :=
-  let nb : R := innerNorm K b
+  let nb : R := ‖b‖₂
   let zero : Vector X (k + 1) := Vector.replicate (k + 1) 0
   -- exact by design: any nonzero `b` normalizes, only `b = 0` is excluded
   if req nb 0 then

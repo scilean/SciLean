@@ -49,9 +49,11 @@ the cubic splines and the compact finite-difference schemes call the tridiagonal
   `maxIter` without a default) serves `cg` and `gmres`. A general state type has no dimension, so the Krylov limit has
   no default; `KrylovConfig.ofDim n` gives `maxIter := 10 n`. The `rtol` default is SciPy's.
 - **Krylov methods are matrix-free on any state type.** The operator is a function `A : X → X` on any `X` with
-  NumLean's operation mixins (`AddGroupOps`, `SMul K X`, `Axpy K X`, `Inner K X`): `R^[I]`, products, nested tensors,
-  `Complex64^[I]`. Bases are `Array X` with a size proof, read by `Arnoldi.vec`/`Lanczos.vec`. The norm is
-  `innerNorm K v = √(re ⟪v, v⟫)` (`Internal/Impl/InnerNorm.lean`), never an `RNorm`.
+  NumLean's operation mixins (`AddGroupOps`, `SMul K X`, `Axpy K X`, `Inner K X`) and norm (`RNorm X R`): `R^[I]`, products,
+  nested tensors, `Complex64^[I]`. Bases are `Array X` with a size proof, read by `Arnoldi.vec`/`Lanczos.vec`. The norm
+  is `‖v‖₂`, which must be `√(re ⟪v, v⟫)` (`LawfulRNormInner` in the theorems). Rejected: computing it as
+  `√(re (inner K v v))` so that no `RNorm` is needed, because `‖v‖₂²` is cheaper than an inner product (no
+  conjugation, and it can be a dedicated kernel).
 - **The inner-product scalar `K` is named at the call** (`cg (K := Float) …`, `gmres (K := Complex64) …`,
   `lanczos (R := Float) …`). `X` does not determine it and NumLean has no class that names it.
 - **In-place forms define the pure ones.** `cgInPlace`/`gmresInPlace` take `A x y` writing `A x` into a solver-owned
@@ -171,8 +173,8 @@ appears inside the arithmetic of a statement.
 The Krylov theorems are stated on a generic `X` at the level `Krylov` of `SciLean/Basic.lean`
 (`NormedAddCommGroup`, `NormedSpace ℝ`, `Inner ℝ`, `AdjointSpace ℝ`, `Axpy ℝ`, `LawfulAxpy ℝ`), with sizes in
 `‖x‖₂ = √⟪x, x⟫` (`RNorm X ℝ`, `LawfulRNormInner ℝ X`), not `‖·‖`, because Mathlib's
-norm on a product is the max norm. The Mathlib-only `Theory` is applied at `WithLp 2 X` through the transport lemmas of `Internal/Spec/L2.lean`; `WithLp` never appears in a public
-statement or an `Impl`.
+norm on a product is the max norm. The Mathlib-only `Theory` is applied at `WithLp 2 X` through the transport lemmas of
+`Internal/Spec/L2.lean`; `WithLp` never appears in a public statement or an `Impl`.
 
 Floating-point accuracy is measured, never stated: `SciLeanTests/LinearAlgebra.lean` checks the `Float` results
 against SciPy and NumPy (reference values in `SciLeanTests/reference/plan_values.py`, NumPy models of the CG, GMRES,
