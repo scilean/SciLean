@@ -601,8 +601,9 @@ end ODEMixins
 /-! ## (a) Instance at `ℝ^[I]`
 
 Both theorems apply to the step and the ratio elaborated with the default tensor instances
-(`Tensor.instAxpy`, `Tensor.instRNorm`); the Mathlib-derived `RNorm` is `Tensor.instRNorm` at
-instance transparency. -/
+(`Tensor.instAxpy`, `Tensor.instRNorm`). The Mathlib-derived `RNorm` has the norm of
+`Tensor.instRNorm` at instance transparency; its squared norm is `‖x‖ ^ 2` and the tensor's is
+`re ⟪x, x⟫`, which are equal by `LawfulRNorm.rnorm_sq` and not by `rfl`. -/
 
 section ODETensor
 
@@ -610,8 +611,12 @@ variable {I : Type} {nI : ℕ} [IndexType I nI]
 
 example : (inferInstance : RNorm (ℝ^[I]) ℝ) = Tensor.instRNorm := by
   with_reducible_and_instances rfl
-example : (instNormedAddGroupOpsOfNormedAddCommGroup (E := ℝ^[I])).toRNorm = Tensor.instRNorm := by
+example (x : ℝ^[I]) :
+    (instNormedAddGroupOpsOfNormedAddCommGroup (E := ℝ^[I])).toRNorm.rnorm x = ‖x‖₂ := by
   with_reducible_and_instances rfl
+example (x : ℝ^[I]) :
+    (instNormedAddGroupOpsOfNormedAddCommGroup (E := ℝ^[I])).toRNorm.rnormSq x = ‖x‖₂² :=
+  LawfulRNorm.rnorm_sq x
 
 example (f : ℝ → ℝ^[I] → ℝ^[I]) (t h : ℝ) (L : NNReal) (hf : LipschitzWith L (f t))
     (x y : ℝ^[I]) :
@@ -634,10 +639,10 @@ product speaks about a different `errRatio` than the library's. -/
 
 section ODEProd
 
-theorem rnorm_three_four : RNorm.rnorm ((3 : ℝ), (4 : ℝ)) = 5 := by
-  rw [rnorm_prod_def]
-  show Real.sqrt (|(3 : ℝ)| * |3| + |(4 : ℝ)| * |4|) = 5
-  rw [show |(3 : ℝ)| * |3| + |(4 : ℝ)| * |4| = 5 ^ 2 by norm_num]
+theorem rnorm_three_four : ‖((3 : ℝ), (4 : ℝ))‖₂ = 5 := by
+  rw [rnorm_prod_def, rnormSq_prod_def]
+  change Real.sqrt (|(3 : ℝ)| ^ 2 + |(4 : ℝ)| ^ 2) = 5
+  rw [show |(3 : ℝ)| ^ 2 + |(4 : ℝ)| ^ 2 = 5 ^ 2 by norm_num]
   exact Real.sqrt_sq (by norm_num)
 
 theorem norm_three_four : ‖((3 : ℝ), (4 : ℝ))‖ = 4 := by
@@ -737,14 +742,8 @@ theorem tensor_rnorm_smul (a : ℝ) (v : ℝ^[I]) : RNorm.rnorm (a • v) = |a| 
   (norm_smul a v).trans (by rw [Real.norm_eq_abs]; rfl)
 
 theorem prod_rnorm_smul (a : ℝ) (v : ℝ^[I] × ℝ^[J]) :
-    RNorm.rnorm (a • v) = |a| * RNorm.rnorm v := by
-  rw [rnorm_prod_def, rnorm_prod_def, Prod.smul_fst, Prod.smul_snd, tensor_rnorm_smul,
-    tensor_rnorm_smul]
-  change Real.sqrt _ = |a| * Real.sqrt _
-  rw [show |a| * RNorm.rnorm v.1 * (|a| * RNorm.rnorm v.1) + |a| * RNorm.rnorm v.2 *
-      (|a| * RNorm.rnorm v.2) = (|a| * |a|) * (RNorm.rnorm v.1 * RNorm.rnorm v.1 +
-      RNorm.rnorm v.2 * RNorm.rnorm v.2) by ring,
-    Real.sqrt_mul (mul_self_nonneg _), Real.sqrt_mul_self (abs_nonneg a)]
+    ‖a • v‖₂ = |a| * ‖v‖₂ :=
+  LawfulRNorm.rnorm_smul a v
 
 example (f : ℝ → ℝ^[I] → ℝ^[I]) (t h : ℝ) (L : NNReal)
     (hf : ∀ x y, RNorm.rnorm (f t x - f t y) ≤ L * RNorm.rnorm (x - y)) (x y : ℝ^[I]) :
@@ -777,8 +776,9 @@ section ODEWithLp
 
 variable {I J : Type} {nI nJ : ℕ} [IndexType I nI] [IndexType J nJ]
 
-theorem norm_toLp_eq_rnorm (v : ℝ^[I] × ℝ^[J]) : ‖WithLp.toLp 2 v‖ = RNorm.rnorm v := by
-  rw [WithLp.prod_norm_eq_of_L2, rnorm_prod_def, WithLp.toLp_fst, WithLp.toLp_snd, sq, sq]
+theorem norm_toLp_eq_rnorm (v : ℝ^[I] × ℝ^[J]) : ‖WithLp.toLp 2 v‖ = ‖v‖₂ := by
+  rw [WithLp.prod_norm_eq_of_L2, rnorm_prod_def, rnormSq_prod_def, ← LawfulRNorm.rnorm_sq,
+    ← LawfulRNorm.rnorm_sq]
   rfl
 
 theorem errRatio_toLp (atol rtol : ℝ) (x x' e : ℝ^[I] × ℝ^[J]) :
@@ -845,8 +845,8 @@ section ODEComplex
 variable {I : Type} {nI : ℕ} [IndexType I nI]
 
 noncomputable example : NormedSpace ℝ (ℂ^[I]) := NormedSpace.complexToReal
-example : (inferInstance : RNorm (ℂ^[I]) ℝ) =
-    (instNormedAddGroupOpsOfNormedAddCommGroup (E := ℂ^[I])).toRNorm := by
+example (x : ℂ^[I]) :
+    ‖x‖₂ = (instNormedAddGroupOpsOfNormedAddCommGroup (E := ℂ^[I])).toRNorm.rnorm x := by
   with_reducible_and_instances rfl
 example : LawfulModuleOps ℝ (ℂ^[I]) := inferInstance
 example : LawfulNormedAddGroupOps (ℂ^[I]) := inferInstance

@@ -1175,20 +1175,11 @@ theorem rnorm_pos_tensor {v : ℝ^[J]} (hv : v ≠ 0) : 0 < RNorm.rnorm v := by
   rw [rnorm_eq_norm_tensor]
   exact norm_pos_iff.mpr hv
 
-theorem rnorm_zero_prod : RNorm.rnorm (0 : ℝ^[I] × ℝ^[J]) = 0 := by
-  rw [rnorm_prod_def]
-  simp only [Prod.fst_zero, Prod.snd_zero, rnorm_zero_tensor, mul_zero, add_zero]
-  exact Real.sqrt_zero
+theorem rnorm_zero_prod : ‖(0 : ℝ^[I] × ℝ^[J])‖₂ = 0 :=
+  LawfulNormedAddGroupOps.rnorm_zero (E := ℝ^[I] × ℝ^[J])
 
-theorem rnorm_def_prod (v : ℝ^[I] × ℝ^[J]) (h : RNorm.rnorm v ≤ 0) : v = 0 := by
-  rw [rnorm_prod_def] at h
-  have hS := Real.sqrt_eq_zero'.mp (le_antisymm h (Real.sqrt_nonneg _))
-  have h1 : RNorm.rnorm v.1 * RNorm.rnorm v.1 = 0 := by
-    nlinarith [mul_self_nonneg (RNorm.rnorm v.1), mul_self_nonneg (RNorm.rnorm v.2)]
-  have h2 : RNorm.rnorm v.2 * RNorm.rnorm v.2 = 0 := by
-    nlinarith [mul_self_nonneg (RNorm.rnorm v.1), mul_self_nonneg (RNorm.rnorm v.2)]
-  exact Prod.ext (rnorm_def_tensor _ (mul_self_eq_zero.mp h1).le)
-    (rnorm_def_tensor _ (mul_self_eq_zero.mp h2).le)
+theorem rnorm_def_prod (v : ℝ^[I] × ℝ^[J]) (h : ‖v‖₂ ≤ 0) : v = 0 :=
+  LawfulNormedAddGroupOps.eq_zero_of_rnorm_eq_zero v (le_antisymm h (LawfulRNorm.rnorm_nonneg v))
 
 /-- The component form of the former `Derivatives.jvp_eq_applyAt` at `ℝ^[I] → ℝ^[J]`. -/
 example {k : ℕ} (f : ℝ^[I] → ℝ^[J]) (x v : ℝ^[I]) (hv : v ≠ 0) (s : Stencil ℝ k) (h : ℝ)

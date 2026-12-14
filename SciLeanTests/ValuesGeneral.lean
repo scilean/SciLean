@@ -178,9 +178,8 @@ example (f : ℝ → ℝ^[J]) (cfg : Config ℝ) :
 
 /-! `ℝ^[I] × ℝ^[J]`, the L2 `rnorm`. -/
 
-theorem rnorm_neg_prod (v : ℝ^[I] × ℝ^[J]) : RNorm.rnorm (-v) = RNorm.rnorm v := by
-  simp only [rnorm_prod_def]
-  simp [rnorm_eq_norm_tensor]
+theorem rnorm_neg_prod (v : ℝ^[I] × ℝ^[J]) : ‖-v‖₂ = ‖v‖₂ :=
+  LawfulNormedAddGroupOps.rnorm_neg v
 
 example (f : ℝ → ℝ^[I] × ℝ^[J]) (a b : ℝ) (cfg : Config ℝ)
     (h : (integrate f a b cfg).status = .converged) :
