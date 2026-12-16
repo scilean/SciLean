@@ -2340,7 +2340,9 @@ reuses memory the first one freed. The six children run in parallel, and the tes
   `8` states plus an allocator slack of `8 MiB`, and the growths for `N` and `10 N` must agree within
   that slack. The slack covers mimalloc's arena commits and the `2 MiB` transparent huge pages,
   which make the growth jump in `2 MiB` units. Measured: `2048 kB` for all four runs (`116`–`308 kB`
-  when the children run one after the other, without huge pages). The positive control is the
+  when the children run one after the other, without huge pages). On NumLean `1183feef`: `5624`–`6556 kB`
+  for all four, nearly all of it at the first kernel launch of the process (a `10`-step run grows by
+  `6412 kB`, and `1000` steps after it in the same process by `0 kB`). The positive control is the
   storing `ODE.solveFixed heatOut` (an out-of-place right-hand side), RK4, `1000` steps. It must grow
   by at least half of `steps · n · 8 B · 2` (`xs` and `dxs`, `62500 kB`). Measured: `65544 kB`.
 * (b) No buffer is allocated per step (asserted). Not as the plan expected: `IO.getNumHeartbeats`
@@ -2377,7 +2379,8 @@ reuses memory the first one freed. The six children run in parallel, and the tes
   they were `99`, `286`, `283` and `96`: each `axpy`/`copyInto` then made `6` (the `Layout`
   constructor of `Impl/Vec.lean` and the shape and stride vectors that the old `FloatArray`
   kernels `tensorAxpyImpl`/`copySliceImpl` built per call); the generic `ArrayType` kernels build
-  none of these vectors. The per-call breakdown has not been re-measured. The generated C
+  none of these vectors. The per-call breakdown has not been re-measured. On NumLean `1183feef`, at `n = 2¹⁷`: `346`, `989`, `986` and
+  `242` (`380`, `1099`, `1096` and `272` on `df10f8e8`). The generated C
   (`.lake/build/ir/SciLeanExamples/Usage.c`, the specializations of `fixedLoop` for
   `Examples.heatFixed` and of `adaptiveLoop` for `Examples.heat`) keeps the observer, the attempt
   kernel and the event check as closures with boxed float arguments. -/

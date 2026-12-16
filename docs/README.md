@@ -11,7 +11,7 @@ practical implementation (tolerances, early stopping, buffers) to the clean spec
 
 ## Relation to other projects
 
-- **[NumLean](https://github.com/scilean/NumLean)** (a git dependency that follows its `main` branch, locked in
+- **[NumLean](https://github.com/scilean/NumLean)** (a git dependency pinned to its toolchain tag, locked in
   `lake-manifest.json`): multidimensional arrays (`Tensor X I`, `R^[n]`), scalar operation classes
   (`RealModelOps`, `ROps`, …), BLAS-level kernels, folds and fast loops. SciLean's implementations are written on
   NumLean, generic in the scalar `{R : Type} [RealModelOps R Rs]` and in the state type `X` (through NumLean's
@@ -58,6 +58,12 @@ lake build SciLean SciLeanTests scileantests SciLeanExamples
 lake exe scileantests     # run-time tests
 lake exe scileanbench     # benchmarks
 ```
+
+A program that maps a function over a large array (`Tensor.map` and its relatives, as in the Schrödinger example)
+compiles that kernel at its first call with the C compiler of the system, in about 0.3 s, and keeps it in
+`$XDG_CACHE_HOME/numlean/jit` or `~/.cache/numlean/jit`. Without a C compiler, or with `NUMLEAN_JIT=off`, it runs a
+Lean loop with the same result. The cache is used only in a directory that no one else can write to, the directories
+above it included; otherwise every process compiles its kernels again.
 
 To run a file with `#eval` outside the build, use `lake lean File.lean`: it loads NumLean's compiled code.
 
