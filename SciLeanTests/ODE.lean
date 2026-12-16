@@ -2344,7 +2344,8 @@ reuses memory the first one freed. The six children run in parallel, and the tes
   `8` states plus a slack of `2 MiB`, and the growths for `N` and `10 N` must agree within that slack.
   The slack covers mimalloc's arena commits and what the first kernel launch of the process sets up.
   The children run with `MIMALLOC_ALLOW_THP=0` (`basePagesEnv`): with transparent huge pages the growth
-  jumps in units of `2 MiB`. Measured for the four runs, one after the other, all of it in the first steps (`1000` steps after
+  jumps in units of `2 MiB`. Measured for the four runs, one after the other, all of it in the
+  first steps (`1000` steps after
   a `10`-step run in the same process grow by `0 kB`):
 
   | NumLean | without huge pages | with huge pages |
@@ -2352,7 +2353,8 @@ reuses memory the first one freed. The six children run in parallel, and the tes
   | `df10f8e8` | `512`–`588 kB` | `268`–`364 kB` |
   | `1183feef` | `816`–`984 kB` | `6416`–`6544 kB` (about three huge pages) |
 
-  The positive control is the storing `ODE.solveFixed heatOut` (an out-of-place right-hand side), RK4, `1000` steps. It must grow
+  The positive control is the storing `ODE.solveFixed heatOut` (an out-of-place right-hand side),
+  RK4, `1000` steps. It must grow
   by at least half of `steps · n · 8 B · 2` (`xs` and `dxs`, `62500 kB`). Measured: `65276 kB`.
 * (b) No buffer is allocated per step (asserted). Not as the plan expected: `IO.getNumHeartbeats`
   counts only the small objects that compiled code allocates inline (`lean_alloc_small_object`:
@@ -2371,7 +2373,8 @@ reuses memory the first one freed. The six children run in parallel, and the tes
   branches of `adaptiveLoop`. All three must be below `0.1` buffers per step. Measured: at most `1`
   fault in the whole difference (`±0.25` per step, below `0.001` buffers) in three runs. The positive
   control is the storing `ODE.solveFixed heatOut` in the same measurement. It must show `8` buffers
-  per step (within `0.1`): the `4` results of the out-of-place right-hand side, the per-step copy of the state (`xs` keeps the old state while `addCombination`
+  per step (within `0.1`): the `4` results of the out-of-place right-hand side, the per-step copy
+  of the state (`xs` keeps the old state while `addCombination`
   writes the new one) and `3` stage arguments. The pure `ODE.solveFixed` has no `CopyInto` (settled
   8): it runs the kernels with `CopyInto.byValue`, so the stage argument is the shared `x` after the copy
   and the first `axpy` onto it must copy (stages `2`, `3` and `4`; stage `1` is `x` itself). With
@@ -2394,7 +2397,8 @@ reuses memory the first one freed. The six children run in parallel, and the tes
   At `64` and `4000` `df10f8e8` has the same counts. On `2be7e9c` (the `Buffer` storage) the count was the
   same at the three sizes: RK4 `fixed` `57`, Dormand–Prince `158` per accepted and `155` per rejected
   attempt, storing RK4 `58`. Before the storage switch they were `99`, `286`, `283` and `96`: each
-  `axpy`/`copyInto` then made `6` (the `Layout` constructor of `Impl/Vec.lean` and the shape and stride vectors that the old `FloatArray`
+  `axpy`/`copyInto` then made `6` (the `Layout` constructor of `Impl/Vec.lean` and the shape and
+  stride vectors that the old `FloatArray`
   kernels `tensorAxpyImpl`/`copySliceImpl` built per call); the generic `ArrayType` kernels build
   none of these vectors. The per-call breakdown has not been re-measured.
   The generated C
