@@ -88,10 +88,8 @@ theorem maxAbsEntry_eq_maxEntry (x : ℝ^[n]) :
   cases n with
   | zero => rfl
   | succ m =>
-    -- GAP(N30): NumLean has no `mapMax f x = (x.map f).maxEntry`; both are the same fold.
     show x.mapMax (fun v => ROps.abs v) = Tensor.maxEntry (x.map fun v => ROps.abs v)
-    rw [Tensor.Lemmas.mapMax_eq_foldl, Tensor.Lemmas.maxEntry_eq_foldl]
-    simp only [Tensor.Lemmas.getElem_map]
+    exact Tensor.Lemmas.mapMax_eq_maxEntry_map x _ _ _
 
 end MaxMin
 

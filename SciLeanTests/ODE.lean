@@ -2276,6 +2276,10 @@ base pages. -/
 def osPagesEnv : Array (String × Option String) :=
   #[("MIMALLOC_DISALLOW_ARENA_ALLOC", some "1"), ("MIMALLOC_ALLOW_THP", some "0")]
 
+/-- The environment of the memory-growth runs: transparent huge pages are off, since each one adds `2 MiB`
+to the resident set at its first touch, whatever is used of it. -/
+def basePagesEnv : Array (String × Option String) := #[("MIMALLOC_ALLOW_THP", some "0")]
+
 /-- Runs `heatMemoryRun kind n m` for each `(kind, m)` of `runs`, in order, in one fresh child
 process of the test executable (`IO.appPath` with `heatMemoryFlag`, in the environment `env`), so
 that memory freed by the earlier tests cannot hide growth. -/
@@ -2337,19 +2341,27 @@ reuses memory the first one freed. The six children run in parallel, and the tes
   are RK4 with `1000` and `10⁴` steps (storing `10⁴` states would cost `320 MB`), and Dormand–Prince
   with the tolerances of `Examples.heat` to `1000 h` and `10⁴ h` (`464` and `4812` accepted steps,
   `154 MB` of states, twice that with the derivatives `ODE.solve` keeps). Each growth must be at most
-  `8` states plus an allocator slack of `8 MiB`, and the growths for `N` and `10 N` must agree within
-  that slack. The slack covers mimalloc's arena commits and the `2 MiB` transparent huge pages,
-  which make the growth jump in `2 MiB` units. Measured: `2048 kB` for all four runs (`116`–`308 kB`
-  when the children run one after the other, without huge pages). The positive control is the
-  storing `ODE.solveFixed heatOut` (an out-of-place right-hand side), RK4, `1000` steps. It must grow
-  by at least half of `steps · n · 8 B · 2` (`xs` and `dxs`, `62500 kB`). Measured: `65544 kB`.
+  `8` states plus a slack of `2 MiB`, and the growths for `N` and `10 N` must agree within that slack.
+  The slack covers mimalloc's arena commits and what the first kernel launch of the process sets up.
+  The children run with `MIMALLOC_ALLOW_THP=0` (`basePagesEnv`): with transparent huge pages the growth
+  jumps in units of `2 MiB`. Measured for the four runs, one after the other, all of it in the
+  first steps (`1000` steps after
+  a `10`-step run in the same process grow by `0 kB`):
+
+  | NumLean | without huge pages | with huge pages |
+  |---|---|---|
+  | `df10f8e8` | `512`–`588 kB` | `268`–`364 kB` |
+  | `1183feef` | `816`–`984 kB` | about `6 MB` (three huge pages) |
+
+  The positive control is the storing `ODE.solveFixed heatOut` (an out-of-place right-hand side),
+  RK4, `1000` steps. It must grow
+  by at least half of `steps · n · 8 B · 2` (`xs` and `dxs`, `62500 kB`). Measured: `65276 kB`.
 * (b) No buffer is allocated per step (asserted). Not as the plan expected: `IO.getNumHeartbeats`
   counts only the small objects that compiled code allocates inline (`lean_alloc_small_object`:
   constructors, closures, boxed scalars). An array or `ByteArray` (a `Buffer`) of any size comes from the
   runtime's `lean_alloc_object`, a plain `mi_malloc` without a heartbeat (checked in the toolchain's
-  `libleanshared.so`). So the heartbeat difference between `n = 64` and `n = 4000` is `0` whether or
-  not buffers are allocated: the storing control also showed `96` at both sizes. Buffers are counted
-  by page faults instead. The child runs with `MIMALLOC_DISALLOW_ARENA_ALLOC=1` and
+  `libleanshared.so`). So heartbeats do not show whether buffers are allocated. Buffers are counted by
+  page faults instead. The child runs with `MIMALLOC_DISALLOW_ARENA_ALLOC=1` and
   `MIMALLOC_ALLOW_THP=0` (`osPagesEnv`): a buffer of `1 MiB` (`n = 2¹⁷`) then gets fresh pages from
   the OS when it is allocated and returns them when it is freed, so each allocation of one costs a
   fixed number of minor page faults (`/proc/self/stat`). The calibration (`m` calls of `heatOut`,
@@ -2359,9 +2371,10 @@ reuses memory the first one freed. The six children run in parallel, and the tes
   `accepted` (`initStep = maxStep = h`, `rtol = atol = 1`: every attempt is accepted) and `rejected`
   (`atol = 1e-300`, `rtol = 0`: every attempt is rejected, then `.stepTooSmall`), which cover both
   branches of `adaptiveLoop`. All three must be below `0.1` buffers per step. Measured: at most `1`
-  fault in the whole difference (`±0.25` per step, below `0.001` buffers) in three runs. The positive control is the storing `ODE.solveFixed heatOut` in the same
-  measurement. It must show `8` buffers per step (within `0.1`): the `4` results of the out-of-place
-  right-hand side, the per-step copy of the state (`xs` keeps the old state while `addCombination`
+  fault in the whole difference (`±0.25` per step, below `0.001` buffers) in three runs. The positive
+  control is the storing `ODE.solveFixed heatOut` in the same measurement. It must show `8` buffers
+  per step (within `0.1`): the `4` results of the out-of-place right-hand side, the per-step copy
+  of the state (`xs` keeps the old state while `addCombination`
   writes the new one) and `3` stage arguments. The pure `ODE.solveFixed` has no `CopyInto` (settled
   8): it runs the kernels with `CopyInto.byValue`, so the stage argument is the shared `x` after the copy
   and the first `axpy` onto it must copy (stages `2`, `3` and `4`; stage `1` is `x` itself). With
@@ -2371,13 +2384,24 @@ reuses memory the first one freed. The six children run in parallel, and the tes
   `axpy`, `copyInto`, the stage kernel `stages`, `combine`, `addCombination`, `embeddedEstimate` and
   the buffer swaps of both loops run in place on unique buffers, which answers the Phase 1 Finding.
   No Impl change was needed.
-* Small allocations per step (heartbeats, printed, not asserted; the same at `n = 64`, `4000` and
-  `2¹⁷`). Measured on NumLean `2be7e9c` (the `Buffer` storage): RK4 `fixed` `57`, Dormand–Prince
-  `158` per accepted and `155` per rejected attempt, storing RK4 `58`. Before the storage switch
-  they were `99`, `286`, `283` and `96`: each `axpy`/`copyInto` then made `6` (the `Layout`
-  constructor of `Impl/Vec.lean` and the shape and stride vectors that the old `FloatArray`
+* Small allocations per step (heartbeats, printed, not asserted). On NumLean `1183feef` they depend on
+  `n`:
+
+  | kind | `n = 64` | `n = 4000` | `n = 2¹⁷` | `n = 2¹⁷` on `df10f8e8` |
+  |---|---|---|---|---|
+  | `fixed` | `6` | `68` | `346` | `380` |
+  | `accepted` | `16` | `153` | `989` | `1099` |
+  | `rejected` | `13` | `150` | `986` | `1096` |
+  | `storing` | `10` | `52` | `242` | `272` |
+
+  At `64` and `4000` `df10f8e8` has the same counts. On `2be7e9c` (the `Buffer` storage) the count was the
+  same at the three sizes: RK4 `fixed` `57`, Dormand–Prince `158` per accepted and `155` per rejected
+  attempt, storing RK4 `58`. Before the storage switch they were `99`, `286`, `283` and `96`: each
+  `axpy`/`copyInto` then made `6` (the `Layout` constructor of `Impl/Vec.lean` and the shape and
+  stride vectors that the old `FloatArray`
   kernels `tensorAxpyImpl`/`copySliceImpl` built per call); the generic `ArrayType` kernels build
-  none of these vectors. The per-call breakdown has not been re-measured. The generated C
+  none of these vectors. The per-call breakdown has not been re-measured.
+  The generated C
   (`.lake/build/ir/SciLeanExamples/Usage.c`, the specializations of `fixedLoop` for
   `Examples.heatFixed` and of `adaptiveLoop` for `Examples.heat`) keeps the observer, the attempt
   kernel and the event check as closures with boxed float arguments. -/
@@ -2389,11 +2413,11 @@ def testHeatMemory : IO Unit := do
   let tb ← heatMemoryTask nb (bufferRuns mb) osPagesEnv
   let runsA : List (String × ℕ) :=
     [("fixed", 1000), ("fixed", 10000), ("adaptive", 1000), ("adaptive", 10000), ("storing", 1000)]
-  let ta ← runsA.mapM fun (k, m) => heatMemoryTask n [(k, m)]
+  let ta ← runsA.mapM fun (k, m) => heatMemoryTask n [(k, m)] basePagesEnv
   let ra ← ta.mapM fun t => return (← awaitMemory t)[0]!
   -- (a)
   let stateKB := n * 8 / 1024
-  let slackKB := 8192
+  let slackKB := 2048
   let boundKB := 8 * stateKB + slackKB
   for i in [0:2] do
     let kind := runsA[2 * i]!.1

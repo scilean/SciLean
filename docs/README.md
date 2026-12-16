@@ -11,7 +11,7 @@ practical implementation (tolerances, early stopping, buffers) to the clean spec
 
 ## Relation to other projects
 
-- **[NumLean](https://github.com/scilean/NumLean)** (a git dependency that follows its `main` branch, locked in
+- **[NumLean](https://github.com/scilean/NumLean)** (a git dependency pinned to its toolchain tag, locked in
   `lake-manifest.json`): multidimensional arrays (`Tensor X I`, `R^[n]`), scalar operation classes
   (`RealModelOps`, `ROps`, …), BLAS-level kernels, folds and fast loops. SciLean's implementations are written on
   NumLean, generic in the scalar `{R : Type} [RealModelOps R Rs]` and in the state type `X` (through NumLean's
@@ -49,8 +49,8 @@ What is open in each area is the "Open" section of its design document.
 
 ## Build
 
-Requires the Mathlib cache. NumLean is fetched by Lake into `.lake/packages/NumLean`; move to a newer commit with
-`lake update NumLean`.
+Requires the Mathlib cache. NumLean is fetched by Lake into `.lake/packages/NumLean`, at the toolchain tag named in
+`lakefile.toml`. `lake update NumLean` follows that tag; for a commit past it, set `rev = "main"` there first.
 
 ```bash
 lake exe cache get        # Mathlib oleans; never build Mathlib from source
@@ -58,6 +58,13 @@ lake build SciLean SciLeanTests scileantests SciLeanExamples
 lake exe scileantests     # run-time tests
 lake exe scileanbench     # benchmarks
 ```
+
+A program that maps a function over an array of a few hundred entries or more (`Tensor.map` and its relatives, as in
+the Schrödinger example) compiles that kernel at its first call, in 0.1 to 0.3 s per kernel, and keeps it in
+`$XDG_CACHE_HOME/numlean/jit` or `~/.cache/numlean/jit`. The compiler is the one named in `NUMLEAN_CC`, else the
+`clang` of the Lean toolchain, else `cc`. Without a C compiler, or with `NUMLEAN_JIT=off`, it runs a Lean loop with
+the same result. The cache is used only in a directory that no one else can write to, the directories above it
+included; otherwise every process compiles its kernels again.
 
 To run a file with `#eval` outside the build, use `lake lean File.lean`: it loads NumLean's compiled code.
 
