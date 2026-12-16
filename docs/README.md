@@ -59,11 +59,12 @@ lake exe scileantests     # run-time tests
 lake exe scileanbench     # benchmarks
 ```
 
-A program that maps a function over a large array (`Tensor.map` and its relatives, as in the Schrödinger example)
-compiles that kernel at its first call with the C compiler of the system, in about 0.3 s, and keeps it in
-`$XDG_CACHE_HOME/numlean/jit` or `~/.cache/numlean/jit`. Without a C compiler, or with `NUMLEAN_JIT=off`, it runs a
-Lean loop with the same result. The cache is used only in a directory that no one else can write to, the directories
-above it included; otherwise every process compiles its kernels again.
+A program that maps a function over an array of a few hundred entries or more (`Tensor.map` and its relatives, as in
+the Schrödinger example) compiles that kernel at its first call, in 0.1 to 0.3 s per kernel, and keeps it in
+`$XDG_CACHE_HOME/numlean/jit` or `~/.cache/numlean/jit`. The compiler is the one named in `NUMLEAN_CC`, else the
+`clang` of the Lean toolchain, else `cc`. Without a C compiler, or with `NUMLEAN_JIT=off`, it runs a Lean loop with
+the same result. The cache is used only in a directory that no one else can write to, the directories above it
+included; otherwise every process compiles its kernels again.
 
 To run a file with `#eval` outside the build, use `lake lean File.lean`: it loads NumLean's compiled code.
 
