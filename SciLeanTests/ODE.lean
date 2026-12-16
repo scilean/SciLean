@@ -2351,7 +2351,7 @@ reuses memory the first one freed. The six children run in parallel, and the tes
   | NumLean | without huge pages | with huge pages |
   |---|---|---|
   | `df10f8e8` | `512`–`588 kB` | `268`–`364 kB` |
-  | `1183feef` | `816`–`984 kB` | `6416`–`6544 kB` (about three huge pages) |
+  | `1183feef` | `816`–`984 kB` | about `6 MB` (three huge pages) |
 
   The positive control is the storing `ODE.solveFixed heatOut` (an out-of-place right-hand side),
   RK4, `1000` steps. It must grow

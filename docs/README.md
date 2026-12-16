@@ -49,8 +49,8 @@ What is open in each area is the "Open" section of its design document.
 
 ## Build
 
-Requires the Mathlib cache. NumLean is fetched by Lake into `.lake/packages/NumLean`; move to a newer commit with
-`lake update NumLean`.
+Requires the Mathlib cache. NumLean is fetched by Lake into `.lake/packages/NumLean`, at the toolchain tag named in
+`lakefile.toml`. `lake update NumLean` follows that tag; for a commit past it, set `rev = "main"` there first.
 
 ```bash
 lake exe cache get        # Mathlib oleans; never build Mathlib from source
