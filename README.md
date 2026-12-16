@@ -20,7 +20,7 @@ SciLean is a Lean 4 library of basic numerical algorithms, each with a mathemati
 
 ## Usage
 
-The easiest way to start is to fork the example project. To build the library on its own:
+The easiest way to start is to fork the [example project](https://github.com/scilean/SciLeanExample). To build the library on its own:
 
 ```sh
 git clone https://github.com/scilean/SciLean
