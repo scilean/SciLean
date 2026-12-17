@@ -22,7 +22,7 @@ rev = "v4.37.0-rc2"
 # `lake update NumLean` and rebuild.
 [[require]]
 name = "NumLean"
-git = "git@github.com:scilean/NumLean.git"
+git = "https://github.com/scilean/NumLean.git"
 rev = "v4.37.0-rc2"
 
 # The library: specifications (Mathlib types), NumLean implementations, transfer theorems.
