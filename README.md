@@ -7,16 +7,18 @@ SciLean is a Lean 4 library of basic numerical algorithms, each with a mathemati
 - Interpolation
 - Linear algebra
 - Ordinary differential equations
-- Optimizations
+- Optimization
 - Quadrature
-- Root Finding
+- Root finding
 
 ## References
 
-- User manual
-- Reference documentation
-- Announcement blog post
-- Related projects: NumLean, NumLeanAD, NumLeanOpenCL
+- [User manual](https://scilean.github.io/manual/), part III covers SciLean
+- [Reference documentation](https://scilean.github.io/reference/SciLean.html)
+- [Announcement blog post](https://scilean.github.io/blog/)
+- Related projects: [NumLean](https://github.com/scilean/NumLean) (arrays and kernels),
+  [NumLeanAD](https://github.com/scilean/NumLeanAD) (automatic differentiation),
+  [NumLeanOpenCL](https://github.com/scilean/NumLeanOpenCL) (GPU backend)
 
 ## Usage
 
@@ -29,7 +31,16 @@ lake exe cache get
 lake build
 ```
 
-This library depends on NumLean which can be fine tuned to your hardware. To fine tune NumLean please run TODO: instructions on how to fine tune NumLean in dependent projects.
+SciLean runs on NumLean, whose kernels can be tuned to your hardware. In this directory (or in your own project
+that requires SciLean):
+
+```sh
+taskset -c 3 lake exe numleanTune host         # writes ~/.cache/numlean/host/<cpu>/tuning-v2.txt
+NUMLEAN_TUNING_HOST=native lake build          # rebuilds NumLean and everything above it with that table
+```
+
+Every build reads the variable: a build without it goes back to the default tables, so keep it set (for example in
+your shell profile). Details are in NumLean's [README](https://github.com/scilean/NumLean#usage).
 
 ## More information
 
