@@ -1,3 +1,7 @@
+/-
+Copyright (c) 2026 SciLean contributors. All rights reserved.
+Released under Apache 2.0 license as described in the file LICENSE.
+-/
 import SciLeanTests
 
 /-! Run-time tests: `lake exe scileantests`. Each test module provides `run : IO Unit`, which
